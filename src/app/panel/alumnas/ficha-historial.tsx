@@ -1,9 +1,86 @@
 'use client';
 
+import { CalendarDays, CircleX, Pencil, RefreshCw, Repeat, Ticket, Undo2, UserRound } from 'lucide-react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
+import { Forma } from '@/components/panel/forma';
+import { useLectura } from '@/components/panel/use-lectura';
+import { Button } from '@/components/ui/button';
 import type { Ficha } from '@/lib/equipo/ficha';
+import type { RenglonHistorial } from '@/lib/equipo/historial';
+import { HISTORIAL_A_LA_VISTA, ICONO_DE_RENGLON, cuandoPaso, huellaDeFicha, type IconoDeRenglon } from '@/lib/panel/alumnas/secciones';
+import type { EstadoLectura } from '@/lib/panel/lectura';
+import { historialAlumnaAction } from './actions';
 
-/** «Lo que ha pasado» (las últimas 60; spec 7). La llena la tarea 8. */
+/*
+ * «Lo que ha pasado» (spec 7; `movs` y `secMovs`, p2-linea.js:150-160): las últimas 60 cosas de sus clases, la más
+ * nueva arriba, con quién las hizo. La vista la monta al abrir la sección: aquí se lee. Sin el número con signo del
+ * dibujo (`b2-dl`): el servidor no lo da.
+ */
+
+const ICONO: Record<IconoDeRenglon, ReactNode> = {
+  paquete: <Ticket />,
+  devolver: <RefreshCw />,
+  ajuste: <Pencil />,
+  deshecho: <Undo2 />,
+  alta: <UserRound />,
+  cambio: <Repeat />,
+  cancelada: <CircleX />,
+  clase: <CalendarDays />,
+};
+
 export function FichaHistorial({ ficha }: { ficha: Ficha }) {
-  void ficha;
-  return null;
+  const [intento, setIntento] = useState(0);
+  const [ahora] = useState(() => new Date());
+  const id = ficha.alumna.id;
+  // Otra clave con cada intento y cada vez que cambia algo de la ficha que sale aquí (vender, devolver, ajustar…).
+  const lectura = useLectura(`${id}|${intento}|${huellaDeFicha(ficha)}`, () => historialAlumnaAction(id));
+  return <ListaHistorial lectura={lectura ?? { tipo: 'cargando' }} ahora={ahora} alReintentar={() => setIntento((n) => n + 1)} />;
+}
+
+/** Lo de adentro según la lectura (se prueba sin navegador). */
+export function ListaHistorial({ lectura, ahora, alReintentar }: { lectura: EstadoLectura<RenglonHistorial[]>; ahora: Date; alReintentar: () => void }) {
+  const [todos, setTodos] = useState(false);
+  if (lectura.tipo === 'cargando') return <Forma renglones={3} alto={46} className="py-2" />;
+  if (lectura.tipo === 'error') {
+    return (
+      <div className="flex flex-col items-center gap-2 py-2">
+        <p role="alert" className="mece text-center text-[0.875rem] leading-[1.35] font-medium text-em">
+          {lectura.mensaje}
+        </p>
+        <Button variant="link" onClick={alReintentar}>
+          Intentar de nuevo
+        </Button>
+      </div>
+    );
+  }
+  const rs = lectura.datos;
+  // b2-nd (p2-linea.css:163). El dibujo no trae vacío: propuesta, la confirma la comprobación visual.
+  if (rs.length === 0) return <p className="py-2.5 text-[0.9375rem] text-muted-ink">Todavía no hay movimientos.</p>;
+  const ver = todos ? rs : rs.slice(0, HISTORIAL_A_LA_VISTA);
+  return (
+    <div className="flex flex-col">
+      <ol className="flex flex-col divide-y divide-line">
+        {ver.map((r, i) => (
+          // b2-cl (p2-linea.css:146-150): 62 de alto, 12 entre piezas; entra al llegar (.rise, D-47).
+          <li key={r.id} className="rise flex min-h-[3.875rem] items-center gap-3 py-2" style={{ '--i': Math.min(i, 4) } as CSSProperties}>
+            {/* d-ci (libre-d.css:20-21): círculo de 40 sobre marfil con línea fina, ícono de 20. */}
+            <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-background shadow-[inset_0_0_0_1px_var(--line)] [&>svg]:size-5 [&>svg]:stroke-[1.8]">
+              {ICONO[ICONO_DE_RENGLON[r.tipo]]}
+            </span>
+            <span className="flex min-w-0 flex-1 flex-col leading-[1.3]">
+              <b className="text-[0.9375rem] font-medium [overflow-wrap:anywhere]">{r.texto}</b>
+              {/* `new Date`: la acción manda una fecha; si algún día llega como texto, igual se lee. */}
+              <span className="text-[0.8125rem] text-muted-ink">{cuandoPaso(new Date(r.at), ahora)}</span>
+            </span>
+          </li>
+        ))}
+      </ol>
+      {rs.length > ver.length ? (
+        // b2-mas (p2-linea.css:162): liga a la izquierda, 6 menos abajo.
+        <Button variant="link" className="-mb-1.5 self-start" onClick={() => setTodos(true)}>
+          Ver los {rs.length}
+        </Button>
+      ) : null}
+    </div>
+  );
 }

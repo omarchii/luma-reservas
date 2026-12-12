@@ -1,9 +1,55 @@
 'use client';
 
+import { Pencil } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import type { Ficha } from '@/lib/equipo/ficha';
+import { cn } from '@/lib/utils';
+import { useHojasDeAlumnas } from './contexto';
 
-/** «La nota del equipo» (hasta 280 letras; spec 7). La llena la tarea 8. */
+/*
+ * La nota del equipo (spec 7; `secNota`, p2-linea.js:171-175), siempre debajo de las tres secciones. La ven quienes ven
+ * la ficha; la cambia quien tiene `alumnas.nota` (`Ficha.puede.nota`). Sin el renglón de quién la ve (D-54: lo dice la
+ * etiqueta del campo en la hoja). En la columna de computadora (la ficha junto a la lista), apretada (p2-linea.css:292-295):
+ * `@min-[56rem]:` mide el `div` `@container` de `AlumnasVista` (tarea 5), como en la 7; sin columna, con las medidas de siempre.
+ */
 export function FichaNota({ ficha }: { ficha: Ficha }) {
-  void ficha;
-  return null;
+  const { abrir } = useHojasDeAlumnas();
+  return <CuerpoNota ficha={ficha} alCambiar={() => abrir({ tipo: 'nota' })} />;
+}
+
+export function CuerpoNota({ ficha, alCambiar }: { ficha: Pick<Ficha, 'nota' | 'puede'>; alCambiar: () => void }) {
+  const texto = ficha.nota?.texto ?? null;
+  const puede = ficha.puede.nota;
+  return (
+    <section
+      aria-labelledby="nota-del-equipo"
+      data-seccion="nota"
+      className="relative flex flex-col gap-2 rounded-[1.5rem] bg-surface px-5 pt-4 pb-2.5 shadow-card lg:px-6 @min-[56rem]:gap-1 @min-[56rem]:py-3.5"
+    >
+      {/* d-et (libre-d.css:4): 12/600, .2em, mayúsculas, letra secundaria; en Outfit, no en Young Serif. `h3`: va dentro de
+          la ficha, cuyo nombre es el `h2` (tarea 7). */}
+      <h3 id="nota-del-equipo" className="font-sans text-xs leading-normal font-semibold tracking-[.2em] text-muted-ink uppercase">
+        Nota del equipo
+      </h3>
+      {texto ? (
+        <p
+          className={cn(
+            'text-base leading-[1.4] text-pretty whitespace-pre-line [overflow-wrap:anywhere] @min-[56rem]:text-[0.9375rem] @min-[56rem]:leading-[1.35]',
+            puede && '@min-[56rem]:line-clamp-2',
+          )}
+        >
+          {texto}
+        </p>
+      ) : (
+        <p className="text-base leading-[1.4] text-muted-ink @min-[56rem]:text-[0.9375rem] @min-[56rem]:leading-[1.35]">Sin nota todavía.</p>
+      )}
+      {puede ? (
+        // c-tx (libre-c.css:23); en la columna, arriba a la derecha, de 32 (p2-linea.css:295).
+        <Button variant="link" aria-haspopup="dialog" onClick={alCambiar} className="self-start @min-[56rem]:absolute @min-[56rem]:top-[0.3125rem] @min-[56rem]:right-3 @min-[56rem]:min-h-8">
+          <Pencil className="size-[1.125rem]" strokeWidth={1.8} aria-hidden />
+          {texto ? 'Cambiar la nota' : 'Escribir una nota'}
+        </Button>
+      ) : null}
+    </section>
+  );
 }

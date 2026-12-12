@@ -1,0 +1,219 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
+
+// Las acciones leen la base y el contexto es de la página: aquí solo se prueba lo que se pinta.
+vi.mock('@/app/panel/alumnas/actions', () => ({ historialAlumnaAction: vi.fn(), guardarNotaAlumnaAction: vi.fn(), corregirDatosAction: vi.fn() }));
+vi.mock('@/app/panel/alumnas/contexto', () => ({ useHojasDeAlumnas: () => ({ abrir: () => {}, cerrar: () => {} }), useContextoDeAlumnas: () => ({ ficha: null }) }));
+vi.mock('@/components/panel/listo', () => ({ avisarListo: vi.fn() }));
+
+import { CuerpoDatos } from '@/app/panel/alumnas/ficha-datos';
+import { ListaHistorial } from '@/app/panel/alumnas/ficha-historial';
+import { CuerpoNota } from '@/app/panel/alumnas/ficha-nota';
+import { CampoNota } from '@/app/panel/alumnas/hoja-nota';
+import type { Ficha } from '@/lib/equipo/ficha';
+import type { RenglonHistorial } from '@/lib/equipo/historial';
+import { NOTA_ALUMNA_MAX } from '@/lib/equipo/nota-alumna';
+import {
+  HISTORIAL_A_LA_VISTA,
+  NOTA_MAX_LETRAS,
+  cambiosDeDatos,
+  campoDelError,
+  contadorDeNota,
+  cuandoPaso,
+  cumpleanos,
+  datosDeLaFicha,
+  huellaDeFicha,
+  ICONO_DE_RENGLON,
+  letrasDeNota,
+  notaCambio,
+} from '@/lib/panel/alumnas/secciones';
+
+const ficha = (o: Record<string, unknown> = {}) =>
+  ({
+    alumna: { id: 'a1', name: 'Sofía', lastName: 'Herrera', email: 'sofia@prueba.mx', phone: '+52 998 214 5530', birthDate: '1995-05-03', memberSince: '2024-03-15', image: null },
+    salud: null,
+    nota: null,
+    puede: { reservar: true, vender: true, cortesia: true, ajustar: true, devolver: true, devolverVencido: true, nota: true, datos: true },
+    paquete: null,
+    enFila: [],
+    porEmpezar: [],
+    clases: { proximas: [], pasadas: [] },
+    ...o,
+  }) as unknown as Ficha;
+
+// 15:00 de Cancún del miércoles 9 de diciembre (Cancún va 5 horas detrás de UTC).
+const AHORA = new Date('2026-12-09T20:00:00Z');
+const renglones = (n: number): RenglonHistorial[] =>
+  Array.from({ length: n }, (_, i) => ({ id: `r${i}`, at: new Date(AHORA.getTime() - i * 86_400_000), texto: `Reservó la clase del lun ${i + 1} dic 8:00 AM`, tipo: 'reserva' as const }));
+const cuantos = (html: string, pedazo: string) => html.split(pedazo).length - 1;
+
+describe('lo puro de las secciones de la ficha', () => {
+  it('la nota se cuenta en letras, como el servidor (un emoji es una), sin los espacios de las orillas', () => {
+    expect(NOTA_MAX_LETRAS).toBe(NOTA_ALUMNA_MAX);
+    const nota = 'NOTAPRIVADA ' + '💪'.repeat(10) + 'x'.repeat(258);
+    expect(nota.length).toBe(290); // unidades de UTF-16: por eso el campo no usa maxLength
+    expect(letrasDeNota(nota)).toBe(280);
+    expect(letrasDeNota(`  ${nota}  `)).toBe(280);
+    expect(letrasDeNota('👩‍👩‍👧')).toBe(5); // como `[...text].length` del servidor
+    expect(contadorDeNota(nota)).toEqual({ texto: '280 de 280', pasada: false });
+    expect(contadorDeNota(nota + 'y')).toEqual({ texto: 'Te pasaste por 1 letra', pasada: true });
+    expect(contadorDeNota(nota + 'yz')).toEqual({ texto: 'Te pasaste por 2 letras', pasada: true });
+    expect(contadorDeNota('')).toEqual({ texto: '0 de 280', pasada: false });
+  });
+
+  it('la nota cambió solo si cambió lo que se guarda', () => {
+    expect(notaCambio(null, '')).toBe(false);
+    expect(notaCambio(null, '   ')).toBe(false);
+    expect(notaCambio('Hola', ' Hola ')).toBe(false);
+    expect(notaCambio('Hola', 'Hola.')).toBe(true);
+    expect(notaCambio('Hola', '')).toBe(true);
+  });
+
+  it('el ícono de cada renglón sale de su `tipo` (tarea 1), no del texto', () => {
+    expect(ICONO_DE_RENGLON).toEqual({
+      venta: 'paquete', cortesia: 'paquete', paquete: 'paquete',
+      reserva: 'clase', cambio: 'cambio',
+      cancelacion: 'cancelada', cancelacion_tarde: 'cancelada', clase_cancelada: 'cancelada',
+      pausa: 'devolver', devolucion: 'devolver', ajuste: 'ajuste', deshecho: 'deshecho', alta: 'alta',
+    });
+  });
+
+  it('cuándo pasó, en el día de Cancún', () => {
+    expect(cuandoPaso(new Date('2026-12-09T15:00:00Z'), AHORA)).toBe('hoy');
+    expect(cuandoPaso(new Date('2026-12-09T03:00:00Z'), AHORA)).toBe('ayer'); // 22:00 del 8 en Cancún
+    expect(cuandoPaso(new Date('2026-12-03T17:00:00Z'), AHORA)).toBe('3 dic');
+    expect(cuandoPaso(new Date('2025-12-03T17:00:00Z'), AHORA)).toBe('3 dic 2025');
+  });
+
+  it('cumpleaños sin año', () => {
+    expect(cumpleanos('1995-05-03')).toBe('3 de mayo');
+    expect(cumpleanos('2001-12-31')).toBe('31 de diciembre');
+  });
+
+  it('corregir sus datos manda solo lo que cambió', () => {
+    const antes = datosDeLaFicha(ficha().alumna);
+    expect(antes).toEqual({ name: 'Sofía', lastName: 'Herrera', phone: '+52 998 214 5530', email: 'sofia@prueba.mx' });
+    expect(cambiosDeDatos(antes, { ...antes })).toEqual({});
+    expect(cambiosDeDatos(antes, { ...antes, name: ' Sofía ', email: 'SOFIA@prueba.mx', phone: '+52 9982145530' })).toEqual({});
+    expect(cambiosDeDatos(antes, { ...antes, lastName: 'Herrera Paz' })).toEqual({ lastName: 'Herrera Paz' });
+    expect(cambiosDeDatos(antes, { ...antes, phone: '+52 998 214 5531', email: 'sofi@prueba.mx' })).toEqual({ phone: '+52 998 214 5531', email: 'sofi@prueba.mx' });
+    expect(cambiosDeDatos(antes, { ...antes, phone: '' })).toEqual({ phone: '' });
+    expect(datosDeLaFicha(ficha({ alumna: { ...ficha().alumna, phone: null } }).alumna).phone).toBe('');
+    expect(campoDelError('email')).toBe('email');
+    expect(campoDelError('lastName')).toBe('lastName');
+    expect(campoDelError('text')).toBeNull();
+    expect(campoDelError(undefined)).toBeNull();
+  });
+
+  it('la huella cambia cuando cambia algo que sale en «Lo que ha pasado»', () => {
+    const conPaquete = (quedan: number) => ficha({ paquete: { id: 'p1', name: 'Paquete 8', classes: 8, startsOn: '2026-12-01', expiresOn: '2026-12-31', vencido: false, quedan, circulos: [] } });
+    expect(huellaDeFicha(conPaquete(3))).toBe(huellaDeFicha(conPaquete(3)));
+    expect(huellaDeFicha(conPaquete(3))).not.toBe(huellaDeFicha(conPaquete(4)));
+    expect(huellaDeFicha(ficha({ nota: { texto: 'a', at: AHORA, por: null } }))).toBe(huellaDeFicha(ficha()));
+  });
+});
+
+describe('Lo que ha pasado', () => {
+  const pintar = (lectura: Parameters<typeof ListaHistorial>[0]['lectura']) => renderToStaticMarkup(<ListaHistorial lectura={lectura} ahora={AHORA} alReintentar={() => {}} />);
+
+  it('cargando con forma; error con su texto e «Intentar de nuevo»; vacío', () => {
+    expect(pintar({ tipo: 'cargando' })).toContain('role="status"');
+    const error = pintar({ tipo: 'error', mensaje: 'Algo salió mal. Intenta de nuevo en un momento.' });
+    expect(error).toContain('role="alert"');
+    expect(error).toContain('Algo salió mal. Intenta de nuevo en un momento.');
+    expect(error).toContain('Intentar de nuevo');
+    expect(pintar({ tipo: 'lista', datos: [] })).toContain('Todavía no hay movimientos.');
+  });
+
+  it('las primeras cuatro y «Ver los N» si hay más', () => {
+    expect(HISTORIAL_A_LA_VISTA).toBe(4);
+    const seis = pintar({ tipo: 'lista', datos: renglones(6) });
+    expect(cuantos(seis, '<li')).toBe(4);
+    expect(seis).toContain('Ver los 6');
+    expect(seis).toContain('Reservó la clase del lun 1 dic 8:00 AM');
+    expect(seis).toContain('hoy');
+    expect(seis).toContain('ayer');
+    const cuatro = pintar({ tipo: 'lista', datos: renglones(4) });
+    expect(cuantos(cuatro, '<li')).toBe(4);
+    expect(cuatro).not.toContain('Ver los');
+  });
+});
+
+describe('La nota del equipo', () => {
+  it('sin nota: «Sin nota todavía.» y «Escribir una nota»; con nota: el texto y «Cambiar la nota»', () => {
+    const vacia = renderToStaticMarkup(<CuerpoNota ficha={ficha()} alCambiar={() => {}} />);
+    expect(vacia).toContain('Nota del equipo');
+    expect(vacia).toContain('Sin nota todavía.');
+    expect(vacia).toContain('Escribir una nota');
+    const con = renderToStaticMarkup(<CuerpoNota ficha={ficha({ nota: { texto: 'Prefiere el lugar 1.', at: AHORA, por: 'Ximena' } })} alCambiar={() => {}} />);
+    expect(con).toContain('Prefiere el lugar 1.');
+    expect(con).toContain('Cambiar la nota');
+    expect(con).toContain('@min-[56rem]:line-clamp-2'); // solo en la columna de computadora (el contenedor de `AlumnasVista`)
+    expect(con).toMatch(/<h3[^>]*id="nota-del-equipo"/); // bajo el nombre de la alumna (`h2`, tarea 7)
+    // El renglón de quién la ve no va en la tarjeta (D-54): lo dice la hoja.
+    expect(con).not.toContain('Ella nunca la ve');
+  });
+
+  it('sin permiso de la nota: se ve completa y no se cambia', () => {
+    const html = renderToStaticMarkup(<CuerpoNota ficha={ficha({ nota: { texto: 'Prefiere el lugar 1.', at: AHORA, por: null }, puede: { ...ficha().puede, nota: false } })} alCambiar={() => {}} />);
+    expect(html).toContain('Prefiere el lugar 1.');
+    expect(html).not.toContain('Cambiar la nota');
+    expect(html).not.toContain('Escribir una nota');
+    expect(html).not.toContain('line-clamp');
+  });
+
+  it('el campo: contador, el renglón de salud y, pasada de 280, inválido', () => {
+    const nota = 'x'.repeat(280);
+    const bien = renderToStaticMarkup(<CampoNota texto={nota} alCambiar={() => {}} pie error={false} />);
+    expect(bien).toContain('Solo la ve el equipo');
+    expect(bien).toContain('280 de 280');
+    expect(bien).toContain('Lo de salud no va aquí: eso lo contesta ella en su app.');
+    expect(bien).not.toContain('aria-invalid="true"'); // la clase del campo trae `aria-invalid:`; el atributo no
+    const pasada = renderToStaticMarkup(<CampoNota texto={nota + '💪'} alCambiar={() => {}} pie error={false} />);
+    expect(pasada).toContain('Te pasaste por 1 letra');
+    expect(pasada).toContain('aria-invalid="true"');
+    // Con error, el renglón de apoyo se va (D-54): el error lo pone la hoja en su lugar.
+    expect(renderToStaticMarkup(<CampoNota texto="Hola" alCambiar={() => {}} pie={false} error />)).not.toContain('Lo de salud no va aquí');
+  });
+});
+
+describe('Sus datos', () => {
+  it('celular con llamar y WhatsApp, correo y cumpleaños (sin «Alumna desde»); sin salud si no llega', () => {
+    const html = renderToStaticMarkup(<CuerpoDatos ficha={ficha()} alCorregir={() => {}} />);
+    expect(html).toContain('998 214 5530');
+    expect(html).toContain('href="tel:+529982145530"');
+    expect(html).toContain('href="https://wa.me/529982145530"');
+    expect(html).toContain('aria-label="Llamarle a Sofía"');
+    expect(html).toContain('aria-label="Escribirle a Sofía por WhatsApp"');
+    expect(html).toContain('sofia@prueba.mx');
+    expect(html).toContain('3 de mayo');
+    expect(html).not.toContain('Alumna desde'); // lo dice la cabecera (tarea 7), no Sus datos
+    expect(html).not.toContain('Algo que cuidar');
+    expect(html).toContain('Corregir sus datos');
+  });
+
+  it('la salud, solo si llega (`salud.ver_todas`)', () => {
+    // El teléfono como se guarda; `renglonesDeSalud` (tarea 7) lo enseña con `displayPhone`.
+    const salud = { lesion: 'Rodilla derecha', embarazo: true, emergencia: { nombre: 'Laura Herrera', telefono: '+52 998 110 2233' }, contesto: true };
+    const html = renderToStaticMarkup(<CuerpoDatos ficha={ficha({ salud })} alCorregir={() => {}} />);
+    expect(html).toContain('Algo que cuidar');
+    expect(html).toContain('Rodilla derecha · Embarazo');
+    expect(html).toContain('Si pasa algo, llamar a');
+    expect(html).toContain('Laura Herrera · 998 110 2233');
+  });
+
+  it('«Nada, según lo que contestó» solo si contestó (`contesto`, tarea 1); sin contestar, «Algo que cuidar» no sale', () => {
+    const nada = { lesion: null, embarazo: false, emergencia: null };
+    expect(renderToStaticMarkup(<CuerpoDatos ficha={ficha({ salud: { ...nada, contesto: true } })} alCorregir={() => {}} />)).toContain('Nada, según lo que contestó');
+    expect(renderToStaticMarkup(<CuerpoDatos ficha={ficha({ salud: { ...nada, contesto: false } })} alCorregir={() => {}} />)).not.toContain('Algo que cuidar');
+  });
+
+  it('sin celular ni cumpleaños, y sin permiso de corregir', () => {
+    const a = { ...ficha().alumna, phone: null, birthDate: null };
+    const html = renderToStaticMarkup(<CuerpoDatos ficha={ficha({ alumna: a, puede: { ...ficha().puede, datos: false } })} alCorregir={() => {}} />);
+    expect(html).toContain('Sin celular');
+    expect(html).not.toContain('tel:');
+    expect(html).toContain('Aún no lo contesta');
+    expect(html).not.toContain('Corregir sus datos');
+  });
+});
