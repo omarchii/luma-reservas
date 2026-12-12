@@ -15,6 +15,7 @@ import { Datos } from '@/components/alumna/reservar/lugar-sheet';
 import { ASheet, ASheetHeader } from '@/components/alumna/sheet';
 import { aTextLink } from '@/components/alumna/text-link';
 import { useDesktop } from '@/components/alumna/use-desktop';
+import { prefersReducedMotion } from '@/lib/breakpoints';
 import type { Clase } from '@/lib/alumna/clase';
 import type { Espera } from '@/lib/alumna/espera';
 import {
@@ -101,7 +102,14 @@ function usePartes({ espera, clase, pantalla, momento }: Props, coach: string | 
   const anotando = l.pending && l.accion === 'anotar';
   const saliendo = l.pending && l.accion === 'salir';
   const fallo = (en: 'anotar' | 'salir') => l.error?.en === en;
-  const err = (en: 'anotar' | 'salir') => (l.error?.en === en ? <AButtonError id={errorId}>{l.error.texto}</AButtonError> : null);
+  // `scroll-mb-6`: al rodar hasta él queda con el aire de abajo de la hoja, como si la hubiera bajado hasta el final.
+  const err = (en: 'anotar' | 'salir') => (l.error?.en === en ? <AButtonError id={errorId} className="scroll-mb-6">{l.error.texto}</AButtonError> : null);
+  // El aviso de un fallo sale bajo su botón: a 360 × 740 en «Esta clase está llena» quedaba fuera de la pantalla. Al salir,
+  // la hoja (o la página) rueda lo justo para que se vea entero; si ya se ve, no se mueve. Con «reducir movimiento», sin animar.
+  useEffect(() => {
+    if (!l.error) return;
+    document.getElementById(errorId)?.scrollIntoView({ block: 'nearest', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+  }, [l.error, errorId]);
   const otras = <OtrasClases otras={espera.otras} coaches={espera.coaches} hoy={hoy} coach={coach} className={otrasCls} />;
 
   if (pantalla === 'en_lista') {

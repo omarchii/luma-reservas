@@ -154,6 +154,23 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(page).toHaveURL(new RegExp(`/clase/${casos(ancho).llena}$`));
     });
 
+    // Comparación de la tanda 4 de la 4c (parte C, 1): a 360 × 740 el aviso de «No pudimos anotarte…» salía bajo el botón,
+    // fuera de la pantalla. Al salir, la hoja rueda hasta que se ve entero. La acción se corta antes de llegar: no anota a nadie.
+    test('una clase llena en celular: si anotarse falla, la hoja rueda hasta el aviso, también a 360 × 740', async ({ page }, info) => {
+      test.skip(info.project.name !== proyecto || ancho !== 'cel', 'Solo la hoja de celular');
+      for (const [width, height] of [[360, 740], [390, 844]]) {
+        await page.setViewportSize({ width, height });
+        await visit(page, `/clase/${casos(ancho).llena}`);
+        await expect(lista(page).getByRole('heading', { name: 'Esta clase está llena.' })).toBeVisible();
+        await page.route('**/*', (route) => (route.request().method() === 'POST' && route.request().headers()['next-action'] !== undefined ? route.abort('internetdisconnected') : route.fallback()));
+        await lista(page).getByRole('button', { name: 'Anotarme en la lista de espera' }).click();
+        const aviso = lista(page).getByRole('alert').filter({ hasText: 'No pudimos anotarte' });
+        await expect(aviso).toBeVisible();
+        await expect.poll(async () => { const b = (await aviso.boundingBox())!; return b.y >= 0 && b.y + b.height <= height; }, { message: `a ${width} × ${height}` }).toBe(true);
+        await page.unrouteAll();
+      }
+    });
+
     test('ya anotada: «Sigues en la lista.»; en computadora el horario la marca', async ({ page }, info) => {
       test.skip(info.project.name !== proyecto, OTRO);
       await visit(page, `/clase/${casos(ancho).anotada}`);
