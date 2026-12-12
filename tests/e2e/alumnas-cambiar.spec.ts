@@ -49,10 +49,18 @@ test.describe('Gerencia', () => {
     const d = datosAlumnas().cambiar;
     const hoja = await abrir(page, d.studentId);
     await expect(hoja.getByRole('heading', { name: `Cambiar a ${d.nombre} de clase` })).toBeVisible();
-    await expect(hoja.getByText('Es la misma clase de su paquete: no usa otra.')).toBeVisible();
+    // A la vista aunque la lista sea larga: va con los botones, que se quedan fijos abajo (Fable, dif. 13).
+    await expect(hoja.getByText('Es la misma clase de su paquete: no usa otra.')).toBeInViewport();
     await expect(hoja.getByRole('button', { name: /Aquí está/ })).toBeDisabled(); // ya a la vista (`abrir`)
+    // Bajo su nombre, dónde está ahora (dif. 11).
+    const suRenglon = hoja.locator('b', { hasText: new RegExp(`^${d.nombre} `) });
+    await expect(suRenglon).toHaveCount(1);
+    await expect(hoja.getByText(new RegExp(` a las? \\d{1,2}:\\d{2} [AP]M · lugar ${d.lugar}$`))).toBeVisible();
     await hoja.getByRole('button', { name: conHora(d.otraHora) }).first().click();
     await expect(hoja.getByRole('heading', { name: '¿En qué lugar?' })).toBeVisible();
+    // El paso del lugar: sin su renglón, y el boleto dice con quién es la clase (dif. 14).
+    await expect(suRenglon).toHaveCount(0);
+    await expect(hoja.getByText(/^Con \S/)).toBeVisible();
     await expect(hoja.getByText(`Le avisamos a ${d.nombre} en su app y por correo.`)).toBeVisible();
     await expect(hoja.getByRole('button', { name: 'Elige un lugar' })).toBeDisabled();
     // «Regresar» vuelve a la clase sin guardar nada.

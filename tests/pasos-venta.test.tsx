@@ -32,7 +32,8 @@ describe('el paso del paquete', () => {
   it('con el elegido se puede seguir y dice cuándo empieza; con error, el error va solo', () => {
     const ok = paquete({ elegido: '12', apoyo: 'Empieza hoy y vence el viernes 8 de enero.' });
     expect(boton(ok, 'Seguir: cómo paga')).not.toContain('disabled=""');
-    expect(ok).toContain('Empieza hoy y vence el viernes 8 de enero.');
+    // En celular va un renglón de apoyo: el de arriba («Le quedan…»); este, solo en computadora (2026-12-12).
+    expect(ok).toMatch(/<div class="max-lg:hidden"><p[^>]*>(?:(?!<\/p>)[\s\S])*Empieza hoy y vence el viernes 8 de enero\./);
     const mal = paquete({ apoyo: 'Empieza hoy y vence el viernes 8 de enero.', error: 'Ese paquete ya no se vende.' });
     expect(mal).toMatch(/role="alert"[\s\S]*Ese paquete ya no se vende\./);
     expect(mal).not.toContain('Empieza hoy');

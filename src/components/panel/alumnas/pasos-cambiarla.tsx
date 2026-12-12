@@ -1,13 +1,14 @@
 'use client';
 
+import { ArrowRightLeft } from 'lucide-react';
 import { useState } from 'react';
 import { cambiarPorAlumnaAction } from '@/app/panel/clases/actions';
 import { PasosReservar, type CambioHecho } from '@/components/panel/hoja-reservar';
 import { avisarListo } from '@/components/panel/listo';
-import { addDays, studioDate } from '@/lib/booking/time';
+import { addDays, laHora, studioDate } from '@/lib/booking/time';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
 import type { CambiarlaProps, EntradasDeAlumnas } from '@/lib/panel/entradas-alumnas';
-import { textoCambio } from '@/lib/panel/reservar';
+import { diaDeLaClase, textoCambio } from '@/lib/panel/reservar';
 import type { AlumnaElegida } from '@/lib/panel/ultimas-alumnas';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 
@@ -28,7 +29,20 @@ import type { PermissionKey } from '@/lib/permissions/catalog';
 /** Al cambiarla no se vende ni se da de alta: reservar no ofrece esas ramas aquí. Exportada para su prueba. */
 export const SIN_ENTRADAS: EntradasDeAlumnas = { suFicha: null, Cambiarla: null, VenderYReservar: null, AlumnaNueva: null, LlegoSinReserva: null };
 
-export type DeClase = { classId: string; localDate: string; time: string; reformerId: string | null };
+/** `reformerNumber`: el número de su lugar, para decir dónde está («lugar 1»); null si no se sabe. */
+export type DeClase = { classId: string; localDate: string; time: string; reformerId: string | null; reformerNumber: number | null };
+
+/**
+ * Bajo su nombre, en el primer paso: su clase de ahora («Hoy a las 9:00 AM · lugar 1», p2-linea.js:340). Otro día, con el
+ * nombre del día, como el resto de la hoja («Sábado 12 a las…», `diaDeLaClase`); el mes cuando cae en otro mes espera su
+ * dibujo.
+ */
+export function textoSuClase(c: Pick<DeClase, 'localDate' | 'time' | 'reformerNumber'>, hoy: string): string {
+  const cuando = `${c.localDate === hoy ? 'Hoy' : diaDeLaClase(c.localDate, hoy)} a ${laHora(c.time)}`;
+  return c.reformerNumber === null ? cuando : `${cuando} · lugar ${c.reformerNumber}`;
+}
+
+const ICONO_CAMBIA = <ArrowRightLeft />;
 
 /** Siete días desde hoy (la semana de la alumna); si su clase es después, también ese día, para empezar en él. */
 export function diasParaCambiar(hoy: string, suDia: string): string[] {
@@ -46,12 +60,8 @@ export function regresarla(p: { studentId: string; bookingId: string; deClase: D
 
 /** De dónde sale en Clases: la clase y el reformer de su reserva en la figura (`ReservaEquipo` no lo trae). */
 export function deClaseDe(clase: ClaseEquipo, reservaId: string): DeClase {
-  return {
-    classId: clase.id,
-    localDate: clase.localDate,
-    time: clase.time,
-    reformerId: clase.lugares.find((l) => l.reserva?.id === reservaId)?.reformer.id ?? null,
-  };
+  const suyo = clase.lugares.find((l) => l.reserva?.id === reservaId)?.reformer;
+  return { classId: clase.id, localDate: clase.localDate, time: clase.time, reformerId: suyo?.id ?? null, reformerNumber: suyo?.number ?? null };
 }
 
 export type PasosCambiarlaProps = {
@@ -73,7 +83,8 @@ export type PasosCambiarlaProps = {
 };
 
 export function PasosCambiarla({ alumna, bookingId, deClase, permisos, hoy, volver, cerrar }: PasosCambiarlaProps) {
-  const [dias] = useState(() => diasParaCambiar(hoy ?? studioDate(new Date()), deClase.localDate));
+  const [hoyFijo] = useState(() => hoy ?? studioDate(new Date()));
+  const [dias] = useState(() => diasParaCambiar(hoyFijo, deClase.localDate));
   // El «Listo» de ida es el de A8 (`textoCambio`), con la reserva nueva que hace falta para «Deshacer» (D-37).
   const alCambiar = (r: CambioHecho) => avisarListo(textoCambio(alumna.name, r.reformerNumber, r.time), regresarla({ studentId: alumna.id, bookingId: r.bookingId, deClase }));
   return (
@@ -81,7 +92,7 @@ export function PasosCambiarla({ alumna, bookingId, deClase, permisos, hoy, volv
       dia={deClase.localDate}
       dias={dias}
       alumna={alumna}
-      cambiar={{ bookingId, studentId: alumna.id, alCambiar, alDejarla: volver }}
+      cambiar={{ bookingId, studentId: alumna.id, alCambiar, alDejarla: volver, icono: ICONO_CAMBIA, suClase: textoSuClase(deClase, hoyFijo) }}
       permisos={permisos}
       cerrar={cerrar}
       entradas={SIN_ENTRADAS}

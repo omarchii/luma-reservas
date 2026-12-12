@@ -20,12 +20,20 @@ export function SinPaquetes() {
   return <Tropiezo icono={<Ticket />} titulo="No hay paquetes a la venta" />;
 }
 
-/** El paso del paquete al vender desde la ficha. «Empieza …» se queda: dice cuándo vence lo que se cobra (D-54). */
+/**
+ * El paso del paquete al vender desde la ficha. «Empieza …» se queda en computadora: dice cuándo vence lo que se cobra (D-54).
+ * En celular va un solo renglón de apoyo (regla del 2026-12-11; decidido el 2026-12-12): el de arriba («Le quedan…»). Va en
+ * `secundarias` y no en `apoyo`: oculto, en `apoyo` dejaría su caja vacía y un espacio de más. Como el apoyo, con error no sale.
+ */
 export function PasoPaquete({ paquetes, elegido, alElegir, apoyo, error, alSeguir, alCerrar }: { paquetes: PaqueteParaVender[]; elegido: string | null; alElegir: (key: string) => void; apoyo: string | null; error: string | null; alSeguir: () => void; alCerrar: () => void }) {
-  const renglones: ReactNode[] = apoyo ? [<Pie key="cuando" icono={<Calendar />}>{apoyo}</Pie>] : [];
+  const soloPc: ReactNode = apoyo ? (
+    <div className="max-lg:hidden">
+      <Pie icono={<Calendar />}>{apoyo}</Pie>
+    </div>
+  ) : null;
   return (
     <CuerpoHojaD33
-      apoyo={renglones}
+      secundarias={soloPc}
       error={error}
       botones={<BotonesHoja principal={<Button onClick={alSeguir} disabled={!elegido}>Seguir: cómo paga</Button>} secundario={<Button variant="outline" onClick={alCerrar}>No, todavía no</Button>} />}
     >

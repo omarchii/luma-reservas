@@ -1,3 +1,5 @@
+import { ArrowRightLeft, CalendarPlus } from 'lucide-react';
+import type { ReactElement, ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 
@@ -5,8 +7,11 @@ vi.mock('@/app/panel/clases/actions', () => ({ buscarAlumnasAction: vi.fn(), que
 vi.mock('@/components/panel/listo', () => ({ avisarListo: vi.fn() }));
 // Sin navegador no corre ningún efecto: lo leído se pone aquí (por omisión, cargando, como de verdad al primer pintado).
 vi.mock('@/components/panel/use-lectura', () => ({ useLectura: vi.fn((clave: string | null) => (clave === null ? null : { tipo: 'cargando' })) }));
+// Qué ícono y qué título pone cada paso. Sin su hoja, el de verdad tampoco pinta nada.
+vi.mock('@/components/panel/hoja-d33', async (original) => ({ ...(await original<typeof import('@/components/panel/hoja-d33')>()), CambiaEncabezado: vi.fn(() => null) }));
 
 import { cambiarPorAlumnaAction, claseAction, reservarPorAlumnaAction } from '@/app/panel/clases/actions';
+import { CambiaEncabezado } from '@/components/panel/hoja-d33';
 import { PasoLlena, PasoSinClases, PasoYaCambiada, PasosReservar, avisarHecho, guardarReserva, type CambioHecho } from '@/components/panel/hoja-reservar';
 import { avisarListo } from '@/components/panel/listo';
 import { useLectura } from '@/components/panel/use-lectura';
@@ -187,6 +192,23 @@ describe('la hoja de reservar', () => {
     expect(html).not.toContain('Regresar');
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>[\s\S]*?Elige un lugar/);
   });
+  it('en celular, un solo renglón de apoyo: con «Usa 1 clase…», «Le avisamos…» solo en computadora; sin él, siempre', () => {
+    const lectura = vi.mocked(useLectura);
+    const antes = lectura.getMockImplementation()!;
+    lectura.mockImplementation(((clave: string | null) =>
+      clave === null ? null : clave.startsWith('s9|') ? { tipo: 'lista', datos: { s9: { tipo: 'clases', paquete: '12 clases', quedan: 11 } } } : { tipo: 'cargando' }) as typeof antes);
+    try {
+      const html = renderToStaticMarkup(<PasosReservar dia="2026-12-09" clase={dos} alumna={ivonne} permisos={permisos} cerrar={nada} entradas={vacias} />);
+      expect(html).toContain('Usa 1 clase de su paquete; le quedarán 10.');
+      expect(html).toMatch(/<div class="max-lg:hidden"><p[^>]*>(?:(?!<\/p>)[\s\S])*Le avisamos a Ivonne en su app y por correo\./);
+    } finally {
+      lectura.mockImplementation(antes);
+    }
+    // Sin «Usa 1 clase…» (cargando, o un Ilimitado), el aviso es el único y sale también en celular.
+    const solo = renderToStaticMarkup(<PasosReservar dia="2026-12-09" clase={dos} alumna={ivonne} permisos={permisos} cerrar={nada} entradas={vacias} />);
+    expect(solo).not.toMatch(/max-lg:hidden"><p[^>]*>(?:(?!<\/p>)[\s\S])*Le avisamos/);
+    expect(solo).toContain('Le avisamos a Ivonne en su app y por correo.');
+  });
   it('una clase llena: «Esta clase ya está llena»', () => {
     const html = renderToStaticMarkup(<PasosReservar dia="2026-12-09" clase={llena} alumna={ivonne} permisos={permisos} cerrar={nada} entradas={vacias} />);
     expect(html).toContain('Esta clase ya está llena');
@@ -255,11 +277,41 @@ describe('cambiarla de clase (`cambiar`)', () => {
   });
   it('al elegir la clase: «Es la misma clase de su paquete: no usa otra.» y «No, dejarla donde está»; sin `cambiar`, ninguno', () => {
     const con = renderToStaticMarkup(<PasosReservar dia="2026-12-09" alumna={ivonne} cambiar={{ bookingId: 'b2', studentId: 's9' }} permisos={permisos} cerrar={nada} entradas={vacias} />);
-    expect(con).toContain('Es la misma clase de su paquete: no usa otra.');
-    expect(con).toContain('No, dejarla donde está');
+    // A la vista: va con los botones, que se quedan fijos abajo si la lista no cabe (Fable, dif. 13).
+    expect(con).toMatch(/data-botones=""[^>]*>[\s\S]*Es la misma clase de su paquete: no usa otra\.[\s\S]*No, dejarla donde está/);
     const sin = renderToStaticMarkup(<PasosReservar dia="2026-12-09" alumna={ivonne} permisos={permisos} cerrar={nada} entradas={vacias} />);
     expect(sin).not.toContain('Es la misma clase de su paquete');
     expect(sin).not.toContain('No, dejarla donde está');
+  });
+  it('el ícono: las dos flechas solo en el primer paso; en el del lugar, ninguno. Sin `cambiar`, el de reservar en todos', () => {
+    const enc = vi.mocked(CambiaEncabezado);
+    const icono = <ArrowRightLeft />;
+    const cambiar = { bookingId: 'b-suya', studentId: 's9', icono };
+    enc.mockClear();
+    renderToStaticMarkup(<PasosReservar dia="2026-12-09" alumna={ivonne} cambiar={cambiar} permisos={permisos} cerrar={nada} entradas={vacias} />);
+    expect(enc.mock.lastCall![0]).toMatchObject({ icono, titulo: 'Cambiar a Ivonne de clase' });
+    enc.mockClear();
+    renderToStaticMarkup(<PasosReservar dia="2026-12-09" clase={dos} alumna={ivonne} cambiar={cambiar} permisos={permisos} cerrar={nada} entradas={vacias} />);
+    expect(enc.mock.lastCall![0]).toMatchObject({ icono: null, titulo: '¿En qué lugar?' });
+    for (const p of [{}, { clase: dos }, { clase: dos, alumna: ivonne }]) {
+      enc.mockClear();
+      renderToStaticMarkup(<PasosReservar dia="2026-12-09" {...p} permisos={permisos} cerrar={nada} entradas={vacias} />);
+      expect((enc.mock.lastCall![0].icono as ReactElement).type).toBe(CalendarPlus);
+    }
+  });
+  it('bajo su nombre, su clase de ahora; en el paso del lugar, sin su renglón y el boleto dice con quién', () => {
+    const cambiar = { bookingId: 'b-suya', studentId: 's9', suClase: 'Hoy a las 9:00 AM · lugar 1' };
+    const clase1 = renderToStaticMarkup(<PasosReservar dia="2026-12-09" alumna={ivonne} cambiar={cambiar} permisos={permisos} cerrar={nada} entradas={vacias} />);
+    expect(clase1).toMatch(/Ivonne Cruz<\/b><span[^>]*>Hoy a las 9:00 AM · lugar 1<\/span>/);
+    const lugar = renderToStaticMarkup(<PasosReservar dia="2026-12-09" clase={dos} alumna={ivonne} cambiar={cambiar} permisos={permisos} cerrar={nada} entradas={vacias} />);
+    expect(lugar).not.toContain('Ivonne Cruz');
+    expect(lugar).toContain('Con Cami');
+    expect(lugar).not.toContain('Quedan 2 lugares');
+    // Al reservar, como siempre: su renglón y cuántos lugares quedan.
+    const reservar = renderToStaticMarkup(<PasosReservar dia="2026-12-09" clase={dos} alumna={ivonne} permisos={permisos} cerrar={nada} entradas={vacias} />);
+    expect(reservar).toContain('Ivonne Cruz');
+    expect(reservar).toContain('Quedan 2 lugares');
+    expect(reservar).not.toContain('Con Cami');
   });
   it('en una clase llena no se ofrece otra alumna: se está cambiando a ella', () => {
     const html = renderToStaticMarkup(<PasosReservar dia="2026-12-09" clase={llena} alumna={ivonne} cambiar={{ bookingId: 'b2', studentId: 's9' }} permisos={permisos} cerrar={nada} entradas={vacias} />);
@@ -273,6 +325,8 @@ describe('cambiarla de clase (`cambiar`)', () => {
       studentId: string;
       alCambiar?: (r: CambioHecho) => void;
       alDejarla?: () => void;
+      icono?: ReactNode;
+      suClase?: string;
     }>();
     const listo = vi.mocked(avisarListo);
     listo.mockClear();

@@ -125,7 +125,10 @@ export function ComoPaga({ paquete, abajo, estado, alCambiar, conFormas = true, 
           ))}
         </div>
       ) : null}
-      {/* stH (p6-linea.js:226; b6-st, p6-linea.css:98-100): siempre montado para que el lector oiga el primer estado. */}
+      {/* stH (p6-linea.js:226; b6-st, p6-linea.css:98-100): siempre montado para que el lector oiga el primer estado. Es el
+          estado de lo escrito y no se tapa (ELECCIONES-P6; Fable, dif. 5): si los botones se quedan fijos abajo
+          (`--alto-botones`, `CuerpoHojaD33`), se queda encima de ellos con su fondo, que también cubre los 16 de en medio;
+          sin botones fijos, la variable no existe y no se mueve. */}
       <p
         role="status"
         aria-live="polite"
@@ -133,6 +136,7 @@ export function ComoPaga({ paquete, abajo, estado, alCambiar, conFormas = true, 
           cuenta.estado
             ? cn(
                 'flex min-h-6 items-center justify-center gap-2 text-center text-[0.875rem] leading-[1.35] [&>svg]:size-[1.125rem] [&>svg]:shrink-0',
+                'sticky bottom-(--alto-botones) z-[5] bg-background shadow-[0_16px_0_var(--color-background)] before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-3 before:bg-linear-to-t before:from-background before:to-transparent',
                 cuenta.estado.tipo === 'cuadra' ? 'font-medium text-ink' : 'text-muted-ink [&>svg]:text-em',
               )
             : 'sr-only'

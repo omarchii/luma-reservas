@@ -11,7 +11,8 @@ import { useContextoDeAlumnas, type PropsDeHoja } from './contexto';
  * «Cambiarla de clase» desde «Sus clases» de la ficha (`cambiar-*`; spec 7). La clase y la alumna se fijan al abrir (cada
  * apertura nace en blanco, `vez`): al guardar, la ficha se vuelve a leer y esa reserva ya no está, pero la hoja todavía
  * tiene algo que decir (`ya-cambiada` de A8) o el «Deshacer» que armar. Los títulos de cada paso los pone `PasosReservar`
- * (`CambiaEncabezado`, A8); el de aquí es el del primer cuadro, con el ícono `cambia` del dibujo (p2-linea.js:351).
+ * (`CambiaEncabezado`, A8); el de aquí es el del primer cuadro, con el ícono `cambia` del dibujo (p2-linea.js:351), que
+ * `PasosCambiarla` le pasa a A8 para el primer paso (el del lugar va sin ícono).
  * «No, dejarla donde está» cierra la hoja y la ficha queda como estaba (`volver` = `cerrar`). Los días salen de `Ficha.hoy`.
  */
 export function HojaCambiar({ hoja, open, onOpenChange }: PropsDeHoja<'cambiar'>) {
@@ -44,7 +45,7 @@ export function HojaCambiar({ hoja, open, onOpenChange }: PropsDeHoja<'cambiar'>
       <PasosCambiarla
         alumna={alumna}
         bookingId={clase.bookingId}
-        deClase={{ classId: clase.classId, localDate: clase.localDate, time: clase.time, reformerId: clase.reformerId }}
+        deClase={{ classId: clase.classId, localDate: clase.localDate, time: clase.time, reformerId: clase.reformerId, reformerNumber: clase.reformerNumber }}
         permisos={permisos}
         hoy={hoy}
         volver={cerrar}
