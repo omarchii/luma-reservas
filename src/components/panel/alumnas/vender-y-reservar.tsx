@@ -1,6 +1,6 @@
 'use client';
 
-import { Bell, Users } from 'lucide-react';
+import { Users } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { useRef, useState, useTransition, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
@@ -13,7 +13,7 @@ import { useEnDuda, useFocoAlTitulo } from '@/components/panel/alumnas/use-pasos
 import { BoletoClase } from '@/components/panel/boleto-clase';
 import { FiguraLugares } from '@/components/panel/figura-lugares';
 import { Forma } from '@/components/panel/forma';
-import { BotonesHoja, CambiaEncabezado, CuerpoHojaD33, Pie, Tropiezo } from '@/components/panel/hoja-d33';
+import { BotonesHoja, CambiaEncabezado, CuerpoHojaD33, Tropiezo } from '@/components/panel/hoja-d33';
 import { avisarListo } from '@/components/panel/listo';
 import { useLectura } from '@/components/panel/use-lectura';
 import { Button } from '@/components/ui/button';
@@ -224,13 +224,7 @@ export function VenderYReservar({ alumna, clase: inicial, reformerId, volver, ce
     encabezado = <CambiaEncabezado icono={null} titulo="¿En qué lugar?" />;
     cuerpo = (
       <CuerpoHojaD33
-        // Le llega a otra persona (D-54; `llegada: false`: el servidor le avisa, M15). Es el único renglón de apoyo de este
-        // paso, también en celular (regla firme: uno como máximo).
-        apoyo={[
-          <Pie key="aviso" icono={<Bell />}>
-            Le avisamos a {alumna.name} en su app y por correo.
-          </Pie>,
-        ]}
+        // Sin «Le avisamos a … en su app y por correo.» (decidido por el usuario el 2026-12-12, tareas 13 y 14): sin renglón de apoyo.
         error={error}
         botones={
           <BotonesHoja

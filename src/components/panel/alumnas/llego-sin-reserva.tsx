@@ -1,11 +1,11 @@
 'use client';
 
-import { Bell, CalendarPlus, Heart } from 'lucide-react';
+import { CalendarPlus, Heart, Ticket } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { useRouter } from 'next/navigation';
 import { useId, useRef, useState, useTransition, type ReactNode } from 'react';
 import { alumnaPorCorreoAction, fichaAlumnaAction, paquetesParaVenderAction, recibirAlumnaAction } from '@/app/panel/alumnas/actions';
-import { claseAction } from '@/app/panel/clases/actions';
+import { claseAction, quedanAction } from '@/app/panel/clases/actions';
 import { ElegirPaquete } from '@/components/panel/alumnas/elegir-paquete';
 import { CorreoYaEs, DATOS_VACIOS, FilaQuien, PasoDatos, Puntitos, type AlumnaDeAlta, type DatosEscritos } from '@/components/panel/alumnas/pasos-alta';
 import { PasoPago, SinPaquetes } from '@/components/panel/alumnas/pasos-venta';
@@ -24,13 +24,14 @@ import { CURVA_UI } from '@/lib/curva';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
 import type { ParaVender } from '@/lib/equipo/para-vender';
 import {
-  datosCompletos, esLlegada, guardarLlegada, nuevaApertura, pasosDeLlegada, PIE_SALUD, puntitos, sigueSinMuestra, sinClasesPorSena, sinLaMuestra, type CampoDatos,
+  datosCompletos, guardarLlegada, nuevaApertura, pasosDeLlegada, PIE_SALUD, puntitos, sigueSinMuestra, sinClasesPorSena, sinLaMuestra, type CampoDatos,
   type PasoLlegada,
 } from '@/lib/panel/alumnas/alta';
 import { PAGO_VACIO, QUE_LLEGO, type EstadoPago } from '@/lib/panel/alumnas/pago';
 import { abajoDeLaClase, esDeLaMuestra, noSePudo, nuevoVentaId, pagoAlEmpezar, paqueteElegido, textoListoRecibida, YA_QUEDO } from '@/lib/panel/alumnas/venta';
 import type { LlegoSinReservaProps } from '@/lib/panel/entradas-alumnas';
 import { lugaresDeClase } from '@/lib/panel/lugares';
+import { textoUsa } from '@/lib/panel/quedan';
 import { diaDeLaClase, queDijo, textoDelBoton, textoGanado, textoLugares } from '@/lib/panel/reservar';
 import type { AlumnaElegida } from '@/lib/panel/ultimas-alumnas';
 import { useDesktop } from '@/lib/use-desktop';
@@ -81,8 +82,6 @@ export function PasosLlegada({ clase: inicial, cerrar, alTerminar, paraVender }:
   const [apertura] = useState(() => nuevaApertura({ ventaId: nuevoVentaId() }, () => ({ ventaId: nuevoVentaId() })));
   const idYaEs = useId();
   const [hoy] = useState(() => studioDate(new Date()));
-  // Para el renglón del aviso. Lo que se manda vuelve a mirar la hora al guardar (`guardarLlegada`).
-  const [alAbrir] = useState(() => new Date());
   const [clase, setClase] = useState(inicial);
   const [paso, setPaso] = useState<Paso>('buscar');
   const [quien, setQuien] = useState<Quien | null>(null);
@@ -125,8 +124,12 @@ export function PasosLlegada({ clase: inicial, cerrar, alTerminar, paraVender }:
   const completo = quien?.tipo === 'existe' ? `${quien.alumna.name} ${quien.alumna.lastName}`.trim() : `${datos.name.trim()} ${datos.lastName.trim()}`;
   const numero = clase.lugares.find((l) => l.reformer.id === lugar)?.reformer.number ?? null;
   const cobra = pasos.includes('pago');
-  // Con la reserva todavía abierta no es una llegada: le llega el aviso, y se dice como en A8 (D-54: le llega a otra persona).
-  const avisa = !esLlegada(clase, alAbrir);
+  // Entra con una clase de su paquete: «Usa 1 clase…», como Reservarle (decidido por el usuario el 2026-12-12, tareas 13 y
+  // 14; sin «Le avisamos…»). Se pide al llegar al lugar, para el día de la clase; el Ilimitado no lo dice (`textoUsa`).
+  const conSuPaquete = quien?.tipo === 'existe' && !quien.sinClases;
+  const leQuedan = useLectura(conSuPaquete && visto === 'lugar' ? `quedan|${studentId}|${clase.localDate}` : null, () => quedanAction({ ids: [studentId!], fecha: clase.localDate }));
+  const quedan = studentId && leQuedan?.tipo === 'lista' ? leQuedan.datos[studentId] : undefined;
+  const usa = conSuPaquete && quedan ? textoUsa(quedan) : null;
 
   // Al cambiar de paso, el botón que se tocó desaparece: el foco va al título de la hoja (como la 9). Al abrir, no: ahí lo
   // pone la `Sheet`.
@@ -404,7 +407,7 @@ export function PasosLlegada({ clase: inicial, cerrar, alTerminar, paraVender }:
     encabezado = <CambiaEncabezado icono={null} titulo={cobra ? '¿En qué lugar?' : TITULO} />;
     cuerpo = (
       <CuerpoHojaD33
-        apoyo={avisa ? [<Pie key="aviso" icono={<Bell />}>Le avisamos a {nombre} en su app y por correo.</Pie>] : []}
+        apoyo={usa ? [<Pie key="usa" icono={<Ticket />}>{usa}</Pie>] : []}
         error={error}
         botones={
           <BotonesHoja

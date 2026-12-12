@@ -39,7 +39,7 @@ test('vender y reservar: tres pasos con sus puntitos; el lugar que ya eligió se
   await expect(page.getByRole('dialog', { name: '¿En qué lugar?' })).toBeVisible();
   await expect(page.getByLabel('Paso 2 de 3')).toBeVisible();
   await expect(page.getByText('Sin clases · 12 clases', { exact: true })).toBeVisible();
-  await expect(page.getByText(/^Le avisamos a \S+ en su app y por correo\.$/)).toBeVisible(); // `llegada: false` (M15)
+  await expect(page.getByText(/Le avisamos/)).toHaveCount(0); // se quitó (decidido por el usuario el 2026-12-12)
   await expect(page.getByRole('button', { name: 'Seguir: cómo paga' })).toBeEnabled(); // el que eligió en reservar
   await page.getByRole('button', { name: 'Seguir: cómo paga' }).click();
   await expect(page.getByRole('dialog', { name: /^¿Cómo paga \S+\?$/ })).toBeVisible();

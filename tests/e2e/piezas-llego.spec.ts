@@ -68,7 +68,7 @@ test('la nueva con el correo de otra: lo dice antes de seguir', async ({ page })
   await expect(page.getByRole('button', { name: 'Seguir: su paquete' })).toBeDisabled();
 });
 
-test('ya es alumna y tiene clases: solo el lugar, sin cobrar, sin paquete en su fila y sin aviso (la clase ya empezó)', async ({ page }) => {
+test('ya es alumna y tiene clases: solo el lugar, sin cobrar, sin paquete en su fila; «Usa 1 clase…» y nunca «Le avisamos…» (2026-12-12)', async ({ page }) => {
   const d = datosAlumnas();
   await abrir(page);
   await buscar(page, d.conClases.nombre);
@@ -78,15 +78,17 @@ test('ya es alumna y tiene clases: solo el lugar, sin cobrar, sin paquete en su 
   await expect(page.getByText(/· 12 clases|^12 clases$/)).toHaveCount(0); // no se le vende nada (I4)
   await libre(page).click();
   await expect(page.getByRole('button', { name: /^Reservar en el lugar \d$/ })).toBeEnabled();
+  await expect(page.getByText(/^Usa (1 clase de su paquete; le quedar(á|án) \d+|la última clase de este paquete)\.$/)).toBeVisible();
   await expect(page.getByText(/Le avisamos/)).toHaveCount(0);
 });
 
-test('con la reserva todavía abierta no es una llegada: el lugar dice que le avisamos, como A8', async ({ page }) => {
+test('con la reserva todavía abierta tampoco dice que le avisamos (decidido por el usuario el 2026-12-12): «Usa 1 clase…», como Reservarle', async ({ page }) => {
   const d = datosAlumnas();
   await abrir(page, 'muestraReservar');
   await buscar(page, d.conClases.nombre);
   await elegirA(page, d.conClases.nombre);
-  await expect(page.getByText(`Le avisamos a ${d.conClases.nombre.split(' ')[0]} en su app y por correo.`)).toBeVisible();
+  await expect(page.getByText(/^Usa (1 clase de su paquete; le quedar(á|án) \d+|la última clase de este paquete)\.$/)).toBeVisible();
+  await expect(page.getByText(/Le avisamos/)).toHaveCount(0);
 });
 
 test('ya es alumna y no tiene clases: salta sus datos y va al paquete', async ({ page }) => {
