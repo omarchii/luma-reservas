@@ -99,8 +99,9 @@ test.describe('Gerencia', () => {
     // La ficha ya la enseña en la clase nueva.
     await expect(suClase(page)).toContainText(conHora(d.otraHora));
     await deshacer.click();
-    // El texto propio de «Deshacer» espera su dibujo: dice el de siempre.
-    await expect(page.getByText('Listo, quedó como estaba.')).toBeVisible();
+    // Dice a dónde volvió, ya sin «Deshacer» (I del dibujo de lo apartado, 2026-12-12).
+    await expect(page.getByText(new RegExp(`^Listo\\. ${d.nombre} volvió a las? \\d{1,2}:\\d{2} [AP]M, lugar ${d.lugar}\\.$`))).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Deshacer' })).toHaveCount(0);
     await expect(suClase(page)).toContainText(`lugar ${d.lugar}`);
     await expect(suClase(page)).not.toContainText(conHora(d.otraHora));
   });
@@ -112,8 +113,9 @@ test.describe('Gerencia', () => {
     await pasarA(hoja, d.otraHora);
     await expect(hoja).toBeHidden();
     await (await pausarDeshacer(page)).click();
-    // Los textos propios («Su lugar de antes ya lo tomó alguien…») esperan su dibujo: por ahora, el del servidor.
-    await expect(page.getByText(/^(Alguien acaba de tomar ese lugar\. Elige otro\.|Esta clase está llena\.)$/)).toBeVisible();
+    // Lo dice y dónde se queda, sin «Deshacer» (I del dibujo de lo apartado, 2026-12-12).
+    await expect(page.getByText(new RegExp(`^Ya tomaron su lugar de las? \\d{1,2}:\\d{2} [AP]M\\. \\S+ se queda a las? ${d.otraHora.replace(/[.:]/g, '\\$&')}\\.$`))).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Deshacer' })).toHaveCount(0);
     await expect(suClase(page)).toContainText(conHora(d.otraHora));
   });
 });

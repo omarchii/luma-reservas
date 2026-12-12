@@ -10,25 +10,34 @@ import type { PermissionKey } from '@/lib/permissions/catalog';
 vi.mock('@/app/panel/clases/actions', () => ({ buscarAlumnasAction: vi.fn(), diaAction: vi.fn(), claseAction: vi.fn(), reservarPorAlumnaAction: vi.fn(), cambiarPorAlumnaAction: vi.fn() }));
 // Los pasos de A8 no se pintan aquí: se mira qué les pasa `PasosCambiarla`.
 vi.mock('@/components/panel/hoja-reservar', () => ({ PasosReservar: vi.fn(() => null) }));
-vi.mock('@/components/panel/listo', () => ({ avisarListo: vi.fn() }));
+// El «Listo» con «Deshacer» y los avisos de después (I del dibujo de lo apartado): se mira qué se dice.
+vi.mock('@/components/kit/undo-toast', () => ({ showAviso: vi.fn(() => 'aviso-1'), UNDO_MS: 7000 }));
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 import { cambiarPorAlumnaAction } from '@/app/panel/clases/actions';
-import { PasosCambiarla, SIN_ENTRADAS, deClaseDe, diasParaCambiar, regresarla, textoSuClase } from '@/components/panel/alumnas/pasos-cambiarla';
+import { toast } from 'sonner';
+import { DESHACER_SIN_RED, PasosCambiarla, SIN_ENTRADAS, avisarCambio, deClaseDe, diasParaCambiar, regresarla, textoSuClase } from '@/components/panel/alumnas/pasos-cambiarla';
+import { showAviso } from '@/components/kit/undo-toast';
 import { PasosReservar } from '@/components/panel/hoja-reservar';
-import { avisarListo } from '@/components/panel/listo';
 import { studioDate } from '@/lib/booking/time';
 
 const cambiar = vi.mocked(cambiarPorAlumnaAction);
 const pasos = vi.mocked(PasosReservar);
-const listo = vi.mocked(avisarListo);
+const aviso = vi.mocked(showAviso);
+const bien = vi.mocked(toast.success);
+const mal = vi.mocked(toast.error);
 const sofia = { id: 'st-1', name: 'Sofía', lastName: 'Herrera' };
 const DE = { classId: 'c-9', localDate: '2026-12-09', time: '09:00', reformerId: 'r-1', reformerNumber: 1 };
 
 beforeEach(() => {
   cambiar.mockReset();
   pasos.mockClear();
-  listo.mockReset();
+  aviso.mockClear();
+  bien.mockReset();
+  mal.mockReset();
 });
+/** Espera a que se asiente lo que hizo «Deshacer» (la acción y su `then`). */
+const asentar = () => new Promise((r) => setTimeout(r, 0));
 
 describe('los días', () => {
   it('siete desde hoy; si su clase es después, también ese día', () => {
@@ -44,6 +53,9 @@ describe('su clase de ahora, bajo su nombre (p2-linea.js:340)', () => {
     expect(textoSuClase({ ...DE, localDate: '2026-12-12', time: '13:00', reformerNumber: 3 }, '2026-12-09')).toBe('Sábado 12 a la 1:00 PM · lugar 3');
     expect(textoSuClase({ ...DE, reformerNumber: null }, '2026-12-09')).toBe('Hoy a las 9:00 AM');
   });
+  it('en otro mes, con el mes (punto 15 de lo apartado)', () => {
+    expect(textoSuClase({ ...DE, localDate: '2027-01-02', time: '18:00' }, '2026-12-28')).toBe('Sábado 2 de enero a las 6:00 PM · lugar 1');
+  });
 });
 
 describe('regresarla («Deshacer»)', () => {
@@ -58,15 +70,62 @@ describe('regresarla («Deshacer»)', () => {
     await regresarla({ studentId: 'st-1', bookingId: 'b-2', deClase: { ...DE, reformerId: null } })();
     expect(cambiar).toHaveBeenCalledWith({ studentId: 'st-1', bookingId: 'b-2', toClassId: 'c-9', reformerId: undefined });
   });
-  it('los errores, con el texto del servidor (los propios de «Deshacer» esperan su dibujo)', async () => {
+  it('los errores llegan tal cual del servidor (qué se dice lo decide `avisarCambio`)', async () => {
     for (const message of ['Alguien acaba de tomar ese lugar. Elige otro.', 'Esta clase está llena.', 'Faltan menos de 6 horas para su clase, así que ya no se puede cambiar.']) {
       cambiar.mockResolvedValue({ ok: false, message });
       expect(await regresarla({ studentId: 'st-1', bookingId: 'b-2', deClase: DE })()).toMatchObject({ ok: false, message });
     }
   });
-  it('si la red falla, el aviso de A1 enseña el error genérico (la promesa se rechaza)', async () => {
+  it('si la red falla, la promesa se rechaza', async () => {
     cambiar.mockRejectedValue(new Error('red'));
     await expect(regresarla({ studentId: 'st-1', bookingId: 'b-2', deClase: DE })()).rejects.toThrow('red');
+  });
+});
+
+describe('los textos de «Deshacer» (I del dibujo de lo apartado, 2026-12-12)', () => {
+  const ITZEL = { nombre: 'Itzel', studentId: 'st-1', deClase: { ...DE, time: '18:00' }, hecho: { bookingId: 'b-2', reformerNumber: 4, time: '19:00' } };
+  const tocar = (n = 0) => (aviso.mock.calls[n][1] as { onClick: () => void }).onClick();
+  it('la cambió: «Listo» con «Deshacer», con la palomita', () => {
+    avisarCambio(ITZEL, vi.fn());
+    expect(aviso).toHaveBeenCalledWith('Listo. Itzel pasó a las 7:00 PM, lugar 4.', expect.objectContaining({ label: 'Deshacer' }), 'listo');
+  });
+  it('deshecho: dice a dónde volvió, ya sin «Deshacer»', async () => {
+    const deshacer = vi.fn().mockResolvedValue({ ok: true, data: { bookingId: 'b-3', reformerId: 'r-1', reformerNumber: 1, packageId: 'p-1', paquete: 'mismo' } });
+    avisarCambio(ITZEL, deshacer);
+    tocar();
+    await asentar();
+    expect(bien).toHaveBeenCalledWith('Listo. Itzel volvió a las 6:00 PM, lugar 1.');
+    expect(mal).not.toHaveBeenCalled();
+  });
+  it('ya tomaron su lugar (o se llenó su clase): lo dice y dónde se queda, sin «Deshacer»', async () => {
+    for (const message of ['Alguien acaba de tomar ese lugar. Elige otro.', 'Esta clase está llena.']) {
+      mal.mockReset();
+      avisarCambio(ITZEL, vi.fn().mockResolvedValue({ ok: false, message }));
+      tocar(aviso.mock.calls.length - 1);
+      await asentar();
+      expect(mal).toHaveBeenCalledWith('Ya tomaron su lugar de las 6:00 PM. Itzel se queda a las 7:00 PM.');
+    }
+  });
+  it('otro error del servidor: su texto, sin «Deshacer»', async () => {
+    const message = 'Faltan menos de 6 horas para su clase, así que ya no se puede cambiar.';
+    avisarCambio(ITZEL, vi.fn().mockResolvedValue({ ok: false, message }));
+    tocar();
+    await asentar();
+    expect(mal).toHaveBeenCalledWith(message);
+  });
+  it('sin internet: el error de siempre y «Deshacer» sigue ahí; vuelve a intentar una sola vez por aviso', async () => {
+    const deshacer = vi.fn().mockRejectedValueOnce(new Error('red')).mockResolvedValue({ ok: true, data: { bookingId: 'b-3', reformerId: 'r-1', reformerNumber: 1, packageId: 'p-1', paquete: 'mismo' } });
+    avisarCambio(ITZEL, deshacer);
+    tocar();
+    await asentar();
+    expect(mal).toHaveBeenCalledWith(DESHACER_SIN_RED, expect.objectContaining({ duration: 7000, action: expect.objectContaining({ label: 'Deshacer' }) }));
+    expect(DESHACER_SIN_RED).toBe('No se pudo deshacer. Revisa tu internet y vuelve a intentar.');
+    const otra = (mal.mock.calls[0][1] as unknown as { action: { onClick: () => void } }).action.onClick;
+    otra();
+    otra();
+    await asentar();
+    expect(deshacer).toHaveBeenCalledTimes(2);
+    expect(bien).toHaveBeenCalledWith('Listo. Itzel volvió a las 6:00 PM, lugar 1.');
   });
 });
 
@@ -110,12 +169,11 @@ describe('PasosCambiarla', () => {
   it('al cambiarla avisa con el texto de A8 y «Deshacer», que la regresa a su clase y su lugar de antes', async () => {
     renderToStaticMarkup(<PasosCambiarla alumna={sofia} bookingId="b-1" deClase={DE} permisos={permisos} cerrar={() => {}} />);
     pasos.mock.calls[0][0].cambiar!.alCambiar!({ bookingId: 'b-2', reformerNumber: 4, time: '10:00' });
-    // Sin tercer argumento: al deshacer dice el de siempre de `showUndo` (el texto propio espera su dibujo).
-    expect(listo).toHaveBeenCalledWith('Listo. Sofía pasó a las 10:00 AM, lugar 4.', expect.any(Function));
-    const [, deshacer, hecho] = listo.mock.calls[0];
-    expect(hecho).toBeUndefined();
+    expect(aviso).toHaveBeenCalledWith('Listo. Sofía pasó a las 10:00 AM, lugar 4.', expect.objectContaining({ label: 'Deshacer' }), 'listo');
     cambiar.mockResolvedValue({ ok: true, data: { bookingId: 'b-3', reformerId: 'r-1', reformerNumber: 1, packageId: 'p-1', paquete: 'mismo' } });
-    await deshacer!();
+    (aviso.mock.calls[0][1] as { onClick: () => void }).onClick();
+    await asentar();
     expect(cambiar).toHaveBeenCalledWith({ studentId: 'st-1', bookingId: 'b-2', toClassId: 'c-9', reformerId: 'r-1' });
+    expect(bien).toHaveBeenCalledWith('Listo. Sofía volvió a las 9:00 AM, lugar 1.');
   });
 });

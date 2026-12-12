@@ -2,13 +2,15 @@
 
 import { ArrowRightLeft } from 'lucide-react';
 import { useState } from 'react';
+import { toast } from 'sonner';
 import { cambiarPorAlumnaAction } from '@/app/panel/clases/actions';
+import { showAviso, UNDO_MS } from '@/components/kit/undo-toast';
 import { PasosReservar, type CambioHecho } from '@/components/panel/hoja-reservar';
-import { avisarListo } from '@/components/panel/listo';
 import { addDays, laHora, studioDate } from '@/lib/booking/time';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
+import { GENERIC_ERROR } from '@/lib/messages';
 import type { CambiarlaProps, EntradasDeAlumnas } from '@/lib/panel/entradas-alumnas';
-import { diaDeLaClase, textoCambio } from '@/lib/panel/reservar';
+import { diaConMes, queDijo, textoCambio } from '@/lib/panel/reservar';
 import type { AlumnaElegida } from '@/lib/panel/ultimas-alumnas';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 
@@ -20,10 +22,7 @@ import type { PermissionKey } from '@/lib/permissions/catalog';
  * donde está» (`alDejarla`). `PasosCambiarla` y `Cambiarla` van como `export function`: el ciclo hoja-reservar →
  * entradas-alumnas → pasos-cambiarla → hoja-reservar solo funciona con funciones declaradas (marco).
  *
- * Apartado hasta que tenga dibujo aprobado (regla firme del usuario, 2026-12-11): el texto de después de «Deshacer»
- * («Listo. Sofía regresó a las 9:00 AM, lugar 1.», propuesta del plan) y los dos errores propios de «Deshacer» («Su lugar de
- * antes ya lo tomó alguien: ya no se puede deshacer.» y «Su clase de antes ya se llenó: ya no se puede deshacer.»). Mientras,
- * dice lo de siempre de `showUndo` («Listo, quedó como estaba.» o el texto del servidor).
+ * Los textos de después de «Deshacer» son los del dibujo de lo apartado de Alumnas (I, aprobado el 2026-12-12; `avisarCambio`).
  */
 
 /** Al cambiarla no se vende ni se da de alta: reservar no ofrece esas ramas aquí. Exportada para su prueba. */
@@ -34,11 +33,11 @@ export type DeClase = { classId: string; localDate: string; time: string; reform
 
 /**
  * Bajo su nombre, en el primer paso: su clase de ahora («Hoy a las 9:00 AM · lugar 1», p2-linea.js:340). Otro día, con el
- * nombre del día, como el resto de la hoja («Sábado 12 a las…», `diaDeLaClase`); el mes cuando cae en otro mes espera su
- * dibujo.
+ * nombre del día, como el resto de la hoja («Sábado 12 a las…»), y el mes si cae en otro mes («Sábado 2 de enero a las…»,
+ * `diaConMes`: la regla del punto 15 de lo apartado).
  */
 export function textoSuClase(c: Pick<DeClase, 'localDate' | 'time' | 'reformerNumber'>, hoy: string): string {
-  const cuando = `${c.localDate === hoy ? 'Hoy' : diaDeLaClase(c.localDate, hoy)} a ${laHora(c.time)}`;
+  const cuando = `${c.localDate === hoy ? 'Hoy' : diaConMes(c.localDate, hoy)} a ${laHora(c.time)}`;
   return c.reformerNumber === null ? cuando : `${cuando} · lugar ${c.reformerNumber}`;
 }
 
@@ -56,6 +55,49 @@ export function diasParaCambiar(hoy: string, suDia: string): string[] {
  */
 export function regresarla(p: { studentId: string; bookingId: string; deClase: DeClase }) {
   return () => cambiarPorAlumnaAction({ studentId: p.studentId, bookingId: p.bookingId, toClassId: p.deClase.classId, reformerId: p.deClase.reformerId ?? undefined });
+}
+
+/** Tras «Deshacer» (dibujo de lo apartado, I): a dónde volvió, ya sin «Deshacer». */
+export const textoDeshecho = (nombre: string, time: string, n: number) => `Listo. ${nombre} volvió a ${laHora(time)}, lugar ${n}.`;
+/** «Deshacer» y su lugar de antes ya lo tomó alguien (o su clase de antes se llenó): lo dice y dónde se queda. */
+export const textoYaTomaron = (nombre: string, antes: string, ahora: string) => `Ya tomaron su lugar de ${laHora(antes)}. ${nombre} se queda a ${laHora(ahora)}.`;
+/** «Deshacer» sin internet: el error de siempre, y «Deshacer» sigue ahí para volver a intentar. */
+export const DESHACER_SIN_RED = 'No se pudo deshacer. Revisa tu internet y vuelve a intentar.';
+
+/**
+ * El «Listo» de cambiarla (`textoCambio`) con «Deshacer» (D-37) y lo que se dice después (I, 2026-12-12): deshecho, «Listo.
+ * Sofía volvió a las 9:00 AM, lugar 1.»; si ya tomaron su lugar (o se llenó su clase), «Ya tomaron su lugar de…» sin
+ * «Deshacer»; sin red, «No se pudo deshacer…» con «Deshacer» otra vez. Otro error del servidor, su texto. `deshacer`: se
+ * inyecta en la prueba. El de sin red usa `toast.error` con la acción (`showAviso` solo sabe «Listo» y el normal, y el
+ * dibujo lo trae como error): sonner lo pausa con el ratón, no con el foco del teclado.
+ */
+export function avisarCambio(p: { nombre: string; studentId: string; deClase: DeClase; hecho: CambioHecho }, deshacer = regresarla({ studentId: p.studentId, bookingId: p.hecho.bookingId, deClase: p.deClase })) {
+  const intentar = () => {
+    void deshacer().then(
+      (r) => {
+        if (r.ok) toast.success(textoDeshecho(p.nombre, p.deClase.time, r.data.reformerNumber));
+        else {
+          const q = queDijo(r.message);
+          toast.error(q === 'ganado' || q === 'llena' ? textoYaTomaron(p.nombre, p.deClase.time, p.hecho.time) : r.message || GENERIC_ERROR);
+        }
+      },
+      () => {
+        let corrio = false;
+        toast.error(DESHACER_SIN_RED, {
+          duration: UNDO_MS,
+          action: {
+            label: 'Deshacer',
+            onClick: () => {
+              if (corrio) return;
+              corrio = true;
+              intentar();
+            },
+          },
+        });
+      },
+    );
+  };
+  return showAviso(textoCambio(p.nombre, p.hecho.reformerNumber, p.hecho.time), { label: 'Deshacer', onClick: intentar }, 'listo');
 }
 
 /** De dónde sale en Clases: la clase y el reformer de su reserva en la figura (`ReservaEquipo` no lo trae). */
@@ -86,7 +128,7 @@ export function PasosCambiarla({ alumna, bookingId, deClase, permisos, hoy, volv
   const [hoyFijo] = useState(() => hoy ?? studioDate(new Date()));
   const [dias] = useState(() => diasParaCambiar(hoyFijo, deClase.localDate));
   // El «Listo» de ida es el de A8 (`textoCambio`), con la reserva nueva que hace falta para «Deshacer» (D-37).
-  const alCambiar = (r: CambioHecho) => avisarListo(textoCambio(alumna.name, r.reformerNumber, r.time), regresarla({ studentId: alumna.id, bookingId: r.bookingId, deClase }));
+  const alCambiar = (r: CambioHecho) => void avisarCambio({ nombre: alumna.name, studentId: alumna.id, deClase, hecho: r });
   return (
     <PasosReservar
       dia={deClase.localDate}

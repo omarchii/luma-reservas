@@ -150,12 +150,12 @@ test.describe('«Cambiarla» desde la clase', () => {
     await hoja.getByRole('button', { name: /^Pasarla al lugar \d$/ }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.getByText(new RegExp(`^Listo\\. ${pila(y.nombre)} pasó a las? ${esc(y.otraHora)}, lugar \\d\\.$`))).toBeVisible();
-    // El aviso con «Deshacer» dura 7 s: con el foco en su botón se pausa (como la 12). Su texto de después espera su dibujo
-    // (apartado para Fable): aquí solo se mira que regrese a su clase.
+    // El aviso con «Deshacer» dura 7 s: con el foco en su botón se pausa (como la 12). Después dice a dónde volvió (I del
+    // dibujo de lo apartado de Alumnas, 2026-12-12).
     const deshacer = page.getByRole('button', { name: 'Deshacer' });
     await deshacer.focus();
     await deshacer.click();
-    await expect(page.getByText('Listo, quedó como estaba.')).toBeVisible();
+    await expect(page.getByText(new RegExp(`^Listo\\. ${pila(y.nombre)} volvió a las? \\d{1,2}:\\d{2} [AP]M, lugar \\d\\.$`))).toBeVisible();
     await reload(page);
     await expect(enLaLista(page, y.nombre)).toBeVisible();
   });
