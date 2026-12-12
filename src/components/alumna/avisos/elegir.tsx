@@ -228,7 +228,8 @@ export function ElegirAvisos({ prefs: inicial, correo, icono }: { prefs: NoticeP
               <b className="font-medium">
                 <Aqui cel="En la app" pc="En esta computadora" />
               </b>
-              <span className={CHICO}>{subApp ?? <Aqui cel="En este dispositivo" pc="Avisos de tu navegador" />}</span>
+              {/* Prendido por otro dispositivo y aquí todavía no (`falta-aqui`): «En otro dispositivo» (`e-ya-elg-*`). */}
+              <span className={CHICO}>{subApp ?? <Aqui cel={fila === 'falta-aqui' ? 'En otro dispositivo' : 'En este dispositivo'} pc="Avisos de tu navegador" />}</span>
             </span>
             {fila === 'bloqueado' && !dijoNo ? (
               // `.est`: 14 px en gris, el candado de 14.
