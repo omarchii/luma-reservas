@@ -22,8 +22,10 @@ const SIZE = {
   /** Tu salud sobre Mis datos (`.hoja.f2-sv` del 2f): 540 con el aire de siempre de la ventana (`.ln.pc .hoja`: 32, 36 y 28). */
   ml: 'lg:w-[540px] lg:px-9 lg:pt-8 lg:pb-7',
   lg: 'lg:w-[560px] lg:px-9 lg:pt-8 lg:pb-7',
-  /** Las hojas de Mis datos (`.hoja.f2-ed` del 2f): 440 de ancho con el aire de siempre de la ventana (32, 36 y 28). */
+  /** «Tu correo nuevo» en Mis datos (del 2f): 440 de ancho con el aire de siempre de la ventana (32, 36 y 28). */
   cuenta: 'lg:w-[440px] lg:px-9 lg:pt-8 lg:pb-7',
+  /** Cambiar un dato en Mis datos (`.hoja.f2-ed`: nombre, celular, cumpleaños): 520 desde la 4c (antes 440), con el aire de siempre. */
+  dato: 'lg:w-[520px] lg:px-9 lg:pt-8 lg:pb-7',
   /** Una pregunta antes de algo que no se deshace (`.hoja.qp-h` de mas-2c.css, «¿Borrar tus datos de salud?»): 460, con el aire de siempre. */
   pregunta: 'lg:w-[460px] lg:px-9 lg:pt-8 lg:pb-7',
 } as const;
