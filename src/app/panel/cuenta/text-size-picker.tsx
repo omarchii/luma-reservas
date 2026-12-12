@@ -10,6 +10,7 @@ import { TEXT_SIZES, TEXT_SIZE_LABELS, type TextSize } from '@/lib/accounts/text
 import { applyTextSize } from '@/lib/accounts/text-size-cookie';
 import { NETWORK_ERROR } from '@/lib/messages';
 import { setTextSizeAction } from './text-size-action';
+import { siRedirige } from '@/lib/panel/sin-sesion';
 
 const OPTIONS = TEXT_SIZES.map((s) => ({ value: s, label: TEXT_SIZE_LABELS[s] }));
 
@@ -40,7 +41,8 @@ export function TextSizePicker({ initial }: { initial: TextSize }) {
       // Una confirmación vieja no pisa a una más nueva que ya llegó.
       if (!r.ok) message = r.message;
       else if (mine > saved.current.seq) saved.current = { size: r.data, seq: mine };
-    } catch {
+    } catch (e) {
+      await siRedirige(e);
       message = NETWORK_ERROR;
     }
     if (mine !== seq.current) return; // ya hay una elección más nueva

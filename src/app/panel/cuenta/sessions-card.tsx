@@ -10,6 +10,7 @@ import { NETWORK_ERROR, SERVER_ERROR, TOO_MANY_ATTEMPTS } from '@/lib/messages';
 import { almacenDeSesion, olvidarCampana } from '@/lib/panel/campanita';
 import { olvidarUltimas } from '@/lib/panel/ultimas-alumnas';
 import { SignOutButton } from './account-actions';
+import { irAEntrarSinSesion } from '@/lib/panel/sin-sesion';
 
 /**
  * Cuenta › El panel, abajo (`.b5v-ss`, p5-v2.css:21): «Cerrar sesión» aquí o en todos lados (también aquí) y volver a
@@ -25,6 +26,8 @@ export function SessionsCard() {
     try {
       const { error } = await authClient.revokeSessions();
       if (error) {
+        // La sesión se venció (Better Auth contesta 401): el botón sigue esperando hasta que sale Entrar (bloque 12).
+        if (error.status === 401) await irAEntrarSinSesion();
         toast.error(!error.status ? NETWORK_ERROR : error.status === 429 ? TOO_MANY_ATTEMPTS : SERVER_ERROR);
         setClosing(false);
         return;

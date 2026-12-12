@@ -6,8 +6,18 @@ import { safeNext } from '@/lib/safe-next';
  */
 export const PANEL_PATH_HEADER = 'x-panel-ruta';
 
-/** Entrar, con `volver` si la ruta es del panel (la misma regla que aplica Entrar, safeNext). */
-export function entrarCon(ruta: string | null | undefined): string {
-  if (!ruta || safeNext(ruta) !== ruta) return '/entrar';
-  return `/entrar?${new URLSearchParams({ volver: ruta })}`;
+/**
+ * Entrar sabe que llegó porque la sesión se cerró (bloque 12, ELECCIONES-P12: «Tu sesión se cerró. Entra para seguir.»). Solo
+ * la pone quien sabe que había sesión: la acción o la página que no la halló, o el panel cuando el servidor dice que ya no
+ * vale. El proxy no: sin la cookie no se sabe si alguna vez hubo sesión. Cerrar sesión tampoco: quería salir.
+ */
+export const SESION_CERRADA = { param: 'sesion', valor: 'cerrada' } as const;
+
+/** Entrar, con `volver` si la ruta es del panel (la misma regla que aplica Entrar, safeNext); con `cerrada`, con su marca. */
+export function entrarCon(ruta: string | null | undefined, { cerrada = false }: { cerrada?: boolean } = {}): string {
+  const q = new URLSearchParams();
+  if (ruta && safeNext(ruta) === ruta) q.set('volver', ruta);
+  if (cerrada) q.set(SESION_CERRADA.param, SESION_CERRADA.valor);
+  const s = q.toString();
+  return s ? `/entrar?${s}` : '/entrar';
 }

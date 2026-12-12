@@ -34,6 +34,7 @@ import { TEAM_KINDS, TEAM_ROLES, roleOfKind, type TeamKind } from '@/lib/team/sc
 import { cn } from '@/lib/utils';
 import { createTeamMemberAction, getTeamMemberAction, removeTeamMemberAction, setTeamVisibleAction, updateTeamMemberAction } from './actions';
 import { avisoMostrar, avisoQuitar } from './avisos';
+import { siRedirige } from '@/lib/panel/sin-sesion';
 
 /** Sin `role`: sale de `kind` ("Qué es en LÜMA"), en el servidor y en la vista previa. */
 export type TeamFormValues = { name: string; certification: string; bio: string; kind: TeamKind; photoId: string | null };
@@ -384,7 +385,8 @@ function Ficha({ initial, existing, puedeCuentas }: { initial: TeamFormValues; e
           router.refresh();
         }
         return r;
-      } catch {
+      } catch (e) {
+        await siRedirige(e);
         return { ok: false, message: NETWORK_ERROR };
       } finally {
         setPendingVisible(null);
@@ -445,7 +447,8 @@ function Ficha({ initial, existing, puedeCuentas }: { initial: TeamFormValues; e
       router.push('/panel/equipo');
       // Si salía en la página, sale de ella al momento (no espera a «Publicar»): el aviso lo dice y no trae el botón.
       toast.success(`Listo. ${avisoQuitar(r.data.name, salia)}`);
-    } catch {
+    } catch (e) {
+      await siRedirige(e);
       setRemoveError(NETWORK_ERROR);
     } finally {
       setRemoving(false);

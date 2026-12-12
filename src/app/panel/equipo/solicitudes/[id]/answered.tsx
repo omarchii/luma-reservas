@@ -17,6 +17,7 @@ import { cn } from '@/lib/utils';
 import { undoApprovalAction } from '../../actions';
 import { focusNext, takeFocus } from './answer-focus';
 import { EYEBROW } from './review-parts';
+import { siRedirige } from '@/lib/panel/sin-sesion';
 
 type Card = { name: string; role: string; certification: string; bio: string; photoUrl: string | null };
 
@@ -60,7 +61,8 @@ export function Answered(props: Props) {
       setError(r.message);
       // Algo cambió mientras tanto: al recargar, en lugar del botón sale por qué ya no se puede.
       startRefresh(() => router.refresh());
-    } catch {
+    } catch (e) {
+      await siRedirige(e);
       setError(NETWORK_ERROR);
     }
     setBusy(false);

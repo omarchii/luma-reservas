@@ -23,6 +23,7 @@ import { submitProfileAction, withdrawProfileAction } from './actions';
 import { AdjustNotice } from './adjust-notice';
 import { CardPreview, sameValues as same, type Values } from './card-preview';
 import type { ProfileData } from './profile-data';
+import { siRedirige } from '@/lib/panel/sin-sesion';
 
 const FIELDS = ['bio', 'certification', 'photoId'] as const;
 const SEND_FAILED = 'No se pudo mandar. Lo que escribiste sigue aquí. Intenta de nuevo.';
@@ -170,7 +171,8 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
       }
       setFormError(r.message);
       return false;
-    } catch {
+    } catch (e) {
+      await siRedirige(e);
       setFormError(`${SEND_FAILED} ${NETWORK_ERROR}`);
       return false;
     } finally {
@@ -216,7 +218,8 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
         setFocusRequest({ id: 'mi-perfil-title' });
         undoId.current = showUndo('Retiraste tu propuesta. Tu perfil queda como estaba.', () => undoWithdraw(again), 'Listo, tu propuesta volvió a revisión.');
       } else toast.error(r.message);
-    } catch {
+    } catch (e) {
+      await siRedirige(e);
       toast.error(NETWORK_ERROR);
     } finally {
       withdrawing.current = false;

@@ -31,6 +31,7 @@ import { Cuando } from './cuando';
 import { AlumnaEnLaLista } from './hoja-alumna';
 import { ErrorAlCargar, Tropiezo } from './tropiezo';
 import { useReleerConRed } from './use-reloj';
+import { salvoRedireccion } from '@/lib/panel/sin-sesion';
 
 /** `alCerrar` = `cerrarClase` del contexto (B2; contrato de A5). Si algo de esta vista cierra la clase, llama esto. */
 export type VistaClaseProps = { clase: ClaseEquipo | null; error: string | null; alCerrar: () => void };
@@ -354,7 +355,7 @@ function NotaDeClase({ clase: c, deCoach }: { clase: ClaseEquipo; deCoach: boole
   const guardar = () => {
     setError(null); // fuera de la transición: así se quita ya y el mismo error se vuelve a mecer
     empezar(async () => {
-      const r = await guardarNotaAction({ classId: c.id, text: texto.trim() }).catch(sinRed);
+      const r = await guardarNotaAction({ classId: c.id, text: texto.trim() }).catch(salvoRedireccion(sinRed));
       // Dentro de la transición: el campo se va cuando la nota nueva ya llegó, sin que se asome la de antes.
       startTransition(() => (r.ok ? cerrar() : setError(r.message)));
     });
@@ -431,7 +432,8 @@ function Lista({ clase: c, esHoy, reservar }: { clase: ClaseEquipo; esHoy: boole
     setBrinca(id);
     empezar(async () => {
       ponerMarca({ id, marca });
-      const r = await pasarListaAction({ bookingId: id, mark: marca ?? 'sin_marcar' }).catch(() => null);
+      // Con la sesión vencida, la marca se queda puesta hasta que sale Entrar (bloque 12).
+      const r = await pasarListaAction({ bookingId: id, mark: marca ?? 'sin_marcar' }).catch(salvoRedireccion(() => null));
       if (r?.ok) return;
       toast.error((r ?? sinRed()).message);
       if (!r) releer(); // sin respuesta: pudo guardarse (y quizá no hay red: `releer` pregunta antes)

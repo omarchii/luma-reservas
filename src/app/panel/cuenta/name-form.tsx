@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { NETWORK_ERROR } from '@/lib/messages';
 import { setMyNameAction } from './actions';
 import { guardarConTeclas } from './teclas';
+import { siRedirige } from '@/lib/panel/sin-sesion';
 
 /** Cuenta › Tus datos › Nombre, en la hoja «Cambiar tu nombre». Cambia el nombre de la cuenta; la ficha del equipo sigue igual. */
 export function NameForm({
@@ -50,7 +51,8 @@ export function NameForm({
         // La hoja vive fuera de `main` (`enfocarElError()` no la ve): el foco va directo al campo.
         document.getElementById('c-n')?.focus();
       }
-    } catch {
+    } catch (e) {
+      await siRedirige(e);
       toast.error(NETWORK_ERROR);
     } finally {
       setPending(false);

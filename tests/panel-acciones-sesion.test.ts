@@ -83,11 +83,12 @@ describe('toda acción del panel revisa la sesión', () => {
     pedido.ruta = '/panel/clases';
     try {
       for (const run of [runEquipoAction, runAction, runReadAction]) {
-        await expect(run(async () => 1)).rejects.toThrow('redirect:/entrar?volver=%2Fpanel%2Fclases');
+        // Con la marca de que se cerró: Entrar dice «Tu sesión se cerró. Entra para seguir.» (bloque 12).
+        await expect(run(async () => 1)).rejects.toThrow('redirect:/entrar?volver=%2Fpanel%2Fclases&sesion=cerrada');
       }
       // Lo que no sea del panel no se pasa: Entrar caería en Inicio de todos modos (safeNext).
       pedido.ruta = 'https://otro.mx/panel';
-      await expect(runAction(async () => 1)).rejects.toThrow(/^redirect:\/entrar$/);
+      await expect(runAction(async () => 1)).rejects.toThrow(/^redirect:\/entrar\?sesion=cerrada$/);
     } finally {
       pedido.ruta = null;
     }

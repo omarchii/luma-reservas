@@ -10,6 +10,7 @@ import { MarkAllReadButton } from '@/app/panel/avisos/mark-all-read-button';
 import { EmptyState } from '@/components/kit/empty-state';
 import { buttonVariants } from '@/components/ui/button';
 import type { AvisoFila } from '@/lib/panel/avisos-fila';
+import { siRedirige } from '@/lib/panel/sin-sesion';
 
 type Estado = { que: 'cargando' } | { que: 'error' } | { que: 'listo'; avisos: AvisoFila[]; puedeMarcar: boolean };
 
@@ -43,7 +44,8 @@ export function AvisosDesplegable({ etiqueta, className, children }: { etiqueta:
     try {
       const r = await avisosDeLaCampanaAction();
       siguiente = r.ok ? { que: 'listo', ...r.data } : { que: 'error' };
-    } catch {
+    } catch (e) {
+      await siRedirige(e);
       siguiente = { que: 'error' };
     }
     if (este === pedido.current) setEstado(siguiente);

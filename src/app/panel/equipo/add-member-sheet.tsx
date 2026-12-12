@@ -12,6 +12,7 @@ import { TEXT_LIMITS } from '@/lib/content/limits';
 import { NETWORK_ERROR } from '@/lib/messages';
 import { TEAM_KINDS, TEAM_ROLES, type TeamKind } from '@/lib/team/schemas';
 import { createTeamMemberAction } from './actions';
+import { siRedirige } from '@/lib/panel/sin-sesion';
 
 type Values = { name: string; kind: TeamKind; certification: string; bio: string };
 const EMPTY: Values = { name: '', kind: 'instructora', certification: '', bio: '' };
@@ -72,7 +73,8 @@ export function AddMemberSheet({ open, onOpenChange }: { open: boolean; onOpenCh
       listo(`Listo. Agregaste a ${name}`);
       onOpenChange(false);
       router.push(`/panel/equipo/${r.data.id}`);
-    } catch {
+    } catch (e) {
+      await siRedirige(e);
       setFormError(NETWORK_ERROR);
     } finally {
       setSaving(false);

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import type { ActionResult } from '@/lib/action-result';
 import { NETWORK_ERROR, SAVE_FAILED } from '@/lib/messages';
+import { siRedirige } from '@/lib/panel/sin-sesion';
 
 export type Saved<T> = { value: T; version: number | null };
 
@@ -158,7 +159,8 @@ export function useVersionedForm<T>(opts: VersionedFormOptions<T>) {
       } else {
         setFormError(r.message);
       }
-    } catch {
+    } catch (e) {
+      await siRedirige(e);
       setFormError(`${SAVE_FAILED} ${NETWORK_ERROR}`);
     } finally {
       if (!leaving) {
@@ -178,7 +180,8 @@ export function useVersionedForm<T>(opts: VersionedFormOptions<T>) {
         accept(r.data ?? saved);
         if (opts.resolvedFocusId) setFocusRequest({ id: opts.resolvedFocusId });
       } else toast.error(r.message);
-    } catch {
+    } catch (e) {
+      await siRedirige(e);
       toast.error(NETWORK_ERROR);
     } finally {
       inFlight.current = false;

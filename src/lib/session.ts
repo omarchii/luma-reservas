@@ -39,20 +39,23 @@ export const getCurrentMember = cache(async (): Promise<Member | null> => {
   return s ? (s.viewed ?? s.real) : null;
 });
 
-/** Sin sesión, a Entrar con `volver` a la página donde estaba (la ruta la pone el proxy; también al tocar una acción). */
-async function aEntrar(): Promise<never> {
-  redirect(entrarCon((await headers()).get(PANEL_PATH_HEADER)));
+/**
+ * Sin sesión, a Entrar con `volver` a la página donde estaba (la ruta la pone el proxy; también al tocar una acción), y con la
+ * marca de que se cerró: aquí sí había sesión (la página trajo la cookie, o la acción salió de una página del panel ya abierta).
+ */
+export async function aEntrarSinSesion(): Promise<never> {
+  redirect(entrarCon((await headers()).get(PANEL_PATH_HEADER), { cerrada: true }));
 }
 
 export async function requireMember(): Promise<Member> {
   const m = await getCurrentMember();
-  if (!m) return aEntrar();
+  if (!m) return aEntrarSinSesion();
   return m;
 }
 
 export async function requirePanelSession() {
   const s = await getPanelSession();
-  if (!s) return aEntrar();
+  if (!s) return aEntrarSinSesion();
   return s;
 }
 

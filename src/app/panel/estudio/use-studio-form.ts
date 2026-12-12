@@ -7,6 +7,7 @@ import { rowsFromWeek, type Semana } from '@/lib/settings/hours';
 import { SETTING_KEYS, type SettingKey, type SettingValue } from '@/lib/settings/schemas';
 import { getSettingAction, saveStudioAction } from './actions';
 import { EMPTY, changedPreviewFields, fieldId, fromInitial, groupIssues, groupOf, withDefaults, withSavedGroups, type Initial, type Values } from './studio-form-utils';
+import { siRedirige } from '@/lib/panel/sin-sesion';
 
 export { fieldId, type Initial, type Values };
 
@@ -177,7 +178,8 @@ export function useStudioForm(initial: Initial, canEdit: boolean) {
       }
       setFormError(r.message);
       return false;
-    } catch {
+    } catch (e) {
+      await siRedirige(e);
       setFormError(`${SAVE_FAILED} ${NETWORK_ERROR}`);
       return false;
     } finally {
@@ -212,7 +214,8 @@ export function useStudioForm(initial: Initial, canEdit: boolean) {
       setValues(now as Values);
       resetMessages();
       bumpFlash(changedPreviewFields(before, now as Values));
-    } catch {
+    } catch (e) {
+      await siRedirige(e);
       setFormError(NETWORK_ERROR);
     } finally {
       inFlight.current = false;
@@ -233,7 +236,8 @@ export function useStudioForm(initial: Initial, canEdit: boolean) {
       if (!r.ok) return r.code === 'conflict' ? 'conflict' : { message: r.message };
       applyHours(r.data[0]);
       return 'ok';
-    } catch {
+    } catch (e) {
+      await siRedirige(e);
       return { message: `${SAVE_FAILED} ${NETWORK_ERROR}` };
     } finally {
       inFlight.current = false;
@@ -247,7 +251,8 @@ export function useStudioForm(initial: Initial, canEdit: boolean) {
       const r = await getSettingAction('horario');
       if (!r.ok) return { message: r.message };
       return applyHours(r.data ?? { value: EMPTY.horario, version: null });
-    } catch {
+    } catch (e) {
+      await siRedirige(e);
       return { message: NETWORK_ERROR };
     }
   }

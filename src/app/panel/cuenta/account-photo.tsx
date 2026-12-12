@@ -7,6 +7,7 @@ import { LIGA, RenglonDato } from '@/components/kit/renglon-dato';
 import { PhotoPicker } from '@/components/photo-picker';
 import { NETWORK_ERROR } from '@/lib/messages';
 import { removeMyPhotoAction, setMyPhotoAction } from './actions';
+import { siRedirige } from '@/lib/panel/sin-sesion';
 
 /**
  * Cuenta › Tus datos › Tu foto. La que sube la persona para el panel (menú, Permisos, avisos); no sale en la página.
@@ -27,7 +28,8 @@ export function AccountPhoto({ name, own, team, readOnly = false }: { name: stri
       const r = await setMyPhotoAction(photoId);
       if (r.ok) setOwnUrl(r.data.url);
       else toast.error(r.message);
-    } catch {
+    } catch (e) {
+      await siRedirige(e);
       toast.error(NETWORK_ERROR);
     } finally {
       setPending(false);
@@ -43,7 +45,8 @@ export function AccountPhoto({ name, own, team, readOnly = false }: { name: stri
         setOwnUrl(null);
         toast.success('Listo, quitaste tu foto.');
       } else toast.error(r.message);
-    } catch {
+    } catch (e) {
+      await siRedirige(e);
       toast.error(NETWORK_ERROR);
     } finally {
       setPending(false);
