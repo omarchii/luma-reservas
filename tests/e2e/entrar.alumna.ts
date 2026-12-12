@@ -73,6 +73,8 @@ test.describe('Entrar', () => {
       await visit(page, '/entrar');
       const hoja = page.getByRole('dialog');
       await expect(hoja.getByText(apoyo).filter({ visible: true })).toHaveCount(1);
+      // A 360 el apoyo baja a todo el ancho, a 16 px del renglón del título y la ✕ (`h-360-ent-360`).
+      if (tam?.[0] === 360) expect(await aireEntre(hoja.getByRole('button', { name: 'Cerrar' }), hoja.getByText(apoyo))).toBe(16);
       await hoja.getByLabel('Tu correo').fill('falta@algo');
       await hoja.getByRole('button', { name: 'Enviarme un código' }).click();
       await expect(hoja.getByText('A ese correo le falta algo. ¿Lo revisas?')).toBeVisible();

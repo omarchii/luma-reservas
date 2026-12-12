@@ -16,11 +16,12 @@ import type { InApp } from '@/lib/alumna/in-app';
 
 /**
  * La cabeza de la hoja en pantallas de menos de 375 px: el renglón (título y ✕) se parte, el título se centra con la ✕ y el
- * apoyo (con `order-3` y `basis-full` en `leadClassName`) baja a todo el ancho. Con las piezas de `ASheetHeader` tal cual:
+ * apoyo (con `order-3` y `basis-full` en `leadClassName`) baja a todo el ancho, a 16 px del renglón (`.gh-360-ent .hoja-c`,
+ * que hereda el `gap:16px` de `.hoja-c`). Con las piezas de `ASheetHeader` tal cual:
  * sus dos columnas se vuelven `contents`.
  */
 const MENOS_DE_375 =
-  'max-[374.98px]:flex-wrap max-[374.98px]:gap-y-2 max-[374.98px]:[&>div]:contents max-[374.98px]:[&>div>div]:contents max-[374.98px]:[&_h2]:min-w-0 max-[374.98px]:[&_h2]:flex-1 max-[374.98px]:[&_h2]:self-center';
+  'max-[374.98px]:flex-wrap max-[374.98px]:gap-y-4 max-[374.98px]:[&>div]:contents max-[374.98px]:[&>div>div]:contents max-[374.98px]:[&_h2]:min-w-0 max-[374.98px]:[&_h2]:flex-1 max-[374.98px]:[&_h2]:self-center';
 
 /** Sin respuesta del servidor (sin internet): un error sin `status`. */
 const offline = (): { error: AuthError } => ({ error: {} });
