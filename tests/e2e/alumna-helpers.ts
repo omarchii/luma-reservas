@@ -390,7 +390,7 @@ export async function llenarDatos(hoja: Locator) {
 export async function terminarConocete(hoja: Locator) {
   await hoja.getByRole('group', { name: '¿Tienes alguna lesión o molestia?' }).getByRole('button', { name: 'No' }).click();
   await hoja.getByRole('group', { name: '¿Estás embarazada?' }).getByRole('button', { name: 'No' }).click();
-  await hoja.getByText(/Acepto que LÜMA guarde estos datos de salud/).click({ position: { x: 4, y: 4 } });
+  await hoja.getByText(/Acepto que LÜMA guarde estos datos para cuidarme/).click({ position: { x: 4, y: 4 } });
   await hoja.getByRole('button', { name: 'Continuar' }).click();
   await expect(hoja.getByRole('heading', { name: 'Tu contacto de emergencia.' })).toBeVisible();
   await hoja.getByRole('button', { name: 'Ahora no', exact: true }).click();
@@ -414,7 +414,7 @@ export async function alumnaLista(page: Page, nombre: string): Promise<string> {
  * arriba, hasta la pantalla menos 152, en dos renglones como máximo y, con dos frases, una por renglón. Tableta: a 28, hasta
  * 408. Computadora: a 20, de 40 de alto o más, hasta 560 o la columna menos 80; si no cabe en un renglón, una frase por renglón.
  */
-export async function avisoArriba(page: Page, { largoSinDibujo = false }: { largoSinDibujo?: boolean } = {}) {
+export async function avisoArriba(page: Page) {
   const l = await lugarDelAviso(page);
   const w = page.viewportSize()!.width;
   expect(l.tapa, 'lo que el aviso tapa sin apagarse').toEqual([]);
@@ -422,9 +422,8 @@ export async function avisoArriba(page: Page, { largoSinDibujo = false }: { larg
   expect(Math.abs(l.centro - l.columna), 'al centro de la columna').toBeLessThanOrEqual(1);
   expect(l.palomita, 'con palomita').toBe(true);
   expect(l.fijo, 'se queda arriba al bajar la página').toBe(true);
-  // `largoSinDibujo`: los textos que el dibujo no trae en corto («Listo. Desde ahora entras con …», «Borramos tus datos de
-  // salud. …») pasan de dos renglones en celular; queda anotado en el informe de la 3a como «Sin dibujo», por decidir.
-  if (!largoSinDibujo || w >= 600) expect(l.renglones, 'renglones').toBeLessThanOrEqual(2);
+  // Desde la 4c (`h-av-*`) todos los avisos de celular y tableta traen su texto corto: dos renglones como máximo.
+  expect(l.renglones, 'renglones').toBeLessThanOrEqual(2);
   if (w >= 1024) {
     const tope = Math.min(560, l.anchoColumna - 80);
     expect(l.top).toBe(20);

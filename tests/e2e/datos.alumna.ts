@@ -161,8 +161,9 @@ test('Mis datos con una alumna propia: sus datos, su correo y cerrar en todos mi
 
     await codigo.getByLabel('Tu código de 6 números').fill(CODIGO);
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    await expect(page.getByText(`Listo. Desde ahora entras con ${nuevo}.`)).toBeVisible();
-    await avisoArriba(page, { largoSinDibujo: true });
+    // `h-av-cor-*` de la 4c: en celular y tableta, «Listo: cambiamos tu correo.»; en computadora, el largo con el correo.
+    await expect(page.getByText(esComputadora(page) ? `Listo. Desde ahora entras con ${nuevo}.` : 'Listo: cambiamos tu correo.')).toBeVisible();
+    await avisoArriba(page);
     await expect(tusDatos.getByText(nuevo)).toBeVisible();
   });
 

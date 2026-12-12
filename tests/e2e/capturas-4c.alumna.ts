@@ -101,13 +101,12 @@ test.describe('a 768, la primera vez', () => {
 
     await escribirCodigo(page);
     const hoja = await tusDatosConCasilla(page);
-    // La lista de países, ya bajada: el buscador se queda arriba y nada se asoma sobre él.
+    // La lista de países, desplegada bajo el campo con su buscador arriba (4c, grupo 4); se cierra con Esc.
     await hoja.getByRole('button', { name: /^País: México, \+52/ }).click();
     await expect(page.getByRole('combobox', { name: 'Busca tu país' })).toBeVisible();
-    await hoja.evaluate((h) => h.scrollTo(0, 600));
     await foto(page, 'paises');
-    await hoja.evaluate((h) => h.scrollTo(0, 0));
-    await hoja.getByRole('button', { name: 'Regresar a tus datos' }).click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('combobox', { name: 'Busca tu país' })).toHaveCount(0);
     await hoja.getByRole('button', { name: 'Continuar' }).click();
     await expect(hoja.getByRole('heading', { name: 'Cuéntale a tu coach cómo llegas.' })).toBeVisible();
     await foto(page, 'conocete');

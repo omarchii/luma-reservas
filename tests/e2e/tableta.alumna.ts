@@ -155,55 +155,26 @@ test.describe('Tableta (D-58)', () => {
     expect(await hoja.evaluate((h) => h.scrollHeight > h.clientHeight)).toBe(true);
   });
 
-  test('a 768, al bajar la lista de países el buscador se queda pegado arriba, de orilla a orilla y con su línea; en celular, a 12 px', async ({ page }) => {
+  // 4c, grupo 4: también en tableta la lista de países se despliega bajo el campo, con su buscador arriba, como en
+  // computadora (antes la ventana pasaba a la lista con su flecha). Rueda la lista; la ventana no cambia.
+  test('a 768, la lista de países se despliega bajo el campo con su buscador, y la ventana se queda como está', async ({ page }) => {
     await ancho(page, 768);
     const hoja = await cuentaNueva(page, 'tableta-paises');
-    await hoja.getByRole('button', { name: /^País: México, \+52/ }).click();
-    const buscador = page.getByRole('combobox', { name: 'Busca tu país' }).locator('xpath=ancestor::label');
-    const flecha = hoja.getByRole('button', { name: 'Regresar a tus datos' });
+    const lada = hoja.getByRole('button', { name: /^País: México, \+52/ });
+    await lada.click();
+    const buscador = page.getByRole('combobox', { name: 'Busca tu país' });
     await expect(buscador).toBeVisible();
-    // Recién abierta (parte F de la 4c): la flecha de 36, el campo de 54 a 12 de ella y la lista a 8, sin línea.
-    const [f, b, mx] = await Promise.all([caja(flecha), caja(buscador), caja(page.getByRole('option', { name: /^México/ }))]);
-    expect([f.width, b.height, b.width].map(Math.round)).toEqual([36, 54, 448]);
-    expect([b.y - f.y - f.height, mx.y - b.y - b.height].map(Math.round)).toEqual([12, 8]);
-    // Lo que se ve detrás del buscador: nada, o su fondo con la línea (dónde empieza y termina, contra la ventana).
-    const fondo = () =>
-      buscador.evaluate((l) => {
-        const pieza = l.parentElement!;
-        const estilo = getComputedStyle(pieza, '::before');
-        if (estilo.content === 'none') return null;
-        const p = pieza.getBoundingClientRect();
-        const h = pieza.closest('[role="dialog"]')!.getBoundingClientRect();
-        const lado = (x: string) => parseFloat(x);
-        return {
-          arriba: Math.round(p.top + lado(estilo.top) - h.top),
-          orillas: [Math.round(p.left + lado(estilo.left) - h.left), Math.round(h.right - p.right + lado(estilo.right))],
-          bajoElCampo: Math.round(p.bottom - lado(estilo.bottom) - l.getBoundingClientRect().bottom),
-          linea: estilo.borderBottomWidth,
-          color: estilo.backgroundColor === getComputedStyle(pieza.closest('[role="dialog"]')!).backgroundColor,
-        };
-      });
-    expect(await fondo()).toBeNull();
-    const bajar = (y: number) => hoja.evaluate((h, a) => h.scrollTo(0, a), y);
-    await bajar(600);
-    await expect.poll(async () => Math.round((await caja(buscador)).y - (await caja(hoja)).y)).toBe(16);
-    // 12 bajo el campo y 1 de la línea.
-    await expect.poll(fondo).toEqual({ arriba: 0, orillas: [0, 0], bajoElCampo: 13, linea: '1px', color: true });
-    await bajar(0);
-    await expect.poll(fondo).toBeNull();
-    // En celular rueda solo la lista (`e-hoj-pais-*`, como Tus movimientos): la hoja no se mueve, el buscador se queda a
-    // la vista donde estaba y la lista se esconde 12 bajo el campo.
-    await ancho(page, 390);
-    const lista = hoja.getByRole('listbox', { name: 'Países' });
-    const arriba = async () => Math.round((await caja(buscador)).y - (await caja(hoja)).y);
-    const antes = await arriba();
-    await lista.evaluate((l) => l.scrollTo(0, 600));
-    await expect.poll(() => lista.evaluate((l) => l.scrollTop)).toBeGreaterThan(0);
-    expect(await hoja.evaluate((h) => h.scrollTop)).toBe(0);
-    expect(await arriba()).toBe(antes);
-    await expect(buscador).toBeInViewport({ ratio: 1 });
-    const [l, campo] = await Promise.all([caja(lista), caja(buscador)]);
-    expect(Math.round(l.y - campo.y - campo.height)).toBe(12);
+    await expect(hoja.getByRole('heading', { name: '¿Cómo te llamas?' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Regresar a tus datos' })).toHaveCount(0);
+    const lista = page.getByRole('listbox', { name: 'Países' });
+    const [campo, b, l] = await Promise.all([caja(lada.locator('..')), caja(buscador), caja(lista)]);
+    expect(b.y).toBeGreaterThanOrEqual(campo.y + campo.height);
+    expect(l.y).toBeGreaterThanOrEqual(b.y + b.height);
+    expect(l.y + l.height).toBeLessThanOrEqual(1024);
+    await lista.evaluate((x) => x.scrollTo(0, 600));
+    await expect.poll(() => lista.evaluate((x) => x.scrollTop)).toBeGreaterThan(0);
+    // El buscador no se mueve al rodar la lista.
+    expect((await caja(buscador)).y).toBe(b.y);
   });
 
   test('«Sin conexión» (página suelta) va en la misma columna de 560; a 390 y en computadora queda igual', async ({ page }) => {
