@@ -145,6 +145,8 @@ async function main() {
       const hora = studioTime(clase.startsAt);
       writeFileSync(`${FIXTURES}/ajustes.json`, JSON.stringify({ seQueda: { fecha, weekday: weekdayOf(fecha), turno: hora >= '14:00' ? 'tarde' : 'manana', hora } }, null, 2));
     }
+    // «¿Sacar de uso…?» con datos de verdad (plan del reformer, T8): una clase llena y el puesto «Horario», sin «Ver alumnas».
+    if (process.env.CAPTURAS_AJUSTES && process.env.CAPTURAS_SACAR) await (await import('./e2e-datos-sacar')).prepararSacarCapturas(db, hash, ahora);
     const otra = (email: string, name: string) => ({ id: randomUUID(), name, lastName: 'Prueba', email, ...datos() });
     for (const ancho of ['cel', 'compu']) {
       // Su correo no es nueva-…: ese lo usa la cuenta nueva de entrar.alumna.ts (2b), que tiene que no existir.

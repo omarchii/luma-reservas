@@ -101,6 +101,60 @@ test.describe('los reformers · Gerencia', () => {
     await expect(page.getByRole('switch', { name: 'Reformer 4 en uso' })).toBeChecked();
   });
 
+  test('mientras llegan los números: el interruptor espera y las otras hojas no se abren; sin internet, el error bajo su renglón', async ({ page, context }) => {
+    await visit(page, RUTA);
+    const cuatro = page.getByRole('switch', { name: 'Reformer 4 en uso' });
+    let soltar = () => {};
+    const espera = new Promise<void>((ok) => (soltar = ok));
+    await page.route(`**${RUTA}`, async (route) => {
+      if (route.request().method() === 'POST') await espera;
+      await route.continue();
+    });
+    await cuatro.click();
+    await expect(cuatro).toHaveAttribute('aria-busy', 'true');
+    await expect(cuatro).toBeChecked();
+    await page.getByRole('button', { name: 'Cambiar dónde está el reformer 1' }).click();
+    await page.getByRole('button', { name: 'Agregar un reformer' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    soltar();
+    await expect(page.getByRole('dialog', { name: '¿Sacar de uso el reformer 4?' })).toBeVisible();
+    await page.getByRole('button', { name: 'No, dejarlo en uso' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+
+    await context.setOffline(true);
+    await cuatro.click();
+    await expect(fila(page, 4).getByRole('alert')).toHaveText('No se pudo cargar. Revisa tu internet y vuelve a intentar.');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(cuatro).toBeChecked();
+    await context.setOffline(false);
+  });
+
+  test('al confirmar: «Guardando…» solo y, si no llega, el error en la hoja (e y f)', async ({ page }) => {
+    await visit(page, RUTA);
+    await page.getByRole('switch', { name: 'Reformer 4 en uso' }).click();
+    const hoja = page.getByRole('dialog', { name: '¿Sacar de uso el reformer 4?' });
+    const si = hoja.getByRole('button', { name: /^Sí, sacarlo (de uso|y cancelar \d+)$/ });
+    await expect(si).toBeVisible();
+    // La acción espera y luego se corta sin llegar al servidor (nada se saca): primero «Guardando…» (e), luego el error (f).
+    let soltar = () => {};
+    const espera = new Promise<void>((ok) => (soltar = ok));
+    await page.route(`**${RUTA}`, async (route) => {
+      if (route.request().method() !== 'POST') return route.continue();
+      await espera;
+      await route.abort();
+    });
+    await si.click();
+    await expect(hoja.getByRole('button', { name: 'Guardando…' })).toBeVisible();
+    await expect(hoja.getByRole('button', { name: 'No, dejarlo en uso' })).toHaveCount(0);
+    soltar();
+    await expect(hoja.getByRole('alert')).toHaveText(NO_SE_GUARDO);
+    await expect(si).toBeVisible();
+    await page.unrouteAll({ behavior: 'wait' });
+    await hoja.getByRole('button', { name: 'No, dejarlo en uso' }).click();
+    await expect(page.getByRole('switch', { name: 'Reformer 4 en uso' })).toBeChecked();
+  });
+
   test('agregar uno: el número que sigue y cuántos lugares', async ({ page }) => {
     await visit(page, RUTA);
     await page.getByRole('button', { name: 'Agregar un reformer' }).click();

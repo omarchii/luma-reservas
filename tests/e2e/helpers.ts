@@ -7,6 +7,8 @@ export const COACH = 'tests/e2e/.auth/coach.json';
 export const CUENTA = 'tests/e2e/.auth/cuenta.json';
 /** Recepción (plantilla `recepcion`), la misma que crea el plan de Hoy y Clases (B2). La crea scripts/e2e-prepare.ts. */
 export const RECEPCION = 'tests/e2e/.auth/recepcion.json';
+/** «Horario»: horario.editar sin alumnas.ver. Solo con CAPTURAS_AJUSTES=1 y CAPTURAS_SACAR=1 (scripts/e2e-datos-sacar.ts). */
+export const HORARIO = 'tests/e2e/.auth/horario.json';
 /** Las crea scripts/e2e-prepare.ts. */
 export const VERTICAL = 'tests/e2e/fixtures/foto-vertical.jpg';
 export const HORIZONTAL = 'tests/e2e/fixtures/foto-horizontal.jpg';
