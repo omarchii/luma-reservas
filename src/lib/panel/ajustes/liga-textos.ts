@@ -17,6 +17,19 @@ export const NOMBRE_DOCUMENTO: Readonly<Record<EnTexto['documento'], { dice: str
 /** «Los Términos dicen "hasta 6 horas antes"» (`dice` es el pedazo tal cual). */
 export const dicenLosTextos = (e: EnTexto) => `${NOMBRE_DOCUMENTO[e.documento].dice} "${e.dice}"`;
 
+/**
+ * La hoja de Políticas «Los Términos dicen otra cosa» (grupo F, `e3-guardado`): su título y su renglón, con comillas
+ * angulares («Dicen «hasta 6 horas antes».»). El primer lugar que dice otro número (un renglón en celular).
+ */
+const OTRA_COSA: Readonly<Record<EnTexto['documento'], { titulo: string; dice: string }>> = {
+  terminos: { titulo: 'Los Términos dicen otra cosa', dice: 'Dicen' },
+  privacidad: { titulo: 'El Aviso de privacidad dice otra cosa', dice: 'Dice' },
+};
+export function dicenOtraCosa(es: readonly EnTexto[]): { titulo: string; renglon: string } | null {
+  const e = es[0];
+  return e ? { titulo: OTRA_COSA[e.documento].titulo, renglon: `${OTRA_COSA[e.documento].dice} «${e.dice}».` } : null;
+}
+
 /** El botón de la hoja: al primer lugar que dice otro número (si son varios, están en el mismo documento). */
 export function ligaDeEnTextos(es: readonly EnTexto[]): { href: string; texto: string } | null {
   const e = es[0];

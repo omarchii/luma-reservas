@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NOMBRE_DOCUMENTO, dicenLosTextos, ligaDeEnTextos } from '@/lib/panel/ajustes/liga-textos';
+import { NOMBRE_DOCUMENTO, dicenLosTextos, dicenOtraCosa, ligaDeEnTextos } from '@/lib/panel/ajustes/liga-textos';
 import { hrefEnTextos } from '@/lib/panel/textos-ajuste';
 
 describe('el aviso de los Términos y su botón (C5; lo usa C4)', () => {
@@ -17,5 +17,11 @@ describe('el aviso de los Términos y su botón (C5; lo usa C4)', () => {
       texto: 'Abrir los Términos',
     });
     expect(ligaDeEnTextos([])).toBeNull();
+  });
+
+  it('la hoja de Políticas «Los Términos dicen otra cosa» (grupo F): comillas angulares, el primer lugar', () => {
+    const e = { documento: 'terminos' as const, seccion: 'Política de Cancelación', dice: 'hasta 6 horas antes' };
+    expect(dicenOtraCosa([e, { ...e, dice: 'menos de 6 horas' }])).toEqual({ titulo: 'Los Términos dicen otra cosa', renglon: 'Dicen «hasta 6 horas antes».' });
+    expect(dicenOtraCosa([])).toBeNull();
   });
 });

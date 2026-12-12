@@ -1,6 +1,6 @@
 'use client';
 
-import { Bell, Calendar, ChevronRight, CirclePause, CircleX, Clock, Lock, RefreshCw, Settings2, Star, Users } from 'lucide-react';
+import { Bell, Calendar, ChevronRight, CirclePause, CircleX, Clock, Lock, RefreshCw, Search, Settings2, Star, Users } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useRef, useState, type ReactNode } from 'react';
 import { Entra } from '@/components/kit/entra';
@@ -8,7 +8,7 @@ import { avisarListo } from '@/components/panel/listo';
 import { Switch } from '@/components/ui/switch';
 import type { LecturaPoliticas, ReglaAjuste } from '@/lib/equipo/politicas';
 import { intentar, loNuevo, textoDeFallo } from '@/lib/panel/ajustes-comun';
-import { GRUPOS_SIN_DIBUJO, metasTexto, textoListo, valorTexto, type ReglaInterruptor } from '@/lib/panel/ajustes/politicas';
+import { metasTexto, programadoTexto, textoListo, valorTexto, type ReglaInterruptor } from '@/lib/panel/ajustes/politicas';
 import { cn } from '@/lib/utils';
 import { cambiarReglaAction } from '../actions';
 import { HojaMetas } from './hoja-metas';
@@ -24,6 +24,7 @@ const ICONO_GRUPO: Readonly<Record<string, ReactNode>> = {
   avisos: <Bell />,
   camino: <Star />,
   equipo: <Users />,
+  seguimiento: <Search />, // la lupa (`e3-seguimiento`)
 };
 
 /** El renglón (b3-r, p3-linea.css:44-45): 64 de alto, 12 de espacio, 8 arriba y abajo, la línea fina arriba. */
@@ -64,9 +65,9 @@ const sin = (m: Record<string, boolean>, clave: string) => Object.fromEntries(Ob
 /**
  * Las reglas por grupos (p9 y p10). En celular se abre un grupo a la vez («Cancelar» al llegar); en computadora van todos
  * abiertos en dos columnas que se acomodan cada una por su lado (p3-linea.css:192-193). Es CSS (`lg:`): no espera a saber
- * el ancho. Los grupos sin dibujo (`GRUPOS_SIN_DIBUJO`) no salen.
+ * el ancho. «Para seguimiento» va al final, como lo trae el servidor (grupo F, `e3-seguimiento`).
  */
-export function PoliticasVista({ lectura }: { lectura: LecturaPoliticas }) {
+export function PoliticasVista({ lectura, hoy, conTerminos }: { lectura: LecturaPoliticas; hoy: string; conTerminos: boolean }) {
   const router = useRouter();
   const [abierto, setAbierto] = useState<string | null>('cancelar');
   const [hoja, setHoja] = useState<Hoja | null>(null);
@@ -81,7 +82,7 @@ export function PoliticasVista({ lectura }: { lectura: LecturaPoliticas }) {
   const [errores, setErrores] = useState<Record<string, string | null>>({});
   const pendientes = useRef(new Set<string>());
   const puede = lectura.puedeCambiar;
-  const grupos = lectura.grupos.filter((g) => !GRUPOS_SIN_DIBUJO.has(g.id));
+  const grupos = lectura.grupos;
   const reglas = grupos.flatMap((g) => g.reglas);
   const abierta = hoja ? (reglas.find((r) => r.clave === hoja.clave) ?? null) : null;
   const abrir = (clave: string) => setHoja((h) => ({ clave, abierta: true, n: (h?.n ?? 0) + 1 }));
@@ -174,7 +175,7 @@ export function PoliticasVista({ lectura }: { lectura: LecturaPoliticas }) {
           );
         })}
       </div>
-      {abierta?.tipo === 'numero' && hoja ? <HojaRegla key={hoja.n} regla={abierta} open={hoja.abierta} onOpenChange={cerrar} /> : null}
+      {abierta?.tipo === 'numero' && hoja ? <HojaRegla key={hoja.n} regla={abierta} hoy={hoy} conTerminos={conTerminos} open={hoja.abierta} onOpenChange={cerrar} /> : null}
       {abierta?.tipo === 'metas' && hoja ? <HojaMetas key={hoja.n} regla={abierta} open={hoja.abierta} onOpenChange={cerrar} /> : null}
     </>
   );
@@ -214,12 +215,16 @@ function Renglon({
   }
   const detalle = r.tipo === 'metas' ? metasTexto(r.valor) : null;
   const valor = r.tipo === 'numero' ? valorTexto(r, r.valor) : null;
+  // El cambio guardado para otro día, en gris (`.b3-pv.e3-pr`, hojas.css:124-128): con la tarjeta angosta va bajo el
+  // valor (el nombre se deshace en la rejilla: `contents`); con 500 o más, bajo el nombre.
+  const cambia = r.tipo === 'numero' ? programadoTexto(r) : null;
   const dentro = (
     <>
       {puede ? <Pinta /> : null}
-      <span className="relative col-start-1 row-start-1 flex min-w-0 flex-1 flex-col gap-px">
-        <span className="text-base leading-[1.3] font-medium">{r.titulo}</span>
+      <span className={cn('relative col-start-1 row-start-1 flex min-w-0 flex-1 flex-col gap-px', cambia && '@max-[31.25rem]:contents')}>
+        <span className="relative col-start-1 row-start-1 text-base leading-[1.3] font-medium">{r.titulo}</span>
         {detalle ? <span className="text-sm leading-[1.35] text-muted-ink">{detalle}</span> : null}
+        {cambia ? <span className="relative col-start-1 row-start-3 text-sm leading-[1.35] text-muted-ink">{cambia}</span> : null}
       </span>
       {valor ? (
         // b3-pv (p3-linea.css:256-261): debajo del título en 15/500 secundaria; con la tarjeta de 500 o más, a la derecha en 15/600 carbón.
@@ -227,7 +232,7 @@ function Renglon({
           {valor}
         </strong>
       ) : null}
-      {puede ? <Flecha className="col-start-2 row-span-2 row-start-1 self-center" /> : null}
+      {puede ? <Flecha className={cn('col-start-2 row-start-1 self-center', cambia ? 'row-span-3' : 'row-span-2')} /> : null}
     </>
   );
   const forma = cn(RENGLON, valor && 'grid grid-cols-[minmax(0,1fr)_auto] content-center gap-x-3 gap-y-0.5 @min-[31.25rem]:flex');

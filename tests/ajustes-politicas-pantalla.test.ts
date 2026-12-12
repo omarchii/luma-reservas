@@ -43,10 +43,24 @@ describe('Políticas: cada regla tiene cómo decirse', () => {
     expect(P.siguiente(num('pocasClases', 2, { min: 1, max: 10 }), 2, 1)).toBe(3);
   });
 
-  it('la hoja: el botón dice cómo queda; bajo el número, lo de hoy', () => {
+  it('la hoja: el botón dice cómo queda («Guardar: » y el valor; al subir las horas, «Seguir: »); bajo el número, lo de hoy', () => {
     const r = num('cancelarHoras', 6, { titulo: 'Cancela sin perder su clase', conFecha: true });
     expect(P.textoBoton(r, 6)).toBeNull();
-    expect(P.textoBoton(r, 7)).toBe('Dejarlo en hasta 7 horas antes');
+    expect(P.textoBoton(r, 8)).toBe('Seguir: hasta 8 horas antes');
+    expect(P.textoBoton(r, 4)).toBe('Guardar: hasta 4 horas antes');
+    expect(P.pideDesde(r, 8)).toBe(true);
+    expect(P.pideDesde(r, 4)).toBe(false);
+    expect(P.pideDesde(num('recordatorioHoras', 3), 4)).toBe(false);
+    // La tabla de la tarjeta `e3-boton` (las 14 reglas).
+    const tabla: [string, number, string][] = [
+      ['cierraMinutos', 0, 'Guardar: hasta que empieza'], ['llegaMinutosAntes', 15, 'Guardar: 15 min antes'],
+      ['esperaMinutosOferta', 35, 'Guardar: 35 min'], ['esperaDejaDeOfrecerMinutos', 0, 'Guardar: hasta que empieza'],
+      ['ilimitadoPorDia', 2, 'Guardar: 2 clases'], ['pausaDiasMax', 20, 'Guardar: 20 días'], ['recordatorioHoras', 4, 'Guardar: 4 horas antes'],
+      ['venceAvisoDias', 6, 'Guardar: 6 días antes'], ['pocasClases', 3, 'Guardar: al llegar a 3'], ['listaAbreMinutos', 35, 'Guardar: 35 min antes'],
+      ['saludDiasAtras', 0, 'Guardar: solo hoy'], ['sinVenirDias', 35, 'Guardar: después de 35 días'], ['nuevaDias', 35, 'Guardar: sus primeros 35 días'],
+    ];
+    for (const [clave, v, t] of tabla) expect(P.textoBoton(num(clave, v + 1), v), clave).toBe(t);
+    expect(P.textoBoton(r, 4)).toBe('Guardar: hasta 4 horas antes');
     expect(P.bajoElNumero(r, 6)).toBe('Como está hoy');
     expect(P.bajoElNumero(r, 7)).toBe('Hoy: hasta 6 horas antes');
     expect(P.preguntaDe(r)).toBe('¿Hasta cuándo cancela sin perderla?');
@@ -65,7 +79,7 @@ describe('Políticas: cada regla tiene cómo decirse', () => {
     expect(P.alternarMeta([1, 5, 10], 5)).toEqual([1, 10]);
     const hoy = [1, 10, 25, 50, 75, 100];
     expect(P.botonMetas(hoy, [100, 75, 50, 25, 10, 1])).toEqual({ texto: 'Cambia alguna primero', puede: false });
-    expect(P.botonMetas(hoy, [])).toEqual({ texto: 'Guardar 0 metas', puede: false });
+    expect(P.botonMetas(hoy, [])).toEqual({ texto: 'Elige al menos una', puede: false });
     expect(P.botonMetas(hoy, [1, 5, 10, 25, 50, 75, 100])).toEqual({ texto: 'Guardar 7 metas', puede: true });
     expect(P.botonMetas(hoy, [10])).toEqual({ texto: 'Guardar 1 meta', puede: true });
     expect(P.metasTexto(hoy)).toBe('1, 10, 25, 50, 75 y 100 clases');
@@ -82,13 +96,74 @@ describe('Políticas: cada regla tiene cómo decirse', () => {
     );
   });
 
-  it('los renglones de apoyo que se quedan (D-54, decisión del usuario del 2026-12-11)', () => {
+  it('los renglones de apoyo que se quedan (D-54, decisión del usuario del 2026-12-11; grupo F)', () => {
     expect(P.apoyoDe('cancelarHoras')).toBe('Después de eso, la clase se le descuenta.');
-    for (const k of ['venceAvisoDias', 'cierraMinutos', 'ilimitadoPorDia', 'pausaDiasMax', 'recordatorioHoras', 'pocasClases', 'listaAbreMinutos']) expect(P.apoyoDe(k), k).toBeNull();
+    expect(P.apoyoDe('venceAvisoDias')).toBe('Desde ese día sale en Vencen pronto, en Alumnas.');
+    expect(P.apoyoDe('sinVenirDias')).toBe('Sale en Sin venir, en Alumnas y en el Inicio.');
+    expect(P.apoyoDe('nuevaDias')).toBe('Sale en Nuevas, en Alumnas y en el Inicio.');
+    for (const k of ['cierraMinutos', 'ilimitadoPorDia', 'pausaDiasMax', 'recordatorioHoras', 'pocasClases', 'listaAbreMinutos']) expect(P.apoyoDe(k), k).toBeNull();
+    expect(P.apoyoConLupa('sinVenirDias')).toBe(true);
+    expect(P.apoyoConLupa('nuevaDias')).toBe(true);
+    expect(P.apoyoConLupa('cancelarHoras')).toBe(false);
   });
 
-  it('«Cancela sin perder su clase» no se cambia hasta tener dibujo de «¿Desde cuándo vale?»', () => {
-    expect(P.sinCambiar(num('cancelarHoras', 6, { conFecha: true }))).toBe(true);
-    expect(P.sinCambiar(num('pocasClases', 2))).toBe(false);
+  it('«Para seguimiento»: «Sin venir» de 7 a 180 y «Nuevas» de 1 a 90, de 5 en 5', () => {
+    expect(dice('sinVenirDias', 30, 'días')).toBe('Después de 30 días');
+    expect(dice('nuevaDias', 30, 'días')).toBe('Sus primeros 30 días');
+    expect(P.siguiente(num('sinVenirDias', 30, { min: 7, max: 180 }), 30, 1)).toBe(35);
+    expect(P.siguiente(num('sinVenirDias', 180, { min: 7, max: 180 }), 180, 1)).toBeNull();
+    expect(P.siguiente(num('nuevaDias', 5, { min: 1, max: 90 }), 5, -1)).toBe(1);
+  });
+
+  it('«¿Desde cuándo vale?»: hoy, en una semana y en dos; el botón y el renglón', () => {
+    expect(P.fechasDesde('2026-12-11')).toEqual([
+      { value: '2026-12-11', label: 'Hoy' },
+      { value: '2026-12-18', label: 'Vie 18 dic' },
+      { value: '2026-12-25', label: 'Vie 25 dic' },
+    ]);
+    expect(P.botonDesde('2026-12-11', '2026-12-11')).toBe('Guardar, desde hoy');
+    expect(P.botonDesde('2026-12-11', '2026-12-18')).toBe('Guardar, desde el vie 18 dic');
+    const r = num('cancelarHoras', 6, { titulo: 'Cancela sin perder su clase', conFecha: true });
+    expect(P.bajoTituloDesde(r, 8)).toBe('Cancela sin perder su clase: hasta 8 horas antes');
+    // Un solo renglón: con reservas, el tiempo; sin reservas y otra fecha, lo de hoy; con Hoy y sin reservas, ninguno.
+    expect(P.renglonDesde({ reservas: 12, alumnas: 9 }, false)).toEqual({ icono: 'user', texto: 'Les queda menos tiempo para cancelar sin perderla.' });
+    expect(P.renglonDesde({ reservas: 1, alumnas: 1 }, true)).toEqual({ icono: 'user', texto: 'Le queda menos tiempo para cancelar sin perderla.' });
+    expect(P.renglonDesde({ reservas: 0, alumnas: 0 }, true)).toEqual({ icono: 'cal', texto: 'Hasta ese día vale lo de hoy.' });
+    expect(P.renglonDesde(null, true)).toEqual({ icono: 'cal', texto: 'Hasta ese día vale lo de hoy.' });
+    expect(P.renglonDesde({ reservas: 0, alumnas: 0 }, false)).toBeNull();
+    expect(P.etiquetaReservas(1)).toBe('reserva ya hecha');
+    expect(P.etiquetaReservas(12)).toBe('reservas ya hechas');
+    expect(P.etiquetaAlumnas(1)).toBe('alumna');
+    expect(P.etiquetaAlumnas(9)).toBe('alumnas');
+  });
+
+  it('«Ya quedó guardado»: el aviso, el «Listo» y los Términos', () => {
+    const cancelar = num('cancelarHoras', 6, { titulo: 'Cancela sin perder su clase', conFecha: true });
+    const programada = { ...cancelar, programado: { valor: 8, desde: '2026-12-18' } };
+    expect(P.resumenCambio(cambio(programada))).toBe('Cancela sin perder su clase: hasta 8 horas antes desde el 18 dic.');
+    expect(P.textoListo(cambio(programada))).toBe('Listo. Cancela sin perder su clase: hasta 8 horas antes desde el 18 dic.');
+    expect(P.textoListo(cambio({ ...cancelar, valor: 8 }))).toBe('Listo. Cancela sin perder su clase: hasta 8 horas antes.');
+    expect(P.usanLaApp(12)).toBe('alumnas usan la app');
+    expect(P.usanLaApp(1)).toBe('alumna usa la app');
+    expect(P.enLaCampana(12)).toBe('Les llega en la campana de su app.');
+    expect(P.enLaCampana(1)).toBe('Le llega en la campana de su app.');
+    expect(P.botonAvisar({ tipo: 'cambia', alumnas: 12 })).toBe('Avisar a las 12 alumnas');
+    expect(P.botonAvisar({ tipo: 'cambia', alumnas: 1 })).toBe('Avisarle a la alumna');
+    expect(P.botonAvisar({ tipo: 'yaNoCambia', alumnas: 12 })).toBe('Avisarles que ya no cambia');
+    expect(P.textoAvisadas(12)).toBe('Listo. Les avisamos a 12 alumnas.');
+    expect(P.NO_SE_AVISO).toBe('No se pudo avisar. Revisa tu internet y vuelve a intentar.');
+  });
+
+  it('el cambio guardado para otro día: el renglón, la liga y lo de después', () => {
+    const r = num('cancelarHoras', 6, { titulo: 'Cancela sin perder su clase', conFecha: true, programado: { valor: 8, desde: '2026-12-18' } });
+    expect(P.programadoTexto(r)).toBe('Cambia a 8 horas el 18 dic');
+    expect(P.programadoTexto(num('cancelarHoras', 6))).toBeNull();
+    expect(P.quitarCambioTexto(r)).toBe('Quitar el cambio del 18 dic');
+    expect(P.quitarCambioTexto(num('cancelarHoras', 6))).toBeNull();
+    expect(P.QUITANDO).toBe('Quitando el cambio…');
+    expect(P.NO_SE_QUITO).toBe('No se pudo quitar. Revisa tu internet y vuelve a intentar.');
+    expect(P.yaNoCambia('2026-12-18')).toBe('Ya no cambia el 18 dic');
+    expect(P.listoYaNoCambia('2026-12-18')).toBe('Listo. Ya no cambia el 18 dic.');
+    expect(P.sabianDelCambio(12)).toBe('alumnas sabían del cambio');
   });
 });

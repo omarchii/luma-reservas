@@ -8,18 +8,21 @@ import { avisarListo } from '@/components/panel/listo';
 import { Button } from '@/components/ui/button';
 import type { ReglaAjuste } from '@/lib/equipo/politicas';
 import { brinco, intentar, loNuevo, textoDeFallo } from '@/lib/panel/ajustes-comun';
-import { FELICITA, SON_CLASES_TOMADAS, alternarMeta, botonMetas, opcionesMetas, textoListo, type ReglaMetas } from '@/lib/panel/ajustes/politicas';
+import { FELICITA, FELICITA_CEL, SON_CLASES_TOMADAS, alternarMeta, botonMetas, opcionesMetas, textoListo, type ReglaMetas } from '@/lib/panel/ajustes/politicas';
+import { useDesktop } from '@/lib/use-desktop';
 import { cn } from '@/lib/utils';
 import { cambiarReglaAction } from '../actions';
 
 /**
- * «¿Qué metas se festejan?» (p3-linea.js:240-242): bajo el título «Son clases tomadas.», las píldoras de las clases que se
- * festejan, hasta 320 de ancho (p3-linea.css:194; píldoras de p1-linea.css:47-49: la elegida en carbón con letra marfil,
+ * «¿Qué metas se festejan?» (p3-linea.js:240-242; grupo F, `e3-metas`): en computadora, bajo el título «Son clases
+ * tomadas.» (en celular sale y el renglón de apoyo dice las dos cosas), las píldoras de las clases que se festejan, hasta 320 de ancho (p3-linea.css:194; píldoras de p1-linea.css:47-49: la elegida en carbón con letra marfil,
  * decisión del usuario del 2026-12-11) y el renglón de apoyo del dibujo. En computadora, al pasar el ratón, las no elegidas
  * se pintan en arena (p1-linea.css:51), sin transición de color.
  */
 export function HojaMetas({ regla, open, onOpenChange }: { regla: ReglaMetas; open: boolean; onOpenChange: (o: boolean) => void }) {
   const quieta = useReducedMotion();
+  // En celular, un solo renglón que dice las dos cosas (`e3-metas`); en computadora, como el bloque 3 (`null`: como celular).
+  const escritorio = useDesktop();
   const [base, setBase] = useState(regla);
   const [elegidas, setElegidas] = useState<number[]>(regla.valor);
   const [error, setError] = useState<string | null>(null);
@@ -52,7 +55,8 @@ export function HojaMetas({ regla, open, onOpenChange }: { regla: ReglaMetas; op
       icono={<Star />}
       titulo="¿Qué metas se festejan?"
       bajoTitulo={SON_CLASES_TOMADAS}
-      apoyo={[<Pie key="felicita" icono={<Star />}>{FELICITA}</Pie>]}
+      bajoTituloSoloPc
+      apoyo={[<Pie key="felicita" icono={<Star />}>{escritorio ? FELICITA : FELICITA_CEL}</Pie>]}
       error={error}
       botones={
         <BotonesHoja

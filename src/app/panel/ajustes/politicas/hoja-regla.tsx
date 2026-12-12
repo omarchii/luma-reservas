@@ -1,14 +1,64 @@
 'use client';
 
-import { Clock, Minus, Plus, User } from 'lucide-react';
+import { Bell, Calendar, CircleCheck, Clock, FileText, Info, Minus, Plus, Search, Ticket, User, Users } from 'lucide-react';
+import { motion, useReducedMotion } from 'motion/react';
+import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
-import { BotonesHoja, HojaD33, Pie } from '@/components/panel/hoja-d33';
+import { Forma } from '@/components/panel/forma';
+import { BotonesHoja, CambiaEncabezado, HojaD33, NumeroGrande, NumerosGrandes, Pie } from '@/components/panel/hoja-d33';
 import { avisarListo } from '@/components/panel/listo';
-import { Button } from '@/components/ui/button';
-import type { ReglaAjuste } from '@/lib/equipo/politicas';
-import { intentar, loNuevo, textoDeFallo } from '@/lib/panel/ajustes-comun';
-import { CAMBIA_PRIMERO, apoyoDe, bajoElNumero, preguntaDe, siguiente, sinCambiar, textoBoton, textoListo, valorTexto, type ReglaNumero } from '@/lib/panel/ajustes/politicas';
-import { cambiarReglaAction } from '../actions';
+import { useLectura } from '@/components/panel/use-lectura';
+import { Button, buttonVariants } from '@/components/ui/button';
+import type { ReglaAjuste, ReglaCambiada, VistaPrevia } from '@/lib/equipo/politicas';
+import { brinco, conDetalle, intentar, loNuevo, textoDeFallo } from '@/lib/panel/ajustes-comun';
+import { dicenOtraCosa, ligaDeEnTextos } from '@/lib/panel/ajustes/liga-textos';
+import {
+  AVISANDO,
+  CAMBIA_PRIMERO,
+  NO_SE_AVISO,
+  NO_SE_CARGO_VISTA,
+  NO_SE_QUITO,
+  QUITANDO,
+  YA_QUEDO,
+  apoyoConLupa,
+  apoyoDe,
+  bajoElNumero,
+  bajoTituloDesde,
+  botonAvisar,
+  botonDesde,
+  enLaCampana,
+  etiquetaAlumnas,
+  etiquetaReservas,
+  fechasDesde,
+  listoYaNoCambia,
+  pideDesde,
+  preguntaDe,
+  quitarCambioTexto,
+  renglonDesde,
+  resumenCambio,
+  sabianDelCambio,
+  siguiente,
+  textoAvisadas,
+  textoBoton,
+  textoListo,
+  usanLaApp,
+  valorTexto,
+  yaNoCambia,
+  type ReglaNumero,
+} from '@/lib/panel/ajustes/politicas';
+import { cn } from '@/lib/utils';
+import { avisarCambioReglaAction, cambiarReglaAction, vistaPreviaReglaAction } from '../actions';
+
+/**
+ * Los pasos de la hoja (grupo F, una cosa por paso): el número; «¿Desde cuándo vale?» (solo al subir las horas); «Ya
+ * quedó guardado» (el aviso a las alumnas); «Los Términos dicen otra cosa» (solo si existe Textos legales, `conTerminos`);
+ * y «Ya no cambia…» (al quitar un cambio del que ya se les había avisado).
+ */
+type Paso = 'numero' | 'desde' | 'aviso' | 'terminos' | 'yaNoCambia';
+type Ocupado = 'guardando' | 'avisando' | 'quitando' | null;
+
+/** El error de una acción: el del servidor si dice qué pasó; si no, el del dibujo para esa acción. */
+const fallo = (r: { message: string } | null, delDibujo: string) => (r && conDetalle(r.message) ? r.message : delDibujo);
 
 /** − o + (`.b3-num .c-ib`, p3-linea.css:71-72): 44, blanco con línea marcada, letra 22; en la orilla, apagado a .35. */
 function BotonPaso({ etiqueta, onClick, children }: { etiqueta: string; onClick: (() => void) | null; children: ReactNode }) {
@@ -26,85 +76,327 @@ function BotonPaso({ etiqueta, onClick, children }: { etiqueta: string; onClick:
 }
 
 /**
- * La hoja de una regla de número (`numHoja`, p3-linea.js:59-66): − el valor en grande +, y el botón dice cómo va a quedar.
- * El «Listo» lleva «Deshacer» (`t3`, p3-linea.js:37 y 248). Un choque enseña lo de ahora (spec 9). «Cancela sin perder su
- * clase» se ve pero no se cambia (`sinCambiar`): «¿Desde cuándo vale?» y «Ya quedó guardado» aún no tienen dibujo.
+ * La pista de «¿Desde cuándo vale?» (`.b1-seg.b3-fs`, p1-linea.css:47-51 y p3-linea.css:126): tres píldoras en un
+ * renglón, 5 entre ellas; la elegida en carbón con letra marfil (como las metas); en computadora, al pasar el ratón, las
+ * otras se pintan en arena. La elegida da su brinquito.
  */
-export function HojaRegla({ regla, open, onOpenChange }: { regla: ReglaNumero; open: boolean; onOpenChange: (o: boolean) => void }) {
+function PistaDesde({ opciones, valor, onChange }: { opciones: { value: string; label: string }[]; valor: string; onChange: (v: string) => void }) {
+  const quieta = useReducedMotion();
+  return (
+    <div role="group" aria-label="Desde cuándo" className="flex flex-nowrap justify-center gap-[5px] self-center">
+      {opciones.map((o) => {
+        const on = o.value === valor;
+        return (
+          <motion.button
+            key={o.value}
+            type="button"
+            aria-pressed={on}
+            onClick={() => !on && onChange(o.value)}
+            {...brinco(quieta, on)}
+            className={cn(
+              'min-h-11 rounded-full px-3.5 text-[0.9375rem] font-medium whitespace-nowrap outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink',
+              on ? 'bg-primary text-primary-foreground' : 'bg-surface text-ink shadow-card lg:hover:bg-arena',
+            )}
+          >
+            {o.label}
+          </motion.button>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * La hoja de una regla de número (`numHoja`, p3-linea.js:59-66; grupo F del bloque 10): − el valor en grande +, y el
+ * botón dice cómo va a quedar («Guardar: …»). Subir «Cancela sin perder su clase» sigue en «¿Desde cuándo vale?»; si al
+ * guardar hay a quién avisar, «Ya quedó guardado»; después, si los Términos dicen otro número y Textos legales existe,
+ * su hoja. Lo último que se le dice es el «Listo» (con «Deshacer»), salvo que ya se le haya dicho que se les avisó. Un
+ * choque enseña lo de ahora (spec 9).
+ */
+export function HojaRegla({
+  regla,
+  hoy,
+  conTerminos,
+  open,
+  onOpenChange,
+}: {
+  regla: ReglaNumero;
+  hoy: string;
+  conTerminos: boolean;
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+}) {
   const [base, setBase] = useState(regla);
   const [valor, setValor] = useState(regla.valor);
+  const [paso, setPaso] = useState<Paso>('numero');
+  const [desde, setDesde] = useState(hoy);
   const [error, setError] = useState<string | null>(null);
-  const [guardando, setGuardando] = useState(false);
+  const [ocupado, setOcupado] = useState<Ocupado>(null);
+  const [hecho, setHecho] = useState<ReglaCambiada | null>(null);
+  // El día del cambio que se quitó (para «Ya no cambia el 18 dic»).
+  const [quitado, setQuitado] = useState<string | null>(null);
+  // Ya se dijo arriba algo de lo que pasó («Listo. Les avisamos a 12 alumnas.»): al terminar no se repite.
+  const [dicho, setDicho] = useState(false);
+  // Cuántas reservas y alumnas pierden tiempo para cancelar, para la fecha elegida (lectura: no guarda nada).
+  const vista = useLectura<VistaPrevia>(open && paso === 'desde' ? `${valor}|${desde}` : null, () => vistaPreviaReglaAction({ clave: base.clave, valor, desde }));
   const cerrar = () => onOpenChange(false);
 
-  async function guardar() {
-    setGuardando(true);
+  /** «Listo» con «Deshacer»: lo de antes con la marca nueva, por la misma acción (en una regla con fecha, quita el cambio). */
+  function listo(c: ReglaCambiada) {
+    avisarListo(textoListo(c), () => cambiarReglaAction({ clave: c.regla.clave, valor: c.antes, marca: c.regla.marca }));
+  }
+  const terminosPendientes = (c: ReglaCambiada) => conTerminos && c.enTextos.length > 0;
+  /** Al terminar: el «Listo» si nada se dijo antes, y cerrar. */
+  function terminar(c: ReglaCambiada, yaDicho = dicho) {
+    if (!yaDicho) listo(c);
+    cerrar();
+  }
+
+  async function guardar(cambio: { valor: number; desde?: string }) {
+    setOcupado('guardando');
     setError(null);
-    const r = await intentar(() => cambiarReglaAction({ clave: base.clave, marca: base.marca, valor }));
-    setGuardando(false);
+    const r = await intentar(() => cambiarReglaAction({ clave: base.clave, marca: base.marca, ...cambio }));
+    setOcupado(null);
     if (r?.ok) {
-      const { antes, regla } = r.data;
-      // «Deshacer»: lo de antes con la marca nueva, por la misma acción (como el interruptor).
-      avisarListo(textoListo(r.data), () => cambiarReglaAction({ clave: regla.clave, valor: antes, marca: regla.marca }));
+      const c = r.data;
+      setHecho(c);
+      if (c.aviso?.tipo === 'cambia' && c.aviso.alumnas > 0) return setPaso('aviso');
+      if (terminosPendientes(c)) return setPaso('terminos');
+      return terminar(c, false);
+    }
+    const nuevo = loNuevo<ReglaAjuste>(r);
+    if (nuevo?.tipo === 'numero') {
+      setBase(nuevo);
+      setPaso('numero');
+    }
+    setError(textoDeFallo(r));
+  }
+
+  /** «Quitar el cambio del 18 dic»: mandar lo que vale hoy (`destinoDe`, sin preguntar). */
+  async function quitar() {
+    const dia = base.programado?.desde;
+    if (!dia) return;
+    setOcupado('quitando');
+    setError(null);
+    const r = await intentar(() => cambiarReglaAction({ clave: base.clave, marca: base.marca, valor: base.valor }));
+    setOcupado(null);
+    if (r?.ok) {
+      if (r.data.aviso?.tipo === 'yaNoCambia' && r.data.aviso.alumnas > 0) {
+        setHecho(r.data);
+        setQuitado(dia);
+        return setPaso('yaNoCambia');
+      }
+      avisarListo(listoYaNoCambia(dia));
       return cerrar();
     }
     const nuevo = loNuevo<ReglaAjuste>(r);
     if (nuevo?.tipo === 'numero') setBase(nuevo);
-    setError(textoDeFallo(r));
+    setError(fallo(r, NO_SE_QUITO));
   }
 
-  const fija = sinCambiar(base);
-  const menos = fija ? null : siguiente(base, valor, -1);
-  const mas = fija ? null : siguiente(base, valor, 1);
-  const boton = textoBoton(base, valor);
-  const ap = apoyoDe(base.clave);
-  const cambiaA = (v: number) => {
-    setValor(v);
+  async function avisar(c: ReglaCambiada) {
+    setOcupado('avisando');
     setError(null);
-  };
+    const r = await intentar(() => avisarCambioReglaAction({ clave: c.regla.clave, marca: c.regla.marca }));
+    setOcupado(null);
+    if (!r?.ok) return setError(fallo(r, NO_SE_AVISO));
+    const avisadas = r.data.avisadas;
+    if (paso === 'yaNoCambia') {
+      avisarListo(avisadas > 0 ? textoAvisadas(avisadas) : listoYaNoCambia(quitado ?? ''));
+      return cerrar();
+    }
+    // Con 0 (ya se les había avisado) no se dice nada nuevo: al terminar sale el «Listo» de siempre.
+    const yaDicho = avisadas > 0;
+    if (yaDicho) avisarListo(textoAvisadas(avisadas));
+    setDicho(yaDicho);
+    if (terminosPendientes(c)) return setPaso('terminos');
+    terminar(c, yaDicho);
+  }
+
+  function noAvisar(c: ReglaCambiada) {
+    setError(null);
+    if (paso === 'yaNoCambia') {
+      avisarListo(listoYaNoCambia(quitado ?? ''));
+      return cerrar();
+    }
+    if (terminosPendientes(c)) return setPaso('terminos');
+    terminar(c);
+  }
+
+  function seguir() {
+    if (!pideDesde(base, valor)) return void guardar({ valor });
+    setDesde(hoy);
+    setError(null);
+    setPaso('desde');
+  }
+
+  const guardando = ocupado !== null;
+  let cuerpo: ReactNode = null;
+  let apoyo: ReactNode[] = [];
+  let errorVisible = error;
+  let principal: ReactNode = null;
+  let secundario: ReactNode = null;
+
+  if (paso === 'numero') {
+    const menos = siguiente(base, valor, -1);
+    const mas = siguiente(base, valor, 1);
+    const boton = textoBoton(base, valor);
+    const ap = apoyoDe(base.clave);
+    const liga = quitarCambioTexto(base);
+    const cambiaA = (v: number) => {
+      setValor(v);
+      setError(null);
+    };
+    cuerpo = (
+      <>
+        {/* b3-num (p3-linea.css:67-70): 18 de espacio, el centro de 170, el valor 30/1.15 en serif y «Hoy: …» 14 secundaria.
+            El centro mide lo que su valor (170 o más); a 390 un valor largo («Hasta 6 horas antes») parte en dos renglones: en
+            uno no cabe sin taparse con − y + (hojas.css:130). */}
+        <div className="flex items-center justify-center gap-[1.125rem]">
+          <BotonPaso etiqueta="Menos" onClick={menos === null || guardando ? null : () => cambiaA(menos)}>
+            <Minus />
+          </BotonPaso>
+          <p aria-live="polite" className="flex min-w-[10.625rem] shrink flex-col items-center gap-0.5 text-center">
+            <b className="font-heading text-[1.875rem] leading-[1.15] font-normal text-balance">{valorTexto(base, valor)}</b>
+            <span className="text-sm whitespace-nowrap text-muted-ink">{bajoElNumero(base, valor)}</span>
+          </p>
+          <BotonPaso etiqueta="Más" onClick={mas === null || guardando ? null : () => cambiaA(mas)}>
+            <Plus />
+          </BotonPaso>
+        </div>
+        {/* La liga bajo el número (`.e3-lg`, hojas.css:120): sin raya, sin pedir confirmación. Con error se queda (es lo
+            que se intentó); mientras quita, «Quitando el cambio…» apagado. */}
+        {liga ? (
+          <Button variant="link" className="-mt-3.5 -mb-3 self-center no-underline" disabled={guardando} onClick={quitar}>
+            {ocupado === 'quitando' ? QUITANDO : liga}
+          </Button>
+        ) : null}
+      </>
+    );
+    apoyo = ap ? [<Pie key="apoyo" icono={apoyoConLupa(base.clave) ? <Search /> : <User />}>{ap}</Pie>] : [];
+    principal =
+      boton === null ? (
+        <Button disabled>{CAMBIA_PRIMERO}</Button>
+      ) : (
+        <Button loading={ocupado === 'guardando'} onClick={seguir}>
+          {boton}
+        </Button>
+      );
+    secundario = (
+      <Button variant="secondary" onClick={cerrar} disabled={guardando}>
+        No, dejarlo así
+      </Button>
+    );
+  } else if (paso === 'desde') {
+    const v = vista?.tipo === 'lista' ? vista.datos : null;
+    const renglon = vista?.tipo === 'lista' ? renglonDesde(v, desde !== hoy) : null;
+    cuerpo = (
+      <>
+        <CambiaEncabezado icono={<Clock />} titulo="¿Desde cuándo vale?" bajoTitulo={bajoTituloDesde(base, valor)} bajoTituloSoloPc />
+        <PistaDesde
+          opciones={fechasDesde(hoy)}
+          valor={desde}
+          onChange={(d) => {
+            if (guardando) return;
+            setDesde(d);
+            setError(null);
+          }}
+        />
+        {/* Mientras llegan los números, dos huesos de su alto (`.e3-hs .c-hueso`, hojas.css:122: 105, radio 20). */}
+        {vista?.tipo === 'cargando' ? (
+          <Forma alto={105} renglones={2} className="grid grid-cols-2 gap-2 [&>[data-hueso]]:rounded-[1.25rem]" />
+        ) : v && v.reservas > 0 ? (
+          <NumerosGrandes>
+            <NumeroGrande valor={v.reservas} etiqueta={etiquetaReservas(v.reservas)} icono={<Ticket />} />
+            <NumeroGrande valor={v.alumnas} etiqueta={etiquetaAlumnas(v.alumnas)} icono={<Users />} />
+          </NumerosGrandes>
+        ) : null}
+      </>
+    );
+    apoyo = renglon ? [<Pie key="desde" icono={renglon.icono === 'cal' ? <Calendar /> : <User />}>{renglon.texto}</Pie>] : [];
+    errorVisible = error ?? (vista?.tipo === 'error' ? NO_SE_CARGO_VISTA : null);
+    principal = (
+      <Button loading={ocupado === 'guardando'} onClick={() => guardar({ valor, desde })}>
+        {ocupado === 'guardando' ? 'Guardando…' : botonDesde(hoy, desde)}
+      </Button>
+    );
+    secundario = guardando ? null : (
+      <Button
+        variant="secondary"
+        onClick={() => {
+          setPaso('numero');
+          setError(null);
+        }}
+      >
+        Cambiar el número
+      </Button>
+    );
+  } else if ((paso === 'aviso' || paso === 'yaNoCambia') && hecho?.aviso) {
+    const a = hecho.aviso;
+    const yaNo = paso === 'yaNoCambia';
+    cuerpo = (
+      <>
+        {yaNo ? (
+          <CambiaEncabezado icono={<CircleCheck />} titulo={yaNoCambia(quitado ?? '')} />
+        ) : (
+          <CambiaEncabezado icono={<CircleCheck />} titulo={YA_QUEDO} bajoTitulo={resumenCambio(hecho)} bajoTituloSoloPc />
+        )}
+        <NumerosGrandes>
+          <NumeroGrande valor={a.alumnas} etiqueta={yaNo ? sabianDelCambio(a.alumnas) : usanLaApp(a.alumnas)} icono={<Users />} />
+        </NumerosGrandes>
+      </>
+    );
+    apoyo = [
+      <Pie key="campana" icono={<Bell />}>
+        {enLaCampana(a.alumnas)}
+      </Pie>,
+    ];
+    principal = (
+      <Button loading={ocupado === 'avisando'} onClick={() => avisar(hecho)}>
+        {ocupado === 'avisando' ? AVISANDO : botonAvisar(a)}
+      </Button>
+    );
+    secundario = guardando ? null : (
+      <Button variant="secondary" onClick={() => noAvisar(hecho)}>
+        No avisar
+      </Button>
+    );
+  } else if (paso === 'terminos' && hecho) {
+    const otra = dicenOtraCosa(hecho.enTextos);
+    const liga = ligaDeEnTextos(hecho.enTextos);
+    cuerpo = otra ? <CambiaEncabezado icono={<FileText />} titulo={otra.titulo} bajoTitulo={resumenCambio(hecho)} bajoTituloSoloPc /> : null;
+    apoyo = otra ? [<Pie key="terminos" icono={<Info />}>{otra.renglon}</Pie>] : [];
+    principal = liga ? (
+      <Link href={liga.href} onClick={() => terminar(hecho)} className={buttonVariants()}>
+        {liga.texto}
+      </Link>
+    ) : null;
+    secundario = (
+      <Button variant="secondary" onClick={() => terminar(hecho)}>
+        Ahora no
+      </Button>
+    );
+  }
 
   return (
     <HojaD33
       open={open}
-      onOpenChange={onOpenChange}
+      // Mientras guarda, avisa o quita no se cierra: la respuesta, al llegar, cerraría otra hoja abierta después.
+      // Ya guardado, bajarla (deslizando o con Escape) es como su negación: «No avisar» o «Ahora no».
+      onOpenChange={(o) => {
+        if (o) return onOpenChange(true);
+        if (guardando) return;
+        if (hecho && paso === 'yaNoCambia') return noAvisar(hecho);
+        if (hecho && (paso === 'aviso' || paso === 'terminos')) return terminar(hecho);
+        onOpenChange(false);
+      }}
       icono={<Clock />}
       titulo={preguntaDe(base)}
-      apoyo={ap ? [<Pie key="apoyo" icono={<User />}>{ap}</Pie>] : []}
-      error={error}
-      botones={
-        <BotonesHoja
-          principal={
-            boton === null ? (
-              <Button disabled>{CAMBIA_PRIMERO}</Button>
-            ) : (
-              <Button loading={guardando} onClick={guardar}>
-                {boton}
-              </Button>
-            )
-          }
-          secundario={
-            <Button variant="secondary" onClick={cerrar}>
-              No, dejarlo así
-            </Button>
-          }
-        />
-      }
+      apoyo={apoyo}
+      error={errorVisible}
+      botones={<BotonesHoja principal={principal} secundario={secundario} />}
     >
-      {/* b3-num (p3-linea.css:67-70): 18 de espacio, el centro de 170, el valor 30/1.15 en serif y «Hoy: …» 14 secundaria.
-          El centro mide lo que su valor (170 o más); a 390 un valor largo («Hasta 6 horas antes») parte en dos renglones: en
-          uno no cabe sin taparse con − y + (el dibujo lo tapa). */}
-      <div className="flex items-center justify-center gap-[1.125rem]">
-        <BotonPaso etiqueta="Menos" onClick={menos === null ? null : () => cambiaA(menos)}>
-          <Minus />
-        </BotonPaso>
-        <p aria-live="polite" className="flex min-w-[10.625rem] shrink flex-col items-center gap-0.5 text-center">
-          <b className="font-heading text-[1.875rem] leading-[1.15] font-normal text-balance">{valorTexto(base, valor)}</b>
-          <span className="text-sm whitespace-nowrap text-muted-ink">{bajoElNumero(base, valor)}</span>
-        </p>
-        <BotonPaso etiqueta="Más" onClick={mas === null ? null : () => cambiaA(mas)}>
-          <Plus />
-        </BotonPaso>
-      </div>
+      {cuerpo}
     </HojaD33>
   );
 }
