@@ -117,9 +117,16 @@ function vistoDe(r: Fila, lugares: number, plan: PlanReformerFuera): string {
   return marcaDe({ reformerId: r.id, label: r.label, lugares, pasan: plan.reservas.length - cancelan.length, cancelan });
 }
 
-/** «Renata M.»: el nombre y la inicial del primer apellido. Sin apellido, solo el nombre. */
-function conInicial(name: string, lastName: string): string {
-  const inicial = [...lastName.trim()][0];
+const PARTICULAS = new Set(['de', 'la', 'del', 'los', 'las']);
+
+/**
+ * «Renata M.»: el nombre y la inicial del primer apellido, saltando «de», «la», «del», «los» y «las» («de la O
+ * Villaseñor» → «O.»). Si el apellido es solo partículas, la inicial de la primera. Sin apellido, solo el nombre.
+ */
+export function conInicial(name: string, lastName: string): string {
+  const palabras = lastName.trim().split(/\s+/).filter(Boolean);
+  const palabra = palabras.find((p) => !PARTICULAS.has(p.toLocaleLowerCase('es-MX'))) ?? palabras[0];
+  const inicial = palabra ? [...palabra][0] : undefined;
   return inicial ? `${name.trim()} ${inicial.toLocaleUpperCase('es-MX')}.` : name.trim();
 }
 

@@ -614,3 +614,24 @@ describe('permisos', () => {
     expect(await db.select().from(auditLog).where(eq(auditLog.entity, 'reformer'))).toEqual([]);
   });
 });
+
+describe('conInicial: el nombre y la inicial del apellido', () => {
+  it('toma la primera letra del apellido', () => {
+    expect(reformers.conInicial('Renata', 'Mendoza Ruiz')).toBe('Renata M.');
+    expect(reformers.conInicial('  Renata ', ' mendoza')).toBe('Renata M.');
+  });
+  it('salta «de», «la», «del», «los» y «las», sin importar mayúsculas', () => {
+    expect(reformers.conInicial('María Fernanda', 'de la O Villaseñor')).toBe('María Fernanda O.');
+    expect(reformers.conInicial('Ana', 'del Sol')).toBe('Ana S.');
+    expect(reformers.conInicial('Sofía', 'De Los Santos')).toBe('Sofía S.');
+    expect(reformers.conInicial('Paula', 'DE LAS Heras')).toBe('Paula H.');
+    expect(reformers.conInicial('Lucía', 'de  la   Rosa')).toBe('Lucía R.');
+  });
+  it('si el apellido es solo partículas, la inicial de la primera', () => {
+    expect(reformers.conInicial('Inés', 'de la')).toBe('Inés D.');
+  });
+  it('sin apellido, solo el nombre', () => {
+    expect(reformers.conInicial('Renata', '')).toBe('Renata');
+    expect(reformers.conInicial('Renata', '   ')).toBe('Renata');
+  });
+});
