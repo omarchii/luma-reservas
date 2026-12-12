@@ -30,6 +30,15 @@ const resumenVivoSeVe = (page: Page) =>
     return !!vivo && vivo.getClientRects().length > 0;
   });
 
+/** Computadora: «Mis clases · Congelar» con la liga de 14 en 500, como las migas de las hijas de Cuenta (`b-cong-1280`). */
+async function migaDeCongelar(page: Page) {
+  const miga = page.getByRole('main').getByRole('link', { name: 'Mis clases', exact: true }).filter({ visible: true });
+  await expect(miga).toHaveCount(1);
+  await expect(miga).toHaveCSS('font-size', '14px');
+  await expect(miga).toHaveCSS('font-weight', '500');
+  await expect(miga).toHaveCSS('line-height', '21px');
+}
+
 /** La caja en la página, no en la ventana (`boundingBox`): no cambia si hubo que bajar para tocar algo. */
 async function enPagina(page: Page, l: Locator) {
   const caja = await l.boundingBox();
@@ -256,6 +265,7 @@ for (const [proyecto, ancho] of ANCHOS) {
           else expect(q.x, `${que} a la izquierda a 1280`).toBeCloseTo(0, 0);
         }
       }
+      await migaDeCongelar(page);
     });
 
     test('mandarla: «Solicitud enviada.» con sus datos; retirarla: el aviso y el formulario otra vez', async ({ page }, info) => {
@@ -401,6 +411,7 @@ for (const [cuenta, titulo, accion] of ESTADOS) {
         await expect(page.getByText('Si la quitas', { exact: true })).toBeVisible();
         await expect(page.getByRole('link', { name: 'Quitar la pausa' })).toHaveAttribute('href', /^\/mis-clases\?quitar=pausa&paquete=[0-9a-f-]{36}$/);
       }
+      if (esComputadora(page)) await migaDeCongelar(page);
       // La quitó antes de que empezara: no se dicen fechas (revisión C10).
       if (cuenta === 'usada') await expect(page.getByText('Cada paquete se congela una sola vez. Quitaste su pausa antes de que empezara.')).toBeVisible();
       await revisarAccesibilidad(page);

@@ -3,8 +3,9 @@
 import { useState } from 'react';
 import { AvisoListo } from '@/components/alumna/aviso-listo';
 import { CampanaPc } from '@/components/alumna/avisos/campana';
-import { CabeceraCelular, EtConLiga, H1 } from '@/components/alumna/cabecera';
+import { CabeceraCelular, H1 } from '@/components/alumna/cabecera';
 import { Copo } from '@/components/alumna/copo';
+import { CuentaMigas } from '@/components/alumna/cuenta/cabeza';
 import { ET } from '@/components/alumna/et';
 import { estadoCongelar, paqueteLinea } from '@/lib/alumna/calendario-pausa';
 import type { PaqueteCongelable } from '@/lib/alumna/congelar';
@@ -18,6 +19,9 @@ import { PausaForm } from './pausa-form';
  * con el círculo para regresar y 16 px entre piezas (`.pag`); en computadora, sin columna, «Mis clases · Congelar»
  * arriba, 24 px entre piezas (`.pc-main`), la campana sola en su renglón (`.pc-top`) y el copo en un círculo blanco de 64 px a la derecha del título (`.d2-cpt`).
  */
+/** «Mis clases · Congelar» de computadora: la misma pieza de migas que las hijas de Cuenta (la liga de 14 en 500, `b-cong-1280`). */
+const MIS_CLASES = { href: '/mis-clases', nombre: 'Mis clases' };
+
 export function CongelarVista({ p, today, pausaDiasMax }: { p: PaqueteCongelable | null; today: string; pausaDiasMax: number }) {
   /** Recién mandada: «Solicitud enviada.» en lugar de «en revisión». */
   const [enviada, setEnviada] = useState(false);
@@ -42,9 +46,9 @@ export function CongelarVista({ p, today, pausaDiasMax }: { p: PaqueteCongelable
           {/* B4 (3e): desde 1440 el título y el formulario van al centro (antes, a la izquierda en todo ancho). */}
           <div className="flex items-center justify-between gap-6 lg:max-w-[920px] min-[1440px]:mx-auto min-[1440px]:w-full">
             <div className="flex flex-col gap-2">
-              <EtConLiga href="/mis-clases" liga="Mis clases" className="hidden lg:block">
-                Congelar
-              </EtConLiga>
+              <p className={cn(ET, 'hidden lg:block')}>
+                <CuentaMigas et="Congelar" regresa={MIS_CLASES} />
+              </p>
               <p className={cn(ET, 'lg:hidden')}>{paqueteLinea(p)}</p>
               <h1 className={cn(H1, '[&_em]:not-italic')}>
                 Congela tu <em>paquete</em>
@@ -63,9 +67,9 @@ export function CongelarVista({ p, today, pausaDiasMax }: { p: PaqueteCongelable
       ) : (
         <>
           {/* Computadora: «Mis clases · Congelar». */}
-          <EtConLiga href="/mis-clases" liga="Mis clases" className="hidden lg:block">
-            Congelar
-          </EtConLiga>
+          <p className={cn(ET, 'hidden lg:block')}>
+            <CuentaMigas et="Congelar" regresa={MIS_CLASES} />
+          </p>
           <PausaEstado
             estado={estado === 'revision' && enviada ? 'enviada' : (estado as Exclude<typeof estado, 'pedir'>)}
             p={p}
