@@ -38,7 +38,7 @@ const HOJAS: [string, string, string?][] = [
   ['choque-entraron', 'b', 'entraron'],
   ['choque-caben', 'b', 'caben'],
   ['choque-ninguna', 'una-cero', 'ninguna'],
-  ['choque-lugares', 'b', 'lugares'],
+  ['choque-lugares', 'a', 'lugares'],
   ['choque-otras', 'b', 'otras'],
   ['choque-fuera', 'b', 'fuera'],
   ['ili-una', 'ili-una'],

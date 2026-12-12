@@ -104,7 +104,9 @@ export function textoDelCambio(antes: PreviaLista, ahora: PreviaSacar, mensaje: 
           ? 'Hay una reserva menos.'
           : mas < -1
             ? `Hay ${-mas} reservas menos.`
-            : ahora.cancelan !== antes.cancelan || ahora.lugares !== antes.lugares
+            : // Las mismas reservas: solo si cambió cuántas se cancelan. Si solo cambiaron los lugares por clase, «Ahora…»
+              // no diría nada nuevo (o diría algo falso, como «Ya no tiene reservas» si nunca tuvo).
+              ahora.cancelan !== antes.cancelan && ahora.reservas > 0
               ? 'Cambiaron los lugares.'
               : null;
   if (!que) return MIENTRAS_LO_VEIAS;

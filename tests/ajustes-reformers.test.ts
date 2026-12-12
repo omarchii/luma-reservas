@@ -154,8 +154,12 @@ describe('los reformers (C3)', () => {
     expect(textoDelCambio(antes, lista(2, [HOY, LUN, fila(1)]), M)).toBe('Entraron 2 reservas. Ahora se cancelan 3.');
     expect(textoDelCambio(antes, lista(2, []), M)).toBe('Hay una reserva menos. Ahora todas caben en otro reformer.');
     expect(textoDelCambio(lista(0, [HOY]), lista(0, []), M)).toBe('Hay una reserva menos. Ya no tiene reservas por venir.');
-    expect(textoDelCambio(antes, lista(2, [HOY], { lugares: 3 }), M)).toBe('Cambiaron los lugares. Ahora se cancela 1.');
+    expect(textoDelCambio(lista(3, []), lista(2, [HOY], { lugares: 3 }), M)).toBe('Cambiaron los lugares. Ahora se cancela 1.');
     expect(textoDelCambio(antes, lista(2, [LUN]), M)).toBe('Alguien cambió esto mientras lo veías.');
+    // Solo cambiaron los lugares por clase: nada nuevo que decir con «Ahora…» (desde c, nunca tuvo; desde a, siguen cabiendo).
+    expect(textoDelCambio(lista(0, []), lista(0, [], { lugares: 3 }), M)).toBe('Alguien cambió esto mientras lo veías.');
+    expect(textoDelCambio(lista(3, []), lista(3, [], { lugares: 3 }), M)).toBe('Alguien cambió esto mientras lo veías.');
+    expect(textoDelCambio(antes, lista(2, [HOY], { lugares: 3 }), M)).toBe('Alguien cambió esto mientras lo veías.');
     // y los demás del plan
     expect(textoDelCambio(lista(5, [HOY]), lista(2, [HOY]), M)).toBe('Hay 3 reservas menos. Ahora se cancela 1.');
     expect(textoDelCambio(lista(2, [HOY, LUN]), lista(1, [HOY]), M)).toBe('Hay 2 reservas menos. Ahora se cancela 1.');
