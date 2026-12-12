@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { ElegirPaquete } from '@/components/panel/alumnas/elegir-paquete';
+import { PasoPaquete } from '@/components/panel/alumnas/pasos-venta';
 import type { PaqueteParaVender } from '@/lib/equipo/para-vender';
 
 // Los de la semilla (src/lib/booking/seed-data.ts:27-32).
@@ -45,6 +46,11 @@ export function MuestraPaquete() {
       <Caso titulo="Ya tomó la muestra" paquetes={[{ ...MUESTRA, yaLaTomo: true }, ...OTROS]} />
       <Caso titulo="La tomó otra cuenta con su celular" paquetes={[{ ...MUESTRA, yaLaTomo: true, conOtraCuenta: 'Ana López' }, ...OTROS]} />
       <Caso titulo="Un nombre largo" paquetes={[pk('largo', 'Paquete de verano con 10 clases', 180000, 10, 60), ...OTROS]} />
+      {/* El vacío de las cuatro hojas que venden (`SinPaquetes`, tarea 4; D-A5): el paso entero, como sale en la hoja. */}
+      <section aria-label="Sin paquetes a la venta" className="flex flex-col gap-3">
+        <h2 className="text-[1.0625rem] font-medium">Sin paquetes a la venta</h2>
+        <PasoPaquete paquetes={[]} elegido={null} alElegir={() => {}} apoyo={null} error={null} alSeguir={() => {}} alCerrar={() => {}} />
+      </section>
     </div>
   );
 }

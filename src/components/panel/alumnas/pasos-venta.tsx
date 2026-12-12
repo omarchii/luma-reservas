@@ -1,0 +1,89 @@
+'use client';
+
+import { Calendar, Ticket } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { ComoPaga, LigaCortesia, apoyoDelPago } from '@/components/panel/alumnas/como-paga';
+import { ElegirPaquete } from '@/components/panel/alumnas/elegir-paquete';
+import { BotonesHoja, CuerpoHojaD33, Pie, Tropiezo } from '@/components/panel/hoja-d33';
+import { Button } from '@/components/ui/button';
+import type { PaqueteParaVender } from '@/lib/equipo/para-vender';
+import { cuentaDelPago, ofreceCortesia, pagoParaEnviar, type EstadoPago } from '@/lib/panel/alumnas/pago';
+
+/*
+ * Los pasos de vender (tarea 4): el paquete (`paqueteP`, p2-linea.js:282-283) y «¿Cómo paga?» (`pago6`, p6-linea.js:274-283).
+ * `PasoPago` y `SinPaquetes` son los de las cuatro hojas que venden (4, 9, 13 y 14): una sola regla para el botón, la cortesía
+ * y solo cortesía. Aquí, y no en `src/app/panel/alumnas/`, porque las entradas de Clases (13 y 14) no importan de `src/app/`.
+ */
+
+/** Sin paquetes a la venta (el dibujo no lo trae; spec 3, «Vacío»; D-A5: la comprobación visual lo confirma). El mismo en las cuatro hojas. */
+export function SinPaquetes() {
+  return <Tropiezo icono={<Ticket />} titulo="No hay paquetes a la venta" />;
+}
+
+/** El paso del paquete al vender desde la ficha. «Empieza …» se queda: dice cuándo vence lo que se cobra (D-54). */
+export function PasoPaquete({ paquetes, elegido, alElegir, apoyo, error, alSeguir, alCerrar }: { paquetes: PaqueteParaVender[]; elegido: string | null; alElegir: (key: string) => void; apoyo: string | null; error: string | null; alSeguir: () => void; alCerrar: () => void }) {
+  const renglones: ReactNode[] = apoyo ? [<Pie key="cuando" icono={<Calendar />}>{apoyo}</Pie>] : [];
+  return (
+    <CuerpoHojaD33
+      apoyo={renglones}
+      error={error}
+      botones={<BotonesHoja principal={<Button onClick={alSeguir} disabled={!elegido}>Seguir: cómo paga</Button>} secundario={<Button variant="outline" onClick={alCerrar}>No, todavía no</Button>} />}
+    >
+      {paquetes.length === 0 ? <SinPaquetes /> : <ElegirPaquete paquetes={paquetes} elegido={elegido} alElegir={alElegir} />}
+    </CuerpoHojaD33>
+  );
+}
+
+export type PropsPasoPago = {
+  paquete: PaqueteParaVender;
+  /** Abajo en la boleta: `abajoDeLaBoleta`, `venceEl` o `abajoDeLaClase` (`venta.ts`). */
+  abajo: string;
+  pago: EstadoPago;
+  alCambiar: (e: EstadoPago) => void;
+  /** De `Ficha.puede` o de `ParaVender.puede`. Sin `vender`, ni las formas ni la liga (solo cortesía: `pagoAlEmpezar`). */
+  puede: { vender: boolean; cortesia: boolean };
+  error: string | null;
+  guardando: boolean;
+  alRegresar: () => void;
+  alPagar: () => void;
+  /** Lo que nombra el botón: `QUE_ALTA`, `QUE_LLEGO`, `QUE_VENDER_Y_RESERVAR`; desde la ficha, nada. */
+  que?: string | null;
+  /** El botón mientras guarda: «Un momento…» (p6-linea.js:283 y 302), «Dándola de alta…» (p2-linea.js:303), «Reservando…» (p2-linea.js:330). */
+  guardandoTexto?: string;
+  /** Mientras se vuelven a leer los paquetes (`pideReleer`, `esDeLaMuestra`), el botón va apagado. */
+  releyendo?: boolean;
+  /** Arriba de la boleta: los puntitos de las hojas de varios pasos (9, 13 y 14). */
+  arriba?: ReactNode;
+};
+
+/**
+ * «¿Cómo paga …?»: mientras guarda, su texto sin «Regresar» (`b1va`), el botón apagado sin perder el foco (`loading`: sin
+ * `disabled`, `button.tsx`) y las formas, los montos y la cortesía apagados (revisión aparte, B1 y M5). La cortesía va debajo
+ * de las formas y antes del apoyo, sin error (`pago6h`; revisión aparte, M3). El título lo pone cada hoja (`CambiaEncabezado`;
+ * sin ícono: es un paso que sigue dentro de la hoja, respuesta 5 del usuario).
+ */
+export function PasoPago({ paquete, abajo, pago, alCambiar, puede, error, guardando, alRegresar, alPagar, que = null, guardandoTexto = 'Un momento…', releyendo = false, arriba }: PropsPasoPago) {
+  const cuenta = cuentaDelPago(pago, paquete.priceCents, que);
+  const conPermiso = pago.cortesia ? puede.cortesia : puede.vender;
+  const listo = cuenta.boton.listo && conPermiso && !releyendo && pagoParaEnviar(pago, paquete.priceCents) !== null;
+  return (
+    <CuerpoHojaD33
+      apoyo={apoyoDelPago(cuenta)}
+      error={error}
+      botones={
+        <BotonesHoja
+          principal={
+            <Button onClick={alPagar} disabled={!listo} loading={guardando}>
+              {guardando ? guardandoTexto : cuenta.boton.texto}
+            </Button>
+          }
+          secundario={guardando ? undefined : <Button variant="outline" onClick={alRegresar}>Regresar</Button>}
+        />
+      }
+    >
+      {arriba}
+      <ComoPaga paquete={paquete} abajo={abajo} estado={pago} alCambiar={alCambiar} conFormas={puede.vender} apagado={guardando} />
+      {!error && puede.vender && ofreceCortesia(pago, puede.cortesia) ? <LigaCortesia estado={pago} alCambiar={alCambiar} apagado={guardando} /> : null}
+    </CuerpoHojaD33>
+  );
+}
