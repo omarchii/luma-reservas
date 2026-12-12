@@ -23,7 +23,9 @@ export async function RailInicio({ alumna, now, compacta = false }: { alumna: { 
       <header className="flex flex-col gap-2">
         <p className={ET}>{dayParts(today, today).long}</p>
         <h2 className={cn('font-heading text-[28px] leading-[1.1] tracking-normal', compacta && 'lg:max-[1200px]:text-[22px] lg:max-[1200px]:leading-[1.25] lg:max-[1200px]:tracking-[-.01em]')}>
-          {greetingFor(now)}, {alumna.name}.
+          {/* H2 (`e-sal-1024`): si no cabe en un renglón, se parte después de la coma; el saludo y el nombre nunca a la mitad
+              (un nombre muy largo baja solo a su renglón y ahí se acomoda por palabras). */}
+          <span className="inline-block whitespace-nowrap">{greetingFor(now)},</span> <span className="inline-block max-w-full">{alumna.name}.</span>
         </h2>
       </header>
       <ProximaClase proxima={p} idTitulo="rail-proxima" compacta={compacta}>
