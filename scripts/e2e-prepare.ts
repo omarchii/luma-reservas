@@ -1265,7 +1265,9 @@ async function main() {
       const natalia = await alumnaA('Natalia', 'Burgos', { correo: 'sinclases@listaprueba.mx', alta: 120 });
       await gastadasA(natalia.id, await paqueteA(natalia.id, '8', 25), 8, 25);
       const daniela = await alumnaA('Daniela', 'Uc', { correo: 'vencenpronto@listaprueba.mx', alta: 150 });
-      await gastadasA(daniela.id, await paqueteA(daniela.id, '12', 27), 9, 27);
+      // Sus 9 de 12, tomadas de verdad (reservas cerradas, antes de esta semana): su ficha enseña un círculo por clase del
+      // paquete (Fable 11, 2026-12-11; con `gastadasA` salían 3 círculos de 12: las 9 bajaban con un ajuste, sin reserva).
+      await pasadasA(daniela.id, await paqueteA(daniela.id, '12', 27), [26, 24, 22, 20, 18, 16, 14, 12, 10].map((atras): [number, EstadoA] => [atras, 'tomada']));
       const lorena = await alumnaA('Lorena', 'Zapata', { correo: 'sinvenir@listaprueba.mx', alta: 160 });
       await gastadasA(lorena.id, await paqueteA(lorena.id, '16', 35), 10, 35);
       const paola = await alumnaA('Paola', 'Rivero', { correo: 'enpausa@listaprueba.mx', alta: 180 });
