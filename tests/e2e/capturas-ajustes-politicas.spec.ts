@@ -39,10 +39,10 @@ async function fotoCon(page: Page, info: TestInfo, ruta: string, nombre: string,
 
 /*
  * El grupo F (bloque 10, parte 2): los estados de «¿Desde cuándo vale?», «Ya quedó guardado» y el cambio guardado para
- * otro día, sin guardar nada en la base. Las acciones de la página van por POST: aquí se contestan con lo que pide cada
- * foto (la forma de la respuesta es la de una lectura de verdad, «¿Desde cuándo vale?», con otros datos), se detienen
- * («Guardando…», «Avisando…», «Quitando…», los huesos) o pasan. La página puede llegar con el cambio para otro día ya
- * guardado (`programado`), escrito en lo que manda el servidor.
+ * otro día, sin guardar ni avisar nada. Las acciones de la página van por POST: aquí pasan, se detienen («Guardando…»,
+ * «Avisando…», «Quitando…», los huesos) o se contestan con lo que pide cada foto: la acción va al servidor con una regla
+ * que no existe (la niega sin tocar nada) y su «no» se cambia por el «sí» de la foto. El cambio para otro día llega con
+ * `?programado=` (solo en pruebas, page.tsx).
  */
 type Accion = 'previa' | 'cambiar' | 'avisar';
 type Trato = { tipo: 'pasa' } | { tipo: 'detiene' } | { tipo: 'contesta'; data: unknown } | { tipo: 'previa'; reservas: number; alumnas: number };
@@ -52,17 +52,9 @@ const masDias = (dias: number) => {
 };
 async function fingir(page: Page) {
   const trato: Record<Accion, Trato> = { previa: { tipo: 'pasa' }, cambiar: { tipo: 'pasa' }, avisar: { tipo: 'pasa' } };
-  const estado = { programado: null as null | { valor: number; desde: string }, plantilla: '' };
   await page.route(`**${RUTA}*`, async (r) => {
     const req = r.request();
-    if (req.method() !== 'POST') {
-      if (!estado.programado || req.resourceType() !== 'document') return r.continue();
-      // El renglón de «Cancela sin perder su clase» con su cambio para otro día (la lectura, en el HTML de la página).
-      const response = await r.fetch();
-      const p = JSON.stringify(estado.programado).replace(/"/g, '\\"');
-      const body = (await response.text()).replace(/(\\"clave\\":\\"cancelarHoras\\".*?\\"programado\\":)null/, `$1${p}`);
-      return r.fulfill({ response, body });
-    }
+    if (req.method() !== 'POST') return r.continue();
     const datos = req.postData() ?? '';
     const accion: Accion = !datos.includes('"marca"') ? 'previa' : datos.includes('"valor"') ? 'cambiar' : 'avisar';
     const t = trato[accion];
@@ -71,14 +63,16 @@ async function fingir(page: Page) {
     if (t.tipo === 'previa') {
       const response = await r.fetch();
       const texto = await response.text();
-      estado.plantilla = texto;
       return r.fulfill({ response, body: texto.replace(/"reservas":\d+,"alumnas":\d+/, `"reservas":${t.reservas},"alumnas":${t.alumnas}`) });
     }
-    // Una respuesta inventada con la forma de la última lectura de verdad.
-    expect(estado.plantilla, 'antes, una lectura de «¿Desde cuándo vale?»').not.toBe('');
-    return r.fulfill({ status: 200, headers: { 'content-type': 'text/x-component' }, body: estado.plantilla.replace(/"data":\{[^{}]*\}/, `"data":${JSON.stringify(t.data)}`) });
+    // Con una regla que no existe, el servidor contesta que no (REVISA) sin guardar ni avisar; ese «no» pasa a ser el «sí» de la foto.
+    const response = await r.fetch({ postData: datos.replace(/"clave":"[^"]*"/, '"clave":"noExiste"') });
+    const texto = await response.text();
+    const body = texto.replace(/\{"ok":false[^\n]*/, JSON.stringify({ ok: true, data: t.data }));
+    if (body === texto) throw new Error(`La acción no contestó que no: ${texto.slice(0, 300)}`);
+    return r.fulfill({ response, body });
   });
-  return { trato, estado };
+  return { trato };
 }
 /** Lo que contesta «Cancela sin perder su clase» al guardarse para dentro de una semana. */
 const ENTEXTOS = [{ documento: 'terminos', seccion: 'Política de Cancelación', dice: 'hasta 6 horas antes' }];
@@ -297,46 +291,37 @@ test.describe('Gerencia', () => {
   test('políticas: el cambio guardado para otro día (grupo F)', async ({ page }, info) => {
     test.setTimeout(480_000);
     const hoja = page.getByRole('dialog');
-    const { trato, estado } = await fingir(page);
-    estado.programado = { valor: 8, desde: masDias(7) };
+    const { trato } = await fingir(page);
+    const RUTA_P = `${RUTA}?programado=${masDias(7)}`;
     const cancelar = page.getByRole('main').getByRole('button', { name: /^Cancela sin perder su clase/ });
     const abrir = async () => {
       await expect(cancelar).toContainText('Cambia a 8 horas el ');
       await cancelar.click();
       await expect(hoja.getByRole('button', { name: /^Quitar el cambio del / })).toBeVisible();
     };
-    await fotoCon(page, info, RUTA, 'politicas-cambio', () => expect(cancelar).toContainText('Cambia a 8 horas el '), undefined, true);
-    await fotoCon(page, info, RUTA, 'politicas-cambio-hoja', abrir, undefined, true);
-    await fotoCon(page, info, RUTA, 'politicas-cambio-quitando', async () => {
+    await fotoCon(page, info, RUTA_P, 'politicas-cambio', () => expect(cancelar).toContainText('Cambia a 8 horas el '), undefined, true);
+    await fotoCon(page, info, RUTA_P, 'politicas-cambio-hoja', abrir, undefined, true);
+    await fotoCon(page, info, RUTA_P, 'politicas-cambio-quitando', async () => {
       await abrir();
       trato.cambiar = { tipo: 'detiene' };
       await hoja.getByRole('button', { name: /^Quitar el cambio del / }).click();
       await expect(hoja.getByRole('button', { name: 'Quitando el cambio…' })).toBeDisabled();
     }, async () => void (trato.cambiar = { tipo: 'pasa' }), true);
-    await fotoCon(page, info, RUTA, 'politicas-cambio-no-quito', async () => {
+    await fotoCon(page, info, RUTA_P, 'politicas-cambio-no-quito', async () => {
       await abrir();
       await page.context().setOffline(true);
       await hoja.getByRole('button', { name: /^Quitar el cambio del / }).click();
       await expect(hoja.getByRole('alert')).toHaveText('No se pudo quitar. Revisa tu internet y vuelve a intentar.');
     }, () => page.context().setOffline(false), true);
     // Quitar un cambio que no está en la base no escribe nada: el servidor contesta «ya estaba así».
-    await fotoCon(page, info, RUTA, 'politicas-cambio-listo', async () => {
+    await fotoCon(page, info, RUTA_P, 'politicas-cambio-listo', async () => {
       await abrir();
       await hoja.getByRole('button', { name: /^Quitar el cambio del / }).click();
       await expect(page.getByText(/^Listo\. Ya no cambia el /)).toBeVisible();
       await expect(hoja).toBeHidden();
     });
-    await fotoCon(page, info, RUTA, 'politicas-cambio-avisar', async () => {
-      // Una lectura de verdad primero, para la forma de la respuesta inventada.
-      trato.previa = { tipo: 'previa', reservas: 0, alumnas: 0 };
+    await fotoCon(page, info, RUTA_P, 'politicas-cambio-avisar', async () => {
       await abrir();
-      await hoja.getByRole('button', { name: 'Más' }).click();
-      await hoja.getByRole('button', { name: 'Más' }).click();
-      await hoja.getByRole('button', { name: /^Seguir: / }).click();
-      await expect(hoja.getByRole('status')).toHaveCount(0);
-      await hoja.getByRole('button', { name: 'Cambiar el número' }).click();
-      await hoja.getByRole('button', { name: 'Menos' }).click();
-      await hoja.getByRole('button', { name: 'Menos' }).click();
       trato.cambiar = { tipo: 'contesta', data: { ...guardada({ tipo: 'yaNoCambia', alumnas: 12 }, []), regla: { ...guardada(null, []).regla, programado: null } } };
       await hoja.getByRole('button', { name: /^Quitar el cambio del / }).click();
       await expect(hoja).toHaveAccessibleName(/^Ya no cambia el /);
