@@ -301,10 +301,13 @@ function TimePick({ label, value, options, disabled, onPick }: { label: string; 
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Backdrop className="fixed inset-0 z-[59] bg-[rgba(24,18,12,.28)] transition-opacity duration-(--t-fast) data-ending-style:opacity-0 data-starting-style:opacity-0 lg:hidden" />
-        <Popover.Positioner sideOffset={8} collisionPadding={12} className="z-[60] max-lg:fixed! max-lg:inset-x-0! max-lg:top-auto! max-lg:bottom-0! max-lg:w-full! max-lg:transform-none!">
+        {/* Celular: hoja de abajo. Tableta (600 a 1023): ventana al centro como las demás (`VENTANA` de kit/sheet.tsx: 460,
+            radio 24, relleno 32/32/28, entra subiendo 24 px en 250 ms y sale bajando 12 en 200), decidido por el usuario el
+            2026-12-11. Computadora: junto a la hora que se toca. */}
+        <Popover.Positioner sideOffset={8} collisionPadding={12} className="z-[60] max-lg:fixed! max-lg:w-full! max-lg:transform-none! max-ventana:inset-x-0! max-ventana:top-auto! max-ventana:bottom-0! ventana:max-lg:pointer-events-none ventana:max-lg:inset-0! ventana:max-lg:flex ventana:max-lg:h-full! ventana:max-lg:items-center ventana:max-lg:justify-center">
           <Popover.Popup
             initialFocus={current}
-            className="max-h-[min(360px,var(--available-height))] overflow-y-auto overscroll-contain rounded-[20px] bg-surface p-4 shadow-lift outline-none transition-[opacity,translate] duration-(--t-fast) data-ending-style:opacity-0 data-starting-style:translate-y-1 data-starting-style:opacity-0 motion-reduce:transition-none max-lg:max-h-[70dvh] max-lg:rounded-b-none max-lg:px-5 max-lg:pb-[calc(20px+env(safe-area-inset-bottom))] lg:w-[320px] lg:shadow-[0_0_0_1px_var(--line),0_24px_48px_-20px_rgba(70,48,24,.34)]"
+            className="max-h-[min(360px,var(--available-height))] overflow-y-auto overscroll-contain rounded-[20px] bg-surface p-4 shadow-lift outline-none transition-[opacity,translate] duration-(--t-fast) data-ending-style:opacity-0 data-starting-style:translate-y-1 data-starting-style:opacity-0 motion-reduce:transition-none max-ventana:max-h-[70dvh] max-ventana:rounded-b-none max-ventana:px-5 max-ventana:pb-[calc(20px+env(safe-area-inset-bottom))] ventana:max-lg:pointer-events-auto ventana:max-lg:max-h-[86dvh] ventana:max-lg:w-[min(28.75rem,calc(100vw-2.5rem))] ventana:max-lg:rounded-[1.5rem] ventana:max-lg:bg-background ventana:max-lg:px-8 ventana:max-lg:pt-8 ventana:max-lg:pb-7 ventana:max-lg:shadow-[0_24px_60px_-20px_rgba(44,44,44,.3)] ventana:max-lg:duration-[250ms] ventana:max-lg:ease-[cubic-bezier(.2,.7,.2,1)] ventana:max-lg:data-starting-style:translate-y-6 ventana:max-lg:data-ending-style:translate-y-3 ventana:max-lg:data-ending-style:duration-200 ventana:max-lg:data-ending-style:ease-in lg:w-[320px] lg:shadow-[0_0_0_1px_var(--line),0_24px_48px_-20px_rgba(70,48,24,.34)]"
           >
             <Popover.Title className="mb-2 font-heading text-[20px] lg:sr-only">{label}</Popover.Title>
             {blocks.map((b) => (

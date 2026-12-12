@@ -364,10 +364,10 @@ describe('el reintento de una que sí se guardó', () => {
     expect(textoQuedoEnOtra(g, '2026-12-09')).toBe('El cambio anterior sí se guardó: quedó el jueves 10 a las 9:00 AM, lugar 4.');
     expect(textoQuedoEnOtra({ ...g, time: '13:00' }, '2026-12-10')).toBe('El cambio anterior sí se guardó: quedó hoy a la 1:00 PM, lugar 4.');
   });
-  it('y después de decirlo solo se puede cerrar: ni boleto, ni lugares, ni volver a cambiarla', () => {
-    const html = renderToStaticMarkup(<PasoYaCambiada quien={ivonne} error="El cambio anterior sí se guardó." alCerrar={nada} />);
-    expect(html).toMatch(/Ivonne Cruz[\s\S]*role="alert"[\s\S]*El cambio anterior sí se guardó\.[\s\S]*Cerrar/);
-    expect(html.match(/<button/g)).toHaveLength(1);
+  it('y después de decirlo solo se puede cerrar, con la ✕ de la hoja (D-67): ni «Cerrar» abajo, ni boleto, ni lugares, ni volver a cambiarla', () => {
+    const html = renderToStaticMarkup(<PasoYaCambiada quien={ivonne} error="El cambio anterior sí se guardó." />);
+    expect(html).toMatch(/Ivonne Cruz[\s\S]*role="alert"[\s\S]*El cambio anterior sí se guardó\./);
+    expect(html).not.toContain('<button');
     expect(html).not.toContain('type="radio"');
   });
   it('«Esta reserva ya está cancelada.» se reconoce con el error de verdad (con él se refresca la pantalla de atrás)', async () => {

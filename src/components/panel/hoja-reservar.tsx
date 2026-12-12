@@ -436,7 +436,7 @@ export function PasosReservar({
           <PasoLlena alVerClases={verClases} alOtra={cambiar ? undefined : otraAlumna} />
         </CuerpoHojaD33>
       ) : paso === 'ya-cambiada' && quien ? (
-        <PasoYaCambiada quien={quien} error={error} alCerrar={cerrar} />
+        <PasoYaCambiada quien={quien} error={error} />
       ) : cual && quien ? (
         <CuerpoHojaD33
           boleto={boleto}
@@ -505,10 +505,13 @@ export function PasoLlena({ alVerClases, alOtra }: { alVerClases: () => void; al
   );
 }
 
-/** El cambio anterior sí se guardó, en otra clase: cuál, y solo cerrar (la reserva que traía la hoja ya no sirve). */
-export function PasoYaCambiada({ quien, error, alCerrar }: { quien: AlumnaElegida; error: string | null; alCerrar: () => void }) {
+/**
+ * El cambio anterior sí se guardó, en otra clase: cuál, y solo cerrar (la reserva que traía la hoja ya no sirve). Solo
+ * enseña: se sale por la ✕ de la hoja, sin un «Cerrar» abajo (D-67, decidido por el usuario el 2026-12-11).
+ */
+export function PasoYaCambiada({ quien, error }: { quien: AlumnaElegida; error: string | null }) {
   return (
-    <CuerpoHojaD33 error={error} botones={<BotonesHoja principal={<Button variant="outline" onClick={alCerrar}>Cerrar</Button>} />}>
+    <CuerpoHojaD33 error={error} botones={null}>
       <FilaAlumna a={quien} />
     </CuerpoHojaD33>
   );
