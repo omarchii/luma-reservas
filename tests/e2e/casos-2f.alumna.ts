@@ -679,8 +679,10 @@ test('si el siguiente guardado falla, no se queda arriba el «Listo» del anteri
   await abrirTuSalud(page);
   await guardarLesion(page, 'Rodilla derecha');
   if (esComputadora(page)) await abrirTuSalud(page);
-  // Ya con lo guardado a la vista (en celular el formulario se vuelve a montar al llegar lo leído de nuevo).
+  // Ya con lo guardado a la vista (en celular el formulario se vuelve a montar al llegar lo leído de nuevo). El permiso ya
+  // venía del alta: lo que prueba que se montó otra vez es la casilla, que nace sin marcar.
   await expect(tuSalud.getByText(/^Nos diste tu permiso el/)).toBeVisible();
+  await expect(tuSalud.getByRole('checkbox', { name: /Acepto que LÜMA guarde/ })).not.toBeChecked();
   await tuSalud.getByLabel('Cuéntanos cuál').fill('Rodilla derecha y hombro');
   await tuSalud.getByText(/Acepto que LÜMA guarde estos datos de salud/).click();
   await context.setOffline(true);

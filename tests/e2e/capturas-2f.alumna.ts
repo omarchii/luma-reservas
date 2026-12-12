@@ -182,6 +182,8 @@ test('Tu salud de una alumna nueva: sin llenar, falta la casilla, sin internet, 
   await expect(page.getByText('Listo: guardamos lo de tu salud.')).toBeVisible();
   if (compu) await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByText(/^Nos diste tu permiso el /).first()).toBeVisible();
+  // El permiso ya venía del alta: en celular, lo que prueba que llegó lo leído de nuevo es la casilla otra vez sin marcar.
+  if (!compu) await expect(tuSalud.getByRole('checkbox', { name: /Acepto que LÜMA guarde/ })).not.toBeChecked();
   await foto(page, 'salud-guardo');
   await expect(page.locator('[data-aviso]')).toHaveCount(0, { timeout: 10_000 }); // se va solo a los 6 s
 

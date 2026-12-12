@@ -76,6 +76,8 @@ test('Tu salud: abre con lo del alta, guardarla con su permiso y borrarla', asyn
       await page.getByRole('link', { name: 'Actualizar tu salud', exact: true }).click();
     }
     await expect(tuSalud.getByText(/^Nos diste tu permiso el \d+ de \w+ de \d{4}\.$/)).toBeVisible();
+    // El permiso ya venía del alta: lo que prueba que llegó lo leído de nuevo es la casilla, otra vez sin marcar.
+    await expect(tuSalud.getByRole('checkbox', { name: /Acepto que LÜMA guarde/ })).not.toBeChecked();
     await expect(lesion.getByRole('button', { name: 'Sí' })).toHaveAttribute('aria-pressed', 'true');
     await expect(tuSalud.getByLabel('Cuéntanos cuál')).toHaveValue('Rodilla derecha');
     // En el campo, el celular de México va sin la lada: a 390 px con «+52» no cabía.
@@ -238,6 +240,9 @@ test('sin la casilla, con el permiso ya dado: el error queda a la vista, sobre e
   await expect(page.getByText('Listo: guardamos lo de tu salud.')).toBeVisible();
   if (esComputadora(page)) await page.getByRole('link', { name: 'Actualizar tu salud', exact: true }).click();
   await expect(tuSalud.getByText(/^Nos diste tu permiso el/)).toBeVisible();
+  // Ya llegó lo leído de nuevo: el formulario se volvió a montar y la casilla nace sin marcar. (El permiso ya venía del
+  // alta, así que la fecha sola no prueba que llegó; sin esperar esto, «Guardar» caía antes de que se montara otra vez.)
+  await expect(tuSalud.getByRole('checkbox', { name: /Acepto que LÜMA guarde/ })).not.toBeChecked();
   // Uno de otro país lleva su lada.
   await expect(tuSalud.getByLabel('Su celular')).toHaveValue('+1 415 555 2671');
 
