@@ -32,7 +32,6 @@ describe('Mis datos: los textos del dibujo', () => {
       guardada: 'Listo: guardamos lo de tu salud.',
       borrada: 'Listo: borramos lo de tu salud.',
       borradaPc: 'Borramos tus datos de salud. Tu contacto de emergencia se quedó.',
-      sinPermiso: 'Para guardar falta tu permiso. Márcalo y listo.',
       noGuardo: 'No pudimos guardar. Inténtalo de nuevo.',
       noBorro: 'No pudimos borrarlos. Inténtalo de nuevo.',
     });

@@ -75,7 +75,7 @@ export function CountryList({ options, selected, onPick, className, listClassNam
 
   return (
     <div className={cn('flex min-w-0 flex-col gap-2', className)}>
-      <label className="flex h-11 items-center gap-2 rounded-full border border-(--a-field) bg-background px-3.5 text-(--a-txt2) has-[input:focus-visible]:border-ink has-[input:focus-visible]:shadow-[0_0_0_2px_var(--ink)]">
+      <label className="flex h-11 shrink-0 items-center gap-2 rounded-full border border-(--a-field) bg-background px-3.5 text-(--a-txt2) has-[input:focus-visible]:border-ink has-[input:focus-visible]:shadow-[0_0_0_2px_var(--ink)]">
         <Search aria-hidden className="size-4 shrink-0" strokeWidth={1.6} />
         <input
           type="search"

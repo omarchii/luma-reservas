@@ -1,6 +1,6 @@
 'use client';
 
-import { Clock, Info, WifiOff } from 'lucide-react';
+import { Clock, Info } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { LARGO_CODIGO, empezarDeNuevo, soloCodigo } from '@/lib/alumna/codigo';
 import { cn } from '@/lib/utils';
@@ -122,7 +122,8 @@ export function ACodeInput({ value, onChange, onComplete, disabled, error, retry
   );
 }
 
-const ICONS = { info: Info, reloj: Clock, red: WifiOff };
+// Sin internet también lleva el círculo con «i», como el resto de los errores (sexta página, punto 14).
+const ICONS = { info: Info, reloj: Clock, red: Info };
 
 /**
  * Lo que falló con el código, bajo las casillas y en tierra (`.ga-cod .cod-m`, D-60): en celular y tableta, al centro, con el

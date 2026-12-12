@@ -28,14 +28,13 @@ export const mensajeBorrarCuenta = (nombre: string) => `Hola, soy ${nombre}. Qui
 export const mensajeCorreoTomado = (nombre: string) => `Hola, soy ${nombre}. Quiero cambiar mi correo de LÜMA y me dice que ya tiene una cuenta.`;
 
 /**
- * Tu salud (pantalla C): los avisos de arriba y los errores. `sinPermiso` es solo de Tu salud: Conócete trae el suyo. Al
+ * Tu salud (pantalla C): los avisos de arriba y los errores. Sin la casilla, el aviso es el del alta (`i-sal-*`). Al
  * borrar (`h-av-sal-*` de la 4c): `borrada` en celular y tableta, `borradaPc` en computadora.
  */
 export const SALUD_TEXTOS = {
   guardada: 'Listo: guardamos lo de tu salud.',
   borrada: 'Listo: borramos lo de tu salud.',
   borradaPc: 'Borramos tus datos de salud. Tu contacto de emergencia se quedó.',
-  sinPermiso: 'Para guardar falta tu permiso. Márcalo y listo.',
   noGuardo: 'No pudimos guardar. Inténtalo de nuevo.',
   noBorro: 'No pudimos borrarlos. Inténtalo de nuevo.',
 } as const;

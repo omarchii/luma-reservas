@@ -14,6 +14,81 @@ test.describe('Mis datos, con Sofía', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
   });
 
+  // Sexta página de la 4c, punto 1: en celular la lista de países va en su lugar dentro de «Tu celular» y la hoja crece
+  // («Guardar» y «Cancelar» bajan; buscador, cuatro países y asoma el quinto: 271 a 390 × 844 y 262 a 360 × 740, con la hoja
+  // a su tope de 85 %); el buscador no toma el foco al abrir. En tableta y computadora flota bajo el campo: 300 de ancho y
+  // tope de 292. Se cierra al elegir o al tocar fuera. No se guarda nada.
+  test('«Tu celular»: la lista de países en su lugar en celular y flotando en tableta y computadora', async ({ page }) => {
+    const anchos = esComputadora(page) ? [[1280, 800]] : [[390, 844, 271], [360, 740, 262], [768, 1024]];
+    for (const [width, height, enLugar] of anchos) {
+      await page.setViewportSize({ width, height });
+      await visit(page, '/cuenta/datos');
+      await page.getByRole('button', { name: 'Cambiar celular' }).click();
+      const hoja = page.getByRole('dialog', { name: 'Tu celular' });
+      const guardar = hoja.getByRole('button', { name: 'Guardar' });
+      const lada = hoja.getByRole('button', { name: /^País: México, \+52/ });
+      // De la orilla de abajo del campo a «Guardar» (la hoja de celular va pegada abajo: crece hacia arriba). Se espera a que
+      // la hoja termine de subir.
+      const hastaGuardar = async () => {
+        const [c, g] = await Promise.all([lada.locator('..').boundingBox(), guardar.boundingBox()]);
+        return Math.round(g!.y - (c!.y + c!.height));
+      };
+      let previo = -1;
+      await expect
+        .poll(async () => {
+          const y = Math.round((await hoja.boundingBox())!.y);
+          const quieta = y === previo;
+          previo = y;
+          return quieta;
+        }, { intervals: [150] })
+        .toBe(true);
+      const antes = await hastaGuardar();
+      await lada.click();
+      const buscador = page.getByRole('combobox', { name: 'Busca tu país' });
+      await expect(buscador).toBeVisible();
+      const lista = page.getByRole('listbox', { name: 'Países' });
+      const tarjeta = lista.locator('xpath=../..');
+      const campo = (await lada.locator('..').boundingBox())!;
+      const t = (await tarjeta.boundingBox())!;
+      // Con el tope, rueda la lista y el buscador no se aplasta: mide sus 44.
+      expect(Math.round((await buscador.locator('..').boundingBox())!.height), `a ${width}`).toBe(44);
+      expect(Math.round(t.y - (campo.y + campo.height)), `a ${width}`).toBe(6);
+      if (enLugar) {
+        // Dentro de la hoja y a todo el ancho del campo; «Guardar» baja lo que mide la lista y nada queda tapado.
+        await expect(hoja.getByRole('listbox', { name: 'Países' })).toBeVisible();
+        expect([Math.round(t.x), Math.round(t.width)], `a ${width}`).toEqual([Math.round(campo.x), Math.round(campo.width)]);
+        expect(Math.round(t.height), `a ${width}`).toBe(enLugar);
+        expect((await guardar.boundingBox())!.y, `a ${width}`).toBeGreaterThanOrEqual(t.y + t.height);
+        expect((await hastaGuardar()) - antes, `a ${width}`).toBe(Math.round(t.height) + 6);
+        // La hoja no pasa de su tope (85 %) y no rueda.
+        const h = (await hoja.boundingBox())!;
+        expect(h.height, `a ${width}`).toBeLessThanOrEqual(Math.round(height * 0.85));
+        expect(await hoja.evaluate((x) => x.scrollHeight - x.clientHeight), `a ${width}`).toBeLessThanOrEqual(0);
+        // El teclado no sale solo: el buscador no toma el foco al abrir.
+        await expect(buscador).not.toBeFocused();
+        // Tocar fuera (el título) la cierra y «Guardar» regresa a su lugar.
+        await hoja.getByRole('heading', { name: 'Tu celular' }).click();
+        await expect(buscador).toHaveCount(0);
+        expect(await hastaGuardar(), `a ${width}`).toBe(antes);
+        // Elegir uno la cierra y deja el foco en la bandera.
+        await lada.click();
+        await page.getByRole('option', { name: /^Canadá/ }).click();
+        await expect(buscador).toHaveCount(0);
+        await expect(hoja.getByRole('button', { name: /^País: Canadá, \+1/ })).toBeFocused();
+      } else {
+        // Flota (fuera de la hoja), 300 de ancho y no más de 292 de alto con el buscador.
+        await expect(hoja.getByRole('listbox', { name: 'Países' })).toHaveCount(0);
+        expect(Math.round(t.width), `a ${width}`).toBe(300);
+        expect(Math.round(t.height), `a ${width}`).toBe(292);
+        expect(await hastaGuardar(), `a ${width}`).toBe(antes);
+        await page.keyboard.press('Escape');
+        await expect(buscador).toHaveCount(0);
+      }
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+    }
+  });
+
   test('enseña sus datos con «Cambiar», su salud, cerrar en todos y cómo borrar su cuenta', async ({ page }) => {
     await visit(page, '/cuenta/datos');
     await expect(page.getByRole('heading', { level: 1, name: 'Mis datos' })).toBeVisible();
@@ -125,10 +200,28 @@ test('Mis datos con una alumna propia: sus datos, su correo y cerrar en todos mi
     const nuevo = correoDe(page, 'datos-nuevo');
     await page.getByRole('button', { name: 'Cambiar correo' }).click();
     const hoja = page.getByRole('dialog', { name: 'Tu correo nuevo' });
-    await expect(hoja.getByText(`Mientras, sigues entrando con ${antes}.`)).toBeVisible();
+    const compu = esComputadora(page);
+    // En celular y tableta (`i-cor-*` de la 4c), un renglón de apoyo y sin «Mientras…»; en la ventana de computadora, como el 2f.
+    const apoyo1 = compu ? 'Te mandamos un código a ese correo para confirmar que es tuyo.' : 'Te mandamos un código para confirmarlo.';
+    await expect(hoja.getByText(apoyo1)).toBeVisible();
+    if (!compu) {
+      // En celular el apoyo va en su renglón, a todo el ancho de la hoja (el del campo), bajo el título y la ✕, a 8 px.
+      const renglon = (await hoja.getByText(apoyo1).locator('..').boundingBox())!;
+      const campo = (await hoja.getByLabel('Tu correo nuevo').boundingBox())!;
+      const cerrar = (await hoja.getByRole('button', { name: 'Cerrar' }).boundingBox())!;
+      const titulo = (await hoja.getByRole('heading', { name: 'Tu correo nuevo' }).boundingBox())!;
+      expect([Math.round(renglon.x), Math.round(renglon.width)]).toEqual([Math.round(campo.x), Math.round(campo.width)]);
+      expect(Math.round(renglon.y - Math.max(cerrar.y + cerrar.height, titulo.y + titulo.height))).toBe(8);
+      // «Mis datos» y el título, juntos a la izquierda de la ✕.
+      expect(titulo.x + titulo.width).toBeLessThanOrEqual(cerrar.x);
+    }
+    if (compu) await expect(hoja.getByText(`Mientras, sigues entrando con ${antes}.`)).toBeVisible();
+    else await expect(hoja.getByText(`Mientras, sigues entrando con ${antes}.`)).toBeHidden();
     await hoja.getByLabel('Tu correo nuevo').fill(antes);
     await hoja.getByRole('button', { name: 'Enviarme un código' }).click();
     await expect(hoja.getByText('Ese ya es tu correo.')).toBeVisible();
+    // Con el error, el error va solo: el renglón de apoyo se va (en celular y tableta).
+    if (!compu) await expect(hoja.getByText(apoyo1)).toBeHidden();
     await hoja.getByLabel('Tu correo nuevo').fill('datos-nuevo@prueba');
     await hoja.getByRole('button', { name: 'Enviarme un código' }).click();
     await expect(hoja.getByText('A ese correo le falta algo. ¿Lo revisas?')).toBeVisible();
@@ -147,13 +240,25 @@ test('Mis datos con una alumna propia: sus datos, su correo y cerrar en todos mi
     await hoja.getByRole('button', { name: 'Enviarme un código' }).click();
 
     const codigo = page.getByRole('dialog', { name: 'Escribe tu código.' });
-    await expect(codigo.getByText(`Lo mandamos a ${nuevo}. Se confirma solo al sexto número.`)).toBeVisible();
+    // Celular y tableta: la misma pieza que Entrar, un renglón («Lo mandamos a …», o solo el correo si no cabe) y sin las tres
+    // notas. Computadora: como el 2f.
+    if (compu) {
+      await expect(codigo.getByText(`Lo mandamos a ${nuevo}. Se confirma solo al sexto número.`)).toBeVisible();
+      await expect(codigo.getByText(`Mientras, sigues entrando con ${antes}.`)).toBeVisible();
+      await expect(codigo.getByText('¿No te llega? Búscalo en Spam o en Promociones.')).toBeVisible();
+    } else {
+      await expect(codigo.locator('[data-correo-mandado]')).toBeVisible();
+      await expect(codigo.locator('[data-correo-mandado]')).toContainText(nuevo);
+      await expect(codigo.getByText(/Se confirma solo al sexto número/)).toBeHidden();
+      await expect(codigo.getByText(`Mientras, sigues entrando con ${antes}.`)).toBeHidden();
+      await expect(codigo.getByText('¿No te llega? Búscalo en Spam o en Promociones.')).toBeHidden();
+    }
     await expect(codigo.getByText(/^Reenviar en 0:\d\d$/)).toBeVisible();
-    await expect(codigo.getByText(`Mientras, sigues entrando con ${antes}.`)).toBeVisible();
-    await expect(codigo.getByText('¿No te llega? Búscalo en Spam o en Promociones.')).toBeVisible();
     await revisarAccesibilidad(page);
     await codigo.getByLabel('Tu código de 6 números').fill(String(CODIGO) === '111111' ? '222222' : '111111');
     await expect(codigo.getByText('Mmm, ese código no coincide. ¿Puedes revisarlo de nuevo?')).toBeVisible();
+    // Con el error, el error va solo (celular y tableta).
+    if (!compu) await expect(codigo.locator('[data-correo-mandado]')).toBeHidden();
     // Con el error, la cuenta atrás sigue y «Enviarme otro código» no aparece antes de tiempo.
     await expect(codigo.getByText(/^Reenviar en 0:\d\d$/)).toBeVisible();
     await expect(codigo.getByRole('button', { name: 'Enviarme otro código' })).toHaveCount(0);

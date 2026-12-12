@@ -203,6 +203,15 @@ export function ASheetHeader({
 }) {
   const { closable: cerrable, heading } = useSheet();
   const closable = cerrable && !sinCerrar;
+  const titulo = (ancho: boolean) => (
+    <Dialog.Title
+      ref={heading}
+      tabIndex={-1}
+      className={cn('font-heading text-[24px] leading-[1.1] tracking-normal text-ink outline-none lg:text-[28px]', ancho && 'max-[600px]:min-w-0 max-[600px]:flex-1 max-[600px]:self-center')}
+    >
+      {title}
+    </Dialog.Title>
+  );
   // Al cambiar de paso sin cerrar la hoja, el lector de pantalla y el teclado empiezan en el título nuevo.
   // Si ya hay un campo con el foco dentro de la hoja (el código, por ejemplo), no se lo quita.
   useEffect(() => {
@@ -239,14 +248,19 @@ export function ASheetHeader({
         <div className={cn('flex min-w-0 flex-col gap-2', center && 'items-center gap-4 text-center', centerLg && 'lg:items-center lg:text-center', leadAncho && 'max-[600px]:contents')}>
           {icon}
           <div className={cn('flex flex-col gap-2', center && 'items-center gap-1.5', centerLg && 'lg:items-center', leadAncho && 'max-[600px]:contents')}>
-            {compact ? step : null}
-            <Dialog.Title
-              ref={heading}
-              tabIndex={-1}
-              className={cn('font-heading text-[24px] leading-[1.1] tracking-normal text-ink outline-none lg:text-[28px]', leadAncho && 'max-[600px]:min-w-0 max-[600px]:flex-1 max-[600px]:self-center')}
-            >
-              {title}
-            </Dialog.Title>
+            {compact && step && leadAncho ? (
+              // Con el paso dentro y el apoyo a todo el ancho («Tu correo nuevo», `i-cor-*` de la 4c): el paso y el título van
+              // juntos junto a la ✕ y el apoyo baja a su renglón, 8 px abajo.
+              <div className="flex min-w-0 flex-col gap-2 max-[600px]:flex-1">
+                {step}
+                {titulo(false)}
+              </div>
+            ) : (
+              <>
+                {compact ? step : null}
+                {titulo(leadAncho)}
+              </>
+            )}
             {lead ? (
               <Dialog.Description
                 className={cn(

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { saveHealthAction } from '@/app/alumna/_acciones/salud';
 import { AButton } from '@/components/alumna/button';
 import { AButtonError, ASinInternet } from '@/components/alumna/button-error';
-import { ConoceteForm, type ConoceteData } from '@/components/alumna/conocete-form';
+import { CONOCETE_PERMISO_FALTA, ConoceteForm, type ConoceteData } from '@/components/alumna/conocete-form';
 import { ATextLink } from '@/components/alumna/text-link';
 import { ALUMNA_NETWORK_ERROR } from '@/lib/alumna/auth-messages';
 import { SALUD_TEXTOS, type SaludVista } from '@/lib/alumna/mis-datos';
@@ -20,8 +20,13 @@ type Props = {
    * pegado abajo si no cabe todo (`.ln.pc .hoja>.pie`). En la página de celular el pie va en su lugar, sin `sticky`.
    */
   enVentana?: boolean;
-  /** El marco del formulario: la tarjeta en la página de celular (`.f2-sft`), el aire de `.f2-sv .f2-sf` en la ventana. */
+  /** El aire del formulario en la ventana (`.f2-sv .f2-sf`). */
   cuerpoClassName?: string;
+  /**
+   * La tarjeta blanca de la página de celular y tableta (`.f2-sft`): lleva la fecha, las preguntas y el contacto; la casilla
+   * y su aviso van fuera, debajo, a 16 como los demás bloques de la página (usuario, 2026-12-12).
+   */
+  tarjetaClassName?: string;
   onGuardada: () => void;
   onBorrar: () => void;
 };
@@ -34,7 +39,7 @@ const FECHA = 'flex items-center gap-2 text-sm leading-[1.45] text-(--a-txt2)';
  * y la casilla sin marcar, «Guardar» y, si tiene datos con permiso, «Borrar mis datos de salud». Nada de lo escrito
  * va a la consola (src/lib/alumna/health.ts).
  */
-export function TuSaludForm({ salud, enVentana = false, cuerpoClassName, onGuardada, onBorrar }: Props) {
+export function TuSaludForm({ salud, enVentana = false, cuerpoClassName, tarjetaClassName, onGuardada, onBorrar }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ field?: string; message: string; offline?: boolean } | null>(null);
   const pie = useRef<HTMLDivElement>(null);
@@ -73,7 +78,7 @@ export function TuSaludForm({ salud, enVentana = false, cuerpoClassName, onGuard
     if (busy) return;
     // Sin la casilla no se manda nada (el formulario ya lo revisó y lo dice junto a la casilla; esto es por si acaso).
     if (!data.consent) {
-      setError({ field: 'consent', message: SALUD_TEXTOS.sinPermiso });
+      setError({ field: 'consent', message: CONOCETE_PERMISO_FALTA });
       return;
     }
     setBusy(true);
@@ -90,35 +95,45 @@ export function TuSaludForm({ salud, enVentana = false, cuerpoClassName, onGuard
   // Solo los errores de un campo van al formulario; los demás, bajo «Guardar».
   const deCampo = error?.field ? { field: error.field, message: error.message } : null;
   const delBoton = error && !error.field ? error : null;
+  const fecha = salud.permisoEl ? (
+    <p className={FECHA}>
+      <Check aria-hidden className="size-4 shrink-0" />
+      <span>Nos diste tu permiso el {salud.permisoEl}.</span>
+    </p>
+  ) : salud.borradoEl ? (
+    <p className={FECHA}>
+      <Info aria-hidden className="size-4 shrink-0" />
+      <span>Borraste tus datos de salud el {salud.borradoEl}. Si quieres, cuéntanos de nuevo.</span>
+    </p>
+  ) : null;
+  const formulario = (
+    <ConoceteForm
+      formId="tu-salud"
+      initial={salud.health}
+      error={deCampo}
+      consentText={salud.consentText}
+      onFaltan={() => {
+        setError(null);
+        setFaltan((n) => n + 1);
+      }}
+      onSubmit={guardar}
+      // Con tarjeta, la fecha va dentro de ella y la casilla a 16 bajo ella; sin tarjeta, 18 entre todo.
+      arriba={tarjetaClassName ? fecha : undefined}
+      marcoClassName={tarjetaClassName ? cn('flex flex-col gap-[18px]', tarjetaClassName) : undefined}
+      className={tarjetaClassName ? 'gap-4' : 'gap-[18px]'}
+    />
+  );
   return (
     <>
       {/* `.f2-sf`: 18 px entre piezas (también entre las preguntas de Conócete). */}
-      <div className={cn('flex flex-col gap-[18px]', cuerpoClassName)}>
-        {salud.permisoEl ? (
-          <p className={FECHA}>
-            <Check aria-hidden className="size-4 shrink-0" />
-            <span>Nos diste tu permiso el {salud.permisoEl}.</span>
-          </p>
-        ) : salud.borradoEl ? (
-          <p className={FECHA}>
-            <Info aria-hidden className="size-4 shrink-0" />
-            <span>Borraste tus datos de salud el {salud.borradoEl}. Si quieres, cuéntanos de nuevo.</span>
-          </p>
-        ) : null}
-        <ConoceteForm
-          formId="tu-salud"
-          initial={salud.health}
-          error={deCampo}
-          consentText={salud.consentText}
-          permisoFalta={SALUD_TEXTOS.sinPermiso}
-          onFaltan={() => {
-            setError(null);
-            setFaltan((n) => n + 1);
-          }}
-          onSubmit={guardar}
-          className="gap-[18px]"
-        />
-      </div>
+      {tarjetaClassName ? (
+        formulario
+      ) : (
+        <div className={cn('flex flex-col gap-[18px]', cuerpoClassName)}>
+          {fecha}
+          {formulario}
+        </div>
+      )}
       {/* El pie: 8 px entre piezas y el aviso del botón a 16 (10d), en los dos anchos (`.f2-spie` en la página de celular,
           `.pie` en la ventana). Solo con `enVentana` va con `sticky`: se queda abajo mientras se desplaza lo demás, con
           el degradado de `.hoja>.pie` (12 px de transparente a marfil). En la página va en su lugar. */}
