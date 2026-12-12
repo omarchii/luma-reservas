@@ -51,7 +51,8 @@ export function ConoceteStep({ step, next, consentText, onDone }: StepScreenProp
     await onDone();
   }
 
-  const falla = (boton: Boton, id: string) => (offline === boton ? <ASinInternet id={id} /> : null);
+  // `.gh-con .pie .e2-err`: al centro y con el texto al centro.
+  const falla = (boton: Boton, id: string) => (offline === boton ? <ASinInternet id={id} al="centro-texto" /> : null);
 
   if (pagina === 0 || !salud) {
     return (

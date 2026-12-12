@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from 'react';
 import { AButton } from '@/components/alumna/button';
-import { CirclePause } from 'lucide-react';
+import { CirclePause, WifiOff } from 'lucide-react';
 import { AButtonError, ASinInternet } from '@/components/alumna/button-error';
 import { AField } from '@/components/alumna/field';
 import { ANotice } from '@/components/alumna/notice';
@@ -130,8 +130,9 @@ export function EmailStep({ google, inApp, email, onEmail, onSent, next, googleE
           <AButton type="submit" block loading={busy === 'correo'} disabled={busy === 'google'} failed={failed?.button === 'correo'} aria-describedby={failed?.button === 'correo' ? 'correo-falla' : undefined}>
             Enviarme un código
           </AButton>
+          {/* El dibujo de Entrar (2b, «Sin internet al tocar») trae el wifi tachado; los demás errores, el círculo con «i». */}
           {failed?.button === 'correo' ? (
-            <ASinInternet id="correo-falla" />
+            <ASinInternet id="correo-falla" icon={WifiOff} />
           ) : null}
         </div>
       </form>
@@ -145,7 +146,7 @@ export function EmailStep({ google, inApp, email, onEmail, onSent, next, googleE
             </AButton>
             {failed?.button === 'google' ? (
               failed.text === ALUMNA_NETWORK_ERROR ? (
-                <ASinInternet id="google-falla" />
+                <ASinInternet id="google-falla" icon={WifiOff} />
               ) : (
                 <AButtonError id="google-falla">{failed.text}</AButtonError>
               )

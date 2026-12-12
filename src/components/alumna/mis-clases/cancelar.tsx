@@ -100,7 +100,8 @@ export function CancelarVentana({ clase: c, coach, today, tardeGasta, cancelarHo
       {pending ? 'Cancelando…' : v.confirm}
     </AButton>
   );
-  const error = falla === 'red' ? <ASinInternet id="cancelar-falla" /> : falla === 'servidor' ? <AButtonError id="cancelar-falla">{mensaje}</AButtonError> : null;
+  // `.d2-ca .pie .e2-err`: el ícono y el texto juntos, al centro del pie.
+  const error = falla === 'red' ? <ASinInternet id="cancelar-falla" al="centro" /> : falla === 'servidor' ? <AButtonError id="cancelar-falla" al="centro">{mensaje}</AButtonError> : null;
 
   return (
     // Mientras cancela no se cierra (ni con Esc ni arrastrándola): sin `onClose`, la hoja no se deja cerrar.

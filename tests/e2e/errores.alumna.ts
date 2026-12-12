@@ -24,6 +24,8 @@ test.describe('Los errores con aire, sin sesión', () => {
     try {
       await hoja.getByRole('button', { name: 'Enviarme un código' }).click();
       await esperaAire(hoja.getByRole('alert').filter({ hasText: SIN_INTERNET }));
+      // Entrar conserva el wifi tachado de su dibujo (2b); los demás errores llevan el círculo con «i».
+      await expect(hoja.getByRole('alert').filter({ hasText: SIN_INTERNET }).locator('svg')).toHaveClass(/lucide-wifi-off/);
     } finally {
       await context.setOffline(false);
     }
@@ -42,6 +44,13 @@ test.describe('Los errores con aire, con sesión', () => {
     try {
       await panel.getByRole('button', { name: /^Reservar el lugar/ }).click();
       await esperaAire(panel.getByRole('alert').filter({ hasText: SIN_INTERNET }));
+      // `.e2-err` (1.6 de la comparación de la tanda 3): a todo el ancho del botón y a la izquierda, con el círculo con «i».
+      const alerta = panel.getByRole('alert').filter({ hasText: SIN_INTERNET });
+      await expect(alerta.locator('svg')).toHaveClass(/lucide-info/);
+      const boton = (await panel.getByRole('button', { name: /^Reservar el lugar/ }).boundingBox())!;
+      const caja = (await alerta.boundingBox())!;
+      expect([Math.round(caja.x), Math.round(caja.width)]).toEqual([Math.round(boton.x), Math.round(boton.width)]);
+      expect(await alerta.evaluate((e) => getComputedStyle(e).textAlign)).toBe('left');
       // 4c (f-lug): el error va solo, sin el renglón bajo el botón ni la nota de llegar y cancelar (tampoco en la columna).
       await expect(panel.getByText(/^Usa (1 de tus \d+ clases|tu última clase)$|^Va con tu Ilimitado$/)).toHaveCount(0);
       await expect(panel.getByText(/minutos? antes\.|Llega puntual\./)).toHaveCount(0);

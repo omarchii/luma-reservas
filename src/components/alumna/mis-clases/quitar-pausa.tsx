@@ -119,11 +119,11 @@ export function QuitarPausa({ requestId, venceSiQuita, sinEmpezar, onHecho }: { 
           {pending ? t.ocupado : t.confirm}
         </AButton>
         {falla === 'red' ? (
-          <ASinInternet id="quitar-falla" />
+          <ASinInternet id="quitar-falla" al="centro" />
         ) : falla === 'servidor' ? (
-          <AButtonError id="quitar-falla">{mensaje ?? t.error}</AButtonError>
+          <AButtonError id="quitar-falla" al="centro">{mensaje ?? t.error}</AButtonError>
         ) : falla === 'fecha' ? (
-          <AButtonError id="quitar-falla">{quitarFechaCambio(vence)}</AButtonError>
+          <AButtonError id="quitar-falla" al="centro">{quitarFechaCambio(vence)}</AButtonError>
         ) : null}
         {/* `.btn.quieto`: sin fondo ni línea, 49 px de alto y 16 px a los lados. */}
         <ATextLink onClick={cerrar} disabled={pending} className="border border-transparent px-4 py-[13px] text-sm leading-[21px]">
