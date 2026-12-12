@@ -5,17 +5,19 @@ import { motion, useReducedMotion } from 'motion/react';
 import { useRouter } from 'next/navigation';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { paquetesParaVenderAction, venderPaqueteAction } from '@/app/panel/alumnas/actions';
-import { PasoPago, PasoPaquete } from '@/components/panel/alumnas/pasos-venta';
+import { AvisoSinPaquetes, PasoPago, PasoPaquete } from '@/components/panel/alumnas/pasos-venta';
 import { CambiaEncabezado, HojaD33 } from '@/components/panel/hoja-d33';
 import { avisarListo } from '@/components/panel/listo';
 import { studioDate } from '@/lib/booking/time';
 import { CURVA_UI } from '@/lib/curva';
 import type { Ficha } from '@/lib/equipo/ficha';
 import type { PaqueteParaVender } from '@/lib/equipo/para-vender';
+import { RENGLONES_AJUSTES } from '@/lib/panel/ajustes-registro';
 import { guardarVenta, ventaIdAlAbrir } from '@/lib/panel/alumnas/guardar-venta';
 import type { EstadoPago } from '@/lib/panel/alumnas/pago';
 import {
-  YA_QUEDO, abajoDeLaBoleta, cuandoEmpieza, loQueLeQueda, noSePudo, pagoAlEmpezar, paqueteElegido, textoListoVenta, ventaParaMandar, yaLoTenia,
+  YA_QUEDO, abajoDeLaBoleta, cuandoEmpieza, ligaAPaquetes, loQueLeQueda, noSePudo, pagoAlEmpezar, paqueteElegido, textoListoVenta, titulosDeVenta, ventaParaMandar,
+  yaLoTenia,
 } from '@/lib/panel/alumnas/venta';
 import { useContextoDeAlumnas, type PropsDeHoja } from './contexto';
 
@@ -30,12 +32,17 @@ import { useContextoDeAlumnas, type PropsDeHoja } from './contexto';
  * (`pagoParaEnviar` y `armarPaquete`, con `vio`) y qué hacer con la respuesta lo dice `guardarVenta` (las dos con su prueba
  * en Vitest, `tests/alumnas-guardar-venta.test.ts`); un precio o un paquete que cambió se vuelve a leer sin perder lo
  * elegido ni los montos. Los textos, de `venta.ts`. Sin «Deshacer» (spec 8.6). Ningún monto ni forma de pago va a `console`.
+ *
+ * Lo apartado, grupo G (aprobado el 2026-12-12): sin paquetes a la venta, la hoja entera solo avisa («No hay paquetes a la
+ * venta», con la ✕ y sin botones; `AvisoSinPaquetes`, con «Ir a Paquetes» para quien puede cambiarlos); con solo cortesía,
+ * «Darle un paquete a …» y «¿Dárselo de cortesía?» (`titulosDeVenta`). La venta repetida dice el texto de hoy (`YA_QUEDO`).
  */
 
 const ICONO_PAQUETE = <Ticket />;
+const SIN_PAQUETES = 'No hay paquetes a la venta';
 
 export function HojaVender({ open, onOpenChange }: PropsDeHoja<'vender'>) {
-  const { ficha } = useContextoDeAlumnas();
+  const { ficha, permisos } = useContextoDeAlumnas();
   const router = useRouter();
   // El último intento de guardar se quedó sin respuesta (red caída): al cerrar, se vuelve a leer la ficha.
   const sinRespuesta = useRef(false);
@@ -54,9 +61,16 @@ export function HojaVender({ open, onOpenChange }: PropsDeHoja<'vender'>) {
     onOpenChange(abierta);
   };
   return (
-    <HojaD33 open={open} onOpenChange={alCambiar} icono={ICONO_PAQUETE} titulo={`Venderle un paquete a ${ficha.alumna.name}`} botones={null}>
+    <HojaD33
+      open={open}
+      onOpenChange={alCambiar}
+      icono={ICONO_PAQUETE}
+      titulo={ficha.paquetesParaVender.length === 0 ? SIN_PAQUETES : titulosDeVenta(ficha.puede, ficha.alumna.name).paquete}
+      botones={null}
+    >
       <PasosVender
         ficha={ficha}
+        liga={ligaAPaquetes(permisos, RENGLONES_AJUSTES)}
         sinRespuesta={(si) => {
           if (si && !abierta.current) {
             sinRespuesta.current = false;
@@ -70,7 +84,7 @@ export function HojaVender({ open, onOpenChange }: PropsDeHoja<'vender'>) {
 }
 
 /** `sinRespuesta(true)`: el último intento se quedó sin respuesta; `false`: llegó una. La hoja lo mira al cerrar. */
-function PasosVender({ ficha, sinRespuesta, cerrar }: { ficha: Ficha; sinRespuesta: (si: boolean) => void; cerrar: () => void }) {
+function PasosVender({ ficha, liga, sinRespuesta, cerrar }: { ficha: Ficha; liga: string | null; sinRespuesta: (si: boolean) => void; cerrar: () => void }) {
   const router = useRouter();
   const quieto = useReducedMotion();
   const puede = { vender: ficha.puede.vender, cortesia: ficha.puede.cortesia };
@@ -88,6 +102,7 @@ function PasosVender({ ficha, sinRespuesta, cerrar }: { ficha: Ficha; sinRespues
   const enviando = useRef(false);
   const p = paqueteElegido(paquetes, key);
   const nombre = ficha.alumna.name;
+  const titulos = titulosDeVenta(puede, nombre);
 
   const pagar = async () => {
     if (!p || enviando.current) return;
@@ -135,11 +150,21 @@ function PasosVender({ ficha, sinRespuesta, cerrar }: { ficha: Ficha; sinRespues
     }
   };
 
+  // Sin paquetes a la venta (al abrir o tras volver a leerlos): la hoja solo avisa, con la ✕ y sin botones (D-67).
+  if (paquetes.length === 0) {
+    return (
+      <>
+        <CambiaEncabezado icono={ICONO_PAQUETE} titulo={SIN_PAQUETES} />
+        <AvisoSinPaquetes liga={liga} />
+      </>
+    );
+  }
+
   return (
     <>
       <CambiaEncabezado
         icono={paso === 'pago' ? null : ICONO_PAQUETE}
-        titulo={paso === 'pago' ? `¿Cómo paga ${nombre}?` : `Venderle un paquete a ${nombre}`}
+        titulo={paso === 'pago' ? titulos.pago : titulos.paquete}
         bajoTitulo={paso === 'paquete' ? loQueLeQueda(ficha, hoy) : undefined}
       />
       {/* El paso cambia dentro de la hoja, sin volver a subirla (spec 3, «Efectos»). */}
@@ -176,6 +201,7 @@ function PasosVender({ ficha, sinRespuesta, cerrar }: { ficha: Ficha; sinRespues
               if (p) setPaso('pago');
             }}
             alCerrar={cerrar}
+            seguir={titulos.seguir}
           />
         )}
       </motion.div>

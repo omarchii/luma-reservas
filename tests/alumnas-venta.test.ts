@@ -7,7 +7,7 @@ import { PAGO_VACIO, elegirCortesia } from '@/lib/panel/alumnas/pago';
 import {
   YA_QUEDO, abajoDeLaBoleta, abajoDeLaClase, armarPaquete, cuandoEmpieza, esDeLaMuestra, esVentaRepetida, esperaSuTurno, loQueLeQueda,
   noSePudo, nuevoAltaId, nuevoVentaId, pagoAlEmpezar, paqueteElegido, pideReleer, queSeLleva, textoListoRecibida, textoListoVenta,
-  venceEl, yaLoTenia, type ConPaquete,
+  venceEl, yaLoTenia, type ConPaquete, ligaAPaquetes, titulosDeVenta,
 } from '@/lib/panel/alumnas/venta';
 
 const fuente = (ruta: string) => readFileSync(new URL(`../${ruta}`, import.meta.url), 'utf8');
@@ -156,5 +156,25 @@ describe('lo que dicen las hojas que venden (tarea 4; lo usan también la 9, la 
     expect(pagoAlEmpezar({ vender: true, cortesia: false })).toBe(PAGO_VACIO);
     expect(pagoAlEmpezar({ vender: false, cortesia: false })).toBe(PAGO_VACIO);
     expect(pagoAlEmpezar({ vender: false, cortesia: true })).toEqual(elegirCortesia(PAGO_VACIO, true));
+  });
+});
+
+describe('lo apartado, grupo G (dibujo aprobado el 2026-12-12)', () => {
+  it('los títulos: vender o, con solo cortesía, «Darle un paquete a …» y «¿Dárselo de cortesía?» (dos pasos, el $0 a la vista)', () => {
+    expect(titulosDeVenta({ vender: true, cortesia: true }, 'Karla')).toEqual({ paquete: 'Venderle un paquete a Karla', pago: '¿Cómo paga Karla?', seguir: 'Seguir: cómo paga' });
+    expect(titulosDeVenta({ vender: true, cortesia: false }, 'Karla')).toEqual({ paquete: 'Venderle un paquete a Karla', pago: '¿Cómo paga Karla?', seguir: 'Seguir: cómo paga' });
+    expect(titulosDeVenta({ vender: false, cortesia: true }, 'Karla')).toEqual({ paquete: 'Darle un paquete a Karla', pago: '¿Dárselo de cortesía?', seguir: 'Seguir' });
+  });
+  it('«Ir a Paquetes» solo para quien puede cambiar los paquetes y si la pantalla de Paquetes ya existe', () => {
+    const existe = [{ clave: 'paquetes', href: '/panel/ajustes/paquetes', existe: true }];
+    const noExiste = [{ clave: 'paquetes', href: '/panel/ajustes/paquetes', existe: false }];
+    expect(ligaAPaquetes(new Set(['paquetes.editar'] as const), existe)).toBe('/panel/ajustes/paquetes');
+    expect(ligaAPaquetes(new Set(['paquetes.vender'] as const), existe)).toBeNull();
+    expect(ligaAPaquetes(new Set(['ajustes.ver'] as const), existe)).toBeNull();
+    expect(ligaAPaquetes(new Set(['paquetes.editar'] as const), noExiste)).toBeNull();
+    expect(ligaAPaquetes(new Set(['paquetes.editar'] as const), [])).toBeNull();
+  });
+  it('la venta repetida dice el texto de hoy (punto 12: «Esta venta ya había quedado guardada.»)', () => {
+    expect(YA_QUEDO).toBe('Esta venta ya había quedado guardada.');
   });
 });

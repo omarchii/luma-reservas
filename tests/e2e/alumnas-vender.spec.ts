@@ -232,3 +232,44 @@ test.describe('vender desde la ficha · Recepción', () => {
     await expect(hoja.getByRole('radio', { name: /^12 clases/ })).toHaveAttribute('aria-checked', 'true');
   });
 });
+
+/** Lo apartado, grupo G (dibujo aprobado el 2026-12-12), en el muestrario de vender: solo miran, no guardan. */
+test.describe('lo apartado, G', () => {
+  test.use({ storageState: DUENA });
+
+  test('sin paquetes a la venta: la hoja solo avisa, con la ✕ y sin botones', async ({ page }) => {
+    const a = datosAlumnas().vender.capturas;
+    await visit(page, `/panel/muestrario/vender?alumna=${a.id}&sinPaquetes=1`);
+    await page.getByRole('button', { name: 'Vender paquete' }).click();
+    const hoja = page.getByRole('dialog');
+    await expect(hoja.getByRole('heading', { name: 'No hay paquetes a la venta' })).toBeVisible();
+    await expect(hoja.getByText('Se ponen a la venta en Ajustes, en Paquetes.')).toBeVisible();
+    await expect(hoja.getByRole('button', { name: /Seguir/ })).toHaveCount(0);
+    await expect(hoja.getByRole('button', { name: 'No, todavía no' })).toHaveCount(0);
+    await hoja.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(hoja).toBeHidden();
+  });
+
+  test('«Ir a Paquetes» lleva a Paquetes', async ({ page }) => {
+    await visit(page, '/panel/muestrario/paquete');
+    const liga = page.getByRole('region', { name: 'Sin paquetes, con la liga' }).getByRole('link', { name: 'Ir a Paquetes' });
+    await expect(liga).toHaveAttribute('href', '/panel/ajustes/paquetes');
+  });
+
+  test('solo cortesía: dos pasos, «Darle un paquete a …» y «¿Dárselo de cortesía?» con el $0', async ({ page }) => {
+    const a = datosAlumnas().vender.capturas;
+    await visit(page, `/panel/muestrario/vender?alumna=${a.id}&soloCortesia=1`);
+    await page.getByRole('button', { name: 'Vender paquete' }).click();
+    const hoja = page.getByRole('dialog');
+    await expect(hoja.getByRole('heading', { name: `Darle un paquete a ${a.name}` })).toBeVisible();
+    await hoja.getByRole('radio', { name: /^12 clases/ }).click();
+    await hoja.getByRole('button', { name: 'Seguir', exact: true }).click();
+    await expect(hoja.getByRole('heading', { name: '¿Dárselo de cortesía?' })).toBeVisible();
+    await expect(hoja.getByText('$0')).toBeVisible();
+    await expect(hoja.getByRole('group', { name: 'Cómo paga' })).toHaveCount(0);
+    await expect(hoja.getByText('Queda anotado que fue cortesía y que la diste tú.')).toBeVisible();
+    await expect(hoja.getByRole('button', { name: 'Es cortesía: dárselo' })).toBeEnabled();
+    await hoja.getByRole('button', { name: 'Regresar' }).click();
+    await expect(hoja.getByRole('heading', { name: `Darle un paquete a ${a.name}` })).toBeVisible();
+  });
+});

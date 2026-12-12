@@ -1,9 +1,11 @@
 'use client';
 
-import { Calendar, Ticket } from 'lucide-react';
+import { Calendar, ChevronRight, Ticket } from 'lucide-react';
+import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { ComoPaga, LigaCortesia, apoyoDelPago } from '@/components/panel/alumnas/como-paga';
 import { ElegirPaquete } from '@/components/panel/alumnas/elegir-paquete';
+import { LIGA } from '@/components/kit/renglon-dato';
 import { BotonesHoja, CuerpoHojaD33, Pie, Tropiezo } from '@/components/panel/hoja-d33';
 import { Button } from '@/components/ui/button';
 import type { PaqueteParaVender } from '@/lib/equipo/para-vender';
@@ -21,11 +23,32 @@ export function SinPaquetes() {
 }
 
 /**
+ * «No hay paquetes a la venta» como hoja entera que solo avisa (dibujo de lo apartado, grupo G, `g-sin`, aprobado el
+ * 2026-12-12): la hoja pone el ícono, ese título y la ✕, sin botones (D-67); esto es lo de adentro: un renglón que dice dónde
+ * se arregla (`.pie` sin ícono, linea.css:120) y, para quien puede cambiar los paquetes, «Ir a Paquetes ›» (punto 11, CON la
+ * liga; `ligaAPaquetes`, `venta.ts`), al centro y pegada al renglón (`margin:-10px 0 -8px` sobre el espacio de 18 de la hoja: 8). Pieza común: la puede usar
+ * cualquier hoja que venda desde su inicio; el alta (grupo H) lleva otra cara.
+ */
+export function AvisoSinPaquetes({ liga }: { liga: string | null }) {
+  return (
+    <div className="flex flex-col">
+      <Pie icono={null}>Se ponen a la venta en Ajustes, en Paquetes.</Pie>
+      {liga ? (
+        <Link href={liga} className={`${LIGA} mt-2 -mb-2 gap-2 self-center`}>
+          Ir a Paquetes
+          <ChevronRight className="size-4" strokeWidth={1.8} aria-hidden />
+        </Link>
+      ) : null}
+    </div>
+  );
+}
+
+/**
  * El paso del paquete al vender desde la ficha. «Empieza …» se queda en computadora: dice cuándo vence lo que se cobra (D-54).
  * En celular va un solo renglón de apoyo (regla del 2026-12-11; decidido el 2026-12-12): el de arriba («Le quedan…»). Va en
  * `secundarias` y no en `apoyo`: oculto, en `apoyo` dejaría su caja vacía y un espacio de más. Como el apoyo, con error no sale.
  */
-export function PasoPaquete({ paquetes, elegido, alElegir, apoyo, error, alSeguir, alCerrar }: { paquetes: PaqueteParaVender[]; elegido: string | null; alElegir: (key: string) => void; apoyo: string | null; error: string | null; alSeguir: () => void; alCerrar: () => void }) {
+export function PasoPaquete({ paquetes, elegido, alElegir, apoyo, error, alSeguir, alCerrar, seguir = 'Seguir: cómo paga' }: { paquetes: PaqueteParaVender[]; elegido: string | null; alElegir: (key: string) => void; apoyo: string | null; error: string | null; alSeguir: () => void; alCerrar: () => void; /** El botón: «Seguir: cómo paga»; con solo cortesía, «Seguir» (`titulosDeVenta`). */ seguir?: string }) {
   const soloPc: ReactNode = apoyo ? (
     <div className="max-lg:hidden">
       <Pie icono={<Calendar />}>{apoyo}</Pie>
@@ -35,7 +58,7 @@ export function PasoPaquete({ paquetes, elegido, alElegir, apoyo, error, alSegui
     <CuerpoHojaD33
       secundarias={soloPc}
       error={error}
-      botones={<BotonesHoja principal={<Button onClick={alSeguir} disabled={!elegido}>Seguir: cómo paga</Button>} secundario={<Button variant="outline" onClick={alCerrar}>No, todavía no</Button>} />}
+      botones={<BotonesHoja principal={<Button onClick={alSeguir} disabled={!elegido}>{seguir}</Button>} secundario={<Button variant="outline" onClick={alCerrar}>No, todavía no</Button>} />}
     >
       {paquetes.length === 0 ? <SinPaquetes /> : <ElegirPaquete paquetes={paquetes} elegido={elegido} alElegir={alElegir} />}
     </CuerpoHojaD33>

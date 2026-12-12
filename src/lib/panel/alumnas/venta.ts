@@ -3,6 +3,7 @@ import type { Ficha } from '@/lib/equipo/ficha';
 import type { PaqueteParaVender } from '@/lib/equipo/para-vender';
 import type { Pago, PaqueteAVender } from '@/lib/equipo/ventas';
 import { PAGO_VACIO, elegirCortesia, pagoParaEnviar, type EstadoPago } from '@/lib/panel/alumnas/pago';
+import type { PermissionKey } from '@/lib/permissions/catalog';
 
 /*
  * Armar lo que se vende (plan de Alumnas, tarea 2). Puro: lo usan las cuatro hojas que venden (desde la ficha, el alta,
@@ -165,3 +166,24 @@ export function textoListoRecibida(nombre: string, p: Pick<PaqueteParaVender, 'n
 /** Con qué empieza «¿Cómo paga?»: sin `paquetes.vender` y con `paquetes.cortesia`, ya en cortesía (y sin las formas: `PasoPago`); si no, en blanco. */
 export const pagoAlEmpezar = (puede: { vender: boolean; cortesia: boolean }): EstadoPago =>
   !puede.vender && puede.cortesia ? elegirCortesia(PAGO_VACIO, true) : PAGO_VACIO;
+
+/**
+ * Los títulos de vender desde la ficha y el botón del primer paso. Con solo cortesía (puede dar cortesía y no vender) no se
+ * le pregunta cómo paga: «Darle un paquete a Karla», «Seguir» y «¿Dárselo de cortesía?», con el $0 a la vista (dibujo de lo
+ * apartado, grupo G, `g-cort`, punto 13: dos pasos; aprobado el 2026-12-12).
+ */
+export function titulosDeVenta(puede: { vender: boolean; cortesia: boolean }, nombre: string): { paquete: string; pago: string; seguir: string } {
+  if (!puede.vender && puede.cortesia) return { paquete: `Darle un paquete a ${nombre}`, pago: '¿Dárselo de cortesía?', seguir: 'Seguir' };
+  return { paquete: `Venderle un paquete a ${nombre}`, pago: `¿Cómo paga ${nombre}?`, seguir: 'Seguir: cómo paga' };
+}
+
+/**
+ * «Ir a Paquetes» en «No hay paquetes a la venta» (grupo G, `g-sin`, punto 11: CON la liga, elegido por el usuario el
+ * 2026-12-12): solo para quien puede cambiar los paquetes (`paquetes.editar`) y si su pantalla ya existe (el renglón de
+ * Ajustes con `existe`, `ajustes-registro.ts`): mientras no, la liga no sale. Devuelve la dirección o null.
+ */
+export function ligaAPaquetes(permisos: ReadonlySet<PermissionKey>, renglones: readonly { clave: string; href: string; existe: boolean }[]): string | null {
+  if (!permisos.has('paquetes.editar')) return null;
+  const r = renglones.find((x) => x.clave === 'paquetes');
+  return r?.existe ? r.href : null;
+}

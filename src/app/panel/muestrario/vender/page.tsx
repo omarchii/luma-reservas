@@ -16,5 +16,14 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const sp = await searchParams;
   const direccion = leerDireccionAlumnas({ alumna: sp.alumna });
   const ficha = direccion.alumna ? await fichaAlumnaAction(direccion.alumna) : null;
-  return <MuestraVender direccion={direccion} permisos={[...permisosParaLeer(sesion)]} ficha={ficha?.ok ? ficha.data : null} error={ficha && !ficha.ok ? ficha.message : null} />;
+  // Lo apartado, grupo G (2026-12-12), solo para mirar (no se guarda nada así): `&sinPaquetes=1`, la ficha sin paquetes a
+  // la venta; `&soloCortesia=1`, quien puede dar cortesía y no vender. El servidor sigue revisando con los permisos de verdad.
+  const leida = ficha?.ok
+    ? {
+        ...ficha.data,
+        ...(sp.sinPaquetes === '1' ? { paquetesParaVender: [] } : {}),
+        ...(sp.soloCortesia === '1' ? { puede: { ...ficha.data.puede, vender: false, cortesia: true } } : {}),
+      }
+    : null;
+  return <MuestraVender direccion={direccion} permisos={[...permisosParaLeer(sesion)]} ficha={leida} error={ficha && !ficha.ok ? ficha.message : null} />;
 }
