@@ -165,6 +165,8 @@ function useBotonesFijos() {
 const FIJOS =
   'sticky bottom-0 z-10 -mx-6 bg-background px-6 pb-[calc(1.75rem+env(safe-area-inset-bottom))] before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-4 before:bg-linear-to-t before:from-background before:to-transparent ventana:-mx-8 ventana:rounded-b-[1.5rem] ventana:px-8';
 /** Con los botones fijos, lo que recibe el foco con Tab se sube hasta quedar encima de ellos. */
+/** En celular, mientras un campo de la hoja dice que el teclado está arriba (`data-teclado`, buscar alumna), el boleto se guarda. */
+const GUARDA_EL_BOLETO = 'max-ventana:has-[[data-teclado]]:[&>[data-boleto]]:hidden';
 const LIBRA_LOS_BOTONES = '[&>:not([data-botones])]:scroll-mb-(--alto-botones) [&>:not([data-botones])_*]:scroll-mb-(--alto-botones)';
 
 /** El cuerpo de la hoja, sin la hoja: el orden de D-33 y el error que va solo. `className` cambia el espacio entre piezas (B12: 14 en celular). */
@@ -185,7 +187,7 @@ export function CuerpoHojaD33({
     if (error && alto) cuerpo.current?.querySelector(':scope > [role="alert"]')?.scrollIntoView({ block: 'nearest' });
   }, [error, alto, cuerpo]);
   return (
-    <div ref={cuerpo} style={alto ? ({ '--alto-botones': `${alto + 16}px` } as CSSProperties) : undefined} className={cn('flex flex-col gap-4', alto > 0 && LIBRA_LOS_BOTONES, className)}>
+    <div ref={cuerpo} style={alto ? ({ '--alto-botones': `${alto + 16}px` } as CSSProperties) : undefined} className={cn('flex flex-col gap-4', GUARDA_EL_BOLETO, alto > 0 && LIBRA_LOS_BOTONES, className)}>
       {boleto}
       {children}
       {error ? (

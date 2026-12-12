@@ -59,6 +59,11 @@ describe('la hoja D-33', () => {
     expect(html).not.toContain('role="alert"');
   });
 
+  it('en celular, con el teclado arriba (`data-teclado` de buscar alumna), el boleto se guarda (D-66, bloque 10)', () => {
+    const html = renderToStaticMarkup(<CuerpoHojaD33 boleto={<div data-boleto="">clase</div>} botones={null}><div data-teclado="">buscar</div></CuerpoHojaD33>);
+    expect(html).toContain('max-ventana:has-[[data-teclado]]:[&amp;&gt;[data-boleto]]:hidden');
+  });
+
   it('con error, el error va solo (D-54): toma el lugar del apoyo y de las ligas; lo elegido y los botones se quedan', () => {
     const html = renderToStaticMarkup(
       <CuerpoHojaD33 boleto={<div>BOLETO</div>} apoyo={apoyo} secundarias={<a href="#x">LIGA</a>} error="No se pudo reservar. Vuelve a intentar." botones={<button type="button">Reservar</button>}>

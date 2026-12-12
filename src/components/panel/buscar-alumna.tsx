@@ -111,7 +111,9 @@ export function BuscarAlumnaPaso({ alElegir, pie, etiqueta = '¿Para quién?', f
     alElegir({ id: a.id, name: a.name, lastName: a.lastName, ...(a.quedan && { quedan: a.quedan }) });
   };
   return (
-    <div className="flex flex-col gap-4" style={teclado ? { paddingBottom: teclado } : undefined}>
+    // `data-teclado`: con el teclado arriba, la hoja guarda el boleto de la clase (CuerpoHojaD33) y así quedan dos alumnas
+    // a la vista a 85 %; al guardar el teclado vuelve (bloque 10, D-66: «Buscar alumna», inicio-clases.cjs:161-165).
+    <div className="flex flex-col gap-4" data-teclado={teclado ? '' : undefined} style={teclado ? { paddingBottom: teclado } : undefined}>
       <label className="flex w-full flex-col gap-1.5">
         <span className="text-[0.8125rem] font-medium">{etiqueta}</span>
         <span className="relative block">
