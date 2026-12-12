@@ -66,6 +66,13 @@ describe('openNotificationAction', () => {
     expect(state.marco).toEqual([]);
     expect(state.revalidados).toEqual([]);
   });
+  it('si «Ver como» terminó solo, no marca pero refresca: la pantalla deja de ser la de la otra persona aunque no se navegue', async () => {
+    state.session = { real: { id: 'yo' }, viewed: null, viewAsEnded: true };
+    state.href = null;
+    await expect(openNotificationAction('a1')).resolves.toBe('/panel/avisos');
+    expect(state.marco).toEqual([]);
+    expect(state.revalidados).toEqual([['/panel', 'layout']]);
+  });
 });
 
 describe('irAlAviso', () => {

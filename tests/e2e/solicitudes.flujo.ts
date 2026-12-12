@@ -340,6 +340,8 @@ test('un aviso no borra lo escrito: a la misma pantalla no la vuelve a montar y 
   await expect(pregunta).toBeVisible();
   await pregunta.getByRole('button', { name: 'Cancelar' }).click();
   await expect(pregunta).toBeHidden();
+  // El aviso tocado ya no existe: el foco vuelve a la campana.
+  await expect(bell(duena, 'Avisos, ninguno nuevo')).toBeFocused();
   await expect(duena).toHaveURL(/\/panel\/usuarios\/nueva$/);
   await expect(nombre).toHaveValue('Persona a medias');
 

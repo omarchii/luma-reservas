@@ -28,11 +28,13 @@ function Icono({ tipo }: { tipo: TipoDeAviso }) {
  * `.b3-r`: por eso no es `RenglonDato` (gap 12 y sin el 600). Al pasar el ratón se pinta como `RenglonLiga` (D-46,
  * p5-v2.css:28-29) y al apretar se hunde a .99 (p5-v2.css:278).
  */
-export function AvisosLista({ avisos, alAbrir }: { avisos: AvisoFila[]; alAbrir?: () => void }) {
+export function AvisosLista({ avisos, alAbrir, volverA }: { avisos: AvisoFila[]; alAbrir?: () => void; volverA?: () => HTMLElement | null }) {
   const router = useRouter();
   // La acción marca y dice a dónde; aquí se navega: si ya se está ahí, no (no se vuelve a montar la pantalla), y si
-  // es a otro lado, con «¿Salir sin guardar?» cuando hay algo escrito.
-  const abrir = async (id: string) => irAlAviso(await openNotificationAction(id), window.location.href, { pedirSalir, ir: (to) => router.push(to) });
+  // es a otro lado, con «¿Salir sin guardar?» cuando hay algo escrito. `volverA`: a dónde va el foco si cancelan (en el
+  // desplegable, la campana: el aviso tocado ya no existe), como el buscador.
+  const abrir = async (id: string) =>
+    irAlAviso(await openNotificationAction(id), window.location.href, { pedirSalir: (salir) => pedirSalir(salir, volverA?.()), ir: (to) => router.push(to) });
   return (
     <ul className={RENGLONES}>
       {avisos.map((a) => (

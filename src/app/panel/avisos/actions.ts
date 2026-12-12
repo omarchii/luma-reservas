@@ -23,7 +23,9 @@ export async function openNotificationAction(id: string): Promise<string> {
     else if (viewAsEnded) href = await notificationHref(db, real.id, id);
     else href = await markRead(db, real.id, id);
   }
-  if (!viewed && !viewAsEnded) revalidatePath('/panel', 'layout');
+  // Si «Ver como» terminó solo, tampoco se marca, pero se refresca: si el aviso lleva a donde ya está, el cliente no
+  // navega y la pantalla debe dejar de ser la de la otra persona.
+  if (!viewed) revalidatePath('/panel', 'layout');
   return href ? safeNext(href) : '/panel/avisos';
 }
 
