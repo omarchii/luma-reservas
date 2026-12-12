@@ -24,6 +24,8 @@ const escribir = async (page: Page, d: { name: string; lastName: string; phone: 
   await h.getByLabel('Correo').fill(d.email);
 };
 const nueva = (info: { project: { name: string } }, name = 'Marisol') => ({ name, lastName: 'Aké', phone: '998 204 7781', email: `alta-${info.project.name}-${Date.now()}@prueba.mx` });
+// Un celular que nadie usa (ni la semilla ni otras pruebas): la prueba de la muestra lo escribe para verla encendida otra vez.
+const CEL_MUESTRA_LIBRE = '998 517 3064';
 // Las alumnas que enseña la lista (cada una, un renglón).
 const filas = (page: Page) => page.locator('[data-vista="lista"]').getByRole('listitem');
 // El aviso de la hoja (el de Next que anuncia la ruta también es `alert`).
@@ -203,7 +205,7 @@ test('la muestra con el celular de otra cuenta: regresa al paquete con la muestr
   // Con otro celular, la muestra vuelve a encenderse: la apagada era la de aquel celular.
   await page.getByRole('button', { name: 'Regresar' }).click();
   await page.getByRole('button', { name: 'Regresar' }).click();
-  await page.getByRole('dialog').getByLabel('Celular').fill('998 204 7781');
+  await page.getByRole('dialog').getByLabel('Celular').fill(CEL_MUESTRA_LIBRE);
   await page.getByRole('button', { name: 'Seguir: su paquete' }).click();
   await expect(page.getByRole('dialog').getByRole('radio', { name: /muestra/i })).toBeEnabled();
 });
