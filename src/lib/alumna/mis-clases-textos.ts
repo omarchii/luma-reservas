@@ -63,10 +63,14 @@ export function cancelDialog(kind: 'a_tiempo' | 'tarde', ilimitado: boolean, tar
 /** El renglón cuando se le preguntó «a tiempo» y al confirmar ya era tarde (`ya_es_tarde`, lectura 1): no se canceló. */
 export const CANCEL_YA_TARDE = 'Mientras lo pensabas pasó la hora límite: sí se usa de tu paquete.';
 
-/** El aviso de después (H17); el de cancelar sale arriba de la pantalla. */
+/**
+ * El aviso de después (H17); el de cancelar sale arriba de la pantalla. Tarde con paquete de clases, el corto de celular
+ * también en computadora, en un renglón (4c, sexta página, grupo 10, `i-tar-*`): el largo iba en dos y pisaba el título.
+ */
 export function cancelToast(kind: 'a_tiempo' | 'tarde', date: string, today: string, ilimitado: boolean, tardeGasta: boolean): string {
   if (kind === 'a_tiempo') return `Cancelaste tu clase del ${lower(dayLabelShort(date))}. ${ilimitado ? 'Puedes reservar otra ese día.' : 'La clase regresó a tu paquete.'}`;
-  const luego = !ilimitado ? 'Esta clase sí se usó de tu paquete.' : tardeGasta ? `Cuenta como tu clase ${deDia(date, today)}.` : `Puedes reservar otra ${paraDia(date, today)}.`;
+  if (!ilimitado) return 'Cancelaste tarde. Sí se usó tu clase.';
+  const luego = tardeGasta ? `Cuenta como tu clase ${deDia(date, today)}.` : `Puedes reservar otra ${paraDia(date, today)}.`;
   return `Cancelaste tu clase ${deDia(date, today)} y tu lugar quedó libre. ${luego}`;
 }
 
