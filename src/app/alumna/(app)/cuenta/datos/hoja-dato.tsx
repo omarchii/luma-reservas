@@ -99,7 +99,7 @@ function CuerpoDato({ dato, datos, onClose, onListo }: Props & { dato: DatoId })
           </div>
         ) : null}
         {dato === 'cel' ? (
-          <APhoneField id="dato-celular" label="Celular" value={phone} onChange={setPhone} country={prefer} onCountryChange={setPrefer} error={errorOf('phone')} />
+          <APhoneField id="dato-celular" label="Celular" value={phone} onChange={setPhone} country={prefer} onCountryChange={setPrefer} error={errorOf('phone')} enLugarEnCelular />
         ) : null}
         {dato === 'cumple' ? (
           <fieldset className="flex min-w-0 flex-col gap-2">

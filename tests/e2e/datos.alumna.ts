@@ -14,6 +14,65 @@ test.describe('Mis datos, con Sofía', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
   });
 
+  // Sexta página de la 4c, punto 1: en celular la lista de países va en su lugar dentro de «Tu celular» y la hoja crece
+  // («Guardar» y «Cancelar» bajan; buscador, cuatro países y asoma el quinto: 271 a 390 × 844 y 262 a 360 × 740, con la hoja
+  // a su tope de 85 %); el buscador no toma el foco al abrir. En tableta y computadora flota bajo el campo: 300 de ancho y
+  // tope de 292. Se cierra al elegir o al tocar fuera. No se guarda nada.
+  test('«Tu celular»: la lista de países en su lugar en celular y flotando en tableta y computadora', async ({ page }) => {
+    const anchos = esComputadora(page) ? [[1280, 800]] : [[390, 844, 271], [360, 740, 262], [768, 1024]];
+    for (const [width, height, enLugar] of anchos) {
+      await page.setViewportSize({ width, height });
+      await visit(page, '/cuenta/datos');
+      await page.getByRole('button', { name: 'Cambiar celular' }).click();
+      const hoja = page.getByRole('dialog', { name: 'Tu celular' });
+      const guardar = hoja.getByRole('button', { name: 'Guardar' });
+      const antes = (await guardar.boundingBox())!;
+      const lada = hoja.getByRole('button', { name: /^País: México, \+52/ });
+      await lada.click();
+      const buscador = page.getByRole('combobox', { name: 'Busca tu país' });
+      await expect(buscador).toBeVisible();
+      const lista = page.getByRole('listbox', { name: 'Países' });
+      const tarjeta = lista.locator('xpath=../..');
+      const campo = (await lada.locator('..').boundingBox())!;
+      const t = (await tarjeta.boundingBox())!;
+      expect(Math.round(t.y - (campo.y + campo.height)), `a ${width}`).toBe(6);
+      if (enLugar) {
+        // Dentro de la hoja y a todo el ancho del campo; «Guardar» baja lo que mide la lista y nada queda tapado.
+        await expect(hoja.getByRole('listbox', { name: 'Países' })).toBeVisible();
+        expect([Math.round(t.x), Math.round(t.width)], `a ${width}`).toEqual([Math.round(campo.x), Math.round(campo.width)]);
+        expect(Math.round(t.height), `a ${width}`).toBe(enLugar);
+        const despues = (await guardar.boundingBox())!;
+        expect(despues.y, `a ${width}`).toBeGreaterThanOrEqual(t.y + t.height);
+        expect(Math.round(despues.y - antes.y), `a ${width}`).toBe(Math.round(t.height) + 6);
+        // La hoja no pasa de su tope (85 %) y no rueda.
+        const h = (await hoja.boundingBox())!;
+        expect(h.height, `a ${width}`).toBeLessThanOrEqual(Math.round(height * 0.85));
+        expect(await hoja.evaluate((x) => x.scrollHeight - x.clientHeight), `a ${width}`).toBeLessThanOrEqual(0);
+        // El teclado no sale solo: el buscador no toma el foco al abrir.
+        await expect(buscador).not.toBeFocused();
+        // Tocar fuera (el título) la cierra y «Guardar» regresa a su lugar.
+        await hoja.getByRole('heading', { name: 'Tu celular' }).click();
+        await expect(buscador).toHaveCount(0);
+        expect(Math.round((await guardar.boundingBox())!.y), `a ${width}`).toBe(Math.round(antes.y));
+        // Elegir uno la cierra y deja el foco en la bandera.
+        await lada.click();
+        await page.getByRole('option', { name: /^Canadá/ }).click();
+        await expect(buscador).toHaveCount(0);
+        await expect(hoja.getByRole('button', { name: /^País: Canadá, \+1/ })).toBeFocused();
+      } else {
+        // Flota (fuera de la hoja), 300 de ancho y no más de 292 de alto con el buscador.
+        await expect(hoja.getByRole('listbox', { name: 'Países' })).toHaveCount(0);
+        expect(Math.round(t.width), `a ${width}`).toBe(300);
+        expect(Math.round(t.height), `a ${width}`).toBe(292);
+        expect(Math.round((await guardar.boundingBox())!.y), `a ${width}`).toBe(Math.round(antes.y));
+        await page.keyboard.press('Escape');
+        await expect(buscador).toHaveCount(0);
+      }
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+    }
+  });
+
   test('enseña sus datos con «Cambiar», su salud, cerrar en todos y cómo borrar su cuenta', async ({ page }) => {
     await visit(page, '/cuenta/datos');
     await expect(page.getByRole('heading', { level: 1, name: 'Mis datos' })).toBeVisible();
