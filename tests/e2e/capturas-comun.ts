@@ -4,6 +4,27 @@ import type { Locator, Page } from '@playwright/test';
 // (capturas*.alumna.ts) se toman igual, sin reloj y sin animaciones, para que dos corridas salgan iguales punto por punto.
 // `pnpm red panel|alumna` las corre en el contenedor de test:e2e:hora a una hora fija y las compara con la base.
 
+/**
+ * La rueda de «…ando» (`Spinner`: «Tomando tu lugar…», «Anotándote…», «Saliendo de la lista…») quieta en las fotos, sin
+ * cambiar la app: en la página de la prueba no gira nunca (`animation: none`) y sale siempre en su primer cuadro, el mismo
+ * que dejaba `detenerInfinitas`. Detenerla justo antes de la foto no bastaba: mientras gira tiene su propia capa (y dentro
+ * de una hoja, con el botón ocupado a .82, se pinta aparte), y en 5 fotos de la lista de espera la cuenta de la máquina y
+ * la de la CI no cuadraban (de 2 a 209 puntos, Red de la tanda 3 de la 4c). Así nunca tiene capa. Va en una hoja de estilo
+ * adoptada (no en el DOM: React no la ve al hidratar) desde que abre cada página. La pone `visit` con CAPTURAS=1.
+ */
+export const RUEDA_QUIETA = '.animate-spin{animation:none!important}';
+const conRuedaQuieta = new WeakSet<Page>();
+
+export async function ruedaQuieta(page: Page) {
+  if (conRuedaQuieta.has(page)) return;
+  conRuedaQuieta.add(page);
+  await page.addInitScript((css) => {
+    const hoja = new CSSStyleSheet();
+    hoja.replaceSync(css);
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, hoja];
+  }, RUEDA_QUIETA);
+}
+
 /** Espera a que carguen las fotos y a que la página deje de moverse. */
 export async function quieta(page: Page) {
   await page.evaluate(async () => {

@@ -246,6 +246,8 @@ for (const [proyecto, ancho] of ANCHOS) {
       let soltar = await detenerAcciones(page);
       await ventana.getByRole('button', { name: 'Tomar mi lugar' }).click();
       await expect(ventana.getByRole('button', { name: 'Tomando tu lugar…' })).toBeVisible();
+      // La rueda de «…ando» quieta en la foto (Red de la tanda 3, inesperada 2): no gira, ni antes de la foto.
+      expect(await ventana.locator('.animate-spin').evaluate((r) => [getComputedStyle(r).animationName, r.getAnimations().length])).toEqual(['none', 0]);
       await fotoVentana(page, 'oferta-tomando');
       await soltar('cortar');
       await expect(ventana.getByRole('alert')).toHaveText('No pudimos tomar tu lugar. Revisa tu internet e inténtalo otra vez.');

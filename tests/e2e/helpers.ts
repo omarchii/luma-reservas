@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Locator, type Page } from '@playwright/test';
+import { ruedaQuieta } from './capturas-comun';
 
 export const DUENA = 'tests/e2e/.auth/duena.json';
 export const COACH = 'tests/e2e/.auth/coach.json';
@@ -40,6 +41,8 @@ export async function ready(page: Page) {
 
 /** Abre una pantalla del panel lista para usarse. */
 export async function visit(page: Page, path: string) {
+  // En las capturas (la red), la rueda de «…ando» no gira: sale siempre en el mismo cuadro (capturas-comun.ts).
+  if (process.env.CAPTURAS) await ruedaQuieta(page);
   await page.goto(path);
   await ready(page);
 }
