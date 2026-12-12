@@ -94,7 +94,7 @@ export function HojaDatos({ open, onOpenChange }: PropsDeHoja<'datos'>) {
             </Button>
           }
           secundario={
-            <Button variant="outline" onClick={cerrar}>
+            <Button variant="outline" onClick={cerrar} disabled={guardando}>
               Cancelar
             </Button>
           }

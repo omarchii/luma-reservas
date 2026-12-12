@@ -68,7 +68,7 @@ export function HojaNota({ open, onOpenChange }: PropsDeHoja<'nota'>) {
             </Button>
           }
           secundario={
-            <Button variant="outline" onClick={cerrar}>
+            <Button variant="outline" onClick={cerrar} disabled={guardando}>
               Cancelar
             </Button>
           }
