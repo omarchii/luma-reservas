@@ -259,6 +259,54 @@ test.describe('El horario con cuenta', () => {
     await expect(caritas).toBeVisible();
   });
 
+  // 4c, sexta página, grupo 8 (`i-fil-*`, aprobado el 2026-12-12): con la letra al 150 %, a 1024 y 1280 el renglón de cada
+  // clase no cabe con la foto: se quita, también la de «Tu próxima clase» de la columna derecha, y caben la hora, la coach con
+  // su estado y el botón, sin cortes ni encimados. A 1440 cabe y la foto se queda; con la letra normal, siempre.
+  test('con la letra al 150 %, las filas sin la foto donde no caben, y «Tu próxima clase» tampoco', async ({ page }) => {
+    test.skip(!esComputadora(page), 'Las filas son de computadora');
+    await visit(page, '/?vista=dia');
+    await elegirDia(page, 1);
+    const fotos = page.locator('[data-foto-fila]');
+    const proxima = page.locator('section[aria-labelledby="rail-proxima"]');
+    const fotoProxima = proxima.locator('> div > span[aria-hidden]');
+    await expect(fotoProxima).toHaveCount(1);
+    const medir = () =>
+      page.evaluate(() => {
+        const filas = [...document.querySelectorAll('[data-foto-fila]')].map((f) => f.parentElement!).filter((f) => f.getBoundingClientRect().width > 0);
+        return filas.map((f) => {
+          const caja = (e: Element) => e.getBoundingClientRect();
+          // Las piezas del renglón: el bloque de la hora se deshace en computadora (`display: contents`).
+          const piezas = [...f.children].flatMap((e) => (getComputedStyle(e).display === 'contents' ? [...e.children] : [e])).filter((e) => caja(e).width > 0);
+          // Cortes: un texto que no cabe en su caja (la coach se corta con «…»).
+          const cortados = [...f.querySelectorAll('b, span')].filter((e) => e.scrollWidth > e.clientWidth + 0.5 && getComputedStyle(e).overflow === 'hidden').length;
+          // Encimados: dos piezas seguidas del renglón que se pisan.
+          const encimados = piezas.slice(1).filter((e, i) => caja(e).left < caja(piezas[i]).right - 0.5).length;
+          const dentro = piezas.every((e) => caja(e).right <= caja(f).right + 0.5);
+          return { cortados, encimados, dentro };
+        });
+      });
+    for (const w of [1024, 1280, 1440]) {
+      await page.setViewportSize({ width: w, height: 900 });
+      await expect(fotos.filter({ visible: true }).first(), `${w}: con la letra normal, la foto en la fila`).toBeVisible();
+      await expect(fotoProxima, `${w}: con la letra normal, la foto en «Tu próxima clase»`).toBeVisible();
+    }
+    await letraGrande(page);
+    for (const w of [1024, 1280, 1440]) {
+      await page.setViewportSize({ width: w, height: 900 });
+      if (w === 1440) {
+        await expect(fotos.filter({ visible: true }).first(), `${w}: cabe con la foto`).toBeVisible();
+        await expect(fotoProxima, `${w}: «Tu próxima clase» con su foto`).toBeVisible();
+      } else {
+        await expect.poll(() => fotos.filter({ visible: true }).count(), { message: `${w}: las filas sin la foto` }).toBe(0);
+        await expect(fotoProxima, `${w}: «Tu próxima clase» sin la foto`).toBeHidden();
+      }
+      const m = await medir();
+      expect(m.length, `${w}: hay filas`).toBeGreaterThan(0);
+      expect(m.map((f) => f.cortados), `${w}: sin cortes`).toEqual(m.map(() => 0));
+      expect(m.map((f) => f.encimados), `${w}: sin encimados`).toEqual(m.map(() => 0));
+      expect(m.every((f) => f.dentro), `${w}: dentro del renglón`).toBe(true);
+    }
+  });
 });
 
 for (const [proyecto, ancho] of ANCHOS) {
