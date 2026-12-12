@@ -135,7 +135,8 @@ export function ConoceteForm({ formId, initial, error, consentText, onSubmit, cl
       {parte === 'salud' ? (
         <>
           {' '}
-          <a href={PRIVACY_URL} target="_blank" rel="noreferrer" className={aInlineLink}>
+          {/* Nunca se parte: si no cabe junto al texto, baja entera (`i-cas-*`). */}
+          <a href={PRIVACY_URL} target="_blank" rel="noreferrer" className={cn(aInlineLink, 'whitespace-nowrap')}>
             Aviso de privacidad
             {OTRA_PESTANA}
           </a>
