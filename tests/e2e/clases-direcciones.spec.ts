@@ -134,7 +134,11 @@ test.describe('Gerencia', () => {
     await expect(page.getByRole('button', { name: EQUIS })).toHaveCount(0);
     await expect(dondeEstas(page)).toHaveCount(0);
     await visit(page, enClases({ dia: d.lista.dia, clase: d.lista.id }));
-    await page.getByRole('link', { name: 'Cuenta', exact: true }).filter({ visible: true }).click();
+    // Alumnas: tarea 5, ya tiene pantalla: en celular Gerencia tiene cinco partes y Cuenta pasa a «Más» (barraDe).
+    if (info.project.name === 'telefono') {
+      await page.getByRole('navigation', { name: 'Secciones' }).getByRole('button', { name: 'Más' }).click();
+      await page.getByRole('navigation', { name: 'Más secciones' }).getByRole('link', { name: /Tu cuenta$/ }).click();
+    } else await page.getByRole('link', { name: 'Cuenta', exact: true }).filter({ visible: true }).click();
     await expect(page).toHaveURL(/\/panel\/cuenta$/);
     await expect(page.getByRole('button', { name: EQUIS })).toHaveCount(0);
     await expect(dondeEstas(page)).toHaveCount(0);
