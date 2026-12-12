@@ -64,8 +64,9 @@ export function useReservar(clase: Clase) {
         return;
       }
       if (r.data.kind === 'tomado') {
-        // Lectura 10: el salón de nuevo, con el sugerido elegido.
-        setRecien(chosen);
+        // Lectura 10: el salón de nuevo, con el sugerido elegido. Si se llenó, todo va ocupado sin «Ocupado» bajo el que
+        // pidió: no hay otro que elegir (f-lug de la 4c).
+        setRecien(r.data.llena ? null : chosen);
         setSacude((n) => n + 1);
         // Era el último lugar: todo ocupado, aunque al releer hubiera salido uno recién soltado.
         setSeats(r.data.llena ? r.data.seats.map((s) => ({ ...s, free: false })) : r.data.seats);
@@ -157,7 +158,8 @@ export function LugarCuerpo({ clase, r, columna = false }: { clase: Clase; r: Re
             <AButton block apagado aria-describedby={porqueId}>
               Reservar el lugar {number ?? ''}
             </AButton>
-            <div className="ap-r flex w-full items-center justify-between gap-3 text-left">
+            {/* `.pie .btn+.ap-r`: 12 de más bajo el botón, 20 del botón a la frase (como Cambiar de clase). */}
+            <div className="ap-r mt-3 flex w-full items-center justify-between gap-3 text-left">
               {/* En la hoja, la frase corta, en un renglón (4c); en la columna cabe la larga, con su dato. */}
               <span id={porqueId} className="text-sm text-(--a-txt2) [text-wrap:balance]">
                 {fijaN(columna ? clase.credit.frase : clase.credit.text)}

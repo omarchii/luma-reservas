@@ -86,6 +86,8 @@ describe('Elige tu lugar al reservar (4c, f-lug)', () => {
     expect(corto).toContain('Ya no te quedan clases.');
     expect(corto).not.toContain('Ya usaste todas tus clases');
     expect(corto).toContain('Ver paquetes');
+    // `.pie .btn+.ap-r{margin-top:12px}`: 20 del botón a la frase (8 del pie y 12 de más), como el dibujo (598 a 390).
+    expect(corto).toMatch(/class="ap-r mt-3 /);
     const largo = pinta({}, { credit: SIN, columna: true });
     expect(largo).toContain('Ya usaste todas tus clases.');
     expect(largo).toContain(NOTA);

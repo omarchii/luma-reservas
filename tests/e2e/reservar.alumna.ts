@@ -296,6 +296,8 @@ for (const [proyecto, ancho] of ANCHOS) {
       // 4c (f-lug, elegido por el usuario): el título dice que se llenó, sin aviso en el salón; sin ✕, «Ver el horario» la cierra.
       await expect(p.getByRole('heading', { name: /^Se llenó la clase\.?$/ })).toBeVisible();
       await expect(p.getByRole('region', { name: 'El salón' }).getByRole('alert')).toHaveCount(0);
+      // Todo ocupado, sin «Ocupado» bajo el que pidió (f-lug-*-llena): no hay otro que elegir.
+      await expect(p.getByRole('region', { name: 'El salón' }).getByText('Ocupado', { exact: true })).toHaveCount(0);
       await expect(p.getByText(/Alguien tomó el último lugar/)).toHaveCount(0);
       await expect(p.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
       await expect(p.getByText(/minutos? antes\.|Llega puntual\./)).toHaveCount(0);
