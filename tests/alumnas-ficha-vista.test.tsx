@@ -46,14 +46,15 @@ describe('la ficha pintada', () => {
     expect(pintar(ficha({ clasesTomadas: 0 }))).toContain('Alumna desde marzo</p>');
   });
 
-  it('sin paquete: ni «Aún sin paquete» ni su tarjeta, y sin «Ajustar» (apartado: espera dibujo de Fable)', () => {
+  it('sin paquete: su tarjeta dice «Aún sin paquete» y no lleva «Ajustar» (lo apartado, grupo A, dibujo aprobado el 2026-12-12)', () => {
     const html = pintar(ficha({ paquete: null, saldo: { kind: 'nunca' } }));
-    expect(html).not.toContain('Aún sin paquete');
-    expect(html).not.toContain('aria-label="Su paquete"');
+    expect(html).toContain('aria-label="Su paquete"');
+    expect(html).toContain('Aún sin paquete');
     expect(html).not.toContain('Ajustar');
     expect(html).toContain('Vender paquete');
-    // Con paquete, la tarjeta sigue.
+    // Con paquete, la tarjeta sigue y no dice «Aún sin paquete».
     expect(pintar(ficha())).toContain('aria-label="Su paquete"');
+    expect(pintar(ficha())).not.toContain('Aún sin paquete');
   });
 
   it('cargando, la foto es un círculo de 64 también en la columna (Fable 10: salía de 52 × 64)', () => {

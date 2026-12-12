@@ -280,6 +280,20 @@ describe('ajustar lo suyo', () => {
     expect(await balanceOf(db, pkg)).toBe(antes);
     expect(await db.select().from(packageAdjustment)).toEqual([]);
   });
+  it('revivir un vencido pide clases y días también en el servidor (grupo F, `f-vencido`; revisión del dinero, sesión 6)', async () => {
+    const LUEGO = at('2027-01-05', '10:00'); // su paquete venció el 23 dic
+    const gerencia = await makeEquipo(db, 'duena');
+    const antes = await balanceOf(db, pkg);
+    await expect(ajustarPaquete(db, gerencia, { studentId: ana, packageId: pkg, quedan: 0, vence: '2027-01-20', motivo: 'otro' }, LUEGO)).rejects.toMatchObject({ message: 'Falta darle clases.', field: 'quedan' });
+    await expect(ajustarPaquete(db, gerencia, { studentId: ana, packageId: pkg, vence: '2027-01-20', motivo: 'otro' }, LUEGO)).rejects.toMatchObject({ message: 'Falta darle clases.', field: 'quedan' });
+    await expect(ajustarPaquete(db, gerencia, { studentId: ana, packageId: pkg, quedan: 4, motivo: 'otro' }, LUEGO)).rejects.toMatchObject({ message: 'Falta darle días.', field: 'vence' });
+    await expect(ajustarPaquete(db, gerencia, { studentId: ana, packageId: pkg, quedan: 4, vence: '2027-01-04', motivo: 'otro' }, LUEGO)).rejects.toMatchObject({ message: 'Falta darle días.', field: 'vence' });
+    expect(await balanceOf(db, pkg)).toBe(antes);
+    expect(await db.select().from(packageAdjustment)).toEqual([]);
+    // Con las dos (vence hoy ya vale), revive.
+    const r = await ajustarPaquete(db, gerencia, { studentId: ana, packageId: pkg, quedan: 4, vence: '2027-01-05', motivo: 'otro' }, LUEGO);
+    expect(r).toMatchObject({ quedan: 4, vence: '2027-01-05' });
+  });
 });
 
 describe('deshacer', () => {

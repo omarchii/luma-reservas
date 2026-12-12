@@ -195,6 +195,13 @@ export async function ajustarPaquete(
     const delta = input.quedan === undefined ? 0 : input.quedan - saldo;
     const expiresAfter = input.vence ?? pkg.expiresOn;
     if (expiresAfter < pkg.startsOn) throw new UserFacingError('No puede vencer antes de empezar.', 'vence');
+    // Revivir un vencido pide clases y días (lo apartado, grupo F, `f-vencido`, aprobado el 2026-12-12). La pantalla ya lo
+    // pide con el botón apagado; aquí también, por si la llaman sin ella: sin esto quedaba vivo con 0 clases, o «ajustado»
+    // y vencido igual (revisión del dinero de lo apartado, sesión 6).
+    if (pkg.expiresOn < today) {
+      if (pkg.classes !== null && (input.quedan ?? 0) === 0) throw new UserFacingError('Falta darle clases.', 'quedan');
+      if (expiresAfter < today) throw new UserFacingError('Falta darle días.', 'vence');
+    }
     if (delta === 0 && expiresAfter === pkg.expiresOn) throw new UserFacingError('No cambiaste nada.');
     if (expiresAfter < pkg.expiresOn) {
       const ultima = await ultimaClaseDe(tx, pkg.id);
