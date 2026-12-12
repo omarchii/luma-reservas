@@ -62,7 +62,8 @@ export function AButton({ className, variant, size, block, loading = false, fail
       data-apagado={(apagado && !loading) || undefined}
       data-failed={failed || undefined}
       onClick={(e) => (loading || apagado ? e.preventDefault() : onClick?.(e))} {...props}>
-      {loading ? <Spinner className="size-5 border-2 border-current/30 border-t-current" /> : null}
+      {/* `.girando` del dibujo: un arco abierto de 16, sin pista, que da la vuelta en 0.8 s (2.4 s con «reducir movimiento»). */}
+      {loading ? <Spinner className="size-4 border-2 border-current border-r-transparent [animation-duration:.8s] motion-reduce:[animation-duration:2.4s]!" /> : null}
       {children}
     </button>
   );

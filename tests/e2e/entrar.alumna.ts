@@ -63,6 +63,32 @@ test.describe('Entrar', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 
+  // D-54 y `ghent` de la 4c («con error, el error va solo»): con el correo incompleto o sin internet, el renglón de apoyo se
+  // va en todos los anchos; el error toma su lugar.
+  test('con un error, el renglón de apoyo se va y el error va solo', async ({ page, context }) => {
+    const apoyo = /^(Entra o crea tu cuenta con tu correo\.|Con tu correo entras a tu cuenta o creas una nueva\.)$/;
+    const anchos = esComputadora(page) ? [null] : [[390, 844], [360, 800], [768, 1024]];
+    for (const tam of anchos) {
+      if (tam) await page.setViewportSize({ width: tam[0], height: tam[1] });
+      await visit(page, '/entrar');
+      const hoja = page.getByRole('dialog');
+      await expect(hoja.getByText(apoyo).filter({ visible: true })).toHaveCount(1);
+      await hoja.getByLabel('Tu correo').fill('falta@algo');
+      await hoja.getByRole('button', { name: 'Enviarme un código' }).click();
+      await expect(hoja.getByText('A ese correo le falta algo. ¿Lo revisas?')).toBeVisible();
+      await expect(hoja.getByText(apoyo)).toHaveCount(0);
+      await hoja.getByLabel('Tu correo').fill(correoDe(page, 'solo'));
+      await context.setOffline(true);
+      try {
+        await hoja.getByRole('button', { name: 'Enviarme un código' }).click();
+        await expect(hoja.getByRole('alert').filter({ hasText: 'Parece que no hay internet.' })).toBeVisible();
+        await expect(hoja.getByText(apoyo)).toHaveCount(0);
+      } finally {
+        await context.setOffline(false);
+      }
+    }
+  });
+
   test('«Escribe tu código» dice dónde buscarlo si no llega', async ({ page }) => {
     await visit(page, '/entrar');
     const correo = correoDe(page, 'spam');
@@ -591,17 +617,31 @@ test.describe('Entrar', () => {
       const campo = page.getByRole('combobox', { name: 'Busca tu país' }).locator('xpath=ancestor::label');
       const [f, c, mx] = [(await flecha.boundingBox())!, (await campo.boundingBox())!, (await page.getByRole('option', { name: /^México/ }).boundingBox())!];
       expect([c.y - f.y - f.height, mx.y - c.y - c.height].map(Math.round)).toEqual([25, 20]);
-      // La hoja no pasa de 85 % y la lista rueda por dentro; al bajar, el buscador se queda arriba, de orilla a orilla
-      // con el fondo de la hoja, y nada de la lista asoma por encima de él.
-      const alto = page.viewportSize()!.height;
-      expect((await hoja.boundingBox())!.height).toBeLessThanOrEqual(alto * 0.85 + 0.5);
-      await hoja.evaluate((h) => h.scrollTo(0, 600));
-      const barra = page.getByRole('combobox', { name: 'Busca tu país' }).locator('xpath=ancestor::label/..');
-      await expect.poll(async () => Math.round((await barra.boundingBox())!.y - (await hoja.boundingBox())!.y)).toBe(0);
-      const [b, hj] = [(await barra.boundingBox())!, (await hoja.boundingBox())!];
-      expect([Math.round(b.x - hj.x), Math.round(hj.x + hj.width - b.x - b.width)]).toEqual([0, 0]);
-      await expect(barra).toHaveCSS('background-color', await hoja.evaluate((h) => getComputedStyle(h).backgroundColor));
-      await hoja.evaluate((h) => h.scrollTo(0, 0));
+      // La hoja no pasa de 85 % y solo rueda la lista (`e-hoj-pais-*`): al rodarla, la manija, el título, la flecha y el
+      // buscador se quedan donde estaban, a 390 y a 360 (como Tus movimientos: si rodara la hoja entera, la manija se iría y
+      // ya no se podría bajar deslizando). La lista se esconde 12 bajo el campo y llega a las orillas y al fondo de la hoja.
+      const lista = hoja.getByRole('listbox', { name: 'Países' });
+      const asa = hoja.locator('div.touch-none > span');
+      for (const [width, height] of [[390, 844], [360, 800]] as const) {
+        await page.setViewportSize({ width, height });
+        expect((await hoja.boundingBox())!.height, `a ${width}`).toBeLessThanOrEqual(height * 0.85 + 0.5);
+        const arriba = async () => {
+          const top = (await hoja.boundingBox())!.y;
+          return Promise.all([asa, hoja.getByRole('heading', { name: '¿De dónde es tu número?' }), flecha, campo].map(async (l) => Math.round((await l.boundingBox())!.y - top)));
+        };
+        const antes = await arriba();
+        expect(antes[0], `a ${width}`).toBe(12);
+        const fila = (await page.getByRole('option', { name: /^Canadá/ }).boundingBox())!;
+        await page.mouse.move(fila.x + 20, fila.y + 10);
+        await page.mouse.wheel(0, 600);
+        await expect.poll(() => Promise.all([hoja, lista].map((l) => l.evaluate((x) => x.scrollTop))).then(([a, b]) => a + b)).toBeGreaterThan(0);
+        expect(await arriba(), `a ${width}`).toEqual(antes);
+        expect(await hoja.evaluate((h) => h.scrollTop)).toBe(0);
+        const [l, c, hj] = [(await lista.boundingBox())!, (await campo.boundingBox())!, (await hoja.boundingBox())!];
+        expect([Math.round(l.y - c.y - c.height), Math.round(l.x - hj.x), Math.round(hj.x + hj.width - l.x - l.width), Math.round(hj.y + hj.height - l.y - l.height)], `a ${width}`).toEqual([12, 0, 0, 0]);
+        await lista.evaluate((x) => x.scrollTo(0, 0));
+      }
+      await page.setViewportSize({ width: 390, height: 844 });
     }
     const buscador = page.getByRole('combobox', { name: 'Busca tu país' });
     await expect(buscador).toBeVisible();

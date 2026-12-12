@@ -106,7 +106,7 @@ export function CountryList({ options, selected, onPick, variant = 'flotante', c
   return (
     // En tableta, del campo a la flecha hay 12 y a la lista 8: los pone el buscador (la separación de la hoja es de 16). En
     // celular, el campo a 25 de la flecha y la lista a 20 (`e-hoj-pais-390`): 16 de la hoja y 12 del buscador, menos 3.
-    <div ref={root} className={cn('flex min-w-0 flex-col gap-2', hoja && 'max-[600px]:-mt-[3px] min-[600px]:max-lg:-mt-4 min-[600px]:max-lg:gap-0', className)}>
+    <div ref={root} className={cn('flex min-w-0 flex-col gap-2', hoja && 'max-[600px]:-mt-[3px] max-[600px]:min-h-0 min-[600px]:max-lg:-mt-4 min-[600px]:max-lg:gap-0', className)}>
       {/* En tableta la ventana trae 32 px arriba: se sube 28, y con sus 12 el campo queda a 16 de la orilla. Detrás, el fondo
           de orilla a orilla (36 a los lados y 12 bajo el campo) con su línea, solo cuando ya está pegado. */}
       <div
@@ -151,7 +151,21 @@ export function CountryList({ options, selected, onPick, variant = 'flotante', c
       <p role="status" className={cn('text-[15px] text-(--a-txt2)', shown.length === 0 ? 'px-3 py-3' : 'sr-only')}>
         {shown.length === 0 ? 'No encontramos ese país.' : ''}
       </p>
-      <div ref={list} id={`${base}-lista`} role="listbox" aria-label="Países" className={cn('flex min-h-0 flex-col', !hoja && 'overflow-y-auto overscroll-contain', listClassName)}>
+      <div
+        ref={list}
+        id={`${base}-lista`}
+        role="listbox"
+        aria-label="Países"
+        className={cn(
+          'flex min-h-0 flex-col',
+          !hoja && 'overflow-y-auto overscroll-contain',
+          // En la hoja del celular rueda solo la lista: el buscador, la flecha, el título y la manija se quedan quietos. Se
+          // esconde 12 px bajo el campo (los 12 de abajo del buscador) y llega a las orillas y al fondo de la hoja.
+          hoja &&
+            'max-[600px]:-mx-5 max-[600px]:-mt-2 max-[600px]:-mb-[calc(env(safe-area-inset-bottom)+24px)] max-[600px]:overflow-y-auto max-[600px]:overscroll-contain max-[600px]:px-5 max-[600px]:pt-2 max-[600px]:pb-[calc(env(safe-area-inset-bottom)+24px)] max-[600px]:[scrollbar-width:none]',
+          listClassName,
+        )}
+      >
         {shown.map((o, i) => (
           <div key={o.code} className="contents">
             {!searching && i === FIRST_COUNT ? <div role="presentation" className={cn('shrink-0', hoja ? 'h-2' : 'mx-2 my-1 h-px bg-ink/10')} /> : null}
@@ -165,7 +179,7 @@ export function CountryList({ options, selected, onPick, variant = 'flotante', c
               }}
               className={cn(
                 'flex shrink-0 cursor-pointer items-center gap-2.5 text-ink select-none',
-                hoja ? 'scroll-mt-[86px] min-h-[52px] min-[600px]:max-lg:scroll-mt-[83px] border-b border-ink/10 px-1 text-[17px]' : 'min-h-11 rounded-[12px] pr-3 pl-2 text-[15px]',
+                hoja ? 'scroll-mt-[86px] min-h-[52px] max-[600px]:scroll-mt-2 min-[600px]:max-lg:scroll-mt-[83px] border-b border-ink/10 px-1 text-[17px]' : 'min-h-11 rounded-[12px] pr-3 pl-2 text-[15px]',
                 o.code === selected && (hoja ? 'font-medium' : 'bg-background'),
                 focused && i === current && 'shadow-[inset_0_0_0_1px_var(--ink)]',
                 focused && i === current && hoja && 'rounded-[12px]',

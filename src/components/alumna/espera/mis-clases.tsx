@@ -465,7 +465,7 @@ function OfertaTarjeta({ f, coach, today, seg, yendo, onYendo, onNoSePudo, onAvi
         {/* C2: el aviso de fallo en su propio renglón, a lo ancho del boleto y alineado con la hora (80 = 18 + 48 + 14),
             en renglones parejos (`.gc-be`: márgenes −2 / 16 / 14 / 80). */}
         {error ? (
-          <AButtonError id={id('error', true)} className="col-span-2 col-start-1 row-start-2 mt-[-2px] mr-4 mb-3.5 ml-20 [text-wrap:balance]">
+          <AButtonError id={id('error', true)} className="col-span-2 col-start-1 row-start-2 mt-[-2px] mr-4 mb-3.5 ml-20 w-auto [text-wrap:balance]">
             {error.texto}
           </AButtonError>
         ) : null}

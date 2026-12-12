@@ -95,7 +95,7 @@ export function ProfileStep({ step, account, termsVersion, onDone, onLeave }: St
     <>
       {view === 'paises' ? (
         <div
-          className="flex flex-col gap-4"
+          className="flex flex-col gap-4 max-[600px]:min-h-0"
           onKeyDown={(e) => {
             if (e.key === 'Escape') {
               e.preventDefault();

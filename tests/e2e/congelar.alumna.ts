@@ -637,6 +637,18 @@ test.describe('Quitar la pausa: dos paquetes, cada uno con su pausa', () => {
     await context.setOffline(true);
     await ventana.getByRole('button', { name: 'Quitar la pausa' }).click();
     await expect(ventana.getByRole('alert')).toBeVisible();
+    // `.d2-ca .pie .e2-err` (1.2 de la comparación de la tanda 3): el círculo con «i» y el texto juntos, a 6 px, al centro
+    // del pie; el texto a la izquierda, también en dos renglones (antes el ícono quedaba en la orilla y el texto al centro).
+    const alerta = ventana.getByRole('alert');
+    await expect(alerta.locator('svg')).toHaveClass(/lucide-info/);
+    const junto = await alerta.evaluate((p) => {
+      const ic = p.querySelector('svg')!.getBoundingClientRect();
+      const texto = p.querySelector('span')!;
+      const t = texto.getBoundingClientRect();
+      const caja = p.getBoundingClientRect();
+      return { hueco: Math.round(t.left - ic.right), alinea: getComputedStyle(texto).textAlign, centro: Math.abs((ic.left + t.right) / 2 - (caja.left + caja.right) / 2) <= 1 };
+    });
+    expect(junto).toEqual({ hueco: 6, alinea: 'left', centro: true });
     await expect(apoyo).toHaveCount(0);
     await expect(etiqueta).toBeVisible();
     await context.setOffline(false);

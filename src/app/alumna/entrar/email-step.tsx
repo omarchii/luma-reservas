@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from 'react';
 import { AButton } from '@/components/alumna/button';
-import { CirclePause } from 'lucide-react';
+import { CirclePause, WifiOff } from 'lucide-react';
 import { AButtonError, ASinInternet } from '@/components/alumna/button-error';
 import { AField } from '@/components/alumna/field';
 import { ANotice } from '@/components/alumna/notice';
@@ -88,14 +88,17 @@ export function EmailStep({ google, inApp, email, onEmail, onSent, next, googleE
 
   return (
     <>
-      {/* En celular, el renglón corto de `e-hoj-ent-390` (4c); en tableta y computadora, como siempre. */}
+      {/* En celular, el renglón corto de `e-hoj-ent-390` (4c); en tableta y computadora, como siempre. Con un error (el correo
+          incompleto, sin internet, Google o el aviso de arriba) el renglón se va en todos los anchos: el error va solo (D-54). */}
       <ASheetHeader
         title="Qué gusto verte."
         lead={
-          <>
-            <span className="min-[600px]:hidden">Entra o crea tu cuenta con tu correo.</span>
-            <span className="max-[600px]:hidden">Con tu correo entras a tu cuenta o creas una nueva.</span>
-          </>
+          fieldError || failed || notice ? undefined : (
+            <>
+              <span className="min-[600px]:hidden">Entra o crea tu cuenta con tu correo.</span>
+              <span className="max-[600px]:hidden">Con tu correo entras a tu cuenta o creas una nueva.</span>
+            </>
+          )
         }
       />
       {notice ? (
@@ -130,8 +133,9 @@ export function EmailStep({ google, inApp, email, onEmail, onSent, next, googleE
           <AButton type="submit" block loading={busy === 'correo'} disabled={busy === 'google'} failed={failed?.button === 'correo'} aria-describedby={failed?.button === 'correo' ? 'correo-falla' : undefined}>
             Enviarme un código
           </AButton>
+          {/* El dibujo de Entrar (2b, «Sin internet al tocar») trae el wifi tachado; los demás errores, el círculo con «i». */}
           {failed?.button === 'correo' ? (
-            <ASinInternet id="correo-falla" />
+            <ASinInternet id="correo-falla" icon={WifiOff} />
           ) : null}
         </div>
       </form>
@@ -145,7 +149,7 @@ export function EmailStep({ google, inApp, email, onEmail, onSent, next, googleE
             </AButton>
             {failed?.button === 'google' ? (
               failed.text === ALUMNA_NETWORK_ERROR ? (
-                <ASinInternet id="google-falla" />
+                <ASinInternet id="google-falla" icon={WifiOff} />
               ) : (
                 <AButtonError id="google-falla">{failed.text}</AButtonError>
               )
