@@ -231,25 +231,19 @@ export function usadaTexto(p: { from: string; to: string; quitada: boolean }): s
 }
 
 /**
- * La ventana de «Quitar la pausa» (H6). `venceSiQuita` lo da el servidor antes de confirmar. `sinEmpezar`: la pausa
- * todavía no empieza (`from > today`); sus días no se han detenido, solo regresa su vencimiento (revisión C3).
+ * La ventana de «Quitar la pausa» (H6). `venceSiQuita` lo da el servidor antes de confirmar. En todos los anchos (4c,
+ * quinta página, grupos 16 a 18), la pausa haya empezado o no: la fecha nueva en la etiqueta y abajo, con su copo, solo
+ * lo que no se deshace, en un renglón.
  */
-export function quitarTextos(venceSiQuita: string, sinEmpezar: boolean) {
+export function quitarTextos(venceSiQuita: string) {
   return {
-    eyebrow: sinEmpezar ? 'Pausa aceptada' : 'Tu paquete está en pausa',
+    eyebrow: `Vencerá el ${diaMesLargo(venceSiQuita)}`,
     title: '¿Quitamos la pausa?',
-    texto: sinEmpezar
-      ? `Tu paquete vuelve a vencer el ${diaMesLargo(venceSiQuita)}.`
-      : `Tus días vuelven a correr desde hoy y ya puedes reservar. Tu paquete vencerá el ${diaMesLargo(venceSiQuita)}.`,
-    nota: 'Cada paquete se congela una sola vez: este ya no lo podrás congelar de nuevo.',
+    nota: 'Ya no podrás congelarlo otra vez.',
     confirm: 'Quitar la pausa',
     ocupado: 'Quitando la pausa…',
     keep: 'Dejarla como está',
     error: 'No pudimos quitar la pausa. Inténtalo de nuevo.',
-    /** En celular (`e-hoj-qp-390` de la 4c, un solo renglón de apoyo): la fecha nueva va en la etiqueta… */
-    eyebrowCel: `Vencerá el ${diaMesLargo(venceSiQuita)}`,
-    /** …y abajo, con su copo, solo lo que no se deshace. */
-    notaCel: 'Este paquete ya no se podrá congelar de nuevo.',
   };
 }
 

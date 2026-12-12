@@ -29,8 +29,8 @@ type Props = {
   today: string;
   /** `?clase=<bookingId>`: «Tu clase» con su salón. */
   tuClase: TuClaseDatos | null;
-  /** `?quitar=pausa&paquete=<id>` con una pausa aceptada de ese paquete. `sinEmpezar`: todavía no empieza (revisión C3). */
-  quitar: { requestId: string; venceSiQuita: string; sinEmpezar: boolean } | null;
+  /** `?quitar=pausa&paquete=<id>` con una pausa aceptada de ese paquete. */
+  quitar: { requestId: string; venceSiQuita: string } | null;
   /** `?cancelar=<bookingId>` de una clase que todavía no empieza (H9). */
   cancelar: MiClase | null;
 };
@@ -179,7 +179,7 @@ export function MisClasesVista({ mis, coaches, today, tuClase, quitar, cancelar 
 
       {tuClase ? <TuClase key={tuClase.clase.bookingId} datos={tuClase} today={today} cancelarHoras={h} onHecho={(t) => avisar(t)} /> : null}
       {quitar ? (
-        <QuitarPausa key={quitar.requestId} requestId={quitar.requestId} venceSiQuita={quitar.venceSiQuita} sinEmpezar={quitar.sinEmpezar} onHecho={(t) => avisar(t)} />
+        <QuitarPausa key={quitar.requestId} requestId={quitar.requestId} venceSiQuita={quitar.venceSiQuita} onHecho={(t) => avisar(t)} />
       ) : null}
       {cancelar ? (
         <CancelarVentana

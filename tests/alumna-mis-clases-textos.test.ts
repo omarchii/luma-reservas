@@ -232,21 +232,18 @@ describe('los estados de la pausa en Mis clases (H5) y quitarla (H6)', () => {
   });
 
   it('quitar la pausa: la ventana y el aviso', () => {
-    expect(quitarTextos('2027-01-03', false)).toEqual({
-      eyebrow: 'Tu paquete está en pausa',
+    // 4c, quinta página (grupos 16 a 18): lo mismo en todos los anchos, la fecha nueva en la etiqueta y un solo renglón de
+    // apoyo, más corto (a 360 el de antes bajaba a dos renglones). Ya no cambia si la pausa todavía no empieza.
+    expect(quitarTextos('2027-01-03')).toEqual({
+      eyebrow: 'Vencerá el 3 de enero',
       title: '¿Quitamos la pausa?',
-      texto: 'Tus días vuelven a correr desde hoy y ya puedes reservar. Tu paquete vencerá el 3 de enero.',
-      nota: 'Cada paquete se congela una sola vez: este ya no lo podrás congelar de nuevo.',
+      nota: 'Ya no podrás congelarlo otra vez.',
       confirm: 'Quitar la pausa',
       ocupado: 'Quitando la pausa…',
       keep: 'Dejarla como está',
       error: 'No pudimos quitar la pausa. Inténtalo de nuevo.',
-      // En celular (`e-hoj-qp-390` de la 4c): la fecha sube a la etiqueta y queda un solo renglón de apoyo.
-      eyebrowCel: 'Vencerá el 3 de enero',
-      notaCel: 'Este paquete ya no se podrá congelar de nuevo.',
     });
-    // Antes de que empiece: sus días todavía no se detienen, solo regresa su vencimiento (revisión C3).
-    expect(quitarTextos('2026-12-30', true)).toMatchObject({ eyebrow: 'Pausa aceptada', texto: 'Tu paquete vuelve a vencer el 30 de diciembre.', eyebrowCel: 'Vencerá el 30 de diciembre' });
+    expect(quitarTextos('2026-12-30')).toMatchObject({ eyebrow: 'Vencerá el 30 de diciembre' });
     expect(quitarToast('2027-01-03')).toBe('Listo: quitaste la pausa. Tu paquete vence el 3 de enero.');
     // La fecha cambió desde que abrió la ventana (reservó en otra pestaña): la ventana sigue abierta con la nueva.
     expect(quitarFechaCambio('2026-12-14')).toBe('La fecha cambió: tu paquete vencerá el 14 de diciembre.');
