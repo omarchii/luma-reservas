@@ -11,7 +11,7 @@ for (const [who, email, ip] of [
   ['coach', 'coach@prueba.mx', null],
   ['cuenta', 'cuenta@prueba.mx', null], // solo para cuenta.spec.ts
   ['recepcion', 'recepcion@prueba.mx', '10.0.0.21'],
-  ['horario', 'horario@prueba.mx', '10.0.0.22'],
+  ['horario', 'horario@prueba.mx', '10.0.0.23'],
 ] as const) {
   setup(`sesión de ${who}`, async ({ page }) => {
     setup.skip(SIN_RECEPCION && who === 'recepcion', 'Solo con los datos de Clases o de Ajustes');

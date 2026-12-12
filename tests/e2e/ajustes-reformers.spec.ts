@@ -115,9 +115,10 @@ test.describe('los reformers · Gerencia', () => {
     await expect(cuatro).toBeChecked();
     await page.getByRole('button', { name: 'Cambiar dónde está el reformer 1' }).click();
     await page.getByRole('button', { name: 'Agregar un reformer' }).click();
-    await expect(page.getByRole('dialog')).toHaveCount(0);
     soltar();
+    // Una sola hoja, la de sacar: los dos toques de mientras no abrieron la suya.
     await expect(page.getByRole('dialog', { name: '¿Sacar de uso el reformer 4?' })).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(1);
     await page.getByRole('button', { name: 'No, dejarlo en uso' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await page.unrouteAll({ behavior: 'ignoreErrors' });

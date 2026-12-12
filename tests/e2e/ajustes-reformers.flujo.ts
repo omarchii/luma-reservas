@@ -30,17 +30,21 @@ async function sacar(page: Page, n: number) {
   await expect(aviso.getByRole('button', { name: 'Deshacer' })).toHaveCount(ninguna ? 1 : 0);
 }
 
+/** Si un intento anterior se quedó a la mitad, los que dejó fuera vuelven antes de empezar: que el reintento falle por lo mismo. */
+async function todosEnUso(page: Page) {
+  for (let n = 1; n <= 5; n++) {
+    if (await interruptor(page, n).isChecked()) continue;
+    await interruptor(page, n).click();
+    await expect(page.getByText(`Listo. El reformer ${n} ya se puede reservar.`)).toBeVisible();
+  }
+}
+
 test.describe('los reformers · sacar y volver a poner', () => {
   test.use({ storageState: DUENA });
 
   test('sin internet regresa con su error; con doble toque vuelve y no pregunta; dos a la vez', async ({ page, context }) => {
     await visit(page, RUTA);
-    // Si un intento anterior se quedó a la mitad, los que dejó fuera vuelven antes de empezar: que el reintento falle por lo mismo.
-    for (let n = 1; n <= 5; n++) {
-      if (await interruptor(page, n).isChecked()) continue;
-      await interruptor(page, n).click();
-      await expect(page.getByText(`Listo. El reformer ${n} ya se puede reservar.`)).toBeVisible();
-    }
+    await todosEnUso(page);
     await sacar(page, 4);
     await sacar(page, 5);
     await expect(page.getByRole('img', { name: 'El salón: 3 en uso · 2 guardados' })).toBeVisible();
@@ -78,9 +82,20 @@ test.describe('los reformers · sacar y volver a poner', () => {
 
   test('sin reservas, «Deshacer» lo regresa; si otra persona ya lo sacó, la hoja lo dice (h2)', async ({ page, context }) => {
     await visit(page, RUTA);
-    // El 4 ya no tiene reservas por venir: en la prueba de arriba pasaron a otro o se cancelaron, y no regresan (c → gc).
-    await interruptor(page, 4).click();
+    await todosEnUso(page);
     const hoja = page.getByRole('dialog', { name: '¿Sacar de uso el reformer 4?' });
+    // c → gc pide un reformer sin reservas por venir. Si el 4 aún tiene (la prueba corre sola), se saca y se vuelve a poner:
+    // las suyas pasan a otro o se cancelan, y no regresan.
+    await interruptor(page, 4).click();
+    await expect(hoja.getByRole('button', { name: /^Sí, sacarlo/ })).toBeVisible();
+    if (!(await hoja.getByText('Lo vuelves a poner cuando quieras.').isVisible())) {
+      await hoja.getByRole('button', { name: 'No, dejarlo en uso' }).click();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await sacar(page, 4);
+      await interruptor(page, 4).click();
+      await expect(page.getByText('Listo. El reformer 4 ya se puede reservar.')).toBeVisible();
+      await interruptor(page, 4).click();
+    }
     await expect(hoja.getByText('Lo vuelves a poner cuando quieras.')).toBeVisible();
     await expect(hoja.locator('p', { hasText: 'reservas por venir' })).toContainText('0');
     await hoja.getByRole('button', { name: 'Sí, sacarlo de uso' }).click();
