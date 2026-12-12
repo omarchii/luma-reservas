@@ -9,6 +9,11 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), replac
 import { AlumnaNueva } from '@/components/panel/alumnas/alumna-nueva';
 import { VenderYReservar } from '@/components/panel/alumnas/vender-y-reservar';
 import type { ClaseEquipo, LugarEquipo } from '@/lib/equipo/dia';
+import { PRECIO_CAMBIO } from '@/lib/equipo/ventas';
+import { GENERIC_ERROR } from '@/lib/messages';
+import { esDeLaMuestra, noSePudo, textoListoRecibida, YA_QUEDO } from '@/lib/panel/alumnas/venta';
+import { queHacerTras, trasLeerLaClase } from '@/lib/panel/alumnas/vender-y-reservar';
+import { CLASE_LLENA, LUGAR_GANADO, textoGanado } from '@/lib/panel/reservar';
 
 const coach = { id: 'c1', name: 'Camila Ruiz', short: 'Cami', first: 'Camila', photo: null };
 const libre = (n: number): LugarEquipo => ({ reformer: { id: `rf${n}`, number: n, label: '' }, reserva: null, apartado: false });
@@ -43,5 +48,58 @@ describe('Es una alumna nueva, dentro de reservar', () => {
     expect(html).toContain('aria-label="Paso 1 de 3"');
     expect(html).toContain('Regresar');
     expect(html).not.toContain('Cancelar');
+  });
+});
+
+describe('Vender y reservar: qué hace la hoja con cada respuesta (queHacerTras, trasLeerLaClase)', () => {
+  const doce = { name: '12 clases', classes: 12, isTrial: false };
+  const para = { nombre: 'Regina', paquete: doce, time: '10:00' };
+  it('bien: avisa el «Listo» con el lugar que dio el servidor y cierra, sin volver a leer (la acción ya leyó)', () => {
+    expect(queHacerTras({ tipo: 'bien', data: { reformerNumber: 4 } }, para)).toEqual({
+      tipo: 'listo', aviso: textoListoRecibida('Regina', doce, 4, '10:00'), releer: false,
+    });
+  });
+  it('ya había quedado: vuelve a leer, avisa sin el texto del servidor y cierra', () => {
+    expect(queHacerTras({ tipo: 'ya-quedo' }, para)).toEqual({ tipo: 'listo', aviso: YA_QUEDO, releer: true });
+  });
+  it('el precio cambió: vuelve a leer los paquetes con el error, sin ir al paquete', () => {
+    expect(queHacerTras({ tipo: 'releer', mensaje: PRECIO_CAMBIO }, para)).toEqual({ tipo: 'releer-paquetes', error: PRECIO_CAMBIO, alPaquete: false });
+  });
+  it('la muestra ya está tomada: vuelve a leer y regresa al paso del paquete con el error', () => {
+    const m = 'La clase muestra es una sola vez.';
+    expect(esDeLaMuestra(m)).toBe(true);
+    expect(queHacerTras({ tipo: 'releer', mensaje: m }, para)).toEqual({ tipo: 'releer-paquetes', error: m, alPaquete: true });
+  });
+  it('la red caída: queda en duda (vuelve a leer al cerrar) con su «No se pudo vender ni reservar…»; el servidor que tronó, con su texto', () => {
+    expect(queHacerTras({ tipo: 'sin-respuesta' }, para)).toEqual({ tipo: 'en-duda', error: noSePudo('vender ni reservar') });
+    expect(queHacerTras({ tipo: 'sin-respuesta', mensaje: GENERIC_ERROR }, para)).toEqual({ tipo: 'en-duda', error: GENERIC_ERROR });
+  });
+  it('el lugar ganado o la clase llena: vuelve a leer la clase', () => {
+    expect(queHacerTras({ tipo: 'error', mensaje: LUGAR_GANADO }, para)).toEqual({ tipo: 'leer-la-clase', q: 'ganado' });
+    expect(queHacerTras({ tipo: 'error', mensaje: CLASE_LLENA }, para)).toEqual({ tipo: 'leer-la-clase', q: 'llena' });
+  });
+  it('cualquier otro error (la clase terminó): el texto del servidor', () => {
+    expect(queHacerTras({ tipo: 'error', mensaje: 'Esta clase ya terminó.' }, para)).toEqual({ tipo: 'error', error: 'Esta clase ya terminó.' });
+  });
+
+  const ocupado = (n: number): LugarEquipo => ({ ...libre(n), apartado: true });
+  const conUnoLibre = { ...clase, lugares: [ocupado(1), libre(2), ocupado(3), ocupado(4), ocupado(5)] } as ClaseEquipo;
+  const llena = { ...clase, lugares: [1, 2, 3, 4, 5].map(ocupado) } as ClaseEquipo;
+  it('lugar ganado y queda lugar: vuelve al lugar, con la clase al día y «Alguien acaba de tomar el lugar N…»', () => {
+    expect(trasLeerLaClase('ganado', conUnoLibre, { clase, numero: 4 })).toEqual({ clase: conUnoLibre, paso: 'lugar', error: textoGanado(4) });
+  });
+  it('lugar ganado sin un lugar elegido: vuelve al lugar sin error', () => {
+    expect(trasLeerLaClase('ganado', conUnoLibre, { clase, numero: null })).toEqual({ clase: conUnoLibre, paso: 'lugar', error: null });
+  });
+  it('la clase llena y otra vez con lugar: al lugar sin error (la figura al día lo dice)', () => {
+    expect(trasLeerLaClase('llena', conUnoLibre, { clase, numero: 4 })).toEqual({ clase: conUnoLibre, paso: 'lugar', error: null });
+  });
+  it('sin lugar libre: el tropiezo de la clase llena (aquí no se elige otra clase)', () => {
+    expect(trasLeerLaClase('ganado', llena, { clase, numero: 4 })).toEqual({ clase: llena, paso: 'llena', error: null });
+    expect(trasLeerLaClase('llena', llena, { clase, numero: 4 })).toEqual({ clase: llena, paso: 'llena', error: null });
+  });
+  it('si la red se cae al volver a leer la clase, se queda la de antes', () => {
+    expect(trasLeerLaClase('ganado', null, { clase, numero: 4 })).toEqual({ clase, paso: 'lugar', error: textoGanado(4) });
+    expect(trasLeerLaClase('llena', null, { clase: llena, numero: 4 })).toEqual({ clase: llena, paso: 'llena', error: null });
   });
 });

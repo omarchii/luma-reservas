@@ -22,10 +22,11 @@ import { CURVA_UI } from '@/lib/curva';
 import type { ParaVender } from '@/lib/equipo/para-vender';
 import { guardarVenderYReservar, nuevaApertura, puntitos } from '@/lib/panel/alumnas/alta';
 import { PAGO_VACIO, QUE_VENDER_Y_RESERVAR, type EstadoPago } from '@/lib/panel/alumnas/pago';
-import { abajoDeLaClase, esDeLaMuestra, noSePudo, nuevoVentaId, pagoAlEmpezar, paqueteElegido, textoListoRecibida, YA_QUEDO } from '@/lib/panel/alumnas/venta';
+import { queHacerTras, trasLeerLaClase } from '@/lib/panel/alumnas/vender-y-reservar';
+import { abajoDeLaClase, nuevoVentaId, pagoAlEmpezar, paqueteElegido } from '@/lib/panel/alumnas/venta';
 import type { VenderYReservarProps } from '@/lib/panel/entradas-alumnas';
 import { lugaresDeClase } from '@/lib/panel/lugares';
-import { diaDeLaClase, hayLugarLibre, queDijo, textoGanado, textoLugares } from '@/lib/panel/reservar';
+import { diaDeLaClase, textoLugares } from '@/lib/panel/reservar';
 
 /*
  * «Venderle un paquete» dentro de reservar (spec 6.2; bloque 6, `vender6`, p6-linea.js:286-305; el pago, `pago6h`). La pinta
@@ -98,52 +99,38 @@ export function VenderYReservar({ alumna, clase: inicial, reformerId, volver, ce
     if (!p || !lugar) return;
     const v = await guardarVenderYReservar({ classId: clase.id, reformerId: lugar, studentId: alumna.id }, apertura, { p, estado }, recibirAlumnaAction);
     if (!v) return; // el pago no cuadra: nada salió (el botón ya va apagado)
-    switch (v.tipo) {
-      case 'bien':
-        seSupo(); // la acción ya volvió a leer el panel (`revalidatePath`)
-        // «Listo. Regina tiene un paquete de 12 clases y quedó en el lugar 4 de las 10:00 AM.», con el lugar que dio el servidor.
-        avisarListo(textoListoRecibida(alumna.name, p, v.data.reformerNumber, clase.time));
+    // Qué hacer con cada respuesta: `queHacerTras` y `trasLeerLaClase` (lib/panel/alumnas/vender-y-reservar.ts, con sus pruebas).
+    const h = queHacerTras(v, { nombre: alumna.name, paquete: p, time: clase.time });
+    switch (h.tipo) {
+      case 'listo':
+        seSupo(); // con `bien`, la acción ya volvió a leer el panel (`revalidatePath`)
+        if (h.releer) router.refresh();
+        avisarListo(h.aviso);
         cerrar();
         return;
-      case 'ya-quedo':
-        // Ya había quedado (la respuesta de antes se perdió y luego cambió algo): se vuelve a leer la clase y se dice, sin el
-        // texto del servidor, que habla de «Vender paquete» (respuesta 2 del usuario).
-        seSupo();
-        router.refresh();
-        avisarListo(YA_QUEDO);
-        cerrar();
-        return;
-      case 'releer':
-        // El precio o el paquete cambió, ya no se vende o la muestra ya está tomada: se vuelven a leer sus paquetes, con lo
-        // elegido y los montos (la muestra tomada sale apagada y se ve el paso del paquete con el error).
+      case 'releer-paquetes':
+        // Se vuelven a leer sus paquetes, con lo elegido y los montos (la muestra tomada sale apagada y se ve el paso del paquete).
         setIntento((n) => n + 1);
-        if (esDeLaMuestra(v.mensaje)) setPaso('paquete');
-        setError(v.mensaje);
+        if (h.alPaquete) setPaso('paquete');
+        setError(h.error);
         return;
-      case 'sin-respuesta':
+      case 'en-duda':
         quedoEnDuda();
-        setError(v.mensaje ?? noSePudo('vender ni reservar'));
+        setError(h.error);
         return;
-      case 'error': {
-        const q = queDijo(v.mensaje);
-        if (q === 'ganado' || q === 'llena') {
-          // Si la red se cae aquí, se queda la clase de antes: un rechazo dentro de la transición tiraría la hoja (M1).
-          const nueva = await claseAction(clase.id).catch(() => null);
-          const al = nueva?.ok ? nueva.data : clase;
-          if (nueva?.ok) setClase(nueva.data);
-          setLugar(null);
-          if (!hayLugarLibre(al)) {
-            ir('llena'); // aquí no se elige otra clase (M7)
-            return;
-          }
-          setPaso('lugar');
-          // Llena y con lugar otra vez: la figura al día lo dice (como A8).
-          setError(q === 'ganado' && numero !== null ? textoGanado(numero) : null);
-          return;
-        }
-        setError(v.mensaje); // la clase terminó mientras se llenaba la hoja, y los demás: el texto del servidor
+      case 'leer-la-clase': {
+        // Si la red se cae aquí, se queda la clase de antes: un rechazo dentro de la transición tiraría la hoja (M1).
+        const nueva = await claseAction(clase.id).catch(() => null);
+        const t = trasLeerLaClase(h.q, nueva?.ok ? nueva.data : null, { clase, numero });
+        setClase(t.clase);
+        setLugar(null);
+        setPaso(t.paso);
+        setError(t.error);
         return;
       }
+      case 'error':
+        setError(h.error);
+        return;
     }
   };
   const guardar = () => {
