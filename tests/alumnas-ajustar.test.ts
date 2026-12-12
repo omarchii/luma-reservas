@@ -1,0 +1,185 @@
+import { describe, expect, it } from 'vitest';
+import type { Ficha } from '@/lib/equipo/ficha';
+import { FECHA_NO_EXISTE, MOTIVOS_AJUSTAR, MOTIVO_TEXTO, QUEDAN_FUERA, QUEDAN_MAX } from '@/lib/equipo/saldo';
+import {
+  FECHA_NO_EXISTE_TEXTO,
+  MAS_DIAS_OPCIONES,
+  MOTIVOS_AJUSTAR_OPCIONES,
+  QUEDAN_FUERA_TEXTO,
+  QUEDAN_TOPE,
+  avisoAjustado,
+  botonAjustar,
+  cambiosDelAjuste,
+  darUna,
+  entradaAjustar,
+  estadoInicial,
+  etiquetaClases,
+  etiquetaVence,
+  masDias,
+  otraFecha,
+  paqueteParaAjustar,
+  quitarUna,
+  revisarAjuste,
+  textoAjustado,
+  yaSeHabiaAjustado,
+  type PaqueteAjustable,
+} from '@/lib/panel/alumnas/ajustar';
+
+const HOY = '2026-12-09';
+const PUEDE = { reservar: true, vender: true, cortesia: true, ajustar: true, devolver: true, devolverVencido: true, nota: true, datos: true };
+const PAQ = { id: 'p-1', name: '12 clases', classes: 12, startsOn: '2026-11-20', expiresOn: '2026-12-14', vencido: false, quedan: 8, circulos: [] };
+const ficha = (o: Partial<Ficha> = {}): Ficha => ({
+  alumna: { id: 'st-1', name: 'Sofía', lastName: 'Herrera', email: 's@prueba.mx', phone: null, birthDate: null, memberSince: null, image: null },
+  sena: null, saldo: {} as Ficha['saldo'], paquete: PAQ, enFila: [], porEmpezar: [], clases: { proximas: [], pasadas: [] },
+  salud: null, nota: null, puede: PUEDE, paquetesParaVender: [],
+  // De la tarea 1: aquí no se usan.
+  hoy: HOY, reglas: { abreDias: 7, ilimitadoPorDia: 1 }, abiertos: [], clasesTomadas: 0,
+  ...o,
+});
+const sofia: PaqueteAjustable = { id: 'p-1', name: '12 clases', startsOn: '2026-11-20', expiresOn: '2026-12-14', quedan: 8, ilimitado: false, vencido: false };
+const libre: PaqueteAjustable = { id: 'p-2', name: 'Ilimitado', startsOn: '2026-12-01', expiresOn: '2026-12-31', quedan: null, ilimitado: true, vencido: false };
+/** Venció el 5 con clases sin usar: la ficha enseña 0 (C15, `ficha.ts`). */
+const vencida: PaqueteAjustable = { ...sofia, expiresOn: '2026-12-05', quedan: 0, vencido: true };
+
+describe('copias de saldo.ts (lee la base: no se importa en el navegador)', () => {
+  it('motivos, textos y tope son los del servidor', () => {
+    expect(MOTIVOS_AJUSTAR_OPCIONES.map((m) => m.value)).toEqual([...MOTIVOS_AJUSTAR]);
+    for (const m of MOTIVOS_AJUSTAR_OPCIONES) expect(m.label).toBe(MOTIVO_TEXTO[m.value]);
+    expect(QUEDAN_TOPE).toBe(QUEDAN_MAX);
+    expect(QUEDAN_FUERA_TEXTO).toBe(QUEDAN_FUERA);
+    expect(FECHA_NO_EXISTE_TEXTO).toBe(FECHA_NO_EXISTE);
+  });
+  it('los días que se suman son los del dibujo (+3, +7, +15; p2-linea.js:243)', () => {
+    expect(MAS_DIAS_OPCIONES.map((o) => o.label)).toEqual(['+3', '+7', '+15']);
+  });
+});
+
+describe('paqueteParaAjustar', () => {
+  it('el que usa, con lo que le queda; el Ilimitado sin cuenta', () => {
+    expect(paqueteParaAjustar(ficha(), 'p-1')).toEqual({ tipo: 'si', p: sofia });
+    const f = ficha({ paquete: { ...PAQ, id: 'p-2', name: 'Ilimitado', classes: null, quedan: null, startsOn: '2026-12-01', expiresOn: '2026-12-31' } });
+    expect(paqueteParaAjustar(f, 'p-2')).toEqual({ tipo: 'si', p: libre });
+  });
+  it('uno por empezar sí, con lo que de verdad le queda (ya ajustado: 3 de 8); uno en fila no; sin permiso o que no existe, no', () => {
+    const f = ficha({
+      porEmpezar: [
+        { id: 'p-3', name: '8 clases', classes: 8, startsOn: '2026-12-20', expiresOn: '2027-01-19', quedan: 3 },
+        { id: 'p-5', name: 'Ilimitado', classes: null, startsOn: '2027-01-20', expiresOn: '2027-02-19', quedan: null },
+      ],
+      enFila: [{ id: 'p-4', name: '12 clases', classes: 12, startsOn: '2026-12-15', expiresOn: '2027-01-14' }],
+    });
+    expect(paqueteParaAjustar(f, 'p-3')).toEqual({ tipo: 'si', p: { id: 'p-3', name: '8 clases', startsOn: '2026-12-20', expiresOn: '2027-01-19', quedan: 3, ilimitado: false, vencido: false } });
+    expect(paqueteParaAjustar(f, 'p-5')).toEqual({ tipo: 'si', p: { id: 'p-5', name: 'Ilimitado', startsOn: '2027-01-20', expiresOn: '2027-02-19', quedan: null, ilimitado: true, vencido: false } });
+    // La ficha no ofrece «Ajustar» en estos casos; su cara no está dibujada: la hoja no se abre.
+    expect(paqueteParaAjustar(f, 'p-4')).toEqual({ tipo: 'no' });
+    expect(paqueteParaAjustar(f, 'p-x')).toEqual({ tipo: 'no' });
+    expect(paqueteParaAjustar(ficha({ puede: { ...PUEDE, ajustar: false } }), 'p-1')).toEqual({ tipo: 'no' });
+  });
+});
+
+describe('el paquete vencido (respuesta 3 del 2026-12-09: las que no usó no regresan)', () => {
+  it('arranca en 0, manda siempre `quedan` en cuanto algo cambia y «+N» cuenta desde hoy', () => {
+    const f = ficha({ paquete: { ...PAQ, expiresOn: '2026-12-05', vencido: true, quedan: 0 } });
+    expect(paqueteParaAjustar(f, 'p-1')).toEqual({ tipo: 'si', p: vencida });
+    const e = estadoInicial(vencida);
+    expect(cambiosDelAjuste(vencida, e)).toEqual({});
+    const dias = masDias(e, vencida, '15', HOY);
+    expect(dias.vence).toBe('2026-12-24');
+    // Solo días: va también `quedan` (0); sin él, el servidor compara con su saldo real y le dejaría las que no usó.
+    expect(cambiosDelAjuste(vencida, dias)).toEqual({ quedan: 0, vence: '2026-12-24' });
+    expect(cambiosDelAjuste(vencida, darUna(e))).toEqual({ quedan: 1 });
+    expect(botonAjustar(vencida, { ...dias, motivo: 'salud_viaje' })).toEqual({ texto: 'Dejarle 0 clases, hasta el 24 dic', listo: true });
+    // El Ilimitado vencido no lleva cuenta: solo su fecha, también desde hoy.
+    const libreVencido: PaqueteAjustable = { ...libre, expiresOn: '2026-12-05', vencido: true };
+    expect(cambiosDelAjuste(libreVencido, masDias(estadoInicial(libreVencido), libreVencido, '3', HOY))).toEqual({ vence: '2026-12-12' });
+  });
+});
+
+describe('lo que se toca', () => {
+  it('− y + no salen de 0 a 200', () => {
+    expect(quitarUna({ ...estadoInicial(sofia), quedan: 0 }).quedan).toBe(0);
+    expect(darUna({ ...estadoInicial(sofia), quedan: 200 }).quedan).toBe(200);
+    expect(darUna(estadoInicial(sofia)).quedan).toBe(9);
+    expect(quitarUna(estadoInicial(sofia)).quedan).toBe(7);
+    // El Ilimitado no tiene cuenta que mover.
+    expect(darUna(estadoInicial(libre)).quedan).toBeNull();
+  });
+  it('+3, +7 y +15 cuentan desde el vencimiento de antes (no se suman entre sí); otra fecha suelta la opción', () => {
+    const e = masDias(masDias(estadoInicial(sofia), sofia, '15', HOY), sofia, '7', HOY);
+    expect(e).toMatchObject({ vence: '2026-12-21', mas: '7' });
+    expect(otraFecha(e, '2026-12-10')).toMatchObject({ vence: '2026-12-10', mas: null });
+  });
+  it('solo manda lo que cambió; sin cambios o sin motivo, nada', () => {
+    const e = estadoInicial(sofia);
+    expect(cambiosDelAjuste(sofia, e)).toEqual({});
+    expect(cambiosDelAjuste(sofia, darUna(e))).toEqual({ quedan: 9 });
+    expect(cambiosDelAjuste(sofia, masDias(e, sofia, '3', HOY))).toEqual({ vence: '2026-12-17' });
+    // Volver al número de antes es «sin cambio».
+    expect(cambiosDelAjuste(sofia, quitarUna(darUna(e)))).toEqual({});
+    expect(cambiosDelAjuste(libre, darUna(estadoInicial(libre)))).toEqual({});
+    expect(entradaAjustar('st-1', sofia, darUna(e))).toBeNull();
+    expect(entradaAjustar('st-1', sofia, { ...e, motivo: 'otro' })).toBeNull();
+    expect(entradaAjustar('st-1', sofia, { ...darUna(e), motivo: 'correccion' })).toEqual({ studentId: 'st-1', packageId: 'p-1', quedan: 9, motivo: 'correccion' });
+  });
+  it('bajar a 0 manda 0 (no es «sin cambio»)', () => {
+    let e = estadoInicial(sofia);
+    for (let i = 0; i < 8; i++) e = quitarUna(e);
+    expect(entradaAjustar('st-1', sofia, { ...e, motivo: 'otro' })).toEqual({ studentId: 'st-1', packageId: 'p-1', quedan: 0, motivo: 'otro' });
+  });
+  it('el Ilimitado nunca manda `quedan` (el servidor lo rechaza)', () => {
+    const e = { ...masDias(estadoInicial(libre), libre, '7', HOY), motivo: 'cortesia' as const };
+    expect(entradaAjustar('st-1', libre, e)).toEqual({ studentId: 'st-1', packageId: 'p-2', vence: '2027-01-07', motivo: 'cortesia' });
+  });
+});
+
+describe('lo que dice', () => {
+  it('el botón nombra el resultado, siempre con las clases y la fecha, como el dibujo (p2-linea.js:241)', () => {
+    const e = estadoInicial(sofia);
+    expect(botonAjustar(sofia, e)).toEqual({ texto: 'Cambia algo primero', listo: false });
+    expect(botonAjustar(sofia, { ...e, motivo: 'otro' })).toEqual({ texto: 'Cambia algo primero', listo: false });
+    expect(botonAjustar(sofia, darUna(e))).toEqual({ texto: 'Elige el motivo', listo: false });
+    expect(botonAjustar(sofia, { ...masDias(darUna(e), sofia, '7', HOY), motivo: 'cortesia' })).toEqual({ texto: 'Dejarle 9 clases, hasta el 21 dic', listo: true });
+    // Solo el número o solo la fecha: también las dos cosas (el dibujo: `'Dejarle ' + q + ' clases, hasta el ' + fc(v0 + di)`).
+    expect(botonAjustar(sofia, { ...darUna(e), motivo: 'otro' })).toEqual({ texto: 'Dejarle 9 clases, hasta el 14 dic', listo: true });
+    expect(botonAjustar(sofia, { ...masDias(e, sofia, '3', HOY), motivo: 'otro' })).toEqual({ texto: 'Dejarle 8 clases, hasta el 17 dic', listo: true });
+    expect(botonAjustar(sofia, { ...e, quedan: 1, motivo: 'otro' })).toEqual({ texto: 'Dejarle 1 clase, hasta el 14 dic', listo: true });
+  });
+  it('las etiquetas de los números (p2-linea.js:242-243)', () => {
+    const e = estadoInicial(sofia);
+    expect(etiquetaClases(sofia, e)).toBe('clases · sin cambio');
+    expect(etiquetaClases(sofia, darUna(e))).toBe('clases · tenía 8');
+    expect(etiquetaVence(sofia, e)).toBe('vence · sin cambio');
+    expect(etiquetaVence(sofia, masDias(e, sofia, '7', HOY))).toBe('vence · era el 14 dic');
+  });
+  it('lo que revisa antes de mandar, con su campo', () => {
+    const e = { ...estadoInicial(sofia), motivo: 'otro' as const };
+    expect(revisarAjuste(sofia, { ...e, quedan: 201 })).toEqual({ field: 'quedan', message: 'Las clases van de 0 a 200.' });
+    expect(revisarAjuste(sofia, { ...e, quedan: -1 })).toEqual({ field: 'quedan', message: 'Las clases van de 0 a 200.' });
+    expect(revisarAjuste(sofia, { ...e, quedan: 2.5 })).toEqual({ field: 'quedan', message: 'Las clases van de 0 a 200.' });
+    expect(revisarAjuste(sofia, { ...e, vence: '2026-02-30' })).toEqual({ field: 'vence', message: 'Esa fecha no existe.' });
+    expect(revisarAjuste(sofia, { ...e, vence: '2026-11-19' })).toEqual({ field: 'vence', message: 'No puede vencer antes de empezar.' });
+    expect(revisarAjuste(sofia, { ...e, vence: '2026-11-20' })).toBeNull();
+    expect(revisarAjuste(sofia, darUna(e))).toBeNull();
+  });
+  it('«Listo» dice lo del paquete ajustado (p2-linea.js:240), no el total de sus paquetes', () => {
+    // Con otro de 12 en fila, el `quedan` del servidor diría 21 (`clasesQuedan`): no entra. Van las que se mandaron o, si
+    // solo cambió la fecha, las que tenía; la fecha, la del servidor (la de ese paquete).
+    const f = ficha({ enFila: [{ id: 'p-4', name: '12 clases', classes: 12, startsOn: '2026-12-15', expiresOn: '2027-01-14' }] });
+    expect(paqueteParaAjustar(f, 'p-1')).toEqual({ tipo: 'si', p: sofia });
+    const e = { ...masDias(darUna(estadoInicial(sofia)), sofia, '7', HOY), motivo: 'cortesia' as const };
+    expect(textoAjustado('Sofía', sofia, entradaAjustar('st-1', sofia, e)!, '2026-12-21')).toBe('Listo. Sofía tiene 9 clases, hasta el 21 dic.');
+    expect(textoAjustado('Sofía', sofia, { vence: '2026-12-21' }, '2026-12-21')).toBe('Listo. Sofía tiene 8 clases, hasta el 21 dic.');
+    expect(textoAjustado('Sofía', sofia, { quedan: 1 }, '2026-12-14')).toBe('Listo. Sofía tiene 1 clase, hasta el 14 dic.');
+    expect(textoAjustado('Sofía', vencida, { quedan: 0, vence: '2026-12-24' }, '2026-12-24')).toBe('Listo. Sofía tiene 0 clases, hasta el 24 dic.');
+  });
+  it('«Deshacer» solo si el servidor dice que se puede (C7: si movió la fila, no)', () => {
+    const r = { adjustmentId: 'aj-1', puedeDeshacer: true, quedan: 21, vence: '2026-12-21' };
+    expect(avisoAjustado('Sofía', sofia, { quedan: 9 }, r)).toEqual({ texto: 'Listo. Sofía tiene 9 clases, hasta el 21 dic.', deshacer: { adjustmentId: 'aj-1' } });
+    expect(avisoAjustado('Sofía', sofia, { quedan: 9 }, { ...r, puedeDeshacer: false }).deshacer).toBeNull();
+  });
+  it('tras la red caída, «No cambiaste nada.» quiere decir que el primer envío sí se guardó', () => {
+    expect(yaSeHabiaAjustado('No cambiaste nada.', true)).toBe(true);
+    expect(yaSeHabiaAjustado('No cambiaste nada.', false)).toBe(false);
+    expect(yaSeHabiaAjustado('No puede vencer antes de empezar.', true)).toBe(false);
+  });
+});

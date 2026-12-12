@@ -1,0 +1,124 @@
+import { expect, test, type Page } from '@playwright/test';
+import { DUENA, RECEPCION, datosAlumnas, visit } from './helpers';
+
+const ficha = (page: Page) => page.locator('[data-vista="ficha"]');
+const abrir = async (page: Page, id: string) => {
+  await visit(page, `/panel/alumnas?alumna=${id}`);
+  await ficha(page).getByRole('button', { name: 'Ajustar', exact: true }).click();
+  const hoja = page.getByRole('dialog');
+  await expect(hoja.getByRole('heading', { name: /^Ajustar lo de / })).toBeVisible();
+  return hoja;
+};
+const diaAntes = (fecha: string) => {
+  const d = new Date(`${fecha}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 10);
+};
+
+test.describe('Gerencia', () => {
+  test.use({ storageState: DUENA });
+  // Dos de estas gastan estado: no se repiten; la segunda vuelta ya no encontraría a Ana Lucía como la dejaron los datos y
+  // el fallo de verdad quedaría tapado.
+  test.describe.configure({ retries: 0 });
+
+  test('bajar a 0, guardar y deshacer', async ({ page }, info) => {
+    test.skip(info.project.name !== 'computadora', 'Gasta estado: solo en computadora.');
+    const d = datosAlumnas().ajustar;
+    const hoja = await abrir(page, d.studentId);
+    // Sin el renglón bajo el título del dibujo (D-54) y sin ✕ abajo: «No, dejarlo así» es su salida.
+    await expect(hoja.getByText('Cambia sus clases o dale más días.')).toHaveCount(0);
+    await expect(hoja.getByText('clases · sin cambio')).toBeVisible();
+    await expect(hoja.getByText('vence · sin cambio')).toBeVisible();
+    await expect(hoja.getByRole('button', { name: 'Cambia algo primero' })).toBeDisabled();
+    const menos = hoja.getByRole('button', { name: 'Quitarle una clase' });
+    for (let i = 0; i < d.quedan; i++) await menos.click();
+    await expect(menos).toBeDisabled();
+    await expect(hoja.getByText(`clases · tenía ${d.quedan}`)).toBeVisible();
+    await expect(hoja.getByRole('button', { name: 'Elige el motivo' })).toBeDisabled();
+    await hoja.getByRole('radio', { name: 'Corrección' }).click();
+    await hoja.getByRole('button', { name: /^Dejarle 0 clases, hasta el / }).click();
+    await expect(hoja).toBeHidden();
+    await expect(page.getByText(/^Listo\. .+ tiene 0 clases, hasta el .+\.$/)).toBeVisible();
+    await page.getByRole('button', { name: 'Deshacer' }).click();
+    await expect(page.getByText('Listo, quedó como estaba.')).toBeVisible();
+    // Quedó como estaba: vuelve a abrir con lo de antes.
+    const otra = await abrir(page, d.studentId);
+    await expect(otra.getByRole('button', { name: 'Quitarle una clase' })).toBeEnabled();
+  });
+
+  test('subir una y darle 7 días', async ({ page }, info) => {
+    test.skip(info.project.name !== 'computadora', 'Gasta estado: solo en computadora.');
+    const d = datosAlumnas().ajustar;
+    const hoja = await abrir(page, d.studentId);
+    await hoja.getByRole('button', { name: 'Darle una clase más' }).click();
+    await hoja.getByRole('radio', { name: '+7' }).click();
+    await expect(hoja.getByRole('radio', { name: '+7' })).toBeChecked();
+    await expect(hoja.getByText(/^vence · era el /)).toBeVisible();
+    await hoja.getByRole('radio', { name: 'Cortesía' }).click();
+    await hoja.getByRole('button', { name: new RegExp(`^Dejarle ${d.quedan + 1} clases, hasta el `) }).click();
+    await expect(page.getByText(new RegExp(`^Listo\\. ${d.nombre} tiene ${d.quedan + 1} clases, hasta el .+\\.$`))).toBeVisible();
+  });
+
+  test('la fecha antes de una clase reservada: el error va solo, ligado a la fecha, y no pierde lo elegido', async ({ page }) => {
+    const errores: Error[] = [];
+    page.on('pageerror', (e) => errores.push(e));
+    const d = datosAlumnas().ajustar;
+    const hoja = await abrir(page, d.studentId);
+    // La fecha grande abre el calendario del sistema (o le da el foco al campo): tocarla no rompe nada. El calendario no se
+    // maneja desde Playwright: se cierra con Escape y la fecha se escribe en su campo.
+    await hoja.getByRole('button', { name: /^Vence el .+\. Elegir otra fecha$/ }).click();
+    await page.keyboard.press('Escape');
+    await expect(hoja).toBeVisible();
+    await hoja.getByLabel('Cuándo vence').fill(diaAntes(d.claseReservada));
+    await expect(hoja.getByText(/^vence · era el /)).toBeVisible();
+    await hoja.getByRole('radio', { name: 'Corrección' }).click();
+    await hoja.getByRole('button', { name: /^Dejarle \d+ clases?, hasta el / }).click();
+    const alerta = hoja.getByRole('alert');
+    await expect(alerta).toHaveText(/^Tiene una clase el .+ con ese paquete: no puede vencer antes\.$/);
+    await expect(hoja.getByRole('radio', { name: 'Corrección' })).toBeChecked();
+    await expect(hoja.getByLabel('Cuándo vence')).toHaveAttribute('aria-invalid', 'true');
+    const idError = await alerta.getAttribute('id');
+    expect(idError).toBeTruthy();
+    await expect(hoja.getByRole('button', { name: /^Vence el / })).toHaveAttribute('aria-describedby', idError!);
+    // Tocar otro control borra el error.
+    await hoja.getByRole('radio', { name: '+3' }).click();
+    await expect(alerta).toHaveCount(0);
+    expect(errores).toEqual([]);
+  });
+
+  test('la red caída: el error del dibujo y lo elegido se queda', async ({ page }) => {
+    const d = datosAlumnas().ajustar;
+    const hoja = await abrir(page, d.studentId);
+    await hoja.getByRole('button', { name: 'Darle una clase más' }).click();
+    await hoja.getByRole('radio', { name: 'Otro' }).click();
+    await page.context().setOffline(true);
+    await hoja.getByRole('button', { name: /^Dejarle / }).click();
+    await expect(hoja.getByRole('alert')).toHaveText('No se pudo guardar. Revisa tu internet y vuelve a intentar.');
+    await page.context().setOffline(false);
+    await expect(hoja.getByText(/^clases · tenía \d+$/)).toBeVisible();
+    await expect(hoja.getByRole('radio', { name: 'Otro' })).toBeChecked();
+    // Sale sin guardar con su negación.
+    await hoja.getByRole('button', { name: 'No, dejarlo así' }).click();
+    await expect(hoja).toBeHidden();
+  });
+
+  test('el Ilimitado no tiene dibujo: la hoja no se abre (apartado)', async ({ page }) => {
+    const errores: Error[] = [];
+    page.on('pageerror', (e) => errores.push(e));
+    await visit(page, `/panel/alumnas?alumna=${datosAlumnas().ilimitado.studentId}`);
+    await ficha(page).getByRole('button', { name: 'Ajustar', exact: true }).click();
+    await expect(page.getByRole('heading', { name: /^Ajustar lo de / })).toHaveCount(0);
+    await expect(ficha(page).getByRole('button', { name: 'Ajustar', exact: true })).toBeVisible();
+    expect(errores).toEqual([]);
+  });
+});
+
+test.describe('Recepción', () => {
+  test.use({ storageState: RECEPCION });
+  test('no ve «Ajustar»', async ({ page }) => {
+    const d = datosAlumnas().ajustar;
+    await visit(page, `/panel/alumnas?alumna=${d.studentId}`);
+    await expect(ficha(page).getByText(d.nombre).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Ajustar', exact: true })).toHaveCount(0);
+  });
+});

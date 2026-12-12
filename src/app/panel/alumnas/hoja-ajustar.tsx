@@ -1,9 +1,271 @@
 'use client';
 
-import type { PropsDeHoja } from './contexto';
+import { useEffect, useId, useRef, useState, useTransition, type ReactNode } from 'react';
+import { useRouter } from 'next/navigation';
+import { motion, useReducedMotion } from 'motion/react';
+import { Clock, Minus, Pencil, Plus, Ticket } from 'lucide-react';
+import { EYEBROW_CLASS } from '@/components/kit/page-head';
+import { Pista } from '@/components/kit/pista';
+import { PISTA_A_LO_ANCHO } from '@/components/kit/pista-estilos';
+import { BotonesHoja, HojaD33 } from '@/components/panel/hoja-d33';
+import { avisarListo } from '@/components/panel/listo';
+import { Button } from '@/components/ui/button';
+import { describedBy } from '@/lib/aria-campo';
+import { dayMonth, studioDate } from '@/lib/booking/time';
+import { CURVA_UI } from '@/lib/curva';
+import {
+  MAS_DIAS_OPCIONES,
+  MOTIVOS_AJUSTAR_OPCIONES,
+  NO_SE_PUDO_GUARDAR,
+  QUEDAN_TOPE,
+  avisoAjustado,
+  botonAjustar,
+  darUna,
+  entradaAjustar,
+  estadoInicial,
+  etiquetaClases,
+  etiquetaVence,
+  masDias,
+  otraFecha,
+  paqueteParaAjustar,
+  quitarUna,
+  revisarAjuste,
+  textoAjustado,
+  yaSeHabiaAjustado,
+  type EstadoAjuste,
+} from '@/lib/panel/alumnas/ajustar';
+import { cn } from '@/lib/utils';
+import { ajustarPaqueteAction, deshacerCambioAction } from './actions';
+import { useContextoDeAlumnas, type PropsDeHoja } from './contexto';
 
-/** Ajustar su paquete (`ajustar-*`; spec 7). La llena la tarea 11. Hasta entonces no pinta nada. */
-export function HojaAjustar(props: PropsDeHoja<'ajustar'>) {
-  void props;
-  return null;
+/** «¿Por qué?» (`d-et b1-c`, libre-d.css:4 y p1-linea.css:11): al centro y 8 más cerca de su pista (p1-linea.css:18). */
+const ETIQUETA = `${EYEBROW_CLASS} -mb-2 text-center`;
+/** El número grande, como `NumeroGrande` (A1): Young Serif de 28, peso 400, alto 1.1 (`b1-num b`, p1-linea.css:40). */
+const NUMERO = 'font-heading text-[1.75rem] leading-[1.1] font-normal whitespace-nowrap';
+/**
+ * − y + (`b2-st .c-ib`, p2-linea.css:189-191 sobre libre-c.css:26 y libre-d.css:254): 44 redondo, blanco, borde de 1 en
+ * `--ln2` (pisa la sombra de tarjeta), ícono carbón de 22, apagado al 35 %. Los mismos valores que «Menos»/«Más» de
+ * `hoja-dias.tsx` (Ajustes).
+ */
+const PASO =
+  'grid size-11 shrink-0 place-items-center rounded-full bg-surface text-ink shadow-[inset_0_0_0_1px_var(--line-2)] outline-none focus-visible:ring-2 focus-visible:ring-(--em) disabled:opacity-35 motion-safe:transition-[scale] motion-safe:active:scale-95 [&>svg]:size-[1.375rem] [&>svg]:stroke-[1.8]';
+
+/**
+ * Una caja de número grande con su control debajo (`b1-num` en `b1-nums b2-aj`, p1-linea.css:38-41 y p2-linea.css:188),
+ * con las clases de `NumeroGrande` (A1): padding 14 10, radio 20, blanca con sombra de tarjeta, gap 4, el ícono en tierra
+ * de 22 y la etiqueta de 13 a 75 %. El control, 8 más abajo (`b2-st`, `b2-di`: margin-top 8).
+ */
+function Caja({ icono, valor, etiqueta, children }: { icono: ReactNode; valor: ReactNode; etiqueta: string; children: ReactNode }) {
+  return (
+    <div className="flex min-w-0 flex-col items-center gap-1 rounded-[1.25rem] bg-surface px-2.5 py-3.5 text-center shadow-card [&>svg]:size-[1.375rem] [&>svg]:stroke-[1.8] [&>svg]:text-em">
+      {icono}
+      {valor}
+      <span className="text-[0.8125rem] leading-[1.3] text-muted-ink">{etiqueta}</span>
+      <div className="mt-2 flex w-full items-center justify-center gap-2.5">{children}</div>
+    </div>
+  );
+}
+
+/**
+ * El número que cambia se nota (D-47: «la cuenta que cambió se nota»); con movimiento reducido, nada. `aria-live` va en
+ * el `span` que se queda: el `motion.b` se monta de nuevo con cada número (`key`), y una región que nace con el cambio no
+ * se anuncia.
+ */
+function Cuenta({ valor }: { valor: number }) {
+  const quieto = useReducedMotion();
+  return (
+    <span aria-live="polite" className={NUMERO}>
+      <motion.b
+        key={valor}
+        className="inline-block font-normal"
+        initial={quieto ? false : { scale: 0.92, opacity: 0.6 }}
+        animate={{ scale: 1, opacity: 1 }}
+        transition={{ duration: 0.2, ease: CURVA_UI }}
+      >
+        {valor}
+      </motion.b>
+    </span>
+  );
+}
+
+/**
+ * «Ajustar lo de Sofía» (D-37; dibujo ajustar, p2-linea.js:236-246). Solo Gerencia (`saldo.ajustar`). El paquete se decide
+ * una vez al abrir (`paqueteParaAjustar`); cada apertura nace en blanco (`vez`, tarea 5). Con error, el error va solo
+ * (D-54) y el control de su campo lo nombra (`describedBy`). Lleva su negación («No, dejarlo así»): sin ✕ (D-67).
+ */
+export function HojaAjustar({ hoja, open, onOpenChange }: PropsDeHoja<'ajustar'>) {
+  const { ficha } = useContextoDeAlumnas();
+  const router = useRouter();
+  const [que] = useState(() => (ficha ? paqueteParaAjustar(ficha, hoja.packageId) : null));
+  const [alumna] = useState(() => (ficha ? { id: ficha.alumna.id, name: ficha.alumna.name } : null));
+  const [estado, setEstado] = useState<EstadoAjuste | null>(() => (que?.tipo === 'si' ? estadoInicial(que.p) : null));
+  // De dónde cuentan «+N» con el paquete vencido (`masDias`): el día del estudio con que se leyó la ficha.
+  const [hoy] = useState(() => ficha?.hoy ?? studioDate(new Date()));
+  const [error, setError] = useState<{ message: string; field: 'quedan' | 'vence' | null } | null>(null);
+  const [guardando, empezar] = useTransition();
+  // Un envío se quedó sin respuesta (la red): si el siguiente dice «No cambiaste nada.», el primero sí se guardó.
+  const redCaida = useRef(false);
+  const fecha = useRef<HTMLInputElement>(null);
+  const idPorQue = useId();
+  const idError = useId();
+  // Sin cara dibujada: sin permiso, en fila o que ya no está (la ficha cambió entre leerla y tocar) y el Ilimitado (el
+  // dibujo solo trae un paquete con clases: apartado para Fable). La hoja no se abre y la ficha se vuelve a leer.
+  const sinCara = !que || !alumna || !estado || que.tipo === 'no' || que.p.ilimitado;
+  // `onOpenChange` llega nuevo en cada render y la hoja sigue montada (cerrada) después: se lee de un ref y el efecto corre
+  // una sola vez, para no volver a leer la ficha sin fin.
+  const alCambiar = useRef(onOpenChange);
+  useEffect(() => {
+    alCambiar.current = onOpenChange;
+  });
+  const yaSeCerro = useRef(false);
+  useEffect(() => {
+    if (!sinCara || yaSeCerro.current) return;
+    yaSeCerro.current = true;
+    router.refresh();
+    alCambiar.current(false);
+  }, [sinCara, router]);
+  if (!que || !alumna || !estado || que.tipo === 'no' || que.p.ilimitado) return null;
+  const p = que.p;
+  const cerrar = () => onOpenChange(false);
+  /** Tocar cualquier control borra el error: decía qué pasó con lo que se mandó. */
+  const cambiar = (e: EstadoAjuste) => {
+    setEstado(e);
+    setError(null);
+  };
+  const boton = botonAjustar(p, estado);
+  const guardar = () => {
+    if (guardando) return;
+    const local = revisarAjuste(p, estado);
+    if (local) return setError(local);
+    const input = entradaAjustar(alumna.id, p, estado);
+    if (!input) return;
+    setError(null);
+    empezar(async () => {
+      const r = await ajustarPaqueteAction(input).catch(() => null);
+      if (!r) {
+        redCaida.current = true;
+        setError({ message: NO_SE_PUDO_GUARDAR, field: null });
+        return;
+      }
+      if (!r.ok) {
+        if (yaSeHabiaAjustado(r.message, redCaida.current)) {
+          // Se perdió la respuesta del primer envío y ya quedó así (`quedan` y `vence` son números finales): el «Listo» de
+          // siempre, sin «Deshacer» (no se sabe qué cambio fue), y la ficha se vuelve a leer.
+          router.refresh();
+          avisarListo(textoAjustado(alumna.name, p, input, input.vence ?? p.expiresOn));
+          cerrar();
+          return;
+        }
+        setError({ message: r.message || NO_SE_PUDO_GUARDAR, field: r.field === 'quedan' || r.field === 'vence' ? r.field : null });
+        return;
+      }
+      // Lo del paquete ajustado (lo que se mandó y su fecha), no el `quedan` del servidor, que suma todos sus paquetes.
+      // «Deshacer» solo si el servidor dice que se puede; si falla, `showUndo` enseña su texto (A1).
+      const aviso = avisoAjustado(alumna.name, p, input, r.data);
+      const deshacer = aviso.deshacer;
+      avisarListo(aviso.texto, deshacer ? () => deshacerCambioAction({ studentId: alumna.id, adjustmentId: deshacer.adjustmentId }) : undefined);
+      cerrar();
+    });
+  };
+  /**
+   * La fecha grande abre el calendario del sistema (D-T11 = A, 2026-12-09): se elige cualquier fecha, también antes (una
+   * corrección). Si el navegador no tiene `showPicker` o lo niega, el campo toma el foco (con el teclado se escribe).
+   */
+  const abrirCalendario = () => {
+    const el = fecha.current;
+    if (!el) return;
+    try {
+      el.showPicker();
+    } catch {
+      el.focus();
+    }
+  };
+  const enQuedan = error?.field === 'quedan';
+  const enVence = error?.field === 'vence';
+
+  return (
+    <HojaD33
+      open={open}
+      onOpenChange={onOpenChange}
+      icono={<Pencil />}
+      titulo={`Ajustar lo de ${alumna.name}`}
+      error={error?.message ?? null}
+      idError={idError}
+      botones={
+        <BotonesHoja
+          principal={
+            <Button onClick={guardar} disabled={!boton.listo} loading={guardando}>
+              {guardando ? 'Guardando…' : boton.texto}
+            </Button>
+          }
+          secundario={
+            <Button variant="outline" onClick={cerrar}>
+              No, dejarlo así
+            </Button>
+          }
+        />
+      }
+    >
+      {/* Dos columnas también en celular: el dibujo usa `b1-nums b2-aj` sin `b1-nf` (p2-linea.js:242). */}
+      <div className="grid grid-cols-2 gap-2">
+        <Caja icono={<Ticket aria-hidden />} valor={<Cuenta valor={estado.quedan ?? 0} />} etiqueta={etiquetaClases(p, estado)}>
+          <button
+            type="button"
+            className={PASO}
+            aria-label="Quitarle una clase"
+            aria-describedby={describedBy(enQuedan && idError)}
+            disabled={(estado.quedan ?? 0) <= 0 || guardando}
+            onClick={() => cambiar(quitarUna(estado))}
+          >
+            <Minus aria-hidden />
+          </button>
+          <button
+            type="button"
+            className={PASO}
+            aria-label="Darle una clase más"
+            aria-describedby={describedBy(enQuedan && idError)}
+            disabled={(estado.quedan ?? 0) >= QUEDAN_TOPE || guardando}
+            onClick={() => cambiar(darUna(estado))}
+          >
+            <Plus aria-hidden />
+          </button>
+        </Caja>
+        <Caja
+          icono={<Clock aria-hidden />}
+          valor={
+            <button
+              type="button"
+              className={cn(NUMERO, 'rounded-md outline-none focus-visible:ring-2 focus-visible:ring-(--em)')}
+              aria-label={`Vence el ${dayMonth(estado.vence)}. Elegir otra fecha`}
+              aria-describedby={describedBy(enVence && idError)}
+              onClick={abrirCalendario}
+              disabled={guardando}
+            >
+              {dayMonth(estado.vence)}
+            </button>
+          }
+          etiqueta={etiquetaVence(p, estado)}
+        >
+          {/* La pista en lugar de las pastillas `b1-seg b2-di` del dibujo (spec, sección 3: manda la pista). */}
+          <Pista label="Darle más días" options={MAS_DIAS_OPCIONES} value={estado.mas} onChange={(mas) => cambiar(masDias(estado, p, mas, hoy))} disabled={guardando} />
+          <input
+            ref={fecha}
+            type="date"
+            className="sr-only"
+            tabIndex={-1}
+            aria-label="Cuándo vence"
+            aria-invalid={enVence || undefined}
+            aria-describedby={describedBy(enVence && idError)}
+            min={p.startsOn}
+            value={estado.vence}
+            onChange={(ev) => ev.target.value && cambiar(otraFecha(estado, ev.target.value))}
+          />
+        </Caja>
+      </div>
+      <h3 id={idPorQue} className={ETIQUETA}>
+        ¿Por qué?
+      </h3>
+      <Pista labelledBy={idPorQue} className={PISTA_A_LO_ANCHO} options={MOTIVOS_AJUSTAR_OPCIONES} value={estado.motivo} onChange={(motivo) => cambiar({ ...estado, motivo })} disabled={guardando} />
+    </HojaD33>
+  );
 }

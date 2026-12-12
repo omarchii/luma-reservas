@@ -1,0 +1,165 @@
+import { addDays, dayMonth, isRealDate } from '@/lib/booking/time';
+import type { Ficha } from '@/lib/equipo/ficha';
+import type { MOTIVOS_AJUSTAR } from '@/lib/equipo/saldo';
+
+/*
+ * «Ajustar lo de Sofía» (spec parte 1, sección 7; dibujo `ajustarP`, p2-linea.js:236-246). Puro: lo usa la hoja en el
+ * navegador. `saldo.ts` lee la base, así que sus motivos, tope y textos se copian aquí con una prueba de que son iguales
+ * (tests/alumnas-ajustar.test.ts). El servidor vuelve a revisar todo; esto solo arma y explica.
+ */
+
+export type MotivoAjustar = (typeof MOTIVOS_AJUSTAR)[number];
+/** Los motivos, en un renglón (ELECCIONES-P2, «Ajustar lo suyo»; `MOTA`, p2-linea.js:236). */
+export const MOTIVOS_AJUSTAR_OPCIONES: readonly { value: MotivoAjustar; label: string }[] = [
+  { value: 'salud_viaje', label: 'Salud o viaje' },
+  { value: 'correccion', label: 'Corrección' },
+  { value: 'cortesia', label: 'Cortesía' },
+  { value: 'otro', label: 'Otro' },
+];
+export const QUEDAN_TOPE = 200;
+export const QUEDAN_FUERA_TEXTO = `Las clases van de 0 a ${QUEDAN_TOPE}.`;
+export const FECHA_NO_EXISTE_TEXTO = 'Esa fecha no existe.';
+/** Los de `ajustarPaquete` que van escritos en su `throw` (no se exportan de `saldo.ts`). */
+const ANTES_DE_EMPEZAR = 'No puede vencer antes de empezar.';
+const SIN_CAMBIOS = 'No cambiaste nada.';
+/** El error de la red (estado `error` de ajustar, p2-linea.js:244). */
+export const NO_SE_PUDO_GUARDAR = 'No se pudo guardar. Revisa tu internet y vuelve a intentar.';
+
+/** La pista pide texto: los días van como texto. */
+export type DiasMas = '3' | '7' | '15';
+export const MAS_DIAS_OPCIONES: readonly { value: DiasMas; label: string }[] = [
+  { value: '3', label: '+3' },
+  { value: '7', label: '+7' },
+  { value: '15', label: '+15' },
+];
+
+/**
+ * `quedan: null` en el Ilimitado (solo cambia su fecha). `vencido`: ya venció (la ficha lo enseña con `quedan: 0`); las que
+ * no usó no regresan (respuesta 3 del usuario, 2026-12-09): se manda siempre `quedan` y «+N» cuenta desde hoy.
+ */
+export type PaqueteAjustable = { id: string; name: string; startsOn: string; expiresOn: string; quedan: number | null; ilimitado: boolean; vencido: boolean };
+
+/**
+ * El paquete que se ajusta: el que usa (con lo que le queda, como lo enseña la ficha; vencido, 0) o uno «por empezar»,
+ * también con lo que le queda (`porEmpezar[].quedan`, su saldo: si ya se ajustó antes de empezar, no es `classes`).
+ * `no`: sin permiso, uno en fila o uno que ya no está. La ficha no ofrece «Ajustar» en esos casos (tarea 7); solo llega si
+ * la ficha cambió entre leerla y tocar, y esa cara no está dibujada: la hoja no se abre (como devolver).
+ */
+export function paqueteParaAjustar(ficha: Ficha, packageId: string): { tipo: 'si'; p: PaqueteAjustable } | { tipo: 'no' } {
+  if (!ficha.puede.ajustar) return { tipo: 'no' };
+  const u = ficha.paquete;
+  if (u && u.id === packageId) {
+    return {
+      tipo: 'si',
+      p: { id: u.id, name: u.name, startsOn: u.startsOn, expiresOn: u.expiresOn, quedan: u.classes === null ? null : (u.quedan ?? 0), ilimitado: u.classes === null, vencido: u.vencido },
+    };
+  }
+  const pe = ficha.porEmpezar.find((x) => x.id === packageId);
+  if (pe) {
+    return {
+      tipo: 'si',
+      p: { id: pe.id, name: pe.name, startsOn: pe.startsOn, expiresOn: pe.expiresOn, quedan: pe.classes === null ? null : (pe.quedan ?? 0), ilimitado: pe.classes === null, vencido: false },
+    };
+  }
+  return { tipo: 'no' };
+}
+
+export type EstadoAjuste = { quedan: number | null; vence: string; mas: DiasMas | null; motivo: MotivoAjustar | null };
+/** Como está, ninguna opción de días y ningún motivo (p2-linea.js:238). */
+export const estadoInicial = (p: PaqueteAjustable): EstadoAjuste => ({ quedan: p.quedan, vence: p.expiresOn, mas: null, motivo: null });
+export const quitarUna = (e: EstadoAjuste): EstadoAjuste => (e.quedan === null ? e : { ...e, quedan: Math.max(0, e.quedan - 1) });
+export const darUna = (e: EstadoAjuste): EstadoAjuste => (e.quedan === null ? e : { ...e, quedan: Math.min(QUEDAN_TOPE, e.quedan + 1) });
+/**
+ * «+3», «+7», «+15»: desde el vencimiento de antes (no se suman entre sí: `fc(v0 + di)`, p2-linea.js:243). Con el paquete
+ * vencido, desde `hoy` (día del estudio), como los días de devolver: de un vencimiento viejo lo dejarían vencido igual.
+ */
+export const masDias = (e: EstadoAjuste, p: PaqueteAjustable, mas: DiasMas, hoy: string): EstadoAjuste => ({
+  ...e,
+  mas,
+  vence: addDays(p.vencido ? hoy : p.expiresOn, Number(mas)),
+});
+/** Una fecha del calendario (D-T11 = A, 2026-12-09): la opción de la pista se suelta. */
+export const otraFecha = (e: EstadoAjuste, fecha: string): EstadoAjuste => ({ ...e, mas: null, vence: fecha });
+
+/**
+ * Lo que va al servidor: solo lo que cambió (si va igual, «No cambiaste nada.»). Con el paquete vencido, en cuanto algo
+ * cambia va también `quedan`, el número de la caja: el servidor lo compara con su saldo real (`balanceOf`), que puede traer
+ * las que no usó, y sin él le regresarían (respuesta 3 del 2026-12-09). El Ilimitado nunca manda `quedan`.
+ */
+export function cambiosDelAjuste(p: PaqueteAjustable, e: EstadoAjuste): { quedan?: number; vence?: string } {
+  const cuenta = !p.ilimitado && e.quedan !== null ? e.quedan : null;
+  const cambiaQuedan = cuenta !== null && cuenta !== p.quedan;
+  const cambiaVence = e.vence !== p.expiresOn;
+  if (!cambiaQuedan && !cambiaVence) return {};
+  return {
+    ...((cambiaQuedan || p.vencido) && cuenta !== null ? { quedan: cuenta } : {}),
+    ...(cambiaVence ? { vence: e.vence } : {}),
+  };
+}
+
+/** Lo que el servidor rechazaría por forma, con su campo. La clase reservada después de la fecha la ve solo el servidor. */
+export function revisarAjuste(p: PaqueteAjustable, e: EstadoAjuste): { field: 'quedan' | 'vence'; message: string } | null {
+  if (e.quedan !== null && (!Number.isInteger(e.quedan) || e.quedan < 0 || e.quedan > QUEDAN_TOPE)) return { field: 'quedan', message: QUEDAN_FUERA_TEXTO };
+  if (!isRealDate(e.vence)) return { field: 'vence', message: FECHA_NO_EXISTE_TEXTO };
+  if (e.vence < p.startsOn) return { field: 'vence', message: ANTES_DE_EMPEZAR };
+  return null;
+}
+
+export type EntradaAjustar = { studentId: string; packageId: string; quedan?: number; vence?: string; motivo: MotivoAjustar };
+/** Lo que va a `ajustarPaqueteAction`, o null sin cambios o sin motivo. */
+export function entradaAjustar(studentId: string, p: PaqueteAjustable, e: EstadoAjuste): EntradaAjustar | null {
+  const c = cambiosDelAjuste(p, e);
+  if (!e.motivo || Object.keys(c).length === 0) return null;
+  return { studentId, packageId: p.id, ...c, motivo: e.motivo };
+}
+
+const clases = (n: number) => `${n} ${n === 1 ? 'clase' : 'clases'}`;
+
+/**
+ * El botón nombra el resultado (ELECCIONES-P2, «Lo que decidió Claude…»): con cualquier cambio, las clases que le quedan y
+ * hasta cuándo, como el dibujo (`'Dejarle ' + q + ' clases, hasta el ' + fc(v0 + di)`, p2-linea.js:241), también si solo
+ * cambió una de las dos. El Ilimitado no tiene dibujo (la hoja no se abre con él: apartado); su texto es la propuesta del
+ * plan y no se enseña.
+ */
+export function botonAjustar(p: PaqueteAjustable, e: EstadoAjuste): { texto: string; listo: boolean } {
+  const c = cambiosDelAjuste(p, e);
+  if (c.quedan === undefined && c.vence === undefined) return { texto: 'Cambia algo primero', listo: false };
+  if (!e.motivo) return { texto: 'Elige el motivo', listo: false };
+  if (p.ilimitado || e.quedan === null) return { texto: `Que venza el ${dayMonth(e.vence)}`, listo: true };
+  return { texto: `Dejarle ${clases(e.quedan)}, hasta el ${dayMonth(e.vence)}`, listo: true };
+}
+
+/** «clases · sin cambio» / «clases · tenía 8» y «vence · sin cambio» / «vence · era el 14 dic» (p2-linea.js:242-243). */
+export const etiquetaClases = (p: PaqueteAjustable, e: EstadoAjuste) => (e.quedan === p.quedan ? 'clases · sin cambio' : `clases · tenía ${p.quedan}`);
+export const etiquetaVence = (p: PaqueteAjustable, e: EstadoAjuste) => (e.vence === p.expiresOn ? 'vence · sin cambio' : `vence · era el ${dayMonth(p.expiresOn)}`);
+
+/**
+ * «Listo. Sofía tiene 9 clases, hasta el 21 dic.» (p2-linea.js:240): lo del paquete ajustado, como lo dijo el botón. Las
+ * clases son las que se mandaron (el número final de ese paquete) o, si solo cambió la fecha, las que tenía; `vence`, la
+ * del servidor (la de ese paquete). No usa el `quedan` del servidor: suma todos sus paquetes. El Ilimitado: propuesta del
+ * plan, sin dibujo (no se enseña).
+ */
+export function textoAjustado(nombre: string, p: PaqueteAjustable, enviado: { quedan?: number; vence?: string }, vence: string): string {
+  if (p.ilimitado) return `Listo. El paquete de ${nombre} vence el ${dayMonth(vence)}.`;
+  return `Listo. ${nombre} tiene ${clases(enviado.quedan ?? p.quedan ?? 0)}, hasta el ${dayMonth(vence)}.`;
+}
+
+/**
+ * El aviso tras ajustar: «Listo…» y, solo si el servidor dice que se puede (`puedeDeshacer`; si movió la fila, no: C7), lo
+ * que pide «Deshacer». Los 15 minutos, «cambió algo después» (`CAMBIO_DESPUES`) y «la fila ya se movió» (`FILA_MOVIDA`) los
+ * revisa el servidor al deshacer (`deshacerCambio`); su texto lo enseña el aviso (`showUndo`).
+ */
+export function avisoAjustado(
+  nombre: string,
+  p: PaqueteAjustable,
+  enviado: { quedan?: number; vence?: string },
+  r: { adjustmentId: string; puedeDeshacer: boolean; vence: string },
+): { texto: string; deshacer: { adjustmentId: string } | null } {
+  return { texto: textoAjustado(nombre, p, enviado, r.vence), deshacer: r.puedeDeshacer ? { adjustmentId: r.adjustmentId } : null };
+}
+
+/**
+ * Tras la red caída, el reintento que dice «No cambiaste nada.»: lo de la hoja ya es lo guardado (el primer envío llegó).
+ * Se puede porque `quedan` y `vence` son números finales: reintentar no suma dos veces.
+ */
+export const yaSeHabiaAjustado = (mensaje: string, trasRedCaida: boolean) => trasRedCaida && mensaje === SIN_CAMBIOS;
