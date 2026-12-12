@@ -16,6 +16,8 @@ vi.mock('@/app/panel/alumnas/contexto', () => ({
   useHojasDeAlumnas: () => ({ abrir: () => {}, cerrar: () => {} }),
 }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), replace: vi.fn(), push: vi.fn(), back: vi.fn() }) }));
+vi.mock('@/app/panel/alumnas/actions', () => ({ alumnaPorCorreoAction: vi.fn(), darDeAltaAction: vi.fn(), fichaAlumnaAction: vi.fn(), paquetesParaVenderAction: vi.fn(), recibirAlumnaAction: vi.fn() }));
+vi.mock('@/app/panel/clases/actions', () => ({ buscarAlumnasAction: vi.fn(), claseAction: vi.fn(), diaAction: vi.fn(), reservarPorAlumnaAction: vi.fn(), cambiarPorAlumnaAction: vi.fn() }));
 
 const HOY = '2026-12-09';
 const ficha = (o: Partial<Ficha> = {}): Ficha => ({
