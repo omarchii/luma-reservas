@@ -45,19 +45,27 @@ export function TuSaludForm({ salud, enVentana = false, cuerpoClassName, onGuard
   // fijo de la ventana. Cada vez que sale uno, se baja hasta que se ve entero sobre el pie, con 16 px de aire; en la
   // página de celular, sobre la barra de abajo (--a-bottom). Si ya se ve, no se mueve nada (`nearest`). Con varios
   // avisos a la vez, hasta el primero.
+  // En la ventana, hasta el último aviso (el de la casilla) mientras el primero no se salga por arriba: con la ventana a su
+  // tope (1024 × 768), el de la casilla quedaba a 6 px de «Guardar», con el pie encima; así queda a 16 del pie y a 28 del
+  // botón, el aire que trae cuando todo cabe.
   useEffect(() => {
     if ((!error?.field && faltan === 0) || !pie.current) return;
-    const aviso = pie.current.parentElement?.querySelector<HTMLElement>('form#tu-salud [role="alert"]');
+    const avisos = [...(pie.current.parentElement?.querySelectorAll<HTMLElement>('form#tu-salud [role="alert"]') ?? [])];
+    const aviso = avisos[0];
     if (!aviso) return;
-    if (enVentana) {
-      // Lo que tapa el pie, medido desde abajo de lo que se ve de la ventana (el pie va con `sticky`).
-      const ventana = pie.current.closest<HTMLElement>('[role="dialog"]');
-      const abajo = ventana ? ventana.getBoundingClientRect().top + ventana.clientTop + ventana.clientHeight : window.innerHeight;
-      aviso.style.scrollMarginBottom = `${Math.max(0, abajo - pie.current.getBoundingClientRect().top) + 16}px`;
-    } else {
-      aviso.style.scrollMarginBottom = 'calc(var(--a-bottom) + 16px)';
-    }
     const quieto = prefersReducedMotion();
+    const ventana = enVentana ? pie.current.closest<HTMLElement>('[role="dialog"]') : null;
+    if (ventana) {
+      // Lo que se ve de la ventana: de su orilla de arriba al pie, que va con `sticky` y tapa lo de abajo.
+      const arriba = ventana.getBoundingClientRect().top + ventana.clientTop + 16;
+      const abajo = pie.current.getBoundingClientRect().top - 16;
+      const falta = avisos[avisos.length - 1].getBoundingClientRect().bottom - abajo;
+      const cabe = aviso.getBoundingClientRect().top - arriba;
+      const baja = Math.min(falta, cabe);
+      if (baja > 0) ventana.scrollBy({ top: baja, behavior: quieto ? 'auto' : 'smooth' });
+      return;
+    }
+    aviso.style.scrollMarginBottom = 'calc(var(--a-bottom) + 16px)';
     aviso.scrollIntoView({ block: 'nearest', behavior: quieto ? 'auto' : 'smooth' });
   }, [error, faltan, enVentana]);
 

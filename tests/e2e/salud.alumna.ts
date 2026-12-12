@@ -266,3 +266,26 @@ test('sin la casilla, con el permiso ya dado: el error queda a la vista, sobre e
   expect(e.y).toBeGreaterThanOrEqual(arriba);
   if (esComputadora(page)) expect((await tuSalud.boundingBox())!.height).toBe(720);
 });
+
+// Comparación de la tanda 4 de la 4c (parte A, 3): a 1024 × 768 la ventana llega a su tope y, sin contestar nada, el aviso
+// de la casilla quedaba a 6 px de «Guardar», con el pie fijo encima. La ventana baja hasta él, sin que el primer aviso se
+// salga por arriba, y queda con el aire de cuando todo cabe (16 al pie y 12 del degradado: 28 al botón).
+test('a 1024 × 768, sin contestar nada: el aviso de la casilla queda a 28 px de «Guardar» y el primero a la vista', async ({ page }) => {
+  test.skip(!esComputadora(page), 'La ventana es de computadora');
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await alumnaLista(page, 'salud-1024');
+  await visit(page, '/cuenta/datos');
+  await page.getByRole('link', { name: 'Actualizar tu salud', exact: true }).click();
+  const tuSalud = page.getByRole('dialog', { name: 'Tu salud' });
+  await tuSalud.getByRole('button', { name: 'Borrar mis datos de salud' }).click();
+  await page.getByRole('dialog', { name: '¿Borrar tus datos de salud?' }).getByRole('button', { name: 'Sí, borrar' }).click();
+  await page.getByRole('link', { name: 'Llenarlo tu salud', exact: true }).click();
+  await expect(tuSalud.getByText(/^Borraste tus datos de salud el/)).toBeVisible();
+  const guardar = tuSalud.getByRole('button', { name: 'Guardar' });
+  await guardar.click();
+  const sinPermiso = tuSalud.getByRole('alert').filter({ hasText: 'Para guardar falta tu permiso. Márcalo y listo.' });
+  const primero = tuSalud.getByRole('alert').filter({ hasText: /^Elige No o Sí\.$/ }).first();
+  await expect(sinPermiso).toBeVisible();
+  await expect.poll(async () => aireEntre(sinPermiso, guardar)).toBeGreaterThanOrEqual(28);
+  expect((await primero.boundingBox())!.y).toBeGreaterThanOrEqual((await tuSalud.boundingBox())!.y);
+});
