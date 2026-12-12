@@ -4,6 +4,7 @@ import { ChevronRight, Plus } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { EYEBROW_CLASS } from '@/components/kit/page-head';
 import { avisarListo } from '@/components/panel/listo';
 import { Switch } from '@/components/ui/switch';
 import { CURVA_UI } from '@/lib/curva';
@@ -175,6 +176,11 @@ function Salon({ vista }: { vista: ReformersVista }) {
   const resumen = resumenSalon(vista);
   return (
     <section className={cn(TARJETA, 'flex flex-col gap-3.5 p-5 lg:p-6')} style={orden(1)}>
+      {/* De qué lado está cada cosa (.b3-sal-e con dos .d-et, p3-linea.js:163). El lector ya tiene el salón en su etiqueta. */}
+      <div aria-hidden className="flex justify-between">
+        <span className={EYEBROW_CLASS}>Entrada</span>
+        <span className={EYEBROW_CLASS}>Ventanal</span>
+      </div>
       <div role="img" aria-label={`El salón: ${resumen}`} className={cn('flex justify-center gap-3', vista.reformers.length > 8 && 'flex-wrap')}>
         <AnimatePresence initial={false}>
           {vista.reformers.map((r) => (
