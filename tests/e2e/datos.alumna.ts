@@ -82,6 +82,10 @@ test('Mis datos con una alumna propia: sus datos, su correo y cerrar en todos mi
     await page.getByRole('button', { name: 'Cambiar celular' }).click();
     const hoja = page.getByRole('dialog', { name: 'Tu celular' });
     await expect(hoja.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
+    // Le faltan números: el texto del dibujo de la 4c (`f-cel-*`, «Le faltan números»), bajo el campo.
+    await hoja.getByLabel('Celular', { exact: true }).fill('99831');
+    await hoja.getByRole('button', { name: 'Guardar' }).click();
+    await expect(hoja.getByLabel('Celular', { exact: true })).toHaveAccessibleDescription('A tu celular le faltan números: son 10.');
     await hoja.getByLabel('Celular', { exact: true }).fill('9983102244');
     await context.setOffline(true);
     await hoja.getByRole('button', { name: 'Guardar' }).click();

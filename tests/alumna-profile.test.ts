@@ -55,8 +55,13 @@ describe('guardar sus datos', () => {
     [{ ...DATOS, name: '  ' }, 'name', 'Escribe tu nombre.'],
     [{ ...DATOS, lastName: '' }, 'lastName', 'Escribe tu apellido.'],
     [{ ...DATOS, phone: '' }, 'phone', 'Escribe tu celular.'],
-    [{ ...DATOS, phone: '998 21' }, 'phone', 'Revisa tu celular: le faltan o le sobran números.'],
+    // De México le faltan números (el campo no deja escribir más de 10): lo dice como el dibujo de la 4c.
+    [{ ...DATOS, phone: '998 21' }, 'phone', 'A tu celular le faltan números: son 10.'],
+    [{ ...DATOS, phone: '+52 998 21' }, 'phone', 'A tu celular le faltan números: son 10.'],
+    // Lo demás (letras, de otro país con números de más o de menos) no tiene texto dibujado: sigue el de antes.
     [{ ...DATOS, phone: 'mi celular' }, 'phone', 'Revisa tu celular: le faltan o le sobran números.'],
+    [{ ...DATOS, phone: '+1 305 555 0100 1234' }, 'phone', 'Revisa tu celular: le faltan o le sobran números.'],
+    [{ ...DATOS, phone: '+1 305 555' }, 'phone', 'Revisa tu celular: le faltan o le sobran números.'],
     [{ ...DATOS, birthDate: '' }, 'birthDate', 'Escribe tu fecha de nacimiento.'],
     [{ ...DATOS, birthDate: '1995-02-30' }, 'birthDate', 'Revisa tu fecha de nacimiento.'],
     [{ ...DATOS, birthDate: '2026-11-26' }, 'birthDate', 'Revisa tu fecha de nacimiento.'],
