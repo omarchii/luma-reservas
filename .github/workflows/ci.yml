@@ -139,8 +139,13 @@ jobs:
             pruebas: '--project=computadora --grep "preparar|contenido\.spec\.ts (Equipo: lista y orden, con la dueña|Galería, con la dueña|Acomodar la foto, con la dueña|Ver como, con la dueña) "'
           - grupo: computadora formularios
             pruebas: '--project=computadora --grep "preparar|contenido\.spec\.ts (Descartar y Deshacer|con la coach|Usuarios, con la dueña|Ficha de una coach, con la dueña|Buscador, con la dueña|Barra de guardar, con la dueña) "'
+          # Clases (clases-*.spec.ts, también los que se agreguen con ese nombre) y Puestos, aparte del «resto»: con el
+          # lote 4 el «resto» llegó a 14-19 min y mandaba el reloj de toda la CI (medido el 2026-12-12: clases-* y
+          # puesto.spec ~7,4 min; lo demás del resto ~7). Al mover algo aquí, quitarlo también en el «resto».
+          - grupo: computadora clases y puestos
+            pruebas: '--project=computadora --grep "preparar| clases-[a-z0-9-]+\.spec\.ts | puesto\.spec\.ts "'
           - grupo: computadora resto
-            pruebas: '--project=computadora --grep-invert "publicar\.spec|accesibilidad\.spec|usuarios\.spec|contenido\.spec\.ts (Datos del estudio, con la dueña|Equipo, con la dueña|Equipo: lista y orden, con la dueña|Galería, con la dueña|Acomodar la foto, con la dueña|Ver como, con la dueña|Descartar y Deshacer|con la coach|Usuarios, con la dueña|Ficha de una coach, con la dueña|Buscador, con la dueña|Barra de guardar, con la dueña) "'
+            pruebas: '--project=computadora --grep-invert "publicar\.spec|accesibilidad\.spec|usuarios\.spec| clases-[a-z0-9-]+\.spec\.ts | puesto\.spec\.ts |contenido\.spec\.ts (Datos del estudio, con la dueña|Equipo, con la dueña|Equipo: lista y orden, con la dueña|Galería, con la dueña|Acomodar la foto, con la dueña|Ver como, con la dueña|Descartar y Deshacer|con la coach|Usuarios, con la dueña|Ficha de una coach, con la dueña|Buscador, con la dueña|Barra de guardar, con la dueña) "'
           - grupo: telefono accesibilidad
             pruebas: '--project=telefono --grep "preparar|accesibilidad\.spec"'
           - grupo: telefono publicar
