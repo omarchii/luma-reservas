@@ -189,9 +189,10 @@ test.describe('Entrar', () => {
     await expect(hoja.getByText('Paso 2 de 3 · Tu salud')).toBeVisible();
     const casilla = hoja.getByRole('checkbox', { name: /Acepto que LÜMA guarde/ });
     await expect(casilla).toHaveAccessibleDescription('Marca la casilla para guardar lo de tu salud.');
-    // I15: el aviso de la casilla va a 16 px de su renglón (el renglón es el padre de la casilla, que está oculta a la vista).
+    // El aviso de la casilla va a 10 px de su renglón, no a los 16 de I15 (`h-con-*` de la 4c: `.pv-q{gap:10px}`, sin
+    // margen; Tu salud de la cuenta sigue con 16). El renglón es el padre de la casilla, que está oculta a la vista.
     const renglon = casilla.locator('..');
-    expect(await aireEntre(renglon, sinPermiso)).toBe(16);
+    expect(await aireEntre(renglon, sinPermiso)).toBe(10);
     // C2 de la comparación del 2f: el renglón de la casilla mide 44 px como mínimo (`.casilla{min-height:44px}`).
     expect(Math.round((await renglon.boundingBox())!.height)).toBeGreaterThanOrEqual(44);
     // Con «Sí» en la lesión y el error, la hoja del celular sigue sin pasar de 85 % (620 de 717 en el dibujo).
