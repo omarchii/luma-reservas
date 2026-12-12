@@ -88,7 +88,8 @@ describe('el paquete vencido (respuesta 3 del 2026-12-09: las que no usó no reg
     // Solo días: va también `quedan` (0); sin él, el servidor compara con su saldo real y le dejaría las que no usó.
     expect(cambiosDelAjuste(vencida, dias)).toEqual({ quedan: 0, vence: '2026-12-24' });
     expect(cambiosDelAjuste(vencida, darUna(e))).toEqual({ quedan: 1 });
-    expect(botonAjustar(vencida, { ...dias, motivo: 'salud_viaje' })).toEqual({ texto: 'Dejarle 0 clases, hasta el 24 dic', listo: true });
+    // Para revivirlo hacen falta clases y días: mientras falte algo, el botón apagado dice qué falta (grupo F, 2026-12-12).
+    expect(botonAjustar(vencida, { ...dias, motivo: 'salud_viaje' }, HOY)).toEqual({ texto: 'Falta darle clases', listo: false });
     // El Ilimitado vencido no lleva cuenta: solo su fecha, también desde hoy.
     const libreVencido: PaqueteAjustable = { ...libre, expiresOn: '2026-12-05', vencido: true };
     expect(cambiosDelAjuste(libreVencido, masDias(estadoInicial(libreVencido), libreVencido, '3', HOY))).toEqual({ vence: '2026-12-12' });
@@ -132,17 +133,53 @@ describe('lo que se toca', () => {
   });
 });
 
+describe('lo apartado, grupo F (dibujo aprobado el 2026-12-12)', () => {
+  it('vencido: «Cambia algo primero», «Falta darle clases», «Falta darle días»; con las dos y el motivo, el resultado', () => {
+    const e = estadoInicial(vencida);
+    expect(botonAjustar(vencida, e, HOY)).toEqual({ texto: 'Cambia algo primero', listo: false });
+    const dias = masDias(e, vencida, '7', HOY);
+    expect(botonAjustar(vencida, dias, HOY)).toEqual({ texto: 'Falta darle clases', listo: false });
+    const clases = darUna(darUna(e));
+    expect(botonAjustar(vencida, clases, HOY)).toEqual({ texto: 'Falta darle días', listo: false });
+    expect(botonAjustar(vencida, { ...clases, motivo: 'cortesia' }, HOY)).toEqual({ texto: 'Falta darle días', listo: false });
+    // Una fecha del calendario que sigue antes de hoy: le siguen faltando días.
+    expect(botonAjustar(vencida, otraFecha(clases, '2026-12-08'), HOY)).toEqual({ texto: 'Falta darle días', listo: false });
+    // Hoy ya vale: vence al acabar el día.
+    expect(botonAjustar(vencida, { ...otraFecha(clases, HOY), motivo: 'otro' }, HOY)).toEqual({ texto: 'Dejarle 2 clases, hasta el 9 dic', listo: true });
+    const todo = { ...masDias(clases, vencida, '7', HOY), motivo: 'cortesia' as const };
+    expect(botonAjustar(vencida, todo, HOY)).toEqual({ texto: 'Dejarle 2 clases, hasta el 16 dic', listo: true });
+    expect(botonAjustar(vencida, { ...masDias(clases, vencida, '7', HOY), motivo: null }, HOY)).toEqual({ texto: 'Elige el motivo', listo: false });
+  });
+  it('vencido: la fecha dice «venció · sin cambio» y, con días, «vence · venció el 5 dic»; las clases, «tenía 0»', () => {
+    const e = estadoInicial(vencida);
+    expect(etiquetaVence(vencida, e)).toBe('venció · sin cambio');
+    expect(etiquetaVence(vencida, masDias(e, vencida, '7', HOY))).toBe('vence · venció el 5 dic');
+    expect(etiquetaClases(vencida, darUna(e))).toBe('clases · tenía 0');
+  });
+  it('el Ilimitado: solo la fecha y «Dejarlo hasta el …»', () => {
+    const e = estadoInicial(libre);
+    expect(botonAjustar(libre, e, HOY)).toEqual({ texto: 'Cambia algo primero', listo: false });
+    expect(botonAjustar(libre, masDias(e, libre, '7', HOY), HOY)).toEqual({ texto: 'Elige el motivo', listo: false });
+    expect(botonAjustar(libre, { ...masDias(e, libre, '7', HOY), motivo: 'salud_viaje' }, HOY)).toEqual({ texto: 'Dejarlo hasta el 7 ene', listo: true });
+    expect(entradaAjustar('st-1', libre, { ...masDias(e, libre, '7', HOY), motivo: 'salud_viaje' })).toEqual({ studentId: 'st-1', packageId: 'p-2', vence: '2027-01-07', motivo: 'salud_viaje' });
+    // Vencido, le faltan días mientras la fecha siga antes de hoy.
+    const libreVencido: PaqueteAjustable = { ...libre, expiresOn: '2026-12-05', vencido: true };
+    expect(botonAjustar(libreVencido, otraFecha(estadoInicial(libreVencido), '2026-12-07'), HOY)).toEqual({ texto: 'Falta darle días', listo: false });
+    expect(botonAjustar(libreVencido, { ...masDias(estadoInicial(libreVencido), libreVencido, '3', HOY), motivo: 'otro' }, HOY)).toEqual({ texto: 'Dejarlo hasta el 12 dic', listo: true });
+  });
+});
+
 describe('lo que dice', () => {
   it('el botón nombra el resultado, siempre con las clases y la fecha, como el dibujo (p2-linea.js:241)', () => {
     const e = estadoInicial(sofia);
-    expect(botonAjustar(sofia, e)).toEqual({ texto: 'Cambia algo primero', listo: false });
-    expect(botonAjustar(sofia, { ...e, motivo: 'otro' })).toEqual({ texto: 'Cambia algo primero', listo: false });
-    expect(botonAjustar(sofia, darUna(e))).toEqual({ texto: 'Elige el motivo', listo: false });
-    expect(botonAjustar(sofia, { ...masDias(darUna(e), sofia, '7', HOY), motivo: 'cortesia' })).toEqual({ texto: 'Dejarle 9 clases, hasta el 21 dic', listo: true });
+    expect(botonAjustar(sofia, e, HOY)).toEqual({ texto: 'Cambia algo primero', listo: false });
+    expect(botonAjustar(sofia, { ...e, motivo: 'otro' }, HOY)).toEqual({ texto: 'Cambia algo primero', listo: false });
+    expect(botonAjustar(sofia, darUna(e), HOY)).toEqual({ texto: 'Elige el motivo', listo: false });
+    expect(botonAjustar(sofia, { ...masDias(darUna(e), sofia, '7', HOY), motivo: 'cortesia' }, HOY)).toEqual({ texto: 'Dejarle 9 clases, hasta el 21 dic', listo: true });
     // Solo el número o solo la fecha: también las dos cosas (el dibujo: `'Dejarle ' + q + ' clases, hasta el ' + fc(v0 + di)`).
-    expect(botonAjustar(sofia, { ...darUna(e), motivo: 'otro' })).toEqual({ texto: 'Dejarle 9 clases, hasta el 14 dic', listo: true });
-    expect(botonAjustar(sofia, { ...masDias(e, sofia, '3', HOY), motivo: 'otro' })).toEqual({ texto: 'Dejarle 8 clases, hasta el 17 dic', listo: true });
-    expect(botonAjustar(sofia, { ...e, quedan: 1, motivo: 'otro' })).toEqual({ texto: 'Dejarle 1 clase, hasta el 14 dic', listo: true });
+    expect(botonAjustar(sofia, { ...darUna(e), motivo: 'otro' }, HOY)).toEqual({ texto: 'Dejarle 9 clases, hasta el 14 dic', listo: true });
+    expect(botonAjustar(sofia, { ...masDias(e, sofia, '3', HOY), motivo: 'otro' }, HOY)).toEqual({ texto: 'Dejarle 8 clases, hasta el 17 dic', listo: true });
+    expect(botonAjustar(sofia, { ...e, quedan: 1, motivo: 'otro' }, HOY)).toEqual({ texto: 'Dejarle 1 clase, hasta el 14 dic', listo: true });
   });
   it('las etiquetas de los números (p2-linea.js:242-243)', () => {
     const e = estadoInicial(sofia);

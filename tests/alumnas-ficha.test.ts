@@ -76,11 +76,11 @@ describe('las acciones de la ficha', () => {
     expect(accionesDeFicha({ puede: p, paquete: null, porEmpezar: [empieza] })[0]?.packageId).toBe('luego');
     expect(accionesDeFicha({ puede: p, paquete: null, porEmpezar: [] })).toEqual([]);
   });
-  it('con un Ilimitado no sale Ajustar hasta que Fable lo dibuje (decidido por el usuario, 2026-12-12)', () => {
+  it('con un Ilimitado también sale Ajustar (solo su fecha: dibujo de lo apartado, grupo F, aprobado el 2026-12-12)', () => {
     const p = { ...PUEDE_NADA, ajustar: true };
-    expect(accionesDeFicha({ puede: p, paquete: paquete({ classes: null, quedan: null }), porEmpezar: [] })).toEqual([]);
+    expect(accionesDeFicha({ puede: p, paquete: paquete({ id: 'ili', classes: null, quedan: null }), porEmpezar: [] })).toEqual([{ clave: 'ajustar', texto: 'Ajustar', packageId: 'ili' }]);
     const ilimitado = { id: 'luego', name: 'Ilimitado', classes: null, startsOn: '2026-12-20', expiresOn: '2027-01-20', quedan: null };
-    expect(accionesDeFicha({ puede: p, paquete: null, porEmpezar: [ilimitado] })).toEqual([]);
+    expect(accionesDeFicha({ puede: p, paquete: null, porEmpezar: [ilimitado] })).toEqual([{ clave: 'ajustar', texto: 'Ajustar', packageId: 'luego' }]);
   });
 });
 

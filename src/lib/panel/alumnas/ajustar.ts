@@ -118,26 +118,35 @@ const clases = (n: number) => `${n} ${n === 1 ? 'clase' : 'clases'}`;
 /**
  * El botón nombra el resultado (ELECCIONES-P2, «Lo que decidió Claude…»): con cualquier cambio, las clases que le quedan y
  * hasta cuándo, como el dibujo (`'Dejarle ' + q + ' clases, hasta el ' + fc(v0 + di)`, p2-linea.js:241), también si solo
- * cambió una de las dos. El Ilimitado no tiene dibujo (la hoja no se abre con él: apartado); su texto es la propuesta del
- * plan y no se enseña.
+ * cambió una de las dos. Lo apartado, grupo F (aprobado el 2026-12-12): el Ilimitado, «Dejarlo hasta el 8 ene» (`f-ilim`);
+ * vencido, para revivirlo hacen falta clases y días, y mientras falte algo el botón apagado dice qué falta («Falta darle
+ * clases», «Falta darle días», `f-vencido`). `hoy`: el día del estudio (vence hoy ya vale: `vencido` es antes de hoy).
  */
-export function botonAjustar(p: PaqueteAjustable, e: EstadoAjuste): { texto: string; listo: boolean } {
+export function botonAjustar(p: PaqueteAjustable, e: EstadoAjuste, hoy: string): { texto: string; listo: boolean } {
   const c = cambiosDelAjuste(p, e);
   if (c.quedan === undefined && c.vence === undefined) return { texto: 'Cambia algo primero', listo: false };
+  const sinCuenta = p.ilimitado || e.quedan === null;
+  if (p.vencido && !sinCuenta && e.quedan === 0) return { texto: 'Falta darle clases', listo: false };
+  if (p.vencido && e.vence < hoy) return { texto: 'Falta darle días', listo: false };
   if (!e.motivo) return { texto: 'Elige el motivo', listo: false };
-  if (p.ilimitado || e.quedan === null) return { texto: `Que venza el ${dayMonth(e.vence)}`, listo: true };
-  return { texto: `Dejarle ${clases(e.quedan)}, hasta el ${dayMonth(e.vence)}`, listo: true };
+  if (sinCuenta) return { texto: `Dejarlo hasta el ${dayMonth(e.vence)}`, listo: true };
+  return { texto: `Dejarle ${clases(e.quedan ?? 0)}, hasta el ${dayMonth(e.vence)}`, listo: true };
 }
 
-/** «clases · sin cambio» / «clases · tenía 8» y «vence · sin cambio» / «vence · era el 14 dic» (p2-linea.js:242-243). */
+/**
+ * «clases · sin cambio» / «clases · tenía 8» y «vence · sin cambio» / «vence · era el 14 dic» (p2-linea.js:242-243). Vencido
+ * (grupo F, `f-vencido`): «venció · sin cambio» y, con otra fecha, «vence · venció el 8 dic». Lo de las clases del vencido
+ * («clases · se le vencieron 4») pide un dato que la ficha no manda (las que no usó): se queda «sin cambio» (apartado).
+ */
 export const etiquetaClases = (p: PaqueteAjustable, e: EstadoAjuste) => (e.quedan === p.quedan ? 'clases · sin cambio' : `clases · tenía ${p.quedan}`);
-export const etiquetaVence = (p: PaqueteAjustable, e: EstadoAjuste) => (e.vence === p.expiresOn ? 'vence · sin cambio' : `vence · era el ${dayMonth(p.expiresOn)}`);
+export const etiquetaVence = (p: PaqueteAjustable, e: EstadoAjuste) =>
+  e.vence === p.expiresOn ? (p.vencido ? 'venció · sin cambio' : 'vence · sin cambio') : `vence · ${p.vencido ? 'venció' : 'era'} el ${dayMonth(p.expiresOn)}`;
 
 /**
  * «Listo. Sofía tiene 9 clases, hasta el 21 dic.» (p2-linea.js:240): lo del paquete ajustado, como lo dijo el botón. Las
  * clases son las que se mandaron (el número final de ese paquete) o, si solo cambió la fecha, las que tenía; `vence`, la
- * del servidor (la de ese paquete). No usa el `quedan` del servidor: suma todos sus paquetes. El Ilimitado: propuesta del
- * plan, sin dibujo (no se enseña).
+ * del servidor (la de ese paquete). No usa el `quedan` del servidor: suma todos sus paquetes. El Ilimitado: el texto del
+ * plan; el dibujo de lo apartado (grupo F) trae su hoja pero no su «Listo» (por confirmar con el usuario).
  */
 export function textoAjustado(nombre: string, p: PaqueteAjustable, enviado: { quedan?: number; vence?: string }, vence: string): string {
   if (p.ilimitado) return `Listo. El paquete de ${nombre} vence el ${dayMonth(vence)}.`;

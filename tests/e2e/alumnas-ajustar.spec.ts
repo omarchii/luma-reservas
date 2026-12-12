@@ -102,10 +102,55 @@ test.describe('Gerencia', () => {
     await expect(hoja).toBeHidden();
   });
 
-  test('el Ilimitado no tiene dibujo: sin «Ajustar» (decidido por el usuario, 2026-12-12)', async ({ page }) => {
-    await visit(page, `/panel/alumnas?alumna=${datosAlumnas().ilimitado.studentId}`);
-    await expect(ficha(page).getByRole('button', { name: 'Vender paquete', exact: true })).toBeVisible();
-    await expect(ficha(page).getByRole('button', { name: 'Ajustar', exact: true })).toHaveCount(0);
+  // Lo apartado de Alumnas, grupo F (dibujo aprobado el 2026-12-12). Solo miran: no guardan.
+  test('el Ilimitado: «Ajustar» sale y la hoja trae solo la fecha', async ({ page }) => {
+    const hoja = await abrir(page, datosAlumnas().ilimitado.studentId);
+    await expect(hoja.getByRole('button', { name: 'Quitarle una clase' })).toHaveCount(0);
+    await expect(hoja.getByText(/^clases · /)).toHaveCount(0);
+    await expect(hoja.getByText('vence · sin cambio')).toBeVisible();
+    await expect(hoja.getByRole('button', { name: 'Cambia algo primero' })).toBeDisabled();
+    await hoja.getByRole('radio', { name: '+7' }).click();
+    await expect(hoja.getByText(/^vence · era el /)).toBeVisible();
+    await hoja.getByRole('radio', { name: 'Salud o viaje' }).click();
+    await expect(hoja.getByRole('button', { name: /^Dejarlo hasta el \d+ [a-z]+$/ })).toBeEnabled();
+    await hoja.getByRole('button', { name: 'No, dejarlo así' }).click();
+    await expect(hoja).toBeHidden();
+  });
+
+  test('un paquete vencido: el botón apagado dice qué falta', async ({ page }) => {
+    const hoja = await abrir(page, datosAlumnas().devolverVencido.studentId);
+    await expect(hoja.getByText('venció · sin cambio')).toBeVisible();
+    await expect(hoja.getByRole('button', { name: 'Cambia algo primero' })).toBeDisabled();
+    await hoja.getByRole('radio', { name: '+7' }).click();
+    await expect(hoja.getByText(/^vence · venció el /)).toBeVisible();
+    await expect(hoja.getByRole('button', { name: 'Falta darle clases' })).toBeDisabled();
+    await hoja.getByRole('button', { name: 'Darle una clase más' }).click();
+    await hoja.getByRole('button', { name: 'Darle una clase más' }).click();
+    await expect(hoja.getByText('clases · tenía 0')).toBeVisible();
+    await expect(hoja.getByRole('button', { name: 'Elige el motivo' })).toBeDisabled();
+    await hoja.getByRole('radio', { name: 'Cortesía' }).click();
+    await expect(hoja.getByRole('button', { name: /^Dejarle 2 clases, hasta el / })).toBeEnabled();
+    // Solo clases, sin días: le faltan días (se vuelve a abrir en blanco).
+    const otra = await abrir(page, datosAlumnas().devolverVencido.studentId);
+    await otra.getByRole('button', { name: 'Darle una clase más' }).click();
+    await expect(otra.getByRole('button', { name: 'Falta darle días' })).toBeDisabled();
+  });
+
+  test('si el calendario no abre, el campo toma el lugar de la fecha grande', async ({ page }) => {
+    const d = datosAlumnas().ajustar;
+    await page.addInitScript(() => {
+      HTMLInputElement.prototype.showPicker = () => {
+        throw new DOMException('Sin calendario', 'NotAllowedError');
+      };
+    });
+    const hoja = await abrir(page, d.studentId);
+    await hoja.getByRole('button', { name: /^Vence el .+\. Elegir otra fecha$/ }).click();
+    const campo = hoja.getByLabel('Cuándo vence');
+    await expect(campo).toBeVisible();
+    await expect(campo).toBeFocused();
+    await expect(hoja.getByRole('button', { name: /^Vence el .+\. Elegir otra fecha$/ })).toHaveCount(0);
+    await campo.fill(diaAntes(d.claseReservada));
+    await expect(hoja.getByText(/^vence · era el /)).toBeVisible();
   });
 });
 

@@ -1,15 +1,16 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, useTransition, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, useTransition, type ChangeEvent, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { motion, useReducedMotion } from 'motion/react';
-import { Clock, Minus, Pencil, Plus, Ticket } from 'lucide-react';
+import { Calendar, Clock, Minus, Pencil, Plus, Ticket } from 'lucide-react';
 import { EYEBROW_CLASS } from '@/components/kit/page-head';
 import { Pista } from '@/components/kit/pista';
 import { PISTA_A_LO_ANCHO } from '@/components/kit/pista-estilos';
 import { BotonesHoja, HojaD33 } from '@/components/panel/hoja-d33';
 import { avisarListo } from '@/components/panel/listo';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { describedBy } from '@/lib/aria-campo';
 import { dayMonth, studioDate } from '@/lib/booking/time';
 import { CURVA_UI } from '@/lib/curva';
@@ -50,17 +51,30 @@ const NUMERO = 'font-heading text-[1.75rem] leading-[1.1] font-normal whitespace
 const PASO =
   'grid size-11 shrink-0 place-items-center rounded-full bg-surface text-ink shadow-[inset_0_0_0_1px_var(--line-2)] outline-none focus-visible:ring-2 focus-visible:ring-(--em) disabled:opacity-35 motion-safe:transition-[scale] motion-safe:active:scale-95 [&>svg]:size-[1.375rem] [&>svg]:stroke-[1.8]';
 
-/** El campo de fecha cuando el navegador no abre su calendario (sin dibujo: el campo de la línea, 44 de alto, borde `--ln2`). */
-const CAMPO_FECHA = 'h-11 rounded-full bg-surface px-3 text-[0.9375rem] shadow-[inset_0_0_0_1px_var(--line-2)] outline-none focus-visible:ring-2 focus-visible:ring-(--em)';
+/**
+ * El campo de fecha cuando el navegador no abre su calendario (grupo F, `f-campo`, aprobado el 2026-12-12): toma el lugar de
+ * la fecha grande, dentro de su caja, con la ropa de los demás campos (`Input`). `.num .fecha` (linea.css:98-99): a lo ancho,
+ * 48 de alto, 4 arriba y 2 abajo, 0 12, letra de 16, y el calendario de 16 en tierra a la derecha. La flecha del navegador
+ * queda encima del ícono, transparente: si el navegador sí la abre, se abre ahí.
+ */
+const CAMPO_FECHA =
+  'mt-1 mb-0.5 h-12 px-3 pr-9 text-base [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:right-3 [&::-webkit-calendar-picker-indicator]:top-1/2 [&::-webkit-calendar-picker-indicator]:-translate-y-1/2 [&::-webkit-calendar-picker-indicator]:size-4 [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-0';
+/** La caja con el error de su campo: una línea de 1.5 en tierra en lugar de la sombra (`.num.mal`, linea.css:146; grupo F, `f-fecha`). */
+const CAJA_MAL = 'shadow-[inset_0_0_0_1.5px_var(--em)]';
 
 /**
  * Una caja de número grande con su control debajo (`b1-num` en `b1-nums b2-aj`, p1-linea.css:38-41 y p2-linea.css:188),
  * con las clases de `NumeroGrande` (A1): padding 14 10, radio 20, blanca con sombra de tarjeta, gap 4, el ícono en tierra
  * de 22 y la etiqueta de 13 a 75 %. El control, 8 más abajo (`b2-st`, `b2-di`: margin-top 8).
  */
-function Caja({ icono, valor, etiqueta, children }: { icono: ReactNode; valor: ReactNode; etiqueta: string; children: ReactNode }) {
+function Caja({ icono, valor, etiqueta, mal = false, children }: { icono: ReactNode; valor: ReactNode; etiqueta: string; mal?: boolean; children: ReactNode }) {
   return (
-    <div className="flex min-w-0 flex-col items-center gap-1 rounded-[1.25rem] bg-surface px-2.5 py-3.5 text-center shadow-card [&>svg]:size-[1.375rem] [&>svg]:stroke-[1.8] [&>svg]:text-em">
+    <div
+      className={cn(
+        'flex min-w-0 flex-col items-center gap-1 rounded-[1.25rem] bg-surface px-2.5 py-3.5 text-center [&>svg]:size-[1.375rem] [&>svg]:stroke-[1.8] [&>svg]:text-em',
+        mal ? CAJA_MAL : 'shadow-card',
+      )}
+    >
       {icono}
       {valor}
       <span className="text-[0.8125rem] leading-[1.3] text-muted-ink">{etiqueta}</span>
@@ -116,9 +130,9 @@ export function HojaAjustar({ hoja, open, onOpenChange }: PropsDeHoja<'ajustar'>
   }, [sinCalendario]);
   const idPorQue = useId();
   const idError = useId();
-  // Sin cara dibujada: sin permiso, en fila o que ya no está (la ficha cambió entre leerla y tocar) y el Ilimitado (el
-  // dibujo solo trae un paquete con clases: apartado para Fable). La hoja no se abre y la ficha se vuelve a leer.
-  const sinCara = !que || !alumna || !estado || que.tipo === 'no' || que.p.ilimitado;
+  // Sin cara dibujada: sin permiso, en fila o que ya no está (la ficha cambió entre leerla y tocar). La hoja no se abre y la
+  // ficha se vuelve a leer. El Ilimitado sí (solo su fecha: grupo F, `f-ilim`, aprobado el 2026-12-12).
+  const sinCara = !que || !alumna || !estado || que.tipo === 'no';
   // `onOpenChange` llega nuevo en cada render y la hoja sigue montada (cerrada) después: se lee de un ref y el efecto corre
   // una sola vez, para no volver a leer la ficha sin fin.
   const alCambiar = useRef(onOpenChange);
@@ -132,7 +146,7 @@ export function HojaAjustar({ hoja, open, onOpenChange }: PropsDeHoja<'ajustar'>
     router.refresh();
     alCambiar.current(false);
   }, [sinCara, router]);
-  if (!que || !alumna || !estado || que.tipo === 'no' || que.p.ilimitado) return null;
+  if (!que || !alumna || !estado || que.tipo === 'no') return null;
   const p = que.p;
   /**
    * Cerrar, por cualquier camino (el botón, Esc, afuera o bajándola). Si un envío se quedó sin respuesta, pudo haberse
@@ -148,7 +162,7 @@ export function HojaAjustar({ hoja, open, onOpenChange }: PropsDeHoja<'ajustar'>
     setEstado(e);
     setError(null);
   };
-  const boton = botonAjustar(p, estado);
+  const boton = botonAjustar(p, estado, hoy);
   const guardar = () => {
     if (guardando) return;
     const local = revisarAjuste(p, estado);
@@ -198,6 +212,15 @@ export function HojaAjustar({ hoja, open, onOpenChange }: PropsDeHoja<'ajustar'>
   };
   const enQuedan = error?.field === 'quedan';
   const enVence = error?.field === 'vence';
+  /** Lo común al campo de fecha, escondido o a la vista (`f-campo`). */
+  const campoFecha = {
+    'aria-label': 'Cuándo vence',
+    'aria-invalid': enVence || undefined,
+    'aria-describedby': describedBy(enVence && idError),
+    min: p.startsOn,
+    value: estado.vence,
+    onChange: (ev: ChangeEvent<HTMLInputElement>) => ev.target.value && cambiar(otraFecha(estado, ev.target.value)),
+  };
 
   return (
     <HojaD33
@@ -222,57 +245,59 @@ export function HojaAjustar({ hoja, open, onOpenChange }: PropsDeHoja<'ajustar'>
         />
       }
     >
-      {/* Dos columnas también en celular: el dibujo usa `b1-nums b2-aj` sin `b1-nf` (p2-linea.js:242). */}
-      <div className="grid grid-cols-2 gap-2">
-        <Caja icono={<Ticket aria-hidden />} valor={<Cuenta valor={estado.quedan ?? 0} />} etiqueta={etiquetaClases(p, estado)}>
-          <button
-            type="button"
-            className={PASO}
-            aria-label="Quitarle una clase"
-            aria-describedby={describedBy(enQuedan && idError)}
-            disabled={(estado.quedan ?? 0) <= 0 || guardando}
-            onClick={() => cambiar(quitarUna(estado))}
-          >
-            <Minus aria-hidden />
-          </button>
-          <button
-            type="button"
-            className={PASO}
-            aria-label="Darle una clase más"
-            aria-describedby={describedBy(enQuedan && idError)}
-            disabled={(estado.quedan ?? 0) >= QUEDAN_TOPE || guardando}
-            onClick={() => cambiar(darUna(estado))}
-          >
-            <Plus aria-hidden />
-          </button>
-        </Caja>
+      {/* Dos columnas también en celular: el dibujo usa `b1-nums b2-aj` sin `b1-nf` (p2-linea.js:242). El Ilimitado, solo la
+          fecha, a lo ancho (`.nums` en columnas automáticas; grupo F, punto 10: la caja de clases no sale). */}
+      <div className={cn('grid gap-2', p.ilimitado ? 'grid-cols-1' : 'grid-cols-2')}>
+        {p.ilimitado ? null : (
+          <Caja icono={<Ticket aria-hidden />} valor={<Cuenta valor={estado.quedan ?? 0} />} etiqueta={etiquetaClases(p, estado)}>
+            <button
+              type="button"
+              className={PASO}
+              aria-label="Quitarle una clase"
+              aria-describedby={describedBy(enQuedan && idError)}
+              disabled={(estado.quedan ?? 0) <= 0 || guardando}
+              onClick={() => cambiar(quitarUna(estado))}
+            >
+              <Minus aria-hidden />
+            </button>
+            <button
+              type="button"
+              className={PASO}
+              aria-label="Darle una clase más"
+              aria-describedby={describedBy(enQuedan && idError)}
+              disabled={(estado.quedan ?? 0) >= QUEDAN_TOPE || guardando}
+              onClick={() => cambiar(darUna(estado))}
+            >
+              <Plus aria-hidden />
+            </button>
+          </Caja>
+        )}
         <Caja
           icono={<Clock aria-hidden />}
+          // Con el error de la fecha, la caja se marca en tierra (grupo F, punto 9); el botón sigue activo.
+          mal={enVence}
           valor={
-            // El campo escondido va junto al botón, dentro de un padre `relative`: el calendario del sistema se abre ahí.
-            <span className="relative flex flex-col items-center gap-1">
-              <button
-                type="button"
-                className={cn(NUMERO, 'rounded-md outline-none focus-visible:ring-2 focus-visible:ring-(--em)')}
-                aria-label={`Vence el ${dayMonth(estado.vence)}. Elegir otra fecha`}
-                aria-describedby={describedBy(enVence && idError)}
-                onClick={abrirCalendario}
-                disabled={guardando}
-              >
-                {dayMonth(estado.vence)}
-              </button>
-              <input
-                ref={fecha}
-                type="date"
-                className={sinCalendario ? CAMPO_FECHA : 'sr-only'}
-                tabIndex={sinCalendario ? undefined : -1}
-                aria-label="Cuándo vence"
-                aria-invalid={enVence || undefined}
-                aria-describedby={describedBy(enVence && idError)}
-                min={p.startsOn}
-                value={estado.vence}
-                onChange={(ev) => ev.target.value && cambiar(otraFecha(estado, ev.target.value))}
-              />
+            // El campo escondido va junto al botón, dentro de un padre `relative`: el calendario del sistema se abre ahí. Si
+            // no abre, el campo toma el lugar de la fecha grande (`f-campo`).
+            <span className={cn('relative flex flex-col items-center gap-1', sinCalendario && 'self-stretch')}>
+              {sinCalendario ? null : (
+                <button
+                  type="button"
+                  className={cn(NUMERO, 'rounded-md outline-none focus-visible:ring-2 focus-visible:ring-(--em)')}
+                  aria-label={`Vence el ${dayMonth(estado.vence)}. Elegir otra fecha`}
+                  aria-describedby={describedBy(enVence && idError)}
+                  onClick={abrirCalendario}
+                  disabled={guardando}
+                >
+                  {dayMonth(estado.vence)}
+                </button>
+              )}
+              {sinCalendario ? (
+                <Input ref={fecha} type="date" className={CAMPO_FECHA} {...campoFecha} disabled={guardando} />
+              ) : (
+                <input ref={fecha} type="date" className="sr-only" tabIndex={-1} {...campoFecha} />
+              )}
+              {sinCalendario ? <Calendar aria-hidden className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 stroke-[1.8] text-em" /> : null}
             </span>
           }
           etiqueta={etiquetaVence(p, estado)}
