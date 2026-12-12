@@ -231,7 +231,7 @@ function Renglon({
       </span>
       {valor ? (
         // b3-pv (p3-linea.css:256-261): debajo del título en 15/500 secundaria; con la tarjeta de 500 o más, a la derecha en 15/600 carbón.
-        <strong className="relative col-start-1 row-start-2 text-[0.9375rem] font-medium whitespace-nowrap text-muted-ink @min-[31.25rem]:font-semibold @min-[31.25rem]:text-ink">
+        <strong className="relative col-start-1 row-start-2 text-[0.9375rem] leading-[1.4] font-medium whitespace-nowrap text-muted-ink @min-[31.25rem]:font-semibold @min-[31.25rem]:text-ink">
           {valor}
         </strong>
       ) : null}
