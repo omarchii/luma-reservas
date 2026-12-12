@@ -293,6 +293,7 @@ describe('guardar una llegada: la hora, la venta pendiente por persona y cada re
   const L_ANA = llaveLlegada('k1', { studentId: 'ana' });
   const L_BEA = llaveLlegada('k1', { studentId: 'bea' });
   const L_NUEVA = llaveLlegada('k1', { phone: MARISOL.phone });
+  const L_NUEVA_OTRO = llaveLlegada('k1', { phone: '998 111 2233' });
   const V1 = '00000000-0000-4000-8000-0000000000c1';
   const apL = () => {
     let n = 1;
@@ -303,7 +304,7 @@ describe('guardar una llegada: la hora, la venta pendiente por persona y cada re
   type Mando = { classId: string; reformerId: string; alumna: unknown; paquete?: { ventaId: string }; llegada: boolean };
   const mandado = (f: { mock: { calls: unknown[][] } }, i = 0) => f.mock.calls[i][0] as Mando;
   afterEach(() => {
-    for (const l of [L_ANA, L_BEA, L_NUEVA]) soltarPendiente(l);
+    for (const l of [L_ANA, L_BEA, L_NUEVA, L_NUEVA_OTRO]) soltarPendiente(l);
     recibida.mockClear();
   });
 
@@ -342,6 +343,32 @@ describe('guardar una llegada: la hora, la venta pendiente por persona y cada re
       expect(r?.vuelta).toEqual({ tipo: 'bien', data: { reformerNumber: 4 } });
       expect(pendienteDe(L_ANA)).toBeNull();
     }
+  });
+  it('«ya empezó» y el segundo envío (`llegada: true`, mismo `ventaId`) se queda sin red: sigue pendiente y la siguiente apertura manda el mismo `ventaId`', async () => {
+    const mandar = vi.fn(async (x: { llegada: boolean }) => {
+      if (x.llegada) throw new TypeError('Failed to fetch');
+      return { ok: false as const, message: 'Esta clase ya empezó.' };
+    });
+    const r = await guardarLlegada({ clase: abierta, reformerId: 'rf4', quien: ANA }, apL(), conDoce, mandar, antes);
+    expect(mandar).toHaveBeenCalledTimes(2);
+    expect(mandado(mandar, 1)).toMatchObject({ llegada: true, paquete: { ventaId: V1 } });
+    expect(r?.vuelta).toEqual({ tipo: 'sin-respuesta' });
+    expect(pendienteDe(L_ANA)).toEqual({ ventaId: V1 });
+    const otra = nuevaApertura({ ventaId: 'v-otra' }, () => ({ ventaId: 'x' }));
+    await guardarLlegada({ clase: abierta, reformerId: 'rf4', quien: ANA }, otra, conDoce, recibida, despues);
+    expect(mandado(recibida).paquete?.ventaId).toBe(V1);
+    expect(pendienteDe(L_ANA)).toBeNull();
+  });
+  it('ese mismo reintento sin paquete (la que ya tiene clases): sin `ventaId` y nada pendiente', async () => {
+    const mandar = vi.fn(async (x: { llegada: boolean }) => {
+      if (x.llegada) throw new TypeError('Failed to fetch');
+      return { ok: false as const, message: 'Esta clase ya empezó.' };
+    });
+    const r = await guardarLlegada({ clase: abierta, reformerId: 'rf4', quien: ANA }, apL(), null, mandar, antes);
+    expect(mandar).toHaveBeenCalledTimes(2);
+    expect(mandado(mandar, 1)).toEqual({ classId: 'k1', reformerId: 'rf4', alumna: { tipo: 'existe', studentId: 'ana' }, llegada: true });
+    expect(r?.vuelta).toEqual({ tipo: 'sin-respuesta' });
+    expect(pendienteDe(L_ANA)).toBeNull();
   });
   it('con `llegada: true` ya mandada, un «ya empezó» no se vuelve a mandar', async () => {
     const mandar = vi.fn(async () => ({ ok: false as const, message: 'Esta clase ya empezó.' }));
@@ -389,13 +416,24 @@ describe('guardar una llegada: la hora, la venta pendiente por persona y cada re
     await guardarLlegada({ clase: abierta, reformerId: 'rf4', quien: ANA }, a, conDoce, recibida, despues);
     expect(mandado(recibida).paquete?.ventaId).toBe(V1);
   });
-  it('si la otra queda (bien o ya había quedado), se sueltan también las pendientes de esta apertura', async () => {
+  it('si Bea queda (bien o ya había quedado), la venta en duda de Ana (otra alumna que ya existe) sigue pendiente', async () => {
     for (const vuelta of [recibida, vi.fn(async () => ({ ok: false as const, message: VENTA_REPETIDA }))]) {
       const a = apL();
       await guardarLlegada({ clase: abierta, reformerId: 'rf4', quien: ANA }, a, conDoce, sinRed, despues);
       await guardarLlegada({ clase: abierta, reformerId: 'rf4', quien: BEA }, a, conDoce, vuelta, despues);
-      expect(pendienteDe(L_ANA)).toBeNull();
+      expect(pendienteDe(L_ANA)).toEqual({ ventaId: V1 });
       expect(pendienteDe(L_BEA)).toBeNull();
+      soltarPendiente(L_ANA);
+    }
+  });
+  it('si la siguiente queda, se suelta la de una alumna nueva en duda de esta apertura (el celular corregido es la misma persona)', async () => {
+    for (const vuelta of [recibida, vi.fn(async () => ({ ok: false as const, message: VENTA_REPETIDA }))]) {
+      const a = apL();
+      await guardarLlegada({ clase: abierta, reformerId: 'rf4', quien: { tipo: 'nueva', datos: { ...MARISOL, phone: '998 111 2233' } } }, a, conDoce, sinRed, despues);
+      expect(pendienteDe(L_NUEVA_OTRO)).toEqual({ ventaId: V1 });
+      await guardarLlegada({ clase: abierta, reformerId: 'rf4', quien: NUEVA }, a, conDoce, vuelta, despues);
+      expect(pendienteDe(L_NUEVA_OTRO)).toBeNull();
+      expect(pendienteDe(L_NUEVA)).toBeNull();
     }
   });
   it('la pendiente de otra apertura no se toca', async () => {

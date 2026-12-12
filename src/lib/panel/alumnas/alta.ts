@@ -148,11 +148,18 @@ function idsDeLaLlave<T extends Pendiente>(a: Apertura<T>, llave: string): T {
 /**
  * Tras un alta que quedó (bien o «ya había quedado»), se sueltan las pendientes de las otras llaves de esta apertura que
  * siguen con los ids que esta apertura les mandó: la de un primer celular no se queda tras el «bien» con otro. Si aquella sí
- * quedó, el correo (único) frena una segunda alta igual. La pendiente de otra apertura (otros ids) no se toca.
+ * quedó, el correo (único) frena una segunda alta igual. La pendiente de otra apertura (otros ids) no se toca. `cuales`
+ * escoge qué llaves se pueden soltar (todas en el alta; en la llegada, solo las de una alumna nueva: `esDeNueva`).
  */
-function soltarLasDeLaApertura<T extends Pendiente>(a: Apertura<T>) {
-  for (const [llave, ids] of a.usados) if (pendienteDe(llave)?.ventaId === ids.ventaId) soltarPendiente(llave);
+function soltarLasDeLaApertura<T extends Pendiente>(a: Apertura<T>, cuales: (llave: string) => boolean = () => true) {
+  for (const [llave, ids] of a.usados) if (cuales(llave) && pendienteDe(llave)?.ventaId === ids.ventaId) soltarPendiente(llave);
 }
+/**
+ * La llave es de una alumna nueva (su huella es el celular, `nueva:`). En la llegada, solo esas se sueltan cuando otra
+ * persona queda: la nueva con el celular corregido es la misma persona (el correo frena una segunda alta igual); la venta en
+ * duda de una alumna que ya existe es de OTRA persona y se queda pendiente (revisión de la tarea 13).
+ */
+const esDeNueva = (llave: string) => llave.split(':')[2] === 'nueva';
 
 /** La muestra que se apagó (`sinLaMuestra`) se olvida si cambia el celular (otra llave): otro celular puede tomarla. */
 export const sigueSinMuestra = (sin: boolean, antes: DatosEscritos, ahora: DatosEscritos) => sin && llaveAlta(antes.phone) === llaveAlta(ahora.phone);
@@ -239,7 +246,7 @@ export async function guardarLlegada<T>(
   };
   if (ids) {
     const vuelta = await guardarVenta<T>(llave, ids, enviar);
-    if (vuelta.tipo === 'bien' || vuelta.tipo === 'ya-quedo') soltarLasDeLaApertura(apertura);
+    if (vuelta.tipo === 'bien' || vuelta.tipo === 'ya-quedo') soltarLasDeLaApertura(apertura, esDeNueva);
     return { vuelta, campo };
   }
   // Sin paquete: sin `ventaId`, nada pendiente.
