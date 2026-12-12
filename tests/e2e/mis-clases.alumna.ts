@@ -206,10 +206,18 @@ for (const [proyecto, ancho] of ANCHOS) {
       // 1.13 de Fable (tanda 3): con el texto corto a 390, la tarjeta mide lo que la del dibujo (`e-av-mis-390-palomita`):
       // 195.4 (14 + 20 de la palomita + 10 + 135.4 del texto + 16). En las fotos se ve 2 px más ancha porque el dibujo la
       // centra con `translate` (orillas a medio píxel) y la app con el renglón (orillas en píxel entero).
+      // Se mide lo que fija el dibujo (los 60 de relleno, palomita y hueco, más el texto medido ahí mismo) y no el número
+      // suelto: el texto mide 135.4 en Windows (195) y 147 en el Chromium de Linux de CI y la Red (207), que pone cada letra
+      // en píxel entero (como «Cerrar sesión» en cuenta.alumna.ts).
       // Su paquete es de 12 (no Ilimitado): en celular, siempre el corto.
       if (!esComputadora(page)) {
         await expect(aviso).toHaveText('Cancelaste tu clase.\nRegresó a tu paquete.', { useInnerText: true });
-        expect((await lugarDelAviso(page)).ancho).toBe(195);
+        const { ancho } = await lugarDelAviso(page);
+        const texto = await aviso.evaluate((a) => Math.max(...[...a.querySelectorAll(':scope > span i')].filter((i) => i.checkVisibility()).map((i) => i.getBoundingClientRect().width)));
+        expect(ancho, `14 + 20 de la palomita + 10 + ${texto} del texto + 16`).toBe(Math.round(14 + 20 + 10 + texto + 16));
+        await expect(aviso).toHaveCSS('padding', '10px 16px 10px 14px');
+        await expect(aviso).toHaveCSS('column-gap', '10px');
+        expect((await aviso.locator('svg').first().boundingBox())!.width).toBe(20);
       }
       await expect(page.getByRole('dialog')).toHaveCount(0);
       await expect(page).toHaveURL(/\/mis-clases$/);
