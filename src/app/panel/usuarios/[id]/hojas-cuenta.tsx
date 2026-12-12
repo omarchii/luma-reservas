@@ -1,9 +1,10 @@
 'use client';
 
-import { CircleCheck, Lock, Mail, Pencil, RefreshCw, TriangleAlert, UserRound } from 'lucide-react';
+import { CircleCheck, Lock, Mail, Pencil, RefreshCw, TriangleAlert } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { createContext, use, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { toast } from 'sonner';
+import { Avatar } from '@/components/kit/avatar';
 import { BotonesHoja, CambiaEncabezado, CuerpoHojaD33, HojaD33, Pie } from '@/components/panel/hoja-d33';
 import { avisarListo } from '@/components/panel/listo';
 import { Button } from '@/components/ui/button';
@@ -35,14 +36,18 @@ function useApoyoLargo(pc: boolean): boolean {
 }
 
 /**
- * Los renglones de apoyo: en tableta y computadora, en su tarjeta blanca (`BloqueApoyo`); en celular, sueltos y al centro, sin
- * tarjeta (`U.plano`, def\permisos.cjs:15; el usuario, 2026-12-11), como el aviso de «El puesto de Dani».
+ * Los renglones de apoyo de «El nombre y el correo», «¿Desactivar?» y «¿Cancelar la invitación?»: sueltos y al centro, sin
+ * tarjeta, en todos los anchos (`U.plano`, def\permisos.cjs:15; `desactivar-normal-768`; el usuario, 2026-12-11). Cada uno
+ * es un renglón de `CuerpoHojaD33`, a 8 uno de otro.
  */
-function Apoyo({ largo, children }: { largo: boolean; children: ReactNode }) {
-  return largo ? <BloqueApoyo>{children}</BloqueApoyo> : <>{children}</>;
+function Apoyo({ children }: { children: ReactNode }) {
+  return <>{children}</>;
 }
 
-/** Un paso de la cuenta: en celular cambia la hoja de la persona (título, ícono y cuerpo); en computadora abre la suya. `className`: la de la hoja. */
+/**
+ * Un paso de la cuenta: en celular cambia la hoja de la persona (título, ícono y cuerpo); en computadora abre la suya. `className`: la de la hoja.
+ * `icono` en null: sin círculo arriba (la ficha).
+ */
 export function MarcoPaso({ pc, alCerrar, encabezado, cuerpo, className }: { pc: boolean; alCerrar: () => void; encabezado: Encabezado; cuerpo: Cuerpo; className?: string }) {
   const abierto = use(PasoAbierto);
   if (pc) return <HojaD33 open={abierto} onOpenChange={(o) => !o && alCerrar()} {...encabezado} {...cuerpo} className={className} />;
@@ -200,7 +205,7 @@ export function PasoDatos({ cuenta, pc, alCerrar, alGuardar, puedeCambiarCorreo 
         ),
         // En celular, un renglón: si falta que confirme su correo, ese (es el que importa); si no, el del correo (def\permisos.cjs:170).
         apoyo: [
-          <Apoyo key="correo" largo={largo}>
+          <Apoyo key="correo">
             {(largo || !cuenta.correoPorConfirmar) && <Pie icono={<Mail />}>{apoyoDelCorreo(cuenta, puedeCambiarCorreo)}</Pie>}
             {cuenta.correoPorConfirmar && <Pie icono={<Mail />}>{`Falta que confirme ${cuenta.correoPorConfirmar}.`}</Pie>}
           </Apoyo>,
@@ -213,19 +218,22 @@ export function PasoDatos({ cuenta, pc, alCerrar, alGuardar, puedeCambiarCorreo 
   );
 }
 
+export type FichaElegible = { id: string; nombre: string; /** Su foto; sin ella, su inicial. */ fotoUrl?: string | null };
+
 /**
  * Ligarla con su ficha del equipo: las tarjetas de «Su puesto» (`b5h-rad`, p5-linea.css:458-464), sin segunda línea. En celular y
  * tableta (bloque 10, def\permisos.cjs:156) rueda solo la lista y el título y los botones se quedan a la vista: lo que se resta
- * es lo demás de la hoja (en celular, del 85 %: la manija, el título en dos renglones, los botones uno sobre otro y los rellenos;
- * en tableta, del 86 %: el título en uno y los botones en renglón), y el renglón de la solicitud si sale. Sin ✕ (D-67).
+ * es lo demás de la hoja (en celular, del 85 %: la manija, el título, los botones uno sobre otro y los rellenos;
+ * en tableta, del 86 %: el título y los botones en renglón), y el renglón de la solicitud si sale. Sin ✕ (D-67). Cada ficha con
+ * su foto o su inicial, renglones de 72 (`b5h-rad`, linea.css:2404, con el círculo de 40).
  */
-export function PasoFicha({ cuenta, pc, alCerrar, alGuardar, fichas, solicitudAbierta }: Base & { fichas: { id: string; nombre: string }[]; solicitudAbierta: boolean }) {
+export function PasoFicha({ cuenta, pc, alCerrar, alGuardar, fichas, solicitudAbierta }: Base & { fichas: FichaElegible[]; solicitudAbierta: boolean }) {
   const router = useRouter();
   const nombreDelGrupo = useId();
   const hoy = cuenta.ficha?.id ?? '';
   const [elegida, setElegida] = useState(hoy);
   const g = useGuardado(cuenta.nombre, alGuardar);
-  const opciones = [{ id: '', nombre: 'Todavía no tiene ficha' }, ...fichas];
+  const opciones: FichaElegible[] = [{ id: '', nombre: 'Todavía no tiene ficha' }, ...fichas];
   const seRetira = solicitudAbierta && elegida !== hoy;
 
   async function guardar() {
@@ -240,16 +248,19 @@ export function PasoFicha({ cuenta, pc, alCerrar, alGuardar, fichas, solicitudAb
     <MarcoPaso
       pc={pc}
       alCerrar={alCerrar}
-      encabezado={{ icono: <UserRound />, titulo: `La ficha de ${cuenta.nombre} en el equipo` }}
+      // Sin ícono arriba: el título bajo la manija (`ficha-normal-390`; def\permisos.cjs:148, sin `em`).
+      encabezado={{ icono: null, titulo: `La ficha de ${cuenta.nombre} en el equipo` }}
       cuerpo={{
         children: (
           // `-m-1 p-1`: el anillo del foco y el borde de la elegida no se cortan al rodar.
           <fieldset
             className={cn(
               '-m-1 flex flex-col gap-2.5 overflow-y-auto overscroll-contain p-1 lg:overflow-visible',
+              // Sin el ícono de arriba (56 y sus 12) lo demás de la hoja mide unos 4.25rem menos que antes: con muchas fichas
+              // llega a 85 % en celular (14.75rem) y a 86 % en tableta (10.75rem); el renglón de la solicitud, 4.5rem más.
               seRetira
-                ? 'max-ventana:max-h-[max(10rem,calc(85dvh-25rem))] ventana:max-lg:max-h-[max(10rem,calc(86dvh-19.5rem))]'
-                : 'max-ventana:max-h-[max(10rem,calc(85dvh-20.5rem))] ventana:max-lg:max-h-[max(10rem,calc(86dvh-15rem))]',
+                ? 'max-ventana:max-h-[max(10rem,calc(85dvh-19.25rem))] ventana:max-lg:max-h-[max(10rem,calc(86dvh-15.25rem))]'
+                : 'max-ventana:max-h-[max(10rem,calc(85dvh-14.75rem))] ventana:max-lg:max-h-[max(10rem,calc(86dvh-10.75rem))]',
             )}
           >
             <legend className="sr-only">¿Cuál es su ficha en el equipo?</legend>
@@ -271,6 +282,8 @@ export function PasoFicha({ cuenta, pc, alCerrar, alGuardar, fichas, solicitudAb
                   }}
                   className="size-[1.375rem] shrink-0 appearance-none rounded-full shadow-[inset_0_0_0_1.5px_var(--line-2)] outline-none checked:bg-ink checked:shadow-[inset_0_0_0_1.5px_var(--ink),inset_0_0_0_5px_var(--surface)]"
                 />
+                {/* Su foto o su inicial, de 40, en marfil oscuro y 500 16 (def\permisos.cjs:146); «Todavía no tiene ficha», sin. */}
+                {f.id && <Avatar name={f.nombre} src={f.fotoUrl} className="size-10 bg-[#efe6d6] text-base leading-none font-medium" />}
                 <span className="min-w-0 wrap-anywhere">{f.nombre}</span>
               </label>
             ))}
@@ -317,7 +330,7 @@ export function PasoDesactivar({ cuenta, pc, alCerrar, alGuardar }: Base) {
       cuerpo={{
         // En celular queda el renglón que quita el miedo; que ya no entra lo dice el título (def\permisos.cjs:180).
         apoyo: [
-          <Apoyo key="que-pasa" largo={largo}>
+          <Apoyo key="que-pasa">
             {largo && <Pie icono={<Lock />}>Ya no va a poder entrar al panel.</Pie>}
             {largo && <Pie icono={<CircleCheck />}>Lo que hizo se queda como está.</Pie>}
             <Pie icono={<RefreshCw />}>La puedes activar de nuevo cuando quieras.</Pie>
@@ -334,7 +347,6 @@ export function PasoDesactivar({ cuenta, pc, alCerrar, alGuardar }: Base) {
 export function PasoCancelar({ cuenta, pc, alCerrar, alGuardar }: Base) {
   const router = useRouter();
   const g = useGuardado(cuenta.nombre, alGuardar);
-  const largo = useApoyoLargo(pc);
   async function cancelar() {
     if (!(await g.correr(() => setActiveAction(cuenta.id, false)))) return;
     quitarAvisoDeInvitacion(cuenta.id);
@@ -349,7 +361,7 @@ export function PasoCancelar({ cuenta, pc, alCerrar, alGuardar }: Base) {
       encabezado={{ icono: <TriangleAlert />, titulo: `¿Cancelar la invitación de ${cuenta.nombre}?` }}
       cuerpo={{
         apoyo: [
-          <Apoyo key="enlace" largo={largo}>
+          <Apoyo key="enlace">
             <Pie icono={<Mail />}>{cuenta.invitacion ? 'El enlace que le mandamos deja de servir.' : 'Todavía no le llega ningún correo.'}</Pie>
           </Apoyo>,
         ],

@@ -1,6 +1,6 @@
 'use client';
 
-import { CircleCheck, CirclePause, Clock, Eye, Mail, Pencil, UserRound, X } from 'lucide-react';
+import { CircleCheck, CirclePause, Clock, Eye, Info, Lock, Mail, Pencil, TriangleAlert, UserRound, X } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -9,7 +9,6 @@ import { startViewAsAction } from '@/app/panel/ver-como/actions';
 import { EYEBROW_CLASS } from '@/components/kit/page-head';
 import { BotonesHoja, Pie } from '@/components/panel/hoja-d33';
 import { avisarListo } from '@/components/panel/listo';
-import { SignoPuesto } from '@/components/panel/puestos/icono-puesto';
 import { buttonVariants } from '@/components/ui/button';
 import type { ActionResult } from '@/lib/action-result';
 import { intentar } from '@/lib/panel/ajustes-comun';
@@ -36,11 +35,8 @@ function textoDeAccion(a: Accion, c: CuentaVista): { titulo: string; detalle?: s
     case 'datos':
       return { titulo: 'Su nombre y su correo', detalle: c.correo, icono: <Pencil /> };
     case 'puesto':
-      return {
-        titulo: 'Su puesto',
-        detalle: c.puesto?.nombre,
-        icono: c.puesto ? <SignoPuesto clave={c.puesto.clave} nombre={c.puesto.nombre} className="text-[1.0625rem]" /> : <UserRound />,
-      };
+      // El candado, tenga o no puesto (`candado`, hojas-2026-12-11\motor.html:6351-6353).
+      return { titulo: 'Su puesto', detalle: c.puesto?.nombre, icono: <Lock /> };
     case 'verComo':
       return { titulo: `Ver el panel como ${c.nombre}`, detalle: 'Solo miras: nada se guarda', icono: <Eye /> };
     case 'ficha':
@@ -53,13 +49,17 @@ function textoDeAccion(a: Accion, c: CuentaVista): { titulo: string; detalle?: s
 }
 
 /**
- * El renglón de la orilla. En la hoja (celular y tableta), cuándo entró, sea cual sea su estado: la invitada «Todavía no entra»
- * y la desactivada «Entró por última vez: …», como la activa (def\permisos.cjs:120-121; el usuario, 2026-12-11). En la franja
- * de computadora, como antes: cuándo entró la activa o cuándo se mandó la invitación; la desactivada, nada.
+ * El renglón de la orilla. En la hoja (celular y tableta), cuándo entró, sea cual sea su estado, con punto final: la activa
+ * con el reloj, «Entró por última vez: hoy, 7:40 AM.»; la invitada, «Todavía no entra.», y la desactivada, «Entró por última
+ * vez: …», con la ⓘ (def\permisos.cjs:120-121; el usuario, 2026-12-11). En la franja de computadora, como antes: cuándo entró
+ * la activa o cuándo se mandó la invitación; la desactivada, nada.
  */
 function lineaDe(c: CuentaVista, como: 'franja' | 'renglones'): { icono: ReactNode; texto: string } | null {
-  const entro = { icono: <Clock />, texto: c.ultimaVez ? `Entró por última vez: ${c.ultimaVez.charAt(0).toLowerCase()}${c.ultimaVez.slice(1)}` : 'Todavía no entra' };
-  if (como === 'renglones' || c.estado === 'activa') return entro;
+  const cuando = c.ultimaVez ? `Entró por última vez: ${c.ultimaVez.charAt(0).toLowerCase()}${c.ultimaVez.slice(1)}` : 'Todavía no entra';
+  // Sin doble punto si la hora ya trae el suyo («p. m.»).
+  if (como === 'renglones') return { icono: c.estado === 'activa' ? <Clock /> : <Info />, texto: cuando.endsWith('.') ? cuando : `${cuando}.` };
+  const entro = { icono: <Clock />, texto: cuando };
+  if (c.estado === 'activa') return entro;
   if (c.estado === 'desactivada') return null;
   return c.invitacion ? { icono: <Mail />, texto: `La invitación se mandó ${c.invitacion}` } : null;
 }
@@ -72,6 +72,11 @@ const ES_TU_CUENTA = 'Es tu cuenta. Tu nombre, tu correo y tu contraseña se cam
  * tableta, como antes: 64 y su guía.
  */
 const RENGLONES_CELULAR = 'max-ventana:[&>button]:min-h-13 max-ventana:[&>button]:py-1 max-ventana:[&>button_em]:hidden';
+/**
+ * El glifo de cada renglón: el círculo de 40 y el ícono de 20 (`d-ci`, linea.css:432-433), pero los de lucide llenan más su
+ * caja que los del dibujo (el lápiz: 19 de 24 contra 15): a 18 se ven del tamaño de `cuenta-dani-c-390`.
+ */
+const GLIFO_RENGLON = '[&>button>span:first-child_svg]:size-[1.125rem]';
 
 /**
  * «Su cuenta» (D-48): en computadora, una tarjeta con sus acciones en un renglón y, en la orilla, cuándo entró
@@ -174,11 +179,21 @@ export function SuCuenta({ cuenta, acciones, esTuya, como, alAbrir, alOcupar }: 
         </div>
       );
     }
+    // Sin puesto (y no desactivada): arriba, el aviso en su tarjeta, con el nombre en negritas, y sin el renglón de cuándo entró
+    // (`b5v-bl` con `b1-pie`, def\permisos.cjs:112-117; linea.css:2458-2459).
+    const sinPuesto = !cuenta.puesto && !cuenta.esSoporte && cuenta.estado !== 'desactivada';
     return (
       <div className="flex flex-col gap-4">
-        <div className={cn(TARJETA, 'px-5 py-1.5', RENGLONES_CELULAR)}>{botones}</div>
-        {/* El único renglón de apoyo: cuándo entró (o «Todavía no entra»). Con error, el error en su lugar. */}
-        {error ? <ErrorEnLinea key={error} className="justify-center">{error}</ErrorEnLinea> : linea ? <Pie icono={linea.icono}>{linea.texto}</Pie> : null}
+        {sinPuesto && (
+          <BloqueApoyo>
+            <Pie icono={<TriangleAlert />}>
+              <b className="font-semibold">{`${cuenta.nombre} no tiene puesto.`}</b> No puede hacer nada en el panel hasta que le des uno.
+            </Pie>
+          </BloqueApoyo>
+        )}
+        <div className={cn(TARJETA, 'px-5 py-1.5', RENGLONES_CELULAR, GLIFO_RENGLON)}>{botones}</div>
+        {/* El único renglón de apoyo: cuándo entró (o «Todavía no entra.»). Con error, el error en su lugar. */}
+        {error ? <ErrorEnLinea key={error} className="justify-center">{error}</ErrorEnLinea> : linea && !sinPuesto ? <Pie icono={linea.icono}>{linea.texto}</Pie> : null}
       </div>
     );
   }

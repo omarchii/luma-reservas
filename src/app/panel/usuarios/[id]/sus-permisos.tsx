@@ -40,7 +40,9 @@ export function CabezaPermisos({ cuenta, permisos, titulo }: { cuenta: CuentaVis
       <p className="flex flex-wrap items-center gap-x-3.5 gap-y-0.5 text-sm leading-[1.4] text-muted-ink max-lg:justify-center">
         <span>{distintos.size > 0 ? `Lo de ${puesto.nombre} · ${textoCambios(distintos.size)}` : `Lo de ${puesto.nombre}`}</span>
         {distintos.size > 0 && (
-          <Button variant="link" className="gap-1.5" onClick={() => void regresar()} loading={regresando}>
+          // La liga en la letra secundaria, como la frase de al lado: 14 y 500, gris, con su ícono de 18 a 6 (`c-tx b3-rg`
+          // dentro de `b3-pe2`, linea.css:199, 1592 y 1611; `svg.i.ch`, :168).
+          <Button variant="link" className="gap-1.5 text-muted-ink" onClick={() => void regresar()} loading={regresando}>
             {!regresando && <RefreshCw aria-hidden className="size-[1.125rem]" strokeWidth={1.8} />}
             Regresar a lo de su puesto
           </Button>

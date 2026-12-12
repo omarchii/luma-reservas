@@ -16,7 +16,7 @@ vi.mock('@/components/kit/sheet', () => ({
 }));
 import type { OpcionPuesto } from '@/app/panel/usuarios/[id]/cuenta';
 import { claseDeHojaSuPuesto, claseDeVentanaSuPuesto, PasoSuPuesto, textoDelBoton } from '@/app/panel/usuarios/[id]/hoja-su-puesto';
-import { PasoCancelar, PasoDatos, PasoDesactivar } from '@/app/panel/usuarios/[id]/hojas-cuenta';
+import { PasoCancelar, PasoDatos, PasoDesactivar, PasoFicha } from '@/app/panel/usuarios/[id]/hojas-cuenta';
 import type { CuentaVista } from '@/app/panel/usuarios/[id]/cuenta';
 
 const PUESTOS: OpcionPuesto[] = [
@@ -77,8 +77,11 @@ describe('«Su puesto» en celular y tableta (bloque 10)', () => {
     expect(html).toContain('Lo que le cambiaste a mano se pierde.');
     expect(html).not.toContain(APOYO);
     expect(html).toMatch(/<em[^>]*max-ventana:hidden[^>]*>Su perfil/);
-    expect(html).toContain('max-ventana:max-h-[max(10rem,calc(85dvh-21rem))]');
+    expect(html).toContain('max-ventana:max-h-[max(10rem,calc(85dvh-20.2rem))]');
+    expect(html).toContain('ventana:max-h-[max(10rem,calc(86dvh-20.5rem))]');
     expect(html).not.toContain('94dvh');
+    // La lista se corta en seco, sin desvanecido (`supuesto-abre-ocho-390`).
+    expect(html).not.toContain('mask-');
     expect(html).toContain('No, dejarla así');
   });
   it('tableta: 500, o 560 con más de cuatro', () => {
@@ -111,10 +114,10 @@ describe('los pasos de la cuenta: un renglón de apoyo en celular', () => {
     expect(pc).toContain(FALTA);
     expect(pc).toContain(CORREO);
   });
-  it('en celular el renglón va suelto, sin tarjeta; en ventana, en su tarjeta (el usuario, 2026-12-11)', () => {
+  it('el renglón va suelto, sin tarjeta, también en ventana (como el dibujo; el usuario, 2026-12-11)', () => {
     for (const [cel, pc] of [[datos({}, false), datos({}, true)], [desactivar(false), desactivar(true)], [cancelar(false), cancelar(true)]]) {
       expect(cel).not.toContain(TARJETA_APOYO);
-      expect(pc).toContain(TARJETA_APOYO);
+      expect(pc).not.toContain(TARJETA_APOYO);
     }
     expect(cancelar(false)).toContain('El enlace que le mandamos deja de servir.');
   });
@@ -128,5 +131,19 @@ describe('los pasos de la cuenta: un renglón de apoyo en celular', () => {
     expect(pc).toContain('Lo que hizo se queda como está.');
     expect(pc).toContain('Sí, desactivarla');
     expect(pc).toContain('No, dejarla');
+  });
+});
+
+describe('la ficha en el equipo (bloque 10, `ficha-normal-390`)', () => {
+  it('cada ficha con su foto o su inicial; «Todavía no tiene ficha», sin; «Guardar» apagado sin cambio', () => {
+    const fichas = [
+      { id: 't1', nombre: 'Mary Tere', fotoUrl: 'https://fotos.prueba/mary.webp' },
+      { id: 't2', nombre: 'Cami' },
+    ];
+    const html = renderToStaticMarkup(<PasoFicha cuenta={DANI} pc fichas={fichas} solicitudAbierta={false} alCerrar={vi.fn()} alGuardar={vi.fn()} />);
+    expect(html).toContain('src="https://fotos.prueba/mary.webp"');
+    expect(html).toMatch(/<span aria-hidden="true" class="[^"]*size-10[^"]*">C<\/span>/);
+    expect(html.match(/size-10/g)).toHaveLength(2);
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Guardar/);
   });
 });

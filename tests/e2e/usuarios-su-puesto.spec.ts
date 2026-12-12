@@ -185,7 +185,8 @@ test.describe('«Su puesto»', () => {
   test('sin puesto: se le da uno y aparecen sus permisos', async ({ page, isMobile }, info) => {
     const nombre = `Pili ${sufijo(info.project.name)}`;
     const zona = await abrirPersona(page, `pili-${info.project.name}`, isMobile);
-    await expect(zona.getByRole('heading', { name: `${nombre} no tiene puesto` })).toBeVisible();
+    // En la hoja (celular y tableta), el aviso de un renglón con el nombre en negritas; en computadora, la tarjeta con su título.
+    await expect(isMobile ? zona.getByText(`${nombre} no tiene puesto.`, { exact: true }) : zona.getByRole('heading', { name: `${nombre} no tiene puesto` })).toBeVisible();
     await expect(zona.getByRole('switch')).toHaveCount(0);
     const hoja = await abrirSuPuesto(page, zona, nombre);
     await expect(hoja.getByRole('radio', { checked: true })).toHaveCount(0);
@@ -277,11 +278,8 @@ test.describe('«Su puesto»', () => {
       await expect(page.getByRole('button', { name: 'Elige otro puesto' })).toBeInViewport({ ratio: 1 });
       expect(await desliza()).toBe(true);
     }
-    // Mientras quede lista por ver, abajo se desvanece; al llegar al final, ya no.
-    const falta = () => lista.evaluate((el) => `${getComputedStyle(el).maskImage.includes('gradient')} ${getComputedStyle(el).getPropertyValue('--falta').trim()}`);
-    await expect.poll(falta).toBe('true 48px');
-    await lista.evaluate((el) => el.scrollTo(0, el.scrollHeight));
-    await expect.poll(falta).toBe('true 0px');
+    // Abajo se corta en seco, sin desvanecido (bloque 10, `supuesto-abre-ocho-390`).
+    expect(await lista.evaluate((el) => getComputedStyle(el).maskImage)).toBe('none');
   });
 
   test('si el de hoy es de los últimos y la lista no cabe, abre con él a la vista', async ({ page, isMobile }) => {
@@ -290,7 +288,7 @@ test.describe('«Su puesto»', () => {
     await expect(page.getByRole('radio', { name: 'Ventas · el de hoy' })).toBeInViewport({ ratio: 1 });
   });
 
-  test('con «Más grande» y tres puestos, abre con el de hoy entero, arriba de lo que se desvanece', async ({ page, isMobile }) => {
+  test('con «Más grande» y tres puestos, abre con el de hoy entero a la vista', async ({ page, isMobile }) => {
     // En celular, sin la frase de cada puesto (bloque 10), tres caben enteros y la lista no rueda: lo prueba la de ocho.
     test.skip(isMobile, 'En celular tres puestos caben sin rodar');
     for (const [ancho, alto] of [[1024, 768]]) {
@@ -298,12 +296,12 @@ test.describe('«Su puesto»', () => {
       await visit(page, `${MUESTRA}?n=3`);
       await page.evaluate(() => void (document.documentElement.dataset.letra = 'mas-grande'));
       const lista = page.getByRole('radiogroup', { name: 'Puestos' });
-      // Lo que sobra arriba y abajo de su tarjeta, ya sin lo desvanecido: nunca menos de cero.
+      // Lo que sobra arriba y abajo de su tarjeta: nunca menos de cero.
       const sobra = () =>
         lista.evaluate((l) => {
           const suya = l.querySelector('input:checked')!.closest('label')!.getBoundingClientRect();
           const r = l.getBoundingClientRect();
-          return Math.floor(Math.min(suya.top - r.top, r.bottom - parseFloat(getComputedStyle(l).getPropertyValue('--falta')) - suya.bottom) + 0.5);
+          return Math.floor(Math.min(suya.top - r.top, r.bottom - suya.bottom) + 0.5);
         });
       expect(await lista.evaluate((l) => l.scrollHeight > l.clientHeight)).toBe(true);
       await expect.poll(sobra).toBeGreaterThanOrEqual(0);

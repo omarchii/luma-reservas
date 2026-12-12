@@ -153,10 +153,16 @@ test.describe('La cuenta de una persona', () => {
     await expect(zona.getByText('No puede entrar. Sus permisos se quedan guardados por si vuelve.')).toBeVisible();
     await expect(zona.getByText(/^Empezó con lo de /)).toHaveCount(0);
     zona = await abrir(page, 'paola', isMobile);
-    await expect(zona.getByRole('heading', { name: 'Paola no tiene puesto' })).toBeVisible();
+    // En la hoja, el aviso de un renglón (el nombre en negritas) bajo la pista; en computadora, la tarjeta con su título.
+    await expect(isMobile ? zona.getByText('Paola no tiene puesto.', { exact: true }) : zona.getByRole('heading', { name: 'Paola no tiene puesto' })).toBeVisible();
     await expect(zona.getByText('No puede hacer nada en el panel hasta que le des uno.')).toBeVisible();
     await expect(zona.getByRole('button', { name: 'Su puesto' })).toBeVisible();
     await expect(zona.getByRole('switch')).toHaveCount(0);
+    if (isMobile) {
+      // «Permisos · 0»: sus permisos apagados, solo para leer.
+      await aPermisos(zona, isMobile);
+      await expect(zona.getByRole('switch', { checked: true })).toHaveCount(0);
+    }
     await revisarAccesibilidad(page);
   });
 

@@ -7,7 +7,6 @@ import { Entra } from '@/components/kit/entra';
 import { PageHead, TITULO_PAGINA } from '@/components/kit/page-head';
 import { Pista } from '@/components/kit/pista';
 import { BotonesHoja, HojaD33 } from '@/components/panel/hoja-d33';
-import { SignoPuesto } from '@/components/panel/puestos/icono-puesto';
 import { useRegresar } from '@/components/shell/use-regresar';
 import { Button } from '@/components/ui/button';
 import { SIN_PUESTO_NOMBRE, SOPORTE_NOMBRE } from '@/lib/puestos/nombres';
@@ -79,8 +78,6 @@ function SinPuesto({ nombre, alAbrir }: { nombre: string; alAbrir: (p: Paso) => 
   );
 }
 
-/** En tableta (600 a 1023) la cuenta es una ventana de 560 (`.b5v-per`, hojas-2026-12-11\tableta.css:13; nunca más de 560). */
-const VENTANA_CUENTA = 'ventana:w-[min(35rem,calc(100vw-2.5rem))]';
 /** Con la letra «Más grande», en celular, sale el ícono de arriba para que «Su cuenta» quepa sin rodar (def\permisos.cjs:133-134). */
 const SIN_ICONO_MAS_GRANDE = 'max-ventana:[[data-letra=mas-grande]_&]:[&_[data-icono]]:hidden';
 /**
@@ -88,6 +85,12 @@ const SIN_ICONO_MAS_GRANDE = 'max-ventana:[[data-letra=mas-grande]_&]:[&_[data-i
  * fondo de la hoja, de orilla a orilla (su relleno: 24, o 32 en ventana) y tapando también el aire de abajo.
  */
 const FIJA_ARRIBA = 'sticky top-0 z-10 -mx-6 -mt-1 -mb-4 bg-background px-6 pt-1 pb-4 ventana:-mx-8 ventana:px-8';
+/**
+ * Y abajo, ya sin «Cerrar» (D-67), la lista se corta 28 antes de la orilla: el relleno de abajo de la ventana (32/32/28,
+ * hojas-2026-12-11\tableta.css:2) y de la hoja (`pb-7`). Una franja con el fondo de la hoja, fija abajo mientras rueda; al
+ * final, encima del relleno (`-mb-7`) y sin el espacio entre piezas (`-mt-4`).
+ */
+const FIJA_ABAJO = 'sticky bottom-0 z-10 -mx-6 -mt-4 -mb-7 h-7 shrink-0 bg-background ventana:-mx-8';
 
 /** Permisos detrás de la hoja, con su filtro y su altura de cuando se tocó a esta persona; si no se llegó de ahí, desde arriba. */
 function PermisosDetras({ id, filas, puestos }: { id: string } & NonNullable<Props['lista']>) {
@@ -184,7 +187,7 @@ export function CuentaPersona({ cuenta, puestos, fichas, solicitudAbierta, puede
   const propsCuenta = { cuenta, acciones: accionesDe(cuenta, { esTuya, puedeVerComo }), esTuya, alAbrir: abrir };
 
   if (pc === false) {
-    const { estado, puesto } = cuenta;
+    const { estado } = cuenta;
     return (
       <>
         {/* Detrás de la hoja, Permisos como se dejó: a donde regresa al cerrarla. Solo se mira. */}
@@ -203,45 +206,45 @@ export function CuentaPersona({ cuenta, puestos, fichas, solicitudAbierta, puede
             if (paso) cerrar();
             else salir();
           }}
-          icono={
-            estado === 'invitada' ? <Mail /> : estado === 'desactivada' ? <CirclePause /> : puesto ? <SignoPuesto clave={puesto.clave} nombre={puesto.nombre} className="text-2xl" /> : <UserRound />
-          }
+          // La persona arriba, tenga o no puesto; la invitada, el sobre; la desactivada, la pausa (hojas-2026-12-11\motor.html:6384).
+          // La del dibujo (`user`, motor.html:3249: cabeza y hombros en arco) es `UserRound`, no `User` (hombros rectos).
+          icono={estado === 'invitada' ? <Mail /> : estado === 'desactivada' ? <CirclePause /> : <UserRound />}
           titulo={cuenta.nombre}
           bajoTitulo={<span className="wrap-anywhere">{bajoSuNombre(cuenta)}</span>}
           botones={null}
           // La cuenta solo enseña: ✕ arriba y sin «Cerrar» abajo (D-67); cerrarla regresa a Permisos, como «Cerrar». Un paso
           // abierto trae su «No, …» (sin ✕), y mientras guarda no hay ni ✕ ni salida.
           sinSalida={paso === null && !ocupada}
-          // En tableta, la cuenta mide 560; sus pasos, 500 (el de `HojaD33`), salvo su puesto con más de cuatro (ELECCIONES-P10).
+          // En tableta, la cuenta y sus pasos miden 500, el de `HojaD33` (`.b1-h`, tableta.css:6, gana sobre el 560 de `.b5v-per`,
+          // tableta.css:13: más clases), salvo su puesto con más de cuatro, 560 (ELECCIONES-P10; def\permisos.cjs:50).
           className={cn(
-            paso === null ? VENTANA_CUENTA : paso === 'puesto' ? claseDeVentanaSuPuesto(puestos.length) : undefined,
+            paso === 'puesto' ? claseDeVentanaSuPuesto(puestos.length) : undefined,
             paso === null && lado === 'cuenta' && SIN_ICONO_MAS_GRANDE,
           )}
         >
           {vistaDe(paso) ?? (
+            // Sin puesto, también con la pista: «Su cuenta» trae el aviso y sus dos renglones (`SuCuenta`) y «Permisos · 0», sus
+            // permisos apagados y solo para leer (def\permisos.cjs:112-118).
             <div className="flex flex-col gap-4">
-              {sinPuesto ? (
-                <SinPuesto nombre={cuenta.nombre} alAbrir={abrir} />
+              {/* Siempre en este envoltorio (aunque solo se fije en Permisos): así la pista no se vuelve a montar al cambiar. */}
+              <div className={cn('flex flex-col gap-4', lado === 'permisos' && FIJA_ARRIBA)}>
+                <Pista
+                  label="Qué ver"
+                  value={lado}
+                  onChange={setLado}
+                  options={[
+                    { value: 'cuenta', label: 'Su cuenta' },
+                    { value: 'permisos', label: `Permisos · ${permisos.prendidos.size}` },
+                  ]}
+                />
+                {lado === 'permisos' && <CabezaPermisos cuenta={cuenta} permisos={permisos} />}
+              </div>
+              {lado === 'cuenta' ? (
+                <SuCuenta {...propsCuenta} como="renglones" alOcupar={setOcupada} />
               ) : (
                 <>
-                  {/* Siempre en este envoltorio (aunque solo se fije en Permisos): así la pista no se vuelve a montar al cambiar. */}
-                  <div className={cn('flex flex-col gap-4', lado === 'permisos' && FIJA_ARRIBA)}>
-                    <Pista
-                      label="Qué ver"
-                      value={lado}
-                      onChange={setLado}
-                      options={[
-                        { value: 'cuenta', label: 'Su cuenta' },
-                        { value: 'permisos', label: `Permisos · ${permisos.prendidos.size}` },
-                      ]}
-                    />
-                    {lado === 'permisos' && <CabezaPermisos cuenta={cuenta} permisos={permisos} />}
-                  </div>
-                  {lado === 'cuenta' ? (
-                    <SuCuenta {...propsCuenta} como="renglones" alOcupar={setOcupada} />
-                  ) : (
-                    <SusPermisos cuenta={cuenta} esTuya={esTuya} como="desplegable" permisos={permisos} />
-                  )}
+                  <SusPermisos cuenta={cuenta} esTuya={esTuya} como="desplegable" permisos={permisos} />
+                  <div aria-hidden className={FIJA_ABAJO} />
                 </>
               )}
             </div>
