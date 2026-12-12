@@ -9,9 +9,9 @@ const coach = new Set(DEFAULT_ROLE_TEMPLATES.coach);
 describe('destinos del buscador', () => {
   it('Gerencia: lo del menú, los renglones de Ajustes por grupo (Permisos, no Usuarios), Avisos y Cuenta', () => {
     const d = destinosDeBusqueda(gerencia);
-    // B2: Clases ya tiene pantalla. Alumnas entra cuando la tenga (`existe`): entonces esta lista la suma después de Clases.
+    // B2: Clases ya tiene pantalla. Alumnas: tarea 5, ya tiene pantalla (después de Clases).
     // «Tu página» primero, como la página de Ajustes (duda 24).
-    expect(d.map((x) => x.label)).toEqual(['Inicio', 'Clases', 'Ajustes', 'Estudio', 'Equipo', 'Galería', 'Publicar', 'El horario de siempre', 'Los reformers', 'Permisos', 'Avisos', 'Cuenta']);
+    expect(d.map((x) => x.label)).toEqual(['Inicio', 'Clases', 'Alumnas', 'Ajustes', 'Estudio', 'Equipo', 'Galería', 'Publicar', 'El horario de siempre', 'Los reformers', 'Permisos', 'Avisos', 'Cuenta']);
     expect(d.find((x) => x.label === 'Permisos')).toMatchObject({ kind: 'seccion', label: 'Permisos', href: '/panel/usuarios', hint: 'Ajustes · quién entra y qué puede hacer' });
     expect(d.find((x) => x.label === 'Ajustes')?.hint).toBeUndefined();
     expect(d.find((x) => x.label === 'Estudio')?.hint).toBe('Tu página · contacto, dirección y redes');

@@ -92,13 +92,14 @@ test.describe('Armazón (dueña)', () => {
     await expect(page.getByRole('navigation', { name: 'Secciones' })).toBeHidden();
   });
 
-  test('en el teléfono, no hay «Más»: la barra es Inicio, Clases, Ajustes y Cuenta, y «Ver mi página» está en Ajustes', async ({ page }, info) => {
+  // Alumnas: tarea 5, ya tiene pantalla: con Clases y Alumnas, Gerencia tiene cinco partes y aparece «Más» (spec 4).
+  test('en el teléfono, la barra es Inicio, Clases, Alumnas y «Más», y «Ver mi página» está en Ajustes', async ({ page }, info) => {
     test.skip(info.project.name !== 'telefono', 'Solo teléfono');
     await visit(page, '/panel');
     await expect(page.getByRole('navigation', { name: 'Menú principal' })).toBeHidden();
     const barra = page.getByRole('navigation', { name: 'Secciones' });
-    await expect(barra.getByRole('link')).toHaveText(['Inicio', 'Clases', 'Ajustes', 'Cuenta']); // B2: Clases ya tiene pantalla
-    await expect(page.getByRole('button', { name: /^Más/ })).toHaveCount(0);
+    await expect(barra.getByRole('link')).toHaveText(['Inicio', 'Clases', 'Alumnas']);
+    await expect(barra.getByRole('button', { name: /^Más/ })).toBeVisible();
     await visit(page, '/panel/ajustes');
     const web = page.getByRole('link', { name: /Ver mi página/ });
     await expect(web).toBeVisible();

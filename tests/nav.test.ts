@@ -14,9 +14,9 @@ const COACH_CON_AJUSTES = con(...DEFAULT_ROLE_TEMPLATES.coach, 'galeria.editar')
 
 describe('las partes del panel, por permisos (spec §4; p5-cuentas.js:19-26)', () => {
   // B2: Clases ya tiene pantalla (plan de Hoy y Clases).
-  it('hoy: Clases sale a quien ve clases, «Mis clases» a quien solo ve las suyas; Alumnas aún no tiene pantalla y no sale', () => {
-    expect(nombres(partesDe(de('duena')))).toEqual(['Inicio', 'Clases', 'Ajustes', 'Cuenta']);
-    expect(nombres(partesDe(de('recepcion')))).toEqual(['Inicio', 'Clases', 'Cuenta']);
+  it('hoy: lo que tiene pantalla sale; «Mis clases» a quien solo ve las suyas', () => {
+    expect(nombres(partesDe(de('duena')))).toEqual(['Inicio', 'Clases', 'Alumnas', 'Ajustes', 'Cuenta']); // Alumnas: tarea 5, ya tiene pantalla
+    expect(nombres(partesDe(de('recepcion')))).toEqual(['Inicio', 'Clases', 'Alumnas', 'Cuenta']); // Alumnas: tarea 5, ya tiene pantalla
     expect(nombres(partesDe(de('coach')))).toEqual(['Inicio', 'Mis clases', 'Mi perfil', 'Cuenta']);
     expect(nombres(partesDe(SIN_PUESTO))).toEqual(['Inicio', 'Cuenta']);
     expect(nombres(partesDe(SOFI))).toEqual(['Inicio', 'Ajustes', 'Cuenta']);
@@ -39,6 +39,14 @@ describe('las partes del panel, por permisos (spec §4; p5-cuentas.js:19-26)', (
       expect(nombres(partesDe(con(k))), k).toEqual(['Inicio', 'Ajustes', 'Cuenta']);
     }
   });
+  it('Alumnas ya tiene pantalla: sale con «Ver las alumnas», después de Clases (plan de Alumnas, tarea 5)', () => {
+    expect(partesDe(new Set<PermissionKey>(['alumnas.ver'])).map((p) => p.etiqueta)).toEqual(['Inicio', 'Alumnas', 'Cuenta']);
+    const ambas = partesDe(new Set<PermissionKey>(['clases.ver_todas', 'alumnas.ver']));
+    expect(ambas.map((p) => p.etiqueta).indexOf('Alumnas')).toBe(ambas.map((p) => p.etiqueta).indexOf('Clases') + 1);
+    // La coach no la ve (spec 7): sin `alumnas.ver`.
+    const coach = partesDe(new Set<PermissionKey>(['perfil.proponer', 'clases.ver_propias', 'lista.pasar', 'salud.ver_propias', 'clases.nota']));
+    expect(coach.map((p) => p.etiqueta)).not.toContain('Alumnas');
+  });
   it('Usuarios y Avisos ya no son partes del menú', () => {
     expect(PARTES.map((p) => p.href)).not.toContain('/panel/usuarios');
     expect(PARTES.map((p) => p.href)).not.toContain('/panel/avisos');
@@ -58,8 +66,8 @@ describe('la barra del celular: cuatro o menos, todas; si no, tres y «Más»', 
     expect(barra(SIN_PUESTO)).toEqual([['Inicio', 'Cuenta'], []]);
     expect(barra(COACH_CON_AJUSTES)).toEqual([['Inicio', 'Mis clases', 'Mi perfil'], ['Ajustes', 'Cuenta']]);
   });
-  it('hoy, Gerencia no tiene «Más»: con Clases son cuatro (B2)', () => {
-    expect(barra(de('duena'), { conPendientes: false })).toEqual([['Inicio', 'Clases', 'Ajustes', 'Cuenta'], []]);
+  it('Gerencia ya tiene «Más»: con Clases y Alumnas son cinco', () => {
+    expect(barra(de('duena'), { conPendientes: false })).toEqual([['Inicio', 'Clases', 'Alumnas'], ['Ajustes', 'Cuenta']]); // Alumnas: tarea 5, ya tiene pantalla
     expect(barra(de('coach'), { conPendientes: false })).toEqual([['Inicio', 'Mis clases', 'Mi perfil', 'Cuenta'], []]);
   });
 });

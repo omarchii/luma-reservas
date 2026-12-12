@@ -1,3 +1,4 @@
+import { hrefDeLaLista, leerDireccionAlumnas } from '@/lib/panel/alumnas/direccion';
 import { puedeVerClases, tituloDeClases } from '@/lib/panel/clases/dia';
 import { hrefClases, leerDireccion } from '@/lib/panel/clases/direccion';
 import type { Miga } from '@/lib/panel/donde-estas';
@@ -25,8 +26,23 @@ const clases: ReglaDeHija = {
   },
 };
 
-/** Una pantalla nueva con hija en su dirección (Alumnas, `&alumna=`) suma aquí su regla y no toca nada más. */
-const REGLAS: readonly ReglaDeHija[] = [clases];
+/**
+ * Alumnas con `&alumna=` (plan de Alumnas, tarea 5): «Alumnas › Su ficha» (el nombre lo pone la pantalla al hablar) y cerrar
+ * deja la lista con su filtro y su búsqueda. Sin «Ver las alumnas» (la coach), ninguna: la página da «Sin acceso».
+ */
+const alumnas: ReglaDeHija = {
+  ruta: '/panel/alumnas',
+  hija: (b, permisos) => {
+    if (!permisos.has('alumnas.ver')) return null;
+    const d = leerDireccionAlumnas({ filtro: b.get('filtro') ?? undefined, q: b.get('q') ?? undefined, alumna: b.get('alumna') ?? undefined });
+    if (!d.alumna) return null;
+    const lista = hrefDeLaLista(d);
+    return { migas: [{ etiqueta: 'Alumnas', href: lista }, { etiqueta: 'Su ficha' }], alCerrarVaA: lista };
+  },
+};
+
+/** Una pantalla nueva con hija en su dirección suma aquí su regla y no toca nada más. */
+const REGLAS: readonly ReglaDeHija[] = [clases, alumnas];
 
 /**
  * La hija que la dirección ya trae, antes de que la pantalla diga la suya con `useHijaAbierta`: así el armazón sale bien
