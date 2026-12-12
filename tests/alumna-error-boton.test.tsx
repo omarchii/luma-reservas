@@ -1,9 +1,11 @@
 import { WifiOff } from 'lucide-react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { AButton } from '@/components/alumna/button';
 import { AButtonError, ASinInternet } from '@/components/alumna/button-error';
 
-// El aviso del botón que falló (`.campo-m.e2-err` del dibujo, mas.css y mas-2e.css). Dónde cae de verdad junto al botón se mide en el navegador (errores, congelar).
+// El aviso del botón que falló (`.campo-m.e2-err` del dibujo, mas.css y mas-2e.css) y la rueda del botón ocupado
+// (`.girando` de mas-2d.css). Dónde cae de verdad junto al botón se mide en el navegador (errores, congelar).
 
 /** Las clases del `<p>` del aviso y las del `<span>` de su texto. */
 function partes(html: string) {
@@ -54,3 +56,12 @@ describe('el aviso del botón que falló', () => {
   });
 });
 
+describe('la rueda del botón ocupado', () => {
+  it('un arco abierto de 16 sin pista, que da la vuelta en 0.8 s (2.4 s con «reducir movimiento»), como `.girando`', () => {
+    const html = renderToStaticMarkup(<AButton loading>Reservando…</AButton>);
+    const rueda = html.match(/<span aria-hidden="true" class="([^"]*)"/)?.[1].split(' ') ?? [];
+    expect(rueda).toEqual(expect.arrayContaining(['size-4', 'border-2', 'border-current', 'border-r-transparent', 'animate-spin', '[animation-duration:.8s]', 'motion-reduce:[animation-duration:2.4s]!']));
+    // Ni el aro de 20 ni la pista al 30 %.
+    expect(rueda.some((c) => /^size-5$|current\/30|border-t-|border-border|motion-reduce:\[animation-duration:1\.4s\]/.test(c))).toBe(false);
+  });
+});

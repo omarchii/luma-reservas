@@ -229,7 +229,7 @@ describe('la línea en el panel (paso 3; libre-linea.css:6-20)', () => {
   });
   it('la alumna no lee ningún token que cambia el paso 3', () => {
     // Fuera de estas carpetas, la alumna importa también `components/publish/spinner.tsx`, que usa `border-border`.
-    // No se suma a la lista (la prueba fallaría): las cuatro llamadas de la alumna lo pisan con `border-current/30`.
+    // No se suma a la lista (la prueba fallaría): las cuatro llamadas de la alumna lo pisan con `border-current` (la del botón, sin pista; las otras, con `/30`).
     // Si una llamada nueva de la alumna no lo pisa, el spinner cambia con el paso 3: revisarlo a mano.
     const cambian =
       /var\(--(surface|line|muted-ink|muted-foreground|on-hi|card|popover|border)\)|\b(bg-surface|text-muted-ink|text-muted-foreground|border-border|bg-card|bg-popover|shadow-line-ring)\b/;
