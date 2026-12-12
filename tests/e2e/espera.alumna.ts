@@ -474,7 +474,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       test.skip(ancho !== 'cel', 'La barra que se esconde es del celular');
       await page.setViewportSize({ width: 390, height: 844 });
       await page.clock.install({ time: new Date() });
-      // En un día con clases que reservar, para que la página baje 200: de noche hoy puede traer solo lo que ya pasó.
+      // En un día con clases que reservar, para que la página ruede: de noche hoy puede traer solo lo que ya pasó.
       await visit(page, `/?dia=${diaConLugar(0)}`);
       for (let i = 0; i < 2; i++) await ventana(page).getByRole('button', { name: 'Cerrar y decidir después' }).click();
       const aviso = flota(page);
@@ -482,9 +482,15 @@ for (const [proyecto, ancho] of ANCHOS) {
       const barra = page.getByRole('navigation', { name: 'Secciones' });
       const y = async () => (await barra.boundingBox())!.y;
       const y0 = await y();
+      // Cuánto rueda el horario depende de la hora (lo que ya pasó se va) y de las letras: en Linux a las 9:15 son 314 px y a
+      // media tarde en Windows 216. Hasta abajo la barra regresa (4c, grupo 13): las dos bajadas se quedan antes del fondo.
+      const rueda = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+      expect(rueda, 'el horario rueda lo bastante para bajar dos veces sin tocar fondo').toBeGreaterThanOrEqual(60);
+      const primero = Math.min(200, Math.round(rueda / 2));
+      const segundo = Math.min(400, rueda - 12);
       // Baja la página: la barra se esconde (la lee en un cuadro de animación, que corre con el reloj).
       await page.mouse.move(2, 400);
-      await page.evaluate(() => window.scrollTo(0, 200));
+      await page.evaluate((a) => window.scrollTo(0, a), primero);
       await page.clock.runFor(100);
       await expect.poll(y).toBeGreaterThanOrEqual(844);
       // El viaje: de dónde sale el aviso y cuánto se mueve, al empezar.
@@ -515,8 +521,8 @@ for (const [proyecto, ancho] of ANCHOS) {
       expect(viaje, 'el viaje empezó').toBeTruthy();
       expect(Math.abs(viaje!.x + viaje!.dx - (p.x + p.width / 2))).toBeLessThanOrEqual(1);
       expect(Math.abs(viaje!.y + viaje!.dy - (p.y + p.height / 2))).toBeLessThanOrEqual(1);
-      // Después se esconde como siempre al bajar otra vez.
-      await page.evaluate(() => window.scrollTo(0, 400));
+      // Después se esconde como siempre al bajar otra vez (sin llegar hasta abajo, donde regresaría).
+      await page.evaluate((a) => window.scrollTo(0, a), segundo);
       await page.clock.runFor(100);
       await expect.poll(y).toBeGreaterThanOrEqual(844);
     });
