@@ -63,6 +63,32 @@ test.describe('Entrar', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 
+  // D-54 y `ghent` de la 4c («con error, el error va solo»): con el correo incompleto o sin internet, el renglón de apoyo se
+  // va en todos los anchos; el error toma su lugar.
+  test('con un error, el renglón de apoyo se va y el error va solo', async ({ page, context }) => {
+    const apoyo = /^(Entra o crea tu cuenta con tu correo\.|Con tu correo entras a tu cuenta o creas una nueva\.)$/;
+    const anchos = esComputadora(page) ? [null] : [[390, 844], [360, 800], [768, 1024]];
+    for (const tam of anchos) {
+      if (tam) await page.setViewportSize({ width: tam[0], height: tam[1] });
+      await visit(page, '/entrar');
+      const hoja = page.getByRole('dialog');
+      await expect(hoja.getByText(apoyo).filter({ visible: true })).toHaveCount(1);
+      await hoja.getByLabel('Tu correo').fill('falta@algo');
+      await hoja.getByRole('button', { name: 'Enviarme un código' }).click();
+      await expect(hoja.getByText('A ese correo le falta algo. ¿Lo revisas?')).toBeVisible();
+      await expect(hoja.getByText(apoyo)).toHaveCount(0);
+      await hoja.getByLabel('Tu correo').fill(correoDe(page, 'solo'));
+      await context.setOffline(true);
+      try {
+        await hoja.getByRole('button', { name: 'Enviarme un código' }).click();
+        await expect(hoja.getByRole('alert').filter({ hasText: 'Parece que no hay internet.' })).toBeVisible();
+        await expect(hoja.getByText(apoyo)).toHaveCount(0);
+      } finally {
+        await context.setOffline(false);
+      }
+    }
+  });
+
   test('«Escribe tu código» dice dónde buscarlo si no llega', async ({ page }) => {
     await visit(page, '/entrar');
     const correo = correoDe(page, 'spam');

@@ -88,14 +88,17 @@ export function EmailStep({ google, inApp, email, onEmail, onSent, next, googleE
 
   return (
     <>
-      {/* En celular, el renglón corto de `e-hoj-ent-390` (4c); en tableta y computadora, como siempre. */}
+      {/* En celular, el renglón corto de `e-hoj-ent-390` (4c); en tableta y computadora, como siempre. Con un error (el correo
+          incompleto, sin internet, Google o el aviso de arriba) el renglón se va en todos los anchos: el error va solo (D-54). */}
       <ASheetHeader
         title="Qué gusto verte."
         lead={
-          <>
-            <span className="min-[600px]:hidden">Entra o crea tu cuenta con tu correo.</span>
-            <span className="max-[600px]:hidden">Con tu correo entras a tu cuenta o creas una nueva.</span>
-          </>
+          fieldError || failed || notice ? undefined : (
+            <>
+              <span className="min-[600px]:hidden">Entra o crea tu cuenta con tu correo.</span>
+              <span className="max-[600px]:hidden">Con tu correo entras a tu cuenta o creas una nueva.</span>
+            </>
+          )
         }
       />
       {notice ? (
