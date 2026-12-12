@@ -1,7 +1,7 @@
 'use client';
 
 import { Check, ChevronDown, Users } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type Ref } from 'react';
 import { CoachAvatar } from '@/components/alumna/coach-avatar';
 import { ATextLink } from '@/components/alumna/text-link';
 import type { CoachView, DayView } from '@/lib/alumna/horario';
@@ -11,11 +11,11 @@ import { useHorarioParam } from './params';
 const cuantas = (days: DayView[], id: string) => days.reduce((n, d) => n + d.classes.filter((c) => c.coachId === id).length, 0);
 
 /** Computadora: las caritas junto al título (`coachPc`, forma «junto»). Tocar la elegida quita el filtro. */
-export function CoachCaritas({ coaches }: { coaches: CoachView[] }) {
+export function CoachCaritas({ coaches, className, ref }: { coaches: CoachView[]; className?: string; ref?: Ref<HTMLDivElement> }) {
   const [coach, setCoach] = useHorarioParam('coach');
   return (
     // `data-caritas`: se apagan con el aviso del lugar liberado junto a una clase abierta, de 1024 a 1199 (alumna.css).
-    <div data-caritas role="group" aria-label="Elegir coach" className="hidden items-center pl-1.5 lg:flex">
+    <div ref={ref} data-caritas role="group" aria-label="Elegir coach" className={cn('hidden shrink-0 items-center pl-1.5 lg:flex', className)}>
       {coaches.map((c) => {
         const on = c.id === coach;
         return (

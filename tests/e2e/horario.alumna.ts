@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ALUMNA, ANCHOS, NUEVA_CEL, NUEVA_COMPU, elegirDia, esComputadora, hoyEnCancun, primerDiaDeLaTira, revisarAccesibilidad, visit } from './alumna-helpers';
+import { ALUMNA, ANCHOS, NUEVA_CEL, NUEVA_COMPU, elegirDia, esComputadora, hoyEnCancun, letraGrande, primerDiaDeLaTira, revisarAccesibilidad, visit } from './alumna-helpers';
 
 test.describe('El horario con cuenta', () => {
   test.use({ storageState: ALUMNA });
@@ -193,6 +193,69 @@ test.describe('El horario con cuenta', () => {
   test('Tu cuenta trae el pase con tu saldo', async ({ page }) => {
     await visit(page, '/cuenta');
     await expect(page.getByRole('link', { name: /^Tu paquete: / })).toBeVisible();
+  });
+
+  // 4c, quinta página, grupo 2 (`h-150-*`, con la corrección del usuario del 2026-12-11): con la letra al 150 %, si no cabe
+  // todo en un renglón, arriba van la etiqueta de la semana, la vista y la campana; abajo, «Horario» a la izquierda y las
+  // caritas a la derecha, en el mismo renglón y sin pisar nada. Las caritas no cambian de tamaño ni de encimado. A 1440
+  // cabe en uno. La regla mide lo que cabe, no el ancho de la ventana.
+  test('con la letra al 150 %, el renglón del título va en dos si no cabe: arriba la semana, la vista y la campana; abajo «Horario» y las caritas', async ({ page }) => {
+    test.skip(!esComputadora(page), 'Las caritas son de computadora');
+    await visit(page, '/');
+    const renglon = page.locator('[data-titulo-horario]').filter({ visible: true });
+    const caritas = renglon.getByRole('group', { name: 'Elegir coach' });
+    const medir = () =>
+      renglon.evaluate((r) => {
+        const caja = (e: Element) => e.getBoundingClientRect();
+        const titulo = r.querySelector('[data-apaga-con-aviso~="flota"]')!;
+        const [et, h] = [titulo.children[0], titulo.children[1]].map((e) => {
+          const q = document.createRange();
+          q.selectNodeContents(e);
+          return q.getBoundingClientRect();
+        });
+        const c = caja(r.querySelector('[data-caritas]')!);
+        const vista = caja(r.querySelector('[role=group][aria-label="Cómo ver las clases"]')!);
+        const campana = caja([...r.querySelectorAll('button')].find((b) => /^Tus avisos/.test(b.getAttribute('aria-label') ?? ''))!);
+        const centro = (q: DOMRect) => q.top + q.height / 2;
+        const fotos = [...r.querySelectorAll('[data-caritas] button')].map(caja);
+        return {
+          et,
+          h,
+          c,
+          vista,
+          campana,
+          // Dos renglones: las caritas debajo de la vista, en el renglón de «Horario».
+          dos: c.top >= vista.bottom - 0.5,
+          mismoRenglon: Math.abs(centro(c) - centro(h)) <= 2,
+          // El centro del texto (sus letras pasan de su renglón) dentro de lo alto de la vista.
+          etConVista: centro(et) > vista.top && centro(et) < vista.bottom,
+          alaDerecha: Math.round(c.right - campana.right),
+          libre: c.left - h.right,
+          fotos: fotos.map((f) => Math.round(f.width)),
+          encimado: fotos.slice(1).map((f, i) => Math.round(fotos[i].right - f.left)),
+        };
+      });
+    const normal = await medir();
+    await letraGrande(page);
+    for (const w of [1024, 1280, 1440]) {
+      await page.setViewportSize({ width: w, height: 900 });
+      await expect.poll(async () => (await medir()).campana.width, { message: `${w}: la campana crece con la letra` }).toBeGreaterThan(normal.campana.width);
+      const m = await medir();
+      // Del mismo tamaño y con el mismo encimado que con la letra normal crecida al 150 % (todo va en rem).
+      expect(m.fotos, `${w}: las caritas, cada una`).toEqual(normal.fotos.map((f) => Math.round(f * 1.5)));
+      expect(m.encimado, `${w}: el encimado`).toEqual(normal.encimado.map((e) => Math.round(e * 1.5)));
+      if (w === 1440) {
+        expect(m.dos, `${w}: cabe en un renglón`).toBe(false);
+        expect(m.c.left - m.h.right, `${w}: sin pisar el título`).toBeGreaterThanOrEqual(8);
+        continue;
+      }
+      expect(m.dos, `${w}: en dos renglones`).toBe(true);
+      expect(m.etConVista, `${w}: la semana arriba, en el renglón de la vista (${JSON.stringify([m.et, m.vista])})`).toBe(true);
+      expect(m.mismoRenglon, `${w}: «Horario» y las caritas en el mismo renglón`).toBe(true);
+      expect(m.alaDerecha, `${w}: las caritas terminan donde la campana`).toBe(0);
+      expect(m.libre, `${w}: las caritas no pisan «Horario»`).toBeGreaterThanOrEqual(8);
+    }
+    await expect(caritas).toBeVisible();
   });
 });
 
