@@ -225,7 +225,7 @@ export function MisDatosVista({ datos, salud }: { datos: MisDatos; salud: SaludV
         }}
       />
       {/* Fuera de todo lo que se anima con `transform`: lo `fixed` de adentro se mide contra la pantalla. */}
-      <AvisoListo aviso={aviso} onClose={() => setAviso(null)} titulo="migas" />
+      <AvisoListo aviso={aviso} onClose={() => setAviso(null)} />
     </div>
   );
 }

@@ -82,7 +82,7 @@ export function CongelarVista({ p, today, pausaDiasMax }: { p: PaqueteCongelable
           />
         </>
       )}
-      <AvisoListo aviso={retirada ? { texto: RETIRADA_TOAST, n: retirada } : null} onClose={() => setRetirada(0)} titulo="congelar" />
+      <AvisoListo aviso={retirada ? { texto: RETIRADA_TOAST, n: retirada } : null} onClose={() => setRetirada(0)} />
     </div>
   );
 }

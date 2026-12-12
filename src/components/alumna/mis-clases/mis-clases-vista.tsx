@@ -42,7 +42,7 @@ type Props = {
  */
 export function MisClasesVista({ mis, coaches, today, tuClase, quitar, cancelar }: Props) {
   const [aviso, setAviso] = useState<Aviso | null>(null);
-  const avisar = (texto: string) => setAviso((a) => ({ texto, n: (a?.n ?? 0) + 1 }));
+  const avisar = (texto: string, celular?: string) => setAviso((a) => ({ texto, celular, n: (a?.n ?? 0) + 1 }));
   // A6: salió bien de la lista de espera. Se anuncia «Saliste de la lista.» (solo el lector) y el foco va al título de la
   // lista o de la página. La página nueva puede llegar justo antes o justo después: se enfoca al anunciar y otra vez si
   // la lista cambia en el segundo siguiente (si el renglón que se fue era el último, el título de la lista ya no existe).
@@ -126,7 +126,10 @@ export function MisClasesVista({ mis, coaches, today, tuClase, quitar, cancelar 
             título solo es para el lector de pantalla (como el dibujo) y no ocupa lugar en la columna. */}
         <header className="contents lg:flex lg:items-end lg:justify-between lg:gap-4">
           <div className="contents lg:flex lg:flex-col lg:gap-2">
-            <p className={cn(ET, 'hidden lg:block')}>Tus reservas y tu paquete</p>
+            {/* Se apaga mientras está el aviso de «Listo» (4c, `e-av-mis-1280`): es lo único que queda debajo. */}
+            <p data-apaga-con-aviso="pc" className={cn(ET, 'hidden lg:block')}>
+              Tus reservas y tu paquete
+            </p>
             <h1 id="mis-clases-t" tabIndex={-1} className="sr-only font-heading outline-none text-[40px] leading-[1.1] tracking-[-0.025em] lg:not-sr-only">Mis clases</h1>
           </div>
           {/* «Reservar otra clase» y la campana al final (`ponCamp` del diseño), 16 px entre los dos. Solo en computadora:
@@ -186,7 +189,7 @@ export function MisClasesVista({ mis, coaches, today, tuClase, quitar, cancelar 
           today={today}
           tardeGasta={mis.reglas.ilimitadoTardeGastaDia}
           cancelarHoras={h}
-          onHecho={(t) => avisar(t)}
+          onHecho={(t, cel) => avisar(t, cel)}
         />
       ) : null}
       <p role="status" className="sr-only">

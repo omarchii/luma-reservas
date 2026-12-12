@@ -67,7 +67,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(page).toHaveURL(/\/mis-clases$/);
       await expect(page.getByRole('dialog')).toHaveCount(0);
       // Arriba, bajo la cabecera y sin taparla, como todos los avisos (D-60).
-      await avisoArriba(page, 122);
+      await avisoArriba(page);
       // Se va solo a los 6 segundos.
       await expect(aviso).toHaveCount(0, { timeout: 10_000 });
     });
@@ -194,11 +194,15 @@ for (const [proyecto, ancho] of ANCHOS) {
         await context.setOffline(false);
       }
       await ventana.getByRole('button', { name: 'Sí, cancelar' }).click();
-      // El contenedor `status` no ocupa lugar (aviso-listo.tsx): se mira el aviso, que va dentro y lo lee el lector.
-      const listo = /^Cancelaste tu clase del .+\. (La clase regresó a tu paquete|Puedes reservar otra ese día)\.$/;
-      await expect(page.getByRole('status').filter({ hasText: listo })).toHaveCount(1);
-      await expect(page.locator('[data-aviso]').filter({ hasText: listo })).toBeVisible();
-      await avisoArriba(page, 122);
+      // El contenedor `status` no ocupa lugar (aviso-listo.tsx): se mira el aviso, que va dentro y lo lee el lector. En
+      // celular, con paquete, el texto corto sin la fecha (4c, `e-av-mis-390`); en computadora, el de siempre.
+      const listo = esComputadora(page)
+        ? /^Cancelaste tu clase del .+\. (La clase regresó a tu paquete|Puedes reservar otra ese día)\.$/
+        : /^Cancelaste tu clase(\. Regresó a tu paquete| del .+\. Puedes reservar otra ese día)\.$/;
+      const aviso = page.locator('[data-aviso]');
+      await expect(page.getByRole('status').filter({ has: aviso })).toHaveCount(1);
+      await expect(aviso).toHaveText(listo, { useInnerText: true });
+      await avisoArriba(page);
       await expect(page.getByRole('dialog')).toHaveCount(0);
       await expect(page).toHaveURL(/\/mis-clases$/);
       if (esComputadora(page)) await expect(page.getByRole('link', { name: /^Cancelar tu clase del? / })).toHaveCount(antes - 1);

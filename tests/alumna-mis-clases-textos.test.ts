@@ -12,6 +12,7 @@ import {
   caminoFaltaTexto,
   cancelDialog,
   cancelToast,
+  cancelToastCelular,
   celebracionTexto,
   diasPausaTexto,
   enLetras,
@@ -76,6 +77,15 @@ describe('cancelar (H9)', () => {
     expect(cancelToast('tarde', HOY, HOY, false, true)).toBe('Cancelaste tu clase de hoy y tu lugar quedó libre. Esta clase sí se usó de tu paquete.');
     expect(cancelToast('tarde', HOY, HOY, true, true)).toBe('Cancelaste tu clase de hoy y tu lugar quedó libre. Cuenta como tu clase de hoy.');
     expect(cancelToast('tarde', HOY, HOY, true, false)).toBe('Cancelaste tu clase de hoy y tu lugar quedó libre. Puedes reservar otra para hoy.');
+  });
+
+  // 4c (e-av-mis-390, aprobado el 2026-12-11): en celular, el de cancelar a tiempo con paquete va corto y sin la fecha (el de
+  // siempre necesitaba tres o cuatro renglones y tapaba el título). Los demás no tienen dibujo corto: siguen como están.
+  it('el aviso de cancelar a tiempo, corto en celular', () => {
+    expect(cancelToastCelular('a_tiempo', false)).toBe('Cancelaste tu clase. Regresó a tu paquete.');
+    expect(cancelToastCelular('a_tiempo', true)).toBeUndefined();
+    expect(cancelToastCelular('tarde', false)).toBeUndefined();
+    expect(cancelToastCelular('tarde', true)).toBeUndefined();
   });
 
   it('el aviso de cambiar de lugar', () => {

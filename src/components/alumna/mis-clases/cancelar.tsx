@@ -14,7 +14,7 @@ import { ASheet, ASheetFooter } from '@/components/alumna/sheet';
 import { ATextLink } from '@/components/alumna/text-link';
 import type { CoachView } from '@/lib/alumna/horario';
 import type { MiClase } from '@/lib/alumna/mis-clases';
-import { cancelToast } from '@/lib/alumna/mis-clases-textos';
+import { cancelToast, cancelToastCelular } from '@/lib/alumna/mis-clases-textos';
 import { CANCELAR_FALLA, cancelarVista, diaLargo, fallaDelServidor } from '@/lib/alumna/mis-clases-vista';
 import { timeLabel } from '@/lib/booking/time';
 import { cn } from '@/lib/utils';
@@ -28,7 +28,8 @@ type Props = {
   tardeGasta: boolean;
   /** El ajuste de las horas para cancelar sin costo (`MisClases.reglas.cancelarHoras`). */
   cancelarHoras: number;
-  onHecho: (texto: string) => void;
+  /** `celular`: el texto corto para menos de 600 px, si lo hay (`cancelToastCelular`). */
+  onHecho: (texto: string, celular?: string) => void;
 };
 
 /** El ícono de cada renglón (lo elige `cancelDialog`): `boleto`, `cal` y `reloj` del dibujo. */
@@ -81,7 +82,7 @@ export function CancelarVentana({ clase: c, coach, today, tardeGasta, cancelarHo
         setYaTarde(true);
         return;
       }
-      onHecho(cancelToast(r.data.kind, c.date, today, c.ilimitado, tardeGasta));
+      onHecho(cancelToast(r.data.kind, c.date, today, c.ilimitado, tardeGasta), cancelToastCelular(r.data.kind, c.ilimitado));
       router.replace('/mis-clases', { scroll: false });
     });
   }

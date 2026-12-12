@@ -144,15 +144,29 @@ export async function abrirUnaClase(page: Page, dia = 1) {
 }
 
 /**
- * Dónde quedó el aviso de «Listo» (D-60). `top` es su borde de arriba ya quieto; `centro` y `columna`, el centro del aviso
- * y el de la columna de la página (sin el menú ni la columna derecha, si la hay); `tapa`, lo de la cabecera que queda
- * debajo de él: «LÜMA», la ✕ o la campana y, en computadora, también las migas y el título.
+ * Dónde quedó el aviso de «Listo» (4c, `e-av-*`). `top` es su borde de arriba ya quieto; `centro` y `columna`, el centro del
+ * aviso y el de la columna de la página (sin el menú ni la columna derecha, si la hay), que mide `anchoColumna`; `tapa`, lo
+ * de la cabecera que queda debajo de él sin apagarse: «LÜMA», la ✕, la flecha o la campana y, en computadora, también las
+ * migas, el título y la etiqueta de arriba del título; `aire`, lo que lo separa de la ✕, la flecha y la campana a su altura
+ * (Infinity si no hay ninguna); `renglones` y `frases`, del texto que se ve; `palomita`, si se ve.
  */
-export async function lugarDelAviso(page: Page): Promise<{ top: number; ancho: number; centro: number; columna: number; tapa: string[] }> {
+export async function lugarDelAviso(page: Page): Promise<{
+  top: number;
+  ancho: number;
+  alto: number;
+  centro: number;
+  columna: number;
+  anchoColumna: number;
+  tapa: string[];
+  aire: number;
+  renglones: number;
+  frases: number;
+  palomita: boolean;
+}> {
   const aviso = page.locator('[data-aviso]');
   await expect(aviso).toBeVisible();
-  // Se mide quieto: la animación lo mueve 16 px al salir.
-  await aviso.evaluate((a) => Promise.all(a.getAnimations().map((x) => x.finished)));
+  // Se mide quieto: la animación lo mueve 8 px al entrar, y lo que se apaga tarda 150 ms (las que no acaban, no cuentan).
+  await aviso.evaluate(() => Promise.all(document.getAnimations().filter((x) => x.effect?.getComputedTiming().iterations !== Infinity).map((x) => x.finished.catch(() => null))));
   return aviso.evaluate((a) => {
     // La página puede estar bajada (la clase que se canceló estaba abajo): la cabecera se mira en su lugar.
     window.scrollTo(0, 0);
@@ -161,19 +175,40 @@ export async function lugarDelAviso(page: Page): Promise<{ top: number; ancho: n
     const pagina = main.querySelector('[data-pagina] > div')!.getBoundingClientRect();
     const derecha = [...main.querySelectorAll('aside')].find((x) => x.getBoundingClientRect().width > 0);
     const fin = derecha ? derecha.getBoundingClientRect().left : pagina.right;
-    const cabecera = [...main.querySelectorAll('[aria-label^="Tus avisos"], [aria-label^="Regresar a"], span.font-heading, h1, h1 ~ p a, p:has(~ h1) a')].filter(
-      (x) => x.getBoundingClientRect().width > 1 && (window.innerWidth >= 1024 || !x.matches('h1')) && (!x.matches('span') || x.textContent === 'LÜMA'),
+    const visible = (x: Element) => x.getBoundingClientRect().width > 1 && x.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+    const botones = [...main.querySelectorAll('[aria-label^="Tus avisos"], [aria-label^="Regresar a"]')].filter(visible);
+    const cabecera = [...main.querySelectorAll('span.font-heading, h1, h1 ~ p a, p:has(~ h1), p:has(~ h1) a')].filter(
+      (x) => visible(x) && (window.innerWidth >= 1024 || !x.matches('h1, p')) && (!x.matches('span') || x.textContent === 'LÜMA'),
     );
-    const tapa = cabecera.filter((x) => {
-      const r = x.getBoundingClientRect();
-      return r.left < c.right && c.left < r.right && r.top < c.bottom && c.top < r.bottom;
-    });
+    const encima = (r: DOMRect) => r.left < c.right && c.left < r.right && r.top < c.bottom && c.top < r.bottom;
+    const tapa = [...botones, ...cabecera].filter((x) => encima(x.getBoundingClientRect()));
+    const aire = Math.min(
+      Infinity,
+      ...botones
+        .map((x) => x.getBoundingClientRect())
+        .filter((r) => r.top < c.bottom && c.top < r.bottom)
+        .map((r) => Math.max(r.left - c.right, c.left - r.right)),
+    );
+    const texto = [...a.querySelectorAll(':scope > span i')].filter((i) => i.checkVisibility());
+    const renglones = new Set(
+      texto.flatMap((i) => {
+        const r = document.createRange();
+        r.selectNodeContents(i);
+        return [...r.getClientRects()].filter((q) => q.width > 0).map((q) => Math.round(q.top));
+      }),
+    ).size;
     return {
       top: Math.round(c.top),
       ancho: Math.round(c.width),
+      alto: Math.round(c.height),
       centro: Math.round(c.left + c.width / 2),
       columna: Math.round((pagina.left + fin) / 2),
+      anchoColumna: Math.round(fin - pagina.left),
       tapa: tapa.map((x) => x.getAttribute('aria-label') ?? x.textContent ?? ''),
+      aire: Math.round(aire * 10) / 10,
+      renglones,
+      frases: texto.length,
+      palomita: a.querySelector('svg')?.checkVisibility() ?? false,
     };
   });
 }
@@ -287,16 +322,34 @@ export async function alumnaLista(page: Page, nombre: string): Promise<string> {
 }
 
 /**
- * La regla única del aviso de «Listo» (D-60): arriba, bajo la cabecera, sin tapar nada de ella. En celular, a 80 px de
- * arriba y de margen a margen; en computadora, de 440, al centro de la columna y 8 px bajo el renglón del título:
- * `bajo` es a 148 en las páginas con migas (la cuenta), 122 en Mis clases y 206 en Congelar.
+ * La regla única del aviso de «Listo» (4c, `e-av-*`, aprobada el 2026-12-11): arriba y al centro, con palomita, sin tapar
+ * nada de la cabecera (lo que queda debajo se apaga) y a 8 px o más de la ✕, la flecha y la campana. Celular: a 16 de
+ * arriba, hasta la pantalla menos 152, en dos renglones como máximo y, con dos frases, una por renglón. Tableta: a 28, hasta
+ * 408. Computadora: a 20, de 40 de alto o más, hasta 560 o la columna menos 80; en un renglón si cabe.
  */
-export async function avisoArriba(page: Page, bajo = 148) {
+export async function avisoArriba(page: Page) {
   const l = await lugarDelAviso(page);
-  expect(l.tapa).toEqual([]);
-  expect(Math.abs(l.centro - l.columna)).toBeLessThanOrEqual(1);
-  if (esComputadora(page)) expect(l).toMatchObject({ top: bajo, ancho: 440 });
-  else expect(l).toMatchObject({ top: 80, ancho: Math.min(page.viewportSize()!.width - 40, 520) });
+  const w = page.viewportSize()!.width;
+  expect(l.tapa, 'lo que el aviso tapa sin apagarse').toEqual([]);
+  expect(l.aire, 'aire con la ✕, la flecha y la campana').toBeGreaterThanOrEqual(8);
+  expect(Math.abs(l.centro - l.columna), 'al centro de la columna').toBeLessThanOrEqual(1);
+  expect(l.palomita, 'con palomita').toBe(true);
+  expect(l.renglones, 'renglones').toBeLessThanOrEqual(2);
+  if (w >= 1024) {
+    const tope = Math.min(560, l.anchoColumna - 80);
+    expect(l.top).toBe(20);
+    expect(l.alto).toBeGreaterThanOrEqual(40);
+    expect(l.ancho).toBeLessThanOrEqual(tope);
+    // Parte en dos solo si ya llegó a su tope.
+    if (l.renglones > 1) expect(l.ancho).toBe(tope);
+  } else if (w >= 600) {
+    expect(l.top).toBe(28);
+    expect(l.ancho).toBeLessThanOrEqual(408);
+  } else {
+    expect(l.top).toBe(16);
+    expect(l.ancho).toBeLessThanOrEqual(w - 152);
+    if (l.frases > 1) expect(l.renglones, 'una frase por renglón').toBe(2);
+  }
 }
 
 /** Las alumnas del 2d (scripts/e2e-prepare.ts, tareas 12 y 17). Su sesión la guarda mis-clases.alumna.setup.ts. */
