@@ -110,6 +110,38 @@ function Grupo({ g }: { g: GrupoMov }) {
 }
 
 /**
+ * La lista que rueda por dentro (celular): si de verdad rueda, se puede enfocar para moverla con el teclado (el lector de
+ * pantalla la nombra); si cabe entera, no es una parada más del tabulador.
+ */
+function useRueda() {
+  // Con estado y no con `useRef`: la hoja se monta en un portal, a veces después que este efecto.
+  const [el, ponLista] = useState<HTMLDivElement | null>(null);
+  const [rueda, setRueda] = useState(false);
+  useEffect(() => {
+    if (!el) return;
+    const mide = () => setRueda(el.scrollHeight > el.clientHeight + 1);
+    const ro = new ResizeObserver(mide);
+    const mira = () => {
+      ro.observe(el);
+      for (const hijo of el.children) ro.observe(hijo);
+    };
+    // Al abrir «Ver los N movimientos» o el paquete anterior la lista crece sin que cambie su caja.
+    const mo = new MutationObserver(() => {
+      mira();
+      mide();
+    });
+    mira();
+    mo.observe(el, { childList: true, subtree: true });
+    mide();
+    return () => {
+      ro.disconnect();
+      mo.disconnect();
+    };
+  }, [el]);
+  return [rueda, ponLista] as const;
+}
+
+/**
  * «Ver movimientos» (F4): hoja que sube en celular, ventana de 560 px en computadora (`ASheet` ya hace las dos).
  * Se cierra de regreso a Paquetes. El 3 cambia «Recibiste» por «Compraste» y agrega el precio (lo escribe `movimientos.ts`).
  */
@@ -121,6 +153,7 @@ export function VerMovimientos({ resumen, grupos, volver = '/paquetes' }: { resu
     return () => quien?.focus();
   }, []);
   const cerrar = () => router.replace(volver, { scroll: false });
+  const [rueda, ponLista] = useRueda();
   return (
     <ASheet open onClose={cerrar} size="lg">
       {/* En celular la hoja no pasa de 85 % (`.ge-hoj-mov` de la 4c): la cabeza (la manija, la etiqueta, el título, la ✕ y el
@@ -128,8 +161,12 @@ export function VerMovimientos({ resumen, grupos, volver = '/paquetes' }: { resu
           hoja. Si rodara la hoja entera, la manija se iría con la lista y ya no se podría bajar deslizando. */}
       <ASheetHeader compact step={<p className={ET}>Tu paquete</p>} title="Tus movimientos." lead={resumen} className="max-[600px]:pb-3" />
       <div
+        ref={ponLista}
         data-rueda
-        className="flex flex-col gap-4 max-[600px]:-mx-5 max-[600px]:-mt-4 max-[600px]:-mb-[calc(env(safe-area-inset-bottom)+24px)] max-[600px]:min-h-0 max-[600px]:overflow-y-auto max-[600px]:overscroll-contain max-[600px]:px-5 max-[600px]:pt-4 max-[600px]:pb-[calc(env(safe-area-inset-bottom)+24px)] max-[600px]:[scrollbar-width:none]"
+        tabIndex={rueda ? 0 : undefined}
+        role={rueda ? 'region' : undefined}
+        aria-label={rueda ? 'Lista de movimientos' : undefined}
+        className="flex flex-col gap-4 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ink max-[600px]:-mx-5 max-[600px]:-mt-4 max-[600px]:-mb-[calc(env(safe-area-inset-bottom)+24px)] max-[600px]:min-h-0 max-[600px]:overflow-y-auto max-[600px]:overscroll-contain max-[600px]:px-5 max-[600px]:pt-4 max-[600px]:pb-[calc(env(safe-area-inset-bottom)+24px)] max-[600px]:[scrollbar-width:none]"
       >
         {grupos.map((g) => (
           <Grupo key={g.id} g={g} />
