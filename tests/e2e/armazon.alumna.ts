@@ -49,20 +49,25 @@ test.describe('El armazón', () => {
       await expect(activa).toHaveAttribute('aria-current', 'page');
     }
     const y0 = (await caja()).y;
+    // Hasta abajo la barra regresa (grupo 13, abajo): para ver que se esconde, se baja menos de lo que rueda la página.
+    // A 360 × 740 Tu cuenta rueda 198 px (Linux y Windows, desde la tanda 4): con 200 tocaba fondo y la barra regresaba.
+    const BAJA = 120;
+    const rueda = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+    expect(rueda, 'Tu cuenta rueda más de lo que se baja; si no, toca fondo y la barra regresa').toBeGreaterThan(BAJA + 20);
     // Un movimiento chico (5 px) no la mueve; bajar 8 o más la esconde, abajo de la pantalla.
     await page.evaluate(() => window.scrollTo(0, 5));
     await page.waitForTimeout(450);
     expect((await caja()).y).toBe(y0);
-    await page.evaluate(() => window.scrollTo(0, 200));
+    await page.evaluate((b) => window.scrollTo(0, b), BAJA);
     await expect.poll(async () => (await caja()).y).toBeGreaterThanOrEqual(740);
     // Subir 8 o más la regresa.
-    await page.evaluate(() => window.scrollTo(0, 150));
+    await page.evaluate((b) => window.scrollTo(0, b - 50), BAJA);
     await expect.poll(async () => (await caja()).y).toBe(y0);
     // 4c, quinta página, grupo 13 (`h-fin-*`): hasta abajo regresa aunque venga bajando, sin tener que subir; lo último de
     // la página queda 24 arriba de ella. Primero se esconde a medio camino, para que regrese por llegar al fondo.
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.waitForTimeout(300);
-    await page.evaluate(() => window.scrollTo(0, 120));
+    await page.evaluate((b) => window.scrollTo(0, b), BAJA);
     await expect.poll(async () => (await caja()).y).toBeGreaterThanOrEqual(740);
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     await expect.poll(async () => (await caja()).y).toBe(y0);
@@ -76,15 +81,15 @@ test.describe('El armazón', () => {
     // Con el foco dentro, regresa aunque se haya bajado.
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.waitForTimeout(300); // que la barra lea la posición de arriba antes de bajar otra vez
-    await page.evaluate(() => window.scrollTo(0, 200));
+    await page.evaluate((b) => window.scrollTo(0, b), BAJA);
     await expect.poll(async () => (await caja()).y).toBeGreaterThanOrEqual(740);
     await barra.getByRole('link', { name: 'Paquetes' }).focus();
     await expect.poll(async () => (await caja()).y).toBe(y0);
 
-    // Con «reducir movimiento» no se esconde.
+    // Con «reducir movimiento» no se esconde (sin tocar fondo, donde regresaría de todos modos).
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await visit(page, '/cuenta');
-    await page.evaluate(() => window.scrollTo(0, 200));
+    await page.evaluate((b) => window.scrollTo(0, b), BAJA);
     await page.waitForTimeout(450);
     expect((await caja()).y).toBe(y0);
     await page.emulateMedia({ reducedMotion: 'no-preference' });
