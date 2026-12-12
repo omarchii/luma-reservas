@@ -88,8 +88,13 @@ export function useReservar(clase: Clase) {
   return { seats, chosen, choose, tomado, llena, recien, sacude, error, offline, pending: pending || hecha, reservar };
 }
 
-/** El salón, la nota y el botón (`lugar()` y `railReservaPc` de pantallas.js). */
-export function LugarCuerpo({ clase, r }: { clase: Clase; r: ReturnType<typeof useReservar> }) {
+/**
+ * El salón, la nota y el botón (`lugar()` y `railReservaPc` de pantallas.js). `columna`: la columna de computadora. Como
+ * la 4c (`f-lug`): en la hoja (celular y tableta) va sin la nota de llegar y cancelar, que sale en «Reserva hecha», y la
+ * frase del botón apagado es la corta; en la columna caben la nota y la frase larga. Con un error (le ganaron el lugar,
+ * sin internet, se llenó) el error va solo: sin la nota ni el renglón de abajo del botón, también en la columna.
+ */
+export function LugarCuerpo({ clase, r, columna = false }: { clase: Clase; r: ReturnType<typeof useReservar>; columna?: boolean }) {
   const [coach] = useHorarioParam('coach');
   // Si le ganaron el último lugar el salón se queda (todo ocupado), no pasa a «Esta clase está llena.» (lectura 22).
   // Las clases que ya no se pueden reservar no llegan aquí: la hoja y la columna pintan su razón antes (lectura 28).
@@ -107,17 +112,27 @@ export function LugarCuerpo({ clase, r }: { clase: Clase; r: ReturnType<typeof u
     return () => cancelAnimationFrame(frame);
   }, [r.llena]);
   const number = r.seats.find((s) => s.id === r.chosen)?.number;
-  const aviso = r.llena ? <SalonAviso id={llenaId} renglon lineas={['Alguien tomó el último lugar y la clase se llenó.']} /> : r.tomado ? <SalonAviso lineas={['Alguien acaba de tomar ese lugar.', 'Elige otro.']} /> : undefined;
+  const falla = r.tomado || r.llena || r.offline || !!r.error;
+  // Le ganaron ese lugar: el aviso en un renglón, donde iba el rótulo. Se llenó: lo dice el título («Se llenó la clase.»).
+  const aviso = r.tomado && !r.llena ? <SalonAviso lineas={['Alguien tomó ese lugar. Elige otro.']} /> : undefined;
   return (
     <>
+      {r.llena ? (
+        // El título cambia sin anunciarse: el lector de pantalla oye qué pasó.
+        <p id={llenaId} role="alert" className="sr-only">
+          Se llenó la clase.
+        </p>
+      ) : null}
       <Salon seats={r.seats} chosen={r.chosen} onChoose={r.choose} disabled={r.pending || r.llena} recien={r.recien} sacude={r.sacude} aviso={aviso} />
-      <ANotice icon={Clock}>
-        {clase.notaLineas.map((l) => (
-          <span key={l} className="block">
-            {l}{' '}
-          </span>
-        ))}
-      </ANotice>
+      {columna && !falla ? (
+        <ANotice icon={Clock}>
+          {clase.notaLineas.map((l) => (
+            <span key={l} className="block">
+              {l}{' '}
+            </span>
+          ))}
+        </ANotice>
+      ) : null}
       {r.error ? <ANotice tone="error">{r.error}</ANotice> : null}
       {/* `.pie`: en la hoja lleva 12 px de más arriba; en la columna de computadora, no. */}
       <div className="flex flex-col items-center gap-2 pt-3 lg:pt-0">
@@ -133,10 +148,8 @@ export function LugarCuerpo({ clase, r }: { clase: Clase; r: ReturnType<typeof u
             <AButton block loading={r.pending} disabled={!r.chosen} onClick={r.reservar} failed={r.offline} aria-describedby={r.offline ? fallaId : undefined}>
               {r.pending ? 'Reservando…' : `Reservar el lugar ${number ?? ''}`}
             </AButton>
-            {r.offline ? (
-              <ASinInternet id={fallaId} />
-            ) : null}
-            <small className="text-sm leading-[21px] text-(--a-txt2)">{clase.credit.line}</small>
+            {r.offline ? <ASinInternet id={fallaId} /> : null}
+            {falla ? null : <small className="text-sm leading-[21px] text-(--a-txt2)">{clase.credit.line}</small>}
           </>
         ) : (
           <>
@@ -145,7 +158,10 @@ export function LugarCuerpo({ clase, r }: { clase: Clase; r: ReturnType<typeof u
               Reservar el lugar {number ?? ''}
             </AButton>
             <div className="ap-r flex w-full items-center justify-between gap-3 text-left">
-              <span id={porqueId} className="text-sm text-(--a-txt2) [text-wrap:balance]">{fijaN(clase.credit.frase)}</span>
+              {/* En la hoja, la frase corta, en un renglón (4c); en la columna cabe la larga, con su dato. */}
+              <span id={porqueId} className="text-sm text-(--a-txt2) [text-wrap:balance]">
+                {fijaN(columna ? clase.credit.frase : clase.credit.text)}
+              </span>
               <Link href={clase.credit.accion.href} className={cn(aButton({ variant: 'outline', size: 'sm' }), 'shrink-0')}>
                 {clase.credit.accion.label}
               </Link>
@@ -205,9 +221,9 @@ export function LugarRail({ clase }: { clase: Clase }) {
       ) : (
         <>
           <h2 ref={titulo} tabIndex={-1} className="font-heading text-xl leading-6 tracking-normal outline-none">
-            Elige tu lugar
+            {r.llena ? 'Se llenó la clase' : 'Elige tu lugar'}
           </h2>
-          <LugarCuerpo clase={clase} r={r} />
+          <LugarCuerpo clase={clase} r={r} columna />
         </>
       )}
     </div>

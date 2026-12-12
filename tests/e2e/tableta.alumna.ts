@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { ALUMNA, cuentaNueva, llenarDatos, pedirCodigo, visit } from './alumna-helpers';
+import { ALUMNA, abrirUnaClase, cuentaNueva, llenarDatos, pedirCodigo, visit } from './alumna-helpers';
 
 /**
  * D-58 (2026-12-08): bajo 1024 la app sigue siendo la del celular, pero su contenido no pasa de 560 px y va al centro.
@@ -79,6 +79,29 @@ test.describe('Tableta (D-58)', () => {
     await expect(hoja).toHaveCSS('border-radius', '24px 24px 0px 0px');
     await expect(manija(hoja)).toBeVisible();
   }
+
+  test.describe('con cuenta, las hojas de la 4c (tercera página)', () => {
+    test.use({ storageState: ALUMNA });
+
+    test('a 768 «Elige tu lugar.» es la ventana de 520, sin la nota de llegar y cancelar; «Tu celular», también y sin ✕', async ({ page }) => {
+      await ancho(page, 768);
+      await visit(page, '/');
+      // El día 3 es el de «cerrar» en reservar.alumna.ts: aquí tampoco se reserva.
+      await abrirUnaClase(page, 3);
+      const lugar = page.getByRole('dialog');
+      await expect(lugar.getByRole('heading', { name: 'Elige tu lugar.' })).toBeVisible();
+      await esVentana(page, lugar);
+      await expect(lugar.getByText(/minutos? antes\.|Llega puntual\./)).toHaveCount(0);
+      await expect(lugar.getByText(/^Usa (1 de tus \d+ clases|tu última clase)$|^Va con tu Ilimitado$/)).toBeVisible();
+
+      await visit(page, '/cuenta/datos');
+      await page.getByRole('button', { name: 'Cambiar celular' }).click();
+      const cel = page.getByRole('dialog', { name: 'Tu celular' });
+      await esVentana(page, cel);
+      await expect(cel.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
+      await expect(cel.getByRole('button', { name: 'Cancelar' })).toBeVisible();
+    });
+  });
 
   test('de 600 a 1023 la hoja de Entrar es una ventana de 520 al centro y el código va en 376; a 599 y 390, la hoja de abajo', async ({ page }) => {
     await ancho(page, 768);

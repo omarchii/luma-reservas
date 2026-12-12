@@ -37,6 +37,10 @@ test.describe('Elegir lugar', () => {
     const p = panel(page);
     await expect(p.getByRole('heading', { name: /Elige tu lugar/ })).toBeVisible();
     await expect(p.getByRole('group', { name: 'Elige tu reformer' }).getByRole('button', { pressed: true })).toHaveCount(1);
+    // 4c (f-lug): en la hoja, sin la nota de llegar y cancelar (sale en «Reserva hecha»); en la columna de computadora cabe y
+    // se queda. Bajo el botón, un renglón: lo que usa.
+    await expect(p.getByText(/minutos? antes\.|Llega puntual\./)).toHaveCount(esComputadora(page) ? 1 : 0);
+    await expect(p.getByText(/^Usa (1 de tus \d+ clases|tu última clase)$|^Va con tu Ilimitado$/)).toBeVisible();
     await revisarAccesibilidad(page);
     const libre = p.getByRole('button', { name: /, libre$/ }).first();
     const n = (await libre.getAttribute('aria-label'))!.match(/Reformer (\d+)/)![1];
@@ -195,12 +199,15 @@ test.describe('Elegir lugar', () => {
 test.describe('Quien nunca ha tenido paquete', () => {
   test.use({ storageState: NUNCA });
 
-  test('llega a Elegir lugar con el botón apagado y «Todavía no tienes paquete. Elige uno y aparta este lugar.»', async ({ page }) => {
+  test('llega a Elegir lugar con el botón apagado: en celular «Todavía no tienes clases.»; en computadora, la frase larga', async ({ page }) => {
     await visit(page, '/');
     await abrirUnaClase(page);
     const p = panel(page);
     await expect(p.getByRole('button', { name: /Reservar el lugar/ })).toBeDisabled();
-    await expect(p.getByText('Todavía no tienes paquete. Elige uno y aparta este lugar.')).toBeVisible();
+    // 4c (f-lug, elegido por el usuario): en la hoja, la frase corta; en la columna cabe la larga.
+    const [corta, larga] = ['Todavía no tienes clases.', 'Todavía no tienes paquete. Elige uno y aparta este lugar.'];
+    await expect(p.getByText(esComputadora(page) ? larga : corta, { exact: true })).toBeVisible();
+    await expect(p.getByText(esComputadora(page) ? corta : larga, { exact: true })).toHaveCount(0);
     await expect(p.getByRole('link', { name: 'Ver paquetes' })).toBeVisible();
     await revisarAccesibilidad(page);
   });
@@ -232,10 +239,13 @@ for (const [proyecto, ancho] of ANCHOS) {
       await otra.close();
 
       await p.getByRole('button', { name: `Reservar el lugar ${n}` }).click();
-      // Lectura 22: el aviso va dentro del salón, en dos renglones; el que le ganaron dice «Ocupado».
+      // Lectura 22: el aviso va dentro del salón; desde la 4c (f-lug), corto y en un renglón. El que le ganaron dice «Ocupado».
       const salon = p.getByRole('region', { name: 'El salón' });
-      await expect(salon.getByRole('alert')).toContainText('Alguien acaba de tomar ese lugar.');
-      await expect(salon.getByRole('alert')).toContainText('Elige otro.');
+      await expect(salon.getByRole('alert')).toHaveText('Alguien tomó ese lugar. Elige otro.');
+      expect(await salon.getByRole('alert').evaluate((el) => Math.round(el.getBoundingClientRect().height))).toBe(21);
+      // Con el error, el error va solo: sin el renglón bajo el botón ni la nota de llegar y cancelar (tampoco en la columna).
+      await expect(p.getByText(/^Usa (1 de tus \d+ clases|tu última clase)$|^Va con tu Ilimitado$/)).toHaveCount(0);
+      await expect(p.getByText(/minutos? antes\.|Llega puntual\./)).toHaveCount(0);
       await expect(p.getByRole('button', { name: `Reformer ${n}, se acaba de ocupar` })).toBeDisabled();
       await expect(salon.getByText('Ocupado', { exact: true })).toBeVisible();
       await expect(salon.getByText(/^Elegiste el reformer/)).toHaveCount(0);
@@ -283,7 +293,12 @@ for (const [proyecto, ancho] of ANCHOS) {
       await otra.close();
 
       await p.getByRole('button', { name: /^Reservar el lugar \d+$/ }).click();
-      await expect(p.getByRole('region', { name: 'El salón' }).getByRole('alert')).toHaveText('Alguien tomó el último lugar y la clase se llenó.');
+      // 4c (f-lug, elegido por el usuario): el título dice que se llenó, sin aviso en el salón; sin ✕, «Ver el horario» la cierra.
+      await expect(p.getByRole('heading', { name: /^Se llenó la clase\.?$/ })).toBeVisible();
+      await expect(p.getByRole('region', { name: 'El salón' }).getByRole('alert')).toHaveCount(0);
+      await expect(p.getByText(/Alguien tomó el último lugar/)).toHaveCount(0);
+      await expect(p.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
+      await expect(p.getByText(/minutos? antes\.|Llega puntual\./)).toHaveCount(0);
       await expect(p.getByText('No se usó ninguna clase de tu paquete.')).toBeVisible();
       await expect(p.getByRole('group', { name: 'Elige tu reformer' }).getByRole('button', { name: /, libre$/ })).toHaveCount(0);
       const salida = p.getByRole('link', { name: 'Ver el horario' });

@@ -125,7 +125,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(otra).toHaveURL(/\/hecha$/, { timeout: 60_000 });
       await otra.close();
       await p.getByRole('button', { name: `Reservar el lugar ${n}` }).click();
-      await expect(p.getByRole('region', { name: 'El salón' }).getByRole('alert')).toContainText('Alguien acaba de tomar ese lugar.');
+      await expect(p.getByRole('region', { name: 'El salón' }).getByRole('alert')).toHaveText('Alguien tomó ese lugar. Elige otro.');
       await foto(page, 'lugar-tomado');
       await page.close();
       // Sofía ya tiene lugar en esa clase: «La clase ya no se puede reservar», caso 5.
