@@ -17,8 +17,16 @@ describe('los pasos, para el lector de pantalla', () => {
 
   it('en iOS 26 el ícono del paso 1 son los tres puntos del dibujo (`puntos`, puntos de 2 de trazo en gris), no los de lucide', () => {
     const primero = html('ios26').split('</li>')[0];
-    expect(primero).toMatch(/<svg[^>]*class="[^"]*text-\(--a-txt2\)[^"]*"[^>]*><path d="M6 12h\.01M12 12h\.01M18 12h\.01" stroke-width="2"/);
+    expect(primero).toMatch(/<svg[^>]*stroke-width="2"[^>]*class="[^"]*text-\(--a-txt2\)[^"]*"[^>]*><path d="M6 12h\.01M12 12h\.01M18 12h\.01"/);
     expect(primero).not.toContain('<circle');
+  });
+
+  it('los íconos de los pasos van con trazo 2, como `.ln .ic` del dibujo', () => {
+    for (const d of ['ios27', 'ios26', 'ios18', 'ios', 'android'] as const) {
+      const iconos = [...html(d).matchAll(/<svg[^>]*>/g)].map((m) => m[0]);
+      expect(iconos.length).toBe(pasosDe(d).length);
+      for (const i of iconos) expect(i).toContain('stroke-width="2"');
+    }
   });
 
   it('siguen siendo una lista (VoiceOver deja de decirlo si no lleva números ni puntos del navegador)', () => {

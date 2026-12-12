@@ -16,10 +16,10 @@ const MenuDeLaPagina = createLucideIcon('menu-de-la-pagina', [
 ]);
 
 /**
- * Los «•••» de Safari 26 (`puntos` del dibujo): tres puntos de 2 de trazo. Los de lucide son aros de 1 de radio y, con su
+ * Los «•••» de Safari 26 (`puntos` del dibujo): tres puntos, con el trazo 2 de los pasos. Los de lucide son aros de 1 de radio y, con su
  * trazo, salen gruesos y se ven casi en carbón; estos quedan en el gris claro del dibujo.
  */
-const TresPuntos = createLucideIcon('tres-puntos', [['path', { d: 'M6 12h.01M12 12h.01M18 12h.01', strokeWidth: 2, key: 'puntos' }]]);
+const TresPuntos = createLucideIcon('tres-puntos', [['path', { d: 'M6 12h.01M12 12h.01M18 12h.01', key: 'puntos' }]]);
 
 /** El ícono de cada paso, en el orden de INSTALL_STEPS (src/lib/alumna/instalar.ts). */
 const ICONOS: Record<InstallDevice, LucideIcon[]> = {
@@ -89,7 +89,7 @@ export function PasosLista({ pasos, junto = false }: { pasos: Paso[]; junto?: bo
             <span>{p.que}</span>
             <span className="text-sm leading-[1.45] text-balance text-(--a-txt2)">{p.donde}</span>
           </span>
-          <p.icon aria-hidden className="size-5 shrink-0 text-(--a-txt2)" strokeWidth={1.6} />
+          <p.icon aria-hidden className="size-5 shrink-0 text-(--a-txt2)" strokeWidth={2} />
         </li>
       ))}
     </ol>
