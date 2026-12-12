@@ -62,6 +62,15 @@ describe('lo que está cerrado hoy (2B, la regla)', () => {
     expect(cierreDeHoy(diaConCierre('dia', ahora), [], ahora)).toEqual({ parte: 'dia', desde: null });
   });
 
+  it('regla 8 con las suyas canceladas una por una: no es su turno cerrado, es el día desde la hora (regla 3: sin candado de turno)', () => {
+    const ahora = a('18:48');
+    // `turnos2`, pero la mañana de José no se cerró: él canceló sus clases una por una; la tarde, con el día, a las 6:52 PM.
+    const todas = diaConCierre('turnos2', ahora).map((c) => (c.cancelada ? { ...c, cancelada: { origen: c.time < '14:00' ? ('clase' as const) : ('dia' as const), por: null } } : c));
+    expect(cierreDeHoy(todas, todas, ahora)).toEqual({ parte: 'dia', desde: '19:00' });
+    expect(cierreDeHoy(todas, deJose(todas), ahora)).not.toEqual({ parte: 'manana', desde: null });
+    expect(cierreDeHoy(todas, deJose(todas), ahora)).toEqual({ parte: 'dia', desde: '19:00' });
+  });
+
   it('si solo se cerró la mañana con una clase ya empezada, es la mañana (el renglón no cambia)', () => {
     const ahora = a('08:52');
     const todas = DIA.map(([hora, n, coach]) => claseDeHoy(hora, n, ahora, { coach, ...(hora === '09:00' || hora === '10:00' ? { status: 'cancelada' as const, cancelada: { origen: 'manana' as const, por: null } } : {}) }));

@@ -666,7 +666,8 @@ test.describe('Las clases de hoy', () => {
         await expect(hora, quien).toHaveCSS('opacity', '1');
         const piezas = hora.locator(':scope > span');
         await expect(piezas, quien).toHaveText(['10:00', 'AM']);
-        await expect(piezas.first(), quien).toHaveCSS('color', 'rgba(44, 44, 44, 0.55)');
+        // `text-ink/55` sale como `color-mix(…)`: Chromium lo da en oklab o en rgba según la versión; se mira el .55 del final.
+        await expect(piezas.first(), quien).toHaveCSS('color', /[/,] 0\.55\)$/);
         await expect(piezas.last(), quien).toHaveCSS('opacity', '1');
         await expect(piezas.last(), quien).toHaveCSS('color', 'rgba(44, 44, 44, 0.75)'); // su gris (`--ink-soft`), sin apagar
         for (const pieza of await piezas.all()) {

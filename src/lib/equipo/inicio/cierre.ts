@@ -42,7 +42,8 @@ export function cierreDeHoy(todas: readonly DelDia[], suyas: readonly Suya[], ah
   if (!parte) return null;
   if (parte !== 'dia') return suyas.some((c) => turnoDe(c.time) === parte) ? { parte, desde: null } : null;
   const desde = desdeLaQueQuedo(todas);
-  if (desde && suyas.length > 0 && !suyas.some((c) => c.status === 'programada') && suyas.every((c) => c.time < desde)) {
+  // Solo si las suyas se cerraron con un cierre (de turno o de día): canceladas una por una no son un turno cerrado (regla 3).
+  if (desde && suyas.length > 0 && suyas.every(esDeCierre) && suyas.every((c) => c.time < desde)) {
     const turnos = new Set(suyas.map((c) => turnoDe(c.time)));
     if (turnos.size === 1) return { parte: [...turnos][0], desde: null };
   }
