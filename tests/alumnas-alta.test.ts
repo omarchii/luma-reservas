@@ -7,9 +7,10 @@ import { PRECIO_CAMBIO, VENTA_REPETIDA, paqueteSchema } from '@/lib/equipo/venta
 import { GENERIC_ERROR } from '@/lib/messages';
 import {
   ALTA_YA_QUEDO, altaParaMandar, campoDelError, cerroLaReserva, correoEsDe, DATOS_VACIOS, datosCompletos, datosParaEnviar, esAltaRepetida, esLlegada, guardarAlta, idsAlGuardar,
-  guardarLlegada, guardarVenderYReservar, llaveAlta, llaveLlegada, llaveVenderYReservar, nuevaApertura, pasosDeAlta, pasosDeLlegada, puntitos, sigueSinMuestra, sinClasesPorSena, sinLaMuestra, textoListoAlta,
+  guardarLlegada, guardarSoloElPaquete, guardarVenderYReservar, llaveAlta, llaveLlegada, llaveVenderYReservar, nuevaApertura, pasosDeAlta, pasosDeLlegada, puntitos, sigueSinMuestra, sinClasesPorSena, sinLaMuestra, textoListoAlta,
 } from '@/lib/panel/alumnas/alta';
 import { PAGO_VACIO, escribirMonto, tocarForma } from '@/lib/panel/alumnas/pago';
+import { ventaParaMandar } from '@/lib/panel/alumnas/venta';
 import { guardarPendiente, pendienteDe, soltarPendiente } from '@/lib/panel/alumnas/pendientes';
 
 // Lo de la venta (la boleta, cuándo vence, lo que se lleva, la red caída, `VENTA_REPETIDA`) lo prueba `tests/alumnas-venta.test.ts`,
@@ -579,5 +580,89 @@ describe('vender y reservar (tarea 14): las dos cosas o ninguna, la venta pendie
     await guardarVenderYReservar(REGINA, apV(), { p: DOCE, estado: { ...PAGO_VACIO, cortesia: true } }, recibida);
     expect(mandado(recibida).paquete).toMatchObject({ pago: { cortesia: true } });
     expect(paqueteSchema.safeParse(mandado(recibida).paquete).success).toBe(true);
+  });
+});
+
+describe('«Venderle solo el paquete» (la clase se llenó, dibujo de lo apartado parte 2): vende sin reservar, una sola vez', () => {
+  const PEDIDO = { classId: 'k1', studentId: 'rc' };
+  const L = llaveVenderYReservar('rc', 'k1');
+  const V1 = '00000000-0000-4000-8000-0000000000e1';
+  const apV = () => {
+    let n = 1;
+    return nuevaApertura({ ventaId: V1 }, () => (n++, { ventaId: `v-${n}` }));
+  };
+  const conDoce = { p: DOCE, estado: efectivo };
+  const vendida = vi.fn(async () => ({ ok: true as const, data: { packageId: 'pk1' } }));
+  const llena = async () => ({ ok: false as const, message: 'Esta clase está llena.' });
+  const mandado = (f: { mock: { calls: unknown[][] } }, i = 0) => f.mock.calls[i][0] as Record<string, unknown> & { ventaId: string };
+  afterEach(() => {
+    soltarPendiente(L);
+    vendida.mockClear();
+  });
+
+  it('si el pago no cuadra no se manda nada ni queda pendiente', async () => {
+    const mandar = vi.fn();
+    expect(await guardarSoloElPaquete(PEDIDO, apV(), { p: DOCE, estado: PAGO_VACIO }, mandar)).toBeNull();
+    expect(mandar).not.toHaveBeenCalled();
+    expect(pendienteDe(L)).toBeNull();
+  });
+  it('no reserva: manda la venta de la ficha (ella y el paquete), sin clase ni lugar', async () => {
+    expect(await guardarSoloElPaquete(PEDIDO, apV(), conDoce, vendida)).toEqual({ tipo: 'bien', data: { packageId: 'pk1' } });
+    expect(vendida).toHaveBeenCalledTimes(1);
+    const m = mandado(vendida);
+    expect(m).not.toHaveProperty('classId');
+    expect(m).not.toHaveProperty('reformerId');
+    expect(m).not.toHaveProperty('llegada');
+    expect(m).toEqual(ventaParaMandar('rc', DOCE, V1, efectivo)); // lo mismo que manda vender desde la ficha
+    expect(pendienteDe(L)).toBeNull();
+  });
+  it('el monto y la forma de pago, iguales a la venta normal y a vender y reservar (efectivo, dos formas y cortesía)', async () => {
+    const dos = escribirMonto(tocarForma(efectivo, 'tarjeta'), 'efectivo', '1000');
+    for (const estado of [efectivo, dos, { ...PAGO_VACIO, cortesia: true }]) {
+      const recibida = vi.fn(async () => ({ ok: true as const, data: { reformerNumber: 4 } }));
+      const vende = vi.fn(async () => ({ ok: true as const, data: {} }));
+      await guardarVenderYReservar({ ...PEDIDO, reformerId: 'rf4' }, apV(), { p: DOCE, estado }, recibida);
+      await guardarSoloElPaquete(PEDIDO, apV(), { p: DOCE, estado }, vende);
+      const deVyR = (mandado(recibida) as unknown as { paquete: { ventaId: string } }).paquete;
+      expect(mandado(vende)).toEqual({ studentId: 'rc', ...deVyR, ventaId: mandado(vende).ventaId });
+      expect(paqueteSchema.safeParse(deVyR).success).toBe(true);
+    }
+  });
+  it('tras la clase llena, el MISMO `ventaId` que la venta y reserva que no quedó: el servidor nunca hace dos ventas', async () => {
+    const a = apV();
+    expect(await guardarVenderYReservar({ ...PEDIDO, reformerId: 'rf4' }, a, conDoce, llena)).toEqual({ tipo: 'error', mensaje: 'Esta clase está llena.' });
+    expect(pendienteDe(L)).toBeNull(); // no quedó nada (una transacción)
+    await guardarSoloElPaquete(PEDIDO, a, conDoce, vendida);
+    expect(mandado(vendida).ventaId).toBe(V1);
+  });
+  it('doble toque o reintento tras la red caída: el mismo `ventaId`; sigue pendiente hasta que contesta y se suelta al quedar', async () => {
+    const a = apV();
+    expect(await guardarSoloElPaquete(PEDIDO, a, conDoce, sinRed)).toEqual({ tipo: 'sin-respuesta' });
+    expect(pendienteDe(L)).toEqual({ ventaId: V1 });
+    await guardarSoloElPaquete(PEDIDO, a, conDoce, vendida);
+    await guardarSoloElPaquete(PEDIDO, apV(), conDoce, vendida); // y otra apertura con la venta en duda, también
+    expect([mandado(vendida).ventaId]).toEqual([V1]);
+    expect(pendienteDe(L)).toBeNull();
+  });
+  it('queda pendiente ANTES de mandar (si la hoja se cierra mientras guarda, la siguiente manda el mismo id)', async () => {
+    let enCamino: unknown = 'sin leer';
+    await guardarSoloElPaquete(PEDIDO, apV(), conDoce, async () => {
+      enCamino = pendienteDe(L);
+      return { ok: true, data: {} };
+    });
+    expect(enCamino).toEqual({ ventaId: V1 });
+  });
+  it('`GENERIC_ERROR` cuenta como sin respuesta (sigue pendiente); `VENTA_REPETIDA`, ya había quedado (se suelta)', async () => {
+    expect(await guardarSoloElPaquete(PEDIDO, apV(), conDoce, async () => ({ ok: false as const, message: GENERIC_ERROR }))).toEqual({ tipo: 'sin-respuesta', mensaje: GENERIC_ERROR });
+    expect(pendienteDe(L)).toEqual({ ventaId: V1 });
+    expect(await guardarSoloElPaquete(PEDIDO, apV(), conDoce, async () => ({ ok: false as const, message: VENTA_REPETIDA }))).toEqual({ tipo: 'ya-quedo' });
+    expect(pendienteDe(L)).toBeNull();
+  });
+  it('si el cobro falla (sin permiso, el precio cambió) no queda nada a medias: se suelta y la hoja enseña el error', async () => {
+    const sinPermiso = 'No tienes permiso para hacer esto. Pídele acceso a gerencia.';
+    expect(await guardarSoloElPaquete(PEDIDO, apV(), conDoce, async () => ({ ok: false as const, message: sinPermiso }))).toEqual({ tipo: 'error', mensaje: sinPermiso });
+    expect(pendienteDe(L)).toBeNull();
+    expect(await guardarSoloElPaquete(PEDIDO, apV(), conDoce, async () => ({ ok: false as const, message: PRECIO_CAMBIO }))).toEqual({ tipo: 'releer', mensaje: PRECIO_CAMBIO });
+    expect(pendienteDe(L)).toBeNull();
   });
 });

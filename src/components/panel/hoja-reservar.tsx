@@ -333,7 +333,7 @@ export function PasosReservar({
   if (aparte === 'vender' && VenderYReservar && quien && cual) {
     return (
       <div ref={zona} tabIndex={-1} className="outline-none">
-        <VenderYReservar alumna={quien} clase={cual} reformerId={lugar} volver={() => setAparte(null)} cerrar={cerrar} />
+        <VenderYReservar alumna={quien} clase={cual} reformerId={lugar} volver={() => setAparte(null)} verClases={() => (setAparte(null), verClases())} cerrar={cerrar} />
       </div>
     );
   }

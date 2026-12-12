@@ -7,7 +7,7 @@ import { grantPackage } from '@/lib/booking/packages';
 import { NO_ENCONTRADA, SIN_PERMISO } from '@/lib/equipo/acceso';
 import { datosSchema } from '@/lib/equipo/alumna-datos';
 import * as llegada from '@/lib/equipo/llegada';
-import { VENTA_REPETIDA } from '@/lib/equipo/ventas';
+import { VENTA_REPETIDA, venderPaquete } from '@/lib/equipo/ventas';
 import { createTestDb } from './helpers/db';
 import { SISTEMA, at, fillClass, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
@@ -148,5 +148,34 @@ describe('llegó sin reserva', () => {
     await expect(recibirAlumna(db, await makeEquipo(db, 'coach'), input, YA_EMPEZO)).rejects.toThrow(SIN_PERMISO);
     expect(await db.select().from(packageSale)).toHaveLength(1);
     expect(await db.select().from(booking)).toHaveLength(1);
+  });
+});
+
+describe('la clase se llenó al vender y reservar: «Venderle solo el paquete» (dibujo de lo apartado parte 2)', () => {
+  const MANANA = '2026-11-26';
+  it('recibir no deja nada; vender solo el paquete con el mismo `ventaId` vende una vez, sin reservar; el doble envío da la misma', async () => {
+    const llenaCls = await makeClass(db, studio, MANANA, '08:00');
+    await fillClass(db, llenaCls, YA_EMPEZO);
+    const recepcion = await makeEquipo(db, 'recepcion');
+    const ana = await makeStudent(db, 'Ana');
+    const paquete = doce();
+    await expect(recibirAlumna(db, recepcion, { classId: llenaCls, alumna: { studentId: ana }, paquete, llegada: false }, YA_EMPEZO)).rejects.toThrow();
+    expect(await db.select().from(packageSale)).toEqual([]);
+    expect(await db.select().from(studentPackage).where(eq(studentPackage.studentId, ana))).toEqual([]);
+    // Lo que manda la hoja: la venta de la ficha, con el mismo `ventaId`, el paquete y el pago (sin clase ni lugar).
+    const v = await venderPaquete(db, recepcion, { studentId: ana, ...paquete }, YA_EMPEZO);
+    const otra = await venderPaquete(db, recepcion, { studentId: ana, ...paquete }, YA_EMPEZO); // doble toque o reintento
+    expect(otra).toEqual(v);
+    expect(await db.select().from(packageSale)).toMatchObject([{ id: paquete.ventaId, studentId: ana, totalCents: 210000 }]);
+    expect(await db.select().from(studentPackage).where(eq(studentPackage.studentId, ana))).toHaveLength(1);
+    expect(await db.select().from(booking).where(eq(booking.studentId, ana))).toEqual([]);
+  });
+  it('sin permiso de vender no vende (ni con el mismo envío); la cortesía pide el suyo', async () => {
+    const ana = await makeStudent(db, 'Ana');
+    const soloReservar = await makeEquipo(db, 'recepcion', { permissions: ['clases.ver_todas', 'reservas.alumnas'] });
+    await expect(venderPaquete(db, soloReservar, { studentId: ana, ...doce() }, YA_EMPEZO)).rejects.toThrow(SIN_PERMISO);
+    const recepcion = await makeEquipo(db, 'recepcion');
+    await expect(venderPaquete(db, recepcion, { studentId: ana, ventaId: randomUUID(), typeKey: '12', pago: { cortesia: true as const } }, YA_EMPEZO)).rejects.toThrow(SIN_PERMISO);
+    expect(await db.select().from(packageSale)).toEqual([]);
   });
 });

@@ -42,6 +42,7 @@ const alPaquete = async (page: Page) => {
 };
 const alLugar = async (page: Page) => {
   await alPaquete(page);
+  await page.getByRole('radio', { name: /^12 clases/ }).click(); // abre sin nada elegido
   await page.getByRole('button', { name: 'Seguir: su lugar' }).click();
   await page.getByRole('button', { name: 'Seguir: cómo paga' }).waitFor();
 };

@@ -1,7 +1,7 @@
 import type { ClaseEquipo } from '@/lib/equipo/dia';
 import type { PaqueteParaVender } from '@/lib/equipo/para-vender';
 import type { Vuelta } from '@/lib/panel/alumnas/guardar-venta';
-import { esDeLaMuestra, noSePudo, textoListoRecibida, YA_QUEDO } from '@/lib/panel/alumnas/venta';
+import { abajoDeLaBoleta, esDeLaMuestra, noSePudo, textoListoRecibida, textoListoVenta, YA_QUEDO, type ConPaquete } from '@/lib/panel/alumnas/venta';
 import { hayLugarLibre, queDijo, textoGanado } from '@/lib/panel/reservar';
 
 /*
@@ -60,3 +60,35 @@ export function trasLeerLaClase<C extends Pick<ClaseEquipo, 'lugares'>>(
   if (!hayLugarLibre(clase)) return { clase, paso: 'llena', error: null };
   return { clase, paso: 'lugar', error: q === 'ganado' && p.numero !== null ? textoGanado(p.numero) : null };
 }
+
+/*
+ * «Venderle solo el paquete» (dibujo de lo apartado de Alumnas, parte 2, tarjeta 2, aprobado el 2026-12-12): la clase se
+ * llenó y se le vende el paquete sin reservar (`guardarSoloElPaquete`, alta.ts). Es la venta de la ficha: sus textos (la
+ * boleta y el «Listo») son los de vender desde la ficha, con lo que ya tiene (`ConPaquete`, de su ficha). Si su ficha no se
+ * pudo leer, como quien no tiene nada (`SIN_NADA`): «Sin clases» es lo que se sabe de ella.
+ */
+export const SIN_NADA: ConPaquete = { paquete: null, enFila: [], porEmpezar: [] };
+
+/** Abajo en la boleta de «¿Cómo paga …?» al venderle solo el paquete: cuándo vence o que espera su turno (como la ficha). */
+export const abajoSoloElPaquete = (f: ConPaquete | null, p: PaqueteParaVender, hoy: string) => abajoDeLaBoleta(f ?? SIN_NADA, p, hoy);
+
+/** Qué hace la hoja con la respuesta de vender solo el paquete: lo mismo que «Vender y reservar», sin clase que volver a leer. */
+export type TrasSoloElPaquete = Exclude<TrasVenderYReservar, { tipo: 'leer-la-clase' }>;
+
+export function queHacerTrasSoloElPaquete(v: Vuelta<unknown>, p: { nombre: string; paquete: PaqueteParaVender; tiene: ConPaquete | null; hoy: string }): TrasSoloElPaquete {
+  switch (v.tipo) {
+    case 'bien':
+      return { tipo: 'listo', aviso: textoListoVenta(p.nombre, p.tiene ?? SIN_NADA, p.paquete, p.hoy), releer: false };
+    case 'ya-quedo':
+      return { tipo: 'listo', aviso: YA_QUEDO, releer: true };
+    case 'releer':
+      return { tipo: 'releer-paquetes', error: v.mensaje, alPaquete: esDeLaMuestra(v.mensaje) };
+    case 'sin-respuesta':
+      return { tipo: 'en-duda', error: v.mensaje ?? noSePudo('guardar') };
+    case 'error':
+      return { tipo: 'error', error: v.mensaje };
+  }
+}
+
+/** «Venderle solo el paquete» sale solo para quien puede vender o dar cortesía (el servidor lo vuelve a revisar al vender). */
+export const ofreceSoloElPaquete = (puede: { vender: boolean; cortesia: boolean } | null | undefined) => !!puede && (puede.vender || puede.cortesia);

@@ -11,8 +11,9 @@ import { VenderYReservar } from '@/components/panel/alumnas/vender-y-reservar';
 import type { ClaseEquipo, LugarEquipo } from '@/lib/equipo/dia';
 import { PRECIO_CAMBIO } from '@/lib/equipo/ventas';
 import { GENERIC_ERROR } from '@/lib/messages';
-import { esDeLaMuestra, noSePudo, textoListoRecibida, YA_QUEDO } from '@/lib/panel/alumnas/venta';
-import { queHacerTras, trasLeerLaClase } from '@/lib/panel/alumnas/vender-y-reservar';
+import { esDeLaMuestra, noSePudo, textoListoRecibida, textoListoVenta, venceEl, YA_QUEDO } from '@/lib/panel/alumnas/venta';
+import { SIN_NADA, abajoSoloElPaquete, ofreceSoloElPaquete, queHacerTras, queHacerTrasSoloElPaquete, trasLeerLaClase } from '@/lib/panel/alumnas/vender-y-reservar';
+import type { PaqueteParaVender } from '@/lib/equipo/para-vender';
 import { CLASE_LLENA, LUGAR_GANADO, textoGanado } from '@/lib/panel/reservar';
 
 const coach = { id: 'c1', name: 'Camila Ruiz', short: 'Cami', first: 'Camila', photo: null };
@@ -26,17 +27,18 @@ const regina = { id: 'rc', name: 'Regina', lastName: 'Canul' };
 const nada = () => {};
 
 describe('Vender y reservar', () => {
-  it('abre en el paquete: paso 1 de 3, ella sin clases, cargando con forma y «Seguir» apagado', () => {
-    const html = renderToStaticMarkup(<VenderYReservar alumna={regina} clase={clase} reformerId="rf4" volver={nada} cerrar={nada} />);
+  it('abre en el paquete: paso 1 de 3, ella sin clases, cargando con forma y el botón apagado que dice «Elige un paquete»', () => {
+    const html = renderToStaticMarkup(<VenderYReservar alumna={regina} clase={clase} reformerId="rf4" volver={nada} verClases={nada} cerrar={nada} />);
     expect(html).toContain('aria-label="Paso 1 de 3"');
     expect(html).toContain('Regina Canul');
     expect(html).toContain('Sin clases');
     expect(html).toContain('Cargando…');
-    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>[\s\S]*?Seguir: su lugar/);
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>[\s\S]*?Elige un paquete/);
+    expect(html).not.toContain('Seguir: su lugar');
     expect(html).toContain('Regresar');
   });
   it('nunca habla de «Vender paquete» ni ofrece «Deshacer»', () => {
-    const html = renderToStaticMarkup(<VenderYReservar alumna={regina} clase={clase} reformerId={null} volver={nada} cerrar={nada} />);
+    const html = renderToStaticMarkup(<VenderYReservar alumna={regina} clase={clase} reformerId={null} volver={nada} verClases={nada} cerrar={nada} />);
     expect(html).not.toContain('Vender paquete');
     expect(html).not.toContain('Deshacer');
   });
@@ -101,5 +103,37 @@ describe('Vender y reservar: qué hace la hoja con cada respuesta (queHacerTras,
   it('si la red se cae al volver a leer la clase, se queda la de antes', () => {
     expect(trasLeerLaClase('ganado', null, { clase, numero: 4 })).toEqual({ clase, paso: 'lugar', error: textoGanado(4) });
     expect(trasLeerLaClase('llena', null, { clase: llena, numero: 4 })).toEqual({ clase: llena, paso: 'llena', error: null });
+  });
+});
+
+describe('«Venderle solo el paquete»: qué dice y qué hace la hoja (queHacerTrasSoloElPaquete)', () => {
+  const ocho: PaqueteParaVender = { key: '8', name: '8 clases', classes: 8, validityDays: 30, priceCents: 145000, isTrial: false, recommended: false, yaLaTomo: false, conOtraCuenta: null };
+  const hoy = '2026-12-12';
+  const para = { nombre: 'Ivonne', paquete: ocho, tiene: null, hoy };
+  it('bien: el «Listo» de vender desde la ficha y cierra, sin volver a leer (la acción ya leyó)', () => {
+    expect(queHacerTrasSoloElPaquete({ tipo: 'bien', data: {} }, para)).toEqual({ tipo: 'listo', aviso: textoListoVenta('Ivonne', SIN_NADA, ocho, hoy), releer: false });
+  });
+  it('con un paquete que todavía usa (de su ficha), el nuevo espera su turno: lo dicen el «Listo» y la boleta', () => {
+    const tiene = { paquete: { id: 'p', name: '12 clases', classes: 12, startsOn: '2026-12-01', expiresOn: '2026-12-14', vencido: false, quedan: 2, circulos: [] }, enFila: [], porEmpezar: [] };
+    expect(queHacerTrasSoloElPaquete({ tipo: 'bien', data: {} }, { ...para, tiene })).toEqual({ tipo: 'listo', aviso: 'Listo. Ivonne ya tiene su siguiente paquete: 8 clases.', releer: false });
+    expect(abajoSoloElPaquete(tiene, ocho, hoy)).toBe('Empieza cuando se le acabe el que tiene');
+    expect(abajoSoloElPaquete(null, ocho, hoy)).toBe(venceEl(ocho, hoy));
+  });
+  it('ya había quedado: vuelve a leer, avisa sin el texto del servidor y cierra', () => {
+    expect(queHacerTrasSoloElPaquete({ tipo: 'ya-quedo' }, para)).toEqual({ tipo: 'listo', aviso: YA_QUEDO, releer: true });
+  });
+  it('el precio cambió o la muestra: vuelve a leer los paquetes con el error', () => {
+    expect(queHacerTrasSoloElPaquete({ tipo: 'releer', mensaje: PRECIO_CAMBIO }, para)).toEqual({ tipo: 'releer-paquetes', error: PRECIO_CAMBIO, alPaquete: false });
+  });
+  it('la red caída: en duda con «No se pudo guardar…»; el servidor que tronó, con su texto; otro error, el del servidor', () => {
+    expect(queHacerTrasSoloElPaquete({ tipo: 'sin-respuesta' }, para)).toEqual({ tipo: 'en-duda', error: noSePudo('guardar') });
+    expect(queHacerTrasSoloElPaquete({ tipo: 'sin-respuesta', mensaje: GENERIC_ERROR }, para)).toEqual({ tipo: 'en-duda', error: GENERIC_ERROR });
+    expect(queHacerTrasSoloElPaquete({ tipo: 'error', mensaje: CLASE_LLENA }, para)).toEqual({ tipo: 'error', error: CLASE_LLENA }); // aquí no hay clase que volver a leer
+  });
+  it('solo se ofrece a quien puede vender o dar cortesía', () => {
+    expect(ofreceSoloElPaquete({ vender: true, cortesia: false })).toBe(true);
+    expect(ofreceSoloElPaquete({ vender: false, cortesia: true })).toBe(true);
+    expect(ofreceSoloElPaquete({ vender: false, cortesia: false })).toBe(false);
+    expect(ofreceSoloElPaquete(null)).toBe(false);
   });
 });

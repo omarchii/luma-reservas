@@ -63,7 +63,8 @@ export type HojaD33Props = {
   className?: string;
 };
 
-type Encabezado = { icono: ReactNode; titulo: string; bajoTitulo?: ReactNode; bajoTituloSoloPc?: boolean; alta?: boolean };
+/** `sinCerrar`: el paso que lo pone decide la ✕ (D-67); sin decirlo, la de la hoja. */
+type Encabezado = { icono: ReactNode; titulo: string; bajoTitulo?: ReactNode; bajoTituloSoloPc?: boolean; alta?: boolean; sinCerrar?: boolean };
 const PonerEncabezado = createContext<((e: Encabezado | null) => void) | null>(null);
 const HojaAbierta = createContext(true);
 
@@ -84,7 +85,7 @@ export function HojaD33({ open, onOpenChange, icono, titulo, bajoTitulo, bajoTit
       title={e.titulo}
       initialFocus={initialFocus}
       finalFocus={finalFocus}
-      sinCerrar={sinCerrar}
+      sinCerrar={otro?.sinCerrar ?? sinCerrar}
       description={
         verBajo ? (
           // Centrado lo pone la Sheet con ícono; 15/1.4 en letra secundaria (b1-sub, p1-linea.css:15).
@@ -106,9 +107,10 @@ export function HojaD33({ open, onOpenChange, icono, titulo, bajoTitulo, bajoTit
  * Lo que vive dentro de una `HojaD33` y es otro paso (cancelar su reserva, vender y reservar) cambia el ícono, el
  * título y el alto de la hoja sin cerrarla. Se actualiza cuando cambia el título o el renglón (el ícono, con ellos).
  * **Un solo `CambiaEncabezado` montado a la vez** (es un solo lugar: dos se pisan y, al desmontarse uno, vuelve el de
- * la hoja): quien usa `PasosReservar` (que pone el suyo) no pone otro.
+ * la hoja): quien usa `PasosReservar` (que pone el suyo) no pone otro. `sinCerrar`: el paso trae su «Regresar» o su «No…»
+ * y va sin la ✕ (D-67; «Vender y reservar», dibujo de lo apartado de Alumnas, parte 2, aprobado el 2026-12-12).
  */
-export function CambiaEncabezado({ icono, titulo, bajoTitulo, bajoTituloSoloPc, alta }: { icono: ReactNode; titulo: string; bajoTitulo?: string; bajoTituloSoloPc?: boolean; alta?: boolean }) {
+export function CambiaEncabezado({ icono, titulo, bajoTitulo, bajoTituloSoloPc, alta, sinCerrar }: { icono: ReactNode; titulo: string; bajoTitulo?: string; bajoTituloSoloPc?: boolean; alta?: boolean; sinCerrar?: boolean }) {
   const poner = use(PonerEncabezado);
   const iconoActual = useRef(icono);
   useLayoutEffect(() => {
@@ -116,9 +118,9 @@ export function CambiaEncabezado({ icono, titulo, bajoTitulo, bajoTituloSoloPc, 
   });
   useLayoutEffect(() => {
     if (!poner) return;
-    poner({ icono: iconoActual.current, titulo, bajoTitulo, bajoTituloSoloPc, alta });
+    poner({ icono: iconoActual.current, titulo, bajoTitulo, bajoTituloSoloPc, alta, sinCerrar });
     return () => poner(null);
-  }, [poner, titulo, bajoTitulo, bajoTituloSoloPc, alta]);
+  }, [poner, titulo, bajoTitulo, bajoTituloSoloPc, alta, sinCerrar]);
   return null;
 }
 

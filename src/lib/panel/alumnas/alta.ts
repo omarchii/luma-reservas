@@ -5,7 +5,7 @@ import { guardarVenta, type Vuelta } from '@/lib/panel/alumnas/guardar-venta';
 import { pagoParaEnviar, type EstadoPago } from '@/lib/panel/alumnas/pago';
 import { pendienteDe, soltarPendiente, type Pendiente } from '@/lib/panel/alumnas/pendientes';
 import { campoDelError as campoDeLosDatos, type DatosACorregir } from '@/lib/panel/alumnas/secciones';
-import { armarPaquete, esVentaRepetida } from '@/lib/panel/alumnas/venta';
+import { armarPaquete, esVentaRepetida, ventaParaMandar } from '@/lib/panel/alumnas/venta';
 import { GENERIC_ERROR } from '@/lib/messages';
 import { digitsOf, normalizePhone, splitPhone } from '@/lib/phone';
 
@@ -296,4 +296,32 @@ export async function guardarVenderYReservar<T>(
   // existe (aquí no hay alumna nueva: esa va por `PasosAlta`, con su propia apertura), y su venta en duda se queda
   // pendiente, como en la llegada (revisión de la tarea 14).
   return guardarVenta<T>(llave, ids, () => mandar(x));
+}
+
+/*
+ * «Venderle solo el paquete» (dibujo de lo apartado de Alumnas, parte 2, tarjeta 2, aprobado el 2026-12-12): la clase se
+ * llenó al vender y reservar (no quedó nada: una transacción) y se le vende el paquete sin reservar. Es la venta de la ficha
+ * (`venderPaqueteAction`, lo que arma `ventaParaMandar`: el mismo monto, el mismo pago y lo que se vio), con las reglas de las
+ * hojas que venden (`guardarVenta`). La llave y los ids son los de «Vender y reservar» en esta apertura (`llaveVenderYReservar`,
+ * `idsDeLaLlave`): el mismo `ventaId` que la venta y reserva que no quedó. Así el servidor nunca hace dos ventas con esta
+ * hoja: si aquella hubiera quedado (una respuesta que se cortó), `unaSolaVez` devuelve esa venta en vez de hacer otra.
+ */
+export type SoloElPaquete = { studentId: string } & PaqueteAVender;
+
+/**
+ * Vende el paquete sin reservar: queda pendiente antes de mandar; sin respuesta (o con `GENERIC_ERROR`) sigue pendiente; con
+ * `VENTA_REPETIDA`, `ya-quedo`. Nunca manda clase ni lugar. Si el pago no cuadra, `null`: nada sale.
+ */
+export async function guardarSoloElPaquete<T>(
+  pedido: { classId: string; studentId: string },
+  apertura: Apertura<IdsLlegada>,
+  conPaquete: { p: PaqueteParaVender; estado: EstadoPago },
+  mandar: (x: SoloElPaquete) => Promise<{ ok: true; data: T } | { ok: false; message: string }>,
+): Promise<Vuelta<T> | null> {
+  const llave = llaveVenderYReservar(pedido.studentId, pedido.classId);
+  const ids = idsDeLaLlave(apertura, llave);
+  const venta = ventaParaMandar(pedido.studentId, conPaquete.p, ids.ventaId, conPaquete.estado);
+  if (!venta) return null;
+  apertura.usados.set(llave, ids);
+  return guardarVenta<T>(llave, ids, () => mandar(venta));
 }

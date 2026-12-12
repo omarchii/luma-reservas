@@ -25,8 +25,11 @@ import type { AlumnaElegida } from '@/lib/panel/ultimas-alumnas';
 
 /** «Cambiarla» desde la hoja de la alumna (bloque 1, p5 y p6): moverla a otra clase u otro lugar. */
 export type CambiarlaProps = { clase: ClaseEquipo; reserva: ReservaEquipo; alumna: AlumnaDeLaClase; volver: () => void; cerrar: () => void };
-/** «Venderle un paquete» dentro de reservar (bloque 6, `vender6`): paquete, lugar y cómo paga; `reformerId` el que ya eligió, si eligió. */
-export type VenderYReservarProps = { alumna: AlumnaElegida; clase: ClaseEquipo; reformerId: string | null; volver: () => void; cerrar: () => void };
+/**
+ * «Venderle un paquete» dentro de reservar (bloque 6, `vender6`): paquete, lugar y cómo paga; `reformerId` el que ya eligió, si
+ * eligió. `verClases`: con la clase llena, «Ver las clases de este día» (deja la de reservar en la lista del día).
+ */
+export type VenderYReservarProps = { alumna: AlumnaElegida; clase: ClaseEquipo; reformerId: string | null; volver: () => void; verClases: () => void; cerrar: () => void };
 /** «Es una alumna nueva» dentro de reservar: el alta (sección 7); al crearla, reservar sigue con ella elegida. */
 export type AlumnaNuevaProps = { volver: () => void; alCrear: (a: AlumnaElegida) => void };
 /** «Llegó sin reserva» desde una clase de hoy (bloque 2, p9): su propia hoja. */
