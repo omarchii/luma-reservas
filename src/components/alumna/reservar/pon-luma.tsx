@@ -1,6 +1,6 @@
 'use client';
 
-import { Check, Ellipsis, EllipsisVertical, Share, SquarePlus, createLucideIcon, type LucideIcon } from 'lucide-react';
+import { Check, EllipsisVertical, Share, SquarePlus, createLucideIcon, type LucideIcon } from 'lucide-react';
 import { useSyncExternalStore, type ReactNode } from 'react';
 import { AButton } from '@/components/alumna/button';
 import { ADesplegable } from '@/components/alumna/desplegable';
@@ -15,10 +15,16 @@ const MenuDeLaPagina = createLucideIcon('menu-de-la-pagina', [
   ['path', { d: 'M4 20.5h9', key: 'renglon-corto' }],
 ]);
 
+/**
+ * Los «•••» de Safari 26 (`puntos` del dibujo): tres puntos de 2 de trazo. Los de lucide son aros de 1 de radio y, con su
+ * trazo, salen gruesos y se ven casi en carbón; estos quedan en el gris claro del dibujo.
+ */
+const TresPuntos = createLucideIcon('tres-puntos', [['path', { d: 'M6 12h.01M12 12h.01M18 12h.01', strokeWidth: 2, key: 'puntos' }]]);
+
 /** El ícono de cada paso, en el orden de INSTALL_STEPS (src/lib/alumna/instalar.ts). */
 const ICONOS: Record<InstallDevice, LucideIcon[]> = {
   ios27: [MenuDeLaPagina, Share, SquarePlus, Check],
-  ios26: [Ellipsis, Share, SquarePlus, Check],
+  ios26: [TresPuntos, Share, SquarePlus, Check],
   ios18: [Share, SquarePlus, Check],
   ios: [MenuDeLaPagina, Share, SquarePlus, Check],
   android: [EllipsisVertical, SquarePlus, Check],
