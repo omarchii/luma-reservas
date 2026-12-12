@@ -97,13 +97,16 @@ export function HojaDatos({ open, onOpenChange }: PropsDeHoja<'datos'>) {
         <BotonesHoja
           principal={
             <Button loading={guardando} onClick={guardar}>
-              Guardar
+              {guardando ? 'Guardando…' : 'Guardar'}
             </Button>
           }
+          // Mientras guarda, sin «Cancelar» (D-67; `d-hoja`, «Guardando»).
           secundario={
-            <Button variant="outline" onClick={cerrar} disabled={guardando}>
-              Cancelar
-            </Button>
+            guardando ? undefined : (
+              <Button variant="outline" onClick={cerrar}>
+                Cancelar
+              </Button>
+            )
           }
         />
       }
