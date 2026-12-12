@@ -339,6 +339,12 @@ for (const [proyecto, ancho] of ANCHOS) {
         await expect(avisos.locator('img')).toHaveAttribute('src', '/reservas/icono-apple-marfil-carbon.png');
         // 44 con esquinas de 12, con la línea fina por dentro (parte D de la 4c).
         expect(await iconoApp(avisos.locator('img'))).toEqual({ ancho: 44, alto: 44, radio: '12px', borde: '0px', linea: LINEA_ICONO });
+        // `e-hoj-rec-390` de la 4c: un solo renglón de apoyo y sin ✕, porque «Ahora no» ya es la salida (D-67); no pasa de 85 %.
+        await expect(avisos.getByText(/^Te avisamos \d+ horas? antes y si algo cambia\.$/)).toBeVisible();
+        await expect(avisos.getByText(/Nada de promociones/)).toBeHidden();
+        await expect(avisos.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
+        await expect(avisos.getByRole('button', { name: 'Ahora no' })).toBeVisible();
+        expect((await avisos.boundingBox())!.height).toBeLessThanOrEqual(page.viewportSize()!.height * 0.85 + 0.5);
         await avisos.getByRole('button', { name: 'Sí, avísame' }).click();
         const instalar = page.getByRole('dialog', { name: 'Pon LÜMA en tu inicio.' });
         await expect(instalar.getByText('En Android · 3 toques')).toBeVisible();

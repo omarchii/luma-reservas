@@ -39,7 +39,10 @@ type Props = { open: boolean; desktop: boolean; hecha: Hecha; /** La dirección 
 /** «¿Te recordamos tu clase?» (`avisos` y `avisosPc`): hoja en celular, ventana de 520 px en computadora. */
 export function TeRecordamos({ open, desktop, hecha, icono, onDone }: Props) {
   const [pidiendo, setPidiendo] = useState(false);
-  const lead = `Te avisamos ${hecha.recordatorioHoras} ${hecha.recordatorioHoras === 1 ? 'hora' : 'horas'} antes y si el estudio cambia o cancela tu clase. Nada de promociones.`;
+  const horas = `${hecha.recordatorioHoras} ${hecha.recordatorioHoras === 1 ? 'hora' : 'horas'}`;
+  const lead = `Te avisamos ${horas} antes y si el estudio cambia o cancela tu clase. Nada de promociones.`;
+  /** En celular, un solo renglón de apoyo (`e-hoj-rec-390` de la 4c). */
+  const leadCel = `Te avisamos ${horas} antes y si algo cambia.`;
   const si = async () => {
     setPidiendo(true);
     await pedirPermisoDeAvisos();
@@ -79,7 +82,19 @@ export function TeRecordamos({ open, desktop, hecha, icono, onDone }: Props) {
   }
   return (
     <ASheet open={open} onClose={onDone}>
-      <ASheetHeader compact step={<p className={ET}>Con la app en tu inicio</p>} title="¿Te recordamos tu clase?" lead={lead} />
+      {/* Sin ✕: «Ahora no» ya es la salida (D-67); se sigue bajando deslizando, con Esc o tocando fuera. */}
+      <ASheetHeader
+        compact
+        sinCerrar
+        step={<p className={ET}>Con la app en tu inicio</p>}
+        title="¿Te recordamos tu clase?"
+        lead={
+          <>
+            <span className="min-[600px]:hidden">{leadCel}</span>
+            <span className="max-[600px]:hidden">{lead}</span>
+          </>
+        }
+      />
       <div className="flex items-center gap-3 rounded-[24px] border border-transparent bg-(--a-card) p-4 shadow-(--a-card-shadow)">
         <IconoApp src={icono} />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5 text-sm leading-[21px] text-(--a-txt2)">
