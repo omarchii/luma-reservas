@@ -1469,6 +1469,66 @@ test.describe('Las hojas del Inicio', () => {
           }
         }
       });
+      // DESIGN_RULES §6: se quita antes que salirse. A 320 con la letra «Más grande», « · con Mary Tere» no cabe y se quita
+      // (`useCabe`, hoja-no-se-entero.tsx); el lector sigue oyendo con quién, junto a la hora. Donde cabe, sigue ahí.
+      test('se canceló la clase: « · con Mary Tere» se quita si no cabe, en vez de salirse del boleto', async ({ page }, info) => {
+        const renglon = () => hoja(page).locator('[data-boleto] h3 + p');
+        /** El texto del renglón, con los espacios duros como espacios, y cuánto se sale su letra por la derecha. */
+        const leer = () =>
+          renglon().evaluate((p) => {
+            let borde = -Infinity;
+            const ver = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+            while (ver.nextNode()) {
+              const rango = document.createRange();
+              rango.selectNodeContents(ver.currentNode);
+              for (const r of rango.getClientRects()) if (r.width > 0) borde = Math.max(borde, r.right);
+            }
+            return { texto: p.textContent!.replaceAll('\u00a0', ' '), sobra: borde - p.getBoundingClientRect().right };
+          });
+        const letra = (l: 'normal' | 'mas-grande') => page.evaluate((x) => void (document.documentElement.dataset.letra = x), l);
+        const abrirCon = async (width: number, l: 'normal' | 'mas-grande') => {
+          await page.setViewportSize({ width, height: 844 });
+          await visit(page, '/panel/muestrario/inicio?estado=hojas-armadas');
+          await letra(l);
+          await page.getByRole('button', { name: 'Se canceló la clase', exact: true }).click();
+          await expect(renglon()).toBeVisible();
+          await quieta(page);
+        };
+        const sinSalirse = async (donde: string) => {
+          const { sobra } = await leer();
+          expect(Number.isFinite(sobra), `${donde}: el renglón no tiene letra que medir`).toBe(true);
+          expect(sobra, `${donde}: la letra se sale ${sobra} px del renglón`).toBeLessThanOrEqual(0.5);
+        };
+
+        if (info.project.name === 'telefono') {
+          // 320 con «Más grande», puesta antes de abrir: solo «Se canceló».
+          await abrirCon(320, 'mas-grande');
+          await expect.poll(async () => (await leer()).texto).toBe('Se canceló');
+          // El lector sigue oyendo con quién, junto a la hora. Su texto, exacto; su nombre, con el espacio que Chromium pone antes
+          // de la coma (el `sr-only` del boleto común va fuera del renglón y cuenta como bloque): «7:00 PM , con Mary Tere».
+          const hora = hoja(page).getByRole('heading', { level: 3 });
+          await expect(hora).toHaveText('7:00 PM, con Mary Tere');
+          await expect(hora).toHaveAccessibleName(/^7:00 PM ?, con Mary Tere$/);
+          await sinSalirse('320, más grande');
+
+          // 390 con letra normal: cabe, en el mismo renglón.
+          await abrirCon(390, 'normal');
+          await expect.poll(async () => (await leer()).texto).toMatch(/^Se canceló · con Mary Tere$/);
+          await sinSalirse('390, normal');
+
+          // 320 con letra normal y la hoja abierta: al poner «Más grande», se quita.
+          await abrirCon(320, 'normal');
+          await expect.poll(async () => (await leer()).texto).toMatch(/^Se canceló · con Mary Tere$/);
+          await sinSalirse('320, normal');
+          await letra('mas-grande');
+          await expect.poll(async () => (await leer()).texto).toBe('Se canceló');
+          await sinSalirse('320, más grande con la hoja abierta');
+        } else {
+          await abrirCon(1280, 'normal');
+          await expect.poll(async () => (await leer()).texto).toMatch(/^Se canceló · con Mary Tere$/);
+          await sinSalirse('1280, normal');
+        }
+      });
     });
 
     // Gastan el aviso de Ivana y la pausa de Paulina: solo en computadora, y en este orden.
