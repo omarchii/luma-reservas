@@ -18,10 +18,20 @@ const NUNCA: Promise<never> = new Promise<never>(() => {});
 
 let yendo = false;
 
+/**
+ * ¿Ya se va a Entrar? Lo lee `useUnsavedGuard`: un formulario que guardaba sigue con cambios, y sin esto el navegador
+ * preguntaría «¿Salir del sitio?» (un cuadro que no está en el dibujo; quedarse dejaría el panel trabado).
+ */
+export const seVaAEntrar = () => yendo;
+
 /** Va a `destino` con el navegador, una sola vez (varias acciones pueden rechazar a la vez). */
 function irA(destino: string): Promise<never> {
   if (!yendo) {
     yendo = true;
+    // Si con «Atrás» el navegador devuelve esta página tal cual (bfcache), vendría trabada: mejor cargarla de nuevo.
+    window.addEventListener?.('pageshow', (e: PageTransitionEvent) => {
+      if (e.persisted) window.location.reload();
+    });
     window.location.assign(destino);
   }
   return NUNCA;

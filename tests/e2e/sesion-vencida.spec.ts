@@ -10,7 +10,7 @@ test.use({ storageState: DUENA });
 test.beforeEach(({}, info) => test.skip(info.project.name !== 'computadora', 'El ancho no importa: solo en computadora.'));
 
 const COOKIE = 'better-auth.session_token';
-const ERROR = /Revisa tu internet|No se pudo|Algo salió mal/;
+const ERROR = /Revisa tu internet|Revisa tu conexión|No se pudo|No pude|Algo salió mal/;
 
 /** Anota cualquier error que se asome en la página, aunque dure un instante (lo mira el navegador en cada cambio). */
 async function vigilarErrores(page: Page) {
@@ -23,7 +23,7 @@ async function vigilarErrores(page: Page) {
       const m = t.match(re);
       if (m) (window as unknown as { __vioError: (t: string) => void }).__vioError(m[0]);
     };
-    new MutationObserver(mirar).observe(document, { subtree: true, childList: true, characterData: true });
+    new MutationObserver(mirar).observe(document, { subtree: true, childList: true, characterData: true, attributes: true });
   }, ERROR.source);
   return vistos;
 }
@@ -37,6 +37,16 @@ async function llegaAEntrar(page: Page, volver: string) {
 
 const quitarSesion = (context: BrowserContext) => context.clearCookies({ name: COOKIE });
 
+/** Frena la respuesta de las acciones (POST) un rato: así se alcanza a ver lo que se queda esperando. */
+async function frenarAcciones(page: Page) {
+  await page.route('**/panel/**', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    const r = await route.fetch();
+    await new Promise((listo) => setTimeout(listo, 1_500));
+    await route.fulfill({ response: r });
+  });
+}
+
 test('una hoja: tocar el botón lleva a Entrar, sin error, y recuerda a dónde volver', async ({ page, context }) => {
   const vistos = await vigilarErrores(page);
   // La de las 7:00 PM del día `cambios`: ninguna prueba la cancela (clases-cancelar-clase cancela la de las 8:00 AM).
@@ -49,7 +59,10 @@ test('una hoja: tocar el botón lleva a Entrar, sin error, y recuerda a dónde v
   await expect(hoja).toBeVisible();
 
   await quitarSesion(context);
+  await frenarAcciones(page);
   await hoja.getByRole('button', { name: 'Sí, cancelar la clase' }).click();
+  // Mientras tanto, la hoja sigue esperando con su botón («Cancelando…»).
+  await expect(hoja.getByRole('button', { name: 'Cancelando…' })).toBeVisible();
 
   // Con el día y la clase: al volver a entrar regresa a la misma hoja de Clases.
   await llegaAEntrar(page, aqui);
@@ -67,10 +80,42 @@ test('un toque directo dentro de una transición (marcar la lista): llega a Entr
   await expect(llego).not.toBeChecked();
 
   await quitarSesion(context);
+  await frenarAcciones(page);
   await llego.click();
+  // Mientras tanto, la marca se queda puesta.
+  await expect(llego).toBeChecked();
 
   await llegaAEntrar(page, aqui);
   expect(vistos, 'un error se asomó antes de Entrar').toEqual([]);
+});
+
+test('un formulario con cambios: lleva a Entrar sin que el navegador pregunte «¿Salir del sitio?»', async ({ page, context }) => {
+  const vistos = await vigilarErrores(page);
+  const preguntas: string[] = [];
+  page.on('dialog', (d) => {
+    preguntas.push(d.type());
+    void d.accept();
+  });
+  await visit(page, '/panel/cuenta');
+  await page.getByRole('button', { name: 'Cambiar tu nombre' }).click();
+  const form = page.getByRole('form', { name: 'Cambiar tu nombre' });
+  // No se guarda: la acción no corre sin sesión.
+  await form.getByLabel('Nombre', { exact: true }).fill('Ximena Sesión');
+
+  await quitarSesion(context);
+  await form.getByRole('button', { name: 'Guardar nombre' }).click();
+
+  await llegaAEntrar(page, '/panel/cuenta');
+  expect(preguntas, 'el navegador preguntó antes de ir a Entrar').toEqual([]);
+  expect(vistos, 'un error se asomó antes de Entrar').toEqual([]);
+});
+
+test('el panel abierto, con la cookie ya vencida, al navegar: Entrar dice que la sesión se cerró', async ({ page, context }) => {
+  await visit(page, '/panel/cuenta');
+  await quitarSesion(context);
+  // Lo pide el router (rsc): viene de una página del panel ya abierta, así que sí hubo sesión.
+  await page.evaluate(() => (document.querySelector('a[href="/panel"]') as HTMLAnchorElement | null)?.click());
+  await llegaAEntrar(page, '/panel');
 });
 
 test('abrir una página sin la cookie: Entrar como siempre, sin el renglón de la sesión cerrada (no se sabe si la hubo)', async ({ page, context }) => {

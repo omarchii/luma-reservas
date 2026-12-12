@@ -10,6 +10,12 @@ const NOT_FOUND = '/_no-existe';
 const esAccion = (request: NextRequest) => request.method === 'POST' && request.headers.has('next-action');
 
 /**
+ * Lo pide el router de Next desde una página del panel ya abierta (encabezado rsc: al navegar, al volver a leer con
+ * router.refresh o al adelantar una liga). Sin la cookie, entonces, sí había sesión y se venció: Entrar lo dice (bloque 12).
+ */
+const desdeElPanel = (request: NextRequest) => request.headers.get('rsc') === '1';
+
+/**
  * Un solo sistema en dos direcciones: el panel y la app de las alumnas. Qué se sirve en cada una lo
  * decide routeFor (src/lib/alumna/host.ts); aquí solo se aplica.
  */
@@ -34,9 +40,11 @@ export function proxy(request: NextRequest) {
   // «Revisa tu internet». La acción revisa la sesión por su cuenta y manda a Entrar (tests/panel-acciones-sesion.test.ts).
   if (route.kind === 'panel') {
     // Con su búsqueda: al volver a entrar regresa al mismo día y la misma clase.
-    const ruta = request.nextUrl.pathname + request.nextUrl.search;
+    const busqueda = new URLSearchParams(request.nextUrl.search);
+    busqueda.delete('_rsc'); // la marca de caché del router no es parte de la página
+    const ruta = request.nextUrl.pathname + (busqueda.size ? `?${busqueda}` : '');
     if (!getSessionCookie(request) && !esAccion(request)) {
-      return NextResponse.redirect(new URL(entrarCon(ruta), request.url));
+      return NextResponse.redirect(new URL(entrarCon(ruta, { cerrada: desdeElPanel(request) }), request.url));
     }
     // La ruta de la página, para el `volver` de la acción que no halle sesión (src/lib/panel/volver.ts). Pisa la del navegador.
     const headers = new Headers(request.headers);

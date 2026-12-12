@@ -27,6 +27,15 @@ describe('el proxy del panel sin la cookie de sesión', () => {
     expect(aEntrar(proxy(pedir('/panel/clases?dia=2026-12-12&clase=c1')))).toBe('/entrar?volver=%2Fpanel%2Fclases%3Fdia%3D2026-12-12%26clase%3Dc1');
   });
 
+  it('lo que pide el router desde una página ya abierta (rsc) va a Entrar con la marca de sesión cerrada, sin su _rsc', () => {
+    expect(aEntrar(proxy(pedir('/panel/clases?dia=2026-12-12&_rsc=1x2y', { headers: { rsc: '1' } })))).toBe('/entrar?volver=%2Fpanel%2Fclases%3Fdia%3D2026-12-12&sesion=cerrada');
+    expect(aEntrar(proxy(pedir('/panel?_rsc=1x2y', { headers: { rsc: '1', 'next-router-prefetch': '1' } })))).toBe('/entrar?volver=%2Fpanel&sesion=cerrada');
+  });
+
+  it('abrir una página sin la cookie: sin la marca (no se sabe si hubo sesión)', () => {
+    expect(aEntrar(proxy(pedir('/panel/clases')))).toBe('/entrar?volver=%2Fpanel%2Fclases');
+  });
+
   it('un POST sin next-action sigue yendo a Entrar', () => {
     expect(aEntrar(proxy(pedir('/panel/clases', { method: 'POST' })))).toBe('/entrar?volver=%2Fpanel%2Fclases');
   });
