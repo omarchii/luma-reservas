@@ -259,26 +259,29 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(saliendo).toHaveAttribute('aria-busy', 'true');
       soltar();
       await expect(salir).toHaveCount(antes - 1);
-      // Al salir bien: el foco pasa al título del bloque y el lector oye «Saliste de la lista.».
+      // Al salir bien: el foco pasa al título del bloque y sale el aviso de «Listo» (4c, quinta página, grupo 5,
+      // `h-av-lis-*`), que va en su región viva y lo dice el lector.
       await expect(page.getByRole('heading', { name: 'Lista de espera' }).filter({ visible: true })).toBeFocused();
-      await expect(page.getByRole('status').filter({ hasText: 'Saliste de la lista.' })).toHaveCount(1);
+      const listo = page.locator('[data-aviso]');
+      await expect(listo).toHaveText('Listo: saliste de la lista.');
+      await expect(page.getByRole('status').filter({ has: listo })).toHaveCount(1);
       await page.unroute('**/*');
       // A6 con la última fila: el bloque «Lista de espera» se va y el foco pasa al título de la página («Mis clases»).
       for (let n = await salir.count(); n > 1; n--) {
         await salir.first().click();
         await expect(salir).toHaveCount(n - 1);
       }
-      // El anuncio de las salidas de antes: la última tiene que poner uno nuevo (otro nodo en la región viva, que el lector
-      // vuelve a leer), no dejar el mismo texto de antes.
-      const anuncio = page.getByRole('status').filter({ hasText: 'Saliste de la lista.' }).locator('span');
+      // El aviso de las salidas de antes: la última tiene que poner uno nuevo (otro nodo en la región viva, que el lector
+      // vuelve a leer), no dejar el mismo de antes.
+      const anuncio = page.locator('[data-aviso]');
       const anuncioAntes = (await anuncio.elementHandle())!;
       await salir.first().focus();
       await page.keyboard.press('Enter');
       await expect(salir).toHaveCount(0);
       await expect(page.getByRole('heading', { name: 'Lista de espera' })).toHaveCount(0);
       await expect(page.locator('#mis-clases-t')).toBeFocused();
-      await expect.poll(() => anuncioAntes.evaluate((n) => n.isConnected), { message: 'la última salida pone un anuncio nuevo' }).toBe(false);
-      await expect(anuncio).toHaveCount(1);
+      await expect.poll(() => anuncioAntes.evaluate((n) => n.isConnected), { message: 'la última salida pone un aviso nuevo' }).toBe(false);
+      await expect(anuncio).toHaveText('Listo: saliste de la lista.');
     });
   });
 
@@ -1377,7 +1380,9 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(no).toHaveCount(antes - 1);
       await expect(page.getByRole('heading', { name: 'Lista de espera' })).toHaveCount(0);
       await expect(page.locator('#mis-clases-t')).toBeFocused();
+      // Con «No lo quiero» (sin dibujo de aviso) solo lo oye el lector, como antes.
       await expect(page.getByRole('status').filter({ hasText: 'Saliste de la lista.' })).toHaveCount(1);
+      await expect(page.locator('[data-aviso]')).toHaveCount(0);
       await page.unroute('**/*');
     });
   });
