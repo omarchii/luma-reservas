@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { PuntoMisClases } from '@/components/alumna/espera/punto';
+import { PUNTO_LLEGA, PuntoMisClases } from '@/components/alumna/espera/punto';
 import { MAIN_NAV, conBarra, isCurrent } from '@/lib/alumna/menu';
 import { useEsconderAlBajar } from '@/lib/use-esconder-al-bajar';
 import { cn } from '@/lib/utils';
@@ -16,12 +16,13 @@ import { cn } from '@/lib/utils';
  *   12 de las orillas y de abajo (abajo, `--dock-b`: el mayor de 12 y la zona segura − 12), 68 de alto con 6 de relleno,
  *   redonda, blanca al 86 % con desenfoque de 14, su línea de 1 px y su sombra. Se esconde al bajar 8 px y regresa al
  *   subir 8 px, arriba de todo o con el foco dentro; se va bajando su alto + 28 px en 360 ms (lo que se va entero dura lo
- *   del dibujo, DESIGN_RULES §6). Con «reducir movimiento», no se esconde (`useEsconderAlBajar`).
+ *   del dibujo, DESIGN_RULES §6). Con «reducir movimiento», no se esconde (`useEsconderAlBajar`). Si estaba escondida
+ *   cuando el aviso del lugar liberado se va hacia «Mis clases», regresa para recibir el punto (`PUNTO_LLEGA`, 6b de la 4c).
  * - **Tableta (600 a 1023)**, sin cambio (D-58): pegada abajo, de orilla a orilla, con su línea y los botones en 544.
  */
 export function Dock() {
   const pathname = usePathname();
-  const escondida = useEsconderAlBajar();
+  const escondida = useEsconderAlBajar({ regresaCon: PUNTO_LLEGA });
   if (!conBarra(pathname)) return null;
   return (
     <nav

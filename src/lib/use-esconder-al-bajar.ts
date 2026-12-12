@@ -13,8 +13,12 @@ export function escondidaTras(antes: number, ahora: number, escondida: boolean, 
   return d > 0;
 }
 
-/** La barra flotante del celular se esconde al bajar y vuelve al subir (spec §4). Con movimiento reducido no se esconde. */
-export function useEsconderAlBajar({ umbral = UMBRAL_BAJAR, activo = true }: { umbral?: number; activo?: boolean } = {}): boolean {
+/**
+ * La barra flotante del celular se esconde al bajar y vuelve al subir (spec §4). Con movimiento reducido no se esconde.
+ * `regresaCon`: un evento de `window` que la hace regresar aunque se haya bajado (la de la alumna, al recibir el punto de
+ * «Mis clases»); después se esconde como siempre al bajar otra vez.
+ */
+export function useEsconderAlBajar({ umbral = UMBRAL_BAJAR, activo = true, regresaCon }: { umbral?: number; activo?: boolean; regresaCon?: string } = {}): boolean {
   const [escondida, setEscondida] = useState(false);
   // Al apagarse o volver a prenderse empieza a la vista (se ajusta al pintar, no en el efecto).
   const [activoAntes, setActivoAntes] = useState(activo);
@@ -37,11 +41,14 @@ export function useEsconderAlBajar({ umbral = UMBRAL_BAJAR, activo = true }: { u
         antes = ahora;
       });
     };
+    const regresar = () => setEscondida(false);
     window.addEventListener('scroll', alMover, { passive: true });
+    if (regresaCon) window.addEventListener(regresaCon, regresar);
     return () => {
       window.removeEventListener('scroll', alMover);
+      if (regresaCon) window.removeEventListener(regresaCon, regresar);
       if (cuadro) cancelAnimationFrame(cuadro);
     };
-  }, [umbral, activo]);
+  }, [umbral, activo, regresaCon]);
   return activo && escondida;
 }

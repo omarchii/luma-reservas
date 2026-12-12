@@ -331,10 +331,14 @@ function Flota({ aviso, enClase, onFin }: { aviso: AvisoOferta; enClase: boolean
     const a = caja.current;
     const p = puntoALaVista();
     if (!a || !p) return setSaliendo('sube');
-    // Del centro del aviso al centro del punto.
+    // Del centro del aviso al centro del punto. Si la barra de abajo está escondida (o regresando), el punto se mide donde
+    // queda con la barra a la vista: la barra regresa para recibirlo (`PUNTO_LLEGA`).
     const [r, q] = [a.getBoundingClientRect(), p.getBoundingClientRect()];
+    const barra = p.closest<HTMLElement>('[data-alumna-dock]');
+    // Lo que va bajada: su caja de ahora menos su lugar sin el `translate` (`offsetTop` no lo cuenta; la barra es fija).
+    const bajada = barra ? barra.getBoundingClientRect().top - barra.offsetTop : 0;
     a.style.setProperty('--a-dx', `${Math.round(q.left + q.width / 2 - (r.left + r.width / 2))}px`);
-    a.style.setProperty('--a-dy', `${Math.round(q.top + q.height / 2 - (r.top + r.height / 2))}px`);
+    a.style.setProperty('--a-dy', `${Math.round(q.top - bajada + q.height / 2 - (r.top + r.height / 2))}px`);
     window.dispatchEvent(new Event(PUNTO_LLEGA));
     soltar.current?.(true);
     setSaliendo('punto');

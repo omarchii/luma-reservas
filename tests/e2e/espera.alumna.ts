@@ -437,6 +437,60 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(page.getByRole('img', { name: 'Te espera un lugar' })).toHaveCount(0);
     });
 
+    // 4c, 6b con la barra que se esconde (2 y 6b, aprobado el 2026-12-11): si la barra estaba escondida al bajar cuando el
+    // aviso se va, regresa para recibir el punto (`PUNTO_LLEGA`), y el aviso viaja a donde queda el punto con la barra a la
+    // vista, no a donde estaba escondida. Después se esconde como siempre.
+    test('con la barra escondida al bajar, regresa para recibir el punto y el aviso viaja a donde queda', async ({ page }, info) => {
+      test.skip(info.project.name !== proyecto, OTRO);
+      test.skip(ancho !== 'cel', 'La barra que se esconde es del celular');
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.clock.install({ time: new Date() });
+      await visit(page, '/');
+      for (let i = 0; i < 2; i++) await ventana(page).getByRole('button', { name: 'Cerrar y decidir después' }).click();
+      const aviso = flota(page);
+      await expect(aviso).toBeVisible();
+      const barra = page.getByRole('navigation', { name: 'Secciones' });
+      const y = async () => (await barra.boundingBox())!.y;
+      const y0 = await y();
+      // Baja la página: la barra se esconde (la lee en un cuadro de animación, que corre con el reloj).
+      await page.mouse.move(2, 400);
+      await page.evaluate(() => window.scrollTo(0, 200));
+      await page.clock.runFor(100);
+      await expect.poll(y).toBeGreaterThanOrEqual(844);
+      // El viaje: de dónde sale el aviso y cuánto se mueve, al empezar.
+      await page.evaluate(() => {
+        const w = window as unknown as { viaje?: { x: number; y: number; dx: number; dy: number } };
+        document.addEventListener(
+          'animationstart',
+          (e) => {
+            if (e.animationName !== 'a-oferta-al-punto') return;
+            // Su caja sin la animación (`offset*` no cuenta el `transform`; el aviso es fijo): al dispararse ya pudo moverse un poco.
+            const a = e.target as HTMLElement;
+            const s = getComputedStyle(a);
+            w.viaje = { x: a.offsetLeft + a.offsetWidth / 2, y: a.offsetTop + a.offsetHeight / 2, dx: parseFloat(s.getPropertyValue('--a-dx')), dy: parseFloat(s.getPropertyValue('--a-dy')) };
+          },
+          true,
+        );
+      });
+      await page.clock.fastForward(8_500);
+      await expect(aviso).toHaveCount(0);
+      // La barra regresó a su lugar y el punto está en ella, a la vista.
+      await expect.poll(y).toBe(y0);
+      const punto = page.locator('[data-punto-mis-clases]').filter({ visible: true });
+      await expect(punto).toHaveCSS('opacity', '1');
+      const p = (await punto.boundingBox())!;
+      expect(p.y + p.height).toBeLessThanOrEqual(844);
+      // El aviso llegó al punto (al centro, con 1 px de redondeo), no a donde estaba con la barra escondida.
+      const viaje = await page.evaluate(() => (window as unknown as { viaje?: { x: number; y: number; dx: number; dy: number } }).viaje);
+      expect(viaje, 'el viaje empezó').toBeTruthy();
+      expect(Math.abs(viaje!.x + viaje!.dx - (p.x + p.width / 2))).toBeLessThanOrEqual(1);
+      expect(Math.abs(viaje!.y + viaje!.dy - (p.y + p.height / 2))).toBeLessThanOrEqual(1);
+      // Después se esconde como siempre al bajar otra vez.
+      await page.evaluate(() => window.scrollTo(0, 400));
+      await page.clock.runFor(100);
+      await expect.poll(y).toBeGreaterThanOrEqual(844);
+    });
+
     // 4c, 7 (`e-lib-clase-*`): con una clase abierta en la columna (de 372), el mismo aviso chico del horario, sin renglones
     // fijos con reloj, a 16 de la campana; bajo 1200 abraza su texto y se apagan las caritas de las coaches.
     test('con una clase abierta, el aviso chico junto a la columna de 372; bajo 1200 se apagan las caritas', async ({ page }, info) => {
