@@ -270,6 +270,16 @@ describe('la cabecera, la salud y los días para reservar', () => {
     expect(alumnaDesde(HOY, HOY)).toBe('Alumna desde hoy');
     expect(alumnaDesde(null, HOY)).toBeNull();
   });
+  it('«Alumna desde marzo · 24 clases»: con las que ha tomado (`Ficha.clasesTomadas`; `cabF`, p2-linea.js:140)', () => {
+    expect(alumnaDesde('2026-03-14', HOY, 24)).toBe('Alumna desde marzo · 24 clases');
+    expect(alumnaDesde('2025-03-14', HOY, 25)).toBe('Alumna desde marzo de 2025 · 25 clases');
+    expect(alumnaDesde('2026-03-14', HOY, 1)).toBe('Alumna desde marzo · 1 clase');
+    // Sin ninguna tomada, sin la cuenta (el dibujo no dice «0 clases»).
+    expect(alumnaDesde('2026-03-14', HOY, 0)).toBe('Alumna desde marzo');
+    expect(alumnaDesde(HOY, HOY, 0)).toBe('Alumna desde hoy');
+    expect(alumnaDesde(HOY, HOY, 1)).toBe('Alumna desde hoy · 1 clase');
+    expect(alumnaDesde(null, HOY, 3)).toBeNull();
+  });
   // La seña de la cabecera es `senaDeAlumna` de la tarea 5 (`tests/alumnas-sena.test.ts`).
   it('los renglones de salud (los pinta la tarea 8 en «Sus datos»)', () => {
     expect(renglonesDeSalud(null)).toEqual([]);

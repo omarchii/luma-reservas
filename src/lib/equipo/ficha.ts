@@ -59,6 +59,12 @@ export type ClaseFicha = {
 export type Ficha = {
   alumna: { id: string; name: string; lastName: string; email: string; phone: string | null; birthDate: string | null; memberSince: string | null; image: string | null };
   sena: Sena | null;
+  /**
+   * Las clases que ha tomado, de todos sus paquetes: sus reservas en `tomada`, la misma cuenta que Tu camino y las metas
+   * (`rail.ts`, `attendance.ts`). La marcada como que llegó cuenta al cerrarse su clase. «Alumna desde marzo · 24 clases»
+   * (`cabF`, p2-linea.js:140; decidido el 2026-12-11).
+   */
+  clasesTomadas: number;
   saldo: Saldo;
   /**
    * El paquete que usa (o el último, si ya no tiene vigente: para devolver con el paquete vencido). Ilimitado: sin círculos
@@ -251,11 +257,17 @@ export async function fichaAlumna(db: DbOrTx, e: Equipo, studentId: string, now:
     salud = { ...((await saludDe(db, [studentId])).get(studentId) ?? { lesion: null, embarazo: false, emergencia: null }), contesto };
   }
 
+  const [{ tomadas }] = await db
+    .select({ tomadas: sql<number>`count(*)::int` })
+    .from(booking)
+    .where(and(eq(booking.studentId, studentId), eq(booking.status, 'tomada')));
+
   // La misma lectura que usan las hojas que venden sin ficha (alta, «Llegó sin reserva»): una sola regla.
   const paraVender = await paquetesParaVender(db, e, studentId);
 
   return {
     alumna: { id: s.id, name: s.name, lastName: s.lastName, email: s.email, phone: s.phone, birthDate: s.birthDate, memberSince: s.memberSince, image: s.image },
+    clasesTomadas: tomadas,
     sena: (await evaluarAlumnas(db, [{ id: s.id, createdAt: s.createdAt }], now, rules)).get(s.id)!.sena,
     saldo: saldoResumen(pkgs, hoy),
     paquete,

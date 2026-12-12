@@ -234,13 +234,15 @@ export function lineasDeFila(f: Pick<Ficha, 'enFila' | 'porEmpezar'>): LineaDeFi
 
 /**
  * «Alumna desde marzo», «Alumna desde marzo de 2025» (el año solo si no es el de `hoy`; decidido por el usuario el
- * 2026-12-11) o «Alumna desde hoy» (`cabF`, `p2-linea.js:140`). `memberSince` es 'YYYY-MM-DD'.
+ * 2026-12-11) o «Alumna desde hoy» (`cabF`, `p2-linea.js:140`), y con las clases que ha tomado (`Ficha.clasesTomadas`)
+ * « · 24 clases» (sin ninguna, nada: el dibujo no dice «0 clases»). `memberSince` es 'YYYY-MM-DD'.
  */
-export function alumnaDesde(memberSince: string | null, hoy: string): string | null {
+export function alumnaDesde(memberSince: string | null, hoy: string, tomadas = 0): string | null {
   if (!memberSince) return null;
-  if (memberSince >= hoy) return 'Alumna desde hoy';
+  const cuenta = tomadas > 0 ? ` · ${tomadas} ${tomadas === 1 ? 'clase' : 'clases'}` : '';
+  if (memberSince >= hoy) return `Alumna desde hoy${cuenta}`;
   const [y, m] = memberSince.split('-').map(Number);
-  return `Alumna desde ${MESES_LARGOS[m - 1]}${String(y) === hoy.slice(0, 4) ? '' : ` de ${y}`}`;
+  return `Alumna desde ${MESES_LARGOS[m - 1]}${String(y) === hoy.slice(0, 4) ? '' : ` de ${y}`}${cuenta}`;
 }
 
 /* La seña de la cabecera es `senaDeAlumna` de la tarea 5 (`./sena`): la misma que la lista de la 6 (`marca2`, `p2-linea.js:37,45`). */

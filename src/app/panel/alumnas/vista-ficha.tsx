@@ -166,7 +166,7 @@ function ErrorDeFicha() {
  * (p2:297-302), el nombre a su lado; el alto es el de la ventana (media query), el ancho el del contenedor.
  */
 function Cabecera({ f, hoy, idNombre }: { f: Ficha; hoy: string; idNombre: string }) {
-  const desde = alumnaDesde(f.alumna.memberSince, hoy);
+  const desde = alumnaDesde(f.alumna.memberSince, hoy, f.clasesTomadas);
   const sena = senaDeAlumna(f.sena); // la misma que la lista de la 6 (tarea 5, `sena.ts`)
   const IconoSena = sena ? ICONO_DE_SENA[sena.icono] : null;
   return (
