@@ -207,7 +207,8 @@ test.describe('El horario con cuenta', () => {
     const medir = () =>
       renglon.evaluate((r) => {
         const caja = (e: Element) => e.getBoundingClientRect();
-        const titulo = r.querySelector('[data-apaga-con-aviso~="flota"]')!;
+        // El bloque del título: el de la etiqueta de la semana (la que se apaga con el aviso) y «Horario».
+        const titulo = r.querySelector('[data-apaga-con-aviso~="flota"]')!.parentElement!;
         const [et, h] = [titulo.children[0], titulo.children[1]].map((e) => {
           const q = document.createRange();
           q.selectNodeContents(e);
@@ -257,6 +258,7 @@ test.describe('El horario con cuenta', () => {
     }
     await expect(caritas).toBeVisible();
   });
+
 });
 
 for (const [proyecto, ancho] of ANCHOS) {
