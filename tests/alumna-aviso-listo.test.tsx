@@ -54,10 +54,11 @@ describe('el aviso de «Listo»', () => {
     expect(una[0].clases).not.toContain('max-[600px]:block');
   });
 
-  it('con un texto de celular, cada texto en su ancho (el corto bajo 600 px)', () => {
+  // 4c, quinta página, grupo 5: el corto vale en celular y en tableta (bajo 1024); en computadora, el largo.
+  it('con un texto corto, cada texto en su ancho (el corto en celular y tableta)', () => {
     const html = pinta('Cancelaste tu clase del vie 18 dic. La clase regresó a tu paquete.', 'Cancelaste tu clase. Regresó a tu paquete.');
-    expect(html).toMatch(/<span class="[^"]*min-\[600px\]:hidden[^"]*">(<i[^>]*>[^<]*<\/i> ?)*<\/span>/);
+    expect(html).toMatch(/<span class="lg:hidden">(<i[^>]*>[^<]*<\/i> ?)*<\/span>/);
     expect(html).toContain('Regresó a tu paquete.</i>');
-    expect(html).toMatch(/<span class="[^"]*max-\[600px\]:hidden[^"]*">.*La clase regresó a tu paquete\./);
+    expect(html).toMatch(/<span class="max-lg:hidden">.*La clase regresó a tu paquete\./);
   });
 });
