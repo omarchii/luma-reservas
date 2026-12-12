@@ -80,9 +80,9 @@ function argumentosDeGrupo(lado, nombres, ancho = null) {
 }
 
 // Las capturas del muestrario de piezas (`capturas-piezas-*`) no son pantallas de la app. Las de Clases junto al dibujo
-// (`capturas-clases-*`, con CAPTURAS_CLASES) y las de Ajustes y Permisos (`capturas-ajustes-*`, `capturas-permisos`,
+// (`capturas-clases-*`, con CAPTURAS_CLASES), las de Alumnas (`capturas-alumnas-*`, con CAPTURAS_ALUMNAS) y las de Ajustes y Permisos (`capturas-ajustes-*`, `capturas-permisos`,
 // `capturas-puesto`, con CAPTURAS_AJUSTES) piden sus propios datos: no van en la red.
-const DE_CAPTURAS = { alumna: /^capturas.*\.alumna\.ts$/, panel: /^capturas(?!-piezas-|-clases-|-ajustes-|-permisos\.|-puesto\.).*\.spec\.ts$/ };
+const DE_CAPTURAS = { alumna: /^capturas.*\.alumna\.ts$/, panel: /^capturas(?!-piezas-|-clases-|-alumnas-|-ajustes-|-permisos\.|-puesto\.).*\.spec\.ts$/ };
 
 /**
  * Archivos de capturas del lado que no están en la lista (van a un grupo «resto», al final, en los dos anchos). Con `ci`,
