@@ -107,8 +107,9 @@ export function VistaReformers({ vista: deLaPagina }: { vista: ReformersVista })
         <ul className="divide-y divide-line">
           {vista.reformers.map((r) => (
             // 64 de paso con la línea adentro (.b3-r{min-height:64px;padding:8px 0}, p3-linea.css): la línea de arriba se come
-            // un píxel del aire de arriba; el primero, sin línea, lleva sus 8.
-            <li key={r.id} data-reformer={r.number} className="group/fila relative pt-[7px] pb-2 first:pt-2">
+            // un píxel del aire de arriba; el primero, sin línea, lleva sus 8. Con error, el renglón se ajusta a su texto
+            // (.b3-r.e3-con, hojas.css:117): el nombre sube 4 (lo que el botón de 48 le deja arriba) y el error va pegado.
+            <li key={r.id} data-reformer={r.number} className={cn('group/fila relative pb-2', errores[r.id] ? 'pt-1 first:pt-[5px]' : 'pt-[7px] first:pt-2')}>
               <span aria-hidden className={cn(PINTA, '[@media(hover:hover)]:group-has-[[data-donde]:hover]/fila:opacity-100')} />
               <div className="relative flex items-center gap-3">
                 <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-arena font-heading text-base">
@@ -134,7 +135,8 @@ export function VistaReformers({ vista: deLaPagina }: { vista: ReformersVista })
                 />
               </div>
               {errores[r.id] && (
-                <p role="alert" className="mece relative pt-1 pb-1 pl-12 text-sm leading-[1.35] font-medium text-em">
+                // Pegado bajo el nombre (los 4 que el botón de 48 deja abajo) y 8 abajo (.e3-rerr{padding:0 0 8px 48px}).
+                <p role="alert" className="mece relative -mt-1 pb-2 pl-12 text-sm leading-[1.35] font-medium text-em">
                   {errores[r.id]}
                 </p>
               )}
