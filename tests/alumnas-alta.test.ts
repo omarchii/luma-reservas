@@ -541,6 +541,22 @@ describe('vender y reservar (tarea 14): las dos cosas o ninguna, la venta pendie
     await guardarVenderYReservar({ ...REGINA, studentId: 'bea' }, a, conDoce, recibida);
     expect(mandado(recibida).paquete?.ventaId).not.toBe(V1);
   });
+  it('si otra alumna queda (bien o ya había quedado), la venta en duda de la anterior (otra alumna que ya existe) sigue pendiente', async () => {
+    for (const vuelta of [recibida, vi.fn(async () => ({ ok: false as const, message: VENTA_REPETIDA }))]) {
+      const a = apV();
+      await guardarVenderYReservar(REGINA, a, conDoce, sinRed);
+      await guardarVenderYReservar({ ...REGINA, studentId: 'bea' }, a, conDoce, vuelta);
+      expect(pendienteDe(L_REGINA)).toEqual({ ventaId: V1 });
+      expect(pendienteDe(llaveVenderYReservar('bea', 'k1'))).toBeNull();
+      soltarPendiente(L_REGINA);
+    }
+  });
+  it('si ella misma queda en la misma apertura, su venta en duda se suelta (la misma llave)', async () => {
+    const a = apV();
+    await guardarVenderYReservar(REGINA, a, conDoce, sinRed);
+    await guardarVenderYReservar({ ...REGINA, reformerId: 'rf2' }, a, conDoce, recibida);
+    expect(pendienteDe(L_REGINA)).toBeNull();
+  });
   it('`GENERIC_ERROR` cuenta como sin respuesta: sigue pendiente', async () => {
     expect(await guardarVenderYReservar(REGINA, apV(), conDoce, async () => ({ ok: false as const, message: GENERIC_ERROR }))).toEqual({ tipo: 'sin-respuesta', mensaje: GENERIC_ERROR });
     expect(pendienteDe(L_REGINA)).toEqual({ ventaId: V1 });

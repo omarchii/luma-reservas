@@ -292,7 +292,8 @@ export async function guardarVenderYReservar<T>(
     paquete: armarPaquete(conPaquete.p, ids.ventaId, pago),
     llegada: false,
   };
-  const vuelta = await guardarVenta<T>(llave, ids, () => mandar(x));
-  if (vuelta.tipo === 'bien' || vuelta.tipo === 'ya-quedo') soltarLasDeLaApertura(apertura);
-  return vuelta;
+  // Al quedar, `guardarVenta` suelta la suya (la misma llave). Las otras llaves de esta apertura son de OTRA alumna que ya
+  // existe (aquí no hay alumna nueva: esa va por `PasosAlta`, con su propia apertura), y su venta en duda se queda
+  // pendiente, como en la llegada (revisión de la tarea 14).
+  return guardarVenta<T>(llave, ids, () => mandar(x));
 }
