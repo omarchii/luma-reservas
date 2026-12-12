@@ -33,7 +33,7 @@ test('«Lo que ha pasado»: quién hizo cada cosa, cómo pagó, el motivo, el n�
   await expect(ver).toHaveCount(0);
   // Como el dibujo (p2-linea.js:158-163): título corto, el número con signo a la derecha y abajo cómo o quién, y cuándo.
   const venta = renglones.filter({ hasText: / le vendió 8 clases/ });
-  await expect(venta).toContainText(/\$[\d,]+: \$[\d,]+ en efectivo y \$[\d,]+ con tarjeta · \d+ [a-z]{3}/);
+  await expect(venta).toContainText(/\$[\d,]+: \$[\d,]+ en efectivo y \$[\d,]+ con tarjeta · (hoy|ayer|\d+ [a-z]{3})/);
   await expect(venta).toContainText('+8');
   const devuelta = renglones.filter({ hasText: / le regresó una clase/ });
   await expect(devuelta).toContainText(/La del .+ · se enfermó · hoy/);
