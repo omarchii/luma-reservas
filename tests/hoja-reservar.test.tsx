@@ -29,6 +29,7 @@ import {
   YA_CANCELADA,
   clasesParaReservar,
   dejaViejo,
+  diaConMes,
   diaDeLaClase,
   esSuClase,
   hayLugarLibre,
@@ -44,6 +45,7 @@ import {
   textoNoQuedo,
   textoQuedoEnOtra,
   textoSinRed,
+  textoYaReservadas,
   tituloDelPaso,
   trasFallo,
 } from '@/lib/panel/reservar';
@@ -230,6 +232,77 @@ describe('la hoja de reservar', () => {
   it('llena, sola: lo que dice y sus dos botones', () => {
     const html = renderToStaticMarkup(<PasoLlena alVerClases={nada} alOtra={nada} />);
     expect(html).toMatch(/Esta clase ya está llena[\s\S]*Ver las clases de este día[\s\S]*Elegir a otra alumna/);
+  });
+});
+
+describe('desde la ficha («Reservarle», J del dibujo de lo apartado, 2026-12-12)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-09T14:00:00Z') });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+  const ficha = (reservadas: { localDate: string; time: string }[]) => ({ reservadas });
+
+  it('el día lleva el mes solo si es otro mes (punto 15)', () => {
+    expect(diaConMes('2026-12-09', '2026-12-09')).toBe('Hoy, miércoles 9');
+    expect(diaConMes('2026-12-19', '2026-12-09')).toBe('Sábado 19');
+    expect(diaConMes('2027-01-02', '2026-12-28')).toBe('Sábado 2 de enero');
+  });
+  it('lo que ya tiene reservado: las dos próximas con día y hora, y «y N más» (punto 16)', () => {
+    expect(textoYaReservadas([], '2026-12-12')).toBeNull();
+    expect(textoYaReservadas([{ localDate: '2026-12-14', time: '09:00' }, { localDate: '2026-12-12', time: '18:00' }], '2026-12-12')).toBe('Hoy 6:00 PM · Lun 14, 9:00 AM');
+    const cuatro = [
+      { localDate: '2026-12-12', time: '18:00' },
+      { localDate: '2026-12-14', time: '09:00' },
+      { localDate: '2026-12-16', time: '08:00' },
+      { localDate: '2027-01-02', time: '08:00' },
+    ];
+    expect(textoYaReservadas(cuatro, '2026-12-12')).toBe('Hoy 6:00 PM · Lun 14, 9:00 AM y 2 más');
+    expect(textoYaReservadas([{ localDate: '2027-01-02', time: '08:00' }], '2026-12-30')).toBe('Sáb 2 ene, 8:00 AM');
+  });
+  it('el título del lugar: «¿En qué lugar?» desde la ficha; en Clases, el de siempre', () => {
+    expect(tituloDelPaso('lugar', null, true)).toBe('¿En qué lugar?');
+    expect(tituloDelPaso('clase', null, true)).toBe('¿A qué clase?');
+    expect(tituloDelPaso('lugar', null)).toBe('Reservar por una alumna');
+  });
+  it('paso 1: en su renglón, lo que ya tiene reservado con su ícono; sin reservas, nada', () => {
+    vi.mocked(useLectura).mockReturnValueOnce({ tipo: 'lista', datos: [dos] });
+    const html = renderToStaticMarkup(
+      <PasosReservar dia="2026-12-09" dias={['2026-12-09', '2026-12-10']} alumna={ivonne} deLaFicha={ficha([{ localDate: '2026-12-09', time: '18:00' }, { localDate: '2026-12-14', time: '09:00' }])} permisos={permisos} cerrar={nada} entradas={vacias} />,
+    );
+    expect(html).toMatch(/lucide-calendar-check[\s\S]*?Hoy 6:00 PM · Lun 14, 9:00 AM/);
+    vi.mocked(useLectura).mockReturnValueOnce({ tipo: 'lista', datos: [dos] });
+    const sin = renderToStaticMarkup(<PasosReservar dia="2026-12-09" dias={['2026-12-09', '2026-12-10']} alumna={ivonne} deLaFicha={ficha([])} permisos={permisos} cerrar={nada} entradas={vacias} />);
+    expect(sin).not.toContain('lucide-calendar-check');
+  });
+  it('las flechas de los días: con el mes si el día es de otro mes (también al cambiarla)', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-28T14:00:00Z') });
+    const dias = ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03'];
+    expect(renderToStaticMarkup(<PasosReservar dia="2027-01-02" dias={dias} alumna={ivonne} deLaFicha={ficha([])} permisos={permisos} cerrar={nada} entradas={vacias} />)).toMatch(/aria-live="polite"[^>]*>Sábado 2 de enero</);
+    expect(renderToStaticMarkup(<PasosReservar dia="2026-12-30" dias={dias} alumna={ivonne} deLaFicha={ficha([])} permisos={permisos} cerrar={nada} entradas={vacias} />)).toMatch(/aria-live="polite"[^>]*>Miércoles 30</);
+  });
+  it('paso 1, un día sin clases: «No hay clases que reservar» (igual que la app)', () => {
+    vi.mocked(useLectura).mockReturnValueOnce({ tipo: 'lista', datos: [] });
+    const html = renderToStaticMarkup(<PasosReservar dia="2026-12-09" dias={['2026-12-09', '2026-12-10']} alumna={ivonne} deLaFicha={ficha([])} permisos={permisos} cerrar={nada} entradas={vacias} />);
+    expect(html).toContain('No hay clases que reservar');
+  });
+  it('paso 2: «¿En qué lugar?» sin ícono y sin su renglón (punto 17); el día con mes si es otro mes', () => {
+    const encabezado = vi.mocked(CambiaEncabezado);
+    encabezado.mockClear();
+    const enero = { ...dos, localDate: '2027-01-02' };
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-28T14:00:00Z') });
+    const html = renderToStaticMarkup(<PasosReservar dia="2027-01-02" dias={['2026-12-28', '2027-01-02']} clase={enero} alumna={ivonne} deLaFicha={ficha([])} permisos={permisos} cerrar={nada} entradas={vacias} />);
+    expect(encabezado.mock.calls.at(-1)![0]).toMatchObject({ icono: null, titulo: '¿En qué lugar?' });
+    expect(html).not.toContain('Ivonne Cruz');
+    expect(html).toContain('Sábado 2 de enero');
+    // En Clases (sin `deLaFicha` ni `dias`), igual que siempre: con ícono, su renglón y sin el mes.
+    encabezado.mockClear();
+    const clases = renderToStaticMarkup(<PasosReservar dia="2027-01-02" clase={enero} alumna={ivonne} permisos={permisos} cerrar={nada} entradas={vacias} />);
+    expect(encabezado.mock.calls.at(-1)![0]).toMatchObject({ titulo: 'Reservar por una alumna' });
+    expect(encabezado.mock.calls.at(-1)![0].icono).not.toBeNull();
+    expect(clases).toContain('Ivonne Cruz');
+    expect(clases).not.toContain('de enero');
   });
 });
 

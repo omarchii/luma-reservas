@@ -1,5 +1,5 @@
-import { DIAS, DIAS_TITULO } from '@/lib/alumna/fechas';
-import { laHora, weekdayOf } from '@/lib/booking/time';
+import { DIAS, DIAS_TITULO, MESES } from '@/lib/alumna/fechas';
+import { dayLabelShort, laHora, timeLabel, weekdayOf } from '@/lib/booking/time';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
 import { GENERIC_ERROR } from '@/lib/messages';
 
@@ -96,6 +96,32 @@ export function diaDeLaClase(fecha: string, hoy: string): string {
   return fecha === hoy ? `Hoy, ${DIAS[w]} ${n}` : `${DIAS_TITULO[w]} ${n}`;
 }
 
+/**
+ * Desde la ficha («Reservarle» y «Cambiarla») se llega a clases de otro mes: el mes sale cuando no es el de hoy, «Sábado 2
+ * de enero»; dentro del mes, como `diaDeLaClase` (dibujo de lo apartado de Alumnas, I, aprobado el 2026-12-12, punto 15).
+ */
+export function diaConMes(fecha: string, hoy: string): string {
+  if (fecha === hoy || fecha.slice(0, 7) === hoy.slice(0, 7)) return diaDeLaClase(fecha, hoy);
+  return `${diaDeLaClase(fecha, hoy)} de ${MESES[Number(fecha.slice(5, 7)) - 1]}`;
+}
+
+/**
+ * Lo que ya tiene reservado, en su renglón del primer paso de «Reservarle» (dibujo de lo apartado, J, punto 16): las dos
+ * próximas con día y hora, «Hoy 6:00 PM · Lun 14, 9:00 AM», y «y N más» si hay más. El mes, solo si es otro (punto 15).
+ * Sin ninguna, null.
+ */
+export function textoYaReservadas(reservadas: { localDate: string; time: string }[], hoy: string): string | null {
+  if (reservadas.length === 0) return null;
+  const orden = [...reservadas].sort((a, b) => (a.localDate + a.time).localeCompare(b.localDate + b.time));
+  const una = (c: { localDate: string; time: string }) => {
+    if (c.localDate === hoy) return `Hoy ${timeLabel(c.time)}`;
+    const dia = c.localDate.slice(0, 7) === hoy.slice(0, 7) ? dayLabelShort(c.localDate).replace(/ \S+$/, '') : dayLabelShort(c.localDate);
+    return `${dia}, ${timeLabel(c.time)}`;
+  };
+  const mas = orden.length - 2;
+  return orden.slice(0, 2).map(una).join(' · ') + (mas > 0 ? ` y ${mas} más` : '');
+}
+
 export const textoGanado = (n: number) => `Alguien acaba de tomar el lugar ${n}. Elige otro.`;
 export const textoListo = (nombre: string, n: number, time: string) => `Listo. ${nombre} quedó en el lugar ${n} de ${laHora(time)}.`;
 export function textoLugares(c: Pick<ClaseEquipo, 'lugares'>): string {
@@ -108,9 +134,13 @@ export function textoLugares(c: Pick<ClaseEquipo, 'lugares'>): string {
  * no los de reservar.
  */
 
-/** El título de cada paso: con `cambiar`, «Cambiar a Sofía de clase» (:335) y «¿En qué lugar?» (:347). */
-export function tituloDelPaso(paso: PasoReservar, cambiar: { nombre: string } | null): string {
+/**
+ * El título de cada paso: con `cambiar`, «Cambiar a Sofía de clase» (:335) y «¿En qué lugar?» (:347). `deLaFicha`
+ * («Reservarle»): el del lugar también es «¿En qué lugar?», como en Cambiarla (dibujo de lo apartado, J, 2026-12-12).
+ */
+export function tituloDelPaso(paso: PasoReservar, cambiar: { nombre: string } | null, deLaFicha = false): string {
   if (cambiar) return paso === 'clase' ? `Cambiar a ${cambiar.nombre} de clase` : paso === 'lugar' ? '¿En qué lugar?' : 'Cambiarla de clase';
+  if (deLaFicha && paso === 'lugar') return '¿En qué lugar?';
   return paso === 'clase' ? '¿A qué clase?' : 'Reservar por una alumna';
 }
 

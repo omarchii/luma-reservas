@@ -1,0 +1,78 @@
+import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
+import { abrirReservarle, alPasoDePaquetes, aUnaClase, esAlta, esPaquetes, sinPaquetes } from './apartados-hij';
+import { fotoFija, quieta, sinReloj } from './capturas-comun';
+import { DUENA } from './helpers';
+
+// Lo apartado de Alumnas, H y J (dibujo aprobado el 2026-12-12), junto a sus tarjetas del dibujo. Ninguna guarda.
+test.skip(!process.env.CAPTURAS || !process.env.CAPTURAS_ALUMNAS, 'Solo con CAPTURAS=1 y CAPTURAS_ALUMNAS=1 (datos de Alumnas).');
+test.setTimeout(300_000);
+test.use({ storageState: DUENA });
+
+const SALIDA = 'fidelidad/alumnas';
+const ALTO: Record<number, number> = { 390: 844, 1024: 768, 1280: 800 };
+type Ancho = { ancho: number; mg?: true };
+const anchosDe = (info: TestInfo): Ancho[] => (info.project.name === 'telefono' ? [{ ancho: 390 }] : info.project.name === 'computadora' ? [{ ancho: 1024, mg: true }, { ancho: 1280 }] : []);
+
+/** A cada ancho: las rutas, la hoja hasta el estado y la foto. `rutas` se pone en cada vuelta y se quita al terminar. */
+async function foto(page: Page, info: TestInfo, nombre: string, abrir: (page: Page) => Promise<Locator>, hasta: (h: Locator) => Promise<void> = async () => {}, rutas?: Parameters<Page['route']>[1]) {
+  for (const { ancho, mg } of anchosDe(info)) {
+    await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
+    if (rutas) await page.route('**/*', rutas);
+    const h = await abrir(page);
+    if (mg) await page.evaluate(() => document.documentElement.setAttribute('data-letra', 'mas-grande'));
+    await hasta(h);
+    await page.mouse.move(0, 0);
+    await sinReloj(page);
+    await quieta(page);
+    await fotoFija(page, `${SALIDA}/${ancho}${mg ? '-mas-grande' : ''}/${nombre}.png`);
+    if (rutas) await page.unrouteAll({ behavior: 'ignoreErrors' });
+  }
+}
+
+test('H · alumna nueva: el paso de los paquetes', async ({ page }, info) => {
+  const nunca = new Promise<void>(() => {});
+  // Cargando: al volver a intentar (las acciones van en fila: detener la primera detendría también la del correo).
+  let vez = 0;
+  await foto(
+    page,
+    info,
+    'apartados-h-cargando',
+    async (p) => {
+      vez = 0;
+      const h = await alPasoDePaquetes(p);
+      await h.getByRole('button', { name: 'Intentar de nuevo' }).click();
+      return h;
+    },
+    async (h) => void (await expect(h.locator('[data-hueso]')).toHaveCount(6)),
+    async (route) => {
+      if (esPaquetes(route) && vez++ === 0) return route.abort('internetdisconnected');
+      if (esPaquetes(route)) await nunca;
+      await route.continue();
+    },
+  );
+  await foto(page, info, 'apartados-h-error', alPasoDePaquetes, async (h) => void (await h.getByRole('alert').waitFor()), (route) => (esPaquetes(route) ? route.abort('internetdisconnected') : route.continue()));
+  await foto(page, info, 'apartados-h-sin-paquetes', alPasoDePaquetes, async (h) => void (await h.getByRole('button', { name: 'Darla de alta sin paquete' }).waitFor()), (route) => (esPaquetes(route) ? sinPaquetes(route) : route.continue()));
+  await foto(
+    page,
+    info,
+    'apartados-h-guardando',
+    alPasoDePaquetes,
+    async (h) => {
+      await h.getByRole('radio', { name: /^12 clases/ }).waitFor();
+      await h.getByRole('button', { name: 'Sin paquete por ahora' }).click();
+      await h.getByRole('button', { name: 'Dándola de alta…' }).waitFor();
+    },
+    async (route) => {
+      if (esAlta(route)) await nunca; // nunca llega al servidor
+      await route.continue();
+    },
+  );
+});
+
+test('J · reservarle desde la ficha', async ({ page }, info) => {
+  await foto(page, info, 'apartados-j-paso1', abrirReservarle, async (h) => void (await h.locator('svg.lucide-calendar-check').waitFor()));
+  await foto(page, info, 'apartados-j-paso2', abrirReservarle, async (h) => {
+    await aUnaClase(h);
+    await h.getByRole('heading', { name: '¿En qué lugar?' }).waitFor();
+  });
+});

@@ -1,6 +1,7 @@
 'use client';
 
 import { ChevronRight, Plus, Ticket } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { Avatar } from '@/components/kit/avatar';
 import { BotonesHoja, Tropiezo } from '@/components/panel/hoja-d33';
 import { Button } from '@/components/ui/button';
@@ -28,8 +29,11 @@ export function PasoSinClases({ nombre, conVender, alVender, alOtra }: { nombre:
   );
 }
 
-/** La alumna elegida (b1-per, p1-linea.css:66-73), con «Cambiar» si se puede elegir a otra. `detalle`: bajo su nombre (cuántas clases le quedan). */
-export function FilaAlumna({ a, detalle, alCambiar, apagado = false }: { a: AlumnaElegida; detalle?: string; alCambiar?: () => void; apagado?: boolean }) {
+/**
+ * La alumna elegida (b1-per, p1-linea.css:66-73), con «Cambiar» si se puede elegir a otra. `detalle`: bajo su nombre (cuántas
+ * clases le quedan). `extra`: un renglón más, abajo (lo que ya tiene reservado, desde la ficha).
+ */
+export function FilaAlumna({ a, detalle, extra, alCambiar, apagado = false }: { a: AlumnaElegida; detalle?: string; extra?: ReactNode; alCambiar?: () => void; apagado?: boolean }) {
   return (
     <div className="flex min-h-16 items-center gap-3 rounded-[1.375rem] bg-surface px-3.5 py-2.5 shadow-card">
       <Avatar name={a.name} className="size-10 text-[0.9375rem]" />
@@ -38,6 +42,7 @@ export function FilaAlumna({ a, detalle, alCambiar, apagado = false }: { a: Alum
           {a.name} {a.lastName}
         </b>
         {detalle ? <span className="text-[0.875rem] text-muted-ink">{detalle}</span> : null}
+        {extra}
       </span>
       {alCambiar ? (
         <Button variant="link" aria-label="Cambiar de alumna" disabled={apagado} onClick={alCambiar}>

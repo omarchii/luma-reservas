@@ -1,6 +1,6 @@
 'use client';
 
-import { Bell, CalendarPlus, ChevronLeft, ChevronRight, Ticket, Users } from 'lucide-react';
+import { Bell, CalendarCheck, CalendarPlus, ChevronLeft, ChevronRight, Ticket, Users } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { startTransition, useCallback, useEffect, useRef, useState, useTransition, type ComponentProps, type ReactNode } from 'react';
 import { toast } from 'sonner';
@@ -26,6 +26,7 @@ import {
   YA_CANCELADA,
   clasesParaReservar,
   dejaViejo,
+  diaConMes,
   diaDeLaClase,
   esSuClase,
   laQueSiQuedo,
@@ -40,6 +41,7 @@ import {
   textoNoQuedo,
   textoQuedoEnOtra,
   textoSinRed,
+  textoYaReservadas,
   tituloDelPaso,
   trasFallo,
   type Intento,
@@ -121,6 +123,12 @@ type Comun = {
    * siguen van sin ícono. `suClase`: bajo su nombre, dónde está ahora («Hoy a las 9:00 AM · lugar 1», p2-linea.js:340).
    */
   cambiar?: { bookingId: string; studentId: string; alCambiar?: (r: CambioHecho) => void; alDejarla?: () => void; icono?: ReactNode; suClase?: string };
+  /**
+   * «Reservarle» desde la ficha (dibujo de lo apartado de Alumnas, J, aprobado el 2026-12-12): en su renglón del primer paso,
+   * lo que ya tiene reservado (`reservadas`, sus próximas clases); el paso del lugar se llama «¿En qué lugar?», sin ícono
+   * y sin su renglón, como en Cambiarla. En Clases no llega y nada cambia.
+   */
+  deLaFicha?: { reservadas: { localDate: string; time: string }[] };
   /** Con él se decide si salen «Venderle un paquete» y «Es una alumna nueva»; la reserva la vuelve a revisar el servidor. */
   permisos: ReadonlySet<PermissionKey>;
   alTerminar?: () => void;
@@ -158,6 +166,7 @@ export function PasosReservar({
   clase,
   alumna,
   cambiar,
+  deLaFicha,
   permisos,
   cerrar,
   alTerminar,
@@ -336,13 +345,17 @@ export function PasosReservar({
     );
   }
 
-  const titulo = tituloDelPaso(paso, cambiar && quien ? { nombre: quien.name } : null);
+  // Solo «Reservarle» (no al cambiarla, que ya trae su clase de ahora bajo su nombre).
+  const ficha = cambiar ? undefined : deLaFicha;
+  const titulo = tituloDelPaso(paso, cambiar && quien ? { nombre: quien.name } : null, !!ficha);
+  // Desde la ficha (con `dias`) se llega a otro mes: entonces el día lleva el mes (I, punto 15). En Clases, igual que siempre.
+  const elDia = (f: string) => (dias ? diaConMes(f, hoy) : diaDeLaClase(f, hoy));
   // Para el lector, al llegarle el foco: qué pregunta el paso o, en un tropiezo, qué pasó (la hoja se sigue llamando
   // «Reservar por una alumna»).
   const nombreDelPaso = paso === 'sin-clases' && quien ? tituloSinClases(quien.name) : paso === 'llena' ? TITULO_LLENA : paso === 'lugar' ? '¿En qué lugar?' : titulo;
   const boleto = cual ? (
     <BoletoClase
-      dia={diaDeLaClase(cual.localDate, hoy)}
+      dia={elDia(cual.localDate)}
       hora={cual.time}
       coach={cual.coach}
       detalle={
@@ -355,12 +368,27 @@ export function PasosReservar({
   ) : undefined;
   // Al cambiarla, el boleto del lugar dice con quién y su renglón ya no va (p2-linea.js:349).
   const boletoLugar =
-    cambiar && cual?.coach ? <BoletoClase dia={diaDeLaClase(cual.localDate, hoy)} hora={cual.time} coach={cual.coach} detalle={`Con ${cual.coach.short}`} /> : boleto;
+    cambiar && cual?.coach ? <BoletoClase dia={elDia(cual.localDate)} hora={cual.time} coach={cual.coach} detalle={`Con ${cual.coach.short}`} /> : boleto;
   const ella = quien ? <FilaAlumna a={quien} /> : null;
   // «Cambiar», si no es la que ya traía la hoja (la de la ficha) ni se le está cambiando su clase. Mientras guarda no se
   // cambia de alumna ni de lugar: lo que conteste el servidor es de lo que se mandó.
+  // Desde la ficha, en el paso de la clase: lo que ya tiene reservado, con día y hora (J, punto 16; `.per .ya`).
+  const yaReservadas = ficha && paso === 'clase' ? textoYaReservadas(ficha.reservadas, hoy) : null;
   const ellaConCambiar = quien ? (
-    <FilaAlumna a={quien} detalle={cambiar ? cambiar.suClase : quedan && textoQuedan(quedan)} alCambiar={cambiar || quien.id === alumna?.id ? undefined : otraAlumna} apagado={guardando} />
+    <FilaAlumna
+      a={quien}
+      detalle={cambiar ? cambiar.suClase : quedan && textoQuedan(quedan)}
+      extra={
+        yaReservadas ? (
+          <span className="mt-[0.1875rem] flex items-center gap-1.5 text-[0.8125rem] text-ink">
+            <CalendarCheck className="size-[0.9375rem] shrink-0 text-em" strokeWidth={1.8} aria-hidden />
+            {yaReservadas}
+          </span>
+        ) : undefined
+      }
+      alCambiar={cambiar || quien.id === alumna?.id ? undefined : otraAlumna}
+      apagado={guardando}
+    />
   ) : null;
   // Con `dias`, el alto fijo: al cambiar de día cambia la lista, y las flechas no deben moverse bajo el dedo.
   const conDias = !!dias && dias.length > 1;
@@ -368,7 +396,8 @@ export function PasosReservar({
   return (
     <div ref={zona} role="group" aria-label={nombreDelPaso} tabIndex={-1} className="outline-none">
       {/* Al cambiarla, el ícono solo en el primer paso (p2-linea.js:352). */}
-      <CambiaEncabezado icono={!cambiar ? ICONO : paso === 'clase' ? (cambiar.icono ?? ICONO) : null} titulo={titulo} alta={paso === 'buscar' || (paso === 'clase' && conDias)} />
+      {/* Desde la ficha, el paso del lugar tampoco lleva ícono (J). */}
+      <CambiaEncabezado icono={!cambiar ? (ficha && paso === 'lugar' ? null : ICONO) : paso === 'clase' ? (cambiar.icono ?? ICONO) : null} titulo={titulo} alta={paso === 'buscar' || (paso === 'clase' && conDias)} />
       {huboIntento ? <TraeRefrescar alTener={(f) => void (refrescar.current = f)} /> : null}
       {paso === 'buscar' ? (
         <CuerpoHojaD33 boleto={boleto} botones={null}>
@@ -480,7 +509,8 @@ export function PasosReservar({
             />
           }
         >
-          {cambiar ? null : ellaConCambiar}
+          {/* Al cambiarla y desde la ficha, su renglón no va: ya se sabe quién es (J, punto 17). */}
+          {cambiar || ficha ? null : ellaConCambiar}
           <FiguraLugares
             tamano="grande"
             lugares={lugaresDeClase(cual, lugar)}
@@ -542,7 +572,7 @@ function ElegirDia({ dias, valor, hoy, alCambiar }: { dias: string[]; valor: str
         <ChevronLeft aria-hidden />
       </Button>
       <b aria-live="polite" className="min-w-0 text-center font-medium">
-        {diaDeLaClase(valor, hoy)}
+        {diaConMes(valor, hoy)}
       </b>
       <Button variant="icono" size="icon" aria-label="El día siguiente" disabled={i === dias.length - 1} focusableWhenDisabled onClick={() => alCambiar(dias[i + 1])}>
         <ChevronRight aria-hidden />
