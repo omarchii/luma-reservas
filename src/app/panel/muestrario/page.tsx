@@ -10,6 +10,7 @@ const PIEZAS: [string, string][] = [
   ['alumna', 'La alumna desde la clase'],
   ['reservar', 'Reservar por una alumna'],
   ['entradas', 'Las entradas de Alumnas, de prueba'],
+  ['su-puesto', '«Su puesto», en la cuenta de una persona'],
 ];
 
 /** El índice del muestrario de las piezas comunes de Hoy y Clases. Solo en pruebas. */

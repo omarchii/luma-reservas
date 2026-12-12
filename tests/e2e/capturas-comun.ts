@@ -136,6 +136,7 @@ export async function ultimoEnOrden(page: Page) {
  */
 async function asentada(page: Page) {
   await sinAnimacionesTerminadas(page);
+  await detenerInfinitas(page);
   await page.evaluate(async () => {
     const cuadro = () => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
     const lugares = () =>
@@ -220,6 +221,28 @@ async function sinAnimacionesTerminadas(page: Page) {
 }
 
 /**
+ * Las animaciones sin fin (la rueda de «Saliendo de la lista…») tienen su propia capa mientras giran, y lo que va cerca se
+ * pinta aparte. Playwright las quita (`animations: 'disabled'`) justo antes de la foto: las capas se juntaban en ese momento,
+ * después del repintado de `asentada`, y la ✕ de la hoja salía a veces con otro suavizado (49 puntos). Se quitan antes, igual
+ * que él (quedan en su primer cuadro: la foto es la misma), y `soltarInfinitas` las echa a andar después de la foto.
+ */
+async function detenerInfinitas(page: Page) {
+  await page.evaluate(() => {
+    const w = window as typeof window & { __infinitas?: Animation[] };
+    w.__infinitas = document.getAnimations().filter((a) => a.playState === 'running' && a.effect?.getComputedTiming().endTime === Infinity);
+    for (const a of w.__infinitas) a.cancel();
+  });
+}
+
+async function soltarInfinitas(page: Page) {
+  await page.evaluate(() => {
+    const w = window as typeof window & { __infinitas?: Animation[] };
+    for (const a of w.__infinitas ?? []) if ((a.effect as KeyframeEffect | null)?.target?.isConnected) a.play();
+    delete w.__infinitas;
+  });
+}
+
+/**
  * Con CAP_COMPU_ANCHO (por ejemplo 1024) o CAP_CEL_ANCHO (360, 768), las capturas de computadora o de celular se sacan a
  * ese ancho y la página vuelve después a su ancho de siempre: sirve para revisar los anchos de DESIGN_RULES §11 sin
  * repetir cada prueba. Sin las variables no cambia nada.
@@ -234,6 +257,15 @@ async function alAnchoPedido(page: Page, path: string) {
   };
 }
 
+/**
+ * El ratón a la orilla de arriba a la izquierda, fuera de todo: el botón que se acaba de tocar no sale en la foto con su color
+ * de «ratón encima» (en «¿Volver a abrir…?» y en los errores de mover y cerrar salía en tierra). Lo usan las capturas de
+ * Clases (`capturas-clases-*`, fuera de la red); `fotoFija` no lo hace sola para no cambiar las fotos de la red.
+ */
+export async function ratonAfuera(page: Page) {
+  await page.mouse.move(1, 1);
+}
+
 /** La captura de siempre, sin reloj y sin animaciones: lo que la red compara. `fullPage` como la pida cada prueba. */
 export async function fotoFija(page: Page, path: string, opciones: { fullPage?: boolean } = {}) {
   const regresar = await alAnchoPedido(page, path);
@@ -244,16 +276,45 @@ export async function fotoFija(page: Page, path: string, opciones: { fullPage?: 
   }
 }
 
+/**
+ * Para la foto de página entera en un celular, Playwright achica la ventana a 4 px y la regresa, a veces sin que la página
+ * alcance a enterarse (su `ResizeObserver` no corre): lo que se recorre de lado (la tira de los días de Clases) se recorta
+ * a lo que cabía y la foto enseña otro lugar. A una persona no le pasa: girar el teléfono sí avisa. Lo ya recorrido de
+ * lado se anota aquí y se repone en cada cambio de tamaño, antes de que se pinte. Regresa cómo quitarlo.
+ */
+async function sinPerderLoRecorrido(page: Page) {
+  await page.evaluate(() => {
+    const w = window as typeof window & { __recorrido?: () => void };
+    const donde = [...document.querySelectorAll('*')].filter((e) => e.scrollLeft > 0).map((e) => ({ e, left: e.scrollLeft }));
+    w.__recorrido = () => {
+      for (const { e, left } of donde) if (Math.abs(e.scrollLeft - left) > 1) e.scrollTo({ left, behavior: 'instant' });
+    };
+    addEventListener('resize', w.__recorrido);
+  });
+  return () =>
+    page.evaluate(() => {
+      const w = window as typeof window & { __recorrido?: () => void };
+      if (w.__recorrido) removeEventListener('resize', w.__recorrido);
+      delete w.__recorrido;
+    });
+}
+
 async function fotoFijaAlAncho(page: Page, path: string, opciones: { fullPage?: boolean }) {
   await quieta(page);
   await sinReloj(page, { vigilar: true });
   try {
     await ultimoEnOrden(page);
     await asentada(page);
-    await page.screenshot({ path, fullPage: opciones.fullPage ?? false, animations: 'disabled', caret: 'hide' });
+    const soltar = opciones.fullPage ? await sinPerderLoRecorrido(page) : null;
+    try {
+      await page.screenshot({ path, fullPage: opciones.fullPage ?? false, animations: 'disabled', caret: 'hide' });
+    } finally {
+      await soltar?.().catch(() => undefined);
+    }
   } finally {
     // Si la página ya se cerró o se fue, no hay nada que soltar: que no tape el error de la foto.
     await soltarReloj(page).catch(() => undefined);
+    await soltarInfinitas(page).catch(() => undefined);
   }
 }
 
@@ -269,5 +330,6 @@ export async function fotoFijaDe(pedazo: Locator, path: string) {
   } finally {
     // Si la página ya se cerró o se fue, no hay nada que soltar: que no tape el error de la foto.
     await soltarReloj(page).catch(() => undefined);
+    await soltarInfinitas(page).catch(() => undefined);
   }
 }

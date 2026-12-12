@@ -1,11 +1,14 @@
 import { and, asc, eq, gt, inArray, isNull, or } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
-import { booking, classSession, reformer, student, studentNote, waitlistEntry } from '@/db/schema';
+import { booking, classSession, packageAdjustment, reformer, student, studentNote, studentPackage, user, waitlistEntry } from '@/db/schema';
 import { getHealthMany } from '@/lib/alumna/health';
 import { coachViews, type CoachView } from '@/lib/alumna/horario';
 import { clasesQuedan, saldoResumen } from '@/lib/alumna/saldo';
+import { shownName } from '@/lib/audit';
+import type { CancelOrigen } from '@/lib/booking/class-cancel';
 import { loadPackages } from '@/lib/booking/core';
-import { HOLDING, haySiguiente } from '@/lib/booking/decide';
+import { HOLDING, alCancelarLaClase, haySiguiente, modoEspera, reservaCerrada } from '@/lib/booking/decide';
+import { coachesQueYaNoDan } from '@/lib/booking/reabrir';
 import { getBookingRules } from '@/lib/booking/rules';
 import { studioDate, studioTime } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
@@ -45,6 +48,27 @@ export type ClaseEquipo = {
   status: 'programada' | 'cancelada';
   terminada: boolean;
   cancelReason: string | null;
+  /**
+   * Solo si se canceló: cómo (`clase` si fue sola o es de antes de guardarse el origen; `dia`, `manana` o `tarde` si fue al
+   * cerrar; `horario` si la quitó un horario nuevo) y quién, por su nombre (`shownName`: Soporte no sale); `null` si fue el
+   * sistema, Soporte o una cancelación de antes de la 0023 (en la pantalla, «el estudio»). `sinCoach`: su coach ya no da
+   * clases, así que «Volver a abrir» no la abre (`reabrir`). Igual que `ClaseDeLaSemana.cancelada`. `sinEnterarse`: a quiénes
+   * no les llegó que se canceló; solo en `conSinEnterarse`, a quien puede avisarles.
+   */
+  cancelada: { origen: CancelOrigen; por: string | null; sinCoach?: boolean; sinEnterarse?: { name: string; lastName: string }[] } | null;
+  /**
+   * Si el lugar que se libere ahora pasa a la primera de la fila: la reserva sigue abierta (`reservaCerrada`, como
+   * `offerFreePlaces`) y `modoEspera` da `turnos` (falta más de `esperaDejaDeOfrecerMinutos` y el estudio no quitó los
+   * turnos). Si no, «Su lugar pasa a …» no se dice (B8). No mira si la clase se canceló ni si hay fila.
+   */
+  ofreceLugar: boolean;
+  /**
+   * Qué pasaría si se cancela ahora, con la misma regla que `cancelClassInTx` (`alCancelarLaClase`). `avisadas`: las alumnas que
+   * reciben el aviso, cada una una vez: las que tienen lugar y la que canceló tarde y le costó. Van sus ids y no cuántas, para
+   * contar por día sin repetir a la que está en dos clases. `regresan`: cuántas reservas regresan (su clase o su día).
+   * `null` si esta persona no la puede cancelar o ya se canceló.
+   */
+  siSeCancela: { avisadas: string[]; regresan: number } | null;
   /** Hora con la que se creó, si el equipo la movió ("08:00"). */
   movidaDe: string | null;
   coach: CoachView;
@@ -69,11 +93,35 @@ async function armar(db: DbOrTx, e: Equipo, rows: ClassRow[], now: Date, detalle
   if (visibles.length === 0) return [];
   const ids = visibles.map((x) => x.c.id);
   const coaches = new Map((await coachViews(db, visibles.map((x) => x.c.coachId), opts.storage)).map((c) => [c.id, c]));
+  // Quién canceló, con el nombre como lo ve el estudio (como `semanaParaEquipo`): una lectura para todas las del día.
+  const porIds = [...new Set(visibles.map((x) => x.c.cancelledBy).filter((id): id is string => id !== null))];
+  const nombres = new Map(
+    porIds.length > 0 ? (await db.select({ id: user.id, name: shownName }).from(user).where(inArray(user.id, porIds))).map((u) => [u.id, u.name]) : [],
+  );
+  const yaNoDan = await coachesQueYaNoDan(db, visibles.filter((x) => x.c.status === 'cancelada').map((x) => x.c.coachId));
   const reservas = await db
     .select({ b: booking, s: { id: student.id, name: student.name, lastName: student.lastName } })
     .from(booking)
     .innerJoin(student, eq(student.id, booking.studentId))
     .where(and(inArray(booking.classId, ids), inArray(booking.status, HOLDING)));
+  // Las perdidas de las clases que puede cancelar: si son de un Ilimitado y si ya se las devolvieron (`siSeCancela`). Una
+  // sola lectura para todas.
+  const porCancelar = visibles.filter((x) => x.a.cancelar).map((x) => x.c.id);
+  const perdidas =
+    porCancelar.length > 0
+      ? await db
+          .select({ id: booking.id, classId: booking.classId, studentId: booking.studentId, status: booking.status, clases: studentPackage.classes, devolucion: packageAdjustment.id })
+          .from(booking)
+          .innerJoin(studentPackage, eq(studentPackage.id, booking.packageId))
+          .leftJoin(packageAdjustment, and(eq(packageAdjustment.bookingId, booking.id), eq(packageAdjustment.kind, 'devolver'), isNull(packageAdjustment.undoneAt)))
+          .where(and(inArray(booking.classId, porCancelar), inArray(booking.status, ['falta', 'cancelada_tarde'])))
+      : [];
+  const siSeCancela = (classId: string): ClaseEquipo['siSeCancela'] => {
+    const enPie = reservas.filter((r) => r.b.classId === classId && r.b.status !== 'falta').map((r) => ({ id: r.b.id, studentId: r.s.id, status: r.b.status, ilimitado: false, devuelta: false }));
+    const suyas = perdidas.filter((p) => p.classId === classId).map((p) => ({ id: p.id, studentId: p.studentId, status: p.status, ilimitado: p.clases === null, devuelta: p.devolucion !== null }));
+    const { avisos, regresan } = alCancelarLaClase([...enPie, ...suyas], rules.ilimitadoTardeGastaDia);
+    return { avisadas: avisos.map((b) => b.studentId), regresan: regresan.length };
+  };
   // La nota del equipo de cada alumna de estas clases (D-36, 4). `ids` ya son las clases, por eso este se llama `alumnasIds`.
   const alumnasIds = [...new Set(reservas.map((r) => r.s.id))];
   const notas = new Map(
@@ -163,12 +211,18 @@ async function armar(db: DbOrTx, e: Equipo, rows: ClassRow[], now: Date, detalle
       status: c.status as ClaseEquipo['status'],
       terminada: termino(c, now),
       cancelReason: c.cancelReason,
+      cancelada:
+        c.status === 'cancelada'
+          ? { origen: c.cancelOrigen ?? 'clase', por: c.cancelledBy ? (nombres.get(c.cancelledBy) ?? null) : null, ...(yaNoDan.has(c.coachId) ? { sinCoach: true } : {}) }
+          : null,
       movidaDe: c.movedFrom ? studioTime(c.movedFrom) : null,
       coach: coaches.get(c.coachId)!,
       ocupados: suyas.length,
       lugares,
       nota: leeNota ? c.staffNote : null,
       fila: filas.get(c.id) ?? [],
+      ofreceLugar: !reservaCerrada(c.startsAt, now, rules) && modoEspera(c.startsAt, now, rules) === 'turnos',
+      siSeCancela: a.cancelar ? siSeCancela(c.id) : null,
       acceso: a,
     };
   });

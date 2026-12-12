@@ -375,7 +375,7 @@ describe('casos de Fable del 2d, con Postgres real', () => {
       const reserva = () => book(ctx.db, alumna(id), { studentId: id, classId: y }, t);
       const r = await overlap<unknown>(holdStudent(id), primero === 'estudio' ? [cancela, reserva] : [reserva, cancela], { inOrder: true });
       const [rc, rr] = primero === 'estudio' ? r : [r[1], r[0]];
-      expect(value(rc), primero).toEqual({ returned: 1 });
+      expect(value(rc), primero).toEqual({ returned: 1, avisadas: 1 });
       if (primero === 'estudio') {
         // El estudio bloquea a la alumna antes de tocar su reserva: la reserva espera a que se guarde y ya ve el día libre.
         expect(rr.status, primero).toBe('fulfilled');

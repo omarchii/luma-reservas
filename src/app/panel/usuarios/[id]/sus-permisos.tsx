@@ -1,0 +1,92 @@
+'use client';
+
+import { CirclePause, RefreshCw } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { EYEBROW_CLASS } from '@/components/kit/page-head';
+import { GrupoPermisos, type MarcaPermiso } from '@/components/panel/puestos/grupo-permisos';
+import { Button } from '@/components/ui/button';
+import type { PermissionKey } from '@/lib/permissions/catalog';
+import { PERMISSION_GROUPS } from '@/lib/permissions/groups';
+import { cn } from '@/lib/utils';
+import { textoCambios, textoPermisos, type CuentaVista } from './cuenta';
+import { ErrorEnLinea } from './piezas';
+import type { Permisos } from './usar-permisos';
+
+/** En tu propia cuenta, con el interruptor en gris (decisión del usuario, 2026-12-09; el dibujo trae solo el candado). */
+export const NO_TE_LO_QUITAS_A_TI = 'No te lo puedes quitar a ti';
+
+/**
+ * «Lo que puede hacer»: los seis grupos. En computadora, todos a la vista en columnas que se llenan solas (`b5y-c3`,
+ * p5-v2.css:318-319: tres, o dos a 1024 con el menú abierto); en celular, en desplegables, uno abierto a la vez (`S.ui.gp`,
+ * p5-v2.js:234). Desactivada, Soporte mirándose o sin puesto: solo se leen.
+ */
+export function SusPermisos({ cuenta, esTuya, como, permisos }: { cuenta: CuentaVista; esTuya: boolean; como: 'tarjeta' | 'desplegable'; permisos: Permisos }) {
+  const { prendidos, distintos, ocupados, regresando, error, alMostrarse, alCambiar, regresar } = permisos;
+  useEffect(() => alMostrarse(), [alMostrarse]);
+  const [abierto, setAbierto] = useState<string | null>(PERMISSION_GROUPS[0].id);
+  const { puesto } = cuenta;
+  const apagada = cuenta.estado === 'desactivada';
+  const soloLee = apagada || cuenta.esSoporte || !puesto;
+
+  function marcaDe(k: PermissionKey): MarcaPermiso | null {
+    if (esTuya && k === 'cuentas.gestionar' && prendidos.has(k)) return { candado: NO_TE_LO_QUITAS_A_TI };
+    return puesto && distintos.has(k) ? { distintoDe: puesto.nombre } : null;
+  }
+
+  let renglon: ReactNode = null;
+  if (error) renglon = <ErrorEnLinea key={error}>{error}</ErrorEnLinea>;
+  else if (apagada)
+    renglon = puesto && (
+      <p className="text-sm leading-[1.4] text-muted-ink max-lg:text-center lg:flex lg:min-h-8 lg:items-center">
+        {`Empezó con lo de ${puesto.nombre}${distintos.size > 0 ? ` · ${textoCambios(distintos.size)}` : ''}`}
+      </p>
+    );
+  else if (puesto && !cuenta.esSoporte)
+    renglon = (
+      // `b3-pe2` y `b3-rg` (p3-linea.css:13-15): en celular, al centro y la liga debajo si no cabe.
+      <p className="flex flex-wrap items-center gap-x-3.5 gap-y-0.5 text-sm leading-[1.4] text-muted-ink max-lg:justify-center">
+        <span>{distintos.size > 0 ? `Lo de ${puesto.nombre} · ${textoCambios(distintos.size)}` : `Lo de ${puesto.nombre}`}</span>
+        {distintos.size > 0 && (
+          <Button variant="link" className="gap-1.5" onClick={() => void regresar()} loading={regresando}>
+            {!regresando && <RefreshCw aria-hidden className="size-[1.125rem]" strokeWidth={1.8} />}
+            Regresar a lo de su puesto
+          </Button>
+        )}
+      </p>
+    );
+
+  const grupos = PERMISSION_GROUPS.map((g) => (
+    <GrupoPermisos
+      key={g.id}
+      grupo={g}
+      prendidos={prendidos}
+      alCambiar={soloLee ? undefined : (k, on) => void alCambiar(k, on)}
+      marcaDe={marcaDe}
+      ocupado={ocupados}
+      como={como}
+      nivel={3}
+      {...(como === 'tarjeta' ? { className: 'mb-5 break-inside-avoid' } : { abierto: abierto === g.id, alAbrir: (si: boolean) => setAbierto(si ? g.id : null) })}
+    />
+  ));
+
+  return (
+    <section aria-labelledby="sus-permisos-titulo" className={como === 'tarjeta' ? 'flex flex-col gap-6.5' : 'flex flex-col gap-4'}>
+      {/* `b5w-pt` (p5-v2.css:133, 320). El renglón mide 44 haya o no liga: al regresar a lo de su puesto, lo de abajo no brinca. */}
+      <div className={cn('flex flex-wrap items-center justify-between gap-x-5 gap-y-1 max-lg:justify-center lg:min-h-11', apagada && 'max-lg:gap-y-4')}>
+        {/* En celular lo dice la pista («Permisos · N»): queda para el lector de pantalla. */}
+        <h2 id="sus-permisos-titulo" className={`${EYEBROW_CLASS} max-lg:sr-only`}>
+          {`Lo que puede hacer · ${textoPermisos(prendidos.size)}`}
+        </h2>
+        {renglon}
+        {/* Desactivada, en su propio renglón, debajo (`b3-solo`, p5-v2.css:137). */}
+        {apagada && (
+          <p className="flex basis-full items-center gap-2 text-sm leading-[1.4] text-muted-ink">
+            <CirclePause aria-hidden className="size-[1.125rem] shrink-0 text-em" strokeWidth={1.8} />
+            No puede entrar. Sus permisos se quedan guardados por si vuelve.
+          </p>
+        )}
+      </div>
+      {como === 'tarjeta' ? <div className="-mb-5 columns-[3_16.875rem] gap-x-5">{grupos}</div> : <div className="flex flex-col gap-2.5">{grupos}</div>}
+    </section>
+  );
+}

@@ -116,8 +116,8 @@ describe('matrizCI', () => {
     expect(matriz.map((t) => t.grupo)).toEqual(matriz.map((_, i) => `f${i + 1}`));
     for (const t of matriz) expect(['', ...ANCHOS_DE_LA_RED]).toContain(t.ancho);
   });
-  it('las capturas del muestrario de piezas no van en la red', () => {
-    expect(grupoResto('panel', ['capturas-piezas-boleto.spec.ts', 'capturas-nueva.spec.ts'], true)).toEqual(['capturas-nueva.spec.ts']);
+  it('las capturas del muestrario de piezas y las de Ajustes y Permisos con sus datos no van en la red', () => {
+    expect(grupoResto('panel', ['capturas-piezas-boleto.spec.ts', 'capturas-ajustes-horario.spec.ts', 'capturas-permisos.spec.ts', 'capturas-puesto.spec.ts', 'capturas-nueva.spec.ts'], true)).toEqual(['capturas-nueva.spec.ts']);
   });
 
   it('el panel sigue en un trabajo, sin partir por ancho', () => {

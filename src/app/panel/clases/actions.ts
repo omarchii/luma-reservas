@@ -8,15 +8,19 @@ import { isRealDate } from '@/lib/booking/time';
 import { abrirClaseEquipo, abrirDiaEquipo, abrirSemanaEquipo, deshacerClaseExtraEquipo, deshacerSemanaEquipo } from '@/lib/equipo/abrir';
 import { alumnaDeLaClase } from '@/lib/equipo/alumna-clase';
 import { cambiarCoach, cancelarClase, cerrarDia, moverClase, reabrirDia } from '@/lib/equipo/clases';
+import { coachesParaClase } from '@/lib/equipo/coaches-clase';
 import { cuadroAbrirClase } from '@/lib/equipo/cuadro-abrir';
 import { claseParaEquipo, diaParaEquipo } from '@/lib/equipo/dia';
 import { TIPOS_AVISO_CLASE, entregaDeAvisos, type TipoAvisoClase } from '@/lib/equipo/entrega';
+import { conSinEnterarse } from '@/lib/equipo/inicio/te-esperan';
 import { pasarLista } from '@/lib/equipo/lista';
 import { guardarNota } from '@/lib/equipo/nota';
-import { buscarAlumnas, cambiarPorAlumna, cancelarPorAlumna, cancelarTardeYRegresar, reservarPorAlumna } from '@/lib/equipo/reservas';
+import { paraMover } from '@/lib/equipo/para-mover';
+import { buscarAlumnas, cambiarPorAlumna, cancelarPorAlumna, cancelarTardeYRegresar, quedanAlumnas, reservarPorAlumna } from '@/lib/equipo/reservas';
 import { DIAS_VENCIDO, MOTIVOS_DEVOLVER } from '@/lib/equipo/saldo';
 import { semanaParaEquipo } from '@/lib/equipo/semana';
 import { entrada, id, idAlumna, motivo, runEquipoAction, runEquipoRead, texto } from '@/lib/equipo/sesion';
+import { ventanaDeDias } from '@/lib/panel/clases/ventana';
 
 /*
  * Acciones del panel para las clases (sin páginas todavía). Solo traducen: sesión → `Equipo` → servicio → ActionResult.
@@ -35,8 +39,10 @@ const notaSchema = z.object({ classId: id, text: texto.max(4000).optional().defa
 const cancelarSchema = z.object({ classId: id, reason: motivo });
 // Qué se cierra o se vuelve a abrir (decisiones 8 y 9 del plan de la 2b): el día entero, la mañana o la tarde.
 const parte = z.enum(['dia', 'manana', 'tarde']);
-// Hasta 50 clases elegidas: un día del estudio tiene unas cuantas. `parte` dice qué se cerró (sin ella, el día).
-const cerrarDiaSchema = z.object({ date: fecha, classIds: z.array(id).max(50).optional(), reason: motivo, parte: parte.default('dia') });
+// Hasta 50 clases elegidas: un día del estudio tiene unas cuantas. `parte` dice qué se cerró (sin ella, el día). `todas`: las
+// elegidas son todas las que la hoja enseñó; si ya hay otra, no se cierra.
+const cerrarDiaSchema = z.object({ date: fecha, classIds: z.array(id).max(50).optional(), todas: z.boolean().optional(), reason: motivo, parte: parte.default('dia') });
+const quedanSchema = z.object({ ids: z.array(idAlumna).max(20), fecha });
 const moverSchema = z.object({ classId: id, time: z.string().min(1).max(5) });
 const coachSchema = z.object({ classId: id, coachId: id });
 const reservarSchema = z.object({ studentId: idAlumna, classId: id, reformerId: opcionalId });
@@ -68,14 +74,29 @@ export async function diaAction(date: string) {
   return runEquipoRead(async (e) => diaParaEquipo(db, e, entrada(fecha, date), new Date()));
 }
 export async function claseAction(classId: string) {
-  return runEquipoRead(async (e) => claseParaEquipo(db, e, entrada(id, classId), new Date()));
+  return runEquipoRead(async (e) => {
+    const ahora = new Date();
+    return conSinEnterarse(db, e, await claseParaEquipo(db, e, entrada(id, classId), ahora), ahora);
+  });
 }
 export async function entregaAction(input: { classId: string; tipo: TipoAvisoClase }) {
   return runEquipoRead(async (e) => entregaDeAvisos(db, e, entrada(entregaSchema, input), new Date()));
 }
-export async function buscarAlumnasAction(q: string) {
+/** Con `paraEl` (el día de la clase), cada una trae cuántas clases le quedan para ese día. */
+export async function buscarAlumnasAction(q: string, paraEl?: string) {
   // Las primeras 80 letras (por letras, para no partir un emoji), sin armar un arreglo con todo lo que llegue.
-  return runEquipoRead(async (e) => buscarAlumnas(db, e, [...entrada(texto, q).slice(0, 400)].slice(0, 80).join('')));
+  return runEquipoRead(async (e) => buscarAlumnas(db, e, [...entrada(texto, q).slice(0, 400)].slice(0, 80).join(''), entrada(fecha.optional(), paraEl)));
+}
+/** Cuántas clases le quedan a cada una para ese día, sin buscarlas. */
+export async function quedanAction(input: { ids: string[]; fecha: string }) {
+  return runEquipoRead(async (e) => {
+    const p = entrada(quedanSchema, input);
+    return quedanAlumnas(db, e, p.ids, p.fecha);
+  });
+}
+/** Lo que pide «Mover la clase»: las clases de su día y a cuántas se les avisaría. */
+export async function paraMoverAction(classId: string) {
+  return runEquipoRead(async (e) => paraMover(db, e, entrada(id, classId), new Date()));
 }
 /** La semana de Clases (de lunes a sábado; el domingo si trae): `lunes` es el lunes de esa semana. */
 export async function semanaAction(lunes: string) {
@@ -85,9 +106,17 @@ export async function semanaAction(lunes: string) {
 export async function cuadroAbrirAction(dia: string) {
   return runEquipoRead(async (e) => cuadroAbrirClase(db, e, entrada(fecha, dia), new Date()));
 }
+/** «¿Quién da la clase?»: cómo está la clase ahora y las instructoras que pueden darla, con lo que dan ese día (pide `clases.coach`). */
+export async function coachesDeLaClaseAction(classId: string) {
+  return runEquipoRead(async (e) => coachesParaClase(db, e, entrada(id, classId), new Date()));
+}
 /** La alumna desde la clase: su paquete; su teléfono y su salud, según el permiso de quien la ve. */
 export async function alumnaDeLaClaseAction(input: { classId: string; bookingId: string }) {
   return runEquipoRead(async (e) => alumnaDeLaClase(db, e, entrada(alumnaDeLaClaseSchema, input), new Date()));
+}
+/** Los días que Clases recorre en celular y cómo está cada uno (hoy, hasta dónde ven las alumnas, abiertos antes, armado). */
+export async function ventanaDeDiasAction() {
+  return runEquipoRead(async (e) => ventanaDeDias(db, e, new Date()));
 }
 
 export async function pasarListaAction(input: { bookingId: string; mark: 'llego' | 'falta' | 'sin_marcar' }) {
@@ -99,7 +128,7 @@ export async function guardarNotaAction(input: { classId: string; text: string }
 export async function cancelarClaseAction(input: { classId: string; reason?: string }) {
   return refrescar(await runEquipoAction(async (e) => cancelarClase(db, e, entrada(cancelarSchema, input), new Date())));
 }
-export async function cerrarDiaAction(input: { date: string; classIds?: string[]; reason?: string; parte?: 'dia' | 'manana' | 'tarde' }) {
+export async function cerrarDiaAction(input: { date: string; classIds?: string[]; todas?: boolean; reason?: string; parte?: 'dia' | 'manana' | 'tarde' }) {
   return refrescar(await runEquipoAction(async (e) => cerrarDia(db, e, entrada(cerrarDiaSchema, input), new Date())));
 }
 export async function moverClaseAction(input: { classId: string; time: string }) {

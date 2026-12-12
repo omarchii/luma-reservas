@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, expectTypeOf, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 
-vi.mock('@/app/panel/clases/actions', () => ({ buscarAlumnasAction: vi.fn(), diaAction: vi.fn(), claseAction: vi.fn(), reservarPorAlumnaAction: vi.fn(), cambiarPorAlumnaAction: vi.fn() }));
+vi.mock('@/app/panel/clases/actions', () => ({ buscarAlumnasAction: vi.fn(), quedanAction: vi.fn(), diaAction: vi.fn(), claseAction: vi.fn(), reservarPorAlumnaAction: vi.fn(), cambiarPorAlumnaAction: vi.fn() }));
 vi.mock('@/components/panel/listo', () => ({ avisarListo: vi.fn() }));
 // Sin navegador no corre ningún efecto: lo leído se pone aquí (por omisión, cargando, como de verdad al primer pintado).
 vi.mock('@/components/panel/use-lectura', () => ({ useLectura: vi.fn((clave: string | null) => (clave === null ? null : { tipo: 'cargando' })) }));
@@ -15,11 +15,13 @@ import { ClassFullError, NoCreditError, PlaceTakenError, lockOwnBooking } from '
 import { fueraDelPaquete } from '@/lib/booking/decide';
 import type { ClaseEquipo, LugarEquipo } from '@/lib/equipo/dia';
 import { paraEquipo } from '@/lib/equipo/reservas';
+import { GENERIC_ERROR } from '@/lib/messages';
 import type { EntradasDeAlumnas } from '@/lib/panel/entradas-alumnas';
 import {
   LUGAR_GANADO,
   YA_CANCELADA,
   clasesParaReservar,
+  dejaViejo,
   diaDeLaClase,
   esSuClase,
   hayLugarLibre,
@@ -48,7 +50,7 @@ const tomado = (n: number, name: string): LugarEquipo => ({
 const acceso = { ver: true, esSuya: false, pasarLista: true, corregirLista: true, salud: false, nota: true, cancelar: true, mover: true, cambiarCoach: true, reservar: true, entrega: true };
 const clase = (lugares: LugarEquipo[], c: Partial<ClaseEquipo> = {}): ClaseEquipo => ({
   id: 'k1', localDate: '2026-12-09', time: '10:00', startsAt: new Date('2026-12-09T15:00:00Z'), durationMinutes: 50, status: 'programada', terminada: false,
-  cancelReason: null, movidaDe: null, coach, ocupados: lugares.filter((l) => l.reserva).length, lugares, nota: null, fila: [], acceso, ...c,
+  cancelReason: null, cancelada: null, movidaDe: null, coach, ocupados: lugares.filter((l) => l.reserva).length, lugares, nota: null, fila: [], ofreceLugar: false, siSeCancela: null, acceso, ...c,
 });
 const dos = clase([tomado(1, 'Camila'), tomado(2, 'Renata'), tomado(3, 'Valentina'), libre(4), libre(5)]);
 const llena = clase([1, 2, 3, 4, 5].map((n) => tomado(n, `A${n}`)));
@@ -116,6 +118,15 @@ describe('lo que dice el servidor', () => {
       expect(trasFallo({ q: 'otro', message: 'Ya tiene lugar en esta clase.', leida: null }, p)).toEqual({ paso: 'lugar', clase: dos, soltar: false, error: 'Ya tiene lugar en esta clase.' });
     });
   });
+  it('después de un intento que no salió, lo de atrás se vuelve a leer solo si pudo cambiar', () => {
+    const fallo = (q: 'ganado' | 'llena' | 'sin-clases' | 'otro', message: string) => dejaViejo({ tipo: 'fallo', q, message });
+    expect(dejaViejo({ tipo: 'sin-red' })).toBe(true);
+    expect(fallo('ganado', LUGAR_GANADO)).toBe(true);
+    expect(fallo('otro', 'No encontramos esa clase.')).toBe(true);
+    expect(fallo('sin-clases', 'No le quedan clases para este día.')).toBe(false);
+    // El servidor anda mal: volver a leer podría tumbar la pantalla.
+    expect(fallo('otro', GENERIC_ERROR)).toBe(false);
+  });
   it('los textos', () => {
     expect(textoGanado(4)).toBe('Alguien acaba de tomar el lugar 4. Elige otro.');
     expect(textoListo('Ivonne', 4, '10:00')).toBe('Listo. Ivonne quedó en el lugar 4 de las 10:00 AM.');
@@ -135,6 +146,14 @@ describe('lo que dice el servidor', () => {
 });
 
 describe('la hoja de reservar', () => {
+  // La hoja lee la fecha de hoy: fija en el día de la clase, o el 10 de diciembre la pista dice «Hoy» en vez de «Jue 10».
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-09T14:00:00Z') });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('desde una clase y sin alumna: el boleto y buscarla; «Es una alumna nueva» solo si Alumnas la puso', () => {
     const sin = renderToStaticMarkup(<PasosReservar dia="2026-12-09" clase={dos} permisos={permisos} cerrar={nada} entradas={vacias} />);
     expect(sin).toContain('10:00 AM');

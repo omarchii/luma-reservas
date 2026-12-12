@@ -92,12 +92,12 @@ test.describe('Armazón (dueña)', () => {
     await expect(page.getByRole('navigation', { name: 'Secciones' })).toBeHidden();
   });
 
-  test('en el teléfono, no hay «Más»: la barra es Inicio, Ajustes y Cuenta, y «Ver mi página» está en Ajustes', async ({ page }, info) => {
+  test('en el teléfono, no hay «Más»: la barra es Inicio, Clases, Ajustes y Cuenta, y «Ver mi página» está en Ajustes', async ({ page }, info) => {
     test.skip(info.project.name !== 'telefono', 'Solo teléfono');
     await visit(page, '/panel');
     await expect(page.getByRole('navigation', { name: 'Menú principal' })).toBeHidden();
     const barra = page.getByRole('navigation', { name: 'Secciones' });
-    await expect(barra.getByRole('link')).toHaveText(['Inicio', 'Ajustes', 'Cuenta']);
+    await expect(barra.getByRole('link')).toHaveText(['Inicio', 'Clases', 'Ajustes', 'Cuenta']); // B2: Clases ya tiene pantalla
     await expect(page.getByRole('button', { name: /^Más/ })).toHaveCount(0);
     await visit(page, '/panel/ajustes');
     const web = page.getByRole('link', { name: /Ver mi página/ });

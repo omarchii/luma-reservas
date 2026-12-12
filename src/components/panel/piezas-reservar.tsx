@@ -28,14 +28,17 @@ export function PasoSinClases({ nombre, conVender, alVender, alOtra }: { nombre:
   );
 }
 
-/** La alumna elegida (b1-per, p1-linea.css:66-73), con «Cambiar» si se puede elegir a otra. */
-export function FilaAlumna({ a, alCambiar, apagado = false }: { a: AlumnaElegida; alCambiar?: () => void; apagado?: boolean }) {
+/** La alumna elegida (b1-per, p1-linea.css:66-73), con «Cambiar» si se puede elegir a otra. `detalle`: bajo su nombre (cuántas clases le quedan). */
+export function FilaAlumna({ a, detalle, alCambiar, apagado = false }: { a: AlumnaElegida; detalle?: string; alCambiar?: () => void; apagado?: boolean }) {
   return (
     <div className="flex min-h-16 items-center gap-3 rounded-[1.375rem] bg-surface px-3.5 py-2.5 shadow-card">
       <Avatar name={a.name} className="size-10 text-[0.9375rem]" />
-      <b className="min-w-0 flex-1 text-[1.0625rem] leading-[1.3] font-medium wrap-break-word">
-        {a.name} {a.lastName}
-      </b>
+      <span className="flex min-w-0 flex-1 flex-col leading-[1.3]">
+        <b className="text-[1.0625rem] font-medium wrap-break-word">
+          {a.name} {a.lastName}
+        </b>
+        {detalle ? <span className="text-[0.875rem] text-muted-ink">{detalle}</span> : null}
+      </span>
       {alCambiar ? (
         <Button variant="link" aria-label="Cambiar de alumna" disabled={apagado} onClick={alCambiar}>
           Cambiar

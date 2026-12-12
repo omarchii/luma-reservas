@@ -46,17 +46,20 @@ describe('RENGLONES y TITULO_TARJETA', () => {
 });
 
 describe('LIGA', () => {
+  it('sin raya en celular y tableta, ni al tocarla (D-61): solo sale en computadora, al pasar el ratón', () => {
+    for (const liga of [LIGA, buttonVariants({ variant: 'link' })]) {
+      expect(liga.split(' ').filter((c) => /(^|:)!?underline$/.test(c))).toEqual(['lg:not-disabled:not-aria-busy:hover:underline']);
+    }
+  });
   it('se ve igual que la liga de Button (variant="link"): letra, raya, color, apagado y al apretar', () => {
     const boton = buttonVariants({ variant: 'link' });
     for (const clase of [
       'min-h-11',
       'text-ink',
-      'underline',
       'decoration-(--line-2)',
       'decoration-1',
       'underline-offset-4',
       'not-disabled:not-aria-busy:hover:text-em',
-      'lg:no-underline',
       'lg:not-disabled:not-aria-busy:hover:underline',
       'disabled:not-aria-busy:opacity-50',
       'aria-disabled:not-aria-busy:opacity-50',

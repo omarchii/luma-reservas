@@ -51,17 +51,20 @@ describe('las acciones de las cuentas (plan de Ajustes, A6)', () => {
     const vero = await makeMember(db, { name: 'Vero', role: 'recepcion', permissions: ['web.publicar'] });
     const redes = await makePuesto(db, { nombre: 'Redes', permisos: ['estudio.ver'] });
     await entra(gerencia);
-    expect(await cambiarPuestoAction(vero.id, redes)).toMatchObject({
+    expect(await cambiarPuestoAction(vero.id, redes, 'recepcion')).toMatchObject({
       ok: true,
       data: { nombre: 'Vero', puesto: 'Redes', antes: { permisos: ['web.publicar'] }, ahora: { permisos: ['estudio.ver'] } },
     });
     expect((await getMember(db, vero.id))?.role).toBe(redes);
-    expect(await cambiarPuestoAction(vero.id, 'p_noexiste00')).toMatchObject({ ok: false, message: PUESTO_YA_NO_EXISTE_ELIGE });
-    expect(await cambiarPuestoAction(vero.id, 5 as never)).toEqual(BAD);
-    expect(await cambiarPuestoAction(vero.id, 'a'.repeat(41))).toEqual(BAD);
-    expect(await cambiarPuestoAction(7 as never, 'coach')).toEqual(BAD);
+    expect(await cambiarPuestoAction(vero.id, 'p_noexiste00', redes)).toMatchObject({ ok: false, message: PUESTO_YA_NO_EXISTE_ELIGE });
+    // Con el puesto de antes en la pantalla: no lo pisa y dice cuál tiene ahora.
+    expect(await cambiarPuestoAction(vero.id, 'coach', 'recepcion')).toMatchObject({ ok: false, code: 'conflict', message: 'Alguien cambió esto mientras lo veías.', actual: { puesto: redes } });
+    expect(await cambiarPuestoAction(vero.id, 'coach', undefined as never)).toEqual(BAD);
+    expect(await cambiarPuestoAction(vero.id, 5 as never, redes)).toEqual(BAD);
+    expect(await cambiarPuestoAction(vero.id, 'a'.repeat(41), redes)).toEqual(BAD);
+    expect(await cambiarPuestoAction(7 as never, 'coach', redes)).toEqual(BAD);
     await entra(gerencia, vero);
-    expect(await cambiarPuestoAction(vero.id, 'coach')).toEqual({ ok: false, message: VIEW_AS_BLOCKED });
+    expect(await cambiarPuestoAction(vero.id, 'coach', redes)).toEqual({ ok: false, message: VIEW_AS_BLOCKED });
     expect((await getMember(db, vero.id))?.role).toBe(redes);
   });
 

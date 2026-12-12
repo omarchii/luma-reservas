@@ -158,9 +158,12 @@ test.describe('las hijas de Mis clases', () => {
 
 /** La ruta, lista para ir dentro de una expresión regular: cada signo especial con su barra invertida delante (`\\$&`). */
 const escapa = (ruta: string) => ruta.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
-/** Cambia de pantalla dentro de la app, como una liga (para las que no tienen liga fija en la pantalla de origen). */
+/** Cambia de pantalla dentro de la app, como una liga, sin esperar su dirección (para la que la app reemplaza enseguida). */
+const empujar = (page: Page, ruta: string) =>
+  page.evaluate((r) => (window as unknown as { next: { router: { push: (r: string) => void } } }).next.router.push(r), ruta);
+/** Lo mismo, y espera su dirección (para las que no tienen liga fija en la pantalla de origen). */
 const ir = async (page: Page, ruta: string) => {
-  await page.evaluate((r) => (window as unknown as { next: { router: { push: (r: string) => void } } }).next.router.push(r), ruta);
+  await empujar(page, ruta);
   await expect(page).toHaveURL(new RegExp(`${escapa(ruta)}$`));
 };
 /** La ✕ que se ve, por su nombre; la toca y espera la pantalla. */
@@ -183,13 +186,15 @@ test.describe('la ✕ regresa de donde venía (J1)', () => {
     // Y de ahí, la pila sigue bien: Cuenta → Escríbenos → Tu salud → ✕ → Escríbenos → ✕ → Cuenta.
     await ir(page, '/cuenta');
     await ir(page, '/cuenta/escribenos');
-    await ir(page, '/cuenta/salud');
     if (!esComputadora(page)) {
+      await ir(page, '/cuenta/salud');
       await cerrar(page, 'Regresar a Escríbenos', /\/cuenta\/escribenos$/);
       await cerrar(page, 'Regresar a Cuenta', /\/cuenta$/);
     } else {
       // Computadora: Tu salud es la ventana de Mis datos (la dirección pasa a /cuenta/datos con un reemplazo, sin quedar
-      // detrás). Cerrada la ventana, la ✕ de Mis datos regresa a Escríbenos, la pantalla de antes de Tu salud.
+      // detrás). Cerrada la ventana, la ✕ de Mis datos regresa a Escríbenos, la pantalla de antes de Tu salud. La dirección
+      // de en medio no se exige: si el reemplazo va rápido, ya no está cuando se mira.
+      await empujar(page, '/cuenta/salud');
       await expect(page).toHaveURL(/\/cuenta\/datos$/);
       const ventana = page.getByRole('dialog', { name: 'Tu salud' });
       await expect(ventana).toBeVisible();

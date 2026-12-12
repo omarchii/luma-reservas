@@ -88,7 +88,7 @@ export async function cambiarCoach(db: Db, e: Equipo, input: { classId: string; 
  * también con «Ver todas las clases» (una coach que solo ve las suyas no cierra el día de las demás). Con `parte`, solo la
  * mañana o la tarde (plan de la 2b, decisión 9). La bitácora dice qué cerró y cuántas, en la misma transacción.
  */
-export async function cerrarDia(db: Db, e: Equipo, input: { date: string; classIds?: string[]; reason?: string; parte?: ParteDelDia }, now: Date) {
+export async function cerrarDia(db: Db, e: Equipo, input: { date: string; classIds?: string[]; todas?: boolean; reason?: string; parte?: ParteDelDia }, now: Date) {
   if (!e.permissions.has('clases.cancelar') || !e.permissions.has('clases.ver_todas')) throw new UserFacingError(SIN_PERMISO);
   return closeDay(db, equipo(e), input, now, (tx, r) =>
     logAudit(tx, {

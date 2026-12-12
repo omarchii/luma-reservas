@@ -97,7 +97,7 @@ describe('abrir una clase', () => {
       entity: 'clase',
       entityId: classId,
       actorId: gerencia.id,
-      summary: 'Abrió una clase extra el 27 nov a las 8:00 PM con Gaby',
+      summary: 'Agregó una clase extra el 27 nov a las 8:00 PM con Gaby',
     });
   });
 
@@ -177,16 +177,19 @@ describe('abrir una clase', () => {
     expect((await db.select().from(classSession)).length).toBe(2);
   });
 
-  it('no se encima con otra clase en pie («Alguien acaba de abrir…»), la coach no da dos a la vez y tiene que ser instructora', async () => {
+  it('no se encima con otra clase en pie («Alguien acaba de agregar…»), sea de otra coach o de la misma, y la coach tiene que ser instructora', async () => {
     // De 5:30 a 6:20 PM (una movida, por ejemplo): tapa las 5:00 PM y las 6:00 PM.
     await makeClass(db, studio, VIERNES, '17:30');
     const mary = await otraCoach('Mary Tere');
     await expect(abrirClaseEquipo(db, gerencia, { date: VIERNES, time: '18:00', coachId: mary }, NOW)).rejects.toMatchObject({
-      message: 'Alguien acaba de abrir una clase a las 6:00 PM. Elige otra hora.',
+      message: 'Alguien acaba de agregar una clase a las 6:00 PM. Elige otra hora.',
       field: 'time',
     });
-    await expect(abrirClaseEquipo(db, gerencia, { date: VIERNES, time: '17:00', coachId: mary }, NOW)).rejects.toThrow('Alguien acaba de abrir una clase a las 5:00 PM. Elige otra hora.');
-    await expect(abrirClaseEquipo(db, gerencia, { date: VIERNES, time: '18:00', coachId: studio.coachId }, NOW)).rejects.toThrow('Gaby ya da otra clase a esa hora.');
+    await expect(abrirClaseEquipo(db, gerencia, { date: VIERNES, time: '17:00', coachId: mary }, NOW)).rejects.toThrow('Alguien acaba de agregar una clase a las 5:00 PM. Elige otra hora.');
+    await expect(abrirClaseEquipo(db, gerencia, { date: VIERNES, time: '18:00', coachId: studio.coachId }, NOW)).rejects.toMatchObject({
+      message: 'Alguien acaba de agregar una clase a las 6:00 PM. Elige otra hora.',
+      field: 'time',
+    });
     const lu = await otraCoach('Lu Pérez', 'fundadora');
     await expect(abrirClaseEquipo(db, gerencia, { date: VIERNES, time: '20:00', coachId: lu }, NOW)).rejects.toThrow('Lu Pérez no da clases: elige a una coach.');
     await db.update(teamMember).set({ removedAt: NOW }).where(eq(teamMember.id, mary));
@@ -198,7 +201,7 @@ describe('abrir una clase', () => {
     await expect(abrirClaseEquipo(db, gerencia, { date: VIERNES, time: '08:00', coachId: studio.coachId }, NOW)).resolves.toMatchObject({ classId: expect.any(String) });
   });
 
-  it('con una duración más larga que la del cuadro, si solo choca por esa duración, no dice «Alguien acaba de abrir…» (revisión de la 6b)', async () => {
+  it('con una duración más larga que la del cuadro, si solo choca por esa duración, no dice «Alguien acaba de agregar…» (revisión de la 6b)', async () => {
     const mary = await otraCoach('Mary Tere');
     // A las 7:00 PM ya hay una: con 50 minutos (la del cuadro) las 6:00 PM están libres; con 90, se encima.
     await makeClass(db, studio, VIERNES, '19:00');
@@ -209,12 +212,12 @@ describe('abrir una clase', () => {
     // Con la del cuadro también chocaría: entonces sí, alguien la abrió mientras se veía el cuadro.
     await makeClass(db, studio, VIERNES, '16:30');
     await expect(abrirClaseEquipo(db, gerencia, { date: VIERNES, time: '17:00', coachId: mary, durationMinutes: 90 }, NOW)).rejects.toMatchObject({
-      message: 'Alguien acaba de abrir una clase a las 5:00 PM. Elige otra hora.',
+      message: 'Alguien acaba de agregar una clase a las 5:00 PM. Elige otra hora.',
       field: 'time',
     });
     // Más corta, no cambia: lo que choca ya estaba ahí.
     await expect(abrirClaseEquipo(db, gerencia, { date: VIERNES, time: '19:00', coachId: mary, durationMinutes: 30 }, NOW)).rejects.toThrow(
-      'Alguien acaba de abrir una clase a las 7:00 PM. Elige otra hora.',
+      'Alguien acaba de agregar una clase a las 7:00 PM. Elige otra hora.',
     );
     await expect(abrirClaseEquipo(db, gerencia, { date: VIERNES, time: '18:00', coachId: mary, durationMinutes: 60 }, NOW)).resolves.toMatchObject({ classId: expect.any(String) });
   });

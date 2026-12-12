@@ -257,15 +257,17 @@ test('al cambiar la ficha de la coach se avisa que se retira su solicitud', asyn
 
   await visit(duena, '/panel/usuarios');
   await duena.getByRole('link', { name: /Coach Prueba/ }).click();
-  const ficha = duena.getByLabel('¿Cuál es su ficha en el equipo?');
-  const warning = duena.getByText('Si cambias su ficha, se retira la solicitud que tiene en revisión.');
-  await expect(ficha.locator('option:checked')).toHaveText('Gaby');
+  const ficha = duena.getByRole('button', { name: 'Su ficha del equipo' });
+  const hoja = duena.getByRole('dialog', { name: 'La ficha de Coach Prueba en el equipo' });
+  const warning = hoja.getByText('Si cambias su ficha, se retira la solicitud que tiene en revisión.');
+  await ficha.click();
+  await expect(hoja.getByRole('radio', { name: 'Gaby' })).toBeChecked();
   await expect(warning).toHaveCount(0);
-  await ficha.selectOption({ label: 'Todavía no tiene ficha' });
+  await hoja.getByRole('radio', { name: 'Todavía no tiene ficha' }).check();
   await expect(warning).toBeVisible();
-  await duena.getByRole('button', { name: 'Guardar ficha' }).click();
+  await hoja.getByRole('button', { name: 'Guardar' }).click();
   await expect(duena.getByText('Listo. Se retiró la solicitud que tenía en revisión.')).toBeVisible();
-  await expect(warning).toHaveCount(0);
+  await expect(hoja).toHaveCount(0);
 
   await visit(coach, '/panel/avisos');
   await expect(coach.getByText('Tu solicitud de cambio se retiró porque cambió tu ficha del equipo. Puedes mandarla de nuevo.')).toBeVisible();
@@ -273,8 +275,9 @@ test('al cambiar la ficha de la coach se avisa que se retira su solicitud', asyn
   await expect(coach.getByText('Tu cuenta todavía no está ligada a tu ficha del equipo.')).toBeVisible();
 
   // Se vuelve a ligar, como estaba.
-  await ficha.selectOption({ label: 'Gaby' });
-  await duena.getByRole('button', { name: 'Guardar ficha' }).click();
+  await ficha.click();
+  await hoja.getByRole('radio', { name: 'Gaby' }).check();
+  await hoja.getByRole('button', { name: 'Guardar' }).click();
   await expect(duena.getByText('Listo, ya quedó.', { exact: true })).toBeVisible();
   await coach.reload();
   await expect(coach.getByRole('heading', { name: 'Así te ven en LÜMA', level: 1 })).toBeVisible();

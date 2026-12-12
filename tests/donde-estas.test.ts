@@ -52,3 +52,24 @@ describe('la madre: a dónde va la ✕ sin pantalla anterior', () => {
     expect(madreDe('/panel/cuenta')).toBe('/panel');
   });
 });
+
+describe('la página de un puesto (plan de Ajustes, B3)', () => {
+  it('migas: Ajustes › Permisos › «Puesto nuevo» o su nombre; «Permisos» lleva a «Puestos» (decisión 27)', () => {
+    expect(migasDe('/panel/usuarios/puestos/nuevo')).toEqual([
+      { etiqueta: 'Ajustes', href: '/panel/ajustes' },
+      { etiqueta: 'Permisos', href: '/panel/usuarios?lado=puestos' },
+      { etiqueta: 'Puesto nuevo' },
+    ]);
+    expect(migasDe('/panel/usuarios/puestos/p_abc123def4', 'Redes').at(-1)).toEqual({ etiqueta: 'Redes' });
+    expect(migasDe('/panel/usuarios/puestos/recepcion').at(-1)).toEqual({ etiqueta: 'Puesto' });
+  });
+  it('la madre de la ✕, sin pantalla anterior, es Permisos en «Puestos»', () => {
+    expect(madreDe('/panel/usuarios/puestos/nuevo')).toBe('/panel/usuarios?lado=puestos');
+    expect(madreDe('/panel/usuarios/puestos/p_abc123def4')).toBe('/panel/usuarios?lado=puestos');
+  });
+  it('lo demás de Permisos no cambia', () => {
+    expect(madreDe('/panel/usuarios/u1')).toBe('/panel/usuarios');
+    expect(migasDe('/panel/usuarios/nueva').at(-1)).toEqual({ etiqueta: 'Agregar persona' });
+    expect(migasDe('/panel/usuarios')).toEqual([{ etiqueta: 'Ajustes', href: '/panel/ajustes' }, { etiqueta: 'Permisos' }]);
+  });
+});

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PILA_MAX, apilar, empiezaDeCero, hayAnterior, iniciarPila, leerPila } from '@/lib/panel/regresar';
+import { PILA_MAX, apilar, empiezaDeCero, esLaAnterior, hayAnterior, iniciarPila, leerPila, reemplazar } from '@/lib/panel/regresar';
 import { escondidaTras } from '@/lib/use-esconder-al-bajar';
 import { DISTANCIA, HOJAS, NO_EMPIEZA, ORILLA, esDeslizarParaRegresar } from '@/lib/use-regresar-deslizando';
 
@@ -19,6 +19,20 @@ describe('la pila de rutas', () => {
   });
   it('la misma pantalla otra vez no apila', () => {
     expect(apilar(['/panel'], '/panel')).toEqual(['/panel']);
+  });
+  it('un reemplazo cambia la de arriba y no suma: entrar directo y crear algo no deja nada detrás', () => {
+    expect(reemplazar(['/panel/ajustes', '/panel/usuarios', '/panel/usuarios/nueva'], '/panel/usuarios/1')).toEqual(['/panel/ajustes', '/panel/usuarios', '/panel/usuarios/1']);
+    const p = reemplazar(iniciarPila('/panel/usuarios/nueva'), '/panel/usuarios/1');
+    expect(p).toEqual(['/panel/usuarios/1']);
+    expect(hayAnterior(p)).toBe(false);
+    expect(reemplazar([], '/panel')).toEqual(['/panel']);
+  });
+  it('un reemplazo por la de donde se vino no la deja dos veces', () => {
+    const p = ['/panel/ajustes', '/panel/usuarios', '/panel/usuarios/puestos/nuevo'];
+    expect(esLaAnterior(p, '/panel/usuarios')).toBe(true);
+    expect(esLaAnterior(p, '/panel/ajustes')).toBe(false);
+    expect(esLaAnterior(['/panel/usuarios'], '/panel/usuarios')).toBe(false);
+    expect(reemplazar(p, '/panel/usuarios')).toEqual(['/panel/ajustes', '/panel/usuarios']);
   });
   it('no crece sin fin', () => {
     let p = iniciarPila('/panel/0');

@@ -4,9 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { cerrar, ir } = vi.hoisted(() => ({ cerrar: vi.fn(), ir: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: ir, refresh: vi.fn() }) }));
-vi.mock('sonner', () => ({ toast: { error: vi.fn() } }));
+vi.mock('sonner', () => ({ toast: { error: vi.fn(), dismiss: vi.fn() } }));
 vi.mock('@/lib/auth-client', () => ({ authClient: { signOut: cerrar } }));
 
+import { toast } from 'sonner';
 import { useSignOut } from '@/lib/hooks/use-sign-out';
 import { ESPERA_MS, ULTIMAS_KEY, ULTIMAS_MAX, debeBuscar, estadoDeBusqueda, leerUltimas, olvidarUltimas, recordarAlumna, ultimasDeTexto } from '@/lib/panel/ultimas-alumnas';
 
@@ -75,9 +76,12 @@ describe('cerrar sesión en el panel', () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it('cuando la sesión ya se cerró, olvida las últimas y va a Entrar', async () => {
+  it('cuando la sesión ya se cerró, olvida las últimas, quita los avisos y va a Entrar', async () => {
     cerrar.mockResolvedValue({ error: null });
-    ir.mockImplementation(() => expect(leerUltimas(m)).toEqual([]));
+    ir.mockImplementation(() => {
+      expect(leerUltimas(m)).toEqual([]);
+      expect(toast.dismiss).toHaveBeenCalledWith();
+    });
     await salir();
     expect(ir).toHaveBeenCalledWith('/entrar');
   });
@@ -88,6 +92,7 @@ describe('cerrar sesión en el panel', () => {
     await salir();
     expect(leerUltimas(m)).toEqual([a(1)]);
     expect(ir).not.toHaveBeenCalled();
+    expect(toast.dismiss).not.toHaveBeenCalled();
   });
 });
 

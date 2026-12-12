@@ -1,9 +1,22 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
+
+// La hoja de mentira: deja a la vista lo que haría cada botón (el proyecto prueba en Node, sin navegador).
+type Hoja = { onConfirm: () => void; onCancel: () => void };
+const laHoja = vi.hoisted(() => ({ de: null as Hoja | null }));
+vi.mock('@/components/kit/confirm-dialog', () => ({
+  ConfirmDialog: (p: Hoja) => {
+    laHoja.de = p;
+    return null;
+  },
+}));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
+
 import {
   BotonGuardar,
   CAMBIA_ALGO_PRIMERO,
   GUARDAR_ATTR,
+  PreguntaAlSalir,
   botonGuarda,
   botonGuardarDe,
   destinoAlSalir,
@@ -11,6 +24,7 @@ import {
   focoTrasPregunta,
   pedirSalir,
   registrarSalida,
+  salirSinGuardar,
   textoGuardar,
 } from '@/components/kit/guardar';
 
@@ -93,6 +107,34 @@ describe('la ✕ y el gesto de regresar piden salir (la misma hoja que un enlace
     expect(pedirSalir(vi.fn())).toBe(true);
     expect(nueva).toHaveBeenCalledOnce();
     quitarNueva();
+  });
+});
+
+describe('`alSalir`: la pantalla sabe que se sale en cuanto lo confirman', () => {
+  it('se llama al confirmar, no al cancelar', () => {
+    const alSalir = vi.fn();
+    renderToStaticMarkup(<PreguntaAlSalir cambios alSalir={alSalir} />);
+    laHoja.de!.onCancel();
+    expect(alSalir).not.toHaveBeenCalled();
+    laHoja.de!.onConfirm();
+    expect(alSalir).toHaveBeenCalledOnce();
+  });
+
+  it('antes de salir: la otra pantalla puede tardar, y lo que conteste mientras tanto ya lo encuentra puesto', () => {
+    const orden: string[] = [];
+    salirSinGuardar(
+      () => orden.push('sale'),
+      () => orden.push('avisa'),
+    );
+    expect(orden).toEqual(['avisa', 'sale']);
+  });
+
+  it('sin ella sale igual', () => {
+    const salir = vi.fn();
+    salirSinGuardar(salir);
+    expect(salir).toHaveBeenCalledOnce();
+    renderToStaticMarkup(<PreguntaAlSalir cambios />);
+    expect(() => laHoja.de!.onConfirm()).not.toThrow();
   });
 });
 

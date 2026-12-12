@@ -1,4 +1,5 @@
 import { AuthLayout } from '@/components/auth-layout';
+import { db } from '@/db';
 import { auth } from '@/lib/auth';
 import { findResetLinkPerson } from '@/lib/reset-link';
 import { ExpiredLink } from './expired-link';
@@ -15,7 +16,7 @@ export default async function PonerContrasenaPage({
   searchParams: Promise<{ token?: string; error?: string }>;
 }) {
   const { token, error } = await searchParams;
-  const person = error ? null : await findResetLinkPerson(auth, token);
+  const person = error ? null : await findResetLinkPerson(db, auth, token);
   return (
     <AuthLayout>
       {person && token ? (
