@@ -110,8 +110,9 @@ export function ASheet({ open, onClose, onEsc, size = 'sm', finalFocus, children
             'group/hoja',
             // Celular: la hoja pegada abajo, que nunca pasa de 85 % del alto (717 de 844, D-64): arriba se sigue viendo de dónde
             // salió. Con 20 px a los lados, como todo el celular (E19). El tope va en px enteros (717, no 717.4, y 629 a 360 × 740,
-            // como el dibujo): con la orilla de arriba a media raya, al llegar al tope abajo asomaba una raya de la página.
-            'max-h-[round(down,85dvh,1px)]',
+            // como el dibujo): con la orilla de arriba a media raya, al llegar al tope abajo asomaba una raya de la página. El
+            // 0.01 px es para el redondeo: 85 % de 560 da 475.99… y bajaba a 475.
+            'max-h-[round(down,85dvh_+_0.01px,1px)]',
             'fixed inset-x-0 bottom-0 z-50 flex flex-col gap-4 overflow-y-auto overscroll-contain rounded-t-[24px] bg-background px-5 pt-3 pb-[calc(env(safe-area-inset-bottom)+24px)] text-[17px] leading-normal text-ink shadow-(--a-up) outline-none [scrollbar-width:none]',
             'transition-[translate,opacity] duration-500 ease-(--a-ease) data-dragging:transition-none motion-reduce:transition-none',
             'data-ending-style:translate-y-[105%] data-starting-style:translate-y-[105%]',
