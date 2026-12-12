@@ -1,4 +1,5 @@
-import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { expect, test, type Page, type Request, type TestInfo } from '@playwright/test';
+import { GENERIC_ERROR } from '../../src/lib/messages';
 import { fotoFija, quieta, ratonAfuera, sinReloj } from './capturas-comun';
 import { DUENA, datosClases, enClases, visit, yaEntro } from './helpers';
 
@@ -9,8 +10,11 @@ const SALIDA = 'fidelidad/clases';
 const ALTO: Record<number, number> = { 390: 844, 768: 1024, 1024: 768, 1280: 800, 1440: 900 };
 const anchosDe = (info: TestInfo) => (info.project.name === 'telefono' ? [390, 768] : info.project.name === 'computadora' ? [1024, 1280, 1440] : []);
 
-/** Cada ancho: la página, lo que abre la hoja y la foto. */
-async function fotoCon(page: Page, info: TestInfo, ruta: string, nombre: string, abrir: () => Promise<void>) {
+/**
+ * Cada ancho: la página, lo que abre la hoja y la foto. `aLaVista`: a 390, solo la pantalla (390 × 844, sin `fullPage`),
+ * para medir la hoja contra el alto del celular.
+ */
+async function fotoCon(page: Page, info: TestInfo, ruta: string, nombre: string, abrir: () => Promise<void>, { aLaVista = false } = {}) {
   for (const ancho of anchosDe(info)) {
     await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
     await visit(page, ruta);
@@ -19,9 +23,11 @@ async function fotoCon(page: Page, info: TestInfo, ruta: string, nombre: string,
     await sinReloj(page);
     await quieta(page);
     await ratonAfuera(page);
-    await fotoFija(page, `${SALIDA}/${ancho}/${nombre}.png`, { fullPage: true });
+    await fotoFija(page, `${SALIDA}/${ancho}/${nombre}.png`, { fullPage: !(aLaVista && ancho === 390) });
   }
 }
+
+const esCerrar = (r: Request) => r.method() === 'POST' && (r.postData() ?? '').includes('"classIds"');
 
 test.use({ storageState: DUENA });
 
@@ -60,6 +66,32 @@ test('cerrar un día y volver a abrirlo', async ({ page, context }, info) => {
     await cerrar();
     await sinRed('Sí, cerrar el día');
   });
+  // Falla el servidor (no la red): la fecha se manda mal a propósito, así que el servidor la rechaza sin tocar nada, y su
+  // «Revisa los datos.» se cambia por el error general, que es lo que llega cuando el servidor falla de su lado.
+  await page.route('**/panel/clases**', async (route) => {
+    const r = route.request();
+    if (!esCerrar(r)) return route.fallback();
+    const enviado = r.postData() ?? '';
+    if (!enviado.includes('"date":"')) return route.abort(); // sin la fecha a la vista, no se manda: nada se cierra
+    const response = await route.fetch({ postData: enviado.replace('"date":"', '"date":"x') });
+    await route.fulfill({ response, body: (await response.text()).replace('Revisa los datos.', GENERIC_ERROR) });
+  });
+  try {
+    await fotoCon(
+      page,
+      info,
+      abierto,
+      'cerrar-error-servidor',
+      async () => {
+        await cerrar();
+        await hoja.getByRole('button', { name: 'Sí, cerrar el día' }).click();
+        await expect(hoja.getByRole('alert')).toHaveText('No se pudo cerrar y nadie recibió aviso. Vuelve a intentar.');
+      },
+      { aLaVista: true },
+    );
+  } finally {
+    await page.unroute('**/panel/clases**');
+  }
   await fotoCon(page, info, cerrado, 'reabrir', reabrir);
   await fotoCon(page, info, cerrado, 'reabrir-error', async () => {
     await reabrir();

@@ -96,7 +96,7 @@ describe('«Agregar una clase» (bloque 8, punto 9)', () => {
     const quien = (html: string) => html.slice(html.indexOf('role="radiogroup" aria-label="Quién la da"'));
     expect(quien(pintar(con(5)).html)).toMatch(/style="--en-celular:5;--en-computadora:5"[^>]*class="grid grid-cols-\[repeat\(var\(--en-celular\),minmax\(0,1fr\)\)\][^"]*lg:grid-cols-\[repeat\(var\(--en-computadora\)/);
     expect(quien(pintar(con(6)).html)).toContain('--en-celular:3;--en-computadora:6');
-    // Con seis en el renglón, la ventana se ensancha (`lg:has-[[data-columnas=6]]`): cada tarjeta sigue de 88, como el dibujo.
+    // Con seis en el renglón, la ventana se ensancha (`lg:has-[[data-columnas="6"]]`): cada tarjeta sigue de 88, como el dibujo.
     expect(quien(pintar(con(6)).html)).toMatch(/^role="radiogroup" aria-label="Quién la da" data-columnas="6"/);
     expect(quien(pintar(con(5)).html)).toMatch(/^role="radiogroup" aria-label="Quién la da" data-columnas="5"/);
   });
@@ -110,5 +110,22 @@ describe('«Agregar una clase» (bloque 8, punto 9)', () => {
     );
     expect(html).toContain('<h2 data-sin-cerrar="true">Agregar una clase</h2>');
     expect(html).not.toContain('data-bajo');
+  });
+
+  it('con seis coaches la ventana se ensancha: el selector lleva el 6 entre comillas (sin ellas, Tailwind lo tira y a 1280 × 800 los botones tapan el renglón de apoyo)', () => {
+    const ctx = { ventana: { hoy: '2026-12-09' } } as unknown as ContextoDeClases;
+    const html = renderToStaticMarkup(
+      <Contexto value={ctx}>
+        <HojaAgregar hoja={{ tipo: 'agregar', dia: '2026-12-11' }} open onOpenChange={vi.fn()} />
+      </Contexto>,
+    );
+    expect(html).toContain('lg:has-[[data-columnas=&quot;6&quot;]]:w-[min(39.5rem,calc(100vw-2.5rem))]');
+    expect(html).not.toContain('has-[[data-columnas=6]]');
+  });
+
+  it('sin hora de siempre libre, la tira abre en la primera que se puede: es la parada de Tab', () => {
+    const { tira } = pintar({ ...cuadro(SIEMPRE), horas: cuadro(SIEMPRE).horas.map((h) => (h.time < '08:00' ? { ...h, libre: false, porque: 'paso' as const } : h)) });
+    expect(tira).toMatch(/tabindex="0"[^>]*data-hora="11:00"|data-hora="11:00"[^>]*tabindex="0"/);
+    expect(tira.match(/tabindex="0"/g)).toHaveLength(1);
   });
 });

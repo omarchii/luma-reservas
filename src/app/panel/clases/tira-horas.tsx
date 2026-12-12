@@ -1,9 +1,10 @@
 'use client';
 
+import { motion, useReducedMotion } from 'motion/react';
 import { useLayoutEffect, useRef } from 'react';
-import { etiquetaDeTira, pastilla, porQueNo, type HoraDeTira } from '@/lib/panel/clases/horas';
+import { etiquetaDeTira, horaAlCentro, pastilla, porQueNo, type HoraDeTira } from '@/lib/panel/clases/horas';
 import { cn } from '@/lib/utils';
-import { useRejilla } from './elegir';
+import { brincoDe, useRejilla } from './elegir';
 import { TOQUE } from './vista-dia';
 
 const conMayuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
@@ -36,13 +37,14 @@ export function TiraDeHoras({
   quieta?: boolean;
 }) {
   const tira = useRef<HTMLDivElement>(null);
+  const sinEfectos = useReducedMotion();
   const teclas = useRejilla(
     horas.map((h) => ({ value: h.time, libre: h.libre })),
     elegida,
     alElegir,
     quieta,
   );
-  const alCentro = elegida ?? centro ?? horas.find((h) => h.libre)?.time ?? null;
+  const alCentro = horaAlCentro(horas, elegida, centro);
   // Una sola vez, al abrir: después la mueven el dedo o el foco (con las flechas, el navegador trae la enfocada a la vista).
   const puesta = useRef(false);
   useLayoutEffect(() => {
@@ -84,7 +86,7 @@ export function TiraDeHoras({
           const { arriba, abajo } = pastilla(h.time);
           const porque = porQueNo(h);
           return (
-            <button
+            <motion.button
               key={h.time}
               type="button"
               role="radio"
@@ -95,6 +97,8 @@ export function TiraDeHoras({
               data-hora={h.time}
               onClick={() => alElegir(h.time)}
               {...teclas(i)}
+              // Al elegirla entra con un pulso (vuelta 3, p8-clases.css:74).
+              {...brincoDe(on, sinEfectos)}
               className={cn(
                 TOQUE,
                 // 60 de ancho y 64 de alto (`.d-dias button`, libre-d.css:165); en dos renglones, 44 (p8-clases.css:50).
@@ -113,7 +117,7 @@ export function TiraDeHoras({
               >
                 {abajo}
               </b>
-            </button>
+            </motion.button>
           );
         })}
       </div>

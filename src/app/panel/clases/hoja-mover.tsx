@@ -40,9 +40,10 @@ import {
 } from '@/lib/panel/clases/mover';
 import { dejaVieja, intentar, sinDetalle } from '@/lib/panel/clases/textos';
 import type { LoDeAtras } from '@/lib/panel/releer-con-red';
+import { cn } from '@/lib/utils';
 import { cambiarCoachAction, coachesDeLaClaseAction, moverClaseAction, paraMoverAction } from './actions';
 import { useContextoDeClases, useGuardando, type PropsDeHoja } from './contexto';
-import { Etiqueta, TarjetaCoach, useRejilla } from './elegir';
+import { Etiqueta, TarjetaCoach, useDespierta, useRejilla } from './elegir';
 import { TiraDeHoras } from './tira-horas';
 import { useLoDeAtras } from './use-reloj';
 
@@ -58,6 +59,18 @@ export function HojaMover(props: PropsDeHoja<'mover' | 'coach'>) {
 
 const DEJARLA_AHI = 'No, dejarla donde está';
 const DEJARLA_ASI = 'No, dejarla como está';
+
+/** El rótulo del día en la tarjeta de mover (`.b1-cam em`, p1-linea.css:100; interlineado 1.4 del panel, panel.css:3). */
+const ROTULO_DEL_DIA = 'text-[0.75rem] leading-[1.4] font-semibold tracking-[.14em] uppercase not-italic';
+
+/**
+ * La hora de hoy en la tarjeta de mover: a 30 y entera sin hora nueva; a 24 y tachada con hora nueva (p8-clases.css:67,
+ * p1-linea.css:101-103). `leading-none` va después del tamaño: twMerge lo quita si el tamaño viene detrás, y la columna
+ * crecía (la tarjeta medía ~100 en vez de 88 y brincaba al elegir).
+ */
+export function claseHoraDeHoy(conNueva: boolean) {
+  return cn('font-heading font-normal whitespace-nowrap', conNueva ? 'text-[1.5rem] line-through decoration-[1.5px]' : 'text-[1.875rem]', 'leading-none');
+}
 
 type Hoja = PropsDeHoja<'mover' | 'coach'>;
 
@@ -224,6 +237,8 @@ export function ElegirHora({ clase: c, delDia, sinCuenta, cierraMinutos, ahora, 
   const elegir = alElegir(setElegida);
   const hayLibres = horas.some((h) => h.libre);
   const dia = c.localDate === ventana.hoy ? 'Hoy' : elDia(c.localDate);
+  // Al elegir la hora, el botón despierta (vuelta 3).
+  const despierta = useDespierta(hora !== null);
 
   const mover = () => {
     if (!hora) return;
@@ -263,12 +278,12 @@ export function ElegirHora({ clase: c, delDia, sinCuenta, cierraMinutos, ahora, 
           <BotonesHoja
             principal={
               hora ? (
-                <Button onClick={mover} loading={guardando}>
+                <Button ref={despierta} onClick={mover} loading={guardando}>
                   {guardando ? 'Moviendo…' : `Mover a ${laHora(hora)}`}
                 </Button>
               ) : (
                 // Se puede enfocar apagado: cuando la hora se suelta al guardar, el foco no se pierde.
-                <Button disabled focusableWhenDisabled>
+                <Button ref={despierta} disabled focusableWhenDisabled>
                   Elige la hora
                 </Button>
               )
@@ -291,24 +306,40 @@ export function ElegirHora({ clase: c, delDia, sinCuenta, cierraMinutos, ahora, 
           aria-hidden
           className="flex items-center justify-center gap-[1.125rem] p-[1.125rem] text-center @max-[21.25rem]/cambio:gap-3 @max-[21.25rem]/cambio:px-2 @max-[19.25rem]/cambio:gap-2 @max-[19.25rem]/cambio:[&_b]:text-[1.25rem]"
         >
-          {/* El dibujo la pone al .5; se tiene que leer: al .68 da 4.9 sobre blanco. */}
-          <span className="flex min-w-0 flex-col items-center gap-1.5 opacity-[.68]">
-            <em className="text-[0.75rem] leading-[1.2] font-semibold tracking-[.14em] uppercase not-italic">{dia}</em>
-            <b className="font-heading text-[1.5rem] leading-none font-normal whitespace-nowrap line-through decoration-[1.5px]">{timeLabel(c.time)}</b>
-          </span>
+          {/*
+            Sin hora nueva (vuelta 3, ★; p8-clases.css:66-67): la de hoy entera, a 30, sin tachar y sin aclarar (todavía es
+            su hora). Con hora nueva, tachada a 24 y al .68 (el dibujo la pone al .5; se tiene que leer: al .68 da 4.9 sobre
+            blanco); al elegir, se apaga en .3 s (b8-apaga, p8-clases.css:72).
+          */}
+          <motion.span
+            initial={false}
+            animate={{ opacity: hora ? 0.68 : 1 }}
+            transition={{ duration: quieta ? 0 : 0.3, ease: CURVA_UI }}
+            className="flex min-w-0 flex-col items-center gap-1.5"
+          >
+            <em className={ROTULO_DEL_DIA}>{dia}</em>
+            <b className={claseHoraDeHoy(hora !== null)}>{timeLabel(c.time)}</b>
+          </motion.span>
           <ArrowRight className="size-6 shrink-0 text-em" strokeWidth={1.6} />
           <span className="flex min-w-0 flex-col items-center gap-1.5">
-            <em className="text-[0.75rem] leading-[1.2] font-semibold tracking-[.14em] uppercase not-italic">{dia}</em>
-            {/* Cambia en su lugar, con un brinquito (b1-cam b[data-fxn], p6-linea.css:113). */}
-            <motion.b
-              key={hora ?? 'sin'}
-              initial={quieta || !hora ? false : { scale: 0.94 }}
-              animate={{ scale: 1 }}
-              transition={{ duration: 0.22, ease: CURVA_UI }}
-              className="min-w-[7.5rem] font-heading text-[1.875rem] leading-none font-normal whitespace-nowrap @max-[19.25rem]/cambio:min-w-0"
-            >
-              {hora ? timeLabel(hora) : '—'}
-            </motion.b>
+            <em className={ROTULO_DEL_DIA}>{dia}</em>
+            {hora ? (
+              // Entra con un pulso (b5x-pop desde el 50 % 60 %, p8-clases.css:73).
+              <motion.b
+                key={hora}
+                initial={quieta ? false : { scale: 0.9, opacity: 0.4 }}
+                animate={{ scale: 1, opacity: 1 }}
+                transition={{ duration: 0.22, ease: CURVA_UI }}
+                style={{ transformOrigin: '50% 60%' }}
+                className="min-w-[7.5rem] font-heading text-[1.875rem] leading-none font-normal whitespace-nowrap @max-[19.25rem]/cambio:min-w-0"
+              >
+                {timeLabel(hora)}
+              </motion.b>
+            ) : (
+              // El lugar de la nueva, en blanco: 92 × 30 con la línea de abajo punteada (`.b8-hueco`, p8-clases.css:68). Lo
+              // dice la etiqueta del cuadro («…, sin hora elegida»).
+              <b data-hueco="" className="block h-[1.875rem] w-[5.75rem] border-b-[1.5px] border-dashed border-[rgba(44,44,44,.45)]" />
+            )}
           </span>
         </div>
       </div>
@@ -337,6 +368,8 @@ export function Coach({ classId, dia, hoy, datos, atras, cerrar }: { classId: st
     guardando,
   );
   const { celular, computadora } = coachesPorRenglon(coaches.length);
+  // Al elegir quién la da, el botón despierta (vuelta 3); la coach entra con su pulso (`TarjetaCoach`).
+  const despierta = useDespierta(coach !== null);
 
   const cambiar = () => {
     if (!coach) return;
@@ -382,11 +415,11 @@ export function Coach({ classId, dia, hoy, datos, atras, cerrar }: { classId: st
         <BotonesHoja
           principal={
             coach ? (
-              <Button onClick={cambiar} loading={guardando}>
+              <Button ref={despierta} onClick={cambiar} loading={guardando}>
                 {guardando ? 'Guardando…' : `Dejarle la clase a ${coach.short}`}
               </Button>
             ) : (
-              <Button disabled focusableWhenDisabled>
+              <Button ref={despierta} disabled focusableWhenDisabled>
                 Elige quién la da
               </Button>
             )

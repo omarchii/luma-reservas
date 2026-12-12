@@ -63,8 +63,8 @@ const alumnas = (n: number) => `${n} ${n === 1 ? 'alumna' : 'alumnas'}`;
 export const subMover = (coach: string, n: number) => (n > 0 ? `con ${coach} · ${alumnas(n)}` : `con ${coach}`);
 /** `avisadas`: lo que contó el servidor (también la lista de espera). */
 export const textoListoMover = (time: string, avisadas: number) => `Listo. La clase pasó a ${laHora(time)}${yLesAvisamos(avisadas)}.`;
-/** Lo que oye el lector en el cuadro de una hora a otra. */
-export const etiquetaCambio = (de: string, a: string | null) => (a ? `De ${laHora(de)} a ${laHora(a)}` : `Ahora es a ${laHora(de)}`);
+/** Lo que oye el lector en el cuadro de una hora a otra; sin hora nueva, el hueco dice «Sin hora elegida» (vuelta 3). */
+export const etiquetaCambio = (de: string, a: string | null) => (a ? `De ${laHora(de)} a ${laHora(a)}` : `Ahora es a ${laHora(de)}, sin hora elegida`);
 
 type QuienYCuando = { dia: string; hoy: string; time: string; coach: string };
 /** Bajo el título de «¿Quién da la clase?», solo en computadora. */

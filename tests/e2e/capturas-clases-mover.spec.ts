@@ -9,8 +9,11 @@ const SALIDA = 'fidelidad/clases';
 const ALTO: Record<number, number> = { 390: 844, 768: 1024, 1024: 768, 1280: 800, 1440: 900 };
 const anchosDe = (info: TestInfo) => (info.project.name === 'telefono' ? [390, 768] : info.project.name === 'computadora' ? [1024, 1280, 1440] : []);
 
-/** Cada ancho: la página, lo que abre la hoja y la foto. */
-async function fotoCon(page: Page, info: TestInfo, ruta: string, nombre: string, abrir: () => Promise<void>) {
+/**
+ * Cada ancho: la página, lo que abre la hoja y la foto. `aLaVista`: a 390, solo la pantalla (390 × 844, sin `fullPage`),
+ * para medir el tope de 85 % de la hoja (D-64; bloque 8, vuelta 3).
+ */
+async function fotoCon(page: Page, info: TestInfo, ruta: string, nombre: string, abrir: () => Promise<void>, { aLaVista = false } = {}) {
   for (const ancho of anchosDe(info)) {
     await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
     await visit(page, ruta);
@@ -18,7 +21,7 @@ async function fotoCon(page: Page, info: TestInfo, ruta: string, nombre: string,
     await sinReloj(page);
     await quieta(page);
     await ratonAfuera(page);
-    await fotoFija(page, `${SALIDA}/${ancho}/${nombre}.png`, { fullPage: true });
+    await fotoFija(page, `${SALIDA}/${ancho}/${nombre}.png`, { fullPage: !(aLaVista && ancho === 390) });
   }
 }
 
@@ -47,7 +50,7 @@ test('mover una clase y cambiar de coach', async ({ page, context }, info) => {
   // Con sus alumnas, como el dibujo (p11 y p12).
   const llena = enClases({ dia: reservar.dia, clase: reservar.llena.id });
   const yuridia = new RegExp(`^${CLASES_E2E.coachNueva}, `);
-  await fotoCon(page, info, mover, 'mover', menu('Mover la clase'));
+  await fotoCon(page, info, mover, 'mover', menu('Mover la clase'), { aLaVista: true });
   await fotoCon(page, info, llena, 'mover-elegida', elegir('Mover la clase', '5:00 PM'));
   await fotoCon(page, info, mover, 'mover-error', async () => {
     await elegir('Mover la clase', '12:00 PM')();
@@ -59,6 +62,6 @@ test('mover una clase y cambiar de coach', async ({ page, context }, info) => {
       await context.setOffline(false);
     }
   });
-  await fotoCon(page, info, coach, 'coach', menu('Cambiar de coach'));
+  await fotoCon(page, info, coach, 'coach', menu('Cambiar de coach'), { aLaVista: true });
   await fotoCon(page, info, llena, 'coach-elegida', elegir('Cambiar de coach', yuridia));
 });
