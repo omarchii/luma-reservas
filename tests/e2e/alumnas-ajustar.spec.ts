@@ -102,14 +102,10 @@ test.describe('Gerencia', () => {
     await expect(hoja).toBeHidden();
   });
 
-  test('el Ilimitado no tiene dibujo: la hoja no se abre (apartado)', async ({ page }) => {
-    const errores: Error[] = [];
-    page.on('pageerror', (e) => errores.push(e));
+  test('el Ilimitado no tiene dibujo: sin «Ajustar» (decidido por el usuario, 2026-12-12)', async ({ page }) => {
     await visit(page, `/panel/alumnas?alumna=${datosAlumnas().ilimitado.studentId}`);
-    await ficha(page).getByRole('button', { name: 'Ajustar', exact: true }).click();
-    await expect(page.getByRole('heading', { name: /^Ajustar lo de / })).toHaveCount(0);
-    await expect(ficha(page).getByRole('button', { name: 'Ajustar', exact: true })).toBeVisible();
-    expect(errores).toEqual([]);
+    await expect(ficha(page).getByRole('button', { name: 'Vender paquete', exact: true })).toBeVisible();
+    await expect(ficha(page).getByRole('button', { name: 'Ajustar', exact: true })).toHaveCount(0);
   });
 });
 

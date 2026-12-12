@@ -50,6 +50,9 @@ const NUMERO = 'font-heading text-[1.75rem] leading-[1.1] font-normal whitespace
 const PASO =
   'grid size-11 shrink-0 place-items-center rounded-full bg-surface text-ink shadow-[inset_0_0_0_1px_var(--line-2)] outline-none focus-visible:ring-2 focus-visible:ring-(--em) disabled:opacity-35 motion-safe:transition-[scale] motion-safe:active:scale-95 [&>svg]:size-[1.375rem] [&>svg]:stroke-[1.8]';
 
+/** El campo de fecha cuando el navegador no abre su calendario (sin dibujo: el campo de la línea, 44 de alto, borde `--ln2`). */
+const CAMPO_FECHA = 'h-11 rounded-full bg-surface px-3 text-[0.9375rem] shadow-[inset_0_0_0_1px_var(--line-2)] outline-none focus-visible:ring-2 focus-visible:ring-(--em)';
+
 /**
  * Una caja de número grande con su control debajo (`b1-num` en `b1-nums b2-aj`, p1-linea.css:38-41 y p2-linea.css:188),
  * con las clases de `NumeroGrande` (A1): padding 14 10, radio 20, blanca con sombra de tarjeta, gap 4, el ícono en tierra
@@ -106,6 +109,11 @@ export function HojaAjustar({ hoja, open, onOpenChange }: PropsDeHoja<'ajustar'>
   // Un envío se quedó sin respuesta (la red): si el siguiente dice «No cambiaste nada.», el primero sí se guardó.
   const redCaida = useRef(false);
   const fecha = useRef<HTMLInputElement>(null);
+  // El navegador no abrió su calendario (`showPicker` falta o lo niega): el campo de fecha se enseña para escribirla.
+  const [sinCalendario, setSinCalendario] = useState(false);
+  useEffect(() => {
+    if (sinCalendario) fecha.current?.focus();
+  }, [sinCalendario]);
   const idPorQue = useId();
   const idError = useId();
   // Sin cara dibujada: sin permiso, en fila o que ya no está (la ficha cambió entre leerla y tocar) y el Ilimitado (el
@@ -126,7 +134,15 @@ export function HojaAjustar({ hoja, open, onOpenChange }: PropsDeHoja<'ajustar'>
   }, [sinCara, router]);
   if (!que || !alumna || !estado || que.tipo === 'no' || que.p.ilimitado) return null;
   const p = que.p;
-  const cerrar = () => onOpenChange(false);
+  /**
+   * Cerrar, por cualquier camino (el botón, Esc, afuera o bajándola). Si un envío se quedó sin respuesta, pudo haberse
+   * guardado: la ficha se vuelve a leer para enseñar lo que sí quedó.
+   */
+  const alCerrar = (abierta: boolean) => {
+    if (!abierta && redCaida.current) router.refresh();
+    onOpenChange(abierta);
+  };
+  const cerrar = () => alCerrar(false);
   /** Tocar cualquier control borra el error: decía qué pasó con lo que se mandó. */
   const cambiar = (e: EstadoAjuste) => {
     setEstado(e);
@@ -169,7 +185,7 @@ export function HojaAjustar({ hoja, open, onOpenChange }: PropsDeHoja<'ajustar'>
   };
   /**
    * La fecha grande abre el calendario del sistema (D-T11 = A, 2026-12-09): se elige cualquier fecha, también antes (una
-   * corrección). Si el navegador no tiene `showPicker` o lo niega, el campo toma el foco (con el teclado se escribe).
+   * corrección). Si el navegador no tiene `showPicker` o lo niega, el campo se enseña y toma el foco (`sinCalendario`).
    */
   const abrirCalendario = () => {
     const el = fecha.current;
@@ -177,7 +193,7 @@ export function HojaAjustar({ hoja, open, onOpenChange }: PropsDeHoja<'ajustar'>
     try {
       el.showPicker();
     } catch {
-      el.focus();
+      setSinCalendario(true);
     }
   };
   const enQuedan = error?.field === 'quedan';
@@ -186,7 +202,7 @@ export function HojaAjustar({ hoja, open, onOpenChange }: PropsDeHoja<'ajustar'>
   return (
     <HojaD33
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={alCerrar}
       icono={<Pencil />}
       titulo={`Ajustar lo de ${alumna.name}`}
       error={error?.message ?? null}
@@ -233,33 +249,36 @@ export function HojaAjustar({ hoja, open, onOpenChange }: PropsDeHoja<'ajustar'>
         <Caja
           icono={<Clock aria-hidden />}
           valor={
-            <button
-              type="button"
-              className={cn(NUMERO, 'rounded-md outline-none focus-visible:ring-2 focus-visible:ring-(--em)')}
-              aria-label={`Vence el ${dayMonth(estado.vence)}. Elegir otra fecha`}
-              aria-describedby={describedBy(enVence && idError)}
-              onClick={abrirCalendario}
-              disabled={guardando}
-            >
-              {dayMonth(estado.vence)}
-            </button>
+            // El campo escondido va junto al botón, dentro de un padre `relative`: el calendario del sistema se abre ahí.
+            <span className="relative flex flex-col items-center gap-1">
+              <button
+                type="button"
+                className={cn(NUMERO, 'rounded-md outline-none focus-visible:ring-2 focus-visible:ring-(--em)')}
+                aria-label={`Vence el ${dayMonth(estado.vence)}. Elegir otra fecha`}
+                aria-describedby={describedBy(enVence && idError)}
+                onClick={abrirCalendario}
+                disabled={guardando}
+              >
+                {dayMonth(estado.vence)}
+              </button>
+              <input
+                ref={fecha}
+                type="date"
+                className={sinCalendario ? CAMPO_FECHA : 'sr-only'}
+                tabIndex={sinCalendario ? undefined : -1}
+                aria-label="Cuándo vence"
+                aria-invalid={enVence || undefined}
+                aria-describedby={describedBy(enVence && idError)}
+                min={p.startsOn}
+                value={estado.vence}
+                onChange={(ev) => ev.target.value && cambiar(otraFecha(estado, ev.target.value))}
+              />
+            </span>
           }
           etiqueta={etiquetaVence(p, estado)}
         >
           {/* La pista en lugar de las pastillas `b1-seg b2-di` del dibujo (spec, sección 3: manda la pista). */}
           <Pista label="Darle más días" options={MAS_DIAS_OPCIONES} value={estado.mas} onChange={(mas) => cambiar(masDias(estado, p, mas, hoy))} disabled={guardando} />
-          <input
-            ref={fecha}
-            type="date"
-            className="sr-only"
-            tabIndex={-1}
-            aria-label="Cuándo vence"
-            aria-invalid={enVence || undefined}
-            aria-describedby={describedBy(enVence && idError)}
-            min={p.startsOn}
-            value={estado.vence}
-            onChange={(ev) => ev.target.value && cambiar(otraFecha(estado, ev.target.value))}
-          />
         </Caja>
       </div>
       <h3 id={idPorQue} className={ETIQUETA}>

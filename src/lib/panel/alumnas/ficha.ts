@@ -46,14 +46,15 @@ export type AccionDeFicha = { clave: 'reservar' | 'vender' | 'ajustar'; texto: '
  * Las acciones en círculos (`accF`, `p2-linea.js:142-145`), cada una con su permiso (spec 7): Reservarle con
  * `reservas.alumnas`, Vender paquete con `paquetes.vender` o `paquetes.cortesia` (la cortesía también se «vende», a $0),
  * Ajustar con `saldo.ajustar` y algo que ajustar: el paquete que usa o, si no tiene, el primero por empezar (uno en fila no
- * se ajusta: `Ficha.enFila`).
+ * se ajusta: `Ficha.enFila`). Con un Ilimitado no sale: ajustarlo no tiene dibujo (decidido por el usuario el 2026-12-12,
+ * hasta que Fable lo dibuje; la hoja tampoco se abre con él).
  */
 export function accionesDeFicha(f: Pick<Ficha, 'puede' | 'paquete' | 'porEmpezar'>): AccionDeFicha[] {
   const r: AccionDeFicha[] = [];
   if (f.puede.reservar) r.push({ clave: 'reservar', texto: 'Reservarle', packageId: null });
   if (f.puede.vender || f.puede.cortesia) r.push({ clave: 'vender', texto: 'Vender paquete', packageId: null });
-  const aAjustar = f.paquete?.id ?? f.porEmpezar[0]?.id ?? null;
-  if (f.puede.ajustar && aAjustar) r.push({ clave: 'ajustar', texto: 'Ajustar', packageId: aAjustar });
+  const aAjustar = f.paquete ?? f.porEmpezar[0] ?? null;
+  if (f.puede.ajustar && aAjustar && aAjustar.classes !== null) r.push({ clave: 'ajustar', texto: 'Ajustar', packageId: aAjustar.id });
   return r;
 }
 
