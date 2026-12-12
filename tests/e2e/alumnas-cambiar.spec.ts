@@ -18,7 +18,17 @@ const suClase = (page: Page) => page.locator('[data-vista="ficha"] [data-booking
 const abrir = async (page: Page, studentId: string) => {
   await fichaConSusClases(page, studentId);
   await suClase(page).getByRole('button', { name: 'Cambiarla' }).click();
-  return page.getByRole('dialog');
+  const hoja = page.getByRole('dialog');
+  // La lista llega con `diaAction`: la primera llamada compila `@/app/panel/clases/actions` en `next dev` y tarda más que los
+  // 5 s de `expect` de esta máquina (en la CI, 15). Se espera a la lista, con su clase de ahora, con tiempo explícito.
+  await expect(hoja.getByRole('button', { name: /Aquí está/ })).toBeVisible({ timeout: 15_000 });
+  return hoja;
+};
+/** El aviso con «Deshacer» dura 7 s (`UNDO_MS`): con el foco en su botón se pausa (`pauseUndoToasts`) mientras se mira la ficha. */
+const pausarDeshacer = async (page: Page) => {
+  const deshacer = page.getByRole('button', { name: 'Deshacer' });
+  await deshacer.focus();
+  return deshacer;
 };
 const conHora = (hora: string) => new RegExp(hora.replace(/[.:]/g, '\\$&'));
 /** La clase de esa hora y el primer lugar libre: los lugares son radios en un `fieldset` (A3), no botones. */
@@ -40,7 +50,7 @@ test.describe('Gerencia', () => {
     const hoja = await abrir(page, d.studentId);
     await expect(hoja.getByRole('heading', { name: `Cambiar a ${d.nombre} de clase` })).toBeVisible();
     await expect(hoja.getByText('Es la misma clase de su paquete: no usa otra.')).toBeVisible();
-    await expect(hoja.getByRole('button', { name: /Aquí está/ })).toBeDisabled();
+    await expect(hoja.getByRole('button', { name: /Aquí está/ })).toBeDisabled(); // ya a la vista (`abrir`)
     await hoja.getByRole('button', { name: conHora(d.otraHora) }).first().click();
     await expect(hoja.getByRole('heading', { name: '¿En qué lugar?' })).toBeVisible();
     await expect(hoja.getByText(`Le avisamos a ${d.nombre} en su app y por correo.`)).toBeVisible();
@@ -77,9 +87,10 @@ test.describe('Gerencia', () => {
     await pasarA(hoja, d.otraHora);
     await expect(hoja).toBeHidden();
     await expect(page.getByText(new RegExp(`^Listo\\. ${d.nombre} pasó a las? ${d.otraHora.replace(/[.:]/g, '\\$&')}, lugar \\d+\\.$`))).toBeVisible();
+    const deshacer = await pausarDeshacer(page);
     // La ficha ya la enseña en la clase nueva.
     await expect(suClase(page)).toContainText(conHora(d.otraHora));
-    await page.getByRole('button', { name: 'Deshacer' }).click();
+    await deshacer.click();
     // El texto propio de «Deshacer» espera su dibujo: dice el de siempre.
     await expect(page.getByText('Listo, quedó como estaba.')).toBeVisible();
     await expect(suClase(page)).toContainText(`lugar ${d.lugar}`);
@@ -92,7 +103,7 @@ test.describe('Gerencia', () => {
     const hoja = await abrir(page, d.studentId);
     await pasarA(hoja, d.otraHora);
     await expect(hoja).toBeHidden();
-    await page.getByRole('button', { name: 'Deshacer' }).click();
+    await (await pausarDeshacer(page)).click();
     // Los textos propios («Su lugar de antes ya lo tomó alguien…») esperan su dibujo: por ahora, el del servidor.
     await expect(page.getByText(/^(Alguien acaba de tomar ese lugar\. Elige otro\.|Esta clase está llena\.)$/)).toBeVisible();
     await expect(suClase(page)).toContainText(conHora(d.otraHora));

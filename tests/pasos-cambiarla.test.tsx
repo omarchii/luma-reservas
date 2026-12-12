@@ -87,6 +87,10 @@ describe('PasosCambiarla', () => {
     expect(p.dias).toEqual(diasParaCambiar(studioDate(new Date()), DE.localDate));
     expect(SIN_ENTRADAS).toEqual({ suFicha: null, Cambiarla: null, VenderYReservar: null, AlumnaNueva: null, LlegoSinReserva: null });
   });
+  it('desde la ficha, los días salen de su `hoy`, no del reloj', () => {
+    renderToStaticMarkup(<PasosCambiarla alumna={sofia} bookingId="b-1" deClase={DE} permisos={permisos} hoy="2026-12-08" cerrar={() => {}} />);
+    expect(pasos.mock.calls[0][0].dias).toEqual(diasParaCambiar('2026-12-08', DE.localDate));
+  });
   it('al cambiarla avisa con el texto de A8 y «Deshacer», que la regresa a su clase y su lugar de antes', async () => {
     renderToStaticMarkup(<PasosCambiarla alumna={sofia} bookingId="b-1" deClase={DE} permisos={permisos} cerrar={() => {}} />);
     pasos.mock.calls[0][0].cambiar!.alCambiar!({ bookingId: 'b-2', reformerNumber: 4, time: '10:00' });

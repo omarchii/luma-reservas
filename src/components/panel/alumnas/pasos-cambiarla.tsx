@@ -60,6 +60,11 @@ export type PasosCambiarlaProps = {
   deClase: DeClase;
   permisos: ReadonlySet<PermissionKey>;
   /**
+   * El día de Cancún con que se leyó la ficha (`Ficha.hoy`): de él salen los días, no del reloj del navegador. En Clases
+   * (`Cambiarla`) no llega y se toma el reloj, como A8 (que por dentro usa el suyo para «Hoy» y el nombre del día).
+   */
+  hoy?: string;
+  /**
    * «No, dejarla donde está» (A8 lo llama por `cambiar.alDejarla`): en Clases regresa a la hoja de la alumna; desde la
    * ficha, cierra la hoja. Sin él, A8 cierra.
    */
@@ -67,8 +72,8 @@ export type PasosCambiarlaProps = {
   cerrar: () => void;
 };
 
-export function PasosCambiarla({ alumna, bookingId, deClase, permisos, volver, cerrar }: PasosCambiarlaProps) {
-  const [dias] = useState(() => diasParaCambiar(studioDate(new Date()), deClase.localDate));
+export function PasosCambiarla({ alumna, bookingId, deClase, permisos, hoy, volver, cerrar }: PasosCambiarlaProps) {
+  const [dias] = useState(() => diasParaCambiar(hoy ?? studioDate(new Date()), deClase.localDate));
   // El «Listo» de ida es el de A8 (`textoCambio`), con la reserva nueva que hace falta para «Deshacer» (D-37).
   const alCambiar = (r: CambioHecho) => avisarListo(textoCambio(alumna.name, r.reformerNumber, r.time), regresarla({ studentId: alumna.id, bookingId: r.bookingId, deClase }));
   return (
