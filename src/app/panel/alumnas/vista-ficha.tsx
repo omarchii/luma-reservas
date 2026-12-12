@@ -199,8 +199,9 @@ function Cabecera({ f, hoy, idNombre }: { f: Ficha; hoy: string; idNombre: strin
  */
 function TarjetaPaquete({ f, hoy }: { f: Ficha; hoy: string }) {
   const pq = paqueteDeLaFicha(f, hoy); // con `f.puede` y `f.clases`: el perdido del vencido también se toca con Recepción, y dice cuándo fue
-  // Solo lo que espera en fila (`b2-cola`, el dibujo). Lo que está «por empezar» no tiene dibujo: se queda fuera hasta que lo haya.
-  const fila = lineasDeFila({ enFila: f.enFila, porEmpezar: [] });
+  // Solo el primero que espera en fila (`b2-cola`, el dibujo). Apartado: espera dibujo de Fable: lo que está «por empezar» y
+  // «Luego sigue: …» del segundo en fila (`lineasDeFila` los sigue armando, pero no se pintan).
+  const fila = lineasDeFila({ enFila: f.enFila.slice(0, 1), porEmpezar: [] });
   return (
     <section
       aria-label="Su paquete"
@@ -270,7 +271,9 @@ function Circulos({ circulos, columnas }: { circulos: CirculoDeFicha[]; columnas
               base,
               c.estado === 'tomada' && 'bg-ink text-background',
               c.estado === 'reservada' && 'bg-arena',
-              c.estado === 'perdida' && 'text-muted-ink shadow-[inset_0_0_0_1.5px_rgba(44,44,44,.3)]',
+              // El perdido que quien mira no puede devolver: igual que el del dibujo (anillo y ✕ en tierra), pero no se toca.
+              // Apartado: espera dibujo de Fable, si se quiere distinto.
+              c.estado === 'perdida' && 'text-em shadow-[inset_0_0_0_1.5px_var(--em)]',
               c.estado === 'queda' && 'shadow-[inset_0_0_0_1.5px_rgba(44,44,44,.3)]',
             )}
           >
