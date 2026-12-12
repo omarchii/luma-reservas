@@ -1,7 +1,7 @@
 'use client';
 
 import { BellOff, Phone } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { BoletoClase } from '@/components/panel/boleto-clase';
 import { Hueso } from '@/components/panel/forma';
@@ -15,7 +15,7 @@ import { YA_NO_HACE_FALTA } from '@/lib/equipo/inicio/textos';
 import { diaDeLaClase } from '@/lib/panel/reservar';
 import { ligasDeTelefono } from '@/lib/panel/telefono';
 import { noSeEnteroAction, yaSeEnteroAction } from './actions';
-import { NO_SE_GUARDO_SIN_RED, loQuePaso, noSeGuardo, noSupimos } from './hojas-textos';
+import { NO_SE_GUARDO_SIN_RED, cabeEnElRenglon, conLoQueCabe, loQuePaso, noSeGuardo, noSupimos } from './hojas-textos';
 import { BotonesSinLeer, LeyendoHoja, esperar, useALaVista, useCelular, useLeerAlAbrir, useUltima } from './piezas-de-hoja';
 import { TelefonoDeHoja } from './telefono-de-hoja';
 
@@ -154,28 +154,67 @@ const telefonoQueSirve = (telefono: string | null) => !!telefono && !!ligasDeTel
  * y en carbón, como «Pasó de las … a las …» y los demás casos (bloque 9: `.d-kh-s` a 15, libre-d.css:202, en carbón dentro
  * del boleto, p1-linea.css:33). El boleto común lo pinta a 14 y en gris, como «Cancelada» en Clases; aquí lo cambia su caja.
  * Si parte en dos («Se canceló · con Mary Tere» con la letra «Más grande»), el ícono va arriba, a 1 del primer renglón, y no
- * entre los dos; el renglón a 1.35 (p9-inicio.css:17, 19).
+ * entre los dos; el renglón a 1.35 (p9-inicio.css:17, 19). Si « · con Mary Tere» ni en un renglón para él solo cabe (320 con
+ * la letra «Más grande»), se quita en vez de salirse del boleto (`useCabe`); el lector sigue oyendo con quién, junto a la hora.
  */
 export function BoletoDeLoQuePaso({ x, ahora }: { x: NoSeEntero; ahora: Date }) {
   const paso = loQuePaso(x.que, x.clase);
+  const caja = useRef<HTMLDivElement>(null);
+  const medida = useRef<HTMLSpanElement>(null);
+  const cabe = useCabe(caja, medida, paso.cancelada, paso.ademas);
+  const texto = conLoQueCabe(paso, cabe);
   return (
-    <div className="[&_h3+p]:items-start [&_h3+p]:gap-2 [&_h3+p]:text-[0.9375rem] [&_h3+p]:leading-[1.35] [&_h3+p]:text-ink [&_h3+p>svg]:mt-px">
+    <div ref={caja} className="[&_h3+p]:items-start [&_h3+p]:gap-2 [&_h3+p]:text-[0.9375rem] [&_h3+p]:leading-[1.35] [&_h3+p]:text-ink [&_h3+p>svg]:mt-px">
       <BoletoClase
         dia={diaDeLaClase(x.clase.localDate, studioDate(ahora))}
         hora={x.clase.time}
         coach={x.clase.coach}
         cancelada={paso.cancelada}
-        textoCancelada={paso.texto}
+        textoCancelada={texto}
         detalle={
           <>
-            <span className="basis-full text-balance">{paso.texto}</span>
+            <span className="basis-full text-balance">{texto}</span>
             {/* El boleto ya dice con quién al lector, junto a la hora. */}
             {paso.con && <span aria-hidden>{paso.con}</span>}
           </>
         }
       />
+      {paso.ademas && (
+        // Para medir « · con Mary Tere» sin partir, con la letra del renglón: no se ve, no ocupa lugar y el lector no lo oye. Sin
+        // `relative` en la caja: con él, la sombra del boleto se pintaría sobre la tarjeta de abajo.
+        <span aria-hidden className="pointer-events-none invisible absolute size-0 overflow-hidden">
+          <span ref={medida} className="inline-block text-[0.9375rem] whitespace-nowrap">
+            {paso.ademas.trimStart()}
+          </span>
+        </span>
+      )}
     </div>
   );
+}
+
+/**
+ * ¿Cabe « · con Mary Tere» en el renglón del boleto? Lo mide junto al ancho que tiene el texto: cancelada, el del renglón menos
+ * el ícono y su espacio; si no, el de lo de abajo de la hora. Con el ancho de CSS (`getComputedStyle`, con decimales y sin el
+ * efecto de la hoja al abrir) y otra vez si cambia el ancho o la letra («Más grande»). Hasta medir, cabe: es lo de casi siempre.
+ */
+function useCabe(caja: React.RefObject<HTMLDivElement | null>, medida: React.RefObject<HTMLSpanElement | null>, cancelada: boolean, ademas: string | undefined) {
+  const [cabe, setCabe] = useState(true);
+  useLayoutEffect(() => {
+    const m = medida.current;
+    const renglon = caja.current?.querySelector<HTMLElement>(cancelada ? 'h3 + p' : 'h3 + div');
+    if (!ademas || !m || !renglon) return;
+    const ancho = (el: Element | null) => (el ? parseFloat(getComputedStyle(el).width) || 0 : 0);
+    const medir = () => {
+      const icono = cancelada ? ancho(renglon.querySelector('svg')) + (parseFloat(getComputedStyle(renglon).columnGap) || 0) : 0;
+      setCabe(cabeEnElRenglon(ancho(m), ancho(renglon) - icono));
+    };
+    medir();
+    const ro = new ResizeObserver(medir);
+    ro.observe(renglon);
+    ro.observe(m);
+    return () => ro.disconnect();
+  }, [caja, medida, cancelada, ademas]);
+  return cabe;
 }
 
 /**

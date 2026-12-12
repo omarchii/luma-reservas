@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NO_SE_GUARDO_SIN_RED, clasesQueRegresan, cuandoLaPidio, diasDePausa, listoAceptada, listoNoSePudo, loQuePaso, motivoDePausa, notaLarga, notaNoCabe, pidioDesde, quePaquete, venceHoy } from '@/app/panel/inicio/hojas-textos';
+import { NO_SE_GUARDO_SIN_RED, cabeEnElRenglon, clasesQueRegresan, conLoQueCabe, cuandoLaPidio, diasDePausa, listoAceptada, listoNoSePudo, loQuePaso, motivoDePausa, notaLarga, notaNoCabe, pidioDesde, quePaquete, venceHoy } from '@/app/panel/inicio/hojas-textos';
 
 const AHORA = new Date('2026-12-09T13:52:00Z'); // 8:52 del miércoles 9 en Cancún
 /** Los espacios que no se parten, como espacios: aquí importa la frase. */
@@ -59,10 +59,10 @@ describe('«no se ha enterado»: qué pasó con su clase', () => {
   it('cada caso con su frase; tachada solo si para ella ya no hay clase', () => {
     const paso = (...a: Parameters<typeof loQuePaso>) => {
       const r = loQuePaso(...a);
-      return { ...r, texto: plano(r.texto) };
+      return { ...r, texto: plano(r.texto), ...(r.ademas && { ademas: plano(r.ademas) }) };
     };
-    expect(paso('clase_cancelada', c)).toEqual({ cancelada: true, texto: 'Se canceló · con Mary Tere' });
-    expect(paso('lugar_cambiado', c)).toEqual({ cancelada: false, texto: 'Cambió su lugar · con Mary Tere' });
+    expect(paso('clase_cancelada', c)).toEqual({ cancelada: true, texto: 'Se canceló', ademas: ' · con Mary Tere' });
+    expect(paso('lugar_cambiado', c)).toEqual({ cancelada: false, texto: 'Cambió su lugar', ademas: ' · con Mary Tere' });
     expect(paso('reserva_cancelada', c)).toEqual({ cancelada: true, texto: 'Se canceló su reserva' });
     expect(paso('clase_movida', c)).toEqual({ cancelada: false, texto: 'Pasó de las 7:00 PM a las 8:00 PM', con: 'con Mary Tere' });
     expect(paso('espera_movida', { ...c, movidaDe: null })).toEqual({ cancelada: false, texto: 'Quedó a las 8:00 PM', con: 'con Mary Tere' });
@@ -70,9 +70,22 @@ describe('«no se ha enterado»: qué pasó con su clase', () => {
   });
   it('el «·» viaja con lo que sigue: el renglón parte antes del punto, nunca después (bloque 9, dif. 9)', () => {
     for (const que of ['clase_cancelada', 'lugar_cambiado'] as const) {
-      const { texto } = loQuePaso(que, c);
-      expect(texto).toMatch(/ ·\u00a0con\u00a0Mary\u00a0Tere$/);
+      const { ademas } = loQuePaso(que, c);
+      expect(ademas).toBe(' ·\u00a0con\u00a0Mary\u00a0Tere');
     }
+  });
+  it('« · con Mary Tere» va aparte: si no cabe en el renglón se quita, en vez de salirse del boleto (DESIGN_RULES §6)', () => {
+    const paso = loQuePaso('clase_cancelada', c);
+    expect(conLoQueCabe(paso, true)).toBe('Se canceló ·\u00a0con\u00a0Mary\u00a0Tere');
+    expect(conLoQueCabe(paso, false)).toBe('Se canceló');
+    expect(conLoQueCabe(loQuePaso('reserva_cancelada', c), true)).toBe('Se canceló su reserva');
+    expect(conLoQueCabe(loQuePaso('clase_cancelada', { ...c, coach: null }), true)).toBe('Se canceló');
+  });
+  it('cabe si lo que va junto mide lo mismo o menos que el renglón; con algo de más, se quita', () => {
+    expect(cabeEnElRenglon(126, 128)).toBe(true);
+    expect(cabeEnElRenglon(128, 128)).toBe(true);
+    expect(cabeEnElRenglon(128.6, 128)).toBe(false);
+    expect(cabeEnElRenglon(157, 128)).toBe(false);
   });
   it('sin coach, solo lo que pasó', () => {
     expect(loQuePaso('clase_cancelada', { ...c, coach: null }).texto).toBe('Se canceló');

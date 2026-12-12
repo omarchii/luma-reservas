@@ -75,15 +75,17 @@ export const noSupimos = (nombre: string) => `No supimos si se guardó lo de ${n
 
 /**
  * Lo que pasó con su clase, en su boleto. `cancelada`: la hora va tachada (para ella esa clase ya no es). Con quién va en el
- * mismo renglón tras « · » cuando se canceló o cambió su lugar; si cambió la hora, `con` va debajo. El «·» viaja con lo que
- * sigue: « · con Mary Tere» no se parte, y si el renglón no cabe se corta antes del punto (bloque 9, diferencia 9; js:220 y 223).
+ * mismo renglón tras « · » cuando se canceló o cambió su lugar (`ademas`, aparte); si cambió la hora, `con` va debajo. El «·»
+ * viaja con lo que sigue: « · con Mary Tere» no se parte, y si el renglón no cabe se corta antes del punto (bloque 9,
+ * diferencia 9; js:220 y 223). Si ni en un renglón para él solo cabe (320 con la letra «Más grande»), se quita
+ * (`conLoQueCabe`): la coach ya sale en el boleto.
  */
-export function loQuePaso(que: NoSeEntero['que'], c: Pick<NoSeEntero['clase'], 'time' | 'movidaDe' | 'coach'>): { cancelada: boolean; texto: string; con?: string } {
+export function loQuePaso(que: NoSeEntero['que'], c: Pick<NoSeEntero['clase'], 'time' | 'movidaDe' | 'coach'>): { cancelada: boolean; texto: string; ademas?: string; con?: string } {
   const con = c.coach ? `con ${c.coach.short}` : undefined;
-  const ademas = con ? ` ·\u00a0${con.replaceAll(' ', '\u00a0')}` : '';
+  const ademas = con ? { ademas: ` ·\u00a0${con.replaceAll(' ', '\u00a0')}` } : {};
   switch (que) {
     case 'clase_cancelada':
-      return { cancelada: true, texto: `Se canceló${ademas}` };
+      return { cancelada: true, texto: 'Se canceló', ...ademas };
     case 'reserva_cancelada':
       // Sin «con …»: con la letra «Más grande» eran tres renglones y los botones quedaban en la orilla. La coach ya sale en el boleto.
       return { cancelada: true, texto: 'Se canceló su reserva' };
@@ -94,9 +96,15 @@ export function loQuePaso(que: NoSeEntero['que'], c: Pick<NoSeEntero['clase'], '
     case 'coach_cambiada':
       return { cancelada: false, texto: c.coach ? `Ahora la da ${c.coach.short}` : 'Cambió de coach' };
     case 'lugar_cambiado':
-      return { cancelada: false, texto: `Cambió su lugar${ademas}` };
+      return { cancelada: false, texto: 'Cambió su lugar', ...ademas };
   }
 }
+
+/** El renglón con « · con Mary Tere» si cabe; si no, solo lo que pasó (DESIGN_RULES §6: se quita antes que salirse). */
+export const conLoQueCabe = (p: { texto: string; ademas?: string }, cabe: boolean) => (p.ademas && cabe ? `${p.texto}${p.ademas}` : p.texto);
+
+/** `mide`: « · con Mary Tere» sin partir; `renglon`: lo ancho que tiene el texto. En píxeles de CSS, con decimales. */
+export const cabeEnElRenglon = (mide: number, renglon: number) => mide <= renglon;
 
 /** «Ya se enteró» y no llegó respuesta (bloque 9, js:228). Si el servidor dice por qué, va lo que dice. */
 export const NO_SE_GUARDO_SIN_RED = 'No se guardó. Revisa tu internet e intenta de nuevo.';
