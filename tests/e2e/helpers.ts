@@ -233,3 +233,85 @@ export function datosClases(): DatosClases {
 /** La dirección de Clases, como la arma el Inicio (`hrefDelDia`, `hrefDeClase`); las pruebas no importan de `src`. */
 export const enClases = (d: { dia?: string; clase?: string; semana?: string }) =>
   d.semana ? `/panel/clases?vista=semana&semana=${d.semana}` : `/panel/clases?dia=${d.dia}${d.clase ? `&clase=${d.clase}` : ''}`;
+
+/** Lo fijo de los datos de Alumnas (plan de Alumnas, tarea 5, paso 12): las siete de la lista, con los nombres del dibujo. */
+export const ALUMNAS_E2E = {
+  /** Nadie las cambia; con `q = busqueda` la lista trae solo a ellas (correo @listaprueba.mx). */
+  lista: {
+    busqueda: 'listaprueba',
+    soloMuestra: 'Tania Aguilar', sinClases: 'Natalia Burgos', vencenPronto: 'Daniela Uc', sinVenir: 'Lorena Zapata',
+    enPausa: 'Paola Rivero', nueva: 'Paula Méndez', sinSena: 'Valeria Chan',
+  },
+} as const;
+
+type FiltroE2E = 'todas' | 'sin_clases' | 'vencen_pronto' | 'sin_venir' | 'solo_muestra' | 'en_pausa' | 'nuevas';
+export type ClaveLista = 'soloMuestra' | 'sinClases' | 'vencenPronto' | 'sinVenir' | 'enPausa' | 'nueva' | 'sinSena';
+type ClaseA = { id: string; dia: string; hora: string; etiqueta: string };
+/** `nombre`: el que busca la prueba de su tarea (regla 7 del paso 12 de la tarea 5). */
+type Alumna = { id: string; nombre: string };
+/** Las de las hojas de la 10 a la 12: `nombre` es solo el nombre («Listo. A Renata…»). */
+type DeLaHoja = { studentId: string; nombre: string };
+/** Las de la 4 (`name` y `lastName`). No es `ParaVender` de la tarea 1 (`src/lib/equipo/para-vender.ts`): otro nombre para no confundirlas. */
+type AlumnaAVender = { id: string; name: string; lastName: string };
+/** Lo que cambia con la hora a la que se prepara la base: `tests/e2e/fixtures/alumnas.json`. Quién es cada una: la tabla del paso 12. */
+export type DatosDeAlumnas = {
+  hoy: string;
+  /** La 6. `cuentas`: con `q = ALUMNAS_E2E.lista.busqueda`, del servidor al preparar. `venceEn` y `sinVenir`: los días de sus señas. */
+  lista: { ids: Record<ClaveLista, string>; cuentas: Record<FiltroE2E, number>; venceEn: number; sinVenir: number };
+  /** La 4. */
+  vender: Record<'una' | 'dos' | 'cortesia' | 'precio' | 'doble' | 'carrera' | 'recepcion' | 'capturas' | 'muestraTomada' | 'muestraOtraCuenta', AlumnaAVender>;
+  /** La 9: el nombre de la cuenta que ya tomó la muestra y su celular a 10 dígitos. */
+  celularConMuestra: { nombre: string; celular: string };
+  /** La 7 (`nombre`: nombre y apellido). */
+  ficha: { completa: Alumna & { fila: string }; ilimitado: Alumna; sinNada: Alumna; dieciseis: Alumna };
+  /** La 8 (`nombre`: solo el nombre). */
+  secciones: {
+    historial: Alumna;
+    vacia: { id: string };
+    faltanDatos: Alumna;
+    datos: Alumna & { apellido: string; celular: string; correo: string; cumple: string; cuidar: string; llamarA: string };
+    conNota: Alumna & { correo: string; nota: string };
+    nota: Alumna & { correo: string; claseId: string };
+  };
+  /** La 9 y la 13 (`nombre`: nombre y apellido). */
+  conClases: Alumna & { email: string };
+  /** La 13 y la 14: nadie le vende. */
+  sinClases: Alumna;
+  /** La 10. */
+  devolver: DeLaHoja & { bookingId: string; quedan: number };
+  devolverVencido: DeLaHoja & { bookingId: string };
+  devolverVencidoGerencia: DeLaHoja & { bookingId: string };
+  devuelta: { studentId: string; bookingId: string };
+  /** La 11. */
+  ajustar: DeLaHoja & { packageId: string; quedan: number; claseReservada: string };
+  ilimitado: DeLaHoja & { packageId: string };
+  /** La 12. */
+  cambiar: DeLaHoja & { bookingId: string; lugar: number; otraHora: string };
+  cambiarLlena: { studentId: string; bookingId: string; otraHora: string };
+  cambiarPronto: { studentId: string; bookingId: string };
+  /** La 15, dentro de Clases (`nombre`: nombre y apellido). */
+  entradas: {
+    llego: ClaseA;
+    /** Las de las muestras de la 13 y la 14 (`?clase=`): solo se miran, ninguna prueba las reserva. */
+    muestraLlego: ClaseA;
+    muestraReservar: ClaseA;
+    sinClases: Alumna;
+    conClases: Alumna;
+    ganaLugar: Alumna;
+    venderYReservar: Alumna & { clase: ClaseA };
+    deUnaClase: Alumna & { bookingId: string; clase: ClaseA; otraHora: string };
+    /** La de unas 3 horas (llena, lugar 2): a menos de 6 horas no sale «Cambiarla»; la 15 le cancela y le vuelve a reservar. */
+    porEmpezar: Alumna & { clase: ClaseA };
+  };
+};
+
+/** Los datos de Alumnas de esta base (se leen al usarse: el archivo lo escribe la preparación). */
+export function datosAlumnas(): DatosDeAlumnas {
+  return JSON.parse(readFileSync('tests/e2e/fixtures/alumnas.json', 'utf8')) as DatosDeAlumnas;
+}
+
+/** La dirección de Alumnas como la arma `hrefAlumnas` (filtro, q, alumna); las pruebas no importan de `src`. */
+export function enAlumnas(d: { filtro?: string; q?: string; alumna?: string } = {}): string {
+  const p = [d.filtro && `filtro=${d.filtro}`, d.q && `q=${encodeURIComponent(d.q)}`, d.alumna && `alumna=${d.alumna}`].filter(Boolean);
+  return p.length > 0 ? `/panel/alumnas?${p.join('&')}` : '/panel/alumnas';
+}
