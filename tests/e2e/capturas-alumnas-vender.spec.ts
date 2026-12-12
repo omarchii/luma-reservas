@@ -19,6 +19,7 @@ async function foto(page: Page, info: TestInfo, nombre: string, hasta: (hoja: Lo
     const hoja = page.getByRole('dialog');
     await expect(hoja.getByRole('heading', { name: `Venderle un paquete a ${a.name}` })).toBeVisible();
     await hasta(hoja);
+    await page.mouse.move(0, 0); // sin el ratón encima de nada (el botón tocado saldría con su color al pasar)
     await sinReloj(page);
     await quieta(page);
     await fotoFija(page, `${SALIDA}/${ancho}/${nombre}.png`);
