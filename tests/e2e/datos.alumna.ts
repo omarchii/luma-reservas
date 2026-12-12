@@ -125,10 +125,28 @@ test('Mis datos con una alumna propia: sus datos, su correo y cerrar en todos mi
     const nuevo = correoDe(page, 'datos-nuevo');
     await page.getByRole('button', { name: 'Cambiar correo' }).click();
     const hoja = page.getByRole('dialog', { name: 'Tu correo nuevo' });
-    await expect(hoja.getByText(`Mientras, sigues entrando con ${antes}.`)).toBeVisible();
+    const compu = esComputadora(page);
+    // En celular y tableta (`i-cor-*` de la 4c), un renglón de apoyo y sin «Mientras…»; en la ventana de computadora, como el 2f.
+    const apoyo1 = compu ? 'Te mandamos un código a ese correo para confirmar que es tuyo.' : 'Te mandamos un código para confirmarlo.';
+    await expect(hoja.getByText(apoyo1)).toBeVisible();
+    if (!compu) {
+      // En celular el apoyo va en su renglón, a todo el ancho de la hoja (el del campo), bajo el título y la ✕, a 8 px.
+      const renglon = (await hoja.getByText(apoyo1).locator('..').boundingBox())!;
+      const campo = (await hoja.getByLabel('Tu correo nuevo').boundingBox())!;
+      const cerrar = (await hoja.getByRole('button', { name: 'Cerrar' }).boundingBox())!;
+      const titulo = (await hoja.getByRole('heading', { name: 'Tu correo nuevo' }).boundingBox())!;
+      expect([Math.round(renglon.x), Math.round(renglon.width)]).toEqual([Math.round(campo.x), Math.round(campo.width)]);
+      expect(Math.round(renglon.y - Math.max(cerrar.y + cerrar.height, titulo.y + titulo.height))).toBe(8);
+      // «Mis datos» y el título, juntos a la izquierda de la ✕.
+      expect(titulo.x + titulo.width).toBeLessThanOrEqual(cerrar.x);
+    }
+    if (compu) await expect(hoja.getByText(`Mientras, sigues entrando con ${antes}.`)).toBeVisible();
+    else await expect(hoja.getByText(`Mientras, sigues entrando con ${antes}.`)).toBeHidden();
     await hoja.getByLabel('Tu correo nuevo').fill(antes);
     await hoja.getByRole('button', { name: 'Enviarme un código' }).click();
     await expect(hoja.getByText('Ese ya es tu correo.')).toBeVisible();
+    // Con el error, el error va solo: el renglón de apoyo se va (en celular y tableta).
+    if (!compu) await expect(hoja.getByText(apoyo1)).toBeHidden();
     await hoja.getByLabel('Tu correo nuevo').fill('datos-nuevo@prueba');
     await hoja.getByRole('button', { name: 'Enviarme un código' }).click();
     await expect(hoja.getByText('A ese correo le falta algo. ¿Lo revisas?')).toBeVisible();
@@ -147,13 +165,25 @@ test('Mis datos con una alumna propia: sus datos, su correo y cerrar en todos mi
     await hoja.getByRole('button', { name: 'Enviarme un código' }).click();
 
     const codigo = page.getByRole('dialog', { name: 'Escribe tu código.' });
-    await expect(codigo.getByText(`Lo mandamos a ${nuevo}. Se confirma solo al sexto número.`)).toBeVisible();
+    // Celular y tableta: la misma pieza que Entrar, un renglón («Lo mandamos a …», o solo el correo si no cabe) y sin las tres
+    // notas. Computadora: como el 2f.
+    if (compu) {
+      await expect(codigo.getByText(`Lo mandamos a ${nuevo}. Se confirma solo al sexto número.`)).toBeVisible();
+      await expect(codigo.getByText(`Mientras, sigues entrando con ${antes}.`)).toBeVisible();
+      await expect(codigo.getByText('¿No te llega? Búscalo en Spam o en Promociones.')).toBeVisible();
+    } else {
+      await expect(codigo.locator('[data-correo-mandado]')).toBeVisible();
+      await expect(codigo.locator('[data-correo-mandado]')).toContainText(nuevo);
+      await expect(codigo.getByText(/Se confirma solo al sexto número/)).toBeHidden();
+      await expect(codigo.getByText(`Mientras, sigues entrando con ${antes}.`)).toBeHidden();
+      await expect(codigo.getByText('¿No te llega? Búscalo en Spam o en Promociones.')).toBeHidden();
+    }
     await expect(codigo.getByText(/^Reenviar en 0:\d\d$/)).toBeVisible();
-    await expect(codigo.getByText(`Mientras, sigues entrando con ${antes}.`)).toBeVisible();
-    await expect(codigo.getByText('¿No te llega? Búscalo en Spam o en Promociones.')).toBeVisible();
     await revisarAccesibilidad(page);
     await codigo.getByLabel('Tu código de 6 números').fill(String(CODIGO) === '111111' ? '222222' : '111111');
     await expect(codigo.getByText('Mmm, ese código no coincide. ¿Puedes revisarlo de nuevo?')).toBeVisible();
+    // Con el error, el error va solo (celular y tableta).
+    if (!compu) await expect(codigo.locator('[data-correo-mandado]')).toBeHidden();
     // Con el error, la cuenta atrás sigue y «Enviarme otro código» no aparece antes de tiempo.
     await expect(codigo.getByText(/^Reenviar en 0:\d\d$/)).toBeVisible();
     await expect(codigo.getByRole('button', { name: 'Enviarme otro código' })).toHaveCount(0);

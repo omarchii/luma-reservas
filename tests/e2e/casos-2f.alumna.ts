@@ -30,6 +30,28 @@ const borrada = (page: Page) => (esComputadora(page) ? 'Borramos tus datos de sa
 /** Cuánto se queda el aviso de «Listo» si nadie lo toca: `AVISO_DURA_MS` de src/components/alumna/aviso-listo.tsx. */
 const AVISO_DURA_MS = 6000;
 
+/**
+ * «Escribe tu código.» de «Tu correo nuevo»: en la ventana de computadora, «Lo mandamos a <correo>. Se confirma solo…» y
+ * «Mientras…», como el 2f; en celular y tableta (`i-cor-*` de la 4c), la pieza de Entrar: un renglón con «Lo mandamos a
+ * <correo>.» (o solo el correo, si no cabe) y sin las notas de abajo.
+ */
+async function mandadoA(page: Page, codigo: Locator, correo: string) {
+  if (esComputadora(page)) return expect(codigo.getByText(`Lo mandamos a ${correo}. Se confirma solo al sexto número.`)).toBeVisible();
+  const renglon = codigo.locator('[data-correo-mandado]');
+  await expect(renglon).toBeVisible();
+  await expect(renglon).toContainText(correo);
+}
+
+/** Pidió otro código: en computadora, «Te mandamos un código nuevo.» bajo las casillas; en celular y tableta, el renglón de arriba. */
+const otroMandado = (page: Page, codigo: Locator) =>
+  expect(codigo.getByText(esComputadora(page) ? 'Te mandamos un código nuevo.' : 'Te mandamos otro. Búscalo en Spam.')).toBeVisible();
+
+/** «Mientras, sigues entrando con <correo>.»: solo en la ventana de computadora (en celular y tableta se quitó, `i-cor-*`). */
+const mientras = (page: Page, hoja: Locator, correo: string) => {
+  const nota = hoja.getByText(`Mientras, sigues entrando con ${correo}.`);
+  return esComputadora(page) ? expect(nota).toBeVisible() : expect(nota).toBeHidden();
+};
+
 /** Otro aparato (otro navegador, sin la sesión del primero): entra con ese correo y espera a salir de Entrar. */
 async function otroAparato(browser: Browser, info: TestInfo, correo: string): Promise<Page> {
   const { viewport, baseURL, userAgent } = info.project.use;
@@ -127,7 +149,7 @@ test('cambiar el correo: si otra cuenta se queda con ese correo antes de confirm
   await expect(wa).toHaveAccessibleName('Escríbenos (se abre en WhatsApp)');
   // No es un código muerto: no hay que pedir otro, hay que escribir otro correo.
   await expect(codigo.getByLabel('Tu código de 6 números')).toBeEnabled();
-  await expect(codigo.getByText(`Mientras, sigues entrando con ${antes}.`)).toBeVisible();
+  await mientras(page, codigo, antes);
   await codigo.getByRole('button', { name: 'Escribir otro correo' }).click();
   await expect(hoja.getByLabel('Tu correo nuevo')).toHaveValue(nuevo);
   await page.keyboard.press('Escape');
@@ -181,7 +203,7 @@ test('cambiar el correo: el código agotado, pedir otro, su otro aparato y el to
   // autocompletar): es el mismo correo, en minúsculas, en lo que dice la hoja y en lo que se guarda.
   await pedirCambio(page, `  ${nuevo.toUpperCase()} `);
   const codigo = page.getByRole('dialog', { name: 'Escribe tu código.' });
-  await expect(codigo.getByText(`Lo mandamos a ${nuevo}. Se confirma solo al sexto número.`)).toBeVisible();
+  await mandadoA(page, codigo, nuevo);
   const casillas = codigo.getByLabel('Tu código de 6 números');
 
   await test.step('caso 16: tres códigos equivocados y, al cuarto intento, el código ya no sirve aunque sea el bueno', async () => {
@@ -203,7 +225,7 @@ test('cambiar el correo: el código agotado, pedir otro, su otro aparato y el to
 
   await test.step('caso 16: «Enviarme otro código» la saca del atasco y con el código nuevo cambia el correo', async () => {
     await codigo.getByRole('button', { name: 'Enviarme otro código' }).click();
-    await expect(codigo.getByText('Te mandamos un código nuevo.')).toBeVisible();
+    await otroMandado(page, codigo);
     await expect(casillas).toBeEnabled();
     await expect(casillas).toHaveValue('');
     await expect(codigo.getByText(/^Reenviar en 0:\d\d$/)).toBeVisible();
@@ -220,7 +242,8 @@ test('cambiar el correo: el código agotado, pedir otro, su otro aparato y el to
     await expect(tusDatos(otra).getByText(antes)).toHaveCount(0);
     // La hoja de cambiar correo de ese aparato ya parte del nuevo.
     await otra.getByRole('button', { name: 'Cambiar correo' }).click();
-    await expect(otra.getByRole('dialog').getByText(`Mientras, sigues entrando con ${nuevo}.`)).toBeVisible();
+    if (esComputadora(otra)) await expect(otra.getByRole('dialog').getByText(`Mientras, sigues entrando con ${nuevo}.`)).toBeVisible();
+    else await expect(otra.getByRole('dialog', { name: 'Tu correo nuevo' })).toBeVisible();
     await otra.close();
   });
 
@@ -264,7 +287,7 @@ test('con un correo largo, el aviso de «Listo», la hoja del código y Mis dato
     await pedirCambio(page, nuevo);
     const codigo = page.getByRole('dialog', { name: 'Escribe tu código.' });
     await expect(codigo).toBeVisible();
-    await expect(codigo.getByText(`Lo mandamos a ${nuevo}. Se confirma solo al sexto número.`)).toBeVisible();
+    await mandadoA(page, codigo, nuevo);
     // La hoja no se desplaza a los lados.
     expect.soft(await cabe(codigo), `la hoja con ${nuevo}`).toBeLessThanOrEqual(0);
     await codigo.getByLabel('Tu código de 6 números').fill(CODIGO);
@@ -281,15 +304,15 @@ test('con un correo largo, el aviso de «Listo», la hoja del código y Mis dato
     // Se va solo: el siguiente empieza sin aviso.
     await expect(aviso(page)).toHaveCount(0, { timeout: AVISO_DURA_MS + 2000 });
   }
-  // «Mientras, sigues entrando con <el largo>.», en los dos pasos de la hoja.
+  // «Mientras, sigues entrando con <el largo>.», en los dos pasos de la hoja (solo en computadora: en celular y tableta se quitó).
   const largo = largos[1];
   await page.getByRole('button', { name: 'Cambiar correo' }).click();
   const hoja = page.getByRole('dialog', { name: 'Tu correo nuevo' });
-  await expect(hoja.getByText(`Mientras, sigues entrando con ${largo}.`)).toBeVisible();
+  await mientras(page, hoja, largo);
   expect.soft(await cabe(hoja), 'la hoja del correo nuevo').toBeLessThanOrEqual(0);
   await pedirCambio(page, correoDe(page, 'casos-largo-otro'));
   const codigo = page.getByRole('dialog', { name: 'Escribe tu código.' });
-  await expect(codigo.getByText(`Mientras, sigues entrando con ${largo}.`)).toBeVisible();
+  await mientras(page, codigo, largo);
   expect.soft(await cabe(codigo), 'la hoja del código con «Mientras…»').toBeLessThanOrEqual(0);
   // Y la página no quedó más ancha que la pantalla.
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
@@ -324,8 +347,9 @@ test('un correo normal se queda entero, en un solo renglón, en la hoja del cód
   for (const correo of ['sofia.martinez@gmail.com', 'valeria.hernandez@icloud.com', 'karla.rdz@yahoo.com.mx'].map(comun)) {
     await pedirCambio(page, correo);
     const codigo = page.getByRole('dialog', { name: 'Escribe tu código.' });
-    await expect(codigo.getByText(`Lo mandamos a ${correo}. Se confirma solo al sexto número.`)).toBeVisible();
-    expect.soft(await renglones(codigo.getByText(correo, { exact: true })), `«Lo mandamos a…» con ${correo}`).toBe(1);
+    await mandadoA(page, codigo, correo);
+    const enCodigo = esComputadora(page) ? codigo.getByText(correo, { exact: true }) : codigo.locator('[data-correo-mandado]');
+    expect.soft(await renglones(enCodigo), `«Lo mandamos a…» con ${correo}`).toBe(1);
     await codigo.getByLabel('Tu código de 6 números').fill(CODIGO);
     // En computadora el aviso lleva el correo, en un renglón. En celular y tableta ya no lo lleva (`h-av-cor-*` de la 4c).
     if (esComputadora(page)) {
@@ -341,11 +365,11 @@ test('un correo normal se queda entero, en un solo renglón, en la hoja del cód
     // arroba (mas-2f.css), nunca a la mitad.
     const enDatos = await lineas(tusDatos(page).getByText(correo, { exact: true }));
     expect.soft(enDatos.length === 1 || (enDatos.length === 2 && enDatos[1].startsWith('@')), `Mis datos con ${correo}: ${enDatos.join(' | ')}`).toBe(true);
-    // «Mientras, sigues entrando con…», ya con este correo.
+    // «Mientras, sigues entrando con…», ya con este correo (solo en computadora).
     await page.getByRole('button', { name: 'Cambiar correo' }).click();
     const hoja = page.getByRole('dialog', { name: 'Tu correo nuevo' });
-    await expect(hoja.getByText(`Mientras, sigues entrando con ${correo}.`)).toBeVisible();
-    expect.soft(await renglones(hoja.getByText(correo, { exact: true })), `«Mientras…» con ${correo}`).toBe(1);
+    await mientras(page, hoja, correo);
+    if (esComputadora(page)) expect.soft(await renglones(hoja.getByText(correo, { exact: true })), `«Mientras…» con ${correo}`).toBe(1);
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toHaveCount(0);
   }
@@ -368,7 +392,7 @@ test('con el código agotado, al pedir otro el foco vuelve a las casillas', asyn
   await casillas.fill(CODIGO);
   await expect(codigo.getByRole('alert').filter({ hasText: YA_NO_SIRVE })).toBeVisible();
   await codigo.getByRole('button', { name: 'Enviarme otro código' }).click();
-  await expect(codigo.getByText('Te mandamos un código nuevo.')).toBeVisible();
+  await otroMandado(page, codigo);
   await expect(casillas).toBeEnabled();
   await expect(casillas).toBeFocused();
   // Y se queda ahí: la hoja no lo reclama un instante después.
