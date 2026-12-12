@@ -162,11 +162,10 @@ function ErrorDeFicha() {
 
 /**
  * Foto o inicial, nombre, «Alumna desde …» y la seña (`cabF`; `.b2-ca.cen`, p2-linea.css:97-107; foto `.b1-avg`,
- * p1-linea.css:142). En la columna (p2:280-286): foto 52, nombre 26, aire 8 y 2. En la columna, en pantalla baja
- * (p2:297-302), el nombre a su lado; el alto es el de la ventana (media query), el ancho el del contenedor. El dibujo lo
- * pone con el rollo a 790 o menos, con la columna desde arriba; aquí la columna empieza unos 124 px más abajo (la barra de
- * arriba y «dónde estás»), así que va con la ventana de menos de 900 de alto (Fable 9, 2026-12-11): a 1280 × 800 el nombre
- * va a su lado (60 px menos) y a 1440 × 900 debajo, como el dibujo. Más arriba de la columna no hay nada que quitar aquí.
+ * p1-linea.css:142). En la columna (p2:280-286): foto 52, nombre 26, aire 8 y 2. En la columna con menos de 790 de alto
+ * (p2:297-302), el nombre a su lado; el alto es el de la ventana (media query), el ancho el del contenedor. A 1280 × 800
+ * va debajo, como el dibujo; con la nota la ficha baja unos px por su cuenta (lo aceptó el usuario el 2026-12-12: la columna
+ * empieza unos 124 px más abajo que en el dibujo, por la barra de arriba y «dónde estás», y el armazón no se toca).
  */
 function Cabecera({ f, hoy, idNombre }: { f: Ficha; hoy: string; idNombre: string }) {
   const desde = alumnaDesde(f.alumna.memberSince, hoy, f.clasesTomadas);
@@ -175,12 +174,12 @@ function Cabecera({ f, hoy, idNombre }: { f: Ficha; hoy: string; idNombre: strin
   return (
     <header
       data-ficha="cabecera"
-      className="flex flex-col items-center gap-3 text-center @min-[56rem]:gap-2 lg:@min-[43rem]:gap-2 @min-[56rem]:[@media(max-height:899px)]:flex-row lg:@min-[43rem]:[@media(max-height:899px)]:flex-row @min-[56rem]:[@media(max-height:899px)]:gap-3.5 lg:@min-[43rem]:[@media(max-height:899px)]:gap-3.5 @min-[56rem]:[@media(max-height:899px)]:text-left lg:@min-[43rem]:[@media(max-height:899px)]:text-left"
+      className="flex flex-col items-center gap-3 text-center @min-[56rem]:gap-2 lg:@min-[43rem]:gap-2 @min-[56rem]:[@media(max-height:789px)]:flex-row lg:@min-[43rem]:[@media(max-height:789px)]:flex-row @min-[56rem]:[@media(max-height:789px)]:gap-3.5 lg:@min-[43rem]:[@media(max-height:789px)]:gap-3.5 @min-[56rem]:[@media(max-height:789px)]:text-left lg:@min-[43rem]:[@media(max-height:789px)]:text-left"
     >
       <span data-ficha="foto" className="shrink-0">
         <Avatar name={nombreDe(f)} src={f.alumna.image} className="size-16 text-[1.5rem] @min-[56rem]:size-[3.25rem] lg:@min-[43rem]:size-[3.25rem] @min-[56rem]:text-[1.25rem] lg:@min-[43rem]:text-[1.25rem]" />
       </span>
-      <div className="flex min-w-0 flex-col items-center gap-1 @min-[56rem]:gap-0.5 lg:@min-[43rem]:gap-0.5 @min-[56rem]:[@media(max-height:899px)]:items-start lg:@min-[43rem]:[@media(max-height:899px)]:items-start">
+      <div className="flex min-w-0 flex-col items-center gap-1 @min-[56rem]:gap-0.5 lg:@min-[43rem]:gap-0.5 @min-[56rem]:[@media(max-height:789px)]:items-start lg:@min-[43rem]:[@media(max-height:789px)]:items-start">
         <h2 id={idNombre} className="font-heading text-[1.75rem] leading-[1.1] font-normal tracking-[-0.02em] @min-[56rem]:text-[1.625rem] lg:@min-[43rem]:text-[1.625rem]">
           {nombreDe(f)}
         </h2>

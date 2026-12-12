@@ -68,7 +68,7 @@ export function AlumnasVista({ direccion, permisos: lista_, lista, ficha }: Alum
   // En computadora la columna cabe desde 43rem de contenido (`corte="bajo"`): a 1024 con el menú abierto (712 px) la lista se
   // angosta a nombre y seña y la ficha queda al lado, como el dibujo (`d-con`, libre-d.css:52; p2-linea.css:227-237; decidido
   // por el usuario el 2026-12-11). En el armazón del celular (tableta), la de siempre (56rem): ahí la ficha sigue tomando el
-  // lugar de la lista. Antes de saber el ancho (servidor e hidratación), la de siempre.
+  // lugar de la lista. Antes de saber el ancho (servidor e hidratación), el de computadora: su HTML ya trae el corte final.
   const escritorio = useDesktop();
   // Contrato de A5: la ficha vive en la dirección. De dónde vino (`OrigenDeFicha`) decide qué hace cerrarla
   // (`alCerrarLaFicha`): abierta desde la lista en esta visita (push), `back()`; llegada con la ficha en la dirección (el
@@ -106,7 +106,7 @@ export function AlumnasVista({ direccion, permisos: lista_, lista, ficha }: Alum
       <ConLado
         ladoLabel="La ficha"
         enAngosto="sola"
-        corte={escritorio ? 'bajo' : 'ancho'}
+        corte={escritorio === false ? 'ancho' : 'bajo'}
         lado={
           ficha ? (
             // Fija (la pega `ConLado`) y nunca más alta que la ventana: una ficha alta baja por su cuenta, sin barra a la vista

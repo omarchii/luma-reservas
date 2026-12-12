@@ -126,37 +126,42 @@ test.describe('Gerencia', () => {
     await expect(seccion(page, 'Sus datos')).toHaveAttribute('aria-expanded', 'true'); // si se hubiera vuelto forma, nacería cerrada
   });
 
-  test('computadora: cabe en 1280 × 800 con las secciones cerradas y el lugar de la nota; con menos de 900 de alto el nombre va junto a la foto', async ({ page }, info) => {
+  test('computadora: cerrada y sin nota cabe en 1280 × 800 con el nombre debajo de la foto; con menos de 790 de alto, a su lado; nada se corta ni se encima', async ({ page }, info) => {
     soloPc(info);
     const { completa } = datosAlumnas().ficha;
     const { vencenPronto } = datosAlumnas().lista.ids;
     const cab = ficha(page).locator('[data-ficha="cabecera"]');
     const fotoYNombre = async () => [(await cab.locator('[data-ficha="foto"]').boundingBox())!, (await cab.getByRole('heading').boundingBox())!];
     /**
-     * La nota la pinta la tarea 8: aquí se deja su lugar, medido con el CSS del dibujo (`.pc .d-de2>.d-tj.b2-no`,
-     * p2-linea.css:291-294): 14 + 18 de «Nota del equipo» + 4 + un renglón de 15/1.35 + 14 = 70, y 10 entre piezas. Con
-     * 280 letras van dos renglones (90): lo mide la 8.
+     * Las piezas de la ficha (cabecera, paquete, acciones, secciones y, con la tarea 8, la nota) una debajo de otra, sin
+     * encimarse ni salirse de la columna; y la última se alcanza bajando la columna (con la nota, la ficha baja unos px a
+     * 1280 × 800: lo aceptó el usuario el 2026-12-12).
      */
-    const NOTA = 10 + 70;
-    // Daniela, como la Sofía del dibujo: con seña y dos renglones de círculos (12 clases), sin nada en fila.
+    const sinCortesNiEncimas = async () => {
+      expect(await columna(page).evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+      const cajas = await ficha(page).locator(':scope > div > *').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).filter((r) => r.height > 0).map((r) => [r.top, r.bottom]));
+      for (let i = 1; i < cajas.length; i++) expect(cajas[i][0]).toBeGreaterThanOrEqual(cajas[i - 1][1] - 0.5);
+      const alto = page.viewportSize()!.height;
+      await columna(page).locator('[data-columna="ficha"]').evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
+      await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight }));
+      const ultima = await ficha(page).locator(':scope > div > *').last().boundingBox();
+      expect(ultima!.y + ultima!.height).toBeLessThanOrEqual(alto + 1);
+    };
     await page.setViewportSize({ width: 1280, height: 800 });
-    await visit(page, enAlumnas({ alumna: vencenPronto }));
-    const [f1, n1] = await fotoYNombre();
-    expect(n1.x).toBeGreaterThan(f1.x + f1.width - 1); // a 800: el nombre a su lado (pantalla baja)
-    const datos = await ficha(page).locator('[data-seccion="datos"]').boundingBox();
-    expect(datos!.y + datos!.height + NOTA).toBeLessThanOrEqual(800);
-    // Sofía trae además «Después sigue…» (dos renglones): hasta «Sus datos» sí cabe.
+    // Sofía, con «Después sigue…» (dos renglones), y Daniela, con seña y dos renglones de círculos: sin nota, caben enteras.
+    for (const id of [completa.id, vencenPronto]) {
+      await visit(page, enAlumnas({ alumna: id }));
+      const [f1, n1] = await fotoYNombre();
+      expect(n1.y).toBeGreaterThan(f1.y + f1.height - 1); // a 800: el nombre debajo de la foto, como el dibujo
+      const datos = await ficha(page).locator('[data-seccion="datos"]').boundingBox();
+      expect(datos!.y + datos!.height).toBeLessThanOrEqual(800);
+      await sinCortesNiEncimas();
+    }
+    await page.setViewportSize({ width: 1280, height: 760 });
     await visit(page, enAlumnas({ alumna: completa.id }));
-    const datos2 = await ficha(page).locator('[data-seccion="datos"]').boundingBox();
-    expect(datos2!.y + datos2!.height).toBeLessThanOrEqual(800);
-    expect(await columna(page).evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1); // no tiene que bajar por su cuenta
-    // A 1440 × 900 (como el dibujo de 1440), el nombre debajo de la foto, y también cabe con el lugar de la nota.
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await visit(page, enAlumnas({ alumna: vencenPronto }));
     const [f2, n2] = await fotoYNombre();
-    expect(n2.y).toBeGreaterThan(f2.y + f2.height - 1);
-    const datos3 = await ficha(page).locator('[data-seccion="datos"]').boundingBox();
-    expect(datos3!.y + datos3!.height + NOTA).toBeLessThanOrEqual(900);
+    expect(n2.x).toBeGreaterThan(f2.x + f2.width - 1); // a 760: a su lado
+    await sinCortesNiEncimas();
   });
 
   test('computadora: a 1024 con el menú abierto, la lista angosta y la ficha al lado; sin lugar para dos (letra «Más grande»), la ficha sola con sus medidas de siempre', async ({ page }, info) => {
