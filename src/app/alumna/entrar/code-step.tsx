@@ -1,13 +1,13 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AButton } from '@/components/alumna/button';
 import { ASinInternet } from '@/components/alumna/button-error';
 import { ACodeError, ACodeInput, BLOQUE_CODIGO, LIGAS_CODIGO } from '@/components/alumna/code-input';
 import { ASheetHeader } from '@/components/alumna/sheet';
 import { ATextLink } from '@/components/alumna/text-link';
 import { alumnaAuthClient } from '@/lib/alumna-auth-client';
-import { authMessage, CODE_NOT_ARRIVED, type AuthError } from '@/lib/alumna/auth-messages';
+import { authMessage, type AuthError } from '@/lib/alumna/auth-messages';
 import { cn } from '@/lib/utils';
 
 /** Cuánto espera para poder pedir otro código. */
@@ -20,6 +20,41 @@ type Props = {
   /** El código era el bueno y ya hay sesión. */
   onEntered: () => Promise<void>;
 };
+
+/** El lienzo con que se mide la frase (uno para todas las veces). */
+let lienzo: HTMLCanvasElement | null = null;
+
+/**
+ * «Lo mandamos a <correo>.» en un renglón. Si no cabe, solo el correo, entero; si ni así cabe, cortado al final con «…»
+ * (`h-360-cod-*` de la 4c). Se mide la frase con la letra que de verdad pinta el aparato (la de su renglón, en un lienzo),
+ * no con anchos fijos, cada vez que cambia el ancho y cuando llega la letra de la marca.
+ */
+function CorreoMandado({ email }: { email: string }) {
+  const caja = useRef<HTMLSpanElement>(null);
+  const [solo, setSolo] = useState(false);
+  const frase = `Lo mandamos a ${email}.`;
+  useLayoutEffect(() => {
+    const medir = () => {
+      const el = caja.current;
+      const ctx = el ? (lienzo ??= document.createElement('canvas')).getContext('2d') : null;
+      if (!el || !ctx) return;
+      const cs = getComputedStyle(el);
+      ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+      ctx.letterSpacing = cs.letterSpacing === 'normal' ? '0px' : cs.letterSpacing;
+      setSolo(ctx.measureText(frase).width > el.getBoundingClientRect().width + 0.5);
+    };
+    medir();
+    const ro = new ResizeObserver(medir);
+    if (caja.current) ro.observe(caja.current);
+    document.fonts?.ready.then(medir).catch(() => {});
+    return () => ro.disconnect();
+  }, [frase]);
+  return (
+    <span ref={caja} data-correo-mandado={solo ? 'solo' : 'frase'} className="block min-w-0 truncate">
+      {solo ? email : frase}
+    </span>
+  );
+}
 
 /**
  * Escribe tu código (renglón 3 de computadora). Al sexto número entra sola, sin botón. Si el código no es, las
@@ -128,22 +163,13 @@ export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
 
   return (
     <>
-      {/* En celular (`e-hoj-cod-390` de la 4c) un solo renglón de apoyo, a todo el ancho: a quién se mandó o, al pedir otro,
-          que lo busque en Spam; con un error, el error va solo. En tableta y computadora, como siempre. */}
+      {/* Un solo renglón de apoyo en todos los anchos (`e-hoj-cod-390`, `h-tab-cod-768` y `h-cod-1280` de la 4c): a quién se
+          mandó o, al pedir otro, que lo busque en Spam; con un error, el error va solo. En celular, a todo el ancho. */}
       <ASheetHeader
         title="Escribe tu código."
         leadAncho
-        leadClassName={error ? 'max-[600px]:hidden' : undefined}
-        lead={
-          sentAgain ? (
-            <>
-              <span className="min-[600px]:hidden">Te mandamos otro. Búscalo también en Spam.</span>
-              <span className="max-[600px]:hidden">{`Lo mandamos a ${email}.`}</span>
-            </>
-          ) : (
-            `Lo mandamos a ${email}.`
-          )
-        }
+        leadClassName={error ? 'hidden' : undefined}
+        lead={sentAgain ? 'Te mandamos otro. Búscalo también en Spam.' : <CorreoMandado email={email} />}
       />
       <div className="flex flex-col gap-3">
         <div className={BLOQUE_CODIGO}>
@@ -155,8 +181,8 @@ export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
           </ACodeError>
         ) : null}
       </div>
-      {/* «Te mandamos un código nuevo.»: en celular ya lo dice el renglón de arriba; aquí solo lo oye el lector de pantalla. */}
-      <p role="status" className={cn('text-center text-sm text-(--a-txt2) empty:hidden', !busy && sentAgain && 'max-[600px]:sr-only')}>
+      {/* «Te mandamos un código nuevo.»: ya lo dice el renglón de arriba; aquí solo lo oye el lector de pantalla. */}
+      <p role="status" className={cn('text-center text-sm text-(--a-txt2) empty:hidden', !busy && sentAgain && 'sr-only')}>
         {busy ? 'Entrando…' : sentAgain ? 'Te mandamos un código nuevo.' : ''}
       </p>
       {dead ? (
@@ -188,8 +214,7 @@ export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
           {resendFailed ? <ASinInternet id="reenvio-falla" /> : null}
         </div>
       )}
-      {/* En celular lo de Spam sale hasta que pide otro código, en el renglón de arriba. */}
-      {dead ? null : <p className="text-center text-sm leading-normal text-(--a-txt2) max-[600px]:hidden">{CODE_NOT_ARRIVED}</p>}
+      {/* Lo de Spam sale hasta que pide otro código, en el renglón de arriba (en todos los anchos desde la 4c, `h-cod-*`). */}
       {/* A3 del C8: al terminar «Reenviar en 0:…» la liga aparece sola; el lector lo dice una vez. Siempre en la página
           (vacío mientras corre la espera) para que el cambio se anuncie; escondido, no cambia cómo se ve. */}
       <p role="status" className="sr-only">
