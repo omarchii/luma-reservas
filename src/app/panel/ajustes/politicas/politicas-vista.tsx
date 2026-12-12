@@ -200,8 +200,9 @@ function Renglon({
 }) {
   if (r.tipo === 'interruptor') {
     return (
-      <div className="border-t border-line">
-        <div className={cn(RENGLON, 'border-t-0')}>
+      // La línea fina va en el renglón (64 con ella, `.b3-r`, p3-linea.css:44-45), no en lo que lo envuelve.
+      <div>
+        <div className={RENGLON}>
           <span className="min-w-0 flex-1 text-base leading-[1.3] font-medium">{r.titulo}</span>
           {/* b3-sw (p3-linea.css:57-62, de la 3d 4.5). Recepción lo ve apagado. */}
           <Switch checked={enCamino ?? r.valor} onCheckedChange={(v) => onAlternar(r, v)} disabled={!puede} aria-label={r.titulo} />
