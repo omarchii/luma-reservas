@@ -123,18 +123,18 @@ export function VerMovimientos({ resumen, grupos, volver = '/paquetes' }: { resu
   const cerrar = () => router.replace(volver, { scroll: false });
   return (
     <ASheet open onClose={cerrar} size="lg">
-      {/* En celular la hoja no pasa de 85 %: la cabeza (etiqueta, título, ✕ y resumen) se queda arriba con el fondo de la
-          hoja y la lista rueda por debajo (`.ge-hoj-mov` de la 4c: 12 px arriba y abajo, de orilla a orilla). */}
-      <ASheetHeader
-        compact
-        step={<p className={ET}>Tu paquete</p>}
-        title="Tus movimientos."
-        lead={resumen}
-        className="max-[600px]:sticky max-[600px]:-top-3 max-[600px]:z-10 max-[600px]:-mx-5 max-[600px]:-mt-3 max-[600px]:bg-background max-[600px]:px-5 max-[600px]:py-3"
-      />
-      {grupos.map((g) => (
-        <Grupo key={g.id} g={g} />
-      ))}
+      {/* En celular la hoja no pasa de 85 % (`.ge-hoj-mov` de la 4c): la cabeza (la manija, la etiqueta, el título, la ✕ y el
+          resumen) se queda donde está y solo rueda la lista, que se esconde 12 px bajo el resumen y llega a las orillas de la
+          hoja. Si rodara la hoja entera, la manija se iría con la lista y ya no se podría bajar deslizando. */}
+      <ASheetHeader compact step={<p className={ET}>Tu paquete</p>} title="Tus movimientos." lead={resumen} className="max-[600px]:pb-3" />
+      <div
+        data-rueda
+        className="flex flex-col gap-4 max-[600px]:-mx-5 max-[600px]:-mt-4 max-[600px]:-mb-[calc(env(safe-area-inset-bottom)+24px)] max-[600px]:min-h-0 max-[600px]:overflow-y-auto max-[600px]:overscroll-contain max-[600px]:px-5 max-[600px]:pt-4 max-[600px]:pb-[calc(env(safe-area-inset-bottom)+24px)] max-[600px]:[scrollbar-width:none]"
+      >
+        {grupos.map((g) => (
+          <Grupo key={g.id} g={g} />
+        ))}
+      </div>
     </ASheet>
   );
 }
