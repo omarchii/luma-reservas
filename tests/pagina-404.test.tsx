@@ -44,6 +44,12 @@ describe('la página que no existe', () => {
     expect(html).not.toContain('Ir al inicio');
   });
 
+  it('en tableta, solo la de la alumna va en la columna de tableta (e-404-768); la del panel queda como estaba', async () => {
+    const tableta = 'min-[600px]:max-lg:max-w-none';
+    expect(renderToStaticMarkup(<NotFoundAlumna />)).toContain(tableta);
+    expect(await raiz()).not.toContain(tableta);
+  });
+
   it('por la del panel (o sin dirección), el equipo va al inicio, sin Escríbenos', async () => {
     for (const host of ['panel.lumapilates.mx', '']) {
       state.host = host;

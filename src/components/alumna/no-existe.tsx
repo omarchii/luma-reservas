@@ -8,7 +8,7 @@ import { PaginaNoExiste } from '@/components/pagina-no-existe';
  */
 export function NoExisteAlumna() {
   return (
-    <PaginaNoExiste ir="Ir al horario">
+    <PaginaNoExiste ir="Ir al horario" tableta>
       {/* `<a>` y no `<Link>`: /escribenos es una ruta que manda a otro lado, no una página que se pueda adelantar. */}
       <a href="/escribenos" className={aTextLink}>
         <span>Escríbenos</span>

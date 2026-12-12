@@ -2,19 +2,22 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { aButton } from '@/components/alumna/button';
 import { Marca } from '@/components/alumna/marca';
+import { cn } from '@/lib/utils';
 
 /**
  * «Uy, aquí no hay nada.» (D-60): la misma forma para la app de las alumnas y para el panel. «LÜMA» arriba y, al centro,
  * la foto del estudio, el texto y el botón a la entrada de ese lado (`ir`); debajo del botón, lo que sume cada uno.
+ * `tableta`: de 600 a 1023, la columna de tableta del dibujo (`.tel.tab`, 560 con 20 por lado): el texto cabe en un
+ * renglón (`e-404-768`). Solo la alumna tiene ese dibujo; el panel sigue con su columna de 384.
  */
-export function PaginaNoExiste({ ir, children }: { ir: string; children?: ReactNode }) {
+export function PaginaNoExiste({ ir, tableta = false, children }: { ir: string; tableta?: boolean; children?: ReactNode }) {
   return (
     <div className="flex min-h-dvh flex-col">
       {/* `.cab` del dibujo: 72 de alto en celular y 80 en computadora, con la marca en la columna de 1120. */}
       <header className="flex min-h-[calc(env(safe-area-inset-top)+72px)] items-center px-5 pt-[env(safe-area-inset-top)] lg:min-h-20 lg:px-[max(40px,calc((100%-1120px)/2))]">
         <Marca />
       </header>
-      <main className="mx-auto flex w-full max-w-sm flex-1 flex-col items-center justify-center gap-6 px-5 pt-2 pb-[72px] text-center lg:max-w-[440px] lg:px-0 lg:pt-6">
+      <main className={cn('mx-auto flex w-full max-w-sm flex-1 flex-col items-center justify-center gap-6 px-5 pt-2 pb-[72px] text-center lg:max-w-[440px] lg:px-0 lg:pt-6', tableta && 'min-[600px]:max-lg:max-w-none')}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/reservas/estudio-arcos.webp" alt="El salón del estudio, con sus espejos de arco" className="aspect-[4/3] w-full max-w-[300px] rounded-[999px_999px_24px_24px] object-cover" />
         <div className="flex flex-col items-center gap-3">

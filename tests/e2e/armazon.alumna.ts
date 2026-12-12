@@ -103,3 +103,17 @@ test('la 404 con las medidas de su dibujo', async ({ page }) => {
   await expect(cabecera).toHaveText('LÜMA');
   expect((await cabecera.boundingBox())!.height).toBe(esComputadora(page) ? 80 : 72);
 });
+
+/** En tableta (600 a 1023) la 404 de la alumna va en la columna de tableta (`.tel.tab`: 560 con 20 por lado): el texto, en un renglón (`e-404-768`). */
+test('la 404 en tableta: el texto en un renglón', async ({ page }) => {
+  test.skip(esComputadora(page), 'Un solo ancho de tableta basta');
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.goto('/esta-pagina-no-existe');
+  const apoyo = page.getByText('Puede que la liga esté incompleta o que la página ya no exista.');
+  await expect(apoyo).toBeVisible();
+  expect((await apoyo.boundingBox())!.height, 'un solo renglón de 29.25').toBeCloseTo(29.25, 0);
+  // El título, el texto y el botón al centro de la pantalla.
+  const centro = (c: { x: number; width: number }) => c.x + c.width / 2;
+  expect(Math.abs(centro((await apoyo.boundingBox())!) - 384)).toBeLessThan(1);
+  expect(Math.abs(centro((await page.getByRole('link', { name: 'Ir al horario' }).boundingBox())!) - 384)).toBeLessThan(1);
+});
