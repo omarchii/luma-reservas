@@ -50,6 +50,8 @@ test.describe('Mis datos, con Sofía', () => {
       const tarjeta = lista.locator('xpath=../..');
       const campo = (await lada.locator('..').boundingBox())!;
       const t = (await tarjeta.boundingBox())!;
+      // Con el tope, rueda la lista y el buscador no se aplasta: mide sus 44.
+      expect(Math.round((await buscador.locator('..').boundingBox())!.height), `a ${width}`).toBe(44);
       expect(Math.round(t.y - (campo.y + campo.height)), `a ${width}`).toBe(6);
       if (enLugar) {
         // Dentro de la hoja y a todo el ancho del campo; «Guardar» baja lo que mide la lista y nada queda tapado.
