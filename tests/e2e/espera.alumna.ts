@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
-import { ANCHOS, ESPERA_CEL, ESPERA_COMPU, OFERTA_CEL, OFERTA_COMPU, OFERTA_SIN, OFERTA_VENCE, abrirUnaClase, casos, esComputadora, letraGrande, revisarAccesibilidad, sesionYa, visit } from './alumna-helpers';
+import { ANCHOS, ESPERA_CEL, ESPERA_COMPU, OFERTA_CEL, OFERTA_COMPU, OFERTA_SIN, OFERTA_VENCE, abrirUnaClase, casos, diaConLugar, esComputadora, letraGrande, revisarAccesibilidad, sesionYa, visit } from './alumna-helpers';
 
 // La lista de espera del 2e-espera (tarea 13). Elena es la de la lista; Olga, la de sus lugares liberados (sus ofertas
 // salen al abrir la app y taparían a las demás). Los datos los prepara scripts/e2e-prepare.ts; cada acción que cambia la
@@ -445,7 +445,8 @@ for (const [proyecto, ancho] of ANCHOS) {
       test.skip(ancho !== 'cel', 'La barra que se esconde es del celular');
       await page.setViewportSize({ width: 390, height: 844 });
       await page.clock.install({ time: new Date() });
-      await visit(page, '/');
+      // En un día con clases que reservar, para que la página baje 200: de noche hoy puede traer solo lo que ya pasó.
+      await visit(page, `/?dia=${diaConLugar(0)}`);
       for (let i = 0; i < 2; i++) await ventana(page).getByRole('button', { name: 'Cerrar y decidir después' }).click();
       const aviso = flota(page);
       await expect(aviso).toBeVisible();

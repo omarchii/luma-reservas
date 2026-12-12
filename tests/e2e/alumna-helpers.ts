@@ -117,15 +117,25 @@ export const ANCHOS = [
  * tira trae un día con lugar menos (seis, con el domingo lleno). El botón se busca por su nombre, no por su lugar.
  */
 export async function elegirDia(page: Page, dia: number) {
+  const fecha = diaConLugar(dia);
+  const boton = page.getByRole('group', { name: 'Días' }).getByRole('button', { name: nombreDelDia(fecha, hoyEnCancun()) });
+  await boton.click();
+  await expect(boton).toHaveAttribute('aria-pressed', 'true');
+}
+
+/**
+ * La fecha del día `dia` de la tira (0 es el primero) contando solo los días con algo que reservar (ver `elegirDia`). Para
+ * abrir el horario ya en ese día (`?dia=`): de noche, si hoy trae una clase de las pruebas del panel (la que ya empezó,
+ * scripts/e2e-prepare.ts), el horario abre en hoy con «Las clases de la tarde ya pasaron.» y nada que reservar.
+ */
+export function diaConLugar(dia: number): string {
   const { diasConClase, diasSinLugar } = horarioDePrueba();
   const hoy = hoyEnCancun();
   const hasta = masDias(hoy, ABRE_DIAS);
   const conLugar = diasConClase.filter((d) => d >= hoy && d <= hasta && !diasSinLugar.includes(d));
   const fecha = conLugar[dia];
   if (!fecha) throw new Error(`La tira de ${hoy} a ${hasta} trae ${conLugar.length} días con lugar (${conLugar.join(', ')}): no hay día ${dia}.`);
-  const boton = page.getByRole('group', { name: 'Días' }).getByRole('button', { name: nombreDelDia(fecha, hoy) });
-  await boton.click();
-  await expect(boton).toHaveAttribute('aria-pressed', 'true');
+  return fecha;
 }
 
 /**
