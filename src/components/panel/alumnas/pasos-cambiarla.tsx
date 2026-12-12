@@ -1,0 +1,102 @@
+'use client';
+
+import { useState } from 'react';
+import { cambiarPorAlumnaAction } from '@/app/panel/clases/actions';
+import { PasosReservar, type CambioHecho } from '@/components/panel/hoja-reservar';
+import { avisarListo } from '@/components/panel/listo';
+import { addDays, studioDate } from '@/lib/booking/time';
+import type { ClaseEquipo } from '@/lib/equipo/dia';
+import type { CambiarlaProps, EntradasDeAlumnas } from '@/lib/panel/entradas-alumnas';
+import { textoCambio } from '@/lib/panel/reservar';
+import type { AlumnaElegida } from '@/lib/panel/ultimas-alumnas';
+import type { PermissionKey } from '@/lib/permissions/catalog';
+
+/*
+ * «Cambiarla de clase» (spec parte 1, sección 7; D-37; dibujo `cambiarP`, p2-linea.js:334-352). Va sobre `PasosReservar`
+ * con `cambiar` (A8): primero la clase y luego el lugar, con sus textos (los del bloque 2 y el «Listo» los pone A8, como la
+ * red caída al cambiarla, cambio aceptado 26). Aquí solo se suma el «Deshacer» del «Listo» (b1toast con «Deshacer»,
+ * p2-linea.js:339), que es volver a cambiarla a su clase y su lugar de antes (`alCambiar`), y a dónde lleva «No, dejarla
+ * donde está» (`alDejarla`). `PasosCambiarla` y `Cambiarla` van como `export function`: el ciclo hoja-reservar →
+ * entradas-alumnas → pasos-cambiarla → hoja-reservar solo funciona con funciones declaradas (marco).
+ *
+ * Apartado hasta que tenga dibujo aprobado (regla firme del usuario, 2026-12-11): el texto de después de «Deshacer»
+ * («Listo. Sofía regresó a las 9:00 AM, lugar 1.», propuesta del plan) y los dos errores propios de «Deshacer» («Su lugar de
+ * antes ya lo tomó alguien: ya no se puede deshacer.» y «Su clase de antes ya se llenó: ya no se puede deshacer.»). Mientras,
+ * dice lo de siempre de `showUndo` («Listo, quedó como estaba.» o el texto del servidor).
+ */
+
+/** Al cambiarla no se vende ni se da de alta: reservar no ofrece esas ramas aquí. Exportada para su prueba. */
+export const SIN_ENTRADAS: EntradasDeAlumnas = { suFicha: null, Cambiarla: null, VenderYReservar: null, AlumnaNueva: null, LlegoSinReserva: null };
+
+export type DeClase = { classId: string; localDate: string; time: string; reformerId: string | null };
+
+/** Siete días desde hoy (la semana de la alumna); si su clase es después, también ese día, para empezar en él. */
+export function diasParaCambiar(hoy: string, suDia: string): string[] {
+  const dias = Array.from({ length: 7 }, (_, i) => addDays(hoy, i));
+  return dias.includes(suDia) || suDia < hoy ? dias : [...dias, suDia];
+}
+
+/**
+ * «Deshacer»: la reserva nueva de vuelta a su clase y su lugar de antes. El servidor revisa todo otra vez (las horas, que
+ * el lugar siga libre, el tope). Si la red falla, la promesa se rechaza y A1 enseña el genérico.
+ */
+export function regresarla(p: { studentId: string; bookingId: string; deClase: DeClase }) {
+  return () => cambiarPorAlumnaAction({ studentId: p.studentId, bookingId: p.bookingId, toClassId: p.deClase.classId, reformerId: p.deClase.reformerId ?? undefined });
+}
+
+/** De dónde sale en Clases: la clase y el reformer de su reserva en la figura (`ReservaEquipo` no lo trae). */
+export function deClaseDe(clase: ClaseEquipo, reservaId: string): DeClase {
+  return {
+    classId: clase.id,
+    localDate: clase.localDate,
+    time: clase.time,
+    reformerId: clase.lugares.find((l) => l.reserva?.id === reservaId)?.reformer.id ?? null,
+  };
+}
+
+export type PasosCambiarlaProps = {
+  alumna: AlumnaElegida;
+  bookingId: string;
+  deClase: DeClase;
+  permisos: ReadonlySet<PermissionKey>;
+  /**
+   * «No, dejarla donde está» (A8 lo llama por `cambiar.alDejarla`): en Clases regresa a la hoja de la alumna; desde la
+   * ficha, cierra la hoja. Sin él, A8 cierra.
+   */
+  volver?: () => void;
+  cerrar: () => void;
+};
+
+export function PasosCambiarla({ alumna, bookingId, deClase, permisos, volver, cerrar }: PasosCambiarlaProps) {
+  const [dias] = useState(() => diasParaCambiar(studioDate(new Date()), deClase.localDate));
+  // El «Listo» de ida es el de A8 (`textoCambio`), con la reserva nueva que hace falta para «Deshacer» (D-37).
+  const alCambiar = (r: CambioHecho) => avisarListo(textoCambio(alumna.name, r.reformerNumber, r.time), regresarla({ studentId: alumna.id, bookingId: r.bookingId, deClase }));
+  return (
+    <PasosReservar
+      dia={deClase.localDate}
+      dias={dias}
+      alumna={alumna}
+      cambiar={{ bookingId, studentId: alumna.id, alCambiar, alDejarla: volver }}
+      permisos={permisos}
+      cerrar={cerrar}
+      entradas={SIN_ENTRADAS}
+    />
+  );
+}
+
+/**
+ * La entrada «Cambiarla» dentro de la hoja de la alumna en Clases (A6, A7). Solo sale con `reservas.alumnas` (A7,
+ * `accionesDeAlumna`); `CambiarlaProps` no trae los permisos de la persona y al cambiarla no hacen falta más (sin
+ * entradas de vender ni de alta): se le pasa ese solo. Se registra en `ENTRADAS_ALUMNAS` en la tarea 15.
+ */
+const PARA_CAMBIAR: ReadonlySet<PermissionKey> = new Set<PermissionKey>(['reservas.alumnas']);
+export function Cambiarla({ clase, reserva, volver, cerrar }: CambiarlaProps) {
+  // Se fija al montarse: si la clase se vuelve a leer detrás, su reserva vieja ya no está en ella y `deClaseDe` perdería el
+  // lugar de antes, el de «Deshacer».
+  const [fija] = useState(() => ({
+    alumna: { id: reserva.alumna.id, name: reserva.alumna.name, lastName: reserva.alumna.lastName },
+    bookingId: reserva.id,
+    deClase: deClaseDe(clase, reserva.id),
+  }));
+  return <PasosCambiarla {...fija} permisos={PARA_CAMBIAR} volver={volver} cerrar={cerrar} />;
+}
