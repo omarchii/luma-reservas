@@ -1,5 +1,6 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Locator, type Page, type TestInfo } from '@playwright/test';
 import { ALUMNA, ANCHOS, LINEA_ICONO, NUEVA_CEL, NUEVA_COMPU, NUNCA, abrirUnaClase, claseDeSofia, correoDe, elegirDia, escribirCodigo, esComputadora, iconoApp, pedirCodigo, revisarAccesibilidad, visit } from './alumna-helpers';
+import { IPHONE, IPHONE_18, IPHONE_27 } from './paginas-comun';
 
 /** Elegir lugar: la hoja en celular, la columna derecha («Tu reserva») en computadora. */
 const panel = (page: Page) => (esComputadora(page) ? page.getByRole('complementary', { name: 'Tu reserva' }) : page.getByRole('dialog'));
@@ -313,12 +314,89 @@ for (const [proyecto, ancho] of ANCHOS) {
   });
 }
 
+/** Un Safari de iPhone con una versión que no se conoce (19 a 25): los pasos de «desde otra app o sin saber la versión». */
+const IPHONE_SIN_VERSION = IPHONE_27.replace('Version/27.0', 'Version/22.0');
+
+/**
+ * «Pon LÜMA en tu inicio» en un iPhone (cuarta página de la 4c, grupo 9: `g-pon-390`, `g-pon-360`, `g-pon-768`). Sin ✕:
+ * «Entendido» es la salida (D-67) y siempre está a la vista; «En iPhone · N toques» es el único renglón de apoyo; el alto
+ * del dibujo con la ayuda cerrada y abierta; a 360 × 740 con la ayuda abierta llega al tope (85 %) y rueda por dentro; en
+ * tableta, ventana de 520 al centro. `url` es la de Reserva hecha, donde la tarjeta la abre.
+ */
+async function ponLumaEnIPhone(browser: Browser, info: TestInfo, url: string) {
+  const casos = [
+    { ua: IPHONE_27, toques: 4, cerrada: 570.1, abierta: { 360: 629, 390: 670.3, 768: 663.3 }, tableta: 563.1, primero: 'Toca el menú de la página' },
+    { ua: IPHONE, toques: 4, cerrada: 570.1, abierta: { 360: 629, 390: 670.3, 768: 663.3 }, tableta: 563.1, primero: 'Toca •••' },
+    { ua: IPHONE_SIN_VERSION, toques: 4, cerrada: 570.1, abierta: { 360: 629, 390: 670.3, 768: 663.3 }, tableta: 563.1, primero: 'Toca el menú de la página o •••' },
+    { ua: IPHONE_18, toques: 3, cerrada: 503.3, abierta: { 360: 626.3, 390: 603.5, 768: 596.5 }, tableta: 496.3, primero: 'Toca Compartir' },
+  ];
+  const ALTO = { 360: 740, 390: 844, 768: 1024 } as const;
+  for (const c of casos) {
+    const ip = await browser.newPage({
+      userAgent: c.ua,
+      viewport: { width: 360, height: 740 },
+      baseURL: info.project.use.baseURL,
+      isMobile: info.project.use.isMobile,
+      hasTouch: info.project.use.hasTouch,
+      deviceScaleFactor: info.project.use.deviceScaleFactor,
+      locale: 'es-MX',
+      storageState: NUEVA_CEL,
+    });
+    await ip.goto(url);
+    await ip.getByRole('button', { name: /^Pon LÜMA en tu inicio/ }).click();
+    const hoja = ip.getByRole('dialog', { name: 'Pon LÜMA en tu inicio.' });
+    await expect(hoja).toBeVisible();
+    await expect(hoja.getByRole('listitem')).toHaveCount(c.toques);
+    await expect(hoja.getByRole('listitem').first()).toContainText(c.primero);
+    // Sin ✕: solo «Entendido» y la ayuda. Un renglón de apoyo: los pasos no son apoyo, son el contenido.
+    await expect(hoja.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
+    await expect(hoja.getByRole('button')).toHaveText(['¿No te aparece «Agregar a Inicio»?', 'Entendido']);
+    await expect(hoja.getByText(`En iPhone · ${c.toques} toques`, { exact: true })).toBeVisible();
+    const entendido = hoja.getByRole('button', { name: 'Entendido' });
+    const ayuda = hoja.getByRole('button', { name: '¿No te aparece «Agregar a Inicio»?' });
+    const caja = async () => (await hoja.boundingBox())!;
+    const rueda = () => hoja.evaluate((e) => e.scrollHeight > e.clientHeight + 1);
+    /** «Entendido» entero dentro de la hoja y de la pantalla. */
+    const aLaVista = async () => {
+      const h = await caja();
+      const b = (await entendido.boundingBox())!;
+      return b.y >= h.y && b.y + b.height <= h.y + h.height + 0.5 && b.y + b.height <= ip.viewportSize()!.height + 0.5;
+    };
+    const altoCerca = (alto: number) => expect.poll(async () => Math.abs((await caja()).height - alto), { message: `alto ${alto}` }).toBeLessThanOrEqual(1);
+
+    for (const w of [360, 390, 768] as const) {
+      await ip.setViewportSize({ width: w, height: ALTO[w] });
+      if ((await ayuda.getAttribute('aria-expanded')) === 'true') await ayuda.click();
+      await altoCerca(w === 768 ? c.tableta : c.cerrada);
+      expect(await rueda(), `${w}: sin rodar con la ayuda cerrada`).toBe(false);
+      // La hoja termina de subir (0.5 s) antes de medir dónde queda.
+      await expect.poll(aLaVista, { message: `${w}: «Entendido» a la vista` }).toBe(true);
+      if (w === 768) {
+        // Tableta: la ventana de 520 al centro, sin asa.
+        await expect.poll(async () => { const h = await caja(); return [Math.round(h.width), Math.round(h.x), Math.round((ALTO[w] - h.height) / 2 - h.y)]; }).toEqual([520, 124, 0]);
+      } else {
+        expect((await caja()).width).toBe(w);
+      }
+      await ayuda.click();
+      await expect(hoja.getByText('Está al final de la lista')).toBeVisible();
+      await altoCerca(c.abierta[w]);
+      // A 360 × 740 con 4 toques llega al tope de 85 % (629) y lo que sobra rueda por dentro; «Entendido» sigue a la vista.
+      expect(await rueda(), `${w}: rueda con la ayuda abierta`).toBe(w === 360 && c.toques === 4);
+      expect((await caja()).height).toBeLessThanOrEqual(ALTO[w] * (w === 768 ? 0.9 : 0.85) + 0.5);
+      await expect.poll(aLaVista, { message: `${w}: «Entendido» a la vista con la ayuda abierta` }).toBe(true);
+    }
+    await entendido.click();
+    await expect(hoja).toHaveCount(0);
+    await ip.close();
+  }
+}
+
 // Tras la primera reserva (lecturas 13 y 14). Nueva no reservó en «Lugar tomado» ni en «Clase llena», así que esta es su primera.
 for (const [proyecto, ancho] of ANCHOS) {
   test.describe(`La primera reserva (${ancho})`, () => {
     test.use({ storageState: ancho === 'cel' ? NUEVA_CEL : NUEVA_COMPU });
 
-    test('reserva hecha; después «¿Te recordamos tu clase?» y, en celular, «Pon LÜMA en tu inicio»', async ({ page }, info) => {
+    test('reserva hecha; después «¿Te recordamos tu clase?» y, en celular, «Pon LÜMA en tu inicio»', async ({ page, browser }, info) => {
       test.skip(info.project.name !== proyecto, 'Su cuenta es del otro ancho');
       // El navegador de pruebas puede traer los avisos ya negados: aquí es como si nunca se le hubiera preguntado.
       await page.addInitScript(() => {
@@ -365,6 +443,8 @@ for (const [proyecto, ancho] of ANCHOS) {
         await avisos.getByRole('button', { name: 'Sí, avísame' }).click();
         const instalar = page.getByRole('dialog', { name: 'Pon LÜMA en tu inicio.' });
         await expect(instalar.getByText('En Android · 3 toques')).toBeVisible();
+        // Sin ✕ también en Android: es la misma hoja y «Entendido» es su salida (D-67).
+        await expect(instalar.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
         await instalar.getByRole('button', { name: 'Entendido' }).click();
         await expect(instalar).toHaveCount(0);
         // La tarjeta se queda, con el ícono elegido en Ajustes (aquí, el de inicio: la Ü en carbón sobre marfil).
@@ -372,6 +452,7 @@ for (const [proyecto, ancho] of ANCHOS) {
         await expect(tarjeta.locator('img')).toHaveAttribute('src', '/reservas/icono-apple-marfil-carbon.png');
         await tarjeta.click();
         await expect(instalar).toBeVisible();
+        await ponLumaEnIPhone(browser, info, page.url());
       }
     });
   });
