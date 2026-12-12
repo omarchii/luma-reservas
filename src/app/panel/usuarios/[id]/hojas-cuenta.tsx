@@ -18,7 +18,6 @@ import { useVentana } from '@/lib/use-ventana';
 import { changeEmailAction, linkTeamMemberAction, setActiveAction, updateMemberAction } from '../actions';
 import { quitarAvisoDeInvitacion } from '../aviso-invitacion';
 import type { CuentaVista } from './cuenta';
-import { BloqueApoyo } from './piezas';
 
 type Encabezado = { icono: ReactNode; titulo: string; bajoTitulo?: string };
 type Cuerpo = Omit<Parameters<typeof CuerpoHojaD33>[0], 'className'>;
@@ -297,9 +296,8 @@ export function PasoFicha({ cuenta, pc, alCerrar, alGuardar, fichas, solicitudAb
         ),
         apoyo: seRetira
           ? [
-              <BloqueApoyo key="solicitud">
-                <Pie icono={<TriangleAlert />}>Si cambias su ficha, se retira la solicitud que tiene en revisión.</Pie>
-              </BloqueApoyo>,
+              // Suelto, sin tarjeta, entre la lista y «Guardar» (dibujo `ficha-solicitud-390`), como el apoyo de las demás hojas de la cuenta.
+              <Pie key="solicitud" icono={<TriangleAlert />}>Si cambias su ficha, se retira la solicitud que tiene en revisión.</Pie>,
             ]
           : [],
         error: g.fallo?.mensaje,

@@ -37,13 +37,56 @@ type Props = {
 };
 
 /** Bajo su nombre: su puesto o, si no está activa, su estado (`sub`, p5-v2.js:231). */
-function bajoSuNombre(c: CuentaVista): string {
-  const que =
-    c.estado === 'invitada' ? textoDeInvitada(c.invitacion !== null)
+function queEs(c: CuentaVista): string {
+  return c.estado === 'invitada' ? textoDeInvitada(c.invitacion !== null)
     : c.estado === 'desactivada' ? 'Cuenta desactivada'
     : c.esSoporte ? SOPORTE_NOMBRE
     : (c.puesto?.nombre ?? SIN_PUESTO_NOMBRE);
-  return `${que} · ${c.correo}`;
+}
+
+function bajoSuNombre(c: CuentaVista): string {
+  return `${queEs(c)} · ${c.correo}`;
+}
+
+/**
+ * Bajo su nombre, en la hoja: «Invitación enviada · correo» en un renglón; si no cabe, el correo baja entero al segundo y
+ * sin el «·» (decidido por el usuario el 2026-12-11: el punto quedaba colgando al final del primero). Se mide el renglón
+ * entero sin partir (invisible) contra el ancho que hay, así quitar el punto no lo hace caber de nuevo y no brinca.
+ */
+function BajoSuNombre({ cuenta }: { cuenta: CuentaVista }) {
+  const caja = useRef<HTMLSpanElement>(null);
+  const entero = useRef<HTMLSpanElement>(null);
+  const [partido, setPartido] = useState(false);
+  useLayoutEffect(() => {
+    const c = caja.current;
+    const e = entero.current;
+    if (!c || !e) return;
+    const medir = () => setPartido(e.offsetWidth > c.clientWidth);
+    medir();
+    const ro = new ResizeObserver(medir);
+    ro.observe(c);
+    return () => ro.disconnect();
+  }, [cuenta]);
+  return (
+    <span ref={caja} className="relative block wrap-anywhere">
+      {/* El texto va en `::before` (no en el DOM): así no se lee dos veces ni lo encuentra quien busque el texto. */}
+      <span
+        ref={entero}
+        aria-hidden
+        data-texto={bajoSuNombre(cuenta)}
+        className="pointer-events-none invisible absolute top-0 left-0 whitespace-nowrap before:content-[attr(data-texto)]"
+      />
+      {partido ? (
+        <>
+          {queEs(cuenta)}
+          <br />
+          {cuenta.correo}
+        </>
+      ) : (
+        bajoSuNombre(cuenta)
+      )}
+    </span>
+  );
 }
 
 /**
@@ -87,10 +130,14 @@ const SIN_ICONO_MAS_GRANDE = 'max-ventana:[[data-letra=mas-grande]_&]:[&_[data-i
 const FIJA_ARRIBA = 'sticky top-0 z-10 -mx-6 -mt-1 -mb-4 bg-background px-6 pt-1 pb-4 ventana:-mx-8 ventana:px-8';
 /**
  * Y abajo, ya sin «Cerrar» (D-67), la lista se corta 28 antes de la orilla: el relleno de abajo de la ventana (32/32/28,
- * hojas-2026-12-11\tableta.css:2) y de la hoja (`pb-7`). Una franja con el fondo de la hoja, fija abajo mientras rueda; al
- * final, encima del relleno (`-mb-7`) y sin el espacio entre piezas (`-mt-4`).
+ * hojas-2026-12-11\tableta.css:2) y de la hoja (`pb-7`). Ese relleno lo hace aquí una franja con el fondo de la hoja, fija
+ * abajo mientras rueda y, al final, en su lugar (sin el espacio entre piezas: `-mt-4`). Por eso, en Permisos, lo que rueda
+ * va sin su `pb-7` (`SIN_RELLENO_ABAJO`): con él, la franja se pegaba 28 más arriba (el `sticky` cuenta el relleno) y la
+ * lista asomaba debajo; y sin rodar, quedaban 56.
  */
-const FIJA_ABAJO = 'sticky bottom-0 z-10 -mx-6 -mt-4 -mb-7 h-7 shrink-0 bg-background ventana:-mx-8';
+// En ventana lleva el radio de la ventana (24): llega hasta la orilla y, cuadrada, tapaba sus esquinas de abajo.
+const FIJA_ABAJO = 'sticky bottom-0 z-10 -mx-6 -mt-4 h-7 shrink-0 bg-background ventana:-mx-8 ventana:rounded-b-[1.5rem]';
+const SIN_RELLENO_ABAJO = '[&_[data-desplaza]]:pb-0';
 
 /** Permisos detrás de la hoja, con su filtro y su altura de cuando se tocó a esta persona; si no se llegó de ahí, desde arriba. */
 function PermisosDetras({ id, filas, puestos }: { id: string } & NonNullable<Props['lista']>) {
@@ -210,7 +257,7 @@ export function CuentaPersona({ cuenta, puestos, fichas, solicitudAbierta, puede
           // La del dibujo (`user`, motor.html:3249: cabeza y hombros en arco) es `UserRound`, no `User` (hombros rectos).
           icono={estado === 'invitada' ? <Mail /> : estado === 'desactivada' ? <CirclePause /> : <UserRound />}
           titulo={cuenta.nombre}
-          bajoTitulo={<span className="wrap-anywhere">{bajoSuNombre(cuenta)}</span>}
+          bajoTitulo={<BajoSuNombre cuenta={cuenta} />}
           botones={null}
           // La cuenta solo enseña: ✕ arriba y sin «Cerrar» abajo (D-67); cerrarla regresa a Permisos, como «Cerrar». Un paso
           // abierto trae su «No, …» (sin ✕), y mientras guarda no hay ni ✕ ni salida.
@@ -221,6 +268,7 @@ export function CuentaPersona({ cuenta, puestos, fichas, solicitudAbierta, puede
             paso === 'puesto' ? claseDeVentanaSuPuesto(puestos.length) : undefined,
             paso === null && lado === 'cuenta' && SIN_ICONO_MAS_GRANDE,
             paso === 'ficha' && SIN_ICONO_FICHA,
+            paso === null && lado === 'permisos' && SIN_RELLENO_ABAJO,
           )}
         >
           {vistaDe(paso) ?? (
