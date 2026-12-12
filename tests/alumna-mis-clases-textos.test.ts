@@ -74,7 +74,9 @@ describe('cancelar (H9)', () => {
   it('los cinco avisos de después (H17)', () => {
     expect(cancelToast('a_tiempo', HOY, '2026-11-30', false, true)).toBe('Cancelaste tu clase del mié 2 dic. La clase regresó a tu paquete.');
     expect(cancelToast('a_tiempo', HOY, '2026-11-30', true, true)).toBe('Cancelaste tu clase del mié 2 dic. Puedes reservar otra ese día.');
-    expect(cancelToast('tarde', HOY, HOY, false, true)).toBe('Cancelaste tu clase de hoy y tu lugar quedó libre. Esta clase sí se usó de tu paquete.');
+    // 4c, sexta página, grupo 10 (`i-tar-*`): en computadora, tarde con paquete de clases, el corto de celular en un renglón.
+    expect(cancelToast('tarde', HOY, HOY, false, true)).toBe('Cancelaste tarde. Sí se usó tu clase.');
+    expect(cancelToast('tarde', '2026-12-03', HOY, false, true)).toBe('Cancelaste tarde. Sí se usó tu clase.');
     expect(cancelToast('tarde', HOY, HOY, true, true)).toBe('Cancelaste tu clase de hoy y tu lugar quedó libre. Cuenta como tu clase de hoy.');
     expect(cancelToast('tarde', HOY, HOY, true, false)).toBe('Cancelaste tu clase de hoy y tu lugar quedó libre. Puedes reservar otra para hoy.');
   });
@@ -87,11 +89,12 @@ describe('cancelar (H9)', () => {
     expect(cancelToastCelular('tarde', HOY, HOY, false, true)).toBe('Cancelaste tarde. Sí se usó tu clase.');
     expect(cancelToastCelular('tarde', HOY, HOY, true, true)).toBe('Cancelaste tarde. Cuenta como la de hoy.');
     expect(cancelToastCelular('tarde', HOY, HOY, true, false)).toBe('Cancelaste tu clase. Reserva otra para hoy.');
-    // Tarde con Ilimitado para una clase de mañana (antes de las 8 AM, de noche): el dibujo solo trae «hoy». Sin texto corto:
-    // va el de siempre, que dice el día.
+    // Tarde con Ilimitado para una clase de otro día (de noche, la de mañana temprano): «ese día», que sirve para cualquier
+    // día (4c, sexta página, grupo 12, `i-otr-*`).
     const manana = '2026-12-03';
-    expect(cancelToastCelular('tarde', manana, HOY, true, true)).toBeUndefined();
-    expect(cancelToastCelular('tarde', manana, HOY, true, false)).toBeUndefined();
+    expect(cancelToastCelular('tarde', manana, HOY, true, true)).toBe('Cancelaste tarde. Cuenta para ese día.');
+    expect(cancelToastCelular('tarde', manana, HOY, true, false)).toBe('Cancelaste tu clase. Reserva otra ese día.');
+    expect(cancelToastCelular('tarde', '2026-12-05', HOY, true, true)).toBe('Cancelaste tarde. Cuenta para ese día.');
     expect(cancelToastCelular('tarde', manana, HOY, false, true)).toBe('Cancelaste tarde. Sí se usó tu clase.');
   });
 

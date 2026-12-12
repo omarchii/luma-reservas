@@ -72,14 +72,15 @@ export function cancelToast(kind: 'a_tiempo' | 'tarde', date: string, today: str
 
 /**
  * El mismo aviso en celular y tableta, corto y sin la fecha (4c, `e-av-mis-390` y la quinta página, grupo 5, `h-av-can-*`):
- * con ella necesitaba tres o cuatro renglones y tapaba el título. Los dos de tarde con Ilimitado dicen «hoy», como el
- * dibujo: para una clase de otro día no hay texto corto (`undefined`) y va el de siempre, que dice el día.
+ * con ella necesitaba tres o cuatro renglones y tapaba el título. Los dos de tarde con Ilimitado dicen «hoy» si la clase es
+ * de hoy; si es de otro día, «ese día», que sirve para cualquiera y cabe en dos renglones a 360 (4c, sexta página, grupo 12,
+ * `i-otr-*`).
  */
-export function cancelToastCelular(kind: 'a_tiempo' | 'tarde', date: string, today: string, ilimitado: boolean, tardeGasta: boolean): string | undefined {
+export function cancelToastCelular(kind: 'a_tiempo' | 'tarde', date: string, today: string, ilimitado: boolean, tardeGasta: boolean): string {
   if (kind === 'a_tiempo') return ilimitado ? 'Cancelaste tu clase. Reserva otra ese día.' : 'Cancelaste tu clase. Regresó a tu paquete.';
   if (!ilimitado) return 'Cancelaste tarde. Sí se usó tu clase.';
-  if (date !== today) return undefined;
-  return tardeGasta ? 'Cancelaste tarde. Cuenta como la de hoy.' : 'Cancelaste tu clase. Reserva otra para hoy.';
+  const hoy = date === today;
+  return tardeGasta ? `Cancelaste tarde. ${hoy ? 'Cuenta como la de hoy.' : 'Cuenta para ese día.'}` : `Cancelaste tu clase. ${hoy ? 'Reserva otra para hoy.' : 'Reserva otra ese día.'}`;
 }
 
 /**
