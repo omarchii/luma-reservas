@@ -58,9 +58,14 @@ const HOJAS: [string, string, string?][] = [
 ];
 const esListo = (n: string) => /^(g[abc]|listo-)/.test(n);
 
+/**
+ * A ese ancho, con la página ya quieta: si se toca el interruptor mientras las tarjetas aún suben (`rise`), Playwright rueda
+ * la página para alcanzarlo (hasta abajo, 43-47 px a 390) y la barra de abajo se esconde al bajar. Una persona no lo ve.
+ */
 async function alAncho(page: Page, ancho: number, ruta: string) {
   await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
   await visit(page, ruta);
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
 }
 const masGrande = (page: Page) => page.evaluate(() => void (document.documentElement.dataset.letra = 'mas-grande'));
 
