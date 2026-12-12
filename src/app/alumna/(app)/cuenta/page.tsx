@@ -106,7 +106,8 @@ export default async function CuentaPage() {
                   </span>
                   <span className="flex min-w-0 flex-1 flex-col gap-px">
                     <span className="font-medium">{item.title}</span>
-                    <span className="text-sm leading-[1.45] text-(--a-txt2)">{item.detail}</span>
+                    {/* Un renglón, cortado con «…» si no cabe (`h-cta-360`). */}
+                    <span className="truncate text-sm leading-[1.45] text-(--a-txt2)">{item.detail}</span>
                   </span>
                   <ChevronRight aria-hidden className="size-[18px] shrink-0 text-(--a-txt2)" strokeWidth={1.6} />
                 </Link>

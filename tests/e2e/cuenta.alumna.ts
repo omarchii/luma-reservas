@@ -95,6 +95,21 @@ test.describe('Tu cuenta', () => {
     expect(medidas.map((m) => m.alto)).toEqual([71, 72]);
   });
 
+  // Comparación de la tanda 4 de la 4c (parte B, 1): a 360 el detalle de «Pon LÜMA en tu inicio» bajaba a dos renglones y la
+  // tarjeta crecía 20 px; `h-cta-360` lo deja en uno, cortado con «…».
+  test('celular a 360: cada detalle en un renglón, cortado con «…» si no cabe', async ({ page }) => {
+    test.skip(esComputadora(page), 'La lista es de celular');
+    await page.setViewportSize({ width: 360, height: 740 });
+    await visit(page, '/cuenta');
+    const detalles = page.getByRole('region', { name: 'Ayuda' }).getByRole('link').locator('span > span:nth-child(2)');
+    expect(await detalles.count()).toBeGreaterThan(0);
+    for (const d of await detalles.all()) {
+      const { alto, linea, corta } = await d.evaluate((x) => ({ alto: x.getBoundingClientRect().height, linea: parseFloat(getComputedStyle(x).lineHeight), corta: getComputedStyle(x).textOverflow }));
+      expect(Math.round(alto), await d.textContent() ?? '').toBe(Math.round(linea));
+      expect(corta).toBe('ellipsis');
+    }
+  });
+
   // Parte G de la 4c (10 y 11): manda a-cta-1280 de la 3e.
   test('computadora: el QR de 72, su dirección en un renglón, «Cerrar sesión» a su medida y el menú a 96', async ({ page }) => {
     test.skip(!esComputadora(page), 'Es de computadora');
