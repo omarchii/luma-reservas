@@ -1,12 +1,12 @@
 import { expect, test, type Locator } from '@playwright/test';
 import { ALUMNA, aireDelError, aireEntre, alumnaLista, avisoArriba, esComputadora, iconoDelError, revisarAccesibilidad, visit } from './alumna-helpers';
 
-test('Tu salud: llenarla, guardarla con su permiso y borrarla', async ({ page, context }) => {
+test('Tu salud: abre con lo del alta, guardarla con su permiso y borrarla', async ({ page, context }) => {
   await alumnaLista(page, 'salud');
   await visit(page, '/cuenta/datos');
-  // A13 del C8: a la vista dice «Llenarlo»; el lector oye de qué es.
-  await expect(page.getByRole('link', { name: /^Llenarlo/ })).toHaveAccessibleName('Llenarlo tu salud');
-  await page.getByRole('link', { name: 'Llenarlo tu salud', exact: true }).click();
+  // Lo de salud ya no se salta en el alta: llega con su permiso. A13 del C8: a la vista dice «Actualizar»; el lector oye de qué es.
+  await expect(page.getByRole('link', { name: /^Actualizar/ })).toHaveAccessibleName('Actualizar tu salud');
+  await page.getByRole('link', { name: 'Actualizar tu salud', exact: true }).click();
 
   // En computadora, la ventana sobre Mis datos (sin navegar); en celular, su página.
   let tuSalud: Locator;
@@ -21,11 +21,15 @@ test('Tu salud: llenarla, guardarla con su permiso y borrarla', async ({ page, c
     tuSalud = page.locator('main');
   }
   await expect(tuSalud.getByText('Cuéntale a tu coach cómo llegas.')).toBeVisible();
-  await expect(tuSalud.getByText('Lo ven la coach de tu clase y Gerencia. Nadie más.')).toHaveCount(0);
-  await expect(tuSalud.getByRole('button', { name: 'Borrar mis datos de salud' })).toHaveCount(0);
+  // Lo que guardó Conócete: «No», «No», su permiso con fecha y el contacto vacío.
+  await expect(tuSalud.getByText(/^Nos diste tu permiso el \d+ de \w+ de \d{4}\.$/)).toBeVisible();
+  await expect(tuSalud.getByRole('button', { name: 'Borrar mis datos de salud' })).toBeVisible();
   await revisarAccesibilidad(page);
 
   const lesion = tuSalud.getByRole('group', { name: '¿Tienes alguna lesión o molestia?' });
+  await expect(lesion.getByRole('button', { name: 'No' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(tuSalud.getByRole('group', { name: '¿Estás embarazada?' }).getByRole('button', { name: 'No' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(tuSalud.getByLabel('Su nombre')).toHaveValue('');
   await lesion.getByRole('button', { name: 'Sí' }).click();
   await tuSalud.getByLabel('Cuéntanos cuál').fill('Rodilla derecha');
   await tuSalud.getByLabel('Su nombre').fill('Laura Martínez');
@@ -222,7 +226,7 @@ test('sin la casilla, con el permiso ya dado: el error queda a la vista, sobre e
   if (esComputadora(page)) await page.setViewportSize({ width: 1280, height: 800 });
   await alumnaLista(page, 'salud-pie');
   await visit(page, '/cuenta/datos');
-  await page.getByRole('link', { name: 'Llenarlo tu salud', exact: true }).click();
+  await page.getByRole('link', { name: 'Actualizar tu salud', exact: true }).click();
   const tuSalud = esComputadora(page) ? page.getByRole('dialog', { name: 'Tu salud' }) : page.locator('main');
   await tuSalud.getByRole('group', { name: '¿Tienes alguna lesión o molestia?' }).getByRole('button', { name: 'Sí' }).click();
   await tuSalud.getByLabel('Cuéntanos cuál').fill('Rodilla izquierda, operada en 2024');

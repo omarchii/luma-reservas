@@ -8,18 +8,20 @@ import { ASheetFooter, ASheetHeader } from '@/components/alumna/sheet';
 import { AStepHeader } from '@/components/alumna/step-header';
 import { ATextLink } from '@/components/alumna/text-link';
 import { ALUMNA_NETWORK_ERROR } from '@/lib/alumna/auth-messages';
-import { saveHealthAction, skipHealthAction } from '../_acciones/salud';
+import { saveHealthAction } from '../_acciones/salud';
 import type { StepScreenProps } from './entrar-flow';
 
 /** Lo que se toca en Conócete: cada botón queda ocupado o marcado (sin internet) por su cuenta. */
-type Boton = 'guardar' | 'sinContacto' | 'saltar';
+type Boton = 'guardar' | 'sinContacto';
 
 /**
  * Conócete, el último paso de la primera vez (spec, sección 2), en dos páginas cortas para que la hoja del celular no pase
  * de 85 % del alto (`e-con-*` de la 4c, D-64): «Tu salud» (las dos preguntas y el permiso) y «Tu contacto» (nombre y
- * celular). Cada una cuenta en «Paso x de N». Viene de pagar (cuando exista el pago), así que no lleva «Atrás» ni ✕:
- * cada página trae su «Ahora no». «Continuar» no guarda: lo de las dos se guarda junto al final, con «Guardar…» (con
- * el contacto) o con «Ahora no» (sin él). «Ahora no, se lo digo a mi coach» la salta para siempre, como antes.
+ * celular). Cada una cuenta en «Paso x de N». Viene de pagar (cuando exista el pago), así que no lleva «Atrás» ni ✕.
+ * Lo de salud no se salta: lesión y embarazo se contestan siempre y la casilla es obligatoria (decidido por el usuario el
+ * 2026-12-11; ya no hay «Ahora no, se lo digo a mi coach»). El contacto sí puede ir vacío: «Tu contacto» trae su «Ahora
+ * no». «Continuar» no guarda: lo de las dos se guarda junto al final, con «Guardar…» (con el contacto o vacío) o con
+ * «Ahora no» (sin él).
  */
 export function ConoceteStep({ step, next, consentText, onDone }: StepScreenProps) {
   const [pagina, setPagina] = useState<0 | 1>(0);
@@ -40,23 +42,10 @@ export function ConoceteStep({ step, next, consentText, onDone }: StepScreenProp
       if ('offline' in result) setOffline(boton);
       else {
         setError({ field: result.field, message: result.message });
-        // Lo de su salud no pasó (no debería: «Tu salud» ya lo revisó): de regreso a esa página, con el error junto al campo.
-        if (result.field === 'injury' || result.field === 'consent') setPagina(0);
+        // Lo de su salud no pasó (no debería: «Tu salud» ya lo revisó): de regreso a esa página, con el error junto al campo
+        // (o arriba del pie, si es de una pregunta sin contestar).
+        if (['hasInjury', 'injury', 'pregnant', 'consent'].includes(result.field ?? '')) setPagina(0);
       }
-      return;
-    }
-    await onDone();
-  }
-
-  async function skip() {
-    setBusy('saltar');
-    setError(null);
-    setOffline(null);
-    const result = await skipHealthAction().catch(() => ({ ok: false as const, message: ALUMNA_NETWORK_ERROR, offline: true }));
-    if (!result.ok) {
-      setBusy(null);
-      if ('offline' in result) setOffline('saltar');
-      else setError({ message: result.message });
       return;
     }
     await onDone();
@@ -84,15 +73,9 @@ export function ConoceteStep({ step, next, consentText, onDone }: StepScreenProp
         <ASheetFooter>
           {/* A todo el ancho de la hoja, como el dibujo: el pie centra lo que lleva y sin esto el botón mide lo que su palabra. */}
           <div className="flex w-full flex-col gap-2">
-            <AButton type="submit" form="conocete" block disabled={busy === 'saltar'}>
+            <AButton type="submit" form="conocete" block>
               Continuar
             </AButton>
-          </div>
-          <div className="flex flex-col items-center gap-2">
-            <ATextLink onClick={skip} disabled={busy !== null} className={offline === 'saltar' ? 'text-em' : undefined} aria-describedby={offline === 'saltar' ? 'saltar-falla' : undefined}>
-              Ahora no, se lo digo a mi coach
-            </ATextLink>
-            {falla('saltar', 'saltar-falla')}
           </div>
         </ASheetFooter>
       </>

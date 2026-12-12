@@ -79,8 +79,19 @@ export function ConoceteForm({ formId, initial, error, consentText, onSubmit, cl
   const salud = parte !== 'contacto';
   const contacto = parte !== 'salud';
 
-  function submit(e: FormEvent) {
+  function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    // En el alta (la página «Tu salud») lesión y embarazo se contestan siempre: sin «No» o «Sí» no sigue, y el foco va a
+    // la pregunta que falta (de arriba abajo). Tu salud de la cuenta (`todo`) sigue aceptando «no contestó».
+    if (parte === 'salud') {
+      const falta = hasInjury === null ? 'lesion' : hasInjury && !injury.trim() ? null : pregnant === null ? 'embarazo' : null;
+      if (falta) {
+        setMissing(false);
+        setLocal(null);
+        e.currentTarget.querySelector<HTMLButtonElement>(`[aria-labelledby="${formId}-${falta}"] button`)?.focus();
+        return;
+      }
+    }
     if (salud && hasInjury && !injury.trim()) {
       setMissing(true);
       setLocal(null);

@@ -5,7 +5,8 @@ import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import { setting, student, studentHealth } from '@/db/schema';
-import { getHealth, needsHealthPrompt, saveHealth, skipHealth, withdrawHealth } from '@/lib/alumna/health';
+import * as health from '@/lib/alumna/health';
+import { getHealth, needsHealthPrompt, saveHealth, withdrawHealth } from '@/lib/alumna/health';
 import { HEALTH_CONSENT_VERSION } from '@/lib/alumna/legal';
 import { loadAlumna } from '@/lib/alumna/student';
 import { DEFAULT_LEGAL_TEXTS, LEGAL_TEXTS_KEY } from '@/lib/legal/texts';
@@ -26,6 +27,8 @@ beforeEach(async () => {
 
 const row = async () => (await db.select().from(studentHealth).where(eq(studentHealth.studentId, id)))[0];
 const asked = async () => (await db.select({ at: student.healthAskedAt }).from(student).where(eq(student.id, id)))[0].at;
+/** Ya terminó el alta (Conócete) sin fila de salud: lo de una alumna de antes o la que borró sus datos. Tu salud la guarda después. */
+const yaPasoElAlta = () => db.update(student).set({ healthAskedAt: NOW }).where(eq(student.id, id));
 
 describe('guardar lo de salud', () => {
   it('con el permiso marcado, guarda los datos y el permiso con su fecha y versión', async () => {
@@ -35,7 +38,8 @@ describe('guardar lo de salud', () => {
     expect(await getHealth(db, id)).toMatchObject({ hasInjury: true, injury: 'Rodilla derecha operada en 2024', consentAt: NOW });
   });
 
-  it('sin contestar la lesión queda «no contestó», distinto de «No»', async () => {
+  it('ya pasada el alta (Tu salud), sin contestar la lesión queda «no contestó», distinto de «No»', async () => {
+    await yaPasoElAlta();
     await saveHealth(db, id, { ...SALUD, hasInjury: null, injury: '', pregnant: null }, NOW);
     expect(await row()).toMatchObject({ hasInjury: null, injury: '', pregnant: null });
     expect(await getHealth(db, id)).toMatchObject({ hasInjury: null, injury: '' });
@@ -121,18 +125,43 @@ describe('guardar lo de salud', () => {
   });
 });
 
-describe('saltar lo de salud', () => {
-  it('no guarda nada y no se le vuelve a pedir', async () => {
-    await skipHealth(db, id, NOW);
+describe('en el alta (Conócete), lo de salud es obligatorio', () => {
+  // «no va a estar el ahora no, siempre tiene que responder»: lesión, embarazo y la casilla; el contacto puede ir vacío.
+  const NO_NO = { hasInjury: false, injury: '', pregnant: false, emergencyName: '', emergencyPhone: '', consent: true };
+
+  it('sin contestar la lesión no guarda nada y Conócete sigue pendiente', async () => {
+    await expect(saveHealth(db, id, { ...NO_NO, hasInjury: null }, NOW)).rejects.toMatchObject({ field: 'hasInjury', message: 'Revisa los datos.' });
     expect(await row()).toBeUndefined();
-    expect(await getHealth(db, id)).toBeNull();
+    expect(await asked()).toBeNull();
+  });
+
+  it('sin contestar el embarazo no guarda nada y Conócete sigue pendiente', async () => {
+    await expect(saveHealth(db, id, { ...NO_NO, pregnant: null }, NOW)).rejects.toMatchObject({ field: 'pregnant', message: 'Revisa los datos.' });
+    expect(await row()).toBeUndefined();
+    expect(needsHealthPrompt((await loadAlumna(db, id))!)).toBe(true);
+  });
+
+  it('sin la casilla del permiso no guarda nada y Conócete sigue pendiente', async () => {
+    await expect(saveHealth(db, id, { ...NO_NO, consent: false }, NOW)).rejects.toMatchObject({ field: 'consent' });
+    expect(await row()).toBeUndefined();
+    expect(await asked()).toBeNull();
+  });
+
+  it('con «No» y «No», la casilla y el contacto vacío, guarda y termina el alta', async () => {
+    await saveHealth(db, id, NO_NO, NOW);
+    expect(await row()).toMatchObject({ hasInjury: false, injury: '', pregnant: false, emergencyName: '', emergencyPhone: '', consentWithdrawnAt: null });
     expect((await asked())?.toISOString()).toBe(NOW.toISOString());
   });
 
-  it('saltarla dos veces conserva la primera fecha', async () => {
-    await skipHealth(db, id, NOW);
-    await skipHealth(db, id, LATER);
-    expect((await asked())?.toISOString()).toBe(NOW.toISOString());
+  it('el contacto, si viene, se revisa como siempre: con el celular a medias no termina', async () => {
+    await expect(saveHealth(db, id, { ...NO_NO, emergencyName: 'Laura', emergencyPhone: '998 31' }, NOW)).rejects.toMatchObject({ field: 'emergencyPhone' });
+    expect(await asked()).toBeNull();
+    await saveHealth(db, id, { ...NO_NO, emergencyName: 'Laura', emergencyPhone: '998 310 2244' }, NOW);
+    expect(await row()).toMatchObject({ emergencyName: 'Laura', emergencyPhone: '+52 998 310 2244' });
+  });
+
+  it('no hay manera de terminar el alta sin guardar lo de salud («Ahora no, se lo digo a mi coach» ya no existe)', () => {
+    expect(Object.keys(health)).not.toContain('skipHealth');
   });
 });
 
@@ -212,7 +241,7 @@ describe('las fechas de Tu salud (I13)', () => {
   });
 
   it('si nunca guardó nada no hay fechas: no hay fila', async () => {
-    await skipHealth(db, id, NOW);
+    await yaPasoElAlta();
     expect(await getHealth(db, id)).toBeNull();
   });
 });

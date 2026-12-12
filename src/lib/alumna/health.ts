@@ -45,6 +45,15 @@ export const healthSchema = z
   .refine((v) => v.hasInjury !== true || v.injury !== '', { path: ['injury'], message: 'Cuéntanos cuál, en pocas palabras.' })
   .transform((v) => ({ ...v, injury: v.hasInjury === true ? v.injury : '' }));
 
+/**
+ * En el alta (Conócete) lo de salud es obligatorio: lesión y embarazo se contestan siempre («No» o «Sí»), además de la
+ * casilla; el contacto de emergencia puede ir vacío. La pantalla no deja seguir sin contestar; esto cuida al servidor.
+ * Ya pasada el alta, Tu salud de la cuenta sigue aceptando «no contestó» (`healthSchema`).
+ */
+const altaHealthSchema = healthSchema
+  .refine((v) => v.hasInjury !== null, { path: ['hasInjury'], message: 'Revisa los datos.' })
+  .refine((v) => v.pregnant !== null, { path: ['pregnant'], message: 'Revisa los datos.' });
+
 export type HealthInput = z.input<typeof healthSchema>;
 
 export type Health = {
@@ -96,7 +105,7 @@ function toHealth(row: HealthRow): Health {
   };
 }
 
-/** Ya se le pidió (la llenó o la saltó): no se le vuelve a pedir. */
+/** Ya la llenó: no se le vuelve a pedir. */
 async function markAsked(db: DbOrTx, studentId: string, now: Date) {
   await db
     .update(student)
@@ -105,12 +114,15 @@ async function markAsked(db: DbOrTx, studentId: string, now: Date) {
 }
 
 /**
- * Guarda lo de salud. Exige el permiso; si ya lo había dado con esta versión del texto y no lo retiró, conserva su
+ * Guarda lo de salud. Exige el permiso; en el alta (aún sin `healthAskedAt`), también lesión y embarazo contestados: es
+ * la única manera de terminar Conócete. Si ya lo había dado con esta versión del texto y no lo retiró, conserva su
  * fecha; si no, lo da de nuevo con fecha y versión de hoy. Es un solo insert con «on conflict»: si toca «Guardar»
  * dos veces a la vez y aún no tiene fila, la segunda actualiza la de la primera en vez de chocar con la llave.
  */
 export async function saveHealth(db: Db, studentId: string, raw: unknown, now: Date): Promise<void> {
-  const input = parseInput(healthSchema, raw);
+  const [alumna] = await db.select({ askedAt: student.healthAskedAt }).from(student).where(eq(student.id, studentId));
+  const enElAlta = !alumna || alumna.askedAt === null;
+  const input = parseInput(enElAlta ? altaHealthSchema : healthSchema, raw);
   // La versión del permiso vigente (textosLegales): si el texto cambió, el permiso de antes se renueva con fecha de hoy.
   const consentVersion = (await getLegalTexts(db)).permisoSalud.version;
   const data = { hasInjury: input.hasInjury, injury: input.injury, pregnant: input.pregnant, emergencyName: input.emergencyName, emergencyPhone: input.emergencyPhone };
@@ -132,11 +144,6 @@ export async function saveHealth(db: Db, studentId: string, raw: unknown, now: D
       });
     await markAsked(tx, studentId, now);
   });
-}
-
-/** «Ahora no, se lo digo a mi coach»: no guarda nada. */
-export async function skipHealth(db: DbOrTx, studentId: string, now: Date): Promise<void> {
-  await markAsked(db, studentId, now);
 }
 
 /**

@@ -1,5 +1,5 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
-import { ALUMNA, CODIGO, OFERTA_CEL, OFERTA_COMPU, OFERTA_SIN, PANEL_URL, abrirUnaClase, correoDe, cuentaNueva, entrarComo, escribirCodigo, esComputadora, llenarDatos, marcarTerminos, pedirCodigo, visit } from './alumna-helpers';
+import { ALUMNA, CODIGO, OFERTA_CEL, OFERTA_COMPU, OFERTA_SIN, PANEL_URL, abrirUnaClase, correoDe, cuentaNueva, entrarComo, escribirCodigo, esComputadora, llenarDatos, marcarTerminos, pedirCodigo, terminarConocete, visit } from './alumna-helpers';
 import { fotoFija } from './capturas-comun';
 
 // Las fotos que le faltaban a la red para la 4c (la app de las alumnas, D-60 a D-63): las pantallas que el dibujo de la 3e
@@ -111,12 +111,12 @@ test.describe('a 768, la primera vez', () => {
     await hoja.getByRole('button', { name: 'Continuar' }).click();
     await expect(hoja.getByRole('heading', { name: 'Cuéntale a tu coach cómo llegas.' })).toBeVisible();
     await foto(page, 'conocete');
-    await hoja.getByRole('button', { name: 'Ahora no, se lo digo a mi coach' }).click();
-    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await terminarConocete(hoja);
 
-    // Tu salud, de una alumna que nunca la llenó (en tableta es su página, no una ventana).
+    // Tu salud, con lo que dejó el alta («No», «No» y su permiso; en tableta es su página, no una ventana). Ya no hay
+    // alumnas nuevas que nunca la llenaron: lo de salud no se salta.
     await visit(page, '/cuenta/datos');
-    await page.getByRole('link', { name: 'Llenarlo tu salud', exact: true }).click();
+    await page.getByRole('link', { name: 'Actualizar tu salud', exact: true }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Tu salud' })).toBeVisible();
     await foto(page, 'tu-salud');
 
@@ -249,11 +249,11 @@ test('a 360, Conócete y Tu salud con la pregunta de lesiones', async ({ page },
   await hoja.getByRole('group', { name: '¿Tienes alguna lesión o molestia?' }).getByRole('button', { name: 'Sí' }).click();
   await expect(hoja.getByLabel('Cuéntanos cuál')).toBeVisible();
   await foto(page, 'conocete-lesion');
-  await hoja.getByRole('button', { name: 'Ahora no, se lo digo a mi coach' }).click();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
+  // Termina con «No» y «No» (lo de salud no se salta): así Tu salud abre con «No» y «Sí» enseña el campo.
+  await terminarConocete(hoja);
 
   await visit(page, '/cuenta/datos');
-  await page.getByRole('link', { name: 'Llenarlo tu salud', exact: true }).click();
+  await page.getByRole('link', { name: 'Actualizar tu salud', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Tu salud' })).toBeVisible();
   await foto(page, 'tu-salud');
   await page.locator('main').getByRole('group', { name: '¿Tienes alguna lesión o molestia?' }).getByRole('button', { name: 'Sí' }).click();

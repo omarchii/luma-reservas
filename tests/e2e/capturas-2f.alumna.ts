@@ -152,7 +152,9 @@ test('Tu salud de una alumna nueva: sin llenar, falta la casilla, sin internet, 
     else await expect(page.getByRole('heading', { level: 1, name: 'Tu salud' })).toBeVisible();
   };
   const tuSalud = compu ? page.getByRole('dialog', { name: 'Tu salud' }) : page.locator('main');
-  await abrir('Llenarlo tu salud');
+  // Ya no hay alumnas nuevas que nunca la llenaron (lo de salud no se salta en el alta): abre con lo que dejó Conócete,
+  // «No», «No» y su permiso. «Llenarlo» sale después de borrar (abajo).
+  await abrir('Actualizar tu salud');
   await foto(page, 'salud-nunca', !compu);
 
   // Lo del dibujo («Con datos y permiso»): la lesión, embarazo «No» y el contacto.
