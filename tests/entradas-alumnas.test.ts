@@ -3,7 +3,7 @@ import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 
 // Los cuatro componentes traen las acciones de servidor; aquí no se llaman.
 vi.mock('@/app/panel/alumnas/actions', () => ({ alumnaPorCorreoAction: vi.fn(), darDeAltaAction: vi.fn(), fichaAlumnaAction: vi.fn(), paquetesParaVenderAction: vi.fn(), recibirAlumnaAction: vi.fn() }));
-vi.mock('@/app/panel/clases/actions', () => ({ buscarAlumnasAction: vi.fn(), claseAction: vi.fn(), diaAction: vi.fn(), reservarPorAlumnaAction: vi.fn(), cambiarPorAlumnaAction: vi.fn() }));
+vi.mock('@/app/panel/clases/actions', () => ({ buscarAlumnasAction: vi.fn(), claseAction: vi.fn(), diaAction: vi.fn(), reservarPorAlumnaAction: vi.fn(), cambiarPorAlumnaAction: vi.fn(), quedanAction: vi.fn(), alumnaDeLaClaseAction: vi.fn() }));
 
 import { AlumnaNueva } from '@/components/panel/alumnas/alumna-nueva';
 import { LlegoSinReserva } from '@/components/panel/alumnas/llego-sin-reserva';

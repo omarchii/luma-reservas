@@ -155,7 +155,7 @@ test.describe('«Cambiarla» desde la clase', () => {
     const deshacer = page.getByRole('button', { name: 'Deshacer' });
     await deshacer.focus();
     await deshacer.click();
-    await expect(page.getByText(/^Listo/).last()).toBeVisible();
+    await expect(page.getByText('Listo, quedó como estaba.')).toBeVisible();
     await reload(page);
     await expect(enLaLista(page, y.nombre)).toBeVisible();
   });
