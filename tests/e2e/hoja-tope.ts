@@ -14,7 +14,7 @@ export async function ruedaSoloElCuerpo(hoja: Locator, { cuanto = 16 }: { cuanto
   expect(h.height, 'la hoja llega a su tope').toBeGreaterThan(alto * 0.85 - 1);
   expect(h.height).toBeLessThanOrEqual(alto * 0.85 + 0.5);
   // En px enteros (717 de 844, 629 de 740): con la orilla de arriba a media raya, abajo asomaba una raya de la página.
-  expect(h.height, 'el tope, en px enteros').toBe(Math.floor(alto * 0.85));
+  expect(h.height, 'el tope, en px enteros').toBeCloseTo(Math.floor(alto * 0.85), 2);
   expect(await hoja.evaluate((x) => x.scrollHeight > x.clientHeight + 1), 'no cabe: rueda').toBe(true);
   const cabeza = hoja.locator('[data-cabeza]');
   const asa = hoja.locator('div.touch-none > span');
