@@ -226,20 +226,29 @@ test.describe('Entrar', () => {
       const rango = document.createRange();
       rango.setStartAfter(p.querySelector('svg')!);
       rango.setEnd(p, p.childNodes.length);
-      const renglones = [...rango.getClientRects()].filter((r) => r.width > 0);
+      // Un rectángulo por renglón (el del texto y el de su `span` caen en el mismo).
+      const renglones = [...rango.getClientRects()].filter((r) => r.width > 0).filter((r, i, a) => a.findIndex((q) => Math.round(q.top) === Math.round(r.top)) === i);
       const caja = p.getBoundingClientRect();
       const primero = renglones[0];
       const ultimo = renglones.at(-1)!;
       return {
         hueco: Math.round(primero.left - icono.right),
+        renglones: renglones.length,
         lefts: new Set(renglones.map((r) => Math.round(r.left))).size,
         enElPrimero: icono.top >= primero.top - 2 && icono.bottom <= primero.bottom + 2,
         // Lo que se separa del centro de la caja el primer renglón (con su ícono) y el último.
         centro: [(icono.left + primero.right) / 2, renglones.length > 1 ? (ultimo.left + ultimo.right) / 2 : (icono.left + ultimo.right) / 2].map((x) => Math.abs(Math.round(x - (caja.left + caja.right) / 2)) <= 1),
       };
     });
-    if (esComputadora(page)) expect(texto).toMatchObject({ hueco: 8, lefts: 1 });
+    // `e-win-1280` (como `a-cod-1280`): en la ventana de 520 de computadora, el error en un renglón y al centro.
+    if (esComputadora(page)) expect(texto).toMatchObject({ hueco: 8, lefts: 1, renglones: 1, centro: [true, true] });
     else expect(texto).toMatchObject({ hueco: 6, enElPrimero: true, centro: [true, true] });
+    // La ventana de computadora mide 520 (antes 400), con el aire de siempre: 32, 36 y 28 (`e-win-1280`).
+    if (esComputadora(page)) {
+      const ventana = page.getByRole('dialog');
+      expect(Math.round((await ventana.boundingBox())!.width)).toBe(520);
+      await expect(ventana).toHaveCSS('padding', '32px 36px 28px');
+    }
     // El borde de las seis, en tierra; el aro de 2 px, en tierra y solo en la primera.
     const cuadro = page.locator('#codigo');
     await expect(cuadro).toBeFocused();

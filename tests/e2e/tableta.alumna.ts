@@ -42,7 +42,8 @@ test.describe('Tableta (D-58)', () => {
 
       await ancho(page, 390);
       await expect.poll(async () => (await caja(page.locator('[data-alumna]'))).width).toBe(390);
-      expect((await caja(botones.first())).x).toBe(8);
+      // A 390 la barra flota (`e-bar-*` de la 4c): 12 de orilla y 6 de relleno.
+      expect((await caja(botones.first())).x).toBe(18);
       // A 390 la tira sigue con 6: (350 − 40) / 6.
       expect((await caja(dias.first())).width).toBeCloseTo(310 / 6, 0);
 

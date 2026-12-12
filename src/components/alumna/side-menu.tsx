@@ -35,9 +35,11 @@ export function SideMenu({ alumna, pass }: Props) {
 
   return (
     <aside aria-label="Menú" className="sticky top-0 hidden h-dvh flex-col gap-6 overflow-y-auto bg-background px-4 py-6 shadow-[1px_0_0_var(--a-hair)] max-[1200px]:items-center max-[1200px]:px-3 lg:flex">
-      {/* «LÜMA» en un renglón de 44 a 28 de arriba (`.lado-m` de la línea): el primer botón queda a 96. */}
+      {/* «LÜMA» en un renglón de 44 a 28 de arriba (`.lado-m` de la línea): el primer botón queda a 96. Con el menú
+          angosto, también a 96 (`e-sal-1024`, `c-mis-1024`): la marca se queda donde está y los íconos bajan 6. Abajo, la
+          tarjeta del saldo a 24 del renglón de tu nombre, que mide 52 (`.lado` y `.lado-yo` de `a-cta-1280`). */}
       <Marca className="mx-3 mt-1 py-1.5 max-[1200px]:mx-0 max-[1200px]:mt-2.5 max-[1200px]:py-0 max-[1200px]:self-center max-[1200px]:text-[17px]" />
-      <nav aria-label="Secciones" className="flex flex-col gap-1 max-[1200px]:items-center">
+      <nav aria-label="Secciones" className="flex flex-col gap-1 max-[1200px]:mt-1.5 max-[1200px]:items-center">
         {MAIN_NAV.map(({ href, label, icon: Icon, also }) => (
           <Link key={href} href={href} aria-label={label} title={label} aria-current={isCurrent(pathname, { href, also }) ? 'page' : undefined} className={ROW}>
             <Icon aria-hidden className="size-5 shrink-0" strokeWidth={1.6} />
@@ -48,9 +50,9 @@ export function SideMenu({ alumna, pass }: Props) {
           </Link>
         ))}
       </nav>
-      <div className="mt-auto flex flex-col gap-3 max-[1200px]:items-center">
+      <div className="mt-auto flex flex-col gap-6 max-[1200px]:items-center">
         <div className={SALDO_ANGOSTO}>{pass}</div>
-        <div className="flex items-center gap-3 pl-2 max-[1200px]:justify-center max-[1200px]:pl-0">
+        <div className="flex min-h-[52px] items-center gap-3 pl-2 max-[1200px]:justify-center max-[1200px]:pl-0">
           <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-ink font-heading text-[17px] leading-none text-background">
             {inicial}
           </span>

@@ -56,10 +56,25 @@ test.describe('El horario con cuenta', () => {
       // Nada se sale de la columna ni se corta.
       expect(await columna.evaluate((c) => c.scrollWidth - c.clientWidth), `a ${w}`).toBe(0);
     }
+    // H2 (`e-sal-1024`): el saludo cambia con la hora; si no cabe en un renglón, se parte después de la coma, y ni el
+    // saludo ni el nombre se parten a la mitad (un nombre muy largo baja solo a su renglón).
+    const renglones = (g: string, n: string) =>
+      saludo.evaluate(
+        (h, [g, n]) => {
+          const [a, b] = [h.children[0] as HTMLElement, h.children[1] as HTMLElement];
+          a.textContent = g;
+          b.textContent = n;
+          const alto = parseFloat(getComputedStyle(h).lineHeight);
+          return { saludo: Math.round(a.offsetHeight / alto), nombreAbajo: b.offsetTop > a.offsetTop, todo: Math.round(h.getBoundingClientRect().height / alto) };
+        },
+        [g, n],
+      );
     await page.setViewportSize({ width: 1024, height: 900 });
-    // El saludo cambia con la hora: se mide el del dibujo, que cabe en un renglón.
-    await saludo.evaluate((h) => { h.textContent = 'Buenos días, Sofía.'; });
-    expect((await saludo.boundingBox())!.height, 'el saludo, en un renglón').toBeLessThan(30);
+    expect(await renglones('Buenas noches,', 'Sofía.'), 'a 1024, partido después de la coma').toEqual({ saludo: 1, nombreAbajo: true, todo: 2 });
+    expect(await renglones('Buenas noches,', 'María de los Ángeles.'), 'un nombre largo, solo en su renglón').toEqual({ saludo: 1, nombreAbajo: true, todo: 2 });
+    expect(await renglones('Buenos días,', 'Ana.'), 'si cabe, en un renglón').toEqual({ saludo: 1, nombreAbajo: false, todo: 1 });
+    await page.setViewportSize({ width: 1280, height: 900 });
+    expect(await renglones('Buenas noches,', 'Sofía.'), 'a 1280 (372), en un renglón').toEqual({ saludo: 1, nombreAbajo: false, todo: 1 });
   });
 
   // C8 (revisión de la tanda 10, menor 1): con «10:00» y «Reservas cerradas», a 360 el estado se salía 8.9 px en el relleno

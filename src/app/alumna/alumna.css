@@ -35,6 +35,16 @@
     --bottom-h: var(--a-bottom);
   }
 }
+/*
+ * Celular (menos de 600): la barra flota (`e-bar-*` de la 4c): 68 de alto a --dock-b de abajo. Hasta abajo, lo último de
+ * la página termina 24 arriba de ella (12 + 68 + 24 = 104 del dibujo): las columnas ya dejan 32 abajo (`pb-8`), así
+ * que aquí van 68 + 24 − 32 = 60 más --dock-b.
+ */
+@media (width < 600px) {
+  :root:has([data-alumna-dock]) {
+    --a-bottom: calc(60px + var(--dock-b));
+  }
+}
 
 /* El aviso de «Listo» (4c, `ge-av-entra` de mas-3e-e.css): entra bajando 8 px y, al irse solo (a los 6 s), sube 16. */
 @keyframes a-aviso-entra {

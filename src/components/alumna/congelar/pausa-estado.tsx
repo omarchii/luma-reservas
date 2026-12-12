@@ -256,9 +256,10 @@ export function PausaEstado({ estado, p, today, onPedirOtra, onRetirada }: { est
         <h1 className="font-heading text-[24px] leading-[1.1] font-normal lg:text-[28px] [&_em]:not-italic">{titulo}</h1>
         <p className="text-(--a-txt2)">{lead}</p>
       </div>
-      {/* Computadora: el texto llega a 520 px; la tarjeta y los botones, a 440 (como el dibujo). */}
+      {/* Computadora: el texto llega a 520 px; la tarjeta y los botones, a 440 (como el dibujo). En «No se pudo», los
+          botones también a 520 (`b-con-1280`). */}
       {datos ? <section className="w-full rounded-[24px] border border-transparent bg-(--a-card) px-4 py-2 text-left shadow-(--a-card-shadow) lg:max-w-[440px]">{datos}</section> : null}
-      <div className={cn('mt-auto flex w-full flex-col items-center gap-2 pt-2 lg:mt-2 lg:max-w-[440px] lg:pt-0', alCentro && 'mt-1 pt-0 lg:mt-1')}>{pie}</div>
+      <div className={cn('mt-auto flex w-full flex-col items-center gap-2 pt-2 lg:mt-2 lg:max-w-[440px] lg:pt-0', alCentro && 'mt-1 pt-0 lg:mt-1 lg:max-w-[520px]')}>{pie}</div>
     </div>
   );
 }

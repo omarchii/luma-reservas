@@ -96,8 +96,19 @@ test.describe('Tu cuenta', () => {
     expect([qr.width, qr.height]).toEqual([72, 72]);
     const direccion = celular.getByText(/\/instalar$/);
     expect((await direccion.boundingBox())!.height).toBe(18);
-    const salir = (await page.getByRole('button', { name: 'Cerrar sesión' }).boundingBox())!;
-    expect(Math.abs(salir.width - 173)).toBeLessThan(3);
+    // «Cerrar sesión» a su medida (`.btn.sec` de a-cta-1280): 13 × 32 de relleno y 1 de borde alrededor de su texto. Se
+    // mide lo que fija el dibujo y no el ancho total, que cambia con la fuente de cada sistema (173 en Windows, 180 en Linux).
+    const boton = page.getByRole('button', { name: 'Cerrar sesión' });
+    await expect(boton).toHaveCSS('padding', '13px 32px');
+    await expect(boton).toHaveCSS('border-width', '1px');
+    const salir = await boton.evaluate((b) => {
+      const r = document.createRange();
+      r.selectNodeContents(b);
+      const caja = b.getBoundingClientRect();
+      return { sobra: caja.width - r.getBoundingClientRect().width, alto: caja.height };
+    });
+    expect(Math.round(salir.sobra), 'el ancho es su texto más 32 + 1 por lado').toBe(66);
+    expect(Math.round(salir.alto), '13 + 21 + 13 y su borde').toBe(49);
     // El menú: «LÜMA» en su renglón de 44 a 28 de arriba y el primer botón a 96 (`.lado-m` y `nav` de la línea).
     const menu = page.getByRole('complementary', { name: 'Menú' });
     expect(Math.round((await menu.getByRole('link', { name: 'Reservar' }).boundingBox())!.y)).toBe(96);
