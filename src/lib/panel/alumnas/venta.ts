@@ -178,6 +178,16 @@ export function titulosDeVenta(puede: { vender: boolean; cortesia: boolean }, no
 }
 
 /**
+ * El paso del paquete desde la ficha: bajo el título, lo que le queda (`loQueLeQueda`); con solo cortesía, nada, y el renglón
+ * «Empieza …» (`cuandoEmpieza`) sale en todos los anchos (lo apartado, grupo G, `g-cort`, aprobado el 2026-12-12: «Darle un
+ * paquete a Karla» trae solo «Empieza cuando se le acabe el que tiene.»). `apoyoSiempre`: el «Empieza …» también en celular.
+ */
+export function bajoTituloDeVenta(puede: { vender: boolean; cortesia: boolean }, f: ConPaquete, hoy: string): { bajoTitulo: string | undefined; apoyoSiempre: boolean } {
+  if (!puede.vender && puede.cortesia) return { bajoTitulo: undefined, apoyoSiempre: true };
+  return { bajoTitulo: loQueLeQueda(f, hoy), apoyoSiempre: false };
+}
+
+/**
  * «Ir a Paquetes» en «No hay paquetes a la venta» (grupo G, `g-sin`, punto 11: CON la liga, elegido por el usuario el
  * 2026-12-12): solo para quien puede cambiar los paquetes (`paquetes.editar`) y si su pantalla ya existe (el renglón de
  * Ajustes con `existe`, `ajustes-registro.ts`): mientras no, la liga no sale. Devuelve la dirección o null.

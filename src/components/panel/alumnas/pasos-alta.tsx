@@ -424,7 +424,11 @@ export function PasosAlta({ alCrear, volver, cerrar, conReservar = false, alAbri
           // Seis huesos con la forma de los paquetes (H: `.pks` con huesos de 78 y radio 20), en su misma rejilla.
           <Forma renglones={6} alto={78} className="grid grid-cols-2 gap-2 lg:grid-cols-3 [&>[data-hueso]]:rounded-[1.25rem]" />
         ) : sinNinguno ? (
-          <SinPaquetes />
+          // En computadora con su aire de pantalla (`.pn.pc .tro{padding:56px 12px}`, linea.css:300; lo apartado, H): la
+          // ventana no se encoge con el aviso corto. Aquí y no en la pieza: las demás hojas que la usan no cambian.
+          <div className="lg:py-13">
+            <SinPaquetes />
+          </div>
         ) : (
           // Mientras guarda («Sin paquete por ahora»), los paquetes van apagados y a .45 (H; `.pks.apagado`).
           <div className={cn('motion-safe:transition-opacity motion-safe:duration-200 motion-safe:ease-ui', ocupada && 'opacity-45')}>

@@ -111,8 +111,8 @@ export function HojaDatos({ open, onOpenChange }: PropsDeHoja<'datos'>) {
         />
       }
     >
-      {/* b2-fo y b2-dos (p2-linea.css:214-215): 12 entre campos; nombre y apellido en dos columnas con 10. */}
-      <div className="flex flex-col gap-3">
+      {/* `.fo` y `.par` (lo apartado, linea.css:155-156): 14 entre campos; nombre y apellido en dos columnas con 10. */}
+      <div className="flex flex-col gap-3.5">
         <div className="grid grid-cols-2 gap-2.5">
           <Campo id="datos-nombre" etiqueta="Nombre" valor={datos.name} error={errores.name} alCambiar={(v) => cambiar('name', v)} />
           <Campo id="datos-apellido" etiqueta="Apellido" valor={datos.lastName} error={errores.lastName} alCambiar={(v) => cambiar('lastName', v)} />

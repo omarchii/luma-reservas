@@ -302,8 +302,9 @@ export function HojaAjustar({ hoja, open, onOpenChange }: PropsDeHoja<'ajustar'>
           }
           etiqueta={etiquetaVence(p, estado)}
         >
-          {/* La pista en lugar de las pastillas `b1-seg b2-di` del dibujo (spec, sección 3: manda la pista). */}
-          <Pista label="Darle más días" options={MAS_DIAS_OPCIONES} value={estado.mas} onChange={(mas) => cambiar(masDias(estado, p, mas, hoy))} disabled={guardando} />
+          {/* La pista en lugar de las pastillas `b1-seg b2-di` del dibujo (spec, sección 3: manda la pista), a todo lo ancho de
+              su caja también en computadora (`.num .pista{align-self:stretch}`, linea.css:152; lo apartado, grupo F). */}
+          <Pista label="Darle más días" className={PISTA_A_LO_ANCHO} options={MAS_DIAS_OPCIONES} value={estado.mas} onChange={(mas) => cambiar(masDias(estado, p, mas, hoy))} disabled={guardando} />
         </Caja>
       </div>
       <h3 id={idPorQue} className={ETIQUETA}>

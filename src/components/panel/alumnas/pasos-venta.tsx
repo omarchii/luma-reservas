@@ -47,10 +47,11 @@ export function AvisoSinPaquetes({ liga }: { liga: string | null }) {
  * El paso del paquete al vender desde la ficha. «Empieza …» se queda en computadora: dice cuándo vence lo que se cobra (D-54).
  * En celular va un solo renglón de apoyo (regla del 2026-12-11; decidido el 2026-12-12): el de arriba («Le quedan…»). Va en
  * `secundarias` y no en `apoyo`: oculto, en `apoyo` dejaría su caja vacía y un espacio de más. Como el apoyo, con error no sale.
+ * `apoyoSiempre` (solo cortesía, sin renglón arriba: `bajoTituloDeVenta`): «Empieza …» en todos los anchos (lo apartado, G).
  */
-export function PasoPaquete({ paquetes, elegido, alElegir, apoyo, error, alSeguir, alCerrar, seguir = 'Seguir: cómo paga' }: { paquetes: PaqueteParaVender[]; elegido: string | null; alElegir: (key: string) => void; apoyo: string | null; error: string | null; alSeguir: () => void; alCerrar: () => void; /** El botón: «Seguir: cómo paga»; con solo cortesía, «Seguir» (`titulosDeVenta`). */ seguir?: string }) {
+export function PasoPaquete({ paquetes, elegido, alElegir, apoyo, apoyoSiempre = false, error, alSeguir, alCerrar, seguir = 'Seguir: cómo paga' }: { paquetes: PaqueteParaVender[]; elegido: string | null; alElegir: (key: string) => void; apoyo: string | null; apoyoSiempre?: boolean; error: string | null; alSeguir: () => void; alCerrar: () => void; /** El botón: «Seguir: cómo paga»; con solo cortesía, «Seguir» (`titulosDeVenta`). */ seguir?: string }) {
   const soloPc: ReactNode = apoyo ? (
-    <div className="max-lg:hidden">
+    <div className={apoyoSiempre ? undefined : 'max-lg:hidden'}>
       <Pie icono={<Calendar />}>{apoyo}</Pie>
     </div>
   ) : null;

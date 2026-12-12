@@ -16,7 +16,7 @@ import { RENGLONES_AJUSTES } from '@/lib/panel/ajustes-registro';
 import { guardarVenta, ventaIdAlAbrir } from '@/lib/panel/alumnas/guardar-venta';
 import type { EstadoPago } from '@/lib/panel/alumnas/pago';
 import {
-  YA_QUEDO, abajoDeLaBoleta, cuandoEmpieza, ligaAPaquetes, loQueLeQueda, noSePudo, pagoAlEmpezar, paqueteElegido, textoListoVenta, titulosDeVenta, ventaParaMandar,
+  YA_QUEDO, abajoDeLaBoleta, bajoTituloDeVenta, cuandoEmpieza, ligaAPaquetes, noSePudo, pagoAlEmpezar, paqueteElegido, textoListoVenta, titulosDeVenta, ventaParaMandar,
   yaLoTenia,
 } from '@/lib/panel/alumnas/venta';
 import { useContextoDeAlumnas, type PropsDeHoja } from './contexto';
@@ -160,12 +160,13 @@ function PasosVender({ ficha, liga, sinRespuesta, cerrar }: { ficha: Ficha; liga
     );
   }
 
+  const arriba = bajoTituloDeVenta(puede, ficha, hoy);
   return (
     <>
       <CambiaEncabezado
         icono={paso === 'pago' ? null : ICONO_PAQUETE}
         titulo={paso === 'pago' ? titulos.pago : titulos.paquete}
-        bajoTitulo={paso === 'paquete' ? loQueLeQueda(ficha, hoy) : undefined}
+        bajoTitulo={paso === 'paquete' ? arriba.bajoTitulo : undefined}
       />
       {/* El paso cambia dentro de la hoja, sin volver a subirla (spec 3, «Efectos»). */}
       <motion.div key={paso} initial={quieto ? false : { opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.22, ease: CURVA_UI }}>
@@ -196,6 +197,7 @@ function PasosVender({ ficha, liga, sinRespuesta, cerrar }: { ficha: Ficha; liga
               setError(null);
             }}
             apoyo={p ? cuandoEmpieza(ficha, p, hoy) : null}
+            apoyoSiempre={arriba.apoyoSiempre}
             error={error}
             alSeguir={() => {
               if (p) setPaso('pago');

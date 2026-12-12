@@ -33,8 +33,6 @@ import { useContextoDeAlumnas, type PropsDeHoja } from './contexto';
 
 /** «¿Por qué?» (`d-et b1-c`, libre-d.css:4 y p1-linea.css:11): al centro y 8 más cerca de su pista (p1-linea.css:18). */
 const ETIQUETA = `${EYEBROW_CLASS} -mb-2 text-center`;
-/** En computadora, los días miden sus palabras y van al centro (`b1-seg`, devven-pc); los motivos, a lo ancho (`.b1-seg.b2-m1{align-self:stretch}`, p2-linea.css:252: `PISTA_A_LO_ANCHO`). En celular, las dos a lo ancho. */
-const PISTA_AL_CENTRO = 'lg:self-center';
 
 /** El boleto de la clase, con la foto de su coach (`coachVista`, la forma que pide `BoletoClase`). */
 function Boleto({ clase }: { clase: ClaseFicha | null }) {
@@ -166,8 +164,10 @@ export function HojaDevolver({ hoja, open, onOpenChange }: PropsDeHoja<'devolver
       {/* El renglón del vencimiento va arriba de los días, como el dibujo (p2-linea.js:229); con error no sale (D-54). Sin
           la fecha (una clase de otro paquete), «Ese paquete ya venció: dale días.» (grupo E, 2026-12-12). */}
       {vencido && !error ? <Pie icono={<Clock />}>{textoDelVencimiento(que.vence)}</Pie> : null}
+      {/* Los días y los motivos, a todo lo ancho también en computadora (`.pista` en la hoja, linea.css:149; dibujo de lo
+          apartado, grupo E, aprobado el 2026-12-12). */}
       {vencido ? (
-        <Pista label="Días que le das" className={PISTA_AL_CENTRO} describedBy={describedBy(error?.enDias && idError)} options={DIAS_OPCIONES} value={estado.dias} onChange={(dias) => setEstado((e) => ({ ...e, dias }))} disabled={guardando} />
+        <Pista label="Días que le das" className={PISTA_A_LO_ANCHO} describedBy={describedBy(error?.enDias && idError)} options={DIAS_OPCIONES} value={estado.dias} onChange={(dias) => setEstado((e) => ({ ...e, dias }))} disabled={guardando} />
       ) : null}
       <h3 id={idPorQue} className={ETIQUETA}>
         ¿Por qué?

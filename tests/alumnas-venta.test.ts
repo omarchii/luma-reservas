@@ -7,7 +7,7 @@ import { PAGO_VACIO, elegirCortesia } from '@/lib/panel/alumnas/pago';
 import {
   YA_QUEDO, abajoDeLaBoleta, abajoDeLaClase, armarPaquete, cuandoEmpieza, esDeLaMuestra, esVentaRepetida, esperaSuTurno, loQueLeQueda,
   noSePudo, nuevoAltaId, nuevoVentaId, pagoAlEmpezar, paqueteElegido, pideReleer, queSeLleva, textoListoRecibida, textoListoVenta,
-  venceEl, yaLoTenia, type ConPaquete, ligaAPaquetes, titulosDeVenta,
+  venceEl, yaLoTenia, type ConPaquete, ligaAPaquetes, titulosDeVenta, bajoTituloDeVenta,
 } from '@/lib/panel/alumnas/venta';
 
 const fuente = (ruta: string) => readFileSync(new URL(`../${ruta}`, import.meta.url), 'utf8');
@@ -87,6 +87,12 @@ describe('lo que dicen las hojas que venden (tarea 4; lo usan también la 9, la 
     expect(loQueLeQueda({ ...sin, paquete: { ...ocho, quedan: 1 } }, HOY)).toBe('Le queda 1 clase, hasta el 14 dic.');
     expect(loQueLeQueda({ ...sin, paquete: { ...ocho, quedan: 0, vencido: true, expiresOn: '2026-12-01' } }, HOY)).toBe('Hoy no le quedan clases.');
     expect(loQueLeQueda({ ...sin, paquete: { ...ocho, name: 'Ilimitado', classes: null, quedan: null } }, HOY)).toBe('Tiene Ilimitado, hasta el 14 dic.');
+  });
+
+  it('bajo el título: lo que le queda al vender; con solo cortesía, nada y «Empieza …» en todos los anchos (lo apartado, G, `g-cort`)', () => {
+    expect(bajoTituloDeVenta({ vender: true, cortesia: true }, conOcho, HOY)).toEqual({ bajoTitulo: 'Le quedan 8 clases, hasta el 14 dic.', apoyoSiempre: false });
+    expect(bajoTituloDeVenta({ vender: true, cortesia: false }, sin, HOY)).toEqual({ bajoTitulo: 'Hoy no le quedan clases.', apoyoSiempre: false });
+    expect(bajoTituloDeVenta({ vender: false, cortesia: true }, conOcho, HOY)).toEqual({ bajoTitulo: undefined, apoyoSiempre: true });
   });
   it('cuándo vence, cuándo empieza y el «Listo» de la ficha: el día que guarda el servidor (`addDays(hoy, días)`, packages.ts:57; ese día todavía vale), con las fechas del dibujo (`fl` y `fc`, p2-linea.js:11-12; p6-linea.js:278)', () => {
     expect(venceEl(DOCE, HOY)).toBe('Vence el viernes 8 de enero');
