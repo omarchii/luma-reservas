@@ -673,7 +673,19 @@ for (const [proyecto, ancho] of ANCHOS) {
         const n = (await no.boundingBox())!;
         // C2 (3e): con menos de 640 px de boleto, «Hoy 30» baja a su renglón y el punto se quita; con más, un renglón.
         const titulo = boleto.locator('h2');
-        const renglones = await titulo.evaluate((h) => { const r = document.createRange(); r.selectNodeContents(h); return new Set([...r.getClientRects()].filter((q) => q.width > 0).map((q) => Math.round(q.top))).size; });
+        // Se cuentan los renglones del texto, nodo por nodo: un rango sobre todo el título también trae la caja del
+        // `<span>` que baja como bloque, cuya orilla queda 1.5 px arriba de su letra (renglón de 18 con letra de 12) y
+        // se contaba como un renglón más.
+        const renglones = await titulo.evaluate((h) => {
+          const arriba = new Set<number>();
+          const nodos = document.createTreeWalker(h, NodeFilter.SHOW_TEXT);
+          for (let n = nodos.nextNode(); n; n = nodos.nextNode()) {
+            const r = document.createRange();
+            r.selectNodeContents(n);
+            for (const q of r.getClientRects()) if (q.width > 0) arriba.add(Math.round(q.top));
+          }
+          return arriba.size;
+        });
         const punto = await titulo.locator('span').nth(1).isVisible();
         expect([renglones, punto], `el letrero a ${width} (boleto de ${b.width})`).toEqual(b.width < 640 ? [2, false] : [1, true]);
         if (b.width < 580) {
