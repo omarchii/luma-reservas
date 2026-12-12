@@ -4,6 +4,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 
 vi.mock('@/app/panel/clases/actions', () => ({ buscarAlumnasAction: vi.fn(), quedanAction: vi.fn(), diaAction: vi.fn(), claseAction: vi.fn(), reservarPorAlumnaAction: vi.fn(), cambiarPorAlumnaAction: vi.fn() }));
+// Alumnas 15: el registro ya carga sus componentes (y con ellos sus acciones de servidor).
+vi.mock('@/app/panel/alumnas/actions', () => ({ alumnaPorCorreoAction: vi.fn(), darDeAltaAction: vi.fn(), fichaAlumnaAction: vi.fn(), paquetesParaVenderAction: vi.fn(), recibirAlumnaAction: vi.fn() }));
 vi.mock('@/components/panel/listo', () => ({ avisarListo: vi.fn() }));
 // Sin navegador no corre ningún efecto: lo leído se pone aquí (por omisión, cargando, como de verdad al primer pintado).
 vi.mock('@/components/panel/use-lectura', () => ({ useLectura: vi.fn((clave: string | null) => (clave === null ? null : { tipo: 'cargando' })) }));

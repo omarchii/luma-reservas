@@ -1,6 +1,11 @@
 import type { ComponentType } from 'react';
+import { AlumnaNueva } from '@/components/panel/alumnas/alumna-nueva';
+import { LlegoSinReserva } from '@/components/panel/alumnas/llego-sin-reserva';
+import { Cambiarla } from '@/components/panel/alumnas/pasos-cambiarla';
+import { VenderYReservar } from '@/components/panel/alumnas/vender-y-reservar';
 import type { AlumnaDeLaClase } from '@/lib/equipo/alumna-clase';
 import type { ClaseEquipo, ReservaEquipo } from '@/lib/equipo/dia';
+import { hrefDeAlumna } from '@/lib/panel/alumnas/direccion';
 import type { AlumnaElegida } from '@/lib/panel/ultimas-alumnas';
 
 /*
@@ -36,10 +41,14 @@ export type EntradasDeAlumnas = {
   LlegoSinReserva: ComponentType<LlegoSinReservaProps> | null;
 };
 
+/*
+ * Encendidas por el plan de Alumnas (tarea 15). Los cuatro componentes son `export function`: con el ciclo
+ * hoja-reservar → entradas-alumnas → pasos-cambiarla → hoja-reservar, una `const` llegaría vacía según quién cargue primero.
+ */
 export const ENTRADAS_ALUMNAS: EntradasDeAlumnas = {
-  suFicha: null,
-  Cambiarla: null,
-  VenderYReservar: null,
-  AlumnaNueva: null,
-  LlegoSinReserva: null,
+  suFicha: hrefDeAlumna,
+  Cambiarla,
+  VenderYReservar,
+  AlumnaNueva,
+  LlegoSinReserva,
 };

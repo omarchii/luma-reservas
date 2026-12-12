@@ -2,6 +2,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/app/panel/clases/actions', () => ({ alumnaDeLaClaseAction: vi.fn() }));
+// Alumnas 15: el registro ya carga sus componentes (y con ellos sus acciones de servidor).
+vi.mock('@/app/panel/alumnas/actions', () => ({ alumnaPorCorreoAction: vi.fn(), darDeAltaAction: vi.fn(), fichaAlumnaAction: vi.fn(), paquetesParaVenderAction: vi.fn(), recibirAlumnaAction: vi.fn() }));
 
 import { CuerpoAlumnaClase, accionesDeAlumna, claveDePedida, seguirPedida } from '@/components/panel/hoja-alumna-clase';
 import type { AlumnaDeLaClase } from '@/lib/equipo/alumna-clase';

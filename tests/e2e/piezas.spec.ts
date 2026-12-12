@@ -130,13 +130,15 @@ test('reservar en una clase llena', async ({ page }) => {
   await expect(page.getByRole('dialog').getByRole('heading', { name: 'Esta clase ya está llena' })).toBeVisible();
 });
 
-test('la alumna desde la clase: su paquete y llamar; sin «Su ficha» ni «Cambiarla» hasta Alumnas', async ({ page }) => {
+test('la alumna desde la clase: su paquete, llamar, «Cambiarla» y «Su ficha»', async ({ page }) => {
   await visit(page, '/panel/muestrario/alumna?abierta=1');
   const hoja = page.getByRole('dialog');
   await expect(hoja.getByText(/^(Vence|Venció) el /)).toBeVisible();
   await expect(hoja.getByRole('link', { name: /^Llamarle a / })).toHaveAttribute('href', /^tel:/);
-  await expect(hoja.getByText('Su ficha')).toHaveCount(0);
-  await expect(hoja.getByText('Cambiarla')).toHaveCount(0);
+  // Alumnas 15: el registro ya trae «Su ficha» y «Cambiarla». «Cambiarla» sale porque `claseDeMuestra` (A1) elige una clase
+  // a tiempo (cambio aceptado 26); a menos de 6 horas no sale (lo mira clases-alumnas.spec.ts).
+  await expect(hoja.getByRole('link', { name: 'Su ficha' })).toHaveAttribute('href', /^\/panel\/alumnas\?alumna=/);
+  await expect(hoja.getByRole('button', { name: 'Cambiarla' })).toBeVisible();
 });
 
 test.describe('con las entradas de Alumnas de prueba', () => {

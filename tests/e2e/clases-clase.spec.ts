@@ -178,14 +178,17 @@ test.describe('Gerencia', () => {
     await expect(clase(page).getByRole('heading', { level: 2 })).toHaveText(libre.etiqueta);
   });
 
-  test('«Reservar por una alumna» con «Llegó sin reserva» aún vacío: igual que antes (cambio aceptado 25)', async ({ page }) => {
-    // Cuando Alumnas ponga `ENTRADAS_ALUMNAS.LlegoSinReserva`, este botón la abrirá en una clase de hoy sin terminar. Con
-    // la entrada en `null`, nada cambia: la de hoy ya empezada no lo ofrece (la reserva cerró, `acceso.reservar`) y la de
-    // otro día lo ofrece (B9 prueba la hoja que abre).
+  test('«Reservar por una alumna» en la de hoy ya empezada abre «Llegó sin reserva»; en otro día, el reservar de siempre', async ({ page }) => {
+    // Alumnas 15: `ENTRADAS_ALUMNAS.LlegoSinReserva` ya existe. En una clase de hoy sin terminar el botón sale aunque la reserva
+    // ya cerró (`recibir`, cambio aceptado 25) y abre «Llegó sin reserva»; aquí solo se abre y se cierra (lo que guarda lo prueba
+    // clases-alumnas.spec.ts). En otro día, el reservar de siempre (B9 prueba la hoja que abre).
     const d = datosClases();
     await visit(page, enClases({ dia: d.lista.dia, clase: d.lista.id }));
     await expect(clase(page).getByRole('heading', { level: 2 })).toHaveText(d.lista.etiqueta);
-    await expect(clase(page).getByRole('button', { name: 'Reservar por una alumna' })).toHaveCount(0);
+    await clase(page).getByRole('button', { name: 'Reservar por una alumna' }).click();
+    await expect(page.getByRole('dialog', { name: 'Reservar por una alumna' }).getByRole('searchbox', { name: '¿Para quién?' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
     await visit(page, enClases({ dia: d.reservar.dia, clase: d.reservar.libre.id }));
     await expect(clase(page).getByRole('button', { name: 'Reservar por una alumna' })).toBeVisible();
   });
