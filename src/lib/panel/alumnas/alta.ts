@@ -6,6 +6,7 @@ import { pagoParaEnviar, type EstadoPago } from '@/lib/panel/alumnas/pago';
 import { pendienteDe, soltarPendiente, type Pendiente } from '@/lib/panel/alumnas/pendientes';
 import { campoDelError as campoDeLosDatos, type DatosACorregir } from '@/lib/panel/alumnas/secciones';
 import { armarPaquete, esVentaRepetida } from '@/lib/panel/alumnas/venta';
+import { GENERIC_ERROR } from '@/lib/messages';
 import { digitsOf, normalizePhone, splitPhone } from '@/lib/phone';
 
 /*
@@ -136,11 +137,11 @@ export const altaYaQuedo = (mensaje: string) => esVentaRepetida(mensaje) || esAl
  * lada). `usados`: lo que esta apertura mandó con cada llave. Cambia lo que decía el plan de «corregir el celular»: con otros
  * dígitos es otra llave, y si lo primero sí quedó, el correo (único) lo frena con «Ya tenemos a … con ese correo.».
  */
-export type Apertura = { primeros: IdsAlta; nuevos: () => IdsAlta; usados: Map<string, IdsAlta> };
-export const nuevaApertura = (primeros: IdsAlta, nuevos: () => IdsAlta): Apertura => ({ primeros, nuevos, usados: new Map() });
+export type Apertura<T extends Pendiente = IdsAlta> = { primeros: T; nuevos: () => T; usados: Map<string, T> };
+export const nuevaApertura = <T extends Pendiente>(primeros: T, nuevos: () => T): Apertura<T> => ({ primeros, nuevos, usados: new Map() });
 
 /** Los ids para esa llave: los de su venta pendiente, los que ya usó en esta apertura, los nacidos al montar (el primer celular) o nuevos. */
-function idsDeLaLlave(a: Apertura, llave: string): IdsAlta {
+function idsDeLaLlave<T extends Pendiente>(a: Apertura<T>, llave: string): T {
   return idsAlGuardar(llave, a.usados.get(llave) ?? (a.usados.size === 0 ? a.primeros : a.nuevos()));
 }
 
@@ -149,7 +150,7 @@ function idsDeLaLlave(a: Apertura, llave: string): IdsAlta {
  * siguen con los ids que esta apertura les mandó: la de un primer celular no se queda tras el «bien» con otro. Si aquella sí
  * quedó, el correo (único) frena una segunda alta igual. La pendiente de otra apertura (otros ids) no se toca.
  */
-function soltarLasDeLaApertura(a: Apertura) {
+function soltarLasDeLaApertura<T extends Pendiente>(a: Apertura<T>) {
   for (const [llave, ids] of a.usados) if (pendienteDe(llave)?.ventaId === ids.ventaId) soltarPendiente(llave);
 }
 
@@ -187,4 +188,68 @@ export async function guardarAlta<T>(
   );
   if (vuelta.tipo === 'bien' || vuelta.tipo === 'ya-quedo') soltarLasDeLaApertura(apertura);
   return { vuelta, campo, mando: alta };
+}
+
+/*
+ * «Llegó sin reserva» (tarea 13): lo que manda `recibirAlumnaAction` (`recibirSchema`, actions.ts) y cómo se guarda, con las
+ * reglas de las cuatro hojas que venden (`guardarVenta`, tarea 4) y los ids **por persona** dentro de la apertura, como el
+ * alta (`Apertura`; decidido por el usuario el 2026-12-12 para la 9 y aplicado aquí): la llave `llego:${classId}:${huella}`
+ * se arma al guardar, con la alumna elegida o el celular escrito. La primera persona usa el `ventaId` nacido al montar; cada
+ * persona nueva, uno nuevo; otra alumna en la misma hoja nunca hereda la venta en duda de la anterior.
+ */
+export type QuienLlega = { tipo: 'existe'; studentId: string } | { tipo: 'nueva'; datos: DatosEscritos };
+export type IdsLlegada = { ventaId: string };
+export type LlegadaAMandar = { classId: string; reformerId: string; alumna: QuienLlega; paquete?: PaqueteAVender; llegada: boolean };
+type RespuestaConCampo<T> = { ok: true; data: T } | { ok: false; message: string; field?: string };
+
+/**
+ * Guarda una llegada. `llegada` se cuenta **al guardar** (`esLlegada` con `ahora()`, respuesta 1 del usuario): si la reserva
+ * se cerró con la hoja abierta (`cerroLaReserva`), se manda otra vez con `llegada: true` y el mismo `ventaId`, sin que nadie
+ * haga nada (de la primera no quedó nada: una transacción). Con paquete, la venta queda pendiente antes de mandar y se trata
+ * como en las otras hojas que venden; sin paquete (la que ya tiene clases) no hay `ventaId` ni nada pendiente: la red caída o
+ * `GENERIC_ERROR` dan `sin-respuesta` (la hoja vuelve a leer al cerrarse). Si el pago no cuadra, `null`: nada sale.
+ */
+export async function guardarLlegada<T>(
+  pedido: { clase: { id: string; startsAt: Date; acceso: { reservar: boolean } }; reformerId: string; quien: QuienLlega },
+  apertura: Apertura<IdsLlegada>,
+  conPaquete: { p: PaqueteParaVender; estado: EstadoPago } | null,
+  mandar: (x: LlegadaAMandar) => Promise<RespuestaConCampo<T>>,
+  ahora: () => Date = () => new Date(),
+): Promise<{ vuelta: Vuelta<T>; campo: CampoDatos | null } | null> {
+  const { clase, reformerId, quien } = pedido;
+  const llave = llaveLlegada(clase.id, quien.tipo === 'nueva' ? { phone: quien.datos.phone } : { studentId: quien.studentId });
+  const alumna: QuienLlega = quien.tipo === 'nueva' ? { tipo: 'nueva', datos: datosParaEnviar(quien.datos) } : { tipo: 'existe', studentId: quien.studentId };
+  let ids: IdsLlegada | null = null;
+  let paquete: PaqueteAVender | undefined;
+  if (conPaquete) {
+    const pago = pagoParaEnviar(conPaquete.estado, conPaquete.p.priceCents);
+    if (!pago) return null;
+    ids = idsDeLaLlave(apertura, llave);
+    paquete = armarPaquete(conPaquete.p, ids.ventaId, pago);
+    apertura.usados.set(llave, ids);
+  }
+  const base = { classId: clase.id, reformerId, alumna, ...(paquete ? { paquete } : {}) };
+  let campo: CampoDatos | null = null;
+  const enviar = async (): Promise<RespuestaConCampo<T>> => {
+    const llegada = esLlegada(clase, ahora());
+    let r = await mandar({ ...base, llegada });
+    if (!r.ok && !llegada && cerroLaReserva(r.message)) r = await mandar({ ...base, llegada: true });
+    if (!r.ok) campo = campoDelError(r.field);
+    return r;
+  };
+  if (ids) {
+    const vuelta = await guardarVenta<T>(llave, ids, enviar);
+    if (vuelta.tipo === 'bien' || vuelta.tipo === 'ya-quedo') soltarLasDeLaApertura(apertura);
+    return { vuelta, campo };
+  }
+  // Sin paquete: sin `ventaId`, nada pendiente.
+  let r: RespuestaConCampo<T>;
+  try {
+    r = await enviar();
+  } catch {
+    return { vuelta: { tipo: 'sin-respuesta' }, campo: null };
+  }
+  if (r.ok) return { vuelta: { tipo: 'bien', data: r.data }, campo: null };
+  if (r.message === GENERIC_ERROR) return { vuelta: { tipo: 'sin-respuesta', mensaje: r.message }, campo: null };
+  return { vuelta: { tipo: 'error', mensaje: r.message }, campo };
 }
