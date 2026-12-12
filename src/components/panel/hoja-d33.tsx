@@ -222,12 +222,17 @@ export function CuerpoHojaD33({
   );
 }
 
-/** Un renglón chico al centro: ícono en tierra y una frase de un renglón (b1-pie, p1-linea.css:43-45). */
+/**
+ * Un renglón chico al centro: ícono de 18 en tierra, 8 de espacio y la frase (b1-pie, linea.css:1071-1072 del bloque 10;
+ * el ícono `i ch`, linea.css:168). Si la frase parte en dos renglones, el texto va a la izquierda, pegado a su ícono, y el
+ * ícono queda a la mitad de los dos renglones (`.b1-pie span{text-align:left}`, linea.css:1964; `align-items:center`,
+ * linea.css:1071). Dentro de una hoja, los renglones se emparejan para no dejar una palabra sola (hojas.css:73).
+ */
 export function Pie({ icono, children }: { icono: ReactNode; children: ReactNode }) {
   return (
     <p className="flex items-center justify-center gap-2 text-center text-[0.875rem] leading-[1.35] text-muted-ink [&>svg]:size-[1.125rem] [&>svg]:shrink-0 [&>svg]:stroke-[1.8] [&>svg]:text-em">
       {icono}
-      <span>{children}</span>
+      <span className="text-left in-[[data-desplaza]]:text-balance">{children}</span>
     </p>
   );
 }

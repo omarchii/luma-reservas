@@ -162,7 +162,9 @@ export function HojaTurno({ turno: deLaPagina, opciones, coaches, hoy, open, onO
         <h3 id={idQuien} className={ETIQUETA}>
           ¿Quién da la clase?
         </h3>
-        <div role="radiogroup" aria-labelledby={idQuien} className="flex flex-wrap justify-center gap-1">
+        {/* En un renglón, sin partir (`.b3-qs`, linea.css:1699 del bloque 10): con «Más grande» cada coach se aprieta hasta lo que
+            mide su nombre, en vez de bajar a otro renglón (el dibujo de 390 «Más grande»). */}
+        <div role="radiogroup" aria-labelledby={idQuien} className="flex justify-center gap-1">
           {coaches.map((c, k) => {
             const on = c.id === eleccion.coachId;
             return (
@@ -181,8 +183,10 @@ export function HojaTurno({ turno: deLaPagina, opciones, coaches, hoy, open, onO
                   (ev.currentTarget.parentElement?.children[j] as HTMLElement | undefined)?.focus();
                 }}
                 {...brinco(quieta, on)}
+                // 64 de ancho que se pueden apretar, `8px 2px` de relleno (`.b3-q`, linea.css:1700). Nunca menos que su nombre:
+                // un nombre largo no se encima con el de al lado.
                 className={cn(
-                  'flex min-w-16 flex-col items-center gap-1 rounded-[1rem] px-1 py-2 leading-[1.4] outline-none focus-visible:ring-2 focus-visible:ring-ink',
+                  'flex w-16 min-w-fit flex-col items-center gap-1 rounded-[1rem] px-0.5 py-2 leading-[1.4] outline-none focus-visible:ring-2 focus-visible:ring-ink',
                   on && 'bg-surface shadow-[inset_0_0_0_1.5px_var(--ink)]',
                 )}
               >
@@ -196,7 +200,10 @@ export function HojaTurno({ turno: deLaPagina, opciones, coaches, hoy, open, onO
         <h3 id={idHoras} className={ETIQUETA}>
           A qué horas
         </h3>
-        <div role="group" aria-labelledby={idHoras} className="flex flex-wrap justify-center gap-[5px]">
+        {/* En un renglón (`.b1-seg.b3-hs`, linea.css:1703): con «Más grande» las cinco no caben en lo de adentro de la hoja y,
+            como en el dibujo, se salen parejo hacia sus orillas. En celular el renglón llega de orilla a orilla de la hoja: solo
+            si ni así caben (una hora de más guardada fuera del turno), la última baja, en vez de cortarse contra la orilla. */}
+        <div role="group" aria-labelledby={idHoras} className="flex flex-wrap justify-center gap-[5px] max-ventana:-mx-6">
           {opcionesDeHora(turno.turno, eleccion.horas).map((h) => {
             const on = eleccion.horas.includes(h);
             return (
