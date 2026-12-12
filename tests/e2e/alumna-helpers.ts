@@ -431,13 +431,14 @@ export async function entrarComo(browser: Browser, info: TestInfo, correo: strin
 /**
  * El ícono de la app (components/alumna/icono-app.tsx, parte D de la 4c): su tamaño, sus esquinas y la línea fina por
  * dentro (`rgba(44,44,44,.1)`), que va encima del ícono y no lo achica (con un borde, la imagen medía 2 px menos). De la
- * sombra se quitan las capas transparentes que Tailwind pone para el anillo.
+ * sombra se quitan las capas transparentes que Tailwind pone para el anillo. El tamaño es el de la caja sin transformar
+ * (`offsetWidth`): la ventana de computadora entra creciendo de .96 a 1 en 450 ms, y medida a medio camino daba 31 por 32.
  */
 export async function iconoApp(img: Locator): Promise<{ ancho: number; alto: number; radio: string; borde: string; linea: string }> {
   return img.evaluate((el) => {
     const caja = el.parentElement!;
-    const r = el.getBoundingClientRect();
-    return { ancho: Math.round(r.width), alto: Math.round(r.height), radio: getComputedStyle(caja).borderRadius, borde: getComputedStyle(el).borderTopWidth, linea: getComputedStyle(caja, '::after').boxShadow.split(/,\s*(?=rgba?\()/).filter((s) => !s.startsWith('rgba(0, 0, 0, 0)')).join(', ') };
+    const imagen = el as HTMLImageElement;
+    return { ancho: imagen.offsetWidth, alto: imagen.offsetHeight, radio: getComputedStyle(caja).borderRadius, borde: getComputedStyle(el).borderTopWidth, linea: getComputedStyle(caja, '::after').boxShadow.split(/,\s*(?=rgba?\()/).filter((s) => !s.startsWith('rgba(0, 0, 0, 0)')).join(', ') };
   });
 }
 /** La línea fina del ícono, como la da el navegador. */
