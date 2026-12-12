@@ -191,10 +191,19 @@ test.describe('Tableta (D-58)', () => {
     await expect.poll(fondo).toEqual({ arriba: 0, orillas: [0, 0], bajoElCampo: 13, linea: '1px', color: true });
     await bajar(0);
     await expect.poll(fondo).toBeNull();
-    // En celular, como siempre.
+    // En celular rueda solo la lista (`e-hoj-pais-*`, como Tus movimientos): la hoja no se mueve, el buscador se queda a
+    // la vista donde estaba y la lista se esconde 12 bajo el campo.
     await ancho(page, 390);
-    await bajar(600);
-    await expect.poll(async () => Math.round((await caja(buscador)).y - (await caja(hoja)).y)).toBe(12);
+    const lista = hoja.getByRole('listbox', { name: 'Países' });
+    const arriba = async () => Math.round((await caja(buscador)).y - (await caja(hoja)).y);
+    const antes = await arriba();
+    await lista.evaluate((l) => l.scrollTo(0, 600));
+    await expect.poll(() => lista.evaluate((l) => l.scrollTop)).toBeGreaterThan(0);
+    expect(await hoja.evaluate((h) => h.scrollTop)).toBe(0);
+    expect(await arriba()).toBe(antes);
+    await expect(buscador).toBeInViewport({ ratio: 1 });
+    const [l, campo] = await Promise.all([caja(lista), caja(buscador)]);
+    expect(Math.round(l.y - campo.y - campo.height)).toBe(12);
   });
 
   test('«Sin conexión» (página suelta) va en la misma columna de 560; a 390 y en computadora queda igual', async ({ page }) => {
