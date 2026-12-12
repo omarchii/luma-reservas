@@ -47,7 +47,7 @@ const AHORA = new Date('2026-12-09T20:00:00Z');
 /** El día de Cancún de la ficha (`Ficha.hoy`): «hoy» y «ayer» se cuentan contra él, no contra el reloj del navegador. */
 const HOY = '2026-12-09';
 const renglones = (n: number): RenglonHistorial[] =>
-  Array.from({ length: n }, (_, i) => ({ id: `r${i}`, at: new Date(AHORA.getTime() - i * 86_400_000), texto: `Reservó la clase del lun ${i + 1} dic 8:00 AM`, tipo: 'reserva' as const }));
+  Array.from({ length: n }, (_, i) => ({ id: `r${i}`, tipo: 'reserva' as const, titulo: `Reservó la del lun ${i + 1} dic`, numero: '−1', detalle: 'Ella, en su app', cuando: i === 0 ? 'hoy' : `${i} dic` }));
 const cuantos = (html: string, pedazo: string) => html.split(pedazo).length - 1;
 
 describe('lo puro de las secciones de la ficha', () => {
@@ -120,7 +120,7 @@ describe('lo puro de las secciones de la ficha', () => {
 });
 
 describe('Lo que ha pasado', () => {
-  const pintar = (lectura: Parameters<typeof ListaHistorial>[0]['lectura']) => renderToStaticMarkup(<ListaHistorial lectura={lectura} hoy={HOY} alReintentar={() => {}} />);
+  const pintar = (lectura: Parameters<typeof ListaHistorial>[0]['lectura']) => renderToStaticMarkup(<ListaHistorial lectura={lectura} alReintentar={() => {}} />);
 
   it('cargando con forma; error con su texto e «Intentar de nuevo»; vacío', () => {
     expect(pintar({ tipo: 'cargando' })).toContain('role="status"');
@@ -136,12 +136,27 @@ describe('Lo que ha pasado', () => {
     const seis = pintar({ tipo: 'lista', datos: renglones(6) });
     expect(cuantos(seis, '<li')).toBe(4);
     expect(seis).toContain('Ver los 6');
-    expect(seis).toContain('Reservó la clase del lun 1 dic 8:00 AM');
-    expect(seis).toContain('hoy');
-    expect(seis).toContain('ayer');
+    expect(seis).toContain('Reservó la del lun 1 dic');
+    expect(seis).toContain('Ella, en su app · hoy');
+    expect(seis).toContain('Ella, en su app · 1 dic');
     const cuatro = pintar({ tipo: 'lista', datos: renglones(4) });
     expect(cuantos(cuatro, '<li')).toBe(4);
     expect(cuatro).not.toContain('Ver los');
+  });
+
+  it('como el dibujo: el título, el número con signo a la derecha y abajo quién y cuándo; sin número ni detalle, solo el cuándo', () => {
+    const html = pintar({
+      tipo: 'lista',
+      datos: [
+        { id: 'a', tipo: 'venta', titulo: 'Ximena le vendió 12 clases', numero: '+12', detalle: '$2,100 en efectivo', cuando: 'hoy' },
+        { id: 'b', tipo: 'paquete', titulo: 'El estudio le dio Ilimitado', numero: null, detalle: null, cuando: '30 nov' },
+      ],
+    });
+    expect(html).toContain('Ximena le vendió 12 clases');
+    expect(html).toContain('$2,100 en efectivo · hoy');
+    expect(html).toMatch(/<b class="[^"]*font-heading[^"]*">\+12<\/b>/);
+    expect(html).toContain('>30 nov<');
+    expect(cuantos(html, 'font-heading')).toBe(1);
   });
 });
 

@@ -21,7 +21,7 @@ async function abrirSeccion(page: Page, alumna: string, s: keyof typeof TITULO) 
   return seccion(page, s);
 }
 
-test('«Lo que ha pasado»: quién hizo cada cosa, cómo pagó, el motivo y «Ver los N»', async ({ page }) => {
+test('«Lo que ha pasado»: quién hizo cada cosa, cómo pagó, el motivo, el número con signo y «Ver los N»', async ({ page }) => {
   const s = await abrirSeccion(page, datosAlumnas().secciones.historial.id, 'historial');
   const renglones = s.getByRole('listitem');
   await expect(renglones).toHaveCount(4);
@@ -31,9 +31,16 @@ test('«Lo que ha pasado»: quién hizo cada cosa, cómo pagó, el motivo y «Ve
   await ver.click();
   await expect(renglones).toHaveCount(n);
   await expect(ver).toHaveCount(0);
-  await expect(s.getByText(/ le vendió .+ · \$[\d,]+: \$[\d,]+ en efectivo y \$[\d,]+ con tarjeta$/)).toBeVisible();
-  await expect(s.getByText(/ le regresó una clase.* · Se enfermó$/)).toBeVisible();
-  await expect(s.getByText(/ ajustó sus clases \(\+2\) · Corrección$/)).toBeVisible();
+  // Como el dibujo (p2-linea.js:158-163): título corto, el número con signo a la derecha y abajo cómo o quién, y cuándo.
+  const venta = renglones.filter({ hasText: / le vendió 8 clases/ });
+  await expect(venta).toContainText(/\$[\d,]+: \$[\d,]+ en efectivo y \$[\d,]+ con tarjeta · \d+ [a-z]{3}/);
+  await expect(venta).toContainText('+8');
+  const devuelta = renglones.filter({ hasText: / le regresó una clase/ });
+  await expect(devuelta).toContainText(/La del .+ · se enfermó · hoy/);
+  await expect(devuelta).toContainText('+1');
+  const ajuste = renglones.filter({ hasText: / ajustó lo suyo/ });
+  await expect(ajuste).toContainText('Corrección · hoy');
+  await expect(ajuste).toContainText('+2');
   await revisarAccesibilidad(page);
 });
 

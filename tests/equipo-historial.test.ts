@@ -9,7 +9,7 @@ import { cancelBooking } from '@/lib/booking/cancel';
 import { NOTA_SIN_LUGAR } from '@/lib/booking/notas';
 import { grantPackage } from '@/lib/booking/packages';
 import { HISTORIAL_MAX, historialAlumna, type TipoRenglon } from '@/lib/equipo/historial';
-import { cambiarPorAlumna, cancelarTardeYRegresar, cuando, reservarPorAlumna } from '@/lib/equipo/reservas';
+import { cambiarPorAlumna, cancelarTardeYRegresar, reservarPorAlumna } from '@/lib/equipo/reservas';
 import { ajustarPaquete, deshacerCambio, devolverClase } from '@/lib/equipo/saldo';
 import { venderPaquete } from '@/lib/equipo/ventas';
 import { syncCatalog } from '@/lib/permissions/service';
@@ -18,7 +18,7 @@ import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } 
 import { makeEquipo } from './helpers/equipo';
 import { comoEquipo } from '@/lib/equipo/acceso';
 import { DEFAULT_ROLE_TEMPLATES } from '@/lib/permissions/catalog';
-import { addDays, studioDate, studioInstant } from '@/lib/booking/time';
+import { addDays, dayLabelShort, studioDate } from '@/lib/booking/time';
 
 let db: Db;
 let studio: Studio;
@@ -26,6 +26,10 @@ let ana: string;
 const NOW = at('2026-11-23', '10:00');
 /** Todo en efectivo, por el precio de lista. */
 const efectivo = (cents: number) => ({ cortesia: false as const, precioVisto: cents, pagos: [{ method: 'efectivo' as const, amountCents: cents }] });
+/** «la del mié 25 nov», como lo dice el título de un renglón. */
+const del = (dia: string) => `la del ${dayLabelShort(dia).toLowerCase()}`;
+/** Un renglón como se pinta: título, número, lo de abajo y cuándo. */
+const ver = (r: { titulo: string; numero: string | null; detalle: string | null; cuando: string }) => [r.titulo, r.numero, r.detalle, r.cuando];
 beforeEach(async () => {
   db = await createTestDb();
   // `makeMember` reparte permisos: el catálogo tiene que estar (llave foránea a `permission`, B7).
@@ -52,14 +56,14 @@ describe('lo que ha pasado', () => {
     const d = await devolverClase(db, ximena, { studentId: ana, bookingId: b1, motivo: 'se_enfermo' }, ahora());
     await deshacerCambio(db, ximena, { studentId: ana, adjustmentId: d.adjustmentId }, ahora());
     const h = await historialAlumna(db, ximena, ana, ahora());
-    const etiqueta = (n: number) => cuando({ localDate: dia(n), startsAt: studioInstant(dia(n), '08:00') });
-    expect(h.map((r) => r.texto)).toEqual([
-      'Ximena deshizo: le regresó una clase',
-      'Ximena le regresó una clase · Se enfermó',
-      `Ximena la cambió de la clase del ${etiqueta(3)} a la del ${etiqueta(4)}`,
-      `Ximena le reservó la clase del ${etiqueta(3)}`,
-      `Reservó la clase del ${etiqueta(2)}`,
-      'Ximena le vendió 12 clases · $2,100 en efectivo',
+    // Como el dibujo (p2-linea.js:158-163): un título corto, el número con signo y abajo quién o cómo, y cuándo.
+    expect(h.map(ver)).toEqual([
+      ['Ximena deshizo la devolución', '−1', `La del ${dayLabelShort(dia(2)).toLowerCase()}`, 'hoy'],
+      ['Ximena le regresó una clase', '+1', `La del ${dayLabelShort(dia(2)).toLowerCase()} · se enfermó`, 'hoy'],
+      [`Ximena la cambió a ${del(dia(4))}`, null, `En vez de ${del(dia(3))}`, 'hoy'],
+      [`Ximena le reservó ${del(dia(3))}`, '−1', 'En el estudio', 'hoy'],
+      [`Reservó ${del(dia(2))}`, '−1', 'Ella, en su app', 'hoy'],
+      ['Ximena le vendió 12 clases', '+12', '$2,100 en efectivo', 'hoy'],
     ]);
   });
   it('acomodar la fila por una pausa (+1 «pausa» y −1 «reserva» en la misma reserva) no inventa un «le reservó» (C11)', async () => {
@@ -73,9 +77,9 @@ describe('lo que ha pasado', () => {
       { packageId: r.packageId, studentId: ana, delta: 1, reason: 'pausa', bookingId: r.bookingId, actorKind: 'sistema', createdAt: t },
       { packageId: r.packageId, studentId: ana, delta: -1, reason: 'reserva', bookingId: r.bookingId, actorKind: 'sistema', createdAt: t },
     ]);
-    const textos = (await historialAlumna(db, recepcion, ana, NOW)).map((x) => x.texto);
-    expect(textos.filter((x) => x.startsWith('Reservó'))).toHaveLength(1);
-    expect(textos).toContain('Su pausa le regresó una clase');
+    const h = await historialAlumna(db, recepcion, ana, NOW);
+    expect(h.filter((x) => x.titulo.startsWith('Reservó'))).toHaveLength(1);
+    expect(h.find((x) => x.tipo === 'pausa')).toMatchObject({ titulo: 'Se le regresó una clase', numero: '+1', detalle: 'Por su pausa' });
   });
   it('se quedó sin lugar porque un reformer salió de uso: el estudio canceló su reserva, no ella ni la clase (I-3)', async () => {
     const recepcion = await makeEquipo(db, 'recepcion');
@@ -86,13 +90,11 @@ describe('lo que ha pasado', () => {
     await db.update(booking).set({ status: 'cancelada', cancelledAt: NOW }).where(eq(booking.id, r.bookingId));
     await db.insert(creditMovement).values({ packageId: r.packageId, studentId: ana, delta: 1, reason: 'clase_cancelada', bookingId: r.bookingId, note: NOTA_SIN_LUGAR, actorKind: 'equipo', actorId: recepcion.id });
     const [h] = await historialAlumna(db, recepcion, ana, NOW);
-    const etiqueta = cuando({ localDate: '2026-11-25', startsAt: studioInstant('2026-11-25', '08:00') });
-    expect(h.texto).toBe(`El estudio canceló su reserva de la clase del ${etiqueta} · un reformer salió de uso`);
+    expect(h).toMatchObject({ titulo: 'El estudio canceló su reserva', numero: '+1', detalle: 'La del mié 25 nov · un reformer salió de uso' });
   });
   it('canceló tarde y se le regresó la clase: el renglón de la cancelación lo dice; si se deshace, ya no (menor 2)', async () => {
     const recepcion = await makeEquipo(db, 'recepcion');
     await venderPaquete(db, recepcion, { studentId: ana, ventaId: randomUUID(), typeKey: '12', pago: efectivo(210000) }, NOW);
-    const etiqueta = (d: string) => cuando({ localDate: d, startsAt: studioInstant(d, '08:00') });
     // «Cancelar tarde y regresar»: la misma persona, de una vez.
     const c1 = await makeClass(db, studio, '2026-11-25', '08:00');
     const b1 = (await reservarPorAlumna(db, recepcion, { studentId: ana, classId: c1 }, NOW)).bookingId;
@@ -102,12 +104,15 @@ describe('lo que ha pasado', () => {
     const b2 = (await book(db, alumna(ana), { studentId: ana, classId: c2 }, NOW)).bookingId;
     await cancelBooking(db, alumna(ana), { studentId: ana, bookingId: b2, expected: 'tarde' }, at('2026-11-26', '05:00'));
     const d = await devolverClase(db, recepcion, { studentId: ana, bookingId: b2, motivo: 'error_nuestro' }, at('2026-11-26', '10:00'));
-    const textos = async () => (await historialAlumna(db, recepcion, ana, at('2026-11-26', '11:00'))).map((r) => r.texto);
-    const de = async (d: string) => (await textos()).filter((t) => t.includes(`anceló tarde la clase del ${etiqueta(d)}`));
-    expect(await de('2026-11-25')).toEqual([expect.stringMatching(new RegExp(`^.+ canceló tarde la clase del ${etiqueta('2026-11-25')} · se le regresó la clase$`))]);
-    expect(await de('2026-11-26')).toEqual([`Canceló tarde la clase del ${etiqueta('2026-11-26')} · se le regresó la clase`]);
+    const tardes = async () =>
+      (await historialAlumna(db, recepcion, ana, at('2026-11-26', '11:00'))).filter((r) => r.tipo === 'cancelacion_tarde').map((r) => [r.titulo, r.numero, r.detalle]);
+    // La del 26 es la del día en que se lee: «la clase de hoy».
+    expect(await tardes()).toEqual([
+      ['Canceló la clase de hoy', null, 'Tarde · se le regresó la clase'],
+      [`${recepcion.name} canceló la del mié 25 nov`, null, 'Tarde · se le regresó la clase'],
+    ]);
     await deshacerCambio(db, recepcion, { studentId: ana, adjustmentId: d.adjustmentId }, at('2026-11-26', '10:05'));
-    expect(await de('2026-11-26')).toEqual([`Canceló tarde la clase del ${etiqueta('2026-11-26')}`]);
+    expect((await tardes())[0]).toEqual(['Canceló la clase de hoy', null, 'Tarde']);
   });
   it('con más de HISTORIAL_MAX trae solo los más recientes, del más nuevo al más viejo; los empates, el que se armó después arriba; la base no lee de más', async () => {
     const recepcion = await makeEquipo(db, 'recepcion');
@@ -150,8 +155,8 @@ describe('lo que ha pasado', () => {
     expect(h).toHaveLength(HISTORIAL_MAX);
     expect(h.map((r) => r.id)).toEqual(esperado.map((x) => x.id));
     // Arriba, los 38 movimientos de los minutos 81 a 99; luego los 22 ajustes de mayor orden, del +70 al +49.
-    expect(h.slice(0, 38).every((r) => r.texto === 'Reservó una clase')).toBe(true);
-    expect(h.slice(38).map((r) => r.texto)).toEqual(Array.from({ length: 22 }, (_, i) => `${recepcion.name} ajustó sus clases (+${70 - i}) · Corrección`));
+    expect(h.slice(0, 38).every((r) => r.titulo === 'Reservó una clase' && r.numero === '−1' && r.detalle === 'Ella, en su app')).toBe(true);
+    expect(h.slice(38).map(ver)).toEqual(Array.from({ length: 22 }, (_, i) => [`${recepcion.name} ajustó lo suyo`, `+${70 - i}`, 'Corrección', '1 ene 2030']));
     const leidas = (tabla: string) => filas.filter((f) => new RegExp(`from "${tabla}"`).test(f.sql)).map((f) => f.n);
     expect(leidas('credit_movement')).toEqual([HISTORIAL_MAX * 3]);
     expect(leidas('package_adjustment')).toEqual([HISTORIAL_MAX]);
@@ -160,7 +165,7 @@ describe('lo que ha pasado', () => {
     const soporte = await comoEquipo(db, { ...(await makeMember(db, { name: 'Dev', role: 'duena', support: true, permissions: [...DEFAULT_ROLE_TEMPLATES.duena] })), role: 'duena' });
     const pago = { cortesia: false as const, precioVisto: 60000, pagos: [{ method: 'tarjeta' as const, amountCents: 40000 }, { method: 'transferencia' as const, amountCents: 20000 }] };
     await venderPaquete(db, soporte, { studentId: ana, ventaId: randomUUID(), typeKey: '3', pago }, NOW);
-    expect((await historialAlumna(db, soporte, ana, NOW))[0].texto).toBe('El estudio le vendió 3 clases · $600: $400 con tarjeta y $200 por transferencia');
+    expect((await historialAlumna(db, soporte, ana, NOW))[0]).toMatchObject({ titulo: 'El estudio le vendió 3 clases', numero: '+3', detalle: '$600: $400 con tarjeta y $200 por transferencia' });
     await expect(historialAlumna(db, await makeEquipo(db, 'coach'), ana, NOW)).rejects.toThrow();
     const { student } = await import('@/db/schema');
     await db.update(student).set({ active: false }).where(eq(student.id, ana));
@@ -169,7 +174,7 @@ describe('lo que ha pasado', () => {
 });
 
 describe('lo que suma el plan de Alumnas (tarea 1)', () => {
-  it('cada renglón trae de qué es (`tipo`, para su ícono), el mismo que dice su texto; salen los trece', async () => {
+  it('cada renglón trae de qué es (`tipo`, para su ícono), su título, su número con signo y lo de abajo; salen los trece', async () => {
     const recepcion = await makeEquipo(db, 'recepcion');
     const gerencia = await makeEquipo(db, 'duena');
     const { packageId } = await venderPaquete(db, recepcion, { studentId: ana, ventaId: randomUUID(), typeKey: '12', pago: efectivo(210000) }, NOW);
@@ -203,22 +208,31 @@ describe('lo que suma el plan de Alumnas (tarea 1)', () => {
     await logAudit(db, { actorId: recepcion.id, action: 'alumna.alta', entity: 'alumna', entityId: ana, summary: 'Dio de alta a Ana' });
 
     const h = await historialAlumna(db, gerencia, ana, NOW);
-    const forma: Record<TipoRenglon, RegExp> = {
-      venta: / le vendió 12 clases · /,
-      cortesia: / le dio 3 clases de cortesía$/,
-      paquete: /^El estudio le dio 3 clases$/,
-      reserva: /^(Reservó|.+ le reservó) la clase del /,
-      cambio: / la cambió de la clase del .+ a la del /,
-      cancelacion: /^Canceló a tiempo la clase del /,
-      cancelacion_tarde: /^Canceló tarde la clase del /,
-      clase_cancelada: /^El estudio canceló una clase$/,
-      pausa: /^Su pausa le regresó una clase$/,
-      devolucion: / le regresó una clase · Se enfermó$/,
-      ajuste: / ajustó sus clases \(\+\d+\) · Corrección$/,
-      deshecho: / deshizo: le regresó una clase$/,
-      alta: / la dio de alta$/,
+    // Título, número con signo (o nada) y lo de abajo de cada uno de los trece (sin el cuándo: el reloj de la base).
+    const forma: Record<TipoRenglon, [RegExp, string | RegExp | null, RegExp | null]> = {
+      venta: [/^.+ le vendió 12 clases$/, '+12', /^\$2,100 en efectivo$/],
+      cortesia: [/^.+ le dio 3 clases$/, '+3', /^Cortesía$/],
+      paquete: [/^El estudio le dio 3 clases$/, '+3', null],
+      reserva: [/^(Reservó|.+ le reservó) la del /, '−1', /^(Ella, en su app|En el estudio)$/],
+      cambio: [/^.+ la cambió a la del /, null, /^En vez de la del /],
+      cancelacion: [/^Canceló la del /, '+1', /^A tiempo$/],
+      cancelacion_tarde: [/^Canceló la del /, null, /^Tarde$/],
+      clase_cancelada: [/^El estudio canceló una clase$/, '+1', null],
+      pausa: [/^Se le regresó una clase$/, '+1', /^Por su pausa$/],
+      devolucion: [/^.+ le regresó una clase$/, '+1', /^La del .+ · se enfermó$/],
+      ajuste: [/^.+ ajustó lo suyo$/, /^[+−]\d+$/, /^Corrección$/],
+      deshecho: [/^.+ deshizo la devolución$/, '−1', /^La del /],
+      alta: [/^.+ la dio de alta$/, null, /^En el estudio$/],
     };
-    for (const r of h) expect(r.texto, r.tipo).toMatch(forma[r.tipo]);
+    for (const r of h) {
+      const [titulo, numero, detalle] = forma[r.tipo];
+      expect(r.titulo, r.tipo).toMatch(titulo);
+      if (numero instanceof RegExp) expect(r.numero, r.tipo).toMatch(numero);
+      else expect(r.numero, r.tipo).toBe(numero);
+      if (detalle) expect(r.detalle, r.tipo).toMatch(detalle);
+      else expect(r.detalle, r.tipo).toBeNull();
+      expect(r.cuando, r.tipo).toMatch(/^(hoy|ayer|\d{1,2} [a-z]{3}( \d{4})?)$/);
+    }
     expect(new Set(h.map((r) => r.tipo))).toEqual(new Set(Object.keys(forma)));
   });
 });

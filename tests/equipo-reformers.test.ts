@@ -144,7 +144,7 @@ describe('sacar un reformer de uso', () => {
     expect(mov).toMatchObject({ delta: 1, actorKind: 'equipo', actorId: gerencia.id, note: NOTA_SIN_LUGAR });
     // Canceló el estudio, no ella ni la clase: así lo dicen sus movimientos y el historial del panel (I-3).
     expect((await loadMovimientos(db, s[4].studentId, NOW)).grupos[0].filas[0].titulo).toBe('El estudio canceló tu reserva');
-    expect((await historialAlumna(db, gerencia, s[4].studentId, NOW))[0].texto).toMatch(/^El estudio canceló su reserva de la clase del .+ · un reformer salió de uso$/);
+    expect((await historialAlumna(db, gerencia, s[4].studentId, NOW))[0]).toMatchObject({ titulo: 'El estudio canceló su reserva', numero: '+1', detalle: expect.stringMatching(/^La del .+ · un reformer salió de uso$/) });
     const [aviso] = (await avisosDe(s[4].studentId)).filter((n) => n.kind === 'reserva_cancelada');
     expect(aviso).toMatchObject({ title: 'El estudio canceló tu reserva', href: '/mis-clases', dedupeKey: `reserva-cancelada:${s[4].bookingId}` });
     expect(aviso.body).toContain('ya no quedó lugar');

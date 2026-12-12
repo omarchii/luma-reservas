@@ -7,14 +7,14 @@ import { useLectura } from '@/components/panel/use-lectura';
 import { Button } from '@/components/ui/button';
 import type { Ficha } from '@/lib/equipo/ficha';
 import type { RenglonHistorial } from '@/lib/equipo/historial';
-import { HISTORIAL_A_LA_VISTA, ICONO_DE_RENGLON, cuandoPaso, huellaDeFicha, type IconoDeRenglon } from '@/lib/panel/alumnas/secciones';
+import { HISTORIAL_A_LA_VISTA, ICONO_DE_RENGLON, huellaDeFicha, type IconoDeRenglon } from '@/lib/panel/alumnas/secciones';
 import type { EstadoLectura } from '@/lib/panel/lectura';
 import { historialAlumnaAction } from './actions';
 
 /*
- * «Lo que ha pasado» (spec 7; `movs` y `secMovs`, p2-linea.js:150-160): las últimas 60 cosas de sus clases, la más
- * nueva arriba, con quién las hizo. La vista la monta al abrir la sección: aquí se lee. Sin el número con signo del
- * dibujo (`b2-dl`): el servidor no lo da.
+ * «Lo que ha pasado» (spec 7; `movs` y `secMovs`, p2-linea.js:158-163): las últimas 60 cosas de sus clases, la más
+ * nueva arriba: un título corto, el número con signo a la derecha (`b2-dl`) y abajo quién o cómo, y cuándo. Todo llega
+ * armado del servidor (`historialAlumna`); aquí solo se pinta. La vista la monta al abrir la sección: aquí se lee.
  */
 
 const ICONO: Record<IconoDeRenglon, ReactNode> = {
@@ -33,11 +33,11 @@ export function FichaHistorial({ ficha }: { ficha: Ficha }) {
   const id = ficha.alumna.id;
   // Otra clave con cada intento y cada vez que cambia algo de la ficha que sale aquí (vender, devolver, ajustar…).
   const lectura = useLectura(`${id}|${intento}|${huellaDeFicha(ficha)}`, () => historialAlumnaAction(id));
-  return <ListaHistorial lectura={lectura ?? { tipo: 'cargando' }} hoy={ficha.hoy} alReintentar={() => setIntento((n) => n + 1)} />;
+  return <ListaHistorial lectura={lectura ?? { tipo: 'cargando' }} alReintentar={() => setIntento((n) => n + 1)} />;
 }
 
 /** Lo de adentro según la lectura (se prueba sin navegador). */
-export function ListaHistorial({ lectura, hoy, alReintentar }: { lectura: EstadoLectura<RenglonHistorial[]>; hoy: string; alReintentar: () => void }) {
+export function ListaHistorial({ lectura, alReintentar }: { lectura: EstadoLectura<RenglonHistorial[]>; alReintentar: () => void }) {
   const [todos, setTodos] = useState(false);
   if (lectura.tipo === 'cargando') return <Forma renglones={3} alto={46} className="py-2" />;
   if (lectura.tipo === 'error') {
@@ -67,10 +67,11 @@ export function ListaHistorial({ lectura, hoy, alReintentar }: { lectura: Estado
               {ICONO[ICONO_DE_RENGLON[r.tipo]]}
             </span>
             <span className="flex min-w-0 flex-1 flex-col leading-[1.3]">
-              <b className="text-[0.9375rem] font-medium [overflow-wrap:anywhere]">{r.texto}</b>
-              {/* `new Date`: la acción manda una fecha; si algún día llega como texto, igual se lee. */}
-              <span className="text-[0.8125rem] text-muted-ink">{cuandoPaso(new Date(r.at), hoy)}</span>
+              <b className="text-[0.9375rem] font-medium [overflow-wrap:anywhere]">{r.titulo}</b>
+              <span className="text-[0.8125rem] text-muted-ink">{[r.detalle, r.cuando].filter(Boolean).join(' · ')}</span>
             </span>
+            {/* b2-dl (p2-linea.css:152): Young Serif de 20, a la derecha, 30 de ancho por lo menos. */}
+            {r.numero ? <b className="min-w-[1.875rem] shrink-0 text-right font-heading text-[1.25rem] leading-none font-normal">{r.numero}</b> : null}
           </li>
         ))}
       </ol>
