@@ -103,6 +103,17 @@ async function main() {
       { id: randomUUID(), name: 'Sofía', lastName: 'Martínez', email: 'sofia@prueba.mx', ...datos() },
       { id: randomUUID(), name: 'Carla', lastName: 'Rivas', email: 'carla@prueba.mx', ...datos() },
     ]);
+    // Las dos ya terminaron el alta, así que ya contestaron lo de salud («No», «No» y su permiso; sin contacto): sin su fila,
+    // Tu salud las trataba como si nunca lo hubieran llenado (decidido por el usuario el 2026-12-12).
+    {
+      const { studentHealth } = await import('../src/db/schema');
+      const { getLegalTexts } = await import('../src/lib/legal/texts');
+      const consentVersion = (await getLegalTexts(db)).permisoSalud.version;
+      for (const email of ['sofia@prueba.mx', 'carla@prueba.mx']) {
+        const [ella] = await db.select({ id: student.id }).from(student).where(eq(student.email, email));
+        await db.insert(studentHealth).values({ studentId: ella.id, hasInjury: false, injury: '', pregnant: false, emergencyName: '', emergencyPhone: '', consentAt: new Date(), consentVersion });
+      }
+    }
 
     // El 2c: el horario real con sus clases (de hoy a hoy + abreDias + 7, el horizonte del reloj), un paquete para Sofía y las alumnas de las pruebas de reservar.
     const { seedBooking } = await import('../src/lib/booking/seed');
