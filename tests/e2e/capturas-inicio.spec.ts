@@ -208,9 +208,11 @@ test.describe('Para celebrar hoy', () => {
 test.describe('Las clases de hoy', () => {
   // Con las de la semilla salen en «un día normal», arriba. Aquí, a la hora del dibujo y en lo que depende de la hora.
   test.use({ storageState: DUENA });
-  for (const que of ['normal', 'terminadas', 'sin-lista', 'vacio', 'cancelada', 'tarde', 'cerrado', 'largo']) {
+  // Lo cerrado (2B, ELECCIONES-P9): `manana` (A), `tarde` (B), `cerrado` (C), `desde` (D) y `canceladas` (E), a la hora del dibujo;
+  // la mañana en la noche y la tarde en la tarde, con «Ya terminaron las clases de hoy.» en celular.
+  for (const que of ['normal', 'terminadas', 'sin-lista', 'vacio', 'cancelada', 'manana', 'manana-noche', 'tarde', 'tarde-pm', 'cerrado', 'desde', 'canceladas', 'largo']) {
     test(que, async ({ page }, info) => {
-      const abrir = () => visit(page, `/panel/muestrario/inicio?estado=hoy&que=${que}`);
+      const abrir = () => visit(page, `/panel/muestrario/inicio?estado=hoy&que=${que.replace(/-(pm|noche)$/, '&hora=$1')}`);
       await recorrer(page, info, `clases-${que}`, abrir);
       await conLetraGrande(page, info, `clases-${que}`, abrir);
     });
@@ -219,7 +221,7 @@ test.describe('Las clases de hoy', () => {
 
 test.describe('La semana de la coach', () => {
   test.use({ storageState: COACH_INICIO });
-  for (const que of ['normal', 'terminadas', 'sin-lista', 'vacio', 'cancelada', 'cerrado', 'largo']) {
+  for (const que of ['normal', 'terminadas', 'sin-lista', 'vacio', 'cancelada', 'manana', 'tarde', 'cerrado', 'desde', 'canceladas', 'largo']) {
     test(que, async ({ page }, info) => {
       const abrir = () => visit(page, `/panel/muestrario/inicio?estado=hoy&quien=coach&que=${que}`);
       await recorrer(page, info, `coach-clases-${que}`, abrir);

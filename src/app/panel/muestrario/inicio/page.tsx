@@ -49,9 +49,9 @@ const conHoja = (hoy: string, now: Date): Tarjeta[] => [
  */
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await puertaDelMuestrario();
-  const { estado, quien, que } = await searchParams;
+  const { estado, quien, que, hora } = await searchParams;
   // Las clases de hoy y la semana de la coach, a la hora del dibujo (clases.tsx).
-  if (estado === 'hoy') return <ClasesDeMuestra quien={quien === 'coach' ? 'coach' : 'estudio'} que={que} />;
+  if (estado === 'hoy') return <ClasesDeMuestra quien={quien === 'coach' ? 'coach' : 'estudio'} que={que} hora={hora} />;
   const member = await requireMember();
   const permisos = [...member.permissions];
   const now = new Date();

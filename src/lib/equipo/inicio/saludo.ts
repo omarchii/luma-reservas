@@ -5,7 +5,8 @@ import { hayLugarLibre } from '@/lib/panel/reservar';
 import type { Equipo } from '../acceso';
 import type { ClaseEquipo } from '../dia';
 import { fechaLarga } from './fechas';
-import { clasesDeHoy } from './hoy';
+import type { Cierre } from './cierre';
+import { cierreDeHoyPara, clasesDeHoy } from './hoy';
 import { sigueA, type FraseDia, type QueSigue } from './textos';
 
 /**
@@ -27,8 +28,11 @@ export type Saludo = SaludoBase & { quien: Quien; dia: ResumenDia | null };
 /** El nombre de pila, la fecha y el momento del día. */
 export const saludoBase = (nombre: string, now: Date): SaludoBase => ({ nombre: nombre.trim().split(/\s+/)[0] ?? '', fecha: fechaLarga(studioDate(now)), momento: greetingFor(now) });
 
-/** Clases, lugares tomados (reservas en pie), cupo y la que sigue (la próxima que no ha empezado). Solo programadas. */
-export function resumenDelDia(clases: ClaseEquipo[], now: Date): ResumenDia {
+/**
+ * Clases, lugares tomados (reservas en pie), cupo y la que sigue (la próxima que no ha empezado). Solo programadas: lo que se
+ * canceló, sola o al cerrar, no cuenta. `cierre`: lo que está cerrado hoy para esta persona (`cierreDeHoyPara`).
+ */
+export function resumenDelDia(clases: ClaseEquipo[], now: Date, cierre: Cierre | null = null): ResumenDia {
   const vivas = clases.filter((c) => c.status === 'programada');
   const siguen = vivas
     .filter((c) => c.startsAt > now)
@@ -40,6 +44,7 @@ export function resumenDelDia(clases: ClaseEquipo[], now: Date): ResumenDia {
     cupo: vivas.reduce((n, c) => n + c.lugares.length, 0),
     sigue: sigueA(siguen, now),
     siguen,
+    ...(cierre?.parte === 'dia' ? { cerrado: true } : {}),
   };
 }
 
@@ -51,6 +56,7 @@ export async function leerSaludo(db: DbOrTx, e: Equipo, now: Date): Promise<Salu
   const base = saludoBase(e.name, now);
   const todas = e.permissions.has('clases.ver_todas');
   if (!todas && !e.permissions.has('clases.ver_propias')) return { ...base, quien: 'otro', dia: null };
-  const clases = (await clasesDeHoy(db, e, now)).filter((c) => todas || c.coach.id === e.coachId);
-  return { ...base, quien: todas ? 'estudio' : 'coach', dia: resumenDelDia(clases, now) };
+  const [leidas, cierre] = await Promise.all([clasesDeHoy(db, e, now), cierreDeHoyPara(db, e, now)]);
+  const clases = leidas.filter((c) => todas || c.coach.id === e.coachId);
+  return { ...base, quien: todas ? 'estudio' : 'coach', dia: resumenDelDia(clases, now, cierre) };
 }

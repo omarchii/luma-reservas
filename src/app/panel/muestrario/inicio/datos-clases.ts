@@ -64,6 +64,30 @@ export const DIA = [
   ['20:00', 1, MARY_TERE],
 ] as const;
 
+/**
+ * Los cinco casos del Inicio con algo cerrado (ELECCIONES-P9, 2B): la mañana cerrada (A), la tarde (B), el día (C), el día
+ * cerrado a media mañana con la de las 8:00 ya empezada (D) y todas canceladas una por una (E). Las cerradas llevan su origen,
+ * como las deja «Cerrar este día»; las de E, `clase`.
+ */
+export const CASOS_CIERRE = ['manana', 'tarde', 'dia', 'desde', 'canceladas'] as const;
+export type CasoCierre = (typeof CASOS_CIERRE)[number];
+/**
+ * Las tres horas del dibujo del 2B («Qué hora es»: 8:52 AM, 6:52 PM y 9:30 PM). Aquí las clases duran 50 minutos y a las 8:52
+ * la de las 8:00 ya habría terminado: como «normal», 8:48 y 6:48, con la de esa hora en curso, como en el dibujo.
+ */
+export const HORAS_CIERRE = { am: '08:48', pm: '18:48', noche: '21:30' } as const;
+
+type Origen = NonNullable<ClaseEquipo['cancelada']>['origen'];
+/** Las seis del dibujo con ese caso: todas, también las de Mary Tere (la coach las filtra después, como la lectura). */
+export function diaConCierre(que: CasoCierre, ahora: Date): ClaseEquipo[] {
+  return DIA.map(([hora, n, coach]) => {
+    const manana = hora < '14:00';
+    const origenes: Record<CasoCierre, Origen | null> = { manana: manana ? 'manana' : null, tarde: manana ? null : 'tarde', dia: 'dia', desde: hora === '08:00' ? null : 'dia', canceladas: 'clase' };
+    const origen = origenes[que];
+    return claseDeHoy(hora, n, ahora, { coach, ...(origen ? { status: 'cancelada' as const, cancelada: { origen, por: null } } : {}) });
+  });
+}
+
 /** La semana de la coach, de lunes a domingo: cuántas da en la mañana y en la tarde. */
 export const semanaDe = (clases: readonly (readonly [manana: number, tarde: number])[]): DiaCoach[] =>
   clases.map(([manana, tarde], i) => ({ dia: addDays('2026-12-07', i), hoy: i === 2, manana, tarde }));

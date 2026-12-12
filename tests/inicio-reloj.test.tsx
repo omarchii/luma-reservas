@@ -23,7 +23,7 @@ const LEIDO = a('08:48');
 const MIN = 60_000;
 const delDibujo = DIA.map(([hora, n, coach]) => claseDeHoy(hora, n, LEIDO, { coach }));
 const nombres = (h: string) => [...h.matchAll(/aria-label="([^"]*)"/g)].map(([, n]) => n);
-const clases = (quien: Quien = 'estudio') => renderToStaticMarkup(<VistaClases datos={delDibujo} quien={quien} permisos={[]} ahora={LEIDO} />);
+const clases = (quien: Quien = 'estudio') => renderToStaticMarkup(<VistaClases datos={{ clases: delDibujo, cierre: null }} quien={quien} permisos={[]} ahora={LEIDO} />);
 
 beforeEach(() => {
   reloj.adelante = 0;

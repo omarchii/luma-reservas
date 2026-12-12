@@ -1,6 +1,6 @@
 'use client';
 
-import { CalendarX2, Check, ChevronRight, CircleX } from 'lucide-react';
+import { CalendarX2, Check, ChevronRight, CircleX, Lock } from 'lucide-react';
 import Link from 'next/link';
 import { useMemo } from 'react';
 import { Cuando } from '@/app/panel/clases/cuando';
@@ -10,7 +10,7 @@ import { buttonVariants } from '@/components/ui/button';
 import { studioDate, timeLabel } from '@/lib/booking/time';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
 import { HREF_SEMANA, hrefDeClase, hrefDelDia } from '@/lib/equipo/inicio/enlaces';
-import { plural, sinClasesHoy } from '@/lib/equipo/inicio/textos';
+import { plural, sinClasesHoy, textoDeCierre } from '@/lib/equipo/inicio/textos';
 import { clasesALaVista, laQueSigue } from '@/lib/panel/clases/dia';
 import { limitesDeLectura } from '@/lib/panel/clases/reloj';
 import { faltaLista, llegaron } from '@/lib/panel/lugares';
@@ -26,10 +26,12 @@ import type { PropsVista, Vista } from './vistas';
  * p9-inicio.css:116-120); en computadora, todas, en renglones dentro de la tarjeta (`clPc8`, p9-inicio.js:101; `.d-fr`,
  * libre-d.css:182-200), y con la lista a 470 o menos (1024 con el menú abierto) el renglón se aprieta (p9-inicio.css:81-85).
  * Con otras en pie, una cancelada sale tachada, como en Clases (p1-linea.css:135-139); la que se canceló al cerrar el día,
- * la mañana o la tarde no sale (`clasesALaVista`, como en Clases). Pinta con la hora que le dan (`ahora`): el muestrario y las
- * pruebas la fijan; en el Inicio la da el reloj (`VistaClases`).
+ * la mañana o la tarde no sale (`clasesALaVista`, como en Clases). Lo cerrado lo dice un renglón con candado (2B, ELECCIONES-P9):
+ * con clases en pie, la mañana arriba de ellas y la tarde (o el día cerrado con una ya empezada) abajo; sin ninguna, el renglón
+ * de «sin clases», con candado si lo cerraron (`cierre`, de la lectura: a la coach, solo el día o su turno). Pinta con la hora
+ * que le dan (`ahora`): el muestrario y las pruebas la fijan; en el Inicio la da el reloj (`VistaClases`).
  */
-export function ClasesHoy({ datos: leidas, quien, ahora }: PropsVista<'clases'>) {
+export function ClasesHoy({ datos: { clases: leidas, cierre }, quien, ahora }: PropsVista<'clases'>) {
   const esCoach = quien === 'coach';
   const datos = clasesALaVista(leidas);
   // La primera en pie que no ha empezado: solo ella dice «Sigue en 8 min» (`sigueH`, libre-d.js:137).
@@ -43,6 +45,9 @@ export function ClasesHoy({ datos: leidas, quien, ahora }: PropsVista<'clases'>)
   // En tableta van de dos en dos y la que sobra va al centro (p9-inicio.css:119). Cuentan las que se ven: las que no han terminado.
   const aLaVista = datos.filter((c) => !c.terminada);
   const sola = aLaVista.length % 2 === 1 ? aLaVista.at(-1)?.id : undefined;
+  // El renglón del candado junto a las clases: la mañana, arriba (elegido el 2026-12-12); lo demás, abajo. Se queda todo el día.
+  const junto = hay && cierre ? { texto: textoDeCierre(cierre.parte, cierre.desde), arriba: cierre.parte === 'manana' } : null;
+  const abajo = junto !== null && !junto.arriba;
   const liga = (href: string, texto: string, className: string) => (
     // Sin sumarle alto al renglón del título (`.d-sec .c-tx`, libre-d.css:23), y los 44 para el dedo.
     <Link href={href} className={cn(buttonVariants({ variant: 'link' }), className)}>
@@ -63,7 +68,13 @@ export function ClasesHoy({ datos: leidas, quien, ahora }: PropsVista<'clases'>)
       }
       className="@container/clases"
     >
-      {!hay && <Vacio icono={<CalendarX2 />}>{sinClasesHoy(esCoach)}</Vacio>}
+      {!hay &&
+        (cierre ? (
+          <Vacio icono={<Lock />}>{textoDeCierre(cierre.parte)}</Vacio>
+        ) : (
+          <Vacio icono={<CalendarX2 />}>{sinClasesHoy(esCoach)}</Vacio>
+        ))}
+      {junto?.arriba && <RenglonDeCierre arriba>{junto.texto}</RenglonDeCierre>}
       {acabaron && (
         <Vacio icono={<Check />} className="lg:hidden">
           Ya terminaron las clases de hoy.
@@ -73,7 +84,9 @@ export function ClasesHoy({ datos: leidas, quien, ahora }: PropsVista<'clases'>)
         // `fila`: el ancho de la lista en computadora es el de `.d-lst` del dibujo (su tarjeta menos 8 de cada lado), el que mide su `@container`.
         <ul
           className={cn(
-            'flex flex-col gap-2 lg:@container/fila lg:-mx-4 lg:-mb-4 lg:gap-0',
+            'flex flex-col gap-2 lg:@container/fila lg:-mx-4 lg:gap-0',
+            // Al pie de la tarjeta, 8 sobre la orilla (`.d-lst`); con el renglón de abajo, lo pone él.
+            !abajo && 'lg:-mb-4',
             // Ya terminadas todas, en celular y tableta solo va la frase (la rejilla de la tableta le ganaría a `hidden`).
             acabaron ? 'max-lg:hidden' : 'min-[600px]:max-lg:grid min-[600px]:max-lg:grid-cols-2 min-[600px]:max-lg:gap-3',
           )}
@@ -94,6 +107,7 @@ export function ClasesHoy({ datos: leidas, quien, ahora }: PropsVista<'clases'>)
           ))}
         </ul>
       )}
+      {junto && !junto.arriba && <RenglonDeCierre>{junto.texto}</RenglonDeCierre>}
       {/* «Ver todo el día» en tableta: al centro, después de las tarjetas (`.p9-vd`, p9-inicio.css:120). */}
       {verDia && <p className="mt-1.5 -mb-1.5 hidden justify-center min-[600px]:max-lg:flex">{liga(hrefDelDia(studioDate(ahora)), 'Ver todo el día', '')}</p>}
     </Marco>
@@ -110,8 +124,8 @@ export const VistaClases: Vista<'clases'> = (props) => {
   const leido = props.ahora.getTime();
   const ahora = useAhora(leido);
   const limites = useMemo(
-    () => limitesDeLectura(props.datos.map((c) => ({ ...c, acceso: { esSuya: false } })), { hoy: studioDate(new Date(leido)), listaAbreMinutos: 0 }),
-    [props.datos, leido],
+    () => limitesDeLectura(props.datos.clases.map((c) => ({ ...c, acceso: { esSuya: false } })), { hoy: studioDate(new Date(leido)), listaAbreMinutos: 0 }),
+    [props.datos.clases, leido],
   );
   useReleer({ limites, leido, ahora, yendo: false, fallo: false });
   return <ClasesHoy {...props} ahora={ahora} />;
@@ -137,6 +151,32 @@ function Vacio({ icono, className, children }: { icono: React.ReactNode; classNa
       </span>
       <p className="text-[0.9375rem] text-muted-ink">{children}</p>
     </div>
+  );
+}
+
+/**
+ * El renglón del candado (`.b1-pie.p9-cer`, p9-inicio.css:58-59 y p1-linea.css:43-44; p9b-cerrado.css): 14 px, renglón de 1.35,
+ * gris (carbón al 75 %), candado de 18 en tierra a 8 del texto; sin caja ni relleno. El candado es adorno: lo dice el texto.
+ * En celular, con 4 a los lados: `arriba` (la mañana) a 14 del título (2 más los 12 del marco) y a 12 de la primera tarjeta;
+ * abajo, a 22 de la última (10 más los 12 de la columna del dibujo), también bajo «Ya terminaron las clases de hoy.». En
+ * tableta, al centro. En computadora, a lo ancho de la lista: arriba, bajo el título con relleno 6/16/12 y la línea fina
+ * abajo; abajo, al pie con relleno 12/16/10 y la línea arriba. Entra con las tarjetas: baja 4 px y aparece en .25 s
+ * (`p9-sale`, p9-inicio.css:65; con «reducir movimiento», quieto: globals.css).
+ */
+function RenglonDeCierre({ arriba = false, children }: { arriba?: boolean; children: React.ReactNode }) {
+  return (
+    <p
+      data-cierre={arriba ? 'arriba' : 'abajo'}
+      className={cn(
+        'flex items-center gap-2 px-1 text-[0.875rem] leading-[1.35] text-muted-ink min-[600px]:max-lg:justify-center',
+        'transition-[opacity,translate] duration-250 ease-ui starting:-translate-y-1 starting:opacity-0 motion-reduce:transition-none',
+        'lg:-mx-4 lg:border-line lg:px-4',
+        arriba ? 'mt-0.5 mb-3 lg:my-0 lg:border-b lg:pt-1.5 lg:pb-3' : 'mt-[1.375rem] lg:mt-0 lg:-mb-4 lg:border-t lg:pt-3 lg:pb-2.5',
+      )}
+    >
+      <Lock aria-hidden className="size-[1.125rem] shrink-0 text-em" strokeWidth={1.8} />
+      <span>{children}</span>
+    </p>
   );
 }
 

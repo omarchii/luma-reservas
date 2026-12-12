@@ -6,7 +6,7 @@ import { db } from '@/db';
 import type { ActionResult } from '@/lib/action-result';
 import type { Equipo } from '@/lib/equipo/acceso';
 import { leerCelebrar } from '@/lib/equipo/inicio/celebrar';
-import { clasesDeHoy } from '@/lib/equipo/inicio/hoy';
+import { leerClasesDeHoy } from '@/lib/equipo/inicio/hoy';
 import { enterada, leerNoSeEntero, yaSeEntero } from '@/lib/equipo/inicio/no-se-entero';
 import { leerNumeros } from '@/lib/equipo/inicio/numeros';
 import { leerSemanaCoach } from '@/lib/equipo/inicio/semana';
@@ -53,7 +53,7 @@ const leerSeccion = (e: Equipo, seccion: z.output<typeof seccionSchema>, now: Da
     case 'celebrar':
       return leerCelebrar(db, e, now);
     case 'clases':
-      return clasesDeHoy(db, e, now);
+      return leerClasesDeHoy(db, e, now);
     case 'seguimiento':
     case 'numeros':
       return leerNumeros(db, e, now);

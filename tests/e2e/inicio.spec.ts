@@ -737,6 +737,90 @@ test.describe('Las clases de hoy', () => {
         }
       }
     });
+    // El Inicio con algo cerrado (ELECCIONES-P9, 2B): el renglón del candado, medido contra el dibujo (p9b-cerrado.css; las
+    // medidas, de prueba-p9-2b.cjs con P9B_MEDIDAS=1). El muestrario va a la hora del dibujo: pasa a cualquier hora y día.
+    test('lo cerrado: el renglón del candado en una línea, la mañana arriba y lo demás abajo, a 390, 768 y 1280', async ({ page }, info) => {
+      const enCompu = info.project.name === 'computadora';
+      const CASOS = [
+        // `clases`: las que se ven en celular y tableta (solo las que no han terminado) y en computadora (todas las que siguen en pie).
+        { que: 'manana', donde: 'arriba', texto: 'La mañana está cerrada.', clases: [3, 3] },
+        { que: 'tarde', donde: 'abajo', texto: 'La tarde está cerrada.', clases: [3, 3] },
+        { que: 'desde', donde: 'abajo', texto: 'Hoy quedó cerrado desde las 9:00 AM.', clases: [1, 1] },
+        // Ya en la tarde: en celular y tableta, «Ya terminaron las clases de hoy.» y el renglón debajo.
+        { que: 'tarde&hora=pm', donde: 'abajo', texto: 'La tarde está cerrada.', clases: [0, 3] },
+      ] as const;
+      for (const width of enCompu ? [1280] : [390, 768]) {
+        await page.setViewportSize({ width, height: 900 });
+        for (const c of CASOS) {
+          await visit(page, `/panel/muestrario/inicio?estado=hoy&que=${c.que}`);
+          const seccion = page.locator('section[aria-labelledby="ini-clases"]');
+          const renglon = seccion.locator('[data-cierre]');
+          const nom = `${c.que}, ${width}`;
+          await expect(renglon, nom).toHaveText(c.texto);
+          await expect(renglon, nom).toHaveAttribute('data-cierre', c.donde);
+          // El candado es adorno: lo dice el texto.
+          await expect(renglon.locator('svg'), nom).toHaveAttribute('aria-hidden', 'true');
+          await quieta(page);
+          const m = await seccion.evaluate((sec) => {
+            const R = (el: Element) => el.getBoundingClientRect();
+            const cer = sec.querySelector('[data-cierre]')!, cs = getComputedStyle(cer);
+            const tarjetas = [...sec.querySelectorAll('li > a, [data-vacio]')].map(R).filter((r) => r.width > 0);
+            return {
+              sec: R(sec).toJSON() as DOMRect, tit: R(sec.firstElementChild!).toJSON() as DOMRect, cer: R(cer).toJSON() as DOMRect,
+              svg: R(cer.querySelector('svg')!).toJSON() as DOMRect, sp: R(cer.querySelector('span')!).toJSON() as DOMRect,
+              tarjetas: tarjetas.map((r) => r.toJSON() as DOMRect), clases: [...sec.querySelectorAll('li > a')].filter((a) => R(a).width > 0).length,
+              lh: parseFloat(cs.lineHeight), fs: cs.fontSize, bt: cs.borderTopWidth, bb: cs.borderBottomWidth,
+              ancho: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+            };
+          });
+          const cerca = (v: number, esperado: number, que: string, tol = 0.6) => expect(Math.abs(v - esperado), `${nom}: ${que} (${v.toFixed(1)})`).toBeLessThanOrEqual(tol);
+          expect(m.clases, nom).toBe(c.clases[width === 1280 ? 1 : 0]);
+          expect(m.fs, nom).toBe('14px');
+          expect(m.sp.height, `${nom}: en una línea`).toBeLessThanOrEqual(m.lh * 1.2);
+          expect(m.ancho, `${nom}: nada se sale a lo ancho`).toBeLessThanOrEqual(0);
+          cerca(m.svg.width, 18, 'el candado');
+          cerca(m.sp.left - m.svg.right, 8, 'del candado al texto');
+          const primera = m.tarjetas[0], ultima = m.tarjetas.at(-1)!;
+          if (width === 1280) {
+            // A lo ancho de la lista: 24 de la orilla de la tarjeta; arriba, bajo el título con su línea abajo; abajo, al pie con la línea arriba.
+            cerca(m.svg.left - m.sec.left, 24, 'desde la orilla');
+            if (c.donde === 'arriba') {
+              expect([m.bt, m.bb], nom).toEqual(['0px', '1px']);
+              cerca(m.cer.top - m.sec.top, 64, 'desde arriba de la tarjeta');
+              cerca(primera.top, m.cer.bottom, 'pegado a la primera clase');
+            } else {
+              expect([m.bt, m.bb], nom).toEqual(['1px', '0px']);
+              cerca(m.sec.bottom - m.cer.bottom, 8, 'sobre la orilla de abajo');
+              cerca(m.cer.top, ultima.bottom, 'pegado a la última clase');
+            }
+          } else {
+            if (width === 768) cerca(m.svg.left - m.sec.left, m.sec.right - m.sp.right, 'al centro', 1.5);
+            else cerca(m.svg.left - m.tit.left, 4, 'a 4 del margen');
+            if (c.donde === 'arriba') {
+              cerca(m.cer.top - m.tit.bottom, 14, 'del título');
+              cerca(primera.top - m.cer.bottom, 12, 'a la primera tarjeta');
+            } else cerca(m.cer.top - ultima.bottom, 22, 'de la última tarjeta');
+          }
+        }
+        // A la coach de la mañana, con la mañana cerrada, el renglón solo, con candado; con la tarde cerrada, nada.
+        await visit(page, '/panel/muestrario/inicio?estado=hoy&que=manana&quien=coach');
+        const suya = page.getByRole('region', { name: 'Tus clases de hoy', exact: true });
+        await expect(suya.locator('[data-vacio]')).toHaveText('La mañana está cerrada.');
+        await expect(suya.locator('[data-vacio] .lucide-lock')).toHaveCount(1);
+        await expect(suya.locator('[data-cierre], li')).toHaveCount(0);
+        await visit(page, '/panel/muestrario/inicio?estado=hoy&que=tarde&quien=coach');
+        await expect(suya.locator('li')).toHaveCount(3);
+        await expect(suya.locator('[data-cierre], [data-vacio]')).toHaveCount(0);
+        // El día cerrado: la frase de la foto y la sección; el candado, solo en la sección. Todas canceladas: sin candado.
+        await visit(page, '/panel/muestrario/inicio?estado=hoy&que=cerrado');
+        await expect(page.getByText('Hoy el estudio está cerrado.').filter({ visible: true })).toHaveCount(2);
+        await expect(page.locator('main .lucide-lock').filter({ visible: true })).toHaveCount(1);
+        await visit(page, '/panel/muestrario/inicio?estado=hoy&que=canceladas');
+        await expect(page.locator('section[aria-labelledby="ini-clases"] [data-vacio]')).toHaveText('Hoy no hay clases.');
+        await expect(page.locator('main .lucide-lock')).toHaveCount(0);
+      }
+      await revisarAccesibilidad(page);
+    });
   });
 });
 

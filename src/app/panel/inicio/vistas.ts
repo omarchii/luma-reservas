@@ -1,6 +1,6 @@
 import type { ComponentType } from 'react';
-import type { ClaseEquipo } from '@/lib/equipo/dia';
 import type { Celebrar } from '@/lib/equipo/inicio/celebrar';
+import type { ClasesDeHoy } from '@/lib/equipo/inicio/hoy';
 import type { Numeros } from '@/lib/equipo/inicio/numeros';
 import type { Quien } from '@/lib/equipo/inicio/saludo';
 import type { Tarjeta } from '@/lib/equipo/inicio/te-esperan';
@@ -26,7 +26,7 @@ import { TeEsperan } from './te-esperan';
 export type DatosDeSeccion = {
   'te-esperan': Tarjeta[];
   celebrar: Celebrar[];
-  clases: ClaseEquipo[];
+  clases: ClasesDeHoy;
   seguimiento: Numeros;
   numeros: Numeros;
   ultimo: Renglon[];

@@ -11,14 +11,30 @@ export const plural = (n: number, una: string, varias: string) => `${n} ${n === 
 /** Hoy sin clases, en la frase de la foto y en «Las clases de hoy». A la coach se le habla de las suyas: puede que otras sí den. */
 export const sinClasesHoy = (esCoach: boolean) => (esCoach ? 'Hoy no das clases.' : 'Hoy no hay clases.');
 
+/** El día entero cerrado (2B, caso C): la frase de la foto y el renglón de «Las clases de hoy», a todo el equipo. */
+export const ESTUDIO_CERRADO = 'Hoy el estudio está cerrado.';
+
+/**
+ * El renglón del candado de «Las clases de hoy» (2B): el turno cerrado, o el día cerrado con una clase que ya había empezado y
+ * se quedó (`desde`, la hora de la primera que se cerró: el texto de Clases, `AvisoDeCierre`).
+ */
+export function textoDeCierre(parte: 'dia' | 'manana' | 'tarde', desde: string | null = null): string {
+  if (parte === 'manana') return 'La mañana está cerrada.';
+  if (parte === 'tarde') return 'La tarde está cerrada.';
+  return desde ? `Hoy quedó cerrado desde ${laHora(desde)}.` : ESTUDIO_CERRADO;
+}
+
 /** La que sigue, como la dice la frase de la foto: su hora, su coach y si va llena. */
 export type QueSigue = { time: string; coach: string; llena: boolean };
-/** Lo del día que cuenta la frase de la foto (5.1): clases, lugares tomados, cupo y la que sigue. */
-export type FraseDia = { clases: number; tomados: number; cupo: number; sigue: QueSigue | null };
+/**
+ * Lo del día que cuenta la frase de la foto (5.1): clases, lugares tomados, cupo y la que sigue (las cerradas y canceladas no
+ * cuentan). `cerrado`: el día entero está cerrado (2B, caso C); sin clases en pie, la frase lo dice.
+ */
+export type FraseDia = { clases: number; tomados: number; cupo: number; sigue: QueSigue | null; cerrado?: boolean };
 
 /** La frase de la foto (5.1). Los casos sin clases, sin «Sigue…» y sin «llena» son propuesta de la spec. */
 export function fraseSaludo(d: FraseDia, quien: 'estudio' | 'coach', ancho: 'cel' | 'pc'): string {
-  if (d.clases === 0) return sinClasesHoy(quien === 'coach');
+  if (d.clases === 0) return d.cerrado ? ESTUDIO_CERRADO : sinClasesHoy(quien === 'coach');
   if (ancho === 'cel') return `${plural(d.clases, 'clase', 'clases')} · van ${d.tomados} de ${d.cupo} lugares`;
   const inicio = `Hoy ${quien === 'coach' ? 'das' : 'hay'} ${plural(d.clases, 'clase', 'clases')} y van ${d.tomados} de ${d.cupo} lugares.`;
   if (!d.sigue) return inicio;

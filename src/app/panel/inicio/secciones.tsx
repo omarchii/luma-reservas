@@ -4,7 +4,7 @@ import { getBookingRules } from '@/lib/booking/rules';
 import { studioDate } from '@/lib/booking/time';
 import type { Equipo } from '@/lib/equipo/acceso';
 import { leerCelebrar } from '@/lib/equipo/inicio/celebrar';
-import { clasesDeHoy, unaVez } from '@/lib/equipo/inicio/hoy';
+import { clasesDeHoy, leerClasesDeHoy, unaVez } from '@/lib/equipo/inicio/hoy';
 import { leerNumeros } from '@/lib/equipo/inicio/numeros';
 import type { Quien } from '@/lib/equipo/inicio/saludo';
 import { leerSemanaCoach } from '@/lib/equipo/inicio/semana';
@@ -70,7 +70,7 @@ export const SeccionCelebrar: Pieza = async ({ now, quien, permisos }) => {
 
 // ---------- Las clases de hoy ----------
 export const SeccionClases: Pieza = async ({ now, quien, permisos }) => {
-  const r = await runEquipoRead((e) => clasesDeHoy(db, e, now));
+  const r = await runEquipoRead((e) => leerClasesDeHoy(db, e, now));
   if (!r.ok) return <ErrorDeSeccion seccion="clases" {...titulosDeClases(quien)} quien={quien} permisos={permisos} />;
   return <VistaClases datos={r.data} quien={quien} permisos={permisos} ahora={now} />;
 };

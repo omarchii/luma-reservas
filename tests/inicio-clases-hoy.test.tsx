@@ -1,13 +1,16 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { ClasesHoy } from '@/app/panel/inicio/clases-hoy';
-import { DIA, HOY, MARY_TERE, a, claseDeHoy } from '@/app/panel/muestrario/inicio/datos-clases';
+import { Saludo } from '@/app/panel/inicio/saludo';
+import { CASOS_CIERRE, DIA, HORAS_CIERRE, HOY, JOSE, MARY_TERE, a, claseDeHoy, diaConCierre, type CasoCierre } from '@/app/panel/muestrario/inicio/datos-clases';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
-import type { Quien } from '@/lib/equipo/inicio/saludo';
+import { cierreDeHoy, type Cierre } from '@/lib/equipo/inicio/cierre';
+import { resumenDelDia, saludoBase, type Quien } from '@/lib/equipo/inicio/saludo';
 
 const TEMPRANO = a('08:48');
 const delDibujo = (ahora: Date) => DIA.map(([hora, n, coach]) => claseDeHoy(hora, n, ahora, { coach }));
-const html = (datos: ClaseEquipo[], ahora = TEMPRANO, quien: Quien = 'estudio') => renderToStaticMarkup(<ClasesHoy datos={datos} quien={quien} permisos={[]} ahora={ahora} />);
+const html = (datos: ClaseEquipo[], ahora = TEMPRANO, quien: Quien = 'estudio', cierre: Cierre | null = null) =>
+  renderToStaticMarkup(<ClasesHoy datos={{ clases: datos, cierre }} quien={quien} permisos={[]} ahora={ahora} />);
 
 /** Cada clase de la lista: su nombre para el lector, su dirección y si en celular no sale. */
 const lista = (h: string) =>
@@ -173,11 +176,13 @@ describe('las clases de hoy (spec 5.5)', () => {
     const cerro = (hora: string, origen: 'dia' | 'manana' | 'tarde') => claseDeHoy(hora, 2, TEMPRANO, { status: 'cancelada', cancelada: { origen, por: null } });
     const nombres = lista(html([claseDeHoy('09:00', 3, TEMPRANO, { status: 'cancelada' }), claseDeHoy('10:00', 3, TEMPRANO), cerro('18:00', 'tarde'), cerro('19:00', 'tarde')])).map((c) => c.nombre);
     expect(nombres).toEqual(['9:00 AM, con José, Cancelada', '10:00 AM, con José, 3 de 5']);
-    // Si el cierre se las llevó todas, lo de hoy sin clases.
+    // Si el cierre se las llevó todas, ninguna sale: lo dice el renglón de «sin clases», con candado (2B, abajo).
     for (const origen of ['dia', 'manana', 'tarde'] as const) {
-      const h = html([cerro('08:00', origen), cerro('19:00', origen)]);
+      const todas = [cerro('08:00', origen), cerro('19:00', origen)];
+      const h = html(todas, TEMPRANO, 'estudio', cierreDeHoy(todas, todas, TEMPRANO));
       expect(h).not.toContain('<li');
-      expect(h.match(/Hoy no hay clases\./g)).toHaveLength(1);
+      expect(h).not.toContain('Hoy no hay clases.');
+      expect(h).toContain('lucide-lock');
     }
   });
 });
@@ -266,5 +271,102 @@ describe('sin clases que enseñar', () => {
   });
   it('si falta una, no sale el vacío', () => {
     expect(html(delDibujo(a('19:55')), a('19:55'))).not.toContain('Ya terminaron');
+  });
+});
+
+/*
+ * El Inicio con algo cerrado (ELECCIONES-P9, 2B). La regla, escrita aparte como en la prueba del dibujo (prueba-p9-2b.cjs,
+ * `espera`): el miércoles del dibujo, José da 8, 9 y 10 de la mañana y Mary Tere 6, 7 y 8 de la tarde; la coach es José.
+ */
+describe('con algo cerrado (2B): cada caso, con Gerencia y con la coach de la mañana, a las tres horas del dibujo', () => {
+  const N: Record<string, number> = { '08:00': 4, '09:00': 5, '10:00': 3, '18:00': 5, '19:00': 4, '20:00': 1 };
+  const enPie = (que: CasoCierre, coach: boolean) =>
+    Object.keys(N).filter((h) => (!coach || h < '14:00') && { manana: h > '14:00', tarde: h < '14:00', dia: false, canceladas: false, desde: h === '08:00' }[que]);
+  function espera(que: CasoCierre, coach: boolean, hora: keyof typeof HORAS_CIERRE) {
+    const P = enPie(que, coach);
+    const terminada = (h: string) => hora === 'noche' || (hora === 'pm' && h < '14:00');
+    const vivas = P.filter((h) => !terminada(h));
+    const lug = P.reduce((n, h) => n + N[h], 0);
+    const cierre = que === 'dia' || que === 'desde' ? 'dia' : que === 'manana' ? 'manana' : que === 'tarde' && !coach ? 'tarde' : '';
+    return {
+      clases: P.map((h) => `c-${h}`),
+      cel: !P.length ? (que === 'dia' ? 'Hoy el estudio está cerrado.' : coach ? 'Hoy no das clases.' : 'Hoy no hay clases.') : `${P.length === 1 ? '1 clase' : `${P.length} clases`} · van ${lug} de ${P.length * 5} lugares`,
+      renglon: P.length && cierre ? (que === 'desde' ? 'Hoy quedó cerrado desde las 9:00 AM.' : cierre === 'manana' ? 'La mañana está cerrada.' : 'La tarde está cerrada.') : null,
+      arriba: cierre === 'manana',
+      sola: !P.length ? (cierre === 'dia' ? 'Hoy el estudio está cerrado.' : cierre === 'manana' ? 'La mañana está cerrada.' : coach ? 'Hoy no das clases.' : 'Hoy no hay clases.') : null,
+      conCandado: !P.length && !!cierre,
+      terminaron: P.length > 0 && !vivas.length,
+      verDia: !coach && vivas.length > 0,
+    };
+  }
+  /** Lo que lee el Inicio: todas para saber lo cerrado; a la coach le llegan solo las suyas (hoy.ts). */
+  function armar(que: CasoCierre, coach: boolean, ahora: Date) {
+    const todas = diaConCierre(que, ahora);
+    const clases = todas.filter((c) => !coach || c.coach.id === JOSE.id);
+    return { clases, cierre: cierreDeHoy(todas, clases, ahora) };
+  }
+  const texto = (h: string) => h.replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<[^>]+>/g, '').trim();
+
+  for (const que of CASOS_CIERRE) {
+    for (const coach of [false, true]) {
+      for (const hora of ['am', 'pm', 'noche'] as const) {
+        it(`${que} · ${coach ? 'coach' : 'Gerencia'} · ${HORAS_CIERRE[hora]}`, () => {
+          const ahora = a(HORAS_CIERRE[hora]);
+          const e = espera(que, coach, hora);
+          const { clases, cierre } = armar(que, coach, ahora);
+          const quien: Quien = coach ? 'coach' : 'estudio';
+          const h = html(clases, ahora, quien, cierre);
+          // Las clases en pie, y ninguna cerrada (ni tachada).
+          expect([...h.matchAll(/href="[^"]*clase=([^"&]*)"/g)].map(([, id]) => id)).toEqual(e.clases);
+          expect(h).not.toContain('line-through');
+          // El renglón del candado junto a las clases: su texto, su candado y dónde va.
+          const renglon = /<p data-cierre="(arriba|abajo)"[^>]*>(.*?)<\/p>/.exec(h);
+          expect(renglon ? texto(renglon[2]) : null, 'renglón del candado').toBe(e.renglon);
+          if (renglon) {
+            expect(renglon[2]).toMatch(/^<svg(?=[^>]*aria-hidden="true")(?=[^>]*lucide-lock)/);
+            expect(renglon[1]).toBe(e.arriba ? 'arriba' : 'abajo');
+            const i = h.indexOf('data-cierre');
+            const piezas = [h.indexOf('<ul'), h.indexOf('Ya terminaron')].filter((x) => x >= 0);
+            expect(piezas.length).toBeGreaterThan(0);
+            for (const p of piezas) expect(e.arriba ? i < p : i > p).toBe(true);
+          }
+          // El renglón solo, sin clases en pie: con candado si lo cerraron; con el calendario tachado si no.
+          const vacios = [...h.matchAll(/<div data-vacio="" class="([^"]*)">(.*?)<\/div>/g)];
+          const sola = vacios.find(([, cls]) => !cls.includes('lg:hidden'));
+          expect(sola ? texto(sola[2]) : null, 'renglón solo').toBe(e.sola);
+          if (sola) expect(sola[2]).toContain(e.conCandado ? 'lucide-lock' : 'lucide-calendar-x');
+          // En celular y tableta, ya terminadas: «Ya terminaron las clases de hoy.» y el renglón, debajo o arriba.
+          expect(h.includes('Ya terminaron las clases de hoy.')).toBe(e.terminaron);
+          expect(h.includes('Ver todo el día')).toBe(e.verDia);
+          // La frase del saludo, en los dos anchos: lo cerrado no cuenta; sin clases, la frase sola.
+          const saludo = renderToStaticMarkup(<Saludo saludo={{ ...saludoBase('Ximena', ahora), quien, dia: resumenDelDia(clases, ahora, cierre) }} />);
+          expect(saludo).toContain(e.cel);
+          expect(saludo).toContain({ am: 'Buenos días', pm: 'Buenas tardes', noche: 'Buenas noches' }[hora]);
+          expect(saludo).not.toContain('lucide-lock');
+        });
+      }
+    }
+  }
+
+  it('en celular, el renglón de arriba con 2 sobre él (14 del título) y 12 a la primera tarjeta; el de abajo, a 22; 4 a los lados', () => {
+    const ahora = a('08:52');
+    const clase = (h: string) => /<p data-cierre="[^"]*" class="([^"]*)"/.exec(h)![1].split(' ');
+    const manana = armar('manana', false, ahora);
+    const arriba = clase(html(manana.clases, ahora, 'estudio', manana.cierre));
+    expect(arriba).toEqual(expect.arrayContaining(['mt-0.5', 'mb-3', 'px-1', 'text-[0.875rem]', 'leading-[1.35]', 'text-muted-ink', 'min-[600px]:max-lg:justify-center']));
+    const tarde = armar('tarde', false, ahora);
+    expect(clase(html(tarde.clases, ahora, 'estudio', tarde.cierre))).toEqual(expect.arrayContaining(['mt-[1.375rem]', 'px-1']));
+    // En computadora: arriba, la línea abajo y 6/16/12; abajo, la línea arriba y 12/16/10.
+    expect(arriba).toEqual(expect.arrayContaining(['lg:border-b', 'lg:pt-1.5', 'lg:px-4', 'lg:pb-3', 'lg:-mx-4']));
+    expect(clase(html(tarde.clases, ahora, 'estudio', tarde.cierre))).toEqual(expect.arrayContaining(['lg:border-t', 'lg:pt-3', 'lg:px-4', 'lg:pb-2.5', 'lg:-mb-4']));
+    // La lista ya no lleva su orilla de abajo: la pone el renglón.
+    expect(html(tarde.clases, ahora, 'estudio', tarde.cierre)).not.toMatch(/<ul class="[^"]*lg:-mb-4/);
+  });
+
+  it('el renglón entra con las tarjetas: baja 4 px y aparece en .25 s; con «reducir movimiento», quieto', () => {
+    const ahora = a('08:52');
+    const { clases, cierre } = armar('manana', false, ahora);
+    const cls = /<p data-cierre="[^"]*" class="([^"]*)"/.exec(html(clases, ahora, 'estudio', cierre))![1].split(' ');
+    expect(cls).toEqual(expect.arrayContaining(['starting:opacity-0', 'starting:-translate-y-1', 'duration-250', 'motion-reduce:transition-none']));
   });
 });
