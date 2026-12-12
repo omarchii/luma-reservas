@@ -60,7 +60,7 @@ function Circulo({ children }: { children: ReactNode }) {
 }
 
 type Hoja = { clave: string; abierta: boolean; n: number };
-const sin = (m: Record<string, boolean>, clave: string) => Object.fromEntries(Object.entries(m).filter(([k]) => k !== clave));
+const sin = <T,>(m: Record<string, T>, clave: string): Record<string, T> => Object.fromEntries(Object.entries(m).filter(([k]) => k !== clave));
 
 /**
  * Las reglas por grupos (p9 y p10). En celular se abre un grupo a la vez («Cancelar» al llegar); en computadora van todos
@@ -87,7 +87,12 @@ export function PoliticasVista({ lectura, conTerminos }: { lectura: LecturaPolit
   const abierta = hoja ? (reglas.find((r) => r.clave === hoja.clave) ?? null) : null;
   // Otra hoja no se abre mientras una sigue abierta, y cada hoja cierra solo la suya: un cierre tardío (la respuesta de
   // algo que iba en camino) no cierra otra que se abrió después.
-  const abrir = (clave: string) => setHoja((h) => (h?.abierta ? h : { clave, abierta: true, n: (h?.n ?? 0) + 1 }));
+  const abrir = (clave: string) => {
+    setQuitados((q) => sin(q, clave));
+    setHoja((h) => (h?.abierta ? h : { clave, abierta: true, n: (h?.n ?? 0) + 1 }));
+  };
+  // El cambio para otro día que se acaba de quitar (su día): el renglón deja de decirlo sin esperar la lectura nueva.
+  const [quitados, setQuitados] = useState<Record<string, string>>({});
   const cerrarLa = (n: number) => (o: boolean) => setHoja((h) => (h && h.n === n ? { ...h, abierta: o } : h));
 
   /** Una a la vez por interruptor: moverlo otra vez mientras contesta (también su «Deshacer») no choca con su marca. */
@@ -169,7 +174,7 @@ export function PoliticasVista({ lectura, conTerminos }: { lectura: LecturaPolit
                   className={abre ? 'max-lg:[animation:luma-entra_0.25s_var(--e-ui)_both]' : 'max-lg:hidden'}
                 >
                   {g.reglas.map((r) => (
-                    <Renglon key={r.clave} r={r} puede={puede} enCamino={enCamino[r.clave]} error={errores[r.clave] ?? null} onAbrir={abrir} onAlternar={alternar} />
+                    <Renglon key={r.clave} r={r} quitado={quitados[r.clave]} puede={puede} enCamino={enCamino[r.clave]} error={errores[r.clave] ?? null} onAbrir={abrir} onAlternar={alternar} />
                   ))}
                 </div>
               </section>
@@ -177,7 +182,16 @@ export function PoliticasVista({ lectura, conTerminos }: { lectura: LecturaPolit
           );
         })}
       </div>
-      {abierta?.tipo === 'numero' && hoja ? <HojaRegla key={hoja.n} regla={abierta} conTerminos={conTerminos} open={hoja.abierta} onOpenChange={cerrarLa(hoja.n)} /> : null}
+      {abierta?.tipo === 'numero' && hoja ? (
+        <HojaRegla
+          key={hoja.n}
+          regla={abierta}
+          conTerminos={conTerminos}
+          open={hoja.abierta}
+          onOpenChange={cerrarLa(hoja.n)}
+          onQuitado={(desde) => setQuitados((q) => ({ ...q, [abierta.clave]: desde }))}
+        />
+      ) : null}
       {abierta?.tipo === 'metas' && hoja ? <HojaMetas key={hoja.n} regla={abierta} open={hoja.abierta} onOpenChange={cerrarLa(hoja.n)} /> : null}
     </>
   );
@@ -185,6 +199,7 @@ export function PoliticasVista({ lectura, conTerminos }: { lectura: LecturaPolit
 
 function Renglon({
   r,
+  quitado,
   puede,
   enCamino,
   error,
@@ -192,6 +207,7 @@ function Renglon({
   onAlternar,
 }: {
   r: ReglaAjuste;
+  quitado: string | undefined;
   puede: boolean;
   enCamino: boolean | undefined;
   error: string | null;
@@ -220,7 +236,7 @@ function Renglon({
   const valor = r.tipo === 'numero' ? valorTexto(r, r.valor) : null;
   // El cambio guardado para otro día, en gris (`.b3-pv.e3-pr`, hojas.css:124-128): con la tarjeta angosta va bajo el
   // valor (el nombre se deshace en la rejilla: `contents`); con 500 o más, bajo el nombre.
-  const cambia = r.tipo === 'numero' ? programadoTexto(r) : null;
+  const cambia = r.tipo === 'numero' && r.programado?.desde !== quitado ? programadoTexto(r) : null;
   const dentro = (
     <>
       {puede ? <Pinta /> : null}

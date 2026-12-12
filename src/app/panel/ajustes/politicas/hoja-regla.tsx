@@ -119,11 +119,14 @@ export function HojaRegla({
   conTerminos,
   open,
   onOpenChange,
+  onQuitado,
 }: {
   regla: ReglaNumero;
   conTerminos: boolean;
   open: boolean;
   onOpenChange: (o: boolean) => void;
+  /** Se quitó el cambio para otro día (su día): la lista deja de decirlo sin esperar la lectura nueva. */
+  onQuitado?: (desde: string) => void;
 }) {
   const [base, setBase] = useState(regla);
   const [valor, setValor] = useState(regla.valor);
@@ -201,6 +204,7 @@ export function HojaRegla({
     if (!dia || enCurso.current) return;
     const r = await enCamino('quitando', () => cambiarReglaAction({ clave: base.clave, marca: base.marca, valor: base.valor }));
     if (r?.ok) {
+      onQuitado?.(dia);
       if (r.data.aviso?.tipo === 'yaNoCambia' && r.data.aviso.alumnas > 0) {
         setHecho(r.data);
         setQuitado(dia);
