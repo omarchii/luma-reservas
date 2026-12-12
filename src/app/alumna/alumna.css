@@ -72,6 +72,22 @@
     opacity: 0;
   }
 }
+/*
+ * Lo mismo con el aviso del lugar liberado que flota (D-63; 4c, 5 y 7, `.gg-cel-on .hor-t` y `.gg-tapa .pc-tit>.tit` de
+ * mas-3e-g.css): en celular y tableta tapa el renglón del título y se apagan el título con su etiqueta (`flota`) y los
+ * botones de vista (`flota-cel`); la campana no. En computadora, solo si no cabe junto al título (`data-tapa`: con la letra
+ * al 150 %, a 1024 y 1280), el título con su etiqueta.
+ */
+@media (width < 64rem) {
+  :root:has([data-aviso-oferta]:not([data-saliendo])) :is([data-apaga-con-aviso~='flota'], [data-apaga-con-aviso~='flota-cel']) {
+    opacity: 0;
+  }
+}
+@media (width >= 64rem) {
+  :root:has([data-aviso-oferta][data-tapa]:not([data-saliendo])) [data-apaga-con-aviso~='flota'] {
+    opacity: 0;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   [data-apaga-con-aviso] {
     transition: none;

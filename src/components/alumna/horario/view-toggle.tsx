@@ -13,9 +13,20 @@ const OPCIONES = [
 ] as const;
 
 /** Día o Semana, solo con íconos (`.seg` de celular y `.pc-tabs.ti-iconos` de computadora). Lo elegido en arena. */
-export function ViewToggle({ value, onChange, className }: { value: ScheduleView; onChange: (v: ScheduleView) => void; className?: string }) {
+export function ViewToggle({
+  value,
+  onChange,
+  className,
+  'data-apaga-con-aviso': apaga,
+}: {
+  value: ScheduleView;
+  onChange: (v: ScheduleView) => void;
+  className?: string;
+  /** Lo que lo apaga mientras está un aviso encima (alumna.css). */
+  'data-apaga-con-aviso'?: string;
+}) {
   return (
-    <div role="group" aria-label="Cómo ver las clases" className={cn('inline-flex shrink-0 gap-0.5 rounded-full bg-(--a-card) p-1 lg:gap-1 lg:shadow-[inset_0_0_0_1px_rgb(44_44_44/0.08)]', className)}>
+    <div role="group" aria-label="Cómo ver las clases" data-apaga-con-aviso={apaga} className={cn('inline-flex shrink-0 gap-0.5 rounded-full bg-(--a-card) p-1 lg:gap-1 lg:shadow-[inset_0_0_0_1px_rgb(44_44_44/0.08)]', className)}>
       {OPCIONES.map(([v, label, d]) => (
         <button
           key={v}

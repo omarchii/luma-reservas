@@ -55,9 +55,6 @@ export async function HorarioConCuenta({ alumna, rail, railLabel = 'Tu día', ov
       railCompacto={inicio || comoInicio ? 'menu-angosto' : undefined}
     >
       {encabezado ?? <CabeceraCel>{horario.days.length > 0 ? <CoachButton coaches={horario.coaches} days={horario.days} /> : null}</CabeceraCel>}
-      {/* El aviso chico del lugar liberado (D-63); en una clase, sin el de la clase abierta y sin renglones fijos con reloj
-          (4c, `e-lib-*`). En «cambiar de clase» no va: «Verlo» la sacaría del cambio. */}
-      {claseHref ? null : <OfertaFlota ofertas={ofertas} ahora={now.toISOString()} excluir={selectedId} enClase={!inicio && !comoInicio} />}
       <HorarioView
         horario={horario}
         cuenta
@@ -67,6 +64,9 @@ export async function HorarioConCuenta({ alumna, rail, railLabel = 'Tu día', ov
         level={1}
         listaDeEspera={claseHref ? false : listaDeEspera}
         claseHref={claseHref}
+        // El aviso chico del lugar liberado (D-63), en el renglón del título (4c, 5 a 7); en una clase, sin el de la clase
+        // abierta y sin renglones fijos con reloj (4c, `e-lib-*`). En «cambiar de clase» no va: «Verlo» la sacaría del cambio.
+        aviso={claseHref ? null : <OfertaFlota ofertas={ofertas} ahora={now.toISOString()} excluir={selectedId} enClase={!inicio && !comoInicio} />}
       />
       {overlay}
     </AppColumns>

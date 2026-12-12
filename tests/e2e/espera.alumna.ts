@@ -620,25 +620,80 @@ for (const [proyecto, ancho] of ANCHOS) {
       // A que termine de entrar.
       await expect.poll(() => aviso.evaluate((a) => a.getAnimations().every((x) => x.playState === 'finished'))).toBe(true);
       const caja = async (l: Locator) => (await l.boundingBox())!;
+      const renglon = page.locator('[data-titulo-horario]').filter({ visible: true });
+      const titulo = renglon.locator('[data-apaga-con-aviso~="flota"]');
       if (ancho === 'cel') {
+        // 4c, 7 (`g-cel-*`): el aviso no cambia de medidas; el renglón del título (título, etiqueta y botones de vista) se
+        // apaga mientras está, para que no asome a su izquierda, y la campana sigue encendida, a 20 px.
+        const vista = renglon.getByRole('group', { name: 'Cómo ver las clases' });
+        // En celular la campana es una liga a Tus avisos.
+        const campana = page.getByRole('link', { name: /^Tus avisos/ }).filter({ visible: true });
+        await expect(titulo).toHaveCSS('opacity', '0');
+        await expect(vista).toHaveCSS('opacity', '0');
+        await expect(campana).toHaveCSS('opacity', '1');
         for (const [w, x, mide] of [[360, 20, 320], [390, 20, 350], [768, 124, 520]]) {
           await page.setViewportSize({ width: w, height: 800 });
           await expect.poll(async () => (await caja(aviso)).width).toBe(mide);
           expect(await caja(aviso)).toMatchObject({ x, y: 80 });
+          const c = await caja(campana);
+          expect(Math.round((await caja(aviso)).y - (c.y + c.height)), `${w}: a 20 de la campana`).toBe(20);
         }
+        // Va fijo a la pantalla: con la página bajada sigue a 80 de arriba.
+        await page.setViewportSize({ width: 390, height: 500 });
+        await page.mouse.wheel(0, 300);
+        await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
+        expect((await caja(aviso)).y, 'con la página bajada').toBe(80);
         return;
       }
+      // 4c, 5 (`g-150-*-100-*`): en computadora es parte del renglón del título; con la letra normal queda donde se aprobó.
       const campana = page.getByRole('button', { name: /^Tus avisos/ }).filter({ visible: true });
-      const titulo = page.getByRole('heading', { level: 1 }).getByText('Horario');
-      for (const w of [1024, 1280, 1440]) {
+      // A 1440 el dibujo lo pone en x 568: la app lo deja 8 px a la izquierda, con la campana (el armazón, que rehace la 3b).
+      for (const [w, x] of [[1024, 244], [1280, 408], [1440, 560]]) {
         await page.setViewportSize({ width: w, height: 900 });
-        const c = await caja(campana);
-        await expect.poll(async () => Math.round(c.x - (await caja(aviso)).x - 400), { message: `${w}: 16 px antes de la campana` }).toBe(16);
+        await expect.poll(async () => Math.round((await caja(campana)).x - (await caja(aviso)).x - 400), { message: `${w}: 16 px antes de la campana` }).toBe(16);
         const a = await caja(aviso);
-        expect([a.width, a.height, a.y], `${w}: 400 × 48 a 52 de arriba`).toEqual([400, 48, 52]);
+        // Al centro del renglón: y 51.7 en el dibujo (`_sal-v4`), de 52 a 100.
+        expect([a.width, a.height, Math.round(a.y)], `${w}: 400 × 48 a 52 de arriba`).toEqual([400, 48, 52]);
+        expect(Math.round(a.x), `${w}: en x ${x}`).toBe(x);
+        // A 8 o más del título y de la etiqueta de la semana (a 1024, 10.5 px), que no se apagan.
         const t = await caja(titulo);
-        expect(t.x + t.width, `${w}: deja libre el título`).toBeLessThan(a.x);
+        expect(a.x - (t.x + t.width), `${w}: deja libre el título`).toBeGreaterThanOrEqual(8);
+        await expect(titulo).toHaveCSS('opacity', '1');
       }
+    });
+
+    // 4c, 6 (`g-baja-*`, aprobado el 2026-12-11): con la página bajada el aviso se va con el renglón del título; nunca queda
+    // sobre los días ni sobre las clases y, ya fuera de la pantalla, no regresa. Sus 8 s siguen corriendo aunque no se vea
+    // y al acabar nace el punto de «Mis clases».
+    test('el aviso que flota con la página bajada: se va con el título, nunca sobre los días, y sus 8 s siguen', async ({ page }, info) => {
+      test.skip(info.project.name !== proyecto || ancho !== 'compu', 'En celular va fijo a la pantalla (arriba)');
+      await page.setViewportSize({ width: 1280, height: 420 });
+      await page.clock.install({ time: new Date() });
+      await visit(page, '/');
+      for (let i = 0; i < 2; i++) await ventana(page).getByRole('button', { name: 'Cerrar y decidir después' }).click();
+      const aviso = flota(page);
+      await expect(aviso).toBeVisible();
+      await page.mouse.move(2, 400);
+      const renglon = page.locator('[data-titulo-horario]').filter({ visible: true });
+      const dias = page.getByRole('group', { name: 'Días' });
+      const medir = () =>
+        Promise.all([aviso, renglon, dias].map(async (l) => (await l.boundingBox())!)).then(([a, r, d]) => ({ a, r, d }));
+      const antes = await medir();
+      for (const baja of [77, 140, 214, 600]) {
+        await page.evaluate((y) => window.scrollTo(0, y), baja);
+        await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+        const { a, r, d } = await medir();
+        // Con el renglón: lo que bajó la página es lo que subió el aviso.
+        expect(Math.round(a.y - r.y), `${baja}: con el renglón`).toBe(Math.round(antes.a.y - antes.r.y));
+        expect(a.y + a.height, `${baja}: nunca sobre los días`).toBeLessThanOrEqual(d.y);
+      }
+      // Ya solo se ven las clases: el aviso no regresa arriba.
+      expect((await aviso.boundingBox())!.y + 48, 'fuera de la pantalla').toBeLessThanOrEqual(0);
+      // Los 8 s siguen corriendo sin verse: se va y nace el punto, sin esperar a que suba.
+      await page.clock.fastForward(8_500);
+      await expect(aviso).toHaveCount(0);
+      await expect(page.locator('[data-punto-mis-clases]').filter({ visible: true })).toHaveCSS('opacity', '1');
+      await page.setViewportSize({ width: 1440, height: 900 });
     });
 
     // C8 (espera-12, DESIGN_RULES §6): a 360 «Tu lugar te espera» se encimaba con la hora (y con «10:00 AM», más). En la
@@ -921,8 +976,10 @@ for (const [proyecto, ancho] of ANCHOS) {
     });
 
     // Con la letra al 150 % la hora del aviso de computadora no cabe junto al título: baja de renglón, sin el «·», y «Verlo»
-    // no la tapa. El aviso sigue de 400 (crecer lo llevaría al título a 1024).
-    test('el aviso que flota con la letra al 150 %: «Verlo» no tapa la hora', async ({ page }, info) => {
+    // no la tapa. El aviso sigue de 400 × 72, a 16 de la campana (de 66) y dentro de su columna. A 1440 cabe junto al
+    // título; a 1024 y 1280 no: lo tapa y el título, con su etiqueta, se apaga mientras está (4c, 5, `g-150-*-150-*`,
+    // aprobado el 2026-12-11).
+    test('el aviso que flota con la letra al 150 %: «Verlo» no tapa la hora y, donde no cabe, el título se apaga', async ({ page }, info) => {
       test.skip(info.project.name !== proyecto || ancho !== 'compu', 'El aviso de un renglón es de computadora');
       await visit(page, '/');
       await ventana(page).getByRole('button', { name: 'Cerrar y decidir después' }).click();
@@ -931,7 +988,9 @@ for (const [proyecto, ancho] of ANCHOS) {
       await aviso.dispatchEvent('pointerover');
       expect((await aviso.boundingBox())!.width, 'con la letra normal').toBe(400);
       await letraGrande(page);
-      const titulo = page.getByRole('heading', { level: 1 }).getByText('Horario');
+      const campana = page.getByRole('button', { name: /^Tus avisos/ }).filter({ visible: true });
+      // El título con la etiqueta de la semana.
+      const bloque = page.locator('[data-titulo-horario]').filter({ visible: true }).locator('[data-apaga-con-aviso~="flota"]');
       for (const w of [1024, 1280, 1440]) {
         await page.setViewportSize({ width: w, height: 900 });
         const medida = await aviso.evaluate((a) => {
@@ -952,9 +1011,27 @@ for (const [proyecto, ancho] of ANCHOS) {
         expect(medida.ancho, `${w}: de 400`).toBe(400);
         expect(medida.bajo, `${w}: la hora baja de renglón`).toBe(true);
         expect(medida.punto, `${w}: sin el «·» al principio del renglón`).toBe(false);
-        const t = (await titulo.boundingBox())!;
-        expect(t.x + t.width, `${w}: deja libre el título`).toBeLessThan(medida.x);
+        const [a, c, t] = [(await aviso.boundingBox())!, (await campana.boundingBox())!, (await bloque.boundingBox())!];
+        expect([a.width, a.height], `${w}: 400 × 72`).toEqual([400, 72]);
+        expect(c.width, `${w}: la campana de 66`).toBe(66);
+        expect(Math.round(c.x - (a.x + a.width)), `${w}: 16 px antes de la campana`).toBe(16);
+        // Dentro de su columna: de la orilla del título (la del relleno de la columna) a la campana.
+        expect(a.x, `${w}: dentro de su columna`).toBeGreaterThanOrEqual(t.x);
+        expect(Math.abs(a.y + a.height / 2 - (c.y + c.height / 2)), `${w}: al centro del renglón`).toBeLessThanOrEqual(0.5);
+        if (w === 1440) {
+          expect(a.x - (t.x + t.width), `${w}: cabe junto al título`).toBeGreaterThanOrEqual(8);
+          await expect(bloque, `${w}: el título no se apaga`).toHaveCSS('opacity', '1');
+        } else {
+          await expect(bloque, `${w}: el título se apaga`).toHaveCSS('opacity', '0');
+        }
+        await expect(campana, `${w}: la campana, libre`).toHaveCSS('opacity', '1');
       }
+      // Al irse (a los 8 s), el título regresa.
+      await page.setViewportSize({ width: 1024, height: 900 });
+      await expect(bloque).toHaveCSS('opacity', '0');
+      await aviso.dispatchEvent('pointerout');
+      await expect(aviso).toHaveCount(0, { timeout: 12_000 });
+      await expect(bloque).toHaveCSS('opacity', '1');
     });
 
     test('Mis clases: el renglón sin clases', async ({ page }, info) => {

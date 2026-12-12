@@ -2,7 +2,7 @@
 
 import { Calendar, ChevronLeft, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { saveScheduleViewAction } from '@/app/alumna/_acciones/horario';
 import { CampanaPc } from '@/components/alumna/avisos/campana';
 import { aButton } from '@/components/alumna/button';
@@ -36,7 +36,24 @@ type Props = {
   listaDeEspera?: boolean;
   /** Cambiar de clase (tarea 14 del 2d): tocar una clase lleva a `${claseHref}<id de la clase>` en lugar de Elegir lugar. */
   claseHref?: string;
+  /**
+   * El aviso del lugar liberado que flota (`OfertaFlota`, D-63). Va en el grupo de la derecha del renglón del título: en
+   * computadora es parte del renglón y se va con él al bajar la página (4c, 5 y 6); en celular y tableta va fijo a la
+   * pantalla. Solo con cuenta (con cuenta siempre hay vista elegida).
+   */
+  aviso?: ReactNode;
 };
+
+/**
+ * El renglón del título (4c, 5 y 7). En computadora el título no se encoge y el grupo de la derecha ocupa el resto, para
+ * que el aviso que flota se coloque contra la campana (`OfertaFlota`). Es contenedor (`@container`): el aviso mide su
+ * tope con el ancho de la columna (`cqw`). `data-apaga-con-aviso` (alumna.css): mientras está el aviso se apaga, en
+ * celular y tableta, el título con su etiqueta (`flota`) y los botones de vista (`flota-cel`); en computadora, solo el
+ * título y solo si el aviso no cabe junto a él.
+ */
+const RENGLON = '@container flex items-end justify-between gap-3 lg:gap-4';
+const TITULO = 'flex min-w-0 flex-col gap-2 lg:flex-none';
+const GRUPO = 'relative flex shrink-0 items-center gap-3 lg:min-w-0 lg:flex-1 lg:basis-0 lg:justify-end';
 
 function Flechas({ semana, pagina, total, onChange }: { semana: Semana; pagina: number; total: number; onChange: (n: number) => void }) {
   const anterior = useRef<HTMLButtonElement>(null);
@@ -78,7 +95,7 @@ function Flechas({ semana, pagina, total, onChange }: { semana: Semana; pagina: 
 }
 
 /** El horario (spec, sección 5): Día o Semana, el día elegido y el filtro de coach, todo en la dirección. */
-export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, level, listaDeEspera, claseHref }: Props) {
+export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, level, listaDeEspera, claseHref, aviso }: Props) {
   const [vistaParam, setVista] = useHorarioParam('vista');
   const [diaParam, setDia] = useHorarioParam('dia');
   const [coachParam, setCoach] = useHorarioParam('coach');
@@ -102,8 +119,8 @@ export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, 
     const mes = `${MESES[m - 1].charAt(0).toUpperCase()}${MESES[m - 1].slice(1)} ${y}`;
     return (
       <div className="flex flex-col gap-3">
-        <div className="flex items-end justify-between gap-3 lg:gap-4">
-          <div className="flex min-w-0 flex-col gap-2">
+        <div data-titulo-horario className={RENGLON}>
+          <div data-apaga-con-aviso="flota" className={TITULO}>
             {/* También en computadora: sin clases no hay rango («4 – 10 DIC»), pero el renglón se queda y el título no brinca. */}
             <p className={ET}>{mes}</p>
             <H className="font-heading text-[27px] leading-[1.1] tracking-[-0.025em]">
@@ -111,7 +128,10 @@ export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, 
               <span className="hidden lg:inline">Horario</span>
             </H>
           </div>
-          {cuenta ? <CampanaPc /> : null}
+          <div className={GRUPO}>
+            {cuenta ? <CampanaPc /> : null}
+            {aviso}
+          </div>
         </div>
         <div className="flex flex-col items-center gap-3 px-3 pt-10 pb-2 text-center">
           <span aria-hidden className="grid size-11 place-items-center rounded-full bg-(--a-card)">
@@ -143,11 +163,11 @@ export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, 
     return cuenta ? destino : `/entrar?volver=${encodeURIComponent(destino)}`;
   };
 
-  const titulo = (v: ScheduleView) => {
+  const titulo = (v: ScheduleView, conAviso = false) => {
     const t = v === 'semana' && semana ? { eyebrow: semana.eyebrow, title: semana.titulo, rango: semana.rango } : { eyebrow: day.month, title: day.title, rango: horario.range };
     return (
-      <div className="flex items-end justify-between gap-3 lg:gap-4">
-        <div className="flex min-w-0 flex-col gap-2">
+      <div data-titulo-horario className={RENGLON}>
+        <div data-apaga-con-aviso="flota" className={TITULO}>
           <p className={ET}>
             <span className="lg:hidden">{t.eyebrow}</span>
             <span className="hidden lg:inline">{t.rango}</span>
@@ -157,11 +177,12 @@ export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, 
             <span className="hidden lg:inline">Horario</span>
           </H>
         </div>
-        <div className={cn('flex shrink-0 items-center gap-3', level === 2 && 'lg:gap-5')}>
+        <div className={cn(GRUPO, level === 2 && 'lg:gap-5')}>
           <CoachCaritas coaches={horario.coaches} />
-          <ViewToggle value={v} onChange={cambiar} />
+          <ViewToggle value={v} onChange={cambiar} data-apaga-con-aviso="flota-cel" />
           {/* La campana al final, después de «Por día / Semana» (`ponCamp` del diseño). Sin cuenta no hay avisos. */}
           {cuenta ? <CampanaPc /> : null}
+          {conAviso ? aviso : null}
         </div>
       </div>
     );
@@ -188,7 +209,7 @@ export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, 
   if (vista) {
     return (
       <div className="flex flex-col gap-4 lg:gap-6">
-        {titulo(vista)}
+        {titulo(vista, true)}
         {vista === 'dia' ? (
           <>
             {tira}
