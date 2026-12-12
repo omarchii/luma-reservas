@@ -382,23 +382,42 @@ for (const [proyecto, ancho] of ANCHOS) {
       // Pide el lugar que ya tiene otra alumna, como si se lo hubieran ganado mientras lo veía.
       await alCambiar(page, (post) => post.replace(/"reformerId":"[0-9a-f-]{36}"/, `"reformerId":"${d.ocupado}"`));
       await p.getByRole('button', { name: /^Cambiar a esta clase · lugar \d+$/ }).click();
-      await expect(p.getByText(`Alguien acaba de tomar el lugar ${d.ocupadoNumero}.`)).toBeVisible();
-      await expect(p.getByText(/^Te pasamos al \d+; puedes elegir otro\.$/)).toBeVisible();
+      // 4c (f-ya): el aviso corto, en un renglón; sin «puedes elegir otro».
+      const avisoGanado = p.getByRole('alert').filter({ hasText: new RegExp(`^Alguien tomó el lugar ${d.ocupadoNumero}\\. Te pasamos al \\d+\\.$`) });
+      await expect(avisoGanado).toBeVisible();
+      await expect(p.getByText(/puedes elegir otro/)).toHaveCount(0);
       await expect(p.getByRole('heading', { name: /^Ya cambiaste tu clase\.?$/ })).toBeVisible();
       await expect(p.getByRole('button', { name: `Reformer ${d.ocupadoNumero}, se acaba de ocupar` })).toBeVisible();
       const quedo = p.getByRole('button', { name: /^Me quedo con el \d+$/ });
       await expect(quedo).toBeVisible();
+      const nuevo = (await quedo.textContent())!.match(/\d+$/)![0];
+      await expect(avisoGanado).toHaveText(`Alguien tomó el lugar ${d.ocupadoNumero}. Te pasamos al ${nuevo}.`);
+      // Sin ✕ («Me quedo con el N» es la salida) y sin el rótulo «Elegiste el reformer N» (lo dice el botón).
+      await expect(p.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
+      await expect(p.getByText(/^Elegiste el /)).toHaveCount(0);
       // B6 (3e): sin el renglón de apoyo «Tu clase ya es…» (el error va solo), y el aviso al centro, sin sus dos líneas.
       await expect(p.getByText(/^Tu clase ya es /)).toHaveCount(0);
-      const avisoGanado = p.getByRole('alert').filter({ hasText: `Alguien acaba de tomar el lugar ${d.ocupadoNumero}.` });
       expect(await avisoGanado.evaluate((el) => { const s = getComputedStyle(el); return [s.textAlign, s.justifyContent, s.borderTopWidth, s.borderBottomWidth, s.paddingTop]; })).toEqual(['center', 'center', '0px', '0px', '0px']);
+      // En un renglón (14/21).
+      expect(await avisoGanado.evaluate((el) => Math.round(el.getBoundingClientRect().height))).toBe(21);
       // La acción vuelve a pedir la página: sigue aquí, no la manda a Mis clases a media pantalla.
       await page.waitForLoadState('networkidle');
       await expect(page).toHaveURL(new RegExp(`${d.ganar}$`));
       await expect(quedo).toBeVisible();
       await revisarAccesibilidad(page);
       await page.unrouteAll();
-      // Otro lugar de la misma clase, sobre la reserva nueva.
+      // Otro lugar de la misma clase, sobre la reserva nueva. El suyo sigue diciendo «Tuyo» (no «El de ahora») y «Me quedo
+      // con el N» baja a botón callado, que regresa al principio.
+      await p.getByRole('button', { name: /, libre$/ }).first().click();
+      await expect(p.getByRole('button', { name: `Reformer ${nuevo}, el que tienes` })).toContainText('Tuyo');
+      await expect(p.getByText('El de ahora')).toHaveCount(0);
+      await expect(p.getByText(/^Elegiste el /)).toHaveCount(0);
+      const callado = p.getByRole('button', { name: `Me quedo con el ${nuevo}` });
+      await expect(callado).toBeVisible();
+      await expect(callado).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+      await callado.click();
+      await expect(p.getByRole('button', { name: /^Cambiar al lugar \d+$/ })).toHaveCount(0);
+      await expect(p.getByRole('button', { name: `Reformer ${nuevo}, el tuyo` })).toHaveAttribute('aria-pressed', 'true');
       await p.getByRole('button', { name: /, libre$/ }).first().click();
       const otro = p.getByRole('button', { name: /^Cambiar al lugar \d+$/ });
       const lugar = (await otro.textContent())!.match(/\d+$/)![0];
@@ -426,10 +445,14 @@ for (const [proyecto, ancho] of ANCHOS) {
         await expect(otra).toHaveURL(/\/hecha$/);
 
         await p.getByRole('button', { name: /^Cambiar a esta clase · lugar \d+$/ }).click();
-        await expect(p.getByText('Alguien tomó el último lugar y la clase se llenó.')).toBeVisible();
-        await expect(p.getByText(/^Sigues en tu clase del \S+ \d+\.$/)).toBeVisible();
-        // B6 (3e): el aviso al centro, sin sus dos líneas ni su relleno.
-        expect(await p.getByRole('alert').filter({ hasText: 'Alguien tomó el último lugar' }).evaluate((el) => { const s = getComputedStyle(el); return [s.textAlign, s.borderTopWidth, s.paddingTop]; })).toEqual(['center', '0px', '0px']);
+        // 4c (f-llena, elegido por el usuario): el título dice qué pasó y, en gris, lo que conserva. Sin ✕: «No cambiar» es la salida.
+        await expect(p.getByRole('heading', { name: /^Se llenó la clase\.?$/ })).toBeVisible();
+        await expect(p.getByText(/Alguien tomó el último lugar/)).toHaveCount(0);
+        const conserva = p.getByRole('status').filter({ hasText: /^Sigues en tu clase del \S+ \d+\.$/ });
+        await expect(conserva).toBeVisible();
+        await expect(p.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
+        // Al centro, sin líneas ni relleno, en gris y en un renglón.
+        expect(await conserva.evaluate((el) => { const s = getComputedStyle(el); return [s.textAlign, s.borderTopWidth, s.paddingTop, s.color, Math.round(el.getBoundingClientRect().height)]; })).toEqual(['center', '0px', '0px', 'rgba(44, 44, 44, 0.75)', 21]);
         await expect(p.getByRole('group', { name: 'Elige tu reformer' }).getByRole('button', { name: /, libre$/ })).toHaveCount(0);
         const elegir = p.getByRole('link', { name: 'Elegir otra clase' });
         await expect(elegir).toHaveAttribute('href', paso1);

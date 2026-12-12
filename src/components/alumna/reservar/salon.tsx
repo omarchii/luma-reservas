@@ -23,6 +23,13 @@ type Props = {
    * (2c) no lo pasa y se queda igual.
    */
   mine?: string | null;
+  /**
+   * Lo que dice el suyo (`mine`) mientras elige otro. «Ya cambiaste tu clase.» (4c) pasa «Tuyo»: «El de ahora» se parte en
+   * dos renglones bajo el reformer.
+   */
+  mioTexto?: string;
+  /** Sin el rótulo «Elegiste el reformer N» (en «Ya cambiaste tu clase.» lo dice el botón, y ella no lo eligió). */
+  sinRotulo?: boolean;
   /** Para la hoja de «Tu clase»: en computadora es la ventana de 560 px, no la columna (el dibujo, `.hoja .salon`). */
   className?: string;
 };
@@ -66,7 +73,7 @@ export function SalonAviso({ lineas, id, renglon = false }: { lineas: string[]; 
  * su palomita y dice «Tuyo»; uno ocupado va apagado y no se puede tocar. En «Tu clase» (`mine`, `salonD` de mas-2d.js)
  * el que tiene dice «El de ahora» mientras elige otro (`.ref.d2-mio`: letra carbón, sin negritas, y contorno punteado).
  */
-export function Salon({ seats, chosen, onChoose, disabled, recien = null, sacude = 0, aviso, mine = null, className }: Props) {
+export function Salon({ seats, chosen, onChoose, disabled, recien = null, sacude = 0, aviso, mine = null, mioTexto, sinRotulo = false, className }: Props) {
   const number = seats.find((s) => s.id === chosen && s.free)?.number;
   return (
     // `key`: cada vez que le ganan el lugar se vuelve a montar y el sacudido corre otra vez.
@@ -110,14 +117,14 @@ export function Salon({ seats, chosen, onChoose, disabled, recien = null, sacude
                 </span>
               </span>
               <span aria-hidden className={cn(estado === 'recien' && 'font-medium whitespace-nowrap text-em')}>
-                {TEXTO[estado]}
+                {estado === 'ahora' && mioTexto ? mioTexto : TEXTO[estado]}
               </span>
             </button>
           );
         })}
       </div>
       {aviso ??
-        (number ? (
+        (number && !sinRotulo ? (
           <p className="text-sm leading-[1.45] text-(--a-txt2)">
             Elegiste el <b className="font-medium text-ink">reformer {number}</b>
           </p>
