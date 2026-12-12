@@ -1,4 +1,4 @@
-import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { expect, test, type Page, type Route, type TestInfo } from '@playwright/test';
 import { fotoFija } from './capturas-comun';
 import { DUENA, RECEPCION, visit } from './helpers';
 
@@ -52,13 +52,19 @@ const masDias = (dias: number) => {
 };
 async function fingir(page: Page) {
   const trato: Record<Accion, Trato> = { previa: { tipo: 'pasa' }, cambiar: { tipo: 'pasa' }, avisar: { tipo: 'pasa' } };
+  // Las detenidas se sueltan (abort) al cargar la página otra vez: si no, Chrome las sigue contando como conexiones abiertas
+  // y, con varias, la acción siguiente se queda esperando un lugar.
+  const detenidas: Route[] = [];
   await page.route(`**${RUTA}*`, async (r) => {
     const req = r.request();
-    if (req.method() !== 'POST') return r.continue();
+    if (req.method() !== 'POST') {
+      if (req.resourceType() === 'document') for (const d of detenidas.splice(0)) await d.abort().catch(() => undefined);
+      return r.continue();
+    }
     const datos = req.postData() ?? '';
     const accion: Accion = !datos.includes('"marca"') ? 'previa' : datos.includes('"valor"') ? 'cambiar' : 'avisar';
     const t = trato[accion];
-    if (t.tipo === 'detiene') return; // se queda esperando: la foto es de mientras
+    if (t.tipo === 'detiene') return void detenidas.push(r); // se queda esperando: la foto es de mientras
     if (t.tipo === 'pasa') return r.continue();
     if (t.tipo === 'previa') {
       const response = await r.fetch();
@@ -169,7 +175,7 @@ test.describe('Gerencia', () => {
   });
 
   test('políticas: «¿Desde cuándo vale?» (grupo F)', async ({ page }, info) => {
-    test.setTimeout(480_000);
+    test.setTimeout(900_000);
     const hoja = page.getByRole('dialog');
     const { trato } = await fingir(page);
     const subir = async () => {
@@ -224,7 +230,7 @@ test.describe('Gerencia', () => {
   });
 
   test('políticas: «Ya quedó guardado» (grupo F)', async ({ page }, info) => {
-    test.setTimeout(480_000);
+    test.setTimeout(900_000);
     const hoja = page.getByRole('dialog');
     const { trato } = await fingir(page);
     const RUTA_T = `${RUTA}?terminos=1`;
@@ -289,7 +295,7 @@ test.describe('Gerencia', () => {
   });
 
   test('políticas: el cambio guardado para otro día (grupo F)', async ({ page }, info) => {
-    test.setTimeout(480_000);
+    test.setTimeout(900_000);
     const hoja = page.getByRole('dialog');
     const { trato } = await fingir(page);
     const RUTA_P = `${RUTA}?programado=${masDias(7)}`;

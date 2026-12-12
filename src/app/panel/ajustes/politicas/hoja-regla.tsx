@@ -257,14 +257,14 @@ export function HojaRegla({
             El centro mide lo que su valor (170 o más); a 390 un valor largo («Hasta 6 horas antes») parte en dos renglones: en
             uno no cabe sin taparse con − y + (hojas.css:130). */}
         <div className="flex items-center justify-center gap-[1.125rem]">
-          <BotonPaso etiqueta="Menos" onClick={menos === null || guardando ? null : () => cambiaA(menos)}>
+          <BotonPaso etiqueta="Menos" onClick={menos === null || ocupado === 'guardando' ? null : () => cambiaA(menos)}>
             <Minus />
           </BotonPaso>
           <p aria-live="polite" className="flex min-w-[10.625rem] shrink flex-col items-center gap-0.5 text-center">
             <b className="font-heading text-[1.875rem] leading-[1.15] font-normal text-balance">{valorTexto(base, valor)}</b>
             <span className="text-sm whitespace-nowrap text-muted-ink">{bajoElNumero(base, valor)}</span>
           </p>
-          <BotonPaso etiqueta="Más" onClick={mas === null || guardando ? null : () => cambiaA(mas)}>
+          <BotonPaso etiqueta="Más" onClick={mas === null || ocupado === 'guardando' ? null : () => cambiaA(mas)}>
             <Plus />
           </BotonPaso>
         </div>
@@ -287,7 +287,7 @@ export function HojaRegla({
         </Button>
       );
     secundario = (
-      <Button variant="secondary" onClick={cerrar} disabled={guardando}>
+      <Button variant="secondary" onClick={cerrar} disabled={ocupado === 'guardando'}>
         No, dejarlo así
       </Button>
     );
