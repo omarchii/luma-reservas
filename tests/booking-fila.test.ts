@@ -8,7 +8,7 @@ import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
 import { cancelClass } from '@/lib/booking/class-cancel';
 import { acomodarTrasPausas, dueExpiryNotices, runBookingTick } from '@/lib/booking/clock';
-import { enFila, haySiguiente, pickPackageAfterHolds, pocasQuedan, type PackageView } from '@/lib/booking/decide';
+import { enFila, haySiguiente, pickPackageAfterHolds, pocasQuedan, ventaLeSirve, type PackageView } from '@/lib/booking/decide';
 import { filaFechas, paquetesAlSoltar, ultimoDeLaFila } from '@/lib/booking/fila';
 import { liftFreeze, requestFreeze, resolveFreeze } from '@/lib/booking/freeze';
 import { grantPackage } from '@/lib/booking/packages';
@@ -153,6 +153,37 @@ describe('a quién sigue un paquete nuevo', () => {
 
   it('uno en fila que ya reservó todas sus clases sigue siendo el último', () => {
     expect(ultimoDeLaFila([A, { ...B, balance: 0 }], HOY)?.id).toBe('B');
+  });
+});
+
+describe('¿venderle un paquete le sirve para una clase de ese día? (`ventaLeSirve`, caso 2 del dinero, 2026-12-12)', () => {
+  const DOCE = { classes: 12, validityDays: 30, isTrial: false };
+  const ILIM = { classes: null, validityDays: 30, isTrial: false };
+  const MUESTRA = { classes: 1, validityDays: 15, isTrial: true };
+  const sirve = (pkgs: PackageView[], nuevo = DOCE, fecha = HOY, usadas: Record<string, number> = {}) => ventaLeSirve(pkgs, nuevo, fecha, HOY, usadas, R);
+  it('sin paquetes, o con uno vencido o sin clases: el nuevo empieza hoy y le sirve', () => {
+    expect(sirve([])).toBe(true);
+    expect(sirve([{ ...A, expiresOn: '2026-11-20' }])).toBe(true);
+    expect(sirve([{ ...A, balance: 0 }])).toBe(true);
+    expect(sirve([{ ...A, balance: 0 }], ILIM)).toBe(true);
+  });
+  it('el Ilimitado ya usado ese día: el nuevo espera a que venza (de clases o Ilimitado) y no le sirve', () => {
+    const ilim = { ...A, classes: null, balance: 0 };
+    expect(sirve([ilim], DOCE, HOY, { A: 1 })).toBe(false);
+    expect(sirve([ilim], ILIM, HOY, { A: 1 })).toBe(false);
+  });
+  it('en pausa ese día, o uno que todavía no empieza: el nuevo espera detrás y no le sirve', () => {
+    expect(sirve([{ ...A, pauses: [{ from: HOY, to: HOY }] }])).toBe(false);
+    expect(sirve([{ ...A, startsOn: '2026-11-28', expiresOn: '2026-12-28', followsId: null }])).toBe(false);
+  });
+  it('si la clase cae después de que vence el de adelante, el nuevo ya le sirve; la muestra no hace fila', () => {
+    const pausa = { ...A, pauses: [{ from: HOY, to: HOY }] };
+    expect(sirve([pausa], DOCE, '2026-12-01')).toBe(true);
+    expect(sirve([pausa], MUESTRA)).toBe(true);
+  });
+  it('si el de adelante se queda sin clases con sus reservas, el de la fila se adelanta (como `acomodarFila`)', () => {
+    // A en pausa hoy, pero ya sin clases: el nuevo empieza hoy.
+    expect(sirve([{ ...A, balance: 0, pauses: [{ from: HOY, to: HOY }] }])).toBe(true);
   });
 });
 

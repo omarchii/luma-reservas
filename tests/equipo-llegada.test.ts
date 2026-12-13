@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import type { Db } from '@/db';
-import { auditLog, booking, classSession, packageSale, student, studentNotification, studentPackage } from '@/db/schema';
+import { auditLog, booking, classSession, freezeRequest, packageSale, student, studentNotification, studentPackage } from '@/db/schema';
 import { grantPackage } from '@/lib/booking/packages';
 import { NO_ENCONTRADA, SIN_PERMISO } from '@/lib/equipo/acceso';
 import { datosSchema } from '@/lib/equipo/alumna-datos';
@@ -95,6 +95,34 @@ describe('llegó sin reserva', () => {
     await db.update(classSession).set({ closedAt: at(HOY, '08:05') }).where(eq(classSession.id, cls));
     await expect(recibirAlumna(db, recepcion, { classId: cls, alumna: { studentId: ana }, paquete: doce(), llegada: true }, YA_EMPEZO)).rejects.toThrow('Esta clase ya terminó.');
     expect(await db.select().from(packageSale)).toEqual([]);
+  });
+  it('caso 2 del dinero (2026-12-12): con un paquete que ese día no le sirve (Ilimitado ya usado, en pausa, por empezar), no se vende: antes cobraba y la reserva fallaba', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    const DIO = at('2026-11-23', '10:00');
+    const ANTES = at(HOY, '06:00');
+    // Ilimitado ya usado ese día (otra clase a las 7).
+    const paola = await makeStudent(db, 'Paola');
+    await grantPackage(db, SISTEMA, { studentId: paola, typeKey: 'ilimitado' }, DIO);
+    await llegada.recibirAlumna(db, recepcion, { classId: await makeClass(db, studio, HOY, '07:00'), alumna: { studentId: paola }, llegada: false }, DIO);
+    // En pausa ese día.
+    const renata = await makeStudent(db, 'Renata');
+    const deRenata = await grantPackage(db, SISTEMA, { studentId: renata, typeKey: '12' }, DIO);
+    await db.insert(freezeRequest).values({ studentId: renata, packageId: deRenata, fromDate: HOY, toDate: HOY, reason: 'viaje', status: 'aceptada' });
+    // Uno que empieza después.
+    const paula = await makeStudent(db, 'Paula');
+    await grantPackage(db, SISTEMA, { studentId: paula, typeKey: '12', startsOn: '2026-11-28' }, DIO);
+    const paquetes = (await db.select().from(studentPackage)).length;
+    for (const id of [paola, renata, paula]) {
+      await expect(recibirAlumna(db, recepcion, { classId: cls, alumna: { studentId: id }, paquete: doce(), llegada: false }, ANTES)).rejects.toThrow('No le quedan clases para este día.');
+    }
+    expect(await db.select().from(packageSale)).toEqual([]);
+    expect(await db.select().from(studentPackage)).toHaveLength(paquetes);
+    // Con el paquete vencido sí le sirve: el nuevo empieza hoy.
+    const rita = await makeStudent(db, 'Rita');
+    const deRita = await grantPackage(db, SISTEMA, { studentId: rita, typeKey: '3' }, DIO);
+    await db.update(studentPackage).set({ startsOn: '2026-10-01', expiresOn: '2026-11-01' }).where(eq(studentPackage.id, deRita));
+    expect(await recibirAlumna(db, recepcion, { classId: cls, alumna: { studentId: rita }, paquete: doce(), llegada: false }, ANTES)).toMatchObject({ studentId: rita });
+    expect(await db.select().from(packageSale)).toHaveLength(1);
   });
   it('llegada solo en una clase de hoy; sin llegada, la ventana de siempre (y con sus avisos)', async () => {
     const recepcion = await makeEquipo(db, 'recepcion');

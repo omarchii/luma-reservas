@@ -45,7 +45,7 @@ describe('buscar una alumna', () => {
     const a = (id: string, name: string, quedan: Quedan) => ({ id, name, lastName: 'Ruiz', email: `${id}@prueba.mx`, phone: null, quedan });
     const html = renderToStaticMarkup(
       <ResultadosBusqueda
-        estado={{ tipo: 'lista', alumnas: [a('s2', 'Ana', { tipo: 'clases', paquete: '12 clases', quedan: 9 }), a('s3', 'Ana', { tipo: 'ilimitado' }), a('s4', 'Bea', { tipo: 'sin-clases', otroDia: false })] }}
+        estado={{ tipo: 'lista', alumnas: [a('s2', 'Ana', { tipo: 'clases', paquete: '12 clases', quedan: 9 }), a('s3', 'Ana', { tipo: 'ilimitado' }), a('s4', 'Bea', { tipo: 'sin-clases', otroDia: false, ventaNoSirve: false })] }}
         ultimas={[]}
         alElegir={nada}
         alReintentar={nada}

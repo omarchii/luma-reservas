@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { freezeRequest, reformer, setting, student, studentPackage, waitlistEntry } from '@/db/schema';
+import { freezeRequest, packageType, reformer, setting, student, studentPackage, waitlistEntry } from '@/db/schema';
 import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
@@ -61,7 +61,8 @@ describe('cuántas clases le quedan, al reservar por una alumna', () => {
     const { id } = await con('Paola', 'ilimitado');
     expect(await suyo(id)).toEqual({ tipo: 'ilimitado' });
     await book(db, alumna(id), { studentId: id, classId: await makeClass(db, studio, DIA, '08:00') }, NOW);
-    expect(await suyo(id)).toEqual({ tipo: 'sin-clases', otroDia: true });
+    // Caso 2 del dinero (2026-12-12): un paquete nuevo esperaría en fila detrás del Ilimitado: la venta no le sirve ese día.
+    expect(await suyo(id)).toEqual({ tipo: 'sin-clases', otroDia: true, ventaNoSirve: true });
     expect(await suyo(id, '2026-11-26')).toEqual({ tipo: 'ilimitado' });
   });
 
@@ -72,10 +73,12 @@ describe('cuántas clases le quedan, al reservar por una alumna', () => {
     const pausa = await con('Renata', '3');
     await db.insert(freezeRequest).values({ studentId: pausa.id, packageId: pausa.paquete, fromDate: DIA, toDate: DIA, reason: 'viaje', status: 'aceptada' });
     const r = await quedanAlumnas(db, recepcion, [regina.id, vencida.id, antes.id, pausa.id], DIA, NOW);
-    expect(r[regina.id]).toEqual({ tipo: 'sin-clases', otroDia: false });
-    expect(r[vencida.id]).toEqual({ tipo: 'sin-clases', otroDia: false });
-    expect(r[antes.id]).toEqual({ tipo: 'sin-clases', otroDia: true });
-    expect(r[pausa.id]).toEqual({ tipo: 'sin-clases', otroDia: true });
+    // `ventaNoSirve` (caso 2 del dinero): sin paquete o vencido, el nuevo empieza hoy y le sirve; el que vence antes, el nuevo
+    // empieza al día siguiente y también le sirve; en pausa, el nuevo espera detrás de ese y no.
+    expect(r[regina.id]).toEqual({ tipo: 'sin-clases', otroDia: false, ventaNoSirve: false });
+    expect(r[vencida.id]).toEqual({ tipo: 'sin-clases', otroDia: false, ventaNoSirve: false });
+    expect(r[antes.id]).toEqual({ tipo: 'sin-clases', otroDia: true, ventaNoSirve: false });
+    expect(r[pausa.id]).toEqual({ tipo: 'sin-clases', otroDia: true, ventaNoSirve: true });
   });
 
   it('la búsqueda lo trae con la fecha, para cada una el suyo; sin fecha, queda como siempre', async () => {
@@ -86,7 +89,7 @@ describe('cuántas clases le quedan, al reservar por una alumna', () => {
     expect(Object.fromEntries(r.map((x) => [x.id, x.quedan]))).toEqual({
       [a.id]: { tipo: 'clases', paquete: '12 clases', quedan: 12 },
       [b.id]: { tipo: 'ilimitado' },
-      [c.id]: { tipo: 'sin-clases', otroDia: false },
+      [c.id]: { tipo: 'sin-clases', otroDia: false, ventaNoSirve: false },
     });
     expect((await buscarAlumnas(db, recepcion, 'mariana'))[0]).not.toHaveProperty('quedan');
   });
@@ -109,6 +112,15 @@ describe('cuántas clases le quedan, al reservar por una alumna', () => {
     const veinte = await cuenta('lucía');
     expect([una.filas, veinte.filas]).toEqual([1, 20]);
     expect(veinte.n).toBe(una.n);
+  });
+
+  it('uno por empezar: la venta no le sirve antes de que empiece (caso 2 del dinero); sin paquetes a la venta no se descarta', async () => {
+    const porEmpezar = await con('Paula', '12', { startsOn: '2026-11-28', expiresOn: '2026-12-28' });
+    expect(await suyo(porEmpezar.id)).toEqual({ tipo: 'sin-clases', otroDia: true, ventaNoSirve: true });
+    const { id } = await con('Paola', 'ilimitado');
+    await book(db, alumna(id), { studentId: id, classId: await makeClass(db, studio, DIA, '08:00') }, NOW);
+    await db.update(packageType).set({ visible: false });
+    expect(await suyo(id)).toEqual({ tipo: 'sin-clases', otroDia: true, ventaNoSirve: false });
   });
 
   it('solo a quien puede reservar por una alumna', async () => {
