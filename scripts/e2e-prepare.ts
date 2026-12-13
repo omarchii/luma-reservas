@@ -10,6 +10,8 @@ const PHOTO_DIR = '.fotos-e2e';
 const FIXTURES = 'tests/e2e/fixtures';
 /** Los datos del Inicio del panel (scripts/e2e-inicio.ts): no con CAPTURAS solo, para que las demás fotos de la red no cambien. */
 const INICIO_DATOS = !process.env.CAPTURAS || !!process.env.CAPTURAS_INICIO;
+/** D2 (`/textos`): los textos con cambios de fondo y sus seis alumnas, no con CAPTURAS solo (la red del panel no cambia). */
+const TEXTOS_DATOS = !process.env.CAPTURAS || !!process.env.CAPTURAS_AJUSTES;
 
 async function main() {
   // El `db` es perezoso: se crea con la primera consulta, así que basta fijar la variable antes.
@@ -40,7 +42,7 @@ async function main() {
     await seedContent(db);
     // D2 (`/textos`): los textos de arranque con dos cambios de fondo ya hechos. Las alumnas de siempre aceptaron
     // TERMS_VERSION (el último): nada pendiente. Las de textos.alumna.ts aceptaron antes (abajo).
-    {
+    if (TEXTOS_DATOS) {
       const { setting } = await import('../src/db/schema');
       const { DEFAULT_LEGAL_TEXTS, LEGAL_TEXTS_KEY } = await import('../src/lib/legal/texts');
       await db.insert(setting).values({
@@ -1340,7 +1342,7 @@ async function main() {
 
     // D2: alumnas con textos por aceptar. `dos`: aceptó antes de los dos cambios (Privacidad sin partes y Términos con
     // dos). `uno`: aceptó la versión de Privacidad (le falta Términos). `acepta`: como `uno`, para la prueba que acepta.
-    for (const ancho of ['cel', 'compu']) {
+    if (TEXTOS_DATOS) for (const ancho of ['cel', 'compu']) {
       await db.insert(student).values([
         { ...otra(`textos-dos-${ancho}@prueba.mx`, 'Inés'), termsVersion: '2026-11' },
         { ...otra(`textos-uno-${ancho}@prueba.mx`, 'Tere'), termsVersion: '2026-11-20' },

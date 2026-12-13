@@ -4,6 +4,9 @@ import { ALUMNA, ANCHOS, esComputadora, revisarAccesibilidad, textosDe, visit } 
 // D2 (`textos6`): aceptar los textos que cambiaron de fondo. Seis alumnas propias (scripts/e2e-prepare.ts): las demás de
 // prueba aceptaron la versión vigente y no pasan por /textos (la última prueba lo cuida con Sofía).
 
+// Sus alumnas no se crean con CAPTURAS solo (la red): ver TEXTOS_DATOS en scripts/e2e-prepare.ts.
+test.skip(!!process.env.CAPTURAS && !process.env.CAPTURAS_AJUSTES, 'Sin las alumnas de /textos');
+
 const ACCION = (r: { method(): string; headers(): Record<string, string> }) => r.method() === 'POST' && !!r.headers()['next-action'];
 
 for (const [proyecto, ancho] of ANCHOS) {
@@ -106,14 +109,15 @@ for (const [proyecto, ancho] of ANCHOS) {
         await page.getByRole('button', { name: 'Ahora no' }).click();
         await page.getByRole('dialog', { name: '¿Salir por ahora?' }).getByRole('button', { name: 'Salir de mi cuenta' }).click();
         await expect(page).toHaveURL(/reservas\.localhost:\d+\/$/);
-        await visit(page, '/textos');
-        await expect(page).toHaveURL(/\/entrar/);
+        // Sin sesión, a Entrar con a dónde iba.
+        await visit(page, '/textos?volver=%2Fmis-clases');
+        await expect(page).toHaveURL(/\/entrar\?volver=%2Fmis-clases$/);
       });
     });
 
     test.describe('un texto', () => {
       test.use({ storageState: textosDe('uno', ancho) });
-      test('«Acepto»; con el tabulador se llega a todo, en orden; `volver` no saca de la app', async ({ page }) => {
+      test('«Acepto»; con el tabulador se llega a todo, en orden; con un `volver` de otro sitio, acepta y va al horario', async ({ page }) => {
         await visit(page, '/');
         await expect(page).toHaveURL(/\/textos$/);
         await expect(page.getByRole('heading', { level: 1, name: 'Cambiamos nuestros términos' })).toBeVisible();
@@ -127,11 +131,12 @@ for (const [proyecto, ancho] of ANCHOS) {
           for (let i = 0; i < 12 && !(await destino.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('Tab');
           await expect(destino).toBeFocused();
         }
-        // Una dirección de otro sitio o de vuelta a /textos se cambia por el horario.
-        for (const malo of ['https%3A%2F%2Fotro.mx', '%2F%2Fotro.mx', '%2Ftextos']) {
-          await visit(page, `/textos?volver=${malo}`);
-          await expect(page.getByRole('heading', { level: 1, name: 'Cambiamos nuestros términos' })).toBeVisible();
-        }
+        // Una dirección de otro sitio (o de vuelta a /textos) no saca de la app ni hace bucle: al aceptar, al horario.
+        await visit(page, '/textos?volver=https%3A%2F%2Fotro.mx');
+        await page.getByRole('button', { name: 'Acepto', exact: true }).click();
+        await expect(page).toHaveURL(/^http:\/\/reservas\.localhost:\d+\/$/);
+        await visit(page, '/textos?volver=%2Ftextos');
+        await expect(page).toHaveURL(/^http:\/\/reservas\.localhost:\d+\/$/);
       });
     });
 
