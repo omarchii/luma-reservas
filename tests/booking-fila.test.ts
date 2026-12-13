@@ -8,7 +8,7 @@ import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
 import { cancelClass } from '@/lib/booking/class-cancel';
 import { acomodarTrasPausas, dueExpiryNotices, runBookingTick } from '@/lib/booking/clock';
-import { enFila, haySiguiente, pickPackageAfterHolds, pocasQuedan, ventaLeSirve, type PackageView } from '@/lib/booking/decide';
+import { enFila, haySiguiente, pickPackageAfterHolds, pocasQuedan, ventaLeSirve, type PackageView, type PaqueteNuevo } from '@/lib/booking/decide';
 import { filaFechas, paquetesAlSoltar, ultimoDeLaFila } from '@/lib/booking/fila';
 import { liftFreeze, requestFreeze, resolveFreeze } from '@/lib/booking/freeze';
 import { grantPackage } from '@/lib/booking/packages';
@@ -157,9 +157,9 @@ describe('a quién sigue un paquete nuevo', () => {
 });
 
 describe('¿venderle un paquete le sirve para una clase de ese día? (`ventaLeSirve`, caso 2 del dinero, 2026-12-12)', () => {
-  const DOCE = { classes: 12, validityDays: 30, isTrial: false };
-  const ILIM = { classes: null, validityDays: 30, isTrial: false };
-  const MUESTRA = { classes: 1, validityDays: 15, isTrial: true };
+  const DOCE: PaqueteNuevo = { classes: 12, validityDays: 30, isTrial: false };
+  const ILIM: PaqueteNuevo = { classes: null, validityDays: 30, isTrial: false };
+  const MUESTRA: PaqueteNuevo = { classes: 1, validityDays: 15, isTrial: true };
   const sirve = (pkgs: PackageView[], nuevo = DOCE, fecha = HOY, usadas: Record<string, number> = {}) => ventaLeSirve(pkgs, nuevo, fecha, HOY, usadas, R);
   it('sin paquetes, o con uno vencido o sin clases: el nuevo empieza hoy y le sirve', () => {
     expect(sirve([])).toBe(true);
