@@ -227,7 +227,7 @@ export type DatosClases = {
   sinClases: DiaE2E & { descansa: DiaE2E | null };
   /** 8:00 AM de Angelia después de lo armado, con Tania: su lista aún no abre. */
   listaCerrada: ClaseE2E;
-  alumnas: { rosa: string; nadia: string; teresa: string; alma: string };
+  alumnas: { rosa: string; nadia: string; teresa: string; alma: string; ilda: string };
 };
 
 /** Los datos de Clases de esta base (se leen al usarse: el archivo lo escribe la preparación). */
@@ -287,7 +287,20 @@ export type DatosDeAlumnas = {
   devolverVencido: DeLaHoja & { bookingId: string };
   devolverVencidoGerencia: DeLaHoja & { bookingId: string };
   /** Los casos de dinero 11 a 16 (solo sus capturas): el paquete que vence hoy (12), el que cambia con la hoja abierta (16) y la venta con otra forma (15). */
-  dinero: { venceHoy: DeLaHoja & { bookingId: string }; cambio: DeLaHoja & { packageId: string; quedan: number }; otraForma: AlumnaAVender; otraFormaPc: AlumnaAVender };
+  dinero: {
+    venceHoy: DeLaHoja & { bookingId: string };
+    /** El 16, una por proyecto: la que pierde una clase desde otra hoja (`cambio`, celular; `cambioPc`) y a la que solo le cambian la fecha. */
+    cambio: DeLaHoja & { packageId: string; quedan: number };
+    cambioPc: DeLaHoja & { packageId: string; quedan: number };
+    soloFecha: DeLaHoja & { packageId: string; quedan: number };
+    soloFechaPc: DeLaHoja & { packageId: string; quedan: number };
+    /** El 15 en efectivo (celular y computadora) y con las otras formas, una alumna por forma y por proyecto. */
+    otraForma: AlumnaAVender;
+    otraFormaPc: AlumnaAVender;
+    otrasFormas: Record<'dos' | 'tres' | 'cortesia' | 'tarjeta' | 'transferencia', { tel: AlumnaAVender; pc: AlumnaAVender }>;
+    /** El 11 en «Llegó sin reserva»: su paquete empieza mañana. */
+    noSirveHoy: { id: string; nombre: string };
+  };
   /** Lo apartado, grupo E: la cancelada tarde de Renata y la falta de Elena de un paquete que no usa ya (vencido, sin fecha). */
   devolverTarde: DeLaHoja & { bookingId: string };
   devolverOtroPaquete: DeLaHoja & { bookingId: string };

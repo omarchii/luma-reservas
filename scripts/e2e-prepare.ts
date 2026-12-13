@@ -1376,11 +1376,36 @@ async function main() {
       // estaba; Karen, con un 8 que usa, a la que la captura del 15 le vende un 12 con la respuesta perdida.
       const rocio = await conPaqueteA('Rocío', 'Canul', '8', 30, 330);
       const [faltaRocio] = await pasadasA(rocio.id, rocio.packageId, [[3, 'falta']]);
-      const ximena = await conPaqueteA('Ximena', 'Tun', '8', 6, 340);
-      await gastadasA(ximena.id, ximena.packageId, 5, 6);
       const karen = await conPaqueteA('Karen', 'Chi', '8', 5, 350);
       // Y Kenia, igual que Karen, para la computadora: cada proyecto vende a la suya y la ficha de atrás sale igual en cada corrida.
       const kenia = await conPaqueteA('Kenia', 'Poot', '8', 5, 350);
+      // El 15 con lo que quedó guardado de otra forma (en dos y tres pagos, como cortesía, con tarjeta y por transferencia): una
+      // alumna por forma y por proyecto (celular, computadora), como Karen y Kenia. Cada captura vende una sola vez.
+      const quince = async (tel: string, pc: string) => ({ tel: paraVender(await conPaqueteA(tel, 'Ek', '8', 5, 350)), pc: paraVender(await conPaqueteA(pc, 'Ek', '8', 5, 350)) });
+      const otrasFormas = {
+        dos: await quince('Leticia', 'Liliana'),
+        tres: await quince('Perla', 'Pilar'),
+        cortesia: await quince('Marisol', 'Maricela'),
+        tarjeta: await quince('Nayeli', 'Noemí'),
+        transferencia: await quince('Octavia', 'Oralia'),
+      };
+      // El 16: un 8 con 5 tomadas de verdad (cinco clases pasadas, las mismas para las cuatro) y 3 que le quedan, así la ficha de
+      // atrás trae sus 8 círculos («8 clases −6» con dos círculos salía de unas gastadas sin reservas, que cuentan como ajuste).
+      // Una por proyecto (las dos corren a la vez): Ximena y Xitlali, que pierden una clase desde otra hoja; Yadira y Yolanda, a
+      // las que otra hoja les cambia solo la fecha. Cada captura la deja como estaba.
+      const dieciseis: Awaited<ReturnType<typeof conPaqueteA>>[] = [];
+      for (const n of ['Ximena', 'Xitlali', 'Yadira', 'Yolanda']) dieciseis.push(await conPaqueteA(n, 'Tun', '8', 6, 340));
+      for (let atras = 5; atras >= 1; atras--) {
+        const dia = addDays(hoy, -atras) === martesDeClasesA ? addDays(hoy, -atras - 1) : addDays(hoy, -atras);
+        const inicio = await libreA(instanteA(dia, '09:00'));
+        const c = await claseA(inicio);
+        await db.update(classSession).set({ closedAt: ahora }).where(eq(classSession.id, c));
+        for (const [i, a] of dieciseis.entries()) await directaA(a.id, a.packageId, c, i, 'tomada', inicio);
+      }
+      for (const a of dieciseis) if ((await fichaA(a.id)).paquete?.quedan !== 3) throw new Error(`Datos de Alumnas: a ${a.name} (el 16) le tienen que quedar 3.`);
+      const [ximena, xitlali, yadira, yolanda] = dieciseis;
+      // El 11 dentro de «Llegó sin reserva»: Eugenia, con un 8 que empieza mañana; hoy no le sirve y no se le vende.
+      const eugenia = await conPaqueteA('Eugenia', 'Uc', '8', -1, 120);
 
       // Después de lo armado: el sábado de la semana que sigue a la de `clases_hasta` (B2 usa de lunes a viernes, y el domingo,
       // cerrado en la semilla, es su «el estudio descansa»: regla 9). Ese sábado B2 también pone, después de esta parte, las de
@@ -1450,7 +1475,7 @@ async function main() {
         devolver: { ...deHoja(renata), bookingId: faltaRenata, quedan: (await fichaA(renata.id)).paquete?.quedan ?? 0 },
         devolverVencido: { ...deHoja(monica), bookingId: deMonica.at(-1) },
         devolverVencidoGerencia: { ...deHoja(patricia), bookingId: dePatricia.at(-1) },
-        dinero: { venceHoy: { ...deHoja(rocio), bookingId: faltaRocio }, cambio: { ...deHoja(ximena), packageId: ximena.packageId, quedan: 3 }, otraForma: paraVender(karen), otraFormaPc: paraVender(kenia) },
+        dinero: { venceHoy: { ...deHoja(rocio), bookingId: faltaRocio }, cambio: { ...deHoja(ximena), packageId: ximena.packageId, quedan: 3 }, otraForma: paraVender(karen), otraFormaPc: paraVender(kenia), otrasFormas, cambioPc: { ...deHoja(xitlali), packageId: xitlali.packageId, quedan: 3 }, soloFecha: { ...deHoja(yadira), packageId: yadira.packageId, quedan: 3 }, soloFechaPc: { ...deHoja(yolanda), packageId: yolanda.packageId, quedan: 3 }, noSirveHoy: yo(eugenia) },
         devolverTarde: { ...deHoja(renata), bookingId: tardeRenata },
         devolverOtroPaquete: { ...deHoja(elenaPuc), bookingId: faltaElena },
         devuelta: { studentId: teresa.id, bookingId: faltaT },
@@ -1577,6 +1602,10 @@ async function main() {
       await db.insert(pausaC).values({ packageId: teresa.packageId, studentId: teresa.id, fromDate: diaReservar, toDate: addDays(diaReservar, 2), reason: 'viaje', status: 'aceptada', decidedAt: ahora });
       const alma = await alumnaC('Alma', '8');
       await db.update(paqueteC).set({ startsOn: addDays(diaReservar, 1), expiresOn: addDays(diaReservar, 31) }).where(eq(paqueteC.id, alma.packageId));
+      // E Ilda, con un Ilimitado (una clase por día) que ese día ya gastó: canceló tarde la de las 8:00 (con
+      // `ilimitadoTardeGastaDia`, de arranque, cuenta como su clase del día). Cancelada no ocupa lugar: la clase se ve igual.
+      const ilda = await alumnaC('Ilda', 'ilimitado');
+      await directaC(ilda, res['08:00'].id, 0, 'cancelada_tarde');
       // Lo que `clases-reservar.spec.ts` (B9) sí reserva: un sábado propio, con sus alumnas. Ninguna otra prueba lo usa.
       const diaGasta = addDays(trasArmado, 5);
       const gasta = await misC(diaGasta, ['08:00', '09:00', '10:00', '11:00']);
@@ -1628,7 +1657,7 @@ async function main() {
         cerradoTodo: nombreC(diaTodo),
         sinClases: { ...nombreC(diaVacio), descansa: descansa ? nombreC(descansa) : null },
         listaCerrada: lc,
-        alumnas: { rosa: rosa.id, nadia: nadia.id, teresa: teresa.id, alma: alma.id },
+        alumnas: { rosa: rosa.id, nadia: nadia.id, teresa: teresa.id, alma: alma.id, ilda: ilda.id },
       });
       mkdirSync(FIXTURES, { recursive: true });
       writeFileSync(`${FIXTURES}/clases.json`, JSON.stringify(clasesJson, null, 2));
