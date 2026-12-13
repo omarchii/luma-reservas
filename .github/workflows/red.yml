@@ -77,9 +77,10 @@ jobs:
         if: github.event_name != 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
-        # Si la consulta falla, se prueba como siempre.
+        # Si la consulta falla, se prueba como siempre. Solo cuentan las corridas de push: una a mano (workflow_dispatch)
+        # puede comparar un solo grupo o empacar muestra, y no vale como prueba completa del commit.
         run: |
-          antes=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/red.yml/runs?head_sha=$GITHUB_SHA&status=success&per_page=1" --jq '.workflow_runs[0].html_url // ""' || true)
+          antes=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/red.yml/runs?head_sha=$GITHUB_SHA&status=success&event=push&per_page=1" --jq '.workflow_runs[0].html_url // ""' || true)
           echo "corrida=$antes" >> "$GITHUB_OUTPUT"
           if [ -n "$antes" ]; then echo "Este mismo commit ya pasó en $antes: no se repite." >> "$GITHUB_STEP_SUMMARY"; fi
 
@@ -351,7 +352,7 @@ jobs:
         # Cifradas con el secreto RED_FOTOS_LLAVE (scripts/red-empacar.sh): el repo es público y sus artefactos los baja
         # cualquiera, así que sin llave no sale nada. La llave va solo en la variable LLAVE de este paso, nunca en la línea
         # de comandos. Si este paso o la subida fallan, el trabajo no cambia: falla o pasa por lo que comparó.
-        if: always() && steps.comparar.outputs.empacar == '1'
+        if: ${{ !cancelled() && steps.comparar.outputs.empacar == '1' }}
         continue-on-error: true
         env:
           LLAVE: ${{ secrets.RED_FOTOS_LLAVE }}
@@ -372,7 +373,7 @@ jobs:
 
       - name: Subir las fotos cifradas
         # Solo el archivo cifrado; el nombre del artefacto es lo único en claro.
-        if: always() && steps.empacar.outputs.listo == '1'
+        if: ${{ !cancelled() && steps.empacar.outputs.listo == '1' }}
         continue-on-error: true
         uses: actions/upload-artifact@v7
         with:

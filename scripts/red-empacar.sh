@@ -20,7 +20,16 @@ if [ "$#" -lt 5 ]; then
   exit 2
 fi
 salida=$1 antes=$2 nuevo=$3 lista=$4 resumen=$5 diferencias=${6:-}
-if [ -z "${LLAVE:-}" ]; then
+# La llave debe ser al azar, de 32 bytes o más (p. ej. openssl rand -base64 48): los artefactos son públicos y cualquiera
+# puede intentar adivinarla sin límite. Se le quitan los saltos de línea del final (\n o \r\n, como al guardarla en un
+# archivo o pegarla en el secreto), igual que hace red-fotos.cjs al leerla: los dos lados usan la misma llave.
+LLAVE=${LLAVE:-}
+while [ "${LLAVE%$'\n'}" != "$LLAVE" ] || [ "${LLAVE%$'\r'}" != "$LLAVE" ]; do
+  LLAVE=${LLAVE%$'\n'}
+  LLAVE=${LLAVE%$'\r'}
+done
+export LLAVE
+if [ -z "$LLAVE" ]; then
   echo "Falta la llave (variable LLAVE): no se empaca nada sin cifrar." >&2
   exit 2
 fi

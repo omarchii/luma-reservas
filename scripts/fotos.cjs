@@ -15,14 +15,19 @@
 //   un archivo que use una sesión que la preparación mínima no reconoce falla con «ENOENT … .auth/x.json» en vez de
 //   sacar fotos sin sesión. Entonces, `--completo`.
 // - Puerto: --puerto, o E2E_PORT, o 3100. Pide 6 GB libres al lanzar (regla de la máquina) y no deja procesos: Playwright
-//   cierra el servidor y el navegador al terminar, también con Ctrl+C.
+//   cierra el servidor y el navegador al terminar, también con Ctrl+C; con SIGTERM, SIGHUP o SIGBREAK se le pasa la señal
+//   (en Windows se mata su árbol con taskkill).
+// - Candado del navegador del worktree, el mismo que usan las sesiones: luma\.worktrees\<carpeta del worktree>-navegador.lock
+//   (o la ruta de NAVEGADOR_LOCK, si el worktree usa otro nombre, como 4c-navegador.lock). Si existe y su dueño sigue vivo,
+//   o no se puede saber (una carpeta hecha con mkdir, o un archivo sin pid), sale con código 4 sin tocar nada. Si no
+//   existe, lo toma y lo suelta al salir.
 // - Antes de correrlo: `pnpm exec tsc --noEmit` y `pnpm lint` en verde (un archivo que no compila gasta el arranque).
 // - Se corre con el pnpm de siempre en el PATH (el servidor arranca con `pnpm e2e:server`):
 //   npx -y -p node@22.23.4 -p pnpm@11.1.1 -- pnpm fotos <archivos>
-const { existsSync, readdirSync, rmSync, writeFileSync, readFileSync, mkdirSync } = require('node:fs');
+const { existsSync, readdirSync, rmSync, writeFileSync, readFileSync, mkdirSync, renameSync } = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { spawn } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 
 const raiz = path.resolve(__dirname, '..');
 const DIR_PRUEBAS = path.join(raiz, 'tests', 'e2e');
@@ -76,24 +81,96 @@ for (const p of patrones) {
 }
 const lista = [...archivos].sort().map((n) => `tests/e2e/${n}`);
 
+// --- Candados: se crean de forma atómica (flag 'wx'). Uno que ya existe es de otro mientras alguno de sus pids viva.
+/** ¿Sigue vivo el proceso? EPERM: existe, aunque no sea nuestro. */
+const vivo = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return e.code === 'EPERM';
+  }
+};
+/** Los pids que guarda un candado («… pid 123 hijo 456»), o null si no se puede saber de quién es (carpeta, sin pid). */
+const pidsDe = (texto) => {
+  const m = /\bpid (\d+)(?: hijo (\d+))?/.exec(texto ?? '');
+  return m ? [m[1], m[2]].filter(Boolean).map(Number) : null;
+};
+const leer = (ruta) => {
+  try {
+    return readFileSync(ruta, 'utf8');
+  } catch {
+    return null; // una carpeta (mkdir de las sesiones), o se acaba de ir
+  }
+};
+const tomados = new Map(); // ruta -> texto base (sin pids)
+const contenido = (base, hijoPid) => `${base}, pid ${process.pid}${hijoPid ? ` hijo ${hijoPid}` : ''}\n`;
+/** Toma el candado o sale con código 4 sin tocar nada. Uno viejo (todos sus pids muertos) se quita y se toma. */
+function tomar(ruta, base, deQuien) {
+  for (let intento = 0; intento < 2; intento++) {
+    try {
+      writeFileSync(ruta, contenido(base), { flag: 'wx' });
+      tomados.set(ruta, base);
+      return;
+    } catch (e) {
+      if (e.code !== 'EEXIST') throw e;
+    }
+    const texto = leer(ruta);
+    const pids = pidsDe(texto);
+    if (!pids) salir(`${deQuien} está tomado (${ruta}) y no se sabe por quién: espera a que lo suelten o, si no hay nadie, bórralo.`, 4);
+    const vivos = pids.filter(vivo);
+    if (vivos.length) salir(`${deQuien} está tomado (${ruta}, pid ${vivos.join(' y ')} vivo): espera y sigue con otra tarea.`, 4);
+    // Viejo: se aparta con otro nombre y solo se borra si es el mismo que se leyó (otro pudo tomarlo en medio).
+    const aparte = `${ruta}.viejo-${process.pid}`;
+    try {
+      renameSync(ruta, aparte);
+    } catch {
+      continue;
+    }
+    if (leer(aparte) === texto) rmSync(aparte, { force: true });
+    else {
+      try {
+        renameSync(aparte, ruta);
+      } catch {}
+      salir(`${deQuien} cambió de dueño mientras se revisaba (${ruta}): vuelve a intentar.`, 4);
+    }
+  }
+  salir(`No pude tomar ${ruta}: vuelve a intentar.`, 4);
+}
+/** Anota el pid del hijo en los candados propios (cuenta como vivo si cualquiera de los dos vive). */
+const anotarHijo = (hijoPid) => {
+  for (const [ruta, base] of tomados) {
+    try {
+      writeFileSync(ruta, contenido(base, hijoPid));
+    } catch {}
+  }
+};
+/** Suelta solo los candados propios. También corre al salir por process.exit. */
+const soltar = () => {
+  for (const ruta of tomados.keys()) {
+    const pids = pidsDe(leer(ruta));
+    if (pids && pids[0] === process.pid) rmSync(ruta, { force: true });
+  }
+  tomados.clear();
+};
+process.on('exit', soltar);
+
+// El del navegador del worktree, el que usan las sesiones (CLAUDE.md, «Memoria y repeticiones»): .worktrees\<carpeta>-navegador.lock.
+// Fuera de una carpeta .worktrees (otra computadora, la CI) no hay candado de sesiones: queda solo el de este worktree.
+const carpeta = path.basename(raiz);
+const enWorktrees = path.basename(path.dirname(raiz)) === '.worktrees';
+const candadoNavegador = process.env.NAVEGADOR_LOCK || (enWorktrees ? path.join(path.dirname(raiz), `${carpeta}-navegador.lock`) : null);
+// Hora local, como la escriben las sesiones («r-pal-2 capturas alumnas, puerto 3126, 2026-12-12T17:55:38»).
+const hora = new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 19);
+const base = `${carpeta} pnpm fotos, puerto ${puerto}, ${hora}`;
+if (candadoNavegador) tomar(candadoNavegador, base, 'El navegador de este worktree');
+// Un corredor a la vez en este worktree (comparten la base .pglite-e2e).
+mkdirSync(AUTH, { recursive: true });
+tomar(path.join(AUTH, 'fotos.lock'), base, 'El corredor de fotos de este worktree');
+
 // Memoria: cada corrida con navegador y servidor pide 6 GB libres al lanzarse. Sin ellos se espera, no se insiste.
 const libresGB = os.freemem() / 1024 ** 3;
 if (libresGB < MEMORIA_GB) salir(`Hay ${libresGB.toFixed(1)} GB libres y hacen falta ${MEMORIA_GB}: espera y sigue con otra tarea.`, 3);
-
-// Un corredor a la vez en este worktree (comparten la base .pglite-e2e). El candado guarda el pid; uno viejo sin proceso se quita.
-mkdirSync(AUTH, { recursive: true });
-const candado = path.join(AUTH, 'fotos.lock');
-if (existsSync(candado)) {
-  const pid = Number(readFileSync(candado, 'utf8'));
-  let vivo = false;
-  try {
-    process.kill(pid, 0);
-    vivo = true;
-  } catch {}
-  if (vivo) salir(`Ya corre otro corredor de fotos en este worktree (pid ${pid}).`);
-}
-writeFileSync(candado, String(process.pid));
-const soltar = () => rmSync(candado, { force: true });
 
 // Las sesiones de corridas viejas ya no valen (la base se vuelve a crear al arrancar): fuera, para que una que falte se note.
 for (const n of readdirSync(AUTH)) if (n.endsWith('.json') && n !== 'espera.json') rmSync(path.join(AUTH, n), { force: true });
@@ -115,8 +192,36 @@ const hijo = spawn(
     },
   },
 );
+hijo.on('error', (e) => {
+  soltar();
+  salir(`No pude arrancar Playwright: ${e.message}`, 1);
+});
+if (hijo.pid) anotarHijo(hijo.pid);
+
 // Ctrl+C llega también a Playwright (mismo grupo de la consola), que cierra el servidor y el navegador; aquí solo se espera.
 process.on('SIGINT', () => {});
+// Las demás señales no le llegan solas: se le pasan. En Windows no hay señales entre procesos: se mata su árbol (servidor
+// y navegador incluidos) con taskkill. Si en 20 s no sale, se suelta el candado y se sale igual.
+const matarHijo = (senal) => {
+  if (!hijo.pid || hijo.exitCode !== null || hijo.signalCode !== null) return;
+  if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(hijo.pid), '/T', '/F'], { stdio: 'ignore' });
+  else {
+    try {
+      hijo.kill(senal);
+    } catch {}
+  }
+};
+for (const senal of ['SIGTERM', 'SIGHUP', 'SIGBREAK'].filter((s) => s in os.constants.signals)) {
+  process.on(senal, () => {
+    console.error(`› ${senal}: cerrando Playwright…`);
+    matarHijo(senal);
+    setTimeout(() => {
+      matarHijo('SIGKILL');
+      soltar();
+      process.exit(1);
+    }, 20_000).unref();
+  });
+}
 hijo.on('exit', (codigo, senal) => {
   soltar();
   const s = Math.round((Date.now() - inicio) / 1000);

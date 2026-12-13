@@ -88,9 +88,10 @@ jobs:
           if (comilla) { console.log('::error::Los argumentos tienen una comilla sin cerrar.'); process.exit(2); }
           if (actual !== null) partes.push(actual);
           if (partes.length === 0) { console.log('::error::Faltan los argumentos de playwright (al menos un archivo).'); process.exit(2); }
-          // El informe y la carpeta de salida los pone este workflow (y correr.sh): sin ellos no hay resumen.
-          const propia = partes.find((p) => /^--(reporter|output)\b/.test(p));
-          if (propia) { console.log(`::error::No se puede pasar ${propia}: el informe y la salida los pone el workflow.`); process.exit(2); }
+          // El informe, la carpeta de salida y la configuración los pone este workflow (y correr.sh): sin ellos no hay
+          // resumen. «--» tampoco: lo que va después ya no se lee como opción y saltaría esta revisión.
+          const propia = partes.find((p) => p === '--' || /^--(reporter|output|config)\b/.test(p) || /^-c/.test(p)); // -c, -c=x y -cx
+          if (propia) { console.log(`::error::No se puede pasar ${propia}: el informe, la salida y la configuración los pone el workflow.`); process.exit(2); }
           fs.writeFileSync(process.argv[2], partes.map((p) => p + '\0').join(''));
           console.log('Argumentos de playwright:');
           for (const p of partes) console.log(`  ${JSON.stringify(p)}`);

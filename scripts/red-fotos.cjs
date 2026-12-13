@@ -66,11 +66,20 @@ function tar(args, entrada, cwd) {
   return String(r.stdout);
 }
 
-/** Desempaca el tar en `destino` (que no debe existir). Rechaza rutas absolutas o con «..». */
+/**
+ * Desempaca el tar en `destino` (que no debe existir). Rechaza rutas absolutas o con «..», y toda entrada que no sea
+ * archivo normal o carpeta (enlaces simbólicos o duros, dispositivos…): un enlace podría apuntar fuera de `destino`.
+ */
 function desempacar(tarClaro, destino) {
   const miembros = tar(['tf', '-'], tarClaro).split(/\r?\n/).filter(Boolean);
   const mala = miembros.find((m) => path.isAbsolute(m) || /^[a-zA-Z]:/.test(m) || m.split(/[\\/]/).includes('..'));
   if (mala) throw new ErrorClaro(`El paquete trae una ruta que no se acepta: ${mala}`);
+  // El listado largo empieza cada renglón con el tipo, como ls -l, en el tar de GNU (Git Bash) y en el de Windows
+  // (bsdtar): «-» archivo, «d» carpeta, «l» enlace simbólico, «h» enlace duro… Solo pasan «-» y «d».
+  const largo = tar(['tvf', '-'], tarClaro).split(/\r?\n/).filter(Boolean);
+  const rara = largo.find((r) => r[0] !== '-' && r[0] !== 'd');
+  if (rara) throw new ErrorClaro(`El paquete trae una entrada que no es archivo ni carpeta: ${rara}`);
+  if (largo.length !== miembros.length) throw new ErrorClaro('El paquete no se pudo revisar: su listado no cuadra.');
   fs.mkdirSync(destino, { recursive: true });
   tar(['xf', '-'], tarClaro, destino);
 }
