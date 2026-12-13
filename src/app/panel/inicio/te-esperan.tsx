@@ -12,6 +12,7 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { DESKTOP_MQ } from '@/lib/breakpoints';
 import { CURVA_UI } from '@/lib/curva';
 import { hrefDeClase } from '@/lib/equipo/inicio/enlaces';
+import { sinClasesNiAlumnas } from '@/lib/panel/inicio-puesto';
 import type { Tarjeta } from '@/lib/equipo/inicio/te-esperan';
 import { cn } from '@/lib/utils';
 import { enteradaAction } from './actions';
@@ -38,7 +39,7 @@ export function TeEsperan(props: PropsVista<'te-esperan'>) {
 }
 
 /** «Te esperan» con la tarjeta de publicar ya decidida. El muestrario la usa para enseñar la falla al publicar, que la semilla no trae. */
-export function ListaTeEsperan({ datos, ahora, publicar }: PropsVista<'te-esperan'> & { publicar: Extract<Tarjeta, { tipo: 'publicar' }> | null }) {
+export function ListaTeEsperan({ datos, ahora, permisos, publicar }: PropsVista<'te-esperan'> & { publicar: Extract<Tarjeta, { tipo: 'publicar' }> | null }) {
   // Las que ya se contestaron: se quitan aquí mismo, sin esperar a que el servidor mande la lista nueva.
   const [quitadas, setQuitadas] = useState<readonly string[]>([]);
   const [abierta, setAbierta] = useState<TarjetaConHoja | null>(null);
@@ -88,6 +89,11 @@ export function ListaTeEsperan({ datos, ahora, publicar }: PropsVista<'te-espera
 
   const hay = tarjetas.length > 0;
   const alumnas = tarjetas.flatMap((t) => ('alumna' in t ? [t.alumna] : []));
+  const hoja = <HojaDeTarjeta tarjeta={abierta} conApellido={abierta !== null && seConfunde(abierta.alumna, alumnas)} ahora={ahora} alCerrar={() => setAbierta(null)} alQuitar={quitar} />;
+  // Un puesto sin clases ni alumnas (spec 5.3): sin tarjetas, «Te esperan» no se pinta, ni con «Nada te espera». La hoja sigue
+  // montada: si se acaba de contestar la última, baja entera. Se mira en `permisos` y no en un prop, para que «Intentar de
+  // nuevo» (que vuelve a pintar con `VISTAS` y solo `PropsVista`) lo respete.
+  if (!hay && sinClasesNiAlumnas(new Set(permisos))) return hoja;
   return (
     <div ref={zona}>
       <Marco id="te-esperan" titulo="Te esperan" cuenta={hay ? tarjetas.length : undefined} enTarjeta={!hay}>
@@ -110,7 +116,7 @@ export function ListaTeEsperan({ datos, ahora, publicar }: PropsVista<'te-espera
           <NadaTeEspera />
         )}
       </Marco>
-      <HojaDeTarjeta tarjeta={abierta} conApellido={abierta !== null && seConfunde(abierta.alumna, alumnas)} ahora={ahora} alCerrar={() => setAbierta(null)} alQuitar={quitar} />
+      {hoja}
     </div>
   );
 }

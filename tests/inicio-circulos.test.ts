@@ -51,6 +51,27 @@ describe('qué círculos salen: por permiso (spec 5.3)', () => {
   });
 });
 
+describe('un puesto sin clases ni alumnas: Galería, Equipo y Estudio (spec 5.3, dibujo `iniciop`)', () => {
+  it('cada uno con su permiso, en ese orden y con su pantalla', () => {
+    const cs = de(['estudio.ver', 'equipo.editar', 'galeria.editar']);
+    expect(cs.map((c) => [c.nombre, c.href])).toEqual([
+      ['Galería', '/panel/galeria'],
+      ['Equipo', '/panel/equipo'],
+      ['Estudio', '/panel/estudio'],
+    ]);
+    expect(nombres(['estudio.editar'])).toEqual(['Estudio']);
+    expect(nombres(['textos.editar'])).toEqual([]);
+  });
+  it('después de los de arriba que le toquen', () => {
+    expect(nombres(['perfil.proponer', 'galeria.editar'], { conFicha: true })).toEqual(['Mi perfil', 'Galería']);
+  });
+  it('solo en este Inicio: Gerencia, Recepción y Coach no cambian', () => {
+    expect(nombres(duena)).toEqual(['Reservar', 'Nueva alumna', 'Cancelar clase']);
+    expect(nombres(['alumnas.ver', 'galeria.editar', 'equipo.editar', 'estudio.ver'])).toEqual([]);
+    expect(nombres(['clases.ver_propias', 'galeria.editar'])).not.toContain('Galería');
+  });
+});
+
 describe('un círculo sin destino no sale', () => {
   it('sin Clases ni Alumnas: solo lo que ya tiene pantalla', () => {
     expect(nombres(duena, { destinos: NADA })).toEqual(['Reservar']);

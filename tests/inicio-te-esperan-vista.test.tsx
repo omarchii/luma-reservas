@@ -142,6 +142,13 @@ describe('«Te esperan»', () => {
     expect(h).not.toContain(' · ');
     expect(h).not.toContain('<li');
   });
+  it('un puesto sin clases ni alumnas (5.3): sin tarjetas no se pinta; con alguna, sí', () => {
+    const redes = ['estudio.ver', 'equipo.editar', 'galeria.editar', 'perfil.aprobar'] as const;
+    expect(html(<TeEsperan datos={[]} quien="otro" permisos={[...redes]} ahora={AHORA} />)).toBe('');
+    const h = html(<TeEsperan datos={[perfil('la foto')]} quien="otro" permisos={[...redes]} ahora={AHORA} />);
+    expect(h).toContain('Te esperan');
+    expect(h).toContain('Mary Tere propuso un cambio a su perfil');
+  });
   it('una tarjeta por cosa, en el orden que llega, y cuántas son', () => {
     const h = vista([lista(), suClase(), pausa]);
     expect(h).toContain(' · 3');

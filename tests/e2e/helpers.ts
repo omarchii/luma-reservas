@@ -360,3 +360,13 @@ export function enAlumnas(d: { filtro?: string; q?: string; alumna?: string } = 
   const p = [d.filtro && `filtro=${d.filtro}`, d.q && `q=${encodeURIComponent(d.q)}`, d.alumna && `alumna=${d.alumna}`].filter(Boolean);
   return p.length > 0 ? `/panel/alumnas?${p.join('&')}` : '/panel/alumnas';
 }
+
+/**
+ * El Inicio de un puesto sin clases ni alumnas (plan de Ajustes, E1): Sofi, de «Redes», y Bea, sin ningún permiso. Las crea
+ * scripts/e2e-inicio-puesto.ts en las pruebas de siempre y con CAPTURAS_INICIO_PUESTO=1 (no con la red sola, ni con
+ * CAPTURAS_PERMISOS o CAPTURAS_AJUSTES).
+ */
+export const REDES = 'tests/e2e/.auth/redes.json';
+export const BLANCO = 'tests/e2e/.auth/blanco.json';
+export const INICIO_PUESTO_DATOS =
+  (!process.env.CAPTURAS || !!process.env.CAPTURAS_INICIO_PUESTO) && !process.env.CAPTURAS_PERMISOS && !process.env.CAPTURAS_AJUSTES;

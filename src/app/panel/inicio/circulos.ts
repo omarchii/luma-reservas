@@ -2,6 +2,7 @@ import { partesDe } from '@/components/shell/nav-items';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
 import { HREF_ALUMNAS, HREF_SEMANA, hrefDeClase, hrefDelDia } from '@/lib/equipo/inicio/enlaces';
 import { ENTRADAS_ALUMNAS } from '@/lib/panel/entradas-alumnas';
+import { sinClasesNiAlumnas } from '@/lib/panel/inicio-puesto';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 
 /*
@@ -9,7 +10,7 @@ import type { PermissionKey } from '@/lib/permissions/catalog';
  * sumar uno: su clave, su renglón en `REGLAS` (el orden de la lista es el de la pantalla) y su ícono en hacer-algo.tsx.
  */
 
-export type ClaveCirculo = 'reservar' | 'nueva' | 'cancelar' | 'vender' | 'lista' | 'semana' | 'perfil';
+export type ClaveCirculo = 'reservar' | 'nueva' | 'cancelar' | 'vender' | 'lista' | 'semana' | 'perfil' | 'galeria' | 'equipo' | 'estudio';
 /** `href` null: abre su hoja aquí mismo (hacer-algo.tsx). */
 export type Circulo = { clave: ClaveCirculo; nombre: string; href: string | null };
 
@@ -54,6 +55,10 @@ const REGLAS: { clave: ClaveCirculo; nombre: string; sale: (c: Caso) => boolean;
   // Quien ve todas las clases no tiene «Mis clases»: ahí la semana es la del estudio.
   { clave: 'semana', nombre: 'Mi semana', sale: (c) => c.permisos.has('clases.ver_propias') && !c.permisos.has('clases.ver_todas') && c.destinos.clases, href: () => HREF_SEMANA },
   { clave: 'perfil', nombre: 'Mi perfil', sale: (c) => c.permisos.has('perfil.proponer') && c.conFicha, href: () => '/panel/mi-perfil' },
+  // Solo en el Inicio de un puesto sin clases ni alumnas (dibujo `iniciop`): así el de Gerencia, Recepción y Coach no cambia.
+  { clave: 'galeria', nombre: 'Galería', sale: ({ permisos: p }) => sinClasesNiAlumnas(p) && p.has('galeria.editar'), href: () => '/panel/galeria' },
+  { clave: 'equipo', nombre: 'Equipo', sale: ({ permisos: p }) => sinClasesNiAlumnas(p) && p.has('equipo.editar'), href: () => '/panel/equipo' },
+  { clave: 'estudio', nombre: 'Estudio', sale: ({ permisos: p }) => sinClasesNiAlumnas(p) && (p.has('estudio.editar') || p.has('estudio.ver')), href: () => '/panel/estudio' },
 ];
 
 export const circulosDe = (c: Caso): Circulo[] => REGLAS.filter((r) => r.sale(c)).map((r) => ({ clave: r.clave, nombre: r.nombre, href: r.href(c) }));

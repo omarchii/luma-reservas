@@ -2,9 +2,11 @@ import { Suspense } from 'react';
 import { db } from '@/db';
 import { leerSaludo, type SaludoBase } from '@/lib/equipo/inicio/saludo';
 import { runEquipoRead } from '@/lib/equipo/sesion';
+import { inicioEnBlanco, sinClasesNiAlumnas } from '@/lib/panel/inicio-puesto';
 import { cn } from '@/lib/utils';
 import { ErrorDelDia } from './error-del-dia';
 import { FormaSeccion } from './formas';
+import { InicioEnBlanco, RenglonesDePuesto } from './inicio-puesto';
 import { piezasDe } from './piezas';
 import { SaludoDelDia } from './saludo';
 import { SeccionCelebrar, SeccionClases, SeccionHacerAlgo, SeccionNumeros, SeccionSeguimiento, SeccionSemana, SeccionTeEsperan, SeccionUltimo, type PropsSeccion } from './secciones';
@@ -27,8 +29,19 @@ export async function Dia({ yo, now }: { yo: SaludoBase; now: Date }) {
   const r = await runEquipoRead(async (e) => ({ saludo: await leerSaludo(db, e, now), permisos: [...e.permissions] }));
   if (!r.ok) return <ErrorDelDia yo={yo} />;
   const { saludo, permisos } = r.data;
-  const sale = piezasDe(saludo.quien, new Set(permisos));
+  const suyos = new Set(permisos);
+  // 5.3: sin ningún permiso, el saludo y el vacío; sin clases ni alumnas, su propio Inicio (sin Celebrar, Clases ni números).
+  if (inicioEnBlanco(suyos)) {
+    return (
+      <div className="flex flex-col gap-3 lg:gap-6">
+        <SaludoDelDia saludo={saludo} leido={now.getTime()} />
+        <InicioEnBlanco />
+      </div>
+    );
+  }
   const p: PropsSeccion = { now, quien: saludo.quien, permisos };
+  if (sinClasesNiAlumnas(suyos)) return <DiaDelPuesto saludo={<SaludoDelDia saludo={saludo} leido={now.getTime()} />} p={p} />;
+  const sale = piezasDe(saludo.quien, suyos);
   return (
     <div className="@container">
       <div className="flex flex-col gap-3 lg:gap-6">
@@ -52,6 +65,38 @@ export async function Dia({ yo, now }: { yo: SaludoBase; now: Date }) {
     </div>
   );
 }
+
+/**
+ * El Inicio de un puesto sin clases ni alumnas (spec 5.3, dibujo `iniciop`). En celular, una columna en el orden de los otros
+ * Inicios (ELECCIONES-P9): «Hacer algo», «Te esperan» (solo con tarjetas) y los renglones. En computadora, las dos columnas
+ * de `.d-2c` (libre-d.css:59, 24 entre ellas): a la izquierda «Hacer algo» en su tarjeta, con «Te esperan» debajo; a la
+ * derecha, de 372, los renglones. Como en el de siempre, solo si caben por el ancho del contenido. Sin nada a la izquierda,
+ * la columna se esconde y los renglones van a todo lo ancho (5.3).
+ */
+function DiaDelPuesto({ saludo, p }: { saludo: React.ReactNode; p: PropsSeccion }) {
+  return (
+    <div className="@container">
+      <div className="flex flex-col gap-3 lg:gap-6">
+        {saludo}
+        <div className={DOS_COLUMNAS}>
+          <div data-izq="" className="flex min-w-0 flex-col gap-3 lg:gap-6 [&:not(:has(>:not(:empty)))]:hidden">
+            <Pieza i={1} className={SIN_AIRE}><SeccionHacerAlgo {...p} /></Pieza>
+            <Pieza i={2} className={SIN_AIRE}><SeccionTeEsperan {...p} /></Pieza>
+          </div>
+          <div className="rise min-w-0" style={{ '--i': 3 } as React.CSSProperties}>
+            <RenglonesDePuesto permisos={p.permisos} />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Dos columnas solo si caben (el mismo ancho que `Dia`) y la izquierda tiene algo. Escritas enteras: Tailwind las lee así. */
+const DOS_COLUMNAS =
+  'flex flex-col gap-3 lg:gap-6 lg:@min-[43rem]:has-[>[data-izq]>:not(:empty)]:grid lg:@min-[43rem]:has-[>[data-izq]>:not(:empty)]:grid-cols-[minmax(0,1fr)_23.25rem] lg:@min-[43rem]:has-[>[data-izq]>:not(:empty)]:items-start';
+/** Aquí el aire entre piezas lo da la columna, no cada pieza. */
+const SIN_AIRE = 'lg:@min-[43rem]:mb-0';
 
 /** La columna izquierda: lo que deja la derecha (23.25rem) y el aire entre las dos (1.5rem). */
 const IZQUIERDA = 'lg:@min-[43rem]:float-left lg:@min-[43rem]:clear-left lg:@min-[43rem]:w-[calc(100%-24.75rem)]';

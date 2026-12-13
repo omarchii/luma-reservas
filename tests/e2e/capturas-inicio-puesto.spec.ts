@@ -1,0 +1,49 @@
+import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { CLAVE_CAMPANA } from '../../src/lib/panel/campanita';
+import { MENU_COOKIE } from '../../src/lib/panel/menu-cookie';
+import { fotoFija } from './capturas-comun';
+import { BLANCO, REDES, inicioListo, visit } from './helpers';
+
+// Las capturas del Inicio de un puesto sin clases ni alumnas y del Inicio en blanco (plan de Ajustes, E1), para ponerlas
+// junto al dibujo `iniciop` (bloque 5). Solo con CAPTURAS=1 y CAPTURAS_INICIO_PUESTO=1 a la vez: sin la segunda no están
+// Sofi, Bea ni los tres cambios por publicar. Quedan en fidelidad/ajustes/<ancho>/inicio-puesto-<redes|nada>.png (no va a git).
+test.skip(!process.env.CAPTURAS || !process.env.CAPTURAS_INICIO_PUESTO, 'Solo con CAPTURAS=1 y CAPTURAS_INICIO_PUESTO=1');
+// El servidor de desarrollo compila cada pantalla la primera vez que se abre.
+test.setTimeout(240_000);
+
+const ALTO = { 390: 844, 768: 1024, 1024: 768, 1280: 800, 1440: 900 } as const;
+type Ancho = keyof typeof ALTO;
+/** El teléfono, 390 y la tableta; la computadora, 1024 con el menú abierto, 1280 y 1440. */
+const anchosDe = (info: TestInfo): Ancho[] => (info.project.name === 'telefono' ? [390, 768] : info.project.name === 'computadora' ? [1024, 1280, 1440] : []);
+
+/** La página entera, con la ventana tan alta como ella (lo que entra suave bajo la ventana saldría sin pintar). */
+async function foto(page: Page, ancho: Ancho, nombre: string) {
+  const alto = await page.evaluate(() => document.documentElement.scrollHeight);
+  await page.setViewportSize({ width: ancho, height: Math.max(alto, ALTO[ancho]) });
+  await fotoFija(page, `fidelidad/ajustes/${ancho}/inicio-puesto-${nombre}.png`, { fullPage: true });
+}
+
+for (const [nombre, sesion] of [
+  ['redes', REDES],
+  ['nada', BLANCO],
+] as const) {
+  test.describe(nombre, () => {
+    test.use({ storageState: sesion });
+    test(`el Inicio de ${nombre === 'redes' ? 'Sofi' : 'Bea'}`, async ({ page, baseURL }, info) => {
+      if (nombre === 'redes') {
+        // El estado del dibujo: tres cambios por publicar (scripts/e2e-inicio-puesto.ts).
+        const { count } = (await (await page.request.get('/api/publicacion')).json()) as { count: number };
+        expect(count).toBe(3);
+      }
+      await page.context().addCookies([{ name: MENU_COOKIE, value: 'abierto', url: baseURL! }]);
+      await page.addInitScript((clave) => sessionStorage.setItem(clave, '1'), CLAVE_CAMPANA); // la campanita, quieta
+      for (const ancho of anchosDe(info)) {
+        await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
+        await visit(page, '/panel');
+        await inicioListo(page);
+        if (nombre === 'redes') await expect(page.getByRole('main').getByText('Hay 3 cambios por publicar')).toBeVisible();
+        await foto(page, ancho, nombre);
+      }
+    });
+  });
+}

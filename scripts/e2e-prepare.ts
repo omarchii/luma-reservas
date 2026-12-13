@@ -1755,6 +1755,10 @@ async function main() {
 
     // Permisos (plan de Ajustes, B1 y B2): seis puestos, uno sin nadie, y Paola sin puesto, solo para sus capturas.
     if (process.env.CAPTURAS_PERMISOS) await (await import('./e2e-datos-permisos')).prepararPermisosCapturas(db, hash);
+
+    // El Inicio de un puesto sin clases ni alumnas (plan de Ajustes, E1): Sofi, de «Redes», y Bea, sin puesto. Ver su archivo.
+    const inicioPuesto = await import('./e2e-inicio-puesto');
+    if (inicioPuesto.DATOS_INICIO_PUESTO) await inicioPuesto.sembrarInicioPuesto(db, hash);
   } finally {
     await closeDb();
   }
