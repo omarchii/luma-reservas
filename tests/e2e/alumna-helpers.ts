@@ -341,6 +341,22 @@ export async function iconoDelError(error: Locator): Promise<{ arriba: number; h
 }
 
 /**
+ * Si `l` puede tomar el foco (lo que no puede, tampoco está en el orden del tabulador ni responde al teclado). Lo que se
+ * apaga mientras está un aviso y se toca (los botones de vista, las caritas, las migas) no debe poder. Deja el foco donde
+ * estaba.
+ */
+export async function tomaElFoco(l: Locator): Promise<boolean> {
+  return l.evaluate((el) => {
+    const antes = document.activeElement;
+    (el as HTMLElement).focus({ preventScroll: true });
+    const si = document.activeElement === el;
+    if (si && antes instanceof HTMLElement && antes !== document.body) antes.focus({ preventScroll: true });
+    else if (si) (el as HTMLElement).blur();
+    return si;
+  });
+}
+
+/**
  * I15: el aire, en px, del borde de abajo de `arriba` al borde de arriba de `abajo`. Para lo que no es un botón junto
  * al error: el renglón de la casilla del permiso, o del error al botón que queda fuera de su grupo.
  */

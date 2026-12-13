@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
-import { ANCHOS, ESPERA_CEL, ESPERA_COMPU, OFERTA_CEL, OFERTA_COMPU, OFERTA_SIN, OFERTA_VENCE, abrirUnaClase, casos, diaConLugar, esComputadora, letraGrande, revisarAccesibilidad, sesionYa, visit } from './alumna-helpers';
+import { ANCHOS, ESPERA_CEL, ESPERA_COMPU, OFERTA_CEL, OFERTA_COMPU, OFERTA_SIN, OFERTA_VENCE, abrirUnaClase, casos, diaConLugar, esComputadora, letraGrande, revisarAccesibilidad, sesionYa, tomaElFoco, visit } from './alumna-helpers';
 import { ruedaSoloElCuerpo } from './hoja-tope';
 
 // La lista de espera del 2e-espera (tarea 13). Elena es la de la lista; Olga, la de sus lugares liberados (sus ofertas
@@ -718,21 +718,26 @@ for (const [proyecto, ancho] of ANCHOS) {
       const aviso = flota(page);
       await expect(aviso).toBeVisible();
       await page.mouse.move(2, 1000);
-      const vista = page.locator('[data-titulo-horario]').filter({ visible: true }).getByRole('group', { name: 'Cómo ver las clases' });
-      const semana = vista.getByRole('button', { name: 'Ver la semana' });
+      // Apagados también salen de lo que lee el lector de pantalla: se buscan con `includeHidden`.
+      const vista = page.locator('[data-titulo-horario]').filter({ visible: true }).getByRole('group', { name: 'Cómo ver las clases', includeHidden: true });
+      const semana = vista.getByRole('button', { name: 'Ver la semana', includeHidden: true });
       await expect(vista).toHaveCSS('opacity', '0');
       await expect(vista).toHaveCSS('pointer-events', 'none');
+      // Revisión de las tandas 4 y 5 de la 4c, punto 5: tampoco el teclado los alcanza (sin foco no hay Tab, Enter ni Espacio).
+      await expect.poll(() => tomaElFoco(semana), { message: 'apagado, fuera del teclado' }).toBe(false);
+      expect(await tomaElFoco(vista.getByRole('button', { name: 'Ver el día', includeHidden: true })), 'apagado, fuera del teclado').toBe(false);
       // Un punto de «Ver la semana» que el aviso no tapa: ahí, tocar no cambia nada (sin la regla, el toque llegaría al botón).
       // Con la página arriba el aviso puede taparlo entero; al bajarla, el renglón pasa por debajo y asoma.
       let libre: number[] | null = null;
       for (const baja of [0, 30, 60, 90, 120]) {
         await page.evaluate((y) => window.scrollTo(0, y), baja);
         await page.waitForTimeout(150);
-        const b = (await semana.boundingBox())!;
         // Un punto al que llegaría el toque sin la regla: se prende un momento el botón para ver qué hay ahí.
-        libre = await semana.evaluate((boton, { x, y, width, height }) => {
+        libre = await semana.evaluate((boton) => {
           const grupo = boton.parentElement!;
           grupo.style.pointerEvents = 'auto';
+          grupo.style.visibility = 'visible';
+          const { x, y, width, height } = boton.getBoundingClientRect();
           try {
             for (let fy = 0.2; fy < 0.9; fy += 0.1)
               for (let fx = 0.2; fx < 0.9; fx += 0.1) {
@@ -742,8 +747,9 @@ for (const [proyecto, ancho] of ANCHOS) {
             return null;
           } finally {
             grupo.style.pointerEvents = '';
+            grupo.style.visibility = '';
           }
-        }, b);
+        });
         if (libre) break;
       }
       expect(libre, 'una parte del botón queda fuera del aviso').not.toBeNull();
@@ -760,6 +766,7 @@ for (const [proyecto, ancho] of ANCHOS) {
         await expect(aviso).toHaveCount(0);
         await expect(vista).toHaveCSS('opacity', '1');
         await expect(vista).toHaveCSS('pointer-events', 'auto');
+        expect(await tomaElFoco(semana), 'de regreso, con el teclado').toBe(true);
         await page.mouse.click(x, y);
         await expect(semana).toHaveAttribute('aria-pressed', 'true');
       } finally {
@@ -813,7 +820,8 @@ for (const [proyecto, ancho] of ANCHOS) {
       if (ancho === 'cel') {
         // 4c, 7 (`g-cel-*`): el aviso no cambia de medidas; el renglón del título (título, etiqueta y botones de vista) se
         // apaga mientras está, para que no asome a su izquierda, y la campana sigue encendida, a 20 px.
-        const vista = renglon.getByRole('group', { name: 'Cómo ver las clases' });
+        // Apagados salen de lo que lee el lector de pantalla: se buscan con `includeHidden`.
+        const vista = renglon.getByRole('group', { name: 'Cómo ver las clases', includeHidden: true });
         // En celular la campana es una liga a Tus avisos.
         const campana = page.getByRole('link', { name: /^Tus avisos/ }).filter({ visible: true });
         await expect(titulo).toHaveCSS('opacity', '0');
@@ -1208,7 +1216,6 @@ for (const [proyecto, ancho] of ANCHOS) {
       const bloque = renglon.locator('[data-apaga-con-aviso~="flota"]');
       const horario = renglon.getByRole('heading', { name: 'Horario' });
       const caritas = renglon.locator('[data-caritas]');
-      await expect(caritas).toHaveCSS('transition-duration', '0.15s');
       for (const w of [1024, 1280, 1440]) {
         await page.setViewportSize({ width: w, height: 900 });
         const medida = await aviso.evaluate((a) => {
@@ -1237,17 +1244,20 @@ for (const [proyecto, ancho] of ANCHOS) {
         // Dentro de su columna: de la orilla del título (la del relleno de la columna) a la campana.
         expect(a.x, `${w}: dentro de su columna`).toBeGreaterThanOrEqual(t.x);
         expect(Math.abs(a.y + a.height / 2 - (c.y + c.height / 2)), `${w}: al centro del renglón`).toBeLessThanOrEqual(0.5);
-        const c2 = (await caritas.boundingBox())!;
+        const c2 = await caritas.evaluate((e) => e.getBoundingClientRect().toJSON() as DOMRect);
         const pisa = a.x < c2.x + c2.width && c2.x < a.x + a.width && a.y < c2.y + c2.height && c2.y < a.y + a.height;
         if (w === 1440) {
           expect(a.x - (t.x + t.width), `${w}: cabe junto al título`).toBeGreaterThanOrEqual(8);
           await expect(bloque, `${w}: la semana no se apaga`).toHaveCSS('opacity', '1');
           expect(pisa, `${w}: el aviso pisa las caritas`).toBe(true);
           await expect(caritas, `${w}: las caritas se apagan`).toHaveCSS('opacity', '0');
+          // Revisión de las tandas 4 y 5 de la 4c, punto 5: apagadas, el teclado tampoco las alcanza.
+          await expect.poll(() => tomaElFoco(caritas.locator('button').first()), { message: `${w}: apagadas, fuera del teclado` }).toBe(false);
         } else {
           await expect(bloque, `${w}: la semana se apaga`).toHaveCSS('opacity', '0');
           expect(pisa, `${w}: las caritas van debajo del aviso`).toBe(false);
           await expect(caritas, `${w}: las caritas, a la vista`).toHaveCSS('opacity', '1');
+          expect(await tomaElFoco(caritas.locator('button').first()), `${w}: a la vista, con el teclado`).toBe(true);
         }
         // Ni él ni el bloque del título que lo lleva.
         await expect(horario, `${w}: «Horario» se queda`).toHaveCSS('opacity', '1');
@@ -1262,8 +1272,12 @@ for (const [proyecto, ancho] of ANCHOS) {
       await aviso.dispatchEvent('pointerout');
       await expect(aviso).toHaveCount(0, { timeout: 12_000 });
       await expect(caritas).toHaveCSS('opacity', '1');
+      expect(await tomaElFoco(caritas.locator('button').first()), 'de regreso, con el teclado').toBe(true);
       await page.setViewportSize({ width: 1024, height: 900 });
       await expect(bloque).toHaveCSS('opacity', '1');
+      // La opacidad en 150 ms; lo que deja de tocarse (`visibility`) cambia al terminar de apagarse.
+      await expect(caritas).toHaveCSS('transition-duration', '0.15s, 0.15s');
+      await expect(caritas).toHaveCSS('transition-property', 'opacity, visibility');
       // Con «reducir movimiento», sin la transición (la regla general la deja en 0.01 ms).
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await expect.poll(() => caritas.evaluate((e) => parseFloat(getComputedStyle(e).transitionDuration))).toBeLessThan(0.001);

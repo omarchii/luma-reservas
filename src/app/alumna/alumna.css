@@ -58,9 +58,14 @@
  * Mientras está el aviso de «Listo» se apaga lo que quedaría debajo (4c, `e-av-*`), en 150 ms, y regresa al irse: «LÜMA»
  * en celular y tableta (`cel`); la etiqueta de arriba del título de Mis clases en computadora (`pc`). Las migas no: son
  * una liga y el aviso no las alcanza.
+ * Lo apagado que se toca (los botones de vista, las caritas, las migas de Mis datos) también sale del teclado y del toque
+ * (`visibility: hidden`): con su transición cambia al terminar de apagarse y regresa en cuanto empieza a volver, así que lo
+ * que se ve no cambia.
  */
 [data-apaga-con-aviso] {
-  transition: opacity 0.15s ease;
+  transition:
+    opacity 0.15s ease,
+    visibility 0.15s;
 }
 @media (width < 64rem) {
   :root:has([data-aviso]:not([data-saliendo])) [data-apaga-con-aviso~='cel'] {
@@ -92,10 +97,13 @@
   }
   [data-titulo-horario][data-pisa-caritas]:has([data-aviso-oferta]:not([data-saliendo])) [data-caritas] {
     opacity: 0;
+    visibility: hidden;
   }
 }
 [data-caritas] {
-  transition: opacity 0.15s ease;
+  transition:
+    opacity 0.15s ease,
+    visibility 0.15s;
 }
 @media (prefers-reduced-motion: reduce) {
   [data-apaga-con-aviso],

@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test';
-import { ALUMNA, aireDelError, aireEntre, alumnaLista, avisoArriba, esComputadora, iconoDelError, revisarAccesibilidad, visit } from './alumna-helpers';
+import { ALUMNA, aireDelError, aireEntre, alumnaLista, avisoArriba, esComputadora, iconoDelError, revisarAccesibilidad, tomaElFoco, visit } from './alumna-helpers';
 
 test('Tu salud: abre con lo del alta, guardarla con su permiso y borrarla', async ({ page, context }) => {
   await alumnaLista(page, 'salud');
@@ -119,6 +119,10 @@ test('Tu salud: abre con lo del alta, guardarla con su permiso y borrarla', asyn
       .poll(() => page.evaluate(() => `${document.activeElement?.tagName} ${document.activeElement?.textContent?.trim()}`))
       .toBe(esComputadora(page) ? 'A Llenarlo tu salud' : 'H1 Tu salud');
     if (esComputadora(page)) {
+      // Revisión de las tandas 4 y 5 de la 4c, punto 5: con el aviso largo las migas se apagan y el teclado tampoco las alcanza.
+      await expect(page.locator('[data-aviso]')).toBeVisible();
+      await expect(page.locator('[data-apaga-con-aviso~="migas"]')).toHaveCSS('opacity', '0');
+      await expect.poll(() => tomaElFoco(page.locator('[data-apaga-con-aviso~="migas"] a')), { message: 'las migas apagadas, fuera del teclado' }).toBe(false);
       await expect(page.getByText('Aún no nos cuentas cómo llegas. Tu coach lo lee antes de tu clase.')).toBeVisible();
       await page.getByRole('link', { name: 'Llenarlo tu salud', exact: true }).click();
     }

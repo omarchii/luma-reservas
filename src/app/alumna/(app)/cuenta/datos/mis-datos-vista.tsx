@@ -121,11 +121,12 @@ export function MisDatosVista({ datos, salud }: { datos: MisDatos; salud: SaludV
     // `h-av-cor-*` y `h-av-sal-*` de la 4c: en computadora, mientras está el aviso largo (el correo nuevo o lo de la salud
     // borrada), las migas de arriba del título van a 0 en 150 ms y regresan al irse (al empezar a salir el aviso, como lo
     // demás que se apaga con él: `data-apaga-con-aviso` en alumna.css da la transición y la quita con «reducir movimiento»).
+    // Apagadas, tampoco se tocan ni las alcanza el teclado (`invisible`).
     <div
       data-mis-datos
       className={cn(
         'flex w-full flex-col gap-4 lg:mx-auto lg:max-w-[560px] lg:gap-6',
-        aviso && largo && "lg:[&:has([data-aviso]:not([data-saliendo]))_[data-apaga-con-aviso~='migas']]:opacity-0",
+        aviso && largo && "lg:[&:has([data-aviso]:not([data-saliendo]))_[data-apaga-con-aviso~='migas']]:opacity-0 lg:[&:has([data-aviso]:not([data-saliendo]))_[data-apaga-con-aviso~='migas']]:invisible",
       )}
     >
       <CuentaCabeza et="Mis datos" titulo="Mis datos" regresa={{ href: '/cuenta', nombre: 'Cuenta' }} />

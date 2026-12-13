@@ -69,8 +69,11 @@ const TITULO_DOS = 'lg:row-span-2 lg:grid lg:grid-rows-subgrid lg:justify-self-s
 const GRUPO_DOS = 'lg:contents';
 const CARITAS_DOS = 'lg:col-start-2 lg:row-start-2 lg:justify-self-end';
 const BOTONES_DOS = 'lg:col-start-2 lg:row-start-1 lg:justify-self-end';
-/** Los botones de vista no responden al toque mientras está el aviso del lugar liberado (celular y tableta, 2026-12-12). */
-const VISTA_QUIETA = 'max-lg:[:root:has([data-aviso-oferta]:not([data-saliendo]))_&]:pointer-events-none';
+/**
+ * Los botones de vista no responden al toque mientras está el aviso del lugar liberado (celular y tableta, 2026-12-12), ni
+ * al teclado (`invisible`: ya están en 0; cambia al terminar de apagarse, alumna.css).
+ */
+const VISTA_QUIETA = 'max-lg:[:root:has([data-aviso-oferta]:not([data-saliendo]))_&]:pointer-events-none max-lg:[:root:has([data-aviso-oferta]:not([data-saliendo]))_&]:invisible';
 
 /**
  * ¿El aviso que flota pisa las caritas? Se mide dónde quedó cada uno (no el ancho de la ventana): con la letra al 150 %, a
