@@ -416,7 +416,8 @@ export function HojaRegla({
     cuerpo = otra ? <CambiaEncabezado icono={<FileText />} titulo={otra.titulo} bajoTitulo={resumenCambio(hecho)} bajoTituloSoloPc /> : null;
     apoyo = otra ? [<Pie key="terminos" icono={<Info />}>{otra.renglon}</Pie>] : [];
     principal = liga ? (
-      <Link href={liga.href} onClick={() => terminar(hecho)} className={buttonVariants()}>
+      // Sin el «Listo · Deshacer»: la regla ya quedó guardada y arriba de los Términos taparía las migas y el título (ELECCIONES-P10).
+      <Link href={liga.href} onClick={() => terminar(hecho, true)} className={buttonVariants()}>
         {liga.texto}
       </Link>
     ) : null;

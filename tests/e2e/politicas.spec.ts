@@ -289,6 +289,8 @@ test.describe('Gerencia', () => {
     await h.getByRole('link', { name: 'Abrir los Términos' }).click();
     await expect(page).toHaveURL(/\/panel\/ajustes\/textos\/terminos\?parte=/);
     await expect(page.getByRole('button', { name: /Política de Cancelación/ })).toHaveAttribute('aria-current', 'true');
+    // Sin el «Listo · Deshacer» de Políticas: la regla ya quedó guardada y en celular taparía las migas y el título (ELECCIONES-P10).
+    await expect(page.getByText(/^Listo\. Cancela sin perder su clase/)).toHaveCount(0);
     // Deja la regla como estaba.
     await visit(page, RUTA);
     await regla(page, 'Cancela sin perder su clase').click();
