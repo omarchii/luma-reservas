@@ -39,6 +39,17 @@ beforeEach(async () => {
 });
 
 describe('lo que ha pasado', () => {
+  it('revivir el vencido con Ajustar (le dejan 2 de 12 sin usar): «+2», nunca «−10»; si se deshace, «−2» (revisión adversaria del dinero, 2)', async () => {
+    const gerencia = await makeEquipo(db, 'duena');
+    const packageId = await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '12' }, NOW);
+    const LUEGO = at('2027-01-05', '10:00'); // venció el 23 dic
+    const r = await ajustarPaquete(db, gerencia, { studentId: ana, packageId, quedan: 2, vence: '2027-01-20', motivo: 'salud_viaje' }, LUEGO);
+    let h = await historialAlumna(db, gerencia, ana, LUEGO);
+    expect(h.filter((x) => x.tipo === 'ajuste').map((x) => [x.numero, x.detalle])).toEqual([['+2', 'Salud o viaje · hasta el 20 ene']]);
+    await deshacerCambio(db, gerencia, { studentId: ana, adjustmentId: r.adjustmentId }, LUEGO);
+    h = await historialAlumna(db, gerencia, ana, LUEGO);
+    expect(h.filter((x) => x.tipo === 'deshecho').map((x) => x.numero)).toEqual(['−2']);
+  });
   it('cada cosa con quién la hizo, del más nuevo al más viejo; cambiar de clase, en un solo renglón', async () => {
     // Reloj real: los movimientos se fechan con la hora de la base y los cambios del equipo con el `now` del servicio.
     const ahora = () => new Date();

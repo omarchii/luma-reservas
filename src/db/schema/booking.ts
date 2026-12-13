@@ -524,7 +524,10 @@ export const packageAdjustment = pgTable(
     reason: text('reason', { enum: ADJUST_REASONS }).notNull(),
     /** Cuántas clases movió (+1 al devolver; lo que haga falta al ajustar; 0 si solo cambió el vencimiento). */
     classesDelta: integer('classes_delta').notNull().default(0),
-    /** Al devolver con el paquete vencido: las clases sin usar que se le quitaron antes del +1, para que quede con esa sola. */
+    /**
+     * Con el paquete vencido (al devolver, o al revivirlo con Ajustar): las clases sin usar que se le quitaron antes del +1 o
+     * del +N, para que quede con esas solas. «Deshacer» se las regresa.
+     */
     vencidasQuitadas: integer('vencidas_quitadas').notNull().default(0),
     expiresBefore: date('expires_before').notNull(),
     expiresAfter: date('expires_after').notNull(),
@@ -545,7 +548,7 @@ export const packageAdjustment = pgTable(
     check('package_adjustment_kind_check', sql`${t.kind} in ('devolver', 'ajustar')`),
     check('package_adjustment_reason_check', sql`${t.reason} in ('se_enfermo', 'error_nuestro', 'cortesia', 'otro', 'salud_viaje', 'correccion')`),
     check('package_adjustment_booking_check', sql`(${t.kind} = 'devolver') = (${t.bookingId} is not null)`),
-    check('package_adjustment_vencidas_check', sql`${t.vencidasQuitadas} >= 0 and (${t.kind} = 'devolver' or ${t.vencidasQuitadas} = 0)`),
+    check('package_adjustment_vencidas_check', sql`${t.vencidasQuitadas} >= 0`),
     check('package_adjustment_movimientos_check', sql`${t.movimientosDespues} >= 0`),
   ],
 );

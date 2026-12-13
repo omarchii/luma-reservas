@@ -192,7 +192,13 @@ export async function ajustarPaquete(
     if (enFila(pkg, today)) throw new UserFacingError('Ese paquete todavía espera en fila: ajusta el que está usando.');
     if (input.quedan !== undefined && pkg.classes === null) throw new UserFacingError('Su paquete es ilimitado: no lleva cuenta de clases.', 'quedan');
     const saldo = await balanceOf(tx, pkg.id);
-    const delta = input.quedan === undefined ? 0 : input.quedan - saldo;
+    // Revivir un vencido que cuenta clases (revisión adversaria del dinero, 2): como al devolver con el paquete vencido
+    // (`devolverEnTx`), las que no usó se cierran primero («Clases sin usar del paquete vencido») y el ajuste es +N desde 0.
+    // Sin esto, con 11 sin usar (la ficha enseña 0) y «le deja 2», el cambio decía −9; y con justo 11, ni salía en la bitácora.
+    const revive = pkg.expiresOn < today && pkg.classes !== null;
+    const vencidasQuitadas = revive ? Math.max(saldo, 0) : 0;
+    const desde = saldo - vencidasQuitadas;
+    const delta = input.quedan === undefined ? 0 : input.quedan - desde;
     const expiresAfter = input.vence ?? pkg.expiresOn;
     if (expiresAfter < pkg.startsOn) throw new UserFacingError('No puede vencer antes de empezar.', 'vence');
     // Revivir un vencido pide clases y días (lo apartado, grupo F, `f-vencido`, aprobado el 2026-12-12). La pantalla ya lo
@@ -207,13 +213,14 @@ export async function ajustarPaquete(
       const ultima = await ultimaClaseDe(tx, pkg.id);
       if (ultima && ultima > expiresAfter) throw new UserFacingError(`Tiene una clase el ${dayMonth(ultima)} con ese paquete: no puede vencer antes.`, 'vence');
     }
+    if (vencidasQuitadas > 0) await addMovement(tx, actor, { pkg, studentId: input.studentId, delta: -vencidasQuitadas, reason: 'ajuste', note: SIN_USAR_VENCIDO });
     if (delta !== 0) await addMovement(tx, actor, { pkg, studentId: input.studentId, delta, reason: 'ajuste', note: MOTIVO_TEXTO[input.motivo] });
     if (expiresAfter !== pkg.expiresOn) await tx.update(studentPackage).set({ expiresOn: expiresAfter }).where(eq(studentPackage.id, pkg.id));
     const filaMovida = (await acomodarFila(tx, input.studentId, today)) > 0;
     const [adj] = await tx
       .insert(packageAdjustment)
       .values({
-        studentId: input.studentId, packageId: pkg.id, kind: 'ajustar', reason: input.motivo, classesDelta: delta,
+        studentId: input.studentId, packageId: pkg.id, kind: 'ajustar', reason: input.motivo, classesDelta: delta, vencidasQuitadas,
         expiresBefore: pkg.expiresOn, expiresAfter, movimientosDespues: await movimientosDe(tx, pkg.id), filaMovida, createdBy: e.id, createdAt: now,
       })
       .returning({ id: packageAdjustment.id });

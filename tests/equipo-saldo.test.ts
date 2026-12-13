@@ -296,6 +296,53 @@ describe('ajustar lo suyo', () => {
   });
 });
 
+describe('revivir un vencido con Ajustar (revisión adversaria del dinero, 2): las que no usó se cierran y el ajuste es +N desde 0', () => {
+  const LUEGO = at('2027-01-05', '10:00'); // su paquete venció el 23 dic con 11 sin usar
+  const sinUsar = () => db.select().from(creditMovement).where(and(eq(creditMovement.packageId, pkg), eq(creditMovement.note, 'Clases sin usar del paquete vencido')));
+  it('le deja 2 y días: un −11 «Clases sin usar del paquete vencido» y luego +2; el cambio guarda +2 y las 11 quitadas (nunca −9)', async () => {
+    const gerencia = await makeEquipo(db, 'duena');
+    expect(await balanceOf(db, pkg)).toBe(11);
+    const r = await ajustarPaquete(db, gerencia, { studentId: ana, packageId: pkg, quedan: 2, vence: '2027-01-20', motivo: 'salud_viaje' }, LUEGO);
+    expect(r).toMatchObject({ quedan: 2, vence: '2027-01-20', puedeDeshacer: true });
+    expect(await balanceOf(db, pkg)).toBe(2);
+    expect((await sinUsar()).map((m) => m.delta)).toEqual([-11]);
+    const ajustes = await db.select().from(creditMovement).where(and(eq(creditMovement.packageId, pkg), eq(creditMovement.reason, 'ajuste')));
+    expect(ajustes.map((m) => [m.delta, m.note])).toEqual([[-11, 'Clases sin usar del paquete vencido'], [2, 'Salud o viaje']]);
+    expect((await db.select().from(packageAdjustment))[0]).toMatchObject({ kind: 'ajustar', classesDelta: 2, vencidasQuitadas: 11, expiresBefore: '2026-12-23', expiresAfter: '2027-01-20' });
+    expect((await db.select().from(auditLog)).map((x) => x.summary)).toContain('Ajustó el paquete de Ana: le dejó 2 clases, hasta el 20 ene · Salud o viaje');
+    // La 5 (vence a lo más su vigencia y sus pausas) no vale cuando el equipo le da días a propósito (como al devolver).
+    expect((await invariantesReservas(db, ana, LUEGO)).filter((x) => !x.startsWith('5:'))).toEqual([]);
+  });
+  it('le deja justo las 11: el cambio guarda +11 y la bitácora dice las clases', async () => {
+    const gerencia = await makeEquipo(db, 'duena');
+    await ajustarPaquete(db, gerencia, { studentId: ana, packageId: pkg, quedan: 11, vence: '2027-01-20', motivo: 'otro' }, LUEGO);
+    expect(await balanceOf(db, pkg)).toBe(11);
+    expect((await db.select().from(packageAdjustment))[0]).toMatchObject({ classesDelta: 11, vencidasQuitadas: 11 });
+    expect((await db.select().from(auditLog)).map((x) => x.summary)).toContain('Ajustó el paquete de Ana: le dejó 11 clases, hasta el 20 ene · Otro');
+    expect((await invariantesReservas(db, ana, LUEGO)).filter((x) => !x.startsWith('5:'))).toEqual([]);
+  });
+  it('«Deshacer» lo deja todo como estaba: las 11, el vencimiento de antes; y se puede volver a revivir', async () => {
+    const gerencia = await makeEquipo(db, 'duena');
+    const { adjustmentId } = await ajustarPaquete(db, gerencia, { studentId: ana, packageId: pkg, quedan: 2, vence: '2027-01-20', motivo: 'otro' }, LUEGO);
+    await deshacerCambio(db, gerencia, { studentId: ana, adjustmentId }, at('2027-01-05', '10:05'));
+    expect(await balanceOf(db, pkg)).toBe(11);
+    const [p] = await db.select().from(studentPackage).where(eq(studentPackage.id, pkg));
+    expect(p.expiresOn).toBe('2026-12-23');
+    const deshechos = await db.select().from(creditMovement).where(and(eq(creditMovement.reason, 'ajuste'), eq(creditMovement.note, 'Se deshizo')));
+    expect(deshechos.map((m) => m.delta).sort((x, y) => x - y)).toEqual([-2, 11]);
+    expect(await invariantesReservas(db, ana, at('2027-01-05', '10:05'))).toEqual([]);
+    await ajustarPaquete(db, gerencia, { studentId: ana, packageId: pkg, quedan: 3, vence: '2027-01-20', motivo: 'otro' }, at('2027-01-05', '10:06'));
+    expect(await balanceOf(db, pkg)).toBe(3);
+  });
+  it('vencido sin ninguna sin usar: no se escribe el movimiento de las sin usar', async () => {
+    const gerencia = await makeEquipo(db, 'duena');
+    await ajustarPaquete(db, gerencia, { studentId: ana, packageId: pkg, quedan: 0, motivo: 'correccion' }, NOW); // vigente: le deja 0
+    await ajustarPaquete(db, gerencia, { studentId: ana, packageId: pkg, quedan: 4, vence: '2027-01-20', motivo: 'otro' }, LUEGO);
+    expect(await sinUsar()).toEqual([]);
+    expect((await db.select().from(packageAdjustment).where(eq(packageAdjustment.expiresAfter, '2027-01-20')))[0]).toMatchObject({ classesDelta: 4, vencidasQuitadas: 0 });
+  });
+});
+
 describe('deshacer', () => {
   it('deshace una devolución con el paquete vencido: los dos movimientos contrarios, como ajuste; la fecha de antes y la marca; se puede volver a devolver', async () => {
     const LUEGO = at('2027-01-05', '10:00');
