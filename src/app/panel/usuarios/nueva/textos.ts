@@ -45,9 +45,13 @@ export function textoDeFalloInvitar(r: { message: string } | null): string {
   return r && conDetalle(r.message) ? r.message : NO_SE_PUDO_MANDAR;
 }
 
-/** El aviso al terminar. La cuenta ya se creó: si el correo no salió, dice qué quedó hecho y qué falta (con su nombre: puede salir ya en otra pantalla). */
+/**
+ * El aviso al terminar. La cuenta ya se creó: si el correo no salió, dice qué falta, con su nombre (puede salir ya en otra
+ * pantalla). Dos renglones en celular: «La invitación de Sofi no salió. Mándala otra vez desde su cuenta.» (ELECCIONES-P10,
+ * «No salió la invitación»; MAPA §7).
+ */
 export function avisoDeInvitacion({ nombre, correo, salio }: { nombre: string; correo: string; salio: boolean }): string {
   return salio
     ? `Invitación enviada a ${correo.trim()}. El enlace le sirve ${resetLinkDurationText()}.`
-    : `Agregamos a ${nombre.trim()}, pero la invitación no salió. Vuelve a mandarla desde su cuenta.`;
+    : `La invitación de ${nombre.trim()} no salió. Mándala otra vez desde su cuenta.`;
 }

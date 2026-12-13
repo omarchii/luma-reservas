@@ -19,6 +19,12 @@ export async function coachIdDe(db: DbOrTx, userId: string): Promise<string | nu
   return row?.id ?? null;
 }
 
+/** El nombre de la ficha de coach ligada a la cuenta (para el saludo del Inicio), o null si no tiene. */
+export async function nombreDeFicha(db: DbOrTx, userId: string): Promise<string | null> {
+  const [row] = await db.select({ name: teamMember.name }).from(teamMember).where(and(eq(teamMember.userId, userId), isNull(teamMember.removedAt)));
+  return row?.name ?? null;
+}
+
 export async function comoEquipo(db: DbOrTx, m: { id: string; name: string; permissions: ReadonlySet<PermissionKey>; role: string | null }): Promise<Equipo> {
   return { id: m.id, name: m.name, permissions: m.permissions, coachId: await coachIdDe(db, m.id), role: m.role };
 }

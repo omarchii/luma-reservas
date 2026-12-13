@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 const require = createRequire(import.meta.url);
-const { repartir, gruposDe, argumentosDeGrupo, grupoResto, matrizCI, sugerirMinutos, LADOS, DE_CAPTURAS } = require('../scripts/red-filas.cjs');
+const { repartir, gruposDe, envDeGrupo, argumentosDeGrupo, grupoResto, matrizCI, sugerirMinutos, LADOS, DE_CAPTURAS } = require('../scripts/red-filas.cjs');
 
 const piezas = [
   { nombre: 'a', minutos: 8 }, { nombre: 'b', minutos: 5 }, { nombre: 'c', minutos: 3 },
@@ -77,8 +77,16 @@ describe('el reparto local no cambia', () => {
     expect(gruposDe('alumna').every((g: Trabajo) => g.ancho === '')).toBe(true);
     expect(LADOS.alumna.grupos).toBe(3);
   });
-  it('el panel, un solo grupo', () => {
-    expect(gruposDe('panel')).toEqual([{ archivos: ['capturas-panel.spec.ts'], ancho: '' }]);
+  it('el panel, dos grupos: el de siempre, igual, y el Inicio con sus datos, solo en el suyo', () => {
+    const dos = [{ archivos: ['capturas-panel.spec.ts'], ancho: '' }, { archivos: ['capturas-panel-inicio.spec.ts'], ancho: '' }];
+    for (const n of [1, 2, 4]) expect(gruposDe('panel', { n })).toEqual(dos);
+    expect(gruposDe('panel', { ci: true })).toEqual(dos);
+  });
+  it('solo el grupo del Inicio siembra sus datos: ni las demás fotos del panel ni las de la alumna los ven', () => {
+    expect(envDeGrupo('panel', ['capturas-panel-inicio.spec.ts'])).toEqual({ CAPTURAS_INICIO: '1' });
+    expect(envDeGrupo('panel', ['capturas-panel.spec.ts'])).toEqual({});
+    for (const g of [...gruposDe('alumna'), ...gruposDe('alumna', { ci: true })]) expect(envDeGrupo('alumna', g.archivos)).toEqual({});
+    expect(envDeGrupo('panel', ['capturas-nueva.spec.ts'])).toEqual({});
   });
 });
 
@@ -115,13 +123,26 @@ describe('matrizCI', () => {
     expect(matriz.map((t) => t.grupo)).toEqual(matriz.map((_, i) => `f${i + 1}`));
     for (const t of matriz) expect(['', ...ANCHOS_DE_LA_RED]).toContain(t.ancho);
   });
-  it('las capturas del muestrario de piezas y las de Ajustes y Permisos con sus datos no van en la red', () => {
-    expect(grupoResto('panel', ['capturas-piezas-boleto.spec.ts', 'capturas-ajustes-horario.spec.ts', 'capturas-permisos.spec.ts', 'capturas-puesto.spec.ts', 'capturas-nueva.spec.ts'], true)).toEqual(['capturas-nueva.spec.ts']);
+  it('las capturas del muestrario de piezas, las del Inicio y de Clases junto al dibujo y las de Ajustes y Permisos con sus datos no van en la red', () => {
+    const archivos = [
+      'capturas-piezas-boleto.spec.ts',
+      'capturas-inicio.spec.ts',
+      'capturas-inicio-puesto.spec.ts',
+      'capturas-clases-dia.spec.ts',
+      'capturas-ajustes-horario.spec.ts',
+      'capturas-permisos.spec.ts',
+      'capturas-puesto.spec.ts',
+      'capturas-nueva.spec.ts',
+    ];
+    expect(grupoResto('panel', archivos, true)).toEqual(['capturas-nueva.spec.ts']);
   });
 
-  it('el panel sigue en un trabajo, sin partir por ancho', () => {
+  it('el panel, en dos trabajos sin partir por ancho; el primero, el de siempre', () => {
     const matriz: Trabajo[] = matrizCI('panel', archivosE2e());
-    expect(matriz).toEqual([{ lado: 'panel', grupo: 'f1', ancho: '', archivos: ['capturas-panel.spec.ts'] }]);
+    expect(matriz).toEqual([
+      { lado: 'panel', grupo: 'f1', ancho: '', archivos: ['capturas-panel.spec.ts'] },
+      { lado: 'panel', grupo: 'f2', ancho: '', archivos: ['capturas-panel-inicio.spec.ts'] },
+    ]);
   });
   it('lo que la CI sabe de cada archivo está en la lista de piezas (los minutos de la computadora)', () => {
     const piezas = LADOS.alumna.piezas.map((p: { nombre: string }) => p.nombre);

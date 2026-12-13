@@ -14,8 +14,8 @@ vi.mock('@/components/shell/use-regresar', () => ({ useRegresar: () => vi.fn() }
 vi.mock('@/lib/use-desktop', () => ({ useDesktop: () => pantalla.pc }));
 // La `Sheet` de verdad va en un portal, que sin navegador no pinta nada.
 vi.mock('@/components/kit/sheet', () => ({
-  Sheet: ({ title, description, children }: { title: ReactNode; description?: ReactNode; children?: ReactNode }) => (
-    <div role="dialog">
+  Sheet: ({ title, description, children, sinSalida, className }: { title: ReactNode; description?: ReactNode; children?: ReactNode; sinSalida?: boolean; className?: string }) => (
+    <div role="dialog" data-x={sinSalida ? 'si' : 'no'} className={className}>
       <h2>{title}</h2>
       {description}
       {children}
@@ -145,15 +145,39 @@ describe('en celular: una hoja con la pista', () => {
   beforeEach(() => {
     pantalla.pc = false;
   });
-  it('«Su cuenta» y «Permisos · N», sus acciones con su segunda línea, cuándo entró y «Cerrar»', () => {
+  it('«Su cuenta» y «Permisos · N», sus acciones (la segunda línea solo en tableta), cuándo entró, y la ✕ en vez de «Cerrar» (D-67)', () => {
     const html = pinta({ ficha: { id: 't1', nombre: 'Dani' } });
     expect(html).toContain('>Dani</h2>');
     expect(html).toContain('Recepción · dani@prueba.mx');
     expect(html).toContain('Permisos · 11');
+    // La guía sigue en el código para la tableta; en celular la esconde la tarjeta (renglones de 52, sin `em`).
     expect(html).toContain('Solo miras: nada se guarda');
     expect(html).toContain('La de Dani');
+    expect(html).toContain('max-ventana:[&amp;&gt;button_em]:hidden');
+    expect(html).toContain('max-ventana:[&amp;&gt;button]:min-h-13');
+    // Con punto y el reloj (`cuenta-dani-c-390`).
     expect(html).toContain('Entró por última vez: ayer, 6:10 p. m.');
-    expect(html).toContain('>Cerrar</button>');
+    expect(html).not.toContain('p. m..');
+    expect(html).toContain('lucide-clock');
+    expect(html).not.toContain('Cerrar');
+    expect(html).toContain('data-x="si"');
+  });
+  it('la hoja: 500 en tableta (la de `HojaD33`, tableta.css:6) y, con «Más grande», sin el ícono de arriba', () => {
+    const html = pinta({});
+    expect(html).not.toContain('ventana:w-[min(35rem,calc(100vw-2.5rem))]');
+    expect(html).toContain('ventana:w-[min(31.25rem,calc(100vw-2.5rem))]');
+    expect(html).toContain('max-ventana:[[data-letra=mas-grande]_&amp;]:[&amp;_[data-icono]]:hidden');
+  });
+  it('sin puesto: la pista, el aviso en su tarjeta y sus dos renglones, con la ✕ y sin «Cerrar» (def\\permisos.cjs:112-117)', () => {
+    const html = pinta({ puesto: null, permisos: [] });
+    expect(html).toContain('Permisos · 0');
+    expect(html).toContain('<b class="font-semibold">Dani no tiene puesto.</b> No puede hacer nada en el panel hasta que le des uno.');
+    expect(html).not.toContain('sin-puesto-titulo');
+    expect(html).toContain('Su puesto');
+    expect(html).toContain('Su nombre y su correo');
+    expect(html).not.toContain('Entró por última vez:');
+    expect(html).not.toContain('Cerrar');
+    expect(html).toContain('data-x="si"');
   });
   it('detrás de la hoja, Permisos con su lista: fuera del lector y del teclado, y sin volver a entrar', () => {
     const html = pinta({});
@@ -180,10 +204,29 @@ describe('en celular: una hoja con la pista', () => {
     expect(html).toContain('Su enlace deja de servir');
     expect(html).toContain('Volver a mandar la invitación');
   });
-  it('tu cuenta: la frase y «Ir a Cuenta», sin acciones', () => {
+  it('el renglón de cuándo entró, también de la invitada y de la desactivada (el usuario, 2026-12-11)', () => {
+    // Con punto final y la ⓘ, no el reloj (`cuenta-ross-c-390`, `cuenta-bere-c-390`).
+    const invitadaHoja = pinta({ estado: 'invitada', nuncaEntro: true, ultimaVez: null, invitacion: 'el lunes 7 de diciembre' });
+    expect(invitadaHoja).toContain('Todavía no entra.');
+    expect(invitadaHoja).toContain('lucide-info');
+    expect(invitadaHoja).not.toContain('lucide-clock');
+    expect(pinta({ ultimaVez: 'Hoy, 7:40 AM' })).toContain('Entró por última vez: hoy, 7:40 AM.');
+    const desactivadaHoja = pinta({ estado: 'desactivada' });
+    expect(desactivadaHoja).toContain('Entró por última vez: ayer, 6:10 p. m.');
+    expect(desactivadaHoja).toContain('lucide-info');
+    // En computadora, como antes: la desactivada sin él y la invitada con cuándo se mandó.
+    pantalla.pc = true;
+    expect(pinta({ estado: 'desactivada' })).not.toContain('Entró por última vez');
+    const invitada = pinta({ estado: 'invitada', nuncaEntro: true, ultimaVez: null, invitacion: 'el lunes 7 de diciembre' });
+    expect(invitada).toContain('La invitación se mandó el lunes 7 de diciembre');
+    expect(invitada).not.toContain('Todavía no entra');
+  });
+  it('tu cuenta: la frase y «Ir a Cuenta», sin acciones; la ✕ y sin «Cerrar»', () => {
     const html = pinta({}, { esTuya: true });
     expect(html).toContain('Es tu cuenta.');
     expect(html).toContain('href="/panel/cuenta"');
     expect(html).not.toContain('Su puesto');
+    expect(html).not.toContain('Cerrar');
+    expect(html).toContain('data-x="si"');
   });
 });

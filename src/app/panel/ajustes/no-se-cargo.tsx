@@ -6,8 +6,8 @@ import { useTransition } from 'react';
 import { EmptyState } from '@/components/kit/empty-state';
 import { Button } from '@/components/ui/button';
 
-/** «No se pudo cargar» con «Intentar de nuevo», que vuelve a pedir la pantalla (spec 3; `nocarga3`, p3-linea.js:52). */
-export function NoSeCargo() {
+/** «No se pudo cargar» (o el `titulo` de la pantalla) con «Intentar de nuevo», que la vuelve a pedir (spec 3; `nocarga3`, p3-linea.js:52). */
+export function NoSeCargo({ titulo = 'No se pudo cargar' }: { titulo?: string }) {
   const router = useRouter();
   const [pendiente, empezar] = useTransition();
   return (
@@ -20,7 +20,7 @@ export function NoSeCargo() {
         <EmptyState
           sinArco
           icon={<WifiOff />}
-          title="No se pudo cargar"
+          title={titulo}
           action={
             <Button variant="secondary" loading={pendiente} onClick={() => empezar(() => router.refresh())}>
               Intentar de nuevo

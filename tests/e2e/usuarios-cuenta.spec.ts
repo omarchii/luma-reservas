@@ -98,7 +98,8 @@ test.describe('La cuenta de una persona', () => {
       }
     }
     const zona = await abrir(page, clave, isMobile);
-    await expect(zona.getByText(`${FALTA} · ${clave}@cuentas.prueba.mx`)).toBeVisible();
+    // Si el correo no cabe, baja entero al segundo renglón y sin el «·» (BajoSuNombre): se busca con o sin él.
+    await expect(zona.getByText(new RegExp(`^${FALTA}(?: · )?${clave}@cuentas\\.prueba\\.mx$`))).toBeVisible();
     await expect(zona.getByText(/mandó/)).toHaveCount(0);
     await revisarAccesibilidad(page);
     await zona.getByRole('button', { name: 'Cancelar la invitación' }).click();
@@ -110,8 +111,9 @@ test.describe('La cuenta de una persona', () => {
     await zona.getByRole('button', { name: 'Mandar la invitación', exact: true }).click();
     // La primera vez, sin «otra vez» (el usuario, 2026-12-11).
     await expect(listo(page, /^Listo\. Le mandamos la invitación a Alba/)).toBeVisible();
-    await expect(zona.getByText(/^Invitación enviada · /)).toBeVisible();
-    await expect(zona.getByText(/mandó hoy/)).toBeVisible();
+    await expect(zona.getByText(/^Invitación enviada(?: · )?\S/)).toBeVisible();
+    // En celular la guía «Se mandó…» bajo la acción ya no va (bloque 10): lo dice «Volver a mandar la invitación».
+    if (!isMobile) await expect(zona.getByText(/mandó hoy/)).toBeVisible();
     await expect(zona.getByRole('button', { name: 'Volver a mandar la invitación' })).toBeVisible();
     await expect(zona.getByText(FALTA)).toHaveCount(0);
     await visit(page, '/panel/usuarios');
@@ -120,13 +122,15 @@ test.describe('La cuenta de una persona', () => {
 
   test('invitada, desactivadas y sin puesto: lo que ofrece cada una', async ({ page, isMobile }) => {
     let zona = await abrir(page, 'ross', isMobile);
-    await expect(zona.getByText(/La invitación se mandó |Se mandó /).first()).toBeVisible();
+    // En celular, sin la guía bajo la acción (bloque 10): cuándo se mandó solo lo dice la página de computadora.
+    if (isMobile) await expect(zona.getByText(/Se mandó /)).toBeHidden();
+    else await expect(zona.getByText('La invitación se mandó ', { exact: false }).first()).toBeVisible();
     await expect(zona.getByRole('button', { name: /Cancelar la invitación/ })).toBeVisible();
     await zona.getByRole('button', { name: /Volver a mandar la invitación/ }).click();
     await expect(listo(page, 'Listo. Le mandamos la invitación otra vez a Ross.')).toBeVisible();
     zona = await abrir(page, 'andy', isMobile);
     await expect(zona.getByRole('button', { name: /Volver a activar su cuenta/ })).toBeVisible();
-    await expect(zona.getByText(/^Cuenta desactivada · /)).toBeVisible();
+    await expect(zona.getByText(/^Cuenta desactivada(?: · )?\S/)).toBeVisible();
     for (const no of [/Su nombre y su correo/, /Su puesto/]) await expect(zona.getByRole('button', { name: no })).toHaveCount(0);
     await aPermisos(zona, isMobile);
     await expect(zona.getByText(/^Empezó con lo de /)).toBeVisible();
@@ -142,7 +146,7 @@ test.describe('La cuenta de una persona', () => {
     for (const no of [/Volver a activar su cuenta/, /Su nombre y su correo/, /Su puesto/]) await expect(zona.getByRole('button', { name: no })).toHaveCount(0);
     // Desactivada y sin puesto: como las demás desactivadas (el usuario, 2026-12-11).
     zona = await abrir(page, 'nadia', isMobile);
-    await expect(zona.getByText(/^Cuenta desactivada · /)).toBeVisible();
+    await expect(zona.getByText(/^Cuenta desactivada(?: · )?\S/)).toBeVisible();
     await expect(zona.getByRole('button', { name: /Volver a activar su cuenta/ })).toBeVisible();
     for (const no of [/Su nombre y su correo/, /Su puesto/]) await expect(zona.getByRole('button', { name: no })).toHaveCount(0);
     await expect(zona.getByText('Nadia no tiene puesto')).toHaveCount(0);
@@ -150,10 +154,16 @@ test.describe('La cuenta de una persona', () => {
     await expect(zona.getByText('No puede entrar. Sus permisos se quedan guardados por si vuelve.')).toBeVisible();
     await expect(zona.getByText(/^Empezó con lo de /)).toHaveCount(0);
     zona = await abrir(page, 'paola', isMobile);
-    await expect(zona.getByRole('heading', { name: 'Paola no tiene puesto' })).toBeVisible();
+    // En la hoja, el aviso de un renglón (el nombre en negritas) bajo la pista; en computadora, la tarjeta con su título.
+    await expect(isMobile ? zona.getByText('Paola no tiene puesto.', { exact: true }) : zona.getByRole('heading', { name: 'Paola no tiene puesto' })).toBeVisible();
     await expect(zona.getByText('No puede hacer nada en el panel hasta que le des uno.')).toBeVisible();
     await expect(zona.getByRole('button', { name: 'Su puesto' })).toBeVisible();
     await expect(zona.getByRole('switch')).toHaveCount(0);
+    if (isMobile) {
+      // «Permisos · 0»: sus permisos apagados, solo para leer.
+      await aPermisos(zona, isMobile);
+      await expect(zona.getByRole('switch', { checked: true })).toHaveCount(0);
+    }
     await revisarAccesibilidad(page);
   });
 
@@ -372,7 +382,9 @@ test.describe('La cuenta de una persona', () => {
     let zona = await abrir(page, `memo-${p}`, isMobile);
     await zona.getByRole('button', { name: /Desactivar su cuenta/ }).click();
     const hoja = page.getByRole('dialog', { name: `¿Desactivar la cuenta de Memo ${s}?` });
-    await expect(hoja.getByText('Ya no va a poder entrar al panel.')).toBeVisible();
+    // En celular, un renglón: el que quita el miedo (bloque 10); en computadora, los tres.
+    await expect(hoja.getByText('La puedes activar de nuevo cuando quieras.')).toBeVisible();
+    await expect(hoja.getByText('Ya no va a poder entrar al panel.')).toHaveCount(isMobile ? 0 : 1);
     await hoja.getByRole('button', { name: 'Sí, desactivarla' }).click();
     await expect(listo(page, `Listo. Memo ${s} ya no puede entrar.`)).toBeVisible();
     await expect(zona.getByRole('button', { name: /Volver a activar su cuenta/ })).toBeVisible();
@@ -447,7 +459,8 @@ test.describe('La cuenta de una persona', () => {
     await expect(accion).toBeInViewport();
     await expect(accion).toBeFocused();
     await expect(page).toHaveURL(/\/panel\/usuarios\/[^/]+$/);
-    await persona.getByRole('button', { name: 'Cerrar' }).first().click();
+    // La ✕ de arriba (D-67: la cuenta solo enseña, sin «Cerrar» abajo).
+    await persona.getByRole('button', { name: 'Cerrar', exact: true }).click();
     await expect(page).toHaveURL(/\/panel\/usuarios$/);
     // Y arrastrando la de la persona, lo mismo.
     await page.getByRole('link', { name: /Dani/ }).first().click();
@@ -525,7 +538,7 @@ test.describe('La cuenta de una persona', () => {
       await expect(hoja.getByRole('button', { name: 'Guardando…' })).toBeVisible();
       await page.keyboard.press('Escape');
       if (isMobile) await arrastrarHoja(page, hoja);
-      else await hoja.getByRole('button', { name: 'Cerrar' }).click();
+      else await expect(hoja.getByRole('button', { name: 'Cerrar' })).toHaveCount(0); // Mientras guarda no hay ✕ ni salida (D-66).
       await expect(hoja.getByRole('button', { name: 'Guardando…' })).toBeInViewport();
       await expect(hoja.getByRole('alert')).toHaveText(FALLO);
       // Ya que falló, sí se cierra.

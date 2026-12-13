@@ -29,8 +29,8 @@ export const MOTIVO_TEXTO: Record<AdjustReason, string> = {
 /**
  * La bitácora de devolver y ajustar (`devolverClase`, `ajustarPaquete`) sin el motivo: «Le regresó a Ana una clase · Se
  * enfermó» → «Le regresó a Ana una clase». Los dos textos terminan en « · » y su `MOTIVO_TEXTO`: solo se corta si lo que
- * sigue al último « · » es uno de ellos. Lo usa «Lo último» del Inicio (el motivo puede hablar de su salud); la ficha y
- * «Actividad» lo enseñan completo.
+ * sigue al último « · » es uno de ellos. Lo usa «Lo último» del Inicio (el motivo puede hablar de su salud); la ficha y la bitácora
+ * lo enseñan completo.
  */
 export function sinElMotivo(summary: string): string {
   const corte = summary.lastIndexOf(' · ');

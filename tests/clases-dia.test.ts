@@ -165,11 +165,18 @@ describe('un día cerrado con una clase ya empezada (duda 19; p1-linea.js:347-35
     expect(cerradoDesde([k('08:00'), k('09:00', cierre('dia')), k('18:00', cierre('dia'))])).toBe('09:00');
     // La mañana y la tarde, cerradas por separado, también son el día (`cierreVigente`).
     expect(cerradoDesde([k('08:00'), k('09:00', cierre('manana')), k('18:00', cierre('tarde'))])).toBe('09:00');
+    // Grupo I del 2B (2026-12-12): la mañana y la tarde cerradas, cada una con la suya en pie: desde después de la última.
+    expect(cerradoDesde([k('08:00'), k('09:00', cierre('manana')), k('18:00'), k('19:00', cierre('tarde'))])).toBe('19:00');
   });
   it('todo el día cancelado, o la que sigue en pie va después: sin hora', () => {
     expect(cerradoDesde([k('08:00', cierre('dia')), k('09:00', cierre('dia'))])).toBeNull();
     expect(cerradoDesde([k('08:00', { origen: 'clase', por: null }), k('09:00', cierre('dia'))])).toBeNull();
     expect(cerradoDesde([k('08:00', cierre('dia')), k('12:00')])).toBeNull();
+    // El grupo H del 2B en Clases: la mañana cerrada antes y la de las 6:00 PM en pie siguen siendo «Hoy está cerrado.».
+    const h = [k('08:00', cierre('manana')), k('09:00', cierre('manana')), k('10:00', cierre('manana')), k('18:00'), k('19:00', cierre('tarde')), k('20:00', cierre('tarde'))];
+    expect(cerradoDesde(h)).toBeNull();
+    // Una en pie después de la última cerrada: sin hora, como el Inicio (`desdeLaQueQuedo`).
+    expect(cerradoDesde([k('08:00'), k('09:00', cierre('manana')), k('18:00')])).toBeNull();
   });
 });
 

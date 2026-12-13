@@ -8,6 +8,8 @@ const URL = 'pglite:./.pglite-e2e';
 const PASSWORD = 'prueba-e2e-123';
 const PHOTO_DIR = '.fotos-e2e';
 const FIXTURES = 'tests/e2e/fixtures';
+/** Los datos del Inicio del panel (scripts/e2e-inicio.ts): no con CAPTURAS solo, para que las demás fotos de la red no cambien. */
+const INICIO_DATOS = !process.env.CAPTURAS || !!process.env.CAPTURAS_INICIO;
 
 async function main() {
   // El `db` es perezoso: se crea con la primera consulta, así que basta fijar la variable antes.
@@ -30,6 +32,7 @@ async function main() {
   const { storePhoto } = await import('../src/lib/photos/service');
   const { diskStorage } = await import('../src/lib/photos/storage');
   const { refreshStartupPublication } = await import('../src/lib/publish/startup');
+  const { cuentasDelInicio, datosDelInicio } = await import('./e2e-inicio');
 
   try {
     await runMigrations(db, URL);
@@ -88,6 +91,7 @@ async function main() {
     // La coach de prueba es la ficha de Gaby (así puede proponer cambios), con una foto que ya está en la página.
     const gabyPhoto = await storePhoto(db, diskStorage(), await solid(900, 1200, '#9c5449'), 'equipo', 'center', null);
     await db.update(teamMember).set({ userId: coachId, photoId: gabyPhoto.id }).where(eq(teamMember.name, 'Gaby'));
+    if (INICIO_DATOS) await cuentasDelInicio(db, hash);
     // La foto de Gaby es "la que ya está en la página": la publicación de arranque la incluye.
     await refreshStartupPublication(db);
 
@@ -736,7 +740,10 @@ async function main() {
       return out;
     };
     const anotar = (studentId: string, classId: string) => joinWaitlist(db, { kind: 'alumna', id: studentId }, { studentId, classId }, ahora);
-    const soltarUna = (r: { studentId: string; bookingId: string }) => cancelBooking(db, { kind: 'alumna', id: r.studentId }, r, ahora);
+    // Cada una un milisegundo después de la otra: con la misma hora, «Lo último» del Inicio enseñaría cuatro al azar y la red del
+    // panel saldría distinta en cada corrida.
+    let sueltas = 0;
+    const soltarUna = (r: { studentId: string; bookingId: string }) => cancelBooking(db, { kind: 'alumna', id: r.studentId }, r, new Date(ahora.getTime() + ++sueltas));
     // Las ofertas de prueba duran 4 horas, no 30 minutos: la corrida completa puede tardar más (C5).
     const alargar = (studentId: string, classId: string) =>
       db
@@ -1005,6 +1012,22 @@ async function main() {
       await db.update(classSession).set({ closedAt: ahora }).where(eq(classSession.id, terminada));
       for (const [i, name] of ['Vera', 'Zulma'].entries()) await directaC(await alumnaC(name), terminada, i, 'tomada', name === 'Zulma' ? 'llego' : null);
       clasesJson.terminada = datoDeClase(terminada, acabo);
+    }
+    // Solo para las capturas (CAPTURAS=1): las pausas de arriba se pidieron todas a la misma hora y «Te esperan» (Inicio del
+    // panel) las desempata por su id, al azar; la foto salía en otro orden en cada corrida. Aquí, a un milisegundo una de otra.
+    if (process.env.CAPTURAS) {
+      const { freezeRequest } = await import('../src/db/schema');
+      const pausas = await db
+        .select({ id: freezeRequest.id })
+        .from(freezeRequest)
+        .innerJoin(student, eq(student.id, freezeRequest.studentId))
+        .where(eq(freezeRequest.status, 'en_revision'))
+        .orderBy(asc(student.email), asc(freezeRequest.fromDate));
+      for (const [i, p] of pausas.entries()) await db.update(freezeRequest).set({ createdAt: new Date(ahora.getTime() - (i + 1)) }).where(eq(freezeRequest.id, p.id));
+    }
+    // El Inicio del panel: va al final, para que las cuentas de arriba conserven su celular y sus clases.
+    if (INICIO_DATOS) {
+      for (const d of await datosDelInicio(db, { hoy, ahora, otra })) if (!diasSinLugar.includes(d)) diasSinLugar.push(d);
     }
     mkdirSync('tests/e2e/.auth', { recursive: true });
     writeFileSync('tests/e2e/.auth/espera.json', JSON.stringify(casos));

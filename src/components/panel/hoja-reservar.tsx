@@ -131,6 +131,13 @@ export function avisarHecho(r: { bookingId: string; reformerNumber: number }, p:
   else avisarListo(p.cambiar ? textoCambio(p.nombre, r.reformerNumber, p.time) : textoListo(p.nombre, r.reformerNumber, p.time));
 }
 
+/**
+ * Ningún paso de reservar lleva el círculo del ícono arriba: el título va justo bajo la manija (bloque 10: `b1hoja` recibe
+ * '' en todos, p1-linea.js:300; decidido por el usuario el 2026-12-11). En el panel solo el círculo de la `Sheet` lleva
+ * `data-icono`; el ícono se le sigue pasando para que centre el título y aparte los 36 de la ✕.
+ */
+const SIN_ICONO = '[&_[data-icono]]:hidden';
+
 /** La hoja de reservar por una alumna (bloque 1, p7 y p8). En celular sube; en computadora, cuadro sobre el día. */
 export function HojaReservar({ open, onOpenChange, finalFocus, ...p }: Comun & Pick<ComponentProps<typeof HojaD33>, 'open' | 'onOpenChange' | 'finalFocus'>) {
   // Siempre montados (mientras la hoja baja se queda lo que había); cada vez que se abre, desde el principio.
@@ -141,7 +148,8 @@ export function HojaReservar({ open, onOpenChange, finalFocus, ...p }: Comun & P
     if (open) setVez((v) => v + 1);
   }
   return (
-    <HojaD33 open={open} onOpenChange={onOpenChange} finalFocus={finalFocus} icono={<CalendarPlus />} titulo={p.cambiar ? 'Cambiarla de clase' : 'Reservar por una alumna'} botones={null}>
+    // En el paso de buscar, sin el ícono de arriba (bloque 10, grupo E); los demás pasos se quedan con el suyo.
+    <HojaD33 open={open} onOpenChange={onOpenChange} finalFocus={finalFocus} icono={<CalendarPlus />} titulo={p.cambiar ? 'Cambiarla de clase' : 'Reservar por una alumna'} sinSalida botones={null} className={SIN_ICONO}>
       <PasosReservar key={vez} {...p} cerrar={() => onOpenChange(false)} />
     </HojaD33>
   );
@@ -361,6 +369,8 @@ export function PasosReservar({
 
   return (
     <div ref={zona} role="group" aria-label={nombreDelPaso} tabIndex={-1} className="outline-none">
+      {/* El ícono se sigue pasando (la hoja centra el título con él), pero no se ve en ningún paso: `SIN_ICONO` (arriba).
+          Quien pinte estos pasos en otra `HojaD33` le pone esa clase. */}
       <CambiaEncabezado icono={ICONO} titulo={titulo} alta={paso === 'buscar' || (paso === 'clase' && conDias)} />
       {huboIntento ? <TraeRefrescar alTener={(f) => void (refrescar.current = f)} /> : null}
       {paso === 'buscar' ? (
@@ -436,7 +446,7 @@ export function PasosReservar({
           <PasoLlena alVerClases={verClases} alOtra={cambiar ? undefined : otraAlumna} />
         </CuerpoHojaD33>
       ) : paso === 'ya-cambiada' && quien ? (
-        <PasoYaCambiada quien={quien} error={error} alCerrar={cerrar} />
+        <PasoYaCambiada quien={quien} error={error} />
       ) : cual && quien ? (
         <CuerpoHojaD33
           boleto={boleto}
@@ -505,10 +515,13 @@ export function PasoLlena({ alVerClases, alOtra }: { alVerClases: () => void; al
   );
 }
 
-/** El cambio anterior sí se guardó, en otra clase: cuál, y solo cerrar (la reserva que traía la hoja ya no sirve). */
-export function PasoYaCambiada({ quien, error, alCerrar }: { quien: AlumnaElegida; error: string | null; alCerrar: () => void }) {
+/**
+ * El cambio anterior sí se guardó, en otra clase: cuál, y solo cerrar (la reserva que traía la hoja ya no sirve). Solo
+ * enseña: se sale por la ✕ de la hoja, sin un «Cerrar» abajo (D-67, decidido por el usuario el 2026-12-11).
+ */
+export function PasoYaCambiada({ quien, error }: { quien: AlumnaElegida; error: string | null }) {
   return (
-    <CuerpoHojaD33 error={error} botones={<BotonesHoja principal={<Button variant="outline" onClick={alCerrar}>Cerrar</Button>} />}>
+    <CuerpoHojaD33 error={error} botones={null}>
       <FilaAlumna a={quien} />
     </CuerpoHojaD33>
   );

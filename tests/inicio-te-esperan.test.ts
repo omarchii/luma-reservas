@@ -1,13 +1,16 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, ne } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import { auditLog, booking, notification, profileChangeRequest, studentNotification, teamMember } from '@/db/schema';
 import { cancelClass } from '@/lib/booking/class-cancel';
 import { changeClassCoach, moveClass } from '@/lib/booking/class-move';
+import { closeFinishedClasses } from '@/lib/booking/clock';
 import { requestFreeze } from '@/lib/booking/freeze';
 import { grantPackage } from '@/lib/booking/packages';
 import { joinWaitlist } from '@/lib/booking/waitlist';
+import { clasesDeHoy } from '@/lib/equipo/inicio/hoy';
 import { FUENTES, leerTeEsperan, ordenarTarjetas, type Tarjeta } from '@/lib/equipo/inicio/te-esperan';
+import { faltaLista } from '@/lib/panel/lugares';
 import { submitProfileChange } from '@/lib/team/requests';
 import { createTestDb } from './helpers/db';
 import { SISTEMA, alumna, at, fillClass, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
@@ -23,10 +26,10 @@ beforeEach(async () => {
 const tipos = (t: Tarjeta[]) => t.map((x) => x.tipo);
 
 /** Una solicitud de pausa en revisión, como la crea `equipo-pausas.test.ts`. */
-async function crearPausaEnRevision(db: Db, now: Date) {
+async function crearPausaEnRevision(db: Db, now: Date, reason: 'viaje' | 'enfermedad' | 'otro' = 'viaje') {
   const sofia = await makeStudent(db);
   const packageId = await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, now);
-  return requestFreeze(db, alumna(sofia), { studentId: sofia, packageId, fromDate: '2026-12-14', toDate: '2026-12-21', reason: 'viaje' }, now);
+  return requestFreeze(db, alumna(sofia), { studentId: sofia, packageId, fromDate: '2026-12-14', toDate: '2026-12-21', reason, reasonNote: reason === 'otro' ? 'Una operación' : null }, now);
 }
 
 describe('el orden', () => {
@@ -70,6 +73,27 @@ describe('quién ve cada tarjeta', () => {
     expect(tipos(await leerTeEsperan(db, await makeEquipo(db, 'recepcion'), NOW))).not.toContain('pasa_lista');
     await db.update(booking).set({ attendance: 'llego', attendanceAt: NOW });
     expect(await leerTeEsperan(db, coach, NOW)).toEqual([]);
+  });
+
+  it('pasa lista y «Las clases de hoy» no se contradicen: la lista falta mientras alguna siga sin marcar, también cerrada por el reloj y la vea quien la vea', async () => {
+    const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    const recepcion = await makeEquipo(db, 'recepcion');
+    const cls = await makeClass(db, studio, '2026-12-09', '09:00');
+    const vacia = await makeClass(db, studio, '2026-12-09', '07:00');
+    const llena = await fillClass(db, cls, at('2026-12-08', '10:00'));
+    const tarde = at('2026-12-09', '12:00');
+    await closeFinishedClasses(db, tarde);
+    const falta = async (e: typeof coach, id: string) => faltaLista((await clasesDeHoy(db, e, tarde)).find((c) => c.id === id)!);
+    const comprobar = async (esperado: boolean) => {
+      expect(tipos(await leerTeEsperan(db, coach, tarde)).includes('pasa_lista')).toBe(esperado);
+      expect([await falta(coach, cls), await falta(recepcion, cls)]).toEqual([esperado, esperado]);
+    };
+    expect(await falta(coach, vacia)).toBe(false); // Nadie reservó: no hay lista que pasar.
+    await comprobar(true);
+    await db.update(booking).set({ attendance: 'llego', attendanceAt: tarde }).where(ne(booking.studentId, llena[0].studentId));
+    await comprobar(true);
+    await db.update(booking).set({ attendance: 'falta', attendanceAt: tarde }).where(eq(booking.studentId, llena[0].studentId));
+    await comprobar(false);
   });
 
   it('no se ha enterado: con su aviso en «no le llegó»; se va al abrirlo ella, con «Ya se enteró» o al llegar la hora', async () => {
@@ -158,6 +182,20 @@ describe('quién ve cada tarjeta', () => {
       expect.objectContaining({ tipo: 'pausa', id: requestId, desde: '2026-12-14', hasta: '2026-12-21', reason: 'viaje' }),
     ]);
     expect(tipos(await leerTeEsperan(db, await makeEquipo(db, 'coach', { coachId: studio.coachId }), NOW))).not.toContain('pausa');
+  });
+
+  it.each(['enfermedad', 'otro'] as const)('una pausa que no es de viaje (%s): el motivo no viaja y no se distingue', async (motivo) => {
+    await crearPausaEnRevision(db, NOW, motivo);
+    const r = await leerTeEsperan(db, await makeEquipo(db, 'recepcion'), NOW);
+    expect(r).toEqual([expect.objectContaining({ tipo: 'pausa', desde: '2026-12-14', hasta: '2026-12-21', reason: null })]);
+    expect(JSON.stringify(r)).not.toMatch(new RegExp(`${motivo}|operación`)); // tampoco lo que escribió
+  });
+
+  it('cambios de perfil: el nombre corto, como en el resto del panel', async () => {
+    await db.update(teamMember).set({ name: 'Valeria de Santiago Ruiz' }).where(eq(teamMember.id, studio.coachId));
+    const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    await submitProfileChange(db, coach, { bio: 'Uno.', certification: '', photoId: null }, { send: async () => {}, defer: () => {} });
+    expect(await FUENTES.perfiles(db, await makeEquipo(db, 'duena'))).toEqual([expect.objectContaining({ nombre: 'Valeria' })]);
   });
 
   it('cambios de perfil: con lo que cambió y la fecha en que se pidió, no la de su última corrección', async () => {

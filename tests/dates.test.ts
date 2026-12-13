@@ -44,9 +44,9 @@ describe('lastSignInLabel', () => {
   it('dice cuándo entró, en palabras y hora de Cancún', () => {
     expect(lastSignInLabel(null, now)).toBe('Todavía no entra');
     expect(lastSignInLabel(new Date('2026-11-17T19:58:00Z'), now)).toBe('Ahora');
-    expect(lastSignInLabel(new Date('2026-11-17T15:42:00Z'), now)).toBe('Hoy, 10:42 a. m.');
-    expect(lastSignInLabel(new Date('2026-11-17T05:05:00Z'), now)).toBe('Hoy, 12:05 a. m.');
-    expect(lastSignInLabel(new Date('2026-11-17T00:12:00Z'), now)).toBe('Ayer, 7:12 p. m.');
+    expect(lastSignInLabel(new Date('2026-11-17T15:42:00Z'), now)).toBe('Hoy, 10:42 AM');
+    expect(lastSignInLabel(new Date('2026-11-17T05:05:00Z'), now)).toBe('Hoy, 12:05 AM');
+    expect(lastSignInLabel(new Date('2026-11-17T00:12:00Z'), now)).toBe('Ayer, 7:12 PM');
     expect(lastSignInLabel(new Date('2026-11-14T15:00:00Z'), now)).toBe('Hace 3 días');
     expect(lastSignInLabel(new Date('2026-11-10T15:00:00Z'), now)).toBe('Hace 1 semana');
     expect(lastSignInLabel(new Date('2026-10-30T15:00:00Z'), now)).toBe('Hace 2 semanas');

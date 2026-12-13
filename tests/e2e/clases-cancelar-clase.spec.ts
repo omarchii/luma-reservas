@@ -102,7 +102,9 @@ test('mientras guarda no se toca dos veces; si la cierran, el resultado sale en 
   await h.getByRole('button', { name: 'Sí, cancelar la clase' }).dblclick();
   await expect(h.getByRole('button', { name: 'Cancelando…' })).toBeVisible();
   await expect(h.getByRole('button', { name: 'No, dejarla' })).toBeDisabled();
-  await h.getByRole('button', { name: 'Cerrar' }).click();
+  // Mientras guarda no hay ✕ ni salida (D-66). Se cierra con Esc.
+  await expect(h.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
   await expect(h).toBeHidden();
   soltar();
   await expect(page.getByText('No se pudo cancelar la clase de las 8:00 AM. Revisa tu internet y vuelve a intentar.')).toBeVisible();

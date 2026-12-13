@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activityText, timeLabel } from '@/lib/activity';
+import { activityText } from '@/lib/activity';
 
 describe('activityText', () => {
   it('antepone el nombre de pila al verbo', () => {
@@ -22,16 +22,5 @@ describe('activityText', () => {
     expect(activityText({ actorName: 'LÜMA', summary: 'No se pudo publicar la página', action: 'web.publicar_fallo' })).toBe('No se pudo publicar la página');
     // Aunque falte la acción, una frase que empieza con artículo no lleva "LÜMA".
     expect(activityText({ actorName: null, summary: 'La página quedó publicada' })).toBe('La página quedó publicada');
-  });
-});
-
-describe('timeLabel', () => {
-  // Cancún es UTC-5 todo el año.
-  const at = (h: number, m: number) => new Date(Date.UTC(2026, 10, 19, h + 5, m));
-  it('da la hora de Cancún en 12 horas', () => {
-    expect(timeLabel(at(15, 20))).toBe('3:20 p. m.');
-    expect(timeLabel(at(9, 5))).toBe('9:05 a. m.');
-    expect(timeLabel(at(0, 30))).toBe('12:30 a. m.');
-    expect(timeLabel(at(12, 0))).toBe('12:00 p. m.');
   });
 });

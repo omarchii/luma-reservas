@@ -81,6 +81,14 @@ test.describe('Gerencia', () => {
     await expect(clase(page).getByText('Nadie ha reservado esta clase.')).toBeVisible();
     await visit(page, enClases({ dia: d.cerradoTarde.dia, clase: d.cerradoTarde.cancelada.id }));
     await expect(clase(page).getByText('La canceló Ximena')).toBeVisible();
+    // La hora grande, tachada como la tarjeta (decisión del usuario del 2026-12-12): apagada con el color (.6), no con
+    // `opacity`, y la raya de 1.5 en carbón entero.
+    const hora = clase(page).getByRole('heading', { level: 2 }).filter({ visible: true });
+    await expect(hora).toHaveCSS('opacity', '1');
+    await expect(hora).toHaveCSS('color', /[/,] 0\.6\)$/);
+    await expect(hora).toHaveCSS('text-decoration-line', 'line-through');
+    await expect(hora).toHaveCSS('text-decoration-thickness', '1.5px');
+    await expect(hora).toHaveCSS('text-decoration-color', 'rgb(44, 44, 44)');
     await expect(clase(page).getByRole('button', { name: 'Más opciones de la clase' })).toHaveCount(0);
     await visit(page, `${enClases({ dia: d.lista.dia, clase: d.lista.id })}&fallar=clase`);
     await expect(clase(page).getByRole('alert')).toContainText('No pudimos cargar la lista');

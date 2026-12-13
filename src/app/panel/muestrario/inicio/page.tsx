@@ -1,0 +1,99 @@
+import { studioDate } from '@/lib/booking/time';
+import { saludoBase } from '@/lib/equipo/inicio/saludo';
+import type { Tarjeta } from '@/lib/equipo/inicio/te-esperan';
+import { requireMember } from '@/lib/session';
+import { circulosDe } from '../../inicio/circulos';
+import { ErrorDelDia } from '../../inicio/error-del-dia';
+import { FormaDelDia } from '../../inicio/formas';
+import { HacerAlgo } from '../../inicio/hacer-algo';
+import { ErrorDeSeccion } from '../../inicio/seccion';
+import { ListaTeEsperan, TeEsperan } from '../../inicio/te-esperan';
+import { deLaPublicacion } from '../../inicio/te-esperan-textos';
+import { titulosDeClases } from '../../inicio/titulos';
+import { puertaDelMuestrario } from '../datos';
+import { ClasesDeMuestra } from './clases';
+import { HojasArmadas } from './hojas-armadas';
+import { MuestraCelebrar } from './muestra-celebrar';
+import { NumerosArmados } from './numeros-armados';
+
+/** Tres «Su clase cambió» con avisos que no existen: «Ya lo vi» no guarda nada y la tarjeta se va igual. */
+const cambios = (hoy: string, now: Date): Tarjeta[] =>
+  [1, 2, 3].map((n) => ({
+    tipo: 'su_clase', classId: `c${n}`, localDate: hoy, startsAt: now,
+    message: `Tu clase de las ${n}:00 PM pasó a las ${n}:30 PM.`, notificationIds: [`00000000-0000-4000-8000-00000000000${n}`],
+  }));
+
+/** Una pausa y dos avisos que no existen: al abrir su hoja, el servidor dice que ya no hacen falta y la tarjeta se va. */
+const conHoja = (hoy: string, now: Date): Tarjeta[] => [
+  ...(['Natalia', 'Regina'] as const).map((name, i) => ({
+    tipo: 'no_se_entero' as const, avisoId: `00000000-0000-4000-8000-00000000000${i + 1}`, que: 'clase_cancelada' as const, startsAt: now,
+    alumna: { id: name, name, lastName: 'Prueba' }, clase: { id: 'c', localDate: hoy, time: '19:00' },
+  })),
+  { tipo: 'pausa', id: '00000000-0000-4000-8000-000000000003', createdAt: now, alumna: { name: 'Mariana', lastName: 'Prueba' }, desde: hoy, hasta: hoy, reason: null },
+];
+
+/**
+ * Los estados del Inicio que no salen solos: `?estado=carga` (lo que se ve mientras se lee el día), `error` (no se pudo
+ * leer), `seccion` (una sección que falló, con su «Intentar de nuevo» de verdad), `clases` (otra, con un título para cada
+ * ancho), `te-esperan` (otra, que al leerse trae sus tarjetas), `aldia` («Nada te espera», y «Hacer algo» con todos los
+ * círculos de esa persona, también los que esperan su pantalla; con ficha y clase de hoy, solo la coach) y `cambios` (lo
+ * mismo, con tres clases que cambiaron). `hojas`: lo mismo, con tres tarjetas cuya hoja ya no aplica; `hojas-armadas`: las
+ * hojas de «Te esperan» con datos armados (hojas-armadas.tsx). `numeros` y `sin-seguimiento`: los números con datos armados
+ * (numeros-armados.tsx). `celebrar`, `celebrar-una` y `celebrar-muchas`: «Para celebrar hoy», también armado
+ * (muestra-celebrar.tsx). `publicar-fallo`: «Te esperan» con la última publicación fallida y tres cambios pendientes
+ * (tarjetas de `hojas`; «Revisar» abre lo de siempre). `publicar-fallo-sin`: falló y ya no queda nada que publicar, así que
+ * no sale nada de publicar (decisión del usuario en el J3): las mismas tarjetas, sin la de publicar. El Inicio no lleva nada de prueba.
+ *
+ * Donde salen «Hacer algo» y «Te esperan», van en el orden del Inicio (dia.tsx; ELECCIONES-P9, vuelta 5): en celular y
+ * tableta «Hacer algo» primero, también en el documento; en computadora «Te esperan» a la izquierda y «Hacer algo» a la derecha.
+ */
+export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  await puertaDelMuestrario();
+  const { estado, quien, que, hora, coach } = await searchParams;
+  // Las clases de hoy y la semana de la coach, a la hora del dibujo (clases.tsx); `coach=tarde`, la coach de la tarde.
+  if (estado === 'hoy') return <ClasesDeMuestra quien={quien === 'coach' ? 'coach' : 'estudio'} que={que} hora={hora} deTarde={coach === 'tarde'} />;
+  const member = await requireMember();
+  const permisos = [...member.permissions];
+  const now = new Date();
+  const yo = saludoBase(member.name, now);
+  if (estado === 'error') return <ErrorDelDia yo={yo} />;
+  if (estado === 'seccion') return <ErrorDeSeccion seccion="ultimo" titulo="Lo último" quien="estudio" permisos={permisos} />;
+  if (estado === 'clases') return <ErrorDeSeccion seccion="clases" {...titulosDeClases('estudio')} quien="estudio" permisos={permisos} />;
+  if (estado === 'te-esperan') return <ErrorDeSeccion seccion="te-esperan" titulo="Te esperan" quien="estudio" permisos={permisos} />;
+  if (estado === 'hojas-armadas') return <HojasArmadas />;
+  if (estado === 'aldia' || estado === 'cambios' || estado === 'hojas' || estado === 'publicar-fallo' || estado === 'publicar-fallo-sin') {
+    const hoy = studioDate(now);
+    const esCoach = member.permissions.has('clases.ver_propias') && !member.permissions.has('clases.ver_todas');
+    const circulos = circulosDe({ permisos: member.permissions, destinos: { clases: true, alumnas: true, alta: true }, conFicha: esCoach, hoy, sigue: esCoach ? { id: '0', localDate: hoy } : null });
+    const datos = estado === 'cambios' ? cambios(hoy, now) : estado === 'aldia' ? [] : conHoja(hoy, now);
+    const props = { datos, quien: 'estudio', permisos, ahora: now } as const;
+    return (
+      <div className="flex flex-col gap-3 lg:grid lg:grid-cols-[minmax(0,1fr)_23.25rem] lg:items-start lg:gap-6">
+        <div className="min-w-0 lg:col-start-2 lg:row-start-1">
+          <HacerAlgo circulos={circulos} hoy={hoy} dias={[hoy]} permisos={permisos} />
+        </div>
+        <div className="min-w-0 lg:col-start-1 lg:row-start-1">
+          {estado === 'publicar-fallo' || estado === 'publicar-fallo-sin' ? (
+            <ListaTeEsperan {...props} publicar={deLaPublicacion({ canPublish: true, count: estado === 'publicar-fallo' ? 3 : 0, lastFailed: { numero: 1 }, running: null })} />
+          ) : (
+            <TeEsperan {...props} />
+          )}
+        </div>
+      </div>
+    );
+  }
+  if (estado === 'celebrar' || estado === 'celebrar-una' || estado === 'celebrar-muchas') {
+    const cuales = estado === 'celebrar' ? 'cuatro' : estado === 'celebrar-una' ? 'una' : 'muchas';
+    const quien = member.permissions.has('clases.ver_todas') ? 'estudio' : 'coach';
+    return (
+      <div className="@container">
+        {/* Su columna, como en el Inicio (dia.tsx). */}
+        <div className="lg:@min-[43rem]:mr-[24.75rem]">
+          <MuestraCelebrar cuales={cuales} quien={quien} permisos={permisos} ahora={now} />
+        </div>
+      </div>
+    );
+  }
+  if (estado === 'numeros' || estado === 'sin-seguimiento') return <NumerosArmados sin={estado === 'sin-seguimiento'} />;
+  return <FormaDelDia yo={yo} />;
+}

@@ -75,10 +75,11 @@ describe('los textos', () => {
     expect(hojaAlQuitar('Redes', { total: 0, personas: [] })).toEqual({ tipo: 'preguntar', nombre: 'Redes' });
     expect(hojaAlQuitar('Redes')).toEqual({ tipo: 'preguntar', nombre: 'Redes' });
   });
-  it('las dos hojas de quitar, con una y con varias personas', () => {
+  it('las dos hojas de quitar: en celular un solo renglón; con gente, sin «Cerrar» (la ✕, D-67)', () => {
     expect(textosQuitar({ tipo: 'preguntar', nombre: 'Redes' })).toEqual({
       titulo: '¿Quitar el puesto de Redes?',
-      apoyo: ['Nadie lo tiene.', 'Lo puedes volver a crear cuando quieras.'],
+      apoyo: ['Nadie lo tiene.'],
+      apoyoVentana: ['Lo puedes volver a crear cuando quieras.'],
       principal: 'Sí, quitarlo',
       secundario: 'No, dejarlo',
     });
@@ -86,13 +87,11 @@ describe('los textos', () => {
       titulo: 'Redes todavía tiene a 1 persona',
       apoyo: ['Pasa a Sofi a otro puesto y luego lo quitas.'],
       principal: 'Ver a Sofi',
-      secundario: 'Cerrar',
     });
     expect(textosQuitar({ tipo: 'tieneGente', nombre: 'Redes', total: 4, personas: [{ id: 'u1', nombre: 'Sofi' }, { id: 'u2', nombre: 'Ana' }, { id: 'u3', nombre: 'Lu' }] })).toEqual({
       titulo: 'Redes todavía tiene a 4 personas',
       apoyo: ['Pásalas a otro puesto y luego lo quitas.'],
       principal: 'Ver a quiénes',
-      secundario: 'Cerrar',
     });
   });
 });

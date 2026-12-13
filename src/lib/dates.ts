@@ -54,6 +54,12 @@ function time12(time: string): string {
   return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'a. m.' : 'p. m.'}`;
 }
 
+/** "3:20 PM" (hora de Cancún): como el resto del panel (`booking/time.ts`, `timeLabel`) y los dibujos de Personas («hoy, 7:40 AM»). */
+function timeAmPm(time: string): string {
+  const [h, m] = time.split(':').map(Number);
+  return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+}
+
 /** Días de calendario (de Cancún) entre dos fechas. */
 function calendarDays(from: Date, to: Date): number {
   const a = parts(from);
@@ -68,15 +74,15 @@ export function longDate(date: Date): string {
 }
 
 /**
- * "Entró por última vez": "Ahora" · "Hoy, 3:20 p. m." · "Ayer, 7:12 p. m." · "Hace 3 días" · "Hace 2 semanas" ·
+ * "Entró por última vez": "Ahora" · "Hoy, 3:20 PM" · "Ayer, 7:12 PM" · "Hace 3 días" · "Hace 2 semanas" ·
  * "12 de noviembre de 2026". Sin fecha: "Todavía no entra".
  */
 export function lastSignInLabel(date: Date | null, now = new Date()): string {
   if (!date) return 'Todavía no entra';
   if (now.getTime() - date.getTime() < 5 * 60 * 1000) return 'Ahora';
   const days = calendarDays(date, now);
-  if (days <= 0) return `Hoy, ${time12(parts(date).time)}`;
-  if (days === 1) return `Ayer, ${time12(parts(date).time)}`;
+  if (days <= 0) return `Hoy, ${timeAmPm(parts(date).time)}`;
+  if (days === 1) return `Ayer, ${timeAmPm(parts(date).time)}`;
   if (days < 7) return `Hace ${days} días`;
   if (days < 30) {
     const weeks = Math.floor(days / 7);

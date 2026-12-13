@@ -33,15 +33,9 @@ export const FAIL_HINT = {
   aviso: 'Revisa que tengas internet y vuelve a intentar. Si vuelve a pasar, avísale a quien te ayuda con el panel.',
   construccion: 'Tu página no se pudo armar esta vez. Vuelve a intentar; si vuelve a pasar, avísale a quien te ayuda con el panel.',
 } as const;
-/** El renglón de Inicio, Estudio, Equipo y Galería para quien guarda pero no publica (UnpublishedNote). */
+/** El renglón de Estudio, Equipo y Galería para quien guarda pero no publica (UnpublishedNote). */
 export const pendingText = (n: number) => (n === 1 ? 'Hay 1 cambio por publicar' : `Hay ${n} cambios por publicar`);
 export const PUBLISHED_BY_GERENCIA = 'Los publica Gerencia';
-
-/**
- * "hoy, 10:32, por Ximena" (o sin "por" si la hizo el sistema): el final de las tres frases de la última
- * publicación ("publicada …", "Tu página se publicó …", "Última publicación: …"), cada una con su comienzo.
- */
-export const whenByText = (when: string, by: string | null) => `${when}${by ? `, por ${by}` : ''}`;
 
 export const invalidSettingsMessage = (labels: string[]) =>
   `Antes de publicar: ${joinEs(labels)} ${labels.length === 1 ? 'tiene un dato' : 'tienen datos'} que no sirve${labels.length === 1 ? '' : 'n'}.`;

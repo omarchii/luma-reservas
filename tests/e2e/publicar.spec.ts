@@ -2,7 +2,7 @@ import { rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { SALE_AL_PUBLICAR } from '../../src/components/publish/listo-publicar';
-import { COACH, DUENA, reload, visit } from './helpers';
+import { COACH, DUENA, inicioListo, reload, visit } from './helpers';
 
 // El servidor de pruebas lee este archivo (playwright.config): "falla" hace que la publicación termine mal.
 // Sin archivo, todo sale bien. Cada prueba lo pone si lo necesita y se borra al terminar.
@@ -24,6 +24,8 @@ async function cambiarTelefono(page: Page, telefono: string) {
 }
 const telefonoNuevo = () => String(Date.now()).slice(-7).replace(/^(\d{3})(\d{4})$/, '+52 998 $1 $2');
 const renglon = (scope: Page | Locator) => scope.getByRole('listitem').filter({ hasText: PHONE_CHANGE });
+/** La tarjeta de los cambios sin publicar, en «Te esperan» del Inicio (spec del panel, parte 2, 5.2). */
+const tarjetaDePublicar = (page: Page) => page.getByRole('region', { name: /^Te esperan/ }).getByRole('listitem').filter({ hasText: /^Hay \d+ cambios? sin publicar en tu página/ });
 /** El aviso de que no se pudo publicar: una frase en tierra que toma el foco. */
 const fallo = (p: Page) => p.getByRole('alert').filter({ hasText: 'No se pudo publicar' });
 
@@ -105,12 +107,27 @@ test.describe('publicar (dueña)', () => {
     await expect(page.getByRole('heading', { name: 'Ya va en camino' })).toBeVisible(PUBLISHING);
   });
 
-  test('en computadora, arriba ya no hay Publicar; el panel lateral se abre desde el Inicio', async ({ page, isMobile }) => {
+  test('en computadora, arriba ya no hay Publicar', async ({ page, isMobile }) => {
     test.skip(isMobile, 'Solo computadora');
     await cambiarTelefono(page, telefonoNuevo());
     await visit(page, '/panel');
     await expect(page.getByRole('region', { name: 'Barra de arriba' }).getByRole('button', { name: /^Publicar/ })).toHaveCount(0);
-    const abrir = page.getByRole('region', { name: 'Tu página tiene cambios esperando.' }).getByRole('button', { name: 'Revisar y publicar' });
+  });
+
+  test('si «Te esperan» falló, al volver a leerla sigue la tarjeta de los cambios sin publicar', async ({ page }) => {
+    await cambiarTelefono(page, telefonoNuevo());
+    await visit(page, '/panel/muestrario/inicio?estado=te-esperan');
+    await page.getByRole('region', { name: 'Te esperan' }).getByRole('button', { name: 'Intentar de nuevo' }).click();
+    await expect(tarjetaDePublicar(page)).toBeVisible();
+  });
+
+  // En el Inicio, el panel lateral se abre desde la tarjeta «Hay N cambios sin publicar en tu página» de «Te esperan».
+
+  test('en computadora, el panel lateral se abre desde el Inicio', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'Solo computadora');
+    await cambiarTelefono(page, telefonoNuevo());
+    await visit(page, '/panel');
+    const abrir = tarjetaDePublicar(page).getByRole('button', { name: 'Revisar' });
     await abrir.click();
     const dialog = page.getByRole('dialog');
     await expect(dialog.getByRole('heading', { name: /cambios? por publicar$/ })).toBeVisible();
@@ -124,10 +141,8 @@ test.describe('publicar (dueña)', () => {
     test.skip(isMobile, 'Solo computadora');
     await cambiarTelefono(page, telefonoNuevo());
     await visit(page, '/panel');
-    // La portada con foto dice cuántos cambios esperan; cuáles son se ve en el panel lateral.
-    const card = page.getByRole('region', { name: 'Tu página tiene cambios esperando.' });
-    await expect(card.getByText(/^\d+ cambios? sin publicar$/)).toBeVisible();
-    await card.getByRole('button', { name: 'Revisar y publicar' }).click();
+    // La tarjeta dice cuántos cambios esperan; cuáles son se ve en el panel lateral.
+    await tarjetaDePublicar(page).getByRole('button', { name: 'Revisar' }).click();
     const dialog = page.getByRole('dialog');
     await expect(renglon(dialog)).toBeVisible();
     await dialog.getByRole('button', { name: PUBLISH_BUTTON }).click();
@@ -188,8 +203,10 @@ test.describe('Mi perfil (coach)', () => {
     await visit(page, '/panel');
     await expect(page.getByRole('link', { name: /^Publicar/ })).toHaveCount(0);
     await expect(page.getByRole('button', { name: /^Publicar/ })).toHaveCount(0);
-    await expect(page.getByText('Revisar y publicar')).toHaveCount(0);
-    await expect(page.getByText('Publicando tu página…')).toHaveCount(0);
+    await inicioListo(page);
+    await expect(page.getByRole('region', { name: /^Te esperan/ })).toBeVisible();
+    await expect(tarjetaDePublicar(page)).toHaveCount(0);
+    await expect(page.getByText(/publicando/i)).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Reintentar' })).toHaveCount(0);
   });
 

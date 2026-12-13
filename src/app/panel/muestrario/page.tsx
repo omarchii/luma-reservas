@@ -10,6 +10,7 @@ const PIEZAS: [string, string][] = [
   ['alumna', 'La alumna desde la clase'],
   ['reservar', 'Reservar por una alumna'],
   ['entradas', 'Las entradas de Alumnas, de prueba'],
+  ['inicio', 'El Inicio: cargando'],
   ['su-puesto', '«Su puesto», en la cuenta de una persona'],
 ];
 
