@@ -29,12 +29,13 @@ const elegido = async (hoja: Locator) => Number((await hoja.getByRole('radio', {
 const renglon = (page: Page, nombre: string) => lista(page).getByRole('listitem').filter({ hasText: corto(nombre) });
 
 /**
- * La bitácora, en «Lo último que pasó» del Inicio: «Recibió sin reserva a» solo lo escribe el servidor con `llegada: true`
- * (y entonces no le avisa a la alumna); «Reservó a», la reserva de siempre, con aviso (`llegada.ts:53-54`).
+ * La bitácora, en «Lo último» del Inicio (5.8, solo en computadora; antes «Lo último que pasó»): «Recibió sin reserva a» solo
+ * lo escribe el servidor con `llegada: true` (y entonces no le avisa a la alumna); «Reservó a», la reserva de siempre, con
+ * aviso (`llegada.ts:74`). «Lo último» enseña los cuatro más recientes: lo que se acaba de guardar va arriba.
  */
 async function enLaBitacora(page: Page, nombre: string, como: 'llego' | 'reservo') {
   await visit(page, '/panel');
-  const actividad = page.getByRole('region', { name: 'Lo último que pasó' });
+  const actividad = page.getByRole('region', { name: 'Lo último', exact: true });
   const llego = actividad.getByText(new RegExp(`recibió sin reserva a ${esc(nombre)}`, 'i'));
   const reservo = actividad.getByText(new RegExp(`reservó a ${esc(nombre)}`, 'i'));
   await expect((como === 'llego' ? llego : reservo).first()).toBeVisible();
