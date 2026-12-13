@@ -93,16 +93,53 @@ test.describe('la tira con más de 7 días', () => {
       .toBe(true);
   });
 
-  test('«Hoy» con el teclado: la tira al principio y el foco en el primer día', async ({ page }) => {
+  test('«Hoy» con el teclado: la tira va directo al principio (sin pasar por el día viejo) y el foco al día de hoy', async ({ page }) => {
     await visit(page, '/?vista=dia');
     const tira = tiraDe(page);
     await tira.getByRole('button').nth(9).click();
     await expect(botonHoy(page)).toBeVisible();
     await botonHoy(page).focus();
+    await page.waitForTimeout(300);
+    // Desde aquí se anota todo lo que mueve la tira: a dónde se le pide ir (`scrollTo`/`scrollBy`) y por dónde pasa (cada
+    // `scroll`). Con Next 16 el día elegido llega en una transición (replaceState): si la tira se moviera con el día viejo
+    // y luego con el nuevo, saltaría dos veces y el `scrollLeft` final no lo diría.
+    const inicio = await tira.evaluate((t) => {
+      const w = window as unknown as { __pedidos: number[]; __pasos: number[] };
+      w.__pedidos = [];
+      w.__pasos = [];
+      const pedir = (como: 'scrollTo' | 'scrollBy') =>
+        function (this: HTMLElement, ...a: unknown[]) {
+          const o = a[0];
+          const left = typeof o === 'object' && o ? (o as ScrollToOptions).left : (a[0] as number);
+          w.__pedidos.push(como === 'scrollBy' ? this.scrollLeft + (left ?? 0) : (left ?? this.scrollLeft));
+          return (Element.prototype[como] as (...x: unknown[]) => void).apply(this, a);
+        };
+      t.scrollTo = pedir('scrollTo') as typeof t.scrollTo;
+      t.scrollBy = pedir('scrollBy') as typeof t.scrollBy;
+      t.addEventListener('scroll', () => w.__pasos.push(t.scrollLeft));
+      return t.scrollLeft;
+    });
+    expect(inicio).toBeGreaterThan(24);
     await page.keyboard.press('Enter');
-    await expect(tira.getByRole('button').first()).toBeFocused();
     await expect(tira.getByRole('button').first()).toHaveAttribute('aria-pressed', 'true');
     await expect.poll(() => tira.evaluate((t) => t.scrollLeft)).toBeLessThan(4);
+    // Lo que llegue tarde (el día elegido, el ajuste de la tira) también se anota.
+    await page.waitForTimeout(600);
+    const { pedidos, pasos } = await page.evaluate(() => {
+      const w = window as unknown as { __pedidos: number[]; __pasos: number[] };
+      return { pedidos: w.__pedidos, pasos: w.__pasos };
+    });
+    // Un solo destino: el principio (pedirlo dos veces no la mueve a otro lado).
+    expect([...new Set(pedidos)]).toEqual([0]);
+    // Y por el camino solo va hacia el principio: nunca regresa hacia el día viejo.
+    expect(pasos.length).toBeGreaterThan(0);
+    pasos.reduce((antes, ahora) => {
+      expect(ahora).toBeLessThanOrEqual(antes + 0.5);
+      return ahora;
+    }, inicio);
+    expect(pasos[pasos.length - 1]).toBeLessThan(4);
+    // «Hoy» se va; el foco pasa al día de hoy (el primero) y no cae al body.
+    await expect(tira.getByRole('button').first()).toBeFocused();
     await expect(botonHoy(page)).toBeHidden();
   });
 
