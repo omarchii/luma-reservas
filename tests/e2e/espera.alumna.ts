@@ -304,11 +304,14 @@ for (const [proyecto, ancho] of ANCHOS) {
       }
     });
 
+    // El apoyo es un renglón también en la columna de computadora, como en la hoja de celular (lo pidió el usuario el
+    // 2026-12-12, tras comparar la tanda 5 de la 4c).
     test('se acabó el tiempo: un solo texto y «Anotarme otra vez»', async ({ page }, info) => {
       test.skip(info.project.name !== proyecto, OTRO);
       await visit(page, `/clase/${casos(ancho).tiempo}`);
       await expect(lista(page).getByRole('heading', { name: 'Se acabó el tiempo.' })).toBeVisible();
       await expect(lista(page).getByText('No se usó ninguna clase de tu paquete.')).toBeVisible();
+      await expect(lista(page).getByText(/pasó a quien seguía/)).toHaveCount(0);
       await revisarAccesibilidad(page, SELECTOR_LISTA(page));
       await lista(page).getByRole('button', { name: 'Anotarme otra vez' }).click();
       await expect(lista(page).getByRole('heading', { name: 'Ya estás en la lista.' })).toBeVisible();
@@ -1145,6 +1148,22 @@ for (const [proyecto, ancho] of ANCHOS) {
       await page.clock.runFor(2_000);
       await expect(flota(page)).toHaveCount(0);
       await expect(ventana(page)).toHaveCount(0);
+    });
+
+    // Lectura 24: el reloj llega a cero con la ventana abierta y queda «Se acabó el tiempo». En computadora su apoyo es un
+    // renglón, «No se usó ninguna clase de tu paquete.», como la hoja de celular de la lista (lo pidió el usuario el
+    // 2026-12-12, tras comparar la tanda 5 de la 4c); en celular no cambia. Solo mira: el servidor no adelanta su hora.
+    test('el reloj en cero con la ventana abierta: «Se acabó el tiempo», en computadora con un solo renglón', async ({ page }, info) => {
+      test.skip(info.project.name !== proyecto, OTRO);
+      await page.clock.install({ time: new Date() });
+      await visit(page, '/');
+      await expect(ventana(page)).toBeVisible();
+      // Las ofertas duran 4 horas a lo más.
+      await page.clock.fastForward('04:10:00');
+      const fin = page.getByRole('dialog', { name: /^Se acabó el tiempo/ });
+      await expect(fin).toBeVisible();
+      await expect(fin.getByText('No se usó ninguna clase de tu paquete.')).toBeVisible();
+      await expect(fin.getByText(/pasó a quien seguía/)).toHaveCount(esComputadora(page) ? 0 : 1);
     });
 
     // Con la letra al 150 % la hora del aviso de computadora no cabe junto al título: baja de renglón, sin el «·», y «Verlo»

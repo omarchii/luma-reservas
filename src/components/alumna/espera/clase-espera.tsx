@@ -23,12 +23,10 @@ import {
   ERROR_SALIR,
   SIN_CLASE_OTRA_VEZ,
   TIEMPO_APOYO,
-  TIEMPO_TEXTO,
   TITULO_LLENA,
   TITULO_TIEMPO,
   YA_TOMADO_LISTA,
   claseHref,
-  frases,
   lineasLista,
   lineasLlena,
   tituloLista,
@@ -138,9 +136,9 @@ function usePartes({ espera, clase, pantalla, momento }: Props, coach: string | 
     return {
       icono: <IconoCirculo icon={Clock} />,
       titulo: <TituloE t={TITULO_TIEMPO} />,
-      // La hoja (celular y tableta), un renglón (grupo 5 de la sexta página de la 4c); la columna de computadora, sin dibujo
-      // nuevo, sigue con los dos de antes.
-      lead: <Frases lineas={caja ? frases(TIEMPO_TEXTO) : [TIEMPO_APOYO]} />,
+      // Un renglón en la hoja (celular y tableta; grupo 5 de la sexta página de la 4c) y también en la columna de computadora
+      // (lo pidió el usuario el 2026-12-12, tras comparar la tanda 5 de la 4c).
+      lead: <Frases lineas={[TIEMPO_APOYO]} />,
       cuerpo: otras,
       pie:
         espera.noPuedeAnotarse !== null ? (

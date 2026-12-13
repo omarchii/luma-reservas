@@ -197,7 +197,10 @@ export function frases(texto: string): string[] {
 }
 
 export const TIEMPO_TEXTO = 'Ese lugar pasó a quien seguía en la lista. No se usó ninguna clase de tu paquete.';
-/** El apoyo de «Se acabó el tiempo» en la hoja de celular y tableta: un solo renglón (grupo 5 de la sexta página de la 4c). */
+/**
+ * El apoyo de «Se acabó el tiempo»: un solo renglón en la hoja de celular y tableta (grupo 5 de la sexta página de la 4c) y,
+ * desde el 2026-12-12, también en computadora (la columna derecha y la ventana de «Se liberó tu lugar» cuando vence).
+ */
 export const TIEMPO_APOYO = 'No se usó ninguna clase de tu paquete.';
 export const SIN_CLASE_OTRA_VEZ = 'Para anotarte otra vez necesitas tener una clase disponible para ese día.';
 /** «Ver paquetes» junto a la frase de por qué no (`SinClaseRenglon`), para la ventana de la oferta (tarea 11), que no trae `Clase.credit`. */
