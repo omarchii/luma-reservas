@@ -8,6 +8,7 @@ import { syncCatalog } from '@/lib/permissions/service';
 import { VIEW_AS_BLOCKED, type PanelSession } from '@/lib/view-as';
 import { makeStudent, makeStudio } from './helpers/booking';
 import { createTestDb, makeMember } from './helpers/db';
+import { vioDe } from './helpers/vio';
 
 // Las acciones leen la sesión de Next: aquí se reemplaza por una de prueba. Los correos no salen.
 const state = vi.hoisted(() => ({ session: null as (PanelSession & { sessionId: string }) | null }));
@@ -75,7 +76,7 @@ describe('acciones de Alumnas', () => {
     const input = {
       altaId: crypto.randomUUID(),
       datos: { name: 'Sofía', lastName: 'Paz', phone: '9981112233', email: 'sofia@correo.mx' },
-      paquete: { ventaId: crypto.randomUUID(), typeKey: '12', pago: efectivo(210000) },
+      paquete: { ventaId: crypto.randomUUID(), typeKey: '12', vio: await vioDe(db, '12'), pago: efectivo(210000) },
     };
     const r = await A.darDeAltaAction(input);
     expect(r).toMatchObject({ ok: true, data: { totalCents: 210000 } });
@@ -88,7 +89,7 @@ describe('acciones de Alumnas', () => {
     const r = await A.recibirAlumnaAction({
       classId: crypto.randomUUID(),
       alumna: nueva,
-      paquete: { ventaId: crypto.randomUUID(), typeKey: '12', pago: efectivo(210000) },
+      paquete: { ventaId: crypto.randomUUID(), typeKey: '12', vio: await vioDe(db, '12'), pago: efectivo(210000) },
       llegada: true,
     });
     expect(r).toMatchObject({ ok: false, field: 'alumna.datos.phone', message: 'Revisa el celular: le faltan o le sobran números.' });
@@ -116,9 +117,9 @@ describe('acciones de Alumnas', () => {
     expect(await A.corregirDatosAction({ studentId: 'no es id', name: 'Ana' })).toEqual(BAD);
     const ventaId = crypto.randomUUID();
     expect(
-      await A.venderPaqueteAction({ studentId: ana, ventaId, typeKey: '12', pago: { cortesia: false, precioVisto: 1, pagos: [{ method: 'cheque', amountCents: 1 }] } }),
+      await A.venderPaqueteAction({ studentId: ana, ventaId, typeKey: '12', vio: await vioDe(db, '12'), pago: { cortesia: false, precioVisto: 1, pagos: [{ method: 'cheque', amountCents: 1 }] } }),
     ).toMatchObject({ ok: false, message: 'Elige cómo paga.' });
-    expect(await A.venderPaqueteAction({ studentId: ana, ventaId, typeKey: '12', pago: { cortesia: false, precioVisto: 1, pagos: [] } })).toMatchObject({
+    expect(await A.venderPaqueteAction({ studentId: ana, ventaId, typeKey: '12', vio: await vioDe(db, '12'), pago: { cortesia: false, precioVisto: 1, pagos: [] } })).toMatchObject({
       ok: false,
       message: 'Elige cómo paga.',
     });
@@ -127,6 +128,7 @@ describe('acciones de Alumnas', () => {
         studentId: ana,
         ventaId,
         typeKey: '12',
+        vio: await vioDe(db, '12'),
         pago: {
           cortesia: false,
           precioVisto: 2,
@@ -137,12 +139,14 @@ describe('acciones de Alumnas', () => {
         },
       }),
     ).toMatchObject({ ok: false, message: 'Cada forma de pago va una sola vez.' });
-    expect(await A.venderPaqueteAction({ studentId: ana, ventaId: 'x', typeKey: '12', pago: efectivo(210000) })).toEqual(BAD);
+    expect(await A.venderPaqueteAction({ studentId: ana, ventaId: 'x', typeKey: '12', vio: await vioDe(db, '12'), pago: efectivo(210000) })).toEqual(BAD);
+    // Sin `vio` (lo que la hoja enseñó) ya no se vende (plan de Ajustes, C4).
+    expect(await A.venderPaqueteAction({ studentId: ana, ventaId: crypto.randomUUID(), typeKey: '12', pago: efectivo(210000) })).toEqual(BAD);
     // El carácter nulo en el paquete no llega a la base (saldría «Algo salió mal»), ni al vender ni en el alta ni en la llegada.
-    expect(await A.venderPaqueteAction({ studentId: ana, ventaId: crypto.randomUUID(), typeKey: '1\u00002', pago: efectivo(210000) })).toEqual(BAD);
+    expect(await A.venderPaqueteAction({ studentId: ana, ventaId: crypto.randomUUID(), typeKey: '1\u00002', vio: { clases: 12, vigenciaDias: 30 }, pago: efectivo(210000) })).toEqual(BAD);
     const datos = { name: 'Lucía', lastName: 'Gómez', phone: '9981115530', email: 'lucia@correo.mx' };
     expect(
-      await A.darDeAltaAction({ altaId: crypto.randomUUID(), datos, paquete: { ventaId: crypto.randomUUID(), typeKey: '\u0000', pago: efectivo(210000) } }),
+      await A.darDeAltaAction({ altaId: crypto.randomUUID(), datos, paquete: { ventaId: crypto.randomUUID(), typeKey: '\u0000', vio: { clases: 12, vigenciaDias: 30 }, pago: efectivo(210000) } }),
     ).toEqual(BAD);
   });
 
@@ -150,7 +154,7 @@ describe('acciones de Alumnas', () => {
     await entra(await makeMember(db, { role: 'coach' }));
     const f = await A.fichaAlumnaAction(ana);
     expect(f.ok).toBe(false);
-    const v = await A.venderPaqueteAction({ studentId: ana, ventaId: crypto.randomUUID(), typeKey: '12', pago: efectivo(210000) });
+    const v = await A.venderPaqueteAction({ studentId: ana, ventaId: crypto.randomUUID(), typeKey: '12', vio: await vioDe(db, '12'), pago: efectivo(210000) });
     expect(v.ok).toBe(false);
   });
 
@@ -170,7 +174,7 @@ describe('acciones de Alumnas', () => {
     await entra(await makeMember(db, { role: 'recepcion' }));
     expect(await A.corregirDatosAction({ studentId: ana, lastName: 'Ruiz' })).toEqual({ ok: true, data: undefined });
     expect((await db.select().from(student).where(eq(student.id, ana)))[0].lastName).toBe('Ruiz');
-    const venta = { studentId: ana, ventaId: crypto.randomUUID(), typeKey: '12', pago: efectivo(210000) };
+    const venta = { studentId: ana, ventaId: crypto.randomUUID(), typeKey: '12', vio: await vioDe(db, '12'), pago: efectivo(210000) };
     const r = await A.venderPaqueteAction(venta);
     expect(r).toMatchObject({ ok: true, data: { totalCents: 210000, pagos: [{ method: 'efectivo', amountCents: 210000 }] } });
     expect(await A.venderPaqueteAction(venta)).toEqual(r); // doble clic: la misma venta
@@ -188,7 +192,7 @@ describe('acciones de Alumnas', () => {
         { method: 'transferencia', amountCents: 50000 },
       ],
     };
-    expect(await A.venderPaqueteAction({ studentId: ana, ventaId: crypto.randomUUID(), typeKey: '3', pago: mixto })).toMatchObject({
+    expect(await A.venderPaqueteAction({ studentId: ana, ventaId: crypto.randomUUID(), typeKey: '3', vio: await vioDe(db, '3'), pago: mixto })).toMatchObject({
       ok: true,
       data: { totalCents: 60000 },
     });
