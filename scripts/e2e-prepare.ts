@@ -96,7 +96,7 @@ async function main() {
     // Un celular distinto por cuenta (Sofía, la primera, con el de siempre: Mi cuenta lo enseña): la clase muestra es una vez
     // por celular (`muestra.ts`), y si un escenario se la diera a una cuenta, con el mismo celular ninguna otra podría tenerla.
     let cuentas = 0;
-    const celular = () => `+52 998 214 ${String(5530 + cuentas++).padStart(4, '0')}`;
+    const celular = () => `+52 998 111 ${String(5530 + cuentas++).padStart(4, '0')}`;
     const comun = { emailVerified: true, birthDate: '1995-03-14', termsAcceptedAt: new Date(), termsVersion: TERMS_VERSION, memberSince: '2026-08-03', healthAskedAt: new Date() };
     const datos = () => ({ ...comun, phone: celular() });
     await db.insert(student).values([
