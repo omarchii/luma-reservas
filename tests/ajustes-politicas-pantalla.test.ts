@@ -154,6 +154,17 @@ describe('Políticas: cada regla tiene cómo decirse', () => {
     expect(P.NO_SE_AVISO).toBe('No se pudo avisar. Revisa tu internet y vuelve a intentar.');
   });
 
+  it('«Los Términos dicen otra cosa» solo para quien puede abrirlos (textos.editar) y con Textos legales encendido', () => {
+    const con = new Set(['politicas.editar', 'textos.editar']);
+    const sin = new Set(['politicas.editar']);
+    expect(P.saleHojaDeTerminos(con, { existe: true, forzada: false })).toBe(true);
+    // Sin el permiso, «Abrir los Términos» llevaría a «No tienes acceso»: el «Listo · Deshacer» de antes.
+    expect(P.saleHojaDeTerminos(sin, { existe: true, forzada: false })).toBe(false);
+    expect(P.saleHojaDeTerminos(sin, { existe: false, forzada: true })).toBe(false);
+    expect(P.saleHojaDeTerminos(con, { existe: false, forzada: false })).toBe(false);
+    expect(P.saleHojaDeTerminos(con, { existe: false, forzada: true })).toBe(true);
+  });
+
   it('«Deshacer» solo si se escribió algo y antes no había un cambio para otro día', () => {
     expect(P.conDeshacer({ cambio: true }, false)).toBe(true);
     expect(P.conDeshacer({ cambio: false }, false)).toBe(false); // guardar lo mismo: no se escribió nada

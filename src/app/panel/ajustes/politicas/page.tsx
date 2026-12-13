@@ -3,6 +3,7 @@ import { NoAccess } from '@/components/shell/no-access';
 import type { LecturaPoliticas } from '@/lib/equipo/politicas';
 import { permisosParaLeer } from '@/lib/equipo/sesion';
 import { RENGLONES_AJUSTES } from '@/lib/panel/ajustes-registro';
+import { saleHojaDeTerminos } from '@/lib/panel/ajustes/politicas';
 import { existeElMuestrario } from '@/lib/panel/muestrario';
 import { requirePanelSession } from '@/lib/session';
 import { politicasAction } from '../actions';
@@ -41,9 +42,11 @@ export default async function PoliticasPage({ searchParams }: Props) {
   const pruebas = existeElMuestrario(process.env);
   if (pruebas && sp.lento === 'politicas') await new Promise((listo) => setTimeout(listo, 5000));
   const r = pruebas && sp.fallar === 'politicas' ? null : await politicasAction();
-  // «Los Términos dicen otra cosa» sale cuando exista Ajustes › Textos legales (decisión del usuario, 2026-12-11): el
-  // mismo `existe` de su renglón. Solo en pruebas, `?terminos=1` la saca antes, para probarla y fotografiarla.
-  const conTerminos = RENGLONES_AJUSTES.some((x) => x.clave === 'textos' && x.existe) || (pruebas && sp.terminos === '1');
+  // «Los Términos dicen otra cosa»: con Textos legales encendido (o `?terminos=1` en pruebas) y si puede abrirlos.
+  const conTerminos = saleHojaDeTerminos(permisos, {
+    existe: RENGLONES_AJUSTES.some((x) => x.clave === 'textos' && x.existe),
+    forzada: pruebas && sp.terminos === '1',
+  });
   return (
     // 16 entre piezas en celular y 24 en computadora (libre-d.css:30, 51).
     <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-4 lg:gap-6">
