@@ -125,6 +125,47 @@ test('textos legales', async ({ page }, info) => {
   );
 });
 
+/**
+ * «Listo» al guardar (`legal-listo-cel` y `legal-listo-pc` del dibujo), en sus dos textos. No guarda nada de verdad: la acción
+ * sale con el texto de antes (el «8» que se escribió vuelve a «6»), y el servidor contesta «sin cambio» (`cambio: false`,
+ * también en el de fondo, porque el texto es el de su último cambio de fondo): la pantalla enseña su «Listo» igual y las
+ * alumnas de las otras pruebas no se enteran.
+ */
+test('textos legales: Listo al guardar', async ({ page }, info) => {
+  const igual = async (route: import('@playwright/test').Route) => {
+    const req = route.request();
+    const cuerpo = req.postData() ?? '';
+    if (req.method() !== 'POST' || !cuerpo.includes('8 horas')) return route.continue();
+    expect(cuerpo.split('8 horas').length - 1, 'el «8 horas» que se escribió, una sola vez en lo que se manda').toBe(1);
+    await route.continue({ postData: cuerpo.replace('8 horas', '6 horas') });
+  };
+  for (const [nombre, fondo, texto] of [
+    ['textos-listo-correccion', false, 'Listo. Los Términos ya están al día.'],
+    ['textos-listo-fondo', true, 'Listo. Se les pedirá aceptarlos al entrar.'],
+  ] as const) {
+    await fotoCon(
+      page,
+      info,
+      `${DOC}?seccion=2`,
+      nombre,
+      async () => {
+        await cambiar(page);
+        await page.route(`**${DOC}*`, igual);
+        await page.getByRole('button', { name: 'Guardar los cambios' }).click();
+        const hoja = page.getByRole('dialog', { name: '¿Qué tanto cambió?' });
+        if (fondo) await hoja.getByRole('radio', { name: /Es un cambio de fondo/ }).click();
+        await hoja.getByRole('button', { name: fondo ? 'Guardar y pedirles que acepten' : 'Guardar sin pedirles nada' }).click();
+        await expect(page.getByText(texto)).toBeVisible();
+        await page.mouse.move(0, 0);
+      },
+      async () => void (await page.unrouteAll({ behavior: 'ignoreErrors' })),
+    );
+  }
+  // Nada cambió de verdad: el texto sigue siendo el de antes (la prueba de «Cambia algo primero» lo da por hecho).
+  await visit(page, `${DOC}?seccion=2`);
+  await expect(page.getByRole('button', { name: 'Cambia algo primero' })).toBeDisabled();
+});
+
 test.describe('sin el permiso', () => {
   test.use({ storageState: COACH });
   // La coach entra a Textos legales por la dirección: lo que ve en vez de la lista.

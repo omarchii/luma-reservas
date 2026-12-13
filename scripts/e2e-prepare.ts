@@ -12,6 +12,12 @@ const FIXTURES = 'tests/e2e/fixtures';
 const INICIO_DATOS = !process.env.CAPTURAS || !!process.env.CAPTURAS_INICIO;
 /** D2 (`/textos`): los textos con cambios de fondo y sus seis alumnas, no con CAPTURAS solo (la red del panel no cambia). */
 const TEXTOS_DATOS = !process.env.CAPTURAS || !!process.env.CAPTURAS_AJUSTES;
+/**
+ * La escena de las fotos de D1 y D2 para compararlas con el dibujo (nombres, partes que cambiaron, clases con alumnas y
+ * fotos de coach). Solo con CAPTURAS=1 y CAPTURAS_ESCENA_AJUSTES=1: sin ella los datos son los de siempre y no cambia
+ * ninguna otra prueba ni la red.
+ */
+const ESCENA_AJUSTES = !!process.env.CAPTURAS && !!process.env.CAPTURAS_ESCENA_AJUSTES;
 
 async function main() {
   // El `db` es perezoso: se crea con la primera consulta, así que basta fijar la variable antes.
@@ -49,10 +55,23 @@ async function main() {
         key: LEGAL_TEXTS_KEY,
         value: {
           ...DEFAULT_LEGAL_TEXTS,
-          fondos: [
-            { documento: 'privacidad', version: '2026-11-20', desde: '2026-11-20', cambiaron: [] },
-            { documento: 'terminos', version: TERMS_VERSION, desde: '2026-12-01', cambiaron: ['Política de Cancelación', 'Paquetes'] },
-          ],
+          // La escena del dibujo `textos6` (solo con ESCENA_AJUSTES): las partes se llaman como en el dibujo y Privacidad trae
+          // la suya; vale desde el 9 de diciembre (la fecha del dibujo; la de siempre no se toca).
+          ...(ESCENA_AJUSTES
+            ? {
+                terminos: { ...DEFAULT_LEGAL_TEXTS.terminos, secciones: DEFAULT_LEGAL_TEXTS.terminos.secciones.map((s) => ({ ...s, titulo: ({ 'Política de Cancelación': 'Cancelaciones', Paquetes: 'Vigencia de los paquetes' } as Record<string, string>)[s.titulo] ?? s.titulo })) },
+                privacidad: { ...DEFAULT_LEGAL_TEXTS.privacidad, secciones: DEFAULT_LEGAL_TEXTS.privacidad.secciones.map((s) => ({ ...s, titulo: s.titulo === 'Uso de la Información' ? 'Para qué los usamos' : s.titulo })) },
+              }
+            : {}),
+          fondos: ESCENA_AJUSTES
+            ? [
+                { documento: 'privacidad', version: '2026-11-20', desde: '2026-12-09', cambiaron: ['Para qué los usamos'] },
+                { documento: 'terminos', version: TERMS_VERSION, desde: '2026-12-09', cambiaron: ['Cancelaciones', 'Vigencia de los paquetes'] },
+              ]
+            : [
+                { documento: 'privacidad', version: '2026-11-20', desde: '2026-11-20', cambiaron: [] },
+                { documento: 'terminos', version: TERMS_VERSION, desde: '2026-12-01', cambiaron: ['Política de Cancelación', 'Paquetes'] },
+              ],
         },
       });
     }
@@ -1358,9 +1377,9 @@ async function main() {
     // dos). `uno`: aceptó la versión de Privacidad (le falta Términos). `acepta`: como `uno`, para la prueba que acepta.
     if (TEXTOS_DATOS) for (const ancho of ['cel', 'compu']) {
       await db.insert(student).values([
-        { ...otra(`textos-dos-${ancho}@prueba.mx`, 'Inés'), termsVersion: '2026-11' },
-        { ...otra(`textos-uno-${ancho}@prueba.mx`, 'Tere'), termsVersion: '2026-11-20' },
-        { ...otra(`textos-acepta-${ancho}@prueba.mx`, 'Rocío'), termsVersion: '2026-11-20' },
+        { ...otra(`textos-dos-${ancho}@prueba.mx`, ESCENA_AJUSTES ? 'Sofía' : 'Inés'), termsVersion: '2026-11' },
+        { ...otra(`textos-uno-${ancho}@prueba.mx`, ESCENA_AJUSTES ? 'Sofía' : 'Tere'), termsVersion: '2026-11-20' },
+        { ...otra(`textos-acepta-${ancho}@prueba.mx`, ESCENA_AJUSTES ? 'Sofía' : 'Rocío'), termsVersion: '2026-11-20' },
       ]);
     }
 
@@ -1371,6 +1390,9 @@ async function main() {
       await db.insert(student).values(lia);
       await grantPackage(db, sistema, { studentId: lia.id, typeKey: '12' }, ahora);
     }
+
+    // La escena de las fotos de la tira larga (D1): al final, para elegir un día que ninguna de las de arriba tocó.
+    if (ESCENA_AJUSTES) await (await import('./e2e-datos-escena-ajustes')).prepararEscenaAjustes(db, ahora, FIXTURES, sofia.id);
 
     // Los días que tienen clase, ya con todas las de arriba: la tira del horario empieza en el primero desde hoy, que no
     // siempre es hoy (las clases nacen solo hacia adelante; pasada la última del día, o en domingo, empieza mañana).

@@ -3,7 +3,10 @@ import { ANCHOS, esComputadora, textosDe, visit } from './alumna-helpers';
 import { fotoFija } from './capturas-comun';
 
 // Capturas de «Aceptar los textos» (D2, `textos6` del bloque 6), para compararlas con el dibujo (`capta-p6.cjs`). Solo con
-// CAPTURAS=1 y CAPTURAS_AJUSTES=1. Quedan en fidelidad/alumna/textos-<ancho>/ (no va a git). Solo miran: no aceptan.
+// CAPTURAS=1 y CAPTURAS_AJUSTES=1. Quedan en fidelidad/alumna/textos-<ancho>/ (no va a git). Solo miran, menos «gracias» (acepta de
+// verdad, con su propia alumna). Con CAPTURAS_ESCENA_AJUSTES=1 los datos son los del dibujo (Sofía, «Cancelaciones», «Vigencia de
+// los paquetes», Privacidad con su lista); la fecha de «Vale desde…» queda como el dibujo (9 de diciembre). Sus sesiones:
+// `textosDe(…)` (con `pnpm fotos` entran solas).
 // Celular a 390 × 844 y tableta a 768 × 1024 (proyecto del teléfono); computadora a 1024, 1280 y 1440.
 test.skip(!process.env.CAPTURAS || !process.env.CAPTURAS_AJUSTES, 'Solo con CAPTURAS=1 y CAPTURAS_AJUSTES=1');
 test.setTimeout(240_000);
@@ -99,6 +102,20 @@ for (const [proyecto, ancho] of ANCHOS) {
           await foto(page, w, 'nocarga');
           await page.unrouteAll();
         });
+      });
+    });
+    // «Gracias, Sofía. Ya puedes seguir.» tras aceptar (`listo` del dibujo): acepta de verdad, así que una sola vez por alumna
+    // (una por ancho de cel y de compu): 390 en celular, 1280 en computadora.
+    test.describe('acepta', () => {
+      test.use({ storageState: textosDe('acepta', ancho) });
+      test('gracias', async ({ page }) => {
+        const [w, h] = esComputadora(page) ? [1280, 800] : [390, 844];
+        await page.setViewportSize({ width: w, height: h });
+        await visit(page, '/');
+        await expect(page).toHaveURL(/\/textos/);
+        await page.getByRole('button', { name: 'Acepto', exact: true }).click();
+        await expect(page.getByText(/^Gracias, .+\. Ya puedes seguir\.$/)).toBeVisible();
+        await foto(page, w, 'gracias');
       });
     });
   });
