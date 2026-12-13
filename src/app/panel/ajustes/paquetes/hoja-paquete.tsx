@@ -52,7 +52,7 @@ type Ocupado = 'guardando' | 'volviendo' | 'quitando' | null;
 /**
  * Un campo (c-cp, libre-c.css:111-116): la etiqueta 13/500 arriba, 6 de espacio; el campo de 52, radio 16 (el `Input` de
  * la 3d). Con su error (bloque 13, parte 6): la línea tierra del `Input` (`aria-invalid`) y, si es Nombre o Renglón, la frase
- * debajo (`FieldMessage`); los de la fila de tres la llevan bajo la fila. Apagado (la muestra y el Ilimitado, parte 4): el
+ * debajo, a 6, dentro del c-cp (`FieldMessage`, `msg13` en p13-faltantes.js:80); los de la fila de tres la llevan bajo la fila. Apagado (la muestra y el Ilimitado, parte 4): el
  * `Input` apagado, con su valor a la vista.
  */
 function Campo(p: { id: string; etiqueta: string; valor: string; onCambia: (v: string) => void; ejemplo: string; idError?: string | false; mensaje?: string | null; disabled?: boolean; numerico?: boolean; angosto?: boolean }) {
@@ -74,7 +74,7 @@ function Campo(p: { id: string; etiqueta: string; valor: string; onCambia: (v: s
         className={p.angosto ? 'px-3' : undefined}
       />
       {p.mensaje && p.idError ? (
-        <FieldMessage id={p.idError} className="mt-0.5">
+        <FieldMessage id={p.idError}>
           {p.mensaje}
         </FieldMessage>
       ) : null}

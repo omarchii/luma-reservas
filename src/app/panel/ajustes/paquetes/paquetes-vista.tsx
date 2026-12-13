@@ -165,11 +165,11 @@ function Vitrina({ lista, puede, conNuevo, onAbrir, className }: { lista: Paquet
   );
 }
 
-/** b3-tab (p3-linea.css:151-159): encabezados 12/600 en mayúsculas; celdas 12 8 con la línea arriba, 15, sin partir. */
+/** b3-tab (p3-linea.css:151-159; en tableta 16 20, p13-faltantes.css:25): encabezados 12/600 en mayúsculas; celdas 12 8 con la línea arriba, 15, sin partir. */
 const CELDA = 'border-t border-line px-2 py-3 text-left text-[0.9375rem] whitespace-nowrap';
 function Tabla({ lista, puede, onAbrir, className }: { lista: PaqueteAjuste[]; puede: boolean; onAbrir: (id: string) => void; className?: string }) {
   return (
-    <div className={cn('rounded-card bg-surface p-5 shadow-card lg:p-6', className)}>
+    <div className={cn('rounded-card bg-surface p-5 py-4 shadow-card lg:p-6', className)}>
       <table className="w-full border-collapse">
         <caption className="sr-only">Paquetes</caption>
         <thead>
