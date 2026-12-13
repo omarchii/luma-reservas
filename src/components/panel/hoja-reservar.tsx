@@ -150,16 +150,27 @@ export function avisarHecho(r: { bookingId: string; reformerNumber: number }, p:
 }
 
 /**
- * Ningún paso de reservar lleva el círculo del ícono arriba: el título va justo bajo la manija (bloque 10: `b1hoja` recibe
- * '' en todos, p1-linea.js:300; decidido por el usuario el 2026-12-11). En el panel solo el círculo de la `Sheet` lleva
- * `data-icono`; el ícono se le sigue pasando para que centre el título y aparte los 36 de la ✕. Solo en los pasos de reservar
- * (`data-pasos-reservar`): lo que pone Alumnas dentro de esta hoja (vender y reservar, alumna nueva) lleva el suyo, como su
- * dibujo. Al cambiarla y desde la ficha no se usa: esos pasos llevan el ícono que les toca (`CambiaEncabezado`, abajo).
+ * Desde el Inicio, ningún paso de reservar lleva el círculo del ícono arriba: el título va justo bajo la manija (bloque 10:
+ * `b1hoja` recibe '' en todos, p1-linea.js:300; decidido por el usuario el 2026-12-11). Desde Clases sí lo lleva en todos sus
+ * pasos, como lo traía Alumnas (decidido por el usuario el 2026-12-13, unión del lote 5). En el panel solo el círculo de la
+ * `Sheet` lleva `data-icono`; el ícono se le sigue pasando para que centre el título y aparte los 36 de la ✕. Solo en los
+ * pasos de reservar (`data-pasos-reservar`): lo que pone Alumnas dentro de esta hoja (vender y reservar, alumna nueva) lleva
+ * el suyo, como su dibujo. Al cambiarla y desde la ficha no se usa: esos pasos llevan el ícono que les toca
+ * (`CambiaEncabezado`, abajo).
  */
 const SIN_ICONO = 'has-[[data-pasos-reservar]]:[&_[data-icono]]:hidden';
 
 /** La hoja de reservar por una alumna (bloque 1, p7 y p8). En celular sube; en computadora, cuadro sobre el día. */
-export function HojaReservar({ open, onOpenChange, finalFocus, ...p }: Comun & Pick<ComponentProps<typeof HojaD33>, 'open' | 'onOpenChange' | 'finalFocus'>) {
+export function HojaReservar({
+  open,
+  onOpenChange,
+  finalFocus,
+  sinIcono,
+  ...p
+}: Comun & Pick<ComponentProps<typeof HojaD33>, 'open' | 'onOpenChange' | 'finalFocus'> & {
+  /** Sin el círculo del ícono en los pasos de reservar (`SIN_ICONO`): desde el Inicio. */
+  sinIcono?: boolean;
+}) {
   // Siempre montados (mientras la hoja baja se queda lo que había); cada vez que se abre, desde el principio.
   const [vez, setVez] = useState(0);
   const [antes, setAntes] = useState(open);
@@ -168,8 +179,7 @@ export function HojaReservar({ open, onOpenChange, finalFocus, ...p }: Comun & P
     if (open) setVez((v) => v + 1);
   }
   return (
-    // En el paso de buscar, sin el ícono de arriba (bloque 10, grupo E); los demás pasos se quedan con el suyo.
-    <HojaD33 open={open} onOpenChange={onOpenChange} finalFocus={finalFocus} icono={<CalendarPlus />} titulo={p.cambiar ? 'Cambiarla de clase' : 'Reservar por una alumna'} sinSalida botones={null} className={p.cambiar || p.deLaFicha ? undefined : SIN_ICONO}>
+    <HojaD33 open={open} onOpenChange={onOpenChange} finalFocus={finalFocus} icono={<CalendarPlus />} titulo={p.cambiar ? 'Cambiarla de clase' : 'Reservar por una alumna'} sinSalida botones={null} className={sinIcono && !p.cambiar && !p.deLaFicha ? SIN_ICONO : undefined}>
       <PasosReservar key={vez} {...p} cerrar={() => onOpenChange(false)} />
     </HojaD33>
   );
@@ -438,8 +448,8 @@ export function PasosReservar({
 
   return (
     <div ref={zona} role="group" aria-label={nombreDelPaso} tabIndex={-1} data-pasos-reservar="" className="outline-none">
-      {/* El ícono. Desde Clases y el Inicio se sigue pasando (la hoja centra el título con él), pero no se ve en ningún paso:
-          `SIN_ICONO` (arriba; quien pinte estos pasos en otra `HojaD33` le pone esa clase). Al cambiarla, solo en el primer
+      {/* El ícono. Desde Clases, en todos los pasos; desde el Inicio se sigue pasando (la hoja centra el título con él), pero
+          no se ve en ningún paso: `SIN_ICONO` (arriba; quien pinte estos pasos en otra `HojaD33` le pone esa clase). Al cambiarla, solo en el primer
           paso (p2-linea.js:352); desde la ficha, en el paso del lugar tampoco (J). */}
       <CambiaEncabezado icono={!cambiar ? (ficha && paso === 'lugar' ? null : ICONO) : paso === 'clase' ? (cambiar.icono ?? ICONO) : null} titulo={titulo} alta={paso === 'buscar' || (paso === 'clase' && conDias)} sinSalida={!sinX} />
       {huboIntento ? <TraeRefrescar alTener={(f) => void (refrescar.current = f)} /> : null}

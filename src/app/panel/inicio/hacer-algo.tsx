@@ -74,7 +74,7 @@ export function HacerAlgo({ circulos, hoy, dias, permisos }: { circulos: Circulo
           );
         })}
       </ul>
-      {tiene('reservar') && <HojaReservar open={hoja === 'reservar'} onOpenChange={cerrar} dia={hoy} dias={dias} permisos={perms} />}
+      {tiene('reservar') && <HojaReservar open={hoja === 'reservar'} onOpenChange={cerrar} dia={hoy} dias={dias} permisos={perms} sinIcono />}
       {tiene('nueva') && AlumnaNueva && (
         <HojaD33 open={hoja === 'nueva'} onOpenChange={cerrar} icono={<UserPlus />} titulo="Alumna nueva" botones={null}>
           <AlumnaNueva
