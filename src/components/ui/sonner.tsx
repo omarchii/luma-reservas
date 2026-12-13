@@ -33,6 +33,9 @@ const Toaster = () => {
       <Sonner
         theme="light"
         position="top-center"
+        // Un solo aviso a la vez (elegido por el usuario el 2026-12-13, N2): como cada uno mide lo que su texto, el de atrás
+        // asomaba más ancho por los lados. El nuevo se ve; el anterior espera escondido mientras le dure su tiempo.
+        visibleToasts={1}
         // sonner pone su --width en línea: se le pasa --aviso-w, que cambia con el ancho. En computadora, la pantalla
         // menos dos menús abiertos (14.5rem cada uno) y 2rem de aire: centrado en la pantalla, nunca tapa el menú.
         // Desde lg es el tope: el aviso mide lo que su texto (max-content) y se centra dentro de ese ancho.
