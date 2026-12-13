@@ -1567,6 +1567,40 @@ test.describe('Las hojas del Inicio', () => {
         await page.getByRole('region', { name: /^Para celebrar hoy/ }).getByRole('button', { name: /^Regina/ }).click();
         await mide('celebrar');
       });
+      test('en celular con «Más grande», el ícono de arriba se va solo si la hoja no cabe', async ({ page, isMobile }) => {
+        test.skip(!isMobile, 'Solo en celular');
+        await page.setViewportSize({ width: 390, height: 844 });
+        // El dibujo (hojas-2026-12-11, arma-hojas.cjs:67-68) quita `.b1-em` solo si la hoja no cabe en su 85 %.
+        const icono = () => hoja(page).locator('[data-icono]');
+        const cierra = async () => {
+          await page.keyboard.press('Escape');
+          await expect(hoja(page)).toHaveCount(0);
+        };
+        await abrir(page, 'Dos clases regresan');
+        await expect(hoja(page).getByRole('button', { name: 'Aceptar la pausa' })).toBeVisible();
+        await expect(icono(), 'con la letra normal cabe y lo lleva').toBeVisible();
+        await cierra();
+        // Cada visita trae la letra normal: se pone «Más grande» con la hoja abierta (también prueba que lo vuelve a medir).
+        const grande = () => page.evaluate(() => void (document.documentElement.dataset.letra = 'mas-grande'));
+        await abrir(page, 'Dos clases regresan');
+        await expect(hoja(page).getByRole('button', { name: 'Aceptar la pausa' })).toBeEnabled();
+        await grande();
+        await expect(icono(), 'la pausa como abre no cabe').toBeHidden();
+        await cierra();
+        await abrir(page, 'Ya no se puede');
+        await expect(hoja(page).getByText('Ese paquete ya usó su pausa.')).toBeVisible();
+        await grande();
+        await expect(icono(), '«Ya no se puede» cabe y lo lleva').toBeVisible();
+        await cierra();
+        await page.getByRole('button', { name: 'Se canceló la clase', exact: true }).click();
+        const renglon = hoja(page).getByText(/^No le llegó el aviso/);
+        await expect(renglon).toBeVisible();
+        await expect(icono(), '«No se ha enterado» no cabe').toBeHidden();
+        // Sin el ícono, el renglón queda entero arriba de los botones (antes, a medias debajo de ellos).
+        const r = (await renglon.boundingBox())!;
+        const b = (await hoja(page).locator('[data-botones]').boundingBox())!;
+        expect(r.y + r.height).toBeLessThanOrEqual(b.y);
+      });
       test('si ya no se puede aceptar, dice por qué y no lo ofrece', async ({ page, isMobile }) => {
         await abrir(page, 'Ya no se puede');
         await expect(hoja(page).getByText('Ese paquete ya usó su pausa.')).toBeVisible();

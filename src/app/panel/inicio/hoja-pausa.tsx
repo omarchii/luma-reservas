@@ -37,7 +37,7 @@ import {
   venceHoy,
 } from './hojas-textos';
 import { NotaDePausa } from './nota-de-pausa';
-import { BotonesSinLeer, LeyendoHoja, esperar, useALaVista, useCelular, useLeerAlAbrir, useUltima } from './piezas-de-hoja';
+import { BotonesSinLeer, LeyendoHoja, QuitaIconoSiNoCabe, SIN_ICONO_SI_NO_CABE, esperar, useALaVista, useCelular, useLeerAlAbrir, useUltima } from './piezas-de-hoja';
 
 export type TarjetaPausa = Extract<Tarjeta, { tipo: 'pausa' }>;
 type Acciones = { leer: typeof pausaAction; contestar: typeof contestarPausaAction };
@@ -75,7 +75,7 @@ export function HojaPausa({ tarjeta, conApellido, ahora, alCerrar, alQuitar, acc
       sinSalida={conEquis}
       // Un nombre de una sola palabra muy larga se parte en lugar de salirse. El título no se aparta de la ✕: va en la
       // esquina, arriba del ícono, y no lo toca (hojas-2026-12-11, def\inicio-clases.cjs:37-39).
-      className="[&_h2]:wrap-anywhere [&>div>div:has(>h2)]:px-0"
+      className={cn('[&_h2]:wrap-anywhere [&>div>div:has(>h2)]:px-0', SIN_ICONO_SI_NO_CABE)}
     >
       {ultima && <ContenidoPausa key={ultima.vez} {...ultima.valor} ahora={ahora} acciones={acciones} alCerrar={alCerrar} alQuitar={() => alQuitar(ultima.valor.t)} alCambiarEquis={setConEquis} />}
     </HojaD33>
@@ -159,6 +159,7 @@ function ContenidoPausa({ t, nombre, ahora, acciones, alCerrar, alQuitar, alCamb
 
   return (
     <div ref={zona} role="group" aria-label={paso === 'no' ? TITULO_NO : tituloPausa(nombre)} tabIndex={-1} className="outline-none">
+      <QuitaIconoSiNoCabe />
       {paso === 'no' ? (
         <>
           {/* En celular, «Si quieres, dile por qué.» baja al pie del campo: es su único renglón de apoyo (bloque 9, js:250 y 255). */}

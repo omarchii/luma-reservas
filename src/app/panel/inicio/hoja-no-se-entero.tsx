@@ -16,7 +16,8 @@ import { diaDeLaClase } from '@/lib/panel/reservar';
 import { ligasDeTelefono } from '@/lib/panel/telefono';
 import { noSeEnteroAction, yaSeEnteroAction } from './actions';
 import { NO_SE_GUARDO_SIN_RED, cabeEnElRenglon, conLoQueCabe, loQuePaso, noSeGuardo, noSupimos } from './hojas-textos';
-import { BotonesSinLeer, LeyendoHoja, esperar, useALaVista, useCelular, useLeerAlAbrir, useUltima } from './piezas-de-hoja';
+import { cn } from '@/lib/utils';
+import { BotonesSinLeer, LeyendoHoja, QuitaIconoSiNoCabe, SIN_ICONO_SI_NO_CABE, esperar, useALaVista, useCelular, useLeerAlAbrir, useUltima } from './piezas-de-hoja';
 import { TelefonoDeHoja } from './telefono-de-hoja';
 
 export type TarjetaNoSeEntero = Extract<Tarjeta, { tipo: 'no_se_entero' }>;
@@ -52,7 +53,7 @@ export function HojaNoSeEntero({ tarjeta, conApellido, ahora, alCerrar, alQuitar
       titulo={ultima?.valor.titulo ?? ''}
       bajoTitulo={alumna && `${alumna.name} ${alumna.lastName}`.trim()}
       botones={null}
-      className="[&_h2]:wrap-anywhere"
+      className={cn('[&_h2]:wrap-anywhere', SIN_ICONO_SI_NO_CABE)}
     >
       {ultima && (
         <ContenidoNoSeEntero key={ultima.vez} t={ultima.valor.t} titulo={ultima.valor.titulo} ahora={ahora} acciones={acciones} alCerrar={alCerrar} alQuitar={() => alQuitar(ultima.valor.t)} />
@@ -112,6 +113,7 @@ function ContenidoNoSeEntero({ t, titulo, ahora, acciones, alCerrar, alQuitar }:
   const conCelular = !!x && telefonoQueSirve(x.alumna.phone);
   return (
     <div ref={zona} role="group" aria-label={titulo} tabIndex={-1} className="outline-none">
+      <QuitaIconoSiNoCabe />
       <CuerpoHojaD33
         boleto={x && <BoletoDeLoQuePaso x={x} ahora={ahora} />}
         apoyo={x ? apoyoDe(conCelular, celular) : undefined}

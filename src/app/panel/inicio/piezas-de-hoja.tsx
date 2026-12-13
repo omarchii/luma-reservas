@@ -8,6 +8,7 @@ import { useLectura } from '@/components/panel/use-lectura';
 import { Button } from '@/components/ui/button';
 import type { ActionResult } from '@/lib/action-result';
 import { NETWORK_ERROR } from '@/lib/messages';
+import { vigilarHoja } from '@/lib/panel/botones-fijos';
 
 /* Lo común de las hojas que se abren desde «Te esperan»: contestar una pausa y «no se ha enterado». */
 
@@ -123,4 +124,41 @@ const oirCelular = (cambio: () => void) => {
  */
 export function useCelular(): boolean {
   return useSyncExternalStore(oirCelular, () => window.matchMedia(CELULAR_MQ).matches, () => true);
+}
+
+/**
+ * En celular, si la hoja no cabe en su 85 %, se va el ícono de arriba; si cabe, se queda (el dibujo, hojas-2026-12-11,
+ * arma-hojas.cjs:67-68: `.b1-em` se quita solo si la hoja no cabe). Pasa con «Más grande»: la pausa como abre o guardando,
+ * «No se ha enterado» y una nota larga en «No se puede esta vez». La hoja lleva `SIN_ICONO_SI_NO_CABE` y esta marca, adentro.
+ */
+export const SIN_ICONO_SI_NO_CABE = 'max-ventana:data-sin-icono:[&_[data-icono]]:hidden';
+export function QuitaIconoSiNoCabe() {
+  const marca = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const zona = marca.current?.closest<HTMLElement>('[data-desplaza]');
+    const hoja = zona?.parentElement;
+    if (!zona || !hoja) return;
+    const mq = window.matchMedia(CELULAR_MQ);
+    const medir = () => {
+      if (!mq.matches) return hoja.removeAttribute('data-sin-icono');
+      const sin = hoja.hasAttribute('data-sin-icono');
+      // El círculo de 56 y sus 12 hasta el título (`Sheet`), con la letra que haya elegido.
+      const lugar = 4.25 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const tope = parseFloat(getComputedStyle(hoja).maxHeight);
+      // Lo que faltaría con el ícono puesto: lo que no se ve de lo que se desplaza, más el ícono si está quitado, menos lo que
+      // a la hoja le queda para crecer hasta su tope.
+      const falta = zona.scrollHeight - zona.clientHeight + (sin ? lugar : 0) - (tope - hoja.offsetHeight);
+      hoja.toggleAttribute('data-sin-icono', falta > 1);
+    };
+    medir();
+    const piezas = [hoja, zona, ...Array.from(zona.children)];
+    const soltar = vigilarHoja(piezas, medir);
+    mq.addEventListener('change', medir);
+    return () => {
+      soltar();
+      mq.removeEventListener('change', medir);
+      hoja.removeAttribute('data-sin-icono');
+    };
+  }, []);
+  return <span ref={marca} hidden />;
 }
