@@ -120,12 +120,13 @@ export function TextosCuerpo({ nombre, lectura, guardando, error, escribenos, al
             key={p.documento}
             aria-labelledby={`texto-${p.documento}`}
             style={{ '--i': i + 1 } as React.CSSProperties}
-            className="a-sube flex flex-col items-start gap-1 rounded-[24px] bg-(--a-card) px-5 pt-5 pb-2.5 text-left shadow-(--a-card-shadow)"
+            className="a-sube flex flex-col items-start gap-1 rounded-[24px] bg-(--a-card) px-5 pt-5 pb-2.5 text-left shadow-(--a-card-shadow) lg:p-6"
           >
             <h2 id={`texto-${p.documento}`} className="font-heading text-[22px] leading-[1.2]">
               {p.titulo}
             </h2>
             <p className="text-[14px] text-(--a-txt2)">{valeDesde(p.desde)}</p>
+            {/* En computadora, 24 por lado: `.pn.pc .d-tj{padding:24px}` (libre-d.css:63) gana a `.a6-tj`. */}
             {/* Lo que solo quitó secciones va sin lista (ESTADO 135; sin dibujo, apartado para Fable). */}
             {p.partes.length > 0 ? (
               <>
@@ -140,7 +141,8 @@ export function TextosCuerpo({ nombre, lectura, guardando, error, escribenos, al
                 </ul>
               </>
             ) : null}
-            <button type="button" onClick={() => alLeer(p.documento)} aria-haspopup="dialog" className={cn(LIGA, 'mt-1.5')}>
+            {/* Con dos tarjetas, cada «Leer el texto completo» dice de cuál es (su título). */}
+            <button type="button" onClick={() => alLeer(p.documento)} aria-haspopup="dialog" aria-describedby={describedBy(n > 1 && `texto-${p.documento}`)} className={cn(LIGA, 'mt-1.5')}>
               <FileText aria-hidden strokeWidth={1.8} />
               <span>Leer el texto completo</span>
             </button>

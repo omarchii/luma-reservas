@@ -35,6 +35,8 @@ describe('Aceptar los textos (textos6)', () => {
     expect(h).toContain('Tus clases reservadas siguen en pie.');
     expect(h).toContain('Escríbenos');
     expect(h).toContain('Ahora no');
+    // Con una sola tarjeta no hace falta decir de cuál es.
+    expect(h).not.toContain('aria-describedby="texto-');
     // El saludo va, escondido en celular (lo esconde la clase; spec 3).
     expect(h).toContain('Hola, Sofía. Antes de seguir, léelo y dinos si estás de acuerdo.');
   });
@@ -44,6 +46,9 @@ describe('Aceptar los textos (textos6)', () => {
     expect(h).toContain('Cambiamos dos de nuestros textos');
     expect(h).toContain('Acepto los dos');
     expect(h.match(/Qué partes cambiaron/g)).toHaveLength(1);
+    // Cada «Leer el texto completo» dice de cuál texto es.
+    expect(h).toContain('aria-describedby="texto-terminos"');
+    expect(h).toContain('aria-describedby="texto-privacidad"');
   });
 
   it('solo Privacidad', () => {
