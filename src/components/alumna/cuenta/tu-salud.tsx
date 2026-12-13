@@ -1,7 +1,7 @@
 'use client';
 
 import { Check, Info } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { saveHealthAction } from '@/app/alumna/_acciones/salud';
 import { AButton } from '@/components/alumna/button';
 import { AButtonError, ASinInternet } from '@/components/alumna/button-error';
@@ -9,7 +9,7 @@ import { ConoceteForm, type ConoceteData } from '@/components/alumna/conocete-fo
 import { ATextLink } from '@/components/alumna/text-link';
 import { ALUMNA_NETWORK_ERROR } from '@/lib/alumna/auth-messages';
 import { SALUD_TEXTOS, type SaludVista } from '@/lib/alumna/mis-datos';
-import { prefersReducedMotion } from '@/lib/breakpoints';
+import { isDesktop, prefersReducedMotion } from '@/lib/breakpoints';
 import { GENERIC_ERROR } from '@/lib/messages';
 import { cn } from '@/lib/utils';
 
@@ -45,6 +45,34 @@ export function TuSaludForm({ salud, enVentana = false, cuerpoClassName, tarjeta
   const pie = useRef<HTMLDivElement>(null);
   // Sube cada vez que tocó «Guardar» y el formulario dijo qué falta (lesión, embarazo o la casilla): sus avisos ya salieron.
   const [faltan, setFaltan] = useState(0);
+
+  // La ventana de computadora llega a su tope (90 % del alto) con la lesión en «Sí», y la casilla con su liga quedaba a
+  // medias bajo el pie fijo. Solo entonces la ventana usa más alto, lo justo para que al abrir se vea entera: sus márgenes
+  // de arriba y abajo bajan (de 40 a unos 31 a 1280 × 800; de 38 a unos 15 a 1024 × 768). Lo que ya cabe no cambia, nada
+  // de adentro se mueve y nunca pasa del alto de la pantalla (opción 1 del usuario, 2026-12-12).
+  useLayoutEffect(() => {
+    const abajoDe = pie.current;
+    const ventana = enVentana ? abajoDe?.closest<HTMLElement>('[role="dialog"]') : null;
+    if (!abajoDe || !ventana) return;
+    const ajustar = () => {
+      ventana.style.maxHeight = '';
+      if (!isDesktop()) return;
+      const texto = ventana.querySelector('#tu-salud-permiso')?.parentElement?.querySelector('label:not([aria-hidden])');
+      if (!texto) return;
+      const renglones = document.createRange();
+      renglones.selectNodeContents(texto);
+      // Como si no hubiera rodado: el pie va pegado abajo y el texto sube con lo que rueda.
+      const fondo = Math.max(...[...renglones.getClientRects()].map((q) => q.bottom)) + ventana.scrollTop;
+      const falta = Math.ceil(fondo - abajoDe.getBoundingClientRect().top);
+      if (falta > 0) ventana.style.maxHeight = `${Math.min(window.innerHeight, ventana.getBoundingClientRect().height + falta)}px`;
+    };
+    ajustar();
+    window.addEventListener('resize', ajustar);
+    return () => {
+      window.removeEventListener('resize', ajustar);
+      ventana.style.maxHeight = '';
+    };
+  }, [enVentana]);
 
   // C1 (comparación del 2f): el error de un campo (sobre todo el de la casilla, el último) puede salir debajo del pie
   // fijo de la ventana. Cada vez que sale uno, se baja hasta que se ve entero sobre el pie, con 16 px de aire; en la

@@ -278,7 +278,13 @@ test('sin la casilla, con el permiso ya dado: el error queda a la vista, sobre e
   // Y arriba no se sale: se ve entero.
   const arriba = esComputadora(page) ? (await tuSalud.boundingBox())!.y : 0;
   expect(e.y).toBeGreaterThanOrEqual(arriba);
-  if (esComputadora(page)) expect((await tuSalud.boundingBox())!.height).toBe(720);
+  // La ventana llegó a su tope: con la lesión en «Sí» la casilla no cabía en 90 % (720) y la ventana usa lo justo de más para
+  // que se vea entera al abrir (opción 1 del usuario, 2026-12-12).
+  if (esComputadora(page)) {
+    const [alto, tope] = await tuSalud.evaluate((v) => [v.getBoundingClientRect().height, parseFloat(getComputedStyle(v).maxHeight)]);
+    expect(alto).toBeCloseTo(tope, 0);
+    expect(alto).toBeGreaterThan(720);
+  }
 });
 
 // Comparación de la tanda 4 de la 4c (parte A, 3): a 1024 × 768 la ventana llega a su tope y, sin contestar nada, el aviso
@@ -371,4 +377,59 @@ test.describe('Tu salud de 768 para arriba, con Sofía', () => {
     await texto.click({ position: { x: 4, y: -8 } });
     await expect(casilla).toBeChecked();
   });
+});
+
+// La Red de las tandas 4 y 5 de la 4c (`2f-salud-con`, `2f-salud-sin-internet`): en la ventana de computadora con la lesión
+// en «Sí» (la más alta), al abrir, la casilla con su liga «Aviso de privacidad» se ve entera, sobre el pie fijo de «Guardar»
+// (su degradado incluido), y no a medias debajo de él. Opción 1 del usuario (2026-12-12): solo si no cabe, la ventana usa
+// más alto y sus márgenes de arriba y abajo bajan lo justo (de 40 a unos 31 a 1280 × 800; de 38 a unos 15 a 1024 × 768); a
+// 1440 × 900 ya cabía y no cambia (su tope sigue en 90 %).
+test('la ventana de Tu salud con la lesión en «Sí»: al abrir, la casilla con su liga se ve entera sobre el pie', async ({ page }) => {
+  test.skip(!esComputadora(page), 'La ventana es de computadora');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await alumnaLista(page, 'salud-casilla-entera');
+  await visit(page, '/cuenta/datos');
+  await page.getByRole('link', { name: 'Actualizar tu salud', exact: true }).click();
+  let tuSalud = page.getByRole('dialog', { name: 'Tu salud' });
+  await tuSalud.getByRole('group', { name: '¿Tienes alguna lesión o molestia?' }).getByRole('button', { name: 'Sí' }).click();
+  await tuSalud.getByLabel('Cuéntanos cuál').fill('Rodilla izquierda, operada en 2024');
+  await tuSalud.getByLabel('Su nombre').fill('Laura Martínez');
+  await tuSalud.getByLabel('Su celular').fill('998 310 2244');
+  await tuSalud.getByText(/Acepto que LÜMA guarde estos datos para cuidarme/).click({ position: { x: 4, y: 4 } });
+  await tuSalud.getByRole('button', { name: 'Guardar' }).click();
+  await expect(page.getByText('Listo: guardamos lo de tu salud.')).toBeVisible();
+  const medidas: string[] = [];
+  const quedan: number[] = [];
+  for (const [width, height] of [[1280, 800], [1024, 768], [1440, 900]]) {
+    await page.setViewportSize({ width, height });
+    await visit(page, '/cuenta/datos');
+    await page.getByRole('link', { name: 'Actualizar tu salud', exact: true }).click();
+    tuSalud = page.getByRole('dialog', { name: 'Tu salud' });
+    await expect(tuSalud).toBeVisible();
+    await expect(tuSalud).toHaveCSS('translate', 'none');
+    await expect.poll(() => tuSalud.evaluate((v) => v.getAnimations({ subtree: true }).every((a) => a.playState !== 'running'))).toBe(true);
+    // Lo de abajo del texto de la casilla (sus renglones, la liga incluida) contra lo de arriba del pie (donde empieza su degradado).
+    const sobra = await tuSalud.evaluate((v) => {
+      const texto = v.querySelector('#tu-salud-permiso')!.parentElement!.querySelector('label:not([aria-hidden])')!;
+      const r = document.createRange();
+      r.selectNodeContents(texto);
+      const abajo = Math.max(...[...r.getClientRects()].map((q) => q.bottom));
+      const pie = v.querySelector('button[type="submit"][form="tu-salud"]')!.parentElement!.getBoundingClientRect().top;
+      const caja = v.getBoundingClientRect();
+      return { abajo, pie, scroll: v.scrollTop, arriba: caja.top, margenAbajo: innerHeight - caja.bottom, tope: getComputedStyle(v).maxHeight, propio: v.style.maxHeight };
+    });
+    medidas.push(`${width}×${height}: texto hasta ${sobra.abajo.toFixed(1)}, pie desde ${sobra.pie.toFixed(1)}, rodada ${sobra.scroll}, márgenes ${sobra.arriba.toFixed(1)} y ${sobra.margenAbajo.toFixed(1)}, tope ${sobra.tope}`);
+    quedan.push(sobra.pie - sobra.abajo);
+    // Al centro y dentro de la pantalla.
+    expect(Math.abs(sobra.arriba - sobra.margenAbajo), medidas.join(' | ')).toBeLessThanOrEqual(1);
+    expect(sobra.arriba, medidas.join(' | ')).toBeGreaterThanOrEqual(0);
+    if (width === 1440) {
+      // Ya cabía: nada cambia, ni su tope (90 % de 900) ni sus márgenes (lo que mida, al centro).
+      expect([sobra.propio, sobra.tope], medidas.join(' | ')).toEqual(['', '810px']);
+    } else {
+      // Lo justo: la casilla queda a 2 px o menos del pie, no más (la ventana no crece de más).
+      expect(sobra.pie - sobra.abajo, medidas.join(' | ')).toBeLessThanOrEqual(2);
+    }
+  }
+  expect(Math.min(...quedan), medidas.join(' | ')).toBeGreaterThanOrEqual(0);
 });
