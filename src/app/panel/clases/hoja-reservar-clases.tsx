@@ -13,7 +13,10 @@ import { useContextoDeClases, type PropsDeHoja } from './contexto';
  * clase.» y el botón que abrió la hoja ya no existe: va al nuevo.
  */
 export function HojaReservarClases({ hoja, open, onOpenChange }: PropsDeHoja<'reservar'>) {
-  const { permisos } = useContextoDeClases();
+  const { permisos, dia, cerrarClase, ir } = useContextoDeClases();
+  // «Ver las clases de este día» (vender y reservar con la clase llena; lo apartado de Alumnas, parte 2): la clase se cierra
+  // como con su ✕ (contrato de A5) y queda el día; si la clase era de otro día, se va a ese día.
+  const verElDia = (d: string) => (d === dia ? cerrarClase() : ir({ dia: d }));
   const conFoco = useRef<HTMLElement | null>(null);
   const boton = () => document.querySelector<HTMLElement>(`[data-vista="clase"][data-clase="${hoja.clase?.id}"] [data-abre="reservar"]`);
   const alCerrar = () => {
@@ -30,5 +33,5 @@ export function HojaReservarClases({ hoja, open, onOpenChange }: PropsDeHoja<'re
     conFoco.current = boton();
     if (document.activeElement === document.body) conFoco.current?.focus({ preventScroll: true });
   });
-  return <HojaReservar open={open} onOpenChange={onOpenChange} finalFocus={alCerrar} dia={hoja.dia} clase={hoja.clase} permisos={permisos} />;
+  return <HojaReservar open={open} onOpenChange={onOpenChange} finalFocus={alCerrar} dia={hoja.dia} clase={hoja.clase} permisos={permisos} verElDia={verElDia} />;
 }

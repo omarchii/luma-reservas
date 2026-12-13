@@ -131,10 +131,13 @@ test('la clase se llena al cobrar: avisa con la ✕ y sin «Regresar»; «Vender
   expect(vendidas).toHaveLength(1);
   expect(vendidas[0]).toContain(`"ventaId":"${ventas[0]}"`);
   expect(vendidas[0]).not.toMatch(/"classId"|"reformerId"|"llegada"/);
-  // «Regresar» vuelve a la clase llena; «Ver las clases de este día», a la lista del día en la hoja de reservar.
+  // «Regresar» vuelve a la clase llena; «Ver las clases de este día» cierra la hoja y deja ese día a la vista en Clases (lo
+  // apartado, parte 2, `vyr-llena`; decidido el 2026-12-12), no la lista del día dentro de la hoja.
   await paga.getByRole('button', { name: 'Regresar' }).click();
+  await page.unroute('**/*');
   await page.getByRole('button', { name: 'Ver las clases de este día' }).click();
-  await expect(page.getByRole('dialog', { name: '¿A qué clase?' })).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`/panel/clases\\?dia=${entradas.muestraReservar.dia}$`));
 });
 
 test('«Regresar» del primer paso vuelve a reservar, sin cerrar la hoja', async ({ page }) => {

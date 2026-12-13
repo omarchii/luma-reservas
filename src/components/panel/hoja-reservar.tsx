@@ -132,6 +132,12 @@ type Comun = {
   /** Con él se decide si salen «Venderle un paquete» y «Es una alumna nueva»; la reserva la vuelve a revisar el servidor. */
   permisos: ReadonlySet<PermissionKey>;
   alTerminar?: () => void;
+  /**
+   * «Ver las clases de este día» de «Vender y reservar» con la clase llena (dibujo de lo apartado de Alumnas, parte 2,
+   * `vyr-llena`; decidido por el usuario el 2026-12-12): la hoja se cierra y quien la abrió deja ese día a la vista en Clases
+   * (Clases cierra la clase; desde la ficha se va a Clases). Sin él, solo se cierra.
+   */
+  verElDia?: (dia: string) => void;
 };
 
 /** Al salir bien. «Cambiarla» (Alumnas) avisa ella con su «Deshacer», que necesita la reserva nueva; si no, el «Listo» de aquí. */
@@ -170,6 +176,7 @@ export function PasosReservar({
   permisos,
   cerrar,
   alTerminar,
+  verElDia,
   entradas = ENTRADAS_ALUMNAS,
 }: Comun & { cerrar: () => void; entradas?: EntradasDeAlumnas }) {
   const [quien, setQuien] = useState<AlumnaElegida | null>(alumna ?? null);
@@ -333,7 +340,17 @@ export function PasosReservar({
   if (aparte === 'vender' && VenderYReservar && quien && cual) {
     return (
       <div ref={zona} tabIndex={-1} className="outline-none">
-        <VenderYReservar alumna={quien} clase={cual} reformerId={lugar} volver={() => setAparte(null)} verClases={() => (setAparte(null), verClases())} cerrar={cerrar} />
+        <VenderYReservar
+          alumna={quien}
+          clase={cual}
+          reformerId={lugar}
+          volver={() => setAparte(null)}
+          verClases={() => {
+            cerrar();
+            verElDia?.(cual.localDate);
+          }}
+          cerrar={cerrar}
+        />
       </div>
     );
   }

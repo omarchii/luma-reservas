@@ -225,8 +225,8 @@ export function VenderYReservar({ alumna, clase: inicial, reformerId, volver, ve
   let cuerpo: ReactNode;
   if (visto === 'llena') {
     // Tarjeta 2 del dibujo (`vyr-llena`): ya no es un paso (sin puntitos ni su renglón). Avisa y ofrece a dónde ir: con la ✕
-    // y sin «Regresar». «Ver las clases de este día» deja la de reservar en la lista del día (la de `PasoLlena`); «Venderle
-    // solo el paquete», a quien puede vender o dar cortesía.
+    // y sin «Regresar». «Ver las clases de este día» cierra la hoja y deja ese día a la vista en Clases (`verElDia` de quien
+    // abrió la hoja; decidido el 2026-12-12); «Venderle solo el paquete», a quien puede vender o dar cortesía.
     encabezado = <CambiaEncabezado icono={ICONO_LLENA} titulo="Esta clase ya está llena" sinCerrar={false} />;
     cuerpo = (
       <CuerpoHojaD33

@@ -27,7 +27,8 @@ import type { AlumnaElegida } from '@/lib/panel/ultimas-alumnas';
 export type CambiarlaProps = { clase: ClaseEquipo; reserva: ReservaEquipo; alumna: AlumnaDeLaClase; volver: () => void; cerrar: () => void };
 /**
  * «Venderle un paquete» dentro de reservar (bloque 6, `vender6`): paquete, lugar y cómo paga; `reformerId` el que ya eligió, si
- * eligió. `verClases`: con la clase llena, «Ver las clases de este día» (deja la de reservar en la lista del día).
+ * eligió. `verClases`: con la clase llena, «Ver las clases de este día»: cierra la hoja y deja ese día a la vista en Clases
+ * (lo apartado de Alumnas, parte 2, `vyr-llena`; 2026-12-12).
  */
 export type VenderYReservarProps = { alumna: AlumnaElegida; clase: ClaseEquipo; reformerId: string | null; volver: () => void; verClases: () => void; cerrar: () => void };
 /** «Es una alumna nueva» dentro de reservar: el alta (sección 7); al crearla, reservar sigue con ella elegida. */

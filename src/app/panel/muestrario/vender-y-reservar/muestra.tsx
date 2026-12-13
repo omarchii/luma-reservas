@@ -1,6 +1,7 @@
 'use client';
 
 import { CalendarPlus } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { AlumnaNueva } from '@/components/panel/alumnas/alumna-nueva';
 import { VenderYReservar } from '@/components/panel/alumnas/vender-y-reservar';
@@ -8,6 +9,7 @@ import { HojaD33 } from '@/components/panel/hoja-d33';
 import { PasosReservar } from '@/components/panel/hoja-reservar';
 import { Button } from '@/components/ui/button';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
+import { hrefClases } from '@/lib/panel/clases/direccion';
 import { ENTRADAS_ALUMNAS } from '@/lib/panel/entradas-alumnas';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 
@@ -17,6 +19,7 @@ export function MuestraVenderYReservar({ dia, clase, permisos, abierta }: { dia:
   const perms = useMemo(() => new Set(permisos as PermissionKey[]), [permisos]);
   const [open, setOpen] = useState(abierta);
   const [vez, setVez] = useState(0);
+  const router = useRouter();
   const abrir = () => {
     setVez((v) => v + 1);
     setOpen(true);
@@ -30,7 +33,7 @@ export function MuestraVenderYReservar({ dia, clase, permisos, abierta }: { dia:
       </Button>
       {/* Como `HojaReservar` (A8), que no recibe `entradas`. */}
       <HojaD33 open={open} onOpenChange={setOpen} icono={<CalendarPlus />} titulo="Reservar por una alumna" botones={null}>
-        <PasosReservar key={vez} dia={dia} clase={clase} permisos={perms} cerrar={() => setOpen(false)} entradas={ENTRADAS} />
+        <PasosReservar key={vez} dia={dia} clase={clase} permisos={perms} cerrar={() => setOpen(false)} entradas={ENTRADAS} verElDia={(d) => router.push(hrefClases({ dia: d }))} />
       </HojaD33>
     </section>
   );

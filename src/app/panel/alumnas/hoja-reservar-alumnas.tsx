@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { HojaReservar } from '@/components/panel/hoja-reservar';
 import { diasParaReservar } from '@/lib/panel/alumnas/ficha';
+import { hrefClases } from '@/lib/panel/clases/direccion';
 import { type PropsDeHoja, useContextoDeAlumnas } from './contexto';
 
 /**
@@ -28,6 +29,8 @@ export function HojaReservarAlumnas({ open, onOpenChange }: PropsDeHoja<'reserva
       deLaFicha={{ reservadas: ficha.clases.proximas.filter((c) => c.status === 'reservada') }}
       permisos={permisos}
       alTerminar={() => router.refresh()}
+      // «Ver las clases de este día» (vender y reservar con la clase llena; lo apartado de Alumnas, parte 2): ese día en Clases.
+      verElDia={(d) => router.push(hrefClases({ dia: d }))}
     />
   );
 }
