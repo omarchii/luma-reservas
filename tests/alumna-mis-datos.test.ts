@@ -4,9 +4,9 @@ import { DATOS, SALUD_TEXTOS, correoListo, fechaDePartes, mensajeBorrarCuenta, m
 
 describe('la revisión del correo, la misma de Entrar', () => {
   it('pide algo antes y después de la arroba y un punto', () => {
-    expect(correoCompleto('sofi.mtz@outlook.com')).toBe(true);
+    expect(correoCompleto('sofi.mtz@prueba.mx')).toBe(true);
     expect(correoCompleto('sofi.mtz@outlook')).toBe(false);
-    expect(correoCompleto('sofi mtz@outlook.com')).toBe(false);
+    expect(correoCompleto('sofi mtz@prueba.mx')).toBe(false);
     expect(correoCompleto('')).toBe(false);
     expect(CORREO_INCOMPLETO).toBe('A ese correo le falta algo. ¿Lo revisas?');
   });
@@ -17,7 +17,7 @@ describe('Mis datos: los textos del dibujo', () => {
     expect(DATOS.nombre).toEqual({ etiqueta: 'Nombre y apellido', titulo: 'Tu nombre', listo: 'Listo: cambiamos tu nombre.' });
     expect(DATOS.cel.listo).toBe('Listo: cambiamos tu celular.');
     expect(DATOS.cumple.listo).toBe('Listo: cambiamos tu cumpleaños.');
-    expect(correoListo('sofi.mtz@outlook.com')).toBe('Listo. Desde ahora entras con sofi.mtz@outlook.com.');
+    expect(correoListo('sofi.mtz@prueba.mx')).toBe('Listo. Desde ahora entras con sofi.mtz@prueba.mx.');
   });
 
   it('los mensajes de WhatsApp van con su nombre completo', () => {

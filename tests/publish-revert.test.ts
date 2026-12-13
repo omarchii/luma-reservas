@@ -59,23 +59,23 @@ const idOf = async (name: string) => (await db.select().from(teamMember).where(e
 describe('regresar y deshacer', () => {
   it('un dato del estudio vuelve a lo publicado y Deshacer lo devuelve', async () => {
     const duena = await makeMember(db);
-    await telefono(duena, '+52 998 407 8310');
+    await telefono(duena, '+52 998 111 8310');
     const c = await one('estudio:contacto.telefono');
     const r = await revertChange(db, duena, storage, c.id, c.fingerprint);
     expect(r.message).toBe('El teléfono quedó como está en tu página.');
     expect((await getSetting(db, 'contacto'))!.value.telefono).toBe('+52 998 407 8307');
     expect(await changes()).toEqual([]);
     await applyUndo(db, duena, storage, r.undo);
-    expect((await getSetting(db, 'contacto'))!.value.telefono).toBe('+52 998 407 8310');
+    expect((await getSetting(db, 'contacto'))!.value.telefono).toBe('+52 998 111 8310');
   });
 
   it('si lo que vio ya cambió, no toca nada', async () => {
     const duena = await makeMember(db);
-    await telefono(duena, '+52 998 407 8310');
+    await telefono(duena, '+52 998 111 8310');
     const c = await one('estudio:contacto.telefono');
-    await telefono(duena, '+52 998 407 8311');
+    await telefono(duena, '+52 998 111 8311');
     await expect(revertChange(db, duena, storage, c.id, c.fingerprint)).rejects.toBeInstanceOf(ConflictError);
-    expect((await getSetting(db, 'contacto'))!.value.telefono).toBe('+52 998 407 8311');
+    expect((await getSetting(db, 'contacto'))!.value.telefono).toBe('+52 998 111 8311');
   });
 
   it('la foto y la bio de una persona son independientes', async () => {
@@ -183,7 +183,7 @@ describe('regresar y deshacer', () => {
   it('pide el permiso de esa parte además del de publicar', async () => {
     const duena = await makeMember(db);
     const soloPublica = await makeMember(db, { permissions: ['web.publicar'] });
-    await telefono(duena, '+52 998 407 8310');
+    await telefono(duena, '+52 998 111 8310');
     const c = await one('estudio:contacto.telefono');
     await expect(revertChange(db, soloPublica, storage, c.id, c.fingerprint)).rejects.toThrow('No tienes permiso');
     await expect(applyUndo(db, soloPublica, storage, { kind: 'setting', key: 'contacto', field: 'telefono', value: 'x', expect: 'y' })).rejects.toThrow('No tienes permiso');
@@ -200,29 +200,29 @@ describe('regresar y deshacer', () => {
   it('si otra persona guarda entre la revisión y la escritura, no se pisa', async () => {
     const duena = await makeMember(db);
     const otra = await makeMember(db);
-    await telefono(duena, '+52 998 407 8310');
+    await telefono(duena, '+52 998 111 8310');
     const c = await one('estudio:contacto.telefono');
     // El guardado de la otra persona va dentro de la misma transacción (PGlite no tiene dos conexiones), así
     // que se deshace junto con el regreso; lo que importa es que Regresar ve el valor nuevo y no lo pisa.
     let seen = '';
     hook.beforeRead = async (d) => {
-      await telefono(otra, '+52 998 407 8311', d);
+      await telefono(otra, '+52 998 111 8311', d);
       seen = (await getSetting(d, 'contacto'))!.value.telefono;
     };
     await expect(revertChange(db, duena, storage, c.id, c.fingerprint)).rejects.toThrow(CHANGE_GONE);
-    expect(seen).toBe('+52 998 407 8311');
-    expect((await getSetting(db, 'contacto'))!.value.telefono).toBe('+52 998 407 8310');
+    expect(seen).toBe('+52 998 111 8311');
+    expect((await getSetting(db, 'contacto'))!.value.telefono).toBe('+52 998 111 8310');
   });
 
   it('Deshacer no pisa lo que otra persona guardó después de regresar', async () => {
     const duena = await makeMember(db);
     const otra = await makeMember(db);
-    await telefono(duena, '+52 998 407 8310');
+    await telefono(duena, '+52 998 111 8310');
     const c = await one('estudio:contacto.telefono');
     const r = await revertChange(db, duena, storage, c.id, c.fingerprint);
-    await telefono(otra, '+52 998 407 8399');
+    await telefono(otra, '+52 998 111 8399');
     await expect(applyUndo(db, duena, storage, r.undo)).rejects.toThrow(CHANGE_GONE);
-    expect((await getSetting(db, 'contacto'))!.value.telefono).toBe('+52 998 407 8399');
+    expect((await getSetting(db, 'contacto'))!.value.telefono).toBe('+52 998 111 8399');
   });
 
   it('Deshacer del orden no pisa un orden nuevo de otra persona', async () => {
@@ -254,7 +254,7 @@ describe('regresar y deshacer', () => {
 
   it('regresar queda en la bitácora', async () => {
     const duena = await makeMember(db);
-    await telefono(duena, '+52 998 407 8310');
+    await telefono(duena, '+52 998 111 8310');
     const c = await one('estudio:contacto.telefono');
     await revertChange(db, duena, storage, c.id, c.fingerprint);
     const rows = await db.select().from(auditLog).where(eq(auditLog.action, 'publicar.regresar'));
@@ -265,16 +265,16 @@ describe('regresar y deshacer', () => {
 
   it('mientras se publica, regresar y Deshacer esperan', async () => {
     const duena = await makeMember(db);
-    await telefono(duena, '+52 998 407 8310');
+    await telefono(duena, '+52 998 111 8310');
     const c = await one('estudio:contacto.telefono');
     const r = await revertChange(db, duena, storage, c.id, c.fingerprint);
-    await telefono(duena, '+52 998 407 8311');
+    await telefono(duena, '+52 998 111 8311');
     const c2 = await one('estudio:contacto.telefono');
     const done = (await lastDone(db))!;
     await db.insert(publication).values({ status: 'publicando', snapshot: done.snapshot, requestedBy: duena.id });
     await expect(revertChange(db, duena, storage, c2.id, c2.fingerprint)).rejects.toThrow(WAIT_PUBLISHING);
     await expect(applyUndo(db, duena, storage, r.undo)).rejects.toThrow(WAIT_PUBLISHING);
-    expect((await getSetting(db, 'contacto'))!.value.telefono).toBe('+52 998 407 8311');
+    expect((await getSetting(db, 'contacto'))!.value.telefono).toBe('+52 998 111 8311');
   });
 
   it('si la copia publicada no tiene ese dato, no se puede regresar', async () => {
@@ -292,7 +292,7 @@ describe('regresar y deshacer', () => {
 describe('regresar y deshacer: atómicos y con versión', () => {
   it('regresar deja una sola entrada en la bitácora, con su campo', async () => {
     const duena = await makeMember(db);
-    await telefono(duena, '+52 998 407 8310');
+    await telefono(duena, '+52 998 111 8310');
     const c = await one('estudio:contacto.telefono');
     const before = (await db.select().from(auditLog)).length;
     await revertChange(db, duena, storage, c.id, c.fingerprint);
@@ -304,7 +304,7 @@ describe('regresar y deshacer: atómicos y con versión', () => {
 
   it('si falla algo después de escribir, regresar no deja nada a medias', async () => {
     const duena = await makeMember(db);
-    await telefono(duena, '+52 998 407 8310');
+    await telefono(duena, '+52 998 111 8310');
     const c = await one('estudio:contacto.telefono');
     const before = (await db.select().from(auditLog)).length;
     const spy = vi.spyOn(auditModule, 'logAudit').mockRejectedValueOnce(new Error('x'));
@@ -313,13 +313,13 @@ describe('regresar y deshacer: atómicos y con versión', () => {
     } finally {
       spy.mockRestore();
     }
-    expect((await getSetting(db, 'contacto'))!.value.telefono).toBe('+52 998 407 8310');
+    expect((await getSetting(db, 'contacto'))!.value.telefono).toBe('+52 998 111 8310');
     expect((await db.select().from(auditLog)).length).toBe(before);
   });
 
   it('Deshacer deja su propia entrada, con su campo', async () => {
     const duena = await makeMember(db);
-    await telefono(duena, '+52 998 407 8310');
+    await telefono(duena, '+52 998 111 8310');
     const c = await one('estudio:contacto.telefono');
     const { undo } = await revertChange(db, duena, storage, c.id, c.fingerprint);
     await applyUndo(db, duena, storage, undo);

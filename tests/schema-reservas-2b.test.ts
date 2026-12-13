@@ -48,10 +48,10 @@ describe('migración 0017', () => {
     const when = new Date('2026-11-25T15:00:00Z');
     await db
       .update(student)
-      .set({ name: 'Sofía', lastName: 'Martínez', phone: '+52 998 214 5530', birthDate: '1995-03-14', termsAcceptedAt: when, termsVersion: '2026-11', memberSince: '2026-11-25' })
+      .set({ name: 'Sofía', lastName: 'Martínez', phone: '+52 998 111 5530', birthDate: '1995-03-14', termsAcceptedAt: when, termsVersion: '2026-11', memberSince: '2026-11-25' })
       .where(eq(student.id, id));
     const [s] = await db.select().from(student).where(eq(student.id, id));
-    expect(s).toMatchObject({ name: 'Sofía', lastName: 'Martínez', phone: '+52 998 214 5530', birthDate: '1995-03-14', termsVersion: '2026-11', memberSince: '2026-11-25' });
+    expect(s).toMatchObject({ name: 'Sofía', lastName: 'Martínez', phone: '+52 998 111 5530', birthDate: '1995-03-14', termsVersion: '2026-11', memberSince: '2026-11-25' });
     expect(s.termsAcceptedAt?.toISOString()).toBe(when.toISOString());
   });
 

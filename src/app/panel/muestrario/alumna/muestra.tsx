@@ -16,9 +16,9 @@ const DE_PRUEBA: EntradasDeAlumnas = { ...ENTRADAS_ALUMNAS, suFicha: () => '/pan
 const COMPLETA: AlumnaDeLaClase = {
   reserva: { id: 'b1', status: 'reservada', reformer: { number: 3, label: '' } },
   alumna: { id: 's1', name: 'Ivonne', lastName: 'Cruz', image: null },
-  telefono: '+52 998 214 5530',
+  telefono: '+52 998 111 5530',
   paquete: { name: 'Paquete de 8 clases', classes: 8, quedan: 6, expiresOn: '2026-12-20', vencido: false },
-  salud: { lesion: 'Rodilla izquierda, sin peso en esa pierna cuando esté de pie', embarazo: true, emergencia: { nombre: 'María Fernanda Villavicencio', telefono: '+52 998 300 1166' } },
+  salud: { lesion: 'Rodilla izquierda, sin peso en esa pierna cuando esté de pie', embarazo: true, emergencia: { nombre: 'María Fernanda Villavicencio', telefono: '+52 998 111 1166' } },
   notaAlumna: null,
   puede: { cancelar: 'a_tiempo', regresar: false, ficha: true },
 };

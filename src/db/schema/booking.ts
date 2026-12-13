@@ -19,7 +19,7 @@ export const student = pgTable(
     email: text('email').notNull().unique(),
     emailVerified: boolean('email_verified').notNull().default(false),
     image: text('image'),
-    /** Con lada de país: "+52 998 214 5530". */
+    /** Con lada de país: "+52 998 111 5530". */
     phone: text('phone'),
     birthDate: date('birth_date'),
     /** Cuándo aceptó Términos y Privacidad y qué versión. Sin esto (y sin sus datos) no puede reservar. */

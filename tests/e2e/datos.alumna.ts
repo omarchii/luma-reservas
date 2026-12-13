@@ -13,7 +13,7 @@ test.describe('Mis datos, con Sofía', () => {
     // Sus datos, en su tarjeta (el menú de un lado también lleva su nombre).
     const tusDatos = page.getByRole('region', { name: 'Tus datos' });
     await expect(tusDatos.getByText('Sofía Martínez', { exact: true })).toBeVisible();
-    await expect(tusDatos.getByText('998 214 5530', { exact: true })).toBeVisible();
+    await expect(tusDatos.getByText('998 111 5530', { exact: true })).toBeVisible();
     await expect(tusDatos.getByText('14 de marzo')).toBeVisible();
     await expect(tusDatos.getByText('sofia@prueba.mx')).toBeVisible();
     await expect(page.getByText(/Nos diste tu permiso el|Aún no nos cuentas cómo llegas/)).toBeVisible();
@@ -67,7 +67,7 @@ test('Mis datos con una alumna propia: sus datos, su correo y cerrar en todos mi
   await test.step('el celular: sin internet, el aviso a 16 px de «Guardar» y de «Cancelar»', async () => {
     await page.getByRole('button', { name: 'Cambiar celular' }).click();
     const hoja = page.getByRole('dialog', { name: 'Tu celular' });
-    await hoja.getByLabel('Celular', { exact: true }).fill('9983102244');
+    await hoja.getByLabel('Celular', { exact: true }).fill('9981122244');
     await context.setOffline(true);
     await hoja.getByRole('button', { name: 'Guardar' }).click();
     const error = hoja.locator('#dato-falla');
@@ -82,7 +82,7 @@ test('Mis datos con una alumna propia: sus datos, su correo y cerrar en todos mi
     await context.setOffline(false);
     await hoja.getByRole('button', { name: 'Guardar' }).click();
     await expect(page.getByText('Listo: cambiamos tu celular.')).toBeVisible();
-    await expect(tusDatos.getByText('998 310 2244', { exact: true })).toBeVisible();
+    await expect(tusDatos.getByText('998 112 2244', { exact: true })).toBeVisible();
   });
 
   await test.step('el cumpleaños, en sus tres campos', async () => {

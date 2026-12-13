@@ -50,7 +50,7 @@ const entra = async (real: { id: string }, viewed?: { id: string }) => {
 describe('acciones de Alumnas', () => {
   it('alta: el doble envío devuelve la misma; el correo repetido llega con su campo y su código; la ficha se busca por correo', async () => {
     await entra(await makeMember(db, { role: 'recepcion' }));
-    const datos = { name: 'Lucía', lastName: 'Gómez', phone: '9982145530', email: 'lucia@correo.mx' };
+    const datos = { name: 'Lucía', lastName: 'Gómez', phone: '9981115530', email: 'lucia@correo.mx' };
     const altaId = crypto.randomUUID();
     const r = await A.darDeAltaAction({ altaId, datos });
     expect(r.ok).toBe(true);
@@ -136,7 +136,7 @@ describe('acciones de Alumnas', () => {
     expect(await A.venderPaqueteAction({ studentId: ana, ventaId: 'x', typeKey: '12', pago: efectivo(210000) })).toEqual(BAD);
     // El carácter nulo en el paquete no llega a la base (saldría «Algo salió mal»), ni al vender ni en el alta ni en la llegada.
     expect(await A.venderPaqueteAction({ studentId: ana, ventaId: crypto.randomUUID(), typeKey: '1\u00002', pago: efectivo(210000) })).toEqual(BAD);
-    const datos = { name: 'Lucía', lastName: 'Gómez', phone: '9982145530', email: 'lucia@correo.mx' };
+    const datos = { name: 'Lucía', lastName: 'Gómez', phone: '9981115530', email: 'lucia@correo.mx' };
     expect(
       await A.darDeAltaAction({ altaId: crypto.randomUUID(), datos, paquete: { ventaId: crypto.randomUUID(), typeKey: '\u0000', pago: efectivo(210000) } }),
     ).toEqual(BAD);

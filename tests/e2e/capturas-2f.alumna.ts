@@ -160,7 +160,7 @@ test('Tu salud de una alumna nueva: sin llenar, falta la casilla, sin internet, 
   await tuSalud.getByLabel('Cuéntanos cuál').fill('Rodilla izquierda, operada en 2024');
   await tuSalud.getByRole('group', { name: '¿Estás embarazada?' }).getByRole('button', { name: 'No' }).click();
   await tuSalud.getByLabel('Su nombre').fill('Laura Martínez');
-  await tuSalud.getByLabel('Su celular').fill('998 310 2244');
+  await tuSalud.getByLabel('Su celular').fill('998 112 2244');
   await tuSalud.getByRole('button', { name: 'Guardar' }).click();
   await expect(tuSalud.getByText('Para guardar falta tu permiso. Márcalo y listo.')).toBeVisible();
   await foto(page, 'salud-falta', !compu);

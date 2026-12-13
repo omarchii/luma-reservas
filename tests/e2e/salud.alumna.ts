@@ -29,8 +29,8 @@ test('Tu salud: llenarla, guardarla con su permiso y borrarla', async ({ page, c
   await lesion.getByRole('button', { name: 'Sí' }).click();
   await tuSalud.getByLabel('Cuéntanos cuál').fill('Rodilla derecha');
   await tuSalud.getByLabel('Su nombre').fill('Laura Martínez');
-  // Se escribe sin lada, como en Mis datos: al guardar queda el número completo («+52 998 310 2244»).
-  await tuSalud.getByLabel('Su celular').fill('998 310 2244');
+  // Se escribe sin lada, como en Mis datos: al guardar queda el número completo («+52 998 112 2244»).
+  await tuSalud.getByLabel('Su celular').fill('998 112 2244');
 
   await test.step('sin la casilla no se guarda: el aviso a 16 px de la casilla', async () => {
     await tuSalud.getByRole('button', { name: 'Guardar' }).click();
@@ -75,7 +75,7 @@ test('Tu salud: llenarla, guardarla con su permiso y borrarla', async ({ page, c
     await expect(lesion.getByRole('button', { name: 'Sí' })).toHaveAttribute('aria-pressed', 'true');
     await expect(tuSalud.getByLabel('Cuéntanos cuál')).toHaveValue('Rodilla derecha');
     // El celular de México, sin la lada (como en Mis datos): a 390 px con «+52» no cabía.
-    await expect(tuSalud.getByLabel('Su celular')).toHaveValue('998 310 2244');
+    await expect(tuSalud.getByLabel('Su celular')).toHaveValue('998 112 2244');
   });
 
   await test.step('borrar pregunta antes; «No, dejarlos» no toca nada', async () => {

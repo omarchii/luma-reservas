@@ -219,7 +219,7 @@ export async function cuentaNueva(page: Page, nombre: string, entrar = '/entrar'
 export async function llenarDatos(hoja: Locator) {
   await hoja.getByLabel('Nombre', { exact: true }).fill('Renata');
   await hoja.getByLabel('Apellido').fill('Solís');
-  await hoja.getByLabel('Celular', { exact: true }).fill('9982145530');
+  await hoja.getByLabel('Celular', { exact: true }).fill('9981115530');
   await hoja.getByLabel('Día').fill('14');
   await hoja.getByLabel('Mes').selectOption('03');
   await hoja.getByLabel('Año').fill('1995');

@@ -42,7 +42,7 @@ const HOY = '2026-11-25';
 const YA_EMPEZO = at(HOY, '08:10');
 /** 12 clases en efectivo, con un `ventaId` nuevo cada vez. */
 const doce = () => ({ ventaId: randomUUID(), typeKey: '12', pago: { cortesia: false as const, precioVisto: 210000, pagos: [{ method: 'efectivo' as const, amountCents: 210000 }] } });
-const LUCIA = datosSchema.parse({ name: 'Lucía', lastName: 'Gómez', phone: '9982145530', email: 'lucia@correo.mx' });
+const LUCIA = datosSchema.parse({ name: 'Lucía', lastName: 'Gómez', phone: '9981115530', email: 'lucia@correo.mx' });
 beforeEach(async () => {
   db = await createTestDb();
   studio = await makeStudio(db);

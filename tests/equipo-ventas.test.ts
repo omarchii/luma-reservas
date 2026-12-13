@@ -189,7 +189,7 @@ describe('vender un paquete', () => {
 describe('alumna nueva con paquete', () => {
   it('alta y venta juntas; si la venta falla, tampoco queda la alumna; el doble envío no crea otra', async () => {
     const recepcion = await makeEquipo(db, 'recepcion');
-    const datos = datosSchema.parse({ name: 'Lucía', lastName: 'Gómez', phone: '9982145530', email: 'lucia@correo.mx' });
+    const datos = datosSchema.parse({ name: 'Lucía', lastName: 'Gómez', phone: '9981115530', email: 'lucia@correo.mx' });
     await expect(darDeAltaConPaquete(db, recepcion, { datos, paquete: { ventaId: randomUUID(), typeKey: '12', pago: en('efectivo', 1) } }, NOW)).rejects.toThrow(PRECIO_CAMBIO);
     expect(await db.select().from(student).where(eq(student.email, 'lucia@correo.mx'))).toEqual([]);
     const paquete = { ventaId: randomUUID(), typeKey: '12', pago: en('efectivo', 210000) };
@@ -200,7 +200,7 @@ describe('alumna nueva con paquete', () => {
     expect(await db.select().from(student).where(eq(student.email, 'lucia@correo.mx'))).toHaveLength(1);
     expect(await db.select().from(packageSale)).toHaveLength(1);
     // El mismo `ventaId` con otro correo u otro paquete no devuelve la venta de Lucía.
-    const otra = datosSchema.parse({ name: 'Marta', lastName: 'Ruiz', phone: '9982145539', email: 'marta@correo.mx' });
+    const otra = datosSchema.parse({ name: 'Marta', lastName: 'Ruiz', phone: '9981115539', email: 'marta@correo.mx' });
     await expect(darDeAltaConPaquete(db, recepcion, { datos: otra, paquete }, NOW)).rejects.toThrow(VENTA_REPETIDA);
     await expect(darDeAltaConPaquete(db, recepcion, { datos, paquete: { ...paquete, typeKey: '3', pago: en('efectivo', 60000) } }, NOW)).rejects.toThrow(VENTA_REPETIDA);
     expect(await db.select().from(student).where(eq(student.email, 'marta@correo.mx'))).toEqual([]);
@@ -208,7 +208,7 @@ describe('alumna nueva con paquete', () => {
   });
   it('sin «Vender un paquete» (o «Cortesía») no devuelve la venta ya hecha aunque el envío sea el mismo', async () => {
     const recepcion = await makeEquipo(db, 'recepcion');
-    const datos = datosSchema.parse({ name: 'Lucía', lastName: 'Gómez', phone: '9982145530', email: 'lucia@correo.mx' });
+    const datos = datosSchema.parse({ name: 'Lucía', lastName: 'Gómez', phone: '9981115530', email: 'lucia@correo.mx' });
     const paquete = { ventaId: randomUUID(), typeKey: '12', pago: en('efectivo', 210000) };
     await darDeAltaConPaquete(db, recepcion, { datos, paquete }, NOW);
     const soloAlta = await makeEquipo(db, 'recepcion', { permissions: ['alumnas.ver', 'alumnas.alta'] });

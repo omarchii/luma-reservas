@@ -30,7 +30,7 @@ import {
 
 const ficha = (o: Record<string, unknown> = {}) =>
   ({
-    alumna: { id: 'a1', name: 'Sofía', lastName: 'Herrera', email: 'sofia@prueba.mx', phone: '+52 998 214 5530', birthDate: '1995-05-03', memberSince: '2024-03-15', image: null },
+    alumna: { id: 'a1', name: 'Sofía', lastName: 'Herrera', email: 'sofia@prueba.mx', phone: '+52 998 111 5530', birthDate: '1995-05-03', memberSince: '2024-03-15', image: null },
     salud: null,
     nota: null,
     puede: { reservar: true, vender: true, cortesia: true, ajustar: true, devolver: true, devolverVencido: true, nota: true, datos: true },
@@ -98,11 +98,11 @@ describe('lo puro de las secciones de la ficha', () => {
 
   it('corregir sus datos manda solo lo que cambió', () => {
     const antes = datosDeLaFicha(ficha().alumna);
-    expect(antes).toEqual({ name: 'Sofía', lastName: 'Herrera', phone: '+52 998 214 5530', email: 'sofia@prueba.mx' });
+    expect(antes).toEqual({ name: 'Sofía', lastName: 'Herrera', phone: '+52 998 111 5530', email: 'sofia@prueba.mx' });
     expect(cambiosDeDatos(antes, { ...antes })).toEqual({});
-    expect(cambiosDeDatos(antes, { ...antes, name: ' Sofía ', email: 'SOFIA@prueba.mx', phone: '+52 9982145530' })).toEqual({});
+    expect(cambiosDeDatos(antes, { ...antes, name: ' Sofía ', email: 'SOFIA@prueba.mx', phone: '+52 9981115530' })).toEqual({});
     expect(cambiosDeDatos(antes, { ...antes, lastName: 'Herrera Paz' })).toEqual({ lastName: 'Herrera Paz' });
-    expect(cambiosDeDatos(antes, { ...antes, phone: '+52 998 214 5531', email: 'sofi@prueba.mx' })).toEqual({ phone: '+52 998 214 5531', email: 'sofi@prueba.mx' });
+    expect(cambiosDeDatos(antes, { ...antes, phone: '+52 998 111 5531', email: 'sofi@prueba.mx' })).toEqual({ phone: '+52 998 111 5531', email: 'sofi@prueba.mx' });
     expect(cambiosDeDatos(antes, { ...antes, phone: '' })).toEqual({ phone: '' });
     expect(datosDeLaFicha(ficha({ alumna: { ...ficha().alumna, phone: null } }).alumna).phone).toBe('');
     expect(campoDelError('email')).toBe('email');
@@ -219,9 +219,9 @@ describe('La nota del equipo', () => {
 describe('Sus datos', () => {
   it('celular con llamar y WhatsApp, correo y cumpleaños (sin «Alumna desde»); sin salud si no llega', () => {
     const html = renderToStaticMarkup(<CuerpoDatos ficha={ficha()} alCorregir={() => {}} />);
-    expect(html).toContain('998 214 5530');
-    expect(html).toContain('href="tel:+529982145530"');
-    expect(html).toContain('href="https://wa.me/529982145530"');
+    expect(html).toContain('998 111 5530');
+    expect(html).toContain('href="tel:+529981115530"');
+    expect(html).toContain('href="https://wa.me/529981115530"');
     expect(html).toContain('aria-label="Llamarle a Sofía"');
     expect(html).toContain('aria-label="Escribirle a Sofía por WhatsApp"');
     expect(html).toContain('sofia@prueba.mx');

@@ -182,12 +182,12 @@ describe('la búsqueda', () => {
   });
 
   it('su correo y su teléfono, solo a quien tiene «Ver las alumnas»; buscar por ellos la encuentra igual (el usuario, 2026-12-09)', async () => {
-    await db.update(student).set({ email: 'ana.luz@correo.mx', phone: '+52 998 214 5530' }).where(eq(student.id, ana));
+    await db.update(student).set({ email: 'ana.luz@correo.mx', phone: '+52 998 111 5530' }).where(eq(student.id, ana));
     const soloReserva = await makeEquipo(db, 'recepcion', { permissions: ['reservas.alumnas'] });
     const veAlumnas = await makeEquipo(db, 'recepcion', { permissions: ['reservas.alumnas', 'alumnas.ver'] });
-    for (const q of ['ana', 'perez', 'luz@correo', '998 214 5530', '2145530']) {
+    for (const q of ['ana', 'perez', 'luz@correo', '998 111 5530', '1115530']) {
       expect(await buscarAlumnas(db, soloReserva, q), q).toEqual([{ id: ana, name: 'Ana', lastName: 'Pérez', email: null, phone: null }]);
-      expect(await buscarAlumnas(db, veAlumnas, q), q).toEqual([{ id: ana, name: 'Ana', lastName: 'Pérez', email: 'ana.luz@correo.mx', phone: '+52 998 214 5530' }]);
+      expect(await buscarAlumnas(db, veAlumnas, q), q).toEqual([{ id: ana, name: 'Ana', lastName: 'Pérez', email: 'ana.luz@correo.mx', phone: '+52 998 111 5530' }]);
     }
   });
 });

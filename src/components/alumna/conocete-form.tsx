@@ -46,7 +46,7 @@ export function ConoceteForm({ formId, initial, error, consentText, onSubmit, cl
   const [pregnant, setPregnant] = useState<boolean | null>(start.pregnant);
   const [emergencyName, setEmergencyName] = useState(initial?.emergencyName ?? '');
   // Como en Mis datos: el de México sin la lada (con «+52» no cabía a 390 px); el de otro país, con la suya. Al guardar,
-  // el servidor lo vuelve a escribir completo («+52 998 310 2244»).
+  // el servidor lo vuelve a escribir completo («+52 998 112 2244»).
   const [emergencyPhone, setEmergencyPhone] = useState(initial?.emergencyPhone ? displayPhone(initial.emergencyPhone) : '');
   // El permiso empieza siempre sin marcar, también al actualizar: cada vez que guarda, lo confirma.
   const [consent, setConsent] = useState(false);

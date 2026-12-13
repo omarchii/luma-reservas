@@ -338,16 +338,16 @@ describe('la cabecera, la salud y los días para reservar', () => {
     // Sin contestar (o con su permiso retirado): «Algo que cuidar» no sale; a quién llamar, sí.
     expect(renglonesDeSalud({ ...nada, contesto: false })).toEqual([]);
     // El teléfono, como se guarda («+52 …»), sale como lo enseña la app (`displayPhone`: los de México sin la lada).
-    expect(renglonesDeSalud({ ...nada, contesto: false, emergencia: { nombre: 'Iván', telefono: '+52 998 300 1166' } })).toEqual([{ etiqueta: 'Si pasa algo, llamar a', valor: 'Iván · 998 300 1166' }]);
+    expect(renglonesDeSalud({ ...nada, contesto: false, emergencia: { nombre: 'Iván', telefono: '+52 998 111 1166' } })).toEqual([{ etiqueta: 'Si pasa algo, llamar a', valor: 'Iván · 998 111 1166' }]);
     // `saludDe` manda el contacto con el nombre **o** el teléfono (`dia.ts:187`); el que falta llega vacío: sin «·» de más.
-    expect(renglonesDeSalud({ ...nada, contesto: false, emergencia: { nombre: '', telefono: '+52 998 300 1166' } })).toEqual([{ etiqueta: 'Si pasa algo, llamar a', valor: '998 300 1166' }]);
+    expect(renglonesDeSalud({ ...nada, contesto: false, emergencia: { nombre: '', telefono: '+52 998 111 1166' } })).toEqual([{ etiqueta: 'Si pasa algo, llamar a', valor: '998 111 1166' }]);
     expect(renglonesDeSalud({ ...nada, contesto: false, emergencia: { nombre: 'Iván', telefono: '' } })).toEqual([{ etiqueta: 'Si pasa algo, llamar a', valor: 'Iván' }]);
     // Contestó una sola de las dos preguntas (`contesto: false`): lo que sí dijo que hay que cuidar se enseña siempre.
     expect(renglonesDeSalud({ ...nada, lesion: 'Rodilla derecha', contesto: false })).toEqual([{ etiqueta: 'Algo que cuidar', valor: 'Rodilla derecha' }]);
     expect(renglonesDeSalud({ ...nada, embarazo: true, contesto: false })).toEqual([{ etiqueta: 'Algo que cuidar', valor: 'Embarazo' }]);
-    expect(renglonesDeSalud({ lesion: 'Rodilla derecha', embarazo: true, emergencia: { nombre: 'Carmen Ruiz', telefono: '+52 998 220 4410' }, contesto: true })).toEqual([
+    expect(renglonesDeSalud({ lesion: 'Rodilla derecha', embarazo: true, emergencia: { nombre: 'Carmen Ruiz', telefono: '+52 998 111 4410' }, contesto: true })).toEqual([
       { etiqueta: 'Algo que cuidar', valor: 'Rodilla derecha · Embarazo' },
-      { etiqueta: 'Si pasa algo, llamar a', valor: 'Carmen Ruiz · 998 220 4410' },
+      { etiqueta: 'Si pasa algo, llamar a', valor: 'Carmen Ruiz · 998 111 4410' },
     ]);
   });
   it('los días que ve la alumna: de hoy a hoy + `abreDias` y los que el equipo abrió antes', () => {

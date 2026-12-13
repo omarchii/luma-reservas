@@ -30,7 +30,7 @@ describe('diffSite', () => {
 
   it('un dato del estudio: un renglón con antes y ahora', () => {
     const now = base();
-    now.estudio.contacto.telefono = '+52 998 407 8310';
+    now.estudio.contacto.telefono = '+52 998 111 8310';
     const [c, ...rest] = diffSite(base(), now);
     expect(rest).toEqual([]);
     expect(c).toMatchObject({
@@ -40,7 +40,7 @@ describe('diffSite', () => {
       doneMessage: 'El teléfono quedó como está en tu página.',
       revertLabel: REVERT_LABEL,
       before: { type: 'text', text: '+52 998 407 8307' },
-      after: { type: 'text', text: '+52 998 407 8310' },
+      after: { type: 'text', text: '+52 998 111 8310' },
       permission: 'estudio.editar',
       revertible: true,
     });

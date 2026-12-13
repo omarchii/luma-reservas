@@ -14,7 +14,7 @@ import { makeEquipo } from './helpers/equipo';
 
 // 25 de noviembre, 10:30 PM en Cancún (UTC-5): en UTC ya es 26.
 const NOW = new Date('2026-11-26T03:30:00Z');
-const DATOS = { name: ' Sofía ', lastName: 'Martínez', phone: '998 214 5530', birthDate: '1995-03-14' };
+const DATOS = { name: ' Sofía ', lastName: 'Martínez', phone: '998 111 5530', birthDate: '1995-03-14' };
 
 let db: Db;
 let id: string;
@@ -30,7 +30,7 @@ const row = async () => (await db.select().from(student).where(eq(student.id, id
 describe('guardar sus datos', () => {
   it('los deja limpios, con el celular en un solo formato', async () => {
     await saveProfile(db, id, DATOS, NOW);
-    expect(await row()).toMatchObject({ name: 'Sofía', lastName: 'Martínez', phone: '+52 998 214 5530', birthDate: '1995-03-14' });
+    expect(await row()).toMatchObject({ name: 'Sofía', lastName: 'Martínez', phone: '+52 998 111 5530', birthDate: '1995-03-14' });
   });
 
   it('la primera vez anota que aceptó los términos y desde cuándo es alumna, con el día de Cancún', async () => {
@@ -159,7 +159,7 @@ describe('leer a la alumna', () => {
   it('trae sus datos y si ya los completó', async () => {
     expect(await loadAlumna(db, id)).toMatchObject({ id, email: 'sofia@prueba.mx', name: '', profileComplete: false, healthAskedAt: null, firstTime: { key: 'datos', name: 'Tus datos', n: 1, of: 2 } });
     await saveProfile(db, id, DATOS, NOW);
-    expect(await loadAlumna(db, id)).toMatchObject({ name: 'Sofía', lastName: 'Martínez', phone: '+52 998 214 5530', memberSince: '2026-11-25', profileComplete: true, firstTime: { key: 'conocete', name: 'Conócete', n: 2, of: 2 } });
+    expect(await loadAlumna(db, id)).toMatchObject({ name: 'Sofía', lastName: 'Martínez', phone: '+52 998 111 5530', memberSince: '2026-11-25', profileComplete: true, firstTime: { key: 'conocete', name: 'Conócete', n: 2, of: 2 } });
   });
 
   it('una cuenta desactivada o que no existe no es nadie', async () => {
@@ -202,7 +202,7 @@ describe('Mis datos › Cambiar', () => {
     await expect(updateProfile(db, id, { phone: '998 21' }, LATER)).rejects.toMatchObject({ field: 'phone' });
     await expect(updateProfile(db, id, { birthDate: '2027-01-01' }, LATER)).rejects.toMatchObject({ field: 'birthDate', message: 'Revisa tu fecha de nacimiento.' });
     await expect(updateProfile(db, id, { birthDate: '1995-02-30' }, LATER)).rejects.toMatchObject({ field: 'birthDate' });
-    expect(await row()).toMatchObject({ name: 'Sofía', phone: '+52 998 214 5530', birthDate: '1995-03-14' });
+    expect(await row()).toMatchObject({ name: 'Sofía', phone: '+52 998 111 5530', birthDate: '1995-03-14' });
   });
 
   it('sin ningún dato, el error va en español', async () => {

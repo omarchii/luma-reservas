@@ -171,7 +171,7 @@ describe('entrar con un código', () => {
   it('una alumna que dio de alta el equipo (sin verificar) entra con su código y queda verificada', async () => {
     const { nuevoIdAlumna } = await import('@/lib/equipo/alumna-datos');
     const id = nuevoIdAlumna();
-    await db.insert(student).values({ id, name: 'Lucía', lastName: 'Gómez', email: 'lucia@correo.mx', phone: '+52 998 214 5530', emailVerified: false });
+    await db.insert(student).values({ id, name: 'Lucía', lastName: 'Gómez', email: 'lucia@correo.mx', phone: '+52 998 111 5530', emailVerified: false });
     await enter('lucia@correo.mx'); // falla si no entra
     const [s] = await db.select().from(student).where(eq(student.id, id));
     expect(s.emailVerified).toBe(true);

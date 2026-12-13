@@ -172,7 +172,7 @@ test.describe('«Reservar por una alumna» en una clase de hoy: «Llegó sin res
     await hoja.getByRole('button', { name: /Es una alumna nueva/ }).click();
     await expect(page.getByRole('dialog', { name: '¿Quién es?' })).toBeVisible();
     await expect(hoja.getByLabel('Paso 1 de 4')).toBeVisible();
-    await escribirNueva(hoja, { nombre: 'Marisol', apellido: 'Aké', celular: '998 117 4520', clave: 'marisol' });
+    await escribirNueva(hoja, { nombre: 'Marisol', apellido: 'Aké', celular: '998 111 4520', clave: 'marisol' });
     await hoja.getByRole('button', { name: 'Seguir: su paquete' }).click();
     await expect(page.getByRole('dialog', { name: '¿Con qué entra?' })).toBeVisible();
     await doce(hoja).click();
@@ -300,7 +300,7 @@ test.describe('reservar por una alumna en una clase que no es de hoy', () => {
     await hoja.getByRole('searchbox', { name: '¿Para quién?' }).fill('Zzyzx Nadie');
     await hoja.getByRole('button', { name: /Es una alumna nueva/ }).click();
     await expect(page.getByRole('dialog', { name: '¿Quién es?' })).toBeVisible();
-    await escribirNueva(hoja, { nombre: 'Noemí', apellido: 'Kuk', celular: '998 412 6630', clave: 'noemi' });
+    await escribirNueva(hoja, { nombre: 'Noemí', apellido: 'Kuk', celular: '998 111 6630', clave: 'noemi' });
     await hoja.getByRole('button', { name: 'Seguir: su paquete' }).click();
     await expect(page.getByRole('dialog', { name: '¿Con qué empieza Noemí?' })).toBeVisible();
     await doce(hoja).click();

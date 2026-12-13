@@ -22,8 +22,8 @@ describe('la clase muestra, una vez por celular, con dos a la vez (menor 4 de la
   it('dos cuentas con el mismo celular (con otro formato) toman la muestra a la vez: solo una la recibe', async () => {
     const ana = await makeStudent(ctx.db, 'Ana');
     const otra = await makeStudent(ctx.db, 'Ana');
-    await ctx.db.update(student).set({ phone: '+52 998 214 5530' }).where(eq(student.id, ana));
-    await ctx.db.update(student).set({ phone: '529982145530' }).where(eq(student.id, otra));
+    await ctx.db.update(student).set({ phone: '+52 998 111 5530' }).where(eq(student.id, ana));
+    await ctx.db.update(student).set({ phone: '529981115530' }).where(eq(student.id, otra));
     // Las dos se detienen al bloquear a su alumna y salen juntas: ninguna ha escrito cuando la otra revisa.
     const r = await overlap(
       async (tx) => {

@@ -67,7 +67,7 @@ test.describe('Entrar', () => {
     await hoja.getByLabel('Cuéntanos cuál').fill('Rodilla derecha operada en 2024');
     await hoja.getByRole('group', { name: '¿Estás embarazada?' }).getByRole('button', { name: 'No' }).click();
     await hoja.getByLabel('Su nombre').fill('Laura Martínez');
-    await hoja.getByLabel('Su celular').fill('998 310 2244');
+    await hoja.getByLabel('Su celular').fill('998 112 2244');
 
     // Sin la casilla no guarda, y lo dice junto a ella.
     await hoja.getByRole('button', { name: 'Guardar' }).click();
@@ -202,7 +202,7 @@ test.describe('Entrar', () => {
     const hoja = await cuentaNueva(page, 'lada-paises');
     await hoja.getByLabel('Nombre', { exact: true }).fill('Renata');
     await hoja.getByLabel('Apellido').fill('Solís');
-    await hoja.getByLabel('Celular', { exact: true }).fill('9982145530');
+    await hoja.getByLabel('Celular', { exact: true }).fill('9981115530');
     await hoja.getByLabel('Día').fill('14');
     await hoja.getByLabel('Año').fill('1995');
 
@@ -223,7 +223,7 @@ test.describe('Entrar', () => {
     await expect(hoja.getByText('+1', { exact: true })).toBeVisible();
     await expect(hoja.getByLabel('Nombre', { exact: true })).toHaveValue('Renata');
     await expect(hoja.getByLabel('Apellido')).toHaveValue('Solís');
-    await expect(hoja.getByLabel('Celular', { exact: true })).toHaveValue('998 214 5530');
+    await expect(hoja.getByLabel('Celular', { exact: true })).toHaveValue('998 111 5530');
     await expect(hoja.getByLabel('Día')).toHaveValue('14');
     await expect(hoja.getByLabel('Año')).toHaveValue('1995');
   });

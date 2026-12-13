@@ -15,7 +15,7 @@ type Props = {
   id: string;
   label: string;
   icon?: LucideIcon;
-  /** "+52 998 214 5530" o vacío. */
+  /** "+52 998 111 5530" o vacío. */
   value: string;
   onChange: (value: string) => void;
   error?: string;
@@ -31,7 +31,7 @@ const TRIGGER = 'flex shrink-0 items-center gap-2 rounded-l-full border-r border
 /**
  * El celular con su país (`celH` en pantallas.js, forma «bandera»): la bandera y la lada a la izquierda, que abren
  * la lista de países con buscador (nace en México; México, Estados Unidos y Canadá arriba; en celular la lista es la de la hoja), y el número, que se acomoda solo con
- * sus espacios. Guarda en formato internacional: "+52 998 214 5530". La lógica es la del campo del panel
+ * sus espacios. Guarda en formato internacional: "+52 998 111 5530". La lógica es la del campo del panel
  * (src/components/phone-field.tsx y src/lib/phone.ts); aquí cambia la pieza.
  */
 export function APhoneField({ id, label, icon, value, onChange, error, country: preferred, onCountryChange, onOpenList }: Props) {

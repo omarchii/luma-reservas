@@ -25,7 +25,7 @@ const escribir = async (page: Page, d: { name: string; lastName: string; phone: 
 };
 const nueva = (info: { project: { name: string } }, name = 'Marisol') => ({ name, lastName: 'Aké', phone: '998 111 2244', email: `alta-${info.project.name}-${Date.now()}@prueba.mx` });
 // Un celular que nadie usa (ni la semilla ni otras pruebas): la prueba de la muestra lo escribe para verla encendida otra vez.
-const CEL_MUESTRA_LIBRE = '998 517 3064';
+const CEL_MUESTRA_LIBRE = '998 111 3064';
 // Las alumnas que enseña la lista (cada una, un renglón).
 const filas = (page: Page) => page.locator('[data-vista="lista"]').getByRole('listitem');
 // El aviso de la hoja (el de Next que anuncia la ruta también es `alert`).

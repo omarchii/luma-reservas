@@ -1298,11 +1298,11 @@ async function main() {
       // Las fichas que solo se miran (7): Lucía (Ilimitado; también `ilimitado` de la 11), Olga (nada; también `secciones.vacia`)
       // y Mariana (16 clases).
       const lucia = await conPaqueteA('Lucía', 'Peraza', 'ilimitado', 10, 300);
-      await salud(lucia.id, { hasInjury: false, pregnant: true, emergencyName: 'Iván Peraza', emergencyPhone: '+52 998 300 1166' });
+      await salud(lucia.id, { hasInjury: false, pregnant: true, emergencyName: 'Iván Peraza', emergencyPhone: '+52 998 111 1166' });
       const olga = await alumnaA('Olga', 'Balam', { alta: 60 });
       const mariana = await conPaqueteA('Mariana', 'Ortiz', '16', 15, 400);
       await pasadasA(mariana.id, mariana.packageId, [[14, 'tomada'], [10, 'tomada'], [7, 'tomada']]);
-      await salud(mariana.id, { hasInjury: true, injury: 'Rodilla derecha operada en marzo. Sin saltos ni carga profunda.', pregnant: false, emergencyName: 'Raúl Ortiz', emergencyPhone: '+52 998 441 0907' });
+      await salud(mariana.id, { hasInjury: true, injury: 'Rodilla derecha operada en marzo. Sin saltos ni carga profunda.', pregnant: false, emergencyName: 'Raúl Ortiz', emergencyPhone: '+52 998 111 0907' });
       // Lo apartado de Alumnas (grupo A, 2026-12-12), solo se miran: Elena (su 8, dos en fila —12 y luego 8— y uno de 12 por
       // empezar con su día) y Fátima (sin paquete hoy, uno de 12 que empieza en 24 días). Lo de quien no puede devolver ni
       // escribir la nota lo mira `mira@` (`solo-mira`): una cuenta de Recepción sin «Devolver una clase» ni «La nota».
@@ -1332,7 +1332,7 @@ async function main() {
       await ajustarPaquete(db, gerenciaA, { studentId: teresa.id, packageId: ventaT.packageId, quedan: quedanT + 2, motivo: 'correccion' }, ahora);
 
       // Sus datos (8): Sara, con lo que pinta «Sus datos»; la 8 le corrige el apellido y lo regresa. `llamarA`, como lo da el servidor.
-      const sara = await alumnaA('Sara', 'Euán', { alta: 130, phone: '+52 998 731 2058', birthDate: '1995-05-03' });
+      const sara = await alumnaA('Sara', 'Euán', { alta: 130, phone: '+52 998 111 2058', birthDate: '1995-05-03' });
       await paqueteA(sara.id, '8', 0);
       await salud(sara.id, { hasInjury: true, injury: 'Rodilla derecha', pregnant: false, emergencyName: 'Laura Herrera', emergencyPhone: '+52 998 110 2233' });
       const contactoSara = (await fichaA(sara.id)).salud?.emergencia;
@@ -1346,7 +1346,7 @@ async function main() {
       }
       const karla = await conPaqueteA('Karla', 'Sosa', '8', 30, 260); // vence hoy
       await gastadasA(karla.id, karla.packageId, 6, 30);
-      const CEL_REGINA = '998 640 1177';
+      const CEL_REGINA = '998 111 1177';
       const regina = await alumnaA('Regina', 'Canul', { alta: 3, phone: `+52 ${CEL_REGINA}` });
       await soloMuestraA(regina.id, 1);
       const jimena = await alumnaA('Jimena', 'Tun', { alta: 1, phone: `+52 ${CEL_REGINA}` });

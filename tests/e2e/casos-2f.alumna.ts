@@ -227,7 +227,7 @@ test('con un correo largo, el aviso de «Listo», la hoja del código y Mis dato
   /** Lo de adentro no pasa de la orilla derecha de `caja` (lo que esconde `overflow` no cuenta en `scrollWidth`). */
   const dentro = (hijo: Locator, caja: Locator) =>
     Promise.all([hijo.evaluate((e) => e.getBoundingClientRect().right), caja.evaluate((e) => e.getBoundingClientRect().right)]).then(([h, c]) => Math.round(h - c));
-  const largos = [`ana.sofia.martinez.lopez.${ancho}@hotmail.com`, `maria.fernanda.gonzalez.hernandez.${ancho}@correodelaempresa.com.mx`];
+  const largos = [`ana.sofia.martinez.lopez01.${ancho}@prueba.mx`, `maria.fernanda.gonzalez.hernandez.${ancho}@correodelaempresa.prueba.mx`];
   for (const nuevo of largos) {
     await pedirCambio(page, nuevo);
     const codigo = page.getByRole('dialog', { name: 'Escribe tu código.' });
@@ -288,7 +288,7 @@ test('un correo normal se queda entero, en un solo renglón, en la hoja del cód
       return [...out.entries()].sort((a, b) => a[0] - b[0]).map(([, v]) => v);
     });
   const renglones = async (l: Locator) => (await lineas(l)).length;
-  for (const correo of ['sofia.martinez@gmail.com', 'valeria.hernandez@icloud.com', 'karla.rdz@yahoo.com.mx'].map(comun)) {
+  for (const correo of ['sofia.martinez@prueba.mx', 'valeria.hernandez1@prueba.mx', 'karla.rdz.01@prueba.mx'].map(comun)) {
     await pedirCambio(page, correo);
     const codigo = page.getByRole('dialog', { name: 'Escribe tu código.' });
     await expect(codigo.getByText(`Lo mandamos a ${correo}. Se confirma solo al sexto número.`)).toBeVisible();

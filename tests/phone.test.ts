@@ -57,8 +57,8 @@ describe('teléfono', () => {
 
 describe('cómo se muestra un teléfono guardado', () => {
   it('los de México, sin la lada y agrupados', () => {
-    expect(displayPhone('+52 998 214 5530')).toBe('998 214 5530');
-    expect(displayPhone('9982145530')).toBe('998 214 5530');
+    expect(displayPhone('+52 998 111 5530')).toBe('998 111 5530');
+    expect(displayPhone('9981115530')).toBe('998 111 5530');
   });
 
   it('los de otros países conservan su lada', () => {
@@ -76,9 +76,9 @@ describe('cómo se muestra un teléfono guardado', () => {
 
 describe('el cursor del teléfono', () => {
   it('queda después del mismo número de dígitos, aunque se agreguen espacios', () => {
-    expect(caretPosition('998 214 5530', 3)).toBe(3);
-    expect(caretPosition('998 214 5530', 4)).toBe(5);
-    expect(caretPosition('998 214 5530', 10)).toBe(12);
+    expect(caretPosition('998 111 5530', 3)).toBe(3);
+    expect(caretPosition('998 111 5530', 4)).toBe(5);
+    expect(caretPosition('998 111 5530', 10)).toBe(12);
     expect(caretPosition('998', 0)).toBe(0);
   });
 });

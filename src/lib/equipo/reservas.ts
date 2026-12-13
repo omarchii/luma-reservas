@@ -49,7 +49,7 @@ export const planoJs = (v: string) => [...v.toLowerCase()].map((ch) => (CON.incl
 
 /**
  * Los dígitos con que se busca por teléfono, o '' si el texto no parece teléfono. El teléfono se guarda con espacios y
- * lada («+52 998 214 5530»): se comparan solo sus dígitos. Con una letra o una «@» es un nombre o un correo
+ * lada («+52 998 111 5530»): se comparan solo sus dígitos. Con una letra o una «@» es un nombre o un correo
  * («ana2024@…»), y sus dígitos no deben traer a quien los tenga en el teléfono.
  */
 export const digitosDeTelefono = (q: string) => (/[\p{L}@]/u.test(q) ? '' : q.replace(/\D/g, ''));

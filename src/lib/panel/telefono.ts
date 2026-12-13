@@ -2,7 +2,7 @@ import { digitsOf, displayPhone, normalizePhone } from '@/lib/phone';
 
 /**
  * Llamar y escribir por WhatsApp (spec 6.2, la alumna desde la clase). El teléfono se guarda como se lee
- * («+52 998 214 5530»); con 10 dígitos y sin «+» es de México. WhatsApp sale solo con un número completo
+ * («+52 998 111 5530»); con 10 dígitos y sin «+» es de México. WhatsApp sale solo con un número completo
  * (`normalizePhone`): mejor sin botón que escribirle a otra persona. `texto` es lo que se ve y
  * sale del mismo número que las ligas: no se enseña uno y se marca otro. Puro: lo usa el navegador.
  */
