@@ -88,10 +88,15 @@ test('sacar, volver a poner y agregar', async ({ page }, info) => {
   test.skip(!ancho, 'Solo teléfono y computadora');
   await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
   await visit(page, RUTA);
+  // Agregar un reformer no se deshace desde la app y la base se comparte entre proyectos (computadora y teléfono): los
+  // números salen de lo que hay al empezar, no de un 5 fijo.
+  const salon = await page.getByRole('img', { name: /^El salón: \d+ en uso/ }).getAttribute('aria-label');
+  const enUso = Number(/^El salón: (\d+) en uso/.exec(salon ?? '')?.[1]);
+  expect(enUso).toBeGreaterThanOrEqual(5);
   await page.getByRole('switch', { name: 'Reformer 4 en uso' }).click();
   await page.getByRole('dialog').getByRole('button', { name: /^Sí, sacarlo (de uso|y cancelar \d+)$/ }).click();
   await expect(page.getByText(/^Listo\. (El reformer 4 quedó guardado|.*otro reformer|.*se cancel)/)).toBeVisible();
-  await expect(page.getByRole('img', { name: 'El salón: 4 en uso · 1 guardado' })).toBeVisible();
+  await expect(page.getByRole('img', { name: `El salón: ${enUso - 1} en uso · 1 guardado` })).toBeVisible();
   await fotoDelListo(page, ancho, 'reformers-fuera-listo');
   await fotoCon(page, info, 'reformers-con-guardado');
   await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
@@ -111,8 +116,8 @@ test('sacar, volver a poner y agregar', async ({ page }, info) => {
   await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, { timeout: 15_000 });
   await page.getByRole('button', { name: 'Agregar un reformer' }).click();
   await page.getByRole('dialog').getByLabel('Dónde está (así se le dice a la alumna)').fill('junto al espejo');
-  await page.getByRole('dialog').getByRole('button', { name: 'Agregar el reformer 6' }).click();
-  await expect(page.getByText('Listo. Ya son 6 reformers.')).toBeVisible();
-  await expect(page.locator('[data-reformer="6"]')).toContainText('Junto al espejo');
+  await page.getByRole('dialog').getByRole('button', { name: `Agregar el reformer ${enUso + 1}` }).click();
+  await expect(page.getByText(`Listo. Ya son ${enUso + 1} reformers.`)).toBeVisible();
+  await expect(page.locator(`[data-reformer="${enUso + 1}"]`)).toContainText('Junto al espejo');
   await fotoDelListo(page, ancho, 'reformers-nuevo-listo');
 });
