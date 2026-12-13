@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Ficha } from '@/lib/equipo/ficha';
-import { FECHA_NO_EXISTE, MOTIVOS_AJUSTAR, MOTIVO_TEXTO, QUEDAN_FUERA, QUEDAN_MAX, venceTope } from '@/lib/equipo/saldo';
+import { FECHA_NO_EXISTE, MOTIVOS_AJUSTAR, MOTIVO_TEXTO, QUEDAN_FUERA, QUEDAN_MAX, venceMuyLejosTexto, venceTope } from '@/lib/equipo/saldo';
 import {
   FECHA_NO_EXISTE_TEXTO,
   MAS_DIAS_OPCIONES,
@@ -20,8 +20,11 @@ import {
   paqueteParaAjustar,
   quitarUna,
   revisarAjuste,
+  fechaGrande,
   textoAjustado,
+  textoVenceMuyLejos,
   venceMaximo,
+  venceMuyLejos,
   yaSeHabiaAjustado,
   type PaqueteAjustable,
 } from '@/lib/panel/alumnas/ajustar';
@@ -236,5 +239,27 @@ describe('lo que dice', () => {
     expect(yaSeHabiaAjustado('No cambiaste nada.', true)).toBe(true);
     expect(yaSeHabiaAjustado('No cambiaste nada.', false)).toBe(false);
     expect(yaSeHabiaAjustado('No puede vencer antes de empezar.', true)).toBe(false);
+  });
+});
+
+describe('la fecha de Ajustar (caso 14 del dinero, aprobado el 2026-12-12)', () => {
+  it('el año junto a la fecha grande, solo si no es este año (B)', () => {
+    expect(fechaGrande('2026-12-19', HOY)).toEqual({ dia: '19 dic', ano: null });
+    expect(fechaGrande('2027-01-12', HOY)).toEqual({ dia: '12 ene', ano: '2027' });
+    expect(fechaGrande('2025-12-10', HOY)).toEqual({ dia: '10 dic', ano: '2025' });
+  });
+  it('más de un año desde hoy: lo dice en cuanto la elige y el botón se apaga con «Cambia la fecha» (A); justo un año, sí', () => {
+    expect(textoVenceMuyLejos(HOY)).toBe('Lo más lejos que puede vencer es el 9 dic 2027, a un año de hoy.');
+    // El servidor dice lo mismo.
+    expect(venceMuyLejosTexto(HOY)).toBe(textoVenceMuyLejos(HOY));
+    const lejos = { ...otraFecha(estadoInicial(sofia), '2028-01-12'), motivo: 'salud_viaje' as const };
+    expect(venceMuyLejos(sofia, lejos, HOY)).toBe(true);
+    expect(botonAjustar(sofia, lejos, HOY)).toEqual({ texto: 'Cambia la fecha', listo: false });
+    const justo = { ...otraFecha(estadoInicial(sofia), '2027-12-09'), motivo: 'salud_viaje' as const };
+    expect(venceMuyLejos(sofia, justo, HOY)).toBe(false);
+    expect(botonAjustar(sofia, justo, HOY)).toEqual({ texto: 'Dejarle 8 clases, hasta el 9 dic', listo: true });
+    // Uno que ya vencía más lejos (no debería haberlo): si la fecha no cambia, no avisa (como el servidor).
+    const lejano = { ...sofia, expiresOn: '2028-03-01' };
+    expect(venceMuyLejos(lejano, estadoInicial(lejano), HOY)).toBe(false);
   });
 });

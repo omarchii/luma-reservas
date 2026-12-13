@@ -99,13 +99,28 @@ export const masDias = (e: EstadoAjuste, p: PaqueteAjustable, mas: DiasMas, hoy:
 });
 /**
  * El `max` del campo de fecha: un año desde hoy, el tope del servidor (`venceTope`, saldo.ts; caso 6 de la revisión del
- * dinero, 2026-12-12), o su vencimiento de hoy si ya pasa de ahí (el campo no nace inválido). El año a la vista y el texto del
- * error los dibuja Fable.
+ * dinero, 2026-12-12), o su vencimiento de hoy si ya pasa de ahí (el campo no nace inválido). Si aun así llega una más lejana
+ * (escrita a mano o sumando días), `venceMuyLejos` (caso 14 del dinero).
  */
 export const venceMaximo = (p: Pick<PaqueteAjustable, 'expiresOn'>, hoy: string) => {
   const tope = unAnoDespues(hoy);
   return p.expiresOn > tope ? p.expiresOn : tope;
 };
+/**
+ * La fecha grande de la caja: «12 ene» y, solo si no es de este año, el año aparte, más chico (caso 14 del dinero, opción B,
+ * aprobada el 2026-12-12). El botón no lleva el año («hasta el 12 ene»): no cabría junto a «No, dejarlo así».
+ */
+export const fechaGrande = (fecha: string, hoy: string): { dia: string; ano: string | null } => ({ dia: dayMonth(fecha), ano: fecha.slice(0, 4) === hoy.slice(0, 4) ? null : fecha.slice(0, 4) });
+/**
+ * Más de un año desde hoy (caso 14, opción A, aprobada el 2026-12-12): avisa en cuanto la elige y el botón se apaga con
+ * «Cambia la fecha». La misma regla que el servidor (`ajustarPaquete`): solo si la fecha cambió.
+ */
+export const venceMuyLejos = (p: Pick<PaqueteAjustable, 'expiresOn'>, e: Pick<EstadoAjuste, 'vence'>, hoy: string) => e.vence !== p.expiresOn && e.vence > unAnoDespues(hoy);
+/** El error del tope, del dibujo: «Lo más lejos que puede vencer es el 12 dic 2027, a un año de hoy.». Lo usa también el servidor. */
+export function textoVenceMuyLejos(hoy: string): string {
+  const tope = unAnoDespues(hoy);
+  return `Lo más lejos que puede vencer es el ${dayMonth(tope)} ${tope.slice(0, 4)}, a un año de hoy.`;
+}
 /** Una fecha del calendario (D-T11 = A, 2026-12-09): la opción de la pista se suelta. */
 export const otraFecha = (e: EstadoAjuste, fecha: string): EstadoAjuste => ({ ...e, mas: null, vence: fecha });
 
@@ -153,6 +168,7 @@ const clases = (n: number) => `${n} ${n === 1 ? 'clase' : 'clases'}`;
 export function botonAjustar(p: PaqueteAjustable, e: EstadoAjuste, hoy: string): { texto: string; listo: boolean } {
   const c = cambiosDelAjuste(p, e);
   if (c.quedan === undefined && c.vence === undefined) return { texto: 'Cambia algo primero', listo: false };
+  if (venceMuyLejos(p, e, hoy)) return { texto: 'Cambia la fecha', listo: false };
   const sinCuenta = p.ilimitado || e.quedan === null;
   if (p.vencido && !sinCuenta && e.quedan === 0) return { texto: 'Falta darle clases', listo: false };
   if (p.vencido && e.vence < hoy) return { texto: 'Falta darle días', listo: false };

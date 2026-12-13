@@ -12,7 +12,7 @@ import { avisarListo } from '@/components/panel/listo';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { describedBy } from '@/lib/aria-campo';
-import { dayMonth, studioDate } from '@/lib/booking/time';
+import { studioDate } from '@/lib/booking/time';
 import { CURVA_UI } from '@/lib/curva';
 import {
   MAS_DIAS_OPCIONES,
@@ -26,13 +26,16 @@ import {
   estadoInicial,
   etiquetaClases,
   etiquetaVence,
+  fechaGrande,
   masDias,
   otraFecha,
   paqueteParaAjustar,
   quitarUna,
   revisarAjuste,
   textoAjustado,
+  textoVenceMuyLejos,
   venceMaximo,
+  venceMuyLejos,
   yaSeHabiaAjustado,
   type EstadoAjuste,
 } from '@/lib/panel/alumnas/ajustar';
@@ -211,8 +214,13 @@ export function HojaAjustar({ hoja, open, onOpenChange }: PropsDeHoja<'ajustar'>
       setSinCalendario(true);
     }
   };
-  const enQuedan = error?.field === 'quedan';
-  const enVence = error?.field === 'vence';
+  // Más de un año (caso 14, opción A): avisa en cuanto la elige, con la caja en tierra; el botón ya va apagado («Cambia la
+  // fecha»). El error de un envío, si lo hay, va primero (lo borra tocar cualquier control).
+  const lejos = venceMuyLejos(p, estado, hoy);
+  const aviso = error ?? (lejos ? { message: textoVenceMuyLejos(hoy), field: 'vence' as const } : null);
+  const enQuedan = aviso?.field === 'quedan';
+  const enVence = aviso?.field === 'vence';
+  const grande = fechaGrande(estado.vence, hoy);
   /** Lo común al campo de fecha, escondido o a la vista (`f-campo`). */
   const campoFecha = {
     'aria-label': 'Cuándo vence',
@@ -230,7 +238,7 @@ export function HojaAjustar({ hoja, open, onOpenChange }: PropsDeHoja<'ajustar'>
       onOpenChange={alCerrar}
       icono={<Pencil />}
       titulo={`Ajustar lo de ${alumna.name}`}
-      error={error?.message ?? null}
+      error={aviso?.message ?? null}
       idError={idError}
       botones={
         <BotonesHoja
@@ -286,12 +294,15 @@ export function HojaAjustar({ hoja, open, onOpenChange }: PropsDeHoja<'ajustar'>
                 <button
                   type="button"
                   className={cn(NUMERO, 'rounded-md outline-none focus-visible:ring-2 focus-visible:ring-(--em)')}
-                  aria-label={`Vence el ${dayMonth(estado.vence)}. Elegir otra fecha`}
+                  aria-label={`Vence el ${grande.dia}${grande.ano ? ` ${grande.ano}` : ''}. Elegir otra fecha`}
                   aria-describedby={describedBy(enVence && idError)}
                   onClick={abrirCalendario}
                   disabled={guardando}
                 >
-                  {dayMonth(estado.vence)}
+                  {grande.dia}
+                  {/* El año, solo si no es este (caso 14, opción B): más chico, como el AM y PM (`.num b small`: 6 a la izquierda,
+                      Outfit 500 de 14, alto 1, espaciado .02em). */}
+                  {grande.ano ? <small className="ml-1.5 font-sans text-[0.875rem] leading-none font-medium tracking-[.02em]">{grande.ano}</small> : null}
                 </button>
               )}
               {sinCalendario ? (

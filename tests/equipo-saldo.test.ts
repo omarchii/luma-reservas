@@ -228,7 +228,7 @@ describe('ajustar lo suyo', () => {
     const gerencia = await makeEquipo(db, 'duena');
     expect(saldo.venceTope('2026-11-26')).toBe('2027-11-26');
     for (const vence of ['9999-12-31', '2027-11-27']) {
-      await expect(ajustarPaquete(db, gerencia, { studentId: ana, packageId: pkg, vence, motivo: 'otro' }, NOW)).rejects.toMatchObject({ message: saldo.VENCE_MUY_LEJOS, field: 'vence' });
+      await expect(ajustarPaquete(db, gerencia, { studentId: ana, packageId: pkg, vence, motivo: 'otro' }, NOW)).rejects.toMatchObject({ message: 'Lo más lejos que puede vencer es el 26 nov 2027, a un año de hoy.', field: 'vence' });
     }
     expect((await db.select().from(studentPackage).where(eq(studentPackage.id, pkg)))[0].expiresOn).toBe('2026-12-23');
     expect(await db.select().from(packageAdjustment)).toHaveLength(0);
