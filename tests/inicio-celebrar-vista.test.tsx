@@ -7,6 +7,8 @@ import type { PermissionKey } from '@/lib/permissions/catalog';
 
 // `hoja-alumna-clase.tsx` (de donde sale `TelefonoConLigas`) trae sus acciones, que leen la sesión de Next.
 vi.mock('@/app/panel/clases/actions', () => ({}));
+// `hoja-celebrar.tsx` trae `ENTRADAS_ALUMNAS`, que con Alumnas ya son sus hojas de verdad: también traen sus acciones.
+vi.mock('@/app/panel/alumnas/actions', () => ({}));
 
 const { VistaCelebrar } = await import('@/app/panel/inicio/celebrar');
 const { cuandoViene, senaEscrita, tituloDeHoja } = await import('@/app/panel/inicio/celebrar-textos');

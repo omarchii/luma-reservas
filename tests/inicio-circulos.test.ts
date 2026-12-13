@@ -5,6 +5,9 @@ import { ENTRADAS_ALUMNAS } from '@/lib/panel/entradas-alumnas';
 import { DEFAULT_ROLE_TEMPLATES, type PermissionKey } from '@/lib/permissions/catalog';
 
 vi.mock('@/lib/session', () => ({}));
+// `ENTRADAS_ALUMNAS`, con Alumnas, son sus hojas de verdad: traen sus acciones y las de Clases, que leen la sesión de Next.
+vi.mock('@/app/panel/alumnas/actions', () => ({}));
+vi.mock('@/app/panel/clases/actions', () => ({}));
 const { circulosDe, claseQueSigue, destinosDe } = await import('@/app/panel/inicio/circulos');
 
 const TODO = { clases: true, alumnas: true, alta: true };

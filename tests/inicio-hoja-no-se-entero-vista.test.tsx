@@ -5,6 +5,7 @@ import type { NoSeEntero } from '@/lib/equipo/inicio/no-se-entero';
 // Las acciones leen la sesión de Next; aquí solo se pinta el boleto.
 vi.mock('@/app/panel/inicio/actions', () => ({ noSeEnteroAction: vi.fn(), yaSeEnteroAction: vi.fn() }));
 vi.mock('@/app/panel/clases/actions', () => ({}));
+vi.mock('@/app/panel/alumnas/actions', () => ({})); // las hojas de Alumnas (`ENTRADAS_ALUMNAS`) traen las suyas
 
 const { BoletoDeLoQuePaso } = await import('@/app/panel/inicio/hoja-no-se-entero');
 
