@@ -127,6 +127,57 @@ test.describe('Textos legales', () => {
     await expect(caja).toHaveText('Uno\n• dos', { useInnerText: true });
   });
 
+  test('deshacer después de borrar todo no deja un bloque vacío arriba', async ({ page }) => {
+    await visit(page, '/panel/ajustes/textos/terminos?seccion=3');
+    const caja = page.getByRole('textbox', { name: 'Texto', exact: true });
+    await caja.click();
+    await page.keyboard.press('Control+A');
+    await page.keyboard.press('Delete');
+    await page.keyboard.type('Uno');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('dos');
+    for (let i = 0; i < 3; i++) await page.keyboard.press('Control+Z');
+    // Ningún `<div></div>` a la vista (con su margen de 8): el primer renglón sigue a 14 del borde, como el relleno del
+    // dibujo, y lo que se guarda no empieza con un renglón de más.
+    const { vacios, arriba, texto } = await caja.evaluate((el) => {
+      const vistos = [...el.children].filter((d) => getComputedStyle(d).display !== 'none');
+      return {
+        vacios: vistos.filter((d) => !d.hasChildNodes()).length,
+        arriba: vistos[0]!.getBoundingClientRect().top - el.getBoundingClientRect().top,
+        texto: (el as HTMLElement).innerText,
+      };
+    });
+    expect(vacios).toBe(0);
+    expect(arriba).toBe(14);
+    expect(texto.startsWith('\n')).toBe(false);
+  });
+
+  test('un espacio duro pegado se guarda como espacio normal', async ({ page }) => {
+    await visit(page, '/panel/ajustes/textos/terminos?seccion=3');
+    const caja = page.getByRole('textbox', { name: 'Texto', exact: true });
+    await caja.click();
+    await page.keyboard.press('Control+End');
+    await page.keyboard.press('Enter');
+    await caja.evaluate((el) => {
+      const datos = new DataTransfer();
+      datos.setData('text/plain', 'Pegado con espacio duro');
+      el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: datos, bubbles: true, cancelable: true }));
+    });
+    await expect(caja).toContainText('Pegado');
+    // Lo que va a la acción de guardar (se corta: no se guarda nada).
+    let enviado = '';
+    await page.route('**/panel/ajustes/textos/**', async (route) => {
+      if (!ACCION(route.request())) return route.continue();
+      enviado = route.request().postData() ?? '';
+      await route.abort();
+    });
+    await page.getByRole('button', { name: 'Guardar los cambios' }).click();
+    await page.getByRole('dialog', { name: '¿Qué tanto cambió?' }).getByRole('button', { name: 'Guardar sin pedirles nada' }).click();
+    await expect(page.getByRole('main').getByRole('alert')).toBeVisible();
+    expect(enviado).toContain('Pegado con espacio duro');
+    expect(enviado).not.toContain(' ');
+  });
+
   test('el contacto del estudio no se enseña en la caja', async ({ page }) => {
     await visit(page, '/panel/ajustes/textos/terminos?parte=Contacto');
     const caja = page.getByRole('textbox', { name: 'Texto', exact: true });

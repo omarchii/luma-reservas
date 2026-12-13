@@ -13,7 +13,7 @@ const htmlDe = (texto: string) =>
     .join('');
 
 /** Lo escrito, en texto llano: un renglón por bloque; los espacios duros que pone el navegador, normales. */
-const textoDe = (el: HTMLElement) => el.innerText.replace(/ /g, ' ').replace(/\n$/, '');
+const textoDe = (el: HTMLElement) => el.innerText.replace(/ /g, ' ').replace(/\n$/, '');
 
 /** Un punto de la selección como «antes de este nodo» (o al final de la caja), para que sobreviva a mover nodos. */
 type Punto = { nodo: Node; desplazamiento: number } | { antesDe: Node | null };
@@ -37,7 +37,10 @@ function lugarDe(raiz: HTMLElement, p: Punto): [Node, number] {
  */
 function envolverSueltos(raiz: HTMLElement) {
   const suelto = (n: Node) => n.nodeName !== 'DIV' && !(n.nodeType === Node.TEXT_NODE && (n as Text).data === '');
-  if (!Array.prototype.some.call(raiz.childNodes, suelto)) return;
+  // El `<br>` (o los espacios) que deja el navegador al borrar todo no se envuelve: el bloque nuevo quedaría fuera del
+  // historial de deshacer y, al deshacer, se quedaría vacío arriba de los renglones (con sus 8 de margen).
+  const conTexto = (n: Node) => suelto(n) && n.nodeName !== 'BR' && !(n.nodeType === Node.TEXT_NODE && !(n as Text).data.trim());
+  if (!Array.prototype.some.call(raiz.childNodes, conTexto)) return;
   const sel = window.getSelection();
   const dentro = !!sel && sel.rangeCount > 0 && raiz.contains(sel.anchorNode);
   const ancla = dentro ? guardarPunto(raiz, sel.anchorNode, sel.anchorOffset) : null;
@@ -147,7 +150,8 @@ export function CajaTexto({ id, idEtiqueta, inicial, onCambio, describedBy, inva
       dangerouslySetInnerHTML={html}
       className={cn(
         'block w-full min-w-0 rounded-[1rem] bg-surface px-4 pt-3.5 pb-1.5 text-[0.9375rem] leading-[1.5] text-ink shadow-[inset_0_0_0_1px_var(--line-2)] outline-none [overflow-wrap:anywhere] whitespace-pre-wrap',
-        '[&>div]:mb-2 focus:shadow-[inset_0_0_0_1.5px_var(--ink)] aria-invalid:shadow-[inset_0_0_0_1.5px_var(--em)]',
+        // El bloque que deshacer deja vacío (sin hijos) no ocupa lugar; el renglón vacío a propósito es `<div><br></div>`.
+        '[&>div]:mb-2 [&>div:empty]:hidden focus:shadow-[inset_0_0_0_1.5px_var(--ink)] aria-invalid:shadow-[inset_0_0_0_1.5px_var(--em)]',
       )}
     />
   );
