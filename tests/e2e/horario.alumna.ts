@@ -307,6 +307,63 @@ test.describe('El horario con cuenta', () => {
       expect(m.every((f) => f.dentro), `${w}: dentro del renglón`).toBe(true);
     }
   });
+
+  // En la vista Semana no hay filas que se queden sin foto, pero con la letra al 150 % la columna derecha a 1024 deja a «Tu
+  // próxima clase» muy angosta: si la tarjeta mide menos de 10 rem, su foto se va y la hora, la clase y «Ver mi reserva»
+  // caben dentro, sin encimarse (lo pidió el usuario el 2026-12-12, tras comparar la tanda 5 de la 4c). A 1280 y 1440 mide
+  // más y la foto se queda; con la letra normal, siempre.
+  test('en la vista Semana con la letra al 150 %, «Tu próxima clase» sin la foto si no cabe, y todo dentro', async ({ page }) => {
+    test.skip(!esComputadora(page), 'La columna derecha es de computadora');
+    await visit(page, '/?vista=semana');
+    const proxima = page.locator('section[aria-labelledby="rail-proxima"]');
+    const fotoProxima = proxima.locator('> div > span[aria-hidden]');
+    await expect(fotoProxima).toHaveCount(1);
+    // Cada texto de la tarjeta (medido por sus letras, no por su caja) dentro de su relleno, y la foto sin pisar el texto.
+    // `ancho`: lo que mide la tarjeta entera, en rem (a 1024, 8.67; a 1280 y 1440, 11.5).
+    const medir = () =>
+      proxima.evaluate((s) => {
+        const caja = s.getBoundingClientRect();
+        const cs = getComputedStyle(s);
+        const derecha = caja.right - parseFloat(cs.paddingRight) - parseFloat(cs.borderRightWidth);
+        const textos = document.createTreeWalker(s, NodeFilter.SHOW_TEXT);
+        const fuera: string[] = [];
+        let izquierdaTexto = Infinity;
+        while (textos.nextNode()) {
+          const n = textos.currentNode as Text;
+          if (!n.data.trim()) continue;
+          const r = document.createRange();
+          r.selectNodeContents(n);
+          for (const c of r.getClientRects()) {
+            if (c.width === 0) continue;
+            if (c.right > derecha + 0.5) fuera.push(n.data.trim());
+            if (n.parentElement!.closest('h2, h3') === null && n.parentElement!.closest('a') === null) izquierdaTexto = Math.min(izquierdaTexto, c.left);
+          }
+        }
+        // «Ver mi reserva» entero (con su orilla) dentro del relleno de la tarjeta.
+        if (s.querySelector('a')!.getBoundingClientRect().right > derecha + 0.5) fuera.push('el botón «Ver mi reserva»');
+        const foto = s.querySelector(':scope > div > span[aria-hidden]')!.getBoundingClientRect();
+        const pisa = foto.width > 0 && foto.right > izquierdaTexto + 0.5;
+        const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+        return { fuera, pisa, ancho: caja.width / rem };
+      });
+    for (const w of [1024, 1280, 1440]) {
+      await page.setViewportSize({ width: w, height: 900 });
+      await expect(fotoProxima, `${w}: con la letra normal, la foto`).toBeVisible();
+      const m = await medir();
+      expect(m.fuera, `${w}: con la letra normal, todo dentro`).toEqual([]);
+      expect(m.pisa, `${w}: con la letra normal, la foto no pisa el texto`).toBe(false);
+    }
+    await letraGrande(page);
+    for (const w of [1024, 1280, 1440]) {
+      await page.setViewportSize({ width: w, height: 900 });
+      if (w === 1024) await expect(fotoProxima, `${w}: sin la foto`).toBeHidden();
+      else await expect(fotoProxima, `${w}: con la foto`).toBeVisible();
+      const m = await medir();
+      expect(m.ancho < 10, `${w}: la tarjeta mide ${m.ancho.toFixed(2)} rem`).toBe(w === 1024);
+      expect(m.fuera, `${w}: todo dentro`).toEqual([]);
+      expect(m.pisa, `${w}: la foto no pisa el texto`).toBe(false);
+    }
+  });
 });
 
 for (const [proyecto, ancho] of ANCHOS) {
