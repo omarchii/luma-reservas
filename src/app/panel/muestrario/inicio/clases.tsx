@@ -51,7 +51,7 @@ export function ClasesDeMuestra({ quien, que, hora, deTarde = false }: { quien: 
   const comun = { quien, permisos: [], ahora };
   return (
     <div className="@container flex flex-col gap-3 lg:gap-6">
-      <Saludo saludo={{ ...saludoBase(quien === 'coach' ? suya.name : 'Ximena', ahora), quien, dia: resumenDelDia(deHoy, ahora, cierre) }} />
+      <Saludo saludo={{ ...saludoBase(quien === 'coach' ? suya.name : 'Ximena', ahora, quien === 'coach' ? suya.name : null), quien, dia: resumenDelDia(deHoy, ahora, cierre) }} />
       <div className="flex flex-col gap-3 lg:gap-6 lg:@min-[43rem]:grid lg:@min-[43rem]:grid-cols-[minmax(0,1fr)_23.25rem] lg:@min-[43rem]:items-start">
         {/* Sin el reloj del Inicio: la hora es la del dibujo. */}
         <ClasesHoy datos={{ clases: deHoy, cierre }} {...comun} />

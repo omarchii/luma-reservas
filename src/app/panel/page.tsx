@@ -1,4 +1,6 @@
 import { Suspense } from 'react';
+import { db } from '@/db';
+import { nombreDeFicha } from '@/lib/equipo/acceso';
 import { saludoBase } from '@/lib/equipo/inicio/saludo';
 import { requireMember } from '@/lib/session';
 import { Dia } from './inicio/dia';
@@ -12,7 +14,8 @@ import { FormaDelDia } from './inicio/formas';
 export default async function InicioPage() {
   const member = await requireMember(); // cada página verifica; el layout no basta
   const now = new Date();
-  const yo = saludoBase(member.name, now);
+  // El mismo nombre que la lectura (`leerSaludo`): a una coach, el de su ficha.
+  const yo = saludoBase(member.name, now, await nombreDeFicha(db, member.id));
   return (
     <Suspense fallback={<FormaDelDia yo={yo} />}>
       <Dia yo={yo} now={now} />

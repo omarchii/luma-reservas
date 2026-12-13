@@ -85,6 +85,11 @@ describe('cargando y el error del día (3)', () => {
   it('el saludo de antes de leer es el mismo que el de la lectura', () => {
     expect(saludoBase('Ximena Prueba', NOW)).toEqual(yo);
   });
+  it('a una coach, el nombre corto de su ficha (como las tarjetas): un nombre compuesto sale entero', () => {
+    expect(saludoBase('Mary Tere López', NOW, 'Mary Tere').nombre).toBe('Mary Tere');
+    expect(saludoBase('Guadalupe Montserrat Ruiz', NOW, 'Guadalupe Montserrat Ruiz').nombre).toBe('Guadalupe');
+    expect(saludoBase('Mary Tere López', NOW).nombre, 'sin ficha, la primera palabra').toBe('Mary');
+  });
 
   beforeEach(() => void (estado.respuesta = null));
   const pinta = async (respuesta: ActionResult<unknown>) => {

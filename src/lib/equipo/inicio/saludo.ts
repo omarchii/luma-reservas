@@ -1,8 +1,9 @@
 import type { DbOrTx } from '@/db';
+import { coachShortName } from '@/lib/booking/coach-name';
 import { greetingFor } from '@/lib/greeting';
 import { studioDate } from '@/lib/booking/time';
 import { hayLugarLibre } from '@/lib/panel/reservar';
-import type { Equipo } from '../acceso';
+import { nombreDeFicha, type Equipo } from '../acceso';
 import type { ClaseEquipo } from '../dia';
 import { fechaLarga } from './fechas';
 import type { Cierre } from './cierre';
@@ -25,8 +26,16 @@ export type SaludoBase = {
 export type Quien = 'estudio' | 'coach' | 'otro';
 export type Saludo = SaludoBase & { quien: Quien; dia: ResumenDia | null };
 
-/** El nombre de pila, la fecha y el momento del día. */
-export const saludoBase = (nombre: string, now: Date): SaludoBase => ({ nombre: nombre.trim().split(/\s+/)[0] ?? '', fecha: fechaLarga(studioDate(now)), momento: greetingFor(now) });
+/**
+ * El nombre de pila, la fecha y el momento del día. A una coach (`ficha`: el nombre de su ficha de coach), el nombre corto de
+ * las tarjetas, para que un nombre compuesto salga entero («Mary Tere», como el dibujo; decisión del usuario del 2026-12-12);
+ * a las demás, la primera palabra de su cuenta.
+ */
+export const saludoBase = (nombre: string, now: Date, ficha: string | null = null): SaludoBase => ({
+  nombre: ficha ? coachShortName(ficha) : (nombre.trim().split(/\s+/)[0] ?? ''),
+  fecha: fechaLarga(studioDate(now)),
+  momento: greetingFor(now),
+});
 
 /**
  * Clases, lugares tomados (reservas en pie), cupo y la que sigue (la próxima que no ha empezado). Solo programadas: lo que se
@@ -54,7 +63,7 @@ export { fraseSaludo } from './textos';
 
 /** El saludo: todo el equipo; la coach cuenta solo sus clases. */
 export async function leerSaludo(db: DbOrTx, e: Equipo, now: Date): Promise<Saludo> {
-  const base = saludoBase(e.name, now);
+  const base = saludoBase(e.name, now, await nombreDeFicha(db, e.id));
   const todas = e.permissions.has('clases.ver_todas');
   if (!todas && !e.permissions.has('clases.ver_propias')) return { ...base, quien: 'otro', dia: null };
   const [leidas, cierre] = await Promise.all([clasesDeHoy(db, e, now), cierreDeHoyPara(db, e, now)]);
