@@ -1,31 +1,13 @@
 'use client';
 
-import { Globe, House, Lock, type LucideIcon } from 'lucide-react';
+import { Globe, House, Lock } from 'lucide-react';
 import { EmptyState } from '@/components/kit/empty-state';
 import { EYEBROW_CLASS } from '@/components/kit/page-head';
+import { RENGLONES, RenglonDato } from '@/components/kit/renglon-dato';
 import { usePublish } from '@/components/publish/publish-provider';
 import { EN_BLANCO_TEXTO, EN_BLANCO_TITULO, LOS_PUBLICA, PIDESELO, TU_PANEL, avisaPorPublicar, cambiosPorPublicar } from '@/lib/panel/inicio-puesto';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { cn } from '@/lib/utils';
-
-/**
- * Un renglón de la tarjeta (`.b3-r`, p3-linea.css:44-49): 64 de alto como mínimo, 8 arriba y abajo, 12 entre el círculo y el
- * texto y la línea fina arriba desde el segundo; nombre de 16/500/1.3 y renglón de 14/1.35. El círculo de 40 en marfil con
- * línea fina y el ícono de 20 con trazo 1.8 (`.d-ci`, libre-d.css:20-21; libre-linea.css:29).
- */
-function Renglon({ icono: Icono, titulo, renglon }: { icono: LucideIcon; titulo: string; renglon: string }) {
-  return (
-    <li className="flex min-h-16 items-center gap-3 py-2 [&+&]:border-t [&+&]:border-border">
-      <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-background shadow-[inset_0_0_0_1px_var(--line)]">
-        <Icono className="size-5" strokeWidth={1.8} />
-      </span>
-      <span className="flex min-w-0 flex-col gap-px">
-        <b className="text-base leading-[1.3] font-medium">{titulo}</b>
-        <span className="text-[0.875rem] leading-[1.35] text-muted-ink">{renglon}</span>
-      </span>
-    </li>
-  );
-}
 
 /**
  * Los renglones de abajo del Inicio de un puesto sin clases ni alumnas (spec 5.3; `.d-tj.b3-tj`, p3-linea.css:41-42: 8 y 20
@@ -38,9 +20,16 @@ export function RenglonesDePuesto({ permisos }: { permisos: PermissionKey[] }) {
   const { view } = usePublish();
   const n = avisaPorPublicar(new Set(permisos)) ? view.count : 0;
   const renglones = (
-    <ul className="rounded-card bg-surface px-5 py-2 shadow-card lg:px-6 lg:py-2.5">
-      {n > 0 && <Renglon icono={Globe} titulo={cambiosPorPublicar(n)} renglon={LOS_PUBLICA} />}
-      <Renglon icono={Lock} titulo={TU_PANEL} renglon={PIDESELO} />
+    // Los renglones del kit (`.b3-r`, p3-linea.css:44-49): el círculo de 40 con su ícono de 20 y trazo 1.8; sin lugar, el ícono se quita.
+    <ul className={cn(RENGLONES, '@container rounded-card bg-surface px-5 py-2 shadow-card lg:px-6 lg:py-2.5')}>
+      {n > 0 && (
+        <li>
+          <RenglonDato icono={<Globe strokeWidth={1.8} />} titulo={cambiosPorPublicar(n)} apoyo={LOS_PUBLICA} />
+        </li>
+      )}
+      <li>
+        <RenglonDato icono={<Lock strokeWidth={1.8} />} titulo={TU_PANEL} apoyo={PIDESELO} />
+      </li>
     </ul>
   );
   // Sin cambios por publicar, «Tu panel enseña…» va solo y sin título propio (5.3).

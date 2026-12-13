@@ -79,9 +79,10 @@ function DiaDelPuesto({ saludo, p }: { saludo: React.ReactNode; p: PropsSeccion 
       <div className="flex flex-col gap-3 lg:gap-6">
         {saludo}
         <div className={DOS_COLUMNAS}>
-          <div data-izq="" className="flex min-w-0 flex-col gap-3 lg:gap-6 [&:not(:has(>:not(:empty)))]:hidden">
+          <div data-izq="" className="flex min-w-0 flex-col gap-3 lg:gap-6 [&:not(:has(:is(section,[aria-hidden])))]:hidden">
             <Pieza i={1} className={SIN_AIRE}><SeccionHacerAlgo {...p} /></Pieza>
-            <Pieza i={2} className={SIN_AIRE}><SeccionTeEsperan {...p} /></Pieza>
+            {/* Sin tarjetas, «Te esperan» deja su caja vacía (la hoja sigue montada, en su portal): no ocupa lugar. */}
+            <Pieza i={2} className={cn(SIN_AIRE, 'has-[>[data-te-esperan]:empty]:hidden')}><SeccionTeEsperan {...p} /></Pieza>
           </div>
           <div className="rise min-w-0" style={{ '--i': 3 } as React.CSSProperties}>
             <RenglonesDePuesto permisos={p.permisos} />
@@ -92,9 +93,13 @@ function DiaDelPuesto({ saludo, p }: { saludo: React.ReactNode; p: PropsSeccion 
   );
 }
 
-/** Dos columnas solo si caben (el mismo ancho que `Dia`) y la izquierda tiene algo. Escritas enteras: Tailwind las lee así. */
+/**
+ * Dos columnas solo si caben (el mismo ancho que `Dia`) y la izquierda tiene algo que se ve: una sección o su forma de
+ * cargando (`aria-hidden`). Así, y no con `:empty`, porque «Te esperan» sin tarjetas deja su caja (y `:has` no se anida).
+ * Escritas enteras: Tailwind las lee así.
+ */
 const DOS_COLUMNAS =
-  'flex flex-col gap-3 lg:gap-6 lg:@min-[43rem]:has-[>[data-izq]>:not(:empty)]:grid lg:@min-[43rem]:has-[>[data-izq]>:not(:empty)]:grid-cols-[minmax(0,1fr)_23.25rem] lg:@min-[43rem]:has-[>[data-izq]>:not(:empty)]:items-start';
+  'flex flex-col gap-3 lg:gap-6 lg:@min-[43rem]:has-[>[data-izq]_:is(section,[aria-hidden])]:grid lg:@min-[43rem]:has-[>[data-izq]_:is(section,[aria-hidden])]:grid-cols-[minmax(0,1fr)_23.25rem] lg:@min-[43rem]:has-[>[data-izq]_:is(section,[aria-hidden])]:items-start';
 /** Aquí el aire entre piezas lo da la columna, no cada pieza. */
 const SIN_AIRE = 'lg:@min-[43rem]:mb-0';
 

@@ -84,18 +84,20 @@ export function ListaTeEsperan({ datos, ahora, permisos, publicar }: PropsVista<
       const boton = [...z.querySelectorAll<HTMLElement>(`${una(clave)} :is(button, a)`)].find((b) => b.checkVisibility());
       if (boton) return boton.focus({ preventScroll: true });
     }
-    z.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true });
+    sinTarjetas<HTMLElement>(z, document)?.focus({ preventScroll: true });
   }, [quitadas]);
 
   const hay = tarjetas.length > 0;
   const alumnas = tarjetas.flatMap((t) => ('alumna' in t ? [t.alumna] : []));
-  const hoja = <HojaDeTarjeta tarjeta={abierta} conApellido={abierta !== null && seConfunde(abierta.alumna, alumnas)} ahora={ahora} alCerrar={() => setAbierta(null)} alQuitar={quitar} />;
-  // Un puesto sin clases ni alumnas (spec 5.3): sin tarjetas, «Te esperan» no se pinta, ni con «Nada te espera». La hoja sigue
-  // montada: si se acaba de contestar la última, baja entera. Se mira en `permisos` y no en un prop, para que «Intentar de
-  // nuevo» (que vuelve a pintar con `VISTAS` y solo `PropsVista`) lo respete.
-  if (!hay && sinClasesNiAlumnas(new Set(permisos))) return hoja;
+  // Un puesto sin clases ni alumnas (spec 5.3): sin tarjetas, «Te esperan» no se pinta, ni con «Nada te espera». La raíz y la
+  // hoja siguen en su lugar (solo se quita el marco): si se acaba de contestar la última, la hoja no se desmonta y baja entera.
+  // Se mira en `permisos` y no en un prop, para que «Intentar de nuevo» (que vuelve a pintar con `VISTAS` y solo
+  // `PropsVista`) lo respete. `data-te-esperan`: sin el marco la caja queda vacía (las hojas van en un portal) y el Inicio
+  // del puesto la esconde.
+  const pinta = hay || !sinClasesNiAlumnas(new Set(permisos));
   return (
-    <div ref={zona}>
+    <div ref={zona} data-te-esperan="">
+      {pinta && (
       <Marco id="te-esperan" titulo="Te esperan" cuenta={hay ? tarjetas.length : undefined} enTarjeta={!hay}>
         {hay ? (
           // `data-desliza`: el gesto de regresar no empieza aquí (use-regresar-deslizando.ts). El aire de arriba y de abajo
@@ -116,9 +118,21 @@ export function ListaTeEsperan({ datos, ahora, permisos, publicar }: PropsVista<
           <NadaTeEspera />
         )}
       </Marco>
-      {hoja}
+      )}
+      <HojaDeTarjeta tarjeta={abierta} conApellido={abierta !== null && seConfunde(abierta.alumna, alumnas)} ahora={ahora} alCerrar={() => setAbierta(null)} alQuitar={quitar} />
     </div>
   );
+}
+
+/** Lo que tiene lo que se usa aquí de `Element` y `Document`: así la prueba lo arma sin navegador. */
+type Busca = { querySelector: (s: string) => unknown };
+/**
+ * Adónde va el foco cuando ya no queda ninguna tarjeta: al título de «Te esperan». En el Inicio de un puesto sin clases ni
+ * alumnas «Te esperan» se va entero; entonces al título de «Hacer algo», la pieza de arriba, y si tampoco está, al contenido
+ * (`main#contenido`, que recibe el foco). Nunca se queda en la nada (el `body`).
+ */
+export function sinTarjetas<T>(zona: Busca, doc: Busca): T | null {
+  return (zona.querySelector('h2') ?? doc.querySelector('#ini-hacer-algo') ?? doc.querySelector('#contenido') ?? null) as T | null;
 }
 
 /** `avisoQuieto`: el aviso ya estaba al cargar la página, no llega (solo cuenta al montarse el aviso). */

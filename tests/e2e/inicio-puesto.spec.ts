@@ -20,6 +20,9 @@ test.describe('Sofi, de un puesto sin clases ni alumnas', () => {
     await expect(hacer.getByRole('link', { name: 'Estudio' })).toHaveAttribute('href', '/panel/estudio');
     await expect(main.getByRole('heading', { name: /^Te esperan/ })).toHaveCount(0);
     await expect(main.getByText('Nada te espera')).toHaveCount(0);
+    // Su caja sigue montada (con la hoja, en su portal), vacía y sin ocupar lugar.
+    await expect(main.locator('[data-te-esperan]')).toBeEmpty();
+    await expect(main.locator('[data-te-esperan]')).toBeHidden();
     await expect(main.getByText('Tu panel enseña lo que tu cuenta deja ver')).toBeVisible();
     await expect(main.getByText('Si te falta algo para tu trabajo, pídeselo a Gerencia.')).toBeVisible();
     // «Hay N cambios por publicar», con el mismo número que la publicación; sin botón.
