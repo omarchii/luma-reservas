@@ -549,12 +549,12 @@ describe('la bandeja: qué queda visto', () => {
 describe('la bandeja: «Se liberó tu lugar» y los minutos que le quedan', () => {
   const laOferta = (items: BandejaItem[]) => items.find((i) => i.kind === 'lugar_liberado') as BandejaItem;
 
-  it('cuenta hasta la hora del servidor, al minuto hacia arriba, y se apaga en el instante en que vence aunque el reloj no haya pasado', async () => {
+  it('cuenta hasta la hora del servidor, al segundo, y se apaga en el instante en que vence aunque el reloj no haya pasado', async () => {
     await conOferta();
-    const a = (hora: Date) => abrirBandeja(db, sofia, hora).then((v) => quedaParaTomarlo(laOferta(v.items).ofertaHasta, hora));
-    expect(await a(at(LUN, '10:03'))).toBe('Te quedan 27 min para tomarlo');
-    expect(await a(seg(at(LUN, '10:29'), 1))).toBe('Te queda 1 min para tomarlo');
-    expect(await a(new Date(at(LUN, '10:30').getTime() - 1))).toBe('Te queda 1 min para tomarlo');
+    const a = (hora: Date) => abrirBandeja(db, sofia, hora).then((v) => quedaParaTomarlo(laOferta(v.items).ofertaHasta, hora)?.reloj ?? null);
+    expect(await a(at(LUN, '10:03'))).toBe('27:00');
+    expect(await a(seg(at(LUN, '10:29'), 1))).toBe('0:59');
+    expect(await a(new Date(at(LUN, '10:30').getTime() - 1))).toBe('0:01');
     expect(await a(at(LUN, '10:30'))).toBeNull();
     // Lo que dice el aviso es la misma hora que cuenta la bandeja.
     expect((await delTipo('lugar_liberado'))[0].body).toContain('Tienes hasta las 10:30 AM para tomarlo.');
@@ -574,7 +574,7 @@ describe('la bandeja: «Se liberó tu lugar» y los minutos que le quedan', () =
     const vista = await abrirBandeja(db, sofia, at(LUN, '17:41'));
     expect(laOferta(vista.items).ofertaHasta).toEqual(at(LUN, '18:00'));
     expect(laOferta(vista.items).body).toContain('Tienes hasta las 6:00 PM para tomarlo.');
-    expect(quedaParaTomarlo(laOferta(vista.items).ofertaHasta, at(LUN, '17:41'))).toBe('Te quedan 19 min para tomarlo');
+    expect(quedaParaTomarlo(laOferta(vista.items).ofertaHasta, at(LUN, '17:41'))?.voz).toBe('Te quedan 19 minutos para tomarlo');
   });
 
   it('con la regla más larga (240 min) la cuenta sigue hasta el final; una oferta de 24 horas o más no se puede guardar (la bandeja no la contaría)', async () => {
@@ -593,7 +593,7 @@ describe('la bandeja: «Se liberó tu lugar» y los minutos que le quedan', () =
     const { entryId } = await conOferta();
     const hasta = laOferta((await abrirBandeja(db, sofia, at(LUN, '10:20'))).items).ofertaHasta;
     // Son las 10:31 de verdad; su celular dice 10:26.
-    expect(quedaParaTomarlo(hasta, at(LUN, '10:26'))).toBe('Te quedan 4 min para tomarlo');
+    expect(quedaParaTomarlo(hasta, at(LUN, '10:26'))?.reloj).toBe('4:00');
     expect(await acceptOffer(db, alumna(sofia), { studentId: sofia, entryId }, at(LUN, '10:31'))).toEqual({ ok: false, reason: 'se_acabo_el_tiempo' });
   });
 
@@ -605,9 +605,13 @@ describe('la bandeja: «Se liberó tu lugar» y los minutos que le quedan', () =
     expect(await acceptOffer(db, alumna(sofia), { studentId: sofia, entryId }, at(LUN, '10:20'))).toMatchObject({ ok: true });
   });
 
-  // DUDA: con la regla en más de una hora (llega a 240 min) la bandeja dice «Te quedan 187 min para tomarlo». El dibujo
-  // solo enseña «Te quedan 27 min». Con horas sería «Te quedan 3 h 7 min».
-  it.todo('DUDA: con ofertas de más de una hora, ¿la cuenta va en minutos («187 min») o en horas y minutos?');
+  // Resuelta con D-63: la bandeja lleva el mismo reloj que la ventana, así que con 100 minutos o más va en horas (G25).
+  it('con ofertas de más de una hora, la cuenta va como en la ventana: «3 h 7 min», no «187 min»', async () => {
+    await reglas({ esperaMinutosOferta: 240 });
+    await conOferta();
+    const vista = await abrirBandeja(db, sofia, at(LUN, '10:53'));
+    expect(quedaParaTomarlo(laOferta(vista.items).ofertaHasta, at(LUN, '10:53'))).toEqual({ reloj: '3 h 7 min', voz: 'Te quedan 3 horas 7 minutos para tomarlo' });
+  });
 });
 
 describe('la bandeja: cuándo llegó', () => {
@@ -771,8 +775,8 @@ describe('el número de la campana', () => {
     expect(nombreCampana(0)).toBe('Tus avisos');
     expect(nombreCampana(1)).toBe('Tus avisos, 1 nuevo');
     expect(nombreCampana(21)).toBe('Tus avisos, 21 nuevos');
-    expect(quedaParaTomarlo(new Date(60_000), new Date(0))).toBe('Te queda 1 min para tomarlo');
-    expect(quedaParaTomarlo(new Date(60_001), new Date(0))).toBe('Te quedan 2 min para tomarlo');
+    expect(quedaParaTomarlo(new Date(60_000), new Date(0))?.voz).toBe('Te queda 1 minuto para tomarlo');
+    expect(quedaParaTomarlo(new Date(60_001), new Date(0))?.voz).toBe('Te quedan 2 minutos para tomarlo');
     expect(cuandoLlego(at(LUN, '09:00'), at(LUN, '10:59'))).toBe('Hace 1 h');
   });
 

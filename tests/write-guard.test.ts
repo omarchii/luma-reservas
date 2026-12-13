@@ -224,7 +224,7 @@ describe('guardia de escritura en "Ver como"', () => {
   // Estos archivos reciben su celular, su correo o su salud: ninguna de sus acciones puede olvidarlo.
   const SENSITIVE_FILES = ['app/alumna/_acciones/perfil.ts', 'app/alumna/_acciones/salud.ts', 'app/alumna/_acciones/correo.ts'];
   /** Las que no reciben nada de ella. */
-  const NO_DATA = new Set(['app/alumna/_acciones/salud.ts#skipHealthAction']);
+  const NO_DATA = new Set<string>([]);
 
   it('toda acción de perfil, salud y correo lleva { sensitive: true }', () => {
     for (const rel of SENSITIVE_FILES) {

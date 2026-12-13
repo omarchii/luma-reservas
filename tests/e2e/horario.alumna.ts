@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ALUMNA, ANCHOS, NUEVA_CEL, NUEVA_COMPU, elegirDia, esComputadora, hoyEnCancun, primerDiaDeLaTira, revisarAccesibilidad, visit } from './alumna-helpers';
+import { ALUMNA, ANCHOS, NUEVA_CEL, NUEVA_COMPU, elegirDia, esComputadora, hoyEnCancun, letraGrande, primerDiaDeLaTira, revisarAccesibilidad, visit } from './alumna-helpers';
 
 test.describe('El horario con cuenta', () => {
   test.use({ storageState: ALUMNA });
@@ -41,6 +41,65 @@ test.describe('El horario con cuenta', () => {
       await expect(page.getByRole('button', { name: 'Elegir coach' })).toBeVisible();
     }
     await revisarAccesibilidad(page);
+  });
+
+  // D-63: con el menú angosto (menos de 1200) la columna del saludo baja de 372 a 280 para que mande el horario.
+  test('la columna del saludo: 280 con el menú angosto y 372 con el menú abierto', async ({ page }) => {
+    test.skip(!esComputadora(page), 'La columna es de computadora');
+    await visit(page, '/');
+    const columna = page.getByRole('complementary', { name: 'Tu día' });
+    const saludo = columna.getByRole('heading', { level: 2 }).first();
+    for (const [w, mide, letra] of [[1024, 280, '22px'], [1199, 280, '22px'], [1200, 372, '28px'], [1440, 372, '28px']] as const) {
+      await page.setViewportSize({ width: w, height: 900 });
+      await expect.poll(async () => Math.round((await columna.boundingBox())!.width), { message: `a ${w}` }).toBe(mide);
+      await expect(saludo).toHaveCSS('font-size', letra);
+      // Nada se sale de la columna ni se corta.
+      expect(await columna.evaluate((c) => c.scrollWidth - c.clientWidth), `a ${w}`).toBe(0);
+    }
+    // H2 (`e-sal-1024`): el saludo cambia con la hora; si no cabe en un renglón, se parte después de la coma, y ni el
+    // saludo ni el nombre se parten a la mitad (un nombre muy largo baja solo a su renglón).
+    const renglones = (g: string, n: string) =>
+      saludo.evaluate(
+        (h, [g, n]) => {
+          const [a, b] = [h.children[0] as HTMLElement, h.children[1] as HTMLElement];
+          a.textContent = g;
+          b.textContent = n;
+          const alto = parseFloat(getComputedStyle(h).lineHeight);
+          return { saludo: Math.round(a.offsetHeight / alto), nombreAbajo: b.offsetTop > a.offsetTop, todo: Math.round(h.getBoundingClientRect().height / alto) };
+        },
+        [g, n],
+      );
+    /**
+     * Si `texto`, sin partir, cabe en el ancho del saludo. Lo que mide depende de cómo dibuja las letras cada sistema: el
+     * Chromium de Linux (CI y la Red) pone cada letra en píxel entero y le salen más anchas que en Windows. La prueba pide
+     * lo que diga la regla con el texto medido ahí mismo (como «Te espera» en espera.alumna.ts).
+     */
+    const cabe = (texto: string) =>
+      saludo.evaluate((h, texto) => {
+        const copia = h.children[1].cloneNode() as HTMLElement;
+        copia.textContent = texto;
+        copia.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;max-width:none';
+        h.append(copia);
+        const ancho = copia.getBoundingClientRect().width;
+        copia.remove();
+        const s = getComputedStyle(h);
+        return ancho <= h.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
+      }, texto);
+    /** Lo que pide la regla: en un renglón si cabe; si no, partido después de la coma, con el nombre entero si cabe solo. */
+    const regla = async (g: string, n: string) =>
+      (await cabe(`${g} ${n}`)) ? { saludo: 1, nombreAbajo: false, todo: 1 } : { saludo: 1, nombreAbajo: true, todo: (await cabe(n)) ? 2 : 3 };
+    await page.setViewportSize({ width: 1024, height: 900 });
+    // Estos caben o no caben con holgura en cualquier sistema: se piden fijos.
+    expect(await renglones('Buenas noches,', 'Sofía.'), 'a 1024, partido después de la coma').toEqual({ saludo: 1, nombreAbajo: true, todo: 2 });
+    expect(await cabe('María Fernanda.'), 'un nombre largo que cabe solo en el renglón de 232').toBe(true);
+    expect(await renglones('Buenas tardes,', 'María Fernanda.'), 'un nombre largo, solo en su renglón').toEqual({ saludo: 1, nombreAbajo: true, todo: 2 });
+    expect(await renglones('Buenos días,', 'Ana.'), 'si cabe, en un renglón').toEqual({ saludo: 1, nombreAbajo: false, todo: 1 });
+    // El muy largo del dibujo (`muy`) llena casi todo el renglón: en Windows mide 228 de 232 y va en uno; en Linux, 241,
+    // y se parte entre palabras, como lo haría el CSS del dibujo (`.ge-sal-t>em`: `max-width:100%`, `white-space:normal`).
+    expect(await renglones('Buenas noches,', 'María de los Ángeles.'), 'un nombre muy largo, solo en su renglón').toEqual(await regla('Buenas noches,', 'María de los Ángeles.'));
+    // A 1280 (372) «Buenas noches, Sofía.» mide 305 de 308 en Windows y va en un renglón, como el dibujo; en Linux, 310.
+    await page.setViewportSize({ width: 1280, height: 900 });
+    expect(await renglones('Buenas noches,', 'Sofía.'), 'a 1280 (372), en un renglón si cabe').toEqual(await regla('Buenas noches,', 'Sofía.'));
   });
 
   // C8 (revisión de la tanda 10, menor 1): con «10:00» y «Reservas cerradas», a 360 el estado se salía 8.9 px en el relleno
@@ -134,6 +193,176 @@ test.describe('El horario con cuenta', () => {
   test('Tu cuenta trae el pase con tu saldo', async ({ page }) => {
     await visit(page, '/cuenta');
     await expect(page.getByRole('link', { name: /^Tu paquete: / })).toBeVisible();
+  });
+
+  // 4c, quinta página, grupo 2 (`h-150-*`, con la corrección del usuario del 2026-12-11): con la letra al 150 %, si no cabe
+  // todo en un renglón, arriba van la etiqueta de la semana, la vista y la campana; abajo, «Horario» a la izquierda y las
+  // caritas a la derecha, en el mismo renglón y sin pisar nada. Las caritas no cambian de tamaño ni de encimado. A 1440
+  // cabe en uno. La regla mide lo que cabe, no el ancho de la ventana.
+  test('con la letra al 150 %, el renglón del título va en dos si no cabe: arriba la semana, la vista y la campana; abajo «Horario» y las caritas', async ({ page }) => {
+    test.skip(!esComputadora(page), 'Las caritas son de computadora');
+    await visit(page, '/');
+    const renglon = page.locator('[data-titulo-horario]').filter({ visible: true });
+    const caritas = renglon.getByRole('group', { name: 'Elegir coach' });
+    const medir = () =>
+      renglon.evaluate((r) => {
+        const caja = (e: Element) => e.getBoundingClientRect();
+        // El bloque del título: el de la etiqueta de la semana (la que se apaga con el aviso) y «Horario».
+        const titulo = r.querySelector('[data-apaga-con-aviso~="flota"]')!.parentElement!;
+        const [et, h] = [titulo.children[0], titulo.children[1]].map((e) => {
+          const q = document.createRange();
+          q.selectNodeContents(e);
+          return q.getBoundingClientRect();
+        });
+        const c = caja(r.querySelector('[data-caritas]')!);
+        const vista = caja(r.querySelector('[role=group][aria-label="Cómo ver las clases"]')!);
+        const campana = caja([...r.querySelectorAll('button')].find((b) => /^Tus avisos/.test(b.getAttribute('aria-label') ?? ''))!);
+        const centro = (q: DOMRect) => q.top + q.height / 2;
+        const fotos = [...r.querySelectorAll('[data-caritas] button')].map(caja);
+        return {
+          et,
+          h,
+          c,
+          vista,
+          campana,
+          // Dos renglones: las caritas debajo de la vista, en el renglón de «Horario».
+          dos: c.top >= vista.bottom - 0.5,
+          mismoRenglon: Math.abs(centro(c) - centro(h)) <= 2,
+          // El centro del texto (sus letras pasan de su renglón) dentro de lo alto de la vista.
+          etConVista: centro(et) > vista.top && centro(et) < vista.bottom,
+          alaDerecha: Math.round(c.right - campana.right),
+          libre: c.left - h.right,
+          fotos: fotos.map((f) => Math.round(f.width)),
+          encimado: fotos.slice(1).map((f, i) => Math.round(fotos[i].right - f.left)),
+        };
+      });
+    const normal = await medir();
+    await letraGrande(page);
+    for (const w of [1024, 1280, 1440]) {
+      await page.setViewportSize({ width: w, height: 900 });
+      await expect.poll(async () => (await medir()).campana.width, { message: `${w}: la campana crece con la letra` }).toBeGreaterThan(normal.campana.width);
+      const m = await medir();
+      // Del mismo tamaño y con el mismo encimado que con la letra normal crecida al 150 % (todo va en rem).
+      expect(m.fotos, `${w}: las caritas, cada una`).toEqual(normal.fotos.map((f) => Math.round(f * 1.5)));
+      expect(m.encimado, `${w}: el encimado`).toEqual(normal.encimado.map((e) => Math.round(e * 1.5)));
+      if (w === 1440) {
+        expect(m.dos, `${w}: cabe en un renglón`).toBe(false);
+        expect(m.c.left - m.h.right, `${w}: sin pisar el título`).toBeGreaterThanOrEqual(8);
+        continue;
+      }
+      expect(m.dos, `${w}: en dos renglones`).toBe(true);
+      expect(m.etConVista, `${w}: la semana arriba, en el renglón de la vista (${JSON.stringify([m.et, m.vista])})`).toBe(true);
+      expect(m.mismoRenglon, `${w}: «Horario» y las caritas en el mismo renglón`).toBe(true);
+      expect(m.alaDerecha, `${w}: las caritas terminan donde la campana`).toBe(0);
+      expect(m.libre, `${w}: las caritas no pisan «Horario»`).toBeGreaterThanOrEqual(8);
+    }
+    await expect(caritas).toBeVisible();
+  });
+
+  // 4c, sexta página, grupo 8 (`i-fil-*`, aprobado el 2026-12-12): con la letra al 150 %, a 1024 y 1280 el renglón de cada
+  // clase no cabe con la foto: se quita, también la de «Tu próxima clase» de la columna derecha, y caben la hora, la coach con
+  // su estado y el botón, sin cortes ni encimados. A 1440 cabe y la foto se queda; con la letra normal, siempre.
+  test('con la letra al 150 %, las filas sin la foto donde no caben, y «Tu próxima clase» tampoco', async ({ page }) => {
+    test.skip(!esComputadora(page), 'Las filas son de computadora');
+    await visit(page, '/?vista=dia');
+    await elegirDia(page, 1);
+    const fotos = page.locator('[data-foto-fila]');
+    const proxima = page.locator('section[aria-labelledby="rail-proxima"]');
+    const fotoProxima = proxima.locator('> div > span[aria-hidden]');
+    await expect(fotoProxima).toHaveCount(1);
+    const medir = () =>
+      page.evaluate(() => {
+        const filas = [...document.querySelectorAll('[data-foto-fila]')].map((f) => f.parentElement!).filter((f) => f.getBoundingClientRect().width > 0);
+        return filas.map((f) => {
+          const caja = (e: Element) => e.getBoundingClientRect();
+          // Las piezas del renglón: el bloque de la hora se deshace en computadora (`display: contents`).
+          const piezas = [...f.children].flatMap((e) => (getComputedStyle(e).display === 'contents' ? [...e.children] : [e])).filter((e) => caja(e).width > 0);
+          // Cortes: un texto que no cabe en su caja (la coach se corta con «…»).
+          const cortados = [...f.querySelectorAll('b, span')].filter((e) => e.scrollWidth > e.clientWidth + 0.5 && getComputedStyle(e).overflow === 'hidden').length;
+          // Encimados: dos piezas seguidas del renglón que se pisan.
+          const encimados = piezas.slice(1).filter((e, i) => caja(e).left < caja(piezas[i]).right - 0.5).length;
+          const dentro = piezas.every((e) => caja(e).right <= caja(f).right + 0.5);
+          return { cortados, encimados, dentro };
+        });
+      });
+    for (const w of [1024, 1280, 1440]) {
+      await page.setViewportSize({ width: w, height: 900 });
+      await expect(fotos.filter({ visible: true }).first(), `${w}: con la letra normal, la foto en la fila`).toBeVisible();
+      await expect(fotoProxima, `${w}: con la letra normal, la foto en «Tu próxima clase»`).toBeVisible();
+    }
+    await letraGrande(page);
+    for (const w of [1024, 1280, 1440]) {
+      await page.setViewportSize({ width: w, height: 900 });
+      if (w === 1440) {
+        await expect(fotos.filter({ visible: true }).first(), `${w}: cabe con la foto`).toBeVisible();
+        await expect(fotoProxima, `${w}: «Tu próxima clase» con su foto`).toBeVisible();
+      } else {
+        await expect.poll(() => fotos.filter({ visible: true }).count(), { message: `${w}: las filas sin la foto` }).toBe(0);
+        await expect(fotoProxima, `${w}: «Tu próxima clase» sin la foto`).toBeHidden();
+      }
+      const m = await medir();
+      expect(m.length, `${w}: hay filas`).toBeGreaterThan(0);
+      expect(m.map((f) => f.cortados), `${w}: sin cortes`).toEqual(m.map(() => 0));
+      expect(m.map((f) => f.encimados), `${w}: sin encimados`).toEqual(m.map(() => 0));
+      expect(m.every((f) => f.dentro), `${w}: dentro del renglón`).toBe(true);
+    }
+  });
+
+  // En la vista Semana no hay filas que se queden sin foto, pero con la letra al 150 % la columna derecha a 1024 deja a «Tu
+  // próxima clase» muy angosta: si la tarjeta mide menos de 10 rem, su foto se va y la hora, la clase y «Ver mi reserva»
+  // caben dentro, sin encimarse (lo pidió el usuario el 2026-12-12, tras comparar la tanda 5 de la 4c). A 1280 y 1440 mide
+  // más y la foto se queda; con la letra normal, siempre.
+  test('en la vista Semana con la letra al 150 %, «Tu próxima clase» sin la foto si no cabe, y todo dentro', async ({ page }) => {
+    test.skip(!esComputadora(page), 'La columna derecha es de computadora');
+    await visit(page, '/?vista=semana');
+    const proxima = page.locator('section[aria-labelledby="rail-proxima"]');
+    const fotoProxima = proxima.locator('> div > span[aria-hidden]');
+    await expect(fotoProxima).toHaveCount(1);
+    // Cada texto de la tarjeta (medido por sus letras, no por su caja) dentro de su relleno, y la foto sin pisar el texto.
+    // `ancho`: lo que mide la tarjeta entera, en rem (a 1024, 8.67; a 1280 y 1440, 11.5).
+    const medir = () =>
+      proxima.evaluate((s) => {
+        const caja = s.getBoundingClientRect();
+        const cs = getComputedStyle(s);
+        const derecha = caja.right - parseFloat(cs.paddingRight) - parseFloat(cs.borderRightWidth);
+        const textos = document.createTreeWalker(s, NodeFilter.SHOW_TEXT);
+        const fuera: string[] = [];
+        let izquierdaTexto = Infinity;
+        while (textos.nextNode()) {
+          const n = textos.currentNode as Text;
+          if (!n.data.trim()) continue;
+          const r = document.createRange();
+          r.selectNodeContents(n);
+          for (const c of r.getClientRects()) {
+            if (c.width === 0) continue;
+            if (c.right > derecha + 0.5) fuera.push(n.data.trim());
+            if (n.parentElement!.closest('h2, h3') === null && n.parentElement!.closest('a') === null) izquierdaTexto = Math.min(izquierdaTexto, c.left);
+          }
+        }
+        // «Ver mi reserva» entero (con su orilla) dentro del relleno de la tarjeta.
+        if (s.querySelector('a')!.getBoundingClientRect().right > derecha + 0.5) fuera.push('el botón «Ver mi reserva»');
+        const foto = s.querySelector(':scope > div > span[aria-hidden]')!.getBoundingClientRect();
+        const pisa = foto.width > 0 && foto.right > izquierdaTexto + 0.5;
+        const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+        return { fuera, pisa, ancho: caja.width / rem };
+      });
+    for (const w of [1024, 1280, 1440]) {
+      await page.setViewportSize({ width: w, height: 900 });
+      await expect(fotoProxima, `${w}: con la letra normal, la foto`).toBeVisible();
+      const m = await medir();
+      expect(m.fuera, `${w}: con la letra normal, todo dentro`).toEqual([]);
+      expect(m.pisa, `${w}: con la letra normal, la foto no pisa el texto`).toBe(false);
+    }
+    await letraGrande(page);
+    for (const w of [1024, 1280, 1440]) {
+      await page.setViewportSize({ width: w, height: 900 });
+      if (w === 1024) await expect(fotoProxima, `${w}: sin la foto`).toBeHidden();
+      else await expect(fotoProxima, `${w}: con la foto`).toBeVisible();
+      const m = await medir();
+      expect(m.ancho < 10, `${w}: la tarjeta mide ${m.ancho.toFixed(2)} rem`).toBe(w === 1024);
+      expect(m.fuera, `${w}: todo dentro`).toEqual([]);
+      expect(m.pisa, `${w}: la foto no pisa el texto`).toBe(false);
+    }
   });
 });
 

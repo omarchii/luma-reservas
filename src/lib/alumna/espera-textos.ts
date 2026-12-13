@@ -3,7 +3,7 @@
  * dibujo cerrado en ELECCIONES-2E.md). Lo importan las piezas del navegador: aquí no entra nada del servidor.
  */
 
-import { weekdayOf } from '@/lib/booking/time';
+import { laHora, timeLabel, weekdayOf } from '@/lib/booking/time';
 import { DIAS } from './fechas';
 
 /** La marca de la liga del aviso para todas (G15): `/clase/<id>?aviso=lugar`. */
@@ -60,7 +60,7 @@ export function relojVoz(seg: number): string {
     return `${h === 1 ? '1 hora' : `${h} horas`}${r ? ` ${r === 1 ? '1 minuto' : `${r} minutos`}` : ''}`;
   }
   if (seg >= 60) {
-    // Hacia arriba, pero sin llegar a 100 (de 5941 a 5999 s), como el renglón de arriba del horario.
+    // Hacia arriba, pero sin llegar a 100 (de 5941 a 5999 s), para no decir «100 minutos».
     const m = Math.min(99, Math.ceil(seg / 60));
     return m === 1 ? '1 minuto' : `${m} minutos`;
   }
@@ -77,13 +77,35 @@ export function relojVozFrase(seg: number): string {
 }
 
 /**
- * El renglón de arriba del horario (`tiraE` de mas-2e.js): «27 min», y en el último minuto «45 s». Con 100 minutos o más,
+ * El renglón de arriba del horario en la página de una clase (`tiraE` de mas-2e.js): «27 min», y en el último minuto «45 s». Con 100 minutos o más,
  * «3 h 56 min», con las reglas del reloj grande (decidido el 2026-12-05). Por debajo, los minutos van hacia arriba y se
  * quedan en 99: de 5941 a 5999 segundos dirían «100 min».
  */
 export function relojCorto(seg: number): string {
   if (seg >= RELOJ_LARGO) return horasMinutos(seg);
   return seg >= 60 ? `${Math.min(99, Math.ceil(seg / 60))} min` : `${seg} s`;
+}
+
+/** Lo que dice el aviso que flota al llegar al horario. `cuando`: null con dos o más. `voz`: el nombre de la liga. */
+export type AvisoOferta = { titulo: string; cuando: string | null; accion: string; voz: string; href: string };
+
+/**
+ * El aviso que flota al llegar al horario (D-63), sin reloj: con un lugar, cuándo es y «Verlo», que va a esa clase con el
+ * filtro de coach que traía (lectura 33); con dos o más, cuántos son y «Verlos», que va a Mis clases.
+ */
+export function avisoOferta(ofertas: readonly { classId: string; time: string; day: { tag: string; short: string; title: string } }[], coach: string | null): AvisoOferta | null {
+  const [o] = ofertas;
+  if (!o) return null;
+  const n = ofertas.length;
+  if (n > 1) return { titulo: `Te esperan ${n} lugares`, cuando: null, accion: 'Verlos', voz: `Verlos: tus ${n} lugares, en Mis clases`, href: '/mis-clases' };
+  const hoy = o.day.tag === 'HOY';
+  return {
+    titulo: 'Se liberó tu lugar',
+    cuando: `${hoy ? 'Hoy' : o.day.short} ${timeLabel(o.time)}`,
+    accion: 'Verlo',
+    voz: `Verlo: tu lugar ${hoy ? 'de hoy' : `del ${o.day.title.toLowerCase()}`} a ${laHora(o.time)}`,
+    href: claseHref(o.classId, { coach }),
+  };
 }
 
 /** Con 5 minutos o menos, el reloj va en tierra. */
@@ -174,7 +196,11 @@ export function frases(texto: string): string[] {
   return texto.split(/(?<=\.)\s+/).filter(Boolean);
 }
 
-export const TIEMPO_TEXTO = 'Ese lugar pasó a quien seguía en la lista. No se usó ninguna clase de tu paquete.';
+/**
+ * El apoyo de «Se acabó el tiempo»: un solo renglón, en la hoja de la lista (grupo 5 de la sexta página de la 4c) y, desde el
+ * 2026-12-12, en todos los anchos: la columna derecha de computadora y el final de «Se liberó tu lugar» cuando vence.
+ */
+export const TIEMPO_APOYO = 'No se usó ninguna clase de tu paquete.';
 export const SIN_CLASE_OTRA_VEZ = 'Para anotarte otra vez necesitas tener una clase disponible para ese día.';
 /** «Ver paquetes» junto a la frase de por qué no (`SinClaseRenglon`), para la ventana de la oferta (tarea 11), que no trae `Clase.credit`. */
 export const VER_PAQUETES = { label: 'Ver paquetes', href: '/paquetes' };
@@ -182,15 +208,18 @@ export const VER_PAQUETES = { label: 'Ver paquetes', href: '/paquetes' };
 export const SIN_CLASE_AL_TOMAR = 'Ya no tienes una clase disponible para ese día. El lugar pasó a quien seguía en la lista.';
 /** G18. */
 export const FUERA_DE_USO = 'Ese reformer salió de uso y la clase quedó llena. Si se libera otro lugar, te avisamos.';
-/** Lectura 7. */
-export const YA_TOMADO = 'Ya tomaste este lugar. Si no puedes ir, cancélalo en Mis clases.';
 /**
- * Lo mismo en Mis clases, donde ya se ve su reserva: va en el aviso de la página, porque el renglón o la tarjeta se van
- * al volver a pintar (texto por revisar con Fable, como `YA_TOMADO`).
+ * Lectura 7, en la ventana de su lugar liberado. Corto, en un renglón (D-60): cómo cancelarla ya lo enseña Mis clases. El
+ * mismo en Mis clases, en el aviso blanco de la página, al tocar «Salir de la lista» de un lugar que ya tomó (4c, `e-ya-lista`).
  */
-export const YA_TOMADO_MIS_CLASES = 'Ya tomaste este lugar: está con tus clases.';
-/** A6: lo que dice el lector al salir bien de la lista en Mis clases (solo se anuncia; no se ve). */
-export const SALISTE = 'Saliste de la lista.';
+export const YA_TOMADO = 'Ya tomaste este lugar.';
+/** Lo mismo al tocar «Salir de la lista» en la página de la clase: el texto de antes, sin dibujo nuevo. */
+export const YA_TOMADO_LISTA = 'Ya tomaste este lugar. Si no puedes ir, cancélalo en Mis clases.';
+/**
+ * Al salir bien de la lista desde una de sus filas en Mis clases (4c, quinta página, grupo 5) o con «No lo quiero» de un
+ * lugar liberado (sexta página, grupo 11): el aviso de «Listo».
+ */
+export const SALISTE_LISTO = 'Listo: saliste de la lista.';
 export const ERROR_ANOTAR = 'No pudimos anotarte. Revisa tu internet e inténtalo otra vez.';
 export const ERROR_SALIR = 'No pudimos sacarte de la lista. Revisa tu internet e inténtalo otra vez.';
 export const ERROR_TOMAR = 'No pudimos tomar tu lugar. Revisa tu internet e inténtalo otra vez.';

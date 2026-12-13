@@ -27,13 +27,16 @@ export const legalDocumentSchema = z.object({
   secciones: z.array(z.object({ titulo: line(120), bloques: z.array(legalBlockSchema).min(1).max(20) })).min(1).max(30),
 });
 
+/** Términos puede ir sin párrafo de entrada (D-62): vacío, la página y la web no lo pintan. Privacidad siempre lleva el suyo. */
+export const terminosSchema = legalDocumentSchema.extend({ intro: z.string().trim().max(2000) });
+
 export const legalTextsSchema = z.object({
   /**
    * La versión de Términos y Privacidad que la alumna acepta junta en Tus datos (`student.terms_version`). Quien
    * edite cualquiera de los dos textos la cambia.
    */
   version: line(40),
-  terminos: legalDocumentSchema,
+  terminos: terminosSchema,
   privacidad: legalDocumentSchema,
   /**
    * El permiso de Conócete y Tu salud. Su versión se guarda con el permiso de Tu salud y cambia cuando cambia el
@@ -47,7 +50,7 @@ export const legalTextsSchema = z.object({
    * las partes que cambiaron. No sale de Ajustes ni de la web.
    */
   bases: z
-    .object({ terminos: legalDocumentSchema.pick({ intro: true, secciones: true }).optional(), privacidad: legalDocumentSchema.pick({ intro: true, secciones: true }).optional() })
+    .object({ terminos: terminosSchema.pick({ intro: true, secciones: true }).optional(), privacidad: legalDocumentSchema.pick({ intro: true, secciones: true }).optional() })
     .default({}),
 });
 

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { ALUMNA, NUNCA, auth2d, esComputadora, revisarAccesibilidad, visit } from './alumna-helpers';
+import { ALUMNA, NUNCA, auth2d, esComputadora, letraGrande, palabrasPartidas, revisarAccesibilidad, visit } from './alumna-helpers';
+import { ruedaSoloElCuerpo } from './hoja-tope';
 
 /**
  * Tu paquete: en celular, su sección arriba de la página; en computadora, la columna derecha. La página pinta las dos
@@ -53,7 +54,7 @@ test.describe('Paquetes, con quien ya tomó clase', () => {
     const hoja = page.getByRole('dialog', { name: /movimientos/ });
     await expect(hoja.getByText('Tus movimientos.')).toBeVisible();
     await expect(hoja.getByText(/^Te quedan \d+ de 12 · vence \d+ \w+$/)).toBeVisible();
-    await expect(hoja.getByText('Paquete de 12 clases', { exact: true })).toBeVisible();
+    await expect(hoja.getByText('Paquete 12 clases', { exact: true })).toBeVisible();
     // E15: el ícono de cada renglón a 20 px en su caja de 24 (`.cf-i` de mas-comp.css).
     const primera = hoja.getByRole('listitem').first();
     const caja = await primera.locator('span[aria-hidden]').first().boundingBox();
@@ -68,11 +69,71 @@ test.describe('Paquetes, con quien ya tomó clase', () => {
     // E18: el renglón del paquete con el ícono de dos capas.
     await expect(hoja.getByRole('listitem').filter({ hasText: 'Recibiste tu paquete de 12 clases' }).locator('svg').first()).toHaveClass(DOS_CAPAS);
     await expect(hoja.getByText('Reservaste una clase').first()).toBeVisible();
-    await expect(hoja.getByText('Aquí sale cada clase que reservas o cancelas y cada paquete que recibes.')).toBeVisible();
+    // B8: sin la nota que explicaba la lista.
+    await expect(hoja.getByText(/^Aquí sale cada clase/)).toHaveCount(0);
+    if (!esComputadora(page)) {
+      // `h-mov-390` de la 4c (grupo 19): con todos, la hoja llega a su tope (717 de 844) y solo rueda la lista; la cabeza
+      // (la manija, la etiqueta, el título, la ✕ y el resumen) se queda donde estaba, con la línea fina al rodar. La lista se
+      // esconde 28 px bajo el resumen: sus 12 de aire (`.ge-hoj-mov .hoja-c`) y los 16 entre piezas de la hoja.
+      await ruedaSoloElCuerpo(hoja, { cuanto: 28 });
+    }
     await revisarAccesibilidad(page);
     await hoja.getByRole('button', { name: 'Cerrar' }).click();
     await expect(page).toHaveURL(/\/paquetes$/);
     await expect(tuPaquete(page).getByRole('link', { name: 'Ver movimientos' })).toBeFocused();
+  });
+
+  // B9 (3e): Paquetes abierta desde Mis clases. En celular, la cabecera lleva la flecha que regresa a Mis clases (con LÜMA
+  // y la campana); «Ver movimientos» y su cierre conservan de dónde vino. Entrando por la barra, la cabecera de siempre.
+  test('desde Mis clases: la flecha que regresa, también después de «Ver movimientos»', async ({ page }) => {
+    const flecha = page.getByRole('link', { name: 'Regresar a Mis clases' }).filter({ visible: true });
+    await visit(page, '/paquetes');
+    await expect(flecha).toHaveCount(0);
+    await visit(page, '/paquetes?de=mis-clases');
+    if (esComputadora(page)) {
+      await expect(flecha).toHaveCount(0);
+      return;
+    }
+    await expect(flecha).toHaveAttribute('href', '/mis-clases');
+    await expect(page.locator('[aria-label^="Tus avisos"]').filter({ visible: true })).toHaveCount(1);
+    await tuPaquete(page).getByRole('link', { name: 'Ver movimientos' }).click();
+    const hoja = page.getByRole('dialog', { name: /movimientos/ });
+    await expect(hoja.getByText('Tus movimientos.')).toBeVisible();
+    await hoja.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(page).toHaveURL(/\/paquetes\?de=mis-clases$/);
+    await expect(flecha).toHaveAttribute('href', '/mis-clases');
+    await flecha.click();
+    await expect(page).toHaveURL(/\/mis-clases$/);
+  });
+});
+
+// `congela-revision` (scripts/e2e-prepare.ts) reservó una clase y la canceló a tiempo: «Sáb 21 nov, 1:37 PM · regresó a tu
+// paquete» es el renglón más largo de la lista.
+test.describe('«Ver movimientos», con una clase que regresó', () => {
+  test.use({ storageState: auth2d('congela-revision') });
+
+  test('«regresó a tu paquete» baja entero; con la letra al 150 % se parte por palabras, nunca a media palabra', async ({ page }) => {
+    for (const width of esComputadora(page) ? [1440, 1024] : [390, 360, 768]) {
+      await page.setViewportSize({ width, height: 900 });
+      await visit(page, '/paquetes?ver=movimientos');
+      const hoja = page.getByRole('dialog', { name: /movimientos/ });
+      const regreso = hoja.getByText(/regresó\sa\stu\spaquete$/).last();
+      await expect(regreso).toBeVisible();
+      const renglones = await regreso.evaluate((s) => {
+        const textos = document.createTreeWalker(s, NodeFilter.SHOW_TEXT);
+        while (!textos.nextNode()!.textContent!.includes('regresó'));
+        const n = textos.currentNode as Text;
+        const r = document.createRange();
+        r.setStart(n, n.data.indexOf('regresó'));
+        r.setEnd(n, n.data.length);
+        return new Set([...r.getClientRects()].map((q) => Math.round(q.top))).size;
+      });
+      expect(renglones, `a ${width}`).toBe(1);
+      await letraGrande(page);
+      expect(await palabrasPartidas(hoja), `a ${width}, al 150 %`).toEqual([]);
+      // Nada se sale de la hoja.
+      expect(await hoja.evaluate((h) => h.scrollWidth - h.clientWidth)).toBeLessThanOrEqual(0);
+    }
   });
 });
 
@@ -97,13 +158,13 @@ test.describe('Paquetes, con quien nunca ha tenido paquete', () => {
 /** Un día del calendario de Congelar que se ve, por cómo empieza su nombre (como en congelar.alumna.ts). */
 const dia = (page: Page, nombre: string) => page.getByRole('button', { name: new RegExp(`^${nombre}(,|$)`) }).filter({ visible: true });
 
-// E5 y J3 (decidido por el usuario el 2026-12-08): con dos que corren a la vez y una solicitud de congelar en uno, el
-// renglón del estado dice «En revisión» como con uno y, en un segundo renglón, cuál paquete. `congela-dos` (solo mira, en
+// B2 (D-63, quita el renglón aparte de E5): con dos que corren a la vez y una solicitud de congelar en uno, su renglón
+// dice «en revisión» en el lugar de «vencen el…», con el copo. `congela-dos` (solo mira, en
 // e2e-prepare.ts) trae el de 12 arriba y el de 8 abajo, sin pausa: la prueba pide la del de 8 y al final la retira.
 test.describe('Paquetes, con dos que corren a la vez y una solicitud en uno', () => {
   test.use({ storageState: auth2d('congela-dos') });
 
-  test('el renglón del estado dice «En revisión» y, abajo, cuál paquete; lleva a Mis clases (E5)', async ({ page }) => {
+  test('el renglón de ese paquete dice «en revisión», con el copo, y no hay otro renglón aparte (B2)', async ({ page }) => {
     const d: { desde: string; hasta: string } = JSON.parse(readFileSync('tests/e2e/fixtures/datos-2d.json', 'utf8')).congelar;
     await visit(page, '/mis-clases');
     const href = await page.getByRole('link', { name: /^Congelar( tu paquete)?$/ }).filter({ visible: true }).nth(1).getAttribute('href');
@@ -120,10 +181,28 @@ test.describe('Paquetes, con dos que corren a la vez y una solicitud en uno', ()
       await visit(page, '/paquetes');
       const tu = tuPaquete(page);
       await expect(tu.getByText(/^en 2 paquetes$/)).toBeVisible();
-      const estado = tu.locator('[data-estado]');
-      await expect(estado).toHaveAttribute('href', '/mis-clases');
-      await expect(estado).toContainText('En revisión');
-      await expect(estado.locator('span span')).toHaveText('Paquete 8 clases');
+      await expect(tu.locator('[data-estado]')).toHaveCount(0);
+      const [doce, ocho] = [tu.getByRole('listitem').filter({ hasText: '12 de 12 clases' }), tu.getByRole('listitem').filter({ hasText: '8 de 8 clases' })];
+      await expect(ocho.getByRole('img', { name: 'Solicitud para congelar' })).toBeVisible();
+      await expect(ocho).toContainText('en revisión');
+      await expect(ocho).not.toContainText('vencen');
+      await expect(doce).toContainText(/vencen el \d+ [a-z]{3}$/);
+      await expect(doce.getByRole('img')).toHaveCount(0);
+      await revisarAccesibilidad(page);
+      // En Mis clases: «En revisión» donde iba «Vence el…», sin el texto largo; en celular, las dos ligas en un renglón, al
+      // centro y con 28 px entre ellas (D-63).
+      await visit(page, '/mis-clases');
+      await expect(page.getByText('En revisión', { exact: true }).filter({ visible: true })).toHaveCount(1);
+      await expect(page.getByText(/^Pediste congelar/)).toHaveCount(0);
+      const ver = page.getByRole('link', { name: 'Ver mi solicitud' }).filter({ visible: true });
+      const quitar = page.getByRole('button', { name: 'Retirar solicitud' }).filter({ visible: true });
+      const [v, q] = [(await ver.boundingBox())!, (await quitar.boundingBox())!];
+      expect(Math.abs(v.y + v.height / 2 - (q.y + q.height / 2))).toBeLessThanOrEqual(1);
+      if (!esComputadora(page)) {
+        expect(Math.round(q.x - (v.x + v.width))).toBe(28);
+        const tarjeta = (await page.getByRole('region', { name: 'Tu paquete' }).filter({ has: ver }).boundingBox())!;
+        expect(Math.abs(v.x - tarjeta.x - (tarjeta.x + tarjeta.width - q.x - q.width))).toBeLessThanOrEqual(1);
+      }
       await revisarAccesibilidad(page);
     } finally {
       // La cuenta queda como estaba: si la solicitud llegó a guardarse, se retira.

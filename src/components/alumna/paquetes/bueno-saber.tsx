@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Clock } from 'lucide-react';
+import { ArrowRightLeft, Clock } from 'lucide-react';
 import { Copo } from '@/components/alumna/copo';
 import type { BookingRules } from '@/lib/booking/rules';
 
@@ -13,7 +13,7 @@ export function buenoSaber(rules: Pick<BookingRules, 'llegaMinutosAntes' | 'canc
   ];
 }
 
-const ICONOS = [Clock, ArrowLeftRight, Copo];
+const ICONOS = [Clock, ArrowRightLeft, Copo];
 
 export function BuenoSaber({ rules }: { rules: Pick<BookingRules, 'llegaMinutosAntes' | 'cancelarHoras'> }) {
   return (

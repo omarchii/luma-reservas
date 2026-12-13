@@ -28,6 +28,82 @@ test.describe('El armazón', () => {
     await revisarAccesibilidad(page);
   });
 
+  // `e-bar-*` de la 4c (aprobado el 2026-12-11), como la del panel (D-29 y D-30): flota a 12 de las orillas, 68 de alto,
+  // se esconde al bajar 8 px y regresa al subir o al llegar hasta abajo; ahí lo último de la página queda 24 arriba de ella.
+  test('en celular la barra flota, se esconde al bajar y regresa al subir o hasta abajo, donde no tapa nada', async ({ page }) => {
+    test.skip(esComputadora(page), 'La barra de abajo es del celular');
+    const barra = page.getByRole('navigation', { name: 'Secciones' });
+    const caja = async () => (await barra.boundingBox())!;
+    for (const [w, h] of [[390, 844], [360, 740]] as const) {
+      await page.setViewportSize({ width: w, height: h });
+      await visit(page, '/cuenta'); // Tu cuenta: larga en los dos anchos (Mis clases de Sofía no rueda).
+      await expect(barra).toBeVisible();
+      // 12 de cada orilla y de abajo (sin zona segura), 68 de alto, redonda, blanca al 86 % con su línea.
+      expect(await caja(), `a ${w}`).toEqual({ x: 12, y: h - 12 - 68, width: w - 24, height: 68 });
+      await expect(barra).toHaveCSS('border-radius', /^(\d{3,}|[\d.]+e\+\d+)px$/);
+      await expect(barra).toHaveCSS('background-color', /^(rgba\(255, 255, 255, 0\.86\)|oklab\(0\.999\d* [-\d.e]+ [-\d.e]+ \/ 0\.86\))$/);
+      await expect(barra).toHaveCSS('backdrop-filter', 'blur(14px)');
+      // Los botones: 56 de alto (68 − 6 − 6), el de la página en arena.
+      const activa = barra.getByRole('link', { name: 'Cuenta' });
+      expect((await activa.boundingBox())!.height).toBe(56);
+      await expect(activa).toHaveAttribute('aria-current', 'page');
+    }
+    const y0 = (await caja()).y;
+    // Hasta abajo la barra regresa (grupo 13, abajo): para ver que se esconde, se baja menos de lo que rueda la página.
+    // A 360 × 740 Tu cuenta rueda 198 px (Linux y Windows, desde la tanda 4): con 200 tocaba fondo y la barra regresaba.
+    const BAJA = 120;
+    const rueda = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+    expect(rueda, 'Tu cuenta rueda más de lo que se baja; si no, toca fondo y la barra regresa').toBeGreaterThan(BAJA + 20);
+    // Un movimiento chico (5 px) no la mueve; bajar 8 o más la esconde, abajo de la pantalla.
+    await page.evaluate(() => window.scrollTo(0, 5));
+    await page.waitForTimeout(450);
+    expect((await caja()).y).toBe(y0);
+    await page.evaluate((b) => window.scrollTo(0, b), BAJA);
+    await expect.poll(async () => (await caja()).y).toBeGreaterThanOrEqual(740);
+    // Subir 8 o más la regresa.
+    await page.evaluate((b) => window.scrollTo(0, b - 50), BAJA);
+    await expect.poll(async () => (await caja()).y).toBe(y0);
+    // 4c, quinta página, grupo 13 (`h-fin-*`): hasta abajo regresa aunque venga bajando, sin tener que subir; lo último de
+    // la página queda 24 arriba de ella. Primero se esconde a medio camino, para que regrese por llegar al fondo.
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.waitForTimeout(300);
+    await page.evaluate((b) => window.scrollTo(0, b), BAJA);
+    await expect.poll(async () => (await caja()).y).toBeGreaterThanOrEqual(740);
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await expect.poll(async () => (await caja()).y).toBe(y0);
+    const fin = await page.evaluate(() => {
+      // Lo último que se ve de la página: el borde de abajo más bajo de lo que hay dentro de <main>.
+      const cosas = [...document.querySelectorAll('main *')].filter((e) => e.checkVisibility() && e.getBoundingClientRect().height > 0 && (!e.firstElementChild || ['svg', 'img', 'button', 'input'].includes(e.tagName.toLowerCase())));
+      return Math.max(...cosas.map((e) => e.getBoundingClientRect().bottom));
+    });
+    expect(Math.round(y0 - fin), 'lo último, 24 arriba de la barra').toBe(24);
+
+    // Con el foco dentro, regresa aunque se haya bajado.
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.waitForTimeout(300); // que la barra lea la posición de arriba antes de bajar otra vez
+    await page.evaluate((b) => window.scrollTo(0, b), BAJA);
+    await expect.poll(async () => (await caja()).y).toBeGreaterThanOrEqual(740);
+    await barra.getByRole('link', { name: 'Paquetes' }).focus();
+    await expect.poll(async () => (await caja()).y).toBe(y0);
+
+    // Con «reducir movimiento» no se esconde (sin tocar fondo, donde regresaría de todos modos).
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await visit(page, '/cuenta');
+    await page.evaluate((b) => window.scrollTo(0, b), BAJA);
+    await page.waitForTimeout(450);
+    expect((await caja()).y).toBe(y0);
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+
+    // Tableta (D-58): pegada abajo, de orilla a orilla, y no se esconde.
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await visit(page, '/mis-clases');
+    const t = await caja();
+    expect({ x: t.x, width: t.width, abajo: Math.round(t.y + t.height) }).toEqual({ x: 0, width: 768, abajo: 1024 });
+    await page.evaluate(() => window.scrollTo(0, 300));
+    await page.waitForTimeout(450);
+    expect((await caja()).y).toBe(t.y);
+  });
+
   test('en computadora, Cuenta abre Tu cuenta y ahí está Cerrar sesión', async ({ page }) => {
     test.skip(!esComputadora(page), 'El menú de un lado es de computadora');
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -50,6 +126,30 @@ test.describe('El armazón', () => {
       await expect(secciones.getByRole('link', { name: nombre })).toBeVisible();
     }
     await expect(page.getByRole('complementary', { name: 'Menú' })).toHaveCSS('width', '76px');
+    // El primer ícono a 96, como con el menú abierto (`e-sal-1024`, `c-mis-1024`).
+    expect(Math.round((await secciones.getByRole('link', { name: 'Reservar' }).boundingBox())!.y)).toBe(96);
+    // `h-sal-1024` de la 4c: la tarjeta del saldo en su número, de 52 × 46, con 10 × 6 de relleno y el número de 26 en su
+    // renglón de 26 (antes el renglón se quedaba en 38 y la tarjeta medía 58).
+    const saldo = await page.getByRole('complementary', { name: 'Menú' }).locator('[data-saldo-num]').evaluate((n) => {
+      const t = n.parentElement!;
+      const s = getComputedStyle(t);
+      return { ancho: t.getBoundingClientRect().width, alto: t.getBoundingClientRect().height, relleno: `${s.paddingTop} ${s.paddingLeft}`, letra: getComputedStyle(n).fontSize, renglon: n.getBoundingClientRect().height };
+    });
+    expect(saldo).toEqual({ ancho: 52, alto: 46, relleno: '10px 6px', letra: '26px', renglon: 26 });
+  });
+
+  // `a-cta-1280` y `e-x-*`: abajo del menú, la tarjeta del saldo a 24 del renglón del nombre, que mide 52 y queda a 24 de abajo.
+  test('el pie del menú de computadora: la tarjeta a 24 del nombre y el nombre a 24 de abajo', async ({ page }) => {
+    test.skip(!esComputadora(page), 'El menú de un lado es de computadora');
+    for (const w of [1100, 1280]) {
+      await page.setViewportSize({ width: w, height: 800 });
+      await visit(page, '/');
+      const pie = await page.getByRole('complementary', { name: 'Menú' }).evaluate((m) => {
+        const [tarjeta, yo] = [...m.lastElementChild!.children].map((e) => e.getBoundingClientRect());
+        return { aire: Math.round(yo.top - tarjeta.bottom), alto: Math.round(yo.height), abajo: Math.round(800 - yo.bottom) };
+      });
+      expect(pie, `a ${w}`).toEqual({ aire: 24, alto: 52, abajo: 24 });
+    }
   });
 
   test('en computadora, la página sube al cambiar de sección y no al moverse dentro de una', async ({ page }) => {
@@ -95,8 +195,28 @@ test('la 404 con las medidas de su dibujo', async ({ page }) => {
   await expect(titulo).toHaveCSS('font-size', esComputadora(page) ? '40px' : '30px');
   // Un solo renglón en los dos anchos (33 y 44): con 36 se partía en dos en celular.
   expect((await titulo.boundingBox())!.height).toBeCloseTo(esComputadora(page) ? 44 : 33, 0);
-  const apoyo = page.getByText('Puede que la dirección esté mal escrita o que ya no exista.');
+  const apoyo = page.getByText('Puede que la liga esté incompleta o que la página ya no exista.');
   await expect(apoyo).toHaveCSS('font-size', '18px');
   await expect(apoyo).toHaveCSS('line-height', '29.25px');
-  expect((await page.getByRole('link', { name: 'Ir al inicio' }).boundingBox())!.width).toBe(200);
+  // Repartido parejo en dos renglones (D-60): a 1280 «exista.» quedaba sola.
+  await expect(apoyo).toHaveCSS('text-wrap-style', 'balance');
+  expect((await page.getByRole('link', { name: 'Ir al horario' }).boundingBox())!.width).toBe(200);
+  // «LÜMA» arriba, en la cabecera de 72 (80 en computadora).
+  const cabecera = page.getByRole('banner');
+  await expect(cabecera).toHaveText('LÜMA');
+  expect((await cabecera.boundingBox())!.height).toBe(esComputadora(page) ? 80 : 72);
+});
+
+/** En tableta (600 a 1023) la 404 de la alumna va en la columna de tableta (`.tel.tab`: 560 con 20 por lado): el texto, en un renglón (`e-404-768`). */
+test('la 404 en tableta: el texto en un renglón', async ({ page }) => {
+  test.skip(esComputadora(page), 'Un solo ancho de tableta basta');
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.goto('/esta-pagina-no-existe');
+  const apoyo = page.getByText('Puede que la liga esté incompleta o que la página ya no exista.');
+  await expect(apoyo).toBeVisible();
+  expect((await apoyo.boundingBox())!.height, 'un solo renglón de 29.25').toBeCloseTo(29.25, 0);
+  // El título, el texto y el botón al centro de la pantalla.
+  const centro = (c: { x: number; width: number }) => c.x + c.width / 2;
+  expect(Math.abs(centro((await apoyo.boundingBox())!) - 384)).toBeLessThan(1);
+  expect(Math.abs(centro((await page.getByRole('link', { name: 'Ir al horario' }).boundingBox())!) - 384)).toBeLessThan(1);
 });

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { ALUMNA, aireDelError, esComputadora, revisarAccesibilidad, visit } from './alumna-helpers';
-import { INSTAGRAM, IPHONE, ofrecerInstalar } from './paginas-comun';
+import { INSTAGRAM, IPHONE, IPHONE_18, IPHONE_27, ofrecerInstalar } from './paginas-comun';
 
 const FIN = 'Ábrela desde tu inicio. Te pedirá entrar una vez.';
 
@@ -73,21 +73,51 @@ test.describe('iPhone con Safari', () => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await visit(page, '/instalar');
     await expect(page.getByText('En iPhone · 4 toques')).toBeVisible();
-    await expect(page.getByText('Agregar a pantalla de inicio', { exact: true })).toBeVisible();
+    await expect(page.getByRole('main').getByRole('listitem')).toContainText(['Toca •••', 'Elige Compartir', 'Toca Agregar a Inicio', 'Toca Agregar']);
     await expect(page.getByText('Deja encendido «Abrir como app web»')).toBeVisible();
     await expect(page.getByText(FIN)).toBeVisible();
-    const noAparece = page.getByRole('button', { name: '¿No te aparece «Agregar a pantalla de inicio»?' });
+    const noAparece = page.getByRole('button', { name: '¿No te aparece «Agregar a Inicio»?' });
     await expect(noAparece).toHaveAttribute('aria-expanded', 'false');
     await noAparece.click();
     await expect(page.getByText('Está al final de la lista')).toBeVisible();
-    await expect(page.getByText('¿La abriste desde Instagram? Ábrela en Safari.')).toBeVisible();
+    await expect(page.getByText('¿La abriste desde otra app? Ábrela en Safari.')).toBeVisible();
+    await expect(page.getByText('Instagram')).toHaveCount(0);
     await revisarAccesibilidad(page);
+    // Cuarta página de la 4c, grupo 8 (`g-ins-390`, `g-ins-360`): «Ábrela desde tu inicio. Te pedirá entrar una vez.» en
+    // un renglón a 390; a 360, una frase por renglón (antes «vez.» quedaba sola).
+    const frases = [page.getByText('Ábrela desde tu inicio.', { exact: true }), page.getByText('Te pedirá entrar una vez.', { exact: true })];
+    const renglones = async () => {
+      const [a, b] = [(await frases[0].boundingBox())!, (await frases[1].boundingBox())!];
+      return { iguales: Math.abs(a.y - b.y) < 1, deUno: a.height < 30 && b.height < 30 };
+    };
+    expect(await renglones()).toEqual({ iguales: true, deUno: true });
+    await page.setViewportSize({ width: 360, height: 740 });
+    expect(await renglones()).toEqual({ iguales: false, deUno: true });
+    await page.setViewportSize({ width: 390, height: 844 });
 
     await page.getByRole('button', { name: 'Copiar la liga' }).click();
     await expect(page.getByRole('button', { name: 'Liga copiada' })).toBeVisible();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^http:\/\/reservas\.localhost:\d+\/instalar$/);
   });
 });
+
+for (const { safari, ua, toques } of [
+  { safari: '27', ua: IPHONE_27, toques: ['Toca el menú de la página', 'Elige Compartir', 'Toca Agregar a Inicio', 'Toca Agregar'] },
+  { safari: '18', ua: IPHONE_18, toques: ['Toca Compartir', 'Toca Agregar a Inicio', 'Toca Agregar'] },
+]) {
+  test.describe(`iPhone con Safari ${safari}`, () => {
+    test.use({ userAgent: ua });
+
+    test(`sus ${toques.length} toques`, async ({ page }) => {
+      test.skip(esComputadora(page), 'Los pasos son del celular');
+      await visit(page, '/instalar');
+      await expect(page.getByText(`En iPhone · ${toques.length} toques`)).toBeVisible();
+      await expect(page.getByRole('main').getByRole('listitem')).toContainText(toques);
+      await expect(page.getByText('Abrir como app web')).toHaveCount(safari === '27' ? 1 : 0);
+      await revisarAccesibilidad(page);
+    });
+  });
+}
 
 test.describe('iPhone con Safari, si no se puede copiar', () => {
   test.use({ userAgent: IPHONE });
@@ -116,7 +146,7 @@ test.describe('iPhone dentro de Instagram', () => {
     test.skip(esComputadora(page), 'Es del celular');
     await visit(page, '/instalar');
     await expect(page.getByText('Primero ábrela en Safari')).toBeVisible();
-    await expect(page.getByText('Estás viendo LÜMA dentro de otra app (Instagram, Facebook o un lector de QR). Desde aquí no se puede poner en tu inicio.')).toBeVisible();
+    await expect(page.getByText('Desde aquí no se puede.')).toBeVisible();
     await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(3);
     await expect(page.getByRole('button', { name: 'Copiar la liga' })).toBeVisible();
     await revisarAccesibilidad(page);

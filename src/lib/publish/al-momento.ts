@@ -108,8 +108,8 @@ export async function paquetesDeLaWeb(db: DbOrTx): Promise<PaqueteWeb[]> {
 }
 
 /**
- * Términos y Privacidad como los guarda el estudio (Ajustes › Textos legales): la fecha («2026-10-31»), la intro y las
- * secciones, en texto llano (párrafos, listas con su título y el lugar del contacto). Sin la versión ni el permiso de
+ * Términos y Privacidad como los guarda el estudio (Ajustes › Textos legales): la fecha («2026-10-31»), la intro (la de
+ * Términos puede ir vacía, D-62: la web no la pinta) y las secciones, en texto llano (párrafos, listas con su título y el lugar del contacto). Sin la versión ni el permiso de
  * salud: son de la app.
  */
 export type TextosWeb = { terminos: LegalDocument; privacidad: LegalDocument };

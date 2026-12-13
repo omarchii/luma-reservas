@@ -63,11 +63,28 @@ export function cancelDialog(kind: 'a_tiempo' | 'tarde', ilimitado: boolean, tar
 /** El renglón cuando se le preguntó «a tiempo» y al confirmar ya era tarde (`ya_es_tarde`, lectura 1): no se canceló. */
 export const CANCEL_YA_TARDE = 'Mientras lo pensabas pasó la hora límite: sí se usa de tu paquete.';
 
-/** El aviso de después (H17); el de cancelar sale arriba de la pantalla. */
+/**
+ * El aviso de después (H17); el de cancelar sale arriba de la pantalla. Tarde con paquete de clases, el corto de celular
+ * también en computadora, en un renglón (4c, sexta página, grupo 10, `i-tar-*`): el largo iba en dos y pisaba el título.
+ */
 export function cancelToast(kind: 'a_tiempo' | 'tarde', date: string, today: string, ilimitado: boolean, tardeGasta: boolean): string {
   if (kind === 'a_tiempo') return `Cancelaste tu clase del ${lower(dayLabelShort(date))}. ${ilimitado ? 'Puedes reservar otra ese día.' : 'La clase regresó a tu paquete.'}`;
-  const luego = !ilimitado ? 'Esta clase sí se usó de tu paquete.' : tardeGasta ? `Cuenta como tu clase ${deDia(date, today)}.` : `Puedes reservar otra ${paraDia(date, today)}.`;
+  if (!ilimitado) return 'Cancelaste tarde. Sí se usó tu clase.';
+  const luego = tardeGasta ? `Cuenta como tu clase ${deDia(date, today)}.` : `Puedes reservar otra ${paraDia(date, today)}.`;
   return `Cancelaste tu clase ${deDia(date, today)} y tu lugar quedó libre. ${luego}`;
+}
+
+/**
+ * El mismo aviso en celular y tableta, corto y sin la fecha (4c, `e-av-mis-390` y la quinta página, grupo 5, `h-av-can-*`):
+ * con ella necesitaba tres o cuatro renglones y tapaba el título. Los dos de tarde con Ilimitado dicen «hoy» si la clase es
+ * de hoy; si es de otro día, «ese día», que sirve para cualquiera y cabe en dos renglones a 360 (4c, sexta página, grupo 12,
+ * `i-otr-*`).
+ */
+export function cancelToastCelular(kind: 'a_tiempo' | 'tarde', date: string, today: string, ilimitado: boolean, tardeGasta: boolean): string {
+  if (kind === 'a_tiempo') return ilimitado ? 'Cancelaste tu clase. Reserva otra ese día.' : 'Cancelaste tu clase. Regresó a tu paquete.';
+  if (!ilimitado) return 'Cancelaste tarde. Sí se usó tu clase.';
+  const hoy = date === today;
+  return tardeGasta ? `Cancelaste tarde. ${hoy ? 'Cuenta como la de hoy.' : 'Cuenta para ese día.'}` : `Cancelaste tu clase. ${hoy ? 'Reserva otra para hoy.' : 'Reserva otra ese día.'}`;
 }
 
 /**
@@ -178,29 +195,39 @@ function rangoCorto(from: string, to: string): string {
 
 const mayuscula = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/**
- * Una pausa aceptada que todavía no empieza (decidido por el usuario el 2026-12-04, revisión C3): hoy sus días sí corren
- * y sí puede reservar, así que no se dice «En pausa». La misma frase va en Mis clases, en Congelar y en el boleto de Paquetes.
- */
-export function pausaAceptadaTexto(from: string, to: string): string {
-  return `${mayuscula(rangoCorto(from, to))}. ${from === to ? 'Ese día no corre' : 'Esos días no corren'} y no podrás reservar.`;
-}
+/** Las fechas de una pausa aceptada que todavía no empieza: «Del 14 al 18 de diciembre.» (Mis clases). */
+const pausaFechas = (from: string, to: string) => `${mayuscula(rangoCorto(from, to))}.`;
 
 /**
- * Los estados de la pausa en Mis clases, centrados (H5). `estado` es la línea con el copo; null: solo el texto. Una sola
- * fecha: «Sigue el…». `today` es el día de Cancún (del servidor): una pausa aceptada que empieza después es «Pausa aceptada».
+ * Una pausa aceptada que todavía no empieza (decidido por el usuario el 2026-12-04, revisión C3): hoy sus días sí corren
+ * y sí puede reservar, así que no se dice «En pausa». En Congelar, en el boleto de Paquetes y en Mis clases van solo las
+ * fechas (aprobado por el usuario el 2026-12-11).
  */
-export function pausaTextos(p: Pausa, today: string): { estado: string | null; texto: string } {
+export function pausaAceptadaTexto(from: string, to: string): string {
+  return pausaFechas(from, to);
+}
+
+/** Lo que dice la tarjeta del paquete en Mis clases en el lugar de «Vence el…», con el copo (D-63). */
+export const EN_PAUSA = 'En pausa';
+export const EN_REVISION = 'En revisión';
+
+/**
+ * Los estados de la pausa en Mis clases (H5, D-63). `fecha`: en pausa y en revisión, lo que va donde iba «Vence el…»; abajo
+ * queda solo «Sigue el…» o nada (el detalle de la solicitud está en «Ver mi solicitud»). `estado`: la línea que abre el
+ * bloque de abajo (la pausa que todavía no empieza, en la que sus días sí corren, o «No se pudo»); null: solo el texto.
+ * `today` es el día de Cancún (del servidor).
+ */
+export function pausaTextos(p: Pausa, today: string): { fecha: string | null; estado: string | null; texto: string | null } {
   switch (p.estado) {
     case 'revision':
-      return { estado: 'En revisión', texto: `Pediste congelar ${rangoCorto(p.from, p.to)}. Si se acepta, tu paquete vencería el ${diaMesLargo(p.venceria)}.` };
+      return { fecha: EN_REVISION, estado: null, texto: null };
     case 'pausa':
-      if (p.from > today) return { estado: 'Pausa aceptada', texto: pausaAceptadaTexto(p.from, p.to) };
-      return { estado: 'En pausa', texto: `Sigue el ${diaLargo(p.sigue)}. Mientras, tus días no corren.` };
+      if (p.from > today) return { fecha: null, estado: 'Pausa aceptada', texto: pausaFechas(p.from, p.to) };
+      return { fecha: EN_PAUSA, estado: null, texto: `Sigue el ${diaLargo(p.sigue)}.` };
     case 'no':
-      return { estado: 'No se pudo congelar tu paquete', texto: p.nota ? `El equipo te escribió: «${p.nota}»` : 'El equipo no pudo aceptar tu solicitud. Tu paquete sigue igual.' };
+      return { fecha: null, estado: 'No se pudo congelar tu paquete', texto: p.nota ? `El equipo te escribió: «${p.nota}»` : 'El equipo no pudo aceptar tu solicitud. Tu paquete sigue igual.' };
     case 'usada':
-      return { estado: null, texto: 'Ya usaste la pausa de este paquete.' };
+      return { fecha: null, estado: null, texto: 'Ya usaste la pausa de este paquete.' };
   }
 }
 
@@ -213,17 +240,15 @@ export function usadaTexto(p: { from: string; to: string; quitada: boolean }): s
 }
 
 /**
- * La ventana de «Quitar la pausa» (H6). `venceSiQuita` lo da el servidor antes de confirmar. `sinEmpezar`: la pausa
- * todavía no empieza (`from > today`); sus días no se han detenido, solo regresa su vencimiento (revisión C3).
+ * La ventana de «Quitar la pausa» (H6). `venceSiQuita` lo da el servidor antes de confirmar. En todos los anchos (4c,
+ * quinta página, grupos 16 a 18), la pausa haya empezado o no: la fecha nueva en la etiqueta y abajo, con su copo, solo
+ * lo que no se deshace, en un renglón.
  */
-export function quitarTextos(venceSiQuita: string, sinEmpezar: boolean) {
+export function quitarTextos(venceSiQuita: string) {
   return {
-    eyebrow: sinEmpezar ? 'Pausa aceptada' : 'Tu paquete está en pausa',
+    eyebrow: `Vencerá el ${diaMesLargo(venceSiQuita)}`,
     title: '¿Quitamos la pausa?',
-    texto: sinEmpezar
-      ? `Tu paquete vuelve a vencer el ${diaMesLargo(venceSiQuita)}.`
-      : `Tus días vuelven a correr desde hoy y ya puedes reservar. Tu paquete vencerá el ${diaMesLargo(venceSiQuita)}.`,
-    nota: 'Cada paquete se congela una sola vez: este ya no lo podrás congelar de nuevo.',
+    nota: 'Ya no podrás congelarlo otra vez.',
     confirm: 'Quitar la pausa',
     ocupado: 'Quitando la pausa…',
     keep: 'Dejarla como está',
@@ -277,14 +302,17 @@ export function regresanTexto(regresan: ReservaEnPausa[], today: string): string
   return regresan.length === 1 ? `Tu clase ${dias[0]} regresa a tu paquete.` : `Tus clases ${enLista(dias)} regresan a tu paquete.`;
 }
 
-/** Cambiar a otra clase (H10): le ganaron el lugar y el cambio se hizo con otro. */
-export function cambioGanadoTexto(pedido: number, nuevo: number): { aviso: string; boton: string } {
-  return { aviso: `Alguien acaba de tomar el lugar ${pedido}. Te pasamos al ${nuevo}; puedes elegir otro.`, boton: `Me quedo con el ${nuevo}` };
+/**
+ * Cambiar a otra clase (H10): le ganaron el lugar y el cambio se hizo con otro. El aviso cabe en un renglón (los libres ya
+ * dicen «Libre»); `falla`, si después no pudo cambiar a otro lugar de esa clase.
+ */
+export function cambioGanadoTexto(pedido: number, nuevo: number): { aviso: string; boton: string; falla: string } {
+  return { aviso: `Alguien tomó el lugar ${pedido}. Te pasamos al ${nuevo}.`, boton: `Me quedo con el ${nuevo}`, falla: `No pudimos cambiar tu lugar. Sigues en el ${nuevo}.` };
 }
 
-/** Cambiar a otra clase (H10): se llenó; sigue en la que tenía (`desde` es su día). */
+/** Cambiar a otra clase (H10): se llenó (lo dice el título, «Se llenó la clase.»); sigue en la que tenía (`desde` es su día). */
 export function cambioLlenaTexto(desde: string): string {
-  return `Alguien tomó el último lugar y la clase se llenó. Sigues en tu clase del ${diaYNumero(desde)}.`;
+  return `Sigues en tu clase del ${diaYNumero(desde)}.`;
 }
 
 /** Cambiar a otra clase (H10): falló. */
@@ -297,7 +325,7 @@ export function filaTexto(name: string): { titulo: string; detalle: string } {
   return { titulo: `Después: ${nombrePaquete(name)}`, detalle: 'Empieza cuando se acabe este. Sus días cuentan desde entonces.' };
 }
 
-/** El nombre de un paquete dicho solo: «12 clases» es «Paquete 12 clases» («Después: …» y el boleto con varios, E5). */
+/** El nombre de un paquete dicho solo: «12 clases» es «Paquete 12 clases» («Después: …», la columna de Mis clases y Ver movimientos). */
 export function nombrePaquete(name: string): string {
   return /^\d/.test(name) ? `Paquete ${name}` : name;
 }

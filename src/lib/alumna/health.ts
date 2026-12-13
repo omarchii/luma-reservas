@@ -14,9 +14,9 @@ import { parseInput } from '@/lib/validation';
 export const healthSchema = z
   .object(
     {
-      /** ¿Tiene alguna lesión o molestia? null = no contestó (distinto de «No»). */
+      /** ¿Tiene alguna lesión o molestia? null = no contestó (distinto de «No»): `saveHealthSchema` no lo deja pasar. */
       hasInjury: z.boolean({ error: 'Revisa los datos.' }).nullable(),
-      /** Cuál. Solo cuenta con «Sí»; con «No» o sin contestar se guarda vacío. */
+      /** Cuál. Solo cuenta con «Sí»; con «No» se guarda vacío. */
       injury: z.string({ error: 'Revisa los datos.' }).trim().max(500, 'Es muy largo. Usa hasta 500 letras.'),
       /** null = no contestó. */
       pregnant: z.boolean({ error: 'Revisa los datos.' }).nullable(),
@@ -33,8 +33,8 @@ export const healthSchema = z
           }
           return phone.display;
         }),
-      /** El permiso: sin marcarlo no se guarda nada. */
-      consent: z.literal(true, { error: 'Marca la casilla para guardar tus datos de salud.' }),
+      /** El permiso: sin marcarlo no se guarda nada. Dice lo mismo que la pantalla (`CONOCETE_PERMISO_FALTA`). */
+      consent: z.literal(true, { error: 'Marca la casilla para guardar lo de tu salud.' }),
     },
     // Si no llega un objeto (null, un texto…), el error también va en español.
     { error: 'Revisa los datos.' },
@@ -45,7 +45,14 @@ export const healthSchema = z
   .refine((v) => v.hasInjury !== true || v.injury !== '', { path: ['injury'], message: 'Cuéntanos cuál, en pocas palabras.' })
   .transform((v) => ({ ...v, injury: v.hasInjury === true ? v.injury : '' }));
 
-export type HealthInput = z.input<typeof healthSchema>;
+/**
+ * Lesión y embarazo se contestan siempre («No» o «Sí»), además de la casilla, en el alta (Conócete) y en Tu salud de la
+ * cuenta (decidido por el usuario el 2026-12-12); el contacto de emergencia puede ir vacío. La pantalla no deja seguir sin
+ * contestar; esto cuida al servidor. «No contestó» (null) solo queda al borrar sus datos (`withdrawHealth`).
+ */
+const saveHealthSchema = healthSchema
+  .refine((v) => v.hasInjury !== null, { path: ['hasInjury'], message: 'Revisa los datos.' })
+  .refine((v) => v.pregnant !== null, { path: ['pregnant'], message: 'Revisa los datos.' });
 
 export type Health = {
   /** Sí, No o null (no contestó). */
@@ -96,7 +103,7 @@ function toHealth(row: HealthRow): Health {
   };
 }
 
-/** Ya se le pidió (la llenó o la saltó): no se le vuelve a pedir. */
+/** Ya la llenó: no se le vuelve a pedir. */
 async function markAsked(db: DbOrTx, studentId: string, now: Date) {
   await db
     .update(student)
@@ -105,12 +112,13 @@ async function markAsked(db: DbOrTx, studentId: string, now: Date) {
 }
 
 /**
- * Guarda lo de salud. Exige el permiso; si ya lo había dado con esta versión del texto y no lo retiró, conserva su
- * fecha; si no, lo da de nuevo con fecha y versión de hoy. Es un solo insert con «on conflict»: si toca «Guardar»
- * dos veces a la vez y aún no tiene fila, la segunda actualiza la de la primera en vez de chocar con la llave.
+ * Guarda lo de salud. Exige el permiso y lesión y embarazo contestados (en el alta es la única manera de terminar
+ * Conócete). Si ya lo había dado con esta versión del texto y no lo retiró, conserva su fecha; si no, lo da de nuevo con
+ * fecha y versión de hoy. Es un solo insert con «on conflict»: si toca «Guardar» dos veces a la vez y aún no tiene fila,
+ * la segunda actualiza la de la primera en vez de chocar con la llave.
  */
 export async function saveHealth(db: Db, studentId: string, raw: unknown, now: Date): Promise<void> {
-  const input = parseInput(healthSchema, raw);
+  const input = parseInput(saveHealthSchema, raw);
   // La versión del permiso vigente (textosLegales): si el texto cambió, el permiso de antes se renueva con fecha de hoy.
   const consentVersion = (await getLegalTexts(db)).permisoSalud.version;
   const data = { hasInjury: input.hasInjury, injury: input.injury, pregnant: input.pregnant, emergencyName: input.emergencyName, emergencyPhone: input.emergencyPhone };
@@ -132,11 +140,6 @@ export async function saveHealth(db: Db, studentId: string, raw: unknown, now: D
       });
     await markAsked(tx, studentId, now);
   });
-}
-
-/** «Ahora no, se lo digo a mi coach»: no guarda nada. */
-export async function skipHealth(db: DbOrTx, studentId: string, now: Date): Promise<void> {
-  await markAsked(db, studentId, now);
 }
 
 /**

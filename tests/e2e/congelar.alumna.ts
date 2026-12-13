@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { ANCHOS, NUNCA, aireDelError, auth2d, datos17, esComputadora, revisarAccesibilidad, visit } from './alumna-helpers';
+import { ANCHOS, NUNCA, aireDelError, auth2d, avisoArriba, datos17, esComputadora, letraGrande, migasComoElDibujo, palabrasPartidas, revisarAccesibilidad, visit } from './alumna-helpers';
 
 // Congela tu paquete (2d, tarea 16). `congela-cel` y `congela-compu` (scripts/e2e-prepare.ts): paquete de 8 y una clase el
 // día `desde`. Piden la pausa, la mandan y la retiran: al terminar quedan como empezaron. `congela-pausa` (los dos anchos,
@@ -29,6 +29,9 @@ const resumenVivoSeVe = (page: Page) =>
     const vivo = [...document.querySelectorAll<HTMLElement>('[aria-live=polite]')].find((e) => /Ahora toca el último día|Tu paquete vencería/.test(e.textContent ?? ''));
     return !!vivo && vivo.getClientRects().length > 0;
   });
+
+/** Computadora: «Mis clases · Congelar» con la liga de 14 en 500 y el «·» en la línea del resto, como las migas de las hijas de Cuenta (`b-con-1280`). */
+const migaDeCongelar = (page: Page) => migasComoElDibujo(page, 'Mis clases');
 
 /** La caja en la página, no en la ventana (`boundingBox`): no cambia si hubo que bajar para tocar algo. */
 async function enPagina(page: Page, l: Locator) {
@@ -233,6 +236,32 @@ for (const [proyecto, ancho] of ANCHOS) {
       }
     });
 
+    // B4 (3e): desde 1440 el formulario (920 px como máximo) y su título van al centro de la página; a 1280, a la izquierda.
+    test('a 1440 el formulario va al centro; a 1280, a la izquierda', async ({ page }, info) => {
+      suAncho(info.project.name);
+      test.skip(!esComputadora(page), 'Solo en computadora');
+      for (const width of [1440, 1280]) {
+        await page.setViewportSize({ width, height: 900 });
+        await visit(page, '/congelar');
+        const m = await page.getByRole('heading', { level: 1, name: 'Congela tu paquete' }).evaluate((h) => {
+          const fila = h.parentElement!.parentElement!;
+          const forma = fila.nextElementSibling!;
+          const col = fila.parentElement!.parentElement!;
+          const s = getComputedStyle(col);
+          const c = col.getBoundingClientRect();
+          const [izq, der] = [c.left + parseFloat(s.paddingLeft), c.right - parseFloat(s.paddingRight)];
+          const caja = (el: Element) => { const r = el.getBoundingClientRect(); return { x: r.left - izq, sobra: der - r.right, ancho: r.width }; };
+          return { fila: caja(fila), forma: caja(forma) };
+        });
+        for (const [que, q] of Object.entries(m)) {
+          expect(q.ancho, `${que} a ${width}`).toBeLessThanOrEqual(920);
+          if (width === 1440) expect(Math.abs(q.x - q.sobra), `${que} al centro a 1440`).toBeLessThanOrEqual(1);
+          else expect(q.x, `${que} a la izquierda a 1280`).toBeCloseTo(0, 0);
+        }
+      }
+      await migaDeCongelar(page);
+    });
+
     test('mandarla: «Solicitud enviada.» con sus datos; retirarla: el aviso y el formulario otra vez', async ({ page }, info) => {
       suAncho(info.project.name);
       const d = datos();
@@ -265,8 +294,9 @@ for (const [proyecto, ancho] of ANCHOS) {
       const listo = page.locator('[data-aviso]').filter({ hasText: 'Retiraste tu solicitud. Tu paquete sigue igual.' });
       await expect(listo).toBeVisible();
       await expect(page.getByRole('heading', { level: 1, name: 'Congela tu paquete' })).toBeVisible();
-      // Al tocar un día (o un motivo) el aviso se cierra: en celular tapaba el resumen fijo abajo (revisión del
-      // 2026-12-05, I1), y el resumen queda a la vista.
+      await avisoArriba(page);
+      // Al tocar un día (o un motivo) el aviso se cierra (revisión del 2026-12-05, I1) y, en celular, el resumen fijo
+      // abajo queda a la vista.
       // Enseguida, mucho antes de los 6 s en que se iría solo (AVISO_DURA_MS): si no, pasaría aunque tocar no lo cerrara.
       await expect(listo).toBeVisible();
       await dia(page, d.desde).click();
@@ -345,8 +375,8 @@ test.describe('Congelar: sin paquete', () => {
 // suyo y el aviso del vencimiento (scripts/e2e-prepare.ts: `congela-revision`, `-aceptada`, `-nosepudo`, `-usada`,
 // `-fila` y `-vence`).
 
-/** Pausa aceptada que todavía no empieza (revisión C3): las fechas sin el día de la semana. */
-const ACEPTADA = /^Del .+\. Esos días no corren y no podrás reservar\.$/;
+/** Pausa aceptada que todavía no empieza (revisión C3): solo las fechas, sin el día de la semana ni frase de apoyo. */
+const ACEPTADA = /^Del [^.]+\.$/;
 
 const ESTADOS: [string, string, string | null][] = [
   ['revision', 'Tu solicitud está en revisión.', 'Retirar solicitud'],
@@ -375,12 +405,25 @@ for (const [cuenta, titulo, accion] of ESTADOS) {
         await expect(page.getByText('Si la quitas', { exact: true })).toBeVisible();
         await expect(page.getByRole('link', { name: 'Quitar la pausa' })).toHaveAttribute('href', /^\/mis-clases\?quitar=pausa&paquete=[0-9a-f-]{36}$/);
       }
+      if (esComputadora(page)) await migaDeCongelar(page);
       // La quitó antes de que empezara: no se dicen fechas (revisión C10).
       if (cuenta === 'usada') await expect(page.getByText('Cada paquete se congela una sola vez. Quitaste su pausa antes de que empezara.')).toBeVisible();
       await revisarAccesibilidad(page);
       if (cuenta === 'nosepudo') {
         await expect(page.getByText('El equipo te escribió: «Esas fechas ya están muy cerca. Pide otras y con gusto.»')).toBeVisible();
         await expect(page.getByRole('link', { name: 'Escríbenos' })).toHaveAttribute('href', '/cuenta/escribenos');
+        // B6 (3e): todo el bloque (ícono, título, texto y botones) al centro de la pantalla, también a lo alto; los botones
+        // ya no van pegados abajo (24 px bajo el texto).
+        const bloque = await page.getByRole('heading', { level: 1, name: titulo }).evaluate((h) => {
+          const caja = h.parentElement!.parentElement!;
+          const [a, z] = [caja.firstElementChild!.getBoundingClientRect(), caja.lastElementChild!.getBoundingClientRect()];
+          const texto = h.parentElement!.getBoundingClientRect();
+          return { centro: (a.top + z.bottom) / 2, alto: window.innerHeight, aire: z.top - texto.bottom };
+        });
+        expect(Math.abs(bloque.centro - bloque.alto / 2), `al centro a lo alto (${bloque.centro} de ${bloque.alto})`).toBeLessThan(esComputadora(page) ? 60 : 30);
+        expect(bloque.aire, 'los botones a 24 px del texto').toBeCloseTo(24, 0);
+        // `b-con-1280`: en computadora el botón mide 520, como el texto (antes 440); en celular, lo ancho de la columna.
+        if (esComputadora(page)) expect(Math.round((await page.getByRole('button', { name: 'Pedir otras fechas' }).boundingBox())!.width)).toBe(520);
         // Solo cambia la pantalla: pedir otras fechas no le avisa nada al servidor.
         await page.getByRole('button', { name: 'Pedir otras fechas' }).click();
         await expect(page.getByRole('heading', { level: 1, name: 'Congela tu paquete' })).toBeVisible();
@@ -393,13 +436,32 @@ for (const [cuenta, titulo, accion] of ESTADOS) {
 test.describe('Pausa aceptada en Mis clases y en Paquetes', () => {
   test.use({ storageState: auth2d('congela-aceptada') });
 
-  test('el mismo texto en los dos lugares (revisión C3)', async ({ page }) => {
+  test('en Mis clases y en el boleto de Paquetes, solo las fechas (revisión C3 y dibujo de la 4c)', async ({ page }) => {
     await visit(page, '/mis-clases');
     await expect(page.getByText('Pausa aceptada', { exact: true }).filter({ visible: true }).first()).toBeVisible();
-    await expect(page.getByText(ACEPTADA).filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText(/^(Del .+ al|El) \d+ de [a-z]+\.$/).filter({ visible: true })).toHaveCount(1);
+    await expect(page.getByText(/no podrás reservar/)).toHaveCount(0);
     await visit(page, '/paquetes');
     await expect(page.getByRole('link', { name: /^Pausa aceptada/ }).filter({ visible: true }).first()).toHaveAttribute('href', '/mis-clases');
     await expect(page.getByText(ACEPTADA).filter({ visible: true }).first()).toBeVisible();
+  });
+});
+
+test.describe('«No se pudo congelar tu paquete» en Mis clases', () => {
+  test.use({ storageState: auth2d('congela-nosepudo') });
+
+  test('el ícono va con el primer renglón, también cuando el título baja a dos (la columna de 280)', async ({ page }) => {
+    await visit(page, '/mis-clases');
+    const titulo = page.getByText('No se pudo congelar tu paquete', { exact: true }).filter({ visible: true });
+    const m = await titulo.evaluate((t) => {
+      const r = document.createRange();
+      r.selectNodeContents(t);
+      const renglones = [...r.getClientRects()];
+      const icono = t.parentElement!.querySelector('svg')!.getBoundingClientRect();
+      return { renglones: renglones.length, aparte: Math.abs(icono.top + icono.height / 2 - (renglones[0].top + renglones[0].height / 2)) };
+    });
+    expect(m.renglones).toBe(esComputadora(page) ? 2 : 1);
+    expect(m.aparte).toBeLessThanOrEqual(1);
   });
 });
 
@@ -463,39 +525,167 @@ test.describe('Quitar la pausa: dos paquetes, cada uno con su pausa', () => {
     await expect(page).toHaveURL((u) => u.search === new URL(hrefs[1], 'http://x').search);
     const ventana = page.getByRole('dialog');
     await expect(ventana.getByRole('heading', { name: '¿Quitamos la pausa?' })).toBeVisible();
-    await expect(ventana.getByText('Tu paquete está en pausa', { exact: true })).toBeVisible();
-    await expect(ventana.getByText(/^Tus días vuelven a correr desde hoy/)).toBeVisible();
-    await ventana.getByRole('button', { name: 'Cerrar' }).click();
+    // En todos los anchos (`e-hoj-qp-390`, `h-tab-qp` y `h-win-qp` de la 4c): la fecha nueva en la etiqueta y un solo
+    // renglón de apoyo, sin la tarjeta.
+    await expect(ventana.getByText(/^Vencerá el \d+ de [a-z]+$/)).toBeVisible();
+    await expect(ventana.getByText('Ya no podrás congelarlo otra vez.', { exact: true })).toBeVisible();
+    await expect(ventana.getByText(/^Tus días vuelven a correr desde hoy/)).toHaveCount(0);
+    // Sin ✕: «Dejarla como está» ya es la salida (D-67).
+    await expect(ventana.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
+    await ventana.getByRole('button', { name: 'Dejarla como está' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     // Y la de la primera tarjeta, la suya.
+    // La pausa de este todavía no empieza: dice lo mismo, con su fecha.
     await visit(page, hrefs[0]);
-    await expect(page.getByRole('dialog').getByText('Pausa aceptada', { exact: true })).toBeVisible();
-    await expect(page.getByRole('dialog').getByText(/^Tu paquete vuelve a vencer el /)).toBeVisible();
+    await expect(page.getByRole('dialog').getByText(/^Vencerá el \d+ de [a-z]+$/)).toBeVisible();
+    await expect(page.getByRole('dialog').getByText('Pausa aceptada', { exact: true })).toHaveCount(0);
     await revisarAccesibilidad(page);
   });
 
-  // C8 (mis-clases-6): a 360 «Tu paquete está en pausa» llegaba a 2 px de la ✕. Como el título (E8), deja 48 px por lado
-  // en celular y, si no cabe, baja a dos renglones parejos.
-  test('«¿Quitamos la pausa?» a 360 y 390: el renglón chico deja aire a la ✕', async ({ page }) => {
+  // D-63: en Mis clases mandan las clases. `quita-dos`: el de 8, con su pausa por empezar; el de 12, en pausa desde hoy.
+  test('en pausa: «En pausa» en el lugar de «Vence el…» y, en celular, «Sigue el…» con su botón en un renglón de menos de 80 px', async ({ page }) => {
+    const compu = esComputadora(page);
+    for (const width of compu ? [1440] : [390, 360, 768]) {
+      await page.setViewportSize({ width, height: 900 });
+      await visit(page, '/mis-clases');
+      await expect(page.getByText('En pausa', { exact: true }).filter({ visible: true })).toHaveCount(1);
+      const sigue = page.getByText(/^Sigue el [a-záéíóú]+ \d+ de [a-z]+\.$/).filter({ visible: true });
+      await expect(sigue).toHaveCount(1);
+      if (compu) continue;
+      const boton = page.getByRole('link', { name: 'Quitar la pausa' }).filter({ visible: true }).nth(1);
+      const [s, b] = [(await sigue.boundingBox())!, (await boton.boundingBox())!];
+      expect(b.x, `a ${width}: el botón a la derecha`).toBeGreaterThanOrEqual(s.x + s.width);
+      expect(Math.abs(s.y + s.height / 2 - (b.y + b.height / 2))).toBeLessThanOrEqual(1);
+      expect(b.height).toBeGreaterThanOrEqual(44);
+      expect((await sigue.locator('xpath=..').boundingBox())!.height, `a ${width}: el renglón`).toBeLessThan(80);
+    }
+  });
+
+  test('«Tus paquetes» en computadora: columna de 280 a todo ancho, la tarjeta compacta y nada cortado', async ({ page }) => {
+    test.skip(!esComputadora(page), 'La columna solo existe en computadora');
+    for (const width of [1440, 1280, 1024]) {
+      await page.setViewportSize({ width, height: 900 });
+      await visit(page, '/mis-clases');
+      const columna = page.getByRole('complementary', { name: 'Tus paquetes' });
+      await expect(columna.getByRole('heading', { name: 'Tus paquetes' })).toBeVisible();
+      expect((await columna.boundingBox())!.width, `a ${width}`).toBe(280);
+      const m = await columna.evaluate((a) => {
+        const tarjetas = [...a.querySelectorAll('section')];
+        const pie = tarjetas[0].querySelector('a')!.getBoundingClientRect();
+        const frases = [...a.querySelectorAll('section b')].filter((b) => /^clases te/.test(b.textContent!));
+        return {
+          tarjetas: tarjetas.map((t) => Math.round(t.getBoundingClientRect().width)),
+          pie: Math.round(pie.height),
+          fichas: [...a.querySelectorAll('section [role=img] i')].every((i) => i.getBoundingClientRect().width === 18),
+          // Cada «clases te quedan» en un solo renglón, también junto a «12».
+          renglones: frases.map((b) => { const r = document.createRange(); r.selectNodeContents(b); return new Set([...r.getClientRects()].map((q) => Math.round(q.top))).size; }),
+          corta: [a, ...tarjetas].some((t) => t.scrollWidth > t.clientWidth),
+        };
+      });
+      expect(m, `a ${width}`).toEqual({ tarjetas: [232, 232], pie: 44, fichas: true, renglones: [1, 1], corta: false });
+      await expect(columna.getByText('Paquete 12 clases', { exact: true })).toBeVisible();
+    }
+    await revisarAccesibilidad(page);
+  });
+
+  // B7: en dos renglones parejos; desde la quinta página de la 4c también en la ventana de tableta y de computadora
+  // (`h-tab-qp-768`, `h-win-qp-1280`), que mide 520.
+  test('«¿Quitamos la pausa?» va en dos renglones parejos; la ventana, de 520', async ({ page }) => {
+    await visit(page, '/mis-clases');
+    await page.getByRole('link', { name: 'Quitar la pausa' }).filter({ visible: true }).nth(1).click();
+    const titulo = page.getByRole('dialog').getByRole('heading', { name: '¿Quitamos la pausa?' });
+    const anchos = esComputadora(page) ? [1280, 1024] : [390, 360, 768];
+    for (const width of anchos) {
+      const cuantos = 2;
+      await page.setViewportSize({ width, height: 900 });
+      await expect(titulo).toBeVisible();
+      const lineas = await titulo.evaluate((h) => {
+        const r = document.createRange();
+        r.selectNodeContents(h);
+        return [...r.getClientRects()].map((q) => q.width);
+      });
+      expect(lineas, `a ${width}`).toHaveLength(cuantos);
+      // Parejos: ninguna palabra sola.
+      expect(Math.min(...lineas) / Math.max(...lineas)).toBeGreaterThan(0.6);
+      if (width >= 600) expect((await page.getByRole('dialog').boundingBox())!.width, `a ${width}: la ventana`).toBe(520);
+    }
+  });
+
+  // `e-hoj-qp-390` de la 4c (D-64 y D-67): sin ✕, la fecha nueva en la etiqueta y un renglón de apoyo con su copo; con un
+  // error, el error va solo. La hoja mide 305 a 390 × 844 (312 con error) en el dibujo: no pasa de 85 % ni rueda.
+  test('«¿Quitamos la pausa?» en celular: sin ✕, un renglón de apoyo y, con error, el error solo', async ({ page, context }) => {
     test.skip(esComputadora(page), 'La hoja de celular');
     await visit(page, '/mis-clases');
     await page.getByRole('link', { name: 'Quitar la pausa' }).filter({ visible: true }).nth(1).click();
     const ventana = page.getByRole('dialog');
-    const renglon = ventana.getByText('Tu paquete está en pausa', { exact: true });
-    for (const width of [390, 360]) {
-      await page.setViewportSize({ width, height: 800 });
-      await expect(renglon).toBeVisible();
-      const aire = await renglon.evaluate((p) => {
+    const etiqueta = ventana.getByText(/^Vencerá el \d+ de [a-z]+$/);
+    const apoyo = ventana.getByText('Ya no podrás congelarlo otra vez.', { exact: true });
+    for (const [width, height] of [[390, 844], [360, 740]] as const) {
+      await page.setViewportSize({ width, height });
+      await expect(etiqueta).toBeVisible();
+      await expect(ventana.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
+      // Nada cortado: la etiqueta y el renglón caben en su ancho.
+      for (const t of [etiqueta, apoyo]) expect(await t.evaluate((e) => e.scrollWidth <= e.clientWidth), `a ${width}`).toBe(true);
+      // 4c, quinta página, grupo 18 (`h-360-qp`): el apoyo corto cabe en un renglón también a 360.
+      const renglones = await apoyo.evaluate((e) => {
         const r = document.createRange();
-        r.selectNodeContents(p);
-        const cerrar = p.closest('[role="dialog"]')!.querySelector('button[aria-label="Cerrar"]')!.getBoundingClientRect();
-        // La última letra lleva su espacio de .2em a la derecha: no se ve, no cuenta.
-        return cerrar.left - (Math.max(...[...r.getClientRects()].map((q) => q.right)) - parseFloat(getComputedStyle(p).letterSpacing));
+        r.selectNodeContents(e);
+        return new Set([...r.getClientRects()].map((q) => Math.round(q.top))).size;
       });
-      expect(aire, `a ${width}`).toBeGreaterThanOrEqual(8);
+      expect(renglones, `a ${width}: el apoyo en un renglón`).toBe(1);
+      const caja = (await ventana.boundingBox())!;
+      expect(caja.height, `a ${width}`).toBeLessThanOrEqual(height * 0.85 + 0.5);
+      expect(await ventana.evaluate((h) => h.scrollHeight - h.clientHeight), `a ${width}`).toBeLessThanOrEqual(1);
     }
+    // Sin internet al quitarla: el error toma el lugar del renglón de apoyo.
+    await context.setOffline(true);
+    await ventana.getByRole('button', { name: 'Quitar la pausa' }).click();
+    await expect(ventana.getByRole('alert')).toBeVisible();
+    // `.d2-ca .pie .e2-err` (1.2 de la comparación de la tanda 3): el círculo con «i» y el texto juntos, a 6 px, al centro
+    // del pie; el texto a la izquierda, también en dos renglones (antes el ícono quedaba en la orilla y el texto al centro).
+    const alerta = ventana.getByRole('alert');
+    await expect(alerta.locator('svg')).toHaveClass(/lucide-info/);
+    const junto = await alerta.evaluate((p) => {
+      const ic = p.querySelector('svg')!.getBoundingClientRect();
+      const texto = p.querySelector('span')!;
+      const t = texto.getBoundingClientRect();
+      const caja = p.getBoundingClientRect();
+      return { hueco: Math.round(t.left - ic.right), alinea: getComputedStyle(texto).textAlign, centro: Math.abs((ic.left + t.right) / 2 - (caja.left + caja.right) / 2) <= 1 };
+    });
+    expect(junto).toEqual({ hueco: 6, alinea: 'left', centro: true });
+    await expect(apoyo).toHaveCount(0);
+    await expect(etiqueta).toBeVisible();
+    await context.setOffline(false);
+    await ventana.getByRole('button', { name: 'Dejarla como está' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 });
+
+// La letra más grande del aparato o del navegador: lo que no cabe baja de renglón, no se corta, no se encima ni se parte a
+// media palabra. `congela-revision` es la más justa: «12», «En revisión» y los dos botones del pie.
+for (const [cuenta, cuantas] of [['quita-dos', 2], ['congela-dos', 2], ['congela-revision', 1], ['congela-nosepudo', 1]] as const) {
+  test.describe(`Mis clases con la letra al 150 %: ${cuenta}`, () => {
+    test.use({ storageState: auth2d(cuenta) });
+
+    test('las tarjetas del paquete no cortan nada', async ({ page }) => {
+      for (const width of esComputadora(page) ? [1440, 1024] : [390, 360]) {
+        await page.setViewportSize({ width, height: 900 });
+        await visit(page, '/mis-clases');
+        await letraGrande(page);
+        const tarjetas = page.locator('section').filter({ visible: true }).filter({ hasText: /clases? te quedan?/ });
+        await expect(tarjetas).toHaveCount(cuantas);
+        for (const t of await tarjetas.all()) {
+          const fuera = await t.evaluate((s) => {
+            const caja = s.getBoundingClientRect();
+            return [...s.querySelectorAll<HTMLElement>('a,b,button,p,span,i')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 1 && (r.right > caja.right + 0.5 || r.left < caja.left - 0.5); }).map((e) => e.textContent);
+          });
+          expect(fuera, `a ${width}`).toEqual([]);
+          expect(await palabrasPartidas(t), `a ${width}`).toEqual([]);
+        }
+      }
+    });
+  });
+}
 
 test.describe('Congelar: dos paquetes que corren a la vez', () => {
   test.use({ storageState: auth2d('congela-dos') });

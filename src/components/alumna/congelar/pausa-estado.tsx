@@ -7,7 +7,7 @@ import { retirarPausaAction } from '@/app/alumna/_acciones/mis-clases';
 import { AButton, aButton } from '@/components/alumna/button';
 import { AButtonError, ASinInternet } from '@/components/alumna/button-error';
 import { Copo } from '@/components/alumna/copo';
-import { ATextLink, aQuieto, aTextLink } from '@/components/alumna/text-link';
+import { ATextLink, aTextLink } from '@/components/alumna/text-link';
 import { Spinner } from '@/components/publish/spinner';
 import { diaLargo, mayuscula, rangoTexto, type EstadoCongelar } from '@/lib/alumna/calendario-pausa';
 import type { PaqueteCongelable } from '@/lib/alumna/congelar';
@@ -28,7 +28,7 @@ export type EstadoVista = Exclude<EstadoCongelar, 'pedir'> | 'enviada';
 const claseDel = (date: string) => `Tu clase del ${DIAS[weekdayOf(date)]} ${Number(date.slice(8))}`;
 
 /** `.btn.quieto`: sin fondo ni línea, 49 px de alto y 16 px a los lados. */
-const QUIETO = cn(aQuieto, 'border border-transparent px-4 py-[13px] text-sm leading-[21px]');
+const QUIETO = 'border border-transparent px-4 py-[13px] text-sm leading-[21px]';
 
 /** Un renglón de la tarjeta (`.d2-dt`): lo que es, chico, y su valor. */
 function Dato({ a, b }: { a: string; b: string }) {
@@ -222,9 +222,18 @@ export function PausaEstado({ estado, p, today, onPedirOtra, onRetirada }: { est
     );
   }
 
+  // B6 (3e, `.gb-nose`): en «No se pudo» todo el bloque va al centro de la pantalla, también a lo alto, y los botones
+  // ya no van pegados abajo: a 24 px del texto. Los demás estados, como estaban.
+  const alCentro = estado === 'no' && pausa?.estado === 'no';
   return (
-    // Celular: ocupa lo que queda de la pantalla y los botones van hasta abajo (`.d2-eg .pie{margin-top:auto}`).
-    <div className="mx-auto flex w-full flex-col items-center gap-5 pt-8 text-center max-lg:min-h-[calc(100dvh-var(--a-bottom)-env(safe-area-inset-top)-128px)] lg:max-w-[520px] lg:pt-6">
+    // Celular: ocupa lo que queda de la pantalla y los botones van hasta abajo (`.d2-eg .pie{margin-top:auto}`). Con el
+    // bloque al centro, 24 px abajo compensan lo que la cabecera ocupa arriba: queda al centro de la pantalla entera.
+    <div
+      className={cn(
+        'mx-auto flex w-full flex-col items-center gap-5 pt-8 text-center max-lg:min-h-[calc(100dvh-var(--a-bottom)-env(safe-area-inset-top)-128px)] lg:max-w-[520px] lg:pt-6',
+        alCentro && 'justify-center pt-0 max-lg:pb-6 lg:flex-1 lg:pt-0',
+      )}
+    >
       <span
         aria-hidden
         className={cn(
@@ -247,9 +256,10 @@ export function PausaEstado({ estado, p, today, onPedirOtra, onRetirada }: { est
         <h1 className="font-heading text-[24px] leading-[1.1] font-normal lg:text-[28px] [&_em]:not-italic">{titulo}</h1>
         <p className="text-(--a-txt2)">{lead}</p>
       </div>
-      {/* Computadora: el texto llega a 520 px; la tarjeta y los botones, a 440 (como el dibujo). */}
+      {/* Computadora: el texto llega a 520 px; la tarjeta y los botones, a 440 (como el dibujo). En «No se pudo», los
+          botones también a 520 (`b-con-1280`). */}
       {datos ? <section className="w-full rounded-[24px] border border-transparent bg-(--a-card) px-4 py-2 text-left shadow-(--a-card-shadow) lg:max-w-[440px]">{datos}</section> : null}
-      <div className="mt-auto flex w-full flex-col items-center gap-2 pt-2 lg:mt-2 lg:max-w-[440px] lg:pt-0">{pie}</div>
+      <div className={cn('mt-auto flex w-full flex-col items-center gap-2 pt-2 lg:mt-2 lg:max-w-[440px] lg:pt-0', alCentro && 'mt-1 pt-0 lg:mt-1 lg:max-w-[520px]')}>{pie}</div>
     </div>
   );
 }

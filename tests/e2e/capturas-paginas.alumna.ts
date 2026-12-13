@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { ALUMNA, esComputadora, visit } from './alumna-helpers';
 import { fotoFija } from './capturas-comun';
-import { ANDROID, INSTAGRAM, IPHONE, abrirSeccion, ofrecerInstalar } from './paginas-comun';
+import { ANDROID, INSTAGRAM, IPHONE, IPHONE_18, IPHONE_27, abrirSeccion, ofrecerInstalar } from './paginas-comun';
 
 // Las capturas de /instalar, de Términos y Privacidad, de «Sin conexión» y de la página que no existe (404). Solo con CAPTURAS=1; quedan en
 // fidelidad/alumna/ (no va a git). Antes vivían en instalar.alumna.ts y politicas.alumna.ts; aquí entran en la red de la
@@ -72,6 +72,19 @@ test.describe('instalar', () => {
     });
   });
 
+  for (const [version, userAgent] of [
+    ['27', IPHONE_27],
+    ['18', IPHONE_18],
+  ] as const) {
+    test.describe(`iPhone ${version}`, () => {
+      test.use({ userAgent });
+      test(`iPhone con Safari ${version}`, async ({ page }) => {
+        await visit(page, '/instalar');
+        await foto(page, `instalar-iphone-${version}`);
+      });
+    });
+  }
+
   test.describe('Instagram', () => {
     test.use({ userAgent: INSTAGRAM });
     test('Instagram', async ({ page }) => {
@@ -117,5 +130,6 @@ test('la página que no existe (404)', async ({ page }) => {
   const respuesta = await page.goto('/esta-pagina-no-existe');
   expect(respuesta?.status()).toBe(404);
   await expect(page.getByRole('heading', { name: 'Uy, aquí no hay nada.' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Ir al horario' })).toBeVisible();
   await foto(page, 'no-existe');
 });

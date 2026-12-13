@@ -66,6 +66,10 @@ describe('el menú de la cuenta', () => {
     expect(MENU.find((i) => i.id === 'escribenos')?.desktop).toBeUndefined();
   });
 
+  it('trae «Mis datos», con lo que dice abajo (D-60)', () => {
+    expect(MENU.find((i) => i.id === 'datos')).toMatchObject({ group: 'tu', href: '/cuenta/datos', title: 'Mis datos', detail: 'Tu nombre, tu correo y tu salud' });
+  });
+
   it('trae «Avisos», que lleva a elegir qué te avisan (I1)', () => {
     expect(MENU.find((i) => i.id === 'avisos')).toMatchObject({ group: 'tu', href: '/cuenta/avisos', title: 'Avisos', detail: 'Qué te avisamos y por dónde', icon: Bell, order: 20 });
     expect(menuGroups().find((g) => g.id === 'tu')?.items.map((i) => i.id)).toEqual(['datos', 'avisos']);

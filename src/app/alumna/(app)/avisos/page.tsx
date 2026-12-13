@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { AvisosPagina } from '@/components/alumna/avisos/avisos-pagina';
 import { ElegirAvisos } from '@/components/alumna/avisos/elegir';
 import { db } from '@/db';
+import { archivosIcono, iconoParaServir } from '@/lib/ajustes/icono';
 import { getAlumna } from '@/lib/alumna/session';
 import { getPrefs } from '@/lib/avisos/preferencias';
 
@@ -16,6 +17,6 @@ export const metadata: Metadata = { title: 'Tus avisos' };
 export default async function AvisosPage() {
   const alumna = await getAlumna();
   if (!alumna) redirect(`/entrar?volver=${encodeURIComponent('/avisos')}`);
-  const prefs = await getPrefs(db, alumna.id);
-  return <AvisosPagina vista="bandeja" elegir={<ElegirAvisos prefs={prefs} correo={alumna.email} />} />;
+  const [prefs, icono] = await Promise.all([getPrefs(db, alumna.id), iconoParaServir(db)]);
+  return <AvisosPagina vista="bandeja" elegir={<ElegirAvisos prefs={prefs} correo={alumna.email} icono={archivosIcono(icono).apple} />} />;
 }

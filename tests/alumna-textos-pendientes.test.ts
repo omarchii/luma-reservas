@@ -117,6 +117,14 @@ describe('lo que la alumna tiene que aceptar (bloque 6, textos6)', () => {
     expect(await aceptarTextos(db, ana, { version: '2026-12-08.3', documentos: ['terminos'] }, NOW)).toEqual({ aceptados: ['terminos'] });
   });
 
+  it('la tarjeta no nombra la introducción de Términos si después se quitó', async () => {
+    const bea = await alumna('Bea');
+    await fondo('terminos', 'Nueva.');
+    expect((await textosPendientes(db, bea)).pendientes).toMatchObject([{ partes: ['Introducción'] }]);
+    await fondo('terminos', '', at('2026-12-08', '18:00'));
+    expect((await textosPendientes(db, bea)).pendientes).toMatchObject([{ documento: 'terminos', partes: [], texto: { intro: '' } }]);
+  });
+
   it('la tarjeta no nombra una parte que un cambio de fondo posterior quitó', async () => {
     const bea = await alumna('Bea');
     const guardar = async (cambiar: (s: { titulo: string; bloques: unknown[] }[]) => unknown[], now: Date) => {

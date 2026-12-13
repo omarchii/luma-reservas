@@ -58,33 +58,32 @@ function Bloque({ bloque, contacto }: { bloque: LegalBlock; contacto: StudioCont
 }
 
 /**
- * Términos y privacidad (pantalla D del 2f): las pestañas, que son ligas; el título, la fecha y la intro; y las
- * secciones. En celular, una por renglón, que se abre (todas cerradas al llegar). En computadora, todo corrido en
+ * Términos y privacidad (pantalla D del 2f): las pestañas, que son ligas; el título, la fecha y la intro, si la hay
+ * (Términos va sin ella, D-62); y las secciones. En celular, una por renglón, que se abre (todas cerradas al llegar). En computadora, todo corrido en
  * 620 px: cada sección con el id de `anclasDe`, que el índice de la derecha usa. Las dos formas van en el DOM y el ancho
  * esconde una. Sirve con y sin cuenta: quien la pone decide el marco.
+ *
+ * `suelta` (sin armazón): cambiar de pestaña recarga la página. Si mientras terminó su cuenta en otra pestaña del navegador,
+ * así sale con su barra y su menú; con <Link>, Next no vuelve a pedir el layout y se quedaría sin ellos.
  */
-export function PoliticasCuerpo({ tab, doc, contacto }: { tab: PoliticasTab; doc: PoliticaDoc; contacto: StudioContact }) {
+export function PoliticasCuerpo({ tab, doc, contacto, suelta = false }: { tab: PoliticasTab; doc: PoliticaDoc; contacto: StudioContact; suelta?: boolean }) {
   const ids = anclasDe(doc.secciones.map((s) => s.titulo));
   return (
     <div data-politicas className="flex min-w-0 flex-col gap-4 lg:max-w-[620px] lg:gap-6">
       <nav aria-label="Términos y privacidad" className="flex gap-6 border-b border-[rgb(44_44_44/0.14)]">
         {PESTANAS.map((p) => {
           const on = p.id === tab;
-          return (
-            <Link
-              key={p.id}
-              href={p.href}
-              // Cambiar de pestaña no es otra pantalla: reemplaza, para que la ✕ y el atrás salgan de Términos de un toque.
-              replace
-              aria-current={on ? 'page' : undefined}
-              className={cn(
-                '-mb-px flex min-h-11 items-center border-b-2 text-[17px] outline-none focus-visible:ring-2 focus-visible:ring-ink',
-                on ? 'border-em font-semibold text-ink' : 'border-transparent font-medium text-(--a-txt2) hover:text-ink',
-              )}
-            >
-              {p.label}
-            </Link>
-          );
+          const liga = {
+            href: p.href,
+            'aria-current': on ? ('page' as const) : undefined,
+            className: cn(
+              '-mb-px flex min-h-11 items-center border-b-2 text-[17px] outline-none focus-visible:ring-2 focus-visible:ring-ink',
+              on ? 'border-em font-semibold text-ink' : 'border-transparent font-medium text-(--a-txt2) hover:text-ink',
+            ),
+            children: p.label,
+          };
+          // Cambiar de pestaña no es otra pantalla: reemplaza, para que la ✕ y el atrás salgan de Términos de un toque.
+          return suelta ? <a key={p.id} {...liga} /> : <Link key={p.id} replace {...liga} />;
         })}
       </nav>
 
@@ -92,7 +91,7 @@ export function PoliticasCuerpo({ tab, doc, contacto }: { tab: PoliticasTab; doc
         <h1 className="font-heading text-[24px] leading-[1.1] tracking-normal lg:text-[40px] lg:tracking-[-0.025em]">{TITULO[tab]}</h1>
         <p className="text-sm leading-[1.45] text-(--a-txt2)">Última actualización: {doc.actualizadoTexto}</p>
       </div>
-      <p className="text-(--a-txt2)">{doc.intro}</p>
+      {doc.intro ? <p className="text-(--a-txt2)">{doc.intro}</p> : null}
 
       {/* Celular: una sección por renglón, que se abre. */}
       <div className="flex flex-col gap-2.5 lg:hidden">

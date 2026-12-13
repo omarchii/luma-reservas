@@ -12,21 +12,21 @@ import { ET } from '@/components/alumna/et';
 import { Hora } from '@/components/alumna/hora';
 import { horarioHref, useHorarioParam } from '@/components/alumna/horario/params';
 import { Datos } from '@/components/alumna/reservar/lugar-sheet';
-import { ASheet, ASheetHeader } from '@/components/alumna/sheet';
+import { ASheet, ASheetHeader, PIE_FIJO } from '@/components/alumna/sheet';
 import { aTextLink } from '@/components/alumna/text-link';
 import { useDesktop } from '@/components/alumna/use-desktop';
+import { prefersReducedMotion } from '@/lib/breakpoints';
 import type { Clase } from '@/lib/alumna/clase';
 import type { Espera } from '@/lib/alumna/espera';
 import {
   ERROR_ANOTAR,
   ERROR_SALIR,
   SIN_CLASE_OTRA_VEZ,
-  TIEMPO_TEXTO,
+  TIEMPO_APOYO,
   TITULO_LLENA,
   TITULO_TIEMPO,
-  YA_TOMADO,
+  YA_TOMADO_LISTA,
   claseHref,
-  frases,
   lineasLista,
   lineasLlena,
   tituloLista,
@@ -74,7 +74,7 @@ function useLista(espera: Espera, clase: Clase, coach: string | null) {
       const r = await salirDeListaAction({ entryId }).catch(() => null);
       if (!r) return setError({ en: 'salir', texto: ERROR_SALIR });
       if (!r.ok) return setError({ en: 'salir', texto: r.message });
-      if (r.data.kind === 'ya_tomado') return setError({ en: 'salir', texto: YA_TOMADO });
+      if (r.data.kind === 'ya_tomado') return setError({ en: 'salir', texto: YA_TOMADO_LISTA });
       // Sin preguntar (G7): de regreso a «Esta clase está llena», sin las marcas de la dirección.
       router.replace(claseHref(clase.id, { coach }));
     });
@@ -101,7 +101,14 @@ function usePartes({ espera, clase, pantalla, momento }: Props, coach: string | 
   const anotando = l.pending && l.accion === 'anotar';
   const saliendo = l.pending && l.accion === 'salir';
   const fallo = (en: 'anotar' | 'salir') => l.error?.en === en;
-  const err = (en: 'anotar' | 'salir') => (l.error?.en === en ? <AButtonError id={errorId}>{l.error.texto}</AButtonError> : null);
+  // `scroll-mb-6`: al rodar hasta él queda con el aire de abajo de la hoja, como si la hubiera bajado hasta el final.
+  const err = (en: 'anotar' | 'salir') => (l.error?.en === en ? <AButtonError id={errorId} className="scroll-mb-6">{l.error.texto}</AButtonError> : null);
+  // El aviso de un fallo sale bajo su botón: a 360 × 740 en «Esta clase está llena» quedaba fuera de la pantalla. Al salir,
+  // la hoja (o la página) rueda lo justo para que se vea entero; si ya se ve, no se mueve. Con «reducir movimiento», sin animar.
+  useEffect(() => {
+    if (!l.error) return;
+    document.getElementById(errorId)?.scrollIntoView({ block: 'nearest', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+  }, [l.error, errorId]);
   const otras = <OtrasClases otras={espera.otras} coaches={espera.coaches} hoy={hoy} coach={coach} className={otrasCls} />;
 
   if (pantalla === 'en_lista') {
@@ -129,7 +136,9 @@ function usePartes({ espera, clase, pantalla, momento }: Props, coach: string | 
     return {
       icono: <IconoCirculo icon={Clock} />,
       titulo: <TituloE t={TITULO_TIEMPO} />,
-      lead: <Frases lineas={frases(TIEMPO_TEXTO)} />,
+      // Un renglón en la hoja (celular y tableta; grupo 5 de la sexta página de la 4c) y también en la columna de computadora
+      // (lo pidió el usuario el 2026-12-12, tras comparar la tanda 5 de la 4c).
+      lead: <Frases lineas={[TIEMPO_APOYO]} />,
       cuerpo: otras,
       pie:
         espera.noPuedeAnotarse !== null ? (
@@ -249,7 +258,15 @@ export function EsperaHoja(props: Props) {
         <Datos clase={clase} />
       </div>
       {p.cuerpo}
-      <div className="flex flex-col items-center gap-2 pt-3">{p.pie}</div>
+      {/* Con las otras clases del día la hoja puede llegar a su tope: en celular los botones van fijos abajo, completos, a 16
+          de lo que rueda (grupo 5 de la sexta página de la 4c). «Estás en la lista», sin dibujo nuevo, sigue como estaba. */}
+      {props.pantalla === 'en_lista' ? (
+        <div className="flex flex-col items-center gap-2 pt-3">{p.pie}</div>
+      ) : (
+        <div data-pie className={cn('flex flex-col items-center gap-2 min-[600px]:pt-3', PIE_FIJO)}>
+          {p.pie}
+        </div>
+      )}
     </ASheet>
   );
 }

@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import { setting, student } from '@/db/schema';
 import { TERMS_VERSION } from '@/lib/alumna/legal';
-import { TEXTOS_CAMBIARON, isProfileComplete, saveProfile, splitName, updateProfile } from '@/lib/alumna/profile';
+import { MARCA_TERMINOS, TEXTOS_CAMBIARON, isProfileComplete, saveProfile, splitName, updateProfile } from '@/lib/alumna/profile';
 import { loadAlumna } from '@/lib/alumna/student';
 import { hayTextosPendientes } from '@/lib/alumna/textos-pendientes';
 import { guardarTexto, leerTextos } from '@/lib/equipo/textos';
@@ -14,7 +14,8 @@ import { makeEquipo } from './helpers/equipo';
 
 // 25 de noviembre, 10:30 PM en Cancún (UTC-5): en UTC ya es 26.
 const NOW = new Date('2026-11-26T03:30:00Z');
-const DATOS = { name: ' Sofía ', lastName: 'Martínez', phone: '998 214 5530', birthDate: '1995-03-14' };
+const SIN_CASILLA = { name: ' Sofía ', lastName: 'Martínez', phone: '998 214 5530', birthDate: '1995-03-14' };
+const DATOS = { ...SIN_CASILLA, aceptaTerminos: true };
 
 let db: Db;
 let id: string;
@@ -54,8 +55,13 @@ describe('guardar sus datos', () => {
     [{ ...DATOS, name: '  ' }, 'name', 'Escribe tu nombre.'],
     [{ ...DATOS, lastName: '' }, 'lastName', 'Escribe tu apellido.'],
     [{ ...DATOS, phone: '' }, 'phone', 'Escribe tu celular.'],
-    [{ ...DATOS, phone: '998 21' }, 'phone', 'Revisa tu celular: le faltan o le sobran números.'],
+    // De México le faltan números (el campo no deja escribir más de 10): lo dice como el dibujo de la 4c.
+    [{ ...DATOS, phone: '998 21' }, 'phone', 'A tu celular le faltan números: son 10.'],
+    [{ ...DATOS, phone: '+52 998 21' }, 'phone', 'A tu celular le faltan números: son 10.'],
+    // Lo demás (letras, de otro país con números de más o de menos) no tiene texto dibujado: sigue el de antes.
     [{ ...DATOS, phone: 'mi celular' }, 'phone', 'Revisa tu celular: le faltan o le sobran números.'],
+    [{ ...DATOS, phone: '+1 305 555 0100 1234' }, 'phone', 'Revisa tu celular: le faltan o le sobran números.'],
+    [{ ...DATOS, phone: '+1 305 555' }, 'phone', 'Revisa tu celular: le faltan o le sobran números.'],
     [{ ...DATOS, birthDate: '' }, 'birthDate', 'Escribe tu fecha de nacimiento.'],
     [{ ...DATOS, birthDate: '1995-02-30' }, 'birthDate', 'Revisa tu fecha de nacimiento.'],
     [{ ...DATOS, birthDate: '2026-11-26' }, 'birthDate', 'Revisa tu fecha de nacimiento.'],
@@ -135,6 +141,61 @@ describe('la versión que enseñó «¿Cómo te llamas?»', () => {
   });
 });
 
+/*
+ * D-62: la cuenta se crea con la casilla «Acepto los Términos y el Aviso de privacidad.». El servidor también la exige: solo
+ * un `true` de verdad cuenta como aceptar, y sin él no se guarda nada (tampoco sus datos).
+ */
+describe('la casilla de Términos', () => {
+  it.each([
+    ['sin la casilla', {}],
+    ['false', { aceptaTerminos: false }],
+    ["'true' de texto", { aceptaTerminos: 'true' }],
+    ['1', { aceptaTerminos: 1 }],
+    ['null', { aceptaTerminos: null }],
+    ['un objeto', { aceptaTerminos: { valor: true } }],
+    ['sin ella y con la versión vista', { versionVista: TERMS_VERSION }],
+    ['false y con la versión vista', { aceptaTerminos: false, versionVista: TERMS_VERSION }],
+  ])('con %s no guarda nada y lo dice en su campo', async (_nombre, extra) => {
+    const antes = await row();
+    await expect(saveProfile(db, id, { ...SIN_CASILLA, ...extra }, NOW)).rejects.toMatchObject({ message: 'Marca la casilla para crear tu cuenta.', field: 'aceptaTerminos' });
+    expect(await row()).toEqual(antes);
+  });
+
+  it('el aviso es el de la pantalla', () => {
+    expect(MARCA_TERMINOS).toBe('Marca la casilla para crear tu cuenta.');
+  });
+
+  it('marcada, guarda sus datos, cuándo aceptó y la versión que vio', async () => {
+    await saveProfile(db, id, { ...SIN_CASILLA, aceptaTerminos: true, versionVista: TERMS_VERSION }, NOW);
+    expect(await row()).toMatchObject({ name: 'Sofía', termsAcceptedAt: NOW, termsVersion: TERMS_VERSION });
+  });
+
+  it('marcada pero sin la versión vista, anota la vigente', async () => {
+    await db.insert(setting).values({ key: LEGAL_TEXTS_KEY, value: { ...DEFAULT_LEGAL_TEXTS, version: '2027-01' } });
+    await saveProfile(db, id, { ...SIN_CASILLA, aceptaTerminos: true }, NOW);
+    expect((await row()).termsVersion).toBe('2027-01');
+  });
+
+  it('si algún dato está mal, primero dice ese dato', async () => {
+    await expect(saveProfile(db, id, { ...SIN_CASILLA, name: '' }, NOW)).rejects.toMatchObject({ field: 'name' });
+    await expect(saveProfile(db, id, { ...SIN_CASILLA, birthDate: '1995-02-30' }, NOW)).rejects.toMatchObject({ field: 'birthDate' });
+  });
+
+  it('quien ya los había aceptado guarda sin la casilla, y no se mueve ni cuándo ni qué versión aceptó', async () => {
+    const antes = new Date('2026-11-01T15:00:00Z');
+    await db.update(student).set({ termsAcceptedAt: antes, termsVersion: '2026-10' }).where(eq(student.id, id));
+    await saveProfile(db, id, SIN_CASILLA, NOW);
+    expect(await row()).toMatchObject({ name: 'Sofía', termsAcceptedAt: antes, termsVersion: '2026-10' });
+    await saveProfile(db, id, { ...SIN_CASILLA, aceptaTerminos: true, versionVista: TERMS_VERSION }, NOW);
+    expect(await row()).toMatchObject({ termsAcceptedAt: antes, termsVersion: '2026-10' });
+  });
+
+  it('Mis datos no sirve para saltársela: cambiar un dato no acepta nada', async () => {
+    await updateProfile(db, id, { name: 'Sofi', aceptaTerminos: true, versionVista: TERMS_VERSION }, NOW);
+    expect(await row()).toMatchObject({ name: 'Sofi', termsAcceptedAt: null, termsVersion: null });
+  });
+});
+
 describe('¿ya completó sus datos?', () => {
   it('solo con nombre, apellido, celular, nacimiento y términos', async () => {
     expect(isProfileComplete(await row())).toBe(false);
@@ -157,9 +218,15 @@ describe('repartir el nombre que llega de Google', () => {
 
 describe('leer a la alumna', () => {
   it('trae sus datos y si ya los completó', async () => {
-    expect(await loadAlumna(db, id)).toMatchObject({ id, email: 'sofia@prueba.mx', name: '', profileComplete: false, healthAskedAt: null, firstTime: { key: 'datos', name: 'Tus datos', n: 1, of: 2 } });
+    expect(await loadAlumna(db, id)).toMatchObject({ id, email: 'sofia@prueba.mx', name: '', profileComplete: false, healthAskedAt: null, firstTime: { key: 'datos', name: 'Tus datos', n: 1, of: 3, pages: ['Tus datos'] } });
     await saveProfile(db, id, DATOS, NOW);
-    expect(await loadAlumna(db, id)).toMatchObject({ name: 'Sofía', lastName: 'Martínez', phone: '+52 998 214 5530', memberSince: '2026-11-25', profileComplete: true, firstTime: { key: 'conocete', name: 'Conócete', n: 2, of: 2 } });
+    expect(await loadAlumna(db, id)).toMatchObject({ name: 'Sofía', lastName: 'Martínez', phone: '+52 998 214 5530', memberSince: '2026-11-25', profileComplete: true, firstTime: { key: 'conocete', name: 'Conócete', n: 2, of: 3, pages: ['Tu salud', 'Tu contacto'] } });
+  });
+
+  it('dice si ya aceptó los Términos: solo entonces «¿Cómo te llamas?» no enseña la casilla', async () => {
+    expect((await loadAlumna(db, id))!.terminosAceptados).toBe(false);
+    await saveProfile(db, id, DATOS, NOW);
+    expect((await loadAlumna(db, id))!.terminosAceptados).toBe(true);
   });
 
   it('una cuenta desactivada o que no existe no es nadie', async () => {

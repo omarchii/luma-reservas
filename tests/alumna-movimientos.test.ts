@@ -47,7 +47,7 @@ describe('Ver movimientos', () => {
 
     const { grupos } = await loadMovimientos(db, sofia, at('2026-12-01', '07:30'));
     expect(grupos).toHaveLength(1);
-    expect(grupos[0]).toMatchObject({ titulo: 'Paquete de 12 clases', derecha: 'te quedan 10', anterior: null });
+    expect(grupos[0]).toMatchObject({ titulo: 'Paquete 12 clases', derecha: 'te quedan 10', anterior: null });
     expect(grupos[0].filas.map((f) => [f.titulo, f.delta, f.regreso])).toEqual([
       ['Cancelaste tarde', null, false],
       ['Cancelaste a tiempo', 1, true],
@@ -210,7 +210,7 @@ describe('Ver movimientos', () => {
     await reservar('2026-11-02', '10:00', at('2026-11-01', '10:00'));
     await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);
     const { grupos } = await loadMovimientos(db, sofia, NOW);
-    expect(grupos.map((g) => g.titulo)).toEqual(['Paquete de 12 clases', 'Clase muestra']);
+    expect(grupos.map((g) => g.titulo)).toEqual(['Paquete 12 clases', 'Clase muestra']);
     expect(grupos[1]).toMatchObject({ id: viejo, derecha: null });
     // Como el dibujo («Vie 27 nov» → «lo terminaste el 27 nov»): el día de su última clase, no el día en que la reservó.
     expect(grupos[1].anterior).toBe('1 clase · la terminaste el 2 nov');
@@ -222,7 +222,7 @@ describe('Ver movimientos', () => {
     // El 1 oct la muestra todavía sirve (vence ese día con su clase): el de 3 va en fila (regla 1, 2d), empieza el 2 y vence el 1 nov.
     await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '3' }, at('2026-10-01', '09:00'));
     const { grupos } = await loadMovimientos(db, sofia, NOW);
-    expect(grupos.map((g) => [g.titulo, g.anterior])).toEqual([['Paquete de 3 clases', '3 clases · venció el 1 nov']]);
+    expect(grupos.map((g) => [g.titulo, g.anterior])).toEqual([['Paquete 3 clases', '3 clases · venció el 1 nov']]);
   });
 
   it('el último que terminó se elige por el día en que terminó, no por el día en que vence', async () => {
@@ -258,7 +258,7 @@ describe('Ver movimientos', () => {
     const r = await moveBooking(db, alumna(sofia), { studentId: sofia, bookingId: b, toClassId: segunda }, NOW);
     await moveBooking(db, alumna(sofia), { studentId: sofia, bookingId: r.bookingId, toClassId: tercera }, NOW);
     const [g] = (await loadMovimientos(db, sofia, NOW)).grupos;
-    expect(g.filas.map((f) => [f.titulo, f.detalle.replace(/ con .*/, '')])).toEqual([
+    expect(g.filas.map((f) => [f.titulo, f.detalle?.replace(/ con .*/, '')])).toEqual([
       ['Cambiaste de clase', 'Ahora: Jue 3 dic, 8:00 AM'],
       ['Cambiaste de clase', 'Ahora: Mié 2 dic, 8:00 AM'],
       ['Reservaste una clase', 'Mar 1 dic, 8:00 AM'],
@@ -266,12 +266,12 @@ describe('Ver movimientos', () => {
     ]);
   });
 
-  it('el ajuste del equipo no enseña su nota y no va en tierra', async () => {
+  it('el ajuste del equipo lleva solo su título: ni su nota ni quién lo hizo, y no va en tierra (B8)', async () => {
     const p = await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);
     await db.insert(creditMovement).values({ packageId: p, studentId: sofia, delta: 2, reason: 'ajuste', actorKind: 'sistema', note: 'Se quejó del aire acondicionado' });
     const [g] = (await loadMovimientos(db, sofia, NOW)).grupos;
     const ajuste = g.filas.find((f) => f.icono === 'ajuste');
-    expect(ajuste).toMatchObject({ titulo: 'El estudio ajustó tus clases', detalle: 'Lo hizo el estudio', delta: 2, regreso: false });
+    expect(ajuste).toMatchObject({ titulo: 'El estudio ajustó tus clases', detalle: null, delta: 2, regreso: false });
     expect(JSON.stringify(g)).not.toContain('aire acondicionado');
   });
 
@@ -300,7 +300,7 @@ describe('Ver movimientos', () => {
     const otra = await makeClass(db, studio, '2026-12-02', '08:00');
     await book(db, alumna(sara), { studentId: sara, classId: otra }, NOW);
     const { grupos } = await loadMovimientos(db, sofia, NOW);
-    expect(grupos.map((g) => [g.id, g.titulo, g.derecha])).toEqual([[mio, 'Paquete de 12 clases', 'te quedan 11']]);
+    expect(grupos.map((g) => [g.id, g.titulo, g.derecha])).toEqual([[mio, 'Paquete 12 clases', 'te quedan 11']]);
     expect(grupos[0].filas.map((f) => [f.titulo, f.detalle])).toEqual([
       ['Reservaste una clase', 'Mar 1 dic, 8:00 AM con Gaby'],
       ['Recibiste tu paquete de 12 clases', 'Te lo registró el estudio · vence el 30 dic'],

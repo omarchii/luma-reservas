@@ -19,6 +19,8 @@ export type Alumna = {
   /** Cuándo se le pidió lo de salud; vacío si aún no. */
   healthAskedAt: Date | null;
   profileComplete: boolean;
+  /** Ya aceptó Términos y Privacidad. Si no, «¿Cómo te llamas?» le enseña la casilla (D-62). */
+  terminosAceptados: boolean;
   /** El paso de la primera vez que le falta (Tus datos, Conócete…); null si ya terminó. */
   firstTime: FirstTimeStep | null;
   /**
@@ -47,6 +49,7 @@ export async function loadAlumna(db: DbOrTx, id: string): Promise<Alumna | null>
     memberSince: row.memberSince,
     healthAskedAt: row.healthAskedAt,
     profileComplete,
+    terminosAceptados: row.termsAcceptedAt !== null,
     firstTime,
     // Solo cuando ya terminó la primera vez (revisión del caso 6 de Fable de la 2b): si cambiaron mientras llenaba sus
     // datos, primero termina Conócete (sus acciones no se frenan) y luego la app le pide aceptarlos.

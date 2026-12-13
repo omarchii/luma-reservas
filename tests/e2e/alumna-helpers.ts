@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { expect, type Locator, type Page } from '@playwright/test';
+import { expect, type Browser, type Locator, type Page, type TestInfo } from '@playwright/test';
 
 import { visit } from './helpers';
 
@@ -66,9 +66,9 @@ export const OFERTA_CEL = 'tests/e2e/.auth/oferta-cel.json';
 export const OFERTA_COMPU = 'tests/e2e/.auth/oferta-compu.json';
 /**
  * Yara (G24): toma su lugar liberado en otra pestaña antes de decir «No lo quiero». Una por prueba y por ancho, para que
- * ninguna dependa de lo que gastó otra: `aviso` y `yendo` con dos lugares, `clase` y `reloj` con uno.
+ * ninguna dependa de lo que gastó otra: `aviso` y `yendo` con dos lugares, `clase`, `reloj` y `pestanas` con uno.
  */
-export const YA_USOS = ['aviso', 'clase', 'reloj', 'yendo'] as const;
+export const YA_USOS = ['aviso', 'clase', 'reloj', 'yendo', 'pestanas'] as const;
 export const sesionYa = (uso: (typeof YA_USOS)[number], ancho: 'cel' | 'compu') => `tests/e2e/.auth/yatomado-${uso}-${ancho}.json`;
 const CORREOS_YA: Record<string, string> = Object.fromEntries(
   YA_USOS.flatMap((uso) => (['cel', 'compu'] as const).map((ancho) => [sesionYa(uso, ancho), `yatomado-${uso}-${ancho}@prueba.mx`])),
@@ -117,15 +117,25 @@ export const ANCHOS = [
  * tira trae un día con lugar menos (seis, con el domingo lleno). El botón se busca por su nombre, no por su lugar.
  */
 export async function elegirDia(page: Page, dia: number) {
+  const fecha = diaConLugar(dia);
+  const boton = page.getByRole('group', { name: 'Días' }).getByRole('button', { name: nombreDelDia(fecha, hoyEnCancun()) });
+  await boton.click();
+  await expect(boton).toHaveAttribute('aria-pressed', 'true');
+}
+
+/**
+ * La fecha del día `dia` de la tira (0 es el primero) contando solo los días con algo que reservar (ver `elegirDia`). Para
+ * abrir el horario ya en ese día (`?dia=`): de noche, si hoy trae una clase de las pruebas del panel (la que ya empezó,
+ * scripts/e2e-prepare.ts), el horario abre en hoy con «Las clases de la tarde ya pasaron.» y nada que reservar.
+ */
+export function diaConLugar(dia: number): string {
   const { diasConClase, diasSinLugar } = horarioDePrueba();
   const hoy = hoyEnCancun();
   const hasta = masDias(hoy, ABRE_DIAS);
   const conLugar = diasConClase.filter((d) => d >= hoy && d <= hasta && !diasSinLugar.includes(d));
   const fecha = conLugar[dia];
   if (!fecha) throw new Error(`La tira de ${hoy} a ${hasta} trae ${conLugar.length} días con lugar (${conLugar.join(', ')}): no hay día ${dia}.`);
-  const boton = page.getByRole('group', { name: 'Días' }).getByRole('button', { name: nombreDelDia(fecha, hoy) });
-  await boton.click();
-  await expect(boton).toHaveAttribute('aria-pressed', 'true');
+  return fecha;
 }
 
 /**
@@ -144,20 +154,156 @@ export async function abrirUnaClase(page: Page, dia = 1) {
 }
 
 /**
- * I10: dónde quedó el aviso de «Listo». `top` es su borde de arriba ya quieto; `centro` y `panel`, el centro del aviso
- * y el del panel (`main`, sin el menú). En computadora, centrado: `centro` y `panel` iguales (±1) y `top` 6.
+ * Las migas de computadora de una página hija («Mis clases · Tu camino», «Cuenta · Escríbenos»), como el dibujo (`.et`
+ * con `.lnk`; `e-x-cam-1280`, `e-x-esc-1280` de la 4c y `b-con-1280` de la 3e): la liga en 14 sobre 21 y 500, en una caja
+ * de 44 que asienta en la misma línea que el resto, así que el «·» y la etiqueta (12 px en mayúsculas) quedan 2 px abajo
+ * del borde de arriba del texto de la liga, el «·» a 4.7 de su final y la etiqueta a 13.6–13.9. Se mide la letra (un
+ * `Range`), no las cajas.
  */
-export async function lugarDelAviso(page: Page): Promise<{ lado: string | null; top: number; centro: number; panel: number }> {
+export async function migasComoElDibujo(page: Page, liga: string) {
+  const l = page.getByRole('main').getByRole('link', { name: liga, exact: true }).filter({ visible: true });
+  await expect(l).toHaveCount(1);
+  await expect(l).toHaveCSS('font-size', '14px');
+  await expect(l).toHaveCSS('font-weight', '500');
+  await expect(l).toHaveCSS('line-height', '21px');
+  const m = await l.evaluate((a) => {
+    const p = a.closest('p')!;
+    const r = document.createRange();
+    r.selectNodeContents(document.createTreeWalker(a, NodeFilter.SHOW_TEXT).nextNode()!);
+    const texto = r.getBoundingClientRect();
+    // Lo que sigue a la liga en el renglón: el «·» y la primera palabra de la etiqueta.
+    const sigue: DOMRect[] = [];
+    const w = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode() as Text | null; n && sigue.length < 2; n = w.nextNode() as Text | null) {
+      if (a.contains(n) || !n.parentElement?.checkVisibility()) continue;
+      for (const x of n.data.matchAll(/\S+/g)) {
+        const q = document.createRange();
+        q.setStart(n, x.index);
+        q.setEnd(n, x.index + x[0].length);
+        sigue.push(q.getBoundingClientRect());
+        if (sigue.length === 2) break;
+      }
+    }
+    const [punto, etiqueta] = sigue;
+    return {
+      alto: Math.round(p.getBoundingClientRect().height),
+      bajaPunto: punto.top - texto.top,
+      bajaEtiqueta: etiqueta.top - texto.top,
+      aPunto: punto.left - texto.right,
+      aEtiqueta: etiqueta.left - texto.right,
+    };
+  });
+  expect(m.alto, `${liga}: alto del renglón`).toBe(44);
+  expect(Math.abs(m.bajaPunto - 2), `${liga}: el «·» ${m.bajaPunto} abajo del texto de la liga (dibujo: 2)`).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(m.bajaEtiqueta - 2), `${liga}: la etiqueta ${m.bajaEtiqueta} abajo (dibujo: 2)`).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(m.aPunto - 4.7), `${liga}: el «·» a ${m.aPunto} de la liga (dibujo: 4.7)`).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(m.aEtiqueta - 13.75), `${liga}: la etiqueta a ${m.aEtiqueta} de la liga (dibujo: 13.6 a 13.9)`).toBeLessThanOrEqual(0.5);
+}
+
+/**
+ * Dónde quedó el aviso de «Listo» (4c, `e-av-*`). `top` es su borde de arriba ya quieto; `centro` y `columna`, el centro del
+ * aviso y el de la columna de la página (sin el menú ni la columna derecha, si la hay), que mide `anchoColumna`; `tapa`, lo
+ * de la cabecera que queda debajo de él sin apagarse: «LÜMA», la ✕, la flecha o la campana y, en computadora, también las
+ * migas, el título y la etiqueta de arriba del título; `aire`, lo que lo separa de la ✕, la flecha y la campana a su altura
+ * (Infinity si no hay ninguna); `renglones` y `frases`, del texto que se ve; `palomita`, si se ve.
+ */
+export async function lugarDelAviso(page: Page): Promise<{
+  top: number;
+  ancho: number;
+  alto: number;
+  centro: number;
+  columna: number;
+  anchoColumna: number;
+  tapa: string[];
+  aire: number;
+  renglones: number;
+  frases: number;
+  palomita: boolean;
+  fijo: boolean;
+}> {
   const aviso = page.locator('[data-aviso]');
   await expect(aviso).toBeVisible();
-  // Se mide quieto: la animación lo mueve 16 px al salir.
-  await aviso.evaluate((a) => Promise.all(a.getAnimations().map((x) => x.finished)));
+  // Se mide quieto: la animación lo mueve 8 px al entrar, y lo que se apaga tarda 150 ms (las que no acaban, no cuentan).
+  await aviso.evaluate(() => Promise.all(document.getAnimations().filter((x) => x.effect?.getComputedTiming().iterations !== Infinity).map((x) => x.finished.catch(() => null))));
   return aviso.evaluate((a) => {
+    // La página puede estar bajada (la clase que se canceló estaba abajo): la cabecera se mira en su lugar.
+    window.scrollTo(0, 0);
     const c = a.getBoundingClientRect();
-    const m = document.querySelector('main')!.getBoundingClientRect();
-    return { lado: a.getAttribute('data-aviso'), top: Math.round(c.top), centro: Math.round(c.left + c.width / 2), panel: Math.round(m.left + m.width / 2) };
+    const main = document.querySelector('main')!;
+    const pagina = main.querySelector('[data-pagina] > div')!.getBoundingClientRect();
+    const derecha = [...main.querySelectorAll('aside')].find((x) => x.getBoundingClientRect().width > 0);
+    const fin = derecha ? derecha.getBoundingClientRect().left : pagina.right;
+    const visible = (x: Element) => x.getBoundingClientRect().width > 1 && x.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+    const botones = [...main.querySelectorAll('[aria-label^="Tus avisos"], [aria-label^="Regresar a"]')].filter(visible);
+    const cabecera = [...main.querySelectorAll('span.font-heading, h1, h1 ~ p a, p:has(~ h1), p:has(~ h1) a')].filter(
+      (x) => visible(x) && (window.innerWidth >= 1024 || !x.matches('h1, p')) && (!x.matches('span') || x.textContent === 'LÜMA'),
+    );
+    const encima = (r: DOMRect) => r.left < c.right && c.left < r.right && r.top < c.bottom && c.top < r.bottom;
+    // De los botones cuenta su círculo; de los textos, la letra: un renglón ocupa todo el ancho aunque su texto sea corto, y
+    // de su alto solo cuenta la mayúscula (0.7 de la letra en Outfit; lo demás es el aire del renglón, como en casos-2f).
+    const letra = (x: Element) => {
+      const r = document.createRange();
+      r.selectNodeContents(x);
+      const aire = (q: DOMRect) => Math.max(0, (q.height - parseFloat(getComputedStyle(x).fontSize) * 0.7) / 2);
+      return [...r.getClientRects()].map((q) => new DOMRect(q.left, q.top + aire(q), q.width, q.height - 2 * aire(q)));
+    };
+    const tapa = [...botones.filter((x) => encima(x.getBoundingClientRect())), ...cabecera.filter((x) => letra(x).some(encima))];
+    const aire = Math.min(
+      Infinity,
+      ...botones
+        .map((x) => x.getBoundingClientRect())
+        .filter((r) => r.top < c.bottom && c.top < r.bottom)
+        .map((r) => Math.max(r.left - c.right, c.left - r.right)),
+    );
+    // Se queda arriba aunque la página baje: va `fixed` contra la pantalla, no contra la columna.
+    window.scrollTo(0, 300);
+    const fijo = Math.abs(a.getBoundingClientRect().top - c.top) < 0.5;
+    window.scrollTo(0, 0);
+    const texto = [...a.querySelectorAll(':scope > span i')].filter((i) => i.checkVisibility());
+    const renglones = new Set(
+      texto.flatMap((i) => {
+        const r = document.createRange();
+        r.selectNodeContents(i);
+        return [...r.getClientRects()].filter((q) => q.width > 0).map((q) => Math.round(q.top));
+      }),
+    ).size;
+    return {
+      top: Math.round(c.top),
+      ancho: Math.round(c.width),
+      alto: Math.round(c.height),
+      centro: Math.round(c.left + c.width / 2),
+      columna: Math.round((pagina.left + fin) / 2),
+      anchoColumna: Math.round(fin - pagina.left),
+      tapa: tapa.map((x) => x.getAttribute('aria-label') ?? x.textContent ?? ''),
+      aire: Math.round(aire * 10) / 10,
+      renglones,
+      frases: texto.length,
+      palomita: a.querySelector('svg')?.checkVisibility() ?? false,
+      fijo,
+    };
   });
 }
+
+/** La letra más grande del aparato o del navegador: el tamaño base al 150 %. */
+export const letraGrande = (page: Page) => page.addStyleTag({ content: 'html{font-size:150%!important}' });
+
+/** Las palabras de esa pieza que quedaron partidas en dos renglones (no cuentan las que solo lee el lector de pantalla). */
+export const palabrasPartidas = (pieza: Locator) =>
+  pieza.evaluate((caja) => {
+    const textos = document.createTreeWalker(caja, NodeFilter.SHOW_TEXT);
+    const partidas: string[] = [];
+    while (textos.nextNode()) {
+      const n = textos.currentNode as Text;
+      if (n.parentElement!.getBoundingClientRect().width <= 1) continue;
+      for (const m of n.data.matchAll(/\S+/g)) {
+        const r = document.createRange();
+        r.setStart(n, m.index);
+        r.setEnd(n, m.index + m[0].length);
+        if (new Set([...r.getClientRects()].map((q) => Math.round(q.top))).size > 1) partidas.push(m[0]);
+      }
+    }
+    return partidas;
+  });
 
 /**
  * H15: el aire entre el aviso de un botón que falló y los botones de junto (como `mide-errores.cjs` del diseño).
@@ -195,6 +341,22 @@ export async function iconoDelError(error: Locator): Promise<{ arriba: number; h
 }
 
 /**
+ * Si `l` puede tomar el foco (lo que no puede, tampoco está en el orden del tabulador ni responde al teclado). Lo que se
+ * apaga mientras está un aviso y se toca (los botones de vista, las caritas, las migas) no debe poder. Deja el foco donde
+ * estaba.
+ */
+export async function tomaElFoco(l: Locator): Promise<boolean> {
+  return l.evaluate((el) => {
+    const antes = document.activeElement;
+    (el as HTMLElement).focus({ preventScroll: true });
+    const si = document.activeElement === el;
+    if (si && antes instanceof HTMLElement && antes !== document.body) antes.focus({ preventScroll: true });
+    else if (si) (el as HTMLElement).blur();
+    return si;
+  });
+}
+
+/**
  * I15: el aire, en px, del borde de abajo de `arriba` al borde de arriba de `abajo`. Para lo que no es un botón junto
  * al error: el renglón de la casilla del permiso, o del error al botón que queda fuera de su grupo.
  */
@@ -215,7 +377,16 @@ export async function cuentaNueva(page: Page, nombre: string, entrar = '/entrar'
   return hoja;
 }
 
-/** Llena Tus datos y sigue. */
+/** La casilla «Acepto los Términos y el Aviso de privacidad.» de Tus datos (D-62). */
+export const casillaTerminos = (hoja: Locator) => hoja.getByRole('checkbox', { name: 'Acepto los Términos y el Aviso de privacidad.' });
+
+/** Toca el cuadro de la casilla de Términos (la del navegador está escondida debajo) y queda marcada. */
+export async function marcarTerminos(hoja: Locator) {
+  await hoja.locator('label[for="terminos"]').first().click();
+  await expect(casillaTerminos(hoja)).toBeChecked();
+}
+
+/** Llena Tus datos, acepta los Términos y sigue. */
 export async function llenarDatos(hoja: Locator) {
   await hoja.getByLabel('Nombre', { exact: true }).fill('Renata');
   await hoja.getByLabel('Apellido').fill('Solís');
@@ -223,28 +394,66 @@ export async function llenarDatos(hoja: Locator) {
   await hoja.getByLabel('Día').fill('14');
   await hoja.getByLabel('Mes').selectOption('03');
   await hoja.getByLabel('Año').fill('1995');
+  await marcarTerminos(hoja);
   await hoja.getByRole('button', { name: 'Continuar' }).click();
   await expect(hoja.getByRole('heading', { name: 'Cuéntale a tu coach cómo llegas.' })).toBeVisible();
 }
 
-/** Una alumna nueva con sus datos y sin Conócete, ya en la app. Para las pruebas que cambian sus datos (no tocan a Sofía). */
+/**
+ * Termina Conócete con lo mínimo: lo de salud no se salta (lesión y embarazo se contestan y la casilla es obligatoria), así
+ * que «No», «No», la casilla y «Continuar»; el contacto de emergencia sí puede ir vacío: «Ahora no» en «Tu contacto».
+ */
+export async function terminarConocete(hoja: Locator) {
+  await hoja.getByRole('group', { name: '¿Tienes alguna lesión o molestia?' }).getByRole('button', { name: 'No' }).click();
+  await hoja.getByRole('group', { name: '¿Estás embarazada?' }).getByRole('button', { name: 'No' }).click();
+  await hoja.getByText(/Acepto que LÜMA guarde estos datos para cuidarme/).click({ position: { x: 4, y: 4 } });
+  await hoja.getByRole('button', { name: 'Continuar' }).click();
+  await expect(hoja.getByRole('heading', { name: 'Tu contacto de emergencia.' })).toBeVisible();
+  await hoja.getByRole('button', { name: 'Ahora no', exact: true }).click();
+  await expect(hoja.page().getByRole('dialog')).toHaveCount(0);
+}
+
+/**
+ * Una alumna nueva con sus datos y Conócete («No», «No», su permiso y sin contacto), ya en la app: en Mis datos, Tu salud
+ * dice «Actualizar». Para las pruebas que cambian sus datos (no tocan a Sofía).
+ */
 export async function alumnaLista(page: Page, nombre: string): Promise<string> {
   const hoja = await cuentaNueva(page, nombre);
   await llenarDatos(hoja);
-  await hoja.getByRole('button', { name: 'Ahora no, se lo digo a mi coach' }).click();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await terminarConocete(hoja);
   return correoDe(page, nombre);
 }
 
-/** I10: el aviso de «Listo» de la cuenta, arriba (14 px en celular) y, en computadora, a 6 px y al centro del panel. */
+/**
+ * La regla única del aviso de «Listo» (4c, `e-av-*`, aprobada el 2026-12-11): arriba y al centro, con palomita, sin tapar
+ * nada de la cabecera (lo que queda debajo se apaga) y a 8 px o más de la ✕, la flecha y la campana. Celular: a 16 de
+ * arriba, hasta la pantalla menos 152, en dos renglones como máximo y, con dos frases, una por renglón. Tableta: a 28, hasta
+ * 408. Computadora: a 20, de 40 de alto o más, hasta 560 o la columna menos 80; si no cabe en un renglón, una frase por renglón.
+ */
 export async function avisoArriba(page: Page) {
   const l = await lugarDelAviso(page);
-  expect(l.lado).toBe('arriba');
-  if (esComputadora(page)) {
-    expect(l.top).toBe(6);
-    expect(Math.abs(l.centro - l.panel)).toBeLessThanOrEqual(1);
+  const w = page.viewportSize()!.width;
+  expect(l.tapa, 'lo que el aviso tapa sin apagarse').toEqual([]);
+  expect(l.aire, 'aire con la ✕, la flecha y la campana').toBeGreaterThanOrEqual(8);
+  expect(Math.abs(l.centro - l.columna), 'al centro de la columna').toBeLessThanOrEqual(1);
+  expect(l.palomita, 'con palomita').toBe(true);
+  expect(l.fijo, 'se queda arriba al bajar la página').toBe(true);
+  // Desde la 4c (`h-av-*`) todos los avisos de celular y tableta traen su texto corto: dos renglones como máximo.
+  expect(l.renglones, 'renglones').toBeLessThanOrEqual(2);
+  if (w >= 1024) {
+    const tope = Math.min(560, l.anchoColumna - 80);
+    expect(l.top).toBe(20);
+    expect(l.alto).toBeGreaterThanOrEqual(40);
+    expect(l.ancho).toBeLessThanOrEqual(tope);
+    // Si no cabe en uno, parte entre frases, nunca a media frase.
+    if (l.renglones > 1) expect(l.renglones, 'una frase por renglón').toBeLessThanOrEqual(l.frases);
+  } else if (w >= 600) {
+    expect(l.top).toBe(28);
+    expect(l.ancho).toBeLessThanOrEqual(408);
   } else {
-    expect(l.top).toBe(14);
+    expect(l.top).toBe(16);
+    expect(l.ancho).toBeLessThanOrEqual(w - 152);
+    if (l.frases > 1) expect(l.renglones, 'una frase por renglón').toBeGreaterThanOrEqual(2);
   }
 }
 
@@ -351,6 +560,44 @@ export function primerDiaDeLaTira(hoys: string[]): { texto: RegExp; nombre: RegE
 }
 
 /** `cambiar` es la reserva de Olga (en `anotada`) y `llenaDia` el día de `llena`: no son clases. */
-export type CasoEspera = 'llena' | 'anotada' | 'tiempo' | 'libre' | 'oferta' | 'noLoQuiero' | 'cambiar' | 'llenaDia' | 'avisoYa' | 'claseYa' | 'relojYa' | 'yendoYa';
+export type CasoEspera = 'llena' | 'anotada' | 'tiempo' | 'libre' | 'oferta' | 'noLoQuiero' | 'cambiar' | 'llenaDia' | 'avisoYa' | 'claseYa' | 'relojYa' | 'yendoYa' | 'pestanasYa';
 /** Las clases que preparó `scripts/e2e-prepare.ts` para cada ancho del 2e-espera (tests/e2e/.auth/espera.json). */
 export const casos = (ancho: 'cel' | 'compu') => (JSON.parse(readFileSync('tests/e2e/.auth/espera.json', 'utf8')) as Record<'cel' | 'compu', Record<CasoEspera, string>>)[ancho];
+
+/**
+ * Una página nueva con la alumna adentro (entra con su código), al ancho del proyecto o al que se pida (las capturas de la 4c
+ * lo cambian a 360, 768, 1024 o 1440), con la letra a tamaño real.
+ */
+export async function entrarComo(browser: Browser, info: TestInfo, correo: string, viewport?: { width: number; height: number }): Promise<Page> {
+  const compu = info.project.name === 'alumna-computadora';
+  const page = await browser.newPage({
+    viewport: viewport ?? (compu ? { width: 1280, height: 900 } : info.project.use.viewport),
+    userAgent: info.project.use.userAgent,
+    baseURL: info.project.use.baseURL,
+    isMobile: info.project.use.isMobile,
+    hasTouch: info.project.use.hasTouch,
+    deviceScaleFactor: 1,
+  });
+  await visit(page, '/entrar');
+  await pedirCodigo(page, correo);
+  await escribirCodigo(page);
+  await expect(page.getByRole('heading', { name: 'Escribe tu código.' })).toBeHidden({ timeout: 45_000 });
+  await page.waitForURL((u) => !u.pathname.startsWith('/entrar'));
+  return page;
+}
+
+/**
+ * El ícono de la app (components/alumna/icono-app.tsx, parte D de la 4c): su tamaño, sus esquinas y la línea fina por
+ * dentro (`rgba(44,44,44,.1)`), que va encima del ícono y no lo achica (con un borde, la imagen medía 2 px menos). De la
+ * sombra se quitan las capas transparentes que Tailwind pone para el anillo. El tamaño es el de la caja sin transformar
+ * (`offsetWidth`): la ventana de computadora entra creciendo de .96 a 1 en 450 ms, y medida a medio camino daba 31 por 32.
+ */
+export async function iconoApp(img: Locator): Promise<{ ancho: number; alto: number; radio: string; borde: string; linea: string }> {
+  return img.evaluate((el) => {
+    const caja = el.parentElement!;
+    const imagen = el as HTMLImageElement;
+    return { ancho: imagen.offsetWidth, alto: imagen.offsetHeight, radio: getComputedStyle(caja).borderRadius, borde: getComputedStyle(el).borderTopWidth, linea: getComputedStyle(caja, '::after').boxShadow.split(/,\s*(?=rgba?\()/).filter((s) => !s.startsWith('rgba(0, 0, 0, 0)')).join(', ') };
+  });
+}
+/** La línea fina del ícono, como la da el navegador. */
+export const LINEA_ICONO = 'rgba(44, 44, 44, 0.1) 0px 0px 0px 1px inset';

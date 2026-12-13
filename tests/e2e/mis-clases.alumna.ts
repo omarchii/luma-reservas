@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { ANCHOS, aireDelError, auth2d, datos17, esComputadora, reservasDe, revisarAccesibilidad, visit } from './alumna-helpers';
+import { ANCHOS, aireDelError, auth2d, avisoArriba, datos17, esComputadora, lugarDelAviso, reservasDe, revisarAccesibilidad, visit } from './alumna-helpers';
 
 // Mis clases (2d, tarea 12). Cada ancho tiene su alumna (`misclases-cel`, `misclases-compu`; scripts/e2e-prepare.ts):
 // paquete de 12, dos clases a más de 6 horas el mismo día y una que empieza en unas 3 horas (su próxima). El archivo se
@@ -48,7 +48,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       await revisarAccesibilidad(page);
     });
 
-    test('cambiar de lugar: el botón sale al elegir otro, y el aviso de «listo» abajo', async ({ page }, info) => {
+    test('cambiar de lugar: el botón sale al elegir otro, y el aviso de «listo»', async ({ page }, info) => {
       suAncho(info.project.name);
       await visit(page, '/mis-clases');
       const hoja = await abrirTuClase(page);
@@ -62,12 +62,14 @@ for (const [proyecto, ancho] of ANCHOS) {
       // El contenedor `status` no ocupa lugar (aviso-listo.tsx): se mira el aviso, que va dentro y lo lee el lector.
       const listo = /^Listo: ahora tienes el lugar \d+\.$/;
       await expect(page.getByRole('status').filter({ hasText: listo })).toHaveCount(1);
-      const aviso = page.locator('[data-aviso="abajo"]').filter({ hasText: listo });
+      const aviso = page.locator('[data-aviso]').filter({ hasText: listo });
       await expect(aviso).toBeVisible();
       await expect(page).toHaveURL(/\/mis-clases$/);
       await expect(page.getByRole('dialog')).toHaveCount(0);
-      await aviso.getByRole('button', { name: 'Cerrar el aviso' }).click();
-      await expect(aviso).toHaveCount(0);
+      // Arriba, bajo la cabecera y sin taparla, como todos los avisos (D-60).
+      await avisoArriba(page);
+      // Se va solo a los 6 segundos.
+      await expect(aviso).toHaveCount(0, { timeout: 10_000 });
     });
 
     test('sin internet al cambiar de lugar: el aviso a 16 px del botón (H15)', async ({ page, context }, info) => {
@@ -192,13 +194,32 @@ for (const [proyecto, ancho] of ANCHOS) {
         await context.setOffline(false);
       }
       await ventana.getByRole('button', { name: 'Sí, cancelar' }).click();
-      // El contenedor `status` no ocupa lugar (aviso-listo.tsx): se mira el aviso, que va dentro y lo lee el lector.
-      const listo = /^Cancelaste tu clase del .+\. (La clase regresó a tu paquete|Puedes reservar otra ese día)\.$/;
-      await expect(page.getByRole('status').filter({ hasText: listo })).toHaveCount(1);
-      // H17: el de «ya canceló» sale arriba.
-      const aviso = page.locator('[data-aviso="arriba"]').filter({ hasText: listo });
-      await expect(aviso).toBeVisible();
-      expect((await aviso.boundingBox())!.y).toBeLessThan(200);
+      // El contenedor `status` no ocupa lugar (aviso-listo.tsx): se mira el aviso, que va dentro y lo lee el lector. En
+      // celular y tableta, el texto corto sin la fecha (4c, `e-av-mis-390` y grupo 5 de la quinta página, `h-av-can-*`); en
+      // computadora, el de siempre.
+      const listo = esComputadora(page)
+        ? /^Cancelaste tu clase del .+\.\s(La clase regresó a tu paquete|Puedes reservar otra ese día)\.$/
+        : /^Cancelaste tu clase\.\s(Regresó a tu paquete|Reserva otra ese día)\.$/;
+      const aviso = page.locator('[data-aviso]');
+      await expect(page.getByRole('status').filter({ has: aviso })).toHaveCount(1);
+      await expect(aviso).toHaveText(listo, { useInnerText: true });
+      await avisoArriba(page);
+      // 1.13 de Fable (tanda 3): con el texto corto a 390, la tarjeta mide lo que la del dibujo (`e-av-mis-390-palomita`):
+      // 195.4 (14 + 20 de la palomita + 10 + 135.4 del texto + 16). En las fotos se ve 2 px más ancha porque el dibujo la
+      // centra con `translate` (orillas a medio píxel) y la app con el renglón (orillas en píxel entero).
+      // Se mide lo que fija el dibujo (los 60 de relleno, palomita y hueco, más el texto medido ahí mismo) y no el número
+      // suelto: el texto mide 135.4 en Windows (195) y 147 en el Chromium de Linux de CI y la Red (207), que pone cada letra
+      // en píxel entero (como «Cerrar sesión» en cuenta.alumna.ts).
+      // Su paquete es de 12 (no Ilimitado): en celular, siempre el corto.
+      if (!esComputadora(page)) {
+        await expect(aviso).toHaveText('Cancelaste tu clase.\nRegresó a tu paquete.', { useInnerText: true });
+        const { ancho } = await lugarDelAviso(page);
+        const texto = await aviso.evaluate((a) => Math.max(...[...a.querySelectorAll(':scope > span i')].filter((i) => i.checkVisibility()).map((i) => i.getBoundingClientRect().width)));
+        expect(ancho, `14 + 20 de la palomita + 10 + ${texto} del texto + 16`).toBe(Math.round(14 + 20 + 10 + texto + 16));
+        await expect(aviso).toHaveCSS('padding', '10px 16px 10px 14px');
+        await expect(aviso).toHaveCSS('column-gap', '10px');
+        expect((await aviso.locator('svg').first().boundingBox())!.width).toBe(20);
+      }
       await expect(page.getByRole('dialog')).toHaveCount(0);
       await expect(page).toHaveURL(/\/mis-clases$/);
       if (esComputadora(page)) await expect(page.getByRole('link', { name: /^Cancelar tu clase del? / })).toHaveCount(antes - 1);
@@ -365,7 +386,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       const lugar = (await boton.textContent())!.match(/\d+$/)![0];
       await boton.click();
       await expect(page).toHaveURL(/\/mis-clases$/);
-      const aviso = page.locator('[data-aviso="abajo"]').filter({ hasText: new RegExp(`^Listo: tu clase ahora es .+ a las \\d+:\\d\\d [AP]M, lugar ${lugar}\\.$`) });
+      const aviso = page.locator('[data-aviso]').filter({ hasText: new RegExp(`^Listo: tu clase ahora es .+ a las \\d+:\\d\\d [AP]M, lugar ${lugar}\\.$`) });
       await expect(aviso).toBeVisible();
       // Se enseña una sola vez.
       await page.reload();
@@ -382,26 +403,48 @@ for (const [proyecto, ancho] of ANCHOS) {
       // Pide el lugar que ya tiene otra alumna, como si se lo hubieran ganado mientras lo veía.
       await alCambiar(page, (post) => post.replace(/"reformerId":"[0-9a-f-]{36}"/, `"reformerId":"${d.ocupado}"`));
       await p.getByRole('button', { name: /^Cambiar a esta clase · lugar \d+$/ }).click();
-      await expect(p.getByText(`Alguien acaba de tomar el lugar ${d.ocupadoNumero}.`)).toBeVisible();
-      await expect(p.getByText(/^Te pasamos al \d+; puedes elegir otro\.$/)).toBeVisible();
+      // 4c (f-ya): el aviso corto, en un renglón; sin «puedes elegir otro».
+      const avisoGanado = p.getByRole('alert').filter({ hasText: new RegExp(`^Alguien tomó el lugar ${d.ocupadoNumero}\\. Te pasamos al \\d+\\.$`) });
+      await expect(avisoGanado).toBeVisible();
+      await expect(p.getByText(/puedes elegir otro/)).toHaveCount(0);
       await expect(p.getByRole('heading', { name: /^Ya cambiaste tu clase\.?$/ })).toBeVisible();
       await expect(p.getByRole('button', { name: `Reformer ${d.ocupadoNumero}, se acaba de ocupar` })).toBeVisible();
       const quedo = p.getByRole('button', { name: /^Me quedo con el \d+$/ });
       await expect(quedo).toBeVisible();
-      await expect(p.getByText(/^Tu clase ya es .+ a las \d+:\d\d [AP]M$/)).toBeVisible();
+      const nuevo = (await quedo.textContent())!.match(/\d+$/)![0];
+      await expect(avisoGanado).toHaveText(`Alguien tomó el lugar ${d.ocupadoNumero}. Te pasamos al ${nuevo}.`);
+      // Sin ✕ («Me quedo con el N» es la salida) y sin el rótulo «Elegiste el reformer N» (lo dice el botón).
+      await expect(p.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
+      await expect(p.getByText(/^Elegiste el /)).toHaveCount(0);
+      // B6 (3e): sin el renglón de apoyo «Tu clase ya es…» (el error va solo), y el aviso al centro, sin sus dos líneas.
+      await expect(p.getByText(/^Tu clase ya es /)).toHaveCount(0);
+      expect(await avisoGanado.evaluate((el) => { const s = getComputedStyle(el); return [s.textAlign, s.justifyContent, s.borderTopWidth, s.borderBottomWidth, s.paddingTop]; })).toEqual(['center', 'center', '0px', '0px', '0px']);
+      // En un renglón (14/21).
+      expect(await avisoGanado.evaluate((el) => Math.round(el.getBoundingClientRect().height))).toBe(21);
       // La acción vuelve a pedir la página: sigue aquí, no la manda a Mis clases a media pantalla.
       await page.waitForLoadState('networkidle');
       await expect(page).toHaveURL(new RegExp(`${d.ganar}$`));
       await expect(quedo).toBeVisible();
       await revisarAccesibilidad(page);
       await page.unrouteAll();
-      // Otro lugar de la misma clase, sobre la reserva nueva.
+      // Otro lugar de la misma clase, sobre la reserva nueva. El suyo sigue diciendo «Tuyo» (no «El de ahora») y «Me quedo
+      // con el N» baja a botón callado, que regresa al principio.
+      await p.getByRole('button', { name: /, libre$/ }).first().click();
+      await expect(p.getByRole('button', { name: `Reformer ${nuevo}, el que tienes` })).toContainText('Tuyo');
+      await expect(p.getByText('El de ahora')).toHaveCount(0);
+      await expect(p.getByText(/^Elegiste el /)).toHaveCount(0);
+      const callado = p.getByRole('button', { name: `Me quedo con el ${nuevo}` });
+      await expect(callado).toBeVisible();
+      await expect(callado).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+      await callado.click();
+      await expect(p.getByRole('button', { name: /^Cambiar al lugar \d+$/ })).toHaveCount(0);
+      await expect(p.getByRole('button', { name: `Reformer ${nuevo}, el tuyo` })).toHaveAttribute('aria-pressed', 'true');
       await p.getByRole('button', { name: /, libre$/ }).first().click();
       const otro = p.getByRole('button', { name: /^Cambiar al lugar \d+$/ });
       const lugar = (await otro.textContent())!.match(/\d+$/)![0];
       await otro.click();
       await expect(page).toHaveURL(/\/mis-clases$/);
-      await expect(page.locator('[data-aviso="abajo"]').filter({ hasText: new RegExp(`, lugar ${lugar}\\.$`) })).toBeVisible();
+      await expect(page.locator('[data-aviso]').filter({ hasText: new RegExp(`, lugar ${lugar}\\.$`) })).toBeVisible();
     });
 
     test('se llena antes: sigue en su clase, «Elegir otra clase» y «No cambiar»', async ({ page, browser }, info) => {
@@ -423,8 +466,14 @@ for (const [proyecto, ancho] of ANCHOS) {
         await expect(otra).toHaveURL(/\/hecha$/);
 
         await p.getByRole('button', { name: /^Cambiar a esta clase · lugar \d+$/ }).click();
-        await expect(p.getByText('Alguien tomó el último lugar y la clase se llenó.')).toBeVisible();
-        await expect(p.getByText(/^Sigues en tu clase del \S+ \d+\.$/)).toBeVisible();
+        // 4c (f-llena, elegido por el usuario): el título dice qué pasó y, en gris, lo que conserva. Sin ✕: «No cambiar» es la salida.
+        await expect(p.getByRole('heading', { name: /^Se llenó la clase\.?$/ })).toBeVisible();
+        await expect(p.getByText(/Alguien tomó el último lugar/)).toHaveCount(0);
+        const conserva = p.getByRole('status').filter({ hasText: /^Sigues en tu clase del \S+ \d+\.$/ });
+        await expect(conserva).toBeVisible();
+        await expect(p.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
+        // Al centro, sin líneas ni relleno, en gris y en un renglón.
+        expect(await conserva.evaluate((el) => { const s = getComputedStyle(el); return [s.textAlign, s.borderTopWidth, s.paddingTop, s.color, Math.round(el.getBoundingClientRect().height)]; })).toEqual(['center', '0px', '0px', 'rgba(44, 44, 44, 0.75)', 21]);
         await expect(p.getByRole('group', { name: 'Elige tu reformer' }).getByRole('button', { name: /, libre$/ })).toHaveCount(0);
         const elegir = p.getByRole('link', { name: 'Elegir otra clase' });
         await expect(elegir).toHaveAttribute('href', paso1);
@@ -489,6 +538,21 @@ test.describe('Cambiar a otra clase: fuera de su paquete y ya tarde', () => {
     await expect(p.getByText('Esa clase queda fuera de tu paquete: vence antes de ese día.')).toBeVisible();
     await expect(p.getByRole('button', { name: 'Cambiar a esta clase' })).toBeDisabled();
     await expect(p.getByRole('link', { name: 'Ver paquetes' })).toHaveAttribute('href', '/paquetes');
+    // B6 (3e): la frase al centro y «Ver paquetes» debajo, al centro.
+    const frase = p.getByText('Esa clase queda fuera de tu paquete: vence antes de ese día.');
+    const ver = p.getByRole('link', { name: 'Ver paquetes' });
+    // Las dos cajas se miden en el mismo cuadro: en celular la hoja todavía sube al llegar, y medidas por separado
+    // cada una sale de otro momento de la subida.
+    const boton = p.getByRole('button', { name: 'Cambiar a esta clase' });
+    const [f, v, b] = await frase.evaluate((fr, [li, bo]) => {
+      const caja = (el: Element) => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; };
+      return [caja(fr), caja(li as Element), caja(bo as Element)];
+    }, [await ver.elementHandle(), await boton.elementHandle()] as const);
+    // `.pie .btn+.ap-r{margin-top:12px}` del dibujo, más los 8 entre piezas del pie: 20 del botón a la frase.
+    expect(f.y - (b.y + b.height), 'la frase a 20 del botón').toBeCloseTo(20, 0);
+    expect(v.y, '«Ver paquetes» debajo de la frase').toBeGreaterThanOrEqual(f.y + f.height - 0.5);
+    expect(Math.abs(v.x + v.width / 2 - (f.x + f.width / 2)), 'los dos al centro').toBeLessThan(1.5);
+    expect(await frase.evaluate((el) => getComputedStyle(el).textAlign)).toBe('center');
     await revisarAccesibilidad(page);
   });
 
@@ -615,7 +679,20 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(tarde.getByText('Faltan menos de 6 horas: sí se usa de tu paquete.')).toBeVisible();
       await expect(tarde.getByRole('button', { name: /^(Mejor sí voy|Sí, cancelarla)$/ }).first()).toHaveText('Mejor sí voy');
       await tarde.getByRole('button', { name: 'Sí, cancelarla' }).click();
-      await expect(page.locator('[data-aviso]').filter({ hasText: /^Cancelaste tu clase .+ Esta clase sí se usó de tu paquete\.$/ })).toBeVisible();
+      // Corto (4c, grupo 5 de la quinta página, `h-av-can-*-tarde`); en computadora, el mismo en un renglón, a 10 del título y a
+      // 9 de «Reservar otra clase» (sexta página, grupo 10, `i-tar-*`).
+      const avisoTarde = page.locator('[data-aviso]');
+      await expect(avisoTarde).toHaveText(esComputadora(page) ? 'Cancelaste tarde. Sí se usó tu clase.' : /^Cancelaste tarde\.\sSí se usó tu clase\.$/, { useInnerText: true });
+      if (esComputadora(page)) {
+        await expect.poll(() => avisoTarde.evaluate((a) => a.getAnimations().every((x) => x.playState === 'finished'))).toBe(true);
+        const a = (await avisoTarde.boundingBox())!;
+        expect(Math.round(a.height), 'un renglón').toBe(40);
+        const titulo = (await page.getByRole('heading', { level: 1, name: 'Mis clases' }).boundingBox())!;
+        const reservar = (await page.getByRole('link', { name: 'Reservar otra clase' }).filter({ visible: true }).boundingBox())!;
+        const medidas = JSON.stringify({ aviso: a, titulo: titulo.y, reservar: reservar.y });
+        expect(Math.round(titulo.y - (a.y + a.height)), `a 10 del título ${medidas}`).toBe(10);
+        expect(Math.round(reservar.y - (a.y + a.height)), `a 9 de «Reservar otra clase» ${medidas}`).toBe(9);
+      }
       await expect(page.getByRole('dialog')).toHaveCount(0);
       await expect.poll(quedan).toBe(antes);
       await expect(page.getByText('Faltan menos de 6 horas').filter({ visible: true })).toHaveCount(0);

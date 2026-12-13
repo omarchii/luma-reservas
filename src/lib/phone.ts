@@ -93,3 +93,8 @@ export function displayPhone(value: string): string {
   const { country, national } = splitPhone(value);
   return country === HOME_COUNTRY ? formatNational(country, national) : joinPhone(country, national);
 }
+
+/** El mismo teléfono, siempre con su lada ("+52 998 214 5530"). Si no se puede leer, se deja tal cual. */
+export function phoneWithCode(value: string): string {
+  return normalizePhone(value)?.display ?? value.trim();
+}

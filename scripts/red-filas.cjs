@@ -18,12 +18,13 @@ const LADOS = {
       { nombre: 'capturas-tres-puntos.alumna.ts', minutos: 1.2 },
       { nombre: 'capturas-paginas.alumna.ts', minutos: 0.9 },
       { nombre: 'capturas.alumna.ts', minutos: 0.8 },
+      { nombre: 'capturas-4c.alumna.ts', minutos: 4.5 }, // las de 768, 360, 1024 y 1440 (2026-12-11)
     ],
     // El reparto de la CI. Minutos medidos en la CI (computadora / teléfono): 2d 5,8 / 6,2; 2e 3,0 / 2,0;
     // 2e-avisos 1,6 / 1,5; 2f 1,4 / 1,5; 2c 1,1 / 1,3; tres-puntos 1,0 / 0,1; páginas 0,4 / 0,4; capturas 0,4 / 0,4.
     // El 2d es lo que más tarda (12 min junto) y no se parte por archivo: se parte por ancho (6,2 y 5,8). Lo demás va
     // entero (los dos anchos juntos, que comparten lo que compila el servidor) en máquinas que no pasen de ~5,6 min,
-    // para que la más larga sea la del 2d: 5 máquinas (más una «resto» si aparece un archivo que no está aquí).
+    // para que la más larga sea la del 2d: 6 máquinas con la de la 4c (más una «resto» si aparece un archivo que no está aquí).
     //   2d teléfono 6,2 · 2d computadora 5,8 · 2e 5,0 · 2e-avisos + 2c 5,5 · 2f + tres-puntos + páginas + capturas 5,6
     // Ninguna prueba de computadora depende de lo que deje la de teléfono (cada ancho usa sus propias alumnas, o las
     // comparten sin dejar rastro), así que partir por ancho no cambia lo que pasa; sí cambian las fotos de lo que antes
@@ -34,6 +35,7 @@ const LADOS = {
       { archivos: ['capturas-2e.alumna.ts'] },
       { archivos: ['capturas-2c.alumna.ts', 'capturas-2e-avisos.alumna.ts'] },
       { archivos: ['capturas-2f.alumna.ts', 'capturas-paginas.alumna.ts', 'capturas-tres-puntos.alumna.ts', 'capturas.alumna.ts'] },
+      { archivos: ['capturas-4c.alumna.ts'] },
     ],
   },
   panel: {

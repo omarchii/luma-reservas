@@ -49,7 +49,7 @@ function TuSaludPagina({ salud }: { salud: SaludVista }) {
   }
   const listo = (texto: string) => {
     router.refresh();
-    setAviso({ texto, arriba: true, n: Date.now() });
+    setAviso({ texto, n: Date.now() });
   };
 
   return (
@@ -58,11 +58,11 @@ function TuSaludPagina({ salud }: { salud: SaludVista }) {
     // de borrar.
     <div ref={pagina} className="flex w-full flex-col gap-4" onSubmit={() => setAviso(null)}>
       <CuentaCabeza et="Tu salud" titulo="Tu salud" lead="Cuéntale a tu coach cómo llegas." regresa={{ href: '/cuenta/datos', nombre: 'Mis datos' }} />
-      {/* `.f2-sft`: la tarjeta blanca con 18 × 16 de relleno. */}
+      {/* `.f2-sft`: la tarjeta blanca con 18 × 16 de relleno; la casilla va fuera, debajo. */}
       <TuSaludForm
         key={vuelta}
         salud={salud}
-        cuerpoClassName="rounded-[24px] border border-transparent bg-(--a-card) px-4 py-[18px] shadow-(--a-card-shadow)"
+        tarjetaClassName="rounded-[24px] border border-transparent bg-(--a-card) px-4 py-[18px] shadow-(--a-card-shadow)"
         onGuardada={() => listo(SALUD_TEXTOS.guardada)}
         onBorrar={() => {
           setAviso(null);
@@ -84,7 +84,7 @@ function TuSaludPagina({ salud }: { salud: SaludVista }) {
         }}
       />
       {/* Fuera de todo lo que se anima con `transform`: lo `fixed` de adentro se mide contra la pantalla. */}
-      <AvisoListo aviso={aviso} onClose={() => setAviso(null)} centrado />
+      <AvisoListo aviso={aviso} onClose={() => setAviso(null)} />
     </div>
   );
 }

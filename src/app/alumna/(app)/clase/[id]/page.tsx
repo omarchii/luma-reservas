@@ -17,7 +17,10 @@ import { lastPackage, noClassesLead, palomitas, vencioTexto } from '@/lib/alumna
 import { isUuid } from '@/lib/validation';
 import { HorarioConCuenta } from '../../horario-con-cuenta';
 
-export const metadata: Metadata = { title: 'Elige tu lugar' };
+// Con una dirección que no es de una clase, la página llama a notFound() y Next pone este título: el de la 404.
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  return { title: isUuid((await params).id) ? 'Elige tu lugar' : 'No encontramos esa página' };
+}
 
 /**
  * Elegir lugar: el horario con la clase marcada, y encima la hoja (celular) o en la columna derecha (computadora).
