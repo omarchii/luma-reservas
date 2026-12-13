@@ -22,3 +22,12 @@ export const TU_PANEL = 'Tu panel enseña lo que tu cuenta deja ver';
 export const PIDESELO = 'Si te falta algo para tu trabajo, pídeselo a Gerencia.';
 export const EN_BLANCO_TITULO = 'Por ahora, tu panel está en blanco';
 export const EN_BLANCO_TEXTO = 'Tu cuenta todavía no tiene nada prendido. Pídele a Gerencia lo que necesites para tu trabajo.';
+
+/**
+ * Cuándo va «Tu página» en dos tarjetas lado a lado en computadora (bloque 13, partes 11, 13 y 15; `.p13-tp`): `siempre`, si
+ * no hay «Hacer algo» (va a todo lo ancho); si no, solo cuando las dos columnas no caben y «Tu página» baja: con hasta tres
+ * atajos, por debajo de 43rem de contenido (`angosto`); con cuatro o más, por debajo de 49.5rem (`muy-angosto`: a 1024 con el
+ * menú abierto, cuatro atajos de 84 no caben en la tarjeta de 316). Arriba de eso, una sola tarjeta en la columna derecha.
+ */
+export type DosEnPc = 'siempre' | 'angosto' | 'muy-angosto';
+export const dosEnPcDe = (atajos: number): DosEnPc => (atajos === 0 ? 'siempre' : atajos > 3 ? 'muy-angosto' : 'angosto');

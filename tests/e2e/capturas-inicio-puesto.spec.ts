@@ -47,3 +47,35 @@ for (const [nombre, sesion] of [
     });
   });
 }
+
+// Bloque 13, partes 10 a 14: lo que no sale solo, con la sesión de Sofi en el muestrario (`?estado=puesto`, que arma el
+// Inicio con las mismas piezas y su forma). Quedan en fidelidad/ajustes/<ancho>/inicio-puesto-m-<nombre>.png.
+const MUESTRAS = [
+  ['p10-sin', 'cam=0'],
+  ['p10-uno', 'cam=1'],
+  ['p11', 'atajos=no&cam=3'],
+  ['p11-sin', 'atajos=no&cam=0'],
+  ['p12-una', 'te=una&cam=3'],
+  ['p12-tres', 'te=tres&cam=3'],
+  ['p12-nocargo', 'te=nocargo&cam=3'],
+  ['p13', 'perfil=si&cam=3'],
+  ['p14', 'carga=si'],
+] as const;
+
+test.describe('el muestrario del puesto', () => {
+  test.use({ storageState: REDES });
+  for (const [nombre, query] of MUESTRAS) {
+    test(nombre, async ({ page, baseURL }, info) => {
+      await page.context().addCookies([{ name: MENU_COOKIE, value: 'abierto', url: baseURL! }]);
+      await page.addInitScript((clave) => sessionStorage.setItem(clave, '1'), CLAVE_CAMPANA);
+      for (const ancho of anchosDe(info)) {
+        await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
+        await visit(page, `/panel/muestrario/inicio?estado=puesto&${query}`);
+        if (nombre === 'p14') await expect(page.locator('main [aria-busy="true"]')).toBeVisible();
+        else await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible();
+        if (nombre === 'p12-nocargo') await expect(page.getByText('Esta parte no cargó.')).toBeVisible();
+        await foto(page, ancho, `m-${nombre}`);
+      }
+    });
+  }
+});

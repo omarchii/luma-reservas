@@ -8,7 +8,7 @@ vi.mock('@/lib/session', () => ({}));
 // `ENTRADAS_ALUMNAS`, con Alumnas, son sus hojas de verdad: traen sus acciones y las de Clases, que leen la sesión de Next.
 vi.mock('@/app/panel/alumnas/actions', () => ({}));
 vi.mock('@/app/panel/clases/actions', () => ({}));
-const { circulosDe, claseQueSigue, destinosDe } = await import('@/app/panel/inicio/circulos');
+const { atajosDelPuesto, circulosDe, claseQueSigue, destinosDe } = await import('@/app/panel/inicio/circulos');
 
 const TODO = { clases: true, alumnas: true, alta: true };
 const NADA = { clases: false, alumnas: false, alta: false };
@@ -71,6 +71,16 @@ describe('un puesto sin clases ni alumnas: Galería, Equipo y Estudio (spec 5.3,
     expect(nombres(duena)).toEqual(['Reservar', 'Nueva alumna', 'Cancelar clase']);
     expect(nombres(['alumnas.ver', 'galeria.editar', 'equipo.editar', 'estudio.ver'])).toEqual([]);
     expect(nombres(['clases.ver_propias', 'galeria.editar'])).not.toContain('Galería');
+  });
+});
+
+describe('cuántos atajos tiene un puesto, para su forma (bloque 13)', () => {
+  const redes: PermissionKey[] = ['estudio.ver', 'equipo.editar', 'galeria.editar'];
+  it('los mismos que salen: tres; con su ficha y «perfil.proponer», cuatro; sin ninguno, cero', () => {
+    expect(atajosDelPuesto(new Set(redes), false)).toBe(3);
+    expect(atajosDelPuesto(new Set<PermissionKey>([...redes, 'perfil.proponer']), true)).toBe(4);
+    expect(atajosDelPuesto(new Set<PermissionKey>([...redes, 'perfil.proponer']), false)).toBe(3);
+    expect(atajosDelPuesto(new Set<PermissionKey>(['textos.editar']), false)).toBe(0);
   });
 });
 

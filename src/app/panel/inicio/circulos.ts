@@ -68,3 +68,10 @@ export function claseQueSigue(clases: ClaseEquipo[]): ClaseEquipo | null {
   const suyas = clases.filter((c) => c.acceso.esSuya && c.status === 'programada').sort((a, b) => +a.startsAt - +b.startsAt);
   return suyas.find((c) => !c.terminada) ?? suyas.findLast((c) => c.acceso.pasarLista) ?? null;
 }
+
+/**
+ * Cuántos atajos tiene el Inicio de un puesto sin clases ni alumnas, para armar su forma antes de leerlos (sus columnas y su
+ * cargando). Los mismos de `SeccionHacerAlgo`: ninguno de estos depende de la clase que sigue ni de los días de reservar.
+ */
+export const atajosDelPuesto = (permisos: ReadonlySet<PermissionKey>, conFicha: boolean) =>
+  circulosDe({ permisos, destinos: destinosDe(permisos), conFicha, hoy: '', sigue: null }).length;

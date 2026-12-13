@@ -94,7 +94,8 @@ export function ListaTeEsperan({ datos, ahora, permisos, publicar }: PropsVista<
   // Se mira en `permisos` y no en un prop, para que «Intentar de nuevo» (que vuelve a pintar con `VISTAS` y solo
   // `PropsVista`) lo respete. `data-te-esperan`: sin el marco la caja queda vacía (las hojas van en un portal) y el Inicio
   // del puesto la esconde.
-  const pinta = hay || !sinClasesNiAlumnas(new Set(permisos));
+  const delPuesto = sinClasesNiAlumnas(new Set(permisos));
+  const pinta = hay || !delPuesto;
   return (
     <div ref={zona} data-te-esperan="">
       {pinta && (
@@ -106,7 +107,11 @@ export function ListaTeEsperan({ datos, ahora, permisos, publicar }: PropsVista<
           // (`.p9-tab .d-car`, p9-inicio.css:108-109).
           <ul
             data-desliza=""
-            className="relative -mx-6 -mt-4 -mb-4.5 flex snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain px-6 [scrollbar-width:none] pt-5 pb-7 min-[600px]:max-lg:grid min-[600px]:max-lg:auto-cols-[minmax(168px,1fr)] min-[600px]:max-lg:grid-flow-col lg:mx-0 lg:-mt-1.5 lg:mb-0 lg:flex-col lg:gap-0 lg:overflow-visible lg:p-0 [&::-webkit-scrollbar]:hidden"
+            className={cn(
+              'relative -mx-6 -mt-4 -mb-4.5 flex snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain px-6 [scrollbar-width:none] pt-5 pb-7 min-[600px]:max-lg:grid min-[600px]:max-lg:auto-cols-[minmax(168px,1fr)] min-[600px]:max-lg:grid-flow-col lg:mx-0 lg:-mt-1.5 lg:mb-0 lg:flex-col lg:gap-0 lg:overflow-visible lg:p-0 [&::-webkit-scrollbar]:hidden',
+              // En el Inicio de un puesto, una sola tarjeta va al centro en tableta, de 360 como máximo (`.p13-tab .d-car.uno`, p13-faltantes.css:65-66).
+              delPuesto && tarjetas.length === 1 && 'min-[600px]:max-lg:flex min-[600px]:max-lg:justify-center min-[600px]:max-lg:[&>li]:w-[min(100%,22.5rem)]',
+            )}
           >
             <AnimatePresence initial={false}>
               {tarjetas.map((t) => (

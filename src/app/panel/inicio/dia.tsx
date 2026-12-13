@@ -2,8 +2,9 @@ import { Suspense } from 'react';
 import { db } from '@/db';
 import { leerSaludo, type SaludoBase } from '@/lib/equipo/inicio/saludo';
 import { runEquipoRead } from '@/lib/equipo/sesion';
-import { inicioEnBlanco, sinClasesNiAlumnas } from '@/lib/panel/inicio-puesto';
+import { dosEnPcDe, inicioEnBlanco, sinClasesNiAlumnas } from '@/lib/panel/inicio-puesto';
 import { cn } from '@/lib/utils';
+import { atajosDelPuesto } from './circulos';
 import { ErrorDelDia } from './error-del-dia';
 import { FormaSeccion } from './formas';
 import { InicioEnBlanco, RenglonesDePuesto } from './inicio-puesto';
@@ -26,9 +27,9 @@ import { SeccionCelebrar, SeccionClases, SeccionHacerAlgo, SeccionNumeros, Secci
  * Cada pieza trae su aire abajo (así, la que no sale no deja hueco) y la caja quita el de la última.
  */
 export async function Dia({ yo, now }: { yo: SaludoBase; now: Date }) {
-  const r = await runEquipoRead(async (e) => ({ saludo: await leerSaludo(db, e, now), permisos: [...e.permissions] }));
+  const r = await runEquipoRead(async (e) => ({ saludo: await leerSaludo(db, e, now), permisos: [...e.permissions], conFicha: e.coachId !== null }));
   if (!r.ok) return <ErrorDelDia yo={yo} />;
-  const { saludo, permisos } = r.data;
+  const { saludo, permisos, conFicha } = r.data;
   const suyos = new Set(permisos);
   // 5.3: sin ningún permiso, el saludo y el vacío; sin clases ni alumnas, su propio Inicio (sin Celebrar, Clases ni números).
   if (inicioEnBlanco(suyos)) {
@@ -40,7 +41,18 @@ export async function Dia({ yo, now }: { yo: SaludoBase; now: Date }) {
     );
   }
   const p: PropsSeccion = { now, quien: saludo.quien, permisos };
-  if (sinClasesNiAlumnas(suyos)) return <DiaDelPuesto saludo={<SaludoDelDia saludo={saludo} leido={now.getTime()} />} p={p} />;
+  if (sinClasesNiAlumnas(suyos)) {
+    const atajos = atajosDelPuesto(suyos, conFicha);
+    return (
+      <ArmazonDelPuesto
+        atajos={atajos}
+        saludo={<SaludoDelDia saludo={saludo} leido={now.getTime()} />}
+        hacerAlgo={<SeccionHacerAlgo {...p} />}
+        teEsperan={<SeccionTeEsperan {...p} />}
+        renglones={<RenglonesDePuesto permisos={permisos} dosEnPc={dosEnPcDe(atajos)} />}
+      />
+    );
+  }
   const sale = piezasDe(saludo.quien, suyos);
   return (
     <div className="@container">
@@ -67,39 +79,53 @@ export async function Dia({ yo, now }: { yo: SaludoBase; now: Date }) {
 }
 
 /**
- * El Inicio de un puesto sin clases ni alumnas (spec 5.3, dibujo `iniciop`). En celular, una columna en el orden de los otros
- * Inicios (ELECCIONES-P9): «Hacer algo», «Te esperan» (solo con tarjetas) y los renglones. En computadora, las dos columnas
- * de `.d-2c` (libre-d.css:59, 24 entre ellas): a la izquierda «Hacer algo» en su tarjeta, con «Te esperan» debajo; a la
- * derecha, de 372, los renglones. Como en el de siempre, solo si caben por el ancho del contenido. Sin nada a la izquierda,
- * la columna se esconde y los renglones van a todo lo ancho (5.3).
+ * El Inicio de un puesto sin clases ni alumnas (spec 5.3; dibujos `iniciop` y bloque 13). En celular y tableta, una columna en
+ * el orden de los otros Inicios (ELECCIONES-P9): «Hacer algo», «Te esperan» (solo con tarjetas) y «Tu página». En computadora,
+ * las dos columnas de `.d-2c` (libre-d.css:59, 24 entre ellas): a la izquierda «Hacer algo» en su tarjeta, con «Te esperan»
+ * debajo; a la derecha, de 372, «Tu página». Solo si caben por el ancho del contenido, como en el de siempre: con cuatro
+ * atajos o más hace falta más (49.5rem), y a 1024 con el menú abierto «Tu página» baja (parte 13). Sin atajos no hay columnas:
+ * «Te esperan» y «Tu página» a todo lo ancho (parte 11). La misma forma la usan su cargando y el muestrario.
  */
-function DiaDelPuesto({ saludo, p }: { saludo: React.ReactNode; p: PropsSeccion }) {
+export function ArmazonDelPuesto({ atajos, saludo, hacerAlgo, teEsperan, renglones }: { atajos: number; saludo: React.ReactNode; hacerAlgo: React.ReactNode; teEsperan: React.ReactNode; renglones: React.ReactNode }) {
+  // Sin tarjetas, «Te esperan» deja su caja vacía (la hoja sigue montada, en su portal): no ocupa lugar.
+  const te = (
+    <Pieza i={2} className={cn(SIN_AIRE, 'has-[>[data-te-esperan]:empty]:hidden')}>
+      {teEsperan}
+    </Pieza>
+  );
+  const abajo = (
+    <div className="rise min-w-0" style={{ '--i': 3 } as React.CSSProperties}>
+      {renglones}
+    </div>
+  );
   return (
     <div className="@container">
       <div className="flex flex-col gap-3 lg:gap-6">
         {saludo}
-        <div className={DOS_COLUMNAS}>
-          <div data-izq="" className="flex min-w-0 flex-col gap-3 lg:gap-6 [&:not(:has(:is(section,[aria-hidden])))]:hidden">
-            <Pieza i={1} className={SIN_AIRE}><SeccionHacerAlgo {...p} /></Pieza>
-            {/* Sin tarjetas, «Te esperan» deja su caja vacía (la hoja sigue montada, en su portal): no ocupa lugar. */}
-            <Pieza i={2} className={cn(SIN_AIRE, 'has-[>[data-te-esperan]:empty]:hidden')}><SeccionTeEsperan {...p} /></Pieza>
+        {atajos === 0 ? (
+          <div className="flex flex-col gap-3 lg:gap-6">
+            {te}
+            {abajo}
           </div>
-          <div className="rise min-w-0" style={{ '--i': 3 } as React.CSSProperties}>
-            <RenglonesDePuesto permisos={p.permisos} />
+        ) : (
+          <div className={atajos > 3 ? DOS_COLUMNAS_MUCHOS : DOS_COLUMNAS}>
+            <div className="flex min-w-0 flex-col gap-3 lg:gap-6">
+              <Pieza i={1} className={SIN_AIRE}>
+                {hacerAlgo}
+              </Pieza>
+              {te}
+            </div>
+            {abajo}
           </div>
-        </div>
+        )}
       </div>
     </div>
   );
 }
 
-/**
- * Dos columnas solo si caben (el mismo ancho que `Dia`) y la izquierda tiene algo que se ve: una sección o su forma de
- * cargando (`aria-hidden`). Así, y no con `:empty`, porque «Te esperan» sin tarjetas deja su caja (y `:has` no se anida).
- * Escritas enteras: Tailwind las lee así.
- */
-const DOS_COLUMNAS =
-  'flex flex-col gap-3 lg:gap-6 lg:@min-[43rem]:has-[>[data-izq]_:is(section,[aria-hidden])]:grid lg:@min-[43rem]:has-[>[data-izq]_:is(section,[aria-hidden])]:grid-cols-[minmax(0,1fr)_23.25rem] lg:@min-[43rem]:has-[>[data-izq]_:is(section,[aria-hidden])]:items-start';
+/** Las dos columnas, por el ancho del contenido (el mismo que `Dia`; con cuatro atajos, 49.5rem). Escritas enteras: Tailwind las lee así. */
+const DOS_COLUMNAS = 'flex flex-col gap-3 lg:gap-6 lg:@min-[43rem]:grid lg:@min-[43rem]:grid-cols-[minmax(0,1fr)_23.25rem] lg:@min-[43rem]:items-start';
+const DOS_COLUMNAS_MUCHOS = 'flex flex-col gap-3 lg:gap-6 lg:@min-[49.5rem]:grid lg:@min-[49.5rem]:grid-cols-[minmax(0,1fr)_23.25rem] lg:@min-[49.5rem]:items-start';
 /** Aquí el aire entre piezas lo da la columna, no cada pieza. */
 const SIN_AIRE = 'lg:@min-[43rem]:mb-0';
 
