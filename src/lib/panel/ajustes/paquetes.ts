@@ -1,0 +1,108 @@
+import type { PaqueteAjuste } from '@/lib/equipo/paquetes';
+import { formatMXN } from '@/lib/formato-dinero';
+
+/*
+ * Ajustes › Paquetes (spec del panel, sección 9; dibujo `paqs`, fuente/p3-linea.js:165-211). Cómo se dice cada paquete y
+ * lo que lee y manda su hoja. Puro: lo usa el navegador (de `@/lib/equipo/paquetes` solo el tipo). Los mensajes de lo que
+ * no se acepta son los del servidor (`datosPaqueteSchema`, la 2b): aquí no se repiten. Lo que no se entiende va como NaN
+ * y el servidor contesta con su texto y su campo.
+ */
+
+const minuscula = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+/** Como lo guarda el servidor (`nombreGuardado`, paquetes.ts:47): el acento en un carácter y los espacios juntos. */
+const limpio = (s: string) => s.normalize('NFC').replace(/\s+/g, ' ').trim();
+export const clasesTexto = (c: number | null) => (c === null ? 'Sin límite' : c === 1 ? '1 clase' : `${c} clases`);
+export const vigenciaTexto = (d: number) => (d === 1 ? '1 día' : `${d} días`);
+
+/** El renglón de la tarjeta (`pqDet`, p3-linea.js:173): sin repetir las clases si el nombre ya las dice («12 clases»). */
+export function detalleDe(p: Pick<PaqueteAjuste, 'nombre' | 'clases' | 'vigenciaDias'>): string {
+  const c = clasesTexto(p.clases);
+  return p.clases !== null && p.clases > 1 && p.nombre === c ? vigenciaTexto(p.vigenciaDias) : `${c} · ${vigenciaTexto(p.vigenciaDias)}`;
+}
+
+export type Sena = 'fuera' | 'recomendado' | 'muestra';
+/** La seña (`pqSena`, p3-linea.js:175): no se vende, el recomendado o la clase muestra, en ese orden. */
+export function senaDe(p: Pick<PaqueteAjuste, 'aLaVenta' | 'recomendado' | 'muestra'>): Sena | null {
+  if (!p.aLaVenta) return 'fuera';
+  if (p.recomendado) return 'recomendado';
+  return p.muestra ? 'muestra' : null;
+}
+export const TEXTO_SENA: Readonly<Record<Sena, string>> = { fuera: 'No se vende', recomendado: 'El recomendado', muestra: 'Una vez por alumna' };
+/** «Cada clase» de la tabla (p8; `cada`, p3-linea.js:178): el precio entre las clases, en pesos; el Ilimitado, «—». */
+export const costoPorClase = (p: Pick<PaqueteAjuste, 'precioCents' | 'clases'>) => (p.clases ? formatMXN(p.precioCents / p.clases) : '—');
+
+export const SOLO_GERENCIA = 'Solo Gerencia los cambia.';
+export const DONDE_SALEN = 'Así salen en la app y en lumapilates.mx';
+export const VACIO_TITULO = 'No hay paquetes a la venta';
+export const vacioTexto = (puede: boolean) => (puede ? 'Las alumnas no pueden comprar hasta que haya uno.' : 'Gerencia todavía no pone ninguno a la venta.');
+
+/* ---- La hoja (`paqHoja`, p3-linea.js:191-198) ---- */
+
+export type FormaPaquete = { nombre: string; subtitulo: string; precio: string; clases: string; vigencia: string; recomendado: boolean };
+export type DatosPaquete = { nombre: string; subtitulo: string; precioCents: number; clases: number | null; vigenciaDias: number; recomendado: boolean };
+
+export function formaDe(p: PaqueteAjuste | null): FormaPaquete {
+  if (!p) return { nombre: '', subtitulo: '', precio: '', clases: '', vigencia: '', recomendado: false };
+  return { nombre: p.nombre, subtitulo: p.subtitulo, precio: formatMXN(p.precioCents), clases: p.clases === null ? 'Sin límite' : String(p.clases), vigencia: String(p.vigenciaDias), recomendado: p.recomendado };
+}
+/** «$2,100», «2100» o «99.50» → centavos; lo demás, NaN. */
+export function leerPesos(s: string): number {
+  const t = s.replace(/[$,\s]/g, '');
+  return /^\d{1,7}(\.\d{1,2})?$/.test(t) ? Math.round(Number(t) * 100) : Number.NaN;
+}
+export function leerEntero(s: string): number {
+  const t = s.trim();
+  return /^\d{1,6}$/.test(t) ? Number(t) : Number.NaN;
+}
+/** Lo que se manda. La muestra siempre es de 1 y nunca la recomendada; el Ilimitado sigue sin límite (no se cambia aquí). */
+export function datosDe(f: FormaPaquete, p: PaqueteAjuste | null): DatosPaquete {
+  return {
+    nombre: f.nombre,
+    subtitulo: f.subtitulo,
+    precioCents: leerPesos(f.precio),
+    clases: p && (p.clases === null || p.muestra) ? p.clases : leerEntero(f.clases),
+    vigenciaDias: leerEntero(f.vigencia),
+    recomendado: p?.muestra ? false : f.recomendado,
+  };
+}
+/**
+ * Lo que tenía antes de guardarse, para «Deshacer» (`cambiarPaqueteAction` con la marca nueva; decisión del usuario,
+ * 2026-12-13). Solo regresa este paquete: si al guardarlo pasó a ser el recomendado, el que lo era antes no lo vuelve a ser.
+ */
+export const datosDeAntes = (p: PaqueteAjuste): DatosPaquete & { id: string } => ({
+  id: p.id,
+  nombre: p.nombre,
+  subtitulo: p.subtitulo,
+  precioCents: p.precioCents,
+  clases: p.clases,
+  vigenciaDias: p.vigenciaDias,
+  recomendado: p.recomendado,
+});
+/** Si lo escrito es distinto de lo guardado (como lo compara el servidor); sin cambios, «Guardar» solo cierra. */
+export function hayCambios(f: FormaPaquete, p: PaqueteAjuste): boolean {
+  const d = datosDe(f, p);
+  return limpio(d.nombre) !== p.nombre || d.subtitulo.trim() !== p.subtitulo || d.precioCents !== p.precioCents || d.clases !== p.clases || d.vigenciaDias !== p.vigenciaDias || d.recomendado !== p.recomendado;
+}
+export const puedeGuardar = (f: FormaPaquete) => f.nombre.trim() !== '' && f.precio.trim() !== '';
+export const ESCRIBE_PRIMERO = 'Escribe su nombre y su precio';
+export const textoGuardar = (f: FormaPaquete) => `Guardar ${minuscula(limpio(f.nombre))}`;
+
+/** Bajo el título (p3-linea.js:197): lo nuevo se vende al guardarlo; lo que ya tienen no cambia. Sin alumnas, nada que decir. */
+export function bajoTituloDe(p: PaqueteAjuste | null): string | undefined {
+  if (!p) return 'Se empieza a vender al guardarlo.';
+  if (p.alumnas === 0) return p.muestra ? 'Es la clase muestra.' : undefined;
+  const tienen = p.alumnas === 1 ? '1 alumna lo tiene hoy; lo suyo no cambia.' : `${p.alumnas} alumnas lo tienen hoy; lo suyo no cambia.`;
+  return p.muestra ? `Es la clase muestra · ${tienen}` : tienen;
+}
+
+/** El campo de cada error del servidor (`field`: la ruta del esquema). */
+const CAMPOS: Readonly<Record<string, keyof FormaPaquete>> = { nombre: 'nombre', subtitulo: 'subtitulo', precioCents: 'precio', clases: 'clases', vigenciaDias: 'vigencia' };
+export const campoDelError = (field: string | undefined): keyof FormaPaquete | null => (field ? (CAMPOS[field] ?? null) : null);
+
+export const preguntaQuitar = (nombre: string) => `¿Dejar de vender ${minuscula(nombre)}?`;
+export const ELLAS_LO_SIGUEN = 'Ellas lo siguen usando hasta que venza.';
+/** «Listo» de crear (duda nueva 8), cambiar, dejar de vender y volver a vender (p3-linea.js:203-204). */
+export const listoCreado = (nombre: string) => `Listo. ${nombre} ya se vende en la app y en la web.`;
+export const listoCambiado = (nombre: string) => `Listo. ${nombre} ya cambió en la app y en la web.`;
+export const listoFuera = (nombre: string) => `Listo. ${nombre} ya no se vende.`;
+export const listoOtraVez = (nombre: string) => `Listo. ${nombre} se vende otra vez.`;

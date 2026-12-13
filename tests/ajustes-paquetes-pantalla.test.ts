@@ -1,0 +1,79 @@
+import { describe, expect, it } from 'vitest';
+import type { PaqueteAjuste } from '@/lib/equipo/paquetes';
+import * as P from '@/lib/panel/ajustes/paquetes';
+
+const paq = (x: Partial<PaqueteAjuste> = {}): PaqueteAjuste => ({
+  id: 'a', nombre: '12 clases', subtitulo: '', precioCents: 210000, clases: 12, vigenciaDias: 30, recomendado: false, muestra: false, aLaVenta: true, orden: 1, alumnas: 14, marca: 'm', ...x,
+});
+
+describe('Paquetes: cómo se dicen', () => {
+  it('el detalle de la tarjeta (pqDet, p3-linea.js:173)', () => {
+    expect(P.detalleDe(paq())).toBe('30 días');
+    expect(P.detalleDe(paq({ nombre: 'Clase muestra', clases: 1 }))).toBe('1 clase · 30 días');
+    expect(P.detalleDe(paq({ nombre: 'Ilimitado', clases: null }))).toBe('Sin límite · 30 días');
+    expect(P.detalleDe(paq({ nombre: 'Promo', clases: 6, vigenciaDias: 1 }))).toBe('6 clases · 1 día');
+  });
+
+  it('la seña: no se vende, el recomendado o la muestra, en ese orden', () => {
+    expect(P.senaDe(paq({ aLaVenta: false, recomendado: true }))).toBe('fuera');
+    expect(P.senaDe(paq({ recomendado: true }))).toBe('recomendado');
+    expect(P.senaDe(paq({ muestra: true }))).toBe('muestra');
+    expect(P.senaDe(paq())).toBeNull();
+  });
+
+  it('el costo por clase (p8)', () => {
+    expect(P.costoPorClase(paq())).toBe('$175');
+    expect(P.costoPorClase(paq({ precioCents: 265000, clases: 16 }))).toBe('$166');
+    expect(P.costoPorClase(paq({ clases: null }))).toBe('—');
+  });
+});
+
+describe('Paquetes: la hoja', () => {
+  it('lo que se lee de los campos (lo que no se entiende va como NaN y contesta el servidor)', () => {
+    expect(P.leerPesos('$2,100')).toBe(210000);
+    expect(P.leerPesos(' 1450 ')).toBe(145000);
+    expect(P.leerPesos('99.50')).toBe(9950);
+    expect(P.leerPesos('mil')).toBeNaN();
+    expect(P.leerEntero('12')).toBe(12);
+    expect(P.leerEntero('1.5')).toBeNaN();
+    expect(P.leerEntero('')).toBeNaN();
+  });
+
+  it('lo que se manda: la muestra siempre de 1 y sin recomendar; el Ilimitado sin límite (duda nueva 6)', () => {
+    const f = { ...P.formaDe(paq()), precio: '2,200', vigencia: '45' };
+    expect(P.datosDe(f, paq())).toEqual({ nombre: '12 clases', subtitulo: '', precioCents: 220000, clases: 12, vigenciaDias: 45, recomendado: false });
+    const muestra = paq({ nombre: 'Clase muestra', clases: 1, muestra: true });
+    expect(P.datosDe({ ...P.formaDe(muestra), recomendado: true }, muestra)).toMatchObject({ clases: 1, recomendado: false });
+    const ili = paq({ nombre: 'Ilimitado', clases: null });
+    expect(P.formaDe(ili).clases).toBe('Sin límite');
+    expect(P.datosDe(P.formaDe(ili), ili).clases).toBeNull();
+    expect(P.datosDe(P.formaDe(null), null)).toMatchObject({ nombre: '', precioCents: Number.NaN, clases: Number.NaN });
+  });
+
+  it('lo de antes, para «Deshacer»: los mismos datos que tenía, con su id', () => {
+    const p = paq({ subtitulo: 'Sin compromiso', recomendado: true });
+    expect(P.datosDeAntes(p)).toEqual({ id: 'a', nombre: '12 clases', subtitulo: 'Sin compromiso', precioCents: 210000, clases: 12, vigenciaDias: 30, recomendado: true });
+  });
+
+  it('si cambió algo, el botón, lo de bajo el título y los avisos', () => {
+    expect(P.hayCambios(P.formaDe(paq()), paq())).toBe(false);
+    expect(P.hayCambios({ ...P.formaDe(paq()), precio: '2100' }, paq())).toBe(false);
+    expect(P.hayCambios({ ...P.formaDe(paq()), nombre: ' 12  clases ' }, paq())).toBe(false);
+    expect(P.hayCambios({ ...P.formaDe(paq()), recomendado: true }, paq())).toBe(true);
+    expect(P.puedeGuardar(P.formaDe(null))).toBe(false);
+    expect(P.textoGuardar({ ...P.formaDe(null), nombre: 'Promoción de enero' })).toBe('Guardar promoción de enero');
+    expect(P.bajoTituloDe(null)).toBe('Se empieza a vender al guardarlo.');
+    expect(P.bajoTituloDe(paq())).toBe('14 alumnas lo tienen hoy; lo suyo no cambia.');
+    expect(P.bajoTituloDe(paq({ alumnas: 1 }))).toBe('1 alumna lo tiene hoy; lo suyo no cambia.');
+    expect(P.bajoTituloDe(paq({ muestra: true, alumnas: 3 }))).toBe('Es la clase muestra · 3 alumnas lo tienen hoy; lo suyo no cambia.');
+    expect(P.bajoTituloDe(paq({ muestra: true, alumnas: 0 }))).toBe('Es la clase muestra.');
+    expect(P.bajoTituloDe(paq({ alumnas: 0 }))).toBeUndefined();
+    expect(P.preguntaQuitar('Clase suelta')).toBe('¿Dejar de vender clase suelta?');
+    expect(P.listoCreado('Promoción de enero')).toBe('Listo. Promoción de enero ya se vende en la app y en la web.');
+    expect(P.listoCambiado('12 clases')).toBe('Listo. 12 clases ya cambió en la app y en la web.');
+    expect(P.listoFuera('12 clases')).toBe('Listo. 12 clases ya no se vende.');
+    expect(P.listoOtraVez('12 clases')).toBe('Listo. 12 clases se vende otra vez.');
+    expect(P.campoDelError('precioCents')).toBe('precio');
+    expect(P.campoDelError(undefined)).toBeNull();
+  });
+});
