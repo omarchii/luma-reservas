@@ -446,26 +446,31 @@ test.describe('Entrar', () => {
     await hojaDeCelular(page, hoja);
   });
 
-  // Revisión de las tandas 4 y 5 de la 4c, punto 4: con los tres avisos la hoja llega a su tope y rueda; «Continuar» queda
-  // abajo y el foco sube a la primera pregunta. Lo enfocado se ve entero, bajo la cabeza fija (no debajo de ella).
-  test('a 360 × 740, «Continuar» sin contestar: el foco sube a la primera pregunta y no queda bajo la cabeza fija', async ({ page }) => {
+  // Revisión de las tandas 4 y 5 de la 4c, punto 4: con la hoja de Conócete en su tope y rodada hasta «Continuar», el foco
+  // sube a lo primero que falta. Lo enfocado se ve entero, bajo la cabeza fija (no debajo de ella: el navegador no la
+  // cuenta). A 360 × 740 y a 360 × 640 la hoja todavía cabe con sus avisos; a 360 × 560 (un celular de 640 con la barra
+  // del navegador) ya rueda.
+  test('a 360 × 560, con la hoja rodada: el foco sube a lo primero que falta y no queda bajo la cabeza fija', async ({ page }) => {
     test.skip(esComputadora(page), 'La hoja del celular');
-    await page.setViewportSize({ width: 360, height: 740 });
+    await page.setViewportSize({ width: 360, height: 560 });
     const hoja = await cuentaNueva(page, 'conocete-foco');
     await llenarDatos(hoja);
+    await hoja.getByRole('group', { name: '¿Tienes alguna lesión o molestia?' }).getByRole('button', { name: 'Sí' }).click();
+    await hoja.evaluate((h) => h.scrollTo(0, h.scrollHeight));
     await hoja.getByRole('button', { name: 'Continuar' }).click();
+    // Tres avisos: «Cuéntanos cuál», el embarazo y la casilla; el foco va a «Cuéntanos cuál».
     await expect(hoja.getByRole('alert').filter({ hasText: 'Marca la casilla para guardar lo de tu salud.' })).toBeVisible();
-    await expect(hoja.getByRole('alert').filter({ hasText: /^Elige No o Sí\.$/ })).toHaveCount(2);
-    const no = hoja.getByRole('group', { name: '¿Tienes alguna lesión o molestia?' }).getByRole('button', { name: 'No' });
-    await expect(no).toBeFocused();
-    // La hoja llegó a su tope y rodó: la cabeza va fija con su línea.
-    expect(await hoja.evaluate((h) => h.scrollHeight - h.clientHeight)).toBeGreaterThan(0);
-    const cabeza = hoja.locator('[data-cabeza]');
-    const bajoLaCabeza = async () => {
-      const [c, b] = await Promise.all([cabeza.boundingBox(), no.boundingBox()]);
-      return Math.round(b!.y - (c!.y + c!.height));
-    };
-    expect(await bajoLaCabeza()).toBeGreaterThanOrEqual(0);
+    await expect(hoja.getByText('Cuéntanos cuál, en pocas palabras.')).toBeVisible();
+    await expect(hoja.getByRole('alert').filter({ hasText: /^Elige No o Sí\.$/ })).toHaveCount(1);
+    const cual = hoja.getByLabel('Cuéntanos cuál');
+    await expect(cual).toBeFocused();
+    // Otra vez desde abajo, ya con los avisos: ella baja hasta «Continuar» y lo toca.
+    await hoja.evaluate((h) => h.scrollTo(0, h.scrollHeight));
+    await hoja.getByRole('button', { name: 'Continuar' }).click();
+    await expect(cual).toBeFocused();
+    expect(await hoja.evaluate((h) => h.scrollTop), 'la hoja rodó').toBeGreaterThan(0);
+    const [c, b] = await Promise.all([hoja.locator('[data-cabeza]').boundingBox(), cual.boundingBox()]);
+    expect(Math.round(b!.y - (c!.y + c!.height))).toBeGreaterThanOrEqual(0);
   });
 
   test('un código equivocado: las casillas se sacuden y lo dice pegado a ellas', async ({ page }) => {
