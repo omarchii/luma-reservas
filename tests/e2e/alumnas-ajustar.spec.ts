@@ -120,6 +120,8 @@ test.describe('Gerencia', () => {
   test('un paquete vencido: el botón apagado dice qué falta', async ({ page }) => {
     const hoja = await abrir(page, datosAlumnas().devolverVencido.studentId);
     await expect(hoja.getByText('venció · sin cambio')).toBeVisible();
+    // Cuántas se le vencieron, del servidor (Mónica: 12 clases, 8 usadas; grupo F, decidido el 2026-12-12).
+    await expect(hoja.getByText('clases · se le vencieron 4', { exact: true })).toBeVisible();
     await expect(hoja.getByRole('button', { name: 'Cambia algo primero' })).toBeDisabled();
     await hoja.getByRole('radio', { name: '+7' }).click();
     await expect(hoja.getByText(/^vence · venció el /)).toBeVisible();

@@ -68,9 +68,21 @@ export type Ficha = {
   saldo: Saldo;
   /**
    * El paquete que usa (o el último, si ya no tiene vigente: para devolver con el paquete vencido). Ilimitado: sin círculos
-   * y `quedan: null`. Vencido: sin círculos «queda» y `quedan: 0` (las que no usó ya no las puede tomar).
+   * y `quedan: null`. Vencido: sin círculos «queda» y `quedan: 0` (las que no usó ya no las puede tomar). `vencieron`: solo
+   * con el paquete vencido y con clases, cuántas se le vencieron sin usar (su saldo al vencer); Ajustar dice «clases · se le
+   * vencieron 4» (dibujo de lo apartado, grupo F, `f-vencido`; decidido por el usuario el 2026-12-12).
    */
-  paquete: { id: string; name: string; classes: number | null; startsOn: string; expiresOn: string; vencido: boolean; quedan: number | null; circulos: Circulo[] } | null;
+  paquete: {
+    id: string;
+    name: string;
+    classes: number | null;
+    startsOn: string;
+    expiresOn: string;
+    vencido: boolean;
+    quedan: number | null;
+    vencieron?: number;
+    circulos: Circulo[];
+  } | null;
   /** Los que esperan en fila (`enFila`, la misma regla que ajustar): no se ajustan, sus fechas las pone la fila. */
   enFila: { id: string; name: string; classes: number | null; startsOn: string; expiresOn: string }[];
   /**
@@ -227,6 +239,8 @@ export async function fichaAlumna(db: DbOrTx, e: Equipo, studentId: string, now:
       expiresOn: enUso.expiresOn,
       vencido,
       quedan,
+      // Las que no usó siguen en su saldo hasta que Devolver o Ajustar las cierran (`vencidas_quitadas`): sin migración.
+      ...(vencido && enUso.classes !== null ? { vencieron: Math.max(enUso.balance, 0) } : {}),
       circulos,
     };
   }

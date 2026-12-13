@@ -39,7 +39,7 @@ const ficha = (o: Partial<Ficha> = {}): Ficha => ({
 const sofia: PaqueteAjustable = { id: 'p-1', name: '12 clases', startsOn: '2026-11-20', expiresOn: '2026-12-14', quedan: 8, ilimitado: false, vencido: false };
 const libre: PaqueteAjustable = { id: 'p-2', name: 'Ilimitado', startsOn: '2026-12-01', expiresOn: '2026-12-31', quedan: null, ilimitado: true, vencido: false };
 /** Venció el 5 con clases sin usar: la ficha enseña 0 (C15, `ficha.ts`). */
-const vencida: PaqueteAjustable = { ...sofia, expiresOn: '2026-12-05', quedan: 0, vencido: true };
+const vencida: PaqueteAjustable = { ...sofia, expiresOn: '2026-12-05', quedan: 0, vencido: true, vencieron: 4 };
 
 describe('copias de saldo.ts (lee la base: no se importa en el navegador)', () => {
   it('motivos, textos y tope son los del servidor', () => {
@@ -79,7 +79,7 @@ describe('paqueteParaAjustar', () => {
 
 describe('el paquete vencido (respuesta 3 del 2026-12-09: las que no usó no regresan)', () => {
   it('arranca en 0, manda siempre `quedan` en cuanto algo cambia y «+N» cuenta desde hoy', () => {
-    const f = ficha({ paquete: { ...PAQ, expiresOn: '2026-12-05', vencido: true, quedan: 0 } });
+    const f = ficha({ paquete: { ...PAQ, expiresOn: '2026-12-05', vencido: true, quedan: 0, vencieron: 4 } });
     expect(paqueteParaAjustar(f, 'p-1')).toEqual({ tipo: 'si', p: vencida });
     const e = estadoInicial(vencida);
     expect(cambiosDelAjuste(vencida, e)).toEqual({});
@@ -155,6 +155,17 @@ describe('lo apartado, grupo F (dibujo aprobado el 2026-12-12)', () => {
     expect(etiquetaVence(vencida, e)).toBe('venció · sin cambio');
     expect(etiquetaVence(vencida, masDias(e, vencida, '7', HOY))).toBe('vence · venció el 5 dic');
     expect(etiquetaClases(vencida, darUna(e))).toBe('clases · tenía 0');
+  });
+  it('vencido: las clases dicen cuántas se le vencieron, como el dibujo (grupo F, `f-vencido`; decidido el 2026-12-12)', () => {
+    const e = estadoInicial(vencida);
+    expect(etiquetaClases(vencida, e)).toBe('clases · se le vencieron 4');
+    // Volver a 0 tras darle una: otra vez cuántas se le vencieron.
+    expect(etiquetaClases(vencida, quitarUna(darUna(e)))).toBe('clases · se le vencieron 4');
+    // Las usó todas: «sin cambio» (el dibujo no trae «se le vencieron 0»).
+    const sinNinguna: PaqueteAjustable = { ...vencida, vencieron: 0 };
+    expect(etiquetaClases(sinNinguna, estadoInicial(sinNinguna))).toBe('clases · sin cambio');
+    // De una ficha sin el dato (no vencido), nunca lo dice.
+    expect(etiquetaClases(sofia, estadoInicial(sofia))).toBe('clases · sin cambio');
   });
   it('el Ilimitado: solo la fecha y «Dejarlo hasta el …»', () => {
     const e = estadoInicial(libre);

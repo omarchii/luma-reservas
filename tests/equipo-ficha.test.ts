@@ -90,12 +90,16 @@ describe('la ficha', () => {
 
   it('C15: vencido, sin círculos «queda» y quedan 0; Ilimitado, quedan null y sin círculos', async () => {
     const v = await fichaAlumna(db, await makeEquipo(db, 'recepcion'), ana, at('2027-01-05', '10:00'));
-    expect(v.paquete).toMatchObject({ vencido: true, quedan: 0 });
+    // Le quedaban 9 (12 menos la tomada, la perdida y la reservada): se le vencieron 9 (Ajustar, grupo F, 2026-12-12).
+    expect(v.paquete).toMatchObject({ vencido: true, quedan: 0, vencieron: 9 });
     expect(v.paquete!.circulos.some((c) => c.estado === 'queda')).toBe(false);
     const bea = await makeStudent(db, 'Bea');
     await grantPackage(db, SISTEMA, { studentId: bea, typeKey: 'ilimitado' }, DIO);
     const i = await fichaAlumna(db, await makeEquipo(db, 'recepcion'), bea, NOW);
     expect(i.paquete).toMatchObject({ classes: null, quedan: null, circulos: [] });
+    // Vigente o Ilimitado: sin `vencieron`.
+    expect(i.paquete).not.toHaveProperty('vencieron');
+    expect((await fichaAlumna(db, await makeEquipo(db, 'recepcion'), ana, NOW)).paquete).not.toHaveProperty('vencieron');
   });
   it('Recepción: puede vender, devolver y la nota; no ajustar ni cortesía; sin salud', async () => {
     const f = await fichaAlumna(db, await makeEquipo(db, 'recepcion'), ana, NOW);

@@ -36,8 +36,18 @@ export const MAS_DIAS_OPCIONES: readonly { value: DiasMas; label: string }[] = [
 /**
  * `quedan: null` en el Ilimitado (solo cambia su fecha). `vencido`: ya venció (la ficha lo enseña con `quedan: 0`); las que
  * no usó no regresan (respuesta 3 del usuario, 2026-12-09): se manda siempre `quedan` y «+N» cuenta desde hoy.
+ * `vencieron`: solo vencido y con clases, las que se le vencieron sin usar (lo cuenta el servidor, `Ficha.paquete.vencieron`).
  */
-export type PaqueteAjustable = { id: string; name: string; startsOn: string; expiresOn: string; quedan: number | null; ilimitado: boolean; vencido: boolean };
+export type PaqueteAjustable = {
+  id: string;
+  name: string;
+  startsOn: string;
+  expiresOn: string;
+  quedan: number | null;
+  ilimitado: boolean;
+  vencido: boolean;
+  vencieron?: number;
+};
 
 /**
  * El paquete que se ajusta: el que usa (con lo que le queda, como lo enseña la ficha; vencido, 0) o uno «por empezar»,
@@ -51,7 +61,16 @@ export function paqueteParaAjustar(ficha: Ficha, packageId: string): { tipo: 'si
   if (u && u.id === packageId) {
     return {
       tipo: 'si',
-      p: { id: u.id, name: u.name, startsOn: u.startsOn, expiresOn: u.expiresOn, quedan: u.classes === null ? null : (u.quedan ?? 0), ilimitado: u.classes === null, vencido: u.vencido },
+      p: {
+        id: u.id,
+        name: u.name,
+        startsOn: u.startsOn,
+        expiresOn: u.expiresOn,
+        quedan: u.classes === null ? null : (u.quedan ?? 0),
+        ilimitado: u.classes === null,
+        vencido: u.vencido,
+        ...(u.vencido && u.classes !== null ? { vencieron: u.vencieron ?? 0 } : {}),
+      },
     };
   }
   const pe = ficha.porEmpezar.find((x) => x.id === packageId);
@@ -135,10 +154,12 @@ export function botonAjustar(p: PaqueteAjustable, e: EstadoAjuste, hoy: string):
 
 /**
  * «clases · sin cambio» / «clases · tenía 8» y «vence · sin cambio» / «vence · era el 14 dic» (p2-linea.js:242-243). Vencido
- * (grupo F, `f-vencido`): «venció · sin cambio» y, con otra fecha, «vence · venció el 8 dic». Lo de las clases del vencido
- * («clases · se le vencieron 4») pide un dato que la ficha no manda (las que no usó): se queda «sin cambio» (apartado).
+ * (grupo F, `f-vencido`): «clases · se le vencieron 4» mientras no le dé clases (cuántas, del servidor; decidido el
+ * 2026-12-12) y luego «clases · tenía 0»; la fecha, «venció · sin cambio» y, con otra, «vence · venció el 8 dic». Si no se
+ * le venció ninguna (las usó todas), «sin cambio»: el dibujo no trae «se le vencieron 0».
  */
-export const etiquetaClases = (p: PaqueteAjustable, e: EstadoAjuste) => (e.quedan === p.quedan ? 'clases · sin cambio' : `clases · tenía ${p.quedan}`);
+export const etiquetaClases = (p: PaqueteAjustable, e: EstadoAjuste) =>
+  e.quedan !== p.quedan ? `clases · tenía ${p.quedan}` : p.vencido && p.vencieron ? `clases · se le vencieron ${p.vencieron}` : 'clases · sin cambio';
 export const etiquetaVence = (p: PaqueteAjustable, e: EstadoAjuste) =>
   e.vence === p.expiresOn ? (p.vencido ? 'venció · sin cambio' : 'vence · sin cambio') : `vence · ${p.vencido ? 'venció' : 'era'} el ${dayMonth(p.expiresOn)}`;
 
