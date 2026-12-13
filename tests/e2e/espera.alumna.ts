@@ -879,6 +879,9 @@ for (const [proyecto, ancho] of ANCHOS) {
       const aviso = flota(page);
       await expect(aviso).toBeVisible();
       await page.mouse.move(2, 400);
+      // A que termine de entrar: mientras baja sus 12 px, lo medido antes de bajar la página no es su lugar (con la máquina
+      // cargada, la CI medía a media entrada y la cuenta no cuadraba con la de después).
+      await expect.poll(() => aviso.evaluate((a) => a.getAnimations().every((x) => x.playState === 'finished'))).toBe(true);
       const renglon = page.locator('[data-titulo-horario]').filter({ visible: true });
       const dias = page.getByRole('group', { name: 'Días' });
       const medir = () =>
