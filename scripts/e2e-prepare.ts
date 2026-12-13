@@ -1364,6 +1364,13 @@ async function main() {
       ]);
     }
 
+    // C6 (textos-ida-y-vuelta.alfinal.ts): con paquete; elige lugar mientras Gerencia cambia los Términos.
+    {
+      const lia = otra('textos-reserva@prueba.mx', 'Lía');
+      await db.insert(student).values(lia);
+      await grantPackage(db, sistema, { studentId: lia.id, typeKey: '12' }, ahora);
+    }
+
     // Los días que tienen clase, ya con todas las de arriba: la tira del horario empieza en el primero desde hoy, que no
     // siempre es hoy (las clases nacen solo hacia adelante; pasada la última del día, o en domingo, empieza mañana).
     // horario.alumna.ts lo lee para saber si el primer botón es «HOY» sin depender de la hora a la que se corre.

@@ -227,6 +227,9 @@ jobs:
           - grupo: alumnas tira larga (30 días)
             pruebas: '--project=alumna-preparar --project=alumna-telefono --project=alumna-computadora --grep "preparar| tira-larga\.alumna\.ts "'
             abre_dias: '30'
+          # Guarda cambios de fondo de verdad en los Términos (plan de Ajustes, C6): por eso va solo, en su propia base.
+          - grupo: al final, textos ida y vuelta
+            pruebas: '--project=al-final'
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
