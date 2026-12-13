@@ -19,7 +19,7 @@ const enUnAno = (hoy: string, dias: number) => {
   return d.toISOString().slice(0, 10);
 };
 /** El renglón de la caja de la fecha cuando cambió con la hoja abierta (caso 16, opción A, aprobada el 2026-12-13). */
-const AL_ABRIR_VENCIA = /^al abrir vencía el \d{1,2} [a-z]{3}( \d{4})?$/;
+const AL_ABRIR_VENCIA = /^al abrir vencía el \d{1,2} [a-z]{3}$/;
 const deProyecto = <T,>(info: TestInfo, tel: T, pc: T) => (info.project.name === 'telefono' ? tel : pc);
 
 async function disparar(page: Page, path: string) {

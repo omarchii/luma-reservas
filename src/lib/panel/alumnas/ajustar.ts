@@ -187,12 +187,11 @@ export const alDiaTrasCambio = (ahora: PaqueteAjustable, e: EstadoAjuste): Estad
 export const etiquetaAlAbrir = (antes: Pick<PaqueteAjustable, 'quedan'>) => `clases · al abrir tenía ${antes.quedan}`;
 /**
  * La caja de la fecha que cambió, en tierra: «al abrir vencía el 12 ene» (caso 16 cuando cambió la fecha, opción A, aprobada el
- * 2026-12-13): sin «vence ·» («vencía» ya lo dice), la fecha como la de la caja y el año solo si no es este (`fechaGrande`).
+ * 2026-12-13): sin «vence ·» («vencía» ya lo dice) y sin año, como el dibujo (el año ya lo enseña la fecha grande de la caja;
+ * con año, a 390 baja a dos renglones y descuadra los botones de las dos cajas).
  */
-export const etiquetaVenciaAlAbrir = (antes: Pick<PaqueteAjustable, 'expiresOn'>, hoy: string) => {
-  const f = fechaGrande(antes.expiresOn, hoy);
-  return `al abrir vencía el ${f.dia}${f.ano ? ` ${f.ano}` : ''}`;
-};
+export const etiquetaVenciaAlAbrir = (antes: Pick<PaqueteAjustable, 'expiresOn'>, hoy: string) =>
+  `al abrir vencía el ${fechaGrande(antes.expiresOn, hoy).dia}`;
 /**
  * Ya al día tras el cambio (caso 16): qué caja cambió (va en tierra, con su renglón «al abrir…»). La que no cambió, null: en
  * blanco con su «sin cambio». Si cambiaron las dos, las dos.

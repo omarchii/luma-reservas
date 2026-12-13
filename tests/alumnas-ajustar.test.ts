@@ -311,7 +311,7 @@ describe('su paquete cambió con la hoja abierta (caso 16 del dinero, opción A,
   });
   it('cuando cambió la fecha (opción A, aprobada el 2026-12-13): «al abrir vencía el 14 dic», sin «vence ·»; el año solo si no es este', () => {
     expect(etiquetaVenciaAlAbrir(sofia, HOY)).toBe('al abrir vencía el 14 dic');
-    expect(etiquetaVenciaAlAbrir({ expiresOn: '2027-01-12' }, HOY)).toBe('al abrir vencía el 12 ene 2027');
+    expect(etiquetaVenciaAlAbrir({ expiresOn: '2027-01-12' }, HOY)).toBe('al abrir vencía el 12 ene');
   });
   it('qué caja va en tierra: solo la que cambió; si cambiaron las dos, las dos; la otra, null (en blanco, «sin cambio»)', () => {
     expect(cajasTrasCambio(sofia, { ...sofia, quedan: 7 }, HOY)).toEqual({ clases: 'clases · al abrir tenía 8', vence: null });
