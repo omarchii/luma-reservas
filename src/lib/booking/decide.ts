@@ -357,6 +357,23 @@ export function ventaLeSirve(
 }
 
 /**
+ * Por qué el paquete que ya tiene no le deja tomar una clase de `fecha` (caso 11 del dinero, dibujo aprobado el 2026-12-12:
+ * «A Lucía no le quedan clases para este día» y un renglón con el motivo). Los tres del dibujo, en el orden de
+ * `fueraDelPaquete`: un Ilimitado que cubre ese día y ya tiene su clase; uno con clases que ese día está en pausa; uno con
+ * clases que todavía no empieza (`desde`: el día que empieza el más cercano). null si no es ninguno (el dibujo no lo trae).
+ * Pura: la usa `loQueLesQueda` solo cuando la venta no le serviría (`ventaLeSirve`).
+ */
+export type PorQueNoSirve = { tipo: 'ilimitado'; porDia: number } | { tipo: 'pausa' } | { tipo: 'empieza'; desde: string };
+
+export function porQueNoSirve(pkgs: PackageView[], fecha: string, hoy: string, rules: Pick<BookingRules, 'ilimitadoPorDia'>): PorQueNoSirve | null {
+  const vigentes = pkgs.filter((p) => p.expiresOn >= hoy && (p.classes === null || p.balance > 0));
+  if (vigentes.some((p) => p.classes === null && coversDate(p, fecha))) return { tipo: 'ilimitado', porDia: rules.ilimitadoPorDia };
+  if (vigentes.some((p) => p.startsOn <= fecha && fecha <= p.expiresOn && p.pauses.some((x) => x.from <= fecha && fecha <= x.to))) return { tipo: 'pausa' };
+  const despues = vigentes.filter((p) => p.startsOn > fecha).map((p) => p.startsOn).sort();
+  return despues.length > 0 ? { tipo: 'empieza', desde: despues[0] } : null;
+}
+
+/**
  * Regla 7: toma, en orden, cada lugar que se le ofreció (`holdDates`, las fechas de esas clases en el orden en que
  * empiezan) como si fuera una reserva: le resta una clase al paquete que usaría (`pickPackage`), o le gasta el día al
  * Ilimitado. Después de cada una, la fila se acomoda con `filaFechas` (regla 1), como lo hace `acomodarFila` después de

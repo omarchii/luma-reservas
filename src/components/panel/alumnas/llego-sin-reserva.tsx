@@ -22,6 +22,7 @@ import { Button } from '@/components/ui/button';
 import { laHora, studioDate } from '@/lib/booking/time';
 import { CURVA_UI } from '@/lib/curva';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
+import type { Quedan } from '@/lib/equipo/reservas';
 import type { ParaVender } from '@/lib/equipo/para-vender';
 import {
   datosCompletos, guardarLlegada, nuevaApertura, pasosDeLlegada, PIE_SALUD, puntitos, sigueSinMuestra, sinClasesPorSena, sinLaMuestra, type CampoDatos,
@@ -31,7 +32,7 @@ import { PAGO_VACIO, QUE_LLEGO, type EstadoPago } from '@/lib/panel/alumnas/pago
 import { abajoDeLaClase, esDeLaMuestra, noSePudo, nuevoVentaId, pagoAlEmpezar, paqueteElegido, textoListoRecibida, YA_QUEDO } from '@/lib/panel/alumnas/venta';
 import type { LlegoSinReservaProps } from '@/lib/panel/entradas-alumnas';
 import { lugaresDeClase } from '@/lib/panel/lugares';
-import { textoUsa } from '@/lib/panel/quedan';
+import { textoNoSirve, textoQuedan, textoUsa } from '@/lib/panel/quedan';
 import { diaDeLaClase, queDijo, textoDelBoton, textoGanado, textoLugares } from '@/lib/panel/reservar';
 import type { AlumnaElegida } from '@/lib/panel/ultimas-alumnas';
 import { useDesktop } from '@/lib/use-desktop';
@@ -45,8 +46,13 @@ import { cn } from '@/lib/utils';
  * por persona están en `guardarLlegada` (`alta.ts`); aquí solo se pinta lo que dice.
  */
 
-type Quien = { tipo: 'nueva' } | { tipo: 'existe'; alumna: AlumnaElegida; sinClases: boolean };
-type Paso = 'buscar' | PasoLlegada;
+/**
+ * `noSirve`: ya tiene un paquete que hoy no le sirve y una venta tampoco le serviría (caso 11 del dinero, opción A, aprobado el
+ * 2026-12-12): no se le vende; el paso `no-sirve` dice por qué (`textoNoSirve`) y deja elegir a otra.
+ */
+type NoSirve = Extract<Quedan, { tipo: 'sin-clases' }>;
+type Quien = { tipo: 'nueva' } | { tipo: 'existe'; alumna: AlumnaElegida; sinClases: boolean; noSirve?: NoSirve | null };
+type Paso = 'buscar' | 'no-sirve' | PasoLlegada;
 type Errores = Partial<Record<CampoDatos, string>>;
 
 /** El de «Reservar por una alumna» (A8). Solo en el primer paso de la hoja (respuesta 5 del usuario, D-33). */
@@ -119,7 +125,7 @@ export function PasosLlegada({ clase: inicial, cerrar, alTerminar, paraVender }:
   const p = pv ? paqueteElegido(paquetes, key ?? paquetes.find((x) => x.recommended)?.key ?? null) : null;
   const pasos = quien ? pasosDeLlegada(quien.tipo === 'nueva' ? 'nueva' : quien.sinClases ? 'sin-clases' : 'con-clases') : [];
   const visto: Paso = paso === 'pago' && pv && !p ? 'paquete' : paso; // el paquete dejó de venderse, o la muestra se apagó
-  const punto = visto === 'buscar' ? null : puntitos(pasos, visto);
+  const punto = visto === 'buscar' || visto === 'no-sirve' ? null : puntitos(pasos, visto);
   const nombre = quien?.tipo === 'existe' ? quien.alumna.name : datos.name.trim();
   const completo = quien?.tipo === 'existe' ? `${quien.alumna.name} ${quien.alumna.lastName}`.trim() : `${datos.name.trim()} ${datos.lastName.trim()}`;
   const numero = clase.lugares.find((l) => l.reformer.id === lugar)?.reformer.number ?? null;
@@ -159,17 +165,26 @@ export function PasosLlegada({ clase: inicial, cerrar, alTerminar, paraVender }:
     ir('pago');
   };
 
+  /** Lo que le queda para la clase (`quedanAction`): si la venta no le serviría, con su motivo; si no, o sin red, null. */
+  const queNoSirve = async (id: string): Promise<NoSirve | null> => {
+    const r = await quedanAction({ ids: [id], fecha: clase.localDate }).catch(() => null);
+    const q = r?.ok ? r.data[id] : undefined;
+    return q?.tipo === 'sin-clases' && q.ventaNoSirve ? q : null;
+  };
   const elegir = (a: AlumnaElegida) => {
     if (ocupada) return; // una lectura a la vez: si se toca otra, no gana la que termine al último (M2)
     empezar(async () => {
       const f = await fichaAlumnaAction(a.id).catch(() => null);
+      // Si hoy no le sirve su paquete y una venta tampoco (caso 11 del dinero), no entra: ni el paquete ni el lugar. Si esta
+      // lectura falla, se sigue como antes: el servidor no vende si no le sirve (`recibirAlumna`) y lo dice al guardar.
+      const noSirve = await queNoSirve(a.id);
       const sinClases = !!(f?.ok && sinClasesPorSena(f.data.sena));
-      setQuien({ tipo: 'existe', alumna: a, sinClases });
+      setQuien({ tipo: 'existe', alumna: a, sinClases, noSirve });
       setKey(null);
       setEstado(PAGO_VACIO);
       setSinMuestra(false);
       setLugar(null);
-      ir(sinClases ? 'paquete' : 'lugar');
+      ir(noSirve ? 'no-sirve' : sinClases ? 'paquete' : 'lugar');
     });
   };
   const nueva = () => {
@@ -253,6 +268,15 @@ export function PasosLlegada({ clase: inicial, cerrar, alTerminar, paraVender }:
           setPaso('lugar');
           setError(q === 'ganado' && numero !== null ? textoGanado(numero) : v.mensaje);
           return;
+        }
+        if (q === 'sin-clases' && quien.tipo === 'existe') {
+          // Su paquete no le sirve hoy y una venta tampoco (cambió con la hoja abierta): el paso que lo dice (caso 11).
+          const noSirve = await queNoSirve(quien.alumna.id);
+          if (noSirve) {
+            setQuien({ ...quien, sinClases: true, noSirve });
+            ir('no-sirve');
+            return;
+          }
         }
         if (q === 'sin-clases' && quien.tipo === 'existe' && !cobra) {
           // La seña no lo dijo: entra por el paquete, con su lugar, y el error dice por qué cambió de paso (M4).
@@ -341,6 +365,16 @@ export function PasosLlegada({ clase: inicial, cerrar, alTerminar, paraVender }:
         />
         {/* Sin `alAbrir`: la liga lleva a su ficha en Alumnas y la hoja se va con la página (M13). */}
         {yaEs ? <CorreoYaEs id={idYaEs} alumna={yaEs} /> : null}
+      </CuerpoHojaD33>
+    );
+  } else if (visto === 'no-sirve' && quien?.tipo === 'existe') {
+    // Caso 11 del dinero (opción A, aprobado el 2026-12-12): el mismo paso de «Reservar por una alumna», sin la venta. Con el
+    // ícono y el título de la hoja, como el dibujo; su renglón, «Sin clases para este día».
+    encabezado = <CambiaEncabezado icono={ICONO} titulo={TITULO} />;
+    cuerpo = (
+      <CuerpoHojaD33 boleto={boleto} botones={null}>
+        <FilaQuien nombre={completo} detalle={quien.noSirve ? textoQuedan(quien.noSirve) : undefined} />
+        <PasoSinClases nombre={nombre} conVender={false} motivo={quien.noSirve?.motivo ? textoNoSirve(quien.noSirve.motivo) : null} alVender={() => {}} alOtra={otraAlumna} />
       </CuerpoHojaD33>
     );
   } else if (visto === 'paquete' && permisos && !permisos.vender && !permisos.cortesia) {

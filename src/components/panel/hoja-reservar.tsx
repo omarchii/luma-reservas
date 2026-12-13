@@ -18,9 +18,10 @@ import { useLectura } from '@/components/panel/use-lectura';
 import { Button } from '@/components/ui/button';
 import { dayLabelShort, laHora, studioDate } from '@/lib/booking/time';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
+import type { Quedan } from '@/lib/equipo/reservas';
 import { ENTRADAS_ALUMNAS, type EntradasDeAlumnas } from '@/lib/panel/entradas-alumnas';
 import { lugaresDeClase } from '@/lib/panel/lugares';
-import { deLaBusqueda, loQueSeSabe, porPedir, textoQuedan, textoUsa } from '@/lib/panel/quedan';
+import { deLaBusqueda, loQueSeSabe, porPedir, textoNoSirve, textoQuedan, textoUsa } from '@/lib/panel/quedan';
 import { dejarDeReleer, releerAlIrse } from '@/lib/panel/releer-con-red';
 import {
   YA_CANCELADA,
@@ -200,6 +201,16 @@ export function PasosReservar({
   const { trae, clave } = loQueSeSabe({ quien, buscado, fecha, paso, cambiar: !!cambiar });
   const leQuedan = useLectura(clave, () => quedanAction({ ids: [quien!.id], fecha }));
   const quedan = trae ?? (quien && leQuedan?.tipo === 'lista' ? leQuedan.datos[quien.id] : undefined);
+  // Lo último que se supo de ella para ese día se queda mientras se vuelve a pedir: el tropiezo sin clases no enseña «Venderle
+  // un paquete» un momento para luego quitarlo (caso 11 del dinero).
+  // Se compara por lo que dice (la lectura puede traer otro objeto igual en cada vuelta).
+  const [sabido, setSabido] = useState<{ llave: string; q: Quedan } | null>(null);
+  const deQuien = quien ? `${quien.id}|${fecha}` : null;
+  const llave = quedan && deQuien ? `${deQuien}|${JSON.stringify(quedan)}` : null;
+  if (llave && quedan && sabido?.llave !== llave) setSabido({ llave, q: quedan });
+  const ultimo = quedan ?? (sabido && deQuien && sabido.llave.startsWith(`${deQuien}|`) ? sabido.q : undefined);
+  // Ya tiene un paquete que ese día no le sirve: no se le ofrece la venta (caso 11, opción A, aprobado el 2026-12-12).
+  const noSirve = ultimo?.tipo === 'sin-clases' && ultimo.ventaNoSirve ? ultimo : null;
   const usa = quedan ? textoUsa(quedan) : null;
   const puedeVender = permisos.has('paquetes.vender') || permisos.has('paquetes.cortesia');
   const puedeAlta = permisos.has('alumnas.alta');
@@ -486,8 +497,15 @@ export function PasosReservar({
         </CuerpoHojaD33>
       ) : paso === 'sin-clases' && quien ? (
         <CuerpoHojaD33 boleto={boleto} botones={null}>
-          {ella}
-          <PasoSinClases nombre={quien.name} conVender={!!VenderYReservar && !!cual && puedeVender} alVender={() => setAparte('vender')} alOtra={otraAlumna} />
+          {/* Sin la venta, su renglón dice «Sin clases para este día», como el dibujo del caso 11 (`P.per`). */}
+          {noSirve ? <FilaAlumna a={quien} detalle={textoQuedan(noSirve)} /> : ella}
+          <PasoSinClases
+            nombre={quien.name}
+            conVender={!!VenderYReservar && !!cual && puedeVender && !noSirve}
+            motivo={noSirve?.motivo ? textoNoSirve(noSirve.motivo) : null}
+            alVender={() => setAparte('vender')}
+            alOtra={otraAlumna}
+          />
         </CuerpoHojaD33>
       ) : paso === 'llena' ? (
         <CuerpoHojaD33 boleto={boleto} botones={null}>

@@ -17,10 +17,12 @@ export const tituloSinClases = (nombre: string) => `A ${nombre} no le quedan cla
 /**
  * «A Regina no le quedan clases para este día» (el usuario, 2026-12-09: cierto también con el paquete vencido, en pausa o el
  * Ilimitado ya usado; por eso, sin vender, no dice que necesita un paquete). Dibujo: (vender6, p6-linea.js:296-297; p1-linea.js:287-288). */
-export function PasoSinClases({ nombre, conVender, alVender, alOtra }: { nombre: string; conVender: boolean; alVender: () => void; alOtra: () => void }) {
+export function PasoSinClases({ nombre, conVender, motivo, alVender, alOtra }: { nombre: string; conVender: boolean; motivo?: string | null; alVender: () => void; alOtra: () => void }) {
+  // `motivo`: sin la venta, por qué no entra (caso 11 del dinero, opción A, aprobado el 2026-12-12: un paquete que ese día no
+  // le sirve; `textoNoSirve`). Es el único renglón de apoyo de la hoja.
   return (
     <>
-      <Tropiezo icono={<Ticket />} titulo={tituloSinClases(nombre)} texto={conVender ? 'Véndele un paquete aquí mismo y queda reservada.' : undefined} />
+      <Tropiezo icono={<Ticket />} titulo={tituloSinClases(nombre)} texto={conVender ? 'Véndele un paquete aquí mismo y queda reservada.' : (motivo ?? undefined)} />
       <BotonesHoja
         principal={conVender ? <Button onClick={alVender}>Venderle un paquete</Button> : <Button variant="outline" onClick={alOtra}>Elegir a otra alumna</Button>}
         secundario={conVender ? <Button variant="outline" onClick={alOtra}>Elegir a otra alumna</Button> : undefined}

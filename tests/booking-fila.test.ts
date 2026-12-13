@@ -8,7 +8,7 @@ import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
 import { cancelClass } from '@/lib/booking/class-cancel';
 import { acomodarTrasPausas, dueExpiryNotices, runBookingTick } from '@/lib/booking/clock';
-import { enFila, haySiguiente, pickPackageAfterHolds, pocasQuedan, ventaLeSirve, type PackageView, type PaqueteNuevo } from '@/lib/booking/decide';
+import { enFila, haySiguiente, pickPackageAfterHolds, pocasQuedan, porQueNoSirve, ventaLeSirve, type PackageView, type PaqueteNuevo } from '@/lib/booking/decide';
 import { filaFechas, paquetesAlSoltar, ultimoDeLaFila } from '@/lib/booking/fila';
 import { liftFreeze, requestFreeze, resolveFreeze } from '@/lib/booking/freeze';
 import { grantPackage } from '@/lib/booking/packages';
@@ -153,6 +153,22 @@ describe('a quién sigue un paquete nuevo', () => {
 
   it('uno en fila que ya reservó todas sus clases sigue siendo el último', () => {
     expect(ultimoDeLaFila([A, { ...B, balance: 0 }], HOY)?.id).toBe('B');
+  });
+});
+
+describe('por qué su paquete no le sirve ese día (`porQueNoSirve`, caso 11 del dinero, 2026-12-12)', () => {
+  const ilim = { ...A, classes: null, balance: 0 };
+  it('el Ilimitado que cubre ese día (con cuántas por día); la pausa; uno que empieza después, con el día que empieza', () => {
+    expect(porQueNoSirve([ilim], HOY, HOY, R)).toEqual({ tipo: 'ilimitado', porDia: R.ilimitadoPorDia });
+    expect(porQueNoSirve([ilim], HOY, HOY, { ilimitadoPorDia: 2 })).toEqual({ tipo: 'ilimitado', porDia: 2 });
+    expect(porQueNoSirve([{ ...A, pauses: [{ from: HOY, to: HOY }] }], HOY, HOY, R)).toEqual({ tipo: 'pausa' });
+    expect(porQueNoSirve([{ ...B, followsId: null }, { ...C, followsId: null, startsOn: '2026-12-10' }], HOY, HOY, R)).toEqual({ tipo: 'empieza', desde: '2026-12-01' });
+  });
+  it('los vencidos y los que ya no tienen clases no cuentan; sin ninguno de los tres, null', () => {
+    expect(porQueNoSirve([], HOY, HOY, R)).toBeNull();
+    expect(porQueNoSirve([{ ...A, expiresOn: '2026-11-20' }], HOY, HOY, R)).toBeNull();
+    expect(porQueNoSirve([{ ...B, balance: 0, followsId: null }], HOY, HOY, R)).toBeNull();
+    expect(porQueNoSirve([{ ...A, pauses: [{ from: HOY, to: HOY }], balance: 0 }], HOY, HOY, R)).toBeNull();
   });
 });
 

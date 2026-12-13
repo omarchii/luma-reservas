@@ -6,7 +6,7 @@ import { CancelChangedError, cancelBooking, cancelBookingTx } from '@/lib/bookin
 import { moveBooking } from '@/lib/booking/move';
 import { logAudit } from '@/lib/audit';
 import { inBookingTx, loadPackagesMany, usedThatDayMany, type ClassRow } from '@/lib/booking/core';
-import { enFila, paquetesVigentes, pickPackage, ventaLeSirve } from '@/lib/booking/decide';
+import { enFila, paquetesVigentes, pickPackage, porQueNoSirve, ventaLeSirve, type PorQueNoSirve } from '@/lib/booking/decide';
 import { fechasEnFila } from '@/lib/booking/fila';
 import { settleDueOffers } from '@/lib/booking/offers';
 import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
@@ -61,11 +61,14 @@ const LIMITE = 20;
  * Lo que le queda para una clase de cierto día. `otroDia`: ese día no, pero tiene un paquete que le sirve otro (en pausa,
  * vence antes, el Ilimitado ya usado). `ventaNoSirve`: hay paquetes a la venta y ninguno le serviría para ese día
  * (`ventaLeSirve`; caso 2 de la revisión del dinero, 2026-12-12): «Venderle un paquete» no se ofrece. La muestra no cuenta
- * (es una vez por persona). PENDIENTE de pantalla: lo que se ve en su lugar lo dibuja Fable; hasta que el usuario lo
- * apruebe, `PasoSinClases` (hoja-reservar.tsx) y «Llegó sin reserva» siguen ofreciendo la venta, y el servidor la rechaza
- * antes de vender (`recibirAlumna`) con el mismo «No le quedan clases para este día.» de antes.
+ * (es una vez por persona). En su lugar, `PasoSinClases` dice por qué no entra con `motivo` (`porQueNoSirve`; caso 11, dibujo
+ * aprobado el 2026-12-12): solo con `ventaNoSirve`, y null si no es ninguno de los tres del dibujo. El servidor también la
+ * rechaza antes de vender (`recibirAlumna`) con el mismo «No le quedan clases para este día.».
  */
-export type Quedan = { tipo: 'clases'; paquete: string; quedan: number } | { tipo: 'ilimitado' } | { tipo: 'sin-clases'; otroDia: boolean; ventaNoSirve: boolean };
+export type Quedan =
+  | { tipo: 'clases'; paquete: string; quedan: number }
+  | { tipo: 'ilimitado' }
+  | { tipo: 'sin-clases'; otroDia: boolean; ventaNoSirve: boolean; motivo: PorQueNoSirve | null };
 /** El correo y el teléfono, en null para quien no tiene «Ver las alumnas» (Alumnas, 2026-12-09). */
 export type AlumnaHallada = Pick<typeof student.$inferSelect, 'id' | 'name' | 'lastName'> & { email: string | null; phone: string | null; quedan?: Quedan };
 
@@ -150,7 +153,7 @@ async function loQueLesQueda(db: DbOrTx, ids: string[], fecha: string, now: Date
           // Sin paquetes a la venta no se descarta nada: «No hay paquetes a la venta» lo dice la hoja que vende.
           const reservadasEnFila = aLaVenta.length > 0 && suyos.some((x) => enFila(x, hoy)) ? await fechasEnFila(db, id, suyos, hoy) : {};
           const ventaNoSirve = aLaVenta.length > 0 && !aLaVenta.some((t) => ventaLeSirve(suyos, t, fecha, hoy, usadas, rules, reservadasEnFila));
-          return [id, { tipo: 'sin-clases', otroDia, ventaNoSirve }];
+          return [id, { tipo: 'sin-clases', otroDia, ventaNoSirve, motivo: ventaNoSirve ? porQueNoSirve(suyos, fecha, hoy, rules) : null }];
         }
         return [id, p.classes === null ? { tipo: 'ilimitado' } : { tipo: 'clases', paquete: p.name ?? '', quedan: p.balance }];
       }),

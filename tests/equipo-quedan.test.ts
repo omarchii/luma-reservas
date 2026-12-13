@@ -62,7 +62,8 @@ describe('cuántas clases le quedan, al reservar por una alumna', () => {
     expect(await suyo(id)).toEqual({ tipo: 'ilimitado' });
     await book(db, alumna(id), { studentId: id, classId: await makeClass(db, studio, DIA, '08:00') }, NOW);
     // Caso 2 del dinero (2026-12-12): un paquete nuevo esperaría en fila detrás del Ilimitado: la venta no le sirve ese día.
-    expect(await suyo(id)).toEqual({ tipo: 'sin-clases', otroDia: true, ventaNoSirve: true });
+    // Y dice por qué (caso 11 del dinero, 2026-12-12): su Ilimitado es de una clase por día.
+    expect(await suyo(id)).toEqual({ tipo: 'sin-clases', otroDia: true, ventaNoSirve: true, motivo: { tipo: 'ilimitado', porDia: 1 } });
     expect(await suyo(id, '2026-11-26')).toEqual({ tipo: 'ilimitado' });
   });
 
@@ -75,10 +76,10 @@ describe('cuántas clases le quedan, al reservar por una alumna', () => {
     const r = await quedanAlumnas(db, recepcion, [regina.id, vencida.id, antes.id, pausa.id], DIA, NOW);
     // `ventaNoSirve` (caso 2 del dinero): sin paquete o vencido, el nuevo empieza hoy y le sirve; el que vence antes, el nuevo
     // empieza al día siguiente y también le sirve; en pausa, el nuevo espera detrás de ese y no.
-    expect(r[regina.id]).toEqual({ tipo: 'sin-clases', otroDia: false, ventaNoSirve: false });
-    expect(r[vencida.id]).toEqual({ tipo: 'sin-clases', otroDia: false, ventaNoSirve: false });
-    expect(r[antes.id]).toEqual({ tipo: 'sin-clases', otroDia: true, ventaNoSirve: false });
-    expect(r[pausa.id]).toEqual({ tipo: 'sin-clases', otroDia: true, ventaNoSirve: true });
+    expect(r[regina.id]).toEqual({ tipo: 'sin-clases', otroDia: false, ventaNoSirve: false, motivo: null });
+    expect(r[vencida.id]).toEqual({ tipo: 'sin-clases', otroDia: false, ventaNoSirve: false, motivo: null });
+    expect(r[antes.id]).toEqual({ tipo: 'sin-clases', otroDia: true, ventaNoSirve: false, motivo: null });
+    expect(r[pausa.id]).toEqual({ tipo: 'sin-clases', otroDia: true, ventaNoSirve: true, motivo: { tipo: 'pausa' } });
   });
 
   it('la búsqueda lo trae con la fecha, para cada una el suyo; sin fecha, queda como siempre', async () => {
@@ -89,7 +90,7 @@ describe('cuántas clases le quedan, al reservar por una alumna', () => {
     expect(Object.fromEntries(r.map((x) => [x.id, x.quedan]))).toEqual({
       [a.id]: { tipo: 'clases', paquete: '12 clases', quedan: 12 },
       [b.id]: { tipo: 'ilimitado' },
-      [c.id]: { tipo: 'sin-clases', otroDia: false, ventaNoSirve: false },
+      [c.id]: { tipo: 'sin-clases', otroDia: false, ventaNoSirve: false, motivo: null },
     });
     expect((await buscarAlumnas(db, recepcion, 'mariana'))[0]).not.toHaveProperty('quedan');
   });
@@ -116,11 +117,11 @@ describe('cuántas clases le quedan, al reservar por una alumna', () => {
 
   it('uno por empezar: la venta no le sirve antes de que empiece (caso 2 del dinero); sin paquetes a la venta no se descarta', async () => {
     const porEmpezar = await con('Paula', '12', { startsOn: '2026-11-28', expiresOn: '2026-12-28' });
-    expect(await suyo(porEmpezar.id)).toEqual({ tipo: 'sin-clases', otroDia: true, ventaNoSirve: true });
+    expect(await suyo(porEmpezar.id)).toEqual({ tipo: 'sin-clases', otroDia: true, ventaNoSirve: true, motivo: { tipo: 'empieza', desde: '2026-11-28' } });
     const { id } = await con('Paola', 'ilimitado');
     await book(db, alumna(id), { studentId: id, classId: await makeClass(db, studio, DIA, '08:00') }, NOW);
     await db.update(packageType).set({ visible: false });
-    expect(await suyo(id)).toEqual({ tipo: 'sin-clases', otroDia: true, ventaNoSirve: false });
+    expect(await suyo(id)).toEqual({ tipo: 'sin-clases', otroDia: true, ventaNoSirve: false, motivo: null });
   });
 
   it('solo a quien puede reservar por una alumna', async () => {

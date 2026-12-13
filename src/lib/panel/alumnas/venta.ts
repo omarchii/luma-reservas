@@ -118,7 +118,7 @@ export function esperaSuTurno(f: ConPaquete, p: Pick<PaqueteParaVender, 'isTrial
 const ultimoDia = (p: Pick<PaqueteParaVender, 'validityDays'>, hoy: string) => addDays(hoy, p.validityDays);
 const LARGA = new Intl.DateTimeFormat('es-MX', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
 /** «viernes 8 de enero» (`fl`, p2-linea.js:12). Intl pone una coma después del día de la semana; el dibujo no. */
-const diaLargo = (fecha: string) => LARGA.format(new Date(`${fecha}T12:00:00Z`)).replace(',', '');
+export const diaLargo = (fecha: string) => LARGA.format(new Date(`${fecha}T12:00:00Z`)).replace(',', '');
 
 /** La boleta de un paquete que empieza hoy: «Vence el viernes 8 de enero» (vender, p6-linea.js:278; el alta, p2-linea.js:303). */
 export const venceEl = (p: Pick<PaqueteParaVender, 'validityDays'>, hoy: string) => `Vence el ${diaLargo(ultimoDia(p, hoy))}`;
