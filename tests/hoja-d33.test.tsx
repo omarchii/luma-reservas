@@ -52,6 +52,12 @@ describe('la hoja D-33', () => {
     expect(html).not.toContain('role="alert"');
   });
 
+  it('`errorParejo`: el error se reparte parejo en sus renglones (casos 14 y 16 del dinero); sin él, como siempre', () => {
+    const error = (parejo?: boolean) => renderToStaticMarkup(<CuerpoHojaD33 error="Lo más lejos que puede vencer es el 12 dic 2027, a un año de hoy." errorParejo={parejo} botones={null} />);
+    expect(error(true)).toMatch(/role="alert" class="[^"]*text-balance/);
+    expect(error()).not.toContain('text-balance');
+  });
+
   it('con error, el error va solo (D-54): toma el lugar del apoyo y de las ligas; lo elegido y los botones se quedan', () => {
     const html = renderToStaticMarkup(
       <CuerpoHojaD33 boleto={<div>BOLETO</div>} apoyo={apoyo} secundarias={<a href="#x">LIGA</a>} error="No se pudo reservar. Vuelve a intentar." botones={<button type="button">Reservar</button>}>

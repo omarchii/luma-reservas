@@ -266,6 +266,8 @@ export function HojaAjustar({ hoja, open, onOpenChange }: PropsDeHoja<'ajustar'>
       icono={<Pencil />}
       titulo={`Ajustar lo de ${alumna.name}`}
       error={aviso?.message ?? null}
+      // El tope de un año y el paquete que cambió se reparten parejo (casos 14 y 16, `.err`); los demás errores, como estaban.
+      errorParejo={aviso?.field === 'vio' || aviso?.message === textoVenceMuyLejos(hoy)}
       idError={idError}
       apoyo={
         sigue

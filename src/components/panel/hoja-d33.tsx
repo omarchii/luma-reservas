@@ -37,6 +37,11 @@ export type HojaD33Props = {
    * pintando lo que recibe, así que quien la usa conserva su contenido (también este error) y lo cambia al volver a abrir.
    */
   error?: string | null;
+  /**
+   * El error, si parte en dos renglones, se reparte parejo (`.err{text-wrap:balance}`, dibujo de los casos de dinero 11 a 16,
+   * 2026-12-12). Solo los errores de esos casos lo piden (el tope de un año y el paquete que cambió, en Ajustar).
+   */
+  errorParejo?: boolean;
   /** Un campo que va junto a los botones, debajo del apoyo o del error (el mensaje a las alumnas): no se queda fijo con ellos. */
   sobreBotones?: ReactNode;
   /** `BotonesHoja`, o `null` si lo de adentro pone los suyos. Si la hoja no cabe entera, se quedan fijos abajo. */
@@ -177,11 +182,12 @@ export function CuerpoHojaD33({
   apoyo,
   secundarias,
   error,
+  errorParejo = false,
   idError,
   sobreBotones,
   botones,
   className,
-}: Pick<HojaD33Props, 'boleto' | 'children' | 'apoyo' | 'secundarias' | 'error' | 'idError' | 'sobreBotones' | 'botones' | 'className'>) {
+}: Pick<HojaD33Props, 'boleto' | 'children' | 'apoyo' | 'secundarias' | 'error' | 'errorParejo' | 'idError' | 'sobreBotones' | 'botones' | 'className'>) {
   const { cuerpo, zonaBotones, alto } = useBotonesFijos();
   // Con los botones fijos, el error puede quedar más abajo de lo que se ve: se sube hasta verse. Si ya se ve, nada se mueve.
   useEffect(() => {
@@ -195,7 +201,7 @@ export function CuerpoHojaD33({
         // `key`: con cada error nuevo se vuelve a mecer (b5x-mece, p5-v2.css:231 y 252).
         // El triángulo va en la línea, pegado a la primera palabra: si el texto parte en dos renglones, se queda con el primero
         // y todo va al centro (`err8`), en vez de quedarse solo en la orilla izquierda.
-        <p key={error} id={idError} role="alert" className="mece self-center text-center text-[0.875rem] leading-[1.35] font-medium text-em">
+        <p key={error} id={idError} role="alert" className={cn('mece self-center text-center text-[0.875rem] leading-[1.35] font-medium text-em', errorParejo && 'text-balance')}>
           {/* El triángulo de 20 y 8 de espacio (`c-err`, libre-c.css:118-119; bloque 8, J: aprobado con triángulo). */}
           <TriangleAlert className="mr-2 inline-block size-5 align-[-0.3125rem]" strokeWidth={1.8} aria-hidden />
           {error}
