@@ -22,6 +22,7 @@ import {
   revisarCambioDeContrasena,
 } from '@/lib/password-rules';
 import { guardarConTeclas } from './teclas';
+import { irAEntrarSinSesion } from '@/lib/panel/sin-sesion';
 
 type Errors = { deHoy?: string; nueva?: string; otraVez?: string };
 
@@ -68,6 +69,8 @@ export function PasswordForm({ lastChanged }: { lastChanged: string | null }) {
     try {
       const { error } = await authClient.changePassword({ currentPassword: deHoy, newPassword: nueva, revokeOtherSessions: true });
       if (error) {
+        // La sesión se venció (Better Auth contesta 401): el botón sigue esperando hasta que sale Entrar (bloque 12).
+        if (error.status === 401) await irAEntrarSinSesion();
         if (!error.status) toast.error(NETWORK_ERROR);
         else if (error.status === 429) toast.error(TOO_MANY_ATTEMPTS);
         else if (error.code === 'PASSWORD_TOO_SHORT') fail({ nueva: PASSWORD_MISSING_RULE });

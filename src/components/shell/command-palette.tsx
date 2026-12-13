@@ -15,6 +15,7 @@ import { groupItems, matchItems, type SearchItem } from '@/lib/search';
 import { cn } from '@/lib/utils';
 import { NAV_ICONS } from './nav-icons';
 import { iconoDeRuta } from './nav-items';
+import { siRedirige } from '@/lib/panel/sin-sesion';
 
 // El buscador es de computadora (desde 1024 px, como el menú lateral): en el teléfono no se abre (ni con el atajo) y se cierra si la ventana se achica.
 
@@ -125,7 +126,9 @@ export function CommandPalette({ permissions }: { permissions: ReadonlySet<Permi
             go(primero(r.data, typed));
           }
         },
-        () => {
+        async (e: unknown) => {
+          // La sesión se venció: se queda cargando hasta que sale Entrar (bloque 12).
+          await siRedirige(e);
           if (n !== request.current) return;
           pendingEnter.current = null;
           setError(LOAD_FAILED);

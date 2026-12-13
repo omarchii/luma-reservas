@@ -19,6 +19,7 @@ import { approveRequestAction, rejectRequestAction } from '../../actions';
 import { AdjustSheet } from './adjust-sheet';
 import { REVIEW_TITLE_ID, focusNext, takeFocus } from './answer-focus';
 import { CompareCards, EYEBROW, Field, Now, Text } from './review-parts';
+import { siRedirige } from '@/lib/panel/sin-sesion';
 
 const REASON_EMPTY = 'Escríbele qué ajustar.';
 
@@ -122,7 +123,8 @@ export function RequestReview({
       } else if (r.field === 'rejectReason' || kind === 'ajuste') {
         fieldFail('reason', r.message);
       } else setError(r.message);
-    } catch {
+    } catch (e) {
+      await siRedirige(e);
       if (kind === 'ajuste') fieldFail('reason', NETWORK_ERROR);
       else setError(NETWORK_ERROR);
     } finally {

@@ -7,6 +7,7 @@ import { showUndo } from '@/components/kit/undo-toast';
 import type { ActionResult } from '@/lib/action-result';
 import { NETWORK_ERROR } from '@/lib/messages';
 import { reorderTeamAction } from './actions';
+import { siRedirige } from '@/lib/panel/sin-sesion';
 
 export type TeamItem = { id: string; name: string; role: string; certification: string; visible: boolean; photoUrl: string | null };
 
@@ -110,7 +111,8 @@ export function useTeamOrder(initial: TeamItem[]) {
           }
           saved.current = ids;
           return r;
-        } catch {
+        } catch (e) {
+          await siRedirige(e);
           fail(NETWORK_ERROR, quiet);
           return { ok: false, message: NETWORK_ERROR };
         }

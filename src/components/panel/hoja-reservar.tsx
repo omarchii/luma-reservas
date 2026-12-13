@@ -48,6 +48,7 @@ import {
 } from '@/lib/panel/reservar';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { cn } from '@/lib/utils';
+import { siRedirige } from '@/lib/panel/sin-sesion';
 
 export { PasoSinClases };
 
@@ -102,7 +103,8 @@ export async function guardarReserva(p: {
     if (q !== 'ganado' && q !== 'llena') return { tipo: 'fallo', q, message: r.message, leida: null };
     const nueva = await claseAction(p.classId);
     return { tipo: 'fallo', q, message: r.message, leida: nueva.ok ? nueva.data : null };
-  } catch {
+  } catch (e) {
+    await siRedirige(e);
     return { tipo: 'sin-red' };
   }
 }

@@ -12,6 +12,7 @@ import { pagePath } from '@/lib/publish/page-path';
 import type { UndoPayload } from '@/lib/publish/revert';
 import type { ChangeView, PublishView } from '@/lib/publish/view-types';
 import { createEpoch, followStep, outcomeAfterReviewClosed, type Outcome, type Watching } from './follow';
+import { siRedirige } from '@/lib/panel/sin-sesion';
 
 export type { Outcome } from './follow';
 
@@ -207,7 +208,8 @@ export function PublishProvider({ initial, children }: { initial: PublishView; c
         toast.error(r.message);
         await refresh();
       }
-    } catch {
+    } catch (e) {
+      await siRedirige(e);
       newEpoch();
       toast.error(NETWORK_ERROR);
     } finally {
@@ -233,7 +235,8 @@ export function PublishProvider({ initial, children }: { initial: PublishView; c
           await refresh();
         }
         return r;
-      } catch {
+      } catch (e) {
+        await siRedirige(e);
         newEpoch();
         return { ok: false as const, message: NETWORK_ERROR };
       }
@@ -258,7 +261,8 @@ export function PublishProvider({ initial, children }: { initial: PublishView; c
         setView(r.data.view);
         router.refresh();
         showUndo(r.data.message, () => undo(r.data.undo), UNDONE);
-      } catch {
+      } catch (e) {
+        await siRedirige(e);
         newEpoch();
         toast.error(NETWORK_ERROR);
       } finally {

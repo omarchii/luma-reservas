@@ -34,6 +34,7 @@ import { TEAM_KINDS, TEAM_ROLES, roleOfKind, type TeamKind } from '@/lib/team/sc
 import { cn } from '@/lib/utils';
 import { createTeamMemberAction, getTeamMemberAction, removeTeamMemberAction, setTeamVisibleAction, updateTeamMemberAction } from './actions';
 import { avisoMostrar, avisoQuitar } from './avisos';
+import { siRedirige } from '@/lib/panel/sin-sesion';
 
 /** Sin `role`: sale de `kind` ("Qué es en LÜMA"), en el servidor y en la vista previa. */
 export type TeamFormValues = { name: string; certification: string; bio: string; kind: TeamKind; photoId: string | null };
@@ -93,7 +94,8 @@ function CardFields({ values, errors, saving, locked, set }: FieldsProps) {
           id="team-kind"
           value={values.kind}
           onChange={(e) => set('kind', e.target.value as TeamKind)}
-          disabled={locked || saving}
+          // Mientras guarda se queda con su color (dibujo del bloque 12, paso 2 y 3): solo el alta la bloquea.
+          disabled={locked}
           aria-invalid={errors.kind ? true : undefined}
           aria-describedby={errors.kind ? 'team-kind-error' : undefined}
           className={SELECT_CLASS}
@@ -384,7 +386,8 @@ function Ficha({ initial, existing, puedeCuentas }: { initial: TeamFormValues; e
           router.refresh();
         }
         return r;
-      } catch {
+      } catch (e) {
+        await siRedirige(e);
         return { ok: false, message: NETWORK_ERROR };
       } finally {
         setPendingVisible(null);
@@ -416,10 +419,22 @@ function Ficha({ initial, existing, puedeCuentas }: { initial: TeamFormValues; e
   const [quitando, setQuitando] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [removeError, setRemoveError] = useState<string | null>(null);
+  // Mientras guarda, «Quitar del equipo» se ve como siempre (dibujo del bloque 12): tocarlo se recuerda y la pregunta se
+  // abre al terminar de guardar, si ya no queda nada sin guardar.
+  const [quitarAlGuardar, setQuitarAlGuardar] = useState(false);
   function abrirQuitar() {
+    if (saving) return setQuitarAlGuardar(true);
     if (dirty) return;
     setRemoveError(null);
     setQuitando(true);
+  }
+  // Se ajusta al pintar (no en un efecto): al terminar de guardar, en el mismo render.
+  if (quitarAlGuardar && !saving) {
+    setQuitarAlGuardar(false);
+    if (!dirty) {
+      setRemoveError(null);
+      setQuitando(true);
+    }
   }
   async function removeFromTeam() {
     if (removing || saving || dirty) return;
@@ -445,7 +460,8 @@ function Ficha({ initial, existing, puedeCuentas }: { initial: TeamFormValues; e
       router.push('/panel/equipo');
       // Si salía en la página, sale de ella al momento (no espera a «Publicar»): el aviso lo dice y no trae el botón.
       toast.success(`Listo. ${avisoQuitar(r.data.name, salia)}`);
-    } catch {
+    } catch (e) {
+      await siRedirige(e);
       setRemoveError(NETWORK_ERROR);
     } finally {
       setRemoving(false);
@@ -516,7 +532,8 @@ function Ficha({ initial, existing, puedeCuentas }: { initial: TeamFormValues; e
                     {pendingVisible !== null ? 'Guardando…' : shownVisible ? '' : 'Su tarjeta se queda guardada'}
                   </span>
                 </span>
-                <Switch aria-label="Se muestra en tu página" checked={shownVisible} disabled={pendingVisible !== null || saving} onCheckedChange={(on) => void toggleVisible(on)} />
+                {/* Mientras guarda la ficha no se mueve, pero sin apagarse ni candado (dibujo del bloque 12). */}
+                <Switch aria-label="Se muestra en tu página" checked={shownVisible} disabled={pendingVisible !== null} readOnly={saving} onCheckedChange={(on) => void toggleVisible(on)} />
               </div>
               <CuentaFila {...cuenta} />
             </Card>
@@ -538,14 +555,15 @@ function Ficha({ initial, existing, puedeCuentas }: { initial: TeamFormValues; e
             type="button"
             variant="link"
             className="self-center text-irreversible not-disabled:not-aria-busy:hover:text-irreversible"
-            disabled={saving || pendingVisible !== null}
-            aria-disabled={dirty || undefined}
-            aria-describedby={dirty ? 'team-remove-dirty' : undefined}
+            disabled={pendingVisible !== null}
+            aria-disabled={(dirty && !saving) || undefined}
+            aria-describedby={dirty && !saving ? 'team-remove-dirty' : undefined}
             onClick={abrirQuitar}
           >
             Quitar del equipo
           </Button>
-          {dirty && (
+          {/* Mientras guarda, ni el renglón ni la liga apagada: la espera se ve igual que en el dibujo del bloque 12. */}
+          {dirty && !saving && (
             <p id="team-remove-dirty" className="-mt-3 text-center text-[0.875rem] text-muted-ink">
               Guarda tus cambios antes de quitar del equipo.
             </p>

@@ -20,6 +20,7 @@ import { focusPosition, type Focus } from '@/lib/photos/frame';
 import type { PhotoPurpose } from '@/lib/photos/service';
 import { cn } from '@/lib/utils';
 import { getGallerySlotAction, saveGallerySlotAction } from './actions';
+import { siRedirige } from '@/lib/panel/sin-sesion';
 
 type Slot = {
   slot: number;
@@ -98,7 +99,8 @@ export function GalleryEditor({ slots, cabeza }: { slots: Slot[]; /** El título
       }
       if (r.code === 'conflict') setChoque({ slot: n, photoId, photo, how });
       else setError({ slot: n, message: r.message });
-    } catch {
+    } catch (e) {
+      await siRedirige(e);
       setError({ slot: n, message: NETWORK_ERROR });
     } finally {
       // Solo lo de esta foto: si mientras tanto se guardaba otra, lo suyo se queda.
@@ -125,7 +127,8 @@ export function GalleryEditor({ slots, cabeza }: { slots: Slot[]; /** El título
       }));
       setFlash((f) => ({ ...f, [n]: (f[n] ?? 0) + 1 }));
       setChoque((c) => (c?.slot === n ? null : c));
-    } catch {
+    } catch (e) {
+      await siRedirige(e);
       toast.error(NETWORK_ERROR);
     } finally {
       setSaving((x) => (x === n ? null : x));

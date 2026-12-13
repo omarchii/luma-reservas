@@ -2,6 +2,7 @@ import type { MotionProps } from 'motion/react';
 import type { ActionResult } from '@/lib/action-result';
 import { CURVA_UI } from '@/lib/curva';
 import { GENERIC_ERROR, NETWORK_ERROR, SERVER_ERROR } from '@/lib/messages';
+import { siRedirige } from '@/lib/panel/sin-sesion';
 
 /*
  * Lo que comparten las pantallas de Ajustes al guardar (spec del panel, sección 9, «Estados de todas»). Puro: lo usa el
@@ -18,7 +19,9 @@ const SIN_DETALLE: ReadonlySet<string> = new Set(['', GENERIC_ERROR, NETWORK_ERR
 export async function intentar<T>(accion: () => Promise<T>): Promise<T | null> {
   try {
     return await accion();
-  } catch {
+  } catch (e) {
+    // La sesión se venció: la acción manda a Entrar. No es falta de red: lo que espera se queda esperando (bloque 12).
+    await siRedirige(e);
     return null;
   }
 }

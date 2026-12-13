@@ -9,6 +9,7 @@ import { Switch } from '@/components/ui/switch';
 import type { ActionResult } from '@/lib/action-result';
 import { NETWORK_ERROR } from '@/lib/messages';
 import { setEmailOnRequestsAction } from './actions';
+import { siRedirige } from '@/lib/panel/sin-sesion';
 
 const BUSY = 'Espera un momento: todavía estamos cambiando tu aviso.';
 
@@ -30,7 +31,8 @@ export function RequestEmailToggle({ initial }: { initial: boolean }) {
       const r = await setEmailOnRequestsAction(next);
       if (r.ok) setOn(r.data);
       return r;
-    } catch {
+    } catch (e) {
+      await siRedirige(e);
       return { ok: false, message: NETWORK_ERROR };
     } finally {
       busy.current = false;
