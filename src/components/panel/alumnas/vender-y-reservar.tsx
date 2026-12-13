@@ -84,13 +84,24 @@ export function VenderYReservar({ alumna, clase: inicial, reformerId, volver, ve
   const p = pv ? paqueteElegido(pv.paquetes, key) : null;
   // El paquete dejó de venderse (o era la muestra ya tomada): el paso del paquete. Sin lugar (lo ganó alguien), el del
   // lugar: el pago siempre lo tiene.
-  const visto: Visto =
-    paso === 'llena' ? 'llena' : paso === 'solo' ? (p ? 'solo' : 'solo-paquete') : paso !== 'paquete' && pv && !p ? 'paquete' : paso === 'pago' && !lugar ? 'lugar' : paso;
-  const punto = visto === 'paquete' || visto === 'lugar' || visto === 'pago' ? puntitos(PASOS, visto) : null;
   // Lo que ya tiene (de su ficha), para decir cuándo vence lo que se le vende solo; se lee desde que la clase se llena.
-  const conLaFicha = visto === 'llena' || visto === 'solo' || visto === 'solo-paquete';
+  // Sin ella leída no se le vende solo el paquete (`ofreceSoloElPaquete`): la boleta y el «Listo» mentirían sobre el vencimiento.
+  const conLaFicha = paso === 'llena' || paso === 'solo';
   const suFicha = useLectura(conLaFicha ? `vyr-ficha|${alumna.id}` : null, () => fichaAlumnaAction(alumna.id));
   const tiene = suFicha?.tipo === 'lista' ? suFicha.datos : null;
+  const visto: Visto =
+    paso === 'llena' || (paso === 'solo' && !tiene)
+      ? 'llena'
+      : paso === 'solo'
+        ? p
+          ? 'solo'
+          : 'solo-paquete'
+        : paso !== 'paquete' && pv && !p
+          ? 'paquete'
+          : paso === 'pago' && !lugar
+            ? 'lugar'
+            : paso;
+  const punto = visto === 'paquete' || visto === 'lugar' || visto === 'pago' ? puntitos(PASOS, visto) : null;
   const completo = `${alumna.name} ${alumna.lastName}`.trim();
   const numero = clase.lugares.find((l) => l.reformer.id === lugar)?.reformer.number ?? null;
   const caja = useFocoAlTitulo(visto);
@@ -113,6 +124,7 @@ export function VenderYReservar({ alumna, clase: inicial, reformerId, volver, ve
 
   // «Venderle solo el paquete»: «¿Cómo paga …?» con el que ya eligió. Con solo cortesía, empieza en cortesía, como `alPago`.
   const alSolo = () => {
+    if (!tiene) return;
     if (pv && !pv.puede.vender) setEstado(pagoAlEmpezar(pv.puede));
     ir('solo');
   };
@@ -158,7 +170,7 @@ export function VenderYReservar({ alumna, clase: inicial, reformerId, volver, ve
   };
   // Vende solo el paquete, una vez (la venta de la ficha, sin clase ni lugar); qué hacer con cada respuesta, `queHacerTrasSoloElPaquete`.
   const mandarSolo = async () => {
-    if (!p) return;
+    if (!p || !tiene) return;
     const v = await guardarSoloElPaquete({ classId: clase.id, studentId: alumna.id }, apertura, { p, estado }, venderPaqueteAction);
     if (!v) return; // el pago no cuadra: nada salió
     const h = queHacerTrasSoloElPaquete(v, { nombre: alumna.name, paquete: p, tiene, hoy });
@@ -231,7 +243,7 @@ export function VenderYReservar({ alumna, clase: inicial, reformerId, volver, ve
             // segundo bajaba por un punto); con 23 caben. Con la letra grande, el segundo baja (`BotonesHoja`).
             principal={<Button onClick={verClases} className="lg:px-[1.4375rem]">Ver las clases de este día</Button>}
             secundario={
-              ofreceSoloElPaquete(pv?.puede) ? (
+              ofreceSoloElPaquete(pv?.puede, tiene) ? (
                 <Button variant="outline" onClick={alSolo} className="lg:px-[1.4375rem]">
                   Venderle solo el paquete
                 </Button>
@@ -267,7 +279,7 @@ export function VenderYReservar({ alumna, clase: inicial, reformerId, volver, ve
         {!pv ? <Forma renglones={3} alto={72} /> : pv.paquetes.length === 0 ? <SinPaquetes /> : <ElegirPaquete paquetes={pv.paquetes} elegido={p?.key ?? null} alElegir={(k) => (setKey(k), setError(null))} />}
       </CuerpoHojaD33>
     );
-  } else if (visto === 'solo') {
+  } else if (visto === 'solo' && tiene) {
     // «¿Cómo paga …?» con el paquete ya elegido, sin reservar: el botón como al vender desde la ficha («Ya pagó $…», sin
     // «: vender y reservar»); la boleta dice cuándo vence, como la ficha. «Regresar», a la clase llena.
     encabezado = <CambiaEncabezado icono={null} titulo={`¿Cómo paga ${alumna.name}?`} sinCerrar />;

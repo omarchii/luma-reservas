@@ -49,7 +49,9 @@ export function queHacerTras(
  * Tras el lugar ganado o la clase llena, con la clase vuelta a leer (`leida`; null si la red se cayó: se queda la de antes).
  * El lugar elegido siempre se suelta. Sin lugar libre, el tropiezo de la clase llena (aquí no se elige otra clase, M7); con
  * lugar, el paso del lugar, y si se lo ganaron, «Alguien acaba de tomar el lugar N…» (`numero`: el que se pidió). Llena y
- * con lugar otra vez: sin error, la figura al día lo dice (como A8).
+ * con lugar otra vez: sin error, la figura al día lo dice (como A8). **Llena y la clase no se pudo volver a leer:** el
+ * tropiezo de la clase llena, como Reservar (`trasFallo`, reservar.ts): con los lugares de antes regresaría a «¿En qué
+ * lugar?» sin error y con lugares viejos (revisión adversaria del dinero, 4).
  */
 export function trasLeerLaClase<C extends Pick<ClaseEquipo, 'lugares'>>(
   q: 'ganado' | 'llena',
@@ -57,28 +59,28 @@ export function trasLeerLaClase<C extends Pick<ClaseEquipo, 'lugares'>>(
   p: { clase: C; numero: number | null },
 ): { clase: C; paso: 'lugar' | 'llena'; error: string | null } {
   const clase = leida ?? p.clase;
-  if (!hayLugarLibre(clase)) return { clase, paso: 'llena', error: null };
+  if (!hayLugarLibre(clase) || (q === 'llena' && !leida)) return { clase, paso: 'llena', error: null };
   return { clase, paso: 'lugar', error: q === 'ganado' && p.numero !== null ? textoGanado(p.numero) : null };
 }
 
 /*
  * «Venderle solo el paquete» (dibujo de lo apartado de Alumnas, parte 2, tarjeta 2, aprobado el 2026-12-12): la clase se
  * llenó y se le vende el paquete sin reservar (`guardarSoloElPaquete`, alta.ts). Es la venta de la ficha: sus textos (la
- * boleta y el «Listo») son los de vender desde la ficha, con lo que ya tiene (`ConPaquete`, de su ficha). Si su ficha no se
- * pudo leer, como quien no tiene nada (`SIN_NADA`): «Sin clases» es lo que se sabe de ella.
+ * boleta y el «Listo») son los de vender desde la ficha, con lo que ya tiene (`ConPaquete`, de su ficha). **Solo con su ficha
+ * ya leída** (`ofreceSoloElPaquete`; revisión adversaria del dinero, 3): sin ella (lenta, falló o sin `alumnas.ver`) no se
+ * sabe si tiene un paquete vigente, y tratarla como sin nada haría que la boleta y el «Listo» mintieran sobre el vencimiento.
  */
-export const SIN_NADA: ConPaquete = { paquete: null, enFila: [], porEmpezar: [] };
 
 /** Abajo en la boleta de «¿Cómo paga …?» al venderle solo el paquete: cuándo vence o que espera su turno (como la ficha). */
-export const abajoSoloElPaquete = (f: ConPaquete | null, p: PaqueteParaVender, hoy: string) => abajoDeLaBoleta(f ?? SIN_NADA, p, hoy);
+export const abajoSoloElPaquete = (f: ConPaquete, p: PaqueteParaVender, hoy: string) => abajoDeLaBoleta(f, p, hoy);
 
 /** Qué hace la hoja con la respuesta de vender solo el paquete: lo mismo que «Vender y reservar», sin clase que volver a leer. */
 export type TrasSoloElPaquete = Exclude<TrasVenderYReservar, { tipo: 'leer-la-clase' }>;
 
-export function queHacerTrasSoloElPaquete(v: Vuelta<unknown>, p: { nombre: string; paquete: PaqueteParaVender; tiene: ConPaquete | null; hoy: string }): TrasSoloElPaquete {
+export function queHacerTrasSoloElPaquete(v: Vuelta<unknown>, p: { nombre: string; paquete: PaqueteParaVender; tiene: ConPaquete; hoy: string }): TrasSoloElPaquete {
   switch (v.tipo) {
     case 'bien':
-      return { tipo: 'listo', aviso: textoListoVenta(p.nombre, p.tiene ?? SIN_NADA, p.paquete, p.hoy), releer: false };
+      return { tipo: 'listo', aviso: textoListoVenta(p.nombre, p.tiene, p.paquete, p.hoy), releer: false };
     case 'ya-quedo':
       return { tipo: 'listo', aviso: YA_QUEDO, releer: true };
     case 'releer':
@@ -90,5 +92,10 @@ export function queHacerTrasSoloElPaquete(v: Vuelta<unknown>, p: { nombre: strin
   }
 }
 
-/** «Venderle solo el paquete» sale solo para quien puede vender o dar cortesía (el servidor lo vuelve a revisar al vender). */
-export const ofreceSoloElPaquete = (puede: { vender: boolean; cortesia: boolean } | null | undefined) => !!puede && (puede.vender || puede.cortesia);
+/**
+ * «Venderle solo el paquete» sale solo para quien puede vender o dar cortesía (el servidor lo vuelve a revisar al vender) y
+ * con su ficha ya leída (`tiene`, null mientras no). Si no, la clase llena ofrece solo «Ver las clases de este día», la
+ * otra opción del dibujo aprobado.
+ */
+export const ofreceSoloElPaquete = (puede: { vender: boolean; cortesia: boolean } | null | undefined, tiene: ConPaquete | null) =>
+  !!puede && !!tiene && (puede.vender || puede.cortesia);

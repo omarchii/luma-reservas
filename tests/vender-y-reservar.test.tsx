@@ -12,7 +12,7 @@ import type { ClaseEquipo, LugarEquipo } from '@/lib/equipo/dia';
 import { PRECIO_CAMBIO } from '@/lib/equipo/ventas';
 import { GENERIC_ERROR } from '@/lib/messages';
 import { esDeLaMuestra, noSePudo, textoListoRecibida, textoListoVenta, venceEl, YA_QUEDO } from '@/lib/panel/alumnas/venta';
-import { SIN_NADA, abajoSoloElPaquete, ofreceSoloElPaquete, queHacerTras, queHacerTrasSoloElPaquete, trasLeerLaClase } from '@/lib/panel/alumnas/vender-y-reservar';
+import { abajoSoloElPaquete, ofreceSoloElPaquete, queHacerTras, queHacerTrasSoloElPaquete, trasLeerLaClase } from '@/lib/panel/alumnas/vender-y-reservar';
 import type { PaqueteParaVender } from '@/lib/equipo/para-vender';
 import { CLASE_LLENA, LUGAR_GANADO, textoGanado } from '@/lib/panel/reservar';
 
@@ -104,20 +104,26 @@ describe('Vender y reservar: qué hace la hoja con cada respuesta (queHacerTras,
     expect(trasLeerLaClase('ganado', null, { clase, numero: 4 })).toEqual({ clase, paso: 'lugar', error: textoGanado(4) });
     expect(trasLeerLaClase('llena', null, { clase: llena, numero: 4 })).toEqual({ clase: llena, paso: 'llena', error: null });
   });
+  it('llena y la clase no se pudo volver a leer: el tropiezo de la clase llena, como Reservar; nunca «¿En qué lugar?» con los lugares viejos (revisión adversaria del dinero, 4)', () => {
+    // La de antes todavía enseña lugares libres: no cuenta, el servidor acaba de decir que está llena.
+    expect(trasLeerLaClase('llena', null, { clase, numero: 4 })).toEqual({ clase, paso: 'llena', error: null });
+  });
 });
 
 describe('«Venderle solo el paquete»: qué dice y qué hace la hoja (queHacerTrasSoloElPaquete)', () => {
   const ocho: PaqueteParaVender = { key: '8', name: '8 clases', classes: 8, validityDays: 30, priceCents: 145000, isTrial: false, recommended: false, yaLaTomo: false, conOtraCuenta: null };
   const hoy = '2026-12-12';
-  const para = { nombre: 'Ivonne', paquete: ocho, tiene: null, hoy };
+  // Su ficha ya leída, sin ningún paquete (sin su ficha no se le vende solo el paquete: `ofreceSoloElPaquete`).
+  const sinNada = { paquete: null, enFila: [], porEmpezar: [] };
+  const para = { nombre: 'Ivonne', paquete: ocho, tiene: sinNada, hoy };
   it('bien: el «Listo» de vender desde la ficha y cierra, sin volver a leer (la acción ya leyó)', () => {
-    expect(queHacerTrasSoloElPaquete({ tipo: 'bien', data: {} }, para)).toEqual({ tipo: 'listo', aviso: textoListoVenta('Ivonne', SIN_NADA, ocho, hoy), releer: false });
+    expect(queHacerTrasSoloElPaquete({ tipo: 'bien', data: {} }, para)).toEqual({ tipo: 'listo', aviso: textoListoVenta('Ivonne', sinNada, ocho, hoy), releer: false });
   });
   it('con un paquete que todavía usa (de su ficha), el nuevo espera su turno: lo dicen el «Listo» y la boleta', () => {
     const tiene = { paquete: { id: 'p', name: '12 clases', classes: 12, startsOn: '2026-12-01', expiresOn: '2026-12-14', vencido: false, quedan: 2, circulos: [] }, enFila: [], porEmpezar: [] };
     expect(queHacerTrasSoloElPaquete({ tipo: 'bien', data: {} }, { ...para, tiene })).toEqual({ tipo: 'listo', aviso: 'Listo. Ivonne ya tiene su siguiente paquete: 8 clases.', releer: false });
     expect(abajoSoloElPaquete(tiene, ocho, hoy)).toBe('Empieza cuando se le acabe el que tiene');
-    expect(abajoSoloElPaquete(null, ocho, hoy)).toBe(venceEl(ocho, hoy));
+    expect(abajoSoloElPaquete(sinNada, ocho, hoy)).toBe(venceEl(ocho, hoy));
   });
   it('ya había quedado: vuelve a leer, avisa sin el texto del servidor y cierra', () => {
     expect(queHacerTrasSoloElPaquete({ tipo: 'ya-quedo' }, para)).toEqual({ tipo: 'listo', aviso: YA_QUEDO, releer: true });
@@ -131,9 +137,12 @@ describe('«Venderle solo el paquete»: qué dice y qué hace la hoja (queHacerT
     expect(queHacerTrasSoloElPaquete({ tipo: 'error', mensaje: CLASE_LLENA }, para)).toEqual({ tipo: 'error', error: CLASE_LLENA }); // aquí no hay clase que volver a leer
   });
   it('solo se ofrece a quien puede vender o dar cortesía', () => {
-    expect(ofreceSoloElPaquete({ vender: true, cortesia: false })).toBe(true);
-    expect(ofreceSoloElPaquete({ vender: false, cortesia: true })).toBe(true);
-    expect(ofreceSoloElPaquete({ vender: false, cortesia: false })).toBe(false);
-    expect(ofreceSoloElPaquete(null)).toBe(false);
+    expect(ofreceSoloElPaquete({ vender: true, cortesia: false }, sinNada)).toBe(true);
+    expect(ofreceSoloElPaquete({ vender: false, cortesia: true }, sinNada)).toBe(true);
+    expect(ofreceSoloElPaquete({ vender: false, cortesia: false }, sinNada)).toBe(false);
+    expect(ofreceSoloElPaquete(null, sinNada)).toBe(false);
+  });
+  it('solo con su ficha ya leída: lenta, que falló o sin «Ver las alumnas», no (la clase llena ofrece solo «Ver las clases de este día»; revisión adversaria del dinero, 3)', () => {
+    expect(ofreceSoloElPaquete({ vender: true, cortesia: true }, null)).toBe(false);
   });
 });
