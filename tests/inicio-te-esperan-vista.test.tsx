@@ -155,7 +155,7 @@ describe('«Te esperan»', () => {
     expect(vista([]).startsWith('<div data-te-esperan=""><section')).toBe(true);
   });
   it('sin ninguna tarjeta, el foco va al título de «Te esperan»; si se fue entera, al de «Hacer algo»; si no, al contenido', () => {
-    const busca = (hay: Record<string, string>) => ({ querySelector: (s: string) => hay[s] ?? null });
+    const busca = (hay: Record<string, string>) => ({ querySelector: (s: string) => hay[s] ?? null }) as unknown as Pick<ParentNode, 'querySelector'>;
     expect(sinTarjetas(busca({ h2: 'te-esperan' }), busca({ '#ini-hacer-algo': 'hacer-algo', '#contenido': 'main' }))).toBe('te-esperan');
     expect(sinTarjetas(busca({}), busca({ '#ini-hacer-algo': 'hacer-algo', '#contenido': 'main' }))).toBe('hacer-algo');
     expect(sinTarjetas(busca({}), busca({ '#contenido': 'main' }))).toBe('main');

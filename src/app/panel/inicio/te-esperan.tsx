@@ -84,7 +84,7 @@ export function ListaTeEsperan({ datos, ahora, permisos, publicar }: PropsVista<
       const boton = [...z.querySelectorAll<HTMLElement>(`${una(clave)} :is(button, a)`)].find((b) => b.checkVisibility());
       if (boton) return boton.focus({ preventScroll: true });
     }
-    sinTarjetas<HTMLElement>(z, document)?.focus({ preventScroll: true });
+    sinTarjetas(z, document)?.focus({ preventScroll: true });
   }, [quitadas]);
 
   const hay = tarjetas.length > 0;
@@ -96,6 +96,10 @@ export function ListaTeEsperan({ datos, ahora, permisos, publicar }: PropsVista<
   // del puesto la esconde.
   const delPuesto = sinClasesNiAlumnas(new Set(permisos));
   const pinta = hay || !delPuesto;
+  // IMPORTANTE: la raíz (`<div ref={zona}>`) y `HojaDeTarjeta` quedan SIEMPRE en el mismo lugar del árbol; solo el `Marco` va
+  // dentro de `pinta`. Si se escribiera `if (!pinta) return <div …>{hoja}</div>`, el HTML sería igual, pero la hoja cambiaría
+  // de lugar, React la volvería a montar y, al contestar la última pausa desde la hoja, desaparecería de golpe y el foco
+  // caería en el `body`. La prueba de Vitest solo mira el HTML: este comentario es la guardia del lugar.
   return (
     <div ref={zona} data-te-esperan="">
       {pinta && (
@@ -130,14 +134,14 @@ export function ListaTeEsperan({ datos, ahora, permisos, publicar }: PropsVista<
 }
 
 /** Lo que tiene lo que se usa aquí de `Element` y `Document`: así la prueba lo arma sin navegador. */
-type Busca = { querySelector: (s: string) => unknown };
+type Busca = Pick<ParentNode, 'querySelector'>;
 /**
  * Adónde va el foco cuando ya no queda ninguna tarjeta: al título de «Te esperan». En el Inicio de un puesto sin clases ni
  * alumnas «Te esperan» se va entero; entonces al título de «Hacer algo», la pieza de arriba, y si tampoco está, al contenido
  * (`main#contenido`, que recibe el foco). Nunca se queda en la nada (el `body`).
  */
-export function sinTarjetas<T>(zona: Busca, doc: Busca): T | null {
-  return (zona.querySelector('h2') ?? doc.querySelector('#ini-hacer-algo') ?? doc.querySelector('#contenido') ?? null) as T | null;
+export function sinTarjetas(zona: Busca, doc: Busca): HTMLElement | null {
+  return zona.querySelector<HTMLElement>('h2') ?? doc.querySelector<HTMLElement>('#ini-hacer-algo') ?? doc.querySelector<HTMLElement>('#contenido');
 }
 
 /** `avisoQuieto`: el aviso ya estaba al cargar la página, no llega (solo cuenta al montarse el aviso). */

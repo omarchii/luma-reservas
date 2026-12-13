@@ -22,7 +22,9 @@ test.describe('Sofi, de un puesto sin clases ni alumnas', () => {
     await expect(main.getByText('Nada te espera')).toHaveCount(0);
     // Su caja sigue montada (con la hoja, en su portal), vacía y sin ocupar lugar.
     await expect(main.locator('[data-te-esperan]')).toBeEmpty();
-    await expect(main.locator('[data-te-esperan]')).toBeHidden();
+    // `toBeHidden` también da por oculta una caja vacía de tamaño cero: aquí se mira la regla que de verdad la esconde
+    // (`has-[>[data-te-esperan]:empty]:hidden`, dia.tsx), la de su contenedor, con `display: none` calculado.
+    await expect(main.locator('[data-te-esperan]').locator('xpath=..')).toHaveCSS('display', 'none');
     await expect(main.getByText('Tu panel enseña lo que tu cuenta deja ver')).toBeVisible();
     await expect(main.getByText('Si te falta algo para tu trabajo, pídeselo a Gerencia.')).toBeVisible();
     // «Hay N cambios por publicar», con el mismo número que la publicación; sin botón.
