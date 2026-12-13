@@ -83,6 +83,21 @@ describe('acciones de Alumnas', () => {
     expect(await A.darDeAltaAction(input)).toEqual(r);
   });
 
+  it('el alta y la llegada con paquete piden `vio` (plan de Ajustes, C4): sin él, o con uno raro, no pasan', async () => {
+    await entra(await makeMember(db, { role: 'recepcion' }));
+    const datos = { name: 'Rosa', lastName: 'Vega', phone: '9981114455', email: 'rosa@correo.mx' };
+    const paquete = { ventaId: crypto.randomUUID(), typeKey: '12', pago: efectivo(210000) };
+    const vioBueno = await vioDe(db, '12');
+    for (const vio of [undefined, { clases: 0, vigenciaDias: 30 }, { clases: 12 }, { clases: 12, vigenciaDias: 0 }, null]) {
+      const p = vio === undefined ? paquete : { ...paquete, vio };
+      expect(await A.darDeAltaAction({ altaId: crypto.randomUUID(), datos, paquete: p }), `alta ${JSON.stringify(vio)}`).toEqual(BAD);
+      expect(await A.recibirAlumnaAction({ classId: crypto.randomUUID(), alumna: { tipo: 'existe', studentId: ana }, paquete: p, llegada: true }), `llegada ${JSON.stringify(vio)}`).toEqual(BAD);
+    }
+    // Con `vio` el alta vende; la llegada pasa el esquema (falla después, porque la clase no existe, no por la forma).
+    expect(await A.darDeAltaAction({ altaId: crypto.randomUUID(), datos, paquete: { ...paquete, vio: vioBueno } })).toMatchObject({ ok: true });
+    expect(await A.recibirAlumnaAction({ classId: crypto.randomUUID(), alumna: { tipo: 'existe', studentId: ana }, paquete: { ...paquete, ventaId: crypto.randomUUID(), vio: vioBueno }, llegada: true })).not.toEqual(BAD);
+  });
+
   it('llegó sin reserva: el celular mal escrito de una alumna nueva llega a su campo (C12)', async () => {
     await entra(await makeMember(db, { role: 'recepcion' }));
     const nueva = { tipo: 'nueva', datos: { name: 'Lucía', lastName: 'Gómez', phone: '12', email: 'lucia@correo.mx' } };
