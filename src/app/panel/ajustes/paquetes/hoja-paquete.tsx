@@ -1,6 +1,6 @@
 'use client';
 
-import { CalendarDays, CircleX, FileText, Info, Ticket, Users } from 'lucide-react';
+import { Calendar, CircleX, FileText, Info, Ticket, Users } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
@@ -47,7 +47,7 @@ type Fallo = { texto: string; campo: keyof FormaPaquete | null };
 type Ocupado = 'guardando' | 'volviendo' | 'quitando' | null;
 
 /**
- * Un campo (c-cp, libre-c.css:111-116): la etiqueta 13/500 arriba, 6 de espacio; el campo de 52, radio 16 (el `Input` de
+ * Un campo (c-cp, libre-c.css:111-116): la etiqueta 13/500 arriba (renglón de 1.4, el del dibujo: 18), 6 de espacio; el campo de 52, radio 16 (el `Input` de
  * la 3d). Con su error (bloque 13, parte 6): la línea tierra del `Input` (`aria-invalid`) y, si es Nombre o Renglón, la frase
  * debajo, a 6, dentro del c-cp (`FieldMessage`, `msg13` en p13-faltantes.js:80); los de la fila de tres la llevan bajo la fila. Apagado (la muestra y el Ilimitado, parte 4): el
  * `Input` apagado, con su valor a la vista.
@@ -55,7 +55,7 @@ type Ocupado = 'guardando' | 'volviendo' | 'quitando' | null;
 function Campo(p: { id: string; etiqueta: string; valor: string; onCambia: (v: string) => void; ejemplo: string; idError?: string | false; mensaje?: string | null; disabled?: boolean; numerico?: boolean; angosto?: boolean }) {
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
-      <label htmlFor={p.id} className={cn('text-[0.8125rem] font-medium', p.angosto && 'whitespace-nowrap')}>
+      <label htmlFor={p.id} className={cn('text-[0.8125rem] leading-[1.4] font-medium', p.angosto && 'whitespace-nowrap')}>
         {p.etiqueta}
       </label>
       <Input
@@ -278,8 +278,10 @@ export function HojaPaquete({
   if (paso === 'forma') {
     cuerpo = (
       <>
-        {/* b3-fo y b3-f2 (p3-linea.css:174): 10 entre campos; Nombre y Renglón lado a lado en la ventana (`:183`; p13-faltantes.css:20). */}
-        <div className="@container/forma flex flex-col gap-2.5">
+        {/* b3-fo y b3-f2 (p3-linea.css:174): 10 entre campos; Nombre y Renglón lado a lado en la ventana (`:183`; p13-faltantes.css:20).
+            En celular, del renglón bajo el título (o del título) al primer campo, los 12 de b3-ph (p3-linea.css:180): la `Sheet`
+            deja 16 (12 abajo del encabezado y 4 arriba de lo que se desplaza), así que se suben 4. */}
+        <div className="@container/forma flex flex-col gap-2.5 max-ventana:-mt-1">
           <div className="flex flex-col gap-2.5 ventana:grid ventana:grid-cols-2 ventana:items-start">
             <Campo id="paq-nombre" etiqueta="Nombre" valor={forma.nombre} onCambia={(v) => cambia('nombre', v)} ejemplo="Promoción de enero" idError={errorDe('nombre')} mensaje={mensajeDe('nombre')} />
             <Campo id="paq-apoyo" etiqueta="Renglón de apoyo (opcional)" valor={forma.subtitulo} onCambia={(v) => cambia('subtitulo', v)} ejemplo="Solo este mes" idError={errorDe('subtitulo')} mensaje={mensajeDe('subtitulo')} />
@@ -333,7 +335,7 @@ export function HojaPaquete({
         {n > 0 ? (
           <NumerosGrandes>
             <NumeroGrande valor={n} etiqueta={n === 1 ? 'alumna lo tiene' : 'alumnas lo tienen'} icono={<Users />} />
-            <NumeroGrande valor={vigenciaTexto(base.vigenciaDias)} etiqueta="para usarlo" icono={<CalendarDays />} />
+            <NumeroGrande valor={vigenciaTexto(base.vigenciaDias)} etiqueta="para usarlo" icono={<Calendar />} />
           </NumerosGrandes>
         ) : null}
       </>

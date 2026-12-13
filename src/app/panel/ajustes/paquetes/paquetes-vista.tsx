@@ -199,7 +199,9 @@ function Tabla({ lista, puede, onAbrir, className }: { lista: PaqueteAjuste[]; p
               <td className={CELDA}>{clasesTexto(p.clases)}</td>
               <td className={CELDA}>{vigenciaTexto(p.vigenciaDias)}</td>
               <td className={CELDA}>{costoPorClase(p)}</td>
-              <td className={CELDA}>
+              {/* Sin el lápiz (Recepción), el precio es la última: `td:last-child{width:44px;padding-right:0}` (p3-linea.css:157),
+                  angosta y pegada a la orilla; lo que sobra se reparte entre las otras. */}
+              <td className={cn(CELDA, !puede && 'w-11 pr-0')}>
                 <strong className="font-heading text-xl font-normal">{formatMXN(p.precioCents)}</strong>
               </td>
               {puede ? (
