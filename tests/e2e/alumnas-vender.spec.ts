@@ -173,12 +173,18 @@ test.describe('vender desde la ficha · Gerencia', () => {
     await page.getByRole('button', { name: 'Vender paquete' }).click();
     await expect(hoja.getByText(/^Le quedan 12 clases, hasta el /)).toBeVisible();
     await alPago(hoja, '12 clases', a.name);
-    // Con otra forma de pago, el servidor ve otra venta con el mismo id (`VENTA_REPETIDA`): la hoja dice que ya quedó y se cierra.
+    // Con otra forma de pago, el servidor ve otra venta con el mismo id (`VENTA_REPETIDA`): no vende otra ni cambia la forma. La
+    // hoja se queda y dice con cuál quedó (caso 15 del dinero, opción A, aprobada el 2026-12-12), con la ✕ y sin botón.
     await forma(hoja, 'Tarjeta').click();
     await hoja.getByRole('button', { name: 'Ya pagó $2,100' }).click();
-    await expect(page.getByText('Esta venta ya había quedado guardada.')).toBeVisible();
-    await expect(hoja).toBeHidden();
+    await expect(hoja.getByRole('heading', { name: 'Quedó guardada en efectivo' })).toBeVisible();
+    await expect(hoja.getByText('El cambio a tarjeta no se guardó. Si pagó así, avísale a Gerencia.')).toBeVisible();
+    await expect(hoja.getByText('$2,100')).toBeVisible();
+    await expect(hoja.locator('button', { hasText: /\S/ })).toHaveCount(0); // sin botón con texto: solo la ✕
+    await expect(hoja.getByRole('button', { name: 'Cerrar' })).toBeVisible();
     await expect(page.getByText('No pudimos guardar esta venta. Vuelve a abrir «Vender paquete».')).toHaveCount(0);
+    await hoja.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(hoja).toBeHidden();
     expect(ventas).toHaveLength(3);
     expect(new Set(ventas).size).toBe(1); // un solo ventaId: una sola venta (`unaSolaVez`; tests/equipo-ventas.test.ts)
     await page.unroute('**/*');

@@ -67,6 +67,22 @@ test('reservar por una alumna', async ({ page }, info) => {
         await expect(hoja(page).getByRole('heading', { name: 'A Nadia no le quedan clases para este día' })).toBeVisible();
       },
     ],
+    // Caso de dinero 11 (opción A, aprobada el 2026-12-12): con un paquete que ese día no le sirve, sin la venta y con el motivo.
+    ...(['Teresa', 'Alma'] as const).map(
+      (n) =>
+        [
+          `reservar-no-sirve-${n === 'Teresa' ? 'pausa' : 'empieza'}`,
+          libre,
+          async () => {
+            await lugar(n);
+            await hoja(page).getByRole('button', { name: /^Reservar en el lugar \d+$/ }).click();
+            await expect(hoja(page).getByRole('heading', { name: `A ${n} no le quedan clases para este día` })).toBeVisible();
+            await expect(hoja(page).getByText(n === 'Teresa' ? 'Su paquete está en pausa; ella puede quitarla desde su app.' : /^Su paquete empieza el /)).toBeVisible();
+            await expect(hoja(page).getByRole('button', { name: 'Venderle un paquete' })).toHaveCount(0);
+            await expect(hoja(page).getByRole('button', { name: 'Elegir a otra alumna' })).toBeVisible();
+          },
+        ] as const,
+    ),
   ] as const) {
     for (const ancho of anchosDe(info)) {
       await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
