@@ -127,6 +127,14 @@ describe('la ficha', () => {
     const v = await fichaAlumna(db, await makeEquipo(db, 'recepcion'), ana, NOW);
     expect(v.clases.pasadas.find((c) => c.bookingId === perdida)).toMatchObject({ paqueteVencido: false, puedeDevolver: true });
   });
+  it('su último día ya cuenta como vencido para devolver (caso 3 del dinero, 2026-12-12), aunque la ficha lo enseñe vigente', async () => {
+    const ultimo = at('2026-12-23', '10:00'); // vence el 23
+    const r = await fichaAlumna(db, await makeEquipo(db, 'recepcion'), ana, ultimo);
+    expect(r.paquete).toMatchObject({ vencido: false, expiresOn: '2026-12-23' });
+    expect(r.clases.pasadas.find((c) => c.bookingId === perdida)).toMatchObject({ paqueteVencido: true, puedeDevolver: false });
+    const g = await fichaAlumna(db, await makeEquipo(db, 'duena'), ana, ultimo);
+    expect(g.clases.pasadas.find((c) => c.bookingId === perdida)).toMatchObject({ paqueteVencido: true, puedeDevolver: true });
+  });
   it('más de 20 pasadas: «Sus clases» corta en PASADAS_MAX (las más recientes) y el círculo de la perdida vieja sigue ahí', async () => {
     await db.insert(packageType).values({ key: 'treinta', name: '30 clases', priceCents: 400000, classes: 30, validityDays: 60, sortOrder: 5 });
     const cata = await makeStudent(db, 'Cata');

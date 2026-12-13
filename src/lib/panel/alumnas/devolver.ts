@@ -1,4 +1,5 @@
 import type { ClaseFicha, Ficha } from '@/lib/equipo/ficha';
+import { vencidoAlDevolver } from '@/lib/booking/vencido';
 import type { DiasVencido, MotivoDevolver } from '@/lib/equipo/saldo';
 
 /*
@@ -56,7 +57,8 @@ export function queDevolver(ficha: Ficha, bookingId: string): QueDevolver {
   // Del Ilimitado, antes que el aviso del vencido (el orden de `devolverClase`): ni Gerencia la devuelve.
   if (clase?.delIlimitado) return { tipo: 'no' };
   const delPaquete = circulo !== null && ficha.paquete !== null;
-  const vencido = clase ? clase.paqueteVencido : (ficha.paquete?.vencido ?? false);
+  // Desde su último día ya cuenta como vencido (`vencidoAlDevolver`; caso 3 del dinero, 2026-12-12): con su permiso y días.
+  const vencido = clase ? clase.paqueteVencido : ficha.paquete ? ficha.paquete.vencido || vencidoAlDevolver(ficha.paquete.expiresOn, ficha.hoy) : false;
   const vence = delPaquete ? ficha.paquete!.expiresOn : null;
   if (vencido && !ficha.puede.devolverVencido) return { tipo: 'vencido_sin_permiso', clase, vence };
   // Lo que cuenta `puedeDevolver` (el permiso, perdida, sin devolver, no del Ilimitado y, vencido, su permiso) ya se miró

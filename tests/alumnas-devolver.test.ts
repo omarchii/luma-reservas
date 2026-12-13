@@ -71,6 +71,16 @@ describe('queDevolver', () => {
     });
     expect(queDevolver(f, 'b-1')).toMatchObject({ tipo: 'pregunta', vencido: true, numeros: null, vence: '2026-12-05' });
   });
+  it('el último día del paquete ya cuenta como vencido (caso 3 del dinero, 2026-12-12): con días y sin números', () => {
+    // Sin boleto (el círculo perdido): lo dice la fecha de su paquete y el día de la ficha.
+    const ultimo = ficha({ paquete: { ...ficha().paquete!, expiresOn: '2026-12-09' }, clases: { proximas: [], pasadas: [] } });
+    expect(queDevolver(ultimo, 'b-1')).toEqual({ tipo: 'pregunta', clase: null, vencido: true, numeros: null, vence: '2026-12-09' });
+    // Sin el permiso del vencido: el aviso de Recepción.
+    expect(queDevolver({ ...ultimo, puede: { ...PUEDE, devolverVencido: false } }, 'b-1')).toEqual({ tipo: 'vencido_sin_permiso', clase: null, vence: '2026-12-09' });
+    // La víspera, vigente.
+    const vispera = ficha({ paquete: { ...ficha().paquete!, expiresOn: '2026-12-10' }, clases: { proximas: [], pasadas: [] } });
+    expect(queDevolver(vispera, 'b-1')).toMatchObject({ tipo: 'pregunta', vencido: false, numeros: { hoy: 8, despues: 9 } });
+  });
   it('vencido de otro paquete: pregunta con días, sin números ni fecha', () => {
     const f = ficha({ clases: { proximas: [], pasadas: [clase({ bookingId: 'b-9', paqueteVencido: true })] } });
     expect(queDevolver(f, 'b-9')).toMatchObject({ tipo: 'pregunta', vencido: true, numeros: null, vence: null });

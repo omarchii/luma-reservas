@@ -10,6 +10,7 @@ import { cancelKind, enFila, movidaDespues } from '@/lib/booking/decide';
 import { diasAbiertos } from '@/lib/booking/dias-abiertos';
 import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
 import { addDays, studioDate, studioTime } from '@/lib/booking/time';
+import { vencidoAlDevolver } from '@/lib/booking/vencido';
 import { UserFacingError } from '@/lib/errors';
 import type { PhotoStorage } from '@/lib/photos/storage';
 import { isStudentId } from '@/lib/validation';
@@ -45,7 +46,10 @@ export type ClaseFicha = {
   coachVista: CoachView;
   status: 'reservada' | 'tomada' | 'falta' | 'cancelada_tarde';
   devuelta: boolean;
-  /** Su paquete ya venció (`expiresOn` antes de hoy): devolverla pide además «Devolver con el paquete vencido». */
+  /**
+   * Para devolverla, su paquete ya venció (`vencidoAlDevolver`: desde su último día, caso 3 del dinero, 2026-12-12): pide
+   * además «Devolver con el paquete vencido» y días. No es lo que la ficha enseña como vencido (`paquete.vencido`).
+   */
   paqueteVencido: boolean;
   /**
    * Se reservó con un Ilimitado (su paquete no cuenta clases, `classes` null): ni Gerencia la devuelve (`ILIMITADO`,
@@ -179,8 +183,9 @@ export async function fichaAlumna(db: DbOrTx, e: Equipo, studentId: string, now:
   // `puedeDevolverla` y `ClaseFicha.delIlimitado`: así no se separan. `booking.package_id` es NOT NULL y `pkgs` trae todos
   // sus paquetes: siempre está en el mapa.
   const esDelIlimitado = (r: Fila) => clasesDe.get(r.b.packageId) == null;
-  // Vencido = su `expiresOn` antes de hoy (día de Cancún), la misma regla con la que `devolverClase` pide el permiso del vencido.
-  const paqueteVencido = (r: Fila) => (venceDe.get(r.b.packageId) ?? hoy) < hoy;
+  // Vencido para devolver = desde su último día (día de Cancún), la misma regla con la que `devolverClase` pide el permiso
+  // del vencido (`vencidoAlDevolver`; caso 3 del dinero, 2026-12-12).
+  const paqueteVencido = (r: Fila) => vencidoAlDevolver(venceDe.get(r.b.packageId) ?? '9999-12-31', hoy);
   const puedeDevolverla = (r: Fila) =>
     has('clases.devolver') &&
     perdida(r.b.status) &&

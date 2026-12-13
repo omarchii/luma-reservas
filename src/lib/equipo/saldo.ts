@@ -8,6 +8,7 @@ import { enFila } from '@/lib/booking/decide';
 import { acomodarFila } from '@/lib/booking/fila';
 import { SIN_USAR_VENCIDO } from '@/lib/booking/notas';
 import { addDays, dayMonth, isRealDate, studioDate, unAnoDespues } from '@/lib/booking/time';
+import { vencidoAlDevolver } from '@/lib/booking/vencido';
 import { UserFacingError } from '@/lib/errors';
 import { isStudentId, isUuid } from '@/lib/validation';
 import { SIN_PERMISO, puede, type Equipo } from './acceso';
@@ -78,7 +79,8 @@ export async function devolverClase(db: Db, e: Equipo, input: { studentId: strin
   if (!isStudentId(input.studentId)) throw new UserFacingError(NO_ALUMNA);
   if (!isUuid(input.bookingId)) throw new UserFacingError(NO_CLASE);
   return inBookingTx(db, async (tx) => {
-    const r = await devolverEnTx(tx, e, input, now);
+    // Desde la ficha, el último día del paquete ya cuenta como vencido (`vencidoAlDevolver`, caso 3 del dinero, 2026-12-12).
+    const r = await devolverEnTx(tx, e, input, now, { ultimoDiaVencido: true });
     const dias = r.vencido ? ` y ${input.dias} días` : '';
     await logAudit(tx, {
       actorId: e.id, action: 'alumna.devolver', entity: 'alumna', entityId: input.studentId,
@@ -94,12 +96,15 @@ export async function devolverClase(db: Db, e: Equipo, input: { studentId: strin
  * «Le regresó…»; `cancelarTardeYRegresar`, la suya). Pide «Devolver una clase» y, con el paquete vencido, «Devolver con el
  * paquete vencido». Toma los candados de `devolverClase` en su orden (la clase de la reserva y luego la alumna); si quien
  * llama ya los tiene, volver a pedirlos no cambia nada. `vencido`: se le dieron días (para el texto de la bitácora).
+ * `ultimoDiaVencido` (solo «Devolver una clase» de la ficha): su último día ya cuenta como vencido (`vencidoAlDevolver`).
+ * «Cancelar tarde y regresar» de Clases no lo pasa: su hoja no pide días.
  */
 export async function devolverEnTx(
   tx: Tx,
   e: Equipo,
   input: { studentId: string; bookingId: string; motivo: MotivoDevolver; dias?: DiasVencido },
   now: Date,
+  o: { ultimoDiaVencido?: boolean } = {},
 ): Promise<{ adjustmentId: string; puedeDeshacer: boolean; quedan: number; vence: string; vencido: boolean }> {
   const actor = puede(e, 'clases.devolver');
   if (!isUuid(input.bookingId)) throw new UserFacingError(NO_CLASE);
@@ -119,7 +124,7 @@ export async function devolverEnTx(
   if (ya) throw new UserFacingError('Esa clase ya se le devolvió.');
   const [pkg] = await tx.select().from(studentPackage).where(eq(studentPackage.id, b.packageId));
   if (pkg.classes === null) throw new UserFacingError(ILIMITADO);
-  const vencido = pkg.expiresOn < today;
+  const vencido = o.ultimoDiaVencido ? vencidoAlDevolver(pkg.expiresOn, today) : pkg.expiresOn < today;
   let expiresAfter = pkg.expiresOn;
   let vencidasQuitadas = 0;
   if (vencido) {

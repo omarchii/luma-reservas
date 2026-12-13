@@ -122,6 +122,24 @@ describe('devolverle una clase', () => {
     // La 5 (vence a lo más su vigencia y sus pausas) no vale cuando el equipo le da días a propósito.
     expect((await invariantesReservas(db, ana, LUEGO)).filter((x) => !x.startsWith('5:'))).toEqual([]);
   });
+  it('el último día del paquete ya cuenta como vencido (caso 3 del dinero, 2026-12-12): antes, la devuelta moría a medianoche', async () => {
+    const ULTIMO = at('2026-12-23', '10:00'); // vence el 23
+    const recepcion = await makeEquipo(db, 'recepcion');
+    await expect(devolverClase(db, recepcion, { studentId: ana, bookingId: perdida, motivo: 'se_enfermo' }, ULTIMO)).rejects.toThrow(
+      'Su paquete ya venció. Pídele a Gerencia que se la devuelva.',
+    );
+    const gerencia = await makeEquipo(db, 'duena');
+    await expect(devolverClase(db, gerencia, { studentId: ana, bookingId: perdida, motivo: 'se_enfermo' }, ULTIMO)).rejects.toMatchObject({ field: 'dias' });
+    expect(await db.select().from(packageAdjustment)).toHaveLength(0);
+    const r = await devolverClase(db, gerencia, { studentId: ana, bookingId: perdida, motivo: 'se_enfermo', dias: 7 }, ULTIMO);
+    expect(r).toMatchObject({ vence: '2026-12-30', quedan: 1 });
+    expect((await db.select().from(packageAdjustment))[0]).toMatchObject({ classesDelta: 1, vencidasQuitadas: 11, expiresBefore: '2026-12-23', expiresAfter: '2026-12-30' });
+  });
+  it('la víspera de su último día sigue vigente: sin días ni el permiso del vencido', async () => {
+    const VISPERA = at('2026-12-22', '10:00');
+    const r = await devolverClase(db, await makeEquipo(db, 'recepcion'), { studentId: ana, bookingId: perdida, motivo: 'se_enfermo' }, VISPERA);
+    expect(r).toMatchObject({ vence: '2026-12-23', quedan: 12 });
+  });
   it('con el paquete vigente no se dan días', async () => {
     const gerencia = await makeEquipo(db, 'duena');
     await expect(devolverClase(db, gerencia, { studentId: ana, bookingId: perdida, motivo: 'otro', dias: 7 }, NOW)).rejects.toThrow('Su paquete sigue vigente: no hace falta darle días.');

@@ -94,6 +94,12 @@ describe('cancelar tarde y regresar la clase', () => {
     expect(await invariantesReservas(db, ana, TARDE)).toEqual([]);
   });
 
+  it('el último día del paquete, «Cancelar tarde y regresar» sigue como antes: su hoja no pide días (caso 3 del dinero solo es la ficha)', async () => {
+    await db.update(studentPackage).set({ expiresOn: '2026-11-25' }).where(eq(studentPackage.id, pkg));
+    const r = await cancelarTardeYRegresar(db, await makeEquipo(db, 'recepcion'), { studentId: ana, bookingId: reserva, motivo: 'se_enfermo' }, TARDE);
+    expect(r).toEqual({ kind: 'tarde', quedan: 12, vence: '2026-11-25' });
+  });
+
   it('el aviso a la alumna dice que la clase regresó a su paquete, no que se usó', async () => {
     await cancelarTardeYRegresar(db, await makeEquipo(db, 'recepcion'), { studentId: ana, bookingId: reserva, motivo: 'error_nuestro' }, TARDE);
     const a = await avisos(ana, 'reserva_cancelada');
