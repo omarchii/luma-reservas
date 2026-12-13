@@ -346,7 +346,7 @@ export function PasosLlegada({ clase: inicial, cerrar, alTerminar, paraVender }:
       </CuerpoHojaD33>
     );
   } else if (visto === 'datos') {
-    encabezado = <CambiaEncabezado icono={null} titulo="¿Quién es?" alta={escritorio !== true} />;
+    encabezado = <CambiaEncabezado icono={null} titulo="¿Quién es?" alta={escritorio !== true} sinSalida={false} />;
     cuerpo = (
       <CuerpoHojaD33
         apoyo={yaEs || Object.keys(errores).length > 0 ? [] : [<Pie key="salud" icono={<Heart />}>{PIE_SALUD}</Pie>]}
@@ -403,7 +403,7 @@ export function PasosLlegada({ clase: inicial, cerrar, alTerminar, paraVender }:
       </CuerpoHojaD33>
     );
   } else if (visto === 'paquete') {
-    encabezado = <CambiaEncabezado icono={null} titulo="¿Con qué entra?" />;
+    encabezado = <CambiaEncabezado icono={null} titulo="¿Con qué entra?" sinSalida={false} />;
     cuerpo = (
       <CuerpoHojaD33
         error={error}
@@ -453,7 +453,7 @@ export function PasosLlegada({ clase: inicial, cerrar, alTerminar, paraVender }:
   } else if (visto === 'lugar') {
     // Su paquete solo si se le vende (con clases no compra nada: I4); sin detalle, `FilaQuien` pinta solo su nombre.
     const detalle = [quien?.tipo === 'nueva' ? 'Alumna nueva' : quien?.sinClases ? 'Sin clases' : '', cobra && p ? p.name.toLowerCase() : ''].filter(Boolean).join(' · ');
-    encabezado = <CambiaEncabezado icono={null} titulo={cobra ? '¿En qué lugar?' : TITULO} />;
+    encabezado = <CambiaEncabezado icono={null} titulo={cobra ? '¿En qué lugar?' : TITULO} sinSalida={false} />;
     cuerpo = (
       <CuerpoHojaD33
         apoyo={usa ? [<Pie key="usa" icono={<Ticket />}>{usa}</Pie>] : []}
@@ -502,7 +502,7 @@ export function PasosLlegada({ clase: inicial, cerrar, alTerminar, paraVender }:
   } else {
     // visto === 'pago' (con paquete y lectura: si no, se ve el paso del paquete). `PasoPago` es el de la tarea 4: con
     // `guardando`, las formas, los montos y la cortesía van apagados y «Regresar» no sale.
-    encabezado = <CambiaEncabezado icono={null} titulo={`¿Cómo paga ${nombre}?`} />;
+    encabezado = <CambiaEncabezado icono={null} titulo={`¿Cómo paga ${nombre}?`} centrado sinSalida={false} />;
     cuerpo = (
       <PasoPago
         paquete={p!}

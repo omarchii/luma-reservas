@@ -118,7 +118,8 @@ export function CancelarReserva({ clase, reserva, alumna, volver, cerrar }: Prop
 
   return (
     <div ref={zona}>
-      <CambiaEncabezado icono={<CircleX />} titulo={`¿Cancelar la reserva de ${pila}?`} bajoTitulo={bajoTituloCancelar(caso, c.startsAt, ahora)} bajoTituloSoloPc />
+      {/* Sin ✕: trae su «No, dejarla» (D-67; decidido por el usuario el 2026-12-13), aunque la hoja de la alumna la lleve. */}
+      <CambiaEncabezado icono={<CircleX />} titulo={`¿Cancelar la reserva de ${pila}?`} bajoTitulo={bajoTituloCancelar(caso, c.startsAt, ahora)} bajoTituloSoloPc sinSalida={false} />
       <CuerpoCancelar
         caso={caso}
         pila={pila}
