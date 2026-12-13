@@ -133,11 +133,13 @@ export function HojaCancelarClase({ hoja, open, onOpenChange }: PropsDeHoja<'can
               {guardando ? 'Cancelando…' : 'Sí, cancelar la clase'}
             </Button>
           }
+          // Mientras guarda no hay botón de salida (ELECCIONES-P10, D-66; como cancelar-reserva.tsx).
           secundario={
-            // Mientras guarda, apagado: ya no la deja como está.
-            <Button variant="outline" onClick={cerrar} disabled={guardando}>
-              No, dejarla
-            </Button>
+            guardando ? undefined : (
+              <Button variant="outline" onClick={cerrar}>
+                No, dejarla
+              </Button>
+            )
           }
         />
       }
