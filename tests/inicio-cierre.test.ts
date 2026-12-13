@@ -43,6 +43,8 @@ describe('lo que está cerrado hoy (2B, la regla)', () => {
     const todas = diaConCierre('turnos2', ahora);
     expect(desdeLaQueQuedo(todas)).toBe('19:00');
     expect(desdeLaQueQuedo(diaConCierre('dos', ahora)), 'grupo I: después de la última en pie, no de la primera').toBe('19:00');
+    // Una en pie después de la última cerrada: sin hora (y Clases, igual: `cerradoDesde`).
+    expect(desdeLaQueQuedo(diaConCierre('dos', ahora).filter((c) => c.time < '19:00'))).toBeNull();
     expect(desdeLaQueQuedo(diaConCierre('desde', ahora))).toBe('09:00');
     expect(desdeLaQueQuedo(diaConCierre('dia', ahora))).toBeNull();
     expect(desdeLaQueQuedo(diaConCierre('canceladas', ahora))).toBeNull();

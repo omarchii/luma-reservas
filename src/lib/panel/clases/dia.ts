@@ -158,14 +158,19 @@ export function quienCerro(clases: readonly ConCancelada[], parte: 'dia' | 'mana
  * se canceló con el cierre, para «Hoy quedó cerrado desde las 9:00 AM» (p1-linea.js:347-350). `null` si no hay ninguna en pie
  * antes: todo el día está cerrado. Las clases, en orden. Con más de una en pie (la mañana y la tarde cerradas, cada una con la
  * suya empezada), desde la primera que ya no va después de la **última** en pie: lo mismo que el Inicio (grupo I del 2B, y que
- * Clases diga lo mismo: decisión del usuario del 2026-12-12).
+ * Clases diga lo mismo: decisión del usuario del 2026-12-12). Sin ninguna cerrada después de la última en pie, `null`, como el
+ * Inicio (`desdeLaQueQuedo`).
  */
 export function cerradoDesde(clases: readonly Pick<ClaseEquipo, 'time' | 'status' | 'cancelada'>[]): string | null {
   const i = clases.findIndex(esDeCierre);
   if (i <= 0 || !clases.slice(0, i).some((c) => c.status === 'programada')) return null;
-  let ultima = clases.length - 1;
-  while (clases[ultima].status !== 'programada') ultima--;
-  return clases.slice(ultima + 1).find(esDeCierre)?.time ?? clases[i].time;
+  return clases.slice(ultimaEnPie(clases) + 1).find(esDeCierre)?.time ?? null;
+}
+
+/** El lugar de la última clase en pie del día (-1 si no hay). Las clases, en orden. La usa también el Inicio (cierre.ts). */
+export function ultimaEnPie(clases: readonly Pick<ClaseEquipo, 'status'>[]): number {
+  for (let i = clases.length - 1; i >= 0; i--) if (clases[i].status === 'programada') return i;
+  return -1;
 }
 
 /** La que sigue (`sigueH`, libre-d.js:137): la primera clase de hoy que no ha empezado ni se canceló. */

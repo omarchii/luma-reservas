@@ -1,6 +1,6 @@
 import { turnoDe, type Turno } from '@/lib/booking/turno';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
-import { cierreVigente } from '@/lib/panel/clases/dia';
+import { cierreVigente, ultimaEnPie } from '@/lib/panel/clases/dia';
 
 /**
  * Lo que está cerrado hoy, como lo dice el Inicio (ELECCIONES-P9, 2B, «La regla, para programar», reglas 1 a 8): el día entero
@@ -19,20 +19,14 @@ const esDeCierre = (c: Pick<ClaseEquipo, 'cancelada'>) => c.cancelada !== null &
 /**
  * El día cerrado con una clase en pie (la que ya había empezado y se quedó): la hora de la primera que ya no va **después de
  * la última en pie** (regla 7: 9:00 AM si quedó la de las 8:00 AM; 7:00 PM si quedó la de las 6:00 PM, con la mañana cerrada
- * antes o cerrada con la de las 8:00 en pie: grupo I, aprobado el 2026-12-12, versión `1797124780-78a9`). `null` si no quedó
- * ninguna en pie antes de una cerrada. Las clases, en orden.
+ * antes o cerrada con la de las 8:00 en pie: grupo I, aprobado el 2026-12-12, versión `1797124780-78a9`). `null` si no hay
+ * ninguna en pie, o ninguna cerrada después de la última en pie. Las clases, en orden.
  * Clases dice todavía «Hoy está cerrado.» cuando antes de la primera en pie hay una cerrada (`cerradoDesde`): el 2B pide esto
  * solo para el Inicio (ELECCIONES-P9, «Lo que elegí fuera de lo pedido», 1).
  */
 export function desdeLaQueQuedo(clases: readonly Pick<ClaseEquipo, 'time' | 'status' | 'cancelada'>[]): string | null {
   const ultima = ultimaEnPie(clases);
   return ultima < 0 ? null : (clases.slice(ultima + 1).find(esDeCierre)?.time ?? null);
-}
-
-/** El lugar de la última clase en pie del día (-1 si no hay). Las clases, en orden. */
-export function ultimaEnPie(clases: readonly Pick<ClaseEquipo, 'status'>[]): number {
-  for (let i = clases.length - 1; i >= 0; i--) if (clases[i].status === 'programada') return i;
-  return -1;
 }
 
 /**
