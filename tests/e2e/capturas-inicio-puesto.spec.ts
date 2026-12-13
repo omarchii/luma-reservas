@@ -13,9 +13,9 @@ test.setTimeout(240_000);
 
 const ALTO = { 390: 844, 600: 960, 768: 1024, 1023: 768, 1024: 768, 1280: 800, 1440: 900 } as const;
 type Ancho = keyof typeof ALTO;
-/** El teléfono, 390 y la tableta (con `orillas`, también sus dos orillas, 600 y 1023); la computadora, 1024 con el menú abierto, 1280 y 1440. */
-const anchosDe = (info: TestInfo, orillas = false): Ancho[] =>
-  info.project.name === 'telefono' ? (orillas ? [390, 600, 768, 1023] : [390, 768]) : info.project.name === 'computadora' ? [1024, 1280, 1440] : [];
+/** El teléfono, 390 y la tableta con sus dos orillas (600, 768 y 1023); la computadora, 1024 con el menú abierto, 1280 y 1440. */
+const anchosDe = (info: TestInfo): Ancho[] =>
+  info.project.name === 'telefono' ? [390, 600, 768, 1023] : info.project.name === 'computadora' ? [1024, 1280, 1440] : [];
 
 /** La página entera, con la ventana tan alta como ella (lo que entra suave bajo la ventana saldría sin pintar). */
 async function foto(page: Page, ancho: Ancho, nombre: string) {
@@ -38,7 +38,7 @@ for (const [nombre, sesion] of [
       }
       await page.context().addCookies([{ name: MENU_COOKIE, value: 'abierto', url: baseURL! }]);
       await page.addInitScript((clave) => sessionStorage.setItem(clave, '1'), CLAVE_CAMPANA); // la campanita, quieta
-      for (const ancho of anchosDe(info, nombre !== 'perfil')) {
+      for (const ancho of anchosDe(info)) {
         await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
         await visit(page, '/panel');
         await inicioListo(page);

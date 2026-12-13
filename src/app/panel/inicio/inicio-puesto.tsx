@@ -23,8 +23,12 @@ const COLUMNAS_DOS = {
   angosto: 'lg:@max-[43rem]:grid-cols-2',
   'muy-angosto': 'lg:@max-[51.75rem]:grid-cols-2',
 };
-/** Cada renglón mide su lugar (`RenglonDato` quita el ícono si no cabe) y, en dos tarjetas, es la suya, al centro por alto. */
-const FILA = '@container min-w-0 [&+&]:border-t';
+/**
+ * Cada renglón mide su lugar (`RenglonDato` quita el ícono si no cabe) y, en dos tarjetas, es la suya, al centro por alto.
+ * En tableta no mide el suyo: a 600 cada tarjeta deja 230 por dentro y el ícono se iría, pero el dibujo lo trae en todos
+ * los anchos (`.pn .p13-tp>.d-tj{display:flex;align-items:center}`, p13-faltantes.css:61; ninguna regla quita `.d-ci`).
+ */
+const FILA = '@container min-[600px]:max-lg:[container-type:normal] min-w-0 [&+&]:border-t';
 const FILA_DOS = {
   tab: 'min-[600px]:max-lg:flex min-[600px]:max-lg:items-center min-[600px]:max-lg:rounded-card min-[600px]:max-lg:bg-surface min-[600px]:max-lg:px-5 min-[600px]:max-lg:py-2 min-[600px]:max-lg:shadow-card min-[600px]:max-lg:border-t-0!',
   siempre: 'lg:flex lg:items-center lg:rounded-card lg:bg-surface lg:px-6 lg:py-2.5 lg:shadow-card lg:border-t-0!',
@@ -65,7 +69,8 @@ export function VistaRenglonesDePuesto({ cambios: n, dosEnPc }: { cambios: numbe
   // Los renglones del kit (`.b3-r`, p3-linea.css:44-49): el círculo de 40 con su ícono de 20 y trazo 1.8.
   const filas = [
     ...(n > 0 ? [<RenglonDato key="cambios" icono={<Globe strokeWidth={1.8} />} titulo={cambiosPorPublicar(n)} apoyo={LOS_PUBLICA} />] : []),
-    <RenglonDato key="panel" icono={<Lock strokeWidth={1.8} />} titulo={TU_PANEL} apoyo={PIDESELO} />,
+    // Su título en renglones parejos, en todos los anchos (decisión del usuario, 2026-12-13, ELECCIONES-P13, A5).
+    <RenglonDato key="panel" icono={<Lock strokeWidth={1.8} />} titulo={<span className="block text-balance">{TU_PANEL}</span>} apoyo={PIDESELO} />,
   ];
   // Sin cambios por publicar, «Tu panel enseña…» va solo y sin título propio (5.3).
   if (n === 0) return <ListaDePuesto filas={filas} dosEnPc={dosEnPc} />;
@@ -89,6 +94,9 @@ export function HuesoDelSaludo() {
 /**
  * «Hacer algo» mientras carga: el título (88 × 12 en un renglón de 28; en computadora, 96 × 16 en uno de 24, dentro de la
  * tarjeta) y un círculo de 64 con un hueso de 44 × 12 debajo por atajo, con el mismo reparto que los de verdad (`.p13-hc`).
+ * En computadora, la misma rejilla que `LISTA_PUESTO` (hacer-algo.tsx): 16 y 12 y, si la tarjeta mide menos de 284 por
+ * dentro (1024 con el menú abierto), 4 entre sí (`@container (max-width:283px){.pn.pc .p13-haz{gap:12px 4px}}`,
+ * p13-faltantes.css:56-57), para que al cargar no brinque de renglón.
  */
 export function HuesosDeHacerAlgo({ atajos }: { atajos: number }) {
   return (
@@ -96,13 +104,15 @@ export function HuesosDeHacerAlgo({ atajos }: { atajos: number }) {
       <div className="flex h-7 items-center min-[600px]:max-lg:justify-center lg:h-6">
         <Hueso alto={12} ancho="5.5rem" className="lg:h-4! lg:w-24!" />
       </div>
-      <div className="flex justify-around gap-2 min-[600px]:max-lg:justify-center min-[600px]:max-lg:gap-0 lg:flex-wrap lg:justify-start lg:gap-4">
-        {Array.from({ length: atajos }, (_, i) => (
-          <span key={i} className="flex min-w-[5.25rem] flex-col items-center gap-3 pb-1 min-[600px]:max-lg:w-[6.5rem] min-[600px]:max-lg:min-w-0">
-            <Hueso alto={64} ancho="4rem" className="rounded-full" />
-            <Hueso alto={12} ancho="2.75rem" />
-          </span>
-        ))}
+      <div className="@container">
+        <div className="flex justify-around gap-2 min-[600px]:max-lg:justify-center min-[600px]:max-lg:gap-0 lg:flex-wrap lg:justify-start lg:gap-x-4 lg:gap-y-3 lg:@max-[284px]:gap-x-1">
+          {Array.from({ length: atajos }, (_, i) => (
+            <span key={i} className="flex min-w-[5.25rem] flex-col items-center gap-3 pb-1 min-[600px]:max-lg:w-[6.5rem] min-[600px]:max-lg:min-w-0">
+              <Hueso alto={64} ancho="4rem" className="rounded-full" />
+              <Hueso alto={12} ancho="2.75rem" />
+            </span>
+          ))}
+        </div>
       </div>
     </div>
   );
