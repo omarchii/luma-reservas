@@ -135,7 +135,7 @@ export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
         title="Escribe tu código."
         leadAncho
         leadClassName={error ? 'hidden' : undefined}
-        lead={sentAgain ? 'Te mandamos otro. Búscalo también en Spam.' : <CorreoMandado email={email} />}
+        lead={sentAgain ? 'Te mandamos otro. Búscalo en Spam.' : <CorreoMandado email={email} />}
       />
       <div className="flex flex-col gap-3">
         <div className={BLOQUE_CODIGO}>

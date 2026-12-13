@@ -106,7 +106,7 @@ test.describe('Entrar', () => {
       await hojaDeCelular(page, hoja);
     }
     await hoja.getByRole('button', { name: 'Enviarme otro código' }).click({ timeout: 35_000 });
-    const otro = hoja.getByText('Te mandamos otro. Búscalo también en Spam.');
+    const otro = hoja.getByText('Te mandamos otro. Búscalo en Spam.');
     await expect(otro).toBeVisible();
     await expect(renglon).toHaveCount(0);
     if (!esComputadora(page)) await enUnRenglonAloAncho(hoja, otro);
