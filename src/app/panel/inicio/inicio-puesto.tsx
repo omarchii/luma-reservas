@@ -27,8 +27,9 @@ const COLUMNAS_DOS = {
  * Cada renglón mide su lugar (`RenglonDato` quita el ícono si no cabe) y, en dos tarjetas, es la suya, al centro por alto.
  * En tableta no mide el suyo: a 600 cada tarjeta deja 230 por dentro y el ícono se iría, pero el dibujo lo trae en todos
  * los anchos (`.pn .p13-tp>.d-tj{display:flex;align-items:center}`, p13-faltantes.css:61; ninguna regla quita `.d-ci`).
+ * Con letra «Más grande» sí mide el suyo, como el kit en todo el panel: a 600 y 768 el ícono se va antes que partir el título en cinco renglones.
  */
-const FILA = '@container min-[600px]:max-lg:[container-type:normal] min-w-0 [&+&]:border-t';
+const FILA = '@container min-[600px]:max-lg:[container-type:normal] min-[600px]:max-lg:[[data-letra=mas-grande]_&]:[container-type:inline-size] min-w-0 [&+&]:border-t';
 const FILA_DOS = {
   tab: 'min-[600px]:max-lg:flex min-[600px]:max-lg:items-center min-[600px]:max-lg:rounded-card min-[600px]:max-lg:bg-surface min-[600px]:max-lg:px-5 min-[600px]:max-lg:py-2 min-[600px]:max-lg:shadow-card min-[600px]:max-lg:border-t-0!',
   siempre: 'lg:flex lg:items-center lg:rounded-card lg:bg-surface lg:px-6 lg:py-2.5 lg:shadow-card lg:border-t-0!',
