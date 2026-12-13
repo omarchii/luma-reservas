@@ -54,11 +54,12 @@ const REGLAS: { clave: ClaveCirculo; nombre: string; sale: (c: Caso) => boolean;
   { clave: 'lista', nombre: 'Pasar lista', sale: (c) => c.permisos.has('lista.pasar') && c.destinos.clases && c.sigue !== null, href: (c) => hrefDeClase(c.sigue!) },
   // Quien ve todas las clases no tiene «Mis clases»: ahí la semana es la del estudio.
   { clave: 'semana', nombre: 'Mi semana', sale: (c) => c.permisos.has('clases.ver_propias') && !c.permisos.has('clases.ver_todas') && c.destinos.clases, href: () => HREF_SEMANA },
-  { clave: 'perfil', nombre: 'Mi perfil', sale: (c) => c.permisos.has('perfil.proponer') && c.conFicha, href: () => '/panel/mi-perfil' },
   // Solo en el Inicio de un puesto sin clases ni alumnas (dibujo `iniciop`): así el de Gerencia, Recepción y Coach no cambia.
   { clave: 'galeria', nombre: 'Galería', sale: ({ permisos: p }) => sinClasesNiAlumnas(p) && p.has('galeria.editar'), href: () => '/panel/galeria' },
   { clave: 'equipo', nombre: 'Equipo', sale: ({ permisos: p }) => sinClasesNiAlumnas(p) && p.has('equipo.editar'), href: () => '/panel/equipo' },
   { clave: 'estudio', nombre: 'Estudio', sale: ({ permisos: p }) => sinClasesNiAlumnas(p) && p.has('estudio.ver'), href: () => '/panel/estudio' }, // solo `estudio.ver`: la página lo pide (2026-12-13)
+  // El último: en el Inicio de un puesto va después de los suyos (bloque 13, parte 13); en los demás, igual que antes.
+  { clave: 'perfil', nombre: 'Mi perfil', sale: (c) => c.permisos.has('perfil.proponer') && c.conFicha, href: () => '/panel/mi-perfil' },
 ];
 
 export const circulosDe = (c: Caso): Circulo[] => REGLAS.filter((r) => r.sale(c)).map((r) => ({ clave: r.clave, nombre: r.nombre, href: r.href(c) }));

@@ -370,3 +370,5 @@ export const REDES = 'tests/e2e/.auth/redes.json';
 export const BLANCO = 'tests/e2e/.auth/blanco.json';
 export const INICIO_PUESTO_DATOS =
   (!process.env.CAPTURAS || !!process.env.CAPTURAS_INICIO_PUESTO) && !process.env.CAPTURAS_PERMISOS && !process.env.CAPTURAS_AJUSTES;
+/** Lola, de «Redes» con su ficha y «perfil.proponer» («Mi perfil» de verdad): solo con CAPTURAS_INICIO_PUESTO=1. */
+export const PERFIL_PUESTO = 'tests/e2e/.auth/perfil-puesto.json';

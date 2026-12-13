@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils';
 import { atajosDelPuesto } from './circulos';
 import { ErrorDelDia } from './error-del-dia';
 import { FormaSeccion } from './formas';
-import { InicioEnBlanco, RenglonesDePuesto } from './inicio-puesto';
+import { HuesosDeHacerAlgo, InicioEnBlanco, RenglonesDePuesto } from './inicio-puesto';
 import { piezasDe } from './piezas';
 import { SaludoDelDia } from './saludo';
 import { SeccionCelebrar, SeccionClases, SeccionHacerAlgo, SeccionNumeros, SeccionSeguimiento, SeccionSemana, SeccionTeEsperan, SeccionUltimo, type PropsSeccion } from './secciones';
@@ -47,7 +47,8 @@ export async function Dia({ yo, now }: { yo: SaludoBase; now: Date }) {
       <ArmazonDelPuesto
         atajos={atajos}
         saludo={<SaludoDelDia saludo={saludo} leido={now.getTime()} />}
-        hacerAlgo={<SeccionHacerAlgo {...p} />}
+        // Los atajos se pintan con la misma ficha con que se contaron (una sola lectura).
+        hacerAlgo={<SeccionHacerAlgo {...p} conFicha={conFicha} />}
         teEsperan={<SeccionTeEsperan {...p} />}
         renglones={<RenglonesDePuesto permisos={permisos} dosEnPc={dosEnPcDe(atajos)} />}
       />
@@ -83,13 +84,19 @@ export async function Dia({ yo, now }: { yo: SaludoBase; now: Date }) {
  * el orden de los otros Inicios (ELECCIONES-P9): «Hacer algo», «Te esperan» (solo con tarjetas) y «Tu página». En computadora,
  * las dos columnas de `.d-2c` (libre-d.css:59, 24 entre ellas): a la izquierda «Hacer algo» en su tarjeta, con «Te esperan»
  * debajo; a la derecha, de 372, «Tu página». Solo si caben por el ancho del contenido, como en el de siempre: con cuatro
- * atajos o más hace falta más (49.5rem), y a 1024 con el menú abierto «Tu página» baja (parte 13). Sin atajos no hay columnas:
+ * atajos o más hace falta más (51.75rem), y a 1024 con el menú abierto «Tu página» baja (parte 13). Sin atajos no hay columnas:
  * «Te esperan» y «Tu página» a todo lo ancho (parte 11). La misma forma la usan su cargando y el muestrario.
  */
 export function ArmazonDelPuesto({ atajos, saludo, hacerAlgo, teEsperan, renglones }: { atajos: number; saludo: React.ReactNode; hacerAlgo: React.ReactNode; teEsperan: React.ReactNode; renglones: React.ReactNode }) {
   // Sin tarjetas, «Te esperan» deja su caja vacía (la hoja sigue montada, en su portal): no ocupa lugar.
   const te = (
-    <Pieza i={2} className={cn(SIN_AIRE, 'has-[>[data-te-esperan]:empty]:hidden')}>
+    // Mientras lee, sin forma: casi siempre no trae nada y la página brincaría. «Esta parte no cargó.», en computadora, con 8
+    // arriba y nada abajo (`.pn.pc .p13-lp`, p13-faltantes.css:67), y no los de `.p9-lp` del Inicio de siempre.
+    <Pieza
+      i={2}
+      espera={null}
+      className={cn(SIN_AIRE, 'has-[>[data-te-esperan]:empty]:hidden lg:[&_div:has(>[role=alert])]:-mt-2.5 lg:[&_div:has(>[role=alert])]:mb-0')}
+    >
       {teEsperan}
     </Pieza>
   );
@@ -110,7 +117,7 @@ export function ArmazonDelPuesto({ atajos, saludo, hacerAlgo, teEsperan, renglon
         ) : (
           <div className={atajos > 3 ? DOS_COLUMNAS_MUCHOS : DOS_COLUMNAS}>
             <div className="flex min-w-0 flex-col gap-3 lg:gap-6">
-              <Pieza i={1} className={SIN_AIRE}>
+              <Pieza i={1} className={SIN_AIRE} espera={<HuesosDeHacerAlgo atajos={atajos} />}>
                 {hacerAlgo}
               </Pieza>
               {te}
@@ -123,9 +130,12 @@ export function ArmazonDelPuesto({ atajos, saludo, hacerAlgo, teEsperan, renglon
   );
 }
 
-/** Las dos columnas, por el ancho del contenido (el mismo que `Dia`; con cuatro atajos, 49.5rem). Escritas enteras: Tailwind las lee así. */
+/**
+ * Las dos columnas, por el ancho del contenido (el mismo que `Dia`). Con cuatro atajos, 51.75rem: por debajo, los cuatro (4 × 84
+ * y 3 × 16) no caben en la tarjeta de la izquierda y «Mi perfil» bajaría sola. Escritas enteras: Tailwind las lee así.
+ */
 const DOS_COLUMNAS = 'flex flex-col gap-3 lg:gap-6 lg:@min-[43rem]:grid lg:@min-[43rem]:grid-cols-[minmax(0,1fr)_23.25rem] lg:@min-[43rem]:items-start';
-const DOS_COLUMNAS_MUCHOS = 'flex flex-col gap-3 lg:gap-6 lg:@min-[49.5rem]:grid lg:@min-[49.5rem]:grid-cols-[minmax(0,1fr)_23.25rem] lg:@min-[49.5rem]:items-start';
+const DOS_COLUMNAS_MUCHOS = 'flex flex-col gap-3 lg:gap-6 lg:@min-[51.75rem]:grid lg:@min-[51.75rem]:grid-cols-[minmax(0,1fr)_23.25rem] lg:@min-[51.75rem]:items-start';
 /** Aquí el aire entre piezas lo da la columna, no cada pieza. */
 const SIN_AIRE = 'lg:@min-[43rem]:mb-0';
 
@@ -133,10 +143,10 @@ const SIN_AIRE = 'lg:@min-[43rem]:mb-0';
 const IZQUIERDA = 'lg:@min-[43rem]:float-left lg:@min-[43rem]:clear-left lg:@min-[43rem]:w-[calc(100%-24.75rem)]';
 
 /** El lugar de una pieza: entra suave (`.rise`, `i` es su turno), trae su propia forma de cargando y, si no tiene nada que enseñar, no deja hueco. */
-function Pieza({ i, className, children }: { i: number; className?: string; children: React.ReactNode }) {
+function Pieza({ i, className, espera, children }: { i: number; className?: string; espera?: React.ReactNode; children: React.ReactNode }) {
   return (
     <div className={cn('rise min-w-0 empty:hidden lg:@min-[43rem]:mb-6', className)} style={{ '--i': i } as React.CSSProperties}>
-      <Suspense fallback={<FormaSeccion />}>{children}</Suspense>
+      <Suspense fallback={espera === undefined ? <FormaSeccion /> : espera}>{children}</Suspense>
     </div>
   );
 }

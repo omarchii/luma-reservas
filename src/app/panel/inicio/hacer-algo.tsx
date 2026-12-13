@@ -73,8 +73,7 @@ export function HacerAlgo({ circulos, hoy, dias, permisos }: { circulos: Circulo
         // La tarjeta mide el lugar de los atajos (`container-type`, p13-faltantes.css:56).
         <div className="@container">
         <ul className={LISTA_PUESTO}>
-          {/* «Mi perfil», el cuarto: después de los de su puesto (bloque 13, parte 13). */}
-          {[...circulos.filter((c) => c.clave !== 'perfil'), ...circulos.filter((c) => c.clave === 'perfil')].map(({ clave, nombre, href }) => {
+          {circulos.map(({ clave, nombre, href }) => {
             const Icono = ICONO[clave];
             const dentro = (
               <>

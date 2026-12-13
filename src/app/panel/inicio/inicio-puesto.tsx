@@ -16,13 +16,13 @@ const CAJA_DOS = {
   tab: 'min-[600px]:max-lg:gap-3 min-[600px]:max-lg:rounded-none min-[600px]:max-lg:bg-transparent min-[600px]:max-lg:p-0 min-[600px]:max-lg:shadow-none',
   siempre: 'lg:gap-6 lg:rounded-none lg:bg-transparent lg:p-0 lg:shadow-none',
   angosto: 'lg:@max-[43rem]:gap-6 lg:@max-[43rem]:rounded-none lg:@max-[43rem]:bg-transparent lg:@max-[43rem]:p-0 lg:@max-[43rem]:shadow-none',
-  'muy-angosto': 'lg:@max-[49.5rem]:gap-6 lg:@max-[49.5rem]:rounded-none lg:@max-[49.5rem]:bg-transparent lg:@max-[49.5rem]:p-0 lg:@max-[49.5rem]:shadow-none',
+  'muy-angosto': 'lg:@max-[51.75rem]:gap-6 lg:@max-[51.75rem]:rounded-none lg:@max-[51.75rem]:bg-transparent lg:@max-[51.75rem]:p-0 lg:@max-[51.75rem]:shadow-none',
 };
 const COLUMNAS_DOS = {
   tab: 'min-[600px]:max-lg:grid-cols-2',
   siempre: 'lg:grid-cols-2',
   angosto: 'lg:@max-[43rem]:grid-cols-2',
-  'muy-angosto': 'lg:@max-[49.5rem]:grid-cols-2',
+  'muy-angosto': 'lg:@max-[51.75rem]:grid-cols-2',
 };
 /** Cada renglón mide su lugar (`RenglonDato` quita el ícono si no cabe) y, en dos tarjetas, es la suya, al centro por alto. */
 const FILA = '@container min-w-0 [&+&]:border-t';
@@ -30,16 +30,16 @@ const FILA_DOS = {
   tab: 'min-[600px]:max-lg:flex min-[600px]:max-lg:items-center min-[600px]:max-lg:rounded-card min-[600px]:max-lg:bg-surface min-[600px]:max-lg:px-5 min-[600px]:max-lg:py-2 min-[600px]:max-lg:shadow-card min-[600px]:max-lg:border-t-0!',
   siempre: 'lg:flex lg:items-center lg:rounded-card lg:bg-surface lg:px-6 lg:py-2.5 lg:shadow-card lg:border-t-0!',
   angosto: 'lg:@max-[43rem]:flex lg:@max-[43rem]:items-center lg:@max-[43rem]:rounded-card lg:@max-[43rem]:bg-surface lg:@max-[43rem]:px-6 lg:@max-[43rem]:py-2.5 lg:@max-[43rem]:shadow-card lg:@max-[43rem]:border-t-0!',
-  'muy-angosto': 'lg:@max-[49.5rem]:flex lg:@max-[49.5rem]:items-center lg:@max-[49.5rem]:rounded-card lg:@max-[49.5rem]:bg-surface lg:@max-[49.5rem]:px-6 lg:@max-[49.5rem]:py-2.5 lg:@max-[49.5rem]:shadow-card lg:@max-[49.5rem]:border-t-0!',
+  'muy-angosto': 'lg:@max-[51.75rem]:flex lg:@max-[51.75rem]:items-center lg:@max-[51.75rem]:rounded-card lg:@max-[51.75rem]:bg-surface lg:@max-[51.75rem]:px-6 lg:@max-[51.75rem]:py-2.5 lg:@max-[51.75rem]:shadow-card lg:@max-[51.75rem]:border-t-0!',
 };
 /** Una sola tarjeta en tableta: al centro, con tope de 440 (`.p13-tab .p13-tp.uno`, p13-faltantes.css:63). */
 const SOLA_TAB = 'min-[600px]:max-lg:w-[min(100%,27.5rem)] min-[600px]:max-lg:justify-self-center';
 
 /** «Tu página»: una tarjeta con sus renglones o, donde toca, una tarjeta por renglón (`DosEnPc`). */
-export function ListaDePuesto({ filas, dosEnPc, className }: { filas: React.ReactNode[]; dosEnPc: DosEnPc; className?: string }) {
+export function ListaDePuesto({ filas, dosEnPc, className, oculta }: { filas: React.ReactNode[]; dosEnPc: DosEnPc; className?: string; oculta?: boolean }) {
   const dos = filas.length > 1;
   return (
-    <ul className={cn(CAJA, CAJA_DOS.tab, CAJA_DOS[dosEnPc], dos && [COLUMNAS_DOS.tab, COLUMNAS_DOS[dosEnPc]], className)}>
+    <ul aria-hidden={oculta || undefined} className={cn(CAJA, CAJA_DOS.tab, CAJA_DOS[dosEnPc], dos && [COLUMNAS_DOS.tab, COLUMNAS_DOS[dosEnPc]], className)}>
       {filas.map((f, i) => (
         <li key={i} className={cn(FILA, FILA_DOS.tab, FILA_DOS[dosEnPc], !dos && SOLA_TAB)}>
           {f}
@@ -136,5 +136,5 @@ export function HuesosDeTuPagina({ dosEnPc, enColumna }: { dosEnPc: DosEnPc; enC
       </span>
     </span>
   );
-  return <ListaDePuesto filas={[fila]} dosEnPc={dosEnPc} className="pointer-events-none" />;
+  return <ListaDePuesto filas={[fila]} dosEnPc={dosEnPc} className="pointer-events-none" oculta />;
 }

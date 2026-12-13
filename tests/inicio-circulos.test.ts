@@ -64,8 +64,8 @@ describe('un puesto sin clases ni alumnas: Galería, Equipo y Estudio (spec 5.3,
     expect(nombres(['estudio.editar'])).toEqual([]);
     expect(nombres(['textos.editar'])).toEqual([]);
   });
-  it('después de los de arriba que le toquen', () => {
-    expect(nombres(['perfil.proponer', 'galeria.editar'], { conFicha: true })).toEqual(['Mi perfil', 'Galería']);
+  it('«Mi perfil» va después de los del puesto (bloque 13, parte 13)', () => {
+    expect(nombres(['perfil.proponer', 'galeria.editar', 'equipo.editar', 'estudio.ver'], { conFicha: true })).toEqual(['Galería', 'Equipo', 'Estudio', 'Mi perfil']);
   });
   it('solo en este Inicio: Gerencia, Recepción y Coach no cambian', () => {
     expect(nombres(duena)).toEqual(['Reservar', 'Nueva alumna', 'Cancelar clase']);

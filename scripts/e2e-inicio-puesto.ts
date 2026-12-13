@@ -42,7 +42,18 @@ export async function sembrarInicioPuesto(db: Db, hash: string) {
   // Solo para sus capturas: tres cambios por publicar (la presentación de tres fichas), el estado del dibujo. Va después de
   // la publicación de arranque, así que cuentan como cambios.
   if (process.env.CAPTURAS_INICIO_PUESTO) {
-    const fichas = await db.select({ id: teamMember.id, bio: teamMember.bio }).from(teamMember).orderBy(asc(teamMember.name)).limit(3);
+    // Lola, del mismo puesto y con su ficha (escondida de la página) y «perfil.proponer»: así salen «Mi perfil» en «Hacer
+    // algo», en el menú y en la barra, de verdad (bloque 13, parte 13). Su ficha entra a la publicación de arranque.
+    const lola = await insertMember(db, { name: 'Lola', email: 'perfil@prueba.mx', role: REDES.clave }, null);
+    await db.insert(userPermission).values({ userId: lola, permissionKey: 'perfil.proponer' });
+    await db.transaction(async (tx) => {
+      await tx.insert(account).values({ id: randomUUID(), accountId: lola, providerId: 'credential', userId: lola, password: hash });
+      await tx.update(user).set({ emailVerified: true, updatedAt: new Date() }).where(eq(user.id, lola));
+    });
+    await db.insert(teamMember).values({ name: 'Lola', role: 'Redes', kind: 'instructora', sortOrder: 999, visible: false, userId: lola });
+    const { refreshStartupPublication } = await import('../src/lib/publish/startup');
+    await refreshStartupPublication(db);
+    const fichas = await db.select({ id: teamMember.id, bio: teamMember.bio }).from(teamMember).where(eq(teamMember.visible, true)).orderBy(asc(teamMember.name)).limit(3);
     for (const f of fichas) await db.update(teamMember).set({ bio: `${f.bio} Nueva.`.trim(), updatedAt: new Date() }).where(eq(teamMember.id, f.id));
   }
 }
