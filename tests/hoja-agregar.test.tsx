@@ -8,9 +8,9 @@ vi.mock('@/components/panel/hoja-d33', async (original) => {
   const d33 = await original<typeof import('@/components/panel/hoja-d33')>();
   return {
     ...d33,
-    HojaD33: ({ titulo, sinCerrar, bajoTitulo, ...cuerpo }: Parameters<typeof d33.HojaD33>[0]) => (
+    HojaD33: ({ titulo, sinSalida, bajoTitulo, ...cuerpo }: Parameters<typeof d33.HojaD33>[0]) => (
       <>
-        <h2 data-sin-cerrar={sinCerrar || undefined}>{titulo}</h2>
+        <h2 data-sin-salida={sinSalida || undefined}>{titulo}</h2>
         {bajoTitulo ? <p data-bajo="">{bajoTitulo}</p> : null}
         <d33.CuerpoHojaD33 {...cuerpo} />
       </>
@@ -108,7 +108,8 @@ describe('«Agregar una clase» (bloque 8, punto 9)', () => {
         <HojaAgregar hoja={{ tipo: 'agregar', dia: '2026-12-11' }} open onOpenChange={vi.fn()} />
       </Contexto>,
     );
-    expect(html).toContain('<h2 data-sin-cerrar="true">Agregar una clase</h2>');
+    // Sin ✕ (D-66): trae su «No…»; la pieza ya no la pinta si la hoja no la pide.
+    expect(html).toContain('<h2>Agregar una clase</h2>');
     expect(html).not.toContain('data-bajo');
   });
 

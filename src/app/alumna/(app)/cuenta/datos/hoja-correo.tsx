@@ -1,24 +1,28 @@
 'use client';
 
-import { Clock, Info, Loader2, WifiOff } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { confirmEmailChangeAction, requestEmailChangeAction } from '@/app/alumna/_acciones/correo';
 import { AButton } from '@/components/alumna/button';
 import { ASinInternet } from '@/components/alumna/button-error';
-import { ACodeInput } from '@/components/alumna/code-input';
+import { ACodeError, ACodeInput, BLOQUE_CODIGO, LIGAS_CODIGO } from '@/components/alumna/code-input';
 import { ET } from '@/components/alumna/et';
 import { AField } from '@/components/alumna/field';
 import { CorreoEntero } from '@/components/alumna/correo-entero';
+import { CorreoMandado } from '@/components/alumna/correo-mandado';
 import { ASheet, ASheetFooter, ASheetHeader } from '@/components/alumna/sheet';
 import { EN_WHATSAPP } from '@/components/alumna/se-abre';
 import { ATextLink, aTextLink } from '@/components/alumna/text-link';
 import { ALUMNA_NETWORK_ERROR, CODE_NOT_ARRIVED, EMAIL_TAKEN, authMessage } from '@/lib/alumna/auth-messages';
 import { CORREO_INCOMPLETO, correoCompleto } from '@/lib/alumna/correo-valido';
+import { cn } from '@/lib/utils';
 
 /** Cuánto espera para poder pedir otro código (como Entrar). */
 const RESEND_SECONDS = 30;
 const VENCIDO = authMessage({ code: 'OTP_EXPIRED' });
+/** Con estos, mandar el mismo código otra vez no cambia nada. */
+const RECHAZADO = new Set([authMessage({ code: 'INVALID_OTP' }), EMAIL_TAKEN]);
 /** Con estos el código ya no sirve: las casillas se apagan y toca pedir otro. */
 const MUERTO = new Set([VENCIDO, authMessage({ code: 'TOO_MANY_ATTEMPTS' })]);
 
@@ -33,7 +37,11 @@ type Props = {
   onListo: (nuevo: string) => void;
 };
 
-/** Mis datos › «Cambiar correo» (pantalla B, `.f2-ed.f2-co`): dos pasos en la misma hoja. */
+/**
+ * Mis datos › «Cambiar correo» (pantalla B, `.f2-ed.f2-co`): dos pasos en la misma hoja. En celular y tableta (`i-cor-*` de la
+ * 4c), un renglón de apoyo por paso, a todo el ancho de la hoja en celular; con un error, el error va solo; sin las notas de
+ * abajo, y el código como en Entrar. En la ventana de computadora (`h-win-cor-1280`), como el 2f.
+ */
 export function HojaCorreo({ open, actual, waTomado, onClose, onListo }: Props) {
   // El contenido se queda puesto mientras la hoja se va (Base UI la deja 500 ms): así no se vacía al bajar. `vez` sube
   // cada vez que se abre, para que empiece de cero en el primer paso.
@@ -44,7 +52,8 @@ export function HojaCorreo({ open, actual, waTomado, onClose, onListo }: Props) 
     if (open) setVez(vez + 1);
   }
   return (
-    <ASheet open={open} onClose={onClose} size="cuenta">
+    // 520 en computadora, con su ✕ («Tu correo nuevo», `h-win-*` de la 4c: la ventana normal).
+    <ASheet open={open} onClose={onClose} size="dato">
       <CuerpoCorreo key={vez} actual={actual} waTomado={waTomado} onListo={onListo} />
     </ASheet>
   );
@@ -87,7 +96,19 @@ function CuerpoCorreo({ actual, waTomado, onListo }: Pick<Props, 'actual' | 'waT
   if (paso === 'codigo') return <PasoCodigo nuevo={nuevo} actual={actual} waTomado={waTomado} onOtroCorreo={() => setPaso('correo')} onListo={onListo} />;
   return (
     <>
-      <ASheetHeader compact step={<p className={ET}>Mis datos</p>} title="Tu correo nuevo" lead="Te mandamos un código a ese correo para confirmar que es tuyo." />
+      <ASheetHeader
+        compact
+        leadAncho
+        leadClassName={error || sinRed ? 'max-lg:hidden' : undefined}
+        step={<p className={ET}>Mis datos</p>}
+        title="Tu correo nuevo"
+        lead={
+          <>
+            <span className="lg:hidden">Te mandamos un código para confirmarlo.</span>
+            <span className="max-lg:hidden">Te mandamos un código a ese correo para confirmar que es tuyo.</span>
+          </>
+        }
+      />
       {/* `.f2-edc`: 4 arriba y 8 abajo. */}
       <form id="correo-form" onSubmit={pedir} noValidate className="flex flex-col gap-3.5 pt-1 pb-2">
         <AField id="correo-nuevo" label="Tu correo nuevo" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false} placeholder="nombre@correo.com" maxLength={254} value={nuevo} onChange={(e) => setNuevo(e.target.value)} error={error ?? undefined} />
@@ -98,8 +119,8 @@ function CuerpoCorreo({ actual, waTomado, onListo }: Pick<Props, 'actual' | 'waT
         </AButton>
         {/* `.e2-err`: a todo el ancho y a la izquierda; «Mientras…» sigue al centro. */}
         {sinRed ? <ASinInternet id="correo-falla" className="w-full text-left" /> : null}
-        {/* `.f2-mi`: al centro, 8 px más abajo. */}
-        <Mientras actual={actual} className="mt-2 text-center text-sm leading-[1.45] text-(--a-txt2)" />
+        {/* `.f2-mi`: al centro, 8 px más abajo. Solo en la ventana de computadora. */}
+        <Mientras actual={actual} className="mt-2 text-center text-sm leading-[1.45] text-(--a-txt2) max-lg:hidden" />
       </ASheetFooter>
     </>
   );
@@ -113,6 +134,9 @@ function PasoCodigo({ nuevo, actual, waTomado, onOtroCorreo, onListo }: { nuevo:
   const [error, setError] = useState<Falla | null>(null);
   // Al confirmar, alguien ya tenía ese correo: junto al error va «Escríbenos».
   const [tomado, setTomado] = useState(false);
+  // El código que ya se revisó y no sirvió: el mismo no se vuelve a mandar. Con los demás errores no se supo: pegarlo otra
+  // vez sí lo manda (como en Entrar).
+  const [rejected, setRejected] = useState<string | null>(null);
   const [dead, setDead] = useState(false);
   const [shake, setShake] = useState(0);
   const [wait, setWait] = useState(RESEND_SECONDS);
@@ -132,7 +156,7 @@ function PasoCodigo({ nuevo, actual, waTomado, onOtroCorreo, onListo }: { nuevo:
     if (dead) document.getElementById('otro-codigo')?.focus();
   }, [dead]);
 
-  // Tras un código equivocado, el foco vuelve a las casillas con los números seleccionados: al escribir, el primero los
+  // Tras un código equivocado, el foco vuelve a las casillas con los números seleccionados: lo que escriba los
   // reemplaza. Va en un efecto, que corre después del render en el que `busy` vuelve a false: antes las casillas siguen
   // deshabilitadas y el foco no se queda (en un aparato lento pasaba; como en Entrar, `code-step.tsx`).
   const [refocus, setRefocus] = useState(0);
@@ -163,6 +187,7 @@ function PasoCodigo({ nuevo, actual, waTomado, onOtroCorreo, onListo }: { nuevo:
     }
     setError({ texto: result.message, icono: result.message === VENCIDO ? 'reloj' : 'info' });
     setTomado(result.message === EMAIL_TAKEN);
+    if (RECHAZADO.has(result.message)) setRejected(value);
     if (MUERTO.has(result.message)) {
       setDead(true);
       return;
@@ -195,6 +220,7 @@ function PasoCodigo({ nuevo, actual, waTomado, onOtroCorreo, onListo }: { nuevo:
       setError(null);
       setTomado(false);
       setDead(false);
+      setRejected(null);
       setCode('');
       setSentAgain(true);
       setWait(RESEND_SECONDS);
@@ -202,30 +228,36 @@ function PasoCodigo({ nuevo, actual, waTomado, onOtroCorreo, onListo }: { nuevo:
     document.getElementById('codigo')?.focus();
   }
 
-  const Icono = error?.icono === 'red' ? WifiOff : error?.icono === 'reloj' ? Clock : Info;
   return (
     <>
       <ASheetHeader
         compact
+        leadAncho
+        leadClassName={error ? 'max-lg:hidden' : undefined}
         step={<p className={ET}>Mis datos</p>}
         title="Escribe tu código."
         lead={
           <>
-            Lo mandamos a <CorreoEntero correo={nuevo} fin="." /> Se confirma solo al sexto número.
+            <span className="block lg:hidden">{sentAgain ? 'Te mandamos otro. Búscalo en Spam.' : <CorreoMandado email={nuevo} />}</span>
+            <span className="max-lg:hidden">
+              Lo mandamos a <CorreoEntero correo={nuevo} fin="." /> Se confirma solo al sexto número.
+            </span>
           </>
         }
       />
       {/* `.cod-m`: 4 px menos que el aire de la hoja, 12 bajo las casillas. */}
       <div className="flex flex-col gap-3">
-        <ACodeInput value={code} onChange={type} onComplete={check} disabled={busy || dead} dim={dead} error={!!error} shake={shake} errorId={error ? 'codigo-error' : undefined} />
+        {/* En tableta, las casillas juntas al centro, como en Entrar (A2, D-60). */}
+        <div className={BLOQUE_CODIGO}>
+          <ACodeInput value={code} onChange={type} onComplete={check} disabled={busy || dead} dim={dead} error={!!error} retry={code !== rejected} shake={shake} errorId={error ? 'codigo-error' : undefined} />
+        </div>
         {error ? (
-          // `.cod-m`: el renglón al centro y el texto equilibrado y a la izquierda si toma dos líneas.
-          <p id="codigo-error" role="alert" className="flex items-center justify-center gap-2 text-sm leading-[1.4] font-medium text-em">
-            <Icono aria-hidden className="size-4 shrink-0" strokeWidth={1.8} />
-            <span className="[text-wrap:balance]">{error.texto}</span>
-          </p>
+          <ACodeError id="codigo-error" icon={error.icono}>
+            {error.texto}
+          </ACodeError>
         ) : (
-          <p role="status" className="flex items-center justify-center gap-2 text-center text-sm text-(--a-txt2) empty:hidden">
+          // «Te mandamos un código nuevo.»: en celular y tableta ya lo dice el renglón de arriba; ahí solo lo oye el lector de pantalla.
+          <p role="status" className={cn('flex items-center justify-center gap-2 text-center text-sm text-(--a-txt2) empty:hidden', !busy && sentAgain && 'max-lg:sr-only')}>
             {busy ? (
               <>
                 <Loader2 aria-hidden className="size-4 shrink-0 motion-safe:animate-spin" strokeWidth={1.8} />
@@ -246,9 +278,9 @@ function PasoCodigo({ nuevo, actual, waTomado, onOtroCorreo, onListo }: { nuevo:
           {resendFailed ? <ASinInternet id="reenvio-falla" /> : null}
         </div>
       ) : null}
-      {/* `.entre.f2-re`: 14 px arriba, lo de la izquierda y «Escribir otro correo» a los lados. */}
-      <div className="mt-3.5 flex flex-col gap-2">
-        <div className="flex flex-wrap items-center justify-between gap-x-3">
+      {/* `.entre.f2-re`: 14 px arriba, y las dos ligas juntas al centro. */}
+      <div className={cn('mt-3.5 flex flex-col gap-2', BLOQUE_CODIGO)}>
+        <div className={LIGAS_CODIGO}>
           {/* Con un código equivocado la cuenta atrás sigue, como en el dibujo (`mal`): pedir otro llega al terminar. */}
           {dead ? null : wait > 0 ? (
             <span className="text-sm leading-[1.45] text-(--a-txt2)">{`Reenviar en 0:${String(wait).padStart(2, '0')}`}</span>
@@ -271,8 +303,9 @@ function PasoCodigo({ nuevo, actual, waTomado, onOtroCorreo, onListo }: { nuevo:
         </div>
         {!dead && resendFailed ? <ASinInternet id="reenvio-falla" /> : null}
       </div>
-      {/* `.f2-no`: línea fina arriba, 16 px de margen, 14 de relleno y 6 entre renglones, al centro. */}
-      <div className="mt-4 flex flex-col gap-1.5 border-t border-(--a-hair) pt-3.5 text-center text-sm leading-[1.45] text-(--a-txt2)">
+      {/* `.f2-no`: línea fina arriba, 16 px de margen, 14 de relleno y 6 entre renglones, al centro. Solo en la ventana de
+          computadora: en celular y tableta se quitaron (`i-cor-*`). */}
+      <div className="mt-4 flex flex-col gap-1.5 border-t border-(--a-hair) pt-3.5 text-center text-sm leading-[1.45] text-(--a-txt2) max-lg:hidden">
         <Mientras actual={actual} />
         <p>{CODE_NOT_ARRIVED}</p>
       </div>

@@ -299,6 +299,81 @@ export function filaFechas(pkgs: PackageView[], today: string, bookedDates: Reco
 }
 
 /**
+ * Al dar un paquete: el de la fila al que va a esperar, o null si empieza ya. Es el último en el orden de la regla 1
+ * (el que vence más tarde; si empatan, el más nuevo, revisión del 2026-12-05) entre los vigentes que tienen clases (o son
+ * Ilimitado) y los que ya esperan en fila (aunque hayan reservado todas sus clases).
+ */
+export function ultimoDeLaFila(pkgs: PackageView[], today: string): PackageView | null {
+  const candidatos = pkgs.filter((p) => p.expiresOn >= today && (p.classes === null || p.balance > 0 || enFila(p, today)));
+  const orden = ordenRegla1(pkgs);
+  candidatos.sort((a, b) => orden(b, a));
+  return candidatos[0] ?? null;
+}
+
+/** Lo que, de un paquete que se le vendería, decide dónde entra y si le sirve (`grantPackageTx`). */
+export type PaqueteNuevo = { classes: number | null; validityDays: number; isTrial: boolean };
+
+/**
+ * ¿Venderle hoy ese paquete le deja tomar una clase de `fecha`? (Caso 2 de la revisión del dinero de Fable, decidido por el
+ * usuario el 2026-12-12: si no, la venta no se ofrece.) Simula lo que hace `grantPackageTx`: espera en fila detrás de
+ * `ultimoDeLaFila` (la muestra no: empieza hoy), con las fechas de `filaFechas` (lo que hace `acomodarFila`), y pregunta lo
+ * mismo que al reservar (`pickPackage`, con lo que ya usó ese día). Con un paquete que ese día no le sirve (el Ilimitado ya
+ * usado ese día, en pausa, uno por empezar) el nuevo espera detrás y tampoco sirve: antes, «Vender y reservar» cobraba y la
+ * reserva fallaba después de «Ya pagó» (sin venta guardada, pero la recepción creía que había cobrado). Pura: la usan el
+ * servidor (`recibirAlumna`, antes de vender; `Quedan.venta`) y la puede usar la pantalla. `bookedDates`: las fechas
+ * reservadas de los que esperan en fila (`fechasEnFila`).
+ */
+export function ventaLeSirve(
+  pkgs: PackageView[],
+  nuevo: PaqueteNuevo,
+  fecha: string,
+  hoy: string,
+  usedThatDay: Record<string, number>,
+  rules: Pick<BookingRules, 'ilimitadoPorDia'>,
+  bookedDates: Record<string, string[]> = {},
+): boolean {
+  const lider = nuevo.isTrial ? null : ultimoDeLaFila(pkgs, hoy);
+  const startsOn = lider ? addDays(lider.expiresOn, 1) : hoy;
+  const suyo: PackageView = {
+    id: '(venta)',
+    classes: nuevo.classes,
+    startsOn,
+    expiresOn: addDays(startsOn, nuevo.validityDays),
+    balance: nuevo.classes ?? 0,
+    pauses: [],
+    followsId: lider?.id ?? null,
+    validityDays: nuevo.validityDays,
+    grantedAt: Number.MAX_SAFE_INTEGER,
+  };
+  const todos = [...pkgs.map((p) => ({ ...p })), suyo];
+  if (lider) {
+    for (const f of filaFechas(todos, hoy, bookedDates)) {
+      const q = todos.find((x) => x.id === f.id)!;
+      q.startsOn = f.startsOn;
+      q.expiresOn = f.expiresOn;
+    }
+  }
+  return pickPackage(todos, fecha, usedThatDay, rules) !== null;
+}
+
+/**
+ * Por qué el paquete que ya tiene no le deja tomar una clase de `fecha` (caso 11 del dinero, dibujo aprobado el 2026-12-12:
+ * «A Lucía no le quedan clases para este día» y un renglón con el motivo). Los tres del dibujo, en el orden de
+ * `fueraDelPaquete`: un Ilimitado que cubre ese día y ya tiene su clase; uno con clases que ese día está en pausa; uno con
+ * clases que todavía no empieza (`desde`: el día que empieza el más cercano). null si no es ninguno (el dibujo no lo trae).
+ * Pura: la usa `loQueLesQueda` solo cuando la venta no le serviría (`ventaLeSirve`).
+ */
+export type PorQueNoSirve = { tipo: 'ilimitado'; porDia: number } | { tipo: 'pausa' } | { tipo: 'empieza'; desde: string };
+
+export function porQueNoSirve(pkgs: PackageView[], fecha: string, hoy: string, rules: Pick<BookingRules, 'ilimitadoPorDia'>): PorQueNoSirve | null {
+  const vigentes = pkgs.filter((p) => p.expiresOn >= hoy && (p.classes === null || p.balance > 0));
+  if (vigentes.some((p) => p.classes === null && coversDate(p, fecha))) return { tipo: 'ilimitado', porDia: rules.ilimitadoPorDia };
+  if (vigentes.some((p) => p.startsOn <= fecha && fecha <= p.expiresOn && p.pauses.some((x) => x.from <= fecha && fecha <= x.to))) return { tipo: 'pausa' };
+  const despues = vigentes.filter((p) => p.startsOn > fecha).map((p) => p.startsOn).sort();
+  return despues.length > 0 ? { tipo: 'empieza', desde: despues[0] } : null;
+}
+
+/**
  * Regla 7: toma, en orden, cada lugar que se le ofreció (`holdDates`, las fechas de esas clases en el orden en que
  * empiezan) como si fuera una reserva: le resta una clase al paquete que usaría (`pickPackage`), o le gasta el día al
  * Ilimitado. Después de cada una, la fila se acomoda con `filaFechas` (regla 1), como lo hace `acomodarFila` después de

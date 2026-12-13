@@ -15,11 +15,12 @@ export const AUTH_LIGA = '-mt-1.5 self-center';
 /**
  * Armazón de Entrar, Olvidé, Poner contraseña y Confirmar correo (D-30 (1); dibujo `login-cel` y `login-pc` de libre-d).
  * Celular: la foto llena lo que sobra arriba, «LÜMA» al centro con «Panel del equipo» en su renglón, y el formulario.
- * Computadora: el formulario a la izquierda (540) y la foto a la derecha. Sin la barra de «Hoy»: llega con el horario
- * de siempre (decisión del usuario, 2026-12-08). El formulario va primero en el código (el lector y el Tab llegan
- * antes); la foto sube en el celular con `order-first`.
+ * Computadora: el formulario a la izquierda (540) y la foto a la derecha. `enLaFoto` va sobre la foto, abajo, solo en
+ * computadora (`.c-lg-de`, libre-c.css:139: abajo y a 24 del borde): en Entrar, la barra de horarios de hoy (bloque 12;
+ * el 2026-12-08 se dejó pendiente hasta tener las clases del día en la base, y ya están).
+ * El formulario va primero en el código (el lector y el Tab llegan antes); la foto sube en el celular con `order-first`.
  */
-export function AuthLayout({ children }: { children: React.ReactNode }) {
+export function AuthLayout({ children, enLaFoto }: { children: React.ReactNode; enLaFoto?: React.ReactNode }) {
   return (
     <div className="flex min-h-dvh flex-col bg-background px-[1.375rem] pt-4 pb-7 lg:grid lg:h-dvh lg:grid-cols-[33.75rem_minmax(0,1fr)] lg:p-0">
       <main className="flex flex-col lg:min-h-0 lg:justify-center-safe lg:gap-[2.125rem] lg:overflow-y-auto lg:px-24 lg:pb-6">
@@ -43,6 +44,7 @@ export function AuthLayout({ children }: { children: React.ReactNode }) {
           decoding="async"
           className="size-full object-cover object-[50%_38%]"
         />
+        {enLaFoto && <div className="absolute inset-x-0 bottom-0 hidden p-6 lg:flex">{enLaFoto}</div>}
       </div>
     </div>
   );

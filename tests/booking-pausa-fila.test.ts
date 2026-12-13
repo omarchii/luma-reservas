@@ -100,7 +100,7 @@ describe('la pausa mueve la fila (tarea 29)', () => {
     const { grupos } = await loadMovimientos(db, sofia, EL20);
     const deA = grupos.find((g) => g.id === c.a)!;
     const deB = grupos.find((g) => g.id === c.b)!;
-    const ver = (f: { titulo: string; detalle: string; delta: number | null; regreso: boolean }) => [f.titulo, f.detalle, f.delta, f.regreso];
+    const ver = (f: { titulo: string; detalle: string | null; delta: number | null; regreso: boolean }) => [f.titulo, f.detalle, f.delta, f.regreso];
     expect(deA.filas.filter((f) => f.icono === 'reserva').map(ver)).toEqual([
       ['Tu pausa pasó una clase a este paquete', 'Dom 27 dic, 7:00 AM con Gaby', -1, false],
     ]);

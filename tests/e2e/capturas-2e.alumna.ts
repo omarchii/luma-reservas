@@ -39,7 +39,7 @@ async function irAlDiaDe(page: Page, classId: string) {
   const porDia = page.getByRole('button', { name: 'Ver el día' }).filter({ visible: true });
   if ((await porDia.getAttribute('aria-pressed')) !== 'true') await porDia.click();
   const dias = page.getByRole('group', { name: 'Días' }).getByRole('button');
-  // Sin el «Verlo» del renglón de arriba del horario (tarea 11), que lleva a la misma clase en cualquier día.
+  // Sin el «Verlo» del aviso que flota en el horario, que lleva a la misma clase en cualquier día.
   const clase = page.getByRole('main').locator(`a[href^="/clase/${classId}"]`).filter({ visible: true, hasNotText: /^Verlo$/ });
   for (let i = 0, n = await dias.count(); i < n; i++) {
     await dias.nth(i).click();
@@ -246,19 +246,27 @@ for (const [proyecto, ancho] of ANCHOS) {
       let soltar = await detenerAcciones(page);
       await ventana.getByRole('button', { name: 'Tomar mi lugar' }).click();
       await expect(ventana.getByRole('button', { name: 'Tomando tu lugar…' })).toBeVisible();
+      // La rueda de «…ando» quieta en la foto (Red de la tanda 3, inesperada 2): no gira, ni antes de la foto.
+      expect(await ventana.locator('.animate-spin').evaluate((r) => [getComputedStyle(r).animationName, r.getAnimations().length])).toEqual(['none', 0]);
       await fotoVentana(page, 'oferta-tomando');
       await soltar('cortar');
       await expect(ventana.getByRole('alert')).toHaveText('No pudimos tomar tu lugar. Revisa tu internet e inténtalo otra vez.');
       await fotoVentana(page, 'oferta-sin-internet');
 
-      // La ✕ no suelta nada: sale la segunda y, al cerrarla, quedan los dos renglones arriba del horario.
+      // La ✕ no suelta nada: sale la segunda y, al cerrarla, sale el aviso que flota (D-63).
       await ventana.getByRole('button', { name: 'Cerrar' }).click();
       await expect(ventana.getByText('Lista de espera', { exact: true })).toBeVisible();
       await fotoVentana(page, 'oferta-aviso-segunda');
       await ventana.getByRole('button', { name: 'Cerrar' }).click();
       await expect(ventana).toHaveCount(0);
-      await expect(page.getByRole('main').getByText('Se liberó tu lugar', { exact: true })).toHaveCount(2);
-      await foto(page, 'oferta-renglones');
+      const aviso = page.locator('[data-aviso-oferta]');
+      await expect(aviso).toContainText('Te esperan 2 lugares');
+      // Se queda mientras el cursor está encima: se avisa sin mover el de verdad, para que el botón no salga «al pasar».
+      await aviso.dispatchEvent('pointerover');
+      await foto(page, 'oferta-flota-dos');
+      // Se va antes de las fotos que siguen, que son del horario.
+      await aviso.dispatchEvent('pointerout');
+      await expect(aviso).toHaveCount(0, { timeout: 15_000 });
 
       await irAlDiaDe(page, c.oferta);
       await expect(page.getByRole('link', { name: /tu lugar te espera$/ }).filter({ visible: true }).first()).toBeVisible();
@@ -383,7 +391,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       await otra.close();
 
       await ventana.getByRole('button', { name: 'No lo quiero' }).click();
-      await expect(ventana.getByRole('status').filter({ hasText: 'Ya tomaste este lugar. Si no puedes ir, cancélalo en Mis clases.' })).toBeVisible();
+      await expect(ventana.getByRole('status').filter({ hasText: 'Ya tomaste este lugar.' })).toBeVisible();
       await expect(ventana.getByRole('link', { name: 'Ver en Mis clases' })).toBeVisible();
       await fotoVentana(page, 'oferta-ya-tomado');
       await context.close();

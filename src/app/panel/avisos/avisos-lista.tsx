@@ -1,6 +1,11 @@
+'use client';
+
 import { Bell, CalendarDays, CirclePause, Globe, Lock, User, type LucideIcon } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 import { openNotificationAction } from '@/app/panel/avisos/actions';
+import { irAlAviso } from '@/app/panel/avisos/ir-al-aviso';
 import { Avatar } from '@/components/kit/avatar';
+import { pedirSalir } from '@/components/kit/guardar';
 import { RENGLONES } from '@/components/kit/renglon-dato';
 import type { AvisoFila, TipoDeAviso } from '@/lib/panel/avisos-fila';
 import { cn } from '@/lib/utils';
@@ -23,13 +28,19 @@ function Icono({ tipo }: { tipo: TipoDeAviso }) {
  * `.b3-r`: por eso no es `RenglonDato` (gap 12 y sin el 600). Al pasar el ratón se pinta como `RenglonLiga` (D-46,
  * p5-v2.css:28-29) y al apretar se hunde a .99 (p5-v2.css:278).
  */
-export function AvisosLista({ avisos, alAbrir }: { avisos: AvisoFila[]; alAbrir?: () => void }) {
+export function AvisosLista({ avisos, alAbrir, volverA }: { avisos: AvisoFila[]; alAbrir?: () => void; volverA?: () => HTMLElement | null }) {
+  const router = useRouter();
+  // La acción marca y dice a dónde; aquí se navega: si ya se está ahí, no (no se vuelve a montar la pantalla), y si
+  // es a otro lado, con «¿Salir sin guardar?» cuando hay algo escrito. `volverA`: a dónde va el foco si cancelan (en el
+  // desplegable, la campana: el aviso tocado ya no existe), como el buscador.
+  const abrir = async (id: string) =>
+    irAlAviso(await openNotificationAction(id), window.location.href, { pedirSalir: (salir) => pedirSalir(salir, volverA?.()), ir: (to) => router.push(to) });
   return (
     <ul className={RENGLONES}>
       {avisos.map((a) => (
         <li key={a.id}>
           {/* React manda la acción en el `submit`; cerrar el desplegable ahí no la detiene. */}
-          <form action={openNotificationAction.bind(null, a.id)} onSubmit={alAbrir}>
+          <form action={() => abrir(a.id)} onSubmit={alAbrir}>
             <button
               type="submit"
               className="group relative flex min-h-16 w-full items-center gap-3.5 rounded-[var(--r-m)] py-2.5 text-left text-ink outline-none focus-visible:ring-2 focus-visible:ring-em motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-ui motion-safe:active:scale-[.99]"

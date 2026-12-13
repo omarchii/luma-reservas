@@ -31,6 +31,7 @@ import { Cuando } from './cuando';
 import { AlumnaEnLaLista } from './hoja-alumna';
 import { ErrorAlCargar, Tropiezo } from './tropiezo';
 import { useReleerConRed } from './use-reloj';
+import { salvoRedireccion } from '@/lib/panel/sin-sesion';
 
 /** `alCerrar` = `cerrarClase` del contexto (B2; contrato de A5). Si algo de esta vista cierra la clase, llama esto. */
 export type VistaClaseProps = { clase: ClaseEquipo | null; error: string | null; alCerrar: () => void };
@@ -167,8 +168,9 @@ function Cabecera({ clase: c, soloSuyas }: { clase: ClaseEquipo; soloSuyas: bool
           className={cn(
             'outline-none font-heading text-[2.25rem] leading-[1.05] font-normal tracking-[-.02em] lg:text-[2rem] lg:leading-[1.05]',
             soloSuyas && 'max-lg:text-[3.125rem] max-lg:leading-[1.05]',
-            // .6 y no el .5 del dibujo: sobre arena, con .5 la letra grande no llega a 3:1.
-            cancelada && 'line-through decoration-[1.5px] opacity-60',
+            // Tachada como la tarjeta (`HoraClase`; decisión del usuario del 2026-12-12): apagada con el color y no con `opacity`,
+            // para que la raya vaya en carbón entero. .6 y no el .5 del dibujo: sobre arena, con .5 la letra grande no llega a 3:1.
+            cancelada && 'text-ink/60 line-through decoration-ink decoration-[1.5px]',
             aire,
           )}
         >
@@ -259,6 +261,7 @@ function MenuDeClase({ clase: c }: { clase: ClaseEquipo }) {
       <Sheet
         open={enCelular}
         onOpenChange={setEnCelular}
+        sinSalida // solo trae opciones que abren otras hojas: sin otra salida, lleva la ✕ (D-66)
         title={`La clase de ${laHora(c.time)}`}
         // Al elegir, el foco ya es de la hoja que se abre: esta no lo regresa a los tres puntos.
         finalFocus={() => !eligio.current}
@@ -354,7 +357,7 @@ function NotaDeClase({ clase: c, deCoach }: { clase: ClaseEquipo; deCoach: boole
   const guardar = () => {
     setError(null); // fuera de la transición: así se quita ya y el mismo error se vuelve a mecer
     empezar(async () => {
-      const r = await guardarNotaAction({ classId: c.id, text: texto.trim() }).catch(sinRed);
+      const r = await guardarNotaAction({ classId: c.id, text: texto.trim() }).catch(salvoRedireccion(sinRed));
       // Dentro de la transición: el campo se va cuando la nota nueva ya llegó, sin que se asome la de antes.
       startTransition(() => (r.ok ? cerrar() : setError(r.message)));
     });
@@ -431,7 +434,8 @@ function Lista({ clase: c, esHoy, reservar }: { clase: ClaseEquipo; esHoy: boole
     setBrinca(id);
     empezar(async () => {
       ponerMarca({ id, marca });
-      const r = await pasarListaAction({ bookingId: id, mark: marca ?? 'sin_marcar' }).catch(() => null);
+      // Con la sesión vencida, la marca se queda puesta hasta que sale Entrar (bloque 12).
+      const r = await pasarListaAction({ bookingId: id, mark: marca ?? 'sin_marcar' }).catch(salvoRedireccion(() => null));
       if (r?.ok) return;
       toast.error((r ?? sinRed()).message);
       if (!r) releer(); // sin respuesta: pudo guardarse (y quizá no hay red: `releer` pregunta antes)

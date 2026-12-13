@@ -5,6 +5,7 @@ import { cache } from 'react';
 import { db } from '@/db';
 import { auth } from '@/lib/auth';
 import { loadMember, type Member } from '@/lib/member';
+import { PANEL_PATH_HEADER, entrarCon } from '@/lib/panel/volver';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { VIEW_AS_COOKIE, readViewAs, resolvePanelViewAs, type PanelSession } from '@/lib/view-as';
 
@@ -38,15 +39,23 @@ export const getCurrentMember = cache(async (): Promise<Member | null> => {
   return s ? (s.viewed ?? s.real) : null;
 });
 
+/**
+ * Sin sesión, a Entrar con `volver` a la página donde estaba (la ruta la pone el proxy; también al tocar una acción), y con la
+ * marca de que se cerró: aquí sí había sesión (la página trajo la cookie, o la acción salió de una página del panel ya abierta).
+ */
+export async function aEntrarSinSesion(): Promise<never> {
+  redirect(entrarCon((await headers()).get(PANEL_PATH_HEADER), { cerrada: true }));
+}
+
 export async function requireMember(): Promise<Member> {
   const m = await getCurrentMember();
-  if (!m) redirect('/entrar');
+  if (!m) return aEntrarSinSesion();
   return m;
 }
 
 export async function requirePanelSession() {
   const s = await getPanelSession();
-  if (!s) redirect('/entrar');
+  if (!s) return aEntrarSinSesion();
   return s;
 }
 

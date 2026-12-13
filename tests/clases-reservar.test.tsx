@@ -29,6 +29,10 @@ describe('reservar por una alumna desde Clases', () => {
     expect(props()).toMatchObject({ open: true, onOpenChange: cerrar, dia: '2026-12-09', clase, permisos });
   });
 
+  it('desde Clases, el ícono sale en todos los pasos: no le pide `sinIcono` (solo el Inicio; el usuario, 2026-12-13)', () => {
+    expect(props().sinIcono).toBeUndefined();
+  });
+
   it('al cerrar, el foco va al botón que haya ahora en la clase; si ya se tocó otra cosa, se queda ahí', () => {
     const alCerrar = props().finalFocus as () => unknown;
     const body = {};

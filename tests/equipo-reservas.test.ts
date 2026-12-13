@@ -10,6 +10,7 @@ import { fueraDelPaquete, type PackageView } from '@/lib/booking/decide';
 import { SIN_PERMISO } from '@/lib/equipo/acceso';
 import * as reservas from '@/lib/equipo/reservas';
 import { buscarAlumnas, paraEquipo } from '@/lib/equipo/reservas';
+import { YA_CANCELADA } from '@/lib/panel/reservar';
 import { createTestDb } from './helpers/db';
 import { SISTEMA, alumna, at, idDeAlumna, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
@@ -96,6 +97,16 @@ describe('reservar por una alumna', () => {
     expect((await cancelarPorAlumna(db, recepcion, { studentId: ana, bookingId: r2.bookingId, expected: 'tarde' }, at('2026-11-25', '05:00'))).kind).toBe('tarde');
   });
 
+  it('«Deshacer» que se pide dos veces (la primera sin respuesta pero guardada): la segunda dice «Esta reserva ya está cancelada.» (`avisarCambio` lo toma por deshecho)', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    const r = await reservarPorAlumna(db, recepcion, { studentId: ana, classId: cls }, NOW);
+    const otra = await makeClass(db, studio, '2026-11-26', '08:00');
+    const hecho = await cambiarPorAlumna(db, recepcion, { studentId: ana, bookingId: r.bookingId, toClassId: otra }, NOW);
+    const deshacer = () => cambiarPorAlumna(db, recepcion, { studentId: ana, bookingId: hecho.bookingId, toClassId: cls, reformerId: r.reformerId }, NOW);
+    await deshacer();
+    await expect(deshacer()).rejects.toThrow(YA_CANCELADA);
+  });
+
   it('si la pantalla dijo «a tiempo» y ya es tarde, no cancela', async () => {
     const recepcion = await makeEquipo(db, 'recepcion');
     const r = await reservarPorAlumna(db, recepcion, { studentId: ana, classId: cls }, NOW);
@@ -171,12 +182,12 @@ describe('la búsqueda', () => {
   });
 
   it('su correo y su teléfono, solo a quien tiene «Ver las alumnas»; buscar por ellos la encuentra igual (el usuario, 2026-12-09)', async () => {
-    await db.update(student).set({ email: 'ana.luz@correo.mx', phone: '+52 998 214 5530' }).where(eq(student.id, ana));
+    await db.update(student).set({ email: 'ana.luz@correo.mx', phone: '+52 998 111 5530' }).where(eq(student.id, ana));
     const soloReserva = await makeEquipo(db, 'recepcion', { permissions: ['reservas.alumnas'] });
     const veAlumnas = await makeEquipo(db, 'recepcion', { permissions: ['reservas.alumnas', 'alumnas.ver'] });
-    for (const q of ['ana', 'perez', 'luz@correo', '998 214 5530', '2145530']) {
+    for (const q of ['ana', 'perez', 'luz@correo', '998 111 5530', '1115530']) {
       expect(await buscarAlumnas(db, soloReserva, q), q).toEqual([{ id: ana, name: 'Ana', lastName: 'Pérez', email: null, phone: null }]);
-      expect(await buscarAlumnas(db, veAlumnas, q), q).toEqual([{ id: ana, name: 'Ana', lastName: 'Pérez', email: 'ana.luz@correo.mx', phone: '+52 998 214 5530' }]);
+      expect(await buscarAlumnas(db, veAlumnas, q), q).toEqual([{ id: ana, name: 'Ana', lastName: 'Pérez', email: 'ana.luz@correo.mx', phone: '+52 998 111 5530' }]);
     }
   });
 });

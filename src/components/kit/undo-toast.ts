@@ -3,6 +3,7 @@
 import { toast } from 'sonner';
 import type { ActionResult } from '@/lib/action-result';
 import { GENERIC_ERROR } from '@/lib/messages';
+import { siRedirige } from '@/lib/panel/sin-sesion';
 
 /**
  * Deshacer en lugar de preguntar (spec P3): el aviso dura 7 s. El tiempo se detiene mientras el aviso
@@ -93,7 +94,11 @@ export function showUndo<T = unknown>(
       onClick: () => {
         void undo()
           .then((r) => (r.ok ? toast.success(typeof done === 'function' ? done(r.data) : done) : toast.error(r.message || GENERIC_ERROR)))
-          .catch(() => toast.error(GENERIC_ERROR));
+          // La sesión se venció: sin aviso de error, a Entrar (bloque 12).
+          .catch(async (e: unknown) => {
+            await siRedirige(e);
+            toast.error(GENERIC_ERROR);
+          });
       },
     },
     kind,

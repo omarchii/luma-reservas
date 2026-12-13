@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ActionResult } from '@/lib/action-result';
 import { NETWORK_ERROR } from '@/lib/messages';
 import { estadoDeLectura, type EstadoLectura, type Leida } from '@/lib/panel/lectura';
+import { siRedirige } from '@/lib/panel/sin-sesion';
 
 /**
  * Pide algo al servidor cada vez que cambia `clave` (null: no pide nada). «Intentar de nuevo» es otra clave (con el
@@ -28,7 +29,9 @@ export function useLectura<T>(clave: string | null, leer: () => Promise<ActionRe
       (r) => {
         if (vivo) setLeida({ clave, r });
       },
-      () => {
+      async (e: unknown) => {
+        // La sesión se venció: se quedan los huesos o «Cargando…» hasta que sale Entrar (bloque 12).
+        await siRedirige(e);
         // La acción ya traduce sus propios errores (`toActionError`): si rechaza, no hubo conexión. Como en todo el panel.
         if (vivo) setLeida({ clave, r: { ok: false, message: NETWORK_ERROR } });
       },

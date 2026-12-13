@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { ElegirPaquete } from '@/components/panel/alumnas/elegir-paquete';
+import { AvisoSinPaquetes, PasoPaquete } from '@/components/panel/alumnas/pasos-venta';
 import type { PaqueteParaVender } from '@/lib/equipo/para-vender';
 
 // Los de la semilla (src/lib/booking/seed-data.ts:27-32).
@@ -45,6 +46,17 @@ export function MuestraPaquete() {
       <Caso titulo="Ya tomó la muestra" paquetes={[{ ...MUESTRA, yaLaTomo: true }, ...OTROS]} />
       <Caso titulo="La tomó otra cuenta con su celular" paquetes={[{ ...MUESTRA, yaLaTomo: true, conOtraCuenta: 'Ana López' }, ...OTROS]} />
       <Caso titulo="Un nombre largo" paquetes={[pk('largo', 'Paquete de verano con 10 clases', 180000, 10, 60), ...OTROS]} />
+      {/* El vacío de las cuatro hojas que venden (`SinPaquetes`, tarea 4; D-A5): el paso entero, como sale en la hoja. */}
+      <section aria-label="Sin paquetes a la venta" className="flex flex-col gap-3">
+        <h2 className="text-[1.0625rem] font-medium">Sin paquetes a la venta</h2>
+        <PasoPaquete paquetes={[]} elegido={null} alElegir={() => {}} apoyo={null} error={null} alSeguir={() => {}} alCerrar={() => {}} />
+      </section>
+      {/* Lo de adentro de «No hay paquetes a la venta» al vender desde la ficha (grupo G, 2026-12-12), con la liga: en la hoja
+          sale solo con `paquetes.editar` y cuando la pantalla de Paquetes ya existe (`ligaAPaquetes`). */}
+      <section aria-label="Sin paquetes, con la liga" className="flex flex-col gap-3">
+        <h2 className="text-[1.0625rem] font-medium">Sin paquetes, con la liga</h2>
+        <AvisoSinPaquetes liga="/panel/ajustes/paquetes" />
+      </section>
     </div>
   );
 }

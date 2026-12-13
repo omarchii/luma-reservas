@@ -5,8 +5,8 @@ import { longDate } from '@/lib/dates';
 import { getLegalTexts, type LegalDocument } from '@/lib/legal/texts';
 
 /*
- * Términos y privacidad (`/cuenta/politicas`). Abre también sin cuenta: Entrar lleva aquí («Al continuar aceptas…»),
- * antes de que haya sesión. Con cuenta, desde el menú.
+ * Términos y privacidad (`/cuenta/politicas`). Abre también sin cuenta y con la primera vez a medias: la
+ * casilla de Tus datos lleva aquí (D-62). Con cuenta, desde el menú.
  */
 
 export type PoliticasTab = 'terminos' | 'privacidad';

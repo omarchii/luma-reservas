@@ -38,7 +38,7 @@ async function expectRedirect(p: Promise<unknown>, path: string) {
 const DAY = 86_400_000;
 
 const BASE = 'http://reservas.localhost:3000';
-const DATOS = { name: 'Sofía', lastName: 'Martínez', phone: '998 214 5530', birthDate: '1995-03-14' };
+const DATOS = { name: 'Sofía', lastName: 'Martínez', phone: '998 111 5530', birthDate: '1995-03-14', aceptaTerminos: true };
 const g = globalThis as unknown as { __lumaDb?: Db; __lumaAlumnaAuth?: AlumnaAuth };
 
 let db: Db;
@@ -103,7 +103,7 @@ describe('la alumna de la sesión', () => {
 
   it('con sesión la lee de la base, con el paso que le falta', async () => {
     const id = await enter();
-    expect(await getAlumna()).toMatchObject({ id, email: 'sofia@prueba.mx', firstTime: { key: 'datos', n: 1, of: 2 } });
+    expect(await getAlumna()).toMatchObject({ id, email: 'sofia@prueba.mx', firstTime: { key: 'datos', n: 1, of: 3 } });
   });
 
   it('el id de la sesión de esta petición, el mismo que está en la base', async () => {
@@ -130,6 +130,20 @@ describe('la alumna de la sesión', () => {
     await expectRedirect(requireAlumna(), '/entrar'); // falta Conócete
     await db.update(student).set({ healthAskedAt: new Date() });
     expect(await requireAlumna()).toMatchObject({ name: 'Sofía', firstTime: null });
+  });
+
+  it('con la primera vez a medias, Términos y privacidad sí abre (las ligas de la casilla); lo demás la manda a Entrar', async () => {
+    await enter();
+    const { default: AppLayout } = await import('@/app/alumna/(app)/layout');
+    for (const ruta of ['/cuenta/politicas', '/cuenta/politicas?ver=privacidad']) {
+      state.ruta = ruta;
+      // Sin armazón: solo la página.
+      expect(await AppLayout({ children: 'la página' })).toBe('la página');
+    }
+    for (const ruta of ['/cuenta', '/cuenta/politicas/otra', '/mis-clases?ver=/cuenta/politicas']) {
+      state.ruta = ruta;
+      await expectRedirect(AppLayout({ children: null }), `/entrar?volver=${encodeURIComponent(ruta)}`);
+    }
   });
 
   it('con Términos o Privacidad cambiados de fondo y sin aceptar, las pantallas con cuenta la mandan a aceptarlos (bloque 6)', async () => {
@@ -256,7 +270,10 @@ describe('las acciones de la alumna', () => {
 
   it('un error para ella sale tal cual, con su campo', async () => {
     await enter();
-    expect(await saveProfileAction({ ...DATOS, phone: '998 21' })).toEqual({ ok: false, message: 'Revisa tu celular: le faltan o le sobran números.', field: 'phone' });
+    expect(await saveProfileAction({ ...DATOS, phone: '998 21' })).toEqual({ ok: false, message: 'A tu celular le faltan números: son 10.', field: 'phone' });
+    // Sin la casilla de Términos (D-62), tampoco: el servidor no se fía de la pantalla.
+    expect(await saveProfileAction({ ...DATOS, aceptaTerminos: false })).toEqual({ ok: false, message: 'Marca la casilla para crear tu cuenta.', field: 'aceptaTerminos' });
+    expect(await getAlumna()).toMatchObject({ name: '', firstTime: { key: 'datos' } });
     expect(await runAlumnaAction(async () => { throw new UserFacingError('Ya no hay lugar.', 'lugar'); }, { allowIncomplete: true })).toEqual({ ok: false, message: 'Ya no hay lugar.', field: 'lugar' });
   });
 
@@ -271,7 +288,7 @@ describe('las acciones de la alumna', () => {
   it('si la base falla al guardar sus datos, al registro no llega nada de lo que escribió', async () => {
     await enter();
     // Una regla que rechaza su celular: la base responde con un error que trae la consulta y sus valores.
-    await db.execute(sql`alter table student add constraint prueba_falla check (phone is distinct from '+52 998 214 5530')`);
+    await db.execute(sql`alter table student add constraint prueba_falla check (phone is distinct from '+52 998 111 5530')`);
     const out = consoleSpies();
     const res = await saveProfileAction(DATOS);
     const logged = out.text();
@@ -279,7 +296,7 @@ describe('las acciones de la alumna', () => {
     expect(res).toEqual({ ok: false, message: GENERIC_ERROR });
     expect(logged).toContain('datos personales');
     expect(logged).toContain('23514');
-    for (const v of ['Sofía', 'Martínez', '998 214 5530', '1995-03-14', 'sofia@prueba.mx']) expect(logged).not.toContain(v);
+    for (const v of ['Sofía', 'Martínez', '998 111 5530', '1995-03-14', 'sofia@prueba.mx']) expect(logged).not.toContain(v);
   });
 
   it('con datos de salud, solo el tipo de error', async () => {
@@ -296,7 +313,17 @@ describe('las acciones de la alumna', () => {
 describe('después de entrar', () => {
   it('dice qué paso le falta; con Google el nombre llega completo y se reparte', async () => {
     await enter('sofia@prueba.mx', { name: 'Sofía Martínez López' });
-    expect(await entryStateAction()).toEqual({ step: { key: 'datos', name: 'Tus datos', n: 1, of: 2 }, email: 'sofia@prueba.mx', name: 'Sofía', lastName: 'Martínez López' });
+    expect(await entryStateAction()).toEqual({ step: { key: 'datos', name: 'Tus datos', n: 1, of: 3, pages: ['Tus datos'] }, email: 'sofia@prueba.mx', name: 'Sofía', lastName: 'Martínez López', terminosAceptados: false });
+  });
+
+  it('con Google también le toca la casilla: llega con nombre, pero sin haber aceptado los Términos', async () => {
+    const id = await enter('sofia@prueba.mx', { name: 'Sofía Martínez López' });
+    // Aunque su cuenta ya trajera todo lo demás, sin aceptar sigue en Tus datos.
+    await db.update(student).set({ lastName: 'Martínez', phone: '+52 998 111 5530', birthDate: '1995-03-14', healthAskedAt: new Date() }).where(eq(student.id, id));
+    expect(await entryStateAction()).toMatchObject({ step: { key: 'datos' }, terminosAceptados: false });
+    // Si ya aceptó y le falta un dato, se lo pide sin la casilla.
+    await db.update(student).set({ termsAcceptedAt: new Date(), phone: null }).where(eq(student.id, id));
+    expect(await entryStateAction()).toMatchObject({ step: { key: 'datos' }, terminosAceptados: true });
   });
 
   it('sin sesión, nada', async () => {

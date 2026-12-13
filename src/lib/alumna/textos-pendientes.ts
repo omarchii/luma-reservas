@@ -42,7 +42,7 @@ function pendientesDe(t: LegalTexts, aceptada: string | null): TextoPendiente[] 
     const suyos = tras.filter((f) => f.documento === documento);
     if (suyos.length === 0) return [];
     // Una parte que un cambio posterior quitó ya no se nombra: solo lo que puede leer (decisión b del 2026-12-08).
-    const hay = new Set([INTRODUCCION, ...t[documento].secciones.map((s) => s.titulo)]);
+    const hay = new Set([...(t[documento].intro ? [INTRODUCCION] : []), ...t[documento].secciones.map((s) => s.titulo)]);
     const partes = [...new Set(suyos.flatMap((f) => f.cambiaron))].filter((p) => hay.has(p));
     return [{ documento, titulo: TITULO[documento], desde: suyos.at(-1)!.desde, partes, texto: t[documento] }];
   });

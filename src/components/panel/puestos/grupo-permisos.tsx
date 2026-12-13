@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowRightLeft, CalendarDays, ChevronRight, Globe, Heart, Lock, Settings, Users, type LucideIcon } from 'lucide-react';
+import { ArrowRightLeft, Calendar, ChevronRight, Globe, Heart, Lock, Settings, Users, type LucideIcon } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useId, useState } from 'react';
 import { Switch } from '@/components/ui/switch';
@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils';
 
 /** El ícono de cada grupo (`PG`, p3-linea.js:308-318: cal, cora, users, gear, globo, candado), con los de lucide del menú (nav-icons.ts). */
 export const ICONO_DE_GRUPO: Record<string, LucideIcon> = {
-  clases: CalendarDays,
+  clases: Calendar, // el calendario liso de los dibujos (`cal`, libre-d.js:10; hojas-2026-12-11\motor.html:3244)
   salud: Heart,
   alumnas: Users,
   ajustes: Settings,

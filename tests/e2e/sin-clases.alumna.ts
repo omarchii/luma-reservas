@@ -20,9 +20,13 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(aviso.locator(':focus')).toHaveCount(1);
       await anotado;
       await revisarAccesibilidad(page);
-      // «Ahora no» es un `.btn.quieto` del dibujo: sin la línea que en celular llevan las ligas sueltas.
+      // «Ahora no» es un `.btn.quieto` del dibujo: sin línea en reposo (bajo 1024, ninguna liga la lleva, D-61).
       const ahoraNo = aviso.getByRole('button', { name: 'Ahora no' });
-      expect(await ahoraNo.evaluate((b) => getComputedStyle(b.querySelector('span')!, '::after').transform)).toBe('matrix(0, 0, 0, 1, 0, 0)');
+      const linea = await ahoraNo.evaluate((b) => {
+        const s = getComputedStyle(b.querySelector('span')!, '::after');
+        return s.display === 'none' ? 'ninguna' : s.transform;
+      });
+      expect(linea).toBe(esComputadora(page) ? 'matrix(0, 0, 0, 1, 0, 0)' : 'ninguna');
       await ahoraNo.click();
       await expect(page).toHaveURL(/\/\?dia=/);
 
@@ -31,11 +35,17 @@ for (const [proyecto, ancho] of ANCHOS) {
       const p = esComputadora(page) ? page.getByRole('complementary', { name: 'Tu reserva' }) : page.getByRole('dialog');
       const reservar = p.getByRole('button', { name: /Reservar el lugar/ });
       await expect(reservar).toBeDisabled();
-      await expect(p.getByText('Ya usaste todas tus clases. Con otro paquete apartas este lugar.')).toBeVisible();
+      // 4c (f-lug, elegido por el usuario): en la hoja, la frase corta, en un renglón; en la columna cabe la larga.
+      const porque = esComputadora(page) ? 'Ya usaste todas tus clases. Con otro paquete apartas este lugar.' : 'Ya no te quedan clases.';
+      await expect(p.getByText(porque, { exact: true })).toBeVisible();
+      if (!esComputadora(page)) {
+        await expect(p.getByText(/Ya usaste todas tus clases/)).toHaveCount(0);
+        expect(await p.getByText(porque, { exact: true }).evaluate((el) => Math.round(el.getBoundingClientRect().height))).toBeLessThanOrEqual(21);
+      }
       // A5: apagado sin salir del orden de Tab, y nombra su porqué.
       await expect(reservar).toHaveAttribute('aria-disabled', 'true');
       await expect(reservar).not.toHaveAttribute('disabled');
-      await expect(reservar).toHaveAccessibleDescription(/Ya usaste todas tus clases/);
+      await expect(reservar).toHaveAccessibleDescription(porque);
       await reservar.focus();
       await expect(reservar).toBeFocused();
       // Se ve igual que con `disabled`: medio apagado, sin pasar a tierra con el cursor encima.

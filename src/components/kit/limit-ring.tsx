@@ -28,7 +28,7 @@ const ANNOUNCE = {
   normal: () => '',
   near: (max: number) => `Ya casi llegas a las ${max} letras.`,
   full: (max: number) => `Llegaste a las ${max} letras.`,
-  over: (max: number) => `Te pasaste de las ${max} letras. Lo que sobra no cabe en tu página.`,
+  over: (max: number) => `Te pasaste de las ${max} letras.`,
 } as const;
 
 const R = 9;
@@ -38,8 +38,9 @@ const C = 2 * Math.PI * R;
  * Anillo que se llena (kit .counter .ring). Pasado el límite se pone en tierra, como los demás errores de un campo, y dice "Te pasaste por N".
  * `id` va en el texto visible ("142 de 180"), que el campo enlaza con aria-describedby. Ese texto no es
  * una región viva: el lector de pantalla solo oye un aviso aparte al acercarse, llegar o pasarse del límite.
+ * `overAnnounce`: lo que oye después de «Te pasaste de las N letras.»; por omisión, para un texto de la página.
  */
-export function LimitRing({ text, max, id, className }: { text: string; max: number; id?: string; className?: string }) {
+export function LimitRing({ text, max, id, className, overAnnounce = 'Lo que sobra no cabe en tu página.' }: { text: string; max: number; id?: string; className?: string; overAnnounce?: string }) {
   const s = limitState(text, max);
   const at = stage(s.used, max);
   return (
@@ -61,7 +62,7 @@ export function LimitRing({ text, max, id, className }: { text: string; max: num
       </svg>
       <span id={id}>{s.over > 0 ? `Te pasaste por ${s.over}` : `${s.used} de ${max}`}</span>
       <span className="sr-only" aria-live="polite">
-        {ANNOUNCE[at](max)}
+        {at === 'over' ? `${ANNOUNCE.over(max)} ${overAnnounce}` : ANNOUNCE[at](max)}
       </span>
     </span>
   );

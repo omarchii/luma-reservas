@@ -11,7 +11,10 @@ import { studioDate } from '@/lib/booking/time';
 import { isUuid } from '@/lib/validation';
 import { HorarioConCuenta } from '../../../../horario-con-cuenta';
 
-export const metadata: Metadata = { title: 'Cambia tu clase' };
+// Con una dirección que no es de una clase, la página llama a notFound() y Next pone este título: el de la 404.
+export async function generateMetadata({ params }: { params: Promise<{ bookingId: string; classId: string }> }): Promise<Metadata> {
+  return { title: isUuid((await params).classId) ? 'Cambia tu clase' : 'No encontramos esa página' };
+}
 
 /** Paso 2: el lugar en la clase nueva, sobre el mismo horario (la hoja en celular, la columna en computadora). */
 export default async function CambiarLugarPage({ params }: { params: Promise<{ bookingId: string; classId: string }> }) {

@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowLeftRight, Users } from 'lucide-react';
+import { ArrowRightLeft, Users } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { useAvisoAlVolver } from '@/components/alumna/aviso-al-volver';
@@ -10,7 +10,7 @@ import { aButton } from '@/components/alumna/button';
 import { CabeceraCel } from '@/components/alumna/cabecera-cel';
 import { ET } from '@/components/alumna/et';
 import { ListaEsperaCelular, ListaEsperaComputadora, OfertasMisClases, enfocarTrasSalir } from '@/components/alumna/espera/mis-clases';
-import { SALISTE } from '@/lib/alumna/espera-textos';
+import { SALISTE_LISTO } from '@/lib/alumna/espera-textos';
 import { AppColumns } from '@/components/alumna/shell';
 import type { CoachView } from '@/lib/alumna/horario';
 import type { MiClase, MisClases } from '@/lib/alumna/mis-clases';
@@ -29,8 +29,8 @@ type Props = {
   today: string;
   /** `?clase=<bookingId>`: «Tu clase» con su salón. */
   tuClase: TuClaseDatos | null;
-  /** `?quitar=pausa&paquete=<id>` con una pausa aceptada de ese paquete. `sinEmpezar`: todavía no empieza (revisión C3). */
-  quitar: { requestId: string; venceSiQuita: string; sinEmpezar: boolean } | null;
+  /** `?quitar=pausa&paquete=<id>` con una pausa aceptada de ese paquete. */
+  quitar: { requestId: string; venceSiQuita: string } | null;
   /** `?cancelar=<bookingId>` de una clase que todavía no empieza (H9). */
   cancelar: MiClase | null;
 };
@@ -42,15 +42,18 @@ type Props = {
  */
 export function MisClasesVista({ mis, coaches, today, tuClase, quitar, cancelar }: Props) {
   const [aviso, setAviso] = useState<Aviso | null>(null);
-  const avisar = (texto: string, arriba = false) => setAviso((a) => ({ texto, arriba, n: (a?.n ?? 0) + 1 }));
-  // A6: salió bien de la lista de espera. Se anuncia «Saliste de la lista.» (solo el lector) y el foco va al título de la
-  // lista o de la página. La página nueva puede llegar justo antes o justo después: se enfoca al anunciar y otra vez si
-  // la lista cambia en el segundo siguiente (si el renglón que se fue era el último, el título de la lista ya no existe).
+  const avisar = (texto: string, celular?: string) => setAviso((a) => ({ texto, celular, n: (a?.n ?? 0) + 1 }));
+  // A6: salió bien de la lista de espera y el foco va al título de la lista o de la página. La página nueva puede llegar
+  // justo antes o justo después: se enfoca al anunciar y otra vez si la lista cambia en el segundo siguiente (si el
+  // renglón que se fue era el último, el título de la lista ya no existe). Desde una fila de la lista (4c, quinta página,
+  // grupo 5, `h-av-lis-*`) y con «No lo quiero» de un lugar liberado (sexta página, grupo 11, `i-nlq-*`) sale el aviso
+  // de «Listo», que también lo dice el lector.
   const [salida, setSalida] = useState(0);
   const enfocar = useRef(false);
-  const salio = () => {
+  const salioDeLista = () => {
     enfocar.current = true;
     setSalida((n) => n + 1);
+    avisar(SALISTE_LISTO);
   };
   useEffect(() => {
     if (!enfocar.current) return;
@@ -74,6 +77,7 @@ export function MisClasesVista({ mis, coaches, today, tuClase, quitar, cancelar 
   // También para las filas de la lista de espera (2e-espera), que traen lo mismo.
   const coachDe = (c: Pick<MiClase, 'coachId' | 'coachName'>) => coaches.find((x) => x.id === c.coachId) ?? { short: c.coachName.split(' ')[0], photo: null };
   const paquetes = paquetesVista(mis, today);
+  const tuPaquete = paquetes.length > 1 ? 'Tus paquetes' : 'Tu paquete';
   const sin = vacio(mis, today);
   const h = mis.reglas.cancelarHoras;
   const [primera, ...resto] = mis.proximas;
@@ -88,28 +92,32 @@ export function MisClasesVista({ mis, coaches, today, tuClase, quitar, cancelar 
     <>
       <AppColumns
         railDesktopOnly
-        railLabel="Tu paquete"
+        railCompacto="siempre"
+        railLabel={tuPaquete}
         rail={
           <>
             {paquetes.length > 0 ? (
-              <div className="flex flex-col gap-2">
-                <h2 className={cn(ET, 'font-sans')}>Tu paquete</h2>
-                {paquetes.map((p) => (
-                  <PaqueteColumna key={p.id} v={p} onAviso={avisarTarjeta} />
-                ))}
-              </div>
+              <>
+                <h2 className={cn(ET, 'font-sans')}>{tuPaquete}</h2>
+                {/* 12 px entre tarjetas; con tres a 1280 la última queda bajo la pantalla y la página se recorre. */}
+                <div className="flex flex-col gap-3">
+                  {paquetes.map((p) => (
+                    <PaqueteColumna key={p.id} v={p} onAviso={avisarTarjeta} />
+                  ))}
+                </div>
+              </>
             ) : null}
             {/* `.notas` (`NOTAS_PC`): una línea fina arriba, otra abajo y otra entre las dos; el ícono y el texto chico. La
                 de la lista de espera (2e-espera) solo si está en alguna. */}
             <ul className="flex flex-col border-y border-(--a-hair)">
               <li className="flex items-start gap-3 py-3 text-sm leading-[1.4] text-(--a-txt2)">
-                <ArrowLeftRight aria-hidden className="mt-px size-[18px] shrink-0 text-ink" />
-                {notaCambia(h)}
+                <ArrowRightLeft aria-hidden className="mt-px size-[18px] shrink-0 text-ink" />
+                <span className="min-w-0 text-balance">{notaCambia(h)}</span>
               </li>
               {mis.espera.length > 0 ? (
                 <li className="flex items-start gap-3 border-t border-(--a-hair) py-3 text-sm leading-[1.4] text-(--a-txt2)">
                   <Users aria-hidden className="mt-px size-[18px] shrink-0 text-ink" />
-                  Anotarte en una lista de espera no usa clases.
+                  <span className="min-w-0 text-balance">Anotarte en una lista de espera no usa clases.</span>
                 </li>
               ) : null}
             </ul>
@@ -121,7 +129,10 @@ export function MisClasesVista({ mis, coaches, today, tuClase, quitar, cancelar 
             título solo es para el lector de pantalla (como el dibujo) y no ocupa lugar en la columna. */}
         <header className="contents lg:flex lg:items-end lg:justify-between lg:gap-4">
           <div className="contents lg:flex lg:flex-col lg:gap-2">
-            <p className={cn(ET, 'hidden lg:block')}>Tus reservas y tu paquete</p>
+            {/* Se apaga mientras está el aviso de «Listo» (4c, `e-av-mis-1280`): es lo único que queda debajo. */}
+            <p data-apaga-con-aviso="pc" className={cn(ET, 'hidden lg:block')}>
+              Tus reservas y tu paquete
+            </p>
             <h1 id="mis-clases-t" tabIndex={-1} className="sr-only font-heading outline-none text-[40px] leading-[1.1] tracking-[-0.025em] lg:not-sr-only">Mis clases</h1>
           </div>
           {/* «Reservar otra clase» y la campana al final (`ponCamp` del diseño), 16 px entre los dos. Solo en computadora:
@@ -137,7 +148,7 @@ export function MisClasesVista({ mis, coaches, today, tuClase, quitar, cancelar 
         </header>
 
         {/* 2e-espera: su lugar liberado, arriba de todo (antes de «Tu próxima clase» o de los boletos, G14). */}
-        <OfertasMisClases filas={mis.espera} coachDe={coachDe} today={today} ahora={mis.ahora} onAviso={(t) => avisar(t)} onSalio={salio} />
+        <OfertasMisClases filas={mis.espera} coachDe={coachDe} today={today} ahora={mis.ahora} onAviso={(t) => avisar(t)} onSalio={salioDeLista} />
 
         {/* Celular (`.mis-g`): 16 px entre tarjetas. */}
         <div className="flex flex-col gap-4 lg:hidden">
@@ -147,7 +158,7 @@ export function MisClasesVista({ mis, coaches, today, tuClase, quitar, cancelar 
           ))}
           {resto.length > 0 ? <DespuesCelular clases={resto} coachDe={coachDe} today={today} /> : null}
           {/* 2e-espera: «Lista de espera», en su propio bloque. «Después» cuenta solo sus reservas. */}
-          <ListaEsperaCelular filas={mis.espera} coachDe={coachDe} today={today} onAviso={(t) => avisar(t)} onSalio={salio} />
+          <ListaEsperaCelular filas={mis.espera} coachDe={coachDe} today={today} onAviso={(t) => avisar(t)} onSalio={salioDeLista} />
           {camino}
         </div>
 
@@ -163,14 +174,15 @@ export function MisClasesVista({ mis, coaches, today, tuClase, quitar, cancelar 
             <SinClases v={sin} />
           )}
           {/* 2e-espera: «Lista de espera», debajo de los boletos. */}
-          <ListaEsperaComputadora filas={mis.espera} coachDe={coachDe} today={today} onAviso={(t) => avisar(t)} onSalio={salio} />
+          <ListaEsperaComputadora filas={mis.espera} coachDe={coachDe} today={today} onAviso={(t) => avisar(t)} onSalio={salioDeLista} />
           {camino}
         </div>
+        <AvisoListo aviso={aviso} onClose={() => setAviso(null)} />
       </AppColumns>
 
       {tuClase ? <TuClase key={tuClase.clase.bookingId} datos={tuClase} today={today} cancelarHoras={h} onHecho={(t) => avisar(t)} /> : null}
       {quitar ? (
-        <QuitarPausa key={quitar.requestId} requestId={quitar.requestId} venceSiQuita={quitar.venceSiQuita} sinEmpezar={quitar.sinEmpezar} onHecho={(t) => avisar(t)} />
+        <QuitarPausa key={quitar.requestId} requestId={quitar.requestId} venceSiQuita={quitar.venceSiQuita} onHecho={(t) => avisar(t)} />
       ) : null}
       {cancelar ? (
         <CancelarVentana
@@ -180,13 +192,9 @@ export function MisClasesVista({ mis, coaches, today, tuClase, quitar, cancelar 
           today={today}
           tardeGasta={mis.reglas.ilimitadoTardeGastaDia}
           cancelarHoras={h}
-          onHecho={(t) => avisar(t, true)}
+          onHecho={(t, cel) => avisar(t, cel)}
         />
       ) : null}
-      <AvisoListo aviso={aviso} onClose={() => setAviso(null)} />
-      <p role="status" className="sr-only">
-        {salida > 0 ? <span key={salida}>{SALISTE}</span> : null}
-      </p>
     </>
   );
 }

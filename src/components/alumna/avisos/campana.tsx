@@ -107,7 +107,7 @@ export function CerrarAvisos() {
  * de la campana y su panel (con Tab; A10 del C8).
  *
  * `pagina`: en Tus avisos, la lista que enseña la página. Abrirla los dejó vistos y el servidor ya dice 0, pero mientras
- * la página diga «N nuevos» la campana conserva su punto (`avpc-a` del dibujo) y su panel enseña la misma lista. Al salir
+ * la página enseñe «Nuevos» la campana conserva su punto (`avpc-a` del dibujo) y su panel enseña la misma lista. Al salir
  * de la página, esta campana se va con ella y la de la otra página dice lo del servidor. Si llega un aviso estando ahí
  * (`unread`), manda el servidor: la página vuelve a pedir su bandeja (y deja `pagina` en `null` mientras) y el panel,
  * si se abre antes, pide la suya.
@@ -116,6 +116,7 @@ export function CampanaPc({ className, pagina }: { className?: string; pagina?: 
   const { unread } = useAvisos();
   const [abierta, setAbierta] = useState(false);
   const [nuevos, setNuevos] = useState(0);
+  const [sinSesion, setSinSesion] = useState(false);
   const deLaPagina = pagina && pagina.nuevos > 0 && unread === 0 ? pagina : undefined;
   const cerrada = deLaPagina ? deLaPagina.nuevos : unread;
   // Cerrada, el número de la campana; abierta, el del panel (arranca con el de la campana y toma el de la respuesta).
@@ -167,15 +168,17 @@ export function CampanaPc({ className, pagina }: { className?: string; pagina?: 
         aria-expanded={abierta}
         aria-controls={abierta ? panelId : undefined}
         onClick={() => {
-          // «N nuevos» sale desde el primer momento con el número de la campana y luego toma el de la respuesta: así el
-          // título no brinca (hallazgo 21 de la revisión del plan).
-          if (!abierta) setNuevos(cerrada);
+          // El punto y el nombre siguen con el número de la campana desde el primer momento y luego toman el de la respuesta.
+          if (!abierta) {
+            setNuevos(cerrada);
+            setSinSesion(false);
+          }
           setAbierta((a) => !a);
         }}
         className={cn(REDONDA, abierta ? 'bg-ink text-background' : 'hover:bg-(--a-sand)')}
       >
         <Bell aria-hidden className="size-5" strokeWidth={1.6} />
-        {/* Abierta, el punto y el nombre siguen mientras el panel diga «N nuevos» (`campB` con `.on`); al cerrarla ya no hay nuevos. */}
+        {/* Abierta, el punto y el nombre siguen mientras el panel tenga «Nuevos» (`campB` con `.on`); al cerrarla ya no hay nuevos. */}
         {n ? <Punto /> : null}
       </button>
       {abierta ? (
@@ -189,15 +192,12 @@ export function CampanaPc({ className, pagina }: { className?: string; pagina?: 
           }}
           className="a-campana-crece absolute top-[calc(100%+12px)] right-0 z-30 flex max-h-[calc(100dvh-150px)] w-[400px] flex-col overflow-hidden rounded-[24px] bg-(--a-card) text-left shadow-[0_24px_80px_rgb(44_44_44/0.22),0_0_0_1px_rgb(44_44_44/0.06)]"
         >
-          {/* `.avp-c`: «Tus avisos» (`t3`, 20 px), «N nuevos» abajo y la ✕ (`.circ.s`: carbón de 36 px). */}
+          {/* `.avp-c`: «Tus avisos» (`t3`, 20 px) y la ✕ (`.circ.s`: carbón de 36 px). */}
           <div className="flex items-start justify-between gap-3 px-5 pt-5 pb-1">
             <div className="flex flex-col gap-0.5">
               <h2 ref={titulo} tabIndex={-1} className="font-heading text-xl leading-6 outline-none">
                 Tus avisos
               </h2>
-              {nuevos ? (
-                <span className="text-sm leading-[1.45] text-(--a-txt2)">{cuantosNuevos(nuevos)}</span>
-              ) : null}
             </div>
             <button
               type="button"
@@ -212,16 +212,18 @@ export function CampanaPc({ className, pagina }: { className?: string; pagina?: 
             </button>
           </div>
           {/* `.avp-l`: 20 px a los lados y 4 abajo; se desliza si no cabe. */}
-          <div className="flex min-h-0 flex-col overflow-y-auto px-5 pb-1">
-            <Bandeja marcar corto onNuevos={setNuevos} inicial={deLaPagina} />
+          <div className={cn('flex min-h-0 flex-col overflow-y-auto px-5', sinSesion ? 'pb-4' : 'pb-1')}>
+            <Bandeja marcar corto onNuevos={setNuevos} onSinSesion={setSinSesion} inicial={deLaPagina} />
           </div>
-          {/* `.avp-p`: la línea fina y la liga con la campana de 18 px. */}
-          <div className="border-t border-(--a-hair) px-5 pt-1 pb-2">
-            <Link href="/cuenta/avisos" className={cn(aTextLink, '[&_svg]:size-[18px]')}>
-              <Bell aria-hidden strokeWidth={1.5} />
-              <span>Elegir qué me avisan</span>
-            </Link>
-          </div>
+          {/* `.avp-p`: la línea fina y la liga con la campana de 18 px. Con la sesión cerrada no va: sin entrar no sirve (D-63). */}
+          {sinSesion ? null : (
+            <div className="border-t border-(--a-hair) px-5 pt-1 pb-2">
+              <Link href="/cuenta/avisos" className={cn(aTextLink, '[&_svg]:size-[18px]')}>
+                <Bell aria-hidden strokeWidth={1.5} />
+                <span>Elegir qué me avisan</span>
+              </Link>
+            </div>
+          )}
         </section>
       ) : null}
     </div>

@@ -176,7 +176,7 @@ test.describe('con Gerencia', () => {
     const { visto, soltar } = await detener(page, { sinCorreo: true });
     soltar();
     await page.getByRole('button', { name: 'Mandar invitación' }).click();
-    const aviso = page.getByText('Agregamos a Renata, pero la invitación no salió. Vuelve a mandarla desde su cuenta.');
+    const aviso = page.getByText('La invitación de Renata no salió. Mándala otra vez desde su cuenta.');
     await expect(aviso).toBeVisible();
     await expect(page).toHaveURL(CUENTA_RE);
     expect(visto.cambiadas).toBe(1);
@@ -199,7 +199,7 @@ test.describe('con Gerencia', () => {
       const { soltar } = await detener(page, { sinCorreo: true });
       soltar();
       await page.getByRole('button', { name: 'Mandar invitación' }).click();
-      const aviso = page.getByText('Agregamos a Noemi, pero la invitación no salió.', { exact: false });
+      const aviso = page.getByText('La invitación de Noemi no salió.', { exact: false });
       await expect(aviso).toBeVisible();
       await expect(page).toHaveURL(CUENTA_RE);
       await page.unrouteAll({ behavior: 'wait' });
@@ -231,7 +231,7 @@ test.describe('con Gerencia', () => {
       const { soltar } = await detener(page, { sinCorreo: true });
       soltar();
       await page.getByRole('button', { name: 'Mandar invitación' }).click();
-      const aviso = page.getByText('Agregamos a Irene, pero la invitación no salió.', { exact: false });
+      const aviso = page.getByText('La invitación de Irene no salió.', { exact: false });
       await expect(aviso).toBeVisible();
       await expect(page).toHaveURL(CUENTA_RE);
       const cuenta = new URL(page.url()).pathname;

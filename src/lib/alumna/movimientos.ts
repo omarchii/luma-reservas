@@ -5,6 +5,7 @@ import { coachShortName } from '@/lib/booking/coach-name';
 import { USES_DAY, loadPackages } from '@/lib/booking/core';
 import { NOTA_SIN_LUGAR, SIN_USAR_VENCIDO } from '@/lib/booking/notas';
 import { addDays, dayLabelShort, dayMonth, studioDate, studioInstant, studioTime, timeLabel } from '@/lib/booking/time';
+import { nombrePaquete } from './mis-clases-textos';
 import { finDePausa } from './pausa';
 
 /*
@@ -35,7 +36,8 @@ export type FilaMov = {
   id: string;
   icono: IconoMov;
   titulo: string;
-  detalle: string;
+  /** null: el renglón lleva solo su título (el ajuste del estudio, B8). */
+  detalle: string | null;
   /** Solo lo que cambió; null si no cambió nada (y siempre en el Ilimitado). */
   delta: number | null;
   /** En tierra: lo que regresó a su paquete. */
@@ -171,8 +173,8 @@ export async function loadMovimientos(db: DbOrTx, studentId: string, now: Date):
           filas.push({ ...base, icono: 'ajuste', titulo: 'Se cerraron las clases que no usaste', detalle: 'Tu paquete ya había vencido' });
           break;
         }
-        // `ajuste`: la nota del equipo no sale (puede ser interna). No es algo que regresó: va en carbón.
-        filas.push({ ...base, icono: 'ajuste', titulo: 'El estudio ajustó tus clases', detalle: 'Lo hizo el estudio' });
+        // `ajuste`: solo el título; la nota del equipo no sale (puede ser interna). No es algo que regresó: va en carbón.
+        filas.push({ ...base, icono: 'ajuste', titulo: 'El estudio ajustó tus clases', detalle: null });
     }
   }
   for (const p of pausas) {
@@ -232,7 +234,7 @@ export async function loadMovimientos(db: DbOrTx, studentId: string, now: Date):
     .sort((a, b) => b.cierre.localeCompare(a.cierre) || creado(b.p.id) - creado(a.p.id));
 
   const grupo = (p: Pkg, suyas: Con[], cierre: string | null): GrupoMov => {
-    const titulo = p.classes === null ? 'Paquete ilimitado' : p.classes === 1 ? (nombre.get(p.id)?.name ?? clasesDe(1)) : `Paquete de ${clasesDe(p.classes)}`;
+    const titulo = p.classes === null ? 'Paquete ilimitado' : nombrePaquete(nombre.get(p.id)?.name ?? clasesDe(p.classes));
     const fin =
       cierre === null
         ? null

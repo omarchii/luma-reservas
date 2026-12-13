@@ -1,6 +1,6 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { fotoFija, quieta, ratonAfuera, sinReloj } from './capturas-comun';
-import { DUENA, datosClases, enClases, visit } from './helpers';
+import { DUENA, RECEPCION, datosClases, enClases, visit } from './helpers';
 
 // Reservar por una alumna desde una clase, para ponerla junto a `reservar-cel` (p7) y `reservar-pc` (p8) del bloque 1. Nada
 // de aquí deja una reserva: «Sin clases» le pregunta al servidor y él dice que no.
@@ -11,6 +11,23 @@ test.use({ storageState: DUENA });
 const SALIDA = 'fidelidad/clases';
 const ALTO: Record<number, number> = { 390: 844, 768: 1024, 1024: 768, 1280: 800, 1440: 900 };
 const anchosDe = (info: TestInfo) => (info.project.name === 'telefono' ? [390, 768] : info.project.name === 'computadora' ? [1024, 1280, 1440] : []);
+
+/** El caso de dinero 11: quién, su foto y el renglón que dice por qué ese día no le sirve su paquete. */
+const NO_SIRVE = [
+  ['Teresa', 'reservar-no-sirve-pausa', 'Su paquete está en pausa; ella puede quitarla desde su app.'],
+  ['Alma', 'reservar-no-sirve-empieza', /^Su paquete empieza el /],
+  ['Ilda', 'reservar-no-sirve-ilimitado', 'Su Ilimitado es de una clase por día, y este día ya tiene la suya.'],
+] as const;
+const motivoDe = (n: string) => NO_SIRVE.find((x) => x[0] === n)![2];
+async function noSirve(page: Page, n: string, lugar: (nombre: string) => Promise<void>) {
+  const hoja = page.getByRole('dialog', { name: 'Reservar por una alumna' });
+  await lugar(n);
+  await hoja.getByRole('button', { name: /^Reservar en el lugar \d+$/ }).click();
+  await expect(hoja.getByRole('heading', { name: `A ${n} no le quedan clases para este día` })).toBeVisible();
+  await expect(hoja.getByText(motivoDe(n))).toBeVisible();
+  await expect(hoja.getByRole('button', { name: 'Venderle un paquete' })).toHaveCount(0);
+  await expect(hoja.getByRole('button', { name: 'Elegir a otra alumna' })).toBeVisible();
+}
 
 test('reservar por una alumna', async ({ page }, info) => {
   const { libre, llena } = datosClases().reservar;
@@ -67,11 +84,13 @@ test('reservar por una alumna', async ({ page }, info) => {
         await expect(hoja(page).getByRole('heading', { name: 'A Nadia no le quedan clases para este día' })).toBeVisible();
       },
     ],
+    // Caso de dinero 11 (opción A, aprobada el 2026-12-12): con un paquete que ese día no le sirve, sin la venta y con el motivo.
+    ...NO_SIRVE.map(([n, foto]) => [foto, libre, () => noSirve(page, n, lugar)] as const),
   ] as const) {
     for (const ancho of anchosDe(info)) {
       await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
       await visit(page, enClases({ dia: clase.dia, clase: clase.id }));
-      // «Hace poco» guarda a quien se eligió en la foto anterior: cada una empieza sin nadie.
+      // «Vinieron hace poco» guarda a quien se eligió en la foto anterior: cada una empieza sin nadie.
       await page.evaluate(() => localStorage.removeItem('luma_ultimas_alumnas'));
       await hacer();
       await sinReloj(page);
@@ -81,4 +100,35 @@ test('reservar por una alumna', async ({ page }, info) => {
       await fotoFija(page, `${SALIDA}/${ancho}/${nombre}.png`);
     }
   }
+});
+
+// El 11 en computadora como lo dibujó el dibujo: con Recepción (su nombre en la orilla). Lo mismo que arriba, otra cuenta.
+test.describe('Recepción', () => {
+  test.use({ storageState: RECEPCION });
+  test('el 11 en computadora', async ({ page }, info) => {
+    test.skip(info.project.name !== 'computadora', 'Solo computadora');
+    const { libre } = datosClases().reservar;
+    const hoja = page.getByRole('dialog', { name: 'Reservar por una alumna' });
+    const campo = hoja.getByRole('searchbox', { name: '¿Para quién?' });
+    const lugar = async (nombre: string) => {
+      await page.locator('[data-vista="clase"]').getByRole('button', { name: 'Reservar por una alumna' }).click();
+      await expect(campo).toBeFocused();
+      await campo.fill(nombre);
+      await hoja.getByRole('button', { name: new RegExp(`^${nombre} Clases`) }).click();
+      await hoja.getByRole('radio', { name: /, libre$/ }).first().click();
+      await expect(hoja.getByRole('button', { name: /^Reservar en el lugar \d+$/ })).toBeEnabled();
+    };
+    for (const [n, foto] of NO_SIRVE) {
+      for (const ancho of [1024, 1280, 1440]) {
+        await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
+        await visit(page, enClases({ dia: libre.dia, clase: libre.id }));
+        await page.evaluate(() => localStorage.removeItem('luma_ultimas_alumnas'));
+        await noSirve(page, n, lugar);
+        await sinReloj(page);
+        await quieta(page);
+        await ratonAfuera(page);
+        await fotoFija(page, `${SALIDA}/${ancho}/${foto}-recepcion.png`);
+      }
+    }
+  });
 });

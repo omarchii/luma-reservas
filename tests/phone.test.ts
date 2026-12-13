@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countryOptions, displayPhone, filterCountries, FIRST_COUNT, formatNational, joinPhone, normalizePhone, sharesCode, splitPhone } from '@/lib/phone';
+import { countryOptions, displayPhone, filterCountries, FIRST_COUNT, formatNational, joinPhone, normalizePhone, phoneWithCode, sharesCode, splitPhone } from '@/lib/phone';
 import { caretPosition, phoneTyped } from '@/lib/phone-caret';
 
 describe('teléfono', () => {
@@ -57,8 +57,8 @@ describe('teléfono', () => {
 
 describe('cómo se muestra un teléfono guardado', () => {
   it('los de México, sin la lada y agrupados', () => {
-    expect(displayPhone('+52 998 214 5530')).toBe('998 214 5530');
-    expect(displayPhone('9982145530')).toBe('998 214 5530');
+    expect(displayPhone('+52 998 111 5530')).toBe('998 111 5530');
+    expect(displayPhone('9981115530')).toBe('998 111 5530');
   });
 
   it('los de otros países conservan su lada', () => {
@@ -72,13 +72,22 @@ describe('cómo se muestra un teléfono guardado', () => {
   it('lo que no tiene dígitos se deja tal cual', () => {
     expect(displayPhone('')).toBe('');
   });
+
+  // En Mis datos y en Tu cuenta, la alumna lee su celular con lada (D-60).
+  it('con su lada: los de México con +52 y los de otro país con la suya', () => {
+    expect(phoneWithCode('+52 998 111 5530')).toBe('+52 998 111 5530');
+    expect(phoneWithCode('9981115530')).toBe('+52 998 111 5530');
+    expect(phoneWithCode('+1 415 555 2671')).toBe('+1 415 555 2671');
+    expect(phoneWithCode('+999123456')).toBe('+999123456');
+    expect(phoneWithCode('')).toBe('');
+  });
 });
 
 describe('el cursor del teléfono', () => {
   it('queda después del mismo número de dígitos, aunque se agreguen espacios', () => {
-    expect(caretPosition('998 214 5530', 3)).toBe(3);
-    expect(caretPosition('998 214 5530', 4)).toBe(5);
-    expect(caretPosition('998 214 5530', 10)).toBe(12);
+    expect(caretPosition('998 111 5530', 3)).toBe(3);
+    expect(caretPosition('998 111 5530', 4)).toBe(5);
+    expect(caretPosition('998 111 5530', 10)).toBe(12);
     expect(caretPosition('998', 0)).toBe(0);
   });
 });

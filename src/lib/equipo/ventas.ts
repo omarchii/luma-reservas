@@ -1,14 +1,14 @@
 import { and, asc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db, DbOrTx, Tx } from '@/db';
-import { PAY_METHODS, booking, packageSale, packageSalePayment, packageType, student, studentPackage, type PayMethod } from '@/db/schema';
+import { PAY_METHODS, booking, packageSale, packageSalePayment, packageType, reformer, student, studentPackage, type PayMethod } from '@/db/schema';
 // (packageType y student también se leen en `ventaHecha`, para comparar el paquete y el correo.)
 import { formatMXN } from '@/lib/alumna/precios';
 import { logAudit } from '@/lib/audit';
 import { inBookingTx } from '@/lib/booking/core';
 import { MUESTRA_YA_USADA, MuestraOtraCuentaError, muestraOtraCuenta } from '@/lib/booking/muestra';
 import { grantPackageTx } from '@/lib/booking/packages';
-import { UserFacingError } from '@/lib/errors';
+import { ConLoGuardadoError, UserFacingError } from '@/lib/errors';
 import { isStudentId, isUuid } from '@/lib/validation';
 import { puede, type Equipo } from './acceso';
 import { NO_ALUMNA, crearAlumnaEnTx, type DatosAlumna } from './alumna-datos';
@@ -56,8 +56,20 @@ export const PRECIO_CAMBIO = 'El precio de ese paquete cambió. Revísalo antes 
 export const PAQUETE_CAMBIO = 'Ese paquete cambió. Revísalo antes de seguir.';
 export const PAGOS_NO_SUMAN = 'Los pagos no suman el precio del paquete.';
 export const PAGOS_REPETIDOS = 'Cada forma de pago va una sola vez.';
-/** El mismo `ventaId` llegó con otra venta (otra alumna, otro paquete u otros pagos): no se guarda ni se enseña la que existe. */
+/**
+ * El mismo `ventaId` llegó con otra venta (otra alumna, otro paquete u otros pagos): no se guarda otra. Si es de la misma
+ * alumna (la hoja cambió la forma de pago tras una respuesta perdida), trae con qué forma quedó la primera (`VentaGuardada`,
+ * caso 15 del dinero); de otra alumna, nada de la otra.
+ */
 export const VENTA_REPETIDA = 'No pudimos guardar esta venta. Vuelve a abrir «Vender paquete».';
+/** Lo que se enseña de la venta que ya había quedado (caso 15), solo si es el mismo paquete: la forma de pago y el total. */
+export type VentaGuardada = {
+  cortesia: boolean;
+  totalCents: number;
+  pagos: { method: PayMethod; amountCents: number }[];
+  /** Con una llegada: el lugar en que quedó (la boleta de «Llegó sin reserva» lo dice). */
+  lugar?: number;
+};
 
 /** Lo que se lleva, como lo dicen la bitácora y «Lo que ha pasado»: «12 clases»; si no cuenta clases o es la muestra, su nombre. */
 export const loQueSeLleva = (p: { name: string; classes: number | null; isTrial?: boolean }) =>
@@ -112,20 +124,31 @@ export async function ventaHecha(db: DbOrTx, ventaId: string, esperada: VentaEsp
     .from(packageSalePayment)
     .where(eq(packageSalePayment.saleId, ventaId))
     .orderBy(asc(packageSalePayment.method));
+  const mismaAlumna = 'studentId' in esperada.alumna ? v.s.studentId === esperada.alumna.studentId : v.email === esperada.alumna.email.trim().toLowerCase();
   const misma =
-    ('studentId' in esperada.alumna ? v.s.studentId === esperada.alumna.studentId : v.email === esperada.alumna.email.trim().toLowerCase()) &&
+    mismaAlumna &&
     v.typeKey === esperada.typeKey &&
     v.s.cortesia === esperada.pago.cortesia &&
     clavePagos(pagos) === clavePagos(esperada.pago.cortesia ? [] : esperada.pago.pagos);
-  if (!misma) throw new UserFacingError(VENTA_REPETIDA);
+  if (!mismaAlumna) throw new UserFacingError(VENTA_REPETIDA);
+  let lugar: number | undefined;
   if (esperada.classId !== undefined) {
     // La reserva de esa llegada: en esa clase, de esa alumna y guardada en la misma transacción que la venta (misma hora
     // del servicio). Cualquier estado: si después se canceló, sigue siendo la misma llegada.
     const [b] = await db
-      .select({ id: booking.id })
+      .select({ id: booking.id, n: reformer.number })
       .from(booking)
+      .leftJoin(reformer, eq(reformer.id, booking.reformerId))
       .where(and(eq(booking.classId, esperada.classId), eq(booking.studentId, v.s.studentId), eq(booking.createdAt, v.s.createdAt)));
     if (!b) throw new UserFacingError(VENTA_REPETIDA);
+    lugar = b.n ?? undefined;
+  }
+  // La misma alumna y el mismo paquete con otra forma de pago: no se guarda otra (ni se cambia la forma), y se dice cómo quedó.
+  // Con otro paquete, nada de la primera.
+  if (!misma && v.typeKey !== esperada.typeKey) throw new UserFacingError(VENTA_REPETIDA);
+  if (!misma) {
+    const guardada: VentaGuardada = { cortesia: v.s.cortesia, totalCents: v.s.totalCents, pagos, ...(lugar !== undefined ? { lugar } : {}) };
+    throw new ConLoGuardadoError(VENTA_REPETIDA, guardada);
   }
   return { ventaId, studentId: v.s.studentId, packageId: v.s.packageId, name: v.name, classes: v.classes, totalCents: v.s.totalCents, cortesia: v.s.cortesia, pagos };
 }

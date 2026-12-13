@@ -1,0 +1,174 @@
+name: Hora
+# Las pruebas de navegador «como si fuera» otra hora, en una máquina de GitHub: lo mismo que
+# `pnpm test:e2e:hora "<hora>" <archivos…>` en la computadora (scripts/e2e-hora.cjs, README, «Pruebas a otra hora»).
+# No copia la lógica: corre el mismo node scripts/e2e-hora.cjs, que arma la misma imagen (scripts/e2e-hora/Dockerfile con
+# la versión de Playwright del lockfile) y corre servidor, PGlite y Chromium con libfaketime a esa hora de Cancún.
+# Se lanza a mano:
+#   gh workflow run hora.yml -R omarchii/luma-reservas --ref <rama> -f hora="2026-12-13 21:30" \
+#     -f archivos="tests/e2e/horario.alumna.ts --project=alumna-telefono"
+#
+# El repo es público (HOJA-DE-RUTA.md, «Repo abierto»): no se suben test-results, capturas ni trazas. El resumen dice
+# la hora, los argumentos, cuántas pasaron, fallaron o se saltaron y cuáles fallaron; para ver una traza, se corre en
+# la computadora con pnpm test:e2e:hora.
+on:
+  workflow_dispatch:
+    inputs:
+      hora:
+        description: 'Hora de Cancún, como «2026-12-05 22:30» (segundos opcionales)'
+        required: true
+        type: string
+      archivos:
+        description: 'Argumentos de playwright test, como «tests/e2e/horario.alumna.ts --project=alumna-telefono» (comillas para un valor con espacios)'
+        required: true
+        type: string
+  # GitHub solo deja despachar (workflow_dispatch) un workflow que ya conoce, y lo conoce cuando lo ve en una subida.
+  # Para poder lanzarlo desde una rama antes de que llegue a main, una subida que cambia este archivo lo deja
+  # registrado: en esa subida el trabajo se salta (el if de abajo) y no corre nada.
+  push:
+    paths: ['.github/workflows/hora.yml']
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  hora:
+    name: pruebas a otra hora
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    # Bajar la imagen y armarla (unos 2 GB, 3 a 5 min), instalar dentro del contenedor y un archivo de pruebas.
+    timeout-minutes: 40
+    # Una a la vez por rama, para no ocupar varias máquinas con la misma rama: la que llega espera y no cancela a la que
+    # corre; otras ramas no se tocan. GitHub deja una sola en espera por grupo: si llega una tercera, toma su lugar.
+    concurrency:
+      group: hora-${{ github.ref }}
+      cancel-in-progress: false
+    env:
+      HORA: ${{ inputs.hora }}
+      ARCHIVOS: ${{ inputs.archivos }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+
+      - name: Revisar la hora y los argumentos
+        # La hora, con la misma regla que e2e-hora.cjs (que la vuelve a revisar, y correr.sh con date -d). Los argumentos
+        # llegan por env y se parten aquí, sin pasar por el shell: por espacios, y entre comillas un valor con espacios
+        # (--grep "texto con espacios"). Quedan separados por NUL en $RUNNER_TEMP/argumentos.
+        run: |
+          if ! [[ "$HORA" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}\ [0-9]{2}:[0-9]{2}(:[0-9]{2})?$ ]]; then
+            echo "::error::La hora debe ser como «2026-12-05 22:30» (hora de Cancún)."
+            exit 2
+          fi
+          node - "$RUNNER_TEMP/argumentos" <<'JS'
+          const fs = require('node:fs');
+          const texto = process.env.ARCHIVOS ?? '';
+          const partes = [];
+          let actual = null;
+          let comilla = null;
+          for (const c of texto) {
+            if (comilla) {
+              if (c === comilla) comilla = null;
+              else actual += c;
+            } else if (c === '"' || c === "'") {
+              comilla = c;
+              actual ??= '';
+            } else if (/\s/.test(c)) {
+              if (actual !== null) partes.push(actual);
+              actual = null;
+            } else {
+              actual = (actual ?? '') + c;
+            }
+          }
+          if (comilla) { console.log('::error::Los argumentos tienen una comilla sin cerrar.'); process.exit(2); }
+          if (actual !== null) partes.push(actual);
+          if (partes.length === 0) { console.log('::error::Faltan los argumentos de playwright (al menos un archivo).'); process.exit(2); }
+          // El informe, la carpeta de salida y la configuración los pone este workflow (y correr.sh): sin ellos no hay
+          // resumen. «--» tampoco: lo que va después ya no se lee como opción y saltaría esta revisión.
+          const propia = partes.find((p) => p === '--' || /^--(reporter|output|config)\b/.test(p) || /^-c/.test(p)); // -c, -c=x y -cx
+          if (propia) { console.log(`::error::No se puede pasar ${propia}: el informe, la salida y la configuración los pone el workflow.`); process.exit(2); }
+          fs.writeFileSync(process.argv[2], partes.map((p) => p + '\0').join(''));
+          console.log('Argumentos de playwright:');
+          for (const p of partes) console.log(`  ${JSON.stringify(p)}`);
+          JS
+
+      - name: La versión de Playwright del lockfile
+        # e2e-hora.cjs elige la imagen por node_modules/@playwright/test/package.json. Todo lo demás se instala dentro del
+        # contenedor (node_modules no entra), así que basta ese package.json con la versión del lockfile, como hace la
+        # Red con el commit de antes. Es la misma versión que instala pnpm en la computadora: la misma imagen.
+        run: |
+          version=$(grep -m1 -oE "^  '@playwright/test@[0-9]+\.[0-9]+\.[0-9]+'" pnpm-lock.yaml | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' || true)
+          if [ -z "$version" ]; then echo "::error::No encontré @playwright/test en pnpm-lock.yaml."; exit 1; fi
+          mkdir -p node_modules/@playwright/test
+          printf '{ "name": "@playwright/test", "version": "%s" }\n' "$version" > node_modules/@playwright/test/package.json
+          echo "Playwright $version: imagen luma-e2e-hora:$version"
+
+      - name: Las pruebas a la hora pedida
+        # El mismo camino que pnpm test:e2e:hora. Se suma el informe json (como las filas de pnpm red), que e2e-hora.cjs
+        # deja pasar al contenedor: queda en test-results-hora/informe.json y de ahí sale el resumen; la lista sigue en
+        # el registro.
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_FILE: /salida/informe.json
+        run: |
+          mapfile -d '' -t argumentos < "$RUNNER_TEMP/argumentos"
+          set +e
+          node scripts/e2e-hora.cjs "$HORA" "${argumentos[@]}" --reporter=list,json 2>&1 | tee "$RUNNER_TEMP/salida.log"
+          estado=${PIPESTATUS[0]}
+          set -e
+          echo "ESTADO=$estado" >> "$GITHUB_ENV"
+          exit "$estado"
+
+      - name: Resumen
+        if: always()
+        run: |
+          node - <<'JS'
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const codigo = (s) => '`' + String(s).replace(/`/g, "'").replace(/\r?\n/g, ' ') + '`';
+          const renglones = ['## Pruebas a otra hora', '', `- Hora (Cancún): ${codigo(process.env.HORA ?? '')}`, `- Argumentos: ${codigo(process.env.ARCHIVOS ?? '')}`];
+          const estado = process.env.ESTADO;
+          if (estado === undefined) {
+            renglones.push('', '**No llegó a correr** (la hora, los argumentos o la versión de Playwright no pasaron la revisión; ver el registro).');
+          } else {
+            renglones.push(`- Salida: ${estado}${estado === '0' ? ' (bien)' : ''}`);
+            const informe = path.join(process.env.GITHUB_WORKSPACE, 'test-results-hora', 'informe.json');
+            let datos = null;
+            try { datos = JSON.parse(fs.readFileSync(informe, 'utf8')); } catch {}
+            if (datos) {
+              const s = datos.stats ?? {};
+              renglones.push('', `**${s.expected ?? 0} pasaron · ${s.unexpected ?? 0} fallaron · ${s.flaky ?? 0} pasaron al reintentar · ${s.skipped ?? 0} saltadas** (${((s.duration ?? 0) / 60000).toFixed(1)} min)`);
+              const fallaron = [];
+              const inestables = [];
+              // Las suites de arriba son los archivos (su título es el nombre del archivo, que ya va en spec.file).
+              const recorrer = (suite, ruta, archivo = false) => {
+                const aqui = archivo ? ruta : [...ruta, suite.title];
+                for (const spec of suite.specs ?? []) {
+                  for (const t of spec.tests ?? []) {
+                    const nombre = `[${t.projectName}] › ${spec.file}:${spec.line} › ${[...aqui, spec.title].join(' › ')}`;
+                    if (t.status === 'unexpected') fallaron.push(nombre);
+                    if (t.status === 'flaky') inestables.push(nombre);
+                  }
+                }
+                for (const hija of suite.suites ?? []) recorrer(hija, aqui);
+              };
+              for (const suite of datos.suites ?? []) recorrer(suite, [], true);
+              if (fallaron.length) renglones.push('', '### Fallaron', '', ...fallaron.map((n) => `- ${codigo(n)}`));
+              if (inestables.length) renglones.push('', '### Pasaron al reintentar', '', ...inestables.map((n) => `- ${codigo(n)}`));
+              for (const e of datos.errors ?? []) renglones.push('', `Error fuera de las pruebas: ${codigo((e.message ?? '').split('\n')[0])}`);
+            } else {
+              // Sin informe (falló antes de que Playwright terminara): lo que diga la lista al final del registro.
+              let log = '';
+              try { log = fs.readFileSync(path.join(process.env.RUNNER_TEMP, 'salida.log'), 'utf8').replace(/\x1b\[[0-9;]*m/g, ''); } catch {}
+              const cuentas = [...log.matchAll(/^\s+(\d+) (passed|failed|flaky|skipped|did not run|interrupted)\b/gm)].map((m) => `${m[1]} ${m[2]}`);
+              renglones.push('', cuentas.length ? `Sin informe json; la lista dice: ${cuentas.join(' · ')}.` : '**No hay informe de Playwright**: no llegó a correr las pruebas (ver el registro).');
+              const ultimas = log.trimEnd().split('\n').slice(-25).join('\n');
+              if (ultimas) renglones.push('', '<details><summary>Últimas líneas del registro</summary>', '', '```', ultimas.replace(/```/g, "'''"), '```', '', '</details>');
+            }
+          }
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, renglones.join('\n') + '\n');
+          JS

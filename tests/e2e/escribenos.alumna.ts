@@ -80,6 +80,22 @@ test.describe('con cuenta', () => {
     await expect(otra.getByRole('link', { name: 'Escribir por WhatsApp' })).toBeHidden();
   });
 
+  test('el detalle de cada tema, completo y en renglones parejos (D-60)', async ({ page }) => {
+    await visit(page, '/cuenta/escribenos');
+    for (const detalle of ['Cobros, recibos, vigencia', 'Si ya pasó el tiempo para hacerlo aquí', 'Para que tu coach lo sepa', 'Lo que necesites']) {
+      const texto = page.getByText(detalle, { exact: true });
+      await expect(texto).toHaveCSS('text-wrap-style', 'balance');
+      expect(await texto.evaluate((el) => el.scrollWidth <= el.clientWidth && getComputedStyle(el).textOverflow !== 'ellipsis'), detalle).toBe(true);
+    }
+  });
+
+  // Parte G de la 4c (11): el ícono de cambiar va como `cambio` de la línea, la flecha de arriba a la derecha.
+  test('«Cambiar o cancelar una clase» con las flechas al derecho', async ({ page }) => {
+    await visit(page, '/cuenta/escribenos');
+    const tema = page.getByRole('button', { name: /^Cambiar o cancelar una clase/ });
+    await expect(tema.locator('svg.lucide-arrow-right-left')).toHaveCount(1);
+  });
+
   test('en celular: regresar a Cuenta y, abajo, «¿Prefieres llamar?» con el número sin lada', async ({ page }) => {
     test.skip(esComputadora(page), 'En computadora el teléfono va en la columna del estudio');
     await visit(page, '/cuenta/escribenos');

@@ -14,7 +14,7 @@ vi.mock('@/lib/email', async (orig) => ({ ...(await orig<typeof import('@/lib/em
 const { sendEmail } = await import('@/lib/email');
 
 const NOW = at('2026-11-23', '10:00');
-const LUCIA = { name: ' Lucía ', lastName: 'Gómez', phone: '+52 9982145530', email: ' Lucia@Correo.MX ' };
+const LUCIA = { name: ' Lucía ', lastName: 'Gómez', phone: '+52 9981115530', email: ' Lucia@Correo.MX ' };
 let db: Db;
 beforeEach(async () => {
   db = await createTestDb();
@@ -24,7 +24,7 @@ beforeEach(async () => {
 
 describe('los datos que escribe el equipo', () => {
   it('limpia nombre y correo y acomoda el celular con su lada', () => {
-    expect(datosSchema.parse(LUCIA)).toEqual({ name: 'Lucía', lastName: 'Gómez', phone: '+52 998 214 5530', email: 'lucia@correo.mx' });
+    expect(datosSchema.parse(LUCIA)).toEqual({ name: 'Lucía', lastName: 'Gómez', phone: '+52 998 111 5530', email: 'lucia@correo.mx' });
     expect(datosSchema.parse({ ...LUCIA, phone: '+1 415 555 2671' }).phone).toBe('+1 415 555 2671');
   });
   it('los cuatro son obligatorios y el error dice cuál, hablándole al equipo', () => {
@@ -36,7 +36,7 @@ describe('los datos que escribe el equipo', () => {
     expect(datosSchema.safeParse({ ...LUCIA, name: 'a\u0000' }).success).toBe(false);
   });
   it('para corregir, cada campo es opcional', () => {
-    expect(datosCambioSchema.parse({ phone: '9982145530' })).toEqual({ phone: '+52 998 214 5530' });
+    expect(datosCambioSchema.parse({ phone: '9981115530' })).toEqual({ phone: '+52 998 111 5530' });
   });
 });
 
@@ -48,7 +48,7 @@ describe('dar de alta', () => {
     expect(studentId).toMatch(STUDENT_ID);
     expect(studentId).toBe(idDeAlta(altaId));
     const [s] = await db.select().from(student).where(eq(student.id, studentId));
-    expect(s).toMatchObject({ name: 'Lucía', email: 'lucia@correo.mx', phone: '+52 998 214 5530', emailVerified: false, termsAcceptedAt: null, memberSince: null, active: true });
+    expect(s).toMatchObject({ name: 'Lucía', email: 'lucia@correo.mx', phone: '+52 998 111 5530', emailVerified: false, termsAcceptedAt: null, memberSince: null, active: true });
     expect(s.createdAt).toEqual(NOW);
     expect(s.updatedAt).toEqual(NOW);
     const [a] = await db.select().from(auditLog);

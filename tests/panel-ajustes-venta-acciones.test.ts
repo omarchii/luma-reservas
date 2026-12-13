@@ -216,7 +216,7 @@ describe('textos legales desde el panel', () => {
 
     const terminos = await conSecciones('terminos');
     const corregido = await guardarTextoAction({
-      documento: 'terminos', tipo: 'correccion', marca: terminos.marca, contenido: { intro: `${terminos.intro} Corregido.`, secciones: terminos.secciones },
+      documento: 'terminos', tipo: 'correccion', marca: terminos.marca, contenido: { intro: 'Corregido.', secciones: terminos.secciones },
     });
     expect(corregido).toMatchObject({ ok: true, data: { cambio: true } });
     expect(pedidas).toEqual([]); // después de responder
@@ -330,7 +330,7 @@ describe('choques, «Ver como» y datos que no son de fiar', () => {
     const terminos = tex.data.documentos.find((d) => d.documento === 'terminos')!;
     if (terminos.documento !== 'terminos') throw new Error('terminos');
     expect(
-      await guardarTextoAction({ documento: 'terminos', tipo: 'correccion', marca: 'vieja', contenido: { intro: `${terminos.intro} Corregido.`, secciones: terminos.secciones } }),
+      await guardarTextoAction({ documento: 'terminos', tipo: 'correccion', marca: 'vieja', contenido: { intro: 'Corregido.', secciones: terminos.secciones } }),
     ).toMatchObject({ ok: false, code: 'conflict', message: MIENTRAS_LO_VEIAS, actual: { documento: 'terminos', marca: terminos.marca } });
 
     const ico = await iconoAction();

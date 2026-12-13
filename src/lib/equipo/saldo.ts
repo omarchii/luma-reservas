@@ -7,8 +7,10 @@ import { HOLDING, addMovement, balanceOf, inBookingTx, loadPackages, lockClass, 
 import { enFila } from '@/lib/booking/decide';
 import { acomodarFila } from '@/lib/booking/fila';
 import { SIN_USAR_VENCIDO } from '@/lib/booking/notas';
-import { addDays, dayMonth, isRealDate, studioDate } from '@/lib/booking/time';
+import { addDays, dayMonth, isRealDate, studioDate, unAnoDespues } from '@/lib/booking/time';
+import { vencidoAlDevolver } from '@/lib/booking/vencido';
 import { UserFacingError } from '@/lib/errors';
+import { textoVenceMuyLejos } from '@/lib/panel/alumnas/ajustar';
 import { isStudentId, isUuid } from '@/lib/validation';
 import { SIN_PERMISO, puede, type Equipo } from './acceso';
 import { NO_ALUMNA } from './alumna-datos';
@@ -29,8 +31,8 @@ export const MOTIVO_TEXTO: Record<AdjustReason, string> = {
 /**
  * La bitácora de devolver y ajustar (`devolverClase`, `ajustarPaquete`) sin el motivo: «Le regresó a Ana una clase · Se
  * enfermó» → «Le regresó a Ana una clase». Los dos textos terminan en « · » y su `MOTIVO_TEXTO`: solo se corta si lo que
- * sigue al último « · » es uno de ellos. Lo usa «Lo último» del Inicio (el motivo puede hablar de su salud); la ficha y
- * «Actividad» lo enseñan completo.
+ * sigue al último « · » es uno de ellos. Lo usa «Lo último» del Inicio (el motivo puede hablar de su salud); la ficha y la bitácora
+ * lo enseñan completo.
  */
 export function sinElMotivo(summary: string): string {
   const corte = summary.lastIndexOf(' · ');
@@ -78,7 +80,8 @@ export async function devolverClase(db: Db, e: Equipo, input: { studentId: strin
   if (!isStudentId(input.studentId)) throw new UserFacingError(NO_ALUMNA);
   if (!isUuid(input.bookingId)) throw new UserFacingError(NO_CLASE);
   return inBookingTx(db, async (tx) => {
-    const r = await devolverEnTx(tx, e, input, now);
+    // Desde la ficha, el último día del paquete ya cuenta como vencido (`vencidoAlDevolver`, caso 3 del dinero, 2026-12-12).
+    const r = await devolverEnTx(tx, e, input, now, { ultimoDiaVencido: true });
     const dias = r.vencido ? ` y ${input.dias} días` : '';
     await logAudit(tx, {
       actorId: e.id, action: 'alumna.devolver', entity: 'alumna', entityId: input.studentId,
@@ -94,12 +97,15 @@ export async function devolverClase(db: Db, e: Equipo, input: { studentId: strin
  * «Le regresó…»; `cancelarTardeYRegresar`, la suya). Pide «Devolver una clase» y, con el paquete vencido, «Devolver con el
  * paquete vencido». Toma los candados de `devolverClase` en su orden (la clase de la reserva y luego la alumna); si quien
  * llama ya los tiene, volver a pedirlos no cambia nada. `vencido`: se le dieron días (para el texto de la bitácora).
+ * `ultimoDiaVencido` (solo «Devolver una clase» de la ficha): su último día ya cuenta como vencido (`vencidoAlDevolver`).
+ * «Cancelar tarde y regresar» de Clases no lo pasa: su hoja no pide días.
  */
 export async function devolverEnTx(
   tx: Tx,
   e: Equipo,
   input: { studentId: string; bookingId: string; motivo: MotivoDevolver; dias?: DiasVencido },
   now: Date,
+  o: { ultimoDiaVencido?: boolean } = {},
 ): Promise<{ adjustmentId: string; puedeDeshacer: boolean; quedan: number; vence: string; vencido: boolean }> {
   const actor = puede(e, 'clases.devolver');
   if (!isUuid(input.bookingId)) throw new UserFacingError(NO_CLASE);
@@ -119,7 +125,7 @@ export async function devolverEnTx(
   if (ya) throw new UserFacingError('Esa clase ya se le devolvió.');
   const [pkg] = await tx.select().from(studentPackage).where(eq(studentPackage.id, b.packageId));
   if (pkg.classes === null) throw new UserFacingError(ILIMITADO);
-  const vencido = pkg.expiresOn < today;
+  const vencido = o.ultimoDiaVencido ? vencidoAlDevolver(pkg.expiresOn, today) : pkg.expiresOn < today;
   let expiresAfter = pkg.expiresOn;
   let vencidasQuitadas = 0;
   if (vencido) {
@@ -152,6 +158,20 @@ export async function devolverEnTx(
 export const QUEDAN_MAX = 200;
 export const QUEDAN_FUERA = `Las clases van de 0 a ${QUEDAN_MAX}.`;
 export const FECHA_NO_EXISTE = 'Esa fecha no existe.';
+/**
+ * Lo más lejos que puede vencer un paquete al ajustarlo: un año desde hoy (caso 6 de la revisión del dinero de Fable,
+ * decidido por el usuario el 2026-12-12). Sin tope, un «9999-12-31» desbordaba `addDays` (los «+N» y la fila que empieza al
+ * día siguiente). El error es el del dibujo (caso 14, aprobado el 2026-12-12): «Lo más lejos que puede vencer es el 12 dic
+ * 2027, a un año de hoy.» (`textoVenceMuyLejos`, el mismo que enseña la hoja).
+ */
+export const venceTope = (hoy: string) => unAnoDespues(hoy);
+export const venceMuyLejosTexto = (hoy: string) => textoVenceMuyLejos(hoy);
+
+/**
+ * Su paquete cambió con la hoja de Ajustar abierta (reservó, canceló, otro ajuste): lo que vio al abrir ya no es lo de ahora
+ * (caso 16 del dinero, opción A, aprobada el 2026-12-12). No se guarda: la hoja vuelve a leer y se pone al día sola.
+ */
+export const PAQUETE_CAMBIO_AL_AJUSTAR = 'Su paquete cambió mientras lo ajustabas. Ya está al día: revisa y vuelve a guardar.';
 
 /** La última clase en pie (reservada, tomada o falta) de ese paquete, o null. El vencimiento no puede quedar antes (invariante 1). */
 async function ultimaClaseDe(tx: Tx, packageId: string): Promise<string | null> {
@@ -170,11 +190,14 @@ async function ultimaClaseDe(tx: Tx, packageId: string): Promise<string | null> 
  * vence, con su motivo. Un paquete en fila no se ajusta (decidido por el usuario el 2026-12-07, pregunta 8); un Ilimitado
  * solo cambia su vencimiento. Cambiar solo la fecha no escribe movimiento de clases. El vencimiento no queda antes de una
  * clase en pie de ese paquete (C6). Si la fila se movió con el cambio, queda anotado y no se deshace (C7).
+ * `vio`: lo que la hoja enseñó al abrir (las clases como las dice la ficha y su vencimiento). Si ya no es lo de ahora, dentro
+ * de la misma transacción y con la alumna bloqueada, no se guarda (`PAQUETE_CAMBIO_AL_AJUSTAR`, campo `vio`; caso 16 del
+ * dinero): `quedan` es un número final, y con una reserva de por medio regalaría una clase. La acción lo pide siempre.
  */
 export async function ajustarPaquete(
   db: Db,
   e: Equipo,
-  input: { studentId: string; packageId: string; quedan?: number; vence?: string; motivo: (typeof MOTIVOS_AJUSTAR)[number] },
+  input: { studentId: string; packageId: string; quedan?: number; vence?: string; motivo: (typeof MOTIVOS_AJUSTAR)[number]; vio?: { quedan: number | null; vence: string } },
   now: Date,
 ) {
   const actor = puede(e, 'saldo.ajustar');
@@ -192,21 +215,45 @@ export async function ajustarPaquete(
     if (enFila(pkg, today)) throw new UserFacingError('Ese paquete todavía espera en fila: ajusta el que está usando.');
     if (input.quedan !== undefined && pkg.classes === null) throw new UserFacingError('Su paquete es ilimitado: no lleva cuenta de clases.', 'quedan');
     const saldo = await balanceOf(tx, pkg.id);
-    const delta = input.quedan === undefined ? 0 : input.quedan - saldo;
+    // Lo que la ficha enseña de este paquete (`fichaAlumna`): vencido, 0; el Ilimitado no lleva cuenta.
+    // Si ya está como lo pide (el primer envío llegó y su respuesta se perdió), sigue: dirá «No cambiaste nada.» y la hoja lo
+    // toma por guardado (`yaSeHabiaAjustado`). Así nada cambia dos veces ni se regala.
+    if (input.vio) {
+      const ahora = pkg.classes === null ? null : pkg.expiresOn < today ? 0 : Math.max(saldo, 0);
+      const comoLoPide = (input.quedan === undefined || input.quedan === ahora) && (input.vence === undefined || input.vence === pkg.expiresOn);
+      if ((input.vio.quedan !== ahora || input.vio.vence !== pkg.expiresOn) && !comoLoPide) throw new UserFacingError(PAQUETE_CAMBIO_AL_AJUSTAR, 'vio');
+    }
+    // Revivir un vencido que cuenta clases (revisión adversaria del dinero, 2): como al devolver con el paquete vencido
+    // (`devolverEnTx`), las que no usó se cierran primero («Clases sin usar del paquete vencido») y el ajuste es +N desde 0.
+    // Sin esto, con 11 sin usar (la ficha enseña 0) y «le deja 2», el cambio decía −9; y con justo 11, ni salía en la bitácora.
+    const revive = pkg.expiresOn < today && pkg.classes !== null;
+    const vencidasQuitadas = revive ? Math.max(saldo, 0) : 0;
+    const desde = saldo - vencidasQuitadas;
+    const delta = input.quedan === undefined ? 0 : input.quedan - desde;
     const expiresAfter = input.vence ?? pkg.expiresOn;
     if (expiresAfter < pkg.startsOn) throw new UserFacingError('No puede vencer antes de empezar.', 'vence');
+    // El tope de un año, solo si la fecha cambia: uno que ya venciera más lejos (no debería haberlo) se puede ajustar en clases.
+    if (expiresAfter !== pkg.expiresOn && expiresAfter > venceTope(today)) throw new UserFacingError(venceMuyLejosTexto(today), 'vence');
+    // Revivir un vencido pide clases y días (lo apartado, grupo F, `f-vencido`, aprobado el 2026-12-12). La pantalla ya lo
+    // pide con el botón apagado; aquí también, por si la llaman sin ella: sin esto quedaba vivo con 0 clases, o «ajustado»
+    // y vencido igual (revisión del dinero de lo apartado, sesión 6).
+    if (pkg.expiresOn < today) {
+      if (pkg.classes !== null && (input.quedan ?? 0) === 0) throw new UserFacingError('Falta darle clases.', 'quedan');
+      if (expiresAfter < today) throw new UserFacingError('Falta darle días.', 'vence');
+    }
     if (delta === 0 && expiresAfter === pkg.expiresOn) throw new UserFacingError('No cambiaste nada.');
     if (expiresAfter < pkg.expiresOn) {
       const ultima = await ultimaClaseDe(tx, pkg.id);
       if (ultima && ultima > expiresAfter) throw new UserFacingError(`Tiene una clase el ${dayMonth(ultima)} con ese paquete: no puede vencer antes.`, 'vence');
     }
+    if (vencidasQuitadas > 0) await addMovement(tx, actor, { pkg, studentId: input.studentId, delta: -vencidasQuitadas, reason: 'ajuste', note: SIN_USAR_VENCIDO });
     if (delta !== 0) await addMovement(tx, actor, { pkg, studentId: input.studentId, delta, reason: 'ajuste', note: MOTIVO_TEXTO[input.motivo] });
     if (expiresAfter !== pkg.expiresOn) await tx.update(studentPackage).set({ expiresOn: expiresAfter }).where(eq(studentPackage.id, pkg.id));
     const filaMovida = (await acomodarFila(tx, input.studentId, today)) > 0;
     const [adj] = await tx
       .insert(packageAdjustment)
       .values({
-        studentId: input.studentId, packageId: pkg.id, kind: 'ajustar', reason: input.motivo, classesDelta: delta,
+        studentId: input.studentId, packageId: pkg.id, kind: 'ajustar', reason: input.motivo, classesDelta: delta, vencidasQuitadas,
         expiresBefore: pkg.expiresOn, expiresAfter, movimientosDespues: await movimientosDe(tx, pkg.id), filaMovida, createdBy: e.id, createdAt: now,
       })
       .returning({ id: packageAdjustment.id });

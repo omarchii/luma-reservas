@@ -57,3 +57,17 @@ export class ListChangedError extends UserFacingError {
     this.name = 'ListChangedError';
   }
 }
+
+/**
+ * Un error que trae lo que ya está guardado, para enseñarlo (`toActionError` lo pasa en `actual`). La venta repetida dice con
+ * qué forma quedó la primera (caso 15 del dinero, 2026-12-12): solo a quien manda el mismo `ventaId` para la misma alumna.
+ */
+export class ConLoGuardadoError extends UserFacingError {
+  constructor(
+    message: string,
+    readonly actual: unknown,
+  ) {
+    super(message);
+    this.name = 'ConLoGuardadoError';
+  }
+}

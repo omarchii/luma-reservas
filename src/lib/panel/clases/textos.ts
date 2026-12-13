@@ -1,5 +1,6 @@
 import { GENERIC_ERROR, NETWORK_ERROR, SERVER_ERROR } from '@/lib/messages';
 import { elDia } from './dia';
+import { siRedirige } from '@/lib/panel/sin-sesion';
 
 /** Lo que no dice qué pasó (falla del servidor o de la red): la hoja pone su frase («No se pudo …»). */
 const SIN_DETALLE: ReadonlySet<string> = new Set(['', GENERIC_ERROR, NETWORK_ERROR, SERVER_ERROR]);
@@ -25,7 +26,9 @@ export const dejaVieja = (r: { ok: true } | { ok: false; message: string } | nul
 export async function intentar<T>(accion: () => Promise<T>): Promise<T | null> {
   try {
     return await accion();
-  } catch {
+  } catch (e) {
+    // La sesión se venció: la acción manda a Entrar. No es falta de red: lo que espera se queda esperando (bloque 12).
+    await siRedirige(e);
     return null;
   }
 }

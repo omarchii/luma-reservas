@@ -112,7 +112,8 @@ export function PublishReview({ cabeza }: { cabeza?: React.ReactNode }) {
       <h2 ref={intro} tabIndex={-1} className="text-xl leading-[1.2] outline-none">
         {view.count === 1 ? '1 cambio por publicar' : `${view.count} cambios por publicar`}
       </h2>
-      <ChangeList changes={view.changes} busy={busy || view.readOnly} canRevert={!running} onAsk={onAsk} />
+      {/* Mientras sale «Publicando…», «Regresar» se queda en carbón (dibujo del bloque 12) pero no abre la pregunta. */}
+      <ChangeList changes={view.changes} busy={(busy && !publishing) || view.readOnly} canRevert={!running} onAsk={publishing ? () => {} : onAsk} />
       {/* El error va solo (D-54), en tierra con la pieza de la 4.6 (decisión 13). */}
       {invalid.length > 0 ? (
         <div role="status" className="mt-3">
@@ -193,9 +194,9 @@ export function PublishReview({ cabeza }: { cabeza?: React.ReactNode }) {
         title="¿Regresar este cambio?"
         icon={<Undo2 />}
         footer={
-          // Como en Estudio (`d-seg-b`, libre-d.css:610-614): en celular uno sobre otro al centro, de 230; en computadora en
-          // un renglón al centro, «Sí» a la derecha.
-          <div className="flex w-full flex-col items-center gap-2.5 max-lg:[&>button]:min-w-[14.375rem] lg:flex-row-reverse lg:justify-center lg:gap-3">
+          // Como en Estudio (`d-seg-b`, libre-d.css:610-614): en celular uno sobre otro al centro, de 230; desde 600 (ventana,
+          // D-66) en un renglón al centro, «Sí» a la derecha. Sin ✕: trae «No, dejarlo» (D-67).
+          <div className="flex w-full flex-col items-center gap-2.5 max-ventana:[&>button]:min-w-[14.375rem] ventana:flex-row-reverse ventana:justify-center ventana:gap-3">
             <Button
               onClick={() => {
                 regresando.current = !!preguntar && onRevert(preguntar);

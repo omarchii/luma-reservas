@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowLeftRight, Clock, Info } from 'lucide-react';
+import { ArrowRightLeft, Clock, Info } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState, useTransition } from 'react';
@@ -11,19 +11,19 @@ import { AButtonError, ASinInternet } from '@/components/alumna/button-error';
 import { CoachAvatar } from '@/components/alumna/coach-avatar';
 import { ET } from '@/components/alumna/et';
 import { Hora } from '@/components/alumna/hora';
+import { FechaColumna } from '@/components/alumna/horario/fecha-columna';
 import { ANotice } from '@/components/alumna/notice';
 import { NoPuedeBoton, NoPuedeIcono, NoPuedeLead, noPuedeTexto } from '@/components/alumna/reservar/no-puede';
 import { Salon, SalonAviso } from '@/components/alumna/reservar/salon';
 import { ASheet, ASheetHeader } from '@/components/alumna/sheet';
-import { aQuieto, aTextLink } from '@/components/alumna/text-link';
+import { ATextLink, aTextLink } from '@/components/alumna/text-link';
 import { useDesktop } from '@/components/alumna/use-desktop';
-import { deAhoraTexto, yaEsTexto } from '@/lib/alumna/cambio-vista';
+import { deAhoraTexto } from '@/lib/alumna/cambio-vista';
 import type { Clase } from '@/lib/alumna/clase';
 import { cambioErrorTexto, cambioGanadoTexto, cambioLlenaTexto, cambioToast } from '@/lib/alumna/mis-clases-textos';
-import { lugarFalla } from '@/lib/alumna/mis-clases-vista';
+import { siguienteLibre } from '@/lib/alumna/mis-clases-vista';
 import { timeLabel } from '@/lib/booking/time';
 import { cn } from '@/lib/utils';
-import { Renglones } from './renglones';
 
 export type CambioLugarProps = {
   clase: Clase;
@@ -62,7 +62,7 @@ function useCambiar({ clase: actual, bookingId, desde, today }: CambioLugarProps
    * Ya se cambió, con otro lugar (le ganaron el que pidió): la reserva nueva, su lugar y de qué paquete se tomó (regla
    * nueva del 2026-12-04: puede ser otro de sus paquetes).
    */
-  const [hecho, setHecho] = useState<{ bookingId: string; seatId: string | null; texto: string; pedido: number; nuevo: number; ya: string; paquete: Paquete } | null>(null);
+  const [hecho, setHecho] = useState<{ bookingId: string; seatId: string | null; texto: string; pedido: number; nuevo: number; paquete: Paquete } | null>(null);
   const [falla, setFalla] = useState<Falla | null>(null);
   const [pending, startTransition] = useTransition();
   /** Va camino a Mis clases: el botón sigue ocupado para que no se toque dos veces. */
@@ -100,10 +100,12 @@ function useCambiar({ clase: actual, bookingId, desde, today }: CambioLugarProps
           setChosen(null);
           setEstado('llena');
         } else {
-          // Un lugar que ya no sirve (no está en uso; la pantalla solo manda los de `loadClase`): se marca ocupado.
+          // Un lugar que ya no sirve (no está en uso; la pantalla solo manda los de `loadClase`): se marca ocupado y queda
+          // marcado el libre que sigue, como el sugerido al reservar (4c, quinta página, grupo 3, `h-tom-*`).
+          const nuevos = seats.map((x) => (x.id === chosen ? { ...x, free: false } : x));
           setRecien(chosen);
-          setSeats((s) => s.map((x) => (x.id === chosen ? { ...x, free: false } : x)));
-          setChosen(null);
+          setSeats(nuevos);
+          setChosen(siguienteLibre(nuevos, chosen));
           setEstado('tomado');
         }
         return;
@@ -123,7 +125,7 @@ function useCambiar({ clase: actual, bookingId, desde, today }: CambioLugarProps
       setSacude((n) => n + 1);
       setSeats((s) => s.map((x) => (x.id === perdido?.id ? { ...x, free: false } : x.id === nuevo?.id ? { ...x, free: true } : x)));
       setChosen(nuevo?.id ?? null);
-      setHecho({ bookingId: d.bookingId, seatId: nuevo?.id ?? null, texto, pedido: d.ganado, nuevo: d.reformerNumber, ya: yaEsTexto(d, today), paquete: d.paquete });
+      setHecho({ bookingId: d.bookingId, seatId: nuevo?.id ?? null, texto, pedido: d.ganado, nuevo: d.reformerNumber, paquete: d.paquete });
       setEstado('ganado');
     });
   }
@@ -135,7 +137,7 @@ function useCambiar({ clase: actual, bookingId, desde, today }: CambioLugarProps
     startTransition(async () => {
       const r = await cambiarLugarAction({ bookingId: hecho.bookingId, reformerId: chosen }).catch(() => null);
       if (!r) return setFalla({ tipo: 'red' });
-      if (!r.ok) return setFalla({ tipo: 'servidor', texto: lugarFalla(hecho.nuevo) });
+      if (!r.ok) return setFalla({ tipo: 'servidor', texto: cambioGanadoTexto(hecho.pedido, hecho.nuevo).falla });
       if (r.data.kind === 'tomado') {
         // Se lo ganaron también: sale «Ocupado», el salón se sacude y vuelve a marcar el que ya tiene.
         setRecien(chosen);
@@ -153,35 +155,68 @@ function useCambiar({ clase: actual, bookingId, desde, today }: CambioLugarProps
     setFalla(null);
     if (estado === 'tomado') setEstado('elige');
   };
-  return { clase, seats, chosen, choose, estado, recien, sacude, hecho, falla, pending: pending || saliendo, cambiar, otroLugar, quedarme: () => hecho && salir(hecho.texto) };
+  /** Ya en la nueva, tocó otro lugar: «Me quedo con el 5» (el callado) regresa al principio, con el que le tocó. */
+  const regresar = () => {
+    if (!hecho) return;
+    setChosen(hecho.seatId);
+    setFalla(null);
+  };
+  return { clase, seats, chosen, choose, estado, recien, sacude, hecho, falla, pending: pending || saliendo, cambiar, otroLugar, regresar, quedarme: () => hecho && salir(hecho.texto) };
 }
 
-type Cambiar = ReturnType<typeof useCambiar>;
+export type Cambiar = ReturnType<typeof useCambiar>;
 
-/** El aviso de que le ganaron el lugar o se llenó: arriba del salón, en tierra, con sus líneas (`.nota.err`, `L.arriba`). */
+/** `.btn.quieto`: sin fondo ni línea, 49 px de alto y 16 px a los lados. */
+const QUIETO = 'border border-transparent px-4 py-[13px] text-sm leading-[21px]';
+
+/** El aviso arriba del salón: al centro, sin las dos líneas ni su relleno, con 8 px entre el ícono y la letra (3e B6, D-63). */
+const AVISO = 'justify-center gap-2 border-y-0 py-0 text-center [text-wrap:balance]';
+
+/**
+ * Arriba del salón. Le ganaron el lugar: el aviso en tierra, en un renglón (`.gb-cam .nota.err`); con un error, el error va
+ * solo y el aviso se va. Se llenó: lo dice el título, y aquí va en gris lo que conserva, con el ícono en carbón
+ * (`.nota.gf-n` de la 4c). Le tomaron el que pidió y no se cambió (`tomado`): el aviso va dentro del salón y aquí no va
+ * nada, el error va solo (4c, quinta página, grupo 3); regresa al tocar otro lugar. Si no, «En lugar de tu clase del…».
+ */
 function AvisoArriba({ c, desde }: { c: Cambiar; desde: { date: string; time: string } }) {
-  const texto = c.estado === 'llena' ? cambioLlenaTexto(desde.date) : c.estado === 'ganado' && c.hecho ? cambioGanadoTexto(c.hecho.pedido, c.hecho.nuevo).aviso : null;
-  if (!texto) return <EnLugarDe desde={desde} />;
-  return (
-    // `.nota.err+.salon`: 4 px de más hasta el salón.
-    <ANotice tone="error" icon={Info} className="mb-1">
-      <Renglones texto={texto} />
-    </ANotice>
-  );
+  if (c.estado === 'llena') {
+    return (
+      <>
+        {/* El título cambia sin anunciarse: el lector de pantalla oye qué pasó. */}
+        <p role="alert" className="sr-only">
+          Se llenó la clase.
+        </p>
+        <ANotice live icon={ArrowRightLeft} className={AVISO}>
+          {cambioLlenaTexto(desde.date)}
+        </ANotice>
+      </>
+    );
+  }
+  if (c.estado === 'ganado' && c.hecho) {
+    if (c.falla) return null;
+    return (
+      // `.nota.err+.salon`: 4 px de más hasta el salón.
+      <ANotice tone="error" icon={Info} className={cn('mb-1', AVISO)}>
+        {cambioGanadoTexto(c.hecho.pedido, c.hecho.nuevo).aviso}
+      </ANotice>
+    );
+  }
+  if (c.estado === 'tomado') return null;
+  return <EnLugarDe desde={desde} />;
 }
 
 /** «En lugar de tu clase del mié 2 · 7:00 PM» (`.d2-de`). */
 function EnLugarDe({ desde }: { desde: { date: string; time: string } }) {
   return (
     <p className="flex w-full items-center gap-2 text-left text-sm leading-[1.45] text-(--a-txt2)">
-      <ArrowLeftRight aria-hidden className="size-4 shrink-0" strokeWidth={2} />
+      <ArrowRightLeft aria-hidden className="size-4 shrink-0" strokeWidth={2} />
       <span>En lugar de tu clase del {deAhoraTexto(desde)}</span>
     </p>
   );
 }
 
 /** El salón y lo de abajo: lo mismo en la hoja (celular) y en la columna (computadora). */
-function CambioCuerpo({ c, fuera, desde, paso1 }: { c: Cambiar } & Pick<CambioLugarProps, 'fuera' | 'desde' | 'paso1'>) {
+export function CambioCuerpo({ c, fuera, desde, paso1 }: { c: Cambiar } & Pick<CambioLugarProps, 'fuera' | 'desde' | 'paso1'>) {
   const fallaId = useId();
   // Si se llenó, el botón que tenía el foco desaparece: el foco pasa a «Elegir otra clase».
   const salida = useRef<HTMLAnchorElement>(null);
@@ -206,9 +241,12 @@ function CambioCuerpo({ c, fuera, desde, paso1 }: { c: Cambiar } & Pick<CambioLu
         disabled={c.pending || c.estado === 'llena'}
         recien={c.recien}
         sacude={c.sacude}
-        // Ya en la nueva (le ganaron el que pidió): el que le tocó es el suyo; al elegir otro, dice «El de ahora», como en «Tu clase».
+        // Ya en la nueva (le ganaron el que pidió): el que le tocó es el suyo y dice «Tuyo» también al elegir otro (4c); sin el
+        // rótulo «Elegiste el reformer N», que lo dice el botón.
         mine={c.estado === 'ganado' ? (c.hecho?.seatId ?? null) : null}
-        aviso={c.estado === 'tomado' ? <SalonAviso lineas={['Alguien acaba de tomar ese lugar.', 'Elige otro.']} /> : undefined}
+        mioTexto="Tuyo"
+        sinRotulo={c.estado === 'ganado'}
+        aviso={c.estado === 'tomado' ? <SalonAviso lineas={['Alguien tomó ese lugar. Elige otro.']} /> : undefined}
       />
       {/* `.pie`: en la hoja lleva 12 px de más arriba; en la columna de computadora, no. */}
       <div className="flex flex-col items-center gap-2 pt-3 lg:pt-0">
@@ -217,30 +255,36 @@ function CambioCuerpo({ c, fuera, desde, paso1 }: { c: Cambiar } & Pick<CambioLu
             <Link ref={salida} href={paso1} className={aButton({ block: true })}>
               Elegir otra clase
             </Link>
-            {/* `.btn.quieto`: sin fondo ni línea, 49 px de alto y 16 px a los lados. */}
-            <Link href="/mis-clases" className={cn(aTextLink, aQuieto, 'border border-transparent px-4 py-[13px] text-sm leading-[21px]')}>
+            <Link href="/mis-clases" className={cn(aTextLink, QUIETO)}>
               <span>No cambiar</span>
             </Link>
           </>
         ) : c.estado === 'ganado' && c.hecho ? (
-          <>
-            {c.chosen === c.hecho.seatId ? (
-              <AButton block onClick={c.quedarme} loading={c.pending}>
-                {g?.boton}
-              </AButton>
-            ) : (
+          c.chosen === c.hecho.seatId ? (
+            // B6 (3e): sin el renglón de apoyo «Tu clase ya es…», que repetía el título y el aviso de arriba.
+            <AButton block onClick={c.quedarme} loading={c.pending}>
+              {g?.boton}
+            </AButton>
+          ) : (
+            <>
               <AButton block loading={c.pending} onClick={c.otroLugar} failed={!!c.falla} aria-describedby={describe}>
                 {c.pending ? 'Cambiando…' : `Cambiar al lugar ${number ?? ''}`}
               </AButton>
-            )}
-            {error ?? <small className="text-sm leading-[21px] text-(--a-txt2)">{c.hecho.ya}</small>}
-          </>
+              {error}
+              {/* Tocó otro lugar: «Me quedo con el 5» baja a botón callado y regresa al principio (4c). */}
+              <ATextLink onClick={c.regresar} disabled={c.pending} className={QUIETO}>
+                {g?.boton}
+              </ATextLink>
+            </>
+          )
         ) : fuera ? (
           <>
             <AButton block disabled>
               Cambiar a esta clase
             </AButton>
-            <div className="ap-r flex w-full items-center justify-between gap-3 text-left">
+            {/* B6 (3e): la frase al centro y «Ver paquetes» debajo (`.gb-cam .ap-r`), con 12 de más bajo el botón
+                (`.pie .btn+.ap-r`): 20 del botón a la frase. */}
+            <div className="ap-r mt-3 flex w-full flex-col items-center gap-2.5 text-center">
               <span className="text-sm text-(--a-txt2) [text-wrap:balance]">{fuera}</span>
               <Link href="/paquetes" className={cn(aButton({ variant: 'outline', size: 'sm' }), 'shrink-0')}>
                 Ver paquetes
@@ -281,8 +325,9 @@ export function CambioLugarRail(props: CambioLugarProps) {
       </div>
       <div className="flex items-center gap-4">
         <CoachAvatar coach={clase.coach} size="l" />
-        <span className="flex min-w-0 flex-col gap-[3px]">
-          <span className={ET}>{clase.day.eyebrow}</span>
+        {/* `flex-1`: la fecha mide el ancho que tiene, no el de su texto (`FechaColumna`). */}
+        <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
+          <FechaColumna day={clase.day} />
           <Hora time={clase.time} />
           <span className="text-sm text-(--a-txt2)">
             Con {clase.coach.short} · {clase.duration} minutos
@@ -305,7 +350,7 @@ export function CambioLugarRail(props: CambioLugarProps) {
       ) : (
         <>
           <h2 ref={titulo} tabIndex={-1} className="font-heading text-xl leading-6 tracking-normal outline-none">
-            {c.estado === 'ganado' ? 'Ya cambiaste tu clase' : 'Elige tu lugar'}
+            {c.estado === 'ganado' ? 'Ya cambiaste tu clase' : c.estado === 'llena' ? 'Se llenó la clase' : 'Elige tu lugar'}
           </h2>
           <CambioCuerpo c={c} fuera={fuera} desde={desde} paso1={paso1} />
         </>
@@ -338,9 +383,9 @@ export function CambioLugarSheet(props: CambioLugarProps) {
   const { clase } = c;
   const { desde, paso1, fuera } = props;
   const paso = <p className={ET}>{`${clase.day.short} · ${timeLabel(clase.time)}`}</p>;
-  // Ya cambiada (le ganaron el lugar): cerrar la hoja es quedarse con el que tiene.
+  // Ya cambiada (le ganaron el lugar): cerrar la hoja es quedarse con el que tiene. Mientras guarda no se cierra.
   const cerrar = () => {
-    if (c.pending) return;
+    if (c.pending) return false;
     if (c.estado === 'ganado') c.quedarme();
     else router.push(paso1);
   };
@@ -358,7 +403,14 @@ export function CambioLugarSheet(props: CambioLugarProps) {
   }
   return (
     <ASheet open={desktop === false} onClose={cerrar}>
-      <ASheetHeader key={c.estado === 'ganado' ? 'ganado' : 'elige'} compact step={paso} title={c.estado === 'ganado' ? 'Ya cambiaste tu clase.' : 'Elige tu lugar.'} />
+      {/* Ya cambiada o llena, sin ✕: «Me quedo con el 5» y «No cambiar» son la salida (D-67); sigue bajando al deslizar. */}
+      <ASheetHeader
+        key={c.estado === 'ganado' ? 'ganado' : 'elige'}
+        compact
+        sinCerrar={c.estado === 'ganado' || c.estado === 'llena'}
+        step={paso}
+        title={c.estado === 'ganado' ? 'Ya cambiaste tu clase.' : c.estado === 'llena' ? 'Se llenó la clase.' : 'Elige tu lugar.'}
+      />
       <Datos clase={clase} />
       <CambioCuerpo c={c} fuera={fuera} desde={desde} paso1={paso1} />
     </ASheet>

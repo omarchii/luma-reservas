@@ -53,6 +53,12 @@ export function addDays(date: string, n: number): string {
   return new Date(noon(date) + n * DAY_MS).toISOString().slice(0, 10);
 }
 
+/** El mismo día un año después ("2026-12-12" → "2027-12-12"); del 29 de febrero, el 28. */
+export function unAnoDespues(date: string): string {
+  const igual = `${String(Number(date.slice(0, 4)) + 1).padStart(4, '0')}${date.slice(4)}`;
+  return isRealDate(igual) ? igual : `${igual.slice(0, 8)}28`;
+}
+
 /** Días de calendario de `from` a `to` (negativo si `to` es antes). */
 export function daysBetween(from: string, to: string): number {
   return Math.round((noon(to) - noon(from)) / DAY_MS);

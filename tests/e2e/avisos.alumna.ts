@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ANCHOS, revisarAccesibilidad, sesionAvisos, visit } from './alumna-helpers';
+import { ANCHOS, LINEA_ICONO, iconoApp, revisarAccesibilidad, sesionAvisos, visit } from './alumna-helpers';
 import { reload } from './helpers';
 
 // Cada ancho con su alumna (scripts/e2e-prepare.ts): abrir la bandeja deja vistos sus avisos, así que las pruebas no
@@ -22,6 +22,28 @@ for (const [proyecto, ancho] of ANCHOS) {
       }
     });
 
+    // D-63: con la sesión cerrada, «Elegir qué me avisan» no sirve: solo «Entrar».
+    test('con la sesión cerrada, la bandeja dice «Entrar» y no trae «Elegir qué me avisan»', async ({ page }) => {
+      const donde = ancho === 'compu' ? page.getByRole('dialog', { name: 'Tus avisos' }) : page.getByRole('main');
+      // La página abre con su sesión y la bandeja se pide ya sin ella (la cerró en otra pestaña): sin cookies no marca nada.
+      if (ancho === 'compu') {
+        await visit(page, '/paquetes');
+        await page.context().clearCookies();
+        await page.getByRole('button', { name: /^Tus avisos/ }).click();
+      } else {
+        // La primera petición se corta para llegar a «Reintentar» con la página ya abierta.
+        await page.route('**/*', (route) => (route.request().headers()['next-action'] ? route.abort() : route.fallback()));
+        await visit(page, '/avisos');
+        await expect(donde.getByRole('link', { name: 'Elegir qué me avisan' })).toBeVisible();
+        await expect(donde.getByRole('button', { name: 'Reintentar' })).toBeVisible();
+        await page.unroute('**/*');
+        await page.context().clearCookies();
+        await donde.getByRole('button', { name: 'Reintentar' }).click();
+      }
+      await expect(donde.getByRole('alert').getByRole('link', { name: 'Entrar' })).toBeVisible();
+      await expect(donde.getByRole('link', { name: 'Elegir qué me avisan' })).toHaveCount(0);
+    });
+
     if (ancho === 'compu') {
       test('abre la bandeja ahí mismo y la deja vista', async ({ page }) => {
         await visit(page, '/paquetes');
@@ -31,7 +53,8 @@ for (const [proyecto, ancho] of ANCHOS) {
         await campana.click();
         const panel = page.getByRole('dialog', { name: 'Tus avisos' });
         await expect(panel.getByText('Aceptamos tu pausa')).toBeVisible();
-        await expect(panel.getByText('2 nuevos')).toBeVisible();
+        // D-63: sin «2 nuevos»; lo dice el punto de cada aviso (y el nombre de la campana, al lector de pantalla).
+        await expect(panel.getByText(/\d nuevos?$/)).toHaveCount(0);
         await expect(panel.getByRole('region', { name: 'Nuevos' }).getByRole('link')).toHaveCount(2);
         await expect(page).toHaveURL(/\/paquetes$/);
         await revisarAccesibilidad(page);
@@ -97,8 +120,9 @@ for (const [proyecto, ancho] of ANCHOS) {
       await visit(page, '/avisos');
       const main = page.getByRole('main');
       await expect(main.getByRole('heading', { level: 1, name: 'Tus avisos' })).toBeVisible();
-      // «2 nuevos» está dos veces (celular y computadora, una escondida por ancho): solo la que se ve.
-      await expect(main.getByText('2 nuevos').filter({ visible: true })).toHaveCount(1);
+      // D-63: sin «2 nuevos» ni «Marcar como leídos»: basta el punto de cada aviso, y se marcan solos al abrir.
+      await expect(main.getByText(/\d nuevos?$/)).toHaveCount(0);
+      await expect(main.getByText(/Marcar/)).toHaveCount(0);
       await expect(main.getByRole('region', { name: 'Nuevos' }).getByRole('link')).toHaveCount(2);
       // A12 del C8: los grupos son títulos de verdad bajo el h1; en computadora, «Qué te avisamos» también, con sus dos
       // partes debajo (h3). Se ven igual que antes.
@@ -112,14 +136,13 @@ for (const [proyecto, ancho] of ANCHOS) {
       if (ancho === 'cel') await expect(page.getByRole('button', { name: 'Cerrar tus avisos' })).toBeVisible();
       await revisarAccesibilidad(page);
       if (ancho === 'compu') {
-        // Como el dibujo (`avpc-a`): abrir la página los dejó vistos, pero mientras diga «2 nuevos» la campana del título
+        // Como el dibujo (`avpc-a`): abrir la página los dejó vistos, pero mientras enseñe «Nuevos» la campana del título
         // conserva su punto, y su panel enseña lo mismo que la página.
         const campana = page.getByRole('button', { name: /^Tus avisos/ });
         await expect(campana).toHaveAccessibleName('Tus avisos, 2 nuevos');
         await expect(campana.locator('i')).toHaveCount(1);
         await campana.click();
         const panel = page.getByRole('dialog', { name: 'Tus avisos' });
-        await expect(panel.getByText('2 nuevos')).toBeVisible();
         await expect(panel.getByRole('region', { name: 'Nuevos' }).getByRole('link')).toHaveCount(2);
         await page.keyboard.press('Escape');
         await expect(panel).toHaveCount(0);
@@ -248,11 +271,18 @@ for (const [proyecto, ancho] of ANCHOS) {
       await page.getByRole('link', { name: /^Avisos/ }).filter({ visible: true }).click();
       await expect(page).toHaveURL(/\/cuenta\/avisos$/);
       // Su cuenta trae «En la app» prendido y este navegador sin permiso: `falta-aqui`, con «Activar aquí».
-      const app = page.getByRole('switch', { name: ancho === 'compu' ? 'En esta computadora' : 'En la app' });
+      // En computadora el canal se llama «En el navegador» (`h-elg-1280` de la 4c).
+      const app = page.getByRole('switch', { name: ancho === 'compu' ? 'En el navegador' : 'En la app' });
       const correo = page.getByRole('switch', { name: 'Correo' });
       await expect(app).toHaveAttribute('aria-checked', 'true');
       await expect(page.getByRole('button', { name: 'Activar aquí' })).toBeVisible();
-      await expect(page.getByText(ancho === 'compu' ? 'En esta computadora todavía no' : 'En este celular todavía no')).toBeVisible();
+      await expect(page.getByText(ancho === 'compu' ? 'En esta computadora todavía no' : 'En este dispositivo todavía no')).toBeVisible();
+      // `e-ya-elg-*` y `h-elg-1280-otro`: lo prendió otro dispositivo, y el renglón chico del canal lo dice (antes, «En este
+      // dispositivo» en celular y «Avisos de tu navegador» en computadora).
+      await expect(page.getByText(ancho === 'compu' ? 'En el navegador' : 'En la app', { exact: true }).filter({ visible: true })).toBeVisible();
+      await expect(page.getByText('En otro dispositivo', { exact: true })).toBeVisible();
+      await expect(page.getByText(/^En (este dispositivo|esta computadora)$/)).toHaveCount(0);
+      await expect(page.getByText('Avisos de tu navegador')).toHaveCount(0);
       // «Dijo que no» con la cuenta prendida: la cuenta no se apaga (quitaría los avisos de sus otros aparatos); solo
       // sale cómo activarlo, sin «todavía no · Activar aquí» ni «Bloqueados».
       // A6 del C8: con el teclado; «Activar aquí» se va y el foco pasa al interruptor de «En la app», no a la página.
@@ -292,11 +322,24 @@ for (const [proyecto, ancho] of ANCHOS) {
           // «Qué te avisamos» está también en la cabecera de celular (escondida): solo la que se ve.
           await expect(page.getByText('Qué te avisamos', { exact: true }).filter({ visible: true })).toHaveCount(1);
           await expect(page.getByRole('switch', { name: 'Correo' })).toBeVisible();
-          await expect(page.getByText('En esta computadora', { exact: true })).toBeVisible();
+          await expect(page.getByText('En el navegador', { exact: true }).filter({ visible: true })).toBeVisible();
           await expect(page.getByRole('switch', { name: 'Recordatorio de tu clase' })).toBeVisible();
         }
       });
     } else {
+      test('en un iPhone sin LÜMA en su inicio, con el ícono elegido en Ajustes', async ({ page }) => {
+        await page.addInitScript(() => {
+          delete (window as { PushManager?: unknown }).PushManager;
+          Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X)' });
+        });
+        await visit(page, '/cuenta/avisos');
+        const renglon = page.getByRole('listitem').filter({ hasText: 'Pon LÜMA en tu inicio para recibirlos' });
+        // El de inicio (la Ü en carbón sobre marfil): aquí nadie elige otro. Con otro guardado: tests/alumna-icono-elegido.test.tsx.
+        await expect(renglon.locator('img')).toHaveAttribute('src', '/reservas/icono-apple-marfil-carbon.png');
+        // 28 con esquinas de 8, con la línea fina por dentro (parte D de la 4c).
+        expect(await iconoApp(renglon.locator('img'))).toEqual({ ancho: 28, alto: 28, radio: '8px', borde: '0px', linea: LINEA_ICONO });
+      });
+
       test('celular: la ✕ a Cuenta en lugar de la campana, y sin la bandeja', async ({ page }) => {
         await visit(page, '/cuenta/avisos');
         await expect(page.getByRole('heading', { level: 1, name: 'Qué te avisamos' })).toBeVisible();

@@ -1,14 +1,15 @@
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { Db, DbOrTx } from '@/db';
-import { booking, classSession, notification, studentNotification, teamMember, waitlistEntry } from '@/db/schema';
+import { booking, classSession, notification, studentNotification, waitlistEntry } from '@/db/schema';
+import { coachViews, type CoachView } from '@/lib/alumna/horario';
 import { logAudit } from '@/lib/audit';
-import { coachShortName } from '@/lib/booking/coach-name';
 import { laHora, studioTime } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
 import { isUuid } from '@/lib/validation';
 import { PUEDEN_AVISAR, SIN_PERMISO, type Equipo } from '../acceso';
 import { TIPOS_AVISO_CLASE, refDeLaClave, type TipoAvisoClase } from '../entrega';
 import { sinEnterarse } from './te-esperan';
+import { YA_NO_HACE_FALTA } from './textos';
 
 /** El candado de «Ya se enteró» para un aviso. En minúsculas: un uuid en mayúsculas es el mismo aviso. */
 export const candadoAviso = (avisoId: string) => `luma:aviso.enterada:${avisoId.toLowerCase()}`;
@@ -30,7 +31,7 @@ export type NoSeEntero = {
   avisoId: string;
   que: TipoAvisoClase;
   alumna: { id: string; name: string; lastName: string; phone: string | null };
-  clase: { id: string; localDate: string; time: string; startsAt: Date; coach: string; movidaDe: string | null };
+  clase: { id: string; localDate: string; time: string; startsAt: Date; coach: CoachView | null; movidaDe: string | null };
 };
 
 /** La clase del aviso: la de la reserva o la de la fila de espera que lleva su clave (`refDeLaClave`). */
@@ -62,16 +63,16 @@ async function una(db: DbOrTx, e: Equipo, id: string, now: Date): Promise<NoSeEn
   const x = (await sinEnterarse(db, e, now, classId)).find((y) => y.avisoId === avisoId);
   if (!x) return null;
   const [c] = await db
-    .select({ movedFrom: classSession.movedFrom, coach: teamMember.name })
+    .select({ movedFrom: classSession.movedFrom, coachId: classSession.coachId })
     .from(classSession)
-    .leftJoin(teamMember, eq(teamMember.id, classSession.coachId))
     .where(eq(classSession.id, classId));
+  // Con su foto y su nombre corto («con Mary Tere»), como en los demás boletos.
+  const [coach] = c ? await coachViews(db, [c.coachId]) : [];
   return {
     avisoId, que: x.tipo, alumna: x.alumna,
     clase: {
       id: x.clase.id, localDate: x.clase.localDate, time: studioTime(x.clase.startsAt), startsAt: x.clase.startsAt,
-      // La hoja dice «con Mary Tere», no el nombre completo.
-      coach: c?.coach ? coachShortName(c.coach) : '', movidaDe: c?.movedFrom ? studioTime(c.movedFrom) : null,
+      coach: coach ?? null, movidaDe: c?.movedFrom ? studioTime(c.movedFrom) : null,
     },
   };
 }
@@ -82,7 +83,7 @@ async function una(db: DbOrTx, e: Equipo, id: string, now: Date): Promise<NoSeEn
  */
 export async function leerNoSeEntero(db: DbOrTx, e: Equipo, input: { avisoId: string }, now: Date): Promise<NoSeEntero> {
   const r = await una(db, e, input.avisoId, now);
-  if (!r) throw new UserFacingError('Ya no hace falta avisarle.');
+  if (!r) throw new UserFacingError(YA_NO_HACE_FALTA);
   return r;
 }
 
@@ -107,15 +108,16 @@ export async function yaSeEntero(db: Db, e: Equipo, input: { avisoId: string }, 
 }
 
 /**
- * «Ya lo vi»: marca leídos todos los avisos propios de la misma clase que ese (el mismo `refId`), como la tarjeta, que
- * junta los de una clase. Solo los suyos: el de otra persona es `hecho: false` y no cambia nada.
+ * «Ya lo vi»: marca leídos los avisos que la tarjeta enseñaba (`notificationIds`) y ninguno más: si la clase volvió a
+ * cambiar con la página abierta, ese aviso sigue sin leer y sale en otra tarjeta. Solo los propios: si ninguno lo es,
+ * `hecho: false` y no cambia nada.
  */
-export async function enterada(db: DbOrTx, e: Equipo, input: { avisoId: string }, now: Date): Promise<{ hecho: boolean }> {
-  if (!isUuid(input.avisoId)) return { hecho: false };
-  const [n] = await db.select({ refId: notification.refId }).from(notification).where(and(eq(notification.id, input.avisoId), eq(notification.userId, e.id)));
-  if (!n) return { hecho: false };
-  // Sin `refId` (no es de una clase), solo ese.
-  const mismos = n.refId ? eq(notification.refId, n.refId) : eq(notification.id, input.avisoId);
-  await db.update(notification).set({ readAt: now }).where(and(eq(notification.userId, e.id), mismos, isNull(notification.readAt)));
+export async function enterada(db: DbOrTx, e: Equipo, input: { avisoIds: string[] }, now: Date): Promise<{ hecho: boolean }> {
+  const ids = input.avisoIds.filter(isUuid);
+  if (ids.length === 0) return { hecho: false };
+  const suyos = and(eq(notification.userId, e.id), inArray(notification.id, ids));
+  const [alguno] = await db.select({ id: notification.id }).from(notification).where(suyos).limit(1);
+  if (!alguno) return { hecho: false };
+  await db.update(notification).set({ readAt: now }).where(and(suyos, isNull(notification.readAt)));
   return { hecho: true };
 }

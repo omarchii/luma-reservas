@@ -64,8 +64,8 @@ export function BoletoClase({ dia, hora, coach, cancelada = false, detalle, text
   );
 }
 
-/** La foto de la coach (.d-ft.gr a 54 × 72, p1-linea.css:35): esquinas en celular, arco en computadora (libre-d.css:9-16). */
-function Foto({ coach, cancelada, lista }: { coach: CoachView | null; cancelada: boolean; lista: boolean }) {
+/** La foto de la coach (.d-ft.gr a 54 × 72, p1-linea.css:35): esquinas en celular, arco en computadora (libre-d.css:9-16). `lista`: la de 48 × 64, también la de las clases del Inicio. */
+export function Foto({ coach, cancelada, lista }: { coach: CoachView | null; cancelada: boolean; lista: boolean }) {
   const cls = cn(
     'grid shrink-0 place-items-center overflow-hidden bg-arena object-cover object-top',
     lista

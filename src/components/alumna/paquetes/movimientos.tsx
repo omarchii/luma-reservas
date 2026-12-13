@@ -1,18 +1,32 @@
 'use client';
 
-import { ArrowLeftRight, Calendar, ChevronDown, Clock, Info, Layers2, SlidersHorizontal, type LucideIcon } from 'lucide-react';
+import { ArrowRightLeft, Calendar, ChevronDown, Clock, Layers2, SlidersHorizontal, type LucideIcon } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Copo } from '@/components/alumna/copo';
 import { ET } from '@/components/alumna/et';
-import { ANotice } from '@/components/alumna/notice';
 import { ASheet, ASheetHeader } from '@/components/alumna/sheet';
 import { ATextLink } from '@/components/alumna/text-link';
 import type { FilaMov, GrupoMov, IconoMov } from '@/lib/alumna/movimientos';
 import { cn } from '@/lib/utils';
 
-const ICONO: Record<IconoMov, LucideIcon> = { paquete: Layers2, reserva: Calendar, regreso: ArrowLeftRight, tarde: Clock, pausa: Copo, ajuste: SlidersHorizontal, cambio: ArrowLeftRight };
+const ICONO: Record<IconoMov, LucideIcon> = { paquete: Layers2, reserva: Calendar, regreso: ArrowRightLeft, tarde: Clock, pausa: Copo, ajuste: SlidersHorizontal, cambio: ArrowRightLeft };
 const MAX = 5;
+
+/**
+ * «Sáb 21 nov, 8:00 AM · regresó a tu paquete»: el « · » no abre renglón y lo que le sigue baja entero (nada de «dic» solo
+ * abajo); con la letra grande, si ni así cabe, se parte por palabras.
+ */
+function Detalle({ texto }: { texto: string }) {
+  const corte = texto.lastIndexOf(' · ');
+  if (corte < 0) return texto;
+  return (
+    <>
+      {`${texto.slice(0, corte)}\u00a0· `}
+      <span className="inline-block">{texto.slice(corte + 3)}</span>
+    </>
+  );
+}
 
 function Fila({ f, foco }: { f: FilaMov; foco?: React.Ref<HTMLLIElement> }) {
   const Icon = ICONO[f.icono];
@@ -23,8 +37,8 @@ function Fila({ f, foco }: { f: FilaMov; foco?: React.Ref<HTMLLIElement> }) {
         <Icon className="size-5" strokeWidth={1.6} />
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <b className="font-medium">{f.titulo}</b>
-        <span className="text-sm text-(--a-txt2)">{f.detalle}</span>
+        <b className="font-medium text-balance">{f.titulo}</b>
+        {f.detalle ? <span className="text-sm [overflow-wrap:anywhere] text-(--a-txt2)"><Detalle texto={f.detalle} /></span> : null}
       </span>
       <span className="flex shrink-0 flex-col items-end gap-0.5 text-right">
         {f.delta !== null ? (
@@ -55,7 +69,7 @@ function Lista({ filas }: { filas: FilaMov[] }) {
         ))}
       </ul>
       {filas.length > MAX && !todas ? (
-        <ATextLink onClick={() => setTodas(true)} className="self-start pt-1 text-sm">
+        <ATextLink onClick={() => setTodas(true)} className="self-start text-sm">
           {`Ver los ${filas.length} movimientos`}
         </ATextLink>
       ) : null}
@@ -99,21 +113,25 @@ function Grupo({ g }: { g: GrupoMov }) {
  * «Ver movimientos» (F4): hoja que sube en celular, ventana de 560 px en computadora (`ASheet` ya hace las dos).
  * Se cierra de regreso a Paquetes. El 3 cambia «Recibiste» por «Compraste» y agrega el precio (lo escribe `movimientos.ts`).
  */
-export function VerMovimientos({ resumen, grupos }: { resumen: string; grupos: GrupoMov[] }) {
+export function VerMovimientos({ resumen, grupos, volver = '/paquetes' }: { resumen: string; grupos: GrupoMov[]; /** A dónde regresa al cerrar: Paquetes, con su `?de=` si llegó desde Mis clases (B9). */ volver?: string }) {
   const router = useRouter();
   // La hoja se monta por la dirección, sin botón propio: al cerrar, el foco regresa al enlace que la abrió.
   useEffect(() => {
     const quien = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     return () => quien?.focus();
   }, []);
-  const cerrar = () => router.replace('/paquetes', { scroll: false });
+  const cerrar = () => router.replace(volver, { scroll: false });
   return (
     <ASheet open onClose={cerrar} size="lg">
-      <ASheetHeader compact step={<p className={ET}>Tu paquete</p>} title="Tus movimientos." lead={resumen} />
-      {grupos.map((g) => (
-        <Grupo key={g.id} g={g} />
-      ))}
-      <ANotice icon={Info}>Aquí sale cada clase que reservas o cancelas y cada paquete que recibes.</ANotice>
+      {/* En celular la hoja no pasa de 85 % (`h-mov` de la 4c): con todos los renglones llega a su tope y la cabeza (la
+          manija, la etiqueta, el título, la ✕ y el resumen) se queda donde está; solo rueda la lista, con la línea fina al
+          rodar (`ASheet`). El resumen lleva 12 px de aire abajo (`.ge-hoj-mov .hoja-c`). */}
+      <ASheetHeader compact step={<p className={ET}>Tu paquete</p>} title="Tus movimientos." lead={resumen} className="max-[600px]:pb-3" />
+      <div className="flex flex-col gap-4">
+        {grupos.map((g) => (
+          <Grupo key={g.id} g={g} />
+        ))}
+      </div>
     </ASheet>
   );
 }

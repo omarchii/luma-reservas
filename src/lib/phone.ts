@@ -85,11 +85,16 @@ export function whatsappDisplay(digits: string): string {
 }
 
 /**
- * Cómo se ve un teléfono guardado, para mostrarlo: los de México sin la lada ("998 214 5530") y los de otros
+ * Cómo se ve un teléfono guardado, para mostrarlo: los de México sin la lada ("998 111 5530") y los de otros
  * países con su lada ("+1 415 555 2671"). No cambia lo que está guardado. Si no se puede leer, se deja tal cual.
  */
 export function displayPhone(value: string): string {
   if (!normalizePhone(value)) return value.trim();
   const { country, national } = splitPhone(value);
   return country === HOME_COUNTRY ? formatNational(country, national) : joinPhone(country, national);
+}
+
+/** El mismo teléfono, siempre con su lada ("+52 998 111 5530"). Si no se puede leer, se deja tal cual. */
+export function phoneWithCode(value: string): string {
+  return normalizePhone(value)?.display ?? value.trim();
 }

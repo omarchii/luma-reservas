@@ -11,10 +11,10 @@ import { CERRAR_CIRCULO } from '@/components/alumna/cerrar-circulo';
 import { CoachAvatar } from '@/components/alumna/coach-avatar';
 import { ET } from '@/components/alumna/et';
 import { ASheet, ASheetFooter } from '@/components/alumna/sheet';
-import { ATextLink, aQuieto } from '@/components/alumna/text-link';
+import { ATextLink } from '@/components/alumna/text-link';
 import type { CoachView } from '@/lib/alumna/horario';
 import type { MiClase } from '@/lib/alumna/mis-clases';
-import { cancelToast } from '@/lib/alumna/mis-clases-textos';
+import { cancelToast, cancelToastCelular } from '@/lib/alumna/mis-clases-textos';
 import { CANCELAR_FALLA, cancelarVista, diaLargo, fallaDelServidor } from '@/lib/alumna/mis-clases-vista';
 import { timeLabel } from '@/lib/booking/time';
 import { cn } from '@/lib/utils';
@@ -28,7 +28,8 @@ type Props = {
   tardeGasta: boolean;
   /** El ajuste de las horas para cancelar sin costo (`MisClases.reglas.cancelarHoras`). */
   cancelarHoras: number;
-  onHecho: (texto: string) => void;
+  /** `celular`: el texto corto para celular y tableta, si lo hay (`cancelToastCelular`). */
+  onHecho: (texto: string, celular?: string) => void;
 };
 
 /** El ícono de cada renglón (lo elige `cancelDialog`): `boleto`, `cal` y `reloj` del dibujo. */
@@ -43,8 +44,8 @@ const ICONOS = { boleto: Ticket, cal: Calendar, reloj: Clock } as const;
  *
  * Lo que se pregunta sale de `puede.cancelar`, que el servidor calculó al leer la pantalla (sin `Date.now()` al pintar).
  * Al confirmar manda eso mismo (`expected`): si pasó la hora mientras leía, el servidor no cancela y contesta
- * `ya_es_tarde`; la ventana pasa a la de tarde y vuelve a preguntar (lectura 1). Hecho: se cierra y sale el aviso
- * **arriba** (H17), sin «Deshacer» (lectura 18).
+ * `ya_es_tarde`; la ventana pasa a la de tarde y vuelve a preguntar (lectura 1). Hecho: se cierra y sale el aviso, sin
+ * «Deshacer» (lectura 18).
  */
 export function CancelarVentana({ clase: c, coach, today, tardeGasta, cancelarHoras, onHecho }: Props) {
   const router = useRouter();
@@ -81,7 +82,7 @@ export function CancelarVentana({ clase: c, coach, today, tardeGasta, cancelarHo
         setYaTarde(true);
         return;
       }
-      onHecho(cancelToast(r.data.kind, c.date, today, c.ilimitado, tardeGasta));
+      onHecho(cancelToast(r.data.kind, c.date, today, c.ilimitado, tardeGasta), cancelToastCelular(r.data.kind, c.date, today, c.ilimitado, tardeGasta));
       router.replace('/mis-clases', { scroll: false });
     });
   }
@@ -99,7 +100,8 @@ export function CancelarVentana({ clase: c, coach, today, tardeGasta, cancelarHo
       {pending ? 'Cancelando…' : v.confirm}
     </AButton>
   );
-  const error = falla === 'red' ? <ASinInternet id="cancelar-falla" /> : falla === 'servidor' ? <AButtonError id="cancelar-falla">{mensaje}</AButtonError> : null;
+  // `.d2-ca .pie .e2-err`: el ícono y el texto juntos, al centro del pie.
+  const error = falla === 'red' ? <ASinInternet id="cancelar-falla" al="centro" /> : falla === 'servidor' ? <AButtonError id="cancelar-falla" al="centro">{mensaje}</AButtonError> : null;
 
   return (
     // Mientras cancela no se cierra (ni con Esc ni arrastrándola): sin `onClose`, la hoja no se deja cerrar.
@@ -153,7 +155,7 @@ export function CancelarVentana({ clase: c, coach, today, tardeGasta, cancelarHo
             {cancela}
             {error}
             {/* `.btn.quieto`: sin fondo ni línea, 49 px de alto y 16 px a los lados. */}
-            <ATextLink onClick={cerrar} disabled={pending} className={cn(aQuieto, 'border border-transparent px-4 py-[13px] text-sm leading-[21px]')}>
+            <ATextLink onClick={cerrar} disabled={pending} className="border border-transparent px-4 py-[13px] text-sm leading-[21px]">
               {v.keep}
             </ATextLink>
           </>

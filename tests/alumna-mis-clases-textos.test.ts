@@ -12,6 +12,7 @@ import {
   caminoFaltaTexto,
   cancelDialog,
   cancelToast,
+  cancelToastCelular,
   celebracionTexto,
   diasPausaTexto,
   enLetras,
@@ -73,9 +74,28 @@ describe('cancelar (H9)', () => {
   it('los cinco avisos de después (H17)', () => {
     expect(cancelToast('a_tiempo', HOY, '2026-11-30', false, true)).toBe('Cancelaste tu clase del mié 2 dic. La clase regresó a tu paquete.');
     expect(cancelToast('a_tiempo', HOY, '2026-11-30', true, true)).toBe('Cancelaste tu clase del mié 2 dic. Puedes reservar otra ese día.');
-    expect(cancelToast('tarde', HOY, HOY, false, true)).toBe('Cancelaste tu clase de hoy y tu lugar quedó libre. Esta clase sí se usó de tu paquete.');
+    // 4c, sexta página, grupo 10 (`i-tar-*`): en computadora, tarde con paquete de clases, el corto de celular en un renglón.
+    expect(cancelToast('tarde', HOY, HOY, false, true)).toBe('Cancelaste tarde. Sí se usó tu clase.');
+    expect(cancelToast('tarde', '2026-12-03', HOY, false, true)).toBe('Cancelaste tarde. Sí se usó tu clase.');
     expect(cancelToast('tarde', HOY, HOY, true, true)).toBe('Cancelaste tu clase de hoy y tu lugar quedó libre. Cuenta como tu clase de hoy.');
     expect(cancelToast('tarde', HOY, HOY, true, false)).toBe('Cancelaste tu clase de hoy y tu lugar quedó libre. Puedes reservar otra para hoy.');
+  });
+
+  // 4c (e-av-mis-390, aprobado el 2026-12-11, y la quinta página, grupo 5, `h-av-can-*`): en celular y tableta los avisos de
+  // cancelar van cortos y sin la fecha (los de siempre necesitaban tres o cuatro renglones y tapaban el título).
+  it('los avisos de cancelar, cortos en celular y tableta', () => {
+    expect(cancelToastCelular('a_tiempo', HOY, HOY, false, true)).toBe('Cancelaste tu clase. Regresó a tu paquete.');
+    expect(cancelToastCelular('a_tiempo', HOY, HOY, true, true)).toBe('Cancelaste tu clase. Reserva otra ese día.');
+    expect(cancelToastCelular('tarde', HOY, HOY, false, true)).toBe('Cancelaste tarde. Sí se usó tu clase.');
+    expect(cancelToastCelular('tarde', HOY, HOY, true, true)).toBe('Cancelaste tarde. Cuenta como la de hoy.');
+    expect(cancelToastCelular('tarde', HOY, HOY, true, false)).toBe('Cancelaste tu clase. Reserva otra para hoy.');
+    // Tarde con Ilimitado para una clase de otro día (de noche, la de mañana temprano): «ese día», que sirve para cualquier
+    // día (4c, sexta página, grupo 12, `i-otr-*`).
+    const manana = '2026-12-03';
+    expect(cancelToastCelular('tarde', manana, HOY, true, true)).toBe('Cancelaste tarde. Cuenta para ese día.');
+    expect(cancelToastCelular('tarde', manana, HOY, true, false)).toBe('Cancelaste tu clase. Reserva otra ese día.');
+    expect(cancelToastCelular('tarde', '2026-12-05', HOY, true, true)).toBe('Cancelaste tarde. Cuenta para ese día.');
+    expect(cancelToastCelular('tarde', manana, HOY, false, true)).toBe('Cancelaste tarde. Sí se usó tu clase.');
   });
 
   it('el aviso de cambiar de lugar', () => {
@@ -86,7 +106,6 @@ describe('cancelar (H9)', () => {
 describe('congelar', () => {
   it('los motivos, en el orden del diseño', () => {
     expect(MOTIVOS.map((m) => m.label)).toEqual(['Viaje', 'Enfermedad', 'Otro']);
-    expect(MOTIVOS.map((m) => m.por)).toEqual(['por viaje', 'por enfermedad', 'por otro motivo']);
   });
 
   it('el campo de «Otro»', () => {
@@ -186,34 +205,34 @@ describe('cambiar de clase', () => {
 describe('los estados de la pausa en Mis clases (H5) y quitarla (H6)', () => {
   const HOY = '2026-11-30';
 
-  it('cada estado con su texto', () => {
-    expect(pausaTextos({ estado: 'revision', requestId: 'r', from: '2026-12-02', to: '2026-12-08', dias: 7, motivo: 'viaje', motivoTexto: null, venceria: '2027-01-06', reservas: [] }, HOY)).toEqual({
-      estado: 'En revisión',
-      texto: 'Pediste congelar del 2 al 8 de diciembre. Si se acepta, tu paquete vencería el 6 de enero.',
-    });
-    expect(pausaTextos({ estado: 'revision', requestId: 'r', from: '2026-11-28', to: '2026-12-03', dias: 6, motivo: 'viaje', motivoTexto: null, venceria: '2027-01-04', reservas: [] }, HOY).texto).toBe(
-      'Pediste congelar del 28 de noviembre al 3 de diciembre. Si se acepta, tu paquete vencería el 4 de enero.',
-    );
+  it('cada estado con su texto; en pausa y en revisión, el estado va en el lugar de la fecha (D-63)', () => {
+    expect(pausaTextos({ estado: 'revision', requestId: 'r', from: '2026-12-02', to: '2026-12-08', dias: 7, motivo: 'viaje', motivoTexto: null, venceria: '2027-01-06', reservas: [] }, HOY)).toEqual({ fecha: 'En revisión', estado: null, texto: null });
     // Empieza hoy: ya está en pausa.
     expect(pausaTextos({ estado: 'pausa', requestId: 'r', from: '2026-11-30', to: '2026-12-05', vence: '2027-01-05', sigue: '2026-12-06', venceSiQuita: '2027-01-03', reservas: [] }, HOY)).toEqual({
-      estado: 'En pausa',
-      texto: 'Sigue el domingo 6 de diciembre. Mientras, tus días no corren.',
+      fecha: 'En pausa',
+      estado: null,
+      texto: 'Sigue el domingo 6 de diciembre.',
     });
     expect(pausaTextos({ estado: 'no', requestId: 'r', from: '2026-12-02', to: '2026-12-08', nota: 'Esas fechas ya están muy cerca. Pide otras y con gusto.' }, HOY)).toEqual({
+      fecha: null,
       estado: 'No se pudo congelar tu paquete',
       texto: 'El equipo te escribió: «Esas fechas ya están muy cerca. Pide otras y con gusto.»',
     });
     expect(pausaTextos({ estado: 'no', requestId: 'r', from: '2026-12-02', to: '2026-12-08', nota: null }, HOY).texto).toBe('El equipo no pudo aceptar tu solicitud. Tu paquete sigue igual.');
-    expect(pausaTextos({ estado: 'usada', requestId: 'r', from: '2026-11-10', to: '2026-11-16', quitada: false }, HOY)).toEqual({ estado: null, texto: 'Ya usaste la pausa de este paquete.' });
+    expect(pausaTextos({ estado: 'usada', requestId: 'r', from: '2026-11-10', to: '2026-11-16', quitada: false }, HOY)).toEqual({ fecha: null, estado: null, texto: 'Ya usaste la pausa de este paquete.' });
   });
 
   it('una pausa aceptada que todavía no empieza: «Pausa aceptada» con sus fechas (decidido por el usuario el 2026-12-04, revisión C3)', () => {
     expect(pausaTextos({ estado: 'pausa', requestId: 'r', from: '2026-12-08', to: '2026-12-12', vence: '2027-01-04', sigue: '2026-12-13', venceSiQuita: '2026-12-30', reservas: [] }, HOY)).toEqual({
+      fecha: null,
       estado: 'Pausa aceptada',
-      texto: 'Del 8 al 12 de diciembre. Esos días no corren y no podrás reservar.',
+      texto: 'Del 8 al 12 de diciembre.',
     });
-    expect(pausaAceptadaTexto('2026-11-28', '2026-12-03')).toBe('Del 28 de noviembre al 3 de diciembre. Esos días no corren y no podrás reservar.');
-    expect(pausaAceptadaTexto('2026-12-08', '2026-12-08')).toBe('El 8 de diciembre. Ese día no corre y no podrás reservar.');
+    // De un solo día.
+    expect(pausaTextos({ estado: 'pausa', requestId: 'r', from: '2026-12-08', to: '2026-12-08', vence: '2027-01-04', sigue: '2026-12-09', venceSiQuita: '2026-12-30', reservas: [] }, HOY).texto).toBe('El 8 de diciembre.');
+    // En Congelar y en el boleto de Paquetes, también solo las fechas (2026-12-11).
+    expect(pausaAceptadaTexto('2026-11-28', '2026-12-03')).toBe('Del 28 de noviembre al 3 de diciembre.');
+    expect(pausaAceptadaTexto('2026-12-08', '2026-12-08')).toBe('El 8 de diciembre.');
   });
 
   it('Congelar con la pausa ya usada: sus fechas, o que la quitó antes de que empezara (revisión C10)', () => {
@@ -222,18 +241,18 @@ describe('los estados de la pausa en Mis clases (H5) y quitarla (H6)', () => {
   });
 
   it('quitar la pausa: la ventana y el aviso', () => {
-    expect(quitarTextos('2027-01-03', false)).toEqual({
-      eyebrow: 'Tu paquete está en pausa',
+    // 4c, quinta página (grupos 16 a 18): lo mismo en todos los anchos, la fecha nueva en la etiqueta y un solo renglón de
+    // apoyo, más corto (a 360 el de antes bajaba a dos renglones). Ya no cambia si la pausa todavía no empieza.
+    expect(quitarTextos('2027-01-03')).toEqual({
+      eyebrow: 'Vencerá el 3 de enero',
       title: '¿Quitamos la pausa?',
-      texto: 'Tus días vuelven a correr desde hoy y ya puedes reservar. Tu paquete vencerá el 3 de enero.',
-      nota: 'Cada paquete se congela una sola vez: este ya no lo podrás congelar de nuevo.',
+      nota: 'Ya no podrás congelarlo otra vez.',
       confirm: 'Quitar la pausa',
       ocupado: 'Quitando la pausa…',
       keep: 'Dejarla como está',
       error: 'No pudimos quitar la pausa. Inténtalo de nuevo.',
     });
-    // Antes de que empiece: sus días todavía no se detienen, solo regresa su vencimiento (revisión C3).
-    expect(quitarTextos('2026-12-30', true)).toMatchObject({ eyebrow: 'Pausa aceptada', texto: 'Tu paquete vuelve a vencer el 30 de diciembre.' });
+    expect(quitarTextos('2026-12-30')).toMatchObject({ eyebrow: 'Vencerá el 30 de diciembre' });
     expect(quitarToast('2027-01-03')).toBe('Listo: quitaste la pausa. Tu paquete vence el 3 de enero.');
     // La fecha cambió desde que abrió la ventana (reservó en otra pestaña): la ventana sigue abierta con la nueva.
     expect(quitarFechaCambio('2026-12-14')).toBe('La fecha cambió: tu paquete vencerá el 14 de diciembre.');
@@ -266,8 +285,10 @@ describe('congelar: el calendario y el resumen (H14)', () => {
 
 describe('cambiar de clase (H10)', () => {
   it('le ganaron el lugar, se llenó o falló', () => {
-    expect(cambioGanadoTexto(3, 5)).toEqual({ aviso: 'Alguien acaba de tomar el lugar 3. Te pasamos al 5; puedes elegir otro.', boton: 'Me quedo con el 5' });
-    expect(cambioLlenaTexto('2026-12-02')).toBe('Alguien tomó el último lugar y la clase se llenó. Sigues en tu clase del miércoles 2.');
+    // 4c (tercera página): el aviso en un renglón, sin «puedes elegir otro»; si cambiar de lugar falla, sin «Inténtalo de nuevo».
+    expect(cambioGanadoTexto(3, 5)).toEqual({ aviso: 'Alguien tomó el lugar 3. Te pasamos al 5.', boton: 'Me quedo con el 5', falla: 'No pudimos cambiar tu lugar. Sigues en el 5.' });
+    // Se llenó: el título lo dice («Se llenó la clase.»); el renglón, en gris, lo que conserva.
+    expect(cambioLlenaTexto('2026-12-02')).toBe('Sigues en tu clase del miércoles 2.');
     expect(cambioErrorTexto('2026-12-02')).toBe('No pudimos cambiar tu clase. Sigues en la del miércoles 2. Inténtalo de nuevo.');
   });
 

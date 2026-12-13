@@ -43,7 +43,7 @@ const {
   pasarListaAction,
   reservarPorAlumnaAction,
 } = await import('@/app/panel/clases/actions');
-const { contarPausasAction, contestarPausaAction, pausasAction } = await import('@/app/panel/pausas/actions');
+const { contarPausasAction, contestarPausaAction, pausaAction } = await import('@/app/panel/pausas/actions');
 const { enteradaAction, inicioSeccionAction, noSeEnteroAction, yaSeEnteroAction } = await import('@/app/panel/inicio/actions');
 const { MOTIVO_MAX, permisosParaLeer } = await import('@/lib/equipo/sesion');
 const { MAX_MENSAJE } = await import('@/lib/panel/clases/cancelar-clase');
@@ -376,18 +376,19 @@ describe('permisosParaLeer', () => {
 });
 
 describe('acciones de pausas', () => {
-  it('Recepción lista y contesta; la coach recibe «No tienes permiso»', async () => {
+  it('Recepción abre una y la contesta; la coach recibe «No tienes permiso»', async () => {
     const sofia = await makeStudent(db, 'Sofía');
     const packageId = await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, new Date());
     const { requestId } = await requestFreeze(db, alumna(sofia), { studentId: sofia, packageId, fromDate: DIA, toDate: DIA, reason: 'viaje' }, new Date());
     await entra(await makeMember(db, { role: 'coach' }));
-    expect(await pausasAction()).toMatchObject({ ok: false, message: expect.stringContaining('No tienes permiso') });
+    expect(await pausaAction({ requestId })).toMatchObject({ ok: false, message: expect.stringContaining('No tienes permiso') });
     await entra(await makeMember(db, { role: 'recepcion' }));
-    expect(await pausasAction()).toMatchObject({ ok: true });
-    expect(await pausasAction(['otra'] as never)).toEqual(BAD);
+    expect(await pausaAction({ requestId })).toMatchObject({ ok: true, data: { from: DIA, to: DIA } });
+    expect(await pausaAction({ requestId: 'x' })).toEqual(BAD);
     expect(await contestarPausaAction({ requestId, accept: 'si' } as never)).toEqual(BAD);
     expect(await contestarPausaAction({ requestId: 'x', accept: false })).toEqual(BAD);
     expect(await contestarPausaAction({ requestId, accept: false, note: 'No se puede esas fechas.' })).toEqual({ ok: true, data: { status: 'no_aceptada' } });
+    expect(await pausaAction({ requestId })).toEqual({ ok: true, data: null });
   });
 
   it('contar las pausas: Recepción las cuenta; Gerencia viendo como una coach, no (lee con los permisos de ella)', async () => {
@@ -440,10 +441,10 @@ describe('acciones del Inicio', () => {
     const [aviso] = await db.select({ id: notification.id }).from(notification).where(eq(notification.userId, coach.id));
     const leido = async () => (await db.select({ readAt: notification.readAt }).from(notification).where(eq(notification.id, aviso.id)))[0].readAt;
     await entra(await makeMember(db, { role: 'duena' }), coach);
-    expect(await enteradaAction({ avisoId: aviso.id })).toEqual({ ok: false, message: VIEW_AS_BLOCKED });
+    expect(await enteradaAction({ avisoIds: [aviso.id] })).toEqual({ ok: false, message: VIEW_AS_BLOCKED });
     expect(await leido()).toBeNull();
     await entra(coach);
-    expect(await enteradaAction({ avisoId: aviso.id })).toEqual({ ok: true, data: { hecho: true } });
+    expect(await enteradaAction({ avisoIds: [aviso.id] })).toEqual({ ok: true, data: { hecho: true } });
     expect(await leido()).not.toBeNull();
   });
 
@@ -451,8 +452,15 @@ describe('acciones del Inicio', () => {
     await entra(await makeMember(db, { role: 'duena' }));
     expect(await yaSeEnteroAction({ avisoId: 'x' })).toEqual(BAD);
     expect(await enteradaAction({} as never)).toEqual(BAD);
+    expect(await enteradaAction({ avisoIds: [] })).toEqual(BAD);
+    expect(await enteradaAction({ avisoIds: Array.from({ length: 101 }, () => crypto.randomUUID()) })).toEqual(BAD);
     expect(await noSeEnteroAction({ avisoId: 1 } as never)).toEqual(BAD);
     expect(await inicioSeccionAction('otra')).toEqual(BAD);
-    expect((await inicioSeccionAction('numeros')).ok).toBe(true);
+    const antes = Date.now();
+    const r = await inicioSeccionAction('numeros');
+    if (!r.ok) throw new Error(r.message);
+    expect(r.data.datos).toMatchObject({ lugares: { tomados: 0, cupo: 0 } });
+    // La hora con que se leyó, la del servidor.
+    expect(+r.data.ahora).toBeGreaterThanOrEqual(antes);
   });
 });

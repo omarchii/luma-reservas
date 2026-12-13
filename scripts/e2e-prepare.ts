@@ -8,6 +8,8 @@ const URL = 'pglite:./.pglite-e2e';
 const PASSWORD = 'prueba-e2e-123';
 const PHOTO_DIR = '.fotos-e2e';
 const FIXTURES = 'tests/e2e/fixtures';
+/** Los datos del Inicio del panel (scripts/e2e-inicio.ts): no con CAPTURAS solo, para que las demás fotos de la red no cambien. */
+const INICIO_DATOS = !process.env.CAPTURAS || !!process.env.CAPTURAS_INICIO;
 
 async function main() {
   // El `db` es perezoso: se crea con la primera consulta, así que basta fijar la variable antes.
@@ -30,6 +32,7 @@ async function main() {
   const { storePhoto } = await import('../src/lib/photos/service');
   const { diskStorage } = await import('../src/lib/photos/storage');
   const { refreshStartupPublication } = await import('../src/lib/publish/startup');
+  const { cuentasDelInicio, datosDelInicio } = await import('./e2e-inicio');
 
   try {
     await runMigrations(db, URL);
@@ -90,6 +93,7 @@ async function main() {
     // La coach de prueba es la ficha de Gaby (así puede proponer cambios), con una foto que ya está en la página.
     const gabyPhoto = await storePhoto(db, diskStorage(), await solid(900, 1200, '#9c5449'), 'equipo', 'center', null);
     await db.update(teamMember).set({ userId: coachId, photoId: gabyPhoto.id }).where(eq(teamMember.name, 'Gaby'));
+    if (INICIO_DATOS) await cuentasDelInicio(db, hash);
     // La foto de Gaby es "la que ya está en la página": la publicación de arranque la incluye.
     await refreshStartupPublication(db);
 
@@ -98,13 +102,24 @@ async function main() {
     // Un celular distinto por cuenta (Sofía, la primera, con el de siempre: Mi cuenta lo enseña): la clase muestra es una vez
     // por celular (`muestra.ts`), y si un escenario se la diera a una cuenta, con el mismo celular ninguna otra podría tenerla.
     let cuentas = 0;
-    const celular = () => `+52 998 214 ${String(5530 + cuentas++).padStart(4, '0')}`;
+    const celular = () => `+52 998 111 ${String(5530 + cuentas++).padStart(4, '0')}`;
     const comun = { emailVerified: true, birthDate: '1995-03-14', termsAcceptedAt: new Date(), termsVersion: TERMS_VERSION, memberSince: '2026-08-03', healthAskedAt: new Date() };
     const datos = () => ({ ...comun, phone: celular() });
     await db.insert(student).values([
       { id: randomUUID(), name: 'Sofía', lastName: 'Martínez', email: 'sofia@prueba.mx', ...datos() },
       { id: randomUUID(), name: 'Carla', lastName: 'Rivas', email: 'carla@prueba.mx', ...datos() },
     ]);
+    // Las dos ya terminaron el alta, así que ya contestaron lo de salud («No», «No» y su permiso; sin contacto): sin su fila,
+    // Tu salud las trataba como si nunca lo hubieran llenado (decidido por el usuario el 2026-12-12).
+    {
+      const { studentHealth } = await import('../src/db/schema');
+      const { getLegalTexts } = await import('../src/lib/legal/texts');
+      const consentVersion = (await getLegalTexts(db)).permisoSalud.version;
+      for (const email of ['sofia@prueba.mx', 'carla@prueba.mx']) {
+        const [ella] = await db.select({ id: student.id }).from(student).where(eq(student.email, email));
+        await db.insert(studentHealth).values({ studentId: ella.id, hasInjury: false, injury: '', pregnant: false, emergencyName: '', emergencyPhone: '', consentAt: new Date(), consentVersion });
+      }
+    }
 
     // El 2c: el horario real con sus clases (de hoy a hoy + abreDias + 7, el horizonte del reloj), un paquete para Sofía y las alumnas de las pruebas de reservar.
     const { seedBooking } = await import('../src/lib/booking/seed');
@@ -578,7 +593,7 @@ async function main() {
       // Tarea 17: lo que faltaba probar de punta a punta.
       // `cambiasigue-<ancho>`: un paquete de 8 que vence en 2 días con una clase el primer día (una propia, a la 1:37 PM: a más de
       // 6 horas y sin llenar ninguna del horario) y uno de 12 en fila: al cambiarse a una clase de cuando ya corre el de la fila,
-      // «Se toma de tu siguiente paquete.». Los estados de Congelar (los dos anchos, solo miran): `congela-revision`, `-aceptada` (todavía
+      // «Se toma de tu siguiente paquete.». Los estados de Congelar (los dos anchos, solo miran): `congela-revision` (de 12), `-aceptada` (todavía
       // sin empezar), `-nosepudo` (con nota), `-usada` (quitada antes de empezar), `-fila` (uno de 8 y uno de 12 en fila;
       // también mira Mis clases y un `?paquete=` que no es suyo) y `-vence` (vence en 2 o 3 días, nunca el último del mes:
       // el día siguiente se ve en el calendario de computadora y al tocarlo sale el aviso del vencimiento). `tuclase-ocupa-<ancho>`
@@ -587,6 +602,7 @@ async function main() {
       // primero y va arriba); el «Congelar» de cada tarjeta de Mis clases abre el suyo. La prueba de E5 (paquetes.alumna.ts)
       // pide una solicitud para el de 8 y la retira al terminar: la cuenta queda como empezó.
       {
+        const { cancelBooking } = await import('../src/lib/booking/cancel');
         const { liftFreeze, requestFreeze, resolveFreeze } = await import('../src/lib/booking/freeze');
         const { diaLargo } = await import('../src/lib/alumna/calendario-pausa');
         const { vencePausaTexto } = await import('../src/lib/alumna/mis-clases-textos');
@@ -612,13 +628,16 @@ async function main() {
           const b = await book(db, alumnaDe(id), { studentId: id, classId: await delDia(fechas[4 + i], 'ultima') }, ahora);
           tuClase[ancho] = { ocupado: b.reformerId };
         }
-        const conPausa = async (nombre: string, empieza = 3) => {
+        const conPausa = async (nombre: string, typeKey = '8') => {
           const id = await nueva2d(`congela-${nombre}@prueba.mx`, 'Sofía');
-          const packageId = await grantPackage(db, sistema, { studentId: id, typeKey: '8' }, ahora);
-          const { requestId } = await requestFreeze(db, alumnaDe(id), { studentId: id, packageId, fromDate: addDays(hoy, empieza), toDate: addDays(hoy, empieza + 4), reason: 'viaje' }, ahora);
+          const packageId = await grantPackage(db, sistema, { studentId: id, typeKey }, ahora);
+          const { requestId } = await requestFreeze(db, alumnaDe(id), { studentId: id, packageId, fromDate: addDays(hoy, 3), toDate: addDays(hoy, 7), reason: 'viaje' }, ahora);
           return { id, packageId, requestId };
         };
-        const revision = await conPausa('revision');
+        const revision = await conPausa('revision', '12');
+        // Reservó y canceló a tiempo (le quedan las 12): «… · regresó a tu paquete» en Ver movimientos (paquetes.alumna.ts).
+        const { bookingId: cancelada } = await book(db, alumnaDe(revision.id), { studentId: revision.id, classId: claseSigue.id }, ahora);
+        await cancelBooking(db, alumnaDe(revision.id), { studentId: revision.id, bookingId: cancelada, expected: 'a_tiempo' }, ahora);
         const aceptada = await conPausa('aceptada');
         await resolveFreeze(db, sistema, { requestId: aceptada.requestId, accept: true }, ahora);
         const noSePudo = await conPausa('nosepudo');
@@ -740,7 +759,10 @@ async function main() {
       return out;
     };
     const anotar = (studentId: string, classId: string) => joinWaitlist(db, { kind: 'alumna', id: studentId }, { studentId, classId }, ahora);
-    const soltarUna = (r: { studentId: string; bookingId: string }) => cancelBooking(db, { kind: 'alumna', id: r.studentId }, r, ahora);
+    // Cada una un milisegundo después de la otra: con la misma hora, «Lo último» del Inicio enseñaría cuatro al azar y la red del
+    // panel saldría distinta en cada corrida.
+    let sueltas = 0;
+    const soltarUna = (r: { studentId: string; bookingId: string }) => cancelBooking(db, { kind: 'alumna', id: r.studentId }, r, new Date(ahora.getTime() + ++sueltas));
     // Las ofertas de prueba duran 4 horas, no 30 minutos: la corrida completa puede tardar más (C5).
     const alargar = (studentId: string, classId: string) =>
       db
@@ -830,7 +852,7 @@ async function main() {
     // coach del turno: no dependen de cuántas clases del horario queden libres y ninguna prueba las abre por ser la primera
     // del día. Como la de Inés, la oferta va directo a la tabla, con el reformer más alto apartado, sin
     // llenar la clase. Duran 4 horas y la primera de cada una vence antes (el aviso enseña primero la que vence antes,
-    // G10): `aviso` y `yendo` tienen dos, para «1 de 2» y la línea de la siguiente; `clase` y `reloj`, una.
+    // G10): `aviso` y `yendo` tienen dos, para «1 de 2» y la línea de la siguiente; `clase`, `reloj` y `pestanas`, una.
     {
       const { reformer } = await import('../src/db/schema');
       const { studioInstant } = await import('../src/lib/booking/time');
@@ -842,6 +864,7 @@ async function main() {
         ['clase', 1],
         ['reloj', 1],
         ['yendo', 2],
+        ['pestanas', 1],
       ] as const;
       let minuto = 1;
       for (const ancho of ['cel', 'compu'] as const) {
@@ -898,11 +921,12 @@ async function main() {
     // celular, y nada de esto sale en otra foto (son alumnas propias y sus clases caen en un día que todavía no se abre).
     // - `cap2d-pausada`: su único paquete, en pausa desde hoy. No es `cap2d-enpausa`: cada correo pide 5 códigos
     //   cada 15 minutos como mucho, y ese ya entra cuatro veces en las capturas del 2d.
-    // - `cap2d-unapausa`: dos paquetes a la vez y solo uno en pausa desde hoy («En pausa · sigue el…» con su nombre, E5).
+    // - `cap2d-unapausa`: dos paquetes a la vez y solo uno en pausa desde hoy («sigue el…» en su renglón, B2).
+    // - `cap4c-<caso>`: varios paquetes con pausa, en revisión o por empezar (B2 y D-63; capturas-4c).
     // - `cap2e-yatomado-<ancho>`: un lugar liberado, para «Ya tomaste este lugar» (D-56; capturas-2e). Como los de Inés e
     //   Irene, en una clase propia del último día del horario de prueba, a las 23:39 y 23:43.
     if (process.env.CAPTURAS) {
-      const { reformer } = await import('../src/db/schema');
+      const { creditMovement, reformer, studentPackage } = await import('../src/db/schema');
       const { requestFreeze, resolveFreeze } = await import('../src/lib/booking/freeze');
       const { studioInstant } = await import('../src/lib/booking/time');
       for (const nombre of ['pausada', 'unapausa']) {
@@ -913,6 +937,42 @@ async function main() {
         const { requestId } = await requestFreeze(db, { kind: 'alumna', id: a.id }, { studentId: a.id, packageId, fromDate: hoy, toDate: addDays(hoy, 4), reason: 'viaje' }, ahora);
         await resolveFreeze(db, sistema, { requestId, accept: true }, ahora);
       }
+
+      // Cada paquete: su tipo, cuántas le quedan, desde cuándo, su estado y, si se lo cambió el estudio, su nombre.
+      // `pausa`: en pausa desde hoy, hasta ese día; `aceptada`: la pausa, aceptada, empieza en 3 días; `no`: no se pudo, sin nota.
+      type Cual = { tipo: string; quedan?: number; desde?: number; pausa?: number; revision?: true; aceptada?: true; no?: true; nombre?: string };
+      const casos4c: Record<string, Cual[]> = {
+        revision: [{ tipo: '8', quedan: 2, pausa: 13 }, { tipo: '12', revision: true }],
+        dospausas: [{ tipo: '8', quedan: 2, pausa: 13 }, { tipo: '12', pausa: 14 }],
+        luego: [{ tipo: '8', quedan: 2, pausa: 13 }, { tipo: '12', desde: 7 }],
+        tres: [{ tipo: '8', quedan: 2, pausa: 13 }, { tipo: '12', revision: true }, { tipo: '16', pausa: 14 }],
+        ilimitado: [{ tipo: 'ilimitado', pausa: 13 }, { tipo: '12' }],
+        aceptada: [{ tipo: '8', quedan: 2, aceptada: true }, { tipo: '12' }],
+        manana: [{ tipo: '8', quedan: 7 }, { tipo: '12', desde: 1 }],
+        mes: [{ tipo: '8', quedan: 7 }, { tipo: '12', desde: 27 }],
+        sinnota: [{ tipo: '8', quedan: 6, no: true }],
+        verano: [{ tipo: '8', quedan: 6, nombre: 'Verano' }, { tipo: '12', quedan: 9, nombre: '12 clases para toda la familia' }],
+      };
+      for (const [caso, paquetes] of Object.entries(casos4c)) {
+        const a = otra(`cap4c-${caso}@prueba.mx`, 'Sofía');
+        await db.insert(student).values(a);
+        for (const p of paquetes) {
+          const packageId = await grantPackage(db, sistema, { studentId: a.id, typeKey: p.tipo, startsOn: addDays(hoy, p.desde ?? -5) }, ahora);
+          const { classes } = (await db.select({ classes: studentPackage.classes }).from(studentPackage).where(eq(studentPackage.id, packageId)))[0];
+          if (p.quedan !== undefined) await db.insert(creditMovement).values({ packageId, studentId: a.id, delta: p.quedan - classes!, reason: 'ajuste', actorKind: 'sistema' });
+          if (p.nombre) await db.update(studentPackage).set({ name: p.nombre }).where(eq(studentPackage.id, packageId));
+          if (p.pausa === undefined && !p.revision && !p.aceptada && !p.no) continue;
+          const [fromDate, toDate] = p.revision ? [addDays(hoy, 8), addDays(hoy, 15)] : p.aceptada || p.no ? [addDays(hoy, 3), addDays(hoy, 7)] : [hoy, addDays(hoy, p.pausa!)];
+          const { requestId } = await requestFreeze(db, { kind: 'alumna', id: a.id }, { studentId: a.id, packageId, fromDate, toDate, reason: 'viaje' }, ahora);
+          if (!p.revision) await resolveFreeze(db, sistema, { requestId, accept: !p.no }, ahora);
+        }
+      }
+
+      // `cap4c-primera`: su primera reserva, para «Reserva hecha» y lo que sigue (capturas-4c). No sirve `primera-cel`: la
+      // comparte con reservar y las capturas del 2c, y quien reserve antes le quita lo de «primera» (`hecha.first`).
+      const primera = otra('cap4c-primera@prueba.mx', 'Sofía');
+      await db.insert(student).values(primera);
+      await grantPackage(db, sistema, { studentId: primera.id, typeKey: '12' }, ahora);
 
       const [{ ultimoDia }] = await db.select({ ultimoDia: classSession.localDate }).from(classSession).orderBy(desc(classSession.startsAt)).limit(1);
       const coachId = await coachDelTurno(ultimoDia);
@@ -1010,8 +1070,257 @@ async function main() {
       for (const [i, name] of ['Vera', 'Zulma'].entries()) await directaC(await alumnaC(name), terminada, i, 'tomada', name === 'Zulma' ? 'llego' : null);
       clasesJson.terminada = datoDeClase(terminada, acabo);
     }
+    // Solo para las capturas (CAPTURAS=1): las pausas de arriba se pidieron todas a la misma hora y «Te esperan» (Inicio del
+    // panel) las desempata por su id, al azar; la foto salía en otro orden en cada corrida. Aquí, a un milisegundo una de otra.
+    if (process.env.CAPTURAS) {
+      const { freezeRequest } = await import('../src/db/schema');
+      const pausas = await db
+        .select({ id: freezeRequest.id })
+        .from(freezeRequest)
+        .innerJoin(student, eq(student.id, freezeRequest.studentId))
+        .where(eq(freezeRequest.status, 'en_revision'))
+        .orderBy(asc(student.email), asc(freezeRequest.fromDate));
+      for (const [i, p] of pausas.entries()) await db.update(freezeRequest).set({ createdAt: new Date(ahora.getTime() - (i + 1)) }).where(eq(freezeRequest.id, p.id));
+    }
+    // El Inicio del panel: va al final, para que las cuentas de arriba conserven su celular y sus clases.
+    if (INICIO_DATOS) {
+      for (const d of await datosDelInicio(db, { hoy, ahora, otra })) if (!diasSinLugar.includes(d)) diasSinLugar.push(d);
+    }
     mkdirSync('tests/e2e/.auth', { recursive: true });
     writeFileSync('tests/e2e/.auth/espera.json', JSON.stringify(casos));
+
+    // ===== Alumnas (plan de Alumnas, tarea 5): lo cercano. Reglas y tabla en el plan, tarea 5, paso 12. =====
+    // Con la red (CAPTURAS sin CAPTURAS_ALUMNAS) no se crea nada: la app de la alumna se ve igual que en su base.
+    const ALUMNAS_DATOS = !process.env.CAPTURAS || !!process.env.CAPTURAS_ALUMNAS;
+    const alumnasJson: Record<string, unknown> = {};
+    const { count: cuentaA, inArray: enA } = await import('drizzle-orm');
+    // `booking` y `waitlistEntry` ya los declara el archivo en este mismo alcance (el 2e-espera, renglón 668 en `bfc7abec`):
+    // aquí van con otro nombre, o tsx no arranca («Identifier 'waitlistEntry' has already been declared»).
+    const { booking: bookingA, freezeRequest, reformer: reformerA, studentHealth: saludA, studentNote, studentPackage, waitlistEntry: esperaA } = await import('../src/db/schema');
+    const { studioInstant: instanteA, studioTime: horaA, timeLabel: etiquetaA, weekdayOf: diaSemA } = await import('../src/lib/booking/time');
+    const { getBookingRules: reglasA } = await import('../src/lib/booking/rules');
+    const { getLegalTexts: legalesA } = await import('../src/lib/legal/texts');
+    const { comoEquipo } = await import('../src/lib/equipo/acceso');
+    const { getRoleTemplate } = await import('../src/lib/permissions/service');
+    const { venderPaquete } = await import('../src/lib/equipo/ventas');
+    const { listaAlumnas } = await import('../src/lib/equipo/alumnas');
+    const { fichaAlumna } = await import('../src/lib/equipo/ficha');
+    const { ajustarPaquete, devolverClase } = await import('../src/lib/equipo/saldo');
+    const DIA_MS = 86_400_000;
+    const NOTA_A = 'Prefiere las clases de la mañana y el lugar 1.';
+    const lugaresA = (await db.select({ id: reformerA.id }).from(reformerA).where(eq(reformerA.inUse, true)).orderBy(asc(reformerA.number))).map((r) => r.id);
+    const [{ id: ximenaA }] = await db.select({ id: user.id }).from(user).where(eq(user.email, 'ximena@prueba.mx'));
+    const [{ id: andreaA }] = await db.select({ id: teamMember.id }).from(teamMember).where(eq(teamMember.name, 'Andrea Silva Tappan'));
+    const gerenciaA = await comoEquipo(db, { id: ximenaA, name: 'Ximena', permissions: new Set(await getRoleTemplate(db, 'duena')), role: 'duena' });
+    const actorA = { kind: 'equipo', id: ximenaA } as const;
+    const sinAcento = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, '.');
+    /**
+     * Una alumna con el nombre del dibujo. `alta`: hace cuántos días (`createdAt`, que cuenta para «Nuevas», y `memberSince`,
+     * «Alumna desde»); el correo, `nombre.apellido@alumnasprueba.mx` salvo que se dé; `phone` y `birthDate` en null: le faltan sus datos.
+     */
+    const alumnaA = async (name: string, lastName: string, o: { correo?: string; alta?: number; phone?: string | null; birthDate?: string | null } = {}) => {
+      const alta = o.alta ?? 200;
+      const a = {
+        ...otra(o.correo ?? `${sinAcento(name)}.${sinAcento(lastName)}@alumnasprueba.mx`, name),
+        lastName,
+        createdAt: new Date(ahora.getTime() - alta * DIA_MS),
+        memberSince: addDays(hoy, -alta),
+        ...(o.phone === undefined ? {} : { phone: o.phone }),
+        ...(o.birthDate === undefined ? {} : { birthDate: o.birthDate }),
+      };
+      await db.insert(student).values(a);
+      return a;
+    };
+    /**
+     * Un paquete de la semilla (`src/lib/booking/seed-data.ts`: `muestra`, `suelta`, `8`, `12`, `16` e `ilimitado`) que empezó
+     * hace `hace` días (negativo: empieza después); sin `hace`, como lo da hoy el estudio (en fila si ya tiene uno).
+     */
+    const paqueteA = (studentId: string, typeKey: string, hace?: number) =>
+      grantPackage(db, sistema, { studentId, typeKey, ...(hace === undefined ? {} : { startsOn: addDays(hoy, -hace) }) }, ahora);
+    const conPaqueteA = async (name: string, lastName: string, typeKey: string, hace: number, alta?: number) => {
+      const a = await alumnaA(name, lastName, { alta });
+      return { ...a, packageId: await paqueteA(a.id, typeKey, hace) };
+    };
+    /** Clases ya gastadas, sin reservas a la vista (a la lista solo le importa su saldo), con fecha de hace `hace` días: no salen como de hoy. */
+    const gastadasA = (studentId: string, packageId: string, n: number, hace: number) =>
+      db.insert(creditMovement).values({ packageId, studentId, delta: -n, reason: 'ajuste', actorKind: 'sistema', note: 'Prueba de Alumnas: clases ya tomadas', createdAt: new Date(ahora.getTime() - hace * DIA_MS) });
+    /** El primer instante libre desde `t` (minuto a minuto): `class_session_start_idx` es único. */
+    const libreA = async (t: Date) => {
+      const d = new Date(t);
+      d.setUTCSeconds(0, 0);
+      while ((await db.select({ id: classSession.id }).from(classSession).where(eq(classSession.startsAt, d))).length > 0) d.setTime(d.getTime() + 60_000);
+      return d;
+    };
+    // El martes de la semana pasada lo llena y lo cuenta Clases (B2: `pasado = addDays(lunes, -6)`, con el lunes de esta
+    // semana): ninguna clase de Alumnas cae ahí (regla 9; `pasadasA` y el candado del final de la tercera parte).
+    const martesDeClasesA = addDays(addDays(hoy, -diaSemA(hoy)), -6);
+    /** Las clases que crea Alumnas, con su día, para los candados del final de la tercera parte. */
+    const clasesDeA: { id: string; dia: string }[] = [];
+    const claseA = async (inicio: Date, durationMinutes = 50) => {
+      const [{ id }] = await db.insert(classSession).values({ localDate: studioDate(inicio), startsAt: inicio, durationMinutes, coachId: andreaA }).returning({ id: classSession.id });
+      clasesDeA.push({ id, dia: studioDate(inicio) });
+      return id;
+    };
+    const datoA = (id: string, inicio: Date) => ({ id, dia: studioDate(inicio), hora: horaA(inicio), etiqueta: etiquetaA(horaA(inicio)) });
+    type EstadoA = 'reservada' | 'tomada' | 'falta' | 'cancelada_tarde';
+    /**
+     * Una reserva puesta directo (`book` no reserva una clase que ya empezó o pasó), con su movimiento: así cuadran los
+     * círculos. `cuando`: la fecha de la reserva y de su movimiento (las pasadas, la hora de su clase, para que «Lo que ha
+     * pasado» las ponga en su día y en su orden); sin él, ahora.
+     */
+    const directaA = async (studentId: string, packageId: string, classId: string, lugar: number, status: EstadoA = 'reservada', cuando?: Date) => {
+      const attendance = status === 'tomada' ? 'llego' : status === 'falta' ? 'falta' : null;
+      const fecha = cuando ? { createdAt: cuando } : {};
+      const [{ id }] = await db.insert(bookingA).values({ studentId, classId, reformerId: lugaresA[lugar], packageId, status, attendance, ...fecha }).returning({ id: bookingA.id });
+      await db.insert(creditMovement).values({ packageId, studentId, delta: -1, reason: 'reserva', bookingId: id, actorKind: 'sistema', note: 'Prueba de Alumnas', ...fecha });
+      return id;
+    };
+    /**
+     * Clases pasadas (cerradas), una por `[días atrás, estado]`, a las 9:00 AM o al primer minuto libre. Si el día es el martes
+     * de Clases, la clase va un día después (`atras − 1`: sigue dentro de su paquete, y en ninguna lista de abajo ese día es
+     * otro de la misma lista). Devuelve las reservas.
+     */
+    const pasadasA = async (studentId: string, packageId: string, cuales: [number, EstadoA][]) => {
+      const ids: string[] = [];
+      for (const [atras, status] of cuales) {
+        const dia = addDays(hoy, -atras) === martesDeClasesA ? addDays(hoy, 1 - atras) : addDays(hoy, -atras);
+        const inicio = await libreA(instanteA(dia, '09:00'));
+        const c = await claseA(inicio);
+        await db.update(classSession).set({ closedAt: ahora }).where(eq(classSession.id, c));
+        ids.push(await directaA(studentId, packageId, c, 0, status, inicio));
+      }
+      return ids;
+    };
+    /** Su muestra, tomada hace `hace` días, y nada más. Con más de `nuevaDias` (30) su seña es «Sin clases», no «Solo su muestra». */
+    const soloMuestraA = async (studentId: string, hace: number) => pasadasA(studentId, await paqueteA(studentId, 'muestra', hace + 1), [[hace, 'tomada']]);
+    /** Su ficha como la ve Gerencia (`fichaAlumna`): para comprobar al preparar y para guardar lo que la pantalla pinta. */
+    const fichaA = (id: string) => fichaAlumna(db, gerenciaA, id, ahora);
+    /**
+     * «Cambiarla» sale solo a tiempo de cancelar (cambio aceptado 26 de Hoy y Clases; la ficha ya lo pedía: `puedeCambiar`,
+     * src/lib/equipo/ficha.ts:132). Truena si la ficha (la regla del servidor) no ofrece «Cambiarla» en `cuantas` de sus
+     * clases, o si una de las que la ofrecen empieza en menos de `cancelarHoras` + 1 desde ahora: así sigue a tiempo mientras
+     * corren las pruebas, a cualquier hora del día (regla 8: sin cruzar la medianoche; la más justa, mañana a las 7:00, queda
+     * a 7 horas o más). Con `cuantas` en 0, ninguna de sus clases la ofrece (las de unas 3 horas).
+     */
+    const cambiablesA = async (quien: string, studentId: string, cuantas: number) => {
+      const { cancelarHoras } = await reglasA(db);
+      const si = (await fichaA(studentId)).clases.proximas.filter((c) => c.puedeCambiar);
+      if (si.length !== cuantas) throw new Error(`Datos de Alumnas: a ${quien} la ficha le ofrece «Cambiarla» en ${si.length} clases y deben ser ${cuantas} (solo a tiempo de cancelar, ${cancelarHoras} horas antes; hoy ${hoy}).`);
+      for (const c of si) {
+        if (instanteA(c.localDate, c.time).getTime() - ahora.getTime() < (cancelarHoras + 1) * 3_600_000) throw new Error(`Datos de Alumnas: la clase de ${quien} (${c.localDate} ${c.time}) está demasiado cerca: «Cambiarla» dejaría de salir mientras corren las pruebas.`);
+      }
+    };
+    const salud = async (studentId: string, s: { hasInjury: boolean; injury?: string; pregnant: boolean; emergencyName: string; emergencyPhone: string }) =>
+      db.insert(saludA).values({ studentId, injury: '', ...s, consentAt: ahora, consentVersion: (await legalesA(db)).permisoSalud.version });
+    /** Cómo va cada una en `alumnas.json` (regla 7): nombre y apellido; solo el nombre (la 8); la forma de la 10 a la 12; la de la 4. */
+    const yo = (a: { id: string; name: string; lastName: string }) => ({ id: a.id, nombre: `${a.name} ${a.lastName}` });
+    const suyo = (a: { id: string; name: string }) => ({ id: a.id, nombre: a.name });
+    const deHoja = (a: { id: string; name: string }) => ({ studentId: a.id, nombre: a.name });
+    const paraVender = (a: { id: string; name: string; lastName: string }) => ({ id: a.id, name: a.name, lastName: a.lastName });
+    const rellenosA: { id: string; packageId: string }[] = [];
+    /** Clase llena: `quienes` en los primeros lugares y rellenos hasta el último (la alumna no la puede reservar). */
+    const llenaA = async (classId: string, quienes: { id: string; packageId: string }[]) => {
+      const ids: string[] = [];
+      for (const [i, q] of quienes.entries()) ids.push(await directaA(q.id, q.packageId, classId, i));
+      for (let i = quienes.length; i < lugaresA.length; i++) await directaA(rellenosA[i - quienes.length].id, rellenosA[i - quienes.length].packageId, classId, i);
+      return ids;
+    };
+    const tresA: { id: string; packageId: string }[] = [];
+
+    if (ALUMNAS_DATOS) {
+      for (let n = 1; n < lugaresA.length; n++) rellenosA.push(await conPaqueteA('Relleno', `Alumnas ${n}`, '12', 0));
+      for (const [n, ap] of [['Camila', 'Novelo'], ['Andrea', 'Lizama'], ['Valentina', 'Solís']]) tresA.push(await conPaqueteA(n, ap, '12', 0));
+      const reglasAl = await reglasA(db);
+
+      // La 15 (dentro de Clases): «Llegó sin reserva» en una de hoy que empezó hace 5 minutos (nunca antes de las 00:01) y dura
+      // 180: Camila en el lugar 1 y cuatro libres (la nueva, la que no tiene clases, la que sí y la que gana el lugar).
+      const empezo = await libreA(new Date(Math.max(ahora.getTime() - 5 * 60_000, instanteA(hoy, '00:01').getTime())));
+      const llego = await claseA(empezo, 180);
+      await directaA(tresA[0].id, tresA[0].packageId, llego, 0);
+      // La muestra de la 13 (`/panel/muestrario/llego?clase=`): como `llego` (de hoy, ya empezada: `llegada` y sin aviso), un
+      // minuto después y con sus 5 lugares libres. **Ninguna prueba la reserva**: la 15 gasta los libres de `llego`.
+      const inicioMuestraLlego = await libreA(empezo);
+      const muestraLlego = await claseA(inicioMuestraLlego, 180);
+      const lilia = await alumnaA('Lilia', 'Canto', { alta: 50 });
+      await soloMuestraA(lilia.id, 40);
+      const mayra = await conPaqueteA('Mayra', 'Che', '12', 0, 70);
+      const wendy = await conPaqueteA('Wendy', 'Caamal', '12', 0, 80);
+
+      // A menos de 6 horas no sale «Cambiarla» (12 y 15): en unas 3 horas desde que se prepara, llena. Gabriela en el lugar 1
+      // (`cambiarPronto`) e Irma en el 2 (`entradas.porEmpezar`: la 15 le cancela y le vuelve a reservar, y queda llena otra
+      // vez). Se arma con `ahora` + 3 h: a menos de 6 horas y sin empezar a cualquier hora en que corran las pruebas (si
+      // empiezan antes de que pasen unas 3 horas desde la preparación); cae hoy solo si se prepara antes de las 9:00 PM (después,
+      // mañana de madrugada: la 15 salta su caso «de hoy»; regla 8).
+      const enTres = await libreA(new Date(ahora.getTime() + 3 * 3_600_000));
+      const pronto = await claseA(enTres);
+      // Con los datos del Inicio (las pruebas, sin CAPTURAS) se llama Graciela: la de aquí viene hoy por primera vez y sale en
+      // «Para celebrar hoy», junto a la Gabriela del Inicio que cumple años; con dos Gabrielas el Inicio les pone apellido
+      // (`seConfunde`) y sus pruebas la buscan por su nombre de pila. En las capturas de Alumnas (sin el Inicio), Gabriela, como el dibujo.
+      const gabriela = await conPaqueteA(INICIO_DATOS ? 'Graciela' : 'Gabriela', 'Puc', '12', 0, 100);
+      const irma = await conPaqueteA('Irma', 'Couoh', '12', 0, 110);
+      const [reservaPronto] = await llenaA(pronto, [gabriela, irma]);
+
+      // Mañana a las 7:00 AM, llena: Sofía (la ficha de la 7 y la nota que mira la 8), Nora (la nota que escribe la 8) y Ana Lucía (ajustar, 11).
+      const sofia = await conPaqueteA('Sofía', 'Herrera', '8', 5, 270);
+      await pasadasA(sofia.id, sofia.packageId, [[4, 'tomada'], [3, 'falta'], [2, 'tomada'], [1, 'cancelada_tarde']]);
+      const enFila = await paqueteA(sofia.id, '12'); // ya tiene uno vigente: el estudio lo pone en fila
+      const [fila] = await db.select({ followsId: studentPackage.followsId, name: studentPackage.name }).from(studentPackage).where(eq(studentPackage.id, enFila));
+      if (!fila?.followsId) throw new Error('Datos de Alumnas: el paquete de 12 de Sofía no quedó en fila.');
+      await db.insert(studentNote).values({ studentId: sofia.id, text: NOTA_A, updatedAt: ahora, updatedBy: ximenaA });
+      await salud(sofia.id, { hasInjury: false, pregnant: false, emergencyName: 'Laura Herrera', emergencyPhone: '+52 998 110 2233' });
+      const nora = await conPaqueteA('Nora', 'Puerto', '12', 0, 120);
+      const anaLucia = await conPaqueteA('Ana Lucía', 'Pech', '8', 6, 240);
+      await pasadasA(anaLucia.id, anaLucia.packageId, [[5, 'tomada'], [4, 'tomada'], [3, 'tomada'], [2, 'tomada']]);
+      const manana = await libreA(instanteA(addDays(hoy, 1), '07:00'));
+      if (horaA(manana) !== '07:00') throw new Error('Datos de Alumnas: mañana a las 7:00 AM ya hay otra clase (la ficha de la 7 busca «Mañana, 7 AM»).');
+      const siete = await claseA(manana);
+      await llenaA(siete, [sofia, nora, anaLucia]);
+      for (const [quien, a] of [['ficha.completa', sofia], ['ajustar', anaLucia]] as const) {
+        const q = (await fichaA(a.id)).paquete?.quedan;
+        if (q !== 3) throw new Error(`Datos de Alumnas: a ${quien} le tienen que quedar 3 y le quedan ${q}.`);
+      }
+
+      // «Cambiarla» con su clase llena y alguien en espera (12). Su lugar solo pasa a la fila con la reserva abierta y por turnos
+      // (`offerFreePlaces`): va en el último día que ve la alumna (hoy + abreDias). A las 9:00 PM, llena, con Zoila en espera;
+      // a las 10:00 PM (después de que acaba la de las 9:00), 3 ocupados y 2 libres: la única de Alumnas que la alumna puede reservar (regla 2).
+      const diaX = addDays(hoy, reglasAl.abreDias);
+      const llenaX = await claseA(await libreA(instanteA(diaX, '21:00')));
+      const ofelia = await conPaqueteA('Ofelia', 'Chi', '12', 0, 130);
+      const [reservaOfelia] = await llenaA(llenaX, [ofelia]);
+      const zoila = await conPaqueteA('Zoila', 'Kantún', '12', 0, 140);
+      await db.insert(esperaA).values({ classId: llenaX, studentId: zoila.id });
+      const lasDiez = await libreA(instanteA(diaX, '22:00'));
+      const conLugarX = await claseA(lasDiez);
+      for (const [i, a] of tresA.entries()) await directaA(a.id, a.packageId, conLugarX, i);
+
+      // Sus días: si ya no les queda nada que reservar, van a `diasSinLugar` (como el domingo de arriba y como B2).
+      for (const d of new Set([studioDate(empezo), studioDate(enTres), studioDate(manana), diaX])) {
+        const delDia = await db.select({ id: classSession.id, startsAt: classSession.startsAt }).from(classSession).where(and(eq(classSession.localDate, d), eq(classSession.status, 'programada')));
+        let conLugar = false;
+        for (const c of delDia) {
+          if (c.startsAt.getTime() <= ahora.getTime()) continue;
+          const [{ n }] = await db.select({ n: cuentaA() }).from(bookingA).where(and(eq(bookingA.classId, c.id), enA(bookingA.status, ['reservada', 'tomada', 'falta'])));
+          if (n < lugaresA.length) conLugar = true;
+        }
+        if (!conLugar && !diasSinLugar.includes(d)) diasSinLugar.push(d);
+      }
+      const senaDeLilia = (await fichaA(lilia.id)).sena?.tipo ?? null;
+      if (senaDeLilia !== 'sin_clases') throw new Error(`Datos de Alumnas: entradas.sinClases tiene que salir «Sin clases» y salió ${senaDeLilia} (hoy ${hoy}).`);
+      // Una sola clase con «Cambiarla», a tiempo a cualquier hora (regla 10); las de unas 3 horas, ninguna.
+      await cambiablesA('ficha.completa', sofia.id, 1);
+      await cambiablesA('cambiarLlena', ofelia.id, 1);
+      await cambiablesA('cambiarPronto', gabriela.id, 0);
+      await cambiablesA('entradas.porEmpezar', irma.id, 0);
+      Object.assign(alumnasJson, {
+        hoy,
+        ficha: { completa: { ...yo(sofia), fila: fila.name } },
+        secciones: { conNota: { ...suyo(sofia), correo: sofia.email, nota: NOTA_A }, nota: { ...suyo(nora), correo: nora.email, claseId: siete } },
+        ajustar: { ...deHoja(anaLucia), packageId: anaLucia.packageId, quedan: 3, claseReservada: studioDate(manana) },
+        cambiarLlena: { studentId: ofelia.id, bookingId: reservaOfelia, otraHora: etiquetaA(horaA(lasDiez)) },
+        cambiarPronto: { studentId: gabriela.id, bookingId: reservaPronto },
+        entradas: { llego: datoA(llego, empezo), muestraLlego: datoA(muestraLlego, inicioMuestraLlego), sinClases: yo(lilia), conClases: yo(mayra), ganaLugar: yo(wendy), porEmpezar: { ...yo(irma), clase: datoA(pronto, enTres) } },
+      });
+    }
 
     // Los días que tienen clase, ya con todas las de arriba: la tira del horario empieza en el primero desde hoy, que no
     // siempre es hoy (las clases nacen solo hacia adelante; pasada la última del día, o en domingo, empieza mañana).
@@ -1022,6 +1331,248 @@ async function main() {
       const dias = await db.selectDistinct({ d: classSession.localDate }).from(classSession).where(and(eq(classSession.status, 'programada'), gte(classSession.localDate, hoy))).orderBy(asc(classSession.localDate));
       mkdirSync(FIXTURES, { recursive: true });
       writeFileSync(`${FIXTURES}/horario.json`, JSON.stringify({ diasConClase: dias.map((r) => r.d), diasSinLugar, claseDeSofia: ultima.id }, null, 2));
+    }
+
+    // ===== Alumnas (tarea 5): la lista, las fichas que se miran, las que cambian y lo que va después de lo armado. =====
+    // Nada de esto lo ve la alumna: va en días pasados o después de lo armado.
+    if (ALUMNAS_DATOS) {
+      const { readState: estadoA } = await import('../src/lib/system-state');
+      const { horarioDeAtencion: atencionDeA } = await import('../src/lib/booking/clase-extra');
+      const { spanDays: diasDePausaA } = await import('../src/lib/booking/decide');
+      const previo = alumnasJson as { ficha: object; secciones: object; entradas: object };
+
+      // La lista (6): siete que nadie cambia, una por filtro y una sin seña (regla 5). Correo `<clave>@listaprueba.mx`: la 6
+      // busca `sinsena@listaprueba` para un filtro vacío. Paula, además, no tiene celular ni cumpleaños (`secciones.faltanDatos`).
+      const tania = await alumnaA('Tania', 'Aguilar', { correo: 'solomuestra@listaprueba.mx', alta: 8 });
+      await pasadasA(tania.id, await paqueteA(tania.id, 'muestra', 7), [[7, 'tomada']]);
+      const natalia = await alumnaA('Natalia', 'Burgos', { correo: 'sinclases@listaprueba.mx', alta: 120 });
+      await gastadasA(natalia.id, await paqueteA(natalia.id, '8', 25), 8, 25);
+      const daniela = await alumnaA('Daniela', 'Uc', { correo: 'vencenpronto@listaprueba.mx', alta: 150 });
+      // Sus 9 de 12, tomadas de verdad (reservas cerradas, antes de esta semana): su ficha enseña un círculo por clase del
+      // paquete (Fable 11, 2026-12-11; con `gastadasA` salían 3 círculos de 12: las 9 bajaban con un ajuste, sin reserva).
+      await pasadasA(daniela.id, await paqueteA(daniela.id, '12', 27), [26, 24, 22, 20, 18, 16, 14, 12, 10].map((atras): [number, EstadoA] => [atras, 'tomada']));
+      const lorena = await alumnaA('Lorena', 'Zapata', { correo: 'sinvenir@listaprueba.mx', alta: 160 });
+      await gastadasA(lorena.id, await paqueteA(lorena.id, '16', 35), 10, 35);
+      const paola = await alumnaA('Paola', 'Rivero', { correo: 'enpausa@listaprueba.mx', alta: 180 });
+      const paolaPaq = await paqueteA(paola.id, 'ilimitado', 10);
+      // Directo en la base, ya aceptada, y con lo que hace el servidor al aceptarla (`resolveFreeze`, src/lib/booking/freeze.ts):
+      // su vencimiento se recorre los días de la pausa (10), para que su ficha diga la fecha que daría la app.
+      const pausaPaola = { from: addDays(hoy, -2), to: addDays(hoy, 7) };
+      await db.insert(freezeRequest).values({ packageId: paolaPaq, studentId: paola.id, fromDate: pausaPaola.from, toDate: pausaPaola.to, reason: 'viaje', status: 'aceptada', decidedBy: ximenaA, decidedAt: ahora });
+      const [{ expiresOn: venciaPaola }] = await db.select({ expiresOn: studentPackage.expiresOn }).from(studentPackage).where(eq(studentPackage.id, paolaPaq));
+      await db.update(studentPackage).set({ expiresOn: addDays(venciaPaola, diasDePausaA(pausaPaola.from, pausaPaola.to)) }).where(eq(studentPackage.id, paolaPaq));
+      const paula = await alumnaA('Paula', 'Méndez', { correo: 'nueva@listaprueba.mx', alta: 0, phone: null, birthDate: null });
+      await paqueteA(paula.id, '12', 0);
+      const valeria = await alumnaA('Valeria', 'Chan', { correo: 'sinsena@listaprueba.mx', alta: 200 });
+      await gastadasA(valeria.id, await paqueteA(valeria.id, '8', 5), 3, 5);
+      const idsLista = { soloMuestra: tania.id, sinClases: natalia.id, vencenPronto: daniela.id, sinVenir: lorena.id, enPausa: paola.id, nueva: paula.id, sinSena: valeria.id };
+      // Cada una con la seña de su clave, según el servidor; si no, la preparación truena con el motivo.
+      const lista = await listaAlumnas(db, gerenciaA, { filtro: 'todas', q: 'listaprueba' }, ahora);
+      const senaDeA = (id: string) => lista.alumnas.find((x) => x.id === id)?.sena ?? null;
+      const esperada = { soloMuestra: 'solo_muestra', sinClases: 'sin_clases', vencenPronto: 'vence', sinVenir: 'sin_venir', enPausa: 'en_pausa', nueva: 'nueva', sinSena: null } as const;
+      for (const [k, id] of Object.entries(idsLista)) {
+        if ((senaDeA(id)?.tipo ?? null) !== esperada[k as keyof typeof esperada]) throw new Error(`Datos de Alumnas: ${k} salió con la seña ${JSON.stringify(senaDeA(id))} (hoy ${hoy}).`);
+      }
+      const diasDe = (id: string) => {
+        const s = senaDeA(id);
+        return s && 'dias' in s ? s.dias : 0;
+      };
+
+      // Las fichas que solo se miran (7): Lucía (Ilimitado; también `ilimitado` de la 11), Olga (nada; también `secciones.vacia`)
+      // y Mariana (16 clases).
+      const lucia = await conPaqueteA('Lucía', 'Peraza', 'ilimitado', 10, 300);
+      await salud(lucia.id, { hasInjury: false, pregnant: true, emergencyName: 'Iván Peraza', emergencyPhone: '+52 998 111 1166' });
+      const olga = await alumnaA('Olga', 'Balam', { alta: 60 });
+      const mariana = await conPaqueteA('Mariana', 'Ortiz', '16', 15, 400);
+      await pasadasA(mariana.id, mariana.packageId, [[14, 'tomada'], [10, 'tomada'], [7, 'tomada']]);
+      await salud(mariana.id, { hasInjury: true, injury: 'Rodilla derecha operada en marzo. Sin saltos ni carga profunda.', pregnant: false, emergencyName: 'Raúl Ortiz', emergencyPhone: '+52 998 111 0907' });
+      // Lo apartado de Alumnas (grupo A, 2026-12-12), solo se miran: Elena (su 8, dos en fila —12 y luego 8— y uno de 12 por
+      // empezar con su día) y Fátima (sin paquete hoy, uno de 12 que empieza en 24 días). Lo de quien no puede devolver ni
+      // escribir la nota lo mira `mira@` (`solo-mira`): una cuenta de Recepción sin «Devolver una clase» ni «La nota».
+      const elena = await conPaqueteA('Elena', 'Cauich', '8', 3, 210);
+      await paqueteA(elena.id, '12'); // en fila: empieza al acabarse el de 8
+      await paqueteA(elena.id, '8'); // en fila, después del de 12
+      await paqueteA(elena.id, '12', -24); // con su día: por empezar, no espera a nadie
+      const fatima = await alumnaA('Fátima', 'Pool', { alta: 15 });
+      await paqueteA(fatima.id, '12', -24);
+      const deElena = await fichaA(elena.id);
+      const deFatima = await fichaA(fatima.id);
+      if (!deElena.paquete || deElena.enFila.length !== 2 || deElena.porEmpezar.length !== 1) throw new Error('Datos de Alumnas: Elena tiene que traer su paquete, dos en fila y uno por empezar.');
+      if (deFatima.paquete || deFatima.enFila.length !== 0 || deFatima.porEmpezar.length !== 1) throw new Error('Datos de Alumnas: Fátima tiene que salir sin paquete y con uno por empezar.');
+      const { userPermission: permisoA } = await import('../src/db/schema');
+      const mira = await cuentaDePrueba('Mira Prueba', 'mira@prueba.mx', 'recepcion');
+      await db.delete(permisoA).where(and(eq(permisoA.userId, mira), enA(permisoA.permissionKey, ['clases.devolver', 'alumnas.nota'])));
+
+      // Lo que ha pasado (8) y la clase ya devuelta (10): Teresa, con 8 clases que le vendió Ximena hace 20 días en efectivo y
+      // con tarjeta, tres reservas (la falta, devuelta por «Se enfermó») y un ajuste de +2 por «Corrección»: seis renglones.
+      // Con `vio` (lo que enseñaría la hoja: el «8 clases» de la semilla, 8 clases y 30 días), como las cuatro hojas que venden:
+      // el plan de Ajustes lo hace obligatorio (su C4, paso 0). Si la semilla cambia, el servidor truena con `PAQUETE_CAMBIO` y la preparación se para.
+      const teresa = await alumnaA('Teresa', 'Ku', { alta: 90 });
+      const ventaT = await venderPaquete(db, gerenciaA, { studentId: teresa.id, ventaId: randomUUID(), typeKey: '8', vio: { clases: 8, vigenciaDias: 30 }, pago: { cortesia: false, precioVisto: 145_000, pagos: [{ method: 'efectivo', amountCents: 75_000 }, { method: 'tarjeta', amountCents: 70_000 }] } }, new Date(ahora.getTime() - 20 * DIA_MS));
+      const [, , faltaT] = await pasadasA(teresa.id, ventaT.packageId, [[18, 'tomada'], [12, 'tomada'], [6, 'falta']]);
+      await devolverClase(db, gerenciaA, { studentId: teresa.id, bookingId: faltaT, motivo: 'se_enfermo' }, ahora);
+      const quedanT = (await fichaA(teresa.id)).paquete?.quedan ?? 0;
+      await ajustarPaquete(db, gerenciaA, { studentId: teresa.id, packageId: ventaT.packageId, quedan: quedanT + 2, motivo: 'correccion' }, ahora);
+
+      // Sus datos (8): Sara, con lo que pinta «Sus datos»; la 8 le corrige el apellido y lo regresa. `llamarA`, como lo da el servidor.
+      const sara = await alumnaA('Sara', 'Euán', { alta: 130, phone: '+52 998 111 2058', birthDate: '1995-05-03' });
+      await paqueteA(sara.id, '8', 0);
+      await salud(sara.id, { hasInjury: true, injury: 'Rodilla derecha', pregnant: false, emergencyName: 'Laura Herrera', emergencyPhone: '+52 998 110 2233' });
+      const contactoSara = (await fichaA(sara.id)).salud?.emergencia;
+      if (!contactoSara) throw new Error('Datos de Alumnas: la salud de Sara no llegó a su ficha (la plantilla `duena` sin `salud.ver_todas`).');
+
+      // Vender desde la ficha (4): seis sin paquete ni muestra, cada una con su celular (`otra` da uno nuevo en cada llamada);
+      // Karla (capturas y Recepción: nunca se le vende); Regina (ya tomó la muestra) y Jimena (no la tomó; tiene el celular de Regina).
+      const venderA: Record<string, ReturnType<typeof paraVender>> = {};
+      for (const [k, n, ap] of [['una', 'Alma', 'Cetina'], ['dos', 'Berenice', 'Poot'], ['cortesia', 'Carmen', 'Ek'], ['precio', 'Dulce', 'Pat'], ['doble', 'Estela', 'Xool'], ['carrera', 'Flor', 'Tzab']] as const) {
+        venderA[k] = paraVender(await alumnaA(n, ap, { alta: 20 }));
+      }
+      const karla = await conPaqueteA('Karla', 'Sosa', '8', 30, 260); // vence hoy
+      await gastadasA(karla.id, karla.packageId, 6, 30);
+      const CEL_REGINA = '998 111 1177';
+      const regina = await alumnaA('Regina', 'Canul', { alta: 3, phone: `+52 ${CEL_REGINA}` });
+      await soloMuestraA(regina.id, 1);
+      const jimena = await alumnaA('Jimena', 'Tun', { alta: 1, phone: `+52 ${CEL_REGINA}` });
+
+      // Alumna nueva y «Llegó sin reserva» en el muestrario (9, 13, 14): Fernanda (con clases; su correo es el «de otra») e
+      // Ivonne (sin clases: su muestra fue hace 40 días; nadie le vende).
+      const fernanda = await conPaqueteA('Fernanda', 'May', '16', 3, 90);
+      const ivonne = await alumnaA('Ivonne', 'Cámara', { alta: 45 });
+      await soloMuestraA(ivonne.id, 40);
+
+      // Devolver (10): Renata (8 clases desde hace 12: una tomada, una falta y una cancelada tarde); Mónica (12 que vencieron hace
+      // 4 días: siete tomadas y una falta; la miran Recepción y las capturas) y Patricia (8 que vencieron hace 5: cinco tomadas y
+      // una falta; la prueba de Gerencia le da días y no se deshace).
+      const renata = await conPaqueteA('Renata', 'Díaz', '8', 12, 220);
+      const [, faltaRenata, tardeRenata] = await pasadasA(renata.id, renata.packageId, [[10, 'tomada'], [6, 'falta'], [3, 'cancelada_tarde']]);
+      // Lo apartado de Alumnas, grupo E (2026-12-12): Elena, con un 8 que venció (empezó hace 45; una falta hace 36) y otro 8
+      // que usa desde hace 5. La falta no está en sus círculos: la ficha no sabe cuándo venció su paquete (`vence` null).
+      const elenaPuc = await conPaqueteA('Elena', 'Puc', '8', 45, 320);
+      const [faltaElena] = await pasadasA(elenaPuc.id, elenaPuc.packageId, [[36, 'falta']]);
+      await paqueteA(elenaPuc.id, '8', 5);
+      const monica = await conPaqueteA('Mónica', 'Vera', '12', 34, 300);
+      const deMonica = await pasadasA(monica.id, monica.packageId, [[33, 'tomada'], [30, 'tomada'], [27, 'tomada'], [23, 'tomada'], [20, 'tomada'], [16, 'tomada'], [12, 'tomada'], [5, 'falta']]);
+      const patricia = await conPaqueteA('Patricia', 'Uh', '8', 35, 310);
+      const dePatricia = await pasadasA(patricia.id, patricia.packageId, [[30, 'tomada'], [25, 'tomada'], [20, 'tomada'], [15, 'tomada'], [10, 'tomada'], [7, 'falta']]);
+      // Los casos de dinero 11 a 16 (dibujo aprobado el 2026-12-12), solo para sus capturas: Rocío, con un 8 que vence hoy y una
+      // falta hace 3 días (12); Ximena, con un 8 al que le quedan 3, que la captura del 16 ajusta desde otra hoja y deja como
+      // estaba; Karen, con un 8 que usa, a la que la captura del 15 le vende un 12 con la respuesta perdida.
+      const rocio = await conPaqueteA('Rocío', 'Canul', '8', 30, 330);
+      const [faltaRocio] = await pasadasA(rocio.id, rocio.packageId, [[3, 'falta']]);
+      const karen = await conPaqueteA('Karen', 'Chi', '8', 5, 350);
+      // Y Kenia, igual que Karen, para la computadora: cada proyecto vende a la suya y la ficha de atrás sale igual en cada corrida.
+      const kenia = await conPaqueteA('Kenia', 'Poot', '8', 5, 350);
+      // El 15 con lo que quedó guardado de otra forma (en dos y tres pagos, como cortesía, con tarjeta y por transferencia): una
+      // alumna por forma y por proyecto (celular, computadora), como Karen y Kenia. Cada captura vende una sola vez.
+      const quince = async (tel: string, pc: string) => ({ tel: paraVender(await conPaqueteA(tel, 'Ek', '8', 5, 350)), pc: paraVender(await conPaqueteA(pc, 'Ek', '8', 5, 350)) });
+      const otrasFormas = {
+        dos: await quince('Leticia', 'Liliana'),
+        tres: await quince('Perla', 'Pilar'),
+        cortesia: await quince('Marisol', 'Maricela'),
+        tarjeta: await quince('Nayeli', 'Noemí'),
+        transferencia: await quince('Octavia', 'Oralia'),
+      };
+      // El 16: un 8 con 5 tomadas de verdad (cinco clases pasadas, las mismas para las cuatro) y 3 que le quedan, así la ficha de
+      // atrás trae sus 8 círculos («8 clases −6» con dos círculos salía de unas gastadas sin reservas, que cuentan como ajuste).
+      // Una por proyecto (las dos corren a la vez): Ximena y Xitlali, que pierden una clase desde otra hoja; Yadira y Yolanda, a
+      // las que otra hoja les cambia solo la fecha. Cada captura la deja como estaba.
+      const dieciseis: Awaited<ReturnType<typeof conPaqueteA>>[] = [];
+      for (const n of ['Ximena', 'Xitlali', 'Yadira', 'Yolanda']) dieciseis.push(await conPaqueteA(n, 'Tun', '8', 6, 340));
+      for (let atras = 5; atras >= 1; atras--) {
+        const dia = addDays(hoy, -atras) === martesDeClasesA ? addDays(hoy, -atras - 1) : addDays(hoy, -atras);
+        const inicio = await libreA(instanteA(dia, '09:00'));
+        const c = await claseA(inicio);
+        await db.update(classSession).set({ closedAt: ahora }).where(eq(classSession.id, c));
+        for (const [i, a] of dieciseis.entries()) await directaA(a.id, a.packageId, c, i, 'tomada', inicio);
+      }
+      for (const a of dieciseis) if ((await fichaA(a.id)).paquete?.quedan !== 3) throw new Error(`Datos de Alumnas: a ${a.name} (el 16) le tienen que quedar 3.`);
+      const [ximena, xitlali, yadira, yolanda] = dieciseis;
+      // El 11 dentro de «Llegó sin reserva»: Eugenia, con un 8 que empieza mañana; hoy no le sirve y no se le vende.
+      const eugenia = await conPaqueteA('Eugenia', 'Uc', '8', -1, 120);
+
+      // Después de lo armado: el sábado de la semana que sigue a la de `clases_hasta` (B2 usa de lunes a viernes, y el domingo,
+      // cerrado en la semilla, es su «el estudio descansa»: regla 9). Ese sábado B2 también pone, después de esta parte, las de
+      // `clases-reservar` (B9: `diaGasta`, a las 8:00, 9:00, 10:00 y 11:00 AM, sin buscar hueco): las de Alumnas van a otras
+      // horas (12:00 PM y de 3:00 a 7:00 PM), o la preparación truena con `class_session_start_idx`.
+      const reglas = await reglasA(db);
+      const armado = (await estadoA<string>(db, 'reservas.clases_hasta')) ?? addDays(addDays(hoy, reglas.abreDias), 7);
+      const lunes = addDays(armado, 7 - diaSemA(armado));
+      const aLas = async (dia: string, h: string) => {
+        const inicio = await libreA(instanteA(dia, h));
+        return datoA(await claseA(inicio), inicio);
+      };
+      const reservarA = async (studentId: string, classId: string, lugar: number) => (await book(db, actorA, { studentId, classId, reformerId: lugaresA[lugar] }, ahora)).bookingId;
+      // «Cambiarla» (12): Itzel a las 4:00 PM del sábado, lugar 1; a las 5:00 PM, 3 ocupados (dibujo `cambiar`, que las pone a
+      // las 9:00 y a las 10:00 AM: esas horas las usa B9).
+      const itzel = await conPaqueteA('Itzel', 'Canché', '12', 0, 100);
+      const cambiarDe = await aLas(addDays(lunes, 5), '16:00');
+      const cambiarA = await aLas(addDays(lunes, 5), '17:00');
+      const reservaItzel = await reservarA(itzel.id, cambiarDe.id, 0);
+      // La 15: «Su ficha» y «Cambiarla» desde su hoja en la clase: Yazmín a las 6:00 PM del sábado, lugar 1; a las 7:00 PM, 3 ocupados.
+      const yazmin = await conPaqueteA('Yazmín', 'Dzib', '12', 0, 150);
+      const deSuClase = await aLas(addDays(lunes, 5), '18:00');
+      const otraDeSuClase = await aLas(addDays(lunes, 5), '19:00');
+      const reservaYazmin = await reservarA(yazmin.id, deSuClase.id, 0);
+      await cambiablesA('cambiar', itzel.id, 1);
+      await cambiablesA('entradas.deUnaClase', yazmin.id, 1);
+      // La 15: «Vender y reservar» hasta el «Listo»: Brenda (sin clases) en la del sábado a las 3:00 PM, 3 ocupados (dibujo
+      // `vender6`, que la pone el domingo a las 10:00: el domingo no lo atiende el estudio y la mañana del sábado es de B9).
+      const brenda = await alumnaA('Brenda', 'Rosado', { alta: 45 });
+      await soloMuestraA(brenda.id, 40);
+      const venderYReservar = await aLas(addDays(lunes, 5), '15:00');
+      for (const c of [cambiarA, otraDeSuClase, venderYReservar]) for (const [i, a] of tresA.entries()) await reservarA(a.id, c.id, i);
+      // La muestra de la 14 (`/panel/muestrario/vender-y-reservar?clase=`): se puede reservar (la ventana va antes que el saldo:
+      // I2 de la 14), el mismo sábado después de lo armado, con 3 ocupados (rellenos, como `llenaA`) y 2 libres, como `vender6`.
+      // **Ninguna prueba la reserva**: la 15 gasta los dos libres de la de Brenda.
+      const muestraReservar = await aLas(addDays(lunes, 5), '12:00');
+      for (let i = 0; i < 3; i++) await directaA(rellenosA[i].id, rellenosA[i].packageId, muestraReservar.id, i);
+
+      // Los candados con Clases (regla 9; B2 llena y cuenta después de esta parte): ninguna clase de Alumnas en el martes de la
+      // semana pasada, y ninguna de después de lo armado en un día que el estudio no atiende.
+      const atencionA = await atencionDeA(db);
+      for (const c of clasesDeA) {
+        if (c.dia === martesDeClasesA) throw new Error(`Datos de Alumnas: una clase cayó el ${c.dia}, el martes de la semana pasada que llena y cuenta Clases (B2, «pasado»).`);
+        if (c.dia >= lunes && atencionA[diaSemA(c.dia)].length === 0) throw new Error(`Datos de Alumnas: una clase de después de lo armado cayó el ${c.dia}, un día que el estudio no atiende (Clases lo abre como «el estudio descansa»).`);
+      }
+
+      // Las que van «Sin clases»: si una no, la preparación truena con su seña.
+      for (const [quien, a] of [['sinClases', ivonne], ['entradas.venderYReservar', brenda]] as const) {
+        const tipo = (await fichaA(a.id)).sena?.tipo ?? null;
+        if (tipo !== 'sin_clases') throw new Error(`Datos de Alumnas: ${quien} tiene que salir «Sin clases» y salió ${tipo} (hoy ${hoy}).`);
+      }
+
+      Object.assign(alumnasJson, {
+        lista: { ids: idsLista, cuentas: lista.cuentas, venceEn: diasDe(daniela.id), sinVenir: diasDe(lorena.id) },
+        vender: { ...venderA, capturas: paraVender(karla), recepcion: paraVender(karla), muestraTomada: paraVender(regina), muestraOtraCuenta: paraVender(jimena) },
+        celularConMuestra: { nombre: `${regina.name} ${regina.lastName}`, celular: CEL_REGINA },
+        ficha: { ...previo.ficha, ilimitado: yo(lucia), sinNada: yo(olga), dieciseis: yo(mariana), dosEnFila: yo(elena), soloPorEmpezar: yo(fatima) },
+        secciones: {
+          ...previo.secciones,
+          historial: suyo(teresa),
+          vacia: { id: olga.id },
+          faltanDatos: suyo(paula),
+          datos: { ...suyo(sara), apellido: sara.lastName, celular: sara.phone, correo: sara.email, cumple: '3 de mayo', cuidar: 'Rodilla derecha', llamarA: `${contactoSara.nombre} · ${contactoSara.telefono}` },
+        },
+        conClases: { ...yo(fernanda), email: fernanda.email },
+        sinClases: yo(ivonne),
+        devolver: { ...deHoja(renata), bookingId: faltaRenata, quedan: (await fichaA(renata.id)).paquete?.quedan ?? 0 },
+        devolverVencido: { ...deHoja(monica), bookingId: deMonica.at(-1) },
+        devolverVencidoGerencia: { ...deHoja(patricia), bookingId: dePatricia.at(-1) },
+        dinero: { venceHoy: { ...deHoja(rocio), bookingId: faltaRocio }, cambio: { ...deHoja(ximena), packageId: ximena.packageId, quedan: 3 }, otraForma: paraVender(karen), otraFormaPc: paraVender(kenia), otrasFormas, cambioPc: { ...deHoja(xitlali), packageId: xitlali.packageId, quedan: 3 }, soloFecha: { ...deHoja(yadira), packageId: yadira.packageId, quedan: 3 }, soloFechaPc: { ...deHoja(yolanda), packageId: yolanda.packageId, quedan: 3 }, noSirveHoy: yo(eugenia) },
+        devolverTarde: { ...deHoja(renata), bookingId: tardeRenata },
+        devolverOtroPaquete: { ...deHoja(elenaPuc), bookingId: faltaElena },
+        devuelta: { studentId: teresa.id, bookingId: faltaT },
+        ilimitado: { ...deHoja(lucia), packageId: lucia.packageId },
+        cambiar: { ...deHoja(itzel), bookingId: reservaItzel, lugar: 1, otraHora: cambiarA.etiqueta },
+        entradas: {
+          ...previo.entradas,
+          venderYReservar: { ...yo(brenda), clase: venderYReservar },
+          muestraReservar,
+          deUnaClase: { ...yo(yazmin), bookingId: reservaYazmin, clase: deSuClase, otraHora: otraDeSuClase.etiqueta },
+        },
+      });
+      mkdirSync(FIXTURES, { recursive: true });
+      writeFileSync(`${FIXTURES}/alumnas.json`, JSON.stringify(alumnasJson, null, 2));
     }
 
     // ===== Clases (B2): días pasados, días que aún no ven y días después de lo armado. Nada de esto lo ve la alumna. =====
@@ -1127,6 +1678,17 @@ async function main() {
       const rosa = await alumnaC('Rosa');
       const nadia = await alumnaC('Nadia', '8');
       await db.insert(creditMovement).values({ packageId: nadia.packageId, studentId: nadia.id, delta: -8, reason: 'ajuste', actorKind: 'sistema', note: 'Prueba de Clases: sus 8 clases ya tomadas' });
+      // El caso de dinero 11 (dibujo aprobado el 2026-12-12), solo para sus capturas: Teresa, con su 8 en pausa el día de
+      // `reservar`, y Alma, con un 8 que empieza al día siguiente. A ninguna se le ofrece la venta; ninguna reserva.
+      const { freezeRequest: pausaC, studentPackage: paqueteC } = await import('../src/db/schema');
+      const teresa = await alumnaC('Teresa', '8');
+      await db.insert(pausaC).values({ packageId: teresa.packageId, studentId: teresa.id, fromDate: diaReservar, toDate: addDays(diaReservar, 2), reason: 'viaje', status: 'aceptada', decidedAt: ahora });
+      const alma = await alumnaC('Alma', '8');
+      await db.update(paqueteC).set({ startsOn: addDays(diaReservar, 1), expiresOn: addDays(diaReservar, 31) }).where(eq(paqueteC.id, alma.packageId));
+      // E Ilda, con un Ilimitado (una clase por día) que ese día ya gastó: canceló tarde la de las 8:00 (con
+      // `ilimitadoTardeGastaDia`, de arranque, cuenta como su clase del día). Cancelada no ocupa lugar: la clase se ve igual.
+      const ilda = await alumnaC('Ilda', 'ilimitado');
+      await directaC(ilda, res['08:00'].id, 0, 'cancelada_tarde');
       // Lo que `clases-reservar.spec.ts` (B9) sí reserva: un sábado propio, con sus alumnas. Ninguna otra prueba lo usa.
       const diaGasta = addDays(trasArmado, 5);
       const gasta = await misC(diaGasta, ['08:00', '09:00', '10:00', '11:00']);
@@ -1178,7 +1740,7 @@ async function main() {
         cerradoTodo: nombreC(diaTodo),
         sinClases: { ...nombreC(diaVacio), descansa: descansa ? nombreC(descansa) : null },
         listaCerrada: lc,
-        alumnas: { rosa: rosa.id, nadia: nadia.id },
+        alumnas: { rosa: rosa.id, nadia: nadia.id, teresa: teresa.id, alma: alma.id, ilda: ilda.id },
       });
       mkdirSync(FIXTURES, { recursive: true });
       writeFileSync(`${FIXTURES}/clases.json`, JSON.stringify(clasesJson, null, 2));

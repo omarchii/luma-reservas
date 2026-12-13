@@ -5,11 +5,13 @@ import { DUENA, revisarAccesibilidad as revisar, visit } from './helpers';
 // Solo se lee, no se guarda nada: así no cambia lo que esperan las demás pruebas.
 test.use({ storageState: DUENA });
 
-test('Inicio: barra de abajo en lugar del menú lateral, y la barra lleva a Cuenta', async ({ page }) => {
+// Alumnas: tarea 5, ya tiene pantalla: Gerencia tiene cinco partes y Cuenta pasa a «Más» (barraDe).
+test('Inicio: barra de abajo en lugar del menú lateral, y «Más» lleva a Cuenta', async ({ page }) => {
   await visit(page, '/panel');
   await expect(page.getByRole('navigation', { name: 'Secciones' })).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Menú principal' })).toBeHidden();
-  await page.getByRole('navigation', { name: 'Secciones' }).getByRole('link', { name: 'Cuenta' }).click();
+  await page.getByRole('navigation', { name: 'Secciones' }).getByRole('button', { name: 'Más' }).click();
+  await page.getByRole('navigation', { name: 'Más secciones' }).getByRole('link', { name: /Tu cuenta$/ }).click();
   await expect(page).toHaveURL(/\/panel\/cuenta$/);
 });
 

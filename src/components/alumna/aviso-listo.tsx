@@ -1,114 +1,116 @@
 'use client';
 
-import { Check, X } from 'lucide-react';
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { Check } from 'lucide-react';
+import { Fragment, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { conCorreos } from '@/components/alumna/correo-entero';
 import { prefersReducedMotion } from '@/lib/breakpoints';
 import { cn } from '@/lib/utils';
 
-/** `n` cambia con cada aviso: si sale el mismo texto dos veces, se vuelve a animar. */
-export type Aviso = { texto: string; arriba: boolean; n: number };
+/**
+ * `n` cambia con cada aviso: si sale el mismo texto dos veces, se vuelve a animar. `celular`: otro texto, más corto, para
+ * celular y tableta (menos de 1024), cuando el dibujo lo trae (los de cancelar una clase, `cancelToastCelular`; 4c, grupo 5).
+ */
+export type Aviso = { texto: string; n: number; celular?: string };
 
-const ARRIBA_CEL = 'top-[calc(env(safe-area-inset-top)+14px)]';
-const ABAJO_CEL = 'bottom-[calc(env(safe-area-inset-bottom)+104px)]';
-/** Centrado sobre el panel: la mitad de la pantalla, más la mitad del menú (`--a-menu`, alumna.css), menos la mitad del aviso. */
-const CENTRADO_PC = 'lg:right-auto lg:left-[calc(50%_+_var(--a-menu)/2_-_220px)]';
-
-/** Dónde va, con los valores de mas-2d.css (`.d2-av`, `.d2-av.arr`) y mas-2f.css (`.ln.pc.f2-dat .d2-av.arr`). */
-function lugar(arriba: boolean, centrado: boolean): string {
-  if (centrado) return cn(arriba ? `${ARRIBA_CEL} lg:top-1.5` : `${ABAJO_CEL} lg:bottom-8`, CENTRADO_PC);
-  return arriba ? `${ARRIBA_CEL} lg:top-6 lg:right-24 lg:left-auto` : `${ABAJO_CEL} lg:right-10 lg:bottom-8 lg:left-auto`;
-}
-
-/** Cuánto se queda el aviso a la vista si nadie lo toca (caso 26 de Fable, 2026-12-05). */
+/** Cuánto se queda el aviso a la vista si el cursor no está encima (caso 26 de Fable, 2026-12-05). */
 export const AVISO_DURA_MS = 6000;
 
+/** En tableta, de 600 a 1023, las dos frases van una por renglón solo si no caben en uno (`ge-a-l` del dibujo). */
+const LARGO_TABLETA = 56;
+
 /**
- * El aviso de «Listo» (H17 del 2d, I10 del 2f): tarjeta blanca con línea fina, palomita y ✕, sin color. Abajo (sobre
- * la barra en celular; a la derecha en computadora), salvo `arriba`. `centrado` es la cuenta en computadora (Mis datos,
- * cambiar el correo y Tu salud): arriba y al centro del panel, sin contar el menú. El contenedor está siempre puesto
- * para que el lector de pantalla diga el texto al aparecer. Lo usan el 2f y el 2d (Mis clases).
- * En celular va con el margen de la página de la app (`px-5` del armazón, 20 px), que es lo que significa `var(--l-m)`
- * en el dibujo (allí 24; la diferencia de toda la app queda anotada para el usuario).
+ * El aviso de «Listo» (H17 del 2d, I10 del 2f; 4c, `e-av-*` de mas-3e-e.css): tarjeta blanca con línea fina y palomita,
+ * sin color y sin ✕ (la quitó el usuario el 2026-12-11). Una sola regla para todas las páginas: arriba y al centro,
+ * abrazando su texto. Celular: a 16 de arriba (más la zona segura), hasta la pantalla menos 152 (20 de orilla, 44 del
+ * botón y 12 de aire por lado: así queda igual de lejos de la flecha que de la ✕ o la campana). Tableta: a 28, hasta 408.
+ * Computadora: a 20, hasta 560 o la columna menos 80. El centro es el de la columna de la página, sin el menú ni la
+ * columna derecha (en celular y tableta, la pantalla): el contenedor mide lo que ella (va **dentro** de `AppColumns`) y lo
+ * `fixed`, sin `left` ni `right`, se queda donde lo pone. El contenedor está siempre puesto para que el lector de
+ * pantalla diga el texto al aparecer. Mientras está, se apaga lo que quedaría debajo (`data-apaga-con-aviso`, alumna.css).
  *
- * Se va solo a los 6 segundos (2026-12-05, caso 26 de Fable: en celular, arriba, tapaba «Regresar»; hoy tapa la ✕ de las páginas hijas, D-32): llama a
- * `onClose`, el mismo de la ✕, así que vale para todos los que lo usan (también Mis clases) sin cambiar cómo se llama.
- * Mientras el cursor está encima o el foco está dentro, la cuenta se pausa y sigue al salir (WCAG 2.2.1). La ✕ lo
- * cierra antes. Al irse solo, sube o baja 16 px y se desvanece; con «reducir movimiento», se quita sin animarse.
- * Si la ventana entera pierde el foco (cambia de app con el foco en la ✕), la pausa sigue: el foco vuelve ahí al regresar.
- * Un correo en el texto baja entero si cabe y solo se parte si no cabe en un renglón (`conCorreos`, caso 19): no pasa
- * sobre la ✕ ni se sale de la tarjeta.
+ * Se va solo a los 6 segundos (2026-12-05, caso 26 de Fable) y entonces llama a `onClose`. Mientras el cursor está
+ * encima, la cuenta se pausa y sigue al salir (WCAG 2.2.1). Entra en 250 ms desde 8 px arriba; al irse, sube y se
+ * desvanece; con «reducir movimiento», aparece y se quita sin moverse.
+ * Un correo en el texto baja entero si cabe y solo se parte si no cabe en un renglón (`conCorreos`, caso 19): no se sale
+ * de la tarjeta.
  */
-export function AvisoListo({ aviso, onClose, centrado = false }: { aviso: Aviso | null; onClose: () => void; centrado?: boolean }) {
+export function AvisoListo({ aviso, onClose }: { aviso: Aviso | null; onClose: () => void }) {
   return (
     // `absolute` (no `contents`): fuera del flujo, así no suma un `gap` en la columna, y conserva su rol; con
-    // `display: contents` algunos lectores (VoiceOver en Safari) pierden el `role="status"`. El aviso es `fixed`.
-    <div role="status" className="absolute">
-      {aviso ? <Tarjeta key={aviso.n} aviso={aviso} onClose={onClose} centrado={centrado} /> : null}
+    // `display: contents` algunos lectores (VoiceOver en Safari) pierden el `role="status"`. El aviso es `fixed`. Es
+    // contenedor (`@container`) para que el aviso sepa cuánto mide la columna (`cqw`).
+    <div role="status" className="@container absolute inset-x-0 top-0 flex justify-center">
+      {aviso ? <Tarjeta key={aviso.n} aviso={aviso} onClose={onClose} /> : null}
     </div>
   );
 }
 
+/**
+ * Las frases del aviso, cada una sin partirse si cabe (`text-wrap: balance`). Con dos o más, en celular va una por renglón;
+ * en tableta, solo si el texto pasa de 56 letras; en computadora, seguidas (`avisoE` de mas-3e-e.js).
+ */
+function Frases({ texto }: { texto: string }) {
+  const partes = texto.split(/(?<=\.) /);
+  const varias = partes.length > 1;
+  return partes.map((frase, i) => (
+    <Fragment key={i}>
+      {i > 0 ? ' ' : null}
+      <i className={cn('inline-block not-italic text-balance', varias && 'max-[600px]:block', varias && texto.length > LARGO_TABLETA && 'min-[600px]:max-lg:block')}>{conCorreos(frase)}</i>
+    </Fragment>
+  ));
+}
+
 /** Una por aviso (`key` es su `n`): cada aviso nuevo empieza su cuenta de cero. */
-function Tarjeta({ aviso, onClose, centrado }: { aviso: Aviso; onClose: () => void; centrado: boolean }) {
+function Tarjeta({ aviso, onClose }: { aviso: Aviso; onClose: () => void }) {
   const [encima, setEncima] = useState(false);
-  const [foco, setFoco] = useState(false);
   const [saliendo, setSaliendo] = useState(false);
   const quedan = useRef(AVISO_DURA_MS);
   const irse = useEffectEvent(() => {
     if (prefersReducedMotion()) onClose();
     else setSaliendo(true);
   });
-  const pausado = encima || foco;
   useEffect(() => {
-    if (pausado || saliendo) return;
+    if (encima || saliendo) return;
     const desde = Date.now();
     const timer = setTimeout(() => irse(), Math.max(quedan.current, 0));
     return () => {
       clearTimeout(timer);
       quedan.current -= Date.now() - desde;
     };
-  }, [pausado, saliendo]);
+  }, [encima, saliendo]);
 
   return (
     <div
-      data-aviso={aviso.arriba ? 'arriba' : 'abajo'}
+      data-aviso
+      data-saliendo={saliendo || undefined}
       onPointerEnter={() => setEncima(true)}
       onPointerLeave={() => setEncima(false)}
-      onFocus={() => setFoco(true)}
-      onBlur={(e) => {
-        // Sin `relatedTarget` y sin foco en la página: se fue a otra app o pestaña, no salió del aviso.
-        if (e.relatedTarget === null && !document.hasFocus()) return;
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFoco(false);
-      }}
       onAnimationEnd={(e) => {
         if (saliendo && e.target === e.currentTarget) onClose();
       }}
       className={cn(
-        // Bajo 1024 (D-58), con tope de 520 al centro.
-        'fixed inset-x-5 z-[60] max-lg:mx-auto max-lg:max-w-[520px] flex items-center gap-3 rounded-[20px] bg-(--a-card) py-3.5 pr-3.5 pl-[18px] text-sm leading-[1.4] font-medium text-ink shadow-[0_12px_40px_rgb(44_44_44/0.2),inset_0_0_0_1px_rgb(44_44_44/0.1)]',
-        'lg:w-[440px]',
-        lugar(aviso.arriba, centrado),
-        saliendo
-          ? aviso.arriba
-            ? 'animate-[a-aviso-sube-sale_0.3s_var(--a-ease)_both]'
-            : 'animate-[a-aviso-baja-sale_0.3s_var(--a-ease)_both]'
-          : aviso.arriba
-            ? 'motion-safe:animate-[a-aviso-baja_0.5s_var(--a-ease)_both]'
-            : 'motion-safe:animate-[a-aviso-sube_0.5s_var(--a-ease)_both]',
+        // `.d2-av.gd-a.ge-a`: 14/20, relleno 10 × 16 (14 a la izquierda, por la palomita), radio 22, alto 44 (40 en computadora).
+        'fixed top-[calc(env(safe-area-inset-top)+16px)] z-[60] flex min-h-11 w-max max-w-[calc(100%-152px)] items-center gap-2.5 rounded-[22px] bg-(--a-card) py-2.5 pr-4 pl-3.5 text-left text-sm leading-5 font-medium text-ink shadow-[0_12px_40px_rgb(44_44_44/0.2),inset_0_0_0_1px_rgb(44_44_44/0.1)]',
+        'min-[600px]:top-7 min-[600px]:max-w-[408px] lg:top-5 lg:min-h-10 lg:max-w-[min(560px,calc(100cqw-80px))]',
+        saliendo ? 'animate-[a-aviso-sale_0.3s_var(--a-ease)_both]' : 'motion-safe:animate-[a-aviso-entra_0.25s_var(--a-ease)_both]',
       )}
     >
-      {/* `.d2-av>.ic`: 20 px con el trazo de 2 de `.ln .ic` (el de Lucide). */}
-      <Check aria-hidden className="size-5 shrink-0" />
-      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{conCorreos(aviso.texto)}</span>
-      <button
-        type="button"
-        aria-label="Cerrar el aviso"
-        onClick={onClose}
-        className="relative grid size-9 shrink-0 place-items-center rounded-full text-ink shadow-[inset_0_0_0_1px_rgb(44_44_44/0.2)] outline-none after:absolute after:-inset-1 focus-visible:ring-2 focus-visible:ring-ink"
-      >
-        <X aria-hidden className="size-4" />
-      </button>
+      {/* `.gd-a>.ic`: 20 px con el trazo de 2 de `.ln .ic` (el de Lucide), arriba junto al primer renglón. */}
+      <Check aria-hidden className="mt-0.5 size-5 shrink-0 self-start lg:mt-0" />
+      <span className="min-w-0 [overflow-wrap:anywhere]">
+        {aviso.celular ? (
+          <>
+            <span className="lg:hidden">
+              <Frases texto={aviso.celular} />
+            </span>
+            <span className="max-lg:hidden">
+              <Frases texto={aviso.texto} />
+            </span>
+          </>
+        ) : (
+          <Frases texto={aviso.texto} />
+        )}
+      </span>
     </div>
   );
 }

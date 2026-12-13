@@ -132,7 +132,7 @@ async function paqueteDeHoy(db: DbOrTx, studentId: string, today: string, rules:
 export type Escribenos = {
   /** El horario de atención. La pantalla no lo pinta (el dibujo final no lo trae); la duda de en qué horario contestan sigue abierta. */
   horario: string[];
-  /** El número sin lada («998 123 4567», como Mis datos) y la liga para llamar, con el +52. */
+  /** El número sin lada si es de México («998 123 4567», con `displayPhone`) y la liga para llamar, con el +52. */
   telefono: { texto: string; url: string } | null;
   /** «Abrir el chat» de la columna del estudio: el número sin lada y el chat con el mensaje de «Otra cosa». */
   whatsapp: { texto: string; url: string } | null;

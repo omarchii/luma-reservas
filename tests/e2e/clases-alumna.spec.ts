@@ -42,8 +42,8 @@ test.describe('Gerencia: lo que muestra', () => {
     await expect(fany.getByText(CLASES_E2E.salud).filter({ visible: true })).toHaveCount(1);
     await expect(fany.getByRole('link', { name: 'Llamarle a Fany' })).toHaveAttribute('href', /^tel:/);
     await expect(fany.getByRole('link', { name: 'Escribirle a Fany por WhatsApp' })).toHaveAttribute('href', /wa\.me/);
-    // Los lugares de Alumnas siguen vacíos: no pintan su círculo.
-    await expect(fany.getByText('Su ficha')).toHaveCount(0);
+    // Alumnas 15: el registro ya trae «Su ficha» (sale siempre); «Cambiarla», no: la clase ya empezó (solo a tiempo, cambio 26).
+    await expect(fany.getByRole('link', { name: 'Su ficha' })).toBeVisible();
     await expect(fany.getByText('Cambiarla')).toHaveCount(0);
     await revisarAccesibilidad(page);
     if (!pc) {

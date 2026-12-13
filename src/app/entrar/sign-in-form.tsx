@@ -7,7 +7,6 @@ import { toast } from 'sonner';
 import { AUTH_BOTON, AUTH_CAMPO, AUTH_FORMA, AUTH_LIGA } from '@/components/auth-layout';
 import { FieldMessage } from '@/components/kit/field-message';
 import { Notice } from '@/components/kit/notice';
-import { PasswordInput } from '@/components/password-input';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -139,10 +138,12 @@ export function SignInForm({ next }: { next: string }) {
       </div>
       <div className={AUTH_CAMPO}>
         <Label htmlFor="password">Contraseña</Label>
-        <PasswordInput
+        {/* Sin «Mostrar»: el Entrar aprobado (libre-d.js, formEntrar) trae la contraseña sola (bloque 12, 2026-12-12). */}
+        <Input
           ref={passwordRef}
           id="password"
           name="password"
+          type="password"
           autoComplete="current-password"
           placeholder="tu contraseña"
           aria-invalid={fields.password || mismatch ? true : undefined}

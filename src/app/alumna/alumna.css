@@ -35,50 +35,140 @@
     --bottom-h: var(--a-bottom);
   }
 }
+/*
+ * Celular (menos de 600): la barra flota (`e-bar-*` de la 4c): 68 de alto a --dock-b de abajo. Hasta abajo, lo último de
+ * la página termina 24 arriba de ella (12 + 68 + 24 = 104 del dibujo): las columnas ya dejan 32 abajo (`pb-8`), así
+ * que aquí van 68 + 24 − 32 = 60 más --dock-b.
+ */
+@media (width < 600px) {
+  :root:has([data-alumna-dock]) {
+    --a-bottom: calc(60px + var(--dock-b));
+  }
+}
+
+/* El aviso de «Listo» (4c, `ge-av-entra` de mas-3e-e.css): entra bajando 8 px y, al irse solo (a los 6 s), sube 16. */
+@keyframes a-aviso-entra {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
 
 /*
- * El ancho del menú de computadora, con los mismos cortes que `AlumnaShell` (shell.tsx): 76 px de 1024 a 1199 px y
- * 232 px desde 1200. Sin armazón (o en celular), 0. Lo usa el aviso de «Listo» para centrarse sobre el panel
- * (`--l-lado-w` en mas-2f.css).
+ * Mientras está el aviso de «Listo» se apaga lo que quedaría debajo (4c, `e-av-*`), en 150 ms, y regresa al irse: «LÜMA»
+ * en celular y tableta (`cel`); la etiqueta de arriba del título de Mis clases en computadora (`pc`). Las migas, solo
+ * donde el aviso las alcanza: Mis datos en computadora, con el aviso largo (`migas`, lo pide la página).
+ * Lo apagado que se toca (los botones de vista, las caritas, las migas de Mis datos) también sale del teclado y del toque
+ * (`visibility: hidden`): con su transición cambia al terminar de apagarse y regresa en cuanto empieza a volver, así que lo
+ * que se ve no cambia.
  */
-:root:has([data-alumna]) {
-  --a-menu: 0px;
+[data-apaga-con-aviso] {
+  transition:
+    opacity 0.15s ease,
+    visibility 0.15s;
 }
-@media (width >= 64rem) {
-  :root:has([data-alumna-shell]) {
-    --a-menu: 76px;
+@media (width < 64rem) {
+  :root:has([data-aviso]:not([data-saliendo])) [data-apaga-con-aviso~='cel'] {
+    opacity: 0;
   }
 }
-@media (width >= 1200px) {
-  :root:has([data-alumna-shell]) {
-    --a-menu: 232px;
+@media (width >= 64rem) {
+  :root:has([data-aviso]:not([data-saliendo])) [data-apaga-con-aviso~='pc'] {
+    opacity: 0;
+  }
+}
+/*
+ * Lo mismo con el aviso del lugar liberado que flota (D-63; 4c, 5 y 7, `.gg-cel-on .hor-t` y `.gg-tapa .pc-tit>.tit` de
+ * mas-3e-g.css): en celular y tableta tapa el renglón del título y se apagan el título con su etiqueta (`flota-cel` y
+ * `flota`) y los botones de vista (`flota-cel`); la campana no. En computadora, solo si no cabe junto a la etiqueta de la
+ * semana (`data-tapa`: con la letra al 150 %, a 1024 y 1280, en dos renglones), solo ella (`flota`): «Horario», en el
+ * renglón de abajo, se queda a la vista (sexta página, grupo 7, `.gi-150-av .pc-tit>.tit>.et` de mas-3e-i.css). Si pisa
+ * las caritas (con la letra al 150 %, a 1440: `data-pisa-caritas`, lo mide el renglón), se apagan y regresan al irse
+ * (`.gi-150-capaga .pc-cj`).
+ */
+@media (width < 64rem) {
+  :root:has([data-aviso-oferta]:not([data-saliendo])) :is([data-apaga-con-aviso~='flota'], [data-apaga-con-aviso~='flota-cel']) {
+    opacity: 0;
+  }
+}
+@media (width >= 64rem) {
+  :root:has([data-aviso-oferta][data-tapa]:not([data-saliendo])) [data-apaga-con-aviso~='flota'] {
+    opacity: 0;
+  }
+  [data-titulo-horario][data-pisa-caritas]:has([data-aviso-oferta]:not([data-saliendo])) [data-caritas] {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+[data-caritas] {
+  transition:
+    opacity 0.15s ease,
+    visibility 0.15s;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-apaga-con-aviso],
+  [data-caritas] {
+    transition: none;
+  }
+}
+@keyframes a-aviso-sale {
+  to {
+    opacity: 0;
+    transform: translateY(-16px);
   }
 }
 
-/* El aviso de «Listo» (`.d2-av` de mas-2d.css): abajo sube 16 px (`d2-sube`); arriba baja 16 px (`d2-baja`). */
-@keyframes a-aviso-sube {
+/* El aviso del lugar liberado al llegar al horario (D-63): entra bajando 12 px y se va subiendo 8. */
+@keyframes a-oferta-entra {
   from {
     opacity: 0;
-    transform: translateY(16px);
+    transform: translateY(-12px);
   }
 }
-@keyframes a-aviso-baja {
+@keyframes a-oferta-sale {
+  to {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
+/*
+ * Al irse solo, el aviso del lugar liberado se encoge hacia el punto de «Mis clases» (4c, `ge-pto-va` de mas-3e-e.css):
+ * 250 ms, del centro del aviso al punto (`--a-dx`, `--a-dy`, los mide la página), a 5 % de su tamaño; se apaga en el último
+ * 30 %. El punto nace en 150 ms cuando el aviso llega (`ge-pto-pt`, 200 ms después).
+ */
+@keyframes a-oferta-al-punto {
+  70% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translate(var(--a-dx, 0px), var(--a-dy, 0px)) scale(0.05);
+  }
+}
+@keyframes a-punto-nace {
   from {
     opacity: 0;
-    transform: translateY(-16px);
+    transform: scale(0.2);
   }
 }
-/* Al irse solo (a los 6 s): el de arriba vuelve a subir y el de abajo a bajar, 16 px, mientras se desvanece. */
-@keyframes a-aviso-sube-sale {
-  to {
+
+/*
+ * Con una clase abierta y el menú angosto (1024 a 1199), el aviso del lugar liberado es más angosto que las fotos de las
+ * coaches: se apagan mientras está, para que no asome ninguna (4c, `e-lib-clase-1024`).
+ */
+@media (64rem <= width < 75rem) {
+  :root:has([data-aviso-oferta][data-en-clase]:not([data-saliendo])) [data-caritas] {
     opacity: 0;
-    transform: translateY(-16px);
+    visibility: hidden;
   }
 }
-@keyframes a-aviso-baja-sale {
-  to {
+
+/* «Ya tomaste este lugar.» en la ventana del lugar liberado (`gc-aparece` de C1, D-60): aparece subiendo 4 px. */
+@keyframes a-ya-aparece {
+  from {
     opacity: 0;
-    transform: translateY(16px);
+    transform: translateY(4px);
   }
 }
 
@@ -216,67 +306,76 @@
   transform: scaleX(1);
   transform-origin: bottom left;
 }
-/* En celular no hay cursor: toda liga suelta lleva su línea siempre (`sub-entra` de linea.css:80). Los `.btn.quieto` del
-   dibujo hechos con la liga («No, me quedo», «Ahora no»…) llevan `a-quieto` y se quedan sin ella. */
-@media (max-width: 1023.98px) {
-  .a-lnk:not(.a-quieto) > span::after {
-    transform: scaleX(1);
+/* En celular y tableta, ninguna liga lleva línea, tampoco al tocarla ni al enfocarla (D-61). */
+@media (width < 64rem) {
+  .a-lnk > span::after {
+    display: none;
   }
 }
 
-/* El sello de «Reserva confirmada»: la palomita cae girando (`bol-sello` de linea.css). */
-@keyframes a-sello {
-  0% {
-    opacity: 0;
-    transform: scale(2.1) rotate(-14deg);
-  }
-  70% {
-    opacity: 1;
-    transform: scale(0.92) rotate(0);
-  }
+/* Reserva hecha (D-23, punto 6): el boleto se inclina con el dedo o el cursor y la luz lo sigue (`[data-tilt]` y `.brillo`
+   de mas-comp2.css). `--tx` y `--ty` van de -1 a 1 (inclina.ts). Al entrar se mece una vez (`fx-mece`) y la luz pasa
+   (`fx-luz`); en celular de 0.75 a 2.05 s, en computadora (`.a-inclina-pc`) de 0.7 a 2.2 s, y al terminar se corta el
+   talón. En táctil la página se sigue desplazando de arriba abajo. */
+.a-inclina {
+  --mece: 1.3s;
+  --mece-t: 0.75s;
+  --luz-t: 0.75s;
+  transform: perspective(1000px) rotateX(calc(var(--ty, 0) * -5deg)) rotateY(calc(var(--tx, 0) * 7deg));
+  transition: transform 0.25s ease-out;
+  touch-action: pan-y pinch-zoom;
+  animation: a-mece var(--mece) ease-in-out var(--mece-t);
+}
+.a-inclina-pc {
+  --mece: 1.5s;
+  --mece-t: 0.7s;
+  --luz-t: 0.8s;
+}
+@keyframes a-mece {
+  0%,
   100% {
-    opacity: 1;
-    transform: none;
+    transform: perspective(1000px) rotateX(0) rotateY(0);
+  }
+  30% {
+    transform: perspective(1000px) rotateX(4deg) rotateY(-9deg);
+  }
+  68% {
+    transform: perspective(1000px) rotateX(-3deg) rotateY(8deg);
   }
 }
-.a-sello {
-  animation: a-sello 0.55s cubic-bezier(0.2, 1.5, 0.4, 1) 0.55s both;
-}
-
-/* Un brillo que cruza el boleto (`bol-luz`). Va en un <span> vacío dentro de la pieza, que lleva `relative`. */
-.a-luz {
+/* La luz: va en un <span> vacío dentro de la pieza de arriba, que lleva `relative` y `overflow-hidden`. */
+.a-brillo {
   position: absolute;
   inset: 0;
+  z-index: 2;
   border-radius: inherit;
-  overflow: hidden;
   pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  background: radial-gradient(circle at calc(50% + var(--tx, 0) * 50%) calc(50% + var(--ty, 0) * 50%), rgb(255 238 208 / 0.6), rgb(255 238 208 / 0) 58%);
+  animation: a-luz-pasa var(--mece) ease-in-out var(--luz-t);
 }
-.a-luz::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: -70%;
-  width: 55%;
-  background: linear-gradient(100deg, transparent, rgb(227 219 201 / 0.85), transparent);
-  transform: skewX(-12deg);
-  animation: a-luz 1.1s ease 0.9s both;
+.a-inclina[data-vivo] .a-brillo {
+  opacity: 1;
 }
-@keyframes a-luz {
-  from {
-    left: -70%;
+@keyframes a-luz-pasa {
+  0%,
+  100% {
+    opacity: 0;
   }
-  to {
-    left: 125%;
+  30%,
+  68% {
+    opacity: 1;
   }
 }
 
-/* El talón suelto de Reserva hecha en computadora: se corta y queda ladeado, con su orilla picada (`.bt-b`, `bol-suelta`). */
+/* El talón suelto de Reserva hecha en computadora: se corta y queda ladeado, con su orilla picada (`.bt-b`, `bol-suelta`).
+   Se corta al terminar de mecerse (`.fx3-ir`, desde 2.2 s). */
 .a-talon {
   transform: rotate(3.5deg) translate(10px, 6px);
   transform-origin: 0 100%;
   mask: radial-gradient(circle 5px at 0 50%, #0000 97%, #000) 0 0 / 100% 18px;
-  animation: a-suelta 1s cubic-bezier(0.3, 0.7, 0.2, 1) 0.7s both;
+  animation: a-suelta 0.9s cubic-bezier(0.3, 0.7, 0.2, 1) 2.2s both;
 }
 @keyframes a-suelta {
   0% {
@@ -287,6 +386,29 @@
   }
   100% {
     transform: rotate(3.5deg) translate(10px, 6px);
+  }
+}
+
+/* El boleto de Reserva hecha en celular y tableta, en dos piezas con la orilla picada (`.b3-a` y `.b3-b`): el talón se corta
+   al terminar de mecerse y queda ladeado (`b3-corta` de `.fx3-inclinarompe`, desde 2.05 s). */
+.a-rasga-a {
+  mask: radial-gradient(circle 5px at 50% 100%, #0000 96%, #000) 50% 0 / 18px 100%;
+}
+.a-rasga-b {
+  transform: rotate(2deg) translate(0, 7px);
+  transform-origin: 0 0;
+  mask: radial-gradient(circle 5px at 50% 0, #0000 96%, #000) 50% 0 / 18px 100%;
+  animation: a-corta 0.9s cubic-bezier(0.3, 0.7, 0.2, 1) 2.05s both;
+}
+@keyframes a-corta {
+  0% {
+    transform: none;
+  }
+  55% {
+    transform: rotate(4.5deg) translate(2px, 16px);
+  }
+  100% {
+    transform: rotate(2deg) translate(0, 7px);
   }
 }
 
@@ -380,7 +502,8 @@
   stroke: var(--bg);
   opacity: 0.6;
 }
-.a-ref:is([data-estado='tomado'], [data-estado='recien']) svg {
+/* Solo la cama se apaga (`.ref.tom .cama>svg`): la persona de encima va en gris al 45 % y sin apagar (`.ref.tom .cama>i`). */
+.a-ref:is([data-estado='tomado'], [data-estado='recien']) [data-cama] {
   opacity: 0.35;
 }
 .a-ref:is([data-estado='tomado'], [data-estado='recien']) [data-ca] {
@@ -408,14 +531,22 @@
   .a-lnk > span::after {
     transition: none;
   }
-  .a-sello,
-  .a-luz::before,
   .a-talon,
+  .a-rasga-b,
   .a-llena,
   .a-llena > svg {
     animation: none;
   }
   .a-papel {
+    display: none;
+  }
+  /* Quieto y ya cortado, sin la luz. */
+  .a-inclina {
+    transform: none;
+    transition: none;
+    animation: none;
+  }
+  .a-brillo {
     display: none;
   }
   .a-crece > *,
@@ -553,6 +684,13 @@
 @keyframes a-d2-crece {
   from {
     transform: scaleY(0);
+  }
+}
+/* El copo de un paquete en pausa o en revisión, en el boleto con varios (B2): sube 6 px al entrar. */
+@keyframes a-copo-entra {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
   }
 }
 @keyframes a-aparece {

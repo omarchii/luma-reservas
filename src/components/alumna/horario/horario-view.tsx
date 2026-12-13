@@ -2,7 +2,7 @@
 
 import { Calendar, ChevronLeft, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { saveScheduleViewAction } from '@/app/alumna/_acciones/horario';
 import { CampanaPc } from '@/components/alumna/avisos/campana';
 import { aButton } from '@/components/alumna/button';
@@ -36,7 +36,158 @@ type Props = {
   listaDeEspera?: boolean;
   /** Cambiar de clase (tarea 14 del 2d): tocar una clase lleva a `${claseHref}<id de la clase>` en lugar de Elegir lugar. */
   claseHref?: string;
+  /**
+   * El aviso del lugar liberado que flota (`OfertaFlota`, D-63). Va en el grupo de la derecha del renglón del título: en
+   * computadora es parte del renglón y se va con él al bajar la página (4c, 5 y 6); en celular y tableta va fijo a la
+   * pantalla. Solo con cuenta (con cuenta siempre hay vista elegida).
+   */
+  aviso?: ReactNode;
 };
+
+/**
+ * El renglón del título (4c, 5 y 7). En computadora el título no se encoge; a la derecha van las caritas y, en su propia
+ * caja, la vista y la campana, contra la que se coloca el aviso que flota (`OfertaFlota`). Es contenedor
+ * (`@container`): el aviso mide su tope con el ancho de la columna (`cqw`). `data-apaga-con-aviso` (alumna.css): mientras
+ * está el aviso se apaga, en celular y tableta, el título con su etiqueta (`flota-cel` en el título, `flota` en la etiqueta)
+ * y los botones de vista (`flota-cel`), que además no responden al toque; en computadora, solo la etiqueta de la semana
+ * (`flota`) y solo si el aviso no cabe junto a ella: «Horario» se queda a la vista (4c, sexta página, grupo 7). Si el aviso
+ * pisa las caritas (con la letra al 150 %, a 1440), se apagan (`data-pisa-caritas`, alumna.css).
+ */
+const RENGLON = '@container flex items-end justify-between gap-3 lg:gap-4';
+const TITULO = 'flex min-w-0 flex-col gap-2 lg:flex-none';
+const GRUPO = 'relative flex shrink-0 items-center gap-3 lg:justify-end';
+/** La vista, la campana y el aviso que flota: el aviso se centra en esta caja y se pone a 16 de la campana. */
+const BOTONES = 'relative flex shrink-0 items-center gap-3';
+/**
+ * Si no cabe todo en un renglón (con la letra al 150 %, a 1024 y 1280; 4c, quinta página, grupo 2, corregido por el
+ * usuario el 2026-12-11): dos renglones. Arriba la etiqueta («30 NOV – 7 DIC»), la vista y la campana; abajo «Horario» a la
+ * izquierda y las caritas a la derecha, del mismo tamaño y con el mismo encimado. El título es `subgrid`: sus dos piezas
+ * caen cada una en su renglón y él sigue siendo una sola caja (la que mide el aviso que flota para saber si la tapa).
+ */
+const RENGLON_DOS = 'lg:grid lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center lg:gap-y-2';
+const TITULO_DOS = 'lg:row-span-2 lg:grid lg:grid-rows-subgrid lg:justify-self-start';
+const GRUPO_DOS = 'lg:contents';
+const CARITAS_DOS = 'lg:col-start-2 lg:row-start-2 lg:justify-self-end';
+const BOTONES_DOS = 'lg:col-start-2 lg:row-start-1 lg:justify-self-end';
+/**
+ * Los botones de vista no responden al toque mientras está el aviso del lugar liberado (celular y tableta, 2026-12-12), ni
+ * al teclado (`invisible`: ya están en 0; cambia al terminar de apagarse, alumna.css).
+ */
+const VISTA_QUIETA = 'max-lg:[:root:has([data-aviso-oferta]:not([data-saliendo]))_&]:pointer-events-none max-lg:[:root:has([data-aviso-oferta]:not([data-saliendo]))_&]:invisible';
+
+/**
+ * ¿El aviso que flota pisa las caritas? Se mide dónde quedó cada uno (no el ancho de la ventana): con la letra al 150 %, a
+ * 1440, el aviso va en el mismo renglón que ellas y las tapa (4c, sexta página, grupo 7, `i-150-1440`); en dos renglones
+ * van debajo de él y no. Se vuelve a medir cuando el aviso llega o se va y cuando algo cambia de tamaño.
+ */
+function usePisaCaritas(renglon: RefObject<HTMLDivElement | null>, caritas: RefObject<HTMLDivElement | null>): boolean {
+  const [pisa, setPisa] = useState(false);
+  useLayoutEffect(() => {
+    const [r, c] = [renglon.current, caritas.current];
+    if (!r || !c) return;
+    const mira = new ResizeObserver(() => medir());
+    let aviso: Element | null = null;
+    function medir() {
+      const a = r!.querySelector('[data-aviso-oferta]');
+      if (a !== aviso) {
+        if (aviso) mira.unobserve(aviso);
+        if (a) mira.observe(a);
+        aviso = a;
+      }
+      const q = c!.getBoundingClientRect();
+      const b = a?.getBoundingClientRect();
+      setPisa(!!b && q.width > 0 && b.left < q.right && b.right > q.left && b.top < q.bottom && b.bottom > q.top);
+    }
+    medir();
+    mira.observe(r);
+    mira.observe(c);
+    const cambia = new MutationObserver(medir);
+    cambia.observe(r, { childList: true, subtree: true });
+    return () => {
+      mira.disconnect();
+      cambia.disconnect();
+    };
+  }, [renglon, caritas]);
+  return pisa;
+}
+
+/** El ancho de lo que se ve de un texto (sin lo escondido): lo que pide aunque su caja mida otra cosa. */
+function anchoDeTexto(e: Element): number {
+  const r = document.createRange();
+  r.selectNodeContents(e);
+  return r.getBoundingClientRect().width;
+}
+
+/**
+ * ¿Va en dos renglones? Se mide lo que pide cada pieza (no el ancho de la ventana): el título, las caritas, la vista con la
+ * campana y los huecos de entre ellas, contra lo que mide el renglón. Las medidas no cambian con la forma, así que no
+ * brinca de una a otra. Sin caritas (celular, tableta), nunca.
+ */
+function useDosRenglones(refs: Record<'renglon' | 'titulo' | 'grupo' | 'caritas' | 'botones', RefObject<HTMLDivElement | null>>): boolean {
+  const [dos, setDos] = useState(false);
+  useLayoutEffect(() => {
+    const [renglon, titulo, grupo, caritas, botones] = [refs.renglon.current, refs.titulo.current, refs.grupo.current, refs.caritas.current, refs.botones.current];
+    if (!renglon || !titulo || !grupo || !caritas || !botones) return;
+    const medir = () => {
+      const c = caritas.getBoundingClientRect().width;
+      if (c === 0) return setDos(false);
+      const t = Math.max(...[...titulo.children].map(anchoDeTexto));
+      // Del título a las caritas, el hueco del renglón; de las caritas a la vista, el del grupo.
+      const [huecoRenglon, huecoGrupo] = [renglon, grupo].map((e) => parseFloat(getComputedStyle(e).columnGap) || 0);
+      setDos(t + huecoRenglon + c + huecoGrupo + botones.getBoundingClientRect().width > renglon.clientWidth + 0.5);
+    };
+    medir();
+    const mira = new ResizeObserver(medir);
+    for (const e of [renglon, caritas, botones, ...titulo.children]) mira.observe(e);
+    return () => mira.disconnect();
+  }, [refs.renglon, refs.titulo, refs.grupo, refs.caritas, refs.botones]);
+  return dos;
+}
+
+type TituloProps = {
+  t: { eyebrow: string; title: string; rango: string };
+  level: 1 | 2;
+  H: 'h1' | 'h2';
+  coaches: Horario['coaches'];
+  v: ScheduleView;
+  onCambiar: (v: ScheduleView) => void;
+  cuenta: boolean;
+  aviso?: ReactNode;
+};
+
+/** El renglón del título con su etiqueta, las caritas, la vista y la campana (y el aviso que flota, si va). */
+function RenglonTitulo({ t, level, H, coaches, v, onCambiar, cuenta, aviso }: TituloProps) {
+  const renglon = useRef<HTMLDivElement>(null);
+  const titulo = useRef<HTMLDivElement>(null);
+  const grupo = useRef<HTMLDivElement>(null);
+  const caritas = useRef<HTMLDivElement>(null);
+  const botones = useRef<HTMLDivElement>(null);
+  const dos = useDosRenglones({ renglon, titulo, grupo, caritas, botones });
+  const pisa = usePisaCaritas(renglon, caritas);
+  return (
+    <div ref={renglon} data-titulo-horario data-dos-renglones={dos || undefined} data-pisa-caritas={pisa || undefined} className={cn(RENGLON, dos && RENGLON_DOS)}>
+      <div ref={titulo} data-apaga-con-aviso="flota-cel" className={cn(TITULO, dos && TITULO_DOS)}>
+        <p data-apaga-con-aviso="flota" className={cn(ET, dos && 'lg:self-end')}>
+          <span className="lg:hidden">{t.eyebrow}</span>
+          <span className="hidden lg:inline">{t.rango}</span>
+        </p>
+        <H className={cn('font-heading text-[27px] leading-[1.1] tracking-[-0.025em]', level === 2 && 'lg:text-[28px] lg:tracking-normal', dos && 'lg:self-center')}>
+          <span className="lg:hidden">{t.title}</span>
+          <span className="hidden lg:inline">Horario</span>
+        </H>
+      </div>
+      <div ref={grupo} className={cn(GRUPO, level === 2 && 'lg:gap-5', dos && GRUPO_DOS)}>
+        <CoachCaritas ref={caritas} coaches={coaches} className={cn(dos && CARITAS_DOS)} />
+        <div ref={botones} className={cn(BOTONES, level === 2 && 'lg:gap-5', dos && BOTONES_DOS)}>
+          <ViewToggle value={v} onChange={onCambiar} data-apaga-con-aviso="flota-cel" className={VISTA_QUIETA} />
+          {/* La campana al final, después de «Por día / Semana» (`ponCamp` del diseño). Sin cuenta no hay avisos. */}
+          {cuenta ? <CampanaPc /> : null}
+          {aviso}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function Flechas({ semana, pagina, total, onChange }: { semana: Semana; pagina: number; total: number; onChange: (n: number) => void }) {
   const anterior = useRef<HTMLButtonElement>(null);
@@ -78,7 +229,7 @@ function Flechas({ semana, pagina, total, onChange }: { semana: Semana; pagina: 
 }
 
 /** El horario (spec, sección 5): Día o Semana, el día elegido y el filtro de coach, todo en la dirección. */
-export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, level, listaDeEspera, claseHref }: Props) {
+export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, level, listaDeEspera, claseHref, aviso }: Props) {
   const [vistaParam, setVista] = useHorarioParam('vista');
   const [diaParam, setDia] = useHorarioParam('dia');
   const [coachParam, setCoach] = useHorarioParam('coach');
@@ -102,16 +253,21 @@ export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, 
     const mes = `${MESES[m - 1].charAt(0).toUpperCase()}${MESES[m - 1].slice(1)} ${y}`;
     return (
       <div className="flex flex-col gap-3">
-        <div className="flex items-end justify-between gap-3 lg:gap-4">
-          <div className="flex min-w-0 flex-col gap-2">
+        <div data-titulo-horario className={RENGLON}>
+          <div data-apaga-con-aviso="flota-cel" className={TITULO}>
             {/* También en computadora: sin clases no hay rango («4 – 10 DIC»), pero el renglón se queda y el título no brinca. */}
-            <p className={ET}>{mes}</p>
+            <p data-apaga-con-aviso="flota" className={ET}>
+              {mes}
+            </p>
             <H className="font-heading text-[27px] leading-[1.1] tracking-[-0.025em]">
               <span className="lg:hidden">{`Hoy, ${DIAS[weekdayOf(horario.today)]} ${d}`}</span>
               <span className="hidden lg:inline">Horario</span>
             </H>
           </div>
-          {cuenta ? <CampanaPc /> : null}
+          <div className={GRUPO}>
+            {cuenta ? <CampanaPc /> : null}
+            {aviso}
+          </div>
         </div>
         <div className="flex flex-col items-center gap-3 px-3 pt-10 pb-2 text-center">
           <span aria-hidden className="grid size-11 place-items-center rounded-full bg-(--a-card)">
@@ -143,28 +299,9 @@ export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, 
     return cuenta ? destino : `/entrar?volver=${encodeURIComponent(destino)}`;
   };
 
-  const titulo = (v: ScheduleView) => {
+  const titulo = (v: ScheduleView, conAviso = false) => {
     const t = v === 'semana' && semana ? { eyebrow: semana.eyebrow, title: semana.titulo, rango: semana.rango } : { eyebrow: day.month, title: day.title, rango: horario.range };
-    return (
-      <div className="flex items-end justify-between gap-3 lg:gap-4">
-        <div className="flex min-w-0 flex-col gap-2">
-          <p className={ET}>
-            <span className="lg:hidden">{t.eyebrow}</span>
-            <span className="hidden lg:inline">{t.rango}</span>
-          </p>
-          <H className={cn('font-heading text-[27px] leading-[1.1] tracking-[-0.025em]', level === 2 && 'lg:text-[28px] lg:tracking-normal')}>
-            <span className="lg:hidden">{t.title}</span>
-            <span className="hidden lg:inline">Horario</span>
-          </H>
-        </div>
-        <div className={cn('flex shrink-0 items-center gap-3', level === 2 && 'lg:gap-5')}>
-          <CoachCaritas coaches={horario.coaches} />
-          <ViewToggle value={v} onChange={cambiar} />
-          {/* La campana al final, después de «Por día / Semana» (`ponCamp` del diseño). Sin cuenta no hay avisos. */}
-          {cuenta ? <CampanaPc /> : null}
-        </div>
-      </div>
-    );
+    return <RenglonTitulo t={t} level={level} H={H} coaches={horario.coaches} v={v} onCambiar={cambiar} cuenta={cuenta} aviso={conAviso ? aviso : undefined} />;
   };
   // Los días en que la coach elegida no da clase se apagan en la tira.
   const apagados = new Set(coach ? horario.days.filter((d) => !d.classes.some((c) => c.coachId === coach)).map((d) => d.date) : []);
@@ -188,7 +325,7 @@ export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, 
   if (vista) {
     return (
       <div className="flex flex-col gap-4 lg:gap-6">
-        {titulo(vista)}
+        {titulo(vista, true)}
         {vista === 'dia' ? (
           <>
             {tira}

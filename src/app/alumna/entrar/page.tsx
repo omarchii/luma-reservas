@@ -26,7 +26,7 @@ export default async function EntrarPage({ searchParams }: { searchParams: Promi
 
   // Con Google el nombre llega completo en `name`: se reparte para que lo corrija.
   const start = alumna?.firstTime
-    ? { step: alumna.firstTime, account: { email: alumna.email, ...(alumna.lastName ? { name: alumna.name, lastName: alumna.lastName } : splitName(alumna.name)) } }
+    ? { step: alumna.firstTime, account: { email: alumna.email, terminosAceptados: alumna.terminosAceptados, ...(alumna.lastName ? { name: alumna.name, lastName: alumna.lastName } : splitName(alumna.name)) } }
     : null;
 
   const legales = await getLegalTexts(db);

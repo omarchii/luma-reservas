@@ -61,10 +61,10 @@ describe('los paquetes que se pueden vender, sin abrir la ficha (plan de Alumnas
   });
 
   it('la que tomó otra cuenta con su mismo celular (en otro formato): apagada y, solo con «Ver las alumnas», con el nombre de esa cuenta', async () => {
-    await conCelular(ana, 'López', '+52 998 214 5530');
+    await conCelular(ana, 'López', '+52 998 111 5530');
     await grantPackage(db, SISTEMA, { studentId: ana, typeKey: 'muestra' }, NOW);
     const bea = await makeStudent(db, 'Bea');
-    await conCelular(bea, 'Ruiz', '529982145530');
+    await conCelular(bea, 'Ruiz', '529981115530');
     const r = await paquetesParaVender(db, await makeEquipo(db, 'duena'), bea);
     expect(r.paquetes[0]).toMatchObject({ key: 'muestra', yaLaTomo: true, conOtraCuenta: 'Ana López' });
     expect(r.paquetes.slice(1).every((p) => !p.yaLaTomo && p.conOtraCuenta === null)).toBe(true);

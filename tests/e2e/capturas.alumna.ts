@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ALUMNA, correoDe, esComputadora, escribirCodigo, pedirCodigo, visit } from './alumna-helpers';
+import { ALUMNA, correoDe, esComputadora, escribirCodigo, marcarTerminos, pedirCodigo, visit } from './alumna-helpers';
 import { fotoFija } from './capturas-comun';
 
 // Capturas de cada pantalla del 2b, para compararlas con el diseño (spec, sección 9, «Fidelidad»).
@@ -44,11 +44,12 @@ test('la primera vez', async ({ page }) => {
   await expect(hoja.getByRole('heading', { name: '¿Cómo te llamas?' })).toBeVisible();
   await hoja.getByLabel('Nombre', { exact: true }).fill('Sofía');
   await hoja.getByLabel('Apellido').fill('Martínez');
-  await hoja.getByLabel('Celular', { exact: true }).fill('9982145530');
+  await hoja.getByLabel('Celular', { exact: true }).fill('9981115530');
   await hoja.getByLabel('Día').fill('14');
   await hoja.getByLabel('Mes').selectOption('03');
   await hoja.getByLabel('Año').fill('1994');
   await foto(page, '4-tus-datos');
+  await marcarTerminos(hoja);
   await hoja.getByRole('button', { name: 'Continuar' }).click();
 
   await expect(hoja.getByRole('heading', { name: 'Cuéntale a tu coach cómo llegas.' })).toBeVisible();

@@ -1,10 +1,12 @@
 import { and, desc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
 import type { Db, DbOrTx } from '@/db';
 import { auditLog, booking, classSession, notification, studentNotification, waitlistEntry } from '@/db/schema';
+import { coachShortName } from '@/lib/booking/coach-name';
 import { ABRE_DIAS_MAX, getBookingRules } from '@/lib/booking/rules';
 import { addDays, studioDate, studioInstant, studioTime } from '@/lib/booking/time';
 import { errorSummary } from '@/lib/alumna/safe-log';
 import { UserFacingError } from '@/lib/errors';
+import { faltaLista } from '@/lib/panel/lugares';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { listPendingRequests } from '@/lib/team/requests';
 import { PUEDEN_AVISAR, type Equipo } from '../acceso';
@@ -18,11 +20,16 @@ export type Tarjeta =
   | { tipo: 'pasa_lista'; classId: string; localDate: string; time: string; startsAt: Date; vienen: number }
   | { tipo: 'no_se_entero'; avisoId: string; que: TipoAvisoClase; startsAt: Date; alumna: { id: string; name: string; lastName: string }; clase: { id: string; localDate: string; time: string } }
   | { tipo: 'su_clase'; classId: string; localDate: string; startsAt: Date; message: string; notificationIds: string[] }
-  | { tipo: 'pausa'; id: string; createdAt: Date; alumna: { name: string; lastName: string }; desde: string; hasta: string; reason: string }
-  /** `changes`: las frases de `requestChanges` («la presentación», «la certificación», «la foto»), como en Equipo. */
+  /** `reason`: solo si es de viaje. Los demás no salen en el Inicio ni viajan al navegador, y ninguno se distingue: así no se deduce cuál es de salud. */
+  | { tipo: 'pausa'; id: string; createdAt: Date; alumna: { name: string; lastName: string }; desde: string; hasta: string; reason: 'viaje' | null }
+  /** `nombre`: el de todos los días (`coachShortName`). `changes`: las frases de `requestChanges` («la presentación», «la certificación», «la foto»), como en Equipo. */
   | { tipo: 'perfil'; id: string; createdAt: Date; nombre: string; teamMemberId: string; changes: string[] }
-  /** No sale del servidor: la arma la vista de «Te esperan» con `usePublish().view.count` (tarea 11) y la pega al final. */
-  | { tipo: 'publicar'; cuantos: number; createdAt: null };
+  /**
+   * No sale del servidor: la arma la vista de «Te esperan» con `usePublish().view` (tarea 11; `deLaPublicacion`) y la pega
+   * al final, solo con cambios pendientes (`cuantos` > 0). `fallo`: la última publicación terminó mal (`view.lastFailed`;
+   * elección 1 del bloque 9); sin cambios pendientes la falla no sale (decisión del usuario en el J3).
+   */
+  | { tipo: 'publicar'; cuantos: number; fallo?: true; createdAt: null };
 
 const DE_CLASE = ['pasa_lista', 'no_se_entero', 'su_clase'] as const;
 const conClase = (t: Tarjeta): t is Extract<Tarjeta, { startsAt: Date }> => (DE_CLASE as readonly string[]).includes(t.tipo);
@@ -57,7 +64,7 @@ async function pasaLista(db: DbOrTx, e: Equipo, now: Date): Promise<Tarjeta[]> {
   if (!e.permissions.has('lista.pasar')) return [];
   const clases = await clasesDeHoy(db, e, now);
   return clases
-    .filter((c) => c.status === 'programada' && c.acceso.esSuya && c.acceso.pasarLista && c.lugares.some((l) => l.reserva && l.reserva.attendance === null))
+    .filter((c) => c.status === 'programada' && c.acceso.esSuya && c.acceso.pasarLista && faltaLista(c))
     .map((c) => ({ tipo: 'pasa_lista' as const, classId: c.id, localDate: c.localDate, time: c.time, startsAt: c.startsAt, vienen: c.ocupados }));
 }
 
@@ -215,10 +222,13 @@ export type Fuentes = {
 };
 export const FUENTES: Fuentes = {
   pausas: async (db, e, now) =>
-    (await listarPausas(db, e, now)).map((p) => ({ tipo: 'pausa' as const, id: p.id, createdAt: p.createdAt, alumna: { name: p.student.name, lastName: p.student.lastName }, desde: p.from, hasta: p.to, reason: p.reason })),
+    (await listarPausas(db, e, now)).map((p) => ({
+      tipo: 'pausa' as const, id: p.id, createdAt: p.createdAt, alumna: { name: p.student.name, lastName: p.student.lastName },
+      desde: p.from, hasta: p.to, reason: p.reason === 'viaje' ? 'viaje' : null,
+    })),
   // `Equipo` ya trae lo que pide el `Actor` de los permisos (id, nombre y permisos).
   perfiles: async (db, e) =>
-    (await listPendingRequests(db, e)).map((r) => ({ tipo: 'perfil' as const, id: r.id, createdAt: r.createdAt, nombre: r.name, teamMemberId: r.teamMemberId, changes: r.changes })),
+    (await listPendingRequests(db, e)).map((r) => ({ tipo: 'perfil' as const, id: r.id, createdAt: r.createdAt, nombre: coachShortName(r.name), teamMemberId: r.teamMemberId, changes: r.changes })),
 };
 
 /**

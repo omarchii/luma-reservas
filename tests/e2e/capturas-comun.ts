@@ -4,6 +4,27 @@ import type { Locator, Page } from '@playwright/test';
 // (capturas*.alumna.ts) se toman igual, sin reloj y sin animaciones, para que dos corridas salgan iguales punto por punto.
 // `pnpm red panel|alumna` las corre en el contenedor de test:e2e:hora a una hora fija y las compara con la base.
 
+/**
+ * La rueda de «…ando» (`Spinner`: «Tomando tu lugar…», «Anotándote…», «Saliendo de la lista…») quieta en las fotos, sin
+ * cambiar la app: en la página de la prueba no gira nunca (`animation: none`) y sale siempre en su primer cuadro, el mismo
+ * que dejaba `detenerInfinitas`. Detenerla justo antes de la foto no bastaba: mientras gira tiene su propia capa (y dentro
+ * de una hoja, con el botón ocupado a .82, se pinta aparte), y en 5 fotos de la lista de espera la cuenta de la máquina y
+ * la de la CI no cuadraban (de 2 a 209 puntos, Red de la tanda 3 de la 4c). Así nunca tiene capa. Va en una hoja de estilo
+ * adoptada (no en el DOM: React no la ve al hidratar) desde que abre cada página. La pone `visit` con CAPTURAS=1.
+ */
+export const RUEDA_QUIETA = '.animate-spin{animation:none!important}';
+const conRuedaQuieta = new WeakSet<Page>();
+
+export async function ruedaQuieta(page: Page) {
+  if (conRuedaQuieta.has(page)) return;
+  conRuedaQuieta.add(page);
+  await page.addInitScript((css) => {
+    const hoja = new CSSStyleSheet();
+    hoja.replaceSync(css);
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, hoja];
+  }, RUEDA_QUIETA);
+}
+
 /** Espera a que carguen las fotos y a que la página deje de moverse. */
 export async function quieta(page: Page) {
   await page.evaluate(async () => {
@@ -24,6 +45,21 @@ export async function quieta(page: Page) {
 }
 
 /**
+ * Las fotos diferidas (loading=lazy) de más abajo de la ventana, ya cargadas: en una foto entera salían a veces sí y a veces
+ * no. Solo la llaman las del Inicio del panel (las caras de las coaches en las clases de hoy); `quieta` no las espera.
+ */
+export async function cargarDiferidas(page: Page) {
+  await page.evaluate(async () => {
+    await Promise.all(
+      [...document.images].map((img) => {
+        img.loading = 'eager';
+        return img.decode().catch(() => undefined);
+      }),
+    );
+  });
+}
+
+/**
  * Lo que cambia con el tiempo que tarda la corrida, y no con el código, escrito igual en todas las corridas (solo en la
  * página capturada; la app no se toca). La red corre a una hora fija (RED_HORA) y el reloj sigue corriendo desde ahí, así
  * que las horas de las clases, las fechas y el día de la semana ya salen iguales y se quedan como son (antes se
@@ -31,7 +67,7 @@ export async function quieta(page: Page) {
  * - las cuentas regresivas y su aro (`role="timer"`, la lista de espera): avanzan con cada segundo de la corrida;
  *   también la del aviso «Se liberó tu lugar», que va como texto suelto («Te quedan 3 min para tomarlo»), y los
  *   segundos de «Reenviar en 0:25» (quedan en «00»);
- * - «Hace 5 min» / «hace 2 h» (avisos, «Lo último que pasó»), con su mayúscula;
+ * - «Hace 5 min» / «hace 2 h» (avisos, «Lo último»), con su mayúscula; «Sigue en 12 min» (las clases de hoy del Inicio);
  * - la hora de algo que pasó durante la corrida: «Hoy, 3:12 p. m.», «ayer, 03:12», «hoy a la 1:12 p. m.»,
  *   «Lun 7 dic, 11:02» (Mis movimientos);
  * - el saludo según la hora, por si la corrida cruza el mediodía o la tarde.
@@ -41,10 +77,10 @@ export async function quieta(page: Page) {
 export async function sinReloj(page: Page, { vigilar = false } = {}) {
   await page.evaluate((vigilar) => {
     // La hora de algo que pasó en la corrida va después de «Hoy, », «ayer, », «hoy a las » o de un día corto («Lun 7 dic, »).
-    // La hora se escribe con la misma forma que traía: «12:00» o «12:00 p. m.».
-    const HORA = String.raw`\d{1,2}:\d{2}(\s?[ap]\.\s?m\.)?`;
+    // La hora se escribe con la misma forma que traía: «12:00», «12:00 p. m.» o «12:00 PM» («Entró por última vez», Personas).
+    const HORA = String.raw`\d{1,2}:\d{2}(\s?(?:[ap]\.\s?m\.|[AP]M\b))?`;
     type Cambio = [RegExp, string | ((...m: string[]) => string)];
-    const hora = (sufijo?: string) => (sufijo ? '12:00 p. m.' : '12:00');
+    const hora = (sufijo?: string) => (!sufijo ? '12:00' : /M$/.test(sufijo) ? '12:00 PM' : '12:00 p. m.');
     const cambios: Cambio[] = [
       [new RegExp(String.raw`\b([Hh]oy|[Aa]yer), ${HORA}`, 'g'), (_t, dia, s) => `${dia}, ${hora(s)}`],
       [new RegExp(String.raw`\b([Hh]oy|[Aa]yer) a las? ${HORA}`, 'g'), (_t, dia, s) => `${dia} a las ${hora(s)}`],
@@ -53,10 +89,14 @@ export async function sinReloj(page: Page, { vigilar = false } = {}) {
       // «Reenviar en 0:26» (el código de Entrar y el del correo nuevo): la app lo escribe en un solo texto (code-step.tsx y
       // hoja-correo.tsx); partido en «0:» y «26», no se podría fijar aquí.
       [/\b(Reenviar en 0):\d{2}\b/g, '$1:00'],
+      [/\bSigue en \d+ min\b/g, 'Sigue en 8 min'],
       [/\bBuen(?:os días|as tardes|as noches)\b/g, 'Buenos días'],
     ];
-    // «Lo último que pasó» (Inicio del panel): cada suceso lleva solo su hora, la del arranque de la corrida.
-    const enActividad: Cambio[] = [[new RegExp(HORA, 'g'), (_t, s) => hora(s)]];
+    // «Lo último» (Inicio del panel): solo cuándo pasó («ahora», «8:02 PM»). La hora de la clase, en la frase, no cambia.
+    const enUltimo: Cambio[] = [
+      [/^ahora$/, 'hace 1 min'],
+      [/^\d{1,2}:\d{2} [AP]M$/, '12:00 PM'],
+    ];
     // Dentro de la cuenta regresiva: «26:41», «3 h 56 min», «27 min», «45 s».
     const enReloj: Cambio[] = [
       [/\b\d+:\d{2}\b/g, '30:00'],
@@ -76,8 +116,8 @@ export async function sinReloj(page: Page, { vigilar = false } = {}) {
         const padre = n.parentElement;
         const propios = padre?.closest('[role="timer"]')
           ? enReloj
-          : padre?.closest('section[aria-labelledby="actividad-t"]')
-            ? [...enActividad, ...fueraDelReloj]
+          : padre?.closest('section[aria-labelledby="ini-ultimo"] time')
+            ? enUltimo
             : fueraDelReloj;
         const despues = [...propios, ...cambios].reduce(
           (t, [re, por]) => (typeof por === 'string' ? t.replace(re, por) : t.replace(re, por)),
@@ -96,6 +136,20 @@ export async function sinReloj(page: Page, { vigilar = false } = {}) {
       for (const b of document.querySelectorAll('[role="timer"] b')) {
         if (/^\d+$/.test(b.textContent ?? '') && b.textContent !== '30') b.textContent = '30';
       }
+      // La barra de horarios de Entrar (app/entrar/hoy-del-estudio.tsx): la hora, lo que falta y el avance de la clase de
+      // ahora corren con el reloj. Se escribe en su mismo nodo de texto, para que React siga con el suyo. El avance cambia
+      // junto con el minuto (un cambio de texto): con eso el vigilante ya lo vuelve a fijar, sin vigilar cada `style`.
+      const texto = (sel: string, de: (t: string) => string) => {
+        for (const e of document.querySelectorAll(sel)) {
+          const n = e.firstChild;
+          if (n && n.nodeType === Node.TEXT_NODE && n.nodeValue !== de(n.nodeValue ?? '')) n.nodeValue = de(n.nodeValue ?? '');
+        }
+      };
+      texto('[data-reloj-h]', () => '11');
+      texto('[data-reloj-m]', () => '00');
+      texto('[data-reloj-frase]', (t) => t.replace(/\b\d+ h(?: \d+ min)?|\b\d+ min/g, '30 min'));
+      for (const e of document.querySelectorAll<HTMLElement>('[data-avance="ancho"]')) if (e.style.width !== '50%') e.style.width = '50%';
+      for (const e of document.querySelectorAll<HTMLElement>('[data-avance="marca"]')) if (!e.style.translate.startsWith('50%')) e.style.translate = '50% 0';
     };
     fijar();
     const w = window as typeof window & { __relojFijo?: MutationObserver };
@@ -113,19 +167,6 @@ export async function soltarReloj(page: Page) {
     const w = window as typeof window & { __relojFijo?: MutationObserver };
     w.__relojFijo?.disconnect();
     delete w.__relojFijo;
-  });
-}
-
-/**
- * «Lo último que pasó» (Inicio): los sucesos del arranque comparten la hora y salen en cualquier orden. Ya sin reloj,
- * se ordenan por su texto (solo en la captura): la lista sigue en la red, con sus letras y sus líneas.
- */
-export async function ultimoEnOrden(page: Page) {
-  await page.evaluate(() => {
-    for (const ul of document.querySelectorAll('section[aria-labelledby="actividad-t"] ul')) {
-      const filas = [...ul.children].sort((a, b) => (a.textContent ?? '').localeCompare(b.textContent ?? ''));
-      ul.append(...filas);
-    }
   });
 }
 
@@ -303,7 +344,6 @@ async function fotoFijaAlAncho(page: Page, path: string, opciones: { fullPage?: 
   await quieta(page);
   await sinReloj(page, { vigilar: true });
   try {
-    await ultimoEnOrden(page);
     await asentada(page);
     const soltar = opciones.fullPage ? await sinPerderLoRecorrido(page) : null;
     try {
@@ -324,7 +364,6 @@ export async function fotoFijaDe(pedazo: Locator, path: string) {
   await quieta(page);
   await sinReloj(page, { vigilar: true });
   try {
-    await ultimoEnOrden(page);
     await asentada(page);
     await pedazo.screenshot({ path, animations: 'disabled', caret: 'hide' });
   } finally {

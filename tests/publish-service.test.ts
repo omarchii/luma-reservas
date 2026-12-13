@@ -57,7 +57,7 @@ describe('publicar', () => {
 
   it('cuenta los cambios y dice quién y cuándo', async () => {
     const duena = await makeMember(db, { name: 'Valeria' });
-    await cambiarTelefono(duena, '+52 998 407 8310');
+    await cambiarTelefono(duena, '+52 998 111 8310');
     const v = await getPublishView(db, duena, storage);
     expect(v.count).toBe(1);
     expect(v.changes[0]).toMatchObject({ summary: 'Cambió el teléfono del estudio', who: 'Valeria', canRevert: true });
@@ -67,13 +67,13 @@ describe('publicar', () => {
   it('quien no publica solo ve el número', async () => {
     const duena = await makeMember(db);
     const otra = await makeMember(db, { permissions: ['estudio.ver', 'estudio.editar'] });
-    await cambiarTelefono(duena, '+52 998 407 8310');
+    await cambiarTelefono(duena, '+52 998 111 8310');
     expect(await getPublishView(db, otra, storage)).toMatchObject({ canPublish: false, count: 1, changes: [] });
   });
 
   it('cuenta los cambios por pantalla, también para quien no publica', async () => {
     const duena = await makeMember(db);
-    await cambiarTelefono(duena, '+52 998 407 8310');
+    await cambiarTelefono(duena, '+52 998 111 8310');
     const [gaby] = await db.select().from(teamMember).where(eq(teamMember.name, 'Gaby'));
     await db.update(teamMember).set({ bio: 'Bio nueva.' }).where(eq(teamMember.id, gaby.id));
     const coach = await makeMember(db, { role: 'coach' });
@@ -92,13 +92,13 @@ describe('publicar', () => {
   it('publica una copia congelada y la da por buena cuando GitHub termina', async () => {
     const duena = await makeMember(db);
     const f = fake();
-    await cambiarTelefono(duena, '+52 998 407 8310');
+    await cambiarTelefono(duena, '+52 998 111 8310');
     const { numero } = await startPublication(db, duena, f.publisher);
     expect(numero).toBe(2);
     expect(f.publisher.dispatch).toHaveBeenCalledWith(2);
     // Lo que se guarde mientras tanto no entra en esta publicación.
-    await cambiarTelefono(duena, '+52 998 407 8399');
-    expect(((await row(2)).snapshot as SiteSnapshot).estudio.contacto.telefono).toBe('+52 998 407 8310');
+    await cambiarTelefono(duena, '+52 998 111 8399');
+    expect(((await row(2)).snapshot as SiteSnapshot).estudio.contacto.telefono).toBe('+52 998 111 8310');
     expect((await getPublishView(db, duena, storage)).running).toMatchObject({ numero: 2 });
 
     f.finish({ state: 'done', ok: true, runId: 'r1', detail: 'ok' });
@@ -106,13 +106,13 @@ describe('publicar', () => {
     expect(await row(2)).toMatchObject({ status: 'lista', runId: 'r1' });
     const v = await getPublishView(db, duena, storage);
     expect(v).toMatchObject({ running: null, lastDone: { numero: 2 }, count: 1 });
-    expect(v.changes[0].after).toEqual({ type: 'text', text: '+52 998 407 8399' });
+    expect(v.changes[0].after).toEqual({ type: 'text', text: '+52 998 111 8399' });
   });
 
   it('si la corrida falla, los cambios siguen sin publicar', async () => {
     const duena = await makeMember(db);
     const f = fake();
-    await cambiarTelefono(duena, '+52 998 407 8310');
+    await cambiarTelefono(duena, '+52 998 111 8310');
     await startPublication(db, duena, f.publisher);
     f.finish({ state: 'done', ok: false, detail: 'falló el build' });
     await refreshPublication(db, f.publisher);
@@ -124,7 +124,7 @@ describe('publicar', () => {
     const duena = await makeMember(db);
     const f = fake();
     f.failDispatch();
-    await cambiarTelefono(duena, '+52 998 407 8310');
+    await cambiarTelefono(duena, '+52 998 111 8310');
     await expect(startPublication(db, duena, f.publisher)).rejects.toThrow(PUBLISH_FAILED);
     expect(await row(2)).toMatchObject({ status: 'fallo', errorDetail: '[aviso] sin red' });
     expect(await getPublishView(db, duena, storage)).toMatchObject({ running: null, lastFailed: { numero: 2 }, lastFailedReason: 'aviso' });
@@ -133,7 +133,7 @@ describe('publicar', () => {
   it('sin encontrar la corrida, falla a los 30 minutos del aviso (a los 15 todavía no)', async () => {
     const duena = await makeMember(db);
     const f = fake();
-    await cambiarTelefono(duena, '+52 998 407 8310');
+    await cambiarTelefono(duena, '+52 998 111 8310');
     await startPublication(db, duena, f.publisher);
     f.finish({ state: 'not_found' });
     const started = (await row(2)).startedAt;
@@ -146,7 +146,7 @@ describe('publicar', () => {
   it('no le pregunta a GitHub más de una vez cada pocos segundos', async () => {
     const duena = await makeMember(db);
     const f = fake();
-    await cambiarTelefono(duena, '+52 998 407 8310');
+    await cambiarTelefono(duena, '+52 998 111 8310');
     await startPublication(db, duena, f.publisher);
     const t = new Date();
     await refreshPublication(db, f.publisher, t);
@@ -159,7 +159,7 @@ describe('publicar', () => {
   it('una sola a la vez, también si se piden dos al mismo tiempo', async () => {
     const duena = await makeMember(db);
     const f = fake();
-    await cambiarTelefono(duena, '+52 998 407 8310');
+    await cambiarTelefono(duena, '+52 998 111 8310');
     const results = await Promise.allSettled([startPublication(db, duena, f.publisher), startPublication(db, duena, f.publisher)]);
     expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
     await expect(startPublication(db, duena, f.publisher)).rejects.toThrow(ALREADY_PUBLISHING);
@@ -170,7 +170,7 @@ describe('publicar', () => {
     const coach = await makeMember(db, { role: 'coach' });
     const f = fake();
     await expect(startPublication(db, duena, f.publisher)).rejects.toThrow(NOTHING_TO_PUBLISH);
-    await cambiarTelefono(duena, '+52 998 407 8310');
+    await cambiarTelefono(duena, '+52 998 111 8310');
     await expect(startPublication(db, coach, f.publisher)).rejects.toThrow('No tienes permiso');
     const img = await sharp({ create: { width: 1600, height: 1600, channels: 3, background: '#eee' } }).jpeg().toBuffer();
     const p = await storePhoto(db, storage, img, 'galeria_cuadrada', 'center', null);
@@ -202,7 +202,7 @@ describe('publicar: casos de carrera y fallas', () => {
   it('dos consultas al mismo tiempo le preguntan a GitHub una sola vez', async () => {
     const duena = await makeMember(db);
     const f = fake();
-    await cambiarTelefono(duena, '+52 998 407 8310');
+    await cambiarTelefono(duena, '+52 998 111 8310');
     await startPublication(db, duena, f.publisher);
     const t = new Date();
     await Promise.all([refreshPublication(db, f.publisher, t), refreshPublication(db, f.publisher, t)]);
@@ -212,7 +212,7 @@ describe('publicar: casos de carrera y fallas', () => {
   it('dos terminaciones de la misma publicación dejan una sola entrada en la bitácora', async () => {
     const duena = await makeMember(db);
     const f = fake();
-    await cambiarTelefono(duena, '+52 998 407 8310');
+    await cambiarTelefono(duena, '+52 998 111 8310');
     await startPublication(db, duena, f.publisher);
     await Promise.all([finishPublication(db, 2, true, 'ok'), finishPublication(db, 2, true, 'ok')]);
     const entries = await db.select().from(auditLog).where(eq(auditLog.action, 'web.publicada'));
@@ -223,7 +223,7 @@ describe('publicar: casos de carrera y fallas', () => {
   it('si no se puede preguntar a GitHub, sigue publicando dentro del plazo y falla fuera de él', async () => {
     const duena = await makeMember(db);
     const f = fake();
-    await cambiarTelefono(duena, '+52 998 407 8310');
+    await cambiarTelefono(duena, '+52 998 111 8310');
     await startPublication(db, duena, f.publisher);
     vi.mocked(f.publisher.check).mockRejectedValue(new Error('sin red'));
     const started = (await row(2)).startedAt;
@@ -236,7 +236,7 @@ describe('publicar: casos de carrera y fallas', () => {
   it('guarda el número de corrida aunque todavía no termine', async () => {
     const duena = await makeMember(db);
     const f = fake();
-    await cambiarTelefono(duena, '+52 998 407 8310');
+    await cambiarTelefono(duena, '+52 998 111 8310');
     await startPublication(db, duena, f.publisher);
     f.finish({ state: 'running', runId: 'r9' });
     await refreshPublication(db, f.publisher);
@@ -246,7 +246,7 @@ describe('publicar: casos de carrera y fallas', () => {
   it('la vista nunca muestra el detalle del error', async () => {
     const duena = await makeMember(db);
     const f = fake();
-    await cambiarTelefono(duena, '+52 998 407 8310');
+    await cambiarTelefono(duena, '+52 998 111 8310');
     await startPublication(db, duena, f.publisher);
     f.finish({ state: 'done', ok: false, detail: 'detalle-secreto-del-build' });
     await refreshPublication(db, f.publisher);
@@ -257,7 +257,7 @@ describe('publicar: casos de carrera y fallas', () => {
   it('una corrida trabada que lleva 16 minutos trabajando no impide publicar', async () => {
     const duena = await makeMember(db);
     const f = fake();
-    await cambiarTelefono(duena, '+52 998 407 8310');
+    await cambiarTelefono(duena, '+52 998 111 8310');
     const now = new Date();
     const hace16 = new Date(now.getTime() - 16 * 60_000);
     await db.insert(publication).values({ status: 'publicando', snapshot: {}, requestedBy: duena.id, startedAt: hace16, runStartedAt: hace16 });
@@ -271,7 +271,7 @@ describe('publicar: casos de carrera y fallas', () => {
     const duena = await makeMember(db);
     const f = fake();
     f.failDispatch();
-    await cambiarTelefono(duena, '+52 998 407 8310');
+    await cambiarTelefono(duena, '+52 998 111 8310');
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
     const realUpdate = db.update.bind(db);
     const upd = vi.spyOn(db, 'update').mockImplementation(((t: typeof publication) => {
@@ -289,7 +289,7 @@ describe('publicar: número de corrida, aviso incierto y plazos', () => {
   it('guarda el número de corrida si GitHub lo devuelve', async () => {
     const duena = await makeMember(db);
     const f = fake({ dispatchRunId: '777' });
-    await cambiarTelefono(duena, '+52 998 407 8310');
+    await cambiarTelefono(duena, '+52 998 111 8310');
     const { numero } = await startPublication(db, duena, f.publisher);
     expect(await row(numero)).toMatchObject({ status: 'publicando', runId: '777' });
   });
@@ -297,7 +297,7 @@ describe('publicar: número de corrida, aviso incierto y plazos', () => {
   it('un aviso incierto deja la publicación en curso', async () => {
     const duena = await makeMember(db);
     const f = fake({ dispatchError: new DispatchUncertainError('x') });
-    await cambiarTelefono(duena, '+52 998 407 8310');
+    await cambiarTelefono(duena, '+52 998 111 8310');
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { numero } = await startPublication(db, duena, f.publisher);
     warn.mockRestore();
@@ -308,7 +308,7 @@ describe('publicar: número de corrida, aviso incierto y plazos', () => {
   it('los 15 minutos cuentan desde que la corrida empieza, no desde la fila', async () => {
     const duena = await makeMember(db);
     const f = fake();
-    await cambiarTelefono(duena, '+52 998 407 8310');
+    await cambiarTelefono(duena, '+52 998 111 8310');
     const { numero } = await startPublication(db, duena, f.publisher);
     const t0 = (await row(numero)).startedAt.getTime();
     // 20 minutos en la fila: sigue en curso.
@@ -331,7 +331,7 @@ describe('publicar: número de corrida, aviso incierto y plazos', () => {
   it('si empieza pronto, los 15 minutos de trabajo bastan para fallar antes de los 30', async () => {
     const duena = await makeMember(db);
     const f = fake();
-    await cambiarTelefono(duena, '+52 998 407 8310');
+    await cambiarTelefono(duena, '+52 998 111 8310');
     const { numero } = await startPublication(db, duena, f.publisher);
     const t0 = (await row(numero)).startedAt.getTime();
     f.next({ state: 'running', runId: '1', startedRunningAt: new Date(t0 + 60_000) });
@@ -344,7 +344,7 @@ describe('publicar: número de corrida, aviso incierto y plazos', () => {
   it('a los 30 minutos del aviso falla aunque siga en la fila', async () => {
     const duena = await makeMember(db);
     const f = fake();
-    await cambiarTelefono(duena, '+52 998 407 8310');
+    await cambiarTelefono(duena, '+52 998 111 8310');
     const { numero } = await startPublication(db, duena, f.publisher);
     const t0 = (await row(numero)).startedAt.getTime();
     f.next({ state: 'running', runId: '1' });
@@ -357,7 +357,7 @@ describe('publicar: número de corrida, aviso incierto y plazos', () => {
   it('sin hora dada, usa el reloj de Postgres', async () => {
     const duena = await makeMember(db);
     const f = fake();
-    await cambiarTelefono(duena, '+52 998 407 8310');
+    await cambiarTelefono(duena, '+52 998 111 8310');
     const { numero } = await startPublication(db, duena, f.publisher);
     const antes = Date.now();
     await refreshPublication(db, f.publisher);
@@ -403,7 +403,7 @@ describe('publicar: quién, cuándo y qué entra', () => {
 
   it('una entrada sin campos (de antes de 1D) vale para cualquier campo de esa cosa', async () => {
     const duena = await makeMember(db, { name: 'Ximena' });
-    await cambiarTelefono(duena, '+52 998 407 8310');
+    await cambiarTelefono(duena, '+52 998 111 8310');
     await db.update(auditLog).set({ fields: null }).where(eq(auditLog.action, 'estudio.guardar'));
     expect((await getPublishView(db, duena, storage)).changes[0].who).toBe('Ximena');
   });
@@ -506,7 +506,7 @@ describe('publicar: lo que hace Soporte ya está aprobado', () => {
   it('si solo cambió Soporte, el estudio ve todo publicado y Soporte sí lo ve', async () => {
     const gerente = await makeMember(db, { name: 'Ximena' });
     const soporte = await makeMember(db, { name: 'Soporte', support: true });
-    await cambiarTelefono(soporte, '+52 998 407 8310');
+    await cambiarTelefono(soporte, '+52 998 111 8310');
     const v = await getPublishView(db, gerente, storage);
     expect(v).toMatchObject({ count: 0, changes: [], countByArea: { estudio: 0, equipo: 0, galeria: 0 } });
     const coach = await makeMember(db, { role: 'coach' });
@@ -522,8 +522,8 @@ describe('publicar: lo que hace Soporte ya está aprobado', () => {
   it('si después la gerente cambia lo mismo, sale con su nombre', async () => {
     const gerente = await makeMember(db, { name: 'Ximena' });
     const soporte = await makeMember(db, { name: 'Soporte', support: true });
-    await cambiarTelefono(soporte, '+52 998 407 8310');
-    await cambiarTelefono(gerente, '+52 998 407 8311');
+    await cambiarTelefono(soporte, '+52 998 111 8310');
+    await cambiarTelefono(gerente, '+52 998 111 8311');
     const v = await getPublishView(db, gerente, storage);
     expect(v.count).toBe(1);
     expect(v.changes[0]).toMatchObject({ summary: 'Cambió el teléfono del estudio', who: 'Ximena' });
@@ -532,9 +532,9 @@ describe('publicar: lo que hace Soporte ya está aprobado', () => {
   it('si la gerente cambia y después Soporte toca lo mismo, se oculta para la gerente', async () => {
     const gerente = await makeMember(db, { name: 'Ximena' });
     const soporte = await makeMember(db, { name: 'Soporte', support: true });
-    await cambiarTelefono(gerente, '+52 998 407 8310');
+    await cambiarTelefono(gerente, '+52 998 111 8310');
     expect((await getPublishView(db, gerente, storage)).count).toBe(1);
-    await cambiarTelefono(soporte, '+52 998 407 8311');
+    await cambiarTelefono(soporte, '+52 998 111 8311');
     expect(await getPublishView(db, gerente, storage)).toMatchObject({ count: 0, changes: [] });
     expect((await getPublishView(db, soporte, storage)).count).toBe(1);
   });
@@ -542,7 +542,7 @@ describe('publicar: lo que hace Soporte ya está aprobado', () => {
   it('con un cambio de Soporte y otro de la gerente, la gerente ve solo el suyo', async () => {
     const gerente = await makeMember(db, { name: 'Ximena' });
     const soporte = await makeMember(db, { name: 'Soporte', support: true });
-    await cambiarTelefono(soporte, '+52 998 407 8310');
+    await cambiarTelefono(soporte, '+52 998 111 8310');
     await fotoEnGaleria(gerente);
     const v = await getPublishView(db, gerente, storage);
     expect(v.count).toBe(v.changes.length);

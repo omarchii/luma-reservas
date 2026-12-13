@@ -198,6 +198,8 @@ describe('publicSiteFor: Términos y Privacidad', () => {
     const site = (await publicSiteFor(db, storage, 'http://x', 1, NOW))!;
     expect(site.textos).toEqual({ terminos: DEFAULT_LEGAL_TEXTS.terminos, privacidad: DEFAULT_LEGAL_TEXTS.privacidad });
     expect(Object.keys(site.textos.terminos).sort()).toEqual(['actualizado', 'intro', 'secciones']);
+    // Términos va sin párrafo de entrada (D-62): el campo sigue, vacío.
+    expect(site.textos.terminos.intro).toBe('');
     expect(JSON.stringify(site)).not.toContain(DEFAULT_LEGAL_TEXTS.permisoSalud.texto);
   });
 

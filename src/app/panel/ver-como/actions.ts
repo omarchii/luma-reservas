@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation';
 import { db } from '@/db';
 import { toActionError, type ActionResult } from '@/lib/action-result';
 import { VER_COMO, logAudit } from '@/lib/audit';
-import { getPanelSession, requirePanelSession, viewAsSecret } from '@/lib/session';
+import { aEntrarSinSesion, getPanelSession, requirePanelSession, viewAsSecret } from '@/lib/session';
 import { VIEW_AS_COOKIE, VIEW_AS_COOKIE_SECONDS, assertWritable, resolveViewAs, signViewAs } from '@/lib/view-as';
 
 /** Empieza "Ver como". Solo quien maneja cuentas, con otra persona activa. Al salir bien, el cliente lleva a Inicio. */
@@ -36,7 +36,7 @@ export async function startViewAsAction(userId: string): Promise<ActionResult<vo
 export async function stopViewAsAction() {
   const s = await getPanelSession();
   (await cookies()).delete(VIEW_AS_COOKIE);
-  if (!s) redirect('/entrar');
+  if (!s) return aEntrarSinSesion();
   if (!s.viewed) {
     // Terminó solo (venció, la persona se desactivó o se quitó el permiso): se anota sin depender de ella.
     if (s.viewAsEnded) {

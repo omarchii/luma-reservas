@@ -79,7 +79,7 @@ export function BorrarSalud({ open, onClose, onBorrada, focoAlBorrar }: Props) {
         <AButton variant="outline" block onClick={borrar} loading={borrando} failed={!!falla} aria-describedby={falla ? 'borrar-falla' : undefined}>
           {borrando ? 'Borrando…' : 'Sí, borrar'}
         </AButton>
-        {falla === 'red' ? <ASinInternet id="borrar-falla" /> : falla ? <AButtonError id="borrar-falla">{SALUD_TEXTOS.noBorro}</AButtonError> : null}
+        {falla === 'red' ? <ASinInternet id="borrar-falla" al="centro" /> : falla ? <AButtonError id="borrar-falla" al="centro">{SALUD_TEXTOS.noBorro}</AButtonError> : null}
       </ASheetFooter>
     </ASheet>
   );

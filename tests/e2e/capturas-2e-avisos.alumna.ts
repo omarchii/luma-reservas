@@ -148,7 +148,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       await foto(page, 'pagina-nuevos');
       await fotoAbajo(page, 'pagina-nuevos-abajo');
       if (ancho === 'compu') {
-        // La campana del título conserva su punto mientras la página dice «2 nuevos», y su panel enseña lo mismo.
+        // La campana del título conserva su punto mientras la página enseña «Nuevos», y su panel enseña lo mismo.
         await page.getByRole('button', { name: /^Tus avisos/ }).click();
         await expect(page.getByRole('dialog', { name: 'Tus avisos' }).getByRole('region', { name: 'Nuevos' })).toBeVisible();
         await foto(page, 'pagina-nuevos-campana-abierta');
@@ -270,7 +270,7 @@ for (const [proyecto, ancho] of ANCHOS) {
         await expect(page.getByRole('switch', { name: 'Correo' })).toBeVisible();
         return page;
       };
-      const nombreApp = compu ? 'En esta computadora' : 'En la app';
+      const nombreApp = compu ? 'En el navegador' : 'En la app';
       const toma = async (page: Page, nombre: string) => {
         await quieta(page);
         await fotoFija(page, `fidelidad/alumna/${compu ? 'computadora' : 'celular'}/2e-avisos-elegir-${PREFIJO}${nombre}.png`, { fullPage: !compu });

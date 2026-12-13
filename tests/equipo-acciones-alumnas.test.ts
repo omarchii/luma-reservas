@@ -50,7 +50,7 @@ const entra = async (real: { id: string }, viewed?: { id: string }) => {
 describe('acciones de Alumnas', () => {
   it('alta: el doble envío devuelve la misma; el correo repetido llega con su campo y su código; la ficha se busca por correo', async () => {
     await entra(await makeMember(db, { role: 'recepcion' }));
-    const datos = { name: 'Lucía', lastName: 'Gómez', phone: '9982145530', email: 'lucia@correo.mx' };
+    const datos = { name: 'Lucía', lastName: 'Gómez', phone: '9981115530', email: 'lucia@correo.mx' };
     const altaId = crypto.randomUUID();
     const r = await A.darDeAltaAction({ altaId, datos });
     expect(r.ok).toBe(true);
@@ -105,8 +105,12 @@ describe('acciones de Alumnas', () => {
     expect(await A.devolverClaseAction({ studentId: ana, bookingId: 'x', motivo: 'se_enfermo' })).toEqual(BAD);
     expect(await A.devolverClaseAction({ studentId: ana, bookingId: crypto.randomUUID(), motivo: 'porque' } as never)).toEqual(BAD);
     expect(await A.devolverClaseAction({ studentId: ana, bookingId: crypto.randomUUID(), motivo: 'se_enfermo', dias: 10 })).toEqual(BAD);
-    expect(await A.ajustarPaqueteAction({ studentId: ana, packageId: crypto.randomUUID(), quedan: 201, motivo: 'otro' })).toEqual(BAD);
-    expect(await A.ajustarPaqueteAction({ studentId: ana, packageId: crypto.randomUUID(), vence: '2026-02-30', motivo: 'otro' })).toEqual(BAD);
+    const vio = { quedan: 3, vence: '2026-12-30' };
+    expect(await A.ajustarPaqueteAction({ studentId: ana, packageId: crypto.randomUUID(), quedan: 201, motivo: 'otro', vio })).toEqual(BAD);
+    expect(await A.ajustarPaqueteAction({ studentId: ana, packageId: crypto.randomUUID(), vence: '2026-02-30', motivo: 'otro', vio })).toEqual(BAD);
+    // Sin lo que vio al abrir (caso 16 del dinero), no llega al servicio.
+    expect(await A.ajustarPaqueteAction({ studentId: ana, packageId: crypto.randomUUID(), quedan: 2, motivo: 'otro' } as never)).toEqual(BAD);
+    expect(await A.ajustarPaqueteAction({ studentId: ana, packageId: crypto.randomUUID(), quedan: 2, motivo: 'otro', vio: { quedan: -1, vence: '2026-12-30' } })).toEqual(BAD);
     expect(await A.deshacerCambioAction({ studentId: ana, adjustmentId: 'x' })).toEqual(BAD);
     expect(await A.guardarNotaAlumnaAction({ studentId: ana, text: 'a\u0000b' })).toEqual(BAD);
     expect(await A.corregirDatosAction({ studentId: 'no es id', name: 'Ana' })).toEqual(BAD);
@@ -136,7 +140,7 @@ describe('acciones de Alumnas', () => {
     expect(await A.venderPaqueteAction({ studentId: ana, ventaId: 'x', typeKey: '12', pago: efectivo(210000) })).toEqual(BAD);
     // El carácter nulo en el paquete no llega a la base (saldría «Algo salió mal»), ni al vender ni en el alta ni en la llegada.
     expect(await A.venderPaqueteAction({ studentId: ana, ventaId: crypto.randomUUID(), typeKey: '1\u00002', pago: efectivo(210000) })).toEqual(BAD);
-    const datos = { name: 'Lucía', lastName: 'Gómez', phone: '9982145530', email: 'lucia@correo.mx' };
+    const datos = { name: 'Lucía', lastName: 'Gómez', phone: '9981115530', email: 'lucia@correo.mx' };
     expect(
       await A.darDeAltaAction({ altaId: crypto.randomUUID(), datos, paquete: { ventaId: crypto.randomUUID(), typeKey: '\u0000', pago: efectivo(210000) } }),
     ).toEqual(BAD);
@@ -170,6 +174,12 @@ describe('acciones de Alumnas', () => {
     const r = await A.venderPaqueteAction(venta);
     expect(r).toMatchObject({ ok: true, data: { totalCents: 210000, pagos: [{ method: 'efectivo', amountCents: 210000 }] } });
     expect(await A.venderPaqueteAction(venta)).toEqual(r); // doble clic: la misma venta
+    // Caso 15 del dinero: la respuesta se perdió y cambió la forma de pago; la pantalla sabe con qué forma quedó (`actual`).
+    expect(await A.venderPaqueteAction({ ...venta, pago: { cortesia: false, precioVisto: 210000, pagos: [{ method: 'tarjeta', amountCents: 210000 }] } })).toEqual({
+      ok: false,
+      message: 'No pudimos guardar esta venta. Vuelve a abrir «Vender paquete».',
+      actual: { cortesia: false, totalCents: 210000, pagos: [{ method: 'efectivo', amountCents: 210000 }] },
+    });
     const mixto = {
       cortesia: false,
       precioVisto: 60000,

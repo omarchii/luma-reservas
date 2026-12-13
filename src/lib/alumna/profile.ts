@@ -5,10 +5,17 @@ import { student } from '@/db/schema';
 import { studioDate } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
 import { DEFAULT_LEGAL_TEXTS, getLegalTexts, type LegalTexts } from '@/lib/legal/texts';
-import { normalizePhone } from '@/lib/phone';
+import { normalizePhone, splitPhone } from '@/lib/phone';
 import { parseInput } from '@/lib/validation';
 
 const text = (empty: string) => z.string({ error: 'Revisa los datos.' }).trim().min(1, empty).max(60, 'Es muy largo. Usa hasta 60 letras.');
+
+/** El celular de México al que le faltan números (el campo no deja escribir más de 10). Los demás casos no tienen texto propio. */
+export const CELULAR_CORTO = 'A tu celular le faltan números: son 10.';
+const faltanDeMexico = (v: string) => {
+  const { country, national } = splitPhone(v);
+  return country === 'MX' && national.length < 10;
+};
 
 export const profileSchema = z.object(
   {
@@ -19,9 +26,10 @@ export const profileSchema = z.object(
       .trim()
       .min(1, 'Escribe tu celular.')
       .transform((v, ctx) => {
-        const phone = /[^+\d\s().-]/.test(v) || v.length > 40 ? null : normalizePhone(v);
+        const wrong = /[^+\d\s().-]/.test(v) || v.length > 40;
+        const phone = wrong ? null : normalizePhone(v);
         if (!phone) {
-          ctx.addIssue({ code: 'custom', message: 'Revisa tu celular: le faltan o le sobran números.' });
+          ctx.addIssue({ code: 'custom', message: !wrong && faltanDeMexico(v) ? CELULAR_CORTO : 'Revisa tu celular: le faltan o le sobran números.' });
           return z.NEVER;
         }
         return phone.display;
@@ -40,6 +48,13 @@ export type ProfileInput = z.input<typeof profileSchema>;
  */
 const versionVistaSchema = z.object({ versionVista: z.string().min(1).max(40).optional() });
 
+/**
+ * La casilla «Acepto los Términos y el Aviso de privacidad.» (D-62). Solo un `true` de verdad es aceptar: ni falta, ni
+ * «true» de texto, ni 1.
+ */
+const aceptaTerminosSchema = z.object({ aceptaTerminos: z.literal(true) });
+
+export const MARCA_TERMINOS = 'Marca la casilla para crear tu cuenta.';
 export const TEXTOS_CAMBIARON = 'Cambiamos los Términos o el Aviso de privacidad mientras llenabas tus datos. Vuelve a abrir la página para verlos.';
 
 /**
@@ -67,8 +82,8 @@ function assertBirthDate(iso: string, now: Date): void {
 }
 
 /**
- * Guarda los datos de «¿Cómo te llamas?». La primera vez anota también que aceptó Términos y Privacidad
- * (cuándo y qué versión: la que enseñó la pantalla, `versionVista`) y desde cuándo es alumna.
+ * Guarda los datos de «¿Cómo te llamas?». La primera vez pide la casilla de Términos y Privacidad (`aceptaTerminos`): sin
+ * ella no guarda nada. Anota cuándo aceptó, qué versión (la que enseñó la pantalla, `versionVista`) y desde cuándo es alumna.
  */
 export async function saveProfile(db: DbOrTx, studentId: string, raw: unknown, now: Date): Promise<void> {
   const input = parseInput(profileSchema, raw);
@@ -80,6 +95,7 @@ export async function saveProfile(db: DbOrTx, studentId: string, raw: unknown, n
   assertBirthDate(input.birthDate, now);
   const [current] = await db.select({ termsAcceptedAt: student.termsAcceptedAt, memberSince: student.memberSince }).from(student).where(eq(student.id, studentId));
   if (!current) throw new UserFacingError('No encontramos tu cuenta. Entra de nuevo.');
+  if (!current.termsAcceptedAt && !aceptaTerminosSchema.safeParse(raw).success) throw new UserFacingError(MARCA_TERMINOS, 'aceptaTerminos');
   // Los términos se aceptan una vez, con la versión que enseñó la pantalla (o la vigente si no la manda). Cambiar un dato
   // después no la mueve.
   const terms = current.termsAcceptedAt ? {} : { termsAcceptedAt: now, termsVersion: versionAceptada(await getLegalTexts(db), versionVista) };

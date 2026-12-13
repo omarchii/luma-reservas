@@ -18,12 +18,13 @@ const LADOS = {
       { nombre: 'capturas-tres-puntos.alumna.ts', minutos: 1.2 },
       { nombre: 'capturas-paginas.alumna.ts', minutos: 0.9 },
       { nombre: 'capturas.alumna.ts', minutos: 0.8 },
+      { nombre: 'capturas-4c.alumna.ts', minutos: 4.5 }, // las de 768, 360, 1024 y 1440 (2026-12-11)
     ],
     // El reparto de la CI. Minutos medidos en la CI (computadora / teléfono): 2d 5,8 / 6,2; 2e 3,0 / 2,0;
     // 2e-avisos 1,6 / 1,5; 2f 1,4 / 1,5; 2c 1,1 / 1,3; tres-puntos 1,0 / 0,1; páginas 0,4 / 0,4; capturas 0,4 / 0,4.
     // El 2d es lo que más tarda (12 min junto) y no se parte por archivo: se parte por ancho (6,2 y 5,8). Lo demás va
     // entero (los dos anchos juntos, que comparten lo que compila el servidor) en máquinas que no pasen de ~5,6 min,
-    // para que la más larga sea la del 2d: 5 máquinas (más una «resto» si aparece un archivo que no está aquí).
+    // para que la más larga sea la del 2d: 6 máquinas con la de la 4c (más una «resto» si aparece un archivo que no está aquí).
     //   2d teléfono 6,2 · 2d computadora 5,8 · 2e 5,0 · 2e-avisos + 2c 5,5 · 2f + tres-puntos + páginas + capturas 5,6
     // Ninguna prueba de computadora depende de lo que deje la de teléfono (cada ancho usa sus propias alumnas, o las
     // comparten sin dejar rastro), así que partir por ancho no cambia lo que pasa; sí cambian las fotos de lo que antes
@@ -34,12 +35,18 @@ const LADOS = {
       { archivos: ['capturas-2e.alumna.ts'] },
       { archivos: ['capturas-2c.alumna.ts', 'capturas-2e-avisos.alumna.ts'] },
       { archivos: ['capturas-2f.alumna.ts', 'capturas-paginas.alumna.ts', 'capturas-tres-puntos.alumna.ts', 'capturas.alumna.ts'] },
+      { archivos: ['capturas-4c.alumna.ts'] },
     ],
   },
   panel: {
-    grupos: 1, // un solo archivo: no se parte
+    grupos: 1, // un solo archivo con los datos de siempre: no se parte
     proyectos: ['preparar', 'computadora', 'telefono'],
-    piezas: [{ nombre: 'capturas-panel.spec.ts', minutos: 1.3 }],
+    piezas: [
+      { nombre: 'capturas-panel.spec.ts', minutos: 1.3 },
+      // El Inicio con sus datos (scripts/e2e-inicio.ts), en su propio contenedor: sembrarlos en el de arriba movería
+      // «Ver como», los avisos, el buscador y las cuentas.
+      { nombre: 'capturas-panel-inicio.spec.ts', minutos: 1, env: { CAPTURAS_INICIO: '1' } },
+    ],
   },
 };
 
@@ -60,13 +67,19 @@ function repartir(piezas, n) {
 
 /**
  * Los grupos de un lado, `{ archivos, ancho }` (ancho '' es los dos). Con `ci` y si el lado tiene `gruposCI`, los de la
- * CI; si no, el reparto por minutos en `n` grupos (los de siempre; `n` es lado.grupos por omisión).
+ * CI; si no, el reparto por minutos en `n` grupos (los de siempre; `n` es lado.grupos por omisión). Una pieza con `env`
+ * pide otros datos: va siempre sola, en su grupo, al final.
  */
 function gruposDe(lado, { ci = false, n = LADOS[lado].grupos } = {}) {
   const l = LADOS[lado];
   if (ci && l.gruposCI) return l.gruposCI.map((g) => ({ archivos: [...g.archivos].sort((a, b) => a.localeCompare(b)), ancho: g.ancho ?? '' }));
-  return repartir(l.piezas, n).map((archivos) => ({ archivos, ancho: '' }));
+  const juntos = repartir(l.piezas.filter((p) => !p.env), n);
+  const solas = l.piezas.filter((p) => p.env).map((p) => [p.nombre]);
+  return [...juntos, ...solas].map((archivos) => ({ archivos, ancho: '' }));
 }
+
+/** Lo que un grupo le pide de más al servidor (sus datos): el `env` de sus piezas. */
+const envDeGrupo = (lado, archivos) => Object.assign({}, ...LADOS[lado].piezas.filter((p) => archivos.includes(p.nombre)).map((p) => p.env ?? {}));
 
 /** Los argumentos de `playwright test` para un grupo de un lado; con `ancho`, solo la preparación y ese ancho. */
 function argumentosDeGrupo(lado, nombres, ancho = null) {
@@ -79,10 +92,12 @@ function argumentosDeGrupo(lado, nombres, ancho = null) {
   return [...proyectos.map((p) => `--project=${p}`), ...nombres.map(filtro)];
 }
 
-// Las capturas del muestrario de piezas (`capturas-piezas-*`) no son pantallas de la app. Las de Clases junto al dibujo
-// (`capturas-clases-*`, con CAPTURAS_CLASES) y las de Ajustes y Permisos (`capturas-ajustes-*`, `capturas-permisos`,
-// `capturas-puesto`, con CAPTURAS_AJUSTES) piden sus propios datos: no van en la red.
-const DE_CAPTURAS = { alumna: /^capturas.*\.alumna\.ts$/, panel: /^capturas(?!-piezas-|-clases-|-ajustes-|-permisos\.|-puesto\.).*\.spec\.ts$/ };
+// Las capturas del muestrario de piezas (`capturas-piezas-*`) no son pantallas de la app. Las del Inicio (`capturas-inicio`
+// y `capturas-inicio-*`) y las de Clases (`capturas-clases-*`, con CAPTURAS_CLASES) son para ponerlas junto al dibujo, y
+// las de Alumnas (`capturas-alumnas-*`, con CAPTURAS_ALUMNAS) y las de Ajustes y Permisos (`capturas-ajustes-*`,
+// `capturas-permisos`, `capturas-puesto`, con CAPTURAS_AJUSTES) piden sus propios datos: no van en la red. El Inicio de
+// la red es el de `capturas-panel` (sin datos) y el de `capturas-panel-inicio` (con ellos).
+const DE_CAPTURAS = { alumna: /^capturas.*\.alumna\.ts$/, panel: /^capturas(?!-piezas-|-inicio[.-]|-clases-|-alumnas-|-ajustes-|-permisos\.|-puesto\.).*\.spec\.ts$/ };
 
 /**
  * Archivos de capturas del lado que no están en la lista (van a un grupo «resto», al final, en los dos anchos). Con `ci`,
@@ -112,4 +127,4 @@ function sugerirMinutos(lado, duraciones) {
   return Object.fromEntries(Object.entries(suma).map(([k, ms]) => [k, Math.round(ms / 6000) / 10]));
 }
 
-module.exports = { LADOS, DE_CAPTURAS, repartir, gruposDe, argumentosDeGrupo, grupoResto, matrizCI, sugerirMinutos };
+module.exports = { LADOS, DE_CAPTURAS, repartir, gruposDe, envDeGrupo, argumentosDeGrupo, grupoResto, matrizCI, sugerirMinutos };

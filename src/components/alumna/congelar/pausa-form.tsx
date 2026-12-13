@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowLeftRight, Calendar, Info } from 'lucide-react';
+import { ArrowRightLeft, Calendar, Info } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, useTransition } from 'react';
 import { pedirPausaAction } from '@/app/alumna/_acciones/mis-clases';
@@ -98,7 +98,7 @@ function ResumenVista({ res }: { res: Resumen }) {
         </li>
         {res.regresan ? (
           <li className={cn('flex items-start gap-2.5', CH)}>
-            <ArrowLeftRight aria-hidden className="mt-[3px] size-4 shrink-0 text-ink" />
+            <ArrowRightLeft aria-hidden className="mt-[3px] size-4 shrink-0 text-ink" />
             <span>{res.regresan}</span>
           </li>
         ) : null}
@@ -276,7 +276,8 @@ export function PausaForm({
   );
 
   return (
-    <div className="flex flex-col gap-4 lg:max-w-[920px]">
+    // B4 (3e): desde 1440, al centro de la página, con su título (`congelar-vista.tsx`).
+    <div className="flex flex-col gap-4 lg:max-w-[920px] min-[1440px]:mx-auto min-[1440px]:w-full">
       <section aria-labelledby={motivoId} className={TARJETA}>
         <h2 id={motivoId} className={H2}>
           <Nu n={1} />

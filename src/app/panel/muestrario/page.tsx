@@ -10,8 +10,14 @@ const PIEZAS: [string, string][] = [
   ['alumna', 'La alumna desde la clase'],
   ['reservar', 'Reservar por una alumna'],
   ['entradas', 'Las entradas de Alumnas, de prueba'],
+  ['inicio', 'El Inicio: cargando'],
   ['su-puesto', '«Su puesto», en la cuenta de una persona'],
   ['sacar-reformer', '«¿Sacar de uso el reformer 4?»'],
+  // Alumnas 16: las cuatro piezas de Alumnas. «precio» (tarea 4) no lleva liga: es solo de pruebas.
+  ['paquete', 'Elegir el paquete'],
+  ['como-paga', '¿Cómo paga?'],
+  ['llego', 'Llegó sin reserva'],
+  ['vender-y-reservar', 'Vender y reservar'],
 ];
 
 /** El índice del muestrario de las piezas comunes de Hoy y Clases. Solo en pruebas. */

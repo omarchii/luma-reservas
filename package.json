@@ -30,6 +30,8 @@
     "e2e:server": "tsx scripts/e2e-prepare.ts && node scripts/e2e-next.cjs",
     "capturas:comparar": "tsx scripts/comparar-capturas.ts",
     "red": "node scripts/red.cjs",
+    "red:fotos": "node scripts/red-fotos.cjs",
+    "fotos": "node scripts/fotos.cjs",
     "fidelidad": "tsx scripts/fidelidad-vista-previa.ts"
   },
   "dependencies": {

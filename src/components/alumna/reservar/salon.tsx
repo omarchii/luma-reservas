@@ -1,6 +1,6 @@
 'use client';
 
-import { Check, Info, User } from 'lucide-react';
+import { Check, Info } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { Seat } from '@/lib/alumna/clase';
 import { cn } from '@/lib/utils';
@@ -23,9 +23,25 @@ type Props = {
    * (2c) no lo pasa y se queda igual.
    */
   mine?: string | null;
+  /**
+   * Lo que dice el suyo (`mine`) mientras elige otro. «Ya cambiaste tu clase.» (4c) pasa «Tuyo»: «El de ahora» se parte en
+   * dos renglones bajo el reformer.
+   */
+  mioTexto?: string;
+  /** Sin el rótulo «Elegiste el reformer N» (en «Ya cambiaste tu clase.» lo dice el botón, y ella no lo eligió). */
+  sinRotulo?: boolean;
   /** Para la hoja de «Tu clase»: en computadora es la ventana de 560 px, no la columna (el dibujo, `.hoja .salon`). */
   className?: string;
 };
+
+/** La persona del dibujo (`ic('persona')`, 16 px), en la «Coach» y en el reformer ocupado: la de lucide es más angosta y sube 1 px. */
+function Persona() {
+  return (
+    <svg data-persona viewBox="0 0 24 24" aria-hidden focusable="false" className="size-4" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0" />
+    </svg>
+  );
+}
 
 type Estado = 'libre' | 'tuyo' | 'nuevo' | 'ahora' | 'tomado' | 'recien';
 const TEXTO: Record<Estado, string> = { libre: 'Libre', tuyo: 'Tuyo', nuevo: 'Nuevo', ahora: 'El de ahora', tomado: ' ', recien: 'Ocupado' };
@@ -66,7 +82,7 @@ export function SalonAviso({ lineas, id, renglon = false }: { lineas: string[]; 
  * su palomita y dice «Tuyo»; uno ocupado va apagado y no se puede tocar. En «Tu clase» (`mine`, `salonD` de mas-2d.js)
  * el que tiene dice «El de ahora» mientras elige otro (`.ref.d2-mio`: letra carbón, sin negritas, y contorno punteado).
  */
-export function Salon({ seats, chosen, onChoose, disabled, recien = null, sacude = 0, aviso, mine = null, className }: Props) {
+export function Salon({ seats, chosen, onChoose, disabled, recien = null, sacude = 0, aviso, mine = null, mioTexto, sinRotulo = false, className }: Props) {
   const number = seats.find((s) => s.id === chosen && s.free)?.number;
   return (
     // `key`: cada vez que le ganan el lugar se vuelve a montar y el sacudido corre otra vez.
@@ -80,7 +96,7 @@ export function Salon({ seats, chosen, onChoose, disabled, recien = null, sacude
         <span>{seats.length} reformers</span>
       </div>
       <span className="inline-flex items-center gap-1.5 rounded-full bg-(--a-card) px-4 py-2 text-sm leading-5 font-medium shadow-[inset_0_0_0_1px_rgb(44_44_44/0.14)]">
-        <User aria-hidden className="size-4" strokeWidth={2} />
+        <Persona />
         Coach
       </span>
       <div role="group" aria-label="Elige tu reformer" className="grid w-full gap-1 [grid-template-columns:repeat(var(--n),minmax(0,1fr))]" style={{ '--n': seats.length } as React.CSSProperties}>
@@ -98,7 +114,7 @@ export function Salon({ seats, chosen, onChoose, disabled, recien = null, sacude
               disabled={ocupado || disabled}
               onClick={() => onChoose(s.id)}
               className={cn(
-                'a-ref flex min-h-11 flex-col items-center gap-1 rounded-[12px] text-sm leading-[21px] text-(--a-txt2) outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:cursor-not-allowed',
+                'a-ref flex min-h-11 flex-col items-center gap-1 rounded-[12px] text-sm leading-[21px] text-(--a-txt2) outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ink disabled:cursor-not-allowed',
                 marcado && 'font-medium text-ink',
                 estado === 'ahora' && 'text-ink',
               )}
@@ -106,18 +122,18 @@ export function Salon({ seats, chosen, onChoose, disabled, recien = null, sacude
               <span className="relative block w-full max-w-[50px] lg:max-w-[46px]">
                 <CamaSvg />
                 <span aria-hidden className={cn('absolute inset-x-0 top-[56%] grid -translate-y-1/2 place-items-center font-heading text-[18px]', marcado ? 'text-background' : ocupado ? 'text-ink/45' : 'text-ink')}>
-                  {marcado ? <Check className="size-4" strokeWidth={2} /> : ocupado ? <User className="size-4" strokeWidth={2} /> : s.number}
+                  {marcado ? <Check className="size-4" strokeWidth={2} /> : ocupado ? <Persona /> : s.number}
                 </span>
               </span>
               <span aria-hidden className={cn(estado === 'recien' && 'font-medium whitespace-nowrap text-em')}>
-                {TEXTO[estado]}
+                {estado === 'ahora' && mioTexto ? mioTexto : TEXTO[estado]}
               </span>
             </button>
           );
         })}
       </div>
       {aviso ??
-        (number ? (
+        (number && !sinRotulo ? (
           <p className="text-sm leading-[1.45] text-(--a-txt2)">
             Elegiste el <b className="font-medium text-ink">reformer {number}</b>
           </p>

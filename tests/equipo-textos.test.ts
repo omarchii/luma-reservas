@@ -238,12 +238,24 @@ describe('dos personas a la vez y lo que no se guarda', () => {
     ]);
   });
 
+  it('Términos se guarda sin introducción, y una que ya tenía se puede quitar: no se nombra entre lo que cambió', async () => {
+    const t = await terminos();
+    expect(t.intro).toBe('');
+    await guardarTexto(db, g, { documento: 'terminos', contenido: { ...contenido(t), intro: 'Hola.' }, tipo: 'fondo', marca: t.marca }, NOW);
+    const con = await terminos();
+    expect(con.intro).toBe('Hola.');
+    await guardarTexto(db, g, { documento: 'terminos', contenido: { ...contenido(con), intro: '  ' }, tipo: 'fondo', marca: con.marca }, NOW);
+    expect((await terminos()).intro).toBe('');
+    expect((await getLegalTexts(db)).fondos.map((f) => f.cambiaron)).toEqual([['Introducción'], []]);
+  });
+
   it('lo vacío, lo muy largo y lo que no es un documento no se guarda, con su mensaje', async () => {
     const t = await terminos();
     const c = contenido(t);
     const guardar = (cuerpo: unknown, documento: string = 'terminos', tipo: string = 'correccion') =>
       guardarTexto(db, g, { documento, contenido: cuerpo, tipo, marca: t.marca } as never, NOW);
-    await expect(guardar({ ...c, intro: '   ' })).rejects.toMatchObject({ message: 'Escribe la introducción.', field: 'contenido.intro' });
+    // La introducción es obligatoria solo en Privacidad: Términos puede ir sin ella (D-62).
+    await expect(guardar({ ...c, intro: '   ' }, 'privacidad')).rejects.toMatchObject({ message: 'Escribe la introducción.', field: 'contenido.intro' });
     await expect(guardar({ ...c, secciones: [] })).rejects.toThrow('Lleva al menos una sección.');
     await expect(guardar({ ...c, secciones: [{ titulo: '', bloques: c.secciones[0].bloques }] })).rejects.toThrow('Cada sección lleva su título.');
     await expect(guardar({ ...c, secciones: [{ titulo: 'Una', bloques: [] }] })).rejects.toThrow('Cada sección lleva al menos un párrafo o una lista.');

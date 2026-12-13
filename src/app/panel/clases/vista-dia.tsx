@@ -41,6 +41,7 @@ import { diaDeLaClase, textoLugares } from '@/lib/panel/reservar';
 import { cn } from '@/lib/utils';
 import { useContextoDeClases, useHojasDeClases, type ParteDelDia } from './contexto';
 import { Cuando } from './cuando';
+import { HoraClase } from './hora-clase';
 import { ErrorAlCargar, Tropiezo } from './tropiezo';
 
 export type VistaDiaProps = { dia: string; clases: ClaseEquipo[] | null; error: string | null; claseAbierta: string | null };
@@ -347,21 +348,6 @@ function PieDelDia({ estado }: { estado: EstadoDelDia }) {
 }
 
 /**
- * La hora (`d-h`, libre-d.css:7-8): serif, y «AM» en Outfit 600 de 12, apagado (en lo que va sobre arena, en carbón). Tachada, a
- * .55 (sobre arena, .6) y no al .5 del dibujo: la letra grande pide 3:1; «AM», que es chica, se queda en su gris y con su
- * propia raya (`inline-block`): la de la hora le pasaría por abajo. `leading-none` va al final: antes del tamaño, `cn` lo quita.
- */
-function Hora({ time, tachada, sobreArena, className }: { time: string; tachada?: boolean; sobreArena?: boolean; className: string }) {
-  const [hm, ap] = timeLabel(time).split(' ');
-  return (
-    <b className={cn('font-heading font-normal whitespace-nowrap', tachada && 'line-through decoration-[1.5px]', tachada && (sobreArena ? 'text-ink/60 decoration-ink/60' : 'text-ink/55 decoration-ink/55'), className, 'leading-none')}>
-      {hm}
-      <span className={cn('ml-[0.3125rem] font-sans text-[0.75rem] font-semibold tracking-[.12em]', sobreArena ? 'text-ink' : 'text-muted-ink', tachada && 'inline-block line-through decoration-1')}>{ap}</span>
-    </b>
-  );
-}
-
-/**
  * La foto de la coach (`d-ft`, libre-d.css:9-16): 48×64 con radio 12 en celular; en computadora, 32×42 en arco. `xl`, la de
  * «La que sigue» (310-313, 322-327): 96×124 y 84×108, siempre en arco. Sin foto, su inicial. Cancelada, en gris (spec 6.2).
  */
@@ -410,7 +396,7 @@ function LaQueSigue({ clase: c, esCoach, abierta }: { clase: ClaseEquipo; esCoac
     >
       <span className={cn('flex min-w-0 flex-col items-start gap-2', esCoach && 'max-lg:items-center')}>
         <Cuando texto={cuando.punto ? cuando.texto : 'La que sigue'} punto={cuando.punto} className="text-[0.875rem] font-medium" />
-        <Hora time={c.time} sobreArena className={cn('text-[2.75rem] tracking-[-.02em] lg:text-[3rem]', esCoach && 'max-lg:text-[3.375rem]')} />
+        <HoraClase time={c.time} sobreArena className={cn('text-[2.75rem] tracking-[-.02em] lg:text-[3rem]', esCoach && 'max-lg:text-[3.375rem]')} />
         <span className="text-[1rem] leading-[1.2] [overflow-wrap:anywhere]">{quien}</span>
         {/* Si no cabe en un renglón, cuántos quedan baja debajo de la figura. */}
         <span className={cn('flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[0.9375rem]', esCoach && 'max-lg:justify-center')}>
@@ -474,7 +460,7 @@ function TarjetaClase({ clase: c, estado, esCoach, abierta }: { clase: ClaseEqui
       <span className={cn('flex min-h-[5.5rem] items-center gap-3.5 py-3 pr-[1.125rem] @min-[34rem]/dia:hidden', esCoach ? 'pl-5' : 'pl-3 @max-[19rem]/dia:pl-5')}>
         {!esCoach && <FotoCoach coach={c.coach} gris={cancelada} fondo={fondo} />}
         <span className="flex min-w-0 flex-col items-start gap-[0.4375rem]">
-          <Hora time={c.time} tachada={cancelada} sobreArena={abierta} className="text-[1.75rem]" />
+          <HoraClase time={c.time} tachada={cancelada} sobreArena={abierta} className="text-[1.75rem]" />
           {quien && <span className={cn('text-[0.9375rem] leading-[1.2] [overflow-wrap:anywhere]', !abierta && 'text-muted-ink')}>{quien}</span>}
         </span>
         <span className="ml-auto flex shrink-0 flex-col items-end gap-[0.3125rem]">
@@ -491,7 +477,7 @@ function TarjetaClase({ clase: c, estado, esCoach, abierta }: { clase: ClaseEqui
       </span>
       <span className="hidden h-full min-h-[8.5rem] flex-col items-start gap-1 px-4 py-3.5 @min-[34rem]/dia:flex">
         <span className="mb-1.5 flex w-full items-center justify-between gap-2">
-          <Hora time={c.time} tachada={cancelada} sobreArena={abierta} className="text-[1.625rem]" />
+          <HoraClase time={c.time} tachada={cancelada} sobreArena={abierta} className="text-[1.625rem]" />
           {!esCoach && <FotoCoach coach={c.coach} gris={cancelada} fondo={fondo} />}
         </span>
         {quien && <b className="text-[1rem] leading-[1.3] font-medium [overflow-wrap:anywhere]">{quien}</b>}

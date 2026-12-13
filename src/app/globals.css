@@ -58,6 +58,8 @@
 }
 
 @theme inline {
+  /* Desde 600 px las hojas del panel son ventana al centro (D-64, D-66): `ventana:` y `max-ventana:`. La alumna usa `min-[600px]:`. */
+  --breakpoint-ventana: 37.5rem;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-frame: var(--frame); --color-surface: var(--surface); --color-sunk: var(--sunk); --color-tint: var(--tint);
@@ -246,6 +248,13 @@ html[data-letra="mas-grande"] { font-size: 125%; }
 .luma-skel { background: linear-gradient(100deg, var(--tint) 30%, var(--surface) 50%, var(--tint) 70%); background-size: 300% 100%; animation: luma-shimmer 1.6s linear infinite; }
 /* La entrada de la línea (b5x-entra, p5-v2.css:224): sube 8 px y aparece. Las pantallas la usan con 250 ms y --e-ui. */
 @keyframes luma-entra { from { opacity: 0; transform: translateY(8px); } }
+/* La barra de horarios de Entrar (libre-d.css:590-598; src/app/entrar/hoy-del-estudio.tsx): la tarjeta sube 14 px, las
+   barritas se llenan (c-llena, aquí con scaleX), la marca de la hora llega desde la izquierda (c-marca, con translate) y
+   los dos puntos del reloj parpadean (c-parpa). Las usa con motion-safe: con «reducir movimiento» no corren. */
+@keyframes luma-barra-sube { from { opacity: 0; transform: translateY(14px); } }
+@keyframes luma-barra-llena { from { transform: scaleX(0); } }
+@keyframes luma-barra-marca { from { translate: 0 0; opacity: 0; } 20% { opacity: 1; } }
+@keyframes luma-barra-parpa { from { opacity: 1; } to { opacity: 0.25; } }
 
 /* Mientras está el aviso «Listo» (arriba, al centro) el buscador de la barra de arriba se esconde (p5-linea.css:24).
    <Toaster> vive fuera del armazón: se mira desde body. El botón del buscador se toma por su atajo (command-palette.tsx).

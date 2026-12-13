@@ -1,17 +1,33 @@
 import { readFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Locator, type Page } from '@playwright/test';
+import type { DatosDelInicio } from '../../scripts/e2e-inicio';
+import { ruedaQuieta } from './capturas-comun';
 
 export const DUENA = 'tests/e2e/.auth/duena.json';
 export const COACH = 'tests/e2e/.auth/coach.json';
 /** Cuenta propia de cuenta.spec.ts: cambia su contraseña y cierra sus sesiones. */
 export const CUENTA = 'tests/e2e/.auth/cuenta.json';
-/** Recepción (plantilla `recepcion`) y la coach de Clases (ficha de Angelia). Las crea scripts/e2e-prepare.ts: Recepción
- * con los datos de Clases o con CAPTURAS_AJUSTES (la usan también Políticas e Ícono); la coach, solo con Clases. */
+/**
+ * Recepción (plantilla `recepcion`): la usan Clases, el Inicio, Políticas e Ícono. La crea scripts/e2e-prepare.ts cuando hay
+ * datos de Clases, del Inicio (scripts/e2e-inicio.ts) o con CAPTURAS_AJUSTES.
+ */
 export const RECEPCION = 'tests/e2e/.auth/recepcion.json';
+/** La coach de Clases (ficha de Angelia). La crea scripts/e2e-prepare.ts. */
 export const COACH_CLASES = 'tests/e2e/.auth/coach-clases.json';
 /** «Horario»: horario.editar sin alumnas.ver. Solo con CAPTURAS_AJUSTES=1 y CAPTURAS_SACAR=1 (scripts/e2e-datos-sacar.ts). */
 export const HORARIO = 'tests/e2e/.auth/horario.json';
+/** La del Inicio (scripts/e2e-inicio.ts): una coach con datos propios (COACH se queda con sus dos avisos). */
+export const COACH_INICIO = 'tests/e2e/.auth/coach-inicio.json';
+/** Con CAPTURAS solo (pnpm red) no están ni sus cuentas ni sus datos; con CAPTURAS_INICIO, sí (como en e2e-prepare.ts). */
+export const INICIO_DATOS = !process.env.CAPTURAS || !!process.env.CAPTURAS_INICIO;
+/** Lo que dejó sembrado: las clases (id, día y hora) y las alumnas. Se lee al correr, no al cargar el archivo. */
+export const datosDelInicio = (): DatosDelInicio => JSON.parse(readFileSync('tests/e2e/fixtures/inicio.json', 'utf8'));
+/**
+ * Recepción sin «Devolver una clase» ni «La nota» (lo apartado de Alumnas: el círculo perdido que no se toca y la nota que no
+ * se escribe). La crea scripts/e2e-prepare.ts con los datos de Alumnas.
+ */
+export const SOLO_MIRA = 'tests/e2e/.auth/solo-mira.json';
 /** Las crea scripts/e2e-prepare.ts. */
 export const VERTICAL = 'tests/e2e/fixtures/foto-vertical.jpg';
 export const HORIZONTAL = 'tests/e2e/fixtures/foto-horizontal.jpg';
@@ -43,8 +59,16 @@ export async function ready(page: Page) {
 
 /** Abre una pantalla del panel lista para usarse. */
 export async function visit(page: Page, path: string) {
+  // En las capturas (la red), la rueda de «…ando» no gira: sale siempre en el mismo cuadro (capturas-comun.ts).
+  if (process.env.CAPTURAS) await ruedaQuieta(page);
   await page.goto(path);
   await ready(page);
+}
+
+/** El Inicio ya con lo del día (o su error): mientras lee, el saludo también está, sobre «Cargando tu día…». */
+export async function inicioListo(page: Page) {
+  await expect(page.getByRole('heading', { level: 1, name: /^Buen(os días|as tardes|as noches), / })).toBeVisible();
+  await expect(page.getByText('Cargando tu día…')).toHaveCount(0);
 }
 
 /**
@@ -225,7 +249,7 @@ export type DatosClases = {
   sinClases: DiaE2E & { descansa: DiaE2E | null };
   /** 8:00 AM de Angelia después de lo armado, con Tania: su lista aún no abre. */
   listaCerrada: ClaseE2E;
-  alumnas: { rosa: string; nadia: string };
+  alumnas: { rosa: string; nadia: string; teresa: string; alma: string; ilda: string };
 };
 
 /** Los datos de Clases de esta base (se leen al usarse: el archivo lo escribe la preparación). */
@@ -236,3 +260,103 @@ export function datosClases(): DatosClases {
 /** La dirección de Clases, como la arma el Inicio (`hrefDelDia`, `hrefDeClase`); las pruebas no importan de `src`. */
 export const enClases = (d: { dia?: string; clase?: string; semana?: string }) =>
   d.semana ? `/panel/clases?vista=semana&semana=${d.semana}` : `/panel/clases?dia=${d.dia}${d.clase ? `&clase=${d.clase}` : ''}`;
+
+/** Lo fijo de los datos de Alumnas (plan de Alumnas, tarea 5, paso 12): las siete de la lista, con los nombres del dibujo. */
+export const ALUMNAS_E2E = {
+  /** Nadie las cambia; con `q = busqueda` la lista trae solo a ellas (correo @listaprueba.mx). */
+  lista: {
+    busqueda: 'listaprueba',
+    soloMuestra: 'Tania Aguilar', sinClases: 'Natalia Burgos', vencenPronto: 'Daniela Uc', sinVenir: 'Lorena Zapata',
+    enPausa: 'Paola Rivero', nueva: 'Paula Méndez', sinSena: 'Valeria Chan',
+  },
+} as const;
+
+type FiltroE2E = 'todas' | 'sin_clases' | 'vencen_pronto' | 'sin_venir' | 'solo_muestra' | 'en_pausa' | 'nuevas';
+export type ClaveLista = 'soloMuestra' | 'sinClases' | 'vencenPronto' | 'sinVenir' | 'enPausa' | 'nueva' | 'sinSena';
+type ClaseA = { id: string; dia: string; hora: string; etiqueta: string };
+/** `nombre`: el que busca la prueba de su tarea (regla 7 del paso 12 de la tarea 5). */
+type Alumna = { id: string; nombre: string };
+/** Las de las hojas de la 10 a la 12: `nombre` es solo el nombre («Listo. A Renata…»). */
+type DeLaHoja = { studentId: string; nombre: string };
+/** Las de la 4 (`name` y `lastName`). No es `ParaVender` de la tarea 1 (`src/lib/equipo/para-vender.ts`): otro nombre para no confundirlas. */
+type AlumnaAVender = { id: string; name: string; lastName: string };
+/** Lo que cambia con la hora a la que se prepara la base: `tests/e2e/fixtures/alumnas.json`. Quién es cada una: la tabla del paso 12. */
+export type DatosDeAlumnas = {
+  hoy: string;
+  /** La 6. `cuentas`: con `q = ALUMNAS_E2E.lista.busqueda`, del servidor al preparar. `venceEn` y `sinVenir`: los días de sus señas. */
+  lista: { ids: Record<ClaveLista, string>; cuentas: Record<FiltroE2E, number>; venceEn: number; sinVenir: number };
+  /** La 4. */
+  vender: Record<'una' | 'dos' | 'cortesia' | 'precio' | 'doble' | 'carrera' | 'recepcion' | 'capturas' | 'muestraTomada' | 'muestraOtraCuenta', AlumnaAVender>;
+  /** La 9: el nombre de la cuenta que ya tomó la muestra y su celular a 10 dígitos. */
+  celularConMuestra: { nombre: string; celular: string };
+  /** La 7 (`nombre`: nombre y apellido). */
+  ficha: { completa: Alumna & { fila: string }; ilimitado: Alumna; sinNada: Alumna; dieciseis: Alumna; dosEnFila: Alumna; soloPorEmpezar: Alumna };
+  /** La 8 (`nombre`: solo el nombre). */
+  secciones: {
+    historial: Alumna;
+    vacia: { id: string };
+    faltanDatos: Alumna;
+    datos: Alumna & { apellido: string; celular: string; correo: string; cumple: string; cuidar: string; llamarA: string };
+    conNota: Alumna & { correo: string; nota: string };
+    nota: Alumna & { correo: string; claseId: string };
+  };
+  /** La 9 y la 13 (`nombre`: nombre y apellido). */
+  conClases: Alumna & { email: string };
+  /** La 13 y la 14: nadie le vende. */
+  sinClases: Alumna;
+  /** La 10. */
+  devolver: DeLaHoja & { bookingId: string; quedan: number };
+  devolverVencido: DeLaHoja & { bookingId: string };
+  devolverVencidoGerencia: DeLaHoja & { bookingId: string };
+  /** Los casos de dinero 11 a 16 (solo sus capturas): el paquete que vence hoy (12), el que cambia con la hoja abierta (16) y la venta con otra forma (15). */
+  dinero: {
+    venceHoy: DeLaHoja & { bookingId: string };
+    /** El 16, una por proyecto: la que pierde una clase desde otra hoja (`cambio`, celular; `cambioPc`) y a la que solo le cambian la fecha. */
+    cambio: DeLaHoja & { packageId: string; quedan: number };
+    cambioPc: DeLaHoja & { packageId: string; quedan: number };
+    soloFecha: DeLaHoja & { packageId: string; quedan: number };
+    soloFechaPc: DeLaHoja & { packageId: string; quedan: number };
+    /** El 15 en efectivo (celular y computadora) y con las otras formas, una alumna por forma y por proyecto. */
+    otraForma: AlumnaAVender;
+    otraFormaPc: AlumnaAVender;
+    otrasFormas: Record<'dos' | 'tres' | 'cortesia' | 'tarjeta' | 'transferencia', { tel: AlumnaAVender; pc: AlumnaAVender }>;
+    /** El 11 en «Llegó sin reserva»: su paquete empieza mañana. */
+    noSirveHoy: { id: string; nombre: string };
+  };
+  /** Lo apartado, grupo E: la cancelada tarde de Renata y la falta de Elena de un paquete que no usa ya (vencido, sin fecha). */
+  devolverTarde: DeLaHoja & { bookingId: string };
+  devolverOtroPaquete: DeLaHoja & { bookingId: string };
+  devuelta: { studentId: string; bookingId: string };
+  /** La 11. */
+  ajustar: DeLaHoja & { packageId: string; quedan: number; claseReservada: string };
+  ilimitado: DeLaHoja & { packageId: string };
+  /** La 12. */
+  cambiar: DeLaHoja & { bookingId: string; lugar: number; otraHora: string };
+  cambiarLlena: { studentId: string; bookingId: string; otraHora: string };
+  cambiarPronto: { studentId: string; bookingId: string };
+  /** La 15, dentro de Clases (`nombre`: nombre y apellido). */
+  entradas: {
+    llego: ClaseA;
+    /** Las de las muestras de la 13 y la 14 (`?clase=`): solo se miran, ninguna prueba las reserva. */
+    muestraLlego: ClaseA;
+    muestraReservar: ClaseA;
+    sinClases: Alumna;
+    conClases: Alumna;
+    ganaLugar: Alumna;
+    venderYReservar: Alumna & { clase: ClaseA };
+    deUnaClase: Alumna & { bookingId: string; clase: ClaseA; otraHora: string };
+    /** La de unas 3 horas (llena, lugar 2): a menos de 6 horas no sale «Cambiarla»; la 15 le cancela y le vuelve a reservar. */
+    porEmpezar: Alumna & { clase: ClaseA };
+  };
+};
+
+/** Los datos de Alumnas de esta base (se leen al usarse: el archivo lo escribe la preparación). */
+export function datosAlumnas(): DatosDeAlumnas {
+  return JSON.parse(readFileSync('tests/e2e/fixtures/alumnas.json', 'utf8')) as DatosDeAlumnas;
+}
+
+/** La dirección de Alumnas como la arma `hrefAlumnas` (filtro, q, alumna); las pruebas no importan de `src`. */
+export function enAlumnas(d: { filtro?: string; q?: string; alumna?: string } = {}): string {
+  const p = [d.filtro && `filtro=${d.filtro}`, d.q && `q=${encodeURIComponent(d.q)}`, d.alumna && `alumna=${d.alumna}`].filter(Boolean);
+  return p.length > 0 ? `/panel/alumnas?${p.join('&')}` : '/panel/alumnas';
+}

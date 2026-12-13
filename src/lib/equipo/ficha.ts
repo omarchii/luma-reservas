@@ -10,6 +10,7 @@ import { cancelKind, enFila, movidaDespues } from '@/lib/booking/decide';
 import { diasAbiertos } from '@/lib/booking/dias-abiertos';
 import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
 import { addDays, studioDate, studioTime } from '@/lib/booking/time';
+import { vencidoAlDevolver } from '@/lib/booking/vencido';
 import { UserFacingError } from '@/lib/errors';
 import type { PhotoStorage } from '@/lib/photos/storage';
 import { isStudentId } from '@/lib/validation';
@@ -45,8 +46,13 @@ export type ClaseFicha = {
   coachVista: CoachView;
   status: 'reservada' | 'tomada' | 'falta' | 'cancelada_tarde';
   devuelta: boolean;
-  /** Su paquete ya venció (`expiresOn` antes de hoy): devolverla pide además «Devolver con el paquete vencido». */
+  /**
+   * Para devolverla, su paquete ya venció (`vencidoAlDevolver`: desde su último día, caso 3 del dinero, 2026-12-12): pide
+   * además «Devolver con el paquete vencido» y días. No es lo que la ficha enseña como vencido (`paquete.vencido`).
+   */
   paqueteVencido: boolean;
+  /** Su paquete vence hoy (su último día): para devolverla ya cuenta como vencido y la hoja lo dice en presente (caso 12 del dinero). */
+  paqueteVenceHoy: boolean;
   /**
    * Se reservó con un Ilimitado (su paquete no cuenta clases, `classes` null): ni Gerencia la devuelve (`ILIMITADO`,
    * saldo.ts). La misma regla con la que `puedeDevolver` sale `false`; la ficha no le ofrece a Recepción pedírsela a
@@ -59,19 +65,39 @@ export type ClaseFicha = {
 export type Ficha = {
   alumna: { id: string; name: string; lastName: string; email: string; phone: string | null; birthDate: string | null; memberSince: string | null; image: string | null };
   sena: Sena | null;
+  /**
+   * Las clases que ha tomado, de todos sus paquetes: sus reservas en `tomada`, la misma cuenta que Tu camino y las metas
+   * (`rail.ts`, `attendance.ts`). La marcada como que llegó cuenta al cerrarse su clase. «Alumna desde marzo · 24 clases»
+   * (`cabF`, p2-linea.js:140; decidido el 2026-12-11).
+   */
+  clasesTomadas: number;
   saldo: Saldo;
   /**
    * El paquete que usa (o el último, si ya no tiene vigente: para devolver con el paquete vencido). Ilimitado: sin círculos
-   * y `quedan: null`. Vencido: sin círculos «queda» y `quedan: 0` (las que no usó ya no las puede tomar).
+   * y `quedan: null`. Vencido: sin círculos «queda» y `quedan: 0` (las que no usó ya no las puede tomar). `vencieron`: solo
+   * con el paquete vencido y con clases, cuántas se le vencieron sin usar (su saldo al vencer); Ajustar dice «clases · se le
+   * vencieron 4» (dibujo de lo apartado, grupo F, `f-vencido`; decidido por el usuario el 2026-12-12).
    */
-  paquete: { id: string; name: string; classes: number | null; startsOn: string; expiresOn: string; vencido: boolean; quedan: number | null; circulos: Circulo[] } | null;
+  paquete: {
+    id: string;
+    name: string;
+    classes: number | null;
+    startsOn: string;
+    expiresOn: string;
+    vencido: boolean;
+    quedan: number | null;
+    vencieron?: number;
+    circulos: Circulo[];
+  } | null;
   /** Los que esperan en fila (`enFila`, la misma regla que ajustar): no se ajustan, sus fechas las pone la fila. */
   enFila: { id: string; name: string; classes: number | null; startsOn: string; expiresOn: string }[];
   /**
    * Los que se dieron con su fecha de inicio y aún no empiezan: no esperan a nadie y se pueden ajustar. `quedan`: cuántas le
    * quedan (su saldo, como `paquete.quedan`; null el Ilimitado): si se ajustó antes de empezar, ya no es `classes`.
+   * `circulos`: como los de `paquete` (sus reservas, perdidas y lo que le queda; el Ilimitado, ninguno): una clase reservada
+   * en su primer día ya se cargó a este paquete (`coversDate`) y se pinta reservada, no como un ajuste.
    */
-  porEmpezar: { id: string; name: string; classes: number | null; startsOn: string; expiresOn: string; quedan: number | null }[];
+  porEmpezar: { id: string; name: string; classes: number | null; startsOn: string; expiresOn: string; quedan: number | null; circulos: Circulo[] }[];
   clases: { proximas: ClaseFicha[]; pasadas: ClaseFicha[] };
   /**
    * Solo con «Ver lo de salud en todas las clases» (`salud.ver_todas`); si no, null. Con el permiso siempre viene: lo que se
@@ -139,7 +165,9 @@ export async function fichaAlumna(db: DbOrTx, e: Equipo, studentId: string, now:
       .where(and(eq(booking.studentId, studentId), inArray(booking.status, EN_SU_CUENTA), donde));
   const proximasRows = await leer(esProximaSql).orderBy(asc(classSession.startsAt), asc(booking.id));
   const pasadasRows = await leer(not(esProximaSql!)).orderBy(desc(classSession.startsAt), desc(booking.id)).limit(PASADAS_MAX);
-  const suyasRows = enUso && enUso.classes !== null ? await leer(eq(booking.packageId, enUso.id)).orderBy(asc(classSession.startsAt), asc(booking.id)) : [];
+  // Con círculos: el que usa y los que empiezan después (uno por empezar puede traer ya reservas en sus días, `coversDate`).
+  const conCirculos = pkgs.filter((p) => p.classes !== null && (p.id === enUso?.id || p.startsOn > hoy)).map((p) => p.id);
+  const suyasRows = conCirculos.length > 0 ? await leer(inArray(booking.packageId, conCirculos)).orderBy(asc(classSession.startsAt), asc(booking.id)) : [];
   const devueltas = new Set(
     (
       await db
@@ -157,8 +185,9 @@ export async function fichaAlumna(db: DbOrTx, e: Equipo, studentId: string, now:
   // `puedeDevolverla` y `ClaseFicha.delIlimitado`: así no se separan. `booking.package_id` es NOT NULL y `pkgs` trae todos
   // sus paquetes: siempre está en el mapa.
   const esDelIlimitado = (r: Fila) => clasesDe.get(r.b.packageId) == null;
-  // Vencido = su `expiresOn` antes de hoy (día de Cancún), la misma regla con la que `devolverClase` pide el permiso del vencido.
-  const paqueteVencido = (r: Fila) => (venceDe.get(r.b.packageId) ?? hoy) < hoy;
+  // Vencido para devolver = desde su último día (día de Cancún), la misma regla con la que `devolverClase` pide el permiso
+  // del vencido (`vencidoAlDevolver`; caso 3 del dinero, 2026-12-12).
+  const paqueteVencido = (r: Fila) => vencidoAlDevolver(venceDe.get(r.b.packageId) ?? '9999-12-31', hoy);
   const puedeDevolverla = (r: Fila) =>
     has('clases.devolver') &&
     perdida(r.b.status) &&
@@ -177,6 +206,7 @@ export async function fichaAlumna(db: DbOrTx, e: Equipo, studentId: string, now:
     status: r.b.status as ClaseFicha['status'],
     devuelta: devueltas.has(r.b.id),
     paqueteVencido: paqueteVencido(r),
+    paqueteVenceHoy: venceDe.get(r.b.packageId) === hoy,
     delIlimitado: esDelIlimitado(r),
     puedeDevolver: puedeDevolverla(r),
     // C14: la misma regla que `moveBooking` (las horas y, marcada como que llegó, solo con la clase movida por el estudio,
@@ -190,27 +220,25 @@ export async function fichaAlumna(db: DbOrTx, e: Equipo, studentId: string, now:
   });
   const proximas = proximasRows.map(aClase);
   const pasadas = pasadasRows.map(aClase);
+  /** Los círculos de un paquete con clases: sus tomadas, reservadas y perdidas sin devolver, y luego las que le quedan. */
+  const circulosDe = (packageId: string, quedan: number): Circulo[] => [
+    ...suyasRows
+      .filter((r) => r.b.packageId === packageId && (r.b.status === 'tomada' || r.b.status === 'reservada' || (perdida(r.b.status) && !devueltas.has(r.b.id))))
+      .map(
+        (r): Circulo =>
+          r.b.status === 'tomada' || r.b.status === 'reservada'
+            ? { estado: r.b.status, bookingId: r.b.id }
+            : { estado: 'perdida', bookingId: r.b.id, puedeDevolver: puedeDevolverla(r) },
+      ),
+    ...Array.from({ length: quedan }, (): Circulo => ({ estado: 'queda' })),
+  ];
 
   let paquete: Ficha['paquete'] = null;
   if (enUso) {
-    const suyas = suyasRows;
     const vencido = enUso.expiresOn < hoy;
     // C15: vencido, las que no usó ya no «le quedan»; el Ilimitado guarda 0 en sus movimientos: no cuenta clases.
     const quedan = enUso.classes === null ? null : vencido ? 0 : Math.max(enUso.balance, 0);
-    const circulos: Circulo[] =
-      enUso.classes === null
-        ? []
-        : [
-            ...suyas
-              .filter((r) => r.b.status === 'tomada' || r.b.status === 'reservada' || (perdida(r.b.status) && !devueltas.has(r.b.id)))
-              .map(
-                (r): Circulo =>
-                  r.b.status === 'tomada' || r.b.status === 'reservada'
-                    ? { estado: r.b.status, bookingId: r.b.id }
-                    : { estado: 'perdida', bookingId: r.b.id, puedeDevolver: puedeDevolverla(r) },
-              ),
-            ...Array.from({ length: quedan ?? 0 }, (): Circulo => ({ estado: 'queda' })),
-          ];
+    const circulos = enUso.classes === null ? [] : circulosDe(enUso.id, quedan ?? 0);
     paquete = {
       id: enUso.id,
       name: nombres.get(enUso.id)!,
@@ -219,6 +247,8 @@ export async function fichaAlumna(db: DbOrTx, e: Equipo, studentId: string, now:
       expiresOn: enUso.expiresOn,
       vencido,
       quedan,
+      // Las que no usó siguen en su saldo hasta que Devolver o Ajustar las cierran (`vencidas_quitadas`): sin migración.
+      ...(vencido && enUso.classes !== null ? { vencieron: Math.max(enUso.balance, 0) } : {}),
       circulos,
     };
   }
@@ -234,7 +264,7 @@ export async function fichaAlumna(db: DbOrTx, e: Equipo, studentId: string, now:
       p: { id: p.id, name: nombres.get(p.id)!, classes: p.classes, startsOn: p.startsOn, expiresOn: p.expiresOn },
     }));
   const fila = futuros.filter((x) => x.fila).map((x) => x.p);
-  const porEmpezar = futuros.filter((x) => !x.fila).map((x) => ({ ...x.p, quedan: x.quedan }));
+  const porEmpezar = futuros.filter((x) => !x.fila).map((x) => ({ ...x.p, quedan: x.quedan, circulos: x.quedan === null ? [] : circulosDe(x.p.id, x.quedan) }));
 
   const [nota] = await db
     .select({ texto: studentNote.text, at: studentNote.updatedAt, por: shownName })
@@ -251,11 +281,17 @@ export async function fichaAlumna(db: DbOrTx, e: Equipo, studentId: string, now:
     salud = { ...((await saludDe(db, [studentId])).get(studentId) ?? { lesion: null, embarazo: false, emergencia: null }), contesto };
   }
 
+  const [{ tomadas }] = await db
+    .select({ tomadas: sql<number>`count(*)::int` })
+    .from(booking)
+    .where(and(eq(booking.studentId, studentId), eq(booking.status, 'tomada')));
+
   // La misma lectura que usan las hojas que venden sin ficha (alta, «Llegó sin reserva»): una sola regla.
   const paraVender = await paquetesParaVender(db, e, studentId);
 
   return {
     alumna: { id: s.id, name: s.name, lastName: s.lastName, email: s.email, phone: s.phone, birthDate: s.birthDate, memberSince: s.memberSince, image: s.image },
+    clasesTomadas: tomadas,
     sena: (await evaluarAlumnas(db, [{ id: s.id, createdAt: s.createdAt }], now, rules)).get(s.id)!.sena,
     saldo: saldoResumen(pkgs, hoy),
     paquete,

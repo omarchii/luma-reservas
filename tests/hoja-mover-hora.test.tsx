@@ -13,9 +13,9 @@ vi.mock('@/components/panel/hoja-d33', async (original) => {
   const d33 = await original<typeof import('@/components/panel/hoja-d33')>();
   return {
     ...d33,
-    HojaD33: ({ titulo, sinCerrar, bajoTitulo, bajoTituloSoloPc, ...cuerpo }: Parameters<typeof d33.HojaD33>[0]) => (
+    HojaD33: ({ titulo, sinSalida, bajoTitulo, bajoTituloSoloPc, ...cuerpo }: Parameters<typeof d33.HojaD33>[0]) => (
       <>
-        <h2 data-sin-cerrar={sinCerrar || undefined}>{titulo}</h2>
+        <h2 data-sin-salida={sinSalida || undefined}>{titulo}</h2>
         {bajoTitulo ? <p data-bajo={bajoTituloSoloPc ? 'pc' : 'todos'}>{bajoTitulo}</p> : null}
         <d33.CuerpoHojaD33 {...cuerpo} />
       </>
@@ -127,7 +127,8 @@ describe('«Mover la clase» (bloque 8, punto 10)', () => {
         <HojaMover hoja={{ tipo: 'mover', clase: siete }} open onOpenChange={vi.fn()} />
       </Contexto>,
     );
-    expect(html).toContain('<h2 data-sin-cerrar="true">Mover la clase</h2>');
+    // Sin ✕ (D-66): trae su «No…»; la pieza ya no la pinta si la hoja no la pide.
+    expect(html).toContain('<h2>Mover la clase</h2>');
     expect(html).toContain('<p data-bajo="pc">con Mary Tere · 4 alumnas</p>');
   });
 });

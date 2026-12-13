@@ -2,6 +2,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/app/panel/clases/actions', () => ({ alumnaDeLaClaseAction: vi.fn() }));
+// Alumnas 15: el registro ya carga sus componentes (y con ellos sus acciones de servidor).
+vi.mock('@/app/panel/alumnas/actions', () => ({ alumnaPorCorreoAction: vi.fn(), darDeAltaAction: vi.fn(), fichaAlumnaAction: vi.fn(), paquetesParaVenderAction: vi.fn(), recibirAlumnaAction: vi.fn() }));
 
 import { CuerpoAlumnaClase, accionesDeAlumna, claveDePedida, seguirPedida } from '@/components/panel/hoja-alumna-clase';
 import type { AlumnaDeLaClase } from '@/lib/equipo/alumna-clase';
@@ -11,7 +13,7 @@ import { ligasDeTelefono } from '@/lib/panel/telefono';
 const datos: AlumnaDeLaClase = {
   reserva: { id: 'b1', status: 'reservada', reformer: { number: 3, label: '' } },
   alumna: { id: 's1', name: 'Ivonne', lastName: 'Cruz', image: null },
-  telefono: '+52 998 214 5530',
+  telefono: '+52 998 111 5530',
   paquete: { name: 'Paquete de 8 clases', classes: 8, quedan: 6, expiresOn: '2026-12-20', vencido: false },
   salud: { lesion: 'Cuida la rodilla izquierda.', embarazo: false, emergencia: null },
   notaAlumna: null,
@@ -62,20 +64,20 @@ describe('la alumna desde la clase', () => {
   it('la salud, escrita como en la lista, y a quién llamar aunque falte su nombre o su teléfono', () => {
     const con = (salud: AlumnaDeLaClase['salud']) => cuerpo({ lectura: { tipo: 'lista', datos: { ...datos, salud } } });
     expect(con({ lesion: 'Rodilla derecha', embarazo: true, emergencia: null })).toContain('Rodilla derecha · Embarazo');
-    const soloLlamar = con({ lesion: null, embarazo: false, emergencia: { nombre: 'Iván', telefono: '+52 998 300 1166' } });
+    const soloLlamar = con({ lesion: null, embarazo: false, emergencia: { nombre: 'Iván', telefono: '+52 998 111 1166' } });
     // El número no se parte entre dos renglones.
-    expect(soloLlamar).toMatch(/Si pasa algo: Iván · <span class="whitespace-nowrap">998 300 1166<\/span>/);
+    expect(soloLlamar).toMatch(/Si pasa algo: Iván · <span class="whitespace-nowrap">998 111 1166<\/span>/);
     expect(soloLlamar).not.toContain('Algo que cuidar.');
-    expect(con({ lesion: null, embarazo: false, emergencia: { nombre: '', telefono: '+52 998 300 1166' } })).toMatch(/Si pasa algo: <span[^>]*>998 300 1166</);
+    expect(con({ lesion: null, embarazo: false, emergencia: { nombre: '', telefono: '+52 998 111 1166' } })).toMatch(/Si pasa algo: <span[^>]*>998 111 1166</);
     expect(con({ lesion: null, embarazo: false, emergencia: { nombre: 'Iván', telefono: '' } })).toMatch(/Si pasa algo: Iván</);
   });
 
   it('el teléfono con llamar y WhatsApp; la coach no lo ve (llega null)', () => {
     const html = cuerpo();
     // A la vista, sin la lada si es de México, como en el resto de la app.
-    expect(html).toContain('>998 214 5530<');
-    expect(html).toContain('href="tel:+529982145530"');
-    expect(html).toContain('href="https://wa.me/529982145530"');
+    expect(html).toContain('>998 111 5530<');
+    expect(html).toContain('href="tel:+529981115530"');
+    expect(html).toContain('href="https://wa.me/529981115530"');
     expect(html).toContain('aria-label="Llamarle a Ivonne"');
     expect(html).toContain('aria-label="Escribirle a Ivonne por WhatsApp"');
     expect(cuerpo({ lectura: { tipo: 'lista', datos: { ...datos, telefono: null } } })).not.toContain('Llamarle');
@@ -115,31 +117,31 @@ describe('qué se le puede hacer', () => {
 
 describe('las ligas del teléfono', () => {
   it('con lada, sin lada, sin teléfono y uno que no parece teléfono', () => {
-    expect(ligasDeTelefono('+52 998 214 5530')).toEqual({ texto: '998 214 5530', llamar: 'tel:+529982145530', whatsapp: 'https://wa.me/529982145530' });
-    expect(ligasDeTelefono('998 214 5530')).toEqual({ texto: '998 214 5530', llamar: 'tel:9982145530', whatsapp: 'https://wa.me/529982145530' });
+    expect(ligasDeTelefono('+52 998 111 5530')).toEqual({ texto: '998 111 5530', llamar: 'tel:+529981115530', whatsapp: 'https://wa.me/529981115530' });
+    expect(ligasDeTelefono('998 111 5530')).toEqual({ texto: '998 111 5530', llamar: 'tel:9981115530', whatsapp: 'https://wa.me/529981115530' });
     expect(ligasDeTelefono(null)).toBeNull();
     expect(ligasDeTelefono('12')).toBeNull();
   });
   it('números raros: con lada de otro país, como los escribe WhatsApp y con los prefijos de antes', () => {
-    const mexico = { texto: '998 214 5530', llamar: 'tel:+529982145530', whatsapp: 'https://wa.me/529982145530' };
-    for (const v of ['529982145530', '+52 1 998 214 5530', '5219982145530', '044 998 214 5530', '01 998 214 5530', '0052 998 214 5530', '(+52) 998-214-5530']) expect(ligasDeTelefono(v)).toEqual(mexico);
+    const mexico = { texto: '998 111 5530', llamar: 'tel:+529981115530', whatsapp: 'https://wa.me/529981115530' };
+    for (const v of ['529981115530', '+52 1 998 111 5530', '5219981115530', '044 998 111 5530', '01 998 111 5530', '0052 998 111 5530', '(+52) 998-111-5530']) expect(ligasDeTelefono(v)).toEqual(mexico);
     // 10 dígitos con su lada: no se les pone la de México.
     expect(ligasDeTelefono('+45 12 34 56 78')).toEqual({ texto: '+45 12345678', llamar: 'tel:+4512345678', whatsapp: 'https://wa.me/4512345678' });
     expect(ligasDeTelefono('+1 305 555 0123')).toEqual({ texto: '+1 305 555 0123', llamar: 'tel:+13055550123', whatsapp: 'https://wa.me/13055550123' });
   });
   it('incompleto: se puede llamar, sin WhatsApp; dos números: el primero; demasiados dígitos: nada', () => {
-    expect(ligasDeTelefono('214 5530')).toEqual({ texto: '214 5530', llamar: 'tel:2145530', whatsapp: null });
+    expect(ligasDeTelefono('111 5530')).toEqual({ texto: '111 5530', llamar: 'tel:1115530', whatsapp: null });
     expect(ligasDeTelefono('+52 998 214')).toEqual({ texto: '+52 998 214', llamar: 'tel:+52998214', whatsapp: null });
-    expect(ligasDeTelefono('998 214 5530 / 998 111 2222')).toEqual({ texto: '998 214 5530', llamar: 'tel:9982145530', whatsapp: 'https://wa.me/529982145530' });
-    expect(ligasDeTelefono('998214553099811122')).toBeNull();
+    expect(ligasDeTelefono('998 111 5530 / 998 111 2222')).toEqual({ texto: '998 111 5530', llamar: 'tel:9981115530', whatsapp: 'https://wa.me/529981115530' });
+    expect(ligasDeTelefono('998111553099811122')).toBeNull();
     expect(ligasDeTelefono('')).toBeNull();
   });
   it('lo que se ve es lo que se marca, aunque esté guardado con algo más', () => {
-    const suNumero = { texto: '998 214 5530', llamar: 'tel:9982145530', whatsapp: 'https://wa.me/529982145530' };
-    for (const v of ['998 214 5530 ext 12', 'Casa 2: 998 214 5530', 'Cel. (998) 214 5530']) expect(ligasDeTelefono(v)).toEqual(suNumero);
-    const html = cuerpo({ lectura: { tipo: 'lista', datos: { ...datos, telefono: '998 214 5530 ext 12' } } });
-    expect(html).toContain('>998 214 5530<');
-    expect(html).toContain('href="tel:9982145530"');
+    const suNumero = { texto: '998 111 5530', llamar: 'tel:9981115530', whatsapp: 'https://wa.me/529981115530' };
+    for (const v of ['998 111 5530 ext 12', 'Casa 2: 998 111 5530', 'Cel. (998) 111 5530']) expect(ligasDeTelefono(v)).toEqual(suNumero);
+    const html = cuerpo({ lectura: { tipo: 'lista', datos: { ...datos, telefono: '998 111 5530 ext 12' } } });
+    expect(html).toContain('>998 111 5530<');
+    expect(html).toContain('href="tel:9981115530"');
   });
 });
 

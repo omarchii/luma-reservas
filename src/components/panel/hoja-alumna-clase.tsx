@@ -97,6 +97,7 @@ export function HojaAlumnaClase({ open, onOpenChange, clase, reserva, permisos, 
     <HojaD33
       open={open}
       onOpenChange={onOpenChange}
+      sinSalida // sin «Cerrar» abajo: se sale con la ✕, como hoy (D-66 no la revisó: por decidir con el usuario)
       icono={<FotoHoja nombre={reserva.alumna.name} src={datos?.alumna.image} />}
       titulo={`${reserva.alumna.name} ${reserva.alumna.lastName}`.trim()}
       bajoTitulo={lugar !== undefined && lectura.tipo !== 'error' ? `Lugar ${lugar}` : undefined}
@@ -231,12 +232,15 @@ const CIRCULO = {
 
 /**
  * Lo que se hace con ella, en círculos (b1-cir, p1-linea.css:158-161; d-cir, libre-d.css:287-293). Al apretar se hunde el
- * círculo y se pinta de arena (libre-d.css:537-538); en computadora se pinta también al pasar el ratón.
+ * círculo y se pinta de arena (libre-d.css:537-538); en computadora se pinta también al pasar el ratón. Con dos (a menos de 6
+ * horas no sale «Cambiarla»), juntos al centro con la separación de tres: cada uno ocupa un tercio (`.k-ci.juntos`, dibujo de
+ * lo apartado de Alumnas, parte 2, tarjeta 3, aprobado el 2026-12-12; lo mismo que la ficha con dos acciones).
  */
 export function Circulos({ acciones, alumnaId, entradas, alTocar }: CirculosProps) {
   if (acciones.length === 0) return null;
+  const columnas = acciones.length === 2 ? 'repeat(2, calc((100% - 0.5rem) / 3))' : `repeat(${acciones.length}, minmax(0, 1fr))`;
   return (
-    <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${acciones.length}, minmax(0, 1fr))` }}>
+    <div className="grid justify-center gap-1" style={{ gridTemplateColumns: columnas }}>
       {acciones.map((a) => {
         const { icono, texto } = CIRCULO[a];
         const clases = cn('group flex min-h-[5.25rem] flex-col items-center gap-2 rounded-[1.25rem] py-0.5 text-center outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ink', a === 'cancelar' && 'text-irreversible');

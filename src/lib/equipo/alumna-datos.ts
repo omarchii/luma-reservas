@@ -17,7 +17,7 @@ import { loadEmailFooter } from '@/lib/email/footer';
 
 /*
  * Alta por el equipo y corregir los datos de una alumna (D-36, 5; D-38, 4 y 5). Mismo formato que la app de la alumna:
- * nombre y apellido de 1 a 60 letras, el celular con su lada ("+52 998 214 5530", `normalizePhone`) y el correo en
+ * nombre y apellido de 1 a 60 letras, el celular con su lada ("+52 998 111 5530", `normalizePhone`) y el correo en
  * minúsculas (Better Auth la busca así al entrar con su código). Fecha de nacimiento, términos y salud los contesta ella.
  */
 

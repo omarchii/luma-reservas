@@ -7,7 +7,7 @@ import { DUENA, revisarAccesibilidad, visit } from './helpers';
 test.use({ storageState: DUENA });
 test.setTimeout(120_000);
 
-const PIEZAS = ['hoja-d33', 'boleto', 'lugares', 'buscar', 'hija', 'alumna', 'reservar', 'entradas', 'su-puesto'];
+const PIEZAS = ['hoja-d33', 'boleto', 'lugares', 'buscar', 'hija', 'alumna', 'reservar', 'entradas', 'su-puesto', 'paquete', 'como-paga', 'llego', 'vender-y-reservar'];
 
 /** Lo que pide una acción de servidor de Next: un POST con su cabecera. */
 const esAccion = (r: Route) => r.request().method() === 'POST' && 'next-action' in r.request().headers();
@@ -41,11 +41,11 @@ test.describe('buscar una alumna', () => {
   const RUTA = '/panel/muestrario/buscar';
 
   test.beforeEach(async ({ page }) => {
-    // Cada visita empieza sin «Hace poco»: lo que se eligió en otra prueba no sale en ésta.
+    // Cada visita empieza sin «Vinieron hace poco»: lo que se eligió en otra prueba no sale en ésta.
     await page.addInitScript((clave) => localStorage.removeItem(clave), ULTIMAS_KEY);
   });
 
-  test('vacío, elegir y luego sale en «Hace poco»', async ({ page }) => {
+  test('vacío, elegir y luego sale en «Vinieron hace poco»', async ({ page }) => {
     await visit(page, `${RUTA}?abierta=1`);
     const hoja = page.getByRole('dialog', { name: 'Buscar una alumna' });
     const campo = hoja.getByRole('searchbox', { name: '¿Para quién?' });
@@ -57,7 +57,7 @@ test.describe('buscar una alumna', () => {
     await sofia.click();
     await expect(hoja).toBeHidden();
     await page.getByRole('button', { name: 'Buscar una alumna' }).click();
-    await expect(hoja.getByRole('heading', { name: 'Hace poco' })).toBeVisible();
+    await expect(hoja.getByRole('heading', { name: 'Vinieron hace poco' })).toBeVisible();
     await expect(sofia).toBeVisible();
   });
 
@@ -130,13 +130,15 @@ test('reservar en una clase llena', async ({ page }) => {
   await expect(page.getByRole('dialog').getByRole('heading', { name: 'Esta clase ya está llena' })).toBeVisible();
 });
 
-test('la alumna desde la clase: su paquete y llamar; sin «Su ficha» ni «Cambiarla» hasta Alumnas', async ({ page }) => {
+test('la alumna desde la clase: su paquete, llamar, «Cambiarla» y «Su ficha»', async ({ page }) => {
   await visit(page, '/panel/muestrario/alumna?abierta=1');
   const hoja = page.getByRole('dialog');
   await expect(hoja.getByText(/^(Vence|Venció) el /)).toBeVisible();
   await expect(hoja.getByRole('link', { name: /^Llamarle a / })).toHaveAttribute('href', /^tel:/);
-  await expect(hoja.getByText('Su ficha')).toHaveCount(0);
-  await expect(hoja.getByText('Cambiarla')).toHaveCount(0);
+  // Alumnas 15: el registro ya trae «Su ficha» y «Cambiarla». «Cambiarla» sale porque `claseDeMuestra` (A1) elige una clase
+  // a tiempo (cambio aceptado 26); a menos de 6 horas no sale (lo mira clases-alumnas.spec.ts).
+  await expect(hoja.getByRole('link', { name: 'Su ficha' })).toHaveAttribute('href', /^\/panel\/alumnas\?alumna=/);
+  await expect(hoja.getByRole('button', { name: 'Cambiarla' })).toBeVisible();
 });
 
 test.describe('con las entradas de Alumnas de prueba', () => {
@@ -236,4 +238,13 @@ test('la hija abierta: en celular, la ✕ la cierra sin salir de la pantalla', a
   await page.getByRole('button', { name: 'Cerrar y regresar a la pantalla anterior' }).click();
   await expect(page.getByText('La hija está abierta.')).toHaveCount(0);
   await expect(page).toHaveURL(/\/panel\/muestrario\/hija/);
+});
+
+// Alumnas 16: el índice lleva a las piezas de Alumnas. «El precio que cambia» (tarea 4) no lleva liga: es solo de pruebas.
+test('el índice lleva a las piezas de Alumnas', async ({ page }) => {
+  await visit(page, '/panel/muestrario');
+  for (const [pieza, nombre] of [['paquete', 'Elegir el paquete'], ['como-paga', '¿Cómo paga?'], ['llego', 'Llegó sin reserva'], ['vender-y-reservar', 'Vender y reservar']] as const) {
+    await expect(page.getByRole('link', { name: nombre, exact: true })).toHaveAttribute('href', `/panel/muestrario/${pieza}`);
+  }
+  await expect(page.getByRole('link', { name: 'El precio que cambia' })).toHaveCount(0);
 });

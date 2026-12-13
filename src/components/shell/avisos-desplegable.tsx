@@ -10,6 +10,7 @@ import { MarkAllReadButton } from '@/app/panel/avisos/mark-all-read-button';
 import { EmptyState } from '@/components/kit/empty-state';
 import { buttonVariants } from '@/components/ui/button';
 import type { AvisoFila } from '@/lib/panel/avisos-fila';
+import { siRedirige } from '@/lib/panel/sin-sesion';
 
 type Estado = { que: 'cargando' } | { que: 'error' } | { que: 'listo'; avisos: AvisoFila[]; puedeMarcar: boolean };
 
@@ -25,6 +26,7 @@ const HUESO = 'luma-skel block rounded-[0.5rem]';
 export function AvisosDesplegable({ etiqueta, className, children }: { etiqueta: string; className: string; children: React.ReactNode }) {
   const tituloId = useId();
   const [abierto, setAbierto] = useState(false);
+  const campana = useRef<HTMLButtonElement>(null);
   const [estado, setEstado] = useState<Estado>({ que: 'cargando' });
   // Si se pide dos veces (abrir y luego «Marcar todos»), solo cuenta la última respuesta.
   const pedido = useRef(0);
@@ -43,7 +45,8 @@ export function AvisosDesplegable({ etiqueta, className, children }: { etiqueta:
     try {
       const r = await avisosDeLaCampanaAction();
       siguiente = r.ok ? { que: 'listo', ...r.data } : { que: 'error' };
-    } catch {
+    } catch (e) {
+      await siRedirige(e);
       siguiente = { que: 'error' };
     }
     if (este === pedido.current) setEstado(siguiente);
@@ -58,7 +61,7 @@ export function AvisosDesplegable({ etiqueta, className, children }: { etiqueta:
         if (o) void cargar();
       }}
     >
-      <Popover.Trigger aria-label={etiqueta} className={className}>
+      <Popover.Trigger ref={campana} aria-label={etiqueta} className={className}>
         {children}
       </Popover.Trigger>
       <Popover.Portal>
@@ -110,7 +113,7 @@ export function AvisosDesplegable({ etiqueta, className, children }: { etiqueta:
                 <p>Cuando haya algo para ti, te avisamos aquí y en la campana.</p>
               </EmptyState>
             ) : (
-              <AvisosLista avisos={estado.avisos} alAbrir={() => setAbierto(false)} />
+              <AvisosLista avisos={estado.avisos} alAbrir={() => setAbierto(false)} volverA={() => campana.current} />
             )}
           </Popover.Popup>
         </Popover.Positioner>
