@@ -825,7 +825,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect.poll(() => aviso.evaluate((a) => a.getAnimations().every((x) => x.playState === 'finished'))).toBe(true);
       const caja = async (l: Locator) => (await l.boundingBox())!;
       const renglon = page.locator('[data-titulo-horario]').filter({ visible: true });
-      const titulo = renglon.locator('[data-apaga-con-aviso~="flota"]');
+      const titulo = renglon.locator('p[data-apaga-con-aviso~="flota"]');
       if (ancho === 'cel') {
         // 4c, 7 (`g-cel-*`): el aviso no cambia de medidas; el renglón del título (título, etiqueta y botones de vista) se
         // apaga mientras está, para que no asome a su izquierda, y la campana sigue encendida, a 20 px.
@@ -1225,7 +1225,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       const campana = page.getByRole('button', { name: /^Tus avisos/ }).filter({ visible: true });
       // La etiqueta de la semana, lo que se apaga; «Horario» y las caritas.
       const renglon = page.locator('[data-titulo-horario]').filter({ visible: true });
-      const bloque = renglon.locator('[data-apaga-con-aviso~="flota"]');
+      const bloque = renglon.locator('p[data-apaga-con-aviso~="flota"]');
       const horario = renglon.getByRole('heading', { name: 'Horario' });
       const caritas = renglon.locator('[data-caritas]');
       for (const w of [1024, 1280, 1440]) {

@@ -7,6 +7,7 @@ import { saveScheduleViewAction } from '@/app/alumna/_acciones/horario';
 import { CampanaPc } from '@/components/alumna/avisos/campana';
 import { aButton } from '@/components/alumna/button';
 import { ET } from '@/components/alumna/et';
+import { aTextLink } from '@/components/alumna/text-link';
 import { DIAS, MESES } from '@/lib/alumna/fechas';
 import type { DayView, Horario } from '@/lib/alumna/horario';
 import type { ScheduleView } from '@/lib/alumna/preferencias';
@@ -17,6 +18,7 @@ import { DayList } from './day-list';
 import { DayStrip } from './day-strip';
 import { useHorarioParam } from './params';
 import { semanas, type Semana } from './semanas';
+import { esTiraLarga, verHoy } from './tira';
 import { ViewToggle } from './view-toggle';
 import { WeekGrid } from './week-grid';
 
@@ -122,26 +124,75 @@ function anchoDeTexto(e: Element): number {
  * ¿Va en dos renglones? Se mide lo que pide cada pieza (no el ancho de la ventana): el título, las caritas, la vista con la
  * campana y los huecos de entre ellas, contra lo que mide el renglón. Las medidas no cambian con la forma, así que no
  * brinca de una a otra. Sin caritas (celular, tableta), nunca.
+ *
+ * Con la tira larga (D1), «Hoy» va antes de las caritas en computadora y no cuenta para elegir la forma: solo se pone si
+ * cabe en un renglón con todo lo demás (`hoyCabe`); en dos renglones, nunca (provisional: sin dibujo con la letra al
+ * 150 %). Su ancho no cambia al ponerlo o quitarlo (fuera, va encima y escondido), así que tampoco brinca.
  */
-function useDosRenglones(refs: Record<'renglon' | 'titulo' | 'grupo' | 'caritas' | 'botones', RefObject<HTMLDivElement | null>>): boolean {
+function useDosRenglones(
+  refs: Record<'renglon' | 'titulo' | 'grupo' | 'caritas' | 'botones', RefObject<HTMLDivElement | null>> & { hoy: RefObject<HTMLSpanElement | null> },
+  conHoy: boolean,
+): { dos: boolean; hoyCabe: boolean } {
   const [dos, setDos] = useState(false);
+  const [hoyCabe, setHoyCabe] = useState(false);
   useLayoutEffect(() => {
     const [renglon, titulo, grupo, caritas, botones] = [refs.renglon.current, refs.titulo.current, refs.grupo.current, refs.caritas.current, refs.botones.current];
     if (!renglon || !titulo || !grupo || !caritas || !botones) return;
+    const hoy = conHoy ? refs.hoy.current : null;
     const medir = () => {
       const c = caritas.getBoundingClientRect().width;
-      if (c === 0) return setDos(false);
+      if (c === 0) {
+        setHoyCabe(false);
+        return setDos(false);
+      }
       const t = Math.max(...[...titulo.children].map(anchoDeTexto));
       // Del título a las caritas, el hueco del renglón; de las caritas a la vista, el del grupo.
       const [huecoRenglon, huecoGrupo] = [renglon, grupo].map((e) => parseFloat(getComputedStyle(e).columnGap) || 0);
-      setDos(t + huecoRenglon + c + huecoGrupo + botones.getBoundingClientRect().width > renglon.clientWidth + 0.5);
+      const todo = t + huecoRenglon + c + huecoGrupo + botones.getBoundingClientRect().width;
+      const enDos = todo > renglon.clientWidth + 0.5;
+      setDos(enDos);
+      setHoyCabe(!!hoy && !enDos && todo + hoy.getBoundingClientRect().width + huecoGrupo <= renglon.clientWidth + 0.5);
     };
     medir();
     const mira = new ResizeObserver(medir);
-    for (const e of [renglon, caritas, botones, ...titulo.children]) mira.observe(e);
+    for (const e of [renglon, caritas, botones, ...titulo.children, ...(hoy ? [hoy] : [])]) mira.observe(e);
     return () => mira.disconnect();
-  }, [refs.renglon, refs.titulo, refs.grupo, refs.caritas, refs.botones]);
-  return dos;
+  }, [refs.renglon, refs.titulo, refs.grupo, refs.caritas, refs.botones, refs.hoy, conHoy]);
+  return { dos, hoyCabe };
+}
+
+/**
+ * «Hoy» no responde al toque ni al teclado mientras está apagado por el aviso del lugar liberado, como la fecha a cuyo lado
+ * va (`flota`; provisional, sin dibujo): en celular y tableta siempre que está el aviso; en computadora si el aviso tapa la
+ * etiqueta (`data-tapa`).
+ */
+const HOY_QUIETO =
+  'max-lg:[:root:has([data-aviso-oferta]:not([data-saliendo]))_&]:pointer-events-none max-lg:[:root:has([data-aviso-oferta]:not([data-saliendo]))_&]:invisible lg:[:root:has([data-aviso-oferta][data-tapa]:not([data-saliendo]))_&]:pointer-events-none lg:[:root:has([data-aviso-oferta][data-tapa]:not([data-saliendo]))_&]:invisible';
+
+/** La tira larga (D1), lo que el renglón del título necesita de ella: el mes de lo que se ve y «Hoy». */
+type TiraTitulo = { mes: string; conHoy: boolean; onHoy: () => void };
+
+/**
+ * «Hoy» (`c-tx a6-hoy` del dibujo, con la liga de la app: sin raya, D-61): la flecha en tierra a 6 de la palabra, 14 px en
+ * 44 de alto. Aparece y se va con opacidad (200 ms); escondido (`invisible`) no se enfoca ni lo lee el lector.
+ */
+function BotonHoy({ tira, className }: { tira: TiraTitulo; className?: string }) {
+  return (
+    <button
+      type="button"
+      data-tira-hoy
+      onClick={tira.onHoy}
+      className={cn(
+        aTextLink,
+        'shrink-0 gap-1.5 leading-[21px] whitespace-nowrap tracking-normal normal-case transition-[opacity,visibility] duration-200 ease-ui motion-reduce:transition-none',
+        !tira.conHoy && 'invisible opacity-0',
+        className,
+      )}
+    >
+      <ChevronLeft aria-hidden className="size-[18px] text-em" strokeWidth={1.8} />
+      <span>Hoy</span>
+    </button>
+  );
 }
 
 type TituloProps = {
@@ -153,30 +204,56 @@ type TituloProps = {
   onCambiar: (v: ScheduleView) => void;
   cuenta: boolean;
   aviso?: ReactNode;
+  /** Por día con la tira larga (D1): el mes de lo que se ve en lugar del renglón de siempre, y «Hoy». */
+  tira?: TiraTitulo;
 };
 
-/** El renglón del título con su etiqueta, las caritas, la vista y la campana (y el aviso que flota, si va). */
-function RenglonTitulo({ t, level, H, coaches, v, onCambiar, cuenta, aviso }: TituloProps) {
+/**
+ * El renglón del título con su etiqueta, las caritas, la vista y la campana (y el aviso que flota, si va).
+ * Con la tira larga (D1; `cal6` del bloque 6), la etiqueta dice el mes de lo que se ve, en celular con «Hoy» a su lado
+ * (`a6-mes`: 12 de hueco, 28 de alto) y en computadora en lugar del rango, con «Hoy» antes de las caritas (`a6-tit`). En
+ * tableta (sin dibujo) se queda como siempre: el mes del día elegido, sin «Hoy».
+ */
+function RenglonTitulo({ t, level, H, coaches, v, onCambiar, cuenta, aviso, tira }: TituloProps) {
   const renglon = useRef<HTMLDivElement>(null);
   const titulo = useRef<HTMLDivElement>(null);
   const grupo = useRef<HTMLDivElement>(null);
   const caritas = useRef<HTMLDivElement>(null);
   const botones = useRef<HTMLDivElement>(null);
-  const dos = useDosRenglones({ renglon, titulo, grupo, caritas, botones });
+  const hoy = useRef<HTMLSpanElement>(null);
+  const { dos, hoyCabe } = useDosRenglones({ renglon, titulo, grupo, caritas, botones, hoy }, !!tira);
   const pisa = usePisaCaritas(renglon, caritas);
   return (
     <div ref={renglon} data-titulo-horario data-dos-renglones={dos || undefined} data-pisa-caritas={pisa || undefined} className={cn(RENGLON, dos && RENGLON_DOS)}>
       <div ref={titulo} data-apaga-con-aviso="flota-cel" className={cn(TITULO, dos && TITULO_DOS)}>
-        <p data-apaga-con-aviso="flota" className={cn(ET, dos && 'lg:self-end')}>
-          <span className="lg:hidden">{t.eyebrow}</span>
-          <span className="hidden lg:inline">{t.rango}</span>
-        </p>
+        {tira ? (
+          <p data-apaga-con-aviso="flota" className={cn(ET, 'max-[599px]:flex max-[599px]:min-h-7 max-[599px]:items-center max-[599px]:gap-3', dos && 'lg:self-end')}>
+            <span data-mes-visible className="min-[600px]:max-lg:hidden">
+              {tira.mes}
+            </span>
+            <span className="hidden min-[600px]:max-lg:inline">{t.eyebrow}</span>
+            {/* En celular «Hoy» va junto al mes, sin empujar el renglón (`a6-hoy`: 44 de alto, −10 arriba y abajo). */}
+            <BotonHoy tira={tira} className={cn('-my-2.5 min-[600px]:hidden', HOY_QUIETO)} />
+          </p>
+        ) : (
+          <p data-apaga-con-aviso="flota" className={cn(ET, dos && 'lg:self-end')}>
+            <span className="lg:hidden">{t.eyebrow}</span>
+            <span className="hidden lg:inline">{t.rango}</span>
+          </p>
+        )}
         <H className={cn('font-heading text-[27px] leading-[1.1] tracking-[-0.025em]', level === 2 && 'lg:text-[28px] lg:tracking-normal', dos && 'lg:self-center')}>
           <span className="lg:hidden">{t.title}</span>
           <span className="hidden lg:inline">Horario</span>
         </H>
       </div>
       <div ref={grupo} className={cn(GRUPO, level === 2 && 'lg:gap-5', dos && GRUPO_DOS)}>
+        {tira ? (
+          // En computadora «Hoy» va antes de las caritas (`a6-tit`), solo si cabe en un renglón (`hoyCabe`). Se apaga con
+          // el aviso como la etiqueta (`flota`).
+          <span ref={hoy} data-apaga-con-aviso="flota" className={cn('hidden lg:inline-flex', HOY_QUIETO, !hoyCabe && 'lg:pointer-events-none lg:invisible lg:absolute')}>
+            <BotonHoy tira={tira} />
+          </span>
+        ) : null}
         <CoachCaritas ref={caritas} coaches={coaches} className={cn(dos && CARITAS_DOS)} />
         <div ref={botones} className={cn(BOTONES, level === 2 && 'lg:gap-5', dos && BOTONES_DOS)}>
           <ViewToggle value={v} onChange={onCambiar} data-apaga-con-aviso="flota-cel" className={VISTA_QUIETA} />
@@ -235,6 +312,10 @@ export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, 
   const [coachParam, setCoach] = useHorarioParam('coach');
   // Antes del `if (!day)`: un hook después de un `return` rompe react-hooks/rules-of-hooks.
   const [semanaParam, setSemana] = useHorarioParam('semana');
+  // La tira con más de 7 días (D1): el mes de lo que se ve, si se deslizó lejos y las veces que «Hoy» pidió volver.
+  const [mesTira, setMesTira] = useState<string | null>(null);
+  const [lejos, setLejos] = useState(false);
+  const [vuelta, setVuelta] = useState(0);
   const paginas = semanas(horario);
   const base = paginas.findIndex((s) => s.cols.some((c) => c.date === (diaParam ?? dia ?? horario.today)));
   const pagina = Math.min(Math.max(semanaParam !== null ? Math.trunc(Number(semanaParam)) || 0 : Math.max(base, 0), 0), Math.max(paginas.length - 1, 0));
@@ -299,10 +380,6 @@ export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, 
     return cuenta ? destino : `/entrar?volver=${encodeURIComponent(destino)}`;
   };
 
-  const titulo = (v: ScheduleView, conAviso = false) => {
-    const t = v === 'semana' && semana ? { eyebrow: semana.eyebrow, title: semana.titulo, rango: semana.rango } : { eyebrow: day.month, title: day.title, rango: horario.range };
-    return <RenglonTitulo t={t} level={level} H={H} coaches={horario.coaches} v={v} onCambiar={cambiar} cuenta={cuenta} aviso={conAviso ? aviso : undefined} />;
-  };
   // Los días en que la coach elegida no da clase se apagan en la tira.
   const apagados = new Set(coach ? horario.days.filter((d) => !d.classes.some((c) => c.coachId === coach)).map((d) => d.date) : []);
   // Al elegir un día, la semana vuelve a abrir en la página de ese día.
@@ -310,7 +387,25 @@ export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, 
     setSemana(null);
     setDia(d);
   };
-  const tira = <DayStrip days={horario.days} selected={day.date} onSelect={elegirDia} apagados={apagados} />;
+  // Con más de 7 días (spec 10, D-53; `cal6`): el mes de lo que se ve y «Hoy», que elige el primer día y regresa la tira al
+  // principio. Con 7 o menos, nada de esto: la tira y el título son los de siempre.
+  const primero = horario.days[0];
+  const tiraTitulo: TiraTitulo | undefined = esTiraLarga(horario.days.length)
+    ? {
+        mes: mesTira ?? day.month,
+        conHoy: verHoy({ elegidoEsElPrimero: day.date === primero.date, lejos }),
+        onHoy: () => {
+          elegirDia(primero.date);
+          setVuelta((n) => n + 1);
+        },
+      }
+    : undefined;
+
+  const titulo = (v: ScheduleView, conAviso = false) => {
+    const t = v === 'semana' && semana ? { eyebrow: semana.eyebrow, title: semana.titulo, rango: semana.rango } : { eyebrow: day.month, title: day.title, rango: horario.range };
+    return <RenglonTitulo t={t} level={level} H={H} coaches={horario.coaches} v={v} onCambiar={cambiar} cuenta={cuenta} aviso={conAviso ? aviso : undefined} tira={v === 'dia' ? tiraTitulo : undefined} />;
+  };
+  const tira = <DayStrip days={horario.days} selected={day.date} onSelect={elegirDia} apagados={apagados} onMes={setMesTira} onLejos={setLejos} volver={vuelta} />;
   // La lista de espera (2e-espera): solo con cuenta, y no donde la apaga quien pinta el horario. En «cambiar de clase»
   // (con `claseHref`) nunca: la clase llena no se toca ni dice «Lista de espera».
   const conLista = cuenta && !claseHref && (listaDeEspera ?? true);

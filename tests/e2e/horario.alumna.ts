@@ -4,13 +4,21 @@ import { ALUMNA, ANCHOS, NUEVA_CEL, NUEVA_COMPU, elegirDia, esComputadora, hoyEn
 test.describe('El horario con cuenta', () => {
   test.use({ storageState: ALUMNA });
 
-  test('la tira de días se desliza en celular y caben todos en computadora', async ({ page }) => {
+  test('la tira de días se desliza en celular y, en computadora, caben todos o lleva flechas', async ({ page }) => {
     await visit(page, '/?vista=dia');
     const tira = page.getByRole('group', { name: 'Días' });
     const dias = tira.getByRole('button');
     const ancho = await tira.evaluate((el) => el.getBoundingClientRect().width);
     const boton = await dias.first().evaluate((el) => el.getBoundingClientRect().width);
-    if (esComputadora(page)) expect(boton * (await dias.count())).toBeLessThanOrEqual(ancho + 1);
+    if (esComputadora(page)) {
+      const n = await dias.count();
+      // Con más de 7 días la tira se desliza con flechas (D1); con 7 o menos caben todos y no hay flechas.
+      if (n > 7) await expect(page.getByRole('button', { name: 'Días que siguen', exact: true })).toBeVisible();
+      else {
+        expect(boton * n).toBeLessThanOrEqual(ancho + 1);
+        await expect(page.getByRole('button', { name: 'Días que siguen', exact: true })).toHaveCount(0);
+      }
+    }
     else {
       // Seis a la vista: cada botón mide (ancho − 5 huecos de 8) / 6, al menos 44 px.
       expect(boton).toBeGreaterThanOrEqual(44);

@@ -132,6 +132,14 @@ async function main() {
     const hoy = studioDate(ahora);
     const sistema = { kind: 'sistema' } as const;
     await seedBooking(db);
+    // Solo para la tira con más de 7 días (plan de Ajustes, D1): E2E_ABRE_DIAS=30 deja ver 30 días antes de armar el
+    // horizonte. Las demás pruebas de la alumna cuentan 7: con esta variable se corren solo tira-larga y sus capturas.
+    if (process.env.E2E_ABRE_DIAS) {
+      const { inBookingTx } = await import('../src/lib/booking/core');
+      const { guardarReglasTx } = await import('../src/lib/booking/rules');
+      const abreDias = Number(process.env.E2E_ABRE_DIAS);
+      await inBookingTx(db, (tx) => guardarReglasTx(tx, null, ahora, () => ({ abreDias })));
+    }
     await armarHorizonte(db, ahora);
     const [sofia] = await db.select({ id: student.id }).from(student).where(eq(student.email, 'sofia@prueba.mx'));
     const paqueteSofia = await grantPackage(db, sistema, { studentId: sofia.id, typeKey: '12' }, ahora);
