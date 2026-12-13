@@ -30,7 +30,7 @@ name: Red
 # A mano (workflow_dispatch), para probar el paquete sin cambiar la app: `muestra` empaca además las primeras N fotos de
 # cada grupo aunque no cambien, y `grupo` («alumna f5», «panel f1», «alumna f1 telefono») corre solo ese trabajo. A mano
 # no se salta aunque el commit ya haya pasado. Lo que se compara y cuándo falla es lo mismo que en una subida.
-# Si el repo vuelve a privado, este workflow se apaga (cada corrida gasta 7 trabajos, cada uno con la red dos veces).
+# Si el repo vuelve a privado, este workflow se apaga (cada corrida gasta 8 trabajos, cada uno con la red dos veces).
 on:
   push:
     branches-ignore: [main]
