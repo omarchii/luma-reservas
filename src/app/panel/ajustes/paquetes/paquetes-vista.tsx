@@ -37,8 +37,9 @@ type Hoja = { id: string | null; abierta: boolean; n: number };
  * Paquetes (p7 y p8). Con menos de 672 de contenedor, en tarjetas como las ve la alumna; con más, en tabla con el costo por
  * clase (también a 768: la tableta no está dibujada). Recepción, sin botones (spec 9).
  *
- * Sin ninguno a la venta, el tropiezo del dibujo (`vacio`: sin el pie ni «Solo Gerencia…»). Debajo, los que no se venden,
- * para poder volver a venderlos: ESPERA DIBUJO (bloque 13); mientras, la misma lista de siempre.
+ * Sin ninguno a la venta, el tropiezo del dibujo (`vacio`: sin el pie ni «Solo Gerencia…») y, debajo, los que no se venden,
+ * para poder volver a venderlos (bloque 13, parte 1); Recepción los ve sin tocarlos. A 600 de tableta, tarjetas de tres en
+ * tres (parte 7).
  */
 export function PaquetesVista({ lectura, conTerminos }: { lectura: LecturaPaquetes; conTerminos: boolean }) {
   const [hoja, setHoja] = useState<Hoja | null>(null);
@@ -62,8 +63,10 @@ export function PaquetesVista({ lectura, conTerminos }: { lectura: LecturaPaquet
       {!hayALaVenta ? (
         <Entra>
           {/* El tropiezo (`tropiezo`, p1-linea.js:60-67): su botón, el secundario (como `NoSeCargo`). */}
+          {/* Con la lista debajo, el tropiezo ya no ocupa toda la página (p13-faltantes.css:27-28). */}
           <EmptyState
             sinArco
+            className={lista.length > 0 ? 'pt-2 pb-3 ventana:pt-3 ventana:pb-4' : undefined}
             level={2}
             icon={<Ticket />}
             title={VACIO_TITULO}
@@ -94,13 +97,16 @@ export function PaquetesVista({ lectura, conTerminos }: { lectura: LecturaPaquet
       ) : null}
       {hayALaVenta ? <Pie icono={<Globe />}>{DONDE_SALEN}</Pie> : null}
       {hoja && (hoja.id === null || paquete) ? (
-        <HojaPaquete key={hoja.n} paquete={paquete} conTerminos={conTerminos} open={hoja.abierta} onOpenChange={(o) => setHoja((h) => (h ? { ...h, abierta: o } : h))} />
+        <HojaPaquete key={hoja.n} paquete={paquete} recomendadoId={lista.find((p) => p.recomendado)?.id ?? null} conTerminos={conTerminos} open={hoja.abierta} onOpenChange={(o) => setHoja((h) => (h ? { ...h, abierta: o } : h))} />
       ) : null}
     </>
   );
 }
 
-/** p7 (b3-vit y b3-pq, p3-linea.css:140-149): 2 columnas con 12; cada tarjeta de 164, al centro; la que no se vende a .55. */
+/**
+ * p7 (b3-vit y b3-pq, p3-linea.css:140-149): 2 columnas con 12 (3 desde 480 de contenido: la tableta de 600,
+ * p13-faltantes.css:22); cada tarjeta de 164, al centro; la que no se vende, apagada.
+ */
 function Vitrina({ lista, puede, conNuevo, onAbrir, className }: { lista: PaqueteAjuste[]; puede: boolean; conNuevo: boolean; onAbrir: (id: string | null) => void; className?: string }) {
   const tarjeta = (p: PaqueteAjuste) =>
     cn(
@@ -109,7 +115,7 @@ function Vitrina({ lista, puede, conNuevo, onAbrir, className }: { lista: Paquet
       puede && cn(FOCO, 'motion-safe:active:scale-[.98] lg:hover:inset-ring-[1.5px] lg:hover:inset-ring-em'),
     );
   return (
-    <ul className={cn('grid grid-cols-2 gap-3', className)}>
+    <ul className={cn('grid grid-cols-2 gap-3 @min-[30rem]/paqs:grid-cols-3', className)}>
       {lista.map((p, i) => {
         const dentro = (
           <>

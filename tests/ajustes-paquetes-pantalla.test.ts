@@ -76,4 +76,15 @@ describe('Paquetes: la hoja', () => {
     expect(P.campoDelError('precioCents')).toBe('precio');
     expect(P.campoDelError(undefined)).toBeNull();
   });
+
+  it('bloque 13: la pregunta con varias, una y ninguna; el renglón del recomendado; dónde va el error de un campo', () => {
+    expect(P.siguenUsandolo(14)).toBe('Ellas lo siguen usando hasta que venza.');
+    expect(P.siguenUsandolo(1)).toBe('Ella lo sigue usando hasta que venza.');
+    expect(P.siguenUsandolo(0)).toBe('Nadie lo tiene hoy.');
+    expect(P.detalleRecomendado(true)).toBe('La clase muestra no puede serlo');
+    expect(P.detalleRecomendado(false)).toBe('Solo uno a la vez');
+    expect(P.enLaFila('precio')).toBe(true);
+    expect(P.enLaFila('vigencia')).toBe(true);
+    expect(P.enLaFila('nombre')).toBe(false);
+  });
 });

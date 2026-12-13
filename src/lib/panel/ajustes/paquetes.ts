@@ -100,7 +100,15 @@ const CAMPOS: Readonly<Record<string, keyof FormaPaquete>> = { nombre: 'nombre',
 export const campoDelError = (field: string | undefined): keyof FormaPaquete | null => (field ? (CAMPOS[field] ?? null) : null);
 
 export const preguntaQuitar = (nombre: string) => `¿Dejar de vender ${minuscula(nombre)}?`;
-export const ELLAS_LO_SIGUEN = 'Ellas lo siguen usando hasta que venza.';
+/**
+ * El renglón de la pregunta (bloque 13, parte 5): con varias, «Ellas…»; con una, «Ella…»; con ninguna, «Nadie lo tiene hoy.»
+ * (y la pregunta va sin los dos números).
+ */
+export const siguenUsandolo = (alumnas: number) => (alumnas === 0 ? 'Nadie lo tiene hoy.' : alumnas === 1 ? 'Ella lo sigue usando hasta que venza.' : 'Ellas lo siguen usando hasta que venza.');
+/** El renglón de «Es el recomendado» (solo en ventana y sin error; bloque 13, parte 4). */
+export const detalleRecomendado = (muestra: boolean) => (muestra ? 'La clase muestra no puede serlo' : 'Solo uno a la vez');
+/** El error de un campo de la fila de tres (precio, clases y días) va bajo la fila, a todo lo ancho (bloque 13, parte 6). */
+export const enLaFila = (campo: keyof FormaPaquete) => campo === 'precio' || campo === 'clases' || campo === 'vigencia';
 /** «Listo» de crear (duda nueva 8), cambiar, dejar de vender y volver a vender (p3-linea.js:203-204). */
 export const listoCreado = (nombre: string) => `Listo. ${nombre} ya se vende en la app y en la web.`;
 export const listoCambiado = (nombre: string) => `Listo. ${nombre} ya cambió en la app y en la web.`;

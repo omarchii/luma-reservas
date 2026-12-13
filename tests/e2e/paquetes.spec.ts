@@ -52,7 +52,9 @@ test.describe('Gerencia', () => {
     h = await abrir(page, 'Clase muestra');
     await expect(h).toHaveAccessibleName('Clase muestra');
     await expect(h.getByText(/^Es la clase muestra/)).toBeVisible();
-    await expect(h.getByRole('switch', { name: 'Es el recomendado' })).toHaveCount(0);
+    // Apagado y a la vista (bloque 13, parte 4); su renglón, solo en la ventana.
+    await expect(h.getByRole('switch', { name: 'Es el recomendado' })).toBeDisabled();
+    await expect(h.getByText('La clase muestra no puede serlo')).toHaveCount(info.project.name === 'telefono' ? 0 : 1);
     await expect(h.getByLabel('Clases', { exact: true })).toBeDisabled();
     await expect(h.getByLabel('Clases', { exact: true })).toHaveValue('1');
     await page.keyboard.press('Escape');
@@ -73,8 +75,12 @@ test.describe('Gerencia', () => {
     await h.getByLabel('Clases', { exact: true }).fill('5');
     await h.getByLabel('Días para usarlas').fill('20');
     await h.getByRole('button', { name: 'Guardar 8 clases' }).click();
-    await expect(h.getByRole('alert')).toHaveText('Ya hay un paquete con ese nombre.');
+    // Junto a su campo (bloque 13, parte 6), que lo nombra.
+    const alerta = h.getByRole('alert');
+    await expect(alerta).toHaveText('Ya hay un paquete con ese nombre.');
     await expect(h.getByLabel('Nombre', { exact: true })).toHaveAttribute('aria-invalid', 'true');
+    await expect(h.getByLabel('Nombre', { exact: true })).toHaveAttribute('aria-describedby', (await alerta.getAttribute('id')) ?? 'sin-id');
+    await expect(h.getByText('Solo uno a la vez')).toHaveCount(0);
     // Con error, va solo el error: sin el renglón bajo el título (D-54).
     await expect(h.getByText('Se empieza a vender al guardarlo.')).toHaveCount(0);
     await h.getByLabel('Nombre', { exact: true }).fill('Prueba sin precio');
@@ -106,7 +112,9 @@ test.describe('Gerencia', () => {
     await abrir(page, nombre);
     await h.getByRole('switch', { name: 'Se vende' }).click();
     await expect(h).toHaveAccessibleName(`¿Dejar de vender ${minuscula(nombre)}?`);
-    await expect(h.getByText('Ellas lo siguen usando hasta que venza.')).toBeVisible();
+    // Nadie lo tiene: sin los dos números (bloque 13, parte 5).
+    await expect(h.getByText('Nadie lo tiene hoy.')).toBeVisible();
+    await expect(h.getByText('para usarlo')).toHaveCount(0);
     await h.getByRole('button', { name: 'Sí, dejar de venderlo' }).click();
     await expect(h).toBeHidden();
     await expect(page.getByText(`Listo. ${nombre} ya no se vende.`)).toBeVisible();
@@ -123,6 +131,9 @@ test.describe('Gerencia', () => {
     await abrir(page, nombre);
     await h.getByRole('switch', { name: 'Se vende' }).click();
     await expect(page.getByText(`Listo. ${nombre} se vende otra vez.`)).toBeVisible();
+    // La hoja se queda abierta (bloque 13, parte 3).
+    await expect(h).toHaveAccessibleName(nombre);
+    await expect(h.getByRole('switch', { name: 'Se vende' })).toBeChecked();
     await h.getByRole('switch', { name: 'Se vende' }).click();
     await h.getByRole('button', { name: 'Sí, dejar de venderlo' }).click();
     await expect(fila(page, nombre)).toContainText('No se vende');
@@ -142,18 +153,48 @@ test.describe('Gerencia', () => {
     await expect(fila(page, '8 clases')).toContainText('$1,450');
   });
 
-  test('cambiar la vigencia, con Textos legales: «Los Términos dicen otra cosa» con su botón; y de regreso', async ({ page }, info) => {
+  test('«Deshacer» de un cambio lo regresa todo, también el recomendado de antes', async ({ page }, info) => {
+    test.skip(info.project.name !== 'computadora', 'Guarda: solo en computadora.');
+    await visit(page, RUTA);
+    const h = await abrir(page, '8 clases');
+    await h.getByRole('switch', { name: 'Es el recomendado' }).click();
+    await h.getByRole('button', { name: 'Guardar 8 clases' }).click();
+    await expect(h).toBeHidden();
+    await expect(fila(page, '8 clases')).toContainText('El recomendado');
+    await expect(fila(page, '12 clases')).not.toContainText('El recomendado');
+    await page.getByRole('button', { name: 'Deshacer' }).click();
+    await expect(page.getByText('Listo, quedó como estaba.')).toBeVisible();
+    await expect(fila(page, '12 clases')).toContainText('El recomendado');
+    await expect(fila(page, '8 clases')).not.toContainText('El recomendado');
+  });
+
+  test('cambiar la vigencia, con Textos legales: «Los Términos dicen otra cosa» con el «Listo» y «Deshacer» arriba, que lo regresa', async ({ page }, info) => {
     test.skip(info.project.name !== 'computadora', 'Guarda: solo en computadora.');
     // `?terminos=1`: Textos legales aún no existe; sin él, este paso no sale.
     await visit(page, `${RUTA}?terminos=1`);
-    let h = await abrir(page, '16 clases');
+    const h = await abrir(page, '16 clases');
     await h.getByLabel('Días para usarlas').fill('40');
     await h.getByRole('button', { name: 'Guardar 16 clases' }).click();
     await expect(h).toHaveAccessibleName('Los Términos dicen otra cosa');
     await expect(h.getByText(/^Dicen «.*45 días.*»\.$/)).toBeVisible();
     await expect(h.getByRole('link', { name: 'Abrir los Términos' })).toHaveAttribute('href', /^\/panel\/ajustes\/textos\/terminos\?parte=/);
+    // Arriba, mientras la hoja pregunta (bloque 13, parte 2).
+    await expect(page.getByText('Listo. 16 clases ya cambió en la app y en la web.')).toBeVisible();
+    await page.getByRole('button', { name: 'Deshacer' }).click();
+    await expect(page.getByText('Listo, quedó como estaba.')).toBeVisible();
     await h.getByRole('button', { name: 'Ahora no' }).click();
     await expect(h).toBeHidden();
+    await expect(fila(page, '16 clases')).toContainText('45 días');
+  });
+
+  test('sin Textos legales no salen los Términos: directo el «Listo»; y de regreso', async ({ page }, info) => {
+    test.skip(info.project.name !== 'computadora', 'Guarda: solo en computadora.');
+    await visit(page, RUTA);
+    let h = await abrir(page, '16 clases');
+    await h.getByLabel('Días para usarlas').fill('40');
+    await h.getByRole('button', { name: 'Guardar 16 clases' }).click();
+    await expect(h).toBeHidden();
+    await expect(fila(page, '16 clases')).toContainText('40 días');
     h = await abrir(page, '16 clases');
     await h.getByLabel('Días para usarlas').fill('45');
     await h.getByRole('button', { name: 'Guardar 16 clases' }).click();

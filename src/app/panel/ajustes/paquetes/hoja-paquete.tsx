@@ -4,6 +4,7 @@ import { CalendarDays, CircleX, FileText, Info, Ticket, Users } from 'lucide-rea
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useId, useRef, useState, type ReactNode } from 'react';
+import { FieldMessage } from '@/components/kit/field-message';
 import { BotonesHoja, CambiaEncabezado, HojaD33, NumeroGrande, NumerosGrandes, Pie } from '@/components/panel/hoja-d33';
 import { avisarListo } from '@/components/panel/listo';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -11,17 +12,18 @@ import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import type { ActionResult } from '@/lib/action-result';
 import { describedBy } from '@/lib/aria-campo';
-import type { PaqueteAjuste } from '@/lib/equipo/paquetes';
+import type { PaqueteAjuste, PaqueteCambiado } from '@/lib/equipo/paquetes';
 import type { EnTexto } from '@/lib/legal/reglas-en-textos';
 import { intentar, loNuevo, textoDeFallo } from '@/lib/panel/ajustes-comun';
 import { dicenOtraCosa, ligaDeEnTextos } from '@/lib/panel/ajustes/liga-textos';
 import {
-  ELLAS_LO_SIGUEN,
   ESCRIBE_PRIMERO,
   bajoTituloDe,
   campoDelError,
   datosDe,
   datosDeAntes,
+  detalleRecomendado,
+  enLaFila,
   formaDe,
   hayCambios,
   listoCambiado,
@@ -30,6 +32,7 @@ import {
   listoOtraVez,
   preguntaQuitar,
   puedeGuardar,
+  siguenUsandolo,
   textoGuardar,
   vigenciaTexto,
   type FormaPaquete,
@@ -40,13 +43,16 @@ import { cambiarPaqueteAction, crearPaqueteAction, ponerALaVentaAction } from '.
 
 type Paso = 'forma' | 'quitar' | 'terminos';
 type Fallo = { texto: string; campo: keyof FormaPaquete | null };
+/** Qué va en camino: guardar lo escrito, volver a venderlo (el aro en la perilla) o dejar de venderlo. */
+type Ocupado = 'guardando' | 'volviendo' | 'quitando' | null;
 
 /**
  * Un campo (c-cp, libre-c.css:111-116): la etiqueta 13/500 arriba, 6 de espacio; el campo de 52, radio 16 (el `Input` de
- * la 3d). Con su error, marcado (`aria-invalid`, el estilo del `Input`) y nombrando el renglón del error: ESPERA DIBUJO
- * (bloque 13, «el campo marcado con su error»).
+ * la 3d). Con su error (bloque 13, parte 6): la línea tierra del `Input` (`aria-invalid`) y, si es Nombre o Renglón, la frase
+ * debajo (`FieldMessage`); los de la fila de tres la llevan bajo la fila. Apagado (la muestra y el Ilimitado, parte 4): el
+ * `Input` apagado, con su valor a la vista.
  */
-function Campo(p: { id: string; etiqueta: string; valor: string; onCambia: (v: string) => void; ejemplo: string; idError?: string | false; disabled?: boolean; numerico?: boolean; angosto?: boolean }) {
+function Campo(p: { id: string; etiqueta: string; valor: string; onCambia: (v: string) => void; ejemplo: string; idError?: string | false; mensaje?: string | null; disabled?: boolean; numerico?: boolean; angosto?: boolean }) {
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       <label htmlFor={p.id} className={cn('text-[0.8125rem] font-medium', p.angosto && 'whitespace-nowrap')}>
@@ -64,19 +70,28 @@ function Campo(p: { id: string; etiqueta: string; valor: string; onCambia: (v: s
         disabled={p.disabled}
         className={p.angosto ? 'px-3' : undefined}
       />
+      {p.mensaje && p.idError ? (
+        <FieldMessage id={p.idError} className="mt-0.5">
+          {p.mensaje}
+        </FieldMessage>
+      ) : null}
     </div>
   );
 }
 
+/** El aro chico en la perilla mientras vuelve a venderse (el del reformer, bloque 10; p13-faltantes.css:39). */
+const ARO =
+  '[&_[data-slot=switch-thumb]]:relative [&_[data-slot=switch-thumb]]:after:absolute [&_[data-slot=switch-thumb]]:after:inset-1 [&_[data-slot=switch-thumb]]:after:rounded-full [&_[data-slot=switch-thumb]]:after:border-2 [&_[data-slot=switch-thumb]]:after:border-ink/20 [&_[data-slot=switch-thumb]]:after:border-t-ink [&_[data-slot=switch-thumb]]:after:motion-safe:animate-[spin_0.8s_linear_infinite]';
+
 /** Un renglón con interruptor (b3-ops en b3-ph, p3-linea.css:180-182): 56 de alto en la hoja; título 16/500 y su detalle 14 secundaria. */
-function ConInterruptor({ titulo, detalle, checked, onCambia }: { titulo: string; detalle?: string; checked: boolean; onCambia: (v: boolean) => void }) {
+function ConInterruptor({ titulo, detalle, checked, onCambia, disabled, aro }: { titulo: string; detalle?: string; checked: boolean; onCambia: (v: boolean) => void; disabled?: boolean; aro?: boolean }) {
   return (
     <div className="flex min-h-14 items-center gap-3">
       <span className="flex min-w-0 flex-1 flex-col gap-px">
         <span className="text-base leading-[1.3] font-medium">{titulo}</span>
         {detalle ? <span className="text-sm leading-[1.35] text-muted-ink">{detalle}</span> : null}
       </span>
-      <Switch checked={checked} onCheckedChange={(v) => onCambia(v)} aria-label={titulo} />
+      <Switch checked={checked} onCheckedChange={(v) => onCambia(v)} aria-label={titulo} disabled={disabled} aria-busy={aro || undefined} className={cn(aro && ARO)} />
     </div>
   );
 }
@@ -87,14 +102,27 @@ const ANCHO_FORMA = 'ventana:w-[min(37.5rem,calc(100vw-2.5rem))]';
 const ESPACIO_FORMA = 'max-ventana:[&_[data-desplaza]>div]:gap-3';
 
 /**
- * La hoja de un paquete (`paqHoja`, p3-linea.js:191-198) y su pregunta para dejar de venderlo (`:201-202`). Lo nuevo va al
- * final y nunca es la muestra (2b). «Se vende» apagado pregunta antes; encendido, vale al instante. El «Listo» lleva
- * «Deshacer» al cambiar un paquete y al dejar de venderlo; al crear, no (decisión del usuario, 2026-12-13). Mientras
- * guarda, sin botón secundario y sin cerrarse (D-67, como Políticas). Si cambió la vigencia y los Términos dicen la de
- * antes, sigue en «Los Términos dicen otra cosa» (la forma de Políticas), solo cuando exista Textos legales (`conTerminos`):
- * ESPERA DIBUJO (bloque 13).
+ * La hoja de un paquete (`paqHoja`, p3-linea.js:191-198; bloque 13, `hoja13`) y sus pasos: la pregunta para dejar de
+ * venderlo (`pregunta13`) y «Los Términos dicen otra cosa» (`terminos13`). Lo nuevo va al final y nunca es la muestra (2b).
+ * «Se vende» apagado pregunta antes; encendido (uno que no se vende) vale al instante y la hoja se queda abierta. El
+ * «Listo» lleva «Deshacer» al cambiar un paquete (regresa todo, también el recomendado de antes) y al dejar de venderlo;
+ * al crear y al volver a vender, no (decisiones del usuario, 2026-12-13). Mientras guarda, sin botón secundario y sin
+ * cerrarse (D-67). Los Términos solo cuando exista Textos legales (`conTerminos`), con el «Listo» arriba.
  */
-export function HojaPaquete({ paquete, conTerminos, open, onOpenChange }: { paquete: PaqueteAjuste | null; conTerminos: boolean; open: boolean; onOpenChange: (o: boolean) => void }) {
+export function HojaPaquete({
+  paquete,
+  recomendadoId,
+  conTerminos,
+  open,
+  onOpenChange,
+}: {
+  paquete: PaqueteAjuste | null;
+  /** El que era el recomendado al abrir la hoja: si al guardar este pasa a serlo, «Deshacer» se lo regresa. */
+  recomendadoId: string | null;
+  conTerminos: boolean;
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+}) {
   const router = useRouter();
   const ventana = useVentana();
   const idError = useId();
@@ -102,7 +130,7 @@ export function HojaPaquete({ paquete, conTerminos, open, onOpenChange }: { paqu
   const [forma, setForma] = useState<FormaPaquete>(() => formaDe(paquete));
   const [paso, setPaso] = useState<Paso>('forma');
   const [fallo, setFallo] = useState<Fallo | null>(null);
-  const [guardando, setGuardando] = useState(false);
+  const [ocupado, setOcupado] = useState<Ocupado>(null);
   const [enTextos, setEnTextos] = useState<EnTexto[]>([]);
   // Algo va en camino: lo demás se ve igual pero no hace nada, y la hoja no se cierra (la respuesta cerraría otra después).
   const enCurso = useRef(false);
@@ -114,15 +142,15 @@ export function HojaPaquete({ paquete, conTerminos, open, onOpenChange }: { paqu
   };
   const de = (lista: PaqueteAjuste[], id: string) => lista.find((p) => p.id === id);
 
-  async function enCamino<T>(accion: () => Promise<T>): Promise<T | null> {
+  async function enCamino<T>(como: Exclude<Ocupado, null>, accion: () => Promise<T>): Promise<T | null> {
     enCurso.current = true;
-    setGuardando(true);
+    setOcupado(como);
     setFallo(null);
     try {
       return await intentar(accion);
     } finally {
       enCurso.current = false;
-      setGuardando(false);
+      setOcupado(null);
     }
   }
 
@@ -140,36 +168,51 @@ export function HojaPaquete({ paquete, conTerminos, open, onOpenChange }: { paqu
     setFallo({ texto: textoDeFallo(no), campo });
   }
 
+  /**
+   * «Deshacer» de un cambio: lo de antes con la marca nueva y, si este pasó a ser el recomendado, la marca de vuelta al que
+   * la tenía (decisión del usuario, 2026-12-13): dos guardados seguidos de `cambiarPaqueteAction`, cada uno con la marca de
+   * la respuesta anterior.
+   */
+  function deshacerCambio(antes: PaqueteAjuste, ahora: PaqueteAjuste) {
+    const otro = !antes.recomendado && ahora.recomendado && recomendadoId && recomendadoId !== antes.id ? recomendadoId : null;
+    return async (): Promise<ActionResult<PaqueteCambiado>> => {
+      const r = await cambiarPaqueteAction({ ...datosDeAntes(antes), marca: ahora.marca });
+      if (!r.ok || !otro) return r;
+      const viejo = de(r.data.paquetes, otro);
+      return viejo ? cambiarPaqueteAction({ ...datosDeAntes(viejo), recomendado: true, marca: viejo.marca }) : r;
+    };
+  }
+
   async function guardar() {
     if (enCurso.current) return;
     if (base && !hayCambios(forma, base)) return cerrar();
     const datos = datosDe(forma, base);
     if (!base) {
-      const r = await enCamino(() => crearPaqueteAction(datos));
+      const r = await enCamino('guardando', () => crearPaqueteAction(datos));
       if (!r?.ok) return noSeGuardo(r);
       avisarListo(listoCreado(de(r.data.paquetes, r.data.id)?.nombre ?? datos.nombre));
       return cerrar();
     }
     const antes = base;
-    const r = await enCamino(() => cambiarPaqueteAction({ ...datos, id: antes.id, marca: antes.marca }));
+    const r = await enCamino('guardando', () => cambiarPaqueteAction({ ...datos, id: antes.id, marca: antes.marca }));
     if (!r?.ok) return noSeGuardo(r);
     const ahora = de(r.data.paquetes, antes.id);
     if (ahora) setBase(ahora);
-    // «Deshacer»: lo de antes, con la marca nueva.
-    avisarListo(listoCambiado(ahora?.nombre ?? datos.nombre), ahora ? () => cambiarPaqueteAction({ ...datosDeAntes(antes), marca: ahora.marca }) : undefined);
+    // El «Listo», con «Deshacer», sale ya: si siguen los Términos, se queda arriba mientras la hoja pregunta (parte 2).
+    avisarListo(listoCambiado(ahora?.nombre ?? datos.nombre), ahora ? deshacerCambio(antes, ahora) : undefined);
     if (!conTerminos || r.data.enTextos.length === 0) return cerrar();
     setEnTextos(r.data.enTextos);
     setPaso('terminos');
   }
 
-  /** «Se vende»: apagarlo pregunta antes; encenderlo vale al instante (volver a venderlo: ESPERA DIBUJO, bloque 13). */
+  /** «Se vende»: apagarlo pregunta antes; encenderlo vale al instante y la hoja se queda abierta (parte 3). */
   async function seVende(on: boolean) {
     if (!base || enCurso.current) return;
     if (!on) {
       setFallo(null);
       return setPaso('quitar');
     }
-    const r = await enCamino(() => ponerALaVentaAction({ id: base.id, aLaVenta: true, marca: base.marca }));
+    const r = await enCamino('volviendo', () => ponerALaVentaAction({ id: base.id, aLaVenta: true, marca: base.marca }));
     if (!r?.ok) return noSeGuardo(r);
     const ahora = de(r.data.paquetes, base.id);
     if (ahora) setBase(ahora);
@@ -192,7 +235,7 @@ export function HojaPaquete({ paquete, conTerminos, open, onOpenChange }: { paqu
       }
       return ponerALaVentaAction({ id: base.id, aLaVenta: false, marca });
     };
-    const r = await enCamino(quitar);
+    const r = await enCamino('quitando', quitar);
     if (!r?.ok) return noSeGuardo(r);
     const ahora = de(r.data.paquetes, base.id);
     // «Deshacer»: volver a venderlo, con la marca nueva.
@@ -200,9 +243,13 @@ export function HojaPaquete({ paquete, conTerminos, open, onOpenChange }: { paqu
     cerrar();
   }
 
+  const guardando = ocupado !== null;
   const muestra = base?.muestra ?? false;
   const ilimitado = base !== null && base.clases === null;
-  const errorDe = (c: keyof FormaPaquete) => fallo?.campo === c && idError;
+  const campoMal = fallo?.campo ?? null;
+  const errorDe = (c: keyof FormaPaquete) => campoMal === c && idError;
+  // El de un campo va junto al campo; el que no es de un campo, abajo, solo (D-54).
+  const mensajeDe = (c: keyof FormaPaquete) => (campoMal === c && !enLaFila(c) ? fallo?.texto : null);
   let cuerpo: ReactNode = null;
   let apoyo: ReactNode[] = [];
   let principal: ReactNode = null;
@@ -211,54 +258,69 @@ export function HojaPaquete({ paquete, conTerminos, open, onOpenChange }: { paqu
   if (paso === 'forma') {
     cuerpo = (
       <>
-        {/* b3-fo y b3-f2 (p3-linea.css:174): 10 entre campos; Nombre y Renglón lado a lado en computadora (`:183`). */}
+        {/* b3-fo y b3-f2 (p3-linea.css:174): 10 entre campos; Nombre y Renglón lado a lado en la ventana (`:183`; p13-faltantes.css:20). */}
         <div className="@container/forma flex flex-col gap-2.5">
-          <div className="flex flex-col gap-2.5 lg:grid lg:grid-cols-2">
-            <Campo id="paq-nombre" etiqueta="Nombre" valor={forma.nombre} onCambia={(v) => cambia('nombre', v)} ejemplo="Promoción de enero" idError={errorDe('nombre')} />
-            <Campo id="paq-apoyo" etiqueta="Renglón de apoyo (opcional)" valor={forma.subtitulo} onCambia={(v) => cambia('subtitulo', v)} ejemplo="Solo este mes" idError={errorDe('subtitulo')} />
+          <div className="flex flex-col gap-2.5 ventana:grid ventana:grid-cols-2 ventana:items-start">
+            <Campo id="paq-nombre" etiqueta="Nombre" valor={forma.nombre} onCambia={(v) => cambia('nombre', v)} ejemplo="Promoción de enero" idError={errorDe('nombre')} mensaje={mensajeDe('nombre')} />
+            <Campo id="paq-apoyo" etiqueta="Renglón de apoyo (opcional)" valor={forma.subtitulo} onCambia={(v) => cambia('subtitulo', v)} ejemplo="Solo este mes" idError={errorDe('subtitulo')} mensaje={mensajeDe('subtitulo')} />
           </div>
           {/* b3-f3 (p3-linea.css:175-177): 3 columnas con 8, relleno 0 12, la etiqueta sin partir; con menos de 336, en 2. */}
           <div className="grid grid-cols-3 gap-2 @max-[21rem]/forma:grid-cols-2">
             <Campo id="paq-precio" etiqueta="Precio" valor={forma.precio} onCambia={(v) => cambia('precio', v)} ejemplo="$" numerico angosto idError={errorDe('precio')} />
-            {/* La muestra (de 1) y el Ilimitado no cambian sus clases (duda nueva 6): apagado, ESPERA DIBUJO (bloque 13). */}
+            {/* La muestra (de 1) y el Ilimitado no cambian sus clases (duda nueva 6): apagado, con su valor a la vista (parte 4). */}
             <Campo id="paq-clases" etiqueta="Clases" valor={forma.clases} onCambia={(v) => cambia('clases', v)} ejemplo="10" numerico angosto idError={errorDe('clases')} disabled={muestra || ilimitado} />
             <Campo id="paq-dias" etiqueta="Días para usarlas" valor={forma.vigencia} onCambia={(v) => cambia('vigencia', v)} ejemplo="30" numerico angosto idError={errorDe('vigencia')} />
           </div>
+          {/* El error de la fila de tres, bajo la fila, a todo lo ancho (parte 6). */}
+          {campoMal && enLaFila(campoMal) ? <FieldMessage id={idError}>{fallo?.texto}</FieldMessage> : null}
         </div>
         <div className="flex flex-col divide-y divide-line">
-          {/* La muestra nunca es la recomendada (2b): sin su renglón, ESPERA DIBUJO (bloque 13). «Solo uno a la vez», solo
-              en la ventana (en celular, un renglón de apoyo como máximo, D-64; decisión del usuario, 2026-12-13). */}
-          {!muestra ? <ConInterruptor titulo="Es el recomendado" detalle={ventana ? 'Solo uno a la vez' : undefined} checked={forma.recomendado} onCambia={(v) => cambia('recomendado', v)} /> : null}
-          {base ? <ConInterruptor titulo="Se vende" checked={base.aLaVenta} onCambia={seVende} /> : null}
+          {/* La muestra nunca es la recomendada (2b): apagado y a la vista (parte 4). Su renglón, solo en la ventana y sin error
+              (en celular, un renglón de apoyo como máximo, D-64). */}
+          <ConInterruptor
+            titulo="Es el recomendado"
+            detalle={ventana && !fallo ? detalleRecomendado(muestra) : undefined}
+            checked={muestra ? false : forma.recomendado}
+            onCambia={(v) => cambia('recomendado', v)}
+            disabled={muestra}
+          />
+          {base ? <ConInterruptor titulo="Se vende" checked={base.aLaVenta} onCambia={seVende} aro={ocupado === 'volviendo'} /> : null}
         </div>
       </>
     );
-    principal = guardando ? (
-      <Button loading>Guardando…</Button>
-    ) : puedeGuardar(forma) ? (
-      <Button onClick={guardar}>{textoGuardar(forma)}</Button>
-    ) : (
-      <Button disabled>{ESCRIBE_PRIMERO}</Button>
-    );
+    principal =
+      ocupado === 'guardando' ? (
+        <Button loading>Guardando…</Button>
+      ) : puedeGuardar(forma) ? (
+        // Mientras vuelve a venderse, el botón se ve igual pero apagado (`hoja13`, `vuelve`).
+        <Button onClick={guardar} disabled={guardando}>
+          {textoGuardar(forma)}
+        </Button>
+      ) : (
+        <Button disabled>{ESCRIBE_PRIMERO}</Button>
+      );
     secundario = guardando ? null : (
       <Button variant="secondary" onClick={cerrar}>
         No, dejarlo así
       </Button>
     );
   } else if (paso === 'quitar' && base) {
+    const n = base.alumnas;
     cuerpo = (
       <>
         <CambiaEncabezado icono={<CircleX />} titulo={preguntaQuitar(base.nombre)} />
-        {/* Con 0 y con 1 alumnas, ESPERA DIBUJO (bloque 13): mientras, los mismos dos números. */}
-        <NumerosGrandes>
-          <NumeroGrande valor={base.alumnas} etiqueta={base.alumnas === 1 ? 'alumna lo tiene' : 'alumnas lo tienen'} icono={<Users />} />
-          <NumeroGrande valor={vigenciaTexto(base.vigenciaDias)} etiqueta="para usarlo" icono={<CalendarDays />} />
-        </NumerosGrandes>
+        {/* Con ninguna, sin los dos números (parte 5). */}
+        {n > 0 ? (
+          <NumerosGrandes>
+            <NumeroGrande valor={n} etiqueta={n === 1 ? 'alumna lo tiene' : 'alumnas lo tienen'} icono={<Users />} />
+            <NumeroGrande valor={vigenciaTexto(base.vigenciaDias)} etiqueta="para usarlo" icono={<CalendarDays />} />
+          </NumerosGrandes>
+        ) : null}
       </>
     );
     apoyo = [
-      <Pie key="siguen" icono={<Ticket />}>
-        {ELLAS_LO_SIGUEN}
+      <Pie key="siguen" icono={n > 0 ? <Ticket /> : <Users />}>
+        {siguenUsandolo(n)}
       </Pie>,
     ];
     principal = (
@@ -302,19 +364,20 @@ export function HojaPaquete({ paquete, conTerminos, open, onOpenChange }: { paqu
         if (!o && enCurso.current) return;
         onOpenChange(o);
       }}
-      // En celular, la hoja sin ícono y el título al centro (`eq === 'pc' ? 'boleto' : ''`, p3-linea.js:197); la pregunta,
-      // con el suyo (CambiaEncabezado).
+      // En celular, la hoja sin ícono y el título al centro (`eq === 'pc' ? 'boleto' : ''`, p3-linea.js:197); la pregunta y
+      // los Términos, con el suyo (CambiaEncabezado).
       icono={ventana ? <Ticket /> : null}
       centrado={!ventana}
       titulo={base ? base.nombre : 'Paquete nuevo'}
       // Con error, va solo el error: sin el renglón bajo el título (D-54).
       bajoTitulo={fallo ? undefined : bajoTituloDe(base)}
       apoyo={apoyo}
-      error={fallo?.texto ?? null}
-      idError={idError}
+      // El error de un campo va junto al campo (parte 6); el otro, aquí.
+      error={fallo && !fallo.campo ? fallo.texto : null}
+      idError={fallo && !fallo.campo ? idError : undefined}
       botones={<BotonesHoja principal={principal} secundario={secundario} />}
-      // La pregunta es una `b1hoja` sin `b3-ph`: los 500 de la hoja (D9).
-      className={paso === 'quitar' ? undefined : cn(ANCHO_FORMA, paso === 'forma' && ESPACIO_FORMA)}
+      // La pregunta y los Términos son una `b1hoja` sin `b3-ph`: los 500 de la hoja (D9; bloque 13, medidas).
+      className={paso === 'forma' ? cn(ANCHO_FORMA, ESPACIO_FORMA) : undefined}
     >
       {cuerpo}
     </HojaD33>
