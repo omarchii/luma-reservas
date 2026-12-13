@@ -5,7 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { useRef, useState, type CSSProperties } from 'react';
 import { guardarTextoAction } from '@/app/panel/ajustes/actions';
 import { BotonGuardar, PreguntaAlSalir, enfocarElError, pedirSalir } from '@/components/kit/guardar';
-import { PageHead } from '@/components/kit/page-head';
+import { EYEBROW_CLASS, PageHead } from '@/components/kit/page-head';
 import { useHijaAbierta } from '@/components/shell/hija-abierta';
 import { avisarListo } from '@/components/panel/listo';
 import { Input } from '@/components/ui/input';
@@ -117,7 +117,7 @@ export function DocumentoTexto({ inicial }: { inicial: ConSecciones }) {
       <div className="rise flex flex-col gap-5 lg:grid lg:grid-cols-[18.75rem_minmax(0,1fr)] lg:items-start" style={orden(1)}>
         <section aria-label="Secciones" className={cn('rounded-card bg-surface px-5 py-2 shadow-card lg:px-6 lg:py-2.5', pedida !== null && 'max-lg:hidden')}>
           {/* «Secciones» solo en computadora (p3-linea.js:286-287). */}
-          <h2 className="hidden pt-3 pb-1 text-xs leading-[1.5] font-semibold tracking-[.2em] text-muted-ink uppercase lg:block">Secciones</h2>
+          <h2 className={cn(EYEBROW_CLASS, 'hidden pt-3 pb-1 lg:block')}>Secciones</h2>
           <ul>
             {texto.secciones.map((s, i) => {
               const on = pc !== false && i === elegida;

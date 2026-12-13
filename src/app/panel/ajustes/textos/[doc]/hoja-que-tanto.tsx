@@ -67,7 +67,7 @@ export function HojaQueTanto({ open, onOpenChange, bajoTitulo, tipo, onTipo, onG
                 botones.current[(i + 1) % 2]?.focus();
               }}
               className={cn(
-                'flex flex-col items-center gap-1 rounded-card bg-surface px-2 py-4 text-center shadow-card outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink [&>svg]:size-6 [&>svg]:text-em [&>svg]:[stroke-width:1.8]',
+                'flex flex-col items-center gap-1 rounded-card bg-surface px-2 py-4 text-center shadow-card outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink [&>svg]:size-5 [&>svg]:text-em [&>svg]:[stroke-width:1.8]',
                 on && 'shadow-[inset_0_0_0_1.5px_var(--ink)]',
               )}
             >
