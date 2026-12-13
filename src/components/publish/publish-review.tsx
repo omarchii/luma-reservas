@@ -112,7 +112,8 @@ export function PublishReview({ cabeza }: { cabeza?: React.ReactNode }) {
       <h2 ref={intro} tabIndex={-1} className="text-xl leading-[1.2] outline-none">
         {view.count === 1 ? '1 cambio por publicar' : `${view.count} cambios por publicar`}
       </h2>
-      <ChangeList changes={view.changes} busy={busy || view.readOnly} canRevert={!running} onAsk={onAsk} />
+      {/* Mientras sale «Publicando…», «Regresar» se queda en carbón (dibujo del bloque 12) pero no abre la pregunta. */}
+      <ChangeList changes={view.changes} busy={(busy && !publishing) || view.readOnly} canRevert={!running} onAsk={publishing ? () => {} : onAsk} />
       {/* El error va solo (D-54), en tierra con la pieza de la 4.6 (decisión 13). */}
       {invalid.length > 0 ? (
         <div role="status" className="mt-3">

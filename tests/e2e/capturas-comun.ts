@@ -96,6 +96,20 @@ export async function sinReloj(page: Page, { vigilar = false } = {}) {
       for (const b of document.querySelectorAll('[role="timer"] b')) {
         if (/^\d+$/.test(b.textContent ?? '') && b.textContent !== '30') b.textContent = '30';
       }
+      // La barra de horarios de Entrar (app/entrar/hoy-del-estudio.tsx): la hora, lo que falta y el avance de la clase de
+      // ahora corren con el reloj. Se escribe en su mismo nodo de texto, para que React siga con el suyo. El avance cambia
+      // junto con el minuto (un cambio de texto): con eso el vigilante ya lo vuelve a fijar, sin vigilar cada `style`.
+      const texto = (sel: string, de: (t: string) => string) => {
+        for (const e of document.querySelectorAll(sel)) {
+          const n = e.firstChild;
+          if (n && n.nodeType === Node.TEXT_NODE && n.nodeValue !== de(n.nodeValue ?? '')) n.nodeValue = de(n.nodeValue ?? '');
+        }
+      };
+      texto('[data-reloj-h]', () => '11');
+      texto('[data-reloj-m]', () => '00');
+      texto('[data-reloj-frase]', (t) => t.replace(/\b\d+ h(?: \d+ min)?|\b\d+ min/g, '30 min'));
+      for (const e of document.querySelectorAll<HTMLElement>('[data-avance="ancho"]')) if (e.style.width !== '50%') e.style.width = '50%';
+      for (const e of document.querySelectorAll<HTMLElement>('[data-avance="marca"]')) if (!e.style.translate.startsWith('50%')) e.style.translate = '50% 0';
     };
     fijar();
     const w = window as typeof window & { __relojFijo?: MutationObserver };

@@ -94,7 +94,8 @@ function CardFields({ values, errors, saving, locked, set }: FieldsProps) {
           id="team-kind"
           value={values.kind}
           onChange={(e) => set('kind', e.target.value as TeamKind)}
-          disabled={locked || saving}
+          // Mientras guarda se queda con su color (dibujo del bloque 12, paso 2 y 3): solo el alta la bloquea.
+          disabled={locked}
           aria-invalid={errors.kind ? true : undefined}
           aria-describedby={errors.kind ? 'team-kind-error' : undefined}
           className={SELECT_CLASS}
@@ -419,7 +420,7 @@ function Ficha({ initial, existing, puedeCuentas }: { initial: TeamFormValues; e
   const [removing, setRemoving] = useState(false);
   const [removeError, setRemoveError] = useState<string | null>(null);
   function abrirQuitar() {
-    if (dirty) return;
+    if (dirty || saving) return;
     setRemoveError(null);
     setQuitando(true);
   }
@@ -519,7 +520,8 @@ function Ficha({ initial, existing, puedeCuentas }: { initial: TeamFormValues; e
                     {pendingVisible !== null ? 'Guardando…' : shownVisible ? '' : 'Su tarjeta se queda guardada'}
                   </span>
                 </span>
-                <Switch aria-label="Se muestra en tu página" checked={shownVisible} disabled={pendingVisible !== null || saving} onCheckedChange={(on) => void toggleVisible(on)} />
+                {/* Mientras guarda la ficha no se mueve, pero sin apagarse ni candado (dibujo del bloque 12). */}
+                <Switch aria-label="Se muestra en tu página" checked={shownVisible} disabled={pendingVisible !== null} readOnly={saving} onCheckedChange={(on) => void toggleVisible(on)} />
               </div>
               <CuentaFila {...cuenta} />
             </Card>
@@ -541,14 +543,15 @@ function Ficha({ initial, existing, puedeCuentas }: { initial: TeamFormValues; e
             type="button"
             variant="link"
             className="self-center text-irreversible not-disabled:not-aria-busy:hover:text-irreversible"
-            disabled={saving || pendingVisible !== null}
-            aria-disabled={dirty || undefined}
-            aria-describedby={dirty ? 'team-remove-dirty' : undefined}
+            disabled={pendingVisible !== null}
+            aria-disabled={(dirty && !saving) || undefined}
+            aria-describedby={dirty && !saving ? 'team-remove-dirty' : undefined}
             onClick={abrirQuitar}
           >
             Quitar del equipo
           </Button>
-          {dirty && (
+          {/* Mientras guarda, ni el renglón ni la liga apagada: la espera se ve igual que en el dibujo del bloque 12. */}
+          {dirty && !saving && (
             <p id="team-remove-dirty" className="-mt-3 text-center text-[0.875rem] text-muted-ink">
               Guarda tus cambios antes de quitar del equipo.
             </p>
