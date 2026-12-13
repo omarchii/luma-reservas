@@ -92,7 +92,9 @@ export function HojaDevolver({ hoja, open, onOpenChange }: PropsDeHoja<'devolver
     return (
       // Su último día, en presente (caso 12 del dinero, aprobado el 2026-12-12): «… vence hoy» y a quién pedírsela.
       <HojaD33 open={open} onOpenChange={onOpenChange} icono={<Clock />} titulo={tituloVencidoSinPermiso(alumna.name, que.venceHoy)} boleto={<Boleto clase={que.clase} />} botones={null}>
-        <Pie icono={null}>{que.venceHoy ? VENCE_HOY_PIDESELA : textoVencidoSinPermiso(que.vence)}</Pie>
+        <Pie icono={null} parejo={que.venceHoy}>
+          {que.venceHoy ? VENCE_HOY_PIDESELA : textoVencidoSinPermiso(que.vence)}
+        </Pie>
       </HojaD33>
     );
   }

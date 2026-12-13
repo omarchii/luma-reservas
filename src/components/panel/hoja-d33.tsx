@@ -223,12 +223,16 @@ export function CuerpoHojaD33({
   );
 }
 
-/** Un renglón chico al centro: ícono en tierra y una frase de un renglón (b1-pie, p1-linea.css:43-45). */
-export function Pie({ icono, children }: { icono: ReactNode; children: ReactNode }) {
+/**
+ * Un renglón chico al centro: ícono en tierra y una frase de un renglón (b1-pie, p1-linea.css:43-45). `parejo`: si parte en dos
+ * renglones, se reparte parejo (`.pie span{text-wrap:balance}`, dibujo de los casos de dinero 11 a 16, 2026-12-12); solo los
+ * renglones de esos casos lo piden.
+ */
+export function Pie({ icono, children, parejo = false }: { icono: ReactNode; children: ReactNode; parejo?: boolean }) {
   return (
     <p className="flex items-center justify-center gap-2 text-center text-[0.875rem] leading-[1.35] text-muted-ink [&>svg]:size-[1.125rem] [&>svg]:shrink-0 [&>svg]:stroke-[1.8] [&>svg]:text-em">
       {icono}
-      <span>{children}</span>
+      <span className={parejo ? 'text-balance' : undefined}>{children}</span>
     </p>
   );
 }

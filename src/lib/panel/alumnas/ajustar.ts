@@ -47,6 +47,11 @@ export type PaqueteAjustable = {
   ilimitado: boolean;
   vencido: boolean;
   vencieron?: number;
+  /**
+   * El que espera en fila detrás de este (solo el que usa: `Ficha.enFila`, el primero), con sus clases (null el Ilimitado).
+   * Dejar este en 0 o vencido lo hace empezar ese día (caso 13 del dinero: `avisoDelQueSigue`).
+   */
+  sigue?: { clases: number | null };
 };
 
 /**
@@ -70,6 +75,7 @@ export function paqueteParaAjustar(ficha: Ficha, packageId: string): { tipo: 'si
         ilimitado: u.classes === null,
         vencido: u.vencido,
         ...(u.vencido && u.classes !== null ? { vencieron: u.vencieron ?? 0 } : {}),
+        ...(ficha.enFila.length > 0 ? { sigue: { clases: ficha.enFila[0].classes } } : {}),
       },
     };
   }
@@ -120,6 +126,19 @@ export const venceMuyLejos = (p: Pick<PaqueteAjustable, 'expiresOn'>, e: Pick<Es
 export function textoVenceMuyLejos(hoy: string): string {
   const tope = unAnoDespues(hoy);
   return `Lo más lejos que puede vencer es el ${dayMonth(tope)} ${tope.slice(0, 4)}, a un año de hoy.`;
+}
+/**
+ * El renglón arriba de los botones cuando hay otro paquete en fila y este se deja en 0 clases o con una fecha que ya pasó
+ * (caso 13 del dinero, opción B, aprobada el 2026-12-12): «Con 0 clases, este se acaba y empieza el de 12.» / «Con esa fecha,
+ * este se vence y empieza el de 12.» (el número: las clases del que sigue). Sin otro en fila, nada. Si el que sigue es un
+ * Ilimitado, el dibujo no lo trae: nada.
+ */
+export function avisoDelQueSigue(p: PaqueteAjustable, e: EstadoAjuste, hoy: string): string | null {
+  if (!p.sigue || p.sigue.clases === null || p.vencido) return null;
+  const n = p.sigue.clases;
+  if (!p.ilimitado && e.quedan === 0 && p.quedan !== 0) return `Con 0 clases, este se acaba y empieza el de ${n}.`;
+  if (e.vence !== p.expiresOn && e.vence < hoy) return `Con esa fecha, este se vence y empieza el de ${n}.`;
+  return null;
 }
 /** Una fecha del calendario (D-T11 = A, 2026-12-09): la opción de la pista se suelta. */
 export const otraFecha = (e: EstadoAjuste, fecha: string): EstadoAjuste => ({ ...e, mas: null, vence: fecha });

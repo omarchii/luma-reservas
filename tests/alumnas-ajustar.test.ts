@@ -8,6 +8,7 @@ import {
   QUEDAN_FUERA_TEXTO,
   QUEDAN_TOPE,
   avisoAjustado,
+  avisoDelQueSigue,
   botonAjustar,
   cambiosDelAjuste,
   darUna,
@@ -223,7 +224,7 @@ describe('lo que dice', () => {
     // Con otro de 12 en fila, el `quedan` del servidor diría 21 (`clasesQuedan`): no entra. Van las que se mandaron o, si
     // solo cambió la fecha, las que tenía; la fecha, la del servidor (la de ese paquete).
     const f = ficha({ enFila: [{ id: 'p-4', name: '12 clases', classes: 12, startsOn: '2026-12-15', expiresOn: '2027-01-14' }] });
-    expect(paqueteParaAjustar(f, 'p-1')).toEqual({ tipo: 'si', p: sofia });
+    expect(paqueteParaAjustar(f, 'p-1')).toEqual({ tipo: 'si', p: { ...sofia, sigue: { clases: 12 } } });
     const e = { ...masDias(darUna(estadoInicial(sofia)), sofia, '7', HOY), motivo: 'cortesia' as const };
     expect(textoAjustado('Sofía', sofia, entradaAjustar('st-1', sofia, e)!, '2026-12-21')).toBe('Listo. Sofía tiene 9 clases, hasta el 21 dic.');
     expect(textoAjustado('Sofía', sofia, { vence: '2026-12-21' }, '2026-12-21')).toBe('Listo. Sofía tiene 8 clases, hasta el 21 dic.');
@@ -261,5 +262,31 @@ describe('la fecha de Ajustar (caso 14 del dinero, aprobado el 2026-12-12)', () 
     // Uno que ya vencía más lejos (no debería haberlo): si la fecha no cambia, no avisa (como el servidor).
     const lejano = { ...sofia, expiresOn: '2028-03-01' };
     expect(venceMuyLejos(lejano, estadoInicial(lejano), HOY)).toBe(false);
+  });
+});
+
+describe('con otro paquete en fila: dejar este en 0 o vencido (caso 13 del dinero, opción B, aprobada el 2026-12-12)', () => {
+  const conFila = ficha({ enFila: [{ id: 'p-4', name: '12 clases', classes: 12, startsOn: '2026-12-15', expiresOn: '2027-01-14' }] });
+  const p = (paqueteParaAjustar(conFila, 'p-1') as { tipo: 'si'; p: PaqueteAjustable }).p;
+  it('sabe cuántas clases trae el que sigue; sin otro en fila, no', () => {
+    expect(p.sigue).toEqual({ clases: 12 });
+    expect(paqueteParaAjustar(ficha(), 'p-1')).toEqual({ tipo: 'si', p: sofia });
+  });
+  it('en 0 clases o con una fecha que ya pasó: el renglón del dibujo; si no, nada', () => {
+    let e = estadoInicial(p);
+    for (let i = 0; i < 8; i++) e = quitarUna(e);
+    expect(avisoDelQueSigue(p, e, HOY)).toBe('Con 0 clases, este se acaba y empieza el de 12.');
+    expect(avisoDelQueSigue(p, otraFecha(estadoInicial(p), '2026-12-08'), HOY)).toBe('Con esa fecha, este se vence y empieza el de 12.');
+    // Hoy todavía vale (`coversDate`): no se vence.
+    expect(avisoDelQueSigue(p, otraFecha(estadoInicial(p), HOY), HOY)).toBeNull();
+    expect(avisoDelQueSigue(p, quitarUna(estadoInicial(p)), HOY)).toBeNull();
+    expect(avisoDelQueSigue(p, estadoInicial(p), HOY)).toBeNull();
+    // Sin otro en fila, o si el que sigue es un Ilimitado (el dibujo no lo trae): nada.
+    expect(avisoDelQueSigue(sofia, otraFecha(estadoInicial(sofia), '2026-12-08'), HOY)).toBeNull();
+    expect(avisoDelQueSigue({ ...p, sigue: { clases: null } }, otraFecha(estadoInicial(p), '2026-12-08'), HOY)).toBeNull();
+  });
+  it('uno por empezar no trae al que sigue (la fila espera al que usa)', () => {
+    const f = ficha({ ...conFila, porEmpezar: [{ id: 'p-3', name: '8 clases', classes: 8, startsOn: '2026-12-20', expiresOn: '2027-01-19', quedan: 3, circulos: [] }] });
+    expect((paqueteParaAjustar(f, 'p-3') as { tipo: 'si'; p: PaqueteAjustable }).p.sigue).toBeUndefined();
   });
 });

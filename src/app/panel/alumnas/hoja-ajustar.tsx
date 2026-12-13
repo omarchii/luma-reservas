@@ -7,7 +7,7 @@ import { Calendar, Clock, Minus, Pencil, Plus, Ticket } from 'lucide-react';
 import { EYEBROW_CLASS } from '@/components/kit/page-head';
 import { Pista } from '@/components/kit/pista';
 import { PISTA_A_LO_ANCHO } from '@/components/kit/pista-estilos';
-import { BotonesHoja, HojaD33 } from '@/components/panel/hoja-d33';
+import { BotonesHoja, HojaD33, Pie } from '@/components/panel/hoja-d33';
 import { avisarListo } from '@/components/panel/listo';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -20,6 +20,7 @@ import {
   NO_SE_PUDO_GUARDAR,
   QUEDAN_TOPE,
   avisoAjustado,
+  avisoDelQueSigue,
   botonAjustar,
   darUna,
   entradaAjustar,
@@ -221,6 +222,9 @@ export function HojaAjustar({ hoja, open, onOpenChange }: PropsDeHoja<'ajustar'>
   const enQuedan = aviso?.field === 'quedan';
   const enVence = aviso?.field === 'vence';
   const grande = fechaGrande(estado.vence, hoy);
+  // Con otro paquete en fila, dejar este en 0 o vencido hace empezar el que sigue: un renglón arriba de los botones (caso 13,
+  // opción B). Con error no sale (D-54).
+  const sigue = avisoDelQueSigue(p, estado, hoy);
   /** Lo común al campo de fecha, escondido o a la vista (`f-campo`). */
   const campoFecha = {
     'aria-label': 'Cuándo vence',
@@ -240,6 +244,15 @@ export function HojaAjustar({ hoja, open, onOpenChange }: PropsDeHoja<'ajustar'>
       titulo={`Ajustar lo de ${alumna.name}`}
       error={aviso?.message ?? null}
       idError={idError}
+      apoyo={
+        sigue
+          ? [
+              <Pie key="sigue" icono={<Ticket />} parejo>
+                {sigue}
+              </Pie>,
+            ]
+          : undefined
+      }
       botones={
         <BotonesHoja
           principal={
