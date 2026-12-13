@@ -33,6 +33,17 @@ const listo = (page: Page, texto: string | RegExp) => page.locator('[data-sonner
 /** A qué altura de la ventana va el renglón de alguien en la lista del celular, delante o detrás (con la hoja abierta, quien se recorre es `body`). */
 const alturaDeSuRenglon = (page: Page, id: string) =>
   page.evaluate((i) => Math.round(document.querySelector(`ul[aria-label="Personas del equipo"] a[href$="${i}"]`)!.getBoundingClientRect().top), id);
+/**
+ * Si su renglón ya está en su lugar: ni él ni lo que lo contiene sigue entrando. Al llegar, la lista sube 8 px (`.rise`, con
+ * su espera); medido a media entrada, delante va 8 px más abajo que detrás, donde la lista no entra.
+ */
+const renglonQuieto = (page: Page, id: string) =>
+  page.evaluate((i) => {
+    for (let e: Element | null = document.querySelector(`ul[aria-label="Personas del equipo"] a[href$="${i}"]`); e; e = e.parentElement) {
+      if (e.getAnimations().some((a) => a.playState !== 'finished')) return false;
+    }
+    return true;
+  }, id);
 /** Cuenta los cuadros en que la lista de Permisos (delante o detrás) no está. */
 const contarFaltas = (page: Page) =>
   page.evaluate(() => {
@@ -173,11 +184,13 @@ test.describe('La cuenta de una persona', () => {
     await visit(page, '/panel/usuarios?puesto=recepcion');
     await sinHuesos(page);
     const persona = page.getByRole('list', { name: 'Personas del equipo' }).getByRole('link', { name: new RegExp(`Rita ${sufijo(info.project.name)}`) });
+    const id = idDe(`rita-${info.project.name}`);
+    // Con la lista ya quieta: a media entrada, bajarla y medir su renglón da 8 px de más (la CI lo vio: 250 delante, 242 detrás).
+    await expect.poll(() => renglonQuieto(page, id), 'la lista terminó de entrar').toBe(true);
     await persona.scrollIntoViewIfNeeded();
     await page.evaluate(() => window.scrollBy(0, 120));
     const alto = await page.evaluate(() => window.scrollY);
     expect(alto).toBeGreaterThan(40);
-    const id = idDe(`rita-${info.project.name}`);
     const renglon = await alturaDeSuRenglon(page, id);
     /** Por dónde va su renglón en la lista, esté delante o detrás; null si no hay lista. Y si la lista está a medio entrar. */
     await page.evaluate((id) => {
