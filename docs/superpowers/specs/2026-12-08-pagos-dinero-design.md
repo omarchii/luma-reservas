@@ -674,6 +674,7 @@ Cada una con su prueba en Postgres real.
 - **`package_adjustment`** (devolver y ajustar) sigue igual: no mueve dinero y no entra al corte. Devolver una clase y Ajustar no aceptan un paquete anulado («Ese paquete se anuló.», texto de Fable; M8); va en la lista de lectores del plan del 3a.
 - **Un paquete de $0 no se vende,** solo se da como cortesía (regla del 2).
 - **La 2b** agrega `vio` a la venta: pasa tal cual (2026-12-09: sin «¿Desde cuándo vale?», que es de Políticas).
+- **`vio` es obligatorio desde Ajustes C4** (2026-12-13): las tres entradas que venden lo piden siempre y el servidor lo compara con el paquete de hoy (`PAQUETE_CAMBIO`). El plan del 3a no lo regresa a opcional.
 - **Las dudas del 2 que esta spec resuelve:** «Deshacer una venta» (sección 11.2) y «Formas de pago en mostrador» (ya decidido: varias a la vez; aquí solo se suma qué terminal).
 
 ## 18. Pruebas
