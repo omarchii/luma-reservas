@@ -1,16 +1,16 @@
 'use client';
 
-import { IdCard, RefreshCw } from 'lucide-react';
+import { Lock, RefreshCw } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { useId, useState, type ReactNode } from 'react';
 import { BotonesHoja, Pie } from '@/components/panel/hoja-d33';
 import { avisarListo } from '@/components/panel/listo';
-import { SignoPuesto } from '@/components/panel/puestos/icono-puesto';
 import { Button } from '@/components/ui/button';
 import type { ActionResult } from '@/lib/action-result';
 import { describedBy } from '@/lib/aria-campo';
 import { brinco } from '@/lib/panel/ajustes-comun';
 import { cn } from '@/lib/utils';
+import { useVentana } from '@/lib/use-ventana';
 import type { OpcionPuesto } from './cuenta';
 import { MarcoPaso, useGuardado } from './hojas-cuenta';
 import { BloqueApoyo } from './piezas';
@@ -40,6 +40,14 @@ export function claseDeHojaSuPuesto(cuantos: number): string | undefined {
   return enDosColumnas(cuantos) ? 'lg:w-[min(45rem,calc(100vw-2.5rem))]' : undefined;
 }
 
+/**
+ * En tableta (600 a 1023) el paso va en la hoja de la persona (`CuentaPersona`): 500, o 560 con más de cuatro puestos, siempre
+ * en una columna y con sus frases (ELECCIONES-P10; `def\permisos.cjs:50`).
+ */
+export function claseDeVentanaSuPuesto(cuantos: number): string | undefined {
+  return cuantos > 4 ? 'ventana:w-[min(35rem,calc(100vw-2.5rem))]' : undefined;
+}
+
 export function textoDelBoton({ nuevo, tienePuesto, guardando }: { nuevo: string | null; tienePuesto: boolean; guardando: boolean }): string {
   if (guardando) return 'Guardando…';
   if (nuevo) return `Pasarla a ${nuevo}`;
@@ -47,14 +55,12 @@ export function textoDelBoton({ nuevo, tienePuesto, guardando }: { nuevo: string
 }
 
 /**
- * La lista al pintarse. El de hoy queda entero a la vista, arriba de lo que se desvanece, aunque sea de los últimos: se
- * acomoda cada vez que algo cambia de tamaño (la letra, la hoja) hasta que la persona la toca. Y `--falta` dice cuánto queda por ver abajo
- * (hasta 48): de eso es el desvanecido, que se va solo al llegar al final. Va en el `ref` y no en un efecto: en computadora
- * la hoja monta lo de adentro después.
+ * La lista al pintarse. El de hoy queda entero a la vista aunque sea de los últimos: se acomoda cada vez que algo cambia de
+ * tamaño (la letra, la hoja) hasta que la persona la toca. Sin desvanecido abajo: el dibujo la corta en seco (`U.rueda`,
+ * def\permisos.cjs:17). Va en el `ref` y no en un efecto: en computadora la hoja monta lo de adentro después.
  */
 function alPintarLista(l: HTMLDivElement | null) {
   if (!l) return;
-  const medir = () => l.style.setProperty('--falta', `${Math.max(0, Math.min(48, l.scrollHeight - l.clientHeight - l.scrollTop))}px`);
   let tocada = false;
   const alTocar = () => {
     tocada = true;
@@ -65,17 +71,14 @@ function alPintarLista(l: HTMLDivElement | null) {
     if (suya) {
       // Con `offsetTop`, que no cambia a medio brinquito. Sin pasarse de su orilla de arriba (los 4 son el aire de la lista).
       const arriba = suya.offsetTop - l.offsetTop;
-      l.scrollTop = Math.min(arriba + suya.offsetHeight + 48 - l.clientHeight, arriba - 4);
+      l.scrollTop = Math.min(arriba + suya.offsetHeight + 4 - l.clientHeight, arriba - 4);
     }
-    medir();
   });
   // También cada tarjeta: si la lista está en su tope, que cambie lo de adentro no cambia su tamaño.
   for (const e of [l, ...l.children]) ro.observe(e);
-  l.addEventListener('scroll', medir, { passive: true });
   for (const t of TOQUES) l.addEventListener(t, alTocar, { passive: true });
   return () => {
     ro.disconnect();
-    l.removeEventListener('scroll', medir);
     for (const t of TOQUES) l.removeEventListener(t, alTocar);
   };
 }
@@ -83,16 +86,20 @@ function alPintarLista(l: HTMLDivElement | null) {
 /**
  * «Su puesto» (bloque 7, `supuesto7`): todos los puestos con lo que hace cada uno y el de hoy marcado. Cambiarlo deja los
  * permisos de ese puesto y no lleva «Deshacer». Si falla, el error va en lugar del renglón de apoyo (D-54).
+ * En celular (hasta 599; bloque 10, ELECCIONES-P10 y def\permisos.cjs:49): los puestos sin su frase y el aviso en un renglón
+ * suelto, sin tarjeta. Sin ✕: trae «No, dejarla así» (D-67).
  */
 export function PasoSuPuesto({ persona, puestoDeHoy, puestos, pc, alCerrar, alGuardar, guardar }: PasoSuPuestoProps): ReactNode {
   const idLista = useId();
   const quieta = useReducedMotion();
   const [elegido, setElegido] = useState<string | null>(null);
   const { guardando, fallo, limpiar, correr } = useGuardado(persona, alGuardar);
+  // Se abre al tocar «Su puesto», ya hidratado: el ancho se sabe desde el primer dibujo. En computadora (`pc`) siempre es ventana.
+  const ventana = useVentana();
+  const largo = pc || ventana === true;
   // Si otra persona quitó el elegido, la lista llega sin él: se suelta y vuelve a quedar marcado el de hoy.
   const marcado = puestos.some((p) => p.clave === elegido) ? elegido : puestoDeHoy;
   const nuevo = marcado === puestoDeHoy ? null : (puestos.find((p) => p.clave === marcado) ?? null);
-  const hoy = puestos.find((p) => p.clave === puestoDeHoy);
 
   async function pasar() {
     if (!nuevo || guardando) return;
@@ -106,20 +113,25 @@ export function PasoSuPuesto({ persona, puestoDeHoy, puestos, pc, alCerrar, alGu
       pc={pc}
       alCerrar={alCerrar}
       className={claseDeHojaSuPuesto(puestos.length)}
-      encabezado={{ icono: hoy ? <SignoPuesto clave={hoy.clave} nombre={hoy.nombre} className="text-2xl" /> : <IdCard />, titulo: `El puesto de ${persona}` }}
+      // El candado, tenga o no puesto, como el renglón «Su puesto» de su cuenta (`supuesto-abre-tres-390`; `candado`, motor.html:3263).
+      encabezado={{ icono: <Lock />, titulo: `El puesto de ${persona}` }}
       cuerpo={{
         children: (
           // `b5h-rads` (p5-linea.css:458). Si no cabe, solo se desliza la lista: el renglón de apoyo y los botones se quedan a la
-          // vista (p7-puesto.css:57-59; también en computadora, con la ventana baja o «Más grande»). Lo que se resta es lo demás
-          // de la hoja. Abajo se desvanece mientras quede lista por ver: cortada justo entre dos tarjetas parecía completa. Los 8
-          // de abajo, en computadora, son para la sombra de la tarjeta al pasar el ratón.
+          // vista (p7-puesto.css:57-59; `U.rueda`, def\permisos.cjs:51; también en computadora, con la ventana baja o «Más
+          // grande»). Lo que se resta es lo demás de la hoja: en celular, del tope de 85 % (D-64), la manija, el encabezado de un
+          // renglón, el aviso de un renglón, los dos botones uno sobre otro y los rellenos (20.2rem: con ocho la hoja llega a
+          // 85 % a 390 × 844, como `supuesto-abre-ocho-390`; si el título parte en dos, rueda también la hoja y los botones se
+          // quedan fijos, `CuerpoHojaD33`); en ventana (desde 600), del 86 %, con el aviso en su tarjeta y los botones en
+          // renglón (20.5rem: 86 % a 768 × 1024, `supuesto-abre-ocho-768`). Abajo se corta en seco, sin desvanecido
+          // (`U.rueda`, def\permisos.cjs:17). Los 8 de abajo, en computadora, son para la sombra de la tarjeta al pasar el ratón.
           <div
             ref={alPintarLista}
             role="radiogroup"
             aria-label="Puestos"
             className={cn(
-              '-m-1 flex flex-col gap-2.5 scroll-pb-12 overflow-y-auto overscroll-contain mask-[linear-gradient(to_bottom,black_calc(100%-var(--falta,0px)),transparent_calc(100%-var(--falta,0px)*.25))] p-1 max-lg:max-h-[max(10rem,calc(94dvh-26.5rem))] lg:-mb-2 lg:pb-2',
-              enDosColumnas(puestos.length) ? 'lg:grid lg:max-h-[max(10rem,calc(86dvh-19.75rem))] lg:grid-cols-2' : 'lg:max-h-[max(10rem,calc(86dvh-21rem))]',
+              '-m-1 flex flex-col gap-2.5 scroll-pb-1 overflow-y-auto overscroll-contain p-1 max-ventana:max-h-[max(10rem,calc(85dvh-20.2rem))] ventana:max-h-[max(10rem,calc(86dvh-20.5rem))] lg:-mb-2 lg:pb-2',
+              enDosColumnas(puestos.length) && 'lg:grid lg:max-h-[max(10rem,calc(86dvh-19.75rem))] lg:grid-cols-2',
             )}
           >
             {puestos.map((p) => {
@@ -157,7 +169,7 @@ export function PasoSuPuesto({ persona, puestoDeHoy, puestos, pc, alCerrar, alGu
                     <b id={`${suId}-nombre`} className="text-base leading-[1.4] font-medium text-balance wrap-anywhere">
                       {p.clave === puestoDeHoy ? `${p.nombre} · el de hoy` : p.nombre}
                     </b>
-                    <em id={`${suId}-frase`} className="text-sm leading-[1.45] text-muted-ink not-italic">
+                    <em id={`${suId}-frase`} className="text-sm leading-[1.45] text-muted-ink not-italic max-ventana:hidden">
                       {p.frase}
                     </em>
                   </span>
@@ -166,13 +178,19 @@ export function PasoSuPuesto({ persona, puestoDeHoy, puestos, pc, alCerrar, alGu
             })}
           </div>
         ),
-        apoyo: puestoDeHoy
-          ? [
-              <BloqueApoyo key="permisos">
-                <Pie icono={<RefreshCw />}>Sus permisos pasan a ser los de ese puesto. Los que le habías cambiado a mano se pierden.</Pie>
-              </BloqueApoyo>,
-            ]
-          : [],
+        apoyo: !puestoDeHoy
+          ? []
+          : largo
+            ? [
+                <BloqueApoyo key="permisos">
+                  <Pie icono={<RefreshCw />}>Sus permisos pasan a ser los de ese puesto. Los que le habías cambiado a mano se pierden.</Pie>
+                </BloqueApoyo>,
+              ]
+            : [
+                <Pie key="permisos" icono={<RefreshCw />}>
+                  Lo que le cambiaste a mano se pierde.
+                </Pie>,
+              ],
         error: fallo?.mensaje,
         botones: (
           <BotonesHoja

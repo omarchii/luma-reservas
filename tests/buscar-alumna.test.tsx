@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/app/panel/clases/actions', () => ({ buscarAlumnasAction: vi.fn(), quedanAction: vi.fn() }));
 
-import { BuscarAlumnaPaso, ResultadosBusqueda, enfocarElCampo } from '@/components/panel/buscar-alumna';
+import { BuscarAlumnaPaso, ResultadosBusqueda, SIN_ICONO_AL_BUSCAR, enfocarElCampo } from '@/components/panel/buscar-alumna';
 import type { Quedan } from '@/lib/equipo/reservas';
 import type { EstadoBusqueda } from '@/lib/panel/ultimas-alumnas';
 
@@ -17,9 +17,13 @@ describe('buscar una alumna', () => {
     expect(html).toContain('placeholder="Nombre o teléfono"');
     expect(html).toContain('lucide-search');
   });
-  it('sin escribir: las últimas abiertas bajo «Hace poco»; si no hay, nada', () => {
-    expect(renderToStaticMarkup(<ResultadosBusqueda estado={{ tipo: 'ultimas' }} ultimas={ultimas} alElegir={nada} alReintentar={nada} />)).toMatch(/Hace poco[\s\S]*Ivonne Cruz/);
-    expect(renderToStaticMarkup(<ResultadosBusqueda estado={{ tipo: 'ultimas' }} ultimas={[]} alElegir={nada} alReintentar={nada} />)).not.toContain('Hace poco');
+  it('sin escribir: las últimas abiertas bajo «Vinieron hace poco»; si no hay, nada', () => {
+    expect(renderToStaticMarkup(<ResultadosBusqueda estado={{ tipo: 'ultimas' }} ultimas={ultimas} alElegir={nada} alReintentar={nada} />)).toMatch(/>Vinieron hace poco<[\s\S]*Ivonne Cruz/);
+    expect(renderToStaticMarkup(<ResultadosBusqueda estado={{ tipo: 'ultimas' }} ultimas={[]} alElegir={nada} alReintentar={nada} />)).not.toContain('hace poco');
+  });
+  it('la hoja quita su ícono mientras se ve el paso de buscar (bloque 10, grupo E)', () => {
+    expect(renderToStaticMarkup(<BuscarAlumnaPaso alElegir={nada} />)).toContain('data-buscar=""');
+    expect(SIN_ICONO_AL_BUSCAR).toBe('has-[[data-buscar]]:[&_[data-icono]]:hidden');
   });
   it('buscando: la forma de cargando', () => {
     expect(renderToStaticMarkup(<ResultadosBusqueda estado={{ tipo: 'buscando' }} ultimas={ultimas} alElegir={nada} alReintentar={nada} />)).toContain('Cargando…');

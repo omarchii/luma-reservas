@@ -101,7 +101,7 @@ function Cerrar({ dia, open, onOpenChange }: Abierta & { dia: string }) {
   // Se lee al abrir, no se toma de la pantalla: pudo cambiar. Cada apertura nace de nuevo (`key={vez}`, `hojas.tsx`).
   const lectura = useLectura(`${dia}|${intento}`, () => diaAction(dia));
   return (
-    <HojaD33 open={open} onOpenChange={onOpenChange} finalFocus={finalFocus} sinCerrar icono={<Lock />} titulo={tituloCerrar(dia, ventana.hoy)} botones={null}>
+    <HojaD33 open={open} onOpenChange={onOpenChange} finalFocus={finalFocus} icono={<Lock />} titulo={tituloCerrar(dia, ventana.hoy)} botones={null}>
       {!lectura || lectura.tipo === 'cargando' ? (
         <Forma renglones={3} alto={48} />
       ) : lectura.tipo === 'error' ? (
@@ -317,7 +317,7 @@ function Reabrir({ dia, parte, ids, horas, open, onOpenChange }: Abierta & { dia
     empezar(() => alConfirmarReabrir({ ...cual, ids }, { ...guardado, error: setError }));
   };
   return (
-    <HojaD33 open={open} onOpenChange={onOpenChange} finalFocus={finalFocus} sinCerrar icono={<LockOpen />} titulo={tituloReabrir(cual)} botones={null}>
+    <HojaD33 open={open} onOpenChange={onOpenChange} finalFocus={finalFocus} icono={<LockOpen />} titulo={tituloReabrir(cual)} botones={null}>
       <CuerpoHojaD33
         // En celular, 14 entre las piezas, como al cerrar (`.b1-h:has(.b1-td)`, p1-linea.css:204).
         className="max-lg:gap-3.5"

@@ -71,7 +71,7 @@ test('reservar por una alumna', async ({ page }, info) => {
     for (const ancho of anchosDe(info)) {
       await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
       await visit(page, enClases({ dia: clase.dia, clase: clase.id }));
-      // «Hace poco» guarda a quien se eligió en la foto anterior: cada una empieza sin nadie.
+      // «Vinieron hace poco» guarda a quien se eligió en la foto anterior: cada una empieza sin nadie.
       await page.evaluate(() => localStorage.removeItem('luma_ultimas_alumnas'));
       await hacer();
       await sinReloj(page);

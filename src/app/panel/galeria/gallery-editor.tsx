@@ -13,7 +13,6 @@ import { Pista } from '@/components/kit/pista';
 import { Sheet } from '@/components/kit/sheet';
 import { PhotoPicker, type PhotoChange, type PhotoSources, type UploadedPhoto, recropOf } from '@/components/photo-picker';
 import { useListoPublicar } from '@/components/publish/use-listo-publicar';
-import { Button } from '@/components/ui/button';
 import { FlashLayer } from '@/components/web-preview/web-scope';
 import { NETWORK_ERROR } from '@/lib/messages';
 import { GALLERY_PAGES, type GalleryPage } from '@/lib/gallery/slots';
@@ -212,11 +211,9 @@ export function GalleryEditor({ slots, cabeza }: { slots: Slot[]; /** El título
           eyebrow={def ? `En la página de ${pageLabel(def.page)}` : undefined}
           title={def?.label ?? ''}
           icon={<ImageIcon className="size-6" />}
-          footer={
-            <Button variant="ghost" onClick={() => setSelected(null)}>
-              Cerrar
-            </Button>
-          }
+          // Sirve para ver y escoger: la ✕ arriba y sin «Cerrar» abajo (D-67). Mientras guarda esta foto, sin ✕ (sigue
+          // cerrándose con Esc, tocando afuera o bajándola: lo que se guarda termina solo, como antes).
+          sinSalida={!(def && saving === def.slot)}
         >
           {detalle(false)}
         </Sheet>

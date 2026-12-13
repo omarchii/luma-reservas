@@ -98,7 +98,7 @@ test.describe('con Juana y de verdad', () => {
     await h.getByRole('button', { name: 'Sí, cerrar el día' }).dblclick();
     await expect(h.getByRole('button', { name: 'Cerrando…' })).toBeVisible();
     await expect(h.getByRole('button', { name: 'No, dejarlo abierto' })).toBeDisabled();
-    // Sin ✕ (decisión del usuario del 2026-12-11) y con «No, dejarlo abierto» apagado mientras guarda: se sale con Esc.
+    // Sin ✕: trae «No, dejarlo abierto», que mientras guarda se apaga (D-66 y D-67). Se sale con Esc.
     await expect(h.getByRole('button', { name: 'Cerrar', exact: true })).toHaveCount(0);
     await page.keyboard.press('Escape');
     await expect(h).toBeHidden();

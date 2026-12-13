@@ -7,28 +7,27 @@ import { Entra } from '@/components/kit/entra';
 import { PageHead, TITULO_PAGINA } from '@/components/kit/page-head';
 import { Pista } from '@/components/kit/pista';
 import { BotonesHoja, HojaD33 } from '@/components/panel/hoja-d33';
-import { SignoPuesto } from '@/components/panel/puestos/icono-puesto';
 import { useRegresar } from '@/components/shell/use-regresar';
 import { Button } from '@/components/ui/button';
 import { SIN_PUESTO_NOMBRE, SOPORTE_NOMBRE } from '@/lib/puestos/nombres';
 import { useDesktop } from '@/lib/use-desktop';
 import { cn } from '@/lib/utils';
 import { accionesDe, type CuentaVista, type OpcionPuesto } from './cuenta';
-import { PasoSuPuesto } from './hoja-su-puesto';
-import { PasoAbierto, PasoCancelar, PasoDatos, PasoDesactivar, PasoFicha } from './hojas-cuenta';
+import { claseDeVentanaSuPuesto, PasoSuPuesto } from './hoja-su-puesto';
+import { PasoAbierto, PasoCancelar, PasoDatos, PasoDesactivar, PasoFicha, RUEDA_SOLO_LA_LISTA_FICHA, SIN_ICONO_FICHA } from './hojas-cuenta';
 import { EstadoCuenta } from '../estado-cuenta';
 import { listaAntesDe, marcarDetras, seVeLaHoja } from '../lista-detras';
 import { textoDeInvitada, type FilaPersona, type PuestoEnPermisos } from '../personas';
 import { VistaPermisos } from '../users-view';
 import { TARJETA } from './piezas';
 import { idDeAccion, SuCuenta, type Paso } from './su-cuenta';
-import { SusPermisos } from './sus-permisos';
+import { CabezaPermisos, SusPermisos } from './sus-permisos';
 import { usePermisos } from './usar-permisos';
 
 type Props = {
   cuenta: CuentaVista;
   puestos: OpcionPuesto[];
-  fichas: { id: string; nombre: string }[];
+  fichas: { id: string; nombre: string; fotoUrl?: string | null }[];
   solicitudAbierta: boolean;
   puedeCambiarCorreo: boolean;
   esTuya: boolean;
@@ -38,13 +37,56 @@ type Props = {
 };
 
 /** Bajo su nombre: su puesto o, si no está activa, su estado (`sub`, p5-v2.js:231). */
-function bajoSuNombre(c: CuentaVista): string {
-  const que =
-    c.estado === 'invitada' ? textoDeInvitada(c.invitacion !== null)
+function queEs(c: CuentaVista): string {
+  return c.estado === 'invitada' ? textoDeInvitada(c.invitacion !== null)
     : c.estado === 'desactivada' ? 'Cuenta desactivada'
     : c.esSoporte ? SOPORTE_NOMBRE
     : (c.puesto?.nombre ?? SIN_PUESTO_NOMBRE);
-  return `${que} · ${c.correo}`;
+}
+
+function bajoSuNombre(c: CuentaVista): string {
+  return `${queEs(c)} · ${c.correo}`;
+}
+
+/**
+ * Bajo su nombre, en la hoja: «Invitación enviada · correo» en un renglón; si no cabe, el correo baja entero al segundo y
+ * sin el «·» (decidido por el usuario el 2026-12-11: el punto quedaba colgando al final del primero). Se mide el renglón
+ * entero sin partir (invisible) contra el ancho que hay, así quitar el punto no lo hace caber de nuevo y no brinca.
+ */
+function BajoSuNombre({ cuenta }: { cuenta: CuentaVista }) {
+  const caja = useRef<HTMLSpanElement>(null);
+  const entero = useRef<HTMLSpanElement>(null);
+  const [partido, setPartido] = useState(false);
+  useLayoutEffect(() => {
+    const c = caja.current;
+    const e = entero.current;
+    if (!c || !e) return;
+    const medir = () => setPartido(e.offsetWidth > c.clientWidth);
+    medir();
+    const ro = new ResizeObserver(medir);
+    ro.observe(c);
+    return () => ro.disconnect();
+  }, [cuenta]);
+  return (
+    <span ref={caja} className="relative block wrap-anywhere">
+      {/* El texto va en `::before` (no en el DOM): así no se lee dos veces ni lo encuentra quien busque el texto. */}
+      <span
+        ref={entero}
+        aria-hidden
+        data-texto={bajoSuNombre(cuenta)}
+        className="pointer-events-none invisible absolute top-0 left-0 whitespace-nowrap before:content-[attr(data-texto)]"
+      />
+      {partido ? (
+        <>
+          {queEs(cuenta)}
+          <br />
+          {cuenta.correo}
+        </>
+      ) : (
+        bajoSuNombre(cuenta)
+      )}
+    </span>
+  );
 }
 
 /**
@@ -79,6 +121,24 @@ function SinPuesto({ nombre, alAbrir }: { nombre: string; alAbrir: (p: Paso) => 
   );
 }
 
+/** Con la letra «Más grande», en celular, sale el ícono de arriba para que «Su cuenta» quepa sin rodar (def\permisos.cjs:133-134). */
+const SIN_ICONO_MAS_GRANDE = 'max-ventana:[[data-letra=mas-grande]_&]:[&_[data-icono]]:hidden';
+/**
+ * La pista y lo de arriba de los permisos, fijos mientras rueda la lista (`U.rueda('.b5v-pg')`, def\permisos.cjs:132): con el
+ * fondo de la hoja, de orilla a orilla (su relleno: 24, o 32 en ventana) y tapando también el aire de abajo.
+ */
+const FIJA_ARRIBA = 'sticky top-0 z-10 -mx-6 -mt-1 -mb-4 bg-background px-6 pt-1 pb-4 ventana:-mx-8 ventana:px-8';
+/**
+ * Y abajo, ya sin «Cerrar» (D-67), la lista se corta 28 antes de la orilla: el relleno de abajo de la ventana (32/32/28,
+ * hojas-2026-12-11\tableta.css:2) y de la hoja (`pb-7`). Ese relleno lo hace aquí una franja con el fondo de la hoja, fija
+ * abajo mientras rueda y, al final, en su lugar (sin el espacio entre piezas: `-mt-4`). Por eso, en Permisos, lo que rueda
+ * va sin su `pb-7` (`SIN_RELLENO_ABAJO`): con él, la franja se pegaba 28 más arriba (el `sticky` cuenta el relleno) y la
+ * lista asomaba debajo; y sin rodar, quedaban 56.
+ */
+// En ventana lleva el radio de la ventana (24): llega hasta la orilla y, cuadrada, tapaba sus esquinas de abajo.
+const FIJA_ABAJO = 'sticky bottom-0 z-10 -mx-6 -mt-4 h-7 shrink-0 bg-background ventana:-mx-8 ventana:rounded-b-[1.5rem]';
+const SIN_RELLENO_ABAJO = '[&_[data-desplaza]]:pb-0';
+
 /** Permisos detrás de la hoja, con su filtro y su altura de cuando se tocó a esta persona; si no se llegó de ahí, desde arriba. */
 function PermisosDetras({ id, filas, puestos }: { id: string } & NonNullable<Props['lista']>) {
   const [antes] = useState(() => listaAntesDe(id));
@@ -112,6 +172,8 @@ export function CuentaPersona({ cuenta, puestos, fichas, solicitudAbierta, puede
   const [alIrse, setAlIrse] = useState<CuentaVista | null>(null);
   /** Celular: la hoja ya va bajando, de regreso a Permisos. */
   const [saliendo, setSaliendo] = useState(false);
+  /** Celular: una acción de «Su cuenta» está corriendo (mandar la invitación, activarla…): mientras, sin ✕ (D-67). */
+  const [ocupada, setOcupada] = useState(false);
   /** Un paso está guardando: mientras, ni la ✕ ni arrastrarla la cierran (si falla, el error se ve). */
   const guardando = useRef(false);
   const alGuardar = (si: boolean) => {
@@ -172,7 +234,7 @@ export function CuentaPersona({ cuenta, puestos, fichas, solicitudAbierta, puede
   const propsCuenta = { cuenta, acciones: accionesDe(cuenta, { esTuya, puedeVerComo }), esTuya, alAbrir: abrir };
 
   if (pc === false) {
-    const { estado, puesto } = cuenta;
+    const { estado } = cuenta;
     return (
       <>
         {/* Detrás de la hoja, Permisos como se dejó: a donde regresa al cerrarla. Solo se mira. */}
@@ -191,39 +253,47 @@ export function CuentaPersona({ cuenta, puestos, fichas, solicitudAbierta, puede
             if (paso) cerrar();
             else salir();
           }}
-          icono={
-            estado === 'invitada' ? <Mail /> : estado === 'desactivada' ? <CirclePause /> : puesto ? <SignoPuesto clave={puesto.clave} nombre={puesto.nombre} className="text-2xl" /> : <UserRound />
-          }
+          // La persona arriba, tenga o no puesto; la invitada, el sobre; la desactivada, la pausa (hojas-2026-12-11\motor.html:6384).
+          // La del dibujo (`user`, motor.html:3249: cabeza y hombros en arco) es `UserRound`, no `User` (hombros rectos).
+          icono={estado === 'invitada' ? <Mail /> : estado === 'desactivada' ? <CirclePause /> : <UserRound />}
           titulo={cuenta.nombre}
-          bajoTitulo={<span className="wrap-anywhere">{bajoSuNombre(cuenta)}</span>}
+          bajoTitulo={<BajoSuNombre cuenta={cuenta} />}
           botones={null}
+          // La cuenta solo enseña: ✕ arriba y sin «Cerrar» abajo (D-67); cerrarla regresa a Permisos, como «Cerrar». Un paso
+          // abierto trae su «No, …» (sin ✕), y mientras guarda no hay ni ✕ ni salida.
+          sinSalida={paso === null && !ocupada}
+          // En tableta, la cuenta y sus pasos miden 500, el de `HojaD33` (`.b1-h`, tableta.css:6, gana sobre el 560 de `.b5v-per`,
+          // tableta.css:13: más clases), salvo su puesto con más de cuatro, 560 (ELECCIONES-P10; def\permisos.cjs:50).
+          className={cn(
+            paso === 'puesto' ? claseDeVentanaSuPuesto(puestos.length) : undefined,
+            paso === null && lado === 'cuenta' && SIN_ICONO_MAS_GRANDE,
+            paso === 'ficha' && cn(SIN_ICONO_FICHA, RUEDA_SOLO_LA_LISTA_FICHA),
+            paso === null && lado === 'permisos' && SIN_RELLENO_ABAJO,
+          )}
         >
           {vistaDe(paso) ?? (
+            // Sin puesto, también con la pista: «Su cuenta» trae el aviso y sus dos renglones (`SuCuenta`) y «Permisos · 0», sus
+            // permisos apagados y solo para leer (def\permisos.cjs:112-118).
             <div className="flex flex-col gap-4">
-              {sinPuesto ? (
-                <>
-                  <SinPuesto nombre={cuenta.nombre} alAbrir={abrir} />
-                  <BotonesHoja principal={<Button variant="secondary" onClick={salir}>Cerrar</Button>} />
-                </>
+              {/* Siempre en este envoltorio (aunque solo se fije en Permisos): así la pista no se vuelve a montar al cambiar. */}
+              <div className={cn('flex flex-col gap-4', lado === 'permisos' && FIJA_ARRIBA)}>
+                <Pista
+                  label="Qué ver"
+                  value={lado}
+                  onChange={setLado}
+                  options={[
+                    { value: 'cuenta', label: 'Su cuenta' },
+                    { value: 'permisos', label: `Permisos · ${permisos.prendidos.size}` },
+                  ]}
+                />
+                {lado === 'permisos' && <CabezaPermisos cuenta={cuenta} permisos={permisos} />}
+              </div>
+              {lado === 'cuenta' ? (
+                <SuCuenta {...propsCuenta} como="renglones" alOcupar={setOcupada} />
               ) : (
                 <>
-                  <Pista
-                    label="Qué ver"
-                    value={lado}
-                    onChange={setLado}
-                    options={[
-                      { value: 'cuenta', label: 'Su cuenta' },
-                      { value: 'permisos', label: `Permisos · ${permisos.prendidos.size}` },
-                    ]}
-                  />
-                  {lado === 'cuenta' ? (
-                    <SuCuenta {...propsCuenta} como="renglones" alCerrar={salir} />
-                  ) : (
-                    <>
-                      <SusPermisos cuenta={cuenta} esTuya={esTuya} como="desplegable" permisos={permisos} />
-                      <BotonesHoja principal={<Button variant="secondary" onClick={salir}>Cerrar</Button>} />
-                    </>
-                  )}
+                  <SusPermisos cuenta={cuenta} esTuya={esTuya} como="desplegable" permisos={permisos} />
+                  <div aria-hidden className={FIJA_ABAJO} />
                 </>
               )}
             </div>

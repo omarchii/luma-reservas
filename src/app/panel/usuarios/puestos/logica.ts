@@ -85,13 +85,18 @@ export function hojaAlQuitar(nombre: string, gente?: GenteDelPuesto): HojaQuitar
   return gente && gente.total > 0 ? { tipo: 'tieneGente', nombre, ...gente } : { tipo: 'preguntar', nombre };
 }
 
-export function textosQuitar(h: HojaQuitar): { titulo: string; apoyo: string[]; principal: string; secundario: string } {
+/**
+ * Los textos de la hoja de quitar. `apoyo` sale en todos los anchos; `apoyoVentana`, solo desde 600 (en celular, un renglón de
+ * apoyo como máximo: queda «Nadie lo tiene.»; ELECCIONES-P10, «Quitar un puesto»). Con gente la hoja solo enseña: lleva la ✕ y
+ * no trae botón para salir (D-67), así que no hay `secundario`.
+ */
+export function textosQuitar(h: HojaQuitar): { titulo: string; apoyo: string[]; apoyoVentana?: string[]; principal: string; secundario?: string } {
   if (h.tipo === 'preguntar') {
-    return { titulo: `¿Quitar el puesto de ${h.nombre}?`, apoyo: ['Nadie lo tiene.', 'Lo puedes volver a crear cuando quieras.'], principal: 'Sí, quitarlo', secundario: 'No, dejarlo' };
+    return { titulo: `¿Quitar el puesto de ${h.nombre}?`, apoyo: ['Nadie lo tiene.'], apoyoVentana: ['Lo puedes volver a crear cuando quieras.'], principal: 'Sí, quitarlo', secundario: 'No, dejarlo' };
   }
   if (h.total === 1) {
     const quien = h.personas[0]?.nombre ?? 'esa persona';
-    return { titulo: `${h.nombre} todavía tiene a 1 persona`, apoyo: [`Pasa a ${quien} a otro puesto y luego lo quitas.`], principal: `Ver a ${quien}`, secundario: 'Cerrar' };
+    return { titulo: `${h.nombre} todavía tiene a 1 persona`, apoyo: [`Pasa a ${quien} a otro puesto y luego lo quitas.`], principal: `Ver a ${quien}` };
   }
-  return { titulo: `${h.nombre} todavía tiene a ${h.total} personas`, apoyo: ['Pásalas a otro puesto y luego lo quitas.'], principal: 'Ver a quiénes', secundario: 'Cerrar' };
+  return { titulo: `${h.nombre} todavía tiene a ${h.total} personas`, apoyo: ['Pásalas a otro puesto y luego lo quitas.'], principal: 'Ver a quiénes' };
 }

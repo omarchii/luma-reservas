@@ -94,7 +94,9 @@ export function HojaDias({ abreDias: deLaPagina, hoy, open, onOpenChange, alChoc
           >
             {diasTexto(n)}
           </motion.b>
-          <span className="text-sm whitespace-nowrap text-muted-ink">{n === abreDias.valor ? 'Como está hoy' : `Hoy: ${diasTexto(abreDias.valor)}`}</span>
+          {/* En celular sale (un renglón de apoyo como máximo, D-64 y D-66: el botón ya dice a cuántos días cambia; `dias.pro`,
+              def/ajustes.cjs del bloque 10). Desde 600 se queda, como en el dibujo de 768 y de computadora. */}
+          <span className="text-sm whitespace-nowrap text-muted-ink max-ventana:hidden">{n === abreDias.valor ? 'Como está hoy' : `Hoy: ${diasTexto(abreDias.valor)}`}</span>
         </p>
         <button type="button" aria-label="Más" disabled={n >= ABRE_DIAS_MAX} onClick={() => paso(1)} className={circulo}>
           <Plus aria-hidden className="size-[1.375rem]" strokeWidth={1.8} />
