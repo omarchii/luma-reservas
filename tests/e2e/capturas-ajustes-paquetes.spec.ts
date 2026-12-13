@@ -114,7 +114,8 @@ test.describe('Gerencia', () => {
       'paquetes-guardando',
       async () => {
         await abrir12();
-        await hoja.getByLabel('Precio').fill('2,200');
+        // Con su «$», como el dibujo y como sale al abrir: el campo enseña lo escrito, sin darle formato.
+        await hoja.getByLabel('Precio').fill('$2,200');
         await hoja.getByRole('button', { name: 'Guardar 12 clases' }).click();
         await expect(hoja.getByRole('button', { name: 'Guardando…' })).toBeVisible();
         await expect(hoja.getByRole('button', { name: 'No, dejarlo así' })).toHaveCount(0);
@@ -136,7 +137,7 @@ test.describe('Gerencia', () => {
       () =>
         sinInternet(async () => {
           await abrir12();
-          await hoja.getByLabel('Precio').fill('2,200');
+          await hoja.getByLabel('Precio').fill('$2,200');
           await page.context().setOffline(true);
           await hoja.getByRole('button', { name: 'Guardar 12 clases' }).click();
         }),
@@ -284,37 +285,57 @@ test.describe('Gerencia', () => {
       await hoja.getByRole('button', { name: `Guardar ${minuscula(a)}` }).click();
       await expect(hoja).toBeHidden();
     };
-    await fotoCon(
-      page,
-      info,
-      LISTA,
-      'paquetes-listonuevo',
-      async () => {
-        await visit(page, BASE);
-        await renombrar(PROMO, APARTE);
-        await visit(page, LISTA);
-        await page.getByRole('main').getByRole('button', { name: 'Paquete nuevo' }).click();
-        await hoja.getByLabel('Nombre', { exact: true }).fill(PROMO);
-        await hoja.getByLabel('Renglón de apoyo (opcional)').fill('Solo este mes');
-        await hoja.getByLabel('Precio').fill('$1,800');
-        await hoja.getByLabel('Clases', { exact: true }).fill('10');
-        await hoja.getByLabel('Días para usarlas').fill('30');
-        await hoja.getByRole('button', { name: `Guardar ${minuscula(PROMO)}` }).click();
-        await expect(hoja).toBeHidden();
-        await expect(page.getByText(`Listo. ${PROMO} ya se vende en la app y en la web.`)).toBeVisible();
-        await expect(page.getByRole('button', { name: 'Deshacer' })).toHaveCount(0);
-        await expect(page.getByRole('main').getByText(PROMO, { exact: true }).locator('visible=true').first()).toBeVisible();
-      },
-      async () => {
+    /** Se ve el paquete con ese nombre exacto en la página que está abierta. */
+    const seVe = async (nombre: string) => (await page.getByRole('main').getByText(nombre, { exact: true }).locator('visible=true').count()) > 0;
+    // Lo que esta foto movió y falta regresar (revisión C4 de las correcciones, B1): si se cae a la mitad, el `finally` lo
+    // regresa igual; si no, ya lo regresó el `despues` de cada ancho y no queda nada.
+    let tocado = false;
+    const regresarPromo = async () => {
+      if (!tocado) return;
+      // La nueva, si se llegó a crear: en la escena `lista` solo sale si se vende (la sembrada no se vende). Deja de venderse
+      // con otro nombre, que no sale en ninguna escena.
+      await visit(page, LISTA);
+      if (await seVe(PROMO)) {
         await abrirPaq(PROMO);
         await hoja.getByLabel('Nombre', { exact: true }).fill(`Foto ${Date.now()}`);
         await hoja.getByRole('switch', { name: 'Se vende' }).click();
         await hoja.getByRole('button', { name: 'Sí, dejar de venderlo' }).click();
         await expect(hoja).toBeHidden();
-        await visit(page, BASE);
-        await renombrar(APARTE, PROMO);
-      },
-    );
+      }
+      // La sembrada recupera su nombre, si se le alcanzó a cambiar.
+      await visit(page, BASE);
+      if (await seVe(APARTE)) await renombrar(APARTE, PROMO);
+      tocado = false;
+    };
+    try {
+      await fotoCon(
+        page,
+        info,
+        LISTA,
+        'paquetes-listonuevo',
+        async () => {
+          tocado = true;
+          await visit(page, BASE);
+          await renombrar(PROMO, APARTE);
+          await visit(page, LISTA);
+          await page.getByRole('main').getByRole('button', { name: 'Paquete nuevo' }).click();
+          await hoja.getByLabel('Nombre', { exact: true }).fill(PROMO);
+          await hoja.getByLabel('Renglón de apoyo (opcional)').fill('Solo este mes');
+          await hoja.getByLabel('Precio').fill('$1,800');
+          await hoja.getByLabel('Clases', { exact: true }).fill('10');
+          await hoja.getByLabel('Días para usarlas').fill('30');
+          await hoja.getByRole('button', { name: `Guardar ${minuscula(PROMO)}` }).click();
+          await expect(hoja).toBeHidden();
+          await expect(page.getByText(`Listo. ${PROMO} ya se vende en la app y en la web.`)).toBeVisible();
+          await expect(page.getByRole('button', { name: 'Deshacer' })).toHaveCount(0);
+          await expect(page.getByRole('main').getByText(PROMO, { exact: true }).locator('visible=true').first()).toBeVisible();
+        },
+        regresarPromo,
+      );
+    } finally {
+      // Si regresarlo también falla, se avisa sin tapar el error de la foto.
+      await regresarPromo().catch((e) => console.log(`No se pudo regresar «${PROMO}»: ${e}`));
+    }
 
     await soltar();
     await page.unroute(`**${BASE}*`);
