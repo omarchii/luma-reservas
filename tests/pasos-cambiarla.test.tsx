@@ -47,14 +47,15 @@ describe('los días', () => {
   });
 });
 
-describe('su clase de ahora, bajo su nombre (p2-linea.js:340)', () => {
-  it('«Hoy a las 9:00 AM · lugar 1»; otro día, con su nombre; sin lugar, solo la hora', () => {
+describe('su clase de ahora, bajo su nombre (p2-linea.js:340; lo apartado, I, `i-mes`)', () => {
+  it('«Hoy a las 9:00 AM · lugar 1»; otro día, corta y con el mes, «Sáb 12 dic, 1:00 PM · lugar 3»; sin lugar, solo la hora', () => {
     expect(textoSuClase(DE, '2026-12-09')).toBe('Hoy a las 9:00 AM · lugar 1');
-    expect(textoSuClase({ ...DE, localDate: '2026-12-12', time: '13:00', reformerNumber: 3 }, '2026-12-09')).toBe('Sábado 12 a la 1:00 PM · lugar 3');
+    expect(textoSuClase({ ...DE, localDate: '2026-12-12', time: '13:00', reformerNumber: 3 }, '2026-12-09')).toBe('Sáb 12 dic, 1:00 PM · lugar 3');
     expect(textoSuClase({ ...DE, reformerNumber: null }, '2026-12-09')).toBe('Hoy a las 9:00 AM');
+    expect(textoSuClase({ ...DE, localDate: '2026-12-12', reformerNumber: null }, '2026-12-09')).toBe('Sáb 12 dic, 9:00 AM');
   });
-  it('en otro mes, con el mes (punto 15 de lo apartado)', () => {
-    expect(textoSuClase({ ...DE, localDate: '2027-01-02', time: '18:00' }, '2026-12-28')).toBe('Sábado 2 de enero a las 6:00 PM · lugar 1');
+  it('en otro mes, igual de corta: «Sáb 2 ene, 6:00 PM · lugar 1» (decidido por el usuario el 2026-12-12)', () => {
+    expect(textoSuClase({ ...DE, localDate: '2027-01-02', time: '18:00' }, '2026-12-28')).toBe('Sáb 2 ene, 6:00 PM · lugar 1');
   });
 });
 

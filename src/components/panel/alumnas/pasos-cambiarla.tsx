@@ -6,11 +6,11 @@ import { toast } from 'sonner';
 import { cambiarPorAlumnaAction, claseAction } from '@/app/panel/clases/actions';
 import { showAviso, UNDO_MS } from '@/components/kit/undo-toast';
 import { PasosReservar, type CambioHecho } from '@/components/panel/hoja-reservar';
-import { addDays, laHora, studioDate } from '@/lib/booking/time';
+import { addDays, dayLabelShort, laHora, studioDate, timeLabel } from '@/lib/booking/time';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
 import { GENERIC_ERROR } from '@/lib/messages';
 import type { CambiarlaProps, EntradasDeAlumnas } from '@/lib/panel/entradas-alumnas';
-import { YA_CANCELADA, diaConMes, queDijo, textoCambio } from '@/lib/panel/reservar';
+import { YA_CANCELADA, queDijo, textoCambio } from '@/lib/panel/reservar';
 import type { AlumnaElegida } from '@/lib/panel/ultimas-alumnas';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 
@@ -32,12 +32,12 @@ export const SIN_ENTRADAS: EntradasDeAlumnas = { suFicha: null, Cambiarla: null,
 export type DeClase = { classId: string; localDate: string; time: string; reformerId: string | null; reformerNumber: number | null };
 
 /**
- * Bajo su nombre, en el primer paso: su clase de ahora («Hoy a las 9:00 AM · lugar 1», p2-linea.js:340). Otro día, con el
- * nombre del día, como el resto de la hoja («Sábado 12 a las…»), y el mes si cae en otro mes («Sábado 2 de enero a las…»,
- * `diaConMes`: la regla del punto 15 de lo apartado).
+ * Bajo su nombre, en el primer paso: su clase de ahora. Hoy, «Hoy a las 9:00 AM · lugar 1» (p2-linea.js:340); otro día, corta
+ * y siempre con el mes, «Sáb 2 ene, 6:00 PM · lugar 1» (dibujo de lo apartado, I, `i-mes`: `su`; decidido por el usuario el
+ * 2026-12-12). El renglón de los días y el boleto siguen con `diaConMes` (punto 15).
  */
 export function textoSuClase(c: Pick<DeClase, 'localDate' | 'time' | 'reformerNumber'>, hoy: string): string {
-  const cuando = `${c.localDate === hoy ? 'Hoy' : diaConMes(c.localDate, hoy)} a ${laHora(c.time)}`;
+  const cuando = c.localDate === hoy ? `Hoy a ${laHora(c.time)}` : `${dayLabelShort(c.localDate)}, ${timeLabel(c.time)}`;
   return c.reformerNumber === null ? cuando : `${cuando} · lugar ${c.reformerNumber}`;
 }
 

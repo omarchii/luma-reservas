@@ -55,7 +55,8 @@ test.describe('Gerencia', () => {
     // Bajo su nombre, dónde está ahora (dif. 11).
     const suRenglon = hoja.locator('b', { hasText: new RegExp(`^${d.nombre} `) });
     await expect(suRenglon).toHaveCount(1);
-    await expect(hoja.getByText(new RegExp(` a las? \\d{1,2}:\\d{2} [AP]M · lugar ${d.lugar}$`))).toBeVisible();
+    // Hoy, «Hoy a las 9:00 AM · lugar 1»; otro día, corta, «Sáb 2 ene, 6:00 PM · lugar 1» (lo apartado, I; 2026-12-12).
+    await expect(hoja.getByText(new RegExp(`(Hoy a las? \\d{1,2}:\\d{2} [AP]M|\\S{3} \\d{1,2} [a-z]{3}, \\d{1,2}:\\d{2} [AP]M) · lugar ${d.lugar}$`))).toBeVisible();
     await hoja.getByRole('button', { name: conHora(d.otraHora) }).first().click();
     await expect(hoja.getByRole('heading', { name: '¿En qué lugar?' })).toBeVisible();
     // El paso del lugar: sin su renglón, y el boleto dice con quién es la clase (dif. 14).
