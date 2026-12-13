@@ -42,9 +42,10 @@ const TARJETA = 'rounded-[18px] bg-(--a-card) p-1.5 shadow-[0_16px_48px_rgb(44_4
 
 /**
  * Lo que mide la lista en su lugar (`i-pais-*`): el buscador, cuatro países y asoma el quinto (271). A 360 × 740, 262: lo
- * demás de la hoja «Tu celular» mide 367 y la hoja no pasa de su tope de 85 % (629).
+ * demás de la hoja «Tu celular» mide 367 y la hoja no pasa de su tope de 85 % (629). Nunca menos que el buscador y un país
+ * (108: 6 + 44 + 8 + 44 + 6): con el celular acostado la cuenta sale negativa; ahí la hoja rueda.
  */
-const ALTO_EN_LUGAR = 'max-h-[min(271px,calc(85dvh-367px))]';
+const ALTO_EN_LUGAR = 'max-h-[min(271px,max(108px,calc(85dvh-367px)))]';
 
 const TRIGGER = 'group flex shrink-0 items-center gap-2 rounded-l-full border-r border-ink/25 pr-3 pl-3 text-base text-ink outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-inset';
 

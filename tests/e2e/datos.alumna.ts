@@ -122,6 +122,27 @@ test.describe('Mis datos, con Sofía', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 
+  // Revisión de las tandas 4 y 5 de la 4c, punto 8: con el celular acostado (568 × 320, aún hoja) lo demás de la hoja ya
+  // pasa del tope y la lista en su lugar se quedaba sin alto. No baja de su buscador más un país; la hoja rueda. No hay
+  // dibujo del celular acostado: solo se cuida que no se salga.
+  test('«Tu celular» con el celular acostado: la lista en su lugar no baja del buscador y un país', async ({ page }) => {
+    test.skip(esComputadora(page), 'La lista en su lugar es de celular');
+    await page.setViewportSize({ width: 568, height: 320 });
+    await visit(page, '/cuenta/datos');
+    await page.getByRole('button', { name: 'Cambiar celular' }).click();
+    const hoja = page.getByRole('dialog', { name: 'Tu celular' });
+    await hoja.getByRole('button', { name: /^País: México, \+52/ }).click();
+    const buscador = page.getByRole('combobox', { name: 'Busca tu país' });
+    await expect(buscador).toBeAttached();
+    const lista = hoja.getByRole('listbox', { name: 'Países' });
+    const tarjeta = lista.locator('xpath=../..');
+    const [t, b, p] = await Promise.all([tarjeta.boundingBox(), buscador.locator('..').boundingBox(), page.getByRole('option').first().boundingBox()]);
+    // El buscador y el primer país, dentro de la tarjeta (6 de relleno).
+    expect(Math.round(b!.y - t!.y)).toBe(6);
+    expect(Math.round(t!.y + t!.height - (p!.y + p!.height))).toBeGreaterThanOrEqual(6);
+    expect(Math.round(t!.height)).toBe(6 + 44 + 8 + 44 + 6);
+  });
+
   test('enseña sus datos con «Cambiar», su salud, cerrar en todos y cómo borrar su cuenta', async ({ page }) => {
     await visit(page, '/cuenta/datos');
     await expect(page.getByRole('heading', { level: 1, name: 'Mis datos' })).toBeVisible();
