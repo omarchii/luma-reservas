@@ -5,9 +5,10 @@ import { isAPIError } from 'better-auth/api';
 import { cache } from 'react';
 import { db } from '@/db';
 import { alumnaAuth } from '@/lib/alumna-auth';
+import { ALUMNA_PATH_HEADER } from '@/lib/alumna/host';
 import { errorSummary } from '@/lib/alumna/safe-log';
 import { loadAlumna, type Alumna } from '@/lib/alumna/student';
-import { TEXTOS_PATH } from '@/lib/alumna/textos-pendientes';
+import { rutaATextos } from '@/lib/alumna/textos-ruta';
 
 export type { Alumna };
 
@@ -50,7 +51,9 @@ export const getAlumna = cache(async (): Promise<Alumna | null> => {
 export async function requireAlumna(): Promise<Alumna> {
   const alumna = await getAlumna();
   if (!alumna || alumna.firstTime) redirect('/entrar');
-  if (alumna.textosPendientes) redirect(TEXTOS_PATH);
+  // Cambiaron los Términos o la Privacidad: primero los acepta, y de ahí de regreso a donde iba (como el armazón: las
+  // páginas y el armazón corren a la vez, y si gana la página no se pierde a dónde iba).
+  if (alumna.textosPendientes) redirect(rutaATextos((await headers()).get(ALUMNA_PATH_HEADER)));
   return alumna;
 }
 

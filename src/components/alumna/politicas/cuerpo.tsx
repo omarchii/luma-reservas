@@ -1,8 +1,8 @@
 import Link from 'next/link';
 import { ADesplegable } from '@/components/alumna/desplegable';
+import { Bloque } from '@/components/alumna/politicas/bloque';
 import type { StudioContact } from '@/lib/alumna/contacto';
-import { anclasDe, etiquetaDe, type PoliticaDoc, type PoliticasTab } from '@/lib/alumna/politicas';
-import type { LegalBlock } from '@/lib/legal/texts';
+import { anclasDe, type PoliticaDoc, type PoliticasTab } from '@/lib/alumna/politicas';
 import { cn } from '@/lib/utils';
 
 const PESTANAS: { id: PoliticasTab; label: string; href: string }[] = [
@@ -11,51 +11,6 @@ const PESTANAS: { id: PoliticasTab; label: string; href: string }[] = [
 ];
 
 const TITULO: Record<PoliticasTab, string> = { terminos: 'Términos y condiciones', privacidad: 'Aviso de privacidad' };
-
-/** Un texto con las palabras antes de los dos puntos en negritas (`etiquetaDe`). */
-function ConEtiqueta({ texto }: { texto: string }) {
-  const e = etiquetaDe(texto);
-  if (!e) return texto;
-  return (
-    <>
-      <b className="font-medium">{e.etiqueta}</b> {e.resto}
-    </>
-  );
-}
-
-/** Un bloque de una sección: párrafo, lista (con su título) o el contacto del estudio. */
-function Bloque({ bloque, contacto }: { bloque: LegalBlock; contacto: StudioContact }) {
-  if (bloque.tipo === 'parrafo') {
-    return (
-      <p>
-        <ConEtiqueta texto={bloque.texto} />
-      </p>
-    );
-  }
-  if (bloque.tipo === 'lista') {
-    return (
-      <>
-        {bloque.titulo ? <p className="font-semibold">{bloque.titulo}</p> : null}
-        <ul className="flex flex-col gap-2">
-          {bloque.items.map((item, i) => (
-            <li key={i} className="relative pl-[18px] before:absolute before:top-[.62em] before:left-0.5 before:size-1.5 before:rounded-full before:bg-luma-tierra">
-              <ConEtiqueta texto={item} />
-            </li>
-          ))}
-        </ul>
-      </>
-    );
-  }
-  // El contacto sale de «Datos del estudio»: sin un dato, ese renglón no sale.
-  return (
-    <address className="flex flex-col gap-0.5 not-italic">
-      <b className="font-medium">LÜMA Pilates</b>
-      {contacto.correo ? <span>{contacto.correo}</span> : null}
-      {contacto.whatsapp ? <span>WhatsApp {contacto.whatsapp.texto}</span> : null}
-      {contacto.ciudad ? <span>{contacto.ciudad}</span> : null}
-    </address>
-  );
-}
 
 /**
  * Términos y privacidad (pantalla D del 2f): las pestañas, que son ligas; el título, la fecha y la intro, si la hay

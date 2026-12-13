@@ -38,6 +38,22 @@ async function main() {
     await runMigrations(db, URL);
     await syncCatalog(db);
     await seedContent(db);
+    // D2 (`/textos`): los textos de arranque con dos cambios de fondo ya hechos. Las alumnas de siempre aceptaron
+    // TERMS_VERSION (el último): nada pendiente. Las de textos.alumna.ts aceptaron antes (abajo).
+    {
+      const { setting } = await import('../src/db/schema');
+      const { DEFAULT_LEGAL_TEXTS, LEGAL_TEXTS_KEY } = await import('../src/lib/legal/texts');
+      await db.insert(setting).values({
+        key: LEGAL_TEXTS_KEY,
+        value: {
+          ...DEFAULT_LEGAL_TEXTS,
+          fondos: [
+            { documento: 'privacidad', version: '2026-11-20', desde: '2026-11-20', cambiaron: [] },
+            { documento: 'terminos', version: TERMS_VERSION, desde: '2026-12-01', cambiaron: ['Política de Cancelación', 'Paquetes'] },
+          ],
+        },
+      });
+    }
     const hash = await (await auth.$context).password.hash(PASSWORD);
     let coachId: string | null = null;
     for (const [name, email, role] of [
@@ -1320,6 +1336,16 @@ async function main() {
         cambiarPronto: { studentId: gabriela.id, bookingId: reservaPronto },
         entradas: { llego: datoA(llego, empezo), muestraLlego: datoA(muestraLlego, inicioMuestraLlego), sinClases: yo(lilia), conClases: yo(mayra), ganaLugar: yo(wendy), porEmpezar: { ...yo(irma), clase: datoA(pronto, enTres) } },
       });
+    }
+
+    // D2: alumnas con textos por aceptar. `dos`: aceptó antes de los dos cambios (Privacidad sin partes y Términos con
+    // dos). `uno`: aceptó la versión de Privacidad (le falta Términos). `acepta`: como `uno`, para la prueba que acepta.
+    for (const ancho of ['cel', 'compu']) {
+      await db.insert(student).values([
+        { ...otra(`textos-dos-${ancho}@prueba.mx`, 'Inés'), termsVersion: '2026-11' },
+        { ...otra(`textos-uno-${ancho}@prueba.mx`, 'Tere'), termsVersion: '2026-11-20' },
+        { ...otra(`textos-acepta-${ancho}@prueba.mx`, 'Rocío'), termsVersion: '2026-11-20' },
+      ]);
     }
 
     // Los días que tienen clase, ya con todas las de arriba: la tira del horario empieza en el primero desde hoy, que no

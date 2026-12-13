@@ -1,5 +1,6 @@
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { AvisoTrasTextos } from '@/components/alumna/aviso-tras-textos';
 import { AvisosProvider } from '@/components/alumna/avisos/avisos-contexto';
 import { PushSync } from '@/components/alumna/avisos/push-sync';
 import { MetaLograda } from '@/components/alumna/camino/meta-lograda';
@@ -19,7 +20,7 @@ import { errorSummary } from '@/lib/alumna/safe-log';
 import { safeReturn } from '@/lib/alumna/safe-return';
 import { loadSaldoCardHoy } from '@/lib/alumna/saldo-hoy';
 import { getAlumna } from '@/lib/alumna/session';
-import { TEXTOS_PATH } from '@/lib/alumna/textos-pendientes';
+import { rutaATextos } from '@/lib/alumna/textos-ruta';
 import { unreadCount } from '@/lib/avisos/bandeja';
 import { pushPublicKey } from '@/lib/avisos/vapid';
 import { ofertasDeLaCarga } from './ofertas-de-la-carga';
@@ -44,8 +45,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   }
   if (alumna.textosPendientes) {
     // Cambiaron los Términos o la Privacidad: primero los acepta, y de ahí de regreso a donde iba.
-    const volver = safeReturn((await headers()).get(ALUMNA_PATH_HEADER));
-    redirect(volver === '/' ? TEXTOS_PATH : `${TEXTOS_PATH}?volver=${encodeURIComponent(volver)}`);
+    redirect(rutaATextos((await headers()).get(ALUMNA_PATH_HEADER)));
   }
   const now = new Date();
   const [saldo, unread, ofertas] = await Promise.all([
@@ -74,6 +74,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <AvisosProvider unread={unread}>
         <AlumnaShell alumna={{ name: alumna.name, lastName: alumna.lastName }} pass={<SaldoCard texto={saldo} />}>
           {children}
+          {/* «Gracias, Sofía. Ya puedes seguir.» al volver de aceptar los textos (textos6, estado `listo`). */}
+          <AvisoTrasTextos />
           <OfertaAviso ofertas={ofertas} ahora={now.toISOString()} />
           {/* Sus lugares en pie, para el punto de «Mis clases» (4c). */}
           <PuntoOfertas ofertas={ofertas} ahora={now.toISOString()} />
