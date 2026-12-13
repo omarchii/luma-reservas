@@ -2,6 +2,7 @@ import { eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db, DbOrTx } from '@/db';
 import { setting, student } from '@/db/schema';
+import { MIENTRAS_LO_LEIAS, TEXTOS_PATH } from '@/lib/alumna/textos-ruta';
 import { inBookingTx } from '@/lib/booking/core';
 import { UserFacingError } from '@/lib/errors';
 import { INTRODUCCION, fondosTras } from '@/lib/legal/fondos';
@@ -15,8 +16,7 @@ import { DEFAULT_LEGAL_TEXTS, LEGAL_TEXTS_KEY, getLegalTexts, textosDe, type Leg
  * tiene pendientes: Tus datos se los pide.
  */
 
-export const TEXTOS_PATH = '/textos';
-export const MIENTRAS_LO_LEIAS = 'Mientras lo leías cambiamos algo más. Vuelve a leerlo.';
+export { MIENTRAS_LO_LEIAS, TEXTOS_PATH };
 const TITULO = { terminos: 'Términos y condiciones', privacidad: 'Aviso de privacidad' } as const;
 
 export type TextoPendiente = {
