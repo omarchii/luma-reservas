@@ -81,6 +81,15 @@ test('las entradas de Alumnas dentro de Clases', async ({ page }, info) => {
     await elegir(e.sinClases.nombre);
     await expect(page.getByRole('dialog', { name: '¿Con qué entra?' })).toBeVisible();
   });
+  // Caso de dinero 11 dentro de «Llegó sin reserva»: su paquete empieza mañana; no se le vende y dice por qué.
+  const ns = datosAlumnas().dinero.noSirveHoy;
+  await foto(page, info, 'clases-llego-no-sirve', e.llego, async () => {
+    await reservar();
+    await elegir(ns.nombre);
+    await expect(hoja().getByRole('heading', { name: `A ${ns.nombre.split(' ')[0]} no le quedan clases para este día` })).toBeVisible();
+    await expect(hoja().getByText(/^Su paquete empieza el /)).toBeVisible();
+    await expect(hoja().getByRole('button', { name: 'Venderle un paquete' })).toHaveCount(0);
+  });
   await foto(page, info, 'clases-vender', v.clase, sinClasesBrenda);
   await foto(page, info, 'clases-vender-paquete', v.clase, async () => {
     await sinClasesBrenda();
