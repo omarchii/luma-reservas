@@ -2,12 +2,12 @@ import { Suspense } from 'react';
 import { db } from '@/db';
 import { leerSaludo, type SaludoBase } from '@/lib/equipo/inicio/saludo';
 import { runEquipoRead } from '@/lib/equipo/sesion';
-import { dosEnPcDe, inicioEnBlanco, sinClasesNiAlumnas } from '@/lib/panel/inicio-puesto';
+import { dosEnPcDe, sinClasesNiAlumnas } from '@/lib/panel/inicio-puesto';
 import { cn } from '@/lib/utils';
 import { atajosDelPuesto } from './circulos';
 import { ErrorDelDia } from './error-del-dia';
 import { FormaSeccion } from './formas';
-import { HuesosDeHacerAlgo, InicioEnBlanco, RenglonesDePuesto } from './inicio-puesto';
+import { HuesosDeHacerAlgo, RenglonesDePuesto } from './inicio-puesto';
 import { piezasDe } from './piezas';
 import { SaludoDelDia } from './saludo';
 import { SeccionCelebrar, SeccionClases, SeccionHacerAlgo, SeccionNumeros, SeccionSeguimiento, SeccionSemana, SeccionTeEsperan, SeccionUltimo, type PropsSeccion } from './secciones';
@@ -31,15 +31,10 @@ export async function Dia({ yo, now }: { yo: SaludoBase; now: Date }) {
   if (!r.ok) return <ErrorDelDia yo={yo} />;
   const { saludo, permisos, conFicha } = r.data;
   const suyos = new Set(permisos);
-  // 5.3: sin ningún permiso, el saludo y el vacío; sin clases ni alumnas, su propio Inicio (sin Celebrar, Clases ni números).
-  if (inicioEnBlanco(suyos)) {
-    return (
-      <div className="flex flex-col gap-3 lg:gap-6">
-        <SaludoDelDia saludo={saludo} leido={now.getTime()} />
-        <InicioEnBlanco />
-      </div>
-    );
-  }
+  // Ninguna cuenta queda sin puesto ni un puesto sin permisos (decisión del 2026-12-13). Si aun así llegara una sin
+  // permisos (el respaldo del servidor la deja sin nada), solo el saludo: sin pantalla propia. Sin clases ni alumnas, su
+  // propio Inicio (sin Celebrar, Clases ni números).
+  if (suyos.size === 0) return <SaludoDelDia saludo={saludo} leido={now.getTime()} />;
   const p: PropsSeccion = { now, quien: saludo.quien, permisos };
   if (sinClasesNiAlumnas(suyos)) {
     const atajos = atajosDelPuesto(suyos, conFicha);

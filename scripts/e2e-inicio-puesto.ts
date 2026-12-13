@@ -7,9 +7,8 @@ import type { PermissionKey } from '../src/lib/permissions/catalog';
 import { normalizarNombre } from '../src/lib/puestos/nombres';
 
 /**
- * El Inicio de un puesto sin clases ni alumnas y el Inicio en blanco (plan de Ajustes, E1; dibujo `iniciop`): Sofi, del
- * puesto «Redes» (ver Estudio y cambiar Equipo y Galería), y Bea, sin puesto ni permisos. Las dos entran con la contraseña
- * de prueba (inicio-puesto-preparar.setup.ts).
+ * El Inicio de un puesto sin clases ni alumnas (plan de Ajustes, E1; dibujo `iniciop`): Sofi, del puesto «Redes» (ver
+ * Estudio y cambiar Equipo y Galería). Entra con la contraseña de prueba (inicio-puesto-preparar.setup.ts).
  *
  * Con la regla de los datos del Inicio (`INICIO_DATOS`, e2e-prepare.ts) y su propia variable: en las pruebas de siempre y
  * con CAPTURAS_INICIO_PUESTO=1, nunca con la red sola (CAPTURAS=1), así sus fotos no cambian. Tampoco con CAPTURAS_PERMISOS
@@ -28,16 +27,10 @@ export async function sembrarInicioPuesto(db: Db, hash: string) {
   await db.insert(roleTemplate).values(REDES.permisos.map((permissionKey) => ({ role: REDES.clave, permissionKey })));
 
   const sofi = await insertMember(db, { name: 'Sofi', email: 'redes@prueba.mx', role: REDES.clave }, null); // la plantilla del puesto la lee el alta
-  // «Sin puesto» la app nunca lo crea: se da de alta con uno y luego se le quita todo, como en e2e-cuentas-persona.ts.
-  const bea = await insertMember(db, { name: 'Bea', email: 'blanco@prueba.mx', role: 'coach' }, null);
-  await db.delete(userPermission).where(eq(userPermission.userId, bea));
-  await db.update(user).set({ role: null, updatedAt: new Date() }).where(eq(user.id, bea));
-  for (const id of [sofi, bea]) {
-    await db.transaction(async (tx) => {
-      await tx.insert(account).values({ id: randomUUID(), accountId: id, providerId: 'credential', userId: id, password: hash });
-      await tx.update(user).set({ emailVerified: true, updatedAt: new Date() }).where(eq(user.id, id));
-    });
-  }
+  await db.transaction(async (tx) => {
+    await tx.insert(account).values({ id: randomUUID(), accountId: sofi, providerId: 'credential', userId: sofi, password: hash });
+    await tx.update(user).set({ emailVerified: true, updatedAt: new Date() }).where(eq(user.id, sofi));
+  });
 
   // Solo para sus capturas: tres cambios por publicar (la presentación de tres fichas), el estado del dibujo. Va después de
   // la publicación de arranque, así que cuentan como cambios.

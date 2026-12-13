@@ -1,12 +1,11 @@
 'use client';
 
-import { Globe, House, Lock } from 'lucide-react';
-import { EmptyState } from '@/components/kit/empty-state';
+import { Globe, Lock } from 'lucide-react';
 import { EYEBROW_CLASS } from '@/components/kit/page-head';
 import { RenglonDato } from '@/components/kit/renglon-dato';
 import { Hueso } from '@/components/panel/forma';
 import { usePublish } from '@/components/publish/publish-provider';
-import { EN_BLANCO_TEXTO, EN_BLANCO_TITULO, LOS_PUBLICA, PIDESELO, TU_PANEL, avisaPorPublicar, cambiosPorPublicar, type DosEnPc } from '@/lib/panel/inicio-puesto';
+import { LOS_PUBLICA, PIDESELO, TU_PANEL, avisaPorPublicar, cambiosPorPublicar, type DosEnPc } from '@/lib/panel/inicio-puesto';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { cn } from '@/lib/utils';
 
@@ -77,18 +76,6 @@ export function VistaRenglonesDePuesto({ cambios: n, dosEnPc }: { cambios: numbe
       </h2>
       <ListaDePuesto filas={filas} dosEnPc={dosEnPc} />
     </section>
-  );
-}
-
-/**
- * El Inicio en blanco (spec 5.3; `.c-tro.b5-sa` con su arco, p5-linea.css:14-17, 37-38): en lugar de todo lo de abajo del
- * saludo, como la página «sin acceso» (`NoAccess`). h2: el saludo ya es el h1.
- */
-export function InicioEnBlanco() {
-  return (
-    <EmptyState level={2} icon={<House />} title={EN_BLANCO_TITULO} className="rise py-16 lg:pt-[7.5rem]">
-      <p>{EN_BLANCO_TEXTO}</p>
-    </EmptyState>
   );
 }
 

@@ -23,15 +23,3 @@ export function FormaDelPuesto({ atajos }: { atajos: number }) {
     </div>
   );
 }
-
-/** Mientras se lee el Inicio en blanco: solo el hueso del saludo (el vacío llega con él). */
-export function FormaEnBlanco() {
-  return (
-    <div aria-busy="true">
-      <p role="status" className="sr-only">
-        Cargando tu día…
-      </p>
-      <HuesoDelSaludo />
-    </div>
-  );
-}

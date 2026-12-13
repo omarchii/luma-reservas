@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { avisaPorPublicar, cambiosPorPublicar, dosEnPcDe, inicioEnBlanco, sinClasesNiAlumnas } from '@/lib/panel/inicio-puesto';
+import { avisaPorPublicar, cambiosPorPublicar, dosEnPcDe, sinClasesNiAlumnas } from '@/lib/panel/inicio-puesto';
 
 const de = (...p: string[]) => new Set(p);
 
@@ -11,11 +11,6 @@ describe('El Inicio de un puesto sin clases ni alumnas (spec parte 2, 5.3)', () 
     expect(sinClasesNiAlumnas(de('galeria.editar', 'clases.ver_todas'))).toBe(false);
     expect(sinClasesNiAlumnas(de('galeria.editar', 'alumnas.ver'))).toBe(false);
     expect(sinClasesNiAlumnas(de())).toBe(false);
-  });
-
-  it('en blanco: solo sin ningún permiso', () => {
-    expect(inicioEnBlanco(de())).toBe(true);
-    expect(inicioEnBlanco(de('textos.editar'))).toBe(false);
   });
 
   it('«Hay N cambios por publicar»: quien cambia la página sin publicarla', () => {

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
-import { BLANCO, DUENA, INICIO_PUESTO_DATOS, REDES, inicioListo, revisarAccesibilidad, visit } from './helpers';
+import { DUENA, INICIO_PUESTO_DATOS, REDES, inicioListo, revisarAccesibilidad, visit } from './helpers';
 
-// El Inicio de un puesto sin clases ni alumnas y el Inicio en blanco (spec del panel, parte 2, 5.3; plan de Ajustes, E1).
+// El Inicio de un puesto sin clases ni alumnas (spec del panel, parte 2, 5.3; plan de Ajustes, E1).
 // Solo mira: corre en los dos anchos.
 test.skip(!INICIO_PUESTO_DATOS, 'Sus cuentas no están (la red sola, CAPTURAS_PERMISOS o CAPTURAS_AJUSTES)');
 
@@ -41,19 +41,6 @@ test.describe('Sofi, de un puesto sin clases ni alumnas', () => {
     await revisarAccesibilidad(page);
     await hacer.getByRole('link', { name: 'Galería' }).click();
     await expect(page).toHaveURL(/\/panel\/galeria$/);
-  });
-});
-
-test.describe('Bea, sin ningún permiso', () => {
-  test.use({ storageState: BLANCO });
-  test('el Inicio en blanco', async ({ page }) => {
-    await visit(page, '/panel');
-    await inicioListo(page);
-    await expect(page.getByRole('heading', { level: 2, name: 'Por ahora, tu panel está en blanco' })).toBeVisible();
-    await expect(page.getByText('Tu cuenta todavía no tiene nada prendido. Pídele a Gerencia lo que necesites para tu trabajo.')).toBeVisible();
-    await expect(page.getByRole('main').getByRole('region', { name: 'Hacer algo' })).toHaveCount(0);
-    await expect(page.getByRole('main').getByText('Tu panel enseña lo que tu cuenta deja ver')).toHaveCount(0);
-    await revisarAccesibilidad(page);
   });
 });
 

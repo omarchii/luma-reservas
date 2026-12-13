@@ -2,11 +2,11 @@ import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { CLAVE_CAMPANA } from '../../src/lib/panel/campanita';
 import { MENU_COOKIE } from '../../src/lib/panel/menu-cookie';
 import { fotoFija } from './capturas-comun';
-import { BLANCO, PERFIL_PUESTO, REDES, inicioListo, visit } from './helpers';
+import { PERFIL_PUESTO, REDES, inicioListo, visit } from './helpers';
 
-// Las capturas del Inicio de un puesto sin clases ni alumnas y del Inicio en blanco (plan de Ajustes, E1), para ponerlas
+// Las capturas del Inicio de un puesto sin clases ni alumnas (plan de Ajustes, E1), para ponerlas
 // junto al dibujo `iniciop` (bloque 5). Solo con CAPTURAS=1 y CAPTURAS_INICIO_PUESTO=1 a la vez: sin la segunda no están
-// Sofi, Bea ni los tres cambios por publicar. Quedan en fidelidad/ajustes/<ancho>/inicio-puesto-<redes|nada>.png (no va a git).
+// Sofi, Lola ni los tres cambios por publicar. Quedan en fidelidad/ajustes/<ancho>/inicio-puesto-<redes|perfil>.png (no va a git).
 test.skip(!process.env.CAPTURAS || !process.env.CAPTURAS_INICIO_PUESTO, 'Solo con CAPTURAS=1 y CAPTURAS_INICIO_PUESTO=1');
 // El servidor de desarrollo compila cada pantalla la primera vez que se abre.
 test.setTimeout(240_000);
@@ -26,12 +26,11 @@ async function foto(page: Page, ancho: Ancho, nombre: string) {
 
 for (const [nombre, sesion] of [
   ['redes', REDES],
-  ['nada', BLANCO],
   ['perfil', PERFIL_PUESTO],
 ] as const) {
   test.describe(nombre, () => {
     test.use({ storageState: sesion });
-    test(`el Inicio de ${nombre === 'redes' ? 'Sofi' : nombre === 'nada' ? 'Bea' : 'Lola'}`, async ({ page, baseURL }, info) => {
+    test(`el Inicio de ${nombre === 'redes' ? 'Sofi' : 'Lola'}`, async ({ page, baseURL }, info) => {
       if (nombre === 'redes') {
         // El estado del dibujo: tres cambios por publicar (scripts/e2e-inicio-puesto.ts).
         const { count } = (await (await page.request.get('/api/publicacion')).json()) as { count: number };
