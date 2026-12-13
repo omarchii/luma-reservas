@@ -274,6 +274,36 @@ for (const [proyecto, ancho] of ANCHOS) {
       }
     });
 
+    // Punto 1.1 de la comparación de la tanda 5 de la 4c: en celular, la franja de la manija (que va encima de la cabeza
+    // para tapar lo que rueda) medía 22 y le comía los 2 px de arriba a la ✕, también sin rodar. El dibujo (`i-esp-*`, con
+    // `.np-h .hoja-c>.circ{top:20px}` de mas-2c.css) la trae entera, a 20 de la orilla de arriba de la hoja; la raya de la
+    // manija, a 12. De 600 para arriba (ventana, sin manija) también entera.
+    test('la clase llena y se acabó el tiempo: la ✕ entera, a 20 de la orilla de arriba en celular', async ({ page }, info) => {
+      test.skip(info.project.name !== proyecto || ancho !== 'cel', 'Solo la cuenta de celular');
+      for (const caso of ['llena', 'tiempo'] as const) {
+        for (const [width, height] of [[360, 740], [360, 844], [390, 844], [768, 1024]]) {
+          const donde = `${caso} a ${width} × ${height}`;
+          await page.setViewportSize({ width, height });
+          await visit(page, `/clase/${casos(ancho)[caso]}`);
+          const hoja = lista(page);
+          await expect(hoja.getByRole('heading', { name: caso === 'llena' ? 'Esta clase está llena.' : 'Se acabó el tiempo.' })).toBeVisible();
+          await hoja.evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished.catch(() => undefined))));
+          const cerrar = hoja.getByRole('button', { name: 'Cerrar' });
+          const h = (await hoja.boundingBox())!;
+          const x = (await cerrar.boundingBox())!;
+          if (width < 600) {
+            expect(Math.round(x.y - h.y), `${donde}: la ✕ a 20 de la orilla`).toBe(20);
+            const asa = (await hoja.locator('div.touch-none > span').boundingBox())!;
+            expect([Math.round(asa.y - h.y), Math.round(asa.y + asa.height - h.y)], `${donde}: la raya, de 12 a 16`).toEqual([12, 16]);
+          }
+          // Entera: en su primer px de arriba (al centro, dentro del círculo) y en el de abajo se toca la ✕, no la franja.
+          const tocaLaX = (y: number) => cerrar.evaluate((el, [cx, cy]) => el.contains(document.elementFromPoint(cx, cy)), [x.x + x.width / 2, y]);
+          expect(await tocaLaX(x.y + 1), `${donde}: la ✕ entera arriba`).toBe(true);
+          expect(await tocaLaX(x.y + x.height - 1), `${donde}: la ✕ entera abajo`).toBe(true);
+        }
+      }
+    });
+
     test('se acabó el tiempo: un solo texto y «Anotarme otra vez»', async ({ page }, info) => {
       test.skip(info.project.name !== proyecto, OTRO);
       await visit(page, `/clase/${casos(ancho).tiempo}`);

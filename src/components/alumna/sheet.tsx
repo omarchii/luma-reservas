@@ -125,11 +125,13 @@ export function ASheet({ open, onClose, onEsc, size = 'sm', finalFocus, children
         >
           {/* La manija, para arrastrar hacia abajo (solo celular; la ventana no se arrastra). La ✕ hace lo mismo para quien no arrastra.
               Se queda pegada arriba si la hoja rueda (`sticky`, contando los 12 px de aire de arriba de la hoja): su fondo
-              tapa desde la orilla hasta 6 px bajo la raya, y la raya queda donde siempre (a 12 de la orilla). */}
+              tapa desde la orilla hasta 4 px bajo la raya (20 de alto), y la raya queda donde siempre (de 12 a 16 de la orilla).
+              No pasa de 20: ahí empieza la ✕ de las hojas con todo al centro (la lista de espera); con 22, la franja, que va
+              encima, le tapaba sus 2 px de arriba. De 16 a 20 queda sobre la cabeza, que es del mismo color. */}
           <div
             aria-hidden
             className={cn(
-              'sticky -top-3 z-20 -mx-5 -mt-3 -mb-1.5 flex h-[22px] shrink-0 touch-none items-center justify-center bg-background pt-1.5 min-[600px]:hidden',
+              'sticky -top-3 z-20 -mx-5 -mt-3 -mb-1 flex h-5 shrink-0 touch-none items-center justify-center bg-background pt-2 min-[600px]:hidden',
               closable && 'cursor-grab',
             )}
             {...drag.handle}
