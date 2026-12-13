@@ -5,7 +5,7 @@ export type CuentaFicha = { titulo: string; href: string | null; invitar: string
  * El renglón de su cuenta, abajo en la ficha del equipo (dibujo, p5-linea.js:171-172). Con cuenta, con qué puesto entra
  * y, a quien lleva Permisos, la liga a su cuenta; sin cuenta, «No entra al panel» e «Invitar al panel» con su ficha ya
  * elegida (5.2). Sin permiso de cuentas, no hay liga ni botón (spec §3). Toda cuenta ligada a una ficha lleva puesto
- * (2026-12-13, decisión del usuario; regla `user_con_puesto`): Soporte, la única sin él, nunca queda ligada a una ficha.
+ * (2026-12-13, decisión del usuario; regla `user_con_puesto`): la llave `user.role` → `puesto.clave` asegura su nombre, y Soporte, la única que podría ir sin él, nunca queda ligada a una ficha.
  */
 export function cuentaDeFicha({
   cuenta,

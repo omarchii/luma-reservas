@@ -45,7 +45,7 @@ type Existing = {
   photoUrl: string | null;
   /** Las versiones de la foto guardada que usa "Acomodar". */
   photoSources: PhotoSources | null;
-  /** Su cuenta del panel, con el nombre de su puesto (null si la cuenta no tiene uno conocido). */
+  /** Su cuenta del panel, con el nombre de su puesto (null si la ficha no tiene cuenta). */
   linkedAccount: { id: string; puesto: string } | null;
   /** Sale en la última publicación: esconderla o quitarla la saca de la página al momento, y mostrarla la regresa. */
   publicada: boolean;
