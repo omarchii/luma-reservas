@@ -299,7 +299,7 @@ export function VenderYReservar({ alumna, clase: inicial, reformerId, volver, ve
   } else if (visto === 'solo' && tiene) {
     // «¿Cómo paga …?» con el paquete ya elegido, sin reservar: el botón como al vender desde la ficha («Ya pagó $…», sin
     // «: vender y reservar»); la boleta dice cuándo vence, como la ficha. «Regresar», a la clase llena.
-    encabezado = <CambiaEncabezado icono={null} titulo={`¿Cómo paga ${alumna.name}?`} sinSalida={false} />;
+    encabezado = <CambiaEncabezado icono={null} titulo={`¿Cómo paga ${alumna.name}?`} centrado sinSalida={false} />;
     cuerpo = (
       <PasoPago
         paquete={p!}
@@ -406,7 +406,7 @@ export function VenderYReservar({ alumna, clase: inicial, reformerId, volver, ve
   } else {
     // visto === 'pago' (con paquete, lectura y lugar: si no, se ve otro paso). `PasoPago` es el de la tarea 4: con
     // `guardando`, las formas, los montos y la cortesía van apagados, «Regresar» no sale y el botón dice «Un momento…».
-    encabezado = <CambiaEncabezado icono={null} titulo={`¿Cómo paga ${alumna.name}?`} sinSalida={false} />;
+    encabezado = <CambiaEncabezado icono={null} titulo={`¿Cómo paga ${alumna.name}?`} centrado sinSalida={false} />;
     cuerpo = (
       <PasoPago
         paquete={p!}

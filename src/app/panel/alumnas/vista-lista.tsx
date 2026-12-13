@@ -247,7 +247,7 @@ function Filtros({ cuentas, dias }: { cuentas: Record<Filtro, number>; dias: Dia
             {dentro}
           </button>
           {/* Sin ícono, como el dibujo del bloque 4 (p4-linea.js:88; ELECCIONES-P2, 2026-12-11); con ✕ arriba (D-67: es para escoger). */}
-          <HojaD33 open={abierta} onOpenChange={setAbierta} icono={null} titulo="¿A quiénes quieres ver?" sinSalida botones={null}>
+          <HojaD33 open={abierta} onOpenChange={setAbierta} icono={null} titulo="¿A quiénes quieres ver?" centrado sinSalida botones={null}>
             {/* La tarjeta blanca de la hoja (`d-tj d-ajus`, libre-d.css:5, 94). */}
             <div className="rounded-card bg-surface px-5 py-3 shadow-card">{opciones}</div>
           </HojaD33>
