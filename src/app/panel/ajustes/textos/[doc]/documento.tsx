@@ -122,12 +122,16 @@ export function DocumentoTexto({ inicial }: { inicial: ConSecciones }) {
             {texto.secciones.map((s, i) => {
               const on = pc !== false && i === elegida;
               return (
-                <li key={i} className="border-t border-border first:border-t-0">
+                <li key={i}>
+                  {/* `.b3-s+.b3-s` (p3-linea.css:206): la línea va dentro del renglón de 50. */}
                   <button
                     type="button"
                     aria-current={on ? 'true' : undefined}
                     onClick={() => ir(i)}
-                    className="grid min-h-[50px] w-full grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-2 text-left outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                    className={cn(
+                      'grid min-h-[50px] w-full grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-2 text-left outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink',
+                      i > 0 && 'border-t border-border',
+                    )}
                   >
                     <i className="font-heading text-[0.9375rem] text-muted-ink not-italic">{i + 1}</i>
                     <b className={cn('text-[0.9375rem] font-medium', on && 'lg:font-semibold lg:text-em')}>{s.titulo}</b>

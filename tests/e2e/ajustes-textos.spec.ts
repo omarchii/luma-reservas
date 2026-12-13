@@ -51,6 +51,9 @@ test.describe('Textos legales', () => {
   test('Términos: secciones, el editor, «Cambia algo primero» y la hoja sin ✕', async ({ page }) => {
     await visit(page, '/panel/ajustes/textos/terminos');
     await expect(page.getByRole('button', { name: /Introducción/ })).toHaveCount(0);
+    // Cada renglón mide 50 con su línea adentro (`.b3-s`, p3-linea.css:205-206).
+    const alto = await page.getByRole('button', { name: /Política de Cancelación/ }).evaluate((b) => [b.getBoundingClientRect().height, b.parentElement!.getBoundingClientRect().height]);
+    expect(alto).toEqual([50, 50]);
     if (!pc(page)) {
       await expect(page.getByText('Última actualización: 31 de octubre de 2026')).toBeVisible();
       await expect(page.getByRole('heading', { name: 'Secciones' })).toBeHidden();
@@ -85,6 +88,43 @@ test.describe('Textos legales', () => {
     await hoja.getByRole('button', { name: 'Regresar al texto' }).click();
     await expect(hoja).toBeHidden();
     await expect(caja).toContainText('Una línea nueva.');
+  });
+
+  test('la caja guarda lo que se ve: sin negritas ni lo que se suelta con formato', async ({ page }) => {
+    await visit(page, '/panel/ajustes/textos/terminos?seccion=3');
+    const caja = page.getByRole('textbox', { name: 'Texto', exact: true });
+    const conFormato = () => caja.evaluate((el) => el.querySelectorAll('b, i, u, strong, em, span, font, [style]').length);
+    await caja.click();
+    await page.keyboard.press('Control+End');
+    await page.keyboard.press('Enter');
+    for (const atajo of ['Control+B', 'Control+I', 'Control+U']) await page.keyboard.press(atajo);
+    await page.keyboard.type('sin formato');
+    await expect(caja).toContainText('sin formato');
+    expect(await conFormato()).toBe(0);
+    // Lo que se suelta encima (al final del último renglón) entra como texto llano.
+    await caja.evaluate((el) => {
+      const r = el.lastElementChild!.getBoundingClientRect();
+      const datos = new DataTransfer();
+      datos.setData('text/html', '<b>suelto</b>');
+      datos.setData('text/plain', ' suelto');
+      el.dispatchEvent(new DragEvent('drop', { dataTransfer: datos, clientX: r.right - 2, clientY: r.top + r.height / 2, bubbles: true, cancelable: true }));
+    });
+    await expect(caja).toContainText('sin formato suelto');
+    expect(await conFormato()).toBe(0);
+  });
+
+  test('borrar todo y volver a escribir deja cada renglón en su bloque', async ({ page }) => {
+    await visit(page, '/panel/ajustes/textos/terminos?seccion=3');
+    const caja = page.getByRole('textbox', { name: 'Texto', exact: true });
+    await caja.click();
+    await page.keyboard.press('Control+A');
+    await page.keyboard.press('Delete');
+    await page.keyboard.type('Uno');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('• dos');
+    // Cada renglón en su `<div>` (los 8 entre renglones del dibujo) y el cursor donde iba.
+    expect(await caja.evaluate((el) => [...el.childNodes].map((n) => n.nodeName))).toEqual(['DIV', 'DIV']);
+    await expect(caja).toHaveText('Uno\n• dos', { useInnerText: true });
   });
 
   test('el contacto del estudio no se enseña en la caja', async ({ page }) => {

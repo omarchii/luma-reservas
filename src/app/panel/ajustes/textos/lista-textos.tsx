@@ -39,7 +39,7 @@ function Tarjeta({ t }: { t: TextoAjuste }) {
       <span aria-hidden className="grid size-10 flex-none place-items-center rounded-full bg-background shadow-[inset_0_0_0_1px_var(--line)]">
         <FileText className="size-5" strokeWidth={1.8} />
       </span>
-      <b className={'mt-1.5 font-heading text-[1.25rem] leading-[1.2] font-normal' + (abre ? ' lg:group-hover:text-em motion-safe:transition-colors motion-safe:duration-200 motion-safe:ease-ui' : '')}>{t.titulo}</b>
+      <b className={'mt-1.5 font-heading text-[1.25rem] leading-[1.2] font-normal' + (abre ? ' lg:group-hover:text-em' : '')}>{t.titulo}</b>
       <span className="text-sm text-muted-ink">{resumenDoc(t)}</span>
       {t.documento === 'permisoSalud' ? (
         <small className="inline-flex items-center gap-1 text-[0.8125rem] text-em">
