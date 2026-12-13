@@ -15,11 +15,13 @@ import { startRealPostgres } from './helpers';
  * El paso de datos de la migración de los puestos (plan de Ajustes, A2) con Postgres real. Antes de las llaves: crea los
  * tres, pone `duena` a Soporte, anota a toda cuenta que no es Soporte y queda sin puesto (con su puesto de antes), deja en
  * nulo las que tenían otro y borra las plantillas de puestos que no existen. Lo que anota es lo mismo que dice la lectura
- * de producción de A1. Después, las llaves frenan lo que deben y el nombre para comparar no se repite.
+ * de producción de A1. Después, las llaves frenan lo que deben y el nombre para comparar no se repite. Las cuentas que
+ * deja sin puesto no pasarían la 0026 (`user_con_puesto`, 2026-12-13): por eso esos casos migran solo hasta la 0025.
  */
 
 let ctx: Awaited<ReturnType<typeof startRealPostgres>>;
 let dir: string;
+let hasta0025: string;
 const abiertas: Db[] = [];
 const choca = (codigo: string) => (err: unknown) => isPgCode(err, codigo);
 type Estado = { cuentas: QuedoSinPuesto[]; avisadas?: number; avisadoAt: string | null };
@@ -27,11 +29,13 @@ type Estado = { cuentas: QuedoSinPuesto[]; avisadas?: number; avisadoAt: string 
 beforeAll(async () => {
   ctx = await startRealPostgres();
   dir = carpetaAntesDe('puestos-datos');
+  hasta0025 = carpetaAntesDe('cuenta-con-puesto');
 });
 afterAll(async () => {
   await Promise.allSettled(abiertas.map((d) => closeDb(d)));
   await ctx?.stop();
   rmSync(dir, { recursive: true, force: true });
+  rmSync(hasta0025, { recursive: true, force: true });
 });
 
 /** Una base nueva en el mismo servidor, con las migraciones de antes de la de los puestos. */
@@ -88,7 +92,7 @@ describe('la migración de los puestos con Postgres real', () => {
     expect(lectura.soporte.map((s) => s.id)).toEqual(['s-apagada', 's-coach', 's-nula', 's-rara']);
     expect(lectura.plantillas).toEqual([{ puesto: 'Duena', permisos: 1 }, { puesto: 'instructora', permisos: 1 }]);
 
-    await migrate(db, { migrationsFolder: CARPETA_MIGRACIONES });
+    await migrate(db, { migrationsFolder: hasta0025 });
 
     expect(
       await db
@@ -160,6 +164,9 @@ describe('la migración de los puestos con Postgres real', () => {
     ]);
     expect(await readState<Estado>(db, SIN_PUESTO_KEY)).toMatchObject({ cuentas: [], avisadas: 6, avisadoAt: expect.any(String) });
     expect(await avisarQuedaronSinPuesto(db)).toEqual([]);
+
+    // Con ellas sin puesto, la 0026 no entra (ver migracion-0026.pg.test.ts).
+    await expect(migrate(db, { migrationsFolder: CARPETA_MIGRACIONES })).rejects.toSatisfy(choca('23514'));
   });
 
   it('sobre una base vacía crea los tres y anota que nadie quedó sin puesto', async () => {
@@ -174,7 +181,7 @@ describe('la migración de los puestos con Postgres real', () => {
     await cuenta(db, { id: 'ana', nombre: 'Ana', role: 'instructora' });
     const deAntes = JSON.stringify({ cuentas: [], avisadas: 0, avisadoAt: '2026-01-01T00:00:00.000Z' });
     await db.execute(sql`insert into system_state (key, value, updated_at) values (${SIN_PUESTO_KEY}, ${deAntes}::jsonb, '2026-01-01')`);
-    await migrate(db, { migrationsFolder: CARPETA_MIGRACIONES });
+    await migrate(db, { migrationsFolder: hasta0025 });
     expect(await readState(db, SIN_PUESTO_KEY)).toEqual({ cuentas: [{ id: 'ana', nombre: 'Ana', puestoAntes: 'instructora', activa: true }], avisadoAt: null });
     const [fila] = await db.select({ updatedAt: systemState.updatedAt }).from(systemState).where(eq(systemState.key, SIN_PUESTO_KEY));
     expect(fila.updatedAt.getTime()).toBeGreaterThan(Date.parse('2026-01-02'));
@@ -198,7 +205,7 @@ describe('la migración de los puestos con Postgres real', () => {
     await expect(db.delete(puesto).where(eq(puesto.clave, 'duena'))).rejects.toSatisfy(frenaElBorrado);
     expect(await db.select().from(roleTemplate).where(eq(roleTemplate.role, 'p_redes00001'))).toHaveLength(2);
 
-    await db.update(user).set({ role: null }).where(eq(user.id, 'v1'));
+    await db.update(user).set({ role: 'duena' }).where(eq(user.id, 'v1'));
     await db.delete(puesto).where(eq(puesto.clave, 'p_redes00001'));
     expect(await db.select().from(roleTemplate).where(eq(roleTemplate.role, 'p_redes00001'))).toEqual([]);
 

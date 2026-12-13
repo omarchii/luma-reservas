@@ -74,36 +74,6 @@ describe('«Su puesto» (cambiarPuesto)', () => {
     expect(bitacora[0].fields).toEqual(rastro(['clases.ver_todas', 'web.publicar'], ['estudio.ver', 'galeria.editar']));
   });
 
-  it('a una cuenta sin puesto le da uno y le quita lo que traía guardado', async () => {
-    const gerencia = await makeMember(db, { name: 'Ximena' });
-    const paola = await makeMember(db, { name: 'Paola', role: 'recepcion', permissions: ['web.publicar'] });
-    await db.update(user).set({ role: null }).where(eq(user.id, paola.id));
-    await plantilla('recepcion', ['clases.ver_todas']);
-    const r = await cambiarPuesto(db, gerencia, { userId: paola.id, puesto: 'recepcion', visto: null });
-    expect(r).toMatchObject({ puesto: 'Recepción', antes: { permisos: ['web.publicar'] }, ahora: { permisos: ['clases.ver_todas'] } });
-    expect(await rolDe(paola.id)).toBe('recepcion');
-    expect(await permisosDe(paola.id)).toEqual(['clases.ver_todas']);
-  });
-
-  it('una cuenta sin puesto con «Manejar las cuentas» guardado no contaba: darle Coach no la frena, aunque nadie más las maneje', async () => {
-    const soporte = await makeMember(db, { name: 'Soporte', support: true });
-    const bety = await makeMember(db, { name: 'Bety', role: null, permissions: ['cuentas.gestionar', 'clases.ver_todas'] });
-    const r = await cambiarPuesto(db, soporte, { userId: bety.id, puesto: 'coach', visto: null });
-    expect(r).toMatchObject({ nombre: 'Bety', puesto: 'Coach' });
-    expect(await rolDe(bety.id)).toBe('coach');
-    expect(await permisosDe(bety.id)).toEqual([...(await getRoleTemplate(db, 'coach'))].sort());
-    expect(await permisosDe(bety.id)).not.toContain('cuentas.gestionar');
-  });
-
-  it('una cuenta desactivada sin puesto: el puesto nuevo, con solo su plantilla, y al volver a activarla no trae nada de antes', async () => {
-    const gerencia = await makeMember(db, { name: 'Ximena' });
-    const bety = await makeMember(db, { name: 'Bety', role: null, active: false, permissions: ['cuentas.gestionar', 'web.publicar'] });
-    await cambiarPuesto(db, gerencia, { userId: bety.id, puesto: 'coach', visto: null });
-    expect(await activaDe(bety.id)).toBe(false);
-    await setMemberActive(db, gerencia, bety.id, true);
-    expect((await getMember(db, bety.id))?.permissions.slice().sort()).toEqual([...(await getRoleTemplate(db, 'coach'))].sort());
-  });
-
   it('un puesto que ya no existe: «Ese puesto ya no existe. Elige otro.» y no cambia nada', async () => {
     const gerencia = await makeMember(db, { name: 'Ximena' });
     const vero = await makeMember(db, { name: 'Vero', role: 'recepcion', permissions: ['web.publicar'] });
@@ -267,13 +237,6 @@ describe('updateMember: solo el nombre', () => {
     expect((await getMember(db, gaby.id))?.name).toBe('Gaby');
     expect(await db.select().from(auditLog).where(eq(auditLog.action, 'cuenta.editar'))).toEqual([]);
   });
-
-  it('a una cuenta sin puesto con permisos guardados no le da puesto ni le revive nada, aunque llegue', async () => {
-    const gerencia = await makeMember(db, { name: 'Ximena' });
-    const bety = await makeMember(db, { name: 'Bety', role: null, permissions: ['cuentas.gestionar'] });
-    await updateMember(db, gerencia, bety.id, { name: 'Beatriz', role: 'coach' } as never);
-    expect(await getMember(db, bety.id)).toMatchObject({ name: 'Beatriz', role: null, permissions: [] });
-  });
 });
 
 describe('volver a invitar (duda 3)', () => {
@@ -388,14 +351,6 @@ describe('Soporte solo se ve a sí misma (duda 2)', () => {
     expect(await getMember(db, soporte.id, { soporteQueMira: soporte.id })).toMatchObject({ id: soporte.id, soporte: true, role: 'duena', permissions: ['estudio.ver'] });
     expect(await getMember(db, ana.id, { soporteQueMira: soporte.id })).toMatchObject({ id: ana.id, soporte: false });
   });
-
-  it('sin puesto no tiene permisos, ni en la lista ni en su cuenta (decisión 13); lo guardado se queda', async () => {
-    const paola = await makeMember(db, { name: 'Paola', role: 'recepcion', permissions: ['web.publicar'] });
-    await db.update(user).set({ role: null }).where(eq(user.id, paola.id));
-    expect((await listMembers(db)).find((m) => m.id === paola.id)).toMatchObject({ role: null, permissions: [] });
-    expect(await getMember(db, paola.id)).toMatchObject({ role: null, permissions: [] });
-    expect(await permisosDe(paola.id)).toEqual(['web.publicar']);
-  });
 });
 
 describe('scripts y datos de prueba, siempre con puesto', () => {
@@ -408,8 +363,7 @@ describe('scripts y datos de prueba, siempre con puesto', () => {
   });
 
   it('la cuenta de Soporte queda en Gerencia venga como venga (crear-soporte usa volverSoporte)', async () => {
-    const omar = await makeMember(db, { name: 'Omar' });
-    await db.update(user).set({ role: null }).where(eq(user.id, omar.id));
+    const omar = await makeMember(db, { name: 'Omar', role: 'coach' });
     await volverSoporte(db, omar.id);
     expect(await rolDe(omar.id)).toBe('duena');
     const redes = await makePuesto(db, { nombre: 'Redes', permisos: ['estudio.ver'] });

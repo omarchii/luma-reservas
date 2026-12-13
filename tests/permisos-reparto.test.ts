@@ -40,15 +40,13 @@ describe('reparto de los permisos de reservas', () => {
     expect((await getUserPermissions(db, recepcion.id)).has('clases.nota')).toBe(false);
   });
 
-  it('a un puesto agregado no le da nada, aunque su plantilla traiga uno del lote; a una cuenta sin puesto, tampoco', async () => {
+  it('a un puesto agregado no le da nada, aunque su plantilla traiga uno del lote', async () => {
     await db.insert(puesto).values({ clave: 'p_redes00001', nombre: 'Redes', nombreComparar: 'redes' });
     await db.insert(roleTemplate).values({ role: 'p_redes00001', permissionKey: 'clases.nota' });
     const redes = await makeMember(db, { role: 'p_redes00001', permissions: [] });
-    const sinPuesto = await makeMember(db, { role: null, permissions: [] });
     expect(await repartirPermisosNuevos(db, LOTE_RESERVAS)).toBe(0);
-    // Lo guardado, sin mirar el puesto: con `getUserPermissions` una cuenta sin puesto siempre sale vacía.
+    // Lo guardado, sin mirar el puesto.
     expect(await permisosGuardados(db, redes.id)).toEqual(new Set());
-    expect(await permisosGuardados(db, sinPuesto.id)).toEqual(new Set());
   });
 });
 

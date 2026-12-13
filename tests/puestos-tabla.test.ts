@@ -34,12 +34,16 @@ describe('la tabla de los puestos', () => {
     expect(p).toMatchObject({ deSiempre: false, orden: 1000, creadoPor: null });
   });
 
-  it('el puesto de una cuenta tiene que existir; sin puesto (nulo) sí se puede', async () => {
+  it('el puesto de una cuenta tiene que existir, y sin puesto no se queda (user_con_puesto); Soporte sí puede', async () => {
     const m = await makeMember(db, { role: 'coach' });
     await expect(db.update(user).set({ role: 'jefa-suprema' }).where(eq(user.id, m.id))).rejects.toSatisfy(choca('23503'));
-    await db.update(user).set({ role: null }).where(eq(user.id, m.id));
+    await expect(db.update(user).set({ role: null }).where(eq(user.id, m.id))).rejects.toSatisfy(choca('23514'));
+    await expect(db.insert(user).values({ id: 'sin', name: 'Sin', email: 'sin@prueba.mx', role: null })).rejects.toSatisfy(choca('23514'));
     const [u] = await db.select({ role: user.role }).from(user).where(eq(user.id, m.id));
-    expect(u.role).toBeNull();
+    expect(u.role).toBe('coach');
+    const soporte = await makeMember(db, { role: null, support: true, permissions: [] });
+    const [s] = await db.select({ role: user.role }).from(user).where(eq(user.id, soporte.id));
+    expect(s.role).toBeNull();
   });
 
   it('una plantilla solo es de un puesto que existe', async () => {
@@ -59,7 +63,7 @@ describe('la tabla de los puestos', () => {
     await expect(db.delete(puesto).where(eq(puesto.clave, 'p_redes00001'))).rejects.toSatisfy(frenaElBorrado);
     expect(await db.select().from(roleTemplate).where(eq(roleTemplate.role, 'p_redes00001'))).toHaveLength(2);
 
-    await db.update(user).set({ role: null }).where(eq(user.id, vero.id));
+    await db.update(user).set({ role: 'coach' }).where(eq(user.id, vero.id));
     await db.delete(puesto).where(eq(puesto.clave, 'p_redes00001'));
     expect(await db.select().from(puesto).where(eq(puesto.clave, 'p_redes00001'))).toEqual([]);
     expect(await db.select().from(roleTemplate).where(eq(roleTemplate.role, 'p_redes00001'))).toEqual([]);

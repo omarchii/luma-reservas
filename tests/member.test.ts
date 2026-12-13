@@ -1,7 +1,6 @@
-import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { puesto, user } from '@/db/schema';
+import { puesto } from '@/db/schema';
 import { loadMember } from '@/lib/member';
 import { syncCatalog } from '@/lib/permissions/service';
 import { createTestDb, makeMember } from './helpers/db';
@@ -29,14 +28,6 @@ describe('loadMember', () => {
   it('Soporte se llama «Soporte», aunque su puesto sea el de Gerencia', async () => {
     const s = await makeMember(db, { name: 'Dev', role: 'duena', support: true, permissions: ['estudio.ver'] });
     expect(await loadMember(db, s.id)).toMatchObject({ role: 'duena', puestoNombre: 'Soporte' });
-  });
-
-  it('sin puesto: role y puestoNombre null, y ningún permiso aunque tenga guardados (decisión 13)', async () => {
-    const m = await makeMember(db, { role: 'recepcion', permissions: ['cuentas.gestionar'] });
-    await db.update(user).set({ role: null }).where(eq(user.id, m.id));
-    const loaded = await loadMember(db, m.id);
-    expect(loaded).toMatchObject({ role: null, puestoNombre: null });
-    expect([...(loaded?.permissions ?? [])]).toEqual([]);
   });
 
   it('devuelve null si la cuenta está desactivada', async () => {

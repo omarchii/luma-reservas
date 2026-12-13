@@ -183,6 +183,13 @@
       "when": 1797125588862,
       "tag": "0025_ajustar-vencidas",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797201053162,
+      "tag": "0026_cuenta-con-puesto",
+      "breakpoints": true
     }
   ]
 }

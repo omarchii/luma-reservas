@@ -10,8 +10,8 @@ import type { PermissionKey } from '../src/lib/permissions/catalog';
 type Semilla = {
   clave: string;
   nombre: string;
-  /** Clave del puesto; null = sin puesto. */
-  puesto: string | null;
+  /** Clave del puesto: toda cuenta lleva uno (`user_con_puesto`, 2026-12-13). */
+  puesto: string;
   mas?: PermissionKey[];
   menos?: PermissionKey[];
   estado?: 'activa' | 'invitada' | 'desactivada';
@@ -31,8 +31,8 @@ export const SEMILLAS: Semilla[] = [
   { clave: 'ross', nombre: 'Ross', puesto: 'coach', estado: 'invitada', nuncaEntro: true },
   { clave: 'andy', nombre: 'Andy', puesto: 'coach', estado: 'desactivada' },
   { clave: 'bere', nombre: 'Bere', puesto: 'coach', estado: 'desactivada', nuncaEntro: true },
-  { clave: 'paola', nombre: 'Paola', puesto: null },
-  { clave: 'nadia', nombre: 'Nadia', puesto: null, estado: 'desactivada' },
+  { clave: 'paola', nombre: 'Paola', puesto: 'coach' },
+  { clave: 'nadia', nombre: 'Nadia', puesto: 'coach', estado: 'desactivada' },
   ...PROYECTOS.flatMap((p): Semilla[] => [
     { clave: `tere-${p}`, nombre: `Tere ${corto(p)}`, puesto: 'recepcion' },
     { clave: `beto-${p}`, nombre: `Beto ${corto(p)}`, puesto: 'coach' },
@@ -47,7 +47,7 @@ export const SEMILLAS: Semilla[] = [
     { clave: `lupe-${p}`, nombre: `Lupe ${corto(p)}`, puesto: 'coach' },
     { clave: `fer-${p}`, nombre: `Fer ${corto(p)}`, puesto: 'recepcion' },
     { clave: `gala-${p}`, nombre: `Gala ${corto(p)}`, puesto: 'recepcion', mas: ['web.publicar'] },
-    { clave: `pili-${p}`, nombre: `Pili ${corto(p)}`, puesto: null },
+    { clave: `pili-${p}`, nombre: `Pili ${corto(p)}`, puesto: 'coach' },
     { clave: `iris-${p}`, nombre: `Iris ${corto(p)}`, puesto: 'recepcion', mas: ['web.publicar'] },
     { clave: `olga-${p}`, nombre: `Olga ${corto(p)}`, puesto: 'recepcion' },
     { clave: `rita-${p}`, nombre: `Rita ${corto(p)}`, puesto: 'recepcion' },
@@ -60,8 +60,8 @@ export async function sembrarCuentasDePersona(db: Db): Promise<void> {
   const ahora = Date.now();
   const ids: Record<string, string> = {};
   for (const s of SEMILLAS) {
-    // El alta da la plantilla del puesto; lo distinto y «sin puesto» (que la app nunca crea) se ponen después.
-    const id = await insertMember(db, { name: s.nombre, email: `${s.clave}@cuentas.prueba.mx`, role: s.puesto ?? 'coach' }, null);
+    // El alta da la plantilla del puesto; lo distinto se pone después.
+    const id = await insertMember(db, { name: s.nombre, email: `${s.clave}@cuentas.prueba.mx`, role: s.puesto }, null);
     if (s.mas?.length) await db.insert(userPermission).values(s.mas.map((permissionKey) => ({ userId: id, permissionKey }))).onConflictDoNothing();
     if (s.menos?.length) await db.delete(userPermission).where(and(eq(userPermission.userId, id), inArray(userPermission.permissionKey, s.menos)));
     const sinEntrar = s.nuncaEntro === true;

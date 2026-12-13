@@ -77,11 +77,6 @@ describe('quién puede', () => {
     expect(await canChangeEmail(db, soporte, redes.id)).toBe(true);
     expect(await canChangeEmail(db, redes, coach.id)).toBe(true);
   });
-
-  it('sin puesto no maneja las cuentas, aunque lo tenga guardado: su correo lo cambia quien las maneja', async () => {
-    const bety = await makeMember(db, { name: 'Bety', role: null, permissions: ['cuentas.gestionar'] });
-    expect(await canChangeEmail(db, gerente, bety.id)).toBe(true);
-  });
 });
 
 describe('cambiar el correo', () => {
