@@ -55,6 +55,18 @@ test.describe('Gerencia', () => {
     await regresar(page, '8 clases', { precio: '1,450', dias: '30', recomendado: false });
     await regresar(page, '16 clases', { precio: '2,650', dias: '45', recomendado: false });
     await regresar(page, '12 clases', { precio: '2,100', dias: '30', recomendado: true });
+    // El «Prueba …» que una prueba creó y se quedó a la venta (se cayó a la mitad) se deja sin vender: si no, saldría en la
+    // app de la alumna y en las hojas que venden (revisión C4, B8).
+    const aLaVenta = page.getByRole('main').getByRole('row', { name: /^Prueba \d+/ }).filter({ hasNotText: 'No se vende' });
+    for (let n = await aLaVenta.count(); n > 0; n--) {
+      const nombre = (await aLaVenta.first().innerText()).match(/^Prueba \d+/)?.[0];
+      if (!nombre) break;
+      const h = await abrir(page, nombre);
+      await h.getByRole('switch', { name: 'Se vende' }).click();
+      await h.getByRole('button', { name: 'Sí, dejar de venderlo' }).click();
+      await expect(h).toBeHidden();
+      await expect(fila(page, nombre)).toContainText('No se vende');
+    }
   });
 
   test('los seis, como los ve la alumna o en lista con el costo por clase', async ({ page }) => {
