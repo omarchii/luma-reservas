@@ -331,9 +331,8 @@ export function PasosAlta({ alCrear, volver, cerrar, conReservar = false, alAbri
   };
 
   let cuerpo: ReactNode;
-  // Desde Alumnas, sus tres pasos traen «Cancelar» o «Regresar»: sin ✕ (D-67; `h-unico`, `h-paq`). Dentro de reservar
-  // («¿Quién es?», Clases) el primero va sin ✕, con su «Regresar» (decidido por el usuario el 2026-12-13); los otros dos, la ✕ de esa hoja.
-  const sinX = conReservar ? undefined : false; // `sinSalida` del paso: sin decirlo, el de la hoja
+  // Sus tres pasos traen «Cancelar» o «Regresar»: sin ✕ (D-67; `h-unico`, `h-paq`), desde Alumnas y también dentro de
+  // reservar («¿Quién es?», Clases; decidido por el usuario el 2026-12-13, ELECCIONES-P10).
   let encabezado: ReactNode;
   if (guardada) {
     // Ya había quedado con otra forma de pago (caso 15): el aviso pone su encabezado (con la ✕) y no trae botón.
@@ -379,7 +378,7 @@ export function PasosAlta({ alCrear, volver, cerrar, conReservar = false, alAbri
       </CuerpoHojaD33>
     );
   } else if (visto === 'paquete') {
-    encabezado = <CambiaEncabezado icono={null} titulo={`¿Con qué empieza ${nombre}?`} sinSalida={sinX} />;
+    encabezado = <CambiaEncabezado icono={null} titulo={`¿Con qué empieza ${nombre}?`} sinSalida={false} />;
     // Sin paquetes a la venta, el único camino es el botón principal: «Darla de alta sin paquete» (H, punto 14).
     const sinNinguno = !!pv && paquetes.length === 0;
     cuerpo = (
@@ -468,7 +467,7 @@ export function PasosAlta({ alCrear, volver, cerrar, conReservar = false, alAbri
   } else {
     // visto === 'pago' (y hay paquete y lectura: si no, se ve el paso del paquete). `PasoPago` es el de la tarea 4: con
     // `guardando`, las formas, los montos y la cortesía van apagados y «Regresar» no sale.
-    encabezado = <CambiaEncabezado icono={null} titulo={`¿Cómo paga ${nombre}?`} centrado sinSalida={sinX} />;
+    encabezado = <CambiaEncabezado icono={null} titulo={`¿Cómo paga ${nombre}?`} centrado sinSalida={false} />;
     cuerpo = (
       <PasoPago
         paquete={p!}
