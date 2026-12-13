@@ -4,7 +4,7 @@ import { CircleAlert, RotateCcw, X } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { usePublish } from './publish-provider';
-import { Spinner } from './spinner';
+import { Aro } from './spinner';
 
 // Sobre lo que va abajo en el celular (--bottom-h, globals.css), con 0.75rem de aire. Debajo de la barra (z-30).
 const PLACE = 'fixed inset-x-3 bottom-[calc(var(--bottom-h)+0.75rem)] z-20 rounded-2xl p-4 shadow-lg lg:hidden';
@@ -35,7 +35,7 @@ export function PublishFloat() {
       </p>
       {card === 'running' && (
         <div className={`${PLACE} flex flex-wrap items-center gap-3 border border-border bg-card`}>
-          <Spinner />
+          <Aro className="size-6" />
           <div className="min-w-0 flex-1 leading-tight">
             <p className="font-medium">Publicando tu página…</p>
             <p className="text-base text-muted-foreground">Toma un par de minutos. Sigue trabajando.</p>

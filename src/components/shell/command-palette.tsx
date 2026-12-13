@@ -7,7 +7,7 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { searchPeopleAction } from '@/app/panel/buscar/actions';
 import { pedirSalir } from '@/components/kit/guardar';
-import { Spinner } from '@/components/publish/spinner';
+import { Aro } from '@/components/publish/spinner';
 import { DESKTOP_MQ, isDesktop } from '@/lib/breakpoints';
 import { buscaPersonas, destinosDeBusqueda } from '@/lib/panel/buscador-destinos';
 import type { PermissionKey } from '@/lib/permissions/catalog';
@@ -336,7 +336,7 @@ export function CommandPalette({ permissions }: { permissions: ReadonlySet<Permi
 
             {waiting ? (
               <p className="flex items-center gap-3 px-5 py-4.5 text-muted-ink">
-                <Spinner className="size-5 border-2" />
+                <Aro className="size-5" />
                 Cargando…
               </p>
             ) : failed ? (
