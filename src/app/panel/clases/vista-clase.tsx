@@ -167,8 +167,9 @@ function Cabecera({ clase: c, soloSuyas }: { clase: ClaseEquipo; soloSuyas: bool
           className={cn(
             'outline-none font-heading text-[2.25rem] leading-[1.05] font-normal tracking-[-.02em] lg:text-[2rem] lg:leading-[1.05]',
             soloSuyas && 'max-lg:text-[3.125rem] max-lg:leading-[1.05]',
-            // .6 y no el .5 del dibujo: sobre arena, con .5 la letra grande no llega a 3:1.
-            cancelada && 'line-through decoration-[1.5px] opacity-60',
+            // Tachada como la tarjeta (`HoraClase`; decisión del usuario del 2026-12-12): apagada con el color y no con `opacity`,
+            // para que la raya vaya en carbón entero. .6 y no el .5 del dibujo: sobre arena, con .5 la letra grande no llega a 3:1.
+            cancelada && 'text-ink/60 line-through decoration-ink decoration-[1.5px]',
             aire,
           )}
         >

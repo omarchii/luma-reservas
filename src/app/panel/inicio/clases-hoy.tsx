@@ -279,7 +279,11 @@ function UnaClase({ clase: c, esCoach, ahora, sigue }: { clase: ClaseEquipo; esC
         </span>
       </span>
       <span className="hidden min-h-[4.125rem] items-center gap-4.5 px-4 py-2 lg:flex @max-[29.4375rem]/fila:gap-2.5 @max-[29.4375rem]/fila:px-2.5">
-        <HoraClase time={c.time} tachada={cancelada} className="w-32 shrink-0 text-[1.875rem] @max-[29.4375rem]/fila:w-auto @max-[29.4375rem]/fila:min-w-[5.125rem] @max-[29.4375rem]/fila:text-[1.375rem]" />
+        <HoraClase
+          time={c.time}
+          tachada={cancelada}
+          numeroTachado="@max-[29.4375rem]/fila:text-ink/70"
+          className="w-32 shrink-0 text-[1.875rem] @max-[29.4375rem]/fila:w-auto @max-[29.4375rem]/fila:min-w-[5.125rem] @max-[29.4375rem]/fila:text-[1.375rem]" />
         {foto && (
           <span data-foto="" className="contents @max-[29.4375rem]/fila:hidden">
             {foto}

@@ -4,7 +4,7 @@ import { HoraClase } from '@/app/panel/clases/hora-clase';
 
 // Una sola pieza para la hora de una clase, en el Inicio y en el día de Clases (decisión del usuario del 2026-12-12: la del
 // Inicio; ELECCIONES-P9, decisión 3 del J3).
-const pintar = (props: { tachada?: boolean; sobreArena?: boolean }) => renderToStaticMarkup(<HoraClase time="10:00" className="text-[1.75rem]" {...props} />);
+const pintar = (props: { tachada?: boolean; sobreArena?: boolean; numeroTachado?: string }) => renderToStaticMarkup(<HoraClase time="10:00" className="text-[1.75rem]" {...props} />);
 const piezas = (h: string) => [...h.matchAll(/<span class="([^"]*)">([^<]*)<\/span>/g)].map(([, cls, texto]) => ({ cls: cls.split(' '), texto }));
 const caja = (h: string) => /^<b class="([^"]*)"/.exec(h)![1].split(' ');
 
@@ -37,5 +37,13 @@ describe('la hora de una clase', () => {
       for (const p of [num, ap]) expect(p.cls).toEqual(expect.arrayContaining(['line-through', 'decoration-ink', 'decoration-[1.5px]']));
       expect(h).not.toMatch(/decoration-1( |")|inline-block/);
     }
+  });
+
+  it('`numeroTachado` se suma solo al número tachado (el Inicio lo sube a .7 donde mide 22); sin tachar no se usa', () => {
+    const extra = '@max-[29.4375rem]/fila:text-ink/70';
+    const [num, ap] = piezas(pintar({ tachada: true, numeroTachado: extra }));
+    expect(num.cls).toEqual(expect.arrayContaining(['text-ink/55', extra]));
+    expect(ap.cls).not.toContain(extra);
+    expect(pintar({ numeroTachado: extra })).not.toContain(extra);
   });
 });

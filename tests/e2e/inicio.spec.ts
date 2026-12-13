@@ -677,6 +677,20 @@ test.describe('Las clases de hoy', () => {
         }
         if (quien === 'coach') await expect(clase.getByText('3 alumnas', { exact: true }).filter({ visible: true })).toBeVisible();
       }
+      // En la tarjeta angosta de 1024 la hora mide 22: ya no es letra grande y pide 4.5:1, así que el número sube a .7
+      // (decisión del usuario del 2026-12-12). «AM» y la raya, igual que arriba.
+      if (info.project.name !== 'computadora') return;
+      await page.setViewportSize({ width: 1024, height: 768 });
+      await visit(page, '/panel/muestrario/inicio?estado=hoy&que=cancelada&quien=estudio');
+      const region = page.getByRole('region', { name: titulo(info.project.name), exact: true });
+      const numero = region
+        .getByRole('link', { name: '10:00 AM, con José, Cancelada' })
+        .locator('b.font-heading')
+        .filter({ visible: true, hasText: '10:00' })
+        .locator(':scope > span')
+        .first();
+      await expect(numero).toHaveCSS('font-size', '22px');
+      await expect(numero).toHaveCSS('color', /[/,] 0\.7\)$/);
     });
     test('en tableta, de dos en dos con 12; la que sobra, al centro y del mismo ancho; «Ver todo el día» abajo, al centro', async ({ page, isMobile }) => {
       test.skip(!isMobile, 'Solo teléfono');
