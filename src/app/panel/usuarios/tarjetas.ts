@@ -30,8 +30,7 @@ export function genteDe(n: number): string {
 /**
  * Una tarjeta por puesto, en el orden de tarjetas y hojas (decisión 25). Quién lo tiene sale de las filas de «Personas»: las
  * mismas cuentas que cuenta el filtro (activas, invitadas y desactivadas), en su orden (lectura 10); las tres primeras van
- * en fotos y las demás en «+N». Soporte nunca cuenta: su fila trae `soporte`, no la clave de un puesto. «Sin puesto» no es
- * tarjeta.
+ * en fotos y las demás en «+N». Soporte nunca cuenta: su fila trae `soporte`, no la clave de un puesto.
  */
 export function tarjetasDePuestos(puestos: readonly PuestoEnPermisos[], filas: readonly FilaPersona[], total: number = PERMISSION_CATALOG.length): TarjetaPuesto[] {
   return ordenarPuestos(puestos).map((p) => {

@@ -1,7 +1,7 @@
 import type { PermissionKey } from '@/lib/permissions/catalog';
-import { FILTRO_SIN_PUESTO, FILTRO_SOPORTE } from '@/lib/puestos/direccion';
+import { FILTRO_SOPORTE } from '@/lib/puestos/direccion';
 import { fraseDePuesto } from '@/lib/puestos/frase';
-import { ETIQUETA_EN_FILTRO, esPuestoDeSiempre, ordenEnFiltro, SIN_PUESTO_NOMBRE, SOPORTE_NOMBRE, type PuestoVista } from '@/lib/puestos/nombres';
+import { ETIQUETA_EN_FILTRO, esPuestoDeSiempre, ordenEnFiltro, SOPORTE_NOMBRE, type PuestoVista } from '@/lib/puestos/nombres';
 
 // Sin base: lo usan la vista de Permisos (cliente) y sus pruebas.
 
@@ -23,7 +23,7 @@ export const textoDeInvitada = (mandada: boolean) => (mandada ? 'Invitación env
 /** Un puesto con lo que trae hoy (su plantilla). */
 export type PuestoEnPermisos = PuestoVista & { permisos: PermissionKey[] };
 
-/** Una persona de «Personas». `puesto` es la clave de su puesto, FILTRO_SIN_PUESTO o FILTRO_SOPORTE (el valor del filtro). */
+/** Una persona de «Personas». `puesto` es la clave de su puesto o FILTRO_SOPORTE (el valor del filtro). */
 export type FilaPersona = {
   id: string;
   nombre: string;
@@ -44,8 +44,7 @@ export type OpcionFiltro = { valor: string; etiqueta: string; frase: string; cua
 
 /** La frase de «Todas» es la del dibujo (`PFS.todas`, p5-v2.js:197). */
 export const FRASE_TODAS = 'Todo el equipo';
-/** Sin dibujo (duda nueva: frases de «Sin puesto» y «Soporte» en el filtro); la comprobación visual las confirma. */
-export const FRASE_SIN_PUESTO = 'No puede hacer nada';
+/** Sin dibujo (duda nueva: la frase de «Soporte» en el filtro); la comprobación visual la confirma. */
 export const FRASE_SOPORTE = 'Solo tú la ves';
 
 export function personasTexto(n: number): string {
@@ -54,7 +53,7 @@ export function personasTexto(n: number): string {
 
 /**
  * El filtro (spec, renglón 760): Todas; Gerencia, Recepción y Coaches (ETIQUETA_EN_FILTRO) y los agregados por cuándo se
- * crearon (ordenEnFiltro), cada uno con su frase (fraseDePuesto 'filtro') y cuántas personas; «Sin puesto» si existe alguna;
+ * crearon (ordenEnFiltro), cada uno con su frase (fraseDePuesto 'filtro') y cuántas personas; y
  * «Soporte» solo cuando mira Soporte (duda 2: su fila solo llega entonces). Las cuentas son las mismas que cuentan las tarjetas.
  */
 export function opcionesDelFiltro(puestos: readonly PuestoEnPermisos[], filas: readonly FilaPersona[]): OpcionFiltro[] {
@@ -69,14 +68,12 @@ export function opcionesDelFiltro(puestos: readonly PuestoEnPermisos[], filas: r
       puesto: p,
     });
   }
-  const sin = cuantas(FILTRO_SIN_PUESTO);
-  if (sin > 0) ops.push({ valor: FILTRO_SIN_PUESTO, etiqueta: SIN_PUESTO_NOMBRE, frase: FRASE_SIN_PUESTO, cuantas: sin, puesto: null });
   const soporte = cuantas(FILTRO_SOPORTE);
   if (soporte > 0) ops.push({ valor: FILTRO_SOPORTE, etiqueta: SOPORTE_NOMBRE, frase: FRASE_SOPORTE, cuantas: soporte, puesto: null });
   return ops;
 }
 
-/** La opción que dice la dirección; si ya no está (un puesto que se quitó, «Sin puesto» que ya no tiene a nadie), «Todas». */
+/** La opción que dice la dirección; si ya no está (un puesto que se quitó, el `sin-puesto` de antes del 2026-12-13), «Todas». */
 export function filtroElegido(valor: string | null, opciones: readonly OpcionFiltro[]): OpcionFiltro {
   return opciones.find((o) => o.valor === valor) ?? opciones[0];
 }

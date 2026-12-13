@@ -31,14 +31,13 @@ export type CuentaVista = {
 export type Accion = 'reenviar' | 'reactivar' | 'reinvitar' | 'datos' | 'puesto' | 'verComo' | 'ficha' | 'desactivar' | 'cancelar';
 
 /**
- * Las acciones de «Su cuenta», en el orden del dibujo (`persona5`, p5-v2.js:225). Sin puesto, «Su puesto» y su nombre y su
- * correo (el servidor sí los cambia; decidido al cerrar la fase 0): lo demás espera a que tenga uno. Desactivada, con
- * puesto o sin él, solo volver a activarla, o volver a invitarla si nunca puso contraseña (el usuario, 2026-12-11).
+ * Las acciones de «Su cuenta», en el orden del dibujo (`persona5`, p5-v2.js:225). Desactivada, solo volver a activarla, o
+ * volver a invitarla si nunca puso contraseña (el usuario, 2026-12-11). Toda cuenta lleva puesto (2026-12-13, decisión del
+ * usuario): ya no hay acciones de «Sin puesto».
  */
 export function accionesDe(c: CuentaVista, o: { esTuya: boolean; puedeVerComo: boolean }): Accion[] {
   if (o.esTuya || c.esSoporte) return [];
   if (c.estado === 'desactivada') return [c.nuncaEntro ? 'reinvitar' : 'reactivar'];
-  if (!c.puesto) return ['puesto', 'datos'];
   if (c.estado === 'invitada') return ['reenviar', 'datos', 'puesto', 'cancelar'];
   return ['datos', 'puesto', ...(o.puedeVerComo ? (['verComo'] as const) : []), 'ficha', 'desactivar'];
 }

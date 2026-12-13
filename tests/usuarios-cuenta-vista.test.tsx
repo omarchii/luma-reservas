@@ -61,16 +61,6 @@ describe('la cuenta de una persona, en computadora', () => {
     expect(html).toContain('Lo de Recepción');
     expect(html).not.toContain('Regresar a lo de su puesto');
   });
-  it('sin puesto: solo la tarjeta, con «Su puesto» y su nombre y su correo; sin interruptores', () => {
-    const html = pinta({ nombre: 'Paola', puesto: null, permisos: [] });
-    expect(html).toContain('Paola no tiene puesto');
-    expect(html).toContain('No puede hacer nada en el panel hasta que le des uno.');
-    expect(html).not.toContain('Lo que puede hacer');
-    expect(html).not.toContain('Su cuenta');
-    expect(html).toContain('>Su puesto</button>');
-    expect(html).toContain('>Su nombre y su correo</button>');
-    expect(html).not.toContain('role="switch"');
-  });
   it('tu cuenta: «Es tu cuenta…», «Ir a Cuenta», el candado en gris con su frase y sin «Su puesto»', () => {
     const html = pinta({ permisos: [...RECEPCION, 'cuentas.gestionar'] as PermissionKey[] }, { esTuya: true, puedeVerComo: false });
     expect(html).toContain('Es tu cuenta. Tu nombre, tu correo y tu contraseña se cambian en Cuenta.');
@@ -104,15 +94,13 @@ describe('la cuenta de una persona, en computadora', () => {
     expect(html).not.toContain('Volver a activar su cuenta');
     expect(html).not.toContain('Su nombre y su correo');
   });
-  it.each([['computadora', true], ['celular', false]] as const)('desactivada y sin puesto, en %s: como las demás desactivadas, sin «Empezó con lo de…» (el usuario, 2026-12-11)', (_donde, pc) => {
+  it.each([['computadora', true], ['celular', false]] as const)('desactivada sin permisos, en %s: solo volver a activarla (el usuario, 2026-12-11)', (_donde, pc) => {
     pantalla.pc = pc;
-    const html = pinta({ estado: 'desactivada', puesto: null, permisos: [] });
+    const html = pinta({ estado: 'desactivada', permisos: [] });
     expect(html).toContain('Cuenta desactivada · dani@prueba.mx');
-    expect(html).not.toContain('no tiene puesto');
     expect(html).toContain('Volver a activar su cuenta');
     expect(html).not.toContain('Su nombre y su correo');
     expect(html).not.toContain('Su puesto');
-    expect(html).not.toContain('Empezó con lo de');
     if (pc) expect(html).toContain('No puede entrar. Sus permisos se quedan guardados por si vuelve.');
     else expect(html).toContain('Permisos · 0');
   });
@@ -167,17 +155,6 @@ describe('en celular: una hoja con la pista', () => {
     expect(html).not.toContain('ventana:w-[min(35rem,calc(100vw-2.5rem))]');
     expect(html).toContain('ventana:w-[min(31.25rem,calc(100vw-2.5rem))]');
     expect(html).toContain('max-ventana:[[data-letra=mas-grande]_&amp;]:[&amp;_[data-icono]]:hidden');
-  });
-  it('sin puesto: la pista, el aviso en su tarjeta y sus dos renglones, con la ✕ y sin «Cerrar» (def\\permisos.cjs:112-117)', () => {
-    const html = pinta({ puesto: null, permisos: [] });
-    expect(html).toContain('Permisos · 0');
-    expect(html).toContain('<b class="font-semibold">Dani no tiene puesto.</b> No puede hacer nada en el panel hasta que le des uno.');
-    expect(html).not.toContain('sin-puesto-titulo');
-    expect(html).toContain('Su puesto');
-    expect(html).toContain('Su nombre y su correo');
-    expect(html).not.toContain('Entró por última vez:');
-    expect(html).not.toContain('Cerrar');
-    expect(html).toContain('data-x="si"');
   });
   it('detrás de la hoja, Permisos con su lista: fuera del lector y del teclado, y sin volver a entrar', () => {
     const html = pinta({});

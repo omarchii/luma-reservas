@@ -6,10 +6,9 @@ import { Avatar } from '@/components/kit/avatar';
 import { Entra } from '@/components/kit/entra';
 import { PageHead, TITULO_PAGINA } from '@/components/kit/page-head';
 import { Pista } from '@/components/kit/pista';
-import { BotonesHoja, HojaD33 } from '@/components/panel/hoja-d33';
+import { HojaD33 } from '@/components/panel/hoja-d33';
 import { useRegresar } from '@/components/shell/use-regresar';
-import { Button } from '@/components/ui/button';
-import { SIN_PUESTO_NOMBRE, SOPORTE_NOMBRE } from '@/lib/puestos/nombres';
+import { SOPORTE_NOMBRE } from '@/lib/puestos/nombres';
 import { useDesktop } from '@/lib/use-desktop';
 import { cn } from '@/lib/utils';
 import { accionesDe, type CuentaVista, type OpcionPuesto } from './cuenta';
@@ -19,7 +18,6 @@ import { EstadoCuenta } from '../estado-cuenta';
 import { listaAntesDe, marcarDetras, seVeLaHoja } from '../lista-detras';
 import { textoDeInvitada, type FilaPersona, type PuestoEnPermisos } from '../personas';
 import { VistaPermisos } from '../users-view';
-import { TARJETA } from './piezas';
 import { idDeAccion, SuCuenta, type Paso } from './su-cuenta';
 import { CabezaPermisos, SusPermisos } from './sus-permisos';
 import { usePermisos } from './usar-permisos';
@@ -41,7 +39,7 @@ function queEs(c: CuentaVista): string {
   return c.estado === 'invitada' ? textoDeInvitada(c.invitacion !== null)
     : c.estado === 'desactivada' ? 'Cuenta desactivada'
     : c.esSoporte ? SOPORTE_NOMBRE
-    : (c.puesto?.nombre ?? SIN_PUESTO_NOMBRE);
+    : (c.puesto?.nombre ?? '');
 }
 
 function bajoSuNombre(c: CuentaVista): string {
@@ -86,38 +84,6 @@ function BajoSuNombre({ cuenta }: { cuenta: CuentaVista }) {
         bajoSuNombre(cuenta)
       )}
     </span>
-  );
-}
-
-/**
- * Sin puesto no puede hacer nada: la tarjeta y lo que sí se puede (spec, «Sin puesto»; `b7-vac`, p7-puesto.css:38-41, con los
- * textos de `b5-sp`, p5-cuentas.js:65). Su nombre y su correo también se cambian desde aquí (cierre de la fase 0).
- */
-function SinPuesto({ nombre, alAbrir }: { nombre: string; alAbrir: (p: Paso) => void }) {
-  return (
-    <section aria-labelledby="sin-puesto-titulo" className={cn(TARJETA, 'flex flex-col items-center gap-3.5 px-5 py-9 text-center')}>
-      <span aria-hidden className="grid size-[3.25rem] place-items-center rounded-full bg-background shadow-[inset_0_0_0_1px_var(--line)]">
-        <UserRound className="size-5" strokeWidth={1.8} />
-      </span>
-      <h2 id="sin-puesto-titulo" className="text-xl leading-[1.25] text-balance">
-        {`${nombre} no tiene puesto`}
-      </h2>
-      <p className="text-[0.9375rem] leading-[1.4] text-balance text-muted-ink">No puede hacer nada en el panel hasta que le des uno.</p>
-      <div className="mt-1.5 w-full">
-        <BotonesHoja
-          principal={
-            <Button id={idDeAccion('puesto')} onClick={() => alAbrir('puesto')}>
-              Su puesto
-            </Button>
-          }
-          secundario={
-            <Button id={idDeAccion('datos')} variant="secondary" onClick={() => alAbrir('datos')}>
-              Su nombre y su correo
-            </Button>
-          }
-        />
-      </div>
-    </section>
   );
 }
 
@@ -205,7 +171,7 @@ export function CuentaPersona({ cuenta, puestos, fichas, solicitudAbierta, puede
   }, [paso, pc]);
 
   // Al activarla, desactivarla o volver a invitarla, el botón que se tocó ya no está: el foco sigue en «Su cuenta».
-  const deEstado = `${cuenta.estado}${cuenta.puesto ? '' : ' sin puesto'}`;
+  const deEstado = cuenta.estado;
   const estadoAntes = useRef(deEstado);
   useEffect(() => {
     if (estadoAntes.current === deEstado) return;
@@ -219,8 +185,6 @@ export function CuentaPersona({ cuenta, puestos, fichas, solicitudAbierta, puede
     return () => clearTimeout(t);
   }, [deEstado]);
 
-  // Desactivada, aunque no tenga puesto, es como las demás desactivadas: solo volver a activarla (el usuario, 2026-12-11).
-  const sinPuesto = !cuenta.puesto && !cuenta.esSoporte && cuenta.estado !== 'desactivada';
   const base = { cuenta: alIrse ?? cuenta, pc: pc === true, alCerrar: cerrar, alGuardar };
   const vistaDe = (p: Paso | null) =>
     p === 'datos' ? <PasoDatos {...base} puedeCambiarCorreo={puedeCambiarCorreo} />
@@ -228,7 +192,7 @@ export function CuentaPersona({ cuenta, puestos, fichas, solicitudAbierta, puede
     : p === 'desactivar' ? <PasoDesactivar {...base} />
     : p === 'cancelar' ? <PasoCancelar {...base} />
     : p === 'puesto' ? (
-      <PasoSuPuesto persona={base.cuenta.nombre} puestoDeHoy={base.cuenta.puesto?.clave ?? null} puestos={puestos} pc={pc === true} alCerrar={cerrar} alGuardar={alGuardar} guardar={permisos.cambiarPuesto} />
+      <PasoSuPuesto persona={base.cuenta.nombre} puestoDeHoy={base.cuenta.puesto?.clave ?? ''} puestos={puestos} pc={pc === true} alCerrar={cerrar} alGuardar={alGuardar} guardar={permisos.cambiarPuesto} />
     ) : null;
 
   const propsCuenta = { cuenta, acciones: accionesDe(cuenta, { esTuya, puedeVerComo }), esTuya, alAbrir: abrir };
@@ -253,7 +217,7 @@ export function CuentaPersona({ cuenta, puestos, fichas, solicitudAbierta, puede
             if (paso) cerrar();
             else salir();
           }}
-          // La persona arriba, tenga o no puesto; la invitada, el sobre; la desactivada, la pausa (hojas-2026-12-11\motor.html:6384).
+          // La persona arriba; la invitada, el sobre; la desactivada, la pausa (hojas-2026-12-11\motor.html:6384).
           // La del dibujo (`user`, motor.html:3249: cabeza y hombros en arco) es `UserRound`, no `User` (hombros rectos).
           icono={estado === 'invitada' ? <Mail /> : estado === 'desactivada' ? <CirclePause /> : <UserRound />}
           titulo={cuenta.nombre}
@@ -272,8 +236,6 @@ export function CuentaPersona({ cuenta, puestos, fichas, solicitudAbierta, puede
           )}
         >
           {vistaDe(paso) ?? (
-            // Sin puesto, también con la pista: «Su cuenta» trae el aviso y sus dos renglones (`SuCuenta`) y «Permisos · 0», sus
-            // permisos apagados y solo para leer (def\permisos.cjs:112-118).
             <div className="flex flex-col gap-4">
               {/* Siempre en este envoltorio (aunque solo se fije en Permisos): así la pista no se vuelve a montar al cambiar. */}
               <div className={cn('flex flex-col gap-4', lado === 'permisos' && FIJA_ARRIBA)}>
@@ -318,13 +280,11 @@ export function CuentaPersona({ cuenta, puestos, fichas, solicitudAbierta, puede
         </div>
       </header>
       <Entra i={1} className="mt-3.5">
-        {sinPuesto ? <SinPuesto nombre={cuenta.nombre} alAbrir={abrir} /> : <SuCuenta {...propsCuenta} como="franja" />}
+        <SuCuenta {...propsCuenta} como="franja" />
       </Entra>
-      {!sinPuesto && (
-        <Entra i={2} className="mt-4">
-          <SusPermisos cuenta={cuenta} esTuya={esTuya} como="tarjeta" permisos={permisos} />
-        </Entra>
-      )}
+      <Entra i={2} className="mt-4">
+        <SusPermisos cuenta={cuenta} esTuya={esTuya} como="tarjeta" permisos={permisos} />
+      </Entra>
       {ultimo && (
         <PasoAbierto key={ultimo.vez} value={paso !== null}>
           {vistaDe(ultimo.paso)}

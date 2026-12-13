@@ -7,7 +7,6 @@ import {
   NOMBRE_MAX,
   ORDEN_EN_FILTRO,
   PUESTOS_DE_SIEMPRE,
-  SIN_PUESTO_NOMBRE,
   SOPORTE_NOMBRE,
   esPuestoDeSiempre,
   inicialDe,
@@ -70,7 +69,8 @@ describe('normalizarNombre (lo que guarda `nombre_comparar`)', () => {
 
   it('los nombres reservados ya vienen normalizados y son los del filtro (duda 1)', () => {
     expect(NOMBRES_RESERVADOS).toEqual(['soporte', 'sin puesto', 'todas', 'coaches']);
-    expect([SOPORTE_NOMBRE, SIN_PUESTO_NOMBRE, 'Todas', 'Coaches'].map(normalizarNombre)).toEqual([...NOMBRES_RESERVADOS]);
+    // «Sin puesto» ya no es opción del filtro (2026-12-13), pero sigue reservado.
+    expect([SOPORTE_NOMBRE, 'Sin puesto', 'Todas', 'Coaches'].map(normalizarNombre)).toEqual([...NOMBRES_RESERVADOS]);
     expect(NOMBRE_MAX).toBe(24);
   });
 });

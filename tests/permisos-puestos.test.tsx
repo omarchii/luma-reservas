@@ -4,7 +4,7 @@ import { AccionesPuestos, TarjetasPuestos } from '@/app/panel/usuarios/lado-pues
 import type { FilaPersona, PuestoEnPermisos } from '@/app/panel/usuarios/personas';
 import { empiezaCon, genteDe, tarjetasDePuestos } from '@/app/panel/usuarios/tarjetas';
 import { DEFAULT_ROLE_TEMPLATES, PERMISSION_CATALOG } from '@/lib/permissions/catalog';
-import { FILTRO_SIN_PUESTO, FILTRO_SOPORTE } from '@/lib/puestos/direccion';
+import { FILTRO_SOPORTE } from '@/lib/puestos/direccion';
 
 const deSiempre = (clave: 'duena' | 'recepcion' | 'coach', nombre: string, orden: number): PuestoEnPermisos => ({
   clave,
@@ -41,7 +41,6 @@ const FILAS = [
   fila('ross', 'coach'),
   fila('andy', 'coach', { estado: 'desactivada' }),
   fila('sofi', REDES.clave),
-  fila('paola', FILTRO_SIN_PUESTO),
   fila('soporte', FILTRO_SOPORTE),
 ];
 
@@ -56,7 +55,7 @@ describe('las tarjetas de «Puestos»', () => {
     expect(empiezaCon(PERMISSION_CATALOG.length)).toBe('Empieza con todo');
     expect(empiezaCon(0)).toBe('Empieza con 0 permisos');
   });
-  it('quién lo tiene: hasta tres, en el orden de «Personas», y «+N»; sin puesto y Soporte nunca cuentan', () => {
+  it('quién lo tiene: hasta tres, en el orden de «Personas», y «+N»; Soporte nunca cuenta', () => {
     expect([t[0].fotos.map((f) => f.id), t[0].mas, t[0].gente]).toEqual([['cami', 'gaby', 'jose'], 2, '5 personas']);
     expect(t[0].fotos[1].foto).toBe('/fotos/g-sm.webp');
     expect([t[2].fotos.map((f) => f.id), t[2].mas, t[2].gente]).toEqual([['ximena'], 0, '1 persona']);

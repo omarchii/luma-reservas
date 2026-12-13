@@ -27,7 +27,7 @@ const PUESTOS: OpcionPuesto[] = [
   { clave: 'p-caja', nombre: 'Caja', frase: 'Alumnas · 2 permisos' },
 ];
 const APOYO = 'Sus permisos pasan a ser los de ese puesto. Los que le habías cambiado a mano se pierden.';
-const pinta = (puestoDeHoy: string | null, cuantos = 5, pc = true) =>
+const pinta = (puestoDeHoy: string, cuantos = 5, pc = true) =>
   renderToStaticMarkup(<PasoSuPuesto persona="Dani" puestoDeHoy={puestoDeHoy} puestos={PUESTOS.slice(0, cuantos)} pc={pc} alCerrar={vi.fn()} alGuardar={vi.fn()} guardar={vi.fn()} />);
 const marcados = (html: string) => html.match(/<input[^>]*checked=""[^>]*>/g) ?? [];
 
@@ -42,10 +42,9 @@ describe('«Su puesto»', () => {
   });
 
   it('el botón dice qué va a pasar', () => {
-    expect(textoDelBoton({ nuevo: null, tienePuesto: true, guardando: false })).toBe('Elige otro puesto');
-    expect(textoDelBoton({ nuevo: null, tienePuesto: false, guardando: false })).toBe('Elige un puesto');
-    expect(textoDelBoton({ nuevo: 'Coach', tienePuesto: true, guardando: false })).toBe('Pasarla a Coach');
-    expect(textoDelBoton({ nuevo: 'Coach', tienePuesto: true, guardando: true })).toBe('Guardando…');
+    expect(textoDelBoton({ nuevo: null, guardando: false })).toBe('Elige otro puesto');
+    expect(textoDelBoton({ nuevo: 'Coach', guardando: false })).toBe('Pasarla a Coach');
+    expect(textoDelBoton({ nuevo: 'Coach', guardando: true })).toBe('Guardando…');
   });
 
   it('todos los puestos con lo que hace cada uno, y solo el de hoy marcado', () => {
@@ -59,14 +58,6 @@ describe('«Su puesto»', () => {
     expect(html).toContain('Elige otro puesto');
     expect(html).toContain('No, dejarla así');
     expect(html).not.toContain('Sin puesto');
-  });
-
-  it('sin puesto: ninguno marcado y sin el renglón de los permisos que se pierden', () => {
-    const html = pinta(null);
-    expect(marcados(html)).toHaveLength(0);
-    expect(html).not.toContain('el de hoy');
-    expect(html).not.toContain(APOYO);
-    expect(html).toContain('Elige un puesto');
   });
 });
 

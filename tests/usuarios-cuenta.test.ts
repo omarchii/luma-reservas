@@ -34,15 +34,6 @@ describe('accionesDe', () => {
   it('tu cuenta: nada (la franja dice «Es tu cuenta…»), y nunca «Su puesto» (duda 4)', () => {
     expect(accionesDe(cuenta(), { esTuya: true, puedeVerComo: false })).toEqual([]);
   });
-  it('sin puesto: «Su puesto» y, porque el servidor sí los cambia, su nombre y su correo', () => {
-    for (const estado of ['activa', 'invitada'] as const)
-      expect(accionesDe(cuenta({ estado, puesto: null, permisos: [] }), { esTuya: false, puedeVerComo: true })).toEqual(['puesto', 'datos']);
-  });
-  it('desactivada y sin puesto: como las demás desactivadas, solo volver a activarla o a invitarla (el usuario, 2026-12-11)', () => {
-    const o = { esTuya: false, puedeVerComo: false };
-    expect(accionesDe(cuenta({ estado: 'desactivada', puesto: null, permisos: [] }), o)).toEqual(['reactivar']);
-    expect(accionesDe(cuenta({ estado: 'desactivada', nuncaEntro: true, puesto: null, permisos: [] }), o)).toEqual(['reinvitar']);
-  });
 });
 
 describe('distintosDe', () => {
@@ -55,7 +46,7 @@ describe('distintosDe', () => {
     expect([...distintosDe(cuenta({ permisos }), true)]).toEqual([]);
     expect([...distintosDe(cuenta({ permisos }), false)]).toEqual(['cuentas.gestionar']);
   });
-  it('sin puesto, nada es distinto', () => {
+  it('sin puesto (Soporte; ninguna otra cuenta queda así desde el 2026-12-13), nada es distinto', () => {
     expect(distintosDe(cuenta({ puesto: null, permisos: [] }), false).size).toBe(0);
   });
 });

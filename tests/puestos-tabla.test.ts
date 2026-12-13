@@ -1,15 +1,13 @@
 import { asc, eq, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { puesto, roleTemplate, systemState, user } from '@/db/schema';
+import { puesto, roleTemplate, user } from '@/db/schema';
 import { frenaElBorrado, isPgCode } from '@/lib/errors';
 import { syncCatalog } from '@/lib/permissions/service';
-import { SIN_PUESTO_KEY, avisarQuedaronSinPuesto, comprobarPuestosDeSiempre, type QuedoSinPuesto } from '@/lib/puestos/sin-puesto';
-import { readState, writeState } from '@/lib/system-state';
+import { comprobarPuestosDeSiempre, pistaSiQuedanSinPuesto } from '@/lib/puestos/sin-puesto';
 import { createTestDb, makeMember } from './helpers/db';
 
 const choca = (codigo: string) => (err: unknown) => isPgCode(err, codigo);
-type Estado = { cuentas: QuedoSinPuesto[]; avisadas?: number; avisadoAt: string | null };
 
 let db: Db;
 beforeEach(async () => {
@@ -74,44 +72,6 @@ describe('la tabla de los puestos', () => {
   });
 });
 
-const ana: QuedoSinPuesto = { id: 'u-ana', nombre: 'Ana López', puestoAntes: 'instructora', activa: true };
-const zoe: QuedoSinPuesto = { id: 'u-zoe', nombre: 'Zoe Paz', puestoAntes: null, activa: true };
-const bea: QuedoSinPuesto = { id: 'u-bea', nombre: 'Bea Ruiz', puestoAntes: 'Duena', activa: false };
-
-describe('avisarQuedaronSinPuesto', () => {
-  it('en una base nueva nadie quedó sin puesto: no da nombres y lo marca una sola vez', async () => {
-    expect(await readState<Estado>(db, SIN_PUESTO_KEY)).toEqual({ cuentas: [], avisadoAt: null });
-    expect(await avisarQuedaronSinPuesto(db)).toEqual([]);
-    const marcado = await readState<Estado>(db, SIN_PUESTO_KEY);
-    expect(marcado?.cuentas).toEqual([]);
-    expect(marcado?.avisadas).toBe(0);
-    expect(Number.isNaN(Date.parse(marcado?.avisadoAt ?? ''))).toBe(false);
-    expect(await avisarQuedaronSinPuesto(db)).toEqual([]);
-    expect((await readState<Estado>(db, SIN_PUESTO_KEY))?.avisadoAt).toBe(marcado?.avisadoAt);
-  });
-
-  it('da un renglón por cuenta, en el orden que dejó la migración, y una sola vez', async () => {
-    await writeState(db, SIN_PUESTO_KEY, { cuentas: [ana, zoe, bea], avisadoAt: null });
-    expect(await avisarQuedaronSinPuesto(db)).toEqual([
-      'Ana López (su puesto era «instructora»; activa)',
-      'Zoe Paz (ya estaba sin puesto; activa)',
-      'Bea Ruiz (su puesto era «Duena»; desactivada)',
-    ]);
-    // Los nombres no se quedan en system_state: solo cuántas eran.
-    const despues = await readState<Estado>(db, SIN_PUESTO_KEY);
-    expect(despues?.cuentas).toEqual([]);
-    expect(despues?.avisadas).toBe(3);
-    expect(despues?.avisadoAt).toEqual(expect.any(String));
-    expect(await avisarQuedaronSinPuesto(db)).toEqual([]);
-  });
-
-  it('sin la fila no hace nada ni la crea', async () => {
-    await db.delete(systemState).where(eq(systemState.key, SIN_PUESTO_KEY));
-    expect(await avisarQuedaronSinPuesto(db)).toEqual([]);
-    expect(await readState(db, SIN_PUESTO_KEY)).toBeNull();
-  });
-});
-
 describe('comprobarPuestosDeSiempre (release.ts, justo después de migrar)', () => {
   it('con la migración corrida no dice nada; sin uno de los tres, dice cuántos hay y el despliegue no sigue', async () => {
     await expect(comprobarPuestosDeSiempre(db)).resolves.toBeUndefined();
@@ -136,5 +96,15 @@ describe('frenaElBorrado', () => {
     expect(frenaElBorrado(new Error('x', { cause: { code: '23503' } }))).toBe(true);
     expect(frenaElBorrado({ code: '23505' })).toBe(false);
     expect(frenaElBorrado(new Error('x'))).toBe(false);
+  });
+});
+
+describe('pistaSiQuedanSinPuesto (release.ts, si la migración falla)', () => {
+  it('con 23514 (user_con_puesto), también envuelto, dice que corran la lectura; con otro error, nada', () => {
+    const choque = Object.assign(new Error('viola user_con_puesto'), { code: '23514' });
+    expect(pistaSiQuedanSinPuesto(choque)).toContain('scripts/diag-puestos-prod-sin-puesto.ts');
+    expect(pistaSiQuedanSinPuesto(new Error('falló la consulta', { cause: choque }))).toContain('hay cuentas sin puesto');
+    expect(pistaSiQuedanSinPuesto(Object.assign(new Error('otra'), { code: '23505' }))).toBeNull();
+    expect(pistaSiQuedanSinPuesto(new Error('sin código'))).toBeNull();
   });
 });

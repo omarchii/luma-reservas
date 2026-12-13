@@ -6,7 +6,7 @@ import { LadoPersonas } from '@/app/panel/usuarios/lado-personas';
 import { filasDe, filtroElegido, opcionesDelFiltro, TODAS, type FilaPersona, type PuestoEnPermisos } from '@/app/panel/usuarios/personas';
 import { DEFAULT_ROLE_TEMPLATES } from '@/lib/permissions/catalog';
 import { shortPermissions } from '@/lib/permissions/describe';
-import { FILTRO_SIN_PUESTO, FILTRO_SOPORTE } from '@/lib/puestos/direccion';
+import { FILTRO_SOPORTE } from '@/lib/puestos/direccion';
 import { fraseDePuesto } from '@/lib/puestos/frase';
 
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(), useRouter: () => ({}), usePathname: () => '/panel/usuarios' }));
@@ -63,19 +63,19 @@ describe('el filtro por puesto (spec, renglón 760; decisiones 24 y 25)', () => 
     expect(ops.slice(0, 4).map((o) => o.frase)).toEqual(['Todo el equipo', 'Hace todo en el panel', 'Clases, alumnas y reservas', 'Sus clases y su perfil']);
     expect(ops[4].frase).toBe(fraseDePuesto({ clave: REDES.clave, permisos: REDES.permisos }, 'filtro'));
   });
-  it('«Sin puesto» solo si hay alguna y «Soporte» solo cuando mira Soporte (su fila solo llega entonces), al final', () => {
-    expect(opcionesDelFiltro(PUESTOS, FILAS).map((o) => o.valor)).not.toContain(FILTRO_SIN_PUESTO);
-    const ops = opcionesDelFiltro(PUESTOS, [...FILAS, fila('paola', FILTRO_SIN_PUESTO), fila('soporte', FILTRO_SOPORTE)]);
-    expect(ops.slice(-2).map((o) => [o.valor, o.etiqueta, o.frase, o.cuantas])).toEqual([
-      [FILTRO_SIN_PUESTO, 'Sin puesto', 'No puede hacer nada', 1],
-      [FILTRO_SOPORTE, 'Soporte', 'Solo tú la ves', 1],
-    ]);
-    expect(ops[0].cuantas).toBe(7);
+  it('«Soporte» solo cuando mira Soporte (su fila solo llega entonces), al final; «Sin puesto» ya no es opción (2026-12-13)', () => {
+    expect(opcionesDelFiltro(PUESTOS, FILAS).map((o) => o.valor)).not.toContain(FILTRO_SOPORTE);
+    const ops = opcionesDelFiltro(PUESTOS, [...FILAS, fila('soporte', FILTRO_SOPORTE)]);
+    expect(ops.slice(-1).map((o) => [o.valor, o.etiqueta, o.frase, o.cuantas])).toEqual([[FILTRO_SOPORTE, 'Soporte', 'Solo tú la ves', 1]]);
+    expect(ops.map((o) => o.etiqueta)).not.toContain('Sin puesto');
+    expect(ops[0].cuantas).toBe(6);
   });
   it('lo que no está en el filtro (un puesto que ya no existe) es «Todas»; las filas se filtran por puesto', () => {
     const ops = opcionesDelFiltro(PUESTOS, FILAS);
     expect(filtroElegido('p_noexiste00', ops).valor).toBe(TODAS);
     expect(filtroElegido(null, ops).valor).toBe(TODAS);
+    // Una dirección de antes del 2026-12-13 con «Sin puesto» cae en «Todas».
+    expect(filtroElegido('sin-puesto', ops).valor).toBe(TODAS);
     expect(filtroElegido('coach', ops).etiqueta).toBe('Coaches');
     expect(filasDe(FILAS, 'coach').map((f) => f.id)).toEqual(['gaby', 'jimena', 'andrea']);
     expect(filasDe(FILAS, TODAS)).toHaveLength(5);
@@ -117,9 +117,9 @@ describe('las filas (servidor)', () => {
     expect(filas.map((f) => f.id)).toEqual(['ximena', 'ana', 'andrea', 'dani', 'mila', 'paola', 'soporte', 'sofi']);
     expect(por.ximena.esTuya).toBe(true);
   });
-  it('Soporte con el puesto «Soporte» aunque guarde duena (duda 2); sin puesto, «Sin puesto» y nada que pueda cambiar', () => {
+  it('Soporte con el puesto «Soporte» aunque guarde duena (duda 2); si llegara una sin puesto (la base ya no deja), sin nombre y nada que pueda cambiar', () => {
     expect([por.soporte.puesto, por.soporte.puestoNombre]).toEqual([FILTRO_SOPORTE, 'Soporte']);
-    expect([por.paola.puesto, por.paola.puestoNombre, por.paola.quePuede]).toEqual([FILTRO_SIN_PUESTO, 'Sin puesto', shortPermissions([])]);
+    expect([por.paola.puesto, por.paola.puestoNombre, por.paola.quePuede]).toEqual(['', '', shortPermissions([])]);
   });
   it('«Qué puede cambiar»: los tres, lo de cada persona; uno agregado, lo mismo que el filtro', () => {
     expect(por.ana.quePuede).toBe(shortPermissions(DEFAULT_ROLE_TEMPLATES.coach));

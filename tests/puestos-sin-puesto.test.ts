@@ -50,6 +50,10 @@ describe('ninguna cuenta sin puesto, salvo Soporte (user_con_puesto, 2026-12-13)
     expect(cuentaSinPuesto({ role: 'coach', support: false })).toBe(false);
   });
 
+  it('el respaldo (`cuentaSinPuesto`): si aun así llegara una cuenta del equipo sin puesto, se le niega todo', () => {
+    expect(cuentaSinPuesto({ role: null, support: false })).toBe(true);
+  });
+
   it('quien no existe no tiene permisos', async () => {
     expect(await lista(getUserPermissions(db, 'no-existe'))).toEqual([]);
   });

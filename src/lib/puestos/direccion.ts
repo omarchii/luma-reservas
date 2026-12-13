@@ -7,11 +7,14 @@ export const PERMISOS_HREF = '/panel/usuarios';
 
 export type LadoPermisos = 'personas' | 'puestos';
 
-/** Valores del filtro que no son la clave de un puesto (una clave es `duena`, `recepcion`, `coach` o `p_…`). */
-export const FILTRO_SIN_PUESTO = 'sin-puesto';
+/**
+ * El valor del filtro que no es la clave de un puesto (una clave es `duena`, `recepcion`, `coach` o `p_…`). «Sin puesto»
+ * ya no existe (2026-12-13, decisión del usuario: toda cuenta lleva puesto salvo Soporte): un `?puesto=sin-puesto` viejo
+ * no encuentra opción y cae en «Todas» (`filtroElegido`).
+ */
 export const FILTRO_SOPORTE = 'soporte';
 
-/** `?lado=puestos` y `?puesto=<clave | sin-puesto | soporte>`; «Personas» y «Todas» no se escriben. */
+/** `?lado=puestos` y `?puesto=<clave | soporte>`; «Personas» y «Todas» no se escriben. */
 export function permisosHref({ lado = 'personas', puesto = null }: { lado?: LadoPermisos; puesto?: string | null } = {}): string {
   const q = new URLSearchParams();
   if (lado === 'puestos') q.set('lado', 'puestos');

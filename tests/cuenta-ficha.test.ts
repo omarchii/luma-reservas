@@ -18,8 +18,8 @@ describe('cuentaDeFicha', () => {
     });
     expect(cuentaDeFicha({ cuenta: null, fichaId: 't1', puedeCuentas: false }).invitar).toBeNull();
   });
-  it('una cuenta sin puesto lo dice así', () => {
-    expect(cuentaDeFicha({ cuenta: { id: 'u1', puesto: null }, fichaId: 't1', puedeCuentas: true }).titulo).toBe('Entra al panel, sin puesto');
+  it('si llegara una cuenta sin el nombre de su puesto (la base ya no lo deja), solo «Entra al panel»', () => {
+    expect(cuentaDeFicha({ cuenta: { id: 'u1', puesto: null }, fichaId: 't1', puedeCuentas: true }).titulo).toBe('Entra al panel');
   });
   it('los ids van escapados en la dirección', () => {
     expect(cuentaDeFicha({ cuenta: null, fichaId: 'a b&c', puedeCuentas: true }).invitar).toBe('/panel/usuarios/nueva?ficha=a%20b%26c');

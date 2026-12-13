@@ -182,27 +182,6 @@ test.describe('«Su puesto»', () => {
     });
   }
 
-  test('sin puesto: se le da uno y aparecen sus permisos', async ({ page, isMobile }, info) => {
-    const nombre = `Pili ${sufijo(info.project.name)}`;
-    const zona = await abrirPersona(page, `pili-${info.project.name}`, isMobile);
-    // En la hoja (celular y tableta), el aviso de un renglón con el nombre en negritas; en computadora, la tarjeta con su título.
-    await expect(isMobile ? zona.getByText(`${nombre} no tiene puesto.`, { exact: true }) : zona.getByRole('heading', { name: `${nombre} no tiene puesto` })).toBeVisible();
-    await expect(zona.getByRole('switch')).toHaveCount(0);
-    const hoja = await abrirSuPuesto(page, zona, nombre);
-    await expect(hoja.getByRole('radio', { checked: true })).toHaveCount(0);
-    await expect(hoja.getByText(apoyoDe(isMobile))).toHaveCount(0);
-    await expect(hoja.getByRole('button', { name: 'Elige un puesto' })).toBeDisabled();
-    await hoja.getByRole('radio', { name: 'Recepción' }).click();
-    await hoja.getByRole('button', { name: 'Pasarla a Recepción' }).click();
-    await expect(listo(page, `Listo. ${nombre} pasó a Recepción.`)).toBeVisible();
-    await expect(page.getByText(`${nombre} no tiene puesto`)).toHaveCount(0);
-    // El botón que la abrió ya no está: el foco sigue en «Su cuenta», no se pierde.
-    await expect(zona.locator('[id^="accion-"]:focus')).toHaveCount(1);
-    await aLado(zona, isMobile, 'Permisos');
-    await expect(zona.getByText('Lo de Recepción', { exact: true })).toBeVisible();
-    await expect(zona.getByRole('switch', { checked: true }).first()).toBeVisible();
-  });
-
   test('con el teclado: flechas para elegir y Escape regresa a la persona sin cambiar nada', async ({ page, isMobile }) => {
     const zona = await abrirPersona(page, 'dani', isMobile);
     const abrir = zona.getByRole('button', { name: 'Su puesto', exact: true });
