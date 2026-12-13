@@ -97,7 +97,9 @@ function argumentosDeGrupo(lado, nombres, ancho = null) {
 // las de Alumnas (`capturas-alumnas-*`, con CAPTURAS_ALUMNAS) y las de Ajustes y Permisos (`capturas-ajustes-*`,
 // `capturas-permisos`, `capturas-puesto`, con CAPTURAS_AJUSTES) piden sus propios datos: no van en la red. El Inicio de
 // la red es el de `capturas-panel` (sin datos) y el de `capturas-panel-inicio` (con ellos).
-const DE_CAPTURAS = { alumna: /^capturas.*\.alumna\.ts$/, panel: /^capturas(?!-piezas-|-inicio[.-]|-clases-|-alumnas-|-ajustes-|-permisos\.|-puesto\.).*\.spec\.ts$/ };
+// Fuera de la Red, como las de Ajustes del panel: las fotos de comparación con el dibujo de D1 (tira larga, pide
+// E2E_ABRE_DIAS) y D2 (/textos, pide CAPTURAS_AJUSTES); sin sus variables se saltan y no dejarían foto (2026-12-13).
+const DE_CAPTURAS = { alumna: /^capturas(?!-textos\.|-tira-larga\.).*\.alumna\.ts$/, panel: /^capturas(?!-piezas-|-inicio[.-]|-clases-|-alumnas-|-ajustes-|-permisos\.|-puesto\.).*\.spec\.ts$/ };
 
 /**
  * Archivos de capturas del lado que no están en la lista (van a un grupo «resto», al final, en los dos anchos). Con `ci`,
