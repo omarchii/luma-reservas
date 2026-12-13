@@ -36,7 +36,7 @@ import { lugaresDeClase } from '@/lib/panel/lugares';
 import { textoNoSirve, textoQuedan, textoUsa } from '@/lib/panel/quedan';
 import { diaDeLaClase, queDijo, textoDelBoton, textoGanado, textoLugares } from '@/lib/panel/reservar';
 import type { AlumnaElegida } from '@/lib/panel/ultimas-alumnas';
-import { useDesktop } from '@/lib/use-desktop';
+import { useVentana } from '@/lib/use-ventana';
 import { cn } from '@/lib/utils';
 
 /*
@@ -82,8 +82,8 @@ export function PasosLlegada({ clase: inicial, cerrar, alTerminar, paraVender }:
   const router = useRouter();
   const quieto = useReducedMotion();
   // «¿Quién es?» alta solo en celular, como el dibujo (`b1-alta` lo pisa `.pc .d-dlg.b1-h{min-height:0}`, p1-linea.css:20-21),
-  // igual que «Alumna nueva» (tarea 9). Al juntar con la pieza común pasa a su corte de 600.
-  const escritorio = useDesktop();
+  // igual que «Alumna nueva» (tarea 9): desde 600 (ventana, D-66) mide lo que su contenido (el usuario, 2026-12-13).
+  const ventana = useVentana();
   // Los ids de esta apertura, uno por persona (`Apertura`, alta.ts; como el alta de la 9): la primera con el nacido al montar,
   // cada persona nueva con uno nuevo. Al guardar se usa el de una llegada que quedó en duda en esta clase para la misma persona.
   const [apertura] = useState(() => nuevaApertura({ ventaId: nuevoVentaId() }, () => ({ ventaId: nuevoVentaId() })));
@@ -346,7 +346,7 @@ export function PasosLlegada({ clase: inicial, cerrar, alTerminar, paraVender }:
       </CuerpoHojaD33>
     );
   } else if (visto === 'datos') {
-    encabezado = <CambiaEncabezado icono={null} titulo="¿Quién es?" alta={escritorio !== true} sinSalida={false} />;
+    encabezado = <CambiaEncabezado icono={null} titulo="¿Quién es?" alta={ventana !== true} sinSalida={false} />;
     cuerpo = (
       <CuerpoHojaD33
         apoyo={yaEs || Object.keys(errores).length > 0 ? [] : [<Pie key="salud" icono={<Heart />}>{PIE_SALUD}</Pie>]}

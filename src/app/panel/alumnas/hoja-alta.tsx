@@ -3,7 +3,7 @@
 import { Users } from 'lucide-react';
 import { PasosAlta } from '@/components/panel/alumnas/pasos-alta';
 import { HojaD33 } from '@/components/panel/hoja-d33';
-import { useDesktop } from '@/lib/use-desktop';
+import { useVentana } from '@/lib/use-ventana';
 import { useContextoDeAlumnas, type PropsDeHoja } from './contexto';
 
 /**
@@ -14,13 +14,13 @@ import { useContextoDeAlumnas, type PropsDeHoja } from './contexto';
  */
 export function HojaAlta({ open, onOpenChange }: PropsDeHoja<'alta'>) {
   const { abrirFicha } = useContextoDeAlumnas();
-  const escritorio = useDesktop();
+  const ventana = useVentana();
   const aSuFicha = (id: string) => {
     onOpenChange(false);
     abrirFicha(id);
   };
   return (
-    <HojaD33 open={open} onOpenChange={onOpenChange} icono={<Users />} titulo="Alumna nueva" alta={escritorio !== true} botones={null}>
+    <HojaD33 open={open} onOpenChange={onOpenChange} icono={<Users />} titulo="Alumna nueva" alta={ventana !== true} botones={null}>
       <PasosAlta cerrar={() => onOpenChange(false)} alAbrirFicha={aSuFicha} alCrear={(a) => aSuFicha(a.id)} />
     </HojaD33>
   );

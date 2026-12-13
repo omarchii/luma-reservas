@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { describedBy } from '@/lib/aria-campo';
-import { useDesktop } from '@/lib/use-desktop';
+import { useVentana } from '@/lib/use-ventana';
 import { NETWORK_ERROR } from '@/lib/messages';
 import { cambiosDeDatos, campoDelError, datosDeLaFicha, type DatosACorregir } from '@/lib/panel/alumnas/secciones';
 import { corregirDatosAction } from './actions';
@@ -26,9 +26,9 @@ type Errores = Partial<Record<keyof DatosACorregir, string>>;
 
 export function HojaDatos({ open, onOpenChange }: PropsDeHoja<'datos'>) {
   const { ficha } = useContextoDeAlumnas();
-  // Alta solo en celular, como el dibujo (`b1-alta` con `eq === 'cel'`, p2-linea.js:195; el usuario, 2026-12-12): en
-  // computadora mide lo que su contenido. Al juntar con la pieza común pasa a `useVentana` (corte a 600).
-  const escritorio = useDesktop();
+  // Alta solo en celular, como el dibujo (`b1-alta` con `eq === 'cel'`, p2-linea.js:195; el usuario, 2026-12-12): desde 600
+  // (ventana, D-66) mide lo que su contenido (el usuario, 2026-12-13).
+  const ventana = useVentana();
   const [antes] = useState(() => (ficha ? datosDeLaFicha(ficha.alumna) : null));
   const [datos, setDatos] = useState<DatosACorregir>(() => antes ?? { name: '', lastName: '', phone: '', email: '' });
   const [errores, setErrores] = useState<Errores>({});
@@ -79,7 +79,7 @@ export function HojaDatos({ open, onOpenChange }: PropsDeHoja<'datos'>) {
     <HojaD33
       open={open}
       onOpenChange={onOpenChange}
-      alta={escritorio !== true}
+      alta={ventana !== true}
       icono={<Pencil />}
       titulo="Corregir sus datos"
       // Trae «Cancelar»: sin ✕ (D-67; `d-hoja`). Mientras guarda, ni ✕ ni «Cancelar».

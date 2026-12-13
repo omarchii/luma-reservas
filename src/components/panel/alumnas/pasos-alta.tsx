@@ -33,7 +33,7 @@ import { PAGO_VACIO, QUE_ALTA, type EstadoPago } from '@/lib/panel/alumnas/pago'
 import { avisoVentaGuardada, esDeLaMuestra, noSePudo, nuevoAltaId, nuevoVentaId, pagoAlEmpezar, paqueteElegido, venceEl, YA_QUEDO, type AvisoGuardada } from '@/lib/panel/alumnas/venta';
 import { AvisoVentaGuardada } from '@/components/panel/alumnas/como-paga';
 import type { AlumnaElegida } from '@/lib/panel/ultimas-alumnas';
-import { useDesktop } from '@/lib/use-desktop';
+import { useVentana } from '@/lib/use-ventana';
 import { cn } from '@/lib/utils';
 
 /*
@@ -183,9 +183,9 @@ export const PAQUETES_SIN_LEER = 'No se pudieron cargar los paquetes. Revisa tu 
 export function PasosAlta({ alCrear, volver, cerrar, conReservar = false, alAbrirFicha }: PropsPasosAlta) {
   const router = useRouter();
   const quieto = useReducedMotion();
-  // Alta solo en celular y solo en sus datos, como el dibujo (`b1-alta` con `eq === 'cel'`, p2-linea.js:306): en
-  // computadora mide lo que su contenido. Al juntar con la pieza común pasa a su corte de 600 (como «Corregir sus datos»).
-  const escritorio = useDesktop();
+  // Alta solo en celular y solo en sus datos, como el dibujo (`b1-alta` con `eq === 'cel'`, p2-linea.js:306): desde 600
+  // (ventana, D-66) mide lo que su contenido (el usuario, 2026-12-13).
+  const ventana = useVentana();
   // Los ids de esta apertura, uno por celular (`Apertura`, alta.ts): el primero con los nacidos al montar, cada celular
   // nuevo con ids nuevos. Al guardar se usan los de un alta que quedó en duda para ese celular, o los de esa llave aquí.
   // Se quedan en los reintentos.
@@ -339,7 +339,7 @@ export function PasosAlta({ alCrear, volver, cerrar, conReservar = false, alAbri
     encabezado = null;
     cuerpo = <AvisoVentaGuardada {...guardada} />;
   } else if (visto === 'datos') {
-    encabezado = <CambiaEncabezado icono={conReservar ? null : ICONO_ALTA} titulo={conReservar ? '¿Quién es?' : 'Alumna nueva'} alta={escritorio !== true} sinSalida={false} />;
+    encabezado = <CambiaEncabezado icono={conReservar ? null : ICONO_ALTA} titulo={conReservar ? '¿Quién es?' : 'Alumna nueva'} alta={ventana !== true} sinSalida={false} />;
     cuerpo = (
       <CuerpoHojaD33
         apoyo={yaEs || Object.keys(errores).length > 0 ? [] : [<Pie key="salud" icono={<Heart />}>{PIE_SALUD}</Pie>]}
