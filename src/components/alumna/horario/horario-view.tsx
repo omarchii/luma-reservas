@@ -166,8 +166,10 @@ function useDosRenglones(
  * va (`flota`; provisional, sin dibujo): en celular y tableta siempre que está el aviso; en computadora si el aviso tapa la
  * etiqueta (`data-tapa`).
  */
-const HOY_QUIETO =
-  'max-lg:[:root:has([data-aviso-oferta]:not([data-saliendo]))_&]:pointer-events-none max-lg:[:root:has([data-aviso-oferta]:not([data-saliendo]))_&]:invisible lg:[:root:has([data-aviso-oferta][data-tapa]:not([data-saliendo]))_&]:pointer-events-none lg:[:root:has([data-aviso-oferta][data-tapa]:not([data-saliendo]))_&]:invisible';
+const HOY_QUIETO = cn(
+  VISTA_QUIETA,
+  'lg:[:root:has([data-aviso-oferta][data-tapa]:not([data-saliendo]))_&]:pointer-events-none lg:[:root:has([data-aviso-oferta][data-tapa]:not([data-saliendo]))_&]:invisible',
+);
 
 /** La tira larga (D1), lo que el renglón del título necesita de ella: el mes de lo que se ve y «Hoy». */
 type TiraTitulo = { mes: string; conHoy: boolean; onHoy: () => void };
