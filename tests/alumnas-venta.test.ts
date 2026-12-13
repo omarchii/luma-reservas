@@ -7,7 +7,7 @@ import { PAGO_VACIO, elegirCortesia } from '@/lib/panel/alumnas/pago';
 import {
   YA_QUEDO, abajoDeLaBoleta, abajoDeLaClase, armarPaquete, cuandoEmpieza, esDeLaMuestra, esVentaRepetida, esperaSuTurno, loQueLeQueda,
   noSePudo, nuevoAltaId, nuevoVentaId, pagoAlEmpezar, paqueteElegido, pideReleer, queSeLleva, textoListoRecibida, textoListoVenta,
-  venceEl, yaLoTenia, type ConPaquete, ligaAPaquetes, titulosDeVenta, bajoTituloDeVenta,
+  venceEl, yaLoTenia, type ConPaquete, ligaAPaquetes, titulosDeVenta, bajoTituloDeVenta, avisoVentaGuardada,
 } from '@/lib/panel/alumnas/venta';
 
 const fuente = (ruta: string) => readFileSync(new URL(`../${ruta}`, import.meta.url), 'utf8');
@@ -58,7 +58,7 @@ describe('lo que llega al navegador (regla del marco)', () => {
   it('los tres archivos del dinero solo traen tipos del servidor (ni la base, ni `@/lib/equipo`, ni `@/lib/alumna`)', () => {
     expect(valores(fuente('src/lib/formato-dinero.ts'))).toEqual([]);
     expect(valores(fuente('src/lib/panel/alumnas/pago.ts'))).toEqual(['@/lib/formato-dinero']);
-    expect(valores(fuente('src/lib/panel/alumnas/venta.ts'))).toEqual(['@/lib/booking/time', '@/lib/panel/alumnas/pago']);
+    expect(valores(fuente('src/lib/panel/alumnas/venta.ts'))).toEqual(['@/lib/booking/time', '@/lib/formato-dinero', '@/lib/panel/alumnas/pago']);
     for (const r of ['src/lib/formato-dinero.ts', 'src/lib/panel/alumnas/pago.ts', 'src/lib/panel/alumnas/venta.ts']) {
       expect(fuente(r), r).not.toMatch(/\bimport\(|\brequire\(/);
     }
@@ -182,5 +182,41 @@ describe('lo apartado, grupo G (dibujo aprobado el 2026-12-12)', () => {
   });
   it('la venta repetida dice el texto de hoy (punto 12: «Esta venta ya había quedado guardada.»)', () => {
     expect(YA_QUEDO).toBe('Esta venta ya había quedado guardada.');
+  });
+});
+
+describe('la venta ya había quedado con otra forma de pago (caso 15 del dinero, opción A, aprobada el 2026-12-12)', () => {
+  const en = (method: 'efectivo' | 'tarjeta' | 'transferencia') => ({ cortesia: false as const, precioVisto: 210000, pagos: [{ method, amountCents: 210000 }] });
+  const quedo = (pagos: { method: 'efectivo' | 'tarjeta' | 'transferencia'; amountCents: number }[], cortesia = false) => ({ cortesia, totalCents: cortesia ? 0 : 210000, pagos });
+  it('los tres del dibujo: en efectivo, en dos pagos y como cortesía', () => {
+    expect(avisoVentaGuardada(quedo([{ method: 'efectivo', amountCents: 210000 }]), en('tarjeta'))).toEqual({
+      titulo: 'Quedó guardada en efectivo',
+      abajo: null,
+      precio: '$2,100',
+      renglon: 'El cambio a tarjeta no se guardó. Si pagó así, avísale a Gerencia.',
+    });
+    expect(avisoVentaGuardada(quedo([{ method: 'efectivo', amountCents: 100000 }, { method: 'transferencia', amountCents: 110000 }]), en('tarjeta'))).toEqual({
+      titulo: 'Quedó guardada en dos pagos',
+      abajo: ['$1,000 en efectivo', '$1,100 por transferencia'],
+      precio: '$2,100',
+      renglon: 'El cambio a tarjeta no se guardó. Si pagó así, avísale a Gerencia.',
+    });
+    expect(avisoVentaGuardada(quedo([], true), en('tarjeta'))).toEqual({
+      titulo: 'Quedó guardada como cortesía',
+      abajo: null,
+      precio: '$0',
+      renglon: 'El cobro con tarjeta no se guardó. Si sí pagó, avísale a Gerencia.',
+    });
+  });
+  it('las otras formas, con sus palabras', () => {
+    expect(avisoVentaGuardada(quedo([{ method: 'tarjeta', amountCents: 210000 }]), en('efectivo'))).toMatchObject({ titulo: 'Quedó guardada con tarjeta', renglon: 'El cambio a efectivo no se guardó. Si pagó así, avísale a Gerencia.' });
+    expect(avisoVentaGuardada(quedo([{ method: 'transferencia', amountCents: 210000 }]), en('tarjeta'))).toMatchObject({ titulo: 'Quedó guardada por transferencia' });
+    expect(avisoVentaGuardada(quedo([], true), en('transferencia'))).toMatchObject({ renglon: 'El cobro por transferencia no se guardó. Si sí pagó, avísale a Gerencia.' });
+  });
+  it('lo que el dibujo no trae: el aviso de arriba de siempre (null)', () => {
+    expect(avisoVentaGuardada(undefined, en('tarjeta'))).toBeNull();
+    expect(avisoVentaGuardada(quedo([{ method: 'efectivo', amountCents: 210000 }]), { cortesia: true })).toBeNull();
+    expect(avisoVentaGuardada(quedo([{ method: 'efectivo', amountCents: 210000 }]), { cortesia: false, precioVisto: 210000, pagos: [{ method: 'tarjeta', amountCents: 100000 }, { method: 'efectivo', amountCents: 110000 }] })).toBeNull();
+    expect(avisoVentaGuardada(quedo([{ method: 'efectivo', amountCents: 210000 }]), en('efectivo'))).toBeNull();
   });
 });

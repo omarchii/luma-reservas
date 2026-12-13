@@ -63,6 +63,11 @@ describe('Vender y reservar: qué hace la hoja con cada respuesta (queHacerTras,
   });
   it('ya había quedado: vuelve a leer, avisa sin el texto del servidor y cierra', () => {
     expect(queHacerTras({ tipo: 'ya-quedo' }, para)).toEqual({ tipo: 'listo', aviso: YA_QUEDO, releer: true });
+    // Caso 15 del dinero: con otra forma de pago, la hoja se queda y avisa con cuál (con el lugar que quedó).
+    const guardada = { cortesia: false, totalCents: 210000, pagos: [{ method: 'efectivo' as const, amountCents: 210000 }], lugar: 3 };
+    const tarjeta = { cortesia: false as const, precioVisto: 210000, pagos: [{ method: 'tarjeta' as const, amountCents: 210000 }] };
+    expect(queHacerTras({ tipo: 'ya-quedo', guardada }, { ...para, mandado: tarjeta })).toMatchObject({ tipo: 'guardada', aviso: { titulo: 'Quedó guardada en efectivo' }, lugar: 3 });
+    expect(queHacerTras({ tipo: 'ya-quedo', guardada }, para)).toEqual({ tipo: 'listo', aviso: YA_QUEDO, releer: true });
   });
   it('el precio cambió: vuelve a leer los paquetes con el error, sin ir al paquete', () => {
     expect(queHacerTras({ tipo: 'releer', mensaje: PRECIO_CAMBIO }, para)).toEqual({ tipo: 'releer-paquetes', error: PRECIO_CAMBIO, alPaquete: false });
@@ -127,6 +132,12 @@ describe('«Venderle solo el paquete»: qué dice y qué hace la hoja (queHacerT
   });
   it('ya había quedado: vuelve a leer, avisa sin el texto del servidor y cierra', () => {
     expect(queHacerTrasSoloElPaquete({ tipo: 'ya-quedo' }, para)).toEqual({ tipo: 'listo', aviso: YA_QUEDO, releer: true });
+    expect(
+      queHacerTrasSoloElPaquete(
+        { tipo: 'ya-quedo', guardada: { cortesia: true, totalCents: 0, pagos: [] } },
+        { ...para, mandado: { cortesia: false, precioVisto: 210000, pagos: [{ method: 'tarjeta', amountCents: 210000 }] } },
+      ),
+    ).toMatchObject({ tipo: 'guardada', aviso: { titulo: 'Quedó guardada como cortesía' }, lugar: null });
   });
   it('el precio cambió o la muestra: vuelve a leer los paquetes con el error', () => {
     expect(queHacerTrasSoloElPaquete({ tipo: 'releer', mensaje: PRECIO_CAMBIO }, para)).toEqual({ tipo: 'releer-paquetes', error: PRECIO_CAMBIO, alPaquete: false });

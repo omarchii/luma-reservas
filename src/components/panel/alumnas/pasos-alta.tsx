@@ -30,7 +30,8 @@ import {
 } from '@/lib/panel/alumnas/alta';
 import { hrefDeAlumna } from '@/lib/panel/alumnas/direccion';
 import { PAGO_VACIO, QUE_ALTA, type EstadoPago } from '@/lib/panel/alumnas/pago';
-import { esDeLaMuestra, noSePudo, nuevoAltaId, nuevoVentaId, pagoAlEmpezar, paqueteElegido, venceEl, YA_QUEDO } from '@/lib/panel/alumnas/venta';
+import { avisoVentaGuardada, esDeLaMuestra, noSePudo, nuevoAltaId, nuevoVentaId, pagoAlEmpezar, paqueteElegido, venceEl, YA_QUEDO, type AvisoGuardada } from '@/lib/panel/alumnas/venta';
+import { AvisoVentaGuardada } from '@/components/panel/alumnas/como-paga';
 import type { AlumnaElegida } from '@/lib/panel/ultimas-alumnas';
 import { useDesktop } from '@/lib/use-desktop';
 import { cn } from '@/lib/utils';
@@ -198,6 +199,8 @@ export function PasosAlta({ alCrear, volver, cerrar, conReservar = false, alAbri
   const [key, setKey] = useState<string | null>(null);
   const [estado, setEstado] = useState<EstadoPago>(PAGO_VACIO);
   const [error, setError] = useState<string | null>(null);
+  // Ya había quedado con otra forma de pago (caso 15): la hoja se queda y avisa con cuál; la boleta, la de esa venta.
+  const [guardada, setGuardada] = useState<{ aviso: AvisoGuardada; nombre: string; abajo: string } | null>(null);
   const [intento, setIntento] = useState(0);
   const [sinMuestra, setSinMuestra] = useState(false);
   const [ocupada, empezar] = useTransition();
@@ -242,14 +245,21 @@ export function PasosAlta({ alCrear, volver, cerrar, conReservar = false, alAbri
         alCrear(a);
         return;
       }
-      case 'ya-quedo':
+      case 'ya-quedo': {
         // Ya había quedado: la respuesta de antes se perdió y luego cambió algo (el correo, el paquete, el reparto). Sin
-        // el texto del servidor («Vuelve a abrir …», que daría otra alumna u otra venta): se vuelve a leer y se cierra.
+        // el texto del servidor («Vuelve a abrir …», que daría otra alumna u otra venta): se vuelve a leer y se cierra. Si
+        // solo cambió la forma de pago, la hoja se queda y dice con cuál quedó (caso 15).
         seSupo();
         router.refresh();
+        const aviso = mando.paquete && p ? avisoVentaGuardada(v.guardada, mando.paquete.pago) : null;
+        if (aviso && p) {
+          setGuardada({ aviso, nombre: p.name, abajo: venceEl(p, hoy) });
+          return;
+        }
         avisarListo(mando.paquete ? YA_QUEDO : ALTA_YA_QUEDO);
         cerrar(); // dentro de reservar, `cerrar` es `volver`: a buscar, donde ya sale ella
         return;
+      }
       case 'releer':
         if (esDeLaMuestra(v.mensaje)) {
           setSinMuestra(true); // volver a leer con `null` la daría encendida (M8)
@@ -322,7 +332,11 @@ export function PasosAlta({ alCrear, volver, cerrar, conReservar = false, alAbri
 
   let cuerpo: ReactNode;
   let encabezado: ReactNode;
-  if (visto === 'datos') {
+  if (guardada) {
+    // Ya había quedado con otra forma de pago (caso 15): el aviso pone su encabezado (con la ✕) y no trae botón.
+    encabezado = null;
+    cuerpo = <AvisoVentaGuardada {...guardada} />;
+  } else if (visto === 'datos') {
     encabezado = <CambiaEncabezado icono={conReservar ? null : ICONO_ALTA} titulo={conReservar ? '¿Quién es?' : 'Alumna nueva'} alta={escritorio !== true} />;
     cuerpo = (
       <CuerpoHojaD33

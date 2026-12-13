@@ -1,8 +1,9 @@
 import { addDays, dayLabelShort, dayMonth, laHora, timeLabel } from '@/lib/booking/time';
 import type { Ficha } from '@/lib/equipo/ficha';
 import type { PaqueteParaVender } from '@/lib/equipo/para-vender';
-import type { Pago, PaqueteAVender } from '@/lib/equipo/ventas';
-import { PAGO_VACIO, elegirCortesia, pagoParaEnviar, type EstadoPago } from '@/lib/panel/alumnas/pago';
+import type { Pago, PaqueteAVender, VentaGuardada } from '@/lib/equipo/ventas';
+import { formatMXN } from '@/lib/formato-dinero';
+import { NOMBRE_FORMA, PAGO_VACIO, elegirCortesia, pagoParaEnviar, type EstadoPago } from '@/lib/panel/alumnas/pago';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 
 /*
@@ -85,6 +86,46 @@ const VENTA_REPETIDA_COPIA = 'No pudimos guardar esta venta. Vuelve a abrir «Ve
 export const esVentaRepetida = (mensaje: string) => mensaje === VENTA_REPETIDA_COPIA;
 /** El aviso de cierre cuando la venta ya había quedado (`VENTA_REPETIDA`, o la que volvió bien ya estaba en su ficha: `yaLoTenia`). */
 export const YA_QUEDO = 'Esta venta ya había quedado guardada.';
+
+const FORMAS = ['efectivo', 'tarjeta', 'transferencia'] as const;
+/** Lo que el servidor manda en `actual` con `VENTA_REPETIDA` (`VentaGuardada`, ventas.ts): se revisa su forma antes de usarlo. */
+export function esVentaGuardada(x: unknown): x is VentaGuardada {
+  if (typeof x !== 'object' || x === null) return false;
+  const g = x as Record<string, unknown>;
+  return (
+    typeof g.cortesia === 'boolean' &&
+    typeof g.totalCents === 'number' &&
+    Array.isArray(g.pagos) &&
+    g.pagos.every((p: unknown) => typeof p === 'object' && p !== null && FORMAS.includes((p as { method: never }).method) && typeof (p as { amountCents: unknown }).amountCents === 'number')
+  );
+}
+
+/** El aviso de la hoja cuando la venta ya había quedado con otra forma de pago (caso 15). `abajo` null: el de la boleta del paso. */
+export type AvisoGuardada = { titulo: string; abajo: string[] | null; precio: string; renglon: string };
+const COMO = (f: (typeof FORMAS)[number]) => NOMBRE_FORMA[f].como;
+const EN_PAGOS = ['', '', 'en dos pagos', 'en tres pagos'];
+/**
+ * Cambió la forma de pago tras una respuesta perdida y la venta ya había quedado (caso 15 del dinero, opción A, aprobada el
+ * 2026-12-12): la hoja se queda y avisa «Quedó guardada en efectivo» («…en dos pagos», «…como cortesía»), con la boleta de
+ * esa venta y «El cambio a tarjeta no se guardó. Si pagó así, avísale a Gerencia.» (si quedó como cortesía: «El cobro con
+ * tarjeta no se guardó. Si sí pagó, avísale a Gerencia.»). `mandada`: lo que se acaba de mandar.
+ *
+ * null (el aviso de arriba de siempre, `YA_QUEDO`, y la hoja se cierra) en lo que el dibujo no trae: sin lo guardado (otro
+ * paquete u otra alumna: el servidor no lo dice), o si lo mandado era cortesía o repartido.
+ */
+export function avisoVentaGuardada(guardada: VentaGuardada | undefined, mandada: Pago): AvisoGuardada | null {
+  if (!guardada || mandada.cortesia || mandada.pagos.length !== 1) return null;
+  const nueva = mandada.pagos[0].method;
+  if (guardada.cortesia) {
+    return { titulo: 'Quedó guardada como cortesía', abajo: null, precio: '$0', renglon: `El cobro ${COMO(nueva)} no se guardó. Si sí pagó, avísale a Gerencia.` };
+  }
+  const n = guardada.pagos.length;
+  if (n === 0 || n >= EN_PAGOS.length || (n === 1 && guardada.pagos[0].method === nueva)) return null;
+  const renglon = `El cambio a ${nueva} no se guardó. Si pagó así, avísale a Gerencia.`;
+  const precio = formatMXN(guardada.totalCents);
+  if (n === 1) return { titulo: `Quedó guardada ${COMO(guardada.pagos[0].method)}`, abajo: null, precio, renglon };
+  return { titulo: `Quedó guardada ${EN_PAGOS[n]}`, abajo: guardada.pagos.map((p) => `${formatMXN(p.amountCents)} ${COMO(p.method)}`), precio, renglon };
+}
 
 /*
  * Los errores de la muestra al vender: `src/lib/booking/packages.ts:34` y, si la tomó otra cuenta con su celular,

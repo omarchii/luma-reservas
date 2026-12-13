@@ -21,9 +21,10 @@ import { laHora, studioDate } from '@/lib/booking/time';
 import { CURVA_UI } from '@/lib/curva';
 import type { ParaVender } from '@/lib/equipo/para-vender';
 import { guardarSoloElPaquete, guardarVenderYReservar, nuevaApertura, puntitos } from '@/lib/panel/alumnas/alta';
-import { PAGO_VACIO, QUE_VENDER_Y_RESERVAR, type EstadoPago } from '@/lib/panel/alumnas/pago';
+import { PAGO_VACIO, QUE_VENDER_Y_RESERVAR, pagoParaEnviar, type EstadoPago } from '@/lib/panel/alumnas/pago';
+import { AvisoVentaGuardada } from '@/components/panel/alumnas/como-paga';
 import { abajoSoloElPaquete, ofreceSoloElPaquete, queHacerTras, queHacerTrasSoloElPaquete, trasLeerLaClase } from '@/lib/panel/alumnas/vender-y-reservar';
-import { abajoDeLaClase, nuevoVentaId, pagoAlEmpezar, paqueteElegido, titulosDeVenta } from '@/lib/panel/alumnas/venta';
+import { abajoDeLaClase, nuevoVentaId, pagoAlEmpezar, paqueteElegido, titulosDeVenta, type AvisoGuardada } from '@/lib/panel/alumnas/venta';
 import type { VenderYReservarProps } from '@/lib/panel/entradas-alumnas';
 import { lugaresDeClase } from '@/lib/panel/lugares';
 import { diaDeLaClase, textoLugares } from '@/lib/panel/reservar';
@@ -70,6 +71,8 @@ export function VenderYReservar({ alumna, clase: inicial, reformerId, volver, ve
   const [estado, setEstado] = useState<EstadoPago>(PAGO_VACIO);
   const [error, setError] = useState<string | null>(null);
   const [intento, setIntento] = useState(0);
+  // Ya había quedado con otra forma de pago (caso 15): la hoja se queda y avisa con cuál; la boleta, la de esa venta.
+  const [guardada, setGuardada] = useState<{ aviso: AvisoGuardada; nombre: string; abajo: string } | null>(null);
   const [ocupada, empezar] = useTransition();
   const enviando = useRef(false); // el doble toque, antes de que el botón se apague (como la 4)
   const { quedoEnDuda, seSupo } = useEnDuda();
@@ -135,13 +138,18 @@ export function VenderYReservar({ alumna, clase: inicial, reformerId, volver, ve
     const v = await guardarVenderYReservar({ classId: clase.id, reformerId: lugar, studentId: alumna.id }, apertura, { p, estado }, recibirAlumnaAction);
     if (!v) return; // el pago no cuadra: nada salió (el botón ya va apagado)
     // Qué hacer con cada respuesta: `queHacerTras` y `trasLeerLaClase` (lib/panel/alumnas/vender-y-reservar.ts, con sus pruebas).
-    const h = queHacerTras(v, { nombre: alumna.name, paquete: p, time: clase.time });
+    const h = queHacerTras(v, { nombre: alumna.name, paquete: p, time: clase.time, mandado: pagoParaEnviar(estado, p.priceCents) });
     switch (h.tipo) {
       case 'listo':
         seSupo(); // con `bien`, la acción ya volvió a leer el panel (`revalidatePath`)
         if (h.releer) router.refresh();
         avisarListo(h.aviso);
         cerrar();
+        return;
+      case 'guardada':
+        seSupo();
+        router.refresh();
+        setGuardada({ aviso: h.aviso, nombre: p.name, abajo: abajoDeLaClase(clase, h.lugar ?? numero ?? 0, hoy) });
         return;
       case 'releer-paquetes':
         // Se vuelven a leer sus paquetes, con lo elegido y los montos (la muestra tomada sale apagada y se ve el paso del paquete).
@@ -173,13 +181,18 @@ export function VenderYReservar({ alumna, clase: inicial, reformerId, volver, ve
     if (!p || !tiene) return;
     const v = await guardarSoloElPaquete({ classId: clase.id, studentId: alumna.id }, apertura, { p, estado }, venderPaqueteAction);
     if (!v) return; // el pago no cuadra: nada salió
-    const h = queHacerTrasSoloElPaquete(v, { nombre: alumna.name, paquete: p, tiene, hoy });
+    const h = queHacerTrasSoloElPaquete(v, { nombre: alumna.name, paquete: p, tiene, hoy, mandado: pagoParaEnviar(estado, p.priceCents) });
     switch (h.tipo) {
       case 'listo':
         seSupo();
         if (h.releer) router.refresh();
         avisarListo(h.aviso);
         cerrar();
+        return;
+      case 'guardada':
+        seSupo();
+        router.refresh();
+        setGuardada({ aviso: h.aviso, nombre: p.name, abajo: abajoSoloElPaquete(tiene, p, hoy) });
         return;
       case 'releer-paquetes':
         setIntento((n) => n + 1);
@@ -223,7 +236,11 @@ export function VenderYReservar({ alumna, clase: inicial, reformerId, volver, ve
 
   let encabezado: ReactNode;
   let cuerpo: ReactNode;
-  if (visto === 'llena') {
+  if (guardada) {
+    // Ya había quedado con otra forma de pago (caso 15): el aviso pone su encabezado (con la ✕) y no trae botón.
+    encabezado = null;
+    cuerpo = <AvisoVentaGuardada {...guardada} />;
+  } else if (visto === 'llena') {
     // Tarjeta 2 del dibujo (`vyr-llena`): ya no es un paso (sin puntitos ni su renglón). Avisa y ofrece a dónde ir: con la ✕
     // y sin «Regresar». «Ver las clases de este día» cierra la hoja y deja ese día a la vista en Clases (`verElDia` de quien
     // abrió la hoja; decidido el 2026-12-12); «Venderle solo el paquete», a quien puede vender o dar cortesía.

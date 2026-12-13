@@ -5,6 +5,7 @@ import { motion, useReducedMotion } from 'motion/react';
 import { useRouter } from 'next/navigation';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { paquetesParaVenderAction, venderPaqueteAction } from '@/app/panel/alumnas/actions';
+import { AvisoVentaGuardada } from '@/components/panel/alumnas/como-paga';
 import { AvisoSinPaquetes, PasoPago, PasoPaquete } from '@/components/panel/alumnas/pasos-venta';
 import { CambiaEncabezado, HojaD33 } from '@/components/panel/hoja-d33';
 import { avisarListo } from '@/components/panel/listo';
@@ -16,7 +17,7 @@ import { RENGLONES_AJUSTES } from '@/lib/panel/ajustes-registro';
 import { guardarVenta, ventaIdAlAbrir } from '@/lib/panel/alumnas/guardar-venta';
 import type { EstadoPago } from '@/lib/panel/alumnas/pago';
 import {
-  YA_QUEDO, abajoDeLaBoleta, bajoTituloDeVenta, cuandoEmpieza, ligaAPaquetes, noSePudo, pagoAlEmpezar, paqueteElegido, textoListoVenta, titulosDeVenta, ventaParaMandar,
+  YA_QUEDO, abajoDeLaBoleta, avisoVentaGuardada, type AvisoGuardada, bajoTituloDeVenta, cuandoEmpieza, ligaAPaquetes, noSePudo, pagoAlEmpezar, paqueteElegido, textoListoVenta, titulosDeVenta, ventaParaMandar,
   yaLoTenia,
 } from '@/lib/panel/alumnas/venta';
 import { useContextoDeAlumnas, type PropsDeHoja } from './contexto';
@@ -99,6 +100,9 @@ function PasosVender({ ficha, liga, sinRespuesta, cerrar }: { ficha: Ficha; liga
   const [pago, setPago] = useState<EstadoPago>(() => pagoAlEmpezar(puede)); // solo cortesía: ya en cortesía
   const [error, setError] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
+  // La venta ya había quedado con otra forma (caso 15): la hoja se queda y avisa con cuál.
+  // `abajo`: el de la boleta al mandar (la ficha que se vuelve a leer ya trae esta venta).
+  const [guardada, setGuardada] = useState<{ aviso: AvisoGuardada; nombre: string; abajo: string } | null>(null);
   const enviando = useRef(false);
   const p = paqueteElegido(paquetes, key);
   const nombre = ficha.alumna.name;
@@ -121,12 +125,16 @@ function PasosVender({ ficha, liga, sinRespuesta, cerrar }: { ficha: Ficha; liga
           avisarListo(yaLoTenia(ficha, v.data.packageId) ? YA_QUEDO : textoListoVenta(nombre, ficha, p, hoy));
           cerrar();
           return;
-        case 'ya-quedo':
-          // La primera sí quedó (la red se cayó a la vuelta y después cambió algo): sin el texto del servidor.
+        case 'ya-quedo': {
+          // La primera sí quedó (la red se cayó a la vuelta y después cambió algo): sin el texto del servidor. Si se cambió la
+          // forma de pago, la hoja se queda y dice con cuál quedó (caso 15); si no, el aviso de arriba y se cierra.
           router.refresh();
+          const aviso = avisoVentaGuardada(v.guardada, venta.pago);
+          if (aviso) return setGuardada({ aviso, nombre: p.name, abajo: abajoDeLaBoleta(ficha, p, hoy) });
           avisarListo(YA_QUEDO);
           cerrar();
           return;
+        }
         case 'releer': {
           // Si esta lectura no llega, se queda el error de la venta (que sí llegó).
           const otra = await paquetesParaVenderAction(ficha.alumna.id).catch(() => null);
@@ -159,6 +167,8 @@ function PasosVender({ ficha, liga, sinRespuesta, cerrar }: { ficha: Ficha; liga
       </>
     );
   }
+
+  if (guardada) return <AvisoVentaGuardada {...guardada} />;
 
   const arriba = bajoTituloDeVenta(puede, ficha, hoy);
   return (

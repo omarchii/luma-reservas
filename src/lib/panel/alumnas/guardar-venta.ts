@@ -1,6 +1,7 @@
 import { GENERIC_ERROR } from '@/lib/messages';
 import { empiezaIntento, pendienteDe, respondioIntento, type Pendiente } from '@/lib/panel/alumnas/pendientes';
-import { esDeLaMuestra, esVentaRepetida, nuevoVentaId, pideReleer } from '@/lib/panel/alumnas/venta';
+import type { VentaGuardada } from '@/lib/equipo/ventas';
+import { esDeLaMuestra, esVentaGuardada, esVentaRepetida, nuevoVentaId, pideReleer } from '@/lib/panel/alumnas/venta';
 
 /*
  * Las reglas del dinero de una hoja que vende, sin pantalla (plan de Alumnas, tarea 4, «Las reglas del dinero en esta hoja»,
@@ -15,11 +16,13 @@ import { esDeLaMuestra, esVentaRepetida, nuevoVentaId, pideReleer } from '@/lib/
 export const ventaIdAlAbrir = (llave: string): string => pendienteDe(llave)?.ventaId ?? nuevoVentaId();
 
 /** Lo que responde el servidor (`ActionResult`, solo su forma: ese archivo lee la base). */
-type Respuesta<T> = { ok: true; data: T } | { ok: false; message: string };
+type Respuesta<T> = { ok: true; data: T } | { ok: false; message: string; actual?: unknown };
 
 /**
  * Qué hace la hoja con la respuesta. `bien`: avisa y cierra. `ya-quedo` (`VENTA_REPETIDA`: el mismo `ventaId` con otra
- * venta, la primera sí quedó): vuelve a leer, avisa `YA_QUEDO` y cierra, sin el texto del servidor. `releer` (el precio o el
+ * venta, la primera sí quedó): vuelve a leer, avisa `YA_QUEDO` y cierra, sin el texto del servidor; con `guardada` (lo que
+ * el servidor dice de esa venta, si es de la misma alumna: caso 15 del dinero), la hoja se queda y dice con qué forma quedó
+ * (`avisoVentaGuardada`). `releer` (el precio o el
  * paquete cambió, ya no se vende o la muestra ya está tomada): vuelve a leer los paquetes y enseña el error, con lo elegido y
  * los montos. `error`: el error dentro de la hoja, sin perder nada. `sin-respuesta` (la red se cayó): la venta pudo quedar;
  * queda pendiente con sus ids (la siguiente apertura para la misma persona los reusa), la hoja dice su `noSePudo` y, al
@@ -27,7 +30,7 @@ type Respuesta<T> = { ok: true; data: T } | { ok: false; message: string };
  */
 export type Vuelta<T> =
   | { tipo: 'bien'; data: T }
-  | { tipo: 'ya-quedo' }
+  | { tipo: 'ya-quedo'; guardada?: VentaGuardada }
   | { tipo: 'releer'; mensaje: string }
   | { tipo: 'error'; mensaje: string }
   | { tipo: 'sin-respuesta'; mensaje?: string };
@@ -74,7 +77,7 @@ export async function guardarVenta<T>(
   const repetida = !r.ok && esRepetida(r.message);
   respondioIntento(llave, ids.ventaId, r.ok || repetida);
   if (r.ok) return { tipo: 'bien', data: r.data };
-  if (repetida) return { tipo: 'ya-quedo' };
+  if (repetida) return !r.ok && esVentaGuardada(r.actual) ? { tipo: 'ya-quedo', guardada: r.actual } : { tipo: 'ya-quedo' };
   if (pideReleer(r.message) || esDeLaMuestra(r.message)) return { tipo: 'releer', mensaje: r.message };
   return { tipo: 'error', mensaje: r.message };
 }

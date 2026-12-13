@@ -1,7 +1,8 @@
 import type { ClaseEquipo } from '@/lib/equipo/dia';
 import type { PaqueteParaVender } from '@/lib/equipo/para-vender';
+import type { Pago } from '@/lib/equipo/ventas';
 import type { Vuelta } from '@/lib/panel/alumnas/guardar-venta';
-import { abajoDeLaBoleta, esDeLaMuestra, noSePudo, textoListoRecibida, textoListoVenta, YA_QUEDO, type ConPaquete } from '@/lib/panel/alumnas/venta';
+import { abajoDeLaBoleta, avisoVentaGuardada, esDeLaMuestra, noSePudo, textoListoRecibida, textoListoVenta, YA_QUEDO, type AvisoGuardada, type ConPaquete } from '@/lib/panel/alumnas/venta';
 import { hayLugarLibre, queDijo, textoGanado } from '@/lib/panel/reservar';
 
 /*
@@ -15,25 +16,35 @@ import { hayLugarLibre, queDijo, textoGanado } from '@/lib/panel/reservar';
  * cambió, ya no se vende o la muestra ya está tomada: vuelve a leer sus paquetes, con lo elegido y los montos, y enseña el
  * error (`alPaquete`: la muestra tomada, que regresa al paso del paquete). `en-duda`: la red se cayó (o el servidor tronó):
  * vuelve a leer al cerrar. `leer-la-clase`: el lugar ganado o la clase llena: se vuelve a leer la clase y sigue
- * `trasLeerLaClase`. `error`: el texto del servidor (la clase terminó mientras se llenaba la hoja, y los demás).
+ * `trasLeerLaClase`. `error`: el texto del servidor (la clase terminó mientras se llenaba la hoja, y los demás). `guardada`:
+ * ya había quedado con otra forma de pago (caso 15 del dinero): la hoja se queda y avisa con cuál (`AvisoVentaGuardada`),
+ * vuelve a leer la pantalla; `lugar`, el de la reserva que quedó (si el servidor lo dijo).
  */
 export type TrasVenderYReservar =
   | { tipo: 'listo'; aviso: string; releer: boolean }
+  | { tipo: 'guardada'; aviso: AvisoGuardada; lugar: number | null }
   | { tipo: 'releer-paquetes'; error: string; alPaquete: boolean }
   | { tipo: 'en-duda'; error: string }
   | { tipo: 'leer-la-clase'; q: 'ganado' | 'llena' }
   | { tipo: 'error'; error: string };
 
+/** Ya había quedado: con otra forma de pago, el aviso en la hoja (caso 15); si no, el de arriba (`YA_QUEDO`) y se cierra. */
+function yaQuedo(v: Extract<Vuelta<unknown>, { tipo: 'ya-quedo' }>, mandado: Pago | null | undefined) {
+  const aviso = mandado ? avisoVentaGuardada(v.guardada, mandado) : null;
+  return aviso ? ({ tipo: 'guardada', aviso, lugar: v.guardada?.lugar ?? null } as const) : ({ tipo: 'listo', aviso: YA_QUEDO, releer: true } as const);
+}
+
+/** `mandado`: el pago que se acaba de mandar (para el caso 15). */
 export function queHacerTras(
   v: Vuelta<{ reformerNumber: number }>,
-  p: { nombre: string; paquete: Pick<PaqueteParaVender, 'name' | 'classes' | 'isTrial'>; time: string },
+  p: { nombre: string; paquete: Pick<PaqueteParaVender, 'name' | 'classes' | 'isTrial'>; time: string; mandado?: Pago | null },
 ): TrasVenderYReservar {
   switch (v.tipo) {
     case 'bien':
       // «Listo. Regina tiene un paquete de 12 clases y quedó en el lugar 4 de las 10:00 AM.», con el lugar que dio el servidor.
       return { tipo: 'listo', aviso: textoListoRecibida(p.nombre, p.paquete, v.data.reformerNumber, p.time), releer: false };
     case 'ya-quedo':
-      return { tipo: 'listo', aviso: YA_QUEDO, releer: true };
+      return yaQuedo(v, p.mandado);
     case 'releer':
       return { tipo: 'releer-paquetes', error: v.mensaje, alPaquete: esDeLaMuestra(v.mensaje) };
     case 'sin-respuesta':
@@ -77,12 +88,12 @@ export const abajoSoloElPaquete = (f: ConPaquete, p: PaqueteParaVender, hoy: str
 /** Qué hace la hoja con la respuesta de vender solo el paquete: lo mismo que «Vender y reservar», sin clase que volver a leer. */
 export type TrasSoloElPaquete = Exclude<TrasVenderYReservar, { tipo: 'leer-la-clase' }>;
 
-export function queHacerTrasSoloElPaquete(v: Vuelta<unknown>, p: { nombre: string; paquete: PaqueteParaVender; tiene: ConPaquete; hoy: string }): TrasSoloElPaquete {
+export function queHacerTrasSoloElPaquete(v: Vuelta<unknown>, p: { nombre: string; paquete: PaqueteParaVender; tiene: ConPaquete; hoy: string; mandado?: Pago | null }): TrasSoloElPaquete {
   switch (v.tipo) {
     case 'bien':
       return { tipo: 'listo', aviso: textoListoVenta(p.nombre, p.tiene, p.paquete, p.hoy), releer: false };
     case 'ya-quedo':
-      return { tipo: 'listo', aviso: YA_QUEDO, releer: true };
+      return yaQuedo(v, p.mandado);
     case 'releer':
       return { tipo: 'releer-paquetes', error: v.mensaje, alPaquete: esDeLaMuestra(v.mensaje) };
     case 'sin-respuesta':

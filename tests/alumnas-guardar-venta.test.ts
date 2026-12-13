@@ -120,6 +120,16 @@ describe('qué hace la hoja con cada respuesta (reglas 1, 3, 4 y 6)', () => {
     expect(await guardarVenta(LLAVE, ids, async () => ({ ok: false as const, message: VENTA_REPETIDA }))).toEqual({ tipo: 'ya-quedo' });
     expect(pendienteDe(LLAVE)).toBeNull();
   });
+  it('caso 15 del dinero: con lo guardado (`actual`), lo pasa en `guardada`; lo que no tiene su forma no pasa', async () => {
+    const guardada = { cortesia: false, totalCents: 210000, pagos: [{ method: 'efectivo' as const, amountCents: 210000 }], lugar: 4 };
+    guardarPendiente(LLAVE, ids);
+    expect(await guardarVenta(LLAVE, ids, async () => ({ ok: false as const, message: VENTA_REPETIDA, actual: guardada }))).toEqual({ tipo: 'ya-quedo', guardada });
+    expect(pendienteDe(LLAVE)).toBeNull();
+    for (const raro of [null, 'x', { mismoPaquete: true }, { ...guardada, pagos: [{ method: 'cheque', amountCents: 1 }] }]) {
+      guardarPendiente(LLAVE, ids);
+      expect(await guardarVenta(LLAVE, ids, async () => ({ ok: false as const, message: VENTA_REPETIDA, actual: raro }))).toEqual({ tipo: 'ya-quedo' });
+    }
+  });
   it('el precio o el paquete que cambió, el que ya no se vende y la muestra ya tomada: piden volver a leer, con su error', async () => {
     for (const m of [PRECIO_CAMBIO, PAQUETE_CAMBIO, 'Ese paquete ya no se vende.', 'La clase muestra es una sola vez.', muestraOtraCuenta('Ana López'), MUESTRA_YA_USADA]) {
       guardarPendiente(LLAVE, ids);

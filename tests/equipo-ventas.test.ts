@@ -8,6 +8,7 @@ import { datosSchema } from '@/lib/equipo/alumna-datos';
 import * as ventas from '@/lib/equipo/ventas';
 import { PAGOS_NO_SUMAN, PAGOS_REPETIDOS, PRECIO_CAMBIO, VENTA_REPETIDA, pagoSchema, sinElCobro } from '@/lib/equipo/ventas';
 import { createTestDb } from './helpers/db';
+import { ConLoGuardadoError } from '@/lib/errors';
 import { SISTEMA, at, makeStudent, makeStudio } from './helpers/booking';
 import { grantPackage } from '@/lib/booking/packages';
 import { makeEquipo } from './helpers/equipo';
@@ -167,6 +168,33 @@ describe('vender un paquete', () => {
     await expect(venderPaquete(db, recepcion, { studentId: bea, ventaId, typeKey: '12', pago: en('efectivo', 210000) }, NOW)).rejects.toThrow(VENTA_REPETIDA);
     expect(await db.select().from(packageSale)).toHaveLength(1);
     expect(await db.select().from(studentPackage)).toHaveLength(1);
+  });
+  it('caso 15 del dinero: la misma alumna con otra forma de pago dice con qué forma quedó, sin vender otra ni cambiarla; otra alumna, nada', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    const ventaId = randomUUID();
+    await venderPaquete(db, recepcion, { studentId: ana, ventaId, typeKey: '12', pago: en('efectivo', 210000) }, NOW);
+    const otraForma = await venderPaquete(db, recepcion, { studentId: ana, ventaId, typeKey: '12', pago: en('tarjeta', 210000) }, NOW).catch((e: unknown) => e);
+    expect(otraForma).toBeInstanceOf(ConLoGuardadoError);
+    expect(otraForma).toMatchObject({ message: VENTA_REPETIDA, actual: { cortesia: false, totalCents: 210000, pagos: [{ method: 'efectivo', amountCents: 210000 }] } });
+    // Otro paquete u otra alumna: sin nada de la venta.
+    const otroPaquete = await venderPaquete(db, recepcion, { studentId: ana, ventaId, typeKey: '3', pago: en('efectivo', 60000) }, NOW).catch((e: unknown) => e);
+    expect(otroPaquete).toMatchObject({ message: VENTA_REPETIDA });
+    expect(otroPaquete).not.toBeInstanceOf(ConLoGuardadoError);
+    const bea = await makeStudent(db, 'Bea');
+    const deOtra = await venderPaquete(db, recepcion, { studentId: bea, ventaId, typeKey: '12', pago: en('tarjeta', 210000) }, NOW).catch((e: unknown) => e);
+    expect(deOtra).toMatchObject({ message: VENTA_REPETIDA });
+    expect(deOtra).not.toBeInstanceOf(ConLoGuardadoError);
+    // Una sola venta, con su forma de antes.
+    expect(await db.select().from(packageSale)).toHaveLength(1);
+    expect((await db.select().from(packageSalePayment)).map((p) => p.method)).toEqual(['efectivo']);
+    expect(await db.select().from(studentPackage)).toHaveLength(1);
+    // Repartida en dos pagos, o cortesía: también.
+    const dos = randomUUID();
+    const mixto = { cortesia: false as const, precioVisto: 210000, pagos: [{ method: 'efectivo' as const, amountCents: 100000 }, { method: 'transferencia' as const, amountCents: 110000 }] };
+    await venderPaquete(db, recepcion, { studentId: ana, ventaId: dos, typeKey: '12', pago: mixto }, NOW);
+    expect(await venderPaquete(db, recepcion, { studentId: ana, ventaId: dos, typeKey: '12', pago: en('tarjeta', 210000) }, NOW).catch((e: unknown) => e)).toMatchObject({
+      actual: { pagos: [{ method: 'efectivo', amountCents: 100000 }, { method: 'transferencia', amountCents: 110000 }] },
+    });
   });
   it('sin «Vender un paquete» no vende; un paquete oculto no se vende; la clase muestra, una vez', async () => {
     const coach = await makeEquipo(db, 'coach');

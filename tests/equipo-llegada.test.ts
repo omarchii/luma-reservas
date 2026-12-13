@@ -157,6 +157,12 @@ describe('llegó sin reserva', () => {
     await expect(recibirAlumna(db, recepcion, { classId: tarde, alumna: { nueva: LUCIA }, paquete: p, llegada: true }, YA_EMPEZO)).rejects.toThrow(VENTA_REPETIDA);
     const tres = { ventaId: p.ventaId, typeKey: '3', pago: { cortesia: false as const, precioVisto: 60000, pagos: [{ method: 'efectivo' as const, amountCents: 60000 }] } };
     await expect(recibirAlumna(db, recepcion, { classId: cls, alumna: { nueva: LUCIA }, paquete: tres, llegada: true }, YA_EMPEZO)).rejects.toThrow(VENTA_REPETIDA);
+    // Caso 15 del dinero: la misma llegada con otra forma de pago dice con cuál quedó y en qué lugar, sin otra venta.
+    const conTarjeta = { ...p, pago: { cortesia: false as const, precioVisto: 210000, pagos: [{ method: 'tarjeta' as const, amountCents: 210000 }] } };
+    await expect(recibirAlumna(db, recepcion, { classId: cls, alumna: { nueva: LUCIA }, paquete: conTarjeta, llegada: true }, YA_EMPEZO)).rejects.toMatchObject({
+      message: VENTA_REPETIDA,
+      actual: { cortesia: false, totalCents: 210000, pagos: [{ method: 'efectivo', amountCents: 210000 }], lugar: x.reformerNumber },
+    });
     // Ya es alumna: la misma venta en otra clase tampoco se devuelve.
     await expect(recibirAlumna(db, recepcion, { classId: tarde, alumna: { studentId: x.studentId }, paquete: p, llegada: false }, YA_EMPEZO)).rejects.toThrow(VENTA_REPETIDA);
     expect(await db.select().from(packageSale)).toHaveLength(1);

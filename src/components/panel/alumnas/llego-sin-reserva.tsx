@@ -28,8 +28,9 @@ import {
   datosCompletos, guardarLlegada, nuevaApertura, pasosDeLlegada, PIE_SALUD, puntitos, sigueSinMuestra, sinClasesPorSena, sinLaMuestra, type CampoDatos,
   type PasoLlegada,
 } from '@/lib/panel/alumnas/alta';
-import { PAGO_VACIO, QUE_LLEGO, type EstadoPago } from '@/lib/panel/alumnas/pago';
-import { abajoDeLaClase, esDeLaMuestra, noSePudo, nuevoVentaId, pagoAlEmpezar, paqueteElegido, textoListoRecibida, YA_QUEDO } from '@/lib/panel/alumnas/venta';
+import { PAGO_VACIO, QUE_LLEGO, pagoParaEnviar, type EstadoPago } from '@/lib/panel/alumnas/pago';
+import { AvisoVentaGuardada } from '@/components/panel/alumnas/como-paga';
+import { abajoDeLaClase, avisoVentaGuardada, esDeLaMuestra, noSePudo, nuevoVentaId, pagoAlEmpezar, paqueteElegido, textoListoRecibida, YA_QUEDO, type AvisoGuardada } from '@/lib/panel/alumnas/venta';
 import type { LlegoSinReservaProps } from '@/lib/panel/entradas-alumnas';
 import { lugaresDeClase } from '@/lib/panel/lugares';
 import { textoNoSirve, textoQuedan, textoUsa } from '@/lib/panel/quedan';
@@ -98,6 +99,8 @@ export function PasosLlegada({ clase: inicial, cerrar, alTerminar, paraVender }:
   const [lugar, setLugar] = useState<string | null>(null);
   const [estado, setEstado] = useState<EstadoPago>(PAGO_VACIO);
   const [error, setError] = useState<string | null>(null);
+  // Ya había quedado con otra forma de pago (caso 15): la hoja se queda y avisa con cuál; la boleta, la de esa llegada.
+  const [guardada, setGuardada] = useState<{ aviso: AvisoGuardada; nombre: string; abajo: string } | null>(null);
   const [intento, setIntento] = useState(0);
   const [sinMuestra, setSinMuestra] = useState(false);
   const [ocupada, empezar] = useTransition();
@@ -233,15 +236,23 @@ export function PasosLlegada({ clase: inicial, cerrar, alTerminar, paraVender }:
         alTerminar?.();
         cerrar();
         return;
-      case 'ya-quedo':
+      case 'ya-quedo': {
         // Ya había quedado (la respuesta de antes se perdió y luego cambió algo): se vuelve a leer la clase y se dice, sin el
-        // texto del servidor, que habla de «Vender paquete» (respuesta 2 del usuario).
+        // texto del servidor, que habla de «Vender paquete» (respuesta 2 del usuario). Si cambió la forma de pago, la hoja se
+        // queda y dice con cuál quedó (caso 15).
         seSupo();
         router.refresh();
+        const aviso = conPaquete ? avisoVentaGuardada(v.guardada, pagoParaEnviar(conPaquete.estado, conPaquete.p.priceCents) ?? { cortesia: true }) : null;
+        if (aviso && conPaquete) {
+          alTerminar?.();
+          setGuardada({ aviso, nombre: conPaquete.p.name, abajo: abajoDeLaClase(clase, v.guardada?.lugar ?? numero ?? 0, hoy) });
+          return;
+        }
         avisarListo(YA_QUEDO);
         alTerminar?.();
         cerrar();
         return;
+      }
       case 'releer':
         if (esDeLaMuestra(v.mensaje) && quien.tipo === 'nueva') {
           setSinMuestra(true); // volver a leer con `null` la daría encendida (M8)
@@ -319,7 +330,11 @@ export function PasosLlegada({ clase: inicial, cerrar, alTerminar, paraVender }:
 
   let encabezado: ReactNode;
   let cuerpo: ReactNode;
-  if (visto === 'buscar') {
+  if (guardada) {
+    // Ya había quedado con otra forma de pago (caso 15): el aviso pone su encabezado (con la ✕) y no trae botón.
+    encabezado = null;
+    cuerpo = <AvisoVentaGuardada {...guardada} />;
+  } else if (visto === 'buscar') {
     const conAlta = !!permisos && permisos.alta && (permisos.vender || permisos.cortesia);
     encabezado = <CambiaEncabezado icono={ICONO} titulo={TITULO} alta />;
     cuerpo = (

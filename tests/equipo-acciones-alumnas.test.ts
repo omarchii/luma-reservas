@@ -174,6 +174,12 @@ describe('acciones de Alumnas', () => {
     const r = await A.venderPaqueteAction(venta);
     expect(r).toMatchObject({ ok: true, data: { totalCents: 210000, pagos: [{ method: 'efectivo', amountCents: 210000 }] } });
     expect(await A.venderPaqueteAction(venta)).toEqual(r); // doble clic: la misma venta
+    // Caso 15 del dinero: la respuesta se perdió y cambió la forma de pago; la pantalla sabe con qué forma quedó (`actual`).
+    expect(await A.venderPaqueteAction({ ...venta, pago: { cortesia: false, precioVisto: 210000, pagos: [{ method: 'tarjeta', amountCents: 210000 }] } })).toEqual({
+      ok: false,
+      message: 'No pudimos guardar esta venta. Vuelve a abrir «Vender paquete».',
+      actual: { cortesia: false, totalCents: 210000, pagos: [{ method: 'efectivo', amountCents: 210000 }] },
+    });
     const mixto = {
       cortesia: false,
       precioVisto: 60000,
