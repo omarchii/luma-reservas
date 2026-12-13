@@ -418,6 +418,9 @@ async function ponLumaEnIPhone(browser: Browser, info: TestInfo, url: string) {
       }
       await ayuda.click();
       await expect(hoja.getByText('Está al final de la lista')).toBeVisible();
+      // La ayuda se abre en 0.35 s (grid-template-rows). A 360 hay un cuadro en que la hoja ya mide 628.8 (pasa «alto 629»)
+      // y lo de dentro todavía cabe (no rueda): se mide cuando termina de abrir, no a medio camino.
+      await expect.poll(() => hoja.evaluate((e) => e.getAnimations({ subtree: true }).some((a) => a.playState !== 'finished' && a.playState !== 'idle')), { message: `${w}: la ayuda termina de abrir` }).toBe(false);
       await altoCerca(c.abierta[w]);
       // A 360 × 740 con 4 toques llega al tope de 85 % (629) y lo que sobra rueda por dentro; «Entendido» sigue a la vista.
       expect(await rueda(), `${w}: rueda con la ayuda abierta`).toBe(w === 360 && c.toques === 4);
