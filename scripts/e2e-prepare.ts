@@ -1249,7 +1249,10 @@ async function main() {
       // mañana de madrugada: la 15 salta su caso «de hoy»; regla 8).
       const enTres = await libreA(new Date(ahora.getTime() + 3 * 3_600_000));
       const pronto = await claseA(enTres);
-      const gabriela = await conPaqueteA('Gabriela', 'Puc', '12', 0, 100);
+      // Con los datos del Inicio (las pruebas, sin CAPTURAS) se llama Graciela: la de aquí viene hoy por primera vez y sale en
+      // «Para celebrar hoy», junto a la Gabriela del Inicio que cumple años; con dos Gabrielas el Inicio les pone apellido
+      // (`seConfunde`) y sus pruebas la buscan por su nombre de pila. En las capturas de Alumnas (sin el Inicio), Gabriela, como el dibujo.
+      const gabriela = await conPaqueteA(INICIO_DATOS ? 'Graciela' : 'Gabriela', 'Puc', '12', 0, 100);
       const irma = await conPaqueteA('Irma', 'Couoh', '12', 0, 110);
       const [reservaPronto] = await llenaA(pronto, [gabriela, irma]);
 
