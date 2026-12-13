@@ -46,6 +46,8 @@ test.describe('la tira con más de 7 días', () => {
     // Al fondo: el mes es el de lo que se ve (con 30 días, enero) y aparece «Hoy».
     await tira.evaluate((t) => t.scrollTo({ left: t.scrollWidth }));
     await expect.poll(async () => (await mesArriba(page).textContent()) === (await mesEsperado(page))).toBe(true);
+    // Y es el mes del último día, que pone el servidor (con 30 días desde el 13 de diciembre de 2026, «Enero 2027»).
+    await expect(mesArriba(page)).toHaveText((await dias.last().getAttribute('data-mes')) ?? '');
     await expect(botonHoy(page)).toBeVisible();
     await botonHoy(page).click();
     await expect(dias.first()).toHaveAttribute('aria-pressed', 'true');
@@ -56,6 +58,50 @@ test.describe('la tira con más de 7 días', () => {
     await expect(dias.nth(9)).toHaveAttribute('aria-pressed', 'true');
     await expect(botonHoy(page)).toBeVisible();
     await revisarAccesibilidad(page);
+  });
+
+  test('al elegir un día a la vista la tira no se mueve; uno fuera de la vista llega con medio día antes asomado (tira6)', async ({ page }) => {
+    await visit(page, '/?vista=dia');
+    const tira = tiraDe(page);
+    // Deslizada un poco (el ajuste de la tira la deja en el día más cercano): se anota dónde quedó.
+    await tira.evaluate((t) => t.scrollTo({ left: 100 }));
+    await page.waitForTimeout(400);
+    const antes = await tira.evaluate((t) => Math.round(t.scrollLeft));
+    expect(antes).toBeGreaterThan(24);
+    // El primero que se ve entero.
+    const i = await tira.evaluate((t) => {
+      const r = t.getBoundingClientRect();
+      return Array.from(t.querySelectorAll('button')).findIndex((b) => b.getBoundingClientRect().left >= r.left && b.getBoundingClientRect().right <= r.right);
+    });
+    await tira.getByRole('button').nth(i).click();
+    await expect(tira.getByRole('button').nth(i)).toHaveAttribute('aria-pressed', 'true');
+    await page.waitForTimeout(300);
+    expect(await tira.evaluate((t) => Math.round(t.scrollLeft))).toBe(antes);
+    // Fuera de la vista (con la dirección): llega con medio día anterior asomado.
+    await visit(page, '/?vista=dia');
+    const lejos = await tira.getByRole('button').nth(12).getAttribute('data-mes');
+    expect(lejos).toBeTruthy();
+    await tira.getByRole('button').nth(12).evaluate((b) => (b as HTMLButtonElement).click());
+    await expect(tira.getByRole('button').nth(12)).toHaveAttribute('aria-pressed', 'true');
+    const asoma = await tira.evaluate((t) => {
+      const r = t.getBoundingClientRect();
+      const b = t.querySelectorAll('button')[12].getBoundingClientRect();
+      return Math.round((b.left - r.left) / b.width * 100) / 100;
+    });
+    expect(asoma).toBeCloseTo(0.55, 1);
+  });
+
+  test('«Hoy» con el teclado: la tira al principio y el foco en el primer día', async ({ page }) => {
+    await visit(page, '/?vista=dia');
+    const tira = tiraDe(page);
+    await tira.getByRole('button').nth(9).click();
+    await expect(botonHoy(page)).toBeVisible();
+    await botonHoy(page).focus();
+    await page.keyboard.press('Enter');
+    await expect(tira.getByRole('button').first()).toBeFocused();
+    await expect(tira.getByRole('button').first()).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(() => tira.evaluate((t) => t.scrollLeft)).toBeLessThan(4);
+    await expect(botonHoy(page)).toBeHidden();
   });
 
   test('en celular la tira se queda como hoy: seis y el séptimo cortado, sin flechas; «Hoy» junto al mes', async ({ page }) => {

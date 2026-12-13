@@ -3,6 +3,7 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DayView } from '@/lib/alumna/horario';
+import { prefersReducedMotion } from '@/lib/breakpoints';
 import { cn } from '@/lib/utils';
 import { esTiraLarga, estaLejos, flechas, mesVisible, pasoDeFlecha } from './tira';
 
@@ -39,6 +40,7 @@ export function DayStrip({ days, selected, onSelect, apagados, onMes, onLejos, v
   const avisado = useRef<{ mes: string | null; lejos: boolean | null }>({ mes: null, lejos: null });
   const cuadro = useRef(0);
   const vuelta = useRef(volver);
+  const montada = useRef(false);
 
   /** Lo que depende de dónde va la tira: el mes, «Hoy» y las flechas (`mes6`, p6-linea.js). Solo con la tira larga. */
   const medir = useCallback(() => {
@@ -70,17 +72,28 @@ export function DayStrip({ days, selected, onSelect, apagados, onMes, onLejos, v
   useEffect(() => {
     const t = tira.current;
     const el = elegido.current;
-    if (t && el && t.scrollWidth > t.clientWidth) {
+    const primera = !montada.current;
+    montada.current = true;
+    if (!t) return;
+    if (larga && volver !== vuelta.current) {
+      // «Hoy»: la tira al principio y el foco al primer día (si estaba en «Hoy», que se va, o ya cayó al body). No se
+      // espera al día elegido: `setDia` llega después (va en una transición).
+      vuelta.current = volver;
+      t.scrollTo({ left: 0 });
+      if (document.activeElement === document.body || document.activeElement?.closest('[data-tira-hoy]')) t.querySelector<HTMLButtonElement>('button[data-mes]')?.focus({ preventScroll: true });
+    } else if (larga && el && t.scrollWidth > t.clientWidth) {
+      // Como `tira6` del dibujo: si el día sigue a la vista, la tira se queda donde está; si no (o al abrir), lo trae con
+      // medio día anterior asomado. El primero, al principio.
+      const izq = el.getBoundingClientRect().left - t.getBoundingClientRect().left + t.scrollLeft;
+      const ancho = el.getBoundingClientRect().width;
+      const aLaVista = izq >= t.scrollLeft && izq + ancho <= t.scrollLeft + t.clientWidth;
+      if (primera || !aLaVista) t.scrollTo({ left: el === t.firstElementChild ? 0 : Math.max(0, izq - ancho * 0.55) });
+    } else if (!larga && el && t.scrollWidth > t.clientWidth) {
       // Sin `offsetLeft`: en computadora (`lg:static`) se mide desde otro ancestro.
       t.scrollTo({ left: t.scrollLeft + el.getBoundingClientRect().left - t.getBoundingClientRect().left - parseFloat(getComputedStyle(t).paddingLeft) });
     }
-    // «Hoy» se va al tocarlo: el foco pasa al primer día y no cae al body.
-    if (volver !== vuelta.current) {
-      vuelta.current = volver;
-      if (document.activeElement === document.body || document.activeElement?.closest('[data-tira-hoy]')) el?.focus({ preventScroll: true });
-    }
     medir();
-  }, [selected, volver, medir]);
+  }, [selected, volver, larga, medir]);
 
   // Al cambiar el ancho de la ventana, lo que se ve cambia.
   useEffect(() => {
@@ -116,9 +129,11 @@ export function DayStrip({ days, selected, onSelect, apagados, onMes, onLejos, v
   const mover = (dir: -1 | 1) => {
     const t = tira.current;
     if (!t) return;
-    tocada.current = dir;
-    const quieta = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    t.scrollBy({ left: dir * pasoDeFlecha(t.clientWidth), behavior: quieta ? 'auto' : 'smooth' });
+    const paso = dir * pasoDeFlecha(t.clientWidth);
+    const destino = Math.min(Math.max(t.scrollLeft + paso, 0), t.scrollWidth - t.clientWidth);
+    // Solo se anota la flecha si este toque llega al borde (y se apagará): si no, no queda nada pendiente.
+    tocada.current = !flechas({ izquierda: destino, ancho: t.clientWidth, total: t.scrollWidth })[dir < 0 ? 'atras' : 'adelante'] ? dir : null;
+    t.scrollBy({ left: paso, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
   };
 
   const botones = days.map((d) => {
@@ -142,6 +157,10 @@ export function DayStrip({ days, selected, onSelect, apagados, onMes, onLejos, v
           larga && 'min-[600px]:basis-[calc((100%-56px)/7.5)]',
           // En computadora, siete y medio a la vista con 10 de hueco (`a6-tira.mas` de p6-linea.css).
           larga && 'lg:basis-[calc((100%-70px)/7.5)]',
+          // Con 2 px a los lados (los del dibujo) el aro de afuera se cortaría en la orilla: en la tira larga de computadora va
+          // por dentro, en marfil sobre el día elegido.
+          larga && 'lg:focus-visible:ring-inset lg:focus-visible:ring-offset-0',
+          larga && on && 'lg:focus-visible:ring-background',
           'flex-col items-center gap-0.5 rounded-full bg-(--a-card) pt-2.5 pb-3 outline-none transition-colors duration-300 focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none',
           on && 'bg-ink text-background',
           on && tocado === d.date && 'a-elige',
