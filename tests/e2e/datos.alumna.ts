@@ -183,7 +183,11 @@ test.describe('Mis datos, con Sofía', () => {
 // Una sola alumna nueva por ancho para todo lo que cambia datos: cada cuenta nueva entra con código, y Better Auth
 // deja 20 por minuto por IP. El orden importa: cerrar en todos va al final.
 test('Mis datos con una alumna propia: sus datos, su correo y cerrar en todos mis dispositivos', async ({ page, context }) => {
-  const antes = await alumnaLista(page, 'datos');
+  // Cada intento con su propia alumna: el primero ya cambió su nombre y su correo, y el reintento (o `--repeat-each`)
+  // chocaba con la cuenta que dejó. El primero sigue con los correos de siempre.
+  const info = test.info();
+  const vuelta = info.retry || info.repeatEachIndex ? `-${info.repeatEachIndex}-${info.retry}` : '';
+  const antes = await alumnaLista(page, `datos${vuelta}`);
   await visit(page, '/cuenta/datos');
   // Por su etiqueta y no por su rol: con una hoja abierta, lo de atrás queda fuera del árbol de accesibilidad.
   const tusDatos = page.locator('section[aria-label="Tus datos"]');
@@ -251,7 +255,7 @@ test('Mis datos con una alumna propia: sus datos, su correo y cerrar en todos mi
   });
 
   await test.step('el correo: los errores del primer paso, el código equivocado y, con el bueno, el correo nuevo', async () => {
-    const nuevo = correoDe(page, 'datos-nuevo');
+    const nuevo = correoDe(page, `datos-nuevo${vuelta}`);
     await page.getByRole('button', { name: 'Cambiar correo' }).click();
     const hoja = page.getByRole('dialog', { name: 'Tu correo nuevo' });
     const compu = esComputadora(page);
@@ -260,6 +264,10 @@ test('Mis datos con una alumna propia: sus datos, su correo y cerrar en todos mi
     await expect(hoja.getByText(apoyo1)).toBeVisible();
     if (!compu) {
       // En celular el apoyo va en su renglón, a todo el ancho de la hoja (el del campo), bajo el título y la ✕, a 8 px.
+      // Se mide con la hoja ya arriba: sube en 500 ms, y medir cada pieza por separado mientras sube (en la CI, 8 px entre
+      // el renglón y el título) daba 16 en vez de 8.
+      await expect(hoja).not.toHaveAttribute('data-starting-style');
+      await hoja.evaluate(() => Promise.all(document.getAnimations().filter((x) => x.effect?.getComputedTiming().iterations !== Infinity).map((x) => x.finished.catch(() => null))));
       const renglon = (await hoja.getByText(apoyo1).locator('..').boundingBox())!;
       const campo = (await hoja.getByLabel('Tu correo nuevo').boundingBox())!;
       const cerrar = (await hoja.getByRole('button', { name: 'Cerrar' }).boundingBox())!;
