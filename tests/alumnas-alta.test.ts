@@ -644,6 +644,21 @@ describe('«Venderle solo el paquete» (la clase se llenó, dibujo de lo apartad
     expect([mandado(vendida).ventaId]).toEqual([V1]);
     expect(pendienteDe(L)).toBeNull();
   });
+  it('la venta sola sin respuesta (pero sí quedó) y luego otra vez «Vender y reservar» en esa clase: el mismo `ventaId`, nunca una segunda venta', async () => {
+    // Doble toque y sin respuesta: un solo id.
+    const a = apV();
+    await guardarVenderYReservar({ ...PEDIDO, reformerId: 'rf4' }, a, conDoce, llena);
+    expect(await guardarSoloElPaquete(PEDIDO, a, conDoce, async () => Promise.reject(new Error('red')))).toEqual({ tipo: 'sin-respuesta' });
+    expect(pendienteDe(L)).toEqual({ ventaId: V1 });
+    // Se reabre «Vender y reservar» (otra apertura, otros ids nacidos al montar): manda el id en duda. La venta sola sí había
+    // quedado: el servidor contesta `VENTA_REPETIDA` y la hoja dice que ya había quedado, sin vender otra vez. Con un id nuevo
+    // (soltar la pendiente o una llave aparte que vender y reservar no lea) el servidor haría una segunda venta.
+    const repetida = vi.fn(async () => ({ ok: false as const, message: VENTA_REPETIDA }));
+    const otra = nuevaApertura({ ventaId: 'v-nueva' }, () => ({ ventaId: 'v-otra' }));
+    expect(await guardarVenderYReservar({ ...PEDIDO, reformerId: 'rf4' }, otra, conDoce, repetida)).toEqual({ tipo: 'ya-quedo' });
+    expect((repetida.mock.calls[0] as unknown as [{ paquete: { ventaId: string } }])[0].paquete.ventaId).toBe(V1);
+    expect(pendienteDe(L)).toBeNull();
+  });
   it('queda pendiente ANTES de mandar (si la hoja se cierra mientras guarda, la siguiente manda el mismo id)', async () => {
     let enCamino: unknown = 'sin leer';
     await guardarSoloElPaquete(PEDIDO, apV(), conDoce, async () => {
