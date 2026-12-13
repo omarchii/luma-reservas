@@ -287,7 +287,7 @@ export type DatosDeAlumnas = {
   devolverVencido: DeLaHoja & { bookingId: string };
   devolverVencidoGerencia: DeLaHoja & { bookingId: string };
   /** Los casos de dinero 11 a 16 (solo sus capturas): el paquete que vence hoy (12), el que cambia con la hoja abierta (16) y la venta con otra forma (15). */
-  dinero: { venceHoy: DeLaHoja & { bookingId: string }; cambio: DeLaHoja & { packageId: string; quedan: number }; otraForma: AlumnaAVender };
+  dinero: { venceHoy: DeLaHoja & { bookingId: string }; cambio: DeLaHoja & { packageId: string; quedan: number }; otraForma: AlumnaAVender; otraFormaPc: AlumnaAVender };
   /** Lo apartado, grupo E: la cancelada tarde de Renata y la falta de Elena de un paquete que no usa ya (vencido, sin fecha). */
   devolverTarde: DeLaHoja & { bookingId: string };
   devolverOtroPaquete: DeLaHoja & { bookingId: string };

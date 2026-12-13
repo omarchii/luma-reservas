@@ -1379,6 +1379,8 @@ async function main() {
       const ximena = await conPaqueteA('Ximena', 'Tun', '8', 6, 340);
       await gastadasA(ximena.id, ximena.packageId, 5, 6);
       const karen = await conPaqueteA('Karen', 'Chi', '8', 5, 350);
+      // Y Kenia, igual que Karen, para la computadora: cada proyecto vende a la suya y la ficha de atrás sale igual en cada corrida.
+      const kenia = await conPaqueteA('Kenia', 'Poot', '8', 5, 350);
 
       // Después de lo armado: el sábado de la semana que sigue a la de `clases_hasta` (B2 usa de lunes a viernes, y el domingo,
       // cerrado en la semilla, es su «el estudio descansa»: regla 9). Ese sábado B2 también pone, después de esta parte, las de
@@ -1448,7 +1450,7 @@ async function main() {
         devolver: { ...deHoja(renata), bookingId: faltaRenata, quedan: (await fichaA(renata.id)).paquete?.quedan ?? 0 },
         devolverVencido: { ...deHoja(monica), bookingId: deMonica.at(-1) },
         devolverVencidoGerencia: { ...deHoja(patricia), bookingId: dePatricia.at(-1) },
-        dinero: { venceHoy: { ...deHoja(rocio), bookingId: faltaRocio }, cambio: { ...deHoja(ximena), packageId: ximena.packageId, quedan: 3 }, otraForma: paraVender(karen) },
+        dinero: { venceHoy: { ...deHoja(rocio), bookingId: faltaRocio }, cambio: { ...deHoja(ximena), packageId: ximena.packageId, quedan: 3 }, otraForma: paraVender(karen), otraFormaPc: paraVender(kenia) },
         devolverTarde: { ...deHoja(renata), bookingId: tardeRenata },
         devolverOtroPaquete: { ...deHoja(elenaPuc), bookingId: faltaElena },
         devuelta: { studentId: teresa.id, bookingId: faltaT },

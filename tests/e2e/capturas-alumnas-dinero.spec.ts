@@ -130,7 +130,9 @@ test.describe('Recepción', () => {
   });
 
   test('15 · cambió la forma de pago y la venta ya estaba guardada', async ({ page }, info) => {
-    const k = datosAlumnas().dinero.otraForma;
+    // Una alumna por proyecto (los dos pueden correr a la vez): cada venta suma uno a su fila.
+    const { otraForma, otraFormaPc } = datosAlumnas().dinero;
+    const k = info.project.name === 'telefono' ? otraForma : otraFormaPc;
     const forma = (h: Locator, n: string) => h.getByRole('group', { name: 'Cómo paga' }).getByRole('button', { name: new RegExp(`^${n}`) });
     await foto(
       page,
