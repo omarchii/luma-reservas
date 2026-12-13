@@ -748,20 +748,33 @@ for (const [proyecto, ancho] of ANCHOS) {
       }
       expect(libre, 'una parte del botón queda fuera del aviso').not.toBeNull();
       const [x, y] = libre!;
-      await page.mouse.click(x, y);
-      await page.waitForTimeout(300);
-      await expect(semana).toHaveAttribute('aria-pressed', 'false');
-      await expect(page).not.toHaveURL(/vista=semana/);
-      // Al irse el aviso regresan y responden.
-      await page.clock.fastForward(9_000);
-      await expect(aviso).toHaveCount(0);
-      await expect(vista).toHaveCSS('opacity', '1');
-      await expect(vista).toHaveCSS('pointer-events', 'auto');
-      await page.mouse.click(x, y);
-      await expect(semana).toHaveAttribute('aria-pressed', 'true');
-      // Se guarda como su vista: se deja otra vez en Día para las pruebas que siguen.
-      await vista.getByRole('button', { name: 'Ver el día' }).click();
-      await expect(vista.getByRole('button', { name: 'Ver el día' })).toHaveAttribute('aria-pressed', 'true');
+      // Desde aquí la vista puede cambiar (y se guarda como la suya): pase lo que pase, al final se deja otra vez en Día
+      // para las pruebas que siguen, que abren por día.
+      try {
+        await page.mouse.click(x, y);
+        await page.waitForTimeout(300);
+        await expect(semana).toHaveAttribute('aria-pressed', 'false');
+        await expect(page).not.toHaveURL(/vista=semana/);
+        // Al irse el aviso regresan y responden.
+        await page.clock.fastForward(9_000);
+        await expect(aviso).toHaveCount(0);
+        await expect(vista).toHaveCSS('opacity', '1');
+        await expect(vista).toHaveCSS('pointer-events', 'auto');
+        await page.mouse.click(x, y);
+        await expect(semana).toHaveAttribute('aria-pressed', 'true');
+      } finally {
+        // Con el aviso todavía encima los botones no responden: primero se deja que se vaya.
+        if (await aviso.count()) await page.clock.fastForward(9_000);
+        await expect(aviso).toHaveCount(0);
+        const dia = vista.getByRole('button', { name: 'Ver el día' });
+        if ((await dia.getAttribute('aria-pressed')) !== 'true') {
+          await Promise.all([
+            page.waitForResponse((r) => r.request().method() === 'POST' && r.request().headers()['next-action'] !== undefined),
+            dia.click(),
+          ]);
+        }
+        await expect(dia).toHaveAttribute('aria-pressed', 'true');
+      }
     });
 
     // Con «reducir movimiento» entra y se va sin animarse.
