@@ -22,7 +22,7 @@ export function PasoSinClases({ nombre, conVender, motivo, alVender, alOtra }: {
   // le sirve; `textoNoSirve`). Es el único renglón de apoyo de la hoja.
   return (
     <>
-      <Tropiezo icono={<Ticket />} titulo={tituloSinClases(nombre)} texto={conVender ? 'Véndele un paquete aquí mismo y queda reservada.' : (motivo ?? undefined)} />
+      <Tropiezo icono={<Ticket />} titulo={tituloSinClases(nombre)} texto={conVender ? 'Véndele un paquete aquí mismo y queda reservada.' : (motivo ?? undefined)} parejo={!conVender && !!motivo} />
       <BotonesHoja
         principal={conVender ? <Button onClick={alVender}>Venderle un paquete</Button> : <Button variant="outline" onClick={alOtra}>Elegir a otra alumna</Button>}
         secundario={conVender ? <Button variant="outline" onClick={alOtra}>Elegir a otra alumna</Button> : undefined}

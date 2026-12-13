@@ -228,6 +228,10 @@ describe('la hoja de reservar', () => {
     expect(sin).toContain('A Regina no le quedan clases para este día');
     expect(sin).not.toContain('necesita un paquete');
     expect(sin).toContain('Elegir a otra alumna');
+    // El motivo del caso 11 se reparte parejo (m-tro p, linea.css:412); el renglón de vender, no.
+    expect(con).not.toContain('text-balance');
+    const motivo = renderToStaticMarkup(<PasoSinClases nombre="Regina" conVender={false} motivo="Su paquete está en pausa; ella puede quitarla desde su app." alVender={nada} alOtra={nada} />);
+    expect(motivo).toMatch(/<p class="[^"]*text-balance[^"]*">Su paquete está en pausa/);
   });
   it('llena, sola: lo que dice y sus dos botones', () => {
     const html = renderToStaticMarkup(<PasoLlena alVerClases={nada} alOtra={nada} />);
