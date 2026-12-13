@@ -18,6 +18,8 @@ const enUnAno = (hoy: string, dias: number) => {
   d.setUTCDate(d.getUTCDate() + dias);
   return d.toISOString().slice(0, 10);
 };
+/** El renglón de la caja de la fecha cuando cambió con la hoja abierta (caso 16, opción A, aprobada el 2026-12-13). */
+const AL_ABRIR_VENCIA = /^al abrir vencía el \d{1,2} [a-z]{3}( \d{4})?$/;
 const deProyecto = <T,>(info: TestInfo, tel: T, pc: T) => (info.project.name === 'telefono' ? tel : pc);
 
 async function disparar(page: Page, path: string) {
@@ -179,9 +181,45 @@ test.describe('Gerencia', () => {
         await hoja(p).getByRole('button', { name: /^Dejarle 4 clases/ }).click();
         await expect(hoja(p).getByRole('alert')).toHaveText('Su paquete cambió mientras lo ajustabas. Ya está al día: revisa y vuelve a guardar.');
         await expect(hoja(p).getByText('clases · sin cambio')).toBeVisible();
+        await expect(hoja(p).getByText(AL_ABRIR_VENCIA)).toBeVisible();
         await expect(hoja(p).getByRole('button', { name: 'Cambia algo primero' })).toBeDisabled();
       }, async (p) => {
         // Le regresa la fecha desde la hoja ya al día (y queda como estaba para el siguiente ancho).
+        await hoja(p).getByLabel('Cuándo vence').fill(antes);
+        await hoja(p).getByRole('button', { name: new RegExp(`^Dejarle ${x.quedan} clases`) }).click();
+        await expect(hoja(p)).toBeHidden();
+      });
+    } finally {
+      await otra.close();
+    }
+  });
+
+  test('16 · le cambiaron las clases y la fecha con la hoja abierta: las dos cajas en tierra', async ({ page, browser }, info) => {
+    // Las mismas alumnas del primer 16 (corre después y las deja como estaban): otra hoja le quita una clase y le corre la fecha.
+    const { cambio, cambioPc } = datosAlumnas().dinero;
+    const x = deProyecto(info, cambio, cambioPc);
+    const otra = await browser.newPage({ storageState: DUENA });
+    let antes = '';
+    try {
+      await foto(page, info, x.studentId, 'dinero-16-dos', ajustar, async (p) => {
+        await hoja(p).getByRole('button', { name: 'Darle una clase más' }).click();
+        await hoja(p).getByRole('radio', { name: 'Corrección' }).click();
+        await visit(otra, `/panel/alumnas?alumna=${x.studentId}`);
+        await ajustar(otra);
+        antes = await hoja(otra).getByLabel('Cuándo vence').inputValue();
+        await hoja(otra).getByRole('button', { name: 'Quitarle una clase' }).click();
+        await hoja(otra).getByLabel('Cuándo vence').fill(enUnAno(antes, 3));
+        await hoja(otra).getByRole('radio', { name: 'Corrección' }).click();
+        await hoja(otra).getByRole('button', { name: /^Dejarle / }).click();
+        await expect(hoja(otra)).toBeHidden();
+        await hoja(p).getByRole('button', { name: /^Dejarle 4 clases/ }).click();
+        await expect(hoja(p).getByRole('alert')).toHaveText('Su paquete cambió mientras lo ajustabas. Ya está al día: revisa y vuelve a guardar.');
+        await expect(hoja(p).getByText(`clases · al abrir tenía ${x.quedan}`)).toBeVisible();
+        await expect(hoja(p).getByText(AL_ABRIR_VENCIA)).toBeVisible();
+        await expect(hoja(p).getByRole('button', { name: 'Cambia algo primero' })).toBeDisabled();
+      }, async (p) => {
+        // Le regresa la clase y la fecha desde la hoja ya al día (y queda como estaba para el siguiente ancho).
+        await hoja(p).getByRole('button', { name: 'Darle una clase más' }).click();
         await hoja(p).getByLabel('Cuándo vence').fill(antes);
         await hoja(p).getByRole('button', { name: new RegExp(`^Dejarle ${x.quedan} clases`) }).click();
         await expect(hoja(p)).toBeHidden();

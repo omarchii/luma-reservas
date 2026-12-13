@@ -185,6 +185,24 @@ export function entradaAjustar(studentId: string, p: PaqueteAjustable, e: Estado
 export const alDiaTrasCambio = (ahora: PaqueteAjustable, e: EstadoAjuste): EstadoAjuste => ({ ...estadoInicial(ahora), motivo: e.motivo });
 /** La caja de clases que cambió, en tierra: «clases · al abrir tenía 3» (caso 16). */
 export const etiquetaAlAbrir = (antes: Pick<PaqueteAjustable, 'quedan'>) => `clases · al abrir tenía ${antes.quedan}`;
+/**
+ * La caja de la fecha que cambió, en tierra: «al abrir vencía el 12 ene» (caso 16 cuando cambió la fecha, opción A, aprobada el
+ * 2026-12-13): sin «vence ·» («vencía» ya lo dice), la fecha como la de la caja y el año solo si no es este (`fechaGrande`).
+ */
+export const etiquetaVenciaAlAbrir = (antes: Pick<PaqueteAjustable, 'expiresOn'>, hoy: string) => {
+  const f = fechaGrande(antes.expiresOn, hoy);
+  return `al abrir vencía el ${f.dia}${f.ano ? ` ${f.ano}` : ''}`;
+};
+/**
+ * Ya al día tras el cambio (caso 16): qué caja cambió (va en tierra, con su renglón «al abrir…»). La que no cambió, null: en
+ * blanco con su «sin cambio». Si cambiaron las dos, las dos.
+ */
+export function cajasTrasCambio(antes: PaqueteAjustable, ahora: PaqueteAjustable, hoy: string): { clases: string | null; vence: string | null } {
+  return {
+    clases: antes.quedan !== ahora.quedan ? etiquetaAlAbrir(antes) : null,
+    vence: antes.expiresOn !== ahora.expiresOn ? etiquetaVenciaAlAbrir(antes, hoy) : null,
+  };
+}
 
 const clases = (n: number) => `${n} ${n === 1 ? 'clase' : 'clases'}`;
 

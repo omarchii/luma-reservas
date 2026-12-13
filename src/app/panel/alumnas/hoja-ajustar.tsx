@@ -23,10 +23,10 @@ import {
   avisoAjustado,
   avisoDelQueSigue,
   botonAjustar,
+  cajasTrasCambio,
   darUna,
   entradaAjustar,
   estadoInicial,
-  etiquetaAlAbrir,
   etiquetaClases,
   etiquetaVence,
   fechaGrande,
@@ -241,9 +241,11 @@ export function HojaAjustar({ hoja, open, onOpenChange }: PropsDeHoja<'ajustar'>
   const aviso = error ?? (lejos ? { message: textoVenceMuyLejos(hoy), field: 'vence' as const } : null);
   const enQuedan = aviso?.field === 'quedan';
   const enVence = aviso?.field === 'vence';
-  // Ya al día tras el cambio (caso 16): la caja que cambió va en tierra y la de clases dice cuántas tenía al abrir.
-  const cambioClases = aviso?.field === 'vio' && !!alAbrir && alAbrir.quedan !== p.quedan;
-  const cambioFecha = aviso?.field === 'vio' && !!alAbrir && alAbrir.expiresOn !== p.expiresOn;
+  // Ya al día tras el cambio (caso 16): la caja que cambió va en tierra y dice lo que tenía al abrir («clases · al abrir tenía
+  // 3», «al abrir vencía el 12 ene»); la que no, en blanco con su «sin cambio».
+  const trasCambio = aviso?.field === 'vio' && alAbrir ? cajasTrasCambio(alAbrir, p, hoy) : null;
+  const cambioClases = trasCambio?.clases ?? null;
+  const cambioFecha = trasCambio?.vence ?? null;
   const grande = fechaGrande(estado.vence, hoy);
   // Con otro paquete en fila, dejar este en 0 o vencido hace empezar el que sigue: un renglón arriba de los botones (caso 13,
   // opción B). Con error no sale (D-54).
@@ -297,7 +299,7 @@ export function HojaAjustar({ hoja, open, onOpenChange }: PropsDeHoja<'ajustar'>
           fecha, a lo ancho (`.nums` en columnas automáticas; grupo F, punto 10: la caja de clases no sale). */}
       <div className={cn('grid gap-2', p.ilimitado ? 'grid-cols-1' : 'grid-cols-2')}>
         {p.ilimitado ? null : (
-          <Caja icono={<Ticket aria-hidden />} valor={<Cuenta valor={estado.quedan ?? 0} />} etiqueta={cambioClases && alAbrir ? etiquetaAlAbrir(alAbrir) : etiquetaClases(p, estado)} mal={cambioClases}>
+          <Caja icono={<Ticket aria-hidden />} valor={<Cuenta valor={estado.quedan ?? 0} />} etiqueta={cambioClases ?? etiquetaClases(p, estado)} mal={!!cambioClases}>
             <button
               type="button"
               className={PASO}
@@ -323,7 +325,7 @@ export function HojaAjustar({ hoja, open, onOpenChange }: PropsDeHoja<'ajustar'>
         <Caja
           icono={<Clock aria-hidden />}
           // Con el error de la fecha, la caja se marca en tierra (grupo F, punto 9); el botón sigue activo.
-          mal={enVence || cambioFecha}
+          mal={enVence || !!cambioFecha}
           valor={
             // El campo escondido va junto al botón, dentro de un padre `relative`: el calendario del sistema se abre ahí. Si
             // no abre, el campo toma el lugar de la fecha grande (`f-campo`).
@@ -351,7 +353,7 @@ export function HojaAjustar({ hoja, open, onOpenChange }: PropsDeHoja<'ajustar'>
               {sinCalendario ? <Calendar aria-hidden className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 stroke-[1.8] text-em" /> : null}
             </span>
           }
-          etiqueta={etiquetaVence(p, estado)}
+          etiqueta={cambioFecha ?? etiquetaVence(p, estado)}
         >
           {/* La pista en lugar de las pastillas `b1-seg b2-di` del dibujo (spec, sección 3: manda la pista), a todo lo ancho de
               su caja también en computadora (`.num .pista{align-self:stretch}`, linea.css:152; lo apartado, grupo F). */}
