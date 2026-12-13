@@ -151,7 +151,9 @@ function useDosRenglones(
       const todo = t + huecoRenglon + c + huecoGrupo + botones.getBoundingClientRect().width;
       const enDos = todo > renglon.clientWidth + 0.5;
       setDos(enDos);
-      setHoyCabe(!!hoy && !enDos && todo + hoy.getBoundingClientRect().width + huecoGrupo <= renglon.clientWidth + 0.5);
+      // «Hoy» pide su ancho, el hueco del grupo y su margen (el que deja 16 hasta las caritas).
+      const pideHoy = hoy ? hoy.getBoundingClientRect().width + huecoGrupo + (parseFloat(getComputedStyle(hoy).marginRight) || 0) : 0;
+      setHoyCabe(!!hoy && !enDos && todo + pideHoy <= renglon.clientWidth + 0.5);
     };
     medir();
     const mira = new ResizeObserver(medir);
@@ -252,7 +254,9 @@ function RenglonTitulo({ t, level, H, coaches, v, onCambiar, cuenta, aviso, tira
         {tira ? (
           // En computadora «Hoy» va antes de las caritas (`a6-tit`), solo si cabe en un renglón (`hoyCabe`). Se apaga con
           // el aviso como la etiqueta (`flota`).
-          <span ref={hoy} data-apaga-con-aviso="flota" className={cn('hidden lg:inline-flex', HOY_QUIETO, !hoyCabe && 'lg:pointer-events-none lg:invisible lg:absolute')}>
+          // De «Hoy» a las caritas, 16 (`a6-tit`: `gap: 10px 16px`): el margen suma o resta al hueco del grupo (12; 20 en la
+          // vitrina) solo de este lado.
+          <span ref={hoy} data-apaga-con-aviso="flota" className={cn('hidden lg:inline-flex', level === 2 ? 'lg:-mr-1' : 'lg:mr-1', HOY_QUIETO, !hoyCabe && 'lg:pointer-events-none lg:invisible lg:absolute')}>
             <BotonHoy tira={tira} />
           </span>
         ) : null}
