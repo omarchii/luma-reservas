@@ -1586,6 +1586,9 @@ test.describe('Las hojas del Inicio', () => {
         await expect(hoja(page).getByRole('button', { name: 'Aceptar la pausa' })).toBeEnabled();
         await grande();
         await expect(icono(), 'la pausa como abre no cabe').toBeHidden();
+        // Con la hoja abierta, de vuelta a la letra normal: ya cabe y el ícono regresa.
+        await page.evaluate(() => void (document.documentElement.dataset.letra = 'normal'));
+        await expect(icono(), 'con la letra normal regresa').toBeVisible();
         await cierra();
         await abrir(page, 'Ya no se puede');
         await expect(hoja(page).getByText('Ese paquete ya usó su pausa.')).toBeVisible();
@@ -1597,9 +1600,14 @@ test.describe('Las hojas del Inicio', () => {
         await expect(renglon).toBeVisible();
         await expect(icono(), '«No se ha enterado» no cabe').toBeHidden();
         // Sin el ícono, el renglón queda entero arriba de los botones (antes, a medias debajo de ellos).
-        const r = (await renglon.boundingBox())!;
-        const b = (await hoja(page).locator('[data-botones]').boundingBox())!;
-        expect(r.y + r.height).toBeLessThanOrEqual(b.y);
+        // Los botones se vuelven a acomodar un cuadro después: se espera a la medida final.
+        await expect
+          .poll(async () => {
+            const r = (await renglon.boundingBox())!;
+            const b = (await hoja(page).locator('[data-botones]').boundingBox())!;
+            return b.y - (r.y + r.height);
+          })
+          .toBeGreaterThanOrEqual(0);
       });
       test('si ya no se puede aceptar, dice por qué y no lo ofrece', async ({ page, isMobile }) => {
         await abrir(page, 'Ya no se puede');

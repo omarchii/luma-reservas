@@ -148,7 +148,9 @@ export function QuitaIconoSiNoCabe() {
       // Lo que faltaría con el ícono puesto: lo que no se ve de lo que se desplaza, más el ícono si está quitado, menos lo que
       // a la hoja le queda para crecer hasta su tope.
       const falta = zona.scrollHeight - zona.clientHeight + (sin ? lugar : 0) - (tope - hoja.offsetHeight);
-      hoja.toggleAttribute('data-sin-icono', falta > 1);
+      // Un margen a cada lado: las medidas vienen en enteros y el tope y el ícono con decimales; sin él, cerca de 1 px se
+      // quitaría y se pondría en cada cuadro.
+      hoja.toggleAttribute('data-sin-icono', sin ? falta > -1 : falta > 1);
     };
     medir();
     const piezas = [hoja, zona, ...Array.from(zona.children)];
