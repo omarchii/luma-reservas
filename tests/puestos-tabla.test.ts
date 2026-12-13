@@ -100,11 +100,16 @@ describe('frenaElBorrado', () => {
 });
 
 describe('pistaSiQuedanSinPuesto (release.ts, si la migración falla)', () => {
-  it('con 23514 (user_con_puesto), también envuelto, dice que corran la lectura; con otro error, nada', () => {
-    const choque = Object.assign(new Error('viola user_con_puesto'), { code: '23514' });
+  it('con 23514 de user_con_puesto, también envuelto, dice que corran la lectura; con otro error, nada', () => {
+    const choque = Object.assign(new Error('viola user_con_puesto'), { code: '23514', constraint: 'user_con_puesto' });
     expect(pistaSiQuedanSinPuesto(choque)).toContain('scripts/diag-puestos-prod-sin-puesto.ts');
     expect(pistaSiQuedanSinPuesto(new Error('falló la consulta', { cause: choque }))).toContain('hay cuentas sin puesto');
     expect(pistaSiQuedanSinPuesto(Object.assign(new Error('otra'), { code: '23505' }))).toBeNull();
     expect(pistaSiQuedanSinPuesto(new Error('sin código'))).toBeNull();
+  });
+  it('un 23514 de otra regla CHECK (o sin nombre de regla) no da pista', () => {
+    expect(pistaSiQuedanSinPuesto(Object.assign(new Error('otra regla'), { code: '23514', constraint: 'booking_status_check' }))).toBeNull();
+    expect(pistaSiQuedanSinPuesto(new Error('envuelto', { cause: Object.assign(new Error('x'), { code: '23514', constraint: 'gallery_slot_check' }) }))).toBeNull();
+    expect(pistaSiQuedanSinPuesto(Object.assign(new Error('sin nombre'), { code: '23514' }))).toBeNull();
   });
 });

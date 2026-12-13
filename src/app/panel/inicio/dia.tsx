@@ -31,9 +31,9 @@ export async function Dia({ yo, now }: { yo: SaludoBase; now: Date }) {
   if (!r.ok) return <ErrorDelDia yo={yo} />;
   const { saludo, permisos, conFicha } = r.data;
   const suyos = new Set(permisos);
-  // Ninguna cuenta queda sin puesto ni un puesto sin permisos (decisión del 2026-12-13). Si aun así llegara una sin
-  // permisos (el respaldo del servidor la deja sin nada), solo el saludo: sin pantalla propia. Sin clases ni alumnas, su
-  // propio Inicio (sin Celebrar, Clases ni números).
+  // Ninguna cuenta queda sin puesto ni se crea un puesto sin permisos (decisión del 2026-12-13), pero a una persona sí se
+  // le pueden apagar todos sus permisos a mano: en ese caso, solo el saludo, sin pantalla propia. Sin clases ni alumnas,
+  // su propio Inicio (sin Celebrar, Clases ni números).
   if (suyos.size === 0) return <SaludoDelDia saludo={saludo} leido={now.getTime()} />;
   const p: PropsSeccion = { now, quien: saludo.quien, permisos };
   if (sinClasesNiAlumnas(suyos)) {

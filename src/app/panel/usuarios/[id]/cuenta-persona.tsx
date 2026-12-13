@@ -42,8 +42,10 @@ function queEs(c: CuentaVista): string {
     : (c.puesto?.nombre ?? '');
 }
 
+/** Sin nada que decir antes del correo (una cuenta sin puesto que no es Soporte: la base ya no lo deja), solo el correo, sin «·». */
 function bajoSuNombre(c: CuentaVista): string {
-  return `${queEs(c)} · ${c.correo}`;
+  const que = queEs(c);
+  return que ? `${que} · ${c.correo}` : c.correo;
 }
 
 /**
@@ -74,7 +76,7 @@ function BajoSuNombre({ cuenta }: { cuenta: CuentaVista }) {
         data-texto={bajoSuNombre(cuenta)}
         className="pointer-events-none invisible absolute top-0 left-0 whitespace-nowrap before:content-[attr(data-texto)]"
       />
-      {partido ? (
+      {partido && queEs(cuenta) ? (
         <>
           {queEs(cuenta)}
           <br />

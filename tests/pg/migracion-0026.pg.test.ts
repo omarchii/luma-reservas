@@ -4,6 +4,7 @@ import { sql } from 'drizzle-orm';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { closeDb, createDb, type Db } from '@/db';
+import { pistaSiQuedanSinPuesto } from '@/lib/puestos/sin-puesto';
 import { CARPETA_MIGRACIONES, carpetaAntesDe } from '../helpers/migraciones';
 import { startRealPostgres } from './helpers';
 
@@ -102,6 +103,21 @@ describe('la regla user_con_puesto, con todas las migraciones', () => {
     await expect(ctx.db.execute(sql`update "user" set support = false where id = 'soporte-sin-puesto'`)).rejects.toSatisfy(violaLaRegla);
   });
 
+  it('un 23514 de otra regla CHECK no da la pista de las cuentas sin puesto', async () => {
+    // Una sola consulta (sin parámetros, varias sentencias): la tabla temporal vive en esa conexión.
+    const err = await ctx.db
+      .execute(sql.raw('create temp table otra_regla (n int constraint otra_regla_check check (n > 0)); insert into otra_regla values (0)'))
+      .then(
+        () => null,
+        (e: unknown) => e,
+      );
+    // Drizzle puede envolver el error de Postgres: se busca en sus causas, como hace la pista.
+    let pg: unknown = err;
+    while (pg && (pg as { code?: unknown }).code !== '23514') pg = (pg as { cause?: unknown }).cause;
+    expect(pg).toMatchObject({ code: '23514', constraint: 'otra_regla_check' });
+    expect(pistaSiQuedanSinPuesto(err)).toBeNull();
+  });
+
   it('una cuenta normal con puesto entra', async () => {
     await cuenta(ctx.db, { id: 'cami', role: 'coach' });
     const r = await ctx.db.execute<{ role: string | null }>(sql`select role from "user" where id = 'cami'`);
@@ -116,7 +132,13 @@ describe('aplicar la 0026 sobre una base hasta la 0025', () => {
     const antes = await migracionesAplicadas(db);
     await cuenta(db, { id: 'gaby', role: 'duena' });
     await cuenta(db, { id: 'zoe', role: null });
-    await expect(migrate(db, { migrationsFolder: CARPETA_MIGRACIONES })).rejects.toSatisfy(violaLaRegla);
+    const err = await migrate(db, { migrationsFolder: CARPETA_MIGRACIONES }).then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(err).toSatisfy(violaLaRegla);
+    // Con el error de verdad del migrador, el despliegue (release.ts) escribe la pista de qué lectura correr.
+    expect(pistaSiQuedanSinPuesto(err)).toContain('scripts/diag-puestos-prod-sin-puesto.ts');
     expect(await tieneLaRegla(db)).toBe(false);
     expect(await migracionesAplicadas(db)).toBe(antes);
     // No se le inventa puesto a nadie.

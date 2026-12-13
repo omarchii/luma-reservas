@@ -30,10 +30,20 @@ export async function comprobarPuestosDeSiempre(db: DbOrTx): Promise<void> {
 
 /**
  * Si la migración falló por la regla `user_con_puesto` (23514: quedan cuentas sin puesto que no son Soporte), la línea que
- * el despliegue escribe además del error, con qué lectura dice cuáles son; si fue otra cosa, null. La lectura la corre el
- * usuario, nunca el despliegue ni un agente.
+ * el despliegue escribe además del error, con qué lectura dice cuáles son; si fue otra cosa, null. Un 23514 de otra regla
+ * CHECK no cuenta: el error de Postgres trae en `constraint` el nombre de la que frenó, y se busca en sus causas (el
+ * migrador puede envolverlo). La lectura la corre el usuario, nunca el despliegue ni un agente.
  */
 export function pistaSiQuedanSinPuesto(err: unknown): string | null {
-  if (!isPgCode(err, '23514')) return null;
+  if (!violaUserConPuesto(err)) return null;
   return '[release] hay cuentas sin puesto (la regla user_con_puesto no las deja): para saber cuáles, corre scripts/diag-puestos-prod-sin-puesto.ts';
+}
+
+function violaUserConPuesto(err: unknown): boolean {
+  let e: unknown = err;
+  for (let i = 0; e && i < 5; i++) {
+    if ((e as { code?: unknown }).code === '23514') return (e as { constraint?: unknown }).constraint === 'user_con_puesto';
+    e = (e as { cause?: unknown }).cause;
+  }
+  return false;
 }
