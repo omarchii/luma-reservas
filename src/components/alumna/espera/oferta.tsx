@@ -12,7 +12,6 @@ import { ET } from '@/components/alumna/et';
 import { Hora } from '@/components/alumna/hora';
 import { horarioHref, useHorarioParam } from '@/components/alumna/horario/params';
 import { ASheet, ASheetHeader } from '@/components/alumna/sheet';
-import { useDesktop } from '@/components/alumna/use-desktop';
 import type { OfertaVista } from '@/lib/alumna/espera';
 import { laOLasEtiqueta } from '@/lib/alumna/fechas';
 import {
@@ -23,7 +22,6 @@ import {
   SIN_CLASE_AL_TOMAR,
   SIN_CLASE_OTRA_VEZ,
   TIEMPO_APOYO,
-  TIEMPO_TEXTO,
   TITULO_NO_SE_PUDO,
   TITULO_OFERTA,
   TITULO_TIEMPO,
@@ -95,7 +93,6 @@ export function OfertaVentana({ o, servidor, siguiente, total, final, setFinal, 
   const errorId = useId();
   const sinId = useId();
   const horario = horarioHref(o.date, coach);
-  const desktop = useDesktop();
 
   // Lectura 24: al llegar a cero con la ventana abierta, su final, y el servidor vence la oferta. Con «Ya tomaste este
   // lugar» el lugar ya es suyo: no dice «Se acabó el tiempo», se cierra sola y la página se vuelve a pedir (2026-12-05).
@@ -188,9 +185,9 @@ export function OfertaVentana({ o, servidor, siguiente, total, final, setFinal, 
     // Otra `key`: el foco pasa al título nuevo (el botón que lo tenía ya no existe). Como el dibujo (`.ur-fin`), sin ✕:
     // se sale por sus botones. El ícono va en el círculo de línea fina (`.e-ico`), no en el blanco de la clase.
     const tiempo = final === 'tiempo';
-    // En computadora, «Se acabó el tiempo» lleva un renglón, como la hoja de celular de la lista (lo pidió el usuario el
-    // 2026-12-12, tras comparar la tanda 5 de la 4c); en celular y tableta sigue con los dos de antes.
-    const lineas = tiempo ? (desktop ? [TIEMPO_APOYO] : frases(TIEMPO_TEXTO)) : frases(final === 'sin_clase' ? SIN_CLASE_AL_TOMAR : FUERA_DE_USO);
+    // «Se acabó el tiempo» lleva un renglón en todos los anchos, como la hoja de la lista (lo pidió el usuario el 2026-12-12,
+    // tras comparar la tanda 5 de la 4c).
+    const lineas = tiempo ? [TIEMPO_APOYO] : frases(final === 'sin_clase' ? SIN_CLASE_AL_TOMAR : FUERA_DE_USO);
     const Icono = tiempo ? Clock : Info;
     return (
       <ASheet key={`final-${final}`} open onEsc={onEsc} size="ofertaFin">

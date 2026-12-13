@@ -196,10 +196,9 @@ export function frases(texto: string): string[] {
   return texto.split(/(?<=\.)\s+/).filter(Boolean);
 }
 
-export const TIEMPO_TEXTO = 'Ese lugar pasó a quien seguía en la lista. No se usó ninguna clase de tu paquete.';
 /**
- * El apoyo de «Se acabó el tiempo»: un solo renglón en la hoja de celular y tableta (grupo 5 de la sexta página de la 4c) y,
- * desde el 2026-12-12, también en computadora (la columna derecha y la ventana de «Se liberó tu lugar» cuando vence).
+ * El apoyo de «Se acabó el tiempo»: un solo renglón, en la hoja de la lista (grupo 5 de la sexta página de la 4c) y, desde el
+ * 2026-12-12, en todos los anchos: la columna derecha de computadora y el final de «Se liberó tu lugar» cuando vence.
  */
 export const TIEMPO_APOYO = 'No se usó ninguna clase de tu paquete.';
 export const SIN_CLASE_OTRA_VEZ = 'Para anotarte otra vez necesitas tener una clase disponible para ese día.';

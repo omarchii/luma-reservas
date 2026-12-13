@@ -1150,20 +1150,29 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(ventana(page)).toHaveCount(0);
     });
 
-    // Lectura 24: el reloj llega a cero con la ventana abierta y queda «Se acabó el tiempo». En computadora su apoyo es un
-    // renglón, «No se usó ninguna clase de tu paquete.», como la hoja de celular de la lista (lo pidió el usuario el
-    // 2026-12-12, tras comparar la tanda 5 de la 4c); en celular no cambia. Solo mira: el servidor no adelanta su hora.
-    test('el reloj en cero con la ventana abierta: «Se acabó el tiempo», en computadora con un solo renglón', async ({ page }, info) => {
+    // Lectura 24: el reloj llega a cero con la ventana abierta y queda «Se acabó el tiempo». Su apoyo es un renglón, «No se
+    // usó ninguna clase de tu paquete.», en todos los anchos (hoja de celular, ventana de tableta y de computadora), como la
+    // hoja de la lista (lo pidió el usuario el 2026-12-12, tras comparar la tanda 5 de la 4c). Solo mira: el servidor no
+    // adelanta su hora.
+    test('el reloj en cero con la ventana abierta: «Se acabó el tiempo», con un solo renglón en todos los anchos', async ({ page }, info) => {
       test.skip(info.project.name !== proyecto, OTRO);
+      const anchos = esComputadora(page) ? [{ width: 1440, height: 900 }, { width: 1024, height: 900 }] : [{ width: 390, height: 844 }, { width: 768, height: 1024 }];
       await page.clock.install({ time: new Date() });
       await visit(page, '/');
       await expect(ventana(page)).toBeVisible();
       // Las ofertas duran 4 horas a lo más.
       await page.clock.fastForward('04:10:00');
       const fin = page.getByRole('dialog', { name: /^Se acabó el tiempo/ });
-      await expect(fin).toBeVisible();
-      await expect(fin.getByText('No se usó ninguna clase de tu paquete.')).toBeVisible();
-      await expect(fin.getByText(/pasó a quien seguía/)).toHaveCount(esComputadora(page) ? 0 : 1);
+      const apoyo = fin.getByText('No se usó ninguna clase de tu paquete.');
+      for (const tam of anchos) {
+        await page.setViewportSize(tam);
+        await expect(fin, `${tam.width}: «Se acabó el tiempo»`).toBeVisible();
+        await expect(apoyo, `${tam.width}: el apoyo`).toBeVisible();
+        await expect(fin.getByText(/pasó a quien seguía/), `${tam.width}: sin «Ese lugar pasó a quien seguía en la lista.»`).toHaveCount(0);
+        // Y en un solo renglón.
+        const alto = await apoyo.evaluate((e) => parseFloat(getComputedStyle(e).lineHeight) || parseFloat(getComputedStyle(e).fontSize) * 1.5);
+        expect((await apoyo.boundingBox())!.height, `${tam.width}: en un renglón`).toBeLessThanOrEqual(alto + 1);
+      }
     });
 
     // Con la letra al 150 % la hora del aviso de computadora no cabe junto al título: baja de renglón, sin el «·», y «Verlo»
