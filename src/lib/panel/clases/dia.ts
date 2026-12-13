@@ -156,11 +156,16 @@ export function quienCerro(clases: readonly ConCancelada[], parte: 'dia' | 'mana
 /**
  * Un día cerrado con una clase que ya había empezado y se queda (hoy, al cerrarlo a media mañana): la hora de la primera que
  * se canceló con el cierre, para «Hoy quedó cerrado desde las 9:00 AM» (p1-linea.js:347-350). `null` si no hay ninguna en pie
- * antes: todo el día está cerrado. Las clases, en orden.
+ * antes: todo el día está cerrado. Las clases, en orden. Con más de una en pie (la mañana y la tarde cerradas, cada una con la
+ * suya empezada), desde la primera que ya no va después de la **última** en pie: lo mismo que el Inicio (grupo I del 2B, y que
+ * Clases diga lo mismo: decisión del usuario del 2026-12-12).
  */
 export function cerradoDesde(clases: readonly Pick<ClaseEquipo, 'time' | 'status' | 'cancelada'>[]): string | null {
   const i = clases.findIndex(esDeCierre);
-  return i > 0 && clases.slice(0, i).some((c) => c.status === 'programada') ? clases[i].time : null;
+  if (i <= 0 || !clases.slice(0, i).some((c) => c.status === 'programada')) return null;
+  let ultima = clases.length - 1;
+  while (clases[ultima].status !== 'programada') ultima--;
+  return clases.slice(ultima + 1).find(esDeCierre)?.time ?? clases[i].time;
 }
 
 /** La que sigue (`sigueH`, libre-d.js:137): la primera clase de hoy que no ha empezado ni se canceló. */

@@ -15,6 +15,7 @@ const CIERRES: Record<string, CasoCierre> = {
   solatarde: 'solatarde',
   turnos: 'turnos',
   turnos2: 'turnos2',
+  dos: 'dos',
 };
 
 /**
@@ -24,7 +25,7 @@ const CIERRES: Record<string, CasoCierre> = {
  * `desde` (D, el día cerrado a media mañana con la de las 8:00 ya empezada) y `canceladas` (E, una por una); con `hora=am|pm|noche`
  * (8:48 AM, 6:48 PM y 9:30 PM: `HORAS_CIERRE`; sin ella, 8:48 AM). Los estados que faltaban (2B, 2026-12-12): `solatarde` (F, un
  * día que solo tiene clases en la tarde, con la tarde cerrada), `turnos` (H, queda la de las 8:00) y `turnos2` (H, queda la de las
- * 6:00 PM; sin `hora`, 6:48 PM). Lo cerrado se mira con las seis, como la lectura, y a la coach le llegan solo las suyas: José, la
+ * 6:00 PM; sin `hora`, 6:48 PM) y `dos` (I, quedan la de las 8:00 y la de las 6:00 PM; sin `hora`, 6:48 PM). Lo cerrado se mira con las seis, como la lectura, y a la coach le llegan solo las suyas: José, la
  * mañana; con `coach=tarde`, Mary Tere, la tarde, con su nombre y su semana (F es `tarde`, G es `desde`).
  * Con la foto y en las dos columnas del Inicio (dia.tsx): cada pieza mide lo mismo que ahí y se ve que las frases digan lo mismo.
  */

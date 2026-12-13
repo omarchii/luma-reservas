@@ -74,17 +74,18 @@ export const CASOS_CIERRE = ['manana', 'tarde', 'dia', 'desde', 'canceladas'] as
  * Los tres estados que faltaban (2B, 2026-12-12): `solatarde` (F, un día que solo tiene clases en la tarde y se cerró la tarde;
  * a Mary Tere, F es el caso B), `turnos` (H, la mañana cerrada a media mañana con la de las 8:00 ya empezada, y la tarde) y
  * `turnos2` (H, la mañana cerrada antes y la tarde a las 6:52 PM, con la de las 6:00 ya empezada: solo hay tarde y noche). G es
- * el caso D visto por Mary Tere.
+ * el caso D visto por Mary Tere. Y `dos` (grupo I, aprobado el 2026-12-12, versión `1797124780-78a9`): la mañana cerrada con la
+ * de las 8:00 ya empezada y la tarde con la de las 6:00, cada una en pie (solo hay tarde y noche).
  */
-export const CASOS_CIERRE_FGH = ['solatarde', 'turnos', 'turnos2'] as const;
+export const CASOS_CIERRE_FGH = ['solatarde', 'turnos', 'turnos2', 'dos'] as const;
 export type CasoCierre = (typeof CASOS_CIERRE)[number] | (typeof CASOS_CIERRE_FGH)[number];
 /**
  * Las tres horas del dibujo del 2B («Qué hora es»: 8:52 AM, 6:52 PM y 9:30 PM). Aquí las clases duran 50 minutos y a las 8:52
  * la de las 8:00 ya habría terminado: como «normal», 8:48 y 6:48, con la de esa hora en curso, como en el dibujo.
  */
 export const HORAS_CIERRE = { am: '08:48', pm: '18:48', noche: '21:30' } as const;
-/** Las horas en que puede pasar cada caso: con la de las 6:00 PM en pie (`turnos2`), la tarde aún no se cerraba en la mañana. */
-export const horasDe = (que: CasoCierre) => (que === 'turnos2' ? (['pm', 'noche'] as const) : (['am', 'pm', 'noche'] as const));
+/** Las horas en que puede pasar cada caso: con la de las 6:00 PM en pie (`turnos2`, `dos`), la tarde aún no se cerraba en la mañana. */
+export const horasDe = (que: CasoCierre) => (que === 'turnos2' || que === 'dos' ? (['pm', 'noche'] as const) : (['am', 'pm', 'noche'] as const));
 
 type Origen = NonNullable<ClaseEquipo['cancelada']>['origen'];
 /** Las seis del dibujo con ese caso: todas, también las de Mary Tere (la coach las filtra después, como la lectura). */
@@ -101,6 +102,7 @@ export function diaConCierre(que: CasoCierre, ahora: Date): ClaseEquipo[] {
       solatarde: 'tarde',
       turnos: hora === '08:00' ? null : turno,
       turnos2: hora === '18:00' ? null : turno,
+      dos: hora === '08:00' || hora === '18:00' ? null : turno,
     };
     const origen = origenes[que];
     return claseDeHoy(hora, n, ahora, { coach, ...(origen ? { status: 'cancelada' as const, cancelada: { origen, por: null } } : {}) });

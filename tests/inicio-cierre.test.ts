@@ -18,6 +18,8 @@ const QUE_DICE: Record<CasoCierre, { ger: Dice; coach: Dice; coachT: Dice }> = {
   turnos: { ger: dia('09:00'), coach: dia('09:00'), coachT: dia('09:00') },
   // Regla 8: a José, sin clases y con su turno cerrado antes de la que quedó, su turno.
   turnos2: { ger: dia('19:00'), coach: turno('manana'), coachT: dia('19:00') },
+  // Grupo I (2026-12-12): desde la primera que ya no va después de la última en pie; a José, con la suya en pie, su turno.
+  dos: { ger: dia('19:00'), coach: turno('manana'), coachT: dia('19:00') },
 };
 const deJose = (cs: ClaseEquipo[]) => cs.filter((c) => c.coach.id === JOSE.id);
 const deMaryTere = (cs: ClaseEquipo[]) => cs.filter((c) => c.coach.id === MARY_TERE.id);
@@ -40,6 +42,7 @@ describe('lo que está cerrado hoy (2B, la regla)', () => {
     const ahora = a('18:48');
     const todas = diaConCierre('turnos2', ahora);
     expect(desdeLaQueQuedo(todas)).toBe('19:00');
+    expect(desdeLaQueQuedo(diaConCierre('dos', ahora)), 'grupo I: después de la última en pie, no de la primera').toBe('19:00');
     expect(desdeLaQueQuedo(diaConCierre('desde', ahora))).toBe('09:00');
     expect(desdeLaQueQuedo(diaConCierre('dia', ahora))).toBeNull();
     expect(desdeLaQueQuedo(diaConCierre('canceladas', ahora))).toBeNull();

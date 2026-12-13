@@ -843,7 +843,7 @@ test.describe('Las clases de hoy', () => {
     // Los estados que faltaban (2B, 2026-12-12; prueba-p9-2b.cjs): F, la tarde cerrada sin ninguna clase en pie; G, el día cerrado
     // y la que quedó es de otra coach (la a): desde qué hora); H, los dos turnos cerrados con una ya empezada. La coach de la tarde
     // es Mary Tere (`coach=tarde`).
-    test('lo cerrado, F, G y H: lo que dice cada uno, y el renglón largo en una línea o en dos parejas', async ({ page }, info) => {
+    test('lo cerrado, F, G, H e I: lo que dice cada uno, y el renglón largo en una línea o en dos parejas', async ({ page }, info) => {
       const enCompu = info.project.name === 'computadora';
       const T = '&quien=coach&coach=tarde';
       const CASOS = [
@@ -855,6 +855,11 @@ test.describe('Las clases de hoy', () => {
         { que: 'turnos2&hora=pm', frase: '1 clase', renglon: 'Hoy quedó cerrado desde las 7:00 PM.' },
         { que: 'turnos2&hora=pm' + T, frase: '1 clase', renglon: 'Hoy quedó cerrado desde las 7:00 PM.' },
         { que: 'turnos2&hora=pm&quien=coach', frase: 'Hoy no das clases.', sola: 'La mañana está cerrada.' },
+        // Grupo I (2026-12-12): la mañana y la tarde cerradas, cada una con la suya en pie. Desde después de la última en pie;
+        // a José, su clase y «La mañana está cerrada.» arriba.
+        { que: 'dos&hora=pm', frase: '2 clases', renglon: 'Hoy quedó cerrado desde las 7:00 PM.', lis: 2 },
+        { que: 'dos&hora=pm' + T, frase: '1 clase', renglon: 'Hoy quedó cerrado desde las 7:00 PM.' },
+        { que: 'dos&hora=pm&quien=coach', frase: '1 clase', renglon: 'La mañana está cerrada.', donde: 'arriba' },
       ];
       for (const width of enCompu ? [1280, 1024] : [390, 768]) {
         await page.setViewportSize({ width, height: 900 });
@@ -868,8 +873,8 @@ test.describe('Las clases de hoy', () => {
           await expect(seccion.getByText('Ver todo el día').filter({ visible: true }), nom).toHaveCount(c.sola || c.que.includes('quien=coach') || width >= 1024 ? 0 : 1);
           if (c.renglon) {
             await expect(seccion.locator('[data-cierre]'), nom).toHaveText(c.renglon);
-            await expect(seccion.locator('[data-cierre]'), nom).toHaveAttribute('data-cierre', 'abajo');
-            await expect(seccion.locator('li'), nom).toHaveCount(1);
+            await expect(seccion.locator('[data-cierre]'), nom).toHaveAttribute('data-cierre', c.donde ?? 'abajo');
+            await expect(seccion.locator('li'), nom).toHaveCount(c.lis ?? 1);
             continue;
           }
           const vacio = seccion.locator('[data-vacio]').filter({ visible: true });

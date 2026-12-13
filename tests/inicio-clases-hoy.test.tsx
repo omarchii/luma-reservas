@@ -282,7 +282,8 @@ describe('sin clases que enseñar', () => {
  * El Inicio con algo cerrado (ELECCIONES-P9, 2B, con los estados F, G y H del 2026-12-12). La regla, escrita aparte como en la
  * prueba del dibujo (prueba-p9-2b.cjs, `espera`, con lo elegido en el grupo G: la a)): el miércoles del dibujo, José da 8, 9 y 10
  * de la mañana y Mary Tere 6, 7 y 8 de la tarde. `coach` es José; `coachT`, Mary Tere. F es `solatarde` (y, para Mary Tere, el
- * caso B); G, el caso D visto por Mary Tere; H, `turnos` y `turnos2`.
+ * caso B); G, el caso D visto por Mary Tere; H, `turnos` y `turnos2`; I (2026-12-12), `dos`: la mañana y la tarde cerradas,
+ * cada una con la suya en pie, dicen lo mismo que `turnos2`.
  */
 type Rol = 'ger' | 'coach' | 'coachT';
 const COACH_DE: Record<Exclude<Rol, 'ger'>, typeof JOSE> = { coach: JOSE, coachT: MARY_TERE };
@@ -295,7 +296,7 @@ describe('con algo cerrado (2B): cada caso, con Gerencia y con las dos coaches, 
     const q = solo ? 'tarde' : que;
     const co = rol !== 'ger', yo = rol === 'coachT' ? 'mt' : 'jo', suTurno = yo === 'mt' ? 'tarde' : 'manana';
     const cerrada = (h: number) =>
-      q === 'manana' ? h < 12 : q === 'tarde' ? h > 12 : q === 'dia' || q === 'canceladas' ? true : q === 'desde' || q === 'turnos' ? h !== 8 : q === 'turnos2' ? h !== 18 : false;
+      q === 'manana' ? h < 12 : q === 'tarde' ? h > 12 : q === 'dia' || q === 'canceladas' ? true : q === 'desde' || q === 'turnos' ? h !== 8 : q === 'turnos2' ? h !== 18 : q === 'dos' ? h !== 8 && h !== 18 : false;
     const terminada = (h: number) => hora === 'noche' || (hora === 'pm' && h < 12);
     const P = [8, 9, 10, 18, 19, 20].filter((h) => !(solo && h < 12) && !cerrada(h) && (!co || DE[h] === yo));
     const vivas = P.filter((h) => !terminada(h));
@@ -303,7 +304,7 @@ describe('con algo cerrado (2B): cada caso, con Gerencia y con las dos coaches, 
     let txt = '';
     if (q === 'dia') txt = 'Hoy el estudio está cerrado.';
     else if (q === 'desde' || q === 'turnos') txt = 'Hoy quedó cerrado desde las 9:00 AM.';
-    else if (q === 'turnos2') txt = co && suTurno === 'manana' ? 'La mañana está cerrada.' : 'Hoy quedó cerrado desde las 7:00 PM.';
+    else if (q === 'turnos2' || q === 'dos') txt = co && suTurno === 'manana' ? 'La mañana está cerrada.' : 'Hoy quedó cerrado desde las 7:00 PM.';
     else if (q === 'manana' || q === 'tarde') txt = !co || suTurno === q ? (q === 'manana' ? 'La mañana está cerrada.' : 'La tarde está cerrada.') : '';
     const nada = co ? 'Hoy no das clases.' : 'Hoy no hay clases.';
     const hh = (h: number) => `${String(h).padStart(2, '0')}:00`;
