@@ -92,6 +92,23 @@ describe('qué hace la hoja con cada respuesta (reglas 1, 3, 4 y 6)', () => {
     // Se cierra y se vuelve a abrir: el mismo id.
     expect(ventaIdAlAbrir(LLAVE)).toBe('v1');
   });
+  it('sin respuesta y la hoja se vuelve a abrir pasados 15 minutos (semanas después, la renovación): id nuevo, nunca el de la venta vieja', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const mandar = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
+      await guardarVenta(LLAVE, ids, mandar);
+      vi.setSystemTime(Date.now() + 14 * 60_000);
+      expect(ventaIdAlAbrir(LLAVE)).toBe('v1'); // dentro de la ventana: el reintento no vende dos veces
+      vi.setSystemTime(Date.now() + 2 * 60_000);
+      const nuevo = ventaIdAlAbrir(LLAVE);
+      expect(nuevo).toMatch(UUID);
+      expect(nuevo).not.toBe('v1');
+      vi.setSystemTime(Date.now() + 21 * 24 * 60 * 60_000);
+      expect(ventaIdAlAbrir(LLAVE)).not.toBe('v1');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it('bien: suelta la pendiente y devuelve la venta', async () => {
     guardarPendiente(LLAVE, ids);
     const venta = { packageId: 'p9' };

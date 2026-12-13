@@ -8,7 +8,10 @@ import { esDeLaMuestra, esVentaRepetida, nuevoVentaId, pideReleer } from '@/lib/
  * la pasa la hoja. Nada de lo que se manda ni de lo que vuelve va a `console`.
  */
 
-/** El `ventaId` de esta apertura: el de la venta pendiente de esa hoja y esa persona (va en camino o se quedó sin respuesta), o uno nuevo. */
+/**
+ * El `ventaId` de esta apertura: el de la venta pendiente de esa hoja y esa persona (va en camino o se quedó sin respuesta
+ * hace menos de `PENDIENTE_MINUTOS`, pendientes.ts), o uno nuevo.
+ */
 export const ventaIdAlAbrir = (llave: string): string => pendienteDe(llave)?.ventaId ?? nuevoVentaId();
 
 /** Lo que responde el servidor (`ActionResult`, solo su forma: ese archivo lee la base). */
@@ -42,6 +45,8 @@ export type Vuelta<T> =
  *   ya estaba cerrada), vuelve a leer lo de la persona (`router.refresh()`). **`GENERIC_ERROR` cuenta igual** (el servidor
  *   tronó sin saber si guardó): `sin-respuesta` con `mensaje`, que la hoja enseña en lugar de su `noSePudo`.
  * - La pendiente vive en el `sessionStorage` de la pestaña (`pendientes.ts`): aguanta recargar mientras va en camino.
+ * - **Caduca** a los `PENDIENTE_MINUTOS` (15) de su último intento: la siguiente venta, otro día, sale con id nuevo y
+ *   nunca toma la vieja por la misma (revisión adversaria del dinero, 1).
  * - **Si la llave cambia al guardar** (el alta con el celular corregido): `pendienteDe(llaveNueva)` antes de mandar, y la
  *   llave de antes con intentos sin respuesta no se pisa (ver `pendientes.ts`).
  * - Una respuesta que llega tarde nunca toca la pendiente de otra venta (otro id) ni revive una que ya se soltó.

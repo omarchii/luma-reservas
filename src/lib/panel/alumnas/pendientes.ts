@@ -15,12 +15,29 @@
  * normalizado: la llave lleva a la persona. **Para el alta (9) y «Llegó sin reserva» (13) con alumna nueva:** si la llave
  * cambia al guardar (se corrigió el celular), se consulta `pendienteDe(llaveNueva)` antes de mandar y, si la llave de
  * antes tiene un id con intentos sin respuesta, no se pisa ni se suelta: ese id pudo quedar con el celular de antes.
+ *
+ * **Caduca** (revisión adversaria del dinero de Alumnas, 1): pasados `PENDIENTE_MINUTOS` desde el último intento con ese id,
+ * se suelta sola y la siguiente venta sale con id nuevo. Sin esto, una venta que se quedó sin respuesta (y sí quedó) se
+ * reusaba semanas después en la misma pestaña, el servidor devolvía la vieja como bien y la renovación de verdad no se
+ * guardaba (cobrada sin paquete). Dentro de la ventana, el doble toque y el reintento siguen con el mismo id.
  */
 
 export type Pendiente = { ventaId: string; altaId?: string };
 
-/** Lo que se guarda: los ids y cuántos intentos con ese `ventaId` siguen sin respuesta del servidor (en camino o perdidos). */
-type Guardado = Pendiente & { dudosos: number };
+/**
+ * Cuánto vive una pendiente desde su último intento: 15 minutos. Es lo que tarda de más el caso que protege (la red se cae,
+ * se cierra la hoja, se vuelve a abrir y se reintenta: segundos o pocos minutos; una acción que no contesta se da por
+ * perdida mucho antes), y queda muy por debajo de la siguiente venta de verdad a la misma persona (otro día). Es lo mismo
+ * que dura «Deshacer» (`DESHACER_MINUTOS`, saldo.ts).
+ */
+export const PENDIENTE_MINUTOS = 15;
+const VENTANA_MS = PENDIENTE_MINUTOS * 60_000;
+
+/**
+ * Lo que se guarda: los ids, cuántos intentos con ese `ventaId` siguen sin respuesta del servidor (en camino o perdidos) y
+ * `desde`, la hora (ms) del último intento o de cuando se guardó.
+ */
+type Guardado = Pendiente & { dudosos: number; desde: number };
 
 const PREFIJO = 'luma:venta-pendiente:';
 const MEMORIA = new Map<string, Guardado>();
@@ -38,17 +55,19 @@ function deTexto(texto: string): Guardado | null {
   try {
     const o: unknown = JSON.parse(texto);
     if (typeof o !== 'object' || o === null) return null;
-    const { ventaId, altaId, dudosos } = o as Record<string, unknown>;
+    const { ventaId, altaId, dudosos, desde } = o as Record<string, unknown>;
     if (typeof ventaId !== 'string' || !ventaId) return null;
     if (altaId !== undefined && typeof altaId !== 'string') return null;
     if (typeof dudosos !== 'number' || !Number.isInteger(dudosos) || dudosos < 0) return null;
-    return altaId === undefined ? { ventaId, dudosos } : { ventaId, altaId, dudosos };
+    // Sin su hora (de antes de que caducaran) no se sabe cuándo nació: no cuenta.
+    if (typeof desde !== 'number' || !Number.isFinite(desde)) return null;
+    return altaId === undefined ? { ventaId, dudosos, desde } : { ventaId, altaId, dudosos, desde };
   } catch {
     return null;
   }
 }
 
-function leer(llave: string): Guardado | null {
+function leerSinVer(llave: string): Guardado | null {
   const s = almacen();
   if (s) {
     try {
@@ -61,8 +80,22 @@ function leer(llave: string): Guardado | null {
   return MEMORIA.get(llave) ?? null;
 }
 
+/**
+ * Lo guardado en esa llave, si sigue en su ventana. La que caducó se borra y no cuenta. Una con la hora más de la ventana
+ * en el futuro (el reloj del equipo se movió) tampoco: no se sabe cuándo nació.
+ */
+function leer(llave: string): Guardado | null {
+  const g = leerSinVer(llave);
+  if (g && Math.abs(Date.now() - g.desde) > VENTANA_MS) {
+    borrar(llave);
+    return null;
+  }
+  return g;
+}
+
 function escribir(llave: string, g: Guardado): void {
-  const limpio: Guardado = g.altaId === undefined ? { ventaId: g.ventaId, dudosos: g.dudosos } : { ventaId: g.ventaId, altaId: g.altaId, dudosos: g.dudosos };
+  const limpio: Guardado =
+    g.altaId === undefined ? { ventaId: g.ventaId, dudosos: g.dudosos, desde: g.desde } : { ventaId: g.ventaId, altaId: g.altaId, dudosos: g.dudosos, desde: g.desde };
   const s = almacen();
   if (s) {
     try {
@@ -85,7 +118,7 @@ function borrar(llave: string): void {
   }
 }
 
-/** La venta pendiente de esa hoja, o null. Al abrir la hoja, sus ids salen de aquí o se crean. */
+/** La venta pendiente de esa hoja, o null (también si caducó). Al abrir la hoja, sus ids salen de aquí o se crean. */
 export function pendienteDe(llave: string): Pendiente | null {
   const g = leer(llave);
   if (!g) return null;
@@ -98,7 +131,7 @@ export function pendienteDe(llave: string): Pendiente | null {
  */
 export function guardarPendiente(llave: string, p: Pendiente): void {
   const antes = leer(llave);
-  escribir(llave, { ...p, dudosos: antes?.ventaId === p.ventaId ? antes.dudosos : 0 });
+  escribir(llave, { ...p, dudosos: antes?.ventaId === p.ventaId ? antes.dudosos : 0, desde: Date.now() });
 }
 
 /** Ya no hay nada pendiente en esa hoja (ni intentos dudosos). */
@@ -113,10 +146,13 @@ export function soltarPendiente(llave: string): void {
  * pendiente **antes** de mandar (`empiezaIntento`), y no solo al perder la respuesta.
  */
 
-/** Antes de mandar: la venta queda pendiente y este intento cuenta como dudoso hasta que el servidor responda. */
+/**
+ * Antes de mandar: la venta queda pendiente y este intento cuenta como dudoso hasta que el servidor responda. Su ventana
+ * vuelve a empezar: cuenta desde el último intento.
+ */
 export function empiezaIntento(llave: string, p: Pendiente): void {
   const antes = leer(llave);
-  escribir(llave, { ...p, dudosos: (antes?.ventaId === p.ventaId ? antes.dudosos : 0) + 1 });
+  escribir(llave, { ...p, dudosos: (antes?.ventaId === p.ventaId ? antes.dudosos : 0) + 1, desde: Date.now() });
 }
 
 /**

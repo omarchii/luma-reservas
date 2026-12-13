@@ -209,6 +209,18 @@ describe('guardar el alta: la venta pendiente y cada respuesta', () => {
     await guardarAlta({ ...MARISOL, phone: '998 111 2244', email: 'corregido@prueba.mx' }, otraApertura, { p: DOCE, estado: efectivo }, mandar);
     expect(mandar).toHaveBeenCalledWith(expect.objectContaining({ altaId: IDS.altaId, paquete: expect.objectContaining({ ventaId: IDS.ventaId }) }));
   });
+  it('sin respuesta y otra apertura pasados 15 minutos: los ids nacidos en ella, nunca los del alta vieja', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      await guardarAlta(MARISOL, ap(), { p: DOCE, estado: efectivo }, sinRed);
+      vi.setSystemTime(Date.now() + 16 * 60_000);
+      const mandar = bien('s1');
+      await guardarAlta(MARISOL, nuevaApertura({ altaId: 'a-otra', ventaId: 'v-otra' }, () => ({ altaId: 'x', ventaId: 'x' })), { p: DOCE, estado: efectivo }, mandar);
+      expect(mandar).toHaveBeenCalledWith(expect.objectContaining({ altaId: 'a-otra', paquete: expect.objectContaining({ ventaId: 'v-otra' }) }));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it('en la MISMA apertura, el mismo celular escrito de otra forma (y el correo corregido) reusa los ids', async () => {
     const a = ap();
     await guardarAlta(MARISOL, a, { p: DOCE, estado: efectivo }, sinRed);
@@ -405,6 +417,17 @@ describe('guardar una llegada: la hora, la venta pendiente por persona y cada re
     await guardarLlegada({ clase: abierta, reformerId: 'rf2', quien: { tipo: 'nueva', datos: { ...MARISOL, phone: '998 111 2244' } } }, otra, conDoce, recibida, despues);
     expect(mandado(recibida).paquete?.ventaId).toBe(V1);
   });
+  it('sin respuesta con paquete y otra apertura pasados 15 minutos: el `ventaId` nacido en ella, nunca el de la venta vieja', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      await guardarLlegada({ clase: abierta, reformerId: 'rf4', quien: ANA }, apL(), conDoce, sinRed, despues);
+      vi.setSystemTime(Date.now() + 16 * 60_000);
+      await guardarLlegada({ clase: abierta, reformerId: 'rf4', quien: ANA }, nuevaApertura({ ventaId: 'v-otra' }, () => ({ ventaId: 'x' })), conDoce, recibida, despues);
+      expect(mandado(recibida).paquete?.ventaId).toBe('v-otra');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it('en la MISMA apertura, la red se cae con Ana y eligen a Bea: Bea sale con un `ventaId` nuevo (nunca el de Ana)', async () => {
     const a = apL();
     await guardarLlegada({ clase: abierta, reformerId: 'rf4', quien: ANA }, a, conDoce, sinRed, despues);
@@ -518,6 +541,19 @@ describe('vender y reservar (tarea 14): las dos cosas o ninguna, la venta pendie
       return { ok: true, data: { reformerNumber: 4 } };
     });
     expect(enCamino).toEqual({ ventaId: V1 });
+  });
+  it('sin respuesta y otra apertura pasados 15 minutos: el `ventaId` nacido en ella, nunca el de la venta vieja', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      await guardarVenderYReservar(REGINA, apV(), conDoce, sinRed);
+      vi.setSystemTime(Date.now() + 14 * 60_000);
+      expect(pendienteDe(L_REGINA)).toEqual({ ventaId: V1 });
+      vi.setSystemTime(Date.now() + 2 * 60_000);
+      await guardarVenderYReservar(REGINA, nuevaApertura({ ventaId: 'v-otra' }, () => ({ ventaId: 'x' })), conDoce, recibida);
+      expect(mandado(recibida).paquete?.ventaId).toBe('v-otra');
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it('sin respuesta: sigue pendiente; la siguiente apertura para ella en esa clase manda el MISMO `ventaId`; en otra clase, otro', async () => {
     expect(await guardarVenderYReservar(REGINA, apV(), conDoce, sinRed)).toEqual({ tipo: 'sin-respuesta' });

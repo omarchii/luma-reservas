@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { empiezaIntento, guardarPendiente, pendienteDe, respondioIntento, soltarPendiente } from '@/lib/panel/alumnas/pendientes';
+import { PENDIENTE_MINUTOS, empiezaIntento, guardarPendiente, pendienteDe, respondioIntento, soltarPendiente } from '@/lib/panel/alumnas/pendientes';
 
 // Las llaves de las cuatro hojas que venden: 4, 9, 13 y 14.
 const LLAVES = ['vender:ana', 'vender:bea', 'alta', 'llego:c1', 'vender-y-reservar:ana:c1'];
@@ -56,6 +56,36 @@ describe('la venta pendiente (revisión aparte, B1: la red cae, la hoja se cierr
     respondioIntento('vender:ana', 'v4', false);
     expect(pendienteDe('vender:ana')).toBeNull();
   });
+  it('caduca a los 15 minutos de su último intento (revisión adversaria del dinero, 1): semanas después no se reusa', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      expect(PENDIENTE_MINUTOS).toBe(15);
+      const min = (n: number) => vi.setSystemTime(new Date(Date.UTC(2026, 11, 12, 16, 0) + n * 60_000));
+      min(0);
+      empiezaIntento('vender:ana', { ventaId: 'v1' }); // la red se cae: queda pendiente
+      min(14);
+      expect(pendienteDe('vender:ana')).toEqual({ ventaId: 'v1' }); // dentro de la ventana, el reintento sigue con el mismo
+      empiezaIntento('vender:ana', { ventaId: 'v1' }); // el reintento vuelve a empezar la ventana
+      respondioIntento('vender:ana', 'v1', false); // contestó un error; el otro sigue dudoso
+      min(28);
+      expect(pendienteDe('vender:ana')).toEqual({ ventaId: 'v1' });
+      min(30);
+      expect(pendienteDe('vender:ana')).toBeNull(); // 16 minutos del último intento: se suelta
+      // Ya suelta, una respuesta tardía no la revive.
+      respondioIntento('vender:ana', 'v1', false);
+      expect(pendienteDe('vender:ana')).toBeNull();
+      // Guardada a mano, igual; semanas después, nada.
+      guardarPendiente('alta', { ventaId: 'v2', altaId: 'a2' });
+      min(60 * 24 * 21);
+      expect(pendienteDe('alta')).toBeNull();
+      // El reloj que se movió hacia atrás más de la ventana: tampoco cuenta.
+      guardarPendiente('llego:c1', { ventaId: 'v3' });
+      min(0);
+      expect(pendienteDe('llego:c1')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it('no importa nada: llega al navegador (marco, «Lo que llega al navegador»)', () => {
     const texto = readFileSync(new URL('../src/lib/panel/alumnas/pendientes.ts', import.meta.url), 'utf8');
     expect(texto).not.toMatch(/^\s*import\b/m);
@@ -108,7 +138,7 @@ describe('la venta pendiente aguanta la recarga de la pestaña (sessionStorage; 
     expect(almacen.length).toBe(1);
     const k = almacen.key(0)!;
     expect(k).toContain('alta:nueva:+529981234567');
-    expect(Object.keys(JSON.parse(almacen.getItem(k)!)).sort()).toEqual(['altaId', 'dudosos', 'ventaId']);
+    expect(Object.keys(JSON.parse(almacen.getItem(k)!)).sort()).toEqual(['altaId', 'desde', 'dudosos', 'ventaId']); // `desde`: la hora del último intento
   });
   it('lo que no es una pendiente en el almacén (roto o de otra cosa) no cuenta', async () => {
     const almacen = new Almacen();
@@ -117,9 +147,27 @@ describe('la venta pendiente aguanta la recarga de la pestaña (sessionStorage; 
     const m = await fresco();
     m.guardarPendiente('vender:ana', { ventaId: 'v1' });
     const k = almacen.key(0)!;
-    for (const malo of ['{', '"v1"', '{"ventaId":3,"dudosos":0}', '{"ventaId":"v1","dudosos":-1}']) {
+    // Sin `desde` (de antes de que caducaran): no se sabe cuándo nació, no cuenta.
+    for (const malo of ['{', '"v1"', `{"ventaId":3,"dudosos":0,"desde":${Date.now()}}`, `{"ventaId":"v1","dudosos":-1,"desde":${Date.now()}}`, '{"ventaId":"v1","dudosos":0}', '{"ventaId":"v1","dudosos":0,"desde":"ayer"}']) {
       almacen.datos.set(k, malo);
       expect(m.pendienteDe('vender:ana'), malo).toBeNull();
+    }
+  });
+  it('la caducada se borra también del almacén al leerla', async () => {
+    const almacen = new Almacen();
+    vi.stubGlobal('sessionStorage', almacen);
+    vi.resetModules();
+    const m = await fresco();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      m.empiezaIntento('vender:ana', { ventaId: 'v1' });
+      vi.setSystemTime(Date.now() + 16 * 60_000);
+      vi.resetModules();
+      const despues = await fresco(); // se recargó la página más tarde
+      expect(despues.pendienteDe('vender:ana')).toBeNull();
+      expect(almacen.length).toBe(0);
+    } finally {
+      vi.useRealTimers();
     }
   });
   it('sin almacén que sirva (truena al escribir o no existe), se queda en la memoria de la página', async () => {
