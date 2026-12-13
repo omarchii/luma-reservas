@@ -14,7 +14,7 @@ import { createTestDb } from './helpers/db';
 
 const NOW = new Date('2026-11-25T15:00:00Z');
 const LATER = new Date('2026-12-02T15:00:00Z');
-const SALUD = { hasInjury: true, injury: ' Rodilla derecha operada en 2024 ', pregnant: false, emergencyName: 'Laura Martínez', emergencyPhone: '998 310 2244', consent: true };
+const SALUD = { hasInjury: true, injury: ' Rodilla derecha operada en 2024 ', pregnant: false, emergencyName: 'Laura Martínez', emergencyPhone: '998 112 2244', consent: true };
 
 let db: Db;
 let id: string;
@@ -33,7 +33,7 @@ const yaPasoElAlta = () => db.update(student).set({ healthAskedAt: NOW }).where(
 describe('guardar lo de salud', () => {
   it('con el permiso marcado, guarda los datos y el permiso con su fecha y versión', async () => {
     await saveHealth(db, id, SALUD, NOW);
-    expect(await row()).toMatchObject({ hasInjury: true, injury: 'Rodilla derecha operada en 2024', pregnant: false, emergencyName: 'Laura Martínez', emergencyPhone: '+52 998 310 2244', consentVersion: HEALTH_CONSENT_VERSION, consentWithdrawnAt: null });
+    expect(await row()).toMatchObject({ hasInjury: true, injury: 'Rodilla derecha operada en 2024', pregnant: false, emergencyName: 'Laura Martínez', emergencyPhone: '+52 998 112 2244', consentVersion: HEALTH_CONSENT_VERSION, consentWithdrawnAt: null });
     expect((await row()).consentAt?.toISOString()).toBe(NOW.toISOString());
     expect(await getHealth(db, id)).toMatchObject({ hasInjury: true, injury: 'Rodilla derecha operada en 2024', consentAt: NOW });
   });
@@ -157,8 +157,8 @@ describe('en el alta (Conócete), lo de salud es obligatorio', () => {
   it('el contacto, si viene, se revisa como siempre: con el celular a medias no termina', async () => {
     await expect(saveHealth(db, id, { ...NO_NO, emergencyName: 'Laura', emergencyPhone: '998 31' }, NOW)).rejects.toMatchObject({ field: 'emergencyPhone' });
     expect(await asked()).toBeNull();
-    await saveHealth(db, id, { ...NO_NO, emergencyName: 'Laura', emergencyPhone: '998 310 2244' }, NOW);
-    expect(await row()).toMatchObject({ emergencyName: 'Laura', emergencyPhone: '+52 998 310 2244' });
+    await saveHealth(db, id, { ...NO_NO, emergencyName: 'Laura', emergencyPhone: '998 112 2244' }, NOW);
+    expect(await row()).toMatchObject({ emergencyName: 'Laura', emergencyPhone: '+52 998 112 2244' });
   });
 
   it('no hay manera de terminar el alta sin guardar lo de salud («Ahora no, se lo digo a mi coach» ya no existe)', () => {
@@ -171,18 +171,18 @@ describe('borrar mis datos de salud', () => {
     await saveHealth(db, id, SALUD, NOW);
     expect(await withdrawHealth(db, id, LATER)).toBe(true);
     const h = await row();
-    expect(h).toMatchObject({ hasInjury: null, injury: '', pregnant: null, emergencyName: 'Laura Martínez', emergencyPhone: '+52 998 310 2244', consentVersion: HEALTH_CONSENT_VERSION });
+    expect(h).toMatchObject({ hasInjury: null, injury: '', pregnant: null, emergencyName: 'Laura Martínez', emergencyPhone: '+52 998 112 2244', consentVersion: HEALTH_CONSENT_VERSION });
     // La fecha en que lo dio se queda (el check de la tabla la pide para retirarlo); se anota cuándo lo retiró.
     expect(h.consentAt?.toISOString()).toBe(NOW.toISOString());
     expect(h.consentWithdrawnAt?.toISOString()).toBe(LATER.toISOString());
-    expect(await getHealth(db, id)).toEqual({ hasInjury: null, injury: '', pregnant: null, emergencyName: 'Laura Martínez', emergencyPhone: '+52 998 310 2244', consentAt: null, withdrawnAt: LATER });
+    expect(await getHealth(db, id)).toEqual({ hasInjury: null, injury: '', pregnant: null, emergencyName: 'Laura Martínez', emergencyPhone: '+52 998 112 2244', consentAt: null, withdrawnAt: LATER });
   });
 
   it('con el permiso retirado, nadie lee lesión ni embarazo aunque quedara algo en la base, y borrar lo limpia', async () => {
     await saveHealth(db, id, SALUD, NOW);
     // Como si algo se hubiera quedado: la fila con el permiso retirado pero con sus respuestas.
     await db.update(studentHealth).set({ consentWithdrawnAt: LATER }).where(eq(studentHealth.studentId, id));
-    expect(await getHealth(db, id)).toEqual({ hasInjury: null, injury: '', pregnant: null, emergencyName: 'Laura Martínez', emergencyPhone: '+52 998 310 2244', consentAt: null, withdrawnAt: LATER });
+    expect(await getHealth(db, id)).toEqual({ hasInjury: null, injury: '', pregnant: null, emergencyName: 'Laura Martínez', emergencyPhone: '+52 998 112 2244', consentAt: null, withdrawnAt: LATER });
     // «Borrar» borra de verdad, aunque el permiso ya estuviera retirado; la fecha en que lo retiró se queda.
     expect(await withdrawHealth(db, id, new Date('2026-12-09T15:00:00Z'))).toBe(true);
     expect(await row()).toMatchObject({ hasInjury: null, injury: '', pregnant: null });

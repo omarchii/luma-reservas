@@ -1,4 +1,6 @@
+import type { PorQueNoSirve } from '@/lib/booking/decide';
 import type { Quedan } from '@/lib/equipo/reservas';
+import { diaLargo } from '@/lib/panel/alumnas/venta';
 
 /*
  * Cuántas clases le quedan, al reservar por una alumna (p1-linea.js:285 y 297). El número es el del paquete con que el servidor
@@ -11,6 +13,22 @@ export function textoQuedan(q: Quedan): string {
   // «para este día»: tiene paquete, pero ese día no le sirve (como «A Regina no le quedan clases para este día»).
   if (q.tipo === 'sin-clases') return q.otroDia ? 'Sin clases para este día' : 'Sin clases';
   return `${q.paquete} · ${q.quedan === 1 ? 'le queda 1' : `le quedan ${q.quedan}`}`;
+}
+
+/**
+ * El renglón bajo «A Lucía no le quedan clases para este día» cuando la venta no le serviría (caso 11, dibujo aprobado el
+ * 2026-12-12, `Q11` de alumnas-apartados-3): por qué no entra. El del Ilimitado con más de una clase por día no está en el
+ * dibujo: dice cuántas, con la misma forma.
+ */
+export function textoNoSirve(m: PorQueNoSirve): string {
+  switch (m.tipo) {
+    case 'ilimitado':
+      return m.porDia === 1 ? 'Su Ilimitado es de una clase por día, y este día ya tiene la suya.' : `Su Ilimitado es de ${m.porDia} clases por día, y este día ya tiene las suyas.`;
+    case 'pausa':
+      return 'Su paquete está en pausa; ella puede quitarla desde su app.';
+    case 'empieza':
+      return `Su paquete empieza el ${diaLargo(m.desde)}.`;
+  }
 }
 
 /** Junto al botón de reservar. Con el Ilimitado no se dice (no cuenta clases); sin clases tampoco (lo dice el paso que sigue). */
@@ -41,9 +59,12 @@ export const deLaBusqueda = (fecha: string | null): Buscado => ({ fecha, vez: 0 
 /** Pudo cambiar: un intento que no salió (quizá se guardó y se cortó la respuesta) o el regreso a la lista de clases. */
 export const porPedir = (b: Buscado): Buscado => ({ fecha: null, vez: b.vez + 1 });
 
-/** Lo que ya trae la búsqueda para ese día y, si hay que pedirlo, con qué clave (`useLectura`). Al cambiarla de clase no se dice: no usa otra. */
+/**
+ * Lo que ya trae la búsqueda para ese día y, si hay que pedirlo, con qué clave (`useLectura`). Al cambiarla de clase no se
+ * dice: no usa otra. También en el tropiezo sin clases: dice si la venta le serviría y, si no, por qué (caso 11 del dinero).
+ */
 export function loQueSeSabe({ quien, buscado, fecha, paso, cambiar }: { quien: { id: string; quedan?: Quedan } | null; buscado: Buscado; fecha: string; paso: string; cambiar: boolean }): { trae: Quedan | undefined; clave: string | null } {
   if (cambiar || !quien) return { trae: undefined, clave: null };
   const trae = buscado.fecha === fecha ? quien.quedan : undefined;
-  return { trae, clave: !trae && (paso === 'clase' || paso === 'lugar') ? `${quien.id}|${fecha}|${buscado.vez}` : null };
+  return { trae, clave: !trae && (paso === 'clase' || paso === 'lugar' || paso === 'sin-clases') ? `${quien.id}|${fecha}|${buscado.vez}` : null };
 }

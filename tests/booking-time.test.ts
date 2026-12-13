@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, dayLabelShort, dayMonth, daysBetween, isRealDate, laHora, laOLas, studioDate, studioInstant, studioTime, timeLabel, weekdayOf } from '@/lib/booking/time';
+import { addDays, dayLabelShort, dayMonth, daysBetween, isRealDate, laHora, laOLas, studioDate, studioInstant, studioTime, timeLabel, unAnoDespues, weekdayOf } from '@/lib/booking/time';
 
 describe('la hora del estudio', () => {
   it('un instante se lee en el día y la hora de Cancún', () => {
@@ -23,6 +23,12 @@ describe('la hora del estudio', () => {
     expect(addDays('2026-03-01', -1)).toBe('2026-02-28');
     expect(daysBetween('2026-11-26', '2026-12-02')).toBe(6);
     expect(daysBetween('2026-12-02', '2026-11-26')).toBe(-6);
+  });
+  it('el mismo día un año después; del 29 de febrero, el 28', () => {
+    expect(unAnoDespues('2026-12-12')).toBe('2027-12-12');
+    expect(unAnoDespues('2027-02-28')).toBe('2028-02-28');
+    expect(unAnoDespues('2028-02-29')).toBe('2029-02-28');
+    expect(unAnoDespues('2026-12-31')).toBe('2027-12-31');
   });
 
   it('el día de la semana empieza en lunes', () => {

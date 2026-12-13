@@ -47,10 +47,10 @@ describe('publicSiteFor', () => {
 
   it('con número entrega esa copia congelada, aunque haya ediciones después', async () => {
     const duena = await makeMember(db);
-    await telefono(duena, '+52 998 407 8310');
+    await telefono(duena, '+52 998 111 8310');
     const { numero } = await startPublication(db, duena, publisher);
-    await telefono(duena, '+52 998 407 8399');
-    expect((await publicSiteFor(db, storage, 'http://x', numero))!.estudio.contacto.telefono).toBe('+52 998 407 8310');
+    await telefono(duena, '+52 998 111 8399');
+    expect((await publicSiteFor(db, storage, 'http://x', numero))!.estudio.contacto.telefono).toBe('+52 998 111 8310');
     // Mientras no termine, la de "sin número" sigue siendo la anterior.
     expect((await publicSiteFor(db, storage, 'http://x', null))!.publicacion.numero).toBe(1);
   });

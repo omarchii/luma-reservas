@@ -66,14 +66,14 @@ const darMuestra = (studentId: string, cortesia = false, quien: Equipo = g) =>
     NOW,
   );
 const OTRA_CUENTA = muestraOtraCuenta('Ana López');
-const ANA_CEL = '+52 998 214 5530';
+const ANA_CEL = '+52 998 111 5530';
 
 describe('la clase muestra, una vez por persona (también por celular)', () => {
   it('el mismo celular en otro formato no la vuelve a dar, ni vendida ni de cortesía, y no deja nada; otro paquete sí', async () => {
     expect(OTRA_CUENTA).toBe('Ya tomó la clase muestra con otra cuenta (mismo celular): Ana López.');
     const ana = await alumnaCon('Ana', 'López', ANA_CEL);
     await darMuestra(ana);
-    const bea = await alumnaCon('Bea', 'Ruiz', '529982145530');
+    const bea = await alumnaCon('Bea', 'Ruiz', '529981115530');
     await expect(darMuestra(bea)).rejects.toThrow(OTRA_CUENTA);
     await expect(darMuestra(bea, true)).rejects.toThrow(OTRA_CUENTA);
     // Fuera del panel (el sistema; el cobro en línea del 3), el error no trae el nombre de la otra cuenta.
@@ -88,7 +88,7 @@ describe('la clase muestra, una vez por persona (también por celular)', () => {
   it('otro celular no bloquea; sin celular no bloquea ni la bloquean; el mismo celular con otro paquete tampoco', async () => {
     const ana = await alumnaCon('Ana', 'López', ANA_CEL);
     await darMuestra(ana);
-    await expect(darMuestra(await alumnaCon('Cata', 'Gil', '+52 998 214 5531'))).resolves.toMatchObject({ name: 'Clase muestra' });
+    await expect(darMuestra(await alumnaCon('Cata', 'Gil', '+52 998 111 5531'))).resolves.toMatchObject({ name: 'Clase muestra' });
     await darMuestra(await alumnaCon('Dani', 'Paz', null));
     await expect(darMuestra(await alumnaCon('Eli', 'Sol', null))).resolves.toMatchObject({ name: 'Clase muestra' });
     await expect(darMuestra(await alumnaCon('Fer', 'Luz', ''))).resolves.toMatchObject({ name: 'Clase muestra' });
@@ -107,15 +107,15 @@ describe('la clase muestra, una vez por persona (también por celular)', () => {
 
   it('la alta con la muestra y el celular de quien ya la tomó no deja nada (ni la alumna nueva)', async () => {
     await darMuestra(await alumnaCon('Ana', 'López', ANA_CEL));
-    const datos = datosSchema.parse({ name: 'Bea', lastName: 'Ruiz', phone: '+52 (998) 214-5530', email: 'bea@prueba.mx' });
+    const datos = datosSchema.parse({ name: 'Bea', lastName: 'Ruiz', phone: '+52 (998) 111-5530', email: 'bea@prueba.mx' });
     await expect(darDeAltaConPaquete(db, g, { datos, paquete: { ventaId: randomUUID(), typeKey: 'muestra', pago: { cortesia: true } } }, NOW)).rejects.toThrow(OTRA_CUENTA);
     expect(await db.select().from(student).where(eq(student.email, 'bea@prueba.mx'))).toEqual([]);
   });
 
   it('la ficha lo enseña antes de vender: la muestra apagada y con el nombre de la otra cuenta', async () => {
     const ana = await alumnaCon('Ana', 'López', ANA_CEL);
-    const bea = await alumnaCon('Bea', 'Ruiz', '529982145530');
-    const cata = await alumnaCon('Cata', 'Gil', '+52 998 214 5531');
+    const bea = await alumnaCon('Bea', 'Ruiz', '529981115530');
+    const cata = await alumnaCon('Cata', 'Gil', '+52 998 111 5531');
     const lista = async (id: string) => (await fichaAlumna(db, g, id, NOW)).paquetesParaVender;
     const deLaMuestra = async (id: string) => (await lista(id)).find((p) => p.isTrial)!;
     expect(await deLaMuestra(bea)).toMatchObject({ yaLaTomo: false, conOtraCuenta: null });
@@ -131,7 +131,7 @@ describe('la clase muestra, una vez por persona (también por celular)', () => {
   it('el error es de su propia clase: trae la otra cuenta para quien la necesite, pero su texto no nombra a nadie', async () => {
     const ana = await alumnaCon('Ana', 'López', ANA_CEL);
     await darMuestra(ana);
-    const bea = await alumnaCon('Bea', 'Ruiz', '529982145530');
+    const bea = await alumnaCon('Bea', 'Ruiz', '529981115530');
     const err = await grantPackage(db, SISTEMA, { studentId: bea, typeKey: 'muestra' }, NOW).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(MuestraOtraCuentaError);
     expect((err as MuestraOtraCuentaError).otra).toEqual({ id: ana, nombre: 'Ana López' });
@@ -145,7 +145,7 @@ describe('la clase muestra, una vez por persona (también por celular)', () => {
 
   it('la app no le ofrece «¿Primera vez?» si su celular ya la tomó con otra cuenta (sin el nombre de esa cuenta)', async () => {
     const ana = await alumnaCon('Ana', 'López', ANA_CEL);
-    const bea = await alumnaCon('Bea', 'Ruiz', '529982145530');
+    const bea = await alumnaCon('Bea', 'Ruiz', '529981115530');
     const cata = await alumnaCon('Cata', 'Gil', null);
     expect(await hasTakenClass(db, bea)).toBe(false);
     await grantPackage(db, SISTEMA, { studentId: ana, typeKey: 'muestra' }, NOW);
@@ -156,7 +156,7 @@ describe('la clase muestra, una vez por persona (también por celular)', () => {
 
 describe('al vender, el nombre de la otra cuenta solo a quien tiene «Ver las alumnas» (el usuario, 2026-12-09)', () => {
   const con = (...permissions: PermissionKey[]) => makeEquipo(db, 'recepcion', { permissions });
-  const BEA = datosSchema.parse({ name: 'Bea', lastName: 'Ruiz', phone: '+52 (998) 214-5530', email: 'bea@prueba.mx' });
+  const BEA = datosSchema.parse({ name: 'Bea', lastName: 'Ruiz', phone: '+52 (998) 111-5530', email: 'bea@prueba.mx' });
   const muestra = (cortesia = false): ventas.PaqueteAVender => ({
     ventaId: randomUUID(), typeKey: 'muestra', pago: cortesia ? { cortesia: true } : { cortesia: false, precioVisto: 15000, pagos: [{ method: 'efectivo', amountCents: 15000 }] },
   });
@@ -173,7 +173,7 @@ describe('al vender, el nombre de la otra cuenta solo a quien tiene «Ver las al
   });
 
   it('vender y dar de cortesía: sin él, que ya se usó con ese celular; con él, el nombre', async () => {
-    const bea = await alumnaCon('Bea', 'Ruiz', '529982145530');
+    const bea = await alumnaCon('Bea', 'Ruiz', '529981115530');
     await sinNombre(darMuestra(bea, false, await con('paquetes.vender')));
     await sinNombre(darMuestra(bea, true, await con('paquetes.cortesia')));
     await expect(darMuestra(bea, false, await con('paquetes.vender', 'alumnas.ver'))).rejects.toThrow(OTRA_CUENTA);
@@ -191,7 +191,7 @@ describe('al vender, el nombre de la otra cuenta solo a quien tiene «Ver las al
 
   it('«Llegó sin reserva» con la muestra, nueva o ya alumna: igual, y no deja ni la reserva', async () => {
     const classId = await makeClass(db, studio, '2026-12-08', '18:00');
-    const cata = await alumnaCon('Cata', 'Gil', '529982145530');
+    const cata = await alumnaCon('Cata', 'Gil', '529981115530');
     const recibe = (quien: Equipo, alumna: llegada.Recibir['alumna']) => recibirAlumna(db, quien, { classId, alumna, paquete: muestra(), llegada: true }, NOW);
     await sinNombre(recibe(await con('clases.ver_todas', 'reservas.alumnas', 'alumnas.alta', 'paquetes.vender'), { nueva: BEA }));
     await sinNombre(recibe(await con('clases.ver_todas', 'reservas.alumnas', 'paquetes.vender'), { studentId: cata }));

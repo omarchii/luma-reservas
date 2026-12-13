@@ -1,7 +1,7 @@
 import { DrizzleQueryError } from 'drizzle-orm';
 import { CambioMientrasError } from '@/lib/ajustes/marca';
 import { errorSummary } from '@/lib/alumna/safe-log';
-import { CONCURRENT_CHANGE, ConflictError, UserFacingError, isConcurrencyFailure, type ErrorCode } from '@/lib/errors';
+import { CONCURRENT_CHANGE, ConLoGuardadoError, ConflictError, UserFacingError, isConcurrencyFailure, type ErrorCode } from '@/lib/errors';
 import { GENERIC_ERROR } from '@/lib/messages';
 import { requireMember, requirePanelSession, type Member } from '@/lib/session';
 import { assertWritable } from '@/lib/view-as';
@@ -42,6 +42,8 @@ export function toActionError(err: unknown): Extract<ActionResult, { ok: false }
       ...(conflict && err.keys ? { conflictKeys: err.keys } : {}),
       // Solo el choque de marca trae lo nuevo: lo lee quien ya tiene el permiso de la pieza (el servicio lo revisó antes).
       ...(err instanceof CambioMientrasError ? { actual: err.actual } : {}),
+      // La venta que ya había quedado, con su forma de pago (caso 15 del dinero): solo para la misma alumna (`ventaHecha`).
+      ...(err instanceof ConLoGuardadoError ? { actual: err.actual } : {}),
     };
   }
   // Interbloqueo o choque de transacciones: no es culpa de nadie, basta con volver a intentar.

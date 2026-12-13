@@ -13,7 +13,7 @@ import { UserFacingError } from '@/lib/errors';
  * drizzle, el esquema y `errors.ts` (que no importa nada).
  */
 
-/** Los dígitos de un celular, en SQL (como `buscarAlumnas`): «+52 998 214 5530» y «529982145530» dan lo mismo. */
+/** Los dígitos de un celular, en SQL (como `buscarAlumnas`): «+52 998 111 5530» y «529981115530» dan lo mismo. */
 const digitos = (c: AnyPgColumn) => sql`regexp_replace(coalesce(${c}, ''), '[^0-9]', '', 'g')`;
 
 /**

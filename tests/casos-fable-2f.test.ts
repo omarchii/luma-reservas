@@ -308,7 +308,7 @@ describe('borrar mis datos de salud', () => {
   const LESION_1 = 'Hernia lumbar L5 MARCA-UNO';
   const LESION_2 = 'Esguince de tobillo MARCA-DOS';
   const CONTACTO = 'Laura CONTACTO-MARCA';
-  const salud = (injury: string) => ({ hasInjury: true, injury, pregnant: true, emergencyName: CONTACTO, emergencyPhone: '998 310 2244', consent: true });
+  const salud = (injury: string) => ({ hasInjury: true, injury, pregnant: true, emergencyName: CONTACTO, emergencyPhone: '998 112 2244', consent: true });
 
   /** Todo lo que hay en la base, tabla por tabla, como texto. */
   async function todaLaBase(): Promise<Map<string, string>> {

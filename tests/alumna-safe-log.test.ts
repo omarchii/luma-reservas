@@ -27,8 +27,8 @@ describe('lo que va al registro de un error de la alumna', () => {
     expect(errorSummary({ error_description: `línea\ncon salto y "comillas"` })).toBe('object');
     expect(errorSummary({ error_description: 'x'.repeat(201) })).toBe('object');
     // La descripción va solo junto a un error de OAuth válido (RFC 6749, 5.2): sola podría ser cualquier texto.
-    expect(errorSummary({ error_description: 'Sofia Martinez 998 214 5530' })).toBe('object');
-    expect(errorSummary({ error: 'sofia.m', error_description: 'Sofia Martinez 998 214 5530' })).toBe('object');
+    expect(errorSummary({ error_description: 'Sofia Martinez 998 111 5530' })).toBe('object');
+    expect(errorSummary({ error: 'sofia.m', error_description: 'Sofia Martinez 998 111 5530' })).toBe('object');
     const odd = new APIError('BAD_REQUEST', { code: 'sofia@prueba.mx', message: 'x' });
     expect(errorSummary(odd)).toBe('APIError BAD_REQUEST');
   });
@@ -37,7 +37,7 @@ describe('lo que va al registro de un error de la alumna', () => {
     // Con mayúsculas o números podría ser un nombre («Sofia») o un celular, y con él pasaría también la descripción.
     expect(errorSummary({ error: 'Sofia', error_description: 'Malformed auth code.' })).toBe('object');
     expect(errorSummary({ error: 'INVALID_GRANT' })).toBe('object');
-    expect(errorSummary({ error: '9982145530' })).toBe('object');
+    expect(errorSummary({ error: '9981115530' })).toBe('object');
     expect(errorSummary({ body: { error: 'access_denied' } })).toBe('object access_denied');
   });
 });

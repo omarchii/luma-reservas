@@ -38,7 +38,7 @@ async function expectRedirect(p: Promise<unknown>, path: string) {
 const DAY = 86_400_000;
 
 const BASE = 'http://reservas.localhost:3000';
-const DATOS = { name: 'Sofía', lastName: 'Martínez', phone: '998 214 5530', birthDate: '1995-03-14', aceptaTerminos: true };
+const DATOS = { name: 'Sofía', lastName: 'Martínez', phone: '998 111 5530', birthDate: '1995-03-14', aceptaTerminos: true };
 const g = globalThis as unknown as { __lumaDb?: Db; __lumaAlumnaAuth?: AlumnaAuth };
 
 let db: Db;
@@ -288,7 +288,7 @@ describe('las acciones de la alumna', () => {
   it('si la base falla al guardar sus datos, al registro no llega nada de lo que escribió', async () => {
     await enter();
     // Una regla que rechaza su celular: la base responde con un error que trae la consulta y sus valores.
-    await db.execute(sql`alter table student add constraint prueba_falla check (phone is distinct from '+52 998 214 5530')`);
+    await db.execute(sql`alter table student add constraint prueba_falla check (phone is distinct from '+52 998 111 5530')`);
     const out = consoleSpies();
     const res = await saveProfileAction(DATOS);
     const logged = out.text();
@@ -296,7 +296,7 @@ describe('las acciones de la alumna', () => {
     expect(res).toEqual({ ok: false, message: GENERIC_ERROR });
     expect(logged).toContain('datos personales');
     expect(logged).toContain('23514');
-    for (const v of ['Sofía', 'Martínez', '998 214 5530', '1995-03-14', 'sofia@prueba.mx']) expect(logged).not.toContain(v);
+    for (const v of ['Sofía', 'Martínez', '998 111 5530', '1995-03-14', 'sofia@prueba.mx']) expect(logged).not.toContain(v);
   });
 
   it('con datos de salud, solo el tipo de error', async () => {
@@ -319,7 +319,7 @@ describe('después de entrar', () => {
   it('con Google también le toca la casilla: llega con nombre, pero sin haber aceptado los Términos', async () => {
     const id = await enter('sofia@prueba.mx', { name: 'Sofía Martínez López' });
     // Aunque su cuenta ya trajera todo lo demás, sin aceptar sigue en Tus datos.
-    await db.update(student).set({ lastName: 'Martínez', phone: '+52 998 214 5530', birthDate: '1995-03-14', healthAskedAt: new Date() }).where(eq(student.id, id));
+    await db.update(student).set({ lastName: 'Martínez', phone: '+52 998 111 5530', birthDate: '1995-03-14', healthAskedAt: new Date() }).where(eq(student.id, id));
     expect(await entryStateAction()).toMatchObject({ step: { key: 'datos' }, terminosAceptados: false });
     // Si ya aceptó y le falta un dato, se lo pide sin la casilla.
     await db.update(student).set({ termsAcceptedAt: new Date(), phone: null }).where(eq(student.id, id));

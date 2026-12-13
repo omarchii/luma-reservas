@@ -1,12 +1,13 @@
 import { and, asc, eq, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
 import type { Db, DbOrTx, Tx } from '@/db';
-import { booking, classSession, packageAdjustment, student, studentPackage } from '@/db/schema';
+import { booking, classSession, packageAdjustment, packageType, student, studentPackage } from '@/db/schema';
 import { book } from '@/lib/booking/book';
 import { CancelChangedError, cancelBooking, cancelBookingTx } from '@/lib/booking/cancel';
 import { moveBooking } from '@/lib/booking/move';
 import { logAudit } from '@/lib/audit';
 import { inBookingTx, loadPackagesMany, usedThatDayMany, type ClassRow } from '@/lib/booking/core';
-import { paquetesVigentes, pickPackage } from '@/lib/booking/decide';
+import { enFila, paquetesVigentes, pickPackage, porQueNoSirve, ventaLeSirve, type PorQueNoSirve } from '@/lib/booking/decide';
+import { fechasEnFila } from '@/lib/booking/fila';
 import { settleDueOffers } from '@/lib/booking/offers';
 import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
 import { dayLabelShort, studioDate, studioTime, timeLabel } from '@/lib/booking/time';
@@ -49,15 +50,25 @@ export const planoJs = (v: string) => [...v.toLowerCase()].map((ch) => (CON.incl
 
 /**
  * Los dígitos con que se busca por teléfono, o '' si el texto no parece teléfono. El teléfono se guarda con espacios y
- * lada («+52 998 214 5530»): se comparan solo sus dígitos. Con una letra o una «@» es un nombre o un correo
+ * lada («+52 998 111 5530»): se comparan solo sus dígitos. Con una letra o una «@» es un nombre o un correo
  * («ana2024@…»), y sus dígitos no deben traer a quien los tenga en el teléfono.
  */
 export const digitosDeTelefono = (q: string) => (/[\p{L}@]/u.test(q) ? '' : q.replace(/\D/g, ''));
 
 const LIMITE = 20;
 
-/** Lo que le queda para una clase de cierto día. `otroDia`: ese día no, pero tiene un paquete que le sirve otro (en pausa, vence antes, el Ilimitado ya usado). */
-export type Quedan = { tipo: 'clases'; paquete: string; quedan: number } | { tipo: 'ilimitado' } | { tipo: 'sin-clases'; otroDia: boolean };
+/**
+ * Lo que le queda para una clase de cierto día. `otroDia`: ese día no, pero tiene un paquete que le sirve otro (en pausa,
+ * vence antes, el Ilimitado ya usado). `ventaNoSirve`: hay paquetes a la venta y ninguno le serviría para ese día
+ * (`ventaLeSirve`; caso 2 de la revisión del dinero, 2026-12-12): «Venderle un paquete» no se ofrece. La muestra no cuenta
+ * (es una vez por persona). En su lugar, `PasoSinClases` dice por qué no entra con `motivo` (`porQueNoSirve`; caso 11, dibujo
+ * aprobado el 2026-12-12): solo con `ventaNoSirve`, y null si no es ninguno de los tres del dibujo. El servidor también la
+ * rechaza antes de vender (`recibirAlumna`) con el mismo «No le quedan clases para este día.».
+ */
+export type Quedan =
+  | { tipo: 'clases'; paquete: string; quedan: number }
+  | { tipo: 'ilimitado' }
+  | { tipo: 'sin-clases'; otroDia: boolean; ventaNoSirve: boolean; motivo: PorQueNoSirve | null };
 /** El correo y el teléfono, en null para quien no tiene «Ver las alumnas» (Alumnas, 2026-12-09). */
 export type AlumnaHallada = Pick<typeof student.$inferSelect, 'id' | 'name' | 'lastName'> & { email: string | null; phone: string | null; quedan?: Quedan };
 
@@ -124,13 +135,29 @@ async function loQueLesQueda(db: DbOrTx, ids: string[], fecha: string, now: Date
   const paquetes = await loadPackagesMany(db, ids);
   const usadas = await usedThatDayMany(db, ids, fecha, rules);
   const hoy = studioDate(now);
+  const elegido = new Map(ids.map((id) => [id, pickPackage(paquetes.get(id)!, fecha, usadas, rules)]));
+  // Los paquetes que se venden, sin la muestra: con ellos se mira si una venta le serviría ese día (solo a quien no tiene).
+  const aLaVenta = [...elegido.values()].some((p) => !p)
+    ? await db
+        .select({ classes: packageType.classes, validityDays: packageType.validityDays, isTrial: packageType.isTrial })
+        .from(packageType)
+        .where(and(eq(packageType.visible, true), eq(packageType.isTrial, false)))
+    : [];
   return new Map(
-    ids.map((id): [string, Quedan] => {
-      const suyos = paquetes.get(id)!;
-      const p = pickPackage(suyos, fecha, usadas, rules);
-      if (!p) return [id, { tipo: 'sin-clases', otroDia: paquetesVigentes(suyos, hoy).some((x) => x.classes === null || x.balance > 0) }];
-      return [id, p.classes === null ? { tipo: 'ilimitado' } : { tipo: 'clases', paquete: p.name ?? '', quedan: p.balance }];
-    }),
+    await Promise.all(
+      ids.map(async (id): Promise<[string, Quedan]> => {
+        const suyos = paquetes.get(id)!;
+        const p = elegido.get(id);
+        if (!p) {
+          const otroDia = paquetesVigentes(suyos, hoy).some((x) => x.classes === null || x.balance > 0);
+          // Sin paquetes a la venta no se descarta nada: «No hay paquetes a la venta» lo dice la hoja que vende.
+          const reservadasEnFila = aLaVenta.length > 0 && suyos.some((x) => enFila(x, hoy)) ? await fechasEnFila(db, id, suyos, hoy) : {};
+          const ventaNoSirve = aLaVenta.length > 0 && !aLaVenta.some((t) => ventaLeSirve(suyos, t, fecha, hoy, usadas, rules, reservadasEnFila));
+          return [id, { tipo: 'sin-clases', otroDia, ventaNoSirve, motivo: ventaNoSirve ? porQueNoSirve(suyos, fecha, hoy, rules) : null }];
+        }
+        return [id, p.classes === null ? { tipo: 'ilimitado' } : { tipo: 'clases', paquete: p.name ?? '', quedan: p.balance }];
+      }),
+    ),
   );
 }
 

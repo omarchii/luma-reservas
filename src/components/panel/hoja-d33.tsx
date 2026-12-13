@@ -37,6 +37,11 @@ export type HojaD33Props = {
    * pintando lo que recibe, así que quien la usa conserva su contenido (también este error) y lo cambia al volver a abrir.
    */
   error?: string | null;
+  /**
+   * El error, si parte en dos renglones, se reparte parejo (`.err{text-wrap:balance}`, dibujo de los casos de dinero 11 a 16,
+   * 2026-12-12). Solo los errores de esos casos lo piden (el tope de un año y el paquete que cambió, en Ajustar).
+   */
+  errorParejo?: boolean;
   /** Un campo que va junto a los botones, debajo del apoyo o del error (el mensaje a las alumnas): no se queda fijo con ellos. */
   sobreBotones?: ReactNode;
   /** `BotonesHoja`, o `null` si lo de adentro pone los suyos. Si la hoja no cabe entera, se quedan fijos abajo. */
@@ -64,7 +69,8 @@ export type HojaD33Props = {
   className?: string;
 };
 
-type Encabezado = { icono: ReactNode; titulo: string; bajoTitulo?: ReactNode; bajoTituloSoloPc?: boolean; alta?: boolean; centrado?: boolean };
+/** `sinSalida`: el paso que lo pone decide la ✕ (D-67); sin decirlo, la de la hoja. */
+type Encabezado = { icono: ReactNode; titulo: string; bajoTitulo?: ReactNode; bajoTituloSoloPc?: boolean; alta?: boolean; centrado?: boolean; sinSalida?: boolean };
 const PonerEncabezado = createContext<((e: Encabezado | null) => void) | null>(null);
 const HojaAbierta = createContext(true);
 
@@ -86,7 +92,7 @@ export function HojaD33({ open, onOpenChange, icono, titulo, bajoTitulo, bajoTit
       title={e.titulo}
       initialFocus={initialFocus}
       finalFocus={finalFocus}
-      sinSalida={sinSalida}
+      sinSalida={otro?.sinSalida ?? sinSalida}
       description={
         verBajo ? (
           // Centrado lo pone la Sheet con ícono; 15/1.4 en letra secundaria (b1-sub, p1-linea.css:15).
@@ -108,9 +114,11 @@ export function HojaD33({ open, onOpenChange, icono, titulo, bajoTitulo, bajoTit
  * Lo que vive dentro de una `HojaD33` y es otro paso (cancelar su reserva, vender y reservar) cambia el ícono, el
  * título y el alto de la hoja sin cerrarla. Se actualiza cuando cambia el título o el renglón (el ícono, con ellos).
  * **Un solo `CambiaEncabezado` montado a la vez** (es un solo lugar: dos se pisan y, al desmontarse uno, vuelve el de
- * la hoja): quien usa `PasosReservar` (que pone el suyo) no pone otro.
+ * la hoja): quien usa `PasosReservar` (que pone el suyo) no pone otro. `sinSalida`: el paso decide la ✕ (D-67); sin decirlo,
+ * la de la hoja. `sinSalida={false}`: el paso trae su «Regresar» o su «No…» y va sin la ✕ aunque la hoja la lleve («Vender
+ * y reservar», dibujo de lo apartado de Alumnas, parte 2, aprobado el 2026-12-12).
  */
-export function CambiaEncabezado({ icono, titulo, bajoTitulo, bajoTituloSoloPc, alta, centrado }: { icono: ReactNode; titulo: string; bajoTitulo?: string; bajoTituloSoloPc?: boolean; alta?: boolean; centrado?: boolean }) {
+export function CambiaEncabezado({ icono, titulo, bajoTitulo, bajoTituloSoloPc, alta, centrado, sinSalida }: { icono: ReactNode; titulo: string; bajoTitulo?: string; bajoTituloSoloPc?: boolean; alta?: boolean; centrado?: boolean; sinSalida?: boolean }) {
   const poner = use(PonerEncabezado);
   const iconoActual = useRef(icono);
   useLayoutEffect(() => {
@@ -118,9 +126,9 @@ export function CambiaEncabezado({ icono, titulo, bajoTitulo, bajoTituloSoloPc, 
   });
   useLayoutEffect(() => {
     if (!poner) return;
-    poner({ icono: iconoActual.current, titulo, bajoTitulo, bajoTituloSoloPc, alta, centrado });
+    poner({ icono: iconoActual.current, titulo, bajoTitulo, bajoTituloSoloPc, alta, centrado, sinSalida });
     return () => poner(null);
-  }, [poner, titulo, bajoTitulo, bajoTituloSoloPc, alta, centrado]);
+  }, [poner, titulo, bajoTitulo, bajoTituloSoloPc, alta, centrado, sinSalida]);
   return null;
 }
 
@@ -179,11 +187,12 @@ export function CuerpoHojaD33({
   apoyo,
   secundarias,
   error,
+  errorParejo = false,
   idError,
   sobreBotones,
   botones,
   className,
-}: Pick<HojaD33Props, 'boleto' | 'children' | 'apoyo' | 'secundarias' | 'error' | 'idError' | 'sobreBotones' | 'botones' | 'className'>) {
+}: Pick<HojaD33Props, 'boleto' | 'children' | 'apoyo' | 'secundarias' | 'error' | 'errorParejo' | 'idError' | 'sobreBotones' | 'botones' | 'className'>) {
   const { cuerpo, zonaBotones, alto } = useBotonesFijos();
   // Con los botones fijos, el error puede quedar más abajo de lo que se ve: se sube hasta verse. Si ya se ve, nada se mueve.
   useEffect(() => {
@@ -197,7 +206,7 @@ export function CuerpoHojaD33({
         // `key`: con cada error nuevo se vuelve a mecer (b5x-mece, p5-v2.css:231 y 252).
         // El triángulo va en la línea, pegado a la primera palabra: si el texto parte en dos renglones, se queda con el primero
         // y todo va al centro (`err8`), en vez de quedarse solo en la orilla izquierda.
-        <p key={error} id={idError} role="alert" className="mece self-center text-center text-[0.875rem] leading-[1.35] font-medium text-em">
+        <p key={error} id={idError} role="alert" className={cn('mece self-center text-center text-[0.875rem] leading-[1.35] font-medium text-em', errorParejo && 'text-balance')}>
           {/* El triángulo de 20 y 8 de espacio (`c-err`, libre-c.css:118-119; bloque 8, J: aprobado con triángulo). */}
           <TriangleAlert className="mr-2 inline-block size-5 align-[-0.3125rem]" strokeWidth={1.8} aria-hidden />
           {error}
@@ -229,13 +238,15 @@ export function CuerpoHojaD33({
  * Un renglón chico al centro: ícono de 18 en tierra, 8 de espacio y la frase (b1-pie, linea.css:1071-1072 del bloque 10;
  * el ícono `i ch`, linea.css:168). Si la frase parte en dos renglones, el texto va a la izquierda, pegado a su ícono, y el
  * ícono queda a la mitad de los dos renglones (`.b1-pie span{text-align:left}`, linea.css:1964; `align-items:center`,
- * linea.css:1071). Dentro de una hoja, los renglones se emparejan para no dejar una palabra sola (hojas.css:73).
+ * linea.css:1071). Dentro de una hoja, los renglones se emparejan para no dejar una palabra sola (hojas.css:73). `parejo`:
+ * también fuera de una hoja (`.pie span{text-wrap:balance}`, dibujo de los casos de dinero 11 a 16, 2026-12-12); solo los
+ * renglones de esos casos lo piden.
  */
-export function Pie({ icono, children }: { icono: ReactNode; children: ReactNode }) {
+export function Pie({ icono, children, parejo = false }: { icono: ReactNode; children: ReactNode; parejo?: boolean }) {
   return (
     <p className="flex items-center justify-center gap-2 text-center text-[0.875rem] leading-[1.35] text-muted-ink [&>svg]:size-[1.125rem] [&>svg]:shrink-0 [&>svg]:stroke-[1.8] [&>svg]:text-em">
       {icono}
-      <span className="text-left in-[[data-desplaza]]:text-balance">{children}</span>
+      <span className={cn('text-left in-[[data-desplaza]]:text-balance', parejo && 'text-balance')}>{children}</span>
     </p>
   );
 }
@@ -290,13 +301,16 @@ export function BotonesHoja({ principal, secundario, enFila = false }: { princip
   );
 }
 
-/** Un tropiezo dentro de la hoja (c-tro, libre-c.css:44-48, con el relleno de p1-linea.css:19). */
-export function Tropiezo({ icono, titulo, texto }: { icono: ReactNode; titulo: string; texto?: string }) {
+/**
+ * Un tropiezo dentro de la hoja (c-tro, libre-c.css:44-48, con el relleno de p1-linea.css:19). `parejo`: el renglón se reparte
+ * parejo, título y renglón (m-tro h3 y p, alumnas-apartados-3/linea.css:411-412; solo el caso 11 del dinero).
+ */
+export function Tropiezo({ icono, titulo, texto, parejo = false }: { icono: ReactNode; titulo: string; texto?: string; parejo?: boolean }) {
   return (
     <div className="flex flex-col items-center gap-2 py-1 text-center [&>svg]:size-[2.125rem] [&>svg]:stroke-[1.5] [&>svg]:text-em">
       {icono}
-      <h3 className="font-heading text-[1.3125rem] leading-[1.2] font-normal">{titulo}</h3>
-      {texto ? <p className="max-w-[20rem] text-[0.9375rem] text-muted-ink">{texto}</p> : null}
+      <h3 className={cn('font-heading text-[1.3125rem] leading-[1.2] font-normal', parejo && 'text-balance')}>{titulo}</h3>
+      {texto ? <p className={cn('max-w-[20rem] text-[0.9375rem] text-muted-ink', parejo && 'text-balance')}>{texto}</p> : null}
     </div>
   );
 }

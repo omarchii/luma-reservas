@@ -8,7 +8,7 @@ test.describe('Mis datos, con Sofía', () => {
     test.skip(esComputadora(page), 'El celular chico');
     await page.setViewportSize({ width: 360, height: 740 });
     await visit(page, '/cuenta/datos');
-    const numero = page.getByRole('region', { name: 'Tus datos' }).getByText('+52 998 214 5530', { exact: true });
+    const numero = page.getByRole('region', { name: 'Tus datos' }).getByText('+52 998 111 5530', { exact: true });
     // Un renglón: el alto de la letra (sus cajas de texto), no más de una línea; y nada sale de la pantalla.
     expect(await numero.evaluate((el) => { const r = document.createRange(); r.selectNodeContents(el); return new Set([...r.getClientRects()].map((c) => Math.round(c.top))).size; })).toBe(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
@@ -97,7 +97,7 @@ test.describe('Mis datos, con Sofía', () => {
     await page.getByRole('button', { name: 'Cambiar celular' }).click();
     const hoja = page.getByRole('dialog', { name: 'Tu celular' });
     const numero = hoja.getByLabel('Celular', { exact: true });
-    await numero.fill('998 310 2244');
+    await numero.fill('998 112 2244');
     const lada = hoja.getByRole('button', { name: /^País: México, \+52/ });
     const buscador = page.getByRole('combobox', { name: 'Busca tu país' });
     // Con el foco en la bandera, como queda al abrirla.
@@ -107,7 +107,7 @@ test.describe('Mis datos, con Sofía', () => {
     await page.keyboard.press('Escape');
     await expect(buscador).toHaveCount(0);
     await expect(hoja).toBeVisible();
-    await expect(numero).toHaveValue('998 310 2244');
+    await expect(numero).toHaveValue('998 112 2244');
     await expect(lada).toBeFocused();
     // Con el foco dentro de la lista (el buscador): se cierra y el foco regresa a la bandera.
     await lada.click();
@@ -115,7 +115,7 @@ test.describe('Mis datos, con Sofía', () => {
     await page.keyboard.press('Escape');
     await expect(buscador).toHaveCount(0);
     await expect(hoja).toBeVisible();
-    await expect(numero).toHaveValue('998 310 2244');
+    await expect(numero).toHaveValue('998 112 2244');
     await expect(lada).toBeFocused();
     // Ya sin la lista, Esc cierra la hoja, como siempre.
     await page.keyboard.press('Escape');
@@ -152,7 +152,7 @@ test.describe('Mis datos, con Sofía', () => {
     // Sus datos, en su tarjeta (el menú de un lado también lleva su nombre).
     const tusDatos = page.getByRole('region', { name: 'Tus datos' });
     await expect(tusDatos.getByText('Sofía Martínez', { exact: true })).toBeVisible();
-    await expect(tusDatos.getByText('+52 998 214 5530', { exact: true })).toBeVisible();
+    await expect(tusDatos.getByText('+52 998 111 5530', { exact: true })).toBeVisible();
     await expect(tusDatos.getByText('14 de marzo')).toBeVisible();
     await expect(tusDatos.getByText('sofia@prueba.mx')).toBeVisible();
     await expect(page.getByText(/Nos diste tu permiso el|Aún no nos cuentas cómo llegas/)).toBeVisible();
@@ -216,10 +216,10 @@ test('Mis datos con una alumna propia: sus datos, su correo y cerrar en todos mi
     const hoja = page.getByRole('dialog', { name: 'Tu celular' });
     await expect(hoja.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
     // Le faltan números: el texto del dibujo de la 4c (`f-cel-*`, «Le faltan números»), bajo el campo.
-    await hoja.getByLabel('Celular', { exact: true }).fill('99831');
+    await hoja.getByLabel('Celular', { exact: true }).fill('99811');
     await hoja.getByRole('button', { name: 'Guardar' }).click();
     await expect(hoja.getByLabel('Celular', { exact: true })).toHaveAccessibleDescription('A tu celular le faltan números: son 10.');
-    await hoja.getByLabel('Celular', { exact: true }).fill('9983102244');
+    await hoja.getByLabel('Celular', { exact: true }).fill('9981122244');
     await context.setOffline(true);
     await hoja.getByRole('button', { name: 'Guardar' }).click();
     const error = hoja.locator('#dato-falla');
@@ -234,7 +234,7 @@ test('Mis datos con una alumna propia: sus datos, su correo y cerrar en todos mi
     await context.setOffline(false);
     await hoja.getByRole('button', { name: 'Guardar' }).click();
     await expect(page.getByText('Listo: cambiamos tu celular.')).toBeVisible();
-    await expect(tusDatos.getByText('+52 998 310 2244', { exact: true })).toBeVisible();
+    await expect(tusDatos.getByText('+52 998 112 2244', { exact: true })).toBeVisible();
   });
 
   await test.step('el cumpleaños, en sus tres campos', async () => {

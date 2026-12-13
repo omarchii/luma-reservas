@@ -44,7 +44,7 @@ test('la primera vez', async ({ page }) => {
   await expect(hoja.getByRole('heading', { name: '¿Cómo te llamas?' })).toBeVisible();
   await hoja.getByLabel('Nombre', { exact: true }).fill('Sofía');
   await hoja.getByLabel('Apellido').fill('Martínez');
-  await hoja.getByLabel('Celular', { exact: true }).fill('9982145530');
+  await hoja.getByLabel('Celular', { exact: true }).fill('9981115530');
   await hoja.getByLabel('Día').fill('14');
   await hoja.getByLabel('Mes').selectOption('03');
   await hoja.getByLabel('Año').fill('1994');

@@ -1,8 +1,8 @@
 'use client';
 
-import { Bell, CalendarPlus, ChevronLeft, ChevronRight, Ticket, Users } from 'lucide-react';
+import { Bell, CalendarCheck, CalendarPlus, ChevronLeft, ChevronRight, Ticket, Users } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { startTransition, useCallback, useEffect, useRef, useState, useTransition, type ComponentProps } from 'react';
+import { startTransition, useCallback, useEffect, useRef, useState, useTransition, type ComponentProps, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { cambiarPorAlumnaAction, claseAction, diaAction, quedanAction, reservarPorAlumnaAction } from '@/app/panel/clases/actions';
 import { Pista } from '@/components/kit/pista';
@@ -18,14 +18,16 @@ import { useLectura } from '@/components/panel/use-lectura';
 import { Button } from '@/components/ui/button';
 import { dayLabelShort, laHora, studioDate } from '@/lib/booking/time';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
+import type { Quedan } from '@/lib/equipo/reservas';
 import { ENTRADAS_ALUMNAS, type EntradasDeAlumnas } from '@/lib/panel/entradas-alumnas';
 import { lugaresDeClase } from '@/lib/panel/lugares';
-import { deLaBusqueda, loQueSeSabe, porPedir, textoQuedan, textoUsa } from '@/lib/panel/quedan';
+import { deLaBusqueda, loQueSeSabe, porPedir, textoNoSirve, textoQuedan, textoUsa } from '@/lib/panel/quedan';
 import { dejarDeReleer, releerAlIrse } from '@/lib/panel/releer-con-red';
 import {
   YA_CANCELADA,
   clasesParaReservar,
   dejaViejo,
+  diaConMes,
   diaDeLaClase,
   esSuClase,
   laQueSiQuedo,
@@ -40,6 +42,7 @@ import {
   textoNoQuedo,
   textoQuedoEnOtra,
   textoSinRed,
+  textoYaReservadas,
   tituloDelPaso,
   trasFallo,
   type Intento,
@@ -119,12 +122,25 @@ type Comun = {
   /**
    * Cambiarla de clase o de lugar (con `alumna`): usa `cambiarPorAlumnaAction` y los textos del bloque 2 (cambio aceptado
    * 25). Con `alCambiar`, al salir bien no avisa: le pasa la reserva nueva a quien la cambió. «No, dejarla donde está»
-   * llama `alDejarla`; sin él, cierra.
+   * llama `alDejarla`; sin él, cierra. `icono`: el del primer paso (las dos flechas de «cambia», p2-linea.js:352); los que
+   * siguen van sin ícono. `suClase`: bajo su nombre, dónde está ahora («Hoy a las 9:00 AM · lugar 1», p2-linea.js:340).
    */
-  cambiar?: { bookingId: string; studentId: string; alCambiar?: (r: CambioHecho) => void; alDejarla?: () => void };
+  cambiar?: { bookingId: string; studentId: string; alCambiar?: (r: CambioHecho) => void; alDejarla?: () => void; icono?: ReactNode; suClase?: string };
+  /**
+   * «Reservarle» desde la ficha (dibujo de lo apartado de Alumnas, J, aprobado el 2026-12-12): en su renglón del primer paso,
+   * lo que ya tiene reservado (`reservadas`, sus próximas clases); el paso del lugar se llama «¿En qué lugar?», sin ícono
+   * y sin su renglón, como en Cambiarla. En Clases no llega y nada cambia.
+   */
+  deLaFicha?: { reservadas: { localDate: string; time: string }[] };
   /** Con él se decide si salen «Venderle un paquete» y «Es una alumna nueva»; la reserva la vuelve a revisar el servidor. */
   permisos: ReadonlySet<PermissionKey>;
   alTerminar?: () => void;
+  /**
+   * «Ver las clases de este día» de «Vender y reservar» con la clase llena (dibujo de lo apartado de Alumnas, parte 2,
+   * `vyr-llena`; decidido por el usuario el 2026-12-12): la hoja se cierra y quien la abrió deja ese día a la vista en Clases
+   * (Clases cierra la clase; desde la ficha se va a Clases). Sin él, solo se cierra.
+   */
+  verElDia?: (dia: string) => void;
 };
 
 /** Al salir bien. «Cambiarla» (Alumnas) avisa ella con su «Deshacer», que necesita la reserva nueva; si no, el «Listo» de aquí. */
@@ -136,9 +152,11 @@ export function avisarHecho(r: { bookingId: string; reformerNumber: number }, p:
 /**
  * Ningún paso de reservar lleva el círculo del ícono arriba: el título va justo bajo la manija (bloque 10: `b1hoja` recibe
  * '' en todos, p1-linea.js:300; decidido por el usuario el 2026-12-11). En el panel solo el círculo de la `Sheet` lleva
- * `data-icono`; el ícono se le sigue pasando para que centre el título y aparte los 36 de la ✕.
+ * `data-icono`; el ícono se le sigue pasando para que centre el título y aparte los 36 de la ✕. Solo en los pasos de reservar
+ * (`data-pasos-reservar`): lo que pone Alumnas dentro de esta hoja (vender y reservar, alumna nueva) lleva el suyo, como su
+ * dibujo. Al cambiarla y desde la ficha no se usa: esos pasos llevan el ícono que les toca (`CambiaEncabezado`, abajo).
  */
-const SIN_ICONO = '[&_[data-icono]]:hidden';
+const SIN_ICONO = 'has-[[data-pasos-reservar]]:[&_[data-icono]]:hidden';
 
 /** La hoja de reservar por una alumna (bloque 1, p7 y p8). En celular sube; en computadora, cuadro sobre el día. */
 export function HojaReservar({ open, onOpenChange, finalFocus, ...p }: Comun & Pick<ComponentProps<typeof HojaD33>, 'open' | 'onOpenChange' | 'finalFocus'>) {
@@ -151,7 +169,7 @@ export function HojaReservar({ open, onOpenChange, finalFocus, ...p }: Comun & P
   }
   return (
     // En el paso de buscar, sin el ícono de arriba (bloque 10, grupo E); los demás pasos se quedan con el suyo.
-    <HojaD33 open={open} onOpenChange={onOpenChange} finalFocus={finalFocus} icono={<CalendarPlus />} titulo={p.cambiar ? 'Cambiarla de clase' : 'Reservar por una alumna'} sinSalida botones={null} className={SIN_ICONO}>
+    <HojaD33 open={open} onOpenChange={onOpenChange} finalFocus={finalFocus} icono={<CalendarPlus />} titulo={p.cambiar ? 'Cambiarla de clase' : 'Reservar por una alumna'} sinSalida botones={null} className={p.cambiar || p.deLaFicha ? undefined : SIN_ICONO}>
       <PasosReservar key={vez} {...p} cerrar={() => onOpenChange(false)} />
     </HojaD33>
   );
@@ -167,9 +185,11 @@ export function PasosReservar({
   clase,
   alumna,
   cambiar,
+  deLaFicha,
   permisos,
   cerrar,
   alTerminar,
+  verElDia,
   entradas = ENTRADAS_ALUMNAS,
 }: Comun & { cerrar: () => void; entradas?: EntradasDeAlumnas }) {
   const [quien, setQuien] = useState<AlumnaElegida | null>(alumna ?? null);
@@ -193,6 +213,16 @@ export function PasosReservar({
   const { trae, clave } = loQueSeSabe({ quien, buscado, fecha, paso, cambiar: !!cambiar });
   const leQuedan = useLectura(clave, () => quedanAction({ ids: [quien!.id], fecha }));
   const quedan = trae ?? (quien && leQuedan?.tipo === 'lista' ? leQuedan.datos[quien.id] : undefined);
+  // Lo último que se supo de ella para ese día se queda mientras se vuelve a pedir: el tropiezo sin clases no enseña «Venderle
+  // un paquete» un momento para luego quitarlo (caso 11 del dinero).
+  // Se compara por lo que dice (la lectura puede traer otro objeto igual en cada vuelta).
+  const [sabido, setSabido] = useState<{ llave: string; q: Quedan } | null>(null);
+  const deQuien = quien ? `${quien.id}|${fecha}` : null;
+  const llave = quedan && deQuien ? `${deQuien}|${JSON.stringify(quedan)}` : null;
+  if (llave && quedan && sabido?.llave !== llave) setSabido({ llave, q: quedan });
+  const ultimo = quedan ?? (sabido && deQuien && sabido.llave.startsWith(`${deQuien}|`) ? sabido.q : undefined);
+  // Ya tiene un paquete que ese día no le sirve: no se le ofrece la venta (caso 11, opción A, aprobado el 2026-12-12).
+  const noSirve = ultimo?.tipo === 'sin-clases' && ultimo.ventaNoSirve ? ultimo : null;
   const usa = quedan ? textoUsa(quedan) : null;
   const puedeVender = permisos.has('paquetes.vender') || permisos.has('paquetes.cortesia');
   const puedeAlta = permisos.has('alumnas.alta');
@@ -333,7 +363,17 @@ export function PasosReservar({
   if (aparte === 'vender' && VenderYReservar && quien && cual) {
     return (
       <div ref={zona} tabIndex={-1} className="outline-none">
-        <VenderYReservar alumna={quien} clase={cual} reformerId={lugar} volver={() => setAparte(null)} cerrar={cerrar} />
+        <VenderYReservar
+          alumna={quien}
+          clase={cual}
+          reformerId={lugar}
+          volver={() => setAparte(null)}
+          verClases={() => {
+            cerrar();
+            verElDia?.(cual.localDate);
+          }}
+          cerrar={cerrar}
+        />
       </div>
     );
   }
@@ -345,13 +385,17 @@ export function PasosReservar({
     );
   }
 
-  const titulo = tituloDelPaso(paso, cambiar && quien ? { nombre: quien.name } : null);
+  // Solo «Reservarle» (no al cambiarla, que ya trae su clase de ahora bajo su nombre).
+  const ficha = cambiar ? undefined : deLaFicha;
+  const titulo = tituloDelPaso(paso, cambiar && quien ? { nombre: quien.name } : null, !!ficha);
+  // Desde la ficha (con `dias`) se llega a otro mes: entonces el día lleva el mes (I, punto 15). En Clases, igual que siempre.
+  const elDia = (f: string) => (dias ? diaConMes(f, hoy) : diaDeLaClase(f, hoy));
   // Para el lector, al llegarle el foco: qué pregunta el paso o, en un tropiezo, qué pasó (la hoja se sigue llamando
   // «Reservar por una alumna»).
   const nombreDelPaso = paso === 'sin-clases' && quien ? tituloSinClases(quien.name) : paso === 'llena' ? TITULO_LLENA : paso === 'lugar' ? '¿En qué lugar?' : titulo;
   const boleto = cual ? (
     <BoletoClase
-      dia={diaDeLaClase(cual.localDate, hoy)}
+      dia={elDia(cual.localDate)}
       hora={cual.time}
       coach={cual.coach}
       detalle={
@@ -362,18 +406,42 @@ export function PasosReservar({
       }
     />
   ) : undefined;
+  // Al cambiarla, el boleto del lugar dice con quién y su renglón ya no va (p2-linea.js:349).
+  const boletoLugar =
+    cambiar && cual?.coach ? <BoletoClase dia={elDia(cual.localDate)} hora={cual.time} coach={cual.coach} detalle={`Con ${cual.coach.short}`} /> : boleto;
   const ella = quien ? <FilaAlumna a={quien} /> : null;
   // «Cambiar», si no es la que ya traía la hoja (la de la ficha) ni se le está cambiando su clase. Mientras guarda no se
   // cambia de alumna ni de lugar: lo que conteste el servidor es de lo que se mandó.
-  const ellaConCambiar = quien ? <FilaAlumna a={quien} detalle={quedan && textoQuedan(quedan)} alCambiar={cambiar || quien.id === alumna?.id ? undefined : otraAlumna} apagado={guardando} /> : null;
+  // Desde la ficha, en el paso de la clase: lo que ya tiene reservado, con día y hora (J, punto 16; `.per .ya`).
+  const yaReservadas = ficha && paso === 'clase' ? textoYaReservadas(ficha.reservadas, hoy) : null;
+  const ellaConCambiar = quien ? (
+    <FilaAlumna
+      a={quien}
+      detalle={cambiar ? cambiar.suClase : quedan && textoQuedan(quedan)}
+      extra={
+        yaReservadas ? (
+          <span className="mt-[0.1875rem] flex items-center gap-1.5 text-[0.8125rem] text-ink">
+            <CalendarCheck className="size-[0.9375rem] shrink-0 text-em" strokeWidth={1.8} aria-hidden />
+            {yaReservadas}
+          </span>
+        ) : undefined
+      }
+      alCambiar={cambiar || quien.id === alumna?.id ? undefined : otraAlumna}
+      apagado={guardando}
+    />
+  ) : null;
   // Con `dias`, el alto fijo: al cambiar de día cambia la lista, y las flechas no deben moverse bajo el dedo.
   const conDias = !!dias && dias.length > 1;
+  // Sin ✕ el paso que trae su «No…» o su «Regresar» (D-67), al cambiarla y al reservarle desde la ficha (`i-mes`, `j-lugar`):
+  // «No, dejarla donde está» y el lugar con «Regresar». Desde Clases, como estaba.
+  const sinX = (!!cambiar && paso === 'clase') || ((!!cambiar || !!ficha) && paso === 'lugar' && (!!cambiar || deLaLista));
 
   return (
-    <div ref={zona} role="group" aria-label={nombreDelPaso} tabIndex={-1} className="outline-none">
-      {/* El ícono se sigue pasando (la hoja centra el título con él), pero no se ve en ningún paso: `SIN_ICONO` (arriba).
-          Quien pinte estos pasos en otra `HojaD33` le pone esa clase. */}
-      <CambiaEncabezado icono={ICONO} titulo={titulo} alta={paso === 'buscar' || (paso === 'clase' && conDias)} />
+    <div ref={zona} role="group" aria-label={nombreDelPaso} tabIndex={-1} data-pasos-reservar="" className="outline-none">
+      {/* El ícono. Desde Clases y el Inicio se sigue pasando (la hoja centra el título con él), pero no se ve en ningún paso:
+          `SIN_ICONO` (arriba; quien pinte estos pasos en otra `HojaD33` le pone esa clase). Al cambiarla, solo en el primer
+          paso (p2-linea.js:352); desde la ficha, en el paso del lugar tampoco (J). */}
+      <CambiaEncabezado icono={!cambiar ? (ficha && paso === 'lugar' ? null : ICONO) : paso === 'clase' ? (cambiar.icono ?? ICONO) : null} titulo={titulo} alta={paso === 'buscar' || (paso === 'clase' && conDias)} sinSalida={!sinX} />
       {huboIntento ? <TraeRefrescar alTener={(f) => void (refrescar.current = f)} /> : null}
       {paso === 'buscar' ? (
         <CuerpoHojaD33 boleto={boleto} botones={null}>
@@ -385,10 +453,17 @@ export function PasosReservar({
         </CuerpoHojaD33>
       ) : paso === 'clase' ? (
         <CuerpoHojaD33
-          // Con `cambiar` (p2-linea.js:344): no usa otra clase y se puede dejar donde está. Con el error de la lista, o sin
-          // clases ese día, no va (D-54).
-          apoyo={cambiar && clases?.tipo !== 'error' && lista?.length !== 0 ? [<Pie key="paquete" icono={<Ticket />}>Es la misma clase de su paquete: no usa otra.</Pie>] : undefined}
-          botones={cambiar ? <BotonesHoja principal={<Button variant="outline" onClick={() => (cambiar.alDejarla ?? cerrar)()}>No, dejarla donde está</Button>} /> : null}
+          // Con `cambiar` (p2-linea.js:344): no usa otra clase y se puede dejar donde está. El renglón va con los botones, que
+          // se quedan fijos abajo si la lista no cabe: así se ve (Fable, dif. 13). Con el error de la lista, o sin clases ese
+          // día, no va (D-54).
+          botones={
+            cambiar ? (
+              <>
+                {clases?.tipo !== 'error' && lista?.length !== 0 ? <Pie icono={<Ticket />}>Es la misma clase de su paquete: no usa otra.</Pie> : null}
+                <BotonesHoja principal={<Button variant="outline" onClick={() => (cambiar.alDejarla ?? cerrar)()}>No, dejarla donde está</Button>} />
+              </>
+            ) : null
+          }
         >
           {ellaConCambiar}
           {dias && conDias ? <ElegirDia dias={dias} valor={diaElegido} hoy={hoy} alCambiar={setDia} /> : null}
@@ -438,8 +513,15 @@ export function PasosReservar({
         </CuerpoHojaD33>
       ) : paso === 'sin-clases' && quien ? (
         <CuerpoHojaD33 boleto={boleto} botones={null}>
-          {ella}
-          <PasoSinClases nombre={quien.name} conVender={!!VenderYReservar && !!cual && puedeVender} alVender={() => setAparte('vender')} alOtra={otraAlumna} />
+          {/* Sin la venta, su renglón dice «Sin clases para este día», como el dibujo del caso 11 (`P.per`). */}
+          {noSirve ? <FilaAlumna a={quien} detalle={textoQuedan(noSirve)} /> : ella}
+          <PasoSinClases
+            nombre={quien.name}
+            conVender={!!VenderYReservar && !!cual && puedeVender && !noSirve}
+            motivo={noSirve?.motivo ? textoNoSirve(noSirve.motivo) : null}
+            alVender={() => setAparte('vender')}
+            alOtra={otraAlumna}
+          />
         </CuerpoHojaD33>
       ) : paso === 'llena' ? (
         <CuerpoHojaD33 boleto={boleto} botones={null}>
@@ -451,7 +533,8 @@ export function PasosReservar({
         <PasoYaCambiada quien={quien} error={error} />
       ) : cual && quien ? (
         <CuerpoHojaD33
-          boleto={boleto}
+          boleto={boletoLugar}
+          // En celular, un renglón de apoyo (regla del 2026-12-11): con «Usa 1 clase…», el aviso solo en computadora.
           apoyo={[
             ...(usa
               ? [
@@ -460,9 +543,9 @@ export function PasosReservar({
                   </Pie>,
                 ]
               : []),
-            <Pie key="aviso" icono={<Bell />}>
-              Le avisamos a {quien.name} en su app y por correo.
-            </Pie>,
+            <div key="aviso" className={usa ? 'max-lg:hidden' : undefined}>
+              <Pie icono={<Bell />}>Le avisamos a {quien.name} en su app y por correo.</Pie>
+            </div>,
           ]}
           error={error}
           botones={
@@ -477,7 +560,8 @@ export function PasosReservar({
             />
           }
         >
-          {ellaConCambiar}
+          {/* Al cambiarla y desde la ficha, su renglón no va: ya se sabe quién es (J, punto 17). */}
+          {cambiar || ficha ? null : ellaConCambiar}
           <FiguraLugares
             tamano="grande"
             lugares={lugaresDeClase(cual, lugar)}
@@ -542,7 +626,7 @@ function ElegirDia({ dias, valor, hoy, alCambiar }: { dias: string[]; valor: str
         <ChevronLeft aria-hidden />
       </Button>
       <b aria-live="polite" className="min-w-0 text-center font-medium">
-        {diaDeLaClase(valor, hoy)}
+        {diaConMes(valor, hoy)}
       </b>
       <Button variant="icono" size="icon" aria-label="El día siguiente" disabled={i === dias.length - 1} focusableWhenDisabled onClick={() => alCambiar(dias[i + 1])}>
         <ChevronRight aria-hidden />

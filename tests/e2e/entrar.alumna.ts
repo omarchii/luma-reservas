@@ -119,7 +119,7 @@ test.describe('Entrar', () => {
   // también mide, no da por hecho cuál le toca a cada correo.
   test('«Lo mandamos a…» con un correo largo: solo el correo si no cabe la frase, y cortado con «…» si ni así cabe', async ({ page }) => {
     const suf = esComputadora(page) ? 'compu' : 'cel';
-    for (const correo of [correoDe(page, 'c'), `cuenta-larga-${suf}@outlook.com.mx`, `${suf}@una-empresa-con-un-dominio-muy-pero-muy-larguisimo-de-verdad.com.mx`]) {
+    for (const correo of [correoDe(page, 'c'), `cuenta-larga-0123-${suf}@prueba.mx`, `${suf}@una-empresa-con-un-dominio-muy-pero-muy-larguisimo-de-verdad.com.mx`]) {
       await visit(page, '/entrar');
       await pedirCodigo(page, correo);
       const hoja = page.getByRole('dialog');
@@ -214,14 +214,14 @@ test.describe('Entrar', () => {
     await revisarAccesibilidad(page);
     await nombre.fill('Laura Martínez');
     // A su celular le faltan números: lo dice abajo, a lo ancho, y no guarda.
-    await cel.fill('998 310 22');
+    await cel.fill('998 112 22');
     await hoja.getByRole('button', { name: 'Guardar' }).click();
     const corto = hoja.getByRole('alert').filter({ hasText: 'A su celular le faltan números: son 10.' });
     await expect(corto).toBeVisible();
     await expect(cel).toHaveAccessibleDescription('A su celular le faltan números: son 10.');
     await expect(cel).toHaveAttribute('aria-invalid', 'true');
     expect(Math.round((await corto.boundingBox())!.x)).toBe(Math.round((await nombre.boundingBox())!.x));
-    await cel.fill('998 310 2244');
+    await cel.fill('998 112 2244');
     await expect(corto).toHaveCount(0);
     await hoja.getByRole('button', { name: 'Guardar' }).click();
 
@@ -242,7 +242,7 @@ test.describe('Entrar', () => {
     await expect(casilla).toHaveAttribute('aria-required', 'true');
     await hoja.getByLabel('Nombre', { exact: true }).fill('Renata');
     await hoja.getByLabel('Apellido').fill('Solís');
-    await hoja.getByLabel('Celular', { exact: true }).fill('9982145530');
+    await hoja.getByLabel('Celular', { exact: true }).fill('9981115530');
     await hoja.getByLabel('Día').fill('14');
     await hoja.getByLabel('Mes').selectOption('03');
     await hoja.getByLabel('Año').fill('1995');
@@ -682,7 +682,7 @@ test.describe('Entrar', () => {
     const hoja = await cuentaNueva(page, 'lada-paises');
     await hoja.getByLabel('Nombre', { exact: true }).fill('Renata');
     await hoja.getByLabel('Apellido').fill('Solís');
-    await hoja.getByLabel('Celular', { exact: true }).fill('9982145530');
+    await hoja.getByLabel('Celular', { exact: true }).fill('9981115530');
     await hoja.getByLabel('Día').fill('14');
     await hoja.getByLabel('Año').fill('1995');
     const titulo = hoja.getByRole('heading', { name: '¿Cómo te llamas?' });
@@ -737,7 +737,7 @@ test.describe('Entrar', () => {
     await expect(hoja.getByText('+1', { exact: true })).toBeVisible();
     await expect(hoja.getByLabel('Nombre', { exact: true })).toHaveValue('Renata');
     await expect(hoja.getByLabel('Apellido')).toHaveValue('Solís');
-    await expect(hoja.getByLabel('Celular', { exact: true })).toHaveValue('998 214 5530');
+    await expect(hoja.getByLabel('Celular', { exact: true })).toHaveValue('998 111 5530');
     await expect(hoja.getByLabel('Día')).toHaveValue('14');
     await expect(hoja.getByLabel('Año')).toHaveValue('1995');
   });

@@ -2,12 +2,13 @@ import { and, asc, eq, gt, inArray, lte } from 'drizzle-orm';
 import type { DbOrTx, Tx } from '@/db';
 import { booking, classSession, studentPackage } from '@/db/schema';
 import { HOLDING, addMovement, loadPackages, usedThatDay, type BookingActor } from './core';
-import { enFila, filaFechas, ordenRegla1, pickPackage, type PackageView } from './decide';
+import { enFila, filaFechas, pickPackage, ultimoDeLaFila, type PackageView } from './decide';
 import type { BookingRules } from './rules';
 import { studioDate } from './time';
 
-// Viven en `decide.ts` (puras) para que la simulación de la lista de espera (`pickPackageAfterHolds`) las use sin importar la base.
-export { enFila, filaFechas };
+// Viven en `decide.ts` (puras) para que la simulación de la lista de espera (`pickPackageAfterHolds`) y la de una venta
+// (`ventaLeSirve`) las usen sin importar la base.
+export { enFila, filaFechas, ultimoDeLaFila };
 
 /**
  * Cambiar de clase (regla 5, cambiada el 2026-12-04): cómo quedan sus paquetes al soltar la reserva vieja, antes de
@@ -36,17 +37,6 @@ export function paquetesAlSoltar(pkgs: PackageView[], old: { packageId: string; 
  * ya no se mueve.
  */
 
-/**
- * Al dar un paquete: el de la fila al que va a esperar, o null si empieza ya. Es el último en el orden de la regla 1
- * (el que vence más tarde; si empatan, el más nuevo, revisión del 2026-12-05) entre los vigentes que tienen clases (o son
- * Ilimitado) y los que ya esperan en fila (aunque hayan reservado todas sus clases).
- */
-export function ultimoDeLaFila(pkgs: PackageView[], today: string): PackageView | null {
-  const candidatos = pkgs.filter((p) => p.expiresOn >= today && (p.classes === null || p.balance > 0 || enFila(p, today)));
-  const orden = ordenRegla1(pkgs);
-  candidatos.sort((a, b) => orden(b, a));
-  return candidatos[0] ?? null;
-}
 
 /**
  * Las fechas de las clases reservadas (en pie) de cada paquete de la alumna que espera en fila. Las usan

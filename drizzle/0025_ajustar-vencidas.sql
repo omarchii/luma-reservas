@@ -1,0 +1,2 @@
+ALTER TABLE "package_adjustment" DROP CONSTRAINT "package_adjustment_vencidas_check";--> statement-breakpoint
+ALTER TABLE "package_adjustment" ADD CONSTRAINT "package_adjustment_vencidas_check" CHECK ("package_adjustment"."vencidas_quitadas" >= 0);

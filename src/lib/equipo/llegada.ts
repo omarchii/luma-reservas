@@ -1,10 +1,12 @@
 import { and, eq, inArray } from 'drizzle-orm';
-import type { Db } from '@/db';
-import { booking, classSession, packageSale, reformer } from '@/db/schema';
+import type { Db, Tx } from '@/db';
+import { booking, classSession, packageSale, packageType, reformer } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
 import { bookTx } from '@/lib/booking/book';
 import { CancelChangedError } from '@/lib/booking/cancel';
-import { HOLDING, inBookingTx, lockClass } from '@/lib/booking/core';
+import { HOLDING, NoCreditError, inBookingTx, loadPackages, lockClass, lockStudent, usedThatDay } from '@/lib/booking/core';
+import { ventaLeSirve } from '@/lib/booking/decide';
+import { fechasEnFila } from '@/lib/booking/fila';
 import { settleDueOffers } from '@/lib/booking/offers';
 import { getBookingRules } from '@/lib/booking/rules';
 import { studioDate } from '@/lib/booking/time';
@@ -32,6 +34,21 @@ export type Recibida = { studentId: string; bookingId: string; reformerNumber: n
  * ni la venta. Con `llegada`, sin avisos a la alumna (`avisar: false`, pregunta 7). `settleDueOffers` corre antes de
  * revisar que quien actúa ve la clase, igual que en el bloque 1: solo resuelve ofertas vencidas y no hace daño.
  */
+/**
+ * Que el paquete que se le va a vender le sirva para una clase de `fecha` (`ventaLeSirve`); si no, el mismo error que daría
+ * la reserva después (`NoCreditError`, «No le quedan clases para este día.» para el equipo): así nada se vende. Un tipo que no
+ * existe sigue a `venderEnTx`, que lo dice. Bloquea a la alumna (después de la clase, el orden de siempre).
+ */
+async function ventaQueSirva(tx: Tx, studentId: string, typeKey: string, fecha: string, now: Date): Promise<void> {
+  await lockStudent(tx, studentId);
+  const [t] = await tx.select({ classes: packageType.classes, validityDays: packageType.validityDays, isTrial: packageType.isTrial }).from(packageType).where(eq(packageType.key, typeKey));
+  if (!t) return;
+  const rules = await getBookingRules(tx);
+  const hoy = studioDate(now);
+  const pkgs = await loadPackages(tx, studentId);
+  if (!ventaLeSirve(pkgs, t, fecha, hoy, await usedThatDay(tx, studentId, fecha, rules), rules, await fechasEnFila(tx, studentId, pkgs, hoy))) throw new NoCreditError();
+}
+
 export async function recibirAlumna(db: Db, e: Equipo, input: Recibir, now: Date): Promise<Recibida> {
   const actor = puede(e, 'reservas.alumnas');
   if ('nueva' in input.alumna) puede(e, 'alumnas.alta');
@@ -49,6 +66,9 @@ export async function recibirAlumna(db: Db, e: Equipo, input: Recibir, now: Date
           if (!acceso(e, cls, now, await getBookingRules(tx)).ver) throw new UserFacingError(NO_ENCONTRADA);
           if (input.llegada && cls.localDate !== studioDate(now)) throw new UserFacingError('Esa clase no es de hoy.');
           const studentId = 'nueva' in input.alumna ? await crearAlumnaEnTx(tx, e, input.alumna.nueva, now) : input.alumna.studentId;
+          // Antes de vender: si el paquete nuevo no le sirve para esta clase (espera en fila detrás de uno que ese día no le
+          // sirve), no se vende (caso 2 de la revisión del dinero, 2026-12-12). Antes fallaba la reserva, ya con la venta.
+          if (input.paquete && 'studentId' in input.alumna) await ventaQueSirva(tx, studentId, input.paquete.typeKey, cls.localDate, now);
           const venta = input.paquete ? await venderEnTx(tx, e, { studentId, ...input.paquete }, now) : null;
           const r = await bookTx(tx, actor, { studentId, classId: input.classId, reformerId: input.reformerId }, now, { llegada: input.llegada, avisar: !input.llegada });
           const como = input.llegada ? 'Recibió sin reserva a' : 'Reservó a';

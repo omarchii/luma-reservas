@@ -47,6 +47,12 @@ describe('¿Cómo paga?', () => {
     expect(estadoDe(html)).toContain('Cuadra: los montos suman $2,100.');
     expect(html).toMatch(/role="status"[^>]*class="[^"]*font-medium/);
   });
+  it('el renglón de estado no se tapa: con los botones fijos, se queda encima de ellos (Fable, dif. 5)', () => {
+    const html = pinta(escribirMonto(toca('efectivo', 'tarjeta'), 'efectivo', '1000'));
+    expect(html).toMatch(/role="status"[^>]*class="[^"]*sticky bottom-\(--alto-botones\)/);
+    // Sin estado (una forma), nada que fijar.
+    expect(pinta(toca('efectivo'))).not.toContain('sticky');
+  });
 
   it('falta, sobra y «$1,200» escrito con signo y comas', () => {
     const falta = pinta(escribirMonto(escribirMonto(toca('efectivo', 'tarjeta'), 'efectivo', '1000'), 'tarjeta', '1000'));

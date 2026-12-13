@@ -77,7 +77,7 @@ describe('Alumnas del panel con Postgres real', () => {
   });
 
   it('2. dos altas con el mismo correo a la vez: una entra, la otra «Ese correo ya es de otra alumna.»; una sola fila', async () => {
-    const datos = datosSchema.parse({ name: 'Doble', lastName: 'Alta', phone: '9982145531', email: 'doble.alta@correo.mx' });
+    const datos = datosSchema.parse({ name: 'Doble', lastName: 'Alta', phone: '9981115531', email: 'doble.alta@correo.mx' });
     const alta = () => darDeAlta(ctx.newDb(), recepcion, { altaId: randomUUID(), datos }, NOW);
     const r = await overlap<unknown>(holdStudentTable, [alta, alta]);
     expect(r.map((x) => x.status).sort()).toEqual(['fulfilled', 'rejected']);
@@ -96,7 +96,7 @@ describe('Alumnas del panel con Postgres real', () => {
       const llena = await fillClass(ctx.db, cls, NOW);
       await cancelBooking(ctx.db, alumna(llena[0].studentId), { studentId: llena[0].studentId, bookingId: llena[0].bookingId, expected: 'a_tiempo' }, NOW);
       const otra = await withPackage(`Último lugar ${primero}`);
-      const nueva = datosSchema.parse({ name: 'Llega', lastName: primero, phone: '9982145532', email: correo });
+      const nueva = datosSchema.parse({ name: 'Llega', lastName: primero, phone: '9981115532', email: correo });
       const llegar = () =>
         recibirAlumna(ctx.newDb(), recepcion, { classId: cls, alumna: { nueva }, paquete: { ventaId: randomUUID(), typeKey: '12', pago: efectivo(210000) }, llegada: true }, at(date, '08:10'));
       const reservar = () => book(ctx.newDb(), alumna(otra.id), { studentId: otra.id, classId: cls }, at(date, '07:00'));

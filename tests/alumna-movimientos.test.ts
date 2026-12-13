@@ -11,7 +11,7 @@ import { moveBooking } from '@/lib/booking/move';
 import { NOTA_SIN_LUGAR } from '@/lib/booking/notas';
 import { grantPackage } from '@/lib/booking/packages';
 import { cancelarTardeYRegresar } from '@/lib/equipo/reservas';
-import { deshacerCambio, devolverClase } from '@/lib/equipo/saldo';
+import { ajustarPaquete, deshacerCambio, devolverClase } from '@/lib/equipo/saldo';
 import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { createTestDb } from './helpers/db';
 import { makeEquipo } from './helpers/equipo';
@@ -287,6 +287,17 @@ describe('Ver movimientos', () => {
     expect(filas.map(([t]) => t)).toContain('El estudio te regresó una clase');
     expect(filas.map(([t]) => t)).not.toContain('El estudio ajustó tus clases');
     expect(JSON.stringify(g)).not.toContain('Error nuestro');
+  });
+
+  it('revivir el vencido con Ajustar (le dejan 2): las que no usó se cierran y el ajuste dice +2, nunca −9 (revisión adversaria del dinero, 2)', async () => {
+    const p = await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);
+    const LUEGO = at('2027-01-05', '10:00'); // el paquete venció el 30 dic con 12 sin usar
+    await ajustarPaquete(db, await makeEquipo(db, 'duena'), { studentId: sofia, packageId: p, quedan: 2, vence: '2027-01-20', motivo: 'salud_viaje' }, LUEGO);
+    const g = (await loadMovimientos(db, sofia, LUEGO)).grupos.find((x) => x.id === p)!;
+    const filas = g.filas.map((f) => [f.titulo, f.detalle, f.delta]);
+    expect(filas).toContainEqual(['Se cerraron las clases que no usaste', 'Tu paquete ya había vencido', -12]);
+    expect(filas).toContainEqual(['El estudio ajustó tus clases', 'Lo hizo el estudio', 2]);
+    expect(filas.map(([, , d]) => d)).not.toContain(-10);
   });
 
   it('solo ve lo suyo', async () => {

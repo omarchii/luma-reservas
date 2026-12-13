@@ -121,6 +121,32 @@ describe('la seña, una por alumna', () => {
   });
 });
 
+describe('dentro de un filtro, la seña de ese filtro (decidido el 2026-12-11, tras la comparación de Fable)', () => {
+  // Vence en 1 día, lleva 36 sin venir, en pausa no; nueva (alta hoy): en «Todas» gana «Vence».
+  const varias = d({ pkgs: [p({ startsOn: '2026-10-01', expiresOn: '2026-12-08' })], ultimaClase: '2026-11-01', altaDia: HOY });
+  it('en «Todas» (o sin filtro), la que más urge, como siempre', () => {
+    expect(filtrosDe(varias, HOY, R)).toEqual(['vencen_pronto', 'sin_venir', 'nuevas']);
+    expect(senaDe(varias, HOY, R)).toEqual({ tipo: 'vence', dias: 1 });
+    expect(senaDe(varias, HOY, R, 'todas')).toEqual({ tipo: 'vence', dias: 1 });
+  });
+  it('en cada filtro en el que está, la de ese filtro', () => {
+    expect(senaDe(varias, HOY, R, 'vencen_pronto')).toEqual({ tipo: 'vence', dias: 1 });
+    expect(senaDe(varias, HOY, R, 'sin_venir')).toEqual({ tipo: 'sin_venir', dias: 36 });
+    expect(senaDe(varias, HOY, R, 'nuevas')).toEqual({ tipo: 'nueva' });
+    const muestra = d({ pkgs: [p({ classes: 1, balance: 0 })], muestraTomada: '2026-12-01', otroPaquete: false, altaDia: HOY });
+    expect(senaDe(muestra, HOY, R, 'sin_clases')).toEqual({ tipo: 'sin_clases' });
+    expect(senaDe(muestra, HOY, R, 'solo_muestra')).toEqual({ tipo: 'solo_muestra' });
+    expect(senaDe(muestra, HOY, R, 'nuevas')).toEqual({ tipo: 'nueva' });
+    const pausa = d({ pkgs: [p({ expiresOn: '2026-12-08', pauses: [{ from: '2026-12-01', to: '2026-12-15' }] })] });
+    expect(senaDe(pausa, HOY, R)).toEqual({ tipo: 'vence', dias: 1 });
+    expect(senaDe(pausa, HOY, R, 'en_pausa')).toEqual({ tipo: 'en_pausa' });
+  });
+  it('un filtro en el que no está no le pone esa seña: queda la que más urge', () => {
+    expect(senaDe(varias, HOY, R, 'en_pausa')).toEqual({ tipo: 'vence', dias: 1 });
+    expect(senaDe(d({}), HOY, R, 'sin_clases')).toBeNull();
+  });
+});
+
 describe('la cuenta por filtro', () => {
   it('«Todas» no es la suma: una alumna puede estar en varios', () => {
     expect(contarFiltros([['vencen_pronto', 'nuevas'], [], ['sin_clases']])).toEqual({

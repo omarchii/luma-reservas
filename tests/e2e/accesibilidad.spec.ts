@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test';
-import { COACH, COACH_CLASES, DUENA, datosClases, enClases, revisarAccesibilidad as revisar, sinHuesos, visit } from './helpers';
+import { expect, test, type Page } from '@playwright/test';
+import { COACH, COACH_CLASES, DUENA, RECEPCION, datosAlumnas, datosClases, enAlumnas, enClases, revisarAccesibilidad as revisar, sinHuesos, visit } from './helpers';
 
 // La solicitud ya aprobada se revisa en la historia de las solicitudes (solicitudes.flujo.ts): para
 // tenerla hace falta que la coach proponga y la dueña apruebe, y esos avisos cambiarían lo que esperan
@@ -110,6 +110,81 @@ test.describe('Clases (plan de Hoy y Clases, B13)', () => {
       await visit(page, enClases({ dia: d.lista.dia }));
       await revisar(page);
       await visit(page, enClases({ dia: d.lista.dia, clase: d.lista.id }));
+      await revisar(page);
+    });
+  });
+});
+
+test.describe('Alumnas (plan de Alumnas, tarea 16)', () => {
+  const ficha = (page: Page) => page.locator('[data-vista="ficha"]');
+  /** Abre una hoja, la revisa ya cargada y la cierra con Escape. */
+  async function hojaRevisada(page: Page, abrir: () => Promise<unknown>) {
+    await abrir();
+    const hoja = page.getByRole('dialog');
+    await expect(hoja).toBeVisible();
+    await expect(hoja.getByText('Cargando…')).toHaveCount(0);
+    await revisar(page);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  }
+
+  test.describe('Gerencia', () => {
+    test.use({ storageState: DUENA });
+
+    test('la lista, la búsqueda sin nadie y «Alumna nueva»', async ({ page }) => {
+      await visit(page, enAlumnas());
+      await revisar(page);
+      await visit(page, enAlumnas({ q: 'zzzzqq' }));
+      await revisar(page);
+      await visit(page, enAlumnas());
+      await hojaRevisada(page, () => page.getByRole('button', { name: 'Alumna nueva' }).click());
+    });
+
+    test('la ficha y sus hojas: vender, reservarle, ajustar y devolver', async ({ page }) => {
+      const d = datosAlumnas();
+      await visit(page, enAlumnas({ alumna: d.ficha.completa.id }));
+      await revisar(page);
+      for (const boton of ['Vender paquete', 'Reservarle', 'Ajustar']) {
+        await hojaRevisada(page, () => ficha(page).getByRole('button', { name: boton, exact: true }).click());
+      }
+      await visit(page, enAlumnas({ alumna: d.devolver.studentId }));
+      await hojaRevisada(page, () => ficha(page).getByRole('button', { name: 'Clase perdida. Devolvérsela' }).first().click());
+    });
+
+    test('«Cambiarla», «Corregir sus datos» y la nota', async ({ page }) => {
+      const d = datosAlumnas();
+      await visit(page, enAlumnas({ alumna: d.cambiar.studentId }));
+      await ficha(page).getByRole('button', { name: /^Sus clases/ }).click(); // empieza cerrada (tarea 7)
+      // Por su primer «Cambiarla», no por `d.cambiar.bookingId`: «Cambiarla y deshacer» (la 12) le deja otra reserva, y aquí
+      // `telefono` corre después de `computadora`.
+      await hojaRevisada(page, () => ficha(page).getByRole('button', { name: 'Cambiarla' }).first().click());
+      await visit(page, enAlumnas({ alumna: d.secciones.datos.id }));
+      const datos = ficha(page).locator('section[data-seccion="datos"]');
+      await datos.getByRole('button', { name: /^Sus datos/ }).click();
+      await hojaRevisada(page, () => datos.getByRole('button', { name: 'Corregir sus datos' }).click());
+      await visit(page, enAlumnas({ alumna: d.secciones.nota.id }));
+      await hojaRevisada(page, () => ficha(page).locator('section[data-seccion="nota"]').getByRole('button', { name: 'Escribir una nota' }).click());
+    });
+
+    test('dentro de Clases: la alumna con sus círculos y «Llegó sin reserva»', async ({ page }, info) => {
+      const e = datosAlumnas().entradas;
+      await visit(page, enClases({ dia: e.deUnaClase.clase.dia, clase: e.deUnaClase.clase.id }));
+      const [nombre, apellido] = e.deUnaClase.nombre.split(' ');
+      await page.locator('[data-vista="clase"]').getByRole('button', { name: new RegExp(`^${nombre} ${apellido.charAt(0)}\\.`) }).click();
+      await expect(page.getByRole('link', { name: 'Su ficha' })).toBeVisible();
+      await revisar(page);
+      if (info.project.name !== 'computadora') await page.keyboard.press('Escape');
+      await visit(page, enClases({ dia: e.llego.dia, clase: e.llego.id }));
+      await hojaRevisada(page, () => page.locator('[data-vista="clase"]').getByRole('button', { name: 'Reservar por una alumna' }).click());
+    });
+  });
+
+  test.describe('Recepción', () => {
+    test.use({ storageState: RECEPCION });
+    test('la lista y la ficha', async ({ page }) => {
+      await visit(page, enAlumnas());
+      await revisar(page);
+      await visit(page, enAlumnas({ alumna: datosAlumnas().ficha.completa.id }));
       await revisar(page);
     });
   });

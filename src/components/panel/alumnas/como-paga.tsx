@@ -4,7 +4,7 @@ import { ArrowLeftRight, Banknote, CircleAlert, CircleCheck, CreditCard, Gift, P
 import { useReducedMotion } from 'motion/react';
 import { useId, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { LIGA } from '@/components/kit/renglon-dato';
-import { Pie } from '@/components/panel/hoja-d33';
+import { CambiaEncabezado, CuerpoHojaD33, Pie } from '@/components/panel/hoja-d33';
 import { CURVA_UI_CSS } from '@/lib/curva';
 import type { PaqueteParaVender } from '@/lib/equipo/para-vender';
 import { formatMXN } from '@/lib/formato-dinero';
@@ -22,6 +22,7 @@ import {
   type Forma,
   type MontoDelPago,
 } from '@/lib/panel/alumnas/pago';
+import type { AvisoGuardada } from '@/lib/panel/alumnas/venta';
 import { cn } from '@/lib/utils';
 import { TARJETA_OPCION, TARJETA_OPCION_OFF, TARJETA_OPCION_ON } from './elegir-paquete';
 
@@ -92,7 +93,7 @@ export function ComoPaga({ paquete, abajo, estado, alCambiar, conFormas = true, 
   return (
     // b6-pg (p6-linea.css:76): 14 entre cada cosa.
     <div className="flex flex-col gap-3.5">
-      <Boleta paquete={paquete} abajo={abajo} gratis={estado.cortesia} />
+      <Boleta nombre={paquete.name} abajo={abajo} precio={estado.cortesia ? '$0' : formatMXN(paquete.priceCents)} />
       {conFormas ? (
         // b2-fps: tres columnas con 8 (p2-linea.css:262); cada forma 84 de alto, 6 entre ícono y nombre, 12 4 (263).
         <div role="group" aria-label="Cómo paga" className="@container/formas grid grid-cols-3 gap-2">
@@ -125,7 +126,10 @@ export function ComoPaga({ paquete, abajo, estado, alCambiar, conFormas = true, 
           ))}
         </div>
       ) : null}
-      {/* stH (p6-linea.js:226; b6-st, p6-linea.css:98-100): siempre montado para que el lector oiga el primer estado. */}
+      {/* stH (p6-linea.js:226; b6-st, p6-linea.css:98-100): siempre montado para que el lector oiga el primer estado. Es el
+          estado de lo escrito y no se tapa (ELECCIONES-P6; Fable, dif. 5): si los botones se quedan fijos abajo
+          (`--alto-botones`, `CuerpoHojaD33`), se queda encima de ellos con su fondo, que también cubre los 16 de en medio;
+          sin botones fijos, la variable no existe y no se mueve. */}
       <p
         role="status"
         aria-live="polite"
@@ -133,6 +137,7 @@ export function ComoPaga({ paquete, abajo, estado, alCambiar, conFormas = true, 
           cuenta.estado
             ? cn(
                 'flex min-h-6 items-center justify-center gap-2 text-center text-[0.875rem] leading-[1.35] [&>svg]:size-[1.125rem] [&>svg]:shrink-0',
+                'sticky bottom-(--alto-botones) z-[5] bg-background shadow-[0_16px_0_var(--color-background)] before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-3 before:bg-linear-to-t before:from-background before:to-transparent',
                 cuenta.estado.tipo === 'cuadra' ? 'font-medium text-ink' : 'text-muted-ink [&>svg]:text-em',
               )
             : 'sr-only'
@@ -167,15 +172,23 @@ function Numero({ n }: { n: number | null }) {
  * La boleta (b2-tk, p2-linea.css:256-260; `boleta()`, p2-linea.js:259): radio 24, 16 20; el precio en 30. En blanco con
  * sombra, no en arena: dentro de lo que se abre encima las tarjetas van en blanco (D-44, p6-linea.css:5-6).
  */
-function Boleta({ paquete, abajo, gratis }: { paquete: PaqueteParaVender; abajo: string; gratis: boolean }) {
-  const precio = gratis ? '$0' : formatMXN(paquete.priceCents);
+function Boleta({ nombre, abajo, precio }: { nombre: string; abajo: string | string[]; precio: string }) {
   // El precio que cambió se nota (spec 3, «Efectos»): con la cortesía o con el precio nuevo tras volver a leer.
   const el = useSeNota<HTMLElement>(precio, PRECIO, 200);
   return (
     <div className="flex min-w-0 items-center justify-between gap-4 rounded-[1.5rem] bg-surface px-5 py-4 text-ink shadow-card">
       <span className="flex min-w-0 flex-col gap-0.5 text-left">
-        <b className="font-heading text-[1.375rem] leading-[1.15] font-normal wrap-anywhere">{paquete.name}</b>
-        <span className="text-[0.875rem] leading-[1.3] text-balance text-muted-ink">{abajo}</span>
+        <b className="font-heading text-[1.375rem] leading-[1.15] font-normal wrap-anywhere">{nombre}</b>
+        {/* Repartida en pagos, un renglón por pago (caso 15: «$1,000 en efectivo», «$1,100 por transferencia»). */}
+        {typeof abajo === 'string' ? (
+          <span className="text-[0.875rem] leading-[1.3] text-balance text-muted-ink">{abajo}</span>
+        ) : (
+          <span className="flex flex-col text-[0.875rem] leading-[1.3] text-muted-ink">
+            {abajo.map((r) => (
+              <span key={r}>{r}</span>
+            ))}
+          </span>
+        )}
       </span>
       <b ref={el} className="font-heading text-[1.875rem] leading-[1.15] font-normal whitespace-nowrap">
         {precio}
@@ -317,4 +330,28 @@ export function apoyoDelPago(c: CuentaDelPago): ReactNode[] {
       {c.apoyo}
     </Pie>,
   ];
+}
+
+/**
+ * La venta ya había quedado con otra forma de pago (caso 15 del dinero, opción A, aprobada el 2026-12-12; `c15` del dibujo): la
+ * hoja se queda y cambia a aviso. «Quedó guardada en efectivo» con ✕ (solo avisa, D-67) y el ícono del círculo con la palomita,
+ * la boleta de esa venta y el renglón de lo que no se guardó, sin botón. La usan las hojas que venden; quien la pone no pone
+ * otro `CambiaEncabezado`. `abajo`: el de la boleta del paso de pago de esa hoja (si la venta no quedó repartida).
+ */
+export function AvisoVentaGuardada({ aviso, nombre, abajo }: { aviso: AvisoGuardada; nombre: string; abajo: string }) {
+  return (
+    <>
+      <CambiaEncabezado icono={<CircleCheck />} titulo={aviso.titulo} sinSalida />
+      <CuerpoHojaD33
+        botones={null}
+        apoyo={[
+          <Pie key="no-se-guardo" icono={null} parejo>
+            {aviso.renglon}
+          </Pie>,
+        ]}
+      >
+        <Boleta nombre={nombre} abajo={aviso.abajo ?? abajo} precio={aviso.precio} />
+      </CuerpoHojaD33>
+    </>
+  );
 }

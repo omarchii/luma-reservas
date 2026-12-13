@@ -57,7 +57,7 @@ Puerto de navegador: **`E2E_PORT=3115`** (3100 a 3113 ya los usan otras sesiones
 - **Pruebas por tarea:** las suyas (`P test tests/<archivo>.test.ts[x]`), `P exec tsc --noEmit -p .` y `P lint`. Componentes: Vitest con `renderToStaticMarkup` (no hay Testing Library). Navegador: `$env:E2E_PORT='3115'; P test:e2e tests/e2e/<archivo>.spec.ts`. **La 15 y la 16 corren además `P build`:** el ciclo de importaciones del registro y lo que llega al navegador solo se ven al armar. La batería entera y el navegador completo, en la CI («Qué corre en GitHub y qué aquí»), y **`retries: 0`** en todo `describe` de navegador que guarda.
 - **Contextos de prueba:** todo `ContextoDeAlumnas` armado a mano en una prueba (la 4 y de la 7 a la 14) lleva **`abriendo: false`** (tarea 5).
 - **Lo que llega al navegador:** un `.tsx` de cliente solo importa **tipos** (`import type`) de `src/lib/equipo/*`, de `@/db/schema` y de `src/lib/alumna/*`; valores, solo de módulos puros: `src/lib/panel/*` (menos `src/lib/panel/clases/ventana.ts` y, desde la 15, `src/lib/panel/entradas-alumnas.ts`), `@/lib/formato-dinero` (tarea 2), `@/lib/phone`, `@/lib/booking/time`, `@/lib/booking/turno`, `@/lib/booking/huecos`. `src/lib/equipo/senas.ts` **no** es puro (importa `@/lib/alumna/saldo`, que lee la base): de ahí solo tipos. Los archivos que leen la base arrastran `node:fs` y rompen el navegador; ni `tsc` ni Vitest lo ven: sale en el navegador o en `P build`. **`entradas-alumnas.ts` deja de ser puro en la 15** (trae los cuatro componentes y, con ellos, las acciones de servidor): sus valores solo se importan desde componentes, y toda prueba de Vitest que lo cargue (directo o por `hoja-reservar`, `hoja-alumna-clase`, `pasos-cambiarla` o `vista-clase`) lleva `vi.mock('@/app/panel/alumnas/actions')`.
-- **El dinero:** la pantalla nunca manda un pago que no cuadre (`pagoParaEnviar` devuelve `null` y el botón va apagado); el precio que manda es el que enseñó (`precioVisto`); el `ventaId` nace **una vez por apertura** de la hoja y se queda en los reintentos (doble toque o red caída devuelven la primera venta), **salvo una venta pendiente** (`pendientes.ts`, tarea 4): si la red se cayó al guardar y no hubo respuesta, la hoja guarda sus ids con su llave (`guardarPendiente`), al cerrarse hace `router.refresh()`, y la siguiente apertura de **la misma hoja para la misma persona** los reusa (`pendienteDe(llave) ?? los creados al abrir`); con cualquier respuesta del servidor, bien o error, `soltarPendiente`. **La llave lleva a la persona y se arma y consulta al guardar:** `vender:${studentId}` (4), `alta:${huella}` (9), `llego:${classId}:${huella}` (13) y `vender-y-reservar:${studentId}:${classId}` (14), con `huella` = el `studentId` o, si es nueva, `nueva:${celular}` normalizado. Mientras guarda, el paquete, las formas, los montos y la cortesía van apagados (`apagado`). **La venta repetida** (`VENTA_REPETIDA`: el mismo `ventaId` con otros datos, la primera sí quedó) ya no es un error dentro de la hoja: la hoja vuelve a leer (la ficha o la clase), avisa **«Esta venta ya había quedado guardada.»** (`YA_QUEDO`, `venta.ts`, con `esVentaRepetida`) y cierra; el alta repetida, **«Esta alta ya había quedado guardada.»** (`ALTA_YA_QUEDO`, `alta.ts`). Ningún monto, forma de pago ni texto de salud va a `console.*`.
+- **El dinero:** la pantalla nunca manda un pago que no cuadre (`pagoParaEnviar` devuelve `null` y el botón va apagado); el precio que manda es el que enseñó (`precioVisto`); el `ventaId` nace **una vez por apertura** de la hoja y se queda en los reintentos (doble toque o red caída devuelven la primera venta), **salvo una venta pendiente** (`pendientes.ts` y `guardarVenta` de `guardar-venta.ts`, tarea 4; corregido tras sus revisiones): la hoja guarda sus ids con su llave **antes de mandar** (`empiezaIntento`), así que cerrarla (o recargar la página) mientras guarda y volverla a abrir para **la misma persona** los reusa (`ventaIdAlAbrir`: `pendienteDe(llave) ?? uno nuevo`); si la venta quedó (bien, o «ya había quedado»: `VENTA_REPETIDA`), se suelta; con un error, se suelta solo si no queda otro intento con ese id en camino o sin respuesta (`respondioIntento`); **sin respuesta** (la red se cayó) o con **`GENERIC_ERROR`** (el servidor tronó sin saber si guardó) sigue pendiente, la hoja enseña el error y, al cerrarse (o si ya estaba cerrada), hace `router.refresh()`. Una respuesta tarde nunca toca la pendiente de otra venta ni revive una que ya se soltó. La pendiente vive en el `sessionStorage` de la pestaña (aguanta la recarga, no pasa a otras pestañas; en memoria si no lo hay) y solo guarda la llave, los ids y la cuenta de intentos, nunca montos ni formas de pago. Si la llave cambia al guardar (el alta con el celular corregido), se consulta `pendienteDe` de la nueva y no se pisa la de antes con intentos sin respuesta. **La llave lleva a la persona y se arma y consulta al guardar:** `vender:${studentId}` (4), `alta:${huella}` (9), `llego:${classId}:${huella}` (13) y `vender-y-reservar:${studentId}:${classId}` (14), con `huella` = el `studentId` o, si es nueva, `nueva:${celular}` normalizado. Mientras guarda, el paquete, las formas, los montos y la cortesía van apagados (`apagado`). **La venta repetida** (`VENTA_REPETIDA`: el mismo `ventaId` con otros datos, la primera sí quedó) ya no es un error dentro de la hoja: la hoja vuelve a leer (la ficha o la clase), avisa **«Esta venta ya había quedado guardada.»** (`YA_QUEDO`, `venta.ts`, con `esVentaRepetida`) y cierra; el alta repetida, **«Esta alta ya había quedado guardada.»** (`ALTA_YA_QUEDO`, `alta.ts`). Ningún monto, forma de pago ni texto de salud va a `console.*`.
 - **Las cuatro hojas que venden, iguales** (la ficha, el alta, «Llegó sin reserva» y vender y reservar): abren con el recomendado elegido; con solo `paquetes.cortesia` (sin `paquetes.vender`; hoy ningún puesto) el pago empieza en cortesía y sin formas (`pagoAlEmpezar`); las formas de pago son botones con **`aria-pressed`**, también con una sola (el dibujo elegido, `rep: 'toca'`, `p6-linea.js:243`), y elegir el paquete **sí** es un grupo de radio; con «el precio cambió», «el paquete cambió», «ya no se vende» o la muestra ya tomada (`pideReleer`, `esDeLaMuestra`) la hoja vuelve a leer `paquetesParaVenderAction` y se queda con lo elegido y los montos; si el paquete ya no está o es la muestra tomada, regresa al paso del paquete con el error. Sin paquetes a la venta, `SinPaquetes` («No hay paquetes a la venta»). La liga de cortesía va dentro de `PasoPago`, debajo de las formas, y solo sin error; el botón de pagar, `disabled={!listo}` y `loading` mientras guarda. La fecha en que vence es la que guarda el servidor (`addDays(hoy, validityDays)`: vendido el 9 dic con 30 días, «Vence el viernes 8 de enero»; el dibujo cuenta un día menos).
 - **Salud:** nada de salud a `console.*`, a la bitácora ni a un error. La salud solo llega por lo que el servidor ya filtra (`Ficha.salud`, solo con `salud.ver_todas`).
 - **«Ver como»:** las lecturas con `runEquipoRead`, las acciones con `runEquipoAction` (no escriben en ese modo); la pantalla no hace nada distinto.
@@ -9042,7 +9042,7 @@ import { guardarPendiente, soltarPendiente } from '@/lib/panel/alumnas/pendiente
 
 // Lo de la venta (la boleta, cuándo vence, lo que se lleva, la red caída, `VENTA_REPETIDA`) lo prueba `tests/alumnas-venta.test.ts`,
 // y la venta pendiente `tests/alumnas-pendientes.test.ts` (tarea 4).
-const llena = { name: ' Marisol ', lastName: 'Aké ', phone: '+52 998 204 7781', email: ' marisol.ake@gmail.com ' };
+const llena = { name: ' Marisol ', lastName: 'Aké ', phone: '+52 998 111 2244', email: ' marisol.ake@prueba.mx ' };
 
 describe('los datos de la alumna nueva', () => {
   it('todos obligatorios: el celular cuenta solo con número, no con la lada sola', () => {
@@ -9053,7 +9053,7 @@ describe('los datos de la alumna nueva', () => {
     expect(datosCompletos({ ...llena, email: '' })).toBe(false);
   });
   it('se mandan recortados (el servidor los normaliza y los vuelve a revisar)', () => {
-    expect(datosParaEnviar(llena)).toEqual({ name: 'Marisol', lastName: 'Aké', phone: '+52 998 204 7781', email: 'marisol.ake@gmail.com' });
+    expect(datosParaEnviar(llena)).toEqual({ name: 'Marisol', lastName: 'Aké', phone: '+52 998 111 2244', email: 'marisol.ake@prueba.mx' });
   });
   it('el campo del error: el del correo y la ruta de zod', () => {
     expect(campoDelError('email')).toBe('email');
@@ -9139,23 +9139,23 @@ describe('«Llegó sin reserva»: `llegada` según la hora (respuesta 1 del usua
 describe('la venta pendiente lleva a la persona: la llave se arma y se consulta al guardar (2026-12-09)', () => {
   it('alta: la misma nueva (su celular, escrito de otra forma) reusa los ids; otra en la misma hoja, ids nuevos', () => {
     const creados = { ventaId: 'v-nuevo', altaId: 'a-nuevo' };
-    guardarPendiente(llaveAlta('+52 998 204 7781'), { ventaId: 'v1', altaId: 'a1' }); // la red se cayó con Marisol
-    expect(idsAlGuardar(llaveAlta('998 204 7781'), creados)).toEqual({ ventaId: 'v1', altaId: 'a1' });
+    guardarPendiente(llaveAlta('+52 998 111 2244'), { ventaId: 'v1', altaId: 'a1' }); // la red se cayó con Marisol
+    expect(idsAlGuardar(llaveAlta('998 111 2244'), creados)).toEqual({ ventaId: 'v1', altaId: 'a1' });
     expect(idsAlGuardar(llaveAlta('998 111 2233'), creados)).toEqual(creados); // otra persona: nunca la venta de Marisol
-    soltarPendiente(llaveAlta('998 204 7781'));
-    expect(idsAlGuardar(llaveAlta('998 204 7781'), creados)).toEqual(creados);
+    soltarPendiente(llaveAlta('998 111 2244'));
+    expect(idsAlGuardar(llaveAlta('998 111 2244'), creados)).toEqual(creados);
   });
   it('llegada: en la misma clase, la misma alumna reusa la venta; otra, una nueva o la misma en otra clase, venta nueva', () => {
     const creados = { ventaId: 'v-nuevo' };
     guardarPendiente(llaveLlegada('c1', { studentId: 'ana' }), { ventaId: 'v1' });
     expect(idsAlGuardar(llaveLlegada('c1', { studentId: 'ana' }), creados)).toEqual({ ventaId: 'v1' });
     expect(idsAlGuardar(llaveLlegada('c1', { studentId: 'bea' }), creados)).toEqual(creados);
-    expect(idsAlGuardar(llaveLlegada('c1', { phone: '998 204 7781' }), creados)).toEqual(creados);
+    expect(idsAlGuardar(llaveLlegada('c1', { phone: '998 111 2244' }), creados)).toEqual(creados);
     expect(idsAlGuardar(llaveLlegada('c2', { studentId: 'ana' }), creados)).toEqual(creados);
-    guardarPendiente(llaveLlegada('c1', { phone: '+52 998 204 7781' }), { ventaId: 'v2' }); // una nueva, por su celular
-    expect(idsAlGuardar(llaveLlegada('c1', { phone: '998 204 7781' }), creados)).toEqual({ ventaId: 'v2' });
+    guardarPendiente(llaveLlegada('c1', { phone: '+52 998 111 2244' }), { ventaId: 'v2' }); // una nueva, por su celular
+    expect(idsAlGuardar(llaveLlegada('c1', { phone: '998 111 2244' }), creados)).toEqual({ ventaId: 'v2' });
     soltarPendiente(llaveLlegada('c1', { studentId: 'ana' }));
-    soltarPendiente(llaveLlegada('c1', { phone: '998 204 7781' }));
+    soltarPendiente(llaveLlegada('c1', { phone: '998 111 2244' }));
   });
 });
 ```
@@ -9181,7 +9181,7 @@ import { digitsOf, normalizePhone, splitPhone } from '@/lib/phone';
 
 /**
  * Lo escrito en «¿Quién es?»: la misma forma que «Corregir sus datos» (`DatosACorregir`, tarea 8, las claves de
- * `datosCambioSchema`), con el nombre que le da el marco. El celular va como lo arma `PhoneField` («+52 998 204 7781»).
+ * `datosCambioSchema`), con el nombre que le da el marco. El celular va como lo arma `PhoneField` («+52 998 111 2244»).
  */
 export type DatosEscritos = DatosACorregir;
 export type CampoDatos = keyof DatosEscritos;
@@ -9772,7 +9772,7 @@ const escribir = async (page: Page, d: { name: string; lastName: string; phone: 
   await h.getByLabel('Celular').fill(d.phone);
   await h.getByLabel('Correo').fill(d.email);
 };
-const nueva = (info: { project: { name: string } }, name = 'Marisol') => ({ name, lastName: 'Aké', phone: '998 204 7781', email: `alta-${info.project.name}-${Date.now()}@prueba.mx` });
+const nueva = (info: { project: { name: string } }, name = 'Marisol') => ({ name, lastName: 'Aké', phone: '998 111 2244', email: `alta-${info.project.name}-${Date.now()}@prueba.mx` });
 // Las formas son botones con `aria-pressed` dentro del grupo «Cómo paga» (tarea 3), no radios; los paquetes, sí.
 const forma = (page: Page, nombre: string) => page.getByRole('dialog').getByRole('group', { name: 'Cómo paga' }).getByRole('button', { name: new RegExp(`^${nombre}`) });
 const monto = (page: Page, como: string) => page.getByRole('dialog').getByRole('textbox', { name: `Cuánto paga ${como}` });
@@ -9955,7 +9955,7 @@ const ALTO: Record<number, number> = { 390: 844, 1024: 768, 1280: 800, 1440: 900
 // 1024 con el menú abierto: el menú nace completo (D-46) y estas capturas no lo cierran.
 const anchosDe = (info: TestInfo) => (info.project.name === 'telefono' ? [390] : info.project.name === 'computadora' ? [1024, 1280, 1440] : []);
 // Un correo que no es de nadie: «Seguir» no dice «Ya tenemos a…».
-const MARISOL = { name: 'Marisol', lastName: 'Aké', phone: '998 204 7781', email: 'marisol.captura@prueba.mx' };
+const MARISOL = { name: 'Marisol', lastName: 'Aké', phone: '998 111 2244', email: 'marisol.captura@prueba.mx' };
 
 /** A cada ancho: la lista, «Alumna nueva», lo que pide el estado y la foto. */
 async function foto(page: Page, info: TestInfo, nombre: string, hasta: (page: Page) => Promise<void>) {
@@ -12454,7 +12454,7 @@ const escribirNueva = async (page: Page, email: string) => {
   const h = page.getByRole('dialog');
   await h.getByLabel('Nombre').fill('Marisol');
   await h.getByLabel('Apellido').fill('Aké');
-  await h.getByLabel('Celular').fill('998 204 7781');
+  await h.getByLabel('Celular').fill('998 111 2244');
   await h.getByLabel('Correo').fill(email);
 };
 
@@ -12563,7 +12563,7 @@ const escribirNueva = async (page: Page, email = 'marisol.captura@prueba.mx') =>
   const h = page.getByRole('dialog');
   await h.getByLabel('Nombre').fill('Marisol');
   await h.getByLabel('Apellido').fill('Aké');
-  await h.getByLabel('Celular').fill('998 204 7781');
+  await h.getByLabel('Celular').fill('998 111 2244');
   await h.getByLabel('Correo').fill(email);
 };
 const aLaNueva = async (page: Page) => {

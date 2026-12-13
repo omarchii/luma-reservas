@@ -33,8 +33,8 @@ test('Tu salud: abre con lo del alta, guardarla con su permiso y borrarla', asyn
   await lesion.getByRole('button', { name: 'Sí' }).click();
   await tuSalud.getByLabel('Cuéntanos cuál').fill('Rodilla derecha');
   await tuSalud.getByLabel('Su nombre').fill('Laura Martínez');
-  // Se escribe sin lada, como en Mis datos: al guardar queda el número completo («+52 998 310 2244»).
-  await tuSalud.getByLabel('Su celular').fill('998 310 2244');
+  // Se escribe sin lada, como en Mis datos: al guardar queda el número completo («+52 998 112 2244»).
+  await tuSalud.getByLabel('Su celular').fill('998 112 2244');
 
   await test.step('sin la casilla no se guarda: el aviso del alta, a 10 px de la casilla', async () => {
     await tuSalud.getByRole('button', { name: 'Guardar' }).click();
@@ -91,7 +91,7 @@ test('Tu salud: abre con lo del alta, guardarla con su permiso y borrarla', asyn
     await expect(lesion.getByRole('button', { name: 'Sí' })).toHaveAttribute('aria-pressed', 'true');
     await expect(tuSalud.getByLabel('Cuéntanos cuál')).toHaveValue('Rodilla derecha');
     // En el campo, el celular de México va sin la lada: a 390 px con «+52» no cabía.
-    await expect(tuSalud.getByLabel('Su celular')).toHaveValue('998 310 2244');
+    await expect(tuSalud.getByLabel('Su celular')).toHaveValue('998 112 2244');
   });
 
   await test.step('borrar pregunta antes; «No, dejarlos» no toca nada', async () => {
@@ -394,7 +394,7 @@ test('la ventana de Tu salud con la lesión en «Sí»: al abrir, la casilla con
   await tuSalud.getByRole('group', { name: '¿Tienes alguna lesión o molestia?' }).getByRole('button', { name: 'Sí' }).click();
   await tuSalud.getByLabel('Cuéntanos cuál').fill('Rodilla izquierda, operada en 2024');
   await tuSalud.getByLabel('Su nombre').fill('Laura Martínez');
-  await tuSalud.getByLabel('Su celular').fill('998 310 2244');
+  await tuSalud.getByLabel('Su celular').fill('998 112 2244');
   await tuSalud.getByText(/Acepto que LÜMA guarde estos datos para cuidarme/).click({ position: { x: 4, y: 4 } });
   await tuSalud.getByRole('button', { name: 'Guardar' }).click();
   await expect(page.getByText('Listo: guardamos lo de tu salud.')).toBeVisible();

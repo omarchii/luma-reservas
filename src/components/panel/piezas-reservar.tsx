@@ -1,6 +1,7 @@
 'use client';
 
 import { ChevronRight, Plus, Ticket } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { Avatar } from '@/components/kit/avatar';
 import { BotonesHoja, Tropiezo } from '@/components/panel/hoja-d33';
 import { Button } from '@/components/ui/button';
@@ -16,10 +17,12 @@ export const tituloSinClases = (nombre: string) => `A ${nombre} no le quedan cla
 /**
  * «A Regina no le quedan clases para este día» (el usuario, 2026-12-09: cierto también con el paquete vencido, en pausa o el
  * Ilimitado ya usado; por eso, sin vender, no dice que necesita un paquete). Dibujo: (vender6, p6-linea.js:296-297; p1-linea.js:287-288). */
-export function PasoSinClases({ nombre, conVender, alVender, alOtra }: { nombre: string; conVender: boolean; alVender: () => void; alOtra: () => void }) {
+export function PasoSinClases({ nombre, conVender, motivo, alVender, alOtra }: { nombre: string; conVender: boolean; motivo?: string | null; alVender: () => void; alOtra: () => void }) {
+  // `motivo`: sin la venta, por qué no entra (caso 11 del dinero, opción A, aprobado el 2026-12-12: un paquete que ese día no
+  // le sirve; `textoNoSirve`). Es el único renglón de apoyo de la hoja.
   return (
     <>
-      <Tropiezo icono={<Ticket />} titulo={tituloSinClases(nombre)} texto={conVender ? 'Véndele un paquete aquí mismo y queda reservada.' : undefined} />
+      <Tropiezo icono={<Ticket />} titulo={tituloSinClases(nombre)} texto={conVender ? 'Véndele un paquete aquí mismo y queda reservada.' : (motivo ?? undefined)} parejo={!conVender && !!motivo} />
       <BotonesHoja
         principal={conVender ? <Button onClick={alVender}>Venderle un paquete</Button> : <Button variant="outline" onClick={alOtra}>Elegir a otra alumna</Button>}
         secundario={conVender ? <Button variant="outline" onClick={alOtra}>Elegir a otra alumna</Button> : undefined}
@@ -28,8 +31,11 @@ export function PasoSinClases({ nombre, conVender, alVender, alOtra }: { nombre:
   );
 }
 
-/** La alumna elegida (b1-per, p1-linea.css:66-73), con «Cambiar» si se puede elegir a otra. `detalle`: bajo su nombre (cuántas clases le quedan). */
-export function FilaAlumna({ a, detalle, alCambiar, apagado = false }: { a: AlumnaElegida; detalle?: string; alCambiar?: () => void; apagado?: boolean }) {
+/**
+ * La alumna elegida (b1-per, p1-linea.css:66-73), con «Cambiar» si se puede elegir a otra. `detalle`: bajo su nombre (cuántas
+ * clases le quedan). `extra`: un renglón más, abajo (lo que ya tiene reservado, desde la ficha).
+ */
+export function FilaAlumna({ a, detalle, extra, alCambiar, apagado = false }: { a: AlumnaElegida; detalle?: string; extra?: ReactNode; alCambiar?: () => void; apagado?: boolean }) {
   return (
     <div className="flex min-h-16 items-center gap-3 rounded-[1.375rem] bg-surface px-3.5 py-2.5 shadow-card">
       <Avatar name={a.name} className="size-10 text-[0.9375rem]" />
@@ -38,6 +44,7 @@ export function FilaAlumna({ a, detalle, alCambiar, apagado = false }: { a: Alum
           {a.name} {a.lastName}
         </b>
         {detalle ? <span className="text-[0.875rem] text-muted-ink">{detalle}</span> : null}
+        {extra}
       </span>
       {alCambiar ? (
         <Button variant="link" aria-label="Cambiar de alumna" disabled={apagado} onClick={alCambiar}>

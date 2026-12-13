@@ -51,7 +51,10 @@ test.describe('Gerencia', () => {
     await expect(h.getByText(new RegExp(` · le quedan ${quedan}$`))).toBeVisible();
     await expect(h.getByText(`Usa 1 clase de su paquete; ${quedan === 2 ? 'le quedará 1' : `le quedarán ${quedan - 1}`}.`)).toBeVisible();
     await expect(h.getByRole('radio', { name: /, libre$/ }).first()).toBeVisible();
-    await expect(h.getByText('Le avisamos a Rosa en su app y por correo.')).toBeVisible();
+    // En celular, un renglón de apoyo (regla del 2026-12-11): con «Usa 1 clase…», el aviso solo en computadora.
+    const aviso = h.getByText('Le avisamos a Rosa en su app y por correo.');
+    if ((page.viewportSize()?.width ?? 0) < 1024) await expect(aviso).toBeHidden();
+    else await expect(aviso).toBeVisible();
     await expect(h.getByRole('button', { name: 'Elige un lugar' })).toBeDisabled();
     await revisarAccesibilidad(page);
     await page.keyboard.press('Escape');

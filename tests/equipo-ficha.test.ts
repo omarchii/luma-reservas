@@ -90,12 +90,16 @@ describe('la ficha', () => {
 
   it('C15: vencido, sin círculos «queda» y quedan 0; Ilimitado, quedan null y sin círculos', async () => {
     const v = await fichaAlumna(db, await makeEquipo(db, 'recepcion'), ana, at('2027-01-05', '10:00'));
-    expect(v.paquete).toMatchObject({ vencido: true, quedan: 0 });
+    // Le quedaban 9 (12 menos la tomada, la perdida y la reservada): se le vencieron 9 (Ajustar, grupo F, 2026-12-12).
+    expect(v.paquete).toMatchObject({ vencido: true, quedan: 0, vencieron: 9 });
     expect(v.paquete!.circulos.some((c) => c.estado === 'queda')).toBe(false);
     const bea = await makeStudent(db, 'Bea');
     await grantPackage(db, SISTEMA, { studentId: bea, typeKey: 'ilimitado' }, DIO);
     const i = await fichaAlumna(db, await makeEquipo(db, 'recepcion'), bea, NOW);
     expect(i.paquete).toMatchObject({ classes: null, quedan: null, circulos: [] });
+    // Vigente o Ilimitado: sin `vencieron`.
+    expect(i.paquete).not.toHaveProperty('vencieron');
+    expect((await fichaAlumna(db, await makeEquipo(db, 'recepcion'), ana, NOW)).paquete).not.toHaveProperty('vencieron');
   });
   it('Recepción: puede vender, devolver y la nota; no ajustar ni cortesía; sin salud', async () => {
     const f = await fichaAlumna(db, await makeEquipo(db, 'recepcion'), ana, NOW);
@@ -122,6 +126,18 @@ describe('la ficha', () => {
     // Vigente: no hace falta el permiso del vencido.
     const v = await fichaAlumna(db, await makeEquipo(db, 'recepcion'), ana, NOW);
     expect(v.clases.pasadas.find((c) => c.bookingId === perdida)).toMatchObject({ paqueteVencido: false, puedeDevolver: true });
+  });
+  it('su último día ya cuenta como vencido para devolver (caso 3 del dinero, 2026-12-12), aunque la ficha lo enseñe vigente', async () => {
+    const ultimo = at('2026-12-23', '10:00'); // vence el 23
+    const r = await fichaAlumna(db, await makeEquipo(db, 'recepcion'), ana, ultimo);
+    expect(r.paquete).toMatchObject({ vencido: false, expiresOn: '2026-12-23' });
+    // Y dice que vence hoy (caso 12 del dinero, 2026-12-12): la hoja lo dice en presente.
+    expect(r.clases.pasadas.find((c) => c.bookingId === perdida)).toMatchObject({ paqueteVencido: true, paqueteVenceHoy: true, puedeDevolver: false });
+    const g = await fichaAlumna(db, await makeEquipo(db, 'duena'), ana, ultimo);
+    expect(g.clases.pasadas.find((c) => c.bookingId === perdida)).toMatchObject({ paqueteVencido: true, paqueteVenceHoy: true, puedeDevolver: true });
+    // Ya vencido de antes, o vigente: no.
+    expect((await fichaAlumna(db, await makeEquipo(db, 'duena'), ana, at('2027-01-05', '10:00'))).clases.pasadas.find((c) => c.bookingId === perdida)).toMatchObject({ paqueteVenceHoy: false });
+    expect((await fichaAlumna(db, await makeEquipo(db, 'duena'), ana, NOW)).clases.pasadas.find((c) => c.bookingId === perdida)).toMatchObject({ paqueteVenceHoy: false });
   });
   it('más de 20 pasadas: «Sus clases» corta en PASADAS_MAX (las más recientes) y el círculo de la perdida vieja sigue ahí', async () => {
     await db.insert(packageType).values({ key: 'treinta', name: '30 clases', priceCents: 400000, classes: 30, validityDays: 60, sortOrder: 5 });
@@ -169,6 +185,25 @@ describe('la ficha', () => {
     await expect(fichaAlumna(db, await makeEquipo(db, 'coach'), ana, NOW)).rejects.toThrow(SIN_PERMISO);
     await db.update(student).set({ active: false }).where(eq(student.id, ana));
     await expect(fichaAlumna(db, await makeEquipo(db, 'recepcion'), ana, NOW)).rejects.toThrow('No encontramos a esa alumna.');
+  });
+});
+
+describe('«Alumna desde marzo · 24 clases» (decidido tras la comparación de Fable, 2026-12-11)', () => {
+  it('`clasesTomadas` cuenta sus reservas tomadas, de todos sus paquetes, como Tu camino (`status = tomada`)', async () => {
+    const e = await makeEquipo(db, 'recepcion');
+    // De arriba: una tomada, una falta y una reservada.
+    expect((await fichaAlumna(db, e, ana, NOW)).clasesTomadas).toBe(1);
+    // Con otro paquete más, otra tomada y una cancelada tarde: suma solo la tomada.
+    await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '3' }, DIO);
+    const [c4, c5] = [await makeClass(db, studio, '2026-11-24', '18:00'), await makeClass(db, studio, '2026-11-25', '18:00')];
+    const otra = (await book(db, SISTEMA, { studentId: ana, classId: c4 }, DIO)).bookingId;
+    const tarde = (await book(db, SISTEMA, { studentId: ana, classId: c5 }, DIO)).bookingId;
+    await db.update(booking).set({ status: 'tomada' }).where(eq(booking.id, otra));
+    await db.update(booking).set({ status: 'cancelada_tarde' }).where(eq(booking.id, tarde));
+    expect((await fichaAlumna(db, e, ana, NOW)).clasesTomadas).toBe(2);
+    // Las de otra alumna no cuentan; sin ninguna, 0.
+    const bea = await makeStudent(db, 'Bea');
+    expect((await fichaAlumna(db, e, bea, NOW)).clasesTomadas).toBe(0);
   });
 });
 
@@ -221,6 +256,18 @@ describe('lo que suma el plan de Alumnas (tarea 1)', () => {
     expect(await quedan()).toEqual([[tres, 3, 3], [libre, null, null]]);
     await ajustarPaquete(db, gerencia, { studentId: ana, packageId: tres, quedan: 1, motivo: 'otro' }, NOW);
     expect(await quedan()).toEqual([[tres, 3, 1], [libre, null, null]]);
+  });
+
+  it('uno por empezar con una clase reservada en su primer día trae esa reservada en sus círculos (no es un ajuste)', async () => {
+    const eva = await makeStudent(db, 'Eva');
+    const doce = await grantPackage(db, SISTEMA, { studentId: eva, typeKey: '12', startsOn: '2026-11-29' }, NOW);
+    const r = await book(db, SISTEMA, { studentId: eva, classId: await makeClass(db, studio, '2026-11-29', '08:00') }, NOW);
+    const f = await fichaAlumna(db, await makeEquipo(db, 'recepcion'), eva, NOW);
+    expect(f.paquete).toBeNull();
+    expect(f.porEmpezar).toHaveLength(1);
+    expect(f.porEmpezar[0]).toMatchObject({ id: doce, classes: 12, quedan: 11 });
+    expect(f.porEmpezar[0].circulos[0]).toEqual({ estado: 'reservada', bookingId: r.bookingId });
+    expect(f.porEmpezar[0].circulos.slice(1)).toEqual(Array(11).fill({ estado: 'queda' }));
   });
 
   it('trae `hoy`, las reglas que usa «Reservarle» y los días abiertos antes que pasan de hoy + `abreDias`, como `MisClases`', async () => {

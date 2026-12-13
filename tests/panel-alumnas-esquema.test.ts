@@ -95,8 +95,9 @@ describe('tablas de Alumnas del panel', () => {
     const sinCuadrar = { cause: { message: expect.stringMatching(/package_adjustment_booking_check/) } };
     await expect(db.insert(packageAdjustment).values({ ...fila, bookingId: null })).rejects.toMatchObject(sinCuadrar);
     await expect(db.insert(packageAdjustment).values({ ...fila, kind: 'ajustar', reason: 'correccion' })).rejects.toMatchObject(sinCuadrar);
-    // Quitar las que no usó solo pasa al devolver con el paquete vencido.
-    await expect(db.insert(packageAdjustment).values({ ...fila, bookingId: null, kind: 'ajustar', reason: 'correccion', vencidasQuitadas: 3 })).rejects.toThrow();
+    // Quitar las que no usó: al devolver con el paquete vencido y, desde la 0025, al revivir uno vencido con Ajustar; nunca negativo.
+    await expect(db.insert(packageAdjustment).values({ ...fila, bookingId: null, kind: 'ajustar', reason: 'correccion', vencidasQuitadas: -1 })).rejects.toThrow();
+    await db.insert(packageAdjustment).values({ ...fila, bookingId: null, kind: 'ajustar', reason: 'correccion', vencidasQuitadas: 3 });
     await expect(db.insert(packageAdjustment).values({ ...fila, bookingId: null, kind: 'ajustar', reason: 'correccion', movimientosDespues: -1 })).rejects.toThrow();
   });
 

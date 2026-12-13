@@ -31,6 +31,15 @@ describe('la hija provisional: lo que la dirección ya dice antes de que la pant
   it('un parámetro repetido toma el primero, como la página (`leerDireccion`)', () => {
     expect(de(`/panel/clases?clase=${ID}&clase=nada&dia=2026-12-10&dia=2026-12-11`)?.alCerrarVaA).toBe('/panel/clases?dia=2026-12-10');
   });
+  it('Alumnas con `&alumna=`: «Alumnas › Su ficha», y cerrar deja la lista con su filtro y su búsqueda (tarea 5)', () => {
+    const VE = new Set<PermissionKey>(['alumnas.ver']);
+    const SOFIA = 'V1StGXR8Z5jdHi6BmyT9qLwE0aKcPn2f';
+    expect(de(`/panel/alumnas?alumna=${SOFIA}`, VE)).toEqual({ migas: [{ etiqueta: 'Alumnas', href: '/panel/alumnas' }, { etiqueta: 'Su ficha' }], alCerrarVaA: '/panel/alumnas' });
+    const lista = '/panel/alumnas?filtro=sin_venir&q=kar';
+    expect(de(`${lista}&alumna=${SOFIA}`, VE)).toEqual({ migas: [{ etiqueta: 'Alumnas', href: lista }, { etiqueta: 'Su ficha' }], alCerrarVaA: lista });
+    // Sin `alumnas.ver` (la coach), sin ficha o con algo que no es un id: ninguna.
+    for (const d of [`/panel/alumnas?alumna=${SOFIA}`, '/panel/alumnas', '/panel/alumnas?alumna=a/b']) expect(de(d, d.includes(SOFIA) ? TODAS : VE), d).toBeNull();
+  });
   it('otra pantalla se suma con su regla, sin tocar nada más (Alumnas: `&alumna=`)', () => {
     const alumnas: ReglaDeHija = {
       ruta: '/panel/alumnas',
