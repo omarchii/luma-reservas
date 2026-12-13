@@ -167,6 +167,12 @@ export const FECHA_NO_EXISTE = 'Esa fecha no existe.';
 export const venceTope = (hoy: string) => unAnoDespues(hoy);
 export const venceMuyLejosTexto = (hoy: string) => textoVenceMuyLejos(hoy);
 
+/**
+ * Su paquete cambió con la hoja de Ajustar abierta (reservó, canceló, otro ajuste): lo que vio al abrir ya no es lo de ahora
+ * (caso 16 del dinero, opción A, aprobada el 2026-12-12). No se guarda: la hoja vuelve a leer y se pone al día sola.
+ */
+export const PAQUETE_CAMBIO_AL_AJUSTAR = 'Su paquete cambió mientras lo ajustabas. Ya está al día: revisa y vuelve a guardar.';
+
 /** La última clase en pie (reservada, tomada o falta) de ese paquete, o null. El vencimiento no puede quedar antes (invariante 1). */
 async function ultimaClaseDe(tx: Tx, packageId: string): Promise<string | null> {
   const [u] = await tx
@@ -184,11 +190,14 @@ async function ultimaClaseDe(tx: Tx, packageId: string): Promise<string | null> 
  * vence, con su motivo. Un paquete en fila no se ajusta (decidido por el usuario el 2026-12-07, pregunta 8); un Ilimitado
  * solo cambia su vencimiento. Cambiar solo la fecha no escribe movimiento de clases. El vencimiento no queda antes de una
  * clase en pie de ese paquete (C6). Si la fila se movió con el cambio, queda anotado y no se deshace (C7).
+ * `vio`: lo que la hoja enseñó al abrir (las clases como las dice la ficha y su vencimiento). Si ya no es lo de ahora, dentro
+ * de la misma transacción y con la alumna bloqueada, no se guarda (`PAQUETE_CAMBIO_AL_AJUSTAR`, campo `vio`; caso 16 del
+ * dinero): `quedan` es un número final, y con una reserva de por medio regalaría una clase. La acción lo pide siempre.
  */
 export async function ajustarPaquete(
   db: Db,
   e: Equipo,
-  input: { studentId: string; packageId: string; quedan?: number; vence?: string; motivo: (typeof MOTIVOS_AJUSTAR)[number] },
+  input: { studentId: string; packageId: string; quedan?: number; vence?: string; motivo: (typeof MOTIVOS_AJUSTAR)[number]; vio?: { quedan: number | null; vence: string } },
   now: Date,
 ) {
   const actor = puede(e, 'saldo.ajustar');
@@ -206,6 +215,14 @@ export async function ajustarPaquete(
     if (enFila(pkg, today)) throw new UserFacingError('Ese paquete todavía espera en fila: ajusta el que está usando.');
     if (input.quedan !== undefined && pkg.classes === null) throw new UserFacingError('Su paquete es ilimitado: no lleva cuenta de clases.', 'quedan');
     const saldo = await balanceOf(tx, pkg.id);
+    // Lo que la ficha enseña de este paquete (`fichaAlumna`): vencido, 0; el Ilimitado no lleva cuenta.
+    // Si ya está como lo pide (el primer envío llegó y su respuesta se perdió), sigue: dirá «No cambiaste nada.» y la hoja lo
+    // toma por guardado (`yaSeHabiaAjustado`). Así nada cambia dos veces ni se regala.
+    if (input.vio) {
+      const ahora = pkg.classes === null ? null : pkg.expiresOn < today ? 0 : Math.max(saldo, 0);
+      const comoLoPide = (input.quedan === undefined || input.quedan === ahora) && (input.vence === undefined || input.vence === pkg.expiresOn);
+      if ((input.vio.quedan !== ahora || input.vio.vence !== pkg.expiresOn) && !comoLoPide) throw new UserFacingError(PAQUETE_CAMBIO_AL_AJUSTAR, 'vio');
+    }
     // Revivir un vencido que cuenta clases (revisión adversaria del dinero, 2): como al devolver con el paquete vencido
     // (`devolverEnTx`), las que no usó se cierran primero («Clases sin usar del paquete vencido») y el ajuste es +N desde 0.
     // Sin esto, con 11 sin usar (la ficha enseña 0) y «le deja 2», el cambio decía −9; y con justo 11, ni salía en la bitácora.

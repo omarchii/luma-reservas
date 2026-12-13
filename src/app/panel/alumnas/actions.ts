@@ -54,6 +54,8 @@ const ajustarSchema = z.object({
   quedan: z.number().int().min(0).max(QUEDAN_MAX).optional(),
   vence: z.string().refine(isRealDate).optional(),
   motivo: z.enum(MOTIVOS_AJUSTAR),
+  // Lo que la hoja vio al abrir (caso 16 del dinero): obligatorio desde la pantalla, para que una ficha vieja no regale clases.
+  vio: z.object({ quedan: z.number().int().min(0).max(QUEDAN_MAX).nullable(), vence: z.string().refine(isRealDate) }),
 });
 const deshacerSchema = z.object({ studentId: idAlumna, adjustmentId: id });
 // La nota mide su largo en el servicio (después de recortar); aquí solo se frena lo que no es texto o es enorme.
@@ -121,7 +123,7 @@ export async function recibirAlumnaAction(input: unknown) {
 export async function devolverClaseAction(input: { studentId: string; bookingId: string; motivo: string; dias?: number }) {
   return refrescar(await runEquipoAction(async (e) => devolverClase(db, e, entrada(devolverSchema, input), new Date())));
 }
-export async function ajustarPaqueteAction(input: { studentId: string; packageId: string; quedan?: number; vence?: string; motivo: string }) {
+export async function ajustarPaqueteAction(input: { studentId: string; packageId: string; quedan?: number; vence?: string; motivo: string; vio: { quedan: number | null; vence: string } }) {
   return refrescar(await runEquipoAction(async (e) => ajustarPaquete(db, e, entrada(ajustarSchema, input), new Date())));
 }
 export async function deshacerCambioAction(input: { studentId: string; adjustmentId: string }) {

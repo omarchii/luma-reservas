@@ -330,6 +330,57 @@ describe('ajustar lo suyo', () => {
   });
 });
 
+describe('su paquete cambió con la hoja de Ajustar abierta (caso 16 del dinero, opción A, aprobada el 2026-12-12)', () => {
+  const VIO = { quedan: 11, vence: '2026-12-23' };
+  const ajustes = () => db.select().from(creditMovement).where(and(eq(creditMovement.packageId, pkg), eq(creditMovement.reason, 'ajuste')));
+  it('con lo mismo que vio al abrir, se guarda', async () => {
+    const gerencia = await makeEquipo(db, 'duena');
+    expect(await ajustarPaquete(db, gerencia, { studentId: ana, packageId: pkg, quedan: 12, motivo: 'correccion', vio: VIO }, NOW)).toMatchObject({ quedan: 12 });
+  });
+  it('reservó mientras tanto: no se guarda (nunca le regala la clase) y dice que cambió, con el campo `vio`', async () => {
+    const gerencia = await makeEquipo(db, 'duena');
+    await book(db, alumna(ana), { studentId: ana, classId: await makeClass(db, studio, '2026-11-28', '08:00') }, NOW);
+    expect(await balanceOf(db, pkg)).toBe(10);
+    // Al abrir tenía 11 y quería dejarle 12: con lo de ahora serían 2 más, no 1.
+    await expect(ajustarPaquete(db, gerencia, { studentId: ana, packageId: pkg, quedan: 12, motivo: 'correccion', vio: VIO }, NOW)).rejects.toMatchObject({
+      message: saldo.PAQUETE_CAMBIO_AL_AJUSTAR,
+      field: 'vio',
+    });
+    expect(await balanceOf(db, pkg)).toBe(10);
+    expect(await ajustes()).toHaveLength(0);
+    expect(await db.select().from(packageAdjustment)).toHaveLength(0);
+    expect(await db.select().from(auditLog)).toHaveLength(0);
+    // Con lo de ahora (lo que trae la hoja al volver a leer), sí.
+    expect(await ajustarPaquete(db, gerencia, { studentId: ana, packageId: pkg, quedan: 12, motivo: 'correccion', vio: { ...VIO, quedan: 10 } }, NOW)).toMatchObject({ quedan: 12 });
+    expect((await ajustes()).map((m) => m.delta)).toEqual([2]);
+  });
+  it('el reintento tras perder la respuesta (ya quedó como lo pide) no choca: «No cambiaste nada.», sin cambiar dos veces', async () => {
+    const gerencia = await makeEquipo(db, 'duena');
+    const pide = { studentId: ana, packageId: pkg, quedan: 12, vence: '2026-12-30', motivo: 'correccion' as const, vio: VIO };
+    await ajustarPaquete(db, gerencia, pide, NOW);
+    await expect(ajustarPaquete(db, gerencia, pide, NOW)).rejects.toThrow('No cambiaste nada.');
+    expect(await balanceOf(db, pkg)).toBe(12);
+    expect(await db.select().from(packageAdjustment)).toHaveLength(1);
+  });
+  it('otra persona le cambió la fecha: tampoco; solo cambiar la fecha también se rechaza', async () => {
+    const gerencia = await makeEquipo(db, 'duena');
+    await ajustarPaquete(db, gerencia, { studentId: ana, packageId: pkg, vence: '2026-12-30', motivo: 'cortesia', vio: VIO }, NOW);
+    await expect(ajustarPaquete(db, gerencia, { studentId: ana, packageId: pkg, vence: '2027-01-05', motivo: 'cortesia', vio: VIO }, NOW)).rejects.toMatchObject({ field: 'vio' });
+    expect((await db.select().from(studentPackage).where(eq(studentPackage.id, pkg)))[0].expiresOn).toBe('2026-12-30');
+  });
+  it('vencido, lo que enseña la ficha es 0 (no las que no usó); el Ilimitado, null', async () => {
+    const gerencia = await makeEquipo(db, 'duena');
+    const LUEGO = at('2027-01-05', '10:00');
+    await expect(ajustarPaquete(db, gerencia, { studentId: ana, packageId: pkg, quedan: 2, vence: '2027-01-20', motivo: 'otro', vio: VIO }, LUEGO)).rejects.toMatchObject({ field: 'vio' });
+    expect(await ajustarPaquete(db, gerencia, { studentId: ana, packageId: pkg, quedan: 2, vence: '2027-01-20', motivo: 'otro', vio: { quedan: 0, vence: '2026-12-23' } }, LUEGO)).toMatchObject({ quedan: 2 });
+    const luz = await makeStudent(db, 'Luz');
+    const ili = await grantPackage(db, SISTEMA, { studentId: luz, typeKey: 'ilimitado' }, DIO);
+    const [p] = await db.select().from(studentPackage).where(eq(studentPackage.id, ili));
+    await expect(ajustarPaquete(db, gerencia, { studentId: luz, packageId: ili, vence: '2026-12-30', motivo: 'otro', vio: { quedan: 0, vence: p.expiresOn } }, NOW)).rejects.toMatchObject({ field: 'vio' });
+    expect(await ajustarPaquete(db, gerencia, { studentId: luz, packageId: ili, vence: '2026-12-30', motivo: 'otro', vio: { quedan: null, vence: p.expiresOn } }, NOW)).toMatchObject({ vence: '2026-12-30' });
+  });
+});
+
 describe('revivir un vencido con Ajustar (revisión adversaria del dinero, 2): las que no usó se cierran y el ajuste es +N desde 0', () => {
   const LUEGO = at('2027-01-05', '10:00'); // su paquete venció el 23 dic con 11 sin usar
   const sinUsar = () => db.select().from(creditMovement).where(and(eq(creditMovement.packageId, pkg), eq(creditMovement.note, 'Clases sin usar del paquete vencido')));

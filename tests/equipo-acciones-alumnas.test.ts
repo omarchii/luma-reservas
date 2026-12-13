@@ -105,8 +105,12 @@ describe('acciones de Alumnas', () => {
     expect(await A.devolverClaseAction({ studentId: ana, bookingId: 'x', motivo: 'se_enfermo' })).toEqual(BAD);
     expect(await A.devolverClaseAction({ studentId: ana, bookingId: crypto.randomUUID(), motivo: 'porque' } as never)).toEqual(BAD);
     expect(await A.devolverClaseAction({ studentId: ana, bookingId: crypto.randomUUID(), motivo: 'se_enfermo', dias: 10 })).toEqual(BAD);
-    expect(await A.ajustarPaqueteAction({ studentId: ana, packageId: crypto.randomUUID(), quedan: 201, motivo: 'otro' })).toEqual(BAD);
-    expect(await A.ajustarPaqueteAction({ studentId: ana, packageId: crypto.randomUUID(), vence: '2026-02-30', motivo: 'otro' })).toEqual(BAD);
+    const vio = { quedan: 3, vence: '2026-12-30' };
+    expect(await A.ajustarPaqueteAction({ studentId: ana, packageId: crypto.randomUUID(), quedan: 201, motivo: 'otro', vio })).toEqual(BAD);
+    expect(await A.ajustarPaqueteAction({ studentId: ana, packageId: crypto.randomUUID(), vence: '2026-02-30', motivo: 'otro', vio })).toEqual(BAD);
+    // Sin lo que vio al abrir (caso 16 del dinero), no llega al servicio.
+    expect(await A.ajustarPaqueteAction({ studentId: ana, packageId: crypto.randomUUID(), quedan: 2, motivo: 'otro' } as never)).toEqual(BAD);
+    expect(await A.ajustarPaqueteAction({ studentId: ana, packageId: crypto.randomUUID(), quedan: 2, motivo: 'otro', vio: { quedan: -1, vence: '2026-12-30' } })).toEqual(BAD);
     expect(await A.deshacerCambioAction({ studentId: ana, adjustmentId: 'x' })).toEqual(BAD);
     expect(await A.guardarNotaAlumnaAction({ studentId: ana, text: 'a\u0000b' })).toEqual(BAD);
     expect(await A.corregirDatosAction({ studentId: 'no es id', name: 'Ana' })).toEqual(BAD);

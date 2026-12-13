@@ -19,12 +19,14 @@ import {
   MOTIVOS_AJUSTAR_OPCIONES,
   NO_SE_PUDO_GUARDAR,
   QUEDAN_TOPE,
+  alDiaTrasCambio,
   avisoAjustado,
   avisoDelQueSigue,
   botonAjustar,
   darUna,
   entradaAjustar,
   estadoInicial,
+  etiquetaAlAbrir,
   etiquetaClases,
   etiquetaVence,
   fechaGrande,
@@ -39,9 +41,10 @@ import {
   venceMuyLejos,
   yaSeHabiaAjustado,
   type EstadoAjuste,
+  type PaqueteAjustable,
 } from '@/lib/panel/alumnas/ajustar';
 import { cn } from '@/lib/utils';
-import { ajustarPaqueteAction, deshacerCambioAction } from './actions';
+import { ajustarPaqueteAction, deshacerCambioAction, fichaAlumnaAction } from './actions';
 import { useContextoDeAlumnas, type PropsDeHoja } from './contexto';
 
 /** «¿Por qué?» (`d-et b1-c`, libre-d.css:4 y p1-linea.css:11): al centro y 8 más cerca de su pista (p1-linea.css:18). */
@@ -112,18 +115,21 @@ function Cuenta({ valor }: { valor: number }) {
 
 /**
  * «Ajustar lo de Sofía» (D-37; dibujo ajustar, p2-linea.js:236-246). Solo Gerencia (`saldo.ajustar`). El paquete se decide
- * una vez al abrir (`paqueteParaAjustar`); cada apertura nace en blanco (`vez`, tarea 5). Con error, el error va solo
+ * al abrir (`paqueteParaAjustar`) y, si cambió con la hoja abierta (el servidor lo dice con el campo `vio`), se vuelve a leer
+ * y la hoja se pone al día sola (caso 16 del dinero, opción A); cada apertura nace en blanco (`vez`, tarea 5). Con error, el error va solo
  * (D-54) y el control de su campo lo nombra (`describedBy`). Lleva su negación («No, dejarlo así»): sin ✕ (D-67).
  */
 export function HojaAjustar({ hoja, open, onOpenChange }: PropsDeHoja<'ajustar'>) {
   const { ficha } = useContextoDeAlumnas();
   const router = useRouter();
-  const [que] = useState(() => (ficha ? paqueteParaAjustar(ficha, hoja.packageId) : null));
+  const [que, setQue] = useState(() => (ficha ? paqueteParaAjustar(ficha, hoja.packageId) : null));
+  // Cómo estaba al abrir, si cambió con la hoja abierta (caso 16): la caja que cambió dice cuánto tenía.
+  const [alAbrir, setAlAbrir] = useState<PaqueteAjustable | null>(null);
   const [alumna] = useState(() => (ficha ? { id: ficha.alumna.id, name: ficha.alumna.name } : null));
   const [estado, setEstado] = useState<EstadoAjuste | null>(() => (que?.tipo === 'si' ? estadoInicial(que.p) : null));
   // De dónde cuentan «+N» con el paquete vencido (`masDias`): el día del estudio con que se leyó la ficha.
   const [hoy] = useState(() => ficha?.hoy ?? studioDate(new Date()));
-  const [error, setError] = useState<{ message: string; field: 'quedan' | 'vence' | null } | null>(null);
+  const [error, setError] = useState<{ message: string; field: 'quedan' | 'vence' | 'vio' | null } | null>(null);
   const [guardando, empezar] = useTransition();
   // Un envío se quedó sin respuesta (la red): si el siguiente dice «No cambiaste nada.», el primero sí se guardó.
   const redCaida = useRef(false);
@@ -191,6 +197,20 @@ export function HojaAjustar({ hoja, open, onOpenChange }: PropsDeHoja<'ajustar'>
           cerrar();
           return;
         }
+        if (r.field === 'vio') {
+          // Su paquete cambió mientras se ajustaba (caso 16, opción A): se vuelve a leer y la hoja se pone al día sola; lo movido
+          // se borra y el motivo se queda. Si la lectura no llega, el error de la red (lo de la hoja ya no es lo de ahora).
+          const f = await fichaAlumnaAction(alumna.id).catch(() => null);
+          if (!f?.ok) return setError({ message: NO_SE_PUDO_GUARDAR, field: null });
+          const nuevo = paqueteParaAjustar(f.data, p.id);
+          router.refresh(); // la ficha de atrás también cambió
+          if (nuevo.tipo === 'no') return cerrar(); // ya no se ajusta (pasó a la fila o ya no está): su cara no está dibujada
+          setQue(nuevo);
+          setAlAbrir(p);
+          setEstado(alDiaTrasCambio(nuevo.p, estado));
+          setError({ message: r.message, field: 'vio' });
+          return;
+        }
         setError({ message: r.message || NO_SE_PUDO_GUARDAR, field: r.field === 'quedan' || r.field === 'vence' ? r.field : null });
         return;
       }
@@ -221,6 +241,9 @@ export function HojaAjustar({ hoja, open, onOpenChange }: PropsDeHoja<'ajustar'>
   const aviso = error ?? (lejos ? { message: textoVenceMuyLejos(hoy), field: 'vence' as const } : null);
   const enQuedan = aviso?.field === 'quedan';
   const enVence = aviso?.field === 'vence';
+  // Ya al día tras el cambio (caso 16): la caja que cambió va en tierra y la de clases dice cuántas tenía al abrir.
+  const cambioClases = aviso?.field === 'vio' && !!alAbrir && alAbrir.quedan !== p.quedan;
+  const cambioFecha = aviso?.field === 'vio' && !!alAbrir && alAbrir.expiresOn !== p.expiresOn;
   const grande = fechaGrande(estado.vence, hoy);
   // Con otro paquete en fila, dejar este en 0 o vencido hace empezar el que sigue: un renglón arriba de los botones (caso 13,
   // opción B). Con error no sale (D-54).
@@ -272,7 +295,7 @@ export function HojaAjustar({ hoja, open, onOpenChange }: PropsDeHoja<'ajustar'>
           fecha, a lo ancho (`.nums` en columnas automáticas; grupo F, punto 10: la caja de clases no sale). */}
       <div className={cn('grid gap-2', p.ilimitado ? 'grid-cols-1' : 'grid-cols-2')}>
         {p.ilimitado ? null : (
-          <Caja icono={<Ticket aria-hidden />} valor={<Cuenta valor={estado.quedan ?? 0} />} etiqueta={etiquetaClases(p, estado)}>
+          <Caja icono={<Ticket aria-hidden />} valor={<Cuenta valor={estado.quedan ?? 0} />} etiqueta={cambioClases && alAbrir ? etiquetaAlAbrir(alAbrir) : etiquetaClases(p, estado)} mal={cambioClases}>
             <button
               type="button"
               className={PASO}
@@ -298,7 +321,7 @@ export function HojaAjustar({ hoja, open, onOpenChange }: PropsDeHoja<'ajustar'>
         <Caja
           icono={<Clock aria-hidden />}
           // Con el error de la fecha, la caja se marca en tierra (grupo F, punto 9); el botón sigue activo.
-          mal={enVence}
+          mal={enVence || cambioFecha}
           valor={
             // El campo escondido va junto al botón, dentro de un padre `relative`: el calendario del sistema se abre ahí. Si
             // no abre, el campo toma el lugar de la fecha grande (`f-campo`).

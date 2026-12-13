@@ -7,6 +7,7 @@ import {
   MOTIVOS_AJUSTAR_OPCIONES,
   QUEDAN_FUERA_TEXTO,
   QUEDAN_TOPE,
+  alDiaTrasCambio,
   avisoAjustado,
   avisoDelQueSigue,
   botonAjustar,
@@ -14,6 +15,7 @@ import {
   darUna,
   entradaAjustar,
   estadoInicial,
+  etiquetaAlAbrir,
   etiquetaClases,
   etiquetaVence,
   masDias,
@@ -131,16 +133,16 @@ describe('lo que se toca', () => {
     expect(cambiosDelAjuste(libre, darUna(estadoInicial(libre)))).toEqual({});
     expect(entradaAjustar('st-1', sofia, darUna(e))).toBeNull();
     expect(entradaAjustar('st-1', sofia, { ...e, motivo: 'otro' })).toBeNull();
-    expect(entradaAjustar('st-1', sofia, { ...darUna(e), motivo: 'correccion' })).toEqual({ studentId: 'st-1', packageId: 'p-1', quedan: 9, motivo: 'correccion' });
+    expect(entradaAjustar('st-1', sofia, { ...darUna(e), motivo: 'correccion' })).toEqual({ studentId: 'st-1', packageId: 'p-1', quedan: 9, motivo: 'correccion', vio: { quedan: 8, vence: '2026-12-14' } });
   });
   it('bajar a 0 manda 0 (no es «sin cambio»)', () => {
     let e = estadoInicial(sofia);
     for (let i = 0; i < 8; i++) e = quitarUna(e);
-    expect(entradaAjustar('st-1', sofia, { ...e, motivo: 'otro' })).toEqual({ studentId: 'st-1', packageId: 'p-1', quedan: 0, motivo: 'otro' });
+    expect(entradaAjustar('st-1', sofia, { ...e, motivo: 'otro' })).toEqual({ studentId: 'st-1', packageId: 'p-1', quedan: 0, motivo: 'otro', vio: { quedan: 8, vence: '2026-12-14' } });
   });
   it('el Ilimitado nunca manda `quedan` (el servidor lo rechaza)', () => {
     const e = { ...masDias(estadoInicial(libre), libre, '7', HOY), motivo: 'cortesia' as const };
-    expect(entradaAjustar('st-1', libre, e)).toEqual({ studentId: 'st-1', packageId: 'p-2', vence: '2027-01-07', motivo: 'cortesia' });
+    expect(entradaAjustar('st-1', libre, e)).toEqual({ studentId: 'st-1', packageId: 'p-2', vence: '2027-01-07', motivo: 'cortesia', vio: { quedan: null, vence: '2026-12-31' } });
   });
 });
 
@@ -183,7 +185,7 @@ describe('lo apartado, grupo F (dibujo aprobado el 2026-12-12)', () => {
     expect(botonAjustar(libre, e, HOY)).toEqual({ texto: 'Cambia algo primero', listo: false });
     expect(botonAjustar(libre, masDias(e, libre, '7', HOY), HOY)).toEqual({ texto: 'Elige el motivo', listo: false });
     expect(botonAjustar(libre, { ...masDias(e, libre, '7', HOY), motivo: 'salud_viaje' }, HOY)).toEqual({ texto: 'Dejarlo hasta el 7 ene', listo: true });
-    expect(entradaAjustar('st-1', libre, { ...masDias(e, libre, '7', HOY), motivo: 'salud_viaje' })).toEqual({ studentId: 'st-1', packageId: 'p-2', vence: '2027-01-07', motivo: 'salud_viaje' });
+    expect(entradaAjustar('st-1', libre, { ...masDias(e, libre, '7', HOY), motivo: 'salud_viaje' })).toEqual({ studentId: 'st-1', packageId: 'p-2', vence: '2027-01-07', motivo: 'salud_viaje', vio: { quedan: null, vence: '2026-12-31' } });
     // Vencido, le faltan días mientras la fecha siga antes de hoy.
     const libreVencido: PaqueteAjustable = { ...libre, expiresOn: '2026-12-05', vencido: true };
     expect(botonAjustar(libreVencido, otraFecha(estadoInicial(libreVencido), '2026-12-07'), HOY)).toEqual({ texto: 'Falta darle días', listo: false });
@@ -288,5 +290,21 @@ describe('con otro paquete en fila: dejar este en 0 o vencido (caso 13 del diner
   it('uno por empezar no trae al que sigue (la fila espera al que usa)', () => {
     const f = ficha({ ...conFila, porEmpezar: [{ id: 'p-3', name: '8 clases', classes: 8, startsOn: '2026-12-20', expiresOn: '2027-01-19', quedan: 3, circulos: [] }] });
     expect((paqueteParaAjustar(f, 'p-3') as { tipo: 'si'; p: PaqueteAjustable }).p.sigue).toBeUndefined();
+  });
+});
+
+describe('su paquete cambió con la hoja abierta (caso 16 del dinero, opción A, aprobada el 2026-12-12)', () => {
+  it('lo que se manda lleva siempre lo que vio al abrir', () => {
+    const e = { ...darUna(estadoInicial(sofia)), motivo: 'correccion' as const };
+    expect(entradaAjustar('st-1', sofia, e)).toMatchObject({ quedan: 9, vio: { quedan: 8, vence: '2026-12-14' } });
+    expect(entradaAjustar('st-1', libre, { ...masDias(estadoInicial(libre), libre, '7', HOY), motivo: 'otro' })).toMatchObject({ vio: { quedan: null, vence: '2026-12-31' } });
+  });
+  it('se pone al día sola: lo movido se borra, el motivo se queda, el botón pide cambiar algo; la caja dice cuántas tenía', () => {
+    const movido = { ...masDias(darUna(estadoInicial(sofia)), sofia, '7', HOY), motivo: 'correccion' as const };
+    const ahora = { ...sofia, quedan: 7 };
+    const e = alDiaTrasCambio(ahora, movido);
+    expect(e).toEqual({ quedan: 7, vence: '2026-12-14', mas: null, motivo: 'correccion' });
+    expect(botonAjustar(ahora, e, HOY)).toEqual({ texto: 'Cambia algo primero', listo: false });
+    expect(etiquetaAlAbrir(sofia)).toBe('clases · al abrir tenía 8');
   });
 });

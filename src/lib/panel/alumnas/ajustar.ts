@@ -167,13 +167,24 @@ export function revisarAjuste(p: PaqueteAjustable, e: EstadoAjuste): { field: 'q
   return null;
 }
 
-export type EntradaAjustar = { studentId: string; packageId: string; quedan?: number; vence?: string; motivo: MotivoAjustar };
-/** Lo que va a `ajustarPaqueteAction`, o null sin cambios o sin motivo. */
+export type EntradaAjustar = { studentId: string; packageId: string; quedan?: number; vence?: string; motivo: MotivoAjustar; vio: { quedan: number | null; vence: string } };
+/**
+ * Lo que va a `ajustarPaqueteAction`, o null sin cambios o sin motivo. Siempre con `vio`, lo que la hoja enseñó al abrir: si su
+ * paquete cambió mientras tanto, el servidor no guarda (caso 16 del dinero; `PAQUETE_CAMBIO_AL_AJUSTAR`).
+ */
 export function entradaAjustar(studentId: string, p: PaqueteAjustable, e: EstadoAjuste): EntradaAjustar | null {
   const c = cambiosDelAjuste(p, e);
   if (!e.motivo || Object.keys(c).length === 0) return null;
-  return { studentId, packageId: p.id, ...c, motivo: e.motivo };
+  return { studentId, packageId: p.id, ...c, motivo: e.motivo, vio: { quedan: p.quedan, vence: p.expiresOn } };
 }
+
+/**
+ * Su paquete cambió con la hoja abierta (caso 16 del dinero, opción A, aprobada el 2026-12-12): la hoja se pone al día sola con
+ * el paquete vuelto a leer (`ahora`). Lo que se había movido se borra (ya no significa lo mismo); el motivo se queda.
+ */
+export const alDiaTrasCambio = (ahora: PaqueteAjustable, e: EstadoAjuste): EstadoAjuste => ({ ...estadoInicial(ahora), motivo: e.motivo });
+/** La caja de clases que cambió, en tierra: «clases · al abrir tenía 3» (caso 16). */
+export const etiquetaAlAbrir = (antes: Pick<PaqueteAjustable, 'quedan'>) => `clases · al abrir tenía ${antes.quedan}`;
 
 const clases = (n: number) => `${n} ${n === 1 ? 'clase' : 'clases'}`;
 
