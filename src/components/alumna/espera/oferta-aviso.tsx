@@ -312,7 +312,7 @@ function Flota({ aviso, enClase, onFin }: { aviso: AvisoOferta; enClase: boolean
   const [tapa, setTapa] = useState(false);
   useLayoutEffect(() => {
     const a = caja.current;
-    const titulo = a?.closest('[data-titulo-horario]')?.querySelector('[data-apaga-con-aviso~="flota"]');
+    const titulo = a?.closest('[data-titulo-horario]')?.querySelector('p[data-apaga-con-aviso~="flota"]');
     if (!a || !titulo) return;
     const medir = () => setTapa(isDesktop() && a.getBoundingClientRect().left < titulo.getBoundingClientRect().right + 8);
     medir();
