@@ -31,7 +31,7 @@ const escribirNueva = async (page: Page, email = 'marisol.captura@prueba.mx') =>
   const h = page.getByRole('dialog');
   await h.getByLabel('Nombre').fill('Marisol');
   await h.getByLabel('Apellido').fill('Aké');
-  await h.getByLabel('Celular').fill('998 204 7781');
+  await h.getByLabel('Celular').fill('998 111 2244');
   await h.getByLabel('Correo').fill(email);
 };
 const aLaNueva = async (page: Page) => {

@@ -23,7 +23,7 @@ const escribir = async (page: Page, d: { name: string; lastName: string; phone: 
   await h.getByLabel('Celular').fill(d.phone);
   await h.getByLabel('Correo').fill(d.email);
 };
-const nueva = (info: { project: { name: string } }, name = 'Marisol') => ({ name, lastName: 'Aké', phone: '998 204 7781', email: `alta-${info.project.name}-${Date.now()}@prueba.mx` });
+const nueva = (info: { project: { name: string } }, name = 'Marisol') => ({ name, lastName: 'Aké', phone: '998 111 2244', email: `alta-${info.project.name}-${Date.now()}@prueba.mx` });
 // Un celular que nadie usa (ni la semilla ni otras pruebas): la prueba de la muestra lo escribe para verla encendida otra vez.
 const CEL_MUESTRA_LIBRE = '998 517 3064';
 // Las alumnas que enseña la lista (cada una, un renglón).

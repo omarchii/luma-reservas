@@ -18,7 +18,7 @@ import { digitsOf, normalizePhone, splitPhone } from '@/lib/phone';
 
 /**
  * Lo escrito en «¿Quién es?»: la misma forma que «Corregir sus datos» (`DatosACorregir`, tarea 8, las claves de
- * `datosCambioSchema`), con el nombre que le da el marco. El celular va como lo arma `PhoneField` («+52 998 204 7781»).
+ * `datosCambioSchema`), con el nombre que le da el marco. El celular va como lo arma `PhoneField` («+52 998 111 2244»).
  */
 export type DatosEscritos = DatosACorregir;
 export type CampoDatos = keyof DatosEscritos;

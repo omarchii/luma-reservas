@@ -4,7 +4,7 @@ import { datosAlumnas, enAlumnas, visit } from './helpers';
 // Lo común de las pruebas y las capturas de lo apartado de Alumnas, grupos H y J (`alumnas-apartados-hij.spec.ts` y
 // `capturas-alumnas-apartados-hij.spec.ts`).
 
-export const MARISOL = { name: 'Marisol', lastName: 'Aké', phone: '998 204 7781', email: 'marisol.apartados@prueba.mx' };
+export const MARISOL = { name: 'Marisol', lastName: 'Aké', phone: '998 111 2244', email: 'marisol.apartados@prueba.mx' };
 
 /** La lectura de los paquetes del alta: `paquetesParaVenderAction(null)`, cuyo cuerpo es `[null]`. */
 export const esPaquetes = (r: Route) => r.request().method() === 'POST' && !!r.request().headers()['next-action'] && r.request().postData() === '[null]';

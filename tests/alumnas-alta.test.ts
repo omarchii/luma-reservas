@@ -15,7 +15,7 @@ import { guardarPendiente, pendienteDe, soltarPendiente } from '@/lib/panel/alum
 
 // Lo de la venta (la boleta, cuándo vence, lo que se lleva, la red caída, `VENTA_REPETIDA`) lo prueba `tests/alumnas-venta.test.ts`,
 // la venta pendiente `tests/alumnas-pendientes.test.ts` y qué hacer con cada respuesta `tests/alumnas-guardar-venta.test.ts` (tarea 4).
-const llena = { name: ' Marisol ', lastName: 'Aké ', phone: '+52 998 204 7781', email: ' marisol.ake@gmail.com ' };
+const llena = { name: ' Marisol ', lastName: 'Aké ', phone: '+52 998 111 2244', email: ' marisol.ake@prueba.mx ' };
 
 describe('los datos de la alumna nueva', () => {
   it('todos obligatorios: el celular cuenta solo con número, no con la lada sola', () => {
@@ -26,7 +26,7 @@ describe('los datos de la alumna nueva', () => {
     expect(datosCompletos({ ...llena, email: '' })).toBe(false);
   });
   it('se mandan recortados (el servidor los normaliza y los vuelve a revisar)', () => {
-    expect(datosParaEnviar(llena)).toEqual({ name: 'Marisol', lastName: 'Aké', phone: '+52 998 204 7781', email: 'marisol.ake@gmail.com' });
+    expect(datosParaEnviar(llena)).toEqual({ name: 'Marisol', lastName: 'Aké', phone: '+52 998 111 2244', email: 'marisol.ake@prueba.mx' });
   });
   it('el campo del error: el del correo y la ruta de zod', () => {
     expect(campoDelError('email')).toBe('email');
@@ -112,23 +112,23 @@ describe('«Llegó sin reserva»: `llegada` según la hora (respuesta 1 del usua
 describe('la venta pendiente lleva a la persona: la llave se arma y se consulta al guardar (2026-12-09)', () => {
   it('alta: la misma nueva (su celular, escrito de otra forma) reusa los ids; otra en la misma hoja, ids nuevos', () => {
     const creados = { ventaId: 'v-nuevo', altaId: 'a-nuevo' };
-    guardarPendiente(llaveAlta('+52 998 204 7781'), { ventaId: 'v1', altaId: 'a1' }); // la red se cayó con Marisol
-    expect(idsAlGuardar(llaveAlta('998 204 7781'), creados)).toEqual({ ventaId: 'v1', altaId: 'a1' });
+    guardarPendiente(llaveAlta('+52 998 111 2244'), { ventaId: 'v1', altaId: 'a1' }); // la red se cayó con Marisol
+    expect(idsAlGuardar(llaveAlta('998 111 2244'), creados)).toEqual({ ventaId: 'v1', altaId: 'a1' });
     expect(idsAlGuardar(llaveAlta('998 111 2233'), creados)).toEqual(creados); // otra persona: nunca la venta de Marisol
-    soltarPendiente(llaveAlta('998 204 7781'));
-    expect(idsAlGuardar(llaveAlta('998 204 7781'), creados)).toEqual(creados);
+    soltarPendiente(llaveAlta('998 111 2244'));
+    expect(idsAlGuardar(llaveAlta('998 111 2244'), creados)).toEqual(creados);
   });
   it('llegada: en la misma clase, la misma alumna reusa la venta; otra, una nueva o la misma en otra clase, venta nueva', () => {
     const creados = { ventaId: 'v-nuevo' };
     guardarPendiente(llaveLlegada('c1', { studentId: 'ana' }), { ventaId: 'v1' });
     expect(idsAlGuardar(llaveLlegada('c1', { studentId: 'ana' }), creados)).toEqual({ ventaId: 'v1' });
     expect(idsAlGuardar(llaveLlegada('c1', { studentId: 'bea' }), creados)).toEqual(creados);
-    expect(idsAlGuardar(llaveLlegada('c1', { phone: '998 204 7781' }), creados)).toEqual(creados);
+    expect(idsAlGuardar(llaveLlegada('c1', { phone: '998 111 2244' }), creados)).toEqual(creados);
     expect(idsAlGuardar(llaveLlegada('c2', { studentId: 'ana' }), creados)).toEqual(creados);
-    guardarPendiente(llaveLlegada('c1', { phone: '+52 998 204 7781' }), { ventaId: 'v2' }); // una nueva, por su celular
-    expect(idsAlGuardar(llaveLlegada('c1', { phone: '998 204 7781' }), creados)).toEqual({ ventaId: 'v2' });
+    guardarPendiente(llaveLlegada('c1', { phone: '+52 998 111 2244' }), { ventaId: 'v2' }); // una nueva, por su celular
+    expect(idsAlGuardar(llaveLlegada('c1', { phone: '998 111 2244' }), creados)).toEqual({ ventaId: 'v2' });
     soltarPendiente(llaveLlegada('c1', { studentId: 'ana' }));
-    soltarPendiente(llaveLlegada('c1', { phone: '998 204 7781' }));
+    soltarPendiente(llaveLlegada('c1', { phone: '998 111 2244' }));
   });
 });
 
@@ -138,7 +138,7 @@ describe('la venta pendiente lleva a la persona: la llave se arma y se consulta 
  */
 const DOCE: PaqueteParaVender = { key: '12', name: '12 clases', classes: 12, validityDays: 30, priceCents: 210000, isTrial: false, recommended: true, yaLaTomo: false, conOtraCuenta: null };
 const IDS = { altaId: '00000000-0000-4000-8000-0000000000a1', ventaId: '00000000-0000-4000-8000-0000000000b1' };
-const MARISOL = { name: 'Marisol', lastName: 'Aké', phone: '+52 998 204 7781', email: 'marisol@prueba.mx' };
+const MARISOL = { name: 'Marisol', lastName: 'Aké', phone: '+52 998 111 2244', email: 'marisol@prueba.mx' };
 const LLAVE = llaveAlta(MARISOL.phone);
 const efectivo = tocarForma(PAGO_VACIO, 'efectivo');
 afterEach(() => {
@@ -206,14 +206,14 @@ describe('guardar el alta: la venta pendiente y cada respuesta', () => {
     expect(pendienteDe(LLAVE)).toEqual(IDS);
     const otraApertura = nuevaApertura({ altaId: 'a-otra', ventaId: 'v-otra' }, () => ({ altaId: 'x', ventaId: 'x' }));
     const mandar = bien('s1');
-    await guardarAlta({ ...MARISOL, phone: '998 204 7781', email: 'corregido@prueba.mx' }, otraApertura, { p: DOCE, estado: efectivo }, mandar);
+    await guardarAlta({ ...MARISOL, phone: '998 111 2244', email: 'corregido@prueba.mx' }, otraApertura, { p: DOCE, estado: efectivo }, mandar);
     expect(mandar).toHaveBeenCalledWith(expect.objectContaining({ altaId: IDS.altaId, paquete: expect.objectContaining({ ventaId: IDS.ventaId }) }));
   });
   it('en la MISMA apertura, el mismo celular escrito de otra forma (y el correo corregido) reusa los ids', async () => {
     const a = ap();
     await guardarAlta(MARISOL, a, { p: DOCE, estado: efectivo }, sinRed);
     const mandar = bien('s1');
-    await guardarAlta({ ...MARISOL, phone: '998 204 7781', email: 'corregido@prueba.mx' }, a, { p: DOCE, estado: efectivo }, mandar);
+    await guardarAlta({ ...MARISOL, phone: '998 111 2244', email: 'corregido@prueba.mx' }, a, { p: DOCE, estado: efectivo }, mandar);
     expect(mandar).toHaveBeenCalledWith(expect.objectContaining({ altaId: IDS.altaId, paquete: expect.objectContaining({ ventaId: IDS.ventaId }) }));
   });
   it('en la MISMA apertura, la red se cae con Marisol y escriben a otra persona: la segunda sale con ids nuevos (nunca los de Marisol)', async () => {
@@ -271,7 +271,7 @@ describe('guardar el alta: la venta pendiente y cada respuesta', () => {
 describe('la muestra apagada se olvida al cambiar el celular (otro celular puede tomarla)', () => {
   it('con otro celular, vuelve a encenderse; con el mismo escrito de otra forma, o al cambiar otro dato, se queda apagada', () => {
     expect(sigueSinMuestra(true, MARISOL, { ...MARISOL, phone: '+52 998 111 2233' })).toBe(false);
-    expect(sigueSinMuestra(true, MARISOL, { ...MARISOL, phone: '998 204 7781' })).toBe(true);
+    expect(sigueSinMuestra(true, MARISOL, { ...MARISOL, phone: '998 111 2244' })).toBe(true);
     expect(sigueSinMuestra(true, MARISOL, { ...MARISOL, name: 'Mari' })).toBe(true);
     expect(sigueSinMuestra(false, MARISOL, { ...MARISOL, name: 'Mari' })).toBe(false);
   });
@@ -402,7 +402,7 @@ describe('guardar una llegada: la hora, la venta pendiente por persona y cada re
     expect(pendienteDe(L_NUEVA)).toEqual({ ventaId: V1 });
     const otra = nuevaApertura({ ventaId: 'v-otra' }, () => ({ ventaId: 'x' }));
     // El mismo celular escrito de otra forma es la misma persona.
-    await guardarLlegada({ clase: abierta, reformerId: 'rf2', quien: { tipo: 'nueva', datos: { ...MARISOL, phone: '998 204 7781' } } }, otra, conDoce, recibida, despues);
+    await guardarLlegada({ clase: abierta, reformerId: 'rf2', quien: { tipo: 'nueva', datos: { ...MARISOL, phone: '998 111 2244' } } }, otra, conDoce, recibida, despues);
     expect(mandado(recibida).paquete?.ventaId).toBe(V1);
   });
   it('en la MISMA apertura, la red se cae con Ana y eligen a Bea: Bea sale con un `ventaId` nuevo (nunca el de Ana)', async () => {

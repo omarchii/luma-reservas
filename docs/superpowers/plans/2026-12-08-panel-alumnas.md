@@ -9042,7 +9042,7 @@ import { guardarPendiente, soltarPendiente } from '@/lib/panel/alumnas/pendiente
 
 // Lo de la venta (la boleta, cuándo vence, lo que se lleva, la red caída, `VENTA_REPETIDA`) lo prueba `tests/alumnas-venta.test.ts`,
 // y la venta pendiente `tests/alumnas-pendientes.test.ts` (tarea 4).
-const llena = { name: ' Marisol ', lastName: 'Aké ', phone: '+52 998 204 7781', email: ' marisol.ake@gmail.com ' };
+const llena = { name: ' Marisol ', lastName: 'Aké ', phone: '+52 998 111 2244', email: ' marisol.ake@prueba.mx ' };
 
 describe('los datos de la alumna nueva', () => {
   it('todos obligatorios: el celular cuenta solo con número, no con la lada sola', () => {
@@ -9053,7 +9053,7 @@ describe('los datos de la alumna nueva', () => {
     expect(datosCompletos({ ...llena, email: '' })).toBe(false);
   });
   it('se mandan recortados (el servidor los normaliza y los vuelve a revisar)', () => {
-    expect(datosParaEnviar(llena)).toEqual({ name: 'Marisol', lastName: 'Aké', phone: '+52 998 204 7781', email: 'marisol.ake@gmail.com' });
+    expect(datosParaEnviar(llena)).toEqual({ name: 'Marisol', lastName: 'Aké', phone: '+52 998 111 2244', email: 'marisol.ake@prueba.mx' });
   });
   it('el campo del error: el del correo y la ruta de zod', () => {
     expect(campoDelError('email')).toBe('email');
@@ -9139,23 +9139,23 @@ describe('«Llegó sin reserva»: `llegada` según la hora (respuesta 1 del usua
 describe('la venta pendiente lleva a la persona: la llave se arma y se consulta al guardar (2026-12-09)', () => {
   it('alta: la misma nueva (su celular, escrito de otra forma) reusa los ids; otra en la misma hoja, ids nuevos', () => {
     const creados = { ventaId: 'v-nuevo', altaId: 'a-nuevo' };
-    guardarPendiente(llaveAlta('+52 998 204 7781'), { ventaId: 'v1', altaId: 'a1' }); // la red se cayó con Marisol
-    expect(idsAlGuardar(llaveAlta('998 204 7781'), creados)).toEqual({ ventaId: 'v1', altaId: 'a1' });
+    guardarPendiente(llaveAlta('+52 998 111 2244'), { ventaId: 'v1', altaId: 'a1' }); // la red se cayó con Marisol
+    expect(idsAlGuardar(llaveAlta('998 111 2244'), creados)).toEqual({ ventaId: 'v1', altaId: 'a1' });
     expect(idsAlGuardar(llaveAlta('998 111 2233'), creados)).toEqual(creados); // otra persona: nunca la venta de Marisol
-    soltarPendiente(llaveAlta('998 204 7781'));
-    expect(idsAlGuardar(llaveAlta('998 204 7781'), creados)).toEqual(creados);
+    soltarPendiente(llaveAlta('998 111 2244'));
+    expect(idsAlGuardar(llaveAlta('998 111 2244'), creados)).toEqual(creados);
   });
   it('llegada: en la misma clase, la misma alumna reusa la venta; otra, una nueva o la misma en otra clase, venta nueva', () => {
     const creados = { ventaId: 'v-nuevo' };
     guardarPendiente(llaveLlegada('c1', { studentId: 'ana' }), { ventaId: 'v1' });
     expect(idsAlGuardar(llaveLlegada('c1', { studentId: 'ana' }), creados)).toEqual({ ventaId: 'v1' });
     expect(idsAlGuardar(llaveLlegada('c1', { studentId: 'bea' }), creados)).toEqual(creados);
-    expect(idsAlGuardar(llaveLlegada('c1', { phone: '998 204 7781' }), creados)).toEqual(creados);
+    expect(idsAlGuardar(llaveLlegada('c1', { phone: '998 111 2244' }), creados)).toEqual(creados);
     expect(idsAlGuardar(llaveLlegada('c2', { studentId: 'ana' }), creados)).toEqual(creados);
-    guardarPendiente(llaveLlegada('c1', { phone: '+52 998 204 7781' }), { ventaId: 'v2' }); // una nueva, por su celular
-    expect(idsAlGuardar(llaveLlegada('c1', { phone: '998 204 7781' }), creados)).toEqual({ ventaId: 'v2' });
+    guardarPendiente(llaveLlegada('c1', { phone: '+52 998 111 2244' }), { ventaId: 'v2' }); // una nueva, por su celular
+    expect(idsAlGuardar(llaveLlegada('c1', { phone: '998 111 2244' }), creados)).toEqual({ ventaId: 'v2' });
     soltarPendiente(llaveLlegada('c1', { studentId: 'ana' }));
-    soltarPendiente(llaveLlegada('c1', { phone: '998 204 7781' }));
+    soltarPendiente(llaveLlegada('c1', { phone: '998 111 2244' }));
   });
 });
 ```
@@ -9181,7 +9181,7 @@ import { digitsOf, normalizePhone, splitPhone } from '@/lib/phone';
 
 /**
  * Lo escrito en «¿Quién es?»: la misma forma que «Corregir sus datos» (`DatosACorregir`, tarea 8, las claves de
- * `datosCambioSchema`), con el nombre que le da el marco. El celular va como lo arma `PhoneField` («+52 998 204 7781»).
+ * `datosCambioSchema`), con el nombre que le da el marco. El celular va como lo arma `PhoneField` («+52 998 111 2244»).
  */
 export type DatosEscritos = DatosACorregir;
 export type CampoDatos = keyof DatosEscritos;
@@ -9772,7 +9772,7 @@ const escribir = async (page: Page, d: { name: string; lastName: string; phone: 
   await h.getByLabel('Celular').fill(d.phone);
   await h.getByLabel('Correo').fill(d.email);
 };
-const nueva = (info: { project: { name: string } }, name = 'Marisol') => ({ name, lastName: 'Aké', phone: '998 204 7781', email: `alta-${info.project.name}-${Date.now()}@prueba.mx` });
+const nueva = (info: { project: { name: string } }, name = 'Marisol') => ({ name, lastName: 'Aké', phone: '998 111 2244', email: `alta-${info.project.name}-${Date.now()}@prueba.mx` });
 // Las formas son botones con `aria-pressed` dentro del grupo «Cómo paga» (tarea 3), no radios; los paquetes, sí.
 const forma = (page: Page, nombre: string) => page.getByRole('dialog').getByRole('group', { name: 'Cómo paga' }).getByRole('button', { name: new RegExp(`^${nombre}`) });
 const monto = (page: Page, como: string) => page.getByRole('dialog').getByRole('textbox', { name: `Cuánto paga ${como}` });
@@ -9955,7 +9955,7 @@ const ALTO: Record<number, number> = { 390: 844, 1024: 768, 1280: 800, 1440: 900
 // 1024 con el menú abierto: el menú nace completo (D-46) y estas capturas no lo cierran.
 const anchosDe = (info: TestInfo) => (info.project.name === 'telefono' ? [390] : info.project.name === 'computadora' ? [1024, 1280, 1440] : []);
 // Un correo que no es de nadie: «Seguir» no dice «Ya tenemos a…».
-const MARISOL = { name: 'Marisol', lastName: 'Aké', phone: '998 204 7781', email: 'marisol.captura@prueba.mx' };
+const MARISOL = { name: 'Marisol', lastName: 'Aké', phone: '998 111 2244', email: 'marisol.captura@prueba.mx' };
 
 /** A cada ancho: la lista, «Alumna nueva», lo que pide el estado y la foto. */
 async function foto(page: Page, info: TestInfo, nombre: string, hasta: (page: Page) => Promise<void>) {
@@ -12454,7 +12454,7 @@ const escribirNueva = async (page: Page, email: string) => {
   const h = page.getByRole('dialog');
   await h.getByLabel('Nombre').fill('Marisol');
   await h.getByLabel('Apellido').fill('Aké');
-  await h.getByLabel('Celular').fill('998 204 7781');
+  await h.getByLabel('Celular').fill('998 111 2244');
   await h.getByLabel('Correo').fill(email);
 };
 
@@ -12563,7 +12563,7 @@ const escribirNueva = async (page: Page, email = 'marisol.captura@prueba.mx') =>
   const h = page.getByRole('dialog');
   await h.getByLabel('Nombre').fill('Marisol');
   await h.getByLabel('Apellido').fill('Aké');
-  await h.getByLabel('Celular').fill('998 204 7781');
+  await h.getByLabel('Celular').fill('998 111 2244');
   await h.getByLabel('Correo').fill(email);
 };
 const aLaNueva = async (page: Page) => {

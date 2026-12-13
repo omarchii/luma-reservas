@@ -14,7 +14,7 @@ type Ancho = { ancho: number; mg?: true };
 const anchosDe = (info: TestInfo): Ancho[] =>
   info.project.name === 'telefono' ? [{ ancho: 390 }] : info.project.name === 'computadora' ? [{ ancho: 1024 }, { ancho: 1024, mg: true }, { ancho: 1280 }, { ancho: 1440 }] : [];
 // Un correo que no es de nadie: «Seguir» no dice «Ya tenemos a…».
-const MARISOL = { name: 'Marisol', lastName: 'Aké', phone: '998 204 7781', email: 'marisol.captura@prueba.mx' };
+const MARISOL = { name: 'Marisol', lastName: 'Aké', phone: '998 111 2244', email: 'marisol.captura@prueba.mx' };
 
 /** A cada ancho: la lista, «Alumna nueva», lo que pide el estado y la foto. Ninguna toca el último botón. */
 async function foto(page: Page, info: TestInfo, nombre: string, hasta: (hoja: Locator) => Promise<void>) {
