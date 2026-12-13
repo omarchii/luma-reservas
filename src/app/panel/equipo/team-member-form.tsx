@@ -419,10 +419,22 @@ function Ficha({ initial, existing, puedeCuentas }: { initial: TeamFormValues; e
   const [quitando, setQuitando] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [removeError, setRemoveError] = useState<string | null>(null);
+  // Mientras guarda, «Quitar del equipo» se ve como siempre (dibujo del bloque 12): tocarlo se recuerda y la pregunta se
+  // abre al terminar de guardar, si ya no queda nada sin guardar.
+  const [quitarAlGuardar, setQuitarAlGuardar] = useState(false);
   function abrirQuitar() {
-    if (dirty || saving) return;
+    if (saving) return setQuitarAlGuardar(true);
+    if (dirty) return;
     setRemoveError(null);
     setQuitando(true);
+  }
+  // Se ajusta al pintar (no en un efecto): al terminar de guardar, en el mismo render.
+  if (quitarAlGuardar && !saving) {
+    setQuitarAlGuardar(false);
+    if (!dirty) {
+      setRemoveError(null);
+      setQuitando(true);
+    }
   }
   async function removeFromTeam() {
     if (removing || saving || dirty) return;
