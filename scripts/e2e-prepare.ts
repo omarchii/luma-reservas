@@ -1768,6 +1768,13 @@ async function main() {
           { key: 'veinte-clases', name: '20 clases', subtitle: '', priceCents: 310000, classes: 20, validityDays: 60, visible: false, sortOrder: 9 },
         ])
         .onConflictDoNothing();
+      // Las cuatro alumnas que todavía tienen «Promoción de enero» en el dibujo (`al: 4`, p13-faltantes.js:38): al volver a
+      // venderlo, la hoja toma las del servidor y sigue diciendo «4 alumnas lo tienen hoy…» (revisión C4, B2).
+      for (let i = 1; i <= 4; i++) {
+        const a = otra(`cap13-promo-${i}@prueba.mx`, 'Sofía');
+        await db.insert(student).values(a);
+        await grantPackage(db, sistema, { studentId: a.id, typeKey: 'promo-enero' }, ahora);
+      }
     }
   } finally {
     await closeDb();

@@ -6,9 +6,18 @@ test.skip(!process.env.CAPTURAS || !process.env.CAPTURAS_AJUSTES, 'Solo con CAPT
 test.setTimeout(600_000);
 
 const BASE = '/panel/ajustes/paquetes';
-// Con las alumnas que tiene cada paquete en el dibujo (`?escena=1`, page.tsx): la foto arma la escena del dibujo.
-const RUTA = `${BASE}?escena=1`;
+// La escena del dibujo (`?escena=`, page.tsx): sus paquetes, con las alumnas que tiene cada uno. Los seis de siempre (casi
+// todas las partes); además «Promoción de enero», que no se vende (la parte 3 y la tableta de la parte 7); los tres que no
+// se venden (el vacío, parte 1). Los que crea una foto no salen (revisión C4, B2).
+const LISTA = `${BASE}?escena=lista`;
+const FUERA = `${BASE}?escena=fuera`;
+const VACIO = `${BASE}?escena=1&vacio=1`;
+type Ruta = string | ((ancho: number) => string);
+/** La parte 7 (`p13tab`, conf 1): en tableta, la lista trae también «Promoción de enero», que no se vende (p13tab-600). */
+const enTableta = (ancho: number, extra = '') => `${ancho >= 600 && ancho < 1024 ? FUERA : LISTA}${extra}`;
+const conTableta: Ruta = (ancho) => enTableta(ancho);
 const SALIDA = 'fidelidad/ajustes';
+const minuscula = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
 const ALTO: Record<number, number> = { 390: 844, 600: 960, 768: 1024, 1024: 768, 1280: 800, 1440: 900 };
 // La tableta también a 600 (bloque 13, parte 7: tarjetas de tres en tres).
 const anchosDe = (info: TestInfo) => (info.project.name === 'telefono' ? [390, 600, 768] : info.project.name === 'computadora' ? [1024, 1280, 1440] : []);
@@ -18,10 +27,10 @@ const anchosDe = (info: TestInfo) => (info.project.name === 'telefono' ? [390, 6
  * lo que la deja como estaba. A 390, lo que mide la hoja (en celular, hasta el 85 % del alto) y sus renglones de apoyo.
  * A 1024, también con la letra «Más grande».
  */
-async function fotoCon(page: Page, info: TestInfo, ruta: string, nombre: string, abrir?: () => Promise<void>, despues?: () => Promise<void>) {
+async function fotoCon(page: Page, info: TestInfo, ruta: Ruta, nombre: string, abrir?: () => Promise<void>, despues?: () => Promise<void>) {
   for (const ancho of anchosDe(info)) {
     await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
-    await visit(page, ruta);
+    await visit(page, typeof ruta === 'string' ? ruta : ruta(ancho));
     await abrir?.();
     // El ratón fuera del botón que se tocó: en computadora, encima de un botón lo pinta en tierra (su :hover).
     if (abrir) await page.mouse.move(ancho - 1, ALTO[ancho] - 1);
@@ -73,41 +82,45 @@ test.describe('Gerencia', () => {
       if (r.request().resourceType() === 'document') await soltar();
       return r.continue();
     });
-    const detenido = async (nombre: string, abrir: () => Promise<void>, ruta = RUTA) => {
+    const detenido = async (nombre: string, abrir: () => Promise<void>, ruta: Ruta = LISTA) => {
       detener = true;
       await fotoCon(page, info, ruta, nombre, abrir);
       await soltar();
       detener = false;
     };
 
-    await fotoCon(page, info, RUTA, 'paquetes');
-    await fotoCon(page, info, `${RUTA}&fallar=paquetes`, 'paquetes-error');
+    await fotoCon(page, info, conTableta, 'paquetes');
+    await fotoCon(page, info, `${LISTA}&fallar=paquetes`, 'paquetes-error');
     // Cargando (`loading.tsx`, junto a `carga3(3)`): la página tarda en leer (`?lento=paquetes`, solo en pruebas).
     for (const ancho of anchosDe(info)) {
       await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
-      await page.goto(`${RUTA}&lento=paquetes`, { waitUntil: 'commit' });
+      await page.goto(enTableta(ancho, '&lento=paquetes'), { waitUntil: 'commit' });
       await expect(page.getByRole('status').filter({ hasText: 'Cargando…' })).toHaveCount(1);
       await fotoFija(page, `${SALIDA}/${ancho}/paquetes-cargando.png`);
       await expect(page.getByRole('heading', { level: 1, name: 'Paquetes' })).toBeVisible({ timeout: 15_000 });
       await expect(page.getByText('Así salen en la app y en lumapilates.mx')).toBeVisible({ timeout: 15_000 });
     }
-    await fotoCon(page, info, RUTA, 'paquetes-hoja', abrir12);
-    await fotoCon(page, info, RUTA, 'paquetes-nuevo', async () => {
+    await fotoCon(page, info, conTableta, 'paquetes-hoja', abrir12);
+    await fotoCon(page, info, conTableta, 'paquetes-nuevo', async () => {
       await page.getByRole('main').getByRole('button', { name: 'Paquete nuevo' }).click();
       await expect(hoja).toHaveAccessibleName('Paquete nuevo');
     });
-    await fotoCon(page, info, RUTA, 'paquetes-quitar', async () => {
+    await fotoCon(page, info, conTableta, 'paquetes-quitar', async () => {
       await abrir12();
       await hoja.getByRole('switch', { name: 'Se vende' }).click();
       await expect(hoja).toHaveAccessibleName('¿Dejar de vender 12 clases?');
     });
-    await detenido('paquetes-guardando', async () => {
-      await abrir12();
-      await hoja.getByLabel('Precio').fill('2,200');
-      await hoja.getByRole('button', { name: 'Guardar 12 clases' }).click();
-      await expect(hoja.getByRole('button', { name: 'Guardando…' })).toBeVisible();
-      await expect(hoja.getByRole('button', { name: 'No, dejarlo así' })).toHaveCount(0);
-    });
+    await detenido(
+      'paquetes-guardando',
+      async () => {
+        await abrir12();
+        await hoja.getByLabel('Precio').fill('2,200');
+        await hoja.getByRole('button', { name: 'Guardar 12 clases' }).click();
+        await expect(hoja.getByRole('button', { name: 'Guardando…' })).toBeVisible();
+        await expect(hoja.getByRole('button', { name: 'No, dejarlo así' })).toHaveCount(0);
+      },
+      conTableta,
+    );
     // Sin internet: no se guarda nada.
     const sinInternet = async (abrir: () => Promise<void>, texto = 'No se pudo guardar. Revisa tu internet y vuelve a intentar.') => {
       await abrir();
@@ -118,7 +131,7 @@ test.describe('Gerencia', () => {
     await fotoCon(
       page,
       info,
-      RUTA,
+      conTableta,
       'paquetes-hoja-error',
       () =>
         sinInternet(async () => {
@@ -131,13 +144,13 @@ test.describe('Gerencia', () => {
     );
 
     // 1 · El vacío con los que no se venden debajo (`?vacio=1`: solo los que no se venden, como el dibujo, sin guardar nada).
-    await fotoCon(page, info, `${RUTA}&vacio=1`, 'paquetes-vacio');
+    await fotoCon(page, info, VACIO, 'paquetes-vacio');
 
     // 2 · Los Términos al cambiar los días, con el «Listo» arriba; «Deshacer» lo regresa después de la foto.
     await fotoCon(
       page,
       info,
-      `${RUTA}&terminos=1`,
+      `${LISTA}&terminos=1`,
       'paquetes-terminos',
       async () => {
         await abrirPaq('16 clases');
@@ -154,22 +167,24 @@ test.describe('Gerencia', () => {
 
     // 3 · La hoja de uno que no se vende; volviendo a venderse (detenido); ya se vende otra vez (y se deja como estaba).
     const abrirPromo = () => abrirPaq('Promoción de enero');
-    await fotoCon(page, info, RUTA, 'paquetes-fuera', abrirPromo);
+    await fotoCon(page, info, FUERA, 'paquetes-fuera', abrirPromo);
     await detenido('paquetes-volviendo', async () => {
       await abrirPromo();
       await hoja.getByRole('switch', { name: 'Se vende' }).click();
       await expect(hoja.getByRole('switch', { name: 'Se vende' })).toHaveAttribute('aria-busy', 'true');
-    });
+    }, FUERA);
     await fotoCon(
       page,
       info,
-      RUTA,
+      FUERA,
       'paquetes-otravez',
       async () => {
         await abrirPromo();
         await hoja.getByRole('switch', { name: 'Se vende' }).click();
         await expect(page.getByText('Listo. Promoción de enero se vende otra vez.')).toBeVisible();
         await expect(hoja.getByRole('switch', { name: 'Se vende' })).toBeChecked();
+        // Las alumnas de verdad (cuatro, e2e-prepare), como el dibujo: la hoja ya tomó las del servidor.
+        await expect(hoja.getByText('4 alumnas lo tienen hoy; lo suyo no cambia.')).toBeVisible();
       },
       async () => {
         await hoja.getByRole('switch', { name: 'Se vende' }).click();
@@ -180,8 +195,8 @@ test.describe('Gerencia', () => {
     );
 
     // 4 · La clase muestra y el Ilimitado: «Clases» apagado; en la muestra, «Es el recomendado» apagado y a la vista.
-    await fotoCon(page, info, RUTA, 'paquetes-muestra', () => abrirPaq('Clase muestra'));
-    await fotoCon(page, info, RUTA, 'paquetes-ilimitado', () => abrirPaq('Ilimitado'));
+    await fotoCon(page, info, LISTA, 'paquetes-muestra', () => abrirPaq('Clase muestra'));
+    await fotoCon(page, info, LISTA, 'paquetes-ilimitado', () => abrirPaq('Ilimitado'));
 
     // 5 · La pregunta con una y con ninguna (`?alumnas=N`, sin guardar nada), guardando y sin internet.
     const preguntar = async () => {
@@ -189,8 +204,8 @@ test.describe('Gerencia', () => {
       await hoja.getByRole('switch', { name: 'Se vende' }).click();
       await expect(hoja).toHaveAccessibleName('¿Dejar de vender 12 clases?');
     };
-    await fotoCon(page, info, `${RUTA}&alumnas=1`, 'paquetes-quitar-una', preguntar);
-    await fotoCon(page, info, `${RUTA}&alumnas=0`, 'paquetes-quitar-cero', preguntar);
+    await fotoCon(page, info, `${LISTA}&alumnas=1`, 'paquetes-quitar-una', preguntar);
+    await fotoCon(page, info, `${LISTA}&alumnas=0`, 'paquetes-quitar-cero', preguntar);
     await detenido('paquetes-quitando', async () => {
       await preguntar();
       await hoja.getByRole('button', { name: 'Sí, dejar de venderlo' }).click();
@@ -199,7 +214,7 @@ test.describe('Gerencia', () => {
     await fotoCon(
       page,
       info,
-      RUTA,
+      LISTA,
       'paquetes-quitar-error',
       () =>
         sinInternet(async () => {
@@ -213,13 +228,13 @@ test.describe('Gerencia', () => {
     // 6 · El campo con su error (el servidor no lo acepta: no se guarda nada).
     // Decidido por el usuario (2026-12-13): la foto queda así. El botón dice «Guardar» más el nombre escrito (aquí «Guardar 8 clases»);
     // el dibujo trae «Guardar 12 clases», y eso no es diferencia de diseño: no se «arregla».
-    await fotoCon(page, info, RUTA, 'paquetes-error-nombre', async () => {
+    await fotoCon(page, info, LISTA, 'paquetes-error-nombre', async () => {
       await abrir12();
       await hoja.getByLabel('Nombre', { exact: true }).fill('8 clases');
       await hoja.getByRole('button', { name: 'Guardar 8 clases' }).click();
       await expect(hoja.getByRole('alert')).toHaveText('Ya hay un paquete con ese nombre.');
     });
-    await fotoCon(page, info, RUTA, 'paquetes-error-precio', async () => {
+    await fotoCon(page, info, LISTA, 'paquetes-error-precio', async () => {
       await abrir12();
       await hoja.getByLabel('Precio').fill('$0');
       await hoja.getByRole('button', { name: 'Guardar 12 clases' }).click();
@@ -231,7 +246,7 @@ test.describe('Gerencia', () => {
     await fotoCon(
       page,
       info,
-      RUTA,
+      LISTA,
       'paquetes-listo',
       async () => {
         await abrir12();
@@ -245,7 +260,7 @@ test.describe('Gerencia', () => {
     await fotoCon(
       page,
       info,
-      RUTA,
+      LISTA,
       'paquetes-listoq',
       async () => {
         await preguntar();
@@ -254,6 +269,48 @@ test.describe('Gerencia', () => {
         await expect(page.getByText('Listo. 12 clases ya no se vende.')).toBeVisible();
       },
       quedoComoEstaba,
+    );
+    // «Listo» al crear, sin «Deshacer» (p13lis, `listonuevo`): «Promoción de enero» nueva, al final de los seis y a la venta.
+    // Ya hay una que no se vende (e2e-prepare) y los nombres no se repiten: se le cambia el nombre antes, en la página sin
+    // escena. Después, la nueva deja de venderse con otro nombre (no sale en ninguna escena) y la de antes recupera el suyo.
+    const PROMO = 'Promoción de enero';
+    const APARTE = `${PROMO} · aparte`;
+    const renombrar = async (de: string, a: string) => {
+      await abrirPaq(de);
+      await hoja.getByLabel('Nombre', { exact: true }).fill(a);
+      await hoja.getByRole('button', { name: `Guardar ${minuscula(a)}` }).click();
+      await expect(hoja).toBeHidden();
+    };
+    await fotoCon(
+      page,
+      info,
+      LISTA,
+      'paquetes-listonuevo',
+      async () => {
+        await visit(page, BASE);
+        await renombrar(PROMO, APARTE);
+        await visit(page, LISTA);
+        await page.getByRole('main').getByRole('button', { name: 'Paquete nuevo' }).click();
+        await hoja.getByLabel('Nombre', { exact: true }).fill(PROMO);
+        await hoja.getByLabel('Renglón de apoyo (opcional)').fill('Solo este mes');
+        await hoja.getByLabel('Precio').fill('$1,800');
+        await hoja.getByLabel('Clases', { exact: true }).fill('10');
+        await hoja.getByLabel('Días para usarlas').fill('30');
+        await hoja.getByRole('button', { name: `Guardar ${minuscula(PROMO)}` }).click();
+        await expect(hoja).toBeHidden();
+        await expect(page.getByText(`Listo. ${PROMO} ya se vende en la app y en la web.`)).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Deshacer' })).toHaveCount(0);
+        await expect(page.getByRole('main').getByText(PROMO, { exact: true }).first()).toBeVisible();
+      },
+      async () => {
+        await abrirPaq(PROMO);
+        await hoja.getByLabel('Nombre', { exact: true }).fill(`Foto ${Date.now()}`);
+        await hoja.getByRole('switch', { name: 'Se vende' }).click();
+        await hoja.getByRole('button', { name: 'Sí, dejar de venderlo' }).click();
+        await expect(hoja).toBeHidden();
+        await visit(page, BASE);
+        await renombrar(APARTE, PROMO);
+      },
     );
 
     await soltar();
@@ -265,7 +322,7 @@ test.describe('Recepción', () => {
   test.use({ storageState: RECEPCION });
 
   test('paquetes, solo para ver', async ({ page }, info) => {
-    await fotoCon(page, info, RUTA, 'paquetes-recepcion');
-    await fotoCon(page, info, `${RUTA}&vacio=1`, 'paquetes-vacio-recepcion');
+    await fotoCon(page, info, conTableta, 'paquetes-recepcion');
+    await fotoCon(page, info, VACIO, 'paquetes-vacio-recepcion');
   });
 });
