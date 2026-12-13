@@ -343,3 +343,28 @@ for (const ancho of [390, 768]) {
     }
   });
 }
+
+// Revisión de las tandas 4 y 5 de la 4c, punto 1: de 768 para arriba la casilla se toca en 44 de alto con un `::before` que
+// cubre el renglón del texto; la liga «Aviso de privacidad» queda encima de él: se abre en otra pestaña y la casilla no se
+// marca. Los 44 de la casilla siguen. No se guarda nada (Sofía).
+test.describe('Tu salud de 768 para arriba, con Sofía', () => {
+  test.use({ storageState: ALUMNA });
+
+  test('la liga «Aviso de privacidad» se abre sin marcar la casilla, y la casilla se sigue tocando en 44', async ({ page }) => {
+    const compu = esComputadora(page);
+    await page.setViewportSize(compu ? { width: 1280, height: 800 } : { width: 768, height: 1024 });
+    await visit(page, '/cuenta/salud');
+    const tuSalud = compu ? page.getByRole('dialog', { name: 'Tu salud' }) : page.locator('main');
+    const casilla = tuSalud.getByRole('checkbox', { name: /Acepto que LÜMA guarde/ });
+    await expect(casilla).not.toBeChecked();
+    const texto = casilla.locator('..').locator('label:not([aria-hidden])');
+    const [pestana] = await Promise.all([page.context().waitForEvent('page', { timeout: 5_000 }), texto.getByRole('link', { name: /Aviso de privacidad/ }).click({ timeout: 5_000 })]);
+    await pestana.waitForLoadState();
+    await expect(pestana).toHaveURL(/\/cuenta\/politicas\?ver=privacidad$/);
+    await pestana.close();
+    await expect(casilla).not.toBeChecked();
+    // 8 px arriba del texto, fuera de la liga, todavía la marca.
+    await texto.click({ position: { x: 4, y: -8 } });
+    await expect(casilla).toBeChecked();
+  });
+});

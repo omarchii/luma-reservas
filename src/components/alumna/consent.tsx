@@ -69,8 +69,9 @@ export function AConsent({ id, checked, onChange, error, short, cerca, cuelga, r
           htmlFor={id}
           className={cn(
             'min-w-0 cursor-pointer text-sm leading-normal text-(--a-txt2)',
-            // El toque de 44 sobre el renglón de 24: del cuadro (36 a la izquierda: 24 más los 12 del hueco) a la orilla.
-            cuelga && 'md:relative md:before:absolute md:before:-inset-y-2.5 md:before:right-0 md:before:-left-9',
+            // El toque de 44 sobre el renglón de 24: del cuadro (36 a la izquierda: 24 más los 12 del hueco) a la orilla. La
+            // liga del texto va encima (`relative`, después en el árbol): si no, el `::before` se queda con su toque y la casilla se marca.
+            cuelga && 'md:relative md:before:absolute md:before:-inset-y-2.5 md:before:right-0 md:before:-left-9 md:[&_a]:relative',
           )}
         >
           {children}
