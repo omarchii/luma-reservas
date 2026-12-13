@@ -1222,6 +1222,8 @@ test.describe('Las hojas del Inicio', () => {
     const boton = (page: Page, quien: string) => tarjeta(page, quien).getByRole('button', { name: /^(Revisar|Llamarle)/ });
     const hoja = (page: Page) => page.getByRole('dialog');
     const cerrarConLaX = (page: Page) => hoja(page).getByRole('button', { name: 'Cerrar' }).first().click();
+    /** La ✕ de la hoja: se llama «Cerrar» y no tiene texto (D-67; solo la pausa mientras sus botones deciden). */
+    const equis = (page: Page) => hoja(page).getByRole('button', { name: 'Cerrar' }).filter({ hasNotText: /\S/ });
     /** Corta las acciones del servidor, como sin internet; devuelve cómo regresarlas. */
     const sinRed = async (page: Page) => {
       await page.route('**/panel', (r) => (r.request().method() === 'POST' ? r.abort() : r.continue()));
@@ -1243,6 +1245,8 @@ test.describe('Las hojas del Inicio', () => {
         await expect(h.getByRole('link', { name: 'Escribirle a Natalia por WhatsApp' })).toHaveAttribute('href', /^https:\/\/wa\.me\/\d{12}$/);
         await expect(h.getByText('No le llegó el aviso por correo ni a su app.')).toBeVisible();
         await expect(h.getByRole('button', { name: 'Ya se enteró' })).toBeEnabled();
+        // Trae «Cerrar»: sin ✕ (ELECCIONES-P10).
+        await expect(equis(page)).toHaveCount(0);
         await revisarAccesibilidad(page);
         await h.getByRole('button', { name: 'Cerrar' }).last().click();
         await expect(hoja(page)).toHaveCount(0);
@@ -1259,10 +1263,47 @@ test.describe('Las hojas del Inicio', () => {
         await expect(h.getByText(/^La pidió (hoy|ayer) a las?\s/)).toBeVisible();
         await expect(h.getByText(/^vencería su paquete; hoy vence el/)).toBeVisible();
         await expect(h.getByText(/reservadas? regresa/)).toHaveCount(0); // No tiene clases esos días.
+        // Sus dos botones deciden: lleva la ✕, en la esquina y sin tocar el ícono (ELECCIONES-P10).
+        await expect(equis(page)).toBeVisible();
+        const [x, icono] = await Promise.all([equis(page).boundingBox(), h.locator('[data-icono]').boundingBox()]);
+        expect(x!.x, 'la ✕ en su esquina, sin tocar el ícono').toBeGreaterThanOrEqual(icono!.x + icono!.width);
+        // El título no se aparta de la ✕ (def\inicio-clases.cjs:37-39): sin los 36 a cada lado de la pieza común.
+        expect(await h.locator('h2').evaluate((e) => getComputedStyle(e.parentElement!).paddingLeft)).toBe('0px');
         await revisarAccesibilidad(page);
         await page.keyboard.press('Escape');
         await expect(hoja(page)).toHaveCount(0);
         await expect(boton(page, 'Mariana')).toBeFocused();
+      });
+
+      test('la pausa lleva la ✕ cargando, con sus dos botones apagados, y otra vez después de no poder guardar', async ({ page }) => {
+        await visit(page, '/panel');
+        // Cargando: la lectura se detiene y al final se corta (no se guarda nada).
+        let soltar = () => {};
+        const suelta = new Promise<void>((ok) => (soltar = ok));
+        await page.route('**/panel', async (r) => {
+          if (r.request().method() !== 'POST') return r.continue();
+          await suelta;
+          await r.abort();
+        });
+        await boton(page, 'Mariana').click();
+        await expect(hoja(page).getByRole('button', { name: 'Aceptar la pausa' })).toBeDisabled();
+        await expect(hoja(page).getByRole('button', { name: 'No se puede' })).toBeDisabled();
+        await expect(equis(page)).toBeVisible();
+        soltar();
+        await page.unrouteAll({ behavior: 'wait' });
+        await page.keyboard.press('Escape');
+        await expect(hoja(page)).toHaveCount(0);
+        // Sin poder guardar: el error, y sus dos botones con la ✕ otra vez.
+        await boton(page, 'Mariana').click();
+        await expect(hoja(page).getByRole('button', { name: 'Aceptar la pausa' })).toBeEnabled();
+        const regresar = await sinRed(page);
+        await hoja(page).getByRole('button', { name: 'Aceptar la pausa' }).click();
+        await expect(hoja(page).getByRole('alert')).toBeVisible();
+        await expect(hoja(page).getByRole('button', { name: 'Aceptar la pausa' })).toBeEnabled();
+        await expect(equis(page)).toBeVisible();
+        await regresar();
+        await cerrarConLaX(page);
+        await expect(hoja(page)).toHaveCount(0);
       });
 
       test('si no se pudo leer, la hoja lo dice y «Intentar de nuevo» la trae sin perder el foco', async ({ page }) => {
@@ -1276,14 +1317,16 @@ test.describe('Las hojas del Inicio', () => {
           await expect(hoja(page).getByText(/^(Desde|Hasta)$/)).toHaveCount(0);
           await expect(hoja(page).getByText(/^Quiere congelar|^No le llegó/)).toHaveCount(0);
           await expect(hoja(page).getByRole('link')).toHaveCount(0);
-          // Con texto: la ✕ de la hoja también se llama «Cerrar».
-          const botones = hoja(page).getByRole('button', { name: /^(Intentar de nuevo|Cerrar)$/ }).filter({ hasText: /\S/ });
+          // Trae «Cerrar»: sin ✕ (D-67), también en la pausa.
+          const botones = hoja(page).getByRole('button', { name: /^(Intentar de nuevo|Cerrar)$/ });
           await expect(botones).toHaveText(['Intentar de nuevo', 'Cerrar']);
+          await expect(equis(page)).toHaveCount(0);
           await regresar();
           await hoja(page).getByRole('button', { name: 'Intentar de nuevo' }).click();
           await expect(hoja(page).getByRole('button', { name: listo })).toBeEnabled();
           await expect(hoja(page).getByRole('alert')).toHaveCount(0);
           await expect(hoja(page).getByRole('group')).toBeFocused();
+          await expect(equis(page)).toHaveCount(quien === 'Mariana' ? 1 : 0);
           await cerrarConLaX(page);
           await expect(hoja(page)).toHaveCount(0);
         }
@@ -1304,7 +1347,10 @@ test.describe('Las hojas del Inicio', () => {
           });
           await hoja(page).getByRole('button', { name: listo }).click();
           await expect(hoja(page).getByRole('button', { name: listo === 'Ya se enteró' ? listo : 'Aceptando…' })).toHaveAttribute('aria-busy', 'true');
-          await cerrarConLaX(page);
+          // Mientras guarda no hay ✕ (D-67): la pausa se cierra con Esc; «No se ha enterado», con su «Cerrar».
+          await expect(equis(page)).toHaveCount(0);
+          if (quien === 'Mariana') await page.keyboard.press('Escape');
+          else await hoja(page).getByRole('button', { name: 'Cerrar' }).last().click();
           await expect(hoja(page)).toHaveCount(0);
           cortar();
           await expect(page.getByText(`No supimos si se guardó lo de ${quien}. Ábrela otra vez para ver.`)).toBeVisible();
@@ -1349,7 +1395,9 @@ test.describe('Las hojas del Inicio', () => {
             await r.continue();
           });
           await hoja(page).getByRole('button', { name: listo }).click();
-          await cerrarConLaX(page);
+          // Mientras guarda no hay ✕ (D-67): la pausa se cierra con Esc; «No se ha enterado», con su «Cerrar».
+          if (quien === 'Mariana') await page.keyboard.press('Escape');
+          else await hoja(page).getByRole('button', { name: 'Cerrar' }).last().click();
           await expect(hoja(page)).toHaveCount(0);
           soltar();
           await enEntrar();
@@ -1391,6 +1439,7 @@ test.describe('Las hojas del Inicio', () => {
         const ayuda = h.getByText('Si quieres, dile por qué.');
         const dondeLoLee = h.getByText('Lo lee en su app, en Mis clases.');
         await expect(nota).toBeFocused();
+        await expect(equis(page)).toHaveCount(0); // Trae «Regresar» (ELECCIONES-P10).
         await expect(h.getByText('0 de 280')).toBeVisible();
         // En celular un solo renglón de apoyo, bajo el campo; en tableta y computadora, uno bajo el título y otro bajo el campo (bloque 9).
         await expect(ayuda).toBeVisible();
@@ -1487,11 +1536,44 @@ test.describe('Las hojas del Inicio', () => {
         const [a, b] = await Promise.all([sinCel.locator('..').boundingBox(), aviso.locator('..').boundingBox()]);
         expect(Math.round(b!.y - (a!.y + a!.height))).toBe(8);
       });
+      test('en tableta, ventana de 500 al centro con relleno de 32: la pausa, «No se puede», «No se ha enterado» y celebrar', async ({ page, isMobile }) => {
+        test.skip(!isMobile, 'La tableta, en el teléfono');
+        await page.setViewportSize({ width: 768, height: 1024 });
+        // ELECCIONES-P10 (2026-12-11): la medida de computadora, 500 con relleno 32 (el bloque 9 la dibujó a 520 con 36).
+        const mide = async (cual: string) => {
+          const h = hoja(page);
+          await expect(h).toBeVisible();
+          await expect.poll(async () => (await h.boundingBox())!.width, cual).toBe(500);
+          const m = await h.evaluate((d) => {
+            const r = d.getBoundingClientRect(), icono = d.querySelector('[data-icono]')!.getBoundingClientRect();
+            const cuerpo = getComputedStyle(d.querySelector('[data-desplaza]')!);
+            return { izq: r.left, der: innerWidth - r.right, arriba: icono.top - r.top, ci: cuerpo.paddingLeft, cd: cuerpo.paddingRight };
+          });
+          expect(Math.round(m.izq), `${cual}: al centro`).toBe(Math.round(m.der));
+          expect(Math.round(m.arriba), `${cual}: 32 arriba`).toBe(32);
+          expect([m.ci, m.cd], `${cual}: 32 a los lados`).toEqual(['32px', '32px']);
+        };
+        await abrir(page, 'Dos clases regresan');
+        await mide('la pausa');
+        await hoja(page).getByRole('button', { name: 'No se puede' }).click();
+        await expect(page.getByRole('dialog', { name: 'No se puede esta vez' })).toBeVisible();
+        await mide('«No se puede esta vez»');
+        await page.keyboard.press('Escape');
+        await expect(hoja(page)).toHaveCount(0);
+        await page.getByRole('button', { name: 'Se canceló la clase', exact: true }).click();
+        await mide('«No se ha enterado»');
+        await page.keyboard.press('Escape');
+        await visit(page, '/panel/muestrario/inicio?estado=celebrar');
+        await page.getByRole('region', { name: /^Para celebrar hoy/ }).getByRole('button', { name: /^Regina/ }).click();
+        await mide('celebrar');
+      });
       test('si ya no se puede aceptar, dice por qué y no lo ofrece', async ({ page, isMobile }) => {
         await abrir(page, 'Ya no se puede');
         await expect(hoja(page).getByText('Ese paquete ya usó su pausa.')).toBeVisible();
         await expect(hoja(page).getByRole('button', { name: 'Aceptar la pausa' })).toHaveCount(0);
         await expect(hoja(page).getByRole('button', { name: 'No se puede' })).toBeEnabled();
+        await expect(hoja(page).getByRole('button', { name: 'Cerrar' })).toHaveText('Cerrar');
+        await expect(equis(page)).toHaveCount(0); // Trae «Cerrar» (ELECCIONES-P10).
         // En celular, un solo renglón de apoyo: el de abajo; el del paquete, solo en tableta y computadora.
         await expect(hoja(page).getByText('Quiere congelar su paquete de 16 clases.')).toHaveCount(isMobile ? 0 : 1);
       });

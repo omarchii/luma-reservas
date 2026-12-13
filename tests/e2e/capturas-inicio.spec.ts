@@ -416,9 +416,9 @@ test.describe('Las hojas del Inicio', () => {
     }
   });
 
-  /** Abre una hoja con `abrir` y la retrata en cada ancho, en una ventana como la del dibujo. */
+  /** Abre una hoja con `abrir` y la retrata en cada ancho (en el teléfono también a 768, la tableta), en una ventana como la del dibujo. */
   async function hoja(page: Page, info: TestInfo, nombre: string, abrir: () => Promise<void>) {
-    for (const ancho of anchosDe(info)) {
+    for (const ancho of info.project.name === 'telefono' ? ([390, 768] as const) : anchosDe(info)) {
       await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
       await abrir();
       await expect(page.getByRole('dialog')).toBeVisible();

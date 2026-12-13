@@ -27,7 +27,7 @@ const texto = (h: string) => h.replace(/<[^>]+>/g, '|').replace(/\|+/g, '|');
  * caja que lo esconde en un ancho (`min-[600px]:hidden`, solo en celular; `max-[600px]:hidden`, desde la tableta).
  */
 function renglonesPorAncho(h: string) {
-  const todos = [...h.matchAll(/(?:<div class="([^"]*)">)?<p class="[^"]*justify-center[^"]*">.*?<span>(.*?)<\/span><\/p>/g)].map((m) => ({ caja: m[1] ?? '', texto: m[2] }));
+  const todos = [...h.matchAll(/(?:<div class="([^"]*)">)?<p class="[^"]*justify-center[^"]*">.*?<span(?: class="[^"]*")?>(.*?)<\/span><\/p>/g)].map((m) => ({ caja: m[1] ?? '', texto: m[2] }));
   return {
     celular: todos.filter((r) => !r.caja.includes('max-[600px]:hidden')).map((r) => r.texto),
     grande: todos.filter((r) => !r.caja.includes('min-[600px]:hidden')).map((r) => r.texto),
@@ -107,7 +107,7 @@ describe('su hoja (spec, sección 6)', () => {
   it('si viene: el boleto de su clase, qué hacer y «Abrir su clase»; sin teléfono', () => {
     for (const [x, frase] of [[primera, 'Recíbela y enséñale el reformer.'], [meta, 'Es una meta de Tu camino: felicítala.'], [cumple, 'Felicítala cuando llegue.']] as const) {
       const h = dentro(x);
-      expect(h).toContain('data-boleto');
+      expect(h).toContain('data-boleto=""');
       for (const t of ['Hoy', '9:00 AM', 'con Mary Tere', frase, 'Abrir su clase', 'Cerrar']) expect(texto(h)).toContain(t);
       expect(h).toContain('src="/fotos/mary-sm.webp"');
       expect(h).toContain('href="/panel/clases?dia=2026-12-09&amp;clase=c1"');
@@ -131,7 +131,7 @@ describe('su hoja (spec, sección 6)', () => {
   it('si su clase ya terminó, no pide nada: queda el boleto y sus botones', () => {
     for (const x of [primera, meta, cumple, { ...cumple, numero: 25, tambien: 'meta' as const }]) {
       const h = dentro({ ...x, clase: { ...x.clase!, terminada: true } });
-      expect(h).toContain('data-boleto');
+      expect(h).toContain('data-boleto=""');
       for (const t of ['Abrir su clase', 'Cerrar']) expect(h).toContain(t);
       expect(h).not.toMatch(/felicítala|Recíbela|También|reformer|Tu camino/i);
       // Ni renglón ni su caja: el boleto y los botones quedan seguidos.
@@ -152,7 +152,7 @@ describe('su hoja (spec, sección 6)', () => {
   });
   it('si no viene: su teléfono con llamar y WhatsApp, y «Abrir su ficha»', () => {
     const h = dentro(noViene);
-    expect(h).not.toContain('data-boleto');
+    expect(h).not.toContain('data-boleto=""');
     expect(h).toContain('href="tel:+529983334444"');
     expect(h).toContain('aria-label="Llamarle a Gabriela"');
     expect(h).toContain('href="https://wa.me/529983334444"');

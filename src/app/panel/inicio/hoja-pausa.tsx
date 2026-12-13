@@ -62,6 +62,9 @@ type Props = {
  */
 export function HojaPausa({ tarjeta, conApellido, ahora, alCerrar, alQuitar, acciones = ACCIONES }: Props) {
   const ultima = useUltima(tarjeta && { t: tarjeta, nombre: conApellido ? `${tarjeta.alumna.name} ${tarjeta.alumna.lastName}` : tarjeta.alumna.name });
+  // La ✕ (D-67, ELECCIONES-P10): solo mientras sus botones son «Aceptar la pausa» y «No se puede», que deciden los dos. Con
+  // «Cerrar» (no cargó, ya no se puede aceptar), en «No se puede esta vez» (trae «Regresar») y mientras guarda, sin ella.
+  const [conEquis, setConEquis] = useState(true);
   return (
     <HojaD33
       open={tarjeta !== null}
@@ -69,10 +72,12 @@ export function HojaPausa({ tarjeta, conApellido, ahora, alCerrar, alQuitar, acc
       icono={<Copo />}
       titulo={ultima ? tituloPausa(ultima.valor.nombre) : ''}
       botones={null}
-      // Un nombre de una sola palabra muy larga se parte en lugar de salirse.
-      className="[&_h2]:wrap-anywhere"
+      sinSalida={conEquis}
+      // Un nombre de una sola palabra muy larga se parte en lugar de salirse. El título no se aparta de la ✕: va en la
+      // esquina, arriba del ícono, y no lo toca (hojas-2026-12-11, def\inicio-clases.cjs:37-39).
+      className="[&_h2]:wrap-anywhere [&>div>div:has(>h2)]:px-0"
     >
-      {ultima && <ContenidoPausa key={ultima.vez} {...ultima.valor} ahora={ahora} acciones={acciones} alCerrar={alCerrar} alQuitar={() => alQuitar(ultima.valor.t)} />}
+      {ultima && <ContenidoPausa key={ultima.vez} {...ultima.valor} ahora={ahora} acciones={acciones} alCerrar={alCerrar} alQuitar={() => alQuitar(ultima.valor.t)} alCambiarEquis={setConEquis} />}
     </HojaD33>
   );
 }
@@ -80,9 +85,9 @@ export function HojaPausa({ tarjeta, conApellido, ahora, alCerrar, alQuitar, acc
 const tituloPausa = (nombre: string) => `${nombre} pide una pausa`;
 const TITULO_NO = 'No se puede esta vez';
 
-type PropsContenido = { t: TarjetaPausa; nombre: string; ahora: Date; acciones: Acciones; alCerrar: () => void; alQuitar: () => void };
+type PropsContenido = { t: TarjetaPausa; nombre: string; ahora: Date; acciones: Acciones; alCerrar: () => void; alQuitar: () => void; alCambiarEquis: (con: boolean) => void };
 
-function ContenidoPausa({ t, nombre, ahora, acciones, alCerrar, alQuitar }: PropsContenido) {
+function ContenidoPausa({ t, nombre, ahora, acciones, alCerrar, alQuitar, alCambiarEquis }: PropsContenido) {
   const zona = useRef<HTMLDivElement>(null);
   const aLaVista = useALaVista();
   const leer = () => acciones.leer({ requestId: t.id });
@@ -120,6 +125,9 @@ function ContenidoPausa({ t, nombre, ahora, acciones, alCerrar, alQuitar }: Prop
     for (let e = z?.parentElement; e && e.role !== 'dialog'; e = e.parentElement) e.scrollTo(0, 0);
     (z?.querySelector<HTMLElement>('textarea') ?? z)?.focus({ preventScroll: true });
   }, [paso]);
+  // Antes de pintar (`useLayoutEffect`): la ✕ no se asoma un instante donde no va.
+  const conEquis = paso === 'ver' && !lectura.fallo && !p?.noSePuede && !guardando;
+  useLayoutEffect(() => alCambiarEquis(conEquis), [alCambiarEquis, conEquis]);
   const notaPasada = limitState(nota, NOTA_PAUSA_MAX).over > 0;
   const ir = (a: 'ver' | 'no') => {
     setError(null);
