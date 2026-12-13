@@ -2,7 +2,7 @@
 
 import { Popover } from '@base-ui/react/popover';
 import { ChevronDown, type LucideIcon } from 'lucide-react';
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react';
 import { Bandera, CountryList } from '@/components/alumna/country-list';
 import { AFieldError, ALabel } from '@/components/alumna/field';
 import { usePhoneInput } from '@/components/use-phone-input';
@@ -100,8 +100,20 @@ export function APhoneField({ id, label, icon, value, onChange, error, country: 
     </>
   );
 
+  // En su lugar, Esc con la lista abierta (el foco en la bandera, en el número o en la lista) cierra solo la lista: lo marca
+  // como usado (`preventDefault`) y la hoja no se cierra (`ASheet`), así no se pierde lo escrito. Si el foco estaba en la
+  // lista, regresa a la bandera.
+  const escCierraLaLista = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (!enLugar || !open || e.key !== 'Escape') return;
+    e.preventDefault();
+    e.stopPropagation();
+    const enLaLista = document.getElementById(listaId)?.contains(document.activeElement);
+    setOpen(false);
+    if (enLaLista) boton.current?.focus();
+  };
+
   return (
-    <div ref={caja} className="flex min-w-0 flex-col gap-2">
+    <div ref={caja} className="flex min-w-0 flex-col gap-2" onKeyDown={escCierraLaLista}>
       <ALabel htmlFor={id} icon={icon}>
         {label}
       </ALabel>
@@ -156,17 +168,8 @@ export function APhoneField({ id, label, icon, value, onChange, error, country: 
         />
       </div>
       {enLugar && open ? (
-        // En su lugar: a todo el ancho del campo, 6 px bajo él (8 del hueco menos 2). Esc la cierra sin cerrar la hoja.
-        <div
-          id={listaId}
-          className={cn('-mt-0.5 flex flex-col', ALTO_EN_LUGAR, TARJETA)}
-          onKeyDown={(e) => {
-            if (e.key !== 'Escape') return;
-            e.stopPropagation();
-            setOpen(false);
-            boton.current?.focus();
-          }}
-        >
+        // En su lugar: a todo el ancho del campo, 6 px bajo él (8 del hueco menos 2). Esc la cierra sin cerrar la hoja (arriba).
+        <div id={listaId} className={cn('-mt-0.5 flex flex-col', ALTO_EN_LUGAR, TARJETA)}>
           <CountryList options={options} selected={country} onPick={pickAndClose} className="min-h-0" />
         </div>
       ) : null}

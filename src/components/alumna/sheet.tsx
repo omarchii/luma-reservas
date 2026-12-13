@@ -87,6 +87,11 @@ export function ASheet({ open, onClose, onEsc, size = 'sm', finalFocus, children
       open={open}
       onOpenChange={(next, details) => {
         if (next) return;
+        // Un Esc que ya usó algo de adentro (la lista de países en su lugar lo marca con `preventDefault`) no cierra la hoja.
+        if (details.reason === 'escape-key' && details.event.defaultPrevented) {
+          details.cancel();
+          return;
+        }
         if (onClose) onClose();
         else if (details.reason === 'escape-key') onEsc?.();
       }}

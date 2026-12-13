@@ -89,6 +89,39 @@ test.describe('Mis datos, con Sofía', () => {
     }
   });
 
+  // Revisión de las tandas 4 y 5 de la 4c, punto 2: con la lista en su lugar abierta, Esc cierra solo la lista (con el foco
+  // en la bandera o dentro de la lista) y la hoja se queda con lo escrito; el siguiente Esc ya cierra la hoja. No se guarda.
+  test('«Tu celular» en celular: Esc con la lista en su lugar cierra solo la lista y no se pierde lo escrito', async ({ page }) => {
+    test.skip(esComputadora(page), 'La lista en su lugar es de celular');
+    await visit(page, '/cuenta/datos');
+    await page.getByRole('button', { name: 'Cambiar celular' }).click();
+    const hoja = page.getByRole('dialog', { name: 'Tu celular' });
+    const numero = hoja.getByLabel('Celular', { exact: true });
+    await numero.fill('998 310 2244');
+    const lada = hoja.getByRole('button', { name: /^País: México, \+52/ });
+    const buscador = page.getByRole('combobox', { name: 'Busca tu país' });
+    // Con el foco en la bandera, como queda al abrirla.
+    await lada.click();
+    await expect(buscador).toBeVisible();
+    await expect(lada).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(buscador).toHaveCount(0);
+    await expect(hoja).toBeVisible();
+    await expect(numero).toHaveValue('998 310 2244');
+    await expect(lada).toBeFocused();
+    // Con el foco dentro de la lista (el buscador): se cierra y el foco regresa a la bandera.
+    await lada.click();
+    await buscador.focus();
+    await page.keyboard.press('Escape');
+    await expect(buscador).toHaveCount(0);
+    await expect(hoja).toBeVisible();
+    await expect(numero).toHaveValue('998 310 2244');
+    await expect(lada).toBeFocused();
+    // Ya sin la lista, Esc cierra la hoja, como siempre.
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+
   test('enseña sus datos con «Cambiar», su salud, cerrar en todos y cómo borrar su cuenta', async ({ page }) => {
     await visit(page, '/cuenta/datos');
     await expect(page.getByRole('heading', { level: 1, name: 'Mis datos' })).toBeVisible();
