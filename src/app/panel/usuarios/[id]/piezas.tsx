@@ -2,7 +2,7 @@
 
 import { ChevronRight, CircleAlert } from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
-import { Spinner } from '@/components/publish/spinner';
+import { Aro } from '@/components/publish/spinner';
 import { describedBy } from '@/lib/aria-campo';
 import { prefersReducedMotion } from '@/lib/breakpoints';
 import { cn } from '@/lib/utils';
@@ -76,7 +76,7 @@ export function AccionCuenta({
           franja ? 'size-11 motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-ui motion-safe:group-hover:group-not-aria-disabled:-translate-y-0.5' : 'size-10',
         )}
       >
-        {ocupado ? <Spinner className="size-5 border-2 border-current border-r-transparent" /> : icono}
+        {ocupado ? <Aro className="size-5" /> : icono}
       </span>
       {franja ? (
         <b id={`${id}-titulo`} className="max-w-full min-w-0 text-[0.9375rem] leading-[1.25] font-medium text-balance wrap-anywhere">
