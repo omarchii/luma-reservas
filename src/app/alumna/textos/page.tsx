@@ -6,7 +6,7 @@ import { loadStudioContact, whatsappLink, type StudioContact } from '@/lib/alumn
 import { topicMessage } from '@/lib/alumna/escribenos';
 import { errorSummary } from '@/lib/alumna/safe-log';
 import { getAlumna } from '@/lib/alumna/session';
-import { destinoTrasTextos } from '@/lib/alumna/textos-ruta';
+import { destinoTrasTextos, entrarDesdeTextos } from '@/lib/alumna/textos-ruta';
 import { TextosVista } from './textos-vista';
 
 export const metadata: Metadata = { title: 'Cambiamos nuestros textos' };
@@ -29,7 +29,8 @@ export default async function TextosPage({ searchParams }: { searchParams: Promi
   const { volver } = await searchParams;
   const destino = destinoTrasTextos(volver);
   const alumna = await getAlumna();
-  if (!alumna || alumna.firstTime) redirect('/entrar');
+  // Sin sesión, a Entrar con a dónde iba; si aún falta aceptar, el armazón la vuelve a traer aquí.
+  if (!alumna || alumna.firstTime) redirect(entrarDesdeTextos(volver));
   if (!alumna.textosPendientes) redirect(destino);
   const contacto = await loadStudioContact(db).catch((err: unknown) => {
     console.error('[alumna] /textos sin contacto del estudio:', errorSummary(err));

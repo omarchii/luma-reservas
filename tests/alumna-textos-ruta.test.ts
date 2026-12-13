@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as pendientes from '@/lib/alumna/textos-pendientes';
 import {
-  AVISO_TEXTOS, MIENTRAS_LO_LEIAS, NO_SE_PUDO_GUARDAR, TEXTOS_PATH, destinoTrasTextos, graciasTextos, rutaATextos, saludoTextos, textoAcepto, tituloDeTextos, valeDesde,
+  AVISO_TEXTOS, MIENTRAS_LO_LEIAS, NO_SE_PUDO_GUARDAR, TEXTOS_PATH, destinoTrasTextos, entrarDesdeTextos, graciasTextos, rutaATextos, saludoTextos, textoAcepto, tituloDeTextos, valeDesde,
 } from '@/lib/alumna/textos-ruta';
 
 describe('a /textos y de regreso', () => {
@@ -22,6 +22,9 @@ describe('a /textos y de regreso', () => {
     expect(destinoTrasTextos('/entrar')).toBe('/');
     expect(destinoTrasTextos('https://otro.mx')).toBe('/');
     expect(destinoTrasTextos(undefined)).toBe('/');
+    expect(entrarDesdeTextos('/mis-clases')).toBe('/entrar?volver=%2Fmis-clases');
+    expect(entrarDesdeTextos('/')).toBe('/entrar');
+    expect(entrarDesdeTextos('https://otro.mx')).toBe('/entrar');
   });
 
   it('los textos de la pantalla (spec 10, renglones 803-818)', () => {

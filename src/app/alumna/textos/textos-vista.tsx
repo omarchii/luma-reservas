@@ -5,7 +5,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { aceptarTextosAction, textosPendientesAction } from '@/app/alumna/_acciones/textos';
 import { dejarAviso } from '@/components/alumna/aviso-al-volver';
 import type { StudioContact } from '@/lib/alumna/contacto';
-import { AVISO_TEXTOS, MIENTRAS_LO_LEIAS, NO_SE_PUDO_GUARDAR, graciasTextos } from '@/lib/alumna/textos-ruta';
+import { AVISO_TEXTOS, MIENTRAS_LO_LEIAS, NO_SE_PUDO_GUARDAR, entrarDesdeTextos, graciasTextos } from '@/lib/alumna/textos-ruta';
+import { SESSION_CLOSED } from '@/lib/messages';
 import { HojaSalir, HojaTextoCompleto } from './hojas-textos';
 import { TextosCuerpo, type LecturaPendientes } from './textos-cuerpo';
 
@@ -26,7 +27,9 @@ export function TextosVista({ nombre, volver, contacto, escribenos }: { nombre: 
   /** Pone lo leído: la lista, «no se pudo cargar» o, sin nada pendiente (lo aceptó en otra pestaña), de regreso. */
   const aplicar = useCallback(
     (r: Awaited<ReturnType<typeof textosPendientesAction>> | null) => {
-      if (!r || !r.ok) setLectura({ tipo: 'nocarga' });
+      // Sin sesión (se venció mientras leía): a Entrar, con a dónde iba. Carga completa: ya no hay sesión que conservar.
+      if (r && !r.ok && r.message === SESSION_CLOSED) window.location.replace(entrarDesdeTextos(volver));
+      else if (!r || !r.ok) setLectura({ tipo: 'nocarga' });
       else if (r.data.pendientes.length === 0) router.replace(volver);
       else setLectura({ tipo: 'lista', datos: r.data });
     },
@@ -58,6 +61,10 @@ export function TextosVista({ nombre, volver, contacto, escribenos }: { nombre: 
       dejarAviso(graciasTextos(nombre), AVISO_TEXTOS);
       // Se queda «Guardando…» hasta que llega la otra pantalla.
       router.replace(volver);
+      return;
+    }
+    if (r && r.message === SESSION_CLOSED) {
+      window.location.replace(entrarDesdeTextos(volver));
       return;
     }
     if (r && r.message === MIENTRAS_LO_LEIAS) await leer();

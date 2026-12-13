@@ -38,6 +38,12 @@ export function rutaATextos(pedida: string | null | undefined): string {
   return volver === '/' ? TEXTOS_PATH : `${TEXTOS_PATH}?volver=${encodeURIComponent(volver)}`;
 }
 
+/** Sin sesión (vencida mientras leía): a Entrar, y de ahí de regreso a donde iba (el armazón la vuelve a traer si falta aceptar). */
+export function entrarDesdeTextos(volver: unknown): string {
+  const d = destinoTrasTextos(volver);
+  return d === '/' ? '/entrar' : `/entrar?volver=${encodeURIComponent(d)}`;
+}
+
 /**
  * El título (spec 10: «Cambiamos nuestros términos», o el texto que cambió; con dos, «Cambiamos dos de nuestros textos»).
  * Solo Privacidad no está dibujado: sale con la frase de la spec y la pieza de título del dibujo (apartado para Fable).
