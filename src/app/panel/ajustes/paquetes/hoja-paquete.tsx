@@ -35,14 +35,11 @@ import {
   siguenUsandolo,
   textoGuardar,
   vigenciaTexto,
-  type AccionesDeshacer,
   type FormaPaquete,
 } from '@/lib/panel/ajustes/paquetes';
 import { cn } from '@/lib/utils';
 import { useVentana } from '@/lib/use-ventana';
 import { cambiarPaqueteAction, crearPaqueteAction, paquetesAction, ponerALaVentaAction } from '../actions';
-
-const ACCIONES_DESHACER: AccionesDeshacer = { leer: paquetesAction, cambiar: cambiarPaqueteAction, vender: ponerALaVentaAction };
 
 type Paso = 'forma' | 'quitar' | 'terminos';
 type Fallo = { texto: string; campo: keyof FormaPaquete | null };
@@ -197,7 +194,7 @@ export function HojaPaquete({
    * lista ya enseña lo que quedó (cada acción la refresca).
    */
   const deshacerTodo = (antes: PaqueteAjuste, cambio: boolean, quitado: boolean) => () =>
-    deshacerPaquete(ACCIONES_DESHACER, { antes, recomendadoId, cambio, quitado });
+    deshacerPaquete({ leer: paquetesAction, cambiar: cambiarPaqueteAction, vender: ponerALaVentaAction }, { antes, recomendadoId, cambio, quitado });
 
   async function guardar() {
     if (enCurso.current) return;
