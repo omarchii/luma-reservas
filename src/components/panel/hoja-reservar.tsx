@@ -420,12 +420,15 @@ export function PasosReservar({
   ) : null;
   // Con `dias`, el alto fijo: al cambiar de día cambia la lista, y las flechas no deben moverse bajo el dedo.
   const conDias = !!dias && dias.length > 1;
+  // Sin ✕ el paso que trae su «No…» o su «Regresar» (D-67), al cambiarla y al reservarle desde la ficha (`i-mes`, `j-lugar`):
+  // «No, dejarla donde está» y el lugar con «Regresar». Desde Clases, como estaba.
+  const sinX = (!!cambiar && paso === 'clase') || ((!!cambiar || !!ficha) && paso === 'lugar' && (!!cambiar || deLaLista));
 
   return (
     <div ref={zona} role="group" aria-label={nombreDelPaso} tabIndex={-1} className="outline-none">
       {/* Al cambiarla, el ícono solo en el primer paso (p2-linea.js:352). */}
       {/* Desde la ficha, el paso del lugar tampoco lleva ícono (J). */}
-      <CambiaEncabezado icono={!cambiar ? (ficha && paso === 'lugar' ? null : ICONO) : paso === 'clase' ? (cambiar.icono ?? ICONO) : null} titulo={titulo} alta={paso === 'buscar' || (paso === 'clase' && conDias)} />
+      <CambiaEncabezado icono={!cambiar ? (ficha && paso === 'lugar' ? null : ICONO) : paso === 'clase' ? (cambiar.icono ?? ICONO) : null} titulo={titulo} alta={paso === 'buscar' || (paso === 'clase' && conDias)} sinCerrar={sinX} />
       {huboIntento ? <TraeRefrescar alTener={(f) => void (refrescar.current = f)} /> : null}
       {paso === 'buscar' ? (
         <CuerpoHojaD33 boleto={boleto} botones={null}>

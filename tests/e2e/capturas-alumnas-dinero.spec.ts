@@ -150,6 +150,8 @@ test.describe('Gerencia', () => {
         await expect(hoja(p).getByText(`clases · al abrir tenía ${x.quedan}`)).toBeVisible();
         await expect(hoja(p).getByRole('button', { name: 'Cambia algo primero' })).toBeDisabled();
         await expect(hoja(p).getByRole('radio', { name: 'Corrección' })).toBeChecked();
+        // Trae «No, dejarlo así»: sin ✕ (D-67).
+        await expect(hoja(p).getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
       }, async (p) => {
         // Se la regresa desde la hoja ya al día (y queda como estaba para el siguiente ancho).
         await hoja(p).getByRole('button', { name: 'Darle una clase más' }).click();

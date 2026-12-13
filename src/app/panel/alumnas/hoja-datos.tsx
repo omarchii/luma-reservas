@@ -82,6 +82,8 @@ export function HojaDatos({ open, onOpenChange }: PropsDeHoja<'datos'>) {
       alta={escritorio !== true}
       icono={<Pencil />}
       titulo="Corregir sus datos"
+      // Trae «Cancelar»: sin ✕ (D-67; `d-hoja`). Mientras guarda, ni ✕ ni «Cancelar».
+      sinCerrar
       error={error}
       apoyo={
         hayErrorDeCampo

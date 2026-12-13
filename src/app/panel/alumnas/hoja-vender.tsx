@@ -67,6 +67,8 @@ export function HojaVender({ open, onOpenChange }: PropsDeHoja<'vender'>) {
       onOpenChange={alCambiar}
       icono={ICONO_PAQUETE}
       titulo={ficha.paquetesParaVender.length === 0 ? SIN_PAQUETES : titulosDeVenta(ficha.puede, ficha.alumna.name).paquete}
+      // Sus dos pasos traen «No, todavía no» y «Regresar»: sin ✕ (D-67; `g-cort`). Sin paquetes solo avisa: con ✕.
+      sinCerrar={ficha.paquetesParaVender.length > 0}
       botones={null}
     >
       <PasosVender
@@ -162,7 +164,7 @@ function PasosVender({ ficha, liga, sinRespuesta, cerrar }: { ficha: Ficha; liga
   if (paquetes.length === 0) {
     return (
       <>
-        <CambiaEncabezado icono={ICONO_PAQUETE} titulo={SIN_PAQUETES} />
+        <CambiaEncabezado icono={ICONO_PAQUETE} titulo={SIN_PAQUETES} sinCerrar={false} />
         <AvisoSinPaquetes liga={liga} />
       </>
     );
@@ -177,6 +179,7 @@ function PasosVender({ ficha, liga, sinRespuesta, cerrar }: { ficha: Ficha; liga
         icono={paso === 'pago' ? null : ICONO_PAQUETE}
         titulo={paso === 'pago' ? titulos.pago : titulos.paquete}
         bajoTitulo={paso === 'paquete' ? arriba.bajoTitulo : undefined}
+        sinCerrar
       />
       {/* El paso cambia dentro de la hoja, sin volver a subirla (spec 3, «Efectos»). */}
       <motion.div key={paso} initial={quieto ? false : { opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.22, ease: CURVA_UI }}>

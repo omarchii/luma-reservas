@@ -142,6 +142,8 @@ export function HojaDevolver({ hoja, open, onOpenChange }: PropsDeHoja<'devolver
       onOpenChange={onOpenChange}
       icono={<RefreshCw />}
       titulo="¿Devolverle esta clase?"
+      // Trae «No, dejarla así»: sin ✕ (D-67; `e-tarde`, `e-vencido` con Gerencia).
+      sinCerrar
       boleto={<Boleto clase={que.clase} />}
       error={error?.texto ?? null}
       idError={idError}

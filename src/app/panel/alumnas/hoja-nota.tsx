@@ -62,6 +62,8 @@ export function HojaNota({ open, onOpenChange }: PropsDeHoja<'nota'>) {
       onOpenChange={onOpenChange}
       icono={<Pencil />}
       titulo={`Nota de ${ficha.alumna.name}`}
+      // Trae «Cancelar»: sin ✕ (D-67; `c-hoja`). Mientras guarda, ni ✕ ni «Cancelar».
+      sinCerrar
       error={error}
       idError="nota-alumna-error"
       botones={

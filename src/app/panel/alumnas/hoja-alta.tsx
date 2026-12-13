@@ -20,7 +20,7 @@ export function HojaAlta({ open, onOpenChange }: PropsDeHoja<'alta'>) {
     abrirFicha(id);
   };
   return (
-    <HojaD33 open={open} onOpenChange={onOpenChange} icono={<Users />} titulo="Alumna nueva" alta={escritorio !== true} botones={null}>
+    <HojaD33 open={open} onOpenChange={onOpenChange} icono={<Users />} titulo="Alumna nueva" alta={escritorio !== true} sinCerrar botones={null}>
       <PasosAlta cerrar={() => onOpenChange(false)} alAbrirFicha={aSuFicha} alCrear={(a) => aSuFicha(a.id)} />
     </HojaD33>
   );

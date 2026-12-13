@@ -41,7 +41,7 @@ export function HojaCambiar({ hoja, open, onOpenChange }: PropsDeHoja<'cambiar'>
   if (!alumna || !clase || !clase.puedeCambiar) return null;
   const cerrar = () => onOpenChange(false);
   return (
-    <HojaD33 open={open} onOpenChange={onOpenChange} icono={<ArrowRightLeft />} titulo={`Cambiar a ${alumna.name} de clase`} botones={null}>
+    <HojaD33 open={open} onOpenChange={onOpenChange} icono={<ArrowRightLeft />} titulo={`Cambiar a ${alumna.name} de clase`} sinCerrar botones={null}>
       <PasosCambiarla
         alumna={alumna}
         bookingId={clase.bookingId}

@@ -331,13 +331,16 @@ export function PasosAlta({ alCrear, volver, cerrar, conReservar = false, alAbri
   };
 
   let cuerpo: ReactNode;
+  // Desde Alumnas, sus tres pasos traen «Cancelar» o «Regresar»: sin ✕ (D-67; `h-unico`, `h-paq`). Dentro de reservar
+  // («¿Quién es?», Clases) la ✕ la decide esa hoja: su dibujo no lo dice.
+  const sinX = conReservar ? undefined : true;
   let encabezado: ReactNode;
   if (guardada) {
     // Ya había quedado con otra forma de pago (caso 15): el aviso pone su encabezado (con la ✕) y no trae botón.
     encabezado = null;
     cuerpo = <AvisoVentaGuardada {...guardada} />;
   } else if (visto === 'datos') {
-    encabezado = <CambiaEncabezado icono={conReservar ? null : ICONO_ALTA} titulo={conReservar ? '¿Quién es?' : 'Alumna nueva'} alta={escritorio !== true} />;
+    encabezado = <CambiaEncabezado icono={conReservar ? null : ICONO_ALTA} titulo={conReservar ? '¿Quién es?' : 'Alumna nueva'} alta={escritorio !== true} sinCerrar={sinX} />;
     cuerpo = (
       <CuerpoHojaD33
         apoyo={yaEs || Object.keys(errores).length > 0 ? [] : [<Pie key="salud" icono={<Heart />}>{PIE_SALUD}</Pie>]}
@@ -376,7 +379,7 @@ export function PasosAlta({ alCrear, volver, cerrar, conReservar = false, alAbri
       </CuerpoHojaD33>
     );
   } else if (visto === 'paquete') {
-    encabezado = <CambiaEncabezado icono={null} titulo={`¿Con qué empieza ${nombre}?`} />;
+    encabezado = <CambiaEncabezado icono={null} titulo={`¿Con qué empieza ${nombre}?`} sinCerrar={sinX} />;
     // Sin paquetes a la venta, el único camino es el botón principal: «Darla de alta sin paquete» (H, punto 14).
     const sinNinguno = !!pv && paquetes.length === 0;
     cuerpo = (
@@ -465,7 +468,7 @@ export function PasosAlta({ alCrear, volver, cerrar, conReservar = false, alAbri
   } else {
     // visto === 'pago' (y hay paquete y lectura: si no, se ve el paso del paquete). `PasoPago` es el de la tarea 4: con
     // `guardando`, las formas, los montos y la cortesía van apagados y «Regresar» no sale.
-    encabezado = <CambiaEncabezado icono={null} titulo={`¿Cómo paga ${nombre}?`} />;
+    encabezado = <CambiaEncabezado icono={null} titulo={`¿Cómo paga ${nombre}?`} sinCerrar={sinX} />;
     cuerpo = (
       <PasoPago
         paquete={p!}
