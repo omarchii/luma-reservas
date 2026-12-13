@@ -248,8 +248,17 @@ export function ASheetHeader({
     medir();
     const ro = new ResizeObserver(medir);
     ro.observe(el);
+    // El navegador no siempre sube lo enfocado (un campo de texto ya dentro de lo que rueda, aunque esté bajo la cabeza, se
+    // queda donde está): si quedó debajo de ella, baja lo justo, hasta donde termina (`scrollIntoView` sí cuenta el margen).
+    const alEnfocar = (e: FocusEvent) => {
+      const t = e.target;
+      if (!(t instanceof HTMLElement) || el.contains(t) || getComputedStyle(el).position !== 'sticky') return;
+      if (t.getBoundingClientRect().top < el.getBoundingClientRect().bottom) t.scrollIntoView({ block: 'nearest' });
+    };
+    hoja.addEventListener('focusin', alEnfocar);
     return () => {
       ro.disconnect();
+      hoja.removeEventListener('focusin', alEnfocar);
       hoja.style.removeProperty('--a-cabeza');
     };
   }, []);
