@@ -23,6 +23,7 @@ const pausa = ({ nombre = 'Mariana', ...mas }: Partial<PausaPorContestar> & { no
 /** Los casos que no están en la semilla. El primero es el del dibujo (p15 y p16). */
 const PAUSAS: Record<string, Pausa> = {
   'Dos clases regresan': pausa({}),
+  'La pausa guardando': pausa({}),
   'Ya empezó': pausa({
     reason: 'enfermedad', reasonNote: null, from: '2026-12-07', to: '2026-12-15', dias: 9, createdAt: new Date('2026-12-06T18:00:00Z'),
     package: { name: 'Ilimitado', expiresOn: '2026-12-28' },
@@ -39,11 +40,16 @@ const PAUSAS: Record<string, Pausa> = {
   }),
 };
 
-type Suya = { que: NoSeEntero['que']; phone?: string | null; nombre?: string; coach?: string; movidaDe?: string | null; localDate?: string };
-const aviso = ({ que, phone = '+52 998 333 4444', nombre = 'Natalia', coach = 'Mary Tere', movidaDe = null, localDate = '2026-12-09' }: Suya): NoSeEntero => ({
-  avisoId: 'a1', que, alumna: { id: 's1', name: nombre, lastName: 'Prueba', phone },
-  clase: { id: 'c1', localDate, time: '19:00', startsAt: AHORA, coach: { id: 'm1', name: coach, short: coach, first: coach, photo: null }, movidaDe },
+type Suya = { que: NoSeEntero['que']; phone?: string | null; nombre?: string; apellido?: string; coach?: string; foto?: string | null; movidaDe?: string | null; localDate?: string };
+const aviso = ({ que, phone = '+52 998 333 4444', nombre = 'Natalia', apellido = 'Prueba', coach = 'Mary Tere', foto = null, movidaDe = null, localDate = '2026-12-09' }: Suya): NoSeEntero => ({
+  avisoId: 'a1', que, alumna: { id: 's1', name: nombre, lastName: apellido, phone },
+  clase: { id: 'c1', localDate, time: '19:00', startsAt: AHORA, coach: { id: 'm1', name: coach, short: coach, first: coach, photo: foto }, movidaDe },
 });
+/** La escena del dibujo (bloque 9): Natalia Burgos, hoy, con Mary Tere y su foto. */
+const DEL_DIBUJO: Suya = { que: 'clase_cancelada', apellido: 'Burgos', foto: '/reservas/estudio-arcos.webp' };
+/** Para retratar «Guardando» con la escena del dibujo: al contestar, la respuesta no llega nunca. */
+const SE_QUEDA = new Set(['La pausa guardando', 'El aviso guardando']);
+const nunca = () => new Promise<never>(() => {});
 const AVISOS: Record<string, NoSeEntero> = {
   'Se canceló la clase': aviso({ que: 'clase_cancelada' }),
   'Cambió la hora': aviso({ que: 'clase_movida', movidaDe: '18:00', localDate: '2026-12-10' }),
@@ -51,6 +57,8 @@ const AVISOS: Record<string, NoSeEntero> = {
   'Cambió su lugar': aviso({ que: 'lugar_cambiado' }),
   'Se canceló su reserva': aviso({ que: 'reserva_cancelada', nombre: 'María Guadalupe Montserrat', coach: 'María Fernanda' }),
   'Sin celular': aviso({ que: 'clase_cancelada', phone: null }),
+  'Como el dibujo': aviso(DEL_DIBUJO),
+  'El aviso guardando': aviso(DEL_DIBUJO),
 };
 
 /** Las hojas de «Te esperan» con datos armados: un botón por caso. Contestar no guarda nada. */
@@ -85,7 +93,7 @@ export function HojasArmadas() {
         alQuitar={() => setP(null)}
         acciones={{
           leer: () => enUnRato({ ok: true, data: PAUSAS[caso].p }),
-          contestar: ({ accept }) => enUnRato({ ok: true, data: accept ? { status: 'aceptada', regresaron: PAUSAS[caso].p.alAceptar?.regresan ?? 0 } : { status: 'no_aceptada' } }),
+          contestar: ({ accept }) => SE_QUEDA.has(caso) ? nunca() : enUnRato({ ok: true, data: accept ? { status: 'aceptada', regresaron: PAUSAS[caso].p.alAceptar?.regresan ?? 0 } : { status: 'no_aceptada' } }),
         }}
       />
       <HojaNoSeEntero
@@ -94,7 +102,7 @@ export function HojasArmadas() {
         ahora={AHORA}
         alCerrar={() => setN(null)}
         alQuitar={() => setN(null)}
-        acciones={{ leer: () => enUnRato({ ok: true, data: AVISOS[caso] }), enterada: () => enUnRato({ ok: true, data: { hecho: true } }) }}
+        acciones={{ leer: () => enUnRato({ ok: true, data: AVISOS[caso] }), enterada: () => (SE_QUEDA.has(caso) ? nunca() : enUnRato({ ok: true, data: { hecho: true } })) }}
       />
     </div>
   );

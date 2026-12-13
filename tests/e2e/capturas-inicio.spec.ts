@@ -379,9 +379,20 @@ test.describe('Las hojas del Inicio', () => {
       ['Cambió su lugar', 'aviso-lugar'],
       ['Se canceló su reserva', 'aviso-reserva'],
       ['Sin celular', 'aviso-sin-celular'],
+      ['Como el dibujo', 'aviso-dibujo'],
     ] as const) {
       test(nombre, async ({ page }, info) => {
         await fotos(page, info, nombre, () => caso(page, c));
+      });
+    }
+    // Guardando, con la escena del dibujo: el muestrario no contesta nunca en estos dos casos.
+    for (const [c, nombre, guardar] of [['La pausa guardando', 'pausa-dibujo-guardando', 'Aceptar la pausa'], ['El aviso guardando', 'aviso-dibujo-guardando', 'Ya se enteró']] as const) {
+      test(nombre, async ({ page }, info) => {
+        await fotos(page, info, nombre, async () => {
+          await caso(page, c);
+          await hoja(page).getByRole('button', { name: guardar }).click();
+          await expect(hoja(page).locator('[aria-busy="true"]')).toBeVisible();
+        });
       });
     }
     // La nota larga de ella, abierta con «Ver toda» (solo en celular sale la liga; en los demás anchos ya va entera).
