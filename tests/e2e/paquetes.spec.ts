@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { COACH, DUENA, RECEPCION, revisarAccesibilidad, visit } from './helpers';
 
 // Ajustes › Paquetes (plan de Ajustes, C4). Con poco ancho, tarjetas; con más, la tabla. Lo que guarda va solo en
@@ -17,8 +17,45 @@ async function abrir(page: Page, nombre: string) {
 }
 const fila = (page: Page, nombre: string) => page.getByRole('main').getByRole('row', { name: new RegExp(`^${nombre}`) });
 
+/** Lo que una prueba que guarda pudo dejar distinto, de regreso como lo deja e2e-prepare (las demás lo esperan). */
+async function regresar(page: Page, nombre: string, v: { precio: string; dias: string; recomendado: boolean }) {
+  if ((await fila(page, nombre).getByText('No se vende').count()) > 0) {
+    const h = await abrir(page, nombre);
+    await h.getByRole('switch', { name: 'Se vende' }).click();
+    await expect(h.getByRole('switch', { name: 'Se vende' })).toBeChecked();
+    await h.getByRole('button', { name: 'No, dejarlo así' }).click();
+    await expect(h).toBeHidden();
+  }
+  const h = await abrir(page, nombre);
+  await h.getByLabel('Precio').fill(v.precio);
+  await h.getByLabel('Días para usarlas').fill(v.dias);
+  const rec = h.getByRole('switch', { name: 'Es el recomendado' });
+  if ((await rec.isChecked()) !== v.recomendado) await rec.click();
+  await h.getByRole('button', { name: `Guardar ${nombre}` }).click();
+  await expect(h).toBeHidden();
+}
+
 test.describe('Gerencia', () => {
   test.use({ storageState: DUENA });
+
+  // Las que guardan van solo en computadora y, pase lo que pase (también si se acabó el tiempo), dejan 8, 12 y 16 clases
+  // como estaban: en un gancho y no al final de cada una (como icono.spec.ts; revisión C4, B1).
+  let guardo = false;
+  const guarda = (info: TestInfo) => {
+    test.skip(info.project.name !== 'computadora', 'Guarda: solo en computadora.');
+    guardo = true;
+  };
+  test.afterEach(async ({ page }) => {
+    if (!guardo) return;
+    guardo = false;
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await page.context().setOffline(false);
+    await visit(page, RUTA);
+    await expect(page.getByRole('main').getByRole('table')).toBeVisible();
+    await regresar(page, '8 clases', { precio: '1,450', dias: '30', recomendado: false });
+    await regresar(page, '16 clases', { precio: '2,650', dias: '45', recomendado: false });
+    await regresar(page, '12 clases', { precio: '2,100', dias: '30', recomendado: true });
+  });
 
   test('los seis, como los ve la alumna o en lista con el costo por clase', async ({ page }) => {
     await visit(page, RUTA);
@@ -92,7 +129,7 @@ test.describe('Gerencia', () => {
   });
 
   test('crear uno, dejar de venderlo (pregunta antes) y «Deshacer», volver a venderlo y dejarlo sin vender', async ({ page }, info) => {
-    test.skip(info.project.name !== 'computadora', 'Guarda: solo en computadora.');
+    guarda(info);
     const nombre = `Prueba ${Date.now()}`;
     await visit(page, RUTA);
     await page.getByRole('main').getByRole('button', { name: 'Paquete nuevo' }).click();
@@ -140,7 +177,7 @@ test.describe('Gerencia', () => {
   });
 
   test('cambiar el precio sale al guardar, y «Deshacer» lo regresa', async ({ page }, info) => {
-    test.skip(info.project.name !== 'computadora', 'Guarda: solo en computadora.');
+    guarda(info);
     await visit(page, RUTA);
     const h = await abrir(page, '8 clases');
     await h.getByLabel('Precio').fill('1500');
@@ -154,7 +191,7 @@ test.describe('Gerencia', () => {
   });
 
   test('«Deshacer» de un cambio lo regresa todo, también el recomendado de antes', async ({ page }, info) => {
-    test.skip(info.project.name !== 'computadora', 'Guarda: solo en computadora.');
+    guarda(info);
     await visit(page, RUTA);
     const h = await abrir(page, '8 clases');
     await h.getByRole('switch', { name: 'Es el recomendado' }).click();
@@ -168,8 +205,30 @@ test.describe('Gerencia', () => {
     await expect(fila(page, '8 clases')).not.toContainText('El recomendado');
   });
 
+  test('cambiar el precio y el recomendado y dejar de venderlo en la misma hoja: «Deshacer» lo regresa todo', async ({ page }, info) => {
+    guarda(info);
+    await visit(page, RUTA);
+    const h = await abrir(page, '8 clases');
+    await h.getByLabel('Precio').fill('1,600');
+    await h.getByRole('switch', { name: 'Es el recomendado' }).click();
+    await h.getByRole('switch', { name: 'Se vende' }).click();
+    await h.getByRole('button', { name: 'Sí, dejar de venderlo' }).click();
+    await expect(h).toBeHidden();
+    await expect(page.getByText('Listo. 8 clases ya no se vende.')).toBeVisible();
+    await expect(fila(page, '8 clases')).toContainText('$1,600');
+    await expect(fila(page, '8 clases')).toContainText('No se vende');
+    await expect(fila(page, '12 clases')).not.toContainText('El recomendado');
+    // Se vende otra vez, con el precio de antes, y la marca vuelve a «12 clases» (revisión C4, M1).
+    await page.getByRole('button', { name: 'Deshacer' }).click();
+    await expect(page.getByText('Listo, quedó como estaba.')).toBeVisible();
+    await expect(fila(page, '8 clases')).toContainText('$1,450');
+    await expect(fila(page, '8 clases')).not.toContainText('No se vende');
+    await expect(fila(page, '8 clases')).not.toContainText('El recomendado');
+    await expect(fila(page, '12 clases')).toContainText('El recomendado');
+  });
+
   test('cambiar la vigencia, con Textos legales: «Los Términos dicen otra cosa» con el «Listo» y «Deshacer» arriba, que lo regresa', async ({ page }, info) => {
-    test.skip(info.project.name !== 'computadora', 'Guarda: solo en computadora.');
+    guarda(info);
     // `?terminos=1`: Textos legales aún no existe; sin él, este paso no sale.
     await visit(page, `${RUTA}?terminos=1`);
     const h = await abrir(page, '16 clases');
@@ -188,7 +247,7 @@ test.describe('Gerencia', () => {
   });
 
   test('sin Textos legales no salen los Términos: directo el «Listo»; y de regreso', async ({ page }, info) => {
-    test.skip(info.project.name !== 'computadora', 'Guarda: solo en computadora.');
+    guarda(info);
     await visit(page, RUTA);
     let h = await abrir(page, '16 clases');
     await h.getByLabel('Días para usarlas').fill('40');

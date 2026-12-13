@@ -5,7 +5,9 @@ import { DUENA, RECEPCION, visit } from './helpers';
 test.skip(!process.env.CAPTURAS || !process.env.CAPTURAS_AJUSTES, 'Solo con CAPTURAS=1 y CAPTURAS_AJUSTES=1 (datos de Ajustes: «Promoción de enero», que no se vende).');
 test.setTimeout(600_000);
 
-const RUTA = '/panel/ajustes/paquetes';
+const BASE = '/panel/ajustes/paquetes';
+// Con las alumnas que tiene cada paquete en el dibujo (`?escena=1`, page.tsx): la foto arma la escena del dibujo.
+const RUTA = `${BASE}?escena=1`;
 const SALIDA = 'fidelidad/ajustes';
 const ALTO: Record<number, number> = { 390: 844, 600: 960, 768: 1024, 1024: 768, 1280: 800, 1440: 900 };
 // La tableta también a 600 (bloque 13, parte 7: tarjetas de tres en tres).
@@ -66,7 +68,7 @@ test.describe('Gerencia', () => {
     const soltar = async () => {
       for (const d of detenidas.splice(0)) await d.abort().catch(() => undefined);
     };
-    await page.route(`**${RUTA}*`, async (r) => {
+    await page.route(`**${BASE}*`, async (r) => {
       if (r.request().method() === 'POST' && detener) return void detenidas.push(r);
       if (r.request().resourceType() === 'document') await soltar();
       return r.continue();
@@ -79,11 +81,11 @@ test.describe('Gerencia', () => {
     };
 
     await fotoCon(page, info, RUTA, 'paquetes');
-    await fotoCon(page, info, `${RUTA}?fallar=paquetes`, 'paquetes-error');
+    await fotoCon(page, info, `${RUTA}&fallar=paquetes`, 'paquetes-error');
     // Cargando (`loading.tsx`, junto a `carga3(3)`): la página tarda en leer (`?lento=paquetes`, solo en pruebas).
     for (const ancho of anchosDe(info)) {
       await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
-      await page.goto(`${RUTA}?lento=paquetes`, { waitUntil: 'commit' });
+      await page.goto(`${RUTA}&lento=paquetes`, { waitUntil: 'commit' });
       await expect(page.getByRole('status').filter({ hasText: 'Cargando…' })).toHaveCount(1);
       await fotoFija(page, `${SALIDA}/${ancho}/paquetes-cargando.png`);
       await expect(page.getByRole('heading', { level: 1, name: 'Paquetes' })).toBeVisible({ timeout: 15_000 });
@@ -128,18 +130,18 @@ test.describe('Gerencia', () => {
       conInternet,
     );
 
-    // 1 · El vacío con los que no se venden debajo (`?vacio=1`: todos como si no se vendieran, sin guardar nada).
-    await fotoCon(page, info, `${RUTA}?vacio=1`, 'paquetes-vacio');
+    // 1 · El vacío con los que no se venden debajo (`?vacio=1`: solo los que no se venden, como el dibujo, sin guardar nada).
+    await fotoCon(page, info, `${RUTA}&vacio=1`, 'paquetes-vacio');
 
     // 2 · Los Términos al cambiar los días, con el «Listo» arriba; «Deshacer» lo regresa después de la foto.
     await fotoCon(
       page,
       info,
-      `${RUTA}?terminos=1`,
+      `${RUTA}&terminos=1`,
       'paquetes-terminos',
       async () => {
         await abrirPaq('16 clases');
-        await hoja.getByLabel('Días para usarlas').fill('40');
+        await hoja.getByLabel('Días para usarlas').fill('60');
         await hoja.getByRole('button', { name: 'Guardar 16 clases' }).click();
         await expect(hoja).toHaveAccessibleName('Los Términos dicen otra cosa');
         await expect(page.getByText('Listo. 16 clases ya cambió en la app y en la web.')).toBeVisible();
@@ -187,8 +189,8 @@ test.describe('Gerencia', () => {
       await hoja.getByRole('switch', { name: 'Se vende' }).click();
       await expect(hoja).toHaveAccessibleName('¿Dejar de vender 12 clases?');
     };
-    await fotoCon(page, info, `${RUTA}?alumnas=1`, 'paquetes-quitar-una', preguntar);
-    await fotoCon(page, info, `${RUTA}?alumnas=0`, 'paquetes-quitar-cero', preguntar);
+    await fotoCon(page, info, `${RUTA}&alumnas=1`, 'paquetes-quitar-una', preguntar);
+    await fotoCon(page, info, `${RUTA}&alumnas=0`, 'paquetes-quitar-cero', preguntar);
     await detenido('paquetes-quitando', async () => {
       await preguntar();
       await hoja.getByRole('button', { name: 'Sí, dejar de venderlo' }).click();
@@ -217,24 +219,24 @@ test.describe('Gerencia', () => {
     });
     await fotoCon(page, info, RUTA, 'paquetes-error-precio', async () => {
       await abrir12();
-      await hoja.getByLabel('Precio').fill('0');
+      await hoja.getByLabel('Precio').fill('$0');
       await hoja.getByRole('button', { name: 'Guardar 12 clases' }).click();
       await expect(hoja.getByRole('alert')).toHaveText('Un paquete no cuesta $0: para darlo sin cobrar, se da como cortesía.');
     });
 
-    // 8 · Los «Listo»: cambiar (el renglón de apoyo de «Promoción de enero», que no se ve en la lista) y dejar de vender;
-    // los dos se regresan con «Deshacer» después de la foto.
+    // 8 · Los «Listo», con los paquetes del dibujo (p13lis: «12 clases»): cambiar (su renglón de apoyo, que no se ve en la
+    // lista, como en el dibujo) y dejar de vender; los dos se regresan con «Deshacer» después de la foto.
     await fotoCon(
       page,
       info,
       RUTA,
       'paquetes-listo',
       async () => {
-        await abrirPromo();
-        await hoja.getByLabel('Renglón de apoyo (opcional)').fill('Solo este mes, nada más');
-        await hoja.getByRole('button', { name: 'Guardar promoción de enero' }).click();
+        await abrir12();
+        await hoja.getByLabel('Renglón de apoyo (opcional)').fill('El que más se vende');
+        await hoja.getByRole('button', { name: 'Guardar 12 clases' }).click();
         await expect(hoja).toBeHidden();
-        await expect(page.getByText('Listo. Promoción de enero ya cambió en la app y en la web.')).toBeVisible();
+        await expect(page.getByText('Listo. 12 clases ya cambió en la app y en la web.')).toBeVisible();
       },
       quedoComoEstaba,
     );
@@ -253,7 +255,7 @@ test.describe('Gerencia', () => {
     );
 
     await soltar();
-    await page.unroute(`**${RUTA}*`);
+    await page.unroute(`**${BASE}*`);
   });
 });
 
@@ -262,6 +264,6 @@ test.describe('Recepción', () => {
 
   test('paquetes, solo para ver', async ({ page }, info) => {
     await fotoCon(page, info, RUTA, 'paquetes-recepcion');
-    await fotoCon(page, info, `${RUTA}?vacio=1`, 'paquetes-vacio-recepcion');
+    await fotoCon(page, info, `${RUTA}&vacio=1`, 'paquetes-vacio-recepcion');
   });
 });

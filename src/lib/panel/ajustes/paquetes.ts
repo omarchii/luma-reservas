@@ -29,7 +29,8 @@ export function senaDe(p: Pick<PaqueteAjuste, 'aLaVenta' | 'recomendado' | 'mues
 }
 export const TEXTO_SENA: Readonly<Record<Sena, string>> = { fuera: 'No se vende', recomendado: 'El recomendado', muestra: 'Una vez por alumna' };
 /** «Cada clase» de la tabla (p8; `cada`, p3-linea.js:178): el precio entre las clases, en pesos; el Ilimitado, «—». */
-export const costoPorClase = (p: Pick<PaqueteAjuste, 'precioCents' | 'clases'>) => (p.clases ? formatMXN(p.precioCents / p.clases) : '—');
+/** Lo que cuesta cada clase, con la misma cuenta que la app de la alumna (`planFrom`, alumna/precios.ts): centavos redondeados y luego pesos. */
+export const costoPorClase = (p: Pick<PaqueteAjuste, 'precioCents' | 'clases'>) => (p.clases ? formatMXN(Math.round(p.precioCents / p.clases)) : '—');
 
 export const SOLO_GERENCIA = 'Solo Gerencia los cambia.';
 export const DONDE_SALEN = 'Así salen en la app y en lumapilates.mx';

@@ -12,21 +12,36 @@ import { PaquetesVista } from './paquetes-vista';
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
 /**
- * Solo en pruebas, para fotografiar sin guardar nada: `?vacio=1`, todos como si no se vendieran (el vacío con su lista);
- * `?alumnas=N`, cada paquete con N alumnas (la pregunta con una y con ninguna). Lo que se toque después va al servidor con
- * lo de verdad.
+ * Solo en pruebas, para fotografiar sin guardar nada: `?vacio=1`, solo los que no se venden (el vacío con su lista, p13vac);
+ * `?alumnas=N`, cada paquete con N alumnas (la pregunta con una y con ninguna); `?escena=1`, las alumnas que tiene cada uno
+ * en el dibujo (`PQ`, p3-linea.js:170-171, y p13-faltantes.js:38-40). Lo que se toque después va al servidor con lo de verdad.
  */
+const ALUMNAS_DEL_DIBUJO: Readonly<Record<string, number>> = {
+  'Clase muestra': 3,
+  'Clase suelta': 2,
+  '8 clases': 11,
+  '12 clases': 14,
+  '16 clases': 9,
+  Ilimitado: 6,
+  'Promoción de enero': 4,
+  '4 clases': 1,
+  '20 clases': 0,
+};
 function paraLaFoto(l: LecturaPaquetes, sp: Record<string, string | string[] | undefined>): LecturaPaquetes {
   const n = typeof sp.alumnas === 'string' && /^\d+$/.test(sp.alumnas) ? Number(sp.alumnas) : null;
-  return { ...l, paquetes: l.paquetes.map((p) => ({ ...p, ...(sp.vacio === '1' && { aLaVenta: false }), ...(n !== null && { alumnas: n }) })) };
+  const deEscena = (nombre: string) => (sp.escena === '1' ? ALUMNAS_DEL_DIBUJO[nombre] : undefined);
+  return {
+    ...l,
+    paquetes: l.paquetes.filter((p) => sp.vacio !== '1' || !p.aLaVenta).map((p) => ({ ...p, alumnas: n ?? deEscena(p.nombre) ?? p.alumnas })),
+  };
 }
 
 /**
  * Ajustes › Paquetes (spec 9; dibujo `paqs`, bloque 3, p7 y p8). La ven «ajustes.ver» y «paquetes.editar» (como lee la 2b);
  * cambia solo el segundo (`puedeCambiar`). Lo que se guarda sale en la app y en la web (`conLaWeb`). Solo en pruebas
  * (`existeElMuestrario`), `?fallar=paquetes` da la pantalla de error, `?lento=paquetes` tarda 5 s en leer (el «Cargando»,
- * `loading.tsx`), `?terminos=1` saca «Los Términos dicen otra cosa» aunque Textos legales aún no exista, y `?vacio=1` y
- * `?alumnas=N` (`paraLaFoto`).
+ * `loading.tsx`), `?terminos=1` saca «Los Términos dicen otra cosa» aunque Textos legales aún no exista, y `?vacio=1`,
+ * `?alumnas=N` y `?escena=1` (`paraLaFoto`).
  */
 export default async function PaquetesPage({ searchParams }: Props) {
   const sesion = await requirePanelSession(); // cada página verifica; el layout no basta

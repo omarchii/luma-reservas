@@ -12,7 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import type { ActionResult } from '@/lib/action-result';
 import { describedBy } from '@/lib/aria-campo';
-import type { PaqueteAjuste, PaqueteCambiado } from '@/lib/equipo/paquetes';
+import type { PaqueteAjuste } from '@/lib/equipo/paquetes';
 import type { EnTexto } from '@/lib/legal/reglas-en-textos';
 import { intentar, loNuevo, textoDeFallo } from '@/lib/panel/ajustes-comun';
 import { dicenOtraCosa, ligaDeEnTextos } from '@/lib/panel/ajustes/liga-textos';
@@ -39,7 +39,7 @@ import {
 } from '@/lib/panel/ajustes/paquetes';
 import { cn } from '@/lib/utils';
 import { useVentana } from '@/lib/use-ventana';
-import { cambiarPaqueteAction, crearPaqueteAction, ponerALaVentaAction } from '../actions';
+import { cambiarPaqueteAction, crearPaqueteAction, paquetesAction, ponerALaVentaAction } from '../actions';
 
 type Paso = 'forma' | 'quitar' | 'terminos';
 type Fallo = { texto: string; campo: keyof FormaPaquete | null };
@@ -85,13 +85,27 @@ const ARO =
 
 /** Un renglón con interruptor (b3-ops en b3-ph, p3-linea.css:180-182): 56 de alto en la hoja; título 16/500 y su detalle 14 secundaria. */
 function ConInterruptor({ titulo, detalle, checked, onCambia, disabled, aro }: { titulo: string; detalle?: string; checked: boolean; onCambia: (v: boolean) => void; disabled?: boolean; aro?: boolean }) {
+  const idDetalle = useId();
   return (
     <div className="flex min-h-14 items-center gap-3">
       <span className="flex min-w-0 flex-1 flex-col gap-px">
         <span className="text-base leading-[1.3] font-medium">{titulo}</span>
-        {detalle ? <span className="text-sm leading-[1.35] text-muted-ink">{detalle}</span> : null}
+        {detalle ? (
+          <span id={idDetalle} className="text-sm leading-[1.35] text-muted-ink">
+            {detalle}
+          </span>
+        ) : null}
       </span>
-      <Switch checked={checked} onCheckedChange={(v) => onCambia(v)} aria-label={titulo} disabled={disabled} aria-busy={aro || undefined} className={cn(aro && ARO)} />
+      {/* Su renglón también se oye («Solo uno a la vez»: cambia otro paquete; revisión C4, B2). */}
+      <Switch
+        checked={checked}
+        onCheckedChange={(v) => onCambia(v)}
+        aria-label={titulo}
+        aria-describedby={describedBy(!!detalle && idDetalle)}
+        disabled={disabled}
+        aria-busy={aro || undefined}
+        className={cn(aro && ARO)}
+      />
     </div>
   );
 }
@@ -176,17 +190,32 @@ export function HojaPaquete({
   }
 
   /**
-   * «Deshacer» de un cambio: lo de antes con la marca nueva y, si este pasó a ser el recomendado, la marca de vuelta al que
-   * la tenía (decisión del usuario, 2026-12-13): dos guardados seguidos de `cambiarPaqueteAction`, cada uno con la marca de
-   * la respuesta anterior.
+   * «Deshacer» lo regresa todo (decisiones del usuario, 2026-12-13): lo de antes, «Se vende» si se quitó y la marca de
+   * recomendado al paquete que la tenía. Son hasta tres guardados, en el orden que nunca deja dos recomendados ni ninguno:
+   * 1. si este pasó a ser el recomendado y lo sigue siendo, la marca vuelve al de antes (el servidor se la quita a este; si
+   *    alguien marcó a un tercero después, se queda el tercero); 2. vuelve a venderse; 3. lo de antes, con su marca nueva.
+   * Si uno falla, los siguientes no se mandan: sale su aviso de error y la lista ya enseña lo que quedó (cada acción la
+   * refresca). Lo que se guardó antes del que falló se queda (no se puede retirar sin otro guardado que también fallaría).
    */
-  function deshacerCambio(antes: PaqueteAjuste, ahora: PaqueteAjuste) {
-    const otro = !antes.recomendado && ahora.recomendado && recomendadoId && recomendadoId !== antes.id ? recomendadoId : null;
-    return async (): Promise<ActionResult<PaqueteCambiado>> => {
-      const r = await cambiarPaqueteAction({ ...datosDeAntes(antes), marca: ahora.marca });
-      if (!r.ok || !otro) return r;
-      const viejo = de(r.data.paquetes, otro);
-      return viejo ? cambiarPaqueteAction({ ...datosDeAntes(viejo), recomendado: true, marca: viejo.marca }) : r;
+  function deshacerTodo(antes: PaqueteAjuste, cambio: boolean, quitado: boolean) {
+    const otroId = !antes.recomendado && recomendadoId && recomendadoId !== antes.id ? recomendadoId : null;
+    return async (): Promise<ActionResult<unknown>> => {
+      const l = await paquetesAction();
+      if (!l.ok) return l;
+      let ahora = de(l.data.paquetes, antes.id);
+      if (!ahora) return l;
+      const viejo = otroId && ahora.recomendado ? de(l.data.paquetes, otroId) : undefined;
+      if (viejo) {
+        const r = await cambiarPaqueteAction({ ...datosDeAntes(viejo), recomendado: true, marca: viejo.marca });
+        if (!r.ok) return r;
+        ahora = de(r.data.paquetes, antes.id) ?? ahora;
+      }
+      if (quitado && !ahora.aLaVenta) {
+        const r = await ponerALaVentaAction({ id: antes.id, aLaVenta: true, marca: ahora.marca });
+        if (!r.ok || !cambio) return r;
+        ahora = de(r.data.paquetes, antes.id) ?? ahora;
+      }
+      return cambio ? cambiarPaqueteAction({ ...datosDeAntes(antes), marca: ahora.marca }) : l;
     };
   }
 
@@ -206,16 +235,11 @@ export function HojaPaquete({
     const ahora = de(r.data.paquetes, antes.id);
     if (ahora) setBase(ahora);
     // El «Listo», con «Deshacer», sale ya: si siguen los Términos, se queda arriba mientras la hoja pregunta (parte 2).
-    const deshacer = ahora ? deshacerCambio(antes, ahora) : null;
-    avisarListo(
-      listoCambiado(ahora?.nombre ?? datos.nombre),
-      deshacer
-        ? () => {
-            if (enTerminos.current) cerrar();
-            return deshacer();
-          }
-        : undefined,
-    );
+    const deshacer = deshacerTodo(antes, true, false);
+    avisarListo(listoCambiado(ahora?.nombre ?? datos.nombre), () => {
+      if (enTerminos.current) cerrar();
+      return deshacer();
+    });
     if (!conTerminos || r.data.enTextos.length === 0) return cerrar();
     setEnTextos(r.data.enTextos);
     enTerminos.current = true;
@@ -239,9 +263,11 @@ export function HojaPaquete({
   /** «Sí, dejar de venderlo»: primero guarda lo escrito (con su marca nueva) y luego deja de venderlo. */
   async function dejarDeVender() {
     if (!base || enCurso.current) return;
+    const antes = base;
+    const cambio = hayCambios(forma, base);
     const quitar = async (): Promise<ActionResult<{ paquetes: PaqueteAjuste[] }> | null> => {
       let marca = base.marca;
-      if (hayCambios(forma, base)) {
+      if (cambio) {
         const c = await intentar(() => cambiarPaqueteAction({ ...datosDe(forma, base), id: base.id, marca }));
         if (!c?.ok) return c;
         const guardado = de(c.data.paquetes, base.id);
@@ -255,8 +281,8 @@ export function HojaPaquete({
     const r = await enCamino('quitando', quitar);
     if (!r?.ok) return noSeGuardo(r);
     const ahora = de(r.data.paquetes, base.id);
-    // «Deshacer»: volver a venderlo, con la marca nueva.
-    avisarListo(listoFuera(ahora?.nombre ?? base.nombre), ahora ? () => ponerALaVentaAction({ id: ahora.id, aLaVenta: true, marca: ahora.marca }) : undefined);
+    // «Deshacer»: volver a venderlo y, si también se cambió algo en la hoja, lo de antes (revisión C4, M1).
+    avisarListo(listoFuera(ahora?.nombre ?? base.nombre), deshacerTodo(antes, cambio, true));
     cerrar();
   }
 

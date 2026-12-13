@@ -25,6 +25,8 @@ describe('Paquetes: cómo se dicen', () => {
     expect(P.costoPorClase(paq())).toBe('$175');
     expect(P.costoPorClase(paq({ precioCents: 265000, clases: 16 }))).toBe('$166');
     expect(P.costoPorClase(paq({ clases: null }))).toBe('—');
+    // Como la app de la alumna: centavos redondeados y luego pesos ($299 en 200 clases: $2, no $1; revisión C4, B4).
+    expect(P.costoPorClase(paq({ precioCents: 29900, clases: 200 }))).toBe('$2');
   });
 });
 
