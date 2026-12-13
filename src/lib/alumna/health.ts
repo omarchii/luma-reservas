@@ -33,8 +33,8 @@ export const healthSchema = z
           }
           return phone.display;
         }),
-      /** El permiso: sin marcarlo no se guarda nada. */
-      consent: z.literal(true, { error: 'Marca la casilla para guardar tus datos de salud.' }),
+      /** El permiso: sin marcarlo no se guarda nada. Dice lo mismo que la pantalla (`CONOCETE_PERMISO_FALTA`). */
+      consent: z.literal(true, { error: 'Marca la casilla para guardar lo de tu salud.' }),
     },
     // Si no llega un objeto (null, un texto…), el error también va en español.
     { error: 'Revisa los datos.' },

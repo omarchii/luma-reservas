@@ -58,7 +58,7 @@ describe('guardar lo de salud', () => {
   });
 
   it('sin marcar el permiso no guarda nada', async () => {
-    await expect(saveHealth(db, id, { ...SALUD, consent: false }, NOW)).rejects.toMatchObject({ field: 'consent', message: 'Marca la casilla para guardar tus datos de salud.' });
+    await expect(saveHealth(db, id, { ...SALUD, consent: false }, NOW)).rejects.toMatchObject({ field: 'consent', message: 'Marca la casilla para guardar lo de tu salud.' });
     expect(await row()).toBeUndefined();
     expect(await asked()).toBeNull();
   });
