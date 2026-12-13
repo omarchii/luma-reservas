@@ -1,4 +1,4 @@
-import { addDays, dayMonth, isRealDate } from '@/lib/booking/time';
+import { addDays, dayMonth, isRealDate, unAnoDespues } from '@/lib/booking/time';
 import type { Ficha } from '@/lib/equipo/ficha';
 import type { MOTIVOS_AJUSTAR } from '@/lib/equipo/saldo';
 
@@ -97,6 +97,15 @@ export const masDias = (e: EstadoAjuste, p: PaqueteAjustable, mas: DiasMas, hoy:
   mas,
   vence: addDays(p.vencido ? hoy : p.expiresOn, Number(mas)),
 });
+/**
+ * El `max` del campo de fecha: un año desde hoy, el tope del servidor (`venceTope`, saldo.ts; caso 6 de la revisión del
+ * dinero, 2026-12-12), o su vencimiento de hoy si ya pasa de ahí (el campo no nace inválido). El año a la vista y el texto del
+ * error los dibuja Fable.
+ */
+export const venceMaximo = (p: Pick<PaqueteAjustable, 'expiresOn'>, hoy: string) => {
+  const tope = unAnoDespues(hoy);
+  return p.expiresOn > tope ? p.expiresOn : tope;
+};
 /** Una fecha del calendario (D-T11 = A, 2026-12-09): la opción de la pista se suelta. */
 export const otraFecha = (e: EstadoAjuste, fecha: string): EstadoAjuste => ({ ...e, mas: null, vence: fecha });
 

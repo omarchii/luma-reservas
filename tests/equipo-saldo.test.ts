@@ -206,6 +206,22 @@ describe('ajustar lo suyo', () => {
     expect((await db.select().from(auditLog))[0].summary).toBe('Ajustó el paquete de Ana: le dejó 9 clases, hasta el 30 dic · Corrección');
     expect(saldo.sinElMotivo((await db.select().from(auditLog))[0].summary)).toBe('Ajustó el paquete de Ana: le dejó 9 clases, hasta el 30 dic');
   });
+  it('el vencimiento llega, a lo más, a un año desde hoy (caso 6 de la revisión del dinero, 2026-12-12); sin tope, 9999-12-31 desbordaba', async () => {
+    const gerencia = await makeEquipo(db, 'duena');
+    expect(saldo.venceTope('2026-11-26')).toBe('2027-11-26');
+    for (const vence of ['9999-12-31', '2027-11-27']) {
+      await expect(ajustarPaquete(db, gerencia, { studentId: ana, packageId: pkg, vence, motivo: 'otro' }, NOW)).rejects.toMatchObject({ message: saldo.VENCE_MUY_LEJOS, field: 'vence' });
+    }
+    expect((await db.select().from(studentPackage).where(eq(studentPackage.id, pkg)))[0].expiresOn).toBe('2026-12-23');
+    expect(await db.select().from(packageAdjustment)).toHaveLength(0);
+    // Justo un año: sí.
+    expect(await ajustarPaquete(db, gerencia, { studentId: ana, packageId: pkg, vence: '2027-11-26', motivo: 'otro' }, NOW)).toMatchObject({ vence: '2027-11-26' });
+  });
+  it('si ya vencía más lejos que el tope, se le pueden cambiar las clases sin tocar la fecha', async () => {
+    const gerencia = await makeEquipo(db, 'duena');
+    await db.update(studentPackage).set({ expiresOn: '2028-06-01' }).where(eq(studentPackage.id, pkg));
+    expect(await ajustarPaquete(db, gerencia, { studentId: ana, packageId: pkg, quedan: 5, motivo: 'correccion' }, NOW)).toMatchObject({ quedan: 5, vence: '2028-06-01' });
+  });
   it('sinElMotivo corta solo un motivo de la lista, al final', () => {
     for (const m of Object.values(saldo.MOTIVO_TEXTO)) expect(saldo.sinElMotivo(`Le regresó a Ana · Sol una clase · ${m}`)).toBe('Le regresó a Ana · Sol una clase');
     expect(saldo.sinElMotivo('Le regresó a Ana · Sol una clase')).toBe('Le regresó a Ana · Sol una clase');

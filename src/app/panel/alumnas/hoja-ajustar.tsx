@@ -32,6 +32,7 @@ import {
   quitarUna,
   revisarAjuste,
   textoAjustado,
+  venceMaximo,
   yaSeHabiaAjustado,
   type EstadoAjuste,
 } from '@/lib/panel/alumnas/ajustar';
@@ -218,6 +219,7 @@ export function HojaAjustar({ hoja, open, onOpenChange }: PropsDeHoja<'ajustar'>
     'aria-invalid': enVence || undefined,
     'aria-describedby': describedBy(enVence && idError),
     min: p.startsOn,
+    max: venceMaximo(p, hoy),
     value: estado.vence,
     onChange: (ev: ChangeEvent<HTMLInputElement>) => ev.target.value && cambiar(otraFecha(estado, ev.target.value)),
   };

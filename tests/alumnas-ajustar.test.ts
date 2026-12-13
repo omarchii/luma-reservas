@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Ficha } from '@/lib/equipo/ficha';
-import { FECHA_NO_EXISTE, MOTIVOS_AJUSTAR, MOTIVO_TEXTO, QUEDAN_FUERA, QUEDAN_MAX } from '@/lib/equipo/saldo';
+import { FECHA_NO_EXISTE, MOTIVOS_AJUSTAR, MOTIVO_TEXTO, QUEDAN_FUERA, QUEDAN_MAX, venceTope } from '@/lib/equipo/saldo';
 import {
   FECHA_NO_EXISTE_TEXTO,
   MAS_DIAS_OPCIONES,
@@ -21,6 +21,7 @@ import {
   quitarUna,
   revisarAjuste,
   textoAjustado,
+  venceMaximo,
   yaSeHabiaAjustado,
   type PaqueteAjustable,
 } from '@/lib/panel/alumnas/ajustar';
@@ -48,6 +49,12 @@ describe('copias de saldo.ts (lee la base: no se importa en el navegador)', () =
     expect(QUEDAN_TOPE).toBe(QUEDAN_MAX);
     expect(QUEDAN_FUERA_TEXTO).toBe(QUEDAN_FUERA);
     expect(FECHA_NO_EXISTE_TEXTO).toBe(FECHA_NO_EXISTE);
+  });
+  it('el `max` de la fecha es el tope del servidor: un año desde hoy (caso 6, 2026-12-12)', () => {
+    expect(venceMaximo(sofia, HOY)).toBe(venceTope(HOY));
+    expect(venceMaximo(sofia, HOY)).toBe('2027-12-09');
+    // Si ya vence más lejos, su fecha: el campo no nace inválido.
+    expect(venceMaximo({ expiresOn: '2028-03-01' }, HOY)).toBe('2028-03-01');
   });
   it('los días que se suman son los del dibujo (+3, +7, +15; p2-linea.js:243)', () => {
     expect(MAS_DIAS_OPCIONES.map((o) => o.label)).toEqual(['+3', '+7', '+15']);

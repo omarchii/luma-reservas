@@ -7,7 +7,7 @@ import { HOLDING, addMovement, balanceOf, inBookingTx, loadPackages, lockClass, 
 import { enFila } from '@/lib/booking/decide';
 import { acomodarFila } from '@/lib/booking/fila';
 import { SIN_USAR_VENCIDO } from '@/lib/booking/notas';
-import { addDays, dayMonth, isRealDate, studioDate } from '@/lib/booking/time';
+import { addDays, dayMonth, isRealDate, studioDate, unAnoDespues } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
 import { isStudentId, isUuid } from '@/lib/validation';
 import { SIN_PERMISO, puede, type Equipo } from './acceso';
@@ -152,6 +152,14 @@ export async function devolverEnTx(
 export const QUEDAN_MAX = 200;
 export const QUEDAN_FUERA = `Las clases van de 0 a ${QUEDAN_MAX}.`;
 export const FECHA_NO_EXISTE = 'Esa fecha no existe.';
+/**
+ * Lo más lejos que puede vencer un paquete al ajustarlo: un año desde hoy (caso 6 de la revisión del dinero de Fable,
+ * decidido por el usuario el 2026-12-12). Sin tope, un «9999-12-31» desbordaba `addDays` (los «+N» y la fila que empieza al
+ * día siguiente). El texto del error es PROVISIONAL (`FECHA_NO_EXISTE`, uno que ya existe en este flujo): el suyo y el año
+ * a la vista los dibuja Fable.
+ */
+export const venceTope = (hoy: string) => unAnoDespues(hoy);
+export const VENCE_MUY_LEJOS = FECHA_NO_EXISTE;
 
 /** La última clase en pie (reservada, tomada o falta) de ese paquete, o null. El vencimiento no puede quedar antes (invariante 1). */
 async function ultimaClaseDe(tx: Tx, packageId: string): Promise<string | null> {
@@ -201,6 +209,8 @@ export async function ajustarPaquete(
     const delta = input.quedan === undefined ? 0 : input.quedan - desde;
     const expiresAfter = input.vence ?? pkg.expiresOn;
     if (expiresAfter < pkg.startsOn) throw new UserFacingError('No puede vencer antes de empezar.', 'vence');
+    // El tope de un año, solo si la fecha cambia: uno que ya venciera más lejos (no debería haberlo) se puede ajustar en clases.
+    if (expiresAfter !== pkg.expiresOn && expiresAfter > venceTope(today)) throw new UserFacingError(VENCE_MUY_LEJOS, 'vence');
     // Revivir un vencido pide clases y días (lo apartado, grupo F, `f-vencido`, aprobado el 2026-12-12). La pantalla ya lo
     // pide con el botón apagado; aquí también, por si la llaman sin ella: sin esto quedaba vivo con 0 clases, o «ajustado»
     // y vencido igual (revisión del dinero de lo apartado, sesión 6).

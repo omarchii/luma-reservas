@@ -120,6 +120,13 @@ test.describe('Gerencia', () => {
   test('un paquete vencido: el botón apagado dice qué falta', async ({ page }) => {
     const hoja = await abrir(page, datosAlumnas().devolverVencido.studentId);
     await expect(hoja.getByText('venció · sin cambio')).toBeVisible();
+    // La fecha llega, a lo más, a un año desde hoy (caso 6 de la revisión del dinero, 2026-12-12): el `max` del campo.
+    // (El día lo da el servidor: con la hora fingida de `test:e2e:hora` el navegador no lo sabe; aquí, que va de 11 a 12 meses.)
+    const campo = hoja.getByLabel('Cuándo vence');
+    const [max, vence] = [await campo.getAttribute('max'), await campo.inputValue()];
+    const meses = (Date.parse(`${max}T12:00:00Z`) - Date.parse(`${vence}T12:00:00Z`)) / (30.44 * 86_400_000);
+    expect(meses, `max ${max}, vence ${vence}`).toBeGreaterThan(11);
+    expect(meses, `max ${max}, vence ${vence}`).toBeLessThan(13.5);
     // Cuántas se le vencieron, del servidor (Mónica: 12 clases, 8 usadas; grupo F, decidido el 2026-12-12).
     await expect(hoja.getByText('clases · se le vencieron 4', { exact: true })).toBeVisible();
     await expect(hoja.getByRole('button', { name: 'Cambia algo primero' })).toBeDisabled();
