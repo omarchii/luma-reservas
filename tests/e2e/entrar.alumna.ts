@@ -446,6 +446,28 @@ test.describe('Entrar', () => {
     await hojaDeCelular(page, hoja);
   });
 
+  // Revisión de las tandas 4 y 5 de la 4c, punto 4: con los tres avisos la hoja llega a su tope y rueda; «Continuar» queda
+  // abajo y el foco sube a la primera pregunta. Lo enfocado se ve entero, bajo la cabeza fija (no debajo de ella).
+  test('a 360 × 740, «Continuar» sin contestar: el foco sube a la primera pregunta y no queda bajo la cabeza fija', async ({ page }) => {
+    test.skip(esComputadora(page), 'La hoja del celular');
+    await page.setViewportSize({ width: 360, height: 740 });
+    const hoja = await cuentaNueva(page, 'conocete-foco');
+    await llenarDatos(hoja);
+    await hoja.getByRole('button', { name: 'Continuar' }).click();
+    await expect(hoja.getByRole('alert').filter({ hasText: 'Marca la casilla para guardar lo de tu salud.' })).toBeVisible();
+    await expect(hoja.getByRole('alert').filter({ hasText: /^Elige No o Sí\.$/ })).toHaveCount(2);
+    const no = hoja.getByRole('group', { name: '¿Tienes alguna lesión o molestia?' }).getByRole('button', { name: 'No' });
+    await expect(no).toBeFocused();
+    // La hoja llegó a su tope y rodó: la cabeza va fija con su línea.
+    expect(await hoja.evaluate((h) => h.scrollHeight - h.clientHeight)).toBeGreaterThan(0);
+    const cabeza = hoja.locator('[data-cabeza]');
+    const bajoLaCabeza = async () => {
+      const [c, b] = await Promise.all([cabeza.boundingBox(), no.boundingBox()]);
+      return Math.round(b!.y - (c!.y + c!.height));
+    };
+    expect(await bajoLaCabeza()).toBeGreaterThanOrEqual(0);
+  });
+
   test('un código equivocado: las casillas se sacuden y lo dice pegado a ellas', async ({ page }) => {
     await visit(page, '/entrar');
     await pedirCodigo(page, correoDe(page, 'equivocado'));

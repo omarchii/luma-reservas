@@ -119,6 +119,9 @@ export function ASheet({ open, onClose, onEsc, size = 'sm', finalFocus, children
             // 0.01 px es para el redondeo: 85 % de 560 da 475.99… y bajaba a 475.
             'max-h-[round(down,85dvh_+_0.01px,1px)]',
             'fixed inset-x-0 bottom-0 z-50 flex flex-col gap-4 overflow-y-auto overscroll-contain rounded-t-[24px] bg-background px-5 pt-3 pb-[calc(env(safe-area-inset-bottom)+24px)] text-[17px] leading-normal text-ink shadow-(--a-up) outline-none [scrollbar-width:none]',
+            // Con la hoja rodada, lo que toma el foco sube hasta la orilla de arriba y quedaba debajo de la cabeza fija (el
+            // navegador no la cuenta): lo de fuera de la cabeza para donde ella termina (`--a-cabeza`, lo mide `ASheetHeader`).
+            'max-[600px]:[&_:not([data-cabeza]_*)]:scroll-mt-(--a-cabeza)',
             'transition-[translate,opacity] duration-500 ease-(--a-ease) data-dragging:transition-none motion-reduce:transition-none',
             'data-ending-style:translate-y-[105%] data-starting-style:translate-y-[105%]',
             // Tableta y computadora: la ventana al centro, que sube 24 px al abrir.
@@ -233,11 +236,31 @@ export function ASheetHeader({
     const frame = requestAnimationFrame(enfocar);
     return () => cancelAnimationFrame(frame);
   }, [heading]);
+  // Dónde termina la cabeza fija, contado desde la orilla de arriba de la hoja (su aire, el `top` y su alto): la hoja lo usa
+  // para que lo que toma el foco no quede debajo de ella (`--a-cabeza`). Solo en celular, donde va fija.
+  const cabeza = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = cabeza.current;
+    const hoja = el?.closest<HTMLElement>('[role="dialog"]');
+    if (!el || !hoja) return;
+    const medir = () => {
+      const s = getComputedStyle(el);
+      if (s.position !== 'sticky') return hoja.style.removeProperty('--a-cabeza');
+      hoja.style.setProperty('--a-cabeza', `${parseFloat(getComputedStyle(hoja).paddingTop) + parseFloat(s.top) + el.offsetHeight}px`);
+    };
+    medir();
+    const ro = new ResizeObserver(medir);
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      hoja.style.removeProperty('--a-cabeza');
+    };
+  }, []);
   return (
     // La cabeza, en celular: se queda pegada bajo la manija si la hoja rueda (`ASheet`). Tapa los 16 px de arriba y los 16
     // de abajo (el espacio entre piezas de la hoja, sin moverlas): lo que rueda se esconde a 16 px del texto, y con la hoja
     // rodada lleva la línea fina abajo. En tableta y computadora no cuenta (`contents`): sus piezas van sueltas, como antes.
-    <div data-cabeza className="flex flex-col gap-4 max-[600px]:sticky max-[600px]:top-1 max-[600px]:z-10 max-[600px]:-mx-5 max-[600px]:-my-4 max-[600px]:bg-background max-[600px]:px-5 max-[600px]:py-4 max-[600px]:group-data-[rodada]/hoja:shadow-[0_1px_0_var(--a-hair)] min-[600px]:contents">
+    <div ref={cabeza} data-cabeza className="flex flex-col gap-4 max-[600px]:sticky max-[600px]:top-1 max-[600px]:z-10 max-[600px]:-mx-5 max-[600px]:-my-4 max-[600px]:bg-background max-[600px]:px-5 max-[600px]:py-4 max-[600px]:group-data-[rodada]/hoja:shadow-[0_1px_0_var(--a-hair)] min-[600px]:contents">
       {/* Sin `compact`, el paso va arriba de todo (las hojas de Entrar). Con `compact` va dentro de la columna del título, como
           `.hoja-c` del diseño: así la ✕ queda a la altura de ese renglón y no a la del título. */}
       {compact ? null : step}
