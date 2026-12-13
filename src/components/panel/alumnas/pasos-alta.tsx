@@ -468,7 +468,7 @@ export function PasosAlta({ alCrear, volver, cerrar, conReservar = false, alAbri
   } else {
     // visto === 'pago' (y hay paquete y lectura: si no, se ve el paso del paquete). `PasoPago` es el de la tarea 4: con
     // `guardando`, las formas, los montos y la cortesía van apagados y «Regresar» no sale.
-    encabezado = <CambiaEncabezado icono={null} titulo={`¿Cómo paga ${nombre}?`} centrado sinSalida={sinX} />;
+    encabezado = <CambiaEncabezado icono={null} titulo={`¿Cómo paga ${nombre}?`} sinSalida={sinX} />;
     cuerpo = (
       <PasoPago
         paquete={p!}

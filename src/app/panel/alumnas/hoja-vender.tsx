@@ -180,7 +180,6 @@ function PasosVender({ ficha, liga, sinRespuesta, cerrar }: { ficha: Ficha; liga
         titulo={paso === 'pago' ? titulos.pago : titulos.paquete}
         bajoTitulo={paso === 'paquete' ? arriba.bajoTitulo : undefined}
         // «¿Cómo paga …?», sin ícono y al centro, como el dibujo.
-        centrado={paso === 'pago'}
         sinSalida={false}
       />
       {/* El paso cambia dentro de la hoja, sin volver a subirla (spec 3, «Efectos»). */}

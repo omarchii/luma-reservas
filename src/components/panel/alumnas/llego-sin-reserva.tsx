@@ -502,7 +502,7 @@ export function PasosLlegada({ clase: inicial, cerrar, alTerminar, paraVender }:
   } else {
     // visto === 'pago' (con paquete y lectura: si no, se ve el paso del paquete). `PasoPago` es el de la tarea 4: con
     // `guardando`, las formas, los montos y la cortesía van apagados y «Regresar» no sale.
-    encabezado = <CambiaEncabezado icono={null} titulo={`¿Cómo paga ${nombre}?`} centrado />;
+    encabezado = <CambiaEncabezado icono={null} titulo={`¿Cómo paga ${nombre}?`} />;
     cuerpo = (
       <PasoPago
         paquete={p!}

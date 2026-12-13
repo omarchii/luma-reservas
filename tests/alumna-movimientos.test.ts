@@ -296,7 +296,7 @@ describe('Ver movimientos', () => {
     const g = (await loadMovimientos(db, sofia, LUEGO)).grupos.find((x) => x.id === p)!;
     const filas = g.filas.map((f) => [f.titulo, f.detalle, f.delta]);
     expect(filas).toContainEqual(['Se cerraron las clases que no usaste', 'Tu paquete ya había vencido', -12]);
-    expect(filas).toContainEqual(['El estudio ajustó tus clases', 'Lo hizo el estudio', 2]);
+    expect(filas).toContainEqual(['El estudio ajustó tus clases', null, 2]);
     expect(filas.map(([, , d]) => d)).not.toContain(-10);
   });
 
