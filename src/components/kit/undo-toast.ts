@@ -42,6 +42,8 @@ function issue(id: string, a: Active, duration: number) {
     id,
     duration,
     action: a.action,
+    // Con «Más grande», el de «Deshacer» va sin palomita (bloque 11, punto 5; globals.css): solo él, no otros con botón.
+    className: a.action.label === 'Deshacer' ? 'aviso-deshacer' : undefined,
     onDismiss: () => forget(id),
     onAutoClose: () => forget(id),
   });
