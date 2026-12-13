@@ -1,6 +1,6 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { fotoFija, quieta, sinReloj } from './capturas-comun';
-import { DUENA, visit } from './helpers';
+import { COACH, DUENA, visit } from './helpers';
 
 test.skip(!process.env.CAPTURAS || !process.env.CAPTURAS_AJUSTES, 'Solo con CAPTURAS=1 y CAPTURAS_AJUSTES=1 (datos de Ajustes).');
 test.setTimeout(300_000);
@@ -75,6 +75,11 @@ test('textos legales', async ({ page }, info) => {
     await expect(page.getByRole('link', { name: /Términos y condiciones/ })).toBeVisible({ timeout: 15_000 });
   }
   await fotoCon(page, info, DOC, 'textos-doc');
+  // La sección abierta sin cambios: «Cambia algo primero», apagado.
+  await fotoCon(page, info, `${DOC}?seccion=2`, 'textos-sin-cambios', async () => {
+    await expect(page.getByRole('button', { name: 'Cambia algo primero' })).toBeDisabled();
+    await page.mouse.move(0, 0);
+  });
   await fotoCon(page, info, `${DOC}?seccion=2`, 'textos-editar', async () => cambiar(page));
   await fotoCon(page, info, `${DOC}?seccion=2`, 'textos-corr', async () => abrirHoja(page, false), async () => void (await page.keyboard.press('Escape')));
   await fotoCon(page, info, `${DOC}?seccion=2`, 'textos-fondo', async () => abrirHoja(page, true), async () => void (await page.keyboard.press('Escape')));
@@ -118,4 +123,15 @@ test('textos legales', async ({ page }, info) => {
     },
     () => page.context().setOffline(false),
   );
+});
+
+test.describe('sin el permiso', () => {
+  test.use({ storageState: COACH });
+  // La coach entra a Textos legales por la dirección: lo que ve en vez de la lista.
+  test('textos legales, la coach', async ({ page }, info) => {
+    await fotoCon(page, info, RUTA, 'textos-sin-acceso', async () => {
+      await expect(page.getByRole('link', { name: /Términos y condiciones/ })).toHaveCount(0);
+      await page.mouse.move(0, 0);
+    });
+  });
 });
