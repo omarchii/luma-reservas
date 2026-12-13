@@ -60,9 +60,22 @@ jobs:
           if [ -z "$version" ]; then echo "::error::No encontré @playwright/test en pnpm-lock.yaml."; exit 1; fi
           echo "imagen=mcr.microsoft.com/playwright:v$version-noble" >> "$GITHUB_OUTPUT"
 
+  # GitHub gratis corre 20 trabajos a la vez y una subida pide unos 33 (CI y Red). Sin orden, los largos (navegador y la
+  # Red, de 8 a 13 min) esperaban de 1 a 3 min detrás de los cortos y alargaban toda la corrida (medido el 2026-12-12).
+  # Los cortos (revisar, pruebas y navegador-corto) esperan aquí un minuto: así los largos y los de la Red toman las
+  # máquinas primero, y los cortos entran cuando se libera alguna, sin pasar a los largos.
+  turno:
+    name: turno de los cortos
+    needs: ya-probado
+    if: ${{ !cancelled() && needs.ya-probado.outputs.corrida == '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: sleep 60
+
   revisar:
     name: revisar (${{ matrix.paso }})
-    needs: ya-probado
+    needs: [ya-probado, turno]
     if: ${{ !cancelled() && needs.ya-probado.outputs.corrida == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -91,7 +104,7 @@ jobs:
 
   pruebas:
     name: pruebas (${{ matrix.parte }} de 4)
-    needs: ya-probado
+    needs: [ya-probado, turno]
     if: ${{ !cancelled() && needs.ya-probado.outputs.corrida == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -109,6 +122,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm test --shard=${{ matrix.parte }}/4
 
+  # Los grupos largos arrancan primero; los cortos, en navegador-corto, esperan su turno (ver «turno»).
   navegador:
     name: navegador (${{ matrix.grupo }})
     needs: [ya-probado, imagen]
@@ -127,33 +141,16 @@ jobs:
         # Los "resto" llevan todo lo que no está nombrado en otro grupo de su tamaño: un archivo o un bloque
         # nuevo cae ahí solo. Un *proyecto* nuevo de Playwright hay que agregarlo aquí.
         include:
-          - grupo: tableta, solicitudes y abrir la semana
-            pruebas: '--project=tableta --project=solicitudes --project=semana-abrir'
-          - grupo: computadora publicar
-            pruebas: '--project=computadora --grep "preparar|publicar\.spec"'
-          - grupo: computadora accesibilidad y usuarios
-            pruebas: '--project=computadora --grep "preparar|accesibilidad\.spec|usuarios\.spec"'
-          - grupo: computadora estudio y equipo
-            pruebas: '--project=computadora --grep "preparar|contenido\.spec\.ts (Datos del estudio, con la dueña|Equipo, con la dueña) "'
-          - grupo: computadora fotos
-            pruebas: '--project=computadora --grep "preparar|contenido\.spec\.ts (Equipo: lista y orden, con la dueña|Galería, con la dueña|Acomodar la foto, con la dueña|Ver como, con la dueña) "'
-          - grupo: computadora formularios
-            pruebas: '--project=computadora --grep "preparar|contenido\.spec\.ts (Descartar y Deshacer|con la coach|Usuarios, con la dueña|Ficha de una coach, con la dueña|Buscador, con la dueña|Barra de guardar, con la dueña) "'
           # Clases (clases-*.spec.ts, también los que se agreguen con ese nombre) y Puestos, aparte del «resto»: con el
           # lote 4 el «resto» llegó a 14-19 min y mandaba el reloj de toda la CI (medido el 2026-12-12: clases-* y
-          # puesto.spec ~7,4 min; lo demás del resto ~7). Al mover algo aquí, quitarlo también en el «resto».
+          # puesto.spec ~7,4 min; lo demás del resto ~7). En teléfono, igual (su «clases y puestos», corto, va en
+          # navegador-corto). Al mover algo aquí, quitarlo también en el «resto» de su ancho.
           - grupo: computadora clases y puestos
             pruebas: '--project=computadora --grep "preparar| clases-[a-z0-9-]+\.spec\.ts | puesto\.spec\.ts "'
           - grupo: computadora resto
             pruebas: '--project=computadora --grep-invert "publicar\.spec|accesibilidad\.spec|usuarios\.spec| clases-[a-z0-9-]+\.spec\.ts | puesto\.spec\.ts |contenido\.spec\.ts (Datos del estudio, con la dueña|Equipo, con la dueña|Equipo: lista y orden, con la dueña|Galería, con la dueña|Acomodar la foto, con la dueña|Ver como, con la dueña|Descartar y Deshacer|con la coach|Usuarios, con la dueña|Ficha de una coach, con la dueña|Buscador, con la dueña|Barra de guardar, con la dueña) "'
-          - grupo: telefono accesibilidad
-            pruebas: '--project=telefono --grep "preparar|accesibilidad\.spec"'
-          - grupo: telefono publicar
-            pruebas: '--project=telefono --grep "preparar|publicar\.spec|publicar-coach\.spec"'
-          - grupo: telefono contenido
-            pruebas: '--project=telefono --grep "preparar|contenido\.spec\.ts (Equipo, con la dueña|Galería, con la dueña|Descartar y Deshacer|con la coach|Ficha de una coach, con la dueña|Equipo: lista y orden, con la dueña) "'
           - grupo: telefono resto
-            pruebas: '--project=telefono --grep-invert "accesibilidad\.spec|publicar\.spec|publicar-coach\.spec|contenido\.spec\.ts (Equipo, con la dueña|Galería, con la dueña|Descartar y Deshacer|con la coach|Ficha de una coach, con la dueña|Equipo: lista y orden, con la dueña) "'
+            pruebas: '--project=telefono --grep-invert "accesibilidad\.spec|publicar\.spec|publicar-coach\.spec| clases-[a-z0-9-]+\.spec\.ts | puesto\.spec\.ts |contenido\.spec\.ts (Equipo, con la dueña|Galería, con la dueña|Descartar y Deshacer|con la coach|Ficha de una coach, con la dueña|Equipo: lista y orden, con la dueña) "'
           # Las alumnas, en cinco: en un solo grupo eran 725 pruebas y pasaban de los 20 min (corrida 48254249669). Cada
           # ancho por su lado (cada uno con sus cuentas) y, dentro, los archivos más pesados aparte: en computadora tardan
           # más y van en dos grupos. Repartido con lo que tardó cada archivo en cuatro corridas del 2026-12-09, para que las
@@ -170,6 +167,56 @@ jobs:
             pruebas: '--project=alumna-preparar --project=alumna-computadora --grep "preparar| (mis-clases|espera|congelar)\.alumna\.ts "'
           - grupo: alumnas computadora resto
             pruebas: '--project=alumna-preparar --project=alumna-computadora --grep-invert " (casos-2f|mis-clases|espera|reservar|congelar)\.alumna\.ts "'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright test --no-deps --project=preparar ${{ matrix.pruebas }}
+      # Sin subir test-results: con el repo público, las trazas y capturas de Playwright las podría bajar cualquiera.
+      # Para ver una falla, el registro de la corrida trae el error; la traza se saca corriendo la prueba aquí.
+
+  # Los grupos cortos (de 2 a 4 min): mismos pasos, pero esperan a «turno» para no quitarles la máquina a los largos.
+  navegador-corto:
+    name: navegador (${{ matrix.grupo }})
+    needs: [ya-probado, imagen, turno]
+    # Sin la imagen no corre: con el nombre vacío, GitHub lo correría fuera del contenedor, sin navegador.
+    if: ${{ !cancelled() && needs.ya-probado.outputs.corrida == '' && needs.imagen.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container:
+      image: ${{ needs.imagen.outputs.imagen }}
+      # 1001 es el usuario de la máquina de GitHub (dueño de la carpeta) y el de la imagen; --ipc e --init, como en la Red.
+      options: --user 1001 --ipc=host --init
+    strategy:
+      fail-fast: false
+      matrix:
+        # Cada grupo tiene su servidor y su base: no dependen uno de otro (--no-deps), salvo de "preparar".
+        # Aquí solo grupos con nombre; los «resto» (donde cae solo un archivo nuevo) van en navegador, arriba.
+        include:
+          - grupo: tableta, solicitudes y abrir la semana
+            pruebas: '--project=tableta --project=solicitudes --project=semana-abrir'
+          - grupo: computadora publicar
+            pruebas: '--project=computadora --grep "preparar|publicar\.spec"'
+          - grupo: computadora accesibilidad y usuarios
+            pruebas: '--project=computadora --grep "preparar|accesibilidad\.spec|usuarios\.spec"'
+          - grupo: computadora estudio y equipo
+            pruebas: '--project=computadora --grep "preparar|contenido\.spec\.ts (Datos del estudio, con la dueña|Equipo, con la dueña) "'
+          - grupo: computadora fotos
+            pruebas: '--project=computadora --grep "preparar|contenido\.spec\.ts (Equipo: lista y orden, con la dueña|Galería, con la dueña|Acomodar la foto, con la dueña|Ver como, con la dueña) "'
+          - grupo: computadora formularios
+            pruebas: '--project=computadora --grep "preparar|contenido\.spec\.ts (Descartar y Deshacer|con la coach|Usuarios, con la dueña|Ficha de una coach, con la dueña|Buscador, con la dueña|Barra de guardar, con la dueña) "'
+          - grupo: telefono accesibilidad
+            pruebas: '--project=telefono --grep "preparar|accesibilidad\.spec"'
+          - grupo: telefono publicar
+            pruebas: '--project=telefono --grep "preparar|publicar\.spec|publicar-coach\.spec"'
+          - grupo: telefono contenido
+            pruebas: '--project=telefono --grep "preparar|contenido\.spec\.ts (Equipo, con la dueña|Galería, con la dueña|Descartar y Deshacer|con la coach|Ficha de una coach, con la dueña|Equipo: lista y orden, con la dueña) "'
+          - grupo: telefono clases y puestos
+            pruebas: '--project=telefono --grep "preparar| clases-[a-z0-9-]+\.spec\.ts | puesto\.spec\.ts "'
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
