@@ -8,12 +8,6 @@ import type { Proxima } from '@/lib/alumna/rail';
 import { cn } from '@/lib/utils';
 
 /**
- * «Tu próxima clase»: la tarjeta blanca con su coach, la hora y «Ver mi reserva». La usan la columna derecha del
- * horario y Tu cuenta en computadora. Sin clase reservada (`proxima` nulo) pinta la misma tarjeta con `children`
- * como texto; si no hay nada que decir, quien la usa no la pone.
- */
-
-/**
  * La tarjeta entera mide menos de 10 rem (la columna derecha a 1024 con la letra al 150 %, 8.67; a 1280 y 1440, 11.5): sin
  * la foto de la coach, y «Ver mi reserva» a lo ancho con 8 px a los lados (`.gg-150.lado-mini .pc-rail .tj .btn`), para
  * que la hora, la clase y el botón quepan dentro (lo pidió el usuario el 2026-12-12, tras comparar la tanda 5 de la 4c). La
@@ -21,6 +15,12 @@ import { cn } from '@/lib/utils';
  */
 const ANGOSTA_SIN_FOTO = 'lg:@max-[calc(8rem-2px)]:hidden';
 const ANGOSTA_BOTON = 'lg:@max-[calc(8rem-2px)]:self-stretch lg:@max-[calc(8rem-2px)]:px-2';
+
+/**
+ * «Tu próxima clase»: la tarjeta blanca con su coach, la hora y «Ver mi reserva». La usan la columna derecha del
+ * horario y Tu cuenta en computadora. Sin clase reservada (`proxima` nulo) pinta la misma tarjeta con `children`
+ * como texto; si no hay nada que decir, quien la usa no la pone.
+ */
 export function ProximaClase({
   proxima: p,
   idTitulo,

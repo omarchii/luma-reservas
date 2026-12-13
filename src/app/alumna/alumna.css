@@ -56,8 +56,8 @@
 
 /*
  * Mientras está el aviso de «Listo» se apaga lo que quedaría debajo (4c, `e-av-*`), en 150 ms, y regresa al irse: «LÜMA»
- * en celular y tableta (`cel`); la etiqueta de arriba del título de Mis clases en computadora (`pc`). Las migas no: son
- * una liga y el aviso no las alcanza.
+ * en celular y tableta (`cel`); la etiqueta de arriba del título de Mis clases en computadora (`pc`). Las migas, solo
+ * donde el aviso las alcanza: Mis datos en computadora, con el aviso largo (`migas`, lo pide la página).
  * Lo apagado que se toca (los botones de vista, las caritas, las migas de Mis datos) también sale del teclado y del toque
  * (`visibility: hidden`): con su transición cambia al terminar de apagarse y regresa en cuanto empieza a volver, así que lo
  * que se ve no cambia.

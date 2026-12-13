@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { saveHealthAction } from '@/app/alumna/_acciones/salud';
 import { AButton } from '@/components/alumna/button';
 import { AButtonError, ASinInternet } from '@/components/alumna/button-error';
-import { CONOCETE_PERMISO_FALTA, ConoceteForm, type ConoceteData } from '@/components/alumna/conocete-form';
+import { ConoceteForm, type ConoceteData } from '@/components/alumna/conocete-form';
 import { ATextLink } from '@/components/alumna/text-link';
 import { ALUMNA_NETWORK_ERROR } from '@/lib/alumna/auth-messages';
 import { SALUD_TEXTOS, type SaludVista } from '@/lib/alumna/mis-datos';
@@ -75,12 +75,8 @@ export function TuSaludForm({ salud, enVentana = false, cuerpoClassName, tarjeta
   }, [error, faltan, enVentana]);
 
   async function guardar(data: ConoceteData) {
+    // Sin la casilla no llega aquí: el formulario la revisa antes y lo dice junto a ella (el servidor también la pide).
     if (busy) return;
-    // Sin la casilla no se manda nada (el formulario ya lo revisó y lo dice junto a la casilla; esto es por si acaso).
-    if (!data.consent) {
-      setError({ field: 'consent', message: CONOCETE_PERMISO_FALTA });
-      return;
-    }
     setBusy(true);
     setError(null);
     const result = await saveHealthAction(data).catch(() => null);

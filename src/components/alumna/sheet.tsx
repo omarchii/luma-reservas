@@ -8,24 +8,21 @@ import { useSheetDrag } from '@/components/kit/use-sheet-drag';
 import { cn } from '@/lib/utils';
 
 /**
- * El ancho de la ventana en computadora, como el diseño (en tableta, todas miden 520): 520 (Entrar, código: `e-win-1280`), 440 (Tus
- * datos), 460 (la `.hoja` de siempre de mas-2d: «¿Quitamos la pausa?»), 540 (Tu salud) y 560 (Conócete). La ventana «Se liberó tu lugar»
- * (`.ur-win.ur-cen` de mas-comp2.css) es de 440 con 20 × 16 px de aire y 12 entre piezas; sus finales (`.ur-fin`), de
- * 440 con el aire de la `.hoja` de siempre.
+ * El ancho de la ventana en computadora, como el diseño (en tableta, todas miden 520): 520 (Entrar, código: `e-win-1280`; y
+ * cambiar un dato de Mis datos), 460 (la `.hoja` de siempre de mas-2d: «¿Quitamos la pausa?»), 540 (Tu salud) y 560 (Tus datos y
+ * Conócete). La ventana «Se liberó tu lugar» (`.ur-win.ur-cen` de mas-comp2.css) es de 440 con 20 × 16 px de aire y 12
+ * entre piezas; sus finales (`.ur-fin`), de 440 con el aire de la `.hoja` de siempre.
  */
 const SIZE = {
   /** Entrar y «Escribe tu código» (`e-win-1280`, como la 3e): 520 con el aire de siempre de la ventana (32, 36 y 28). Antes, 400. */
   sm: 'lg:w-[520px] lg:px-9 lg:pt-8 lg:pb-7',
-  md: 'lg:w-[440px] lg:px-[26px] lg:pt-6 lg:pb-5',
   oferta: 'lg:w-[440px] lg:gap-3 lg:px-4 lg:py-5',
   ofertaFin: 'lg:w-[440px] lg:px-9 lg:pt-8 lg:pb-7',
   ventana: 'lg:w-[460px] lg:px-9 lg:pt-8 lg:pb-7',
   /** Tu salud sobre Mis datos (`.hoja.f2-sv` del 2f): 540 con el aire de siempre de la ventana (`.ln.pc .hoja`: 32, 36 y 28). */
   ml: 'lg:w-[540px] lg:px-9 lg:pt-8 lg:pb-7',
   lg: 'lg:w-[560px] lg:px-9 lg:pt-8 lg:pb-7',
-  /** «Tu correo nuevo» en Mis datos (del 2f): 440 de ancho con el aire de siempre de la ventana (32, 36 y 28). */
-  cuenta: 'lg:w-[440px] lg:px-9 lg:pt-8 lg:pb-7',
-  /** Cambiar un dato en Mis datos (`.hoja.f2-ed`: nombre, celular, cumpleaños): 520 desde la 4c (antes 440), con el aire de siempre. */
+  /** Cambiar un dato en Mis datos (`.hoja.f2-ed`: nombre, celular, cumpleaños; y «Tu correo nuevo»): 520 desde la 4c (antes 440), con el aire de siempre. */
   dato: 'lg:w-[520px] lg:px-9 lg:pt-8 lg:pb-7',
   /** Una pregunta antes de algo que no se deshace (`.hoja.qp-h` de mas-2c.css, «¿Borrar tus datos de salud?»): 460, con el aire de siempre. */
   pregunta: 'lg:w-[460px] lg:px-9 lg:pt-8 lg:pb-7',
