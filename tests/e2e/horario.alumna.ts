@@ -207,7 +207,8 @@ test.describe('El horario con cuenta', () => {
   // todo en un renglón, arriba van la etiqueta de la semana, la vista y la campana; abajo, «Horario» a la izquierda y las
   // caritas a la derecha, en el mismo renglón y sin pisar nada. Las caritas no cambian de tamaño ni de encimado. A 1440
   // cabe en uno. La regla mide lo que cabe, no el ancho de la ventana.
-  test('con la letra al 150 %, el renglón del título va en dos si no cabe: arriba la semana, la vista y la campana; abajo «Horario» y las caritas', async ({ page }) => {
+  // Pendiente: dibujo de Fable del mes con el aviso / letra al 150 % (D1, E5, 2026-12-13)
+  test.fixme('con la letra al 150 %, el renglón del título va en dos si no cabe: arriba la semana, la vista y la campana; abajo «Horario» y las caritas', async ({ page }) => {
     test.skip(!esComputadora(page), 'Las caritas son de computadora');
     await visit(page, '/');
     const renglon = page.locator('[data-titulo-horario]').filter({ visible: true });
