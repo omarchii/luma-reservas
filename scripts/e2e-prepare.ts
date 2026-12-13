@@ -1364,8 +1364,9 @@ async function main() {
       ]);
     }
 
-    // C6 (textos-ida-y-vuelta.alfinal.ts): con paquete; elige lugar mientras Gerencia cambia los Términos.
-    {
+    // C6 (textos-ida-y-vuelta.alfinal.ts): con paquete; elige lugar mientras Gerencia cambia los Términos. Como las de D2,
+    // fuera de las bases de la Red.
+    if (TEXTOS_DATOS) {
       const lia = otra('textos-reserva@prueba.mx', 'Lía');
       await db.insert(student).values(lia);
       await grantPackage(db, sistema, { studentId: lia.id, typeKey: '12' }, ahora);

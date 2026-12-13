@@ -134,7 +134,7 @@ test.describe('Gerencia', () => {
 
   test('guardar para otro día: avisar, los Términos, el renglón en gris y «Quitar el cambio»', async ({ page, context }, info) => {
     test.skip(info.project.name !== 'computadora', 'Guarda: solo en computadora.');
-    await visit(page, `${RUTA}?terminos=1`);
+    await visit(page, RUTA);
     const r = regla(page, 'Cancela sin perder su clase');
     await r.click();
     const h = page.getByRole('dialog');
@@ -162,7 +162,7 @@ test.describe('Gerencia', () => {
     await expect(h.getByText('Les llega en la campana de su app.')).toHaveCount(0); // el error va solo
     await context.setOffline(false);
     await h.getByRole('button', { name: 'No avisar' }).click();
-    // Después, los Términos (con `?terminos=1`; ya existe Textos legales, así que sale sin él).
+    // Después, los Términos (ya existe Textos legales).
     await expect(h).toHaveAccessibleName('Los Términos dicen otra cosa');
     await expect(h.getByText('Dicen «hasta 6 horas antes».')).toBeVisible();
     await expect(h.getByRole('link', { name: 'Abrir los Términos' })).toHaveAttribute('href', '/panel/ajustes/textos/terminos?parte=Pol%C3%ADtica%20de%20Cancelaci%C3%B3n');

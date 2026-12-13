@@ -1,5 +1,5 @@
 import { devices, expect, test, type Page } from '@playwright/test';
-import { PANEL_URL, PUERTO, abrirUnaClase, escribirCodigo, pedirCodigo, visit } from './alumna-helpers';
+import { PANEL_URL, PUERTO, abrirUnaClase, escribirCodigo, pedirCodigo, ready, visit } from './alumna-helpers';
 import { fotoFija } from './capturas-comun';
 
 const ALUMNA_URL = `http://reservas.localhost:${PUERTO}`;
@@ -42,6 +42,10 @@ test('un cambio de fondo: nunca a medio reservar, «Mientras lo leías…», ace
   await pedirCodigo(a, 'textos-reserva@prueba.mx');
   await escribirCodigo(a);
   await expect(a.getByRole('heading', { name: 'Escribe tu código.' })).toBeHidden({ timeout: 45_000 });
+  // Entrar recarga la página (`location.assign`): con el horario aún sin compilar, tocar el día antes de que React tome
+  // la página se perdía y el día no quedaba elegido. Se espera la página nueva y a React.
+  await a.waitForURL((u) => !u.pathname.startsWith('/entrar'));
+  await ready(a);
   const clase = await abrirUnaClase(a, 1);
   await expect(a.getByRole('dialog').getByRole('heading', { name: /Elige tu lugar/ })).toBeVisible();
 
