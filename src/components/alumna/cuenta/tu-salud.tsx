@@ -39,6 +39,9 @@ const FECHA = 'flex items-center gap-2 text-sm leading-[1.45] text-(--a-txt2)';
  * y la casilla sin marcar, «Guardar» y, si tiene datos con permiso, «Borrar mis datos de salud». Nada de lo escrito
  * va a la consola (src/lib/alumna/health.ts).
  */
+// Lo menos que la ventana de computadora deja hasta la orilla de la pantalla, arriba y abajo, cuando crece.
+const ORILLA_MIN = 12;
+
 export function TuSaludForm({ salud, enVentana = false, cuerpoClassName, tarjetaClassName, onGuardada, onBorrar }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ field?: string; message: string; offline?: boolean } | null>(null);
@@ -48,8 +51,9 @@ export function TuSaludForm({ salud, enVentana = false, cuerpoClassName, tarjeta
 
   // La ventana de computadora llega a su tope (90 % del alto) con la lesión en «Sí», y la casilla con su liga quedaba a
   // medias bajo el pie fijo. Solo entonces la ventana usa más alto, lo justo para que al abrir se vea entera: sus márgenes
-  // de arriba y abajo bajan (de 40 a unos 31 a 1280 × 800; de 38 a unos 15 a 1024 × 768). Lo que ya cabe no cambia, nada
-  // de adentro se mueve y nunca pasa del alto de la pantalla (opción 1 del usuario, 2026-12-12).
+  // de arriba y abajo bajan (de 40 a unos 31 a 1280 × 800; de 38 a unos 15 a 1024 × 768). Lo que ya cabe no cambia y nada
+  // de adentro se mueve (opción 1 del usuario, 2026-12-12). Siempre deja ORILLA_MIN arriba y abajo: en una pantalla más
+  // baja que 768 rueda por dentro en vez de tocar la orilla (usuario, 2026-12-13).
   useLayoutEffect(() => {
     const abajoDe = pie.current;
     const ventana = enVentana ? abajoDe?.closest<HTMLElement>('[role="dialog"]') : null;
@@ -64,7 +68,8 @@ export function TuSaludForm({ salud, enVentana = false, cuerpoClassName, tarjeta
       // Como si no hubiera rodado: el pie va pegado abajo y el texto sube con lo que rueda.
       const fondo = Math.max(...[...renglones.getClientRects()].map((q) => q.bottom)) + ventana.scrollTop;
       const falta = Math.ceil(fondo - abajoDe.getBoundingClientRect().top);
-      if (falta > 0) ventana.style.maxHeight = `${Math.min(window.innerHeight, ventana.getBoundingClientRect().height + falta)}px`;
+      const alto = ventana.getBoundingClientRect().height;
+      if (falta > 0) ventana.style.maxHeight = `${Math.min(Math.max(window.innerHeight - 2 * ORILLA_MIN, alto), alto + falta)}px`;
     };
     ajustar();
     window.addEventListener('resize', ajustar);
