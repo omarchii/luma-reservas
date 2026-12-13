@@ -221,6 +221,12 @@ jobs:
             pruebas: '--project=telefono --grep "preparar|contenido\.spec\.ts (Equipo, con la dueña|Galería, con la dueña|Descartar y Deshacer|con la coach|Ficha de una coach, con la dueña|Equipo: lista y orden, con la dueña) "'
           - grupo: telefono clases y puestos
             pruebas: '--project=telefono --grep "preparar| clases-[a-z0-9-]+\.spec\.ts | puesto\.spec\.ts "'
+          # La tira con más de 7 días (plan de Ajustes, D1) solo corre con E2E_ABRE_DIAS: con su propia base de 30 días
+          # abiertos, en los dos anchos de la alumna (desde el 2026-12-13; sin esto solo corría en local). En los demás
+          # grupos la variable va vacía y no cambia nada.
+          - grupo: alumnas tira larga (30 días)
+            pruebas: '--project=alumna-preparar --project=alumna-telefono --project=alumna-computadora --grep "preparar| tira-larga\.alumna\.ts "'
+            abre_dias: '30'
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -230,5 +236,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright test --no-deps --project=preparar ${{ matrix.pruebas }}
+        env:
+          E2E_ABRE_DIAS: ${{ matrix.abre_dias }}
       # Sin subir test-results: con el repo público, las trazas y capturas de Playwright las podría bajar cualquiera.
       # Para ver una falla, el registro de la corrida trae el error; la traza se saca corriendo la prueba aquí.
