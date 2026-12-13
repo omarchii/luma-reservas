@@ -3,14 +3,14 @@
 import { ArrowRightLeft } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { cambiarPorAlumnaAction } from '@/app/panel/clases/actions';
+import { cambiarPorAlumnaAction, claseAction } from '@/app/panel/clases/actions';
 import { showAviso, UNDO_MS } from '@/components/kit/undo-toast';
 import { PasosReservar, type CambioHecho } from '@/components/panel/hoja-reservar';
 import { addDays, laHora, studioDate } from '@/lib/booking/time';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
 import { GENERIC_ERROR } from '@/lib/messages';
 import type { CambiarlaProps, EntradasDeAlumnas } from '@/lib/panel/entradas-alumnas';
-import { diaConMes, queDijo, textoCambio } from '@/lib/panel/reservar';
+import { YA_CANCELADA, diaConMes, queDijo, textoCambio } from '@/lib/panel/reservar';
 import type { AlumnaElegida } from '@/lib/panel/ultimas-alumnas';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 
@@ -63,23 +63,43 @@ export const textoDeshecho = (nombre: string, time: string, n: number) => `Listo
 export const textoYaTomaron = (nombre: string, antes: string, ahora: string) => `Ya tomaron su lugar de ${laHora(antes)}. ${nombre} se queda a ${laHora(ahora)}.`;
 /** «Deshacer» sin internet: el error de siempre, y «Deshacer» sigue ahí para volver a intentar. */
 export const DESHACER_SIN_RED = 'No se pudo deshacer. Revisa tu internet y vuelve a intentar.';
+/**
+ * Lo que contesta el servidor al volver a pedir el deshacer cuando el primero sí se guardó (solo se cortó la respuesta): la
+ * reserva nueva ya se canceló al regresarla (`lockOwnBooking`), o ya tiene lugar en su clase de antes (`assertNotBooked`).
+ */
+const YA_DESHECHO = [YA_CANCELADA, 'Ya tiene lugar en esta clase.'];
+
+/** Su lugar en su clase de antes, vuelta a leer; null si no está ahí o no se pudo leer. */
+async function suLugarEn(leer: typeof claseAction, classId: string, studentId: string): Promise<number | null> {
+  try {
+    const c = await leer(classId);
+    return c.ok ? (c.data.lugares.find((l) => l.reserva?.alumna.id === studentId)?.reformer.number ?? null) : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * El «Listo» de cambiarla (`textoCambio`) con «Deshacer» (D-37) y lo que se dice después (I, 2026-12-12): deshecho, «Listo.
  * Sofía volvió a las 9:00 AM, lugar 1.»; si ya tomaron su lugar (o se llenó su clase), «Ya tomaron su lugar de…» sin
- * «Deshacer»; sin red, «No se pudo deshacer…» con «Deshacer» otra vez. Otro error del servidor, su texto. `deshacer`: se
- * inyecta en la prueba. El de sin red usa `toast.error` con la acción (`showAviso` solo sabe «Listo» y el normal, y el
+ * «Deshacer»; sin red, «No se pudo deshacer…» con «Deshacer» otra vez. Otro error del servidor, su texto. Si el reintento
+ * (tras quedarse sin respuesta) contesta que ya se había regresado (`YA_DESHECHO`) y en su clase de antes está, es el mismo
+ * «Listo. … volvió…» de un deshacer que salió bien, con el lugar que tiene. `deshacer` y `leerClase`: se inyectan en la prueba. El de sin red usa `toast.error` con la acción (`showAviso` solo sabe «Listo» y el normal, y el
  * dibujo lo trae como error): sonner lo pausa con el ratón, no con el foco del teclado.
  */
-export function avisarCambio(p: { nombre: string; studentId: string; deClase: DeClase; hecho: CambioHecho }, deshacer = regresarla({ studentId: p.studentId, bookingId: p.hecho.bookingId, deClase: p.deClase })) {
-  const intentar = () => {
+export function avisarCambio(
+  p: { nombre: string; studentId: string; deClase: DeClase; hecho: CambioHecho },
+  deshacer = regresarla({ studentId: p.studentId, bookingId: p.hecho.bookingId, deClase: p.deClase }),
+  leerClase: typeof claseAction = claseAction,
+) {
+  const intentar = (reintento = false) => {
     void deshacer().then(
-      (r) => {
-        if (r.ok) toast.success(textoDeshecho(p.nombre, p.deClase.time, r.data.reformerNumber));
-        else {
-          const q = queDijo(r.message);
-          toast.error(q === 'ganado' || q === 'llena' ? textoYaTomaron(p.nombre, p.deClase.time, p.hecho.time) : r.message || GENERIC_ERROR);
-        }
+      async (r) => {
+        if (r.ok) return void toast.success(textoDeshecho(p.nombre, p.deClase.time, r.data.reformerNumber));
+        const lugar = reintento && YA_DESHECHO.includes(r.message) ? await suLugarEn(leerClase, p.deClase.classId, p.studentId) : null;
+        if (lugar !== null) return void toast.success(textoDeshecho(p.nombre, p.deClase.time, lugar));
+        const q = queDijo(r.message);
+        toast.error(q === 'ganado' || q === 'llena' ? textoYaTomaron(p.nombre, p.deClase.time, p.hecho.time) : r.message || GENERIC_ERROR);
       },
       () => {
         let corrio = false;
@@ -90,14 +110,14 @@ export function avisarCambio(p: { nombre: string; studentId: string; deClase: De
             onClick: () => {
               if (corrio) return;
               corrio = true;
-              intentar();
+              intentar(true);
             },
           },
         });
       },
     );
   };
-  return showAviso(textoCambio(p.nombre, p.hecho.reformerNumber, p.hecho.time), { label: 'Deshacer', onClick: intentar }, 'listo');
+  return showAviso(textoCambio(p.nombre, p.hecho.reformerNumber, p.hecho.time), { label: 'Deshacer', onClick: () => intentar() }, 'listo');
 }
 
 /** De dónde sale en Clases: la clase y el reformer de su reserva en la figura (`ReservaEquipo` no lo trae). */

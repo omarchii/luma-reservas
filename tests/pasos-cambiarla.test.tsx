@@ -127,6 +127,50 @@ describe('los textos de «Deshacer» (I del dibujo de lo apartado, 2026-12-12)',
     expect(deshacer).toHaveBeenCalledTimes(2);
     expect(bien).toHaveBeenCalledWith('Listo. Itzel volvió a las 6:00 PM, lugar 1.');
   });
+  /** Su clase de antes vuelta a leer: con ella en el lugar `n` (o sin ella). */
+  const suClase = (n: number | null) => ({
+    ok: true as const,
+    data: { id: 'c-9', lugares: [{ reformer: { id: 'r-1', number: 1, label: '1' }, reserva: n === 1 ? { id: 'b-3', alumna: { id: 'st-1' } } : null, apartado: false }, { reformer: { id: 'r-5', number: 5, label: '5' }, reserva: n === 5 ? { id: 'b-3', alumna: { id: 'st-1' } } : null, apartado: false }] },
+  });
+  const sinRedYReintento = async (respuesta: { ok: false; message: string }, leer: ReturnType<typeof vi.fn>) => {
+    const deshacer = vi.fn().mockRejectedValueOnce(new Error('red')).mockResolvedValue(respuesta);
+    avisarCambio(ITZEL, deshacer, leer as never);
+    tocar(aviso.mock.calls.length - 1);
+    await asentar();
+    (mal.mock.calls[0][1] as unknown as { action: { onClick: () => void } }).action.onClick();
+    await asentar();
+    await asentar();
+    return deshacer;
+  };
+  it('sin respuesta pero sí se deshizo: el reintento («Esta reserva ya está cancelada.») dice lo mismo que un deshacer que salió bien', async () => {
+    const leer = vi.fn().mockResolvedValue(suClase(5));
+    await sinRedYReintento({ ok: false, message: 'Esta reserva ya está cancelada.' }, leer);
+    expect(leer).toHaveBeenCalledWith('c-9');
+    // El lugar es el que tiene de verdad en su clase de antes.
+    expect(bien).toHaveBeenCalledWith('Listo. Itzel volvió a las 6:00 PM, lugar 5.');
+    expect(mal).toHaveBeenCalledTimes(1); // solo el «No se pudo deshacer» de la primera vez
+  });
+  it('también si el servidor contesta «Ya tiene lugar en esta clase.»', async () => {
+    await sinRedYReintento({ ok: false, message: 'Ya tiene lugar en esta clase.' }, vi.fn().mockResolvedValue(suClase(1)));
+    expect(bien).toHaveBeenCalledWith('Listo. Itzel volvió a las 6:00 PM, lugar 1.');
+  });
+  it('si en su clase de antes no está (la canceló otra persona) o no se pudo leer, el error del servidor, como antes', async () => {
+    await sinRedYReintento({ ok: false, message: 'Esta reserva ya está cancelada.' }, vi.fn().mockResolvedValue(suClase(null)));
+    expect(bien).not.toHaveBeenCalled();
+    expect(mal).toHaveBeenLastCalledWith('Esta reserva ya está cancelada.');
+    mal.mockReset();
+    await sinRedYReintento({ ok: false, message: 'Esta reserva ya está cancelada.' }, vi.fn().mockRejectedValue(new Error('red')));
+    expect(bien).not.toHaveBeenCalled();
+    expect(mal).toHaveBeenLastCalledWith('Esta reserva ya está cancelada.');
+  });
+  it('en el primer intento ese error no se toma por deshecho (no hubo uno antes que pudiera haberlo hecho)', async () => {
+    const leer = vi.fn();
+    avisarCambio(ITZEL, vi.fn().mockResolvedValue({ ok: false, message: 'Esta reserva ya está cancelada.' }), leer as never);
+    tocar();
+    await asentar();
+    expect(leer).not.toHaveBeenCalled();
+    expect(mal).toHaveBeenCalledWith('Esta reserva ya está cancelada.');
+  });
 });
 
 describe('Cambiarla, desde la hoja de la alumna en Clases', () => {
