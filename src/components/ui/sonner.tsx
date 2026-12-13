@@ -65,7 +65,8 @@ const Toaster = () => {
             toast:
               "cn-toast !min-h-14 !gap-2.5 !border-0 !px-4 !py-2 !text-[0.9375rem] !leading-[1.35] !shadow-[0_0_0_1px_var(--line),0_14px_30px_-14px_rgba(70,48,24,.35)] [&_[data-icon]]:!text-em" +
               // La palomita: caja de 22 sin los márgenes de sonner (16 de caja y -3/4 de margen).
-              " [&_[data-icon]]:!m-0 [&_[data-icon]]:!size-[1.375rem]" +
+              // Su svg también trae un margen de sonner (--toast-svg-margin-start, -1 px): fuera.
+              " [&_[data-icon]]:!m-0 [&_[data-icon]]:!size-[1.375rem] [&_[data-icon]_svg]:!m-0" +
               // El texto: sonner le pone 500 y 1.5 a [data-title] y el leading del aviso no le llega.
               " [&_[data-title]]:!font-normal [&_[data-title]]:!leading-[1.35] [&_[data-title]]:[text-wrap:pretty]" +
               // Desde lg: mide lo que su texto, con tope en el ancho de la lista (--aviso-w), al centro sin transform (sonner lo usa al bajar).

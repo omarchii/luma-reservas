@@ -265,8 +265,9 @@ html[data-letra="mas-grande"] { font-size: 125%; }
 }
 
 /* El aviso con «Más grande» y «Deshacer» va sin palomita, para quedar en tres renglones y no en cuatro (bloque 11, punto 5).
-   Solo en ese caso: sin «Deshacer», o con otra letra, la palomita se queda. */
-html[data-letra='mas-grande'] [data-sonner-toast]:has([data-button]) [data-icon] { display: none; }
+   Solo en ese caso (la clase la pone undo-toast.ts al de «Deshacer»): con otro botón («Reintentar», «Publicar»), sin botón
+   o con otra letra, el ícono se queda. */
+html[data-letra='mas-grande'] [data-sonner-toast].aviso-deshacer [data-icon] { display: none; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; transition-duration: 0.01ms !important; }
