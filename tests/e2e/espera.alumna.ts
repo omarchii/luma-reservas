@@ -715,7 +715,8 @@ for (const [proyecto, ancho] of ANCHOS) {
       test.skip(ancho !== 'cel', 'En computadora el aviso no apaga la vista');
       await page.setViewportSize({ width: 768, height: 1024 });
       await page.clock.install({ time: new Date() });
-      await visit(page, '/?vista=dia');
+      // En un día con clases que reservar (de noche hoy puede traer solo lo que ya pasó).
+      await visit(page, `/?vista=dia&dia=${diaConLugar(0)}`);
       for (let i = 0; i < 2; i++) await ventana(page).getByRole('button', { name: 'Cerrar y decidir después' }).click();
       const aviso = flota(page);
       await expect(aviso).toBeVisible();
@@ -729,7 +730,10 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect.poll(() => tomaElFoco(semana), { message: 'apagado, fuera del teclado' }).toBe(false);
       expect(await tomaElFoco(vista.getByRole('button', { name: 'Ver el día', includeHidden: true })), 'apagado, fuera del teclado').toBe(false);
       // Un punto de «Ver la semana» que el aviso no tapa: ahí, tocar no cambia nada (sin la regla, el toque llegaría al botón).
-      // Con la página arriba el aviso puede taparlo entero; al bajarla, el renglón pasa por debajo y asoma.
+      // Con la página arriba el aviso puede taparlo entero; al bajarla, el renglón pasa por debajo y asoma. Si el día trae pocas
+      // clases la página cabe a 768 × 1024 y no baja (el aviso, de 61 de alto, tapa entero el botón de 40): se le da aire abajo
+      // para que siempre pueda bajar.
+      await page.evaluate(() => (document.body.style.paddingBottom = '200px'));
       let libre: number[] | null = null;
       for (const baja of [0, 30, 60, 90, 120]) {
         await page.evaluate((y) => window.scrollTo(0, y), baja);
