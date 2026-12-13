@@ -295,13 +295,13 @@ export function BotonesHoja({ principal, secundario, enFila = false }: { princip
 
 /**
  * Un tropiezo dentro de la hoja (c-tro, libre-c.css:44-48, con el relleno de p1-linea.css:19). `parejo`: el renglón se reparte
- * parejo (m-tro p, alumnas-apartados-3/linea.css:412; solo el motivo del caso 11 del dinero).
+ * parejo, título y renglón (m-tro h3 y p, alumnas-apartados-3/linea.css:411-412; solo el caso 11 del dinero).
  */
 export function Tropiezo({ icono, titulo, texto, parejo = false }: { icono: ReactNode; titulo: string; texto?: string; parejo?: boolean }) {
   return (
     <div className="flex flex-col items-center gap-2 py-1 text-center [&>svg]:size-[2.125rem] [&>svg]:stroke-[1.5] [&>svg]:text-em">
       {icono}
-      <h3 className="font-heading text-[1.3125rem] leading-[1.2] font-normal">{titulo}</h3>
+      <h3 className={cn('font-heading text-[1.3125rem] leading-[1.2] font-normal', parejo && 'text-balance')}>{titulo}</h3>
       {texto ? <p className={cn('max-w-[20rem] text-[0.9375rem] text-muted-ink', parejo && 'text-balance')}>{texto}</p> : null}
     </div>
   );
