@@ -267,6 +267,9 @@ test.describe('Gerencia', () => {
         await hoja.getByRole('button', { name: 'Sí, dejar de venderlo' }).click();
         await expect(hoja).toBeHidden();
         await expect(page.getByText('Listo. 12 clases ya no se vende.')).toBeVisible();
+        // Al cerrarse la pregunta, la página se queda donde estaba la tarjeta; el dibujo (p13lis-q) la enseña desde arriba,
+        // con «12 clases» apagado a la vista (revisión C4, diferencia 5).
+        await page.evaluate(() => window.scrollTo(0, 0));
       },
       quedoComoEstaba,
     );
@@ -300,7 +303,7 @@ test.describe('Gerencia', () => {
         await expect(hoja).toBeHidden();
         await expect(page.getByText(`Listo. ${PROMO} ya se vende en la app y en la web.`)).toBeVisible();
         await expect(page.getByRole('button', { name: 'Deshacer' })).toHaveCount(0);
-        await expect(page.getByRole('main').getByText(PROMO, { exact: true }).first()).toBeVisible();
+        await expect(page.getByRole('main').getByText(PROMO, { exact: true }).locator('visible=true').first()).toBeVisible();
       },
       async () => {
         await abrirPaq(PROMO);
