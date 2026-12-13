@@ -8,6 +8,9 @@ import {
   abajoDelBoleto,
   textoDelVencimiento,
   textoVencidoSinPermiso,
+  tituloVencidoSinPermiso,
+  VENCE_HOY_DALE_DIAS,
+  VENCE_HOY_PIDESELA,
   avisoDevuelta,
   botonDevolver,
   diaDelVencimiento,
@@ -22,7 +25,7 @@ import {
 const JOSE = { id: 'co-1', name: 'José Pérez', short: 'José', first: 'José', photo: 'https://fotos.prueba/jose-sm.webp' };
 const clase = (o: Partial<ClaseFicha> = {}): ClaseFicha => ({
   bookingId: 'b-1', classId: 'c-1', localDate: '2026-12-02', time: '09:00', coach: 'José Pérez', coachVista: JOSE, status: 'falta',
-  devuelta: false, paqueteVencido: false, delIlimitado: false, puedeDevolver: true, puedeCambiar: false, reformerId: 'r-1', reformerNumber: 1, ...o,
+  devuelta: false, paqueteVencido: false, paqueteVenceHoy: false, delIlimitado: false, puedeDevolver: true, puedeCambiar: false, reformerId: 'r-1', reformerNumber: 1, ...o,
 });
 const PUEDE = { reservar: true, vender: true, cortesia: true, ajustar: true, devolver: true, devolverVencido: true, nota: true, datos: true };
 const ficha = (o: Partial<Ficha> = {}): Ficha => ({
@@ -50,7 +53,7 @@ describe('copias de saldo.ts (lee la base: no se importa en el navegador)', () =
 
 describe('queDevolver', () => {
   it('una falta del paquete que usa: la pregunta con los números de hoy y de después', () => {
-    expect(queDevolver(ficha(), 'b-1')).toEqual({ tipo: 'pregunta', clase: clase(), vencido: false, numeros: { hoy: 8, despues: 9 }, vence: '2026-12-19' });
+    expect(queDevolver(ficha(), 'b-1')).toEqual({ tipo: 'pregunta', clase: clase(), vencido: false, venceHoy: false, numeros: { hoy: 8, despues: 9 }, vence: '2026-12-19' });
   });
   it('una que canceló tarde también se pregunta', () => {
     const f = ficha({ clases: { proximas: [], pasadas: [clase({ status: 'cancelada_tarde' })] } });
@@ -74,12 +77,29 @@ describe('queDevolver', () => {
   it('el último día del paquete ya cuenta como vencido (caso 3 del dinero, 2026-12-12): con días y sin números', () => {
     // Sin boleto (el círculo perdido): lo dice la fecha de su paquete y el día de la ficha.
     const ultimo = ficha({ paquete: { ...ficha().paquete!, expiresOn: '2026-12-09' }, clases: { proximas: [], pasadas: [] } });
-    expect(queDevolver(ultimo, 'b-1')).toEqual({ tipo: 'pregunta', clase: null, vencido: true, numeros: null, vence: '2026-12-09' });
+    expect(queDevolver(ultimo, 'b-1')).toEqual({ tipo: 'pregunta', clase: null, vencido: true, venceHoy: true, numeros: null, vence: '2026-12-09' });
     // Sin el permiso del vencido: el aviso de Recepción.
-    expect(queDevolver({ ...ultimo, puede: { ...PUEDE, devolverVencido: false } }, 'b-1')).toEqual({ tipo: 'vencido_sin_permiso', clase: null, vence: '2026-12-09' });
+    expect(queDevolver({ ...ultimo, puede: { ...PUEDE, devolverVencido: false } }, 'b-1')).toEqual({ tipo: 'vencido_sin_permiso', clase: null, vence: '2026-12-09', venceHoy: true });
     // La víspera, vigente.
     const vispera = ficha({ paquete: { ...ficha().paquete!, expiresOn: '2026-12-10' }, clases: { proximas: [], pasadas: [] } });
     expect(queDevolver(vispera, 'b-1')).toMatchObject({ tipo: 'pregunta', vencido: false, numeros: { hoy: 8, despues: 9 } });
+  });
+  it('vence hoy (caso 12 del dinero, aprobado el 2026-12-12): lo dice la clase, también la de otro paquete; antes de hoy, no', () => {
+    const hoyMismo = ficha({ clases: { proximas: [], pasadas: [clase({ paqueteVencido: true, paqueteVenceHoy: true })] } });
+    expect(queDevolver(hoyMismo, 'b-1')).toMatchObject({ tipo: 'pregunta', vencido: true, venceHoy: true });
+    const otro = ficha({ clases: { proximas: [], pasadas: [clase({ bookingId: 'b-9', paqueteVencido: true, paqueteVenceHoy: true })] } });
+    expect(queDevolver(otro, 'b-9')).toMatchObject({ tipo: 'pregunta', vencido: true, venceHoy: true, vence: null });
+    expect(queDevolver({ ...hoyMismo, puede: { ...PUEDE, devolverVencido: false } }, 'b-1')).toMatchObject({ tipo: 'vencido_sin_permiso', venceHoy: true });
+    const antes = ficha({ clases: { proximas: [], pasadas: [clase({ paqueteVencido: true })] } });
+    expect(queDevolver(antes, 'b-1')).toMatchObject({ vencido: true, venceHoy: false });
+    // Vigente: nunca «vence hoy».
+    expect(queDevolver(ficha(), 'b-1')).toMatchObject({ vencido: false, venceHoy: false });
+  });
+  it('los textos del último día, en presente', () => {
+    expect(VENCE_HOY_DALE_DIAS).toBe('Su paquete vence hoy: dale días.');
+    expect(VENCE_HOY_PIDESELA).toBe('Pídele a Gerencia que se la devuelva con más días.');
+    expect(tituloVencidoSinPermiso('Karla', true)).toBe('El paquete de Karla vence hoy');
+    expect(tituloVencidoSinPermiso('Karla', false)).toBe('El paquete de Karla ya venció');
   });
   it('vencido de otro paquete: pregunta con días, sin números ni fecha', () => {
     const f = ficha({ clases: { proximas: [], pasadas: [clase({ bookingId: 'b-9', paqueteVencido: true })] } });
@@ -100,7 +120,7 @@ describe('queDevolver', () => {
       paquete: { ...ficha().paquete!, vencido: true, quedan: 0 },
       clases: { proximas: [], pasadas: [] },
     });
-    expect(queDevolver(sinBoleto, 'b-1')).toEqual({ tipo: 'vencido_sin_permiso', clase: null, vence: '2026-12-19' });
+    expect(queDevolver(sinBoleto, 'b-1')).toEqual({ tipo: 'vencido_sin_permiso', clase: null, vence: '2026-12-19', venceHoy: false });
     // Del Ilimitado (`delIlimitado`, tarea 1), aunque esté vencido: ni Gerencia la devuelve, no se manda a pedírsela.
     const ilimitado = ficha({
       puede: { ...PUEDE, devolverVencido: false },

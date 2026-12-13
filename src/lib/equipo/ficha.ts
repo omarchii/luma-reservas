@@ -51,6 +51,8 @@ export type ClaseFicha = {
    * además «Devolver con el paquete vencido» y días. No es lo que la ficha enseña como vencido (`paquete.vencido`).
    */
   paqueteVencido: boolean;
+  /** Su paquete vence hoy (su último día): para devolverla ya cuenta como vencido y la hoja lo dice en presente (caso 12 del dinero). */
+  paqueteVenceHoy: boolean;
   /**
    * Se reservó con un Ilimitado (su paquete no cuenta clases, `classes` null): ni Gerencia la devuelve (`ILIMITADO`,
    * saldo.ts). La misma regla con la que `puedeDevolver` sale `false`; la ficha no le ofrece a Recepción pedírsela a
@@ -204,6 +206,7 @@ export async function fichaAlumna(db: DbOrTx, e: Equipo, studentId: string, now:
     status: r.b.status as ClaseFicha['status'],
     devuelta: devueltas.has(r.b.id),
     paqueteVencido: paqueteVencido(r),
+    paqueteVenceHoy: venceDe.get(r.b.packageId) === hoy,
     delIlimitado: esDelIlimitado(r),
     puedeDevolver: puedeDevolverla(r),
     // C14: la misma regla que `moveBooking` (las horas y, marcada como que llegó, solo con la clase movida por el estudio,

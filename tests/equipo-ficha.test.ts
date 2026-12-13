@@ -131,9 +131,13 @@ describe('la ficha', () => {
     const ultimo = at('2026-12-23', '10:00'); // vence el 23
     const r = await fichaAlumna(db, await makeEquipo(db, 'recepcion'), ana, ultimo);
     expect(r.paquete).toMatchObject({ vencido: false, expiresOn: '2026-12-23' });
-    expect(r.clases.pasadas.find((c) => c.bookingId === perdida)).toMatchObject({ paqueteVencido: true, puedeDevolver: false });
+    // Y dice que vence hoy (caso 12 del dinero, 2026-12-12): la hoja lo dice en presente.
+    expect(r.clases.pasadas.find((c) => c.bookingId === perdida)).toMatchObject({ paqueteVencido: true, paqueteVenceHoy: true, puedeDevolver: false });
     const g = await fichaAlumna(db, await makeEquipo(db, 'duena'), ana, ultimo);
-    expect(g.clases.pasadas.find((c) => c.bookingId === perdida)).toMatchObject({ paqueteVencido: true, puedeDevolver: true });
+    expect(g.clases.pasadas.find((c) => c.bookingId === perdida)).toMatchObject({ paqueteVencido: true, paqueteVenceHoy: true, puedeDevolver: true });
+    // Ya vencido de antes, o vigente: no.
+    expect((await fichaAlumna(db, await makeEquipo(db, 'duena'), ana, at('2027-01-05', '10:00'))).clases.pasadas.find((c) => c.bookingId === perdida)).toMatchObject({ paqueteVenceHoy: false });
+    expect((await fichaAlumna(db, await makeEquipo(db, 'duena'), ana, NOW)).clases.pasadas.find((c) => c.bookingId === perdida)).toMatchObject({ paqueteVenceHoy: false });
   });
   it('más de 20 pasadas: «Sus clases» corta en PASADAS_MAX (las más recientes) y el círculo de la perdida vieja sigue ahí', async () => {
     await db.insert(packageType).values({ key: 'treinta', name: '30 clases', priceCents: 400000, classes: 30, validityDays: 60, sortOrder: 5 });

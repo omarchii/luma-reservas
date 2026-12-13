@@ -33,6 +33,7 @@ const clase = (o: Partial<ClaseFicha> = {}): ClaseFicha => ({
   status: 'reservada',
   devuelta: false,
   paqueteVencido: false,
+  paqueteVenceHoy: false,
   delIlimitado: false,
   puedeDevolver: false,
   puedeCambiar: true,

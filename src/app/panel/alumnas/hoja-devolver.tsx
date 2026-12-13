@@ -25,6 +25,9 @@ import {
   queDevolver,
   textoDelVencimiento,
   textoVencidoSinPermiso,
+  tituloVencidoSinPermiso,
+  VENCE_HOY_DALE_DIAS,
+  VENCE_HOY_PIDESELA,
   yaSeHabiaDevuelto,
   type EstadoDevolver,
 } from '@/lib/panel/alumnas/devolver';
@@ -87,8 +90,9 @@ export function HojaDevolver({ hoja, open, onOpenChange }: PropsDeHoja<'devolver
     // apartado (grupo E, `e-vencido` con Recepción; decidido el 2026-12-12): el boleto y un renglón simple, sin ícono
     // (`<p class="pie"><span>…</span></p>`), no el candado del bloque 2.
     return (
-      <HojaD33 open={open} onOpenChange={onOpenChange} icono={<Clock />} titulo={`El paquete de ${alumna.name} ya venció`} boleto={<Boleto clase={que.clase} />} botones={null}>
-        <Pie icono={null}>{textoVencidoSinPermiso(que.vence)}</Pie>
+      // Su último día, en presente (caso 12 del dinero, aprobado el 2026-12-12): «… vence hoy» y a quién pedírsela.
+      <HojaD33 open={open} onOpenChange={onOpenChange} icono={<Clock />} titulo={tituloVencidoSinPermiso(alumna.name, que.venceHoy)} boleto={<Boleto clase={que.clase} />} botones={null}>
+        <Pie icono={null}>{que.venceHoy ? VENCE_HOY_PIDESELA : textoVencidoSinPermiso(que.vence)}</Pie>
       </HojaD33>
     );
   }
@@ -163,7 +167,7 @@ export function HojaDevolver({ hoja, open, onOpenChange }: PropsDeHoja<'devolver
       ) : null}
       {/* El renglón del vencimiento va arriba de los días, como el dibujo (p2-linea.js:229); con error no sale (D-54). Sin
           la fecha (una clase de otro paquete), «Ese paquete ya venció: dale días.» (grupo E, 2026-12-12). */}
-      {vencido && !error ? <Pie icono={<Clock />}>{textoDelVencimiento(que.vence)}</Pie> : null}
+      {vencido && !error ? <Pie icono={<Clock />}>{que.venceHoy ? VENCE_HOY_DALE_DIAS : textoDelVencimiento(que.vence)}</Pie> : null}
       {/* Los días y los motivos, a todo lo ancho también en computadora (`.pista` en la hoja, linea.css:149; dibujo de lo
           apartado, grupo E, aprobado el 2026-12-12). */}
       {vencido ? (
