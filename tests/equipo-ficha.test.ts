@@ -242,6 +242,18 @@ describe('lo que suma el plan de Alumnas (tarea 1)', () => {
     expect(await quedan()).toEqual([[tres, 3, 1], [libre, null, null]]);
   });
 
+  it('uno por empezar con una clase reservada en su primer día trae esa reservada en sus círculos (no es un ajuste)', async () => {
+    const eva = await makeStudent(db, 'Eva');
+    const doce = await grantPackage(db, SISTEMA, { studentId: eva, typeKey: '12', startsOn: '2026-11-29' }, NOW);
+    const r = await book(db, SISTEMA, { studentId: eva, classId: await makeClass(db, studio, '2026-11-29', '08:00') }, NOW);
+    const f = await fichaAlumna(db, await makeEquipo(db, 'recepcion'), eva, NOW);
+    expect(f.paquete).toBeNull();
+    expect(f.porEmpezar).toHaveLength(1);
+    expect(f.porEmpezar[0]).toMatchObject({ id: doce, classes: 12, quedan: 11 });
+    expect(f.porEmpezar[0].circulos[0]).toEqual({ estado: 'reservada', bookingId: r.bookingId });
+    expect(f.porEmpezar[0].circulos.slice(1)).toEqual(Array(11).fill({ estado: 'queda' }));
+  });
+
   it('trae `hoy`, las reglas que usa «Reservarle» y los días abiertos antes que pasan de hoy + `abreDias`, como `MisClases`', async () => {
     const recepcion = await makeEquipo(db, 'recepcion');
     const f = await fichaAlumna(db, recepcion, ana, NOW);

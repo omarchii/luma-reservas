@@ -72,14 +72,14 @@ describe('las acciones de la ficha', () => {
   it('Ajustar lleva el paquete que usa; sin él, el primero por empezar; sin ninguno, no sale', () => {
     const p = { ...PUEDE_NADA, ajustar: true };
     expect(accionesDeFicha({ puede: p, paquete: paquete({ id: 'usa' }), porEmpezar: [] })[0]).toEqual({ clave: 'ajustar', texto: 'Ajustar', packageId: 'usa' });
-    const empieza = { id: 'luego', name: 'Paquete 4', classes: 4, startsOn: '2026-12-20', expiresOn: '2027-01-20', quedan: 4 };
+    const empieza = { id: 'luego', name: 'Paquete 4', classes: 4, startsOn: '2026-12-20', expiresOn: '2027-01-20', quedan: 4, circulos: [] };
     expect(accionesDeFicha({ puede: p, paquete: null, porEmpezar: [empieza] })[0]?.packageId).toBe('luego');
     expect(accionesDeFicha({ puede: p, paquete: null, porEmpezar: [] })).toEqual([]);
   });
   it('con un Ilimitado también sale Ajustar (solo su fecha: dibujo de lo apartado, grupo F, aprobado el 2026-12-12)', () => {
     const p = { ...PUEDE_NADA, ajustar: true };
     expect(accionesDeFicha({ puede: p, paquete: paquete({ id: 'ili', classes: null, quedan: null }), porEmpezar: [] })).toEqual([{ clave: 'ajustar', texto: 'Ajustar', packageId: 'ili' }]);
-    const ilimitado = { id: 'luego', name: 'Ilimitado', classes: null, startsOn: '2026-12-20', expiresOn: '2027-01-20', quedan: null };
+    const ilimitado = { id: 'luego', name: 'Ilimitado', classes: null, startsOn: '2026-12-20', expiresOn: '2027-01-20', quedan: null, circulos: [] };
     expect(accionesDeFicha({ puede: p, paquete: null, porEmpezar: [ilimitado] })).toEqual([{ clave: 'ajustar', texto: 'Ajustar', packageId: 'luego' }]);
   });
 });
@@ -250,7 +250,7 @@ describe('el paquete en círculos', () => {
     expect(tarjeta().barra).toBeNull();
   });
   it('lo que espera en fila y lo que está por empezar: un renglón por paquete, cada uno con su ícono y su clave (apartados A, punto 2)', () => {
-    const p = (id: string, name: string, startsOn = '2027-01-01') => ({ id, name, classes: 4, startsOn, expiresOn: '2027-02-01', quedan: 4 });
+    const p = (id: string, name: string, startsOn = '2027-01-01') => ({ id, name, classes: 4, startsOn, expiresOn: '2027-02-01', quedan: 4, circulos: [] });
     expect(lineasDeFila({ enFila: [p('a', 'Paquete 4'), p('b', 'Paquete 8')], porEmpezar: [p('c', 'Paquete 12', '2027-01-04')] })).toEqual([
       { id: 'a', icono: 'boleto', texto: 'Después sigue: Paquete 4. Empieza al acabarse este.' },
       { id: 'b', icono: 'boleto', texto: 'Luego sigue: Paquete 8.' },
@@ -283,14 +283,27 @@ describe('el paquete en círculos', () => {
   it('sin paquete: «Aún sin paquete», sin círculos ni renglón; con uno por empezar, «Por empezar» en grande (apartados A)', () => {
     const sin = paqueteDeLaFicha({ sena: null, paquete: null, porEmpezar: [], reglas: REGLAS }, HOY);
     expect(sin).toEqual({ etiqueta: 'Su paquete', titulo: 'Aún sin paquete', sub: null, circulos: [], columnas: 0, leyenda: null, barra: null });
-    const q = { id: 'q', name: '12 clases', classes: 12, startsOn: '2027-01-04', expiresOn: '2027-02-03', quedan: 12 };
+    const queda = (n: number) => Array.from({ length: n }, () => ({ estado: 'queda' as const }));
+    const q = { id: 'q', name: '12 clases', classes: 12, startsOn: '2027-01-04', expiresOn: '2027-02-03', quedan: 12, circulos: queda(12) };
     const por = paqueteDeLaFicha({ sena: null, paquete: null, porEmpezar: [q], reglas: REGLAS }, HOY);
     expect(por).toMatchObject({ etiqueta: 'Su paquete · 12 clases', titulo: 'Por empezar', sub: 'Desde el lunes 4 de enero', columnas: 6, leyenda: null, barra: null });
     expect(por.circulos.map((c) => c.estado)).toEqual(Array(12).fill('queda'));
     // Ajustado antes de empezar: lo dice la etiqueta, como el que usa.
-    expect(paqueteDeLaFicha({ sena: null, paquete: null, porEmpezar: [{ ...q, quedan: 14 }], reglas: REGLAS }, HOY).etiqueta).toBe('Su paquete · 12 clases +2');
+    expect(paqueteDeLaFicha({ sena: null, paquete: null, porEmpezar: [{ ...q, quedan: 14, circulos: queda(14) }], reglas: REGLAS }, HOY).etiqueta).toBe('Su paquete · 12 clases +2');
     // Un Ilimitado por empezar: la barra llena.
-    expect(paqueteDeLaFicha({ sena: null, paquete: null, porEmpezar: [{ ...q, name: 'Ilimitado', classes: null, quedan: null }], reglas: REGLAS }, HOY)).toMatchObject({ titulo: 'Por empezar', circulos: [], barra: 100 });
+    expect(paqueteDeLaFicha({ sena: null, paquete: null, porEmpezar: [{ ...q, name: 'Ilimitado', classes: null, quedan: null, circulos: [] }], reglas: REGLAS }, HOY)).toMatchObject({ titulo: 'Por empezar', circulos: [], barra: 100 });
+  });
+  it('por empezar con una clase ya reservada en su primer día: la reservada se pinta como en el que usa y no cuenta como ajuste', () => {
+    const queda = (n: number) => Array.from({ length: n }, () => ({ estado: 'queda' as const }));
+    const q = { id: 'q', name: '12 clases', classes: 12, startsOn: '2026-12-12', expiresOn: '2027-01-11', quedan: 11, circulos: [{ estado: 'reservada' as const, bookingId: 'b1' }, ...queda(11)] };
+    const por = paqueteDeLaFicha({ sena: null, paquete: null, porEmpezar: [q], reglas: REGLAS }, HOY);
+    expect(por.etiqueta).toBe('Su paquete · 12 clases');
+    expect(por.circulos).toHaveLength(12);
+    expect(por.circulos[0]).toEqual({ estado: 'reservada', bookingId: 'b1', tocable: false, etiqueta: 'Reservada' });
+    expect(por.circulos.slice(1).map((c) => c.estado)).toEqual(Array(11).fill('queda'));
+    // Con una reservada y además le quitaron una: el −1 es el ajuste, no la reserva.
+    const menos = paqueteDeLaFicha({ sena: null, paquete: null, porEmpezar: [{ ...q, quedan: 10, circulos: q.circulos.slice(0, 11) }], reglas: REGLAS }, HOY);
+    expect(menos.etiqueta).toBe('Su paquete · 12 clases −1');
   });
 });
 

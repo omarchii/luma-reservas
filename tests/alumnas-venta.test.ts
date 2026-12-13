@@ -76,7 +76,7 @@ describe('lo que dicen las hojas que venden (tarea 4; lo usan también la 9, la 
   const soloEnFila: ConPaquete = { ...sin, enFila: [{ id: 'f1', name: '8 clases', classes: 8, startsOn: '2026-12-20', expiresOn: '2027-01-19' }] };
   /** Uno dado con su fecha que aún no empieza (`Ficha.porEmpezar`, con `quedan` de la tarea 1); `null` = Ilimitado. */
   const porEmpezar = (quedan: number | null): ConPaquete => ({
-    ...sin, porEmpezar: [{ id: 'e1', name: '8 clases', classes: quedan === null ? null : 8, startsOn: '2026-12-20', expiresOn: '2027-01-19', quedan }],
+    ...sin, porEmpezar: [{ id: 'e1', name: '8 clases', classes: quedan === null ? null : 8, startsOn: '2026-12-20', expiresOn: '2027-01-19', quedan, circulos: [] }],
   });
   const pk = (c: Partial<PaqueteParaVender> = {}) => paquete('p8', { name: 'Paquete 8', classes: 8, ...c });
   const MUESTRA = pk({ name: 'Clase muestra', classes: 1, isTrial: true });

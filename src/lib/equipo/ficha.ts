@@ -76,8 +76,10 @@ export type Ficha = {
   /**
    * Los que se dieron con su fecha de inicio y aún no empiezan: no esperan a nadie y se pueden ajustar. `quedan`: cuántas le
    * quedan (su saldo, como `paquete.quedan`; null el Ilimitado): si se ajustó antes de empezar, ya no es `classes`.
+   * `circulos`: como los de `paquete` (sus reservas, perdidas y lo que le queda; el Ilimitado, ninguno): una clase reservada
+   * en su primer día ya se cargó a este paquete (`coversDate`) y se pinta reservada, no como un ajuste.
    */
-  porEmpezar: { id: string; name: string; classes: number | null; startsOn: string; expiresOn: string; quedan: number | null }[];
+  porEmpezar: { id: string; name: string; classes: number | null; startsOn: string; expiresOn: string; quedan: number | null; circulos: Circulo[] }[];
   clases: { proximas: ClaseFicha[]; pasadas: ClaseFicha[] };
   /**
    * Solo con «Ver lo de salud en todas las clases» (`salud.ver_todas`); si no, null. Con el permiso siempre viene: lo que se
@@ -145,7 +147,9 @@ export async function fichaAlumna(db: DbOrTx, e: Equipo, studentId: string, now:
       .where(and(eq(booking.studentId, studentId), inArray(booking.status, EN_SU_CUENTA), donde));
   const proximasRows = await leer(esProximaSql).orderBy(asc(classSession.startsAt), asc(booking.id));
   const pasadasRows = await leer(not(esProximaSql!)).orderBy(desc(classSession.startsAt), desc(booking.id)).limit(PASADAS_MAX);
-  const suyasRows = enUso && enUso.classes !== null ? await leer(eq(booking.packageId, enUso.id)).orderBy(asc(classSession.startsAt), asc(booking.id)) : [];
+  // Con círculos: el que usa y los que empiezan después (uno por empezar puede traer ya reservas en sus días, `coversDate`).
+  const conCirculos = pkgs.filter((p) => p.classes !== null && (p.id === enUso?.id || p.startsOn > hoy)).map((p) => p.id);
+  const suyasRows = conCirculos.length > 0 ? await leer(inArray(booking.packageId, conCirculos)).orderBy(asc(classSession.startsAt), asc(booking.id)) : [];
   const devueltas = new Set(
     (
       await db
@@ -196,27 +200,25 @@ export async function fichaAlumna(db: DbOrTx, e: Equipo, studentId: string, now:
   });
   const proximas = proximasRows.map(aClase);
   const pasadas = pasadasRows.map(aClase);
+  /** Los círculos de un paquete con clases: sus tomadas, reservadas y perdidas sin devolver, y luego las que le quedan. */
+  const circulosDe = (packageId: string, quedan: number): Circulo[] => [
+    ...suyasRows
+      .filter((r) => r.b.packageId === packageId && (r.b.status === 'tomada' || r.b.status === 'reservada' || (perdida(r.b.status) && !devueltas.has(r.b.id))))
+      .map(
+        (r): Circulo =>
+          r.b.status === 'tomada' || r.b.status === 'reservada'
+            ? { estado: r.b.status, bookingId: r.b.id }
+            : { estado: 'perdida', bookingId: r.b.id, puedeDevolver: puedeDevolverla(r) },
+      ),
+    ...Array.from({ length: quedan }, (): Circulo => ({ estado: 'queda' })),
+  ];
 
   let paquete: Ficha['paquete'] = null;
   if (enUso) {
-    const suyas = suyasRows;
     const vencido = enUso.expiresOn < hoy;
     // C15: vencido, las que no usó ya no «le quedan»; el Ilimitado guarda 0 en sus movimientos: no cuenta clases.
     const quedan = enUso.classes === null ? null : vencido ? 0 : Math.max(enUso.balance, 0);
-    const circulos: Circulo[] =
-      enUso.classes === null
-        ? []
-        : [
-            ...suyas
-              .filter((r) => r.b.status === 'tomada' || r.b.status === 'reservada' || (perdida(r.b.status) && !devueltas.has(r.b.id)))
-              .map(
-                (r): Circulo =>
-                  r.b.status === 'tomada' || r.b.status === 'reservada'
-                    ? { estado: r.b.status, bookingId: r.b.id }
-                    : { estado: 'perdida', bookingId: r.b.id, puedeDevolver: puedeDevolverla(r) },
-              ),
-            ...Array.from({ length: quedan ?? 0 }, (): Circulo => ({ estado: 'queda' })),
-          ];
+    const circulos = enUso.classes === null ? [] : circulosDe(enUso.id, quedan ?? 0);
     paquete = {
       id: enUso.id,
       name: nombres.get(enUso.id)!,
@@ -240,7 +242,7 @@ export async function fichaAlumna(db: DbOrTx, e: Equipo, studentId: string, now:
       p: { id: p.id, name: nombres.get(p.id)!, classes: p.classes, startsOn: p.startsOn, expiresOn: p.expiresOn },
     }));
   const fila = futuros.filter((x) => x.fila).map((x) => x.p);
-  const porEmpezar = futuros.filter((x) => !x.fila).map((x) => ({ ...x.p, quedan: x.quedan }));
+  const porEmpezar = futuros.filter((x) => !x.fila).map((x) => ({ ...x.p, quedan: x.quedan, circulos: x.quedan === null ? [] : circulosDe(x.p.id, x.quedan) }));
 
   const [nota] = await db
     .select({ texto: studentNote.text, at: studentNote.updatedAt, por: shownName })

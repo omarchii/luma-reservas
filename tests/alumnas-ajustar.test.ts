@@ -63,8 +63,8 @@ describe('paqueteParaAjustar', () => {
   it('uno por empezar sí, con lo que de verdad le queda (ya ajustado: 3 de 8); uno en fila no; sin permiso o que no existe, no', () => {
     const f = ficha({
       porEmpezar: [
-        { id: 'p-3', name: '8 clases', classes: 8, startsOn: '2026-12-20', expiresOn: '2027-01-19', quedan: 3 },
-        { id: 'p-5', name: 'Ilimitado', classes: null, startsOn: '2027-01-20', expiresOn: '2027-02-19', quedan: null },
+        { id: 'p-3', name: '8 clases', classes: 8, startsOn: '2026-12-20', expiresOn: '2027-01-19', quedan: 3, circulos: [] },
+        { id: 'p-5', name: 'Ilimitado', classes: null, startsOn: '2027-01-20', expiresOn: '2027-02-19', quedan: null, circulos: [] },
       ],
       enFila: [{ id: 'p-4', name: '12 clases', classes: 12, startsOn: '2026-12-15', expiresOn: '2027-01-14' }],
     });

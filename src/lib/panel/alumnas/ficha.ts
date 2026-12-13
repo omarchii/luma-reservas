@@ -195,14 +195,14 @@ const aCirculo = (c: Circulo, vencido: boolean, puede: PuedeDevolver, pasadas: R
  * (`reglas.ilimitadoPorDia`, tarea 1). Con más de `CIRCULOS_MAX` clases, la barra (`barra2`): lo que le queda de las
  * que trae; las perdidas se devuelven desde «Sus clases». `clases` (opcional) da la fecha de cada perdida.
  * Sin paquete (apartados A, aprobado el 2026-12-12; `a-sin` y `a-fila`, fila «solo»): con uno por empezar, ese en grande
- * («Por empezar», sus círculos vacíos y «Desde el lunes 5 de enero»); sin ninguno, «Aún sin paquete», sin círculos ni renglón.
+ * («Por empezar», sus círculos y «Desde el lunes 5 de enero»); sin ninguno, «Aún sin paquete», sin círculos ni renglón.
  */
 export function paqueteDeLaFicha(
   f: Pick<Ficha, 'paquete' | 'sena' | 'reglas'> & { porEmpezar?: Ficha['porEmpezar']; clases?: Ficha['clases']; puede?: PuedeDevolver },
   hoy: string,
 ): PaqueteDeFicha {
   const p = f.paquete;
-  if (!p) return sinPaqueteHoy(f.porEmpezar?.[0] ?? null);
+  if (!p) return sinPaqueteHoy(f.porEmpezar?.[0] ?? null, f.puede ?? NADIE, f.clases, hoy);
   const ilimitado = p.classes === null;
   const porDia = f.reglas.ilimitadoPorDia;
   const titulo =
@@ -243,16 +243,22 @@ export function paqueteDeLaFicha(
   return { etiqueta, titulo, sub, circulos, columnas: columnasDeCirculos(circulos.length), leyenda, barra: null };
 }
 
-/** La tarjeta sin paquete que usa: el primero por empezar, o «Aún sin paquete» (apartados A: `a-fila` «solo» y `a-sin`). */
-function sinPaqueteHoy(q: Ficha['porEmpezar'][number] | null): PaqueteDeFicha {
+/**
+ * La tarjeta sin paquete que usa: el primero por empezar, o «Aún sin paquete» (apartados A: `a-fila` «solo» y `a-sin`).
+ * Sus círculos son los del servidor, como los del que usa: una clase reservada en sus días ya se cargó a él (`coversDate`)
+ * y sale «Reservada», no como un ajuste; el ±N del nombre es lo que le ajustaron (círculos contra lo que trae).
+ */
+function sinPaqueteHoy(q: Ficha['porEmpezar'][number] | null, puede: PuedeDevolver, clases: Ficha['clases'] | undefined, hoy: string): PaqueteDeFicha {
   if (!q) return { etiqueta: 'Su paquete', titulo: 'Aún sin paquete', sub: null, circulos: [], columnas: 0, leyenda: null, barra: null };
-  const etiqueta = `Su paquete · ${nombreConAjuste(q.name, q.classes, q.quedan)}`;
+  const etiqueta = `Su paquete · ${nombreConAjuste(q.name, q.classes, q.classes === null ? null : q.circulos.length)}`;
   const base = { etiqueta, titulo: 'Por empezar', sub: `Desde el ${fechaLarga(q.startsOn)}`, leyenda: null };
-  // Aún no usa ninguna: todo lo que trae le queda. El Ilimitado o más de `CIRCULOS_MAX`, la barra llena.
-  const n = q.quedan ?? 0;
-  if (q.classes === null || n > CIRCULOS_MAX) return { ...base, circulos: [], columnas: 0, barra: 100 };
-  const circulos: CirculoDeFicha[] = Array.from({ length: n }, () => ({ estado: 'queda', bookingId: null, tocable: false, etiqueta: 'Le queda' }));
-  return { ...base, circulos, columnas: columnasDeCirculos(n), barra: null };
+  // El Ilimitado, la barra llena; con más de `CIRCULOS_MAX`, la parte que le queda, como el que usa.
+  if (q.classes === null) return { ...base, circulos: [], columnas: 0, barra: 100 };
+  if (q.circulos.length > CIRCULOS_MAX) return { ...base, circulos: [], columnas: 0, barra: Math.round(((q.quedan ?? 0) / q.circulos.length) * 100) };
+  const pasadas = new Map((clases?.pasadas ?? []).map((c) => [c.bookingId, c] as const));
+  const circulos = q.circulos.map((c) => aCirculo(c, false, puede, pasadas, hoy));
+  const leyenda: LeyendaDeCirculos = circulos.some((c) => c.tocable) ? 'tocar' : circulos.some((c) => c.estado === 'perdida') ? 'quieta' : null;
+  return { ...base, leyenda, circulos, columnas: columnasDeCirculos(circulos.length), barra: null };
 }
 
 /**
