@@ -17,6 +17,12 @@ const tarjetaNota = (page: Page) => ficha(page).locator('section[data-seccion="n
 const esAccion = (r: Request) => r.method() === 'POST' && !!r.headers()['next-action'];
 const masGrande = (page: Page) => page.evaluate(() => void (document.documentElement.dataset.letra = 'mas-grande'));
 /**
+ * La pantalla que no cargó (error.tsx) lanza a propósito, y `next dev` pinta abajo su pastilla «1 Issue» aunque
+ * `devIndicators` vaya apagado (es la de los errores, no el indicador). Solo en la foto: se esconde su capa
+ * (`nextjs-portal`); la app no cambia y en producción no existe.
+ */
+const sinAvisoDeNext = (page: Page) => page.addStyleTag({ content: 'nextjs-portal{display:none!important}' });
+/**
  * «Guardando»: las acciones se quedan esperando y, tras la foto, se cortan (nunca llegan al servidor: nada se guarda). Una
  * que solo se deja colgada pasa al servidor al quitar la ruta y sí guardaría.
  */
@@ -58,6 +64,7 @@ test.describe('Gerencia', () => {
     await fotoCon(page, info, enAlumnas({ alumna: d.secciones.historial.id }), 'ficha-ajuste', conFicha(page));
     await fotoCon(page, info, `${enAlumnas()}?fallar=pagina`, 'pagina-error', async () => {
       await expect(page.getByRole('heading', { name: 'No pudimos traer a las alumnas' })).toBeVisible();
+      await sinAvisoDeNext(page);
       await expect(page.getByRole('button', { name: 'Alumna nueva' }).filter({ visible: true })).toHaveCount(1);
     });
     await fotoCon(page, info, enAlumnas({ alumna: d.ficha.dosEnFila.id }), 'ficha-fila-dos-mas-grande', async () => {
@@ -66,6 +73,7 @@ test.describe('Gerencia', () => {
     }, masGrandeDe(info));
     await fotoCon(page, info, `${enAlumnas()}?fallar=pagina`, 'pagina-error-mas-grande', async () => {
       await expect(page.getByRole('heading', { name: 'No pudimos traer a las alumnas' })).toBeVisible();
+      await sinAvisoDeNext(page);
       await masGrande(page);
     }, masGrandeDe(info));
   });

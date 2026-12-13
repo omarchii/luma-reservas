@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Request, type TestInfo } from '@playwright/test';
-import { fotoFija, quieta, sinReloj } from './capturas-comun';
+import { fotoFija, quieta, ratonAfuera, sinReloj } from './capturas-comun';
 import { DUENA, datosAlumnas, enAlumnas, visit } from './helpers';
 
 test.skip(!process.env.CAPTURAS || !process.env.CAPTURAS_ALUMNAS, 'Solo con CAPTURAS=1 y CAPTURAS_ALUMNAS=1 (datos de Alumnas).');
@@ -86,6 +86,7 @@ test('lo que ha pasado, la nota y sus datos', async ({ page }, info) => {
     await hojaDatos.getByLabel('Correo', { exact: true }).fill(d.conNota.correo);
     await hojaDatos.getByRole('button', { name: 'Guardar', exact: true }).click();
     await expect(hojaDatos.getByText('Ese correo ya es de otra alumna.')).toBeVisible();
+    await ratonAfuera(page); // sin el ratón encima de «Guardar»: la foto, sin su color de «pasar por encima»
   });
 });
 
