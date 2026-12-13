@@ -639,7 +639,9 @@ for (const [proyecto, ancho] of ANCHOS) {
         expect(t.x + t.width, `${w}: deja libre el título`).toBeLessThan(a.x);
         if (w >= 1200) {
           expect(a.width, `${w}: de 400`).toBe(400);
-          await expect(caritas).toBeVisible();
+          // En su lugar (no `display: none` como bajo 1200). Desde que las apagadas salen del teclado (`visibility`), aquí no
+          // se pide «a la vista»: donde el aviso las pisa se apagan (opacidad 0, como antes del cambio).
+          await expect(caritas).toHaveCSS('display', 'flex');
         } else {
           expect(a.width, `${w}: abraza su texto`).toBeLessThan(400);
           await expect(caritas, `${w}: sin caritas mientras está`).toBeHidden();
@@ -736,6 +738,8 @@ for (const [proyecto, ancho] of ANCHOS) {
         libre = await semana.evaluate((boton) => {
           const grupo = boton.parentElement!;
           grupo.style.pointerEvents = 'auto';
+          // Sin su transición: con ella, `visibility` sigue en `hidden` hasta el cuadro siguiente.
+          grupo.style.transition = 'none';
           grupo.style.visibility = 'visible';
           const { x, y, width, height } = boton.getBoundingClientRect();
           try {
@@ -748,6 +752,7 @@ for (const [proyecto, ancho] of ANCHOS) {
           } finally {
             grupo.style.pointerEvents = '';
             grupo.style.visibility = '';
+            grupo.style.transition = '';
           }
         });
         if (libre) break;
