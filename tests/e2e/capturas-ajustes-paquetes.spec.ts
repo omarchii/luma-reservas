@@ -211,6 +211,8 @@ test.describe('Gerencia', () => {
     );
 
     // 6 · El campo con su error (el servidor no lo acepta: no se guarda nada).
+    // Decidido por el usuario (2026-12-13): la foto queda así. El botón dice «Guardar» más el nombre escrito (aquí «Guardar 8 clases»);
+    // el dibujo trae «Guardar 12 clases», y eso no es diferencia de diseño: no se «arregla».
     await fotoCon(page, info, RUTA, 'paquetes-error-nombre', async () => {
       await abrir12();
       await hoja.getByLabel('Nombre', { exact: true }).fill('8 clases');

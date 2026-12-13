@@ -23,7 +23,7 @@ describe('las partes del panel, por permisos (spec §4; p5-cuentas.js:19-26)', (
   });
   it('con todas las partes, en el orden del dibujo', () => {
     expect(nombres(partesDe(de('duena'), TODAS))).toEqual(['Inicio', 'Clases', 'Alumnas', 'Ajustes', 'Cuenta']);
-    // Recepción ve Políticas (ajustes.ver, plan de Ajustes C5); Paquetes llega con C4.
+    // Recepción ve Políticas (ajustes.ver, plan de Ajustes C5); Paquetes también (C4).
     expect(nombres(partesDe(de('recepcion'), TODAS))).toEqual(['Inicio', 'Clases', 'Alumnas', 'Ajustes', 'Cuenta']);
     expect(nombres(partesDe(de('coach'), TODAS))).toEqual(['Inicio', 'Mis clases', 'Mi perfil', 'Cuenta']);
     expect(nombres(partesDe(SIN_PUESTO, TODAS))).toEqual(['Inicio', 'Cuenta']);
