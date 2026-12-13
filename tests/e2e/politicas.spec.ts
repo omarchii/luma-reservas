@@ -162,7 +162,7 @@ test.describe('Gerencia', () => {
     await expect(h.getByText('Les llega en la campana de su app.')).toHaveCount(0); // el error va solo
     await context.setOffline(false);
     await h.getByRole('button', { name: 'No avisar' }).click();
-    // Después, los Términos (con `?terminos=1`: Textos legales aún no existe).
+    // Después, los Términos (con `?terminos=1`; ya existe Textos legales, así que sale sin él).
     await expect(h).toHaveAccessibleName('Los Términos dicen otra cosa');
     await expect(h.getByText('Dicen «hasta 6 horas antes».')).toBeVisible();
     await expect(h.getByRole('link', { name: 'Abrir los Términos' })).toHaveAttribute('href', '/panel/ajustes/textos/terminos?parte=Pol%C3%ADtica%20de%20Cancelaci%C3%B3n');
@@ -231,6 +231,9 @@ test.describe('Gerencia', () => {
     await h.getByRole('button', { name: 'Más' }).click();
     await h.getByRole('button', { name: 'Seguir: hasta 7 horas antes' }).click();
     await h.getByRole('button', { name: 'Guardar, desde hoy' }).click();
+    // Ya hay Textos legales: la hoja de los Términos sale antes del «Listo».
+    await expect(h).toHaveAccessibleName('Los Términos dicen otra cosa');
+    await h.getByRole('button', { name: 'Ahora no' }).click();
     await expect(page.getByText('Listo. Cancela sin perder su clase: hasta 7 horas antes.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Deshacer' })).toHaveCount(0);
     // De regreso a 6, igual sin «Deshacer».
@@ -271,7 +274,7 @@ test.describe('Gerencia', () => {
     await expect(r).not.toContainText('Cambia a');
   });
 
-  test('sin Textos legales, después de guardar no sale la hoja de los Términos', async ({ page }, info) => {
+  test('con Textos legales, la hoja «Los Términos dicen otra cosa» abre los Términos en esa sección', async ({ page }, info) => {
     test.skip(info.project.name !== 'computadora', 'Guarda: solo en computadora.');
     await visit(page, RUTA);
     await regla(page, 'Cancela sin perder su clase').click();
@@ -280,11 +283,19 @@ test.describe('Gerencia', () => {
     // Sin nadie a quién avisar (la respuesta, cambiada: así no depende de quién usa la app en esta base).
     await cambiarRespuestas(page, (t) => t.replace(/"aviso":(null|\{[^}]*\})/, '"aviso":null'));
     await h.getByRole('button', { name: 'Guardar: hasta 5 horas antes' }).click();
-    await expect(h).toBeHidden();
+    await expect(h).toHaveAccessibleName('Los Términos dicen otra cosa');
     await page.unroute(`**${RUTA}*`);
-    await expect(page.getByText('Listo. Cancela sin perder su clase: hasta 5 horas antes.')).toBeVisible();
-    await page.getByRole('button', { name: 'Deshacer' }).click();
-    await expect(page.getByText('Listo, quedó como estaba.')).toBeVisible();
+    await expect(h.getByRole('link', { name: 'Abrir los Términos' })).toHaveAttribute('href', '/panel/ajustes/textos/terminos?parte=Pol%C3%ADtica%20de%20Cancelaci%C3%B3n');
+    await h.getByRole('link', { name: 'Abrir los Términos' }).click();
+    await expect(page).toHaveURL(/\/panel\/ajustes\/textos\/terminos\?parte=/);
+    await expect(page.getByRole('button', { name: /Política de Cancelación/ })).toHaveAttribute('aria-current', 'true');
+    // Deja la regla como estaba.
+    await visit(page, RUTA);
+    await regla(page, 'Cancela sin perder su clase').click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Más' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Seguir: hasta 6 horas antes' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Guardar, desde hoy' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'No avisar' }).click();
     await expect(regla(page, 'Cancela sin perder su clase')).toContainText('Hasta 6 horas antes');
   });
 

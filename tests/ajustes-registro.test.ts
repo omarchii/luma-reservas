@@ -14,7 +14,7 @@ describe('el registro de Ajustes', () => {
     expect(gruposPara(de('duena')).map((g) => [g.grupo, g.renglones.map((r) => r.etiqueta)])).toEqual([
       ['Tu página', ['Estudio', 'Equipo', 'Galería', 'Publicar']],
       ['Las clases', ['El horario de siempre', 'Los reformers']],
-      ['Las reglas', ['Políticas']],
+      ['Las reglas', ['Políticas', 'Textos legales']],
       ['La app y el equipo', ['Ícono de la app', 'Permisos']],
     ]);
   });
