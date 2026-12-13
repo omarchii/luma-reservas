@@ -58,7 +58,7 @@ const REGLAS: { clave: ClaveCirculo; nombre: string; sale: (c: Caso) => boolean;
   // Solo en el Inicio de un puesto sin clases ni alumnas (dibujo `iniciop`): así el de Gerencia, Recepción y Coach no cambia.
   { clave: 'galeria', nombre: 'Galería', sale: ({ permisos: p }) => sinClasesNiAlumnas(p) && p.has('galeria.editar'), href: () => '/panel/galeria' },
   { clave: 'equipo', nombre: 'Equipo', sale: ({ permisos: p }) => sinClasesNiAlumnas(p) && p.has('equipo.editar'), href: () => '/panel/equipo' },
-  { clave: 'estudio', nombre: 'Estudio', sale: ({ permisos: p }) => sinClasesNiAlumnas(p) && (p.has('estudio.editar') || p.has('estudio.ver')), href: () => '/panel/estudio' },
+  { clave: 'estudio', nombre: 'Estudio', sale: ({ permisos: p }) => sinClasesNiAlumnas(p) && p.has('estudio.ver'), href: () => '/panel/estudio' }, // solo `estudio.ver`: la página lo pide (2026-12-13)
 ];
 
 export const circulosDe = (c: Caso): Circulo[] => REGLAS.filter((r) => r.sale(c)).map((r) => ({ clave: r.clave, nombre: r.nombre, href: r.href(c) }));

@@ -59,7 +59,9 @@ describe('un puesto sin clases ni alumnas: Galería, Equipo y Estudio (spec 5.3,
       ['Equipo', '/panel/equipo'],
       ['Estudio', '/panel/estudio'],
     ]);
-    expect(nombres(['estudio.editar'])).toEqual(['Estudio']);
+    // «Estudio», solo con `estudio.ver`: su página lo pide (decidido por el usuario, 2026-12-13).
+    expect(nombres(['estudio.ver'])).toEqual(['Estudio']);
+    expect(nombres(['estudio.editar'])).toEqual([]);
     expect(nombres(['textos.editar'])).toEqual([]);
   });
   it('después de los de arriba que le toquen', () => {
