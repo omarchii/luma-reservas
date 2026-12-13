@@ -1013,10 +1013,14 @@ async function main() {
     const angeliaC = await fichaC('Angelia');
     const equipoC = { kind: 'equipo', id: ximenaC } as const;
     /** Una alumna de Clases (apellido «Clases») con su paquete. */
+    const lejosC = { valor: false };
     const alumnaC = async (name: string, typeKey = '12') => {
       const a = { ...otra(`clases-${name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, '-')}@prueba.mx`, name), lastName: 'Clases' };
       await db.insert(student).values(a);
-      return { id: a.id, packageId: await grantPackage(db, sistema, { studentId: a.id, typeKey }, ahora) };
+      // Con E2E_ABRE_DIAS (30 días abiertos) lo «armado» queda a más de 40 días, fuera de los 30 de vigencia de un paquete que
+      // empieza hoy: desde `lejosC` los paquetes empiezan en hoy + 30. Sin la variable no cambia nada.
+      const desde = process.env.E2E_ABRE_DIAS && lejosC.valor ? { startsOn: addDays(hoy, 30) } : {};
+      return { id: a.id, packageId: await grantPackage(db, sistema, { studentId: a.id, typeKey, ...desde }, ahora) };
     };
     /** El primer instante libre desde `t` (minuto a minuto): ninguna otra clase empieza ahí. */
     const libreC = async (t: Date) => {
@@ -1503,7 +1507,9 @@ async function main() {
       // `clases-reservar` (B9: `diaGasta`, a las 8:00, 9:00, 10:00 y 11:00 AM, sin buscar hueco): las de Alumnas van a otras
       // horas (12:00 PM y de 3:00 a 7:00 PM), o la preparación truena con `class_session_start_idx`.
       const reglas = await reglasA(db);
-      const armado = (await estadoA<string>(db, 'reservas.clases_hasta')) ?? addDays(addDays(hoy, reglas.abreDias), 7);
+      // Con E2E_ABRE_DIAS (30 días abiertos) el horizonte llega a más de 40 días y ese sábado caería fuera de la vigencia del
+      // paquete de Itzel («No te quedan clases para este día»): ahí se arma como con 7 días abiertos (hoy + 14).
+      const armado = process.env.E2E_ABRE_DIAS ? addDays(hoy, 14) : ((await estadoA<string>(db, 'reservas.clases_hasta')) ?? addDays(addDays(hoy, reglas.abreDias), 7));
       const lunes = addDays(armado, 7 - diaSemA(armado));
       const aLas = async (dia: string, h: string) => {
         const inicio = await libreA(instanteA(dia, h));
@@ -1642,6 +1648,7 @@ async function main() {
 
       // Después de lo armado (nadie crea clases ahí): de lunes a viernes, uno por escenario.
       const lejos: string[] = [];
+      lejosC.valor = true;
       // Desde el lunes de la semana que sigue a la de lo armado: «Abrir ya toda la semana» (B6) abre la semana de A y su
       // «Deshacer» solo cierra días sin reservas; nada de `lejos` cae en esa semana (los días sin abrir, ver la regla 10).
       const trasArmado = addDays(armado, 7 - diaSemC(armado));
