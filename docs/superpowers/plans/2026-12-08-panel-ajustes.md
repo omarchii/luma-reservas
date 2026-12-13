@@ -17762,7 +17762,7 @@ Revisión aparte (Opus high): primero contra el plan y la spec, luego la calidad
 - Create: `src/lib/panel/ajustes/paquetes.ts`
 - Create: `src/app/panel/ajustes/paquetes/page.tsx`, `loading.tsx`, `paquetes-vista.tsx`, `hoja-paquete.tsx`
 - Modify: `scripts/e2e-prepare.ts` (un bloque con `CAPTURAS_AJUSTES`)
-- Test: `tests/ajustes-paquetes-pantalla.test.ts`, `tests/ajustes-paquetes-vista.test.tsx`, `tests/e2e/paquetes.spec.ts`, `tests/e2e/capturas-paquetes.spec.ts`
+- Test: `tests/ajustes-paquetes-pantalla.test.ts`, `tests/ajustes-paquetes-vista.test.tsx`, `tests/e2e/paquetes.spec.ts`, `tests/e2e/capturas-ajustes-paquetes.spec.ts`
 
 **Espera a:**
 - **C1:** el renglón `paquetes` (`anyOf: ['ajustes.ver', 'paquetes.editar']`), `ajustes-comun.ts` y `NoSeCargo`.
@@ -18878,7 +18878,7 @@ export function HojaPaquete({ paquete, open, onOpenChange }: { paquete: PaqueteA
   - `$env:E2E_PORT='3114'; P test:e2e tests/e2e/paquetes.spec.ts` → **PASA**.
   - `P exec tsc --noEmit -p .` y `P lint`: sin errores.
 
-- [ ] **Paso 9: Las capturas.** `tests/e2e/capturas-paquetes.spec.ts`:
+- [ ] **Paso 9: Las capturas.** `tests/e2e/capturas-ajustes-paquetes.spec.ts`:
 
 ```ts
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
@@ -18957,7 +18957,7 @@ test.describe('Recepción', () => {
 });
 ```
 
-  Correr: `$env:E2E_PORT='3114'; $env:CAPTURAS='1'; $env:CAPTURAS_AJUSTES='1'; P exec playwright test tests/e2e/capturas-paquetes.spec.ts --project=preparar --project=telefono --project=computadora` → `W\fidelidad\ajustes\<ancho>\paquetes*.png`, 7 estados a 390, 768, 1024, 1280 y 1440.
+  Correr: `$env:E2E_PORT='3114'; $env:CAPTURAS='1'; $env:CAPTURAS_AJUSTES='1'; P exec playwright test tests/e2e/capturas-ajustes-paquetes.spec.ts --project=preparar --project=telefono --project=computadora` → `W\fidelidad\ajustes\<ancho>\paquetes*.png`, 7 estados a 390, 768, 1024, 1280 y 1440.
 
 - [ ] **Paso 10: Comprobación visual, antes de su revisión.**
   - **Dibujo:** `node D\herramientas\arma.cjs p3`, luego `$env:P5_ARCHIVO='p3-pantallas.html'; node D\herramientas\capta-p5.cjs W\fidelidad\dibujo-ajustes paqs-cel paqs-pc paqs-pc@1024x768#paqs-1024 paqs-cel,p.paqs.paso=editar#paqs-hoja-cel paqs-pc,p.paqs.paso=editar#paqs-hoja-pc paqs-pc,p.paqs.paso=nuevo#paqs-nuevo-pc paqs-cel,p.paqs.paso=quitar#paqs-quitar-cel paqs-pc,p.paqs.paso=error#paqs-hoja-error-pc paqs-cel,p.paqs.paso=vacio#paqs-vacio-cel paqs-pc,p.paqs.rol=rec#paqs-recepcion-pc paqs-pc,p.paqs.paso=nocarga#paqs-error-pc`.
@@ -19002,7 +19002,7 @@ test.describe('Recepción', () => {
 - [ ] **Paso 12: Commit.**
 
 ```powershell
-git -C W add src/app/panel/ajustes/paquetes scripts/e2e-prepare.ts tests/ajustes-paquetes-vista.test.tsx tests/e2e/paquetes.spec.ts tests/e2e/capturas-paquetes.spec.ts
+git -C W add src/app/panel/ajustes/paquetes scripts/e2e-prepare.ts tests/ajustes-paquetes-vista.test.tsx tests/e2e/paquetes.spec.ts tests/e2e/capturas-ajustes-paquetes.spec.ts
 git -C W commit -m "Ajustes: Paquetes, en tarjetas como los ve la alumna y en lista con el costo por clase; crear, cambiar, el recomendado y dejar de vender"
 ```
 
