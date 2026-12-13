@@ -1,0 +1,205 @@
+import { expect, test, type Page } from '@playwright/test';
+import { COACH, DUENA, RECEPCION, revisarAccesibilidad, visit } from './helpers';
+
+// Ajustes › Paquetes (plan de Ajustes, C4). Con poco ancho, tarjetas; con más, la tabla. Lo que guarda va solo en
+// computadora y deja todo como estaba; lo que crea lleva un nombre que no se repite y queda sin vender.
+const RUTA = '/panel/ajustes/paquetes';
+const minuscula = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+
+/** La hoja de un paquete: el lápiz de su renglón si se ve la tabla; si no, su tarjeta. */
+async function abrir(page: Page, nombre: string) {
+  const lapiz = page.getByRole('button', { name: `Cambiar ${nombre}` });
+  if (await lapiz.isVisible()) await lapiz.click();
+  else await page.getByRole('main').getByRole('button', { name: new RegExp(`^${nombre}`) }).click();
+  const h = page.getByRole('dialog');
+  await expect(h).toBeVisible();
+  return h;
+}
+const fila = (page: Page, nombre: string) => page.getByRole('main').getByRole('row', { name: new RegExp(`^${nombre}`) });
+
+test.describe('Gerencia', () => {
+  test.use({ storageState: DUENA });
+
+  test('los seis, como los ve la alumna o en lista con el costo por clase', async ({ page }) => {
+    await visit(page, RUTA);
+    await expect(page.getByRole('heading', { level: 1, name: 'Paquetes' })).toBeVisible();
+    const main = page.getByRole('main');
+    if (await main.getByRole('table').isVisible()) {
+      await expect(fila(page, '12 clases')).toContainText('$175');
+      await expect(fila(page, '12 clases')).toContainText('El recomendado');
+      await expect(fila(page, 'Ilimitado')).toContainText('Sin límite');
+      await expect(fila(page, 'Ilimitado')).toContainText('—');
+    } else {
+      const tarjeta = (n: string) => main.getByRole('button', { name: new RegExp(`^${n}`) });
+      await expect(tarjeta('12 clases')).toContainText('$2,100');
+      await expect(tarjeta('12 clases')).toContainText('El recomendado');
+      await expect(tarjeta('Clase muestra')).toContainText('1 clase · 30 días');
+      await expect(tarjeta('Clase muestra')).toContainText('Una vez por alumna');
+    }
+    await expect(main.getByRole('button', { name: 'Paquete nuevo' })).toBeVisible();
+    await expect(main.getByText('Así salen en la app y en lumapilates.mx')).toBeVisible();
+    await revisarAccesibilidad(page);
+  });
+
+  test('la hoja: un solo renglón de apoyo en celular; la clase muestra no es la recomendada y es de una clase; el Ilimitado, sin límite', async ({ page }, info) => {
+    await visit(page, RUTA);
+    let h = await abrir(page, '12 clases');
+    await expect(h).toHaveAccessibleName('12 clases');
+    // «Solo uno a la vez», solo en la ventana (decisión del usuario, 2026-12-13).
+    await expect(h.getByText('Solo uno a la vez')).toHaveCount(info.project.name === 'telefono' ? 0 : 1);
+    await page.keyboard.press('Escape');
+    await expect(h).toBeHidden();
+    h = await abrir(page, 'Clase muestra');
+    await expect(h).toHaveAccessibleName('Clase muestra');
+    await expect(h.getByText(/^Es la clase muestra/)).toBeVisible();
+    await expect(h.getByRole('switch', { name: 'Es el recomendado' })).toHaveCount(0);
+    await expect(h.getByLabel('Clases', { exact: true })).toBeDisabled();
+    await expect(h.getByLabel('Clases', { exact: true })).toHaveValue('1');
+    await page.keyboard.press('Escape');
+    await expect(h).toBeHidden();
+    h = await abrir(page, 'Ilimitado');
+    await expect(h.getByLabel('Clases', { exact: true })).toHaveValue('Sin límite');
+    await expect(h.getByLabel('Clases', { exact: true })).toBeDisabled();
+  });
+
+  test('lo que el servidor no acepta sale solo, en la hoja, con su campo marcado', async ({ page }) => {
+    await visit(page, RUTA);
+    await page.getByRole('main').getByRole('button', { name: 'Paquete nuevo' }).click();
+    const h = page.getByRole('dialog', { name: 'Paquete nuevo' });
+    await expect(h.getByText('Se empieza a vender al guardarlo.')).toBeVisible();
+    await expect(h.getByRole('button', { name: 'Escribe su nombre y su precio' })).toBeDisabled();
+    await h.getByLabel('Nombre', { exact: true }).fill('8 clases');
+    await h.getByLabel('Precio').fill('900');
+    await h.getByLabel('Clases', { exact: true }).fill('5');
+    await h.getByLabel('Días para usarlas').fill('20');
+    await h.getByRole('button', { name: 'Guardar 8 clases' }).click();
+    await expect(h.getByRole('alert')).toHaveText('Ya hay un paquete con ese nombre.');
+    await expect(h.getByLabel('Nombre', { exact: true })).toHaveAttribute('aria-invalid', 'true');
+    // Con error, va solo el error: sin el renglón bajo el título (D-54).
+    await expect(h.getByText('Se empieza a vender al guardarlo.')).toHaveCount(0);
+    await h.getByLabel('Nombre', { exact: true }).fill('Prueba sin precio');
+    await h.getByLabel('Precio').fill('0');
+    await h.getByRole('button', { name: 'Guardar prueba sin precio' }).click();
+    await expect(h.getByRole('alert')).toHaveText('Un paquete no cuesta $0: para darlo sin cobrar, se da como cortesía.');
+    await expect(h.getByLabel('Precio')).toHaveAttribute('aria-invalid', 'true');
+    await revisarAccesibilidad(page, '[role="dialog"]');
+  });
+
+  test('crear uno, dejar de venderlo (pregunta antes) y «Deshacer», volver a venderlo y dejarlo sin vender', async ({ page }, info) => {
+    test.skip(info.project.name !== 'computadora', 'Guarda: solo en computadora.');
+    const nombre = `Prueba ${Date.now()}`;
+    await visit(page, RUTA);
+    await page.getByRole('main').getByRole('button', { name: 'Paquete nuevo' }).click();
+    const h = page.getByRole('dialog');
+    await h.getByLabel('Nombre', { exact: true }).fill(nombre);
+    await h.getByLabel('Renglón de apoyo (opcional)').fill('Solo para la prueba');
+    await h.getByLabel('Precio').fill('$1,200');
+    await h.getByLabel('Clases', { exact: true }).fill('6');
+    await h.getByLabel('Días para usarlas').fill('30');
+    await h.getByRole('button', { name: `Guardar ${minuscula(nombre)}` }).click();
+    await expect(page.getByText(`Listo. ${nombre} ya se vende en la app y en la web.`)).toBeVisible();
+    // Al crear, sin «Deshacer» (decisión del usuario, 2026-12-13).
+    await expect(page.getByRole('button', { name: 'Deshacer' })).toHaveCount(0);
+    await expect(fila(page, nombre)).toContainText('$200');
+    await expect(fila(page, nombre)).toContainText('$1,200');
+
+    await abrir(page, nombre);
+    await h.getByRole('switch', { name: 'Se vende' }).click();
+    await expect(h).toHaveAccessibleName(`¿Dejar de vender ${minuscula(nombre)}?`);
+    await expect(h.getByText('Ellas lo siguen usando hasta que venza.')).toBeVisible();
+    await h.getByRole('button', { name: 'Sí, dejar de venderlo' }).click();
+    await expect(h).toBeHidden();
+    await expect(page.getByText(`Listo. ${nombre} ya no se vende.`)).toBeVisible();
+    await expect(fila(page, nombre)).toContainText('No se vende');
+    // «Deshacer»: se vende otra vez.
+    await page.getByRole('button', { name: 'Deshacer' }).click();
+    await expect(page.getByText('Listo, quedó como estaba.')).toBeVisible();
+    await expect(fila(page, nombre)).not.toContainText('No se vende');
+
+    await abrir(page, nombre);
+    await h.getByRole('switch', { name: 'Se vende' }).click();
+    await h.getByRole('button', { name: 'Sí, dejar de venderlo' }).click();
+    await expect(fila(page, nombre)).toContainText('No se vende');
+    await abrir(page, nombre);
+    await h.getByRole('switch', { name: 'Se vende' }).click();
+    await expect(page.getByText(`Listo. ${nombre} se vende otra vez.`)).toBeVisible();
+    await h.getByRole('switch', { name: 'Se vende' }).click();
+    await h.getByRole('button', { name: 'Sí, dejar de venderlo' }).click();
+    await expect(fila(page, nombre)).toContainText('No se vende');
+  });
+
+  test('cambiar el precio sale al guardar, y «Deshacer» lo regresa', async ({ page }, info) => {
+    test.skip(info.project.name !== 'computadora', 'Guarda: solo en computadora.');
+    await visit(page, RUTA);
+    const h = await abrir(page, '8 clases');
+    await h.getByLabel('Precio').fill('1500');
+    await h.getByRole('button', { name: 'Guardar 8 clases' }).click();
+    await expect(h).toBeHidden();
+    await expect(page.getByText('Listo. 8 clases ya cambió en la app y en la web.')).toBeVisible();
+    await expect(fila(page, '8 clases')).toContainText('$1,500');
+    await page.getByRole('button', { name: 'Deshacer' }).click();
+    await expect(page.getByText('Listo, quedó como estaba.')).toBeVisible();
+    await expect(fila(page, '8 clases')).toContainText('$1,450');
+  });
+
+  test('cambiar la vigencia, con Textos legales: «Los Términos dicen otra cosa» con su botón; y de regreso', async ({ page }, info) => {
+    test.skip(info.project.name !== 'computadora', 'Guarda: solo en computadora.');
+    // `?terminos=1`: Textos legales aún no existe; sin él, este paso no sale.
+    await visit(page, `${RUTA}?terminos=1`);
+    let h = await abrir(page, '16 clases');
+    await h.getByLabel('Días para usarlas').fill('40');
+    await h.getByRole('button', { name: 'Guardar 16 clases' }).click();
+    await expect(h).toHaveAccessibleName('Los Términos dicen otra cosa');
+    await expect(h.getByText(/^Dicen «.*45 días.*»\.$/)).toBeVisible();
+    await expect(h.getByRole('link', { name: 'Abrir los Términos' })).toHaveAttribute('href', /^\/panel\/ajustes\/textos\/terminos\?parte=/);
+    await h.getByRole('button', { name: 'Ahora no' }).click();
+    await expect(h).toBeHidden();
+    h = await abrir(page, '16 clases');
+    await h.getByLabel('Días para usarlas').fill('45');
+    await h.getByRole('button', { name: 'Guardar 16 clases' }).click();
+    await expect(h).toBeHidden();
+    await expect(fila(page, '16 clases')).toContainText('45 días');
+  });
+
+  test('teclado: Enter abre la hoja, Escape la cierra y el foco regresa', async ({ page }) => {
+    await visit(page, RUTA);
+    const lapiz = page.getByRole('button', { name: 'Cambiar 12 clases' });
+    const boton = (await lapiz.isVisible()) ? lapiz : page.getByRole('main').getByRole('button', { name: /^12 clases/ });
+    await boton.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('dialog', { name: '12 clases' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toBeHidden();
+    await expect(boton).toBeFocused();
+  });
+
+  test('si no se pudo cargar: «No se pudo cargar» con «Intentar de nuevo»', async ({ page }) => {
+    await visit(page, `${RUTA}?fallar=paquetes`);
+    await expect(page.getByRole('heading', { name: 'No se pudo cargar' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Intentar de nuevo' })).toBeVisible();
+  });
+});
+
+test.describe('Recepción', () => {
+  test.use({ storageState: RECEPCION });
+
+  test('los ve sin poder cambiarlos', async ({ page }) => {
+    await visit(page, RUTA);
+    const main = page.getByRole('main');
+    await expect(main.getByText('Solo Gerencia los cambia.')).toBeVisible();
+    await expect(main.getByRole('button', { name: 'Paquete nuevo' })).toHaveCount(0);
+    await expect(main.getByRole('button', { name: /12 clases/ })).toHaveCount(0);
+    const enTabla = await main.getByRole('table').isVisible();
+    await expect(enTabla ? fila(page, '12 clases') : main.getByRole('listitem').filter({ hasText: '12 clases' })).toContainText('$2,100');
+    await revisarAccesibilidad(page);
+  });
+});
+
+test.describe('La coach', () => {
+  test.use({ storageState: COACH });
+
+  test('no entra', async ({ page }) => {
+    await visit(page, RUTA);
+    await expect(page.getByRole('heading', { name: 'Esta parte no está en tu cuenta' })).toBeVisible();
+  });
+});

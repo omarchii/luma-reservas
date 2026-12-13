@@ -1755,6 +1755,13 @@ async function main() {
 
     // Permisos (plan de Ajustes, B1 y B2): seis puestos, uno sin nadie, y Paola sin puesto, solo para sus capturas.
     if (process.env.CAPTURAS_PERMISOS) await (await import('./e2e-datos-permisos')).prepararPermisosCapturas(db, hash);
+
+    // Ajustes › Paquetes (plan de Ajustes, C4): uno que no se vende, para la captura con «No se vende». Solo con
+    // CAPTURAS_AJUSTES: la red de hoy (CAPTURAS sola) no cambia.
+    if (process.env.CAPTURAS_AJUSTES) {
+      const { packageType } = await import('../src/db/schema');
+      await db.insert(packageType).values({ key: 'promo-enero', name: 'Promoción de enero', subtitle: 'Solo este mes', priceCents: 120000, classes: 6, validityDays: 30, visible: false, sortOrder: 7 }).onConflictDoNothing();
+    }
   } finally {
     await closeDb();
   }
