@@ -21,7 +21,7 @@ import {
   bajoTituloDe,
   campoDelError,
   datosDe,
-  datosDeAntes,
+  deshacerPaquete,
   detalleRecomendado,
   enLaFila,
   formaDe,
@@ -35,11 +35,14 @@ import {
   siguenUsandolo,
   textoGuardar,
   vigenciaTexto,
+  type AccionesDeshacer,
   type FormaPaquete,
 } from '@/lib/panel/ajustes/paquetes';
 import { cn } from '@/lib/utils';
 import { useVentana } from '@/lib/use-ventana';
 import { cambiarPaqueteAction, crearPaqueteAction, paquetesAction, ponerALaVentaAction } from '../actions';
+
+const ACCIONES_DESHACER: AccionesDeshacer = { leer: paquetesAction, cambiar: cambiarPaqueteAction, vender: ponerALaVentaAction };
 
 type Paso = 'forma' | 'quitar' | 'terminos';
 type Fallo = { texto: string; campo: keyof FormaPaquete | null };
@@ -190,34 +193,11 @@ export function HojaPaquete({
   }
 
   /**
-   * «Deshacer» lo regresa todo (decisiones del usuario, 2026-12-13): lo de antes, «Se vende» si se quitó y la marca de
-   * recomendado al paquete que la tenía. Son hasta tres guardados, en el orden que nunca deja dos recomendados ni ninguno:
-   * 1. si este pasó a ser el recomendado y lo sigue siendo, la marca vuelve al de antes (el servidor se la quita a este; si
-   *    alguien marcó a un tercero después, se queda el tercero); 2. vuelve a venderse; 3. lo de antes, con su marca nueva.
-   * Si uno falla, los siguientes no se mandan: sale su aviso de error y la lista ya enseña lo que quedó (cada acción la
-   * refresca). Lo que se guardó antes del que falló se queda (no se puede retirar sin otro guardado que también fallaría).
+   * «Deshacer» lo regresa todo (`deshacerPaquete`): marca → vender → valores. Si uno falla, sale su aviso de error y la
+   * lista ya enseña lo que quedó (cada acción la refresca).
    */
-  function deshacerTodo(antes: PaqueteAjuste, cambio: boolean, quitado: boolean) {
-    const otroId = !antes.recomendado && recomendadoId && recomendadoId !== antes.id ? recomendadoId : null;
-    return async (): Promise<ActionResult<unknown>> => {
-      const l = await paquetesAction();
-      if (!l.ok) return l;
-      let ahora = de(l.data.paquetes, antes.id);
-      if (!ahora) return l;
-      const viejo = otroId && ahora.recomendado ? de(l.data.paquetes, otroId) : undefined;
-      if (viejo) {
-        const r = await cambiarPaqueteAction({ ...datosDeAntes(viejo), recomendado: true, marca: viejo.marca });
-        if (!r.ok) return r;
-        ahora = de(r.data.paquetes, antes.id) ?? ahora;
-      }
-      if (quitado && !ahora.aLaVenta) {
-        const r = await ponerALaVentaAction({ id: antes.id, aLaVenta: true, marca: ahora.marca });
-        if (!r.ok || !cambio) return r;
-        ahora = de(r.data.paquetes, antes.id) ?? ahora;
-      }
-      return cambio ? cambiarPaqueteAction({ ...datosDeAntes(antes), marca: ahora.marca }) : l;
-    };
-  }
+  const deshacerTodo = (antes: PaqueteAjuste, cambio: boolean, quitado: boolean) => () =>
+    deshacerPaquete(ACCIONES_DESHACER, { antes, recomendadoId, cambio, quitado });
 
   async function guardar() {
     if (enCurso.current) return;

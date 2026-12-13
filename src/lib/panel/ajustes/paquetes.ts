@@ -1,3 +1,4 @@
+import type { ActionResult } from '@/lib/action-result';
 import type { PaqueteAjuste } from '@/lib/equipo/paquetes';
 import { formatMXN } from '@/lib/formato-dinero';
 
@@ -28,8 +29,10 @@ export function senaDe(p: Pick<PaqueteAjuste, 'aLaVenta' | 'recomendado' | 'mues
   return p.muestra ? 'muestra' : null;
 }
 export const TEXTO_SENA: Readonly<Record<Sena, string>> = { fuera: 'No se vende', recomendado: 'El recomendado', muestra: 'Una vez por alumna' };
-/** «Cada clase» de la tabla (p8; `cada`, p3-linea.js:178): el precio entre las clases, en pesos; el Ilimitado, «—». */
-/** Lo que cuesta cada clase, con la misma cuenta que la app de la alumna (`planFrom`, alumna/precios.ts): centavos redondeados y luego pesos. */
+/**
+ * «Cada clase» de la tabla (p8; `cada`, p3-linea.js:178): el precio entre las clases, con la misma cuenta que la app de la
+ * alumna (`planFrom`, alumna/precios.ts): centavos redondeados y luego pesos. El Ilimitado, «—».
+ */
 export const costoPorClase = (p: Pick<PaqueteAjuste, 'precioCents' | 'clases'>) => (p.clases ? formatMXN(Math.round(p.precioCents / p.clases)) : '—');
 
 export const SOLO_GERENCIA = 'Solo Gerencia los cambia.';
@@ -79,6 +82,52 @@ export const datosDeAntes = (p: PaqueteAjuste): DatosPaquete & { id: string } =>
   vigenciaDias: p.vigenciaDias,
   recomendado: p.recomendado,
 });
+type Lista = { paquetes: PaqueteAjuste[] };
+/** Lo que «Deshacer» le pide al servidor (`paquetesAction`, `cambiarPaqueteAction` y `ponerALaVentaAction`). */
+export type AccionesDeshacer = {
+  leer: () => Promise<ActionResult<Lista>>;
+  cambiar: (d: DatosPaquete & { id: string; marca: string }) => Promise<ActionResult<Lista>>;
+  vender: (d: { id: string; aLaVenta: boolean; marca: string }) => Promise<ActionResult<Lista>>;
+};
+/**
+ * «Deshacer» lo regresa todo (decisiones del usuario, 2026-12-13): lo de antes, «Se vende» si se quitó y la marca de
+ * recomendado al paquete que la tenía. Lee la lista fresca y hace hasta tres guardados, en el orden que nunca deja dos
+ * recomendados ni ninguno:
+ * 1. si este pasó a ser el recomendado y lo sigue siendo, la marca vuelve al de antes (el servidor se la quita a este);
+ * 2. vuelve a venderse;
+ * 3. lo de antes, con su marca nueva.
+ * Si alguien marcó a un tercero mientras, ese tercero se queda con ella, en los dos sentidos: en el 1 no se le devuelve al
+ * de antes, y en el 3 este no la recupera (revisión C4, B6). Si un paso falla, los siguientes no se mandan y se devuelve su
+ * error; lo guardado antes se queda (no se puede retirar sin otro guardado que también fallaría).
+ */
+export async function deshacerPaquete(
+  a: AccionesDeshacer,
+  { antes, recomendadoId, cambio, quitado }: { antes: PaqueteAjuste; recomendadoId: string | null; cambio: boolean; quitado: boolean },
+): Promise<ActionResult<unknown>> {
+  const otroId = !antes.recomendado && recomendadoId && recomendadoId !== antes.id ? recomendadoId : null;
+  const l = await a.leer();
+  if (!l.ok) return l;
+  let lista = l.data.paquetes;
+  const de = (id: string) => lista.find((p) => p.id === id);
+  let ahora = de(antes.id);
+  if (!ahora) return l;
+  const viejo = otroId && ahora.recomendado ? de(otroId) : undefined;
+  if (viejo) {
+    const r = await a.cambiar({ ...datosDeAntes(viejo), recomendado: true, marca: viejo.marca });
+    if (!r.ok) return r;
+    lista = r.data.paquetes;
+    ahora = de(antes.id) ?? ahora;
+  }
+  if (quitado && !ahora.aLaVenta) {
+    const r = await a.vender({ id: antes.id, aLaVenta: true, marca: ahora.marca });
+    if (!r.ok || !cambio) return r;
+    lista = r.data.paquetes;
+    ahora = de(antes.id) ?? ahora;
+  }
+  if (!cambio) return l;
+  const otroLaTiene = lista.some((p) => p.recomendado && p.id !== antes.id);
+  return a.cambiar({ ...datosDeAntes(antes), recomendado: antes.recomendado && !otroLaTiene, marca: ahora.marca });
+}
 /** Si lo escrito es distinto de lo guardado (como lo compara el servidor); sin cambios, «Guardar» solo cierra. */
 export function hayCambios(f: FormaPaquete, p: PaqueteAjuste): boolean {
   const d = datosDe(f, p);

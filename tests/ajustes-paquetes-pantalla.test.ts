@@ -90,3 +90,121 @@ describe('Paquetes: la hoja', () => {
     expect(P.enLaFila('nombre')).toBe(false);
   });
 });
+
+/**
+ * «Deshacer» contra un servidor de mentiras que se porta como el de la 2b (`cambiarPaquete` y `ponerALaVenta`): la marca de
+ * cada paquete cambia al guardarlo, una marca vieja no se acepta, y marcar uno como el recomendado se la quita a los demás.
+ * Anota cada guardado (`cambiar:<id>` y `vender:<id>`) y puede hacer fallar el que se le pida.
+ */
+function servidor(inicial: PaqueteAjuste[]) {
+  let lista = inicial.map((p) => ({ ...p }));
+  let n = 0;
+  const pasos: string[] = [];
+  const fallar = new Set<string>();
+  const nueva = () => `m${++n}`;
+  const lee = () => ({ paquetes: lista.map((p) => ({ ...p })) });
+  const no = (paso: string) => fallar.has(paso) && { ok: false as const, message: 'No se pudo guardar. Revisa tu internet e intenta de nuevo.' };
+  const mientras = { ok: false as const, message: 'Alguien cambió esto mientras lo veías.' };
+  const acciones: P.AccionesDeshacer = {
+    leer: async () => ({ ok: true, data: lee() }),
+    cambiar: async (d) => {
+      const paso = `cambiar:${d.id}`;
+      pasos.push(paso);
+      const f = no(paso);
+      if (f) return f;
+      const p = lista.find((x) => x.id === d.id);
+      if (!p || p.marca !== d.marca) return mientras;
+      lista = lista.map((x) => {
+        if (x.id === d.id) return { ...x, nombre: d.nombre, subtitulo: d.subtitulo, precioCents: d.precioCents, clases: d.clases, vigenciaDias: d.vigenciaDias, recomendado: d.recomendado, marca: nueva() };
+        return d.recomendado && x.recomendado ? { ...x, recomendado: false, marca: nueva() } : x;
+      });
+      return { ok: true, data: lee() };
+    },
+    vender: async (d) => {
+      const paso = `vender:${d.id}`;
+      pasos.push(paso);
+      const f = no(paso);
+      if (f) return f;
+      const p = lista.find((x) => x.id === d.id);
+      if (!p || p.marca !== d.marca) return mientras;
+      lista = lista.map((x) => (x.id === d.id ? { ...x, aLaVenta: d.aLaVenta, marca: nueva() } : x));
+      return { ok: true, data: lee() };
+    },
+  };
+  return { acciones, pasos, fallar, de: (id: string) => lista.find((x) => x.id === id)!, poner: (id: string, x: Partial<PaqueteAjuste>) => void (lista = lista.map((p) => (p.id === id ? { ...p, ...x, marca: nueva() } : p))) };
+}
+
+describe('Paquetes: «Deshacer»', () => {
+  const ocho = paq({ id: 'ocho', nombre: '8 clases', precioCents: 145000, clases: 8, marca: 'm-ocho' });
+  const doce = paq({ id: 'doce', recomendado: true, marca: 'm-doce' });
+  const dieciseis = paq({ id: 'dieciseis', nombre: '16 clases', precioCents: 265000, clases: 16, vigenciaDias: 45, marca: 'm-16' });
+
+  /** Lo que pasa al guardar «8 clases» como el recomendado, con otro precio, y dejar de venderlo (revisión C4, M1). */
+  function ochoRecomendadoYFuera() {
+    const s = servidor([ocho, doce, dieciseis]);
+    s.poner('ocho', { precioCents: 160000, recomendado: true, aLaVenta: false });
+    s.poner('doce', { recomendado: false });
+    return s;
+  }
+
+  it('lo regresa todo, en el orden marca → vender → valores', async () => {
+    const s = ochoRecomendadoYFuera();
+    const r = await P.deshacerPaquete(s.acciones, { antes: ocho, recomendadoId: 'doce', cambio: true, quitado: true });
+    expect(r.ok).toBe(true);
+    expect(s.pasos).toEqual(['cambiar:doce', 'vender:ocho', 'cambiar:ocho']);
+    expect(s.de('ocho')).toMatchObject({ precioCents: 145000, recomendado: false, aLaVenta: true });
+    expect(s.de('doce').recomendado).toBe(true);
+  });
+
+  it('si alguien marcó a un tercero después de que este pasó a ser el recomendado, se queda el tercero', async () => {
+    const s = servidor([ocho, doce, dieciseis]);
+    s.poner('ocho', { recomendado: true });
+    s.poner('doce', { recomendado: false });
+    // Otra persona marca «16 clases» en los 7 s del aviso.
+    s.poner('ocho', { recomendado: false });
+    s.poner('dieciseis', { recomendado: true });
+    await P.deshacerPaquete(s.acciones, { antes: ocho, recomendadoId: 'doce', cambio: true, quitado: false });
+    expect(s.de('dieciseis').recomendado).toBe(true);
+    expect(s.de('doce').recomendado).toBe(false);
+    expect(s.de('ocho').recomendado).toBe(false);
+  });
+
+  it('si a este le quitaron la marca y alguien marcó a otro mientras, ese otro se queda con ella (revisión C4, B6)', async () => {
+    const s = servidor([ocho, doce, dieciseis]);
+    // Gerencia A apaga «Es el recomendado» de «12 clases» y le cambia el precio…
+    s.poner('doce', { recomendado: false, precioCents: 220000 });
+    // …y, en los 7 s del aviso, Gerencia B marca «16 clases».
+    s.poner('dieciseis', { recomendado: true });
+    const r = await P.deshacerPaquete(s.acciones, { antes: doce, recomendadoId: 'doce', cambio: true, quitado: false });
+    expect(r.ok).toBe(true);
+    expect(s.de('dieciseis').recomendado).toBe(true);
+    expect(s.de('doce')).toMatchObject({ recomendado: false, precioCents: 210000 });
+  });
+
+  it('si nadie marcó a otro, este vuelve a ser el recomendado', async () => {
+    const s = servidor([ocho, doce, dieciseis]);
+    s.poner('doce', { recomendado: false });
+    await P.deshacerPaquete(s.acciones, { antes: doce, recomendadoId: 'doce', cambio: true, quitado: false });
+    expect(s.de('doce').recomendado).toBe(true);
+  });
+
+  it('si falla un paso del medio, los siguientes no se mandan, lo anterior se queda y sale el error (revisión C4, B5)', async () => {
+    const s = ochoRecomendadoYFuera();
+    s.fallar.add('vender:ocho');
+    const r = await P.deshacerPaquete(s.acciones, { antes: ocho, recomendadoId: 'doce', cambio: true, quitado: true });
+    expect(r).toEqual({ ok: false, message: 'No se pudo guardar. Revisa tu internet e intenta de nuevo.' });
+    expect(s.pasos).toEqual(['cambiar:doce', 'vender:ocho']);
+    // Lo de antes se quedó: «12 clases» ya es el recomendado (nunca dos, nunca ninguno).
+    expect(s.de('doce').recomendado).toBe(true);
+    expect(s.de('ocho')).toMatchObject({ recomendado: false, aLaVenta: false, precioCents: 160000 });
+  });
+
+  it('si falla el primero, no se manda nada más', async () => {
+    const s = ochoRecomendadoYFuera();
+    s.fallar.add('cambiar:doce');
+    const r = await P.deshacerPaquete(s.acciones, { antes: ocho, recomendadoId: 'doce', cambio: true, quitado: true });
+    expect(r.ok).toBe(false);
+    expect(s.pasos).toEqual(['cambiar:doce']);
+    expect(s.de('ocho')).toMatchObject({ recomendado: true, aLaVenta: false, precioCents: 160000 });
+  });
+});
