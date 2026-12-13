@@ -180,10 +180,10 @@ test.describe('Gerencia', () => {
     await expect(h.getByRole('link', { name: 'Abrir los Términos' })).toHaveAttribute('href', /^\/panel\/ajustes\/textos\/terminos\?parte=/);
     // Arriba, mientras la hoja pregunta (bloque 13, parte 2).
     await expect(page.getByText('Listo. 16 clases ya cambió en la app y en la web.')).toBeVisible();
+    // «Deshacer» con la hoja abierta: la hoja se cierra (ya no hay cambio por el que preguntar) y todo queda como estaba.
     await page.getByRole('button', { name: 'Deshacer' }).click();
-    await expect(page.getByText('Listo, quedó como estaba.')).toBeVisible();
-    await h.getByRole('button', { name: 'Ahora no' }).click();
     await expect(h).toBeHidden();
+    await expect(page.getByText('Listo, quedó como estaba.')).toBeVisible();
     await expect(fila(page, '16 clases')).toContainText('45 días');
   });
 

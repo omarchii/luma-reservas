@@ -1,6 +1,6 @@
 'use client';
 
-import { CircleX, Globe, Lock, Pencil, Plus, Sparkles, Star, Ticket } from 'lucide-react';
+import { CircleX, Globe, Lock, Pencil, Plus, Sparkle, Star, Ticket } from 'lucide-react';
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { EmptyState } from '@/components/kit/empty-state';
 import { Entra } from '@/components/kit/entra';
@@ -12,7 +12,7 @@ import { DONDE_SALEN, SOLO_GERENCIA, TEXTO_SENA, VACIO_TITULO, clasesTexto, cost
 import { cn } from '@/lib/utils';
 import { HojaPaquete } from './hoja-paquete';
 
-const ICONO_SENA: Readonly<Record<Sena, ReactNode>> = { fuera: <CircleX />, recomendado: <Star />, muestra: <Sparkles /> };
+const ICONO_SENA: Readonly<Record<Sena, ReactNode>> = { fuera: <CircleX />, recomendado: <Star />, muestra: <Sparkle /> };
 /** La seña (p3-linea.css:49): 13 en tierra, ícono de 16 con 4 de espacio, sin partir. */
 function SenaDe({ p }: { p: PaqueteAjuste }) {
   const s = senaDe(p);

@@ -3,7 +3,7 @@
 import { CalendarDays, CircleX, FileText, Info, Ticket, Users } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { FieldMessage } from '@/components/kit/field-message';
 import { BotonesHoja, CambiaEncabezado, HojaD33, NumeroGrande, NumerosGrandes, Pie } from '@/components/panel/hoja-d33';
 import { avisarListo } from '@/components/panel/listo';
@@ -134,7 +134,14 @@ export function HojaPaquete({
   const [enTextos, setEnTextos] = useState<EnTexto[]>([]);
   // Algo va en camino: lo demás se ve igual pero no hace nada, y la hoja no se cierra (la respuesta cerraría otra después).
   const enCurso = useRef(false);
-  const cerrar = () => onOpenChange(false);
+  // La hoja está abierta en «Los Términos dicen otra cosa»: si se toca «Deshacer» arriba, se cierra (el cambio por el que
+  // pregunta ya no existe). Al cerrarse o desmontarse vale false: así «Deshacer» nunca cierra otra hoja abierta después.
+  const enTerminos = useRef(false);
+  useEffect(() => () => void (enTerminos.current = false), []);
+  const cerrar = () => {
+    enTerminos.current = false;
+    onOpenChange(false);
+  };
   const cambia = <K extends keyof FormaPaquete>(campo: K, v: FormaPaquete[K]) => {
     if (enCurso.current) return;
     setForma((f) => ({ ...f, [campo]: v }));
@@ -199,9 +206,19 @@ export function HojaPaquete({
     const ahora = de(r.data.paquetes, antes.id);
     if (ahora) setBase(ahora);
     // El «Listo», con «Deshacer», sale ya: si siguen los Términos, se queda arriba mientras la hoja pregunta (parte 2).
-    avisarListo(listoCambiado(ahora?.nombre ?? datos.nombre), ahora ? deshacerCambio(antes, ahora) : undefined);
+    const deshacer = ahora ? deshacerCambio(antes, ahora) : null;
+    avisarListo(
+      listoCambiado(ahora?.nombre ?? datos.nombre),
+      deshacer
+        ? () => {
+            if (enTerminos.current) cerrar();
+            return deshacer();
+          }
+        : undefined,
+    );
     if (!conTerminos || r.data.enTextos.length === 0) return cerrar();
     setEnTextos(r.data.enTextos);
+    enTerminos.current = true;
     setPaso('terminos');
   }
 
@@ -362,6 +379,7 @@ export function HojaPaquete({
       // Mientras guarda no se cierra (D-67: ni ✕ ni salida); ya guardado, bajarla es como «Ahora no».
       onOpenChange={(o) => {
         if (!o && enCurso.current) return;
+        if (!o) enTerminos.current = false;
         onOpenChange(o);
       }}
       // En celular, la hoja sin ícono y el título al centro (`eq === 'pc' ? 'boleto' : ''`, p3-linea.js:197); la pregunta y

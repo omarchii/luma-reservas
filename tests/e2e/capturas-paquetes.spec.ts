@@ -21,6 +21,8 @@ async function fotoCon(page: Page, info: TestInfo, ruta: string, nombre: string,
     await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
     await visit(page, ruta);
     await abrir?.();
+    // El ratón fuera del botón que se tocó: en computadora, encima de un botón lo pinta en tierra (su :hover).
+    if (abrir) await page.mouse.move(ancho - 1, ALTO[ancho] - 1);
     const opciones = { fullPage: !abrir };
     await fotoFija(page, `${SALIDA}/${ancho}/${nombre}.png`, opciones);
     const hoja = page.getByRole('dialog');
@@ -144,7 +146,6 @@ test.describe('Gerencia', () => {
       },
       async () => {
         await quedoComoEstaba();
-        await hoja.getByRole('button', { name: 'Ahora no' }).click();
         await expect(hoja).toBeHidden();
       },
     );
