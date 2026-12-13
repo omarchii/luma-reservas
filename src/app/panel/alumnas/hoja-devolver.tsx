@@ -2,12 +2,12 @@
 
 import { useEffect, useId, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { Clock, Lock, RefreshCw, Ticket } from 'lucide-react';
+import { Clock, RefreshCw, Ticket } from 'lucide-react';
 import { EYEBROW_CLASS } from '@/components/kit/page-head';
 import { Pista } from '@/components/kit/pista';
 import { PISTA_A_LO_ANCHO } from '@/components/kit/pista-estilos';
 import { BoletoClase } from '@/components/panel/boleto-clase';
-import { BotonesHoja, HojaD33, NumeroGrande, NumerosGrandes, Pie, Tropiezo } from '@/components/panel/hoja-d33';
+import { BotonesHoja, HojaD33, NumeroGrande, NumerosGrandes, Pie } from '@/components/panel/hoja-d33';
 import { avisarListo } from '@/components/panel/listo';
 import { Button } from '@/components/ui/button';
 import { describedBy } from '@/lib/aria-campo';
@@ -83,12 +83,12 @@ export function HojaDevolver({ hoja, open, onOpenChange }: PropsDeHoja<'devolver
   const cerrar = () => onOpenChange(false);
 
   if (que.tipo === 'vencido_sin_permiso') {
-    // Recepción (devven con «Quién la ve» en Recepción, p2-linea.js:227). Solo avisa: la ✕ y ningún botón (D-67; decidido
-    // por el usuario, ELECCIONES-P2). El texto, el que eligió el usuario; sin la fecha (otro paquete), el del dibujo de lo
-    // apartado (grupo E).
+    // Recepción. Solo avisa: la ✕ y ningún botón (D-67; decidido por el usuario, ELECCIONES-P2). Como el dibujo de lo
+    // apartado (grupo E, `e-vencido` con Recepción; decidido el 2026-12-12): el boleto y un renglón simple, sin ícono
+    // (`<p class="pie"><span>…</span></p>`), no el candado del bloque 2.
     return (
       <HojaD33 open={open} onOpenChange={onOpenChange} icono={<Clock />} titulo={`El paquete de ${alumna.name} ya venció`} boleto={<Boleto clase={que.clase} />} botones={null}>
-        <Tropiezo icono={<Lock />} titulo="Esto lo ve Gerencia" texto={textoVencidoSinPermiso(que.vence)} />
+        <Pie icono={null}>{textoVencidoSinPermiso(que.vence)}</Pie>
       </HojaD33>
     );
   }

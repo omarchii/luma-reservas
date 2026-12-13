@@ -106,7 +106,8 @@ test.describe('Recepción', () => {
     await abrirFicha(page, d.studentId);
     await entrada(page, d.bookingId).click();
     await expect(hoja(page).getByRole('heading', { name: `El paquete de ${d.nombre} ya venció` })).toBeVisible();
-    await expect(hoja(page).getByRole('heading', { name: 'Esto lo ve Gerencia' })).toBeVisible();
+    // Un renglón simple, como el dibujo de lo apartado (grupo E); ya no el candado «Esto lo ve Gerencia» del bloque 2.
+    await expect(hoja(page).getByRole('heading', { name: 'Esto lo ve Gerencia' })).toHaveCount(0);
     await expect(hoja(page).getByText(/^Su paquete venció el .+\. Pídele a Gerencia que se la devuelva\.$/)).toBeVisible();
     await expect(hoja(page).getByRole('button', { name: /devolvérsela/i })).toHaveCount(0);
     await expect(hoja(page).getByRole('radio')).toHaveCount(0);
