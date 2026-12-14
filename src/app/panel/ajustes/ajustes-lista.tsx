@@ -79,9 +79,11 @@ function Renglon({ r, aviso }: { r: RenglonAjustes; aviso: AvisoDeRenglon | null
   const numero = aviso && 'numero' in aviso ? aviso : null;
   const texto = aviso && 'texto' in aviso ? aviso.texto : null;
   return (
-    <li className="border-t border-border first:border-t-0">
+    <li>
       <RenglonLiga
         href={r.href}
+        // La raya va en el renglón, dentro de sus 64 (.b3-r+.b3-r con border-box, p3-linea.css:44-45; panel.css:5): en el <li> sumaba 1.
+        className="border-t border-border [li:first-child>&]:border-t-0"
         ariaLabel={numero ? `${r.etiqueta}, ${numero.etiqueta}` : texto ? `${r.etiqueta}, ${texto}` : undefined}
         icono={
           // El círculo del dibujo (ren() → ci(), p3-linea.js:57 y libre-d.js:20; .d-ci, libre-d.css:20-21): 40, marfil, línea fina, ícono de 20.
