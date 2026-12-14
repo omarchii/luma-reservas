@@ -11,6 +11,7 @@ import { formatMXN } from '@/lib/formato-dinero';
 import { DONDE_SALEN, SOLO_GERENCIA, TEXTO_SENA, VACIO_TITULO, clasesTexto, costoPorClase, detalleDe, senaDe, vacioTexto, vigenciaTexto, type Sena } from '@/lib/panel/ajustes/paquetes';
 import { cn } from '@/lib/utils';
 import { HojaPaquete } from './hoja-paquete';
+import { CELDA, TITULO, TITULOS } from './tabla-clases';
 
 const ICONO_SENA: Readonly<Record<Sena, ReactNode>> = { fuera: <CircleX />, recomendado: <Star />, muestra: <Sparkle /> };
 /** La seña (p3-linea.css:49): 13 en tierra, ícono de 16 con 4 de espacio, sin partir. */
@@ -165,8 +166,7 @@ function Vitrina({ lista, puede, conNuevo, onAbrir, className }: { lista: Paquet
   );
 }
 
-/** b3-tab (p3-linea.css:151-159; en tableta 16 20, p13-faltantes.css:25): encabezados 12/600 en mayúsculas; celdas 12 8 con la línea arriba, 15, sin partir. */
-const CELDA = 'border-t border-line px-2 py-3 text-left text-[0.9375rem] whitespace-nowrap';
+/** b3-tab (p3-linea.css:151-159; en tableta 16 20, p13-faltantes.css:25): títulos y celdas en `tabla-clases.ts`, los mismos que el cargando. */
 function Tabla({ lista, puede, onAbrir, className }: { lista: PaqueteAjuste[]; puede: boolean; onAbrir: (id: string) => void; className?: string }) {
   return (
     <div className={cn('rounded-card bg-surface p-5 py-4 shadow-card lg:p-6', className)}>
@@ -174,13 +174,13 @@ function Tabla({ lista, puede, onAbrir, className }: { lista: PaqueteAjuste[]; p
         <caption className="sr-only">Paquetes</caption>
         <thead>
           <tr>
-            {['Paquete', 'Clases', 'Vigencia', 'Cada clase', 'Precio'].map((t) => (
-              <th key={t} scope="col" className="px-2 pt-1.5 pb-2.5 text-left text-xs font-semibold tracking-[.12em] whitespace-nowrap text-muted-ink uppercase">
+            {TITULOS.map((t) => (
+              <th key={t} scope="col" className={TITULO}>
                 {t}
               </th>
             ))}
             {puede ? (
-              <th scope="col" className="w-11 pr-0">
+              <th scope="col" className="w-11 pr-0 pl-2">
                 <span className="sr-only">Cambiar</span>
               </th>
             ) : null}
@@ -205,8 +205,9 @@ function Tabla({ lista, puede, onAbrir, className }: { lista: PaqueteAjuste[]; p
                 <strong className="font-heading text-xl font-normal">{formatMXN(p.precioCents)}</strong>
               </td>
               {puede ? (
-                <td className="w-11 border-t border-line py-3 pr-0">
-                  {/* El lápiz de 40 con línea fina (p3-linea.css:158); al pasar el ratón, tierra; al apretar se hunde. */}
+                <td className="w-11 border-t border-line py-3 pr-0 pl-2">
+                  {/* El lápiz de 40 con línea fina (p3-linea.css:158); al pasar el ratón, tierra; al apretar se hunde. Adentro, de
+                      16 con trazo 1.8 (bloque 14, E2; p14-e.css:12): el círculo que se toca no cambia. */}
                   <button
                     type="button"
                     aria-label={`Cambiar ${p.nombre}`}
@@ -216,7 +217,7 @@ function Tabla({ lista, puede, onAbrir, className }: { lista: PaqueteAjuste[]; p
                       FOCO,
                     )}
                   >
-                    <Pencil aria-hidden className="size-[1.125rem]" />
+                    <Pencil aria-hidden className="size-4" strokeWidth={1.8} />
                   </button>
                 </td>
               ) : null}
