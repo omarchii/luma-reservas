@@ -26,9 +26,8 @@ import { cambiarPaquete, leerPaquetes, ponerALaVenta, type LecturaPaquetes, type
 import { guardarTexto, leerTextos, type TextoAjuste } from '@/lib/equipo/textos';
 import { PAQUETE_CAMBIO, darDeAltaConPaquete, venderPaquete, type PaqueteAVender } from '@/lib/equipo/ventas';
 import { UserFacingError } from '@/lib/errors';
-import { ligaDeEnTextos } from '@/lib/panel/ajustes/liga-textos';
+import { ligaDeEnTextos, saleHojaDeTerminos } from '@/lib/panel/ajustes/liga-textos';
 import { deshacerPaquete, type AccionesDeshacer } from '@/lib/panel/ajustes/paquetes';
-import { saleHojaDeTerminos } from '@/lib/panel/ajustes/politicas';
 import { aTexto, contenidoCon, elegidaDe, sinContacto } from '@/lib/panel/textos-ajuste';
 import { sortByCatalog, type PermissionKey } from '@/lib/permissions/catalog';
 import { NO_TE_LO_QUITES, PUESTO_YA_NO_EXISTE_ELIGE, cambiarPuesto, regresarAPuesto, restaurarPermisos } from '@/lib/permissions/puesto';
@@ -398,9 +397,9 @@ describe('9. `vio` obligatorio: una hoja de venta abierta antes del cambio no ve
     const r = await makeEquipo(db, 'recepcion');
     const ana = await makeStudent(db, 'Ana');
     const antes = de(await leerPaquetes(db, g, NOW), '12 clases');
-    await cambiarPaquete(db, g, { ...hoja(antes), clases: 10 }, NOW);
+    const guardado = de(await cambiarPaquete(db, g, { ...hoja(antes), clases: 10 }, NOW), '12 clases');
     const loQueVio = await vioDe(db, '12'); // 10 clases
-    expect((await deshacerPaquete(accionesDe(g), { antes, recomendadoId: antes.id, cambio: true, quitado: false })).ok).toBe(true);
+    expect((await deshacerPaquete(accionesDe(g), { antes, marca: guardado.marca, recomendadoId: antes.id, cambio: true, quitado: false })).ok).toBe(true);
     expect(await dice(venderPaquete(db, r, { studentId: ana, ventaId: randomUUID(), typeKey: '12', vio: loQueVio, pago: EFECTIVO }, NOW))).toBe(PAQUETE_CAMBIO);
     expect(await db.select().from(studentPackage)).toEqual([]);
     expect(await venderPaquete(db, r, { studentId: ana, ventaId: randomUUID(), typeKey: '12', vio: await vioDe(db, '12'), pago: EFECTIVO }, NOW)).toMatchObject({ classes: 12, totalCents: 210000 });
