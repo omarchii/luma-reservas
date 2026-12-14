@@ -429,7 +429,7 @@ function Flota({ aviso, enClase, onFin }: { aviso: AvisoOferta; enClase: boolean
     >
       <Ticket aria-hidden className="size-5 shrink-0" strokeWidth={1.6} />
       <span ref={renglon} className={cn('flex min-w-0 flex-1 flex-col', !partido && 'lg:flex-row lg:items-baseline lg:gap-1.5')}>
-        <b className="text-[0.9375rem] leading-[1.3] font-medium lg:whitespace-nowrap">{aviso.titulo}</b>
+        <b className="text-[15px] leading-[1.3] font-medium lg:whitespace-nowrap">{aviso.titulo}</b>
         {aviso.cuando ? (
           <span className={cn('text-sm leading-[1.45] text-(--a-txt2) lg:whitespace-nowrap', enClase && 'lg:max-[1200px]:hidden')}>
             <span aria-hidden className={cn('mr-1.5 hidden', !partido && 'lg:inline')}>
