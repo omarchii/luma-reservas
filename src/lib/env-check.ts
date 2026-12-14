@@ -8,6 +8,7 @@ import { publisherFromEnv } from '@/lib/publish/providers';
 /**
  * Revisa las variables de entorno al arrancar el servidor (src/instrumentation.ts): si falta algo,
  * el servidor no arranca, en vez de fallar la primera vez que alguien entra, manda un correo o sube una foto.
+ * `scripts/release.ts` la corre antes de migrar, para no tocar la base si la versión nueva no podría arrancar.
  * Usa las mismas funciones que la app, así los mensajes son los mismos.
  */
 export function checkEnv(env: Record<string, string | undefined> = process.env) {
