@@ -37,7 +37,7 @@ export function ViewToggle({
           onClick={() => onChange(v)}
           className="grid size-10 place-items-center rounded-full text-(--a-txt2) outline-none transition-colors duration-300 hover:text-ink focus-visible:ring-2 focus-visible:ring-ink aria-pressed:bg-(--a-sand) aria-pressed:text-ink motion-reduce:transition-none"
         >
-          <svg viewBox="0 0 24 24" aria-hidden focusable="false" className="size-[18px] fill-none stroke-current [stroke-linecap:round] [stroke-linejoin:round] [stroke-width:2] lg:[stroke-width:1.7]">
+          <svg viewBox="0 0 24 24" aria-hidden focusable="false" className="size-[1.125rem] fill-none stroke-current [stroke-linecap:round] [stroke-linejoin:round] [stroke-width:2] lg:[stroke-width:1.7]">
             <path d={d.cel} className={d.compu ? 'lg:hidden' : undefined} />
             {d.compu ? <path d={d.compu} className="hidden lg:block" /> : null}
           </svg>

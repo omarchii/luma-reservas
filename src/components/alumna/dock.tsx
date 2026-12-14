@@ -29,15 +29,16 @@ export function Dock() {
       data-alumna-dock
       aria-label="Secciones"
       className={cn(
-        'fixed inset-x-0 bottom-0 z-30 border-t border-(--a-hair) bg-background px-2 pt-2 pb-[calc(env(safe-area-inset-bottom)+14px)] lg:hidden',
+        'fixed inset-x-0 bottom-0 z-30 border-t border-(--a-hair) bg-background px-2 pt-2 pb-[calc(env(safe-area-inset-bottom)+0.875rem)] lg:hidden',
         'max-[600px]:inset-x-3 max-[600px]:bottom-(--dock-b) max-[600px]:h-[4.25rem] max-[600px]:rounded-full max-[600px]:border-t-0 max-[600px]:bg-white/86 max-[600px]:p-1.5 max-[600px]:shadow-[0_0_0_1px_var(--a-hair),0_12px_30px_-14px_rgba(70,48,24,.3)] max-[600px]:backdrop-blur-[14px]',
         'max-[600px]:focus-within:translate-y-0 max-[600px]:motion-safe:transition-[translate] max-[600px]:motion-safe:duration-[360ms] max-[600px]:motion-safe:ease-(--e-ui)',
         // Solo en celular: en tableta la barra no se esconde (D-58).
         escondida && 'max-[600px]:translate-y-[calc(100%+1.75rem)]',
       )}
     >
-      {/* Tableta: la línea y el fondo de orilla a orilla; los botones en 544 al centro (D-58: 560 de la columna menos los 8 por lado). */}
-      <div className="mx-auto grid max-w-[544px] grid-cols-4 max-[600px]:h-full max-[600px]:max-w-none">
+      {/* Tableta: la línea y el fondo de orilla a orilla; los botones en 544 al centro (D-58: 560 de la columna menos los 8 por
+          lado), de 133 cada uno con 4 entre ellos, juntos al centro (bloque 14, B1: `.a6-dock a{flex:0 1 133px}`). */}
+      <div className="mx-auto grid max-w-[34rem] grid-cols-[repeat(4,minmax(0,8.3125rem))] justify-center gap-1 max-[600px]:h-full max-[600px]:max-w-none max-[600px]:grid-cols-4 max-[600px]:gap-0">
         {MAIN_NAV.map(({ href, label, icon: Icon, also }) => {
           const on = isCurrent(pathname, { href, also });
           return (
@@ -47,14 +48,14 @@ export function Dock() {
               aria-current={on ? 'page' : undefined}
               className={cn(
                 // `relative`: aquí se sienta el punto de «Mis clases» (lugar liberado, 3a), como pieza propia.
-                'relative flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-[3px] rounded-full text-xs font-medium text-(--a-txt2) outline-none',
+                'relative flex min-h-[3.25rem] min-w-0 flex-col items-center justify-center gap-[0.1875rem] rounded-full text-xs font-medium text-(--a-txt2) outline-none',
                 // Celular (`.dock button` de mas-3e-e.css): 56 de alto, 4 entre el ícono y el nombre, renglón de 1.
                 'max-[600px]:min-h-14 max-[600px]:gap-1 max-[600px]:leading-none',
                 'transition-colors duration-300 hover:text-ink focus-visible:ring-2 focus-visible:ring-ink motion-reduce:transition-none',
                 on && 'bg-(--a-sand) font-semibold text-ink',
               )}
             >
-              <Icon aria-hidden className="size-[22px] shrink-0" strokeWidth={on ? 2 : 1.6} />
+              <Icon aria-hidden className="size-[22px] shrink-0 min-[600px]:size-[1.375rem]" strokeWidth={on ? 2 : 1.6} />
               {label}
               {href === '/mis-clases' ? <PuntoMisClases donde="barra" /> : null}
             </Link>
