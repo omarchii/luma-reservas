@@ -195,7 +195,7 @@ export function DayStrip({ days, selected, onSelect, apagados, onMes, onLejos, v
           sin && 'opacity-40',
         )}
       >
-        <i className={cn('text-[11px] leading-normal font-semibold tracking-[.08em] not-italic', on ? 'opacity-85' : 'text-(--a-txt2)')}>{d.tag}</i>
+        <i className={cn('text-[0.6875rem] leading-normal font-semibold tracking-[.08em] not-italic', on ? 'opacity-85' : 'text-(--a-txt2)')}>{d.tag}</i>
         <b className="font-heading text-xl leading-[1.1] font-normal">{d.day}</b>
         {d.mine ? <u aria-hidden className={cn('absolute bottom-[5px] size-[5px] rounded-full', on ? 'bg-background' : 'bg-em')} /> : null}
       </button>
@@ -227,7 +227,7 @@ export function DayStrip({ days, selected, onSelect, apagados, onMes, onLejos, v
       onClick={() => mover(dir)}
       className="hidden size-10 shrink-0 place-items-center rounded-full bg-(--a-card) shadow-(--a-card-shadow) outline-none transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-ink enabled:hover:text-em disabled:cursor-default disabled:opacity-35 motion-reduce:transition-none lg:grid"
     >
-      {dir < 0 ? <ChevronLeft aria-hidden className="size-[22px]" strokeWidth={1.8} /> : <ChevronRight aria-hidden className="size-[22px]" strokeWidth={1.8} />}
+      {dir < 0 ? <ChevronLeft aria-hidden className="size-[1.375rem]" strokeWidth={1.8} /> : <ChevronRight aria-hidden className="size-[1.375rem]" strokeWidth={1.8} />}
     </button>
   );
   // En celular y tableta, la envoltura es la que se queda arriba al bajar (la tira, adentro, no tendría a dónde pegarse).

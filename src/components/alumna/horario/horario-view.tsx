@@ -176,7 +176,7 @@ type TiraTitulo = { mes: string; conHoy: boolean; onHoy: () => void };
 
 /**
  * «Hoy» (`c-tx a6-hoy` del dibujo, con la liga de la app: sin raya, D-61): la flecha en tierra a 6 de la palabra, 14 px en
- * 44 de alto. Aparece y se va con opacidad (200 ms); escondido (`invisible`) no se enfoca ni lo lee el lector.
+ * 44 de alto, en rem para que crezca con la letra (bloque 14, B2). Aparece y se va con opacidad (200 ms); escondido (`invisible`) no se enfoca ni lo lee el lector.
  */
 function BotonHoy({ tira, className }: { tira: TiraTitulo; className?: string }) {
   return (
@@ -186,12 +186,12 @@ function BotonHoy({ tira, className }: { tira: TiraTitulo; className?: string })
       onClick={tira.onHoy}
       className={cn(
         aTextLink,
-        'shrink-0 gap-1.5 leading-[21px] whitespace-nowrap tracking-normal normal-case transition-[opacity,visibility] duration-200 ease-ui motion-reduce:transition-none',
+        'shrink-0 gap-1.5 text-[0.875rem] leading-[1.3125rem] whitespace-nowrap tracking-normal normal-case transition-[opacity,visibility] duration-200 ease-ui motion-reduce:transition-none',
         !tira.conHoy && 'invisible opacity-0',
         className,
       )}
     >
-      <ChevronLeft aria-hidden className="size-[18px] text-em" strokeWidth={1.8} />
+      <ChevronLeft aria-hidden className="size-[1.125rem] text-em" strokeWidth={1.8} />
       <span>Hoy</span>
     </button>
   );
@@ -252,7 +252,7 @@ function RenglonTitulo({ t, level, H, coaches, v, onCambiar, cuenta, aviso, tira
             <span className="hidden lg:inline">{t.rango}</span>
           </p>
         )}
-        <H className={cn('font-heading text-[27px] leading-[1.1] tracking-[-0.025em]', level === 2 && 'lg:text-[28px] lg:tracking-normal', dos && 'lg:self-center')}>
+        <H className={cn('font-heading text-[1.6875rem] leading-[1.1] tracking-[-0.025em]', level === 2 && 'lg:text-[1.75rem] lg:tracking-normal', dos && 'lg:self-center')}>
           <span className="lg:hidden">{t.title}</span>
           <span className="hidden lg:inline">Horario</span>
         </H>
@@ -353,7 +353,7 @@ export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, 
             <p data-apaga-con-aviso="flota" className={ET}>
               {mes}
             </p>
-            <H className="font-heading text-[27px] leading-[1.1] tracking-[-0.025em]">
+            <H className="font-heading text-[1.6875rem] leading-[1.1] tracking-[-0.025em]">
               <span className="lg:hidden">{`Hoy, ${DIAS[weekdayOf(horario.today)]} ${d}`}</span>
               <span className="hidden lg:inline">Horario</span>
             </H>
