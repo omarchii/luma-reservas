@@ -9,12 +9,26 @@ const semana = (page: Page) => page.locator('[data-vista="semana"]');
 const abrir = (page: Page) => semana(page).getByRole('button', { name: 'Abrir ya toda la semana' });
 const deshacer = (page: Page) => page.getByRole('button', { name: 'Deshacer' });
 const sinAbrir = (page: Page) => semana(page).locator('[data-dia]').filter({ hasText: 'Se abre el' });
-const fechas = (page: Page, cuales = semana(page).locator('[data-dia]')) => cuales.evaluateAll((els) => els.map((e) => e.getAttribute('data-dia') ?? ''));
+const todas = (page: Page, cuales = semana(page).locator('[data-dia]')) => cuales.evaluateAll((els) => els.map((e) => e.getAttribute('data-dia') ?? ''));
+/** Las fechas de esos días, cada una una vez (ver `semanaQuieta`). */
+const fechas = async (page: Page, cuales?: ReturnType<typeof sinAbrir>) => [...new Set(await todas(page, cuales))];
 const enUtc = (f: string) => new Date(`${f}T12:00:00Z`);
 const mas = (f: string, k: number) => new Date(enUtc(f).getTime() + k * 86_400_000).toISOString().slice(0, 10);
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const elDia = (f: string) => `${DIAS[enUtc(f).getUTCDay()]} ${Number(f.slice(8))}`;
+
+/**
+ * Antes de contar: una sola semana, la pedida, con sus días una vez cada uno. Las cuentas de `porAbrir` son una foto del
+ * momento (sin reintentos) y en la CI salió una vez con los días repetidos (CI 49201922836, 2026-12-13: 10 «Se abre el» en
+ * una semana de a lo más 7 días; tras el «Deshacer» quedaban 5, quietos): con la foto doble, al final pedía el doble de lo
+ * que hay. Por si vuelve después de esta espera, `fechas` cuenta cada fecha una vez.
+ */
+async function semanaQuieta(page: Page, lunes: string) {
+  await expect(semana(page)).toHaveCount(1);
+  await expect(semana(page)).toHaveAttribute('data-semana', lunes);
+  await expect.poll(async () => { const f = await todas(page); return f.length >= 6 && f.length === new Set(f).size; }, { message: 'la semana trae sus 6 o 7 días, cada uno una vez' }).toBe(true);
+}
 
 /** Abre la semana por abrir y cuenta en la pantalla cómo está: qué días faltan, cuántos quedan después de lo armado, qué «Listo» toca y cuáles se quedan abiertos al deshacer. */
 async function porAbrir(page: Page) {
@@ -22,10 +36,11 @@ async function porAbrir(page: Page) {
   const { lunes } = d.semanaAbrir;
   // ¿Queda sin abrir algún día de la semana de antes? Cambia con el día en que corre.
   await visit(page, enClases({ semana: mas(lunes, -7) }));
-  await expect(semana(page)).toHaveAttribute('data-semana', mas(lunes, -7));
-  const enMedio = await sinAbrir(page).count();
+  await semanaQuieta(page, mas(lunes, -7));
+  const enMedio = (await fechas(page, sinAbrir(page))).length;
   await visit(page, enClases({ semana: lunes }));
   await expect(abrir(page)).toBeVisible();
+  await semanaQuieta(page, lunes);
   const faltan = await fechas(page, sinAbrir(page));
   const seAbren = faltan.filter((f) => f <= d.armadoHasta);
   expect(seAbren.length, 'la semana de `semanaAbrir` trae días por abrir').toBeGreaterThan(0);
