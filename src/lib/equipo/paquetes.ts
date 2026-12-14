@@ -78,6 +78,11 @@ export const cambioPaqueteSchema = datosPaqueteSchema.extend({
   marca: marcaSchema,
   /** Su lugar en la lista (1 = el primero; más allá del último, al final). Sin él, se queda donde está. */
   orden: z.number({ error: REVISA }).int(REVISA).min(1, REVISA).max(1000, REVISA).optional(),
+  /**
+   * Otro paquete que este guardado también toca, con la marca que se le vio: «Deshacer» le devuelve el recomendado a este
+   * y el servidor se lo quita a aquel (revisión de los arreglos de E6, M1). Si aquel ya cambió, choca con lo de aquel.
+   */
+  con: z.object({ id: z.guid({ error: NO_PAQUETE }), marca: marcaSchema }).optional(),
 });
 export const ventaPaqueteSchema = z.object({ id: z.guid({ error: NO_PAQUETE }), aLaVenta: z.boolean({ error: REVISA }), marca: marcaSchema });
 type DatosPaquete = z.output<typeof datosPaqueteSchema>;
@@ -248,6 +253,8 @@ export async function cambiarPaquete(db: Db, e: Equipo, raw: z.input<typeof camb
   const vigenciaAntes = await inBookingTx(db, async (tx) => {
     await candado(tx);
     const t = await paraCambiar(tx, d.id, d.marca, now);
+    // En la misma transacción y con el mismo candado: entre la revisión y el guardado nadie más lo cambia.
+    if (d.con) await paraCambiar(tx, d.con.id, d.con.marca, now);
     if (t.isTrial && d.clases !== 1) throw new UserFacingError(MUESTRA_UNA_CLASE, 'clases');
     if (t.isTrial && d.recomendado) throw new UserFacingError(MUESTRA_NO_RECOMENDADA, 'recomendado');
     await nombreLibre(tx, d.nombre, t.id);

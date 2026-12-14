@@ -17,9 +17,10 @@ export default async function FichaPage({ params }: { params: Promise<{ id: stri
   if (!can(member, 'equipo.editar')) return <NoAccess />;
   const t = await getTeamMember(db, getPhotoStorage(), id); // un id que no es uuid da null
   if (!t) notFound();
-  // El renglón de su cuenta dice con qué puesto entra (cuentaDeFicha), con su nombre de la tabla; sin puesto, null.
+  // El renglón de su cuenta dice con qué puesto entra (cuentaDeFicha), con su nombre de la tabla. El `innerJoin` no esconde a nadie:
+  // `user.role` tiene llave a `puesto.clave` (restrict) y la regla `user_con_puesto` (0026) obliga a llevarlo salvo a Soporte, que nunca queda ligada a una ficha.
   const [linkedAccount = null] = t.userId
-    ? await db.select({ id: user.id, puesto: puesto.nombre }).from(user).leftJoin(puesto, eq(puesto.clave, user.role)).where(eq(user.id, t.userId))
+    ? await db.select({ id: user.id, puesto: puesto.nombre }).from(user).innerJoin(puesto, eq(puesto.clave, user.role)).where(eq(user.id, t.userId))
     : [];
   const publicada = await estaPublicada(db, t.id);
 

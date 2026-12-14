@@ -13,7 +13,7 @@ type Busqueda = { ficha?: string | string[]; puesto?: string | string[] };
 
 /**
  * Agregar persona (spec del panel, parte 1, sección 9). Todos los puestos de la tabla, en su orden (los tres de siempre y
- * luego los agregados; «Sin puesto» no es de la tabla y nunca se ofrece). `?puesto=` lo elige («Invitar a alguien» de un
+ * luego los agregados). `?puesto=` lo elige («Invitar a alguien» de un
  * puesto sin nadie); `?ficha=` elige la ficha y escribe su nombre («Invitarla» de Equipo).
  */
 export default async function AgregarPersonaPage({ searchParams }: { searchParams: Promise<Busqueda> }) {

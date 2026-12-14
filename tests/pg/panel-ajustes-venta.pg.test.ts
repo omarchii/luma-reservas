@@ -2,8 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Db, Tx } from '@/db';
+import type { ActionResult } from '@/lib/action-result';
 import { booking, packageSale, packageSalePayment, packageType, setting, student, studentPackage } from '@/db/schema';
-import { CambioMientrasError, marcaDe } from '@/lib/ajustes/marca';
+import { CambioMientrasError, MIENTRAS_LO_VEIAS, marcaDe } from '@/lib/ajustes/marca';
 import { TERMS_VERSION } from '@/lib/alumna/legal';
 import { MIENTRAS_LO_LEIAS, aceptarTextos, textosPendientes } from '@/lib/alumna/textos-pendientes';
 import { book } from '@/lib/booking/book';
@@ -13,15 +14,17 @@ import { BOOKING_RULES_KEY, getBookingRules, seedBookingRules } from '@/lib/book
 import type { Equipo } from '@/lib/equipo/acceso';
 import { cuantasUsanLaApp } from '@/lib/equipo/alcance';
 import { guardarAbreDias } from '@/lib/equipo/horario';
-import { cambiarPaquete, leerPaquetes, type PaqueteAjuste } from '@/lib/equipo/paquetes';
+import { cambiarPaquete, leerPaquetes, ponerALaVenta, type PaqueteAjuste } from '@/lib/equipo/paquetes';
 import { avisarCambioRegla, cambiarRegla, leerPoliticas, vistaPreviaRegla } from '@/lib/equipo/politicas';
 import { guardarTexto, leerTextos, type TextoAjuste } from '@/lib/equipo/textos';
 import { PAQUETE_CAMBIO, PRECIO_CAMBIO, venderPaquete } from '@/lib/equipo/ventas';
 import { DEFAULT_LEGAL_TEXTS, LEGAL_TEXTS_KEY, getLegalTexts } from '@/lib/legal/texts';
+import { type AccionesDeshacer, deshacerPaquete } from '@/lib/panel/ajustes/paquetes';
 import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } from '../helpers/booking';
 import { makeEquipo } from '../helpers/equipo';
 import { startRealPostgres } from './helpers';
 import { holdClass, holdStudent, overlapTools, reason } from './overlap';
+import { vioDe } from '../helpers/vio';
 
 /*
  * Tarea 9 de la rama de venta con Postgres real: lo de Ajustes de venta que se encima. Cada caso dice su `hold`: otra
@@ -114,7 +117,8 @@ describe('paquetes', () => {
       const enPantalla = i < 2 ? viejo : nuevo;
       const studentId = await makeStudent(ctx.db, `Carrera ${i}`);
       const ventaId = randomUUID();
-      const vender = () => venderPaquete(ctx.newDb(), recepcion, { studentId, ventaId, typeKey: '3', pago: efectivo(enPantalla) }, NOW);
+      const vio = await vioDe(ctx.db, '3'); // lo que la hoja enseñó, antes de la carrera
+      const vender = () => venderPaquete(ctx.newDb(), recepcion, { studentId, ventaId, typeKey: '3', vio, pago: efectivo(enPantalla) }, NOW);
       const cambiar = () => cambiarPaquete(ctx.newDb(), gerencia, cambio(p, { precioCents: nuevo }), NOW);
       const ops: (() => Promise<unknown>)[] = i % 2 === 0 ? [vender, cambiar] : [cambiar, vender];
       const r = await Promise.allSettled(ops.map((op) => op()));
@@ -176,6 +180,93 @@ describe('paquetes', () => {
     expect(motivo(r)).toBe(PAQUETE_CAMBIO);
     expect(await ctx.db.select().from(studentPackage).where(eq(studentPackage.studentId, studentId))).toEqual([]);
     expect(await ctx.db.select().from(packageSale).where(eq(packageSale.id, ventaId))).toEqual([]);
+  });
+});
+
+/*
+ * «Deshacer» de Paquetes contra el servidor de verdad (spec del panel, sección 9, «Dos personas cambian lo mismo»; revisión
+ * de la rama E6, Importante 2): manda lo de antes con la marca que devolvió su propio guardado. Las acciones, como las de
+ * `actions.ts`: el choque de marca vuelve como `ActionResult` con su texto y lo de ahora (`toActionError`).
+ */
+describe('«Deshacer» de un paquete', () => {
+  async function comoAccion<T>(f: () => Promise<T>): Promise<ActionResult<T>> {
+    try {
+      return { ok: true, data: await f() };
+    } catch (e) {
+      if (e instanceof CambioMientrasError) return { ok: false, message: e.message, code: e.code, actual: e.actual };
+      throw e;
+    }
+  }
+  const acciones: AccionesDeshacer = {
+    leer: () => comoAccion(() => leerPaquetes(ctx.db, gerencia, NOW)),
+    cambiar: (d) => comoAccion(() => cambiarPaquete(ctx.db, gerencia, d, NOW)),
+    vender: (d) => comoAccion(() => ponerALaVenta(ctx.db, gerencia, d, NOW)),
+  };
+  const recomendado = async () => (await leerPaquetes(ctx.db, gerencia, NOW)).paquetes.find((p) => p.recomendado)?.id ?? null;
+  // La base es una para todo el archivo: cada caso deja los paquetes como los encontró (precio, vigencia, recomendado…).
+  let comoEstaban: (typeof packageType.$inferSelect)[] = [];
+  beforeEach(async () => {
+    comoEstaban = await ctx.db.select().from(packageType);
+  });
+  afterEach(async () => {
+    await ctx.db.transaction(async (tx) => {
+      for (const { id, ...fila } of comoEstaban) await tx.update(packageType).set(fila).where(eq(packageType.id, id));
+    });
+  });
+  const delGuardado = (l: { paquetes: PaqueteAjuste[] }, id: string) => l.paquetes.find((p) => p.id === id)!;
+
+  it('si otra persona cambió la vigencia entre el guardado y «Deshacer», no se pisa: choca con lo de ahora', async () => {
+    const antes = await paquete('12 clases');
+    const recomendadoId = await recomendado();
+    // Gerencia A sube el precio y le sale «Listo… · Deshacer».
+    const guardadoA = delGuardado(await cambiarPaquete(ctx.db, gerencia, cambio(antes, { precioCents: antes.precioCents + 20000 }), NOW), antes.id);
+    // En los 7 s del aviso, Gerencia B (con lo que leyó después del guardado de A) le cambia la vigencia.
+    await cambiarPaquete(ctx.db, gerencia, { ...cambio(guardadoA, {}), vigenciaDias: antes.vigenciaDias + 15 }, NOW);
+    const r = await deshacerPaquete(acciones, { antes, marca: guardadoA.marca, recomendadoId, cambio: true, quitado: false });
+    expect(r).toMatchObject({ ok: false, message: MIENTRAS_LO_VEIAS, code: 'conflict' });
+    expect(!r.ok && r.actual).toMatchObject({ precioCents: antes.precioCents + 20000, vigenciaDias: antes.vigenciaDias + 15 });
+    // Lo de A y lo de B se quedan los dos.
+    expect(await paquete('12 clases')).toMatchObject({ precioCents: antes.precioCents + 20000, vigenciaDias: antes.vigenciaDias + 15 });
+  });
+
+  it('si otra persona guarda este paquete justo antes de que el recomendado vuelva al de antes, no se pisa: choca y no se toca a ningún otro', async () => {
+    const recomendadoId = (await recomendado())!;
+    const antes = await paquete('3 clases');
+    expect(antes.recomendado).toBe(false);
+    // Gerencia A lo marca como el recomendado (el servidor se la quita al que la tenía) y le sale «Listo… · Deshacer».
+    const guardadoA = delGuardado(await cambiarPaquete(ctx.db, gerencia, cambio(antes, { recomendado: true }), NOW), antes.id);
+    // «Deshacer» ya leyó la lista (este, intacto); en esa ida y vuelta, Gerencia B le sube el precio a este paquete.
+    let enMedio = false;
+    const conCambioDeB: AccionesDeshacer = {
+      ...acciones,
+      cambiar: async (d) => {
+        if (!enMedio) {
+          enMedio = true;
+          await cambiarPaquete(ctx.db, gerencia, cambio(guardadoA, { precioCents: antes.precioCents + 30000 }), NOW);
+        }
+        return acciones.cambiar(d);
+      },
+    };
+    const r = await deshacerPaquete(conCambioDeB, { antes, marca: guardadoA.marca, recomendadoId, cambio: true, quitado: false });
+    expect(enMedio).toBe(true);
+    expect(r).toMatchObject({ ok: false, message: MIENTRAS_LO_VEIAS, code: 'conflict' });
+    expect(!r.ok && r.actual).toMatchObject({ id: antes.id, precioCents: antes.precioCents + 30000, recomendado: true });
+    // Lo de B se queda, este sigue siendo el recomendado y el de antes no lo recupera.
+    expect(await paquete('3 clases')).toMatchObject({ precioCents: antes.precioCents + 30000, recomendado: true });
+    expect(await recomendado()).toBe(antes.id);
+  });
+
+  it('sin cambios de nadie en medio, «Deshacer» de un cambio y de dejar de venderlo lo regresa todo', async () => {
+    const antes = await paquete('12 clases');
+    const recomendadoId = await recomendado();
+    const guardado = delGuardado(await cambiarPaquete(ctx.db, gerencia, cambio(antes, { precioCents: antes.precioCents + 5000 }), NOW), antes.id);
+    const fuera = delGuardado(await ponerALaVenta(ctx.db, gerencia, { id: antes.id, aLaVenta: false, marca: guardado.marca }, NOW), antes.id);
+    expect(fuera.aLaVenta).toBe(false);
+    const r = await deshacerPaquete(acciones, { antes, marca: fuera.marca, recomendadoId, cambio: true, quitado: true });
+    expect(r.ok).toBe(true);
+    const ahora = await paquete('12 clases');
+    expect(ahora).toMatchObject({ precioCents: antes.precioCents, vigenciaDias: antes.vigenciaDias, recomendado: antes.recomendado, aLaVenta: true });
+    expect(ahora.marca).toBe(antes.marca);
   });
 });
 

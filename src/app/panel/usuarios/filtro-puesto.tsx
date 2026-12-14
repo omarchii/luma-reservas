@@ -1,6 +1,6 @@
 'use client';
 
-import { ChevronRight, CircleDashed, LifeBuoy, ListFilter, Users } from 'lucide-react';
+import { ChevronRight, LifeBuoy, ListFilter, Users } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Sheet } from '@/components/kit/sheet';
@@ -17,8 +17,8 @@ import { TODAS, type OpcionFiltro } from './personas';
 function CirculoOpcion({ opcion, on }: { opcion: OpcionFiltro; on: boolean }) {
   const elegida = on && 'bg-ink text-background shadow-none';
   if (opcion.puesto) return <IconoPuesto clave={opcion.puesto.clave} nombre={opcion.puesto.nombre} className={cn(elegida)} />;
-  // Sin dibujo para «Sin puesto» y «Soporte» (duda nueva): un círculo punteado y un salvavidas.
-  const Icono = opcion.valor === TODAS ? Users : opcion.valor === FILTRO_SOPORTE ? LifeBuoy : CircleDashed;
+  // Sin dibujo para «Soporte» (duda nueva): un salvavidas.
+  const Icono = opcion.valor === FILTRO_SOPORTE ? LifeBuoy : Users;
   return (
     <span aria-hidden className={cn('grid size-10 shrink-0 place-items-center rounded-full bg-background text-ink shadow-[inset_0_0_0_1px_var(--line)]', elegida)}>
       <Icono className="size-5" strokeWidth={1.8} />

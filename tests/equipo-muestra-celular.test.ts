@@ -16,6 +16,7 @@ import type { PermissionKey } from '@/lib/permissions/catalog';
 import { SISTEMA, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { createTestDb } from './helpers/db';
 import { makeEquipo } from './helpers/equipo';
+import { vioDe } from './helpers/vio';
 
 /** Al equipo no se le habla como a la alumna: ningún texto que le llegue dice «tu», «tus», «tienes» ni «te». */
 const A_LA_ALUMNA = /\b(tu|tus|tienes|te)\b/i;
@@ -59,10 +60,10 @@ const alumnaCon = async (name: string, lastName: string, phone: string | null) =
   await db.update(student).set({ lastName, phone }).where(eq(student.id, id));
   return id;
 };
-const darMuestra = (studentId: string, cortesia = false, quien: Equipo = g) =>
+const darMuestra = async (studentId: string, cortesia = false, quien: Equipo = g) =>
   venderPaquete(
     db, quien,
-    { studentId, ventaId: randomUUID(), typeKey: 'muestra', pago: cortesia ? { cortesia: true } : { cortesia: false, precioVisto: 15000, pagos: [{ method: 'efectivo', amountCents: 15000 }] } },
+    { studentId, ventaId: randomUUID(), typeKey: 'muestra', vio: await vioDe(db, 'muestra'), pago: cortesia ? { cortesia: true } : { cortesia: false, precioVisto: 15000, pagos: [{ method: 'efectivo', amountCents: 15000 }] } },
     NOW,
   );
 const OTRA_CUENTA = muestraOtraCuenta('Ana López');
@@ -81,7 +82,7 @@ describe('la clase muestra, una vez por persona (también por celular)', () => {
     expect(await db.select().from(studentPackage).where(eq(studentPackage.studentId, bea))).toEqual([]);
     expect(await db.select().from(packageSale)).toHaveLength(1);
     await expect(
-      venderPaquete(db, g, { studentId: bea, ventaId: randomUUID(), typeKey: '3', pago: { cortesia: false, precioVisto: 60000, pagos: [{ method: 'efectivo', amountCents: 60000 }] } }, NOW),
+      venderPaquete(db, g, { studentId: bea, ventaId: randomUUID(), typeKey: '3', vio: await vioDe(db, '3'), pago: { cortesia: false, precioVisto: 60000, pagos: [{ method: 'efectivo', amountCents: 60000 }] } }, NOW),
     ).resolves.toMatchObject({ name: '3 clases' });
   });
 
@@ -108,7 +109,7 @@ describe('la clase muestra, una vez por persona (también por celular)', () => {
   it('la alta con la muestra y el celular de quien ya la tomó no deja nada (ni la alumna nueva)', async () => {
     await darMuestra(await alumnaCon('Ana', 'López', ANA_CEL));
     const datos = datosSchema.parse({ name: 'Bea', lastName: 'Ruiz', phone: '+52 (998) 111-5530', email: 'bea@prueba.mx' });
-    await expect(darDeAltaConPaquete(db, g, { datos, paquete: { ventaId: randomUUID(), typeKey: 'muestra', pago: { cortesia: true } } }, NOW)).rejects.toThrow(OTRA_CUENTA);
+    await expect(darDeAltaConPaquete(db, g, { datos, paquete: { ventaId: randomUUID(), typeKey: 'muestra', vio: await vioDe(db, 'muestra'), pago: { cortesia: true } } }, NOW)).rejects.toThrow(OTRA_CUENTA);
     expect(await db.select().from(student).where(eq(student.email, 'bea@prueba.mx'))).toEqual([]);
   });
 
@@ -157,8 +158,8 @@ describe('la clase muestra, una vez por persona (también por celular)', () => {
 describe('al vender, el nombre de la otra cuenta solo a quien tiene «Ver las alumnas» (el usuario, 2026-12-09)', () => {
   const con = (...permissions: PermissionKey[]) => makeEquipo(db, 'recepcion', { permissions });
   const BEA = datosSchema.parse({ name: 'Bea', lastName: 'Ruiz', phone: '+52 (998) 111-5530', email: 'bea@prueba.mx' });
-  const muestra = (cortesia = false): ventas.PaqueteAVender => ({
-    ventaId: randomUUID(), typeKey: 'muestra', pago: cortesia ? { cortesia: true } : { cortesia: false, precioVisto: 15000, pagos: [{ method: 'efectivo', amountCents: 15000 }] },
+  const muestra = async (cortesia = false): Promise<ventas.PaqueteAVender> => ({
+    ventaId: randomUUID(), typeKey: 'muestra', vio: await vioDe(db, 'muestra'), pago: cortesia ? { cortesia: true } : { cortesia: false, precioVisto: 15000, pagos: [{ method: 'efectivo', amountCents: 15000 }] },
   });
   /** El error completo: su texto, que no trae el nombre y que no es la clase propia (la que lleva la otra cuenta). */
   const sinNombre = async (hacer: Promise<unknown>) => {
@@ -182,7 +183,7 @@ describe('al vender, el nombre de la otra cuenta solo a quien tiene «Ver las al
   });
 
   it('el alta con la muestra: igual, y no deja a la alumna nueva', async () => {
-    const alta = (quien: Equipo, cortesia = false) => darDeAltaConPaquete(db, quien, { datos: BEA, paquete: muestra(cortesia) }, NOW);
+    const alta = async (quien: Equipo, cortesia = false) => darDeAltaConPaquete(db, quien, { datos: BEA, paquete: await muestra(cortesia) }, NOW);
     await sinNombre(alta(await con('alumnas.alta', 'paquetes.vender')));
     await sinNombre(alta(await con('alumnas.alta', 'paquetes.cortesia'), true));
     await expect(alta(await con('alumnas.alta', 'paquetes.vender', 'alumnas.ver'))).rejects.toThrow(OTRA_CUENTA);
@@ -192,7 +193,7 @@ describe('al vender, el nombre de la otra cuenta solo a quien tiene «Ver las al
   it('«Llegó sin reserva» con la muestra, nueva o ya alumna: igual, y no deja ni la reserva', async () => {
     const classId = await makeClass(db, studio, '2026-12-08', '18:00');
     const cata = await alumnaCon('Cata', 'Gil', '529981115530');
-    const recibe = (quien: Equipo, alumna: llegada.Recibir['alumna']) => recibirAlumna(db, quien, { classId, alumna, paquete: muestra(), llegada: true }, NOW);
+    const recibe = async (quien: Equipo, alumna: llegada.Recibir['alumna']) => recibirAlumna(db, quien, { classId, alumna, paquete: await muestra(), llegada: true }, NOW);
     await sinNombre(recibe(await con('clases.ver_todas', 'reservas.alumnas', 'alumnas.alta', 'paquetes.vender'), { nueva: BEA }));
     await sinNombre(recibe(await con('clases.ver_todas', 'reservas.alumnas', 'paquetes.vender'), { studentId: cata }));
     await expect(recibe(await con('clases.ver_todas', 'reservas.alumnas', 'paquetes.vender', 'alumnas.ver'), { studentId: cata })).rejects.toThrow(OTRA_CUENTA);

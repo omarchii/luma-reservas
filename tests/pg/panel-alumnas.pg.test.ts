@@ -20,6 +20,7 @@ import { makeEquipo } from '../helpers/equipo';
 import { invariantesReservas } from '../helpers/invariantes-reservas';
 import { startRealPostgres } from './helpers';
 import { holdClass, holdStudent, overlapTools, reason } from './overlap';
+import { vioDe } from '../helpers/vio';
 
 /*
  * Tarea 15 con Postgres real: lo de Alumnas del panel que se encima. Cada caso dice su `hold` (C13): otra conexión toma
@@ -97,8 +98,9 @@ describe('Alumnas del panel con Postgres real', () => {
       await cancelBooking(ctx.db, alumna(llena[0].studentId), { studentId: llena[0].studentId, bookingId: llena[0].bookingId, expected: 'a_tiempo' }, NOW);
       const otra = await withPackage(`Último lugar ${primero}`);
       const nueva = datosSchema.parse({ name: 'Llega', lastName: primero, phone: '9981115532', email: correo });
+      const vio = await vioDe(ctx.db, '12'); // lo que la hoja enseñó, antes de la carrera
       const llegar = () =>
-        recibirAlumna(ctx.newDb(), recepcion, { classId: cls, alumna: { nueva }, paquete: { ventaId: randomUUID(), typeKey: '12', pago: efectivo(210000) }, llegada: true }, at(date, '08:10'));
+        recibirAlumna(ctx.newDb(), recepcion, { classId: cls, alumna: { nueva }, paquete: { ventaId: randomUUID(), typeKey: '12', vio, pago: efectivo(210000) }, llegada: true }, at(date, '08:10'));
       const reservar = () => book(ctx.newDb(), alumna(otra.id), { studentId: otra.id, classId: cls }, at(date, '07:00'));
       const r = await overlap<unknown>(holdClass(cls), primero === 'llegada' ? [llegar, reservar] : [reservar, llegar], { inOrder: true });
       expect(r.map((x) => x.status), primero).toEqual(['fulfilled', 'rejected']);
@@ -162,7 +164,8 @@ describe('Alumnas del panel con Postgres real', () => {
 
   it('6. vender contra ajustar a la misma alumna: ninguno se traba y el nuevo espera detrás del ajustado', async () => {
     const s = await withPackage('Vender y ajustar');
-    const vender = () => venderPaquete(ctx.newDb(), recepcion, { studentId: s.id, ventaId: randomUUID(), typeKey: '3', pago: efectivo(60000) }, NOW);
+    const vio = await vioDe(ctx.db, '3'); // lo que la hoja enseñó, antes de la carrera
+    const vender = () => venderPaquete(ctx.newDb(), recepcion, { studentId: s.id, ventaId: randomUUID(), typeKey: '3', vio, pago: efectivo(60000) }, NOW);
     const ajustar = () => ajustarPaquete(ctx.newDb(), gerencia, { studentId: s.id, packageId: s.pkg, quedan: 5, motivo: 'correccion' }, NOW);
     const r = await overlap<unknown>(holdStudent(s.id), [vender, ajustar]);
     expect(r.map((x) => motivo(x))).not.toContain(CONCURRENT_CHANGE);
@@ -176,7 +179,8 @@ describe('Alumnas del panel con Postgres real', () => {
   it('7. la misma venta dos veces a la vez (mismo `ventaId`): las dos responden con la misma; un solo paquete y una sola venta (C3)', async () => {
     const s = await withPackage('Doble clic');
     const ventaId = randomUUID();
-    const vender = () => venderPaquete(ctx.newDb(), recepcion, { studentId: s.id, ventaId, typeKey: '3', pago: efectivo(60000) }, NOW);
+    const vio = await vioDe(ctx.db, '3'); // lo que la hoja enseñó, antes de la carrera
+    const vender = () => venderPaquete(ctx.newDb(), recepcion, { studentId: s.id, ventaId, typeKey: '3', vio, pago: efectivo(60000) }, NOW);
     const r = await overlap<{ packageId: string }>(holdStudent(s.id), [vender, vender]);
     expect(r.map((x) => x.status)).toEqual(['fulfilled', 'fulfilled']);
     const [x, y] = r as PromiseFulfilledResult<{ packageId: string }>[];
@@ -219,7 +223,8 @@ describe('Alumnas del panel con Postgres real', () => {
     try {
       const s = await withPackage('Precio en medio');
       const ventaId = randomUUID();
-      const vender = () => venderPaquete(ctx.newDb(), recepcion, { studentId: s.id, ventaId, typeKey: '3', pago: efectivo(original) }, NOW);
+      const vio = await vioDe(ctx.db, '3'); // lo que la hoja enseñó, antes de la carrera
+      const vender = () => venderPaquete(ctx.newDb(), recepcion, { studentId: s.id, ventaId, typeKey: '3', vio, pago: efectivo(original) }, NOW);
       const r = await conCambioEnMedio<unknown>(holdStudent(s.id), [vender], () => ponerPrecio('3', original + 5000), []);
       expect(r.map((x) => x.status)).toEqual(['rejected']);
       expect(motivo(r[0])).toBe(PRECIO_CAMBIO);
@@ -240,12 +245,13 @@ describe('Alumnas del panel con Postgres real', () => {
       const s = await withPackage('Dos ventas y el precio');
       const ventaVieja = randomUUID();
       const ventaNueva = randomUUID();
-      const conElDeAntes = () => venderPaquete(ctx.newDb(), recepcion, { studentId: s.id, ventaId: ventaVieja, typeKey: '3', pago: efectivo(original) }, NOW);
+      const vio = await vioDe(ctx.db, '3'); // lo que la hoja enseñó, antes de la carrera
+      const conElDeAntes = () => venderPaquete(ctx.newDb(), recepcion, { studentId: s.id, ventaId: ventaVieja, typeKey: '3', vio, pago: efectivo(original) }, NOW);
       const conElNuevo = () =>
         venderPaquete(
           ctx.newDb(),
           gerencia,
-          { studentId: s.id, ventaId: ventaNueva, typeKey: '3', pago: { cortesia: false, precioVisto: nuevo, pagos: [{ method: 'efectivo', amountCents: 30000 }, { method: 'tarjeta', amountCents: nuevo - 30000 }] } },
+          { studentId: s.id, ventaId: ventaNueva, typeKey: '3', vio, pago: { cortesia: false, precioVisto: nuevo, pagos: [{ method: 'efectivo', amountCents: 30000 }, { method: 'tarjeta', amountCents: nuevo - 30000 }] } },
           NOW,
         );
       const r = await conCambioEnMedio<unknown>(holdStudent(s.id), [conElDeAntes], () => ponerPrecio('3', nuevo), [conElNuevo]);

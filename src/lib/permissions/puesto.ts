@@ -21,6 +21,7 @@ import { NO_TE_LO_QUITES, QUEDA_AL_MENOS_UNA, assertActorStillCan, assertCan, co
  * cuenta sin puesto, y a esa cuenta se le daría su plantilla sin quitarle lo viejo («Su puesto», A6, usa `dejarCon`).
  */
 
+/** Respaldo: toda cuenta lleva puesto (2026-12-13, la base lo obliga); si aun así llegara una sin él, no se toca nada. */
 export const SIN_PUESTO = 'Todavía no tiene puesto. Elige uno.';
 const NO_ESTA = 'No encontramos a esa persona.';
 /** «Su puesto» sobre la propia cuenta (duda 4): el mismo texto que `setUserPermission` (`service.ts`). */
@@ -118,8 +119,8 @@ export async function regresarAPuesto(db: DbOrTx, actor: Actor, input: { userId:
 
 /**
  * «Deshacer»: la deja con `permisos` (lo que tenía). `marca` es la de lo que quedó al regresarla: si no coincide con lo
- * guardado en este momento, `CambioMientrasError` con lo de ahora (`PermisosDe`) y no se toca nada. Sin puesto no hay
- * «Deshacer» (no hubo regreso y lo guardado no vale).
+ * guardado en este momento, `CambioMientrasError` con lo de ahora (`PermisosDe`) y no se toca nada. Sin puesto (respaldo:
+ * ya no puede existir) no hay «Deshacer».
  */
 export async function restaurarPermisos(db: DbOrTx, actor: Actor, input: { userId: string; permisos: string[]; marca: string }): Promise<PermisosDe> {
   assertCan(actor, 'cuentas.gestionar');

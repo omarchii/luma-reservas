@@ -35,7 +35,13 @@ import { titulosDeClases } from './titulos';
  * hueco (salvo «Te esperan», que enseña su vacío). Lo que dos piezas leen igual se pide con `unaVez` o `clasesDeHoy` (hoy.ts).
  */
 
-export type PropsSeccion = { /** La hora de la página. */ now: Date; quien: Quien; permisos: PermissionKey[] };
+export type PropsSeccion = {
+  /** La hora de la página. */ now: Date;
+  quien: Quien;
+  permisos: PermissionKey[];
+  /** Si ya se leyó (el Inicio de un puesto cuenta sus atajos con ella), la ficha de esa lectura: «Mi perfil» sale igual en los dos lados. */
+  conFicha?: boolean;
+};
 type Pieza = (p: PropsSeccion) => Promise<React.ReactNode>;
 
 // ---------- Te esperan ----------
@@ -46,7 +52,7 @@ export const SeccionTeEsperan: Pieza = async ({ now, quien, permisos }) => {
 };
 
 // ---------- Hacer algo ----------
-export const SeccionHacerAlgo: Pieza = async ({ now, permisos }) => {
+export const SeccionHacerAlgo: Pieza = async ({ now, permisos, conFicha: yaLeida }) => {
   const hoy = studioDate(now);
   const perms = new Set(permisos);
   // Lo que se lee solo afina: la clase de «Pasar lista», la ficha de «Mi perfil» y los días de «Reservar» (los mismos que ve
@@ -56,7 +62,8 @@ export const SeccionHacerAlgo: Pieza = async ({ now, permisos }) => {
     sigue: perms.has('lista.pasar') && e.coachId !== null ? claseQueSigue(await clasesDeHoy(db, e, now)) : null,
     dias: perms.has('reservas.alumnas') ? diasQueVe(hoy, await getBookingRules(db), await diasAbiertos(db, hoy)) : [hoy],
   }));
-  const { conFicha, sigue, dias } = r.ok ? r.data : { conFicha: false, sigue: null, dias: [hoy] };
+  const { conFicha: leida, sigue, dias } = r.ok ? r.data : { conFicha: false, sigue: null, dias: [hoy] };
+  const conFicha = yaLeida ?? leida;
   const circulos = circulosDe({ permisos: perms, destinos: destinosDe(perms), conFicha, hoy, sigue });
   return circulos.length > 0 ? <HacerAlgo circulos={circulos} hoy={hoy} dias={dias} permisos={permisos} /> : null;
 };

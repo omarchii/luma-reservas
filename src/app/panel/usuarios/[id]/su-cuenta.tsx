@@ -1,6 +1,6 @@
 'use client';
 
-import { CircleCheck, CirclePause, Clock, Eye, Info, Lock, Mail, Pencil, TriangleAlert, UserRound, X } from 'lucide-react';
+import { CircleCheck, CirclePause, Clock, Eye, Info, Lock, Mail, Pencil, UserRound, X } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -35,7 +35,7 @@ function textoDeAccion(a: Accion, c: CuentaVista): { titulo: string; detalle?: s
     case 'datos':
       return { titulo: 'Su nombre y su correo', detalle: c.correo, icono: <Pencil /> };
     case 'puesto':
-      // El candado, tenga o no puesto (`candado`, hojas-2026-12-11\motor.html:6351-6353).
+      // El candado (`candado`, hojas-2026-12-11\motor.html:6351-6353).
       return { titulo: 'Su puesto', detalle: c.puesto?.nombre, icono: <Lock /> };
     case 'verComo':
       return { titulo: `Ver el panel como ${c.nombre}`, detalle: 'Solo miras: nada se guarda', icono: <Eye /> };
@@ -179,21 +179,11 @@ export function SuCuenta({ cuenta, acciones, esTuya, como, alAbrir, alOcupar }: 
         </div>
       );
     }
-    // Sin puesto (y no desactivada): arriba, el aviso en su tarjeta, con el nombre en negritas, y sin el renglón de cuándo entró
-    // (`b5v-bl` con `b1-pie`, def\permisos.cjs:112-117; linea.css:2458-2459).
-    const sinPuesto = !cuenta.puesto && !cuenta.esSoporte && cuenta.estado !== 'desactivada';
     return (
       <div className="flex flex-col gap-4">
-        {sinPuesto && (
-          <BloqueApoyo>
-            <Pie icono={<TriangleAlert />}>
-              <b className="font-semibold">{`${cuenta.nombre} no tiene puesto.`}</b> No puede hacer nada en el panel hasta que le des uno.
-            </Pie>
-          </BloqueApoyo>
-        )}
         <div className={cn(TARJETA, 'px-5 py-1.5', RENGLONES_CELULAR, GLIFO_RENGLON)}>{botones}</div>
         {/* El único renglón de apoyo: cuándo entró (o «Todavía no entra.»). Con error, el error en su lugar. */}
-        {error ? <ErrorEnLinea key={error} className="justify-center">{error}</ErrorEnLinea> : linea && !sinPuesto ? <Pie icono={linea.icono}>{linea.texto}</Pie> : null}
+        {error ? <ErrorEnLinea key={error} className="justify-center">{error}</ErrorEnLinea> : linea ? <Pie icono={linea.icono}>{linea.texto}</Pie> : null}
       </div>
     );
   }

@@ -6,7 +6,7 @@ import { auditLog, notification, puesto, roleTemplate, user } from '@/db/schema'
 import { CambioMientrasError, MIENTRAS_LO_VEIAS, marcaDe } from '@/lib/ajustes/marca';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { SIN_PUESTO, regresarAPuesto, restaurarPermisos } from '@/lib/permissions/puesto';
-import { getUserPermissions, permisosGuardados, setUserPermission, syncCatalog } from '@/lib/permissions/service';
+import { getUserPermissions, setUserPermission, syncCatalog } from '@/lib/permissions/service';
 import { createTestDb, makeMember } from './helpers/db';
 
 // Al equipo se le habla de las alumnas, nunca de «tú».
@@ -92,17 +92,6 @@ describe('regresarAPuesto', () => {
     expect(await mensaje(regresarAPuesto(db, gerencia, { userId: soporte.id }))).toBe(NO_ESTA);
     expect(await mensaje(regresarAPuesto(db, gerencia, { userId: 'no-existe' }))).toBe(NO_ESTA);
     expect(await permisosDe(soporte.id)).toEqual(['estudio.ver']);
-  });
-
-  it('sin puesto no hay a dónde regresar, ni «Deshacer»; lo guardado no se toca', async () => {
-    const gerencia = await makeMember(db, { role: 'duena' });
-    const sinPuesto = await makeMember(db, { role: 'recepcion', permissions: ['web.publicar'] });
-    await db.update(user).set({ role: null }).where(eq(user.id, sinPuesto.id));
-    expect(await mensaje(regresarAPuesto(db, gerencia, { userId: sinPuesto.id }))).toBe(SIN_PUESTO);
-    expect(await mensaje(restaurarPermisos(db, gerencia, { userId: sinPuesto.id, permisos: ['estudio.ver'], marca: marcaDe([]) }))).toBe(SIN_PUESTO);
-    // «Sin puesto, sin permisos»: no tiene ninguno, pero lo guardado sigue ahí.
-    expect(await permisosDe(sinPuesto.id)).toEqual([]);
-    expect([...(await permisosGuardados(db, sinPuesto.id))]).toEqual(['web.publicar']);
   });
 
   it('un puesto agregado: la deja con su plantilla guardada y la bitácora dice su nombre (lo lee de la tabla)', async () => {

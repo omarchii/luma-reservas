@@ -8,7 +8,7 @@ import { normalizarNombre } from '../src/lib/puestos/nombres';
 
 /**
  * Los datos de las capturas de Permisos (plan de Ajustes, B1 y B2): los del dibujo del bloque 7 con cinco puestos
- * (`perm7`, p5-cuentas.js:7-12 y p7-puesto.js:9), más «Contabilidad», un puesto sin nadie, y Paola sin puesto. Solo con
+ * (`perm7`, p5-cuentas.js:7-12 y p7-puesto.js:9), más «Contabilidad» y un puesto sin nadie. Solo con
  * CAPTURAS_PERMISOS=1 (su propia variable: con CAPTURAS_AJUSTES, las capturas de B3 y B6 crean «Redes» con la pantalla y
  * chocarían con este). Con la red sola (CAPTURAS=1) y en las pruebas de siempre no existen, así la red de hoy no cambia y las
  * demás pruebas siguen viendo los tres puestos de siempre. Correos de @prueba.mx, sin contraseña: nadie entra con ellas.
@@ -60,8 +60,6 @@ export async function prepararPermisosCapturas(db: Db, hash: string) {
       .where(eq(user.id, id));
     if (c.estado === 'invitada' && !c.sinMandar) await invitacionMandada(db, id);
   }
-  // Paola imita una cuenta de antes de la migración que se quedó sin puesto (duda nueva: solo existe en las capturas).
-  await db.update(user).set({ role: null, updatedAt: new Date() }).where(eq(user.email, 'paola@prueba.mx'));
   if (process.env.CAPTURAS_PERMISOS === 'muchos') await prepararMuchos(db, hash, t);
 }
 

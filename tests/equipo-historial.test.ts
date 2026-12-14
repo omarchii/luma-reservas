@@ -19,6 +19,7 @@ import { makeEquipo } from './helpers/equipo';
 import { comoEquipo } from '@/lib/equipo/acceso';
 import { DEFAULT_ROLE_TEMPLATES } from '@/lib/permissions/catalog';
 import { addDays, dayLabelShort, studioDate } from '@/lib/booking/time';
+import { vioDe } from './helpers/vio';
 
 let db: Db;
 let studio: Studio;
@@ -56,7 +57,7 @@ describe('lo que ha pasado', () => {
     const dia = (n: number) => addDays(studioDate(new Date()), n);
     const m = await makeMember(db, { name: 'Ximena', role: 'recepcion', permissions: [...DEFAULT_ROLE_TEMPLATES.recepcion] });
     const ximena = await comoEquipo(db, { ...m, role: 'recepcion' });
-    await venderPaquete(db, ximena, { studentId: ana, ventaId: randomUUID(), typeKey: '12', pago: efectivo(210000) }, ahora());
+    await venderPaquete(db, ximena, { studentId: ana, ventaId: randomUUID(), typeKey: '12', vio: await vioDe(db, '12'), pago: efectivo(210000) }, ahora());
     const c1 = await makeClass(db, studio, dia(2), '08:00');
     const c2 = await makeClass(db, studio, dia(3), '08:00');
     const c3 = await makeClass(db, studio, dia(4), '08:00');
@@ -79,7 +80,7 @@ describe('lo que ha pasado', () => {
   });
   it('acomodar la fila por una pausa (+1 «pausa» y −1 «reserva» en la misma reserva) no inventa un «le reservó» (C11)', async () => {
     const recepcion = await makeEquipo(db, 'recepcion');
-    await venderPaquete(db, recepcion, { studentId: ana, ventaId: randomUUID(), typeKey: '12', pago: efectivo(210000) }, NOW);
+    await venderPaquete(db, recepcion, { studentId: ana, ventaId: randomUUID(), typeKey: '12', vio: await vioDe(db, '12'), pago: efectivo(210000) }, NOW);
     const c = await makeClass(db, studio, '2026-11-25', '08:00');
     const r = await book(db, alumna(ana), { studentId: ana, classId: c }, NOW);
     // Lo que escribe fila.ts:186-187, con la misma hora (misma transacción).
@@ -94,7 +95,7 @@ describe('lo que ha pasado', () => {
   });
   it('se quedó sin lugar porque un reformer salió de uso: el estudio canceló su reserva, no ella ni la clase (I-3)', async () => {
     const recepcion = await makeEquipo(db, 'recepcion');
-    await venderPaquete(db, recepcion, { studentId: ana, ventaId: randomUUID(), typeKey: '12', pago: efectivo(210000) }, NOW);
+    await venderPaquete(db, recepcion, { studentId: ana, ventaId: randomUUID(), typeKey: '12', vio: await vioDe(db, '12'), pago: efectivo(210000) }, NOW);
     const c = await makeClass(db, studio, '2026-11-25', '08:00');
     const r = await book(db, alumna(ana), { studentId: ana, classId: c }, NOW);
     // Lo que escribe `sacarReformerDeUso` (reformer-fuera.ts) a quien se queda sin lugar.
@@ -105,7 +106,7 @@ describe('lo que ha pasado', () => {
   });
   it('canceló tarde y se le regresó la clase: el renglón de la cancelación lo dice; si se deshace, ya no (menor 2)', async () => {
     const recepcion = await makeEquipo(db, 'recepcion');
-    await venderPaquete(db, recepcion, { studentId: ana, ventaId: randomUUID(), typeKey: '12', pago: efectivo(210000) }, NOW);
+    await venderPaquete(db, recepcion, { studentId: ana, ventaId: randomUUID(), typeKey: '12', vio: await vioDe(db, '12'), pago: efectivo(210000) }, NOW);
     // «Cancelar tarde y regresar»: la misma persona, de una vez.
     const c1 = await makeClass(db, studio, '2026-11-25', '08:00');
     const b1 = (await reservarPorAlumna(db, recepcion, { studentId: ana, classId: c1 }, NOW)).bookingId;
@@ -127,7 +128,7 @@ describe('lo que ha pasado', () => {
   });
   it('con más de HISTORIAL_MAX trae solo los más recientes, del más nuevo al más viejo; los empates, el que se armó después arriba; la base no lee de más', async () => {
     const recepcion = await makeEquipo(db, 'recepcion');
-    const { packageId } = await venderPaquete(db, recepcion, { studentId: ana, ventaId: randomUUID(), typeKey: '12', pago: efectivo(210000) }, NOW);
+    const { packageId } = await venderPaquete(db, recepcion, { studentId: ana, ventaId: randomUUID(), typeKey: '12', vio: await vioDe(db, '12'), pago: efectivo(210000) }, NOW);
     // Después de la venta (que se fecha con el reloj real), de dos en dos con la misma hora: 200 movimientos en 100 minutos.
     const base = at('2030-01-01', '08:00').getTime();
     const minuto = (n: number) => new Date(base + n * 60_000);
@@ -175,7 +176,7 @@ describe('lo que ha pasado', () => {
   it('lo que hizo Soporte sale como «El estudio»; un pago mixto dice cuánto con cada forma; sin «Ver las alumnas» no se lee; dada de baja, no se encuentra', async () => {
     const soporte = await comoEquipo(db, { ...(await makeMember(db, { name: 'Dev', role: 'duena', support: true, permissions: [...DEFAULT_ROLE_TEMPLATES.duena] })), role: 'duena' });
     const pago = { cortesia: false as const, precioVisto: 60000, pagos: [{ method: 'tarjeta' as const, amountCents: 40000 }, { method: 'transferencia' as const, amountCents: 20000 }] };
-    await venderPaquete(db, soporte, { studentId: ana, ventaId: randomUUID(), typeKey: '3', pago }, NOW);
+    await venderPaquete(db, soporte, { studentId: ana, ventaId: randomUUID(), typeKey: '3', vio: await vioDe(db, '3'), pago }, NOW);
     expect((await historialAlumna(db, soporte, ana, NOW))[0]).toMatchObject({ titulo: 'El estudio le vendió 3 clases', numero: '+3', detalle: '$600: $400 con tarjeta y $200 por transferencia' });
     await expect(historialAlumna(db, await makeEquipo(db, 'coach'), ana, NOW)).rejects.toThrow();
     const { student } = await import('@/db/schema');
@@ -188,8 +189,8 @@ describe('lo que suma el plan de Alumnas (tarea 1)', () => {
   it('cada renglón trae de qué es (`tipo`, para su ícono), su título, su número con signo y lo de abajo; salen los trece', async () => {
     const recepcion = await makeEquipo(db, 'recepcion');
     const gerencia = await makeEquipo(db, 'duena');
-    const { packageId } = await venderPaquete(db, recepcion, { studentId: ana, ventaId: randomUUID(), typeKey: '12', pago: efectivo(210000) }, NOW);
-    await venderPaquete(db, gerencia, { studentId: ana, ventaId: randomUUID(), typeKey: '3', pago: { cortesia: true } }, NOW);
+    const { packageId } = await venderPaquete(db, recepcion, { studentId: ana, ventaId: randomUUID(), typeKey: '12', vio: await vioDe(db, '12'), pago: efectivo(210000) }, NOW);
+    await venderPaquete(db, gerencia, { studentId: ana, ventaId: randomUUID(), typeKey: '3', vio: await vioDe(db, '3'), pago: { cortesia: true } }, NOW);
     await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '3' }, NOW);
     const clase = (dia: string) => makeClass(db, studio, dia, '08:00');
     const [c1, c2, c3, c4, c5, c6] = [

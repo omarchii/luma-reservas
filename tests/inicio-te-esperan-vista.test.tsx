@@ -13,7 +13,7 @@ vi.mock('@/app/panel/inicio/actions', () => ({ enteradaAction: vi.fn(), noSeEnte
 vi.mock('@/app/panel/pausas/actions', () => ({ pausaAction: vi.fn(), contestarPausaAction: vi.fn() }));
 vi.mock('@/components/panel/listo', () => ({ avisarListo: vi.fn() }));
 
-const { TeEsperan } = await import('@/app/panel/inicio/te-esperan');
+const { TeEsperan, sinTarjetas } = await import('@/app/panel/inicio/te-esperan');
 const { claveDe, deLaPublicacion, errorDeTarjeta, textoDeTarjeta } = await import('@/app/panel/inicio/te-esperan-textos');
 const { ErrorDeSeccion } = await import('@/app/panel/inicio/seccion');
 const { NETWORK_ERROR } = await import('@/lib/messages');
@@ -141,6 +141,24 @@ describe('«Te esperan»', () => {
     expect(h).toContain('Cuando alguien pida algo, aparece aquí.');
     expect(h).not.toContain(' · ');
     expect(h).not.toContain('<li');
+  });
+  it('un puesto sin clases ni alumnas (5.3): sin tarjetas no se pinta; con alguna, sí', () => {
+    const redes = ['estudio.ver', 'equipo.editar', 'galeria.editar', 'perfil.aprobar'] as const;
+    // La misma raíz con y sin tarjetas: al contestar la última, React no desmonta la caja ni la hoja (que baja entera).
+    // Sin el marco la caja queda vacía (las hojas van en un portal) y el Inicio del puesto la esconde.
+    expect(html(<TeEsperan datos={[]} quien="otro" permisos={[...redes]} ahora={AHORA} />)).toBe('<div data-te-esperan=""></div>');
+    const h = html(<TeEsperan datos={[perfil('la foto')]} quien="otro" permisos={[...redes]} ahora={AHORA} />);
+    expect(h.startsWith('<div data-te-esperan=""><section')).toBe(true);
+    expect(h).toContain('Te esperan');
+    expect(h).toContain('Mary Tere propuso un cambio a su perfil');
+    // Los demás, con su «Nada te espera», en la misma caja.
+    expect(vista([]).startsWith('<div data-te-esperan=""><section')).toBe(true);
+  });
+  it('sin ninguna tarjeta, el foco va al título de «Te esperan»; si se fue entera, al de «Hacer algo»; si no, al contenido', () => {
+    const busca = (hay: Record<string, string>) => ({ querySelector: (s: string) => hay[s] ?? null }) as unknown as Pick<ParentNode, 'querySelector'>;
+    expect(sinTarjetas(busca({ h2: 'te-esperan' }), busca({ '#ini-hacer-algo': 'hacer-algo', '#contenido': 'main' }))).toBe('te-esperan');
+    expect(sinTarjetas(busca({}), busca({ '#ini-hacer-algo': 'hacer-algo', '#contenido': 'main' }))).toBe('hacer-algo');
+    expect(sinTarjetas(busca({}), busca({ '#contenido': 'main' }))).toBe('main');
   });
   it('una tarjeta por cosa, en el orden que llega, y cuántas son', () => {
     const h = vista([lista(), suClase(), pausa]);

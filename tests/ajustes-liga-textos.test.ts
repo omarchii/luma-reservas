@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NOMBRE_DOCUMENTO, dicenLosTextos, dicenOtraCosa, ligaDeEnTextos } from '@/lib/panel/ajustes/liga-textos';
+import { NOMBRE_DOCUMENTO, dicenLosTextos, dicenOtraCosa, ligaDeEnTextos, saleHojaDeTerminos } from '@/lib/panel/ajustes/liga-textos';
 import { hrefEnTextos } from '@/lib/panel/textos-ajuste';
 
 describe('el aviso de los Términos y su botón (C5; lo usa C4)', () => {
@@ -23,5 +23,19 @@ describe('el aviso de los Términos y su botón (C5; lo usa C4)', () => {
     const e = { documento: 'terminos' as const, seccion: 'Política de Cancelación', dice: 'hasta 6 horas antes' };
     expect(dicenOtraCosa([e, { ...e, dice: 'menos de 6 horas' }])).toEqual({ titulo: 'Los Términos dicen otra cosa', renglon: 'Dicen «hasta 6 horas antes».' });
     expect(dicenOtraCosa([])).toBeNull();
+  });
+
+  it('«Los Términos dicen otra cosa» solo para quien puede abrirlos (textos.editar) y con Textos legales encendido', () => {
+    // La usan Políticas y Paquetes: con `politicas.editar` o con `paquetes.editar`, sin `textos.editar` no sale.
+    for (const editar of ['politicas.editar', 'paquetes.editar']) {
+      const con = new Set([editar, 'textos.editar']);
+      const sin = new Set([editar]);
+      expect(saleHojaDeTerminos(con, { existe: true, forzada: false })).toBe(true);
+      // Sin el permiso, «Abrir los Términos» llevaría a «No tienes acceso»: el «Listo · Deshacer» de siempre.
+      expect(saleHojaDeTerminos(sin, { existe: true, forzada: false })).toBe(false);
+      expect(saleHojaDeTerminos(sin, { existe: false, forzada: true })).toBe(false);
+      expect(saleHojaDeTerminos(con, { existe: false, forzada: false })).toBe(false);
+      expect(saleHojaDeTerminos(con, { existe: false, forzada: true })).toBe(true);
+    }
   });
 });

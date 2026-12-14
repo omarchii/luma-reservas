@@ -42,9 +42,11 @@ export const INVITACION_NO_SALIO = 'La volvimos a activar, pero la invitación n
 // Cualquier uuid que Postgres acepte (isUuid); un id raro nunca llega a la base.
 const teamMemberIdSchema = z.string({ error: 'Elige su ficha de la lista.' }).refine(isUuid, 'Elige su ficha de la lista.').nullable();
 
-const nameSchema = z.string({ error: 'Revisa los datos.' }).trim().min(1, 'Escribe su nombre.').max(60, 'El nombre puede tener hasta 60 letras.');
+/** Sin el carácter nulo (casos de Fable del lote 6): Postgres no lo guarda y saldría «Algo salió mal», no «Revisa los datos.». */
+const sinNulo = (v: string) => !v.includes('\u0000');
+const nameSchema = z.string({ error: 'Revisa los datos.' }).refine(sinNulo, 'Revisa los datos.').trim().min(1, 'Escribe su nombre.').max(60, 'El nombre puede tener hasta 60 letras.');
 /** La clave del puesto: se revisa contra la tabla al crear (`puestoParaDar`), no contra una lista fija. */
-const roleSchema = z.string({ error: 'Elige su puesto.' }).trim().min(1, 'Elige su puesto.').max(40, 'Elige su puesto.');
+const roleSchema = z.string({ error: 'Elige su puesto.' }).refine(sinNulo, 'Revisa los datos.').trim().min(1, 'Elige su puesto.').max(40, 'Elige su puesto.');
 
 const memberInput = z.object({
   name: nameSchema,
@@ -83,7 +85,7 @@ async function claimTeamMember(tx: DbOrTx, actorId: string | null, userId: strin
 
 /**
  * Inserta sin revisar quién la agrega. Solo para createMember y los scripts (crear-duena, e2e-prepare). Siempre con
- * puesto (spec, «Sin puesto»: ninguna cuenta se crea sin puesto): el puesto se revisa contra la tabla y se bloquea
+ * puesto (ninguna cuenta se crea sin puesto; desde el 2026-12-13 la base lo obliga, `user_con_puesto`): el puesto se revisa contra la tabla y se bloquea
  * hasta terminar (`puestoParaDar`), y sus permisos son la plantilla guardada de ese puesto, leída en la misma
  * transacción (duda 7). La ficha del equipo, con cualquier puesto (decisión 12). Dentro de otra transacción (`createMember`)
  * la suya es un punto de guardado: el choque del correo se atrapa aquí igual.
@@ -259,7 +261,7 @@ export async function listMembers(db: DbOrTx, opts: QuienMira = {}): Promise<(Me
   }
   return rows.map(({ u, photoKey }) => ({
     ...toSummary(u),
-    // «Sin puesto, sin permisos» (`cuentaSinPuesto`): la lista enseña lo que vale, no lo guardado.
+    // Respaldo de «sin puesto, sin permisos» (`cuentaSinPuesto`; la base ya no deja que exista): lo que vale, no lo guardado.
     permissions: cuentaSinPuesto(u) ? [] : sortByCatalog(byUser.get(u.id) ?? []),
     photoKey,
     invitationSent: conEnlace.has(u.id),

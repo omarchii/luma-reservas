@@ -42,8 +42,6 @@ test('Permisos, «Personas»', async ({ page }, info) => {
     await foto('permisos-filtro');
     await visit(page, '/panel/usuarios?puesto=coach');
     await foto('permisos-coaches');
-    await visit(page, '/panel/usuarios?puesto=sin-puesto');
-    await foto('permisos-sin-puesto');
     // Contabilidad no tiene a nadie (su clave sale al crearla): se elige en el filtro.
     await visit(page, '/panel/usuarios');
     const caja = await abrirFiltro(page, ancho);

@@ -12,6 +12,7 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { DESKTOP_MQ } from '@/lib/breakpoints';
 import { CURVA_UI } from '@/lib/curva';
 import { hrefDeClase } from '@/lib/equipo/inicio/enlaces';
+import { sinClasesNiAlumnas } from '@/lib/panel/inicio-puesto';
 import type { Tarjeta } from '@/lib/equipo/inicio/te-esperan';
 import { cn } from '@/lib/utils';
 import { enteradaAction } from './actions';
@@ -38,7 +39,7 @@ export function TeEsperan(props: PropsVista<'te-esperan'>) {
 }
 
 /** «Te esperan» con la tarjeta de publicar ya decidida. El muestrario la usa para enseñar la falla al publicar, que la semilla no trae. */
-export function ListaTeEsperan({ datos, ahora, publicar }: PropsVista<'te-esperan'> & { publicar: Extract<Tarjeta, { tipo: 'publicar' }> | null }) {
+export function ListaTeEsperan({ datos, ahora, permisos, publicar }: PropsVista<'te-esperan'> & { publicar: Extract<Tarjeta, { tipo: 'publicar' }> | null }) {
   // Las que ya se contestaron: se quitan aquí mismo, sin esperar a que el servidor mande la lista nueva.
   const [quitadas, setQuitadas] = useState<readonly string[]>([]);
   const [abierta, setAbierta] = useState<TarjetaConHoja | null>(null);
@@ -83,13 +84,25 @@ export function ListaTeEsperan({ datos, ahora, publicar }: PropsVista<'te-espera
       const boton = [...z.querySelectorAll<HTMLElement>(`${una(clave)} :is(button, a)`)].find((b) => b.checkVisibility());
       if (boton) return boton.focus({ preventScroll: true });
     }
-    z.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true });
+    sinTarjetas(z, document)?.focus({ preventScroll: true });
   }, [quitadas]);
 
   const hay = tarjetas.length > 0;
   const alumnas = tarjetas.flatMap((t) => ('alumna' in t ? [t.alumna] : []));
+  // Un puesto sin clases ni alumnas (spec 5.3): sin tarjetas, «Te esperan» no se pinta, ni con «Nada te espera». La raíz y la
+  // hoja siguen en su lugar (solo se quita el marco): si se acaba de contestar la última, la hoja no se desmonta y baja entera.
+  // Se mira en `permisos` y no en un prop, para que «Intentar de nuevo» (que vuelve a pintar con `VISTAS` y solo
+  // `PropsVista`) lo respete. `data-te-esperan`: sin el marco la caja queda vacía (las hojas van en un portal) y el Inicio
+  // del puesto la esconde.
+  const delPuesto = sinClasesNiAlumnas(new Set(permisos));
+  const pinta = hay || !delPuesto;
+  // IMPORTANTE: la raíz (`<div ref={zona}>`) y `HojaDeTarjeta` quedan SIEMPRE en el mismo lugar del árbol; solo el `Marco` va
+  // dentro de `pinta`. Si se escribiera `if (!pinta) return <div …>{hoja}</div>`, el HTML sería igual, pero la hoja cambiaría
+  // de lugar, React la volvería a montar y, al contestar la última pausa desde la hoja, desaparecería de golpe y el foco
+  // caería en el `body`. La prueba de Vitest solo mira el HTML: este comentario es la guardia del lugar.
   return (
-    <div ref={zona}>
+    <div ref={zona} data-te-esperan="">
+      {pinta && (
       <Marco id="te-esperan" titulo="Te esperan" cuenta={hay ? tarjetas.length : undefined} enTarjeta={!hay}>
         {hay ? (
           // `data-desliza`: el gesto de regresar no empieza aquí (use-regresar-deslizando.ts). El aire de arriba y de abajo
@@ -98,7 +111,14 @@ export function ListaTeEsperan({ datos, ahora, publicar }: PropsVista<'te-espera
           // (`.p9-tab .d-car`, p9-inicio.css:108-109).
           <ul
             data-desliza=""
-            className="relative -mx-6 -mt-4 -mb-4.5 flex snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain px-6 [scrollbar-width:none] pt-5 pb-7 min-[600px]:max-lg:grid min-[600px]:max-lg:auto-cols-[minmax(168px,1fr)] min-[600px]:max-lg:grid-flow-col lg:mx-0 lg:-mt-1.5 lg:mb-0 lg:flex-col lg:gap-0 lg:overflow-visible lg:p-0 [&::-webkit-scrollbar]:hidden"
+            className={cn(
+              'relative -mx-6 -mt-4 -mb-4.5 flex snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain px-6 [scrollbar-width:none] pt-5 pb-7 min-[600px]:max-lg:grid min-[600px]:max-lg:auto-cols-[minmax(168px,1fr)] min-[600px]:max-lg:grid-flow-col lg:mx-0 lg:-mt-1.5 lg:mb-0 lg:flex-col lg:gap-0 lg:overflow-visible lg:p-0 [&::-webkit-scrollbar]:hidden',
+              // En el Inicio de un puesto, una sola tarjeta va al centro en tableta, de 360 como máximo (`.p13-tab .d-car.uno`, p13-faltantes.css:65-66).
+              delPuesto && tarjetas.length === 1 && 'min-[600px]:max-lg:flex min-[600px]:max-lg:justify-center min-[600px]:max-lg:[&>li]:w-[min(100%,22.5rem)]',
+              // En computadora, el título de cada renglón en renglones parejos si parte en dos (`.pn.pc .p13-es .d-pe b`,
+              // p13-faltantes.css:94; aprobado el 2026-12-13, bloque 13, vuelta 2). Solo en el Inicio de un puesto: el dibujo no lo pone en los otros.
+              delPuesto && 'lg:[&>li>div>p:first-child]:text-balance',
+            )}
           >
             <AnimatePresence initial={false}>
               {tarjetas.map((t) => (
@@ -110,9 +130,21 @@ export function ListaTeEsperan({ datos, ahora, publicar }: PropsVista<'te-espera
           <NadaTeEspera />
         )}
       </Marco>
+      )}
       <HojaDeTarjeta tarjeta={abierta} conApellido={abierta !== null && seConfunde(abierta.alumna, alumnas)} ahora={ahora} alCerrar={() => setAbierta(null)} alQuitar={quitar} />
     </div>
   );
+}
+
+/** Lo que tiene lo que se usa aquí de `Element` y `Document`: así la prueba lo arma sin navegador. */
+type Busca = Pick<ParentNode, 'querySelector'>;
+/**
+ * Adónde va el foco cuando ya no queda ninguna tarjeta: al título de «Te esperan». En el Inicio de un puesto sin clases ni
+ * alumnas «Te esperan» se va entero; entonces al título de «Hacer algo», la pieza de arriba, y si tampoco está, al contenido
+ * (`main#contenido`, que recibe el foco). Nunca se queda en la nada (el `body`).
+ */
+export function sinTarjetas(zona: Busca, doc: Busca): HTMLElement | null {
+  return zona.querySelector<HTMLElement>('h2') ?? doc.querySelector<HTMLElement>('#ini-hacer-algo') ?? doc.querySelector<HTMLElement>('#contenido');
 }
 
 /** `avisoQuieto`: el aviso ya estaba al cargar la página, no llega (solo cuenta al montarse el aviso). */

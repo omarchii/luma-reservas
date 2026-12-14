@@ -4,6 +4,8 @@
 
 > **Pruebas y uniones (2026-12-09, manda sobre lo que diga este plan, en cada tarea y al cerrar cada tanda):** la regla está en `AGENTS.md`, «Pruebas y uniones», y el detalle en la ruta, «Pruebas y uniones: las reglas». El navegador completo y las dos redes corren en GitHub; cada commit se prueba una vez y se une con `--ff-only`.
 
+> **«Sin puesto» ya no existe (2026-12-13, decisión del usuario; manda sobre lo que diga este plan):** toda cuenta lleva puesto salvo Soporte y la base lo obliga (CHECK `user_con_puesto`, migración 0026). Se quitaron «Sin puesto» del filtro de Permisos (`FILTRO_SIN_PUESTO`, `SIN_PUESTO_NOMBRE`) y de la cuenta de una persona, el aviso del despliegue «quedaron sin puesto» (`avisarQuedaronSinPuesto`, la clave `puestos.quedaron_sin_puesto` de `StateKey`; si queda una, la 0026 falla y `release.ts` dice que se corra `scripts/diag-puestos-prod-sin-puesto.ts`) y el Inicio en blanco (E1). «Sin puesto, sin permisos» (`cuentaSinPuesto`) se queda solo de respaldo en el servidor.
+
 **Goal:** las pantallas de Ajustes del bloque 3 (el horario de siempre, los reformers, los paquetes, las políticas, los textos legales y el ícono de la app), Permisos con todo lo que traía Usuarios (la pista «Personas | Puestos», la página del puesto, la cuenta de una persona, «Su puesto» y Agregar persona), los puestos como datos (su tabla y su migración, «Sin puesto», los cuatro lugares que preguntaban por el puesto y el permiso nuevo `clases.nota_todas`), lo que cambia en la app de la alumna (reservar con más de 7 días y aceptar los textos tras un cambio de fondo) y el Inicio de un puesto sin clases ni alumnas.
 
 **Architecture:** seis partes. **A**, el servidor de los puestos: una tabla `puesto` a la que apuntan `user.role` (llave `ON DELETE RESTRICT`) y `role_template.role` (`ON DELETE CASCADE`), con una migración que trae su paso de datos, y todo lo fijo del código (`ROLE_KEYS`, `ROLE_LABELS`, `toRoleKey`…) sale para leer la tabla (`src/lib/puestos/`). **B**, las pantallas de Permisos, encima de lo que deja la 5.2 de la 3d, en `/panel/usuarios` (la dirección no cambia). **C**, las pantallas de Ajustes encima del servidor de la 2b (ya en `reservas-2`), en `/panel/ajustes/<parte>`, cada una con su renglón en el registro de la 3d. **D**, la alumna: la tira de días y la página `/textos`. **E**, el Inicio de un puesto sin clases ni alumnas. **F**, el cierre.
@@ -17762,7 +17764,7 @@ Revisión aparte (Opus high): primero contra el plan y la spec, luego la calidad
 - Create: `src/lib/panel/ajustes/paquetes.ts`
 - Create: `src/app/panel/ajustes/paquetes/page.tsx`, `loading.tsx`, `paquetes-vista.tsx`, `hoja-paquete.tsx`
 - Modify: `scripts/e2e-prepare.ts` (un bloque con `CAPTURAS_AJUSTES`)
-- Test: `tests/ajustes-paquetes-pantalla.test.ts`, `tests/ajustes-paquetes-vista.test.tsx`, `tests/e2e/paquetes.spec.ts`, `tests/e2e/capturas-paquetes.spec.ts`
+- Test: `tests/ajustes-paquetes-pantalla.test.ts`, `tests/ajustes-paquetes-vista.test.tsx`, `tests/e2e/paquetes.spec.ts`, `tests/e2e/capturas-ajustes-paquetes.spec.ts`
 
 **Espera a:**
 - **C1:** el renglón `paquetes` (`anyOf: ['ajustes.ver', 'paquetes.editar']`), `ajustes-comun.ts` y `NoSeCargo`.
@@ -18878,7 +18880,7 @@ export function HojaPaquete({ paquete, open, onOpenChange }: { paquete: PaqueteA
   - `$env:E2E_PORT='3114'; P test:e2e tests/e2e/paquetes.spec.ts` → **PASA**.
   - `P exec tsc --noEmit -p .` y `P lint`: sin errores.
 
-- [ ] **Paso 9: Las capturas.** `tests/e2e/capturas-paquetes.spec.ts`:
+- [ ] **Paso 9: Las capturas.** `tests/e2e/capturas-ajustes-paquetes.spec.ts`:
 
 ```ts
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
@@ -18957,7 +18959,7 @@ test.describe('Recepción', () => {
 });
 ```
 
-  Correr: `$env:E2E_PORT='3114'; $env:CAPTURAS='1'; $env:CAPTURAS_AJUSTES='1'; P exec playwright test tests/e2e/capturas-paquetes.spec.ts --project=preparar --project=telefono --project=computadora` → `W\fidelidad\ajustes\<ancho>\paquetes*.png`, 7 estados a 390, 768, 1024, 1280 y 1440.
+  Correr: `$env:E2E_PORT='3114'; $env:CAPTURAS='1'; $env:CAPTURAS_AJUSTES='1'; P exec playwright test tests/e2e/capturas-ajustes-paquetes.spec.ts --project=preparar --project=telefono --project=computadora` → `W\fidelidad\ajustes\<ancho>\paquetes*.png`, 7 estados a 390, 768, 1024, 1280 y 1440.
 
 - [ ] **Paso 10: Comprobación visual, antes de su revisión.**
   - **Dibujo:** `node D\herramientas\arma.cjs p3`, luego `$env:P5_ARCHIVO='p3-pantallas.html'; node D\herramientas\capta-p5.cjs W\fidelidad\dibujo-ajustes paqs-cel paqs-pc paqs-pc@1024x768#paqs-1024 paqs-cel,p.paqs.paso=editar#paqs-hoja-cel paqs-pc,p.paqs.paso=editar#paqs-hoja-pc paqs-pc,p.paqs.paso=nuevo#paqs-nuevo-pc paqs-cel,p.paqs.paso=quitar#paqs-quitar-cel paqs-pc,p.paqs.paso=error#paqs-hoja-error-pc paqs-cel,p.paqs.paso=vacio#paqs-vacio-cel paqs-pc,p.paqs.rol=rec#paqs-recepcion-pc paqs-pc,p.paqs.paso=nocarga#paqs-error-pc`.
@@ -19002,7 +19004,7 @@ test.describe('Recepción', () => {
 - [ ] **Paso 12: Commit.**
 
 ```powershell
-git -C W add src/app/panel/ajustes/paquetes scripts/e2e-prepare.ts tests/ajustes-paquetes-vista.test.tsx tests/e2e/paquetes.spec.ts tests/e2e/capturas-paquetes.spec.ts
+git -C W add src/app/panel/ajustes/paquetes scripts/e2e-prepare.ts tests/ajustes-paquetes-vista.test.tsx tests/e2e/paquetes.spec.ts tests/e2e/capturas-ajustes-paquetes.spec.ts
 git -C W commit -m "Ajustes: Paquetes, en tarjetas como los ve la alumna y en lista con el costo por clase; crear, cambiar, el recomendado y dejar de vender"
 ```
 

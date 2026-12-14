@@ -53,8 +53,8 @@ export function enTextos(textos: LegalTexts, clave: string, valor: unknown): EnT
 
 /** Un renglón que habla de la vigencia de los paquetes. */
 const DE_VIGENCIA = /\bvigencias?\b/i;
-/** «de 30 días», «45 días», «de 30 dias». */
-const N_DIAS = /\b(?:de\s+)?(\d+)\s+d[ií]as\b/gi;
+/** «de 30 días», «45 días», «de 30 dias» y, en singular, «de 1 día» (como las horas y los minutos de las reglas). */
+const N_DIAS = /\b(?:de\s+)?(\d+)\s+d[ií]as?\b/gi;
 
 /**
  * Los renglones de una sección que hablan de vigencia: los que dicen «vigencia» y todos los puntos de una lista que la

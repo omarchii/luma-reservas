@@ -41,7 +41,6 @@ describe('«Escribir la nota en todas las clases»: syncCatalog y su reparto (se
     const s = await makeMember(db, { name: 'Soporte', role: 'duena', support: true, permissions: [] });
     await db.insert(puesto).values({ clave: REDES, nombre: 'Redes', nombreComparar: 'redes' });
     const lu = await makeMember(db, { name: 'Lu', role: REDES, permissions: ['clases.nota'] });
-    const bety = await makeMember(db, { name: 'Bety', role: null, permissions: ['clases.nota'] });
 
     expect(await repartirNotaTodas(db)).toBe(3);
     expect(await tiene(g.id)).toBe(true);
@@ -50,7 +49,6 @@ describe('«Escribir la nota en todas las clases»: syncCatalog y su reparto (se
     expect(await tiene(c.id)).toBe(false);
     expect(await tiene(s.id)).toBe(true);
     expect(await tiene(lu.id)).toBe(false);
-    expect(await tiene(bety.id)).toBe(false);
     expect(await readState(db, REPARTO_NOTA_TODAS)).toMatchObject({ dados: 3 });
     expect(await repartirNotaTodas(db)).toBe(0);
   });

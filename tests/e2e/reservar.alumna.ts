@@ -187,7 +187,9 @@ test.describe('Elegir lugar', () => {
     await mie.click();
     await expect(page).toHaveURL(/dia=\d{4}-\d{2}-\d{2}/);
     const dia = new URL(page.url()).searchParams.get('dia')!;
-    const liga = page.locator(`main a[href^="/clase/"]`).first();
+    // La primera clase CON LUGAR del día («… Reservar»): la primera del día puede estar llena (de noche, la tira cambia de
+    // miércoles) y entonces abre la lista de espera, no «Elige tu lugar».
+    const liga = page.getByRole('main').getByRole('link', { name: /\. Reservar$/ }).first();
     await expect(page.getByRole('group', { name: 'Días' }).getByRole('button', { name: /miércoles/i }).first()).toHaveAttribute('aria-pressed', 'true');
     await visit(page, (await liga.getAttribute('href'))!);
     expect(dia).toMatch(/^\d{4}-\d{2}-\d{2}$/);

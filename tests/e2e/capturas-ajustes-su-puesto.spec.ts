@@ -15,7 +15,6 @@ const MUESTRA = '/panel/muestrario/su-puesto';
 /** `clave`: en la cuenta de esa persona; si no, en la muestra. `elegir`: el puesto que se toca; `pasar`: y se manda. */
 const ESTADOS: { nombre: string; clave?: string; muestra?: string; elegir?: string; pasar?: boolean; masGrande?: boolean }[] = [
   { nombre: 'ver', clave: 'dani' },
-  { nombre: 'sin-puesto', clave: 'paola' },
   { nombre: 'tres', muestra: '?n=3' },
   { nombre: 'cinco', muestra: '?n=5' },
   { nombre: 'ocho', muestra: '?n=8' },

@@ -10,10 +10,11 @@ describe('el registro de Ajustes', () => {
   it('los grupos, con «Tu página» arriba como en el dibujo (p5-v2.js:76)', () => {
     expect(GRUPOS_AJUSTES).toEqual(['Tu página', 'Las clases', 'Lo que vendes', 'Las reglas', 'La app y el equipo']);
   });
-  it('Gerencia: «Tu página», «Las clases», Políticas, Ícono y Permisos', () => {
+  it('Gerencia: «Tu página», «Las clases», Paquetes, Políticas, Ícono y Permisos', () => {
     expect(gruposPara(de('duena')).map((g) => [g.grupo, g.renglones.map((r) => r.etiqueta)])).toEqual([
       ['Tu página', ['Estudio', 'Equipo', 'Galería', 'Publicar']],
       ['Las clases', ['El horario de siempre', 'Los reformers']],
+      ['Lo que vendes', ['Paquetes']],
       ['Las reglas', ['Políticas', 'Textos legales']],
       ['La app y el equipo', ['Ícono de la app', 'Permisos']],
     ]);
@@ -21,9 +22,9 @@ describe('el registro de Ajustes', () => {
   it('sin grupos vacíos ni renglones sin permiso', () => {
     expect(gruposPara(con('galeria.editar')).map((g) => [g.grupo, g.renglones.map((r) => r.etiqueta)])).toEqual([['Tu página', ['Galería']]]);
   });
-  it('Recepción ve solo Políticas (ajustes.ver); la coach no ve Ajustes', () => {
+  it('Recepción ve Paquetes y Políticas (ajustes.ver); la coach no ve Ajustes', () => {
     expect(veAjustes(de('recepcion'))).toBe(true);
-    expect(renglonesPara(de('recepcion')).map((r) => r.clave)).toEqual(['politicas']);
+    expect(renglonesPara(de('recepcion')).map((r) => r.clave)).toEqual(['paquetes', 'politicas']);
     expect(veAjustes(de('coach'))).toBe(false);
     expect(veAjustes(con())).toBe(false);
     expect(veAjustes(de('duena'))).toBe(true);

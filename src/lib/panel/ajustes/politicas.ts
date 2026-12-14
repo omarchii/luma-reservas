@@ -145,15 +145,6 @@ export const AVISANDO = 'Avisando…';
 export const NO_SE_AVISO = 'No se pudo avisar. Revisa tu internet y vuelve a intentar.';
 export const textoAvisadas = (n: number) => (n === 1 ? 'Listo. Le avisamos a 1 alumna.' : `Listo. Les avisamos a ${n} alumnas.`);
 
-/**
- * ¿Sale «Los Términos dicen otra cosa»? Cuando existe Ajustes › Textos legales (`existe`, el de su renglón; decisión del
- * usuario, 2026-12-11) o, solo en pruebas, con `?terminos=1` (`forzada`); y siempre que la persona pueda abrirlos
- * (`textos.editar`): sin el permiso, «Abrir los Términos» daría «No tienes acceso», así que va el «Listo · Deshacer».
- */
-export function saleHojaDeTerminos(permisos: ReadonlySet<string>, o: { existe: boolean; forzada: boolean }): boolean {
-  return permisos.has('textos.editar') && (o.existe || o.forzada);
-}
-
 /* ---- El cambio guardado para otro día (`e3-cambio`) ---- */
 
 /** En el renglón, en gris: «Cambia a 8 horas el 18 dic». */

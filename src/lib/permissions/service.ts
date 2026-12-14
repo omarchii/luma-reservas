@@ -76,8 +76,9 @@ export function assertCan(actor: Actor, key: PermissionKey) {
 }
 
 /**
- * «Sin puesto, sin permisos» (decisión 13 de la spec del panel), la única regla: una cuenta del equipo sin puesto no tiene
- * permisos, aunque tenga guardados. Soporte queda fuera (no es un puesto; su `role` es siempre `duena`). La usan
+ * Respaldo de «sin puesto, sin permisos» (decisión 13 de la spec del panel): una cuenta del equipo sin puesto no tiene
+ * permisos, aunque tenga guardados. Ya no puede existir (2026-12-13, decisión del usuario: la base lo obliga con
+ * `user_con_puesto`), y «Sin puesto» salió de las pantallas; esto se queda para negar en vez de tronar si llegara una. Soporte queda fuera (no es un puesto; su `role` es siempre `duena`). La usan
  * `getUserPermissions` y `listMembers`; las consultas que juntan muchas cuentas la repiten en SQL con `user.role is not
  * null` (`countActiveHolders`, `approverIds`), donde Soporte ya está fuera.
  */
@@ -149,7 +150,7 @@ export async function assertActorStillCan(tx: DbOrTx, actor: Actor, key: Permiss
   }
 }
 
-/** A una cuenta sin puesto no se le prende ni se le apaga nada: primero «Su puesto» (decisión 13). */
+/** Respaldo (decisión 13): a una cuenta sin puesto no se le prende ni se le apaga nada. La base ya no deja que exista. */
 export const DALE_UN_PUESTO = 'Dale un puesto primero.';
 /** Nadie se quita a sí misma «Manejar las cuentas del equipo». También «Su puesto» (`puesto.ts`, que lo vuelve a exportar). */
 export const NO_TE_LO_QUITES = 'No puedes quitarte este permiso. Pídeselo a otra persona que maneje las cuentas.';
