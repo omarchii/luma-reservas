@@ -1,9 +1,9 @@
 import { lastSignInLabel } from '@/lib/dates';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { shortPermissions } from '@/lib/permissions/describe';
-import { FILTRO_SIN_PUESTO, FILTRO_SOPORTE } from '@/lib/puestos/direccion';
+import { FILTRO_SOPORTE } from '@/lib/puestos/direccion';
 import { esDeFabrica, fraseDePuesto } from '@/lib/puestos/frase';
-import { esPuestoDeSiempre, SIN_PUESTO_NOMBRE, SOPORTE_NOMBRE } from '@/lib/puestos/nombres';
+import { esPuestoDeSiempre, SOPORTE_NOMBRE } from '@/lib/puestos/nombres';
 import { estadoDeCuenta, type FilaPersona, type PuestoEnPermisos } from './personas';
 
 /** Lo que se toma de cada cuenta de `listMembers` (A6). */
@@ -28,8 +28,8 @@ export const QUE_PUEDE_RECEPCION = 'Clases, alumnas, reservas, paquetes y pausas
 
 /**
  * Las filas de «Personas». La cuenta de Soporte (solo llega cuando es ella quien mira, duda 2) sale con el puesto «Soporte»
- * aunque guarde `duena`. Una cuenta sin puesto sale con «Sin puesto» y nada que
- * pueda cambiar (decisión 13). «Qué puede cambiar»: los tres de siempre, lo de cada persona (Recepción sin cambios, su frase dibujada); uno agregado, lo
+ * aunque guarde `duena`. Toda cuenta lleva puesto (2026-12-13, decisión del usuario; la base lo obliga): si aun así
+ * llegara una sin puesto (o con uno que no esté en `puestos`), sale sin nombre y sin nada que pueda cambiar. «Qué puede cambiar»: los tres de siempre, lo de cada persona (Recepción sin cambios, su frase dibujada); uno agregado, lo
  * mismo que dice el filtro (spec, renglón 712). Tú primero, como en el dibujo; las demás, en el orden de listMembers.
  */
 export function armarFilas(
@@ -53,8 +53,8 @@ export function armarFilas(
       id: m.id,
       nombre: m.name,
       correo: m.email,
-      puesto: m.soporte ? FILTRO_SOPORTE : p ? p.clave : FILTRO_SIN_PUESTO,
-      puestoNombre: m.soporte ? SOPORTE_NOMBRE : p ? p.nombre : SIN_PUESTO_NOMBRE,
+      puesto: m.soporte ? FILTRO_SOPORTE : (p?.clave ?? m.role ?? ''),
+      puestoNombre: m.soporte ? SOPORTE_NOMBRE : (p?.nombre ?? ''),
       quePuede,
       entro: lastSignInLabel(m.lastSignInAt, o.ahora),
       estado: estadoDeCuenta(m),

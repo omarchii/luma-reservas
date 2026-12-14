@@ -8,7 +8,7 @@ vi.mock('@/lib/session', () => ({}));
 // `ENTRADAS_ALUMNAS`, con Alumnas, son sus hojas de verdad: traen sus acciones y las de Clases, que leen la sesión de Next.
 vi.mock('@/app/panel/alumnas/actions', () => ({}));
 vi.mock('@/app/panel/clases/actions', () => ({}));
-const { circulosDe, claseQueSigue, destinosDe } = await import('@/app/panel/inicio/circulos');
+const { atajosDelPuesto, circulosDe, claseQueSigue, destinosDe } = await import('@/app/panel/inicio/circulos');
 
 const TODO = { clases: true, alumnas: true, alta: true };
 const NADA = { clases: false, alumnas: false, alta: false };
@@ -48,6 +48,39 @@ describe('qué círculos salen: por permiso (spec 5.3)', () => {
     expect(href(de(duena))).toEqual({ reservar: null, nueva: null, cancelar: '/panel/clases?dia=2026-12-09' });
     expect(href(de(recepcion))).toMatchObject({ vender: '/panel/alumnas' });
     expect(href(de(coach, { conFicha: true, sigue: CLASE }))).toEqual({ lista: '/panel/clases?dia=2026-12-09&clase=c1', semana: '/panel/clases?vista=semana', perfil: '/panel/mi-perfil' });
+  });
+});
+
+describe('un puesto sin clases ni alumnas: Galería, Equipo y Estudio (spec 5.3, dibujo `iniciop`)', () => {
+  it('cada uno con su permiso, en ese orden y con su pantalla', () => {
+    const cs = de(['estudio.ver', 'equipo.editar', 'galeria.editar']);
+    expect(cs.map((c) => [c.nombre, c.href])).toEqual([
+      ['Galería', '/panel/galeria'],
+      ['Equipo', '/panel/equipo'],
+      ['Estudio', '/panel/estudio'],
+    ]);
+    // «Estudio», solo con `estudio.ver`: su página lo pide (decidido por el usuario, 2026-12-13).
+    expect(nombres(['estudio.ver'])).toEqual(['Estudio']);
+    expect(nombres(['estudio.editar'])).toEqual([]);
+    expect(nombres(['textos.editar'])).toEqual([]);
+  });
+  it('«Mi perfil» va después de los del puesto (bloque 13, parte 13)', () => {
+    expect(nombres(['perfil.proponer', 'galeria.editar', 'equipo.editar', 'estudio.ver'], { conFicha: true })).toEqual(['Galería', 'Equipo', 'Estudio', 'Mi perfil']);
+  });
+  it('solo en este Inicio: Gerencia, Recepción y Coach no cambian', () => {
+    expect(nombres(duena)).toEqual(['Reservar', 'Nueva alumna', 'Cancelar clase']);
+    expect(nombres(['alumnas.ver', 'galeria.editar', 'equipo.editar', 'estudio.ver'])).toEqual([]);
+    expect(nombres(['clases.ver_propias', 'galeria.editar'])).not.toContain('Galería');
+  });
+});
+
+describe('cuántos atajos tiene un puesto, para su forma (bloque 13)', () => {
+  const redes: PermissionKey[] = ['estudio.ver', 'equipo.editar', 'galeria.editar'];
+  it('los mismos que salen: tres; con su ficha y «perfil.proponer», cuatro; sin ninguno, cero', () => {
+    expect(atajosDelPuesto(new Set(redes), false)).toBe(3);
+    expect(atajosDelPuesto(new Set<PermissionKey>([...redes, 'perfil.proponer']), true)).toBe(4);
+    expect(atajosDelPuesto(new Set<PermissionKey>([...redes, 'perfil.proponer']), false)).toBe(3);
+    expect(atajosDelPuesto(new Set<PermissionKey>(['textos.editar']), false)).toBe(0);
   });
 });
 

@@ -43,7 +43,10 @@ export function normalizarNombre(nombre: string): string {
     .trim();
 }
 
-/** Ya normalizados: «Soporte», «Sin puesto», «Todas» y «Coaches» son opciones del filtro; ningún puesto se llama así (duda 1). */
+/**
+ * Ya normalizados: «Soporte», «Todas» y «Coaches» son opciones del filtro; ningún puesto se llama así (duda 1). «Sin puesto»
+ * ya no es opción (2026-12-13), pero sigue reservado: un puesto con ese nombre confundiría.
+ */
 export const NOMBRES_RESERVADOS: readonly string[] = ['soporte', 'sin puesto', 'todas', 'coaches'];
 
 /** La primera letra del nombre, en mayúscula: el círculo de un puesto agregado (decisión 23). */
@@ -53,7 +56,6 @@ export function inicialDe(nombre: string): string {
 }
 
 export const SOPORTE_NOMBRE = 'Soporte';
-export const SIN_PUESTO_NOMBRE = 'Sin puesto';
 
 /** Un puesto para las pantallas. `creadoAt` en ISO. */
 export type PuestoVista = { clave: string; nombre: string; deSiempre: boolean; orden: number; creadoAt: string };

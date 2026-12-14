@@ -2,7 +2,13 @@ import { studioDate } from '@/lib/booking/time';
 import { saludoBase } from '@/lib/equipo/inicio/saludo';
 import type { Tarjeta } from '@/lib/equipo/inicio/te-esperan';
 import { requireMember } from '@/lib/session';
-import { circulosDe } from '../../inicio/circulos';
+import type { PermissionKey } from '@/lib/permissions/catalog';
+import { dosEnPcDe } from '@/lib/panel/inicio-puesto';
+import { circulosDe, destinosDe } from '../../inicio/circulos';
+import { ArmazonDelPuesto } from '../../inicio/dia';
+import { FormaDelPuesto } from '../../inicio/forma-del-puesto';
+import { VistaRenglonesDePuesto } from '../../inicio/inicio-puesto';
+import { Saludo } from '../../inicio/saludo';
 import { ErrorDelDia } from '../../inicio/error-del-dia';
 import { FormaDelDia } from '../../inicio/formas';
 import { HacerAlgo } from '../../inicio/hacer-algo';
@@ -22,6 +28,16 @@ const cambios = (hoy: string, now: Date): Tarjeta[] =>
     tipo: 'su_clase', classId: `c${n}`, localDate: hoy, startsAt: now,
     message: `Tu clase de las ${n}:00 PM pasó a las ${n}:30 PM.`, notificationIds: [`00000000-0000-4000-8000-00000000000${n}`],
   }));
+
+/** Tres cambios de perfil por revisar (los del dibujo del bloque 13, `ESP13`): «Revisar» lleva a Equipo. */
+const perfiles = (now: Date): Tarjeta[] =>
+  (
+    [
+      ['Mary Tere', ['la presentación', 'la foto']],
+      ['José', ['la presentación']],
+      ['Ross', ['la foto']],
+    ] as const
+  ).map(([nombre, changes], i) => ({ tipo: 'perfil', id: `r${i}`, createdAt: now, nombre, teamMemberId: `m${i}`, changes: [...changes] }));
 
 /** Una pausa y dos avisos que no existen: al abrir su hoja, el servidor dice que ya no hacen falta y la tarjeta se va. */
 const conHoja = (hoy: string, now: Date): Tarjeta[] => [
@@ -49,7 +65,7 @@ const conHoja = (hoy: string, now: Date): Tarjeta[] => [
  */
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await puertaDelMuestrario();
-  const { estado, quien, que, hora, coach } = await searchParams;
+  const { estado, quien, que, hora, coach, te, cam, perfil, carga, atajos } = await searchParams;
   // Las clases de hoy y la semana de la coach, a la hora del dibujo (clases.tsx); `coach=tarde`, la coach de la tarde.
   if (estado === 'hoy') return <ClasesDeMuestra quien={quien === 'coach' ? 'coach' : 'estudio'} que={que} hora={hora} deTarde={coach === 'tarde'} />;
   const member = await requireMember();
@@ -61,6 +77,28 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   if (estado === 'clases') return <ErrorDeSeccion seccion="clases" {...titulosDeClases('estudio')} quien="estudio" permisos={permisos} />;
   if (estado === 'te-esperan') return <ErrorDeSeccion seccion="te-esperan" titulo="Te esperan" quien="estudio" permisos={permisos} />;
   if (estado === 'hojas-armadas') return <HojasArmadas />;
+  if (estado === 'puesto') {
+    // El Inicio de un puesto sin clases ni alumnas (bloque 13) con lo que no sale solo: `te` (una, tres o nocargo), `cam`
+    // (cuántos cambios por publicar dice «Tu página»), `perfil=si` (con su ficha: «Mi perfil»), `atajos=no` (con solo los textos
+    // en vez de Galería, Equipo y Estudio: sin «Hacer algo») y `carga=si` (su cargando).
+    const hoy = studioDate(now);
+    const conPerfil = perfil === 'si';
+    const sinAtajos = new Set<PermissionKey>(atajos === 'no' ? ['galeria.editar', 'equipo.editar', 'estudio.ver'] : []);
+    const suyos = new Set<PermissionKey>([...member.permissions, ...(conPerfil ? (['perfil.proponer'] as const) : []), ...(atajos === 'no' ? (['textos.editar'] as const) : [])].filter((k) => !sinAtajos.has(k)));
+    const lista = [...suyos];
+    const circulos = circulosDe({ permisos: suyos, destinos: destinosDe(suyos), conFicha: conPerfil, hoy, sigue: null });
+    if (carga === 'si') return <FormaDelPuesto atajos={circulos.length} />;
+    const tarjetas = te === 'una' ? perfiles(now).slice(0, 1) : te === 'tres' ? perfiles(now) : [];
+    return (
+      <ArmazonDelPuesto
+        atajos={circulos.length}
+        saludo={<Saludo saludo={{ ...yo, quien: 'otro', dia: null }} />}
+        hacerAlgo={circulos.length > 0 ? <HacerAlgo circulos={circulos} hoy={hoy} dias={[hoy]} permisos={lista} /> : null}
+        teEsperan={te === 'nocargo' ? <ErrorDeSeccion seccion="te-esperan" titulo="Te esperan" quien="otro" permisos={lista} /> : <TeEsperan datos={tarjetas} quien="otro" permisos={lista} ahora={now} />}
+        renglones={<VistaRenglonesDePuesto cambios={Number(cam ?? 0)} dosEnPc={dosEnPcDe(circulos.length)} />}
+      />
+    );
+  }
   if (estado === 'aldia' || estado === 'cambios' || estado === 'hojas' || estado === 'publicar-fallo' || estado === 'publicar-fallo-sin') {
     const hoy = studioDate(now);
     const esCoach = member.permissions.has('clases.ver_propias') && !member.permissions.has('clases.ver_todas');

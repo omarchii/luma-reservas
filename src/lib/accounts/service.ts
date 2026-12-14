@@ -83,7 +83,7 @@ async function claimTeamMember(tx: DbOrTx, actorId: string | null, userId: strin
 
 /**
  * Inserta sin revisar quién la agrega. Solo para createMember y los scripts (crear-duena, e2e-prepare). Siempre con
- * puesto (spec, «Sin puesto»: ninguna cuenta se crea sin puesto): el puesto se revisa contra la tabla y se bloquea
+ * puesto (ninguna cuenta se crea sin puesto; desde el 2026-12-13 la base lo obliga, `user_con_puesto`): el puesto se revisa contra la tabla y se bloquea
  * hasta terminar (`puestoParaDar`), y sus permisos son la plantilla guardada de ese puesto, leída en la misma
  * transacción (duda 7). La ficha del equipo, con cualquier puesto (decisión 12). Dentro de otra transacción (`createMember`)
  * la suya es un punto de guardado: el choque del correo se atrapa aquí igual.
@@ -259,7 +259,7 @@ export async function listMembers(db: DbOrTx, opts: QuienMira = {}): Promise<(Me
   }
   return rows.map(({ u, photoKey }) => ({
     ...toSummary(u),
-    // «Sin puesto, sin permisos» (`cuentaSinPuesto`): la lista enseña lo que vale, no lo guardado.
+    // Respaldo de «sin puesto, sin permisos» (`cuentaSinPuesto`; la base ya no deja que exista): lo que vale, no lo guardado.
     permissions: cuentaSinPuesto(u) ? [] : sortByCatalog(byUser.get(u.id) ?? []),
     photoKey,
     invitationSent: conEnlace.has(u.id),

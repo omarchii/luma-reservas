@@ -32,12 +32,12 @@ export async function createTestDb(opts: { compartida?: boolean } = {}): Promise
 /**
  * Inserta una persona activa con los permisos indicados o, si no, los de su puesto: la plantilla de fábrica en los
  * tres de siempre (así no hace falta `syncCatalog`) y la guardada en uno agregado. `role` es la clave de uno de la
- * tabla, `'duena'` si no se dice. `role: null` es una cuenta sin puesto, de antes de la migración: solo para probar
- * «sin puesto, sin permisos» (la app nunca crea una así; spec, «Sin puesto»).
+ * tabla, `'duena'` si no se dice. Toda cuenta lleva puesto (`user_con_puesto`, 2026-12-13): solo Soporte puede ir con
+ * `role: null`, como la que la 0024 encontró así.
  */
 export async function makeMember(
   db: Db,
-  opts: { name?: string; role?: string | null; permissions?: PermissionKey[]; active?: boolean; support?: boolean } = {},
+  opts: { name?: string; permissions?: PermissionKey[]; active?: boolean } & ({ role?: string; support?: boolean } | { role: null; support: true }) = {},
 ): Promise<Actor> {
   const id = randomUUID();
   const role = opts.role === undefined ? 'duena' : opts.role;

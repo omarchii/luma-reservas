@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   agregarPersonaHref,
   esPaginaDePuesto,
-  FILTRO_SIN_PUESTO,
   FILTRO_SOPORTE,
   leerPermisos,
   permisosHref,
@@ -25,8 +24,8 @@ describe('la dirección de Permisos (decisión 21; lectura 10)', () => {
     expect(leerPermisos(new URLSearchParams('lado=otro&puesto='))).toEqual({ lado: 'personas', puesto: null });
     expect(leerPermisos(new URLSearchParams(''))).toEqual({ lado: 'personas', puesto: null });
   });
-  it('«Sin puesto» y «Soporte» no chocan con una clave (los tres de siempre o p_…)', () => {
-    expect([FILTRO_SIN_PUESTO, FILTRO_SOPORTE]).toEqual(['sin-puesto', 'soporte']);
+  it('«Soporte» no choca con una clave (los tres de siempre o p_…)', () => {
+    expect(FILTRO_SOPORTE).toBe('soporte');
   });
   it('las otras direcciones de Permisos', () => {
     expect(PUESTO_NUEVO_HREF).toBe('/panel/usuarios/puestos/nuevo');

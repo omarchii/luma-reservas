@@ -27,7 +27,7 @@ const FALLAS: Record<string, string> = {
 };
 
 /** «Su puesto» con los que se pidan y con lo que las cuentas de prueba no dan solas: ocho puestos, guardando y cada error. */
-export function MuestraSuPuesto({ cuantos, hoy, falla }: { cuantos: number; hoy: string | null; falla: string | null }) {
+export function MuestraSuPuesto({ cuantos, hoy, falla }: { cuantos: number; hoy: string; falla: string | null }) {
   const pc = useDesktop();
   const [quitado, setQuitado] = useState<string | null>(null);
   const guardar = async (puesto: string): Promise<ActionResult<unknown>> => {

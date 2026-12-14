@@ -11,6 +11,9 @@ vi.mock('@/lib/session', () => ({ requirePanelSession: async () => null, require
 vi.mock('next/cache', () => ({ revalidatePath: () => {} }));
 vi.mock('@/lib/equipo/sesion', async (original) => ({ ...(await original<object>()), runEquipoRead: async () => estado.respuesta }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {} }) }));
+// El Inicio de un puesto cuenta sus atajos con `circulos.ts`, que trae las hojas de Alumnas y Clases (con sus acciones).
+vi.mock('@/app/panel/alumnas/actions', () => ({}));
+vi.mock('@/app/panel/clases/actions', () => ({}));
 // Las piezas leen cada una lo suyo: aquí cada una deja solo su marca, para ver en qué orden las pone la página.
 vi.mock('@/app/panel/inicio/secciones', async () => {
   const { createElement } = await import('react');

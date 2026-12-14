@@ -1,4 +1,5 @@
-import { type AnyPgColumn, bigint, boolean, index, integer, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import { type AnyPgColumn, bigint, boolean, check, index, integer, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { photo } from './content';
 import { puesto } from './puestos';
 
@@ -10,7 +11,7 @@ export const user = pgTable('user', {
   email: text('email').notNull().unique(),
   emailVerified: boolean('email_verified').notNull().default(false),
   image: text('image'),
-  /** Su puesto (`puesto.clave`). Nulo: sin puesto (solo cuentas de antes de la tabla de puestos; spec del panel, «Sin puesto»). Un puesto con gente no se borra. */
+  /** Su puesto (`puesto.clave`). Toda cuenta lleva uno (`user_con_puesto`, decisión del 2026-12-13): solo Soporte podría quedar en nulo, y la 0024 ya le da `duena`. Un puesto con gente no se borra. */
   role: text('role').references(() => puesto.clave, { onDelete: 'restrict' }),
   active: boolean('active').notNull().default(true),
   /** Tamaño de letra del panel que eligió la persona en Cuenta: 'normal' | 'grande' | 'mas-grande'. */
@@ -27,7 +28,10 @@ export const user = pgTable('user', {
   photoId: uuid('photo_id').references((): AnyPgColumn => photo.id, { onDelete: 'set null' }),
   createdAt: ts('created_at').notNull().defaultNow(),
   updatedAt: ts('updated_at').notNull().defaultNow(),
-});
+}, (t) => [
+  // Ninguna cuenta sin puesto, salvo Soporte (2026-12-13): si una quedara así, la migración falla y frena el despliegue.
+  check('user_con_puesto', sql`${t.support} or ${t.role} is not null`),
+]);
 
 export const session = pgTable('session', {
   id: text('id').primaryKey(),

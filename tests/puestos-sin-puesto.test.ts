@@ -1,30 +1,18 @@
 // tests/puestos-sin-puesto.test.ts
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import { auditLog, puesto, roleTemplate, user } from '@/db/schema';
-import { getMember, insertMember, listMembers } from '@/lib/accounts/service';
+import { insertMember } from '@/lib/accounts/service';
+import { isPgCode } from '@/lib/errors';
 import { loadMember } from '@/lib/member';
-import { approverIds } from '@/lib/notifications/service';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { volverSoporte } from '@/lib/permissions/reparto';
-import {
-  DALE_UN_PUESTO,
-  assertActorStillCan,
-  countActiveHolders,
-  cuentaSinPuesto,
-  getAllRoleTemplates,
-  getRoleTemplate,
-  getUserPermissions,
-  permisosGuardados,
-  setUserPermission,
-  syncCatalog,
-} from '@/lib/permissions/service';
-import { resolveViewAs } from '@/lib/view-as';
+import { cuentaSinPuesto, getAllRoleTemplates, getRoleTemplate, getUserPermissions, syncCatalog } from '@/lib/permissions/service';
 import { createTestDb, makeMember } from './helpers/db';
 
-const SIN_PERMISO = 'No tienes permiso para hacer esto. Pídele acceso a gerencia.';
 const REDES = 'p_redes00001';
 
 let db: Db;
@@ -40,11 +28,11 @@ async function agregarRedes(permisos: PermissionKey[] = []) {
   if (permisos.length) await db.insert(roleTemplate).values(permisos.map((permissionKey) => ({ role: REDES, permissionKey })));
 }
 
-describe('«sin puesto, sin permisos» (decisión 13): la regla vive en getUserPermissions', () => {
-  it('una cuenta sin puesto no tiene permisos aunque tenga guardados; los guardados no se borran', async () => {
-    const bety = await makeMember(db, { name: 'Bety', role: null, permissions: ['clases.ver_todas', 'cuentas.gestionar'] });
-    expect(await lista(getUserPermissions(db, bety.id))).toEqual([]);
-    expect(await lista(permisosGuardados(db, bety.id))).toEqual(['clases.ver_todas', 'cuentas.gestionar']);
+describe('ninguna cuenta sin puesto, salvo Soporte (user_con_puesto, 2026-12-13)', () => {
+  it('la base no deja una cuenta sin puesto: ni al darla de alta ni al quitárselo', async () => {
+    await expect(db.insert(user).values({ id: 'bety', name: 'Bety', email: 'bety@prueba.mx', role: null })).rejects.toSatisfy((e) => isPgCode(e, '23514'));
+    const vero = await makeMember(db, { name: 'Vero', role: 'recepcion', permissions: [] });
+    await expect(db.update(user).set({ role: null }).where(eq(user.id, vero.id))).rejects.toSatisfy((e) => isPgCode(e, '23514'));
   });
 
   it('con puesto, sea de los tres o agregado, vale lo guardado', async () => {
@@ -59,60 +47,21 @@ describe('«sin puesto, sin permisos» (decisión 13): la regla vive en getUserP
     const dev = await makeMember(db, { name: 'Dev', role: null, support: true, permissions: ['estudio.ver'] });
     expect(await lista(getUserPermissions(db, dev.id))).toEqual(['estudio.ver']);
     expect(cuentaSinPuesto({ role: null, support: true })).toBe(false);
-    expect(cuentaSinPuesto({ role: null, support: false })).toBe(true);
     expect(cuentaSinPuesto({ role: 'coach', support: false })).toBe(false);
+  });
+
+  it('el respaldo (`cuentaSinPuesto`): si aun así llegara una cuenta del equipo sin puesto, se le niega todo', () => {
+    expect(cuentaSinPuesto({ role: null, support: false })).toBe(true);
   });
 
   it('quien no existe no tiene permisos', async () => {
     expect(await lista(getUserPermissions(db, 'no-existe'))).toEqual([]);
   });
-
-  it('la sesión y «Ver el panel como…» la toman de ahí: entra sin nada más (su Inicio, en blanco)', async () => {
-    const gerencia = (await loadMember(db, (await makeMember(db, { name: 'Ximena' })).id))!;
-    const bety = await makeMember(db, { name: 'Bety', role: null, permissions: ['clases.ver_todas'] });
-    const suya = await loadMember(db, bety.id);
-    expect(suya).toMatchObject({ role: null, puestoNombre: null });
-    expect([...suya!.permissions]).toEqual([]);
-    const vista = await resolveViewAs(db, gerencia, bety.id);
-    expect(vista).toMatchObject({ id: bety.id, puestoNombre: null });
-    expect([...vista!.permissions]).toEqual([]);
-  });
-
-  it('quien actúa sin puesto ya no puede, aunque su sesión diga que sí (assertActorStillCan)', async () => {
-    const bety = await makeMember(db, { name: 'Bety', role: null, permissions: ['cuentas.gestionar'] });
-    const vero = await makeMember(db, { name: 'Vero', role: 'recepcion', permissions: [] });
-    await expect(db.transaction((tx) => assertActorStillCan(tx, bety, 'cuentas.gestionar'))).rejects.toThrow(SIN_PERMISO);
-    await expect(setUserPermission(db, bety, vero.id, 'galeria.editar', true)).rejects.toThrow(SIN_PERMISO);
-    expect(await lista(getUserPermissions(db, vero.id))).toEqual([]);
-  });
-
-  it('no cuenta como quien maneja las cuentas ni como quien aprueba perfiles', async () => {
-    const gerencia = await makeMember(db, { name: 'Ximena' });
-    await makeMember(db, { name: 'Bety', role: null, permissions: ['cuentas.gestionar', 'perfil.aprobar'] });
-    expect(await countActiveHolders(db, 'cuentas.gestionar')).toBe(1);
-    expect(await approverIds(db)).toEqual([gerencia.id]);
-  });
-
-  it('a una cuenta sin puesto no se le prende ni se le apaga nada: «Dale un puesto primero.»', async () => {
-    const gerencia = await makeMember(db, { name: 'Ximena' });
-    const bety = await makeMember(db, { name: 'Bety', role: null, permissions: ['clases.ver_todas'] });
-    expect(DALE_UN_PUESTO).toBe('Dale un puesto primero.');
-    await expect(setUserPermission(db, gerencia, bety.id, 'galeria.editar', true)).rejects.toThrow(DALE_UN_PUESTO);
-    await expect(setUserPermission(db, gerencia, bety.id, 'clases.ver_todas', false)).rejects.toThrow(DALE_UN_PUESTO);
-    expect(await lista(permisosGuardados(db, bety.id))).toEqual(['clases.ver_todas']);
-    expect(await db.select().from(auditLog)).toHaveLength(0);
-  });
-
-  it('Permisos la enseña sin permisos (listMembers y getMember)', async () => {
-    const bety = await makeMember(db, { name: 'Bety', role: null, permissions: ['clases.ver_todas'] });
-    expect((await listMembers(db)).find((m) => m.id === bety.id)).toMatchObject({ role: null, permissions: [] });
-    expect(await getMember(db, bety.id)).toMatchObject({ role: null, permissions: [] });
-  });
 });
 
 describe('Soporte y el alta leen el puesto de la tabla', () => {
   it('volverSoporte le pone el puesto de Gerencia, también si no tenía: Soporte nunca queda sin puesto', async () => {
-    const sin = await makeMember(db, { name: 'Dev', role: null, permissions: [] });
+    const sin = await makeMember(db, { name: 'Dev', role: null, support: true, permissions: [] });
     const coach = await makeMember(db, { name: 'Dev Dos', role: 'coach', permissions: [] });
     await volverSoporte(db, sin.id);
     await volverSoporte(db, coach.id);

@@ -131,7 +131,7 @@ test.describe('La cuenta de una persona', () => {
     await expect(enLista().getByText('Invitación enviada')).toBeVisible();
   });
 
-  test('invitada, desactivadas y sin puesto: lo que ofrece cada una', async ({ page, isMobile }) => {
+  test('invitada y desactivadas: lo que ofrece cada una', async ({ page, isMobile }) => {
     let zona = await abrir(page, 'ross', isMobile);
     // En celular, sin la guía bajo la acción (bloque 10): cuándo se mandó solo lo dice la página de computadora.
     if (isMobile) await expect(zona.getByText(/Se mandó /)).toBeHidden();
@@ -155,26 +155,6 @@ test.describe('La cuenta de una persona', () => {
     zona = await abrir(page, 'bere', isMobile);
     await expect(zona.getByRole('button', { name: /Volver a invitarla/ })).toBeVisible();
     for (const no of [/Volver a activar su cuenta/, /Su nombre y su correo/, /Su puesto/]) await expect(zona.getByRole('button', { name: no })).toHaveCount(0);
-    // Desactivada y sin puesto: como las demás desactivadas (el usuario, 2026-12-11).
-    zona = await abrir(page, 'nadia', isMobile);
-    await expect(zona.getByText(/^Cuenta desactivada(?: · )?\S/)).toBeVisible();
-    await expect(zona.getByRole('button', { name: /Volver a activar su cuenta/ })).toBeVisible();
-    for (const no of [/Su nombre y su correo/, /Su puesto/]) await expect(zona.getByRole('button', { name: no })).toHaveCount(0);
-    await expect(zona.getByText('Nadia no tiene puesto')).toHaveCount(0);
-    await aPermisos(zona, isMobile);
-    await expect(zona.getByText('No puede entrar. Sus permisos se quedan guardados por si vuelve.')).toBeVisible();
-    await expect(zona.getByText(/^Empezó con lo de /)).toHaveCount(0);
-    zona = await abrir(page, 'paola', isMobile);
-    // En la hoja, el aviso de un renglón (el nombre en negritas) bajo la pista; en computadora, la tarjeta con su título.
-    await expect(isMobile ? zona.getByText('Paola no tiene puesto.', { exact: true }) : zona.getByRole('heading', { name: 'Paola no tiene puesto' })).toBeVisible();
-    await expect(zona.getByText('No puede hacer nada en el panel hasta que le des uno.')).toBeVisible();
-    await expect(zona.getByRole('button', { name: 'Su puesto' })).toBeVisible();
-    await expect(zona.getByRole('switch')).toHaveCount(0);
-    if (isMobile) {
-      // «Permisos · 0»: sus permisos apagados, solo para leer.
-      await aPermisos(zona, isMobile);
-      await expect(zona.getByRole('switch', { checked: true })).toHaveCount(0);
-    }
     await revisarAccesibilidad(page);
   });
 

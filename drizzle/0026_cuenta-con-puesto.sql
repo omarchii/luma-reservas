@@ -1,0 +1,1 @@
+ALTER TABLE "user" ADD CONSTRAINT "user_con_puesto" CHECK ("user"."support" or "user"."role" is not null);

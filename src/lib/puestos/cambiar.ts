@@ -23,7 +23,7 @@ import { NOMBRES_RESERVADOS, NOMBRE_MAX, limpiarNombre, normalizarNombre } from 
  * es server-only y el alta corre también en los scripts.
  */
 
-/** En el campo del nombre. También para «Soporte», «Sin puesto», «Todas» y «Coaches», que son opciones del filtro (duda 1). */
+/** En el campo del nombre. También para «Soporte», «Todas» y «Coaches», que son opciones del filtro, y «Sin puesto» (duda 1; `NOMBRES_RESERVADOS`). */
 export const PUESTO_REPETIDO = 'Ya hay un puesto que se llama así. Ponle otro nombre.';
 /** Guardar o quitar la página de un puesto que otra persona quitó. */
 export const PUESTO_YA_NO_EXISTE = 'Ese puesto ya no existe.';

@@ -1851,6 +1851,10 @@ async function main() {
         await grantPackage(db, sistema, { studentId: a.id, typeKey: 'promo-enero' }, ahora);
       }
     }
+
+    // El Inicio de un puesto sin clases ni alumnas (plan de Ajustes, E1): Sofi, de «Redes». Ver su archivo.
+    const inicioPuesto = await import('./e2e-inicio-puesto');
+    if (inicioPuesto.DATOS_INICIO_PUESTO) await inicioPuesto.sembrarInicioPuesto(db, hash);
   } finally {
     await closeDb();
   }

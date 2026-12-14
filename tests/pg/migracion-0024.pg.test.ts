@@ -5,8 +5,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { closeDb, createDb, type Db } from '@/db';
 import { puesto, roleTemplate, systemState, user, userPermission } from '@/db/schema';
 import { frenaElBorrado, isPgCode } from '@/lib/errors';
-import { SIN_PUESTO_KEY, avisarQuedaronSinPuesto, type QuedoSinPuesto } from '@/lib/puestos/sin-puesto';
-import { readState } from '@/lib/system-state';
 import { leerSinPuesto } from '../../scripts/diag-puestos-prod-sin-puesto';
 import { CARPETA_MIGRACIONES, carpetaAntesDe } from '../helpers/migraciones';
 import { startRealPostgres } from './helpers';
@@ -15,23 +13,36 @@ import { startRealPostgres } from './helpers';
  * El paso de datos de la migración de los puestos (plan de Ajustes, A2) con Postgres real. Antes de las llaves: crea los
  * tres, pone `duena` a Soporte, anota a toda cuenta que no es Soporte y queda sin puesto (con su puesto de antes), deja en
  * nulo las que tenían otro y borra las plantillas de puestos que no existen. Lo que anota es lo mismo que dice la lectura
- * de producción de A1. Después, las llaves frenan lo que deben y el nombre para comparar no se repite.
+ * de producción de A1. Después, las llaves frenan lo que deben y el nombre para comparar no se repite. Las cuentas que
+ * deja sin puesto no pasarían la 0026 (`user_con_puesto`, 2026-12-13): por eso esos casos migran solo hasta la 0025.
+ * El aviso del despliegue que leía esa fila ya no existe (2026-12-13, decisión del usuario): aquí solo se mira lo que la
+ * 0024 escribe, leyendo la fila directo.
  */
 
 let ctx: Awaited<ReturnType<typeof startRealPostgres>>;
 let dir: string;
+let hasta0025: string;
 const abiertas: Db[] = [];
 const choca = (codigo: string) => (err: unknown) => isPgCode(err, codigo);
+type QuedoSinPuesto = { id: string; nombre: string; puestoAntes: string | null; activa: boolean };
 type Estado = { cuentas: QuedoSinPuesto[]; avisadas?: number; avisadoAt: string | null };
+/** La fila que deja la 0024 en system_state (ya no es una clave de `StateKey`: nadie la lee). */
+const CLAVE_0024 = 'puestos.quedaron_sin_puesto';
+async function filaDe0024(db: Db): Promise<Estado | null> {
+  const [fila] = await db.select({ value: systemState.value }).from(systemState).where(eq(systemState.key, CLAVE_0024));
+  return fila ? (fila.value as Estado) : null;
+}
 
 beforeAll(async () => {
   ctx = await startRealPostgres();
   dir = carpetaAntesDe('puestos-datos');
+  hasta0025 = carpetaAntesDe('cuenta-con-puesto');
 });
 afterAll(async () => {
   await Promise.allSettled(abiertas.map((d) => closeDb(d)));
   await ctx?.stop();
   rmSync(dir, { recursive: true, force: true });
+  rmSync(hasta0025, { recursive: true, force: true });
 });
 
 /** Una base nueva en el mismo servidor, con las migraciones de antes de la de los puestos. */
@@ -88,7 +99,7 @@ describe('la migración de los puestos con Postgres real', () => {
     expect(lectura.soporte.map((s) => s.id)).toEqual(['s-apagada', 's-coach', 's-nula', 's-rara']);
     expect(lectura.plantillas).toEqual([{ puesto: 'Duena', permisos: 1 }, { puesto: 'instructora', permisos: 1 }]);
 
-    await migrate(db, { migrationsFolder: CARPETA_MIGRACIONES });
+    await migrate(db, { migrationsFolder: hasta0025 });
 
     expect(
       await db
@@ -129,7 +140,7 @@ describe('la migración de los puestos con Postgres real', () => {
       { userId: 'gaby', key: 'estudio.ver' },
     ]);
 
-    const estado = await readState<Estado>(db, SIN_PUESTO_KEY);
+    const estado = await filaDe0024(db);
     expect(estado).toEqual({
       cuentas: [
         { id: 'ana', nombre: 'Ana', puestoAntes: 'instructora', activa: true },
@@ -149,36 +160,26 @@ describe('la migración de los puestos con Postgres real', () => {
       { role: 'duena', key: 'estudio.ver' },
     ]);
 
-    // El despliegue escribe sus nombres una sola vez.
-    expect(await avisarQuedaronSinPuesto(db)).toEqual([
-      'Ana (su puesto era «instructora»; activa)',
-      'Carla (su puesto era «»; activa)',
-      'Dora (su puesto era « duena»; activa)',
-      'Eva (su puesto era «DUENA»; activa)',
-      'Zoe (ya estaba sin puesto; activa)',
-      'Bea (su puesto era «Duena»; desactivada)',
-    ]);
-    expect(await readState<Estado>(db, SIN_PUESTO_KEY)).toMatchObject({ cuentas: [], avisadas: 6, avisadoAt: expect.any(String) });
-    expect(await avisarQuedaronSinPuesto(db)).toEqual([]);
+    // Con ellas sin puesto, la 0026 no entra (ver migracion-0026.pg.test.ts).
+    await expect(migrate(db, { migrationsFolder: CARPETA_MIGRACIONES })).rejects.toSatisfy(choca('23514'));
   });
 
   it('sobre una base vacía crea los tres y anota que nadie quedó sin puesto', async () => {
     const db = await baseDeAntes('antes_vacia');
     await migrate(db, { migrationsFolder: CARPETA_MIGRACIONES });
     expect((await db.select({ clave: puesto.clave }).from(puesto).orderBy(asc(puesto.orden))).map((p) => p.clave)).toEqual(['coach', 'recepcion', 'duena']);
-    expect(await readState(db, SIN_PUESTO_KEY)).toEqual({ cuentas: [], avisadoAt: null });
+    expect(await filaDe0024(db)).toEqual({ cuentas: [], avisadoAt: null });
   });
 
-  it('si ya había una fila con esa clave, la pisa: los nombres no se pierden y el despliegue los avisa', async () => {
+  it('si ya había una fila con esa clave, la pisa: los nombres no se pierden', async () => {
     const db = await baseDeAntes('antes_con_fila');
     await cuenta(db, { id: 'ana', nombre: 'Ana', role: 'instructora' });
     const deAntes = JSON.stringify({ cuentas: [], avisadas: 0, avisadoAt: '2026-01-01T00:00:00.000Z' });
-    await db.execute(sql`insert into system_state (key, value, updated_at) values (${SIN_PUESTO_KEY}, ${deAntes}::jsonb, '2026-01-01')`);
-    await migrate(db, { migrationsFolder: CARPETA_MIGRACIONES });
-    expect(await readState(db, SIN_PUESTO_KEY)).toEqual({ cuentas: [{ id: 'ana', nombre: 'Ana', puestoAntes: 'instructora', activa: true }], avisadoAt: null });
-    const [fila] = await db.select({ updatedAt: systemState.updatedAt }).from(systemState).where(eq(systemState.key, SIN_PUESTO_KEY));
+    await db.execute(sql`insert into system_state (key, value, updated_at) values (${CLAVE_0024}, ${deAntes}::jsonb, '2026-01-01')`);
+    await migrate(db, { migrationsFolder: hasta0025 });
+    expect(await filaDe0024(db)).toEqual({ cuentas: [{ id: 'ana', nombre: 'Ana', puestoAntes: 'instructora', activa: true }], avisadoAt: null });
+    const [fila] = await db.select({ updatedAt: systemState.updatedAt }).from(systemState).where(eq(systemState.key, CLAVE_0024));
     expect(fila.updatedAt.getTime()).toBeGreaterThan(Date.parse('2026-01-02'));
-    expect(await avisarQuedaronSinPuesto(db)).toEqual(['Ana (su puesto era «instructora»; activa)']);
   });
 
   it('las llaves frenan: un puesto que no existe y un puesto con gente; sin gente se borra con su plantilla; el nombre no se repite', async () => {
@@ -198,7 +199,7 @@ describe('la migración de los puestos con Postgres real', () => {
     await expect(db.delete(puesto).where(eq(puesto.clave, 'duena'))).rejects.toSatisfy(frenaElBorrado);
     expect(await db.select().from(roleTemplate).where(eq(roleTemplate.role, 'p_redes00001'))).toHaveLength(2);
 
-    await db.update(user).set({ role: null }).where(eq(user.id, 'v1'));
+    await db.update(user).set({ role: 'duena' }).where(eq(user.id, 'v1'));
     await db.delete(puesto).where(eq(puesto.clave, 'p_redes00001'));
     expect(await db.select().from(roleTemplate).where(eq(roleTemplate.role, 'p_redes00001'))).toEqual([]);
 

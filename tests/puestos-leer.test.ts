@@ -79,7 +79,6 @@ describe('genteDePuestos', () => {
     await db.update(user).set({ emailVerified: false }).where(eq(user.id, invitada.id));
     await makeMember(db, { name: 'Zoe', role: 'coach', permissions: [], active: false });
     await makeMember(db, { name: 'Dev', role: 'duena', support: true, permissions: [] });
-    await makeMember(db, { name: 'Sin', role: null, permissions: [] });
     const ximena = await makeMember(db, { name: 'Ximena', role: 'duena', permissions: [] });
     const gente = await genteDePuestos(db);
     expect(gente.get('coach')?.total).toBe(6);

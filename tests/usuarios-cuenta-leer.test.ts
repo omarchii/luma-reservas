@@ -47,14 +47,6 @@ describe('leerCuentaPersona', () => {
     expect(r?.cuenta.nuncaEntro).toBe(true);
   });
 
-  it('sin puesto: sin plantilla y sin permisos', async () => {
-    const paola = await makeMember(db, { name: 'Paola', role: 'coach' });
-    await db.update(user).set({ role: null }).where(eq(user.id, paola.id));
-    const r = await leerCuentaPersona(db, duena, paola.id, AHORA);
-    expect(r?.cuenta.puesto).toBeNull();
-    expect(r?.cuenta.permisos).toEqual([]);
-  });
-
   it('Soporte se ve a sí misma (duda 2), pero no ve a otra de Soporte ni otra persona la ve', async () => {
     const soporte = await makeMember(db, { name: 'Soporte', support: true });
     const otra = await makeMember(db, { name: 'Otra', support: true });

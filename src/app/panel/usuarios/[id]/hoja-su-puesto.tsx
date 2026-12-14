@@ -17,8 +17,8 @@ import { BloqueApoyo } from './piezas';
 
 export type PasoSuPuestoProps = {
   persona: string;
-  /** La clave del puesto de hoy; null si no tiene. */
-  puestoDeHoy: string | null;
+  /** La clave del puesto de hoy: toda cuenta lleva uno (2026-12-13, decisión del usuario). */
+  puestoDeHoy: string;
   puestos: OpcionPuesto[];
   pc: boolean;
   alCerrar: () => void;
@@ -48,10 +48,10 @@ export function claseDeVentanaSuPuesto(cuantos: number): string | undefined {
   return cuantos > 4 ? 'ventana:w-[min(35rem,calc(100vw-2.5rem))]' : undefined;
 }
 
-export function textoDelBoton({ nuevo, tienePuesto, guardando }: { nuevo: string | null; tienePuesto: boolean; guardando: boolean }): string {
+export function textoDelBoton({ nuevo, guardando }: { nuevo: string | null; guardando: boolean }): string {
   if (guardando) return 'Guardando…';
   if (nuevo) return `Pasarla a ${nuevo}`;
-  return tienePuesto ? 'Elige otro puesto' : 'Elige un puesto';
+  return 'Elige otro puesto';
 }
 
 /**
@@ -178,26 +178,24 @@ export function PasoSuPuesto({ persona, puestoDeHoy, puestos, pc, alCerrar, alGu
             })}
           </div>
         ),
-        apoyo: !puestoDeHoy
-          ? []
-          : largo
-            ? [
-                <BloqueApoyo key="permisos">
-                  <Pie icono={<RefreshCw />}>Sus permisos pasan a ser los de ese puesto. Los que le habías cambiado a mano se pierden.</Pie>
-                </BloqueApoyo>,
-              ]
-            : [
-                <Pie key="permisos" icono={<RefreshCw />}>
-                  Lo que le cambiaste a mano se pierde.
-                </Pie>,
-              ],
+        apoyo: largo
+          ? [
+              <BloqueApoyo key="permisos">
+                <Pie icono={<RefreshCw />}>Sus permisos pasan a ser los de ese puesto. Los que le habías cambiado a mano se pierden.</Pie>
+              </BloqueApoyo>,
+            ]
+          : [
+              <Pie key="permisos" icono={<RefreshCw />}>
+                Lo que le cambiaste a mano se pierde.
+              </Pie>,
+            ],
         error: fallo?.mensaje,
         botones: (
           <BotonesHoja
             principal={
               // Enfocable aunque se apague: si el puesto elegido ya no existe, el foco no se pierde.
               <Button onClick={() => void pasar()} loading={guardando} disabled={!nuevo} focusableWhenDisabled>
-                {textoDelBoton({ nuevo: nuevo?.nombre ?? null, tienePuesto: puestoDeHoy !== null, guardando })}
+                {textoDelBoton({ nuevo: nuevo?.nombre ?? null, guardando })}
               </Button>
             }
             secundario={

@@ -19,7 +19,7 @@ export const NO_TE_LO_QUITAS_A_TI = 'No te lo puedes quitar a ti';
  * Lo de arriba de los permisos: de qué puesto vienen y cuántos cambios (con «Regresar a lo de su puesto»), y si está
  * desactivada, que no entra. Con error, el error en su lugar (D-54). En computadora va con su título en `SusPermisos`; en la
  * hoja de celular y tableta la pone `CuentaPersona` junto a la pista, fija arriba mientras rueda la lista (`b3-pe2`, p5-v2.js:246).
- * null si no hay nada que decir (Soporte mirándose, sin puesto).
+ * null si no hay nada que decir (Soporte mirándose).
  */
 export function CabezaPermisos({ cuenta, permisos, titulo }: { cuenta: CuentaVista; permisos: Permisos; titulo?: ReactNode }) {
   const { distintos, regresando, error, regresar } = permisos;
@@ -72,7 +72,7 @@ export function CabezaPermisos({ cuenta, permisos, titulo }: { cuenta: CuentaVis
  * p5-v2.css:318-319: tres, o dos a 1024 con el menú abierto), con `CabezaPermisos` arriba; en la hoja de celular y tableta, en
  * desplegables, uno abierto a la vez (`S.ui.gp`, p5-v2.js:234), y `CabezaPermisos` la pone quien la usa. En celular (hasta
  * 599), cada permiso solo con su nombre: sin la frase de debajo (ELECCIONES-P10; `.b3-r-t em`, def\permisos.cjs:131); en
- * tableta, con ella. Desactivada, Soporte mirándose o sin puesto: solo se leen.
+ * tableta, con ella. Desactivada o Soporte mirándose: solo se leen.
  */
 export function SusPermisos({ cuenta, esTuya, como, permisos }: { cuenta: CuentaVista; esTuya: boolean; como: 'tarjeta' | 'desplegable'; permisos: Permisos }) {
   const { prendidos, distintos, ocupados, alMostrarse, alCambiar } = permisos;
