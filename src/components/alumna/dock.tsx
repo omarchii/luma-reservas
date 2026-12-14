@@ -36,8 +36,9 @@ export function Dock() {
         escondida && 'max-[600px]:translate-y-[calc(100%+1.75rem)]',
       )}
     >
-      {/* Tableta: la línea y el fondo de orilla a orilla; los botones en 544 al centro (D-58: 560 de la columna menos los 8 por lado). */}
-      <div className="mx-auto grid max-w-[544px] grid-cols-4 max-[600px]:h-full max-[600px]:max-w-none">
+      {/* Tableta: la línea y el fondo de orilla a orilla; los botones en 544 al centro (D-58: 560 de la columna menos los 8 por
+          lado), de 133 cada uno con 4 entre ellos, juntos al centro (bloque 14, B1: `.a6-dock a{flex:0 1 133px}`). */}
+      <div className="mx-auto grid max-w-[544px] grid-cols-[repeat(4,minmax(0,133px))] justify-center gap-1 max-[600px]:h-full max-[600px]:max-w-none max-[600px]:grid-cols-4 max-[600px]:gap-0">
         {MAIN_NAV.map(({ href, label, icon: Icon, also }) => {
           const on = isCurrent(pathname, { href, also });
           return (
