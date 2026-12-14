@@ -203,6 +203,16 @@ describe('«Deshacer» de un paquete', () => {
     vender: (d) => comoAccion(() => ponerALaVenta(ctx.db, gerencia, d, NOW)),
   };
   const recomendado = async () => (await leerPaquetes(ctx.db, gerencia, NOW)).paquetes.find((p) => p.recomendado)?.id ?? null;
+  // La base es una para todo el archivo: cada caso deja los paquetes como los encontró (precio, vigencia, recomendado…).
+  let comoEstaban: (typeof packageType.$inferSelect)[] = [];
+  beforeEach(async () => {
+    comoEstaban = await ctx.db.select().from(packageType);
+  });
+  afterEach(async () => {
+    await ctx.db.transaction(async (tx) => {
+      for (const { id, ...fila } of comoEstaban) await tx.update(packageType).set(fila).where(eq(packageType.id, id));
+    });
+  });
   const delGuardado = (l: { paquetes: PaqueteAjuste[] }, id: string) => l.paquetes.find((p) => p.id === id)!;
 
   it('si otra persona cambió la vigencia entre el guardado y «Deshacer», no se pisa: choca con lo de ahora', async () => {

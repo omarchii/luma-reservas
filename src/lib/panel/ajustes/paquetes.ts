@@ -70,8 +70,9 @@ export function datosDe(f: FormaPaquete, p: PaqueteAjuste | null): DatosPaquete 
   };
 }
 /**
- * Lo que tenía antes de guardarse, para «Deshacer» (`cambiarPaqueteAction` con la marca nueva; decisión del usuario,
- * 2026-12-13). Solo regresa este paquete: si al guardarlo pasó a ser el recomendado, el que lo era antes no lo vuelve a ser.
+ * Lo de la hoja de un paquete tal como está en `p`, para mandarlo otra vez con `cambiarPaqueteAction` desde «Deshacer»
+ * (`deshacerPaquete`): lo de antes de este paquete (paso 3) y el que era el recomendado, que vuelve a serlo (paso 1). Sin
+ * la marca: la pone quien lo manda, la de su propio guardado (decisiones del usuario, 2026-12-13).
  */
 export const datosDeAntes = (p: PaqueteAjuste): DatosPaquete & { id: string } => ({
   id: p.id,
