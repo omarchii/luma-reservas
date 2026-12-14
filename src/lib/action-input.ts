@@ -3,8 +3,9 @@ import { UserFacingError } from '@/lib/errors';
 const BAD_DATA = 'Revisa los datos.';
 
 // Las server actions reciben datos que no son de fiar: se revisa el tipo antes de usarlos.
+/** Texto no vacío y sin el carácter nulo: Postgres no lo guarda (22021) y saldría «Algo salió mal» (como `texto`, equipo/sesion.ts). */
 export function str(v: unknown): string {
-  if (typeof v !== 'string' || !v) throw new UserFacingError(BAD_DATA);
+  if (typeof v !== 'string' || !v || v.includes('\u0000')) throw new UserFacingError(BAD_DATA);
   return v;
 }
 export function bool(v: unknown): boolean {

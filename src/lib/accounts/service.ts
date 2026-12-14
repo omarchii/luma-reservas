@@ -42,9 +42,11 @@ export const INVITACION_NO_SALIO = 'La volvimos a activar, pero la invitación n
 // Cualquier uuid que Postgres acepte (isUuid); un id raro nunca llega a la base.
 const teamMemberIdSchema = z.string({ error: 'Elige su ficha de la lista.' }).refine(isUuid, 'Elige su ficha de la lista.').nullable();
 
-const nameSchema = z.string({ error: 'Revisa los datos.' }).trim().min(1, 'Escribe su nombre.').max(60, 'El nombre puede tener hasta 60 letras.');
+/** Sin el carácter nulo (casos de Fable del lote 6): Postgres no lo guarda y saldría «Algo salió mal», no «Revisa los datos.». */
+const sinNulo = (v: string) => !v.includes('\u0000');
+const nameSchema = z.string({ error: 'Revisa los datos.' }).refine(sinNulo, 'Revisa los datos.').trim().min(1, 'Escribe su nombre.').max(60, 'El nombre puede tener hasta 60 letras.');
 /** La clave del puesto: se revisa contra la tabla al crear (`puestoParaDar`), no contra una lista fija. */
-const roleSchema = z.string({ error: 'Elige su puesto.' }).trim().min(1, 'Elige su puesto.').max(40, 'Elige su puesto.');
+const roleSchema = z.string({ error: 'Elige su puesto.' }).refine(sinNulo, 'Revisa los datos.').trim().min(1, 'Elige su puesto.').max(40, 'Elige su puesto.');
 
 const memberInput = z.object({
   name: nameSchema,
