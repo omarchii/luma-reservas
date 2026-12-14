@@ -8,6 +8,7 @@ import { campoDelError as campoDeLosDatos, type DatosACorregir } from '@/lib/pan
 import { armarPaquete, esVentaRepetida, ventaParaMandar } from '@/lib/panel/alumnas/venta';
 import { GENERIC_ERROR } from '@/lib/messages';
 import { digitsOf, normalizePhone, splitPhone } from '@/lib/phone';
+import { siRedirige } from '@/lib/panel/sin-sesion';
 
 /*
  * Alumna nueva y recibir a una alumna (spec 7 y 8; bloque 2, `nuevaP` y `llegoP`; bloque 6, `vender6`). Puro: lo usan
@@ -253,7 +254,8 @@ export async function guardarLlegada<T>(
   let r: RespuestaConCampo<T>;
   try {
     r = await enviar();
-  } catch {
+  } catch (e) {
+    await siRedirige(e); // la sesión vencida no es falta de red (bloque 12)
     return { vuelta: { tipo: 'sin-respuesta' }, campo: null };
   }
   if (r.ok) return { vuelta: { tipo: 'bien', data: r.data }, campo: null };

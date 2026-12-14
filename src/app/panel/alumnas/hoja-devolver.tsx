@@ -33,6 +33,7 @@ import {
 } from '@/lib/panel/alumnas/devolver';
 import { deshacerCambioAction, devolverClaseAction } from './actions';
 import { useContextoDeAlumnas, type PropsDeHoja } from './contexto';
+import { salvoRedireccion } from '@/lib/panel/sin-sesion';
 
 /** «¿Por qué?» (`d-et b1-c`, libre-d.css:4 y p1-linea.css:11): al centro y 8 más cerca de su pista (p1-linea.css:18). */
 const ETIQUETA = `${EYEBROW_CLASS} -mb-2 text-center`;
@@ -106,7 +107,7 @@ export function HojaDevolver({ hoja, open, onOpenChange }: PropsDeHoja<'devolver
     if (!input || guardando) return;
     setError(null);
     empezar(async () => {
-      const r = await devolverClaseAction(input).catch(() => null);
+      const r = await devolverClaseAction(input).catch(salvoRedireccion(() => null));
       if (!r) {
         redCaida.current = true;
         setError({ texto: NO_SE_PUDO_DEVOLVER, enDias: false });

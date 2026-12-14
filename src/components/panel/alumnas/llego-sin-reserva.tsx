@@ -38,6 +38,7 @@ import { diaDeLaClase, queDijo, textoDelBoton, textoGanado, textoLugares } from 
 import type { AlumnaElegida } from '@/lib/panel/ultimas-alumnas';
 import { useVentana } from '@/lib/use-ventana';
 import { cn } from '@/lib/utils';
+import { salvoRedireccion } from '@/lib/panel/sin-sesion';
 
 /*
  * «Llegó sin reserva» (spec 7 y 8; bloque 2, `llegoP`, p2-linea.js:317-331; el pago, `pago6` del bloque 6). Una hoja propia
@@ -170,14 +171,14 @@ export function PasosLlegada({ clase: inicial, cerrar, alTerminar, paraVender }:
 
   /** Lo que le queda para la clase (`quedanAction`): si la venta no le serviría, con su motivo; si no, o sin red, null. */
   const queNoSirve = async (id: string): Promise<NoSirve | null> => {
-    const r = await quedanAction({ ids: [id], fecha: clase.localDate }).catch(() => null);
+    const r = await quedanAction({ ids: [id], fecha: clase.localDate }).catch(salvoRedireccion(() => null));
     const q = r?.ok ? r.data[id] : undefined;
     return q?.tipo === 'sin-clases' && q.ventaNoSirve ? q : null;
   };
   const elegir = (a: AlumnaElegida) => {
     if (ocupada) return; // una lectura a la vez: si se toca otra, no gana la que termine al último (M2)
     empezar(async () => {
-      const f = await fichaAlumnaAction(a.id).catch(() => null);
+      const f = await fichaAlumnaAction(a.id).catch(salvoRedireccion(() => null));
       // Si hoy no le sirve su paquete y una venta tampoco (caso 11 del dinero), no entra: ni el paquete ni el lugar. Si esta
       // lectura falla, se sigue como antes: el servidor no vende si no le sirve (`recibirAlumna`) y lo dice al guardar.
       const noSirve = await queNoSirve(a.id);
@@ -205,7 +206,7 @@ export function PasosLlegada({ clase: inicial, cerrar, alTerminar, paraVender }:
     setError(null);
     empezar(async () => {
       // Si esta lectura falla, se deja seguir: el servidor lo vuelve a revisar al guardar (campo `email`).
-      const r = await alumnaPorCorreoAction(datos.email.trim()).catch(() => null);
+      const r = await alumnaPorCorreoAction(datos.email.trim()).catch(salvoRedireccion(() => null));
       if (r?.ok && r.data) {
         setYaEs(r.data);
         setErrores({ email: '' });
@@ -273,7 +274,7 @@ export function PasosLlegada({ clase: inicial, cerrar, alTerminar, paraVender }:
         const q = queDijo(v.mensaje);
         if (q === 'ganado' || q === 'llena') {
           // Si la red se cae aquí, se queda la clase de antes: un rechazo dentro de la transición tiraría la hoja (M1).
-          const nuevaClase = await claseAction(clase.id).catch(() => null);
+          const nuevaClase = await claseAction(clase.id).catch(salvoRedireccion(() => null));
           if (nuevaClase?.ok) setClase(nuevaClase.data);
           setLugar(null);
           setPaso('lugar');

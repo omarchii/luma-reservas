@@ -35,6 +35,7 @@ import { AvisoVentaGuardada } from '@/components/panel/alumnas/como-paga';
 import type { AlumnaElegida } from '@/lib/panel/ultimas-alumnas';
 import { useVentana } from '@/lib/use-ventana';
 import { cn } from '@/lib/utils';
+import { salvoRedireccion } from '@/lib/panel/sin-sesion';
 
 /*
  * «Alumna nueva» (spec 7 y 8; bloque 2, `nuevaP`, p2-linea.js:297-307; el pago, `pago6` del bloque 6). Tres pasos en la
@@ -302,7 +303,7 @@ export function PasosAlta({ alCrear, volver, cerrar, conReservar = false, alAbri
     empezar(async () => {
       try {
         // Si esta lectura falla, se deja seguir: el servidor lo vuelve a revisar al guardar (`correo_existe`, campo `email`).
-        const r = await alumnaPorCorreoAction(datos.email.trim()).catch(() => null);
+        const r = await alumnaPorCorreoAction(datos.email.trim()).catch(salvoRedireccion(() => null));
         if (r?.ok && r.data) {
           setYaEs(r.data);
           setErrores({ email: '' });

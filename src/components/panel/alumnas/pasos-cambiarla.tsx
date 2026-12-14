@@ -13,6 +13,7 @@ import type { CambiarlaProps, EntradasDeAlumnas } from '@/lib/panel/entradas-alu
 import { YA_CANCELADA, queDijo, textoCambio } from '@/lib/panel/reservar';
 import type { AlumnaElegida } from '@/lib/panel/ultimas-alumnas';
 import type { PermissionKey } from '@/lib/permissions/catalog';
+import { siRedirige } from '@/lib/panel/sin-sesion';
 
 /*
  * «Cambiarla de clase» (spec parte 1, sección 7; D-37; dibujo `cambiarP`, p2-linea.js:334-352). Va sobre `PasosReservar`
@@ -74,7 +75,8 @@ async function suLugarEn(leer: typeof claseAction, classId: string, studentId: s
   try {
     const c = await leer(classId);
     return c.ok ? (c.data.lugares.find((l) => l.reserva?.alumna.id === studentId)?.reformer.number ?? null) : null;
-  } catch {
+  } catch (e) {
+    await siRedirige(e); // la sesión vencida no es falta de red (bloque 12)
     return null;
   }
 }

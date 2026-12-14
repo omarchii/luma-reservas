@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { CLASES_E2E, COACH_CLASES, DUENA, datosClases, enClases, visit } from './helpers';
+import { CLASES_E2E, COACH_CLASES, DUENA, datosAlumnas, datosClases, enAlumnas, enClases, visit } from './helpers';
 
 // La sesión que se venció con el panel abierto (falla que halló la tarea 15 del Inicio y bloque 12, ELECCIONES-P12). Sin la
 // cookie de sesión, la acción corre, no halla sesión y manda a Entrar con `volver` a la página donde estaba. Mientras tanto
@@ -67,6 +67,39 @@ test('una hoja: tocar el botón lleva a Entrar, sin error, y recuerda a dónde v
   // Con el día y la clase: al volver a entrar regresa a la misma hoja de Clases.
   await llegaAEntrar(page, aqui);
   expect(vistos, 'un error se asomó antes de Entrar').toEqual([]);
+});
+
+// Alumnas (5a, F3): sus hojas tomaban la redirección por falta de red y en las que venden quedaba el error de internet. Vender
+// es la de dinero: se queda en «Un momento…» hasta Entrar y la venta sigue pendiente con su id, así que al volver la hoja
+// manda la misma (el servidor nunca hace dos). La acción no corre sin sesión: la alumna no cambia.
+test('Alumnas · Vender: se queda guardando hasta Entrar, sin error, y la venta sigue pendiente con su id', async ({ page, context }) => {
+  const vistos = await vigilarErrores(page);
+  const a = datosAlumnas().vender.capturas;
+  await visit(page, enAlumnas({ alumna: a.id }));
+  await page.getByRole('button', { name: 'Vender paquete' }).click();
+  const hoja = page.getByRole('dialog');
+  await hoja.getByRole('radio', { name: /^12 clases/ }).click();
+  await hoja.getByRole('button', { name: 'Seguir: cómo paga' }).click();
+  await hoja.getByRole('group', { name: 'Cómo paga' }).getByRole('button', { name: /^Efectivo/ }).click();
+  const ventas: string[] = [];
+  page.on('request', (r) => {
+    const cuerpo = r.postData() ?? '';
+    if (r.method() === 'POST' && r.headers()['next-action'] && cuerpo.includes('"ventaId"')) ventas.push(/"ventaId":"([0-9a-f-]{36})"/.exec(cuerpo)?.[1] ?? '');
+  });
+  const url = new URL(page.url());
+  const aqui = url.pathname + url.search;
+
+  await quitarSesion(context);
+  await frenarAcciones(page);
+  await hoja.getByRole('button', { name: /^Ya pagó / }).click();
+  await expect(hoja.getByRole('button', { name: 'Un momento…' })).toBeVisible();
+
+  await llegaAEntrar(page, aqui);
+  expect(vistos, 'un error se asomó antes de Entrar').toEqual([]);
+  expect(ventas).toHaveLength(1);
+  // En la misma pestaña: al volver, «Vender paquete» abre con este mismo id.
+  const pendiente = await page.evaluate((id) => sessionStorage.getItem(`luma:venta-pendiente:vender:${id}`), a.id);
+  expect(JSON.parse(pendiente ?? '{}').ventaId).toBe(ventas[0]);
 });
 
 // La clase de la lista está en curso: solo su coach la marca (la dueña no ve ningún control de marca), así que esta prueba

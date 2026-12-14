@@ -13,6 +13,7 @@ import { cn } from '@/lib/utils';
 import { inicioSeccionAction } from './actions';
 import { Marco } from './marco';
 import { VISTAS, type PropsVista, type Seccion } from './vistas';
+import { siRedirige } from '@/lib/panel/sin-sesion';
 
 /** Lo que dijo la lectura no se enseña: una sección que no cargó siempre dice «Esta parte no cargó.», también al volver a fallar (dibujo del bloque 9; duda 4 de la lista de diferencias). */
 type Props = { seccion: Seccion; titulo: string; tituloCel?: string; quien: Quien; permisos: PermissionKey[] };
@@ -57,8 +58,10 @@ export function ErrorDeSeccion({ seccion, titulo, tituloCel, quien, permisos }: 
         const r = await inicioSeccionAction(seccion);
         if (r.ok) setLeido(r.data);
         else fallo();
-      } catch {
-        // La acción ya traduce sus errores: si rechaza, no hubo conexión (como `useLectura`). Dice lo mismo.
+      } catch (e) {
+        // La acción ya traduce sus errores: si rechaza, no hubo conexión (como `useLectura`), salvo la sesión vencida, que va
+        // a Entrar sin decir nada (bloque 12).
+        await siRedirige(e);
         fallo();
       }
     });

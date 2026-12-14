@@ -21,6 +21,7 @@ import {
   yaLoTenia,
 } from '@/lib/panel/alumnas/venta';
 import { useContextoDeAlumnas, type PropsDeHoja } from './contexto';
+import { salvoRedireccion } from '@/lib/panel/sin-sesion';
 
 /*
  * Vender un paquete desde la ficha (spec 8; bloque 2, `paqueteP`, p2-linea.js:274-283; bloque 6, `pago6`,
@@ -139,7 +140,7 @@ function PasosVender({ ficha, liga, sinRespuesta, cerrar }: { ficha: Ficha; liga
         }
         case 'releer': {
           // Si esta lectura no llega, se queda el error de la venta (que sí llegó).
-          const otra = await paquetesParaVenderAction(ficha.alumna.id).catch(() => null);
+          const otra = await paquetesParaVenderAction(ficha.alumna.id).catch(salvoRedireccion(() => null));
           if (otra?.ok) {
             setPaquetes(otra.data.paquetes);
             if (!paqueteElegido(otra.data.paquetes, p.key)) setPaso('paquete');

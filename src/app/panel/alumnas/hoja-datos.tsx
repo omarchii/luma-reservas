@@ -15,6 +15,7 @@ import { NETWORK_ERROR } from '@/lib/messages';
 import { cambiosDeDatos, campoDelError, datosDeLaFicha, type DatosACorregir } from '@/lib/panel/alumnas/secciones';
 import { corregirDatosAction } from './actions';
 import { useContextoDeAlumnas, type PropsDeHoja } from './contexto';
+import { siRedirige } from '@/lib/panel/sin-sesion';
 
 /*
  * «Corregir sus datos» (spec 7; la hoja de datos de `hojaFicha`, p2-linea.js:194-195): nombre y apellido en dos
@@ -58,7 +59,8 @@ export function HojaDatos({ open, onOpenChange }: PropsDeHoja<'datos'>) {
       let r: Awaited<ReturnType<typeof corregirDatosAction>>;
       try {
         r = await corregirDatosAction({ studentId, ...cambios });
-      } catch {
+      } catch (e) {
+        await siRedirige(e); // la sesión vencida no es falta de red (bloque 12)
         setError(NETWORK_ERROR);
         return;
       }

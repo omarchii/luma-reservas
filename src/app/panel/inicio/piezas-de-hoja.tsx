@@ -1,7 +1,6 @@
 'use client';
 
 import { CircleAlert } from 'lucide-react';
-import { isRedirectError } from 'next/dist/client/components/redirect-error';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { BotonesHoja, useHojaAbierta } from '@/components/panel/hoja-d33';
 import { useLectura } from '@/components/panel/use-lectura';
@@ -9,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import type { ActionResult } from '@/lib/action-result';
 import { NETWORK_ERROR } from '@/lib/messages';
 import { vigilarHoja } from '@/lib/panel/botones-fijos';
+import { siRedirige } from '@/lib/panel/sin-sesion';
 
 /* Lo común de las hojas que se abren desde «Te esperan»: contestar una pausa y «no se ha enterado». */
 
@@ -41,14 +41,15 @@ export function useALaVista() {
 
 /**
  * Espera lo que contesta el servidor: null si no hubo respuesta (sin internet). Con la sesión vencida la acción también
- * rechaza, pero Next ya va solo a Entrar: no contesta nunca, para no decir que falló el internet ni dejar un aviso con el
- * nombre de la alumna sobre esa pantalla.
+ * rechaza: va a Entrar (`siRedirige`, bloque 12) y no contesta nunca, para no decir que falló el internet ni dejar un aviso
+ * con el nombre de la alumna sobre esa pantalla.
  */
 export async function esperar<T>(respuesta: Promise<T>): Promise<T | null> {
   try {
     return await respuesta;
   } catch (err) {
-    return isRedirectError(err) ? new Promise<never>(() => {}) : null;
+    await siRedirige(err);
+    return null;
   }
 }
 

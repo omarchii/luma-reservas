@@ -13,6 +13,7 @@ import { contadorDeNota, notaCambio } from '@/lib/panel/alumnas/secciones';
 import { cn } from '@/lib/utils';
 import { guardarNotaAlumnaAction } from './actions';
 import { useContextoDeAlumnas, type PropsDeHoja } from './contexto';
+import { siRedirige } from '@/lib/panel/sin-sesion';
 
 /*
  * «Nota de Sofía» (spec 7; la hoja `nota` de `hojaFicha`, p2-linea.js:191-193). Hasta 280 letras contadas como el
@@ -41,7 +42,8 @@ export function HojaNota({ open, onOpenChange }: PropsDeHoja<'nota'>) {
       let r: Awaited<ReturnType<typeof guardarNotaAlumnaAction>>;
       try {
         r = await guardarNotaAlumnaAction({ studentId, text: texto });
-      } catch {
+      } catch (e) {
+        await siRedirige(e); // la sesión vencida no es falta de red (bloque 12)
         setError(NETWORK_ERROR);
         return;
       }

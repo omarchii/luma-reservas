@@ -2,6 +2,7 @@ import { GENERIC_ERROR } from '@/lib/messages';
 import { empiezaIntento, pendienteDe, respondioIntento, type Pendiente } from '@/lib/panel/alumnas/pendientes';
 import type { VentaGuardada } from '@/lib/equipo/ventas';
 import { esDeLaMuestra, esVentaGuardada, esVentaRepetida, nuevoVentaId, pideReleer } from '@/lib/panel/alumnas/venta';
+import { siRedirige } from '@/lib/panel/sin-sesion';
 
 /*
  * Las reglas del dinero de una hoja que vende, sin pantalla (plan de Alumnas, tarea 4, «Las reglas del dinero en esta hoja»,
@@ -68,7 +69,10 @@ export async function guardarVenta<T>(
   let r: Respuesta<T>;
   try {
     r = await mandar();
-  } catch {
+  } catch (e) {
+    // Con la sesión vencida, la acción manda a Entrar antes de hacer nada (bloque 12): la hoja se queda guardando hasta que
+    // aparece Entrar. La venta sigue pendiente con su id: al volver, la misma (el servidor nunca hace dos).
+    await siRedirige(e);
     return { tipo: 'sin-respuesta' };
   }
   // `GENERIC_ERROR` (action-result.ts): algo tronó en el servidor sin decir qué (la base se cayó al guardar y la segunda

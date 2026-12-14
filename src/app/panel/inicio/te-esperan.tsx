@@ -21,6 +21,7 @@ import { Marco } from './marco';
 import { seConfunde } from './nombres';
 import { claveDe, deLaPublicacion, errorDeTarjeta, textoDeTarjeta, type FalloDeTarjeta } from './te-esperan-textos';
 import type { PropsVista } from './vistas';
+import { siRedirige } from '@/lib/panel/sin-sesion';
 
 const ICONO: Record<Tarjeta['tipo'], LucideIcon> = { pausa: Copo, perfil: Pencil, publicar: Globe, no_se_entero: Phone, pasa_lista: Check, su_clase: Clock };
 
@@ -253,8 +254,9 @@ function YaLoVi({ avisoIds, idError, alFallar, alQuitar, boton, nombre }: { avis
         if (!r.ok) return alFallar({ de: 'servidor', mensaje: r.message });
         if (r.data.hecho) avisarListo('Listo.');
         alQuitar();
-      } catch {
-        // La acción ya traduce sus errores: si rechaza, no hubo conexión.
+      } catch (e) {
+        // La acción ya traduce sus errores: si rechaza, no hubo conexión, salvo la sesión vencida (bloque 12).
+        await siRedirige(e);
         alFallar({ de: 'red' });
       }
     });

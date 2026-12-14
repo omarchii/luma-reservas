@@ -46,6 +46,7 @@ import {
 import { cn } from '@/lib/utils';
 import { ajustarPaqueteAction, deshacerCambioAction, fichaAlumnaAction } from './actions';
 import { useContextoDeAlumnas, type PropsDeHoja } from './contexto';
+import { salvoRedireccion } from '@/lib/panel/sin-sesion';
 
 /** «¿Por qué?» (`d-et b1-c`, libre-d.css:4 y p1-linea.css:11): al centro y 8 más cerca de su pista (p1-linea.css:18). */
 const ETIQUETA = `${EYEBROW_CLASS} -mb-2 text-center`;
@@ -182,7 +183,7 @@ export function HojaAjustar({ hoja, open, onOpenChange }: PropsDeHoja<'ajustar'>
     if (!input) return;
     setError(null);
     empezar(async () => {
-      const r = await ajustarPaqueteAction(input).catch(() => null);
+      const r = await ajustarPaqueteAction(input).catch(salvoRedireccion(() => null));
       if (!r) {
         redCaida.current = true;
         setError({ message: NO_SE_PUDO_GUARDAR, field: null });
@@ -200,7 +201,7 @@ export function HojaAjustar({ hoja, open, onOpenChange }: PropsDeHoja<'ajustar'>
         if (r.field === 'vio') {
           // Su paquete cambió mientras se ajustaba (caso 16, opción A): se vuelve a leer y la hoja se pone al día sola; lo movido
           // se borra y el motivo se queda. Si la lectura no llega, el error de la red (lo de la hoja ya no es lo de ahora).
-          const f = await fichaAlumnaAction(alumna.id).catch(() => null);
+          const f = await fichaAlumnaAction(alumna.id).catch(salvoRedireccion(() => null));
           if (!f?.ok) return setError({ message: NO_SE_PUDO_GUARDAR, field: null });
           const nuevo = paqueteParaAjustar(f.data, p.id);
           router.refresh(); // la ficha de atrás también cambió

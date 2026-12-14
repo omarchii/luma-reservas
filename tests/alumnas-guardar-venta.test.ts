@@ -214,7 +214,8 @@ describe('qué hace la hoja con cada respuesta (reglas 1, 3, 4 y 6)', () => {
   it('lo que llega al navegador: solo módulos puros, y nada a `console`', () => {
     const texto = readFileSync(new URL('../src/lib/panel/alumnas/guardar-venta.ts', import.meta.url), 'utf8');
     const valores = [...texto.matchAll(/^\s*(?:import|export)\s+(?!type\b)(?:[^'";]*?\sfrom\s+)?['"]([^'"]+)['"]/gm)].map((m) => m[1]);
-    expect(valores).toEqual(['@/lib/messages', '@/lib/panel/alumnas/pendientes', '@/lib/panel/alumnas/venta']);
+    // `sin-sesion` (5a, F3): la sesión vencida va a Entrar en lugar de contar como «sin respuesta»; también llega al navegador.
+    expect(valores).toEqual(['@/lib/messages', '@/lib/panel/alumnas/pendientes', '@/lib/panel/alumnas/venta', '@/lib/panel/sin-sesion']);
     expect(texto).not.toMatch(/console\./);
   });
 });

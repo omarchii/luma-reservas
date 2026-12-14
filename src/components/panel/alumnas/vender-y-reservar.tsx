@@ -28,6 +28,7 @@ import { abajoDeLaClase, nuevoVentaId, pagoAlEmpezar, paqueteElegido, titulosDeV
 import type { VenderYReservarProps } from '@/lib/panel/entradas-alumnas';
 import { lugaresDeClase } from '@/lib/panel/lugares';
 import { diaDeLaClase, textoLugares } from '@/lib/panel/reservar';
+import { salvoRedireccion } from '@/lib/panel/sin-sesion';
 
 /*
  * «Venderle un paquete» dentro de reservar (spec 6.2; bloque 6, `vender6`, p6-linea.js:286-305; el pago, `pago6h`). La pinta
@@ -163,7 +164,7 @@ export function VenderYReservar({ alumna, clase: inicial, reformerId, volver, ve
         return;
       case 'leer-la-clase': {
         // Si la red se cae aquí, se queda la clase de antes: un rechazo dentro de la transición tiraría la hoja (M1).
-        const nueva = await claseAction(clase.id).catch(() => null);
+        const nueva = await claseAction(clase.id).catch(salvoRedireccion(() => null));
         const t = trasLeerLaClase(h.q, nueva?.ok ? nueva.data : null, { clase, numero });
         setClase(t.clase);
         setLugar(null);
