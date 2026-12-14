@@ -846,6 +846,10 @@ Salió al hacer obligatoria la salud en Conócete (2026-12-11). Mientras no resp
 
 - **Aviso de privacidad y el permiso de salud:** sin la casilla del permiso no se termina la primera vez, así que el permiso de salud es necesario para tomar clases. Que su Aviso de privacidad lo diga (los textos legales se editan en Ajustes › Textos), y que cubra el contacto de emergencia, que es opcional. Mientras, el texto del permiso y el Aviso se quedan como están.
 
+Salió de la revisión final del 2 (5a, 2026-12-14). Mientras no respondan, el código hace lo que dice el punto:
+
+- **Entrar con contraseña:** hoy la alumna entra con un código por correo (o con Google) y la sesión dura 90 días y se renueva con el uso. ¿Quieren que también pueda entrar con contraseña? Para crearla y recuperarla también hace falta que llegue un correo. Mientras, sin contraseña. Entrar con Face ID o huella (passkeys) va como mejora después del primer despliegue.
+
 ## 12. Lecturas de esta spec
 
 Lo que no venía dicho en los acuerdos y se resolvió al escribir. Se cambia aquí si el usuario lo ve distinto.
