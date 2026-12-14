@@ -65,7 +65,7 @@ describe('«Escribir la nota en todas las clases»: syncCatalog y su reparto (se
   });
 
   it('release y seed la reparten después de syncCatalog y de los lotes', () => {
-    for (const f of ['release.ts', 'seed.ts']) {
+    for (const f of ['release-pasos.ts', 'seed.ts']) {
       const src = readFileSync(join(__dirname, '..', 'scripts', f), 'utf8');
       const sync = src.indexOf('syncCatalog(db)');
       const ajustes = src.indexOf('LOTE_AJUSTES)');

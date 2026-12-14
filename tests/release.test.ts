@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { release } from '../scripts/release';
+import { release } from '../scripts/release-pasos';
 
 // Sin leer el .env de la computadora ni tocar ninguna base: solo importa si `release` llega a migrar.
 const { runMigrations } = vi.hoisted(() => ({ runMigrations: vi.fn() }));
@@ -53,5 +55,15 @@ describe('release (lo que Railway corre antes de cada despliegue)', () => {
     await expect(release(prod)).rejects.toThrow('migró');
     expect(runMigrations).toHaveBeenCalledTimes(1);
     expect(runMigrations.mock.calls[0][1]).toBe(prod.DATABASE_URL);
+  });
+});
+
+// Si la entrada dejara de correr los pasos (una guarda, un renombre), Railway seguiría con la base sin migrar y sin aviso.
+describe('la entrada de pnpm release', () => {
+  it('carga el entorno y siempre corre los pasos, sin condiciones', () => {
+    const src = readFileSync(join(__dirname, '..', 'scripts', 'release.ts'), 'utf8');
+    expect(src.indexOf("import './_env';")).toBe(0);
+    expect(src).toMatch(/^release\(\)\.catch\(/m);
+    expect(src).not.toMatch(/^if\s*\(/m);
   });
 });
