@@ -100,6 +100,20 @@
     visibility: hidden;
   }
 }
+/*
+ * Con la tira larga (D1; bloque 14, parte B, B3 y B4), en computadora: el aviso se apaga lo que pisa. La vista siempre;
+ * «Hoy» con las caritas si van en su renglón (en dos renglones van abajo y se quedan); el mes si el renglón no le deja
+ * lugar junto al aviso (`data-mes-apaga`, por ancho y no por mes: a 1024 y 1280 sí, a 1440 no). «Horario» y la campana se
+ * quedan. Apagado no se toca ni lo alcanza el teclado (`visibility`, al terminar de apagarse).
+ */
+@media (width >= 64rem) {
+  [data-titulo-horario][data-tira]:has([data-aviso-oferta]:not([data-saliendo])) [data-apaga-con-aviso~='vista-tira'],
+  [data-titulo-horario][data-tira]:not([data-dos-renglones]):has([data-aviso-oferta]:not([data-saliendo])) [data-apaga-con-aviso~='hoy-tira'],
+  [data-titulo-horario][data-tira][data-mes-apaga]:has([data-aviso-oferta]:not([data-saliendo])) [data-apaga-con-aviso~='mes-tira'] {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
 [data-caritas] {
   transition:
     opacity 0.15s ease,
@@ -111,6 +125,78 @@
     transition: none;
   }
 }
+/*
+ * La tira con más de 7 días (D1; bloque 14, parte B, versión 1797213017-de82, `p14-b.css`). Donde la tira no llega a la
+ * orilla de la pantalla, el día cortado se desvanece en una capa encima (no una máscara, para animarla: opacidad en 150 ms),
+ * solo del lado donde hay más días. Tableta: 20 a la izquierda si la tira ya se deslizó, 40 a la derecha si no llegó al
+ * final. Computadora: 56 a la derecha si no llegó al final, y 56 a la izquierda si un día queda rebanado en esa orilla.
+ * En celular la tira llega a la orilla de la pantalla: sin capas.
+ */
+[data-tira-orilla] {
+  display: none;
+  position: absolute;
+  inset-block: 0;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+[data-tira-orilla='izq'] {
+  left: 0;
+  width: 20px;
+  background: linear-gradient(270deg, rgb(249 243 232 / 0), var(--background));
+}
+[data-tira-orilla='der'] {
+  right: 0;
+  width: 40px;
+  background: linear-gradient(90deg, rgb(249 243 232 / 0), var(--background));
+}
+@media (width >= 600px) {
+  [data-tira-orilla] {
+    display: block;
+  }
+  [data-tira-caja][data-izq] > [data-tira-orilla='izq'],
+  [data-tira-caja]:not([data-fin]) > [data-tira-orilla='der'] {
+    opacity: 1;
+  }
+}
+@media (width >= 64rem) {
+  [data-tira-orilla] {
+    width: 56px;
+  }
+  [data-tira-caja][data-izq]:not([data-cortada]) > [data-tira-orilla='izq'] {
+    opacity: 0;
+  }
+}
+/*
+ * Tableta con ratón (una ventana angosta en una computadora; B1): salen las flechas de computadora y la tira va entre ellas,
+ * a 10, con 2 a los lados en lugar de 20 y sin salirse de la columna. Con el dedo se desliza y no hay flechas.
+ */
+@media (width >= 600px) and (width < 64rem) and (hover: hover) and (pointer: fine) {
+  [data-tira-larga] {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-inline: 0;
+  }
+  [data-tira-larga] > [data-tira-flecha] {
+    display: grid;
+  }
+  [data-tira-larga] > [data-tira-caja] {
+    flex: 1;
+    margin-block: -8px;
+  }
+  [data-tira-larga] [role='group'] {
+    padding-inline: 2px;
+    scroll-padding-inline: 2px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-tira-orilla] {
+    transition: none;
+  }
+}
+
 @keyframes a-aviso-sale {
   to {
     opacity: 0;
