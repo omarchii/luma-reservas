@@ -42,6 +42,11 @@ async function fotoCon(page: Page, info: TestInfo, anchos: Ancho[], ruta: string
     await visit(page, ruta);
     await menu(page, ancho === '1024c');
     await abrir(ancho);
+    // El foco (el error, «Guardar mi texto») puede rodar la página: la foto va desde arriba, como el marco del dibujo.
+    await page.evaluate(() => {
+      for (const el of [document.scrollingElement, ...document.querySelectorAll('*')]) if (el && el.scrollTop > 0 && !el.closest('[role=dialog]')) el.scrollTop = 0;
+      window.scrollTo(0, 0);
+    });
     await sinReloj(page);
     await quieta(page);
     await page.mouse.move(1, 1);
