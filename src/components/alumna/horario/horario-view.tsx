@@ -215,7 +215,7 @@ type TituloProps = {
  * Con la tira larga (D1; `cal6` del bloque 6 y la parte B del bloque 14), la etiqueta dice el mes de arriba: en celular y
  * tableta con «Hoy» a su lado (`a6-mes`: 12 de hueco, 28 de alto); en computadora en lugar del rango, con «Hoy» a 16 antes
  * de las caritas y 16 entre las piezas (`p14b-tit`). En dos renglones (bajo 34,4 rem), arriba el mes, la vista y la
- * campana; abajo «Horario» y, pegados a la derecha, «Hoy» y las caritas. El lugar de «Hoy» se guarda aunque no se vea.
+ * campana, el mes centrado con ellas (`.p14b-tit.dos`); abajo «Horario» y, pegados a la derecha, «Hoy» y las caritas. El lugar de «Hoy» se guarda aunque no se vea.
  * Con el aviso que flota, en computadora (B3 y B4): se apagan la vista siempre, «Hoy» con las caritas si van en un renglón,
  * y el mes si no cabe junto al aviso (`data-mes-apaga`); «Horario» y la campana, nunca.
  */
@@ -241,7 +241,7 @@ function RenglonTitulo({ t, level, H, coaches, v, onCambiar, cuenta, aviso, tira
     >
       <div ref={titulo} data-apaga-con-aviso="flota-cel" className={cn(TITULO, dos && TITULO_DOS)}>
         {tira ? (
-          <p data-apaga-con-aviso="flota mes-tira" className={cn(ET, 'max-lg:flex max-lg:min-h-7 max-lg:items-center max-lg:gap-3 lg:whitespace-nowrap', dos && 'lg:self-end')}>
+          <p data-apaga-con-aviso="flota mes-tira" className={cn(ET, 'max-lg:flex max-lg:min-h-7 max-lg:items-center max-lg:gap-3 lg:whitespace-nowrap', dos && 'lg:self-center')}>
             <span data-mes-visible>{tira.mes}</span>
             {/* En celular y tableta «Hoy» va junto al mes, sin empujar el renglón (`a6-hoy`: 44 de alto, −10 arriba y abajo). */}
             <BotonHoy tira={tira} className={cn('-my-2.5 lg:hidden', HOY_QUIETO)} />
