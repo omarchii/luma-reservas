@@ -147,23 +147,28 @@ describe('Paquetes: «Deshacer»', () => {
     return s;
   }
 
-  it('lo regresa todo, en el orden marca → vender → valores', async () => {
+  it('lo regresa todo, en el orden marca → vender → valores, con la marca de cada paso', async () => {
     const s = ochoRecomendadoYFuera();
-    const r = await P.deshacerPaquete(s.acciones, { antes: ocho, recomendadoId: 'doce', cambio: true, quitado: true });
+    const r = await P.deshacerPaquete(s.acciones, { antes: ocho, marca: s.de('ocho').marca, recomendadoId: 'doce', cambio: true, quitado: true });
     expect(r.ok).toBe(true);
     expect(s.pasos).toEqual(['cambiar:doce', 'vender:ocho', 'cambiar:ocho']);
     expect(s.de('ocho')).toMatchObject({ precioCents: 145000, recomendado: false, aLaVenta: true });
     expect(s.de('doce').recomendado).toBe(true);
   });
 
-  it('si alguien marcó a un tercero después de que este pasó a ser el recomendado, se queda el tercero', async () => {
+  it('si alguien marcó a un tercero después de que este pasó a ser el recomendado, a este le cambió algo: choque, y se queda el tercero', async () => {
     const s = servidor([ocho, doce, dieciseis]);
-    s.poner('ocho', { recomendado: true });
+    s.poner('ocho', { recomendado: true, precioCents: 160000 });
     s.poner('doce', { recomendado: false });
-    // Otra persona marca «16 clases» en los 7 s del aviso.
+    const marca = s.de('ocho').marca;
+    // Otra persona marca «16 clases» en los 7 s del aviso (el servidor se la quita a «8 clases»).
     s.poner('ocho', { recomendado: false });
     s.poner('dieciseis', { recomendado: true });
-    await P.deshacerPaquete(s.acciones, { antes: ocho, recomendadoId: 'doce', cambio: true, quitado: false });
+    const r = await P.deshacerPaquete(s.acciones, { antes: ocho, marca, recomendadoId: 'doce', cambio: true, quitado: false });
+    expect(r).toEqual({ ok: false, message: 'Alguien cambió esto mientras lo veías.' });
+    // Lo único que se mandó fue el guardado de este, con la marca del guardado: el servidor no lo aceptó.
+    expect(s.pasos).toEqual(['cambiar:ocho']);
+    expect(s.de('ocho').precioCents).toBe(160000);
     expect(s.de('dieciseis').recomendado).toBe(true);
     expect(s.de('doce').recomendado).toBe(false);
     expect(s.de('ocho').recomendado).toBe(false);
@@ -173,9 +178,10 @@ describe('Paquetes: «Deshacer»', () => {
     const s = servidor([ocho, doce, dieciseis]);
     // Gerencia A apaga «Es el recomendado» de «12 clases» y le cambia el precio…
     s.poner('doce', { recomendado: false, precioCents: 220000 });
-    // …y, en los 7 s del aviso, Gerencia B marca «16 clases».
+    const marca = s.de('doce').marca;
+    // …y, en los 7 s del aviso, Gerencia B marca «16 clases» (a «12 clases» no le cambia nada: ya no lo era).
     s.poner('dieciseis', { recomendado: true });
-    const r = await P.deshacerPaquete(s.acciones, { antes: doce, recomendadoId: 'doce', cambio: true, quitado: false });
+    const r = await P.deshacerPaquete(s.acciones, { antes: doce, marca, recomendadoId: 'doce', cambio: true, quitado: false });
     expect(r.ok).toBe(true);
     expect(s.de('dieciseis').recomendado).toBe(true);
     expect(s.de('doce')).toMatchObject({ recomendado: false, precioCents: 210000 });
@@ -184,14 +190,14 @@ describe('Paquetes: «Deshacer»', () => {
   it('si nadie marcó a otro, este vuelve a ser el recomendado', async () => {
     const s = servidor([ocho, doce, dieciseis]);
     s.poner('doce', { recomendado: false });
-    await P.deshacerPaquete(s.acciones, { antes: doce, recomendadoId: 'doce', cambio: true, quitado: false });
+    await P.deshacerPaquete(s.acciones, { antes: doce, marca: s.de('doce').marca, recomendadoId: 'doce', cambio: true, quitado: false });
     expect(s.de('doce').recomendado).toBe(true);
   });
 
   it('si falla un paso del medio, los siguientes no se mandan, lo anterior se queda y sale el error (revisión C4, B5)', async () => {
     const s = ochoRecomendadoYFuera();
     s.fallar.add('vender:ocho');
-    const r = await P.deshacerPaquete(s.acciones, { antes: ocho, recomendadoId: 'doce', cambio: true, quitado: true });
+    const r = await P.deshacerPaquete(s.acciones, { antes: ocho, marca: s.de('ocho').marca, recomendadoId: 'doce', cambio: true, quitado: true });
     expect(r).toEqual({ ok: false, message: 'No se pudo guardar. Revisa tu internet e intenta de nuevo.' });
     expect(s.pasos).toEqual(['cambiar:doce', 'vender:ocho']);
     // Lo de antes se quedó: «12 clases» ya es el recomendado (nunca dos, nunca ninguno).
@@ -202,9 +208,60 @@ describe('Paquetes: «Deshacer»', () => {
   it('si falla el primero, no se manda nada más', async () => {
     const s = ochoRecomendadoYFuera();
     s.fallar.add('cambiar:doce');
-    const r = await P.deshacerPaquete(s.acciones, { antes: ocho, recomendadoId: 'doce', cambio: true, quitado: true });
+    const r = await P.deshacerPaquete(s.acciones, { antes: ocho, marca: s.de('ocho').marca, recomendadoId: 'doce', cambio: true, quitado: true });
     expect(r.ok).toBe(false);
     expect(s.pasos).toEqual(['cambiar:doce']);
     expect(s.de('ocho')).toMatchObject({ recomendado: true, aLaVenta: false, precioCents: 160000 });
+  });
+
+  /*
+   * Spec del panel, sección 9, «Dos personas cambian lo mismo» (revisión de la rama E6, Importante 2): «Deshacer» manda lo de
+   * antes con la marca de su propio guardado, no con la que lee al deshacer. Si alguien guardó en medio, el servidor choca.
+   */
+  it('si otra persona cambió la vigencia entre el guardado y «Deshacer», no se pisa: sale el choque', async () => {
+    const s = servidor([ocho, doce, dieciseis]);
+    // Gerencia A sube «12 clases» de $2,100 a $2,300…
+    s.poner('doce', { precioCents: 230000 });
+    const marca = s.de('doce').marca;
+    // …y, en los 7 s del aviso, Gerencia B le cambia la vigencia de 30 a 45 días.
+    s.poner('doce', { vigenciaDias: 45 });
+    const r = await P.deshacerPaquete(s.acciones, { antes: doce, marca, recomendadoId: 'doce', cambio: true, quitado: false });
+    expect(r).toEqual({ ok: false, message: 'Alguien cambió esto mientras lo veías.' });
+    expect(s.de('doce')).toMatchObject({ precioCents: 230000, vigenciaDias: 45, recomendado: true });
+  });
+
+  it('si dejó de venderlo y otra persona le cambió algo, «Deshacer» no lo vuelve a vender ni pisa: sale el choque', async () => {
+    const s = servidor([ocho, doce, dieciseis]);
+    s.poner('ocho', { aLaVenta: false });
+    const marca = s.de('ocho').marca;
+    s.poner('ocho', { precioCents: 150000 });
+    const r = await P.deshacerPaquete(s.acciones, { antes: ocho, marca, recomendadoId: 'doce', cambio: false, quitado: true });
+    expect(r).toEqual({ ok: false, message: 'Alguien cambió esto mientras lo veías.' });
+    expect(s.pasos).toEqual(['vender:ocho']);
+    expect(s.de('ocho')).toMatchObject({ aLaVenta: false, precioCents: 150000 });
+  });
+
+  it('si este pasó a ser el recomendado y otra persona le cambió algo, la marca no vuelve al de antes: sale el choque', async () => {
+    const s = servidor([ocho, doce, dieciseis]);
+    s.poner('ocho', { recomendado: true });
+    s.poner('doce', { recomendado: false });
+    const marca = s.de('ocho').marca;
+    s.poner('ocho', { vigenciaDias: 60 });
+    const r = await P.deshacerPaquete(s.acciones, { antes: ocho, marca, recomendadoId: 'doce', cambio: true, quitado: false });
+    expect(r).toEqual({ ok: false, message: 'Alguien cambió esto mientras lo veías.' });
+    // Nada se mandó a «12 clases»: sigue uno solo recomendado, el de ahora.
+    expect(s.pasos).toEqual(['cambiar:ocho']);
+    expect(s.de('doce').recomendado).toBe(false);
+    expect(s.de('ocho')).toMatchObject({ recomendado: true, vigenciaDias: 60 });
+  });
+
+  it('sin choque, «Deshacer» de dejar de venderlo y de un cambio lo regresa todo', async () => {
+    const s = servidor([ocho, doce, dieciseis]);
+    s.poner('ocho', { precioCents: 150000 });
+    s.poner('ocho', { aLaVenta: false });
+    const r = await P.deshacerPaquete(s.acciones, { antes: ocho, marca: s.de('ocho').marca, recomendadoId: 'doce', cambio: true, quitado: true });
+    expect(r.ok).toBe(true);
+    expect(s.pasos).toEqual(['vender:ocho', 'cambiar:ocho']);
+    expect(s.de('ocho')).toMatchObject({ aLaVenta: true, precioCents: 145000 });
   });
 });

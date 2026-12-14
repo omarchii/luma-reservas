@@ -191,11 +191,12 @@ export function HojaPaquete({
   }
 
   /**
-   * «Deshacer» lo regresa todo (`deshacerPaquete`): marca → vender → valores. Si uno falla, sale su aviso de error y la
-   * lista ya enseña lo que quedó (cada acción la refresca).
+   * «Deshacer» lo regresa todo (`deshacerPaquete`): marca → vender → valores, con la marca que devolvió el propio guardado
+   * (`marca`): si alguien lo cambió mientras, el servidor choca y no se pisa nada (spec 9). Si uno falla, sale su aviso de
+   * error y la lista ya enseña lo que quedó (cada acción la refresca).
    */
-  const deshacerTodo = (antes: PaqueteAjuste, cambio: boolean, quitado: boolean) => () =>
-    deshacerPaquete({ leer: paquetesAction, cambiar: cambiarPaqueteAction, vender: ponerALaVentaAction }, { antes, recomendadoId, cambio, quitado });
+  const deshacerTodo = (antes: PaqueteAjuste, marca: string, cambio: boolean, quitado: boolean) => () =>
+    deshacerPaquete({ leer: paquetesAction, cambiar: cambiarPaqueteAction, vender: ponerALaVentaAction }, { antes, marca, recomendadoId, cambio, quitado });
 
   async function guardar() {
     if (enCurso.current) return;
@@ -213,7 +214,8 @@ export function HojaPaquete({
     const ahora = de(r.data.paquetes, antes.id);
     if (ahora) setBase(ahora);
     // El «Listo», con «Deshacer», sale ya: si siguen los Términos, se queda arriba mientras la hoja pregunta (parte 2).
-    const deshacer = deshacerTodo(antes, true, false);
+    // Sin el paquete en la respuesta (no pasa), la marca de antes: el servidor la rechaza y nada se pisa.
+    const deshacer = deshacerTodo(antes, ahora?.marca ?? antes.marca, true, false);
     avisarListo(listoCambiado(ahora?.nombre ?? datos.nombre), () => {
       if (enTerminos.current) cerrar();
       return deshacer();
@@ -260,7 +262,7 @@ export function HojaPaquete({
     if (!r?.ok) return noSeGuardo(r);
     const ahora = de(r.data.paquetes, base.id);
     // «Deshacer»: volver a venderlo y, si también se cambió algo en la hoja, lo de antes (revisión C4, M1).
-    avisarListo(listoFuera(ahora?.nombre ?? base.nombre), deshacerTodo(antes, cambio, true));
+    avisarListo(listoFuera(ahora?.nombre ?? base.nombre), deshacerTodo(antes, ahora?.marca ?? antes.marca, cambio, true));
     cerrar();
   }
 

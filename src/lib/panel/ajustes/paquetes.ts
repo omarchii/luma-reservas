@@ -95,14 +95,25 @@ export type AccionesDeshacer = {
  * recomendados ni ninguno:
  * 1. si este pasó a ser el recomendado y lo sigue siendo, la marca vuelve al de antes (el servidor se la quita a este);
  * 2. vuelve a venderse;
- * 3. lo de antes, con su marca nueva.
- * Si alguien marcó a un tercero mientras, ese tercero se queda con ella, en los dos sentidos: en el 1 no se le devuelve al
- * de antes, y en el 3 este no la recupera (revisión C4, B6). Si un paso falla, los siguientes no se mandan y se devuelve su
- * error; lo guardado antes se queda (no se puede retirar sin otro guardado que también fallaría).
+ * 3. lo de antes.
+ * Cada guardado de este paquete va con la marca que devolvió su propio guardado (`marca`) y, encadenada, la del paso
+ * anterior; nunca con la recién leída (spec del panel, sección 9, «Dos personas cambian lo mismo»; revisión de la rama E6,
+ * Importante 2). Si alguien le cambió algo a este paquete entre el guardado y «Deshacer» (también quitarle el recomendado
+ * al marcar a un tercero), no se toca a ningún otro: el primer guardado de este va con esa marca y el servidor contesta
+ * con su choque («Alguien cambió esto mientras lo veías.» y lo de ahora), sin pisar nada. Si alguien marcó a un tercero
+ * después de que a este se le quitó la marca, ese tercero se queda con ella: en el 3 este no la recupera (revisión C4,
+ * B6). Si un paso falla, los siguientes no se mandan y se devuelve su error; lo guardado antes se queda (no se puede
+ * retirar sin otro guardado que también fallaría).
  */
 export async function deshacerPaquete(
   a: AccionesDeshacer,
-  { antes, recomendadoId, cambio, quitado }: { antes: PaqueteAjuste; recomendadoId: string | null; cambio: boolean; quitado: boolean },
+  {
+    antes,
+    marca: marcaDelGuardado,
+    recomendadoId,
+    cambio,
+    quitado,
+  }: { antes: PaqueteAjuste; marca: string; recomendadoId: string | null; cambio: boolean; quitado: boolean },
 ): Promise<ActionResult<unknown>> {
   const otroId = !antes.recomendado && recomendadoId && recomendadoId !== antes.id ? recomendadoId : null;
   const l = await a.leer();
@@ -111,22 +122,28 @@ export async function deshacerPaquete(
   const de = (id: string) => lista.find((p) => p.id === id);
   let ahora = de(antes.id);
   if (!ahora) return l;
-  const viejo = otroId && ahora.recomendado ? de(otroId) : undefined;
+  let marca = marcaDelGuardado;
+  // Nadie lo tocó desde el guardado: lo leído es lo que dejó el propio guardado.
+  const intacto = ahora.marca === marca;
+  const viejo = intacto && otroId && ahora.recomendado ? de(otroId) : undefined;
   if (viejo) {
     const r = await a.cambiar({ ...datosDeAntes(viejo), recomendado: true, marca: viejo.marca });
     if (!r.ok) return r;
     lista = r.data.paquetes;
     ahora = de(antes.id) ?? ahora;
+    marca = ahora.marca;
   }
-  if (quitado && !ahora.aLaVenta) {
-    const r = await a.vender({ id: antes.id, aLaVenta: true, marca: ahora.marca });
+  // Con un cambio de otra persona, «Se vende» va aunque ya se venda: su marca vieja trae el choque del servidor.
+  if (quitado && (!intacto || !ahora.aLaVenta)) {
+    const r = await a.vender({ id: antes.id, aLaVenta: true, marca });
     if (!r.ok || !cambio) return r;
     lista = r.data.paquetes;
     ahora = de(antes.id) ?? ahora;
+    marca = ahora.marca;
   }
   if (!cambio) return l;
   const otroLaTiene = lista.some((p) => p.recomendado && p.id !== antes.id);
-  return a.cambiar({ ...datosDeAntes(antes), recomendado: antes.recomendado && !otroLaTiene, marca: ahora.marca });
+  return a.cambiar({ ...datosDeAntes(antes), recomendado: antes.recomendado && !otroLaTiene, marca });
 }
 /** Si lo escrito es distinto de lo guardado (como lo compara el servidor); sin cambios, «Guardar» solo cierra. */
 export function hayCambios(f: FormaPaquete, p: PaqueteAjuste): boolean {
