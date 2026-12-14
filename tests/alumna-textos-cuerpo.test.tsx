@@ -4,8 +4,8 @@ import { TextosCuerpo, type LecturaPendientes } from '@/app/alumna/textos/textos
 import type { TextoPendiente } from '@/lib/alumna/textos-pendientes';
 import { DEFAULT_LEGAL_TEXTS } from '@/lib/legal/texts';
 
-const ter: TextoPendiente = { documento: 'terminos', titulo: 'Términos y condiciones', desde: '2026-12-09', partes: ['Política de Cancelación', 'Paquetes'], texto: DEFAULT_LEGAL_TEXTS.terminos };
-const pri: TextoPendiente = { documento: 'privacidad', titulo: 'Aviso de privacidad', desde: '2026-11-20', partes: [], texto: DEFAULT_LEGAL_TEXTS.privacidad };
+const ter: TextoPendiente = { documento: 'terminos', titulo: 'Términos y condiciones', desde: '2026-12-09', partes: ['Política de Cancelación', 'Paquetes'], sinPartes: null, texto: DEFAULT_LEGAL_TEXTS.terminos };
+const pri: TextoPendiente = { documento: 'privacidad', titulo: 'Aviso de privacidad', desde: '2026-11-20', partes: [], sinPartes: null, texto: DEFAULT_LEGAL_TEXTS.privacidad };
 const lista = (...p: TextoPendiente[]): LecturaPendientes => ({ tipo: 'lista', datos: { version: '2026-12-09', pendientes: p } });
 const nada = () => undefined;
 const pinta = (lectura: LecturaPendientes, extra: { error?: string | null; guardando?: boolean; escribenos?: string | null } = {}) =>

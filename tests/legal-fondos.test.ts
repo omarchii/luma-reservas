@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fondosTras, partesQueCambiaron, siguienteVersion, type Fondo } from '@/lib/legal/fondos';
+import { fondosTras, formaDelCambio, partesQueCambiaron, siguienteVersion, type Fondo } from '@/lib/legal/fondos';
 
 const doc = (secciones: [string, string][]) => ({ intro: 'Hola.', secciones: secciones.map(([titulo, texto]) => ({ titulo, bloques: [{ tipo: 'parrafo' as const, texto }] })) });
 
@@ -33,6 +33,20 @@ describe('partesQueCambiaron', () => {
     expect(partesQueCambiaron(con, sin)).toEqual([]);
     expect(partesQueCambiaron(sin, con)).toEqual(['Introducción']);
     expect(partesQueCambiaron(con, { ...doc([['Reservas', 'b']]), intro: '' })).toEqual(['Reservas']);
+  });
+});
+
+describe('formaDelCambio (bloque 14, C3)', () => {
+  const base = doc([['Reservas', 'a'], ['Cancelaciones', 'b'], ['Pagos', 'c']]);
+  it('quitó una sección, o la introducción: «quito», aunque además cambie el orden', () => {
+    expect(formaDelCambio(base, doc([['Reservas', 'a'], ['Pagos', 'c']]))).toBe('quito');
+    expect(formaDelCambio(base, doc([['Pagos', 'c'], ['Reservas', 'a']]))).toBe('quito');
+    expect(formaDelCambio(base, { ...base, intro: '' })).toBe('quito');
+  });
+  it('sin quitar nada, las mismas secciones en otro orden: «orden»; una nueva en medio no cuenta como orden', () => {
+    expect(formaDelCambio(base, doc([['Pagos', 'c'], ['Reservas', 'a'], ['Cancelaciones', 'b']]))).toBe('orden');
+    expect(formaDelCambio(base, doc([['Reservas', 'a'], ['Nueva', 'n'], ['Cancelaciones', 'b'], ['Pagos', 'c']]))).toBeUndefined();
+    expect(formaDelCambio(base, base)).toBeUndefined();
   });
 });
 

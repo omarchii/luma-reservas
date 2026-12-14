@@ -181,9 +181,18 @@ describe('es un cambio de fondo', () => {
     const t = await terminos();
     const r = await guardarTexto(db, g, { documento: 'terminos', contenido: { intro: t.intro, secciones: t.secciones.slice(0, -1) }, tipo: 'fondo', marca: t.marca }, NOW);
     expect(r).toMatchObject({ cambio: true, avisadas: 0, texto: { version: '2026-12-08' } });
-    expect((await getLegalTexts(db)).fondos).toEqual([{ documento: 'terminos', version: '2026-12-08', desde: '2026-12-08', cambiaron: [] }]);
-    expect((await textosPendientes(db, ana)).pendientes).toMatchObject([{ documento: 'terminos', desde: '2026-12-08', partes: [] }]);
+    expect((await getLegalTexts(db)).fondos).toEqual([{ documento: 'terminos', version: '2026-12-08', desde: '2026-12-08', cambiaron: [], forma: 'quito' }]);
+    // La tarjeta lo dice con su frase (bloque 14, C3): «Quitamos algunas partes…».
+    expect((await textosPendientes(db, ana)).pendientes).toMatchObject([{ documento: 'terminos', desde: '2026-12-08', partes: [], sinPartes: 'quito' }]);
     expect(await bitacora()).toEqual(['Cambió de fondo los Términos y condiciones (versión 2026-12-08). Las alumnas lo aceptan al entrar.']);
+  });
+
+  it('un cambio de fondo que solo cambió el orden de las secciones: sin partes que nombrar, y la tarjeta dice «cambiamos el orden»', async () => {
+    const ana = await alumna('Ana');
+    const t = await terminos();
+    await guardarTexto(db, g, { documento: 'terminos', contenido: { intro: t.intro, secciones: [...t.secciones].reverse() }, tipo: 'fondo', marca: t.marca }, NOW);
+    expect((await getLegalTexts(db)).fondos).toEqual([{ documento: 'terminos', version: '2026-12-08', desde: '2026-12-08', cambiaron: [], forma: 'orden' }]);
+    expect((await textosPendientes(db, ana)).pendientes).toMatchObject([{ documento: 'terminos', partes: [], sinPartes: 'orden' }]);
   });
 
   it('el permiso de salud: sube solo su versión y avisa a quien lo dio y no lo retiró; su permiso sigue valiendo', async () => {

@@ -15,6 +15,11 @@ export const fondoSchema = z.object({
   desde: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   /** Los títulos de las partes que cambiaron («Introducción» si fue la introducción). Vacío si solo se quitaron partes. */
   cambiaron: z.array(z.string().max(120)).max(31),
+  /**
+   * Qué más hizo el cambio, para la tarjeta sin partes que nombrar (bloque 14, C3): `quito` si quitó secciones o la
+   * introducción; `orden`, si no quitó nada pero cambió el orden de las secciones. Los de antes del 2026-12-13 no lo traen.
+   */
+  forma: z.enum(['quito', 'orden']).optional(),
 });
 export type Fondo = z.output<typeof fondoSchema>;
 
@@ -45,6 +50,20 @@ export function partesQueCambiaron(base: Contenido, nuevo: Contenido): string[] 
   const partes = nuevo.intro && base.intro !== nuevo.intro ? [INTRODUCCION] : [];
   for (const [k, s] of porLlave(nuevo.secciones)) if (antes.get(k) !== marcaDe(s.bloques)) partes.push(s.titulo);
   return [...new Set(partes)];
+}
+
+/**
+ * Lo que `partesQueCambiaron` no nombra (bloque 14, C3): `quito` si de `base` a `nuevo` se quitó una sección o la
+ * introducción; `orden` si no se quitó nada pero las secciones que siguen cambiaron de orden; si no, nada.
+ */
+export function formaDelCambio(base: Contenido, nuevo: Contenido): 'quito' | 'orden' | undefined {
+  const antes = porLlave(base.secciones).map(([k]) => k);
+  const ahora = porLlave(nuevo.secciones).map(([k]) => k);
+  const siguen = new Set(ahora);
+  if ((base.intro && !nuevo.intro) || antes.some((k) => !siguen.has(k))) return 'quito';
+  const estaban = new Set(antes);
+  const comunes = ahora.filter((k) => estaban.has(k));
+  return comunes.some((k, i) => k !== antes[i]) ? 'orden' : undefined;
 }
 
 /** La versión de un cambio de fondo: el día de Cancún; si ya hubo uno ese día, `hoy.2`, `hoy.3`… (cada uno se acepta). */

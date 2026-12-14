@@ -9,7 +9,7 @@ import { inBookingTx } from '@/lib/booking/core';
 import { notices } from '@/lib/booking/notices';
 import { studioDate } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
-import { MAX_FONDOS, partesQueCambiaron, siguienteVersion } from '@/lib/legal/fondos';
+import { MAX_FONDOS, formaDelCambio, partesQueCambiaron, siguienteVersion } from '@/lib/legal/fondos';
 import { DEFAULT_LEGAL_TEXTS, LEGAL_TEXTS_KEY, getLegalTexts, legalDocumentSchema, legalTextsSchema, terminosSchema, textosDe, type LegalDocument, type LegalTexts } from '@/lib/legal/texts';
 import { puede, type Equipo } from './acceso';
 
@@ -162,7 +162,9 @@ export async function guardarTexto(db: Db, e: Equipo, raw: GuardarTexto, now: Da
       if (fondo) {
         partes = partesQueCambiaron(base, d.contenido);
         despues.version = siguienteVersion(antes.version, hoy);
-        despues.fondos = [...antes.fondos, { documento: d.documento, version: despues.version, desde: hoy, cambiaron: partes }].slice(-MAX_FONDOS);
+        // Qué más hizo (quitó partes o solo cambió su orden): la tarjeta de la alumna lo dice si no hay partes que nombrar.
+        const forma = formaDelCambio(base, d.contenido);
+        despues.fondos = [...antes.fondos, { documento: d.documento, version: despues.version, desde: hoy, cambiaron: partes, ...(forma ? { forma } : {}) }].slice(-MAX_FONDOS);
         despues.bases[d.documento] = { intro: d.contenido.intro, secciones: d.contenido.secciones };
       }
     }
