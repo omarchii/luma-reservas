@@ -1830,6 +1830,27 @@ async function main() {
 
     // Permisos (plan de Ajustes, B1 y B2): seis puestos, uno sin nadie, y Paola sin puesto, solo para sus capturas.
     if (process.env.CAPTURAS_PERMISOS) await (await import('./e2e-datos-permisos')).prepararPermisosCapturas(db, hash);
+
+    // Ajustes › Paquetes (plan de Ajustes, C4; bloque 13): los tres que no se venden del dibujo (p13-faltantes.js:38-40),
+    // para las capturas con «No se vende». Solo con CAPTURAS_AJUSTES: la red de hoy (CAPTURAS sola) no cambia.
+    if (process.env.CAPTURAS_AJUSTES) {
+      const { packageType } = await import('../src/db/schema');
+      await db
+        .insert(packageType)
+        .values([
+          { key: 'promo-enero', name: 'Promoción de enero', subtitle: 'Solo este mes', priceCents: 180000, classes: 10, validityDays: 30, visible: false, sortOrder: 7 },
+          { key: 'cuatro-clases', name: '4 clases', subtitle: '', priceCents: 78000, classes: 4, validityDays: 30, visible: false, sortOrder: 8 },
+          { key: 'veinte-clases', name: '20 clases', subtitle: '', priceCents: 310000, classes: 20, validityDays: 60, visible: false, sortOrder: 9 },
+        ])
+        .onConflictDoNothing();
+      // Las cuatro alumnas que todavía tienen «Promoción de enero» en el dibujo (`al: 4`, p13-faltantes.js:38): al volver a
+      // venderlo, la hoja toma las del servidor y sigue diciendo «4 alumnas lo tienen hoy…» (revisión C4, B2).
+      for (let i = 1; i <= 4; i++) {
+        const a = otra(`cap13-promo-${i}@prueba.mx`, 'Sofía');
+        await db.insert(student).values(a);
+        await grantPackage(db, sistema, { studentId: a.id, typeKey: 'promo-enero' }, ahora);
+      }
+    }
   } finally {
     await closeDb();
   }

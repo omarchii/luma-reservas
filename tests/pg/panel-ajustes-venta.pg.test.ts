@@ -22,6 +22,7 @@ import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } 
 import { makeEquipo } from '../helpers/equipo';
 import { startRealPostgres } from './helpers';
 import { holdClass, holdStudent, overlapTools, reason } from './overlap';
+import { vioDe } from '../helpers/vio';
 
 /*
  * Tarea 9 de la rama de venta con Postgres real: lo de Ajustes de venta que se encima. Cada caso dice su `hold`: otra
@@ -114,7 +115,8 @@ describe('paquetes', () => {
       const enPantalla = i < 2 ? viejo : nuevo;
       const studentId = await makeStudent(ctx.db, `Carrera ${i}`);
       const ventaId = randomUUID();
-      const vender = () => venderPaquete(ctx.newDb(), recepcion, { studentId, ventaId, typeKey: '3', pago: efectivo(enPantalla) }, NOW);
+      const vio = await vioDe(ctx.db, '3'); // lo que la hoja enseñó, antes de la carrera
+      const vender = () => venderPaquete(ctx.newDb(), recepcion, { studentId, ventaId, typeKey: '3', vio, pago: efectivo(enPantalla) }, NOW);
       const cambiar = () => cambiarPaquete(ctx.newDb(), gerencia, cambio(p, { precioCents: nuevo }), NOW);
       const ops: (() => Promise<unknown>)[] = i % 2 === 0 ? [vender, cambiar] : [cambiar, vender];
       const r = await Promise.allSettled(ops.map((op) => op()));

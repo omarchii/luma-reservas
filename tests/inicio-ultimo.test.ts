@@ -20,6 +20,7 @@ import { DEFAULT_ROLE_TEMPLATES } from '@/lib/permissions/catalog';
 import { createTestDb, makeMember } from './helpers/db';
 import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
+import { vioDe } from './helpers/vio';
 
 const NOW = at('2026-12-09', '10:00');
 
@@ -174,7 +175,7 @@ describe('la lectura', () => {
   it('una venta sale sin el dinero (el dinero no entra en el Inicio)', async () => {
     const recepcion = await makeEquipo(db, 'recepcion');
     const ana = await makeStudent(db, 'Ana');
-    await venderPaquete(db, recepcion, { studentId: ana, ventaId: randomUUID(), typeKey: '12', pago: { cortesia: false, precioVisto: 210000, pagos: [{ method: 'efectivo', amountCents: 210000 }] } }, NOW);
+    await venderPaquete(db, recepcion, { studentId: ana, ventaId: randomUUID(), typeKey: '12', vio: await vioDe(db, '12'), pago: { cortesia: false, precioVisto: 210000, pagos: [{ method: 'efectivo', amountCents: 210000 }] } }, NOW);
     const r = await leerUltimo(db, await makeEquipo(db, 'duena'), NOW);
     expect(r.find((x) => x.id.startsWith('a:'))).toMatchObject({ quien: recepcion.name.split(' ')[0], texto: 'le vendió 12 clases a Ana' });
     expect(r.map((x) => x.texto).join(' ')).not.toMatch(/\$|efectivo/);

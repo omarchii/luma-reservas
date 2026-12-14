@@ -26,7 +26,7 @@ export function nuevoAltaId(): string {
 
 /**
  * Lo único que arma lo que se vende: siempre con `vio` (las clases y la vigencia que enseñó la hoja), para que el servidor
- * no dé otra cosa si cambiaron (`PAQUETE_CAMBIO`). El plan de Ajustes lo hace obligatorio después.
+ * no dé otra cosa si cambiaron (`PAQUETE_CAMBIO`). `vio` es obligatorio en `paqueteSchema`.
  */
 export function armarPaquete(p: PaqueteParaVender, ventaId: string, pago: Pago): PaqueteAVender {
   return { ventaId, typeKey: p.key, vio: { clases: p.classes, vigenciaDias: p.validityDays }, pago };

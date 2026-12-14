@@ -39,14 +39,14 @@ export const pagoSchema = z.discriminatedUnion('cortesia', [
   z.object({ cortesia: z.literal(true) }),
 ]);
 export type Pago = z.output<typeof pagoSchema>;
-/** Lo que la hoja enseñó del paquete (`paquetesParaVender` de la ficha ya lo trae). Opcional: la pantalla de la 1c aún no lo manda. */
+/** Lo que la hoja enseñó del paquete (`paquetesParaVender` de la ficha ya lo trae). Obligatorio desde el plan de Ajustes (C4, duda 5): las cuatro hojas de venta lo mandan. */
 const vioSchema = z.object({ clases: z.number().int().min(1).max(200).nullable(), vigenciaDias: z.number().int().min(1).max(365) });
 export const paqueteSchema = z.object({
   ventaId: z.guid(),
   // Sin el carácter nulo, como `texto` de `sesion.ts` (no se importa de ahí: trae la sesión de Next): Postgres no lo
   // acepta y saldría «Algo salió mal» en vez de «Revisa los datos.».
   typeKey: z.string().min(1).max(40).refine((v) => !v.includes('\u0000')),
-  vio: vioSchema.optional(),
+  vio: vioSchema,
   pago: pagoSchema,
 });
 export type PaqueteAVender = z.output<typeof paqueteSchema>;
@@ -166,7 +166,7 @@ export async function venderEnTx(tx: Tx, e: Equipo, input: { studentId: string }
   const [type] = await tx.select().from(packageType).where(eq(packageType.key, input.typeKey));
   if (!type || !type.visible) throw new UserFacingError('Ese paquete ya no se vende.');
   // Lo que enseñó la hoja (venta o cortesía): si sus clases o su vigencia ya no son esas, no se da otra cosa (P3-I1).
-  if (input.vio && (input.vio.clases !== type.classes || input.vio.vigenciaDias !== type.validityDays)) throw new UserFacingError(PAQUETE_CAMBIO);
+  if (input.vio.clases !== type.classes || input.vio.vigenciaDias !== type.validityDays) throw new UserFacingError(PAQUETE_CAMBIO);
   // En el orden de `PAY_METHODS` (el mismo de `ventaHecha`): la venta repetida se devuelve igual que la primera.
   const pagos: LineaDePago[] = pago.cortesia
     ? []

@@ -30,7 +30,7 @@ export const RENGLONES_AJUSTES: readonly RenglonAjustes[] = [
   // su tanda (paso de la sesión, después de C3 en este plan). Recepción ve Paquetes y Políticas con `ajustes.ver`.
   { clave: 'horario', grupo: 'Las clases', etiqueta: 'El horario de siempre', href: '/panel/ajustes/horario', anyOf: ['horario.editar'], icono: 'horario', existe: true },
   { clave: 'reformers', grupo: 'Las clases', etiqueta: 'Los reformers', href: '/panel/ajustes/reformers', anyOf: ['horario.editar'], icono: 'reformers', existe: true },
-  { clave: 'paquetes', grupo: 'Lo que vendes', etiqueta: 'Paquetes', href: '/panel/ajustes/paquetes', anyOf: ['ajustes.ver', 'paquetes.editar'], icono: 'paquetes', existe: false },
+  { clave: 'paquetes', grupo: 'Lo que vendes', etiqueta: 'Paquetes', href: '/panel/ajustes/paquetes', anyOf: ['ajustes.ver', 'paquetes.editar'], icono: 'paquetes', existe: true },
   { clave: 'politicas', grupo: 'Las reglas', etiqueta: 'Políticas', href: '/panel/ajustes/politicas', anyOf: ['ajustes.ver', 'politicas.editar'], icono: 'politicas', existe: true },
   { clave: 'textos', grupo: 'Las reglas', etiqueta: 'Textos legales', href: '/panel/ajustes/textos', anyOf: ['textos.editar'], icono: 'textos', existe: true },
   { clave: 'icono', grupo: 'La app y el equipo', etiqueta: 'Ícono de la app', href: '/panel/ajustes/icono', anyOf: ['textos.editar'], icono: 'icono', existe: true },

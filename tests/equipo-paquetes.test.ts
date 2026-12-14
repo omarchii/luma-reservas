@@ -9,11 +9,12 @@ import { SEED_PACKAGE_TYPES } from '@/lib/booking/seed-data';
 import { SIN_PERMISO, type Equipo } from '@/lib/equipo/acceso';
 import * as paquetes from '@/lib/equipo/paquetes';
 import { MUESTRA_NO_RECOMENDADA, MUESTRA_UNA_CLASE, NOMBRE_REPETIDO, NOMBRE_REPETIDO_FUERA, NO_PAQUETE, SIN_PRECIO, type LecturaPaquetes, type PaqueteAjuste } from '@/lib/equipo/paquetes';
-import { PAQUETE_CAMBIO, PRECIO_CAMBIO, venderPaquete, type PaqueteAVender } from '@/lib/equipo/ventas';
+import { PAQUETE_CAMBIO, PRECIO_CAMBIO, paqueteSchema, venderPaquete, type PaqueteAVender } from '@/lib/equipo/ventas';
 import { DEFAULT_LEGAL_TEXTS, LEGAL_TEXTS_KEY } from '@/lib/legal/texts';
 import { at, makeStudent, makeStudio } from './helpers/booking';
 import { createTestDb } from './helpers/db';
 import { makeEquipo } from './helpers/equipo';
+import { vioDe } from './helpers/vio';
 
 /** Al equipo no se le habla como a la alumna: ningún texto que le llegue dice «tu», «tus», «tienes» ni «te». */
 const A_LA_ALUMNA = /\b(tu|tus|tienes|te)\b/i;
@@ -56,8 +57,8 @@ const hoja = (p: PaqueteAjuste) => ({
   id: p.id, marca: p.marca, nombre: p.nombre, subtitulo: p.subtitulo, precioCents: p.precioCents, clases: p.clases, vigenciaDias: p.vigenciaDias, recomendado: p.recomendado,
 });
 const NUEVO = { nombre: 'Promo', subtitulo: '', precioCents: 100000, clases: 5, vigenciaDias: 30, recomendado: false };
-const vender = (e: Equipo, studentId: string, typeKey: string, precio: number) =>
-  venderPaquete(db, e, { studentId, ventaId: randomUUID(), typeKey, pago: { cortesia: false, precioVisto: precio, pagos: [{ method: 'efectivo', amountCents: precio }] } }, NOW);
+const vender = async (e: Equipo, studentId: string, typeKey: string, precio: number) =>
+  venderPaquete(db, e, { studentId, ventaId: randomUUID(), typeKey, vio: await vioDe(db, typeKey), pago: { cortesia: false, precioVisto: precio, pagos: [{ method: 'efectivo', amountCents: precio }] } }, NOW);
 // Cada guardado es su propia transacción: `created_at` (la hora de la base) las ordena.
 const bitacora = async (action: string) => (await db.select().from(auditLog).where(eq(auditLog.action, action)).orderBy(asc(auditLog.createdAt))).map((a) => a.summary);
 /** Lo que esta tarea escribe en la bitácora (la venta escribe lo suyo, con el nombre de la alumna: no es de aquí). */
@@ -173,7 +174,7 @@ describe('cambiar un paquete', () => {
     expect(await bitacora('paquete.cambiar')).toEqual(['Cambió 12 clases: el precio de $2,100 a $2,300, las clases de 12 a 14 y la vigencia de 30 a 45 días']);
   });
 
-  it('quien vendía o regalaba lo de antes (mismas $2,100, otras clases o vigencia) recibe PAQUETE_CAMBIO; sin «vio», como en la 1c', async () => {
+  it('quien vendía o regalaba lo de antes (mismas $2,100, otras clases o vigencia) recibe PAQUETE_CAMBIO; sin «vio» ya no se vende', async () => {
     const p = de(await leerPaquetes(db, g, NOW), '12 clases');
     await cambiarPaquete(db, g, { ...hoja(p), clases: 10 }, NOW);
     const ana = await makeStudent(db, 'Ana');
@@ -184,8 +185,8 @@ describe('cambiar un paquete', () => {
     await expect(venderPaquete(db, g, { studentId: ana, ventaId: randomUUID(), typeKey: '12', vio: { clases: 12, vigenciaDias: 30 }, pago: { cortesia: true } }, NOW)).rejects.toThrow(PAQUETE_CAMBIO);
     expect(await db.select().from(studentPackage).where(eq(studentPackage.studentId, ana))).toEqual([]);
     expect(await conVio({ clases: 10, vigenciaDias: 30 }, efectivo)).toMatchObject({ classes: 10, totalCents: 210000 });
-    // Sin `vio` (la pantalla de la 1c todavía no lo manda) solo cuenta el precio, como hoy.
-    expect(await vender(r, await makeStudent(db, 'Bea'), '12', 210000)).toMatchObject({ classes: 10 });
+    // Sin `vio` ya no se vende (plan de Ajustes, C4): la hoja siempre manda lo que enseñó.
+    expect(paqueteSchema.safeParse({ ventaId: randomUUID(), typeKey: '12', pago: efectivo }).success).toBe(false);
   });
 
   it('el renglón de apoyo que no llega se queda como estaba; vacío, se borra', async () => {
