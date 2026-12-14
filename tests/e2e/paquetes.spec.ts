@@ -241,8 +241,8 @@ test.describe('Gerencia', () => {
 
   test('cambiar la vigencia, con Textos legales: «Los Términos dicen otra cosa» con el «Listo» y «Deshacer» arriba, que lo regresa', async ({ page }, info) => {
     guarda(info);
-    // `?terminos=1`: Textos legales aún no existe; sin él, este paso no sale.
-    await visit(page, `${RUTA}?terminos=1`);
+    // La hoja sale porque los Términos nombran «45 días» (la vigencia de 16 clases).
+    await visit(page, RUTA);
     const h = await abrir(page, '16 clases');
     await h.getByLabel('Días para usarlas').fill('40');
     await h.getByRole('button', { name: 'Guardar 16 clases' }).click();
@@ -258,19 +258,21 @@ test.describe('Gerencia', () => {
     await expect(fila(page, '16 clases')).toContainText('45 días');
   });
 
-  test('sin Textos legales no salen los Términos: directo el «Listo»; y de regreso', async ({ page }, info) => {
+  test('un cambio que los Términos no nombran va directo al «Listo», sin la hoja; y de regreso', async ({ page }, info) => {
     guarda(info);
+    // El precio no está en los Términos: `enTextos` solo se calcula si cambia la vigencia, así que sale vacío.
     await visit(page, RUTA);
-    let h = await abrir(page, '16 clases');
-    await h.getByLabel('Días para usarlas').fill('40');
-    await h.getByRole('button', { name: 'Guardar 16 clases' }).click();
+    let h = await abrir(page, '8 clases');
+    await h.getByLabel('Precio').fill('1,500');
+    await h.getByRole('button', { name: 'Guardar 8 clases' }).click();
     await expect(h).toBeHidden();
-    await expect(fila(page, '16 clases')).toContainText('40 días');
-    h = await abrir(page, '16 clases');
-    await h.getByLabel('Días para usarlas').fill('45');
-    await h.getByRole('button', { name: 'Guardar 16 clases' }).click();
+    await expect(page.getByText('Listo. 8 clases ya cambió en la app y en la web.')).toBeVisible();
+    await expect(fila(page, '8 clases')).toContainText('$1,500');
+    h = await abrir(page, '8 clases');
+    await h.getByLabel('Precio').fill('1,450');
+    await h.getByRole('button', { name: 'Guardar 8 clases' }).click();
     await expect(h).toBeHidden();
-    await expect(fila(page, '16 clases')).toContainText('45 días');
+    await expect(fila(page, '8 clases')).toContainText('$1,450');
   });
 
   test('teclado: Enter abre la hoja, Escape la cierra y el foco regresa', async ({ page }) => {

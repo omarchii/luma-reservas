@@ -87,7 +87,7 @@ async function main() {
         await tx.update(user).set({ emailVerified: true, updatedAt: new Date() }).where(eq(user.id, id));
       });
       // Dos avisos para la coach: los usa la prueba de la campanita (avisos.spec.ts).
-      if (role === 'coach') {
+      if (email === 'coach@prueba.mx') {
         coachId = id;
         await notifyUsers(db, [id], { message: 'Tu foto ya está en la web.', href: '/panel' });
         await notifyUsers(db, [id], { message: 'Revisa tu horario de la semana.', href: '/panel/avisos' });
