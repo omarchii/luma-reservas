@@ -25,8 +25,8 @@ describe('tokens LÜMA de la P3', () => {
   it('no trae los colores de la versión Libre', () => {
     expect(css).not.toMatch(/#1b4a3e|#f0b54a|data-color=libre/i);
   });
-  it('tiene las tres curvas y las cinco duraciones', () => {
-    for (const t of ['e-out', 'e-in', 'e-spring', 't-press', 't-fast', 't-base', 't-sheet', 't-slow']) expect(token(t)).toBeTruthy();
+  it('tiene sus curvas (las del panel, la de la alumna y la común) y las cinco duraciones', () => {
+    for (const t of ['e-out', 'e-in', 'e-spring', 'e-glide', 'e-ui', 't-press', 't-fast', 't-base', 't-sheet', 't-slow']) expect(token(t)).toBeTruthy();
   });
   it('escala la letra por persona', () => {
     expect(css).toMatch(/\[data-letra="grande"\]/);
@@ -228,6 +228,8 @@ describe('la línea en el panel (paso 3; libre-linea.css:6-20)', () => {
     expect(css).toMatch(/@keyframes luma-entra\s*\{\s*from\s*\{\s*opacity:\s*0;\s*transform:\s*translateY\(8px\);\s*\}\s*\}/);
   });
   it('la alumna no lee ningún token que cambia el paso 3', () => {
+    // El paso 3 ya terminó: hoy esta prueba no cuida un cambio en curso, sino que la alumna no use los tokens ni el kit del
+    // panel (su capa es la suya, alumna.css). El usuario decidió el 2026-12-13 que se queda como regla (plan 4b, tarea 10).
     // Fuera de estas carpetas, la alumna importa también `components/publish/spinner.tsx`, que usa `border-border`.
     // No se suma a la lista (la prueba fallaría): las cuatro llamadas de la alumna lo pisan con `border-current` (la del botón, sin pista; las otras, con `/30`).
     // Si una llamada nueva de la alumna no lo pisa, el spinner cambia con el paso 3: revisarlo a mano.
