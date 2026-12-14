@@ -142,7 +142,8 @@ const QUIETO = { opacity: 1, scale: 1 };
  * salud no lo llevan), la caja del texto y su botón. El error del servidor va junto a su campo (`FieldMessage`, 8 debajo,
  * se mece); el que no toca un campo y «Alguien cambió esto mientras lo veías.», abajo con el triángulo, a 14 de la caja y
  * de los botones. Los dos botones del choque, en un renglón si el editor mide 402 o más por dentro (container query); si
- * no, en columna (p14-d.css:24-28). `entra`: al tocar otra sección en dos columnas, lo de adentro sube 8 y aparece (D11).
+ * no, en columna (p14-d.css:24-28). `entra`: al tocar otra sección en dos columnas, lo de adentro sube 8 y aparece una vez
+ * (D11, `p14d-fx-ed`); no al volver a montarse por guardar o por «Ver el que quedó guardado».
  */
 export function EditorTexto({
   conTitulo,
@@ -172,6 +173,8 @@ export function EditorTexto({
   className?: string;
 }) {
   const quieto = useReducedMotion();
+  // La entrada vale solo para este montaje: al terminar se quita, y lo que aparece después (los botones del choque) no sube.
+  const [entrando, setEntrando] = useState(entra);
   const [titulo, setTitulo] = useState(tituloInicial);
   const [cuerpo, setCuerpo] = useState(cuerpoInicial);
   const cambios = hayCambios(titulo, cuerpo);
@@ -186,9 +189,12 @@ export function EditorTexto({
         ev.preventDefault();
         if (cambios && !guardando && !choque) onGuardar(titulo, cuerpo);
       }}
+      onAnimationEnd={(ev) => {
+        if (entrando && ev.animationName === 'luma-entra') setEntrando(false);
+      }}
       className={cn(
         '@container/editor flex flex-col gap-3.5 rounded-card bg-surface p-5 shadow-card lg:p-6',
-        entra && 'motion-safe:*:animate-[luma-entra_0.25s_var(--e-ui)_backwards]',
+        entrando && 'motion-safe:*:animate-[luma-entra_0.25s_var(--e-ui)_backwards]',
         className,
       )}
     >

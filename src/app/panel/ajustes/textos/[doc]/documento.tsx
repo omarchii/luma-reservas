@@ -40,7 +40,10 @@ export function DocumentoTexto({ inicial }: { inicial: ConSecciones }) {
   const empujado = useRef(false);
   // ¿La sección se eligió tocándola, en dos columnas? Entonces el editor entra y su nombre da un brinco (D11).
   const [tocada, setTocada] = useState(false);
+  // La sección que se acaba de tocar: solo el editor que se monta por ese toque entra (no al guardar ni al ver lo guardado).
+  const [entraEn, setEntraEn] = useState<string | null>(null);
   const g = useGuardarTexto(inicial, () => {
+    setEntraEn(null);
     // En una página por paso, guardado regresa a la lista de secciones (p3-linea.js:287: `listo` enseña la lista).
     if (!sonDosColumnas()) volverALista();
   });
@@ -70,6 +73,7 @@ export function DocumentoTexto({ inicial }: { inicial: ConSecciones }) {
       const href = hrefSeccion(RUTA_DE_DOC[texto.documento], e);
       if (sonDosColumnas()) {
         setTocada(true);
+        setEntraEn(String(e));
         window.history.replaceState(null, '', href);
       } else {
         empujado.current = true;
@@ -151,10 +155,13 @@ export function DocumentoTexto({ inicial }: { inicial: ConSecciones }) {
             guardando={g.guardando}
             error={g.error}
             choque={g.choque}
-            entra={tocada}
+            entra={entraEn === String(elegida)}
             onGuardar={(t, c) => g.pedir(contenidoCon(texto, elegida, t, c))}
             onGuardarMio={(t, c) => g.guardarMio((b) => contenidoCon(b, elegida, t, c))}
-            onVerGuardado={g.verGuardado}
+            onVerGuardado={() => {
+              setEntraEn(null);
+              g.verGuardado();
+            }}
           />
         </div>
       </div>
