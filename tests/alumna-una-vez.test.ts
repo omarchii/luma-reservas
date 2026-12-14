@@ -30,6 +30,7 @@ vi.mock('react', async (original) => ({
 }));
 
 import { useTituloConFoco } from '@/components/alumna/use-titulo-con-foco';
+import { cuentaPausable, useCuentaPausable } from '@/components/alumna/use-cuenta-pausable';
 import { VELO } from '@/components/alumna/velo';
 
 function montar(pinta: () => void) {
@@ -168,5 +169,90 @@ describe('el foco al título de las hojas de la alumna (useTituloConFoco)', () =
     doc.activeElement = new ElementoFalso('INPUT', true);
     siguienteCuadro();
     expect(focus).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('la cuenta con pausa de los avisos de la alumna (useCuentaPausable)', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+  function Escena({ ms, parado, alAcabar }: { ms: number; parado: boolean; alAcabar: () => void }) {
+    useCuentaPausable(ms, parado, alAcabar);
+    return null;
+  }
+
+  it('cuentaPausable: corre lo que queda y, al pararla, descuenta lo que pasó', () => {
+    const quedan = { current: 6000 };
+    const acabar = vi.fn();
+    const parar = cuentaPausable(quedan, acabar);
+    vi.advanceTimersByTime(2500);
+    parar();
+    expect(quedan.current).toBe(3500);
+    vi.advanceTimersByTime(60_000);
+    expect(acabar).not.toHaveBeenCalled();
+    cuentaPausable(quedan, acabar);
+    vi.advanceTimersByTime(3499);
+    expect(acabar).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(acabar).toHaveBeenCalledOnce();
+  });
+  it('cuentaPausable: si ya no queda nada (o menos de cero), acaba en el turno siguiente, no antes', () => {
+    const acabar = vi.fn();
+    cuentaPausable({ current: -40 }, acabar);
+    expect(acabar).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(0);
+    expect(acabar).toHaveBeenCalledOnce();
+  });
+  it('acaba a los ms si nada la para', () => {
+    const acabar = vi.fn();
+    montar(() => Escena({ ms: 6000, parado: false, alAcabar: acabar }));
+    vi.advanceTimersByTime(5999);
+    expect(acabar).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(acabar).toHaveBeenCalledOnce();
+  });
+  it('parada no cuenta, y al seguir le queda lo mismo que antes de parar', () => {
+    let parado = false;
+    const acabar = vi.fn();
+    const e = montar(() => Escena({ ms: 6000, parado, alAcabar: acabar }));
+    vi.advanceTimersByTime(2000);
+    parado = true;
+    e.pintar();
+    expect(vi.getTimerCount()).toBe(0);
+    vi.advanceTimersByTime(60_000);
+    parado = false;
+    e.pintar();
+    vi.advanceTimersByTime(3999);
+    expect(acabar).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(acabar).toHaveBeenCalledOnce();
+  });
+  it('parada desde el principio, no pone temporizador', () => {
+    const acabar = vi.fn();
+    montar(() => Escena({ ms: 6000, parado: true, alAcabar: acabar }));
+    expect(vi.getTimerCount()).toBe(0);
+    vi.advanceTimersByTime(60_000);
+    expect(acabar).not.toHaveBeenCalled();
+  });
+  it('un alAcabar nuevo en cada pintada no reinicia la cuenta, y se llama el último', () => {
+    const llamadas: number[] = [];
+    let yo = 1;
+    const e = montar(() => Escena({ ms: 6000, parado: false, alAcabar: () => llamadas.push(yo) }));
+    vi.advanceTimersByTime(3000);
+    yo = 2;
+    e.pintar();
+    vi.advanceTimersByTime(2999);
+    yo = 3;
+    e.pintar();
+    expect(llamadas).toEqual([]);
+    vi.advanceTimersByTime(1);
+    expect(llamadas).toEqual([3]);
+  });
+  it('al desmontarse, quita su temporizador', () => {
+    const acabar = vi.fn();
+    const e = montar(() => Escena({ ms: 6000, parado: false, alAcabar: acabar }));
+    e.desmontar();
+    expect(vi.getTimerCount()).toBe(0);
+    vi.advanceTimersByTime(60_000);
+    expect(acabar).not.toHaveBeenCalled();
   });
 });

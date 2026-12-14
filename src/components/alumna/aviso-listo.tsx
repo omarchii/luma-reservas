@@ -1,8 +1,9 @@
 'use client';
 
 import { Check } from 'lucide-react';
-import { Fragment, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { Fragment, useState } from 'react';
 import { conCorreos } from '@/components/alumna/correo-entero';
+import { useCuentaPausable } from '@/components/alumna/use-cuenta-pausable';
 import { prefersReducedMotion } from '@/lib/breakpoints';
 import { cn } from '@/lib/utils';
 
@@ -64,20 +65,11 @@ function Frases({ texto }: { texto: string }) {
 function Tarjeta({ aviso, onClose }: { aviso: Aviso; onClose: () => void }) {
   const [encima, setEncima] = useState(false);
   const [saliendo, setSaliendo] = useState(false);
-  const quedan = useRef(AVISO_DURA_MS);
-  const irse = useEffectEvent(() => {
+  // Con el puntero encima, la cuenta se pausa y sigue al salir; ya saliendo, no cuenta.
+  useCuentaPausable(AVISO_DURA_MS, encima || saliendo, () => {
     if (prefersReducedMotion()) onClose();
     else setSaliendo(true);
   });
-  useEffect(() => {
-    if (encima || saliendo) return;
-    const desde = Date.now();
-    const timer = setTimeout(() => irse(), Math.max(quedan.current, 0));
-    return () => {
-      clearTimeout(timer);
-      quedan.current -= Date.now() - desde;
-    };
-  }, [encima, saliendo]);
 
   return (
     <div
