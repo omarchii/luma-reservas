@@ -56,7 +56,10 @@ type Alumna = typeof student.$inferInsert & { id: string };
  * Deja lo que las pruebas leen en tests/e2e/fixtures/inicio.json. Devuelve los días (hoy o mañana) en que solo hay una
  * clase de estas: ahí la alumna no tiene nada que reservar (`diasSinLugar` de horario.json).
  */
-export async function datosDelInicio(db: Db, { hoy, ahora, otra }: { hoy: string; ahora: Date; otra: (email: string, name: string) => Alumna }): Promise<string[]> {
+export async function datosDelInicio(
+  db: Db,
+  { hoy, ahora, otra, evitar = null }: { hoy: string; ahora: Date; otra: (email: string, name: string) => Alumna; evitar?: string | null },
+): Promise<string[]> {
   const sistema = { kind: 'sistema' } as const;
   const manana = addDays(hoy, 1);
   const fichaDe = async (name: string) => (await db.select({ id: teamMember.id }).from(teamMember).where(like(teamMember.name, name)))[0].id;
@@ -93,9 +96,11 @@ export async function datosDelInicio(db: Db, { hoy, ahora, otra }: { hoy: string
   const lorena = await alumna('lorena', 'Lorena', 'muestra', { startsOn: addDays(hoy, -1) });
 
   // Las nueve clases de antes de Marisol, una por día y todas de Valeria: también llenan la semana de la coach. Daniela,
-  // Jimena y Lorena vinieron ayer.
+  // Jimena y Lorena vinieron ayer. `evitar` (el martes de la semana pasada, que llena y cuenta Clases): la de ese día va al
+  // siguiente, a la misma hora (ahí la suya es a la otra hora, y sigue en la misma semana: las cuentas de la coach no cambian).
   for (let n = 1; n <= 9; n++) {
-    const id = await clase(addDays(hoy, -n), n % 2 ? '18:00' : '08:00', valeria, ahora);
+    const fecha = addDays(hoy, -n) === evitar ? addDays(hoy, 1 - n) : addDays(hoy, -n);
+    const id = await clase(fecha, n % 2 ? '18:00' : '08:00', valeria, ahora);
     await anotar(id, n === 1 ? [marisol, daniela, jimena, lorena] : [marisol], 'tomada');
   }
   await db.insert(creditMovement).values({ packageId: lorena.paquete, studentId: lorena.id, delta: -1, reason: 'ajuste', actorKind: 'sistema', note: 'Prueba: su clase muestra, ya tomada' });
@@ -104,6 +109,7 @@ export async function datosDelInicio(db: Db, { hoy, ahora, otra }: { hoy: string
   let h = Number(studioTime(ahora).slice(0, 2));
   const enPunto = () => `${String(h).padStart(2, '0')}:00`;
   while (h > 0 && !(await libre(hoy, enPunto()))) h--;
+  if (!(await libre(hoy, enPunto()))) throw new Error(`Datos del Inicio: hoy (${hoy}) no queda ninguna hora en punto libre hasta las ${studioTime(ahora)} para la clase de Valeria; otra parte de la preparación ocupó hasta las 00:00.`);
   const suClase = await clase(hoy, enPunto(), valeria);
   await anotar(suClase, deHoy, 'reservada');
 
