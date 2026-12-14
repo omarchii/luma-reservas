@@ -121,7 +121,8 @@ const ESPACIO_FORMA = 'max-ventana:[&_[data-desplaza]>div]:gap-3';
  * «Se vende» apagado pregunta antes; encendido (uno que no se vende) vale al instante y la hoja se queda abierta. El
  * «Listo» lleva «Deshacer» al cambiar un paquete (regresa todo, también el recomendado de antes) y al dejar de venderlo;
  * al crear y al volver a vender, no (decisiones del usuario, 2026-12-13). Mientras guarda, sin botón secundario y sin
- * cerrarse (D-67). Los Términos solo cuando exista Textos legales (`conTerminos`), con el «Listo» arriba.
+ * cerrarse (D-67). Los Términos solo cuando exista Textos legales y la persona pueda abrirlos (`conTerminos`,
+ * `saleHojaDeTerminos`), con el «Listo» arriba.
  */
 export function HojaPaquete({
   paquete,

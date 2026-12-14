@@ -3,7 +3,7 @@ import { NoAccess } from '@/components/shell/no-access';
 import type { LecturaPoliticas } from '@/lib/equipo/politicas';
 import { permisosParaLeer } from '@/lib/equipo/sesion';
 import { RENGLONES_AJUSTES } from '@/lib/panel/ajustes-registro';
-import { saleHojaDeTerminos } from '@/lib/panel/ajustes/politicas';
+import { saleHojaDeTerminos } from '@/lib/panel/ajustes/liga-textos';
 import { existeElMuestrario } from '@/lib/panel/muestrario';
 import { requirePanelSession } from '@/lib/session';
 import { politicasAction } from '../actions';

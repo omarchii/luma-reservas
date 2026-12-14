@@ -35,3 +35,13 @@ export function ligaDeEnTextos(es: readonly EnTexto[]): { href: string; texto: s
   const e = es[0];
   return e ? { href: hrefEnTextos({ documento: e.documento, seccion: e.seccion }), texto: NOMBRE_DOCUMENTO[e.documento].abrir } : null;
 }
+
+/**
+ * ¿Sale «Los Términos dicen otra cosa»? Cuando existe Ajustes › Textos legales (`existe`, el de su renglón; decisión del
+ * usuario, 2026-12-11) o, solo en pruebas, con `?terminos=1` (`forzada`); y siempre que la persona pueda abrirlos
+ * (`textos.editar`): sin el permiso, «Abrir los Términos» daría «No tienes acceso», así que va el «Listo · Deshacer».
+ * La usan Políticas y Paquetes (la vigencia de un paquete; revisión de la rama E6, Importante 1).
+ */
+export function saleHojaDeTerminos(permisos: ReadonlySet<string>, o: { existe: boolean; forzada: boolean }): boolean {
+  return permisos.has('textos.editar') && (o.existe || o.forzada);
+}
