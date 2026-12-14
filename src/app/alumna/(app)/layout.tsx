@@ -1,5 +1,6 @@
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { PonerseAlDia } from '@/components/alumna/al-dia';
 import { AvisoTrasTextos } from '@/components/alumna/aviso-tras-textos';
 import { AvisosProvider } from '@/components/alumna/avisos/avisos-contexto';
 import { PushSync } from '@/components/alumna/avisos/push-sync';
@@ -35,7 +36,14 @@ import { ofertasDeLaCarga } from './ofertas-de-la-carga';
  */
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const alumna = await getAlumna();
-  if (!alumna) return children;
+  if (!alumna)
+    return (
+      <>
+        {children}
+        {/* El horario sin cuenta también dice «Hoy»: se pone al día al volver y a la medianoche (5a, F12). */}
+        <PonerseAlDia />
+      </>
+    );
   if (alumna.firstTime) {
     // Le falta un paso: a terminarlo, y de ahí de regreso a donde iba (safeReturn deja pasar solo rutas de la app).
     const volver = safeReturn((await headers()).get(ALUMNA_PATH_HEADER));
@@ -68,6 +76,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <>
       {/* Renueva la cookie de 90 días una vez por carga (getAlumna no puede: corre en el servidor sin escribir cookies). */}
       <RefreshAlumnaSession />
+      {/* Reservar y Mis clases se ponen al día al volver a la app y a la medianoche de Cancún (5a, F12). No pinta nada. */}
+      <PonerseAlDia />
       {/* De dónde venía: la ✕ de las páginas hijas regresa ahí (J1). */}
       <RastroAlumna />
       {/* Pone al día este aparato para los avisos de la app y el número del ícono (2e). */}
