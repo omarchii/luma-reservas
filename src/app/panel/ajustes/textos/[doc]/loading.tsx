@@ -12,10 +12,10 @@ const ANCHOS = ['34%', '58%', '62%', '40%', '54%', '66%', '48%', '44%'];
 /**
  * Un texto mientras carga (bloque 14, parte D9: `p14dHuesos`, p14-d.js:116-124; p14-d.css:56-66). Lo que ya se sabe va
  * puesto: el nombre del texto, «Secciones» y «Texto». Huesos con la forma de lo que llega: ocho renglones de 50, cada uno
- * con un círculo de 14 y una raya de 14; con dos columnas, además el editor de lo que abre (la Introducción, sin título):
+ * con un círculo de 14 y una raya de 14; con dos columnas, además el editor de lo que abre (sin título, como el dibujo):
  * la caja (76 en computadora, 100 en tableta) y el botón de 208 × 48. Más angosto, solo la lista. El Permiso de salud, solo
  * su editor (la caja, 124 en celular y 76 desde 600), de 720 como máximo. «Última actualización», 232 × 14, sin la barra de
- * computadora.
+ * computadora (en el Permiso de salud no: la página solo la trae tras un cambio de fondo, y casi siempre no la lleva).
  */
 export default function CargandoDocumento() {
   const { doc } = useParams<{ doc: string }>();
@@ -49,9 +49,12 @@ export default function CargandoDocumento() {
       <CrumbName name={titulo} />
       <div className="flex flex-col gap-4">
         <PageHead eyebrow="Textos legales" eyebrowPhoneOnly title={titulo} />
-        <p aria-hidden className="-mt-2 flex min-h-5 items-center lg:hidden">
-          <Hueso alto={14} ancho="14.5rem" />
-        </p>
+        {/* El Permiso de salud no lo lleva mientras su versión no sea de un día (permiso-salud.tsx): sin hueso, no brinca. */}
+        {salud ? null : (
+          <p aria-hidden className="-mt-2 flex min-h-5 items-center lg:hidden">
+            <Hueso alto={14} ancho="14.5rem" />
+          </p>
+        )}
       </div>
       {salud ? (
         <div className="ventana:max-w-[45rem]">{editor}</div>
