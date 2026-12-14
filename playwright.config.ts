@@ -40,6 +40,9 @@ export default defineConfig({
     { name: 'semana-abrir', use: { ...devices['Desktop Chrome'] }, testMatch: SEMANA_ABRIR, dependencies: ['computadora', 'telefono'] },
     // Al final: la historia de las solicitudes deja avisos a la dueña y a la coach que las otras pruebas no esperan.
     { name: 'solicitudes', use: { ...devices['Desktop Chrome'] }, testMatch: /.*\.flujo\.ts/, dependencies: ['computadora', 'telefono', 'tableta'] },
+    // Al final de todo (plan de Ajustes, C6): guarda cambios de fondo de verdad en los Términos, que les piden aceptarlos
+    // a todas las alumnas. Entra solo (con su propia x-real-ip). Sola: --project=al-final --no-deps.
+    { name: 'al-final', use: { ...devices['Desktop Chrome'] }, testMatch: /.*\.alfinal\.ts/, dependencies: ['solicitudes', 'alumna-telefono', 'alumna-computadora'] },
     // La app de las alumnas, a los dos anchos de la spec: 390 y 1440 px. Sus archivos son los *.alumna.ts.
     { name: 'alumna-telefono', use: { ...devices['Pixel 7'], viewport: { width: 390, height: 844 }, baseURL: ALUMNA }, testMatch: /.*\.alumna\.ts/, dependencies: ['alumna-preparar'] },
     { name: 'alumna-computadora', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 }, baseURL: ALUMNA }, testMatch: /.*\.alumna\.ts/, dependencies: ['alumna-preparar'] },

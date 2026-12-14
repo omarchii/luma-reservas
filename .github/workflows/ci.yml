@@ -147,8 +147,12 @@ jobs:
           # navegador-corto). Al mover algo aquí, quitarlo también en el «resto» de su ancho.
           - grupo: computadora clases y puestos
             pruebas: '--project=computadora --grep "preparar| clases-[a-z0-9-]+\.spec\.ts | puesto\.spec\.ts "'
+          # Las Alumnas del panel (alumnas-*.spec.ts), aparte desde el 2026-12-13: con el lote 5 y Ajustes el «resto» pasó de los
+          # 20 min (corrida 49158006936: 352 pruebas en 18,6 min y aún seguía); alumnas-* suman ~6,5 min.
+          - grupo: computadora alumnas del panel
+            pruebas: '--project=computadora --grep "preparar| alumnas-[a-z0-9-]+\.spec\.ts "'
           - grupo: computadora resto
-            pruebas: '--project=computadora --grep-invert "publicar\.spec|accesibilidad\.spec|usuarios\.spec| clases-[a-z0-9-]+\.spec\.ts | puesto\.spec\.ts |contenido\.spec\.ts (Datos del estudio, con la dueña|Equipo, con la dueña|Equipo: lista y orden, con la dueña|Galería, con la dueña|Acomodar la foto, con la dueña|Ver como, con la dueña|Descartar y Deshacer|con la coach|Usuarios, con la dueña|Ficha de una coach, con la dueña|Buscador, con la dueña|Barra de guardar, con la dueña) "'
+            pruebas: '--project=computadora --grep-invert "publicar\.spec|accesibilidad\.spec|usuarios\.spec| clases-[a-z0-9-]+\.spec\.ts | alumnas-[a-z0-9-]+\.spec\.ts | puesto\.spec\.ts |contenido\.spec\.ts (Datos del estudio, con la dueña|Equipo, con la dueña|Equipo: lista y orden, con la dueña|Galería, con la dueña|Acomodar la foto, con la dueña|Ver como, con la dueña|Descartar y Deshacer|con la coach|Usuarios, con la dueña|Ficha de una coach, con la dueña|Buscador, con la dueña|Barra de guardar, con la dueña) "'
           - grupo: telefono resto
             pruebas: '--project=telefono --grep-invert "accesibilidad\.spec|publicar\.spec|publicar-coach\.spec| clases-[a-z0-9-]+\.spec\.ts | puesto\.spec\.ts |contenido\.spec\.ts (Equipo, con la dueña|Galería, con la dueña|Descartar y Deshacer|con la coach|Ficha de una coach, con la dueña|Equipo: lista y orden, con la dueña) "'
           # Las alumnas, en cinco: en un solo grupo eran 725 pruebas y pasaban de los 20 min (corrida 48254249669). Cada
@@ -217,6 +221,15 @@ jobs:
             pruebas: '--project=telefono --grep "preparar|contenido\.spec\.ts (Equipo, con la dueña|Galería, con la dueña|Descartar y Deshacer|con la coach|Ficha de una coach, con la dueña|Equipo: lista y orden, con la dueña) "'
           - grupo: telefono clases y puestos
             pruebas: '--project=telefono --grep "preparar| clases-[a-z0-9-]+\.spec\.ts | puesto\.spec\.ts "'
+          # La tira con más de 7 días (plan de Ajustes, D1) solo corre con E2E_ABRE_DIAS: con su propia base de 30 días
+          # abiertos, en los dos anchos de la alumna (desde el 2026-12-13; sin esto solo corría en local). En los demás
+          # grupos la variable va vacía y no cambia nada.
+          - grupo: alumnas tira larga (30 días)
+            pruebas: '--project=alumna-preparar --project=alumna-telefono --project=alumna-computadora --grep "preparar| tira-larga\.alumna\.ts "'
+            abre_dias: '30'
+          # Guarda cambios de fondo de verdad en los Términos (plan de Ajustes, C6): por eso va solo, en su propia base.
+          - grupo: al final, textos ida y vuelta
+            pruebas: '--project=al-final'
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -226,5 +239,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright test --no-deps --project=preparar ${{ matrix.pruebas }}
+        env:
+          E2E_ABRE_DIAS: ${{ matrix.abre_dias }}
       # Sin subir test-results: con el repo público, las trazas y capturas de Playwright las podría bajar cualquiera.
       # Para ver una falla, el registro de la corrida trae el error; la traza se saca corriendo la prueba aquí.

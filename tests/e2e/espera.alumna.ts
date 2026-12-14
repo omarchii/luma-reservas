@@ -814,7 +814,8 @@ for (const [proyecto, ancho] of ANCHOS) {
     });
 
     // Dónde va (`.gc-al` de mas-3e-c.css): no tapa el título ni la campana en computadora, ni la cabecera en celular.
-    test('el aviso que flota: su lugar en cada ancho', async ({ page }, info) => {
+    // Pendiente: dibujo de Fable del mes con el aviso / letra al 150 % (D1, E5, 2026-12-13)
+    test.fixme('el aviso que flota: su lugar en cada ancho', async ({ page }, info) => {
       test.skip(info.project.name !== proyecto, OTRO);
       // En un día con clases que reservar, para que en celular la página baje: de noche hoy puede traer solo lo que ya pasó.
       await visit(page, `/?dia=${diaConLugar(0)}`);
@@ -825,7 +826,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect.poll(() => aviso.evaluate((a) => a.getAnimations().every((x) => x.playState === 'finished'))).toBe(true);
       const caja = async (l: Locator) => (await l.boundingBox())!;
       const renglon = page.locator('[data-titulo-horario]').filter({ visible: true });
-      const titulo = renglon.locator('[data-apaga-con-aviso~="flota"]');
+      const titulo = renglon.locator('p[data-apaga-con-aviso~="flota"]');
       if (ancho === 'cel') {
         // 4c, 7 (`g-cel-*`): el aviso no cambia de medidas; el renglón del título (título, etiqueta y botones de vista) se
         // apaga mientras está, para que no asome a su izquierda, y la campana sigue encendida, a 20 px.
@@ -1213,7 +1214,8 @@ for (const [proyecto, ancho] of ANCHOS) {
     // aprobado el 2026-12-11). A 1024 y 1280 tapa el renglón de arriba: se apaga solo la etiqueta de la semana y «Horario»
     // se queda a la vista junto a las caritas; a 1440 cabe junto al título, pero pisa las caritas: se apagan en 150 ms y
     // regresan al irse (sexta página, grupo 7, `i-150-*`, aprobado el 2026-12-12).
-    test('el aviso que flota con la letra al 150 %: «Verlo» no tapa la hora y se apaga lo que tapa', async ({ page }, info) => {
+    // Pendiente: dibujo de Fable del mes con el aviso / letra al 150 % (D1, E5, 2026-12-13)
+    test.fixme('el aviso que flota con la letra al 150 %: «Verlo» no tapa la hora y se apaga lo que tapa', async ({ page }, info) => {
       test.skip(info.project.name !== proyecto || ancho !== 'compu', 'El aviso de un renglón es de computadora');
       await visit(page, '/');
       await ventana(page).getByRole('button', { name: 'Cerrar y decidir después' }).click();
@@ -1225,7 +1227,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       const campana = page.getByRole('button', { name: /^Tus avisos/ }).filter({ visible: true });
       // La etiqueta de la semana, lo que se apaga; «Horario» y las caritas.
       const renglon = page.locator('[data-titulo-horario]').filter({ visible: true });
-      const bloque = renglon.locator('[data-apaga-con-aviso~="flota"]');
+      const bloque = renglon.locator('p[data-apaga-con-aviso~="flota"]');
       const horario = renglon.getByRole('heading', { name: 'Horario' });
       const caritas = renglon.locator('[data-caritas]');
       for (const w of [1024, 1280, 1440]) {

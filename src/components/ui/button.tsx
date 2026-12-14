@@ -1,17 +1,18 @@
 import { Button as ButtonPrimitive } from "@base-ui/react/button"
 import { cva, type VariantProps } from "class-variance-authority"
-import { Spinner } from "@/components/publish/spinner"
+import { Aro } from "@/components/publish/spinner"
 import { cn } from "@/lib/utils"
 
 // Botones de la línea (libre-c.css:16-27): píldora de 48, 15/500; se hunden a .975 al apretar (libre-d.css:536),
 // el de ícono a .94 (p5-v2.css:277), en .16 s (p5-v2.css:275). Los nombres viejos siguen; secondary, outline y tint
-// ya se ven igual (se quitan en el paso 6, decisión 16).
+// ya se ven igual (se quitan en el paso 6, decisión 16). Sin orilla: el relleno llena los 48 de alto (bloque 11, punto 7;
+// antes una orilla transparente con bg-clip-padding lo dejaba en 46). Ninguna variante usa orilla: las secundarias, sombra por dentro.
 // Secundario (libre-c.css:18, 21): sin fondo y con línea marcada; al pasar el ratón, letra y línea en tierra.
 const SECUNDARIO =
   "bg-transparent text-ink shadow-[inset_0_0_0_1px_var(--line-2)] not-disabled:not-aria-busy:hover:text-em not-disabled:not-aria-busy:hover:shadow-[inset_0_0_0_1px_var(--em)] aria-expanded:text-em disabled:not-aria-busy:opacity-50 aria-disabled:not-aria-busy:opacity-50"
 
 const buttonVariants = cva(
-  "group/button relative inline-flex shrink-0 items-center justify-center gap-2 rounded-full border border-transparent bg-clip-padding font-medium whitespace-nowrap no-underline outline-none select-none transition-[scale,background-color,color,box-shadow] duration-[160ms] ease-ui active:not-aria-[haspopup]:scale-[.975] focus-visible:ring-2 focus-visible:ring-(--em) focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:active:not-aria-[haspopup]:scale-100 aria-busy:cursor-progress aria-busy:active:not-aria-[haspopup]:scale-100 motion-reduce:transition-none motion-reduce:active:not-aria-[haspopup]:scale-100 aria-invalid:ring-2 aria-invalid:ring-(--em) [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-5",
+  "group/button relative inline-flex shrink-0 items-center justify-center gap-2 rounded-full font-medium whitespace-nowrap no-underline outline-none select-none transition-[scale,background-color,color,box-shadow] duration-[160ms] ease-ui active:not-aria-[haspopup]:scale-[.975] focus-visible:ring-2 focus-visible:ring-(--em) focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:active:not-aria-[haspopup]:scale-100 aria-busy:cursor-progress aria-busy:active:not-aria-[haspopup]:scale-100 motion-reduce:transition-none motion-reduce:active:not-aria-[haspopup]:scale-100 aria-invalid:ring-2 aria-invalid:ring-(--em) [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-5",
   {
     variants: {
       variant: {
@@ -77,9 +78,8 @@ function Button({
       aria-busy={loading || undefined}
       {...props}
     >
-      {loading && (
-        <Spinner className="size-[18px] border-[2.5px] border-current border-r-transparent" />
-      )}
+      {/* El aro del dibujo (bloque 11, punto 8): completo y tenue, con un tramo marcado. */}
+      {loading && <Aro />}
       {children}
     </ButtonPrimitive>
   )

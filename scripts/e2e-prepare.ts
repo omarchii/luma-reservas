@@ -10,6 +10,14 @@ const PHOTO_DIR = '.fotos-e2e';
 const FIXTURES = 'tests/e2e/fixtures';
 /** Los datos del Inicio del panel (scripts/e2e-inicio.ts): no con CAPTURAS solo, para que las demás fotos de la red no cambien. */
 const INICIO_DATOS = !process.env.CAPTURAS || !!process.env.CAPTURAS_INICIO;
+/** D2 (`/textos`): los textos con cambios de fondo y sus seis alumnas, no con CAPTURAS solo (la red del panel no cambia). */
+const TEXTOS_DATOS = !process.env.CAPTURAS || !!process.env.CAPTURAS_AJUSTES;
+/**
+ * La escena de las fotos de D1 y D2 para compararlas con el dibujo (nombres, partes que cambiaron, clases con alumnas y
+ * fotos de coach). Solo con CAPTURAS=1 y CAPTURAS_ESCENA_AJUSTES=1: sin ella los datos son los de siempre y no cambia
+ * ninguna otra prueba ni la red.
+ */
+const ESCENA_AJUSTES = !!process.env.CAPTURAS && !!process.env.CAPTURAS_ESCENA_AJUSTES;
 
 async function main() {
   // El `db` es perezoso: se crea con la primera consulta, así que basta fijar la variable antes.
@@ -38,6 +46,35 @@ async function main() {
     await runMigrations(db, URL);
     await syncCatalog(db);
     await seedContent(db);
+    // D2 (`/textos`): los textos de arranque con dos cambios de fondo ya hechos. Las alumnas de siempre aceptaron
+    // TERMS_VERSION (el último): nada pendiente. Las de textos.alumna.ts aceptaron antes (abajo).
+    if (TEXTOS_DATOS) {
+      const { setting } = await import('../src/db/schema');
+      const { DEFAULT_LEGAL_TEXTS, LEGAL_TEXTS_KEY } = await import('../src/lib/legal/texts');
+      await db.insert(setting).values({
+        key: LEGAL_TEXTS_KEY,
+        value: {
+          ...DEFAULT_LEGAL_TEXTS,
+          // La escena del dibujo `textos6` (solo con ESCENA_AJUSTES): las partes se llaman como en el dibujo y Privacidad trae
+          // la suya; vale desde el 9 de diciembre (la fecha del dibujo; la de siempre no se toca).
+          ...(ESCENA_AJUSTES
+            ? {
+                terminos: { ...DEFAULT_LEGAL_TEXTS.terminos, secciones: DEFAULT_LEGAL_TEXTS.terminos.secciones.map((s) => ({ ...s, titulo: ({ 'Política de Cancelación': 'Cancelaciones', Paquetes: 'Vigencia de los paquetes' } as Record<string, string>)[s.titulo] ?? s.titulo })) },
+                privacidad: { ...DEFAULT_LEGAL_TEXTS.privacidad, secciones: DEFAULT_LEGAL_TEXTS.privacidad.secciones.map((s) => ({ ...s, titulo: s.titulo === 'Uso de la Información' ? 'Para qué los usamos' : s.titulo })) },
+              }
+            : {}),
+          fondos: ESCENA_AJUSTES
+            ? [
+                { documento: 'privacidad', version: '2026-11-20', desde: '2026-12-09', cambiaron: ['Para qué los usamos'] },
+                { documento: 'terminos', version: TERMS_VERSION, desde: '2026-12-09', cambiaron: ['Cancelaciones', 'Vigencia de los paquetes'] },
+              ]
+            : [
+                { documento: 'privacidad', version: '2026-11-20', desde: '2026-11-20', cambiaron: [] },
+                { documento: 'terminos', version: TERMS_VERSION, desde: '2026-12-01', cambiaron: ['Política de Cancelación', 'Paquetes'] },
+              ],
+        },
+      });
+    }
     const hash = await (await auth.$context).password.hash(PASSWORD);
     let coachId: string | null = null;
     for (const [name, email, role] of [
@@ -132,6 +169,14 @@ async function main() {
     const hoy = studioDate(ahora);
     const sistema = { kind: 'sistema' } as const;
     await seedBooking(db);
+    // Solo para la tira con más de 7 días (plan de Ajustes, D1): E2E_ABRE_DIAS=30 deja ver 30 días antes de armar el
+    // horizonte. Las demás pruebas de la alumna cuentan 7: con esta variable se corren solo tira-larga y sus capturas.
+    if (process.env.E2E_ABRE_DIAS) {
+      const { inBookingTx } = await import('../src/lib/booking/core');
+      const { guardarReglasTx } = await import('../src/lib/booking/rules');
+      const abreDias = Number(process.env.E2E_ABRE_DIAS);
+      await inBookingTx(db, (tx) => guardarReglasTx(tx, null, ahora, () => ({ abreDias })));
+    }
     await armarHorizonte(db, ahora);
     const [sofia] = await db.select({ id: student.id }).from(student).where(eq(student.email, 'sofia@prueba.mx'));
     const paqueteSofia = await grantPackage(db, sistema, { studentId: sofia.id, typeKey: '12' }, ahora);
@@ -940,7 +985,7 @@ async function main() {
 
       // Cada paquete: su tipo, cuántas le quedan, desde cuándo, su estado y, si se lo cambió el estudio, su nombre.
       // `pausa`: en pausa desde hoy, hasta ese día; `aceptada`: la pausa, aceptada, empieza en 3 días; `no`: no se pudo, sin nota.
-      type Cual = { tipo: string; quedan?: number; desde?: number; pausa?: number; revision?: true; aceptada?: true; no?: true; nombre?: string };
+      type Cual = { tipo: string; quedan?: number; desde?: number; pausa?: number; revision?: true; aceptada?: true; no?: true; nombre?: string; antes?: true };
       const casos4c: Record<string, Cual[]> = {
         revision: [{ tipo: '8', quedan: 2, pausa: 13 }, { tipo: '12', revision: true }],
         dospausas: [{ tipo: '8', quedan: 2, pausa: 13 }, { tipo: '12', pausa: 14 }],
@@ -951,7 +996,7 @@ async function main() {
         manana: [{ tipo: '8', quedan: 7 }, { tipo: '12', desde: 1 }],
         mes: [{ tipo: '8', quedan: 7 }, { tipo: '12', desde: 27 }],
         sinnota: [{ tipo: '8', quedan: 6, no: true }],
-        verano: [{ tipo: '8', quedan: 6, nombre: 'Verano' }, { tipo: '12', quedan: 9, nombre: '12 clases para toda la familia' }],
+        verano: [{ tipo: '8', quedan: 6, nombre: 'Verano', antes: true }, { tipo: '12', quedan: 9, nombre: '12 clases para toda la familia' }],
       };
       for (const [caso, paquetes] of Object.entries(casos4c)) {
         const a = otra(`cap4c-${caso}@prueba.mx`, 'Sofía');
@@ -961,6 +1006,8 @@ async function main() {
           const { classes } = (await db.select({ classes: studentPackage.classes }).from(studentPackage).where(eq(studentPackage.id, packageId)))[0];
           if (p.quedan !== undefined) await db.insert(creditMovement).values({ packageId, studentId: a.id, delta: p.quedan - classes!, reason: 'ajuste', actorKind: 'sistema' });
           if (p.nombre) await db.update(studentPackage).set({ name: p.nombre }).where(eq(studentPackage.id, packageId));
+          // `antes`: empezó un día antes pero vence el mismo día: así el orden no lo decide el id (aleatorio en cada base) sino la fecha de inicio.
+          if (p.antes) await db.update(studentPackage).set({ startsOn: addDays(hoy, -6) }).where(eq(studentPackage.id, packageId));
           if (p.pausa === undefined && !p.revision && !p.aceptada && !p.no) continue;
           const [fromDate, toDate] = p.revision ? [addDays(hoy, 8), addDays(hoy, 15)] : p.aceptada || p.no ? [addDays(hoy, 3), addDays(hoy, 7)] : [hoy, addDays(hoy, p.pausa!)];
           const { requestId } = await requestFreeze(db, { kind: 'alumna', id: a.id }, { studentId: a.id, packageId, fromDate, toDate, reason: 'viaje' }, ahora);
@@ -1005,10 +1052,14 @@ async function main() {
     const angeliaC = await fichaC('Angelia');
     const equipoC = { kind: 'equipo', id: ximenaC } as const;
     /** Una alumna de Clases (apellido «Clases») con su paquete. */
+    const lejosC = { valor: false };
     const alumnaC = async (name: string, typeKey = '12') => {
       const a = { ...otra(`clases-${name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, '-')}@prueba.mx`, name), lastName: 'Clases' };
       await db.insert(student).values(a);
-      return { id: a.id, packageId: await grantPackage(db, sistema, { studentId: a.id, typeKey }, ahora) };
+      // Con E2E_ABRE_DIAS (30 días abiertos) lo «armado» queda a más de 40 días, fuera de los 30 de vigencia de un paquete que
+      // empieza hoy: desde `lejosC` los paquetes empiezan en hoy + 30. Sin la variable no cambia nada.
+      const desde = process.env.E2E_ABRE_DIAS && lejosC.valor ? { startsOn: addDays(hoy, 30) } : {};
+      return { id: a.id, packageId: await grantPackage(db, sistema, { studentId: a.id, typeKey, ...desde }, ahora) };
     };
     /** El primer instante libre desde `t` (minuto a minuto): ninguna otra clase empieza ahí. */
     const libreC = async (t: Date) => {
@@ -1322,6 +1373,27 @@ async function main() {
       });
     }
 
+    // D2: alumnas con textos por aceptar. `dos`: aceptó antes de los dos cambios (Privacidad sin partes y Términos con
+    // dos). `uno`: aceptó la versión de Privacidad (le falta Términos). `acepta`: como `uno`, para la prueba que acepta.
+    if (TEXTOS_DATOS) for (const ancho of ['cel', 'compu']) {
+      await db.insert(student).values([
+        { ...otra(`textos-dos-${ancho}@prueba.mx`, ESCENA_AJUSTES ? 'Sofía' : 'Inés'), termsVersion: '2026-11' },
+        { ...otra(`textos-uno-${ancho}@prueba.mx`, ESCENA_AJUSTES ? 'Sofía' : 'Tere'), termsVersion: '2026-11-20' },
+        { ...otra(`textos-acepta-${ancho}@prueba.mx`, ESCENA_AJUSTES ? 'Sofía' : 'Rocío'), termsVersion: '2026-11-20' },
+      ]);
+    }
+
+    // C6 (textos-ida-y-vuelta.alfinal.ts): con paquete; elige lugar mientras Gerencia cambia los Términos. Como las de D2,
+    // fuera de las bases de la Red.
+    if (TEXTOS_DATOS) {
+      const lia = otra('textos-reserva@prueba.mx', 'Lía');
+      await db.insert(student).values(lia);
+      await grantPackage(db, sistema, { studentId: lia.id, typeKey: '12' }, ahora);
+    }
+
+    // La escena de las fotos de la tira larga (D1): al final, para elegir un día que ninguna de las de arriba tocó.
+    if (ESCENA_AJUSTES) await (await import('./e2e-datos-escena-ajustes')).prepararEscenaAjustes(db, ahora, FIXTURES, sofia.id);
+
     // Los días que tienen clase, ya con todas las de arriba: la tira del horario empieza en el primero desde hoy, que no
     // siempre es hoy (las clases nacen solo hacia adelante; pasada la última del día, o en domingo, empieza mañana).
     // horario.alumna.ts lo lee para saber si el primer botón es «HOY» sin depender de la hora a la que se corre.
@@ -1495,7 +1567,9 @@ async function main() {
       // `clases-reservar` (B9: `diaGasta`, a las 8:00, 9:00, 10:00 y 11:00 AM, sin buscar hueco): las de Alumnas van a otras
       // horas (12:00 PM y de 3:00 a 7:00 PM), o la preparación truena con `class_session_start_idx`.
       const reglas = await reglasA(db);
-      const armado = (await estadoA<string>(db, 'reservas.clases_hasta')) ?? addDays(addDays(hoy, reglas.abreDias), 7);
+      // Con E2E_ABRE_DIAS (30 días abiertos) el horizonte llega a más de 40 días y ese sábado caería fuera de la vigencia del
+      // paquete de Itzel («No te quedan clases para este día»): ahí se arma como con 7 días abiertos (hoy + 14).
+      const armado = process.env.E2E_ABRE_DIAS ? addDays(hoy, 14) : ((await estadoA<string>(db, 'reservas.clases_hasta')) ?? addDays(addDays(hoy, reglas.abreDias), 7));
       const lunes = addDays(armado, 7 - diaSemA(armado));
       const aLas = async (dia: string, h: string) => {
         const inicio = await libreA(instanteA(dia, h));
@@ -1634,6 +1708,7 @@ async function main() {
 
       // Después de lo armado (nadie crea clases ahí): de lunes a viernes, uno por escenario.
       const lejos: string[] = [];
+      lejosC.valor = true;
       // Desde el lunes de la semana que sigue a la de lo armado: «Abrir ya toda la semana» (B6) abre la semana de A y su
       // «Deshacer» solo cierra días sin reservas; nada de `lejos` cae en esa semana (los días sin abrir, ver la regla 10).
       const trasArmado = addDays(armado, 7 - diaSemC(armado));

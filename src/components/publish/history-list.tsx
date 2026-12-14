@@ -1,21 +1,22 @@
 'use client';
 
-import { Check, Circle, CircleAlert, Loader2 } from 'lucide-react';
+import { Check, Circle, CircleAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { historyAction } from '@/app/panel/publicar/actions';
 import { publicationCountText } from '@/lib/publish/messages';
 import type { PublicationRow } from '@/lib/publish/view-types';
-import { cn } from '@/lib/utils';
 import { usePublish } from './publish-provider';
+import { Aro } from './spinner';
 
 /** Cómo terminó cada una: los tres íconos en tierra, sin verde ni rojo (decisión 13); el texto, para el lector de pantalla. */
 const ENDED = {
   lista: { text: 'Se publicó', icon: Check },
   fallo: { text: 'No se pudo publicar', icon: CircleAlert },
-  publicando: { text: 'Publicando', icon: Loader2 },
+  // Mientras publica, el aro del panel (bloque 11, punto 8) en vez de un ícono.
+  publicando: { text: 'Publicando', icon: null },
 } as const;
 /** Un estado que no conocemos: se dice sin ícono que prometa algo. */
-const UNKNOWN = { text: 'Sin datos de cómo terminó', icon: Circle } as const;
+const UNKNOWN = { text: 'Sin datos de cómo terminó', icon: Circle };
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -50,12 +51,12 @@ export function HistoryList() {
       </h2>
       <ol aria-labelledby="historial" className="mt-2.5 flex flex-col">
         {rows.map((r) => {
-          const end: { text: string; icon: typeof Check } = ENDED[r.status] ?? UNKNOWN;
+          const end: { text: string; icon: typeof Check | null } = ENDED[r.status] ?? UNKNOWN;
           const Icon = end.icon;
           return (
             <li key={r.numero} className="flex min-h-16 items-center gap-3.5 border-t border-line py-2.5 first:border-t-0">
               <span className="grid size-10 shrink-0 place-items-center rounded-full bg-background text-em shadow-[inset_0_0_0_1px_var(--line)]">
-                <Icon aria-hidden className={cn('size-5', r.status === 'publicando' && 'animate-spin motion-reduce:animate-none')} />
+                {Icon ? <Icon aria-hidden className="size-5" /> : <Aro className="size-5" />}
                 <span className="sr-only">{end.text}:</span>
               </span>
               <span className="flex min-w-0 flex-1 flex-col leading-[1.35]">

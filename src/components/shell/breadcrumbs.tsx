@@ -50,13 +50,15 @@ export function Breadcrumbs({ permissions }: { permissions: ReadonlySet<Permissi
   const hija = useHijaEnPantalla();
   const migas = migasEnPantalla(migasDe(pathname, named?.path === pathname ? named.name : undefined), hija);
   if (migas.length === 0 || !estaEnSuCuenta(pathname, permissions)) return null;
+  // El renglón mide 18 (12 × 1.5) y queda a 4 del título, como el dibujo (bloque 11, punto 10; `.k-mig-pro .mig`). La liga
+  // conserva su área de 24 con un ::before que sobresale 3 arriba y 3 abajo, sin empujar el renglón.
   return (
-    <nav aria-label="Dónde estás" className="mb-3 hidden text-xs leading-normal font-semibold tracking-[.2em] text-muted-ink uppercase lg:block">
+    <nav aria-label="Dónde estás" className="mb-1 hidden text-xs leading-normal font-semibold tracking-[.2em] text-muted-ink uppercase lg:block">
       <ol className="flex flex-wrap items-center gap-1.5">
         {migas.map((m, i) =>
           m.href ? (
             <li key={m.href} className="flex items-center gap-1.5">
-              <Link href={m.href} onClickCapture={alTocarMiga(hija, i)} className="inline-flex min-h-6 items-center rounded-sm hover:text-hi focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink motion-safe:transition-colors">
+              <Link href={m.href} onClickCapture={alTocarMiga(hija, i)} className="relative inline-flex items-center rounded-sm before:absolute before:inset-x-0 before:-inset-y-[3px] before:content-[''] hover:text-hi focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink motion-safe:transition-colors">
                 {m.etiqueta}
               </Link>
               {/* La flecha del dibujo, de 18 y en letra secundaria (ic('der','ch'), p3-linea.js:41; svg.i.ch, libre-d.css); solo lo actual va en carbón. */}

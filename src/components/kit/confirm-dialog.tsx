@@ -2,7 +2,7 @@
 
 import { AlertDialog } from '@base-ui/react/alert-dialog';
 import { useRef, useState, type ReactNode } from 'react';
-import { Spinner } from '@/components/publish/spinner';
+import { Aro } from '@/components/publish/spinner';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { VENTANA } from './sheet';
@@ -74,7 +74,7 @@ export function ConfirmDialog({ open, title, body, confirmLabel, cancelLabel = '
               {cancelLabel}
             </Button>
             <Button variant={tone === 'danger' ? 'destructive' : 'default'} onClick={onConfirm} disabled={confirming} focusableWhenDisabled aria-busy={confirming || undefined}>
-              {confirming ? <Spinner className="size-5 border-current/30 border-t-current" /> : null}
+              {confirming ? <Aro /> : null}
               {confirmLabel}
             </Button>
           </div>

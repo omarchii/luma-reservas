@@ -1,10 +1,148 @@
+import { studioInstant } from '@/lib/booking/time';
+import { longDate } from '@/lib/dates';
+import type { Documento, TextoAjuste } from '@/lib/equipo/textos';
+import type { LegalBlock, LegalDocument } from '@/lib/legal/texts';
+
 /*
- * Textos legales (spec del panel, sección 9). Puro: lo usa el navegador. Lo crea C5 con la dirección que usan Políticas y
- * Paquetes; C6 suma aquí lo demás de su pantalla.
+ * Textos legales (spec del panel, sección 9; dibujo `legal` del bloque 3). Puro: lo usa el navegador. Lo crea C5 con la
+ * dirección que usan Políticas y Paquetes; C6 suma aquí lo demás de su pantalla. De `src/lib/equipo/textos.ts` y
+ * `src/lib/legal/texts.ts` solo tipos (esos archivos leen la base). Sirve para los tres documentos, aunque por ahora solo
+ * los Términos tienen pantalla (ELECCIONES-P3, 2026-12-13).
  */
 export const TEXTOS_HREF = '/panel/ajustes/textos';
 
 /** Desde Políticas y Paquetes: «Los Términos dicen "6 horas"» lleva aquí, a esa sección (spec 9, renglón 688). */
 export function hrefEnTextos(e: { documento: 'terminos' | 'privacidad'; seccion: string }): string {
   return `${TEXTOS_HREF}/${e.documento}?parte=${encodeURIComponent(e.seccion)}`;
+}
+
+export type DocRuta = 'terminos' | 'privacidad' | 'salud';
+export const DOC_DE_RUTA: Readonly<Record<DocRuta, Documento>> = { terminos: 'terminos', privacidad: 'privacidad', salud: 'permisoSalud' };
+export const RUTA_DE_DOC: Readonly<Record<Documento, DocRuta>> = { terminos: 'terminos', privacidad: 'privacidad', permisoSalud: 'salud' };
+export const esDocRuta = (v: string): v is DocRuta => Object.hasOwn(DOC_DE_RUTA, v);
+export const CONTACTO = '[Contacto del estudio]';
+const INTRO = 'Introducción';
+const CORTO = { terminos: 'Términos', privacidad: 'Privacidad' } as const;
+
+/** La sección elegida: su posición (desde 0) o la introducción. */
+export type Elegida = number | 'intro';
+
+export const hrefSeccion = (ruta: DocRuta, e: Elegida) => `${TEXTOS_HREF}/${ruta}?seccion=${e === 'intro' ? 'intro' : e + 1}`;
+
+/** `?seccion=2` (la segunda), `?seccion=intro` o `?parte=<título>`; lo que no existe, ninguna. */
+export function elegidaDe(q: { seccion?: string; parte?: string }, t: { secciones: readonly { titulo: string }[] }): Elegida | null {
+  if (q.seccion === 'intro' || q.parte === INTRO) return 'intro';
+  if (q.parte) {
+    const i = t.secciones.findIndex((s) => s.titulo === q.parte);
+    return i >= 0 ? i : null;
+  }
+  const n = Number(q.seccion);
+  return Number.isInteger(n) && n >= 1 && n <= t.secciones.length ? n - 1 : null;
+}
+
+export const etiquetaSeccion = (documento: 'terminos' | 'privacidad', e: Elegida) => `${CORTO[documento]} · ${e === 'intro' ? 'introducción' : `sección ${e + 1}`}`;
+
+/**
+ * El texto llano de una sección (decisión A del usuario, 2026-12-13): cada párrafo en su renglón; los puntos de una lista
+ * empiezan con «• »; el renglón pegado arriba de los puntos es el título de la lista; un renglón vacío separa los bloques;
+ * `[Contacto del estudio]` es el bloque del contacto (lo llena «Datos del estudio»).
+ */
+export function aTexto(bloques: readonly LegalBlock[]): string {
+  return bloques
+    .map((b) => {
+      if (b.tipo === 'parrafo') return b.texto;
+      if (b.tipo === 'lista') return [...(b.titulo ? [b.titulo] : []), ...b.items.map((i) => `• ${i}`)].join('\n');
+      return CONTACTO;
+    })
+    .join('\n\n');
+}
+
+/** Lo que se ve en la caja: sin el bloque del contacto (el dibujo no lo enseña; `contenidoCon` lo vuelve a poner). */
+export const sinContacto = (texto: string) =>
+  texto
+    .split('\n\n')
+    .filter((b) => b !== CONTACTO)
+    .join('\n\n');
+
+const PUNTO = /^[•*-](\s|$)/;
+
+export function deTexto(texto: string): LegalBlock[] {
+  const out: LegalBlock[] = [];
+  for (const bloque of texto.replace(/\r\n?/g, '\n').split(/\n[ \t]*\n/)) {
+    let sueltos: string[] = [];
+    let lista: Extract<LegalBlock, { tipo: 'lista' }> | null = null;
+    const soltar = () => {
+      for (const t of sueltos) out.push({ tipo: 'parrafo', texto: t });
+      sueltos = [];
+    };
+    for (const crudo of bloque.split('\n')) {
+      const renglon = crudo.trim();
+      if (!renglon) continue;
+      if (renglon === CONTACTO) {
+        soltar();
+        lista = null;
+        out.push({ tipo: 'contacto' });
+      } else if (PUNTO.test(renglon)) {
+        if (!lista || sueltos.length) {
+          const titulo = sueltos.pop() ?? '';
+          soltar();
+          lista = { tipo: 'lista', titulo, items: [] };
+          out.push(lista);
+        }
+        lista.items.push(renglon.replace(PUNTO, '').trim());
+      } else {
+        sueltos.push(renglon);
+      }
+    }
+    soltar();
+  }
+  return out;
+}
+
+const fecha = (dia: string) => longDate(studioInstant(dia, '12:00'));
+
+/**
+ * El renglón de cada tarjeta (`LG`, p3-linea.js:262). El permiso de salud no guarda fecha: la da su versión cuando es de un
+ * día (la de un cambio de fondo, `siguienteVersion`); la de arranque es de un mes y va sin fecha.
+ */
+export function resumenDoc(t: TextoAjuste): string {
+  if (t.documento === 'permisoSalud') {
+    const largo = /[.!?]\s+\S/.test(t.texto.trim()) ? 'Un párrafo' : 'Una frase';
+    const dia = /^\d{4}-\d{2}-\d{2}/.exec(t.version)?.[0];
+    return dia ? `${largo} · ${fecha(dia)}` : largo;
+  }
+  return `${t.secciones.length} secciones · ${fecha(t.actualizado)}`;
+}
+
+export type Contenido = { intro: string; secciones: LegalDocument['secciones'] } | { texto: string };
+
+/** El contacto de la sección vuelve a su lugar (contado desde el final) si lo escrito no lo trae. */
+function conSuContacto(antes: readonly LegalBlock[], nuevos: LegalBlock[]): LegalBlock[] {
+  const j = antes.findIndex((b) => b.tipo === 'contacto');
+  if (j < 0 || nuevos.some((b) => b.tipo === 'contacto')) return nuevos;
+  const donde = Math.max(0, nuevos.length - (antes.length - j - 1));
+  return [...nuevos.slice(0, donde), { tipo: 'contacto' }, ...nuevos.slice(donde)];
+}
+
+/** Lo que se manda a `guardarTextoAction`: el documento entero, con la sección elegida cambiada. */
+export function contenidoCon(t: TextoAjuste, e: Elegida | null, titulo: string, cuerpo: string): Contenido {
+  if (t.documento === 'permisoSalud') return { texto: cuerpo.trim() };
+  return {
+    intro: e === 'intro' ? cuerpo.trim() : t.intro,
+    secciones: t.secciones.map((s, i) => (i === e ? { titulo: titulo.trim(), bloques: conSuContacto(s.bloques, deTexto(cuerpo)) } : s)),
+  };
+}
+
+export function hayCambios(t: TextoAjuste, e: Elegida | null, titulo: string, cuerpo: string): boolean {
+  const antes = t.documento === 'permisoSalud' ? { texto: t.texto } : { intro: t.intro, secciones: t.secciones };
+  return JSON.stringify(contenidoCon(t, e, titulo, cuerpo)) !== JSON.stringify(antes);
+}
+
+export function textoListo(documento: Documento, tipo: 'correccion' | 'fondo', avisadas: number): string {
+  if (documento === 'permisoSalud') {
+    if (tipo === 'fondo' && avisadas > 0) return avisadas === 1 ? 'Listo. Le avisamos a 1 alumna.' : `Listo. Les avisamos a ${avisadas} alumnas.`;
+    return 'Listo. El permiso de salud ya está al día.';
+  }
+  if (tipo === 'fondo') return 'Listo. Se les pedirá aceptarlos al entrar.';
+  return documento === 'terminos' ? 'Listo. Los Términos ya están al día.' : 'Listo. El Aviso de privacidad ya está al día.';
 }

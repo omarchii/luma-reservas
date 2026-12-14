@@ -93,6 +93,12 @@ export const CORREOS_2C: Record<string, string> = {
   [OFERTA_VENCE]: 'ofertavence@prueba.mx',
 };
 
+/** D2 (`/textos`): entran una vez y se guarda su sesión. `dos`, `uno` y `acepta`, una por ancho (aceptar gasta el caso). */
+export const CORREOS_TEXTOS: Record<string, string> = Object.fromEntries(
+  ['dos', 'uno', 'acepta'].flatMap((caso) => (['cel', 'compu'] as const).map((w) => [`tests/e2e/.auth/textos-${caso}-${w}.json`, `textos-${caso}-${w}@prueba.mx`])),
+);
+export const textosDe = (caso: 'dos' | 'uno' | 'acepta', ancho: 'cel' | 'compu') => `tests/e2e/.auth/textos-${caso}-${ancho}.json`;
+
 /** El 2e-avisos: una sesión por prueba que gasta avisos nuevos (o cambia interruptores) y por ancho. */
 export const AVISOS_USOS = ['campana', 'pagina', 'elegir'] as const;
 export const sesionAvisos = (uso: (typeof AVISOS_USOS)[number], ancho: 'cel' | 'compu') => `tests/e2e/.auth/avisos-${uso}-${ancho}.json`;

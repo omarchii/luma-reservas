@@ -4,13 +4,21 @@ import { ALUMNA, ANCHOS, NUEVA_CEL, NUEVA_COMPU, elegirDia, esComputadora, hoyEn
 test.describe('El horario con cuenta', () => {
   test.use({ storageState: ALUMNA });
 
-  test('la tira de días se desliza en celular y caben todos en computadora', async ({ page }) => {
+  test('la tira de días se desliza en celular y, en computadora, caben todos o lleva flechas', async ({ page }) => {
     await visit(page, '/?vista=dia');
     const tira = page.getByRole('group', { name: 'Días' });
     const dias = tira.getByRole('button');
     const ancho = await tira.evaluate((el) => el.getBoundingClientRect().width);
     const boton = await dias.first().evaluate((el) => el.getBoundingClientRect().width);
-    if (esComputadora(page)) expect(boton * (await dias.count())).toBeLessThanOrEqual(ancho + 1);
+    if (esComputadora(page)) {
+      const n = await dias.count();
+      // Con más de 7 días la tira se desliza con flechas (D1); con 7 o menos caben todos y no hay flechas.
+      if (n > 7) await expect(page.getByRole('button', { name: 'Días que siguen', exact: true })).toBeVisible();
+      else {
+        expect(boton * n).toBeLessThanOrEqual(ancho + 1);
+        await expect(page.getByRole('button', { name: 'Días que siguen', exact: true })).toHaveCount(0);
+      }
+    }
     else {
       // Seis a la vista: cada botón mide (ancho − 5 huecos de 8) / 6, al menos 44 px.
       expect(boton).toBeGreaterThanOrEqual(44);
@@ -199,7 +207,8 @@ test.describe('El horario con cuenta', () => {
   // todo en un renglón, arriba van la etiqueta de la semana, la vista y la campana; abajo, «Horario» a la izquierda y las
   // caritas a la derecha, en el mismo renglón y sin pisar nada. Las caritas no cambian de tamaño ni de encimado. A 1440
   // cabe en uno. La regla mide lo que cabe, no el ancho de la ventana.
-  test('con la letra al 150 %, el renglón del título va en dos si no cabe: arriba la semana, la vista y la campana; abajo «Horario» y las caritas', async ({ page }) => {
+  // Pendiente: dibujo de Fable del mes con el aviso / letra al 150 % (D1, E5, 2026-12-13)
+  test.fixme('con la letra al 150 %, el renglón del título va en dos si no cabe: arriba la semana, la vista y la campana; abajo «Horario» y las caritas', async ({ page }) => {
     test.skip(!esComputadora(page), 'Las caritas son de computadora');
     await visit(page, '/');
     const renglon = page.locator('[data-titulo-horario]').filter({ visible: true });

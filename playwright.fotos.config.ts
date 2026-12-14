@@ -27,17 +27,19 @@ const archivos: string[] = JSON.parse(process.env.FOTOS_ARCHIVOS ?? '[]');
 const COMPLETO = process.env.FOTOS_COMPLETO === '1';
 
 /** Cada sesión de alumna que guardan mis-clases.alumna.setup.ts y reservar.alumna.setup.ts, con su correo. */
-const CORREOS: Record<string, string> = { ...AH.CORREOS_2C, ...AH.CORREOS_AVISOS, ...AH.CORREOS_2D };
+const CORREOS: Record<string, string> = { ...AH.CORREOS_2C, ...AH.CORREOS_AVISOS, ...AH.CORREOS_2D, ...AH.CORREOS_TEXTOS };
 const familia = (prefijo: string) => Object.keys(CORREOS).filter((k) => k.startsWith(prefijo));
 const FAMILIAS: Record<string, { de: (...a: string[]) => string; todas: string[] }> = {
   auth2d: { de: (n) => AH.auth2d(n), todas: Object.keys(AH.CORREOS_2D) },
   sesionYa: { de: (u, a) => AH.sesionYa(u as never, a as never), todas: familia(`${AUTH}yatomado-`) },
   sesionAvisos: { de: (u, a) => AH.sesionAvisos(u as never, a as never), todas: Object.keys(AH.CORREOS_AVISOS) },
+  textosDe: { de: (c, a) => AH.textosDe(c as never, a as never), todas: Object.keys(AH.CORREOS_TEXTOS) },
 };
 const LISTAS: Record<string, string[]> = {
   CORREOS_2C: Object.keys(AH.CORREOS_2C),
   CORREOS_AVISOS: Object.keys(AH.CORREOS_AVISOS),
   CORREOS_2D: Object.keys(AH.CORREOS_2D),
+  CORREOS_TEXTOS: Object.keys(AH.CORREOS_TEXTOS),
 };
 /** Las constantes exportadas cuyo valor es una de esas sesiones (NUEVA_CEL, OFERTA_SIN…). */
 const CONSTANTES = Object.entries(AH).filter(([, v]) => typeof v === 'string' && v in CORREOS) as [string, string][];

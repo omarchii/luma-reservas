@@ -99,7 +99,8 @@
   * { @apply border-border outline-ring; }
   body { @apply bg-background text-foreground; }
   html { @apply font-sans; }
-  h1, h2, .display { font-family: var(--font-young-serif), Georgia, serif; font-weight: 400; letter-spacing: -0.01em; line-height: 1.1; text-wrap: balance; }
+  /* Sin apretar las letras (bloque 11, punto 9): el dibujo no lo hace; los títulos con su propio tracking-* lo conservan. */
+  h1, h2, .display { font-family: var(--font-young-serif), Georgia, serif; font-weight: 400; line-height: 1.1; text-wrap: balance; }
   /* Palabra destacada: tierra, sin itálica. Sobre foto, Fraunces itálica en tierra clara (ver .font-photo). */
   em.hl { font-style: normal; color: var(--em); }
   .font-photo em.hl { font-style: italic; color: var(--em-photo); }
@@ -262,6 +263,11 @@ html[data-letra="mas-grande"] { font-size: 125%; }
 @media (width >= 64rem) {
   body:has([data-sonner-toast]:not([data-removed='true'])) [aria-keyshortcuts~='Control+K']:not(:focus-visible) { opacity: 0; pointer-events: none; }
 }
+
+/* El aviso con «Más grande» y «Deshacer» va sin palomita, para quedar en tres renglones y no en cuatro (bloque 11, punto 5).
+   Solo en ese caso (la clase la pone undo-toast.ts al de «Deshacer»): con otro botón («Reintentar», «Publicar»), sin botón
+   o con otra letra, el ícono se queda. */
+html[data-letra='mas-grande'] [data-sonner-toast].aviso-deshacer [data-icon] { display: none; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; transition-duration: 0.01ms !important; }
