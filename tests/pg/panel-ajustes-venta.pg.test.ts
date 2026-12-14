@@ -96,14 +96,22 @@ describe('paquetes', () => {
   it('marcar recomendado en dos paquetes a la vez: los dos guardan y queda uno solo', async () => {
     const tres = await paquete('3 clases');
     const ilimitado = await paquete('Ilimitado');
-    const r = await overlap(holdPaquetes, [
-      () => cambiarPaquete(ctx.newDb(), gerencia, cambio(tres, { recomendado: true }), NOW),
-      () => cambiarPaquete(ctx.newDb(), gerencia, cambio(ilimitado, { recomendado: true }), NOW),
-    ]);
-    expect(r.map((x) => x.status)).toEqual(['fulfilled', 'fulfilled']);
-    const recomendados = await ctx.db.select({ key: packageType.key }).from(packageType).where(eq(packageType.recommended, true));
-    expect(recomendados).toHaveLength(1);
-    expect(['3', 'ilimitado']).toContain(recomendados[0].key);
+    // Gana cualquiera de los dos y la base es una para todo el archivo: el caso deja el recomendado como lo encontró.
+    const comoEstaban = await ctx.db.select({ id: packageType.id, recommended: packageType.recommended }).from(packageType);
+    try {
+      const r = await overlap(holdPaquetes, [
+        () => cambiarPaquete(ctx.newDb(), gerencia, cambio(tres, { recomendado: true }), NOW),
+        () => cambiarPaquete(ctx.newDb(), gerencia, cambio(ilimitado, { recomendado: true }), NOW),
+      ]);
+      expect(r.map((x) => x.status)).toEqual(['fulfilled', 'fulfilled']);
+      const recomendados = await ctx.db.select({ key: packageType.key }).from(packageType).where(eq(packageType.recommended, true));
+      expect(recomendados).toHaveLength(1);
+      expect(['3', 'ilimitado']).toContain(recomendados[0].key);
+    } finally {
+      await ctx.db.transaction(async (tx) => {
+        for (const { id, recommended } of comoEstaban) await tx.update(packageType).set({ recommended }).where(eq(packageType.id, id));
+      });
+    }
   });
 
   // Las dos carreras libres prueban lo que vale en cualquier orden, no la ventana entre las dos lecturas del paquete: esa la
