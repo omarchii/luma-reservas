@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Route } from '@playwright/test';
 import { COACH, DUENA, revisarAccesibilidad, visit } from './helpers';
 
 /*
@@ -264,6 +264,56 @@ test.describe('Textos legales', () => {
     await page.getByRole('button', { name: 'Guardar mi texto' }).click();
     await expect(page.getByText('Listo. Los Términos ya están al día.')).toBeVisible();
     await expect(page.getByRole('dialog', { name: '¿Qué tanto cambió?' })).toHaveCount(0);
+  });
+
+  test('el error de la caja va debajo de ella y la marca', async ({ page }) => {
+    await visit(page, '/panel/ajustes/textos/terminos?seccion=3');
+    const caja = page.getByRole('textbox', { name: 'Texto', exact: true });
+    await caja.click();
+    await page.keyboard.press('Control+A');
+    await page.keyboard.press('Delete');
+    await page.getByRole('button', { name: 'Guardar los cambios' }).click();
+    await page.getByRole('dialog', { name: '¿Qué tanto cambió?' }).getByRole('button', { name: 'Guardar sin pedirles nada' }).click();
+    await expect(page.getByRole('main').getByRole('alert')).toHaveText('Cada sección lleva al menos un párrafo o una lista.');
+    await expect(caja).toHaveAttribute('aria-invalid', 'true');
+    await expect(page.getByLabel('Título de la sección')).not.toHaveAttribute('aria-invalid');
+  });
+
+  test('alguien guardó mientras lo veías: «Ver el que quedó guardado» deja el texto guardado', async ({ page }) => {
+    await visit(page, '/panel/ajustes/textos/terminos?seccion=3');
+    const caja = page.getByRole('textbox', { name: 'Texto', exact: true });
+    await agregarRenglon(page, 'Mi texto.');
+    await sinGuardar(page, ',{"tipo":"parrafo","texto":"Mi texto."}', '', true);
+    await page.getByRole('button', { name: 'Guardar los cambios' }).click();
+    await page.getByRole('dialog', { name: '¿Qué tanto cambió?' }).getByRole('button', { name: 'Guardar sin pedirles nada' }).click();
+    await expect(page.getByRole('main').getByRole('alert')).toHaveText('Alguien cambió esto mientras lo veías.');
+    await page.getByRole('button', { name: 'Ver el que quedó guardado' }).click();
+    await expect(caja).not.toContainText('Mi texto.');
+    await expect(page.getByRole('main').getByRole('alert')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Guardar mi texto' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Cambia algo primero' })).toBeDisabled();
+  });
+
+  test('alguien guardó mientras lo veías y «Guardar mi texto» no llega: el error solo y las dos salidas', async ({ page }) => {
+    await visit(page, '/panel/ajustes/textos/terminos?seccion=3');
+    const caja = page.getByRole('textbox', { name: 'Texto', exact: true });
+    await agregarRenglon(page, 'Mi texto.');
+    await sinGuardar(page, ',{"tipo":"parrafo","texto":"Mi texto."}', '', true);
+    await page.getByRole('button', { name: 'Guardar los cambios' }).click();
+    await page.getByRole('dialog', { name: '¿Qué tanto cambió?' }).getByRole('button', { name: 'Guardar sin pedirles nada' }).click();
+    await expect(page.getByRole('main').getByRole('alert')).toHaveText('Alguien cambió esto mientras lo veías.');
+    // Sin internet: la última regla puesta va primero.
+    const sinRed = async (route: Route) => (ACCION(route.request()) ? route.abort() : route.fallback());
+    await page.route('**/panel/ajustes/textos/**', sinRed);
+    await page.getByRole('button', { name: 'Guardar mi texto' }).click();
+    await expect(page.getByRole('main').getByRole('alert')).toHaveText('No se pudo guardar. Revisa tu internet y vuelve a intentar.');
+    await expect(page.getByRole('button', { name: 'Guardar mi texto' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Ver el que quedó guardado' })).toBeVisible();
+    await expect(caja).toContainText('Mi texto.');
+    // Con internet otra vez, la misma salida guarda.
+    await page.unroute('**/panel/ajustes/textos/**', sinRed);
+    await page.getByRole('button', { name: 'Guardar mi texto' }).click();
+    await expect(page.getByText('Listo. Los Términos ya están al día.')).toBeVisible();
   });
 
   test('desde Políticas, «Abrir los Términos» abre esa sección', async ({ page }) => {
