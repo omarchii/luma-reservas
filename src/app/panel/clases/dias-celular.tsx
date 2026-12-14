@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useLayoutEffect, useRef, type CSSProperties, type KeyboardEvent } from 'react';
 import { EYEBROW_CLASS } from '@/components/kit/page-head';
 import { buttonVariants } from '@/components/ui/button';
+import { prefersReducedMotion } from '@/lib/breakpoints';
 import { weekdayOf } from '@/lib/booking/time';
 import { DIAS_CORTOS, diasDeLaTira, estadoDelDia, mesDe, nombreEnLaTira } from '@/lib/panel/clases/dia';
 import { hrefClases } from '@/lib/panel/clases/direccion';
@@ -59,7 +60,7 @@ export function DiasCelular({ dia }: DiasCelularProps) {
     // Con otro ancho, lo que se mide es de antes de que el navegador la vuelva a ajustar a un día: siempre se lleva al elegido.
     const x = otra ? Math.max(0, el.offsetLeft - relleno) : aDondeVa({ izquierda: el.offsetLeft, ancho: el.offsetWidth, movida: t.scrollLeft, cabe: t.clientWidth, relleno });
     if (x === null) return;
-    const deGolpe = otra || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const deGolpe = otra || prefersReducedMotion();
     t.scrollTo({ left: x, behavior: deGolpe ? 'instant' : 'smooth' });
   }, []);
   /** «Volver a hoy» se va al tocarla: el foco pasa a hoy en cuanto queda elegido. */

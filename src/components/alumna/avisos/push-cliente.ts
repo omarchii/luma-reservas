@@ -1,3 +1,5 @@
+import { estaInstalada } from '@/lib/alumna/instalada';
+
 /** Cómo están los avisos de la app en este aparato. 'instalar': iPhone o iPad sin LÜMA en su inicio (sin eso no hay push). */
 export type PushState = 'activo' | 'preguntar' | 'bloqueado' | 'instalar' | 'no-disponible';
 
@@ -20,7 +22,7 @@ export function browserEnv(): PushEnv {
   const nav = navigator as Navigator & { standalone?: boolean };
   return {
     ua: nav.userAgent,
-    standalone: window.matchMedia('(display-mode: standalone)').matches || nav.standalone === true,
+    standalone: estaInstalada(),
     hasPush: 'serviceWorker' in nav && 'PushManager' in window,
     permission: 'Notification' in window ? Notification.permission : null,
     touchMac: /Macintosh/.test(nav.userAgent) && nav.maxTouchPoints > 1,

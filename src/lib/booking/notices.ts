@@ -1,4 +1,5 @@
-import { addDays, dayMonth, laHora, studioTime, weekdayOf } from './time';
+import { diaConNumero } from '@/lib/fechas-es';
+import { addDays, dayMonth, laHora, studioTime } from './time';
 
 export type NoticeKind =
   | 'reserva_hecha'
@@ -27,13 +28,11 @@ export type Notice = { kind: NoticeKind; title: string; body: string; href: stri
 /** Cómo se nombra una clase en un aviso: "Lun 23 nov · 6:00 PM", "6:00 PM" y el nombre de la coach. */
 export type ClassLabel = { when: string; time: string; coach: string };
 
-const DIAS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
-
 /**
  * «jueves 3 a las 8:00 AM», «a la 1:00 PM». Sin el mes: una clase que canceló tarde es de las próximas horas. `time` es
  * la hora de Cancún, «08:00».
  */
-const diaYHora = (date: string, time: string) => `${DIAS[weekdayOf(date)]} ${Number(date.slice(8))} a ${laHora(time)}`;
+const diaYHora = (date: string, time: string) => `${diaConNumero(date)} a ${laHora(time)}`;
 
 /**
  * Lo que el equipo escribió en «Qué les decimos» al cancelar una clase o cerrar un día, al final del aviso y en un solo

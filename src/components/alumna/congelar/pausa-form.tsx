@@ -2,7 +2,7 @@
 
 import { ArrowRightLeft, Calendar, Info } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, useTransition } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, useTransition } from 'react';
 import { pedirPausaAction } from '@/app/alumna/_acciones/mis-clases';
 import { AButton } from '@/components/alumna/button';
 import { AButtonError, ASinInternet } from '@/components/alumna/button-error';
@@ -14,8 +14,9 @@ import { BORRADOR_PAUSA, alertaTexto, faltaTexto, recuperarBorrador, resumenPaus
 import type { PaqueteCongelable } from '@/lib/alumna/congelar';
 import { MOTIVOS, OTRO_TEXTO } from '@/lib/alumna/mis-clases-textos';
 import type { FreezeReason } from '@/lib/booking/freeze';
-import { prefersReducedMotion } from '@/lib/breakpoints';
+import { isDesktop, prefersReducedMotion } from '@/lib/breakpoints';
 import { GENERIC_ERROR } from '@/lib/messages';
+import { useEnCliente } from '@/lib/use-en-cliente';
 import { cn } from '@/lib/utils';
 import { Calendario } from './calendario';
 
@@ -135,8 +136,6 @@ function guardarBorrador(b: BorradorPausa | null) {
   }
 }
 
-const sinCambios = () => () => {};
-
 const SACUDE: Keyframe[] = [
   { transform: 'translateX(0)' },
   { transform: 'translateX(-5px)', offset: 0.15 },
@@ -171,7 +170,7 @@ export function PausaForm({
   // Recuerda lo elegido (D1): si tocó la campana y regresó con la ✕, la página se vuelve a montar en el navegador y lo
   // lee antes de pintar. Al hidratar (entrada directa o recarga) empieza vacío, igual que en el servidor: no se descuadra
   // la hidratación (el patrón de `useDesdeCampana`).
-  const enCliente = useSyncExternalStore(sinCambios, () => true, () => false);
+  const enCliente = useEnCliente();
   const [inicio] = useState(() => (enCliente ? leerBorrador(p.id, lim) : null));
   const [motivo, setMotivo] = useState<FreezeReason | null>(inicio?.motivo ?? null);
   const [nota, setNota] = useState(inicio?.nota ?? '');
@@ -207,7 +206,7 @@ export function PausaForm({
     if ('vibrate' in navigator) navigator.vibrate(60);
     if (prefersReducedMotion()) return;
     // En computadora el resumen no es una tarjeta y no se mueve; solo el calendario.
-    const celular = !window.matchMedia('(min-width: 64rem)').matches;
+    const celular = !isDesktop();
     for (const el of celular ? [cal.current, resCel.current] : [cal.current]) el?.animate(SACUDE, { duration: 500, easing: 'cubic-bezier(0.36, 0.07, 0.19, 0.97)' });
   }
 

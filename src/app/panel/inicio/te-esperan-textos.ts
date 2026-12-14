@@ -7,6 +7,7 @@ import type { Tarjeta } from '@/lib/equipo/inicio/te-esperan';
 import { plural } from '@/lib/equipo/inicio/textos';
 import { NETWORK_ERROR } from '@/lib/messages';
 import type { PublishView } from '@/lib/publish/view-types';
+import { capitalizar } from '@/lib/text';
 
 /*
  * Lo que dice cada tarjeta de «Te esperan» (spec del panel, parte 2, 5.2). Puro: llega al navegador, así que nada de aquí
@@ -26,7 +27,7 @@ const DE_QUE: Record<TipoAvisoClase, string> = {
 /** «Del 14 al 21 de diciembre, por viaje»; sin motivo, solo las fechas. */
 function dePausa(desde: string, hasta: string, reason: 'viaje' | null): string {
   const dias = desde === hasta ? `el ${diaMesLargo(desde)}` : rangoCorto(desde, hasta);
-  return `${dias.charAt(0).toUpperCase()}${dias.slice(1)}${reason === 'viaje' ? ', por viaje' : ''}`;
+  return `${capitalizar(dias)}${reason === 'viaje' ? ', por viaje' : ''}`;
 }
 
 /** Qué cambió de su perfil, de las frases de `requestChanges`: la foto, el texto (presentación o certificación) o los dos. */

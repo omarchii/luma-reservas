@@ -4,18 +4,13 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useRef } from 'react';
 import { CURVA_UI } from '@/lib/curva';
 import { cn } from '@/lib/utils';
+import { moverEn } from '@/lib/teclas';
 import { medidasDePista, PISTA, PISTA_ELEGIDA, PISTA_OPCION, PISTA_OPCION_OFF, PISTA_OPCION_ON, PISTA_PALABRA } from './pista-estilos';
 
 export type PistaOpcion<T extends string> = { value: T; label: string };
 
-/** A qué opción lleva una tecla desde la `i` (null: esa tecla no mueve). Las flechas dan la vuelta. */
-export function moverEn(tecla: string, i: number, ultimo: number): number | null {
-  if (tecla === 'ArrowRight' || tecla === 'ArrowDown') return i === ultimo ? 0 : i + 1;
-  if (tecla === 'ArrowLeft' || tecla === 'ArrowUp') return i === 0 ? ultimo : i - 1;
-  if (tecla === 'Home') return 0;
-  if (tecla === 'End') return ultimo;
-  return null;
-}
+/** Se mudó a lib (la alumna lo usa sin traer este archivo, que trae motion); sigue saliendo de aquí para quien ya lo importa. */
+export { moverEn };
 
 /** El brinquito de la elegida (b5x-pop, p5-v2.css:226 y 258): de .9 y opacidad .4 a su tamaño, en .22 s con la curva única (técnica 8). */
 const BRINCO = { initial: { opacity: 0.4, scale: 0.9 }, animate: { opacity: 1, scale: 1 }, transition: { duration: 0.22, ease: CURVA_UI } };

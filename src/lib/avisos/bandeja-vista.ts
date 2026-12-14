@@ -1,7 +1,6 @@
 import { relojTexto, relojVozFrase, segundosRestantes } from '@/lib/alumna/espera-textos';
 import { MONTHS, daysBetween, studioDate, weekdayOf } from '@/lib/booking/time';
-
-const DIAS_CORTOS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+import { DIAS_ABREV as DIAS_CORTOS } from '@/lib/fechas-es';
 
 /** «Ahora», «Hace 3 min», «Hace 5 h» (el mismo día), «Ayer», «Sáb 28» (menos de 7 días) o «3 oct» (`avisosDe` del diseño). */
 export function cuandoLlego(at: Date, now: Date): string {

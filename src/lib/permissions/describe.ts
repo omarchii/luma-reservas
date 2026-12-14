@@ -1,6 +1,6 @@
 import { DEFAULT_ROLE_TEMPLATES, PERMISSION_CATALOG, type PermissionKey } from './catalog';
 import { esPuestoDeSiempre } from '@/lib/puestos/nombres';
-import { joinEs } from '@/lib/text';
+import { capitalizar, joinEs } from '@/lib/text';
 
 /** Cómo se dice cada permiso dentro de una frase ("Gaby puede …"). */
 const PHRASE: Record<PermissionKey, string> = {
@@ -120,7 +120,7 @@ export function shortPermissions(perms: Iterable<PermissionKey>): string {
   const shown = shownKeys(set);
   if (shown.length === 0) return 'Nada todavía';
   const text = joinEs(shown.map((k) => SHORT[k]));
-  return text.charAt(0).toUpperCase() + text.slice(1);
+  return capitalizar(text);
 }
 
 /** `role`: la clave del puesto. Sin `template`, la de fábrica (solo la tienen los tres); un agregado sin `template`, nada. */

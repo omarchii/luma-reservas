@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { ET } from '@/components/alumna/et';
 import { caminoFaltaTexto } from '@/lib/alumna/mis-clases-textos';
+import { isDesktop } from '@/lib/breakpoints';
 import { cn } from '@/lib/utils';
 
 /** Lo que tapa abajo la barra del celular (`.ln` de mas-2d.js le resta 96 px): ahí la línea todavía no se ve. */
@@ -32,7 +33,7 @@ export function CaminoLinea({
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const abajo = window.matchMedia('(width < 64rem)').matches ? BARRA_CEL : 0;
+    const abajo = isDesktop() ? 0 : BARRA_CEL;
     // Entera a la vista (como el dibujo): se llena; en cuanto sale, aunque sea un poco, se vacía para volver a llenarse.
     const io = new IntersectionObserver(([e]) => setVisto(e.intersectionRatio >= 0.98), { threshold: [0, 0.98], rootMargin: `0px 0px -${abajo}px 0px` });
     io.observe(el);

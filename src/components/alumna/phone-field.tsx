@@ -2,12 +2,13 @@
 
 import { Popover } from '@base-ui/react/popover';
 import { ChevronDown, type LucideIcon } from 'lucide-react';
-import { useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { Bandera, CountryList } from '@/components/alumna/country-list';
 import { AFieldError, ALabel } from '@/components/alumna/field';
 import { usePhoneInput } from '@/components/use-phone-input';
 import { describedBy } from '@/lib/aria-campo';
 import { callingCode, splitPhone, type CountryCode } from '@/lib/phone';
+import { useVentana } from '@/lib/use-ventana';
 import { cn } from '@/lib/utils';
 
 type Props = {
@@ -28,14 +29,6 @@ type Props = {
    */
   enLugarEnCelular?: boolean;
 };
-
-/** Celular: lo que no es ventana (la hoja sube de abajo por debajo de 600 px, como `ASheet`). */
-const CELULAR_MQ = '(width < 37.5rem)';
-function alCambiarAncho(onChange: () => void) {
-  const mq = window.matchMedia(CELULAR_MQ);
-  mq.addEventListener('change', onChange);
-  return () => mq.removeEventListener('change', onChange);
-}
 
 /** La tarjeta blanca de la lista (`.lada-l`): radio 18, 6 de relleno y su sombra. */
 const TARJETA = 'rounded-[18px] bg-(--a-card) p-1.5 shadow-[0_16px_48px_rgb(44_44_44/.18),0_0_0_1px_rgb(44_44_44/.06)] outline-none';
@@ -69,7 +62,8 @@ export function APhoneField({ id, label, icon, value, onChange, error, country: 
   const [open, setOpen] = useState(false);
   const { country, shown, options, input, type, pick } = usePhoneInput({ value, onChange, prefer, setPrefer });
   const name = options.find((o) => o.code === country)?.name ?? country;
-  const celular = useSyncExternalStore(alCambiarAncho, () => window.matchMedia(CELULAR_MQ).matches, () => false);
+  // Celular: lo que no es ventana (la hoja sube de abajo por debajo de 600 px, como `ASheet`); en el servidor y al hidratar, no.
+  const celular = useVentana() === false;
   const enLugar = enLugarEnCelular && celular;
   const caja = useRef<HTMLDivElement>(null);
   const boton = useRef<HTMLButtonElement>(null);

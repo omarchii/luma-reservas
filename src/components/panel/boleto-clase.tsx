@@ -1,10 +1,10 @@
-/* eslint-disable @next/next/no-img-element -- las fotos ya salen recortadas y comprimidas del almacén, como en el resto del panel */
 import { CircleX } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { fijaN } from '@/lib/alumna/fechas';
 import type { CoachView } from '@/lib/alumna/horario';
 import { timeLabel } from '@/lib/booking/time';
 import { cn } from '@/lib/utils';
+import { FotoDeCoach } from './foto-coach';
 
 type Props = {
   /** Arriba de la hora: «Hoy, miércoles 9». */
@@ -73,10 +73,5 @@ export function Foto({ coach, cancelada, lista }: { coach: CoachView | null; can
       : 'h-[4.5rem] w-[3.375rem] rounded-[1rem] lg:rounded-[999px_999px_0.75rem_0.75rem]',
     cancelada && 'opacity-70 grayscale',
   );
-  if (coach?.photo) return <img src={coach.photo} alt="" loading="lazy" decoding="async" className={cls} />;
-  return (
-    <span aria-hidden className={cls}>
-      {coach ? <b className={cn('font-heading font-normal', lista ? 'text-[1.25rem] lg:text-base' : 'text-[1.625rem]')}>{coach.first.trim().charAt(0).toUpperCase()}</b> : null}
-    </span>
-  );
+  return <FotoDeCoach coach={coach} className={cls} letra={cn('font-heading font-normal', lista ? 'text-[1.25rem] lg:text-base' : 'text-[1.625rem]')} lazy />;
 }

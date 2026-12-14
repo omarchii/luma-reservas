@@ -11,10 +11,9 @@ import { ATextLink, aTextLink } from '@/components/alumna/text-link';
 import { Spinner } from '@/components/publish/spinner';
 import { diaLargo, mayuscula, rangoTexto, type EstadoCongelar } from '@/lib/alumna/calendario-pausa';
 import type { PaqueteCongelable } from '@/lib/alumna/congelar';
-import { DIAS } from '@/lib/alumna/fechas';
 import { MOTIVOS, diaMesLargo, pausaAceptadaTexto, usadaTexto } from '@/lib/alumna/mis-clases-textos';
 import { quitarPausaDe } from '@/lib/alumna/mis-clases-vista';
-import { weekdayOf } from '@/lib/booking/time';
+import { diaConNumero } from '@/lib/fechas-es';
 import { cn } from '@/lib/utils';
 
 /*
@@ -25,7 +24,7 @@ import { cn } from '@/lib/utils';
 
 export type EstadoVista = Exclude<EstadoCongelar, 'pedir'> | 'enviada';
 
-const claseDel = (date: string) => `Tu clase del ${DIAS[weekdayOf(date)]} ${Number(date.slice(8))}`;
+const claseDel = (date: string) => `Tu clase del ${diaConNumero(date)}`;
 
 /** `.btn.quieto`: sin fondo ni línea, 49 px de alto y 16 px a los lados. */
 const QUIETO = 'border border-transparent px-4 py-[13px] text-sm leading-[21px]';

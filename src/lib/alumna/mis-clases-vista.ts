@@ -1,8 +1,9 @@
 import type { BookingRules } from '@/lib/booking/rules';
 import { GENERIC_ERROR, SERVER_ERROR } from '@/lib/messages';
 import { addDays, dayMonth, daysBetween, laHora, weekdayOf } from '@/lib/booking/time';
+import { diaConNumero } from '@/lib/fechas-es';
 import type { Pausa } from './congelar';
-import { DIAS, DIAS_TITULO } from './fechas';
+import { DIAS_TITULO } from './fechas';
 import type { MiClase, MiPaquete, MisClases } from './mis-clases';
 import { CANCEL_YA_TARDE, cancelDialog, faltanMenos, filaTexto, hastaAntes, nombrePaquete, pausaTextos, porVencerTexto, vencioTexto, type CancelDialog } from './mis-clases-textos';
 
@@ -16,7 +17,7 @@ import { CANCEL_YA_TARDE, cancelDialog, faltanMenos, filaTexto, hastaAntes, nomb
  * (`dayParts().title`); mañana, igual pero con «Mañana» (el dibujo no la pinta).
  */
 export function diaLargo(date: string, today: string): string {
-  const dia = `${DIAS[weekdayOf(date)]} ${Number(date.slice(8))}`;
+  const dia = diaConNumero(date);
   if (date === today) return `Hoy, ${dia}`;
   if (date === addDays(today, 1)) return `Mañana, ${dia}`;
   return `${DIAS_TITULO[weekdayOf(date)]} ${Number(date.slice(8))}`;
@@ -206,12 +207,12 @@ function nombreConClases(p: Pick<MiPaquete, 'name' | 'classes'>): string {
 function empiezaTexto(date: string, today: string): string {
   const faltan = daysBetween(today, date);
   if (faltan === 1) return 'Empieza mañana';
-  return `Empieza el ${faltan <= 14 ? `${DIAS[weekdayOf(date)]} ${Number(date.slice(8))}` : dayMonth(date)}`;
+  return `Empieza el ${faltan <= 14 ? diaConNumero(date) : dayMonth(date)}`;
 }
 
 function paqueteVista(p: MiPaquete, fila: Pick<MiPaquete, 'name'>[], reglas: Pick<BookingRules, 'ilimitadoPorDia'>, today: string): PaqueteVista {
   // Por vencer, con el día de la semana, como el dibujo («Vence el miércoles 2»); si no, «Vence el 30 dic».
-  const vence = p.porVencer === null ? `Vence el ${dayMonth(p.expiresOn)}` : `Vence el ${DIAS[weekdayOf(p.expiresOn)]} ${Number(p.expiresOn.slice(8))}`;
+  const vence = p.porVencer === null ? `Vence el ${dayMonth(p.expiresOn)}` : `Vence el ${diaConNumero(p.expiresOn)}`;
   const pz = pausaDe(p);
   const t = pz ? pausaTextos(pz, today) : null;
   // Los de la fila no: empiezan cuando se acabe el de adelante, no en una fecha fija.
@@ -296,7 +297,7 @@ export function reservaDesde(paquetes: Pick<MiPaquete, 'pausa' | 'enFila' | 'sta
 }
 
 /** «mañana, martes 8» o «el martes 8», con el formato de las fechas de la spec 2A (2026-12-05). */
-const desdeTexto = (date: string, today: string) => `${date === addDays(today, 1) ? 'mañana, ' : 'el '}${DIAS[weekdayOf(date)]} ${Number(date.slice(8))}`;
+const desdeTexto = (date: string, today: string) => `${date === addDays(today, 1) ? 'mañana, ' : 'el '}${diaConNumero(date)}`;
 
 /**
  * Paquetes abierta desde Mis clases (B9 del 3e): la misma página, con la flecha que regresa a Mis clases en celular.

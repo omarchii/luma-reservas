@@ -87,8 +87,8 @@ function Tema({ tema, id, abierto, alternar }: { tema: Topic; id: string; abiert
         className={cn(
           'grid motion-reduce:transition-none',
           abierto
-            ? 'visible grid-rows-[1fr] [transition:grid-template-rows_.35s_cubic-bezier(.16,1,.3,1)]'
-            : 'invisible grid-rows-[0fr] [transition:grid-template-rows_.35s_cubic-bezier(.16,1,.3,1),visibility_0s_linear_.35s]',
+            ? 'visible grid-rows-[1fr] [transition:grid-template-rows_.35s_var(--e-ui)]'
+            : 'invisible grid-rows-[0fr] [transition:grid-template-rows_.35s_var(--e-ui),visibility_0s_linear_.35s]',
         )}
       >
         <div className="min-h-0 overflow-hidden">

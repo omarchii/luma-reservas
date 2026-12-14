@@ -37,6 +37,7 @@ import {
 } from '@/lib/panel/clases/semana';
 import { lugaresDeSemana } from '@/lib/panel/lugares';
 import { releerAlIrse } from '@/lib/panel/releer-con-red';
+import { inicial } from '@/lib/text';
 import { cn } from '@/lib/utils';
 import { ConPunto } from './con-punto';
 import { useContextoDeClases, useGuardando, useHojasDeClases } from './contexto';
@@ -491,7 +492,7 @@ function CabezaDeGrupo({ turno, coach, nombre, esHoy }: { turno: string | null; 
         <img data-foto-coach="" src={coach.photo} alt="" loading="lazy" decoding="async" className={cn(arco, 'object-cover object-top')} />
       ) : (
         <span data-foto-coach="" aria-hidden className={cn('grid place-items-center font-heading text-base', arco)}>
-          {coach.first.trim().charAt(0).toUpperCase()}
+          {inicial(coach.first)}
         </span>
       )}
       <span className="flex min-w-0 flex-col gap-0.5">

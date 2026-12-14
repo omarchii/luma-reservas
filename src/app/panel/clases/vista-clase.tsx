@@ -1,5 +1,4 @@
 'use client';
-/* eslint-disable @next/next/no-img-element -- las fotos ya salen recortadas y comprimidas del almacén, como en el resto del panel */
 
 import { Menu } from '@base-ui/react/menu';
 import { ArrowRightLeft, Calendar, Check, CircleX, Ellipsis, Heart, House, Pencil, Plus, Ticket, Users, type LucideIcon } from 'lucide-react';
@@ -11,6 +10,7 @@ import { PreguntaAlSalir } from '@/components/kit/guardar';
 import { Pista } from '@/components/kit/pista';
 import { Sheet } from '@/components/kit/sheet';
 import { Forma } from '@/components/panel/forma';
+import { FotoDeCoach } from '@/components/panel/foto-coach';
 import { Pie } from '@/components/panel/hoja-d33';
 import { FOCO_HIJA } from '@/components/shell/hija-abierta';
 import { Button } from '@/components/ui/button';
@@ -22,6 +22,7 @@ import { abreLlegoSinReserva, cortarNota, cuandoEmpieza, largoDeNota, marcaDe, n
 import { ENTRADAS_ALUMNAS } from '@/lib/panel/entradas-alumnas';
 import { hayLugarLibre } from '@/lib/panel/reservar';
 import { sinLista } from '@/lib/panel/lugares';
+import { inicial } from '@/lib/text';
 import { useDesktop } from '@/lib/use-desktop';
 import { cn } from '@/lib/utils';
 import { guardarNotaAction, pasarListaAction } from './actions';
@@ -146,7 +147,7 @@ function Cabecera({ clase: c, soloSuyas }: { clase: ClaseEquipo; soloSuyas: bool
   const aire = hayMenu && (soloSuyas ? 'lg:pr-11' : 'pr-11');
   return (
     <header className={cn('relative flex items-center gap-4 rounded-[1.5rem] bg-arena p-4 text-ink', soloSuyas && 'max-lg:flex-col max-lg:gap-2.5 max-lg:text-center')}>
-      {!soloSuyas && <FotoDeCoach coach={c.coach} gris={cancelada} />}
+      {!soloSuyas && <FotoEnArco coach={c.coach} gris={cancelada} />}
       <div className={cn('min-w-0 flex-1', soloSuyas && 'max-lg:flex-none')}>
         <p className={cn('flex min-h-[1.3125rem] items-center text-[0.875rem]', soloSuyas && 'max-lg:justify-center', aire)}>
           {cancelada ? (
@@ -193,19 +194,14 @@ function Cabecera({ clase: c, soloSuyas }: { clase: ClaseEquipo; soloSuyas: bool
 }
 
 /** La foto de la coach en arco (`d-ft.xl` en `d-kv`): 72 × 92 en celular y 64 × 82 en computadora; sin foto, su inicial. */
-function FotoDeCoach({ coach, gris }: { coach: ClaseEquipo['coach']; gris: boolean }) {
+function FotoEnArco({ coach, gris }: { coach: ClaseEquipo['coach']; gris: boolean }) {
   const cls = cn(
     'grid h-[5.75rem] w-[4.5rem] shrink-0 place-items-center overflow-hidden rounded-[999px_999px_0.875rem_0.875rem] bg-surface object-cover object-top lg:h-[5.125rem] lg:w-16',
     // Sin lugar junto a la hora y los tres puntos (letra grande en celular), se va la foto: «con Cami» ya dice quién.
     '@max-[20rem]/clase:hidden',
     gris && 'opacity-70 grayscale',
   );
-  if (coach.photo) return <img src={coach.photo} alt="" decoding="async" className={cls} />;
-  return (
-    <span aria-hidden className={cls}>
-      <b className="font-heading text-[2.375rem] font-normal lg:text-[2.125rem]">{coach.first.trim().charAt(0).toUpperCase()}</b>
-    </span>
-  );
+  return <FotoDeCoach coach={coach} className={cls} letra="font-heading text-[2.375rem] font-normal lg:text-[2.125rem]" />;
 }
 
 type Opcion = { texto: string; Icono: LucideIcon; hoja: HojaDeClases; rojo?: boolean };
@@ -546,7 +542,7 @@ function Lugar({ lugar: l, marca, brinca }: { lugar: LugarEquipo; marca: Marca; 
         brinca && marca && BRINCO,
       )}
     >
-      {l.reserva?.alumna.name.trim().charAt(0).toUpperCase()}
+      {l.reserva ? inicial(l.reserva.alumna.name) : undefined}
     </i>
   );
 }

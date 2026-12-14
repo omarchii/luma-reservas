@@ -3,7 +3,7 @@
 import { Dialog } from '@base-ui/react/dialog';
 import { Calendar, Clock, Ticket, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState, useTransition } from 'react';
+import { useRef, useState, useTransition } from 'react';
 import { cancelarAction } from '@/app/alumna/_acciones/mis-clases';
 import { AButton } from '@/components/alumna/button';
 import { AButtonError, ASinInternet } from '@/components/alumna/button-error';
@@ -12,6 +12,7 @@ import { CoachAvatar } from '@/components/alumna/coach-avatar';
 import { ET } from '@/components/alumna/et';
 import { ASheet, ASheetFooter } from '@/components/alumna/sheet';
 import { ATextLink } from '@/components/alumna/text-link';
+import { useTituloConFoco } from '@/components/alumna/use-titulo-con-foco';
 import type { CoachView } from '@/lib/alumna/horario';
 import type { MiClase } from '@/lib/alumna/mis-clases';
 import { cancelToast, cancelToastCelular } from '@/lib/alumna/mis-clases-textos';
@@ -62,11 +63,7 @@ export function CancelarVentana({ clase: c, coach, today, tardeGasta, cancelarHo
   };
 
   // El lector de pantalla y el teclado empiezan en el título, como en las demás hojas (`ASheetHeader`).
-  useEffect(() => {
-    titulo.current?.focus();
-    const f = requestAnimationFrame(() => titulo.current?.focus());
-    return () => cancelAnimationFrame(f);
-  }, []);
+  useTituloConFoco(titulo);
 
   function confirmar() {
     setFalla(null);

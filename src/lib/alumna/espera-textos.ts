@@ -3,8 +3,8 @@
  * dibujo cerrado en ELECCIONES-2E.md). Lo importan las piezas del navegador: aquí no entra nada del servidor.
  */
 
-import { laHora, timeLabel, weekdayOf } from '@/lib/booking/time';
-import { DIAS } from './fechas';
+import { laHora, timeLabel } from '@/lib/booking/time';
+import { diaConNumero } from '@/lib/fechas-es';
 
 /** La marca de la liga del aviso para todas (G15): `/clase/<id>?aviso=lugar`. */
 export const AVISO_LUGAR = 'lugar';
@@ -226,7 +226,7 @@ export const ERROR_TOMAR = 'No pudimos tomar tu lugar. Revisa tu internet e int�
 
 /** «de hoy» o «del jueves 3»: para los nombres de los botones («Salir de la lista de espera del jueves 3 a las 10:00 AM»). */
 export function delDia(date: string, today: string): string {
-  return date === today ? 'de hoy' : `del ${DIAS[weekdayOf(date)]} ${Number(date.slice(8))}`;
+  return date === today ? 'de hoy' : `del ${diaConNumero(date)}`;
 }
 
 /**

@@ -1,5 +1,6 @@
 import type { ReformerFuera } from '@/lib/booking/reformer-fuera';
 import type { FilaNoCabe, PreviaSacar, ReformerVista, ReformersVista } from '@/lib/equipo/reformers';
+import { capitalizar as conMayuscula } from '@/lib/text';
 
 /*
  * Los reformers en la pantalla (spec del panel, sección 9; dibujo: bloque 3, `reformers`, p3-linea.js:147-166; «Sacar de
@@ -25,7 +26,7 @@ export const DOS_TARJETAS = 'grid gap-4 lg:grid-cols-[repeat(auto-fit,minmax(min
 
 export type Boton = { texto: string; apagado: boolean };
 
-export const conMayuscula = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+export { conMayuscula };
 
 /** «5 en uso» o «4 en uso · 1 guardado» (`b3-sal-p`, p3-linea.js:163). */
 export function resumenSalon(v: Pick<ReformersVista, 'reformers' | 'enUso'>): string {

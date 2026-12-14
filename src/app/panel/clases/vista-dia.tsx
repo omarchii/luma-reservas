@@ -1,6 +1,5 @@
 'use client';
 
-/* eslint-disable @next/next/no-img-element -- las fotos ya salen recortadas y comprimidas del almacén, como en el resto del panel */
 import { CalendarX, CircleX, Clock, Lock, Plus } from 'lucide-react';
 import Link from 'next/link';
 import type { MouseEvent } from 'react';
@@ -9,6 +8,7 @@ import { EYEBROW_CLASS, PageHead } from '@/components/kit/page-head';
 import { Pista } from '@/components/kit/pista';
 import { FiguraLugares } from '@/components/panel/figura-lugares';
 import { Forma } from '@/components/panel/forma';
+import { FotoDeCoach } from '@/components/panel/foto-coach';
 import { Pie } from '@/components/panel/hoja-d33';
 import { Button } from '@/components/ui/button';
 import { addDays, laHora, timeLabel, weekdayOf } from '@/lib/booking/time';
@@ -361,12 +361,7 @@ function FotoCoach({ coach, gris, xl, fondo }: { coach: ClaseEquipo['coach']; gr
     gris && 'opacity-70 grayscale',
     CON_FOTO,
   );
-  if (coach.photo) return <img data-foto-coach src={coach.photo} alt="" decoding="async" className={cls} />;
-  return (
-    <span data-foto-coach aria-hidden className={cls}>
-      <b className={cn('font-heading font-normal', xl ? 'text-[2.375rem] lg:text-[2.125rem]' : 'text-[1.25rem] lg:text-[1rem]')}>{coach.first.trim().charAt(0).toUpperCase()}</b>
-    </span>
-  );
+  return <FotoDeCoach coach={coach} className={cls} letra={cn('font-heading font-normal', xl ? 'text-[2.375rem] lg:text-[2.125rem]' : 'text-[1.25rem] lg:text-[1rem]')} marca />;
 }
 
 /**

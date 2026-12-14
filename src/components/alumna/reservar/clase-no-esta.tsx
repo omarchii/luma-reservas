@@ -6,7 +6,7 @@ import { useEffect, useRef } from 'react';
 import { ET } from '@/components/alumna/et';
 import { ASheet, ASheetHeader } from '@/components/alumna/sheet';
 import { aTextLink } from '@/components/alumna/text-link';
-import { useDesktop } from '@/components/alumna/use-desktop';
+import { useDesktop } from '@/lib/use-desktop';
 import { NoPuedeBoton, NoPuedeIcono, NoPuedeLead, noPuedeTexto } from './no-puede';
 
 /** La clase ya no existe: «Esa clase ya no está en el horario», sin el renglón de la clase (lectura 28). */

@@ -1,5 +1,6 @@
-import { addDays, studioDate, studioInstant, studioTime, timeLabel, weekdayOf } from '@/lib/booking/time';
+import { addDays, studioDate, studioInstant, studioTime, timeLabel } from '@/lib/booking/time';
 import { turnoDe } from '@/lib/booking/turno';
+import { fechaLarga } from '@/lib/fechas-es';
 
 /*
  * La barra de horarios de Entrar, en computadora (dibujo `regla` y `PCS.login`, fuente/libre-d.js:81-95 y 122; bloque 12).
@@ -24,8 +25,6 @@ export type BarraDeHoy = {
   frase: string;
 };
 
-const DIAS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'] as const;
-const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'] as const;
 const enMinutos = (hora: string) => Number(hora.slice(0, 2)) * 60 + Number(hora.slice(3, 5));
 
 /** «8 min», «1 h», «1 h 5 min» (`falta`, libre-d.js:84). */
@@ -68,7 +67,7 @@ export function barraDeHoy(clases: readonly ClaseDeHoy[], ahora: Date): BarraDeH
         ? `La siguiente clase empieza en ${falta(sig.inicio - now)}.`
         : 'Las clases de hoy ya terminaron.';
   return {
-    fecha: `Hoy, ${DIAS[weekdayOf(dia)]} ${Number(dia.slice(8, 10))} de ${MESES[Number(dia.slice(5, 7)) - 1]}`,
+    fecha: `Hoy, ${fechaLarga(dia)}`,
     manana: del('manana'),
     tarde: del('tarde'),
     hayClases: todas.length > 0,

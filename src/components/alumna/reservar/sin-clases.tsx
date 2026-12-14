@@ -9,7 +9,7 @@ import { aButton } from '@/components/alumna/button';
 import { horarioHref, useHorarioParam } from '@/components/alumna/horario/params';
 import { AModal, AModalDescription, AModalTitle } from '@/components/alumna/modal';
 import { ATextLink } from '@/components/alumna/text-link';
-import { useDesktop } from '@/components/alumna/use-desktop';
+import { useDesktop } from '@/lib/use-desktop';
 import { cn } from '@/lib/utils';
 
 /** El aro del saldo en cero (`.aro` de linea.css). */

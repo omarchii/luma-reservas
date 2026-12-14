@@ -12,6 +12,7 @@ import { DIAS, MESES } from '@/lib/alumna/fechas';
 import type { DayView, Horario } from '@/lib/alumna/horario';
 import type { ScheduleView } from '@/lib/alumna/preferencias';
 import { weekdayOf } from '@/lib/booking/time';
+import { capitalizar } from '@/lib/text';
 import { cn } from '@/lib/utils';
 import { CoachCaritas, CoachViendo } from './coach-filter';
 import { DayList } from './day-list';
@@ -344,7 +345,7 @@ export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, 
   if (!day) {
     // Sin clases se queda el renglón del mes y «Hoy, …» arriba, como con clases (`dayParts`, que no se importa aquí: lee la base).
     const [y, m, d] = horario.today.split('-').map(Number);
-    const mes = `${MESES[m - 1].charAt(0).toUpperCase()}${MESES[m - 1].slice(1)} ${y}`;
+    const mes = `${capitalizar(MESES[m - 1])} ${y}`;
     return (
       <div className="flex flex-col gap-3">
         <div data-titulo-horario className={RENGLON}>

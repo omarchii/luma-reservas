@@ -1,4 +1,6 @@
 import { MONTHS, weekdayOf } from '@/lib/booking/time';
+import { fechaLarga } from '@/lib/fechas-es';
+import { capitalizar } from '@/lib/text';
 import type { Meta, Tomada } from './camino';
 import { DIAS, MESES } from './fechas';
 import { diaMesLargo } from './mis-clases-textos';
@@ -32,7 +34,7 @@ export function selloFecha(date: string, today: string): string {
 export function desdeTexto(tomadas: number, desde: string | null, today: string): string | null {
   if (!tomadas || !desde) return null;
   const otroAnio = anio(desde) === anio(today) ? '' : ` de ${anio(desde)}`;
-  if (tomadas === 1) return `Tu primera clase fue el ${DIAS[weekdayOf(desde)]} ${diaMesLargo(desde)}${otroAnio}.`;
+  if (tomadas === 1) return `Tu primera clase fue el ${fechaLarga(desde)}${otroAnio}.`;
   return `Desde el ${diaMesLargo(desde)}${otroAnio}.`;
 }
 
@@ -76,7 +78,7 @@ export function porMes(lista: Tomada[], today: string): MesTomadas[] {
     let g = out.at(-1);
     if (!g || g.month !== month) {
       const nombre = MESES[Number(month.slice(5)) - 1];
-      const titulo = nombre.charAt(0).toUpperCase() + nombre.slice(1) + (anio(month) === anio(today) ? '' : ` ${anio(month)}`);
+      const titulo = capitalizar(nombre) + (anio(month) === anio(today) ? '' : ` ${anio(month)}`);
       g = { month, titulo, clases: [] };
       out.push(g);
     }

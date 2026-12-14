@@ -11,6 +11,7 @@ import { turnoDe, type Turno } from '@/lib/booking/turno';
 import { DIAS, DOW, MESES, rangeLabel, weekTitle } from '@/lib/alumna/fechas';
 import { photoViews } from '@/lib/photos/service';
 import { getPhotoStorage, type PhotoStorage } from '@/lib/photos/storage';
+import { capitalizar } from '@/lib/text';
 
 // Viven en fechas.ts (las necesita el navegador); aquí conservan su nombre.
 export { rangeLabel, weekTitle };
@@ -75,7 +76,6 @@ export type Horario = {
   abiertos: string[];
 };
 
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const parts = (date: string) => date.split('-').map(Number) as [number, number, number];
 
 /** Cómo se nombra un día en cada lugar de las pantallas. `today` es el día de Cancún de hoy. */
@@ -87,12 +87,12 @@ export function dayParts(date: string, today: string): DayParts {
     date,
     tag: hoy ? 'HOY' : DOW[w],
     day: d,
-    title: hoy ? `Hoy, ${DIAS[w]} ${d}` : `${cap(DIAS[w])} ${d}`,
-    short: hoy ? `Hoy ${d}` : `${cap(DOW[w].toLowerCase())} ${d}`,
-    eyebrow: hoy ? `Hoy · ${DIAS[w]} ${d}` : `${cap(DIAS[w])} ${d} de ${MESES[m - 1]}`,
-    eyebrowDia: hoy ? `Hoy · ${DIAS[w]} ${d}` : `${cap(DIAS[w])} ${d}`,
-    long: `${cap(DIAS[w])} ${d} de ${MESES[m - 1]}`,
-    month: `${cap(MESES[m - 1])} ${y}`,
+    title: hoy ? `Hoy, ${DIAS[w]} ${d}` : `${capitalizar(DIAS[w])} ${d}`,
+    short: hoy ? `Hoy ${d}` : `${capitalizar(DOW[w].toLowerCase())} ${d}`,
+    eyebrow: hoy ? `Hoy · ${DIAS[w]} ${d}` : `${capitalizar(DIAS[w])} ${d} de ${MESES[m - 1]}`,
+    eyebrowDia: hoy ? `Hoy · ${DIAS[w]} ${d}` : `${capitalizar(DIAS[w])} ${d}`,
+    long: `${capitalizar(DIAS[w])} ${d} de ${MESES[m - 1]}`,
+    month: `${capitalizar(MESES[m - 1])} ${y}`,
   };
 }
 

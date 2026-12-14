@@ -14,7 +14,7 @@ import { horarioHref, useHorarioParam } from '@/components/alumna/horario/params
 import { Datos } from '@/components/alumna/reservar/lugar-sheet';
 import { ASheet, ASheetHeader, PIE_FIJO } from '@/components/alumna/sheet';
 import { aTextLink } from '@/components/alumna/text-link';
-import { useDesktop } from '@/components/alumna/use-desktop';
+import { useDesktop } from '@/lib/use-desktop';
 import { prefersReducedMotion } from '@/lib/breakpoints';
 import type { Clase } from '@/lib/alumna/clase';
 import type { Espera } from '@/lib/alumna/espera';

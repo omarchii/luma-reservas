@@ -1,10 +1,10 @@
 'use client';
 
-/* eslint-disable @next/next/no-img-element -- las fotos ya salen recortadas y comprimidas del almacén, como en el resto del panel */
 import { motion, useReducedMotion } from 'motion/react';
 import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { EYEBROW_CLASS } from '@/components/kit/page-head';
 import { moverEn } from '@/components/kit/pista';
+import { FotoDeCoach } from '@/components/panel/foto-coach';
 import type { CoachView } from '@/lib/alumna/horario';
 import { CURVA_UI, CURVA_UI_CSS } from '@/lib/curva';
 import { cn } from '@/lib/utils';
@@ -103,12 +103,7 @@ const ELEGIDA = 'shadow-[inset_0_0_0_1.5px_var(--ink)]';
 /** La foto de una coach en su tarjeta (`.d-ft.gr` de 52×68, p1-linea.css:116; libre-d.css:11-16): esquinas en celular, arco en computadora; sin foto, su inicial sobre arena. */
 export function FotoCoach({ coach }: { coach: CoachView }) {
   const cls = 'grid h-[4.25rem] w-[3.25rem] max-w-full shrink-0 place-items-center overflow-hidden rounded-[1rem] bg-arena object-cover object-top lg:rounded-[999px_999px_0.75rem_0.75rem]';
-  if (coach.photo) return <img src={coach.photo} alt="" loading="lazy" decoding="async" className={cls} />;
-  return (
-    <span aria-hidden className={cls}>
-      <b className="font-heading text-[1.625rem] font-normal">{coach.first.trim().charAt(0).toUpperCase()}</b>
-    </span>
-  );
+  return <FotoDeCoach coach={coach} className={cls} letra="font-heading text-[1.625rem] font-normal" lazy />;
 }
 
 /** Una coach para elegir (b1-co, p1-linea.css:113-119; en celular b6-co, p6-linea.css:23-25): su foto y lo que va abajo. */

@@ -3,12 +3,14 @@
 import { Ticket } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { aButton } from '@/components/alumna/button';
 import type { OfertaVista } from '@/lib/alumna/espera';
 import { useHorarioParam } from '@/components/alumna/horario/params';
+import { useCuentaPausable } from '@/components/alumna/use-cuenta-pausable';
 import { avisoOferta, segundosRestantes, type AvisoOferta } from '@/lib/alumna/espera-textos';
 import { isDesktop, prefersReducedMotion } from '@/lib/breakpoints';
+import { bajoRuta } from '@/lib/rutas';
 import { cn } from '@/lib/utils';
 import { OfertaVentana, type FinalOferta } from './oferta';
 import { PUNTO_LLEGA, claveOferta, fueAvisada, puntoALaVista, recordarAvisada, tomarFlota } from './punto';
@@ -97,7 +99,7 @@ export function enfocarTitulo({ en }: { en?: string } = {}) {
 type Fija = { como: 'final'; o: OfertaVista; final: FinalOferta } | { como: 'ya_tomado'; o: OfertaVista };
 
 /** Donde el aviso no sale (lectura 26): las páginas de una clase y Mis clases, que ya enseña su tarjeta (G14). */
-const sinAviso = (pathname: string) => pathname.startsWith('/clase/') || pathname === '/mis-clases' || pathname.startsWith('/mis-clases/');
+const sinAviso = (pathname: string) => pathname.startsWith('/clase/') || bajoRuta(pathname, '/mis-clases');
 
 /**
  * «Se liberó tu lugar» al abrir la app, sobre lo que esté viendo (lectura 13). Primero la que vence antes (G10).
@@ -301,7 +303,6 @@ function Flota({ aviso, enClase, onFin }: { aviso: AvisoOferta; enClase: boolean
     soltar.current = fin;
     return () => fin();
   }, []);
-  const quedan = useRef(FLOTA_DURA_MS);
   const conFoco = useRef(false);
   // Si el título, el «·» y la hora no caben en un renglón (solo con la letra grande en computadora), la hora baja de renglón
   // y el «·» se quita. Se miden los textos, no dónde quedó la hora: sin el «·» podría volver a caber y no se decidiría nunca.
@@ -345,7 +346,7 @@ function Flota({ aviso, enClase, onFin }: { aviso: AvisoOferta; enClase: boolean
     mira.observe(r);
     return () => mira.disconnect();
   }, []);
-  const irse = useEffectEvent(() => {
+  const irse = () => {
     if (prefersReducedMotion()) return onFin();
     const a = caja.current;
     const p = puntoALaVista();
@@ -368,19 +369,12 @@ function Flota({ aviso, enClase, onFin }: { aviso: AvisoOferta; enClase: boolean
     window.dispatchEvent(new Event(PUNTO_LLEGA));
     soltar.current?.(true);
     setSaliendo('punto');
-  });
+  };
   // También mientras lo tapa una hoja o un menú, o la página está oculta: no se gasta sin que lo vea.
   const oculto = useTapado(true);
   const pausado = encima || foco || oculto;
-  useEffect(() => {
-    if (pausado || saliendo) return;
-    const desde = Date.now();
-    const timer = setTimeout(() => irse(), Math.max(quedan.current, 0));
-    return () => {
-      clearTimeout(timer);
-      quedan.current -= Date.now() - desde;
-    };
-  }, [pausado, saliendo]);
+  // Parada mientras está pausada o ya saliendo (`saliendo` solo es falso con `false`).
+  useCuentaPausable(FLOTA_DURA_MS, pausado || saliendo !== false, irse);
   // Si la oferta se acaba con el foco en «Verlo», el foco no se pierde: va al título. En `useLayoutEffect`, que se limpia
   // antes de quitar el aviso (al quitarlo, el navegador puede avisar que salió el foco).
   useLayoutEffect(

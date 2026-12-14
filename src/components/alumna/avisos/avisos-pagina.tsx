@@ -11,7 +11,7 @@ import { CabeceraCel } from '@/components/alumna/cabecera-cel';
 import { CuentaMigas } from '@/components/alumna/cuenta/cabeza';
 import { ET } from '@/components/alumna/et';
 import { AppColumns } from '@/components/alumna/shell';
-import { useDesktop } from '@/components/alumna/use-desktop';
+import { useDesktop } from '@/lib/use-desktop';
 import type { BandejaVista } from '@/lib/avisos/bandeja';
 import { cn } from '@/lib/utils';
 

@@ -1,12 +1,9 @@
 'use client';
 
-import { useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import { countryOptions, formatNational, joinPhone, splitPhone, type CountryCode } from '@/lib/phone';
 import { caretPosition, phoneTyped } from '@/lib/phone-caret';
-
-const noop = () => () => {};
-/** Los nombres de los países los da cada navegador y no siempre son los del servidor: la lista se arma ya en la pantalla. */
-const useOnClient = () => useSyncExternalStore(noop, () => true, () => false);
+import { useEnCliente } from '@/lib/use-en-cliente';
 
 /**
  * La lógica del celular con su país, igual en el panel (components/phone-field.tsx) y en la alumna
@@ -16,7 +13,8 @@ const useOnClient = () => useSyncExternalStore(noop, () => true, () => false);
 export function usePhoneInput({ value, onChange, prefer, setPrefer }: { value: string; onChange: (value: string) => void; prefer: CountryCode; setPrefer: (c: CountryCode) => void }) {
   const { country, national } = splitPhone(value, prefer);
   const shown = formatNational(country, national);
-  const onClient = useOnClient();
+  // Los nombres de los países los da cada navegador y no siempre son los del servidor: la lista se arma ya en la pantalla.
+  const onClient = useEnCliente();
   const options = useMemo(() => (onClient ? countryOptions() : []), [onClient]);
   const input = useRef<HTMLInputElement>(null);
   // Cuántos dígitos quedan antes del cursor: al acomodar los espacios, el cursor no salta al final.

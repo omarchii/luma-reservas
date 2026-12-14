@@ -29,6 +29,7 @@ import {
 } from '@/lib/alumna/espera-textos';
 import type { CoachView } from '@/lib/alumna/horario';
 import { PAQUETES_DESDE_MIS, diaCorto } from '@/lib/alumna/mis-clases-vista';
+import { describedBy } from '@/lib/aria-campo';
 import { timeLabel } from '@/lib/booking/time';
 import { cn } from '@/lib/utils';
 import { Frases, SinClaseLinea, TituloE } from './piezas';
@@ -345,7 +346,7 @@ function OfertaTarjeta({ f, coach, today, seg, yendo, onYendo, onNoSePudo, onAvi
   // G33: el renglón sin clases no se pinta mientras está el aviso de fallo; entonces «Tomar mi lugar» tampoco lo nombra.
   // Desde el 3e (C2) también en celular: el error va solo, sin «Ya no te quedan clases. Ver paquetes».
   const sinVisible = o.sinClase && !error;
-  const describe = (en: 'tomar' | 'soltar', pc: boolean) => [error?.en === en ? id('error', pc) : null, en === 'tomar' && sinVisible ? id('sin', pc) : null].filter(Boolean).join(' ') || undefined;
+  const describe = (en: 'tomar' | 'soltar', pc: boolean) => describedBy(error?.en === en ? id('error', pc) : null, en === 'tomar' && sinVisible ? id('sin', pc) : null);
   const tomarBoton = (pc: boolean) => (
     <AButton
       size="sm"

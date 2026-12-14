@@ -3,6 +3,7 @@ import type { DbOrTx } from '@/db';
 import { notification, user, userPermission } from '@/db/schema';
 import { personPhotoKey } from '@/lib/accounts/photo';
 import { shownName } from '@/lib/audit';
+import { bajoRuta } from '@/lib/rutas';
 import { isUuid } from '@/lib/validation';
 
 export type NotificationView = {
@@ -17,7 +18,7 @@ export type NotificationView = {
 
 /** Crea un aviso para cada persona. Usar dentro de la misma transacción que el cambio que lo origina. */
 export async function notifyUsers(db: DbOrTx, userIds: string[], n: { message: string; href: string; refId?: string; actorId?: string | null }) {
-  if (n.href !== '/panel' && !n.href.startsWith('/panel/')) throw new Error(`Un aviso solo puede llevar a /panel, no a ${n.href}`);
+  if (!bajoRuta(n.href, '/panel')) throw new Error(`Un aviso solo puede llevar a /panel, no a ${n.href}`);
   const ids = [...new Set(userIds)];
   if (ids.length === 0) return;
   await db.insert(notification).values(ids.map((userId) => ({ userId, message: n.message, href: n.href, refId: n.refId ?? null, actorId: n.actorId ?? null })));

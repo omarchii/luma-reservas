@@ -2,7 +2,7 @@
 
 import { Dialog } from '@base-ui/react/dialog';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState, useTransition } from 'react';
+import { useRef, useState, useTransition } from 'react';
 import { quitarPausaAction } from '@/app/alumna/_acciones/mis-clases';
 import { AButton } from '@/components/alumna/button';
 import { AButtonError, ASinInternet } from '@/components/alumna/button-error';
@@ -10,6 +10,7 @@ import { Copo } from '@/components/alumna/copo';
 import { ET } from '@/components/alumna/et';
 import { ASheet, ASheetFooter } from '@/components/alumna/sheet';
 import { ATextLink } from '@/components/alumna/text-link';
+import { useTituloConFoco } from '@/components/alumna/use-titulo-con-foco';
 import { quitarFechaCambio, quitarTextos, quitarToast } from '@/lib/alumna/mis-clases-textos';
 import { fallaDelServidor } from '@/lib/alumna/mis-clases-vista';
 import { cn } from '@/lib/utils';
@@ -41,11 +42,7 @@ export function QuitarPausa({ requestId, venceSiQuita, onHecho }: { requestId: s
   };
 
   // El lector de pantalla y el teclado empiezan en el título, como en las demás hojas (`ASheetHeader`).
-  useEffect(() => {
-    titulo.current?.focus();
-    const f = requestAnimationFrame(() => titulo.current?.focus());
-    return () => cancelAnimationFrame(f);
-  }, []);
+  useTituloConFoco(titulo);
 
   function quitar() {
     setFalla(null);

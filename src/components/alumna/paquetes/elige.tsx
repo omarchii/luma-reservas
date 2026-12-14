@@ -4,6 +4,7 @@ import { Check } from 'lucide-react';
 import { useId, useRef, useState, type KeyboardEvent } from 'react';
 import { ET } from '@/components/alumna/et';
 import type { Plan } from '@/lib/alumna/precios';
+import { moverEn } from '@/lib/teclas';
 import { cn } from '@/lib/utils';
 import { Infinito } from './boleto';
 import { Sello, SinPaquetes } from './planes-lista';
@@ -22,18 +23,11 @@ export function PaquetesElige({ plans }: { plans: Plan[] }) {
   const p = plans[Math.min(sel, plans.length - 1)];
   const tope = Math.max(...plans.map((x) => x.perClassCents ?? 0));
   const columnas = plans.length > 6 ? Math.ceil(plans.length / 2) : plans.length;
+  // Las flechas dan la vuelta; Inicio y Fin van a la primera y a la última (como la pista del panel).
   const mover = (e: KeyboardEvent, i: number) => {
-    if (e.key === 'Home' || e.key === 'End') {
-      e.preventDefault();
-      const j = e.key === 'Home' ? 0 : plans.length - 1;
-      setSel(j);
-      fichas.current[j]?.focus();
-      return;
-    }
-    const d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
-    if (!d) return;
+    const j = moverEn(e.key, i, plans.length - 1);
+    if (j === null) return;
     e.preventDefault();
-    const j = (i + d + plans.length) % plans.length;
     setSel(j);
     fichas.current[j]?.focus();
   };

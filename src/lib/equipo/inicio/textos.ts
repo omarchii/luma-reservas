@@ -1,12 +1,13 @@
 import { laHora } from '@/lib/booking/time';
 import type { Filtro } from '../senas';
 import { nombreDelDia } from './fechas';
+import { plural } from '@/lib/text';
 
 /*
  * Frases y cuentas puras del Inicio. Sin lecturas de la base: las vistas de cliente (`vistas.ts`, «Intentar de nuevo»)
  * importan de aquí, y un archivo que lee la base arrastraría `node:fs` al navegador (segunda revisión, N1).
  */
-export const plural = (n: number, una: string, varias: string) => `${n} ${n === 1 ? una : varias}`;
+export { plural };
 
 /** Hoy sin clases, en la frase de la foto y en «Las clases de hoy». A la coach se le habla de las suyas: puede que otras sí den. */
 export const sinClasesHoy = (esCoach: boolean) => (esCoach ? 'Hoy no das clases.' : 'Hoy no hay clases.');

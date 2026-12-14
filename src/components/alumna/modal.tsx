@@ -4,6 +4,7 @@ import { Dialog } from '@base-ui/react/dialog';
 import { X } from 'lucide-react';
 import type { ReactNode, RefObject } from 'react';
 import { CERRAR_CIRCULO } from '@/components/alumna/cerrar-circulo';
+import { VELO } from '@/components/alumna/velo';
 import { cn } from '@/lib/utils';
 
 type Props = {
@@ -37,7 +38,7 @@ export function AModal({ open, onClose, className, closeButton = true, closeClas
       }}
     >
       <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 z-40 bg-(--a-veil) transition-opacity duration-300 data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none" />
+        <Dialog.Backdrop className={VELO} />
         <Dialog.Popup
           initialFocus={initialFocus}
           className={cn(

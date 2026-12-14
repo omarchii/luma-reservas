@@ -25,8 +25,8 @@ describe('tokens LÜMA de la P3', () => {
   it('no trae los colores de la versión Libre', () => {
     expect(css).not.toMatch(/#1b4a3e|#f0b54a|data-color=libre/i);
   });
-  it('tiene las tres curvas y las cinco duraciones', () => {
-    for (const t of ['e-out', 'e-in', 'e-spring', 't-press', 't-fast', 't-base', 't-sheet', 't-slow']) expect(token(t)).toBeTruthy();
+  it('tiene sus curvas (las del panel, la de la alumna y la común) y las cinco duraciones', () => {
+    for (const t of ['e-out', 'e-in', 'e-spring', 'e-glide', 'e-ui', 't-press', 't-fast', 't-base', 't-sheet', 't-slow']) expect(token(t)).toBeTruthy();
   });
   it('escala la letra por persona', () => {
     expect(css).toMatch(/\[data-letra="grande"\]/);
@@ -228,6 +228,8 @@ describe('la línea en el panel (paso 3; libre-linea.css:6-20)', () => {
     expect(css).toMatch(/@keyframes luma-entra\s*\{\s*from\s*\{\s*opacity:\s*0;\s*transform:\s*translateY\(8px\);\s*\}\s*\}/);
   });
   it('la alumna no lee ningún token que cambia el paso 3', () => {
+    // El paso 3 ya terminó: hoy esta prueba no cuida un cambio en curso, sino que la alumna no use los tokens ni el kit del
+    // panel (su capa es la suya, alumna.css). El usuario decidió el 2026-12-13 que se queda como regla (plan 4b, tarea 10).
     // Fuera de estas carpetas, la alumna importa también `components/publish/spinner.tsx`, que usa `border-border`.
     // No se suma a la lista (la prueba fallaría): las cuatro llamadas de la alumna lo pisan con `border-current` (la del botón, sin pista; las otras, con `/30`).
     // Si una llamada nueva de la alumna no lo pisa, el spinner cambia con el paso 3: revisarlo a mano.
@@ -241,5 +243,41 @@ describe('la línea en el panel (paso 3; libre-linea.css:6-20)', () => {
         .map((f) => f.replaceAll('\\', '/')),
     );
     expect(usan).toEqual([]);
+  });
+});
+
+describe('la alumna: una sola animación de subir y la curva con su nombre (4b, tarea 9)', () => {
+  // Las capturas no ven ni cuadros clave ni curvas (la red congela las animaciones): esta prueba es la que los cuida.
+  const sinComentarios = alumna.replace(/\/\*[\s\S]*?\*\//g, '');
+  const regla = (nombre: string) => sinComentarios.match(new RegExp(`\\.${nombre}\\s*\\{([^}]*)\\}`))?.[1] ?? '';
+  const componente = (ruta: string) => readFileSync(join(__dirname, '..', 'src', 'components', 'alumna', ...ruta.split('/')), 'utf8');
+
+  it('las piezas que suben y la página que entra usan el mismo @keyframes, con el cuerpo de siempre', () => {
+    expect(sinComentarios.match(/@keyframes a-pagina\b/g)).toBeNull();
+    expect(sinComentarios.match(/@keyframes a-sube\b/g)).toHaveLength(1);
+    expect(sinComentarios).toMatch(/@keyframes a-sube\s*\{\s*from\s*\{\s*opacity:\s*0;\s*transform:\s*translateY\(24px\);\s*\}\s*\}/);
+    expect(regla('a-sube')).toMatch(/^\s*animation:\s*a-sube 0\.6s var\(--a-ease\) calc\(var\(--i, 0\) \* 80ms\) both;\s*$/);
+    expect(regla('a-pagina')).toMatch(/^\s*animation:\s*a-sube 0\.7s var\(--a-ease\) backwards;\s*$/);
+  });
+  it('la curva de la alumna va con su nombre (--e-ui), que vale lo mismo en las dos raíces', () => {
+    expect(sinComentarios).not.toMatch(/cubic-bezier\(\s*0?\.16\s*,\s*1\s*,\s*0?\.3\s*,\s*1\s*\)/);
+    expect(regla('a-campana-crece')).toContain('animation: a-campana-crece 0.28s var(--e-ui) both;');
+    expect(regla('a-avisos-crece')).toContain('animation: a-campana-crece 0.5s var(--e-ui) backwards;');
+    expect(regla('a-d2-crece')).toContain('animation: a-d2-crece 0.6s var(--e-ui) var(--a-d, 0.4s) both;');
+    expect(regla('a-aparece')).toContain('animation: a-aparece 0.6s var(--e-ui) var(--a-d, 1s) both;');
+    // El mismo valor que la curva escrita: --e-ui → --e-glide → cubic-bezier(0.16, 1, 0.3, 1), dentro y fuera de la alumna.
+    expect(enAlumna('e-ui')).toBe('var(--e-glide)');
+    expect(token('e-ui')).toBe('var(--e-glide)');
+    expect(token('e-glide')).toBe(CURVA_UI_CSS);
+    expect(CURVA_UI_CSS).toBe('cubic-bezier(0.16, 1, 0.3, 1)');
+  });
+  it('en las clases de la alumna, también: var(--e-ui) en vez de la curva escrita', () => {
+    expect(componente('avisos/elegir.tsx')).toContain(clase('‹transition:transform_.3s_var(--e-ui),background-color_.3s_ease›'));
+    for (const r of ['desplegable.tsx', 'escribenos/temas.tsx']) {
+      const f = componente(r);
+      expect(f, r).toContain(clase("'visible grid-rows-‹1fr› ‹transition:grid-template-rows_.35s_var(--e-ui)›'"));
+      expect(f, r).toContain(clase("'invisible grid-rows-‹0fr› ‹transition:grid-template-rows_.35s_var(--e-ui),visibility_0s_linear_.35s›'"));
+    }
+    for (const r of ['avisos/elegir.tsx', 'desplegable.tsx', 'escribenos/temas.tsx']) expect(componente(r), r).not.toMatch(/\.16,1,\.3,1/);
   });
 });

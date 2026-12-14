@@ -43,7 +43,7 @@ const SIN_BARRA = ['/congelar', '/mis-clases/cambiar'];
 
 /** ¿Lleva esta pantalla la barra de abajo del celular? */
 export function conBarra(pathname: string): boolean {
-  return !SIN_BARRA.some((base) => pathname === base || pathname.startsWith(`${base}/`));
+  return !SIN_BARRA.some((base) => bajoRuta(pathname, base));
 }
 
 export type MenuGroup = 'tu' | 'compras' | 'compartir' | 'ayuda';
