@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { DayStrip } from '@/components/alumna/horario/day-strip';
-import { LEJOS_PX, soloSiete, asomaMedio, cortadoALaIzquierda, destinoDeLaTira, esTiraLarga, estaLejos, flechas, mesVisible, pasoDeFlecha, verHoy } from '@/components/alumna/horario/tira';
+import { LEJOS_PX, asomaMedio, cortadoALaIzquierda, destinoDeLaTira, esTiraLarga, estaLejos, flechas, mesVisible, pasoDeFlecha, verHoy } from '@/components/alumna/horario/tira';
 import { dayParts, type DayView } from '@/lib/alumna/horario';
 import { addDays } from '@/lib/booking/time';
 
@@ -10,10 +10,9 @@ const dias = (n: number): DayView[] => Array.from({ length: n }, (_, i) => ({ ..
 const nada = () => {};
 
 describe('la tira con más de 7 días (D1)', () => {
-  it('es larga con más de 6 botones; en tableta con más de 7 (7 justos: `soloSiete`)', () => {
-    expect(esTiraLarga(6)).toBe(false);
-    expect(esTiraLarga(7)).toBe(true);
-    expect([soloSiete(6), soloSiete(7), soloSiete(8)]).toEqual([false, true, false]);
+  it('es larga con más de 7 botones, en todos los anchos', () => {
+    expect(esTiraLarga(7)).toBe(false);
+    expect(esTiraLarga(8)).toBe(true);
   });
 
   it('el mes de arriba: el del día elegido si se ve; si no, el del primer día que ya entró en la tira (bloque 14, B)', () => {
@@ -76,19 +75,8 @@ describe('la tira con más de 7 días (D1)', () => {
     expect(pasoDeFlecha(1000)).toBe(600);
   });
 
-  it('con 7 botones es larga, pero en tableta caben los 7: sin 7 y medio ni flechas ahí (`data-siete`)', () => {
+  it('con 7 botones la tira es la de siempre: sin flechas ni envoltura', () => {
     const html = renderToStaticMarkup(<DayStrip days={dias(7)} selected={HOY} onSelect={nada} />);
-    expect(html).toContain('data-siete="true"');
-    expect(html).toContain('aria-label="Días que siguen"');
-    expect(html).not.toContain('min-[600px]:basis-[calc((100%-56px)/7.5)]');
-    expect(html).not.toContain('min-[600px]:pb-3');
-    const ocho = renderToStaticMarkup(<DayStrip days={dias(8)} selected={HOY} onSelect={nada} />);
-    expect(ocho).not.toContain('data-siete');
-    expect(ocho).toContain('min-[600px]:basis-[calc((100%-56px)/7.5)]');
-  });
-
-  it('con 6 botones la tira es la de siempre: sin flechas ni envoltura', () => {
-    const html = renderToStaticMarkup(<DayStrip days={dias(6)} selected={HOY} onSelect={nada} />);
     expect(html).toMatch(/^<div role="group" aria-label="Días" class="sticky top-0 z-10 -mx-5 /);
     expect(html).not.toContain('Días que siguen');
     expect(html).not.toContain('mask-image');
