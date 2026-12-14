@@ -152,6 +152,8 @@ export async function datosDelInicio(
     hoy,
     manana,
     claseDeHoy: { id: suClase, dia: hoy, hora: enPunto() },
+    // Todas las de Valeria hoy (también las del horario: la tarde del lunes y la mañana del miércoles son suyas en la semilla).
+    deValeriaHoy: (await db.select({ id: classSession.id }).from(classSession).where(and(eq(classSession.localDate, hoy), eq(classSession.coachId, valeria)))).map((c) => c.id),
     claseMovida: { id: movida, dia: manana, antes: '16:00', hora: '17:00' },
     claseCancelada: { id: canceladaId, ...cancelada },
     alumnas: { regina: regina.id, marisol: marisol.id, mariana: mariana.id, natalia: natalia.id },
@@ -171,6 +173,7 @@ export type DatosDelInicio = {
   hoy: string;
   manana: string;
   claseDeHoy: { id: string; dia: string; hora: string };
+  deValeriaHoy: string[];
   claseMovida: { id: string; dia: string; antes: string; hora: string };
   claseCancelada: { id: string; dia: string; hora: string };
   alumnas: Record<'regina' | 'marisol' | 'mariana' | 'natalia', string>;
