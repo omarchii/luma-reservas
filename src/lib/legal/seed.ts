@@ -1,9 +1,11 @@
 import { HEALTH_CONSENT_VERSION, TERMS_VERSION } from '@/lib/alumna/legal';
 
 /*
- * Los textos legales de arranque. Copiados de web\src\pages\terminos.astro (31 de octubre de 2026) y
- * privacidad.astro (14 de febrero de 2026) el 2026-12-01. Las dueñas tienen pendiente revisarlos: hablan de un
- * paquete «Ilimitado» y de reservar «por WhatsApp» (spec, sección 11). Ningún dato de contacto va aquí.
+ * Los textos legales de arranque. Tomados de la web (`main` de luma-web: src\pages\terminos.astro, del 31 de octubre
+ * de 2026, y privacidad.astro, del 5 de diciembre de 2026) el 2026-12-14, porque el usuario dice que los de la web ya
+ * están revisados. Ningún dato de contacto va aquí: va el bloque `contacto`. Solo cambia la forma (sin la entrada de
+ * Términos, D-62; «Algo: …» en un renglón) y, en Privacidad, «Tus Derechos», con el nombre de cada derecho y dos puntos
+ * para que salga en negritas (el usuario, 2026-12-08).
  */
 
 const lista = (items: string[], titulo = '') => ({ tipo: 'lista' as const, titulo, items });
@@ -168,7 +170,8 @@ export const LEGAL_TEXTS_START = {
   },
   permisoSalud: {
     version: HEALTH_CONSENT_VERSION,
-    // PROVISIONAL: falta que lo revise un abogado (spec, sección 11). Al cambiarlo, cambiar también su versión.
+    // La web no trae una frase de consentimiento aparte (lo de salud está en Privacidad): se queda la del dibujo aprobado,
+    // que el usuario dio por buena con los textos de la web el 2026-12-14. Al cambiarla, cambiar también su versión.
     texto: 'Acepto que LÜMA guarde estos datos para cuidarme en clase.',
   },
 };
