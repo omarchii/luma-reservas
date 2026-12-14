@@ -6,8 +6,8 @@ import type { LegalBlock, LegalDocument } from '@/lib/legal/texts';
 /*
  * Textos legales (spec del panel, sección 9; dibujo `legal` del bloque 3). Puro: lo usa el navegador. Lo crea C5 con la
  * dirección que usan Políticas y Paquetes; C6 suma aquí lo demás de su pantalla. De `src/lib/equipo/textos.ts` y
- * `src/lib/legal/texts.ts` solo tipos (esos archivos leen la base). Sirve para los tres documentos, aunque por ahora solo
- * los Términos tienen pantalla (ELECCIONES-P3, 2026-12-13).
+ * `src/lib/legal/texts.ts` solo tipos (esos archivos leen la base). Sirve para los tres documentos (bloque 14, parte D,
+ * versión `1797213017-de82`).
  */
 export const TEXTOS_HREF = '/panel/ajustes/textos';
 
@@ -19,6 +19,8 @@ export function hrefEnTextos(e: { documento: 'terminos' | 'privacidad'; seccion:
 export type DocRuta = 'terminos' | 'privacidad' | 'salud';
 export const DOC_DE_RUTA: Readonly<Record<DocRuta, Documento>> = { terminos: 'terminos', privacidad: 'privacidad', salud: 'permisoSalud' };
 export const RUTA_DE_DOC: Readonly<Record<Documento, DocRuta>> = { terminos: 'terminos', privacidad: 'privacidad', permisoSalud: 'salud' };
+/** El nombre de cada texto por su dirección (el cargando lo pone antes de leer; `TITULO_DOCUMENTO` lee la base). */
+export const TITULO_DE_RUTA: Readonly<Record<DocRuta, string>> = { terminos: 'Términos y condiciones', privacidad: 'Aviso de privacidad', salud: 'Permiso de salud' };
 export const esDocRuta = (v: string): v is DocRuta => Object.hasOwn(DOC_DE_RUTA, v);
 export const CONTACTO = '[Contacto del estudio]';
 const INTRO = 'Introducción';
@@ -138,11 +140,32 @@ export function hayCambios(t: TextoAjuste, e: Elegida | null, titulo: string, cu
   return JSON.stringify(contenidoCon(t, e, titulo, cuerpo)) !== JSON.stringify(antes);
 }
 
-export function textoListo(documento: Documento, tipo: 'correccion' | 'fondo', avisadas: number): string {
-  if (documento === 'permisoSalud') {
-    if (tipo === 'fondo' && avisadas > 0) return avisadas === 1 ? 'Listo. Le avisamos a 1 alumna.' : `Listo. Les avisamos a ${avisadas} alumnas.`;
-    return 'Listo. El permiso de salud ya está al día.';
-  }
-  if (tipo === 'fondo') return 'Listo. Se les pedirá aceptarlos al entrar.';
-  return documento === 'terminos' ? 'Listo. Los Términos ya están al día.' : 'Listo. El Aviso de privacidad ya está al día.';
+/**
+ * El «Listo» de cada caso (bloque 14, parte D: `D14D[…].al` y `.fo`). El del permiso de salud no cuenta alumnas: «Les
+ * avisamos en su app.» (el aviso va a la campana de quien lo dio).
+ */
+export function textoListo(documento: Documento, tipo: 'correccion' | 'fondo'): string {
+  if (documento === 'permisoSalud') return tipo === 'fondo' ? 'Listo. Les avisamos en su app.' : 'Listo. El Permiso de salud ya está al día.';
+  if (documento === 'terminos') return tipo === 'fondo' ? 'Listo. Se les pedirá aceptarlos al entrar.' : 'Listo. Los Términos ya están al día.';
+  return tipo === 'fondo' ? 'Listo. Se les pedirá aceptarlo al entrar.' : 'Listo. El Aviso de privacidad ya está al día.';
+}
+
+/**
+ * ¿A qué campo del editor toca el error del servidor? `UserFacingError` trae el camino de lo que falló
+ * (`contenido.secciones.1.titulo`, `contenido.secciones.1.bloques.0.items.2`, `contenido.intro`, `contenido.texto`): el
+ * título de la sección o la caja del texto. Lo demás (sin camino, «Revisa los datos.») va abajo, con el triángulo.
+ */
+export function campoDelError(camino: string | undefined): 'titulo' | 'texto' | null {
+  if (!camino || !camino.startsWith('contenido')) return null;
+  const partes = camino.split('.');
+  if (partes.at(-1) === 'titulo' && partes.includes('secciones') && !partes.includes('bloques')) return 'titulo';
+  if (partes.includes('bloques') || partes.at(-1) === 'intro' || camino === 'contenido.texto') return 'texto';
+  return null;
+}
+
+/** La cuenta de «Es un cambio de fondo» (Términos y Privacidad; `CTA14D`). `null`: no llegó. Sin punto: el renglón de celular lo pone. */
+export function fraseCuenta(alumnas: number | null): string {
+  if (alumnas === null) return 'Se les pide aceptarlo al entrar';
+  if (alumnas === 0) return 'Hoy no hay alumnas a quienes pedírselo';
+  return alumnas === 1 ? 'Se le pedirá aceptarlo a 1 alumna' : `Se les pedirá aceptarlo a ${alumnas} alumnas`;
 }
