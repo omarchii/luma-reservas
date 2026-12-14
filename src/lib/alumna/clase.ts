@@ -6,11 +6,12 @@ import { HOLDING, loadPackages, reformerUse, takenReformers, usedThatDay } from 
 import { bookingWindow, cancelarHorasDeLaClase, coversDate, pickPackage, suggestReformer, usesDay, type PackageView } from '@/lib/booking/decide';
 import { diasAbiertos } from '@/lib/booking/dias-abiertos';
 import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
-import { addDays, studioDate, studioTime, timeLabel, weekdayOf } from '@/lib/booking/time';
+import { addDays, studioDate, studioTime, timeLabel } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
+import { diaConNumero } from '@/lib/fechas-es';
 import type { PhotoStorage } from '@/lib/photos/storage';
 import { isUuid } from '@/lib/validation';
-import { DIAS, laOLas } from './fechas';
+import { laOLas } from './fechas';
 import { coachViews, dayParts, type CoachView, type DayParts } from './horario';
 import { quitarPausaDe } from './mis-clases-vista';
 import { finDePausa } from './pausa';
@@ -98,7 +99,7 @@ export function notaClase(rules: Pick<BookingRules, 'llegaMinutosAntes' | 'cance
 const inPause = (p: Pick<PackageView, 'pauses'>, date: string) => p.pauses.some((x) => x.from <= date && date <= x.to);
 
 /** «miércoles 2». La pantalla pega el número a su palabra con un espacio que no parte el renglón. */
-const diaCorto = (date: string) => `${DIAS[weekdayOf(date)]} ${Number(date.slice(8))}`;
+const diaCorto = diaConNumero;
 
 /** «8:00 AM»; dos, «8:00 y 9:00 AM»; con mañana y tarde, «9:00 AM y 6:00 PM». */
 export function horasTexto(times: string[]): string {

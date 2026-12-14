@@ -30,6 +30,7 @@ import { guardarReglasTx } from '@/lib/booking/rules';
 import { addDays, dayLabelShort, isRealDate, laHora, studioDate, studioTime, timeLabel, weekdayOf } from '@/lib/booking/time';
 import { TURNOS, turnoDe, type Turno } from '@/lib/booking/turno';
 import { UserFacingError, isUniqueViolation } from '@/lib/errors';
+import { DIAS } from '@/lib/fechas-es';
 import type { PhotoStorage } from '@/lib/photos/storage';
 import { minutesOf } from '@/lib/settings/hours';
 import { joinEs } from '@/lib/text';
@@ -42,7 +43,7 @@ import { puede, type Equipo } from './acceso';
  * «Cambiar el horario y los reformers» (`horario.editar`). Lo que se guarda compara la marca de cada turno.
  */
 
-export const DIAS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'] as const;
+export { DIAS };
 
 export type HoraDelTurno = { time: string; coachId: string; durationMinutes: number };
 /** Un turno: sus horas de hoy, los cambios guardados para después y la marca (de todas sus versiones). */

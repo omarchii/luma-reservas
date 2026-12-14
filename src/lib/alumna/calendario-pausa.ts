@@ -1,7 +1,7 @@
 import type { FreezeReason } from '@/lib/booking/freeze';
 import { addDays, dayMonth, daysBetween, weekdayOf } from '@/lib/booking/time';
+import { diaConNumero, fechaLarga } from '@/lib/fechas-es';
 import type { PaqueteCongelable } from './congelar';
-import { DIAS } from './fechas';
 import { MOTIVOS, OTRO_TEXTO, diaMesLargo, regresanTexto, topePausaTexto, vencePausaTexto } from './mis-clases-textos';
 import { pausaPreview, ultimoDiaPosible } from './pausa';
 
@@ -16,18 +16,15 @@ export type Alerta = 'tope' | 'vence' | null;
 export type Limites = { today: string; expiresOn: string; diasQuedan: number };
 
 const numero = (date: string) => Number(date.slice(8));
-const diaYNumero = (date: string) => `${DIAS[weekdayOf(date)]} ${numero(date)}`;
 const mes = (date: string) => date.slice(0, 7);
 
 /** "2026-12-02" → "miércoles 2 de diciembre". */
-export function diaLargo(date: string): string {
-  return `${DIAS[weekdayOf(date)]} ${diaMesLargo(date)}`;
-}
+export const diaLargo = fechaLarga;
 
 /** «del miércoles 2 al martes 8 de diciembre»; «el miércoles 2 de diciembre» si es un día. */
 export function rangoTexto(from: string, to: string): string {
   if (from === to) return `el ${diaLargo(from)}`;
-  return mes(from) === mes(to) ? `del ${diaYNumero(from)} al ${diaLargo(to)}` : `del ${diaLargo(from)} al ${diaLargo(to)}`;
+  return mes(from) === mes(to) ? `del ${diaConNumero(from)} al ${diaLargo(to)}` : `del ${diaLargo(from)} al ${diaLargo(to)}`;
 }
 
 /** «del 10 al 16 de noviembre». */

@@ -1,6 +1,7 @@
 import { addDays, dayMonth, studioDate } from '@/lib/booking/time';
 import type { Ficha } from '@/lib/equipo/ficha';
 import type { TipoRenglon } from '@/lib/equipo/historial';
+import { diaDeMes } from '@/lib/fechas-es';
 import { digitsOf } from '@/lib/phone';
 
 /*
@@ -62,13 +63,8 @@ export function cuandoPaso(at: Date, hoy: string): string {
   return dia.slice(0, 4) === hoy.slice(0, 4) ? dayMonth(dia) : `${dayMonth(dia)} ${dia.slice(0, 4)}`;
 }
 
-const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
-
 /** «1995-05-03» → «3 de mayo» (sin el año, como el dibujo, p2-linea.js:25). */
-export function cumpleanos(fecha: string): string {
-  const [, m, d] = fecha.split('-').map(Number);
-  return `${d} de ${MESES[m - 1]}`;
-}
+export const cumpleanos = diaDeMes;
 
 /** Lo que se escribe en «Corregir sus datos» (las claves de `datosCambioSchema`, alumna-datos.ts:48). */
 export type DatosACorregir = { name: string; lastName: string; phone: string; email: string };

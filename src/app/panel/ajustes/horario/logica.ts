@@ -3,6 +3,7 @@ import { MESES } from '@/lib/alumna/fechas';
 import { MONTHS, addDays, laHora, timeLabel, weekdayOf } from '@/lib/booking/time';
 import type { Turno } from '@/lib/booking/turno';
 import type { HoraDelTurno, HorarioEquipo, TurnoHorario, VistaPrevia } from '@/lib/equipo/horario';
+import { DIAS_ABREV, DIAS_TITULO } from '@/lib/fechas-es';
 import { joinEs } from '@/lib/text';
 
 /*
@@ -11,8 +12,8 @@ import { joinEs } from '@/lib/text';
  */
 
 /** 0 = lunes … 6 = domingo, como `weekdayOf` y el servidor. */
-export const DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'] as const;
-export const DIAS_CORTOS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'] as const;
+export const DIAS = DIAS_TITULO;
+export const DIAS_CORTOS = DIAS_ABREV;
 export const NOMBRE_TURNO: Record<Turno, string> = { manana: 'Mañana', tarde: 'Tarde' };
 export const EN_EL_TURNO: Record<Turno, string> = { manana: 'en la mañana', tarde: 'en la tarde' };
 /** Las horas que ofrece la hoja (`HP`, p3-linea.js:85); las que ya tiene el turno y no están aquí se suman. */

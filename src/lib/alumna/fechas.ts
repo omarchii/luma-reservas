@@ -1,10 +1,11 @@
-import { MONTHS, weekdayOf } from '@/lib/booking/time';
+import { MONTHS } from '@/lib/booking/time';
+import { DIAS, DIAS_TITULO, MESES, diaDeMes, fechaLarga } from '@/lib/fechas-es';
 
 /*
  * Fechas en palabras para la cuenta de la alumna. Reciben días de Cancún ("1995-03-14"), sin hora.
  */
 
-/* Los nombres de meses y días viven aquí y en ningún otro lado. Sin `db` ni `drizzle`: se puede importar desde el navegador. */
+/* Los nombres de meses y días viven en `src/lib/fechas-es.ts` (panel y alumna) y en ningún otro lado: aquí se reexportan con los nombres de siempre. Sin `db` ni `drizzle`: se puede importar desde el navegador. */
 
 /**
  * Que el renglón no se parta entre un número y la palabra de antes («miércoles 2», «las 8:00») ni entre la hora y su
@@ -13,13 +14,10 @@ import { MONTHS, weekdayOf } from '@/lib/booking/time';
  */
 export const fijaN = (t: string) => t.replace(/ (\d|[AP]M\b)/g, '\u00a0$1');
 
-export const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+export { DIAS, MESES };
 
 /** Mis datos › Cumpleaños: "1995-03-14" → "14 de marzo" (spec, lectura 2: día y mes). */
-export function birthdayLabel(iso: string): string {
-  const [, m, d] = iso.split('-').map(Number);
-  return `${d} de ${MESES[m - 1]}`;
-}
+export const birthdayLabel = diaDeMes;
 
 /** «a las 8:00 AM», pero «a la 1:00 PM»: vive junto a `timeLabel` para que los avisos usen la misma. */
 export { laOLas } from '@/lib/booking/time';
@@ -28,15 +26,12 @@ export { laOLas } from '@/lib/booking/time';
 export const laOLasEtiqueta = (label: string) => (label.startsWith('1:') ? 'la' : 'las');
 
 export const MES_CORTO = MONTHS;
-export const DIAS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
-export const DIAS_TITULO = DIAS.map((d) => d.charAt(0).toUpperCase() + d.slice(1));
+export { DIAS_TITULO };
 /** «LUN», «MIÉ», «SÁB». */
 export const DOW = DIAS.map((d) => d.slice(0, 3).toUpperCase());
 
 /** "2026-12-08" → "martes 8 de diciembre". */
-export function weekdayDateLabel(iso: string): string {
-  return `${DIAS[weekdayOf(iso)]} ${birthdayLabel(iso)}`;
-}
+export const weekdayDateLabel = fechaLarga;
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const parts = (date: string) => date.split('-').map(Number) as [number, number, number];

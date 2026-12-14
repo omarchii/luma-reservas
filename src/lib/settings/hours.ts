@@ -1,3 +1,5 @@
+import { DIAS_ABREV, DIAS_TITULO } from '@/lib/fechas-es';
+
 // El horario del estudio día por día. Lo usan el esquema (servidor) y la ventana de Datos del estudio (navegador).
 // Lo que se guarda son renglones: el texto que se lee en la página y, junto, los días y las horas de donde salió
 // (`semana` y `turnos`), que es lo que la web le da a Google. El texto siempre se arma aquí: no se escribe a mano.
@@ -8,8 +10,8 @@ export type Turno = [abre: string, cierra: string];
 export type Semana = Turno[][];
 export type HourRow = { dias: string; horas: string; semana?: number[]; turnos?: Turno[] };
 
-export const DAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'] as const;
-export const DAYS_SHORT = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'] as const;
+export const DAYS = DIAS_TITULO;
+export const DAYS_SHORT = DIAS_ABREV;
 export const MAX_TURNOS = 2;
 export const DEFAULT_TURNOS: Turno[] = [
   ['06:00', '11:00'],

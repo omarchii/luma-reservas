@@ -1,6 +1,7 @@
 import { DIAS, DIAS_TITULO, MESES } from '@/lib/alumna/fechas';
 import { dayLabelShort, laHora, timeLabel, weekdayOf } from '@/lib/booking/time';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
+import { diaConNumero } from '@/lib/fechas-es';
 import { GENERIC_ERROR } from '@/lib/messages';
 
 /*
@@ -159,7 +160,7 @@ export const esSuClase = (c: Pick<ClaseEquipo, 'lugares'>, bookingId: string) =>
 
 /** El cambio de antes, del que no llegó respuesta, sí se guardó, y no es la clase que se acaba de pedir: cuál fue. */
 export function textoQuedoEnOtra(g: { dia: string; time: string; reformerNumber: number }, hoy: string): string {
-  const dia = g.dia === hoy ? 'hoy' : `el ${DIAS[weekdayOf(g.dia)]} ${Number(g.dia.slice(8))}`;
+  const dia = g.dia === hoy ? 'hoy' : `el ${diaConNumero(g.dia)}`;
   return `El cambio anterior sí se guardó: quedó ${dia} a ${laHora(g.time)}, lugar ${g.reformerNumber}.`;
 }
 

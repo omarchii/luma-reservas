@@ -1,5 +1,6 @@
-import { addDays, dayLabelShort, timeLabel, weekdayOf } from '@/lib/booking/time';
+import { addDays, dayLabelShort, timeLabel } from '@/lib/booking/time';
 import type { Circulo, ClaseFicha, Ficha } from '@/lib/equipo/ficha';
+import { fechaLarga, MESES } from '@/lib/fechas-es';
 import { textoDeSalud } from '@/lib/panel/clases/clase';
 import { displayPhone } from '@/lib/phone';
 
@@ -28,17 +29,8 @@ export const SECCIONES_FICHA = [
 ] as const;
 export type SeccionFicha = (typeof SECCIONES_FICHA)[number]['clave'];
 
-const DIAS_LARGOS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
-const MESES_LARGOS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
-
-/**
- * «jueves 31 de diciembre»: la fecha del renglón del paquete como la escribe el dibujo (`fl`, `p2-linea.js:12`: «Vence el
- * lunes 14 de diciembre»). El plan decía «31 dic»; manda el dibujo.
- */
-export function fechaLarga(date: string): string {
-  const [, m, d] = date.split('-').map(Number);
-  return `${DIAS_LARGOS[weekdayOf(date)]} ${d} de ${MESES_LARGOS[m - 1]}`;
-}
+// «jueves 31 de diciembre» (`fechaLarga`, de `src/lib/fechas-es.ts`): la fecha del renglón del paquete como la escribe el
+// dibujo (`fl`, `p2-linea.js:12`: «Vence el lunes 14 de diciembre»). El plan decía «31 dic»; manda el dibujo.
 
 export type AccionDeFicha = { clave: 'reservar' | 'vender' | 'ajustar'; texto: 'Reservarle' | 'Vender paquete' | 'Ajustar'; packageId: string | null };
 
@@ -290,7 +282,7 @@ export function alumnaDesde(memberSince: string | null, hoy: string, tomadas = 0
   const cuenta = tomadas > 0 ? ` · ${tomadas} ${tomadas === 1 ? 'clase' : 'clases'}` : '';
   if (memberSince >= hoy) return `Alumna desde hoy${cuenta}`;
   const [y, m] = memberSince.split('-').map(Number);
-  return `Alumna desde ${MESES_LARGOS[m - 1]}${String(y) === hoy.slice(0, 4) ? '' : ` de ${y}`}${cuenta}`;
+  return `Alumna desde ${MESES[m - 1]}${String(y) === hoy.slice(0, 4) ? '' : ` de ${y}`}${cuenta}`;
 }
 
 /* La seña de la cabecera es `senaDeAlumna` de la tarea 5 (`./sena`): la misma que la lista de la 6 (`marca2`, `p2-linea.js:37,45`). */

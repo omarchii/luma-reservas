@@ -1,8 +1,9 @@
-import { STUDIO_TZ, laOLas } from '@/lib/dates';
+import { STUDIO_TZ, laOLas, timeLabel } from '@/lib/dates';
 
 /** La hora del estudio (`STUDIO_TZ`). Cancún no cambia de horario desde 2015: siempre va 5 horas detrás de UTC. */
 const OFFSET = '-05:00';
 const DAY_MS = 24 * 60 * 60_000;
+/** «Lun»…«Dom». Es copia de `DIAS_ABREV` (`@/lib/fechas-es`) a propósito: importarla haría un ciclo, porque `fechas-es.ts` importa `weekdayOf` de este archivo. */
 const DAYS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 /** Meses abreviados: la base de los nombres cortos (`alumna/fechas.ts` la reexporta). */
 export const MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
@@ -69,11 +70,8 @@ export function weekdayOf(date: string): number {
   return (new Date(noon(date)).getUTCDay() + 6) % 7;
 }
 
-/** "07:00" → "7:00 AM". */
-export function timeLabel(time: string): string {
-  const [h, m] = time.split(':').map(Number);
-  return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
-}
+/** "07:00" → "7:00 AM". Vive en `src/lib/dates.ts` (que también la usa); se exporta aquí para que nadie cambie su `import`. */
+export { timeLabel };
 
 /**
  * «a las 8:00 AM», pero «a la 1:00 PM»: el artículo de una hora («13:00», «01:15»). Va con `timeLabel` y vale para

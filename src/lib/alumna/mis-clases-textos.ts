@@ -1,7 +1,8 @@
 import { REASON_NOTE_MAX, faltanMenos } from '@/lib/booking/decide';
 import { addDays, dayLabelShort, dayMonth, laHora, timeLabel, weekdayOf } from '@/lib/booking/time';
+import { diaConNumero, diaDeMes, fechaLarga } from '@/lib/fechas-es';
 import type { Pausa } from './congelar';
-import { DIAS, DIAS_TITULO, MESES } from './fechas';
+import { DIAS_TITULO } from './fechas';
 import type { ReservaEnPausa } from './pausa';
 
 /*
@@ -97,7 +98,7 @@ export function cambioPaqueteTexto(paquete: 'mismo' | 'siguiente' | 'otro'): str
 
 /** El aviso de «listo» de cambiar de clase: «…ahora es el jueves 3 a las 6:00 PM, lugar 5.», como el dibujo. `today` es el día de Cancún, del servidor. */
 export function cambioToast(c: { date: string; time: string; reformer: number }, today: string, paquete: 'mismo' | 'siguiente' | 'otro' = 'mismo'): string {
-  const cuando = c.date === today ? 'hoy' : c.date === addDays(today, 1) ? 'mañana' : `el ${diaYNumero(c.date)}`;
+  const cuando = c.date === today ? 'hoy' : c.date === addDays(today, 1) ? 'mañana' : `el ${diaConNumero(c.date)}`;
   const otro = cambioPaqueteTexto(paquete);
   return `Listo: tu clase ahora es ${cuando} a ${laHora(c.time)}, lugar ${c.reformer}.${otro ? ` ${otro}` : ''}`;
 }
@@ -117,8 +118,6 @@ export const MOTIVOS = [
 /** El campo que sale al elegir «Otro» (lectura 16): lo que pide, la nota de abajo y el tope de letras. */
 export const OTRO_TEXTO = { pide: 'Cuéntanos en pocas palabras', ayuda: 'No hace falta que nos des detalles de salud.', max: REASON_NOTE_MAX } as const;
 
-/** "2026-11-26" → "jueves 26". */
-const diaYNumero = (date: string) => `${DIAS[weekdayOf(date)]} ${Number(date.slice(8))}`;
 /** ["a"] → "a"; ["a", "b", "c"] → "a, b y c". */
 const enLista = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} y ${xs.at(-1)}`);
 
@@ -126,7 +125,7 @@ const enLista = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, 
 export function pausaResumen(p: { dias: number; venceria: string; regresan: ReservaEnPausa[] }): string {
   const base = `${p.dias} ${p.dias === 1 ? 'día' : 'días'}. Vencería el ${dayMonth(p.venceria)}`;
   if (p.regresan.length === 0) return `${base}.`;
-  const fechas = enLista([...new Set(p.regresan.map((r) => diaYNumero(r.date)))]);
+  const fechas = enLista([...new Set(p.regresan.map((r) => diaConNumero(r.date)))]);
   return p.regresan.length === 1 ? `${base} y tu clase del ${fechas} regresa.` : `${base} y tus clases del ${fechas} regresan.`;
 }
 
@@ -139,9 +138,7 @@ export function horarioTexto(h: { time: string; dias: number[] }): string {
 
 
 /** "2026-08-20" → "20 de agosto". */
-export function diaMesLargo(date: string): string {
-  return `${Number(date.slice(8))} de ${MESES[Number(date.slice(5, 7)) - 1]}`;
-}
+export const diaMesLargo = diaDeMes;
 
 const UNIDADES = ['cero', 'una', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve', 'diez', 'once', 'doce', 'trece', 'catorce', 'quince', 'dieciséis', 'diecisiete', 'dieciocho', 'diecinueve', 'veinte', 'veintiuna', 'veintidós', 'veintitrés', 'veinticuatro', 'veinticinco', 'veintiséis', 'veintisiete', 'veintiocho', 'veintinueve'];
 const DECENAS = ['', '', '', 'treinta', 'cuarenta', 'cincuenta', 'sesenta', 'setenta', 'ochenta', 'noventa'];
@@ -185,7 +182,7 @@ export function selloTexto(date: string, coach: string): string {
 }
 
 /** "2026-12-06" → "domingo 6 de diciembre". */
-const diaLargo = (date: string) => `${DIAS[weekdayOf(date)]} ${diaMesLargo(date)}`;
+const diaLargo = fechaLarga;
 
 /** "del 2 al 8 de diciembre", "del 28 de noviembre al 3 de diciembre" o "el 2 de diciembre". */
 function rangoCorto(from: string, to: string): string {
@@ -298,7 +295,7 @@ export function venceriaTexto(venceria: string): string {
  */
 export function regresanTexto(regresan: ReservaEnPausa[], today: string): string | null {
   if (regresan.length === 0) return null;
-  const dias = [...new Set(regresan.map((r) => r.date))].sort().map((d) => (d === today ? 'de hoy' : `del ${diaYNumero(d)}`));
+  const dias = [...new Set(regresan.map((r) => r.date))].sort().map((d) => (d === today ? 'de hoy' : `del ${diaConNumero(d)}`));
   return regresan.length === 1 ? `Tu clase ${dias[0]} regresa a tu paquete.` : `Tus clases ${enLista(dias)} regresan a tu paquete.`;
 }
 
@@ -312,12 +309,12 @@ export function cambioGanadoTexto(pedido: number, nuevo: number): { aviso: strin
 
 /** Cambiar a otra clase (H10): se llenó (lo dice el título, «Se llenó la clase.»); sigue en la que tenía (`desde` es su día). */
 export function cambioLlenaTexto(desde: string): string {
-  return `Sigues en tu clase del ${diaYNumero(desde)}.`;
+  return `Sigues en tu clase del ${diaConNumero(desde)}.`;
 }
 
 /** Cambiar a otra clase (H10): falló. */
 export function cambioErrorTexto(desde: string): string {
-  return `No pudimos cambiar tu clase. Sigues en la del ${diaYNumero(desde)}. Inténtalo de nuevo.`;
+  return `No pudimos cambiar tu clase. Sigues en la del ${diaConNumero(desde)}. Inténtalo de nuevo.`;
 }
 
 /** Mis clases (H4): el paquete que espera en fila. «12 clases» se dice «Paquete 12 clases», como en el dibujo. */

@@ -1,6 +1,7 @@
 import type { ClaseFicha, Ficha } from '@/lib/equipo/ficha';
 import { vencidoAlDevolver } from '@/lib/booking/vencido';
 import type { DiasVencido, MotivoDevolver } from '@/lib/equipo/saldo';
+import { diaConNumero, fechaLarga } from '@/lib/fechas-es';
 
 /*
  * «Devolverle una clase» (spec parte 1, sección 7; dibujo `devolverP`, p2-linea.js:222-233). Puro: lo usa la hoja en el
@@ -153,22 +154,13 @@ export function avisoDevuelta(
 /** Tras la red caída, el reintento que dice «ya se le devolvió»: el primer envío sí se guardó y se perdió su respuesta. */
 export const yaSeHabiaDevuelto = (mensaje: string, trasRedCaida: boolean) => trasRedCaida && mensaje === YA_DEVUELTA;
 
-const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
-const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
-const partes = (fecha: string) => {
-  const [a, m, d] = fecha.split('-').map(Number);
-  return { d, m, dia: DIAS[new Date(Date.UTC(a, m - 1, d)).getUTCDay()] };
-};
 /** «Miércoles 2 de diciembre», arriba de la hora en el boleto (p2-linea.js:228). */
 export function fechaDelBoleto(fecha: string): string {
-  const { d, m, dia } = partes(fecha);
-  return `${dia[0].toUpperCase()}${dia.slice(1)} ${d} de ${MESES[m - 1]}`;
+  const larga = fechaLarga(fecha);
+  return larga.charAt(0).toUpperCase() + larga.slice(1);
 }
 /** «sábado 5», en «Su paquete venció el sábado 5: dale días.» (p2-linea.js:229, devven). */
-export function diaDelVencimiento(fecha: string): string {
-  const { d, dia } = partes(fecha);
-  return `${dia} ${d}`;
-}
+export const diaDelVencimiento = diaConNumero;
 /**
  * Abajo de la hora: «Faltó a esta clase» (bloque 2) o «Canceló tarde esta clase» (dibujo de lo apartado, grupo E, punto 7,
  * aprobado el 2026-12-12). Las demás no se devuelven: sin renglón.

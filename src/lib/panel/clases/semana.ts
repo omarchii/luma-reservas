@@ -2,6 +2,7 @@ import { HORAS_PARA_ABRIR } from '@/lib/booking/huecos';
 import { laHora, MONTHS, studioInstant, timeLabel } from '@/lib/booking/time';
 import { TURNOS, turnoDe, type Turno } from '@/lib/booking/turno';
 import type { ClaseDeLaSemana, DiaDeLaSemana } from '@/lib/equipo/semana';
+import { MESES } from '@/lib/fechas-es';
 import { textoListoAbrirYa } from './abrir-ya';
 import { cierreVigente, clasesALaVista, elDia, intermediosDe, sePuedeAbrir, turnosCerrados } from './dia';
 import type { VentanaDeDias } from './ventana';
@@ -11,7 +12,6 @@ import type { VentanaDeDias } from './ventana';
  * textos, sus renglones y qué días se pueden abrir ya.
  */
 
-const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'] as const;
 const DICHAS = ['', 'una', 'dos', 'tres'] as const;
 const numero = (fecha: string) => Number(fecha.slice(8, 10));
 const mes = (fecha: string) => Number(fecha.slice(5, 7)) - 1;

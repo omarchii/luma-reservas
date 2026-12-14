@@ -1,15 +1,14 @@
 import { addDays, weekdayOf } from '@/lib/booking/time';
 import { TURNOS, turnoDe, type Turno } from '@/lib/booking/turno';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
+import { DIAS, diaConNumero, MESES, nombreDelDia } from '@/lib/fechas-es';
 import { llegaron } from '@/lib/panel/lugares';
 import { hayLugarLibre, textoLugares } from '@/lib/panel/reservar';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import type { VentanaDeDias } from './ventana';
 
-const DIAS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'] as const;
 /** Lo que dicen los botones de los días (`.d-dias em`). */
 export const DIAS_CORTOS = ['LUN', 'MAR', 'MIÉ', 'JUE', 'VIE', 'SÁB', 'DOM'] as const;
-const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'] as const;
 const mayuscula = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const numero = (fecha: string) => Number(fecha.slice(8, 10));
 const mes = (fecha: string) => MESES[Number(fecha.slice(5, 7)) - 1];
@@ -21,9 +20,9 @@ export const puedeAbrirClases = (p: ReadonlySet<PermissionKey>) => p.has('clases
 export const tituloDeClases = (p: ReadonlySet<PermissionKey>) => (p.has('clases.ver_todas') ? 'Clases' : 'Mis clases');
 
 /** «martes». */
-export const nombreDelDia = (fecha: string) => DIAS[weekdayOf(fecha)];
+export { nombreDelDia };
 /** «jueves 17»: para «¿Abrir ya el jueves 17?», «Se abre el jueves 17». */
-export const elDia = (fecha: string) => `${DIAS[weekdayOf(fecha)]} ${numero(fecha)}`;
+export const elDia = diaConNumero;
 /** «Diciembre 2026»: el mes de arriba en celular. */
 export const mesDe = (fecha: string) => `${mayuscula(mes(fecha))} ${fecha.slice(0, 4)}`;
 /** «7 – 13 de diciembre» (de lunes a domingo), o «30 de noviembre – 6 de diciembre». */
