@@ -31,6 +31,7 @@ import {
   frases,
   segundosRestantes,
 } from '@/lib/alumna/espera-textos';
+import { describedBy } from '@/lib/aria-campo';
 import { timeLabel } from '@/lib/booking/time';
 import { Frases, SinClaseLinea, SinClaseRenglon, TituloE } from './piezas';
 import { Reloj } from './reloj';
@@ -235,7 +236,7 @@ export function OfertaVentana({ o, servidor, siguiente, total, final, setFinal, 
   const soltando = ocupado('soltar');
   const reloj = <Reloj seg={seg} total={o.oferta.totalSeg} />;
   // A5: «Tomar mi lugar» apagado (sin clase para ese día) se alcanza con Tab y nombra su porqué, como el error.
-  const describeTomar = [error?.en === 'tomar' ? errorId : null, o.oferta.sinClase ? sinId : null].filter(Boolean).join(' ') || undefined;
+  const describeTomar = describedBy(error?.en === 'tomar' ? errorId : null, o.oferta.sinClase ? sinId : null);
   return (
     <ASheet key="oferta" open onClose={onCerrar} size="oferta">
       {/* Computadora: el reloj arriba del título (`ur-cen`); celular: debajo, con «para tomarlo» (`.ur3-rj`). */}
