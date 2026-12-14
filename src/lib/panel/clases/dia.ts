@@ -5,11 +5,11 @@ import { DIAS, diaConNumero, MESES, nombreDelDia } from '@/lib/fechas-es';
 import { llegaron } from '@/lib/panel/lugares';
 import { hayLugarLibre, textoLugares } from '@/lib/panel/reservar';
 import type { PermissionKey } from '@/lib/permissions/catalog';
+import { capitalizar } from '@/lib/text';
 import type { VentanaDeDias } from './ventana';
 
 /** Lo que dicen los botones de los días (`.d-dias em`). */
 export const DIAS_CORTOS = ['LUN', 'MAR', 'MIÉ', 'JUE', 'VIE', 'SÁB', 'DOM'] as const;
-const mayuscula = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const numero = (fecha: string) => Number(fecha.slice(8, 10));
 const mes = (fecha: string) => MESES[Number(fecha.slice(5, 7)) - 1];
 
@@ -24,19 +24,19 @@ export { nombreDelDia };
 /** «jueves 17»: para «¿Abrir ya el jueves 17?», «Se abre el jueves 17». */
 export const elDia = diaConNumero;
 /** «Diciembre 2026»: el mes de arriba en celular. */
-export const mesDe = (fecha: string) => `${mayuscula(mes(fecha))} ${fecha.slice(0, 4)}`;
+export const mesDe = (fecha: string) => `${capitalizar(mes(fecha))} ${fecha.slice(0, 4)}`;
 /** «7 – 13 de diciembre» (de lunes a domingo), o «30 de noviembre – 6 de diciembre». */
 export function rangoDeSemana(lunes: string): string {
   const dom = addDays(lunes, 6);
   return mes(lunes) === mes(dom) ? `${numero(lunes)} – ${numero(dom)} de ${mes(dom)}` : `${numero(lunes)} de ${mes(lunes)} – ${numero(dom)} de ${mes(dom)}`;
 }
-/** «a», «a y b», «a, b y c». */
-export const juntar = (xs: readonly string[]) => (xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} y ${xs[xs.length - 1]}`);
+/** «a», «a y b», «a, b y c» (`joinEs`). Con este nombre lo usan `abrir-ya.ts` y sus pruebas. */
+export { joinEs as juntar } from '@/lib/text';
 
 /** «Martes 8 AM»: el último paso de «dónde estás» (spec 4). */
 export function nombreDeClase(c: Pick<ClaseEquipo, 'localDate' | 'time'>): string {
   const [h, m] = c.time.split(':').map(Number);
-  return `${mayuscula(DIAS[weekdayOf(c.localDate)])} ${h % 12 || 12}${m ? `:${String(m).padStart(2, '0')}` : ''} ${h < 12 ? 'AM' : 'PM'}`;
+  return `${capitalizar(DIAS[weekdayOf(c.localDate)])} ${h % 12 || 12}${m ? `:${String(m).padStart(2, '0')}` : ''} ${h < 12 ? 'AM' : 'PM'}`;
 }
 
 export type EstadoDelDia = 'pasado' | 'hoy' | 'abierto' | 'sinAbrir';
@@ -89,7 +89,7 @@ export function intermediosDe(dia: string, v: Pick<VentanaDeDias, 'vistaHasta' |
 }
 
 /** «Mié 16»: el día en corto del boleto de «Abrir ya» (`dc6`, p6-linea.js:13). */
-export const diaCorto = (fecha: string) => `${mayuscula(DIAS_CORTOS[weekdayOf(fecha)].toLowerCase())} ${numero(fecha)}`;
+export const diaCorto = (fecha: string) => `${capitalizar(DIAS_CORTOS[weekdayOf(fecha)].toLowerCase())} ${numero(fecha)}`;
 
 /** La mañana y la tarde (se parte a las 14:00, `turnoDe`), en orden y sin turnos vacíos. */
 export function turnosDe<T extends { time: string }>(clases: readonly T[]): { turno: Turno; clases: T[] }[] {

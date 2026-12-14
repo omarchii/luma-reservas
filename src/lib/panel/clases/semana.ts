@@ -3,6 +3,7 @@ import { laHora, MONTHS, studioInstant, timeLabel } from '@/lib/booking/time';
 import { TURNOS, turnoDe, type Turno } from '@/lib/booking/turno';
 import type { ClaseDeLaSemana, DiaDeLaSemana } from '@/lib/equipo/semana';
 import { MESES } from '@/lib/fechas-es';
+import { plural } from '@/lib/text';
 import { textoListoAbrirYa } from './abrir-ya';
 import { cierreVigente, clasesALaVista, elDia, intermediosDe, sePuedeAbrir, turnosCerrados } from './dia';
 import type { VentanaDeDias } from './ventana';
@@ -15,9 +16,8 @@ import type { VentanaDeDias } from './ventana';
 const DICHAS = ['', 'una', 'dos', 'tres'] as const;
 const numero = (fecha: string) => Number(fecha.slice(8, 10));
 const mes = (fecha: string) => Number(fecha.slice(5, 7)) - 1;
-const cuenta = (k: number, uno: string, varios: string) => (k === 1 ? `1 ${uno}` : `${k} ${varios}`);
 const enPie = (c: Pick<ClaseDeLaSemana, 'status'>) => c.status === 'programada';
-const faltas = (k: number) => (k > 0 ? ` · ${cuenta(k, 'faltó', 'faltaron')}` : '');
+const faltas = (k: number) => (k > 0 ? ` · ${plural(k, 'faltó', 'faltaron')}` : '');
 
 /** «Esta semana», «La semana que sigue», «La semana pasada», «Hace dos semanas», «Hace 4 semanas», «En dos semanas». */
 export function tituloDeSemana(lunes: string, lunesDeHoy: string): string {
@@ -42,7 +42,7 @@ export function rangoLargo(fechas: readonly string[]): string {
 export function resumenDeSemana(dias: readonly Pick<DiaDeLaSemana, 'clases'>[], o: { esCoach: boolean; pasada: boolean }): string {
   const clases = dias.flatMap((d) => d.clases.filter(enPie));
   if (clases.length === 0) return o.esCoach ? (o.pasada ? 'No diste clases' : 'No das clases') : 'Sin clases';
-  const inicio = `${o.esCoach ? (o.pasada ? 'Diste ' : 'Das ') : ''}${cuenta(clases.length, 'clase', 'clases')}`;
+  const inicio = `${o.esCoach ? (o.pasada ? 'Diste ' : 'Das ') : ''}${plural(clases.length, 'clase', 'clases')}`;
   const ocupados = clases.reduce((s, c) => s + c.ocupados, 0);
   if (o.pasada) {
     const f = clases.reduce((s, c) => s + (c.faltaron ?? 0), 0);
@@ -50,7 +50,7 @@ export function resumenDeSemana(dias: readonly Pick<DiaDeLaSemana, 'clases'>[], 
   }
   const cupo = clases.reduce((s, c) => s + c.cupo, 0);
   const llenas = clases.filter((c) => c.ocupados >= c.cupo).length;
-  return `${inicio} · van ${ocupados} de ${cupo} lugares${llenas > 0 ? ` · ${cuenta(llenas, 'llena', 'llenas')}` : ''}`;
+  return `${inicio} · van ${ocupados} de ${cupo} lugares${llenas > 0 ? ` · ${plural(llenas, 'llena', 'llenas')}` : ''}`;
 }
 
 /**
@@ -61,14 +61,14 @@ export function resumenDelDia(d: Pick<DiaDeLaSemana, 'clases'>): { n: number; te
   const clases = d.clases.filter(enPie);
   const f = clases.reduce((s, c) => s + (c.faltaron ?? 0), 0);
   const n = clases.reduce((s, c) => s + c.ocupados, 0) - f;
-  return { n, texto: n === 1 ? 'llegó' : 'llegaron', faltaron: f > 0 ? cuenta(f, 'faltó', 'faltaron') : null };
+  return { n, texto: n === 1 ? 'llegó' : 'llegaron', faltaron: f > 0 ? plural(f, 'faltó', 'faltaron') : null };
 }
 
 /** Lo que dice el lector de una clase pasada: «3 llegaron y 1 faltó» (p6-linea.js:172). */
 export function llegaronDeClase(c: Pick<ClaseDeLaSemana, 'ocupados' | 'faltaron'>): string {
   if (c.ocupados === 0) return 'sin reservas';
   const f = c.faltaron ?? 0;
-  return `${cuenta(c.ocupados - f, 'llegó', 'llegaron')}${f > 0 ? ` y ${cuenta(f, 'faltó', 'faltaron')}` : ''}`;
+  return `${plural(c.ocupados - f, 'llegó', 'llegaron')}${f > 0 ? ` y ${plural(f, 'faltó', 'faltaron')}` : ''}`;
 }
 
 /** Lo que dice el lector de cada clase (`semEt`, p1-linea.js:201-202): la hora, con quién si el turno se reparte y cómo va. */

@@ -3,6 +3,7 @@ import type { PermissionKey } from '@/lib/permissions/catalog';
 import { normalizeRows } from '@/lib/settings/hours';
 import { SETTING_FIELD_LABELS, SETTING_KEYS, type SettingKey } from '@/lib/settings/schemas';
 import { TEAM_FIELD_LABELS, TEAM_ROLES, roleOfKind } from '@/lib/team/schemas';
+import { capitalizar } from '@/lib/text';
 import type { SiteMember, SitePhoto, SiteSnapshot } from './site';
 
 export const MEMBER_FIELDS = ['name', 'role', 'certification', 'bio', 'kind', 'photo'] as const;
@@ -67,7 +68,6 @@ function stableJson(v: unknown): string {
 }
 export const sameJson = (a: unknown, b: unknown) => stableJson(a) === stableJson(b);
 const photoId = (p: SitePhoto | null | undefined) => p?.id ?? null;
-const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export function changeId(t: ChangeTarget): string {
   switch (t.kind) {
@@ -148,7 +148,7 @@ export function diffSite(published: SiteSnapshot, current: SiteSnapshot): SiteCh
         make(
           { kind: 'setting', key, field },
           `Cambió ${labels[field]} del estudio`,
-          `${capitalize(labels[field])} quedó como está en tu página.`,
+          `${capitalizar(labels[field])} quedó como está en tu página.`,
           settingSide(key, a[field], field),
           settingSide(key, b[field], field),
           'estudio.editar',
@@ -185,7 +185,7 @@ export function diffSite(published: SiteSnapshot, current: SiteSnapshot): SiteCh
         make(
           { kind: 'member', id: m.id, field: f },
           `Cambió ${label} de ${old.name}`,
-          `${capitalize(label)} de ${old.name} quedó como está en tu página.`,
+          `${capitalizar(label)} de ${old.name} quedó como está en tu página.`,
           memberSide(old, f),
           memberSide(m, f),
           'equipo.editar',

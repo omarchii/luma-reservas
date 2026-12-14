@@ -32,7 +32,7 @@ export function rangoCorto(from: string, to: string): string {
   return mes(from) === mes(to) ? `del ${numero(from)} al ${diaMesLargo(to)}` : `del ${diaMesLargo(from)} al ${diaMesLargo(to)}`;
 }
 
-export const mayuscula = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+export { capitalizar as mayuscula } from '@/lib/text';
 
 /** «Te quedan 6 clases · vence el 30 dic» (con el título). */
 export function paqueteLinea({ classes, quedan, expiresOn }: Pick<PaqueteCongelable, 'classes' | 'quedan' | 'expiresOn'>): string {

@@ -1,4 +1,5 @@
 /* eslint-disable @next/next/no-img-element -- las fotos ya salen recortadas y comprimidas del almacén, como en el resto del panel */
+import { inicial } from '@/lib/text';
 import { cn } from '@/lib/utils';
 
 /**
@@ -11,7 +12,7 @@ export function Avatar({ name, src, className }: { name: string; src?: string | 
   }
   return (
     <span aria-hidden className={cn('flex size-11 shrink-0 items-center justify-center rounded-full bg-arena font-semibold text-ink', className)}>
-      {name.trim().charAt(0).toUpperCase()}
+      {inicial(name)}
     </span>
   );
 }

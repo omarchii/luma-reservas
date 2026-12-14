@@ -2,6 +2,7 @@ import type { ClaseFicha, Ficha } from '@/lib/equipo/ficha';
 import { vencidoAlDevolver } from '@/lib/booking/vencido';
 import type { DiasVencido, MotivoDevolver } from '@/lib/equipo/saldo';
 import { diaConNumero, fechaLarga } from '@/lib/fechas-es';
+import { capitalizar } from '@/lib/text';
 
 /*
  * «Devolverle una clase» (spec parte 1, sección 7; dibujo `devolverP`, p2-linea.js:222-233). Puro: lo usa la hoja en el
@@ -155,10 +156,7 @@ export function avisoDevuelta(
 export const yaSeHabiaDevuelto = (mensaje: string, trasRedCaida: boolean) => trasRedCaida && mensaje === YA_DEVUELTA;
 
 /** «Miércoles 2 de diciembre», arriba de la hora en el boleto (p2-linea.js:228). */
-export function fechaDelBoleto(fecha: string): string {
-  const larga = fechaLarga(fecha);
-  return larga.charAt(0).toUpperCase() + larga.slice(1);
-}
+export const fechaDelBoleto = (fecha: string) => capitalizar(fechaLarga(fecha));
 /** «sábado 5», en «Su paquete venció el sábado 5: dale días.» (p2-linea.js:229, devven). */
 export const diaDelVencimiento = diaConNumero;
 /**

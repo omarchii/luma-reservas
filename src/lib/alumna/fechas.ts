@@ -1,5 +1,6 @@
 import { MONTHS } from '@/lib/booking/time';
 import { DIAS, DIAS_TITULO, MESES, diaDeMes, fechaLarga } from '@/lib/fechas-es';
+import { capitalizar } from '@/lib/text';
 
 /*
  * Fechas en palabras para la cuenta de la alumna. Reciben días de Cancún ("1995-03-14"), sin hora.
@@ -33,7 +34,6 @@ export const DOW = DIAS.map((d) => d.slice(0, 3).toUpperCase());
 /** "2026-12-08" → "martes 8 de diciembre". */
 export const weekdayDateLabel = fechaLarga;
 
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const parts = (date: string) => date.split('-').map(Number) as [number, number, number];
 
 /** «30 nov – 5 dic»; en el mismo mes, «7 – 12 dic». */
@@ -47,5 +47,5 @@ export function rangeLabel(first: string, last: string): string {
 export function weekTitle(first: string, last: string): { eyebrow: string; title: string } {
   const [, m1, d1] = parts(first);
   const [, m2, d2] = parts(last);
-  return { eyebrow: m1 === m2 ? cap(MESES[m1 - 1]) : `${cap(MESES[m1 - 1])} y ${MESES[m2 - 1]}`, title: `Del ${d1} al ${d2}` };
+  return { eyebrow: m1 === m2 ? capitalizar(MESES[m1 - 1]) : `${capitalizar(MESES[m1 - 1])} y ${MESES[m2 - 1]}`, title: `Del ${d1} al ${d2}` };
 }

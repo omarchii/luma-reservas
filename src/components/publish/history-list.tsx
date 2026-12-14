@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { historyAction } from '@/app/panel/publicar/actions';
 import { publicationCountText } from '@/lib/publish/messages';
 import type { PublicationRow } from '@/lib/publish/view-types';
+import { capitalizar } from '@/lib/text';
 import { usePublish } from './publish-provider';
 import { Aro } from './spinner';
 
@@ -17,8 +18,6 @@ const ENDED = {
 } as const;
 /** Un estado que no conocemos: se dice sin ícono que prometa algo. */
 const UNKNOWN = { text: 'Sin datos de cómo terminó', icon: Circle };
-
-const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /**
  * «Lo que se ha publicado» (dibujo, p5-linea.js:214): cada publicación un renglón como los de los cambios, con cómo terminó,
@@ -61,7 +60,7 @@ export function HistoryList() {
               </span>
               <span className="flex min-w-0 flex-1 flex-col leading-[1.35]">
                 <b className="font-medium">Publicación {r.numero}</b>
-                <em className="text-[0.875rem] break-words text-muted-ink not-italic">{[capital(r.when), publicationCountText(r)].filter(Boolean).join(' · ')}</em>
+                <em className="text-[0.875rem] break-words text-muted-ink not-italic">{[capitalizar(r.when), publicationCountText(r)].filter(Boolean).join(' · ')}</em>
               </span>
             </li>
           );

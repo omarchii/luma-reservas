@@ -1,4 +1,5 @@
 import { weekdayOf } from '@/lib/booking/time';
+import { capitalizar } from '@/lib/text';
 
 /*
  * Los nombres de meses y días en español, y los días en palabras, para el panel y la app de la alumna. Reciben días de
@@ -13,7 +14,7 @@ export const DIAS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sáb
 /** «Lun», «Mié», «Sáb»: el horario de atención, Ajustes › Horario y la bandeja de avisos. */
 export const DIAS_ABREV = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'] as const;
 /** «Lunes», «Miércoles», «Sábado»: calculado como lo calculaba `src/lib/alumna/fechas.ts:32`. Lo usan la alumna, el horario de atención (`DAYS`) y Ajustes › Horario (`DIAS`). */
-export const DIAS_TITULO = DIAS.map((d) => d.charAt(0).toUpperCase() + d.slice(1));
+export const DIAS_TITULO = DIAS.map((d) => capitalizar(d));
 
 /** "2026-12-10" → "jueves". */
 export const nombreDelDia = (iso: string) => DIAS[weekdayOf(iso)];

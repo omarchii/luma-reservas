@@ -4,7 +4,7 @@ import { MONTHS, addDays, laHora, timeLabel, weekdayOf } from '@/lib/booking/tim
 import type { Turno } from '@/lib/booking/turno';
 import type { HoraDelTurno, HorarioEquipo, TurnoHorario, VistaPrevia } from '@/lib/equipo/horario';
 import { DIAS_ABREV, DIAS_TITULO } from '@/lib/fechas-es';
-import { joinEs } from '@/lib/text';
+import { capitalizar, joinEs } from '@/lib/text';
 
 /*
  * El horario de siempre en la pantalla (spec del panel, sección 9; dibujo: bloque 3, `horario`, p3-linea.js:84-145). Puro:
@@ -80,7 +80,6 @@ export function fechaCorta(fecha: string, hoy: string): string {
 /** Lo mismo, dentro de una frase: «lun 21». */
 const enFrase = (fecha: string, hoy: string) => fechaCorta(fecha, hoy).toLowerCase();
 const conLos = (fechas: readonly string[], hoy: string) => joinEs(fechas.map((f) => `el ${enFrase(f, hoy)}`));
-const mayuscula = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** Lo que vale en `desde`: el último cambio guardado que empieza ese día o antes; si no hay, el de hoy. */
 export function baseEn(t: TurnoHorario, desde: string): readonly HoraDelTurno[] {
@@ -162,16 +161,16 @@ function consecuenciasDelTurno(t: TurnoHorario, e: Eleccion, previa: PreviaDelTu
   if (quitan.length > 1) out.push({ tipo: 'seQuitaElCambio', texto: `También se quitan los cambios que ya tenías para ${conLos(quitan, hoy)}.` });
   if (!previa) return out;
   const dias = previa.diasQueSeQuedan;
-  if (dias.length === 1) out.push({ tipo: 'yaLoVen', texto: `${mayuscula(conLos(dias, hoy))} ya lo ven las alumnas: se queda igual. Cámbialo desde Clases.` });
-  if (dias.length > 1) out.push({ tipo: 'yaLoVen', texto: `${mayuscula(conLos(dias, hoy))} ya los ven las alumnas: se quedan igual. Cámbialos desde Clases.` });
+  if (dias.length === 1) out.push({ tipo: 'yaLoVen', texto: `${capitalizar(conLos(dias, hoy))} ya lo ven las alumnas: se queda igual. Cámbialo desde Clases.` });
+  if (dias.length > 1) out.push({ tipo: 'yaLoVen', texto: `${capitalizar(conLos(dias, hoy))} ya los ven las alumnas: se quedan igual. Cámbialos desde Clases.` });
   const cs = previa.seQuedan.slice(0, 3).map((c) => `del ${enFrase(c.fecha, hoy)} a ${laHora(c.time)}`);
   const mas = previa.seQuedan.length - cs.length;
   const lista = mas > 0 ? `${cs.join(', ')} y ${mas} más` : joinEs(cs);
   if (previa.seQuedan.length === 1) out.push({ tipo: 'yaTieneAlumnas', texto: `La ${lista} ya tiene alumnas: se queda igual. Cámbiala desde Clases.` });
   if (previa.seQuedan.length > 1) out.push({ tipo: 'yaTieneAlumnas', texto: `Las ${lista} ya tienen alumnas: se quedan igual. Cámbialas desde Clases.` });
   const cerrados = previa.cerrados;
-  if (cerrados.length === 1) out.push({ tipo: 'estaCerrado', texto: `${mayuscula(conLos(cerrados, hoy))} está cerrado: sigue cerrado y, si se vuelve a abrir, trae este horario.` });
-  if (cerrados.length > 1) out.push({ tipo: 'estaCerrado', texto: `${mayuscula(conLos(cerrados, hoy))} están cerrados: siguen cerrados y, si se vuelven a abrir, traen este horario.` });
+  if (cerrados.length === 1) out.push({ tipo: 'estaCerrado', texto: `${capitalizar(conLos(cerrados, hoy))} está cerrado: sigue cerrado y, si se vuelve a abrir, trae este horario.` });
+  if (cerrados.length > 1) out.push({ tipo: 'estaCerrado', texto: `${capitalizar(conLos(cerrados, hoy))} están cerrados: siguen cerrados y, si se vuelven a abrir, traen este horario.` });
   return out;
 }
 

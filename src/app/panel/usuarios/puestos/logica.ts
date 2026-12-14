@@ -3,6 +3,7 @@ import { partesDe } from '@/components/shell/nav-items';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import type { PermissionGroup } from '@/lib/permissions/groups';
 import { limpiarNombre } from '@/lib/puestos/nombres';
+import { joinEs as juntar } from '@/lib/text';
 
 /*
  * La página del puesto (spec del panel, parte 1, sección 9, «La página del puesto»; bloque 5, `puesto5`,
@@ -25,11 +26,8 @@ export function mismosPermisos(a: ReadonlySet<PermissionKey>, b: readonly Permis
   return a.size === otro.size && [...otro].every((k) => a.has(k));
 }
 
-/** «Inicio», «Inicio y Cuenta», «Inicio, Clases y Cuenta». */
-export function juntar(partes: readonly string[]): string {
-  if (partes.length <= 1) return partes.join('');
-  return `${partes.slice(0, -1).join(', ')} y ${partes[partes.length - 1]}`;
-}
+/** «Inicio», «Inicio y Cuenta», «Inicio, Clases y Cuenta» (`joinEs`). */
+export { juntar };
 
 /** «Va a ver N partes del panel» y cuáles (aquí sí cuentan Inicio y Cuenta, como en `partesDe`); sin nada prendido, «Todavía no puede hacer nada», sin segundo renglón. */
 export function resumenDePartes(prendidos: ReadonlySet<PermissionKey>): { titulo: string; detalle: string | null } {

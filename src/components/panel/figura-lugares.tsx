@@ -2,6 +2,7 @@
 
 import { useId, type CSSProperties } from 'react';
 import { TEXTO_LUGAR, elegible, resumenLugares, type EstadoLugar, type Lugar } from '@/lib/panel/lugares';
+import { inicial } from '@/lib/text';
 import { cn } from '@/lib/utils';
 
 type Props = {
@@ -105,8 +106,6 @@ export function LeyendaLugares() {
     </span>
   );
 }
-
-const inicial = (s: string) => s.trim().charAt(0).toUpperCase();
 
 function aria(l: Lugar, paraQuien?: string) {
   if (l.estado === 'elegido' && paraQuien) return `${l.etiqueta}, para ${paraQuien}`;

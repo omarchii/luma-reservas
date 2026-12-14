@@ -6,6 +6,7 @@ import { shownName } from '@/lib/audit';
 import { NOTA_SIN_LUGAR } from '@/lib/booking/notas';
 import { dayLabelShort, dayMonth, studioDate } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
+import { capitalizar } from '@/lib/text';
 import { isStudentId } from '@/lib/validation';
 import { puede, type Equipo } from './acceso';
 import { NO_ALUMNA } from './alumna-datos';
@@ -55,7 +56,6 @@ export type RenglonHistorial = {
 
 /** «+12», «−1» (con el menos de verdad, como el dibujo) o nada. */
 const conSigno = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : null);
-const mayuscula = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const minuscula = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 
 /** Cuántos renglones trae «Lo que ha pasado». */
@@ -188,10 +188,10 @@ export async function historialAlumna(db: DbOrTx, e: Equipo, studentId: string, 
         // Un reformer salió de uso y se quedó sin lugar: la clase sigue, lo que se canceló fue su reserva (I-3).
         if (m.note === NOTA_SIN_LUGAR) {
           titulo = 'El estudio canceló su reserva';
-          detalle = `${mayuscula(laDel(c))} · un reformer salió de uso`;
+          detalle = `${capitalizar(laDel(c))} · un reformer salió de uso`;
         } else {
           titulo = c ? 'El estudio canceló la clase' : 'El estudio canceló una clase';
-          detalle = c ? mayuscula(laDel(c)) : null;
+          detalle = c ? capitalizar(laDel(c)) : null;
         }
         break;
       default:

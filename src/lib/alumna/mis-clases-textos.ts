@@ -1,6 +1,7 @@
 import { REASON_NOTE_MAX, faltanMenos } from '@/lib/booking/decide';
 import { addDays, dayLabelShort, dayMonth, laHora, timeLabel, weekdayOf } from '@/lib/booking/time';
 import { diaConNumero, diaDeMes, fechaLarga } from '@/lib/fechas-es';
+import { capitalizar } from '@/lib/text';
 import type { Pausa } from './congelar';
 import { DIAS_TITULO } from './fechas';
 import type { ReservaEnPausa } from './pausa';
@@ -170,9 +171,9 @@ export function celebracionTexto(c: { n: number; siguiente: number | null; desde
   const title = `Llegaste a ${c.n} clases, ${c.nombre}.`;
   if (c.siguiente === null) {
     const frase = desde ? `${veces} desde ${desde}.` : `${veces}.`;
-    return { big: String(c.n), eyebrow: 'Meta lograda', title, body: `${frase.charAt(0).toUpperCase()}${frase.slice(1)} Gracias por hacerlo aquí.` };
+    return { big: String(c.n), eyebrow: 'Meta lograda', title, body: `${capitalizar(frase)} Gracias por hacerlo aquí.` };
   }
-  const frase = desde ? `Desde ${desde}, ${veces}.` : `${veces.charAt(0).toUpperCase()}${veces.slice(1)}.`;
+  const frase = desde ? `Desde ${desde}, ${veces}.` : `${capitalizar(veces)}.`;
   return { big: String(c.n), eyebrow: 'Meta lograda', title, body: `${frase} ${sigue}` };
 }
 
@@ -190,10 +191,8 @@ function rangoCorto(from: string, to: string): string {
   return from.slice(0, 7) === to.slice(0, 7) ? `del ${Number(from.slice(8))} al ${diaMesLargo(to)}` : `del ${diaMesLargo(from)} al ${diaMesLargo(to)}`;
 }
 
-const mayuscula = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-
 /** Las fechas de una pausa aceptada que todavía no empieza: «Del 14 al 18 de diciembre.» (Mis clases). */
-const pausaFechas = (from: string, to: string) => `${mayuscula(rangoCorto(from, to))}.`;
+const pausaFechas = (from: string, to: string) => `${capitalizar(rangoCorto(from, to))}.`;
 
 /**
  * Una pausa aceptada que todavía no empieza (decidido por el usuario el 2026-12-04, revisión C3): hoy sus días sí corren

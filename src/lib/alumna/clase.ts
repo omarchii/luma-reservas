@@ -10,6 +10,7 @@ import { addDays, studioDate, studioTime, timeLabel } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
 import { diaConNumero } from '@/lib/fechas-es';
 import type { PhotoStorage } from '@/lib/photos/storage';
+import { plural } from '@/lib/text';
 import { isUuid } from '@/lib/validation';
 import { laOLas } from './fechas';
 import { coachViews, dayParts, type CoachView, type DayParts } from './horario';
@@ -79,8 +80,6 @@ const NO_CREDIT: Record<Exclude<NoCreditReason, 'ilimitado_dia'>, string> = {
 
 const noCreditText = (reason: NoCreditReason, porDia: number) =>
   reason === 'ilimitado_dia' ? (porDia === 1 ? 'Con tu Ilimitado es una clase por día.' : `Con tu Ilimitado son ${porDia} clases por día.`) : NO_CREDIT[reason];
-
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** «Llega 10 minutos antes.» y «Cancela sin costo hasta 6 horas antes.», con el singular y sin ceros. La reserva hecha las usa por separado. */
 export function notaPartes(rules: Pick<BookingRules, 'llegaMinutosAntes' | 'cancelarHoras'>): { llega: string; cancela: string } {

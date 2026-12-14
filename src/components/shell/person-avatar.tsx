@@ -1,4 +1,5 @@
 import { Avatar } from '@/components/kit/avatar';
+import { inicial } from '@/lib/text';
 import { cn } from '@/lib/utils';
 import type { SidePerson } from './side-nav';
 
@@ -25,7 +26,7 @@ export function PersonAvatar({
         className,
       )}
     >
-      {person.name.trim().charAt(0).toUpperCase()}
+      {inicial(person.name)}
     </span>
   );
 }

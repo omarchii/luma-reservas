@@ -5,13 +5,14 @@ import { ET } from '@/components/alumna/et';
 import { DOW, MESES } from '@/lib/alumna/fechas';
 import type { DayParts } from '@/lib/alumna/horario';
 import { weekdayOf } from '@/lib/booking/time';
+import { capitalizar } from '@/lib/text';
 import { cn } from '@/lib/utils';
 
 /** «Mié 16 de diciembre»: el día en tres letras. Hoy no tiene forma corta (null): «Hoy · miércoles 16» ya es corta. */
 export function fechaCorta(day: Pick<DayParts, 'date' | 'tag' | 'day'>): string | null {
   if (day.tag === 'HOY') return null;
   const dow = DOW[weekdayOf(day.date)].toLowerCase();
-  return `${dow.charAt(0).toUpperCase()}${dow.slice(1)} ${day.day} de ${MESES[Number(day.date.slice(5, 7)) - 1]}`;
+  return `${capitalizar(dow)} ${day.day} de ${MESES[Number(day.date.slice(5, 7)) - 1]}`;
 }
 
 /**

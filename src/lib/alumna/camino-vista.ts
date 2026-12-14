@@ -1,5 +1,6 @@
 import { MONTHS, weekdayOf } from '@/lib/booking/time';
 import { fechaLarga } from '@/lib/fechas-es';
+import { capitalizar } from '@/lib/text';
 import type { Meta, Tomada } from './camino';
 import { DIAS, MESES } from './fechas';
 import { diaMesLargo } from './mis-clases-textos';
@@ -77,7 +78,7 @@ export function porMes(lista: Tomada[], today: string): MesTomadas[] {
     let g = out.at(-1);
     if (!g || g.month !== month) {
       const nombre = MESES[Number(month.slice(5)) - 1];
-      const titulo = nombre.charAt(0).toUpperCase() + nombre.slice(1) + (anio(month) === anio(today) ? '' : ` ${anio(month)}`);
+      const titulo = capitalizar(nombre) + (anio(month) === anio(today) ? '' : ` ${anio(month)}`);
       g = { month, titulo, clases: [] };
       out.push(g);
     }

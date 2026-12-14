@@ -1,5 +1,6 @@
 /* eslint-disable @next/next/no-img-element -- las fotos ya salen recortadas y comprimidas del almacén, como en el resto del panel */
 import { Image as ImageIcon } from 'lucide-react';
+import { inicial } from '@/lib/text';
 import { cn } from '@/lib/utils';
 
 const SIZES = {
@@ -15,7 +16,7 @@ const SIZES = {
  * imagen. `alt` vacío ("") si el nombre ya está escrito junto al retrato.
  */
 export function ArchPortrait({ src, alt, size = 'md', nombre, className }: { src?: string | null; alt: string; size?: keyof typeof SIZES; nombre?: string; className?: string }) {
-  const inicial = nombre?.trim().charAt(0).toUpperCase();
+  const letra = nombre ? inicial(nombre) : undefined;
   return (
     <span className={cn('relative block aspect-[3/4] flex-none overflow-hidden', SIZES[size], src ? 'bg-rose' : 'bg-arena', className)}>
       {src ? (
@@ -23,8 +24,8 @@ export function ArchPortrait({ src, alt, size = 'md', nombre, className }: { src
       ) : nombre !== undefined ? (
         <>
           <span aria-hidden className="grid size-full place-items-center text-muted-ink">
-            {inicial ? (
-              <b className={cn('font-heading leading-none font-normal text-ink', size === 'sm' ? 'text-[1.625rem]' : 'text-[2.375rem] lg:text-[2.125rem]')}>{inicial}</b>
+            {letra ? (
+              <b className={cn('font-heading leading-none font-normal text-ink', size === 'sm' ? 'text-[1.625rem]' : 'text-[2.375rem] lg:text-[2.125rem]')}>{letra}</b>
             ) : (
               <ImageIcon className="size-5" />
             )}

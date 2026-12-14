@@ -3,11 +3,10 @@
 import { motion, useReducedMotion } from 'motion/react';
 import { useLayoutEffect, useRef } from 'react';
 import { etiquetaDeTira, horaAlCentro, pastilla, porQueNo, type HoraDeTira } from '@/lib/panel/clases/horas';
+import { capitalizar } from '@/lib/text';
 import { cn } from '@/lib/utils';
 import { brincoDe, useRejilla } from './elegir';
 import { TOQUE } from './vista-dia';
-
-const conMayuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
 /**
  * La tira de horas de «Agregar una clase» y «Mover la clase» (bloque 8, D-65; `tira8h`, p8-clases.js:36-44, y `.d-dias.b8-th`,
@@ -92,7 +91,7 @@ export function TiraDeHoras({
               role="radio"
               aria-checked={on}
               aria-label={etiquetaDeTira(h)}
-              title={porque ? conMayuscula(porque) : undefined}
+              title={porque ? capitalizar(porque) : undefined}
               disabled={!h.libre}
               data-hora={h.time}
               onClick={() => alElegir(h.time)}
