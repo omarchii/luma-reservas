@@ -61,4 +61,16 @@ describe('el aviso de «Listo»', () => {
     expect(html).toContain('Regresó a tu paquete.</i>');
     expect(html).toMatch(/<span class="max-lg:hidden">.*La clase regresó a tu paquete\./);
   });
+
+  // Bloque 14, C7 (`.p14c-av` de p14-c.css): solo el aviso de «Gracias, Sofía. Ya puedes seguir.» lo pide.
+  it('centrado (C7): texto al centro, frases sin renglón forzado, palomita en tierra a media altura; los demás, igual', () => {
+    const html = renderToStaticMarkup(<AvisoListo aviso={{ texto: 'Gracias, Sofía. Ya puedes seguir.', n: 1 }} onClose={() => {}} centrado />);
+    expect(html).toContain('text-center');
+    expect(html).not.toContain('text-left');
+    expect(html).toMatch(/<svg[^>]*class="[^"]*lucide-check[^"]*\bself-center\b[^"]*\btext-em\b/);
+    for (const f of frases(html)) expect(f.clases).not.toContain('max-[600px]:block');
+    const comun = pinta('Gracias, Sofía. Ya puedes seguir.');
+    expect(comun).toContain('text-left');
+    expect(frases(comun)[0].clases).toContain('max-[600px]:block');
+  });
 });
