@@ -11,6 +11,12 @@ export const DESKTOP_MQ = '(width >= 64rem)';
  */
 export const VENTANA_MQ = '(width >= 37.5rem)';
 
+/**
+ * Desde 720 px (45rem) Textos legales del panel pone las secciones y el editor lado a lado; más angosto, una página por
+ * paso, como en celular (bloque 14, parte D, D10; p14-d.js:162).
+ */
+export const TEXTOS_DOS_COLUMNAS_MQ = '(width >= 45rem)';
+
 /** «Reducir movimiento» del sistema. */
 export const REDUCED_MOTION_MQ = '(prefers-reduced-motion: reduce)';
 

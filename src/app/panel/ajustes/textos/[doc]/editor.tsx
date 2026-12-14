@@ -10,6 +10,7 @@ import { avisarListo } from '@/components/panel/listo';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { TEXTOS_DOS_COLUMNAS_MQ } from '@/lib/breakpoints';
 import { describedBy } from '@/lib/aria-campo';
 import { CURVA_UI } from '@/lib/curva';
 import type { TextoAjuste } from '@/lib/equipo/textos';
@@ -29,9 +30,8 @@ export type Cuenta = 'llega' | number | null;
  * `1797213017-de82`): el editor (`p14dEd`, p14-d.js:68-87) y lo que pasa al guardar.
  */
 
-const DOS_MQ = '(width >= 45rem)';
 function suscribir(cambio: () => void) {
-  const mq = window.matchMedia(DOS_MQ);
+  const mq = window.matchMedia(TEXTOS_DOS_COLUMNAS_MQ);
   mq.addEventListener('change', cambio);
   return () => mq.removeEventListener('change', cambio);
 }
@@ -40,9 +40,9 @@ function suscribir(cambio: () => void) {
  * paso, como en celular (D10; p14-d.js:162). null en el servidor y antes de hidratar.
  */
 export function useDosColumnas(): boolean | null {
-  return useSyncExternalStore(suscribir, () => window.matchMedia(DOS_MQ).matches, () => null);
+  return useSyncExternalStore(suscribir, () => window.matchMedia(TEXTOS_DOS_COLUMNAS_MQ).matches, () => null);
 }
-export const sonDosColumnas = () => window.matchMedia(DOS_MQ).matches;
+export const sonDosColumnas = () => window.matchMedia(TEXTOS_DOS_COLUMNAS_MQ).matches;
 
 /**
  * Guardar un texto: «¿Qué tanto cambió?», guardando, el error junto a su campo y, si alguien más guardó mientras se
