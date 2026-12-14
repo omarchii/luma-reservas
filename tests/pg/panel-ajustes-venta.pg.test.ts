@@ -229,6 +229,33 @@ describe('«Deshacer» de un paquete', () => {
     expect(await paquete('12 clases')).toMatchObject({ precioCents: antes.precioCents + 20000, vigenciaDias: antes.vigenciaDias + 15 });
   });
 
+  it('si otra persona guarda este paquete justo antes de que el recomendado vuelva al de antes, no se pisa: choca y no se toca a ningún otro', async () => {
+    const recomendadoId = (await recomendado())!;
+    const antes = await paquete('3 clases');
+    expect(antes.recomendado).toBe(false);
+    // Gerencia A lo marca como el recomendado (el servidor se la quita al que la tenía) y le sale «Listo… · Deshacer».
+    const guardadoA = delGuardado(await cambiarPaquete(ctx.db, gerencia, cambio(antes, { recomendado: true }), NOW), antes.id);
+    // «Deshacer» ya leyó la lista (este, intacto); en esa ida y vuelta, Gerencia B le sube el precio a este paquete.
+    let enMedio = false;
+    const conCambioDeB: AccionesDeshacer = {
+      ...acciones,
+      cambiar: async (d) => {
+        if (!enMedio) {
+          enMedio = true;
+          await cambiarPaquete(ctx.db, gerencia, cambio(guardadoA, { precioCents: antes.precioCents + 30000 }), NOW);
+        }
+        return acciones.cambiar(d);
+      },
+    };
+    const r = await deshacerPaquete(conCambioDeB, { antes, marca: guardadoA.marca, recomendadoId, cambio: true, quitado: false });
+    expect(enMedio).toBe(true);
+    expect(r).toMatchObject({ ok: false, message: MIENTRAS_LO_VEIAS, code: 'conflict' });
+    expect(!r.ok && r.actual).toMatchObject({ id: antes.id, precioCents: antes.precioCents + 30000, recomendado: true });
+    // Lo de B se queda, este sigue siendo el recomendado y el de antes no lo recupera.
+    expect(await paquete('3 clases')).toMatchObject({ precioCents: antes.precioCents + 30000, recomendado: true });
+    expect(await recomendado()).toBe(antes.id);
+  });
+
   it('sin cambios de nadie en medio, «Deshacer» de un cambio y de dejar de venderlo lo regresa todo', async () => {
     const antes = await paquete('12 clases');
     const recomendadoId = await recomendado();

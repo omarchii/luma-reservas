@@ -87,14 +87,15 @@ type Lista = { paquetes: PaqueteAjuste[] };
 /** Lo que «Deshacer» le pide al servidor (`paquetesAction`, `cambiarPaqueteAction` y `ponerALaVentaAction`). */
 export type AccionesDeshacer = {
   leer: () => Promise<ActionResult<Lista>>;
-  cambiar: (d: DatosPaquete & { id: string; marca: string }) => Promise<ActionResult<Lista>>;
+  cambiar: (d: DatosPaquete & { id: string; marca: string; con?: { id: string; marca: string } }) => Promise<ActionResult<Lista>>;
   vender: (d: { id: string; aLaVenta: boolean; marca: string }) => Promise<ActionResult<Lista>>;
 };
 /**
  * «Deshacer» lo regresa todo (decisiones del usuario, 2026-12-13): lo de antes, «Se vende» si se quitó y la marca de
  * recomendado al paquete que la tenía. Lee la lista fresca y hace hasta tres guardados, en el orden que nunca deja dos
  * recomendados ni ninguno:
- * 1. si este pasó a ser el recomendado y lo sigue siendo, la marca vuelve al de antes (el servidor se la quita a este);
+ * 1. si este pasó a ser el recomendado y lo sigue siendo, la marca vuelve al de antes (el servidor se la quita a este, y
+ *    con `con` revisa en la misma transacción que este siga con la marca de su guardado: revisión de los arreglos, M1);
  * 2. vuelve a venderse;
  * 3. lo de antes.
  * Cada guardado de este paquete va con la marca que devolvió su propio guardado (`marca`) y, encadenada, la del paso
@@ -128,7 +129,8 @@ export async function deshacerPaquete(
   const intacto = ahora.marca === marca;
   const viejo = intacto && otroId && ahora.recomendado ? de(otroId) : undefined;
   if (viejo) {
-    const r = await a.cambiar({ ...datosDeAntes(viejo), recomendado: true, marca: viejo.marca });
+    // Si alguien guardó este entre la lectura y este paso, el servidor choca con lo de este y no se toca a ninguno.
+    const r = await a.cambiar({ ...datosDeAntes(viejo), recomendado: true, marca: viejo.marca, con: { id: antes.id, marca } });
     if (!r.ok) return r;
     lista = r.data.paquetes;
     ahora = de(antes.id) ?? ahora;
