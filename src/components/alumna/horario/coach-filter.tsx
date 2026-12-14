@@ -28,7 +28,8 @@ export function CoachCaritas({ coaches, className, ref }: { coaches: CoachView[]
             onClick={() => setCoach(on ? null : c.id)}
             className={cn('relative -ml-1.5 rounded-full outline-none transition-transform duration-300 ease-(--a-ease) hover:z-[2] hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-ink motion-reduce:transition-none', on && 'z-[1]')}
           >
-            <CoachAvatar coach={c} size="xs" className={on ? 'shadow-[0_0_0_2px_var(--background),0_0_0_4px_var(--ink)]' : 'shadow-[0_0_0_2px_var(--background)]'} />
+            {/* La inicial en rem, como el círculo (revisión de Fable del bloque 14 B, punto 4): con la letra normal, 14 px. */}
+            <CoachAvatar coach={c} size="xs" className={cn('text-[0.875rem]', on ? 'shadow-[0_0_0_2px_var(--background),0_0_0_4px_var(--ink)]' : 'shadow-[0_0_0_2px_var(--background)]')} />
           </button>
         );
       })}
