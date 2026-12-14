@@ -274,7 +274,8 @@ test.describe('el horario de siempre · Gerencia', () => {
     await expect(guardar).toBeDisabled();
     await expect(guardar).toBeEnabled({ timeout: 10_000 });
     // Si contesta después, la hoja sí dice qué se queda igual (aquí, una clase puesta en la respuesta).
-    await soltar.contestar((t) => t.replace('"seQuedan":[]', '"seQuedan":[{"classId":"x","fecha":"2027-01-04","time":"18:00"}]'));
+    // La lista se cambia entera, venga vacía o no: los lunes, lo armado acaba en lunes y sus clases de las 23:31 y 23:35 (Inés e Irene, con alumnas) ya vienen.
+    await soltar.contestar((t) => t.replace(/"seQuedan":\[[^\]]*\]/, '"seQuedan":[{"classId":"x","fecha":"2027-01-04","time":"18:00"}]'));
     await expect(hoja.getByText(/^La del lun 4.* a las 6:00 PM ya tiene alumnas: se queda igual\. Cámbiala desde Clases\.$/)).toBeVisible();
     await expect(guardar).toBeEnabled();
   });
