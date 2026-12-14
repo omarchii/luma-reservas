@@ -8,6 +8,7 @@ import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
 import { user } from '@/db/schema';
+import { CambioMientrasError, MIENTRAS_LO_VEIAS } from '@/lib/ajustes/marca';
 import type { Equipo } from '@/lib/equipo/acceso';
 import { cambiarPaquete, leerPaquetes, ponerALaVenta, type LecturaPaquetes, type PaqueteAjuste } from '@/lib/equipo/paquetes';
 import { vigenciaEnTextos } from '@/lib/legal/reglas-en-textos';
@@ -54,12 +55,15 @@ const hoja = (p: PaqueteAjuste) => ({
   id: p.id, marca: p.marca, nombre: p.nombre, subtitulo: p.subtitulo, precioCents: p.precioCents, clases: p.clases, vigenciaDias: p.vigenciaDias, recomendado: p.recomendado,
 });
 const de = (l: LecturaPaquetes, nombre: string) => l.paquetes.find((p) => p.nombre === nombre)!;
-/** «Deshacer» de Paquetes, con los servicios de verdad en lugar de las acciones. */
+/** «Deshacer» de Paquetes, con los servicios de verdad en lugar de las acciones (el choque, como `toActionError`). */
 function accionesDe(e: Equipo): AccionesDeshacer {
   const como = async <T,>(p: Promise<T>) =>
     p.then(
       (data) => ({ ok: true as const, data }),
-      (err: unknown) => ({ ok: false as const, message: (err as Error).message }),
+      (err: unknown) =>
+        err instanceof CambioMientrasError
+          ? { ok: false as const, message: err.message, code: err.code, actual: err.actual }
+          : { ok: false as const, message: (err as Error).message },
     );
   return {
     leer: () => como(leerPaquetes(db, e, NOW)),
@@ -76,16 +80,19 @@ describe('5. dos Gerencias en el mismo paquete (dinero)', () => {
     const ximena = await makeEquipo(db, 'duena');
     const antes = de(await leerPaquetes(db, gaby, NOW), '12 clases'); // $2,100 · 12 clases · 30 días
     // Gaby le sube el precio: le sale «Listo · Deshacer» (y se queda arriba mientras la hoja pregunta por los Términos).
-    await cambiarPaquete(db, gaby, { ...hoja(antes), precioCents: 230000 }, NOW);
+    const suyo = de(await cambiarPaquete(db, gaby, { ...hoja(antes), precioCents: 230000 }, NOW), '12 clases');
     // Ximena, con la lista ya al día, lo deja en $2,500 y 10 clases.
     await cambiarPaquete(db, ximena, { ...hoja(de(await leerPaquetes(db, ximena, NOW), '12 clases')), precioCents: 250000, clases: 10 }, NOW);
 
     // Gaby aprieta «Deshacer» de lo suyo.
-    const r = await deshacerPaquete(accionesDe(gaby), { antes, recomendadoId: null, cambio: true, quitado: false });
+    // «Deshacer» va con la marca de su propio guardado (bb7aa8e9), no con la recién leída.
+    const r = await deshacerPaquete(accionesDe(gaby), { antes, marca: suyo.marca, recomendadoId: null, cambio: true, quitado: false });
 
     const hoy = de(await leerPaquetes(db, ximena, NOW), '12 clases');
     expect({ precio: hoy.precioCents, clases: hoy.clases }).toEqual({ precio: 250000, clases: 10 });
-    expect(r.ok).toBe(false);
+    // A Gaby se le dice con el choque de siempre, con lo de ahora a la vista.
+    expect(r).toMatchObject({ ok: false, message: MIENTRAS_LO_VEIAS, code: 'conflict' });
+    expect(!r.ok && r.actual).toMatchObject({ precioCents: 250000, clases: 10 });
   });
 });
 
