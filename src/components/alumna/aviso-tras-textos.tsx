@@ -41,6 +41,8 @@ export function AvisoTrasTextos() {
       const c = columnaVisible();
       setColumna((antes) => (antes === c ? antes : c));
     };
+    // Una vez al empezar: si la pantalla de cargando se reemplazó justo antes, el observador no avisaría.
+    mira();
     const observa = new MutationObserver(mira);
     observa.observe(document.body, { childList: true, subtree: true });
     return () => observa.disconnect();

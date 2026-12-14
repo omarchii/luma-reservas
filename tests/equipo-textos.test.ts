@@ -195,6 +195,18 @@ describe('es un cambio de fondo', () => {
     expect((await textosPendientes(db, ana)).pendientes).toMatchObject([{ documento: 'terminos', partes: [], sinPartes: 'orden' }]);
   });
 
+  it('un cambio viejo sin `forma` (de antes del 2026-12-13) que solo quitó secciones: va sin frase', async () => {
+    const ana = await alumna('Ana');
+    const t = await terminos();
+    await guardarTexto(db, g, { documento: 'terminos', contenido: { intro: t.intro, secciones: t.secciones.slice(0, -1) }, tipo: 'fondo', marca: t.marca }, NOW);
+    // Como se guardaban antes: el cambio no trae `forma`.
+    const [row] = await db.select({ value: setting.value }).from(setting).where(eq(setting.key, LEGAL_TEXTS_KEY));
+    const v = row.value as { fondos: Record<string, unknown>[] };
+    await db.update(setting).set({ value: { ...v, fondos: v.fondos.map(({ forma: _forma, ...resto }) => resto) } }).where(eq(setting.key, LEGAL_TEXTS_KEY));
+    expect((await getLegalTexts(db)).fondos[0]).not.toHaveProperty('forma', 'quito');
+    expect((await textosPendientes(db, ana)).pendientes).toMatchObject([{ documento: 'terminos', partes: [], sinPartes: null }]);
+  });
+
   // Revisión del bloque 14, C: con varios cambios pendientes, la frase solo dice lo que pasó.
   it('varios cambios pendientes: la frase sin partes solo dice lo que de verdad pasó', async () => {
     const otra = (s: Doc['secciones'][number], texto: string) => ({ ...s, bloques: [{ tipo: 'parrafo' as const, texto }] });
