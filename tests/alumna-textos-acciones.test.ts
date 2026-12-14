@@ -57,7 +57,7 @@ describe('la pantalla de aceptar los textos (bloque 6, textos6)', () => {
 
   it('con una versión vieja, que lo vuelva a leer; con datos raros, «Revisa los datos.»', async () => {
     await fondoDeTerminos('Nueva introducción.');
-    expect(await aceptarTextosAction({ version: TERMS_VERSION, documentos: ['terminos'] })).toEqual({ ok: false, message: 'Mientras lo leías cambiamos algo más. Vuelve a leerlo.' });
+    expect(await aceptarTextosAction({ version: TERMS_VERSION, documentos: ['terminos'] })).toEqual({ ok: false, message: 'Mientras lo leías cambiamos algo más. Revísalo otra vez.' });
     expect(await aceptarTextosAction({ version: '', documentos: [] })).toEqual({ ok: false, message: 'Revisa los datos.' });
     expect(await aceptarTextosAction(null as never)).toEqual({ ok: false, message: 'Revisa los datos.' });
   });

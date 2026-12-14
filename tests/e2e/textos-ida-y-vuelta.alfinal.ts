@@ -63,7 +63,7 @@ test('un cambio de fondo: nunca a medio reservar, «Mientras lo leías…», ace
   // Otro cambio mientras lee.
   await fondo('terminos', 'Reservaciones', 'Una regla nueva de las reservaciones.');
   await a.getByRole('button', { name: 'Acepto', exact: true }).click();
-  await expect(a.locator('#textos-error')).toHaveText('Mientras lo leías cambiamos algo más. Vuelve a leerlo.');
+  await expect(a.locator('#textos-error')).toHaveText('Mientras lo leías cambiamos algo más. Revísalo otra vez.');
   await expect(a.getByRole('region', { name: 'Términos y condiciones' }).getByRole('listitem')).toHaveText(['Paquetes', 'Reservaciones']);
   await a.getByRole('button', { name: 'Acepto', exact: true }).click();
   await expect(a).toHaveURL(clase);

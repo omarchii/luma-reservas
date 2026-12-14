@@ -82,6 +82,7 @@ export function TextosVista({ nombre, volver, contacto, escribenos }: { nombre: 
         guardando={guardando}
         error={error}
         escribenos={escribenos}
+        tapado={!!abierto || saliendo}
         alAceptar={() => void aceptar()}
         alLeer={setLeyendo}
         alSalir={() => setSaliendo(true)}

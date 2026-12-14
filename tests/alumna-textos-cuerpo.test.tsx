@@ -76,14 +76,48 @@ describe('Aceptar los textos (textos6)', () => {
     expect(c).not.toContain('Ahora no');
   });
 
-  it('no se pudo cargar: «Intentar de nuevo» y «Ahora no» (nunca sin salida)', () => {
+  it('no se pudo cargar (C4): el tropiezo, «Intentar de nuevo» y «Ahora no» (nunca sin salida), sin «Escríbenos»', () => {
     const n = pinta({ tipo: 'nocarga' });
-    expect(n).toContain('No pudimos cargar los textos.');
+    expect(n).toContain('>No pudimos cargar los textos<');
+    expect(n).toContain('Revisa tu internet y vuelve a intentar.');
     expect(n).toContain('Intentar de nuevo');
     expect(n).toContain('Ahora no');
+    expect(n).not.toContain('Escríbenos');
   });
 
-  it('sin contacto del estudio, «Escríbenos» no sale (no hay a dónde)', () => {
-    expect(pinta(lista(ter), { escribenos: null })).not.toContain('Escríbenos');
+  it('sin contacto del estudio (C2), «Escríbenos» no sale (no hay a dónde) y queda «Ahora no» sola', () => {
+    const h = pinta(lista(ter), { escribenos: null });
+    expect(h).not.toContain('Escríbenos');
+    expect(h).toContain('Ahora no');
+  });
+
+  it('sin partes que nombrar (C3): una frase si se quitaron partes, otra si solo cambió el orden; si no se sabe, nada', () => {
+    const quito = pinta(lista({ ...pri, sinPartes: 'quito' }));
+    expect(quito).toContain('Quitamos algunas partes. Lo demás sigue igual.');
+    expect(quito).toContain('lucide-minus');
+    expect(quito).not.toContain('Qué partes cambiaron');
+    const orden = pinta(lista({ ...pri, sinPartes: 'orden' }));
+    expect(orden).toContain('Cambiamos el orden de algunas partes. El texto es el mismo.');
+    expect(orden).toContain('lucide-arrow-up-down');
+    const nada = pinta(lista(pri));
+    expect(nada).not.toMatch(/Quitamos|Cambiamos el orden|Qué partes cambiaron/);
+    expect(nada).toContain('Leer el texto completo');
+    // Con partes, la lista y ninguna frase.
+    expect(pinta(lista({ ...ter, sinPartes: 'quito' }))).not.toContain('Quitamos');
+  });
+
+  it('cambió algo más mientras leía (C4): con uno, «lo… Revísalo»; con dos, «los… Revísalos»; sin «Tus clases…»', () => {
+    const uno = pinta(lista(ter), { error: 'Mientras lo leías cambiamos algo más. Revísalo otra vez.' });
+    expect(uno).toContain('Mientras lo leías cambiamos algo más. Revísalo otra vez.');
+    expect(uno).not.toContain('Tus clases reservadas siguen en pie.');
+    expect(pinta(lista(ter, pri), { error: 'Mientras lo leías cambiamos algo más. Revísalo otra vez.' })).toContain('Mientras los leías cambiamos algo más. Revísalos otra vez.');
+  });
+
+  it('con una ventana encima, el botón se apaga solo en tableta', () => {
+    const h = renderToStaticMarkup(
+      <TextosCuerpo nombre="Sofía" lectura={lista(ter)} guardando={false} error={null} escribenos={null} tapado alAceptar={nada} alLeer={nada} alSalir={nada} alReintentar={nada} />,
+    );
+    expect(h).toContain('min-[600px]:max-lg:opacity-0');
+    expect(pinta(lista(ter))).not.toContain('min-[600px]:max-lg:opacity-0');
   });
 });

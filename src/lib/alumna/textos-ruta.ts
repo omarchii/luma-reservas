@@ -8,7 +8,11 @@ import { longDate } from '@/lib/dates';
  */
 
 export const TEXTOS_PATH = '/textos';
-export const MIENTRAS_LO_LEIAS = 'Mientras lo leías cambiamos algo más. Vuelve a leerlo.';
+/** Al aceptar, si mientras leía cambió algo más (bloque 14, C4). Con dos textos la pantalla dice `MIENTRAS_LOS_LEIAS`. */
+export const MIENTRAS_LO_LEIAS = 'Mientras lo leías cambiamos algo más. Revísalo otra vez.';
+export const MIENTRAS_LOS_LEIAS = 'Mientras los leías cambiamos algo más. Revísalos otra vez.';
+/** «¿Salir por ahora?» cuando no se pudo cerrar la sesión (bloque 14, C5): toma el lugar de los renglones de apoyo. */
+export const NO_PUDIMOS_SALIR = 'No pudimos cerrar tu sesión. Revisa tu internet y vuelve a intentar.';
 /** El error de «Acepto» sin respuesta (spec 10: toma el lugar de «Tus clases reservadas siguen en pie.»). */
 export const NO_SE_PUDO_GUARDAR = 'No se pudo guardar. Revisa tu internet y vuelve a intentar.';
 /** La llave del «Gracias, Sofía. Ya puedes seguir.» que se enseña en la pantalla a la que regresa. */
@@ -46,7 +50,7 @@ export function entrarDesdeTextos(volver: unknown): string {
 
 /**
  * El título (spec 10: «Cambiamos nuestros términos», o el texto que cambió; con dos, «Cambiamos dos de nuestros textos»).
- * Solo Privacidad no está dibujado: sale con la frase de la spec y la pieza de título del dibujo (apartado para Fable).
+ * Solo Privacidad: «Cambiamos nuestro aviso de privacidad» (bloque 14, C2).
  */
 export function tituloDeTextos(docs: readonly Doc[]): string {
   if (docs.length > 1) return 'Cambiamos dos de nuestros textos';
