@@ -51,6 +51,11 @@ type Props = {
    * todo junto, como siempre.
    */
   parte?: 'todo' | 'salud' | 'contacto';
+  /**
+   * Si solo falta la casilla, el foco pasa a ella sin que el navegador ruede nada: Tu salud decide si se mueve y cuánto
+   * (bloque 14, F; antes el navegador llevaba la casilla al centro de la pantalla).
+   */
+  focoSinRodar?: boolean;
 };
 
 /** Conócete en dos páginas: lo que se revisa aquí mismo, antes de mandarlo (los textos de `e-con-*` y `h-con-*`). */
@@ -72,7 +77,7 @@ function celularCorto(v: string): boolean {
  * «No / Sí» sin nada marcado y su ícono, el contacto de emergencia y la casilla del permiso. Lo escrito aquí nunca
  * se manda a la consola (ver src/lib/alumna/health.ts).
  */
-export function ConoceteForm({ formId, initial, error, consentText, onSubmit, className, parte = 'todo', marcoClassName, arriba, onFaltan }: Props) {
+export function ConoceteForm({ formId, initial, error, consentText, onSubmit, className, parte = 'todo', marcoClassName, arriba, onFaltan, focoSinRodar = false }: Props) {
   const start = conoceteInicial(initial);
   const [hasInjury, setHasInjury] = useState<boolean | null>(start.hasInjury);
   const [injury, setInjury] = useState(start.injury);
@@ -107,7 +112,7 @@ export function ConoceteForm({ formId, initial, error, consentText, onSubmit, cl
         const primera = faltan.lesion ? 'lesion' : cual ? null : faltan.embarazo ? 'embarazo' : null;
         if (primera) e.currentTarget.querySelector<HTMLButtonElement>(`[aria-labelledby="${formId}-${primera}"] button`)?.focus();
         else if (cual) e.currentTarget.querySelector<HTMLTextAreaElement>('textarea')?.focus();
-        else e.currentTarget.querySelector<HTMLInputElement>(`#${formId}-permiso`)?.focus();
+        else e.currentTarget.querySelector<HTMLInputElement>(`#${formId}-permiso`)?.focus({ preventScroll: focoSinRodar });
         onFaltan?.();
         return;
       }

@@ -1,5 +1,5 @@
-import { expect, test, type Locator } from '@playwright/test';
-import { ALUMNA, aireDelError, aireEntre, alumnaLista, avisoArriba, esComputadora, iconoDelError, revisarAccesibilidad, tomaElFoco, visit } from './alumna-helpers';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { ALUMNA, aireDelError, aireEntre, alumnaLista, avisoArriba, esComputadora, iconoDelError, letraGrande, revisarAccesibilidad, tomaElFoco, visit } from './alumna-helpers';
 
 test('Tu salud: abre con lo del alta, guardarla con su permiso y borrarla', async ({ page, context }) => {
   await alumnaLista(page, 'salud');
@@ -40,6 +40,8 @@ test('Tu salud: abre con lo del alta, guardarla con su permiso y borrarla', asyn
     await tuSalud.getByRole('button', { name: 'Guardar' }).click();
     const sinPermiso = tuSalud.getByRole('alert').filter({ hasText: 'Marca la casilla para guardar lo de tu salud.' });
     await expect(sinPermiso).toBeVisible();
+    // La ventana de computadora crece 160 ms al salir el aviso (bloque 14, F1): se mide ya quieta.
+    await expect.poll(() => page.evaluate(() => (document.querySelector<HTMLElement>('[role="dialog"]')?.style.height ?? '') === '')).toBe(true);
     // Desde el renglón de la casilla (su padre). En celular mide 44 (`.casilla{min-height:44px}`) y el texto ocupa dos
     // renglones; en la ventana de computadora, el aviso cuelga de la casilla (`i-avc-*`): el renglón mide lo que su cuadro
     // (24) o lo que su texto, si toma dos renglones.
@@ -432,4 +434,216 @@ test('la ventana de Tu salud con la lesión en «Sí»: al abrir, la casilla con
     }
   }
   expect(Math.min(...quedan), medidas.join(' | ')).toBeGreaterThanOrEqual(0);
+});
+
+// Bloque 14, F («Tu salud», la cabeza cortada; dibujo p14, `p14fpc`, `p14fbajo`, `p14fgr` y `p14fpp`, aprobado el 2026-12-13):
+// al tocar «Guardar» sin la casilla, en computadora la cabeza («Mis datos», «Tu salud» y la ✕) y el pie se quedan quietos y
+// rueda solo lo de en medio, lo mínimo; la ventana crece en 160 ms si tiene lugar y deja 12 px de orilla; el foco pasa a la
+// casilla. Con la lesión escrita: 1280 × 800, 740 → 770 sin rodar; 1024 × 768, 740 → 744 y rueda hasta el final.
+async function conLaLesion(page: Page, nombre: string) {
+  await alumnaLista(page, nombre);
+  await visit(page, '/cuenta/datos');
+  const pc = esComputadora(page);
+  if (pc) await page.getByRole('link', { name: 'Actualizar tu salud', exact: true }).click();
+  else await visit(page, '/cuenta/salud');
+  const s = pc ? page.getByRole('dialog', { name: 'Tu salud' }) : page.locator('main');
+  await s.getByRole('group', { name: '¿Tienes alguna lesión o molestia?' }).getByRole('button', { name: 'Sí' }).click();
+  await s.getByLabel('Cuéntanos cuál').fill('Rodilla izquierda, operada en 2024');
+  await s.getByRole('group', { name: '¿Estás embarazada?' }).getByRole('button', { name: 'No' }).click();
+  await s.getByLabel('Su nombre').fill('Laura Martínez');
+  await s.getByLabel('Su celular').fill('998 310 2244');
+  await s.getByText(/Acepto que LÜMA guarde estos datos para cuidarme/).click({ position: { x: 4, y: 4 } });
+  await s.getByRole('button', { name: 'Guardar' }).click();
+  await expect(page.getByText('Listo: guardamos lo de tu salud.')).toBeVisible();
+}
+
+/** La ventana de Tu salud: su caja, la cabeza, lo de en medio (lo que rueda) y el pie. */
+const medirLaVentana = (v: Locator) =>
+  v.evaluate((d) => {
+    const medio = d.querySelector('form#tu-salud')!.parentElement!.parentElement!;
+    const cabeza = medio.previousElementSibling!;
+    const r = d.getBoundingClientRect();
+    const t = d.querySelector('h2')!.getBoundingClientRect();
+    const x = d.querySelector('button[aria-label="Cerrar"]')!.getBoundingClientRect();
+    const pie = d.querySelector('button[form="tu-salud"]')!.parentElement!.getBoundingClientRect();
+    const aviso = document.getElementById('tu-salud-permiso-error')?.getBoundingClientRect() ?? null;
+    return {
+      arriba: r.top,
+      abajo: innerHeight - r.bottom,
+      alto: r.height,
+      titulo: t.top - r.top,
+      tituloArriba: t.top,
+      x: x.top - r.top,
+      rueda: getComputedStyle(d).overflowY,
+      rodado: medio.scrollTop,
+      max: medio.scrollHeight - medio.clientHeight,
+      linea: getComputedStyle(cabeza, '::after').opacity,
+      avisoAlPie: aviso ? pie.top - aviso.bottom : null,
+      foco: document.activeElement?.id ?? '',
+    };
+  });
+
+test.describe('Tu salud en computadora: la cabeza quieta (bloque 14, F1 y F2)', () => {
+  for (const [width, height, rueda] of [
+    [1280, 800, false],
+    [1024, 768, true],
+    [1440, 900, false],
+    [1280, 720, true],
+    [1280, 640, true],
+    [1024, 560, true],
+  ] as const) {
+    test(`a ${width} × ${height}, «Guardar» sin la casilla: la cabeza y el pie se quedan, ${rueda ? 'rueda lo de en medio' : 'nada rueda'}`, async ({ page }) => {
+      test.skip(!esComputadora(page), 'La ventana es de computadora');
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await conLaLesion(page, `salud-f1-${width}-${height}`);
+      await page.setViewportSize({ width, height });
+      await visit(page, '/cuenta/datos');
+      await page.getByRole('link', { name: 'Actualizar tu salud', exact: true }).click();
+      const v = page.getByRole('dialog', { name: 'Tu salud' });
+      await expect(v).toHaveCSS('translate', 'none');
+      const antes = await medirLaVentana(v);
+      expect(antes.rueda, 'la ventana ya no rueda entera').toBe('hidden');
+      await v.getByRole('button', { name: 'Guardar' }).click();
+      await expect(v.getByRole('alert').filter({ hasText: 'Marca la casilla para guardar lo de tu salud.' })).toBeVisible();
+      await page.waitForTimeout(500);
+      const d = await medirLaVentana(v);
+      const todo = JSON.stringify({ antes, d });
+      // La cabeza no se movió dentro de la ventana: el título y la ✕ enteros, donde estaban.
+      expect(d.titulo, todo).toBeCloseTo(antes.titulo, 0);
+      expect(d.x, todo).toBeCloseTo(antes.x, 0);
+      expect(d.tituloArriba, todo).toBeGreaterThanOrEqual(0);
+      // El aviso, entero sobre el pie; la ventana, al centro, con 12 px o más de orilla; el foco, en la casilla.
+      expect(d.avisoAlPie!, todo).toBeGreaterThanOrEqual(0);
+      expect(Math.min(d.arriba, d.abajo), todo).toBeGreaterThanOrEqual(11.5);
+      expect(Math.abs(d.arriba - d.abajo), todo).toBeLessThanOrEqual(1);
+      expect(d.foco, todo).toBe('tu-salud-permiso');
+      // Lo mínimo: si cabe, no rueda; si no, lo de en medio rueda hasta el final y la cabeza lleva su línea fina.
+      if (rueda) {
+        expect(d.rodado, todo).toBeGreaterThan(0);
+        expect(d.rodado, todo).toBeCloseTo(d.max, 0);
+        expect(d.linea, todo).toBe('1');
+      } else {
+        expect(d.rodado, todo).toBe(0);
+        expect(d.linea, todo).toBe('0');
+        expect(d.alto, todo).toBeGreaterThan(antes.alto);
+      }
+    });
+  }
+
+  test('la ventana crece en 160 ms; con movimiento reducido, de golpe', async ({ page }) => {
+    test.skip(!esComputadora(page), 'La ventana es de computadora');
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await conLaLesion(page, 'salud-f1-crece');
+    for (const reducido of [false, true]) {
+      await page.emulateMedia({ reducedMotion: reducido ? 'reduce' : 'no-preference' });
+      await visit(page, '/cuenta/datos');
+      await page.getByRole('link', { name: 'Actualizar tu salud', exact: true }).click();
+      const v = page.getByRole('dialog', { name: 'Tu salud' });
+      await expect(v).toHaveCSS('translate', 'none');
+      const antes = await v.evaluate((d) => (d as HTMLElement).offsetHeight);
+      // En el primer cuadro después del clic: la transición ya va y la ventana aún no llega (no se mide a reloj).
+      const [aMedio, transicion] = await v.evaluate(
+        (d) =>
+          new Promise<[number, string]>((listo) => {
+            d.querySelector<HTMLButtonElement>('button[form="tu-salud"]')!.click();
+            requestAnimationFrame(() => listo([(d as HTMLElement).offsetHeight, (d as HTMLElement).style.transition]));
+          }),
+      );
+      await page.waitForTimeout(400);
+      const despues = await v.evaluate((d) => (d as HTMLElement).offsetHeight);
+      const todo = JSON.stringify({ reducido, antes, aMedio, despues, transicion });
+      expect(despues, todo).toBeGreaterThan(antes + 20);
+      if (reducido) {
+        expect(transicion, todo).toBe('');
+        expect(aMedio, todo).toBeCloseTo(despues, 0);
+      }
+      else {
+        expect(transicion, todo).toMatch(/^height 0?\.16s|^height 160ms/);
+        expect(aMedio, todo).toBeGreaterThanOrEqual(antes - 1);
+        expect(aMedio, todo).toBeLessThan(despues);
+      }
+    }
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+  });
+
+  test('con la letra al 150 %: la ✕, «No / Sí» y los campos no crecen; los textos sí, y nada se encima', async ({ page }) => {
+    test.skip(!esComputadora(page), 'La ventana es de computadora');
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await conLaLesion(page, 'salud-f2-150');
+    await visit(page, '/cuenta/datos');
+    await letraGrande(page);
+    await page.getByRole('link', { name: 'Actualizar tu salud', exact: true }).click();
+    const v = page.getByRole('dialog', { name: 'Tu salud' });
+    await expect(v).toHaveCSS('translate', 'none');
+    await v.getByRole('button', { name: 'Guardar' }).click();
+    await page.waitForTimeout(500);
+    const m = await v.evaluate((d) => {
+      const caja = (s: string) => d.querySelector(s)!.getBoundingClientRect();
+      const x = caja('button[aria-label="Cerrar"]');
+      const t = caja('h2');
+      const no = d.querySelector('[role="group"] button')!.getBoundingClientRect();
+      const campo = caja('#tu-salud-contacto');
+      const cabeza = d.querySelector('form#tu-salud')!.parentElement!.parentElement!.previousElementSibling!.getBoundingClientRect();
+      return {
+        x: [x.width, x.height],
+        titulo: getComputedStyle(d.querySelector('h2')!).fontSize,
+        pregunta: getComputedStyle(d.querySelector('#tu-salud-lesion')!).fontSize,
+        no: no.height,
+        noLetra: getComputedStyle(d.querySelector('[role="group"] button')!).fontSize,
+        guardar: d.querySelector('button[form="tu-salud"]')!.getBoundingClientRect().height,
+        campo: campo.height,
+        cabeza: cabeza.height,
+        encima: t.right > x.left - 1,
+      };
+    });
+    const todo = JSON.stringify(m);
+    expect(m.x, todo).toEqual([40, 40]);
+    expect(m.titulo, todo).toBe('42px');
+    expect(m.pregunta, todo).toBe('25.5px');
+    expect(m.campo, todo).toBe(54);
+    expect(m.no, todo).toBeGreaterThanOrEqual(44);
+    expect(m.noLetra, todo).toBe('21px');
+    expect(m.guardar, todo).toBeGreaterThanOrEqual(57);
+    expect(Math.round(m.cabeza), todo).toBe(121);
+    expect(m.encima, todo).toBe(false);
+  });
+});
+
+// F3: en celular y tableta Tu salud es página. Al tocar «Guardar» sin la casilla, si el aviso queda entero y a 16 px o más de
+// la barra de abajo, la página no se mueve; si no, rueda solo lo que falte (1023 × 768 con la lesión escrita: 12 px).
+test('F3, la página: al tocar «Guardar» sin la casilla se mueve solo si el aviso quedó tapado', async ({ page }) => {
+  const anchos = esComputadora(page) ? ([[1023, 768], [768, 1024], [600, 960]] as const) : ([[390, 844]] as const);
+  await conLaLesion(page, 'salud-f3');
+  for (const [width, height] of anchos) {
+    await page.setViewportSize({ width, height });
+    await visit(page, '/cuenta/salud');
+    await expect(page.getByRole('heading', { level: 1, name: 'Tu salud' })).toBeVisible();
+    await page.waitForTimeout(300);
+    // Como quien llegó hasta «Guardar»: la página rodada lo justo para verlo entero, a 16 de la barra. Se toca sin que
+    // Playwright ruede la página por su cuenta.
+    const antes = await page.evaluate(() => {
+      const g = document.querySelector<HTMLButtonElement>('button[form="tu-salud"]')!;
+      const b = document.querySelector<HTMLElement>('[data-alumna-dock]')!;
+      const barra = innerHeight - b.offsetHeight - parseFloat(getComputedStyle(b).bottom);
+      window.scrollBy(0, Math.max(0, g.getBoundingClientRect().bottom - (barra - 16)));
+      return Math.round(scrollY);
+    });
+    await page.waitForTimeout(400);
+    await page.locator('main').getByRole('button', { name: 'Guardar' }).evaluate((b: HTMLButtonElement) => b.click());
+    await expect(page.getByRole('alert').filter({ hasText: 'Marca la casilla para guardar lo de tu salud.' })).toBeVisible();
+    await page.waitForTimeout(500);
+    const d = await page.evaluate(() => {
+      const a = document.getElementById('tu-salud-permiso-error')!.getBoundingClientRect();
+      // Donde queda la barra a la vista (en celular se esconde al bajar y regresa al subir).
+      const b = document.querySelector<HTMLElement>('[data-alumna-dock]')!;
+      const barra = innerHeight - b.offsetHeight - parseFloat(getComputedStyle(b).bottom);
+      return { scrollY: Math.round(scrollY), aire: Math.round(barra - a.bottom), foco: document.activeElement?.id };
+    });
+    const todo = JSON.stringify({ width, height, antes, d });
+    expect(d.foco, todo).toBe('tu-salud-permiso');
+    expect(d.aire, todo).toBeGreaterThanOrEqual(15);
+    // Lo mínimo: o no se movió, o quedó justo a 16 de la barra.
+    if (d.scrollY !== antes) expect(d.aire, todo).toBeLessThanOrEqual(17);
+    if (width === 390) expect(d.scrollY, todo).toBe(antes);
+  }
 });

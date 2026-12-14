@@ -16,6 +16,13 @@ import { useDesktop } from '@/lib/use-desktop';
 import { CORREO_LISTO, DATOS, SALUD_TEXTOS, correoListoPc, type DatoId, type MisDatos, type SaludVista } from '@/lib/alumna/mis-datos';
 import { cn } from '@/lib/utils';
 import { hayQueAbrirSalud, soltarAbrirSalud } from './abrir-salud';
+
+/**
+ * La ventana de Tu salud en computadora (bloque 14, F1): sin aire propio, sin espacio entre piezas y sin rodar entera; la
+ * cabeza, lo de en medio y el pie llevan su aire (`TuSaludForm`). En tableta no se abre (Tu salud es página). Los espacios
+ * van en px (`--spacing` de 4 px, como `.web-scope`): con la letra al 150 % solo crecen los textos (bloque 14, F2).
+ */
+const VENTANA_SALUD = 'lg:gap-0 lg:overflow-hidden lg:p-0 lg:[--spacing:4px]';
 import { CerrarTodos } from './cerrar-todos';
 import { HojaCorreo } from './hoja-correo';
 import { HojaDato } from './hoja-dato';
@@ -207,13 +214,17 @@ export function MisDatosVista({ datos, salud }: { datos: MisDatos; salud: SaludV
           else avisar(CORREO_LISTO);
         }}
       />
-      {/* `.hoja.f2-sv`: 540 px, con «Mis datos» arriba del título; el formulario con 14 px arriba y 6 abajo. */}
-      <ASheet open={saludAbierta} onClose={cerrarSalud} size="ml">
-        <ASheetHeader compact step={<p className={ET}>Mis datos</p>} title="Tu salud" lead="Cuéntale a tu coach cómo llegas." />
+      {/* `.hoja.f2-sv`: 540 px, con «Mis datos» arriba del título; el formulario con 14 px arriba y 6 abajo. En computadora la
+          ventana no rueda entera (bloque 14, F1, `.p14f-win`): la cabeza y el pie se quedan y rueda lo de en medio
+          (`TuSaludForm` con `enVentana` pone las tres piezas; su aire va en cada una). */}
+      <ASheet open={saludAbierta} onClose={cerrarSalud} size="ml" className={VENTANA_SALUD}>
         <TuSaludForm
           key={ventana.n}
           salud={ventana.salud}
           enVentana
+          // «Mis datos» con renglón de 1.5 (18 px, como siempre), para que con la letra al 150 % no se encime (F2).
+          cabeza={<ASheetHeader compact step={<p className={cn(ET, 'leading-normal')}>Mis datos</p>} title="Tu salud" />}
+          lead="Cuéntale a tu coach cómo llegas."
           cuerpoClassName="pt-3.5 pb-1.5"
           onGuardada={() => {
             cerrarSalud();
