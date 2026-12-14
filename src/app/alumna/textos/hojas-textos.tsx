@@ -56,7 +56,9 @@ function CabezaLeer({ titulo, fecha }: { titulo: string; fecha: string }) {
   return (
     <header className="flex shrink-0 items-start justify-between gap-3 text-left min-[600px]:flex-col min-[600px]:items-center min-[600px]:gap-3.5 min-[600px]:text-center">
       <IconoArriba icono={FileText} className="max-[600px]:hidden" />
-      <div className="flex min-w-0 flex-col gap-1 pt-1 min-[600px]:items-center min-[600px]:gap-1.5 min-[600px]:pt-0">
+      {/* La fecha, a 4 de tinta del título en celular y a 6 desde 600 (como el dibujo): el renglón del título de Young Serif ya
+          trae 2 de aire, así que la separación es 2 y 4. */}
+        <div className="flex min-w-0 flex-col gap-0.5 pt-1 min-[600px]:items-center min-[600px]:gap-1 min-[600px]:pt-0">
         <Dialog.Title ref={heading} tabIndex={-1} className="font-heading text-[24px] leading-[1.15] text-ink outline-none">
           {titulo}
         </Dialog.Title>
@@ -165,6 +167,9 @@ export function HojaSalir({ open, onClose }: { open: boolean; onClose: () => voi
   return (
     <ASheet open={open} onClose={leaving ? undefined : onClose} size="sm" className={VENTANA}>
       <ASheetHeader
+        // El título a 24 también en computadora (`.b1-h>h2` del dibujo), como «Leer el texto completo»: la cabeza de las
+        // hojas lo sube a 28 desde 1024.
+        className="lg:[&_h2]:text-[24px]"
         center
         compact
         sinCerrar
