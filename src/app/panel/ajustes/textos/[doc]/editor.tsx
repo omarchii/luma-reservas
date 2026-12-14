@@ -57,7 +57,14 @@ export function useGuardarTexto<T extends TextoAjuste>(inicial: T, alGuardar?: (
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<ErrorTexto | null>(null);
   // Lo que quedó guardado por otra persona; mientras haya, el editor enseña las dos salidas.
-  const [choque, setChoque] = useState<T | null>(null);
+  const [choque, setChoqueEstado] = useState<T | null>(null);
+  // El mismo choque, al día aunque se lea desde una pintada vieja: `limpiar` corre desde `alGuardar` con las funciones de la
+  // pintada en que se tocó «Guardar mi texto», y ahí el choque todavía estaba puesto.
+  const choqueAhora = useRef<T | null>(null);
+  function setChoque(c: T | null) {
+    choqueAhora.current = c;
+    setChoqueEstado(c);
+  }
   const [cuenta, setCuenta] = useState<Cuenta>('llega');
   // Sube con «Ver el que quedó guardado»: el editor se vuelve a montar aunque la marca sea la misma.
   const [vista, setVista] = useState(0);
@@ -124,7 +131,7 @@ export function useGuardarTexto<T extends TextoAjuste>(inicial: T, alGuardar?: (
     },
     /** Al cambiar de sección: sin error ni choque. Si hubo choque, se queda con lo que guardó la otra persona, para no pisarlo. */
     limpiar() {
-      if (choque) setTexto(choque);
+      if (choqueAhora.current) setTexto(choqueAhora.current);
       setError(null);
       setChoque(null);
     },
