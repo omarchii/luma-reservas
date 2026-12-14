@@ -71,10 +71,15 @@
   :root:has([data-aviso]:not([data-saliendo])) [data-apaga-con-aviso~='cel'] {
     opacity: 0;
   }
-  /* La pastilla de coach del Horario (`cel toca`; bloque 14, C7): se toca, así que también sale del teclado y del toque. */
-  :root:has([data-aviso]:not([data-saliendo])) [data-apaga-con-aviso~='cel'][data-apaga-con-aviso~='toca'] {
-    visibility: hidden;
-  }
+}
+/*
+ * Solo bajo «Gracias, Sofía. Ya puedes seguir.» (bloque 14, C7; p14-c.css, «mientras está, se apaga lo que tapa»): también
+ * la pastilla de coach (celular y tableta) y las caritas de las coaches (computadora), `textos`. Se tocan: salen también del
+ * teclado y del toque. Con los demás «Listo» del Horario se quedan (no está dibujado).
+ */
+:root:has([data-aviso-textos] [data-aviso]:not([data-saliendo])) [data-apaga-con-aviso~='textos'] {
+  opacity: 0;
+  visibility: hidden;
 }
 @media (width >= 64rem) {
   :root:has([data-aviso]:not([data-saliendo])) [data-apaga-con-aviso~='pc'] {

@@ -14,8 +14,9 @@ const cuantas = (days: DayView[], id: string) => days.reduce((n, d) => n + d.cla
 export function CoachCaritas({ coaches, className, ref }: { coaches: CoachView[]; className?: string; ref?: Ref<HTMLDivElement> }) {
   const [coach, setCoach] = useHorarioParam('coach');
   return (
-    // `data-caritas`: se apagan con el aviso del lugar liberado junto a una clase abierta, de 1024 a 1199 (alumna.css).
-    <div ref={ref} data-caritas role="group" aria-label="Elegir coach" className={cn('hidden shrink-0 items-center pl-1.5 lg:flex', className)}>
+    // `data-caritas`: se apagan con el aviso del lugar liberado junto a una clase abierta, de 1024 a 1199 (alumna.css); y
+    // bajo «Gracias, Sofía. Ya puedes seguir.» (`textos`; bloque 14, C7), sin tocarse ni alcanzarse con el teclado.
+    <div ref={ref} data-caritas data-apaga-con-aviso="textos" role="group" aria-label="Elegir coach" className={cn('hidden shrink-0 items-center pl-1.5 lg:flex', className)}>
       {coaches.map((c) => {
         const on = c.id === coach;
         return (
@@ -64,10 +65,9 @@ export function CoachButton({ coaches, days, className }: { coaches: CoachView[]
     pastilla.current?.focus();
   };
   return (
-    // El `className` de quien lo usa (`lg:hidden`) va aquí, en el `span`, no en el botón. En celular se apaga mientras está
-    // el aviso de «Listo», como «LÜMA» (`data-apaga-con-aviso`, alumna.css; bloque 14, C7); apagada, tampoco se toca ni la
-    // alcanza el teclado (`toca`).
-    <span data-apaga-con-aviso="cel toca" className={cn('relative inline-flex', className)}>
+    // El `className` de quien lo usa (`lg:hidden`) va aquí, en el `span`, no en el botón. Se apaga solo bajo «Gracias, Sofía.
+    // Ya puedes seguir.» (`textos`, alumna.css; bloque 14, C7), sin tocarse ni alcanzarse con el teclado.
+    <span data-apaga-con-aviso="textos" className={cn('relative inline-flex', className)}>
       <button
         ref={pastilla}
         type="button"

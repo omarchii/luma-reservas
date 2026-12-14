@@ -269,13 +269,12 @@ for (const [proyecto, ancho] of ANCHOS) {
           await page.evaluate(() => sessionStorage.setItem('luma:aviso-textos', 'Gracias, Sofía. Ya puedes seguir.'));
           await visit(page, '/');
           await expect(page.getByText(/^Gracias, Sofía\. Ya puedes seguir\.$/)).toBeVisible();
-          // En celular y tableta, mientras está (se va a los 6 s: antes de la foto), «LÜMA» y la pastilla de coach se apagan; la
-          // pastilla, tampoco se toca.
-          if (w < 1024) {
-            const pastilla = page.locator('[data-apaga-con-aviso~="toca"]').filter({ has: page.getByRole('button', { name: /coach/i }) });
-            await expect(pastilla).toHaveCount(1);
-            await expect(pastilla).toBeHidden();
-          }
+          // Mientras está (se va a los 6 s: antes de la foto) se apagan, sin tocarse, la pastilla de coach en celular y tableta y
+          // las caritas en computadora: solo con este aviso (`data-aviso-textos`).
+          const coach = page.locator('[data-apaga-con-aviso~="textos"]').filter({ has: page.getByRole('button', { name: /coach/i }) });
+          const caritas = page.getByRole('group', { name: 'Elegir coach' });
+          await expect(w < 1024 ? coach : caritas).toHaveCount(1);
+          await expect(w < 1024 ? coach : caritas).toBeHidden();
           await foto(page, w, 'gracias');
         });
       });
