@@ -206,13 +206,14 @@ test.describe('El horario con cuenta', () => {
   // 4c, quinta página, grupo 2 (`h-150-*`, con la corrección del usuario del 2026-12-11): con la letra al 150 %, si no cabe
   // todo en un renglón, arriba van la etiqueta de la semana, la vista y la campana; abajo, «Horario» a la izquierda y las
   // caritas a la derecha, en el mismo renglón y sin pisar nada. Las caritas no cambian de tamaño ni de encimado. A 1440
-  // cabe en uno. La regla mide lo que cabe, no el ancho de la ventana.
-  // Pendiente: dibujo de Fable del mes con el aviso / letra al 150 % (D1, E5, 2026-12-13)
-  test.fixme('con la letra al 150 %, el renglón del título va en dos si no cabe: arriba la semana, la vista y la campana; abajo «Horario» y las caritas', async ({ page }) => {
+  // cabe en uno. La regla mide lo que cabe, no el ancho de la ventana. Con la tira larga (D1; bloque 14, B2) la regla va por
+  // ancho: dos renglones bajo 34,4 rem de renglón, así que a 1440 también; arriba el mes en lugar de la semana.
+  test('con la letra al 150 %, el renglón del título va en dos si no cabe: arriba la semana, la vista y la campana; abajo «Horario» y las caritas', async ({ page }) => {
     test.skip(!esComputadora(page), 'Las caritas son de computadora');
     await visit(page, '/');
     const renglon = page.locator('[data-titulo-horario]').filter({ visible: true });
     const caritas = renglon.getByRole('group', { name: 'Elegir coach' });
+    const conTira = (await renglon.getAttribute('data-tira')) !== null;
     const medir = () =>
       renglon.evaluate((r) => {
         const caja = (e: Element) => e.getBoundingClientRect();
@@ -254,7 +255,7 @@ test.describe('El horario con cuenta', () => {
       // Del mismo tamaño y con el mismo encimado que con la letra normal crecida al 150 % (todo va en rem).
       expect(m.fotos, `${w}: las caritas, cada una`).toEqual(normal.fotos.map((f) => Math.round(f * 1.5)));
       expect(m.encimado, `${w}: el encimado`).toEqual(normal.encimado.map((e) => Math.round(e * 1.5)));
-      if (w === 1440) {
+      if (w === 1440 && !conTira) {
         expect(m.dos, `${w}: cabe en un renglón`).toBe(false);
         expect(m.c.left - m.h.right, `${w}: sin pisar el título`).toBeGreaterThanOrEqual(8);
         continue;

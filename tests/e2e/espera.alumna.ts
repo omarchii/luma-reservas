@@ -813,9 +813,10 @@ for (const [proyecto, ancho] of ANCHOS) {
       expect(await punto.evaluate((p) => p.getAnimations().length)).toBe(0);
     });
 
-    // Dónde va (`.gc-al` de mas-3e-c.css): no tapa el título ni la campana en computadora, ni la cabecera en celular.
-    // Pendiente: dibujo de Fable del mes con el aviso / letra al 150 % (D1, E5, 2026-12-13)
-    test.fixme('el aviso que flota: su lugar en cada ancho', async ({ page }, info) => {
+    // Dónde va (`.gc-al` de mas-3e-c.css): no tapa el título ni la campana en computadora, ni la cabecera en celular. Con la
+    // tira larga (D1; bloque 14, B3 y B4, versión 1797213017-de82), en computadora se apagan la vista, «Hoy» con las caritas
+    // y, a 1024 y 1280, el mes (por ancho, no por mes); a 1440 el mes se queda. «Horario» y la campana, siempre a la vista.
+    test('el aviso que flota: su lugar en cada ancho', async ({ page }, info) => {
       test.skip(info.project.name !== proyecto, OTRO);
       // En un día con clases que reservar, para que en celular la página baje: de noche hoy puede traer solo lo que ya pasó.
       await visit(page, `/?dia=${diaConLugar(0)}`);
@@ -853,6 +854,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       }
       // 4c, 5 (`g-150-*-100-*`): en computadora es parte del renglón del título; con la letra normal queda donde se aprobó.
       const campana = page.getByRole('button', { name: /^Tus avisos/ }).filter({ visible: true });
+      const conTira = (await renglon.getAttribute('data-tira')) !== null;
       for (const [w, x] of [[1024, 244], [1280, 408], [1440, 568]]) {
         await page.setViewportSize({ width: w, height: 900 });
         await expect.poll(async () => Math.round((await caja(campana)).x - (await caja(aviso)).x - 400), { message: `${w}: 16 px antes de la campana` }).toBe(16);
@@ -860,7 +862,17 @@ for (const [proyecto, ancho] of ANCHOS) {
         // Al centro del renglón: y 51.7 en el dibujo (`_sal-v4`), de 52 a 100.
         expect([a.width, a.height, Math.round(a.y)], `${w}: 400 × 48 a 52 de arriba`).toEqual([400, 48, 52]);
         expect(Math.round(a.x), `${w}: en x ${x}`).toBe(x);
-        // A 8 o más del título y de la etiqueta de la semana (a 1024, 10.5 px), que no se apagan.
+        await expect(campana, `${w}: la campana, a la vista`).toHaveCSS('opacity', '1');
+        if (conTira) {
+          await expect(renglon.getByRole('heading', { name: 'Horario' }), `${w}: «Horario» se queda`).toHaveCSS('opacity', '1');
+          await expect(renglon.locator('[data-apaga-con-aviso~="vista-tira"]'), `${w}: la vista se apaga`).toHaveCSS('opacity', '0');
+          await expect(renglon.locator('[data-apaga-con-aviso~="hoy-tira"]'), `${w}: «Hoy» y las caritas se apagan`).toHaveCSS('opacity', '0');
+          if (w !== 1440) {
+            await expect(titulo, `${w}: el mes se apaga`).toHaveCSS('opacity', '0');
+            continue;
+          }
+        }
+        // A 8 o más del título y de la etiqueta de la semana (a 1024, 10.5 px; con la tira, el mes a 1440), que no se apagan.
         const t = await caja(titulo);
         expect(a.x - (t.x + t.width), `${w}: deja libre el título`).toBeGreaterThanOrEqual(8);
         await expect(titulo).toHaveCSS('opacity', '1');
@@ -1213,9 +1225,10 @@ for (const [proyecto, ancho] of ANCHOS) {
     // no la tapa. El aviso sigue de 400 × 72, a 16 de la campana (de 66) y dentro de su columna (4c, 5, `g-150-*-150-*`,
     // aprobado el 2026-12-11). A 1024 y 1280 tapa el renglón de arriba: se apaga solo la etiqueta de la semana y «Horario»
     // se queda a la vista junto a las caritas; a 1440 cabe junto al título, pero pisa las caritas: se apagan en 150 ms y
-    // regresan al irse (sexta página, grupo 7, `i-150-*`, aprobado el 2026-12-12).
-    // Pendiente: dibujo de Fable del mes con el aviso / letra al 150 % (D1, E5, 2026-12-13)
-    test.fixme('el aviso que flota con la letra al 150 %: «Verlo» no tapa la hora y se apaga lo que tapa', async ({ page }, info) => {
+    // regresan al irse (sexta página, grupo 7, `i-150-*`, aprobado el 2026-12-12). Con la tira larga (D1; bloque 14, B4) va
+    // en dos renglones también a 1440: el aviso tapa solo el de arriba y se apagan la vista y el mes (a 1440 el mes cabe y
+    // se queda); «Horario», «Hoy» y las caritas siguen abajo y se pueden tocar.
+    test('el aviso que flota con la letra al 150 %: «Verlo» no tapa la hora y se apaga lo que tapa', async ({ page }, info) => {
       test.skip(info.project.name !== proyecto || ancho !== 'compu', 'El aviso de un renglón es de computadora');
       await visit(page, '/');
       await ventana(page).getByRole('button', { name: 'Cerrar y decidir después' }).click();
@@ -1230,6 +1243,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       const bloque = renglon.locator('p[data-apaga-con-aviso~="flota"]');
       const horario = renglon.getByRole('heading', { name: 'Horario' });
       const caritas = renglon.locator('[data-caritas]');
+      const conTira = (await renglon.getAttribute('data-tira')) !== null;
       for (const w of [1024, 1280, 1440]) {
         await page.setViewportSize({ width: w, height: 900 });
         const medida = await aviso.evaluate((a) => {
@@ -1260,7 +1274,15 @@ for (const [proyecto, ancho] of ANCHOS) {
         expect(Math.abs(a.y + a.height / 2 - (c.y + c.height / 2)), `${w}: al centro del renglón`).toBeLessThanOrEqual(0.5);
         const c2 = await caritas.evaluate((e) => e.getBoundingClientRect().toJSON() as DOMRect);
         const pisa = a.x < c2.x + c2.width && c2.x < a.x + a.width && a.y < c2.y + c2.height && c2.y < a.y + a.height;
-        if (w === 1440) {
+        if (conTira) {
+          await expect(renglon, `${w}: en dos renglones`).toHaveAttribute('data-dos-renglones', 'true');
+          await expect(renglon.locator('[data-apaga-con-aviso~="vista-tira"]'), `${w}: la vista se apaga`).toHaveCSS('opacity', '0');
+          await expect(bloque, `${w}: el mes ${w === 1440 ? 'se queda' : 'se apaga'}`).toHaveCSS('opacity', w === 1440 ? '1' : '0');
+          if (w === 1440) expect(a.x - (t.x + t.width), `${w}: cabe junto al mes`).toBeGreaterThanOrEqual(8);
+          expect(pisa, `${w}: las caritas van debajo del aviso`).toBe(false);
+          await expect(caritas, `${w}: las caritas, a la vista`).toHaveCSS('opacity', '1');
+          expect(await tomaElFoco(caritas.locator('button').first()), `${w}: a la vista, con el teclado`).toBe(true);
+        } else if (w === 1440) {
           expect(a.x - (t.x + t.width), `${w}: cabe junto al título`).toBeGreaterThanOrEqual(8);
           await expect(bloque, `${w}: la semana no se apaga`).toHaveCSS('opacity', '1');
           expect(pisa, `${w}: el aviso pisa las caritas`).toBe(true);
@@ -1278,15 +1300,16 @@ for (const [proyecto, ancho] of ANCHOS) {
         await expect(horario.locator('..'), `${w}: «Horario» se queda`).toHaveCSS('opacity', '1');
         await expect(campana, `${w}: la campana, libre`).toHaveCSS('opacity', '1');
       }
-      // Al irse (a los 8 s), la semana y las caritas regresan.
+      // Al irse (a los 8 s), la semana (o el mes y la vista, con la tira) y las caritas regresan.
       await page.setViewportSize({ width: 1024, height: 900 });
       await expect(bloque).toHaveCSS('opacity', '0');
       await page.setViewportSize({ width: 1440, height: 900 });
-      await expect(caritas).toHaveCSS('opacity', '0');
+      if (!conTira) await expect(caritas).toHaveCSS('opacity', '0');
       await aviso.dispatchEvent('pointerout');
       await expect(aviso).toHaveCount(0, { timeout: 12_000 });
       await expect(caritas).toHaveCSS('opacity', '1');
       expect(await tomaElFoco(caritas.locator('button').first()), 'de regreso, con el teclado').toBe(true);
+      if (conTira) await expect(renglon.locator('[data-apaga-con-aviso~="vista-tira"]'), 'la vista regresa').toHaveCSS('opacity', '1');
       await page.setViewportSize({ width: 1024, height: 900 });
       await expect(bloque).toHaveCSS('opacity', '1');
       // La opacidad en 150 ms; lo que deja de tocarse (`visibility`) cambia al terminar de apagarse.
