@@ -90,8 +90,11 @@
   :root:has([data-aviso-oferta]:not([data-saliendo])) :is([data-apaga-con-aviso~='flota'], [data-apaga-con-aviso~='flota-cel']) {
     opacity: 0;
   }
-  /* Con la tira larga (bloque 14, B, «Efectos»), además fuera del lector y del toque al terminar de apagarse. */
-  :root:has([data-aviso-oferta]:not([data-saliendo])) [data-titulo-horario][data-tira] :is([data-apaga-con-aviso~='flota'], [data-apaga-con-aviso~='flota-cel']) {
+  /*
+   * Con la tira larga (bloque 14, B, «Efectos»), el mes (con «Hoy») y la vista, además fuera del lector y del toque al
+   * terminar de apagarse. El título no: al cerrar la ventana del lugar el foco va a él (4c) y escondido lo perdería.
+   */
+  :root:has([data-aviso-oferta]:not([data-saliendo])) [data-titulo-horario][data-tira] :is([data-apaga-con-aviso~='flota'], [data-apaga-con-aviso~='vista-tira']) {
     visibility: hidden;
   }
 }
