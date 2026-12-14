@@ -170,23 +170,24 @@
 }
 /*
  * Tableta con ratón (una ventana angosta en una computadora; B1): salen las flechas de computadora y la tira va entre ellas,
- * a 10, con 2 a los lados en lugar de 20 y sin salirse de la columna. Con el dedo se desliza y no hay flechas.
+ * a 10, con 2 a los lados en lugar de 20 y sin salirse de la columna. Con el dedo se desliza y no hay flechas. Con 7
+ * botones justos la tira de tableta no es larga (caben todos): sin flechas (`data-siete`).
  */
 @media (width >= 600px) and (width < 64rem) and (hover: hover) and (pointer: fine) {
-  [data-tira-larga] {
+  [data-tira-larga]:not([data-siete]) {
     display: flex;
     align-items: center;
     gap: 10px;
     margin-inline: 0;
   }
-  [data-tira-larga] > [data-tira-flecha] {
+  [data-tira-larga]:not([data-siete]) > [data-tira-flecha] {
     display: grid;
   }
-  [data-tira-larga] > [data-tira-caja] {
+  [data-tira-larga]:not([data-siete]) > [data-tira-caja] {
     flex: 1;
     margin-block: -8px;
   }
-  [data-tira-larga] [role='group'] {
+  [data-tira-larga]:not([data-siete]) [role='group'] {
     padding-inline: 2px;
     scroll-padding-inline: 2px;
   }

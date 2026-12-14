@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DayView } from '@/lib/alumna/horario';
 import { isDesktop, prefersReducedMotion } from '@/lib/breakpoints';
 import { cn } from '@/lib/utils';
-import { asomaMedio, cortadoALaIzquierda, destinoDeLaTira, esTiraLarga, estaLejos, flechas, mesVisible, pasoDeFlecha } from './tira';
+import { asomaMedio, cortadoALaIzquierda, destinoDeLaTira, esTiraLarga, estaLejos, flechas, mesVisible, pasoDeFlecha, soloSiete } from './tira';
 
 type Props = {
   days: DayView[];
@@ -35,6 +35,8 @@ export function DayStrip({ days, selected, onSelect, apagados, onMes, onLejos, v
   // El destello de «a-elige» es solo al tocar: no al cargar ni al volver de Semana a Día.
   const [tocado, setTocado] = useState<string | null>(null);
   const larga = esTiraLarga(days.length);
+  // Con 7 justos es larga en celular y computadora; en tableta caben los 7 y se ve como la de siempre (alumna.css).
+  const siete = soloSiete(days.length);
   // `cortada`: un día queda rebanado en la orilla izquierda (el desvanecido de la izquierda en computadora, B5).
   const [bordes, setBordes] = useState({ atras: false, adelante: true, cortada: false });
   const tira = useRef<HTMLDivElement>(null);
@@ -178,7 +180,7 @@ export function DayStrip({ days, selected, onSelect, apagados, onMes, onLejos, v
         }}
         className={cn(
           'relative flex min-h-16 shrink-0 grow-0 basis-[calc((100%-40px)/6)] snap-start min-[600px]:basis-[calc((100%-48px)/7)]',
-          larga && 'min-[600px]:basis-[calc((100%-56px)/7.5)]',
+          larga && !siete && 'min-[600px]:basis-[calc((100%-56px)/7.5)]',
           // En computadora, siete y medio a la vista con 10 de hueco (`a6-tira.mas` de p6-linea.css).
           larga && 'lg:basis-[calc((100%-70px)/7.5)]',
           // La tira de computadora angosta (menos de 22 rem: la letra al 150 % a 1024 y 1280), 5 días y medio (B2).
@@ -232,7 +234,7 @@ export function DayStrip({ days, selected, onSelect, apagados, onMes, onLejos, v
   // La caja de la tira lleva el desvanecido de cada orilla (capas, para quitarlas y ponerlas con su efecto) y es el
   // contenedor que mide si la tira de computadora es angosta.
   return (
-    <div data-tira-larga className="sticky top-0 z-10 -mx-5 bg-background lg:static lg:mx-0 lg:flex lg:min-w-0 lg:items-center lg:gap-2.5 lg:bg-transparent">
+    <div data-tira-larga data-siete={siete || undefined} className="sticky top-0 z-10 -mx-5 bg-background lg:static lg:mx-0 lg:flex lg:min-w-0 lg:items-center lg:gap-2.5 lg:bg-transparent">
       {flecha(-1)}
       <div
         data-tira-caja
@@ -250,7 +252,8 @@ export function DayStrip({ days, selected, onSelect, apagados, onMes, onLejos, v
             'flex snap-x snap-proximity gap-2 overflow-x-auto overscroll-x-contain px-5 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
             // B6, «medio día»: la tira descansa con medio día del anterior a la vista (medio botón y 8). Tableta: 8 arriba y 12
             // abajo, como computadora.
-            'scroll-pr-5 scroll-pl-[calc((100%-80px)/12+8px)] min-[600px]:scroll-pl-[calc((100%-96px)/15+8px)] min-[600px]:pb-3',
+            'scroll-pr-5 scroll-pl-[calc((100%-80px)/12+8px)] min-[600px]:scroll-pl-[calc((100%-96px)/15+8px)]',
+            !siete && 'min-[600px]:pb-3',
             // En computadora (`.pc .a6-tira.mas`): 10 de hueco, 8 arriba, 12 abajo y 2 a los lados.
             'lg:min-w-0 lg:scroll-px-0.5 lg:gap-2.5 lg:px-0.5 lg:pt-2 lg:pb-3',
           )}

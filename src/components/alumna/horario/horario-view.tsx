@@ -18,7 +18,7 @@ import { DayList } from './day-list';
 import { DayStrip } from './day-strip';
 import { useHorarioParam } from './params';
 import { semanas, type Semana } from './semanas';
-import { esTiraLarga, verHoy } from './tira';
+import { esTiraLarga, soloSiete, verHoy } from './tira';
 import { ViewToggle } from './view-toggle';
 import { WeekGrid } from './week-grid';
 
@@ -172,7 +172,7 @@ function useDosRenglones(
 const HOY_QUIETO = VISTA_QUIETA;
 
 /** La tira larga (D1), lo que el renglón del título necesita de ella: el mes de lo que se ve y «Hoy». */
-type TiraTitulo = { mes: string; conHoy: boolean; onHoy: () => void };
+type TiraTitulo = { mes: string; conHoy: boolean; onHoy: () => void; /** 7 botones justos: en tableta no es larga, sin «Hoy». */ siete: boolean };
 
 /**
  * «Hoy» (`c-tx a6-hoy` del dibujo, con la liga de la app: sin raya, D-61): la flecha en tierra a 6 de la palabra, 14 px en
@@ -241,10 +241,10 @@ function RenglonTitulo({ t, level, H, coaches, v, onCambiar, cuenta, aviso, tira
     >
       <div ref={titulo} data-apaga-con-aviso="flota-cel" className={cn(TITULO, dos && TITULO_DOS)}>
         {tira ? (
-          <p data-apaga-con-aviso="flota mes-tira" className={cn(ET, 'max-lg:flex max-lg:min-h-7 max-lg:items-center max-lg:gap-3', dos && 'lg:self-end')}>
+          <p data-apaga-con-aviso="flota mes-tira" className={cn(ET, 'max-lg:flex max-lg:min-h-7 max-lg:items-center max-lg:gap-3 lg:whitespace-nowrap', dos && 'lg:self-end')}>
             <span data-mes-visible>{tira.mes}</span>
             {/* En celular y tableta «Hoy» va junto al mes, sin empujar el renglón (`a6-hoy`: 44 de alto, −10 arriba y abajo). */}
-            <BotonHoy tira={tira} className={cn('-my-2.5 lg:hidden', HOY_QUIETO)} />
+            <BotonHoy tira={tira} className={cn('-my-2.5 lg:hidden', tira.siete && 'min-[600px]:hidden', HOY_QUIETO)} />
           </p>
         ) : (
           <p data-apaga-con-aviso="flota" className={cn(ET, dos && 'lg:self-end')}>
@@ -400,8 +400,8 @@ export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, 
     setSemana(null);
     setDia(d);
   };
-  // Con más de 7 días (spec 10, D-53; `cal6`): el mes de lo que se ve y «Hoy», que elige el primer día y regresa la tira al
-  // principio. Con 7 o menos, nada de esto: la tira y el título son los de siempre.
+  // Con más de 6 botones (spec 10, D-53; `cal6` y bloque 14, B): el mes de arriba y «Hoy», que elige el primer día y regresa la
+  // tira al principio. Con 6 o menos, nada de esto: la tira y el título son los de siempre (en computadora, el rango).
   const primero = horario.days[0];
   const tiraTitulo: TiraTitulo | undefined = esTiraLarga(horario.days.length)
     ? {
@@ -411,6 +411,7 @@ export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, 
           elegirDia(primero.date);
           setVuelta((n) => n + 1);
         },
+        siete: soloSiete(horario.days.length),
       }
     : undefined;
 
@@ -424,7 +425,7 @@ export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, 
   const conLista = cuenta && !claseHref && (listaDeEspera ?? true);
   // Al cambiar de clase no reserva: elige (decidido por el usuario el 2026-12-05).
   const verbo = claseHref ? 'Elegir' : 'Reservar';
-  const lista = <DayList day={day} coaches={horario.coaches} coach={coach} href={href} selectedId={selectedId} verbo={verbo} onVerTodas={() => setCoach(null)} lista={conLista} />;
+  const lista = <DayList day={day} coaches={horario.coaches} coach={coach} href={href} selectedId={selectedId} verbo={verbo} onVerTodas={() => setCoach(null)} lista={conLista} angosta={!!tiraTitulo} />;
 
   // En computadora las flechas van antes del renglón «Solo las clases de…» (`s.nav + viendo` de mas-2c.js).
   const flechas = semana ? <Flechas semana={semana} pagina={pagina} total={paginas.length} onChange={(n) => setSemana(String(n))} /> : null;

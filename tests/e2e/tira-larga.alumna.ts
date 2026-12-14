@@ -2,9 +2,9 @@ import { expect, test, type Page } from '@playwright/test';
 import { ALUMNA, esComputadora, revisarAccesibilidad, visit } from './alumna-helpers';
 
 /*
- * La tira de días con más de 7 (plan de Ajustes, D1; dibujo: bloque 6, `cal6`, y bloque 14, parte B, versión
- * 1797213017-de82). La larga corre solo con E2E_ABRE_DIAS=30 (las demás pruebas de la alumna cuentan 7 u 8 días); la de 7 o
- * menos, sin ella.
+ * La tira de días larga: más de 6 botones, o más de 7 en tableta (plan de Ajustes, D1; dibujo: bloque 6, `cal6`, y bloque
+ * 14, parte B, versión 1797213017-de82). Estas pruebas corren solo con E2E_ABRE_DIAS=30 (las demás pruebas de la alumna
+ * cuentan 7 u 8 días); la de 6 botones o menos, sin ella.
  */
 const tiraDe = (page: Page) => page.getByRole('group', { name: 'Días' });
 const botonHoy = (page: Page) => page.getByRole('button', { name: 'Hoy', exact: true });
@@ -271,15 +271,17 @@ test.describe('la tira con más de 7 días', () => {
   });
 });
 
-test.describe('con 7 días o menos', () => {
+test.describe('con 6 botones o menos', () => {
   test.skip(!!process.env.E2E_ABRE_DIAS, 'Con E2E_ABRE_DIAS la tira es larga');
   test.use({ storageState: ALUMNA });
 
   test('se ve como siempre: sin flechas, sin «Hoy» y con el renglón de siempre', async ({ page }) => {
     await visit(page, '/?vista=dia');
     const n = await tiraDe(page).getByRole('button').count();
-    // La base de pruebas trae 8 si cae una clase el domingo de la ventana: entonces la tira ya es larga.
-    test.skip(n > 7, 'Hoy la tira de la base de pruebas trae más de 7 días');
+    // Larga con más de 6 botones (bloque 14, B): la base de pruebas suele traer 7 u 8 y entonces la tira ya es larga.
+    test.skip(n > 6, 'Hoy la tira de la base de pruebas trae más de 6 días');
+    // En computadora, el rango de fechas y no el mes.
+    if (esComputadora(page)) await expect(page.locator('[data-titulo-horario]').filter({ visible: true }).locator('p').first()).toHaveText(/–/);
     await expect(adelanteDe(page)).toHaveCount(0);
     await expect(botonHoy(page)).toHaveCount(0);
     await expect(page.locator('[data-mes-visible]')).toHaveCount(0);

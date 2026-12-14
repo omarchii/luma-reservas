@@ -4,12 +4,16 @@
  */
 
 /**
- * Con más de estos botones, la tira se desliza con su mes, «Hoy» y, en computadora, flechas. Con 7 se ve igual que hoy
- * (`cal6`, «Con 7 días se ve igual que hoy»): la ventana de siempre, hoy y los 7 que siguen sin el domingo, son 7 botones.
- * Es la misma cuenta que la tira de tableta (D-58): 7 caben, con más van 7 y medio.
+ * Con más de estos botones (no días), la tira se desliza con su mes, «Hoy» y, en computadora, flechas: más de 6 en celular y
+ * computadora, como `cal6` y el dibujo B del bloque 14 (decidido por el usuario el 2026-12-13). En tableta caben 7 (D-58):
+ * ahí es larga con más de 7 (`soloSiete`: con 7 justos, en tableta se ve como la de siempre). Con 6 o menos, en computadora
+ * va el rango de fechas y no el mes.
  */
-export const TIRA_LARGA = 7;
-export const esTiraLarga = (dias: number) => dias > TIRA_LARGA;
+export const TIRA_LARGA = 6;
+export const TIRA_LARGA_TABLETA = 7;
+export const esTiraLarga = (botones: number) => botones > TIRA_LARGA;
+/** Larga en celular y computadora, pero no en tableta (7 botones justos). */
+export const soloSiete = (botones: number) => esTiraLarga(botones) && botones <= TIRA_LARGA_TABLETA;
 
 /** Cuánto se deslizó para que «Hoy» aparezca aunque el elegido sea el primero (`x > 24`, mes6). */
 export const LEJOS_PX = 24;

@@ -92,6 +92,17 @@ function Estado({ c, apagada, lista }: { c: ClassView; apagada: boolean; lista: 
  */
 const SIN_FOTO = 'lg:@max-[26rem]:hidden';
 const SIN_ANCHO = 'lg:@max-[26rem]:min-w-0';
+/**
+ * Con la tira larga (D1; bloque 14, parte B, «Corregido el 2026-12-13», punto 1; `.p14b-ang` de p14-b.css), la regla es la
+ * del dibujo B y sustituye a la de arriba: con la lista de menos de 29 rem (la letra al 150 %, a 1024 y 1280) la fila va
+ * sin la foto (el nombre ya lo dice), la hora en 104 (la más larga mide 101), 12 entre piezas y la tarjeta sin su orilla de
+ * los lados del dibujo (8: la de la app, 20, baja a 16, donde queda el texto en el dibujo). Sin tira (6 botones o menos)
+ * sigue la de la 4c. Lo mide la lista entera (`@container/lista`).
+ */
+const ANG_FOTO = 'lg:@max-[29rem]/lista:hidden';
+const ANG_HORA = 'lg:@max-[29rem]/lista:w-[6.5rem] lg:@max-[29rem]/lista:min-w-[6.5rem]';
+const ANG_FILA = 'lg:@max-[29rem]/lista:gap-3';
+const ANG_TARJETA = 'lg:@max-[29rem]/lista:px-4';
 
 /**
  * Una clase. Celular: su tarjeta (`.cl`) con la foto, la hora, «con Mary Tere» y su estado a la derecha.
@@ -99,7 +110,7 @@ const SIN_ANCHO = 'lg:@max-[26rem]:min-w-0';
  * cambiar de clase, decidido por el usuario el 2026-12-05; la elegida dice «Elegida»). Es el mismo
  * marcado: en computadora el bloque de la hora se deshace (`lg:contents`) y sus piezas quedan en fila.
  */
-function ClaseRow({ c, coach, href, selected, dimmed, verbo, lista }: { c: ClassView; coach: CoachView; href: string; selected: boolean; dimmed: boolean; verbo: string; lista: boolean }) {
+function ClaseRow({ c, coach, href, selected, dimmed, verbo, lista, angosta }: { c: ClassView; coach: CoachView; href: string; selected: boolean; dimmed: boolean; verbo: string; lista: boolean; angosta: boolean }) {
   // G1: con cuenta, la clase llena se toca y abre su lista (la de su lista también). Las de otra coach no (`dimmed`).
   const conLista = lista && c.state === 'llena' && !dimmed;
   const reservable = ((c.state === 'libre' || c.state === 'ultimo') && !dimmed) || conLista;
@@ -113,10 +124,10 @@ function ClaseRow({ c, coach, href, selected, dimmed, verbo, lista }: { c: Class
       {/* Sin `min-w-0`: el bloque no baja del ancho de la hora (es el estado el que cede, C8 espera-12). «con <coach>» no
           cuenta para ese mínimo (`w-0 min-w-full`): ocupa lo que haya y se corta con «…». */}
       <span className="flex flex-1 flex-col gap-0.5 lg:contents">
-        <Hora time={c.time} apagada={apagada} className={cn('lg:min-w-32', SIN_ANCHO)} />
+        <Hora time={c.time} apagada={apagada} className={cn('lg:min-w-32', angosta ? ANG_HORA : SIN_ANCHO)} />
         <span className={cn('w-0 min-w-full truncate text-sm lg:hidden', apagada ? 'text-ink/70' : 'text-(--a-txt2)')}>con {coach.short}</span>
       </span>
-      <CoachAvatar data-foto-fila coach={coach} size="s" className={cn('hidden lg:grid', SIN_FOTO, apagada && 'opacity-50')} />
+      <CoachAvatar data-foto-fila coach={coach} size="s" className={cn('hidden lg:grid', angosta ? ANG_FOTO : SIN_FOTO, apagada && 'opacity-50')} />
       <span className="hidden min-w-0 flex-1 flex-col gap-1.5 lg:flex">
         <b className={cn('truncate font-medium', apagada && 'text-ink/70')}>con {coach.short}</b>
         <Estado c={c} apagada={apagada} lista={lista} />
@@ -126,7 +137,7 @@ function ClaseRow({ c, coach, href, selected, dimmed, verbo, lista }: { c: Class
       </span>
       {conLista ? (
         c.lista === 'ofrecida' ? (
-          <span aria-hidden className={cn(aButton({ variant: 'outline', size: 'sm' }), 'hidden min-w-28 px-4 lg:inline-flex', SIN_ANCHO)}>
+          <span aria-hidden className={cn(aButton({ variant: 'outline', size: 'sm' }), 'hidden min-w-28 px-4 lg:inline-flex', !angosta && SIN_ANCHO)}>
             Verlo
           </span>
         ) : (
@@ -136,7 +147,7 @@ function ClaseRow({ c, coach, href, selected, dimmed, verbo, lista }: { c: Class
           </span>
         )
       ) : reservable ? (
-        <span aria-hidden className={cn(aButton({ variant: selected ? 'primary' : 'outline', size: 'sm' }), 'hidden min-w-28 px-4 lg:inline-flex', SIN_ANCHO)}>
+        <span aria-hidden className={cn(aButton({ variant: selected ? 'primary' : 'outline', size: 'sm' }), 'hidden min-w-28 px-4 lg:inline-flex', !angosta && SIN_ANCHO)}>
           {selected ? 'Elegida' : verbo}
         </span>
       ) : null}
@@ -146,6 +157,7 @@ function ClaseRow({ c, coach, href, selected, dimmed, verbo, lista }: { c: Class
     // `.tj` trae un borde transparente de 1 px: la tarjeta mide 86 de alto y el renglón de computadora 73 (74 con su línea).
     // `@container`: el estado mide la tarjeta para ceder su ícono (C8 espera-12).
     '@container flex items-center gap-3 rounded-[24px] border border-transparent bg-(--a-card) px-4 py-2.5 shadow-(--a-card-shadow)',
+    angosta && ANG_FILA,
     'lg:min-h-[73px] lg:gap-4 lg:rounded-none lg:border-0 lg:bg-transparent lg:px-0 lg:shadow-none lg:not-first:min-h-[74px] lg:not-first:border-t lg:not-first:border-(--a-hair)',
     dimmed && 'max-lg:hidden lg:opacity-[.26]',
     selected && 'lg:-mx-3 lg:rounded-[16px] lg:border-transparent lg:px-3 lg:shadow-[inset_0_0_0_1.5px_var(--ink)] lg:[&+*]:border-transparent',
@@ -175,6 +187,8 @@ type Props = {
   onVerTodas: () => void;
   /** La clase llena se toca y abre su lista de espera, con las marcas de su lista (2e-espera). */
   lista: boolean;
+  /** Con la tira larga: la fila angosta del dibujo B del bloque 14 (`ANG_*`) en lugar de la de la 4c. */
+  angosta?: boolean;
 };
 
 /**
@@ -202,7 +216,7 @@ function useFilasSinFoto(ref: RefObject<HTMLDivElement | null>, dia: string): bo
  * con «Ver todas» a la altura del primer turno; en computadora las demás se atenúan. Un turno que ya pasó completo es un
  * renglón (tarea 23); en celular se cuenta con las que se ven.
  */
-export function DayList({ day, coaches, coach, href, selectedId, verbo = 'Reservar', onVerTodas, lista }: Props) {
+export function DayList({ day, coaches, coach, href, selectedId, verbo = 'Reservar', onVerTodas, lista, angosta = false }: Props) {
   const byId = new Map(coaches.map((c) => [c.id, c]));
   const suyas = (classes: ClassView[]) => (coach ? classes.filter((c) => c.coachId === coach || c.state === 'mia') : classes);
   const turnos = (['manana', 'tarde'] as const).map((t) => ({ t, classes: day.classes.filter((c) => c.turno === t) })).filter((x) => x.classes.length > 0);
@@ -211,7 +225,7 @@ export function DayList({ day, coaches, coach, href, selectedId, verbo = 'Reserv
   const raiz = useRef<HTMLDivElement>(null);
   const sinFoto = useFilasSinFoto(raiz, day.date);
   return (
-    <div ref={raiz} data-filas-sin-foto={sinFoto || undefined} className="flex flex-col gap-4 lg:gap-6">
+    <div ref={raiz} data-filas-sin-foto={sinFoto || undefined} className={cn('flex flex-col gap-4 lg:gap-6', angosta && '@container/lista')}>
       {quien && primeroCel < 0 ? (
         <div className="flex flex-col items-center gap-3 px-3 pt-10 pb-2 text-center lg:hidden">
           <p className="text-(--a-txt2) [text-wrap:balance]">
@@ -241,11 +255,11 @@ export function DayList({ day, coaches, coach, href, selectedId, verbo = 'Reserv
             {pasoCel ? <YaPasaron turno={t} className="lg:hidden" /> : null}
             {pasoPc ? <YaPasaron turno={t} className="max-lg:hidden" /> : null}
             {pasoCel && pasoPc ? null : (
-              <div className={cn('flex flex-col gap-3 lg:gap-0 lg:rounded-[24px] lg:border lg:border-transparent lg:bg-(--a-card) lg:px-5 lg:py-1.5 lg:shadow-(--a-card-shadow)', pasoCel && 'max-lg:hidden', pasoPc && 'lg:hidden')}>
+              <div className={cn('flex flex-col gap-3 lg:gap-0 lg:rounded-[24px] lg:border lg:border-transparent lg:bg-(--a-card) lg:px-5 lg:py-1.5 lg:shadow-(--a-card-shadow)', angosta && ANG_TARJETA, pasoCel && 'max-lg:hidden', pasoPc && 'lg:hidden')}>
                 {classes.map((c) => {
                   const q = byId.get(c.coachId);
                   if (!q) return null;
-                  return <ClaseRow key={c.id} c={c} coach={q} href={href(c.id)} selected={c.id === selectedId} dimmed={!!coach && c.coachId !== coach && c.state !== 'mia'} verbo={verbo} lista={lista} />;
+                  return <ClaseRow key={c.id} c={c} coach={q} href={href(c.id)} selected={c.id === selectedId} dimmed={!!coach && c.coachId !== coach && c.state !== 'mia'} verbo={verbo} lista={lista} angosta={angosta} />;
                 })}
               </div>
             )}
