@@ -63,13 +63,37 @@ for (const [proyecto, ancho] of ANCHOS) {
         await expect(esc).toHaveAttribute('href', /^(https:\/\/wa\.me\/|mailto:|tel:)/);
         await page.getByRole('button', { name: 'Ahora no' }).click();
         const hoja = page.getByRole('dialog', { name: '¿Salir por ahora?' });
-        // D-64: en celular, un solo renglón de apoyo; en tableta y computadora, los tres del dibujo (bloque 14, C5).
-        await expect(hoja.getByText('Tus clases reservadas siguen en pie.')).toBeVisible();
-        await expect(hoja.getByText('Para seguir usando tu app necesitamos que los aceptes.')).toBeVisible({ visible: esComputadora(page) });
-        await expect(hoja.getByText('Al volver a entrar te los enseñamos otra vez.')).toBeVisible({ visible: esComputadora(page) });
+        // D-64: en celular, un solo renglón de apoyo, y es lo que dice el lector; en tableta y computadora, los tres del
+        // dibujo (bloque 14, C5). El teléfono también se mira a 768 (tableta).
+        const renglones = async (ventana: boolean) => {
+          await expect(hoja.getByText('Tus clases reservadas siguen en pie.')).toBeVisible();
+          await expect(hoja.getByText('Para seguir usando tu app necesitamos que los aceptes.')).toBeVisible({ visible: ventana });
+          await expect(hoja.getByText('Al volver a entrar te los enseñamos otra vez.')).toBeVisible({ visible: ventana });
+          await expect(hoja).toHaveAccessibleDescription(ventana ? 'Para seguir usando tu app necesitamos que los aceptes.' : 'Tus clases reservadas siguen en pie.');
+        };
+        await renglones(esComputadora(page));
         // D-67: trae su negación, va sin ✕.
         await expect(hoja.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
         await revisarAccesibilidad(page);
+        // El botón que se toca se va: el foco pasa a «Saliendo…» y, con el error, a «Salir de mi cuenta».
+        let soltar = () => {};
+        const suelta = new Promise<void>((r) => (soltar = r));
+        await page.route('**/api/alumna/auth/**', async (route) => {
+          await suelta;
+          await route.abort();
+        });
+        await hoja.getByRole('button', { name: 'Salir de mi cuenta' }).click();
+        await expect(hoja.getByRole('button', { name: 'Saliendo…' })).toBeFocused();
+        soltar();
+        await expect(hoja.getByRole('alert')).toHaveText('No pudimos cerrar tu sesión. Revisa tu internet y vuelve a intentar.');
+        await expect(hoja.getByRole('button', { name: 'Salir de mi cuenta' })).toBeFocused();
+        await page.unrouteAll({ behavior: 'ignoreErrors' });
+        if (!esComputadora(page)) {
+          await page.setViewportSize({ width: 768, height: 1024 });
+          await page.reload();
+          await page.getByRole('button', { name: 'Ahora no' }).click();
+          await renglones(true);
+        }
         await hoja.getByRole('button', { name: 'Regresar a leerlos' }).click();
         await expect(hoja).toBeHidden();
         await expect(page).toHaveURL(/\/textos/);

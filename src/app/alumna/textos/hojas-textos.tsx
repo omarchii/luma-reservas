@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { Dialog } from '@base-ui/react/dialog';
 import { CalendarCheck, FileText, LogOut, Pencil, X } from 'lucide-react';
 import { AButton } from '@/components/alumna/button';
@@ -11,6 +12,7 @@ import { describedBy } from '@/lib/aria-campo';
 import type { StudioContact } from '@/lib/alumna/contacto';
 import type { TextoPendiente } from '@/lib/alumna/textos-pendientes';
 import { NO_PUDIMOS_SALIR, valeDesde } from '@/lib/alumna/textos-ruta';
+import { VENTANA_MQ } from '@/lib/breakpoints';
 import { cn } from '@/lib/utils';
 import { IconoArriba, MensajeError, Pie } from './textos-cuerpo';
 
@@ -93,12 +95,13 @@ export function HojaTextoCompleto({ texto, contacto, onClose }: { texto: TextoPe
       {texto ? (
         <>
           <CabezaLeer titulo={texto.titulo} fecha={valeDesde(texto.desde)} />
-          {/* Lo que rueda, bajo la línea fina: 4 arriba, 14 antes de la tarjeta y 28 al final. */}
+          {/* Lo que rueda, bajo la línea fina: 4 arriba, 14 antes de la tarjeta y 28 al final (en celular, más el área segura:
+              la hoja va sin el suyo para que el texto llegue a la orilla). */}
           <div
             tabIndex={0}
             role="region"
             aria-label={texto.titulo}
-            className="-mx-5 min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-(--a-hair) px-5 pt-1 pb-7 [scrollbar-width:none] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-em min-[600px]:-mx-8 min-[600px]:px-8 [&::-webkit-scrollbar]:hidden"
+            className="-mx-5 min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-(--a-hair) px-5 pt-1 pb-[calc(env(safe-area-inset-bottom)+28px)] [scrollbar-width:none] min-[600px]:pb-7 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-em min-[600px]:-mx-8 min-[600px]:px-8 [&::-webkit-scrollbar]:hidden"
           >
             {/* La tarjeta: 16 a los lados en celular (renglones de unas 48 letras) y 20 desde 600. */}
             <div className="mt-3.5 flex flex-col rounded-[24px] bg-(--a-card) px-4 py-1 text-left shadow-(--a-card-shadow) min-[600px]:px-5">
@@ -128,6 +131,19 @@ export function HojaTextoCompleto({ texto, contacto, onClose }: { texto: TextoPe
   );
 }
 
+/** Desde 600 (tableta y computadora: ventana al centro). Las hojas se abren ya en el navegador; en el servidor, celular. */
+function useVentana(): boolean {
+  return useSyncExternalStore(
+    (avisa) => {
+      const mq = window.matchMedia(VENTANA_MQ);
+      mq.addEventListener('change', avisa);
+      return () => mq.removeEventListener('change', avisa);
+    },
+    () => window.matchMedia(VENTANA_MQ).matches,
+    () => false,
+  );
+}
+
 /**
  * «¿Salir por ahora?» (bloque 14, C5): «Ahora no» cierra su sesión (spec 10). Sin ✕: «Regresar a leerlos» es su negación
  * (D-67); baja deslizando, con Esc o tocando fuera. En celular, un renglón de apoyo (D-64): «Tus clases reservadas siguen en
@@ -136,6 +152,16 @@ export function HojaTextoCompleto({ texto, contacto, onClose }: { texto: TextoPe
  */
 export function HojaSalir({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { signOut, leaving, failed } = useAlumnaSignOut();
+  const ventana = useVentana();
+  // El botón que se toca se va: el foco pasa a «Saliendo…» y, si falla, a «Salir de mi cuenta» (no se cae a la página).
+  const saliendo = useRef<HTMLButtonElement>(null);
+  const salir = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (leaving) saliendo.current?.focus();
+  }, [leaving]);
+  useEffect(() => {
+    if (failed) salir.current?.focus();
+  }, [failed]);
   return (
     <ASheet open={open} onClose={leaving ? undefined : onClose} size="sm" className={VENTANA}>
       <ASheetHeader
@@ -144,23 +170,26 @@ export function HojaSalir({ open, onClose }: { open: boolean; onClose: () => voi
         sinCerrar
         icon={<IconoArriba icono={LogOut} className="mb-0" />}
         title="¿Salir por ahora?"
-        lead={failed ? undefined : 'Para seguir usando tu app necesitamos que los aceptes.'}
-        leadClassName="mt-0.5 text-[15px] leading-[1.4] max-[600px]:hidden"
+        // En celular no va (D-64, un renglón): la descripción que dice el lector es el renglón que se ve (abajo).
+        lead={failed || !ventana ? undefined : 'Para seguir usando tu app necesitamos que los aceptes.'}
+        leadClassName="mt-0.5 text-[15px] leading-[1.4]"
       />
       {failed ? (
         <MensajeError id={SALIR_ERROR_ID}>{NO_PUDIMOS_SALIR}</MensajeError>
-      ) : (
+      ) : ventana ? (
         <div className="flex flex-col gap-2">
           <Pie icono={CalendarCheck}>Tus clases reservadas siguen en pie.</Pie>
-          <Pie icono={FileText} className="max-[600px]:hidden">
-            Al volver a entrar te los enseñamos otra vez.
-          </Pie>
+          <Pie icono={FileText}>Al volver a entrar te los enseñamos otra vez.</Pie>
         </div>
+      ) : (
+        <Dialog.Description render={<div className="flex flex-col gap-2" />}>
+          <Pie icono={CalendarCheck}>Tus clases reservadas siguen en pie.</Pie>
+        </Dialog.Description>
       )}
       <ASheetFooter className="gap-2.5 pt-0.5 min-[600px]:flex-row-reverse min-[600px]:justify-center min-[600px]:gap-3">
         {leaving ? (
           // «Saliendo…» (`.p14c-va`): el botón de línea, apagado pero sin aclararse, con el aro de 18 en carbón (2 px; 20 % y carbón).
-          <AButton variant="outline" aria-disabled aria-busy className="min-w-[230px] not-disabled:aria-busy:opacity-100 min-[600px]:min-w-0">
+          <AButton ref={saliendo} variant="outline" aria-disabled aria-busy className="min-w-[230px] not-disabled:aria-busy:opacity-100 min-[600px]:min-w-0">
             <span aria-hidden className="size-[18px] animate-spin rounded-full border-2 border-ink/20 border-t-ink [animation-duration:.8s] motion-reduce:[animation-duration:2.4s]" />
             Saliendo…
           </AButton>
@@ -169,7 +198,7 @@ export function HojaSalir({ open, onClose }: { open: boolean; onClose: () => voi
             <AButton className="min-w-[230px] min-[600px]:min-w-0" onClick={onClose}>
               Regresar a leerlos
             </AButton>
-            <AButton variant="outline" className="min-w-[230px] min-[600px]:min-w-0" aria-describedby={describedBy(failed && SALIR_ERROR_ID)} onClick={() => void signOut()}>
+            <AButton ref={salir} variant="outline" className="min-w-[230px] min-[600px]:min-w-0" aria-describedby={describedBy(failed && SALIR_ERROR_ID)} onClick={() => void signOut()}>
               Salir de mi cuenta
             </AButton>
           </>
