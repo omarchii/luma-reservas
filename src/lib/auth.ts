@@ -41,6 +41,13 @@ export function authBaseUrl() {
   return url;
 }
 
+/**
+ * La sesión del panel: 7 días desde la última vez que se usó (decisión del usuario, 2026-12-14). Se renueva a lo más una
+ * vez al día, con la base y la cookie juntas: desde el navegador (RefreshPanelSession) o una acción, nunca desde una
+ * página (ver getPanelSession en src/lib/session.ts).
+ */
+export const PANEL_SESSION_DAYS = 7;
+
 export function createAuth(database: Db) {
   // Un enlace cuyo correo no salió no se guarda: contaría como una invitación mandada. Se llena abajo, con la instancia ya hecha.
   let olvidarEnlace: (token: string) => Promise<void> = async () => {};
@@ -49,6 +56,7 @@ export function createAuth(database: Db) {
     baseURL: authBaseUrl(),
     database: drizzleAdapter(database, { provider: 'pg', schema }),
     disabledPaths: DISABLED_AUTH_PATHS,
+    session: { expiresIn: PANEL_SESSION_DAYS * 24 * 60 * 60, updateAge: 24 * 60 * 60 },
     emailAndPassword: {
       enabled: true,
       disableSignUp: true, // nadie se registra sola: las cuentas las crea la dueña

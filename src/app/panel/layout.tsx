@@ -1,5 +1,6 @@
 import { HydrationMarker } from '@/components/shell/hydration-marker';
 import { PublishProvider } from '@/components/publish/publish-provider';
+import { RefreshPanelSession } from '@/components/shell/refresh-session';
 import { TextSizeAttr } from '@/components/shell/text-size-attr';
 import { Shell } from '@/components/shell/shell';
 import { eq } from 'drizzle-orm';
@@ -56,6 +57,8 @@ export default async function PanelLayout({ children }: { children: React.ReactN
   const menuCerrado = menuCerradoDe((await cookies()).get(MENU_COOKIE)?.value);
   return (
     <PublishProvider initial={publish}>
+      {/* Renueva la cookie de 7 días una vez por carga (getPanelSession no puede: corre en el servidor sin escribir cookies). */}
+      <RefreshPanelSession />
       {/* Pone data-letra y la cookie que lee el script del layout raíz al cargar (sin salto de letra). */}
       <TextSizeAttr value={letra} />
       <Shell

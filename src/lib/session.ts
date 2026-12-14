@@ -1,6 +1,7 @@
 import 'server-only';
 import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { isAPIError } from 'better-auth/api';
 import { cache } from 'react';
 import { db } from '@/db';
 import { auth } from '@/lib/auth';
@@ -24,7 +25,19 @@ export async function viewAsSecret() {
 export const getPanelSession = cache(async (): Promise<(PanelSession & { viewAsEnded: boolean; sessionId: string }) | null> => {
   // headers() primero: marca la página como dinámica antes de tocar Better Auth (así `next build` no la crea).
   const h = await headers();
-  const s = await auth.api.getSession({ headers: h });
+  // Renovar la sesión (7 días más) escribe la base y la cookie. Una página del servidor no puede escribir la cookie
+  // (nextCookies se traga el error): la base quedaría renovada y la cookie, escrita al entrar, se vencería a los 7 días
+  // aunque se usara a diario (F13 de la revisión de la 5a). Ahí no se renueva; lo hace el navegador al abrir el panel
+  // (RefreshPanelSession) o una acción de servidor, que sí escribe cookies. Como en la app de la alumna (getAlumna).
+  const inAction = h.has('next-action');
+  let s;
+  try {
+    s = await auth.api.getSession({ headers: h, ...(inAction ? {} : { query: { disableRefresh: true } }) });
+  } catch (err) {
+    // 401: la sesión se borró entre leerla y renovarla (salió en otra pestaña). Ya no hay nadie; no es una falla.
+    if (isAPIError(err) && err.statusCode === 401) return null;
+    throw err;
+  }
   if (!s) return null;
   const real = await loadMember(db, s.user.id);
   if (!real) return null;
