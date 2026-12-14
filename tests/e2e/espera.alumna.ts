@@ -1225,8 +1225,9 @@ for (const [proyecto, ancho] of ANCHOS) {
     });
 
     // Con la letra al 150 % la hora del aviso de computadora no cabe junto al título: baja de renglón, sin el «·», y «Verlo»
-    // no la tapa. El aviso sigue de 400 × 72, a 16 de la campana (de 66) y dentro de su columna (4c, 5, `g-150-*-150-*`,
-    // aprobado el 2026-12-11). A 1024 y 1280 tapa el renglón de arriba: se apaga solo la etiqueta de la semana y «Horario»
+    // no la tapa. El aviso sigue de 400 de ancho (de 400 × 78: el título va en rem y crece con la letra, decidido por el
+    // usuario el 2026-12-13; con la letra normal, 400 × 72), a 16 de la campana (de 66) y dentro de su columna (4c, 5,
+    // `g-150-*-150-*`, aprobado el 2026-12-11). A 1024 y 1280 tapa el renglón de arriba: se apaga solo la etiqueta de la semana y «Horario»
     // se queda a la vista junto a las caritas; a 1440 cabe junto al título, pero pisa las caritas: se apagan en 150 ms y
     // regresan al irse (sexta página, grupo 7, `i-150-*`, aprobado el 2026-12-12). Con la tira larga (D1; bloque 14, B4) va
     // en dos renglones también a 1440: el aviso tapa solo el de arriba y se apagan la vista y el mes (a 1440 el mes cabe y
@@ -1271,8 +1272,9 @@ for (const [proyecto, ancho] of ANCHOS) {
         expect(medida.bajo, `${w}: la hora baja de renglón`).toBe(true);
         expect(medida.punto, `${w}: sin el «·» al principio del renglón`).toBe(false);
         const [a, c, t] = [(await aviso.boundingBox())!, (await campana.boundingBox())!, (await bloque.boundingBox())!];
-        // Redondeado: en dos renglones el renglón cae en medio píxel y la caja sale de 71.99999.
-        expect([a.width, Math.round(a.height)], `${w}: 400 × 72`).toEqual([400, 72]);
+        // Redondeado: en dos renglones el renglón cae en medio píxel. De 78 de alto: el título en rem crece con la letra al
+        // 150 % (decidido por el usuario el 2026-12-13).
+        expect([a.width, Math.round(a.height)], `${w}: 400 × 78`).toEqual([400, 78]);
         expect(c.width, `${w}: la campana de 66`).toBe(66);
         expect(Math.round(c.x - (a.x + a.width)), `${w}: 16 px antes de la campana`).toBe(16);
         // Dentro de su columna: de la orilla del título (la del relleno de la columna) a la campana.
