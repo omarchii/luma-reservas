@@ -104,3 +104,31 @@ test.describe('el muestrario del puesto', () => {
     });
   }
 });
+
+// Vuelta 4 (revisión de la parte 16): «Te esperan» con tres tarjetas a 1024 con el menú cerrado (se queda en su columna), a 1024
+// cerrado con la letra «Grande» y a 1280 abierto con la letra «Más grande». La letra se pone en la página ya cargada, como en
+// las de 600 y 768 (la cookie no basta: el panel la toma de la cuenta). Quedan en fidelidad/ajustes/<ancho>/inicio-puesto-m-p16-<nombre>.png.
+const VUELTA_4 = [
+  ['cerrado', 1024, 'cerrado', 'normal'],
+  ['cerrado-grande', 1024, 'cerrado', 'grande'],
+  ['abierto-mas-grande', 1280, 'abierto', 'mas-grande'],
+] as const;
+
+test.describe('el muestrario del puesto, vuelta 4', () => {
+  test.use({ storageState: REDES });
+  test('«Te esperan» tres con el menú y la letra', async ({ page, baseURL }, info) => {
+    test.skip(info.project.name !== 'computadora', 'Solo en computadora');
+    await page.addInitScript((clave) => sessionStorage.setItem(clave, '1'), CLAVE_CAMPANA);
+    for (const [nombre, ancho, menu, letra] of VUELTA_4) {
+      await page.context().addCookies([{ name: MENU_COOKIE, value: menu, url: baseURL! }]);
+      await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
+      await visit(page, '/panel/muestrario/inicio?estado=puesto&te=tres&cam=3');
+      await expect(page.getByRole('main').getByRole('region', { name: /^Te esperan/ }).getByRole('listitem')).toHaveCount(3);
+      if (letra !== 'normal') {
+        await page.evaluate((l) => void (document.documentElement.dataset.letra = l), letra);
+        await expect(page.locator('html')).toHaveAttribute('data-letra', letra);
+      } else await expect(page.locator('html')).not.toHaveAttribute('data-letra', /./);
+      await foto(page, ancho, `m-p16-${nombre}`);
+    }
+  });
+});

@@ -94,7 +94,8 @@ function NoCargo({ intento, cargando, alReintentar }: { intento: number; cargand
   const quieta = useReducedMotion();
   return (
     // En computadora, 22 bajo el título y 20 sobre la orilla de la tarjeta (`.p9-lp`, css:50, medido en el dibujo a 1280).
-    <div className="flex min-h-11 flex-wrap items-center gap-x-2 gap-y-0.5 min-[600px]:max-lg:justify-center lg:mt-1.5 lg:-mb-1">
+    // `data-no-cargo`: el Inicio del puesto le cambia el aire en computadora (`ArmazonDelPuesto`, dia.tsx).
+    <div data-no-cargo="" className="flex min-h-11 flex-wrap items-center gap-x-2 gap-y-0.5 min-[600px]:max-lg:justify-center lg:mt-1.5 lg:-mb-1">
       {/* Llega suave (`p9-sale`, css:65-67); si vuelve a fallar, se monta de nuevo. */}
       <motion.p
         key={intento}

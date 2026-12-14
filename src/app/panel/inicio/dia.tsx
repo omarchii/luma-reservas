@@ -99,7 +99,7 @@ export function ArmazonDelPuesto({ atajos, saludo, hacerAlgo, teEsperan, renglon
       i={2}
       espera={null}
       te
-      className={cn(SIN_AIRE, pareja && TE_ABAJO, 'has-[>[data-te-esperan]:empty]:hidden lg:[&_div:has(>[role=alert])]:-mt-2 lg:[&_div:has(>[role=alert])]:mb-0')}
+      className={cn(SIN_AIRE, pareja && TE_ABAJO, 'has-[>[data-te-esperan]:empty]:hidden lg:[&_[data-no-cargo]]:-mt-2 lg:[&_[data-no-cargo]]:mb-0')}
     >
       {teEsperan}
     </Pieza>
@@ -150,7 +150,7 @@ const DOS_COLUMNAS_MUCHOS = 'flex flex-col gap-3 lg:gap-6 lg:@min-[51.75rem]:gri
  */
 const IZQUIERDA_SE_ABRE = 'lg:@min-[43rem]:@max-[49.75rem]:contents';
 const HACER_ARRIBA =
-  'lg:@min-[43rem]:@max-[49.75rem]:col-start-1 lg:@min-[43rem]:@max-[49.75rem]:row-start-1 lg:@min-[43rem]:@max-[49.75rem]:flex lg:@min-[43rem]:@max-[49.75rem]:flex-col lg:@min-[43rem]:@max-[49.75rem]:[&>section]:flex-1';
+  'lg:@min-[43rem]:@max-[49.75rem]:col-start-1 lg:@min-[43rem]:@max-[49.75rem]:row-start-1 lg:@min-[43rem]:@max-[49.75rem]:flex lg:@min-[43rem]:@max-[49.75rem]:flex-col lg:@min-[43rem]:@max-[49.75rem]:[&>*]:flex-1';
 const TU_PAGINA_ARRIBA =
   'lg:@min-[43rem]:@max-[49.75rem]:col-start-2 lg:@min-[43rem]:@max-[49.75rem]:row-start-1 lg:@min-[43rem]:@max-[49.75rem]:flex lg:@min-[43rem]:@max-[49.75rem]:flex-col lg:@min-[43rem]:@max-[49.75rem]:[&>*]:flex-1 lg:@min-[43rem]:@max-[49.75rem]:[&>section>ul]:flex-1 lg:@min-[43rem]:@max-[49.75rem]:[&_ul]:content-start';
 const TE_ABAJO = 'lg:@min-[43rem]:@max-[49.75rem]:col-span-full lg:@min-[43rem]:@max-[49.75rem]:row-start-2';
