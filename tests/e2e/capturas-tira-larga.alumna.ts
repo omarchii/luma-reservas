@@ -77,6 +77,22 @@ async function elegirEscenaO(page: Page, n: number) {
   else await elegir(page, n);
   await page.waitForTimeout(400);
 }
+/**
+ * B5 «a medio camino» (`p14bs`, `donde=medio`): con hoy elegido, la tira deslizada hasta el 1 de enero, como el dibujo: en
+ * celular y tableta con medio día del anterior a la vista; en computadora, el 1 en la orilla.
+ */
+async function aMedioCamino(page: Page) {
+  const medio = !esComputadora(page);
+  await tira(page).evaluate((t, medio) => {
+    const dias = [...t.querySelectorAll('button')];
+    const uno = dias.find((b, i) => i > 0 && b.querySelector('b')?.textContent === '1');
+    if (!uno) throw new Error('La tira no llega al 1 de enero');
+    const izq = parseFloat(getComputedStyle(t).paddingLeft) || 0;
+    const x = uno.getBoundingClientRect().left - t.getBoundingClientRect().left;
+    t.scrollTo({ left: t.scrollLeft + x - izq - (medio ? uno.offsetWidth / 2 + 8 : 0), behavior: 'instant' });
+  }, medio);
+  await page.waitForTimeout(600);
+}
 async function fotoB(page: Page, estado: string, ancho: number) {
   await page.mouse.move(0, 0);
   await page.waitForTimeout(300);
@@ -85,25 +101,32 @@ async function fotoB(page: Page, estado: string, ancho: number) {
 
 test('bloque 14 B: tableta, celular, letra al 150 % y la tira al final', async ({ page }) => {
   if (!esComputadora(page)) {
-    // B1 (`p14bt-tab`) con el dedo, a 600, 768 y 1023; B6 (`p14bq`): el día que asomaba cortado, y uno lejano; B7 (`p14bz-tab`):
-    // 768 con un día lejano elegido; B5 (`p14bs`): al final; B2 en tableta (`p14bl-tab`), con la letra al 150 %.
+    // B1 (`p14bt-tab`) con el dedo, a 600, 768 y 1023, al abrir (hoy elegido, sin deslizar); B6 (`p14bq`): el día que asomaba
+    // cortado, y uno lejano; B7 (`p14bz-tab`): 768 con un día lejano elegido; B5 (`p14bs`): al final y a medio camino; B2 en
+    // tableta (`p14bl-tab`), con la letra al 150 %.
     for (const ancho of [600, 768, 1023]) {
       await page.setViewportSize({ width: ancho, height: 1024 });
       await visit(page, '/?vista=dia');
-      if (process.env.CAPTURAS_ESCENA_B14) await elegirLaEscena(page);
       await fotoB(page, 'tab', ancho);
     }
     for (const [ancho, alto, cortado] of [
       [390, 844, 6],
+      [600, 1024, 7],
       [768, 1024, 7],
+      [1023, 1024, 7],
     ] as const) {
       await page.setViewportSize({ width: ancho, height: alto });
       await visit(page, '/?vista=dia');
       await elegir(page, cortado);
       await fotoB(page, 'asoma', ancho);
-      await visit(page, '/?vista=dia');
-      await elegir(page, 'ultimo');
-      await fotoB(page, 'asoma-ultimo', ancho);
+      if (ancho === 390 || ancho === 768) {
+        await visit(page, '/?vista=dia');
+        await elegir(page, 'ultimo');
+        await fotoB(page, 'asoma-ultimo', ancho);
+        await visit(page, '/?vista=dia');
+        await aMedioCamino(page);
+        await fotoB(page, 'medio', ancho);
+      }
       await visit(page, '/?vista=dia');
       await tira(page).evaluate((t) => t.scrollTo({ left: t.scrollWidth }));
       await fotoB(page, 'fin', ancho);
@@ -128,10 +151,15 @@ test('bloque 14 B: tableta, celular, letra al 150 % y la tira al final', async (
     await letraGrande(page);
     await elegirEscenaO(page, 3);
     await fotoB(page, 'letra150', ancho);
+    if (ancho === 1280) {
+      await visit(page, '/?vista=dia');
+      await aMedioCamino(page);
+      await fotoB(page, 'medio', ancho);
+    }
   }
+  // Con ratón, al abrir.
   await page.setViewportSize({ width: 768, height: 1024 });
   await visit(page, '/?vista=dia');
-  if (process.env.CAPTURAS_ESCENA_B14) await elegirLaEscena(page);
   await fotoB(page, 'tab-raton', 768);
 });
 
@@ -143,7 +171,9 @@ test.describe('bloque 14 B: con el aviso de lugar liberado', () => {
       ? [...EN_COMPUTADORA.map(([w, h]) => [w, h, false] as [number, number, boolean]), ...EN_COMPUTADORA.map(([w, h]) => [w, h, true] as [number, number, boolean])]
       : [
           [390, 844, false],
+          [600, 1024, false],
           [768, 1024, false],
+          [1023, 1024, false],
         ];
     for (const [ancho, alto, grande] of casos) {
       await page.setViewportSize({ width: ancho, height: alto });
