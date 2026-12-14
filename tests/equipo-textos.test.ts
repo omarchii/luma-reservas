@@ -202,7 +202,7 @@ describe('es un cambio de fondo', () => {
     // Como se guardaban antes: el cambio no trae `forma`.
     const [row] = await db.select({ value: setting.value }).from(setting).where(eq(setting.key, LEGAL_TEXTS_KEY));
     const v = row.value as { fondos: Record<string, unknown>[] };
-    await db.update(setting).set({ value: { ...v, fondos: v.fondos.map(({ forma: _forma, ...resto }) => resto) } }).where(eq(setting.key, LEGAL_TEXTS_KEY));
+    await db.update(setting).set({ value: { ...v, fondos: v.fondos.map((f) => Object.fromEntries(Object.entries(f).filter(([k]) => k !== 'forma'))) } }).where(eq(setting.key, LEGAL_TEXTS_KEY));
     expect((await getLegalTexts(db)).fondos[0]).not.toHaveProperty('forma', 'quito');
     expect((await textosPendientes(db, ana)).pendientes).toMatchObject([{ documento: 'terminos', partes: [], sinPartes: null }]);
   });

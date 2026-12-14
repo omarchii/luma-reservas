@@ -33,7 +33,7 @@ test('un cambio de fondo: nunca a medio reservar, «Mientras lo leías…», ace
     const hoja = g.getByRole('dialog', { name: '¿Qué tanto cambió?' });
     await hoja.getByRole('radio', { name: /Es un cambio de fondo/ }).click();
     await hoja.getByRole('button', { name: 'Guardar y pedirles que acepten' }).click();
-    await expect(g.getByText('Listo. Se les pedirá aceptarlos al entrar.')).toBeVisible();
+    await expect(g.getByText(doc === 'terminos' ? 'Listo. Se les pedirá aceptarlos al entrar.' : 'Listo. Se les pedirá aceptarlo al entrar.')).toBeVisible();
   };
 
   // Lía entra y elige lugar.
@@ -73,5 +73,52 @@ test('un cambio de fondo: nunca a medio reservar, «Mientras lo leías…», ace
   await reservarUnLugar(a);
   await expect(a).toHaveURL(/\/clase\/[0-9a-f-]{36}\/hecha$/);
 
-  // La parte de Privacidad vuelve cuando el Aviso de privacidad tenga dibujo aprobado y se pueda editar.
+  // Solo Privacidad (bloque 14, C y D): el panel cambia el Aviso de privacidad de fondo y la alumna lo acepta sola.
+  await fondo('privacidad', 'Uso de la Información', 'Una regla nueva del uso de la información.');
+  await a.goto(new URL('/mis-clases', ALUMNA_URL).href);
+  await expect(a).toHaveURL((u) => u.pathname === '/textos' && u.searchParams.get('volver') === '/mis-clases');
+  // Título de solo Privacidad: sin punto.
+  await expect(a.getByRole('heading', { level: 1, name: 'Cambiamos nuestro aviso de privacidad', exact: true })).toBeVisible();
+  await expect(a.getByRole('region', { name: 'Aviso de privacidad' }).getByRole('listitem')).toHaveText(['Uso de la Información']);
+  await expect(a.getByRole('region', { name: 'Términos y condiciones' })).toHaveCount(0);
+  await a.getByRole('button', { name: 'Acepto', exact: true }).click();
+  await expect(a).toHaveURL(/\/mis-clases$/);
+  await expect(a.getByText('Gracias, Lía. Ya puedes seguir.')).toBeVisible();
+});
+
+test('«Gracias…» apaga la pastilla y las caritas solo él, y sigue a la columna cuando la pantalla de cargando se reemplaza', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const a = await (await browser.newContext({ ...devices['Desktop Chrome'], viewport: { width: 1280, height: 900 }, baseURL: ALUMNA_URL })).newPage();
+  await visit(a, '/entrar');
+  await pedirCodigo(a, 'textos-reserva@prueba.mx');
+  await escribirCodigo(a);
+  await expect(a.getByRole('heading', { name: 'Escribe tu código.' })).toBeHidden({ timeout: 45_000 });
+  await a.waitForURL((u) => !u.pathname.startsWith('/entrar'));
+  await ready(a);
+  const caritas = a.locator('[data-caritas]');
+  await expect(caritas).toBeVisible();
+  // Otro «Listo» (no el de «Gracias…»): las caritas se quedan a la vista.
+  await a.evaluate(() => {
+    const otro = document.createElement('div');
+    otro.setAttribute('data-aviso', '');
+    otro.id = 'otro-listo';
+    document.body.append(otro);
+  });
+  await expect(caritas).toHaveCSS('visibility', 'visible');
+  await expect(caritas).toHaveCSS('opacity', '1');
+  await a.evaluate(() => document.getElementById('otro-listo')?.remove());
+  // El de «Gracias…» sí las apaga.
+  await a.evaluate(() => sessionStorage.setItem('luma:aviso-textos', 'Gracias, Lía. Ya puedes seguir.'));
+  await a.reload();
+  await ready(a);
+  const gracias = a.getByText('Gracias, Lía. Ya puedes seguir.');
+  await expect(gracias).toBeVisible();
+  await expect(caritas).toHaveCSS('visibility', 'hidden');
+  // La pantalla de cargando se reemplaza por la de la página: sale una columna nueva, y el aviso pasa a ella.
+  await a.evaluate(() => {
+    const c = [...document.querySelectorAll('[data-aviso-columna]')].find((x) => x.checkVisibility())!;
+    c.after(c.cloneNode(false));
+    (c as HTMLElement).style.display = 'none';
+  });
+  await expect(a.locator('[data-aviso-columna]').nth(1).getByText('Gracias, Lía. Ya puedes seguir.')).toBeVisible();
 });
