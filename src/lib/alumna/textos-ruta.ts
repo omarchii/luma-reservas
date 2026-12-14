@@ -50,6 +50,13 @@ export function entrarDesdeTextos(volver: unknown): string {
 }
 
 /**
+ * El desvío a Entrar de las pantallas con cuenta (`requireAlumna`), sin sesión o con la primera vez a medias: al terminar
+ * regresa a donde iba (F7 de la revisión 5a; la liga del correo a Mis clases). Mismo filtro que el regreso de /textos:
+ * solo rutas de la app, sin el `_rsc` de Next. `pedida` es `x-alumna-ruta`.
+ */
+export const rutaAEntrar = (pedida: string | null | undefined): string => entrarDesdeTextos(pedida);
+
+/**
  * El título (spec 10: «Cambiamos nuestros términos», o el texto que cambió; con dos, «Cambiamos dos de nuestros textos»).
  * Solo Privacidad: «Cambiamos nuestro aviso de privacidad» (bloque 14, C2).
  */

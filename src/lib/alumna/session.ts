@@ -8,7 +8,7 @@ import { alumnaAuth } from '@/lib/alumna-auth';
 import { ALUMNA_PATH_HEADER } from '@/lib/alumna/host';
 import { errorSummary } from '@/lib/alumna/safe-log';
 import { loadAlumna, type Alumna } from '@/lib/alumna/student';
-import { rutaATextos } from '@/lib/alumna/textos-ruta';
+import { rutaAEntrar, rutaATextos } from '@/lib/alumna/textos-ruta';
 
 export type { Alumna };
 
@@ -45,12 +45,13 @@ export const getAlumna = cache(async (): Promise<Alumna | null> => {
 });
 
 /**
- * Para las pantallas que piden cuenta. Sin sesión, o si le falta un paso de la primera vez, va a Entrar, que abre ese paso.
+ * Para las pantallas que piden cuenta. Sin sesión, o si le falta un paso de la primera vez, va a Entrar, que abre ese paso
+ * y al terminar la regresa a donde iba (F7 de la revisión 5a: la liga del correo a Mis clases vuelve a Mis clases).
  * Con Términos o Privacidad cambiados de fondo y sin aceptar, va a aceptarlos (bloque 6).
  */
 export async function requireAlumna(): Promise<Alumna> {
   const alumna = await getAlumna();
-  if (!alumna || alumna.firstTime) redirect('/entrar');
+  if (!alumna || alumna.firstTime) redirect(rutaAEntrar((await headers()).get(ALUMNA_PATH_HEADER)));
   // Cambiaron los Términos o la Privacidad: primero los acepta, y de ahí de regreso a donde iba (como el armazón: las
   // páginas y el armazón corren a la vez, y si gana la página no se pierde a dónde iba).
   if (alumna.textosPendientes) redirect(rutaATextos((await headers()).get(ALUMNA_PATH_HEADER)));

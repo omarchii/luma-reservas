@@ -163,6 +163,7 @@ test.describe('Cerrar sesión', () => {
 
     await page.context().addCookies([token!]);
     await page.goto('/cuenta');
-    await expect(page).toHaveURL(/\/entrar$/);
+    // Sin sesión, a Entrar con a dónde iba (F7 de la revisión 5a).
+    await expect(page).toHaveURL(/\/entrar\?volver=%2Fcuenta$/);
   });
 });

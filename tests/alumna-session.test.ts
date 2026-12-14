@@ -102,7 +102,35 @@ function consoleSpies() {
 describe('la alumna de la sesión', () => {
   it('sin sesión no hay nadie', async () => {
     expect(await getAlumna()).toBeNull();
-    await expectRedirect(requireAlumna(), '/entrar');
+    // Sin una pantalla a la que regresar, a Entrar sola (al terminar, el horario).
+    await expectRedirect(requireAlumna(), ';/entrar;');
+  });
+
+  /*
+   * F7 de la revisión 5a (decisión del usuario, 2026-12-14): la liga del correo o del aviso abre Mis clases en un navegador
+   * sin sesión; al entrar regresa ahí, no al horario. Las siete pantallas que piden cuenta con requireAlumna.
+   */
+  it('sin sesión, a Entrar con a dónde iba; al entrar regresa ahí', async () => {
+    const pantallas = ['/mis-clases', '/mis-clases/cambiar/b1', '/mis-clases/cambiar/b1/c2', '/mis-clases/camino', '/mis-clases/camino/lista', '/congelar', '/cuenta', '/cuenta/datos', '/cuenta/salud', '/mis-clases?dia=2026-12-14#hoy'];
+    for (const ruta of pantallas) {
+      state.ruta = ruta;
+      await expectRedirect(requireAlumna(), `;/entrar?volver=${encodeURIComponent(ruta)};`);
+    }
+    // Lo de Next (`_rsc`) no viaja en la dirección.
+    state.ruta = '/cuenta?_rsc=1x2y';
+    await expectRedirect(requireAlumna(), `;/entrar?volver=${encodeURIComponent('/cuenta')};`);
+    // Nada fuera de la app ni de regreso a Entrar: a Entrar sola, y de ahí al horario.
+    for (const ruta of ['//otro.mx', '/\\otro.mx', 'https://otro.mx', '/%2e%2e//otro.mx', '/entrar?volver=/cuenta', '/api/alumna/x', '/panel', '/', '']) {
+      state.ruta = ruta;
+      await expectRedirect(requireAlumna(), ';/entrar;');
+    }
+    // Ya con sesión, Entrar la regresa a la pantalla de la liga.
+    await enter();
+    expect(await saveProfileAction(DATOS)).toEqual({ ok: true, data: undefined });
+    await db.update(student).set({ healthAskedAt: new Date() });
+    const { default: EntrarPage } = await import('@/app/alumna/entrar/page');
+    await expectRedirect(EntrarPage({ searchParams: Promise.resolve({ volver: '/mis-clases' }) }), ';/mis-clases;');
+    await expectRedirect(EntrarPage({ searchParams: Promise.resolve({ volver: 'https://otro.mx' }) }), ';/;');
   });
 
   it('con sesión la lee de la base, con el paso que le falta', async () => {
@@ -129,11 +157,28 @@ describe('la alumna de la sesión', () => {
 
   it('mientras le falte un paso de la primera vez, las pantallas con cuenta la mandan a Entrar', async () => {
     await enter();
-    await expectRedirect(requireAlumna(), '/entrar');
+    await expectRedirect(requireAlumna(), ';/entrar;');
     expect(await saveProfileAction(DATOS)).toEqual({ ok: true, data: undefined });
-    await expectRedirect(requireAlumna(), '/entrar'); // falta Conócete
+    await expectRedirect(requireAlumna(), ';/entrar;'); // falta Conócete
     await db.update(student).set({ healthAskedAt: new Date() });
     expect(await requireAlumna()).toMatchObject({ name: 'Sofía', firstTime: null });
+  });
+
+  it('con la primera vez a medias y una liga a Mis clases: primero sus pasos en Entrar, y al terminar de regreso ahí (F7)', async () => {
+    await enter();
+    state.ruta = '/mis-clases';
+    const volver = `;/entrar?volver=${encodeURIComponent('/mis-clases')};`;
+    await expectRedirect(requireAlumna(), volver);
+    // Entrar no la deja pasar: abre su paso y guarda a dónde iba para el final.
+    const { default: EntrarPage } = await import('@/app/alumna/entrar/page');
+    const conPasos = (await EntrarPage({ searchParams: Promise.resolve({ volver: '/mis-clases' }) })) as { props: Record<string, unknown> };
+    expect(conPasos.props).toMatchObject({ next: '/mis-clases', start: { step: { key: 'datos' } } });
+    expect(await saveProfileAction(DATOS)).toEqual({ ok: true, data: undefined });
+    await expectRedirect(requireAlumna(), volver); // falta Conócete
+    const conocete = (await EntrarPage({ searchParams: Promise.resolve({ volver: '/mis-clases' }) })) as { props: Record<string, unknown> };
+    expect(conocete.props).toMatchObject({ next: '/mis-clases', start: { step: { key: 'conocete' } } });
+    await db.update(student).set({ healthAskedAt: new Date() });
+    await expectRedirect(EntrarPage({ searchParams: Promise.resolve({ volver: '/mis-clases' }) }), ';/mis-clases;');
   });
 
   it('con la primera vez a medias, Términos y privacidad sí abre (las ligas de la casilla); lo demás la manda a Entrar', async () => {

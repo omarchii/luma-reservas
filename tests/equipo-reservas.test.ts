@@ -1,7 +1,9 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { eq, sql } from 'drizzle-orm';
 import type { Db } from '@/db';
-import { auditLog, booking, classSession, creditMovement, student, studentHealth, studentNotification, teamMember } from '@/db/schema';
+import { auditLog, booking, classSession, creditMovement, setting, student, studentHealth, studentNotification, teamMember } from '@/db/schema';
+import { hayTextosPendientes } from '@/lib/alumna/textos-pendientes';
+import { DEFAULT_LEGAL_TEXTS, LEGAL_TEXTS_KEY } from '@/lib/legal/texts';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
 import { moveBooking } from '@/lib/booking/move';
@@ -122,6 +124,38 @@ describe('reservar por una alumna', () => {
     await expect(reservarPorAlumna(db, coach, { studentId: ana, classId: cls }, NOW)).rejects.toThrow('No tienes permiso');
     await expect(cambiarPorAlumna(db, coach, { studentId: ana, bookingId: r.bookingId, toClassId: otra }, NOW)).rejects.toThrow('No tienes permiso');
     await expect(cancelarPorAlumna(db, coach, { studentId: ana, bookingId: r.bookingId, expected: 'a_tiempo' }, NOW)).rejects.toThrow('No tienes permiso');
+  });
+
+  /*
+   * Pregunta 12 de la revisión 5a (decisión del usuario, 2026-12-14): el equipo sí reserva por una alumna que todavía no
+   * acepta los Términos (la dio de alta el estudio, o no ha terminado «¿Cómo te llamas?») o que tiene un cambio de fondo
+   * de Términos o Privacidad sin aceptar. Los textos los acepta ella en la app; lo demás se revisa igual (cuenta activa,
+   * paquete, cupo).
+   */
+  it('sin los Términos aceptados o con un cambio de textos pendiente, el equipo la encuentra, la reserva y la cambia', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    // Ana nunca aceptó los Términos.
+    expect((await db.select().from(student).where(eq(student.id, ana)))[0].termsAcceptedAt).toBeNull();
+    // Bea los aceptó, y después cambiaron de fondo: le toca volver a aceptarlos.
+    const bea = await makeStudent(db, 'Bea');
+    await db.update(student).set({ lastName: 'Ruiz', termsAcceptedAt: NOW, termsVersion: DEFAULT_LEGAL_TEXTS.version, healthAskedAt: NOW }).where(eq(student.id, bea));
+    await grantPackage(db, SISTEMA, { studentId: bea, typeKey: '12' }, NOW);
+    const value = { ...DEFAULT_LEGAL_TEXTS, version: '2026-12-08', fondos: [{ documento: 'terminos', version: '2026-12-08', desde: '2026-12-08', cambiaron: ['Introducción'] }] };
+    await db.insert(setting).values({ key: LEGAL_TEXTS_KEY, value }).onConflictDoUpdate({ target: setting.key, set: { value } });
+    expect(await hayTextosPendientes(db, DEFAULT_LEGAL_TEXTS.version)).toBe(true);
+
+    const otra = await makeClass(db, studio, '2026-11-26', '08:00');
+    for (const [id, q] of [[ana, 'perez'], [bea, 'ruiz']] as const) {
+      expect((await buscarAlumnas(db, recepcion, q)).map((a) => a.id)).toEqual([id]);
+      const r = await reservarPorAlumna(db, recepcion, { studentId: id, classId: cls }, NOW);
+      expect(r.bookingId).toBeTruthy();
+      const hecho = await cambiarPorAlumna(db, recepcion, { studentId: id, bookingId: r.bookingId, toClassId: otra }, NOW);
+      expect((await db.select().from(booking).where(eq(booking.id, hecho.bookingId)))[0]).toMatchObject({ studentId: id, classId: otra });
+    }
+    // Lo demás se revisa igual: desactivada, no.
+    await db.update(student).set({ active: false }).where(eq(student.id, bea));
+    const tercera = await makeClass(db, studio, '2026-11-27', '08:00');
+    await expect(reservarPorAlumna(db, recepcion, { studentId: bea, classId: tercera }, NOW)).rejects.toThrow();
   });
 });
 
