@@ -621,10 +621,13 @@ test.describe('Las clases de hoy', () => {
       await visit(page, '/panel');
       const seccion = page.getByRole('region', { name: 'Tus clases de hoy', exact: true });
       await expect(seccion).toBeVisible();
-      const clases = seccion.locator('li a');
-      await expect(clases).toHaveCount(1);
-      await expect(clases).toHaveAttribute('href', (await suya(page).getAttribute('href'))!);
-      await expect(clases).toHaveAttribute('aria-label', /^\d+:\d\d [AP]M, 5 alumnas\b/);
+      // Además de la suya, las del horario si hoy le toca turno (en la semilla, la tarde del lunes y la mañana del miércoles):
+      // todas de Valeria, ninguna de otra coach; la suya, con sus 5 alumnas.
+      const d = datosDelInicio();
+      const suyas = new Set(d.deValeriaHoy.map((id) => hrefDeClase({ id, localDate: d.hoy })));
+      await expect(seccion.locator(`li a[href="${hrefDeClase({ id: d.claseDeHoy.id, localDate: d.hoy })}"]`)).toHaveAttribute('aria-label', /^\d+:\d\d [AP]M, 5 alumnas\b/);
+      const hrefs = await seccion.locator('li a').evaluateAll((els) => els.map((e) => e.getAttribute('href')));
+      expect(hrefs.filter((h) => !suyas.has(h!)), 'clases de otra coach en «Tus clases de hoy»').toEqual([]);
       await expect(seccion.getByRole('link', { name: 'Ver todo el día' })).toHaveCount(0);
       await expect(seccion.getByRole('link', { name: 'Ver la semana' })).toHaveCount(info.project.name === 'computadora' ? 1 : 0);
     });

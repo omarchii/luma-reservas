@@ -1114,8 +1114,9 @@ async function main() {
 
       // Ya terminada, pero de hoy: una clase de Angelia que el reloj ya cerró (`closedAt`: vale a cualquier hora, también
       // pasada la medianoche). Su lista la marca la coach con «Llegó | Faltó» (Vera, sin marcar) y la corrige Gerencia (Zulma, «Llegó»), sin tocar
-      // `pasado`, que B6 cuenta. Va después de lo de arriba: no mueve la hora de ninguna otra.
-      const acabo = await libreC(new Date(Math.max(ahora.getTime() - 75 * 60_000, instanteC(hoy, '00:00').getTime())));
+      // `pasado`, que B6 cuenta. Va después de lo de arriba: no mueve la hora de ninguna otra. Nunca antes de las 00:01: de las
+      // 00:00 a la 1:15 caía a las 00:00, y el Inicio (después) pone la suya en punto y hacia atrás hasta las 00:00.
+      const acabo = await libreC(new Date(Math.max(ahora.getTime() - 75 * 60_000, instanteC(hoy, '00:01').getTime())));
       const terminada = await claseC(acabo, angeliaC);
       await db.update(classSession).set({ closedAt: ahora }).where(eq(classSession.id, terminada));
       for (const [i, name] of ['Vera', 'Zulma'].entries()) await directaC(await alumnaC(name), terminada, i, 'tomada', name === 'Zulma' ? 'llego' : null);
@@ -1135,7 +1136,12 @@ async function main() {
     }
     // El Inicio del panel: va al final, para que las cuentas de arriba conserven su celular y sus clases.
     if (INICIO_DATOS) {
-      for (const d of await datosDelInicio(db, { hoy, ahora, otra })) if (!diasSinLugar.includes(d)) diasSinLugar.push(d);
+      // El martes de la semana pasada lo llena y lo cuenta Clases (B2: `pasado = addDays(lunes, -6)`), a las 8:00 y a las 9:00:
+      // si Clases arma sus datos, el Inicio no pone clases ahí (los lunes y los miércoles su clase de las 8:00 caía ese día y la
+      // preparación tronaba con `class_session_start_idx`). Sin Clases (grupos de la Red) el Inicio queda como estaba.
+      const { weekdayOf } = await import('../src/lib/booking/time');
+      const evitar = CLASES_DATOS ? addDays(addDays(hoy, -weekdayOf(hoy)), -6) : null;
+      for (const d of await datosDelInicio(db, { hoy, ahora, otra, evitar })) if (!diasSinLugar.includes(d)) diasSinLugar.push(d);
     }
     mkdirSync('tests/e2e/.auth', { recursive: true });
     writeFileSync('tests/e2e/.auth/espera.json', JSON.stringify(casos));
@@ -1694,7 +1700,17 @@ async function main() {
 
       // El pasado: martes de la semana pasada (sin clases del 2d, que usa lunes, miércoles y sábados).
       const pasado = addDays(lunes, -6);
-      const p8 = (await misC(pasado, ['08:00'], angeliaC))['08:00'];
+      // Candado: las 8:00 y las 9:00 de ese día son de Clases. Si otra parte de arriba ya puso una clase ahí (como el Inicio
+      // los lunes y los miércoles, hasta el arreglo de `evitar`), se dice quién, en vez del `class_session_start_idx` de la base.
+      for (const h of ['08:00', '09:00']) {
+        const [ya] = await db
+          .select({ coach: teamMember.name, closedAt: classSession.closedAt })
+          .from(classSession)
+          .leftJoin(teamMember, eq(teamMember.id, classSession.coachId))
+          .where(and(eq(classSession.startsAt, instanteC(pasado, h)), eq(classSession.status, 'programada')));
+        if (ya) throw new Error(`Datos de Clases: el ${pasado} (martes de la semana pasada, «pasado» de B2) ya tiene una clase a las ${h}, de ${ya.coach ?? 'sin coach'}${ya.closedAt ? ', cerrada' : ''}; esa hora la llena Clases. La puso otra parte de la preparación (Inicio, Alumnas o el 2d): que salte ese día, como \`evitar\` en e2e-inicio.ts o \`martesDeClasesA\`.`);
+      }
+      const p8 =(await misC(pasado, ['08:00'], angeliaC))['08:00'];
       const p9 = (await misC(pasado, ['09:00']))['09:00'];
       await db.update(classSession).set({ closedAt: ahora }).where(inArray(classSession.id, [p8.id, p9.id]));
       const enP8: Record<string, { id: string; packageId: string }> = {};

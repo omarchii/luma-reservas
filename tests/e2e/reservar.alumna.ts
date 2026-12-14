@@ -31,6 +31,41 @@ async function seInclina(page: Page, inclina: Locator) {
 test.describe('Elegir lugar', () => {
   test.use({ storageState: ALUMNA });
 
+  // 4c, quinta página, grupo 21 (`h-fec-*`): en la columna, la fecha va en un renglón; completa si cabe y, si no, con el día
+  // corto («Mié 16 de diciembre»). Se busca el miércoles de la tira (el nombre más largo) y se mide lo que se ve.
+  // Va antes de «abre con el sugerido»: en lunes, el miércoles es el tercer día de la tira, la lista de espera llena todas sus
+  // clases menos la primera, y esa la reserva Sofía en computadora; sin ninguna con lugar, aquí no habría «… Reservar».
+  test('la fecha de la columna, en un renglón: completa si cabe; si no, con el día corto', async ({ page }) => {
+    test.skip(!esComputadora(page), 'La columna es de computadora');
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await visit(page, '/?vista=dia');
+    const mie = page.getByRole('group', { name: 'Días' }).getByRole('button', { name: /miércoles/i }).first();
+    await mie.click();
+    await expect(page).toHaveURL(/dia=\d{4}-\d{2}-\d{2}/);
+    const dia = new URL(page.url()).searchParams.get('dia')!;
+    // La primera clase CON LUGAR del día («… Reservar»): la primera del día puede estar llena (de noche, la tira cambia de
+    // miércoles) y entonces abre la lista de espera, no «Elige tu lugar».
+    const liga = page.getByRole('main').getByRole('link', { name: /\. Reservar$/ }).first();
+    await expect(page.getByRole('group', { name: 'Días' }).getByRole('button', { name: /miércoles/i }).first()).toHaveAttribute('aria-pressed', 'true');
+    await visit(page, (await liga.getAttribute('href'))!);
+    expect(dia).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    for (const w of [1024, 1280, 1440]) {
+      await page.setViewportSize({ width: w, height: 900 });
+      // El texto que se ve de la fecha (el primer texto del renglón; la copia completa para medir va escondida).
+      await expect(panel(page).getByRole('heading', { name: 'Elige tu lugar' })).toBeVisible();
+      const m = await panel(page).evaluate((col) => {
+        const forma = /^(Hoy · miércoles \d+|(Miércoles|Mié) \d+ de [a-z]+)$/i;
+        const e = [...col.querySelectorAll('span')].find((x) => x.checkVisibility() && x.firstChild?.nodeType === 3 && forma.test(x.firstChild.textContent!.trim()))!;
+        const r = document.createRange();
+        r.selectNodeContents(e.firstChild!);
+        const renglones = new Set([...r.getClientRects()].map((q) => Math.round(q.top))).size;
+        return { texto: e.firstChild!.textContent!, renglones, ancho: r.getBoundingClientRect().width, caja: e.clientWidth };
+      });
+      expect(m.renglones, `${w}: en un renglón («${m.texto}»)`).toBe(1);
+      expect(m.ancho, `${w}: cabe en su columna («${m.texto}»)`).toBeLessThanOrEqual(m.caja + 0.5);
+    }
+  });
+
   test('abre con el sugerido; se elige otro y se reserva', async ({ page }) => {
     await visit(page, '/');
     // Cada ancho reserva un día distinto: Sofía no puede tener dos lugares en la misma clase.
@@ -175,39 +210,6 @@ test.describe('Elegir lugar', () => {
     await expect(libre).toHaveCSS('outline-style', 'solid');
     await expect(libre).toHaveCSS('outline-width', '2px');
     await expect(libre).toHaveCSS('outline-color', 'rgb(44, 44, 44)');
-  });
-
-  // 4c, quinta página, grupo 21 (`h-fec-*`): en la columna, la fecha va en un renglón; completa si cabe y, si no, con el día
-  // corto («Mié 16 de diciembre»). Se busca el miércoles de la tira (el nombre más largo) y se mide lo que se ve.
-  test('la fecha de la columna, en un renglón: completa si cabe; si no, con el día corto', async ({ page }) => {
-    test.skip(!esComputadora(page), 'La columna es de computadora');
-    await page.setViewportSize({ width: 1024, height: 768 });
-    await visit(page, '/?vista=dia');
-    const mie = page.getByRole('group', { name: 'Días' }).getByRole('button', { name: /miércoles/i }).first();
-    await mie.click();
-    await expect(page).toHaveURL(/dia=\d{4}-\d{2}-\d{2}/);
-    const dia = new URL(page.url()).searchParams.get('dia')!;
-    // La primera clase CON LUGAR del día («… Reservar»): la primera del día puede estar llena (de noche, la tira cambia de
-    // miércoles) y entonces abre la lista de espera, no «Elige tu lugar».
-    const liga = page.getByRole('main').getByRole('link', { name: /\. Reservar$/ }).first();
-    await expect(page.getByRole('group', { name: 'Días' }).getByRole('button', { name: /miércoles/i }).first()).toHaveAttribute('aria-pressed', 'true');
-    await visit(page, (await liga.getAttribute('href'))!);
-    expect(dia).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    for (const w of [1024, 1280, 1440]) {
-      await page.setViewportSize({ width: w, height: 900 });
-      // El texto que se ve de la fecha (el primer texto del renglón; la copia completa para medir va escondida).
-      await expect(panel(page).getByRole('heading', { name: 'Elige tu lugar' })).toBeVisible();
-      const m = await panel(page).evaluate((col) => {
-        const forma = /^(Hoy · miércoles \d+|(Miércoles|Mié) \d+ de [a-z]+)$/i;
-        const e = [...col.querySelectorAll('span')].find((x) => x.checkVisibility() && x.firstChild?.nodeType === 3 && forma.test(x.firstChild.textContent!.trim()))!;
-        const r = document.createRange();
-        r.selectNodeContents(e.firstChild!);
-        const renglones = new Set([...r.getClientRects()].map((q) => Math.round(q.top))).size;
-        return { texto: e.firstChild!.textContent!, renglones, ancho: r.getBoundingClientRect().width, caja: e.clientWidth };
-      });
-      expect(m.renglones, `${w}: en un renglón («${m.texto}»)`).toBe(1);
-      expect(m.ancho, `${w}: cabe en su columna («${m.texto}»)`).toBeLessThanOrEqual(m.caja + 0.5);
-    }
   });
 
   test('cerrar regresa al horario, en ese día', async ({ page }) => {
