@@ -87,6 +87,30 @@ test.describe('Textos legales', () => {
     await expect(hoja).toBeHidden();
   });
 
+  test('guardado de verdad: tras el «Listo», «Cambia algo primero» apagado con lo guardado', async ({ page }) => {
+    // El Permiso de salud con «Solo corregí algo»: no cambia su versión ni avisa a nadie, y al final queda como estaba.
+    await visit(page, '/panel/ajustes/textos/salud');
+    const caja = page.getByRole('textbox', { name: 'Texto', exact: true });
+    const original = 'Acepto que LÜMA guarde estos datos para cuidarme en clase.';
+    await expect(caja).toHaveText(original, { useInnerText: true });
+    const guardar = async (listo: string) => {
+      await page.getByRole('button', { name: 'Guardar los cambios' }).click();
+      await page.getByRole('dialog', { name: '¿Qué tanto cambió?' }).getByRole('button', { name: 'Guardar sin pedirles nada' }).click();
+      await expect(page.getByText(listo)).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Cambia algo primero' })).toBeDisabled();
+    };
+    await caja.click();
+    await page.keyboard.press('Control+End');
+    await page.keyboard.type(' Gracias.');
+    await guardar('Listo. El Permiso de salud ya está al día.');
+    await expect(caja).toHaveText(`${original} Gracias.`, { useInnerText: true });
+    await caja.click();
+    await page.keyboard.press('Control+End');
+    for (let i = 0; i < ' Gracias.'.length; i++) await page.keyboard.press('Backspace');
+    await guardar('Listo. El Permiso de salud ya está al día.');
+    await expect(caja).toHaveText(original, { useInnerText: true });
+  });
+
   test('Términos: secciones, el editor, «Cambia algo primero» y la hoja sin ✕', async ({ page }) => {
     await visit(page, '/panel/ajustes/textos/terminos');
     // La Introducción, primer renglón, sin número.

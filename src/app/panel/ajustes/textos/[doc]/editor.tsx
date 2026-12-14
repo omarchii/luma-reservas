@@ -79,6 +79,9 @@ export function useGuardarTexto<T extends TextoAjuste>(inicial: T, alGuardar?: (
     if (r?.ok) {
       setChoque(null);
       setTexto(r.data.texto as T);
+      // El editor vuelve a empezar de lo guardado aunque la marca no cambie (el servidor contestó «sin cambio»): tras el
+      // «Listo», «Cambia algo primero» apagado, como el dibujo.
+      setVista((v) => v + 1);
       avisarListo(textoListo(base.documento, t));
       alGuardar?.();
       return;
