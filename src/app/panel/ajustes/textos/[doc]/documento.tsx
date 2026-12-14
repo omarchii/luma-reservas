@@ -42,6 +42,9 @@ export function DocumentoTexto({ inicial }: { inicial: ConSecciones }) {
   const [tocada, setTocada] = useState(false);
   // La sección que se acaba de tocar: solo el editor que se monta por ese toque entra (no al guardar ni al ver lo guardado).
   const [entraEn, setEntraEn] = useState<string | null>(null);
+  // Sin sección pedida, la Introducción si tiene texto; si no (los Términos de arranque), la sección 1 (p14-d.js:119). Se fija
+  // al abrir: guardar o ver lo que guardó otra persona no cambia la sección que se ve.
+  const [abre] = useState<Elegida>(() => (inicial.intro.trim() ? 'intro' : 0));
   const g = useGuardarTexto(inicial, () => {
     setEntraEn(null);
     // En una página por paso, guardado regresa a la lista de secciones (p3-linea.js:287: `listo` enseña la lista).
@@ -49,8 +52,7 @@ export function DocumentoTexto({ inicial }: { inicial: ConSecciones }) {
   });
   const texto = g.texto;
   const pedida = elegidaDe({ seccion: q.get('seccion') ?? undefined, parte: q.get('parte') ?? undefined }, texto);
-  // Sin sección pedida, la Introducción si tiene texto; si no (los Términos de arranque), la sección 1 (p14-d.js:119).
-  const elegida: Elegida = pedida ?? (texto.intro.trim() ? 'intro' : 0);
+  const elegida: Elegida = pedida ?? abre;
   const nombreSeccion = elegida === 'intro' ? INTRO : texto.secciones[elegida].titulo;
 
   function volverALista() {
