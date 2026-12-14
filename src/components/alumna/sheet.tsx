@@ -39,6 +39,14 @@ function useSheet(): SheetContext {
   return ctx;
 }
 
+/**
+ * El título de una hoja con cabeza propia (sin `ASheetHeader`): su `ref` es a dónde va el foco al abrir. Lo usa «Leer el texto
+ * completo» de /textos (bloque 14, C6), cuya cabeza se queda quieta y el texto rueda debajo.
+ */
+export function useASheetHeading(): RefObject<HTMLHeadingElement | null> {
+  return useSheet().heading;
+}
+
 export type ASheetProps = {
   open: boolean;
   /**
@@ -57,6 +65,8 @@ export type ASheetProps = {
   finalFocus?: ComponentProps<typeof Dialog.Popup>['finalFocus'];
   /** <ASheetHeader>, el contenido y, si lleva, <ASheetFooter>. */
   children: ReactNode;
+  /** Para la hoja misma, al final (gana a lo de siempre): «Leer el texto completo» de /textos rueda por dentro (bloque 14, C6). */
+  className?: string;
 };
 
 /**
@@ -67,7 +77,7 @@ export type ASheetProps = {
  * `h-mov` de la 4c). En tableta y computadora la ventana se desplaza entera. Puede cambiar de contenido sin cerrarse:
  * cada paso pone su encabezado.
  */
-export function ASheet({ open, onClose, onEsc, size = 'sm', finalFocus, children }: ASheetProps) {
+export function ASheet({ open, onClose, onEsc, size = 'sm', finalFocus, children, className }: ASheetProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   const closable = !!onClose;
   // Ya rodó algo hacia arriba: la cabeza fija lleva su línea de abajo.
@@ -126,6 +136,7 @@ export function ASheet({ open, onClose, onEsc, size = 'sm', finalFocus, children
             'min-[600px]:data-ending-style:translate-y-6 min-[600px]:data-ending-style:opacity-0 min-[600px]:data-starting-style:translate-y-6 min-[600px]:data-starting-style:opacity-0',
             'min-[600px]:max-lg:w-[520px] min-[600px]:max-lg:px-9 min-[600px]:max-lg:pt-8 min-[600px]:max-lg:pb-7',
             SIZE[size],
+            className,
           )}
         >
           {/* La manija, para arrastrar hacia abajo (solo celular; la ventana no se arrastra). La ✕ hace lo mismo para quien no arrastra.

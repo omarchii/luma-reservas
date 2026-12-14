@@ -63,8 +63,10 @@ for (const [proyecto, ancho] of ANCHOS) {
         await expect(esc).toHaveAttribute('href', /^(https:\/\/wa\.me\/|mailto:|tel:)/);
         await page.getByRole('button', { name: 'Ahora no' }).click();
         const hoja = page.getByRole('dialog', { name: '¿Salir por ahora?' });
-        await expect(hoja.getByText('Para seguir usando tu app necesitamos que los aceptes.')).toBeVisible();
-        await expect(hoja.getByText('Al volver a entrar te los enseñamos otra vez.')).toBeVisible();
+        // D-64: en celular, un solo renglón de apoyo; en tableta y computadora, los tres del dibujo (bloque 14, C5).
+        await expect(hoja.getByText('Tus clases reservadas siguen en pie.')).toBeVisible();
+        await expect(hoja.getByText('Para seguir usando tu app necesitamos que los aceptes.')).toBeVisible({ visible: esComputadora(page) });
+        await expect(hoja.getByText('Al volver a entrar te los enseñamos otra vez.')).toBeVisible({ visible: esComputadora(page) });
         // D-67: trae su negación, va sin ✕.
         await expect(hoja.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
         await revisarAccesibilidad(page);
@@ -85,7 +87,7 @@ for (const [proyecto, ancho] of ANCHOS) {
         // Como el dibujo: «Cargando…» a la vista y sin ligas.
         await expect(page.getByRole('status').filter({ hasText: 'Cargando…' })).toBeVisible();
         await expect(page.getByRole('button', { name: 'Ahora no' })).toHaveCount(0);
-        await expect(page.getByRole('heading', { name: 'No pudimos cargar los textos.' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'No pudimos cargar los textos' })).toBeVisible();
         await expect(page.getByRole('button', { name: 'Ahora no' })).toBeVisible();
         cortar = false;
         await page.getByRole('button', { name: 'Intentar de nuevo' }).click();
@@ -155,7 +157,7 @@ for (const [proyecto, ancho] of ANCHOS) {
           await route.continue({ postData: cuerpo.replace(/"version":"[^"]*"/, '"version":"2026-01-01"') });
         });
         await page.getByRole('button', { name: 'Acepto', exact: true }).click();
-        await expect(page.getByRole('alert').filter({ hasText: /\S/ })).toHaveText('Mientras lo leías cambiamos algo más. Vuelve a leerlo.');
+        await expect(page.getByRole('alert').filter({ hasText: /\S/ })).toHaveText('Mientras lo leías cambiamos algo más. Revísalo otra vez.');
         await page.getByRole('button', { name: 'Acepto', exact: true }).click();
         await expect(page).toHaveURL(/\/mis-clases$/);
         await expect(page.getByText('Gracias, Rocío. Ya puedes seguir.')).toBeVisible();
