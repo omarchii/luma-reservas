@@ -60,7 +60,7 @@ function Interruptor({ on, label, ocupado, onChange, ref }: { on: boolean; label
       <span
         aria-hidden
         className={cn(
-          'absolute top-1 left-1 size-6 rounded-full [transition:transform_.3s_cubic-bezier(.16,1,.3,1),background-color_.3s_ease] motion-reduce:transition-none',
+          'absolute top-1 left-1 size-6 rounded-full [transition:transform_.3s_var(--e-ui),background-color_.3s_ease] motion-reduce:transition-none',
           on ? 'translate-x-5 bg-background' : 'bg-ink',
         )}
       />

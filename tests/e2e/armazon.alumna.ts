@@ -152,6 +152,7 @@ test.describe('El armazón', () => {
     }
   });
 
+  // La entrada de página usa los cuadros de las piezas (`a-sube`, alumna.css): el [data-pagina] solo la recibe por `.a-pagina`.
   test('en computadora, la página sube al cambiar de sección y no al moverse dentro de una', async ({ page }) => {
     test.skip(!esComputadora(page), 'La entrada es de computadora');
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -160,19 +161,19 @@ test.describe('El armazón', () => {
     await visit(page, '/');
     // Primera carga: quieta.
     await expect(secciones.getByRole('link', { name: 'Reservar' })).toHaveAttribute('aria-current', 'page');
-    expect(await animacion()).not.toBe('a-pagina');
+    expect(await animacion()).not.toBe('a-sube');
     // Dentro de la misma sección (del horario a una clase): quieta. En un día con clases que reservar: de noche, hoy puede
     // traer solo lo que ya pasó.
     await elegirDia(page, 0);
-    expect(await animacion()).not.toBe('a-pagina');
+    expect(await animacion()).not.toBe('a-sube');
     await page.getByRole('main').getByRole('link', { name: /\. Reservar$/ }).filter({ visible: true }).first().click();
     await expect(page).toHaveURL(/\/clase\//);
     await expect(secciones.getByRole('link', { name: 'Reservar' })).toHaveAttribute('aria-current', 'page');
-    expect(await animacion()).not.toBe('a-pagina');
+    expect(await animacion()).not.toBe('a-sube');
     // De Reservar a Cuenta: sube.
     await secciones.getByRole('link', { name: 'Cuenta' }).click();
     await expect(page).toHaveURL(/\/cuenta$/);
-    await expect.poll(animacion).toBe('a-pagina');
+    await expect.poll(animacion).toBe('a-sube');
   });
 
   test('al abrir la app se renueva su sesión de 90 días', async ({ page }) => {

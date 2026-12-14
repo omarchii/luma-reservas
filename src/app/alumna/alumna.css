@@ -193,16 +193,11 @@
   }
 }
 
-/* Al cambiar de página en computadora el contenido sube. `backwards`: al terminar no queda `transform` (lo `fixed` de dentro no se descoloca). */
-@keyframes a-pagina {
-  from {
-    opacity: 0;
-    transform: translateY(24px);
-  }
-}
+/* Al cambiar de página en computadora el contenido sube, con los mismos cuadros que las piezas (`a-sube`, arriba). `backwards`:
+   al terminar no queda `transform` (lo `fixed` de dentro no se descoloca). */
 @media (width >= 64rem) and (prefers-reduced-motion: no-preference) {
   .a-pagina {
-    animation: a-pagina 0.7s var(--a-ease) backwards;
+    animation: a-sube 0.7s var(--a-ease) backwards;
   }
 }
 
@@ -599,7 +594,7 @@
 /* La bandeja de la campana crece desde ella (`l-crece` de mas-comp.css y `.av-panel.de-fila` de mas-comp2.css). */
 .a-campana-crece {
   transform-origin: calc(100% - 22px) -20px;
-  animation: a-campana-crece 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: a-campana-crece 0.28s var(--e-ui) both;
 }
 @keyframes a-campana-crece {
   from {
@@ -624,7 +619,7 @@
 @media (width < 64rem) and (prefers-reduced-motion: no-preference) {
   .a-avisos-crece {
     transform-origin: calc(100% - 22px) -44px;
-    animation: a-campana-crece 0.5s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+    animation: a-campana-crece 0.5s var(--e-ui) backwards;
   }
 }
 
@@ -656,10 +651,10 @@
   }
   .a-d2-crece {
     transform-origin: bottom;
-    animation: a-d2-crece 0.6s cubic-bezier(0.16, 1, 0.3, 1) var(--a-d, 0.4s) both;
+    animation: a-d2-crece 0.6s var(--e-ui) var(--a-d, 0.4s) both;
   }
   .a-aparece {
-    animation: a-aparece 0.6s cubic-bezier(0.16, 1, 0.3, 1) var(--a-d, 1s) both;
+    animation: a-aparece 0.6s var(--e-ui) var(--a-d, 1s) both;
   }
 }
 @keyframes a-cuenta {

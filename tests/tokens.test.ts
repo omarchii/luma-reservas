@@ -243,3 +243,39 @@ describe('la línea en el panel (paso 3; libre-linea.css:6-20)', () => {
     expect(usan).toEqual([]);
   });
 });
+
+describe('la alumna: una sola animación de subir y la curva con su nombre (4b, tarea 9)', () => {
+  // Las capturas no ven ni cuadros clave ni curvas (la red congela las animaciones): esta prueba es la que los cuida.
+  const sinComentarios = alumna.replace(/\/\*[\s\S]*?\*\//g, '');
+  const regla = (nombre: string) => sinComentarios.match(new RegExp(`\\.${nombre}\\s*\\{([^}]*)\\}`))?.[1] ?? '';
+  const componente = (ruta: string) => readFileSync(join(__dirname, '..', 'src', 'components', 'alumna', ...ruta.split('/')), 'utf8');
+
+  it('las piezas que suben y la página que entra usan el mismo @keyframes, con el cuerpo de siempre', () => {
+    expect(sinComentarios.match(/@keyframes a-pagina\b/g)).toBeNull();
+    expect(sinComentarios.match(/@keyframes a-sube\b/g)).toHaveLength(1);
+    expect(sinComentarios).toMatch(/@keyframes a-sube\s*\{\s*from\s*\{\s*opacity:\s*0;\s*transform:\s*translateY\(24px\);\s*\}\s*\}/);
+    expect(regla('a-sube')).toMatch(/^\s*animation:\s*a-sube 0\.6s var\(--a-ease\) calc\(var\(--i, 0\) \* 80ms\) both;\s*$/);
+    expect(regla('a-pagina')).toMatch(/^\s*animation:\s*a-sube 0\.7s var\(--a-ease\) backwards;\s*$/);
+  });
+  it('la curva de la alumna va con su nombre (--e-ui), que vale lo mismo en las dos raíces', () => {
+    expect(sinComentarios).not.toMatch(/cubic-bezier\(\s*0?\.16\s*,\s*1\s*,\s*0?\.3\s*,\s*1\s*\)/);
+    expect(regla('a-campana-crece')).toContain('animation: a-campana-crece 0.28s var(--e-ui) both;');
+    expect(regla('a-avisos-crece')).toContain('animation: a-campana-crece 0.5s var(--e-ui) backwards;');
+    expect(regla('a-d2-crece')).toContain('animation: a-d2-crece 0.6s var(--e-ui) var(--a-d, 0.4s) both;');
+    expect(regla('a-aparece')).toContain('animation: a-aparece 0.6s var(--e-ui) var(--a-d, 1s) both;');
+    // El mismo valor que la curva escrita: --e-ui → --e-glide → cubic-bezier(0.16, 1, 0.3, 1), dentro y fuera de la alumna.
+    expect(enAlumna('e-ui')).toBe('var(--e-glide)');
+    expect(token('e-ui')).toBe('var(--e-glide)');
+    expect(token('e-glide')).toBe(CURVA_UI_CSS);
+    expect(CURVA_UI_CSS).toBe('cubic-bezier(0.16, 1, 0.3, 1)');
+  });
+  it('en las clases de la alumna, también: var(--e-ui) en vez de la curva escrita', () => {
+    expect(componente('avisos/elegir.tsx')).toContain(clase('‹transition:transform_.3s_var(--e-ui),background-color_.3s_ease›'));
+    for (const r of ['desplegable.tsx', 'escribenos/temas.tsx']) {
+      const f = componente(r);
+      expect(f, r).toContain(clase("'visible grid-rows-‹1fr› ‹transition:grid-template-rows_.35s_var(--e-ui)›'"));
+      expect(f, r).toContain(clase("'invisible grid-rows-‹0fr› ‹transition:grid-template-rows_.35s_var(--e-ui),visibility_0s_linear_.35s›'"));
+    }
+    for (const r of ['avisos/elegir.tsx', 'desplegable.tsx', 'escribenos/temas.tsx']) expect(componente(r), r).not.toMatch(/\.16,1,\.3,1/);
+  });
+});
