@@ -4,6 +4,8 @@ import { Dialog } from '@base-ui/react/dialog';
 import { X } from 'lucide-react';
 import { createContext, useContext, useEffect, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from 'react';
 import { CERRAR_CIRCULO } from '@/components/alumna/cerrar-circulo';
+import { useTituloConFoco } from '@/components/alumna/use-titulo-con-foco';
+import { VELO } from '@/components/alumna/velo';
 import { useSheetDrag } from '@/components/kit/use-sheet-drag';
 import { cn } from '@/lib/utils';
 
@@ -100,7 +102,7 @@ export function ASheet({ open, onClose, onEsc, size = 'sm', finalFocus, children
       }}
     >
       <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 z-40 bg-(--a-veil) transition-opacity duration-300 data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none" />
+        <Dialog.Backdrop className={VELO} />
         <Dialog.Popup
           initialFocus={heading}
           finalFocus={finalFocus}
@@ -219,20 +221,9 @@ export function ASheetHeader({
       {title}
     </Dialog.Title>
   );
-  // Al cambiar de paso sin cerrar la hoja, el lector de pantalla y el teclado empiezan en el título nuevo.
-  // Si ya hay un campo con el foco dentro de la hoja (el código, por ejemplo), no se lo quita.
-  useEffect(() => {
-    const enfocar = () => {
-      const active = document.activeElement;
-      const inField = active instanceof HTMLElement && active.closest('[role="dialog"]') && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName);
-      if (!inField) heading.current?.focus();
-    };
-    enfocar();
-    // Si el paso cambió porque desapareció el botón que tenía el foco (reservar falló y la clase se volvió a leer), la hoja
-    // se devuelve el foco a sí misma: se reafirma en el cuadro siguiente, como «Ver el horario» en `LugarCuerpo`.
-    const frame = requestAnimationFrame(enfocar);
-    return () => cancelAnimationFrame(frame);
-  }, [heading]);
+  // Al cambiar de paso sin cerrar la hoja, el lector de pantalla y el teclado empiezan en el título nuevo (y otra vez en el
+  // cuadro siguiente: reservar falló y la clase se volvió a leer). Si ya hay un campo con el foco, no se lo quita.
+  useTituloConFoco(heading, { respetarCampo: true });
   // Dónde termina la cabeza fija, contado desde la orilla de arriba de la hoja (su aire, el `top` y su alto): la hoja lo usa
   // para que lo que toma el foco no quede debajo de ella (`--a-cabeza`). Solo en celular, donde va fija.
   const cabeza = useRef<HTMLDivElement>(null);
