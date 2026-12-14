@@ -4,6 +4,7 @@ import { Calendar, CircleX, FileText, Info, Ticket, Users } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { toast } from 'sonner';
 import { FieldMessage } from '@/components/kit/field-message';
 import { BotonesHoja, CambiaEncabezado, HojaD33, NumeroGrande, NumerosGrandes, Pie } from '@/components/panel/hoja-d33';
 import { avisarListo } from '@/components/panel/listo';
@@ -45,6 +46,18 @@ type Paso = 'forma' | 'quitar' | 'terminos';
 type Fallo = { texto: string; campo: keyof FormaPaquete | null };
 /** Qué va en camino: guardar lo escrito, volver a venderlo (el aro en la perilla) o dejar de venderlo. */
 type Ocupado = 'guardando' | 'volviendo' | 'quitando' | null;
+
+/**
+ * El «Listo» al crear, en tableta (600 a 1023; bloque 14, E3, p14-e.css:15 sobre p13-faltantes.css:9; elegido por el usuario
+ * el 2026-12-14): al centro, del ancho de su texto y a 20 de arriba, nunca más ancho que el hueco entre «LÜMA» y la ✕
+ * (la pantalla menos 242: «LÜMA» acaba a 105 y la ✕ empieza a 68 de la otra orilla, más 16 de aire por lado). A 600 mide
+ * 358 y parte en dos renglones; a 768 cabe en uno. Solo este aviso: los demás «Listo» de tableta siguen como están.
+ * Sonner trata 600 como celular (su lista empieza a 16 y baja 14): ahí el centro se corrige con 50vw − 1rem y 6 más abajo.
+ * El corrimiento va con `translate`, aparte del `transform` con que sonner lo baja al llegar y lo arrastra.
+ */
+const LISTO_CREADO_TABLETA =
+  'ventana:max-lg:!right-auto ventana:max-lg:!left-1/2 ventana:max-lg:!w-max ventana:max-lg:!max-w-[min(600px,calc(100vw-242px))] ventana:max-lg:-translate-x-1/2' +
+  ' ventana:[@media(max-width:600px)]:!left-[calc(50vw-1rem)] ventana:[@media(max-width:600px)]:!top-1.5';
 
 /**
  * Un campo (c-cp, libre-c.css:111-116): la etiqueta 13/500 arriba (renglón de 1.4, el del dibujo: 18), 6 de espacio; el campo de 52, radio 16 (el `Input` de
@@ -208,7 +221,8 @@ export function HojaPaquete({
     if (!base) {
       const r = await enCamino('guardando', () => crearPaqueteAction(datos));
       if (!r?.ok) return noSeGuardo(r);
-      avisarListo(listoCreado(de(r.data.paquetes, r.data.id)?.nombre ?? datos.nombre));
+      // Sin «Deshacer»: el aviso de siempre, con la forma de tableta que pide su dibujo (`LISTO_CREADO_TABLETA`).
+      toast.success(listoCreado(de(r.data.paquetes, r.data.id)?.nombre ?? datos.nombre), { className: LISTO_CREADO_TABLETA });
       return cerrar();
     }
     const antes = base;

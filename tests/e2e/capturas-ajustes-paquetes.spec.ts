@@ -91,11 +91,13 @@ test.describe('Gerencia', () => {
 
     await fotoCon(page, info, conTableta, 'paquetes');
     await fotoCon(page, info, `${LISTA}&fallar=paquetes`, 'paquetes-error');
-    // Cargando (`loading.tsx`, junto a `carga3(3)`): la página tarda en leer (`?lento=paquetes`, solo en pruebas).
+    // Cargando (`loading.tsx`, junto a `p14eca`: la tabla o las tarjetas en gris, bloque 14, E1): la página tarda en leer
+    // (`?lento=paquetes`, solo en pruebas). Solo se ve una de las dos formas, la que toca a ese ancho.
     for (const ancho of anchosDe(info)) {
       await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
       await page.goto(enTableta(ancho, '&lento=paquetes'), { waitUntil: 'commit' });
-      await expect(page.getByRole('status').filter({ hasText: 'Cargando…' })).toHaveCount(1);
+      await expect(page.getByRole('status', { name: 'Cargando' })).toHaveCount(1);
+      await expect(page.getByRole('main').getByRole('button', { name: 'Paquete nuevo' })).toHaveCount(0);
       await fotoFija(page, `${SALIDA}/${ancho}/paquetes-cargando.png`);
       await expect(page.getByRole('heading', { level: 1, name: 'Paquetes' })).toBeVisible({ timeout: 15_000 });
       await expect(page.getByText('Así salen en la app y en lumapilates.mx')).toBeVisible({ timeout: 15_000 });
