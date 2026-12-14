@@ -54,6 +54,25 @@ for (const [nombre, sesion] of [
   });
 }
 
+// Con la letra «Más grande», a 600 y 768 (bb68fe4e): la fila de «Tu página» mide su ancho y el ícono se va antes que partir
+// el título en cinco renglones. Quedan en fidelidad/ajustes/<ancho>/inicio-puesto-redes-mas-grande.png.
+test.describe('redes con la letra «Más grande»', () => {
+  test.use({ storageState: REDES });
+  test('el Inicio de Sofi a 600 y 768', async ({ page }, info) => {
+    test.skip(info.project.name !== 'telefono', 'Solo la tableta');
+    await page.addInitScript((clave) => sessionStorage.setItem(clave, '1'), CLAVE_CAMPANA);
+    for (const ancho of [600, 768] as const) {
+      await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
+      await visit(page, '/panel');
+      await inicioListo(page);
+      await page.evaluate(() => void (document.documentElement.dataset.letra = 'mas-grande'));
+      await expect(page.locator('html')).toHaveAttribute('data-letra', 'mas-grande');
+      await expect(page.getByRole('main').getByText('Hay 3 cambios por publicar')).toBeVisible();
+      await foto(page, ancho, 'redes-mas-grande');
+    }
+  });
+});
+
 // Bloque 13, partes 10 a 14: lo que no sale solo, con la sesión de Sofi en el muestrario (`?estado=puesto`, que arma el
 // Inicio con las mismas piezas y su forma). Quedan en fidelidad/ajustes/<ancho>/inicio-puesto-m-<nombre>.png.
 const MUESTRAS = [

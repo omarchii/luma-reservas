@@ -115,6 +115,9 @@ export function ListaTeEsperan({ datos, ahora, permisos, publicar }: PropsVista<
               'relative -mx-6 -mt-4 -mb-4.5 flex snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain px-6 [scrollbar-width:none] pt-5 pb-7 min-[600px]:max-lg:grid min-[600px]:max-lg:auto-cols-[minmax(168px,1fr)] min-[600px]:max-lg:grid-flow-col lg:mx-0 lg:-mt-1.5 lg:mb-0 lg:flex-col lg:gap-0 lg:overflow-visible lg:p-0 [&::-webkit-scrollbar]:hidden',
               // En el Inicio de un puesto, una sola tarjeta va al centro en tableta, de 360 como máximo (`.p13-tab .d-car.uno`, p13-faltantes.css:65-66).
               delPuesto && tarjetas.length === 1 && 'min-[600px]:max-lg:flex min-[600px]:max-lg:justify-center min-[600px]:max-lg:[&>li]:w-[min(100%,22.5rem)]',
+              // En computadora, el título de cada renglón en renglones parejos si parte en dos (`.pn.pc .p13-es .d-pe b`,
+              // p13-faltantes.css:94; aprobado el 2026-12-13, bloque 13, vuelta 2). Solo en el Inicio de un puesto: el dibujo no lo pone en los otros.
+              delPuesto && 'lg:[&>li>div>p:first-child]:text-balance',
             )}
           >
             <AnimatePresence initial={false}>
