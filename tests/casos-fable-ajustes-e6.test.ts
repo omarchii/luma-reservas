@@ -2,7 +2,7 @@
 /*
  * Casos de Fable del plan de Ajustes («Lo que deben romper los casos de Fable», xhigh), sobre la unión del lote 6
  * (Paquetes, Políticas, Textos legales, /textos, la 0026). Solo lo que no estaba ya probado: cada caso junta varios caminos
- * hacia la misma regla. Los que rompen algo viven en `casos-fable-ajustes-e6-rompen.test.ts`; los de dos personas a la vez
+ * hacia la misma regla. Los que rompían algo (ya arreglados) viven en `casos-fable-ajustes-e6-arreglos.test.ts`; los de dos personas a la vez
  * y los de la migración, en `tests/pg/casos-fable-ajustes-e6.pg.test.ts`.
  */
 import { randomUUID } from 'node:crypto';

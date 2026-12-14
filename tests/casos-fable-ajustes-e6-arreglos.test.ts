@@ -1,8 +1,8 @@
-// tests/casos-fable-ajustes-e6-rompen.test.ts
+// tests/casos-fable-ajustes-e6-arreglos.test.ts
 /*
- * Casos de Fable del plan de Ajustes que HOY ROMPEN algo (unión del lote 6). Se quedan fallando a propósito, sin `.skip`
- * ni `.fails`: cada uno dice en una línea qué rompe, y el detalle (escenario, causa y archivo) está en
- * `luma/research/revisiones/ajustes-e6-casos-fable-2026-12-13.md`. Los que pasan viven en `casos-fable-ajustes-e6.test.ts`.
+ * Casos de Fable del plan de Ajustes que rompían algo en la unión del lote 6 y ya se arreglaron: cada uno dice en una línea
+ * lo que protege, y el detalle (escenario, causa y archivo) está en `luma/research/revisiones/ajustes-e6-casos-fable-2026-12-13.md`,
+ * «Los 3 que rompen». Los que pasaron desde el principio viven en `casos-fable-ajustes-e6.test.ts`.
  */
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -73,7 +73,7 @@ function accionesDe(e: Equipo): AccionesDeshacer {
 }
 
 describe('5. dos Gerencias en el mismo paquete (dinero)', () => {
-  // ROMPE: «Deshacer» de un paquete pisa, sin avisar, el precio y las clases que otra Gerencia le guardó después.
+  // Protege: «Deshacer» de un paquete no pisa el precio ni las clases que otra Gerencia le guardó después (bb7aa8e9).
   it('«Deshacer» no regresa el paquete a lo de antes si otra Gerencia ya le cambió algo: lo de ella se queda y a quien deshace se le dice', async () => {
     await makeStudio(db);
     const gaby = await makeEquipo(db, 'duena');
@@ -99,7 +99,7 @@ describe('5. dos Gerencias en el mismo paquete (dinero)', () => {
 describe('2. el alta y las cuentas: lo que no se puede guardar se dice con palabras', () => {
   const miembro = async (id: string) => (await loadMember(db, id)) as Member;
 
-  // ROMPE: un carácter nulo en el nombre, el puesto o el id llega a la base y sale «Algo salió mal» (error 22021 en el registro), no «Revisa los datos.».
+  // Protege: un carácter nulo en el nombre, el puesto o el id no llega a la base (22021, «Algo salió mal»): sale «Revisa los datos.».
   it('un carácter nulo en el alta, en «Su nombre», en un permiso o al desactivar: se rechaza como dato raro, no como falla del sistema', async () => {
     const gaby = await makeMember(db, { name: 'Gaby' });
     const vero = await makeMember(db, { name: 'Vero', role: 'recepcion' });
@@ -120,13 +120,13 @@ describe('2. el alta y las cuentas: lo que no se puede guardar se dice con palab
     expect([...(await permisosGuardados(db, vero.id))].sort()).toEqual(antes.permisos);
     expect((await db.select({ name: user.name, active: user.active }).from(user).where(eq(user.id, vero.id)))[0]).toEqual({ name: 'Vero', active: true });
     expect(state.invitaciones).toEqual([]);
-    // …pero a la persona se le dice que el sistema falló y que lo intente de nuevo.
+    // …y a la persona no se le dice que el sistema falló, sino que revise los datos.
     expect(Object.entries(salio).filter(([, r]) => r.message === GENERIC_ERROR).map(([que]) => que)).toEqual([]);
   });
 });
 
 describe('Paquetes con Textos legales: «Los Términos dicen otra cosa»', () => {
-  // ROMPE: si la vigencia de antes era de 1 día, el aviso no sale aunque los Términos la digan («vigencia de 1 día», en singular).
+  // Protege: si la vigencia de antes era de 1 día, el aviso sale cuando los Términos la dicen en singular («vigencia de 1 día»).
   it('también avisa cuando los Términos dicen la vigencia de antes en singular: «1 día»', () => {
     const textos = structuredClone(DEFAULT_LEGAL_TEXTS);
     const paquetes = textos.terminos.secciones.find((s) => s.titulo === 'Paquetes')!;
