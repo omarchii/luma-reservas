@@ -180,7 +180,7 @@ function Tabla({ lista, puede, onAbrir, className }: { lista: PaqueteAjuste[]; p
               </th>
             ))}
             {puede ? (
-              <th scope="col" className="w-11 pr-0">
+              <th scope="col" className="w-11 pr-0 pl-2">
                 <span className="sr-only">Cambiar</span>
               </th>
             ) : null}
@@ -205,7 +205,7 @@ function Tabla({ lista, puede, onAbrir, className }: { lista: PaqueteAjuste[]; p
                 <strong className="font-heading text-xl font-normal">{formatMXN(p.precioCents)}</strong>
               </td>
               {puede ? (
-                <td className="w-11 border-t border-line py-3 pr-0">
+                <td className="w-11 border-t border-line py-3 pr-0 pl-2">
                   {/* El lápiz de 40 con línea fina (p3-linea.css:158); al pasar el ratón, tierra; al apretar se hunde. Adentro, de
                       16 con trazo 1.8 (bloque 14, E2; p14-e.css:12): el círculo que se toca no cambia. */}
                   <button

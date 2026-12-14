@@ -41,7 +41,7 @@ export default function CargandoPaquetes() {
                     {t}
                   </th>
                 ))}
-                <th scope="col" className="w-11 pr-0" />
+                <th scope="col" className="w-11 pr-0 pl-2" />
               </tr>
             </thead>
             <tbody>
@@ -62,7 +62,7 @@ export default function CargandoPaquetes() {
                   <td className={CELDA}>
                     <Hueso alto={20} ancho={rem(66)} />
                   </td>
-                  <td className="w-11 border-t border-line py-3 pr-0">
+                  <td className="w-11 border-t border-line py-3 pr-0 pl-2">
                     <Hueso alto={40} ancho={rem(40)} className="rounded-full" />
                   </td>
                 </tr>
