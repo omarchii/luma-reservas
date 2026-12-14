@@ -9,7 +9,7 @@ import { ET } from '@/components/alumna/et';
 import { IconoApp } from '@/components/alumna/icono-app';
 import { ANotice } from '@/components/alumna/notice';
 import { aTextLink } from '@/components/alumna/text-link';
-import { useDesktop } from '@/components/alumna/use-desktop';
+import { useDesktop } from '@/lib/use-desktop';
 import type { NoticePrefs } from '@/lib/avisos/canales';
 import { filaApp } from '@/lib/avisos/fila-app';
 import { cn } from '@/lib/utils';

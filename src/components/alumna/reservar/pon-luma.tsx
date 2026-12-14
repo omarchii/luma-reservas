@@ -5,6 +5,7 @@ import { useSyncExternalStore, type ReactNode } from 'react';
 import { AButton } from '@/components/alumna/button';
 import { ADesplegable } from '@/components/alumna/desplegable';
 import { ASheet, ASheetHeader } from '@/components/alumna/sheet';
+import { estaInstalada } from '@/lib/alumna/instalada';
 import { INSTALL_STEPS, NO_APARECE, installDevice, installLead, type InstallDevice } from '@/lib/alumna/instalar';
 import { cn } from '@/lib/utils';
 
@@ -59,9 +60,6 @@ export function pasosDe(device: InstallDevice): Paso[] {
     icon: ICONOS[device][i],
   }));
 }
-
-/** ¿Ya la abrió desde su inicio? (`display-mode: standalone`, o `navigator.standalone` en iPhone.) Solo en el navegador. */
-export const estaInstalada = () => window.matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
 
 /** El aparato donde se puede instalar, o null (en el servidor, antes de hidratar, ya instalada o en computadora). */
 export function useInstallDevice(): InstallDevice | null {

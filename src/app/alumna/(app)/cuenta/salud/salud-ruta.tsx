@@ -7,7 +7,7 @@ import { BorrarSalud } from '@/components/alumna/cuenta/borrar-salud';
 import { CuentaCabeza } from '@/components/alumna/cuenta/cabeza';
 import { EsqueletoDatos, EsqueletoTuSalud } from '@/components/alumna/cuenta/esqueleto-datos';
 import { TuSaludForm } from '@/components/alumna/cuenta/tu-salud';
-import { useDesktop } from '@/components/alumna/use-desktop';
+import { useDesktop } from '@/lib/use-desktop';
 import { SALUD_TEXTOS, type SaludVista } from '@/lib/alumna/mis-datos';
 import { pedirAbrirSalud } from '../datos/abrir-salud';
 

@@ -3,7 +3,7 @@
 import { Bell, X } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useAvisos } from '@/components/alumna/avisos/avisos-contexto';
 import { Bandeja } from '@/components/alumna/avisos/bandeja';
 import { CIRCULO_CAMPANA } from '@/components/alumna/cerrar-hija';
@@ -11,6 +11,7 @@ import { useRegreso, volver } from '@/components/alumna/rastro';
 import { aTextLink } from '@/components/alumna/text-link';
 import type { BandejaVista } from '@/lib/avisos/bandeja';
 import { cuantosNuevos } from '@/lib/avisos/bandeja-vista';
+import { useEnCliente } from '@/lib/use-en-cliente';
 import { cn } from '@/lib/utils';
 
 /** `.camp`: 44 px, blanca con la sombra de tarjeta (la misma de la ✕ de las páginas hijas). */
@@ -44,8 +45,6 @@ function marca(accion: 'poner' | 'ver' | 'leer'): boolean {
   }
 }
 
-const sinCambios = () => () => {};
-
 /**
  * Celular: si se llegó a Tus avisos tocando la campana (entonces crece desde la ✕, `.av-crece` del dibujo). Se decide
  * al montar, antes de pintar, y no cambia. Solo mira la marca: la borra `CerrarAvisos` en su efecto, después de
@@ -54,7 +53,7 @@ const sinCambios = () => () => {};
  * descuadra la hidratación ni crece tarde.
  */
 export function useDesdeCampana(): boolean {
-  const enCliente = useSyncExternalStore(sinCambios, () => true, () => false);
+  const enCliente = useEnCliente();
   const [desde] = useState(() => enCliente && marca('ver'));
   return desde;
 }

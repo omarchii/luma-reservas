@@ -8,8 +8,9 @@ import { AButtonError } from '@/components/alumna/button-error';
 import { ADesplegable } from '@/components/alumna/desplegable';
 import { ET } from '@/components/alumna/et';
 import { ANotice } from '@/components/alumna/notice';
-import { AYUDA_ABIERTA, NoAparece, PasosLista, estaInstalada, pasosDe, type Paso } from '@/components/alumna/reservar/pon-luma';
+import { AYUDA_ABIERTA, NoAparece, PasosLista, pasosDe, type Paso } from '@/components/alumna/reservar/pon-luma';
 import { aTextLink } from '@/components/alumna/text-link';
+import { INSTALADA_MQ, estaInstalada } from '@/lib/alumna/instalada';
 import { EVENTO_INSTALABLE, installLead, instalarCaso, type InstalarCaso, type InstallDevice } from '@/lib/alumna/instalar';
 import { cn } from '@/lib/utils';
 
@@ -19,7 +20,7 @@ type ConInstalar = Window & { __lumaInstalar?: Ofrecimiento; __lumaInstalada?: b
 const w = () => window as ConInstalar;
 
 function suscribir(cambio: () => void) {
-  const standalone = window.matchMedia('(display-mode: standalone)');
+  const standalone = window.matchMedia(INSTALADA_MQ);
   window.addEventListener(EVENTO_INSTALABLE, cambio);
   standalone.addEventListener('change', cambio);
   return () => {

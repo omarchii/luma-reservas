@@ -3,17 +3,17 @@
 import { Check, Clock, Globe, Pencil, Phone, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { AnimatePresence, motion, PresenceContext, useReducedMotion } from 'motion/react';
 import Link from 'next/link';
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, useTransition } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useTransition } from 'react';
 import { Copo } from '@/components/alumna/copo';
 import { Arco } from '@/components/kit/arco';
 import { avisarListo } from '@/components/panel/listo';
 import { usePublish } from '@/components/publish/publish-provider';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { DESKTOP_MQ } from '@/lib/breakpoints';
 import { CURVA_UI } from '@/lib/curva';
 import { hrefDeClase } from '@/lib/equipo/inicio/enlaces';
 import { sinClasesNiAlumnas } from '@/lib/panel/inicio-puesto';
 import type { Tarjeta } from '@/lib/equipo/inicio/te-esperan';
+import { useDesktop } from '@/lib/use-desktop';
 import { cn } from '@/lib/utils';
 import { enteradaAction } from './actions';
 import { HojaDeTarjeta, type TarjetaConHoja } from './hoja-de-tarjeta';
@@ -154,7 +154,8 @@ export type PropsTarjeta = { t: Tarjeta; ahora: Date; conApellido: boolean; sola
 export function UnaTarjeta({ t, ahora, conApellido, sola, avisoQuieto, alAbrir, alQuitar }: PropsTarjeta) {
   const { que, renglon, aviso, boton } = textoDeTarjeta(t, ahora, conApellido);
   const [fallo, setFallo] = useState<FalloDeTarjeta | null>(null);
-  const computadora = useComputadora();
+  // ¿Ancho de computadora? Para el texto del error, que cambia con el ancho; en el servidor y al hidratar, no (el error solo sale después de tocar).
+  const computadora = useDesktop() ?? false;
   const error = fallo && errorDeTarjeta(fallo, computadora);
   const Icono = ICONO[t.tipo];
   const quieta = useReducedMotion();
@@ -294,17 +295,6 @@ function Aviso({ id, error = false, quieto = false, children }: { id?: string; e
       </motion.p>
     </PresenceContext.Provider>
   );
-}
-
-const alCambiarElAncho = (avisar: () => void) => {
-  const mq = window.matchMedia(DESKTOP_MQ);
-  mq.addEventListener('change', avisar);
-  return () => mq.removeEventListener('change', avisar);
-};
-
-/** ¿Ancho de computadora? Para el texto del error, que cambia con el ancho; en el servidor, no (el error solo sale después de tocar). */
-function useComputadora() {
-  return useSyncExternalStore(alCambiarElAncho, () => window.matchMedia(DESKTOP_MQ).matches, () => false);
 }
 
 /** Al día (`nada`, libre-d.js:165; `.d-nada` y `.d-arco`, libre-d.css:103-106): el arco de arena con su palomita. */

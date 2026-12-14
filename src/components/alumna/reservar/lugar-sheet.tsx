@@ -6,7 +6,7 @@ import { CoachAvatar } from '@/components/alumna/coach-avatar';
 import { ET } from '@/components/alumna/et';
 import { horarioHref, useHorarioParam } from '@/components/alumna/horario/params';
 import { ASheet, ASheetHeader } from '@/components/alumna/sheet';
-import { useDesktop } from '@/components/alumna/use-desktop';
+import { useDesktop } from '@/lib/use-desktop';
 import type { Clase } from '@/lib/alumna/clase';
 import { timeLabel } from '@/lib/booking/time';
 import { LugarCuerpo, useReservar } from './lugar-panel';

@@ -17,7 +17,7 @@ import { NoPuedeBoton, NoPuedeIcono, NoPuedeLead, noPuedeTexto } from '@/compone
 import { Salon, SalonAviso } from '@/components/alumna/reservar/salon';
 import { ASheet, ASheetHeader } from '@/components/alumna/sheet';
 import { ATextLink, aTextLink } from '@/components/alumna/text-link';
-import { useDesktop } from '@/components/alumna/use-desktop';
+import { useDesktop } from '@/lib/use-desktop';
 import { deAhoraTexto } from '@/lib/alumna/cambio-vista';
 import type { Clase } from '@/lib/alumna/clase';
 import { cambioErrorTexto, cambioGanadoTexto, cambioLlenaTexto, cambioToast } from '@/lib/alumna/mis-clases-textos';

@@ -12,7 +12,7 @@ import { CoachAvatar } from '@/components/alumna/coach-avatar';
 import { Hora } from '@/components/alumna/hora';
 import { IconoApp } from '@/components/alumna/icono-app';
 import { AModal, AModalTitle } from '@/components/alumna/modal';
-import { useDesktop } from '@/components/alumna/use-desktop';
+import { useDesktop } from '@/lib/use-desktop';
 import type { Hecha } from '@/lib/alumna/hecha';
 import type { InstallDevice } from '@/lib/alumna/instalar';
 import { puedePreguntarAvisos } from './permiso-avisos';
