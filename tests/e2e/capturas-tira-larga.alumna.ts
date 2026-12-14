@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { ALUMNA, esComputadora, visit } from './alumna-helpers';
+import { ALUMNA, OFERTA_SIN, esComputadora, letraGrande, visit } from './alumna-helpers';
 import { fotoFija } from './capturas-comun';
 
 // La tira con más de 7 días (D1), para compararla con `cal6` del bloque 6. Solo con CAPTURAS=1 y E2E_ABRE_DIAS=30: sin la
@@ -53,6 +53,104 @@ test('la tira larga: al abrir y deslizada lejos', async ({ page }) => {
     await page.waitForTimeout(300);
     await foto(page, ancho, 'lejos');
   }
+});
+
+// --- Bloque 14, parte B (versión 1797213017-de82): las fotos para comparar con sus pantallas, en fidelidad/b14-b/ ---
+// <estado>-<ancho>-app.png; su par del dibujo (<estado>-<ancho>-dibujo.png) lo saca la sesión con su propio script.
+
+const B14 = 'fidelidad/b14-b';
+const tira = (page: Page) => page.getByRole('group', { name: 'Días' }).filter({ visible: true });
+/** Elige el día `n` de la tira como lo haría ella con el dedo, sin que Playwright la deslice antes para verlo. */
+async function elegir(page: Page, n: number | 'ultimo') {
+  const dias = tira(page).getByRole('button');
+  const b = n === 'ultimo' ? dias.last() : dias.nth(n);
+  await b.evaluate((e) => (e as HTMLButtonElement).click());
+  await expect(b).toHaveAttribute('aria-pressed', 'true');
+  await page.waitForTimeout(600);
+}
+async function fotoB(page: Page, estado: string, ancho: number) {
+  await page.mouse.move(0, 0);
+  await page.waitForTimeout(300);
+  await fotoFija(page, `${B14}/${estado}-${ancho}-app.png`);
+}
+
+test('bloque 14 B: tableta, celular, letra al 150 % y la tira al final', async ({ page }) => {
+  if (!esComputadora(page)) {
+    // B1 (`p14bt-tab`) con el dedo, a 600, 768 y 1023; B6 (`p14bq`): el día que asomaba cortado, y uno lejano; B7 (`p14bz-tab`):
+    // 768 con un día lejano elegido; B5 (`p14bs`): al final; B2 en tableta (`p14bl-tab`), con la letra al 150 %.
+    for (const ancho of [600, 768, 1023]) {
+      await page.setViewportSize({ width: ancho, height: 1024 });
+      await visit(page, '/?vista=dia');
+      await fotoB(page, 'tab', ancho);
+    }
+    for (const [ancho, alto, cortado] of [
+      [390, 844, 6],
+      [768, 1024, 7],
+    ] as const) {
+      await page.setViewportSize({ width: ancho, height: alto });
+      await visit(page, '/?vista=dia');
+      await elegir(page, cortado);
+      await fotoB(page, 'asoma', ancho);
+      await visit(page, '/?vista=dia');
+      await elegir(page, 'ultimo');
+      await fotoB(page, 'asoma-ultimo', ancho);
+      await visit(page, '/?vista=dia');
+      await tira(page).evaluate((t) => t.scrollTo({ left: t.scrollWidth }));
+      await fotoB(page, 'fin', ancho);
+    }
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await visit(page, '/?vista=dia');
+    await elegir(page, 12);
+    await fotoB(page, 'lejos', 768);
+    await visit(page, '/?vista=dia');
+    await letraGrande(page);
+    await elegir(page, 3);
+    await fotoB(page, 'letra150', 768);
+    return;
+  }
+  // Computadora: B2 (`p14bl-pc`) con otro día elegido, a 1024, 1280 y 1440; B5 (`p14bs-pc`) al final; tableta con ratón (B1).
+  for (const [ancho, alto] of EN_COMPUTADORA) {
+    await page.setViewportSize({ width: ancho, height: alto });
+    await visit(page, '/?vista=dia');
+    await tira(page).evaluate((t) => t.scrollTo({ left: t.scrollWidth }));
+    await fotoB(page, 'fin', ancho);
+    await visit(page, '/?vista=dia');
+    await letraGrande(page);
+    await elegir(page, 3);
+    await fotoB(page, 'letra150', ancho);
+  }
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await visit(page, '/?vista=dia');
+  await fotoB(page, 'tab-raton', 768);
+});
+
+test.describe('bloque 14 B: con el aviso de lugar liberado', () => {
+  test.use({ storageState: OFERTA_SIN });
+  // B3 (`p14ba`) en celular, tableta y computadora; B4 (`p14bm-pc`, `p14bn-pc`): computadora con la letra normal y al 150 %.
+  test('el aviso, con otro día elegido', async ({ page }) => {
+    const casos: [number, number, boolean][] = esComputadora(page)
+      ? [...EN_COMPUTADORA.map(([w, h]) => [w, h, false] as [number, number, boolean]), ...EN_COMPUTADORA.map(([w, h]) => [w, h, true] as [number, number, boolean])]
+      : [
+          [390, 844, false],
+          [768, 1024, false],
+        ];
+    for (const [ancho, alto, grande] of casos) {
+      await page.setViewportSize({ width: ancho, height: alto });
+      // Sale una vez por visita (sessionStorage): se limpia para que vuelva a salir.
+      await page.evaluate(() => sessionStorage.clear()).catch(() => undefined);
+      await visit(page, '/?vista=dia');
+      if (grande) await letraGrande(page);
+      // Primero la ventana del lugar; con la ✕, sale el aviso.
+      await page.getByRole('dialog').getByRole('button', { name: 'Cerrar y decidir después' }).click();
+      const aviso = page.locator('[data-aviso-oferta]');
+      await expect(aviso).toBeVisible();
+      await aviso.dispatchEvent('pointerover');
+      await elegir(page, 3);
+      await expect(aviso).toBeVisible();
+      await page.waitForTimeout(500);
+      await fotoFija(page, `${B14}/aviso${grande ? '150' : ''}-${ancho}-app.png`);
+    }
+  });
 });
 
 // Sin foto: «Este día no hay clases», «Cargando las clases…» y «No pudimos cargar las clases» del dibujo (`cal6`) no existen en la
