@@ -64,17 +64,20 @@ export async function prepararEscenaAjustes(db: Db, ahora: Date, fixtures: strin
     await grantPackage(db, sistema, { studentId: id, typeKey: '16' }, ahora);
     rellenas.push(id);
   }
+  // Reserva el equipo (una de las coaches del día): el primer día limpio puede caer después de los 7 días que la alumna ya ve
+  // (con las reservas de otras pruebas pasa), y como alumna truena con «Esta clase se abre 7 días antes» (bloque 14 C).
+  const equipo = { kind: 'equipo', id: coachIds[0] } as const;
   const reservar = async (classId: string, quienes: string[]) => {
-    for (const [i, studentId] of quienes.entries()) await book(db, { kind: 'alumna', id: studentId }, { studentId, classId, reformerId: lugares[i].id }, ahora);
+    for (const [i, studentId] of quienes.entries()) await book(db, equipo, { studentId, classId, reformerId: lugares[i].id }, ahora);
   };
   // 08: 5 de 5 (Llena); 09: 3 (2 lugares); 10: libre. 18: Sofía en el reformer 3 y cuatro más (Llena, su próxima clase);
   // 19: 4 (Último lugar); 20: 1 (4 lugares).
   await reservar(clase('08').id, rellenas);
   await reservar(clase('09').id, rellenas.slice(0, 3));
-  await book(db, { kind: 'alumna', id: sofiaId }, { studentId: sofiaId, classId: clase('18').id, reformerId: lugares.find((l) => l.number === 3)!.id }, ahora);
+  await book(db, equipo, { studentId: sofiaId, classId: clase('18').id, reformerId: lugares.find((l) => l.number === 3)!.id }, ahora);
   for (const [i, studentId] of rellenas.slice(0, 4).entries()) {
     const libres = lugares.filter((l) => l.number !== 3);
-    await book(db, { kind: 'alumna', id: studentId }, { studentId, classId: clase('18').id, reformerId: libres[i].id }, ahora);
+    await book(db, equipo, { studentId, classId: clase('18').id, reformerId: libres[i].id }, ahora);
   }
   await reservar(clase('19').id, rellenas.slice(0, 4));
   await reservar(clase('20').id, rellenas.slice(0, 1));
