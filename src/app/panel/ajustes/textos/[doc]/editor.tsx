@@ -122,8 +122,9 @@ export function useGuardarTexto<T extends TextoAjuste>(inicial: T, alGuardar?: (
       setChoque(null);
       setError(null);
     },
-    /** Al cambiar de sección: sin error ni choque. */
+    /** Al cambiar de sección: sin error ni choque. Si hubo choque, se queda con lo que guardó la otra persona, para no pisarlo. */
     limpiar() {
+      if (choque) setTexto(choque);
       setError(null);
       setChoque(null);
     },
@@ -176,7 +177,9 @@ export function EditorTexto({
   const cambios = hayCambios(titulo, cuerpo);
   const enTitulo = error?.campo === 'titulo' ? error.mensaje : null;
   const enTexto = error?.campo === 'texto' ? error.mensaje : null;
-  const abajo = choque ? MIENTRAS_LO_VEIAS : error && !error.campo ? error.mensaje : null;
+  // Con error sin campo, el error solo (D-54), también en el choque: si «Guardar mi texto» no llega, se ve, se mece y se
+  // anuncia, y quedan las dos salidas.
+  const abajo = error && !error.campo ? error.mensaje : choque ? MIENTRAS_LO_VEIAS : null;
   return (
     <form
       onSubmit={(ev) => {
