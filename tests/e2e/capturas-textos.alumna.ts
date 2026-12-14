@@ -203,11 +203,14 @@ for (const [proyecto, ancho] of ANCHOS) {
             await foto(page, w, 'dos-abajo');
             await page.evaluate(() => window.scrollTo(0, 0));
           }
-          await page.getByRole('region', { name: 'Aviso de privacidad' }).getByRole('button', { name: 'Leer el texto completo' }).click();
-          await expect(page.getByRole('dialog')).toBeVisible();
-          await foto(page, w, 'leer-pri');
-          await page.keyboard.press('Escape');
-          await expect(page.getByRole('dialog')).toBeHidden();
+          // A 1280 el dibujo la abre sobre un solo texto: esa foto sale de «solo Privacidad» (abajo).
+          if (w !== 1280) {
+            await page.getByRole('region', { name: 'Aviso de privacidad' }).getByRole('button', { name: 'Leer el texto completo' }).click();
+            await expect(page.getByRole('dialog')).toBeVisible();
+            await foto(page, w, 'leer-pri');
+            await page.keyboard.press('Escape');
+            await expect(page.getByRole('dialog')).toBeHidden();
+          }
           // Cargando: las lecturas no contestan mientras se toma la foto. En desarrollo React lee dos veces al montar y Next
           // manda las acciones una tras otra: ya sueltas, las que siguen se cortan de una vez.
           const sueltas: (() => void)[] = [];
@@ -242,6 +245,13 @@ for (const [proyecto, ancho] of ANCHOS) {
           await visit(page, '/textos');
           await expect(page.getByRole('heading', { level: 1, name: 'Cambiamos nuestro aviso de privacidad' })).toBeVisible();
           await foto(page, w, 'privacidad');
+          if (w === 1280) {
+            await page.getByRole('button', { name: 'Leer el texto completo' }).click();
+            await expect(page.getByRole('dialog')).toBeVisible();
+            await foto(page, w, 'leer-pri');
+            await page.keyboard.press('Escape');
+            await expect(page.getByRole('dialog')).toBeHidden();
+          }
           await sinContacto(page, async () => {
             await visit(page, '/textos');
             await expect(page.getByRole('heading', { level: 1, name: 'Cambiamos nuestro aviso de privacidad' })).toBeVisible();
