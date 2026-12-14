@@ -74,7 +74,8 @@ export function resendDriver(apiKey: string, from: string, fetchImpl: typeof fet
 /**
  * El proveedor según EMAIL_PROVIDER: `resend` o `console`. Un valor desconocido («Resend», «resend » con espacio) lanza,
  * en cualquier ambiente: antes caía sin avisar en la consola y ningún correo salía (caso de Fable del 2e-avisos).
- * Sin la variable (o vacía), la consola, salvo en producción.
+ * Sin la variable (o vacía), la consola, salvo en producción. En producción solo vale `resend` (F6 de la revisión de la 5a,
+ * 2026-12-14): con `console` no salía ningún correo y los códigos para entrar y los avisos se escribían en el registro.
  */
 export function driverFromEnv(env: Record<string, string | undefined> = process.env): EmailDriver {
   const provider = env.EMAIL_PROVIDER;
@@ -83,8 +84,9 @@ export function driverFromEnv(env: Record<string, string | undefined> = process.
     return resendDriver(env.RESEND_API_KEY, env.EMAIL_FROM);
   }
   if (provider && provider !== 'console') throw new Error(`EMAIL_PROVIDER no válido: "${provider}". Usa "resend" o "console".`);
-  if (!provider && env.NODE_ENV === 'production') {
-    throw new Error('Falta EMAIL_PROVIDER en producción');
+  if (env.NODE_ENV === 'production') {
+    if (!provider) throw new Error('Falta EMAIL_PROVIDER en producción');
+    throw new Error('EMAIL_PROVIDER=console no se permite en producción: ningún correo saldría y los códigos para entrar quedarían en el registro. Usa EMAIL_PROVIDER=resend con RESEND_API_KEY y EMAIL_FROM.');
   }
   return consoleDriver();
 }

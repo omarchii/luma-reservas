@@ -138,9 +138,11 @@ describe('drivers', () => {
     expect(driverFromEnv({})).toBeDefined();
   });
 
-  it('en producción exige EMAIL_PROVIDER', () => {
-    expect(() => driverFromEnv({ NODE_ENV: 'production' })).toThrow('EMAIL_PROVIDER');
-    expect(driverFromEnv({ NODE_ENV: 'production', EMAIL_PROVIDER: 'console' })).toBeDefined();
+  it('en producción exige EMAIL_PROVIDER=resend: sin ella, vacía o con `console` lanza', () => {
+    expect(() => driverFromEnv({ NODE_ENV: 'production' })).toThrow('Falta EMAIL_PROVIDER en producción');
+    expect(() => driverFromEnv({ NODE_ENV: 'production', EMAIL_PROVIDER: '' })).toThrow('Falta EMAIL_PROVIDER en producción');
+    expect(() => driverFromEnv({ NODE_ENV: 'production', EMAIL_PROVIDER: 'console' })).toThrow('EMAIL_PROVIDER=console no se permite en producción');
+    expect(driverFromEnv({ NODE_ENV: 'production', EMAIL_PROVIDER: 'resend', RESEND_API_KEY: 're_x', EMAIL_FROM: 'a@b.mx' })).toBeDefined();
   });
 
   it('un valor desconocido no cae en la consola: avisa, en cualquier ambiente', () => {

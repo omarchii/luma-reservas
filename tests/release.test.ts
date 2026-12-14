@@ -14,7 +14,9 @@ const prod = {
   BETTER_AUTH_SECRET: 'secreto',
   BETTER_AUTH_URL: 'https://app.lumapilates.mx',
   ALUMNA_HOST: 'reservas.lumapilates.mx',
-  EMAIL_PROVIDER: 'console',
+  EMAIL_PROVIDER: 'resend',
+  RESEND_API_KEY: 're_prueba',
+  EMAIL_FROM: 'LÜMA Pilates <hola@lumapilates.mx>',
   PUBLISH_PROVIDER: 'github',
   GITHUB_TOKEN_PUBLICAR: 'tok',
   GITHUB_REPO: 'dueno/luma-web',
@@ -48,6 +50,11 @@ describe('release (lo que Railway corre antes de cada despliegue)', () => {
 
   it('sin NODE_ENV revisa como producción, igual que `next start` al arrancar', async () => {
     await expect(release({ ...prod, NODE_ENV: undefined, ALUMNA_HOST: undefined })).rejects.toThrow('Falta ALUMNA_HOST en producción');
+    expect(runMigrations).not.toHaveBeenCalled();
+  });
+
+  it('con EMAIL_PROVIDER=console en producción, falla sin tocar la base', async () => {
+    await expect(release({ ...prod, EMAIL_PROVIDER: 'console' })).rejects.toThrow('EMAIL_PROVIDER=console no se permite en producción');
     expect(runMigrations).not.toHaveBeenCalled();
   });
 

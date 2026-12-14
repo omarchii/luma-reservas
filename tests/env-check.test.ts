@@ -7,7 +7,9 @@ const prod = {
   BETTER_AUTH_SECRET: 'secreto',
   BETTER_AUTH_URL: 'https://sistema.lumapilates.mx',
   ALUMNA_HOST: 'reservas.lumapilates.mx',
-  EMAIL_PROVIDER: 'console',
+  EMAIL_PROVIDER: 'resend',
+  RESEND_API_KEY: 're_prueba',
+  EMAIL_FROM: 'LÜMA Pilates <hola@lumapilates.mx>',
   PUBLISH_PROVIDER: 'github',
   GITHUB_TOKEN_PUBLICAR: 'tok',
   GITHUB_REPO: 'dueno/luma-web',
@@ -52,6 +54,20 @@ describe('checkEnv (al arrancar)', () => {
   it('un proveedor de correo mal escrito no arranca (en producción ni en desarrollo)', () => {
     expect(() => checkEnv({ ...prod, EMAIL_PROVIDER: 'Resend' })).toThrow('EMAIL_PROVIDER no válido: "Resend"');
     expect(() => checkEnv({ NODE_ENV: 'development', EMAIL_PROVIDER: 'consola' })).toThrow('EMAIL_PROVIDER no válido: "consola"');
+  });
+
+  // F6 de la revisión de la 5a (2026-12-14): con `console` en producción no salía ningún correo y los códigos para entrar
+  // y los avisos se escribían en el registro de Railway. En producción solo vale `resend`.
+  it('en producción el correo solo puede ir por Resend: `console` o vacío no arrancan', () => {
+    expect(() => checkEnv({ ...prod, EMAIL_PROVIDER: 'console' })).toThrow('EMAIL_PROVIDER=console no se permite en producción');
+    expect(() => checkEnv({ ...prod, EMAIL_PROVIDER: '' })).toThrow('Falta EMAIL_PROVIDER en producción');
+    expect(() => checkEnv({ ...prod, RESEND_API_KEY: undefined })).toThrow('Faltan RESEND_API_KEY o EMAIL_FROM');
+    expect(() => checkEnv({ ...prod, EMAIL_FROM: '' })).toThrow('Faltan RESEND_API_KEY o EMAIL_FROM');
+  });
+
+  it('fuera de producción la consola sigue valiendo (pnpm dev y las pruebas de navegador)', () => {
+    expect(() => checkEnv({ NODE_ENV: 'development', EMAIL_PROVIDER: 'console' })).not.toThrow();
+    expect(() => checkEnv({ NODE_ENV: 'test', EMAIL_PROVIDER: 'console' })).not.toThrow();
   });
 
   it('en producción no arranca con el simulador de publicar', () => {
