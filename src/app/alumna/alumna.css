@@ -90,6 +90,10 @@
   :root:has([data-aviso-oferta]:not([data-saliendo])) :is([data-apaga-con-aviso~='flota'], [data-apaga-con-aviso~='flota-cel']) {
     opacity: 0;
   }
+  /* Con la tira larga (bloque 14, B, «Efectos»), además fuera del lector y del toque al terminar de apagarse. */
+  :root:has([data-aviso-oferta]:not([data-saliendo])) [data-titulo-horario][data-tira] :is([data-apaga-con-aviso~='flota'], [data-apaga-con-aviso~='flota-cel']) {
+    visibility: hidden;
+  }
 }
 @media (width >= 64rem) {
   :root:has([data-aviso-oferta][data-tapa]:not([data-saliendo])) [data-apaga-con-aviso~='flota'] {
