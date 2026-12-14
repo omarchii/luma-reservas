@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ALUMNA, esComputadora, revisarAccesibilidad, visit } from './alumna-helpers';
+import { ALUMNA, botonesDeLaTira, conTiraLarga, esComputadora, revisarAccesibilidad, visit } from './alumna-helpers';
 
 /*
  * La tira de días larga: más de 7 botones en todos los anchos (plan de Ajustes, D1; dibujo: bloque 6, `cal6`, y bloque 14,
@@ -284,14 +284,14 @@ test.describe('la tira con más de 7 días', () => {
 });
 
 test.describe('con 7 botones o menos', () => {
-  test.skip(!!process.env.E2E_ABRE_DIAS, 'Con E2E_ABRE_DIAS la tira es larga');
+  // Lo dicen los datos (horario.json), no la pantalla: la base de siempre trae 8 botones si hoy tiene clases (la clase del
+  // domingo de la ventana) y 7 en domingo o si se preparó pasada la última clase del día. Con E2E_ABRE_DIAS, 30.
+  test.skip(conTiraLarga(), 'Con la base de prueba de hoy la tira trae más de 7 botones');
   test.use({ storageState: ALUMNA });
 
   test('se ve como siempre: sin flechas, sin «Hoy» y con el renglón de siempre', async ({ page }) => {
     await visit(page, '/?vista=dia');
-    const n = await tiraDe(page).getByRole('button').count();
-    // La base de pruebas trae 8 si cae una clase el domingo de la ventana: entonces la tira ya es larga.
-    test.skip(n > 7, 'Hoy la tira de la base de pruebas trae más de 7 días');
+    await expect(tiraDe(page).getByRole('button')).toHaveCount(botonesDeLaTira());
     // En computadora, el rango de fechas y no el mes.
     if (esComputadora(page)) await expect(page.locator('[data-titulo-horario]').filter({ visible: true }).locator('p').first()).toHaveText(/–/);
     await expect(adelanteDe(page)).toHaveCount(0);

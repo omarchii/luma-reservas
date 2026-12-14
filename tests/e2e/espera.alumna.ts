@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
-import { ANCHOS, ESPERA_CEL, ESPERA_COMPU, OFERTA_CEL, OFERTA_COMPU, OFERTA_SIN, OFERTA_VENCE, abrirUnaClase, casos, diaConLugar, esComputadora, letraGrande, revisarAccesibilidad, sesionYa, tomaElFoco, visit } from './alumna-helpers';
+import { ANCHOS, ESPERA_CEL, ESPERA_COMPU, OFERTA_CEL, OFERTA_COMPU, OFERTA_SIN, OFERTA_VENCE, abrirUnaClase, casos, conTiraLarga, diaConLugar, esComputadora, letraGrande, revisarAccesibilidad, sesionYa, tomaElFoco, visit } from './alumna-helpers';
 import { ruedaSoloElCuerpo } from './hoja-tope';
 
 // La lista de espera del 2e-espera (tarea 13). Elena es la de la lista; Olga, la de sus lugares liberados (sus ofertas
@@ -854,7 +854,10 @@ for (const [proyecto, ancho] of ANCHOS) {
       }
       // 4c, 5 (`g-150-*-100-*`): en computadora es parte del renglón del título; con la letra normal queda donde se aprobó.
       const campana = page.getByRole('button', { name: /^Tus avisos/ }).filter({ visible: true });
-      const conTira = (await renglon.getAttribute('data-tira')) !== null;
+      // Si va la tira larga lo dicen los datos (horario.json), no la pantalla, y la pantalla debe coincidir: así la rama no
+      // cambia con la hora a la que se corre (regla 5).
+      const conTira = conTiraLarga();
+      await (conTira ? expect(renglon).toHaveAttribute('data-tira', '') : expect(renglon).not.toHaveAttribute('data-tira'));
       for (const [w, x] of [[1024, 244], [1280, 408], [1440, 568]]) {
         await page.setViewportSize({ width: w, height: 900 });
         await expect.poll(async () => Math.round((await caja(campana)).x - (await caja(aviso)).x - 400), { message: `${w}: 16 px antes de la campana` }).toBe(16);
@@ -1243,7 +1246,10 @@ for (const [proyecto, ancho] of ANCHOS) {
       const bloque = renglon.locator('p[data-apaga-con-aviso~="flota"]');
       const horario = renglon.getByRole('heading', { name: 'Horario' });
       const caritas = renglon.locator('[data-caritas]');
-      const conTira = (await renglon.getAttribute('data-tira')) !== null;
+      // Si va la tira larga lo dicen los datos (horario.json), no la pantalla, y la pantalla debe coincidir: así la rama no
+      // cambia con la hora a la que se corre (regla 5).
+      const conTira = conTiraLarga();
+      await (conTira ? expect(renglon).toHaveAttribute('data-tira', '') : expect(renglon).not.toHaveAttribute('data-tira'));
       for (const w of [1024, 1280, 1440]) {
         await page.setViewportSize({ width: w, height: 900 });
         const medida = await aviso.evaluate((a) => {

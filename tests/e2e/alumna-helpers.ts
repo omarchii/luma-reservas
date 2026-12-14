@@ -607,3 +607,18 @@ export async function iconoApp(img: Locator): Promise<{ ancho: number; alto: num
 }
 /** La línea fina del ícono, como la da el navegador. */
 export const LINEA_ICONO = 'rgba(44, 44, 44, 0.1) 0px 0px 0px 1px inset';
+
+// --- bloque 14 B ---
+/**
+ * Cuántos botones trae la tira del horario con la base de prueba, de los datos y no de la pantalla: los días con clase de
+ * hoy a hoy + abreDias (7, o E2E_ABRE_DIAS en su grupo; horario.json). Las clases nacen solo hacia adelante y las de hoy
+ * ya pasadas siguen en la tira (`loadHorario`): la cuenta queda fija desde la preparación.
+ */
+export function botonesDeLaTira(): number {
+  const { diasConClase } = horarioDePrueba();
+  const hoy = hoyEnCancun();
+  const hasta = masDias(hoy, Number(process.env.E2E_ABRE_DIAS) || ABRE_DIAS);
+  return diasConClase.filter((d) => d >= hoy && d <= hasta).length;
+}
+/** ¿Con la base de prueba, la tira es la larga (más de 7 botones, bloque 14 B)? */
+export const conTiraLarga = () => botonesDeLaTira() > 7;

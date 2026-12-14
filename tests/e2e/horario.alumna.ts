@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ALUMNA, ANCHOS, NUEVA_CEL, NUEVA_COMPU, elegirDia, esComputadora, hoyEnCancun, letraGrande, primerDiaDeLaTira, revisarAccesibilidad, visit } from './alumna-helpers';
+import { ALUMNA, ANCHOS, NUEVA_CEL, NUEVA_COMPU, conTiraLarga, elegirDia, esComputadora, hoyEnCancun, letraGrande, primerDiaDeLaTira, revisarAccesibilidad, visit } from './alumna-helpers';
 
 test.describe('El horario con cuenta', () => {
   test.use({ storageState: ALUMNA });
@@ -213,7 +213,10 @@ test.describe('El horario con cuenta', () => {
     await visit(page, '/');
     const renglon = page.locator('[data-titulo-horario]').filter({ visible: true });
     const caritas = renglon.getByRole('group', { name: 'Elegir coach' });
-    const conTira = (await renglon.getAttribute('data-tira')) !== null;
+    // Si va la tira larga lo dicen los datos (horario.json), no la pantalla, y la pantalla debe coincidir: así la rama no
+    // cambia con la hora a la que se corre (regla 5).
+    const conTira = conTiraLarga();
+    await (conTira ? expect(renglon).toHaveAttribute('data-tira', '') : expect(renglon).not.toHaveAttribute('data-tira'));
     const medir = () =>
       renglon.evaluate((r) => {
         const caja = (e: Element) => e.getBoundingClientRect();
