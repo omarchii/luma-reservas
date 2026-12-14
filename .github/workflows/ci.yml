@@ -223,10 +223,17 @@ jobs:
             pruebas: '--project=telefono --grep "preparar| clases-[a-z0-9-]+\.spec\.ts | puesto\.spec\.ts "'
           # La tira con más de 7 días (plan de Ajustes, D1) solo corre con E2E_ABRE_DIAS: con su propia base de 30 días
           # abiertos, en los dos anchos de la alumna (desde el 2026-12-13; sin esto solo corría en local). En los demás
-          # grupos la variable va vacía y no cambia nada.
+          # grupos la variable va vacía y no cambia nada (igual E2E_SIN_DOMINGO, abajo).
           - grupo: alumnas tira larga (30 días)
             pruebas: '--project=alumna-preparar --project=alumna-telefono --project=alumna-computadora --grep "preparar| tira-larga\.alumna\.ts "'
             abre_dias: '30'
+          # Las ramas «sin tira, con el rango en la cabecera» (bloque 14 B; decidido por el usuario el 2026-12-13): la base de
+          # siempre trae la clase del domingo de la ventana y la tira, 8 botones, así que en los demás grupos solo corre la rama
+          # de la tira larga. Aquí, con su propia base sin esa clase (E2E_SIN_DOMINGO, al final de scripts/e2e-prepare.ts), la
+          # tira trae 7 y corren las otras. Solo las pruebas de la cabecera que eligen rama con conTiraLarga().
+          - grupo: alumnas sin la clase del domingo
+            pruebas: '--project=alumna-preparar --project=alumna-telefono --project=alumna-computadora --grep "preparar|el aviso que flota: su lugar en cada ancho|el aviso que flota con la letra al 150 %|el renglón del título va en dos|con 7 botones o menos"'
+            sin_domingo: '1'
           # Guarda cambios de fondo de verdad en los Términos (plan de Ajustes, C6): por eso va solo, en su propia base.
           - grupo: al final, textos ida y vuelta
             pruebas: '--project=al-final'
@@ -241,5 +248,6 @@ jobs:
       - run: pnpm exec playwright test --no-deps --project=preparar ${{ matrix.pruebas }}
         env:
           E2E_ABRE_DIAS: ${{ matrix.abre_dias }}
+          E2E_SIN_DOMINGO: ${{ matrix.sin_domingo }}
       # Sin subir test-results: con el repo público, las trazas y capturas de Playwright las podría bajar cualquiera.
       # Para ver una falla, el registro de la corrida trae el error; la traza se saca corriendo la prueba aquí.
