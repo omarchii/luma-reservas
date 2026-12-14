@@ -44,7 +44,8 @@ export type ProfileInput = z.input<typeof profileSchema>;
 
 /**
  * La versión de Términos y Privacidad que enseñó la pantalla (caso 6 de Fable de la 2b). Va aparte de `profileSchema`
- * para que Mis datos › «Cambiar» no la reciba. Opcional mientras haya quien no la mande: sin ella se anota la vigente.
+ * para que Mis datos › «Cambiar» no la reciba. Aquí es opcional porque quien ya los aceptó no la necesita; la primera
+ * aceptación sí la exige (`versionAceptada`, F10 de la revisión 5a): la pantalla siempre la manda.
  */
 const versionVistaSchema = z.object({ versionVista: z.string().min(1).max(40).optional() });
 
@@ -63,7 +64,10 @@ export const TEXTOS_CAMBIARON = 'Cambiamos los Términos o el Aviso de privacida
  * cambio de fondo) no se anota: le pide volver a abrir la página.
  */
 function versionAceptada(t: LegalTexts, vista: string | undefined): string {
-  if (vista === undefined || vista === t.version) return t.version;
+  // Sin ella no se sabe qué leyó: anotar la vigente sería decir que aceptó algo que quizá no vio (F10 de la revisión 5a).
+  // Sin campo, como cualquier petición mal armada.
+  if (vista === undefined) throw new UserFacingError('Revisa los datos.');
+  if (vista === t.version) return t.version;
   if (vista === DEFAULT_LEGAL_TEXTS.version || t.fondos.some((f) => f.version === vista)) return vista;
   throw new UserFacingError(TEXTOS_CAMBIARON);
 }
@@ -96,7 +100,7 @@ export async function saveProfile(db: DbOrTx, studentId: string, raw: unknown, n
   const [current] = await db.select({ termsAcceptedAt: student.termsAcceptedAt, memberSince: student.memberSince }).from(student).where(eq(student.id, studentId));
   if (!current) throw new UserFacingError('No encontramos tu cuenta. Entra de nuevo.');
   if (!current.termsAcceptedAt && !aceptaTerminosSchema.safeParse(raw).success) throw new UserFacingError(MARCA_TERMINOS, 'aceptaTerminos');
-  // Los términos se aceptan una vez, con la versión que enseñó la pantalla (o la vigente si no la manda). Cambiar un dato
+  // Los términos se aceptan una vez, con la versión que enseñó la pantalla (sin ella no se guarda). Cambiar un dato
   // después no la mueve.
   const terms = current.termsAcceptedAt ? {} : { termsAcceptedAt: now, termsVersion: versionAceptada(await getLegalTexts(db), versionVista) };
   await db

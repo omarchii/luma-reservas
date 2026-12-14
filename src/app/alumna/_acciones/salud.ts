@@ -12,7 +12,8 @@ export async function saveHealthAction(raw: unknown): Promise<ActionResult> {
       await saveHealth(db, alumna.id, raw, new Date());
       return undefined;
     },
-    { sensitive: true },
+    // Conócete › Guardar es la que termina la primera vez: corre aunque le falte Conócete.
+    { sensitive: true, allowConocete: true },
   );
 }
 

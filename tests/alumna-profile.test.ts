@@ -15,7 +15,7 @@ import { makeEquipo } from './helpers/equipo';
 // 25 de noviembre, 10:30 PM en Cancún (UTC-5): en UTC ya es 26.
 const NOW = new Date('2026-11-26T03:30:00Z');
 const SIN_CASILLA = { name: ' Sofía ', lastName: 'Martínez', phone: '998 111 5530', birthDate: '1995-03-14' };
-const DATOS = { ...SIN_CASILLA, aceptaTerminos: true };
+const DATOS = { ...SIN_CASILLA, aceptaTerminos: true, versionVista: TERMS_VERSION };
 
 let db: Db;
 let id: string;
@@ -86,9 +86,9 @@ describe('guardar sus datos', () => {
     await expect(saveProfile(db, 'no-existe', DATOS, NOW)).rejects.toMatchObject({ message: 'No encontramos tu cuenta. Entra de nuevo.' });
   });
 
-  it('la versión que acepta es la de los textos legales vigentes', async () => {
+  it('la versión que acepta es la de los textos legales vigentes (la que enseñó la pantalla)', async () => {
     await db.insert(setting).values({ key: LEGAL_TEXTS_KEY, value: { ...DEFAULT_LEGAL_TEXTS, version: '2027-01' } });
-    await saveProfile(db, id, DATOS, NOW);
+    await saveProfile(db, id, { ...DATOS, versionVista: '2027-01' }, NOW);
     expect((await row()).termsVersion).toBe('2027-01');
   });
 });
@@ -170,10 +170,16 @@ describe('la casilla de Términos', () => {
     expect(await row()).toMatchObject({ name: 'Sofía', termsAcceptedAt: NOW, termsVersion: TERMS_VERSION });
   });
 
-  it('marcada pero sin la versión vista, anota la vigente', async () => {
+  // F10 de la revisión 5a: sin la versión que enseñó la pantalla no se anota la vigente, que ella no vio. La pantalla
+  // siempre la manda (profile-step.tsx): sin ella es una petición mal armada.
+  it.each([
+    ['sin la versión vista', {}],
+    ['con la versión vacía (null)', { versionVista: null }],
+  ])('marcada pero %s, no guarda nada y dice «Revisa los datos.»', async (_nombre, extra) => {
     await db.insert(setting).values({ key: LEGAL_TEXTS_KEY, value: { ...DEFAULT_LEGAL_TEXTS, version: '2027-01' } });
-    await saveProfile(db, id, { ...SIN_CASILLA, aceptaTerminos: true }, NOW);
-    expect((await row()).termsVersion).toBe('2027-01');
+    const antes = await row();
+    await expect(saveProfile(db, id, { ...SIN_CASILLA, aceptaTerminos: true, ...extra }, NOW)).rejects.toMatchObject({ message: 'Revisa los datos.', field: undefined });
+    expect(await row()).toEqual(antes);
   });
 
   it('si algún dato está mal, primero dice ese dato', async () => {

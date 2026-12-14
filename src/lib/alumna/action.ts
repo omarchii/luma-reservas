@@ -20,6 +20,8 @@ type Options = {
   sensitive?: boolean;
   /** La pantalla de aceptar los textos (leerlos y aceptarlos) corre aunque tenga textos pendientes. */
   allowTextosPendientes?: boolean;
+  /** Conócete › Guardar: corre con sus datos ya completos aunque le falte Conócete (es la que lo termina). */
+  allowConocete?: boolean;
 };
 
 /**
@@ -30,6 +32,11 @@ export async function runAlumnaAction<T>(fn: (alumna: Alumna) => Promise<T>, opt
   const alumna = await getAlumna();
   if (!alumna) return { ok: false, message: SESSION_CLOSED };
   if (!alumna.profileComplete && !opts.allowIncomplete) return { ok: false, message: 'Primero completa tus datos.' };
+  // Con sus datos guardados pero un paso de la primera vez pendiente (Conócete), las pantallas la mandan a Entrar (el
+  // armazón y requireAlumna): las acciones dicen lo mismo, salvo las de ese paso (F8 de la revisión 5a).
+  if (alumna.firstTime && !opts.allowIncomplete && !(opts.allowConocete && alumna.firstTime.key === 'conocete')) {
+    return { ok: false, message: 'Primero completa tus datos.' };
+  }
   if (alumna.textosPendientes && !opts.allowTextosPendientes) return { ok: false, message: 'Primero acepta los textos que cambiaron.' };
   try {
     return { ok: true, data: await fn(alumna) };

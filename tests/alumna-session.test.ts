@@ -38,7 +38,8 @@ async function expectRedirect(p: Promise<unknown>, path: string) {
 const DAY = 86_400_000;
 
 const BASE = 'http://reservas.localhost:3000';
-const DATOS = { name: 'Sofía', lastName: 'Martínez', phone: '998 111 5530', birthDate: '1995-03-14', aceptaTerminos: true };
+// Con la versión de los textos que enseñó la pantalla, como la manda «¿Cómo te llamas?» (F10 de la revisión 5a).
+const DATOS = { name: 'Sofía', lastName: 'Martínez', phone: '998 111 5530', birthDate: '1995-03-14', aceptaTerminos: true, versionVista: DEFAULT_LEGAL_TEXTS.version };
 const g = globalThis as unknown as { __lumaDb?: Db; __lumaAlumnaAuth?: AlumnaAuth };
 
 let db: Db;
@@ -65,6 +66,9 @@ const { alumnaSessionId, getAlumna, requireAlumna } = await import('@/lib/alumna
 const { runAlumnaAction, SESSION_CLOSED } = await import('@/lib/alumna/action');
 const { saveProfileAction } = await import('@/app/alumna/_acciones/perfil');
 const { entryStateAction } = await import('@/app/alumna/_acciones/entrada');
+const { saveHealthAction } = await import('@/app/alumna/_acciones/salud');
+const { reservarAction } = await import('@/app/alumna/_acciones/horario');
+const { markAllNoticesReadAction } = await import('@/app/alumna/_acciones/avisos');
 
 function post(path: string, body: unknown) {
   n += 1;
@@ -266,6 +270,31 @@ describe('las acciones de la alumna', () => {
     await enter();
     expect(await runAlumnaAction(async () => 'hecho')).toEqual({ ok: false, message: 'Primero completa tus datos.' });
     expect(await runAlumnaAction(async () => 'hecho', { allowIncomplete: true })).toEqual({ ok: true, data: 'hecho' });
+  });
+
+  /*
+   * F8 de la revisión 5a: con sus datos guardados pero sin contestar Conócete, las pantallas la mandan a Entrar (layout y
+   * requireAlumna); las acciones dicen lo mismo. Solo corren las del paso: Conócete › Guardar y volver a guardar sus datos.
+   */
+  it('con sus datos guardados pero sin Conócete, solo corren las de la primera vez: reservar no', async () => {
+    const id = await enter();
+    expect(await saveProfileAction(DATOS)).toEqual({ ok: true, data: undefined });
+    expect(await getAlumna()).toMatchObject({ profileComplete: true, firstTime: { key: 'conocete' } });
+    const espera = { ok: false, message: 'Primero completa tus datos.' };
+    expect(await runAlumnaAction(async () => 'hecho')).toEqual(espera);
+    expect(await reservarAction({ classId: 'x' })).toEqual(espera);
+    expect(await markAllNoticesReadAction()).toEqual(espera);
+    expect(await saveProfileAction(DATOS)).toEqual({ ok: true, data: undefined });
+    expect(await saveHealthAction({ hasInjury: false, injury: '', pregnant: false, emergencyName: '', emergencyPhone: '', consent: true })).toEqual({ ok: true, data: undefined });
+    expect((await db.select().from(student).where(eq(student.id, id)))[0].healthAskedAt).not.toBeNull();
+    // Ya terminó la primera vez: lo demás corre.
+    expect(await runAlumnaAction(async () => 'hecho')).toEqual({ ok: true, data: 'hecho' });
+    expect(await markAllNoticesReadAction()).toEqual({ ok: true, data: 0 });
+  });
+
+  it('Conócete › Guardar tampoco corre antes de Tus datos', async () => {
+    await enter();
+    expect(await saveHealthAction({ hasInjury: false, injury: '', pregnant: false, emergencyName: '', emergencyPhone: '', consent: true })).toEqual({ ok: false, message: 'Primero completa tus datos.' });
   });
 
   it('un error para ella sale tal cual, con su campo', async () => {
