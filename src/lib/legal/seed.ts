@@ -4,8 +4,8 @@ import { HEALTH_CONSENT_VERSION, TERMS_VERSION } from '@/lib/alumna/legal';
  * Los textos legales de arranque. Tomados de la web (`main` de luma-web: src\pages\terminos.astro, del 31 de octubre
  * de 2026, y privacidad.astro, del 5 de diciembre de 2026) el 2026-12-14, porque el usuario dice que los de la web ya
  * están revisados. Ningún dato de contacto va aquí: va el bloque `contacto`. Solo cambia la forma (sin la entrada de
- * Términos, D-62; «Algo: …» en un renglón) y, en Privacidad, «Tus Derechos», con el nombre de cada derecho y dos puntos
- * para que salga en negritas (el usuario, 2026-12-08).
+ * Términos, D-62; «Algo: …» en un renglón). «Tus Derechos» va como en la web, palabra por palabra (el usuario,
+ * 2026-12-14; deja sin efecto la forma «Acceso: …» del 2026-12-08, así que esos renglones ya no salen en negritas).
  */
 
 const lista = (items: string[], titulo = '') => ({ tipo: 'lista' as const, titulo, items });
@@ -150,10 +150,10 @@ export const LEGAL_TEXTS_START = {
         bloques: [
           parrafo('De acuerdo con la Ley Federal de Protección de Datos Personales en Posesión de los Particulares (LFPDPPP), tienes derecho a:'),
           lista([
-            'Acceso: conocer qué datos tuyos tenemos',
-            'Rectificación: corregir datos inexactos o incompletos',
-            'Cancelación: pedir que borremos tus datos cuando ya no sean necesarios',
-            'Oposición: pedir que no usemos tus datos para fines específicos',
+            'Acceder a tus datos personales',
+            'Rectificar datos inexactos o incompletos',
+            'Cancelar tus datos cuando ya no sean necesarios',
+            'Oponerte al tratamiento de tus datos para fines específicos',
           ]),
         ],
       },

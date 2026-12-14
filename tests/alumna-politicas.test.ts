@@ -72,6 +72,6 @@ describe('las palabras antes de los dos puntos (en negritas)', () => {
         .map((t) => etiquetaDe(t)?.etiqueta)
         .filter(Boolean);
     expect(etiquetas(DEFAULT_LEGAL_TEXTS.terminos)).toEqual(['Cancelaciones sin cargo:', 'Cancelaciones con menos de 6 horas:', 'No presentarse (no-show):', 'Llegadas tarde de más de 10 minutos:', 'Sin contratos ni renovaciones automáticas:']);
-    expect(etiquetas(DEFAULT_LEGAL_TEXTS.privacidad)).toEqual(['Datos de contacto:', 'Información de reservas:', 'Datos de salud:', 'Datos técnicos:', 'Acceso:', 'Rectificación:', 'Cancelación:', 'Oposición:']);
+    expect(etiquetas(DEFAULT_LEGAL_TEXTS.privacidad)).toEqual(['Datos de contacto:', 'Información de reservas:', 'Datos de salud:', 'Datos técnicos:']);
   });
 });
