@@ -17,4 +17,9 @@ describe('safeNext', () => {
   ])('%s -> %s', (input, out) => {
     expect(safeNext(input)).toBe(out);
   });
+
+  // F9 de la revisión 5a: «?volver=a&volver=b» llega como lista; no es una dirección (antes daba 500).
+  it.each([[['/panel/usuarios', '/panel/avisos']], [['/panel']], [[]], [42], [{ volver: '/panel' }]])('%j -> /panel', (input) => {
+    expect(safeNext(input)).toBe('/panel');
+  });
 });

@@ -23,7 +23,7 @@ async function barraDeHoy() {
 export default async function EntrarPage({
   searchParams,
 }: {
-  searchParams: Promise<{ volver?: string; listo?: string; [SESION_CERRADA.param]?: string }>;
+  searchParams: Promise<{ volver?: string | string[]; listo?: string; [SESION_CERRADA.param]?: string }>;
 }) {
   const { volver, listo, [SESION_CERRADA.param]: sesion } = await searchParams;
   const next = safeNext(volver);
