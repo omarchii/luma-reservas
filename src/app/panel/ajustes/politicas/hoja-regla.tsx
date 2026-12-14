@@ -12,7 +12,7 @@ import { useLectura } from '@/components/panel/use-lectura';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { studioDate } from '@/lib/booking/time';
 import type { ReglaAjuste, ReglaCambiada, VistaPrevia } from '@/lib/equipo/politicas';
-import { brinco, conDetalle, intentar, loNuevo, textoDeFallo } from '@/lib/panel/ajustes-comun';
+import { brinco, conDetalle, intentar, loNuevo, refrescaSiChoca, textoDeFallo } from '@/lib/panel/ajustes-comun';
 import { dicenOtraCosa, ligaDeEnTextos } from '@/lib/panel/ajustes/liga-textos';
 import {
   AVISANDO,
@@ -172,7 +172,13 @@ export function HojaRegla({
     if (!deshacible.current) return void avisarListo(textoListo(c));
     // El día se toma al apretar «Deshacer»: pasada la medianoche no manda ayer.
     const desdeHoy = () => (c.regla.tipo === 'numero' && c.regla.conFecha ? { desde: studioDate(new Date()) } : {});
-    avisarListo(textoListo(c), () => cambiarReglaAction({ clave: c.regla.clave, valor: c.antes, marca: c.regla.marca, ...desdeHoy() }));
+    avisarListo(
+      textoListo(c),
+      refrescaSiChoca(
+        () => router.refresh(),
+        () => cambiarReglaAction({ clave: c.regla.clave, valor: c.antes, marca: c.regla.marca, ...desdeHoy() }),
+      ),
+    );
   }
   const terminosPendientes = (c: ReglaCambiada) => conTerminos && c.enTextos.length > 0;
   /** Al terminar: el «Listo» si nada se dijo antes, y cerrar. */

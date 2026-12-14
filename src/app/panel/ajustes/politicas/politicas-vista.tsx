@@ -7,7 +7,7 @@ import { Entra } from '@/components/kit/entra';
 import { avisarListo } from '@/components/panel/listo';
 import { Switch } from '@/components/ui/switch';
 import type { LecturaPoliticas, ReglaAjuste } from '@/lib/equipo/politicas';
-import { intentar, loNuevo, textoDeFallo } from '@/lib/panel/ajustes-comun';
+import { intentar, loNuevo, refrescaSiChoca, textoDeFallo } from '@/lib/panel/ajustes-comun';
 import { metasTexto, programadoTexto, textoListo, valorTexto, type ReglaInterruptor } from '@/lib/panel/ajustes/politicas';
 import { cn } from '@/lib/utils';
 import { cambiarReglaAction } from '../actions';
@@ -114,10 +114,14 @@ export function PoliticasVista({ lectura, conTerminos }: { lectura: LecturaPolit
     if (res?.ok) {
       const { antes, regla } = res.data;
       // «Deshacer»: lo de antes con la marca nueva, por la misma acción (la 2b no tiene una aparte). Si no llega, su aviso lo dice.
-      avisarListo(textoListo(res.data), async () => {
-        const d = await enFila(r.clave, () => cambiarReglaAction({ clave: r.clave, valor: antes, marca: regla.marca }));
-        return d ?? { ok: false as const, message: '' };
-      });
+      // Si choca, la lista se vuelve a leer con lo de ahora (`refrescaSiChoca`).
+      avisarListo(
+        textoListo(res.data),
+        refrescaSiChoca(
+          () => router.refresh(),
+          async () => (await enFila(r.clave, () => cambiarReglaAction({ clave: r.clave, valor: antes, marca: regla.marca }))) ?? { ok: false as const, message: '' },
+        ),
+      );
       return;
     }
     const nuevo = loNuevo<ReglaAjuste>(res);

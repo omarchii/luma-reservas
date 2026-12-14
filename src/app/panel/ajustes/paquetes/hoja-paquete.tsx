@@ -14,7 +14,7 @@ import type { ActionResult } from '@/lib/action-result';
 import { describedBy } from '@/lib/aria-campo';
 import type { PaqueteAjuste } from '@/lib/equipo/paquetes';
 import type { EnTexto } from '@/lib/legal/reglas-en-textos';
-import { intentar, loNuevo, textoDeFallo } from '@/lib/panel/ajustes-comun';
+import { intentar, loNuevo, refrescaSiChoca, textoDeFallo } from '@/lib/panel/ajustes-comun';
 import { dicenOtraCosa, ligaDeEnTextos } from '@/lib/panel/ajustes/liga-textos';
 import {
   ESCRIBE_PRIMERO,
@@ -193,10 +193,13 @@ export function HojaPaquete({
   /**
    * «Deshacer» lo regresa todo (`deshacerPaquete`): marca → vender → valores, con la marca que devolvió el propio guardado
    * (`marca`): si alguien lo cambió mientras, el servidor choca y no se pisa nada (spec 9). Si uno falla, sale su aviso de
-   * error y la lista ya enseña lo que quedó (cada acción la refresca).
+   * error y la lista ya enseña lo que quedó (lo guardado la refresca; el choque, `refrescaSiChoca`).
    */
-  const deshacerTodo = (antes: PaqueteAjuste, marca: string, cambio: boolean, quitado: boolean) => () =>
-    deshacerPaquete({ leer: paquetesAction, cambiar: cambiarPaqueteAction, vender: ponerALaVentaAction }, { antes, marca, recomendadoId, cambio, quitado });
+  const deshacerTodo = (antes: PaqueteAjuste, marca: string, cambio: boolean, quitado: boolean) =>
+    refrescaSiChoca(
+      () => router.refresh(),
+      () => deshacerPaquete({ leer: paquetesAction, cambiar: cambiarPaqueteAction, vender: ponerALaVentaAction }, { antes, marca, recomendadoId, cambio, quitado }),
+    );
 
   async function guardar() {
     if (enCurso.current) return;

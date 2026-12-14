@@ -2,12 +2,13 @@
 
 import { Star } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
+import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { BotonesHoja, HojaD33, Pie } from '@/components/panel/hoja-d33';
 import { avisarListo } from '@/components/panel/listo';
 import { Button } from '@/components/ui/button';
 import type { ReglaAjuste } from '@/lib/equipo/politicas';
-import { brinco, intentar, loNuevo, textoDeFallo } from '@/lib/panel/ajustes-comun';
+import { brinco, intentar, loNuevo, refrescaSiChoca, textoDeFallo } from '@/lib/panel/ajustes-comun';
 import { FELICITA, FELICITA_CEL, SON_CLASES_TOMADAS, alternarMeta, botonMetas, opcionesMetas, textoListo, type ReglaMetas } from '@/lib/panel/ajustes/politicas';
 import { useDesktop } from '@/lib/use-desktop';
 import { cn } from '@/lib/utils';
@@ -23,6 +24,7 @@ export function HojaMetas({ regla, open, onOpenChange }: { regla: ReglaMetas; op
   const quieta = useReducedMotion();
   // En celular, un solo renglón que dice las dos cosas (`e3-metas`); en computadora, como el bloque 3 (`null`: como celular).
   const escritorio = useDesktop();
+  const router = useRouter();
   const [base, setBase] = useState(regla);
   const [elegidas, setElegidas] = useState<number[]>(regla.valor);
   const [error, setError] = useState<string | null>(null);
@@ -36,8 +38,14 @@ export function HojaMetas({ regla, open, onOpenChange }: { regla: ReglaMetas; op
     setGuardando(false);
     if (r?.ok) {
       const { antes, regla } = r.data;
-      // «Deshacer» (`t3`, p3-linea.js:248): las de antes con la marca nueva, por la misma acción.
-      avisarListo(textoListo(r.data), () => cambiarReglaAction({ clave: regla.clave, valor: antes, marca: regla.marca }));
+      // «Deshacer» (`t3`, p3-linea.js:248): las de antes con la marca nueva, por la misma acción; si choca, la lista con lo de ahora.
+      avisarListo(
+        textoListo(r.data),
+        refrescaSiChoca(
+          () => router.refresh(),
+          () => cambiarReglaAction({ clave: regla.clave, valor: antes, marca: regla.marca }),
+        ),
+      );
       return onOpenChange(false);
     }
     const nuevo = loNuevo<ReglaAjuste>(r);

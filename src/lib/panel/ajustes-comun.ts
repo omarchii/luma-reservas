@@ -42,6 +42,19 @@ export function loNuevo<T>(r: ActionResult<unknown> | null): T | null {
   return r && !r.ok && r.code === 'conflict' && r.actual !== undefined ? (r.actual as T) : null;
 }
 
+/**
+ * «Deshacer» que choca (`loNuevo`): la pantalla se vuelve a leer, para que lo de ahora se vea junto con su aviso (spec 9,
+ * «con lo nuevo a la vista»; revisión de los arreglos de E6, M2). Las acciones solo refrescan al guardar bien
+ * (`refrescar`, ajustes/actions.ts).
+ */
+export const refrescaSiChoca =
+  <T>(refresca: () => void, accion: () => Promise<ActionResult<T>>) =>
+  async (): Promise<ActionResult<T>> => {
+    const r = await accion();
+    if (loNuevo(r)) refresca();
+    return r;
+  };
+
 /** La opción elegida da un brinquito (D-47): solo `scale`, 220 ms con la curva única; con movimiento reducido, nada. */
 export function brinco(quieta: boolean | null, on: boolean): MotionProps {
   if (quieta) return {};

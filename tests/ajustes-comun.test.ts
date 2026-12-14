@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NO_SE_GUARDO, brinco, conDetalle, intentar, loNuevo, textoDeFallo } from '@/lib/panel/ajustes-comun';
+import { NO_SE_GUARDO, brinco, conDetalle, intentar, loNuevo, refrescaSiChoca, textoDeFallo } from '@/lib/panel/ajustes-comun';
 import { GENERIC_ERROR, NETWORK_ERROR, SERVER_ERROR } from '@/lib/messages';
 
 describe('lo común al guardar en Ajustes', () => {
@@ -23,6 +23,17 @@ describe('lo común al guardar en Ajustes', () => {
     expect(loNuevo({ ok: false, message: 'Ya hay uno igual.', code: 'conflict' })).toBeNull();
     expect(loNuevo({ ok: true, data: 1 })).toBeNull();
     expect(loNuevo(null)).toBeNull();
+  });
+
+  it('«Deshacer» que choca vuelve a leer la pantalla, para que lo nuevo se vea (spec 9); si guarda o falla por otra cosa, no', async () => {
+    let lecturas = 0;
+    const refresca = () => void lecturas++;
+    const choque = { ok: false as const, message: 'Alguien cambió esto mientras lo veías.', code: 'conflict' as const, actual: { n: 2 } };
+    expect(await refrescaSiChoca(refresca, async () => choque)()).toBe(choque);
+    expect(lecturas).toBe(1);
+    await refrescaSiChoca(refresca, async () => ({ ok: true as const, data: 1 }))();
+    await refrescaSiChoca(refresca, async () => ({ ok: false as const, message: 'Elige de 1 a 60 días.' }))();
+    expect(lecturas).toBe(1);
   });
 
   it('el brinquito de la opción elegida; con movimiento reducido, nada', () => {
