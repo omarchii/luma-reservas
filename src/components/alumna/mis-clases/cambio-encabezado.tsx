@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { aButton } from '@/components/alumna/button';
 import { CoachAvatar } from '@/components/alumna/coach-avatar';
 import { ET } from '@/components/alumna/et';
+import { SalidaDelGesto } from '@/components/alumna/regresar-gesto';
 import { Hora } from '@/components/alumna/hora';
 import { ANotice } from '@/components/alumna/notice';
 import { aTextLink } from '@/components/alumna/text-link';
@@ -31,6 +32,8 @@ export function CambioEncabezado({ ahora, coach }: { ahora: string; coach: strin
         <Link href="/mis-clases" className={cn(aButton({ variant: 'outline', size: 'sm' }), 'shrink-0 px-4')}>
           No cambiar
         </Link>
+        {/* Deslizar para regresar hace lo mismo que «No cambiar» (DESIGN_RULES §6). No pinta nada. */}
+        <SalidaDelGesto href="/mis-clases" />
       </div>
       <ANotice icon={ArrowRightLeft}>
         <Renglones texto={`Tu clase de ahora: ${ahora}${coach ? `, con ${coach}` : ''}. No usa otra clase de tu paquete.`} />
