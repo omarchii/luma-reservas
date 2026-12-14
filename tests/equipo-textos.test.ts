@@ -195,6 +195,40 @@ describe('es un cambio de fondo', () => {
     expect((await textosPendientes(db, ana)).pendientes).toMatchObject([{ documento: 'terminos', partes: [], sinPartes: 'orden' }]);
   });
 
+  // Revisión del bloque 14, C: con varios cambios pendientes, la frase solo dice lo que pasó.
+  it('varios cambios pendientes: la frase sin partes solo dice lo que de verdad pasó', async () => {
+    const otra = (s: Doc['secciones'][number], texto: string) => ({ ...s, bloques: [{ tipo: 'parrafo' as const, texto }] });
+    const guardar = async (secciones: (t: Doc) => Doc['secciones'], tipo: 'fondo' | 'correccion', cuando: Date) => {
+      const t = await terminos();
+      await guardarTexto(db, g, { documento: 'terminos', contenido: { intro: t.intro, secciones: secciones(t) }, tipo, marca: t.marca }, cuando);
+    };
+    const tarjeta = async (id: string) => (await textosPendientes(db, id)).pendientes.find((x) => x.documento === 'terminos')!;
+
+    // De fondo cambia la última parte y después una corrección la renombra: ya no hay qué nombrar, pero no se quitó nada.
+    const ana = await alumna('Ana');
+    const ultima = (await terminos()).secciones.at(-1)!.titulo;
+    await guardar((t) => [...t.secciones.slice(0, -1), otra(t.secciones.at(-1)!, 'Nuevo de fondo.')], 'fondo', at('2026-12-08', '10:00'));
+    await guardar((t) => [...t.secciones.slice(0, -1), { ...t.secciones.at(-1)!, titulo: `${ultima} y algo más` }], 'correccion', at('2026-12-08', '11:00'));
+    expect(await tarjeta(ana)).toMatchObject({ partes: [], sinPartes: null });
+
+    // Después, de fondo, se quita una parte y luego otro cambio de fondo reordena: «quitamos» (sí se quitó).
+    await guardar((t) => t.secciones.slice(0, -1), 'fondo', at('2026-12-09', '10:00'));
+    await guardar((t) => [...t.secciones].reverse(), 'fondo', at('2026-12-09', '11:00'));
+    expect(await tarjeta(ana)).toMatchObject({ partes: [], sinPartes: 'quito' });
+
+    // Quien ya aceptó hasta la de quitar ve solo el reordenar: «cambiamos el orden».
+    const bea = await alumna('Bea');
+    const quitada = (await getLegalTexts(db)).fondos.filter((f) => f.documento === 'terminos').at(-2)!.version;
+    await db.update(student).set({ termsVersion: quitada, termsAcceptedAt: NOW }).where(eq(student.id, bea));
+    expect(await tarjeta(bea)).toMatchObject({ partes: [], sinPartes: 'orden' });
+
+    // Y si además cambia de fondo el cuerpo de una parte, se nombra esa parte y no va frase.
+    await guardar((t) => [otra(t.secciones[0], 'Otro cuerpo.'), ...t.secciones.slice(1)], 'fondo', at('2026-12-10', '10:00'));
+    const primera = (await terminos()).secciones[0].titulo;
+    expect(await tarjeta(bea)).toMatchObject({ partes: [primera], sinPartes: null });
+    expect(await tarjeta(ana)).toMatchObject({ partes: [primera], sinPartes: null });
+  });
+
   it('el permiso de salud: sube solo su versión y avisa a quien lo dio y no lo retiró; su permiso sigue valiendo', async () => {
     const ana = await alumna('Ana');
     const bea = await alumna('Bea', { salud: 'dio' });

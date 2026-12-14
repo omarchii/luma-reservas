@@ -50,9 +50,10 @@ function pendientesDe(t: LegalTexts, aceptada: string | null): TextoPendiente[] 
     const hay = new Set([...(t[documento].intro ? [INTRODUCCION] : []), ...t[documento].secciones.map((s) => s.titulo)]);
     const todas = [...new Set(suyos.flatMap((f) => f.cambiaron))];
     const partes = todas.filter((p) => hay.has(p));
-    // Sin partes: si alguna se quitó (un cambio que quitó, o una parte que cambió y después se quitó), «quitamos»; si no,
-    // y alguno solo cambió el orden, «cambiamos el orden».
-    const sinPartes = partes.length > 0 ? null : todas.length > 0 || suyos.some((f) => f.forma === 'quito') ? 'quito' : suyos.some((f) => f.forma === 'orden') ? 'orden' : null;
+    // Sin partes: si un cambio de fondo quitó partes, «quitamos» (el que quita una parte que otro cambió ya trae `quito`);
+    // si no, y alguno solo cambió el orden, «cambiamos el orden». Una parte que solo se renombró o quitó en una corrección
+    // no lo dice: la tarjeta va sin frase antes que decir algo que no pasó.
+    const sinPartes = partes.length > 0 ? null : suyos.some((f) => f.forma === 'quito') ? 'quito' : suyos.some((f) => f.forma === 'orden') ? 'orden' : null;
     return [{ documento, titulo: TITULO[documento], desde: suyos.at(-1)!.desde, partes, sinPartes, texto: t[documento] }];
   });
 }
