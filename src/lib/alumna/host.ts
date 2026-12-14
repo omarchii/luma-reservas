@@ -1,3 +1,5 @@
+import { bajoRuta } from '@/lib/rutas';
+
 type Env = Record<string, string | undefined>;
 
 /** En local, las alumnas entran por aquí (el navegador resuelve solo cualquier *.localhost). */
@@ -57,7 +59,6 @@ export type Route =
   /** Es del panel: el proxy revisa que haya cookie de sesión. */
   | { kind: 'panel' };
 
-const under = (pathname: string, base: string) => pathname === base || pathname.startsWith(`${base}/`);
 /**
  * Los archivos de la alumna que viven en src/app/alumna con nombre de archivo. Por su dirección se traen de ahí.
  * Por la del panel, /manifest.webmanifest es el del panel (src/app/manifest.ts) y /sw.js no existe.
@@ -94,16 +95,16 @@ export function routeFor(alumna: boolean, pathname: string): Route {
   // Los archivos de Next y sus rutas de desarrollo, en las dos.
   if (path.startsWith('/_next/') || path.startsWith('/__nextjs')) return { kind: 'pass' };
   // La carpeta donde viven las páginas de la alumna no es una dirección: escrita a mano no existe.
-  if (under(path, '/alumna')) return { kind: 'not-found' };
+  if (bajoRuta(path, '/alumna')) return { kind: 'not-found' };
 
   if (!alumna) {
-    if (under(path, '/api/alumna') || ALUMNA_ONLY_FILES.has(path)) return { kind: 'not-found' };
-    if (under(path, '/panel')) return { kind: 'panel' };
+    if (bajoRuta(path, '/api/alumna') || ALUMNA_ONLY_FILES.has(path)) return { kind: 'not-found' };
+    if (bajoRuta(path, '/panel')) return { kind: 'panel' };
     return { kind: 'pass' };
   }
 
-  if (path === '/api/salud' || path.startsWith('/fotos/') || under(path, '/api/alumna')) return { kind: 'pass' };
-  if (under(path, '/api') || under(path, '/panel')) return { kind: 'not-found' };
+  if (path === '/api/salud' || path.startsWith('/fotos/') || bajoRuta(path, '/api/alumna')) return { kind: 'pass' };
+  if (bajoRuta(path, '/api') || bajoRuta(path, '/panel')) return { kind: 'not-found' };
   const otra = ALUMNA_OTRA_RUTA.get(path);
   if (otra) return { kind: 'rewrite', to: otra };
   if (ALUMNA_FILES.has(path)) return { kind: 'rewrite', to: `/alumna${pathname}` };

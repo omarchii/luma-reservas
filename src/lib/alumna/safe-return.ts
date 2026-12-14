@@ -1,3 +1,5 @@
+import { bajoRuta } from '@/lib/rutas';
+
 /** Lo que no es una pantalla de la app a la que tenga sentido regresar. */
 // Los archivos de la app instalable (manifiesto, service worker y «Sin conexión») tampoco son pantallas.
 const CLOSED = ['/entrar', '/api', '/alumna', '/panel', '/_next', '/sw.js', '/manifest.webmanifest', '/sin-conexion'];
@@ -23,6 +25,6 @@ export function safeReturn(volver: unknown): string {
   }
   // Ya resuelta, «/..//otro.mx» queda en «//otro.mx»: mandaría a otro sitio.
   if (u.origin !== BASE || u.pathname.startsWith('//')) return '/';
-  if (CLOSED.some((c) => u.pathname === c || u.pathname.startsWith(`${c}/`))) return '/';
+  if (CLOSED.some((c) => bajoRuta(u.pathname, c))) return '/';
   return u.pathname + u.search + u.hash;
 }

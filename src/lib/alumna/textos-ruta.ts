@@ -1,6 +1,7 @@
 import { safeReturn } from '@/lib/alumna/safe-return';
 import { studioInstant } from '@/lib/booking/time';
 import { longDate } from '@/lib/dates';
+import { bajoRuta } from '@/lib/rutas';
 
 /*
  * La ruta de «Aceptar los textos» (bloque 6, `textos6`) y sus palabras. Puro: lo usan el servidor (el desvío de la app y
@@ -19,7 +20,7 @@ const BASE = 'http://x';
 
 const esTextos = (ruta: string) => {
   const p = new URL(ruta, BASE).pathname;
-  return p === TEXTOS_PATH || p.startsWith(`${TEXTOS_PATH}/`);
+  return bajoRuta(p, TEXTOS_PATH);
 };
 
 /** A dónde regresa al aceptar: una ruta de la app (`safeReturn`), sin el `_rsc` de Next y nunca /textos (sin bucle). */

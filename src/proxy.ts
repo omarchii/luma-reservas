@@ -2,6 +2,7 @@ import { getSessionCookie } from 'better-auth/cookies';
 import { NextResponse, type NextRequest } from 'next/server';
 import { ALUMNA_PATH_HEADER, isAlumnaHost, requestHost, routeFor } from '@/lib/alumna/host';
 import { PANEL_PATH_HEADER, entrarCon } from '@/lib/panel/volver';
+import { bajoRuta } from '@/lib/rutas';
 
 /**
  * Una ruta que no existe: Next responde con «No encontramos esa página» y el código 404. Cuál de las dos (D-60) la
@@ -23,7 +24,7 @@ function desdeElPanel(request: NextRequest): boolean {
   if (request.headers.get('sec-fetch-dest') !== 'empty') return false;
   try {
     const de = new URL(request.headers.get('referer') ?? '');
-    return de.origin === request.nextUrl.origin && (de.pathname === '/panel' || de.pathname.startsWith('/panel/'));
+    return de.origin === request.nextUrl.origin && bajoRuta(de.pathname, '/panel');
   } catch {
     return false;
   }

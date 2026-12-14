@@ -9,6 +9,7 @@ import type { OfertaVista } from '@/lib/alumna/espera';
 import { useHorarioParam } from '@/components/alumna/horario/params';
 import { avisoOferta, segundosRestantes, type AvisoOferta } from '@/lib/alumna/espera-textos';
 import { isDesktop, prefersReducedMotion } from '@/lib/breakpoints';
+import { bajoRuta } from '@/lib/rutas';
 import { cn } from '@/lib/utils';
 import { OfertaVentana, type FinalOferta } from './oferta';
 import { PUNTO_LLEGA, claveOferta, fueAvisada, puntoALaVista, recordarAvisada, tomarFlota } from './punto';
@@ -97,7 +98,7 @@ export function enfocarTitulo({ en }: { en?: string } = {}) {
 type Fija = { como: 'final'; o: OfertaVista; final: FinalOferta } | { como: 'ya_tomado'; o: OfertaVista };
 
 /** Donde el aviso no sale (lectura 26): las páginas de una clase y Mis clases, que ya enseña su tarjeta (G14). */
-const sinAviso = (pathname: string) => pathname.startsWith('/clase/') || pathname === '/mis-clases' || pathname.startsWith('/mis-clases/');
+const sinAviso = (pathname: string) => pathname.startsWith('/clase/') || bajoRuta(pathname, '/mis-clases');
 
 /**
  * «Se liberó tu lugar» al abrir la app, sobre lo que esté viendo (lectura 13). Primero la que vence antes (G10).
