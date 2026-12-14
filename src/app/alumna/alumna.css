@@ -189,9 +189,9 @@
   [data-tira-larga] > [data-tira-flecha] {
     display: grid;
   }
+  /* Sin sacarla de su caja: la misma altura que con el dedo (la envoltura, en day-strip.tsx). */
   [data-tira-larga] > [data-tira-caja] {
     flex: 1;
-    margin-block: -0.5rem;
   }
   [data-tira-larga] [role='group'] {
     padding-inline: 0.125rem;

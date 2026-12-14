@@ -233,8 +233,12 @@ export function DayStrip({ days, selected, onSelect, apagados, onMes, onLejos, v
   // En celular y tableta, la envoltura es la que se queda arriba al bajar (la tira, adentro, no tendría a dónde pegarse).
   // La caja de la tira lleva el desvanecido de cada orilla (capas, para quitarlas y ponerlas con su efecto) y es el
   // contenedor que mide si la tira de computadora es angosta.
+  // Con el dedo y con ratón, la misma altura (revisión de Fable del bloque 14 B, punto 1): los días a 45 del título y la
+  // lista a 36 de ellos (37 en celular), como el dibujo (`margin: -8px` y `padding: 8px … 12px` de `.a6-tira.mas`, con su
+  // lugar en la columna). La envoltura sube 6 y deja 4 abajo, en lugar de sacar la tira de su caja: así, pegada arriba al
+  // bajar, su fondo cubre toda la tira.
   return (
-    <div data-tira-larga className="sticky top-0 z-10 -mx-5 bg-background lg:static lg:mx-0 lg:flex lg:min-w-0 lg:items-center lg:gap-2.5 lg:bg-transparent">
+    <div data-tira-larga className="sticky top-0 z-10 -mx-5 bg-background max-lg:-mt-1.5 max-lg:mb-1 lg:static lg:mx-0 lg:flex lg:min-w-0 lg:items-center lg:gap-2.5 lg:bg-transparent">
       {flecha(-1)}
       <div
         data-tira-caja
@@ -249,10 +253,10 @@ export function DayStrip({ days, selected, onSelect, apagados, onMes, onLejos, v
           aria-label="Días"
           onScroll={alDeslizar}
           className={cn(
-            'flex snap-x snap-proximity gap-2 overflow-x-auto overscroll-x-contain px-5 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
-            // B6, «medio día»: la tira descansa con medio día del anterior a la vista (medio botón y 8). Tableta: 8 arriba y 12
-            // abajo, como computadora.
-            'scroll-pr-5 scroll-pl-[calc((100%-80px)/12+8px)] min-[600px]:scroll-pl-[calc((100%-6rem)/15+0.5rem)] min-[600px]:pb-3',
+            // 8 arriba y 12 abajo en todos los anchos, como el dibujo.
+            'flex snap-x snap-proximity gap-2 overflow-x-auto overscroll-x-contain px-5 pt-2 pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+            // B6, «medio día»: la tira descansa con medio día del anterior a la vista (medio botón y 8).
+            'scroll-pr-5 scroll-pl-[calc((100%-80px)/12+8px)] min-[600px]:scroll-pl-[calc((100%-6rem)/15+0.5rem)]',
             // En computadora (`.pc .a6-tira.mas`): 10 de hueco, 8 arriba, 12 abajo y 2 a los lados.
             'lg:min-w-0 lg:scroll-px-0.5 lg:gap-2.5 lg:px-0.5 lg:pt-2 lg:pb-3',
           )}
