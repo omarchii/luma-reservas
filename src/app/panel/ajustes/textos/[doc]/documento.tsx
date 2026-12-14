@@ -1,140 +1,145 @@
 'use client';
 
-import { ChevronRight, TriangleAlert } from 'lucide-react';
+import { ChevronRight, TextIcon } from 'lucide-react';
+import { motion, useReducedMotion } from 'motion/react';
 import { useSearchParams } from 'next/navigation';
-import { useRef, useState, type CSSProperties } from 'react';
-import { guardarTextoAction } from '@/app/panel/ajustes/actions';
-import { BotonGuardar, PreguntaAlSalir, enfocarElError, pedirSalir } from '@/components/kit/guardar';
+import { useRef, useState } from 'react';
+import { pedirSalir } from '@/components/kit/guardar';
 import { EYEBROW_CLASS, PageHead } from '@/components/kit/page-head';
 import { useHijaAbierta } from '@/components/shell/hija-abierta';
-import { avisarListo } from '@/components/panel/listo';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { describedBy } from '@/lib/aria-campo';
 import { studioInstant } from '@/lib/booking/time';
-import { isDesktop } from '@/lib/breakpoints';
+import { CURVA_UI } from '@/lib/curva';
 import { longDate } from '@/lib/dates';
 import type { TextoAjuste } from '@/lib/equipo/textos';
-import { intentar, loNuevo, textoDeFallo } from '@/lib/panel/ajustes-comun';
-import { TEXTOS_HREF, aTexto, contenidoCon, elegidaDe, etiquetaSeccion, hayCambios, hrefSeccion, sinContacto, textoListo, type Contenido } from '@/lib/panel/textos-ajuste';
-import { useDesktop } from '@/lib/use-desktop';
+import { RUTA_DE_DOC, TEXTOS_HREF, aTexto, contenidoCon, elegidaDe, etiquetaSeccion, hayCambios, hrefSeccion, sinContacto, type Elegida } from '@/lib/panel/textos-ajuste';
 import { cn } from '@/lib/utils';
-import { CajaTexto } from './caja-texto';
+import { EditorTexto, sonDosColumnas, useDosColumnas, useGuardarTexto } from './editor';
 import { HojaQueTanto } from './hoja-que-tanto';
 
-type Tipo = 'correccion' | 'fondo';
 type ConSecciones = Extract<TextoAjuste, { documento: 'terminos' | 'privacidad' }>;
 
-const orden = (n: number) => ({ '--i': n }) as CSSProperties;
-const BASE = `${TEXTOS_HREF}/terminos`;
-const ID_ERROR = 'error-texto';
+const INTRO = 'Introducción';
+const BRINCO = { scale: [0.96, 1.04, 1] };
+/** En una página por paso, cada pieza entra al aparecer (el `rise` de la pantalla: sube 8 y aparece, 250 ms). */
+const UNA_ENTRA = 'max-[45rem]:animate-[luma-entra_0.25s_var(--e-ui)_both]';
 
 /**
- * Los Términos (`legal`, estados `doc` a `listo`, p3-linea.js:272-289). Celular: sin `?seccion` (ni `?parte`) la lista de
- * secciones; con ella, el editor de esa sección, que es otra pantalla: la ✕ y deslizar regresan a la lista (`useHijaAbierta`).
- * Computadora: lista y editor juntos; sin sección pedida, la primera. Cambiar de sección no va al servidor (la dirección se
- * cambia en el navegador). Guardar abre «¿Qué tanto cambió?»; guardando y el error van en el editor (`legEd`). Sin la
- * Introducción (espera dibujo; los Términos van sin ella, D-62).
+ * Los Términos y el Aviso de privacidad (`legal`, p3-linea.js:272-289; bloque 14, parte D: D2, D4, D10). La Introducción
+ * es el primer renglón de Secciones, sin número (en su lugar, el ícono `text` de Lucide) y su editor sin título. Con dos
+ * columnas (computadora, y tableta desde 720): lista y editor juntos; sin sección pedida, la Introducción, o la sección 1 si la
+ * Introducción está vacía. Más angosto: sin
+ * `?seccion` (ni `?parte`) la lista de secciones; con ella, el editor de esa sección, que es otra pantalla: la ✕ y deslizar
+ * regresan a la lista (`useHijaAbierta`). Cambiar de sección no va al servidor (la dirección se cambia en el navegador).
  */
 export function DocumentoTexto({ inicial }: { inicial: ConSecciones }) {
   const q = useSearchParams();
-  const pc = useDesktop();
-  const [texto, setTexto] = useState(inicial);
-  const [hoja, setHoja] = useState(false);
-  const [tipo, setTipo] = useState<Tipo>('correccion');
-  const [pendiente, setPendiente] = useState<Contenido | null>(null);
-  const [guardando, setGuardando] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  // En celular, ¿se llegó al editor desde la lista de secciones? Entonces regresar es «Atrás»; si se entró directo, se reemplaza.
+  const dos = useDosColumnas();
+  const quieto = useReducedMotion();
+  const base = `${TEXTOS_HREF}/${RUTA_DE_DOC[inicial.documento]}`;
+  // En una página por paso, ¿se llegó al editor desde la lista de secciones? Entonces regresar es «Atrás»; si se entró directo, se reemplaza.
   const empujado = useRef(false);
-  const e = elegidaDe({ seccion: q.get('seccion') ?? undefined, parte: q.get('parte') ?? undefined }, texto);
-  const pedida = typeof e === 'number' ? e : null;
-  const elegida = pedida ?? 0;
-  const nombreSeccion = texto.secciones[elegida].titulo;
+  // ¿La sección se eligió tocándola, en dos columnas? Entonces el editor entra y su nombre da un brinco (D11).
+  const [tocada, setTocada] = useState(false);
+  // La sección que se acaba de tocar: solo el editor que se monta por ese toque entra (no al guardar ni al ver lo guardado).
+  const [entraEn, setEntraEn] = useState<string | null>(null);
+  // Sin sección pedida, la Introducción si tiene texto; si no (los Términos de arranque), la sección 1 (p14-d.js:119). Se fija
+  // al abrir: guardar o ver lo que guardó otra persona no cambia la sección que se ve.
+  const [abre] = useState<Elegida>(() => (inicial.intro.trim() ? 'intro' : 0));
+  const g = useGuardarTexto(inicial, () => {
+    setEntraEn(null);
+    // En una página por paso, guardado regresa a la lista de secciones (p3-linea.js:287: `listo` enseña la lista).
+    if (!sonDosColumnas()) volverALista();
+  });
+  const texto = g.texto;
+  const pedida = elegidaDe({ seccion: q.get('seccion') ?? undefined, parte: q.get('parte') ?? undefined }, texto);
+  const elegida: Elegida = pedida ?? abre;
+  const nombreSeccion = elegida === 'intro' ? INTRO : texto.secciones[elegida].titulo;
 
   function volverALista() {
-    setError(null);
+    g.limpiar();
     if (empujado.current) {
       empujado.current = false;
       window.history.back();
-    } else window.history.replaceState(null, '', BASE);
+    } else window.history.replaceState(null, '', base);
   }
 
   useHijaAbierta(
-    pc === false && pedida !== null
-      ? { migas: [{ etiqueta: 'Ajustes', href: '/panel/ajustes' }, { etiqueta: 'Textos legales', href: TEXTOS_HREF }, { etiqueta: texto.titulo, href: BASE }, { etiqueta: nombreSeccion }], alCerrar: volverALista }
+    dos === false && pedida !== null
+      ? { migas: [{ etiqueta: 'Ajustes', href: '/panel/ajustes' }, { etiqueta: 'Textos legales', href: TEXTOS_HREF }, { etiqueta: texto.titulo, href: base }, { etiqueta: nombreSeccion }], alCerrar: volverALista }
       : null,
   );
 
-  function ir(i: number) {
+  function ir(e: Elegida) {
     const salir = () => {
-      setError(null);
-      if (isDesktop()) window.history.replaceState(null, '', hrefSeccion('terminos', i));
-      else {
+      g.limpiar();
+      const href = hrefSeccion(RUTA_DE_DOC[texto.documento], e);
+      if (sonDosColumnas()) {
+        setTocada(true);
+        setEntraEn(String(e));
+        window.history.replaceState(null, '', href);
+      } else {
         empujado.current = true;
-        window.history.pushState(null, '', hrefSeccion('terminos', i));
+        window.history.pushState(null, '', href);
         window.scrollTo({ top: 0 });
       }
     };
     if (!pedirSalir(salir)) salir();
   }
 
-  function pedirGuardar(c: Contenido) {
-    setPendiente(c);
-    setTipo('correccion');
-    setHoja(true);
-  }
-
-  async function guardar() {
-    if (!pendiente) return;
-    setHoja(false);
-    setGuardando(true);
-    setError(null);
-    const r = await intentar(() => guardarTextoAction({ documento: texto.documento, tipo, marca: texto.marca, contenido: pendiente }));
-    setGuardando(false);
-    if (r?.ok) {
-      setTexto(r.data.texto as ConSecciones);
-      avisarListo(textoListo(texto.documento, tipo, r.data.avisadas));
-      // En celular, guardado regresa a la lista de secciones (p3-linea.js:287: `listo` enseña la lista).
-      if (!isDesktop()) volverALista();
-      return;
-    }
-    const nuevo = loNuevo<ConSecciones>(r);
-    if (nuevo) setTexto(nuevo);
-    setError(textoDeFallo(r));
-    enfocarElError();
-  }
+  const renglones: { e: Elegida; nombre: string }[] = [{ e: 'intro', nombre: INTRO }, ...texto.secciones.map((s, i) => ({ e: i, nombre: s.titulo }))];
+  const deSeccion = elegida !== 'intro';
+  const cuerpoInicial = deSeccion ? sinContacto(aTexto(texto.secciones[elegida].bloques)) : texto.intro;
 
   return (
-    <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-4 lg:gap-6">
-      {pedida !== null ? <PageHead className="rise lg:hidden" eyebrow={etiquetaSeccion(texto.documento, pedida)} title={nombreSeccion} /> : null}
-      <div className={cn('rise flex flex-col gap-4', pedida !== null && 'max-lg:hidden')}>
+    // @container/textos: a 1024 con el menú abierto el contenido mide menos de 760 y la lista baja de 300 a 260 (p14-d.css:52).
+    <div className="@container/textos mx-auto flex w-full max-w-[1280px] flex-col gap-4 lg:gap-6">
+      {pedida !== null ? <PageHead className="rise min-[45rem]:hidden" eyebrow={etiquetaSeccion(texto.documento, pedida)} title={nombreSeccion} /> : null}
+      <div className={cn('rise flex flex-col gap-4', pedida !== null && 'max-[45rem]:hidden')}>
         <PageHead eyebrow="Textos legales" eyebrowPhoneOnly title={texto.titulo} />
-        {/* .b3-act (p3-linea.css:202): 14 en letra secundaria, 8 bajo el título; solo en celular. */}
+        {/* .b3-act (p3-linea.css:202): 14 en letra secundaria, 8 bajo el título; sin la barra de computadora. */}
         <p className="-mt-2 text-sm text-muted-ink lg:hidden">Última actualización: {longDate(studioInstant(texto.actualizado, '12:00'))}</p>
       </div>
-      {/* .b3-leg (p3-linea.css:203): en computadora, 300 y el resto, con 20. */}
-      <div className="rise flex flex-col gap-5 lg:grid lg:grid-cols-[18.75rem_minmax(0,1fr)] lg:items-start" style={orden(1)}>
-        <section aria-label="Secciones" className={cn('rounded-card bg-surface px-5 py-2 shadow-card lg:px-6 lg:py-2.5', pedida !== null && 'max-lg:hidden')}>
-          {/* «Secciones» solo en computadora (p3-linea.js:286-287). */}
-          <h2 className={cn(EYEBROW_CLASS, 'hidden pt-3 pb-1 lg:block')}>Secciones</h2>
+      {/* .b3-leg (p3-linea.css:203): computadora, 300 y el resto con 20; tableta desde 720, 260 y 16 (p14-d.css:50). */}
+      {/* La pantalla entra (`rise`): con dos columnas, las dos juntas; en una página por paso, cada una al aparecer (al abrir
+          una sección y al regresar con la ✕), D11. */}
+      <div
+        className="flex flex-col gap-5 [animation-delay:50ms] min-[45rem]:grid min-[45rem]:animate-[luma-entra_0.25s_var(--e-ui)_both] min-[45rem]:grid-cols-[16.25rem_minmax(0,1fr)] min-[45rem]:items-start min-[45rem]:gap-4 lg:gap-5 lg:@min-[47.5rem]/textos:grid-cols-[18.75rem_minmax(0,1fr)]"
+      >
+        <section aria-label="Secciones" className={cn(UNA_ENTRA, 'rounded-card bg-surface px-5 py-2 shadow-card lg:px-6 lg:py-2.5', pedida !== null && 'max-[45rem]:hidden')}>
+          {/* «Secciones» solo con dos columnas (p3-linea.js:286-287; p14-d.js:165). */}
+          <h2 className={cn(EYEBROW_CLASS, 'hidden pt-3 pb-1 min-[45rem]:block')}>Secciones</h2>
           <ul>
-            {texto.secciones.map((s, i) => {
-              const on = pc !== false && i === elegida;
+            {renglones.map(({ e, nombre }, i) => {
+              const on = dos === true && e === elegida;
               return (
-                <li key={i}>
+                <li key={String(e)}>
                   {/* `.b3-s+.b3-s` (p3-linea.css:206): la línea va dentro del renglón de 50. */}
                   <button
                     type="button"
                     aria-current={on ? 'true' : undefined}
-                    onClick={() => ir(i)}
+                    onClick={() => ir(e)}
                     className={cn(
                       'grid min-h-[50px] w-full grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-2 text-left outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink',
                       i > 0 && 'border-t border-border',
                     )}
                   >
-                    <i className="font-heading text-[0.9375rem] text-muted-ink not-italic">{i + 1}</i>
-                    <b className={cn('text-[0.9375rem] font-medium', on && 'lg:font-semibold lg:text-em')}>{s.titulo}</b>
+                    {e === 'intro' ? (
+                      // .p14d-in (p14-d.css:19-20): el ícono `text` de 16 en el lugar del número, en letra secundaria.
+                      <i className="-ml-1 grid size-6 place-items-center justify-self-start text-muted-ink">
+                        <TextIcon aria-hidden className="size-4" strokeWidth={1.8} />
+                      </i>
+                    ) : (
+                      <i className="font-heading text-[0.9375rem] text-muted-ink not-italic">{e + 1}</i>
+                    )}
+                    <motion.b
+                      key={on && tocada ? `on:${String(e)}` : 'quieto'}
+                      initial={on && tocada && !quieto ? { scale: 0.96 } : false}
+                      animate={on && tocada && !quieto ? BRINCO : undefined}
+                      transition={{ duration: 0.25, ease: CURVA_UI }}
+                      className={cn('origin-left text-[0.9375rem] font-medium', on && 'font-semibold text-em')}
+                    >
+                      {nombre}
+                    </motion.b>
                     <ChevronRight aria-hidden className="size-[1.125rem] text-muted-ink" strokeWidth={1.8} />
                   </button>
                 </li>
@@ -142,49 +147,36 @@ export function DocumentoTexto({ inicial }: { inicial: ConSecciones }) {
             })}
           </ul>
         </section>
-        <div className={cn(pedida === null && 'max-lg:hidden')}>
-          <Editor key={`${elegida}:${texto.marca}`} texto={texto} elegida={elegida} guardando={guardando} error={error} onGuardar={pedirGuardar} />
+        <div className={cn(UNA_ENTRA, pedida === null && 'max-[45rem]:hidden')}>
+          <EditorTexto
+            key={`${String(elegida)}:${texto.marca}:${g.vista}`}
+            conTitulo={deSeccion}
+            tituloInicial={deSeccion ? texto.secciones[elegida].titulo : ''}
+            cuerpoInicial={cuerpoInicial}
+            hayCambios={(t, c) => hayCambios(texto, elegida, t, c)}
+            guardando={g.guardando}
+            error={g.error}
+            choque={g.choque}
+            entra={entraEn === String(elegida)}
+            onGuardar={(t, c) => g.pedir(contenidoCon(texto, elegida, t, c))}
+            onGuardarMio={(t, c) => g.guardarMio((b) => contenidoCon(b, elegida, t, c))}
+            onVerGuardado={() => {
+              setEntraEn(null);
+              g.verGuardado();
+            }}
+          />
         </div>
       </div>
-      <HojaQueTanto open={hoja} onOpenChange={setHoja} bajoTitulo={`${texto.titulo} · ${nombreSeccion}`} tipo={tipo} onTipo={setTipo} onGuardar={() => void guardar()} />
+      <HojaQueTanto
+        open={g.hoja}
+        onOpenChange={g.setHoja}
+        documento={texto.documento}
+        bajoTitulo={`${texto.titulo} · ${nombreSeccion}`}
+        cuenta={g.cuenta}
+        tipo={g.tipo}
+        onTipo={g.setTipo}
+        onGuardar={g.guardar}
+      />
     </div>
-  );
-}
-
-/** El editor de una sección (`.d-tj.b3-ed`, p3-linea.css:211; `legEd`). Se monta de nuevo al cambiar de sección o al guardar. */
-function Editor({ texto, elegida, guardando, error, onGuardar }: { texto: ConSecciones; elegida: number; guardando: boolean; error: string | null; onGuardar: (c: Contenido) => void }) {
-  const s = texto.secciones[elegida];
-  const [titulo, setTitulo] = useState(s.titulo);
-  const [cuerpo, setCuerpo] = useState(() => sinContacto(aTexto(s.bloques)));
-  const cambios = hayCambios(texto, elegida, titulo, cuerpo);
-  return (
-    <form
-      onSubmit={(ev) => {
-        ev.preventDefault();
-        if (cambios && !guardando) onGuardar(contenidoCon(texto, elegida, titulo, cuerpo));
-      }}
-      className="flex flex-col gap-3.5 rounded-card bg-surface p-5 shadow-card lg:p-6"
-    >
-      <PreguntaAlSalir cambios={cambios} />
-      {/* .c-cp (libre-c.css:111-112): la etiqueta 13/500 y 6 hasta el campo. */}
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="titulo-seccion">Título de la sección</Label>
-        <Input id="titulo-seccion" value={titulo} maxLength={120} autoComplete="off" onChange={(ev) => setTitulo(ev.target.value)} />
-      </div>
-      <div className="flex flex-col gap-1.5">
-        <Label id="etiqueta-texto" onClick={() => document.getElementById('texto-seccion')?.focus()}>
-          Texto
-        </Label>
-        <CajaTexto id="texto-seccion" idEtiqueta="etiqueta-texto" inicial={cuerpo} onCambio={setCuerpo} describedBy={describedBy(error && ID_ERROR)} />
-      </div>
-      {error ? (
-        // c-err b1-c (libre-c.css:118-119; p1-linea.css:11): al centro, 14/500 en tierra, el triángulo de 20.
-        <p id={ID_ERROR} role="alert" className="flex items-start justify-center gap-2 self-center text-center text-sm leading-[1.35] font-medium text-em">
-          <TriangleAlert aria-hidden className="size-5 shrink-0" strokeWidth={1.8} />
-          <span>{error}</span>
-        </p>
-      ) : null}
-      <BotonGuardar cambios={cambios} guardando={guardando} texto="Guardar los cambios" />
-    </form>
   );
 }

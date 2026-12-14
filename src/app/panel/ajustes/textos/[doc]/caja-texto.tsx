@@ -75,7 +75,8 @@ function rangoEn(x: number, y: number): Range | null {
 
 /**
  * La caja del texto de una sección (`.b3-ta`, p3-linea.css:212-213; `legEd`, p3-linea.js:275): fondo de tarjeta, línea
- * interior, radio 16, relleno 14 16 6 y cada renglón en su bloque, 15/1.5 con 8 entre renglones. Como en el dibujo es un
+ * interior, radio 16, relleno 14 16 6 y cada renglón en su bloque, 16/1.5 con 8 entre renglones (a 16, no a 15 como el
+ * bloque 3: lo contestó el usuario el 2026-12-13, bloque 14, parte D); con error, la línea interior de 1.5 en tierra. Como en el dibujo es un
  * `textbox` editable y no un `textarea` (en un `textarea` no hay espacio entre renglones). Lo de adentro no lo vuelve a
  * pintar React: se pone una vez al montarse (el editor se monta de nuevo al cambiar de sección o al guardar); al escribir,
  * avisa el texto llano. Lo guardado es texto llano, así que lo que se ve también: sin negritas, cursivas ni subrayado
@@ -148,10 +149,11 @@ export function CajaTexto({ id, idEtiqueta, inicial, onCambio, describedBy, inva
         document.execCommand('insertText', false, texto);
       }}
       dangerouslySetInnerHTML={html}
+      // Vacía mide lo que un renglón (p3-linea.css:212-213: 14 + 24 + 8 + 6 = 52), como el renglón vacío del dibujo.
       className={cn(
-        'block w-full min-w-0 rounded-[1rem] bg-surface px-4 pt-3.5 pb-1.5 text-[0.9375rem] leading-[1.5] text-ink shadow-[inset_0_0_0_1px_var(--line-2)] outline-none [overflow-wrap:anywhere] whitespace-pre-wrap',
+        'block min-h-13 w-full min-w-0 rounded-[1rem] bg-surface px-4 pt-3.5 pb-1.5 text-base leading-[1.5] text-ink shadow-[inset_0_0_0_1px_var(--line-2)] outline-none [overflow-wrap:anywhere] whitespace-pre-wrap',
         // El bloque que deshacer deja vacío (sin hijos) no ocupa lugar; el renglón vacío a propósito es `<div><br></div>`.
-        '[&>div]:mb-2 [&>div:empty]:hidden focus:shadow-[inset_0_0_0_1.5px_var(--ink)] aria-invalid:shadow-[inset_0_0_0_1.5px_var(--em)]',
+        '[&>div]:mb-2 [&>div:empty]:hidden focus:shadow-[inset_0_0_0_1.5px_var(--ink)] aria-invalid:shadow-[inset_0_0_0_1.5px_var(--em)] aria-invalid:focus:shadow-[inset_0_0_0_1.5px_var(--em)]',
       )}
     />
   );

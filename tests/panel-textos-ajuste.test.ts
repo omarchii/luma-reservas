@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { TextoAjuste } from '@/lib/equipo/textos';
 import { DEFAULT_LEGAL_TEXTS } from '@/lib/legal/texts';
-import { CONTACTO, aTexto, contenidoCon, deTexto, elegidaDe, etiquetaSeccion, hayCambios, hrefEnTextos, hrefSeccion, resumenDoc, sinContacto, textoListo } from '@/lib/panel/textos-ajuste';
+import { CONTACTO, aTexto, campoDelError, contenidoCon, deTexto, elegidaDe, etiquetaSeccion, fraseCuenta, hayCambios, hrefEnTextos, hrefSeccion, resumenDoc, sinContacto, textoListo } from '@/lib/panel/textos-ajuste';
 
 const ter = { documento: 'terminos', titulo: 'Términos y condiciones', version: '2026-12', actualizado: '2026-10-31', intro: DEFAULT_LEGAL_TEXTS.terminos.intro, secciones: DEFAULT_LEGAL_TEXTS.terminos.secciones, marca: 'm' } satisfies TextoAjuste;
 const sal = { documento: 'permisoSalud', titulo: 'Permiso de salud', version: '2026-12', texto: 'Acepto que LÜMA guarde estos datos de salud para cuidar mi clase.', marca: 's' } satisfies TextoAjuste;
@@ -85,12 +85,29 @@ describe('Textos legales, sin pantalla', () => {
   });
 
   it('el «Listo» de cada caso (sin «Deshacer»)', () => {
-    expect(textoListo('terminos', 'correccion', 0)).toBe('Listo. Los Términos ya están al día.');
-    expect(textoListo('privacidad', 'correccion', 0)).toBe('Listo. El Aviso de privacidad ya está al día.');
-    expect(textoListo('terminos', 'fondo', 0)).toBe('Listo. Se les pedirá aceptarlos al entrar.');
-    expect(textoListo('permisoSalud', 'correccion', 0)).toBe('Listo. El permiso de salud ya está al día.');
-    expect(textoListo('permisoSalud', 'fondo', 1)).toBe('Listo. Le avisamos a 1 alumna.');
-    expect(textoListo('permisoSalud', 'fondo', 12)).toBe('Listo. Les avisamos a 12 alumnas.');
-    expect(textoListo('permisoSalud', 'fondo', 0)).toBe('Listo. El permiso de salud ya está al día.');
+    expect(textoListo('terminos', 'correccion')).toBe('Listo. Los Términos ya están al día.');
+    expect(textoListo('terminos', 'fondo')).toBe('Listo. Se les pedirá aceptarlos al entrar.');
+    expect(textoListo('privacidad', 'correccion')).toBe('Listo. El Aviso de privacidad ya está al día.');
+    expect(textoListo('privacidad', 'fondo')).toBe('Listo. Se les pedirá aceptarlo al entrar.');
+    expect(textoListo('permisoSalud', 'correccion')).toBe('Listo. El Permiso de salud ya está al día.');
+    expect(textoListo('permisoSalud', 'fondo')).toBe('Listo. Les avisamos en su app.');
+  });
+
+  it('el error del servidor va junto a su campo', () => {
+    expect(campoDelError('contenido.secciones.1.titulo')).toBe('titulo');
+    expect(campoDelError('contenido.secciones.1.bloques')).toBe('texto');
+    expect(campoDelError('contenido.secciones.1.bloques.0.items.2')).toBe('texto');
+    expect(campoDelError('contenido.secciones.1.bloques.0.titulo')).toBe('texto');
+    expect(campoDelError('contenido.intro')).toBe('texto');
+    expect(campoDelError('contenido.texto')).toBe('texto');
+    expect(campoDelError('contenido')).toBeNull();
+    expect(campoDelError(undefined)).toBeNull();
+  });
+
+  it('la cuenta de alumnas en la hoja', () => {
+    expect(fraseCuenta(38)).toBe('Se les pedirá aceptarlo a 38 alumnas');
+    expect(fraseCuenta(1)).toBe('Se le pedirá aceptarlo a 1 alumna');
+    expect(fraseCuenta(0)).toBe('Hoy no hay alumnas a quienes pedírselo');
+    expect(fraseCuenta(null)).toBe('Se les pide aceptarlo al entrar');
   });
 });
