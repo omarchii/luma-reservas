@@ -65,8 +65,9 @@ export function CoachButton({ coaches, days, className }: { coaches: CoachView[]
   };
   return (
     // El `className` de quien lo usa (`lg:hidden`) va aquí, en el `span`, no en el botón. En celular se apaga mientras está
-    // el aviso de «Listo», como «LÜMA» (`data-apaga-con-aviso`, alumna.css; bloque 14, C7).
-    <span data-apaga-con-aviso="cel" className={cn('relative inline-flex', className)}>
+    // el aviso de «Listo», como «LÜMA» (`data-apaga-con-aviso`, alumna.css; bloque 14, C7); apagada, tampoco se toca ni la
+    // alcanza el teclado (`toca`).
+    <span data-apaga-con-aviso="cel toca" className={cn('relative inline-flex', className)}>
       <button
         ref={pastilla}
         type="button"
