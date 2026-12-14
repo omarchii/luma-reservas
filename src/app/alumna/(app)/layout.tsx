@@ -7,6 +7,7 @@ import { MetaLograda } from '@/components/alumna/camino/meta-lograda';
 import { OfertaAviso } from '@/components/alumna/espera/oferta-aviso';
 import { PuntoOfertas } from '@/components/alumna/espera/punto';
 import { RastroAlumna } from '@/components/alumna/rastro';
+import { GestoRegresar } from '@/components/alumna/regresar-gesto';
 import { RefreshAlumnaSession } from '@/components/alumna/refresh-session';
 import { SaldoCard } from '@/components/alumna/saldo-card';
 import { AlumnaShell } from '@/components/alumna/shell';
@@ -72,15 +73,18 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       {/* Pone al día este aparato para los avisos de la app y el número del ícono (2e). */}
       <PushSync publicKey={pushPublicKey()} unread={unread} />
       <AvisosProvider unread={unread}>
-        <AlumnaShell alumna={{ name: alumna.name, lastName: alumna.lastName }} pass={<SaldoCard texto={saldo} />}>
-          {children}
-          {/* «Gracias, Sofía. Ya puedes seguir.» al volver de aceptar los textos (textos6, estado `listo`). */}
-          <AvisoTrasTextos />
-          <OfertaAviso ofertas={ofertas} ahora={now.toISOString()} />
-          {/* Sus lugares en pie, para el punto de «Mis clases» (4c). */}
-          <PuntoOfertas ofertas={ofertas} ahora={now.toISOString()} />
-          {meta ? <MetaLograda key={meta.n} meta={meta} coach={metaCoach} /> : null}
-        </AlumnaShell>
+        {/* En celular, deslizar de la orilla izquierda hace lo que la ✕ o la flecha de la pantalla (DESIGN_RULES §6). */}
+        <GestoRegresar>
+          <AlumnaShell alumna={{ name: alumna.name, lastName: alumna.lastName }} pass={<SaldoCard texto={saldo} />}>
+            {children}
+            {/* «Gracias, Sofía. Ya puedes seguir.» al volver de aceptar los textos (textos6, estado `listo`). */}
+            <AvisoTrasTextos />
+            <OfertaAviso ofertas={ofertas} ahora={now.toISOString()} />
+            {/* Sus lugares en pie, para el punto de «Mis clases» (4c). */}
+            <PuntoOfertas ofertas={ofertas} ahora={now.toISOString()} />
+            {meta ? <MetaLograda key={meta.n} meta={meta} coach={metaCoach} /> : null}
+          </AlumnaShell>
+        </GestoRegresar>
       </AvisosProvider>
     </>
   );

@@ -79,7 +79,7 @@ describe('la tira con más de 7 días (D1)', () => {
 
   it('con 7 botones la tira es la de siempre: sin flechas ni envoltura', () => {
     const html = renderToStaticMarkup(<DayStrip days={dias(7)} selected={HOY} onSelect={nada} />);
-    expect(html).toMatch(/^<div role="group" aria-label="Días" class="sticky top-0 z-10 -mx-5 /);
+    expect(html).toMatch(/^<div role="group" aria-label="Días" data-desliza="" class="sticky top-0 z-10 -mx-5 /);
     expect(html).not.toContain('Días que siguen');
     expect(html).not.toContain('mask-image');
     expect(html).toContain('data-mes="Diciembre 2026"');

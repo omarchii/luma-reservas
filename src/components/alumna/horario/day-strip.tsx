@@ -27,7 +27,8 @@ type Props = {
  * medio si hay más de 7 días. Con más de 7 (spec 10, D-53; `cal6` del bloque 6 y la parte B del bloque 14, versión
  * 1797213017-de82) avisa el mes de arriba y, en computadora (y en tableta con ratón), lleva flechas a los lados. Donde la
  * tira no llega a la orilla de la pantalla (tableta y computadora), el día cortado se desvanece en una capa encima, solo
- * del lado donde hay más días (`data-tira-orilla`, alumna.css).
+ * del lado donde hay más días (`data-tira-orilla`, alumna.css). Lleva `data-desliza`: recorrerla no regresa de pantalla
+ * (`useRegresarDeslizando`).
  */
 /** El ratón en tableta (B1): una ventana angosta en una computadora. Las flechas salen y la tira va entre ellas. */
 const RATON_TABLETA = '(min-width: 600px) and (max-width: 63.99rem) and (hover: hover) and (pointer: fine)';
@@ -208,6 +209,7 @@ export function DayStrip({ days, selected, onSelect, apagados, onMes, onLejos, v
         ref={tira}
         role="group"
         aria-label="Días"
+        data-desliza=""
         className="sticky top-0 z-10 -mx-5 flex snap-x snap-proximity scroll-px-5 gap-2 lg:scroll-px-0 overflow-x-auto bg-background px-5 py-2 [scrollbar-width:none] lg:static lg:-m-1 lg:p-1 [&::-webkit-scrollbar]:hidden"
       >
         {botones}
@@ -251,6 +253,7 @@ export function DayStrip({ days, selected, onSelect, apagados, onMes, onLejos, v
           ref={tira}
           role="group"
           aria-label="Días"
+          data-desliza=""
           onScroll={alDeslizar}
           className={cn(
             // 8 arriba y 12 abajo en todos los anchos, como el dibujo.

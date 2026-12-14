@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useSyncExternalStore } from 'react';
+import { useSalidaDelGesto } from '@/components/alumna/regresar-gesto';
 import { alPop, anterior, empezar, mover, pantalla, type Rastro, regreso } from '@/lib/alumna/rastro';
 
 /**
@@ -111,10 +112,12 @@ export function useRegreso(madre: { href: string; nombre: string }) {
 /**
  * La liga de la ✕ de una página hija (`CerrarHija`). Sin JS y al hidratar, una liga a la madre. Con una pantalla
  * anterior de la app, lleva su dirección y su nombre, y el clic regresa con el atrás del navegador (`volver`). Sin ella,
- * va a la madre reemplazando la hija: la ✕ es una vuelta atrás, y la madre no debe creer que venía de la hija.
+ * va a la madre reemplazando la hija: la ✕ es una vuelta atrás, y la madre no debe creer que venía de la hija. Deslizar
+ * para regresar (celular) hace lo mismo que el toque.
  */
 export function LigaRegreso({ madre, className, children }: { madre: { href: string; nombre: string }; className?: string; children: React.ReactNode }) {
   const { href, etiqueta, pasos, desde } = useRegreso(madre);
+  useSalidaDelGesto((router) => (pasos ? volver(pasos, desde) : router.replace(href)));
   return (
     <Link
       href={href}

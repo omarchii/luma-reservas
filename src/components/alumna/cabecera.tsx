@@ -6,6 +6,7 @@ import { ET } from '@/components/alumna/et';
 import { CERRAR_CIRCULO } from '@/components/alumna/cerrar-circulo';
 import { Marca } from '@/components/alumna/marca';
 import { Migas } from '@/components/alumna/migas';
+import { SalidaDelGesto } from '@/components/alumna/regresar-gesto';
 import { cn } from '@/lib/utils';
 
 /*
@@ -35,6 +36,8 @@ export function CabeceraCelular({ href, label }: { href: string; label: string }
       >
         <ChevronLeft aria-hidden className="size-4" strokeWidth={2} />
       </Link>
+      {/* Deslizar para regresar (celular) va a donde va el círculo. */}
+      <SalidaDelGesto href={href} />
       <Marca className="mr-auto ml-1" />
       <CampanaCel />
     </div>

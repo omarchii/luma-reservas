@@ -8,6 +8,7 @@ import { useAvisos } from '@/components/alumna/avisos/avisos-contexto';
 import { Bandeja } from '@/components/alumna/avisos/bandeja';
 import { CIRCULO_CAMPANA } from '@/components/alumna/cerrar-hija';
 import { useRegreso, volver } from '@/components/alumna/rastro';
+import { useSalidaDelGesto } from '@/components/alumna/regresar-gesto';
 import { aTextLink } from '@/components/alumna/text-link';
 import type { BandejaVista } from '@/lib/avisos/bandeja';
 import { cuantosNuevos } from '@/lib/avisos/bandeja-vista';
@@ -82,6 +83,8 @@ const CUENTA = { href: '/cuenta', nombre: 'Cuenta' };
 export function CerrarAvisos() {
   const router = useRouter();
   const { pasos, desde } = useRegreso(CUENTA);
+  // Deslizar para regresar (celular) hace lo mismo que la ✕.
+  useSalidaDelGesto(() => (pasos ? volver(pasos, desde) : router.replace(CUENTA.href)));
   useEffect(() => {
     marca('leer');
   }, []);
