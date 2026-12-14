@@ -4,13 +4,28 @@ import { COACH, DUENA, revisarAccesibilidad, visit } from './helpers';
 /*
  * Ajustes › Textos legales (plan de Ajustes, C6). No guarda los Términos (la base es compartida: un cambio de fondo les
  * pide aceptarlos a todas las alumnas de las otras pruebas, y una corrección cambia su «Última actualización»); guardar de
- * verdad lo prueba la ida y vuelta, al final de todo. Por ahora solo los Términos tienen pantalla (ELECCIONES-P3,
- * 2026-12-13): el Aviso de privacidad y el Permiso de salud van apagados.
+ * verdad lo prueba la ida y vuelta, al final de todo. Lo que se manda a guardar se cambia en el camino cuando hace falta
+ * (`sinGuardar`): el servidor contesta «sin cambio». Los tres textos abren (bloque 14, parte D).
  */
 
 const ACCION = (r: { method(): string; headers(): Record<string, string> }) => r.method() === 'POST' && !!r.headers()['next-action'];
 const pc = (page: Page) => (page.viewportSize()?.width ?? 0) >= 1024;
 const CANCELACION = '/panel/ajustes/textos/terminos?parte=Pol%C3%ADtica%20de%20Cancelaci%C3%B3n';
+
+/** Lo que se manda a guardar vuelve al texto de antes (`de` → `a`); con `marcaMala`, la primera vez como si alguien más hubiera guardado. */
+async function sinGuardar(page: Page, de: string, a: string, marcaMala = false) {
+  let primera = marcaMala;
+  await page.route('**/panel/ajustes/textos/**', async (route) => {
+    const cuerpo = route.request().postData() ?? '';
+    if (!ACCION(route.request()) || !cuerpo.includes('"documento"')) return route.fallback();
+    let nuevo = cuerpo.split(de).join(a);
+    if (primera) {
+      primera = false;
+      nuevo = nuevo.replace(/"marca":"[^"]+"/, '"marca":"otra"');
+    }
+    await route.continue({ postData: nuevo });
+  });
+}
 
 /** Escribe un renglón más al final de la caja. */
 async function agregarRenglon(page: Page, renglon: string) {
@@ -24,33 +39,58 @@ async function agregarRenglon(page: Page, renglon: string) {
 test.describe('Textos legales', () => {
   test.use({ storageState: DUENA });
 
-  test('la lista: tres textos, solo los Términos abren, el permiso de salud provisional y dónde se leen', async ({ page }) => {
+  test('la lista: tres textos que abren, el permiso de salud provisional y dónde se leen', async ({ page }) => {
     await visit(page, '/panel/ajustes/textos');
     await expect(page.getByRole('heading', { level: 1, name: 'Textos legales' })).toBeVisible();
     await expect(page.getByRole('link', { name: /Términos y condiciones.*secciones · 31 de octubre de 2026/ })).toBeVisible();
-    await expect(page.getByText('Aviso de privacidad', { exact: true })).toBeVisible();
-    await expect(page.getByText(/secciones · 5 de diciembre de 2026/)).toBeVisible();
-    await expect(page.getByText('Una frase', { exact: true })).toBeVisible();
-    await expect(page.getByText('Falta que lo revise un abogado')).toBeVisible();
-    await expect(page.getByRole('link', { name: /Aviso de privacidad|Permiso de salud/ })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: /Aviso de privacidad.*secciones · 5 de diciembre de 2026/ })).toBeVisible();
+    // «Una frase», sin fecha, hasta el primer cambio de fondo.
+    await expect(page.getByRole('link', { name: /Permiso de salud\s*Una frase\s*Falta que lo revise un abogado/ })).toBeVisible();
     await expect(page.getByText('Se leen en la app y en lumapilates.mx')).toBeVisible();
+    // Las tres del mismo alto; en computadora, en un renglón.
+    const cajas = await page.getByRole('link', { name: /Términos|Aviso|Permiso/ }).evaluateAll((ls) => ls.map((l) => l.getBoundingClientRect()).map((r) => [Math.round(r.top), Math.round(r.height)]));
+    expect(cajas).toHaveLength(3);
+    if (pc(page)) expect(new Set(cajas.map((c) => c.join(','))).size).toBe(1);
     await revisarAccesibilidad(page);
-    await page.getByRole('link', { name: /Términos y condiciones/ }).click();
-    await expect(page.getByRole('heading', { level: 1, name: 'Términos y condiciones' })).toBeVisible();
+    await page.getByRole('link', { name: /Aviso de privacidad/ }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Aviso de privacidad' })).toBeVisible();
   });
 
-  test('el Aviso de privacidad y el Permiso de salud todavía no se abren', async ({ page }) => {
-    for (const doc of ['privacidad', 'salud']) {
-      // «No encontrada» (con `loading.tsx` la respuesta ya salió con 200: Next pinta su página de no encontrada).
-      await page.goto(`/panel/ajustes/textos/${doc}`);
-      await expect(page.getByRole('heading', { level: 1, name: 'Uy, aquí no hay nada.' })).toBeVisible();
-      await expect(page.getByRole('textbox', { name: 'Texto', exact: true })).toHaveCount(0);
-    }
+  test('el Aviso de privacidad abre en la Introducción, que no lleva título', async ({ page }) => {
+    await visit(page, '/panel/ajustes/textos/privacidad');
+    const intro = page.getByRole('button', { name: /Introducción/ });
+    await expect(intro).toBeVisible();
+    if (!pc(page)) await intro.click();
+    else await expect(intro).toHaveAttribute('aria-current', 'true');
+    await expect(page.getByRole('textbox', { name: 'Texto', exact: true })).toContainText('En LÜMA Pilates, respetamos tu privacidad');
+    await expect(page.getByLabel('Título de la sección')).toHaveCount(0);
+    if (!pc(page)) await expect(page.getByText('Privacidad · introducción')).toBeVisible();
+  });
+
+  test('el Permiso de salud: un solo texto y su hoja', async ({ page }) => {
+    await visit(page, '/panel/ajustes/textos/salud');
+    await expect(page.getByRole('heading', { level: 1, name: 'Permiso de salud' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Secciones' })).toHaveCount(0);
+    await expect(page.getByLabel('Título de la sección')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Cambia algo primero' })).toBeDisabled();
+    await agregarRenglon(page, 'Otra frase.');
+    await page.getByRole('button', { name: 'Guardar los cambios' }).click();
+    const hoja = page.getByRole('dialog', { name: '¿Qué tanto cambió?' });
+    await expect(hoja.getByText('No se le avisa a nadie')).toBeVisible();
+    await expect(hoja.getByRole('button', { name: 'Guardar sin pedirles nada' })).toBeVisible();
+    await hoja.getByRole('radio', { name: /Es un cambio de fondo/ }).click();
+    await expect(hoja.getByText('Les llega un aviso en su app')).toBeVisible();
+    await expect(hoja.getByText(/alumna/)).toHaveCount(0);
+    await expect(hoja.getByRole('button', { name: 'Guardar y avisarles' })).toBeVisible();
+    await revisarAccesibilidad(page);
+    await hoja.getByRole('button', { name: 'Regresar al texto' }).click();
+    await expect(hoja).toBeHidden();
   });
 
   test('Términos: secciones, el editor, «Cambia algo primero» y la hoja sin ✕', async ({ page }) => {
     await visit(page, '/panel/ajustes/textos/terminos');
-    await expect(page.getByRole('button', { name: /Introducción/ })).toHaveCount(0);
+    // La Introducción, primer renglón, sin número.
+    await expect(page.getByRole('button', { name: /Introducción/ })).toHaveCount(1);
     // Cada renglón mide 50 con su línea adentro (`.b3-s`, p3-linea.css:205-206).
     const alto = await page.getByRole('button', { name: /Política de Cancelación/ }).evaluate((b) => [b.getBoundingClientRect().height, b.parentElement!.getBoundingClientRect().height]);
     expect(alto).toEqual([50, 50]);
@@ -63,9 +103,9 @@ test.describe('Textos legales', () => {
       await expect(page.getByText('Términos · sección 2')).toBeVisible();
     } else {
       await expect(page.getByRole('heading', { name: 'Secciones' })).toBeVisible();
-      // Abre elegida la primera.
-      await expect(page.getByRole('button', { name: /Reservaciones/ })).toHaveAttribute('aria-current', 'true');
-      await expect(page.getByLabel('Título de la sección')).toHaveValue('Reservaciones');
+      // Abre elegida la Introducción, sin título.
+      await expect(page.getByRole('button', { name: /Introducción/ })).toHaveAttribute('aria-current', 'true');
+      await expect(page.getByLabel('Título de la sección')).toHaveCount(0);
       await page.getByRole('button', { name: /Política de Cancelación/ }).click();
       await expect(page.getByRole('button', { name: /Política de Cancelación/ })).toHaveAttribute('aria-current', 'true');
     }
@@ -76,14 +116,16 @@ test.describe('Textos legales', () => {
     await agregarRenglon(page, 'Una línea nueva.');
     await page.getByRole('button', { name: 'Guardar los cambios' }).click();
     const hoja = page.getByRole('dialog', { name: '¿Qué tanto cambió?' });
-    await expect(hoja.getByText('Términos y condiciones · Política de Cancelación')).toBeVisible();
+    // Bajo el título, el texto y la sección solo en ventana (en celular, un solo renglón de apoyo: el de la opción).
+    if (pc(page)) await expect(hoja.getByText('Términos y condiciones · Política de Cancelación')).toBeVisible();
+    else await expect(hoja.getByText('Nadie tiene que aceptar de nuevo.')).toBeVisible();
     await expect(hoja.getByRole('button', { name: /Cerrar/ })).toHaveCount(0);
     await expect(hoja.getByRole('radio', { name: /Solo corregí algo/ })).toHaveAttribute('aria-checked', 'true');
     await expect(hoja.getByRole('button', { name: 'Guardar sin pedirles nada' })).toBeVisible();
     await hoja.getByRole('radio', { name: /Solo corregí algo/ }).press('ArrowRight');
     await expect(hoja.getByRole('radio', { name: /Es un cambio de fondo/ })).toBeFocused();
     await expect(hoja.getByRole('button', { name: 'Guardar y pedirles que acepten' })).toBeVisible();
-    await expect(hoja.getByText(/Se les pedirá aceptarlo/)).toHaveCount(0);
+    await expect(hoja.getByText(/Se les pedirá aceptarlo a \d+ alumnas|Se le pedirá aceptarlo a 1 alumna|Hoy no hay alumnas a quienes pedírselo/)).toBeVisible();
     await revisarAccesibilidad(page);
     await hoja.getByRole('button', { name: 'Regresar al texto' }).click();
     await expect(hoja).toBeHidden();
@@ -198,6 +240,29 @@ test.describe('Textos legales', () => {
     await expect(page.getByRole('button', { name: 'Guardando…' })).toBeVisible();
     await expect(page.getByRole('main').getByRole('alert')).toHaveText('No se pudo guardar. Revisa tu internet y vuelve a intentar.');
     await expect(page.getByRole('textbox', { name: 'Texto', exact: true })).toContainText('Cambio que no se guarda.');
+  });
+
+  test('el error del servidor va junto a su campo, con lo escrito', async ({ page }) => {
+    await visit(page, '/panel/ajustes/textos/terminos?seccion=2');
+    await page.getByLabel('Título de la sección').fill('');
+    await page.getByRole('button', { name: 'Guardar los cambios' }).click();
+    await page.getByRole('dialog', { name: '¿Qué tanto cambió?' }).getByRole('button', { name: 'Guardar sin pedirles nada' }).click();
+    await expect(page.getByRole('main').getByRole('alert')).toHaveText('Cada sección lleva su título.');
+    await expect(page.getByLabel('Título de la sección')).toHaveAttribute('aria-invalid', 'true');
+    await expect(page.getByLabel('Título de la sección')).toBeFocused();
+  });
+
+  test('alguien guardó mientras lo veías: lo escrito se queda y «Guardar mi texto» no vuelve a preguntar', async ({ page }) => {
+    await visit(page, '/panel/ajustes/textos/terminos?seccion=3');
+    await agregarRenglon(page, 'Mi texto.');
+    await sinGuardar(page, ',{"tipo":"parrafo","texto":"Mi texto."}', '', true);
+    await page.getByRole('button', { name: 'Guardar los cambios' }).click();
+    await page.getByRole('dialog', { name: '¿Qué tanto cambió?' }).getByRole('button', { name: 'Guardar sin pedirles nada' }).click();
+    await expect(page.getByRole('main').getByRole('alert')).toHaveText('Alguien cambió esto mientras lo veías.');
+    await expect(page.getByRole('textbox', { name: 'Texto', exact: true })).toContainText('Mi texto.');
+    await page.getByRole('button', { name: 'Guardar mi texto' }).click();
+    await expect(page.getByText('Listo. Los Términos ya están al día.')).toBeVisible();
+    await expect(page.getByRole('dialog', { name: '¿Qué tanto cambió?' })).toHaveCount(0);
   });
 
   test('desde Políticas, «Abrir los Términos» abre esa sección', async ({ page }) => {
