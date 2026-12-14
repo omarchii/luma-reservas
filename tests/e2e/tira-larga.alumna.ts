@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ALUMNA, botonesDeLaTira, conTiraLarga, esComputadora, revisarAccesibilidad, visit } from './alumna-helpers';
+import { ALUMNA, OFERTA_SIN, botonesDeLaTira, conTiraLarga, esComputadora, revisarAccesibilidad, visit } from './alumna-helpers';
 
 /*
  * La tira de días larga: más de 7 botones en todos los anchos (plan de Ajustes, D1; dibujo: bloque 6, `cal6`, y bloque 14,
@@ -280,6 +280,30 @@ test.describe('la tira con más de 7 días', () => {
     });
     expect(hueco).toBe(12);
     expect(boton).toBeCloseTo((adentro - 7 * hueco) / 7.5, 0);
+  });
+});
+
+test.describe('la tira con más de 7 días, con el aviso del lugar liberado', () => {
+  test.skip(!process.env.E2E_ABRE_DIAS, 'Solo con E2E_ABRE_DIAS (30 días abiertos)');
+  test.use({ storageState: OFERTA_SIN });
+
+  // B, «Efectos»: en celular y tableta el mes (con «Hoy») y la vista salen del lector y del toque al terminar de apagarse; el
+  // título solo queda transparente (al cerrar la ventana del lugar el foco va a él, 4c).
+  test('en celular y tableta, el mes y la vista quedan escondidos y el título solo transparente', async ({ page }) => {
+    test.skip(esComputadora(page), 'Celular y tableta');
+    for (const ancho of [390, 768]) {
+      await page.setViewportSize({ width: ancho, height: 900 });
+      await page.evaluate(() => sessionStorage.clear()).catch(() => undefined);
+      await visit(page, '/?vista=dia');
+      await page.getByRole('dialog').getByRole('button', { name: 'Cerrar y decidir después' }).click();
+      await expect(page.locator('[data-aviso-oferta]')).toBeVisible();
+      const renglon = page.locator('[data-titulo-horario]').filter({ visible: true });
+      await expect(renglon, `${ancho}: con la tira`).toHaveAttribute('data-tira', '');
+      await expect(renglon.locator('p[data-apaga-con-aviso~="flota"]'), `${ancho}: el mes, fuera del lector`).toHaveCSS('visibility', 'hidden');
+      await expect(renglon.locator('[data-apaga-con-aviso~="vista-tira"]'), `${ancho}: la vista, fuera del lector`).toHaveCSS('visibility', 'hidden');
+      await expect(renglon.locator('div[data-apaga-con-aviso="flota-cel"]'), `${ancho}: el título, transparente`).toHaveCSS('opacity', '0');
+      await expect(renglon.getByRole('heading').first(), `${ancho}: el título, en el lector`).toHaveCSS('visibility', 'visible');
+    }
   });
 });
 
