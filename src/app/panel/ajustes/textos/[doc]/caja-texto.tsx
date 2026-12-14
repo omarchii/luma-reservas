@@ -149,8 +149,9 @@ export function CajaTexto({ id, idEtiqueta, inicial, onCambio, describedBy, inva
         document.execCommand('insertText', false, texto);
       }}
       dangerouslySetInnerHTML={html}
+      // Vacía mide lo que un renglón (p3-linea.css:212-213: 14 + 24 + 8 + 6 = 52), como el renglón vacío del dibujo.
       className={cn(
-        'block w-full min-w-0 rounded-[1rem] bg-surface px-4 pt-3.5 pb-1.5 text-base leading-[1.5] text-ink shadow-[inset_0_0_0_1px_var(--line-2)] outline-none [overflow-wrap:anywhere] whitespace-pre-wrap',
+        'block min-h-13 w-full min-w-0 rounded-[1rem] bg-surface px-4 pt-3.5 pb-1.5 text-base leading-[1.5] text-ink shadow-[inset_0_0_0_1px_var(--line-2)] outline-none [overflow-wrap:anywhere] whitespace-pre-wrap',
         // El bloque que deshacer deja vacío (sin hijos) no ocupa lugar; el renglón vacío a propósito es `<div><br></div>`.
         '[&>div]:mb-2 [&>div:empty]:hidden focus:shadow-[inset_0_0_0_1.5px_var(--ink)] aria-invalid:shadow-[inset_0_0_0_1.5px_var(--em)] aria-invalid:focus:shadow-[inset_0_0_0_1.5px_var(--em)]',
       )}
