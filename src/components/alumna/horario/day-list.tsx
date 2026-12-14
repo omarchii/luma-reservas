@@ -124,15 +124,16 @@ function ClaseRow({ c, coach, href, selected, dimmed, verbo, lista, angosta }: {
       {/* Sin `min-w-0`: el bloque no baja del ancho de la hora (es el estado el que cede, C8 espera-12). «con <coach>» no
           cuenta para ese mínimo (`w-0 min-w-full`): ocupa lo que haya y se corta con «…». */}
       <span className="flex flex-1 flex-col gap-0.5 lg:contents">
-        {/* En computadora, la hora y «con <coach>» en rem (revisión de Fable del bloque 14 B, puntos 2 y 3): crecen con la letra al
-            150 % como el dibujo (`zoom: 1.5`); con la letra normal miden lo mismo (30 y 17 px). La foto, igual: de 30 × 40, sin
-            aplastarse. */}
+        {/* En computadora, la hora en rem (revisión de Fable del bloque 14 B, puntos 2 y 3): crece con la letra al 150 % como el
+            dibujo (`zoom: 1.5`); con la letra normal mide lo mismo (30 px). La foto, igual: de 30 × 40, sin aplastarse.
+            «con <coach>» se queda en px: en rem, a 1024 y 1280 se cortaba junto al «Reservar» de la 4c (168 × 66 al 150 %; en el
+            dibujo, 92 × 37 con la letra normal). Apartado para el usuario. */}
         <Hora time={c.time} apagada={apagada} className={cn('lg:min-w-32 lg:text-[1.875rem]', angosta ? ANG_HORA : SIN_ANCHO)} />
         <span className={cn('w-0 min-w-full truncate text-sm lg:hidden', apagada ? 'text-ink/70' : 'text-(--a-txt2)')}>con {coach.short}</span>
       </span>
       <CoachAvatar data-foto-fila coach={coach} size="s" className={cn('hidden lg:grid lg:w-[1.875rem] lg:text-[0.8125rem]', angosta ? ANG_FOTO : SIN_FOTO, apagada && 'opacity-50')} />
       <span className="hidden min-w-0 flex-1 flex-col gap-1.5 lg:flex">
-        <b className={cn('truncate font-medium lg:text-[1.0625rem]', apagada && 'text-ink/70')}>con {coach.short}</b>
+        <b className={cn('truncate font-medium', apagada && 'text-ink/70')}>con {coach.short}</b>
         <Estado c={c} apagada={apagada} lista={lista} />
       </span>
       <span className="min-w-0 lg:hidden">
