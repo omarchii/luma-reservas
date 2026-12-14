@@ -333,17 +333,22 @@ test.describe('El horario con cuenta', () => {
     await expect(fotoProxima).toHaveCount(1);
     // Cada texto de la tarjeta (medido por sus letras, no por su caja) dentro de su relleno, y la foto sin pisar el texto.
     // `ancho`: lo que mide la tarjeta entera, en rem (a 1024, 8.67; a 1280 y 1440, 11.5).
+    // La coach sin foto lleva su inicial dentro del cuadro de la foto (CoachAvatar): esa letra es parte de la foto, no texto
+    // que la foto pueda pisar. Antes se contaba y la prueba fallaba según el día: la clase de Sofía es la última de los 7 días
+    // (e2e-prepare.ts), de Gaby (la única con foto) si hoy es sábado, domingo o lunes, y de otra coach, con su inicial, de
+    // martes a viernes. Por eso, abajo, cada ancho se mide con la foto y con la inicial, sea el día que sea.
     const medir = () =>
       proxima.evaluate((s) => {
         const caja = s.getBoundingClientRect();
         const cs = getComputedStyle(s);
         const derecha = caja.right - parseFloat(cs.paddingRight) - parseFloat(cs.borderRightWidth);
+        const fotoCoach = s.querySelector(':scope > div > span[aria-hidden]')!;
         const textos = document.createTreeWalker(s, NodeFilter.SHOW_TEXT);
         const fuera: string[] = [];
         let izquierdaTexto = Infinity;
         while (textos.nextNode()) {
           const n = textos.currentNode as Text;
-          if (!n.data.trim()) continue;
+          if (!n.data.trim() || fotoCoach.contains(n)) continue;
           const r = document.createRange();
           r.selectNodeContents(n);
           for (const c of r.getClientRects()) {
@@ -354,17 +359,34 @@ test.describe('El horario con cuenta', () => {
         }
         // «Ver mi reserva» entero (con su orilla) dentro del relleno de la tarjeta.
         if (s.querySelector('a')!.getBoundingClientRect().right > derecha + 0.5) fuera.push('el botón «Ver mi reserva»');
-        const foto = s.querySelector(':scope > div > span[aria-hidden]')!.getBoundingClientRect();
+        const foto = fotoCoach.getBoundingClientRect();
         const pisa = foto.width > 0 && foto.right > izquierdaTexto + 0.5;
         const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
         return { fuera, pisa, ancho: caja.width / rem };
       });
+    // Si la coach de su clase tiene foto, se mide también con su inicial, como sale la que no tiene (la foto se esconde y la
+    // letra va en su lugar, como en CoachAvatar; luego se deja como estaba). Si ya trae la inicial, basta con medirla así.
+    const conInicial = (si: boolean) =>
+      fotoProxima.evaluate((a, si) => {
+        const img = a.querySelector('img');
+        if (!img) return false;
+        img.style.display = si ? 'none' : '';
+        if (si) a.append('V');
+        else if (a.lastChild?.nodeType === Node.TEXT_NODE) a.lastChild.remove();
+        return true;
+      }, si);
     for (const w of [1024, 1280, 1440]) {
       await page.setViewportSize({ width: w, height: 900 });
       await expect(fotoProxima, `${w}: con la letra normal, la foto`).toBeVisible();
       const m = await medir();
       expect(m.fuera, `${w}: con la letra normal, todo dentro`).toEqual([]);
       expect(m.pisa, `${w}: con la letra normal, la foto no pisa el texto`).toBe(false);
+      if (await conInicial(true)) {
+        const i = await medir();
+        await conInicial(false);
+        expect(i.fuera, `${w}: con la letra normal y la inicial, todo dentro`).toEqual([]);
+        expect(i.pisa, `${w}: con la letra normal, la inicial no cuenta como texto pisado`).toBe(false);
+      }
     }
     await letraGrande(page);
     for (const w of [1024, 1280, 1440]) {
