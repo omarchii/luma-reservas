@@ -634,8 +634,14 @@ for (const [proyecto, ancho] of ANCHOS) {
       for (const w of [1440, 1280, 1100, 1024]) {
         await page.setViewportSize({ width: w, height: 900 });
         await expect.poll(async () => (await caja(columna)).width, { message: `${w}: la columna de 372` }).toBe(372);
-        const [a, c, t] = [await caja(aviso), await caja(campana), await caja(titulo)];
-        expect(Math.round(c.x - (a.x + a.width)), `${w}: 16 px antes de la campana`).toBe(16);
+        // La columna ya mide 372, pero el renglón puede ir un cuadro atrás (las caritas se quitan al medir): se espera a que
+        // el aviso llegue a su lugar.
+        const hueco = async () => {
+          const [a, c] = [await caja(aviso), await caja(campana)];
+          return Math.round(c.x - (a.x + a.width));
+        };
+        await expect.poll(hueco, { message: `${w}: 16 px antes de la campana` }).toBe(16);
+        const [a, t] = [await caja(aviso), await caja(titulo)];
         expect(t.x + t.width, `${w}: deja libre el título`).toBeLessThan(a.x);
         if (w >= 1200) {
           expect(a.width, `${w}: de 400`).toBe(400);
