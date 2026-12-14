@@ -1830,6 +1830,11 @@ async function main() {
 
     // Permisos (plan de Ajustes, B1 y B2): seis puestos, uno sin nadie, y Paola sin puesto, solo para sus capturas.
     if (process.env.CAPTURAS_PERMISOS) await (await import('./e2e-datos-permisos')).prepararPermisosCapturas(db, hash);
+
+    // --- bloque 14 B ---
+    // La escena de las fotos de la tira (bloque 14, parte B), encima de la de Ajustes: coaches con foto y con los nombres del
+    // dibujo, la del aviso se llama Sofía y las dos con el punto de la campana. Solo con CAPTURAS_ESCENA_B14=1.
+    if (ESCENA_AJUSTES && process.env.CAPTURAS_ESCENA_B14) await (await import('./e2e-datos-escena-b14')).prepararEscenaB14(db, ahora, FIXTURES, sofia.id);
   } finally {
     await closeDb();
   }

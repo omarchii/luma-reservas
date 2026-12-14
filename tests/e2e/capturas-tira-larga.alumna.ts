@@ -68,6 +68,15 @@ async function elegir(page: Page, n: number | 'ultimo') {
   await expect(b).toHaveAttribute('aria-pressed', 'true');
   await page.waitForTimeout(600);
 }
+/**
+ * Con CAPTURAS_ESCENA_B14=1 (scripts/e2e-datos-escena-b14.ts), el día de la escena (mañana y tarde como el dibujo); sin ella,
+ * el día `n`. Solo en los estados en que el dibujo no pide un día por su lugar en la tira.
+ */
+async function elegirEscenaO(page: Page, n: number) {
+  if (process.env.CAPTURAS_ESCENA_B14) await elegirLaEscena(page);
+  else await elegir(page, n);
+  await page.waitForTimeout(400);
+}
 async function fotoB(page: Page, estado: string, ancho: number) {
   await page.mouse.move(0, 0);
   await page.waitForTimeout(300);
@@ -81,6 +90,7 @@ test('bloque 14 B: tableta, celular, letra al 150 % y la tira al final', async (
     for (const ancho of [600, 768, 1023]) {
       await page.setViewportSize({ width: ancho, height: 1024 });
       await visit(page, '/?vista=dia');
+      if (process.env.CAPTURAS_ESCENA_B14) await elegirLaEscena(page);
       await fotoB(page, 'tab', ancho);
     }
     for (const [ancho, alto, cortado] of [
@@ -104,7 +114,7 @@ test('bloque 14 B: tableta, celular, letra al 150 % y la tira al final', async (
     await fotoB(page, 'lejos', 768);
     await visit(page, '/?vista=dia');
     await letraGrande(page);
-    await elegir(page, 3);
+    await elegirEscenaO(page, 3);
     await fotoB(page, 'letra150', 768);
     return;
   }
@@ -116,11 +126,12 @@ test('bloque 14 B: tableta, celular, letra al 150 % y la tira al final', async (
     await fotoB(page, 'fin', ancho);
     await visit(page, '/?vista=dia');
     await letraGrande(page);
-    await elegir(page, 3);
+    await elegirEscenaO(page, 3);
     await fotoB(page, 'letra150', ancho);
   }
   await page.setViewportSize({ width: 768, height: 1024 });
   await visit(page, '/?vista=dia');
+  if (process.env.CAPTURAS_ESCENA_B14) await elegirLaEscena(page);
   await fotoB(page, 'tab-raton', 768);
 });
 
@@ -145,8 +156,10 @@ test.describe('bloque 14 B: con el aviso de lugar liberado', () => {
       const aviso = page.locator('[data-aviso-oferta]');
       await expect(aviso).toBeVisible();
       await aviso.dispatchEvent('pointerover');
-      await elegir(page, 3);
+      await elegirEscenaO(page, 3);
       await expect(aviso).toBeVisible();
+      // El cursor a una orilla: sobre la campana saldría con su color de «al pasar el cursor».
+      await page.mouse.move(0, 0);
       await page.waitForTimeout(500);
       await fotoFija(page, `${B14}/aviso${grande ? '150' : ''}-${ancho}-app.png`);
     }
