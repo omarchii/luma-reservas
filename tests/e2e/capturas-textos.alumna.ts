@@ -9,9 +9,8 @@ import { fotoFija } from './capturas-comun';
 // lista, «Vale desde el 9 de diciembre»). Sus sesiones: `textosDe(…)` (con `pnpm fotos` entran solas).
 // Lo que los datos no traen se arma en el navegador, sin tocar la app: solo Privacidad (C2), las
 // tarjetas sin partes que nombrar (C3), «Mientras lo leías…» (C4, la versión que manda «Acepto» se cambia), «Saliendo…» y no
-// se pudo salir (C5, la salida se detiene o se corta). «Gracias, Sofía…» (C7) se deja como lo deja «Acepto» y se abre Reservar.
-// Sin contacto del estudio (C2) no sale aquí: la página cambiada en el navegador ya no se hidrata; lo mira
-// tests/alumna-textos-cuerpo.test.tsx.
+// se pudo salir (C5, la salida se detiene o se corta). Sin contacto del estudio (C2) se quita su ajuste en la base de
+// pruebas y se devuelve (`sinContacto`). «Gracias, Sofía…» (C7) se deja como lo deja «Acepto» y se abre Reservar.
 // Celular a 390 × 844 y tableta a 600 × 960, 768 × 1024 y 1023 × 768 (proyecto del teléfono); computadora a 1024, 1280 y 1440.
 test.skip(!process.env.CAPTURAS || !process.env.CAPTURAS_AJUSTES, 'Solo con CAPTURAS=1 y CAPTURAS_AJUSTES=1');
 test.setTimeout(420_000);
@@ -75,6 +74,22 @@ async function retocar(page: Page, cambiar: (d: Datos) => void) {
         .join('\n'),
     );
   });
+}
+
+/**
+ * Sin WhatsApp, correo ni teléfono del estudio (C2): se quita su ajuste «contacto» en la base de pruebas (solo existe con
+ * E2E=1, src/app/api/pruebas/contacto) y se devuelve al terminar, pase lo que pase. Las pruebas van de una en una (workers: 1).
+ */
+async function sinContacto(page: Page, mientras: () => Promise<void>) {
+  const url = `http://localhost:${process.env.E2E_PORT ?? '3100'}/api/pruebas/contacto`;
+  const quitado = await page.request.delete(url);
+  expect(quitado.ok()).toBe(true);
+  const { antes } = (await quitado.json()) as { antes: unknown };
+  try {
+    await mientras();
+  } finally {
+    expect((await page.request.put(url, { data: { antes } })).ok()).toBe(true);
+  }
 }
 
 for (const [proyecto, ancho] of ANCHOS) {
@@ -216,7 +231,7 @@ for (const [proyecto, ancho] of ANCHOS) {
         });
       });
 
-      test('solo Privacidad (C2); los dos sin partes, por orden (C3)', async ({ page }) => {
+      test('solo Privacidad, con y sin contacto del estudio (C2); los dos sin partes, por orden (C3)', async ({ page }) => {
         let que: 'pri' | 'orden' = 'pri';
         await retocar(page, (d) => {
           if (que === 'pri') d.pendientes = d.pendientes.filter((p) => p.documento === 'privacidad');
@@ -227,6 +242,13 @@ for (const [proyecto, ancho] of ANCHOS) {
           await visit(page, '/textos');
           await expect(page.getByRole('heading', { level: 1, name: 'Cambiamos nuestro aviso de privacidad' })).toBeVisible();
           await foto(page, w, 'privacidad');
+          await sinContacto(page, async () => {
+            await visit(page, '/textos');
+            await expect(page.getByRole('heading', { level: 1, name: 'Cambiamos nuestro aviso de privacidad' })).toBeVisible();
+            await expect(page.getByRole('link', { name: 'Escríbenos' })).toHaveCount(0);
+            await expect(page.getByRole('button', { name: 'Ahora no' })).toBeVisible();
+            await foto(page, w, 'sincontacto');
+          });
           if (w === 1280 || w === 390) {
             que = 'orden';
             await visit(page, '/textos');
