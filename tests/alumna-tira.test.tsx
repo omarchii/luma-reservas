@@ -37,6 +37,8 @@ describe('la tira con más de 7 días (D1)', () => {
     // Celular a 390: días de 51.7, 8 entre ellos, 20 de relleno.
     const w = 51.7;
     expect(asomaMedio(w)).toBeCloseTo(33.85);
+    // Con la letra al 150 % el hueco es de 12 (va en rem).
+    expect(asomaMedio(w, 12)).toBeCloseTo(37.85);
     const base = { ancho: w, vista: 390, rellenoIzq: 20, rellenoDer: 20, asoma: asomaMedio(w), max: 1000 };
     // Al principio, el sexto día se ve entero: no se mueve.
     expect(destinoDeLaTira({ ...base, izq: 20 + 5 * (w + 8), x: 0 })).toBeNull();

@@ -29,8 +29,11 @@ export function mesVisible({ elegido, botones, tira }: { elegido: (Caja & { mes:
   return (botones.find((b) => b.izq >= tira.izq - 1) ?? botones[botones.length - 1]).mes;
 }
 
-/** El día que asoma (B6, «medio día»): el elegido queda después de medio día del anterior y su espacio de 8. */
-export const asomaMedio = (ancho: number) => ancho / 2 + 8;
+/**
+ * El día que asoma (B6, «medio día»): el elegido queda después de medio día del anterior y su hueco (8 con la letra normal;
+ * el que mida la tira, que va en rem).
+ */
+export const asomaMedio = (ancho: number, hueco = 8) => ancho / 2 + hueco;
 
 /**
  * A dónde va la tira al elegir un día (B6): si ya se ve entero, se queda (null); si no, lo trae con `asoma` px antes de él

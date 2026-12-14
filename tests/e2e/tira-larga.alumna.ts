@@ -263,11 +263,23 @@ test.describe('la tira con más de 7 días', () => {
       expect(Math.round(caritas!.x - (hoy!.x + hoy!.width)), `${w}: «Hoy» a 1 rem de las caritas`).toBe(24);
       expect(Math.abs(hoy!.y + hoy!.height / 2 - (h!.y + h!.height / 2)), `${w}: en el renglón de «Horario»`).toBeLessThanOrEqual(2);
       const [ancho, boton] = await tiraDe(page).evaluate((t) => [t.clientWidth - 4, t.querySelector('button')!.getBoundingClientRect().width]);
-      // Bajo 22 rem, 5 y medio (cada día no baja de 40); a 1440, 7 y medio.
-      if (ancho + 4 < 22 * 24) expect(boton, `${w}: 5 días y medio`).toBeCloseTo((ancho - 50) / 5.5, 0);
-      else expect(boton, `${w}: 7 días y medio`).toBeCloseTo((ancho - 70) / 7.5, 0);
+      // Bajo 22 rem, 5 y medio (cada día no baja de 40); a 1440, 7 y medio. Los huecos van en rem: 15 con la letra al 150 %.
+      if (ancho + 4 < 22 * 24) expect(boton, `${w}: 5 días y medio`).toBeCloseTo((ancho - 5 * 15) / 5.5, 0);
+      else expect(boton, `${w}: 7 días y medio`).toBeCloseTo((ancho - 7 * 15) / 7.5, 0);
       expect(boton).toBeGreaterThanOrEqual(40);
     }
+  });
+  test('en tableta con la letra al 150 % (B2): siguen siete días y medio, con los huecos de 12', async ({ page }) => {
+    test.skip(esComputadora(page), 'Los anchos de tableta con el dedo se prueban con el celular');
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await visit(page, '/?vista=dia');
+    await page.addStyleTag({ content: 'html{font-size:150%!important}' });
+    const [adentro, hueco, boton] = await tiraDe(page).evaluate((t) => {
+      const e = getComputedStyle(t);
+      return [t.clientWidth - parseFloat(e.paddingLeft) - parseFloat(e.paddingRight), parseFloat(e.columnGap), t.querySelector('button')!.getBoundingClientRect().width];
+    });
+    expect(hueco).toBe(12);
+    expect(boton).toBeCloseTo((adentro - 7 * hueco) / 7.5, 0);
   });
 });
 

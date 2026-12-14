@@ -108,7 +108,7 @@ export function DayStrip({ days, selected, onSelect, apagados, onMes, onLejos, v
               vista: t.clientWidth,
               rellenoIzq,
               rellenoDer: parseFloat(estilo.paddingRight) || 0,
-              asoma: conFlechas ? rellenoIzq : asomaMedio(ancho),
+              asoma: conFlechas ? rellenoIzq : asomaMedio(ancho, parseFloat(estilo.columnGap) || 8),
               max: t.scrollWidth - t.clientWidth,
             });
       if (destino !== null) t.scrollTo({ left: destino, behavior: suave });
@@ -177,12 +177,14 @@ export function DayStrip({ days, selected, onSelect, apagados, onMes, onLejos, v
           onSelect(d.date);
         }}
         className={cn(
-          'relative flex min-h-16 shrink-0 grow-0 basis-[calc((100%-40px)/6)] snap-start min-[600px]:basis-[calc((100%-48px)/7)]',
-          larga && 'min-[600px]:basis-[calc((100%-56px)/7.5)]',
+          // Los huecos se descuentan en rem, como van (`gap-2`, `lg:gap-2.5`): con la letra al 150 % crecen y siguen cabiendo los
+          // días y medio del dibujo (B2). El celular con la letra al 150 % es de otra tanda.
+          'relative flex min-h-16 shrink-0 grow-0 basis-[calc((100%-40px)/6)] snap-start min-[600px]:basis-[calc((100%-3rem)/7)]',
+          larga && 'min-[600px]:basis-[calc((100%-3.5rem)/7.5)]',
           // En computadora, siete y medio a la vista con 10 de hueco (`a6-tira.mas` de p6-linea.css).
-          larga && 'lg:basis-[calc((100%-70px)/7.5)]',
+          larga && 'lg:basis-[calc((100%-4.375rem)/7.5)]',
           // La tira de computadora angosta (menos de 22 rem: la letra al 150 % a 1024 y 1280), 5 días y medio (B2).
-          larga && 'lg:@max-[22rem]/tira:basis-[calc((100%-50px)/5.5)]',
+          larga && 'lg:@max-[22rem]/tira:basis-[calc((100%-3.125rem)/5.5)]',
           // Con 2 px a los lados (los del dibujo) el aro de afuera se cortaría en la orilla: en la tira larga de computadora va
           // por dentro, en marfil sobre el día elegido.
           larga && 'lg:focus-visible:ring-inset lg:focus-visible:ring-offset-0',
@@ -250,7 +252,7 @@ export function DayStrip({ days, selected, onSelect, apagados, onMes, onLejos, v
             'flex snap-x snap-proximity gap-2 overflow-x-auto overscroll-x-contain px-5 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
             // B6, «medio día»: la tira descansa con medio día del anterior a la vista (medio botón y 8). Tableta: 8 arriba y 12
             // abajo, como computadora.
-            'scroll-pr-5 scroll-pl-[calc((100%-80px)/12+8px)] min-[600px]:scroll-pl-[calc((100%-96px)/15+8px)] min-[600px]:pb-3',
+            'scroll-pr-5 scroll-pl-[calc((100%-80px)/12+8px)] min-[600px]:scroll-pl-[calc((100%-6rem)/15+0.5rem)] min-[600px]:pb-3',
             // En computadora (`.pc .a6-tira.mas`): 10 de hueco, 8 arriba, 12 abajo y 2 a los lados.
             'lg:min-w-0 lg:scroll-px-0.5 lg:gap-2.5 lg:px-0.5 lg:pt-2 lg:pb-3',
           )}
