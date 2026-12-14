@@ -26,7 +26,8 @@ const UNA_ENTRA = 'max-[45rem]:animate-[luma-entra_0.25s_var(--e-ui)_both]';
 /**
  * Los Términos y el Aviso de privacidad (`legal`, p3-linea.js:272-289; bloque 14, parte D: D2, D4, D10). La Introducción
  * es el primer renglón de Secciones, sin número (en su lugar, el ícono `text` de Lucide) y su editor sin título. Con dos
- * columnas (computadora, y tableta desde 720): lista y editor juntos; sin sección pedida, la Introducción. Más angosto: sin
+ * columnas (computadora, y tableta desde 720): lista y editor juntos; sin sección pedida, la Introducción, o la sección 1 si la
+ * Introducción está vacía. Más angosto: sin
  * `?seccion` (ni `?parte`) la lista de secciones; con ella, el editor de esa sección, que es otra pantalla: la ✕ y deslizar
  * regresan a la lista (`useHijaAbierta`). Cambiar de sección no va al servidor (la dirección se cambia en el navegador).
  */
@@ -45,7 +46,8 @@ export function DocumentoTexto({ inicial }: { inicial: ConSecciones }) {
   });
   const texto = g.texto;
   const pedida = elegidaDe({ seccion: q.get('seccion') ?? undefined, parte: q.get('parte') ?? undefined }, texto);
-  const elegida: Elegida = pedida ?? 'intro';
+  // Sin sección pedida, la Introducción si tiene texto; si no (los Términos de arranque), la sección 1 (p14-d.js:119).
+  const elegida: Elegida = pedida ?? (texto.intro.trim() ? 'intro' : 0);
   const nombreSeccion = elegida === 'intro' ? INTRO : texto.secciones[elegida].titulo;
 
   function volverALista() {

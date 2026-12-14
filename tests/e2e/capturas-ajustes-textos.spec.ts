@@ -173,7 +173,8 @@ test('D2 y D4: el Aviso de privacidad y la Introducción', async ({ page }, info
   }
   // D4: la Introducción abierta y cambiada (la del Aviso de privacidad: la de los Términos de arranque está vacía).
   await fotoCon(page, info, [390, 768, 1280], `${PRI}?seccion=intro`, 'intro-editar', async () => cambiar(page, null, ' Léelo con calma.'));
-  await fotoCon(page, info, [390], TER, 'ter-doc');
+  // Los Términos al abrir: con dos columnas, en la sección 1 (su Introducción está vacía; p14-d.js:119).
+  await fotoCon(page, info, [390, 768, 1280], TER, 'ter-doc');
 });
 
 test('D3: el Permiso de salud, su hoja y su «Listo»', async ({ page }, info) => {

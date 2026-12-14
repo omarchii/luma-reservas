@@ -103,9 +103,10 @@ test.describe('Textos legales', () => {
       await expect(page.getByText('Términos · sección 2')).toBeVisible();
     } else {
       await expect(page.getByRole('heading', { name: 'Secciones' })).toBeVisible();
-      // Abre elegida la Introducción, sin título.
-      await expect(page.getByRole('button', { name: /Introducción/ })).toHaveAttribute('aria-current', 'true');
-      await expect(page.getByLabel('Título de la sección')).toHaveCount(0);
+      // La Introducción de los Términos de arranque está vacía: abre en la sección 1, con su título (p14-d.js:119).
+      await expect(page.getByRole('button', { name: /Introducción/ })).not.toHaveAttribute('aria-current');
+      await expect(page.getByRole('button', { name: /Reservaciones/ })).toHaveAttribute('aria-current', 'true');
+      await expect(page.getByLabel('Título de la sección')).toHaveValue(/Reservaciones/);
       await page.getByRole('button', { name: /Política de Cancelación/ }).click();
       await expect(page.getByRole('button', { name: /Política de Cancelación/ })).toHaveAttribute('aria-current', 'true');
     }
