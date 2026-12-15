@@ -1599,8 +1599,13 @@ test.describe('Las hojas del Inicio', () => {
         await page.getByRole('button', { name: 'Se canceló la clase', exact: true }).click();
         const renglon = hoja(page).getByText(/^No le llegó el aviso/);
         await expect(renglon).toBeVisible();
-        await expect(icono(), '«No se ha enterado» no cabe').toBeHidden();
-        // Sin el ícono, el renglón queda entero arriba de los botones (antes, a medias debajo de ellos).
+        // Sin su «Cerrar» de abajo (D-69; crítica 1, 2026-12-15: la ✕ arriba) ya cabe con «Más grande» y lleva el ícono:
+        // de verdad cabe (nada queda por desplazar) y el renglón, entero arriba de los botones.
+        await expect(hoja(page).getByRole('button', { name: 'Cerrar' })).toHaveCount(1);
+        await expect(icono(), '«No se ha enterado» cabe y lo lleva').toBeVisible();
+        await expect
+          .poll(() => hoja(page).locator('[data-desplaza]').first().evaluate((z) => z.scrollHeight - z.clientHeight), 'no queda nada por desplazar')
+          .toBeLessThanOrEqual(1);
         // Los botones se vuelven a acomodar un cuadro después: se espera a la medida final.
         await expect
           .poll(async () => {
