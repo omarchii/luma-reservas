@@ -40,17 +40,17 @@ async function leerEquipo<T>(fn: (e: Equipo) => Promise<T>): Promise<ActionResul
 }
 
 /** Para las que guardan: la cuenta real, nunca en «Ver como» (`assertWritable`), como `runAction`. */
+// La guardia va en el cuerpo de runEquipoAction, no en una auxiliar: tests/write-guard.test.ts la busca ahí.
 export async function runEquipoAction<T>(fn: (e: Equipo) => Promise<T>, nombre: string): Promise<ActionResult<T>> {
-  return medir(nombre, () => guardarEquipo(fn));
-}
-
-async function guardarEquipo<T>(fn: (e: Equipo) => Promise<T>): Promise<ActionResult<T>> {
-  const s = await requirePanelSession();
-  try {
-    return { ok: true, data: await fn(await comoEquipo(db, assertWritable(s))) };
-  } catch (err) {
-    return toActionError(err);
-  }
+  return medir(nombre, async (): Promise<ActionResult<T>> => {
+    // Fuera del try a propósito: redirect() lanza un error especial de Next que no se debe atrapar (como `runAction`).
+    const s = await requirePanelSession();
+    try {
+      return { ok: true, data: await fn(await comoEquipo(db, assertWritable(s))) };
+    } catch (err) {
+      return toActionError(err);
+    }
+  });
 }
 
 /*
