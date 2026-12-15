@@ -30,8 +30,15 @@ async function abrir(page: Page, que: Cual, c: { dia: string; id: string }) {
   await visit(page, enClases({ dia: c.dia, clase: c.id }));
   return tocar(page, que);
 }
-async function salir(h: Locator, que: Cual) {
-  await h.getByRole('button', { name: que.salir }).click();
+/**
+ * Con alumnas a las que les llega el aviso (con lugar o en la fila), «No, dejarla…» y sin ✕; si no, la ✕ y sin el «No»
+ * (D-69; crítica 1, 2026-12-15). Las clases del día `cambios` no tienen alumnas.
+ */
+async function salir(h: Locator, que: Cual, conAlumnas = false) {
+  const equis = h.getByRole('button', { name: 'Cerrar', exact: true });
+  const no = h.getByRole('button', { name: que.salir });
+  await expect(conAlumnas ? equis : no).toHaveCount(0);
+  await (conAlumnas ? no : equis).click();
   await expect(h).toBeHidden();
 }
 const unaHora = (h: Locator, hora: string) => h.getByRole('radio', { name: hora, exact: true });
@@ -81,8 +88,9 @@ for (const ancho of ['computadora', 'celular'] as const) {
     await expect(h.getByRole('radio', { name: '7:00 PM, ya hay clase' })).toBeDisabled();
     await expect(h.getByRole('radio', { name: '7:00 PM, ya hay clase' })).toHaveAttribute('title', 'Ya hay clase');
     await expect(h.getByRole('radio', { name: '6:00 PM, es la hora que tiene hoy' })).toBeDisabled();
-    // Sin ✕: se sale con «No, dejarla donde está».
-    await expect(h.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
+    // Sin alumnas a quienes avisar: con ✕ y sin «No, dejarla donde está» (D-69; crítica 1, 2026-12-15).
+    await expect(h.getByRole('button', { name: 'Cerrar', exact: true })).toHaveCount(1);
+    await expect(h.getByRole('button', { name: MOVER.salir })).toHaveCount(0);
     // Bajo el título, solo en computadora.
     const bajo = h.getByText('con Andrea', { exact: true });
     if (ancho === 'celular') await expect(bajo).toHaveCount(0);
@@ -116,8 +124,9 @@ for (const ancho of ['computadora', 'celular'] as const) {
     await enUnRenglon(h.getByText(`${nueva} no tiene cuenta: avísale tú.`));
     await expect(h.getByText(/después sigue|Es solo esta vez/)).toHaveCount(0);
     await expect(h.getByText(/avisamos/)).toHaveCount(0);
-    // Sin ✕: se sale con «No, dejarla como está», tocando afuera o bajándola.
-    await expect(h.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
+    // Sin alumnas a quienes avisar: con ✕ y sin «No, dejarla como está» (D-69; crítica 1, 2026-12-15).
+    await expect(h.getByRole('button', { name: 'Cerrar', exact: true })).toHaveCount(1);
+    await expect(h.getByRole('button', { name: COACH.salir })).toHaveCount(0);
     // Bajo el título, solo en computadora (D-52).
     const bajo = h.getByText(/ a las 7:00 PM · la da Andrea$/);
     if (ancho === 'celular') await expect(bajo).toHaveCount(0);
@@ -134,12 +143,12 @@ for (const ancho of ['computadora', 'celular'] as const) {
     // Es de Andrea, sin cuenta: su renglón toma el lugar de «Conservan su lugar…» (un solo renglón, bloque 8, punto 13).
     await enUnRenglon(m.getByText('Andrea no tiene cuenta: avísale tú.'));
     await expect(m.getByText('Conservan su lugar o cancelan sin costo.')).toHaveCount(0);
-    await salir(m, MOVER);
+    await salir(m, MOVER, true); // la llena tiene alumnas: «No» y sin ✕
     // Cambiar de coach no habla de las alumnas (lo dice el «Listo»): un solo renglón, quién sigue después.
     const c = await tocar(page, COACH);
     await expect(c.getByText(/avisamos|su lugar/)).toHaveCount(0);
     await enUnRenglon(c.getByText(/^(Solo esta clase; después sigue .+|Es solo esta vez; el horario fijo va en Ajustes)\.$/));
-    await salir(c, COACH);
+    await salir(c, COACH, true);
   });
 }
 
@@ -179,11 +188,13 @@ test('mientras guarda no se toca dos veces; si la cierran, el resultado sale en 
     b.click();
   });
   await expect(h.getByRole('button', { name: 'Moviendo…' })).toHaveAttribute('aria-busy', 'true');
-  await expect(h.getByRole('button', { name: MOVER.salir })).toBeDisabled();
+  // Sin alumnas: ni ✕ ni «No, dejarla donde está» mientras guarda (D-69; crítica 1, 2026-12-15).
+  await expect(h.getByRole('button', { name: MOVER.salir })).toHaveCount(0);
+  await expect(h.getByRole('button', { name: 'Cerrar', exact: true })).toHaveCount(0);
   // Está `aria-disabled` mientras guarda: `click()` esperaría a que se pudiera tocar.
   await unaHora(h, '1:00 PM').dispatchEvent('click');
   await expect(unaHora(h, '12:00 PM')).toBeChecked();
-  // Sin ✕, y «No, dejarla donde está» apagado mientras guarda: se cierra con Esc (o tocando afuera).
+  // Mientras guarda no hay ✕: se cierra con Esc (o tocando afuera).
   await page.keyboard.press('Escape');
   await expect(h).toBeHidden();
   soltar();

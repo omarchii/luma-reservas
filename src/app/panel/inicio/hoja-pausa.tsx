@@ -62,8 +62,8 @@ type Props = {
  */
 export function HojaPausa({ tarjeta, conApellido, ahora, alCerrar, alQuitar, acciones = ACCIONES }: Props) {
   const ultima = useUltima(tarjeta && { t: tarjeta, nombre: conApellido ? `${tarjeta.alumna.name} ${tarjeta.alumna.lastName}` : tarjeta.alumna.name });
-  // La ✕ (D-67, ELECCIONES-P10): solo mientras sus botones son «Aceptar la pausa» y «No se puede», que deciden los dos. Con
-  // «Cerrar» (no cargó, ya no se puede aceptar), en «No se puede esta vez» (trae «Regresar») y mientras guarda, sin ella.
+  // La ✕ (D-69; crítica 1, 2026-12-15): siempre, también si no cargó, si ya no se puede aceptar (sin «Cerrar» abajo) y en «No
+  // se puede esta vez» (con su «Regresar»); solo mientras guarda, sin ella.
   const [conEquis, setConEquis] = useState(true);
   return (
     <HojaD33
@@ -77,7 +77,7 @@ export function HojaPausa({ tarjeta, conApellido, ahora, alCerrar, alQuitar, acc
       // esquina, arriba del ícono, y no lo toca (hojas-2026-12-11, def\inicio-clases.cjs:37-39).
       className={cn('[&_h2]:wrap-anywhere [&>div>div:has(>h2)]:px-0', SIN_ICONO_SI_NO_CABE)}
     >
-      {ultima && <ContenidoPausa key={ultima.vez} {...ultima.valor} ahora={ahora} acciones={acciones} alCerrar={alCerrar} alQuitar={() => alQuitar(ultima.valor.t)} alCambiarEquis={setConEquis} />}
+      {ultima && <ContenidoPausa key={ultima.vez} {...ultima.valor} ahora={ahora} acciones={acciones} alQuitar={() => alQuitar(ultima.valor.t)} alCambiarEquis={setConEquis} />}
     </HojaD33>
   );
 }
@@ -85,9 +85,9 @@ export function HojaPausa({ tarjeta, conApellido, ahora, alCerrar, alQuitar, acc
 const tituloPausa = (nombre: string) => `${nombre} pide una pausa`;
 const TITULO_NO = 'No se puede esta vez';
 
-type PropsContenido = { t: TarjetaPausa; nombre: string; ahora: Date; acciones: Acciones; alCerrar: () => void; alQuitar: () => void; alCambiarEquis: (con: boolean) => void };
+type PropsContenido = { t: TarjetaPausa; nombre: string; ahora: Date; acciones: Acciones; alQuitar: () => void; alCambiarEquis: (con: boolean) => void };
 
-function ContenidoPausa({ t, nombre, ahora, acciones, alCerrar, alQuitar, alCambiarEquis }: PropsContenido) {
+function ContenidoPausa({ t, nombre, ahora, acciones, alQuitar, alCambiarEquis }: PropsContenido) {
   const zona = useRef<HTMLDivElement>(null);
   const aLaVista = useALaVista();
   const leer = () => acciones.leer({ requestId: t.id });
@@ -126,7 +126,7 @@ function ContenidoPausa({ t, nombre, ahora, acciones, alCerrar, alQuitar, alCamb
     (z?.querySelector<HTMLElement>('textarea') ?? z)?.focus({ preventScroll: true });
   }, [paso]);
   // Antes de pintar (`useLayoutEffect`): la ✕ no se asoma un instante donde no va.
-  const conEquis = paso === 'ver' && !lectura.fallo && !p?.noSePuede && !guardando;
+  const conEquis = !guardando;
   useLayoutEffect(() => alCambiarEquis(conEquis), [alCambiarEquis, conEquis]);
   const notaPasada = limitState(nota, NOTA_PAUSA_MAX).over > 0;
   const ir = (a: 'ver' | 'no') => {
@@ -215,16 +215,9 @@ function ContenidoPausa({ t, nombre, ahora, acciones, alCerrar, alQuitar, alCamb
             error={error?.mensaje}
             botones={
               lectura.fallo ? (
-                <BotonesSinLeer lectura={lectura} alCerrar={alCerrar} />
+                <BotonesSinLeer lectura={lectura} />
               ) : p?.noSePuede ? (
-                <BotonesHoja
-                  principal={<Button onClick={() => ir('no')}>No se puede</Button>}
-                  secundario={
-                    <Button variant="outline" onClick={alCerrar}>
-                      Cerrar
-                    </Button>
-                  }
-                />
+                <BotonesHoja principal={<Button onClick={() => ir('no')}>No se puede</Button>} />
               ) : (
                 <BotonesHoja
                   principal={

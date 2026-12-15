@@ -139,11 +139,11 @@ test.describe('con Juana y de verdad', () => {
     await vista(page).getByRole('button', { name: 'Volver a abrir la mañana' }).click();
     const r = page.getByRole('dialog', { name: `¿Volver a abrir la mañana del ${d.nombre}?` });
     await expect(r.getByText('Vuelven vacías: las reservas no regresan.')).toBeVisible();
-    // Las horas que regresan, con la pieza de cerrar (bloque 8, reabrir8), y sin ✕: se sale con «No, dejarla cerrada».
+    // Las horas que regresan, con la pieza de cerrar (bloque 8, reabrir8), y con ✕: sin «No, dejarla cerrada» (D-69; crítica 1, 2026-12-15).
     await expect(r.locator('[data-dia-dibujado] [data-hora]')).toHaveCount(2);
     await expect(r.locator('[data-dia-dibujado] [data-sale]')).toHaveCount(0);
-    await expect(r.getByRole('button', { name: 'Cerrar', exact: true })).toHaveCount(0);
-    await expect(r.getByRole('button', { name: 'No, dejarla cerrada' })).toBeVisible();
+    await expect(r.getByRole('button', { name: 'Cerrar', exact: true })).toHaveCount(1);
+    await expect(r.getByRole('button', { name: 'No, dejarla cerrada' })).toHaveCount(0);
     await revisarAccesibilidad(page);
     await r.getByRole('button', { name: 'Sí, volver a abrir la mañana' }).click();
     await expect(r).toBeHidden();

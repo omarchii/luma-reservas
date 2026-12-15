@@ -103,7 +103,9 @@ export function PasswordForm({ lastChanged }: { lastChanged: string | null }) {
           </button>
         }
       />
-      <Sheet open={open} onOpenChange={(o) => (o ? setOpen(true) : !pending && close())} title="Cambiar tu contraseña" initialFocus={deHoyRef} finalFocus={openRef}>
+      {/* Con ✕ y sin «No, dejarla así»: cerrarla (✕, Esc, tocando afuera o bajándola) es lo que hacía; mientras guarda, sin ✕
+          y no se cierra (D-69; crítica 1, 2026-12-15). */}
+      <Sheet open={open} onOpenChange={(o) => (o ? setOpen(true) : !pending && close())} title="Cambiar tu contraseña" initialFocus={deHoyRef} finalFocus={openRef} sinSalida={!pending}>
         <form
           ref={formRef}
           onSubmit={onSubmit}
@@ -173,9 +175,6 @@ export function PasswordForm({ lastChanged }: { lastChanged: string | null }) {
             {/* Siempre prendido, como el dibujo: lo que falte lo dice cada campo al tocarlo. */}
             <Button type="submit" loading={pending}>
               Guardar contraseña
-            </Button>
-            <Button type="button" variant="outline" onClick={close} disabled={pending}>
-              No, dejarla así
             </Button>
           </div>
           <PreguntaAlSalir cambios={open && escrito} form={formRef} />

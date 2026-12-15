@@ -867,7 +867,8 @@ test.describe('Galería, con la dueña', () => {
     await detalleDe(page, desktop, 'Portada').getByRole('button', { name: 'Acomodar Portada' }).click();
     await expect(page.getByRole('group', { name: /^Acomodar la foto/ })).toBeVisible();
     await expect(page.getByRole('button', { name: desktop ? 'Guardar' : 'Usar así', exact: true })).toBeEnabled();
-    await page.getByRole('button', { name: desktop ? 'Dejarla como estaba' : 'Cancelar', exact: true }).click();
+    // En celular la hoja de Acomodar lleva la ✕ (sin «Cancelar»; D-69; crítica 1, 2026-12-15).
+    await page.getByRole('button', { name: desktop ? 'Dejarla como estaba' : 'Cerrar', exact: true }).click();
   });
 
   test('«Acomodar» se pinta en la columna y «Dejarla como estaba» deja la foto como estaba, con el foco en «Acomodar»', async ({ page }, info) => {

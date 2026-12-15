@@ -61,19 +61,16 @@ ${message}`);
     <Sheet
       open={open}
       onOpenChange={onOpenChange}
+      // Con ✕ y sin «Cancelar»: la hoja solo sale (D-69; crítica 1, 2026-12-15). Mientras manda, sin ✕.
+      sinSalida={!busy}
       eyebrow="Solicitud"
       title={`Pedirle un ajuste a ${name}`}
       description={`Su perfil en la página se queda como está. ${name} recibe tu mensaje y puede volver a mandarlo.`}
       footer={
-        <>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
-            Cancelar
-          </Button>
-          <Button type="submit" form="adjust-form" loading={busy}>
-            <Send aria-hidden />
-            {busy ? 'Mandando…' : `Mandar a ${name}`}
-          </Button>
-        </>
+        <Button type="submit" form="adjust-form" loading={busy}>
+          <Send aria-hidden />
+          {busy ? 'Mandando…' : `Mandar a ${name}`}
+        </Button>
       }
     >
       <form id="adjust-form" noValidate onSubmit={onSubmit} className="flex flex-col gap-5">

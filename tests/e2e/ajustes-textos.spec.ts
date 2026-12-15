@@ -83,7 +83,9 @@ test.describe('Textos legales', () => {
     await expect(hoja.getByText(/alumna/)).toHaveCount(0);
     await expect(hoja.getByRole('button', { name: 'Guardar y avisarles' })).toBeVisible();
     await revisarAccesibilidad(page);
-    await hoja.getByRole('button', { name: 'Regresar al texto' }).click();
+    // Sin «Regresar al texto»: la ✕ arriba es la salida (D-69; crítica 1, 2026-12-15).
+    await expect(hoja.getByRole('button', { name: 'Regresar al texto' })).toHaveCount(0);
+    await hoja.getByRole('button', { name: 'Cerrar', exact: true }).click();
     await expect(hoja).toBeHidden();
   });
 
@@ -152,7 +154,9 @@ test.describe('Textos legales', () => {
     await expect(hoja.getByRole('button', { name: 'Guardar y pedirles que acepten' })).toBeVisible();
     await expect(hoja.getByText(/Se les pedirá aceptarlo a \d+ alumnas|Se le pedirá aceptarlo a 1 alumna|Hoy no hay alumnas a quienes pedírselo/)).toBeVisible();
     await revisarAccesibilidad(page);
-    await hoja.getByRole('button', { name: 'Regresar al texto' }).click();
+    // Sin «Regresar al texto»: la ✕ arriba es la salida (D-69; crítica 1, 2026-12-15).
+    await expect(hoja.getByRole('button', { name: 'Regresar al texto' })).toHaveCount(0);
+    await hoja.getByRole('button', { name: 'Cerrar', exact: true }).click();
     await expect(hoja).toBeHidden();
     await expect(caja).toContainText('Una línea nueva.');
   });

@@ -226,7 +226,8 @@ export function CuentaPersona({ cuenta, puestos, fichas, solicitudAbierta, puede
           bajoTitulo={<BajoSuNombre cuenta={cuenta} />}
           botones={null}
           // La cuenta solo enseña: ✕ arriba y sin «Cerrar» abajo (D-67); cerrarla regresa a Permisos, como «Cerrar». Un paso
-          // abierto trae su «No, …» (sin ✕), y mientras guarda no hay ni ✕ ni salida.
+          // abierto decide la suya (`CambiaEncabezado`): con su «No, …», sin ✕; sin él, con ✕ y cerrarla regresa a la persona
+          // (D-69; crítica 1, 2026-12-15). Mientras guarda no hay ni ✕ ni salida.
           sinSalida={paso === null && !ocupada}
           // En tableta, la cuenta y sus pasos miden 500, el de `HojaD33` (`.b1-h`, tableta.css:6, gana sobre el 560 de `.b5v-per`,
           // tableta.css:13: más clases), salvo su puesto con más de cuatro, 560 (ELECCIONES-P10; def\permisos.cjs:50).

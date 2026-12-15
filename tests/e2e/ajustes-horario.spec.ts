@@ -120,7 +120,9 @@ test.describe('el horario de siempre · Gerencia', () => {
     await expect(hoja.getByRole('button', { name: 'Cambia algo primero' })).toBeDisabled();
     await lasHoras(hoja).getByRole('button').first().click();
     await expect(hoja.getByRole('button', { name: /^Guardar desde el / })).toBeEnabled();
-    await hoja.getByRole('button', { name: 'No, dejarlo así' }).click();
+    // Sin «No, dejarlo así»: la ✕ arriba es la salida (D-69; crítica 1, 2026-12-15).
+    await expect(hoja.getByRole('button', { name: 'No, dejarlo así' })).toHaveCount(0);
+    await hoja.getByRole('button', { name: 'Cerrar', exact: true }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 
@@ -293,7 +295,9 @@ test.describe('el horario de siempre · Gerencia', () => {
     await expect(hoja.getByRole('alert')).toHaveText(NO_SE_GUARDO);
     await expect(lasHoras(hoja).getByRole('button', { name: hora, exact: true })).toHaveAttribute('aria-pressed', 'true');
     await context.setOffline(false);
-    await hoja.getByRole('button', { name: 'No, dejarlo así' }).click();
+    // Sin «No, dejarlo así»: la ✕ arriba es la salida (D-69; crítica 1, 2026-12-15).
+    await expect(hoja.getByRole('button', { name: 'No, dejarlo así' })).toHaveCount(0);
+    await hoja.getByRole('button', { name: 'Cerrar', exact: true }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 
@@ -315,7 +319,9 @@ test.describe('el horario de siempre · Gerencia', () => {
     await hoja.getByRole('button', { name: 'Menos' }).click();
     await expect(hoja.getByText('Los días que ya ven se quedan abiertos.')).toBeVisible();
     await revisarAccesibilidad(page);
-    await hoja.getByRole('button', { name: 'No, dejarlo así' }).click();
+    // Sin «No, dejarlo así»: la ✕ arriba es la salida (D-69; crítica 1, 2026-12-15).
+    await expect(hoja.getByRole('button', { name: 'No, dejarlo así' })).toHaveCount(0);
+    await hoja.getByRole('button', { name: 'Cerrar', exact: true }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 });

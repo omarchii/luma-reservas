@@ -312,8 +312,8 @@ function DiaDibujado({ horas }: { horas: readonly HoraDibujada[] }) {
 
 /**
  * «¿Volver a abrir…?» (spec 6.2; bloque 8, `reabrir8`, D-65): las horas que regresan con la pieza de «¿Cerrar el día?», un solo
- * renglón de apoyo (si falla, el error en su lugar, D-54) y sin ✕: se sale con «No, dejarlo cerrado», Esc, tocando afuera o
- * bajándola. Las clases vuelven vacías: a nadie se le vuelve a reservar ni se le avisa. Pide `clases.abrir` (la entrada solo sale
+ * renglón de apoyo (si falla, el error en su lugar, D-54) y con ✕, sin «No, dejarlo cerrado»: nada se pierde ni le llega a
+ * nadie (D-69; crítica 1, 2026-12-15); se sale con la ✕, Esc, tocando afuera o bajándola. Mientras abre, sin ✕. Las clases vuelven vacías: a nadie se le vuelve a reservar ni se le avisa. Pide `clases.abrir` (la entrada solo sale
  * con él y el servidor lo vuelve a revisar).
  */
 function Reabrir({ dia, parte, ids, horas, open, onOpenChange }: Abierta & { dia: string; parte: Parte; ids: string[]; horas: string[] }) {
@@ -328,7 +328,7 @@ function Reabrir({ dia, parte, ids, horas, open, onOpenChange }: Abierta & { dia
     empezar(() => alConfirmarReabrir({ ...cual, ids }, { ...guardado, error: setError }));
   };
   return (
-    <HojaD33 open={open} onOpenChange={onOpenChange} finalFocus={finalFocus} icono={<LockOpen />} titulo={tituloReabrir(cual)} botones={null}>
+    <HojaD33 open={open} onOpenChange={onOpenChange} finalFocus={finalFocus} icono={<LockOpen />} titulo={tituloReabrir(cual)} sinSalida={!guardando} botones={null}>
       <CuerpoHojaD33
         // En celular, 14 entre las piezas, como al cerrar (`.b1-h:has(.b1-td)`, p1-linea.css:204).
         className="max-lg:gap-3.5"
@@ -343,11 +343,6 @@ function Reabrir({ dia, parte, ids, horas, open, onOpenChange }: Abierta & { dia
             principal={
               <Button onClick={reabrir} loading={guardando}>
                 {guardando ? 'Abriendo…' : botonReabrir(parte)}
-              </Button>
-            }
-            secundario={
-              <Button variant="outline" onClick={guardado.cerrar} disabled={guardando}>
-                {parte === 'dia' ? 'No, dejarlo cerrado' : 'No, dejarla cerrada'}
               </Button>
             }
           />

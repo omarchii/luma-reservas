@@ -37,7 +37,7 @@ test('Equipo: la hoja de Acomodar muestra "Usar así" y "Mover abajo" sin bajar'
   const sheet = await abrirAcomodar(page);
   await expect(sheet.getByRole('button', { name: 'Mover abajo' })).toBeInViewport({ ratio: 1 });
   await expect(sheet.getByRole('button', { name: 'Usar así' })).toBeInViewport({ ratio: 1 });
-  await sheet.getByRole('button', { name: 'Cancelar' }).click();
+  await sheet.getByRole('button', { name: 'Cerrar', exact: true }).click(); // la ✕ de Acomodar la foto, sin «Cancelar» (D-69; crítica 1, 2026-12-15)
   await expect(sheet).toBeHidden();
 });
 
@@ -46,5 +46,5 @@ test('Accesibilidad en Inicio y en la hoja de Acomodar', async ({ page }) => {
   await revisar(page);
   const sheet = await abrirAcomodar(page);
   await revisar(page);
-  await sheet.getByRole('button', { name: 'Cancelar' }).click();
+  await sheet.getByRole('button', { name: 'Cerrar', exact: true }).click(); // la ✕ de Acomodar la foto, sin «Cancelar» (D-69; crítica 1, 2026-12-15)
 });

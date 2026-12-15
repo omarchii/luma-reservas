@@ -94,18 +94,16 @@ export function LeyendoHoja({ lectura: l, children }: { lectura: Lectura; childr
   );
 }
 
-/** Los botones de una hoja que no se pudo leer: «Intentar de nuevo» (se queda, con el foco, mientras vuelve a pedir) y «Cerrar». */
-export function BotonesSinLeer({ lectura: l, alCerrar }: { lectura: Lectura; alCerrar: () => void }) {
+/**
+ * Los botones de una hoja que no se pudo leer: «Intentar de nuevo» (se queda, con el foco, mientras vuelve a pedir). Sin
+ * «Cerrar»: la hoja lleva la ✕ (D-69; crítica 1, 2026-12-15).
+ */
+export function BotonesSinLeer({ lectura: l }: { lectura: Lectura }) {
   return (
     <BotonesHoja
       principal={
         <Button loading={l.cargando} onClick={l.reintentar}>
           Intentar de nuevo
-        </Button>
-      }
-      secundario={
-        <Button variant="outline" onClick={alCerrar}>
-          Cerrar
         </Button>
       }
     />

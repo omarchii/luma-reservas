@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { BoletoClase } from '@/components/panel/boleto-clase';
 import { BotonesHoja, CuerpoHojaD33, HojaD33, Pie } from '@/components/panel/hoja-d33';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button';
 import type { Celebrar, SenaCelebrar } from '@/lib/equipo/inicio/celebrar';
 import { hrefDeClase } from '@/lib/equipo/inicio/enlaces';
 import type { Quien } from '@/lib/equipo/inicio/saludo';
@@ -38,13 +38,13 @@ function Renglon({ solo, icono, children }: { solo?: 'celular' | 'grande'; icono
   return <div className={solo === 'celular' ? 'min-[600px]:hidden' : 'max-[600px]:hidden'}>{pie}</div>;
 }
 
-type PropsContenido = { x: Celebrar; quien: Quien; permisos: readonly PermissionKey[]; destinos: DestinosDeHoja; alCerrar: () => void };
+type PropsContenido = { x: Celebrar; quien: Quien; permisos: readonly PermissionKey[]; destinos: DestinosDeHoja };
 
 /**
  * La alumna que se tocó en «Para celebrar hoy» (spec, sección 6; `celeHoja`, p4-linea.js). No vuelve a pedir nada: todo
  * viene de la sección. `x` se queda mientras la hoja baja: quien la usa no lo borra al cerrar.
  */
-export function HojaCelebrar({ open, onOpenChange, ...p }: Omit<PropsContenido, 'alCerrar'> & { open: boolean; onOpenChange: (open: boolean) => void }) {
+export function HojaCelebrar({ open, onOpenChange, ...p }: PropsContenido & { open: boolean; onOpenChange: (open: boolean) => void }) {
   const Icono = ICONO_SENA[p.x.sena];
   return (
     <HojaD33
@@ -53,11 +53,13 @@ export function HojaCelebrar({ open, onOpenChange, ...p }: Omit<PropsContenido, 
       icono={<Icono />}
       titulo={tituloDeHoja(p.x)}
       bajoTitulo={`${p.x.alumna.name} ${p.x.alumna.lastName}`.trim()}
+      // Solo enseña: con ✕ y sin «Cerrar» abajo; sin a dónde ir, sin botones (D-69; crítica 1, 2026-12-15).
+      sinSalida
       botones={null}
       // Un nombre de una sola palabra muy larga se parte en lugar de salirse.
       className="[&_h2]:wrap-anywhere"
     >
-      <ContenidoCelebrar {...p} alCerrar={() => onOpenChange(false)} />
+      <ContenidoCelebrar {...p} />
     </HojaD33>
   );
 }
@@ -66,17 +68,12 @@ export function HojaCelebrar({ open, onOpenChange, ...p }: Omit<PropsContenido, 
  * Lo de adentro (se prueba sin navegador): si viene, el boleto de su clase; si no, su teléfono. Los renglones, como el
  * dibujo (p9-inicio.js:186-194): en celular uno como máximo; si su clase ya terminó, ninguno.
  */
-export function ContenidoCelebrar({ x, quien, permisos, destinos, alCerrar }: PropsContenido) {
+export function ContenidoCelebrar({ x, quien, permisos, destinos }: PropsContenido) {
   const { clase, alumna, telefono } = x;
   const ligas = ligasDeTelefono(telefono);
   const abrir = clase
     ? destinos.clase && { href: destinos.clase(clase), texto: 'Abrir su clase' }
     : destinos.ficha && { href: destinos.ficha(alumna.id), texto: 'Abrir su ficha' };
-  const cerrar = (
-    <Button variant="outline" onClick={alCerrar}>
-      Cerrar
-    </Button>
-  );
   const apoyo = queHacer(x).map(({ sena, texto, enCelular }) => {
     const Icono = ICONO_SENA[sena];
     return (
@@ -139,11 +136,8 @@ export function ContenidoCelebrar({ x, quien, permisos, destinos, alCerrar }: Pr
                 {abrir.texto}
               </Link>
             }
-            secundario={cerrar}
           />
-        ) : (
-          <BotonesHoja principal={cerrar} />
-        )
+        ) : null
       }
     >
       {conTelefono && ligas && <TelefonoDeHoja telefono={telefono} nombre={alumna.name} />}

@@ -56,20 +56,26 @@ test.describe('Gerencia', () => {
     await h.getByRole('button', { name: 'Más' }).click();
     await expect(h.getByText('Hoy: después de 30 días')).toBeVisible();
     await expect(h.getByRole('button', { name: 'Guardar: después de 35 días' })).toBeEnabled();
-    await h.getByRole('button', { name: 'No, dejarlo así' }).click();
+    // Sin «No, dejarlo así»: la ✕ arriba es la salida (D-69; crítica 1, 2026-12-15).
+    await expect(h.getByRole('button', { name: 'No, dejarlo así' })).toHaveCount(0);
+    await h.getByRole('button', { name: 'Cerrar', exact: true }).click();
     await expect(h).toBeHidden();
     await regla(page, 'Nuevas').click();
     h = page.getByRole('dialog', { name: '¿Cuántos días cuenta como nueva?' });
     await expect(h.getByText('Sale en Nuevas, en Alumnas y en el Inicio.')).toBeVisible();
     await h.getByRole('button', { name: 'Más' }).click();
     await expect(h.getByRole('button', { name: 'Guardar: sus primeros 35 días' })).toBeEnabled();
-    await h.getByRole('button', { name: 'No, dejarlo así' }).click();
+    // Sin «No, dejarlo así»: la ✕ arriba es la salida (D-69; crítica 1, 2026-12-15).
+    await expect(h.getByRole('button', { name: 'No, dejarlo así' })).toHaveCount(0);
+    await h.getByRole('button', { name: 'Cerrar', exact: true }).click();
     await expect(h).toBeHidden();
     if (esCel(page)) await page.getByRole('button', { name: 'Avisos a la alumna', exact: true }).click();
     await regla(page, 'Avisarle que su paquete vence').click();
     h = page.getByRole('dialog', { name: '¿Cuánto antes se le avisa?' });
     await expect(h.getByText('Desde ese día sale en Vencen pronto, en Alumnas.')).toBeVisible();
-    await h.getByRole('button', { name: 'No, dejarlo así' }).click();
+    // Sin «No, dejarlo así»: la ✕ arriba es la salida (D-69; crítica 1, 2026-12-15).
+    await expect(h.getByRole('button', { name: 'No, dejarlo así' })).toHaveCount(0);
+    await h.getByRole('button', { name: 'Cerrar', exact: true }).click();
     await expect(h).toBeHidden();
   });
 
@@ -128,7 +134,9 @@ test.describe('Gerencia', () => {
     await h.getByRole('button', { name: 'Menos' }).click();
     await h.getByRole('button', { name: 'Menos' }).click();
     await expect(h.getByRole('button', { name: 'Guardar: hasta 5 horas antes' })).toBeEnabled();
-    await h.getByRole('button', { name: 'No, dejarlo así' }).click();
+    // Sin «No, dejarlo así»: la ✕ arriba es la salida (D-69; crítica 1, 2026-12-15).
+    await expect(h.getByRole('button', { name: 'No, dejarlo así' })).toHaveCount(0);
+    await h.getByRole('button', { name: 'Cerrar', exact: true }).click();
     await expect(h).toBeHidden();
   });
 
@@ -166,7 +174,9 @@ test.describe('Gerencia', () => {
     await expect(h).toHaveAccessibleName('Los Términos dicen otra cosa');
     await expect(h.getByText('Dicen «hasta 6 horas antes».')).toBeVisible();
     await expect(h.getByRole('link', { name: 'Abrir los Términos' })).toHaveAttribute('href', '/panel/ajustes/textos/terminos?parte=Pol%C3%ADtica%20de%20Cancelaci%C3%B3n');
-    await h.getByRole('button', { name: 'Ahora no' }).click();
+    // Sin «Ahora no»: se sale con la ✕ (D-69; crítica 1, 2026-12-15).
+    await expect(h.getByRole('button', { name: 'Ahora no' })).toHaveCount(0);
+    await h.getByRole('button', { name: 'Cerrar', exact: true }).click();
     await expect(h).toBeHidden();
     await expect(page.getByText(`Listo. Cancela sin perder su clase: hasta 7 horas antes desde el ${diaMes}.`)).toBeVisible();
     await expect(r).toContainText(`Cambia a 7 horas el ${diaMes}`);
@@ -186,7 +196,7 @@ test.describe('Gerencia', () => {
     await expect(r).not.toContainText('Cambia a');
   });
 
-  test('mientras quita el cambio, − + y «No, dejarlo así» se ven igual pero no hacen nada, y la hoja no se cierra', async ({ page }) => {
+  test('mientras quita el cambio, − + se ven igual y no hay ✕ pero no hacen nada, y la hoja no se cierra', async ({ page }) => {
     // `?programado=` (solo en pruebas): el cambio no está en la base, así que quitarlo no escribe nada.
     const dia = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Cancun' }).format(new Date(Date.now() + 7 * 86_400_000));
     await visit(page, `${RUTA}?programado=${dia}`);
@@ -204,7 +214,8 @@ test.describe('Gerencia', () => {
     await expect(h.getByRole('button', { name: 'Más' })).toBeEnabled(); // se ve igual que en el dibujo…
     await h.getByRole('button', { name: 'Más' }).click();
     await expect(h.getByText('Hasta 6 horas antes', { exact: true })).toBeVisible(); // …pero no cambia el número
-    await h.getByRole('button', { name: 'No, dejarlo así' }).click();
+    // Mientras quita no hay ✕ ni «No, dejarlo así» (D-69; crítica 1, 2026-12-15): lo que se puede tocar no cierra.
+    await expect(h.getByRole('button', { name: 'Cerrar', exact: true })).toHaveCount(0);
     await page.keyboard.press('Escape');
     // Ni se cierra: sigue abierta de verdad (con su marca de abierta y sin la de cerrándose), también tras un momento.
     await page.waitForTimeout(600);
@@ -233,7 +244,9 @@ test.describe('Gerencia', () => {
     await h.getByRole('button', { name: 'Guardar, desde hoy' }).click();
     // Ya hay Textos legales: la hoja de los Términos sale antes del «Listo».
     await expect(h).toHaveAccessibleName('Los Términos dicen otra cosa');
-    await h.getByRole('button', { name: 'Ahora no' }).click();
+    // Sin «Ahora no»: se sale con la ✕ (D-69; crítica 1, 2026-12-15).
+    await expect(h.getByRole('button', { name: 'Ahora no' })).toHaveCount(0);
+    await h.getByRole('button', { name: 'Cerrar', exact: true }).click();
     await expect(page.getByText('Listo. Cancela sin perder su clase: hasta 7 horas antes.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Deshacer' })).toHaveCount(0);
     // De regreso a 6, igual sin «Deshacer».
@@ -309,7 +322,9 @@ test.describe('Gerencia', () => {
     await expect(h.getByRole('button', { name: 'Menos' })).toBeDisabled();
     await h.getByRole('button', { name: 'Más' }).click();
     await expect(h.getByText('15 min antes', { exact: true })).toBeVisible();
-    await h.getByRole('button', { name: 'No, dejarlo así' }).click();
+    // Sin «No, dejarlo así»: la ✕ arriba es la salida (D-69; crítica 1, 2026-12-15).
+    await expect(h.getByRole('button', { name: 'No, dejarlo así' })).toHaveCount(0);
+    await h.getByRole('button', { name: 'Cerrar', exact: true }).click();
     await expect(h).toBeHidden();
   });
 
@@ -326,7 +341,7 @@ test.describe('Gerencia', () => {
     await expect(s).not.toBeChecked();
   });
 
-  test('metas: elegir cambia el botón; «No, dejarlo así» no guarda', async ({ page }) => {
+  test('metas: elegir cambia el botón; la ✕ no guarda', async ({ page }) => {
     await visit(page, RUTA);
     if (esCel(page)) await page.getByRole('button', { name: 'Tu camino', exact: true }).click();
     await regla(page, 'Las metas que se festejan').click();
@@ -349,7 +364,9 @@ test.describe('Gerencia', () => {
     await h.getByRole('button', { name: '5', exact: true }).click();
     await expect(h.getByRole('button', { name: 'Guardar 1 meta' })).toBeEnabled();
     await revisarAccesibilidad(page, '[role="dialog"]');
-    await h.getByRole('button', { name: 'No, dejarlo así' }).click();
+    // Sin «No, dejarlo así»: la ✕ arriba es la salida (D-69; crítica 1, 2026-12-15).
+    await expect(h.getByRole('button', { name: 'No, dejarlo así' })).toHaveCount(0);
+    await h.getByRole('button', { name: 'Cerrar', exact: true }).click();
     await expect(h).toBeHidden();
   });
 

@@ -85,19 +85,16 @@ export function AddMemberSheet({ open, onOpenChange }: { open: boolean; onOpenCh
     <Sheet
       open={open}
       onOpenChange={(o) => !saving && onOpenChange(o)}
+      // Con ✕ y sin «Cancelar»: la hoja solo sale (D-69; crítica 1, 2026-12-15). Mientras guarda, sin ✕ y no se cierra.
+      sinSalida={!saving}
       eyebrow="Equipo"
       title="Agregar al equipo"
       description="Lo básico para empezar. La foto se la pones en su ficha, al terminar."
       footer={
-        <>
-          <Button type="button" variant="outline" disabled={saving} onClick={() => onOpenChange(false)}>
-            Cancelar
-          </Button>
-          {/* Fuera del <form> pero ligado a él: Enter en un campo también agrega. */}
-          <Button type="submit" form={FORM_ID} loading={saving}>
-            Agregar
-          </Button>
-        </>
+        // Fuera del <form> pero ligado a él: Enter en un campo también agrega.
+        <Button type="submit" form={FORM_ID} loading={saving}>
+          Agregar
+        </Button>
       }
     >
       <form

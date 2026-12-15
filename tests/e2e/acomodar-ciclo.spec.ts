@@ -36,7 +36,7 @@ test.describe('Acomodar, con la foto llegando tarde', () => {
     for (let vez = 1; vez <= 6; vez++) {
       await page.getByRole('button', { name: 'Acomodar', exact: true }).click();
       await expect(sheet.getByRole('button', { name: 'Usar así' }), `vez ${vez}`).toBeEnabled({ timeout: 20_000 });
-      await sheet.getByRole('button', { name: 'Cancelar' }).click();
+      await sheet.getByRole('button', { name: 'Cerrar', exact: true }).click(); // la ✕ de Acomodar la foto, sin «Cancelar» (D-69; crítica 1, 2026-12-15)
       await expect(sheet).toBeHidden();
     }
     expect(errores).toEqual([]);

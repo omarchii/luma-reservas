@@ -45,6 +45,7 @@ type Props = {
 export function HojaNoSeEntero({ tarjeta, conApellido, ahora, alCerrar, alQuitar, acciones = ACCIONES }: Props) {
   const ultima = useUltima(tarjeta && { t: tarjeta, titulo: `${conApellido ? `${tarjeta.alumna.name} ${tarjeta.alumna.lastName}` : tarjeta.alumna.name} no se ha enterado` });
   const alumna = ultima?.valor.t.alumna;
+  const [guardando, setGuardando] = useState(false);
   return (
     <HojaD33
       open={tarjeta !== null}
@@ -52,19 +53,21 @@ export function HojaNoSeEntero({ tarjeta, conApellido, ahora, alCerrar, alQuitar
       icono={<Phone />}
       titulo={ultima?.valor.titulo ?? ''}
       bajoTitulo={alumna && `${alumna.name} ${alumna.lastName}`.trim()}
+      // Con ✕ y sin «Cerrar» abajo, también si no se pudo leer; mientras guarda, sin ✕ (D-69; crítica 1, 2026-12-15).
+      sinSalida={!guardando}
       botones={null}
       className={cn('[&_h2]:wrap-anywhere', SIN_ICONO_SI_NO_CABE)}
     >
       {ultima && (
-        <ContenidoNoSeEntero key={ultima.vez} t={ultima.valor.t} titulo={ultima.valor.titulo} ahora={ahora} acciones={acciones} alCerrar={alCerrar} alQuitar={() => alQuitar(ultima.valor.t)} />
+        <ContenidoNoSeEntero key={ultima.vez} t={ultima.valor.t} titulo={ultima.valor.titulo} ahora={ahora} acciones={acciones} alQuitar={() => alQuitar(ultima.valor.t)} alGuardando={setGuardando} />
       )}
     </HojaD33>
   );
 }
 
-type PropsContenido = { t: TarjetaNoSeEntero; titulo: string; ahora: Date; acciones: Acciones; alCerrar: () => void; alQuitar: () => void };
+type PropsContenido = { t: TarjetaNoSeEntero; titulo: string; ahora: Date; acciones: Acciones; alQuitar: () => void; alGuardando: (si: boolean) => void };
 
-function ContenidoNoSeEntero({ t, titulo, ahora, acciones, alCerrar, alQuitar }: PropsContenido) {
+function ContenidoNoSeEntero({ t, titulo, ahora, acciones, alQuitar, alGuardando }: PropsContenido) {
   const zona = useRef<HTMLDivElement>(null);
   const aLaVista = useALaVista();
   const lectura = useLeerAlAbrir(() => acciones.leer({ avisoId: t.avisoId }), zona);
@@ -105,11 +108,11 @@ function ContenidoNoSeEntero({ t, titulo, ahora, acciones, alCerrar, alQuitar }:
     setError(r?.message ?? NO_SE_GUARDO_SIN_RED);
   };
 
-  const cerrar = (
-    <Button variant="outline" onClick={alCerrar}>
-      Cerrar
-    </Button>
-  );
+  // Mientras guarda, la hoja va sin ✕.
+  useLayoutEffect(() => {
+    alGuardando(guardando);
+    return () => alGuardando(false);
+  }, [alGuardando, guardando]);
   const conCelular = !!x && telefonoQueSirve(x.alumna.phone);
   return (
     <div ref={zona} role="group" aria-label={titulo} tabIndex={-1} className="outline-none">
@@ -120,7 +123,7 @@ function ContenidoNoSeEntero({ t, titulo, ahora, acciones, alCerrar, alQuitar }:
         error={error}
         botones={
           lectura.fallo && !yaNoHaceFalta ? (
-            <BotonesSinLeer lectura={lectura} alCerrar={alCerrar} />
+            <BotonesSinLeer lectura={lectura} />
           ) : (
             <BotonesHoja
               principal={
@@ -128,7 +131,6 @@ function ContenidoNoSeEntero({ t, titulo, ahora, acciones, alCerrar, alQuitar }:
                   Ya se enteró
                 </Button>
               }
-              secundario={cerrar}
             />
           )
         }

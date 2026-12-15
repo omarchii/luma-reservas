@@ -29,14 +29,17 @@ test.describe('Cuenta: ver', () => {
     const nombre = page.getByRole('form', { name: 'Cambiar tu nombre' });
     await expect(nombre.getByLabel('Nombre', { exact: true })).toHaveValue('Ximena');
     await expect(nombre.getByRole('button', { name: 'Cambia algo primero' })).toBeDisabled();
-    await nombre.getByRole('button', { name: 'No, dejarlo así' }).click();
+    await expect(nombre.getByRole('button', { name: 'No, dejarlo así' })).toHaveCount(0);
+    // La ✕ de la hoja, sin «No, dejarlo así» (D-69; crítica 1, 2026-12-15).
+    await page.getByRole('button', { name: 'Cerrar', exact: true }).click();
     await expect(nombre).toHaveCount(0);
 
     // Abrir y cancelar no cambia nada.
     await page.getByRole('button', { name: 'Cambiar contraseña' }).click();
     await expect(page.getByLabel('La de hoy', { exact: true })).toBeFocused();
     await expect(page.getByLabel('La nueva', { exact: true })).toHaveAttribute('placeholder', 'Al menos 8 letras, números o signos');
-    await page.getByRole('button', { name: 'No, dejarla así' }).click();
+    await expect(page.getByRole('button', { name: 'No, dejarla así' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Cerrar', exact: true }).click(); // la ✕ (D-69; crítica 1, 2026-12-15)
     await expect(page.getByRole('button', { name: 'Cambiar contraseña' })).toBeFocused();
   });
 });
@@ -69,13 +72,13 @@ test.describe('Cuenta: cambiar', () => {
     const form = await changePassword(page, 'no-es-esta-123', OTHER);
     await expect(form.getByText('La contraseña de hoy no es esa. Revísala y vuelve a intentar.')).toBeVisible();
     await expect(form.getByLabel('La de hoy', { exact: true })).toBeFocused();
-    await form.getByRole('button', { name: 'No, dejarla así' }).click();
+    await page.getByRole('button', { name: 'Cerrar', exact: true }).click(); // la ✕, sin «No, dejarla así» (D-69; crítica 1, 2026-12-15)
 
     // Contraseña: la nueva y su repetición no coinciden. No se llega a cambiar nada.
     const noCoincide = await changePassword(page, PASSWORD, OTHER, 'otra-clave-e2e-457');
     await expect(noCoincide.getByText('No es igual a la nueva. Revísala.')).toBeVisible();
     await expect(noCoincide.getByLabel('La nueva, otra vez', { exact: true })).toBeFocused();
-    await noCoincide.getByRole('button', { name: 'No, dejarla así' }).click();
+    await page.getByRole('button', { name: 'Cerrar', exact: true }).click(); // la ✕ (D-69; crítica 1, 2026-12-15)
     await expect(page.getByText('Aún no la has cambiado', { exact: true })).toBeVisible();
 
     // Contraseña: la cambia y la regresa a la original. La sesión de aquí sigue abierta.

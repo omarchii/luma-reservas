@@ -104,13 +104,15 @@ describe('la tira', () => {
 describe('su hoja (spec, sección 6)', () => {
   const TODO = { clase: hrefDeClase, ficha: (id: string) => `/ficha/${id}` };
   const dentro = (x: Celebrar, { quien = 'estudio', permisos = GERENCIA, destinos = TODO }: { quien?: 'estudio' | 'coach'; permisos?: PermissionKey[]; destinos?: ReturnType<typeof destinosDeHoja> } = {}) =>
-    html(<ContenidoCelebrar x={x} quien={quien} permisos={permisos} destinos={destinos} alCerrar={() => {}} />);
+    html(<ContenidoCelebrar x={x} quien={quien} permisos={permisos} destinos={destinos} />);
 
   it('si viene: el boleto de su clase, qué hacer y «Abrir su clase»; sin teléfono', () => {
     for (const [x, frase] of [[primera, 'Recíbela y enséñale el reformer.'], [meta, 'Es una meta de Tu camino: felicítala.'], [cumple, 'Felicítala cuando llegue.']] as const) {
       const h = dentro(x);
       expect(h).toContain('data-boleto=""');
-      for (const t of ['Hoy', '9:00 AM', 'con Mary Tere', frase, 'Abrir su clase', 'Cerrar']) expect(texto(h)).toContain(t);
+      for (const t of ['Hoy', '9:00 AM', 'con Mary Tere', frase, 'Abrir su clase']) expect(texto(h)).toContain(t);
+      // Sin «Cerrar» abajo: la hoja lleva la ✕ (D-69; crítica 1, 2026-12-15).
+      expect(texto(h)).not.toContain('Cerrar');
       expect(h).toContain('src="/fotos/mary-sm.webp"');
       expect(h).toContain('href="/panel/clases?dia=2026-12-09&amp;clase=c1"');
       expect(h).not.toContain('tel:');
@@ -134,7 +136,8 @@ describe('su hoja (spec, sección 6)', () => {
     for (const x of [primera, meta, cumple, { ...cumple, numero: 25, tambien: 'meta' as const }]) {
       const h = dentro({ ...x, clase: { ...x.clase!, terminada: true } });
       expect(h).toContain('data-boleto=""');
-      for (const t of ['Abrir su clase', 'Cerrar']) expect(h).toContain(t);
+      expect(h).toContain('Abrir su clase');
+      expect(h).not.toContain('Cerrar');
       expect(h).not.toMatch(/felicítala|Recíbela|También|reformer|Tu camino/i);
       // Ni renglón ni su caja: el boleto y los botones quedan seguidos.
       expect(h).not.toMatch(/<div class="flex flex-col gap-2">/);
@@ -175,7 +178,8 @@ describe('su hoja (spec, sección 6)', () => {
       expect(renglonesPorAncho(h)).toEqual({ celular: ['Hoy no tiene clase y no tenemos su celular.'], grande: ['No tenemos su celular.', 'Hoy no tiene clase.'] });
       expect(h).not.toContain('felicítala por mensaje');
       expect(h).not.toMatch(/tel:|wa\.me/);
-      for (const t of ['Abrir su ficha', 'Cerrar']) expect(h).toContain(t);
+      expect(h).toContain('Abrir su ficha');
+      expect(h).not.toContain('Cerrar');
     }
   });
   it('sin permiso para ver su teléfono no se dice que no tiene', () => {
@@ -183,13 +187,13 @@ describe('su hoja (spec, sección 6)', () => {
     expect(h).not.toContain('No tenemos su celular');
     expect(h).not.toMatch(/tel:|wa\.me/);
   });
-  it('mientras no existan Clases ni la ficha, sus botones no salen y queda «Cerrar»', () => {
+  it('mientras no existan Clases ni la ficha, sus botones no salen y queda sin botones (con la ✕ de la hoja)', () => {
     expect(destinosDeHoja(COACH).ficha).toBeNull();
     for (const x of CUATRO) {
       const h = dentro(x, { destinos: { clase: null, ficha: null } });
       expect(h).not.toContain('Abrir su');
-      expect(h.match(/<button/g)).toHaveLength(1);
-      expect(h).toContain('Cerrar');
+      expect(h).not.toMatch(/<button/);
+      expect(h).not.toContain('Cerrar');
     }
   });
 });

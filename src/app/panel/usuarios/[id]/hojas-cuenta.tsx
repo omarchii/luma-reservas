@@ -19,7 +19,8 @@ import { changeEmailAction, linkTeamMemberAction, setActiveAction, updateMemberA
 import { quitarAvisoDeInvitacion } from '../aviso-invitacion';
 import type { CuentaVista } from './cuenta';
 
-type Encabezado = { icono: ReactNode; titulo: string; bajoTitulo?: string };
+/** `sinSalida`: el paso lleva la ✕ (D-69); sin decirlo, sin ella (trae su «No, …»). */
+type Encabezado = { icono: ReactNode; titulo: string; bajoTitulo?: string; sinSalida?: boolean };
 type Cuerpo = Omit<Parameters<typeof CuerpoHojaD33>[0], 'className'>;
 
 /** ¿Sigue abierta la hoja del paso? En computadora se queda puesta mientras se va (`CuentaPersona`). */
@@ -104,7 +105,10 @@ export function useGuardado(persona: string, alGuardar: (si: boolean) => void) {
   return { guardando, fallo, limpiar: () => setFallo(null), correr };
 }
 
-/** El principal y «No, …»: mientras guarda, solo el principal (`b1va`, p5-v2.js:289). */
+/**
+ * El principal y «No, …»: mientras guarda, solo el principal (`b1va`, p5-v2.js:289). Sin `no`, solo el principal: el paso
+ * lleva la ✕ (D-69; crítica 1, 2026-12-15).
+ */
 function Botones({ texto, guardando, apagado = false, form, onClick, no, alCerrar }: {
   texto: string;
   guardando: boolean;
@@ -112,7 +116,7 @@ function Botones({ texto, guardando, apagado = false, form, onClick, no, alCerra
   /** El formulario que manda este botón; sin él, `onClick`. */
   form?: string;
   onClick?: () => void;
-  no: string;
+  no?: string;
   alCerrar: () => void;
 }) {
   return (
@@ -123,7 +127,7 @@ function Botones({ texto, guardando, apagado = false, form, onClick, no, alCerra
         </Button>
       }
       secundario={
-        guardando ? undefined : (
+        guardando || !no ? undefined : (
           <Button variant="secondary" onClick={alCerrar}>
             {no}
           </Button>
@@ -181,7 +185,9 @@ export function PasoDatos({ cuenta, pc, alCerrar, alGuardar, puedeCambiarCorreo 
     <MarcoPaso
       pc={pc}
       alCerrar={alCerrar}
-      encabezado={{ icono: <Pencil />, titulo: `El nombre y el correo de ${cuenta.nombre}` }}
+      // Con ✕ y sin «No, dejarlos así»: cerrarla regresa a la persona, como hacía (D-69; crítica 1, 2026-12-15). Mientras
+      // guarda, sin ✕.
+      encabezado={{ icono: <Pencil />, titulo: `El nombre y el correo de ${cuenta.nombre}`, sinSalida: !g.guardando }}
       cuerpo={{
         children: (
           <form id={id} onSubmit={guardar} noValidate className="flex flex-col gap-2.5">
@@ -227,7 +233,7 @@ export function PasoDatos({ cuenta, pc, alCerrar, alGuardar, puedeCambiarCorreo 
         ],
         error: g.fallo?.mensaje,
         idError: `${id}-error`,
-        botones: <Botones texto="Guardar" form={id} guardando={g.guardando} apagado={(!nombreCambio && !correoCambio) || !nombre.trim()} no="No, dejarlos así" alCerrar={alCerrar} />,
+        botones: <Botones texto="Guardar" form={id} guardando={g.guardando} apagado={(!nombreCambio && !correoCambio) || !nombre.trim()} alCerrar={alCerrar} />,
       }}
     />
   );
@@ -239,8 +245,10 @@ export type FichaElegible = { id: string; nombre: string; /** Su foto; sin ella,
  * Ligarla con su ficha del equipo: las tarjetas de «Su puesto» (`b5h-rad`, p5-linea.css:458-464), sin segunda línea. En celular y
  * tableta (bloque 10, def\permisos.cjs:156) rueda solo la lista y el título y los botones se quedan a la vista: lo que se resta
  * es lo demás de la hoja (en celular, del 85 %: la manija, el título, los botones uno sobre otro y los rellenos;
- * en tableta, del 86 %: el título y los botones en renglón), y el renglón de la solicitud si sale. Sin ✕ (D-67). Cada ficha con
- * su foto o su inicial, renglones de 72 (`b5h-rad`, linea.css:2404, con el círculo de 40).
+ * en tableta, del 86 %: el título y los botones en renglón), y el renglón de la solicitud si sale. Si cambiarla retira la
+ * solicitud en revisión (`seRetira`), pregunta con su «No, dejarla así» y sin ✕; si no, con ✕ y sin el «No»; al elegir, se
+ * turnan (D-69; crítica 1, 2026-12-15). Mientras guarda, sin ✕. Cada ficha con su foto o su inicial, renglones de 72
+ * (`b5h-rad`, linea.css:2404, con el círculo de 40).
  */
 export function PasoFicha({ cuenta, pc, alCerrar, alGuardar, fichas, solicitudAbierta }: Base & { fichas: FichaElegible[]; solicitudAbierta: boolean }) {
   const router = useRouter();
@@ -266,7 +274,7 @@ export function PasoFicha({ cuenta, pc, alCerrar, alGuardar, fichas, solicitudAb
       // Sin ícono arriba: el título bajo la manija y al centro (`ficha-normal-390` y `-768`; def\permisos.cjs:148, sin `em`).
       // El ícono se pasa para que la `Sheet` centre el título, pero no se ve (`SIN_ICONO_FICHA`; en celular y tableta lo pone
       // la hoja de la persona, `cuenta-persona.tsx`).
-      encabezado={{ icono: <UserRound />, titulo: `La ficha de ${cuenta.nombre} en el equipo` }}
+      encabezado={{ icono: <UserRound />, titulo: `La ficha de ${cuenta.nombre} en el equipo`, sinSalida: !seRetira && !g.guardando }}
       className={SIN_ICONO_FICHA}
       cuerpo={{
         children: (
@@ -311,7 +319,7 @@ export function PasoFicha({ cuenta, pc, alCerrar, alGuardar, fichas, solicitudAb
             ]
           : [],
         error: g.fallo?.mensaje,
-        botones: <Botones texto="Guardar" onClick={() => void guardar()} guardando={g.guardando} apagado={elegida === hoy} no="No, dejarla así" alCerrar={alCerrar} />,
+        botones: <Botones texto="Guardar" onClick={() => void guardar()} guardando={g.guardando} apagado={elegida === hoy} no={seRetira ? 'No, dejarla así' : undefined} alCerrar={alCerrar} />,
       }}
     />
   );
