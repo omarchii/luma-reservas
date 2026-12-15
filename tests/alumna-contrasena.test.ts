@@ -2,10 +2,11 @@ import { eq } from 'drizzle-orm';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
 import { student, studentAccount, studentSession, studentVerification } from '@/db/schema';
+import { authMessage } from '@/lib/alumna/auth-messages';
 import { ALUMNA_AUTH_PATH, createAlumnaAuth, type AlumnaAuth } from '@/lib/alumna-auth';
 import { createCodeLimiter } from '@/lib/alumna/code-limit';
-import { confirmarCodigoContrasena, cuandoDeAhora, guardarContrasena, pedirCodigoContrasena, revisarCorreoNuevo, type ContrasenaDeps } from '@/lib/alumna/contrasena';
-import { contrasenaQueSigue, paseId } from '@/lib/alumna/contrasena-base';
+import { confirmarCodigoContrasena, cuandoDeAhora, guardarContrasena, pedirCodigoContrasena, revisarContrasenaNueva, revisarCorreoNuevo, type ContrasenaDeps } from '@/lib/alumna/contrasena';
+import { contrasenaQueSigue, hayPase, paseId } from '@/lib/alumna/contrasena-base';
 import { revisarDePrueba } from '@/lib/alumna/contrasena-filtrada';
 import { createContrasenaLimites } from '@/lib/alumna/contrasena-limites';
 import { FILTRADA, MUY_CORTA, NO_SE_GUARDO, PASE } from '@/lib/alumna/contrasena-textos';
@@ -192,6 +193,157 @@ describe('paso 1: revisarCorreoNuevo', () => {
     await db.update(student).set({ active: false }).where(eq(student.id, alumnaId));
     expect(await revisarCorreoNuevo(deps(), { raw: { email: 'sofia@prueba.mx' }, headers: h })).toBe('en-pausa');
     await expect(revisarCorreoNuevo(deps(), { raw: { email: 'sofia@prueba' }, headers: h })).rejects.toMatchObject({ field: 'email' });
+  });
+});
+
+
+const credenciales = (id: string) => db.select().from(studentAccount).where(eq(studentAccount.userId, id));
+const caducar = (sessionId: string) =>
+  db.update(studentVerification).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(studentVerification.identifier, paseId(sessionId)));
+
+describe('guardarContrasena: casos de la spec §14', () => {
+  it('1. con la cuenta en pausa rechaza, no escribe credential y el pase sigue', async () => {
+    const hoy = await sesionPorCodigo('sofia@prueba.mx');
+    await db.update(student).set({ active: false }).where(eq(student.id, hoy.alumnaId));
+    await expect(guardar(hoy, 'Reformer2026')).rejects.toMatchObject({ message: NO_SE_GUARDO });
+    expect((await credenciales(hoy.alumnaId)).filter((c) => c.providerId === 'credential')).toEqual([]);
+    expect(await hayPase(db, hoy.sessionId, hoy.alumnaId)).toBe(true);
+  });
+
+  it('2. el pase de otra sesión no sirve; el de la alumna X con el id de la Y da PASE', async () => {
+    const a = await sesionPorCodigo('sofia@prueba.mx');
+    const b = await sesionPorCodigo('sofia@prueba.mx');
+    expect(await guardar({ alumnaId: a.alumnaId, sessionId: a.sessionId }, 'Reformer2026')).toEqual({ creada: true });
+    await expect(guardar(a, 'Reformer2027')).rejects.toMatchObject({ field: PASE });
+    expect(await hayPase(db, b.sessionId, b.alumnaId)).toBe(true);
+    expect(await guardar(b, 'Pilates2027')).toEqual({ creada: false });
+    await expect(guardar(b, 'Pilates2028')).rejects.toMatchObject({ field: PASE });
+    const x = await sesionPorCodigo('x@prueba.mx');
+    const y = await sesionPorCodigo('y@prueba.mx');
+    await expect(guardar({ alumnaId: y.alumnaId, sessionId: x.sessionId }, 'Reformer2026')).rejects.toMatchObject({ field: PASE });
+    expect(await hayPase(db, x.sessionId, x.alumnaId)).toBe(true);
+  });
+
+  it('3. el pase vence', async () => {
+    const hoy = await sesionPorCodigo('sofia@prueba.mx');
+    await caducar(hoy.sessionId);
+    await expect(guardar(hoy, 'Reformer2026')).rejects.toMatchObject({ field: PASE });
+  });
+
+  it('4. Google sigue entrando: tras crear la contraseña siguen las dos filas', async () => {
+    const hoy = await sesionPorCodigo('sofia@prueba.mx');
+    await db.insert(studentAccount).values({ id: 'g-1', accountId: 'g-123', providerId: 'google', userId: hoy.alumnaId });
+    await guardar(hoy, 'Reformer2026');
+    expect((await credenciales(hoy.alumnaId)).map((c) => c.providerId).sort()).toEqual(['credential', 'google']);
+  });
+
+  it('10. borra los fallos de entrar de ese correo (límites compartidos)', async () => {
+    const compartidos = createContrasenaLimites();
+    auth = createAlumnaAuth(db, { fallos: compartidos.fallos });
+    const hoy = await sesionPorCodigo('sofia@prueba.mx');
+    await guardar(hoy, 'Reformer2026', false, deps({ limites: compartidos }));
+    const otra = await sesionPorCodigo('sofia@prueba.mx');
+    for (let i = 0; i < 5; i++) expect((await post('/sign-in/email', { email: 'sofia@prueba.mx', password: `mala-${i}-xx` })).status).toBe(401);
+    expect((await post('/sign-in/email', { email: 'sofia@prueba.mx', password: 'Reformer2026' })).status).toBe(429);
+    await guardar(otra, 'Pilates2027', false, deps({ limites: compartidos }));
+    expect((await post('/sign-in/email', { email: 'sofia@prueba.mx', password: 'Pilates2027' })).status).toBe(200);
+  });
+});
+
+describe('Tu cuenta: pedir y confirmar el código (casos 5 a 7)', () => {
+  const mismaIp = () => new Headers({ 'x-real-ip': '10.5.5.5' });
+  const alumnaDe = async (email: string) => {
+    const hoy = await sesionPorCodigo(email);
+    return { hoy, alumna: { id: hoy.alumnaId, email } };
+  };
+
+  it('5. el sexto en 15 minutos da DEMASIADOS_CODIGOS y no manda correo; el correo dice crear o cambiar', async () => {
+    const { alumna } = await alumnaDe('sofia@prueba.mx');
+    const d = deps();
+    emailSpy.mockClear();
+    await pedirCodigoContrasena(d, { alumna, headers: mismaIp() });
+    expect(emailSpy.mock.calls.at(-1)![0].text).toContain('crear tu contraseña');
+    for (let i = 0; i < 4; i++) await pedirCodigoContrasena(d, { alumna, headers: mismaIp() });
+    const enviados = emailSpy.mock.calls.length;
+    await expect(pedirCodigoContrasena(d, { alumna, headers: mismaIp() })).rejects.toMatchObject({ message: authMessage({ code: 'DEMASIADOS_CODIGOS' }) });
+    expect(emailSpy.mock.calls.length).toBe(enviados);
+    await conContrasena('ana@prueba.mx', 'Reformer2026');
+    emailSpy.mockClear();
+    await pedirCodigoContrasena(deps(), { alumna: { id: 'x', email: 'ana@prueba.mx' }, headers: mismaIp() });
+    expect(emailSpy.mock.calls.at(-1)![0].text).toContain('cambiar tu contraseña');
+  });
+
+  async function pedir(alumna: { id: string; email: string }, d = deps()) {
+    emailSpy.mockClear();
+    await pedirCodigoContrasena(d, { alumna, headers: mismaIp() });
+    return lastCode();
+  }
+
+  it('6. código mal, tres mal y el bueno ya no sirve, vencido, y el undécimo sin llamar al plugin', async () => {
+    const { hoy, alumna } = await alumnaDe('sofia@prueba.mx');
+    const d = deps();
+    const bueno = await pedir(alumna, d);
+    const malo = bueno === '000000' ? '111111' : '000000';
+    const confirmar = (otp: string) => confirmarCodigoContrasena(d, { alumna, sessionId: hoy.sessionId, raw: { otp } });
+    await expect(confirmar(malo)).rejects.toMatchObject({ message: authMessage({ code: 'INVALID_OTP' }), field: 'otp' });
+    await expect(confirmar(malo)).rejects.toMatchObject({ field: 'otp' });
+    await expect(confirmar(malo)).rejects.toMatchObject({ field: 'otp' });
+    await expect(confirmar(bueno)).rejects.toMatchObject({ message: authMessage({ code: 'TOO_MANY_ATTEMPTS' }), field: 'otp' });
+
+    const nuevo = await pedir(alumna, d);
+    await db.update(studentVerification).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(studentVerification.identifier, 'forget-password-otp-sofia@prueba.mx'));
+    await expect(confirmar(nuevo)).rejects.toMatchObject({ message: authMessage({ code: 'OTP_EXPIRED' }), field: 'otp' });
+
+    const espia = vi.spyOn(auth.api, 'checkVerificationOTP');
+    const d2 = deps({ limites: createContrasenaLimites() });
+    const intenta = () => confirmarCodigoContrasena(d2, { alumna, sessionId: hoy.sessionId, raw: { otp: 'abc' } });
+    for (let i = 0; i < 10; i++) await expect(intenta()).rejects.toMatchObject({ message: authMessage({ code: 'INVALID_OTP' }) });
+    await expect(intenta()).rejects.toMatchObject({ message: authMessage({ code: 'TOO_MANY_ATTEMPTS' }), field: 'otp' });
+    expect(espia).not.toHaveBeenCalled();
+    espia.mockRestore();
+  });
+
+  it('7. el código de entrar no sirve como el de contraseña, ni al revés', async () => {
+    const { hoy, alumna } = await alumnaDe('sofia@prueba.mx');
+    const d = deps();
+    const deEntrar = await askCode('sofia@prueba.mx');
+    await expect(confirmarCodigoContrasena(d, { alumna, sessionId: hoy.sessionId, raw: { otp: deEntrar } })).rejects.toMatchObject({ message: authMessage({ code: 'INVALID_OTP' }), field: 'otp' });
+    const deContrasena = await pedir(alumna, d);
+    const res = await post('/sign-in/email-otp', { email: 'sofia@prueba.mx', otp: deContrasena });
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { code?: string }).code).toBe('INVALID_OTP');
+  });
+});
+
+describe('revisarCorreoNuevo y revisarContrasenaNueva: casos 8 y 9', () => {
+  const h = (ip: string) => new Headers({ 'x-real-ip': ip });
+
+  it('8. cuenta por Google sin sesión y cuenta del estudio dan tiene-cuenta; el sexto del mismo correo y el límite de IP dan demasiadas', async () => {
+    await db.insert(student).values({ id: 'g1', name: 'Gala', email: 'gala@prueba.mx', emailVerified: true });
+    await db.insert(studentAccount).values({ id: 'ga1', accountId: 'g-123', providerId: 'google', userId: 'g1' });
+    await db.insert(student).values({ id: 'e1', name: 'Estudio', email: 'estudio@prueba.mx' });
+    const d = deps();
+    expect(await revisarCorreoNuevo(d, { raw: { email: 'gala@prueba.mx' }, headers: h('10.6.0.1') })).toBe('tiene-cuenta');
+    expect(await revisarCorreoNuevo(d, { raw: { email: 'estudio@prueba.mx' }, headers: h('10.6.0.2') })).toBe('tiene-cuenta');
+    for (let i = 0; i < 4; i++) expect(await revisarCorreoNuevo(d, { raw: { email: 'libre@prueba.mx' }, headers: h(`10.6.1.${i}`) })).toBe('libre');
+    expect(await revisarCorreoNuevo(d, { raw: { email: 'libre@prueba.mx' }, headers: h('10.6.1.9') })).toBe('libre');
+    expect(await revisarCorreoNuevo(d, { raw: { email: 'libre@prueba.mx' }, headers: h('10.6.1.10') })).toBe('demasiadas');
+    const d2 = deps({ limites: createContrasenaLimites() });
+    for (let i = 0; i < 20; i++) await revisarCorreoNuevo(d2, { raw: { email: `u${i}@prueba.mx` }, headers: h('10.6.2.2') });
+    expect(await revisarCorreoNuevo(d2, { raw: { email: 'otro@prueba.mx' }, headers: h('10.6.2.2') })).toBe('demasiadas');
+  });
+
+  it('9. corta, filtrada y, con el límite de IP agotado, regresa ok sin llamar al revisor', async () => {
+    const d = deps();
+    const ip = h('10.6.3.3');
+    await expect(revisarContrasenaNueva(d, { raw: { password: 'luma1' }, headers: ip })).rejects.toMatchObject({ message: MUY_CORTA, field: 'password' });
+    await expect(revisarContrasenaNueva(d, { raw: { password: 'pilates123' }, headers: ip })).rejects.toMatchObject({ message: FILTRADA, field: 'password' });
+    const revisor = vi.fn(async () => 'limpia' as const);
+    const d2 = deps({ revisar: revisor, limites: createContrasenaLimites() });
+    for (let i = 0; i < 30; i++) expect(await revisarContrasenaNueva(d2, { raw: { password: 'Reformer2026' }, headers: ip })).toBe('ok');
+    expect(revisor).toHaveBeenCalledTimes(30);
+    expect(await revisarContrasenaNueva(d2, { raw: { password: 'Reformer2026' }, headers: ip })).toBe('ok');
+    expect(revisor).toHaveBeenCalledTimes(30);
   });
 });
 
