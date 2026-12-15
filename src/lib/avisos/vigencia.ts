@@ -69,7 +69,7 @@ async function delUltimoCambioDeCoach(db: DbOrTx, n: Notice, b: { studentId: str
 const delReformerDeAhora = (n: Notice, reformerId: string | null) => reformerId !== null && n.dedupeKey.split(':')[3] === reformerId;
 
 /**
- * «Reserva confirmada», «Cambiaste tu reserva» y el recordatorio dicen la hora de la clase al crearse. Si la clase se movió después, ya dirían
+ * «Reserva confirmada» y «El estudio cambió tu reserva» (solo los del estudio: lo que hace ella ya no deja aviso, G4) y el recordatorio dicen la hora de la clase al crearse. Si la clase se movió después, ya dirían
  * la de antes: no salen (le llega «Tu clase cambió de hora», que va a toda reserva en pie al moverla). Sus claves no
  * llevan hora; se compara con la de «Tu clase cambió de hora» de esa reserva por `created_at`, las dos de la base.
  */
@@ -140,8 +140,8 @@ export async function deliverableUntil(db: DbOrTx, n: Notice, now: Date): Promis
       // «Reserva confirmada» (o «Tu clase cambió de hora») de una reserva que ya canceló confunde: solo si sigue en pie.
       // «Tu clase cambió de hora», además, solo el del último movimiento. Si después se cambió la coach, sale igual
       // (revisión final, decidido): dice la hora nueva y que puede cancelar sin costo; si nombra a la coach de antes,
-      // «Cambió tu coach» llega después y lo corrige. «Reserva confirmada» y «El estudio cambió tu reserva» (los dos, ahora, solo del estudio), solo si la clase no
-      // se movió después.
+      // «Cambió tu coach» llega después y lo corrige. «Reserva confirmada» y «El estudio cambió tu reserva» (los dos,
+      // ahora, solo del estudio), solo si la clase no se movió después.
       const b = await bookingClass(db, ref);
       const vigente = b && b.status === 'reservada' && b.classStatus === 'programada' && (n.kind !== 'clase_movida' || delUltimoMovimiento(n, b.movedAt));
       const sigue =

@@ -247,6 +247,7 @@ describe('servidor: la lista de espera, de la operación al aviso', () => {
     // `loadEspera` (`src/lib/alumna/espera.ts`) vence con `settleDueOffers` al leer, en su propia operación.
     await settleDueOffers(db, cls, seg(at(LUN, '10:30'), 20));
     await book(db, alumna(sofia), { studentId: sofia, classId: cls }, seg(at(LUN, '10:30'), 50));
+    expect(await delTipo('tiempo_acabado')).toHaveLength(0);
     const vista = await abrirBandeja(db, sofia, seg(at(LUN, '10:30'), 51));
     expect(vista.items.map((i) => i.title)).not.toContain('Se acabó el tiempo');
   });
