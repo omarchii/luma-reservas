@@ -9,7 +9,7 @@ import { isRealDate } from '@/lib/booking/time';
 import { cuantasAceptaran } from '@/lib/equipo/alcance';
 import { guardarAbreDias, guardarHorario, leerHorario, vistaPreviaHorario } from '@/lib/equipo/horario';
 import { guardarIcono, leerIcono } from '@/lib/equipo/icono';
-import { cambiarPaquete, cambioPaqueteSchema, crearPaquete, datosPaqueteSchema, leerPaquetes, ponerALaVenta, ventaPaqueteSchema } from '@/lib/equipo/paquetes';
+import { cambiarPaquete, cambioPaqueteSchema, crearPaquete, datosPaqueteSchema, eliminarPaquete, eliminarPaqueteSchema, leerPaquetes, ponerALaVenta, ventaPaqueteSchema } from '@/lib/equipo/paquetes';
 import { avisarCambioRegla, cambiarRegla, leerPoliticas, vistaPreviaRegla } from '@/lib/equipo/politicas';
 import { agregarReformer, cambiarReformer, leerReformers, previaSacar, sacarDeUso, volverAUsar } from '@/lib/equipo/reformers';
 import { entrada, id, marca, runEquipoAction, runEquipoRead, texto } from '@/lib/equipo/sesion';
@@ -133,9 +133,13 @@ export async function crearPaqueteAction(input: unknown) {
 export async function cambiarPaqueteAction(input: unknown) {
   return conLaWeb(refrescar(await runEquipoAction(async (e) => cambiarPaquete(db, e, entrada(cambioPaqueteSchema, input), new Date()), 'cambiarPaqueteAction')));
 }
-/** «Se vende»: dejar de vender o volver a vender. */
+/** Dejar de vender (la pregunta de la hoja) o volver a vender (el renglón de «Ya no se venden»). */
 export async function ponerALaVentaAction(input: unknown) {
   return conLaWeb(refrescar(await runEquipoAction(async (e) => ponerALaVenta(db, e, entrada(ventaPaqueteSchema, input), new Date()), 'ponerALaVentaAction')));
+}
+/** «Eliminar» un paquete que nunca se vendió; la web se reconstruye, como al cambiarlo (crítica 1, F5). */
+export async function eliminarPaqueteAction(input: unknown) {
+  return conLaWeb(refrescar(await runEquipoAction(async (e) => eliminarPaquete(db, e, entrada(eliminarPaqueteSchema, input), new Date()), 'eliminarPaqueteAction')));
 }
 
 export async function politicasAction() {
