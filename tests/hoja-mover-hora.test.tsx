@@ -38,10 +38,10 @@ const AHORA = studioInstant(DIA, '08:30');
 const ctx = { ventana: { hoy: DIA }, ahora: AHORA, ocupar: () => () => {} } as unknown as ContextoDeClases;
 const sinEtiquetas = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 
-function pintar(delDia: ClaseEquipo[], sinCuenta = false, hoy = DIA) {
+function pintar(delDia: ClaseEquipo[], sinCuenta = false, hoy = DIA, avisan = 2) {
   const html = renderToStaticMarkup(
     <Contexto value={{ ...ctx, ventana: { hoy } } as unknown as ContextoDeClases}>
-      <ElegirHora clase={siete} delDia={delDia} sinCuenta={sinCuenta} cierraMinutos={0} ahora={AHORA} atras={loDeAtras(() => {})} cerrar={vi.fn()} />
+      <ElegirHora clase={siete} delDia={delDia} sinCuenta={sinCuenta} cierraMinutos={0} avisan={avisan} ahora={AHORA} atras={loDeAtras(() => {})} cerrar={vi.fn()} />
     </Contexto>,
   );
   const tira = html.slice(html.indexOf('role="radiogroup" aria-label="Hora nueva"'));
@@ -68,6 +68,10 @@ describe('«Mover la clase» (bloque 8, punto 10)', () => {
     expect(pintar([siete]).texto).toMatch(/Elige la hora No, dejarla donde está$/);
   });
 
+  it('la ✕ (D-69; crítica 1, 2026-12-15): sin nadie a quien avisarle, sin «No, dejarla donde está»', () => {
+    expect(pintar([siete], false, DIA, 0).texto).toMatch(/Elige la hora$/);
+  });
+
   it('un solo renglón de apoyo: el de siempre o, si la coach no tiene cuenta, ese', () => {
     const con = pintar([siete]).texto;
     expect(con).toContain('Conservan su lugar o cancelan sin costo.');
@@ -77,12 +81,12 @@ describe('«Mover la clase» (bloque 8, punto 10)', () => {
     expect(sin).not.toContain('Conservan su lugar');
   });
 
-  it('sin horas libres, lo dice en lugar del de siempre y solo queda salir', () => {
+  it('sin horas libres, lo dice en lugar del de siempre y sin botones: se sale con la ✕', () => {
     const todas = HORAS_PARA_ABRIR.filter((t) => t > '08:00' && t !== '19:00').map((t) => clase(t, t));
     const { texto } = pintar([siete, ...todas]);
     expect(texto).toContain('Ya no quedan horas libres este día.');
     expect(texto).not.toContain('Conservan su lugar');
-    expect(texto).toMatch(/este día\. No, dejarla donde está$/);
+    expect(texto).toMatch(/este día\.$/);
   });
 
   it('sin hora elegida (vuelta 3, ★): la de hoy entera, a 30 y sin tachar, y en lugar de la nueva un hueco con línea punteada', () => {

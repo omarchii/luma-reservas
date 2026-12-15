@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, useTransition, type CSSProperties } from '
 import { toast } from 'sonner';
 import { BoletoClase } from '@/components/panel/boleto-clase';
 import { Forma } from '@/components/panel/forma';
-import { BotonesHoja, CuerpoHojaD33, HojaD33, Pie, useHojaAbierta } from '@/components/panel/hoja-d33';
+import { BotonesHoja, CambiaEncabezado, CuerpoHojaD33, HojaD33, Pie, useHojaAbierta } from '@/components/panel/hoja-d33';
 import { avisarListo } from '@/components/panel/listo';
 import { NoSeLeyo } from '@/components/panel/no-se-leyo';
 import { useLectura } from '@/components/panel/use-lectura';
@@ -30,8 +30,9 @@ import { useLoDeAtras } from './use-reloj';
  * «Agregar una clase» (bloque 8, `agregar8`, p8-clases.js:195-215; spec 6.2, D-50, D-55 y D-65): a cualquier hora en punto de
  * 6:00 AM a 9:00 PM, en la tira de horas, que abre en la primera hora de siempre libre (sin ninguna, «Elige la hora»).
  * Arriba, el boleto con la coach. La coach del turno viene elegida. Desde un hueco de la semana llega con su `hora`. Un
- * solo renglón de apoyo y sin ✕ (se sale con «Mejor no»). Pide `clases.abrir` (la entrada solo sale con él y el servidor
- * lo vuelve a revisar). «Listo» con «Deshacer» mientras nadie la haya reservado (sección 11).
+ * solo renglón de apoyo y con ✕, sin «Mejor no» (D-69; crítica 1, 2026-12-15); mientras guarda, sin ✕. Pide `clases.abrir`
+ * (la entrada solo sale con él y el servidor lo vuelve a revisar). «Listo» con «Deshacer» mientras nadie la haya reservado
+ * (sección 11).
  */
 export function HojaAgregar({ hoja, open, onOpenChange }: PropsDeHoja<'agregar'>) {
   const { ventana } = useContextoDeClases();
@@ -60,25 +61,30 @@ export function HojaAgregar({ hoja, open, onOpenChange }: PropsDeHoja<'agregar'>
       onOpenChange={onOpenChange}
       finalFocus={() => (agregada.current && (ligaDeClase(document, hoja.dia, agregada.current) ?? ligaDelDia(document, hoja.dia))) || true}
       icono={<Plus />}
-      titulo="Agregar una clase"
+      titulo={TITULO}
       // 540 en computadora (b1-anc, p1-linea.css:228): caben las cinco coaches, de 88 cada una. Con seis en el renglón
       // (`coachesPorRenglon`), 632: cada tarjeta sigue de 88 y «Mary Tere» y «Da la mañana» no parten en dos renglones.
       // Arriba, lo del dibujo (32 hasta el ícono y 16 del título al boleto) ya lo pone la `Sheet` en toda ventana.
       // El 6 va entre comillas: `[data-columnas=6]` no es un selector válido y Tailwind lo dejaba vacío (`:has(:is())`); la
       // ventana se quedaba en 540, «Mary Tere» partía en dos renglones y los botones fijos tapaban el renglón de apoyo.
       className={cn('lg:w-[min(33.75rem,calc(100vw-2.5rem))] lg:has-[[data-columnas="6"]]:w-[min(39.5rem,calc(100vw-2.5rem))]')}
+      // Con ✕ y sin «Mejor no» (D-69; crítica 1, 2026-12-15): también cargando y si no se pudo leer. Mientras guarda la
+      // quita `CuadroAgregar`.
+      sinSalida
       botones={null}
     >
       {!lectura || lectura.tipo === 'cargando' ? (
         <Forma renglones={4} alto={64} />
       ) : lectura.tipo === 'error' ? (
-        <NoSeLeyo mensaje={lectura.mensaje} alReintentar={() => setIntento((n) => n + 1)} salir="Mejor no" alSalir={cerrar} />
+        <NoSeLeyo mensaje={lectura.mensaje} alReintentar={() => setIntento((n) => n + 1)} conEquis />
       ) : (
         <CuadroAgregar cuadro={lectura.datos} pedida={hoja.hora} turno={hoja.turno} hoy={ventana.hoy} alAgregar={alAgregar} cerrar={cerrar} />
       )}
     </HojaD33>
   );
 }
+
+const TITULO = 'Agregar una clase';
 
 /** Lo de adentro, ya leído el cuadro (exportado para sus pruebas). */
 export function CuadroAgregar({ cuadro, pedida, turno, hoy, alAgregar, cerrar }: { cuadro: CuadroAbrir; pedida?: string; turno?: Turno; hoy: string; alAgregar: (classId: string) => void; cerrar: () => void }) {
@@ -195,79 +201,71 @@ export function CuadroAgregar({ cuadro, pedida, turno, hoy, alAgregar, cerrar }:
   const sinCuenta = sinCuentaDe(coach);
   const { celular: enCelular, computadora: enComputadora } = coachesPorRenglon(cuadro.coaches.length);
   return (
-    <CuerpoHojaD33
-      boleto={
-        // El título del boleto de 30 (`.b8-bol h3`, p8-clases.css:31), no de 32.
-        <div ref={boleto} className="[&_h3]:text-[1.875rem]">
-          <BoletoClase dia={diaDeLaClase(cuadro.fecha, hoy)} hora={hora} coach={coach} />
-        </div>
-      }
-      apoyo={[
-        sinCuenta !== null ? (
-          <Pie key="cuenta" icono={<BellOff />}>
-            {noTieneCuenta(sinCuenta)}
-          </Pie>
-        ) : (
-          <Pie key="solo" icono={<Calendar />}>
-            {APOYO_AGREGAR}
-          </Pie>
-        ),
-      ]}
-      error={error}
-      botones={
-        <BotonesHoja
-          enFila
-          principal={principal}
-          // No mientras guarda (p6-linea.js:117).
-          secundario={
-            guardando ? undefined : (
-              <Button variant="outline" onClick={cerrar}>
-                Mejor no
-              </Button>
-            )
-          }
-        />
-      }
-    >
-      <Etiqueta>A qué hora</Etiqueta>
-      <TiraDeHoras horas={horas} elegida={hora} alElegir={elegirHora} etiqueta="A qué hora" centro={ultima} quieta={guardando} />
-      <Etiqueta>
-        Quién la da{coach ? <span className="lg:hidden"> · {coach.short}</span> : null}
-      </Etiqueta>
-      {/*
-        Todas en un renglón, como `agregar8` (b1-co5, p1-linea.css:227): hasta cinco en celular y seis en computadora
-        (`coachesPorRenglon`); con más, renglones parejos.
-      */}
-      <div
-        role="radiogroup"
-        aria-label="Quién la da"
-        aria-disabled={guardando || undefined}
-        data-columnas={enComputadora}
-        style={{ '--en-celular': enCelular, '--en-computadora': enComputadora } as CSSProperties}
-        className="grid grid-cols-[repeat(var(--en-celular),minmax(0,1fr))] gap-2 lg:grid-cols-[repeat(var(--en-computadora),minmax(0,1fr))]"
+    <>
+      {/* Mientras guarda, sin ✕ (`Sheet`, `sinSalida`); lo demás del encabezado, el de la hoja. */}
+      <CambiaEncabezado icono={<Plus />} titulo={TITULO} sinSalida={!guardando} />
+        <CuerpoHojaD33
+        boleto={
+          // El título del boleto de 30 (`.b8-bol h3`, p8-clases.css:31), no de 32.
+          <div ref={boleto} className="[&_h3]:text-[1.875rem]">
+            <BoletoClase dia={diaDeLaClase(cuadro.fecha, hoy)} hora={hora} coach={coach} />
+          </div>
+        }
+        apoyo={[
+          sinCuenta !== null ? (
+            <Pie key="cuenta" icono={<BellOff />}>
+              {noTieneCuenta(sinCuenta)}
+            </Pie>
+          ) : (
+            <Pie key="solo" icono={<Calendar />}>
+              {APOYO_AGREGAR}
+            </Pie>
+          ),
+        ]}
+        error={error}
+        // Sin «Mejor no»: se sale con la ✕ (D-69; crítica 1, 2026-12-15).
+        botones={<BotonesHoja enFila principal={principal} />}
       >
-        {cuadro.coaches.map((c, i) => {
-          const da = queDa(cuadro, c.id);
-          return (
-            <TarjetaCoach key={c.id} coach={c} on={c.id === coachId} etiqueta={`${c.short}, ${textoDa(da).toLowerCase()}`} alElegir={() => elegirCoach(c.id)} teclas={teclasCoach(i)}>
-              {/* Computadora: su nombre y «Da la mañana» (sin sol ni luna, D-55, decisión 18). */}
-              <b className="hidden max-w-full text-[0.9375rem] leading-[1.2] font-medium wrap-anywhere lg:block">{c.short}</b>
-              <em className="hidden text-[0.75rem] leading-[1.2] text-muted-ink not-italic lg:block">{textoDa(da)}</em>
-              {/* Celular: sin nombre; sol si da la mañana, luna si da la tarde y «Libre hoy» las demás (decisión del usuario del 2026-12-11). */}
-              <em className="grid min-h-[1.375rem] place-items-center text-[0.8125rem] leading-[1.2] text-muted-ink not-italic lg:hidden">
-                {da === null ? (
-                  textoDa(da)
-                ) : (
-                  <span aria-hidden className="flex gap-0.5 text-em [&>svg]:size-5 [&>svg]:stroke-[1.8]">
-                    {da !== 'tarde' ? <Sun /> : null}
-                    {da !== 'manana' ? <Moon /> : null}
-                  </span>
-                )}
-              </em>
-            </TarjetaCoach>
-          );
-        })}
-      </div>
-    </CuerpoHojaD33>
+        <Etiqueta>A qué hora</Etiqueta>
+        <TiraDeHoras horas={horas} elegida={hora} alElegir={elegirHora} etiqueta="A qué hora" centro={ultima} quieta={guardando} />
+        <Etiqueta>
+          Quién la da{coach ? <span className="lg:hidden"> · {coach.short}</span> : null}
+        </Etiqueta>
+        {/*
+          Todas en un renglón, como `agregar8` (b1-co5, p1-linea.css:227): hasta cinco en celular y seis en computadora
+          (`coachesPorRenglon`); con más, renglones parejos.
+        */}
+        <div
+          role="radiogroup"
+          aria-label="Quién la da"
+          aria-disabled={guardando || undefined}
+          data-columnas={enComputadora}
+          style={{ '--en-celular': enCelular, '--en-computadora': enComputadora } as CSSProperties}
+          className="grid grid-cols-[repeat(var(--en-celular),minmax(0,1fr))] gap-2 lg:grid-cols-[repeat(var(--en-computadora),minmax(0,1fr))]"
+        >
+          {cuadro.coaches.map((c, i) => {
+            const da = queDa(cuadro, c.id);
+            return (
+              <TarjetaCoach key={c.id} coach={c} on={c.id === coachId} etiqueta={`${c.short}, ${textoDa(da).toLowerCase()}`} alElegir={() => elegirCoach(c.id)} teclas={teclasCoach(i)}>
+                {/* Computadora: su nombre y «Da la mañana» (sin sol ni luna, D-55, decisión 18). */}
+                <b className="hidden max-w-full text-[0.9375rem] leading-[1.2] font-medium wrap-anywhere lg:block">{c.short}</b>
+                <em className="hidden text-[0.75rem] leading-[1.2] text-muted-ink not-italic lg:block">{textoDa(da)}</em>
+                {/* Celular: sin nombre; sol si da la mañana, luna si da la tarde y «Libre hoy» las demás (decisión del usuario del 2026-12-11). */}
+                <em className="grid min-h-[1.375rem] place-items-center text-[0.8125rem] leading-[1.2] text-muted-ink not-italic lg:hidden">
+                  {da === null ? (
+                    textoDa(da)
+                  ) : (
+                    <span aria-hidden className="flex gap-0.5 text-em [&>svg]:size-5 [&>svg]:stroke-[1.8]">
+                      {da !== 'tarde' ? <Sun /> : null}
+                      {da !== 'manana' ? <Moon /> : null}
+                    </span>
+                  )}
+                </em>
+              </TarjetaCoach>
+            );
+          })}
+        </div>
+      </CuerpoHojaD33>
+    </>
   );
 }

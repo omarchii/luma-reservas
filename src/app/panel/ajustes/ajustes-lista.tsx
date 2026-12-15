@@ -9,8 +9,12 @@ import { SITE_URL } from '@/lib/site-url';
 import { EYEBROW_CLASS, TITULO_PAGINA } from '@/components/kit/page-head';
 import { cn } from '@/lib/utils';
 
-/** Entrada de la línea: cada tarjeta 50 ms después de la anterior (b5x-entra y su escalera, p5-v2.css:224,239-244). */
-const ENTRA = 'motion-safe:animate-[luma-entra_250ms_var(--e-ui)_both]';
+/**
+ * Entrada de la línea: cada tarjeta 50 ms después de la anterior (b5x-entra y su escalera, p5-v2.css:224,239-244). En
+ * `backwards`, no `both` (falla 2 de la primera crítica, 2026-12-15): se ve igual, pero al acabar la tarjeta no se queda con
+ * su `transform`, que en Safari la deja en una capa aparte dentro de las columnas y parpadeaba al pasar el ratón.
+ */
+const ENTRA = 'motion-safe:animate-[luma-entra_250ms_var(--e-ui)_backwards]';
 const entrada = (i: number) => ({ animationDelay: `${120 + 50 * i}ms` });
 // font-sans: el h2 del grupo hereda Young Serif de globals.css (@layer base, h1/h2); el dibujo lo pone en Outfit (.d-et, libre-d.css:4).
 const ETIQUETA = EYEBROW_CLASS;

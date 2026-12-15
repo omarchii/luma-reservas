@@ -46,17 +46,19 @@ test('vender un paquete', async ({ page }, info) => {
   await foto(page, info, 'vender-pago-dos', async (h) => {
     await alPago(h);
     await toca(h, 'Efectivo');
+    await h.getByRole('button', { name: 'Diferentes formas de pago' }).click(); // para repartir (crítica 1, 2026-12-15)
     await toca(h, 'Tarjeta');
   });
   await foto(page, info, 'vender-pago-cuadra', async (h) => {
     await alPago(h);
     await toca(h, 'Efectivo');
+    await h.getByRole('button', { name: 'Diferentes formas de pago' }).click(); // para repartir (crítica 1, 2026-12-15)
     await toca(h, 'Tarjeta');
     await h.getByRole('textbox', { name: 'Cuánto paga en efectivo' }).fill('1000');
   });
   await foto(page, info, 'vender-pago-cortesia', async (h) => {
     await alPago(h);
-    await h.getByRole('button', { name: 'Es cortesía: no se cobra' }).click();
+    await h.getByRole('button', { name: 'Es cortesía', exact: true }).click();
   });
   await foto(page, info, 'vender-error', async (h) => {
     await alPago(h);

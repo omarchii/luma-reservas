@@ -103,7 +103,7 @@ test.describe('Recepción (catálogo: `alumnas.datos` y `alumnas.nota`, sin `sal
     await s.getByRole('button', { name: 'Corregir sus datos' }).click();
     const h = page.getByRole('dialog', { name: 'Corregir sus datos' });
     await expect(h.getByLabel('Correo', { exact: true })).toHaveValue(d.correo);
-    await h.getByRole('button', { name: 'Cancelar' }).click();
+    await h.getByRole('button', { name: 'Cerrar', exact: true }).click(); // la ✕, sin «Cancelar» (D-69; crítica 1, 2026-12-15)
     await expect(h).toBeHidden();
   });
 });
@@ -194,7 +194,7 @@ test.describe('lo que guarda', () => {
     await expect(correo).toHaveAttribute('aria-describedby', 'datos-correo-error');
     await expect(hoja.getByText('Si cambias su correo, le avisamos al de antes.')).toHaveCount(0);
     await expect(correo).toHaveValue(otra.correo.toUpperCase());
-    await hoja.getByRole('button', { name: 'Cancelar' }).click();
+    await hoja.getByRole('button', { name: 'Cerrar', exact: true }).click(); // la ✕, sin «Cancelar» (D-69; crítica 1, 2026-12-15)
     await expect(hoja).toBeHidden();
 
     // Un cambio se guarda; la ficha se vuelve a leer (la hoja abre con lo nuevo) y se regresa como estaba.
@@ -209,4 +209,25 @@ test.describe('lo que guarda', () => {
     await guardar();
     await expect(hoja).toBeHidden();
   });
+});
+
+// Falla 3 de la primera crítica del panel (2026-12-15): en computadora, con «Lo que ha pasado» abierto, la rueda sobre la ficha
+// la baja hasta su final y luego pasa a la página, que la sube hasta pegarla arriba: el final de la ficha queda a la vista.
+// Con `overscroll-contain` la rueda se quedaba en la ficha y su final seguía bajo la orilla de la ventana.
+test('computadora: con «Lo que ha pasado» abierto, la rueda sobre la ficha lleva hasta su final', async ({ page }, info) => {
+  test.skip(info.project.name !== 'computadora', 'La ficha va junto a la lista solo en computadora');
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const s = await abrirSeccion(page, datosAlumnas().secciones.historial.id, 'historial');
+  await expect(s.getByRole('listitem')).toHaveCount(4);
+  const columna = page.locator('[data-columna="ficha"]');
+  const caja = (await columna.boundingBox())!;
+  await page.mouse.move(caja.x + caja.width / 2, caja.y + 200);
+  // De a poco, como una rueda de verdad: un solo salto grande no prueba que la rueda pase de la ficha a la página.
+  for (let i = 0; i < 15; i++) {
+    await page.mouse.wheel(0, 100);
+    await page.waitForTimeout(60);
+  }
+  await expect
+    .poll(() => columna.evaluate((f) => ({ alFinal: f.scrollTop >= f.scrollHeight - f.clientHeight - 1, aLaVista: f.getBoundingClientRect().bottom <= innerHeight })))
+    .toEqual({ alFinal: true, aLaVista: true });
 });

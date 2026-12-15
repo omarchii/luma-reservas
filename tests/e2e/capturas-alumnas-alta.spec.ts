@@ -65,10 +65,12 @@ test('alumna nueva · Gerencia', async ({ page }, info) => {
   await foto(page, info, 'alta-pago', alPago);
   await foto(page, info, 'alta-pago-dos', async (h) => {
     await alPago(h);
+    // Para repartir, antes «Diferentes formas de pago» (crítica 1, 2026-12-15).
+    await h.getByRole('button', { name: 'Diferentes formas de pago' }).click();
     await forma(h, 'Tarjeta').click();
   });
   await foto(page, info, 'alta-pago-cortesia', async (h) => {
     await alPago(h);
-    await h.getByRole('button', { name: 'Es cortesía: no se cobra' }).click();
+    await h.getByRole('button', { name: 'Es cortesía', exact: true }).click();
   });
 });

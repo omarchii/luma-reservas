@@ -151,7 +151,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(page.getByRole('dialog', { name: '¿Te recordamos tu clase?' })).toBeVisible();
       await foto(page, 'te-recordamos');
       if (!esComputadora(page)) {
-        await page.getByRole('button', { name: 'Ahora no' }).click();
+        await page.getByRole('dialog', { name: '¿Te recordamos tu clase?' }).getByRole('button', { name: 'Cerrar' }).click();
         await foto(page, 'pon-luma-en-tu-inicio');
         // En celular «¿Te recordamos tu clase?» sube sola sobre Reserva hecha a los 1.2 s: su captura va al final, ya sin hojas encima.
         await page.getByRole('button', { name: 'Entendido' }).click();
@@ -168,7 +168,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       await abrirUnaClase(page);
       await expect(page.getByRole('dialog', { name: /se acabaron|otra ronda/ })).toBeVisible();
       await foto(page, 'sin-clases-aviso');
-      await page.getByRole('button', { name: 'Ahora no' }).click();
+      await page.getByRole('dialog', { name: /se acabaron|otra ronda/ }).getByRole('button', { name: 'Cerrar' }).click();
       await abrirUnaClase(page);
       await foto(page, 'sin-clases-despues');
       await page.close();

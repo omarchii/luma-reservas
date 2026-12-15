@@ -56,6 +56,9 @@ export function HojaDias({ abreDias: deLaPagina, hoy, open, onOpenChange, alChoc
       open={open}
       // Mientras guarda no se cierra (como la hoja del turno).
       onOpenChange={(o) => (o || !guardando) && onOpenChange(o)}
+      // Con ✕ y sin «No, dejarlo así»: la hoja solo sale, no se pierde nada guardado (D-69; crítica 1, 2026-12-15). Mientras
+      // guarda, sin ✕.
+      sinSalida={!guardando}
       icono={<Calendar />}
       titulo="¿Cuántos días ven las alumnas?"
       apoyo={apoyoDeDias(abreDias, n, hoy).map((t) => (
@@ -69,11 +72,6 @@ export function HojaDias({ abreDias: deLaPagina, hoy, open, onOpenChange, alChoc
           principal={
             <Button onClick={guardar} disabled={boton.apagado} loading={guardando}>
               {guardando ? 'Guardando…' : boton.texto}
-            </Button>
-          }
-          secundario={
-            <Button variant="secondary" onClick={() => onOpenChange(false)} disabled={guardando}>
-              No, dejarlo así
             </Button>
           }
         />

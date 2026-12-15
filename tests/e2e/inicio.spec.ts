@@ -1225,7 +1225,7 @@ test.describe('Las hojas del Inicio', () => {
     const boton = (page: Page, quien: string) => tarjeta(page, quien).getByRole('button', { name: /^(Revisar|Llamarle)/ });
     const hoja = (page: Page) => page.getByRole('dialog');
     const cerrarConLaX = (page: Page) => hoja(page).getByRole('button', { name: 'Cerrar' }).first().click();
-    /** La ✕ de la hoja: se llama «Cerrar» y no tiene texto (D-67; solo la pausa mientras sus botones deciden). */
+    /** La ✕ de la hoja: se llama «Cerrar» y no tiene texto. Desde D-69 (crítica 1, 2026-12-15) está siempre, salvo mientras guarda. */
     const equis = (page: Page) => hoja(page).getByRole('button', { name: 'Cerrar' }).filter({ hasNotText: /\S/ });
     /** Corta las acciones del servidor, como sin internet; devuelve cómo regresarlas. */
     const sinRed = async (page: Page) => {
@@ -1248,10 +1248,11 @@ test.describe('Las hojas del Inicio', () => {
         await expect(h.getByRole('link', { name: 'Escribirle a Natalia por WhatsApp' })).toHaveAttribute('href', /^https:\/\/wa\.me\/\d{12}$/);
         await expect(h.getByText('No le llegó el aviso por correo ni a su app.')).toBeVisible();
         await expect(h.getByRole('button', { name: 'Ya se enteró' })).toBeEnabled();
-        // Trae «Cerrar»: sin ✕ (ELECCIONES-P10).
-        await expect(equis(page)).toHaveCount(0);
+        // Sin «Cerrar» abajo: la ✕ es la salida (D-69; crítica 1, 2026-12-15).
+        await expect(equis(page)).toHaveCount(1);
+        await expect(h.getByRole('button', { name: 'Cerrar' })).toHaveCount(1);
         await revisarAccesibilidad(page);
-        await h.getByRole('button', { name: 'Cerrar' }).last().click();
+        await equis(page).click();
         await expect(hoja(page)).toHaveCount(0);
         await expect(boton(page, 'Natalia')).toBeFocused();
       });
@@ -1316,20 +1317,19 @@ test.describe('Las hojas del Inicio', () => {
           await boton(page, quien).click();
           await expect(hoja(page).getByRole('alert')).toHaveText(NETWORK_ERROR);
           await expect(hoja(page).getByRole('button', { name: listo })).toHaveCount(0);
-          // El error va solo (bloque 9): sin fechas, sin teléfono ni renglones; «Intentar de nuevo» es el botón principal y luego «Cerrar».
+          // El error va solo (bloque 9): sin fechas, sin teléfono ni renglones; «Intentar de nuevo» es el botón principal y se sale con la ✕.
           await expect(hoja(page).getByText(/^(Desde|Hasta)$/)).toHaveCount(0);
           await expect(hoja(page).getByText(/^Quiere congelar|^No le llegó/)).toHaveCount(0);
           await expect(hoja(page).getByRole('link')).toHaveCount(0);
-          // Trae «Cerrar»: sin ✕ (D-67), también en la pausa.
-          const botones = hoja(page).getByRole('button', { name: /^(Intentar de nuevo|Cerrar)$/ });
-          await expect(botones).toHaveText(['Intentar de nuevo', 'Cerrar']);
-          await expect(equis(page)).toHaveCount(0);
+          // Sin «Cerrar» abajo: la ✕, también en la pausa (D-69; crítica 1, 2026-12-15).
+          await expect(hoja(page).getByRole('button', { name: 'Cerrar' }).filter({ hasText: /\S/ })).toHaveCount(0);
+          await expect(equis(page)).toHaveCount(1);
           await regresar();
           await hoja(page).getByRole('button', { name: 'Intentar de nuevo' }).click();
           await expect(hoja(page).getByRole('button', { name: listo })).toBeEnabled();
           await expect(hoja(page).getByRole('alert')).toHaveCount(0);
           await expect(hoja(page).getByRole('group')).toBeFocused();
-          await expect(equis(page)).toHaveCount(quien === 'Mariana' ? 1 : 0);
+          await expect(equis(page)).toHaveCount(1); // también en «No se ha enterado» (D-69; crítica 1, 2026-12-15)
           await cerrarConLaX(page);
           await expect(hoja(page)).toHaveCount(0);
         }
@@ -1350,10 +1350,9 @@ test.describe('Las hojas del Inicio', () => {
           });
           await hoja(page).getByRole('button', { name: listo }).click();
           await expect(hoja(page).getByRole('button', { name: listo === 'Ya se enteró' ? listo : 'Aceptando…' })).toHaveAttribute('aria-busy', 'true');
-          // Mientras guarda no hay ✕ (D-67): la pausa se cierra con Esc; «No se ha enterado», con su «Cerrar».
+          // Mientras guarda no hay ✕ (D-69; crítica 1, 2026-12-15): se cierra con Esc, en la pausa y en «No se ha enterado».
           await expect(equis(page)).toHaveCount(0);
-          if (quien === 'Mariana') await page.keyboard.press('Escape');
-          else await hoja(page).getByRole('button', { name: 'Cerrar' }).last().click();
+          await page.keyboard.press('Escape');
           await expect(hoja(page)).toHaveCount(0);
           cortar();
           await expect(page.getByText(`No supimos si se guardó lo de ${quien}. Ábrela otra vez para ver.`)).toBeVisible();
@@ -1398,9 +1397,8 @@ test.describe('Las hojas del Inicio', () => {
             await r.continue();
           });
           await hoja(page).getByRole('button', { name: listo }).click();
-          // Mientras guarda no hay ✕ (D-67): la pausa se cierra con Esc; «No se ha enterado», con su «Cerrar».
-          if (quien === 'Mariana') await page.keyboard.press('Escape');
-          else await hoja(page).getByRole('button', { name: 'Cerrar' }).last().click();
+          // Mientras guarda no hay ✕ (D-69; crítica 1, 2026-12-15): se cierra con Esc, en la pausa y en «No se ha enterado».
+          await page.keyboard.press('Escape');
           await expect(hoja(page)).toHaveCount(0);
           soltar();
           await enEntrar();
@@ -1442,7 +1440,7 @@ test.describe('Las hojas del Inicio', () => {
         const ayuda = h.getByText('Si quieres, dile por qué.');
         const dondeLoLee = h.getByText('Lo lee en su app, en Mis clases.');
         await expect(nota).toBeFocused();
-        await expect(equis(page)).toHaveCount(0); // Trae «Regresar» (ELECCIONES-P10).
+        await expect(equis(page)).toHaveCount(1); // «No se puede esta vez» trae «Regresar» y suma la ✕ (D-69; crítica 1, 2026-12-15).
         await expect(h.getByText('0 de 280')).toBeVisible();
         // En celular un solo renglón de apoyo, bajo el campo; en tableta y computadora, uno bajo el título y otro bajo el campo (bloque 9).
         await expect(ayuda).toBeVisible();
@@ -1601,8 +1599,13 @@ test.describe('Las hojas del Inicio', () => {
         await page.getByRole('button', { name: 'Se canceló la clase', exact: true }).click();
         const renglon = hoja(page).getByText(/^No le llegó el aviso/);
         await expect(renglon).toBeVisible();
-        await expect(icono(), '«No se ha enterado» no cabe').toBeHidden();
-        // Sin el ícono, el renglón queda entero arriba de los botones (antes, a medias debajo de ellos).
+        // Sin su «Cerrar» de abajo (D-69; crítica 1, 2026-12-15: la ✕ arriba) ya cabe con «Más grande» y lleva el ícono:
+        // de verdad cabe (nada queda por desplazar) y el renglón, entero arriba de los botones.
+        await expect(hoja(page).getByRole('button', { name: 'Cerrar' })).toHaveCount(1);
+        await expect(icono(), '«No se ha enterado» cabe y lo lleva').toBeVisible();
+        await expect
+          .poll(() => hoja(page).locator('[data-desplaza]').first().evaluate((z) => z.scrollHeight - z.clientHeight), 'no queda nada por desplazar')
+          .toBeLessThanOrEqual(1);
         // Los botones se vuelven a acomodar un cuadro después: se espera a la medida final.
         await expect
           .poll(async () => {
@@ -1617,8 +1620,9 @@ test.describe('Las hojas del Inicio', () => {
         await expect(hoja(page).getByText('Ese paquete ya usó su pausa.')).toBeVisible();
         await expect(hoja(page).getByRole('button', { name: 'Aceptar la pausa' })).toHaveCount(0);
         await expect(hoja(page).getByRole('button', { name: 'No se puede' })).toBeEnabled();
-        await expect(hoja(page).getByRole('button', { name: 'Cerrar' })).toHaveText('Cerrar');
-        await expect(equis(page)).toHaveCount(0); // Trae «Cerrar» (ELECCIONES-P10).
+        // Sin «Cerrar» abajo: la ✕ (D-69; crítica 1, 2026-12-15).
+        await expect(hoja(page).getByRole('button', { name: 'Cerrar' })).toHaveCount(1);
+        await expect(equis(page)).toHaveCount(1);
         // En celular, un solo renglón de apoyo: el de abajo; el del paquete, solo en tableta y computadora.
         await expect(hoja(page).getByText('Quiere congelar su paquete de 16 clases.')).toHaveCount(isMobile ? 0 : 1);
       });
@@ -1867,7 +1871,7 @@ test.describe('Las hojas del Inicio', () => {
           await listo.dblclick();
           await expect(listo).toHaveAttribute('aria-busy', 'true');
           expect(mandadas).toBe(1);
-          await cerrarConLaX(page);
+          await page.keyboard.press('Escape'); // mientras guarda no hay ✕ (D-69; crítica 1, 2026-12-15)
           await expect(hoja(page)).toHaveCount(0);
           await boton(page, 'Mariana').click();
           const otra = page.getByRole('dialog', { name: 'Mariana pide una pausa' });
@@ -1932,7 +1936,9 @@ test.describe('Las hojas del Inicio', () => {
         await expect(hoja.getByRole('link', { name: 'Llamarle a Gabriela' })).toHaveAttribute('href', /^tel:\+52\d{10}$/);
         await expect(hoja.getByRole('link', { name: 'Escribirle a Gabriela por WhatsApp' })).toHaveAttribute('href', /^https:\/\/wa\.me\/52\d{10}$/);
         await revisarAccesibilidad(page);
-        await hoja.getByRole('button', { name: 'Cerrar' }).last().click();
+        // La ✕, sin «Cerrar» abajo (D-69; crítica 1, 2026-12-15).
+        await expect(hoja.getByRole('button', { name: 'Cerrar' })).toHaveCount(1);
+        await hoja.getByRole('button', { name: 'Cerrar' }).click();
         await expect(page.getByRole('dialog')).toHaveCount(0);
         await expect(tocar(page, /^Gabriela/)).toBeFocused();
       });

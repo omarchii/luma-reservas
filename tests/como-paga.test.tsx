@@ -1,11 +1,15 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { ComoPaga, LigaCortesia, apoyoDelPago } from '@/components/panel/alumnas/como-paga';
+import { ComoPaga, LigasDelPago, apoyoDelPago } from '@/components/panel/alumnas/como-paga';
 import type { PaqueteParaVender } from '@/lib/equipo/para-vender';
-import { PAGO_VACIO, cuentaDelPago, elegirCortesia, escribirMonto, tocarForma, type EstadoPago, type Forma } from '@/lib/panel/alumnas/pago';
+import { PAGO_VACIO, cuentaDelPago, elegirCortesia, elegirReparto, escribirMonto, tocarForma, type EstadoPago, type Forma } from '@/lib/panel/alumnas/pago';
 
 const DOCE: PaqueteParaVender = { key: '12', name: '12 clases', classes: 12, validityDays: 30, priceCents: 210000, isTrial: false, recommended: true, yaLaTomo: false, conOtraCuenta: null };
-const toca = (...fs: Forma[]) => fs.reduce((e: EstadoPago, f) => tocarForma(e, f), PAGO_VACIO);
+// Con dos o más, antes «Diferentes formas de pago» (crítica 1, 2026-12-15): sin el reparto, tocar otra la cambia.
+const toca = (...fs: Forma[]) => fs.reduce((e: EstadoPago, f) => tocarForma(e, f), elegirReparto(PAGO_VACIO, fs.length > 1));
+const ligas = (estado: EstadoPago, extra: { cortesia?: boolean; apagado?: boolean } = {}) =>
+  renderToStaticMarkup(<LigasDelPago estado={estado} alCambiar={() => {}} cortesia {...extra} />);
+const ligaDe = (html: string, texto: string) => html.split('<button').slice(1).find((b) => b.includes(texto)) ?? '';
 const pinta = (estado: EstadoPago, extra: { conFormas?: boolean; apagado?: boolean } = {}) =>
   renderToStaticMarkup(<ComoPaga paquete={DOCE} abajo="Vence el viernes 8 de enero" estado={estado} alCambiar={() => {}} {...extra} />);
 const campo = (html: string, forma: string) => html.split('<input').slice(1).find((i) => i.includes(`aria-label="Cuánto paga ${forma}"`)) ?? '';
@@ -97,9 +101,33 @@ describe('¿Cómo paga?', () => {
     expect(pinta(elegirCortesia(PAGO_VACIO, true), { conFormas: false })).not.toContain('aria-label="Cómo paga"');
   });
 
-  it('la liga de cortesía dice si está prendida', () => {
-    expect(renderToStaticMarkup(<LigaCortesia estado={PAGO_VACIO} alCambiar={() => {}} />)).toMatch(/aria-pressed="false"[^>]*>[\s\S]*Es cortesía: no se cobra/);
-    expect(renderToStaticMarkup(<LigaCortesia estado={elegirCortesia(PAGO_VACIO, true)} alCambiar={() => {}} />)).toContain('aria-pressed="true"');
+  it('el renglón de las ligas (crítica 1, 2026-12-15): «Es cortesía» a la izquierda y «Diferentes formas de pago» a la derecha', () => {
+    const html = ligas(toca('efectivo'));
+    expect(html).toMatch(/Es cortesía<\/button>[\s\S]*Diferentes formas de pago<\/button>/);
+    expect(html).not.toContain('no se cobra');
+    expect(ligaDe(html, 'Es cortesía')).toContain('aria-pressed="false"');
+    expect(ligaDe(html, 'Diferentes formas de pago')).toContain('aria-pressed="false"');
+    expect(ligas(elegirCortesia(PAGO_VACIO, true))).toMatch(/aria-pressed="true"[^>]*>[\s\S]*Es cortesía<\/button>/);
+  });
+
+  it('las ligas van justo bajo las tres formas, también con el reparto: antes de los montos (crítica 1, 2026-12-15)', () => {
+    const conLigas = (estado: EstadoPago, extra: { conFormas?: boolean } = {}) =>
+      renderToStaticMarkup(<ComoPaga paquete={DOCE} abajo="Vence el viernes 8 de enero" estado={estado} alCambiar={() => {}} ligas={{ cortesia: true }} {...extra} />);
+    const dos = conLigas(toca('efectivo', 'tarjeta'));
+    expect(dos).toMatch(/aria-label="Cómo paga"[\s\S]*Diferentes formas de pago<\/button>[\s\S]*aria-label="Cuánto con cada forma"[\s\S]*role="status"/);
+    expect(conLigas(toca('efectivo'))).toMatch(/aria-label="Cómo paga"[\s\S]*Es cortesía<\/button>[\s\S]*role="status"/);
+    // Sin `ligas`, o sin las formas (solo cortesía), no salen.
+    expect(pinta(toca('efectivo'))).not.toContain('Diferentes formas de pago');
+    expect(conLigas(PAGO_VACIO, { conFormas: false })).not.toContain('Diferentes formas de pago');
+  });
+
+  it('sin dar cortesías, o con el reparto prendido, solo «Diferentes formas de pago»; prendida, lo dice', () => {
+    const sin = ligas(PAGO_VACIO, { cortesia: false });
+    expect(sin).not.toContain('Es cortesía');
+    expect(ligaDe(sin, 'Diferentes formas de pago')).toContain('aria-pressed="false"');
+    const reparto = ligas(elegirReparto(toca('efectivo'), true));
+    expect(reparto).not.toContain('Es cortesía');
+    expect(ligaDe(reparto, 'Diferentes formas de pago')).toContain('aria-pressed="true"');
   });
 
   it('el renglón de apoyo: uno con una forma, sin forma o con cortesía; ninguno con el pago repartido', () => {
@@ -120,6 +148,6 @@ describe('¿Cómo paga?', () => {
     expect(campo(html, 'con tarjeta')).toMatch(/^[^>]*\sdisabled=""/);
     expect(campo(html, 'en efectivo')).toContain('value="1,000"');
     expect(pinta(estado)).not.toContain('disabled=""');
-    expect(renderToStaticMarkup(<LigaCortesia estado={PAGO_VACIO} alCambiar={() => {}} apagado />)).toContain('disabled=""');
+    expect(ligas(PAGO_VACIO, { apagado: true }).match(/<button[^>]*\sdisabled=""/g)).toHaveLength(2);
   });
 });

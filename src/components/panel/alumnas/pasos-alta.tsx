@@ -332,15 +332,17 @@ export function PasosAlta({ alCrear, volver, cerrar, conReservar = false, alAbri
   };
 
   let cuerpo: ReactNode;
-  // Sus tres pasos traen «Cancelar» o «Regresar»: sin ✕ (D-67; `h-unico`, `h-paq`), desde Alumnas y también dentro de
-  // reservar («¿Quién es?», Clases; decidido por el usuario el 2026-12-13, ELECCIONES-P10).
+  // Sus tres pasos llevan la ✕ (D-69; crítica 1, 2026-12-15): el de los datos desde Alumnas, sin «Cancelar», que solo salía;
+  // dentro de reservar («¿Quién es?»), «¿Con qué empieza …?» y «¿Cómo paga …?», con su «Regresar» y la ✕. Mientras lee o da
+  // de alta, sin ✕ (`Sheet`, `sinSalida`), como «Regresar», que tampoco sale.
+  const conX = !ocupada;
   let encabezado: ReactNode;
   if (guardada) {
     // Ya había quedado con otra forma de pago (caso 15): el aviso pone su encabezado (con la ✕) y no trae botón.
     encabezado = null;
     cuerpo = <AvisoVentaGuardada {...guardada} />;
   } else if (visto === 'datos') {
-    encabezado = <CambiaEncabezado icono={conReservar ? null : ICONO_ALTA} titulo={conReservar ? '¿Quién es?' : 'Alumna nueva'} alta={ventana !== true} sinSalida={false} />;
+    encabezado = <CambiaEncabezado icono={conReservar ? null : ICONO_ALTA} titulo={conReservar ? '¿Quién es?' : 'Alumna nueva'} alta={ventana !== true} sinSalida={conX} />;
     cuerpo = (
       <CuerpoHojaD33
         apoyo={yaEs || Object.keys(errores).length > 0 ? [] : [<Pie key="salud" icono={<Heart />}>{PIE_SALUD}</Pie>]}
@@ -352,11 +354,12 @@ export function PasosAlta({ alCrear, volver, cerrar, conReservar = false, alAbri
                 {vende ? 'Seguir: su paquete' : ocupada ? 'Dándola de alta…' : 'Darla de alta'}
               </Button>
             }
-            // El paso único, mientras da de alta: ni «Cancelar» (dibujo de lo apartado, H, 2026-12-12).
+            // Solo dentro de reservar, su «Regresar»; desde Alumnas, sin «Cancelar»: sale con la ✕ (D-69; crítica 1, 2026-12-15).
+            // El paso único, mientras da de alta: sin «Regresar» (dibujo de lo apartado, H, 2026-12-12).
             secundario={
-              !vende && ocupada ? undefined : (
-                <Button variant="outline" onClick={volver ?? cerrar} disabled={ocupada}>
-                  {volver ? 'Regresar' : 'Cancelar'}
+              !volver || (!vende && ocupada) ? undefined : (
+                <Button variant="outline" onClick={volver} disabled={ocupada}>
+                  Regresar
                 </Button>
               )
             }
@@ -379,7 +382,7 @@ export function PasosAlta({ alCrear, volver, cerrar, conReservar = false, alAbri
       </CuerpoHojaD33>
     );
   } else if (visto === 'paquete') {
-    encabezado = <CambiaEncabezado icono={null} titulo={`¿Con qué empieza ${nombre}?`} sinSalida={false} />;
+    encabezado = <CambiaEncabezado icono={null} titulo={`¿Con qué empieza ${nombre}?`} sinSalida={conX} />;
     // Sin paquetes a la venta, el único camino es el botón principal: «Darla de alta sin paquete» (H, punto 14).
     const sinNinguno = !!pv && paquetes.length === 0;
     cuerpo = (
@@ -468,7 +471,7 @@ export function PasosAlta({ alCrear, volver, cerrar, conReservar = false, alAbri
   } else {
     // visto === 'pago' (y hay paquete y lectura: si no, se ve el paso del paquete). `PasoPago` es el de la tarea 4: con
     // `guardando`, las formas, los montos y la cortesía van apagados y «Regresar» no sale.
-    encabezado = <CambiaEncabezado icono={null} titulo={`¿Cómo paga ${nombre}?`} centrado sinSalida={false} />;
+    encabezado = <CambiaEncabezado icono={null} titulo={`¿Cómo paga ${nombre}?`} centrado sinSalida={conX} />;
     cuerpo = (
       <PasoPago
         paquete={p!}

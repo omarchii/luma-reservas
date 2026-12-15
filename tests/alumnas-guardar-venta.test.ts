@@ -5,7 +5,10 @@ import { PAQUETE_CAMBIO, PAGOS_NO_SUMAN, PRECIO_CAMBIO, VENTA_REPETIDA, paqueteS
 import { MUESTRA_YA_USADA, muestraOtraCuenta } from '@/lib/booking/muestra';
 import { GENERIC_ERROR } from '@/lib/messages';
 import { guardarVenta, ventaIdAlAbrir } from '@/lib/panel/alumnas/guardar-venta';
-import { PAGO_VACIO, elegirCortesia, escribirMonto, tocarForma } from '@/lib/panel/alumnas/pago';
+import { PAGO_VACIO, elegirCortesia, elegirReparto, escribirMonto, tocarForma } from '@/lib/panel/alumnas/pago';
+
+/** Con «Diferentes formas de pago» prendido (crítica 1, 2026-12-15): solo así tocar otra forma la suma. */
+const REPARTO = elegirReparto(PAGO_VACIO, true);
 import { guardarPendiente, pendienteDe, soltarPendiente } from '@/lib/panel/alumnas/pendientes';
 import { ventaParaMandar } from '@/lib/panel/alumnas/venta';
 
@@ -25,7 +28,7 @@ const ANA = '00000000-0000-4000-8000-000000000001';
 describe('lo que se manda (regla 2): solo un pago que cuadra, con el precio que se enseñó y lo que se vio', () => {
   it('sin forma, o repartido sin cuadrar: nada (el botón va apagado)', () => {
     expect(ventaParaMandar(ANA, DOCE, 'v1', PAGO_VACIO)).toBeNull();
-    const dos = tocarForma(tocarForma(PAGO_VACIO, 'efectivo'), 'tarjeta');
+    const dos = tocarForma(tocarForma(REPARTO, 'efectivo'), 'tarjeta');
     expect(ventaParaMandar(ANA, DOCE, 'v1', dos)).toBeNull();
     const conDe = escribirMonto(escribirMonto(dos, 'efectivo', '1000'), 'tarjeta', '1000'); // faltan $100
     expect(ventaParaMandar(ANA, DOCE, 'v1', conDe)).toBeNull();
@@ -44,7 +47,7 @@ describe('lo que se manda (regla 2): solo un pago que cuadra, con el precio que 
     expect(paqueteSchema.safeParse(paquete).success).toBe(true); // `venderSchema` (actions.ts) = { studentId } + `paqueteSchema`
   });
   it('repartido que cuadra: cada forma con lo suyo, en el orden en que se tocaron', () => {
-    const dos = escribirMonto(tocarForma(tocarForma(PAGO_VACIO, 'tarjeta'), 'efectivo'), 'tarjeta', '1000');
+    const dos = escribirMonto(tocarForma(tocarForma(REPARTO, 'tarjeta'), 'efectivo'), 'tarjeta', '1000');
     expect(ventaParaMandar(ANA, DOCE, 'v1', dos)?.pago).toEqual({
       cortesia: false,
       precioVisto: 210000,
@@ -55,7 +58,7 @@ describe('lo que se manda (regla 2): solo un pago que cuadra, con el precio que 
     const subido = { ...DOCE, priceCents: 220000 };
     expect(ventaParaMandar(ANA, subido, 'v1', tocarForma(PAGO_VACIO, 'efectivo'))?.pago).toMatchObject({ precioVisto: 220000 });
     // Dos formas con la última puesta sola: vuelve a cuadrar con el precio nuevo.
-    const sola = escribirMonto(tocarForma(tocarForma(PAGO_VACIO, 'efectivo'), 'tarjeta'), 'efectivo', '1000');
+    const sola = escribirMonto(tocarForma(tocarForma(REPARTO, 'efectivo'), 'tarjeta'), 'efectivo', '1000');
     expect(ventaParaMandar(ANA, subido, 'v1', sola)?.pago).toEqual({ cortesia: false, precioVisto: 220000, pagos: [{ method: 'efectivo', amountCents: 100000 }, { method: 'tarjeta', amountCents: 120000 }] });
     // Las dos escritas a mano para el precio de antes: ya no cuadran, nada sale.
     const aMano = escribirMonto(sola, 'tarjeta', '1100');

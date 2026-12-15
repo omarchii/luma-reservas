@@ -121,6 +121,8 @@ test.describe('Gerencia', () => {
         await hoja.getByRole('button', { name: 'Guardar 12 clases' }).click();
         await expect(hoja.getByRole('button', { name: 'Guardando…' })).toBeVisible();
         await expect(hoja.getByRole('button', { name: 'No, dejarlo así' })).toHaveCount(0);
+        // Mientras guarda, tampoco hay ✕ (D-69; crítica 1, 2026-12-15).
+        await expect(hoja.getByRole('button', { name: 'Cerrar', exact: true })).toHaveCount(0);
       },
       conTableta,
     );

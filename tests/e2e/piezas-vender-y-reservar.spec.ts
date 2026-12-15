@@ -16,7 +16,7 @@ const libre = (page: Page) => page.getByRole('dialog').locator('label:has(input[
 const doce = (page: Page) => page.getByRole('radio', { name: /^12 clases/ });
 // Las formas son botones con `aria-pressed` dentro del grupo «Cómo paga» (tarea 3), no radios; los paquetes y los lugares, sí.
 const forma = (page: Page, nombre: string) => page.getByRole('dialog').getByRole('group', { name: 'Cómo paga' }).getByRole('button', { name: new RegExp(`^${nombre}`) });
-/** Hasta «A … no le quedan clases»: reservar le falla sin guardar nada (`NoCreditError`); luego «Venderle un paquete». */
+/** Hasta «Sin clases para este día»: reservar le falla sin guardar nada (`NoCreditError`); luego «Vender un paquete». */
 const sinClases = async (page: Page) => {
   const { sinClases } = datosAlumnas();
   await abrir(page);
@@ -24,8 +24,11 @@ const sinClases = async (page: Page) => {
   await page.getByRole('dialog').getByRole('button', { name: new RegExp(sinClases.nombre) }).first().click();
   await libre(page).click();
   await page.getByRole('button', { name: /^Reservar en el lugar \d$/ }).click();
-  await expect(page.getByText(/no le quedan clases/)).toBeVisible();
-  await page.getByRole('button', { name: 'Venderle un paquete' }).click();
+  await expect(page.getByRole('heading', { name: 'Sin clases para este día' })).toBeVisible();
+  // Sin «Elegir a otra alumna» (crítica 1, 2026-12-15): solo «Vender un paquete», con la ✕.
+  await expect(page.getByRole('button', { name: 'Elegir a otra alumna' })).toHaveCount(0);
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Cerrar' })).toBeVisible();
+  await page.getByRole('button', { name: 'Vender un paquete', exact: true }).click();
 };
 
 test('vender y reservar: tres pasos con sus puntitos; el lugar que ya eligió se queda; nunca «Vender paquete»', async ({ page }) => {
@@ -33,19 +36,20 @@ test('vender y reservar: tres pasos con sus puntitos; el lugar que ya eligió se
   await expect(page.getByRole('dialog', { name: /^¿Con qué entra \S+\?$/ })).toBeVisible();
   await expect(page.getByLabel('Paso 1 de 3')).toBeVisible();
   await expect(page.getByText('Sin clases', { exact: true })).toBeVisible();
-  // Abre sin nada elegido (dibujo de lo apartado, parte 2, tarjeta 1): el botón apagado dice «Elige un paquete»; sin la ✕
-  // (trae «Regresar», D-67). «El recomendado» conserva su estrella.
+  // Abre sin nada elegido (dibujo de lo apartado, parte 2, tarjeta 1): el botón apagado dice «Elige un paquete»; con
+  // «Regresar» y la ✕ (D-69, punto 4; crítica 1, 2026-12-15). «El recomendado» conserva su estrella.
   await expect(page.getByRole('dialog').getByRole('radio', { checked: true })).toHaveCount(0);
   await expect(doce(page)).toContainText('El recomendado');
   await expect(page.getByRole('button', { name: 'Elige un paquete' })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Seguir: su lugar' })).toHaveCount(0);
-  await expect(page.getByRole('dialog').getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Cerrar' })).toBeVisible();
   await doce(page).click();
   await page.getByRole('button', { name: 'Seguir: su lugar' }).click();
   await expect(page.getByRole('dialog', { name: '¿En qué lugar?' })).toBeVisible();
   await expect(page.getByLabel('Paso 2 de 3')).toBeVisible();
   await expect(page.getByText('Sin clases · 12 clases', { exact: true })).toBeVisible();
   await expect(page.getByText(/Le avisamos/)).toHaveCount(0); // se quitó (decidido por el usuario el 2026-12-12)
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Cerrar' })).toBeVisible(); // con «Regresar» (D-69)
   await expect(page.getByRole('button', { name: 'Seguir: cómo paga' })).toBeEnabled(); // el que eligió en reservar
   await page.getByRole('button', { name: 'Seguir: cómo paga' }).click();
   await expect(page.getByRole('dialog', { name: /^¿Cómo paga \S+\?$/ })).toBeVisible();
@@ -54,11 +58,23 @@ test('vender y reservar: tres pasos con sus puntitos; el lugar que ya eligió se
   await forma(page, 'Efectivo').click();
   await expect(forma(page, 'Efectivo')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('button', { name: /^Ya pagó \$[\d,]+: vender y reservar$/ })).toBeEnabled();
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Cerrar' })).toBeVisible(); // con «Regresar» (D-69)
+  // Sin el reparto, tocar otra forma la cambia (crítica 1, 2026-12-15).
   await forma(page, 'Tarjeta').click();
-  await expect(page.getByRole('button', { name: 'Es cortesía: no se cobra' })).toHaveCount(0); // D-51
-  await forma(page, 'Tarjeta').click(); // quitarla
+  await expect(forma(page, 'Efectivo')).toHaveAttribute('aria-pressed', 'false');
+  await forma(page, 'Efectivo').click();
+  // «Diferentes formas de pago» prende el reparto: la cortesía se va (D-51) y tocar otra la suma.
+  const reparto = page.getByRole('button', { name: 'Diferentes formas de pago' });
+  await reparto.click();
+  await expect(reparto).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Es cortesía', exact: true })).toHaveCount(0); // D-51
+  await forma(page, 'Tarjeta').click();
+  await expect(forma(page, 'Tarjeta')).toHaveAccessibleName(/segunda/);
+  // Tocarla otra vez regresa a una sola forma: la primera que se tocó.
+  await reparto.click();
   await expect(forma(page, 'Tarjeta')).toHaveAttribute('aria-pressed', 'false');
-  await page.getByRole('button', { name: 'Es cortesía: no se cobra' }).click();
+  await expect(forma(page, 'Efectivo')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Es cortesía', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Es cortesía: vender y reservar' })).toBeEnabled();
   await expect(page.getByText(/Vender paquete|Deshacer/)).toHaveCount(0);
   // «Regresar» del pago: el lugar, con el que tenía.
@@ -114,7 +130,7 @@ test('la clase se llena al cobrar: avisa con la ✕ y sin «Regresar»; «Vender
   await llena.getByRole('button', { name: 'Venderle solo el paquete' }).click();
   const paga = page.getByRole('dialog', { name: `¿Cómo paga ${pila}?` });
   await expect(paga).toBeVisible();
-  await expect(paga.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
+  await expect(paga.getByRole('button', { name: 'Cerrar' })).toBeVisible(); // con «Regresar» (D-69, punto 4; crítica 1)
   await expect(paga.getByText(/ · lugar \d$/)).toHaveCount(0); // no habla de un lugar: no reserva
   // Lo que se manda: la venta de la ficha, con el mismo `ventaId` y sin clase ni lugar. Se corta para no tocar la semilla.
   const vendidas: string[] = [];
@@ -143,8 +159,8 @@ test('la clase se llena al cobrar: avisa con la ✕ y sin «Regresar»; «Vender
 test('«Regresar» del primer paso vuelve a reservar, sin cerrar la hoja', async ({ page }) => {
   await sinClases(page);
   await page.getByRole('button', { name: 'Regresar' }).click();
-  await expect(page.getByText(/no le quedan clases/)).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Venderle un paquete' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Sin clases para este día' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Vender un paquete', exact: true })).toBeVisible();
 });
 
 test('«Es una alumna nueva»: el alta dentro de reservar, y «Regresar» vuelve a buscar', async ({ page }) => {
@@ -167,6 +183,6 @@ test.describe('Recepción', () => {
     await page.getByRole('button', { name: 'Seguir: su lugar' }).click();
     await page.getByRole('button', { name: 'Seguir: cómo paga' }).click();
     await expect(page.getByLabel('Paso 3 de 3')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Es cortesía: no se cobra' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Es cortesía', exact: true })).toHaveCount(0);
   });
 });

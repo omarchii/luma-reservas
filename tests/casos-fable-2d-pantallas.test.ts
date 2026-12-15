@@ -809,7 +809,7 @@ describe('cancelar', () => {
     expect(await estado(y.bookingId)).toBe('reservada');
     expect(await paquete(a)).toMatchObject({ saldo: 11 });
     // La ventana le vuelve a preguntar con lo de tarde, y Mis clases ya la marca.
-    expect(cancelarVista(c, 'tarde', true, true, 6, '2026-11-25')).toMatchObject({ eyebrow: null, title: '¿Segura que quieres cancelarla?', renglon: CANCEL_YA_TARDE, icono: 'reloj', tierra: true, primero: 'keep' });
+    expect(cancelarVista(c, 'tarde', true, true, 6, '2026-11-25')).toMatchObject({ eyebrow: null, title: '¿Quieres cancelarla?', renglon: CANCEL_YA_TARDE, icono: 'reloj', tierra: true, primero: 'keep' });
     const ya = (await loadMisClases(db, sofia, tarde)).proximas[0];
     expect(ya.puede).toEqual({ cambiarLugar: true, cambiarClase: false, cancelar: 'tarde' });
     expect(claseEstado(ya, 6)).toEqual({ texto: 'Faltan menos de 6 horas', tierra: true });

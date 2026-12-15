@@ -19,10 +19,11 @@ describe('Alumna nueva', () => {
     expect(html).toContain('Lo de salud y los términos los contesta ella.');
     expect(html).toContain('aria-label="Paso 1 de 3"');
     expect(boton(html, 'Seguir: su paquete')).toMatch(/\sdisabled=""/);
-    expect(html).toContain('Cancelar');
+    // Sin «Cancelar», que solo salía: sale con la ✕ de la hoja (D-69; crítica 1, 2026-12-15).
+    expect(html).not.toContain('Cancelar');
     expect(html).not.toContain('Regresar');
   });
-  it('dentro de reservar: «Regresar» en lugar de «Cancelar»', () => {
+  it('dentro de reservar: «Regresar» (y la ✕ de la hoja), sin «Cancelar»', () => {
     const html = renderToStaticMarkup(<PasosAlta conReservar alCrear={nada} volver={nada} cerrar={nada} />);
     expect(html).toContain('Regresar');
     expect(html).not.toContain('Cancelar');

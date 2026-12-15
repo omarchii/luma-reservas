@@ -7,7 +7,7 @@ import { DOS_TARJETAS } from './logica';
  */
 export default function CargandoReformers() {
   return (
-    <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-4 lg:gap-6">
+    <div className="cargando-tarde mx-auto flex w-full max-w-[1280px] flex-col gap-4 lg:gap-6">
       <Forma alto={44} renglones={1} className="max-w-[16rem]" />
       <div aria-hidden className={DOS_TARJETAS}>
         <Forma alto={190} renglones={1} />

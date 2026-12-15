@@ -44,7 +44,7 @@ test.describe('Accesibilidad: dueña', () => {
       expect(arrow!.y + arrow!.height).toBeLessThanOrEqual(footer!.y);
     }
     await revisar(page);
-    await sheet.getByRole('button', { name: 'Cancelar' }).click();
+    await sheet.getByRole('button', { name: 'Cerrar', exact: true }).click(); // la ✕ de Acomodar la foto, sin «Cancelar» (D-69; crítica 1, 2026-12-15)
     await expect(sheet).toBeHidden();
   });
 });

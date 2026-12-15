@@ -55,7 +55,7 @@ describe('cancelar (H9)', () => {
   it('tarde: sin línea arriba, en tierra, y primero «Mejor sí voy»', () => {
     expect(cancelDialog('tarde', false, true, 6, HOY, HOY)).toEqual({
       eyebrow: null,
-      title: '¿Segura que quieres cancelarla?',
+      title: '¿Quieres cancelarla?',
       renglon: 'Faltan menos de 6 horas: sí se usa de tu paquete.',
       icono: 'reloj',
       tono: 'tierra',

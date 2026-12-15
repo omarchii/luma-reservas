@@ -36,10 +36,14 @@ function Ejemplo({ sistema, icono, texto }: { sistema: 'mac' | 'windows'; icono:
 
 type Props = { open: boolean; desktop: boolean; hecha: Hecha; /** La dirección del ícono elegido en Ajustes. */ icono: string; onDone: () => void };
 
-/** «¿Te recordamos tu clase?» (`avisos` y `avisosPc`): hoja en celular, ventana de 520 px en computadora. */
+/**
+ * «¿Te recordamos tu clase?» (`avisos` y `avisosPc`): hoja en celular, ventana de 520 px en computadora. «Sí, avísame» y la
+ * ✕, sin «Ahora no» (D-69; crítica 1, 2026-12-15): la ✕, Esc o tocar fuera hacen lo que hacía «Ahora no» (`onDone`).
+ * Mientras pide el permiso no hay ✕; Esc y tocar fuera siguen como antes.
+ */
 export function TeRecordamos({ open, desktop, hecha, icono, onDone }: Props) {
   const [pidiendo, setPidiendo] = useState(false);
-  // Sin la ✕, el foco al abrir va al título (como las hojas) y no a «Sí, avísame».
+  // El foco al abrir va al título (como las hojas) y no a la ✕ ni a «Sí, avísame».
   const titulo = useRef<HTMLHeadingElement>(null);
   const horas = `${hecha.recordatorioHoras} ${hecha.recordatorioHoras === 1 ? 'hora' : 'horas'}`;
   /** Un solo renglón de apoyo, el mismo en celular, tableta y computadora, también a 360 (grupo 6 de la sexta página de la 4c). */
@@ -50,25 +54,21 @@ export function TeRecordamos({ open, desktop, hecha, icono, onDone }: Props) {
     setPidiendo(false);
     onDone();
   };
-  const botones = (
-    <>
-      <AButton block loading={pidiendo} onClick={si}>
-        {/* 16 px (`.ln .ic` de `h-win-rec-1280`): con `!` le gana a los 20 de los íconos de `AButton`, solo aquí. */}
-        <Bell aria-hidden strokeWidth={1.6} className="size-4!" />
-        Sí, avísame
-      </AButton>
-      <AButton block variant="outline" onClick={onDone}>
-        Ahora no
-      </AButton>
-    </>
+  const boton = (
+    <AButton block loading={pidiendo} onClick={si}>
+      {/* 16 px (`.ln .ic` de `h-win-rec-1280`): con `!` le gana a los 20 de los íconos de `AButton`, solo aquí. */}
+      <Bell aria-hidden strokeWidth={1.6} className="size-4!" />
+      Sí, avísame
+    </AButton>
   );
   if (desktop) {
     const mac = !/Windows/.test(navigator.userAgent);
     return (
-      // Sin ✕ (D-67, `h-win-rec-1280`): «Ahora no» ya es la salida; también se va con Esc o tocando fuera.
-      <AModal open={open} onClose={onDone} closeButton={false} initialFocus={titulo} className="lg:w-[520px] lg:shadow-(--a-win)">
+      // Con ✕ y sin «Ahora no» (D-69; crítica 1, 2026-12-15). La ✕ va en el renglón del título (`.hoja-c`): su centro queda
+      // donde el del círculo de 40 px del diseño; el título deja su lugar (`pr-14`).
+      <AModal open={open} onClose={onDone} closeButton={!pidiendo} closeClassName="top-[30px] right-[34px]" initialFocus={titulo} className="lg:w-[520px] lg:shadow-(--a-win)">
         <div className="flex flex-col gap-4 px-9 pt-8 pb-7">
-          <div className="flex flex-col gap-2">
+          <div className="flex flex-col gap-2 pr-14">
             <p className={ET}>En esta computadora</p>
             <AModalTitle ref={titulo} tabIndex={-1} className="font-heading text-[28px] leading-[1.1] tracking-normal outline-none">¿Te recordamos tu clase?</AModalTitle>
             <AModalDescription className="text-(--a-txt2)">{lead}</AModalDescription>
@@ -77,17 +77,18 @@ export function TeRecordamos({ open, desktop, hecha, icono, onDone }: Props) {
             <p className="text-sm text-(--a-txt2)">Así se ve en {mac ? 'tu Mac' : 'Windows'}</p>
             <Ejemplo sistema={mac ? 'mac' : 'windows'} icono={icono} texto={hecha.ejemplo} />
           </div>
-          <div className="flex flex-col gap-2 pt-3">{botones}</div>
+          <div className="flex flex-col gap-2 pt-3">{boton}</div>
         </div>
       </AModal>
     );
   }
   return (
     <ASheet open={open} onClose={onDone}>
-      {/* Sin ✕: «Ahora no» ya es la salida (D-67); se sigue bajando deslizando, con Esc o tocando fuera. */}
+      {/* Con ✕ y sin «Ahora no» (D-69; crítica 1, 2026-12-15); mientras pide el permiso, sin ✕. Se sigue bajando deslizando,
+          con Esc o tocando fuera. */}
       <ASheetHeader
         compact
-        sinCerrar
+        sinCerrar={pidiendo}
         step={<p className={ET}>Con la app en tu inicio</p>}
         title="¿Te recordamos tu clase?"
         lead={lead}
@@ -101,7 +102,7 @@ export function TeRecordamos({ open, desktop, hecha, icono, onDone }: Props) {
           {hecha.ejemplo}
         </span>
       </div>
-      <ASheetFooter className="items-stretch">{botones}</ASheetFooter>
+      <ASheetFooter className="items-stretch">{boton}</ASheetFooter>
     </ASheet>
   );
 }

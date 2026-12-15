@@ -9,7 +9,7 @@ import { HuesoDelSaludo, HuesosDeHacerAlgo, HuesosDeTuPagina } from './inicio-pu
  */
 export function FormaDelPuesto({ atajos }: { atajos: number }) {
   return (
-    <div aria-busy="true">
+    <div aria-busy="true" className="cargando-tarde">
       <p role="status" className="sr-only">
         Cargando tu día…
       </p>

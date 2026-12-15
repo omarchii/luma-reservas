@@ -232,7 +232,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       await cancelar(page, aTiempo);
       await alMandar(page, { de: aTiempo, a: tarde });
       await ventana.getByRole('button', { name: 'Sí, cancelar' }).click();
-      await expect(ventana.getByRole('heading', { name: '¿Segura que quieres cancelarla?' })).toBeVisible();
+      await expect(ventana.getByRole('heading', { name: '¿Quieres cancelarla?' })).toBeVisible();
       await foto(page, 'cancelar-ili-ya-tarde');
       await page.unrouteAll();
       await page.close();

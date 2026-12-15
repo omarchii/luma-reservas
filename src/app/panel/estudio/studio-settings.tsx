@@ -174,8 +174,10 @@ export function StudioSettings({ initial, canEdit }: { initial: Initial; canEdit
         title={hoja?.titulo ?? ''}
         icon={hoja ? <hoja.icono className="size-6" /> : null}
         // 600 en computadora (b3-ph, p3-linea.css:185); en tableta (600 a 1023) la misma ventana, que la Sheet no deja pasar de
-        // 560 (D-66). Sin ✕: trae «No, dejarlo así» (D-67).
+        // 560 (D-66). Con ✕ y sin «No, dejarlo así»: la hoja solo sale, no se pierde nada guardado (D-69; crítica 1,
+        // 2026-12-15). Mientras guarda no hay ✕ (no se cierra: ver `cerrar`).
         className="ventana:w-[min(37.5rem,calc(100vw-2.5rem))]"
+        sinSalida={!f.saving}
         footer={
           // Los botones de la hoja del dibujo (d-seg-b, libre-d.css:610-614): en celular uno sobre otro, al centro, de 230
           // por lo menos, Guardar arriba; desde 600 (ventana) en renglón, al centro, Guardar a la derecha, 12 entre ellos.
@@ -185,13 +187,9 @@ export function StudioSettings({ initial, canEdit }: { initial: Initial; canEdit
             onKeyDown={(e) => formRef.current && guardarConTeclas(e.nativeEvent, formRef.current)}
           >
             {/* La pieza de la 4.8 (duda 6): apagado con «Cambia algo primero» mientras la hoja no cambie nada; sin «Descartar».
-                Al cerrar una hoja sus grupos vuelven a lo guardado (`revert`), así que `f.dirty` es lo de la hoja abierta. */}
+                Al cerrar una hoja (✕, Esc, tocando afuera o bajándola) sus grupos vuelven a lo guardado (`revert`), así que
+                `f.dirty` es lo de la hoja abierta. */}
             <BotonGuardar cambios={f.dirty} guardando={f.saving} form="estudio-hoja" className="[&>button]:min-w-[14.375rem] ventana:[&>button]:min-w-0" />
-            {!f.saving && (
-              <Button type="button" variant="secondary" className="min-w-[14.375rem] ventana:min-w-0" onClick={cerrar}>
-                No, dejarlo así
-              </Button>
-            )}
           </div>
         }
       >
@@ -274,7 +272,7 @@ export function StudioSettings({ initial, canEdit }: { initial: Initial; canEdit
           )}
         </form>
       </Sheet>
-      {/* Con cambios sin guardar, salir de Estudio pregunta (4.8; duda 6); cerrar la hoja no pregunta: «No, dejarlo así» es la respuesta. */}
+      {/* Con cambios sin guardar, salir de Estudio pregunta (4.8; duda 6); cerrar la hoja no pregunta: la ✕ es la respuesta y regresa sus grupos a lo guardado (D-69; crítica 1, 2026-12-15). */}
       <PreguntaAlSalir cambios={f.dirty} form={formRef} />
     </>
   );

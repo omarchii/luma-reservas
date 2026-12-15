@@ -220,7 +220,7 @@ test.describe('a 768, Mis clases', () => {
     await expect(page).toHaveURL(/\/hecha$/, { timeout: 60_000 });
     // Como en el 2c: sube sola «¿Te recordamos tu clase?» y luego «Pon LÜMA en tu inicio»; la foto va al final, ya sin hojas.
     await expect(page.getByRole('dialog', { name: '¿Te recordamos tu clase?' })).toBeVisible();
-    await page.getByRole('button', { name: 'Ahora no' }).click();
+    await page.getByRole('dialog', { name: '¿Te recordamos tu clase?' }).getByRole('button', { name: 'Cerrar' }).click();
     await page.getByRole('button', { name: 'Entendido' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await foto(page, 'reserva-hecha');

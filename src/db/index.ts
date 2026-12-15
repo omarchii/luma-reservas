@@ -2,6 +2,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { Pool } from 'pg';
 import { drizzle as drizzlePg, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { drizzle as drizzleLite } from 'drizzle-orm/pglite';
+import { contarConsulta, registrarPool } from '@/lib/tiempos';
 import * as schema from './schema';
 
 /**
@@ -36,6 +37,13 @@ export function createDb(url: string): Db {
   const pool = new Pool(pgConfig(url));
   // Sin este listener, un reinicio de Postgres con conexiones inactivas tumba todo el proceso.
   pool.on('error', (err) => console.error('[db] conexión inactiva cerrada por el servidor:', err.message));
+  // Registro temporal de tiempos (src/lib/tiempos.ts): cuenta las consultas de la petición en curso y deja ver el pool.
+  const query = pool.query.bind(pool) as (...a: unknown[]) => unknown;
+  (pool as unknown as { query: unknown }).query = (...a: unknown[]) => {
+    contarConsulta();
+    return query(...a);
+  };
+  registrarPool(pool);
   return drizzlePg({ client: pool, schema });
 }
 

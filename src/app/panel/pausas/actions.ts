@@ -18,13 +18,13 @@ const contestarSchema = z.object({
 
 /** La que se abre en «Te esperan», y nada más: las demás no viajan. null: ya no espera respuesta. */
 export async function pausaAction(input: { requestId: string }) {
-  return runEquipoRead(async (e) => leerPausa(db, e, entrada(pausaSchema, input).requestId, new Date()));
+  return runEquipoRead(async (e) => leerPausa(db, e, entrada(pausaSchema, input).requestId, new Date()), 'pausaAction');
 }
 export async function contarPausasAction() {
-  return runEquipoRead((e) => contarPausas(db, e));
+  return runEquipoRead((e) => contarPausas(db, e), 'contarPausasAction');
 }
 export async function contestarPausaAction(input: { requestId: string; accept: boolean; note?: string }) {
-  const r = await runEquipoAction(async (e) => contestarPausa(db, e, entrada(contestarSchema, input), new Date()));
+  const r = await runEquipoAction(async (e) => contestarPausa(db, e, entrada(contestarSchema, input), new Date()), 'contestarPausaAction');
   if (r.ok) revalidatePath('/panel', 'layout');
   return r;
 }

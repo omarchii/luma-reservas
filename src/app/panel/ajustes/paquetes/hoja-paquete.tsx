@@ -133,9 +133,10 @@ const ESPACIO_FORMA = 'max-ventana:[&_[data-desplaza]>div]:gap-3';
  * venderlo (`pregunta13`) y «Los Términos dicen otra cosa» (`terminos13`). Lo nuevo va al final y nunca es la muestra (2b).
  * «Se vende» apagado pregunta antes; encendido (uno que no se vende) vale al instante y la hoja se queda abierta. El
  * «Listo» lleva «Deshacer» al cambiar un paquete (regresa todo, también el recomendado de antes) y al dejar de venderlo;
- * al crear y al volver a vender, no (decisiones del usuario, 2026-12-13). Mientras guarda, sin botón secundario y sin
- * cerrarse (D-67). Los Términos solo cuando exista Textos legales y la persona pueda abrirlos (`conTerminos`,
- * `saleHojaDeTerminos`), con el «Listo» arriba.
+ * al crear y al volver a vender, no (decisiones del usuario, 2026-12-13). La forma y los Términos, con ✕ y sin su «No,
+ * dejarlo así» o su «Ahora no»; la pregunta de dejar de venderlo, con su «No, seguir vendiéndolo» y sin ✕ (D-69; crítica 1,
+ * 2026-12-15). Mientras guarda, sin ✕, sin botón secundario y sin cerrarse. Los Términos solo cuando exista Textos legales y
+ * la persona pueda abrirlos (`conTerminos`, `saleHojaDeTerminos`), con el «Listo» arriba.
  */
 export function HojaPaquete({
   paquete,
@@ -341,11 +342,6 @@ export function HojaPaquete({
       ) : (
         <Button disabled>{ESCRIBE_PRIMERO}</Button>
       );
-    secundario = guardando ? null : (
-      <Button variant="secondary" onClick={cerrar}>
-        No, dejarlo así
-      </Button>
-    );
   } else if (paso === 'quitar' && base) {
     const n = base.alumnas;
     cuerpo = (
@@ -386,22 +382,19 @@ export function HojaPaquete({
     const liga = ligaDeEnTextos(enTextos);
     cuerpo = otra ? <CambiaEncabezado icono={<FileText />} titulo={otra.titulo} /> : null;
     apoyo = otra ? [<Pie key="terminos" icono={<Info />}>{otra.renglon}</Pie>] : [];
+    // Sin «Ahora no»: se sale con la ✕ (D-69; crítica 1, 2026-12-15). Sin liga, sin botones.
     principal = liga ? (
       <Link href={liga.href} onClick={cerrar} className={buttonVariants()}>
         {liga.texto}
       </Link>
     ) : null;
-    secundario = (
-      <Button variant="secondary" onClick={cerrar}>
-        Ahora no
-      </Button>
-    );
   }
 
   return (
     <HojaD33
       open={open}
-      // Mientras guarda no se cierra (D-67: ni ✕ ni salida); ya guardado, bajarla es como «Ahora no».
+      // Mientras guarda no se cierra (ni ✕ ni salida); en la forma, cerrarla es como era «No, dejarlo así», y ya guardado,
+      // como era «Ahora no».
       onOpenChange={(o) => {
         if (!o && enCurso.current) return;
         if (!o) enTerminos.current = false;
@@ -418,7 +411,9 @@ export function HojaPaquete({
       // El error de un campo va junto al campo (parte 6); el otro, aquí.
       error={fallo && !fallo.campo ? fallo.texto : null}
       idError={fallo && !fallo.campo ? idError : undefined}
-      botones={<BotonesHoja principal={principal} secundario={secundario} />}
+      // La ✕ en la forma y en los Términos; la pregunta de dejar de venderlo trae su «No» (D-69; crítica 1, 2026-12-15).
+      sinSalida={paso !== 'quitar' && !guardando}
+      botones={principal || secundario ? <BotonesHoja principal={principal} secundario={secundario} /> : null}
       // La pregunta y los Términos son una `b1hoja` sin `b3-ph`: los 500 de la hoja (D9; bloque 13, medidas).
       className={paso === 'forma' ? cn(ANCHO_FORMA, ESPACIO_FORMA) : undefined}
     >

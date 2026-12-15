@@ -101,10 +101,12 @@ test('con paquete y dos formas: el botón se enciende solo cuando cuadra', async
   await forma(page, 'Efectivo').click();
   await expect(forma(page, 'Efectivo')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('button', { name: 'Ya pagó $2,100: darla de alta' })).toBeEnabled();
+  // Para repartir, antes «Diferentes formas de pago» (crítica 1, 2026-12-15).
+  await page.getByRole('button', { name: 'Diferentes formas de pago' }).click();
   await forma(page, 'Tarjeta').click();
   await expect(page.getByRole('status').filter({ hasText: 'Escribe el primer monto' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Falta escribir un monto' })).toBeDisabled();
-  await expect(page.getByRole('button', { name: 'Es cortesía: no se cobra' })).toHaveCount(0); // D-51
+  await expect(page.getByRole('button', { name: 'Es cortesía', exact: true })).toHaveCount(0); // D-51
   await monto(page, 'en efectivo').fill(String(DOCE.pesos + 100)); // sobra
   await expect(page.getByRole('button', { name: /^Sobran \$100/ })).toBeDisabled();
   await monto(page, 'en efectivo').fill(String(DOCE.pesos / 2));
@@ -155,7 +157,7 @@ test('cortesía: Gerencia la ve con una forma y no con dos; el botón dice «Es 
   await doce(page).click();
   await page.getByRole('button', { name: 'Seguir: cómo paga' }).click();
   await forma(page, 'Efectivo').click();
-  await page.getByRole('button', { name: 'Es cortesía: no se cobra' }).click();
+  await page.getByRole('button', { name: 'Es cortesía', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Es cortesía: darla de alta' })).toBeEnabled();
   await expect(page.getByText('Queda anotado que fue cortesía y que la diste tú.')).toBeVisible();
 });
@@ -169,7 +171,7 @@ test.describe('Recepción', () => {
     // El recomendado ya va elegido; sin `.first()` sobre los radios, que cuenta también los apagados (I3).
     await expect(doce(page)).toHaveAttribute('aria-checked', 'true');
     await page.getByRole('button', { name: 'Seguir: cómo paga' }).click();
-    await expect(page.getByRole('button', { name: 'Es cortesía: no se cobra' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Es cortesía', exact: true })).toHaveCount(0);
   });
 });
 
@@ -202,6 +204,8 @@ test('la muestra con el celular de otra cuenta: regresa al paquete con la muestr
   await doce(page).click();
   await page.getByRole('button', { name: 'Seguir: cómo paga' }).click();
   await expect(forma(page, 'Efectivo')).toHaveAttribute('aria-pressed', 'true');
+  // «Regresar» y la ✕ (D-69; crítica 1, 2026-12-15).
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Cerrar', exact: true })).toBeVisible();
   // Con otro celular, la muestra vuelve a encenderse: la apagada era la de aquel celular.
   await page.getByRole('button', { name: 'Regresar' }).click();
   await page.getByRole('button', { name: 'Regresar' }).click();

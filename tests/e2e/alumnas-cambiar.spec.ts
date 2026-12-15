@@ -64,7 +64,8 @@ test.describe('Gerencia', () => {
     await expect(hoja.getByText(/^Con \S/)).toBeVisible();
     await expect(hoja.getByText(`Le avisamos a ${d.nombre} en su app y por correo.`)).toBeVisible();
     await expect(hoja.getByRole('button', { name: 'Elige un lugar' })).toBeDisabled();
-    // «Regresar» vuelve a la clase sin guardar nada.
+    // «Regresar» y la ✕ (D-69; crítica 1, 2026-12-15); «Regresar» vuelve a la clase sin guardar nada.
+    await expect(hoja.getByRole('button', { name: 'Cerrar', exact: true })).toBeVisible();
     await hoja.getByRole('button', { name: 'Regresar' }).click();
     await expect(hoja.getByRole('heading', { name: `Cambiar a ${d.nombre} de clase` })).toBeVisible();
   });

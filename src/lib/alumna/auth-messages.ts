@@ -3,7 +3,7 @@ import { SERVER_ERROR, TOO_MANY_ATTEMPTS } from '@/lib/messages';
 /** Lo que devuelve el cliente de Better Auth cuando algo falla. Sin `status`, no hubo respuesta (sin internet). */
 export type AuthError = { status?: number; code?: string };
 
-export const ACCOUNT_PAUSED = 'Tu cuenta está en pausa, así que por ahora no puedes entrar. Escríbenos y lo vemos juntas.';
+export const ACCOUNT_PAUSED = 'Tu cuenta está en pausa, así que por ahora no puedes entrar. Escríbenos y lo vemos contigo.';
 
 /** Sin respuesta del servidor. Solo para la alumna: el panel del equipo usa NETWORK_ERROR. */
 export const ALUMNA_NETWORK_ERROR = 'Parece que no hay internet. Revisa tu conexión y vuelve a intentar.';

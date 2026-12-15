@@ -31,7 +31,7 @@ import { diaDeLaClase, textoLugares } from '@/lib/panel/reservar';
 import { salvoRedireccion } from '@/lib/panel/sin-sesion';
 
 /*
- * «Venderle un paquete» dentro de reservar (spec 6.2; bloque 6, `vender6`, p6-linea.js:286-305; el pago, `pago6h`). La pinta
+ * «Vender un paquete» dentro de reservar (spec 6.2; bloque 6, `vender6`, p6-linea.js:286-305; el pago, `pago6h`). La pinta
  * `PasosReservar` en lugar de sus pasos, dentro de la misma hoja (cambio 6 de Hoy y Clases): qué paquete, en qué lugar y cómo
  * paga. Todo se guarda al final en una sola llamada (`recibirAlumnaAction`, una transacción: las dos cosas o ninguna). El
  * dinero y la venta pendiente (llave `vender-y-reservar:${studentId}:${classId}`) están en `guardarVenderYReservar`
@@ -39,7 +39,8 @@ import { salvoRedireccion } from '@/lib/panel/sin-sesion';
  * respuesta 5 del usuario, D-33). Sin «Deshacer» (spec).
  *
  * Lo apartado de Alumnas, parte 2 (dibujo aprobado el 2026-12-12, `alumnas-apartados-2-2026-12-12`): abre sin paquete elegido
- * y el botón apagado dice «Elige un paquete» (tarjeta 1); sus pasos van sin la ✕, porque traen «Regresar» (D-67). Si la clase
+ * y el botón apagado dice «Elige un paquete» (tarjeta 1); sus pasos traen «Regresar» y, además, la ✕ (D-69, punto 4; crítica
+ * 1, 2026-12-15), menos mientras guarda (`conX`). Si la clase
  * se llena, la hoja deja de ser un paso (tarjeta 2): el ícono, «Esta clase ya está llena», el boleto, «A … no se le vendió
  * nada.», con la ✕ y sin «Regresar»; ofrece «Ver las clases de este día» y «Venderle solo el paquete», que sigue a «¿Cómo
  * paga …?» con el paquete ya elegido y vende sin reservar (`guardarSoloElPaquete`, la venta de la ficha).
@@ -235,6 +236,9 @@ export function VenderYReservar({ alumna, clase: inicial, reformerId, volver, ve
     />
   );
 
+  // Los pasos con «Regresar» llevan también la ✕ (D-69, punto 4; crítica 1, 2026-12-15); mientras guarda, sin ✕ (`Sheet`,
+  // `sinSalida`), como «Regresar», que tampoco sale.
+  const conX = !ocupada;
   let encabezado: ReactNode;
   let cuerpo: ReactNode;
   if (guardada) {
@@ -275,7 +279,7 @@ export function VenderYReservar({ alumna, clase: inicial, reformerId, volver, ve
     // Sin dibujo (se anota): al vender solo el paquete, el elegido dejó de venderse. Se elige otro con los textos de vender
     // desde la ficha; «Regresar» vuelve a la clase llena.
     const t = titulosDeVenta(pv?.puede ?? { vender: true, cortesia: false }, alumna.name);
-    encabezado = <CambiaEncabezado icono={null} titulo={t.paquete} sinSalida={false} />;
+    encabezado = <CambiaEncabezado icono={null} titulo={t.paquete} sinSalida={conX} />;
     cuerpo = (
       <CuerpoHojaD33
         error={error}
@@ -300,7 +304,7 @@ export function VenderYReservar({ alumna, clase: inicial, reformerId, volver, ve
   } else if (visto === 'solo' && tiene) {
     // «¿Cómo paga …?» con el paquete ya elegido, sin reservar: el botón como al vender desde la ficha («Ya pagó $…», sin
     // «: vender y reservar»); la boleta dice cuándo vence, como la ficha. «Regresar», a la clase llena.
-    encabezado = <CambiaEncabezado icono={null} titulo={`¿Cómo paga ${alumna.name}?`} centrado sinSalida={false} />;
+    encabezado = <CambiaEncabezado icono={null} titulo={`¿Cómo paga ${alumna.name}?`} centrado sinSalida={conX} />;
     cuerpo = (
       <PasoPago
         paquete={p!}
@@ -319,7 +323,7 @@ export function VenderYReservar({ alumna, clase: inicial, reformerId, volver, ve
       />
     );
   } else if (visto === 'paquete') {
-    encabezado = <CambiaEncabezado icono={null} titulo={`¿Con qué entra ${alumna.name}?`} sinSalida={false} />;
+    encabezado = <CambiaEncabezado icono={null} titulo={`¿Con qué entra ${alumna.name}?`} sinSalida={conX} />;
     cuerpo = (
       <CuerpoHojaD33
         error={error}
@@ -367,7 +371,7 @@ export function VenderYReservar({ alumna, clase: inicial, reformerId, volver, ve
       </CuerpoHojaD33>
     );
   } else if (visto === 'lugar') {
-    encabezado = <CambiaEncabezado icono={null} titulo="¿En qué lugar?" sinSalida={false} />;
+    encabezado = <CambiaEncabezado icono={null} titulo="¿En qué lugar?" sinSalida={conX} />;
     cuerpo = (
       <CuerpoHojaD33
         // Sin «Le avisamos a … en su app y por correo.» (decidido por el usuario el 2026-12-12, tareas 13 y 14): sin renglón de apoyo.
@@ -407,7 +411,7 @@ export function VenderYReservar({ alumna, clase: inicial, reformerId, volver, ve
   } else {
     // visto === 'pago' (con paquete, lectura y lugar: si no, se ve otro paso). `PasoPago` es el de la tarea 4: con
     // `guardando`, las formas, los montos y la cortesía van apagados, «Regresar» no sale y el botón dice «Un momento…».
-    encabezado = <CambiaEncabezado icono={null} titulo={`¿Cómo paga ${alumna.name}?`} centrado sinSalida={false} />;
+    encabezado = <CambiaEncabezado icono={null} titulo={`¿Cómo paga ${alumna.name}?`} centrado sinSalida={conX} />;
     cuerpo = (
       <PasoPago
         paquete={p!}

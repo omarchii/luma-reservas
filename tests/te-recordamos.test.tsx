@@ -33,13 +33,13 @@ describe('«¿Te recordamos tu clase?»', () => {
   it.each([
     ['celular y tableta (la hoja, que en tableta es ventana)', false],
     ['computadora (la ventana de 520)', true],
-  ])('en %s: un renglón de apoyo y sin ✕', (_, desktop) => {
+  ])('en %s: un renglón de apoyo, con ✕ y sin «Ahora no» (D-69; crítica 1, 2026-12-15)', (_, desktop) => {
     const html = pinta(desktop);
     expect(html).toContain('3 horas antes, y si algo cambia.');
     expect(html).not.toContain('Te avisamos');
     expect(html).not.toContain('Nada de promociones');
-    expect(html).not.toContain('aria-label="Cerrar"');
-    expect(html).toContain('Ahora no');
+    expect(html).toContain('aria-label="Cerrar"');
+    expect(html).not.toContain('Ahora no');
   });
 
   it.each([

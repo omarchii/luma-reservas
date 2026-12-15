@@ -72,15 +72,15 @@ describe('la barra del celular: cuatro o menos, todas; si no, tres y «Más»', 
   });
 });
 
-describe('el menú de computadora: arriba el trabajo, abajo Ajustes y Cuenta', () => {
+describe('el menú de computadora: arriba el trabajo, abajo Ajustes; sin Cuenta (la foto lleva a ella; crítica 1, 2026-12-15)', () => {
   const menu = (perms: ReadonlySet<PermissionKey>) => {
     const { arriba, abajo } = menuDe(partesDe(perms, TODAS));
     return [nombres(arriba), nombres(abajo)];
   };
   it('como en el dibujo (p5-linea.js:36-42)', () => {
-    expect(menu(de('duena'))).toEqual([['Inicio', 'Clases', 'Alumnas'], ['Ajustes', 'Cuenta']]);
-    expect(menu(de('coach'))).toEqual([['Inicio', 'Mis clases', 'Mi perfil'], ['Cuenta']]);
-    expect(menu(SOFI)).toEqual([['Inicio'], ['Ajustes', 'Cuenta']]);
+    expect(menu(de('duena'))).toEqual([['Inicio', 'Clases', 'Alumnas'], ['Ajustes']]);
+    expect(menu(de('coach'))).toEqual([['Inicio', 'Mis clases', 'Mi perfil'], []]);
+    expect(menu(SOFI)).toEqual([['Inicio'], ['Ajustes']]);
   });
 });
 

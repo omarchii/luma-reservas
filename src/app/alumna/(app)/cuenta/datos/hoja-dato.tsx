@@ -17,13 +17,6 @@ import { cn } from '@/lib/utils';
 
 const digits = (v: string) => v.replace(/\D/g, '');
 
-/**
- * «Cancelar» (`.btn.quieto` del dibujo): un botón sin fondo ni línea, 14 px y 500, 13 × 16 de relleno con su borde
- * transparente (49 de alto, como «Guardar»). No cambia al pasar el cursor.
- */
-const QUIETO =
-  'inline-flex min-h-11 items-center justify-center rounded-full border border-transparent px-4 py-[13px] text-sm leading-[21px] font-medium text-ink outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50';
-
 type Props = {
   /** El dato que se está cambiando; null con la hoja cerrada. */
   dato: DatoId | null;
@@ -33,7 +26,10 @@ type Props = {
   onListo: (dato: DatoId) => void;
 };
 
-/** Mis datos › «Cambiar» (pantalla A, `.hoja.f2-ed`): un solo campo, «Guardar» y «Cancelar». 520 px en computadora (4c). */
+/**
+ * Mis datos › «Cambiar» (pantalla A, `.hoja.f2-ed`): un solo campo, «Guardar» y la ✕ (sin «Cancelar»: D-69; crítica 1,
+ * 2026-12-15). 520 px en computadora (4c).
+ */
 export function HojaDato({ dato, datos, onClose, onListo }: Props) {
   // El último dato abierto se queda puesto mientras la hoja se va (Base UI la deja 500 ms): así no se vacía al bajar.
   // `n` sube cada vez que se abre, para que el formulario empiece limpio (sin el error ni lo escrito antes).
@@ -43,14 +39,16 @@ export function HojaDato({ dato, datos, onClose, onListo }: Props) {
     setPrevio(dato);
     if (dato) setAbierto({ dato, n: (abierto?.n ?? 0) + 1 });
   }
+  // Mientras guarda no se cierra (ni con la ✕, Esc, tocando fuera ni arrastrándola): sin `onClose`, la hoja no se deja cerrar.
+  const [busy, setBusy] = useState(false);
   return (
-    <ASheet open={dato !== null} onClose={onClose} size="dato">
-      {abierto ? <CuerpoDato key={abierto.n} dato={abierto.dato} datos={datos} onClose={onClose} onListo={onListo} /> : null}
+    <ASheet open={dato !== null} onClose={busy ? undefined : onClose} size="dato">
+      {abierto ? <CuerpoDato key={abierto.n} dato={abierto.dato} datos={datos} busy={busy} setBusy={setBusy} onListo={onListo} /> : null}
     </ASheet>
   );
 }
 
-function CuerpoDato({ dato, datos, onClose, onListo }: Props & { dato: DatoId }) {
+function CuerpoDato({ dato, datos, busy, setBusy, onListo }: Omit<Props, 'onClose'> & { dato: DatoId; busy: boolean; setBusy: (b: boolean) => void }) {
   const [name, setName] = useState(datos.name);
   const [lastName, setLastName] = useState(datos.lastName);
   const [phone, setPhone] = useState(datos.phone ?? '');
@@ -59,7 +57,6 @@ function CuerpoDato({ dato, datos, onClose, onListo }: Props & { dato: DatoId })
   const [dia, setDia] = useState(inicio.dia);
   const [mes, setMes] = useState(inicio.mes);
   const [anio, setAnio] = useState(inicio.anio);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ field?: string; message: string; offline?: boolean } | null>(null);
   const errorOf = (field: string) => (error?.field === field ? error.message : undefined);
 
@@ -87,9 +84,9 @@ function CuerpoDato({ dato, datos, onClose, onListo }: Props & { dato: DatoId })
   const general = error && !error.offline && !error.field ? error.message : null;
   return (
     <>
-      {/* `.hoja-c`: la etiqueta va con el título (24 px en celular, 28 en computadora). Sin ✕: «Cancelar» es la salida (4c,
-          D-67); sigue bajando al deslizar, con Esc o tocando fuera. */}
-      <ASheetHeader compact sinCerrar step={<p className={ET}>Mis datos</p>} title={DATOS[dato].titulo} />
+      {/* `.hoja-c`: la etiqueta va con el título (24 px en celular, 28 en computadora). Con ✕ y sin «Cancelar»: el formulario
+          solo sale (D-69; crítica 1, 2026-12-15); mientras guarda, sin ✕. Sigue bajando al deslizar, con Esc o tocando fuera. */}
+      <ASheetHeader compact step={<p className={ET}>Mis datos</p>} title={DATOS[dato].titulo} />
       {/* `.f2-edc`: 14 px entre piezas, 4 arriba y 8 abajo. Las etiquetas del dibujo no llevan ícono. */}
       <form id="dato-form" onSubmit={guardar} noValidate className="flex flex-col gap-3.5 pt-1 pb-2">
         {dato === 'nombre' ? (
@@ -129,9 +126,6 @@ function CuerpoDato({ dato, datos, onClose, onListo }: Props & { dato: DatoId })
         </AButton>
         {/* `.e2-err`: a todo el ancho y a la izquierda, aunque el pie de la hoja vaya al centro. */}
         {error?.offline ? <ASinInternet id="dato-falla" className="w-full text-left" /> : null}
-        <button type="button" onClick={onClose} disabled={busy} className={QUIETO}>
-          Cancelar
-        </button>
       </ASheetFooter>
     </>
   );

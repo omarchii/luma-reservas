@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { studioInstant } from '@/lib/booking/time';
-import { aDondeVa, aQueDia, comoLlega } from '@/lib/panel/clases/tira';
+import { RECORRE, aDondeVa, aQueDia, comoLlega, dondeArranca } from '@/lib/panel/clases/tira';
 
 vi.mock('server-only', () => ({}));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {}, replace: () => {}, back: () => {}, refresh: () => {} }) }));
@@ -56,19 +56,35 @@ describe('los días en celular (`dias6`, spec 6.2)', () => {
     expect(de('2026-12-17')).toContain('inset_0_0_0_1px');
     expect(de('2026-12-17')).toContain('las alumnas aún no lo ven');
   });
-  it('el HTML del servidor ya trae el elegido en su lugar: los de antes no ocupan, menos el anterior', () => {
-    const escondidos = (h: string) => dias(h).filter((a) => a.includes('group-data-llegando/tira:hidden')).map((a) => atributo(a, 'data-dia'));
+  it('con «Reducir movimiento», el HTML del servidor ya trae el elegido en su lugar: los de antes no ocupan, menos el anterior', () => {
+    const escondidos = (h: string) => dias(h).filter((a) => a.includes('motion-reduce:group-data-llegando/tira:hidden')).map((a) => atributo(a, 'data-dia'));
     const hoy = html('2026-12-09');
     expect(hoy).toContain('data-llegando=""');
     expect(escondidos(hoy)).toHaveLength(29);
     expect(escondidos(hoy).at(-1)).toBe('2026-12-07');
-    expect(dias(hoy).filter((a) => a.includes('group-data-llegando/tira:-ml-')).map((a) => atributo(a, 'data-dia'))).toEqual(['2026-12-08']);
+    expect(dias(hoy).filter((a) => a.includes('motion-reduce:group-data-llegando/tira:-ml-')).map((a) => atributo(a, 'data-dia'))).toEqual(['2026-12-08']);
     expect(hoy).not.toContain('data-llegando:justify-end');
     // Uno de los últimos: la tira ya no da para más y se queda pegada al final.
     const ultimo = html('2026-12-21');
-    expect(ultimo).toContain('data-llegando:justify-end');
+    expect(ultimo).toContain('motion-reduce:data-llegando:justify-end');
     expect(escondidos(ultimo).at(-1)).toBe('2026-12-15');
-    expect(ultimo).not.toContain('group-data-llegando/tira:-ml-');
+    expect(ultimo).not.toContain('motion-reduce:group-data-llegando/tira:-ml-');
+  });
+  it('si no, la trae una semana antes, para verla recorrer hasta el elegido al abrir (crítica 1, 2026-12-15)', () => {
+    const escondidos = (h: string) => dias(h).filter((a) => a.includes('motion-safe:group-data-llegando/tira:hidden')).map((a) => atributo(a, 'data-dia'));
+    const asomado = (h: string) => dias(h).filter((a) => a.includes('motion-safe:group-data-llegando/tira:-ml-')).map((a) => atributo(a, 'data-dia'));
+    // Hoy, 9: arranca en el 2, con el 1 asomado.
+    const hoy = html('2026-12-09');
+    expect(escondidos(hoy)).toHaveLength(22);
+    expect(asomado(hoy)).toEqual(['2026-12-01']);
+    // Uno de los últimos (el 21): una semana antes del primero entero con la tira pegada al final (el 18): arranca en el 11.
+    const ultimo = html('2026-12-21');
+    expect(asomado(ultimo)).toEqual(['2026-12-10']);
+    expect(ultimo).not.toContain('motion-safe:data-llegando:justify-end');
+    // Sin una semana antes: desde la orilla de la tira, sin nada escondido ni asomado.
+    const primero = html('2026-11-12');
+    expect(escondidos(primero)).toEqual([]);
+    expect(asomado(primero)).toEqual([]);
   });
 });
 
@@ -79,6 +95,18 @@ describe('dónde se queda la tira', () => {
     expect(comoLlega(45, 39)).toEqual({ desde: 37, alFinal: true });
     expect(comoLlega(45, 44)).toEqual({ desde: 37, alFinal: true });
     expect(comoLlega(45, 0)).toEqual({ desde: 0, alFinal: false });
+  });
+  it('dónde arranca a recorrer (crítica 1, 2026-12-15): una semana antes; en los últimos seis, del primero entero; sin días, de la orilla', () => {
+    expect(RECORRE).toBe(7);
+    expect(dondeArranca(45, 30)).toBe(23);
+    expect(dondeArranca(45, 38)).toBe(31);
+    expect(dondeArranca(45, 39)).toBe(32); // pegada al final: el primero entero es el 39
+    expect(dondeArranca(45, 44)).toBe(32);
+    expect(dondeArranca(45, 3)).toBe(0);
+    expect(dondeArranca(15, 7)).toBe(0); // un día muy lejos: 15 días, el elegido en medio
+    // Si se viene de más adelante («Volver a hoy» desde un día lejano), una semana después, sin pasarse del último.
+    expect(dondeArranca(45, 30, true)).toBe(37);
+    expect(dondeArranca(45, 40, true)).toBe(44);
   });
   it('al cambiar de día se mueve solo si no se veía entero o sin el anterior asomado', () => {
     const m = { ancho: 49, cabe: 390, relleno: 24 }; // a 390, cada día ocupa 55

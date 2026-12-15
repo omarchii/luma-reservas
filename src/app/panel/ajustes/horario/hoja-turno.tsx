@@ -131,6 +131,9 @@ export function HojaTurno({ turno: deLaPagina, opciones, coaches, hoy, open, onO
       open={open}
       // Mientras guarda no se cierra: la respuesta, al llegar, cerraría otra hoja abierta después.
       onOpenChange={(o) => (o || !guardando) && onOpenChange(o)}
+      // Con ✕ y sin «No, dejarlo así»: la hoja solo sale, no se pierde nada guardado (D-69; crítica 1, 2026-12-15). Mientras
+      // guarda, sin ✕.
+      sinSalida={!guardando}
       icono={<Calendar />}
       titulo={`${DIAS[turno.weekday]} ${EN_EL_TURNO[turno.turno]}`}
       bajoTitulo={verHoy ? hoyDelTurno(turno, coaches) : undefined}
@@ -148,11 +151,6 @@ export function HojaTurno({ turno: deLaPagina, opciones, coaches, hoy, open, onO
           principal={
             <Button onClick={guardar} disabled={boton.apagado || leyendo || !!impide} loading={guardando}>
               {guardando ? 'Guardando…' : boton.texto}
-            </Button>
-          }
-          secundario={
-            <Button variant="secondary" onClick={() => onOpenChange(false)} disabled={guardando}>
-              No, dejarlo así
             </Button>
           }
         />

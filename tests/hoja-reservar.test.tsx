@@ -118,7 +118,7 @@ describe('lo que dice el servidor', () => {
       expect(trasFallo({ ...seLleno, leida: null }, p)).toEqual({ paso: 'llena', clase: dos, soltar: true, error: null });
       expect(trasFallo({ ...seLleno, leida: releida }, p)).toEqual({ paso: 'lugar', clase: releida, soltar: true, error: textoGanado(4) });
     });
-    it('sin clases: su paso, con el lugar elegido (lo usa «Venderle un paquete»); al cambiarla, solo el error', () => {
+    it('sin clases: su paso, con el lugar elegido (lo usa «Vender un paquete»); al cambiarla, solo el error', () => {
       const g = { q: 'sin-clases', message: 'No le quedan clases para este día.', leida: null } as const;
       expect(trasFallo(g, p)).toEqual({ paso: 'sin-clases', clase: dos, soltar: false, error: null });
       expect(trasFallo(g, { ...p, cambiar: true })).toEqual({ paso: 'lugar', clase: dos, soltar: false, error: g.message });
@@ -221,21 +221,23 @@ describe('la hoja de reservar', () => {
     expect(html).toContain('Esta clase ya está llena');
     expect(html).toContain('Ver las clases de este día');
   });
-  it('sin clases: con vender, «Venderle un paquete»; sin él, solo «Elegir a otra alumna»', () => {
-    const con = renderToStaticMarkup(<PasoSinClases nombre="Regina" conVender alVender={nada} alOtra={nada} />);
-    expect(con).toContain('A Regina no le quedan clases para este día');
-    expect(con).toContain('Véndele un paquete aquí mismo y queda reservada.');
-    expect(con).toContain('Venderle un paquete');
-    const sin = renderToStaticMarkup(<PasoSinClases nombre="Regina" conVender={false} alVender={nada} alOtra={nada} />);
-    expect(sin).not.toContain('Venderle un paquete');
-    expect(sin).toContain('A Regina no le quedan clases para este día');
+  it('sin clases (crítica 1, 2026-12-15): «Sin clases para este día», sin renglón; con vender, solo «Vender un paquete»; sin él, el aviso solo', () => {
+    const con = renderToStaticMarkup(<PasoSinClases conVender alVender={nada} />);
+    expect(con).toMatch(/<h3[^>]*>Sin clases para este día<\/h3>/);
+    expect(con).not.toMatch(/<p[\s>]/); // sin renglón (el ícono trae `<path`)
+    expect(con).toContain('Vender un paquete');
+    expect(con).not.toContain('Venderle');
+    expect(con).not.toContain('Elegir a otra alumna');
+    expect(con.match(/<button/g)).toHaveLength(1);
+    const sin = renderToStaticMarkup(<PasoSinClases conVender={false} alVender={nada} />);
+    expect(sin).toContain('Sin clases para este día');
+    expect(sin).not.toContain('<button');
     expect(sin).not.toContain('necesita un paquete');
-    expect(sin).toContain('Elegir a otra alumna');
-    // El título y el motivo del caso 11 se reparten parejo (m-tro h3 y p, linea.css:411-412); el renglón de vender, no.
+    // El motivo del caso 11 ya no va aquí: lo dice el renglón bajo su nombre (`textoFilaSinClases`; crítica 1, 2026-12-15).
     expect(con).not.toContain('text-balance');
-    const motivo = renderToStaticMarkup(<PasoSinClases nombre="Regina" conVender={false} motivo="Su paquete está en pausa; ella puede quitarla desde su app." alVender={nada} alOtra={nada} />);
-    expect(motivo).toMatch(/<p class="[^"]*text-balance[^"]*">Su paquete está en pausa/);
-    expect(motivo).toMatch(/<h3 class="[^"]*text-balance[^"]*">A Regina no le quedan clases para este día/);
+    expect(sin).not.toMatch(/<p[\s>]/);
+    // «Llegó sin reserva» sigue con «Elegir a otra alumna» (no lo tocó la crítica 1).
+    expect(renderToStaticMarkup(<PasoSinClases conVender={false} alVender={nada} alOtra={nada} />)).toContain('Elegir a otra alumna');
   });
   it('llena, sola: lo que dice y sus dos botones', () => {
     const html = renderToStaticMarkup(<PasoLlena alVerClases={nada} alOtra={nada} />);

@@ -84,7 +84,7 @@ describe('toda acción del panel revisa la sesión', () => {
     try {
       for (const run of [runEquipoAction, runAction, runReadAction]) {
         // Con la marca de que se cerró: Entrar dice «Tu sesión se cerró. Entra para seguir.» (bloque 12).
-        await expect(run(async () => 1)).rejects.toThrow('redirect:/entrar?volver=%2Fpanel%2Fclases&sesion=cerrada');
+        await expect((run as (fn: () => Promise<number>) => Promise<unknown>)(async () => 1)).rejects.toThrow('redirect:/entrar?volver=%2Fpanel%2Fclases&sesion=cerrada');
       }
       // Lo que no sea del panel no se pasa: Entrar caería en Inicio de todos modos (safeNext).
       pedido.ruta = 'https://otro.mx/panel';

@@ -400,6 +400,11 @@ test.describe('Coach de Clases', () => {
     }
     await expect(marca).toHaveAttribute('aria-pressed', 'false');
     const lugares = () => clase(page).getByRole('listitem').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
+    // La clase entra subiendo 8 px (`.rise`, D-47): medida a media entrada, todos los renglones «se movían» 2 px sin que la
+    // marca los tocara (CI 49516065908, a 0.37 s de hidratar). Se mide ya quieta.
+    await clase(page).evaluate((el) =>
+      Promise.all(el.getAnimations({ subtree: true }).filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime)).map((a) => a.finished.catch(() => null))),
+    );
     const antes = await lugares();
     let guardada = marcaGuardada(page, 'llego');
     await marca.click();

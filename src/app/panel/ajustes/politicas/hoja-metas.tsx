@@ -59,7 +59,11 @@ export function HojaMetas({ regla, open, onOpenChange }: { regla: ReglaMetas; op
   return (
     <HojaD33
       open={open}
-      onOpenChange={onOpenChange}
+      // Mientras guarda no se cierra; cerrarla es como era «No, dejarlo así».
+      onOpenChange={(o) => (o || !guardando) && onOpenChange(o)}
+      // Con ✕ y sin «No, dejarlo así»: la hoja solo sale, no se pierde nada guardado (D-69; crítica 1, 2026-12-15). Mientras
+      // guarda, sin ✕.
+      sinSalida={!guardando}
       icono={<Star />}
       titulo="¿Qué metas se festejan?"
       bajoTitulo={SON_CLASES_TOMADAS}
@@ -71,11 +75,6 @@ export function HojaMetas({ regla, open, onOpenChange }: { regla: ReglaMetas; op
           principal={
             <Button disabled={!boton.puede} loading={guardando} onClick={guardar}>
               {boton.texto}
-            </Button>
-          }
-          secundario={
-            <Button variant="secondary" onClick={() => onOpenChange(false)}>
-              No, dejarlo así
             </Button>
           }
         />

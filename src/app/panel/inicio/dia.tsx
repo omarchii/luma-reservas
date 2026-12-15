@@ -27,7 +27,7 @@ import { SeccionCelebrar, SeccionClases, SeccionHacerAlgo, SeccionNumeros, Secci
  * Cada pieza trae su aire abajo (así, la que no sale no deja hueco) y la caja quita el de la última.
  */
 export async function Dia({ yo, now }: { yo: SaludoBase; now: Date }) {
-  const r = await runEquipoRead(async (e) => ({ saludo: await leerSaludo(db, e, now), permisos: [...e.permissions], conFicha: e.coachId !== null }));
+  const r = await runEquipoRead(async (e) => ({ saludo: await leerSaludo(db, e, now), permisos: [...e.permissions], conFicha: e.coachId !== null }), 'inicio:saludo');
   if (!r.ok) return <ErrorDelDia yo={yo} />;
   const { saludo, permisos, conFicha } = r.data;
   const suyos = new Set(permisos);

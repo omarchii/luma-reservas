@@ -1,14 +1,15 @@
 'use client';
 
 import { useState } from 'react';
-import { ComoPaga, LigaCortesia, apoyoDelPago } from '@/components/panel/alumnas/como-paga';
+import { ComoPaga, apoyoDelPago } from '@/components/panel/alumnas/como-paga';
 import { BotonesHoja, CuerpoHojaD33 } from '@/components/panel/hoja-d33';
 import { Button } from '@/components/ui/button';
 import type { PaqueteParaVender } from '@/lib/equipo/para-vender';
-import { PAGO_VACIO, cuentaDelPago, elegirCortesia, escribirMonto, ofreceCortesia, tocarForma, type EstadoPago, type Forma } from '@/lib/panel/alumnas/pago';
+import { PAGO_VACIO, cuentaDelPago, elegirCortesia, elegirReparto, escribirMonto, tocarForma, type EstadoPago, type Forma } from '@/lib/panel/alumnas/pago';
 
 const DOCE: PaqueteParaVender = { key: '12', name: '12 clases', classes: 12, validityDays: 30, priceCents: 210000, isTrial: false, recommended: true, yaLaTomo: false, conOtraCuenta: null };
-const toca = (...fs: Forma[]) => fs.reduce((e: EstadoPago, f) => tocarForma(e, f), PAGO_VACIO);
+// Con dos o más, antes «Diferentes formas de pago» (crítica 1, 2026-12-15): sin el reparto, tocar otra la cambia.
+const toca = (...fs: Forma[]) => fs.reduce((e: EstadoPago, f) => tocarForma(e, f), elegirReparto(PAGO_VACIO, fs.length > 1));
 const cuadra = escribirMonto(toca('efectivo', 'tarjeta'), 'efectivo', '1000');
 const NO_SE_GUARDO = 'No se pudo guardar. Revisa tu internet y vuelve a intentar.';
 
@@ -48,9 +49,8 @@ function Caso({ cual }: { cual: string }) {
           />
         }
       >
-        <ComoPaga paquete={DOCE} abajo="Vence el viernes 8 de enero" estado={estado} alCambiar={setEstado} apagado={guardando} />
-        {/* La liga debajo de las formas y antes del apoyo, como el dibujo; el error la quita. */}
-        {!error && ofreceCortesia(estado, true) ? <LigaCortesia estado={estado} alCambiar={setEstado} apagado={guardando} /> : null}
+        {/* Las ligas justo bajo las formas, también con error (crítica 1, 2026-12-15). */}
+        <ComoPaga paquete={DOCE} abajo="Vence el viernes 8 de enero" estado={estado} alCambiar={setEstado} apagado={guardando} ligas={{ cortesia: true }} />
       </CuerpoHojaD33>
     </section>
   );

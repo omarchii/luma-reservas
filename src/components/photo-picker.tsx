@@ -315,8 +315,11 @@ export function PhotoPicker({ purpose, aspect, frame, hint = 'JPG, PNG o WebP. E
       ? 'Muévela, acércala o aléjala dentro de su marco.'
       : 'Mueve la foto con el dedo o el cursor hasta que quede como te gusta.';
   const textoUsar = uploading ? (source?.recrop ? 'Acomodando…' : 'Subiendo foto…') : error ? 'Reintentar' : 'Usar así';
-  /** Cancelar y «Usar así». En línea, al acomodar la que ya está, dice lo del dibujo: «Guardar» y «Dejarla como estaba». */
-  const pie = () => {
+  /**
+   * Cancelar y «Usar así». En línea, al acomodar la que ya está, dice lo del dibujo: «Guardar» y «Dejarla como estaba». En la
+   * hoja (`enHoja`), solo «Usar así»: se sale con la ✕ (D-69; crítica 1, 2026-12-15).
+   */
+  const pie = (enHoja = false) => {
     const acomodando = enLinea && !!source?.recrop;
     const cancelar = (
       <Button type="button" variant="outline" onClick={close} disabled={uploading}>
@@ -330,7 +333,7 @@ export function PhotoPicker({ purpose, aspect, frame, hint = 'JPG, PNG o WebP. E
     );
     return (
       <>
-        {cancelar}
+        {enHoja ? null : cancelar}
         {usar}
       </>
     );
@@ -528,7 +531,10 @@ export function PhotoPicker({ purpose, aspect, frame, hint = 'JPG, PNG o WebP. E
           eyebrow={sheetEyebrow}
           description={descripcion}
           finalFocus={returnFocus}
-          footer={pie()}
+          // Con ✕ y sin «Cancelar», también con error al subir; mientras sube, sin ✕ y no se cierra (D-69; crítica 1,
+          // 2026-12-15). Cerrarla es lo que hacía «Cancelar».
+          sinSalida={!uploading}
+          footer={pie(true)}
         >
           {recortador()}
         </Sheet>

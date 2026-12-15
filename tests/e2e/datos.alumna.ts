@@ -15,7 +15,7 @@ test.describe('Mis datos, con Sofía', () => {
   });
 
   // Sexta página de la 4c, punto 1: en celular la lista de países va en su lugar dentro de «Tu celular» y la hoja crece
-  // («Guardar» y «Cancelar» bajan; buscador, cuatro países y asoma el quinto: 271 a 390 × 844 y 262 a 360 × 740, con la hoja
+  // («Guardar» baja; sin «Cancelar» desde D-69 (crítica 1, 2026-12-15): las medidas de la lista son de antes, por confirmar; buscador, cuatro países y asoma el quinto: 271 a 390 × 844 y 262 a 360 × 740, con la hoja
   // a su tope de 85 %); el buscador no toma el foco al abrir. En tableta y computadora flota bajo el campo: 300 de ancho y
   // tope de 292. Se cierra al elegir o al tocar fuera. No se guarda nada.
   test('«Tu celular»: la lista de países en su lugar en celular y flotando en tableta y computadora', async ({ page }) => {
@@ -196,9 +196,9 @@ test('Mis datos con una alumna propia: sus datos, su correo y cerrar en todos mi
     await page.getByRole('button', { name: 'Cambiar nombre y apellido' }).click();
     const hoja = page.getByRole('dialog', { name: 'Tu nombre' });
     await revisarAccesibilidad(page);
-    // 4c (f-cel): sin ✕, «Cancelar» es la salida; en computadora, ventana de 520 (antes 440).
-    await expect(hoja.getByRole('button', { name: 'Cancelar' })).toBeVisible();
-    await expect(hoja.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
+    // Con ✕ y sin «Cancelar» (D-69; crítica 1, 2026-12-15); en computadora, ventana de 520 (antes 440).
+    await expect(hoja.getByRole('button', { name: 'Cerrar' })).toBeVisible();
+    await expect(hoja.getByRole('button', { name: 'Cancelar' })).toHaveCount(0);
     if (esComputadora(page)) expect((await hoja.boundingBox())!.width).toBe(520);
     await hoja.getByLabel('Nombre', { exact: true }).fill('');
     await hoja.getByRole('button', { name: 'Guardar' }).click();
@@ -211,10 +211,10 @@ test('Mis datos con una alumna propia: sus datos, su correo y cerrar en todos mi
     await expect(tusDatos.getByText('Renata Sofía Solís')).toBeVisible();
   });
 
-  await test.step('el celular: sin internet, el aviso a 16 px de «Guardar» y de «Cancelar»', async () => {
+  await test.step('el celular: sin internet, el aviso a 16 px de «Guardar»', async () => {
     await page.getByRole('button', { name: 'Cambiar celular' }).click();
     const hoja = page.getByRole('dialog', { name: 'Tu celular' });
-    await expect(hoja.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
+    await expect(hoja.getByRole('button', { name: 'Cerrar' })).toBeVisible();
     // Le faltan números: el texto del dibujo de la 4c (`f-cel-*`, «Le faltan números»), bajo el campo.
     await hoja.getByLabel('Celular', { exact: true }).fill('99811');
     await hoja.getByRole('button', { name: 'Guardar' }).click();
@@ -224,7 +224,8 @@ test('Mis datos con una alumna propia: sus datos, su correo y cerrar en todos mi
     await hoja.getByRole('button', { name: 'Guardar' }).click();
     const error = hoja.locator('#dato-falla');
     await expect(error).toBeVisible();
-    expect(await aireDelError(error)).toEqual({ arriba: 16, abajo: 16 });
+    // Sin «Cancelar» (D-69; crítica 1, 2026-12-15): el aviso es lo último del pie.
+    expect(await aireDelError(error)).toEqual({ arriba: 16, abajo: null });
     // A2: a todo el ancho de la hoja (el de «Guardar») y a la izquierda, como `.e2-err` del dibujo.
     const guardar = (await hoja.getByRole('button', { name: 'Guardar' }).boundingBox())!;
     const caja = (await error.boundingBox())!;
@@ -240,7 +241,7 @@ test('Mis datos con una alumna propia: sus datos, su correo y cerrar en todos mi
   await test.step('el cumpleaños, en sus tres campos', async () => {
     await page.getByRole('button', { name: 'Cambiar cumpleaños' }).click();
     const hoja = page.getByRole('dialog', { name: 'Tu cumpleaños' });
-    await expect(hoja.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
+    await expect(hoja.getByRole('button', { name: 'Cerrar' })).toBeVisible();
     await expect(hoja.getByLabel('Día')).toHaveValue('14');
     await hoja.getByLabel('Mes').selectOption('05');
     await hoja.getByRole('button', { name: 'Guardar' }).click();
@@ -248,9 +249,9 @@ test('Mis datos con una alumna propia: sus datos, su correo y cerrar en todos mi
     await expect(tusDatos.getByText('14 de mayo')).toBeVisible();
   });
 
-  await test.step('«Cancelar» cierra sin cambiar nada', async () => {
+  await test.step('la ✕ cierra sin cambiar nada', async () => {
     await page.getByRole('button', { name: 'Cambiar celular' }).click();
-    await page.getByRole('dialog', { name: 'Tu celular' }).getByRole('button', { name: 'Cancelar' }).click();
+    await page.getByRole('dialog', { name: 'Tu celular' }).getByRole('button', { name: 'Cerrar' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 

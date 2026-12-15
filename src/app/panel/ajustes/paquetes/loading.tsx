@@ -18,7 +18,7 @@ const rem = (px: number) => `${px / 16}rem`;
 
 export default function CargandoPaquetes() {
   return (
-    <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-4 lg:gap-6">
+    <div className="cargando-tarde mx-auto flex w-full max-w-[1280px] flex-col gap-4 lg:gap-6">
       <PageHead eyebrow="Ajustes" eyebrowPhoneOnly title="Paquetes" />
       <div className="@container/paqs">
         {/* Tarjetas (b3-vit y b3-pq con p14e-hq): 12 entre ellas, alto mínimo 164, al centro, 10 entre los huesos. */}

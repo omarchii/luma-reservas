@@ -101,32 +101,33 @@ test.describe('Datos del estudio, con la dueña', () => {
     await cp.blur();
     await expect(dir.getByText('El código postal lleva 5 números.')).toBeVisible();
 
-    // «No, dejarlo así» cierra sin guardar y lo escrito no se queda: al volver a abrir está lo de antes.
-    await dir.getByRole('button', { name: 'No, dejarlo así' }).click();
+    // La ✕ cierra sin guardar y lo escrito no se queda: al volver a abrir está lo de antes (D-69; crítica 1, 2026-12-15).
+    await expect(dir.getByRole('button', { name: 'No, dejarlo así' })).toHaveCount(0);
+    await dir.getByRole('button', { name: 'Cerrar' }).click();
     await expect(dir).toBeHidden();
     const otra = await abrir(page, 'Dirección');
     await expect(otra.getByLabel('Calle y local')).toHaveValue(before);
     await expect(otra.getByLabel('Código postal')).not.toHaveValue('775');
-    await otra.getByRole('button', { name: 'No, dejarlo así' }).click();
+    await otra.getByRole('button', { name: 'Cerrar' }).click();
     await reload(page);
     const final = await abrir(page, 'Dirección');
     await expect(final.getByLabel('Calle y local')).toHaveValue(before);
   });
 
-  test('«No, dejarlo así» regresa lo escrito', async ({ page }) => {
+  test('la ✕ regresa lo escrito', async ({ page }) => {
     // No guarda nada: corre en los dos tamaños.
     await visit(page, '/panel/estudio');
     const contacto = await abrir(page, 'Contacto');
     const antes = await contacto.getByLabel('Correo').inputValue();
     await contacto.getByLabel('Correo').fill('otro-correo@prueba.mx');
     await expect(contacto.getByRole('button', { name: 'Guardar' })).toBeEnabled();
-    await contacto.getByRole('button', { name: 'No, dejarlo así' }).click();
+    await contacto.getByRole('button', { name: 'Cerrar' }).click();
     await expect(contacto).toBeHidden();
     const otra = await abrir(page, 'Contacto');
     await expect(otra.getByLabel('Correo')).toHaveValue(antes);
     // Sin cambios, guardar está apagado y dice por qué.
     await expect(otra.getByRole('button', { name: 'Cambia algo primero' })).toBeDisabled();
-    await otra.getByRole('button', { name: 'No, dejarlo así' }).click();
+    await otra.getByRole('button', { name: 'Cerrar' }).click();
   });
 
   const ventana = (p: Page) => p.getByRole('dialog', { name: 'Horario del estudio' });
@@ -162,8 +163,8 @@ test.describe('Datos del estudio, con la dueña', () => {
     await ventana(page).getByRole('button', { name: 'Deshacer' }).click();
     await expect(ventana(page).getByText('Quedó igual en Sábado')).toHaveCount(0);
 
-    // Cerrar sin guardar no pierde nada: Deshacer vuelve a abrir la ventana con los cambios.
-    await ventana(page).getByRole('button', { name: 'Cancelar' }).click();
+    // Cerrar sin guardar (con la ✕, D-69) no pierde nada: Deshacer vuelve a abrir la ventana con los cambios.
+    await ventana(page).getByRole('button', { name: 'Cerrar', exact: true }).click();
     await expect(ventana(page)).toBeHidden();
     await page.getByRole('button', { name: 'Deshacer' }).click();
     await abreDia(page, 'Miércoles');
@@ -295,7 +296,7 @@ test.describe('Datos del estudio, con la dueña', () => {
     await expect(contacto.getByLabel('Correo')).toHaveAttribute('aria-invalid', 'true');
     await expect(contacto.getByLabel('Correo')).toBeFocused();
     await expect(contacto).toBeVisible();
-    await contacto.getByRole('button', { name: 'No, dejarlo así' }).click();
+    await contacto.getByRole('button', { name: 'Cerrar' }).click();
   });
 });
 
@@ -866,7 +867,8 @@ test.describe('Galería, con la dueña', () => {
     await detalleDe(page, desktop, 'Portada').getByRole('button', { name: 'Acomodar Portada' }).click();
     await expect(page.getByRole('group', { name: /^Acomodar la foto/ })).toBeVisible();
     await expect(page.getByRole('button', { name: desktop ? 'Guardar' : 'Usar así', exact: true })).toBeEnabled();
-    await page.getByRole('button', { name: desktop ? 'Dejarla como estaba' : 'Cancelar', exact: true }).click();
+    // En celular la hoja de Acomodar lleva la ✕ (sin «Cancelar»; D-69; crítica 1, 2026-12-15).
+    await page.getByRole('button', { name: desktop ? 'Dejarla como estaba' : 'Cerrar', exact: true }).click();
   });
 
   test('«Acomodar» se pinta en la columna y «Dejarla como estaba» deja la foto como estaba, con el foco en «Acomodar»', async ({ page }, info) => {
@@ -1045,9 +1047,9 @@ test.describe('con la coach', () => {
       await bar.getByRole('link', { name: 'Mi perfil' }).click();
       await expect(page.getByRole('heading', { name: 'Así te ven en LÜMA', level: 1 })).toBeVisible();
     } else {
-      // En computadora tampoco: lo que no puede abrir no aparece.
+      // En computadora tampoco: lo que no puede abrir no aparece. Sin «Cuenta»: lleva a ella la foto de abajo (crítica 1, 2026-12-15).
       const menu = page.getByRole('navigation', { name: 'Menú principal' });
-      await expect(menu.getByRole('link')).toHaveText(['Inicio', 'Mis clases', 'Mi perfil', 'Cuenta']); // B2
+      await expect(menu.getByRole('link')).toHaveText(['Inicio', 'Mis clases', 'Mi perfil']); // B2
       for (const name of ['Estudio', 'Equipo', 'Galería', 'Usuarios']) {
         await expect(menu.getByText(name, { exact: true })).toHaveCount(0);
       }

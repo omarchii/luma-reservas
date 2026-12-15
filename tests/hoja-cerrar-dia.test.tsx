@@ -14,6 +14,8 @@ vi.mock('@/components/panel/hoja-d33', async (original) => {
         <d33.CuerpoHojaD33 {...cuerpo} />
       </>
     ),
+    // Lo de adentro decide la ✕ (D-69; crítica 1, 2026-12-15): se marca dónde lo pide.
+    CambiaEncabezado: ({ sinSalida }: Parameters<typeof d33.CambiaEncabezado>[0]) => <i data-equis={sinSalida ? 'si' : 'no'} />,
   };
 });
 
@@ -53,6 +55,19 @@ describe('la pregunta de cerrar', () => {
     expect(texto).toContain('4 clases se cancelan 3 alumnas recuperan su clase Qué les decimos');
   });
 
+  it('con alumnas en el día: su «No, dejarlo abierto» y sin ✕; sin alumnas, con ✕ y sin el «No» (D-69; crítica 1, 2026-12-15)', () => {
+    const con = pregunta(seis, '07:00');
+    expect(con.texto).toMatch(/Sí, cerrar el día No, dejarlo abierto$/);
+    expect(con.html).toContain('data-equis="no"');
+    const sin = pregunta([clase('08:00'), clase('18:00'), clase('19:00')], '07:00');
+    expect(sin.texto).toMatch(/Sí, cerrar el día$/);
+    expect(sin.html).toContain('data-equis="si"');
+    // Las alumnas solo en una que ya empezó: a ninguna le llega nada al cerrar lo que queda.
+    const yaEmpezada = pregunta([clase('08:00', ['a']), clase('18:00'), clase('19:00')], '08:10');
+    expect(yaEmpezada.texto).not.toContain('No, dejarlo abierto');
+    expect(yaEmpezada.html).toContain('data-equis="si"');
+  });
+
   it('hoy, ya empezada la primera: esa no se tacha y se dice', () => {
     const { texto, tachadas } = pregunta(seis, '08:10');
     expect(tachadas).toEqual(['09:00', '18:00', '19:00']);
@@ -75,7 +90,7 @@ describe('la pregunta de cerrar', () => {
 });
 
 describe('la hoja de cerrar', () => {
-  it('sin ✕: trae «No, dejarlo abierto» (D-66 y D-67)', () => {
+  it('mientras lee el día, sin ✕ (aún no se sabe si tiene alumnas; D-69)', () => {
     const html = renderToStaticMarkup(
       <Contexto value={contexto('07:00')}>
         <HojaCerrarDia hoja={{ tipo: 'cerrar-dia', dia: DIA }} open onOpenChange={() => {}} />
@@ -96,22 +111,22 @@ describe('volver a abrir (bloque 8, reabrir8)', () => {
     return { html, texto: sinEtiquetas(html), horas: [...html.matchAll(/data-hora="([\d:]+)"/g)].map((m) => m[1]) };
   };
 
-  it('dibuja las horas que regresan, enteras, con la pieza de cerrar; un renglón de apoyo, sin prometer que regresan sus reservas, y sin ✕', () => {
+  it('dibuja las horas que regresan, enteras, con la pieza de cerrar; un renglón de apoyo, sin prometer que regresan sus reservas, y con ✕', () => {
     const { html, texto, horas } = reabrir('dia', ['08:00', '09:00', '10:00', '18:00', '19:00', '20:00']);
     expect(horas).toEqual(['08:00', '09:00', '10:00', '18:00', '19:00', '20:00']);
     expect(html).toContain('data-dia-dibujado');
     expect(html).not.toContain('data-sale');
     expect(texto).toBe(
-      '¿Volver a abrir el jueves 10? Mañana 8:00 9:00 10:00 Tarde 6:00 7:00 8:00 Vuelven vacías: las reservas no regresan. Sí, volver a abrir el día No, dejarlo cerrado',
+      '¿Volver a abrir el jueves 10? Mañana 8:00 9:00 10:00 Tarde 6:00 7:00 8:00 Vuelven vacías: las reservas no regresan. Sí, volver a abrir el día',
     );
-    // Sin ✕ (D-66): trae «No, dejarlo cerrado».
-    expect(html).not.toContain('data-sin-salida');
+    // Con ✕ y sin «No, dejarlo cerrado» (D-69; crítica 1, 2026-12-15).
+    expect(html).toContain('data-sin-salida');
   });
 
-  it('la tarde: solo sus horas, y «No, dejarla cerrada»', () => {
+  it('la tarde: solo sus horas, y sin «No, dejarla cerrada»', () => {
     const { texto, horas } = reabrir('tarde', ['18:00', '19:00']);
     expect(horas).toEqual(['18:00', '19:00']);
-    expect(texto).toBe('¿Volver a abrir la tarde del jueves 10? Tarde 6:00 7:00 Vuelven vacías: las reservas no regresan. Sí, volver a abrir la tarde No, dejarla cerrada');
+    expect(texto).toBe('¿Volver a abrir la tarde del jueves 10? Tarde 6:00 7:00 Vuelven vacías: las reservas no regresan. Sí, volver a abrir la tarde');
   });
 
   it('con una sola hora por turno, el rótulo y su pastilla comparten el centro: la rejilla trae solo esa columna', () => {

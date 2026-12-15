@@ -138,7 +138,10 @@ test.describe('Gerencia', () => {
     if (info.project.name === 'telefono') {
       await page.getByRole('navigation', { name: 'Secciones' }).getByRole('button', { name: 'Más' }).click();
       await page.getByRole('navigation', { name: 'Más secciones' }).getByRole('link', { name: /Tu cuenta$/ }).click();
-    } else await page.getByRole('link', { name: 'Cuenta', exact: true }).filter({ visible: true }).click();
+    } else {
+      // En computadora, la foto de abajo del menú (sin renglón «Cuenta»; crítica 1, 2026-12-15).
+      await page.getByRole('link', { name: /, tu cuenta$/ }).click();
+    }
     await expect(page).toHaveURL(/\/panel\/cuenta$/);
     await expect(page.getByRole('button', { name: EQUIS })).toHaveCount(0);
     await expect(dondeEstas(page)).toHaveCount(0);

@@ -80,6 +80,7 @@ test('llegó sin reserva', async ({ page }, info) => {
     ['llego-pago', () => alPago(page)],
     ['llego-pago-dos', async () => {
       await alPago(page);
+      await page.getByRole('button', { name: 'Diferentes formas de pago' }).click(); // para repartir (crítica 1, 2026-12-15)
       await forma(page, 'Tarjeta').click();
     }],
     ['llego-sin-clases', async () => {

@@ -13,7 +13,7 @@ import { Forma } from '@/components/panel/forma';
 import { BotonesHoja, CambiaEncabezado, CuerpoHojaD33, HojaD33, Pie, Tropiezo, useHojaAbierta } from '@/components/panel/hoja-d33';
 import { avisarListo } from '@/components/panel/listo';
 import { NoSeLeyo } from '@/components/panel/no-se-leyo';
-import { FilaAlumna, FilaNueva, PasoSinClases, tituloSinClases } from '@/components/panel/piezas-reservar';
+import { FilaAlumna, FilaNueva, PasoSinClases, TITULO_SIN_CLASES } from '@/components/panel/piezas-reservar';
 import { useLectura } from '@/components/panel/use-lectura';
 import { Button } from '@/components/ui/button';
 import { dayLabelShort, laHora, studioDate } from '@/lib/booking/time';
@@ -21,7 +21,7 @@ import type { ClaseEquipo } from '@/lib/equipo/dia';
 import type { Quedan } from '@/lib/equipo/reservas';
 import { ENTRADAS_ALUMNAS, type EntradasDeAlumnas } from '@/lib/panel/entradas-alumnas';
 import { lugaresDeClase } from '@/lib/panel/lugares';
-import { deLaBusqueda, loQueSeSabe, porPedir, textoNoSirve, textoQuedan, textoUsa } from '@/lib/panel/quedan';
+import { deLaBusqueda, loQueSeSabe, porPedir, textoFilaSinClases, textoQuedan, textoUsa } from '@/lib/panel/quedan';
 import { dejarDeReleer, releerAlIrse } from '@/lib/panel/releer-con-red';
 import {
   YA_CANCELADA,
@@ -132,7 +132,7 @@ type Comun = {
    * y sin su renglón, como en Cambiarla. En Clases no llega y nada cambia.
    */
   deLaFicha?: { reservadas: { localDate: string; time: string }[] };
-  /** Con él se decide si salen «Venderle un paquete» y «Es una alumna nueva»; la reserva la vuelve a revisar el servidor. */
+  /** Con él se decide si salen «Vender un paquete» y «Es una alumna nueva»; la reserva la vuelve a revisar el servidor. */
   permisos: ReadonlySet<PermissionKey>;
   alTerminar?: () => void;
   /**
@@ -402,7 +402,7 @@ export function PasosReservar({
   const elDia = (f: string) => (dias ? diaConMes(f, hoy) : diaDeLaClase(f, hoy));
   // Para el lector, al llegarle el foco: qué pregunta el paso o, en un tropiezo, qué pasó (la hoja se sigue llamando
   // «Reservar por una alumna»).
-  const nombreDelPaso = paso === 'sin-clases' && quien ? tituloSinClases(quien.name) : paso === 'llena' ? TITULO_LLENA : paso === 'lugar' ? '¿En qué lugar?' : titulo;
+  const nombreDelPaso = paso === 'sin-clases' && quien ? TITULO_SIN_CLASES : paso === 'llena' ? TITULO_LLENA : paso === 'lugar' ? '¿En qué lugar?' : titulo;
   const boleto = cual ? (
     <BoletoClase
       dia={elDia(cual.localDate)}
@@ -442,9 +442,10 @@ export function PasosReservar({
   ) : null;
   // Con `dias`, el alto fijo: al cambiar de día cambia la lista, y las flechas no deben moverse bajo el dedo.
   const conDias = !!dias && dias.length > 1;
-  // Sin ✕ el paso que trae su «No…» o su «Regresar» (D-67), al cambiarla y al reservarle desde la ficha (`i-mes`, `j-lugar`):
-  // «No, dejarla donde está» y el lugar con «Regresar». Desde Clases, como estaba.
-  const sinX = (!!cambiar && paso === 'clase') || ((!!cambiar || !!ficha) && paso === 'lugar' && (!!cambiar || deLaLista));
+  // Sin ✕ el paso que trae su «No…» (D-67), al cambiarla (`i-mes`): «No, dejarla donde está». El lugar con «Regresar» lleva
+  // también la ✕ (D-69, punto 4; crítica 1, 2026-12-15): desde Clases ya la traía; desde la ficha (`j-lugar`) y al cambiarla
+  // se suma, menos mientras guarda (como «Regresar», que tampoco sale).
+  const sinX = (!!cambiar && paso === 'clase') || ((!!cambiar || (!!ficha && deLaLista)) && paso === 'lugar' && guardando);
 
   return (
     <div ref={zona} role="group" aria-label={nombreDelPaso} tabIndex={-1} data-pasos-reservar="" className="outline-none">
@@ -524,13 +525,12 @@ export function PasosReservar({
       ) : paso === 'sin-clases' && quien ? (
         <CuerpoHojaD33 boleto={boleto} botones={null}>
           {/* Sin la venta, su renglón dice «Sin clases para este día», como el dibujo del caso 11 (`P.per`). */}
-          {noSirve ? <FilaAlumna a={quien} detalle={textoQuedan(noSirve)} /> : ella}
+          {/* Si su paquete no le sirve ese día, su renglón dice por qué (crítica 1, 2026-12-15; `textoFilaSinClases`). */}
+          {noSirve ? <FilaAlumna a={quien} detalle={textoFilaSinClases(noSirve)} /> : ella}
+          {/* Sin «Elegir a otra alumna» (crítica 1, 2026-12-15): con la ✕ de la hoja. */}
           <PasoSinClases
-            nombre={quien.name}
             conVender={!!VenderYReservar && !!cual && puedeVender && !noSirve}
-            motivo={noSirve?.motivo ? textoNoSirve(noSirve.motivo) : null}
             alVender={() => setAparte('vender')}
-            alOtra={otraAlumna}
           />
         </CuerpoHojaD33>
       ) : paso === 'llena' ? (

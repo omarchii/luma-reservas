@@ -53,10 +53,10 @@ export function MuestraReservar({ dia, clase, permisos, abierta: alAbrir }: { di
       {/* Como dentro de la hoja: en una columna de 436 y a 16 entre una cosa y otra. */}
       <div className="flex max-w-[27.25rem] flex-col gap-10">
         <div className="flex flex-col gap-4">
-          <PasoSinClases nombre="Regina" conVender alVender={nada} alOtra={nada} />
+          <PasoSinClases conVender alVender={nada} />
         </div>
         <div className="flex flex-col gap-4">
-          <PasoSinClases nombre="Regina" conVender={false} alVender={nada} alOtra={nada} />
+          <PasoSinClases conVender={false} alVender={nada} />
         </div>
         <div className="flex flex-col gap-4">
           <PasoLlena alVerClases={nada} alOtra={nada} />

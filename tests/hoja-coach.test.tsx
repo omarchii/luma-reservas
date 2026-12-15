@@ -84,7 +84,7 @@ function pinta(d = datos(), dia = '2026-12-09') {
   react.tarjetas = [];
   const html = renderToStaticMarkup(
     <Contexto value={contexto}>
-      <Coach classId="k1" dia={dia} hoy="2026-12-09" datos={d} atras={atras} cerrar={() => {}} />
+      <Coach classId="k1" dia={dia} hoy="2026-12-09" datos={d} atras={atras} cerrar={() => {}} bajoTitulo="Hoy, 7:00 PM · con Mary Tere" />
     </Contexto>,
   );
   return { html, texto: sinEtiquetas(html), apoyo: /<p class="flex items-center[^"]*"[^>]*>.*?<span[^>]*>(.*?)<\/span><\/p>/.exec(html)?.[1] ?? null, alerta: /role="alert"[^>]*>.*?<\/svg>(.*?)<\/p>/.exec(html)?.[1] ?? null };
@@ -115,6 +115,14 @@ describe('«¿Quién da la clase?» (bloque 8, coach8)', () => {
   it('por cuántas son: cinco, las cinco en un renglón en celular y en computadora; seis, tres y tres en celular y las seis en computadora', () => {
     expect(pinta(datos([...CUATRO, coach('Vero')])).html).toContain('--en-celular:5;--en-computadora:5');
     expect(pinta(datos([...CUATRO, coach('Vero'), coach('Gaby')])).html).toContain('--en-celular:3;--en-computadora:6');
+  });
+
+  it('la ✕ (D-69; crítica 1, 2026-12-15): con alumnas, su «No, dejarla como está»; sin alumnas o sin otra coach, sin el «No»', () => {
+    expect(pinta().texto).toMatch(/No, dejarla como está$/);
+    expect(pinta({ ...datos(), alumnas: 0 }).texto).not.toContain('No, dejarla como está');
+    const sinOtra = pinta({ ...datos(), coaches: [] }).texto;
+    expect(sinOtra).not.toContain('No, dejarla como está');
+    expect(react.botones).toHaveLength(0);
   });
 
   it('un solo renglón de apoyo, quién sigue después; sin hablar de las alumnas', () => {

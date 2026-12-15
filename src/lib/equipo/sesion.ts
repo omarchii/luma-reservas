@@ -5,6 +5,7 @@ import { UserFacingError } from '@/lib/errors';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { SALUD } from '@/lib/permissions/reparto';
 import { requirePanelSession } from '@/lib/session';
+import { medir } from '@/lib/tiempos';
 import { STUDENT_ID } from '@/lib/validation';
 import { assertWritable, type PanelSession } from '@/lib/view-as';
 import { comoEquipo, type Equipo } from './acceso';
@@ -23,7 +24,11 @@ export function permisosParaLeer(s: PanelSession): ReadonlySet<PermissionKey> {
 }
 
 /** Para las acciones del panel que solo leen: la persona que se ve, con `permisosParaLeer`. Nunca guardar desde aquí. */
-export async function runEquipoRead<T>(fn: (e: Equipo) => Promise<T>): Promise<ActionResult<T>> {
+export async function runEquipoRead<T>(fn: (e: Equipo) => Promise<T>, nombre: string): Promise<ActionResult<T>> {
+  return medir(nombre, () => leerEquipo(fn));
+}
+
+async function leerEquipo<T>(fn: (e: Equipo) => Promise<T>): Promise<ActionResult<T>> {
   // Fuera del try a propósito: redirect() lanza un error especial de Next que no se debe atrapar (como `runAction`).
   const s = await requirePanelSession();
   try {
@@ -35,13 +40,17 @@ export async function runEquipoRead<T>(fn: (e: Equipo) => Promise<T>): Promise<A
 }
 
 /** Para las que guardan: la cuenta real, nunca en «Ver como» (`assertWritable`), como `runAction`. */
-export async function runEquipoAction<T>(fn: (e: Equipo) => Promise<T>): Promise<ActionResult<T>> {
-  const s = await requirePanelSession();
-  try {
-    return { ok: true, data: await fn(await comoEquipo(db, assertWritable(s))) };
-  } catch (err) {
-    return toActionError(err);
-  }
+// La guardia va en el cuerpo de runEquipoAction, no en una auxiliar: tests/write-guard.test.ts la busca ahí.
+export async function runEquipoAction<T>(fn: (e: Equipo) => Promise<T>, nombre: string): Promise<ActionResult<T>> {
+  return medir(nombre, async (): Promise<ActionResult<T>> => {
+    // Fuera del try a propósito: redirect() lanza un error especial de Next que no se debe atrapar (como `runAction`).
+    const s = await requirePanelSession();
+    try {
+      return { ok: true, data: await fn(await comoEquipo(db, assertWritable(s))) };
+    } catch (err) {
+      return toActionError(err);
+    }
+  });
 }
 
 /*

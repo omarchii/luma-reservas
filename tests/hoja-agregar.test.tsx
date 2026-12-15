@@ -15,6 +15,8 @@ vi.mock('@/components/panel/hoja-d33', async (original) => {
         <d33.CuerpoHojaD33 {...cuerpo} />
       </>
     ),
+    // Lo de adentro decide la ✕ (D-69; crítica 1, 2026-12-15): se marca dónde lo pide.
+    CambiaEncabezado: ({ sinSalida }: Parameters<typeof d33.CambiaEncabezado>[0]) => <i data-equis={sinSalida ? 'si' : 'no'} />,
   };
 });
 
@@ -67,7 +69,7 @@ describe('«Agregar una clase» (bloque 8, punto 9)', () => {
     const { texto, elegidas } = pintar(cuadro(SIEMPRE));
     expect(elegidas).toEqual([]);
     expect(texto).toMatch(/^C Viernes 11 Elige la hora/);
-    expect(texto).toMatch(/Ajustes\. Elige la hora Mejor no$/);
+    expect(texto).toMatch(/Ajustes\. Elige la hora$/);
   });
 
   it('un solo renglón de apoyo: el de siempre o, si la coach no tiene cuenta, ese', () => {
@@ -101,16 +103,19 @@ describe('«Agregar una clase» (bloque 8, punto 9)', () => {
     expect(quien(pintar(con(5)).html)).toMatch(/^role="radiogroup" aria-label="Quién la da" data-columnas="5"/);
   });
 
-  it('la hoja va sin ✕ y sin el renglón bajo el título', () => {
+  it('la hoja va con ✕, sin «Mejor no» y sin el renglón bajo el título; mientras no guarda, también lo de adentro', () => {
     const ctx = { ventana: { hoy: '2026-12-09' } } as unknown as ContextoDeClases;
     const html = renderToStaticMarkup(
       <Contexto value={ctx}>
         <HojaAgregar hoja={{ tipo: 'agregar', dia: '2026-12-11' }} open onOpenChange={vi.fn()} />
       </Contexto>,
     );
-    // Sin ✕ (D-66): trae su «No…»; la pieza ya no la pinta si la hoja no la pide.
-    expect(html).toContain('<h2>Agregar una clase</h2>');
+    // Con ✕ y sin «Mejor no» (D-69; crítica 1, 2026-12-15), también mientras carga.
+    expect(html).toContain('<h2 data-sin-salida="true">Agregar una clase</h2>');
     expect(html).not.toContain('data-bajo');
+    const { html: cuadroHtml, texto } = pintar(cuadro([]));
+    expect(cuadroHtml).toContain('data-equis="si"');
+    expect(texto).not.toContain('Mejor no');
   });
 
   it('con seis coaches la ventana se ensancha: el selector lleva el 6 entre comillas (sin ellas, Tailwind lo tira y a 1280 × 800 los botones tapan el renglón de apoyo)', () => {

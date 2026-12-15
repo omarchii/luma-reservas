@@ -3,7 +3,7 @@ import { fotoFija, quieta, sinReloj } from './capturas-comun';
 import { DUENA, datosAlumnas, enClases, visit } from './helpers';
 
 // Las entradas de Alumnas dentro de Clases (plan de Alumnas, tarea 15), para ponerlas junto al dibujo. Ninguna aprieta un
-// botón que guarde: «A Brenda no le quedan clases» aprieta «Reservar en el lugar …», que el servidor rechaza sin guardar.
+// botón que guarde: «Sin clases para este día» aprieta «Reservar en el lugar …», que el servidor rechaza sin guardar.
 test.skip(!process.env.CAPTURAS || !process.env.CAPTURAS_ALUMNAS, 'Solo con CAPTURAS=1 y CAPTURAS_ALUMNAS=1 (datos de Alumnas).');
 test.setTimeout(420_000);
 test.use({ storageState: DUENA });
@@ -53,7 +53,7 @@ test('las entradas de Alumnas dentro de Clases', async ({ page }, info) => {
     await elegir(v.nombre);
     await hoja().locator('label:has(input[type="radio"]:not([disabled]))').first().click();
     await hoja().getByRole('button', { name: /^Reservar en el lugar \d$/ }).click();
-    await expect(hoja().getByText(/no le quedan clases/)).toBeVisible();
+    await expect(hoja().getByRole('heading', { name: 'Sin clases para este día' })).toBeVisible();
   };
 
   await foto(page, info, 'clases-alumna', y.clase, yazmin); // sus tres círculos
@@ -86,14 +86,14 @@ test('las entradas de Alumnas dentro de Clases', async ({ page }, info) => {
   await foto(page, info, 'clases-llego-no-sirve', e.llego, async () => {
     await reservar();
     await elegir(ns.nombre);
-    await expect(hoja().getByRole('heading', { name: `A ${ns.nombre.split(' ')[0]} no le quedan clases para este día` })).toBeVisible();
+    await expect(hoja().getByRole('heading', { name: 'Sin clases para este día' })).toBeVisible();
     await expect(hoja().getByText(/^Su paquete empieza el /)).toBeVisible();
-    await expect(hoja().getByRole('button', { name: 'Venderle un paquete' })).toHaveCount(0);
+    await expect(hoja().getByRole('button', { name: 'Vender un paquete', exact: true })).toHaveCount(0);
   });
   await foto(page, info, 'clases-vender', v.clase, sinClasesBrenda);
   await foto(page, info, 'clases-vender-paquete', v.clase, async () => {
     await sinClasesBrenda();
-    await hoja().getByRole('button', { name: 'Venderle un paquete' }).click();
+    await hoja().getByRole('button', { name: 'Vender un paquete', exact: true }).click();
     await expect(hoja().getByLabel('Paso 1 de 3')).toBeVisible();
   });
   await foto(page, info, 'clases-nueva', v.clase, async () => {

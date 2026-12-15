@@ -44,7 +44,9 @@ test.describe('los reformers · Gerencia', () => {
     await expect(campo).toHaveAccessibleDescription('Escribe dónde está.');
     await expect(campo).toBeFocused();
     await revisarAccesibilidad(page);
-    await hoja.getByRole('button', { name: 'No, dejarlo así' }).click();
+    // Sin «No, dejarlo así»: la ✕ arriba es la salida (D-69; crítica 1, 2026-12-15).
+    await expect(hoja.getByRole('button', { name: 'No, dejarlo así' })).toHaveCount(0);
+    await hoja.getByRole('button', { name: 'Cerrar', exact: true }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 
@@ -182,7 +184,9 @@ test.describe('los reformers · Gerencia', () => {
     await expect(hoja.getByText('Cada clase pasa de 5 a 6 lugares.')).toHaveCount(0);
     await expect(campo).toHaveValue('junto al espejo');
     await context.setOffline(false);
-    await hoja.getByRole('button', { name: 'No, dejarlo así' }).click();
+    // Sin «No, dejarlo así»: la ✕ arriba es la salida (D-69; crítica 1, 2026-12-15).
+    await expect(hoja.getByRole('button', { name: 'No, dejarlo así' })).toHaveCount(0);
+    await hoja.getByRole('button', { name: 'Cerrar', exact: true }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 });

@@ -359,7 +359,7 @@ describe('la ventana de cancelar (H9, `CAN` de mas-2d.js)', () => {
   it('tarde: sin renglón arriba, el reloj en tierra y «Mejor sí voy» primero', () => {
     expect(pide('tarde')).toEqual({
       eyebrow: null,
-      title: '¿Segura que quieres cancelarla?',
+      title: '¿Quieres cancelarla?',
       renglon: 'Faltan menos de 6 horas: sí se usa de tu paquete.',
       icono: 'reloj',
       tierra: true,
@@ -375,7 +375,7 @@ describe('la ventana de cancelar (H9, `CAN` de mas-2d.js)', () => {
   });
 
   it('se hizo tarde mientras leía: con paquete de clases, «Mientras lo pensabas…» con el reloj en tierra', () => {
-    expect(pide('tarde', false, { yaTarde: true })).toMatchObject({ eyebrow: null, title: '¿Segura que quieres cancelarla?', renglon: CANCEL_YA_TARDE, icono: 'reloj', tierra: true, primero: 'keep' });
+    expect(pide('tarde', false, { yaTarde: true })).toMatchObject({ eyebrow: null, title: '¿Quieres cancelarla?', renglon: CANCEL_YA_TARDE, icono: 'reloj', tierra: true, primero: 'keep' });
   });
 
   it('se hizo tarde mientras leía con Ilimitado: el renglón de tarde de siempre (duda B1), con el ajuste o sin él', () => {

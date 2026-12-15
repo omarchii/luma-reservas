@@ -15,6 +15,8 @@ import { cn } from '@/lib/utils';
  * Con `salir` y `alSalir`, es todo el cuerpo de la hoja (`CuerpoHojaD33`, spec 3): el error solo, «Intentar de nuevo» y
  * salir. «Intentar de nuevo» solo si falló el servidor o la red (`sinDetalle`); si el servidor dijo qué pasa («Este día ya
  * pasó.», «Ese día aún no tiene clases…»), reintentar daría lo mismo: solo el botón de salir.
+ * Con `conEquis`, también es todo el cuerpo, pero la hoja lleva la ✕ y se sale con ella: sin botón de salir (D-69; crítica 1,
+ * 2026-12-15); si reintentar daría lo mismo, el error solo.
  */
 export function NoSeLeyo({
   mensaje,
@@ -24,6 +26,7 @@ export function NoSeLeyo({
   claseAviso,
   salir,
   alSalir,
+  conEquis = false,
 }: {
   mensaje: string;
   alReintentar: () => void;
@@ -32,7 +35,11 @@ export function NoSeLeyo({
   claseAviso?: string;
   salir?: string;
   alSalir?: () => void;
+  conEquis?: boolean;
 }) {
+  if (conEquis) {
+    return <CuerpoHojaD33 error={mensaje} botones={sinDetalle(mensaje) ? <BotonesHoja principal={<Button onClick={alReintentar}>Intentar de nuevo</Button>} /> : null} />;
+  }
   if (salir && alSalir) {
     return (
       <CuerpoHojaD33

@@ -5,7 +5,7 @@ import { motion, useReducedMotion } from 'motion/react';
 import { useEffect, useRef, useState, useTransition, type CSSProperties } from 'react';
 import { toast } from 'sonner';
 import { Forma } from '@/components/panel/forma';
-import { BotonesHoja, CuerpoHojaD33, HojaD33, Pie, useHojaAbierta } from '@/components/panel/hoja-d33';
+import { BotonesHoja, CambiaEncabezado, CuerpoHojaD33, HojaD33, Pie, useHojaAbierta } from '@/components/panel/hoja-d33';
 import { avisarListo } from '@/components/panel/listo';
 import { NoSeLeyo } from '@/components/panel/no-se-leyo';
 import { useLectura } from '@/components/panel/use-lectura';
@@ -52,6 +52,9 @@ import { useLoDeAtras } from './use-reloj';
  * clase ahora (la de la pantalla puede ser vieja: otra persona la movió, la canceló o alguien reservó) y con eso se arma la
  * hoja. Piden `clases.mover` y `clases.coach` (la entrada solo sale con ellos y el servidor los vuelve a revisar). Sin
  * «Deshacer»: a las alumnas ya se les avisó.
+ * La ✕ (D-69; crítica 1, 2026-12-15): si a alguna alumna le llega el aviso, se pregunta con su «No, dejarla…» y sin ✕; si a
+ * ninguna, con ✕ y sin el «No», como «Cerrar este día». Sin horas libres o sin otra coach, y si no se pudo leer, solo avisa:
+ * con ✕ y sin botones. Cargando, sin ✕, como antes; mientras guarda, sin ✕.
  */
 export function HojaMover(props: PropsDeHoja<'mover' | 'coach'>) {
   return props.hoja.tipo === 'mover' ? <HojaHora {...props} /> : <HojaCoach {...props} />;
@@ -59,6 +62,8 @@ export function HojaMover(props: PropsDeHoja<'mover' | 'coach'>) {
 
 const DEJARLA_AHI = 'No, dejarla donde está';
 const DEJARLA_ASI = 'No, dejarla como está';
+const TITULO_MOVER = 'Mover la clase';
+const TITULO_COACH = '¿Quién da la clase?';
 
 /** El rótulo del día en la tarjeta de mover (`.b1-cam em`, p1-linea.css:100; interlineado 1.4 del panel, panel.css:3). */
 const ROTULO_DEL_DIA = 'text-[0.75rem] leading-[1.4] font-semibold tracking-[.14em] uppercase not-italic';
@@ -90,6 +95,7 @@ function HojaHora({ hoja, open, onOpenChange }: Hoja) {
   const cerrar = () => onOpenChange(false);
   const leida = lectura?.tipo === 'lista' ? lectura.datos.delDia.find((x) => x.id === hoja.clase.id) : undefined;
   const c = leida ?? hoja.clase;
+  const bajoTitulo = subMover(c.coach.short, alumnasConLugar(c));
   const atras = useAtras(
     open,
     lectura?.tipo === 'lista' ? cambioMientras(hoja.clase, leida && { time: leida.time, coachId: leida.coach.id, status: leida.status }) : lectura?.tipo === 'error' && !sinDetalle(lectura.mensaje),
@@ -99,10 +105,12 @@ function HojaHora({ hoja, open, onOpenChange }: Hoja) {
       open={open}
       onOpenChange={onOpenChange}
       icono={<Clock />}
-      titulo="Mover la clase"
-      bajoTitulo={subMover(c.coach.short, alumnasConLugar(c))}
+      titulo={TITULO_MOVER}
+      bajoTitulo={bajoTitulo}
       bajoTituloSoloPc
-      // Sin ✕: se sale con «No, dejarla donde está», tocando afuera o bajándola (bloque 8, D-65).
+      // Si no se pudo leer, solo avisa: con ✕ (D-69; crítica 1, 2026-12-15).
+      sinSalida={lectura?.tipo === 'error'}
+      // Ya leída, la ✕ la decide lo de adentro (`CambiaEncabezado`); cargando, sin ✕.
       // 540 en computadora (`b1-anc`, mover8): caben las 16 horas en dos renglones de ocho.
       className="lg:w-[min(33.75rem,calc(100vw-2.5rem))]"
       botones={null}
@@ -110,9 +118,18 @@ function HojaHora({ hoja, open, onOpenChange }: Hoja) {
       {!lectura || lectura.tipo === 'cargando' ? (
         <Forma renglones={3} alto={48} />
       ) : lectura.tipo === 'error' ? (
-        <NoSeLeyo mensaje={lectura.mensaje} alReintentar={() => setIntento((n) => n + 1)} salir={DEJARLA_AHI} alSalir={cerrar} />
+        <NoSeLeyo mensaje={lectura.mensaje} alReintentar={() => setIntento((n) => n + 1)} conEquis />
       ) : (
-        <Mover clase={leida} delDia={lectura.datos.delDia} sinCuenta={lectura.datos.sinCuenta} cierraMinutos={lectura.datos.cierraMinutos} atras={atras} cerrar={cerrar} />
+        <Mover
+          bajoTitulo={bajoTitulo}
+          clase={leida}
+          delDia={lectura.datos.delDia}
+          sinCuenta={lectura.datos.sinCuenta}
+          cierraMinutos={lectura.datos.cierraMinutos}
+          avisan={lectura.datos.avisara.alumnas + lectura.datos.avisara.enEspera}
+          atras={atras}
+          cerrar={cerrar}
+        />
       )}
     </HojaD33>
   );
@@ -131,14 +148,15 @@ function HojaCoach({ hoja, open, onOpenChange }: Hoja) {
       : lectura?.tipo === 'error' && !sinDetalle(lectura.mensaje),
   );
   const ahora = lectura?.tipo === 'lista' ? { time: lectura.datos.time, coach: lectura.datos.actual.short } : { time: c.time, coach: c.coach.short };
+  const bajoTitulo = subCoach({ dia: c.localDate, hoy: ventana.hoy, ...ahora });
   return (
-    <HojaD33 open={open} onOpenChange={onOpenChange} icono={<ArrowRightLeft />} titulo="¿Quién da la clase?" bajoTitulo={subCoach({ dia: c.localDate, hoy: ventana.hoy, ...ahora })} bajoTituloSoloPc botones={null}>
+    <HojaD33 open={open} onOpenChange={onOpenChange} icono={<ArrowRightLeft />} titulo={TITULO_COACH} bajoTitulo={bajoTitulo} bajoTituloSoloPc sinSalida={lectura?.tipo === 'error'} botones={null}>
       {!lectura || lectura.tipo === 'cargando' ? (
         <Forma renglones={2} alto={96} />
       ) : lectura.tipo === 'error' ? (
-        <NoSeLeyo mensaje={lectura.mensaje} alReintentar={() => setIntento((n) => n + 1)} salir={DEJARLA_ASI} alSalir={cerrar} />
+        <NoSeLeyo mensaje={lectura.mensaje} alReintentar={() => setIntento((n) => n + 1)} conEquis />
       ) : (
-        <Coach classId={c.id} dia={c.localDate} hoy={ventana.hoy} datos={lectura.datos} atras={atras} cerrar={cerrar} />
+        <Coach classId={c.id} dia={c.localDate} hoy={ventana.hoy} datos={lectura.datos} atras={atras} cerrar={cerrar} bajoTitulo={bajoTitulo} />
       )}
     </HojaD33>
   );
@@ -204,9 +222,10 @@ function useGuardar(atras: LoDeAtras, cerrar: () => void) {
   return { error, guardando, guardar, alElegir };
 }
 
-type ParaElegir = { delDia: ClaseEquipo[]; sinCuenta: boolean; cierraMinutos: number; atras: LoDeAtras; cerrar: () => void };
+/** `avisan`: a cuántas les llega el aviso si se mueve (las que tienen lugar y la fila, `paraMover`). */
+type ParaElegir = { delDia: ClaseEquipo[]; sinCuenta: boolean; cierraMinutos: number; avisan: number; atras: LoDeAtras; cerrar: () => void };
 
-function Mover({ clase, ...resto }: ParaElegir & { clase: ClaseEquipo | undefined }) {
+function Mover({ clase, bajoTitulo, ...resto }: ParaElegir & { clase: ClaseEquipo | undefined; bajoTitulo: string }) {
   const { atras, cerrar } = resto;
   const { ahora } = useContextoDeClases();
   // Solo al abrir: si empieza mientras se elige, lo dice el servidor al guardar.
@@ -214,7 +233,14 @@ function Mover({ clase, ...resto }: ParaElegir & { clase: ClaseEquipo | undefine
   useEffect(() => {
     if (yaNo) atras.quedoViejo();
   }, [yaNo, atras]);
-  if (yaNo || !clase) return <NoSeLeyo mensaje={yaNo ?? NO_ESTA} alReintentar={cerrar} salir={DEJARLA_AHI} alSalir={cerrar} />;
+  // Solo avisa: con ✕ y sin botón (D-69; crítica 1, 2026-12-15).
+  if (yaNo || !clase)
+    return (
+      <>
+        <CambiaEncabezado icono={<Clock />} titulo={TITULO_MOVER} bajoTitulo={bajoTitulo} bajoTituloSoloPc sinSalida />
+        <NoSeLeyo mensaje={yaNo ?? NO_ESTA} alReintentar={cerrar} conEquis />
+      </>
+    );
   return <ElegirHora clase={clase} ahora={ahora} {...resto} />;
 }
 
@@ -223,7 +249,7 @@ function Mover({ clase, ...resto }: ParaElegir & { clase: ClaseEquipo | undefine
  * pasaron o ya cerraron su reserva y las que tienen clase. Un solo renglón de apoyo: el error va en su lugar; si no, que la
  * coach no tiene cuenta (no le llega el aviso); si no, el de siempre. Exportada para sus pruebas.
  */
-export function ElegirHora({ clase: c, delDia, sinCuenta, cierraMinutos, ahora, atras, cerrar }: ParaElegir & { clase: ClaseEquipo; ahora: Date }) {
+export function ElegirHora({ clase: c, delDia, sinCuenta, cierraMinutos, avisan, ahora, atras, cerrar }: ParaElegir & { clase: ClaseEquipo; ahora: Date }) {
   const { ventana } = useContextoDeClases();
   const quieta = useReducedMotion();
   const [tomadas, setTomadas] = useState<ReadonlySet<string>>(() => new Set());
@@ -238,6 +264,9 @@ export function ElegirHora({ clase: c, delDia, sinCuenta, cierraMinutos, ahora, 
   const dia = c.localDate === ventana.hoy ? 'Hoy' : elDia(c.localDate);
   // Al elegir la hora, el botón despierta (vuelta 3).
   const despierta = useDespierta(hora !== null);
+  // Con botón para mover y alumnas a las que les llega el aviso, su «No, dejarla donde está» y sin ✕; si no, con ✕ (D-69).
+  const conBotones = hayLibres || !!error;
+  const conNo = conBotones && avisan > 0;
 
   const mover = () => {
     if (!hora) return;
@@ -254,6 +283,8 @@ export function ElegirHora({ clase: c, delDia, sinCuenta, cierraMinutos, ahora, 
   };
 
   return (
+    <>
+      <CambiaEncabezado icono={<Clock />} titulo={TITULO_MOVER} bajoTitulo={subMover(c.coach.short, alumnasConLugar(c))} bajoTituloSoloPc sinSalida={!conNo && !guardando} />
     <CuerpoHojaD33
       apoyo={[
         !hayLibres ? (
@@ -273,7 +304,7 @@ export function ElegirHora({ clase: c, delDia, sinCuenta, cierraMinutos, ahora, 
       ]}
       error={error}
       botones={
-        hayLibres || error ? (
+        conBotones ? (
           <BotonesHoja
             principal={
               hora ? (
@@ -288,14 +319,15 @@ export function ElegirHora({ clase: c, delDia, sinCuenta, cierraMinutos, ahora, 
               )
             }
             secundario={
-              <Button variant="outline" onClick={cerrar} disabled={guardando}>
-                {DEJARLA_AHI}
-              </Button>
+              conNo ? (
+                <Button variant="outline" onClick={cerrar} disabled={guardando}>
+                  {DEJARLA_AHI}
+                </Button>
+              ) : undefined
             }
           />
-        ) : (
-          <BotonesHoja principal={<Button onClick={cerrar}>{DEJARLA_AHI}</Button>} />
-        )
+        ) : // Sin horas libres solo avisa: con ✕ y sin botones (D-69; crítica 1, 2026-12-15).
+        null
       }
     >
       {/* De una hora a otra (b1-cam, p1-linea.css:98-104; en blanco, D-44, p6-linea.css:6): la de antes, tachada y más clara. */}
@@ -345,6 +377,7 @@ export function ElegirHora({ clase: c, delDia, sinCuenta, cierraMinutos, ahora, 
       <Etiqueta>Hora nueva</Etiqueta>
       <TiraDeHoras horas={horas} elegida={hora} alElegir={elegir} etiqueta="Hora nueva" centro={c.time} quieta={guardando} />
     </CuerpoHojaD33>
+    </>
   );
 }
 
@@ -353,7 +386,7 @@ export function ElegirHora({ clase: c, delDia, sinCuenta, cierraMinutos, ahora, 
  * (no le llega el aviso), «… no tiene cuenta: avísale tú.»; si no, quién sigue después. El error toma su lugar
  * (`CuerpoHojaD33`). A las alumnas se les dice en el «Listo», no aquí.
  */
-export function Coach({ classId, dia, hoy, datos, atras, cerrar }: { classId: string; dia: string; hoy: string; datos: CoachesDeLaClase; atras: LoDeAtras; cerrar: () => void }) {
+export function Coach({ classId, dia, hoy, datos, atras, cerrar, bajoTitulo }: { classId: string; dia: string; hoy: string; datos: CoachesDeLaClase; atras: LoDeAtras; cerrar: () => void; bajoTitulo: string }) {
   const [yaNoPueden, setYaNoPueden] = useState<ReadonlySet<string>>(() => new Set());
   const [elegida, setElegida] = useState<string | null>(null);
   const { error, guardando, guardar, alElegir } = useGuardar(atras, cerrar);
@@ -369,6 +402,10 @@ export function Coach({ classId, dia, hoy, datos, atras, cerrar }: { classId: st
   const { celular, computadora } = coachesPorRenglon(coaches.length);
   // Al elegir quién la da, el botón despierta (vuelta 3); la coach entra con su pulso (`TarjetaCoach`).
   const despierta = useDespierta(coach !== null);
+  // Con alumnas con lugar (a las que les llega el aviso), su «No, dejarla como está» y sin ✕; si no, con ✕ (D-69; crítica 1,
+  // 2026-12-15). Sin otra coach solo avisa: con ✕ y sin botones. Mientras guarda, sin ✕.
+  const conNo = coaches.length > 0 && datos.alumnas > 0;
+  const encabezado = <CambiaEncabezado icono={<ArrowRightLeft />} titulo={TITULO_COACH} bajoTitulo={bajoTitulo} bajoTituloSoloPc sinSalida={!conNo && !guardando} />;
 
   const cambiar = () => {
     if (!coach) return;
@@ -383,20 +420,25 @@ export function Coach({ classId, dia, hoy, datos, atras, cerrar }: { classId: st
   };
 
   if (coaches.length === 0) {
-    // No es un error: un renglón, sin alerta, y un solo botón.
+    // No es un error: un renglón, sin alerta, sin botones y con ✕.
     return (
-      <CuerpoHojaD33
-        error={error}
-        apoyo={[
-          <Pie key="nadie" icono={<Users />}>
-            {SIN_OTRA_COACH}
-          </Pie>,
-        ]}
-        botones={<BotonesHoja principal={<Button onClick={cerrar}>{DEJARLA_ASI}</Button>} />}
-      />
+      <>
+        {encabezado}
+        <CuerpoHojaD33
+          error={error}
+          apoyo={[
+            <Pie key="nadie" icono={<Users />}>
+              {SIN_OTRA_COACH}
+            </Pie>,
+          ]}
+          botones={null}
+        />
+      </>
     );
   }
   return (
+    <>
+    {encabezado}
     <CuerpoHojaD33
       apoyo={[
         coach?.sinCuenta ? (
@@ -424,9 +466,11 @@ export function Coach({ classId, dia, hoy, datos, atras, cerrar }: { classId: st
             )
           }
           secundario={
-            <Button variant="outline" onClick={cerrar} disabled={guardando}>
-              {DEJARLA_ASI}
-            </Button>
+            conNo ? (
+              <Button variant="outline" onClick={cerrar} disabled={guardando}>
+                {DEJARLA_ASI}
+              </Button>
+            ) : undefined
           }
         />
       }
@@ -456,5 +500,6 @@ export function Coach({ classId, dia, hoy, datos, atras, cerrar }: { classId: st
         })}
       </div>
     </CuerpoHojaD33>
+    </>
   );
 }

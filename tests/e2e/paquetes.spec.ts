@@ -23,7 +23,9 @@ async function regresar(page: Page, nombre: string, v: { precio: string; dias: s
     const h = await abrir(page, nombre);
     await h.getByRole('switch', { name: 'Se vende' }).click();
     await expect(h.getByRole('switch', { name: 'Se vende' })).toBeChecked();
-    await h.getByRole('button', { name: 'No, dejarlo así' }).click();
+    // Sin «No, dejarlo así»: la ✕ arriba es la salida (D-69; crítica 1, 2026-12-15).
+    await expect(h.getByRole('button', { name: 'No, dejarlo así' })).toHaveCount(0);
+    await h.getByRole('button', { name: 'Cerrar', exact: true }).click();
     await expect(h).toBeHidden();
   }
   const h = await abrir(page, nombre);

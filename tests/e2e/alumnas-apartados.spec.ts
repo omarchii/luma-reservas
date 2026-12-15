@@ -83,11 +83,14 @@ test.describe('Gerencia', () => {
     await cortar();
   });
 
-  test('la nota: vacía dice «Borrar la nota»; guardando, «Guardando…» y sin «Cancelar»', async ({ page }) => {
+  test('la nota: vacía dice «Borrar la nota»; con la ✕ y sin «Cancelar»; guardando, «Guardando…» y sin la ✕', async ({ page }) => {
     const d = datosAlumnas().secciones.conNota; // Sofía, con nota
     await visit(page, enAlumnas({ alumna: d.id }));
     await tarjetaNota(page).getByRole('button', { name: 'Cambiar la nota' }).click();
     const h = page.getByRole('dialog', { name: `Nota de ${d.nombre}` });
+    // Con la ✕ y sin «Cancelar», que solo salía (D-69; crítica 1, 2026-12-15).
+    await expect(h.getByRole('button', { name: 'Cerrar', exact: true })).toBeVisible();
+    await expect(h.getByRole('button', { name: 'Cancelar' })).toHaveCount(0);
     const campo = h.getByLabel('Solo la ve el equipo');
     await campo.fill('');
     await expect(h.getByRole('button', { name: 'Borrar la nota' })).toBeEnabled();
@@ -97,6 +100,7 @@ test.describe('Gerencia', () => {
     await h.getByRole('button', { name: 'Guardar la nota' }).click();
     await expect(h.getByRole('button', { name: 'Guardando…' })).toBeVisible();
     await expect(h.getByRole('button', { name: 'Cancelar' })).toHaveCount(0);
+    await expect(h.getByRole('button', { name: 'Cerrar', exact: true })).toHaveCount(0); // mientras guarda, sin ✕
     await cortar();
     // No llegó: la nota sigue como estaba.
     await expect(h.getByRole('button', { name: 'Guardar la nota' })).toBeVisible();
@@ -104,17 +108,21 @@ test.describe('Gerencia', () => {
     await expect(tarjetaNota(page).getByText(d.nota, { exact: true })).toBeVisible();
   });
 
-  test('corregir sus datos: guardando, «Guardando…» y sin «Cancelar»', async ({ page }) => {
+  test('corregir sus datos: con la ✕ y sin «Cancelar»; guardando, «Guardando…» y sin la ✕', async ({ page }) => {
     const d = datosAlumnas().secciones.datos;
     await visit(page, enAlumnas({ alumna: d.id }));
     await ficha(page).getByRole('button', { name: /^Sus datos/ }).click();
     await ficha(page).getByRole('button', { name: 'Corregir sus datos' }).click();
     const h = page.getByRole('dialog', { name: 'Corregir sus datos' });
+    // Con la ✕ y sin «Cancelar», que solo salía (D-69; crítica 1, 2026-12-15).
+    await expect(h.getByRole('button', { name: 'Cerrar', exact: true })).toBeVisible();
+    await expect(h.getByRole('button', { name: 'Cancelar' })).toHaveCount(0);
     await h.getByLabel('Apellido', { exact: true }).fill(`${d.apellido}x`);
     const cortar = await detenerAcciones(page);
     await h.getByRole('button', { name: 'Guardar', exact: true }).click();
     await expect(h.getByRole('button', { name: 'Guardando…' })).toBeVisible();
     await expect(h.getByRole('button', { name: 'Cancelar' })).toHaveCount(0);
+    await expect(h.getByRole('button', { name: 'Cerrar', exact: true })).toHaveCount(0); // mientras guarda, sin ✕
     await cortar();
     await expect(h.getByRole('button', { name: 'Guardar', exact: true })).toBeVisible();
   });

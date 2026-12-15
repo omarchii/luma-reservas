@@ -53,11 +53,13 @@ test.describe('vender desde la ficha · Gerencia', () => {
     const hoja = await abrirVender(page, a);
     await alPago(hoja, '12 clases', a.name);
     await forma(hoja, 'Efectivo').click();
+    // Para repartir, antes «Diferentes formas de pago» (crítica 1, 2026-12-15).
+    await hoja.getByRole('button', { name: 'Diferentes formas de pago' }).click();
     await forma(hoja, 'Tarjeta').click();
     await expect(forma(hoja, 'Tarjeta')).toHaveAccessibleName(/segunda/);
     await expect(hoja.getByRole('status')).toHaveText('Escribe el primer monto; el otro se pone solo.');
     await expect(hoja.getByRole('button', { name: 'Falta escribir un monto' })).toBeDisabled();
-    await expect(hoja.getByText('Es cortesía: no se cobra')).toHaveCount(0); // D-51
+    await expect(hoja.getByText('Es cortesía', { exact: true })).toHaveCount(0); // D-51
     const ef = monto(hoja, 'en efectivo');
     await ef.click();
     await ef.pressSequentially('1000');
@@ -84,7 +86,7 @@ test.describe('vender desde la ficha · Gerencia', () => {
     const hoja = await abrirVender(page, a);
     await alPago(hoja, '12 clases', a.name);
     await forma(hoja, 'Efectivo').click();
-    const liga = hoja.getByRole('button', { name: 'Es cortesía: no se cobra' });
+    const liga = hoja.getByRole('button', { name: 'Es cortesía', exact: true });
     await liga.click();
     await expect(liga).toHaveAttribute('aria-pressed', 'true');
     await expect(hoja.getByText('$0', { exact: true })).toBeVisible();
@@ -99,6 +101,8 @@ test.describe('vender desde la ficha · Gerencia', () => {
     const hoja = await abrirVender(page, a);
     await alPago(hoja, '16 clases', a.name);
     await forma(hoja, 'Efectivo').click();
+    // Para repartir, antes «Diferentes formas de pago» (crítica 1, 2026-12-15).
+    await hoja.getByRole('button', { name: 'Diferentes formas de pago' }).click();
     await forma(hoja, 'Tarjeta').click();
     await monto(hoja, 'en efectivo').pressSequentially('1000');
     await expect(monto(hoja, 'con tarjeta')).toHaveValue('1,650');
@@ -150,15 +154,21 @@ test.describe('vender desde la ficha · Gerencia', () => {
       }
       await route.continue();
     });
+    // «¿Cómo paga …?» trae «Regresar» y la ✕ (D-69; crítica 1, 2026-12-15).
+    await expect(hoja.getByRole('button', { name: 'Cerrar', exact: true })).toBeVisible();
     await hoja.getByRole('button', { name: 'Ya pagó $2,100' }).dblclick();
     // Mientras guarda: «Un momento…», sin «Regresar», y ni las formas ni la cortesía se pueden cambiar (revisión aparte, B1).
     await expect(hoja.getByRole('button', { name: 'Un momento…' })).toBeVisible();
     await expect(forma(hoja, 'Efectivo')).toBeDisabled();
     await expect(forma(hoja, 'Tarjeta')).toBeDisabled();
-    await expect(hoja.getByRole('button', { name: 'Es cortesía: no se cobra' })).toBeDisabled();
+    await expect(hoja.getByRole('button', { name: 'Es cortesía', exact: true })).toBeDisabled();
     await expect(hoja.getByRole('button', { name: 'Regresar' })).toHaveCount(0);
+    await expect(hoja.getByRole('button', { name: 'Cerrar', exact: true })).toHaveCount(0);
     liberar();
     await expect(hoja.getByRole('alert')).toHaveText(NO_SE_GUARDO);
+    // Con error, las ligas se quedan: son controles, no apoyo (crítica 1, 2026-12-15).
+    await expect(hoja.getByRole('button', { name: 'Es cortesía', exact: true })).toBeEnabled();
+    await expect(hoja.getByRole('button', { name: 'Diferentes formas de pago', exact: true })).toBeEnabled();
     expect(ventas).toHaveLength(1);
     await expect(forma(hoja, 'Efectivo')).toHaveAttribute('aria-pressed', 'true');
     await expect(forma(hoja, 'Efectivo')).toBeEnabled();
@@ -197,7 +207,9 @@ test.describe('vender desde la ficha · Gerencia', () => {
       const m = hoja.getByRole('radio', { name: /^Clase muestra/ });
       await expect(m).toBeDisabled();
       await expect(m).toContainText('Ya la tomó');
-      await hoja.getByRole('button', { name: 'No, todavía no' }).click();
+      // Sin «No, todavía no»: sale con la ✕ (D-69; crítica 1, 2026-12-15).
+      await expect(hoja.getByRole('button', { name: 'No, todavía no' })).toHaveCount(0);
+      await hoja.getByRole('button', { name: 'Cerrar', exact: true }).click();
       await expect(hoja).toBeHidden();
     }
   });
@@ -230,9 +242,9 @@ test.describe('vender desde la ficha · Recepción', () => {
     const a = datosAlumnas().vender.recepcion;
     const hoja = await abrirVender(page, a);
     await alPago(hoja, '12 clases', a.name);
-    await expect(hoja.getByText('Es cortesía: no se cobra')).toHaveCount(0);
+    await expect(hoja.getByText('Es cortesía', { exact: true })).toHaveCount(0);
     await forma(hoja, 'Efectivo').click();
-    await expect(hoja.getByText('Es cortesía: no se cobra')).toHaveCount(0);
+    await expect(hoja.getByText('Es cortesía', { exact: true })).toHaveCount(0);
     await expect(hoja.getByRole('button', { name: 'Ya pagó $2,100' })).toBeEnabled();
     await hoja.getByRole('button', { name: 'Regresar' }).click();
     await expect(hoja.getByRole('radio', { name: /^12 clases/ })).toHaveAttribute('aria-checked', 'true');

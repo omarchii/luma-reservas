@@ -32,6 +32,18 @@ test('tocar y quitar formas: su número, sus montos y el botón', async ({ page,
   await expect(montos(page)).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Ya pagó $2,100' })).toBeEnabled();
 
+  // Sin el reparto, tocar otra la cambia (crítica 1, 2026-12-15).
+  await tocar(forma(page, 'Efectivo'), hasTouch);
+  await expect(forma(page, 'Efectivo')).toHaveAttribute('aria-pressed', 'true');
+  await expect(forma(page, 'Tarjeta')).toHaveAttribute('aria-pressed', 'false');
+  await expect(montos(page)).toHaveCount(0);
+  await tocar(forma(page, 'Tarjeta'), hasTouch);
+
+  // «Diferentes formas de pago» prende el reparto: tocar otra la suma, con su número.
+  const reparto = page.getByRole('button', { name: 'Diferentes formas de pago' });
+  await tocar(reparto, hasTouch);
+  await expect(reparto).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Es cortesía', exact: true })).toHaveCount(0); // D-51
   await tocar(forma(page, 'Efectivo'), hasTouch);
   await expect(forma(page, 'Tarjeta')).toHaveAccessibleName(/primera$/);
   await expect(forma(page, 'Efectivo')).toHaveAccessibleName(/segunda$/);
@@ -48,6 +60,14 @@ test('tocar y quitar formas: su número, sus montos y el botón', async ({ page,
   await expect(forma(page, 'Efectivo')).toHaveAccessibleName(/primera$/);
   await expect(forma(page, 'Transferencia')).toHaveAccessibleName(/segunda$/);
   await expect(montos(page)).toHaveCount(2);
+
+  // Tocarla otra vez regresa a una sola forma: la primera que se tocó, sin montos.
+  await tocar(reparto, hasTouch);
+  await expect(reparto).toHaveAttribute('aria-pressed', 'false');
+  await expect(forma(page, 'Efectivo')).toHaveAttribute('aria-pressed', 'true');
+  await expect(forma(page, 'Transferencia')).toHaveAttribute('aria-pressed', 'false');
+  await expect(montos(page)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Ya pagó $2,100' })).toBeEnabled();
 });
 
 test('escribir en cada campo: las comas, el que se pone solo y cómo va la cuenta', async ({ page, hasTouch }) => {
@@ -185,7 +205,7 @@ test('corregir a media cifra: el cursor se queda donde iba', async ({ page }) =>
 
 test('la cortesía se prende y se apaga, y tocar una forma la quita', async ({ page, hasTouch }) => {
   await abrir(page, 'una');
-  const cortesia = page.getByRole('button', { name: 'Es cortesía: no se cobra' });
+  const cortesia = page.getByRole('button', { name: 'Es cortesía', exact: true });
   await tocar(cortesia, hasTouch);
   await expect(cortesia).toHaveAttribute('aria-pressed', 'true');
   await expect(forma(page, 'Efectivo')).toHaveAttribute('aria-pressed', 'false');
@@ -234,6 +254,7 @@ test('mientras guarda, nada se puede tocar y lo elegido se queda', async ({ page
     await expect(forma(page, f)).toBeDisabled();
     await forma(page, f).click({ force: true });
   }
+  await expect(page.getByRole('button', { name: 'Diferentes formas de pago' })).toBeDisabled();
   await expect(montos(page)).toHaveCount(2);
   for (const m of await montos(page).all()) await expect(m).toBeDisabled();
   await expect(forma(page, 'Efectivo')).toHaveAttribute('aria-pressed', 'true');

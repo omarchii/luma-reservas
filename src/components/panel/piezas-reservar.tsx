@@ -12,21 +12,34 @@ import type { AlumnaElegida } from '@/lib/panel/ultimas-alumnas';
  * lo que Alumnas pone en las entradas las importa, y se cerraría un ciclo.
  */
 
-export const tituloSinClases = (nombre: string) => `A ${nombre} no le quedan clases para este día`;
+/** El título del paso sin clases (crítica 1, 2026-12-15: una frase que quepa en un renglón a 390, sin el nombre). */
+export const TITULO_SIN_CLASES = 'Sin clases para este día';
 
 /**
- * «A Regina no le quedan clases para este día» (el usuario, 2026-12-09: cierto también con el paquete vencido, en pausa o el
- * Ilimitado ya usado; por eso, sin vender, no dice que necesita un paquete). Dibujo: (vender6, p6-linea.js:296-297; p1-linea.js:287-288). */
-export function PasoSinClases({ nombre, conVender, motivo, alVender, alOtra }: { nombre: string; conVender: boolean; motivo?: string | null; alVender: () => void; alOtra: () => void }) {
-  // `motivo`: sin la venta, por qué no entra (caso 11 del dinero, opción A, aprobado el 2026-12-12: un paquete que ese día no
-  // le sirve; `textoNoSirve`). Es el único renglón de apoyo de la hoja.
+ * «Sin clases para este día» (crítica 1, 2026-12-15; antes «A Regina no le quedan clases para este día»; el usuario,
+ * 2026-12-09: cierto también con el paquete vencido, en pausa o el Ilimitado ya usado; por eso, sin vender, no dice que
+ * necesita un paquete). Sin renglón de apoyo y solo «Vender un paquete», que sigue el flujo de vender y reservar; sin
+ * «Elegir a otra alumna». Sin vender, el aviso solo, sin botones: se sale con la ✕ de la hoja (D-69: solo avisa).
+ * Dibujo: (vender6, p6-linea.js:296-297; p1-linea.js:287-288). `alOtra`: solo «Llegó sin reserva», que lo sigue usando
+ * sin vender («Elegir a otra alumna», como estaba: la crítica 1 no la tocó; se barre en otra tanda).
+ */
+export function PasoSinClases({ conVender, alVender, alOtra }: { conVender: boolean; alVender: () => void; alOtra?: () => void }) {
+  // Por qué no entra (caso 11 del dinero: un paquete que ese día no le sirve) ya no va aquí como renglón aparte: lo dice el
+  // renglón bajo su nombre (`textoFilaSinClases`; crítica 1, 2026-12-15), para no repetir.
   return (
     <>
-      <Tropiezo icono={<Ticket />} titulo={tituloSinClases(nombre)} texto={conVender ? 'Véndele un paquete aquí mismo y queda reservada.' : (motivo ?? undefined)} parejo={!conVender && !!motivo} />
-      <BotonesHoja
-        principal={conVender ? <Button onClick={alVender}>Venderle un paquete</Button> : <Button variant="outline" onClick={alOtra}>Elegir a otra alumna</Button>}
-        secundario={conVender ? <Button variant="outline" onClick={alOtra}>Elegir a otra alumna</Button> : undefined}
-      />
+      <Tropiezo icono={<Ticket />} titulo={TITULO_SIN_CLASES} />
+      {conVender ? (
+        <BotonesHoja principal={<Button onClick={alVender}>Vender un paquete</Button>} />
+      ) : alOtra ? (
+        <BotonesHoja
+          principal={
+            <Button variant="outline" onClick={alOtra}>
+              Elegir a otra alumna
+            </Button>
+          }
+        />
+      ) : null}
     </>
   );
 }

@@ -33,7 +33,7 @@ import { AvisoVentaGuardada } from '@/components/panel/alumnas/como-paga';
 import { abajoDeLaClase, avisoVentaGuardada, esDeLaMuestra, noSePudo, nuevoVentaId, pagoAlEmpezar, paqueteElegido, textoListoRecibida, YA_QUEDO, type AvisoGuardada } from '@/lib/panel/alumnas/venta';
 import type { LlegoSinReservaProps } from '@/lib/panel/entradas-alumnas';
 import { lugaresDeClase } from '@/lib/panel/lugares';
-import { textoNoSirve, textoQuedan, textoUsa } from '@/lib/panel/quedan';
+import { textoFilaSinClases, textoUsa } from '@/lib/panel/quedan';
 import { diaDeLaClase, queDijo, textoDelBoton, textoGanado, textoLugares } from '@/lib/panel/reservar';
 import type { AlumnaElegida } from '@/lib/panel/ultimas-alumnas';
 import { useVentana } from '@/lib/use-ventana';
@@ -50,7 +50,7 @@ import { salvoRedireccion } from '@/lib/panel/sin-sesion';
 
 /**
  * `noSirve`: ya tiene un paquete que hoy no le sirve y una venta tampoco le serviría (caso 11 del dinero, opción A, aprobado el
- * 2026-12-12): no se le vende; el paso `no-sirve` dice por qué (`textoNoSirve`) y deja elegir a otra.
+ * 2026-12-12): no se le vende; el paso `no-sirve` dice por qué en su renglón (`textoFilaSinClases`) y deja elegir a otra.
  */
 type NoSirve = Extract<Quedan, { tipo: 'sin-clases' }>;
 type Quien = { tipo: 'nueva' } | { tipo: 'existe'; alumna: AlumnaElegida; sinClases: boolean; noSirve?: NoSirve | null };
@@ -329,6 +329,9 @@ export function PasosLlegada({ clase: inicial, cerrar, alTerminar, paraVender }:
     />
   );
 
+  // Los pasos con «Regresar» (¿Quién es?, ¿Con qué entra?, ¿En qué lugar?, ¿Cómo paga?) llevan también la ✕ (D-69; crítica 1,
+  // 2026-12-15); mientras lee o guarda, sin ✕ (`Sheet`, `sinSalida`), como «Regresar», que tampoco sale.
+  const conX = !ocupada;
   let encabezado: ReactNode;
   let cuerpo: ReactNode;
   if (guardada) {
@@ -347,7 +350,7 @@ export function PasosLlegada({ clase: inicial, cerrar, alTerminar, paraVender }:
       </CuerpoHojaD33>
     );
   } else if (visto === 'datos') {
-    encabezado = <CambiaEncabezado icono={null} titulo="¿Quién es?" alta={ventana !== true} sinSalida={false} />;
+    encabezado = <CambiaEncabezado icono={null} titulo="¿Quién es?" alta={ventana !== true} sinSalida={conX} />;
     cuerpo = (
       <CuerpoHojaD33
         apoyo={yaEs || Object.keys(errores).length > 0 ? [] : [<Pie key="salud" icono={<Heart />}>{PIE_SALUD}</Pie>]}
@@ -389,8 +392,9 @@ export function PasosLlegada({ clase: inicial, cerrar, alTerminar, paraVender }:
     encabezado = <CambiaEncabezado icono={ICONO} titulo={TITULO} />;
     cuerpo = (
       <CuerpoHojaD33 boleto={boleto} botones={null}>
-        <FilaQuien nombre={completo} detalle={quien.noSirve ? textoQuedan(quien.noSirve) : undefined} />
-        <PasoSinClases nombre={nombre} conVender={false} motivo={quien.noSirve?.motivo ? textoNoSirve(quien.noSirve.motivo) : null} alVender={() => {}} alOtra={otraAlumna} />
+        {/* Su renglón dice por qué no entra (crítica 1, 2026-12-15; `textoFilaSinClases`): el aviso, sin renglón aparte. */}
+        <FilaQuien nombre={completo} detalle={quien.noSirve ? textoFilaSinClases(quien.noSirve) : undefined} />
+        <PasoSinClases conVender={false} alVender={() => {}} alOtra={otraAlumna} />
       </CuerpoHojaD33>
     );
   } else if (visto === 'paquete' && permisos && !permisos.vender && !permisos.cortesia) {
@@ -400,11 +404,11 @@ export function PasosLlegada({ clase: inicial, cerrar, alTerminar, paraVender }:
     cuerpo = (
       <CuerpoHojaD33 boleto={boleto} botones={null}>
         <FilaQuien nombre={completo} />
-        <PasoSinClases nombre={nombre} conVender={false} alVender={() => {}} alOtra={otraAlumna} />
+        <PasoSinClases conVender={false} alVender={() => {}} alOtra={otraAlumna} />
       </CuerpoHojaD33>
     );
   } else if (visto === 'paquete') {
-    encabezado = <CambiaEncabezado icono={null} titulo="¿Con qué entra?" sinSalida={false} />;
+    encabezado = <CambiaEncabezado icono={null} titulo="¿Con qué entra?" sinSalida={conX} />;
     cuerpo = (
       <CuerpoHojaD33
         error={error}
@@ -454,7 +458,7 @@ export function PasosLlegada({ clase: inicial, cerrar, alTerminar, paraVender }:
   } else if (visto === 'lugar') {
     // Su paquete solo si se le vende (con clases no compra nada: I4); sin detalle, `FilaQuien` pinta solo su nombre.
     const detalle = [quien?.tipo === 'nueva' ? 'Alumna nueva' : quien?.sinClases ? 'Sin clases' : '', cobra && p ? p.name.toLowerCase() : ''].filter(Boolean).join(' · ');
-    encabezado = <CambiaEncabezado icono={null} titulo={cobra ? '¿En qué lugar?' : TITULO} sinSalida={false} />;
+    encabezado = <CambiaEncabezado icono={null} titulo={cobra ? '¿En qué lugar?' : TITULO} sinSalida={conX} />;
     cuerpo = (
       <CuerpoHojaD33
         apoyo={usa ? [<Pie key="usa" icono={<Ticket />}>{usa}</Pie>] : []}
@@ -503,7 +507,7 @@ export function PasosLlegada({ clase: inicial, cerrar, alTerminar, paraVender }:
   } else {
     // visto === 'pago' (con paquete y lectura: si no, se ve el paso del paquete). `PasoPago` es el de la tarea 4: con
     // `guardando`, las formas, los montos y la cortesía van apagados y «Regresar» no sale.
-    encabezado = <CambiaEncabezado icono={null} titulo={`¿Cómo paga ${nombre}?`} centrado sinSalida={false} />;
+    encabezado = <CambiaEncabezado icono={null} titulo={`¿Cómo paga ${nombre}?`} centrado sinSalida={conX} />;
     cuerpo = (
       <PasoPago
         paquete={p!}

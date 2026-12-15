@@ -2,13 +2,14 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { PasoPago, PasoPaquete } from '@/components/panel/alumnas/pasos-venta';
 import type { PaqueteParaVender } from '@/lib/equipo/para-vender';
-import { PAGO_VACIO, QUE_ALTA, elegirCortesia, escribirMonto, tocarForma, type EstadoPago, type Forma } from '@/lib/panel/alumnas/pago';
+import { PAGO_VACIO, QUE_ALTA, elegirCortesia, elegirReparto, escribirMonto, tocarForma, type EstadoPago, type Forma } from '@/lib/panel/alumnas/pago';
 import { noSePudo } from '@/lib/panel/alumnas/venta';
 
 const DOCE: PaqueteParaVender = { key: '12', name: '12 clases', classes: 12, validityDays: 30, priceCents: 210000, isTrial: false, recommended: true, yaLaTomo: false, conOtraCuenta: null };
 const MUESTRA: PaqueteParaVender = { ...DOCE, key: 'muestra', name: 'Clase muestra', classes: 1, priceCents: 15000, isTrial: true, recommended: false };
 const NO_SE_GUARDO = noSePudo('guardar');
-const toca = (...fs: Forma[]) => fs.reduce((e: EstadoPago, f) => tocarForma(e, f), PAGO_VACIO);
+// Con dos o más, antes «Diferentes formas de pago» (crítica 1, 2026-12-15): sin el reparto, tocar otra la cambia.
+const toca = (...fs: Forma[]) => fs.reduce((e: EstadoPago, f) => tocarForma(e, f), elegirReparto(PAGO_VACIO, fs.length > 1));
 const nada = () => {};
 /**
  * Cada botón, hasta su `</button>` (sin lo que viene después), por su texto. Un botón encendido no lleva `disabled=""`:
@@ -20,14 +21,14 @@ const boton = (html: string, texto: string) => html.split('<button').slice(1).ma
 const pago = (e: EstadoPago, extra: Partial<Parameters<typeof PasoPago>[0]> = {}) =>
   renderToStaticMarkup(<PasoPago paquete={DOCE} abajo="Vence el viernes 8 de enero" pago={e} alCambiar={nada} puede={{ vender: true, cortesia: true }} error={null} guardando={false} alRegresar={nada} alPagar={nada} {...extra} />);
 const paquete = (extra: Partial<Parameters<typeof PasoPaquete>[0]> = {}) =>
-  renderToStaticMarkup(<PasoPaquete paquetes={[MUESTRA, DOCE]} elegido={null} alElegir={nada} apoyo={null} error={null} alSeguir={nada} alCerrar={nada} {...extra} />);
+  renderToStaticMarkup(<PasoPaquete paquetes={[MUESTRA, DOCE]} elegido={null} alElegir={nada} apoyo={null} error={null} alSeguir={nada} {...extra} />);
 
 describe('el paso del paquete', () => {
-  it('los paquetes; «Seguir: cómo paga» apagado sin elegido; «No, todavía no»', () => {
+  it('los paquetes; «Seguir: cómo paga» apagado sin elegido; sin «No, todavía no» (sale con la ✕: D-69; crítica 1, 2026-12-15)', () => {
     const html = paquete();
     expect(html).toContain('role="radiogroup"');
     expect(boton(html, 'Seguir: cómo paga')).toContain('disabled=""');
-    expect(html).toContain('No, todavía no');
+    expect(html).not.toContain('No, todavía no');
   });
   it('con el elegido se puede seguir y dice cuándo empieza; con error, el error va solo', () => {
     const ok = paquete({ elegido: '12', apoyo: 'Empieza hoy y vence el viernes 8 de enero.' });
@@ -50,18 +51,18 @@ describe('el paso del pago', () => {
     const html = pago(PAGO_VACIO);
     expect(boton(html, 'Elige cómo paga')).toContain('disabled=""');
     expect(html).toContain('Tú le cobras; aquí queda anotado cómo pagó.');
-    expect(html).toContain('Es cortesía: no se cobra');
+    expect(html).toContain('Es cortesía</button>');
   });
   it('una forma: «Ya pagó $2,100» encendido, su renglón y la cortesía (D-51: con una forma, sí)', () => {
     const html = pago(toca('efectivo'));
     expect(boton(html, 'Ya pagó $2,100')).not.toContain('disabled=""');
     expect(html).toContain('Recibe los $2,100 en efectivo.');
-    expect(html).toContain('Es cortesía: no se cobra');
+    expect(html).toContain('Es cortesía</button>');
     expect(html).toContain('Regresar');
   });
   it('dos formas: sin cortesía y el botón dice lo que falta', () => {
     const html = pago(toca('efectivo', 'tarjeta'));
-    expect(html).not.toContain('Es cortesía: no se cobra');
+    expect(html).not.toContain('Es cortesía</button>');
     expect(boton(html, 'Falta escribir un monto')).toContain('disabled=""');
   });
   it('quitar una forma con montos escritos vuelve a «Ya pagó $2,100»', () => {
@@ -76,20 +77,24 @@ describe('el paso del pago', () => {
     expect(html).toContain('$0');
   });
   it('sin `paquetes.cortesia`: nunca la liga', () => {
-    expect(pago(toca('efectivo'), { puede: { vender: true, cortesia: false } })).not.toContain('Es cortesía: no se cobra');
+    expect(pago(toca('efectivo'), { puede: { vender: true, cortesia: false } })).not.toContain('Es cortesía</button>');
     expect(pago(PAGO_VACIO, { puede: { vender: true, cortesia: false } })).not.toContain('Es cortesía');
+    // «Diferentes formas de pago» sí sale (crítica 1, 2026-12-15).
+    expect(pago(PAGO_VACIO, { puede: { vender: true, cortesia: false } })).toContain('Diferentes formas de pago');
   });
   it('solo cortesía: sin las formas ni la liga, con su botón', () => {
     const html = pago(elegirCortesia(PAGO_VACIO, true), { puede: { vender: false, cortesia: true } });
     expect(html).not.toContain('aria-label="Cómo paga"');
-    expect(html).not.toContain('Es cortesía: no se cobra');
+    expect(html).not.toContain('Es cortesía</button>');
+    expect(html).not.toContain('Diferentes formas de pago');
     expect(boton(html, 'Es cortesía: dárselo')).not.toContain('disabled=""');
   });
-  it('con error se van el apoyo y la cortesía; el renglón de estado y lo escrito se quedan', () => {
+  it('con error se va el apoyo; las ligas, el renglón de estado y lo escrito se quedan (crítica 1, 2026-12-15)', () => {
     const una = pago(toca('efectivo'), { error: NO_SE_GUARDO });
     expect(una).toMatch(/role="alert"[\s\S]*No se pudo guardar/);
     expect(una).not.toContain('Recibe los $2,100');
-    expect(una).not.toContain('Es cortesía: no se cobra');
+    expect(una).toContain('Es cortesía</button>');
+    expect(una).toContain('Diferentes formas de pago');
     const falta = pago(escribirMonto(escribirMonto(toca('efectivo', 'tarjeta'), 'efectivo', '1000'), 'tarjeta', '1000'), { error: NO_SE_GUARDO });
     expect(falta).toContain('Faltan $100 para completar los $2,100.');
     expect(falta).toContain('value="1,000"');
@@ -100,7 +105,8 @@ describe('el paso del pago', () => {
     expect(boton(html, 'Un momento…')).not.toMatch(/\sdisabled=""/);
     expect(html).not.toContain('Regresar');
     for (const f of ['Efectivo', 'Tarjeta', 'Transferencia']) expect(boton(html, f), f).toMatch(/\sdisabled=""/);
-    expect(boton(html, 'Es cortesía: no se cobra')).toMatch(/\sdisabled=""/);
+    expect(boton(html, 'Es cortesía')).toMatch(/\sdisabled=""/);
+    expect(boton(html, 'Diferentes formas de pago')).toMatch(/\sdisabled=""/);
     const dos = pago(escribirMonto(toca('efectivo', 'tarjeta'), 'efectivo', '1000'), { guardando: true });
     const campos = dos.split('<input').slice(1).map((i) => i.split('>')[0]);
     expect(campos).toHaveLength(2);
@@ -110,8 +116,8 @@ describe('el paso del pago', () => {
   });
   it('la cortesía va debajo de las formas y antes del renglón de apoyo, como el dibujo (`pago6h`, p6-linea.js:249-250)', () => {
     const html = pago(toca('efectivo'));
-    expect(html.indexOf('aria-label="Cómo paga"')).toBeLessThan(html.indexOf('Es cortesía: no se cobra'));
-    expect(html.indexOf('Es cortesía: no se cobra')).toBeLessThan(html.indexOf('Recibe los $2,100 en efectivo.'));
+    expect(html.indexOf('aria-label="Cómo paga"')).toBeLessThan(html.indexOf('Es cortesía</button>'));
+    expect(html.indexOf('Es cortesía</button>')).toBeLessThan(html.indexOf('Recibe los $2,100 en efectivo.'));
   });
   it('lo de las otras hojas (9, 13 y 14): arriba de la boleta, `que` en el botón, su texto al guardar y apagado mientras relee', () => {
     const html = pago(toca('efectivo'), { que: QUE_ALTA, arriba: <p aria-label="Paso 3 de 3" /> });

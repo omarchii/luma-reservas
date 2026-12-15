@@ -43,6 +43,8 @@ export default defineConfig({
     { name: 'tableta', use: { ...devices['iPad Mini'], defaultBrowserType: 'chromium' }, testMatch: /.*\.tableta\.ts/, dependencies: ['preparar'] },
     { name: 'computadora', use: { ...devices['Desktop Chrome'] }, testMatch: /.*\.spec\.ts/, testIgnore: SEMANA_ABRIR, dependencies: ['preparar'] },
     { name: 'telefono', use: { ...devices['Pixel 7'] }, testMatch: /.*\.spec\.ts/, testIgnore: SEMANA_ABRIR, dependencies: ['preparar'] },
+    // Lo que solo falla en Safari (Mac), con WebKit (primera crítica del panel, 2026-12-15). Sus archivos son los *.safari.ts.
+    { name: 'safari', use: { ...devices['Desktop Safari'], viewport: { width: 1280, height: 720 } }, testMatch: /.*\.safari\.ts/, dependencies: ['preparar'] },
     // Aparte y al final: abre días que las otras pruebas de Clases esperan ver sin abrir.
     { name: 'semana-abrir', use: { ...devices['Desktop Chrome'] }, testMatch: SEMANA_ABRIR, dependencies: ['computadora', 'telefono'] },
     // Al final: la historia de las solicitudes deja avisos a la dueña y a la coach que las otras pruebas no esperan.

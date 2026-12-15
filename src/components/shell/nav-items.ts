@@ -62,11 +62,16 @@ export function barraDe(partes: readonly ParteDef[]): { barra: ParteDef[]; mas: 
   return { barra: partes.slice(0, LUGARES - 1), mas: partes.slice(LUGARES - 1) };
 }
 
-const ABAJO: readonly Parte[] = ['ajustes', 'cuenta'];
+const ABAJO: readonly Parte[] = ['ajustes'];
 
-/** El menú de computadora: arriba lo del trabajo; abajo, tras la línea, Ajustes y Cuenta (p5-linea.js:36-42). */
+/**
+ * El menú de computadora: arriba lo del trabajo; abajo, tras la línea, Ajustes (p5-linea.js:36-42). Sin «Cuenta»: a Mi cuenta
+ * se llega con la foto de quien tiene la sesión, al fondo del menú (crítica 1, 2026-12-15). Solo computadora: la barra y «Más»
+ * del celular la siguen trayendo (`barraDe`).
+ */
 export function menuDe(partes: readonly ParteDef[]): { arriba: ParteDef[]; abajo: ParteDef[] } {
-  return { arriba: partes.filter((p) => !ABAJO.includes(p.parte)), abajo: partes.filter((p) => ABAJO.includes(p.parte)) };
+  const suyas = partes.filter((p) => p.parte !== 'cuenta');
+  return { arriba: suyas.filter((p) => !ABAJO.includes(p.parte)), abajo: suyas.filter((p) => ABAJO.includes(p.parte)) };
 }
 
 /** ¿Se abre desde el menú? Esas son las madres: no llevan «dónde estás» ni ✕. */

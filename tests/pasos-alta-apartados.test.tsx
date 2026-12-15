@@ -24,10 +24,11 @@ import { PasosAlta } from '@/components/panel/alumnas/pasos-alta';
 const nada = () => {};
 
 describe('Alumna nueva, el paso único', () => {
-  it('con sus datos: «Darla de alta» y «Cancelar», sin puntitos', () => {
+  it('con sus datos: «Darla de alta» y sin «Cancelar» (sale con la ✕: D-69; crítica 1, 2026-12-15), sin puntitos', () => {
     const html = renderToStaticMarkup(<PasosAlta alCrear={nada} cerrar={nada} />);
     expect(html).toContain('Darla de alta');
-    expect(html).toContain('Cancelar');
+    expect(html).not.toContain('Cancelar');
+    expect(html.match(/<button/g)).toHaveLength(1); // solo «Darla de alta»
     expect(html).not.toContain('aria-label="Paso 1');
   });
   it('dándola de alta: «Dándola de alta…» y sin «Cancelar»', () => {

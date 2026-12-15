@@ -139,10 +139,11 @@ function CampoLugar({
 }
 
 /**
- * Los dos botones de cada hoja. `form`: el principal envía ese formulario en vez de llamar a `onGuardar`. Mientras guarda
- * solo queda «Guardando…» (vuelta 2 de «Sacar de uso», estado e, y p3-linea.js:152-156; decisión del usuario, 2026-12-11).
+ * Los botones de cada hoja. `form`: el principal envía ese formulario en vez de llamar a `onGuardar`. Mientras guarda solo
+ * queda «Guardando…» (vuelta 2 de «Sacar de uso», estado e, y p3-linea.js:152-156; decisión del usuario, 2026-12-11). Sin
+ * `dejarlo`, solo el principal: la hoja lleva la ✕ (D-69; crítica 1, 2026-12-15).
  */
-function Botones({ texto, apagado = false, guardando, form, onGuardar, dejarlo, onDejarlo }: { texto: string; apagado?: boolean; guardando: boolean; form?: string; onGuardar?: () => void; dejarlo: string; onDejarlo: () => void }) {
+function Botones({ texto, apagado = false, guardando, form, onGuardar, dejarlo, onDejarlo }: { texto: string; apagado?: boolean; guardando: boolean; form?: string; onGuardar?: () => void; dejarlo?: string; onDejarlo?: () => void }) {
   return (
     <BotonesHoja
       principal={
@@ -151,7 +152,7 @@ function Botones({ texto, apagado = false, guardando, form, onGuardar, dejarlo, 
         </Button>
       }
       secundario={
-        guardando ? undefined : (
+        guardando || !dejarlo ? undefined : (
           <Button variant="secondary" onClick={onDejarlo}>
             {dejarlo}
           </Button>
@@ -172,12 +173,15 @@ export function HojaNombre({ reformer, open, onOpenChange, alChocar }: Comun & {
     <HojaD33
       open={open}
       onOpenChange={alCerrar}
+      // Con ✕ y sin «No, dejarlo así»: la hoja solo sale, no se pierde nada guardado (D-69; crítica 1, 2026-12-15). Mientras
+      // guarda, sin ✕.
+      sinSalida={!guardando}
       icono={<Pencil />}
       titulo={`¿Dónde está el reformer ${r.number}?`}
       error={fallo?.mensaje ?? null}
       idError={idError}
       initialFocus={campo}
-      botones={<Botones form={form} texto={boton.texto} apagado={boton.apagado} guardando={guardando} dejarlo="No, dejarlo así" onDejarlo={() => onOpenChange(false)} />}
+      botones={<Botones form={form} texto={boton.texto} apagado={boton.apagado} guardando={guardando} />}
     >
       <CampoLugar
         ref={campo}
@@ -308,6 +312,8 @@ export function HojaNuevo({ vista, open, onOpenChange, alChocar }: Comun & { vis
     <HojaD33
       open={open}
       onOpenChange={alCerrar}
+      // Con ✕ y sin «No, dejarlo así» (D-69; crítica 1, 2026-12-15). Mientras guarda, sin ✕.
+      sinSalida={!guardando}
       icono={<Plus />}
       titulo={`Reformer ${n}`}
       bajoTitulo="Un lugar más en el salón."
@@ -320,7 +326,7 @@ export function HojaNuevo({ vista, open, onOpenChange, alChocar }: Comun & { vis
       error={fallo?.mensaje ?? null}
       idError={idError}
       initialFocus={campo}
-      botones={<Botones form={form} texto={`Agregar el reformer ${n}`} guardando={guardando} dejarlo="No, dejarlo así" onDejarlo={() => onOpenChange(false)} />}
+      botones={<Botones form={form} texto={`Agregar el reformer ${n}`} guardando={guardando} />}
     >
       <CampoLugar
         ref={campo}

@@ -40,7 +40,7 @@ export async function claseDeMuestra(): Promise<DeMuestra> {
       if (c) return { dia, clase: await claseParaEquipo(db, e, c.id, now), permisos: [...e.permissions] };
     }
     return { dia: hoy, clase: null, permisos: [...e.permissions] };
-  });
+  }, 'claseDeMuestra');
   if (!r.ok) throw new Error(r.message);
   return r.data;
 }

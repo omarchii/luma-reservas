@@ -60,9 +60,9 @@ const LIMITE = 20;
 /**
  * Lo que le queda para una clase de cierto día. `otroDia`: ese día no, pero tiene un paquete que le sirve otro (en pausa,
  * vence antes, el Ilimitado ya usado). `ventaNoSirve`: hay paquetes a la venta y ninguno le serviría para ese día
- * (`ventaLeSirve`; caso 2 de la revisión del dinero, 2026-12-12): «Venderle un paquete» no se ofrece. La muestra no cuenta
- * (es una vez por persona). En su lugar, `PasoSinClases` dice por qué no entra con `motivo` (`porQueNoSirve`; caso 11, dibujo
- * aprobado el 2026-12-12): solo con `ventaNoSirve`, y null si no es ninguno de los tres del dibujo. El servidor también la
+ * (`ventaLeSirve`; caso 2 de la revisión del dinero, 2026-12-12): «Vender un paquete» no se ofrece. La muestra no cuenta
+ * (es una vez por persona). En su lugar, el renglón bajo su nombre dice por qué no entra con `motivo` (`porQueNoSirve`;
+ * `textoFilaSinClases`; caso 11, dibujo aprobado el 2026-12-12; crítica 1, 2026-12-15): solo con `ventaNoSirve`, y null si no es ninguno de los tres del dibujo. El servidor también la
  * rechaza antes de vender (`recibirAlumna`) con el mismo «No le quedan clases para este día.».
  */
 export type Quedan =

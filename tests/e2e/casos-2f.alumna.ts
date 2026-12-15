@@ -614,7 +614,7 @@ test('el aviso de «Listo»: uno a la vez, se lee al aparecer, se cierra con una
     const hoja = page.getByRole('dialog', { name: 'Tu celular' });
     await expect(hoja).toBeVisible();
     await expect(aviso(page)).toHaveCount(0);
-    await hoja.getByRole('button', { name: 'Cancelar' }).click();
+    await hoja.getByRole('button', { name: 'Cerrar' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(aviso(page)).toHaveCount(0);
   });

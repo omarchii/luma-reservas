@@ -215,8 +215,11 @@ function EnLugarDe({ desde }: { desde: { date: string; time: string } }) {
   );
 }
 
-/** El salón y lo de abajo: lo mismo en la hoja (celular) y en la columna (computadora). */
-export function CambioCuerpo({ c, fuera, desde, paso1 }: { c: Cambiar } & Pick<CambioLugarProps, 'fuera' | 'desde' | 'paso1'>) {
+/**
+ * El salón y lo de abajo: lo mismo en la hoja (celular) y en la columna (computadora). `enHoja`: llena, la hoja sale con su ✕ y
+ * sin «No cambiar» (D-69; crítica 1, 2026-12-15); la columna de computadora conserva su «No cambiar».
+ */
+export function CambioCuerpo({ c, fuera, desde, paso1, enHoja = false }: { c: Cambiar; enHoja?: boolean } & Pick<CambioLugarProps, 'fuera' | 'desde' | 'paso1'>) {
   const fallaId = useId();
   // Si se llenó, el botón que tenía el foco desaparece: el foco pasa a «Elegir otra clase».
   const salida = useRef<HTMLAnchorElement>(null);
@@ -255,9 +258,11 @@ export function CambioCuerpo({ c, fuera, desde, paso1 }: { c: Cambiar } & Pick<C
             <Link ref={salida} href={paso1} className={aButton({ block: true })}>
               Elegir otra clase
             </Link>
-            <Link href="/mis-clases" className={cn(aTextLink, QUIETO)}>
-              <span>No cambiar</span>
-            </Link>
+            {enHoja ? null : (
+              <Link href="/mis-clases" className={cn(aTextLink, QUIETO)}>
+                <span>No cambiar</span>
+              </Link>
+            )}
           </>
         ) : c.estado === 'ganado' && c.hecho ? (
           c.chosen === c.hecho.seatId ? (
@@ -383,10 +388,12 @@ export function CambioLugarSheet(props: CambioLugarProps) {
   const { clase } = c;
   const { desde, paso1, fuera } = props;
   const paso = <p className={ET}>{`${clase.day.short} · ${timeLabel(clase.time)}`}</p>;
-  // Ya cambiada (le ganaron el lugar): cerrar la hoja es quedarse con el que tiene. Mientras guarda no se cierra.
+  // Ya cambiada (le ganaron el lugar): cerrar la hoja es quedarse con el que tiene. Llena: la ✕, deslizar o Esc hacen lo que
+  // hacía «No cambiar», regresar a Mis clases con su clase como estaba (D-69; crítica 1, 2026-12-15). Mientras guarda no se cierra.
   const cerrar = () => {
     if (c.pending) return false;
     if (c.estado === 'ganado') c.quedarme();
+    else if (c.estado === 'llena') router.push('/mis-clases');
     else router.push(paso1);
   };
   if (clase.razon) {
@@ -403,16 +410,17 @@ export function CambioLugarSheet(props: CambioLugarProps) {
   }
   return (
     <ASheet open={desktop === false} onClose={cerrar}>
-      {/* Ya cambiada o llena, sin ✕: «Me quedo con el 5» y «No cambiar» son la salida (D-67); sigue bajando al deslizar. */}
+      {/* Ya cambiada, sin ✕: «Me quedo con el 5» es la salida (D-67); sigue bajando al deslizar. Llena, con ✕ y sin «No cambiar»
+          (D-69; crítica 1, 2026-12-15). */}
       <ASheetHeader
         key={c.estado === 'ganado' ? 'ganado' : 'elige'}
         compact
-        sinCerrar={c.estado === 'ganado' || c.estado === 'llena'}
+        sinCerrar={c.estado === 'ganado'}
         step={paso}
         title={c.estado === 'ganado' ? 'Ya cambiaste tu clase.' : c.estado === 'llena' ? 'Se llenó la clase.' : 'Elige tu lugar.'}
       />
       <Datos clase={clase} />
-      <CambioCuerpo c={c} fuera={fuera} desde={desde} paso1={paso1} />
+      <CambioCuerpo c={c} fuera={fuera} desde={desde} paso1={paso1} enHoja />
     </ASheet>
   );
 }

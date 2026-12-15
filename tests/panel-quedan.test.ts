@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deLaBusqueda, loQueSeSabe, porPedir, seLlamanIgual, textoNoSirve, textoQuedan, textoUsa, type Buscado } from '@/lib/panel/quedan';
+import { deLaBusqueda, loQueSeSabe, porPedir, seLlamanIgual, textoFilaSinClases, textoNoSirve, textoQuedan, textoUsa, type Buscado } from '@/lib/panel/quedan';
 
 const con = (quedan: number) => ({ tipo: 'clases', paquete: '12 clases', quedan }) as const;
 
@@ -63,5 +63,11 @@ describe('por qué no entra, sin la venta (caso 11 del dinero, opción A, aproba
   });
   it('con más de una clase por día, dice cuántas', () => {
     expect(textoNoSirve({ tipo: 'ilimitado', porDia: 2 })).toBe('Su Ilimitado es de 2 clases por día, y este día ya tiene las suyas.');
+  });
+  it('el renglón bajo su nombre dice el motivo; sin motivo, el de siempre (crítica 1, 2026-12-15)', () => {
+    const sin = { tipo: 'sin-clases', otroDia: true, ventaNoSirve: true } as const;
+    expect(textoFilaSinClases({ ...sin, motivo: { tipo: 'pausa' } })).toBe('Su paquete está en pausa; ella puede quitarla desde su app.');
+    expect(textoFilaSinClases({ ...sin, motivo: null })).toBe('Sin clases para este día');
+    expect(textoFilaSinClases(con(9))).toBe('12 clases · le quedan 9');
   });
 });

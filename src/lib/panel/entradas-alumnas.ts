@@ -26,7 +26,7 @@ import type { AlumnaElegida } from '@/lib/panel/ultimas-alumnas';
 /** «Cambiarla» desde la hoja de la alumna (bloque 1, p5 y p6): moverla a otra clase u otro lugar. */
 export type CambiarlaProps = { clase: ClaseEquipo; reserva: ReservaEquipo; alumna: AlumnaDeLaClase; volver: () => void; cerrar: () => void };
 /**
- * «Venderle un paquete» dentro de reservar (bloque 6, `vender6`): paquete, lugar y cómo paga; `reformerId` el que ya eligió, si
+ * «Vender un paquete» dentro de reservar (bloque 6, `vender6`): paquete, lugar y cómo paga; `reformerId` el que ya eligió, si
  * eligió. `verClases`: con la clase llena, «Ver las clases de este día»: cierra la hoja y deja ese día a la vista en Clases
  * (lo apartado de Alumnas, parte 2, `vyr-llena`; 2026-12-12).
  */

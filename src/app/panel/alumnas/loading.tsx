@@ -7,7 +7,7 @@ import { BuscadorQuieto, CABEZA, FormaDeLista, TituloDeLista } from './forma-lis
  */
 export default function CargandoAlumnas() {
   return (
-    <section aria-label="Alumnas" className="@container/lista flex min-w-0 flex-col gap-4 lg:gap-6">
+    <section aria-label="Alumnas" className="cargando-tarde @container/lista flex min-w-0 flex-col gap-4 lg:gap-6">
       <header className={CABEZA}>
         <TituloDeLista antetitulo="El estudio" />
         <BuscadorQuieto />

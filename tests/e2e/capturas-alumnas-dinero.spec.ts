@@ -235,7 +235,7 @@ test.describe('Gerencia', () => {
     const k = datosAlumnas().dinero.otrasFormas.cortesia;
     await vender15(page, info, deProyecto(info, k.tel, k.pc).id, 'dinero-15-cortesia', {
       primero: async (h) => {
-        await h.getByRole('button', { name: 'Es cortesía: no se cobra' }).click();
+        await h.getByRole('button', { name: 'Es cortesía', exact: true }).click();
         await h.getByRole('button', { name: 'Es cortesía: dárselo', exact: true }).click();
       },
       luego: async (h) => {
@@ -348,6 +348,7 @@ test.describe('Recepción', () => {
     await vender15(page, info, de(f.dos), 'dinero-15-dos', {
       primero: async (h) => {
         await forma(h, 'Efectivo').click();
+        await h.getByRole('button', { name: 'Diferentes formas de pago' }).click(); // para repartir (crítica 1, 2026-12-15)
         await forma(h, 'Tarjeta').click();
         await monto(h, 'en efectivo', '1000');
         await ya(h);
@@ -359,6 +360,7 @@ test.describe('Recepción', () => {
     await vender15(page, info, de(f.tres), 'dinero-15-tres', {
       primero: async (h) => {
         await forma(h, 'Efectivo').click();
+        await h.getByRole('button', { name: 'Diferentes formas de pago' }).click(); // para repartir (crítica 1, 2026-12-15)
         await forma(h, 'Tarjeta').click();
         await forma(h, 'Transferencia').click();
         await monto(h, 'en efectivo', '1000');

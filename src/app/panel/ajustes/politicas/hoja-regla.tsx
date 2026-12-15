@@ -149,7 +149,6 @@ export function HojaRegla({
   const router = useRouter();
   // Algo va en camino (guardar, quitar, avisar): lo demás se ve igual pero no hace nada, y la hoja no se cierra.
   const enCurso = useRef(false);
-  const cerrarSiLibre = () => !enCurso.current && cerrar();
   // «Deshacer» solo si se escribió algo y antes no había un cambio guardado para otro día (deshacer lo borraría).
   const deshacible = useRef(false);
   async function enCamino<T>(como: Exclude<Ocupado, null>, accion: () => Promise<T>): Promise<T | null> {
@@ -337,11 +336,6 @@ export function HojaRegla({
           {boton}
         </Button>
       );
-    secundario = (
-      <Button variant="secondary" onClick={cerrarSiLibre}>
-        No, dejarlo así
-      </Button>
-    );
   } else if (paso === 'desde') {
     const v = vista?.tipo === 'lista' ? vista.datos : null;
     const renglon = vista?.tipo === 'lista' ? renglonDesde(v, desde !== hoy) : null;
@@ -421,24 +415,20 @@ export function HojaRegla({
     const liga = ligaDeEnTextos(hecho.enTextos);
     cuerpo = otra ? <CambiaEncabezado icono={<FileText />} titulo={otra.titulo} bajoTitulo={resumenCambio(hecho)} bajoTituloSoloPc /> : null;
     apoyo = otra ? [<Pie key="terminos" icono={<Info />}>{otra.renglon}</Pie>] : [];
+    // Sin «Ahora no»: se sale con la ✕ (D-69; crítica 1, 2026-12-15). Sin liga, sin botones.
     principal = liga ? (
       // Sin el «Listo · Deshacer»: la regla ya quedó guardada y arriba de los Términos taparía las migas y el título (ELECCIONES-P10).
       <Link href={liga.href} onClick={() => terminar(hecho, true)} className={buttonVariants()}>
         {liga.texto}
       </Link>
     ) : null;
-    secundario = (
-      <Button variant="secondary" onClick={() => terminar(hecho)}>
-        Ahora no
-      </Button>
-    );
   }
 
   return (
     <HojaD33
       open={open}
       // Mientras guarda, avisa o quita no se cierra: la respuesta, al llegar, cerraría otra hoja abierta después.
-      // Ya guardado, bajarla (deslizando o con Escape) es como su negación: «No avisar» o «Ahora no».
+      // Ya guardado, cerrarla (con la ✕, deslizando o con Escape) es como su negación: «No avisar», o lo que era «Ahora no».
       onOpenChange={(o) => {
         if (o) return onOpenChange(true);
         if (guardando) return;
@@ -450,7 +440,10 @@ export function HojaRegla({
       titulo={preguntaDe(base)}
       apoyo={apoyo}
       error={errorVisible}
-      botones={<BotonesHoja principal={principal} secundario={secundario} />}
+      // Con ✕ el número, «¿Desde cuándo vale?» (que guarda su «Cambiar el número») y los Términos; el aviso a las alumnas, con
+      // su «No avisar» y sin ✕ (D-69; crítica 1, 2026-12-15). Mientras guarda, avisa o quita, sin ✕.
+      sinSalida={!guardando && (paso === 'numero' || paso === 'desde' || paso === 'terminos')}
+      botones={principal || secundario ? <BotonesHoja principal={principal} secundario={secundario} /> : null}
     >
       {cuerpo}
     </HojaD33>

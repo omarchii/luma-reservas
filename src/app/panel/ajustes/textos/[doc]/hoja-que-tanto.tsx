@@ -16,8 +16,8 @@ import type { Cuenta, Tipo } from './editor';
 const BRINCO = { scale: [0.96, 1.04, 1] };
 
 /**
- * «¿Qué tanto cambió?» (`legal`, estado `fondo`; bloque 14, parte D: `p14dHoja`, p14-d.js:94-112). Sin ✕: trae «Regresar al
- * texto» (D-67). En celular (D-64): sin renglón bajo el título, las dos opciones sin su frase y un solo renglón debajo, el de
+ * «¿Qué tanto cambió?» (`legal`, estado `fondo`; bloque 14, parte D: `p14dHoja`, p14-d.js:94-112). Con ✕ y sin «Regresar
+ * al texto»: solo cierra y deja el editor como estaba (D-69; crítica 1, 2026-12-15). En celular (D-64): sin renglón bajo el título, las dos opciones sin su frase y un solo renglón debajo, el de
  * la elegida, con el ícono `users`. En tableta y computadora, ventana de 500 al centro (D-66): bajo el título, el texto y la
  * sección; cada opción con su frase, que guarda dos renglones (`min-height: 2.6em`) para que la ventana no cambie de alto
  * cuando llega la cuenta. En Términos y Privacidad la cuenta de alumnas va en «Es un cambio de fondo» (mientras llega, un
@@ -53,6 +53,7 @@ export function HojaQueTanto({ open, onOpenChange, documento, bajoTitulo, cuenta
     <HojaD33
       open={open}
       onOpenChange={onOpenChange}
+      sinSalida
       icono={<FileText />}
       titulo="¿Qué tanto cambió?"
       bajoTitulo={bajoTitulo}
@@ -85,14 +86,7 @@ export function HojaQueTanto({ open, onOpenChange, documento, bajoTitulo, cuenta
             ]
       }
       botones={
-        <BotonesHoja
-          principal={<Button onClick={onGuardar}>{principal}</Button>}
-          secundario={
-            <Button variant="secondary" onClick={() => onOpenChange(false)}>
-              Regresar al texto
-            </Button>
-          }
-        />
+        <BotonesHoja principal={<Button onClick={onGuardar}>{principal}</Button>} />
       }
     >
       {/* .b3-fd: una columna en celular y dos con 10 desde 600 (p3-linea.css:214, 267; p14-d.css:43); cada opción .b3-fo2 (L215-219). */}
