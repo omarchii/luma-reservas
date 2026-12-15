@@ -462,9 +462,9 @@ for (const [proyecto, ancho] of ANCHOS) {
           await visit(page, '/mis-clases/camino/lista');
           await foto(page, 'lista');
           await page.getByRole('button', { name: 'Ver meses anteriores' }).click();
-          // El clic deja la página donde Playwright la haya desplazado para ver el botón (y la barra fija de abajo lo tapa,
-          // así que ajusta y vuelve a intentar), y al sumarse el mes el navegador conserva ese desplazamiento: la foto de la
-          // página entera sacaba la barra fija unos 95 px más arriba o abajo según de dónde se venía. Se fija arriba, explícito.
+          // La foto de página entera saca la barra fija donde esté el desplazamiento: en la Red 49426192166 salió unos 95 px
+          // más arriba o abajo, y aquí, desde arriba o desde el final, 9976 px distintos en la barra. Qué lo movía en la CI no
+          // se midió (tras el clic, scrollY dio 848 en las cuatro corridas locales): se fija arriba, explícito, y sale igual.
           await page.evaluate(() => window.scrollTo(0, 0));
           await foto(page, 'lista-mas');
         }
