@@ -836,3 +836,10 @@
   }
 }
 /* ---- fin de la T4 ---- */
+
+/* Primera crítica de la alumna (`gl-ent` de mas-3e-l.css): el renglón del código que cambia a los 15 s aparece. */
+@keyframes a-viene {
+  from {
+    opacity: 0;
+  }
+}

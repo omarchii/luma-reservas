@@ -114,6 +114,48 @@ test.describe('Entrar', () => {
     await expect(hoja.getByRole('status').filter({ hasText: 'Te mandamos un código nuevo.' })).toHaveClass(/(^| )sr-only( |$)/);
   });
 
+  // Primera crítica, C1 (`l-cod`): a los 15 s el renglón cambia a Spam en su lugar; la hoja no cambia de alto y el reloj sigue.
+  // El reloj de la página se detiene con la hoja abierta y avanza de a un segundo hasta que «Reenviar en 0:…» dice lo
+  // buscado: cada segundo lo agenda el anterior al pintarse, así que un salto de 15 s solo correría uno, y uno de 1 s corre
+  // uno como mucho.
+  test('«Escribe tu código»: a los 15 segundos dice que lo busque en Spam, en el mismo renglón y sin cambiar el alto', async ({ page }) => {
+    await page.clock.install();
+    await visit(page, '/entrar');
+    const correo = correoDe(page, 'spam-15');
+    await pedirCodigo(page, correo);
+    const hoja = page.getByRole('dialog');
+    await expect(hoja).toHaveCSS('translate', 'none');
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 500);
+    const reloj = hoja.getByText(/^Reenviar en 0:\d\d$/);
+    const quedan = async () => Number((await reloj.textContent())!.slice(-2));
+    const hasta = (segundos: number) =>
+      expect
+        .poll(
+          async () => {
+            const texto = await reloj.textContent();
+            if (Number(texto!.slice(-2)) > segundos) {
+              await page.clock.runFor(1_000);
+              // Que se pinte antes de volver a mirar; si el segundo aún no estaba agendado, la vuelta siguiente avanza otro.
+              await expect(reloj).not.toHaveText(texto!, { timeout: 1_000 }).catch(() => {});
+            }
+            return quedan();
+          },
+          { timeout: 30_000 },
+        )
+        .toBe(segundos);
+    const alto = async () => Math.round((await hoja.boundingBox())!.height);
+    const antes = await alto();
+    await hasta(16);
+    await expect(hoja.getByText('¿No llega? Búscalo en Spam.')).toHaveCount(0);
+    await hasta(15);
+    const spam = hoja.getByText('¿No llega? Búscalo en Spam.');
+    await expect(spam).toBeVisible();
+    await expect(hoja.getByText(correo, { exact: false })).toHaveCount(0);
+    await expect(hoja.getByText('Reenviar en 0:15')).toBeVisible();
+    expect(await alto()).toBe(antes);
+    if (!esComputadora(page)) await enUnRenglonAloAncho(hoja, spam);
+  });
+
   // `h-360-cod-*` de la 4c: si «Lo mandamos a <correo>.» no cabe en un renglón, queda solo el correo, entero; si ni así
   // cabe, se corta al final con «…». Se mide con la letra que pinta el navegador (en Linux sale más ancha): la prueba
   // también mide, no da por hecho cuál le toca a cada correo.
