@@ -23,6 +23,9 @@ async function abrirFuera(page: Page) {
   const boton = page.getByRole('main').getByRole('button', { name: /^Ya no se venden/ });
   if ((await boton.count()) === 0) return false;
   if ((await boton.getAttribute('aria-expanded')) !== 'true') await boton.click();
+  // La lista de adentro se monta al cambiar el estado: se espera a que esté antes de contar nada.
+  await expect(boton).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByRole('main').getByRole('region', { name: 'Ya no se venden', exact: true }).locator(':scope > div')).toBeVisible();
   return true;
 }
 /** Un renglón de los que ya no se venden (con la lista abierta). */

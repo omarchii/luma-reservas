@@ -68,6 +68,8 @@ test.describe('Gerencia', () => {
       const b = page.getByRole('main').getByRole('button', { name: /^Ya no se venden/ });
       if ((await b.count()) === 0) return;
       if ((await b.getAttribute('aria-expanded')) !== 'true') await b.click();
+      await expect(b).toHaveAttribute('aria-expanded', 'true');
+      await expect(page.getByRole('main').getByRole('region', { name: 'Ya no se venden', exact: true }).locator(':scope > div')).toBeVisible();
     };
     const abrir12 = () => abrirPaq('12 clases');
     const quedoComoEstaba = async () => {

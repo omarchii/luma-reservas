@@ -222,7 +222,7 @@ export function HojaTurno({ turno: deLaPagina, opciones, coaches, hoy, open, onO
                 className="relative grid size-11 place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ink motion-safe:transition-[scale] motion-safe:duration-[160ms] motion-safe:active:scale-[.94]"
               >
                 <Avatar name={c.name} src={c.photo} className="size-[2.375rem]" />
-                <i aria-hidden className="absolute -right-px -bottom-px grid size-[1.125rem] place-items-center rounded-full bg-surface shadow-[0_0_0_1px_var(--line)]">
+                <i aria-hidden className="absolute -right-px -bottom-px grid size-[1.125rem] place-items-center rounded-full bg-surface shadow-line-ring">
                   <Plus className="size-3 text-hi" strokeWidth={2.2} />
                 </i>
               </button>
