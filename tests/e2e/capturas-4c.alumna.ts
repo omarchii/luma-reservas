@@ -1,6 +1,6 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { ALUMNA, CODIGO, OFERTA_CEL, OFERTA_COMPU, OFERTA_SIN, PANEL_URL, abrirUnaClase, correoDe, cuentaNueva, entrarComo, escribirCodigo, esComputadora, llenarDatos, marcarTerminos, pedirCodigo, terminarConocete, visit } from './alumna-helpers';
-import { fotoFija } from './capturas-comun';
+import { avisoQuieto, fotoFija } from './capturas-comun';
 
 // Las fotos que le faltaban a la red para la 4c (la app de las alumnas, D-60 a D-63): las pantallas que el dibujo de la 3e
 // pone a 360, 768, 1024 y 1440 px, más la 404 del panel. Los otros archivos de capturas toman 390 y 1280; éste suma los
@@ -188,7 +188,7 @@ test.describe('a 768, Mis clases', () => {
     await expect(page.getByRole('dialog').getByRole('heading')).toBeVisible();
     await foto(page, 'cancelar');
     await page.getByRole('dialog').getByRole('button', { name: 'Sí, cancelar' }).click();
-    await expect(page.locator('[data-aviso]')).toBeVisible();
+    await avisoQuieto(page);
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await foto(page, 'cancelar-hecho');
     await page.close();
@@ -413,7 +413,7 @@ test('a 1440, el aviso de «Listo» de Mis clases', async ({ browser }, info) =>
   // Cancela la última, a tiempo: el aviso va al centro de la columna de las clases.
   await page.getByRole('link', { name: /^Cancelar tu clase del? / }).last().click();
   await page.getByRole('dialog').getByRole('button', { name: 'Sí, cancelar' }).click();
-  await expect(page.locator('[data-aviso]')).toBeVisible();
+  await avisoQuieto(page);
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await foto(page, 'cancelar-hecho');
   await page.close();

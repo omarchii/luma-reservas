@@ -1,4 +1,4 @@
-import type { Locator, Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 // Lo común de las capturas (la red de la base compartida): las del panel (capturas-panel.spec.ts) y las de la alumna
 // (capturas*.alumna.ts) se toman igual, sin reloj y sin animaciones, para que dos corridas salgan iguales punto por punto.
@@ -11,8 +11,17 @@ import type { Locator, Page } from '@playwright/test';
  * de una hoja, con el botón ocupado a .82, se pinta aparte), y en 5 fotos de la lista de espera la cuenta de la máquina y
  * la de la CI no cuadraban (de 2 a 209 puntos, Red de la tanda 3 de la 4c). Así nunca tiene capa. Va en una hoja de estilo
  * adoptada (no en el DOM: React no la ve al hidratar) desde que abre cada página. La pone `visit` con CAPTURAS=1.
+ *
+ * Igual la entrada de las piezas del panel (`.rise`, globals.css: sube 8 px y aparece en .25 s): en las fotos nunca corre
+ * y cada pieza sale desde el principio como queda al terminar (opacidad 1, sin desplazamiento), sin capa propia. Mientras
+ * corre, cada pieza va en su capa, y Chromium pinta su letra con suavizado gris y no con el de color (subpíxel): en la Red
+ * salían las píldoras de «Tu semana» del Inicio de la coach unas con uno y otras con otro (de 192 a 796 puntos, cada
+ * corrida otras), y la ficha de Permisos (`Entra`, la tarjeta de «Su cuenta» y la de sus permisos) a veces en su primer
+ * cuadro, vacía (54 y 56 %): repetirla antes de la foto (`sinAnimacionesTerminadas`) le daba otra vez capa, y con la
+ * máquina cargada el compositor se quedaba en el primer cuadro aunque la página la diera por terminada. Las de
+ * `luma-entra` que no van con `.rise` (Ajustes, Políticas, Textos) siguen como estaban.
  */
-export const RUEDA_QUIETA = '.animate-spin{animation:none!important}';
+export const RUEDA_QUIETA = '.animate-spin,.rise{animation:none!important}';
 const conRuedaQuieta = new WeakSet<Page>();
 
 export async function ruedaQuieta(page: Page) {
@@ -231,6 +240,8 @@ const SE_QUITAN = ['a-co-m', 'a-tiembla', 'a-estampa'];
  * en su primer cuadro (opacidad 0) aunque su entrada ya terminó y el navegador diga que se ve (en Windows no pasó):
  * faltaba el saludo del Inicio o la tarjeta de Avisos, y esperar más no la traía. Se repite con la página ya quieta;
  * termina igual, punto por punto. No se quita: con `cancel` las tarjetas salían con otro suavizado (arriba).
+ * Las de `.rise` ya no corren en las fotos (`RUEDA_QUIETA`): repetirlas era lo que, con la máquina cargada, dejaba la
+ * ficha de Permisos en su primer cuadro (con la CPU 6 veces más lenta, 6 de 6). Esto queda para las otras `luma-entra`.
  */
 const ENTRADA = 'luma-entra';
 
@@ -305,6 +316,19 @@ async function alAnchoPedido(page: Page, path: string) {
  */
 export async function ratonAfuera(page: Page) {
   await page.mouse.move(1, 1);
+}
+
+/**
+ * El aviso de «Listo» de la alumna (`aviso-listo.tsx`) ya a la vista y con su cuenta en pausa: se va solo a los 6 s
+ * (`AVISO_DURA_MS`), y entre que sale y la foto pasan la ventana que se va, la espera del `foto` de cada archivo y la de
+ * `fotoFija`; con la máquina cargada pasaban de 6 s y la foto salía sin el aviso (4c-cancelar-hecho-768, 6 %). Se pausa
+ * como con el puntero encima (`onPointerEnter`, WCAG 2.2.1), con el evento y no con el ratón: el `foto` lleva el ratón a
+ * la orilla y eso lo soltaría. El aviso no cambia a la vista.
+ */
+export async function avisoQuieto(page: Page) {
+  const aviso = page.locator('[data-aviso]:not([data-saliendo])');
+  await expect(aviso).toBeVisible();
+  await aviso.evaluate((e) => e.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' })));
 }
 
 /** La captura de siempre, sin reloj y sin animaciones: lo que la red compara. `fullPage` como la pida cada prueba. */

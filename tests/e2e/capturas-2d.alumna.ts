@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Browser, type Page, type TestInfo } from '@playwright/test';
 import { ANCHOS, escribirCodigo, esComputadora, pedirCodigo, reservasDe, visit } from './alumna-helpers';
-import { fotoFija } from './capturas-comun';
+import { avisoQuieto, fotoFija } from './capturas-comun';
 
 // Capturas de Mis clases, «Tu clase», «¿Quitamos la pausa?» (2d, tarea 12), cancelar (tarea 13) y cambiar a otra clase
 // (tarea 14; las demás pantallas
@@ -206,7 +206,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(ventana.getByRole('button', { name: 'Cancelando…' })).toBeVisible();
       await foto(page, 'cancelar-cancelando');
       soltar();
-      await expect(page.locator('[data-aviso]')).toBeVisible();
+      await avisoQuieto(page);
       await expect(page.getByRole('dialog')).toHaveCount(0);
       await foto(page, 'cancelar-hecho');
       await page.unrouteAll();
@@ -310,7 +310,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       await panel.getByRole('button', { name: /, el que tienes$/ }).click();
       await quedo.click();
       await expect(page).toHaveURL(/\/mis-clases$/);
-      await expect(page.locator('[data-aviso]')).toBeVisible();
+      await avisoQuieto(page);
       await foto(page, 'cambiar-listo');
       await page.close();
 
@@ -381,7 +381,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(page.getByRole('heading', { level: 1, name: 'Solicitud enviada.' })).toBeVisible();
       await foto(page, 'congelar-enviada');
       await page.getByRole('button', { name: 'Retirar solicitud' }).click();
-      await expect(page.locator('[data-aviso]')).toBeVisible();
+      await avisoQuieto(page);
       await foto(page, 'congelar-retirada');
       await vista('congelar-retirada');
       // Al tocar un día el aviso se cierra y el resumen queda a la vista (revisión del 2026-12-05, I1).
