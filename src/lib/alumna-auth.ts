@@ -218,7 +218,9 @@ export function createAlumnaAuth(database: Db, opts: { codeLimiter?: CodeLimiter
         if (ctx.path === '/sign-in/email') {
           // Sin leer la base: por el correo escrito, exista o no. La pausa no se revisa aquí (le diría a cualquiera, sin
           // contraseña, que el correo existe): la dice databaseHooks.session.create, y solo llega ahí la contraseña correcta.
-          if (fallos.blocked(correoDe(ctx.body), ipDe(ctx))) {
+          // Se aparta el intento como fallo aquí mismo (mirar y sumar sin un await entre los dos): con una ráfaga a la vez,
+          // solo los que caben llegan a comprobar la contraseña. El `after` lo devuelve si no fue un «no coinciden».
+          if (!fallos.reserve(correoDe(ctx.body), ipDe(ctx))) {
             throw new APIError('TOO_MANY_REQUESTS', { code: ALUMNA_AUTH_ERRORS.tooManyTries, message: 'Demasiados intentos' });
           }
           return;
@@ -246,9 +248,12 @@ export function createAlumnaAuth(database: Db, opts: { codeLimiter?: CodeLimiter
       after: createAuthMiddleware(async (ctx) => {
         if (ctx.path === '/sign-in/email') {
           // `returned` es el APIError cuando la ruta lanzó (better-auth/dist/api/dispatch.mjs).
+          // El fallo ya quedó apartado en el `before`: si fue «no coinciden», se queda; si no (entró, cuenta en pausa con
+          // la correcta, correo mal escrito), se devuelve. Entrar bien, además, borra los fallos de ese correo.
           const codigo = (ctx.context.returned as { body?: { code?: unknown } } | undefined)?.body?.code;
-          if (codigo === 'INVALID_EMAIL_OR_PASSWORD') fallos.fail(correoDe(ctx.body), ipDe(ctx));
-          else if (ctx.context.newSession) fallos.clear(correoDe(ctx.body));
+          if (codigo === 'INVALID_EMAIL_OR_PASSWORD') return;
+          fallos.release(correoDe(ctx.body), ipDe(ctx));
+          if (ctx.context.newSession) fallos.clear(correoDe(ctx.body));
           return;
         }
         // Entró con código: el pase de 15 minutos para poner o cambiar la contraseña desde esta sesión (spec, §2).

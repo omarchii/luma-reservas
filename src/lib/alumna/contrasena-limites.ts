@@ -13,10 +13,19 @@ export const VENTANA_MS = 15 * 60_000;
 const MAX_LLAVES = 5000;
 const DEJAR_LLAVES = 4000;
 
-/** Fallos al entrar con contraseña. Solo cuentan los «no coinciden»; mirar no gasta y entrar bien borra los del correo. */
+/**
+ * Fallos al entrar con contraseña. Solo cuentan los «no coinciden»; mirar no gasta y entrar bien borra los del correo.
+ * Con intentos a la vez, mirar en el `before` y sumar en el `after` dejaría pasar la ráfaga entera (entre los dos corre el
+ * hash): por eso el `before` aparta el intento con `reserve` (mirar y sumar sin pausa entre los dos) y el `after` lo
+ * devuelve con `release` si al final no fue un «no coinciden».
+ */
 export type FailLimiter = {
   blocked(email: string, ip: string, now?: number): boolean;
   fail(email: string, ip: string, now?: number): void;
+  /** Si no está frenado, suma el intento como fallo de una vez y regresa `true`; si lo está, no suma y regresa `false`. */
+  reserve(email: string, ip: string, now?: number): boolean;
+  /** Devuelve un intento apartado que no terminó en «no coinciden». */
+  release(email: string, ip: string, now?: number): void;
   clear(email: string): void;
 };
 
@@ -51,18 +60,35 @@ function sumar(m: Map<string, Cuenta>, k: string, now: number) {
   m.set(k, { n: 1, reset: now + VENTANA_MS });
 }
 
+function restar(m: Map<string, Cuenta>, k: string, now: number) {
+  const c = vivo(m, k, now);
+  if (!c) return;
+  c.n -= 1;
+  if (c.n <= 0) m.delete(k);
+}
+
 export function createFailLimiter(opts: { perIp?: number } = {}): FailLimiter {
   const perIp = opts.perIp ?? FALLOS_POR_IP;
   const porCorreo = new Map<string, Cuenta>();
   const porIp = new Map<string, Cuenta>();
+  // Primero la IP, como code-limit.ts. El correo es el escrito, exista o no: no se lee la base (no revela nada).
+  const blocked = (email: string, ip: string, now = Date.now()) =>
+    (vivo(porIp, ip, now)?.n ?? 0) >= perIp || (vivo(porCorreo, limpio(email), now)?.n ?? 0) >= FALLOS_POR_CORREO;
+  const fail = (email: string, ip: string, now = Date.now()) => {
+    sumar(porIp, ip, now);
+    sumar(porCorreo, limpio(email), now);
+  };
   return {
-    blocked(email, ip, now = Date.now()) {
-      // Primero la IP, como code-limit.ts. El correo es el escrito, exista o no: no se lee la base (no revela nada).
-      return (vivo(porIp, ip, now)?.n ?? 0) >= perIp || (vivo(porCorreo, limpio(email), now)?.n ?? 0) >= FALLOS_POR_CORREO;
+    blocked,
+    fail,
+    reserve(email, ip, now = Date.now()) {
+      if (blocked(email, ip, now)) return false;
+      fail(email, ip, now);
+      return true;
     },
-    fail(email, ip, now = Date.now()) {
-      sumar(porIp, ip, now);
-      sumar(porCorreo, limpio(email), now);
+    release(email, ip, now = Date.now()) {
+      restar(porIp, ip, now);
+      restar(porCorreo, limpio(email), now);
     },
     clear(email) {
       porCorreo.delete(limpio(email));

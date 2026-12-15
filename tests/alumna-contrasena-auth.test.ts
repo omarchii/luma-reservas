@@ -122,10 +122,30 @@ describe('entrar con contraseña', () => {
     expect((await entrarCon('sofia@prueba.mx', 'Reformer2026')).status).toBe(200);
   });
 
-  it('veintiuna entradas en un minuto desde la misma IP: la 21 da 429 (customRules)', async () => {
+  it('veintiuna entradas buenas en un minuto desde la misma IP: la 21 la corta Better Auth (customRules), no los fallos', async () => {
+    await conContrasena('sofia@prueba.mx', 'Reformer2026');
     const ip = '10.9.9.9';
-    for (let i = 0; i < 20; i++) expect((await entrarCon(`x${i}@prueba.mx`, 'Reformer2026', ip)).status).not.toBe(429);
-    expect((await entrarCon('x21@prueba.mx', 'Reformer2026', ip)).status).toBe(429);
+    // Entrar bien no deja fallos: lo único que puede cortar la 21 es el tope por minuto de customRules.
+    for (let i = 0; i < 20; i++) expect((await entrarCon('sofia@prueba.mx', 'Reformer2026', ip)).status).toBe(200);
+    const res = await entrarCon('sofia@prueba.mx', 'Reformer2026', ip);
+    expect(res.status).toBe(429);
+    expect(await codigoDe(res)).not.toBe(ALUMNA_AUTH_ERRORS.tooManyTries);
+  });
+
+  it('intentos a la vez al mismo correo: solo cinco llegan a comprobar la contraseña, el resto DEMASIADOS_INTENTOS', async () => {
+    await conContrasena('sofia@prueba.mx', 'Reformer2026');
+    const res = await Promise.all(Array.from({ length: 30 }, (_, i) => entrarCon('sofia@prueba.mx', `mala-${i}-xx`, `10.7.0.${i + 1}`)));
+    const estados = res.map((r) => r.status);
+    expect(estados.filter((x) => x === 401)).toHaveLength(5);
+    expect(estados.filter((x) => x === 429)).toHaveLength(25);
+    for (const r of res.filter((x) => x.status === 429)) expect(await codigoDe(r)).toBe(ALUMNA_AUTH_ERRORS.tooManyTries);
+    expect((await entrarCon('sofia@prueba.mx', 'Reformer2026')).status).toBe(429);
+  });
+
+  it('la cuenta en pausa con la contraseña correcta no cuenta como fallo', async () => {
+    const id = await conContrasena('pausa@prueba.mx', 'Reformer2026');
+    await db.update(student).set({ active: false }).where(eq(student.id, id));
+    for (let i = 0; i < 6; i++) expect((await entrarCon('pausa@prueba.mx', 'Reformer2026')).status).toBe(403);
   });
 
   it('no se crea cuenta por /sign-up/email', async () => {
