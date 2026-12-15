@@ -7,7 +7,7 @@ import { AvisoListo, type Aviso } from '@/components/alumna/aviso-listo';
 import { AVISO_TEXTOS } from '@/lib/alumna/textos-ruta';
 
 /** La columna de en medio que se ve (`data-aviso-columna` de `AppColumns`): no la de una pantalla que ya se fue ni una escondida. */
-function columnaVisible(): Element | null {
+export function columnaVisible(): Element | null {
   for (const c of document.querySelectorAll('[data-aviso-columna]')) if (c.isConnected && seVe(c)) return c;
   return null;
 }
