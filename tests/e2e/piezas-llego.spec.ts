@@ -146,6 +146,6 @@ test.describe('Recepción', () => {
     await libre(page).click();
     await page.getByRole('button', { name: 'Seguir: cómo paga' }).click();
     await forma(page, 'Efectivo').waitFor();
-    await expect(page.getByRole('button', { name: 'Es cortesía: no se cobra' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Es cortesía', exact: true })).toHaveCount(0);
   });
 });

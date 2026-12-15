@@ -181,6 +181,8 @@ test.describe('«Reservar por una alumna» en una clase de hoy: «Llegó sin res
     await libre(hoja).click();
     await hoja.getByRole('button', { name: 'Seguir: cómo paga' }).click();
     await forma(hoja, 'Efectivo').click();
+    // Para repartir, antes «Diferentes formas de pago» (crítica 1, 2026-12-15).
+    await hoja.getByRole('button', { name: 'Diferentes formas de pago' }).click();
     await forma(hoja, 'Tarjeta').click();
     await monto(hoja, 'en efectivo').pressSequentially('1000');
     await expect(hoja.getByRole('status')).toHaveText(/^Cuadra: los montos suman \$[\d,]+\.$/);
@@ -276,14 +278,14 @@ test.describe('reservar por una alumna en una clase que no es de hoy', () => {
   test.describe.configure({ retries: 0 }); // gasta estado: la venta y el alta no se repiten
   test.beforeEach(({}, info) => test.skip(info.project.name !== 'computadora', 'Gasta estado: solo en computadora.'));
 
-  test('sin clases: «Venderle un paquete» y se guardan las dos cosas hasta el «Listo»', async ({ page }) => {
+  test('sin clases: «Vender un paquete» y se guardan las dos cosas hasta el «Listo»', async ({ page }) => {
     const v = datosAlumnas().entradas.venderYReservar;
     const hoja = await reservarEn(page, v.clase);
     await elegirA(hoja, v.nombre);
     await libre(hoja).click();
     await hoja.getByRole('button', { name: /^Reservar en el lugar \d$/ }).click(); // el servidor dice que no le quedan
-    await expect(hoja.getByText(`A ${pila(v.nombre)} no le quedan clases`)).toBeVisible();
-    await hoja.getByRole('button', { name: 'Venderle un paquete' }).click();
+    await expect(hoja.getByRole('heading', { name: 'Sin clases para este día' })).toBeVisible();
+    await hoja.getByRole('button', { name: 'Vender un paquete', exact: true }).click();
     await expect(hoja.getByLabel('Paso 1 de 3')).toBeVisible();
     await doce(hoja).click();
     await hoja.getByRole('button', { name: 'Seguir: su lugar' }).click();

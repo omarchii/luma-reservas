@@ -54,7 +54,7 @@ test('reservar por una alumna: buscarla, el día y la clase, el lugar, sin red, 
   };
   const estados = async () => {
     await visit(page, RUTA);
-    await expect(page.getByRole('heading', { name: 'A Regina no le quedan clases' }).first()).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Sin clases para este día' }).first()).toBeVisible();
   };
   const con = (abrir: () => Promise<void>) => async () => {
     await abrir();

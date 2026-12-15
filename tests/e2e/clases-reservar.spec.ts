@@ -82,11 +82,11 @@ test.describe('Gerencia', () => {
     const h = await abrirReservar(page, libre);
     await elegirAlumna(h, 'Nadia');
     await reservar(h, await elegirLugar(h, 'Nadia'));
-    await expect(h.getByRole('heading', { name: 'A Nadia no le quedan clases para este día' })).toBeVisible();
+    await expect(h.getByRole('heading', { name: 'Sin clases para este día' })).toBeVisible();
     await expect(h.getByText('necesita un paquete')).toHaveCount(0);
-    await h.getByRole('button', { name: 'Elegir a otra alumna' }).click();
-    await expect(h.getByRole('searchbox', { name: '¿Para quién?' })).toBeFocused();
-    await page.keyboard.press('Escape');
+    // Sin «Elegir a otra alumna» (crítica 1, 2026-12-15): se sale con la ✕ (D-69).
+    await expect(h.getByRole('button', { name: 'Elegir a otra alumna' })).toHaveCount(0);
+    await h.getByRole('button', { name: 'Cerrar' }).click();
     await expect(h).toBeHidden();
     await expect(renglon(page, 'Gina')).toBeVisible();
     await expect(renglon(page, 'Nadia')).toHaveCount(0);

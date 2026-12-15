@@ -25,7 +25,7 @@ const abrir = async (page: Page) => {
 };
 const libre = (page: Page) => page.getByRole('dialog').locator('label:has(input[type="radio"]:not([disabled]))').first();
 const forma = (page: Page, nombre: string) => page.getByRole('dialog').getByRole('group', { name: 'Cómo paga' }).getByRole('button', { name: new RegExp(`^${nombre}`) });
-/** Hasta «A … no le quedan clases» (el servidor la rechaza sin guardar). */
+/** Hasta «Sin clases para este día» (el servidor la rechaza sin guardar). */
 const alTropiezo = async (page: Page) => {
   const { sinClases } = datosAlumnas();
   await abrir(page);
@@ -33,11 +33,11 @@ const alTropiezo = async (page: Page) => {
   await page.getByRole('dialog').getByRole('button', { name: new RegExp(sinClases.nombre) }).first().click();
   await libre(page).click();
   await page.getByRole('button', { name: /^Reservar en el lugar \d$/ }).click();
-  await page.getByText(/no le quedan clases/).waitFor();
+  await page.getByRole('heading', { name: 'Sin clases para este día' }).waitFor();
 };
 const alPaquete = async (page: Page) => {
   await alTropiezo(page);
-  await page.getByRole('button', { name: 'Venderle un paquete' }).click();
+  await page.getByRole('button', { name: 'Vender un paquete', exact: true }).click();
   await page.getByRole('radio', { name: /^12 clases/ }).waitFor();
 };
 const alLugar = async (page: Page) => {
@@ -60,13 +60,15 @@ test('vender y reservar', async ({ page }, info) => {
     ['vyr-pago', () => alPago(page)],
     ['vyr-pago-dos', async () => {
       await alPago(page);
+      // Para repartir, antes «Diferentes formas de pago» (crítica 1, 2026-12-15).
+      await page.getByRole('button', { name: 'Diferentes formas de pago' }).click();
       await forma(page, 'Tarjeta').click();
       await page.getByRole('dialog').getByRole('textbox', { name: 'Cuánto paga en efectivo' }).pressSequentially('1050');
     }],
     ['vyr-cortesia', async () => {
       await alLugar(page);
       await page.getByRole('button', { name: 'Seguir: cómo paga' }).click();
-      await page.getByRole('button', { name: 'Es cortesía: no se cobra' }).click();
+      await page.getByRole('button', { name: 'Es cortesía', exact: true }).click();
     }],
     ['vyr-nueva', async () => {
       await abrir(page);

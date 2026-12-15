@@ -23,10 +23,12 @@ async function noSirve(page: Page, n: string, lugar: (nombre: string) => Promise
   const hoja = page.getByRole('dialog', { name: 'Reservar por una alumna' });
   await lugar(n);
   await hoja.getByRole('button', { name: /^Reservar en el lugar \d+$/ }).click();
-  await expect(hoja.getByRole('heading', { name: `A ${n} no le quedan clases para este día` })).toBeVisible();
+  await expect(hoja.getByRole('heading', { name: 'Sin clases para este día' })).toBeVisible();
   await expect(hoja.getByText(motivoDe(n))).toBeVisible();
-  await expect(hoja.getByRole('button', { name: 'Venderle un paquete' })).toHaveCount(0);
-  await expect(hoja.getByRole('button', { name: 'Elegir a otra alumna' })).toBeVisible();
+  await expect(hoja.getByRole('button', { name: 'Vender un paquete', exact: true })).toHaveCount(0);
+  // Sin vender, el aviso solo, con la ✕ (crítica 1, 2026-12-15; D-69).
+  await expect(hoja.getByRole('button', { name: 'Elegir a otra alumna' })).toHaveCount(0);
+  await expect(hoja.getByRole('button', { name: 'Cerrar' })).toBeVisible();
 }
 
 test('reservar por una alumna', async ({ page }, info) => {
@@ -81,7 +83,7 @@ test('reservar por una alumna', async ({ page }, info) => {
       async () => {
         await lugar('Nadia');
         await hoja(page).getByRole('button', { name: /^Reservar en el lugar \d+$/ }).click();
-        await expect(hoja(page).getByRole('heading', { name: 'A Nadia no le quedan clases para este día' })).toBeVisible();
+        await expect(hoja(page).getByRole('heading', { name: 'Sin clases para este día' })).toBeVisible();
       },
     ],
     // Caso de dinero 11 (opción A, aprobada el 2026-12-12): con un paquete que ese día no le sirve, sin la venta y con el motivo.

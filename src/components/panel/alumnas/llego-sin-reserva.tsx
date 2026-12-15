@@ -390,7 +390,7 @@ export function PasosLlegada({ clase: inicial, cerrar, alTerminar, paraVender }:
     cuerpo = (
       <CuerpoHojaD33 boleto={boleto} botones={null}>
         <FilaQuien nombre={completo} detalle={quien.noSirve ? textoQuedan(quien.noSirve) : undefined} />
-        <PasoSinClases nombre={nombre} conVender={false} motivo={quien.noSirve?.motivo ? textoNoSirve(quien.noSirve.motivo) : null} alVender={() => {}} alOtra={otraAlumna} />
+        <PasoSinClases conVender={false} motivo={quien.noSirve?.motivo ? textoNoSirve(quien.noSirve.motivo) : null} alVender={() => {}} alOtra={otraAlumna} />
       </CuerpoHojaD33>
     );
   } else if (visto === 'paquete' && permisos && !permisos.vender && !permisos.cortesia) {
@@ -400,7 +400,7 @@ export function PasosLlegada({ clase: inicial, cerrar, alTerminar, paraVender }:
     cuerpo = (
       <CuerpoHojaD33 boleto={boleto} botones={null}>
         <FilaQuien nombre={completo} />
-        <PasoSinClases nombre={nombre} conVender={false} alVender={() => {}} alOtra={otraAlumna} />
+        <PasoSinClases conVender={false} alVender={() => {}} alOtra={otraAlumna} />
       </CuerpoHojaD33>
     );
   } else if (visto === 'paquete') {

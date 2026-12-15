@@ -9,7 +9,7 @@ import {
   ALTA_YA_QUEDO, altaParaMandar, campoDelError, cerroLaReserva, correoEsDe, DATOS_VACIOS, datosCompletos, datosParaEnviar, esAltaRepetida, esLlegada, guardarAlta, idsAlGuardar,
   guardarLlegada, guardarSoloElPaquete, guardarVenderYReservar, llaveAlta, llaveLlegada, llaveVenderYReservar, nuevaApertura, pasosDeAlta, pasosDeLlegada, puntitos, sigueSinMuestra, sinClasesPorSena, sinLaMuestra, textoListoAlta,
 } from '@/lib/panel/alumnas/alta';
-import { PAGO_VACIO, escribirMonto, tocarForma } from '@/lib/panel/alumnas/pago';
+import { PAGO_VACIO, elegirReparto, escribirMonto, tocarForma } from '@/lib/panel/alumnas/pago';
 import { ventaParaMandar } from '@/lib/panel/alumnas/venta';
 import { guardarPendiente, pendienteDe, soltarPendiente } from '@/lib/panel/alumnas/pendientes';
 
@@ -164,7 +164,7 @@ describe('lo que manda el alta: solo un pago que cuadra, con el precio que se en
   });
   it('con paquete y sin forma, o repartido sin cuadrar: nada (el botón va apagado)', () => {
     expect(altaParaMandar(IDS, MARISOL, { p: DOCE, estado: PAGO_VACIO })).toBeNull();
-    const dos = escribirMonto(escribirMonto(tocarForma(efectivo, 'tarjeta'), 'efectivo', '1000'), 'tarjeta', '1000'); // faltan $100
+    const dos = escribirMonto(escribirMonto(tocarForma(elegirReparto(efectivo, true), 'tarjeta'), 'efectivo', '1000'), 'tarjeta', '1000'); // faltan $100
     expect(altaParaMandar(IDS, MARISOL, { p: DOCE, estado: dos })).toBeNull();
   });
 });
@@ -653,7 +653,7 @@ describe('«Venderle solo el paquete» (la clase se llenó, dibujo de lo apartad
     expect(pendienteDe(L)).toBeNull();
   });
   it('el monto y la forma de pago, iguales a la venta normal y a vender y reservar (efectivo, dos formas y cortesía)', async () => {
-    const dos = escribirMonto(tocarForma(efectivo, 'tarjeta'), 'efectivo', '1000');
+    const dos = escribirMonto(tocarForma(elegirReparto(efectivo, true), 'tarjeta'), 'efectivo', '1000');
     for (const estado of [efectivo, dos, { ...PAGO_VACIO, cortesia: true }]) {
       const recibida = vi.fn(async () => ({ ok: true as const, data: { reformerNumber: 4 } }));
       const vende = vi.fn(async () => ({ ok: true as const, data: {} }));

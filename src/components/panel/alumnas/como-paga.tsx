@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowLeftRight, Banknote, CircleAlert, CircleCheck, CreditCard, Gift, Pencil, UserRound, Wallet } from 'lucide-react';
+import { ArrowLeftRight, Banknote, CircleAlert, CircleCheck, CreditCard, Gift, Pencil, Split, UserRound, Wallet } from 'lucide-react';
 import { useReducedMotion } from 'motion/react';
 import { useId, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { LIGA } from '@/components/kit/renglon-dato';
@@ -13,8 +13,10 @@ import {
   NOMBRE_FORMA,
   cuentaDelPago,
   elegirCortesia,
+  elegirReparto,
   escribirMonto,
   leerPesos,
+  ofreceCortesia,
   tocarForma,
   type CuentaDelPago,
   type EstadoDeLaCuenta,
@@ -28,9 +30,9 @@ import { TARJETA_OPCION, TARJETA_OPCION_OFF, TARJETA_OPCION_ON } from './elegir-
 
 /*
  * «¿Cómo paga?» (spec 8.2 y 8.3; bloque 6, `pago6h`, p6-linea.js:242-252, con `rep: 'toca'`): la boleta del paquete, las
- * tres formas (tocar = prender o apagar; con dos o más, su número), los montos con «Se pone solo» y el renglón de estado.
- * La cuenta es de `cuentaDelPago`: aquí solo se pinta. El apoyo y la cortesía no van aquí: la hoja pone la liga justo
- * debajo (sin error) y el apoyo en `apoyo` de `HojaD33`, para que el error los quite (D-54); el renglón de estado sí se
+ * tres formas (sin el reparto, tocar una la elige sola; con «Diferentes formas de pago», tocar = prender o apagar y, con
+ * dos o más, su número; crítica 1, 2026-12-15), los montos con «Se pone solo» y el renglón de estado. La cuenta es de
+ * `cuentaDelPago`: aquí solo se pinta. El apoyo y las ligas no van aquí: la hoja pone `LigasDelPago` justo debajo (sin error) y el apoyo en `apoyo` de `HojaD33`, para que el error los quite (D-54); el renglón de estado sí se
  * queda. `apagado`: mientras la hoja guarda, las formas y los montos no se tocan y se ven igual.
  */
 
@@ -298,13 +300,27 @@ function Monto({ m, apagado, alEscribir }: { m: MontoDelPago; apagado: boolean; 
   );
 }
 
+type PropsLigas = { estado: EstadoPago; alCambiar: (e: EstadoPago) => void; apagado?: boolean };
+
 /**
- * «Es cortesía: no se cobra» (c-tx b2-co, p2-linea.css:266-267): la liga de siempre, al centro y de 40 de alto. Va justo
- * debajo de `ComoPaga` y antes del renglón de apoyo, solo sin error (`pago6h`, p6-linea.js:248-250). Queda a 8 de lo de
- * arriba y de lo de abajo, como el dibujo (14 menos 6, p6-linea.css:76, 103): aquí son −8 porque `CuerpoHojaD33` separa
- * con 16. `apagado`: mientras guarda, no se toca y se ve igual.
+ * El renglón de las ligas del pago (crítica 1, 2026-12-15): «Es cortesía» a la izquierda y «Diferentes formas de pago» a
+ * la derecha. La cortesía sale con su permiso (`cortesia`) y mientras el pago no esté repartido (D-51, `ofreceCortesia`);
+ * si no, «Diferentes formas de pago» se queda sola a la derecha. Si no caben las dos (360 con la letra grande), la de la
+ * derecha baja a su propio renglón, sin cortar (DESIGN_RULES §6, «Todo se adapta al espacio que tiene»). Va justo debajo
+ * de `ComoPaga` y antes del renglón de apoyo, solo sin error (`pago6h`, p6-linea.js:248-250); queda a 8 de lo de arriba y
+ * de lo de abajo (−8, porque `CuerpoHojaD33` separa con 16). `apagado`: mientras guarda, no se tocan y se ven igual.
  */
-export function LigaCortesia({ estado, alCambiar, apagado = false }: { estado: EstadoPago; alCambiar: (e: EstadoPago) => void; apagado?: boolean }) {
+export function LigasDelPago({ estado, alCambiar, cortesia, apagado = false }: PropsLigas & { cortesia: boolean }) {
+  return (
+    <div className="-my-2 flex flex-wrap items-center justify-between gap-x-4">
+      {ofreceCortesia(estado, cortesia) ? <LigaCortesia estado={estado} alCambiar={alCambiar} apagado={apagado} /> : null}
+      <LigaReparto estado={estado} alCambiar={alCambiar} apagado={apagado} />
+    </div>
+  );
+}
+
+/** «Es cortesía» (c-tx b2-co, p2-linea.css:266-267; sin «: no se cobra» desde la crítica 1, 2026-12-15): la liga de siempre, de 40 de alto. */
+function LigaCortesia({ estado, alCambiar, apagado = false }: PropsLigas) {
   const Icono = estado.cortesia ? CircleCheck : Gift;
   return (
     <button
@@ -312,10 +328,31 @@ export function LigaCortesia({ estado, alCambiar, apagado = false }: { estado: E
       aria-pressed={estado.cortesia}
       disabled={apagado}
       onClick={() => alCambiar(elegirCortesia(estado, !estado.cortesia))}
-      className={cn(LIGA, '-my-2 min-h-10 self-center disabled:not-aria-busy:opacity-100')}
+      className={cn(LIGA, 'min-h-10 disabled:not-aria-busy:opacity-100')}
     >
       <Icono className="size-[1.125rem] text-em" strokeWidth={1.8} aria-hidden />
-      Es cortesía: no se cobra
+      Es cortesía
+    </button>
+  );
+}
+
+/**
+ * «Diferentes formas de pago» (crítica 1, 2026-12-15): prende el reparto (ahí se tocan dos o tres y salen los montos) y,
+ * tocada otra vez, regresa a una sola forma (`elegirReparto`). Igual que la cortesía: la misma liga, su ícono a la
+ * izquierda (`Split`, «varias formas»; prendida, la palomita) y `aria-pressed`. Siempre a la derecha (`ml-auto`).
+ */
+function LigaReparto({ estado, alCambiar, apagado = false }: PropsLigas) {
+  const Icono = estado.repartir ? CircleCheck : Split;
+  return (
+    <button
+      type="button"
+      aria-pressed={estado.repartir}
+      disabled={apagado}
+      onClick={() => alCambiar(elegirReparto(estado, !estado.repartir))}
+      className={cn(LIGA, 'ml-auto min-h-10 disabled:not-aria-busy:opacity-100')}
+    >
+      <Icono className="size-[1.125rem] text-em" strokeWidth={1.8} aria-hidden />
+      Diferentes formas de pago
     </button>
   );
 }

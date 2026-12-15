@@ -3,13 +3,13 @@
 import { Calendar, ChevronRight, Ticket } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { ComoPaga, LigaCortesia, apoyoDelPago } from '@/components/panel/alumnas/como-paga';
+import { ComoPaga, LigasDelPago, apoyoDelPago } from '@/components/panel/alumnas/como-paga';
 import { ElegirPaquete } from '@/components/panel/alumnas/elegir-paquete';
 import { LIGA } from '@/components/kit/renglon-dato';
 import { BotonesHoja, CuerpoHojaD33, Pie, Tropiezo } from '@/components/panel/hoja-d33';
 import { Button } from '@/components/ui/button';
 import type { PaqueteParaVender } from '@/lib/equipo/para-vender';
-import { cuentaDelPago, ofreceCortesia, pagoParaEnviar, type EstadoPago } from '@/lib/panel/alumnas/pago';
+import { cuentaDelPago, pagoParaEnviar, type EstadoPago } from '@/lib/panel/alumnas/pago';
 
 /*
  * Los pasos de vender (tarea 4): el paquete (`paqueteP`, p2-linea.js:282-283) y «¿Cómo paga?» (`pago6`, p6-linea.js:274-283).
@@ -90,7 +90,7 @@ export type PropsPasoPago = {
 
 /**
  * «¿Cómo paga …?»: mientras guarda, su texto sin «Regresar» (`b1va`), el botón apagado sin perder el foco (`loading`: sin
- * `disabled`, `button.tsx`) y las formas, los montos y la cortesía apagados (revisión aparte, B1 y M5). La cortesía va debajo
+ * `disabled`, `button.tsx`) y las formas, los montos y las ligas apagados (revisión aparte, B1 y M5). Las ligas van debajo
  * de las formas y antes del apoyo, sin error (`pago6h`; revisión aparte, M3). El título lo pone cada hoja (`CambiaEncabezado`;
  * sin ícono: es un paso que sigue dentro de la hoja, respuesta 5 del usuario).
  */
@@ -115,7 +115,8 @@ export function PasoPago({ paquete, abajo, pago, alCambiar, puede, error, guarda
     >
       {arriba}
       <ComoPaga paquete={paquete} abajo={abajo} estado={pago} alCambiar={alCambiar} conFormas={puede.vender} apagado={guardando} />
-      {!error && puede.vender && ofreceCortesia(pago, puede.cortesia) ? <LigaCortesia estado={pago} alCambiar={alCambiar} apagado={guardando} /> : null}
+      {/* «Es cortesía» y «Diferentes formas de pago» en un renglón (crítica 1, 2026-12-15); sin vender (solo cortesía), ninguna. */}
+      {!error && puede.vender ? <LigasDelPago estado={pago} alCambiar={alCambiar} cortesia={puede.cortesia} apagado={guardando} /> : null}
     </CuerpoHojaD33>
   );
 }

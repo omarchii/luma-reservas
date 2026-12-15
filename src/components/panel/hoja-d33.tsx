@@ -115,8 +115,8 @@ export function HojaD33({ open, onOpenChange, icono, titulo, bajoTitulo, bajoTit
  * título y el alto de la hoja sin cerrarla. Se actualiza cuando cambia el título o el renglón (el ícono, con ellos).
  * **Un solo `CambiaEncabezado` montado a la vez** (es un solo lugar: dos se pisan y, al desmontarse uno, vuelve el de
  * la hoja): quien usa `PasosReservar` (que pone el suyo) no pone otro. `sinSalida`: el paso decide la ✕ (D-67); sin decirlo,
- * la de la hoja. `sinSalida={false}`: el paso trae su «Regresar» o su «No…» y va sin la ✕ aunque la hoja la lleve («Vender
- * y reservar», dibujo de lo apartado de Alumnas, parte 2, aprobado el 2026-12-12).
+ * la de la hoja. `sinSalida={false}`: el paso trae su «No…» y va sin la ✕ aunque la hoja la lleve (D-69). Un paso con
+ * «Regresar» lleva la ✕ además (D-69, punto 4; crítica 1, 2026-12-15: «Vender y reservar»), menos mientras guarda.
  */
 export function CambiaEncabezado({ icono, titulo, bajoTitulo, bajoTituloSoloPc, alta, centrado, sinSalida }: { icono: ReactNode; titulo: string; bajoTitulo?: string; bajoTituloSoloPc?: boolean; alta?: boolean; centrado?: boolean; sinSalida?: boolean }) {
   const poner = use(PonerEncabezado);

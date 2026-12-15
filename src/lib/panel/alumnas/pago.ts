@@ -3,9 +3,10 @@ import { formatMXN } from '@/lib/formato-dinero';
 
 /*
  * «¿Cómo paga?» con una o varias formas (spec 8.2; D-38 y D-51), portado del dibujo (`p6-linea.js:189-268`: `cta6`, `st6`,
- * `pago6h`; `FP` en `p2-linea.js:255`), con «se reparte tocando otra forma» (`rep: 'toca'`, el elegido). Puro: lo usan las
- * cuatro hojas que venden, en el navegador. Un toque paga todo con una forma; tocar otra reparte: se escriben las primeras
- * y la última se pone sola con lo que falta, mientras no se escriba a mano. Lo escrito son pesos enteros (los precios lo son,
+ * `pago6h`; `FP` en `p2-linea.js:255`). Puro: lo usan las cuatro hojas que venden, en el navegador. Desde la crítica 1
+ * (2026-12-15) ya no se reparte tocando otra forma: un toque elige una forma y tocar otra la cambia; «Diferentes formas de
+ * pago» prende el reparto (`repartir`), y ahí, como antes, se tocan dos o tres: se escriben las primeras y la última se
+ * pone sola con lo que falta, mientras no se escriba a mano. Lo escrito son pesos enteros (los precios lo son,
  * `EN_PESOS`); la cuenta va en centavos, para que un precio viejo con centavos igual cuadre. Lo único que arma el pago que
  * se manda es `pagoParaEnviar`: nunca uno que no sume el precio.
  */
@@ -24,10 +25,11 @@ export const NOMBRE_FORMA: Record<Forma, { nombre: string; como: string; apoyo: 
 /**
  * Lo que la hoja lleva del pago. `formas`, en el orden en que se tocaron (de ahí su número); `montos`, lo escrito (solo
  * dígitos: pesos enteros; sin llave si está vacío); `aMano`, si la última se escribió a mano siendo la última (entonces ya
- * no se pone sola); `cortesia`, en lugar de las formas.
+ * no se pone sola); `cortesia`, en lugar de las formas; `repartir`, «Diferentes formas de pago» prendido (crítica 1,
+ * 2026-12-15): solo así tocar otra forma la suma en vez de cambiarla.
  */
-export type EstadoPago = { formas: Forma[]; montos: Partial<Record<Forma, string>>; aMano: Partial<Record<Forma, boolean>>; cortesia: boolean };
-export const PAGO_VACIO: EstadoPago = { formas: [], montos: {}, aMano: {}, cortesia: false };
+export type EstadoPago = { formas: Forma[]; montos: Partial<Record<Forma, string>>; aMano: Partial<Record<Forma, boolean>>; cortesia: boolean; repartir: boolean };
+export const PAGO_VACIO: EstadoPago = { formas: [], montos: {}, aMano: {}, cortesia: false, repartir: false };
 
 const sinLlave = <T>(o: Partial<Record<Forma, T>>, f: Forma): Partial<Record<Forma, T>> => {
   const r = { ...o };
@@ -36,20 +38,34 @@ const sinLlave = <T>(o: Partial<Record<Forma, T>>, f: Forma): Partial<Record<For
 };
 
 /**
- * Tocar una forma: si ya está, se quita (con su monto y su «a mano»); si no, va al final. Siempre quita la cortesía. Al quedar
+ * Tocar una forma. Siempre quita la cortesía. Sin el reparto (crítica 1, 2026-12-15): la elige sola; si es la que ya
+ * estaba, se quita (como antes, tocar la elegida la apaga). Con el reparto: si ya está, se quita (con su monto y su «a
+ * mano»); si no, va al final. Al quedar
  * una forma o ninguna ya no se ve ningún monto, así que se olvida todo lo escrito: si no, al volver a repartir regresaría solo
  * y el botón se prendería sin que nadie escribiera. De tres a dos, las que quedan conservan lo que se ve; la que pasa a
  * ponerse sola olvida lo que tenía escrito, por lo mismo.
  */
 export function tocarForma(e: EstadoPago, f: Forma): EstadoPago {
+  if (!e.repartir) return { formas: e.formas.includes(f) ? [] : [f], montos: {}, aMano: {}, cortesia: false, repartir: false };
   if (e.formas.includes(f)) {
     const formas = e.formas.filter((x) => x !== f);
-    if (formas.length < 2) return { formas, montos: {}, aMano: {}, cortesia: false };
+    if (formas.length < 2) return { formas, montos: {}, aMano: {}, cortesia: false, repartir: true };
     const ultima = formas[formas.length - 1];
     const montos = sinLlave(e.montos, f);
-    return { formas, montos: e.aMano[ultima] ? montos : sinLlave(montos, ultima), aMano: sinLlave(e.aMano, f), cortesia: false };
+    return { formas, montos: e.aMano[ultima] ? montos : sinLlave(montos, ultima), aMano: sinLlave(e.aMano, f), cortesia: false, repartir: true };
   }
-  return { formas: [...e.formas, f], montos: e.montos, aMano: e.aMano, cortesia: false };
+  return { formas: [...e.formas, f], montos: e.montos, aMano: e.aMano, cortesia: false, repartir: true };
+}
+
+/**
+ * «Diferentes formas de pago» (crítica 1, 2026-12-15). Con `true` prende el reparto: la forma elegida se queda como la
+ * primera y quita la cortesía (con el reparto no se ofrece, D-51). Con `false` regresa a una sola forma: se queda la
+ * primera que se tocó (o ninguna, si no había) y se olvida lo escrito, como al quedar una sola forma en el reparto.
+ */
+export function elegirReparto(e: EstadoPago, si: boolean): EstadoPago {
+  return si
+    ? { formas: e.formas, montos: e.montos, aMano: e.aMano, cortesia: false, repartir: true }
+    : { formas: e.formas.slice(0, 1), montos: {}, aMano: {}, cortesia: false, repartir: false };
 }
 
 /**
@@ -66,9 +82,9 @@ export function escribirMonto(e: EstadoPago, f: Forma, texto: string): EstadoPag
   return { ...e, montos, aMano };
 }
 
-/** «Es cortesía: no se cobra»: con `true` quita las formas y sus montos; con `false`, solo la cortesía. */
+/** «Es cortesía»: con `true` quita las formas, sus montos y el reparto; con `false`, solo la cortesía. */
 export function elegirCortesia(e: EstadoPago, si: boolean): EstadoPago {
-  return si ? { formas: [], montos: {}, aMano: {}, cortesia: true } : { ...e, cortesia: false };
+  return si ? { formas: [], montos: {}, aMano: {}, cortesia: true, repartir: false } : { ...e, cortesia: false };
 }
 
 /**
@@ -170,7 +186,10 @@ export function pagoParaEnviar(e: EstadoPago, precioCents: number): Pago | null 
   return { cortesia: false, precioVisto: precioCents, pagos };
 }
 
-/** «Es cortesía: no se cobra» se ofrece con su permiso y mientras el pago no esté repartido (D-51); con una forma elegida, sí. */
+/**
+ * «Es cortesía» se ofrece con su permiso y mientras el pago no esté repartido (D-51): ni con dos formas ni con «Diferentes
+ * formas de pago» prendido (crítica 1, 2026-12-15); con una forma elegida, sí.
+ */
 export function ofreceCortesia(e: EstadoPago, puede: boolean): boolean {
-  return puede && e.formas.length < 2;
+  return puede && !e.repartir && e.formas.length < 2;
 }

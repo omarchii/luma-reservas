@@ -4,7 +4,7 @@ import { FORMA_TEXTO, pagoSchema } from '@/lib/equipo/ventas';
 import { formatMXN } from '@/lib/formato-dinero';
 import {
   FORMAS, NOMBRE_FORMA, PAGO_VACIO, QUE_ALTA, QUE_LLEGO, QUE_VENDER_Y_RESERVAR,
-  cuentaDelPago, elegirCortesia, escribirMonto, leerPesos, ofreceCortesia, pagoParaEnviar, tocarForma,
+  cuentaDelPago, elegirCortesia, elegirReparto, escribirMonto, leerPesos, ofreceCortesia, pagoParaEnviar, tocarForma,
   type EstadoPago, type Forma,
 } from '@/lib/panel/alumnas/pago';
 
@@ -12,6 +12,9 @@ const DOCE = 210000; // «12 clases», $2,100, en centavos
 type Paso = (e: EstadoPago) => EstadoPago;
 const toca = (f: Forma): Paso => (e) => tocarForma(e, f);
 const escribe = (f: Forma, texto: string): Paso => (e) => escribirMonto(e, f, texto);
+/** «Diferentes formas de pago» (crítica 1, 2026-12-15): prende o apaga el reparto. */
+const reparte: Paso = (e) => elegirReparto(e, true);
+const unaSola: Paso = (e) => elegirReparto(e, false);
 const con = (...pasos: Paso[]) => pasos.reduce((e, p) => p(e), PAGO_VACIO);
 /** [forma, número, centavos, se pone sola] de cada monto. */
 const montos = (e: EstadoPago, precio = DOCE) => cuentaDelPago(e, precio).montos.map((m) => [m.forma, m.numero, m.cents, m.solo]);
@@ -47,19 +50,43 @@ describe('leerPesos (lo escrito: pesos enteros, como `num6` y el campo numérico
 });
 
 describe('tocar, escribir y la cortesía', () => {
-  it('tocar suma la forma al final (el orden del toque); tocarla otra vez la quita con su monto; no cambia lo que recibe', () => {
-    const e = con(toca('tarjeta'), toca('efectivo'), escribe('tarjeta', '500'));
+  it('sin reparto, tocar una forma la elige sola: tocar otra la cambia y tocar la misma la quita (crítica 1, 2026-12-15)', () => {
+    const efectivo = con(toca('efectivo'));
+    expect(efectivo).toEqual({ formas: ['efectivo'], montos: {}, aMano: {}, cortesia: false, repartir: false });
+    expect(tocarForma(efectivo, 'tarjeta')).toEqual({ formas: ['tarjeta'], montos: {}, aMano: {}, cortesia: false, repartir: false });
+    expect(tocarForma(efectivo, 'efectivo')).toEqual(PAGO_VACIO);
+    expect(montos(con(toca('efectivo'), toca('tarjeta'), toca('transferencia')))).toEqual([]);
+  });
+
+  it('«Diferentes formas de pago» prende el reparto: la forma elegida se queda como la primera y tocar otra la suma', () => {
+    const e = con(toca('efectivo'), reparte);
+    expect(e).toEqual({ formas: ['efectivo'], montos: {}, aMano: {}, cortesia: false, repartir: true });
+    expect(tocarForma(e, 'tarjeta').formas).toEqual(['efectivo', 'tarjeta']);
+    expect(con(reparte)).toEqual({ ...PAGO_VACIO, repartir: true });
+    // Desde la cortesía: la cortesía se quita (con el reparto no se ofrece).
+    expect(elegirReparto(elegirCortesia(PAGO_VACIO, true), true)).toEqual({ ...PAGO_VACIO, repartir: true });
+  });
+
+  it('apagar el reparto regresa a una sola forma: la primera tocada, sin montos; sin ninguna, ninguna', () => {
+    const tres = con(reparte, toca('tarjeta'), toca('efectivo'), toca('transferencia'), escribe('tarjeta', '500'), escribe('efectivo', '1000'));
+    expect(elegirReparto(tres, false)).toEqual({ formas: ['tarjeta'], montos: {}, aMano: {}, cortesia: false, repartir: false });
+    expect(con(reparte, unaSola)).toEqual(PAGO_VACIO);
+    expect(cuentaDelPago(elegirReparto(tres, false), DOCE).boton).toEqual({ texto: 'Ya pagó $2,100', listo: true });
+  });
+
+  it('con el reparto, tocar suma la forma al final (el orden del toque); tocarla otra vez la quita con su monto; no cambia lo que recibe', () => {
+    const e = con(reparte, toca('tarjeta'), toca('efectivo'), escribe('tarjeta', '500'));
     expect(e.formas).toEqual(['tarjeta', 'efectivo']);
     const sin = tocarForma(e, 'tarjeta');
-    expect(sin).toEqual({ formas: ['efectivo'], montos: {}, aMano: {}, cortesia: false });
+    expect(sin).toEqual({ formas: ['efectivo'], montos: {}, aMano: {}, cortesia: false, repartir: true });
     expect(e.formas).toEqual(['tarjeta', 'efectivo']); // la de antes no cambió
-    expect(PAGO_VACIO).toEqual({ formas: [], montos: {}, aMano: {}, cortesia: false });
+    expect(PAGO_VACIO).toEqual({ formas: [], montos: {}, aMano: {}, cortesia: false, repartir: false });
   });
 
   it('al quedar una forma o ninguna se olvida lo escrito: ningún monto que ya no se veía regresa solo', () => {
-    const dos = con(toca('efectivo'), toca('tarjeta'), escribe('efectivo', '1000'), escribe('tarjeta', '900'));
+    const dos = con(reparte, toca('efectivo'), toca('tarjeta'), escribe('efectivo', '1000'), escribe('tarjeta', '900'));
     const una = tocarForma(dos, 'tarjeta');
-    expect(una).toEqual({ formas: ['efectivo'], montos: {}, aMano: {}, cortesia: false });
+    expect(una).toEqual({ formas: ['efectivo'], montos: {}, aMano: {}, cortesia: false, repartir: true });
     expect(cuentaDelPago(una, DOCE).boton).toEqual({ texto: 'Ya pagó $2,100', listo: true });
     // 2 → 1 → 2, con la misma y con otra forma: falta escribir y el botón, apagado.
     for (const f of ['tarjeta', 'transferencia'] as const) {
@@ -67,11 +94,11 @@ describe('tocar, escribir y la cortesía', () => {
       expect(montos(otra), f).toEqual([['efectivo', 1, 0, false], [f, 2, 0, true]]);
       expect(cuentaDelPago(otra, DOCE), f).toMatchObject({ estado: { tipo: 'falta_escribir' }, boton: { listo: false } });
     }
-    expect(tocarForma(una, 'efectivo')).toEqual(PAGO_VACIO);
+    expect(tocarForma(una, 'efectivo')).toEqual({ ...PAGO_VACIO, repartir: true });
   });
 
   it('de tres a dos, lo que se ve se queda', () => {
-    const tres = con(toca('efectivo'), toca('tarjeta'), toca('transferencia'), escribe('efectivo', '500'), escribe('tarjeta', '1000'), escribe('transferencia', '300'));
+    const tres = con(reparte, toca('efectivo'), toca('tarjeta'), toca('transferencia'), escribe('efectivo', '500'), escribe('tarjeta', '1000'), escribe('transferencia', '300'));
     expect(montos(tocarForma(tres, 'efectivo'))).toEqual([['tarjeta', 1, 100000, false], ['transferencia', 2, 30000, false]]);
     expect(montos(tocarForma(tres, 'tarjeta'))).toEqual([['efectivo', 1, 50000, false], ['transferencia', 2, 30000, false]]);
   });
@@ -82,19 +109,19 @@ describe('tocar, escribir y la cortesía', () => {
   });
 
   it('de tres a dos, la que pasa a ponerse sola olvida lo que tenía escrito: al tocar otra tercera no regresa', () => {
-    const tres = con(toca('efectivo'), toca('tarjeta'), toca('transferencia'), escribe('efectivo', '500'), escribe('tarjeta', '1000'));
+    const tres = con(reparte, toca('efectivo'), toca('tarjeta'), toca('transferencia'), escribe('efectivo', '500'), escribe('tarjeta', '1000'));
     const dos = tocarForma(tres, 'transferencia');
     expect(montos(dos)).toEqual([['efectivo', 1, 50000, false], ['tarjeta', 2, 160000, true]]);
     const otra = tocarForma(dos, 'transferencia');
     expect(montos(otra)).toEqual([['efectivo', 1, 50000, false], ['tarjeta', 2, 0, false], ['transferencia', 3, 0, true]]);
     expect(cuentaDelPago(otra, DOCE)).toMatchObject({ estado: { tipo: 'falta_escribir' }, boton: { listo: false } });
     // Si se escribió a mano siendo la última, es lo que se ve: se queda.
-    const aMano = con(toca('efectivo'), toca('tarjeta'), escribe('efectivo', '500'), escribe('tarjeta', '1000'), toca('transferencia'), toca('transferencia'));
+    const aMano = con(reparte, toca('efectivo'), toca('tarjeta'), escribe('efectivo', '500'), escribe('tarjeta', '1000'), toca('transferencia'), toca('transferencia'));
     expect(montos(aMano)).toEqual([['efectivo', 1, 50000, false], ['tarjeta', 2, 100000, false]]);
   });
 
   it('escribir: «a mano» solo cuenta en la última; borrarla o dejarla en 0 la vuelve a poner sola; una forma no elegida no se escribe', () => {
-    const e = con(toca('efectivo'), toca('tarjeta'), escribe('efectivo', '$1,000'));
+    const e = con(reparte, toca('efectivo'), toca('tarjeta'), escribe('efectivo', '$1,000'));
     expect(e.montos).toEqual({ efectivo: '1000' });
     expect(e.aMano).toEqual({});
     const aMano = escribirMonto(e, 'tarjeta', '900');
@@ -104,9 +131,9 @@ describe('tocar, escribir y la cortesía', () => {
     expect(escribirMonto(e, 'transferencia', '300')).toBe(e);
   });
 
-  it('la cortesía quita las formas y sus montos; tocar una forma quita la cortesía', () => {
-    const e = elegirCortesia(con(toca('efectivo'), toca('tarjeta'), escribe('efectivo', '1000')), true);
-    expect(e).toEqual({ formas: [], montos: {}, aMano: {}, cortesia: true });
+  it('la cortesía quita las formas, sus montos y el reparto; tocar una forma quita la cortesía', () => {
+    const e = elegirCortesia(con(reparte, toca('efectivo'), toca('tarjeta'), escribe('efectivo', '1000')), true);
+    expect(e).toEqual({ formas: [], montos: {}, aMano: {}, cortesia: true, repartir: false });
     expect(tocarForma(e, 'tarjeta')).toMatchObject({ formas: ['tarjeta'], cortesia: false });
     expect(elegirCortesia(e, false).cortesia).toBe(false);
   });
@@ -130,7 +157,7 @@ describe('la cuenta (cuentaDelPago, en centavos; textos de st6 y pago6h)', () =>
   });
 
   it('dos formas: recién tocadas falta el primero; escrito el primero, la otra se pone sola con lo que falta y cuadra', () => {
-    const dos = con(toca('efectivo'), toca('tarjeta'));
+    const dos = con(reparte, toca('efectivo'), toca('tarjeta'));
     expect(montos(dos)).toEqual([['efectivo', 1, 0, false], ['tarjeta', 2, 0, true]]);
     expect(estado(dos)).toEqual({ tipo: 'falta_escribir', texto: 'Escribe el primer monto; el otro se pone solo.', boton: 'Falta escribir un monto' });
     expect(cuentaDelPago(dos, DOCE).boton).toEqual({ texto: 'Falta escribir un monto', listo: false });
@@ -142,25 +169,25 @@ describe('la cuenta (cuentaDelPago, en centavos; textos de st6 y pago6h)', () =>
   });
 
   it('falta escribir, faltan, sobran y una forma en $0 (los casos falta y sobra de PRE6)', () => {
-    const falta = con(toca('efectivo'), toca('tarjeta'), escribe('efectivo', '1000'), escribe('tarjeta', '1000'));
+    const falta = con(reparte, toca('efectivo'), toca('tarjeta'), escribe('efectivo', '1000'), escribe('tarjeta', '1000'));
     expect(estado(falta)).toEqual({ tipo: 'faltan', texto: 'Faltan $100 para completar los $2,100.', boton: 'Faltan $100' });
-    const sobra = con(toca('efectivo'), toca('tarjeta'), escribe('efectivo', '1500'), escribe('tarjeta', '1000'));
+    const sobra = con(reparte, toca('efectivo'), toca('tarjeta'), escribe('efectivo', '1500'), escribe('tarjeta', '1000'));
     expect(estado(sobra)).toEqual({ tipo: 'sobran', texto: 'Sobran $400: revisa los montos.', boton: 'Sobran $400' });
-    const sobraSola = con(toca('efectivo'), toca('tarjeta'), escribe('efectivo', '3000'));
+    const sobraSola = con(reparte, toca('efectivo'), toca('tarjeta'), escribe('efectivo', '3000'));
     expect(montos(sobraSola)[1]).toEqual(['tarjeta', 2, 0, true]);
     expect(estado(sobraSola)).toMatchObject({ tipo: 'sobran', texto: 'Sobran $900: revisa los montos.' });
-    const enCero = con(toca('efectivo'), toca('tarjeta'), escribe('efectivo', '2100'));
+    const enCero = con(reparte, toca('efectivo'), toca('tarjeta'), escribe('efectivo', '2100'));
     expect(estado(enCero)).toEqual({ tipo: 'en_cero', texto: 'Una forma quedó en $0: baja la otra o quítala.', boton: 'Revisa los montos' });
-    const sinLaSola = con(toca('efectivo'), toca('tarjeta'), escribe('tarjeta', '2100'));
+    const sinLaSola = con(reparte, toca('efectivo'), toca('tarjeta'), escribe('tarjeta', '2100'));
     expect(estado(sinLaSola)).toEqual({ tipo: 'falta_escribir', texto: 'Falta escribir un monto.', boton: 'Falta escribir un monto' });
     for (const e of [falta, sobra, sobraSola, enCero, sinLaSola]) expect(cuentaDelPago(e, DOCE)).toMatchObject({ cuadra: false, boton: { listo: false } });
   });
 
   it('tres formas: lo recién tocado, cuadra con la tercera sola, y escritas a mano que suman de más o de menos', () => {
-    const tres = con(toca('efectivo'), toca('tarjeta'), toca('transferencia'));
+    const tres = con(reparte, toca('efectivo'), toca('tarjeta'), toca('transferencia'));
     expect(estado(tres)?.texto).toBe('Escribe los dos primeros; el otro se pone solo.');
     expect(estado(escribirMonto(tres, 'efectivo', '500'))?.texto).toBe('Escribe los dos primeros; el otro se pone solo.');
-    const cuadra = con(toca('efectivo'), toca('tarjeta'), toca('transferencia'), escribe('efectivo', '500'), escribe('tarjeta', '1000'));
+    const cuadra = con(reparte, toca('efectivo'), toca('tarjeta'), toca('transferencia'), escribe('efectivo', '500'), escribe('tarjeta', '1000'));
     expect(montos(cuadra)).toEqual([['efectivo', 1, 50000, false], ['tarjeta', 2, 100000, false], ['transferencia', 3, 60000, true]]);
     expect(cuentaDelPago(cuadra, DOCE).cuadra).toBe(true);
     const deMas = escribirMonto(cuadra, 'transferencia', '1000');
@@ -170,7 +197,7 @@ describe('la cuenta (cuentaDelPago, en centavos; textos de st6 y pago6h)', () =>
   });
 
   it('la última escrita a mano y luego borrada vuelve a ponerse sola', () => {
-    const aMano = con(toca('efectivo'), toca('tarjeta'), escribe('efectivo', '1000'), escribe('tarjeta', '1000'));
+    const aMano = con(reparte, toca('efectivo'), toca('tarjeta'), escribe('efectivo', '1000'), escribe('tarjeta', '1000'));
     expect(montos(aMano)[1]).toEqual(['tarjeta', 2, 100000, false]);
     const borrada = escribirMonto(aMano, 'tarjeta', '');
     expect(montos(borrada)[1]).toEqual(['tarjeta', 2, 110000, true]);
@@ -178,7 +205,7 @@ describe('la cuenta (cuentaDelPago, en centavos; textos de st6 y pago6h)', () =>
   });
 
   it('a mano y luego ya no es la última: si ahí se borra o se reescribe, al volver a ser la última se pone sola; sin tocarla, conserva lo suyo', () => {
-    const tres = con(toca('efectivo'), toca('tarjeta'), escribe('efectivo', '1000'), escribe('tarjeta', '1000'), toca('transferencia'));
+    const tres = con(reparte, toca('efectivo'), toca('tarjeta'), escribe('efectivo', '1000'), escribe('tarjeta', '1000'), toca('transferencia'));
     expect(tres.aMano).toEqual({ tarjeta: true });
     for (const texto of ['', '600']) {
       const e = tocarForma(escribirMonto(tres, 'tarjeta', texto), 'transferencia');
@@ -191,7 +218,7 @@ describe('la cuenta (cuentaDelPago, en centavos; textos de st6 y pago6h)', () =>
   });
 
   it('quitar la de en medio con montos escritos: las otras se quedan con lo suyo y la última se sigue poniendo sola', () => {
-    const tres = con(toca('efectivo'), toca('tarjeta'), toca('transferencia'), escribe('efectivo', '500'), escribe('tarjeta', '1000'));
+    const tres = con(reparte, toca('efectivo'), toca('tarjeta'), toca('transferencia'), escribe('efectivo', '500'), escribe('tarjeta', '1000'));
     const sinTarjeta = tocarForma(tres, 'tarjeta');
     expect(sinTarjeta.montos).toEqual({ efectivo: '500' });
     expect(montos(sinTarjeta)).toEqual([['efectivo', 1, 50000, false], ['transferencia', 2, 160000, true]]);
@@ -201,14 +228,14 @@ describe('la cuenta (cuentaDelPago, en centavos; textos de st6 y pago6h)', () =>
   });
 
   it('el número sigue el orden del toque, no el de las formas', () => {
-    const e = con(toca('transferencia'), toca('efectivo'), escribe('transferencia', '100'));
+    const e = con(reparte, toca('transferencia'), toca('efectivo'), escribe('transferencia', '100'));
     expect(montos(e)).toEqual([['transferencia', 1, 10000, false], ['efectivo', 2, 200000, true]]);
   });
 
   it('precio con centavos: con una forma va exacto; con dos, la que se pone sola lleva los centavos', () => {
     const precio = 145050; // un precio viejo: $1,450.50
     expect(pagoParaEnviar(con(toca('efectivo')), precio)).toEqual({ cortesia: false, precioVisto: precio, pagos: [{ method: 'efectivo', amountCents: precio }] });
-    const dos = con(toca('efectivo'), toca('tarjeta'), escribe('efectivo', '1000'));
+    const dos = con(reparte, toca('efectivo'), toca('tarjeta'), escribe('efectivo', '1000'));
     expect(montos(dos, precio)).toEqual([['efectivo', 1, 100000, false], ['tarjeta', 2, 45050, true]]);
     expect(pagoParaEnviar(dos, precio)).toEqual({
       cortesia: false, precioVisto: precio, pagos: [{ method: 'efectivo', amountCents: 100000 }, { method: 'tarjeta', amountCents: 45050 }],
@@ -221,20 +248,20 @@ describe('pagoParaEnviar (lo único que arma el pago que se manda)', () => {
     expect(pagoParaEnviar(PAGO_VACIO, DOCE)).toBeNull();
     expect(pagoParaEnviar(elegirCortesia(PAGO_VACIO, true), DOCE)).toEqual({ cortesia: true });
     expect(pagoParaEnviar(con(toca('transferencia')), DOCE)).toEqual({ cortesia: false, precioVisto: DOCE, pagos: [{ method: 'transferencia', amountCents: DOCE }] });
-    expect(pagoParaEnviar(con(toca('tarjeta'), toca('efectivo'), escribe('tarjeta', '600')), DOCE)).toEqual({
+    expect(pagoParaEnviar(con(reparte, toca('tarjeta'), toca('efectivo'), escribe('tarjeta', '600')), DOCE)).toEqual({
       cortesia: false, precioVisto: DOCE, pagos: [{ method: 'tarjeta', amountCents: 60000 }, { method: 'efectivo', amountCents: 150000 }],
     });
     for (const e of [
-      con(toca('efectivo'), toca('tarjeta')),
-      con(toca('efectivo'), toca('tarjeta'), escribe('efectivo', '2100')),
-      con(toca('efectivo'), toca('tarjeta'), escribe('efectivo', '1000'), escribe('tarjeta', '1000')),
-      con(toca('efectivo'), toca('tarjeta'), escribe('efectivo', '1500'), escribe('tarjeta', '1000')),
+      con(reparte, toca('efectivo'), toca('tarjeta')),
+      con(reparte, toca('efectivo'), toca('tarjeta'), escribe('efectivo', '2100')),
+      con(reparte, toca('efectivo'), toca('tarjeta'), escribe('efectivo', '1000'), escribe('tarjeta', '1000')),
+      con(reparte, toca('efectivo'), toca('tarjeta'), escribe('efectivo', '1500'), escribe('tarjeta', '1000')),
     ]) expect(pagoParaEnviar(e, DOCE)).toBeNull();
     expect(pagoParaEnviar(con(toca('efectivo')), 0)).toBeNull(); // el servidor no acepta un pago de $0
   });
 
   it('el precio cambia con todos los montos escritos a mano: dice cuánto falta o sobra y no sale ningún pago', () => {
-    const aMano = con(toca('efectivo'), toca('tarjeta'), escribe('efectivo', '1000'), escribe('tarjeta', '1100'));
+    const aMano = con(reparte, toca('efectivo'), toca('tarjeta'), escribe('efectivo', '1000'), escribe('tarjeta', '1100'));
     expect(pagoParaEnviar(aMano, DOCE)).not.toBeNull();
     expect(cuentaDelPago(aMano, 230000)).toMatchObject({ estado: { tipo: 'faltan', texto: 'Faltan $200 para completar los $2,300.' }, boton: { texto: 'Faltan $200', listo: false } });
     expect(pagoParaEnviar(aMano, 230000)).toBeNull();
@@ -243,7 +270,7 @@ describe('pagoParaEnviar (lo único que arma el pago que se manda)', () => {
   });
 
   it('con una forma repetida no sale ningún pago, aunque la suma cuadre', () => {
-    const repetida: EstadoPago = { formas: ['efectivo', 'efectivo'], montos: { efectivo: '1050' }, aMano: { efectivo: true }, cortesia: false };
+    const repetida: EstadoPago = { formas: ['efectivo', 'efectivo'], montos: { efectivo: '1050' }, aMano: { efectivo: true }, cortesia: false, repartir: true };
     expect(cuentaDelPago(repetida, DOCE).cuadra).toBe(true);
     expect(pagoParaEnviar(repetida, DOCE)).toBeNull();
   });
@@ -266,7 +293,7 @@ describe('pagoParaEnviar (lo único que arma el pago que se manda)', () => {
       let e = PAGO_VACIO;
       for (let j = 0, n = 1 + Math.floor(azar() * 8); j < n; j++) {
         const x = azar();
-        e = x < 0.45 ? tocarForma(e, de(FORMAS)) : x < 0.9 ? escribirMonto(e, de(FORMAS), de(ESCRITOS)) : elegirCortesia(e, azar() < 0.5);
+        e = x < 0.4 ? tocarForma(e, de(FORMAS)) : x < 0.8 ? escribirMonto(e, de(FORMAS), de(ESCRITOS)) : x < 0.9 ? elegirReparto(e, azar() < 0.8) : elegirCortesia(e, azar() < 0.5);
       }
       const p = pagoParaEnviar(e, precio);
       expect(p !== null).toBe(cuentaDelPago(e, precio).boton.listo);
@@ -283,10 +310,13 @@ describe('pagoParaEnviar (lo único que arma el pago que se manda)', () => {
 });
 
 describe('ofreceCortesia (D-51)', () => {
-  it('solo con su permiso y mientras no esté repartido (con una forma elegida, sí)', () => {
+  it('solo con su permiso y mientras no esté repartido ni prendido el reparto (con una forma elegida, sí)', () => {
     expect(ofreceCortesia(PAGO_VACIO, false)).toBe(false);
     expect(ofreceCortesia(PAGO_VACIO, true)).toBe(true);
     expect(ofreceCortesia(con(toca('efectivo')), true)).toBe(true);
-    expect(ofreceCortesia(con(toca('efectivo'), toca('tarjeta')), true)).toBe(false);
+    expect(ofreceCortesia(con(reparte, toca('efectivo'), toca('tarjeta')), true)).toBe(false);
+    // Con el reparto prendido no sale, aunque haya una forma o ninguna (crítica 1, 2026-12-15).
+    expect(ofreceCortesia(con(reparte), true)).toBe(false);
+    expect(ofreceCortesia(con(toca('efectivo'), reparte), true)).toBe(false);
   });
 });
