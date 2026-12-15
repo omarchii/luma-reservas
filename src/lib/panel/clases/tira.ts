@@ -17,6 +17,23 @@ export function comoLlega(cuantos: number, elegido: number): { desde: number; al
 }
 
 /**
+ * Cuántos días se ve recorrer la tira al abrir Clases y con «Volver a hoy» (crítica 1, 2026-12-15): una semana, poco más de
+ * lo que cabe a lo ancho, para que el renglón entero cambie y se lea que se recorre hasta el elegido.
+ */
+export const RECORRE = 7;
+
+/**
+ * Desde qué día arranca la tira cuando se ve recorrerla hasta el elegido (crítica 1, 2026-12-15): `RECORRE` días antes del
+ * que queda a la orilla al llegar (el elegido o, si es de los últimos, el primero entero con la tira pegada al final) o, si se
+ * viene de más adelante (`deAdelante`), `RECORRE` días después. Ese día va a la orilla con el anterior asomado, como
+ * cualquier elegido; si no hay tantos días, desde la orilla de la tira.
+ */
+export function dondeArranca(cuantos: number, elegido: number, deAdelante = false): number {
+  const queda = cuantos - elegido <= CABEN ? Math.max(0, cuantos - CABEN) : elegido;
+  return deAdelante ? Math.min(cuantos - 1, queda + RECORRE) : Math.max(0, queda - RECORRE);
+}
+
+/**
  * A dónde se lleva la tira para ver el elegido, con el anterior asomado; `null` si ya se ve entero y con algo del anterior a
  * la vista (la tira se queda donde la dejó el dedo). `relleno`: el aire de la orilla, donde se detiene cada día.
  */

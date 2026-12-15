@@ -24,6 +24,25 @@ const lugar = (page: Page) =>
   });
 /** A la vista, entero y con un pedazo del anterior (la tira puede ir deslizándose). */
 const aLaVista = (page: Page) => expect.poll(async () => { const l = await lugar(page); return l.entero && l.asoma >= 10; }).toBe(true);
+/** Que la tira termine de deslizarse: al abrir Clases se ve recorrer hasta el elegido (crítica 1, 2026-12-15). */
+const sinMoverse = (page: Page) =>
+  expect
+    .poll(() =>
+      tira(page).evaluate(
+        (t) =>
+          new Promise<boolean>((ok) => {
+            const x = t.scrollLeft;
+            setTimeout(() => ok(Math.abs(t.scrollLeft - x) < 1), 200);
+          }),
+      ),
+    )
+    .toBe(true);
+/** El primer día entero de la tira (el de la orilla, con el anterior asomado) y dónde queda. */
+const primeroEntero = (t: Element) => {
+  const caja = t.getBoundingClientRect();
+  const a = [...t.querySelectorAll('[data-dia]')].find((e) => e.getBoundingClientRect().left >= caja.left + 10)!;
+  return { dia: a.getAttribute('data-dia'), x: Math.round(a.getBoundingClientRect().left - caja.left) };
+};
 
 test.describe('la tira', () => {
   test.use({ storageState: DUENA });
@@ -46,7 +65,8 @@ test.describe('la tira', () => {
     await revisarAccesibilidad(page);
   });
 
-  test('al cargar ya está en su lugar: sin el código de la página se ve igual que con él', async ({ page }) => {
+  test('con «Reducir movimiento», al cargar ya está en su lugar: sin el código de la página se ve igual que con él', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     const d = datosClases();
     for (const f of [d.hoy, d.pasado.dia, d.visto.dia, d.sinAbrir.dia, d.armadoHasta]) {
       // Sin los archivos de la página no revive: es lo que se ve mientras carga.
@@ -64,9 +84,45 @@ test.describe('la tira', () => {
     }
   });
 
+  test('al abrir, se ve recorrerla una semana hasta hoy, desde donde la pinta el servidor: sin salto al revivir (crítica 1, 2026-12-15)', async ({ page }) => {
+    const d = datosClases();
+    const semanaAntes = new Date(Date.parse(d.hoy) - 7 * 86_400_000).toISOString().slice(0, 10);
+    // Sin los archivos de la página no revive: es lo que se ve mientras carga.
+    await page.route('**/_next/static/**', (r) => (r.request().resourceType() === 'script' ? r.abort() : r.continue()));
+    await page.goto(enClases({ dia: d.hoy }));
+    await expect(tira(page)).toHaveAttribute('data-llegando', '');
+    const antes = await tira(page).evaluate(primeroEntero);
+    expect(antes.dia).toBe(semanaAntes);
+    await page.unroute('**/_next/static/**');
+    // Dónde está la tira cuando empieza a deslizarse: igual que antes de revivir.
+    await page.addInitScript(() => {
+      const w = window as typeof window & { __arranque?: { dia: string | null; x: number } };
+      const original = Element.prototype.scrollTo;
+      Element.prototype.scrollTo = function (this: Element, ...args: unknown[]) {
+        const o = args[0] as ScrollToOptions | undefined;
+        if (!w.__arranque && this.hasAttribute('data-desliza') && typeof o === 'object' && o?.behavior === 'smooth') {
+          // Como `primeroEntero` (lo de afuera no llega a la página).
+          const caja = this.getBoundingClientRect();
+          const a = [...this.querySelectorAll('[data-dia]')].find((e) => e.getBoundingClientRect().left >= caja.left + 10)!;
+          w.__arranque = { dia: a.getAttribute('data-dia'), x: Math.round(a.getBoundingClientRect().left - caja.left) };
+        }
+        return (original as (...a: unknown[]) => void).apply(this, args);
+      } as typeof original;
+    });
+    await visit(page, enClases({ dia: d.hoy }));
+    await expect(tira(page)).not.toHaveAttribute('data-llegando');
+    const arranque = await page.evaluate(() => (window as typeof window & { __arranque?: { dia: string | null; x: number } }).__arranque);
+    expect(arranque?.dia).toBe(antes.dia);
+    expect(Math.abs(arranque!.x - antes.x), `de ${antes.x} a ${arranque!.x}`).toBeLessThanOrEqual(2);
+    await sinMoverse(page);
+    await aLaVista(page);
+    await expect(elegido(page)).toHaveAttribute('data-dia', d.hoy);
+  });
+
   test('la foto de página entera no descoloca la tira (`fotoFija`): si no, la captura enseña otros días', async ({ page }, info) => {
     for (const f of [datosClases().visto.dia, datosClases().sinAbrir.dia]) {
       await visit(page, enClases({ dia: f }));
+      await sinMoverse(page);
       const donde = () => tira(page).evaluate((t) => Math.round(t.scrollLeft));
       const antes = await donde();
       await fotoFija(page, info.outputPath(`${f}.png`), { fullPage: true });
@@ -89,6 +145,7 @@ test.describe('la tira', () => {
   test('tocar otro día, «Volver a hoy» y Atrás: el elegido siempre a la vista', async ({ page }) => {
     const d = datosClases();
     await visit(page, enClases({ dia: d.hoy }));
+    await sinMoverse(page);
     await unDia(page, d.pasado.dia).click();
     await expect(elegido(page)).toHaveAttribute('data-dia', d.pasado.dia);
     await expect(dia(page)).toHaveAttribute('data-dia', d.pasado.dia);
@@ -111,6 +168,7 @@ test.describe('la tira', () => {
   test('un día que ya se ve no mueve la tira; lo que el dedo recorrió se queda', async ({ page }) => {
     const d = datosClases();
     await visit(page, enClases({ dia: d.hoy }));
+    await sinMoverse(page);
     await aLaVista(page);
     const donde = () => tira(page).evaluate((t) => Math.round(t.scrollLeft));
     const antes = await donde();
@@ -153,6 +211,7 @@ test.describe('la tira', () => {
   test('con el teclado: una sola parada, las flechas pasan de día y Enter lo abre', async ({ page }) => {
     const d = datosClases();
     await visit(page, enClases({ dia: d.hoy }));
+    await sinMoverse(page);
     await expect(tira(page).locator('[tabindex="0"]')).toHaveCount(1);
     await elegido(page).focus();
     await page.keyboard.press('ArrowLeft');
