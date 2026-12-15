@@ -15,6 +15,7 @@ import { getPhotoStorage } from '@/lib/photos/storage';
 import { getPublisher } from '@/lib/publish/providers';
 import { getPublishView, refreshPublication } from '@/lib/publish/service';
 import { requirePanelSession } from '@/lib/session';
+import { medir } from '@/lib/tiempos';
 
 /**
  * Hora en que el servidor calculó el número: así el armazón sabe que es nuevo aunque sea igual al anterior
@@ -33,6 +34,10 @@ async function portraitOf(db: DbOrTx, userId: string): Promise<string | null> {
 // Los layouts no se vuelven a ejecutar al navegar entre páginas hermanas:
 // por eso cada página también llama a requireMember(). No dependas solo de este.
 export default async function PanelLayout({ children }: { children: React.ReactNode }) {
+  return medir('layout', () => armarLayout(children));
+}
+
+async function armarLayout(children: React.ReactNode) {
   const { real, viewed, viewAsEnded } = await requirePanelSession();
   // En "Ver como" todo el armazón (menú y avisos) es el de la persona vista.
   // De la cuenta real no se pasa nada a la pantalla.

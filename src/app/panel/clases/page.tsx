@@ -11,6 +11,7 @@ import { hrefClases, leerDireccion, lunesDe } from '@/lib/panel/clases/direccion
 import { existeElMuestrario } from '@/lib/panel/muestrario';
 import { getPhotoStorage } from '@/lib/photos/storage';
 import { requirePanelSession } from '@/lib/session';
+import { medir } from '@/lib/tiempos';
 import { claseAction, diaAction, semanaAction, ventanaDeDiasAction } from './actions';
 import { ClasesVista, type Leido } from './clases-vista';
 
@@ -25,6 +26,10 @@ const leido = <T,>(r: ActionResult<T>): Leido<T> => (r.ok ? { ok: true, data: r.
  * `&fallar=dia|clase|semana` hace fallar esa lectura para sacar la captura del error, y `ventana`, la pantalla entera (`error.tsx`).
  */
 export default async function ClasesPage({ searchParams }: Props) {
+  return medir('clases', () => armarClases(searchParams));
+}
+
+async function armarClases(searchParams: Props['searchParams']) {
   const sesion = await requirePanelSession(); // cada página verifica; el layout no basta
   const permisos = permisosParaLeer(sesion);
   if (!puedeVerClases(permisos)) return <NoAccess />;
