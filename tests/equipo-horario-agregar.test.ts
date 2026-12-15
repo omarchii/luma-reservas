@@ -133,6 +133,17 @@ describe('«Todos los lunes» desde la semana (F2)', () => {
     expect(await aLas('2026-12-14', '20:00')).toEqual([]);
   });
 
+  it('si el turno se cierra más adelante (una versión de después sin horas), avisa y no guarda nada', async () => {
+    await version(db, { weekday: 0, turno: 'tarde', desde: '2026-12-28', horas: [], coachId: s.jose });
+    const antes = await versiones();
+    const marca = (await lunesTarde()).marca;
+    await expect(choquesAgregarAlHorarioEquipo(db, gerencia, { date: '2026-12-14', time: '21:00', coachId: s.andy }, LUNES)).rejects.toMatchObject({ message: YA_CAMBIA });
+    await expect(agregar('2026-12-14', '21:00', s.andy)).rejects.toMatchObject({ message: YA_CAMBIA });
+    expect(await versiones()).toBe(antes);
+    expect((await lunesTarde()).marca).toBe(marca);
+    expect(await aLas('2026-12-14', '21:00')).toEqual([]);
+  });
+
   it('una quinta coach en el turno: «Son cuatro…» y no guarda nada', async () => {
     const [vero] = await db.insert(teamMember).values({ name: 'Vero', role: 'Instructora', kind: 'instructora', sortOrder: 7 }).returning({ id: teamMember.id });
     const v = await version(db, { weekday: 0, turno: 'tarde', desde: '2026-12-28', horas: ['18:00'], coachId: s.jose });

@@ -75,7 +75,7 @@ const horasEn = (p: Plan, fecha: string): HoraDelTurno[] => [...(p.vigente ? [p.
 /**
  * Lo que se revisa antes de escribir (lo mismo para la vista previa y para guardar). La duración: la que se pida, la del
  * turno vigente o la más común. Si la fecha elegida ya no tiene esa hora libre, «Alguien acaba de agregar…». Si en alguna
- * versión de después la hora se encima, `YA_CAMBIA` (con la vigente, `YA_HAY_OTRA`); si alguna quedaría con una quinta coach, `SON_CUATRO`; si se encima con el otro
+ * versión de después la hora se encima o el turno se cierra (sin horas), `YA_CAMBIA` (con la vigente, `YA_HAY_OTRA`); si alguna quedaría con una quinta coach, `SON_CUATRO`; si se encima con el otro
  * turno, lo dice `revisarOtroTurno`.
  */
 async function planAgregar(db: DbOrTx, input: EntradaAgregar, now: Date, ven: LoQueVen): Promise<Plan> {
@@ -97,7 +97,8 @@ async function planAgregar(db: DbOrTx, input: EntradaAgregar, now: Date, ven: Lo
   // Con la versión vigente, el error de siempre; con una de después, `YA_CAMBIA` (decisión 4 al juntar el plan). Sin campo:
   // la hora no se tacha, esta semana sí puede tenerla.
   if (seEncimaEn(vigente?.horas ?? [])) throw new UserFacingError(YA_HAY_OTRA);
-  if (posteriores.some((v) => seEncimaEn(v.horas))) throw new UserFacingError(YA_CAMBIA);
+  // Una versión de después sin horas cierra el turno: no se reabre desde aquí (decisión del usuario del 2026-12-15).
+  if (posteriores.some((v) => v.horas.length === 0 || seEncimaEn(v.horas))) throw new UserFacingError(YA_CAMBIA);
   for (const horas of [vigente?.horas ?? [], ...posteriores.map((v) => v.horas)]) {
     if (new Set([...horas.map((h) => h.coachId), coach.id]).size > MAX_COACHES_TURNO) throw new UserFacingError(SON_CUATRO);
   }
