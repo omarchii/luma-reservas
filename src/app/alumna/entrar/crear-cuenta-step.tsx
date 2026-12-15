@@ -201,7 +201,7 @@ export function CrearCuentaStep({ google, inApp, next, whatsapp, email: alLlegar
           {/* Al final y al centro (`.gj-otra.gj-cambia`): su correo en gris, cortado con puntos si no cabe, y «Cambiar». Con
               el teclado se va. Mientras se manda el código no hace nada, pero no se apaga (`j-cta-*-envia`: igual que siempre). */}
           <div className="-mt-2.5 -mb-3 flex justify-center in-data-[teclado]:hidden">
-            <button type="button" className={cn(aTextLink, 'max-w-full')} onClick={cambiar} aria-disabled={ocupado === 'envia' || undefined}>
+            <button type="button" className={cn(aTextLink, 'max-w-full aria-disabled:cursor-default')} onClick={cambiar} aria-disabled={ocupado === 'envia' || undefined}>
               {/* `flex!`: `.a-lnk > span` (alumna.css, sin capa) lo deja en `inline-block` y se pierden los 6 px. */}
               <span className="flex! max-w-full min-w-0 gap-1.5">
                 <i className="min-w-0 truncate font-normal text-(--a-txt2) not-italic">{revisado}</i>

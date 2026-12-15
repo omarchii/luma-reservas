@@ -118,11 +118,17 @@ export function EntrarFlow({ next, google, inApp, googleError: googleErrorAtLoad
   const entrando = useRef(false);
   // La hoja de la contraseña está guardando: mientras, no se cierra.
   const [guardando, setGuardando] = useState(false);
+  // La hoja de la contraseña ya guardó: no se cierra (ni Esc, ni tocar fuera, ni deslizar) mientras sigue a donde va.
+  // `onGuardando(false)` llega igual tras guardar (Tu cuenta lo necesita), así que `guardando` no basta.
+  const yaGuardo = useRef(false);
   // La vista de ahora, para las respuestas que llegan tarde: si ella tocó «Crea tu cuenta» (o «Entra») mientras Entrar
   // entraba o mandaba el código, esa respuesta ya no cambia la vista (revisión de la T8).
   const vista = useRef(view.kind);
   useEffect(() => {
     vista.current = view.kind;
+    // Fuera del código, nada está entrando: si alguna vez vuelve a él, su ✕ responde. Fuera de la hoja, nada se guardó.
+    if (view.kind !== 'codigo') entrando.current = false;
+    if (view.kind !== 'contrasena') yaGuardo.current = false;
   }, [view.kind]);
   const sigueEn = (kind: View['kind']) => vista.current === kind;
 
@@ -168,7 +174,6 @@ export function EntrarFlow({ next, google, inApp, googleError: googleErrorAtLoad
       return advance();
     }
     const inicial = r && !r.ok && r.field === 'password' ? { password, error: r.message, campo: 'p1' as const } : { password, error: r ? NO_SE_GUARDO : ALUMNA_NETWORK_ERROR };
-    entrando.current = false;
     setView({ kind: 'contrasena', modo: 'crear', despues: 'alta', inicial });
   }
 
@@ -180,6 +185,7 @@ export function EntrarFlow({ next, google, inApp, googleError: googleErrorAtLoad
 
   /** Guardó en la hoja de la contraseña. De Entrar, a donde iba con el aviso «Listo»; del alta, sigue sin aviso. */
   function contrasenaLista(despues: 'ir' | 'alta', creada: boolean) {
+    yaGuardo.current = true;
     if (despues === 'alta') return void trasLaContrasena();
     dejarAviso(creada ? LISTO_CREADA : LISTO_CAMBIADA, AVISO_CONTRASENA);
     go(next);
@@ -210,7 +216,7 @@ export function EntrarFlow({ next, google, inApp, googleError: googleErrorAtLoad
       return false;
     }
     if (view.kind === 'contrasena') {
-      if (guardando) return false;
+      if (guardando || yaGuardo.current) return false;
       if (view.despues === 'alta') {
         void trasLaContrasena();
         return false;
@@ -293,6 +299,7 @@ export function EntrarFlow({ next, google, inApp, googleError: googleErrorAtLoad
         ) : null}
         {view.kind === 'contrasena' ? (
           <HojaContrasena
+            key={view.despues}
             rotulo="Ya entraste"
             modo={view.modo}
             email={email}
@@ -300,8 +307,8 @@ export function EntrarFlow({ next, google, inApp, googleError: googleErrorAtLoad
             onGuardar={(password) => guardarContrasenaAction({ password }).then(aResultado)}
             onListo={(creada) => contrasenaLista(view.despues, creada)}
             onGuardando={setGuardando}
-            // El pase venció o se perdió (`j-ven`): la hoja no se cierra; se queda con lo escrito (misma hoja, sin `key`), el
-            // aviso bajo el botón apagado y la ✕ como salida.
+            // El pase venció o se perdió (`j-ven`): la hoja no se cierra; se queda con lo escrito (misma hoja: su `key` no
+            // cambia), el aviso bajo el botón apagado y la ✕ como salida.
             onPaseVencido={() => setView((v) => (v.kind === 'contrasena' ? { ...v, vencido: v.modo === 'crear' ? PASO_TIEMPO_CREAR : PASO_TIEMPO_CAMBIAR } : v))}
             vencido={view.vencido}
           />
