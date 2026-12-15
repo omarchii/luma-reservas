@@ -19,7 +19,8 @@ const FOCO = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visib
 /**
  * Menú de computadora (bloque 5; spec §4; D-46): nace completo (232) en cualquier ancho y el botón junto a «LÜMA» lo
  * cierra a íconos con su nombre (96); la preferencia la guarda el armazón (cookie `luma_menu`). Arriba lo del trabajo;
- * abajo, tras la línea, Ajustes y Cuenta; al fondo, quien tiene la sesión, que lleva a Cuenta.
+ * abajo, tras la línea, Ajustes; al fondo, quien tiene la sesión: su foto lleva a Mi cuenta, sin renglón «Cuenta» aparte
+ * (crítica 1, 2026-12-15; en el celular sigue en la barra o en «Más»).
  * «Ver mi página» y «Cerrar sesión» no van aquí: están en Ajustes y en Cuenta (respuesta 3 de las dudas de la 3d).
  */
 export function SideNav({

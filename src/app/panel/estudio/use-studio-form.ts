@@ -100,7 +100,7 @@ export function useStudioForm(initial: Initial, canEdit: boolean) {
   }
 
   /**
-   * Cerrar una hoja sin guardar («No, dejarlo así», la ✕ o el velo): sus grupos vuelven a lo guardado, sin aviso
+   * Cerrar una hoja sin guardar (la ✕, Esc, el velo o bajándola; D-69, crítica 1, 2026-12-15): sus grupos vuelven a lo guardado, sin aviso
    * (sin «Descartar» ni Deshacer, duda 6). Lo que la vista previa enseñaba de más destella al volver.
    */
   function revert(keys: readonly SettingKey[]) {

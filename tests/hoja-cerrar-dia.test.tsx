@@ -14,6 +14,8 @@ vi.mock('@/components/panel/hoja-d33', async (original) => {
         <d33.CuerpoHojaD33 {...cuerpo} />
       </>
     ),
+    // Lo de adentro decide la ✕ (D-69; crítica 1, 2026-12-15): se marca dónde lo pide.
+    CambiaEncabezado: ({ sinSalida }: Parameters<typeof d33.CambiaEncabezado>[0]) => <i data-equis={sinSalida ? 'si' : 'no'} />,
   };
 });
 
@@ -53,6 +55,19 @@ describe('la pregunta de cerrar', () => {
     expect(texto).toContain('4 clases se cancelan 3 alumnas recuperan su clase Qué les decimos');
   });
 
+  it('con alumnas en el día: su «No, dejarlo abierto» y sin ✕; sin alumnas, con ✕ y sin el «No» (D-69; crítica 1, 2026-12-15)', () => {
+    const con = pregunta(seis, '07:00');
+    expect(con.texto).toMatch(/Sí, cerrar el día No, dejarlo abierto$/);
+    expect(con.html).toContain('data-equis="no"');
+    const sin = pregunta([clase('08:00'), clase('18:00'), clase('19:00')], '07:00');
+    expect(sin.texto).toMatch(/Sí, cerrar el día$/);
+    expect(sin.html).toContain('data-equis="si"');
+    // Las alumnas solo en una que ya empezó: a ninguna le llega nada al cerrar lo que queda.
+    const yaEmpezada = pregunta([clase('08:00', ['a']), clase('18:00'), clase('19:00')], '08:10');
+    expect(yaEmpezada.texto).not.toContain('No, dejarlo abierto');
+    expect(yaEmpezada.html).toContain('data-equis="si"');
+  });
+
   it('hoy, ya empezada la primera: esa no se tacha y se dice', () => {
     const { texto, tachadas } = pregunta(seis, '08:10');
     expect(tachadas).toEqual(['09:00', '18:00', '19:00']);
@@ -75,7 +90,7 @@ describe('la pregunta de cerrar', () => {
 });
 
 describe('la hoja de cerrar', () => {
-  it('sin ✕: trae «No, dejarlo abierto» (D-66 y D-67)', () => {
+  it('mientras lee el día, sin ✕ (aún no se sabe si tiene alumnas; D-69)', () => {
     const html = renderToStaticMarkup(
       <Contexto value={contexto('07:00')}>
         <HojaCerrarDia hoja={{ tipo: 'cerrar-dia', dia: DIA }} open onOpenChange={() => {}} />

@@ -29,13 +29,19 @@ test('una sola pregunta: qué se cierra y qué pasa; al dejarlo abierto, el foco
   await expect(h.getByRole('radio', { name: 'Todo el día' })).toBeChecked();
   await expect(h.getByText('clases se cancelan')).toBeVisible();
   await expect(h.locator('[data-dia-dibujado] [data-sale]')).toHaveCount(4);
+  // Juana se va del día cuando «con Juana y de verdad» cierra la mañana (solo en computadora): aquí puede estar o no.
+  const conAlumnas = (await h.getByText(/recuperan? su clase$/).count()) > 0;
   await h.getByRole('radio', { name: 'La tarde' }).click();
   await expect(h.locator('[data-dia-dibujado] [data-sale]')).toHaveCount(2);
   await expect(h.getByText('alumnas con lugar')).toBeVisible();
   await expect(h.getByRole('textbox')).toHaveCount(0);
   await expect(h.getByRole('button', { name: 'Sí, cerrar la tarde' })).toBeEnabled();
   await revisarAccesibilidad(page);
-  await h.getByRole('button', { name: 'No, dejarlo abierto' }).click();
+  // Con alumnas en el día, su «No, dejarlo abierto» y sin ✕; sin ellas, la ✕ y sin el «No» (D-69; crítica 1, 2026-12-15).
+  const no = h.getByRole('button', { name: 'No, dejarlo abierto' });
+  const equis = h.getByRole('button', { name: 'Cerrar', exact: true });
+  await expect(conAlumnas ? equis : no).toHaveCount(0);
+  await (conAlumnas ? no : equis).click();
   await expect(h).toBeHidden();
   await expect(vista(page).getByRole('button', { name: 'Cerrar este día' })).toBeFocused();
 });
@@ -98,7 +104,8 @@ test.describe('con Juana y de verdad', () => {
     await h.getByRole('button', { name: 'Sí, cerrar el día' }).dblclick();
     await expect(h.getByRole('button', { name: 'Cerrando…' })).toBeVisible();
     await expect(h.getByRole('button', { name: 'No, dejarlo abierto' })).toBeDisabled();
-    // Sin ✕: trae «No, dejarlo abierto», que mientras guarda se apaga (D-66 y D-67). Se sale con Esc.
+    // Con Juana, sin ✕: trae «No, dejarlo abierto», que mientras guarda se apaga (D-66 y D-69; crítica 1, 2026-12-15). Se sale
+    // con Esc.
     await expect(h.getByRole('button', { name: 'Cerrar', exact: true })).toHaveCount(0);
     await page.keyboard.press('Escape');
     await expect(h).toBeHidden();
@@ -124,7 +131,9 @@ test.describe('con Juana y de verdad', () => {
     const resto = page.getByRole('dialog', { name: `¿Cerrar el ${d.nombre}?` });
     await expect(resto.locator('[data-dia-dibujado] [data-hora]')).toHaveCount(2);
     await expect(resto.getByRole('radio')).toHaveCount(0);
-    await resto.getByRole('button', { name: 'No, dejarlo abierto' }).click();
+    // La tarde ya no tiene alumnas: con ✕ y sin «No, dejarlo abierto» (D-69; crítica 1, 2026-12-15).
+    await expect(resto.getByRole('button', { name: 'No, dejarlo abierto' })).toHaveCount(0);
+    await resto.getByRole('button', { name: 'Cerrar', exact: true }).click();
     await expect(resto).toBeHidden();
 
     await vista(page).getByRole('button', { name: 'Volver a abrir la mañana' }).click();

@@ -32,4 +32,11 @@ describe('no se pudo leer', () => {
     expect(hoja('Este día ya pasó.')).toMatch(/role="alert"[\s\S]*Este día ya pasó\.[\s\S]*Mejor no/);
     expect(hoja('Este día ya pasó.')).not.toContain('Intentar de nuevo');
   });
+  it('con `conEquis`, es todo el cuerpo y se sale con la ✕ de la hoja: sin botón de salir (D-69; crítica 1, 2026-12-15)', () => {
+    const hoja = (mensaje: string) => renderToStaticMarkup(<NoSeLeyo mensaje={mensaje} alReintentar={nada} conEquis />);
+    expect(hoja(NETWORK_ERROR)).toMatch(/role="alert"[\s\S]*Intentar de nuevo/);
+    expect(hoja(NETWORK_ERROR).match(/<button/g)).toHaveLength(1);
+    expect(hoja('Este día ya pasó.')).toMatch(/role="alert"[\s\S]*Este día ya pasó\./);
+    expect(hoja('Este día ya pasó.')).not.toContain('<button');
+  });
 });

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, useTransition, type CSSProperties } from '
 import { toast } from 'sonner';
 import { Pista } from '@/components/kit/pista';
 import { Forma } from '@/components/panel/forma';
-import { BotonesHoja, CuerpoHojaD33, HojaD33, NumeroGrande, NumerosGrandes, Pie } from '@/components/panel/hoja-d33';
+import { BotonesHoja, CambiaEncabezado, CuerpoHojaD33, HojaD33, NumeroGrande, NumerosGrandes, Pie } from '@/components/panel/hoja-d33';
 import { avisarListo } from '@/components/panel/listo';
 import { NoSeLeyo } from '@/components/panel/no-se-leyo';
 import { useLectura } from '@/components/panel/use-lectura';
@@ -91,8 +91,9 @@ function useGuardado(dia: string, open: boolean, onOpenChange: (open: boolean) =
 }
 
 /**
- * «¿Cerrar el …?», sin ✕ como la de volver a abrir (DESIGN_RULES §6; decisión del usuario del 2026-12-11): se sale con «No,
- * dejarlo abierto», Esc, tocando afuera o bajándola.
+ * «¿Cerrar el …?» (D-69; crítica 1, 2026-12-15): si el día tiene alumnas (a alguna le llega el aviso), sin ✕ como la de volver
+ * a abrir: se sale con «No, dejarlo abierto», Esc, tocando afuera o bajándola. Si no tiene, con ✕ y sin «No, dejarlo abierto»
+ * (lo decide `PreguntaCerrar`). Cargando, si no se pudo leer o si ya no queda nada que cerrar, como antes: sin ✕.
  */
 function Cerrar({ dia, open, onOpenChange }: Abierta & { dia: string }) {
   const { ventana } = useContextoDeClases();
@@ -134,6 +135,10 @@ export function PreguntaCerrar({ dia, leidas, guardado }: { dia: string; leidas:
   const ya = yaEmpezo(empezadas(clases, parte, ahora));
   const [habia] = useState(pasa.clases > 0);
   if (pasa.clases === 0) return <NadaQueCerrar guardado={guardado} enfocar={habia} />;
+  // ¿El día tiene alumnas? Las que reciben el aviso si se cierra el día entero (las que tienen lugar y la que canceló tarde y
+  // le costó; `quePasa`), aunque se elija solo la mañana o la tarde. Con alumnas se pregunta con su «No, dejarlo abierto» y sin
+  // ✕; sin ellas, con ✕ y sin el «No» (D-69; crítica 1, 2026-12-15). Mientras guarda, sin ✕.
+  const conAlumnas = quePasa(clases, 'dia', ahora).avisadas > 0;
 
   const ids = seCierran(clases, parte, ahora).map((c) => c.id);
   const cerrar = () => {
@@ -150,72 +155,77 @@ export function PreguntaCerrar({ dia, leidas, guardado }: { dia: string; leidas:
   };
 
   return (
-    <CuerpoHojaD33
-      // En celular, 14 entre las piezas (`.b1-h:has(.b1-td)`, p1-linea.css:205).
-      className="max-lg:gap-3.5"
-      apoyo={[
-        ...(ya
-          ? [
-              <Pie key="ya" icono={<Clock />}>
-                {ya}
-              </Pie>,
-            ]
-          : []),
-        ...(pasa.tarde
-          ? [
-              <Pie key="tarde" icono={<Bell />}>
-                {pasa.tarde}
-              </Pie>,
-            ]
-          : []),
-      ]}
-      error={error}
-      // Junto a los botones: en el dibujo va debajo de los renglones, o del error si falló (p1-linea.js:355-356).
-      sobreBotones={pasa.avisadas > 0 ? <CampoMensaje etiqueta="Qué les decimos" valor={mensaje} alCambiar={setMensaje} soloLectura={fija} /> : null}
-      botones={
-        <BotonesHoja
-          principal={
-            // Carbón, como el dibujo (decidido por el usuario, duda 18), aunque la spec 3 pida lo irreversible en #a23b2d.
-            <Button onClick={cerrar} loading={guardando}>
-              {guardando ? 'Cerrando…' : botonCerrar(parte)}
-            </Button>
-          }
-          secundario={
-            // Mientras guarda, apagado: ya no lo deja abierto.
-            <Button variant="outline" onClick={guardado.cerrar} disabled={guardando}>
-              No, dejarlo abierto
-            </Button>
-          }
+    <>
+      <CambiaEncabezado icono={<Lock />} titulo={tituloCerrar(dia, ventana.hoy)} sinSalida={!conAlumnas && !guardando} />
+        <CuerpoHojaD33
+        // En celular, 14 entre las piezas (`.b1-h:has(.b1-td)`, p1-linea.css:205).
+        className="max-lg:gap-3.5"
+        apoyo={[
+          ...(ya
+            ? [
+                <Pie key="ya" icono={<Clock />}>
+                  {ya}
+                </Pie>,
+              ]
+            : []),
+          ...(pasa.tarde
+            ? [
+                <Pie key="tarde" icono={<Bell />}>
+                  {pasa.tarde}
+                </Pie>,
+              ]
+            : []),
+        ]}
+        error={error}
+        // Junto a los botones: en el dibujo va debajo de los renglones, o del error si falló (p1-linea.js:355-356).
+        sobreBotones={pasa.avisadas > 0 ? <CampoMensaje etiqueta="Qué les decimos" valor={mensaje} alCambiar={setMensaje} soloLectura={fija} /> : null}
+        botones={
+          <BotonesHoja
+            principal={
+              // Carbón, como el dibujo (decidido por el usuario, duda 18), aunque la spec 3 pida lo irreversible en #a23b2d.
+              <Button onClick={cerrar} loading={guardando}>
+                {guardando ? 'Cerrando…' : botonCerrar(parte)}
+              </Button>
+            }
+            secundario={
+              conAlumnas ? (
+                // Mientras guarda, apagado: ya no lo deja abierto.
+                <Button variant="outline" onClick={guardado.cerrar} disabled={guardando}>
+                  No, dejarlo abierto
+                </Button>
+              ) : undefined
+            }
+          />
+        }
+      >
+        {partes.length > 1 ? (
+          <Pista
+            options={OPCIONES_PARTE}
+            value={parte}
+            onChange={(p) => {
+              setElegida(p);
+              setError(null);
+            }}
+            disabled={fija}
+            label="Qué se cierra"
+            className="lg:self-center"
+          />
+        ) : null}
+        <DiaDibujado
+          horas={clases
+            .filter((c) => c.status === 'programada')
+            .map((c) => ({ id: c.id, time: c.time, sale: ids.includes(c.id), empezo: c.startsAt.getTime() <= ahora.getTime() }))}
         />
-      }
-    >
-      {partes.length > 1 ? (
-        <Pista
-          options={OPCIONES_PARTE}
-          value={parte}
-          onChange={(p) => {
-            setElegida(p);
-            setError(null);
-          }}
-          disabled={fija}
-          label="Qué se cierra"
-          className="lg:self-center"
-        />
-      ) : null}
-      <DiaDibujado
-        horas={clases
-          .filter((c) => c.status === 'programada')
-          .map((c) => ({ id: c.id, time: c.time, sale: ids.includes(c.id), empezo: c.startsAt.getTime() <= ahora.getTime() }))}
-      />
-      <NumerosGrandes enFila>
-        <NumeroGrande valor={pasa.clases} etiqueta={pasa.clases === 1 ? 'clase se cancela' : 'clases se cancelan'} icono={<CalendarX />} />
-        {pasa.recuperan > 0 ? (
-          <NumeroGrande valor={pasa.recuperan} etiqueta={pasa.recuperan === 1 ? 'alumna recupera su clase' : 'alumnas recuperan su clase'} icono={<RefreshCw />} />
-        ) : (
-          <NumeroGrande valor={0} etiqueta="alumnas con lugar" icono={<Users />} />
-        )}
-      </NumerosGrandes>
-    </CuerpoHojaD33>
+        <NumerosGrandes enFila>
+          <NumeroGrande valor={pasa.clases} etiqueta={pasa.clases === 1 ? 'clase se cancela' : 'clases se cancelan'} icono={<CalendarX />} />
+          {pasa.recuperan > 0 ? (
+            <NumeroGrande valor={pasa.recuperan} etiqueta={pasa.recuperan === 1 ? 'alumna recupera su clase' : 'alumnas recuperan su clase'} icono={<RefreshCw />} />
+          ) : (
+            <NumeroGrande valor={0} etiqueta="alumnas con lugar" icono={<Users />} />
+          )}
+        </NumerosGrandes>
+      </CuerpoHojaD33>
+    </>
   );
 }
 

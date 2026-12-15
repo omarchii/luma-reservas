@@ -41,7 +41,7 @@ async function agregarEnOtra(context: BrowserContext, dia: string) {
   };
 }
 
-test('abre en la tira con la hora de siempre libre y la coach del turno; un solo renglón y sin ✕', async ({ page }, info) => {
+test('abre en la tira con la hora de siempre libre y la coach del turno; un solo renglón y con ✕, sin «Mejor no»', async ({ page }, info) => {
   const d = datosClases();
   const h = await abrirDesdeElDia(page, d.agregar.dia);
   await expect(enLaTira(h, d.agregar.etiqueta)).toBeChecked();
@@ -52,7 +52,9 @@ test('abre en la tira con la hora de siempre libre y la coach del turno; un solo
   await expect(h.getByText('Es solo esta vez; el horario fijo va en Ajustes.')).toHaveCount(0);
   await expect(h.getByText('Una clase extra, a la hora que elijas')).toHaveCount(0);
   await expect(h.getByRole('button', { name: 'Otra hora' })).toHaveCount(0);
-  await expect(h.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
+  // Con ✕ y sin «Mejor no» (D-69; crítica 1, 2026-12-15).
+  await expect(h.getByRole('button', { name: 'Cerrar' })).toBeVisible();
+  await expect(h.getByRole('button', { name: 'Mejor no' })).toHaveCount(0);
   if (info.project.name === 'computadora') {
     await expect(h.getByRole('button', { name: 'Agregar la clase con Andrea' })).toBeEnabled();
   } else {
@@ -60,7 +62,7 @@ test('abre en la tira con la hora de siempre libre y la coach del turno; un solo
     await expect(h.getByRole('heading', { name: 'Quién la da · Andrea' })).toBeVisible();
   }
   await revisarAccesibilidad(page);
-  await h.getByRole('button', { name: 'Mejor no' }).click();
+  await h.getByRole('button', { name: 'Cerrar' }).click();
   await expect(h).toBeHidden();
 });
 
@@ -69,7 +71,7 @@ test('los botones se quedan a la vista y no tapan lo que se enfoca', async ({ pa
   for (const [width, height] of tamanos) {
     await page.setViewportSize({ width, height });
     const h = await abrirDesdeElDia(page, datosClases().agregar.dia);
-    const botones = [h.getByRole('button', { name: /^Agregar (la )?clase/ }), h.getByRole('button', { name: 'Mejor no' })];
+    const botones = [h.getByRole('button', { name: /^Agregar (la )?clase/ })];
     for (const b of botones) await expect(b).toBeInViewport({ ratio: 1 });
     // La coach elegida, al llegar con Tab, queda entera arriba de los botones.
     const coach = h.getByRole('radiogroup', { name: 'Quién la da' }).getByRole('radio', { checked: true });
@@ -82,7 +84,7 @@ test('los botones se quedan a la vista y no tapan lo que se enfoca', async ({ pa
         return c!.y + c!.height <= b!.y;
       })
       .toBe(true);
-    await h.getByRole('button', { name: 'Mejor no' }).click();
+    await h.getByRole('button', { name: 'Cerrar' }).click();
     await expect(h).toBeHidden();
   }
 });
@@ -99,7 +101,7 @@ test('la tira: las 16 horas, la tachada dice por qué y no se elige; la coach si
   await expect(enLaTira(h, '7:00 AM')).toBeChecked();
   await expect(h.getByRole('radio', { name: /, da la mañana$/ })).toBeChecked();
   await revisarAccesibilidad(page);
-  await h.getByRole('button', { name: 'Mejor no' }).click();
+  await h.getByRole('button', { name: 'Cerrar' }).click();
 });
 
 test('un día sin horas de siempre libres: la tira sin hora elegida y «Elige la hora» apagado', async ({ page }) => {
@@ -107,7 +109,7 @@ test('un día sin horas de siempre libres: la tira sin hora elegida y «Elige la
   await expect(h.getByRole('radiogroup', { name: 'A qué hora' }).getByRole('radio', { checked: true })).toHaveCount(0);
   await expect(h.getByRole('button', { name: 'Elige la hora' })).toBeDisabled();
   await expect(h.locator('[data-boleto]')).toContainText('Elige la hora');
-  await h.getByRole('button', { name: 'Mejor no' }).click();
+  await h.getByRole('button', { name: 'Cerrar' }).click();
 });
 
 test('sin internet: la hoja lo dice y lo elegido se queda', async ({ page, context }) => {
@@ -127,7 +129,7 @@ test('sin internet: la hoja lo dice y lo elegido se queda', async ({ page, conte
   await expect(h.getByText('Es solo esta vez; el horario fijo va en Ajustes.')).toHaveCount(0);
   await expect(h.getByText(/no tiene cuenta: avísale tú\.$/)).toHaveCount(0);
   await expect(h.getByRole('button', { name: /^Agregar (clase|la clase con )/ })).toBeEnabled();
-  await h.getByRole('button', { name: 'Mejor no' }).click();
+  await h.getByRole('button', { name: 'Cerrar' }).click();
 });
 
 test('se toca una vez: con dos toques se manda una sola, y mientras guarda nada cambia', async ({ page }) => {
@@ -151,7 +153,8 @@ test('se toca una vez: con dos toques se manda una sola, y mientras guarda nada 
   });
   await expect(h.getByRole('button', { name: 'Agregando…' })).toHaveAttribute('aria-busy', 'true');
   await expect(h.getByRole('radiogroup', { name: 'Quién la da' })).toHaveAttribute('aria-disabled', 'true');
-  await expect(h.getByRole('button', { name: 'Mejor no' })).toHaveCount(0);
+  // Mientras guarda, sin ✕ (D-69; crítica 1, 2026-12-15).
+  await expect(h.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
   await andrea.focus();
   await page.keyboard.press('ArrowRight');
   await expect(andrea).toBeFocused();
@@ -159,7 +162,7 @@ test('se toca una vez: con dos toques se manda una sola, y mientras guarda nada 
   cortar();
   await expect(h.getByRole('alert')).toHaveText('No se pudo agregar la clase. Revisa tu internet y vuelve a intentar.');
   expect(mandadas).toBe(1);
-  await h.getByRole('button', { name: 'Mejor no' }).click();
+  await h.getByRole('button', { name: 'Cerrar' }).click();
 });
 
 test('si la cierran mientras guarda y no sale, lo dice un aviso', async ({ page }) => {
@@ -174,7 +177,7 @@ test('si la cierran mientras guarda y no sale, lo dice un aviso', async ({ page 
   });
   await h.getByRole('button', { name: /^Agregar (clase|la clase con )/ }).click();
   await expect(h.getByRole('button', { name: 'Agregando…' })).toBeVisible();
-  // Sin ✕ y sin «Mejor no» mientras guarda: se cierra con Esc (o tocando afuera).
+  // Sin ✕ mientras guarda: se cierra con Esc (o tocando afuera).
   await page.keyboard.press('Escape');
   await expect(h).toBeHidden();
   cortar();
@@ -198,7 +201,7 @@ test('agregarla y deshacerla', async ({ page }, info) => {
   }
   const otra = await abrirDesdeElDia(page, d.agregar.dia);
   await expect(enLaTira(otra, d.agregar.etiqueta)).toBeChecked();
-  await otra.getByRole('button', { name: 'Mejor no' }).click();
+  await otra.getByRole('button', { name: 'Cerrar' }).click();
 });
 
 test('mientras está agregada, su hora sale tachada, también al volver a abrir la hoja sin recargar', async ({ page, context }, info) => {
@@ -206,7 +209,7 @@ test('mientras está agregada, su hora sale tachada, también al volver a abrir 
   const d = datosClases();
   // Esta pestaña ya la leyó libre. La hoja nace de nuevo en cada apertura (`key={vez}`) y lee el cuadro otra vez: no debe
   // salir la hora libre y elegida de la vez anterior.
-  await (await abrirDesdeElDia(page, d.agregar.dia)).getByRole('button', { name: 'Mejor no' }).click();
+  await (await abrirDesdeElDia(page, d.agregar.dia)).getByRole('button', { name: 'Cerrar' }).click();
   await expect(hoja(page)).toBeHidden();
   const deshacer = await agregarEnOtra(context, d.agregar.dia);
   try {
@@ -214,7 +217,7 @@ test('mientras está agregada, su hora sale tachada, también al volver a abrir 
     const h = hoja(page);
     await expect(enLaTira(h, `${d.agregar.etiqueta}, ya hay clase`)).toBeDisabled();
     await expect(h.getByRole('button', { name: 'Elige la hora' })).toBeDisabled();
-    await h.getByRole('button', { name: 'Mejor no' }).click();
+    await h.getByRole('button', { name: 'Cerrar' }).click();
   } finally {
     await deshacer();
   }
@@ -233,7 +236,7 @@ test('si alguien la agrega mientras tanto: el error va solo, esa hora queda tach
     await expect(h.getByRole('button', { name: 'Elige la hora' })).toBeDisabled();
     await expect(h.getByRole('radio', { name: 'Andrea, da la tarde' })).toBeChecked();
     // El día de atrás ya la enseña, sin recargar.
-    await h.getByRole('button', { name: 'Mejor no' }).click();
+    await h.getByRole('button', { name: 'Cerrar' }).click();
     await expect(page.locator(`[data-vista="dia"] a[aria-label^="${d.agregar.etiqueta}, "]:not([aria-label*="Cancelada"])`)).toBeVisible();
   } finally {
     await deshacer();
