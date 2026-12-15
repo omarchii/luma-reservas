@@ -44,7 +44,7 @@ export default function CargandoDocumento() {
     </section>
   );
   return (
-    <div role="status" className="mx-auto flex w-full max-w-[1280px] flex-col gap-4 lg:gap-6">
+    <div role="status" className="cargando-tarde mx-auto flex w-full max-w-[1280px] flex-col gap-4 lg:gap-6">
       <span className="sr-only">Cargando…</span>
       <CrumbName name={titulo} />
       <div className="flex flex-col gap-4">

@@ -249,6 +249,11 @@ html[data-letra="mas-grande"] { font-size: 125%; }
 .luma-skel { background: linear-gradient(100deg, var(--tint) 30%, var(--surface) 50%, var(--tint) 70%); background-size: 300% 100%; animation: luma-shimmer 1.6s linear infinite; }
 /* La entrada de la línea (b5x-entra, p5-v2.css:224): sube 8 px y aparece. Las pantallas la usan con 250 ms y --e-ui. */
 @keyframes luma-entra { from { opacity: 0; transform: translateY(8px); } }
+/* Lo de cargando sale solo si la espera pasa de 300 ms (primera crítica del panel, 2026-12-15, ELECCIONES-CRITICA-1 §1):
+   la raíz de cada pantalla de cargando lleva `cargando-tarde` y se queda escondida 300 ms; si lo de verdad llega antes,
+   nunca se vio. Va con `visibility` (no con opacidad) para que tampoco se pueda tocar ni se anuncie mientras tanto. */
+@keyframes luma-tarde { from { visibility: hidden; } }
+@utility cargando-tarde { animation: luma-tarde 1ms 300ms backwards; }
 /* La barra de horarios de Entrar (libre-d.css:590-598; src/app/entrar/hoy-del-estudio.tsx): la tarjeta sube 14 px, las
    barritas se llenan (c-llena, aquí con scaleX), la marca de la hora llega desde la izquierda (c-marca, con translate) y
    los dos puntos del reloj parpadean (c-parpa). Las usa con motion-safe: con «reducir movimiento» no corren. */
@@ -279,6 +284,8 @@ html[data-letra='mas-grande'] [data-sonner-toast].aviso-deshacer [data-icon] { d
   .mece { animation: none; }
   /* Quieto, con el tinte parejo. */
   .luma-skel { animation: none; background: var(--tint); }
+  /* El umbral de cargando no es movimiento: se queda aunque la regla de arriba quite las esperas. */
+  .cargando-tarde { animation-delay: 300ms !important; }
 }
 
 /* Lista desplegable del kit (00-kit.html, select.input): sin la flecha del navegador y con la del kit. */

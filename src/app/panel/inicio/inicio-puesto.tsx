@@ -101,7 +101,7 @@ export function HuesoDelSaludo() {
  */
 export function HuesosDeHacerAlgo({ atajos }: { atajos: number }) {
   return (
-    <div aria-hidden className="flex min-w-0 flex-col gap-3 lg:gap-3.5 lg:rounded-card lg:bg-surface lg:p-6 lg:shadow-card">
+    <div aria-hidden className="cargando-tarde flex min-w-0 flex-col gap-3 lg:gap-3.5 lg:rounded-card lg:bg-surface lg:p-6 lg:shadow-card">
       <div className="flex h-7 items-center min-[600px]:max-lg:justify-center lg:h-6">
         <Hueso alto={12} ancho="5.5rem" className="lg:h-4! lg:w-24!" />
       </div>

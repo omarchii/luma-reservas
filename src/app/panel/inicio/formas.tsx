@@ -14,7 +14,7 @@ export function SaludoSolo({ yo }: { yo: SaludoBase }) {
 /** Mientras se lee el día: el saludo y «Cargando tu día…» con la forma de lo que viene (`cargando`, libre-d.js:304). */
 export function FormaDelDia({ yo }: { yo: SaludoBase }) {
   return (
-    <div className="@container">
+    <div className="cargando-tarde @container">
       <div className="flex flex-col gap-3 lg:gap-6">
         <SaludoSolo yo={yo} />
         <div className="flex flex-col gap-3 lg:gap-6 lg:@min-[43rem]:grid lg:@min-[43rem]:grid-cols-[minmax(0,1fr)_23.25rem] lg:@min-[43rem]:items-start">
@@ -39,7 +39,7 @@ export function FormaDelDia({ yo }: { yo: SaludoBase }) {
 /** La forma de una sección que todavía carga: su título y sus renglones. Callada: «Cargando tu día…» ya lo dijo. */
 export function FormaSeccion({ renglones = 2, titulo = '30%', className }: { renglones?: number; titulo?: string; className?: string }) {
   return (
-    <div aria-hidden className={cn(TARJETA, className)}>
+    <div aria-hidden className={cn(TARJETA, 'cargando-tarde', className)}>
       <Hueso alto={20} ancho={titulo} className="mt-2.5" />
       {Array.from({ length: renglones }, (_, i) => (
         <Hueso key={i} alto={44} className="mt-2.5" />

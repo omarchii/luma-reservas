@@ -60,7 +60,7 @@ export default function CargandoPermisos() {
     );
   }
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-6">
+    <div className="cargando-tarde mx-auto flex max-w-6xl flex-col gap-6">
       {/* El alto de la cabecera de verdad, para que lo de abajo no brinque al llegar. */}
       <div className="flex min-h-[3.25rem] flex-col justify-end gap-2.5 lg:min-h-[4.75rem]">
         <Forma alto={34} renglones={1} className="max-w-[20rem]" />
