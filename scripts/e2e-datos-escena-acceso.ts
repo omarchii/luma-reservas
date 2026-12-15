@@ -1,0 +1,116 @@
+import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { and, asc, eq, gt } from 'drizzle-orm';
+import sharp from 'sharp';
+import type { Db } from '../src/db';
+import { booking, classSession, creditMovement, reformer, student, studentHealth, studentNotification, studentPackage, teamMember } from '../src/db/schema';
+import { book } from '../src/lib/booking/book';
+import { grantPackage } from '../src/lib/booking/packages';
+import { addDays, studioDate, studioTime } from '../src/lib/booking/time';
+import { TERMS_VERSION } from '../src/lib/alumna/legal';
+import { getLegalTexts } from '../src/lib/legal/texts';
+import { diskStorage } from '../src/lib/photos/storage';
+import { storePhoto } from '../src/lib/photos/service';
+import { refreshStartupPublication } from '../src/lib/publish/startup';
+
+/** Las dos cuentas de la escena (las lee tests/e2e de las fotos de Tu cuenta › Contraseña). */
+export const ESCENA_ACCESO = {
+  /** Computadora (`k-cta-1024/1280/1440`, `k-con-1280`): 6 de 8, su próxima clase con Mary Tere y su foto. */
+  computadora: 'sofia.martinez@gmail.com',
+  /**
+   * Celular y tableta (`k-cta-390`, `k-cta-768`, `k-con-768`): 10 de 12. El dibujo usa el mismo correo que en computadora,
+   * pero son dos alumnas (el paquete cambia con el ancho) y el correo es único: esta lleva `.mx`.
+   */
+  telefono: 'sofia.martinez@gmail.mx',
+} as const;
+
+/**
+ * La escena del dibujo de Tu cuenta › Contraseña (acceso de la alumna, página 2) para compararla con las fotos: Sofía
+ * Martínez, sin contraseña, con la campana con su punto y su paquete «vence 30 dic». En computadora, 6 de 8 y su próxima
+ * clase a las 10:00 con Mary Tere (con su foto, la misma del dibujo) en el reformer 3; en celular y tableta, 10 de 12.
+ * Solo con CAPTURAS=1 y CAPTURAS_ESCENA_ACCESO=1 (su propia variable): la foto de Mary Tere y el cambio de coach de una
+ * clase cambiarían otras fotos. Sin ella, e2e-prepare.ts no la llama y la base queda como siempre.
+ *
+ * La fecha del dibujo («Hoy, lunes 30») no se puede fijar: la clase es la primera de las 10:00 que viene con el reformer 3
+ * libre (puede tener otras alumnas; no se ve en Tu cuenta).
+ */
+export async function prepararEscenaAcceso(db: Db, ahora: Date) {
+  const sistema = { kind: 'sistema' } as const;
+  const hoy = studioDate(ahora);
+  // «vence 30 dic», si aún no pasa; si no, dentro de 15 días.
+  const vence = '2026-12-30' > hoy ? '2026-12-30' : addDays(hoy, 15);
+  const consentVersion = (await getLegalTexts(db)).permisoSalud.version;
+
+  const alumna = async (email: string, phone: string, typeKey: string, gastadas: number) => {
+    const id = randomUUID();
+    await db.insert(student).values({
+      id,
+      name: 'Sofía',
+      lastName: 'Martínez',
+      email,
+      phone,
+      emailVerified: true,
+      birthDate: '1995-03-14',
+      termsAcceptedAt: new Date(),
+      termsVersion: TERMS_VERSION,
+      memberSince: '2026-08-03',
+      healthAskedAt: new Date(),
+      // Ya se le ofreció «Crea tu contraseña» al entrar: la hoja no tapa Tu cuenta.
+      passwordOfferedAt: new Date(),
+    });
+    await db.insert(studentHealth).values({ studentId: id, hasInjury: false, injury: '', pregnant: false, emergencyName: '', emergencyPhone: '', consentAt: new Date(), consentVersion });
+    const packageId = await grantPackage(db, sistema, { studentId: id, typeKey }, ahora);
+    await db.update(studentPackage).set({ expiresOn: vence }).where(eq(studentPackage.id, packageId));
+    if (gastadas) {
+      await db.insert(creditMovement).values({ packageId, studentId: id, delta: -gastadas, reason: 'ajuste', actorKind: 'sistema', note: 'Escena de Tu cuenta: clases ya tomadas', createdAt: new Date(ahora.getTime() - 10 * 86_400_000) });
+    }
+    // La campana con su punto: un aviso sin leer (ya enviado, para que ninguna vuelta lo mande).
+    await db.insert(studentNotification).values({
+      studentId: id,
+      kind: 'reserva_hecha',
+      title: 'Reservaste tu clase',
+      body: '10:00 AM con Mary Tere · reformer 3',
+      href: '/mis-clases',
+      dedupeKey: 'e2e:escena-acceso:punto',
+      createdAt: new Date(ahora.getTime() - 30 * 60_000),
+      claimedAt: ahora,
+      deliveredAt: ahora,
+    });
+    return id;
+  };
+
+  // Celular y tableta: 10 de 12, sin reserva (en esos anchos Tu cuenta no enseña la próxima clase).
+  await alumna(ESCENA_ACCESO.telefono, '+52 998 214 5531', '12', 2);
+
+  // Computadora: 6 de 8; una ya tomada y la próxima reservada (cada una gasta una).
+  const id = await alumna(ESCENA_ACCESO.computadora, '+52 998 214 5530', '8', 1);
+  const [mary] = await db.select({ id: teamMember.id }).from(teamMember).where(eq(teamMember.name, 'Mary Tere'));
+  if (!mary) throw new Error('Escena de acceso: no está la ficha de Mary Tere.');
+  // La foto del dibujo (está en el repo a 420 × 630): agrandada, porque la app no acepta fotos tan chicas.
+  const retrato = await sharp(readFileSync('docs/diseno/p3/_fuente/.cache/p-mt.webp')).resize(1000, 1500).jpeg({ quality: 92 }).toBuffer();
+  const foto = await storePhoto(db, diskStorage(), retrato, 'equipo', 'center', null);
+  await db.update(teamMember).set({ photoId: foto.id }).where(eq(teamMember.id, mary.id));
+  await refreshStartupPublication(db);
+
+  // La primera clase de las 10:00 que viene con el reformer 3 libre (la fecha más cerca del «Hoy» del dibujo), con Mary Tere.
+  const [tres] = await db.select({ id: reformer.id }).from(reformer).where(eq(reformer.number, 3));
+  const clases = await db
+    .select({ id: classSession.id, startsAt: classSession.startsAt, coachId: classSession.coachId })
+    .from(classSession)
+    .where(and(gt(classSession.startsAt, ahora), eq(classSession.status, 'programada')))
+    .orderBy(asc(classSession.startsAt));
+  // Si una no deja (llena, o lo que sea), la que sigue.
+  for (const c of clases) {
+    if (studioTime(c.startsAt) !== '10:00') continue;
+    const ocupado = await db.select({ id: booking.id }).from(booking).where(and(eq(booking.classId, c.id), eq(booking.reformerId, tres.id), eq(booking.status, 'reservada'))).limit(1);
+    if (ocupado.length) continue;
+    await db.update(classSession).set({ coachId: mary.id }).where(eq(classSession.id, c.id));
+    try {
+      await book(db, { kind: 'equipo', id: mary.id }, { studentId: id, classId: c.id, reformerId: tres.id }, ahora);
+      return;
+    } catch {
+      await db.update(classSession).set({ coachId: c.coachId }).where(eq(classSession.id, c.id));
+    }
+  }
+  throw new Error('Escena de acceso: no hay una clase de las 10:00 con el reformer 3 libre.');
+}
