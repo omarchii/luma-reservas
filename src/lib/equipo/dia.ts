@@ -19,8 +19,9 @@ import { NO_ENCONTRADA, acceso, termino, type Acceso, type Equipo } from './acce
 
 /*
  * El día y una clase, como los ve el equipo en el panel. Lo de salud sale solo en `claseParaEquipo`, solo a quien tiene
- * `acceso.salud` en esa clase y solo por `getHealthMany` (la única lectura). Nada de salud va al registro del servidor,
- * a la bitácora ni a un error.
+ * `acceso.salud` en esa clase y solo por `saludDe`: lesión y embarazo de `getHealthMany` (la única lectura de la salud) y el
+ * contacto de emergencia de `student` (`getEmergencyContacts`, 0028). Nada de salud va al registro del servidor, a la
+ * bitácora ni a un error.
  */
 
 export type SaludParaEquipo = { lesion: string | null; embarazo: boolean; emergencia: { nombre: string; telefono: string } | null };
