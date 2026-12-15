@@ -105,13 +105,20 @@ Las tomó la sesión que escribió el plan con la spec y el dibujo. Las que pidi
 9. **D, sin WhatsApp en los datos del estudio:** «Cambió tu correo» sale sin «¿No fuiste tú?» ni botón, como la ayuda de hoy.
 10. **D va después de traer A1 a la rama** (tanda 3): A1 sumó a `templates.ts` tres correos de la contraseña (`3465aad2`). D5 los pasa también a El boleto, como dice la spec §11.5: el código, con la plantilla «código»; «Creaste» y «Cambiaste», con la plantilla «cuenta».
 
-**Preguntas al usuario, pendientes** (se responden antes de ejecutar la tanda que las usa):
-- (B3) las fechas que la alumna ya ve, entre la tocada y la «desde»;
-- (C5) el texto de un día sin clases que no es hoy;
-- (D2) el interruptor de correos de las solicitudes;
-- (D2) el texto de «Avisos» de la alumna.
+**Respuestas del usuario (2026-12-15; aprobadas por texto, anotadas en `ELECCIONES-CRITICA-1.md` §7):**
 
-Las respuestas se anotan aquí.
+11. **B3, las fechas que la alumna ya ve entre la tocada y la «desde»:** solo la tocada recibe la clase, como está en B3.
+12. **C5, un día sin clases que no es hoy:** «Ese día no hay clases» · «Busca en otro día con la flecha.», con el mismo ícono (`SIN_CLASES_OTRO_DIA`, como está en C5).
+13. **D2, el interruptor «Avisarme por correo cuando una coach propone un cambio»:** se **quita**, sin poner nada en su lugar.
+    - D2 quita `<RequestEmailToggle …/>` de `src/app/panel/cuenta/page.tsx:77`.
+    - Borra el componente y su acción si nadie más los usa (`grep -rn "RequestEmailToggle\|emailOnRequests" src tests`).
+    - Pone al día sus pruebas.
+    - La columna `emailOnRequests` se queda, sin migración.
+14. **D2, «Avisos» de la alumna:** **se quitan los dos textos**, sin poner otro. En `src/components/alumna/avisos/elegir.tsx`:
+    - sale el renglón entero `fila === 'no-disponible'` (el sobre y «Aquí te llegan por correo.», `:296-301`);
+    - de «Cómo activarlos» sale la frase « Mientras, te llegan por correo.» (`:283`) y queda solo `{como((s) => s)}`.
+
+    Va en D2, con las pruebas que lo esperan: `grep -rn "te llegan por correo" tests`. La crítica de la alumna (C2) se une antes: al traer `reservas-2` en la tanda 2, se mira si cambió ese archivo.
 
 ---
 
