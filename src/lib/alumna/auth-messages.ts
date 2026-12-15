@@ -3,7 +3,12 @@ import { SERVER_ERROR, TOO_MANY_ATTEMPTS } from '@/lib/messages';
 /** Lo que devuelve el cliente de Better Auth cuando algo falla. Sin `status`, no hubo respuesta (sin internet). */
 export type AuthError = { status?: number; code?: string };
 
-export const ACCOUNT_PAUSED = 'Tu cuenta está en pausa, así que por ahora no puedes entrar. Escríbenos y lo vemos contigo.';
+/**
+ * La nota de cuenta en pausa, con «Escribir por WhatsApp». El texto corto del dibujo del acceso (1797334543-26db), que el
+ * usuario eligió el 2026-12-15 para toda la app (reemplaza al largo del 2026-12-01). Al unir con `reservas-critica-texto`,
+ * que trae «…lo vemos contigo.», gana este.
+ */
+export const ACCOUNT_PAUSED = 'Tu cuenta está en pausa. Escríbenos y lo vemos.';
 
 /** Sin respuesta del servidor. Solo para la alumna: el panel del equipo usa NETWORK_ERROR. */
 export const ALUMNA_NETWORK_ERROR = 'Parece que no hay internet. Revisa tu conexión y vuelve a intentar.';

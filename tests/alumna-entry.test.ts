@@ -58,7 +58,7 @@ describe('lo que se le dice cuando algo no sale al entrar', () => {
     [{ status: 400, code: 'INVALID_OTP' }, 'Mmm, ese código no coincide. ¿Puedes revisarlo de nuevo?'],
     [{ status: 400, code: 'OTP_EXPIRED' }, 'Ese código ya venció. Pide uno nuevo y listo.'],
     [{ status: 403, code: 'TOO_MANY_ATTEMPTS' }, 'Ese código ya no sirve. Pide uno nuevo.'],
-    [{ status: 403, code: 'CUENTA_DESACTIVADA' }, 'Tu cuenta está en pausa, así que por ahora no puedes entrar. Escríbenos y lo vemos contigo.'],
+    [{ status: 403, code: 'CUENTA_DESACTIVADA' }, 'Tu cuenta está en pausa. Escríbenos y lo vemos.'],
     [{ status: 429, code: 'DEMASIADOS_CODIGOS' }, 'Ya te mandamos varios códigos. Espera unos minutos y pide otro.'],
     [{ status: 429 }, 'Hiciste varios intentos. Espera un minuto y vuelve a intentar.'],
     [{ status: 500 }, 'Algo falló de nuestro lado. Intenta de nuevo en un momento.'],
