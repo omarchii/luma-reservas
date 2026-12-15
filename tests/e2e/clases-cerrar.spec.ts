@@ -29,19 +29,23 @@ test('una sola pregunta: qué se cierra y qué pasa; al dejarlo abierto, el foco
   await expect(h.getByRole('radio', { name: 'Todo el día' })).toBeChecked();
   await expect(h.getByText('clases se cancelan')).toBeVisible();
   await expect(h.locator('[data-dia-dibujado] [data-sale]')).toHaveCount(4);
+  // La ✕ o el «No» lo decide la parte que se cierra, no el día entero (D-69; crítica 1, 2026-12-15): con alumnas a las
+  // que les llega el aviso (las que piden «Qué les decimos»), su «No, dejarlo abierto» y sin ✕; sin ellas, la ✕ y sin el «No».
+  const no = h.getByRole('button', { name: 'No, dejarlo abierto' });
+  const equis = h.getByRole('button', { name: 'Cerrar', exact: true });
   // Juana se va del día cuando «con Juana y de verdad» cierra la mañana (solo en computadora): aquí puede estar o no.
-  const conAlumnas = (await h.getByText(/recuperan? su clase$/).count()) > 0;
+  const conAlumnas = (await h.getByRole('textbox', { name: 'Qué les decimos' }).count()) > 0;
+  await expect(conAlumnas ? equis : no).toHaveCount(0);
+  await expect(conAlumnas ? no : equis).toBeVisible();
   await h.getByRole('radio', { name: 'La tarde' }).click();
   await expect(h.locator('[data-dia-dibujado] [data-sale]')).toHaveCount(2);
   await expect(h.getByText('alumnas con lugar')).toBeVisible();
   await expect(h.getByRole('textbox')).toHaveCount(0);
   await expect(h.getByRole('button', { name: 'Sí, cerrar la tarde' })).toBeEnabled();
   await revisarAccesibilidad(page);
-  // Con alumnas en el día, su «No, dejarlo abierto» y sin ✕; sin ellas, la ✕ y sin el «No» (D-69; crítica 1, 2026-12-15).
-  const no = h.getByRole('button', { name: 'No, dejarlo abierto' });
-  const equis = h.getByRole('button', { name: 'Cerrar', exact: true });
-  await expect(conAlumnas ? equis : no).toHaveCount(0);
-  await (conAlumnas ? no : equis).click();
+  // La tarde no tiene a quién avisar: la ✕, aunque la mañana tenga alumnas.
+  await expect(no).toHaveCount(0);
+  await equis.click();
   await expect(h).toBeHidden();
   await expect(vista(page).getByRole('button', { name: 'Cerrar este día' })).toBeFocused();
 });
