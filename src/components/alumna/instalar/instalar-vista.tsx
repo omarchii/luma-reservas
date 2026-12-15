@@ -232,8 +232,10 @@ export function InstalarVista({ inicial, liga, host, qr }: { inicial: InstalarCa
 
   const lead = caso === 'ya' ? null : caso === 'otra-app' ? 'Primero ábrela en Safari' : caso === 'android' && boton ? 'En Android · 1 toque' : installLead(caso);
   return (
-    // Con ancho máximo: también la abren una tableta Android acostada o la app instalada en computadora (caso `ya`).
-    <main className="mx-auto flex w-full max-w-[560px] flex-col gap-4 px-5 pt-2 pb-10 min-[600px]:max-lg:max-w-[512px] min-[600px]:max-lg:px-0">
+    // Con ancho máximo: también la abren una tableta Android acostada o la app instalada en computadora (caso `ya`). El iPad
+    // (`data-ipad`, solo por aparato: la tableta Android sigue como estaba) lleva el contenido de 512 a 128 de la orilla
+    // (`l-ipa-768`); `page.tsx` alinea la marca con él.
+    <main data-ipad={caso === 'ipad' ? '' : undefined} className="mx-auto flex w-full max-w-[560px] flex-col gap-4 px-5 pt-2 pb-10 min-[600px]:max-lg:data-ipad:max-w-[512px] min-[600px]:max-lg:data-ipad:px-0">
       <div className="flex flex-col gap-1.5">
         {lead ? <p className={ET}>{lead}</p> : null}
         <h1 className="font-heading text-[30px] leading-[1.1] tracking-[-0.025em]">Pon LÜMA en tu inicio.</h1>

@@ -60,6 +60,12 @@ describe('/instalar en iPhone e iPad', () => {
     expect(vista('ipad')).toContain('En iPad · 4 toques');
   });
 
+  it('el ancho de 512 del dibujo de iPad sale solo en iPad: la tableta Android y los demás, como estaban', () => {
+    expect(vista('ipad')).toMatch(/^<main data-ipad=""/);
+    for (const c of ['ios27', 'ios26', 'ios18', 'ios', 'android', 'otra-app', 'ya'] as const) expect(vista(c)).not.toContain('data-ipad=');
+    expect(vista('android')).toContain('min-[600px]:max-lg:data-ipad:max-w-[512px]');
+  });
+
   it('«Ábrela desde tu inicio. Te pedirá entrar una vez.» va en dos frases que no se parten', () => {
     for (const d of ['ios27', 'ios26', 'ios18', 'ios', 'ipad'] as const) {
       expect(vista(d)).toContain('<span class="inline-block">Ábrela desde tu inicio.</span> <span class="inline-block">Te pedirá entrar una vez.</span>');

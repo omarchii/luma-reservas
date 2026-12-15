@@ -199,6 +199,10 @@ test.describe('iPad con Safari (se anuncia como Mac)', () => {
     await expect(page.getByText('En iPad · 4 toques')).toBeVisible();
     await expect(page.getByRole('main').getByRole('listitem')).toContainText(['Toca Compartir', 'Toca Ver más', 'Toca Agregar a Inicio', 'Toca Agregar']);
     await expect(page.locator('[data-qr]')).toHaveCount(0);
+    // Solo en iPad: marca y contenido a 128 de la orilla, el contenido de 512 (`l-ipa-768`).
+    const main = (await page.getByRole('main').boundingBox())!;
+    expect([Math.round(main.x), Math.round(main.width)]).toEqual([128, 512]);
+    expect(Math.round((await page.getByRole('banner').boundingBox())!.x)).toBe(128);
     await revisarAccesibilidad(page);
   });
 });
