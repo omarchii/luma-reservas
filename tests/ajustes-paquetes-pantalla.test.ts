@@ -287,3 +287,28 @@ describe('Paquetes: «Deshacer»', () => {
     expect(s.de('ocho')).toMatchObject({ aLaVenta: true, precioCents: 145000 });
   });
 });
+
+describe('Paquetes que ya no se venden y eliminar (crítica 1, F5)', () => {
+  it('cuántas lo tienen, corto, para la lista de abajo', () => {
+    expect(P.tienenTexto(0)).toBe('Nadie lo tiene');
+    expect(P.tienenTexto(1)).toBe('1 lo tiene');
+    expect(P.tienenTexto(4)).toBe('4 lo tienen');
+  });
+  it('bajo el título de uno que ya no se vende: lo usan hasta que venza', () => {
+    expect(P.bajoTituloDe(paq({ aLaVenta: false, alumnas: 4 }))).toBe('4 alumnas lo usan hasta que venza.');
+    expect(P.bajoTituloDe(paq({ aLaVenta: false, alumnas: 1 }))).toBe('1 alumna lo usa hasta que venza.');
+    expect(P.bajoTituloDe(paq({ aLaVenta: false, alumnas: 0 }))).toBeUndefined();
+    expect(P.bajoTituloDe(paq({ aLaVenta: false, muestra: true, alumnas: 2 }))).toBe('Es la clase muestra · 2 alumnas lo usan hasta que venza.');
+  });
+  it('«Eliminar» solo si nunca se vendió y no es la clase muestra', () => {
+    expect(P.puedeEliminar(paq())).toBe(true);
+    expect(P.puedeEliminar(paq({ seVendio: true }))).toBe(false);
+    expect(P.puedeEliminar(paq({ muestra: true }))).toBe(false);
+  });
+  it('la pregunta y su «Listo»', () => {
+    expect(P.preguntaEliminar('Promoción de verano')).toBe('¿Eliminar promoción de verano?');
+    expect(P.SE_BORRA).toBe('Se borra para siempre.');
+    expect(P.listoEliminado('Promoción de verano')).toBe('Listo. Promoción de verano ya no existe.');
+    expect(P.YA_NO_SE_VENDEN).toBe('Ya no se venden');
+  });
+});

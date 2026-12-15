@@ -15,18 +15,46 @@ async function abrir(page: Page, nombre: string) {
   await expect(h).toBeVisible();
   return h;
 }
-const fila = (page: Page, nombre: string) => page.getByRole('main').getByRole('row', { name: new RegExp(`^${nombre}`) });
+/** Un renglón de los que se venden (la tabla «Paquetes»; la de «Ya no se venden» es otra). */
+const fila = (page: Page, nombre: string) =>
+  page.getByRole('main').getByRole('table', { name: 'Paquetes', exact: true }).getByRole('row', { name: new RegExp(`^${nombre}`) });
+/** «Ya no se venden», abierta (empieza cerrada; sin ninguno, no está). false si no está. */
+async function abrirFuera(page: Page) {
+  const boton = page.getByRole('main').getByRole('button', { name: /^Ya no se venden/ });
+  if ((await boton.count()) === 0) return false;
+  if ((await boton.getAttribute('aria-expanded')) !== 'true') await boton.click();
+  return true;
+}
+/** Un renglón de los que ya no se venden (con la lista abierta). */
+const filaFuera = (page: Page, nombre: string) =>
+  page.getByRole('main').getByRole('table', { name: 'Ya no se venden', exact: true }).getByRole('row', { name: new RegExp(`^${nombre}`) });
+/** Si ese paquete está entre los que ya no se venden (en tabla o, en celular, en tarjetas). */
+async function noSeVende(page: Page, nombre: string) {
+  if (!(await abrirFuera(page))) return false;
+  return (await page.getByRole('main').getByRole('region', { name: 'Ya no se venden', exact: true }).getByText(nombre, { exact: true }).count()) > 0;
+}
+/** Elimina los «Prueba …» que una prueba creó y dejó (se cayó a la mitad): nunca se vendieron (crítica 1, F5). */
+async function eliminarPruebas(page: Page) {
+  await abrirFuera(page);
+  const filas = page.getByRole('main').getByRole('row', { name: /^Prueba \d+/ });
+  for (let n = await filas.count(); n > 0; n--) {
+    const nombre = (await filas.first().innerText()).match(/^Prueba \d+/)?.[0];
+    if (!nombre) break;
+    const h = await abrir(page, nombre);
+    await h.getByRole('button', { name: 'Eliminar' }).click();
+    await h.getByRole('button', { name: 'Sí, eliminarlo' }).click();
+    await expect(h).toBeHidden();
+    await expect(page.getByRole('main').getByRole('row', { name: new RegExp(`^${nombre}`) })).toHaveCount(0);
+  }
+}
 
 /** Lo que una prueba que guarda pudo dejar distinto, de regreso como lo deja e2e-prepare (las demás lo esperan). */
 async function regresar(page: Page, nombre: string, v: { precio: string; dias: string; recomendado: boolean }) {
-  if ((await fila(page, nombre).getByText('No se vende').count()) > 0) {
-    const h = await abrir(page, nombre);
-    await h.getByRole('switch', { name: 'Se vende' }).click();
-    await expect(h.getByRole('switch', { name: 'Se vende' })).toBeChecked();
-    // Sin «No, dejarlo así»: la ✕ arriba es la salida (D-69; crítica 1, 2026-12-15).
-    await expect(h.getByRole('button', { name: 'No, dejarlo así' })).toHaveCount(0);
-    await h.getByRole('button', { name: 'Cerrar', exact: true }).click();
-    await expect(h).toBeHidden();
+  if (await noSeVende(page, nombre)) {
+    // Desde su renglón, sin abrir la hoja (crítica 1, F5).
+    await filaFuera(page, nombre).getByRole('button', { name: 'Volver a vender' }).click();
+    await expect(page.getByText(`Listo. ${nombre} se vende otra vez.`)).toBeVisible();
+    await expect(fila(page, nombre)).toBeVisible();
   }
   const h = await abrir(page, nombre);
   await h.getByLabel('Precio').fill(v.precio);
@@ -53,22 +81,13 @@ test.describe('Gerencia', () => {
     await page.unrouteAll({ behavior: 'ignoreErrors' });
     await page.context().setOffline(false);
     await visit(page, RUTA);
-    await expect(page.getByRole('main').getByRole('table')).toBeVisible();
+    await expect(page.getByRole('main').getByRole('table', { name: 'Paquetes', exact: true })).toBeVisible();
     await regresar(page, '8 clases', { precio: '1,450', dias: '30', recomendado: false });
     await regresar(page, '16 clases', { precio: '2,650', dias: '45', recomendado: false });
     await regresar(page, '12 clases', { precio: '2,100', dias: '30', recomendado: true });
-    // El «Prueba …» que una prueba creó y se quedó a la venta (se cayó a la mitad) se deja sin vender: si no, saldría en la
-    // app de la alumna y en las hojas que venden (revisión C4, B8).
-    const aLaVenta = page.getByRole('main').getByRole('row', { name: /^Prueba \d+/ }).filter({ hasNotText: 'No se vende' });
-    for (let n = await aLaVenta.count(); n > 0; n--) {
-      const nombre = (await aLaVenta.first().innerText()).match(/^Prueba \d+/)?.[0];
-      if (!nombre) break;
-      const h = await abrir(page, nombre);
-      await h.getByRole('switch', { name: 'Se vende' }).click();
-      await h.getByRole('button', { name: 'Sí, dejar de venderlo' }).click();
-      await expect(h).toBeHidden();
-      await expect(fila(page, nombre)).toContainText('No se vende');
-    }
+    // Los «Prueba …» que una prueba creó y se quedaron (se cayó a la mitad) se eliminan: si no, saldrían en la app de la
+    // alumna y en las hojas que venden (revisión C4, B8; crítica 1, F5: ya se pueden eliminar).
+    await eliminarPruebas(page);
   });
 
   test('los seis, como los ve la alumna o en lista con el costo por clase', async ({ page }) => {
@@ -142,7 +161,7 @@ test.describe('Gerencia', () => {
     await revisarAccesibilidad(page, '[role="dialog"]');
   });
 
-  test('crear uno, dejar de venderlo (pregunta antes) y «Deshacer», volver a venderlo y dejarlo sin vender', async ({ page }, info) => {
+  test('crear uno, dejar de venderlo (pregunta antes) y «Deshacer»; volver a venderlo desde «Ya no se venden»; eliminarlo (pregunta antes)', async ({ page }, info) => {
     guarda(info);
     const nombre = `Prueba ${Date.now()}`;
     await visit(page, RUTA);
@@ -160,8 +179,11 @@ test.describe('Gerencia', () => {
     await expect(fila(page, nombre)).toContainText('$200');
     await expect(fila(page, nombre)).toContainText('$1,200');
 
+    // «Se vende» ya no es interruptor: abajo, «Dejar de vender» y, como nunca se vendió, «Eliminar» (crítica 1, F5).
     await abrir(page, nombre);
-    await h.getByRole('switch', { name: 'Se vende' }).click();
+    await expect(h.getByRole('switch', { name: 'Se vende' })).toHaveCount(0);
+    await expect(h.getByRole('button', { name: 'Eliminar' })).toBeVisible();
+    await h.getByRole('button', { name: 'Dejar de vender' }).click();
     await expect(h).toHaveAccessibleName(`¿Dejar de vender ${minuscula(nombre)}?`);
     // Nadie lo tiene: sin los dos números (bloque 13, parte 5).
     await expect(h.getByText('Nadie lo tiene hoy.')).toBeVisible();
@@ -169,25 +191,58 @@ test.describe('Gerencia', () => {
     await h.getByRole('button', { name: 'Sí, dejar de venderlo' }).click();
     await expect(h).toBeHidden();
     await expect(page.getByText(`Listo. ${nombre} ya no se vende.`)).toBeVisible();
-    await expect(fila(page, nombre)).toContainText('No se vende');
+    await expect(fila(page, nombre)).toHaveCount(0);
+    // «Ya no se venden» sigue cerrada: solo cambia su número.
+    await expect(page.getByRole('main').getByRole('button', { name: /^Ya no se venden/ })).toHaveAttribute('aria-expanded', 'false');
+    expect(await noSeVende(page, nombre)).toBe(true);
     // «Deshacer»: se vende otra vez.
     await page.getByRole('button', { name: 'Deshacer' }).click();
     await expect(page.getByText('Listo, quedó como estaba.')).toBeVisible();
-    await expect(fila(page, nombre)).not.toContainText('No se vende');
+    await expect(fila(page, nombre)).toBeVisible();
 
     await abrir(page, nombre);
-    await h.getByRole('switch', { name: 'Se vende' }).click();
+    await h.getByRole('button', { name: 'Dejar de vender' }).click();
     await h.getByRole('button', { name: 'Sí, dejar de venderlo' }).click();
-    await expect(fila(page, nombre)).toContainText('No se vende');
-    await abrir(page, nombre);
-    await h.getByRole('switch', { name: 'Se vende' }).click();
+    await expect(h).toBeHidden();
+    // Desde su renglón, sin abrir la hoja.
+    expect(await noSeVende(page, nombre)).toBe(true);
+    await filaFuera(page, nombre).getByRole('button', { name: 'Volver a vender' }).click();
     await expect(page.getByText(`Listo. ${nombre} se vende otra vez.`)).toBeVisible();
-    // La hoja se queda abierta (bloque 13, parte 3).
+    await expect(fila(page, nombre)).toBeVisible();
+
+    // «Eliminar» pregunta con su «No…» y sin ✕; «No, dejarlo» regresa a la hoja.
+    await abrir(page, nombre);
+    await h.getByRole('button', { name: 'Eliminar' }).click();
+    await expect(h).toHaveAccessibleName(`¿Eliminar ${minuscula(nombre)}?`);
+    await expect(h.getByText('Se borra para siempre.')).toBeVisible();
+    await expect(h.getByRole('button', { name: 'Cerrar', exact: true })).toHaveCount(0);
+    await h.getByRole('button', { name: 'No, dejarlo' }).click();
     await expect(h).toHaveAccessibleName(nombre);
-    await expect(h.getByRole('switch', { name: 'Se vende' })).toBeChecked();
-    await h.getByRole('switch', { name: 'Se vende' }).click();
-    await h.getByRole('button', { name: 'Sí, dejar de venderlo' }).click();
-    await expect(fila(page, nombre)).toContainText('No se vende');
+    await h.getByRole('button', { name: 'Eliminar' }).click();
+    await h.getByRole('button', { name: 'Sí, eliminarlo' }).click();
+    await expect(h).toBeHidden();
+    await expect(page.getByText(`Listo. ${nombre} ya no existe.`)).toBeVisible();
+    await expect(page.getByRole('main').getByText(nombre, { exact: true })).toHaveCount(0);
+  });
+
+  test('uno que ya se vendió no ofrece «Eliminar»; uno que no se vende, «Volver a vender» en la hoja y sin «Es el recomendado»', async ({ page }) => {
+    await visit(page, RUTA);
+    let h = await abrir(page, '12 clases');
+    await expect(h.getByRole('button', { name: 'Dejar de vender' })).toBeVisible();
+    await expect(h.getByRole('button', { name: 'Eliminar' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(h).toBeHidden();
+    h = await abrir(page, 'Clase muestra');
+    await expect(h.getByRole('button', { name: 'Eliminar' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(h).toBeHidden();
+    // «Promoción de enero» no se vende (e2e-prepare).
+    expect(await noSeVende(page, 'Promoción de enero')).toBe(true);
+    h = await abrir(page, 'Promoción de enero');
+    await expect(h.getByRole('button', { name: 'Volver a vender' })).toBeVisible();
+    await expect(h.getByRole('switch', { name: 'Es el recomendado' })).toHaveCount(0);
+    await expect(h.getByRole('button', { name: 'Dejar de vender' })).toHaveCount(0);
+    await revisarAccesibilidad(page, '[role="dialog"]');
   });
 
   test('cambiar el precio sale al guardar, y «Deshacer» lo regresa', async ({ page }, info) => {
@@ -225,18 +280,19 @@ test.describe('Gerencia', () => {
     const h = await abrir(page, '8 clases');
     await h.getByLabel('Precio').fill('1,600');
     await h.getByRole('switch', { name: 'Es el recomendado' }).click();
-    await h.getByRole('switch', { name: 'Se vende' }).click();
+    await h.getByRole('button', { name: 'Dejar de vender' }).click();
     await h.getByRole('button', { name: 'Sí, dejar de venderlo' }).click();
     await expect(h).toBeHidden();
     await expect(page.getByText('Listo. 8 clases ya no se vende.')).toBeVisible();
-    await expect(fila(page, '8 clases')).toContainText('$1,600');
-    await expect(fila(page, '8 clases')).toContainText('No se vende');
+    await expect(fila(page, '8 clases')).toHaveCount(0);
+    expect(await noSeVende(page, '8 clases')).toBe(true);
+    await expect(filaFuera(page, '8 clases')).toContainText('$1,600');
     await expect(fila(page, '12 clases')).not.toContainText('El recomendado');
     // Se vende otra vez, con el precio de antes, y la marca vuelve a «12 clases» (revisión C4, M1).
     await page.getByRole('button', { name: 'Deshacer' }).click();
     await expect(page.getByText('Listo, quedó como estaba.')).toBeVisible();
     await expect(fila(page, '8 clases')).toContainText('$1,450');
-    await expect(fila(page, '8 clases')).not.toContainText('No se vende');
+    await expect(fila(page, '8 clases')).toBeVisible();
     await expect(fila(page, '8 clases')).not.toContainText('El recomendado');
     await expect(fila(page, '12 clases')).toContainText('El recomendado');
   });
@@ -305,8 +361,12 @@ test.describe('Recepción', () => {
     await expect(main.getByText('Solo Gerencia los cambia.')).toBeVisible();
     await expect(main.getByRole('button', { name: 'Paquete nuevo' })).toHaveCount(0);
     await expect(main.getByRole('button', { name: /12 clases/ })).toHaveCount(0);
-    const enTabla = await main.getByRole('table').isVisible();
+    const enTabla = await main.getByRole('table', { name: 'Paquetes', exact: true }).isVisible();
     await expect(enTabla ? fila(page, '12 clases') : main.getByRole('listitem').filter({ hasText: '12 clases' })).toContainText('$2,100');
+    // «Ya no se venden» también, sin botones (crítica 1, F5).
+    expect(await noSeVende(page, 'Promoción de enero')).toBe(true);
+    await expect(main.getByRole('button', { name: 'Volver a vender' })).toHaveCount(0);
+    await expect(main.getByRole('button', { name: /^Cambiar / })).toHaveCount(0);
     await revisarAccesibilidad(page);
   });
 });
