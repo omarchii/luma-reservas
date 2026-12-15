@@ -462,6 +462,10 @@ for (const [proyecto, ancho] of ANCHOS) {
           await visit(page, '/mis-clases/camino/lista');
           await foto(page, 'lista');
           await page.getByRole('button', { name: 'Ver meses anteriores' }).click();
+          // El clic deja la página donde Playwright la haya desplazado para ver el botón (y la barra fija de abajo lo tapa,
+          // así que ajusta y vuelve a intentar), y al sumarse el mes el navegador conserva ese desplazamiento: la foto de la
+          // página entera sacaba la barra fija unos 95 px más arriba o abajo según de dónde se venía. Se fija arriba, explícito.
+          await page.evaluate(() => window.scrollTo(0, 0));
           await foto(page, 'lista-mas');
         }
         if (nombre === 'camino-cero') {

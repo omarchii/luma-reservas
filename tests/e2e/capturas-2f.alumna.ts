@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { ALUMNA, CODIGO, alumnaLista, correoDe, esComputadora, visit } from './alumna-helpers';
-import { fotoFija } from './capturas-comun';
+import { avisoQuieto, avisoSuelto, fotoFija } from './capturas-comun';
 
 // Capturas de Mis datos, cambiar el correo y Tu salud (2f), para compararlas con el dibujo (`_local-2f-pantallas.html`, grupos A, B y C):
 // a 390 px y a 1280 px, con la letra a tamaño real (deviceScaleFactor 1), como saca las del dibujo `ver-2f.cjs`.
@@ -101,7 +101,9 @@ test('Mis datos de una alumna nueva: sin Tu salud, el aviso, sin internet, el co
   await context.setOffline(false);
   await hoja.getByRole('button', { name: 'Guardar' }).click();
   await expect(page.getByText('Listo: cambiamos tu celular.')).toBeVisible();
+  await avisoQuieto(page);
   await foto(page, 'aviso-listo');
+  await avisoSuelto(page);
 
   // Un correo largo, como el del dibujo: en celular se parte antes de la arroba.
   const largo = correoDe(page, 'renata.solis.martinez');
@@ -111,7 +113,9 @@ test('Mis datos de una alumna nueva: sin Tu salud, el aviso, sin internet, el co
   await page.getByRole('dialog', { name: 'Escribe tu código.' }).getByLabel('Tu código de 6 números').fill(CODIGO);
   // `h-av-cor-*` de la 4c: en celular y tableta el aviso corto; en computadora, el largo con el correo nuevo.
   await expect(page.getByText(esComputadora(page) ? `Listo. Desde ahora entras con ${largo}.` : 'Listo: cambiamos tu correo.')).toBeVisible();
+  await avisoQuieto(page);
   await foto(page, 'correo-listo');
+  await avisoSuelto(page);
 
   // «Cerrando…»: la petición se queda colgada (no llega al servidor) y la página se cierra al final.
   await page.route(/revoke-sessions/, () => undefined);
@@ -185,7 +189,9 @@ test('Tu salud de una alumna nueva: sin llenar, falta la casilla, sin internet, 
   await expect(page.getByText(/^Nos diste tu permiso el /).first()).toBeVisible();
   // El permiso ya venía del alta: en celular, lo que prueba que llegó lo leído de nuevo es la casilla otra vez sin marcar.
   if (!compu) await expect(tuSalud.getByRole('checkbox', { name: /Acepto que LÜMA guarde/ })).not.toBeChecked();
+  await avisoQuieto(page);
   await foto(page, 'salud-guardo');
+  await avisoSuelto(page);
   await expect(page.locator('[data-aviso]')).toHaveCount(0, { timeout: 10_000 }); // se va solo a los 6 s
 
   if (compu) await abrir('Actualizar tu salud');
@@ -214,7 +220,9 @@ test('Tu salud de una alumna nueva: sin llenar, falta la casilla, sin internet, 
   await soltar();
   await expect(page.getByText(compu ? 'Borramos tus datos de salud. Tu contacto de emergencia se quedó.' : 'Listo: borramos lo de tu salud.')).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
+  await avisoQuieto(page);
   await foto(page, 'salud-borro');
+  await avisoSuelto(page);
   await expect(page.locator('[data-aviso]')).toHaveCount(0, { timeout: 10_000 }); // se va solo a los 6 s
 
   if (compu) await abrir('Llenarlo tu salud');

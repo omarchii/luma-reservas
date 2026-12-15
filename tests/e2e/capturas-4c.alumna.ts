@@ -124,6 +124,7 @@ test.describe('a 768, la primera vez', () => {
     await page.getByRole('button', { name: 'Cambiar celular' }).click();
     await page.getByRole('dialog', { name: 'Tu celular' }).getByRole('button', { name: 'Guardar' }).click();
     await expect(page.getByText('Listo: cambiamos tu celular.')).toBeVisible();
+    await avisoQuieto(page);
     await foto(page, 'aviso-listo');
   });
 });

@@ -331,6 +331,16 @@ export async function avisoQuieto(page: Page) {
   await aviso.evaluate((e) => e.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' })));
 }
 
+/**
+ * Suelta la pausa de `avisoQuieto` después de la foto: el aviso sigue su cuenta y se va solo. React saca `onPointerLeave`
+ * de `pointerout` (con `relatedTarget` nulo, o sea, el puntero salió de la ventana), no del `pointerleave` del navegador.
+ */
+export async function avisoSuelto(page: Page) {
+  await page.locator('[data-aviso]').evaluateAll((es) =>
+    es.forEach((e) => e.dispatchEvent(new PointerEvent('pointerout', { bubbles: true, pointerType: 'mouse', relatedTarget: null }))),
+  );
+}
+
 /** La captura de siempre, sin reloj y sin animaciones: lo que la red compara. `fullPage` como la pida cada prueba. */
 export async function fotoFija(page: Page, path: string, opciones: { fullPage?: boolean } = {}) {
   const regresar = await alAnchoPedido(page, path);
