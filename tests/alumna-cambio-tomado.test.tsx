@@ -51,3 +51,22 @@ describe('Cambiar de clase: le ganaron el lugar (4c, h-tom)', () => {
     expect(html).toContain('Cambiar a esta clase · lugar 1');
   });
 });
+
+// D-69 (crítica 1, 2026-12-15): con la clase llena, la hoja de celular sale con su ✕ (que regresa a Mis clases, como hacía
+// «No cambiar»; eso lo mira la e2e de mis-clases.alumna.ts) y sin «No cambiar»; la columna de computadora lo conserva.
+describe('Cambiar de clase: se llenó la clase', () => {
+  const llena = (enHoja: boolean) =>
+    renderToStaticMarkup(<CambioCuerpo c={{ ...base, estado: 'llena', recien: null } as unknown as Cambiar} fuera={null} desde={desde} paso1="/mis-clases/cambiar/b1" enHoja={enHoja} />);
+
+  it('en la hoja: «Elegir otra clase» y sin «No cambiar»', () => {
+    const html = llena(true);
+    expect(html).toContain('Elegir otra clase');
+    expect(html).not.toContain('No cambiar');
+  });
+
+  it('en la columna de computadora: conserva «No cambiar», a Mis clases', () => {
+    const html = llena(false);
+    expect(html).toContain('No cambiar');
+    expect(html).toMatch(/href="\/mis-clases"[^>]*>\s*<span>No cambiar<\/span>/);
+  });
+});

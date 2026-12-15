@@ -486,9 +486,9 @@ for (const [proyecto, ancho] of ANCHOS) {
           await expect(page).toHaveURL(/\/mis-clases$/);
         } else {
           await expect(p.getByRole('link', { name: 'No cambiar' })).toHaveCount(0);
-          // La ✕ cierra la hoja como siempre: regresa al horario de la nueva clase (`paso1`).
+          // La ✕ hace lo que hacía «No cambiar»: regresa a Mis clases con su clase como estaba.
           await p.getByRole('button', { name: 'Cerrar' }).click();
-          await expect(page).toHaveURL((u) => u.pathname === paso1);
+          await expect(page).toHaveURL(/\/mis-clases$/);
         }
         // No se cambió: no hay aviso de «listo».
         await expect(page.locator('[data-aviso]')).toHaveCount(0);

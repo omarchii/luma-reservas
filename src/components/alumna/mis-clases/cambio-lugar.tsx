@@ -388,10 +388,12 @@ export function CambioLugarSheet(props: CambioLugarProps) {
   const { clase } = c;
   const { desde, paso1, fuera } = props;
   const paso = <p className={ET}>{`${clase.day.short} · ${timeLabel(clase.time)}`}</p>;
-  // Ya cambiada (le ganaron el lugar): cerrar la hoja es quedarse con el que tiene. Mientras guarda no se cierra.
+  // Ya cambiada (le ganaron el lugar): cerrar la hoja es quedarse con el que tiene. Llena: la ✕, deslizar o Esc hacen lo que
+  // hacía «No cambiar», regresar a Mis clases con su clase como estaba (D-69; crítica 1, 2026-12-15). Mientras guarda no se cierra.
   const cerrar = () => {
     if (c.pending) return false;
     if (c.estado === 'ganado') c.quedarme();
+    else if (c.estado === 'llena') router.push('/mis-clases');
     else router.push(paso1);
   };
   if (clase.razon) {
