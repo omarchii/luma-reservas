@@ -445,6 +445,7 @@ test.describe('Hacer algo', () => {
       await visit(page, '/panel');
       await seccion(page).getByRole('button', { name: 'Cancelar' }).click();
       const hoja = page.getByRole('dialog');
+      await expect(hoja).toHaveAccessibleName('¿Qué clase?');
       const clases = hoja.getByRole('button', { name: /, con .+, \d+ de \d+$/ });
       await expect(hoja.getByText('Cargando las clases…')).toHaveCount(0);
       for (let n = 0; n < 3 && (await clases.count()) === 0; n++) {

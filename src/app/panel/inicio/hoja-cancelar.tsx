@@ -1,7 +1,7 @@
 'use client';
 
 import { CalendarX, ChevronRight, CircleX, WifiOff } from 'lucide-react';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { alumnaDeLaClaseAction, diaAction } from '@/app/panel/clases/actions';
 import { CancelarReserva } from '@/app/panel/clases/cancelar-reserva';
 import { Contexto, type ContextoDeClases } from '@/app/panel/clases/contexto';
@@ -104,7 +104,8 @@ export function HojaCancelar({
   const [dia, setDia] = useState(hoy);
   const [paso, setPaso] = useState<Paso>({ tipo: 'clase' });
   const [ahora] = useState(() => new Date());
-  const contexto = useMemo(() => contextoDelInicio(permisos, hoy, ahora), [permisos, hoy, ahora]);
+  // Uno por apertura (la hoja nace de nuevo con cada una): `permisos` llega como un `Set` nuevo en cada pintado del Inicio.
+  const [contexto] = useState(() => contextoDelInicio(permisos, hoy, ahora));
   const cerrar = () => onOpenChange(false);
   const aQuien = (clase: ClaseEquipo) => setPaso({ tipo: 'quien', clase });
   let cuerpo: ReactNode;
@@ -158,9 +159,26 @@ function QueClase({
   alElegir: (c: ClaseEquipo) => void;
 }) {
   const [intento, setIntento] = useState(0);
-  const leida = useLectura(`${dia}#${intento}`, () => diaAction(dia));
+  const clave = `${dia}#${intento}`;
+  const leida = useLectura(clave, () => diaAction(dia));
+  // «Intentar de nuevo» da vuelta mientras vuelve a pedir (el error se queda); al cambiar de día, los huesos.
+  const [reintentoDe, setReintentoDe] = useState<string | null>(null);
+  const reintentando = (!leida || leida.tipo === 'cargando') && reintentoDe === clave;
+  const reintentar = () => {
+    setReintentoDe(`${dia}#${intento + 1}`);
+    setIntento(intento + 1);
+  };
   let lista: ReactNode;
-  if (!leida || leida.tipo === 'cargando') {
+  if (reintentando || leida?.tipo === 'error') {
+    lista = (
+      <div className="flex flex-col items-center">
+        <Tropiezo icono={<WifiOff />} titulo={NO_CARGARON} texto={REVISA_INTERNET} />
+        <Button variant="secondary" className="mt-2" loading={reintentando} onClick={reintentar}>
+          Intentar de nuevo
+        </Button>
+      </div>
+    );
+  } else if (!leida || leida.tipo === 'cargando') {
     // `.c1b-li[aria-busy]` (c1-b.css:128): 14 16 de relleno y 10 entre piezas; «Cargando las clases…» 13 secundaria (`.c-car`).
     lista = (
       <div aria-busy="true" className="flex flex-col gap-2.5 rounded-card bg-surface px-4 py-3.5 shadow-card">
@@ -168,15 +186,6 @@ function QueClase({
         <Hueso alto={44} />
         <Hueso alto={44} />
         <Hueso alto={44} />
-      </div>
-    );
-  } else if (leida.tipo === 'error') {
-    lista = (
-      <div className="flex flex-col items-center">
-        <Tropiezo icono={<WifiOff />} titulo={NO_CARGARON} texto={REVISA_INTERNET} />
-        <Button variant="secondary" className="mt-2" onClick={() => setIntento((n) => n + 1)}>
-          Intentar de nuevo
-        </Button>
       </div>
     );
   } else {
@@ -270,7 +279,7 @@ function AQuien({
             <button type="button" onClick={alToda} className={RENGLON}>
               <span
                 aria-hidden
-                className={cn('grid size-10 shrink-0 place-items-center rounded-full bg-background inset-ring inset-ring-line [&>svg]:size-5 [&>svg]:stroke-[1.8]', APRIETA)}
+                className={cn('grid size-10 shrink-0 place-items-center rounded-full bg-background inset-ring inset-ring-line [&>svg]:size-5 [&>svg]:stroke-[1.8]', APRIETA, 'motion-safe:group-active:bg-arena')}
               >
                 <CalendarX />
               </span>
