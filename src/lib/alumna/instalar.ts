@@ -1,9 +1,11 @@
 /**
- * El aparato donde se instala, que decide los pasos. En iPhone cambian con la versión de Safari (D-62): en la 27 el
- * primer botón es el menú de la página; en la 26, «•••»; en la 18 y las anteriores, Compartir está a la vista. `ios` es
- * un Safari con una versión que no se conoce (19 a 25): pasos generales.
+ * El aparato donde se instala, que decide los pasos. En iPhone cambian con la versión de Safari (D-62; crítica 1,
+ * `DIBUJO-l` §5): 27, 26, 18 o anterior, e `ios` si la versión no se conoce (19 a 25). El iPad solo lo distingue el
+ * navegador (se anuncia como Mac y su pantalla se toca): ese caso es de `/instalar` (`InstalarCaso`).
  */
 export type InstallDevice = 'ios27' | 'ios26' | 'ios18' | 'ios' | 'android';
+/** Los que llevan los pasos con su pedazo de pantalla (`.gl-pasos` de la crítica 1): iPhone e iPad. */
+export type IphoneDevice = Exclude<InstallDevice, 'android'> | 'ipad';
 
 /** Lo que abren Instagram y Facebook por dentro. */
 const INSTAGRAM_O_FACEBOOK = /Instagram|FBAN|FBAV|FBIOS/;
@@ -18,7 +20,7 @@ const OTROS_DE_IPHONE = /CriOS|FxiOS|EdgiOS|OPiOS|OPT\/|OPX\/|Brave|GSA\/|DuckDu
  * Los pasos de un iPhone, por la versión de Safari («Version/27.0»), o null si no es Safari o no la dice: ahí, primero
  * Safari. El «iPhone OS 18_x» no sirve: Safari lo dejó congelado. De la 18 pasó a la 26: una de en medio no se conoce.
  */
-function iosDe(userAgent: string): InstallDevice | null {
+function iosDe(userAgent: string): Exclude<InstallDevice, 'android'> | null {
   const version = Number(/Version\/(\d+)/.exec(userAgent)?.[1]);
   if (Number.isNaN(version) || INSTAGRAM_O_FACEBOOK.test(userAgent) || OTROS_DE_IPHONE.test(userAgent)) return null;
   if (version >= 27) return 'ios27';
@@ -28,9 +30,16 @@ function iosDe(userAgent: string): InstallDevice | null {
 }
 
 /**
- * En qué aparato se instala, para enseñar sus pasos (lectura 14). null: ya instalada, computadora u otro aparato,
- * o un navegador donde esos pasos no sirven. Un iPad con iPadOS 13 o más se anuncia como Mac: con el agente de usuario
- * no se distingue, así que da null.
+ * ¿Es un iPad? El viejo dice «iPad»; desde iPadOS 13 se anuncia como Mac, pero su pantalla se toca (`maxTouchPoints > 1`,
+ * como `push-cliente.ts`). Una Mac da 0. En el servidor no se sabe el toque: ahí `toques` es 0.
+ */
+export function esIPad(userAgent: string, toques: number): boolean {
+  return /iPad/.test(userAgent) || (/Macintosh/.test(userAgent) && toques > 1);
+}
+
+/**
+ * En qué aparato se ofrece la hoja «Pon LÜMA en tu inicio» de Reserva hecha (lectura 14). null: ya instalada,
+ * computadora, iPad (la hoja no está dibujada en iPad; su página sí, `instalarCaso`) o un navegador donde esos pasos no sirven.
  */
 export function installDevice(userAgent: string, installed: boolean): InstallDevice | null {
   if (installed) return null;
@@ -39,35 +48,80 @@ export function installDevice(userAgent: string, installed: boolean): InstallDev
   return null;
 }
 
-/** Un paso: lo que hace («Toca»), lo que toca (va en negritas) y dónde está. */
+/** Un paso de Android: lo que hace («Toca»), lo que toca (va en negritas) y dónde está. El ícono lo pone la pieza. */
 export type InstallStep = { verbo: string; que: string; donde: string };
 
 /** El nombre de la acción en el iPhone en español de México (D-62). */
 const IPHONE_AGREGAR = 'Agregar a Inicio';
-const AGREGAR_A_INICIO: InstallStep = { verbo: 'Toca', que: IPHONE_AGREGAR, donde: 'Baja un poco en la lista' };
 
-/** iOS 26 y 27: el primer botón abre el menú donde está Compartir. Quien ya lo tiene a la vista (pestañas abajo o arriba) empieza ahí. */
-const cuatroToques = (primero: InstallStep): InstallStep[] => [
-  primero,
-  { verbo: 'Elige', que: 'Compartir', donde: 'Si ya lo ves en la barra, empieza aquí' },
-  AGREGAR_A_INICIO,
-  { verbo: 'Toca', que: 'Agregar', donde: 'Deja encendido «Abrir como app web»' },
+/** Android, como estaba (la crítica 1 no lo cambia). */
+export const ANDROID_STEPS: InstallStep[] = [
+  { verbo: 'Toca', que: 'los tres puntos', donde: 'Arriba, a la derecha' },
+  { verbo: 'Elige', que: 'Agregar a pantalla principal', donde: 'En algunos teléfonos dice «Instalar app»' },
+  { verbo: 'Toca', que: 'Instalar', donde: 'Queda junto a tus otras apps' },
 ];
 
-/** Los pasos de cada aparato (`gains` de la 3e). Los íconos los pone la pieza (pon-luma.tsx). */
-export const INSTALL_STEPS: Record<InstallDevice, InstallStep[]> = {
-  ios27: cuatroToques({ verbo: 'Toca', que: 'el menú de la página', donde: 'A la izquierda de la dirección' }),
-  ios26: cuatroToques({ verbo: 'Toca', que: '•••', donde: 'Abajo, junto a la dirección' }),
+/** Los íconos de la barra de Safari: las tres líneas (27), los tres puntos (26) y Compartir. */
+export type IconoSafari = 'lineas' | 'puntos' | 'compartir';
+
+/**
+ * Lo que se toca, como se ve en la pantalla (`.gl-ped` de mas-3e-l.css): uno o dos círculos de la barra, un renglón del
+ * menú con su ícono y su nombre, el círculo «Ver más» o el botón «Agregar».
+ */
+export type Pedazo =
+  | { tipo: 'circulos'; iconos: IconoSafari[] }
+  | { tipo: 'menu'; icono: 'compartir' | 'agregar'; texto: string }
+  | { tipo: 'ver-mas' }
+  | { tipo: 'agregar' };
+
+/** Un paso de iPhone o iPad: lo que hace, con lo que toca en negritas (`{ b }`), dónde está ('' sin renglón) y su pedazo. */
+export type PasoIphone = { que: (string | { b: string })[]; donde: string; pedazo: Pedazo };
+
+const b = (t: string) => ({ b: t });
+const VER_MAS: PasoIphone = { que: ['Toca ', b('Ver más')], donde: 'El último círculo, abajo', pedazo: { tipo: 'ver-mas' } };
+const VER_MAS_SI_SALE: PasoIphone = { ...VER_MAS, donde: 'Si te sale' };
+const AGREGAR_A_INICIO: PasoIphone = { que: ['Toca ', b(IPHONE_AGREGAR)], donde: 'Baja un poco en la lista', pedazo: { tipo: 'menu', icono: 'agregar', texto: IPHONE_AGREGAR } };
+const AGREGAR: PasoIphone = { que: ['Toca ', b('Agregar')], donde: '', pedazo: { tipo: 'agregar' } };
+
+/**
+ * iOS 26 y 27: cada quien escoge su barra (Compacta, Abajo o Arriba) y la app no puede saber cuál. El paso 1 enseña los dos
+ * íconos y ella toca el que vea (aprobado el 2026-12-15, `glbarra = 'dos'`); si ya tocó Compartir, salta al 3.
+ */
+const conElMenu = (menu: 'lineas' | 'puntos'): PasoIphone[] => [
+  {
+    que: ['Toca ', menu === 'lineas' ? 'las ' : 'los ', b(menu === 'lineas' ? 'tres líneas' : 'tres puntos'), ' o ', b('Compartir')],
+    donde: 'El que veas en la barra',
+    pedazo: { tipo: 'circulos', iconos: [menu, 'compartir'] },
+  },
+  { que: ['Elige ', b('Compartir')], donde: 'Si ya lo tocaste, sigue al 3', pedazo: { tipo: 'menu', icono: 'compartir', texto: 'Compartir' } },
+  VER_MAS,
+  AGREGAR_A_INICIO,
+  AGREGAR,
+];
+
+/**
+ * Los pasos de cada caso (`DIBUJO-l` §5). iOS 27 compacta está comprobado (capturas del usuario, 15 Pro Max, iOS 27.2.1);
+ * los demás se programan como el dibujo y quedan para la prueba a mano (Decidido 6).
+ */
+export const PASOS_IPHONE: Record<IphoneDevice, PasoIphone[]> = {
+  ios27: conElMenu('lineas'),
+  ios26: conElMenu('puntos'),
   ios18: [
-    { verbo: 'Toca', que: 'Compartir', donde: 'Abajo, al centro' },
+    { que: ['Toca ', b('Compartir')], donde: 'Abajo, al centro', pedazo: { tipo: 'circulos', iconos: ['compartir'] } },
     AGREGAR_A_INICIO,
-    { verbo: 'Toca', que: 'Agregar', donde: 'Arriba, a la derecha' },
+    { ...AGREGAR, donde: 'Arriba, a la derecha' },
   ],
-  ios: cuatroToques({ verbo: 'Toca', que: 'el menú de la página o •••', donde: 'Junto a la dirección' }),
-  android: [
-    { verbo: 'Toca', que: 'los tres puntos', donde: 'Arriba, a la derecha' },
-    { verbo: 'Elige', que: 'Agregar a pantalla principal', donde: 'En algunos teléfonos dice «Instalar app»' },
-    { verbo: 'Toca', que: 'Instalar', donde: 'Queda junto a tus otras apps' },
+  ios: [
+    { que: ['Busca ', b('Compartir')], donde: 'En la barra, en las tres líneas o en los tres puntos', pedazo: { tipo: 'circulos', iconos: ['compartir'] } },
+    VER_MAS_SI_SALE,
+    AGREGAR_A_INICIO,
+    AGREGAR,
+  ],
+  ipad: [
+    { que: ['Toca ', b('Compartir')], donde: 'Arriba, a la derecha', pedazo: { tipo: 'circulos', iconos: ['compartir'] } },
+    VER_MAS_SI_SALE,
+    AGREGAR_A_INICIO,
+    AGREGAR,
   ],
 };
 
@@ -78,22 +132,24 @@ export const NO_APARECE = {
   texto: 'Baja hasta el final y toca «Editar acciones». Ahí agrégala: desde entonces te aparece en la lista.',
 };
 
-/** «En iPhone · 4 toques». */
-export function installLead(device: InstallDevice): string {
-  return `${device === 'android' ? 'En Android' : 'En iPhone'} · ${INSTALL_STEPS[device].length} toques`;
+/** «En iPhone · 5 toques», «En iPad · 4 toques», «En Android · 3 toques». */
+export function installLead(device: InstallDevice | 'ipad'): string {
+  const n = device === 'android' ? ANDROID_STEPS.length : PASOS_IPHONE[device].length;
+  return `${device === 'android' ? 'En Android' : device === 'ipad' ? 'En iPad' : 'En iPhone'} · ${n} toques`;
 }
 
 /** Lo que enseña `/instalar` (pantalla E del 2f): los pasos del aparato, u otra cosa. */
-export type InstalarCaso = InstallDevice | 'ya' | 'otra-app' | 'computadora';
+export type InstalarCaso = InstallDevice | 'ipad' | 'ya' | 'otra-app' | 'computadora';
 
 /**
- * El caso de `/instalar`. Un iPhone dentro de otra app, en un navegador que no es Safari o sin versión que leer: primero
- * Safari. Android dentro de Facebook cae en `android`: el dibujo solo tiene el caso de iPhone, y ahí los pasos del menú
- * son los que hay. Un iPad nuevo se anuncia como Mac: le sale el QR, como a una computadora.
+ * El caso de `/instalar`. Un iPhone o un iPad dentro de otra app, en un navegador que no es Safari o sin versión que leer:
+ * primero Safari. Android dentro de Facebook cae en `android`. `toques`: `navigator.maxTouchPoints` (0 en el servidor: ahí
+ * un iPad nuevo da `computadora` y el navegador lo corrige al hidratar).
  */
-export function instalarCaso(userAgent: string, installed: boolean): InstalarCaso {
+export function instalarCaso(userAgent: string, installed: boolean, toques = 0): InstalarCaso {
   if (installed) return 'ya';
   if (/iPhone|iPod/.test(userAgent)) return iosDe(userAgent) ?? 'otra-app';
+  if (esIPad(userAgent, toques)) return iosDe(userAgent) === null ? 'otra-app' : 'ipad';
   if (/Android/.test(userAgent)) return 'android';
   return 'computadora';
 }

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { ALUMNA, aireDelError, esComputadora, revisarAccesibilidad, visit } from './alumna-helpers';
-import { INSTAGRAM, IPHONE, IPHONE_18, IPHONE_27, ofrecerInstalar } from './paginas-comun';
+import { INSTAGRAM, IPAD, IPHONE, IPHONE_18, IPHONE_27, ofrecerInstalar } from './paginas-comun';
 
 const FIN = 'Ábrela desde tu inicio. Te pedirá entrar una vez.';
 
@@ -68,13 +68,13 @@ test.describe('Android (el teléfono de las pruebas)', () => {
 test.describe('iPhone con Safari', () => {
   test.use({ userAgent: IPHONE });
 
-  test('cuatro toques con los textos de iOS 26, «¿No te aparece…?» y copiar la liga', async ({ page, context }) => {
+  test('cinco toques con los textos de iOS 26, «¿No te aparece…?» y copiar la liga', async ({ page, context }) => {
     test.skip(esComputadora(page), 'Los pasos son del celular');
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await visit(page, '/instalar');
-    await expect(page.getByText('En iPhone · 4 toques')).toBeVisible();
-    await expect(page.getByRole('main').getByRole('listitem')).toContainText(['Toca •••', 'Elige Compartir', 'Toca Agregar a Inicio', 'Toca Agregar']);
-    await expect(page.getByText('Deja encendido «Abrir como app web»')).toBeVisible();
+    await expect(page.getByText('En iPhone · 5 toques')).toBeVisible();
+    await expect(page.getByRole('main').getByRole('listitem')).toContainText(['Toca los tres puntos o Compartir', 'Elige Compartir', 'Toca Ver más', 'Toca Agregar a Inicio', 'Toca Agregar']);
+    await expect(page.getByText('Abrir como app web')).toHaveCount(0);
     await expect(page.getByText(FIN)).toBeVisible();
     const noAparece = page.getByRole('button', { name: '¿No te aparece «Agregar a Inicio»?' });
     await expect(noAparece).toHaveAttribute('aria-expanded', 'false');
@@ -102,7 +102,7 @@ test.describe('iPhone con Safari', () => {
 });
 
 for (const { safari, ua, toques } of [
-  { safari: '27', ua: IPHONE_27, toques: ['Toca el menú de la página', 'Elige Compartir', 'Toca Agregar a Inicio', 'Toca Agregar'] },
+  { safari: '27', ua: IPHONE_27, toques: ['Toca las tres líneas o Compartir', 'Elige Compartir', 'Toca Ver más', 'Toca Agregar a Inicio', 'Toca Agregar'] },
   { safari: '18', ua: IPHONE_18, toques: ['Toca Compartir', 'Toca Agregar a Inicio', 'Toca Agregar'] },
 ]) {
   test.describe(`iPhone con Safari ${safari}`, () => {
@@ -113,7 +113,7 @@ for (const { safari, ua, toques } of [
       await visit(page, '/instalar');
       await expect(page.getByText(`En iPhone · ${toques.length} toques`)).toBeVisible();
       await expect(page.getByRole('main').getByRole('listitem')).toContainText(toques);
-      await expect(page.getByText('Abrir como app web')).toHaveCount(safari === '27' ? 1 : 0);
+      await expect(page.getByText('Abrir como app web')).toHaveCount(0);
       await revisarAccesibilidad(page);
     });
   });
@@ -186,5 +186,19 @@ test.describe('con cuenta', () => {
     await expect(page).toHaveURL(/\/instalar$/);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await sinArmazon(page);
+  });
+});
+
+test.describe('iPad con Safari (se anuncia como Mac)', () => {
+  test.use({ userAgent: IPAD, viewport: { width: 768, height: 1024 }, isMobile: false, hasTouch: true });
+
+  test('sus cuatro toques, no el QR de la computadora', async ({ page }, info) => {
+    test.skip(info.project.name === 'alumna-computadora', 'Con una vez basta: el ancho lo fija la prueba');
+    await page.addInitScript(() => Object.defineProperty(navigator, 'maxTouchPoints', { get: () => 5 }));
+    await visit(page, '/instalar');
+    await expect(page.getByText('En iPad · 4 toques')).toBeVisible();
+    await expect(page.getByRole('main').getByRole('listitem')).toContainText(['Toca Compartir', 'Toca Ver más', 'Toca Agregar a Inicio', 'Toca Agregar']);
+    await expect(page.locator('[data-qr]')).toHaveCount(0);
+    await revisarAccesibilidad(page);
   });
 });
