@@ -43,7 +43,7 @@ export function CampoContrasena({ id, label, value, onChange, autoComplete, ve, 
           // El borde, el foco y el error de A_INPUT, sobre la caja (el foco es del campo de adentro).
           'flex h-[54px] w-full min-w-0 items-center gap-1 rounded-full border border-(--a-field) bg-(--a-card) pr-1 pl-5 text-base text-ink transition-[border-color,box-shadow] duration-200 hover:border-ink focus-within:border-ink focus-within:shadow-[0_0_0_2px_var(--ink)] motion-reduce:transition-none',
           // Con error y sin el foco, tierra aunque el puntero pase encima (`.error:not(:focus-within)`).
-          error && 'border-em shadow-[0_0_0_1px_var(--em)] hover:border-em focus-within:border-ink focus-within:shadow-[0_0_0_2px_var(--ink)]',
+          error && 'border-em shadow-[0_0_0_1px_var(--em)] hover:not-focus-within:border-em focus-within:border-ink focus-within:shadow-[0_0_0_2px_var(--ink)]',
         )}
       >
         <input

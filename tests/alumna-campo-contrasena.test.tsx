@@ -32,5 +32,8 @@ describe('CampoContrasena', () => {
     expect(h).toContain('aria-invalid="true"');
     expect(h).toContain('aria-describedby="pw-error"');
     expect(h).toContain('Muy corta: pon 8 caracteres o más.');
+    // Tierra con el puntero encima solo sin el foco (`.error:not(:focus-within)`): con el foco, el aro carbón.
+    expect(h).toContain('hover:not-focus-within:border-em');
+    expect(h).not.toMatch(/(?<![\w-])hover:border-em/);
   });
 });
