@@ -1883,6 +1883,21 @@ async function main() {
       // En domingo hoy y hoy + 7 (el domingo que viene) tienen otras clases: la tira sigue con 8 y estas ramas no corren.
       if (botones > 7) console.warn(`::warning::E2E_SIN_DOMINGO: aun sin la clase del domingo la tira trae ${botones} botones (hoy es domingo): las ramas con el rango no corren en esta corrida.`);
     }
+
+    // «La primera reserva» (reservar.alumna.ts): una Nueva por ancho y por intento (`primera<intento>-<ancho>`), con su
+    // paquete y sin reservas, que nadie más usa. Con `primera-<ancho>` dependía de que «Lugar tomado» y «Clase llena» no le
+    // dejaran una reserva, y el reintento de la CI ya no podía ser su primera (`hecha.first` cuenta todas sus reservas): un
+    // primer intento que fallaba después de reservar hacía fallar también el reintento. Va al final para que las cuentas de
+    // arriba conserven su celular; sin CAPTURAS, porque la red no corre esa prueba y sus fotos no cambian.
+    if (!process.env.CAPTURAS) {
+      for (const ancho of ['cel', 'compu']) {
+        for (const intento of [0, 1]) {
+          const nueva = otra(`primera${intento}-${ancho}@prueba.mx`, 'Nueva');
+          await db.insert(student).values(nueva);
+          await grantPackage(db, sistema, { studentId: nueva.id, typeKey: '12' }, ahora);
+        }
+      }
+    }
   } finally {
     await closeDb();
   }

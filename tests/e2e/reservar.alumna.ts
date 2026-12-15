@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type Locator, type Page, type TestInfo } from '@playwright/test';
+import { expect, test, type Browser, type BrowserContext, type Locator, type Page, type TestInfo } from '@playwright/test';
 import { ALUMNA, ANCHOS, LINEA_ICONO, NUEVA_CEL, NUEVA_COMPU, NUNCA, abrirUnaClase, claseDeSofia, correoDe, elegirDia, escribirCodigo, esComputadora, iconoApp, pedirCodigo, revisarAccesibilidad, visit } from './alumna-helpers';
 import { IPHONE, IPHONE_18, IPHONE_27 } from './paginas-comun';
 
@@ -258,7 +258,7 @@ test.describe('Quien nunca ha tenido paquete', () => {
 });
 
 // Lugar tomado (lectura 10). Cómo se ve lo cambia la tarea 16 con el dibujo de Fable; lo que hace se prueba desde aquí.
-// Va antes de «La primera reserva» (tarea 13): Nueva pierde el lugar y no reserva, así que su primera reserva sigue pendiente.
+// Nueva pierde el lugar y no reserva. «La primera reserva» ya no depende de eso: entra con su propia Nueva (`entrarComoNueva`).
 for (const [proyecto, ancho] of ANCHOS) {
   test.describe(`Lugar tomado (${ancho})`, () => {
     test.use({ storageState: ancho === 'cel' ? NUEVA_CEL : NUEVA_COMPU });
@@ -364,9 +364,9 @@ const IPHONE_SIN_VERSION = IPHONE_27.replace('Version/27.0', 'Version/22.0');
  * «Pon LÜMA en tu inicio» en un iPhone (cuarta página de la 4c, grupo 9: `g-pon-390`, `g-pon-360`, `g-pon-768`). Sin ✕:
  * «Entendido» es la salida (D-67) y siempre está a la vista; «En iPhone · N toques» es el único renglón de apoyo; el alto
  * del dibujo con la ayuda cerrada y abierta; a 360 × 740 con la ayuda abierta llega al tope (85 %) y rueda por dentro; en
- * tableta, ventana de 520 al centro. `url` es la de Reserva hecha, donde la tarjeta la abre.
+ * tableta, ventana de 520 al centro. `url` es la de Reserva hecha, donde la tarjeta la abre; `sesion`, la de la alumna que reservó.
  */
-async function ponLumaEnIPhone(browser: Browser, info: TestInfo, url: string) {
+async function ponLumaEnIPhone(browser: Browser, info: TestInfo, url: string, sesion: Awaited<ReturnType<BrowserContext['storageState']>>, paso: (p: string) => void = () => {}) {
   const casos = [
     { ua: IPHONE_27, toques: 4, cerrada: 570.1, abierta: { 360: 629, 390: 670.3, 768: 663.3 }, tableta: 563.1, primero: 'Toca el menú de la página' },
     { ua: IPHONE, toques: 4, cerrada: 570.1, abierta: { 360: 629, 390: 670.3, 768: 663.3 }, tableta: 563.1, primero: 'Toca •••' },
@@ -383,8 +383,9 @@ async function ponLumaEnIPhone(browser: Browser, info: TestInfo, url: string) {
       hasTouch: info.project.use.hasTouch,
       deviceScaleFactor: info.project.use.deviceScaleFactor,
       locale: 'es-MX',
-      storageState: NUEVA_CEL,
+      storageState: sesion,
     });
+    paso(`iPhone de ${c.toques} toques (${c.primero}): abre`);
     await ip.goto(url);
     await ip.getByRole('button', { name: /^Pon LÜMA en tu inicio/ }).click();
     const hoja = ip.getByRole('dialog', { name: 'Pon LÜMA en tu inicio.' });
@@ -408,6 +409,7 @@ async function ponLumaEnIPhone(browser: Browser, info: TestInfo, url: string) {
     const altoCerca = (alto: number) => expect.poll(async () => Math.abs((await caja()).height - alto), { message: `alto ${alto}` }).toBeLessThanOrEqual(1);
 
     for (const w of [360, 390, 768] as const) {
+      paso(`  a ${w}`);
       await ip.setViewportSize({ width: w, height: ALTO[w] });
       if ((await ayuda.getAttribute('aria-expanded')) === 'true') await ayuda.click();
       await altoCerca(w === 768 ? c.tableta : c.cerrada);
@@ -433,26 +435,55 @@ async function ponLumaEnIPhone(browser: Browser, info: TestInfo, url: string) {
     }
     await entendido.click();
     await expect(hoja).toHaveCount(0);
+    paso('  cierra');
     await ip.close();
   }
 }
 
-// Tras la primera reserva (lecturas 13 y 14). Nueva no reservó en «Lugar tomado» ni en «Clase llena», así que esta es su primera.
+/**
+ * Entra como la Nueva de este intento y este ancho (`primera<intento>-<ancho>`, al final de scripts/e2e-prepare.ts): un
+ * paquete, ninguna reserva y nadie más la usa. «Primera» es tener una sola reserva en toda su vida (`hecha.first`): con una
+ * alumna compartida, el reintento de la CI corría sobre la reserva que dejó el primer intento y ya no podía pasar.
+ */
+async function entrarComoNueva(page: Page, info: TestInfo, ancho: 'cel' | 'compu') {
+  expect(info.retry, 'scripts/e2e-prepare.ts prepara una Nueva para el primer intento y otra para el reintento').toBeLessThan(2);
+  await visit(page, '/entrar');
+  await pedirCodigo(page, `primera${info.retry}-${ancho}@prueba.mx`);
+  await escribirCodigo(page);
+  await expect(page.getByRole('heading', { name: 'Escribe tu código.' })).toBeHidden({ timeout: 45_000 });
+  await page.waitForURL((u) => !u.pathname.startsWith('/entrar'));
+}
+
+// Tras la primera reserva (lecturas 13 y 14). Cada intento con su propia Nueva, sin reservas (`entrarComoNueva`).
 for (const [proyecto, ancho] of ANCHOS) {
   test.describe(`La primera reserva (${ancho})`, () => {
-    test.use({ storageState: ancho === 'cel' ? NUEVA_CEL : NUEVA_COMPU });
+    // Instrumento (la CI no sube trazas; el primer intento del 2026-12-14 se pasó de los 60 s sin decir dónde): cada paso con
+    // su segundo, y si la prueba falla, la lista va al registro. El último renglón es lo último que empezó.
+    let pasos: string[] = [];
+    test.afterEach(({}, i) => {
+      if (i.status !== i.expectedStatus) console.log(`La primera reserva (${ancho}), intento ${i.retry}, pasos:\n${pasos.join('\n')}`);
+    });
 
     test('reserva hecha; después «¿Te recordamos tu clase?» y, en celular, «Pon LÜMA en tu inicio»', async ({ page, browser }, info) => {
       test.skip(info.project.name !== proyecto, 'Su cuenta es del otro ancho');
+      const t0 = Date.now();
+      pasos = [];
+      const paso = (p: string) => void pasos.push(`${((Date.now() - t0) / 1000).toFixed(1).padStart(5)} s  ${p}`);
       // El navegador de pruebas puede traer los avisos ya negados: aquí es como si nunca se le hubiera preguntado.
       await page.addInitScript(() => {
         Object.defineProperty(Notification, 'permission', { get: () => 'default' });
         Notification.requestPermission = async () => 'denied';
       });
+      paso('entra');
+      await entrarComoNueva(page, info, ancho);
+      paso('abre el horario');
       await visit(page, '/');
+      paso('abre una clase');
       await abrirUnaClase(page);
+      paso('reserva');
       await panel(page).getByRole('button', { name: /^Reservar el lugar \d+$/ }).click();
       await expect(page).toHaveURL(/\/hecha$/);
+      paso('reserva hecha');
 
       const avisos = page.getByRole('dialog', { name: '¿Te recordamos tu clase?' });
       if (esComputadora(page)) {
@@ -475,7 +506,9 @@ for (const [proyecto, ancho] of ANCHOS) {
       } else {
         await expect(page.getByRole('heading', { level: 1, name: 'Te esperamos, Nueva.' })).toBeVisible();
         await expect(page.getByRole('navigation', { name: 'Secciones' }).getByRole('link', { name: 'Reservar' })).toHaveAttribute('aria-current', 'page');
+        paso('accesibilidad');
         await revisarAccesibilidad(page);
+        paso('«¿Te recordamos tu clase?»');
         await expect(avisos).toBeVisible();
         await expect(avisos.locator('img')).toHaveAttribute('src', '/reservas/icono-apple-marfil-carbon.png');
         // 44 con esquinas de 12, con la línea fina por dentro (parte D de la 4c).
@@ -492,6 +525,7 @@ for (const [proyecto, ancho] of ANCHOS) {
         await expect(avisos.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
         await expect(avisos.getByRole('button', { name: 'Ahora no' })).toBeVisible();
         expect((await avisos.boundingBox())!.height).toBeLessThanOrEqual(page.viewportSize()!.height * 0.85 + 0.5);
+        paso('«Sí, avísame»');
         await avisos.getByRole('button', { name: 'Sí, avísame' }).click();
         const instalar = page.getByRole('dialog', { name: 'Pon LÜMA en tu inicio.' });
         await expect(instalar.getByText('En Android · 3 toques')).toBeVisible();
@@ -502,9 +536,11 @@ for (const [proyecto, ancho] of ANCHOS) {
         // La tarjeta se queda, con el ícono elegido en Ajustes (aquí, el de inicio: la Ü en carbón sobre marfil).
         const tarjeta = page.getByRole('button', { name: 'Pon LÜMA en tu inicio Tus clases a un toque. Te decimos cómo.' });
         await expect(tarjeta.locator('img')).toHaveAttribute('src', '/reservas/icono-apple-marfil-carbon.png');
+        paso('la tarjeta');
         await tarjeta.click();
         await expect(instalar).toBeVisible();
-        await ponLumaEnIPhone(browser, info, page.url());
+        await ponLumaEnIPhone(browser, info, page.url(), await page.context().storageState(), paso);
+        paso('termina');
       }
     });
   });
