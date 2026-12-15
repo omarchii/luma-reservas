@@ -393,9 +393,32 @@ test.describe('Hacer algo', () => {
 
   test.describe('Gerencia', () => {
     test.use({ storageState: DUENA });
-    test('reservar y cancelar clase, sin «Cobrar» ni lo de las coaches', async ({ page }) => {
+    test('reservar y cancelar, sin «Cobrar» ni lo de las coaches', async ({ page }) => {
       await visit(page, '/panel');
-      expect(await nombres(page)).toEqual(['Reservar', ...(existe('clases') ? ['Cancelar clase'] : [])]);
+      expect(await nombres(page)).toEqual(['Reservar', ...(existe('clases') ? ['Cancelar'] : [])]);
+    });
+    test('«Cancelar» pregunta aquí mismo: ¿qué clase?, ¿a quién?, «Regresar» y la ✕, sin salir del Inicio (crítica 1, F9)', async ({ page }) => {
+      test.skip(!existe('clases'), 'Sin Clases no hay atajo.');
+      await visit(page, '/panel');
+      await seccion(page).getByRole('button', { name: 'Cancelar' }).click();
+      const hoja = page.getByRole('dialog');
+      await expect(hoja).toHaveAccessibleName('¿Qué clase?');
+      // La primera clase que aún no empieza: si hoy ya no queda ninguna, la de otro día, con la flecha.
+      const clases = hoja.getByRole('button', { name: /, con .+, \d+ de \d+$/ });
+      await expect(hoja.getByText('Cargando las clases…')).toHaveCount(0);
+      for (let n = 0; n < 3 && (await clases.count()) === 0; n++) {
+        await hoja.getByRole('button', { name: 'El día siguiente' }).click();
+        await expect(hoja.getByText('Cargando las clases…')).toHaveCount(0);
+      }
+      await clases.first().click();
+      await expect(hoja).toHaveAccessibleName(/^(¿A quién le cancelas\?|Nadie ha reservado)$/);
+      await expect(hoja.getByRole('button', { name: 'Cancelar toda la clase' })).toBeVisible();
+      await revisarAccesibilidad(page, '[role="dialog"]');
+      await hoja.getByRole('button', { name: 'Regresar' }).click();
+      await expect(hoja).toHaveAccessibleName('¿Qué clase?');
+      await hoja.getByRole('button', { name: 'Cerrar', exact: true }).click();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect(page).toHaveURL(/\/panel$/);
     });
     test('«Reservar» abre reservar por una alumna: quién, qué día y qué clase', async ({ page }) => {
       await visit(page, '/panel');
@@ -413,9 +436,26 @@ test.describe('Hacer algo', () => {
 
   test.describe('Recepción', () => {
     test.use({ storageState: RECEPCION });
-    test('reservar y vender, sin cancelar clases', async ({ page }) => {
+    test('reservar, cancelar (sus reservas) y vender', async ({ page }) => {
       await visit(page, '/panel');
-      expect(await nombres(page)).toEqual(['Reservar', ...(existe('alumnas') ? ['Vender paquete'] : [])]);
+      expect(await nombres(page)).toEqual(['Reservar', ...(existe('clases') ? ['Cancelar'] : []), ...(existe('alumnas') ? ['Vender paquete'] : [])]);
+    });
+    test('«Cancelar»: solo clases con alumnas y sin «Cancelar toda la clase» (crítica 1, F9)', async ({ page }) => {
+      test.skip(!existe('clases'), 'Sin Clases no hay atajo.');
+      await visit(page, '/panel');
+      await seccion(page).getByRole('button', { name: 'Cancelar' }).click();
+      const hoja = page.getByRole('dialog');
+      const clases = hoja.getByRole('button', { name: /, con .+, \d+ de \d+$/ });
+      await expect(hoja.getByText('Cargando las clases…')).toHaveCount(0);
+      for (let n = 0; n < 3 && (await clases.count()) === 0; n++) {
+        await hoja.getByRole('button', { name: 'El día siguiente' }).click();
+        await expect(hoja.getByText('Cargando las clases…')).toHaveCount(0);
+      }
+      await expect(hoja.getByRole('button', { name: /, 0 de \d+$/ })).toHaveCount(0);
+      await clases.first().click();
+      await expect(hoja).toHaveAccessibleName('¿A quién le cancelas?');
+      await expect(hoja.getByRole('button', { name: /^Cancelar la reserva de / }).first()).toBeVisible();
+      await expect(hoja.getByRole('button', { name: 'Cancelar toda la clase' })).toHaveCount(0);
     });
   });
 
