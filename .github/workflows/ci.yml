@@ -180,8 +180,35 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright test --no-deps --project=preparar ${{ matrix.pruebas }}
-      # Sin subir test-results: con el repo público, las trazas y capturas de Playwright las podría bajar cualquiera.
-      # Para ver una falla, el registro de la corrida trae el error; la traza se saca corriendo la prueba aquí.
+        env:
+          # Con la variable del repo E2E_TRAZAS=1, también la traza de lo que falla (playwright.config.ts, «trace»).
+          E2E_TRAZAS: ${{ vars.E2E_TRAZAS }}
+      # test-results no sube en claro: con el repo público, lo que guarda Playwright lo podría bajar cualquiera. Si una prueba
+      # falló o salió «flaky», sus pasos (scripts/playwright-pasos.ts: dónde se quedó), su error-context.md y, con
+      # E2E_TRAZAS=1, su traza suben cifrados con la llave de la Red; se bajan con pnpm trazas <id de corrida>. Sin fallas no
+      # hay nada guardado y el paso dura nada.
+      - name: Empacar las trazas (solo si alguna prueba falló o salió «flaky»)
+        id: trazas
+        # También si el trabajo pasó del tope de tiempo o se canceló: lo que ya falló dejó sus pasos.
+        if: always()
+        env:
+          LLAVE: ${{ secrets.RED_FOTOS_LLAVE }}
+          GRUPO: ${{ matrix.grupo }}
+        run: |
+          bash scripts/trazas-empacar.sh "$RUNNER_TEMP/trazas.enc" test-results
+          # El nombre del artefacto: el del grupo sin acentos, espacios ni signos («alumnas-computadora-resto»).
+          nombre=$(node -e 'console.log(process.argv[1].normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""))' "$GRUPO")
+          echo "nombre=$nombre" >> "$GITHUB_OUTPUT"
+      - name: Subir las trazas cifradas
+        if: always() && steps.trazas.outputs.hay == '1'
+        uses: actions/upload-artifact@v7
+        with:
+          # Uno por grupo y por intento de la corrida (al volver a correr un trabajo, el nombre no choca con el de antes).
+          name: trazas-${{ steps.trazas.outputs.nombre }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/trazas.enc
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0 # ya va comprimido y cifrado
 
   # Los grupos cortos (de 2 a 4 min): mismos pasos, pero esperan a «turno» para no quitarles la máquina a los largos.
   navegador-corto:
@@ -249,5 +276,31 @@ jobs:
         env:
           E2E_ABRE_DIAS: ${{ matrix.abre_dias }}
           E2E_SIN_DOMINGO: ${{ matrix.sin_domingo }}
-      # Sin subir test-results: con el repo público, las trazas y capturas de Playwright las podría bajar cualquiera.
-      # Para ver una falla, el registro de la corrida trae el error; la traza se saca corriendo la prueba aquí.
+          # Con la variable del repo E2E_TRAZAS=1, también la traza de lo que falla (playwright.config.ts, «trace»).
+          E2E_TRAZAS: ${{ vars.E2E_TRAZAS }}
+      # test-results no sube en claro: con el repo público, lo que guarda Playwright lo podría bajar cualquiera. Si una prueba
+      # falló o salió «flaky», sus pasos (scripts/playwright-pasos.ts: dónde se quedó), su error-context.md y, con
+      # E2E_TRAZAS=1, su traza suben cifrados con la llave de la Red; se bajan con pnpm trazas <id de corrida>. Sin fallas no
+      # hay nada guardado y el paso dura nada.
+      - name: Empacar las trazas (solo si alguna prueba falló o salió «flaky»)
+        id: trazas
+        # También si el trabajo pasó del tope de tiempo o se canceló: lo que ya falló dejó sus pasos.
+        if: always()
+        env:
+          LLAVE: ${{ secrets.RED_FOTOS_LLAVE }}
+          GRUPO: ${{ matrix.grupo }}
+        run: |
+          bash scripts/trazas-empacar.sh "$RUNNER_TEMP/trazas.enc" test-results
+          # El nombre del artefacto: el del grupo sin acentos, espacios ni signos («alumnas-computadora-resto»).
+          nombre=$(node -e 'console.log(process.argv[1].normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""))' "$GRUPO")
+          echo "nombre=$nombre" >> "$GITHUB_OUTPUT"
+      - name: Subir las trazas cifradas
+        if: always() && steps.trazas.outputs.hay == '1'
+        uses: actions/upload-artifact@v7
+        with:
+          # Uno por grupo y por intento de la corrida (al volver a correr un trabajo, el nombre no choca con el de antes).
+          name: trazas-${{ steps.trazas.outputs.nombre }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/trazas.enc
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0 # ya va comprimido y cifrado

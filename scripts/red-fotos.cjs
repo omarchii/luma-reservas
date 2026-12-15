@@ -198,4 +198,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { descifrar, abrir, abrirEn, paquetesEn, ErrorClaro, VUELTAS };
+module.exports = { descifrar, abrir, abrirEn, leerLlave, paquetesEn, ErrorClaro, VUELTAS };

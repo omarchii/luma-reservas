@@ -26,6 +26,13 @@ export default defineConfig({
     // Las capturas de la red (pnpm red) se comparan punto por punto: sin «partial raster», Chromium vuelve a pintar entero lo
     // que cambia y el suavizado de los bordes curvos sale igual en dos corridas (si no, a veces cambia ±1 en unas esquinas).
     ...(process.env.CAPTURAS ? { launchOptions: { args: ['--disable-partial-raster'] } } : {}),
+    // Con E2E_TRAZAS=1 (hora.yml siempre; la CI si la variable del repo E2E_TRAZAS vale 1), la traza de cada intento que
+    // falla y de cada reintento. 'on-first-retry' no basta: graba solo el reintento, que corre con la base ya cambiada por el
+    // primer intento, y la falla de verdad es la del primero. No va siempre porque se graba en todas las pruebas, pasen o no
+    // (medido el 2026-12-14 en la imagen de la CI: +0,3 s por prueba, un 25 a 40 % más; sin capturas ni instantáneas, igual).
+    // Sin ella, la CI guarda los pasos de lo que falla (scripts/playwright-pasos.ts, sin costo) y el error-context.md.
+    // Todo sube cifrado (scripts/trazas-empacar.sh) y se baja con pnpm trazas <id de corrida>.
+    ...(process.env.E2E_TRAZAS === '1' ? { trace: 'retain-on-failure-and-retries' as const } : {}),
   },
   projects: [
     { name: 'preparar', testMatch: /preparar\.setup\.ts/ },
@@ -50,7 +57,8 @@ export default defineConfig({
   workers: 1,
   // En la CI se intenta una vez más: una carga lenta no frena una publicación, pero queda marcada como "flaky".
   retries: process.env.CI ? 1 : 0,
-  reporter: process.env.CI ? [['list'], ['github']] : 'list',
+  // En la CI, además, los pasos de cada intento que falla o se reintenta (scripts/playwright-pasos.ts).
+  reporter: process.env.CI ? [['list'], ['github'], ['./scripts/playwright-pasos.ts']] : 'list',
   webServer: {
     // Si Playwright se lanzó con `npx -p pnpm …`, pnpm ya está en el PATH.
     command: 'pnpm e2e:server',

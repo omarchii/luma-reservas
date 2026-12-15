@@ -7,9 +7,9 @@ name: Hora
 #   gh workflow run hora.yml -R omarchii/luma-reservas --ref <rama> -f hora="2026-12-13 21:30" \
 #     -f archivos="tests/e2e/horario.alumna.ts --project=alumna-telefono"
 #
-# El repo es público (HOJA-DE-RUTA.md, «Repo abierto»): no se suben test-results, capturas ni trazas. El resumen dice
-# la hora, los argumentos, cuántas pasaron, fallaron o se saltaron y cuáles fallaron; para ver una traza, se corre en
-# la computadora con pnpm test:e2e:hora.
+# El repo es público (HOJA-DE-RUTA.md, «Repo abierto»): no se suben test-results ni capturas en claro. El resumen dice
+# la hora, los argumentos, cuántas pasaron, fallaron o se saltaron y cuáles fallaron. Si alguna falla, sus trazas suben
+# cifradas con la llave de la Red (scripts/trazas-empacar.sh) y se bajan con pnpm trazas <id de corrida>.
 on:
   workflow_dispatch:
     inputs:
@@ -114,10 +114,13 @@ jobs:
         # el registro.
         env:
           PLAYWRIGHT_JSON_OUTPUT_FILE: /salida/informe.json
+          # La traza de las que fallan (playwright.config.ts, «trace»): aquí corre un archivo, y grabarla en todas cuesta poco.
+          # Con los pasos de cada intento que falla (scripts/playwright-pasos.ts, en --reporter, abajo).
+          E2E_TRAZAS: '1'
         run: |
           mapfile -d '' -t argumentos < "$RUNNER_TEMP/argumentos"
           set +e
-          node scripts/e2e-hora.cjs "$HORA" "${argumentos[@]}" --reporter=list,json 2>&1 | tee "$RUNNER_TEMP/salida.log"
+          node scripts/e2e-hora.cjs "$HORA" "${argumentos[@]}" --reporter=list,json,./scripts/playwright-pasos.ts 2>&1 | tee "$RUNNER_TEMP/salida.log"
           estado=${PIPESTATUS[0]}
           set -e
           echo "ESTADO=$estado" >> "$GITHUB_ENV"
@@ -172,3 +175,22 @@ jobs:
           }
           fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, renglones.join('\n') + '\n');
           JS
+
+      - name: Empacar las trazas (solo si alguna prueba falló)
+        id: trazas
+        if: always()
+        # Sin fallas no hay trazas guardadas y el paso termina al instante. Cifradas con la llave de la Red: el repo es
+        # público y sus artefactos los baja cualquiera.
+        env:
+          LLAVE: ${{ secrets.RED_FOTOS_LLAVE }}
+        run: bash scripts/trazas-empacar.sh "$RUNNER_TEMP/trazas.enc" test-results-hora
+
+      - name: Subir las trazas cifradas
+        if: always() && steps.trazas.outputs.hay == '1'
+        uses: actions/upload-artifact@v7
+        with:
+          name: trazas-hora-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/trazas.enc
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0 # ya va comprimido y cifrado

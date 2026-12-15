@@ -31,6 +31,7 @@
     "capturas:comparar": "tsx scripts/comparar-capturas.ts",
     "red": "node scripts/red.cjs",
     "red:fotos": "node scripts/red-fotos.cjs",
+    "trazas": "node scripts/trazas.cjs",
     "fotos": "node scripts/fotos.cjs",
     "fidelidad": "tsx scripts/fidelidad-vista-previa.ts"
   },
