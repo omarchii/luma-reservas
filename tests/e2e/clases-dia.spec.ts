@@ -67,22 +67,41 @@ test.describe('Gerencia', () => {
     // Si esa lectura no sale (el servidor no contestó /api/salud en 8 s, o no se pidió), la pantalla la intenta al minuto
     // siguiente (`useReleer`); pero el reloj empieza en :00 y ese minuto llegaba con el tope de 60 s de la prueba (CI
     // 49439889391, en teléfono). Se espera hasta 20 s y, si no salió, se adelanta el reloj un minuto: el intento que haría el
-    // aparato. Lo que hizo /api/salud queda en el aviso, para saber la próxima vez por qué no salió.
-    const salud: string[] = [];
+    // aparato. Lo que hicieron /api/salud y la lectura queda en el aviso, para saber la próxima vez por qué no salió.
+    const red: string[] = [];
     const t0 = Date.now();
-    const anota = (que: string) => (r: Request) => {
-      if (r.url().endsWith('/api/salud')) salud.push(`${que} ${Date.now() - t0} ms${que === 'falla' ? ` (${r.failure()?.errorText})` : ''}`);
-    };
-    page.on('request', anota('pide'));
-    page.on('requestfinished', anota('contesta'));
-    page.on('requestfailed', anota('falla'));
+    // En vuelo: /api/salud hasta que contesta (después `hayConexion` la corta a los 8 s, y eso ya no cuenta) y las lecturas
+    // hasta que terminan. Borrar de un Set dos veces no hace nada.
+    const enVuelo = new Set<Request>();
+    const nombre = (r: Request) => (r.url().endsWith('/api/salud') ? 'salud' : esLectura(r) ? 'lectura' : null);
+    page.on('request', (r) => {
+      const n = nombre(r);
+      if (!n) return;
+      enVuelo.add(r);
+      red.push(`${n} pide ${Date.now() - t0} ms`);
+    });
+    page.on('response', (r) => {
+      const n = nombre(r.request());
+      if (!n) return;
+      if (n === 'salud') enVuelo.delete(r.request());
+      red.push(`${n} contesta ${r.status()} ${Date.now() - t0} ms`);
+    });
+    page.on('requestfinished', (r) => enVuelo.delete(r));
+    page.on('requestfailed', (r) => {
+      const n = nombre(r);
+      if (!n) return;
+      enVuelo.delete(r);
+      red.push(`${n} falla ${Date.now() - t0} ms (${r.failure()?.errorText})`);
+    });
     const arranque = page.waitForResponse((r) => esLectura(r.request()), { timeout: 20_000 });
     await visit(page, enClases({ dia: d.visto.dia }));
     if (!(await arranque.then(() => true, () => false))) {
-      console.log(`::warning::clases-dia: la lectura del arranque no salió en 20 s; se adelanta el reloj un minuto. /api/salud: ${JSON.stringify(salud)}`);
+      console.log(`::warning::clases-dia: la lectura del arranque no salió en 20 s; se adelanta el reloj un minuto: ${JSON.stringify(red)}`);
       const otra = page.waitForResponse((r) => esLectura(r.request()));
       await page.clock.fastForward('01:00');
       await otra;
+      // Si la primera solo iba lenta, puede salir otra (la segunda de su minuto): que nada quede en vuelo antes de contar.
+      await expect.poll(() => enVuelo.size).toBe(0);
     }
     await page.waitForLoadState('networkidle');
     lecturas = 0;
@@ -122,8 +141,11 @@ test.describe('Gerencia', () => {
     const sinRespuesta = page.waitForEvent('requestfailed', (r) => r.url().endsWith('/api/salud'));
     await visit(page, enClases({ dia: d.visto.dia }));
     await sinRespuesta;
-    await page.clock.fastForward('00:15'); // 12:30 y segundos: el mismo minuto
-    await page.waitForLoadState('networkidle');
+    // Hasta el segundo 55 del mismo minuto (el reloj de la pantalla mira cada 10 s): no lee antes de tiempo.
+    const segundo = await page.evaluate(() => new Date().getSeconds());
+    expect(segundo, 'la página tardó más de 45 s en cargar: ya no hay minuto que revisar').toBeLessThan(45);
+    await page.clock.fastForward((55 - segundo) * 1000);
+    await page.waitForTimeout(500); // lo que tardaría en salir una lectura indebida
     expect(lecturas).toBe(0);
     const lectura = page.waitForResponse((r) => esLectura(r.request()));
     await page.clock.fastForward('01:00');
