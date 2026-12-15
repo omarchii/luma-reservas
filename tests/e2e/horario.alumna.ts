@@ -437,7 +437,7 @@ test.describe('El horario sin cuenta', () => {
     await revisarAccesibilidad(page);
     await page.getByRole('link', { name: /Reservar$/ }).filter({ visible: true }).first().click();
     await expect(page).toHaveURL(/\/entrar\?volver=%2Fclase%2F/);
-    await expect(page.getByRole('button', { name: 'Enviarme un código' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Entra con un código$/ })).toBeVisible();
   });
 
   // C8 (entrar-15): a 360 «LÜMA · Coach · Entrar» no cabía y «Entrar» se comía el margen. Cede lo secundario: dos de las tres caritas.

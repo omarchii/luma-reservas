@@ -20,13 +20,15 @@ type Props = {
   onChangeEmail: () => void;
   /** El código era el bueno y ya hay sesión. */
   onEntered: () => Promise<void>;
+  /** «Entrando…» empieza (`true`) o el código no era (`false`): mientras entra, la hoja no se cierra. */
+  onEntrando?: (entrando: boolean) => void;
 };
 
 /**
  * Escribe tu código (renglón 3 de computadora). Al sexto número entra sola, sin botón. Si el código no es, las
  * casillas se sacuden y el aviso va pegado a ellas, en tierra; lo que escriba después empieza de nuevo (`ACodeInput`).
  */
-export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
+export function CodeStep({ email, onChangeEmail, onEntered, onEntrando }: Props) {
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -73,6 +75,7 @@ export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
   async function check(value: string) {
     setResendFailed(false);
     setBusy(true);
+    onEntrando?.(true);
     setError(null);
     setErrorCode(undefined);
     setErrorOffline(false);
@@ -80,6 +83,7 @@ export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
     const { error: failed } = await alumnaAuthClient.signIn.emailOtp({ email, otp: value }).catch(offline);
     if (failed) {
       setBusy(false);
+      onEntrando?.(false);
       setError(authMessage(failed));
       setErrorCode(failed.code);
       setErrorOffline(!failed.status);

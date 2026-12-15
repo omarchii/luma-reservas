@@ -31,6 +31,11 @@ export const student = pgTable(
     memberSince: date('member_since'),
     /** Cuándo le salió por última vez el aviso de «sin clases». Le vuelve a tocar si después recibe un paquete (2c, lectura 9). */
     noClassesNoticeAt: ts('no_classes_notice_at'),
+    /**
+     * Cuándo se le ofreció «Crea tu contraseña» al entrar con código (contraseña de la alumna, Decidido 1). Sale una sola
+     * vez en todos sus aparatos; vacío si nunca.
+     */
+    passwordOfferedAt: ts('password_offered_at'),
     /** Cómo prefiere ver el horario: 'dia' o 'semana'. Vacío si no ha elegido. Lo usa el 2c. */
     scheduleView: text('schedule_view', { enum: ['dia', 'semana'] }),
     /** Una cuenta desactivada no entra ni reserva. */

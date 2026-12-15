@@ -1,7 +1,7 @@
 import './_env';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { and, asc, desc, eq, gte, lte, ne } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, isNull, lte, ne } from 'drizzle-orm';
 import sharp from 'sharp';
 
 const URL = 'pglite:./.pglite-e2e';
@@ -30,7 +30,8 @@ async function main() {
 
   const { closeDb, db } = await import('../src/db');
   const { runMigrations } = await import('../src/db/migrate');
-  const { account, student, teamMember, user } = await import('../src/db/schema');
+  const { account, student, studentAccount, teamMember, user } = await import('../src/db/schema');
+  const { hashPassword } = await import('better-auth/crypto');
   const { insertMember } = await import('../src/lib/accounts/service');
   const { syncCatalog } = await import('../src/lib/permissions/service');
   const { auth } = await import('../src/lib/auth');
@@ -1897,6 +1898,22 @@ async function main() {
         }
       }
     }
+
+    // Contraseña de la alumna (Decidido en el plan 15): a todas las sembradas ya se les ofreció «Crea tu contraseña»; si
+    // no, la hoja taparía las pruebas de siempre que entran con código.
+    await db.update(student).set({ passwordOfferedAt: new Date() }).where(isNull(student.passwordOfferedAt));
+
+    // Las cuentas de la contraseña (contrasena.alumna.ts y capturas-acceso.alumna.ts).
+    const conContrasena = async (email: string, name: string, password: string | null, ofrecida: boolean) => {
+      const id = randomUUID();
+      await db.insert(student).values({ id, name, lastName: 'Acceso', email, ...datos(), passwordOfferedAt: ofrecida ? new Date() : null });
+      if (password) {
+        await db.insert(studentAccount).values({ id: randomUUID(), accountId: id, providerId: 'credential', userId: id, password: await hashPassword(password) });
+      }
+    };
+    await conContrasena('acceso-con@prueba.mx', 'Valeria', 'Reformer2026', true);
+    await conContrasena('acceso-sin@prueba.mx', 'Mariana', null, false);
+    await conContrasena('acceso-cambia@prueba.mx', 'Daniela', 'Reformer2026', true);
   } finally {
     await closeDb();
   }

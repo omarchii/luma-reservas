@@ -23,13 +23,28 @@ export const esComputadora = (page: Page) => (page.viewportSize()?.width ?? 0) >
 export const correoDe = (page: Page, nombre: string) => `${nombre}-${esComputadora(page) ? 'compu' : 'cel'}@prueba.mx`;
 
 /**
- * En Entrar: escribe el correo y pide el código. `timeout` es para la primera vez de la corrida (alumna.setup.ts):
+ * En Entrar: escribe el correo y pide el código con la liga «¿Sin contraseña? Entra con un código». `timeout` es para la primera vez de la corrida (alumna.setup.ts):
  * `next dev` compila ahí la acción de mandar el código, y en una máquina de la CI de 2 núcleos tarda más de 5 s.
  */
 export async function pedirCodigo(page: Page, correo: string, timeout?: number) {
   await page.getByLabel('Tu correo').fill(correo);
-  await page.getByRole('button', { name: 'Enviarme un código' }).click();
+  await page.getByRole('button', { name: /Entra con un código$/ }).click();
   await expect(page.getByRole('heading', { name: 'Escribe tu código.' })).toBeVisible({ timeout });
+}
+
+/**
+ * Simula el teclado del celular: achica `visualViewport` y avisa con `resize`, que es lo que escucha `useTeclado`
+ * (Decidido en el plan 14). 336 a 390 × 844 y 291 a 360 × 740, como los dibujos. `pxDelTeclado` solo lee `innerHeight`,
+ * `height` y `scale` (que se queda en 1).
+ */
+export async function conTeclado(page: Page, px: number) {
+  await page.evaluate((alto) => {
+    const v = window.visualViewport;
+    if (!v) throw new Error('Sin visualViewport');
+    const h = window.innerHeight - alto;
+    Object.defineProperty(v, 'height', { configurable: true, get: () => h });
+    v.dispatchEvent(new Event('resize'));
+  }, px);
 }
 
 /** En «Escribe tu código»: al sexto número, entra sola. */
@@ -310,6 +325,17 @@ export const palabrasPartidas = (pieza: Locator) =>
     }
     return partidas;
   });
+
+/**
+ * Aire del error de la liga del código (`j-lcod-*`): del borde de abajo de la liga «Entra con un código» al error, y del
+ * error al borde de arriba de «Entrar». El error empieza donde acaba el área de toque de la liga (0) y deja 12 hasta «Entrar».
+ */
+export async function aireDelErrorDeLaLiga(hoja: Locator, error: Locator): Promise<{ liga: number; entrar: number }> {
+  const e = await error.boundingBox();
+  const l = await hoja.getByRole('button', { name: /Entra con un código$/ }).boundingBox();
+  const en = await hoja.getByRole('button', { name: 'Entrar', exact: true }).boundingBox();
+  return { liga: Math.round(e!.y - (l!.y + l!.height)), entrar: Math.round(en!.y - (e!.y + e!.height)) };
+}
 
 /**
  * H15: el aire entre el aviso de un botón que falló y los botones de junto (como `mide-errores.cjs` del diseño).

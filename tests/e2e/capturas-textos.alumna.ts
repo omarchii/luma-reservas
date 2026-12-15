@@ -280,8 +280,8 @@ for (const [proyecto, ancho] of ANCHOS) {
           await visit(page, '/');
           await expect(page.getByText(/^Gracias, Sofía\. Ya puedes seguir\.$/)).toBeVisible();
           // Mientras está (se va a los 6 s: antes de la foto) se apagan, sin tocarse, la pastilla de coach en celular y tableta y
-          // las caritas en computadora: solo con este aviso (`data-aviso-textos`).
-          const coach = page.locator('[data-apaga-con-aviso~="textos"]').filter({ has: page.getByRole('button', { name: /coach/i }) });
+          // las caritas en computadora: con este aviso y el de la contraseña (`data-aviso-llegar`).
+          const coach = page.locator('[data-apaga-con-aviso~="llegar"]').filter({ has: page.getByRole('button', { name: /coach/i }) });
           const caritas = page.getByRole('group', { name: 'Elegir coach' });
           await expect(w < 1024 ? coach : caritas).toHaveCount(1);
           await expect(w < 1024 ? coach : caritas).toBeHidden();

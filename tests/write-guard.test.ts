@@ -30,10 +30,23 @@ const NO_SESSION: Record<string, string> = {
  * sesión (getAlumna) y no guardan nada. Otra acción del mismo archivo sí tiene que pasar por runAlumnaAction.
  */
 const ALUMNA_READ: Record<string, string> = {
-  'app/alumna/_acciones/entrada.ts#entryStateAction':
-    'Qué paso de la primera vez le falta: lee la sesión de la alumna para que la pantalla abra ese paso; no guarda nada.',
+  'app/alumna/_acciones/contrasena.ts#revisarCorreoNuevoAction':
+    'Crea tu cuenta, paso 1: aún no hay sesión. Solo lee si el correo tiene cuenta, con su límite por correo e IP; no guarda nada.',
+  'app/alumna/_acciones/contrasena.ts#revisarContrasenaNuevaAction':
+    'Crea tu cuenta, paso 2: aún no hay sesión. Solo revisa el largo y si es muy conocida, con su límite por IP; no guarda nada.',
+  'app/alumna/_acciones/contrasena.ts#yaTieneContrasenaAction':
+    'Tras el código de Crea tu cuenta, si el reintento del guardado dice que el pase ya no está: solo lee si la alumna de su sesión (getAlumna) tiene contraseña y contesta sí o no; no guarda nada.',
   'app/alumna/_acciones/avisos.ts#pushKeyAction':
     'La llave pública de los avisos de la app (es pública: la ve cualquier navegador al suscribirse); no lee la sesión ni guarda nada.',
+};
+
+/**
+ * Acciones de la alumna que escriben sin pasar por runAlumnaAction, una por una («archivo#función»), con el motivo. Leen
+ * su sesión ellas mismas (getAlumna) y solo escriben sobre su propia cuenta.
+ */
+const ALUMNA_WRITE_SIN_RUN: Record<string, string> = {
+  'app/alumna/_acciones/entrada.ts#entryStateAction':
+    'Qué paso de la primera vez le falta, y qué hoja de la contraseña sigue: corre también con el alta pendiente y devuelve el estado, no un ActionResult. Solo escribe lo de la contraseña de su propia sesión (contrasenaQueSigue, Decidido en el plan 3): marca que ya se le ofreció «Crea tu contraseña» o descarta el pase.',
 };
 
 /** Rutas que guardan sin assertWritable: no usan la sesión del equipo, así que "Ver como" no existe en ellas. */
@@ -41,6 +54,7 @@ const ROUTE_EXEMPT: Record<string, string> = {
   'app/api/auth/[...all]/route.ts': 'Better Auth del equipo: entrar y salir usan la sesión real, no la vista con Ver como.',
   'app/api/alumna/auth/[...all]/route.ts': 'Better Auth de la alumna: otra instancia, con sus tablas y su cookie; ahí no existe Ver como.',
   'app/api/pruebas/contacto/route.ts': 'Solo de las pruebas en navegador (E2E=1 y fuera de producción; si no, 404): no lee la sesión ni la vista con Ver como.',
+  'app/api/pruebas/contrasena/route.ts': 'Solo de las pruebas en navegador (E2E=1 y fuera de producción; si no, 404): no lee la sesión ni la vista con Ver como.',
 };
 
 const SESSION_READ = /\b(requireMember|getCurrentMember|requirePanelSession|getPanelSession)\s*\(/;
@@ -163,8 +177,8 @@ describe('guardia de escritura en "Ver como"', () => {
       const alumna = isAlumna(rel);
       for (const a of exportedActions(code)) {
         if (alumna) {
-          if (ALUMNA_READ[`${rel}#${a.name}`]) continue;
-          expect(/\brunAlumnaAction\s*\(/.test(a.body), `${rel}: ${a.name} no pasa por runAlumnaAction ni está en ALUMNA_READ`).toBe(true);
+          if (ALUMNA_READ[`${rel}#${a.name}`] || ALUMNA_WRITE_SIN_RUN[`${rel}#${a.name}`]) continue;
+          expect(/\brunAlumnaAction\s*\(/.test(a.body), `${rel}: ${a.name} no pasa por runAlumnaAction ni está en ALUMNA_READ ni en ALUMNA_WRITE_SIN_RUN`).toBe(true);
         } else expect(TEAM_WRAPPERS.test(a.body), `${rel}: ${a.name} no pasa por runAction ni runReadAction`).toBe(true);
       }
     }
@@ -221,11 +235,27 @@ describe('guardia de escritura en "Ver como"', () => {
     }
   });
 
+  it('cada acción de ALUMNA_WRITE_SIN_RUN existe y lee la sesión de la alumna', () => {
+    for (const key of Object.keys(ALUMNA_WRITE_SIN_RUN)) {
+      const [rel, name] = key.split('#');
+      const f = files.find((x) => x.rel === rel);
+      expect(f && isUseServerFile(f.code), `${rel} no es un archivo "use server"`).toBe(true);
+      const a = exportedActions(f!.code).find((x) => x.name === name);
+      expect(a, `${key} no existe`).toBeDefined();
+      expect(/\bgetAlumna\s*\(/.test(a!.body), `${key} no lee la sesión de la alumna`).toBe(true);
+    }
+  });
+
   // Si la base falla, runAlumnaAction escribe el error en el registro del servidor; con `sensitive`, solo su tipo.
   // Estos archivos reciben su celular, su correo o su salud: ninguna de sus acciones puede olvidarlo.
-  const SENSITIVE_FILES = ['app/alumna/_acciones/perfil.ts', 'app/alumna/_acciones/salud.ts', 'app/alumna/_acciones/correo.ts'];
-  /** Las que no reciben nada de ella. */
-  const NO_DATA = new Set<string>([]);
+  const SENSITIVE_FILES = ['app/alumna/_acciones/perfil.ts', 'app/alumna/_acciones/salud.ts', 'app/alumna/_acciones/correo.ts', 'app/alumna/_acciones/contrasena.ts'];
+  /**
+   * Las acciones sin sesión de la contraseña (Crea tu cuenta) pasan por `sinSesion`, que anota solo el tipo de error: cuenta
+   * como `sensitive: true`. Abajo se revisa que siga así.
+   */
+  const SIN_SESION = /\bsinSesion\s*\(/;
+  /** Las que no reciben nada de ella. `yaTieneContrasenaAction` solo lee y anota el error con `errorSummary` (abajo). */
+  const NO_DATA = new Set<string>(['app/alumna/_acciones/contrasena.ts#yaTieneContrasenaAction']);
 
   it('toda acción de perfil, salud y correo lleva { sensitive: true }', () => {
     for (const rel of SENSITIVE_FILES) {
@@ -234,9 +264,29 @@ describe('guardia de escritura en "Ver como"', () => {
       expect(f, `${rel} no existe`).toBeDefined();
       for (const a of exportedActions(f!.code)) {
         if (NO_DATA.has(`${rel}#${a.name}`)) continue;
-        expect(/\bsensitive:\s*true\b/.test(a.body), `${rel}: ${a.name} no lleva sensitive: true`).toBe(true);
+        expect(/\bsensitive:\s*true\b/.test(a.body) || SIN_SESION.test(a.body), `${rel}: ${a.name} no lleva sensitive: true`).toBe(true);
       }
     }
+  });
+
+  it('las de NO_DATA existen, no reciben nada y, si anotan un error, solo su tipo', () => {
+    for (const key of NO_DATA) {
+      const [rel, name] = key.split('#');
+      const a = exportedActions(files.find((x) => x.rel === rel)?.code ?? '').find((x) => x.name === name);
+      expect(a, `${key} no existe`).toBeDefined();
+      expect(a!.body, `${key} recibe algo`).toMatch(new RegExp(`function ${name}\\(\\)`));
+      expect(a!.body).not.toMatch(/console\.\w+\([^)]*,\s*err\s*\)/);
+    }
+  });
+
+  it('sinSesion (contraseña, sin sesión) anota solo el tipo de error', () => {
+    const f = files.find((x) => x.rel === 'app/alumna/_acciones/contrasena.ts');
+    expect(f, 'app/alumna/_acciones/contrasena.ts no existe').toBeDefined();
+    const at = f!.code.indexOf('async function sinSesion');
+    expect(at, 'sinSesion no existe').toBeGreaterThanOrEqual(0);
+    const cuerpo = f!.code.slice(at, f!.code.indexOf('\n}', at));
+    expect(cuerpo).toMatch(/console\.error\([^)]*errorSummary\(err\)\)/);
+    expect(cuerpo).not.toMatch(/console\.\w+\([^)]*,\s*err\s*\)/);
   });
 });
 
