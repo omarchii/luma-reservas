@@ -111,9 +111,12 @@ export function AlumnasVista({ direccion, permisos: lista_, lista, ficha }: Alum
           ficha ? (
             // Fija (la pega `ConLado`) y nunca más alta que la ventana: una ficha alta baja por su cuenta, sin barra a la vista
             // (p2-linea.css:242-246), y su final se alcanza sin llegar al final de la lista (hallazgo 8 de la revisión de la 7 y la 8).
+            // Sin `overscroll-contain` (falla 3 de la primera crítica, 2026-12-15): antes de pegarse arriba, la ficha empieza a la
+            // altura del título y su final queda bajo la orilla de la ventana; al acabar de bajar, la rueda pasa a la página, que
+            // la sube hasta pegarla y enseña ese final. Con `contain` la rueda se quedaba ahí y había que sacar el ratón.
             <div
               data-columna="ficha"
-              className="flex min-w-0 flex-col gap-[1.125rem] @min-[56rem]:max-h-[calc(100dvh-3rem)] lg:@min-[43rem]:max-h-[calc(100dvh-3rem)] @min-[56rem]:overflow-y-auto lg:@min-[43rem]:overflow-y-auto @min-[56rem]:overscroll-contain lg:@min-[43rem]:overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0"
+              className="flex min-w-0 flex-col gap-[1.125rem] @min-[56rem]:max-h-[calc(100dvh-3rem)] lg:@min-[43rem]:max-h-[calc(100dvh-3rem)] @min-[56rem]:overflow-y-auto lg:@min-[43rem]:overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0"
             >
               <VistaFicha ficha={abierta} error={ficha.ok ? null : ficha.error} />
             </div>

@@ -210,3 +210,24 @@ test.describe('lo que guarda', () => {
     await expect(hoja).toBeHidden();
   });
 });
+
+// Falla 3 de la primera crítica del panel (2026-12-15): en computadora, con «Lo que ha pasado» abierto, la rueda sobre la ficha
+// la baja hasta su final y luego pasa a la página, que la sube hasta pegarla arriba: el final de la ficha queda a la vista.
+// Con `overscroll-contain` la rueda se quedaba en la ficha y su final seguía bajo la orilla de la ventana.
+test('computadora: con «Lo que ha pasado» abierto, la rueda sobre la ficha lleva hasta su final', async ({ page }, info) => {
+  test.skip(info.project.name !== 'computadora', 'La ficha va junto a la lista solo en computadora');
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const s = await abrirSeccion(page, datosAlumnas().secciones.historial.id, 'historial');
+  await expect(s.getByRole('listitem')).toHaveCount(4);
+  const columna = page.locator('[data-columna="ficha"]');
+  const caja = (await columna.boundingBox())!;
+  await page.mouse.move(caja.x + caja.width / 2, caja.y + 200);
+  // De a poco, como una rueda de verdad: un solo salto grande no prueba que la rueda pase de la ficha a la página.
+  for (let i = 0; i < 15; i++) {
+    await page.mouse.wheel(0, 100);
+    await page.waitForTimeout(60);
+  }
+  await expect
+    .poll(() => columna.evaluate((f) => ({ alFinal: f.scrollTop >= f.scrollHeight - f.clientHeight - 1, aLaVista: f.getBoundingClientRect().bottom <= innerHeight })))
+    .toEqual({ alFinal: true, aLaVista: true });
+});
