@@ -8,7 +8,7 @@ import { ASheet, type ASheetSize } from '@/components/alumna/sheet';
 import type { ActionResult } from '@/lib/action-result';
 import { alumnaAuthClient } from '@/lib/alumna-auth-client';
 import { ALUMNA_NETWORK_ERROR, type GoogleError } from '@/lib/alumna/auth-messages';
-import { AVISO_CONTRASENA, LISTO_CAMBIADA, LISTO_CREADA, NO_SE_GUARDO } from '@/lib/alumna/contrasena-textos';
+import { AVISO_CONTRASENA, LISTO_CAMBIADA, LISTO_CREADA, NO_SE_GUARDO, PASO_TIEMPO_CAMBIAR, PASO_TIEMPO_CREAR } from '@/lib/alumna/contrasena-textos';
 import type { FirstTimeStep } from '@/lib/alumna/first-time';
 import type { InApp } from '@/lib/alumna/in-app';
 import { guardarContrasenaAction } from '../_acciones/contrasena';
@@ -68,6 +68,8 @@ function aResultado(r: ActionResult<{ creada: boolean }> | undefined): Resultado
  * con el código de Entrar y le toca la hoja (Decidido en el plan 3); al guardar, a donde iba con el aviso «Listo»; con la
  * ✕, a donde iba sin aviso. `despues: 'alta'`: tras el código de «Crea tu cuenta», la contraseña no se guardó (Decidido 5):
  * llega con ella en los dos campos y su error; al guardar o con la ✕, sigue al alta, sin aviso (Decidido en el plan 7).
+ * `vencido`: tocó «Guardar contraseña» con el pase vencido (`j-ven`): la hoja se queda quieta con este aviso y la ✕ hace lo
+ * de siempre.
  */
 type View =
   | { kind: 'correo' }
@@ -79,6 +81,7 @@ type View =
       /** 'ir': tras guardar o cerrar, a donde iba. 'alta': la hoja de Decidido 5, sigue el alta. */
       despues: 'ir' | 'alta';
       inicial?: { password: string; error: string; campo?: 'p1' | 'boton' };
+      vencido?: string;
     }
   | { kind: 'paso'; step: FirstTimeStep };
 
@@ -294,8 +297,10 @@ export function EntrarFlow({ next, google, inApp, googleError: googleErrorAtLoad
             onGuardar={(password) => guardarContrasenaAction({ password }).then(aResultado)}
             onListo={(creada) => contrasenaLista(view.despues, creada)}
             onGuardando={setGuardando}
-            // El pase venció o se perdió: lo hace la T12 del acceso (`j-ven`). Mientras, la hoja se queda como está.
-            onPaseVencido={() => undefined}
+            // El pase venció o se perdió (`j-ven`): la hoja no se cierra; se queda con lo escrito (misma hoja, sin `key`), el
+            // aviso bajo el botón apagado y la ✕ como salida.
+            onPaseVencido={() => setView((v) => (v.kind === 'contrasena' ? { ...v, vencido: v.modo === 'crear' ? PASO_TIEMPO_CREAR : PASO_TIEMPO_CAMBIAR } : v))}
+            vencido={view.vencido}
           />
         ) : null}
         {view.kind === 'paso' && screen ? <screen.Screen key={view.step.key} step={view.step} account={account} next={next} consentText={consentText} termsVersion={termsVersion} onDone={advance} onLeave={leave} /> : null}

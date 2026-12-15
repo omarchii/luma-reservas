@@ -52,6 +52,7 @@ const ROUTE_EXEMPT: Record<string, string> = {
   'app/api/auth/[...all]/route.ts': 'Better Auth del equipo: entrar y salir usan la sesión real, no la vista con Ver como.',
   'app/api/alumna/auth/[...all]/route.ts': 'Better Auth de la alumna: otra instancia, con sus tablas y su cookie; ahí no existe Ver como.',
   'app/api/pruebas/contacto/route.ts': 'Solo de las pruebas en navegador (E2E=1 y fuera de producción; si no, 404): no lee la sesión ni la vista con Ver como.',
+  'app/api/pruebas/contrasena/route.ts': 'Solo de las pruebas en navegador (E2E=1 y fuera de producción; si no, 404): no lee la sesión ni la vista con Ver como.',
 };
 
 const SESSION_READ = /\b(requireMember|getCurrentMember|requirePanelSession|getPanelSession)\s*\(/;

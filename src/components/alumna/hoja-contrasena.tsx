@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { AButton } from '@/components/alumna/button';
 import { AButtonError, ASinInternet } from '@/components/alumna/button-error';
 import { CampoContrasena } from '@/components/alumna/campo-contrasena';
@@ -29,6 +29,12 @@ type Props = {
    * internet) o bajo el primero (`campo: 'p1'`: corta o muy conocida, Decidido en el plan 6).
    */
   inicial?: { password: string; error: string; campo?: 'p1' | 'boton' };
+  /**
+   * Entrar: el pase venció; la hoja se queda quieta con este aviso (`j-ven`). Bajo el botón, solo (la misma pieza y el mismo
+   * lugar que «No pudimos guardarla…»); el botón se apaga de verdad, los campos quedan quietos con lo que escribió, sin
+   * renglón de apoyo, y la ✕ es la salida.
+   */
+  vencido?: string;
 };
 
 type Falla = { campo: 'p1' | 'p2' | 'boton'; texto: string } | null;
@@ -45,17 +51,24 @@ type Falla = { campo: 'p1' | 'p2' | 'boton'; texto: string } | null;
  * baja hacia la orilla de abajo de la ✕; en Tu cuenta (`.gk .gk-h .hoja-c`, la cabeza de siempre, como «Escribe tu código»),
  * arriba, y con el teclado el título queda arriba, a la altura de la ✕.
  */
-export function HojaContrasena({ rotulo, modo, email, onGuardar, onListo, onGuardando, onPaseVencido, inicial }: Props) {
+export function HojaContrasena({ rotulo, modo, email, onGuardar, onListo, onGuardando, onPaseVencido, inicial, vencido }: Props) {
   const [p1, setP1] = useState(inicial?.password ?? '');
   const [p2, setP2] = useState(inicial?.password ?? '');
   const [ve, setVe] = useState(false);
   const [error, setError] = useState<Falla>(inicial ? { campo: inicial.campo ?? 'boton', texto: inicial.error } : null);
   const [guardando, setGuardando] = useState(false);
   const primero = useRef<HTMLInputElement>(null);
+  const form = useRef<HTMLFormElement>(null);
+
+  // Al vencer el pase baja el teclado: los campos ya no se escriben.
+  useEffect(() => {
+    const activo = document.activeElement;
+    if (vencido && activo instanceof HTMLElement && form.current?.contains(activo)) activo.blur();
+  }, [vencido]);
 
   async function guardar(e: FormEvent) {
     e.preventDefault();
-    if (guardando) return;
+    if (guardando || vencido) return;
     if (!passwordRules(p1).ok) return setError({ campo: 'p1', texto: MUY_CORTA });
     if (p1 !== p2) return setError({ campo: 'p2', texto: NO_SON_IGUALES });
     setError(null);
@@ -84,18 +97,19 @@ export function HojaContrasena({ rotulo, modo, email, onGuardar, onListo, onGuar
   // Sin cursiva ni color aparte: así salen en el dibujo (`j-cre-*`, `k-con-*`: `.ln em{font-style:normal}` y el acento del
   // título en carbón), como «Qué gusto verte.» de Entrar.
   const titulo = modo === 'crear' ? 'Crea tu contraseña.' : 'Tu contraseña nueva.';
-  const fallaBoton = error?.campo === 'boton';
+  const fallaBoton = !vencido && error?.campo === 'boton';
+  const quieto = guardando || !!vencido;
   return (
     // Con el teclado, la hoja tiene alto fijo: este bloque se deja achicar (y lo de abajo del título rueda por dentro). Lleva
     // los 12 entre piezas de la hoja (`--a-hueco`): la cabeza fija del celular (`ASheetHeader`) tapa eso mismo.
-    <form onSubmit={guardar} noValidate className="flex flex-col gap-(--a-hueco) [--a-hueco:12px] group-data-[teclado]/hoja:min-h-0">
+    <form ref={form} onSubmit={guardar} noValidate className="flex flex-col gap-(--a-hueco) [--a-hueco:12px] group-data-[teclado]/hoja:min-h-0">
       <ASheetHeader
         compact
         leadAncho
         step={<p className={cn(ET, 'in-data-[teclado]:hidden')}>{rotulo}</p>}
         title={titulo}
-        // Solo si ya tenía; con error se va (D-54 y «Para Fable B»).
-        lead={modo === 'cambiar' && !error ? SE_CIERRAN_OTRAS : undefined}
+        // Solo si ya tenía; con error (o el pase vencido) se va (D-54 y «Para Fable B»).
+        lead={modo === 'cambiar' && !error && !vencido ? SE_CIERRAN_OTRAS : undefined}
         leadClassName="in-data-[teclado]:hidden"
         // La ✕ la da la ASheet de quien la usa (su `onClose`); mientras guarda no sale.
         sinCerrar={guardando}
@@ -117,8 +131,8 @@ export function HojaContrasena({ rotulo, modo, email, onGuardar, onListo, onGuar
           placeholder={EJEMPLO_CONTRASENA}
           ve={ve}
           onVe={() => setVe((v) => !v)}
-          error={error?.campo === 'p1' ? error.texto : undefined}
-          readOnly={guardando}
+          error={!vencido && error?.campo === 'p1' ? error.texto : undefined}
+          readOnly={quieto}
           inputRef={primero}
         />
         <CampoContrasena
@@ -128,14 +142,26 @@ export function HojaContrasena({ rotulo, modo, email, onGuardar, onListo, onGuar
           onChange={setP2}
           autoComplete="new-password"
           ve={ve}
-          error={error?.campo === 'p2' ? error.texto : undefined}
-          readOnly={guardando}
+          error={!vencido && error?.campo === 'p2' ? error.texto : undefined}
+          readOnly={quieto}
         />
-        <AButton type="submit" block loading={guardando} failed={fallaBoton} aria-describedby={fallaBoton ? 'contrasena-falla' : undefined}>
+        {/* Con el pase vencido se queda y se apaga (`disabled`, sin el aro de falla ni giro): reintentar no sirve. */}
+        <AButton
+          type="submit"
+          block
+          loading={guardando}
+          failed={fallaBoton}
+          disabled={!!vencido}
+          aria-describedby={fallaBoton || vencido ? 'contrasena-falla' : undefined}
+        >
           {guardando ? 'Guardando…' : 'Guardar contraseña'}
         </AButton>
         {/* A 6 px del botón, como el dibujo (`.btn.falla+.campo-m{margin-top:-6px}` sobre los 12 de la hoja), sin aire abajo. */}
-        {fallaBoton ? (
+        {vencido ? (
+          <AButtonError id="contrasena-falla" className="my-0 -mt-1.5">
+            {vencido}
+          </AButtonError>
+        ) : fallaBoton ? (
           error.texto === ALUMNA_NETWORK_ERROR ? (
             <ASinInternet id="contrasena-falla" className="my-0 -mt-1.5" />
           ) : (
