@@ -10,7 +10,7 @@
 
 **Tech Stack:** Next.js 16 (App Router, acciones de servidor), TypeScript, Drizzle (Postgres; PGlite en `vitest`), Better Auth 1.7.25 (`emailAndPassword`, `emailOTP`), Tailwind 4, Base UI, Lucide, Playwright, Vitest.
 
-**Spec:** `docs/superpowers/specs/2026-12-15-alumna-contrasena-design.md`, aprobada y cerrada en `d9dcd962` y `b56802ee` (con «Decidido (2026-12-15, el usuario)» al final y los ajustes del usuario al aprobar «Faltaban»). Los números «Decidido N» de este plan son los de esa sección.
+**Spec:** `docs/superpowers/specs/2026-12-15-alumna-contrasena-design.md`, aprobada y cerrada en `d9dcd962` y `b56802ee` (con «Decidido (2026-12-15, el usuario)» al final y los ajustes del usuario al aprobar «Faltaban»), más los últimos estados del dibujo (`1797334543-26db`), en el commit que trae también estos cambios del plan. Los números «Decidido N» de este plan son los de esa sección.
 
 **Modelo y esfuerzo:** uno por tarea, en «Tareas y tandas». Todo agente se lanza con `model` y esfuerzo explícitos y la sesión lo anota en su estado (`C:\Users\OMARCHI\Documents\Developer\luma\research\revisiones\acceso-contrasena-estado.md`, que crea la T0). La sesión que ejecuta: Opus, high.
 
@@ -25,11 +25,11 @@
 | Qué | Dónde |
 |---|---|
 | Lo aprobado (manda) | `D\ELECCIONES-ACCESO.md` |
-| Página 1 · Entrar, **aprobada en `1797331052-917c`** | `D\LEEME-PAGINA-1.md`: «Ajustes de la aprobación» (manda: palomita, teclado, pastilla fija) y «Vuelta 3» (con «Para Fable B» y «Valores para programar»). De la vuelta 2 solo lo que la 3 remite. Más **«Faltaban», aprobado en `1797332573-aaba`** (`ELECCIONES-ACCESO.md`, «"Faltaban" · APROBADO»; LEEME, sección «Faltaban»): `j-lim-*` (T9), `j-sgo-*` (T8 y T9), `j-pas-*` y `j-cod-*` (T11). El encabezado de esa sección del LEEME aún dice «SIN APROBAR»: manda `ELECCIONES-ACCESO.md`. |
+| Página 1 · Entrar, **vigente: `1797334543-26db`** (dibujo completo; `ELECCIONES-ACCESO.md`, «Últimos estados · APROBADOS») | `D\LEEME-PAGINA-1.md`: «Ajustes de la aprobación» (manda: palomita, teclado, pastilla fija) y «Vuelta 3» (con «Para Fable B» y «Valores para programar»). De la vuelta 2 solo lo que la 3 remite. Más **«Faltaban», aprobado en `1797332573-aaba`** (`ELECCIONES-ACCESO.md`, «"Faltaban" · APROBADO»; LEEME, sección «Faltaban»): `j-lim-*` (T9), `j-sgo-*` (T8 y T9), `j-pas-*` y `j-cod-*` (T11); y los últimos estados de la `1797334543-26db`: `j-lcod-*` (T8, puntos «En Entrar · Tocó … y el código no salió») y `j-ven-*` (T12, «7 en Entrar»), con «Dos avisos para programar» (a: la pausa; b: el campo). Donde el LEEME diga «SIN APROBAR» o «se programa con `ACCOUNT_PAUSED`», manda `ELECCIONES-ACCESO.md` (texto corto de la pausa). |
 | Página 2 · Tu cuenta, aprobada en `1797328445-6973` | `D\pagina-2\LEEME-PAGINA-2.md`, «Vuelta 2» (renglón, mosaico, código, hoja, correos) |
 | CSS del dibujo (los valores salen de aquí, no de la descripción) | `D\pagina-1\fuente\mas-3e-j.css` (64 renglones), `D\pagina-2\fuente\mas-3e-k.css` (79); el teclado y el aviso de la 4c: `D\pagina-2\fuente\mas-3e-i.css` (`gi-kb`, `--ge-kb`, `--ge-raya`) y `mas-3e-e.css` (`ge-pal`) |
 | Textos y orden de cada estado | `D\pagina-1\fuente\mas-3e-j.js` (`T_*`, `COD_T`, `PINTA.gjent`, `PINTA.gjcta`, `PINTA.gjcre`, piezas `passJ`, `dosJ`, `filaJ`, `cabJ`) y `D\pagina-2\fuente\k-2-pantallas.js` (`PINTA.gkcta`, `PINTA.gkcon`, `PINTA.gkmail`) |
-| Fotos del dibujo | `D\pagina-1\shots\a\j-ent-<ancho>-<estado>.png`, `j-cta-<ancho>-<estado>.png`, `j-cre-<ancho>-<sin\|olvido>-<estado>.png`, `j-lim-<ancho>-<con\|sin>.png` (con o sin teclado), `j-sgo-…`, `j-pas-…`, `j-cod-…`; `D\pagina-2\shots\p2\k-cta-<ancho>[-contra=con].png`, `k-con-<ancho>-[cual=cambiar-]pasa=<estado>.png` (las que dicen `pagina` son de «Cómo entras», que **no va**). Anchos: 360, 390, 768, 1024, 1280, 1440 |
+| Fotos del dibujo | `D\pagina-1\shots\a\j-ent-<ancho>-<estado>.png`, `j-cta-<ancho>-<estado>.png`, `j-cre-<ancho>-<sin\|olvido>-<estado>.png`, `j-lim-<ancho>-<con\|sin>.png` (con o sin teclado), `j-sgo-…`, `j-pas-…`, `j-cod-…`, `j-lcod-…`, `j-ven-…`; `D\pagina-2\shots\p2\k-cta-<ancho>[-contra=con].png`, `k-con-<ancho>-[cual=cambiar-]pasa=<estado>.png` (las que dicen `pagina` son de «Cómo entras», que **no va**). Anchos: 360, 390, 768, 1024, 1280, 1440 |
 | Correos dibujados | `D\pagina-2\correos\cod.html` y `pw.html` (los arma `D\pagina-2\correos-p2.cjs` con la plantilla de la app) |
 | Reglas | `C:\Users\OMARCHI\Documents\Developer\luma\CLAUDE.md` (las secciones de arriba) y `C:\Users\OMARCHI\Documents\Developer\luma\RUTA-EJECUCION-2.md` («Pruebas y uniones: las reglas», «Al ejecutar») |
 
@@ -72,7 +72,7 @@
 - [ ] **1.** `git -C <W> status --short` limpio y `git -C <W> log --oneline -3` muestra `d9dcd962` (spec cerrada) y el commit de este plan.
 - [ ] **2.** Instalar: `P install --frozen-lockfile` (el worktree no trae `node_modules`). Esperado: termina sin cambiar `pnpm-lock.yaml`.
 - [ ] **3.** Línea base: `P exec tsc --noEmit -p .` y `P lint` en verde; `P test tests/alumna-auth.test.ts tests/alumna-entry.test.ts tests/alumna-menu.test.ts tests/env-check.test.ts tests/email-codigo.test.ts` en verde. Si algo ya falla, se anota en el estado y se avisa antes de tocar nada.
-- [ ] **4.** Mirar que el dibujo siga como lo dice este plan: `grep -n "APROBAD\|Faltaban\|pase vencido\|Pase vencido" D\ELECCIONES-ACCESO.md`. «Faltaban» debe decir APROBADO en `1797332573-aaba`. Si ya hay un renglón que aprueba **el aviso del pase vencido en Entrar** (con fecha y versión), la T12 se desbloquea; si no, sigue bloqueada.
+- [ ] **4.** Mirar que el dibujo siga como lo dice este plan: `grep -n "APROBAD" D\ELECCIONES-ACCESO.md` debe traer «Últimos estados · APROBADOS» con la página 1 en `1797334543-26db` y la página 2 en `1797328445-6973`. Si hay un renglón más nuevo, se lee y, si cambia algo de este plan, se detiene esa parte y se pregunta.
 - [ ] **5.** Crear el estado `C:\Users\OMARCHI\Documents\Developer\luma\research\revisiones\acceso-contrasena-estado.md` con: rama, worktree, puerto 3164, qué tanda corre, cada agente lanzado con su modelo y esfuerzo, y lo que va en fila y por qué. Se actualiza al cerrar cada tarea.
 - [ ] **6.** Puerto: `netstat -ano | grep ":3164 "` no da nada. Si está tomado, se elige otro libre fuera de la lista de arriba y se anota en el estado.
 
@@ -85,14 +85,15 @@
 | `PASE_MINUTOS`, `paseId`, `crearPase`, `hayPase`, `gastarPase`, `descartarPase`, `tieneContrasena`, `tieneContrasenaPorCorreo`, `contrasenaQueSigue` | `src/lib/alumna/contrasena-base.ts` | Lo que lee y escribe la base sin Better Auth (T2) |
 | `ALUMNA_AUTH_ERRORS.tooManyTries` = `'DEMASIADOS_INTENTOS'`, `limitesDeLaAlumna()` | `src/lib/alumna-auth.ts` | (T2) |
 | `RevisarFiltrada`, `createRevisarFiltrada`, `revisarDePrueba`, `revisarFiltradaDeLaApp`, `FILTRADAS_DE_PRUEBA` | `src/lib/alumna/contrasena-filtrada.ts` | (T3) |
-| `SIN_CONTRASENA`, `SIN_CORREO_PARA_CODIGO`, `NO_COINCIDEN`, `VARIOS_INTENTOS`, `LIMITE_CREAR`, `MUY_CORTA`, `FILTRADA`, `NO_SON_IGUALES`, `NO_SE_GUARDO`, `YA_TIENE_CUENTA`, `SE_CIERRAN_OTRAS`, `LISTO_CREADA`, `LISTO_CAMBIADA`, `EJEMPLO_CONTRASENA`, `ENVIANDO_CODIGO`, `VER_CONTRASENA`, `OCULTAR_CONTRASENA`, `PASE`, `AVISO_CONTRASENA` | `src/lib/alumna/contrasena-textos.ts` | Textos (T3) |
+| `SIN_CONTRASENA`, `SIN_CORREO_PARA_CODIGO`, `NO_COINCIDEN`, `VARIOS_INTENTOS`, `LIMITE_CREAR`, `PASO_TIEMPO_CREAR`, `PASO_TIEMPO_CAMBIAR`, `MUY_CORTA`, `FILTRADA`, `NO_SON_IGUALES`, `NO_SE_GUARDO`, `YA_TIENE_CUENTA`, `SE_CIERRAN_OTRAS`, `LISTO_CREADA`, `LISTO_CAMBIADA`, `EJEMPLO_CONTRASENA`, `ENVIANDO_CODIGO`, `VER_CONTRASENA`, `OCULTAR_CONTRASENA`, `PASE`, `AVISO_CONTRASENA` | `src/lib/alumna/contrasena-textos.ts` | Textos (T3) |
 | `passwordCodeEmail`, `passwordCreatedEmail`, `passwordChangedEmail` | `src/lib/email/templates.ts` | Correos (T4) |
 | `ContrasenaDeps`, `EstadoCorreoNuevo`, `revisarCorreoNuevo`, `revisarContrasenaNueva`, `guardarContrasena`, `pedirCodigoContrasena`, `confirmarCodigoContrasena`, `cuandoDeAhora` | `src/lib/alumna/contrasena.ts` | Lógica (T5) |
 | `revisarCorreoNuevoAction`, `revisarContrasenaNuevaAction`, `guardarContrasenaAction`, `pedirCodigoContrasenaAction`, `confirmarCodigoContrasenaAction` | `src/app/alumna/_acciones/contrasena.ts` | Acciones (T5) |
 | `EntryState.contrasena: 'crear' \| 'cambiar' \| null` | `src/app/alumna/_acciones/entrada.ts` | (T5) |
 | `pxDelTeclado` | `src/lib/teclado.ts` (sale de `src/lib/panel/teclado.ts`) | (T7) |
 | `useTeclado`, `ASheet` con `teclado` | `src/components/alumna/use-teclado.ts`, `sheet.tsx` | (T7) |
-| `CampoContrasena`, `HojaContrasena` | `src/components/alumna/campo-contrasena.tsx`, `hoja-contrasena.tsx` | (T7) |
+| `CampoContrasena`, `HojaContrasena` (con `vencido`, T12) | `src/components/alumna/campo-contrasena.tsx`, `hoja-contrasena.tsx` | (T7) |
+| `ACCOUNT_PAUSED` = «Tu cuenta está en pausa. Escríbenos y lo vemos.» | `src/lib/alumna/auth-messages.ts` | El texto corto de la pausa, en toda la app (T3) |
 | `PasoCodigo` | `src/components/alumna/paso-codigo.tsx` (sale de `hoja-correo.tsx`) | (T11) |
 | `AvisoAlLlegar` | `src/components/alumna/aviso-tras-textos.tsx` | (T10) |
 | `conTeclado(page, px)` | `tests/e2e/alumna-helpers.ts` | (T7; `pedirCodigo` lo cambia la T8) |
@@ -108,17 +109,17 @@ Lo que la spec deja al plan y no se ve, o se ve con piezas y estados ya aprobado
 5. **`revisarContrasenaNueva` (paso 2) con su límite agotado o con el servidor caído:** se sigue a mandar el código; `guardarContrasena` revisa otra vez. Así no aparece un estado sin dibujo. Si ahí sale «muy conocida», es la hoja de Decidido 5 con el error bajo el primer campo (estado dibujado `j-cre-*-sin-filtrada`).
 6. **Error de campo de `guardarContrasena` en el paso 2** (corta o muy conocida): no se reintenta; se abre la hoja de Decidido 5 con ese error en su campo. El reintento único es para sin internet y el servidor.
 7. **Tras guardar en la hoja de Decidido 5** (antes del alta): sigue al alta sin aviso «Listo» (el dibujo del paso 2 no lo trae; el alta sigue en la misma hoja).
-8. **El código del paso 2 o de la liga no sale** (demasiados códigos, pausa, servidor): el texto aprobado de hoy (`authMessage`, `ACCOUNT_PAUSED`) donde el dibujo pone el de sin internet: bajo «Crear mi cuenta» en el paso 2 y bajo el renglón de «Entrar» en Entrar (la pausa, como nota arriba del correo). Para la liga sin internet, el mismo lugar que el «sin internet» dibujado de Entrar (bajo el renglón).
+8. **El código no sale.** Desde **la liga de Entrar**: `j-lcod-*`, aprobado (pegado a la liga, entre ella y el renglón de «Entrar»; textos `DEMASIADOS_CODIGOS`, `ALUMNA_NETWORK_ERROR`, `SERVER_ERROR`; la pausa, como la nota de siempre arriba del correo; al tocar la liga se baja el teclado). Desde **el paso 2** de Crea tu cuenta: bajo «Crear mi cuenta», donde el dibujo pone el «sin internet» (`j-cta-*-sinred2`), con el texto de `authMessage`, también la pausa (rara: el paso 1 ya la revisó; el paso 2 no tiene lugar dibujado para la nota con WhatsApp, así que va como los demás errores, bajo el botón). Fable lo mira en C2.
 9. **En Entrar, si faltan las dos cosas**, primero el correo (de arriba abajo): sin correo o incompleto → `CORREO_INCOMPLETO` bajo el correo; con correo y sin contraseña → `SIN_CONTRASENA`.
 10. **La nota de «Van varios intentos…»** (`DEMASIADOS_INTENTOS` o 429): apaga «Entrar» y Google hasta que cambie el correo escrito; la liga sigue viva.
-11. **El campo de contraseña es una sola pieza** para las dos páginas (LEEME página 2: «al programar es una sola pieza») con las medidas de la página 1 (`gj-pw`: `.12em` entre puntos). La página 2 trae `.14em` y 16 px de letra (`gk-pwc`); Fable lo mira al comparar.
+11. **El campo de contraseña es una sola pieza** para las dos páginas (aprobado, «Dos avisos para programar», b): letra de 16 px, texto a la vista sin espaciado, puntos con `.12em`, ejemplo sin espaciado. No las `.14em` y `.02em` de la página 2.
 12. **El aviso «Listo» tras la hoja de Entrar** viaja en `sessionStorage` (`dejarAviso`, llave `AVISO_CONTRASENA` = `'luma:aviso-contrasena'`) y lo pinta el armazón con el mismo componente que el de los textos, **sin `centrado`** (es el `ge-pal`, no el `p14-c`). En Tu cuenta no hay navegación: lo pinta la página con `AvisoListo`.
 13. **`pxDelTeclado`** pasa de `src/lib/panel/teclado.ts` a `src/lib/teclado.ts` (lo usan las dos apps); los tres imports cambian y el panel no cambia en nada que se vea.
 14. **El teclado en las pruebas** se simula achicando `window.visualViewport.height` y mandando `resize` (`conTeclado`).
 15. **Cuentas sembradas:** todas llevan `password_offered_at` (si no, «Crea tu contraseña» taparía las pruebas de siempre que entran con código); las de este paquete se siembran después, aparte.
 16. **Lista corta de contraseñas «conocidas» de las pruebas** (`ALUMNA_FILTRADAS_LOCAL=1`): `pilates123` (la del dibujo), `password1`, `12345678`, `qwerty123`.
-17. **Pausa:** se queda la nota aprobada de hoy (`ACCOUNT_PAUSED`, «la nota aprobada» del LEEME); el dibujo la escribe más corta. Fable revisa el alto.
-18. **El pase vencido en Entrar** (hoja «Ya entraste»): la hoja no se cierra y lleva un aviso **sin dibujo aprobado** (Fable lo dibuja). Hasta su aprobación, la T10 deja ese caso sin pintar: al recibir el error de pase, la hoja **se queda abierta como está** (sin texto nuevo, sin cerrarse) y la T12 (bloqueada) pone el aviso. **La rama no se da por lista sin la T12.**
+17. **Pausa:** el texto corto del dibujo, «Tu cuenta está en pausa. Escríbenos y lo vemos.» con «Escribir por WhatsApp», **reemplaza `ACCOUNT_PAUSED` en toda la app** (decisión del usuario, 2026-12-15; T3). **Aviso de unión:** `reservas-critica-texto` (crítica del panel) cambia ese mismo texto a «…lo vemos contigo.»; al unir, gana el corto y se avisa a esa sesión (T18).
+18. **El pase vencido en Entrar** (hoja «Ya entraste»): `j-ven-*`, aprobado en `1797334543-26db`. Lo programa la T12, justo después de la T10.
 19. **La contraseña del paso 2** vive en la memoria de `EntrarFlow` (una referencia, no en el estado que se pinta) hasta que se guarda o ella cierra con la ✕; si la hoja de Decidido 5 sale, sus dos campos llegan llenos con ella (ajuste del usuario al aprobar «Faltaban»).
 
 ## Archivos
@@ -136,7 +137,7 @@ Lo que la spec deja al plan y no se ve, o se ve con piezas y estados ya aprobado
 **Cambian**
 - `src/db/schema/booking.ts` (T1)
 - `src/lib/alumna-auth.ts` (T2 y T5, en fila)
-- `src/lib/env-check.ts`, `tests/env-check.test.ts`, `playwright.config.ts` (T3)
+- `src/lib/env-check.ts`, `tests/env-check.test.ts`, `playwright.config.ts`, `src/lib/alumna/auth-messages.ts` (`ACCOUNT_PAUSED`), `tests/alumna-entry.test.ts` (T3)
 - `src/lib/email/templates.ts` (T4)
 - `src/app/alumna/_acciones/entrada.ts` (T5)
 - `src/components/alumna/sheet.tsx`, `src/components/panel/buscar-alumna.tsx`, `src/components/panel/hoja-d33.tsx`, `tests/botones-fijos.test.ts` (T7; se borra `src/lib/panel/teclado.ts`)
@@ -153,22 +154,22 @@ Lo que la spec deja al plan y no se ve, o se ve con piezas y estados ya aprobado
 | T0 | Antes de empezar | la sesión (Opus, high) | — | estado |
 | T1 | Migración `0027` `student.password_offered_at` | **Opus, xhigh** | T0 | schema, `drizzle/` |
 | T2 | Better Auth: abre `/sign-in/email`, `emailAndPassword`, `customRules`, fallos, pase, `DEMASIADOS_INTENTOS` | Opus, high | T1 | `alumna-auth.ts`, `contrasena-limites.ts`, `contrasena-base.ts` |
-| T3 | Filtradas (servicio, prueba local, `env-check`), textos, variable del navegador | Sonnet, medium | T0 | `contrasena-filtrada.ts`, `contrasena-textos.ts`, `env-check.ts`, `playwright.config.ts` |
+| T3 | Filtradas (servicio, prueba local, `env-check`), textos, el texto corto de la pausa, variable del navegador | Sonnet, medium | T0 | `contrasena-filtrada.ts`, `contrasena-textos.ts`, `auth-messages.ts`, `env-check.ts`, `playwright.config.ts` |
 | T4 | Los tres correos | Sonnet, medium | T0 | `templates.ts` |
 | T5 | `contrasena.ts`, acciones, `entryStateAction`, código `forget-password` | Opus, high | T2, T3, T4 | `contrasena.ts`, `_acciones/`, `alumna-auth.ts` |
 | T6 | Pruebas de servidor de la spec §14 (unidad y Postgres) | Sonnet, medium | T5 | solo `tests/` |
 | T7 | Piezas: campo con ojo, hoja de dos campos, hoja con teclado | Opus, high (pantalla con dibujo) | T3 | `components/alumna/`, `lib/teclado.ts`, panel (imports) |
-| T8 | Entrar, con y sin Google (`j-ent-*`, `j-sgo-*`) | Opus, high | T5, T7 | `email-step.tsx`, `entrar-flow.tsx` |
+| T8 | Entrar, con y sin Google y el código de la liga que no sale (`j-ent-*`, `j-sgo-*`, `j-lcod-*`) | Opus, high | T5, T7 | `email-step.tsx`, `entrar-flow.tsx` |
 | T9 | Crea tu cuenta en dos pasos (con el límite `j-lim-*` y sin Google) y el guardado tras el código | Opus, high | T8 | `crear-cuenta-step.tsx`, `entrar-flow.tsx` |
 | T10 | «Crea tu contraseña» / «Tu contraseña nueva» tras el código, y el aviso | Opus, high | T9 | `entrar-flow.tsx`, aviso, layout |
 | T11 | Tu cuenta › Contraseña (con `j-pas-*` y `j-cod-*`) | Opus, high | T5, T7 | cuenta, menú, mosaico, `paso-codigo.tsx` |
-| T12 | **BLOQUEADA** · El aviso del pase vencido en Entrar (la hoja «Ya entraste» no se cierra) | Opus, high | T10 y **la aprobación del usuario de ese dibujo** | `entrar-flow.tsx`, `hoja-contrasena.tsx`, textos |
+| T12 | El aviso del pase vencido en Entrar (`j-ven-*`; la hoja «Ya entraste» no se cierra) | Opus, high | T10 | `entrar-flow.tsx`, `hoja-contrasena.tsx` |
 | T13 | Navegador, lo de siempre: **T13a** semillas; **T13b** `entrar`/`errores`/`horario` y las cuentas que vuelven a entrar | Sonnet, medium | T13a: T1 · T13b: T8 (y T10 para su paso 5) | T13a: `e2e-prepare.ts` · T13b: `tests/e2e/` |
 | T14 | Navegador, lo nuevo: flujos y fotos de la Red | Sonnet, medium | T9, T10, T11, T13 | `tests/e2e/` |
 | T15 | Comparar con el dibujo (C1, C2 y C3) | **Fable, medium** (agente aparte, solo lee) | cada tanda de pantallas | — |
 | T16 | Casos para romper | **Fable, xhigh** (agente aparte) | T6, T10, T11 | `tests/pg/casos-fable-contrasena.pg.test.ts` |
 | T17 | Revisión contra la spec | **Opus, high** (agente aparte, solo lee) | T14 | — |
-| T18 | Cierre: CI, Red, lista leída, «Lista, espera el lote» | la sesión (Opus, high) | todo, T12 incluida | — |
+| T18 | Cierre: CI, Red, lista leída, aviso de unión de la pausa, «Lista, espera el lote» | la sesión (Opus, high) | todo | — |
 
 **T16 en xhigh:** la tabla de CLAUDE.md sube los casos de Fable a xhigh cuando hay migración, y Decidido 1 lo dejó escrito. Si el usuario prefiere high (la migración es una columna vacía), se cambia esta línea.
 
@@ -181,9 +182,9 @@ Lo que la spec deja al plan y no se ve, o se ve con piezas y estados ya aprobado
 | 2 | T2 ∥ T3 ∥ T4 (3 agentes de código) | Archivos distintos. El `forget-password` de `sendVerificationOTP` necesita el correo de T4: va en T5, no en T2 |
 | 3 | T5 ∥ T7 ∥ T13a (3 agentes de código) | T5 toca `alumna-auth.ts` después de T2 (mismo archivo); T7 no usa las acciones (la hoja recibe `onGuardar`); T13a solo toca `e2e-prepare.ts` y deja las cuentas antes de las fotos de la tanda 4 |
 | 4 | T6 ∥ T8 ∥ T11 | Archivos distintos. **Corridas en fila:** el `test:pg` de T6 y los `pnpm fotos` de T8 y T11 usan el mismo worktree (navegador y Postgres en fila; dos navegadores, en fila por el candado). Al terminar T8 y T11: **C1** (T15, Fable) |
-| 5 | T9 → T10 (en fila) ∥ T13b | T9 y T10 tocan `entrar-flow.tsx`. T13b solo toca `tests/e2e/` (su paso 5 y su corrida, después de T10). Navegador en fila. Al terminar T10: **C2** (T15, Fable) |
+| 5 | T9 → T10 → T12 (en fila) ∥ T13b | T9, T10 y T12 tocan `entrar-flow.tsx` (T12 también `hoja-contrasena.tsx`). T13b solo toca `tests/e2e/` (su paso 5 y su corrida, después de T10). Navegador en fila. Al terminar T12: **C2** (T15, Fable) |
 | 6 | T14 ∥ T16 ∥ T17 | T16 escribe solo su archivo de casos; T17 solo lee. `test:e2e` de T14 y `test:pg` de T16, en fila |
-| 7 | arreglos de T15, T16 y T17 → T12 (cuando se apruebe) → **C3** (T15) → T18 | La T12 espera la aprobación; T18 espera todo |
+| 7 | arreglos de T15, T16 y T17 → **C3** (T15) → T18 | T18 espera todo |
 
 Después de cada tanda, la sesión mira qué quedó destrabado y lo lanza (hasta 3 agentes de código; los que solo leen o comparan no cuentan), y lo anota en el estado.
 
@@ -767,12 +768,12 @@ export function getAlumnaAuth(): AlumnaAuth {
 
 Spec §6 y §8; Decidido 2 y 4.
 
-- [ ] **Paso 1: los textos.** Crear `src/lib/alumna/contrasena-textos.ts` (tal cual `mas-3e-j.js` y los LEEME; **no se agrega ninguno más**; el del aviso del pase vencido en Entrar es de la T12, con su dibujo):
+- [ ] **Paso 1: los textos.** Crear `src/lib/alumna/contrasena-textos.ts` (tal cual `mas-3e-j.js` y los LEEME; **no se agrega ninguno más**):
 
 ```ts
 /*
  * Los textos de la contraseña de la alumna, tal cual los dibujos aprobados (acceso, 2026-12-15: página 1 en
- * 1797331052-917c y «Faltaban» en 1797332573-aaba; página 2 en 1797328445-6973). Los de src/lib/password-rules.ts son
+ * 1797334543-26db, con «Faltaban» y los últimos estados; página 2 en 1797328445-6973). Los de src/lib/password-rules.ts son
  * del panel y no se tocan. Se reusan, de otros módulos: CORREO_INCOMPLETO, ALUMNA_NETWORK_ERROR, ACCOUNT_PAUSED,
  * GOOGLE_FAILED, SERVER_ERROR y los de auth-messages.ts para el código.
  */
@@ -783,6 +784,9 @@ export const NO_COINCIDEN = 'Mmm, no coinciden. ¿Revisas tu correo y tu contras
 export const VARIOS_INTENTOS = 'Van varios intentos. Espera 15 minutos o entra con un código.';
 /** Crea tu cuenta, paso 1, con el límite agotado (Decidido 4, `j-lim-*`): sin la parte del código. */
 export const LIMITE_CREAR = 'Van varios intentos. Espera 15 minutos.';
+/** Entrar, hoja «Ya entraste»: el pase venció (`j-ven`). Bajo el botón, que se apaga; la ✕ es la salida. */
+export const PASO_TIEMPO_CREAR = 'Pasó mucho tiempo. Créala desde Tu cuenta.';
+export const PASO_TIEMPO_CAMBIAR = 'Pasó mucho tiempo. Cámbiala desde Tu cuenta.';
 export const MUY_CORTA = 'Muy corta: pon 8 caracteres o más.';
 export const FILTRADA = 'Esa es muy conocida y fácil de adivinar. Elige otra.';
 export const NO_SON_IGUALES = 'No son iguales. Revísalas.';
@@ -802,7 +806,19 @@ export const PASE = 'pase';
 export const AVISO_CONTRASENA = 'luma:aviso-contrasena';
 ```
 
-- [ ] **Paso 2: la prueba que falla.** Crear `tests/alumna-contrasena-filtrada.test.ts`:
+- [ ] **Paso 1b: el texto corto de la pausa, en toda la app** (decisión del usuario, 2026-12-15). Primero la prueba: en `tests/alumna-entry.test.ts`, renglón 61, el texto esperado pasa a `'Tu cuenta está en pausa. Escríbenos y lo vemos.'`; `P test tests/alumna-entry.test.ts` → FALLA. Luego, en `src/lib/alumna/auth-messages.ts`:
+
+```ts
+/**
+ * La nota de cuenta en pausa, con «Escribir por WhatsApp». El texto corto del dibujo del acceso (1797334543-26db), que el
+ * usuario eligió el 2026-12-15 para toda la app (reemplaza al largo del 2026-12-01). Al unir con `reservas-critica-texto`,
+ * que trae «…lo vemos contigo.», gana este.
+ */
+export const ACCOUNT_PAUSED = 'Tu cuenta está en pausa. Escríbenos y lo vemos.';
+```
+
+  `P test tests/alumna-entry.test.ts` → PASA. Después: `grep -rn "en pausa, así que\|lo vemos juntas\|lo vemos contigo" src tests` debe dar vacío (si algo trae el texto escrito a mano en vez de `ACCOUNT_PAUSED`, se cambia por la constante). Revisado al planear: lo usan Entrar (`email-step.tsx`), el código (`code-step.tsx`), Google que regresa y Mis datos por `authMessage`; ninguna foto de la Red de hoy enseña la nota de pausa (las nuevas de la T14 sí).
+- [ ] **Paso 2: la prueba que falla.** Crear `tests/alumna-contrasena-filtrada.test.ts`:- [ ] **Paso 2: la prueba que falla.** Crear `tests/alumna-contrasena-filtrada.test.ts`:
 
 ```ts
 import { createHash } from 'node:crypto';
@@ -925,7 +941,7 @@ export function revisarFiltradaDeLaApp(env: Env = process.env): RevisarFiltrada 
 - [ ] **Paso 5:** `P test tests/alumna-contrasena-filtrada.test.ts` → PASA.
 - [ ] **Paso 6: `env-check`.** En `src/lib/env-check.ts`, junto a la de `ALUMNA_CODIGO_FIJO` (renglón 32): `if (env.ALUMNA_FILTRADAS_LOCAL) throw new Error('ALUMNA_FILTRADAS_LOCAL es solo para pruebas: quítala en producción');`. En `tests/env-check.test.ts`, junto al caso del renglón 97: `expect(() => checkEnv({ ...prod, ALUMNA_FILTRADAS_LOCAL: '1' })).toThrow('ALUMNA_FILTRADAS_LOCAL es solo para pruebas');`. `P test tests/env-check.test.ts` → PASA.
 - [ ] **Paso 7: el navegador.** En `playwright.config.ts`, en el `env` del `webServer`, junto a `ALUMNA_CODIGO_FIJO: '482917'`: `ALUMNA_FILTRADAS_LOCAL: '1',` con el comentario «la lista corta de contraseñas conocidas: el navegador y la CI no salen a internet (contraseña de la alumna, §8)». Con `grep -rn "ALUMNA_CODIGO_FIJO" playwright*.ts scripts .github/workflows` se ve si otro arranque (`playwright.fotos.config.ts`, `e2e-hora`, la Red) arma su propio `env`; donde lo arme, se suma igual.
-- [ ] **Paso 8:** `P exec tsc --noEmit -p .`, `P lint`. Commit: `git -C <W> add src/lib/alumna/contrasena-filtrada.ts src/lib/alumna/contrasena-textos.ts tests/alumna-contrasena-filtrada.test.ts src/lib/env-check.ts tests/env-check.test.ts playwright.config.ts` (más los arranques que tocó) y `git -C <W> commit -m "Alumna: revisión de contraseñas filtradas con tiempo máximo y lista de prueba, y los textos de la contraseña"`.
+- [ ] **Paso 8:** `P exec tsc --noEmit -p .`, `P lint`. Commit: `git -C <W> add src/lib/alumna/contrasena-filtrada.ts src/lib/alumna/contrasena-textos.ts tests/alumna-contrasena-filtrada.test.ts src/lib/env-check.ts tests/env-check.test.ts playwright.config.ts src/lib/alumna/auth-messages.ts tests/alumna-entry.test.ts` (más los arranques que tocó) y `git -C <W> commit -m "Alumna: revisión de contraseñas filtradas con tiempo máximo y lista de prueba, los textos de la contraseña y el texto corto de la cuenta en pausa"`.
 
 ## T4 · Los tres correos (Sonnet, medium · tanda 2)
 
@@ -1544,7 +1560,7 @@ Dibujo: «Para Fable B» y «Ajustes de la aprobación» (`LEEME-PAGINA-1.md`), 
 
 | Pieza | Valor (del CSS) |
 |---|---|
-| Campo con ojo | caja: `padding: 0 4px 0 20px; gap: 4px`; texto `padding: 14px 0`; puntos con `letter-spacing: .12em` solo con algo escrito y oculto; mismo borde, aro de foco (carbón 2 px) y error (tierra 1 px) que `A_INPUT` |
+| Campo con ojo | caja: `padding: 0 4px 0 20px; gap: 4px`; texto `padding: 14px 0`, **16 px**; puntos con `letter-spacing: .12em` solo con algo escrito y oculto; texto a la vista y ejemplo **sin espaciado** (aprobado, «Dos avisos», b); mismo borde, aro de foco (carbón 2 px) y error (tierra 1 px) que `A_INPUT` |
 | Ojo | 44 × 44, redondo, color `--l-txt2`; al pasar, fondo `rgba(44,44,44,.06)`; ícono 20 con trazo 1.5; apretado, carbón; `aria-label` «Ver la contraseña» / «Ocultar la contraseña», `aria-pressed` |
 | Hoja de dos campos | `gap: 12px` entre piezas; 8 entre rótulo y campo; rótulo «Ya entraste» / «Tu cuenta» (`ET`); ✕ de 44 (40 en computadora); sin ✕ mientras guarda |
 | Con teclado (celular) | la hoja sube a `bottom: <teclado>` y su alto máximo es el que deja `mas-3e-i.css` (`calc(100% - var(--ge-kb) - var(--ge-raya,83px))`); se van rótulo y renglón de apoyo; aire 12 bajo el título, 8 entre piezas, 12 abajo; `gj-rueda`: el bloque de campos con `flex: 0 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; gap: 8px`, que esconde por arriba lo que no cabe |
@@ -1725,7 +1741,7 @@ type Props = {
   onListo: (creada: boolean) => void;
   /** Mientras guarda, la ASheet de quien la usa no se deja cerrar (su `onClose` contesta `false`) y la ✕ se va. */
   onGuardando: (guardando: boolean) => void;
-  /** El pase venció o se perdió (Decidido 7): quien la usa decide (Tu cuenta: al código; Entrar: T12). */
+  /** El pase venció o se perdió (Decidido 7): quien la usa decide (Tu cuenta: al código; Entrar: pasa `vencido`, T12). */
   onPaseVencido: () => void;
   /**
    * Decidido 5: llega con la contraseña del paso 2 en los dos campos y su error: bajo el botón (no se guardó, sin
@@ -1825,9 +1841,9 @@ Dibujo: `j-ent-*` (página 1, «Vuelta 3» punto 1 y «Ajustes de la aprobación
 
 **Sin Google** (`google` falso o `inApp`): la pastilla no sale y «Entrar» toma el renglón (350 a 390, 320 a 360, 448 en la ventana de 520; alto 49); nada más se mueve.
 
-**Estados** (los de `OPC.gjent`): escribiendo y ojo; «Entrando…» (todo apagado); «Mmm, no coinciden. ¿Revisas tu correo y tu contraseña?» con los dos campos en tierra, pegado a la liga (orden exacto de `PINTA.gjent`); «Escribe tu contraseña o entra con un código.» bajo la contraseña; «Escribe tu correo y te mandamos el código.» bajo el correo (al tocar la liga sin correo); «Enviando tu código…» en lugar de la liga (`gj-env`: `gap:8px; min-height:44px`, giro de 14), lo demás apagado; Google con giro de 18 y «Entrar» apagado, y su falla bajo el renglón; intentos: la nota con reloj «Van varios intentos. Espera 15 minutos o entra con un código.» con «Entrar» y Google apagados y la liga viva (Decidido en el plan 10); pausa; sin internet bajo el renglón; servidor, el aviso de hoy arriba del campo.
+**Estados** (los de `OPC.gjent` y `OPC.gjlcod`): escribiendo y ojo; «Entrando…» (todo apagado); «Mmm, no coinciden. ¿Revisas tu correo y tu contraseña?» con los dos campos en tierra, pegado a la liga (orden exacto de `PINTA.gjent`); «Escribe tu contraseña o entra con un código.» bajo la contraseña; «Escribe tu correo y te mandamos el código.» bajo el correo (al tocar la liga sin correo); «Enviando tu código…» en lugar de la liga (`gj-env`: `gap:8px; min-height:44px`, giro de 14), lo demás apagado; Google con giro de 18 y «Entrar» apagado, y su falla bajo el renglón; intentos: la nota con reloj «Van varios intentos. Espera 15 minutos o entra con un código.» con «Entrar» y Google apagados y la liga viva (Decidido en el plan 10); pausa (la nota de arriba del correo, con el texto corto de la T3); sin internet al entrar, bajo el renglón; servidor, el aviso de hoy arriba del campo; **el código de la liga no salió** (`j-lcod`): la hoja como estaba (liga, «Entrar» y Google vivos, ningún campo en tierra) y el error **pegado a la liga**, entre ella y el renglón de «Entrar» (`campo-m`, en tierra con el círculo con «i»; la liga conserva su `margin: -12px 0`, el error empieza donde acaba su área de toque de 44 y deja 12 hasta «Entrar»), con `DEMASIADOS_CODIGOS`, `ALUMNA_NETWORK_ERROR` o `SERVER_ERROR`; con la cuenta en pausa, la nota de arriba del correo, no un error junto a la liga.
 
-**Valores que se miden** (comprobación visual): alto de la hoja 418 a 390 × 844 (49.5 %) y a 360 × 740 (56.4 %); la más alta (intentos o pausa) 502; ventana de 520: 426 a 768, 422 en computadora; con teclado 364 a 390 × 844 (teclado 336) y, a 360 × 740 (teclado 291), tope 338 con 26 px escondidos (el rótulo «Tu correo»), sin la liga de abajo; anchos del renglón (Entrar 227 y Google 111 a 390; 197 y 111 a 360); aire de 12 entre piezas.
+**Valores que se miden** (comprobación visual): alto de la hoja 418 a 390 × 844 (49.5 %) y a 360 × 740 (56.4 %); la más alta (intentos o pausa) 502; ventana de 520: 426 a 768, 422 en computadora; con teclado 364 a 390 × 844 (teclado 336) y, a 360 × 740 (teclado 291), tope 338 con 26 px escondidos (el rótulo «Tu correo»), sin la liga de abajo; anchos del renglón (Entrar 227 y Google 111 a 390; 197 y 111 a 360); aire de 12 entre piezas; `j-lcod`: hoja de **469** (55.5 % a 390 × 844, 63.3 % a 360 × 740; el error en dos renglones), ventana de **457** a 768 y **453** en computadora (un renglón); con la pausa (texto corto), **502** en celular (la ventana se mide contra la foto `j-ent` de la pausa).
 
 - [ ] **Paso 1:** leer `email-step.tsx` y `entrar-flow.tsx` enteros (166 y 136 renglones) y `PINTA.gjent`/`filaJ`/`ligaJ` de `mas-3e-j.js` (renglones 47 y 77 a 115).
 - [ ] **Paso 2: reescribir `email-step.tsx`** con lo de arriba. Lógica:
@@ -1835,15 +1851,15 @@ Dibujo: `j-ent-*` (página 1, «Vuelta 3» punto 1 y «Ajustes de la aprobación
   - «Entrar» (submit, también con Enter): correo incompleto → `CORREO_INCOMPLETO` bajo el correo; sin contraseña → `SIN_CONTRASENA` bajo la contraseña (Decidido en el plan 9). Si no, `alumnaAuthClient.signIn.email({ email, password })`:
     - `error.code === 'INVALID_EMAIL_OR_PASSWORD'` (o 401) → `noCoinciden` (los dos campos con `aria-invalid`, el texto pegado a la liga); la contraseña **no se borra**.
     - 429 (`DEMASIADOS_INTENTOS` o el límite por minuto) → `intentos` hasta que cambie el correo.
-    - `CUENTA_DESACTIVADA` → la nota de pausa de hoy (`ACCOUNT_PAUSED` con «Escribir por WhatsApp»).
+    - `CUENTA_DESACTIVADA` → la nota de pausa (`ACCOUNT_PAUSED`, ya con el texto corto, con «Escribir por WhatsApp»).
     - con estado ≥ 500 → el aviso de servidor de hoy; sin estado → sin internet bajo el renglón.
     - sin error → `onEntered()` (nueva prop) y `EntrarFlow` hace `advance()`.
-  - La liga: sin correo → `SIN_CORREO_PARA_CODIGO` bajo el correo; incompleto → `CORREO_INCOMPLETO`; si no, lo de hoy de «Enviarme un código» (mismo `sendVerificationOtp`, mismos errores con `authMessage` y la pausa), mostrando «Enviando tu código…» en su lugar; los errores de envío, bajo el renglón (Decidido en el plan 8).
+  - La liga: sin correo → `SIN_CORREO_PARA_CODIGO` bajo el correo; incompleto → `CORREO_INCOMPLETO`; si no, lo de hoy de «Enviarme un código» (mismo `sendVerificationOtp`, mismos errores con `authMessage` y la pausa), mostrando «Enviando tu código…» en su lugar. Al tocarla, `(document.activeElement as HTMLElement | null)?.blur()`: el teclado baja y, si el envío falla, no vuelve a subir. Si falla (`j-lcod`): `CUENTA_DESACTIVADA` → la nota de pausa arriba del correo; cualquier otro → su texto (`authMessage`, o `ALUMNA_NETWORK_ERROR` sin respuesta) en el error pegado a la liga, con `aria-describedby` de la liga hacia él (Decidido en el plan 8). El error se quita al volver a tocar la liga o al cambiar el correo.
   - «Crea tu cuenta» → `onCrear(correo)` (nueva prop); `EntrarFlow` cambia a la vista `{ kind: 'crear', email }` que pinta la T9.
   - `ASheet` de Entrar con `teclado`: la liga de abajo lleva `in-data-[teclado]:hidden`; el bloque de campos va dentro del contenedor `gj-rueda` (ver T7).
 - [ ] **Paso 2b: el ayudante que entra.** En `tests/e2e/alumna-helpers.ts`, `pedirCodigo` (renglón 31) pasa a `await page.getByRole('button', { name: /Entra con un código$/ }).click();`. Va en el mismo commit que la liga: `alumna.setup.ts` entra con él y, sin el cambio, ninguna prueba del navegador puede entrar.
 - [ ] **Paso 3:** `entrar-flow.tsx`: las props `onEntered={advance}` y `onCrear={(email) => setView({ kind: 'crear', email })}`; el tipo `View` suma `{ kind: 'crear'; email: string }` (sin pintar hasta T9).
-- [ ] **Paso 4: comprobación visual** («Cómo se cierra cada tarea de pantalla»): `zz-fotos-acceso-t8.alumna.ts` con `j-ent-<390|360|768|1280>-<vacio|escribe|ve|carga|mal|sinpass|sincorreo|envia|goo|goofalla|muchos|pausa|sinred>` y `j-sgo-<390|360|1280>`. Para «sin Google»: un `page.route` que no se puede usar aquí (Google se decide en el servidor): se saca con la vista de dentro de Instagram (`inApp`, con el `userAgent` de Instagram y «quedarse aquí», como hacen hoy las pruebas de `in-app-step`), y se anota que es el mismo renglón que con Google apagado. Comparar con `D\pagina-1\shots\a\` y medir la tabla de arriba.
+- [ ] **Paso 4: comprobación visual** («Cómo se cierra cada tarea de pantalla»): `zz-fotos-acceso-t8.alumna.ts` con `j-ent-<390|360|768|1280>-<vacio|escribe|ve|carga|mal|sinpass|sincorreo|envia|goo|goofalla|muchos|pausa|sinred>` y `j-sgo-<390|360|1280>`, más `j-lcod-<390|360|768|1280>-<muchos|sinred|servidor|pausa>` (muchos: seis pedidos del mismo correo; sin internet: `context.setOffline(true)` antes de tocar; servidor: `page.route` a la petición del código con 500; pausa: una cuenta sembrada en pausa). Para «sin Google»: un `page.route` que no se puede usar aquí (Google se decide en el servidor): se saca con la vista de dentro de Instagram (`inApp`, con el `userAgent` de Instagram y «quedarse aquí», como hacen hoy las pruebas de `in-app-step`), y se anota que es el mismo renglón que con Google apagado. Comparar con `D\pagina-1\shots\a\` y medir la tabla de arriba.
 - [ ] **Paso 5:** `P exec tsc --noEmit -p .`, `P lint`. Las pruebas de `entrar.alumna.ts` que hoy buscan «Enviarme un código» van a fallar: las cambia la T13 (no se tocan aquí). Commit sin el `zz`: `git -C <W> add src/app/alumna/entrar/email-step.tsx src/app/alumna/entrar/entrar-flow.tsx tests/e2e/alumna-helpers.ts` y `git -C <W> commit -m "Entrar: correo y contraseña, la liga del código, Google en pastilla y sin Google a todo lo ancho"`.
 
 ## T9 · Crea tu cuenta en dos pasos y el guardado tras el código (Opus, high · tanda 5)
@@ -1906,7 +1922,7 @@ type View =
 - La vista `contrasena` pinta `<HojaContrasena rotulo="Ya entraste" modo={…} email={email} inicial={view.inicial} onGuardar={(p) => guardarContrasenaAction({ password: p }).then(aResultado)} onListo={…} onGuardando={setGuardando} onPaseVencido={…} />` (`aResultado` pasa el `ActionResult` de la acción a `ResultadoGuardar`; sin respuesta, lanza, y la hoja pone sin internet).
 - `onListo(creada)`: con `despues: 'ir'`, `dejarAviso(creada ? LISTO_CREADA : LISTO_CAMBIADA, AVISO_CONTRASENA)` y `go(next)`; con `despues: 'alta'`, `pendiente.current = null` y `advance()` (sin aviso: Decidido en el plan 7).
 - `close()`: en la vista `contrasena`, mientras guarda `return false`; con `despues: 'alta'`, `pendiente.current = null; void advance(); return false`; con `despues: 'ir'`, `go(next)` **sin** volver a `advance()` (con «Tu contraseña nueva» el pase sigue vivo y la hoja saldría otra vez).
-- `onPaseVencido` en Entrar: **no se programa aquí** (Decidido en el plan 18). La hoja se queda abierta como está; el aviso lo pone la T12 cuando su dibujo esté aprobado.
+- `onPaseVencido` en Entrar: lo programa la **T12**, justo después de esta tarea (Decidido en el plan 18). Aquí queda vacío (la hoja se queda abierta como está).
 - La vista `contrasena` de la T9 (Decidido 5) usa `despues: 'alta'` e `inicial`.
 
 **El aviso al llegar:** en `aviso-tras-textos.tsx`, se saca la parte que no es de los textos a `AvisoAlLlegar({ clave, centrado, marca })` (la misma lógica: `useAvisoAlVolver`, `columnaVisible`, el observador, el portal). `AvisoTrasTextos` queda como `<AvisoAlLlegar clave={AVISO_TEXTOS} centrado marca="textos" />` y pinta **exactamente** lo de hoy (con su `data-aviso-textos`; `marca` solo pone ese atributo). En `(app)/layout.tsx`, junto a `<AvisoTrasTextos />` (renglón 91): `<AvisoAlLlegar clave={AVISO_CONTRASENA} />` (sin `centrado`: es el `ge-pal`, Decidido en el plan 12). Antes de cerrar: `grep -rn "AvisoTrasTextos\|data-aviso-textos" src tests` y que todo lo de los textos siga igual.
@@ -1967,22 +1983,24 @@ export type PasoCodigoProps = {
 - [ ] **Paso 6:** `P exec tsc --noEmit -p .`, `P lint`, `P test tests/alumna-menu.test.ts`. Commit (sin `zz`): `git -C <W> add src/components/alumna/paso-codigo.tsx src/components/alumna/cuenta/contrasena.tsx "src/app/alumna/(app)/cuenta/datos/hoja-correo.tsx" "src/app/alumna/(app)/cuenta/page.tsx" src/lib/alumna/menu.ts src/components/alumna/cuenta/mosaico.tsx tests/alumna-menu.test.ts` y `git -C <W> commit -m "Tu cuenta: el renglón Contraseña con su código, la hoja para crearla o cambiarla, el pase vencido y el código que no sale"`.
 - [ ] **Paso 7:** al terminar T8 y T11, **C1** (T15).
 
-## T12 · BLOQUEADA · El aviso del pase vencido en Entrar (Opus, high · tanda 7)
+## T12 · El aviso del pase vencido en Entrar (Opus, high · tanda 5, después de T10)
 
-**Bloqueada hasta que el usuario apruebe ese dibujo.** Hoy no hay dibujo aprobado: Fable lo dibuja (ajuste del usuario del 2026-12-15, spec §5.5). Se desbloquea cuando `ELECCIONES-ACCESO.md` traiga el renglón que lo aprueba, con fecha y versión (T0, paso 4, y la sesión lo vuelve a mirar al llegar a la tanda 7). **Ningún texto, lugar ni comportamiento se inventa antes**: todo sale de ese dibujo y de su LEEME.
+**Archivos:** `src/components/alumna/hoja-contrasena.tsx` (prop `vencido`), `src/app/alumna/entrar/entrar-flow.tsx` (la vista `contrasena`); el caso en `tests/e2e/contrasena.alumna.ts` (lo deja escrito esta tarea; la T14 suma los demás); provisional `tests/e2e/zz-fotos-acceso-t12.alumna.ts`.
 
-Lo que ya se sabe (spec §5.5): en la hoja «Ya entraste» de Entrar, al recibir el error de pase (campo `PASE`), **la hoja no se cierra** y lleva un aviso. Lo demás (texto, lugar, qué hace después: si pide otro código, si regresa a algo) lo dice el dibujo.
+Dibujo: `j-ven-*`, aprobado en `1797334543-26db` (`LEEME-PAGINA-1.md`, «Faltaban», punto «7 en Entrar»; fuente `PINTA.gjven` en `mas-3e-j.js`, tipo `gjven`, control «Quién entró con el código»). Textos de la T3: `PASO_TIEMPO_CREAR` y `PASO_TIEMPO_CAMBIAR`.
 
-**Archivos que se esperan:** `src/app/alumna/entrar/entrar-flow.tsx` (`onPaseVencido` de la vista `contrasena`), quizá `src/components/alumna/hoja-contrasena.tsx` (si el aviso va dentro de la hoja) y `src/lib/alumna/contrasena-textos.ts` (su texto).
+**Lo que pinta:** dejó la hoja «Ya entraste» abierta más de 15 minutos y tocó «Guardar contraseña». La hoja **no se cierra** y queda como estaba: rótulo, título («Crea tu *contraseña.*» o «Tu contraseña *nueva.*»), ✕ y los dos campos con lo que escribió, ocultos y quietos (`readonly`). Bajo el botón, **en el mismo lugar y a la misma distancia que «No pudimos guardarla…»** (`.btn + .campo-m`, `margin-top: -6px`), solo y en tierra con su círculo con «i», en un renglón en todos los anchos: «Pasó mucho tiempo. Créala desde Tu cuenta.» (no tenía) o «Pasó mucho tiempo. Cámbiala desde Tu cuenta.» (ya tenía). «Guardar contraseña» **se queda y se apaga** (`disabled` de verdad, sin el aro de falla ni giro). Sin renglón de apoyo (se va «Se cerrará tu sesión…»). Sin teclado. **La ✕ es la salida**: cierra sin guardar y sin aviso «Listo». No se agrega otro botón ni liga.
 
-- [ ] **Paso 1:** con el dibujo aprobado, leer su sección del LEEME, su fuente (`mas-3e-j.js`/`.css` o la que diga) y sus fotos; escribir aquí, en el estado, qué pinta y qué hace.
-- [ ] **Paso 2:** una prueba de pieza que falle (si el aviso va en `HojaContrasena`: `renderToStaticMarkup` con su prop nueva) y el caso de navegador en `contrasena.alumna.ts` (pase vencido en Entrar).
-- [ ] **Paso 3:** programarlo como el dibujo.
-- [ ] **Paso 4:** comprobación visual («Cómo se cierra…») a 390, 360 × 740 con teclado si hay campo, 768 y 1280, contra sus fotos.
-- [ ] **Paso 5:** `P exec tsc --noEmit -p .`, `P lint`, pruebas tocadas. Commit: `git -C <W> commit -m "Entrar: el aviso del pase vencido en «Ya entraste», como el dibujo aprobado"` (con los archivos que tocó).
-- [ ] **Paso 6:** entra en **C3** (T15).
+**Valores que se miden:** las medidas de «No se pudo guardar»: hoja de **390** (46.2 % a 390 × 844, 52.7 % a 360 × 740); ventana de 520: **398** a 768 y **402** en computadora; el aviso en un renglón a 360.
 
-Si el usuario decide otra cosa (por ejemplo, que en Entrar haga lo mismo que en Tu cuenta), se cambia esta tarea con su decisión escrita en `ELECCIONES-ACCESO.md`; no se elige por cuenta propia.
+- [ ] **Paso 1:** leer el punto «7 en Entrar» del LEEME (`grep -n "7 en Entrar" D\LEEME-PAGINA-1.md` y unos 12 renglones) y `PINTA.gjven` (`grep -n "gjven" D\pagina-1\fuente\mas-3e-j.js`).
+- [ ] **Paso 2: la prueba que falla.** En `tests/e2e/contrasena.alumna.ts` (si aún no existe, se crea con el arranque de `entrar.alumna.ts`), el caso «el pase vence con «Crea tu contraseña» abierta»: entra con código `acceso-sin@prueba.mx` (sembrada por la T13a), escribe `Reformer2026` dos veces, **borra el pase** con el ayudante de base de `tests/e2e/helpers.ts` (`delete from student_verification where identifier like 'contrasena:%' and value = <id de la alumna>`; si ese archivo no trae ayudante de base, el que usen hoy las pruebas que cambian datos a mano), toca «Guardar contraseña» y espera: el texto `PASO_TIEMPO_CREAR` bajo el botón, el botón `toBeDisabled()`, los dos campos con `readonly` y su valor, la hoja abierta; luego la ✕ lleva a donde iba **sin** «Listo». La variante «Cámbiala…» con `acceso-con@prueba.mx`. Con `tsc` y `lint` en verde, `P test:e2e tests/e2e/contrasena.alumna.ts --grep "pase vence"` → FALLA.
+- [ ] **Paso 3: la pieza.** En `HojaContrasena`, la prop `vencido?: string` («Entrar: el pase venció; la hoja se queda quieta con este aviso»). Con `vencido`: `ASheetHeader` sin `lead`; los dos `CampoContrasena` con `readOnly`; `AButton` con `disabled` (no `loading`, no `failed`); bajo el botón, `<AButtonError id="contrasena-falla">{vencido}</AButtonError>` (la misma pieza y el mismo lugar que `NO_SE_GUARDO`) y ningún otro error; `sinCerrar` falso (la ✕ se ve). Al pasar a `vencido`, `blur()` del campo activo (baja el teclado).
+- [ ] **Paso 4: Entrar.** En `entrar-flow.tsx`, la vista `contrasena` suma `vencido?: string`; `onPaseVencido={() => setView((v) => (v.kind === 'contrasena' ? { ...v, vencido: v.modo === 'crear' ? PASO_TIEMPO_CREAR : PASO_TIEMPO_CAMBIAR } : v))}` y la hoja recibe `vencido={view.vencido}` (sin cambiar su `key`: los campos conservan lo escrito). La ✕ hace lo de la T10: con `despues: 'ir'`, a donde iba sin aviso; con `despues: 'alta'` (hoja de Decidido 5), sigue el alta.
+- [ ] **Paso 5:** `P test:e2e tests/e2e/contrasena.alumna.ts --grep "pase vence"` → PASA.
+- [ ] **Paso 6: comprobación visual** («Cómo se cierra…»): `j-ven-<390|360|768|1280>-<crear|cambiar>` contra `D\pagina-1\shots\a\j-ven-*`; medir la tabla de arriba.
+- [ ] **Paso 7:** `P exec tsc --noEmit -p .`, `P lint`. Commit (sin `zz`): `git -C <W> add src/components/alumna/hoja-contrasena.tsx src/app/alumna/entrar/entrar-flow.tsx tests/e2e/contrasena.alumna.ts` y `git -C <W> commit -m "Entrar: el aviso del pase vencido en «Ya entraste», con el botón apagado y la ✕ como salida"`.
+- [ ] **Paso 8:** entra en **C2** (T15).
 
 ## T13 · Navegador, lo de siempre (Sonnet, medium · T13a en la tanda 3, T13b en la tanda 5)
 
@@ -2016,7 +2034,7 @@ Lo que la spec §14 dice que cambia por la liga nueva. **No cambian** (son de Mi
 ```
 
   `datos()` es el ayudante que ya usa el archivo para una alumna con el alta completa (renglón ~146); si se llama distinto, el de esas alumnas. Comprobar con `P exec tsx scripts/e2e-prepare.ts` sobre la base de pruebas del worktree (en fila con el navegador) que corre sin error. Commit de T13a: `git -C <W> add scripts/e2e-prepare.ts` y `git -C <W> commit -m "Semillas de las pruebas: a las alumnas sembradas ya se les ofreció la contraseña, y tres cuentas para probarla"`. Así las fotos de T8, T10 y T11 ya tienen sus cuentas y `alumna.setup.ts` no ve la hoja nueva.
-- [ ] **Paso 3 (T13b, tras la T8): `entrar.alumna.ts`.** Renglón 55 y 774: `'Continuar con Google'` → `'Entrar con Google'`. Renglones 79, 85, 749, 775, 786 y 788: `'Enviarme un código'` → `/Entra con un código$/` (la descripción del 788, «Parece que no hay internet…», ahora la lleva la liga o el renglón: se lee en el dibujo `j-ent-*-sinred` y se ajusta a donde la puso la T8). Lo que el test diga de la estructura (botón a todo lo ancho, «o», renglón de apoyo) se cambia por lo del dibujo: título sin renglón de apoyo, renglón con «Entrar» y Google.
+- [ ] **Paso 3 (T13b, tras la T8): `entrar.alumna.ts`.** Renglón 55 y 774: `'Continuar con Google'` → `'Entrar con Google'`. Renglones 79, 85, 749, 775, 786 y 788: `'Enviarme un código'` → `/Entra con un código$/` (la descripción del 788, «Parece que no hay internet…», ahora es la del error **pegado a la liga**, `j-lcod`: la liga la lleva con `aria-describedby`). Lo que el test diga de la estructura (botón a todo lo ancho, «o», renglón de apoyo) se cambia por lo del dibujo: título sin renglón de apoyo, renglón con «Entrar» y Google.
 - [ ] **Paso 4: `errores.alumna.ts`** (19 a 25): el título del caso pasa a «Entrar: la liga del código sin internet» y el clic a la liga. **`horario.alumna.ts`** (440): la liga.
 - [ ] **Paso 5 (T13b, tras la T10): cuentas creadas en la corrida que vuelven a entrar con código.** `grep -n "alumnaLista\|cuentaNueva" tests/e2e/*.ts` y, en cada archivo, ver si la misma cuenta vuelve a pasar por `pedirCodigo` + `escribirCodigo` después del alta (salir y entrar). Ahí, la primera vez sale «Crea tu contraseña» (es lo que pide la spec): el test la cierra con la ✕ de forma explícita (`await page.getByRole('dialog').getByRole('button', { name: 'Cerrar' }).click()`), nunca con un «si sale». Si son muchas, un ayudante `cerrarCreaTuContrasena(page)` en `alumna-helpers.ts` que **espera** la hoja y la cierra.
 - [ ] **Paso 6:** `tsc` y `lint` en verde; luego, en fila con el navegador, `P test:e2e tests/e2e/entrar.alumna.ts tests/e2e/errores.alumna.ts tests/e2e/horario.alumna.ts tests/e2e/datos.alumna.ts tests/e2e/casos-2f.alumna.ts --grep-invert @hora` (con el puerto 3164 que ya fija el worktree) y los archivos del paso 5. Una prueba que a veces pasa y a veces no es una falla: se busca la causa.
@@ -2024,7 +2042,7 @@ Lo que la spec §14 dice que cambia por la liga nueva. **No cambian** (son de Mi
 
 ## T14 · Navegador, lo nuevo, y las fotos de la Red (Sonnet, medium · tanda 6)
 
-**Archivos:** nuevos `tests/e2e/contrasena.alumna.ts`, `tests/e2e/capturas-acceso.alumna.ts`; las fotos de la Red (`pnpm red:fotos`).
+**Archivos:** `tests/e2e/contrasena.alumna.ts` (lo empezó la T12 con el pase vencido; aquí se suman los demás casos), nuevo `tests/e2e/capturas-acceso.alumna.ts`; las fotos de la Red (`pnpm red:fotos`).
 
 - [ ] **Paso 1: los flujos** (`contrasena.alumna.ts`), uno por `test`, con las cuentas de la T13 y la escena del dibujo:
   1. Entrar con contraseña: bien (`acceso-con@prueba.mx` / `Reformer2026`) → el Horario con su sesión; mal → «Mmm, no coinciden. ¿Revisas tu correo y tu contraseña?» y la contraseña sigue escrita; sin contraseña → «Escribe tu contraseña o entra con un código.»; la liga sin correo → «Escribe tu correo y te mandamos el código.»; cinco fallos y el sexto con la buena → la nota con reloj y «Entrar» apagado; la liga sigue y el código entra.
@@ -2035,12 +2053,15 @@ Lo que la spec §14 dice que cambia por la liga nueva. **No cambian** (son de Mi
   6. Tu cuenta sin contraseña: el detalle «Crear una» y, tras crearla, «Cambiarla».
   7. Teclado: a 390 × 844 con `conTeclado(page, 336)` y a 360 × 740 con `conTeclado(page, 291)`, en «Crea tu contraseña» y en Entrar, el botón principal se ve entero sobre el teclado (su `boundingBox` termina antes de `innerHeight - px`) y lo que el dibujo esconde no se ve.
   8. Las mediciones de las tareas de pantalla que valga la pena fijar (alto de Entrar 418 a 390, renglón Entrar/Google 227 + 111, tarjetas del mosaico).
-- [ ] **Paso 2: las fotos de la Red** (`capturas-acceso.alumna.ts`): una por estado aprobado que no esté ya en otra foto: Entrar (`vacio`, `mal`, `muchos`, sin Google), Crea tu cuenta (paso 1, `yatiene`, `j-lim`, paso 2), «Crea tu contraseña» y «Tu contraseña nueva» (con y sin teclado), Tu cuenta (renglón, código, `j-cod`, `j-pas`, contraseña), a 390 y 1280 (y 768 donde la ventana cambia). El nombre del archivo empieza con `capturas-` para que la Red lo tome (`DE_CAPTURAS`).
+  9. La liga cuyo código no sale (`j-lcod`): sin internet, el error pegado a la liga (entre ella y el renglón de «Entrar») y descrito por ella, con «Entrar» y Google vivos; una cuenta en pausa, la nota de arriba del correo con «Tu cuenta está en pausa. Escríbenos y lo vemos.» y «Escribir por WhatsApp».
+  10. El pase vencido en Entrar (`j-ven`): ya lo escribió la T12; aquí solo se revisa que siga en verde.
+- [ ] **Paso 2: las fotos de la Red** (`capturas-acceso.alumna.ts`): una por estado aprobado que no esté ya en otra foto: Entrar (`vacio`, `mal`, `muchos`, sin Google, la pausa con el texto corto, `j-lcod` con un error), Crea tu cuenta (paso 1, `yatiene`, `j-lim`, paso 2), «Crea tu contraseña» y «Tu contraseña nueva» (con y sin teclado, y `j-ven`), Tu cuenta (renglón, código, `j-cod`, `j-pas`, contraseña), a 390 y 1280 (y 768 donde la ventana cambia). El nombre del archivo empieza con `capturas-` para que la Red lo tome (`DE_CAPTURAS`).
 - [ ] **Paso 3: las fotos que cambian a propósito.** Con `P red:fotos` (o lo que diga `RUTA-EJECUCION-2.md` para regenerar), **solo** estas deben salir distintas:
   - `capturas.alumna.ts`: `2-entrar` (Entrar nueva) y `cuenta` (el renglón Contraseña en celular; el mosaico de cuatro en computadora).
   - `capturas-4c.alumna.ts`: `entrar` a 768.
   - `capturas-2e-avisos.alumna.ts`: `cuenta`.
   - y las nuevas de `capturas-acceso.alumna.ts` («sobra» la primera vez).
+  - **El texto corto de la pausa no cambia ninguna foto de hoy** (ninguna enseña la nota de pausa; revisado al planear con `grep`): si alguna sale distinta por eso, se mira cuál y se suma a esta lista con el motivo.
   
   **Cualquier otra foto distinta es una falla** (la hoja con teclado o `PasoCodigo` cambiaron algo de otra pantalla): se busca la causa y se arregla, no se acepta. Se anota en el estado la lista exacta.
 - [ ] **Paso 4:** `tsc`, `lint`; en fila con el navegador, `P test:e2e tests/e2e/contrasena.alumna.ts tests/e2e/capturas-acceso.alumna.ts`.
@@ -2050,11 +2071,11 @@ Lo que la spec §14 dice que cambia por la liga nueva. **No cambian** (son de Mi
 
 Prompt para el agente (Fable, `model` y esfuerzo explícitos; la sesión lo anota en el estado):
 
-> Compara lo construido con el dibujo aprobado de la contraseña de la alumna de LÜMA. Worktree `<W>`, rama `reservas-acceso`. Dibujo: `C:\Users\OMARCHI\Documents\Developer\luma\research\diseno-ui-ux\alumna-acceso-2026-12-15` (página 1 aprobada en `1797331052-917c`, «Ajustes de la aprobación» y «Vuelta 3»; «Faltaban» aprobado en `1797332573-aaba`; página 2 en `1797328445-6973`, «Vuelta 2»; decisiones en `ELECCIONES-ACCESO.md`). Fotos de la app: [la sesión pone aquí la carpeta que dejó `pnpm fotos` en esta tanda]. Lee solo las secciones del LEEME y las fotos de los estados de esta tanda [la sesión pone la lista: C1, C2 o C3, abajo]. Mide con las fotos: altos, anchos, aire, textos, colores, qué se esconde con el teclado. Revisa también los «Decidido en el plan» 8, 11 y 17 del plan (`docs/superpowers/plans/2026-12-15-alumna-contrasena.md`). Devuelve una lista: cada diferencia con su foto, su valor medido y el del dibujo; nada de «se ve bien». No programes.
+> Compara lo construido con el dibujo aprobado de la contraseña de la alumna de LÜMA. Worktree `<W>`, rama `reservas-acceso`. Dibujo: `C:\Users\OMARCHI\Documents\Developer\luma\research\diseno-ui-ux\alumna-acceso-2026-12-15` (página 1 vigente `1797334543-26db`, con «Ajustes de la aprobación», «Vuelta 3» y «Faltaban» con sus últimos estados y «Dos avisos para programar»; página 2 en `1797328445-6973`, «Vuelta 2»; decisiones en `ELECCIONES-ACCESO.md`, que manda: la pausa va con el texto corto). Fotos de la app: [la sesión pone aquí la carpeta que dejó `pnpm fotos` en esta tanda]. Lee solo las secciones del LEEME y las fotos de los estados de esta tanda [la sesión pone la lista: C1, C2 o C3, abajo]. Mide con las fotos: altos, anchos, aire, textos, colores, qué se esconde con el teclado. Revisa también los «Decidido en el plan» 8, 11 y 17 del plan (`docs/superpowers/plans/2026-12-15-alumna-contrasena.md`). Devuelve una lista: cada diferencia con su foto, su valor medido y el del dibujo; nada de «se ve bien». No programes.
 
-- **C1** (tras T8 y T11): Entrar, sin Google, Tu cuenta (renglón, mosaico, código, `j-cod`, `j-pas`, contraseña).
-- **C2** (tras T9 y T10): Crea tu cuenta (los dos pasos, `j-lim`), la hoja tras el código, el aviso, la hoja de Decidido 5.
-- **C3** (tras los arreglos y la T12): todas, con las fotos finales de la Red, y el aviso del pase vencido en Entrar contra su dibujo.
+- **C1** (tras T8 y T11): Entrar, sin Google, `j-lcod` y la pausa, Tu cuenta (renglón, mosaico, código, `j-cod`, `j-pas`, contraseña).
+- **C2** (tras T9, T10 y T12): Crea tu cuenta (los dos pasos, `j-lim`), la hoja tras el código, el aviso, la hoja de Decidido 5 y `j-ven`.
+- **C3** (tras los arreglos): todas, con las fotos finales de la Red.
 
 Cada diferencia: la arregla quien hizo la tarea (con su modelo) o, si es una pregunta, se le enseña al usuario. Ninguna se queda como «ya estaba así», «lo pide el plan» o «es gusto».
 
@@ -2085,7 +2106,7 @@ Prompt: «Revisa la rama `reservas-acceso` (worktree `<W>`) contra la spec `docs
 
 ## T18 · Cierre (la sesión, Opus high)
 
-- [ ] **Paso 1:** la T12 hecha (si el dibujo no se aprobó, la rama **no** queda lista: se anota «espera el dibujo del pase vencido en Entrar» y se le dice al usuario).
+- [ ] **Paso 1:** todas las tareas hechas, T12 incluida.
 - [ ] **Paso 2:** `P exec tsc --noEmit -p .`, `P lint`, `P test`, `P test:pg` en verde; `git -C <W> status` sin `zz-*` ni archivos sueltos.
 - [ ] **Paso 3:** `git -C <W> log --format=%B origin/reservas-2..HEAD | grep -ci claude` → **0**.
 - [ ] **Paso 4:** traer `reservas-2` a la rama (`git -C <W> fetch origin reservas-2` y `git -C <W> rebase origin/reservas-2`, o lo que diga `RUTA-EJECUCION-2.md`, «Pruebas y uniones: las reglas»); si choca la migración (otra rama trajo una `0027`), **se detiene** y se avisa: se renumera con el OK del usuario.
@@ -2093,20 +2114,21 @@ Prompt: «Revisa la rama `reservas-acceso` (worktree `<W>`) contra la spec `docs
 - [ ] **Paso 6:** **leer la lista de la Red**: `gh run view <corrida> -R omarchii/luma-reservas --log | grep -E "=== RED|  (distinta|falta|sobra) "`. Debe ser **exactamente** la lista de la T14, paso 3. «No se pudo comparar» no cuenta. Cualquier otra: falla, se arregla.
 - [ ] **Paso 7:** **C3** hecha con las fotos finales (T15) y sus diferencias arregladas o enseñadas.
 - [ ] **Paso 8:** el estado: `research\revisiones\acceso-contrasena-estado.md` con commits, corridas, lista de la Red, lo de T15/T16/T17, el reparto de modelos (`python C:\Users\OMARCHI\Documents\Developer\luma\research\revisiones\herramientas-uso\uso-por-modelo.py 2026-12-15`) y cualquier agente que corrió con otro modelo; en `HOJA-DE-RUTA.md`, «Listas, esperando lote»: «Contraseña de la alumna — `reservas-acceso` <commit>».
+- [ ] **Paso 8b: aviso de unión.** En el estado y en «Listas, esperando lote» de `HOJA-DE-RUTA.md`: «`ACCOUNT_PAUSED` choca con `reservas-critica-texto` (“…lo vemos contigo.”); gana el texto corto de esta rama, «Tu cuenta está en pausa. Escríbenos y lo vemos.» (decisión del usuario, 2026-12-15)». Si `reservas-critica-texto` ya entró a `reservas-2` cuando esta rama trae `reservas-2` (paso 4), el choque sale ahí: se deja el corto y se le avisa a esa sesión.
 - [ ] **Paso 9:** decirle al usuario: **«Lista, espera el lote»** (con el número que diga la tabla «Cuándo se une cada cosa» de `HOJA-DE-RUTA.md`). **No se une** sin su OK; **nada a `main`**. Al desplegar (cuando toque), la `0027` corre sola; `ALUMNA_FILTRADAS_LOCAL` no debe estar en Railway (`env-check` lo impide).
 
 ---
 
 ## Choques entre spec, dibujo y plan (para el usuario)
 
-1. **El aviso del pase vencido en Entrar** no tiene dibujo aprobado: T12 bloqueada y la rama no queda lista sin ella.
-2. **«Bitácora»** (Decidido 2) se leyó como el registro del servidor (`console.warn` sin datos), no como `audit_log` (que es del panel). Si quería que lo vea el estudio en el panel, es otra cosa y otro dibujo.
-3. **La pausa:** el dibujo la escribe más corta; se queda la nota aprobada de hoy (`ACCOUNT_PAUSED`). Fable lo mira en C1.
-4. **El campo de contraseña** es una sola pieza con las medidas de la página 1 (`.12em`); la página 2 trae `.14em` y letra de 16. Fable lo mira en C1.
-5. **Errores al mandar el código desde la liga de Entrar** (demasiados códigos, servidor): bajo el renglón de «Entrar», donde el dibujo pone el «sin internet»; no hay dibujo propio de esos textos ahí (Decidido en el plan 8).
-6. **El error de «No salió el código» de Tu cuenta** va en la hoja del código (`j-cod`), como lo aprobó el usuario; el encargo decía «en el renglón».
-7. **T16 en xhigh** (CLAUDE.md: Fable xhigh con migración) y no high como decía el encargo de este plan; se baja si el usuario lo prefiere.
-8. **Cuentas sembradas de las pruebas** llevan `password_offered_at` (si no, la hoja taparía las pruebas de siempre); las cuentas que las pruebas crean y vuelven a entrar con código ven la hoja una vez y la cierran (T13, paso 5).
+Resueltos por el usuario el 2026-12-15 (ya en la spec y en este plan): el pase vencido en Entrar (`j-ven`, T12 sin bloqueo); el error del código de la liga, pegado a ella (`j-lcod`); el texto corto de la pausa para toda la app; el campo de contraseña único (16 px, `.12em` solo en los puntos); la «bitácora» de Decidido 2 es el registro del servidor, sin datos; el error de «No salió el código» de Tu cuenta, en la hoja del código (`j-cod`).
+
+Quedan:
+
+1. **Aviso de unión, `ACCOUNT_PAUSED`:** la crítica del panel (`reservas-critica-texto`) lo cambia a «…lo vemos contigo.»; esta rama, al corto. Gana el corto (decisión del usuario); se avisa a esa sesión antes de unir (T18, paso 8b).
+2. **T16 en xhigh** (CLAUDE.md: Fable xhigh con migración) y no high como decía el encargo de este plan; se baja si el usuario lo prefiere.
+3. **Cuentas sembradas de las pruebas** llevan `password_offered_at` (si no, la hoja taparía las pruebas de siempre); las cuentas que las pruebas crean y vuelven a entrar con código ven la hoja una vez y la cierran (T13b, paso 5).
+4. **El código del paso 2 de Crea tu cuenta que no sale con la cuenta en pausa** (raro: el paso 1 ya la revisó): no hay lugar dibujado para la nota con WhatsApp en el paso 2; el plan pone su texto bajo «Crear mi cuenta», como los demás errores de envío (Decidido en el plan 8). Fable lo mira en C2.
 
 ## Revisión propia del plan contra la spec
 
@@ -2116,13 +2138,14 @@ Prompt: «Revisa la rama `reservas-acceso` (worktree `<W>`) contra la spec `docs
 | §3 la columna `password_offered_at` (Decidido 1) | T1; T2 (`contrasenaQueSigue`); T13 (semillas) |
 | §4 Better Auth: qué se abre y qué sigue cerrado | T2 (pasos 8 y 9), T6 (pg 5), T16 (11, 12) |
 | §5.1 Entrar (con y sin Google, intentos, liga) | T8; T13; T14 (1) |
+| §5.2 la liga y el código que no sale (`j-lcod`) | T8; T13b; T14 (2) |
 | §5.2 tras entrar con código (Decidido 3) | T5 (`entryStateAction`), T10 |
 | §5.3 paso 1 (ya tiene cuenta, pausa, límite `j-lim`) | T5 (`revisarCorreoNuevo`), T9, T14 (2) |
 | §5.4 paso 2 y el guardado tras el código (Decididos 5 y 11) | T9, T10 (`despues: 'alta'`), T6 (pg 3 y 4) |
-| §5.5 «Crea tu contraseña» / «nueva», aviso, ✕, pase vencido | T7 (`HojaContrasena`), T10, T11 (`j-pas`), **T12 (Entrar, bloqueada)** |
+| §5.5 «Crea tu contraseña» / «nueva», aviso, ✕, pase vencido | T7 (`HojaContrasena`), T10, T11 (`j-pas`), T12 (`j-ven`) |
 | §5.6 Tu cuenta (renglón, mosaico, código, `j-cod`, teclado) | T11, T14 (5 y 6) |
 | §5.7 guardar (límite, largo, filtrada antes, transacción, sesiones, correo) | T5, T6, T16 (1, 2, 6, 9) |
-| §6 textos | T3 (`contrasena-textos.ts`); el de T12 sale de su dibujo |
+| §6 textos | T3 (`contrasena-textos.ts`, con `PASO_TIEMPO_*`, y `ACCOUNT_PAUSED` corto en `auth-messages.ts`) |
 | §7 límites | T2, T5, T6 (8 a 10), T16 (7, 8) |
 | §8 filtradas (Decidido 2) | T3, T5, T16 (10) |
 | §9 sesiones | T5, T6 (pg 2 y 4), T14 (5), T16 (1, 5) |
@@ -2131,4 +2154,4 @@ Prompt: «Revisa la rama `reservas-acceso` (worktree `<W>`) contra la spec `docs
 | §14 pruebas y archivos que cambian | T6, T13, T14 |
 | §15 modelos y tandas | «Tareas y tandas» |
 
-Revisado también: nombres iguales en todas las tareas (tabla «Nombres compartidos»: `HojaContrasena` con `onGuardando` y `onPaseVencido`, `PasoCodigo` con `inicio`, `View` con `despues`); ningún texto inventado (los de T3 salen de `mas-3e-j.js` y los LEEME; el de T12 espera su dibujo); `tsc` y `lint` antes de cada navegador; navegador y Postgres del worktree en fila; puerto 3164.
+Revisado también: nombres iguales en todas las tareas (tabla «Nombres compartidos»: `HojaContrasena` con `onGuardando` y `onPaseVencido`, `PasoCodigo` con `inicio`, `View` con `despues`); ningún texto inventado (los de T3 salen de `mas-3e-j.js`, los LEEME y `ELECCIONES-ACCESO.md`); `tsc` y `lint` antes de cada navegador; navegador y Postgres del worktree en fila; puerto 3164.

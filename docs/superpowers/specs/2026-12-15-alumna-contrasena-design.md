@@ -1,6 +1,6 @@
 # Spec · La contraseña de la alumna
 
-**Fecha:** 2026-12-15. **Rama:** `reservas-acceso` (worktree `.worktrees\r-acceso`), salida de `reservas-2` en `6a6e4048`, sin subir. **Escrita con:** Opus, high (toca cuentas y sesiones); cerrada con Opus, xhigh (lleva una migración). **Estado:** aprobada el 2026-12-15: el usuario aprobó lo recomendado y respondió «Por decidir», que pasó a **«Decidido (2026-12-15, el usuario)»** al final. El plan: `docs/superpowers/plans/2026-12-15-alumna-contrasena.md`.
+**Fecha:** 2026-12-15. **Rama:** `reservas-acceso` (worktree `.worktrees\r-acceso`), salida de `reservas-2` en `6a6e4048`, sin subir. **Escrita con:** Opus, high (toca cuentas y sesiones); cerrada con Opus, xhigh (lleva una migración). **Estado:** aprobada el 2026-12-15: el usuario aprobó lo recomendado y respondió «Por decidir», que pasó a **«Decidido (2026-12-15, el usuario)»** al final. Dibujo completo y aprobado: página 1 `1797334543-26db`, página 2 `1797328445-6973`. El plan: `docs/superpowers/plans/2026-12-15-alumna-contrasena.md`.
 
 La alumna hoy entra con un código de 6 números por correo o con Google, y la sesión dura 90 días y se renueva con el uso. Las dueñas autorizaron la contraseña el 2026-12-15. Este paquete la agrega **sin quitar** el código ni Google.
 
@@ -8,7 +8,7 @@ La alumna hoy entra con un código de 6 números por correo o con Google, y la s
 
 - `luma-docs`, `research\diseno-ui-ux\alumna-acceso-2026-12-15\ELECCIONES-ACCESO.md`: lo aprobado. **Manda sobre todo lo demás.** Las passkeys (Face ID, huella) **se eliminaron** el mismo día: aquí no hay nada de ellas.
 - Dibujos aprobados el 2026-12-15 («todo lo recomendado») y sus «Valores para programar»:
-  - **Página 1 · Entrar**, versión **`1797331052-917c`** (slug `d3fa26c1-…`; «si apruebo 1797331052-917c», 2026-12-15): `LEEME-PAGINA-1.md`, sección «Ajustes de la aprobación» (manda: aviso con palomita, hojas con teclado, pastilla de Google fija) y sección «Vuelta 3» en lo que los ajustes no cambian. De la vuelta 2 vale solo lo que la vuelta 3 remite («Los demás estados, como en la vuelta 2»). Más el grupo **«Faltaban», aprobado en `1797332573-aaba`** (`ELECCIONES-ACCESO.md`, «"Faltaban" · APROBADO»; `LEEME-PAGINA-1.md`, sección «Faltaban»): `j-lim-*`, `j-sgo-*`, `j-pas-*` y `j-cod-*`; lo aprobado antes quedó igual.
+  - **Página 1 · Entrar**, versión vigente **`1797334543-26db`** (slug `d3fa26c1-…`; dibujo completo, aprobado el 2026-12-15: `ELECCIONES-ACCESO.md`, «Últimos estados · APROBADOS»). Es la `1797331052-917c` («si apruebo 1797331052-917c») más «Faltaban» y los dos últimos estados, sin cambiar lo aprobado antes. Valores: `LEEME-PAGINA-1.md`, sección «Ajustes de la aprobación» (manda: aviso con palomita, hojas con teclado, pastilla de Google fija) y sección «Vuelta 3» en lo que los ajustes no cambian. De la vuelta 2 vale solo lo que la vuelta 3 remite («Los demás estados, como en la vuelta 2»). Más el grupo **«Faltaban», aprobado en `1797332573-aaba`** (`ELECCIONES-ACCESO.md`, «"Faltaban" · APROBADO»; `LEEME-PAGINA-1.md`, sección «Faltaban»): `j-lim-*`, `j-sgo-*`, `j-pas-*` y `j-cod-*`; y los **últimos estados, aprobados en `1797334543-26db`**: `j-ven-*` (pase vencido en Entrar) y `j-lcod-*` (el código de la liga que no salió), con «Dos avisos para programar» de esa sección. Lo aprobado antes quedó igual.
   - **Página 2 · Tu cuenta**, versión `1797328445-6973` (slug `4a2293ea-…`): `pagina-2\LEEME-PAGINA-2.md`, sección «Vuelta 2».
 - `ENCARGO.md`, decisiones 4, 5 y 8 (las 2, 6 y 7 quedaron sin efecto con las passkeys).
 - Investigación: `research\tecnica\passkeys-contrasena-alumna-2026-12.md` §4 y §5 (lo de la contraseña; lo de passkeys no aplica).
@@ -32,7 +32,9 @@ La alumna hoy entra con un código de 6 números por correo o con Google, y la s
 
 - **Los dos ajustes de la página 1 ya están dibujados y aprobados** en `1797331052-917c` (`LEEME-PAGINA-1.md`, «Ajustes de la aprobación»): el aviso blanco «Listo…» **con palomita** (`ge-pal`) y **las hojas con el teclado** (qué se va, alto de cada hoja, `gj-rueda`).
 - **Lo que faltaba ya está dibujado y aprobado** en `1797332573-aaba` (grupo «Faltaban», 2026-12-15, «Sí, apruebo»): el paso 1 con el límite agotado (`j-lim-*`, Decidido 4), Entrar y el paso 1 sin Google (`j-sgo-*`, Decidido 6), el pase vencido en Tu cuenta (`j-pas-*`, Decidido 7) y el código de Tu cuenta que no salió (`j-cod-*`, Decidido 8). Lo de 5 y 10 ya estaba en `j-cre-*` y `j-ent-*`. Textos y medidas: `LEEME-PAGINA-1.md`, sección «Faltaban».
-- **Un estado sin dibujo aprobado:** el **pase vencido en Entrar** (la hoja «Ya entraste»): la hoja **no se cierra y lleva un aviso** (decisión del usuario, 2026-12-15; `ELECCIONES-ACCESO.md`: «Aviso en la hoja»). Fable lo dibuja y se aprueba aparte; hasta entonces su tarea queda **bloqueada** y esta spec no le pone texto.
+- **Los dos últimos estados, aprobados en `1797334543-26db`** («Últimos estados · APROBADOS»): el **pase vencido en Entrar** (`j-ven-*`, §5.5) y **el código que no sale desde la liga de Entrar** (`j-lcod-*`, §5.2), con el error pegado a la liga. **El dibujo del paquete está completo**: ninguna parte espera dibujo.
+- **Cuenta en pausa, el texto corto del dibujo** (decisión del usuario, 2026-12-15): «Tu cuenta está en pausa. Escríbenos y lo vemos.» + «Escribir por WhatsApp». **Reemplaza `ACCOUNT_PAUSED` en todos lados** (Entrar, el código, Google que regresa, Mis datos y donde la app lo use). **Aviso de unión:** la crítica del panel aprobó «…lo vemos contigo.» para ese mismo texto en la rama `reservas-critica-texto`; al unir, **gana este texto corto** y se avisa a esa sesión.
+- **El campo de contraseña, una sola pieza** para las dos páginas: letra de 16 px, texto a la vista sin espaciado, puntos con `.12em`, ejemplo sin espaciado (no las `.14em` y `.02em` de la página 2; «Dos avisos para programar», b).
 
 ## 1. Alcance
 
@@ -128,7 +130,9 @@ La contraseña no se borra al fallar. Atributos para los gestores de contraseña
 ### 5.2 «¿Sin contraseña? Entra con un código»
 
 1. Toca la liga. Sin correo: «Escribe tu correo y te mandamos el código.» bajo el correo, sin llamar al servidor.
-2. En lugar de la liga, «Enviando tu código…» con su giro; lo demás apagado. Se pide el código como hoy (`emailOtp.sendVerificationOtp`, tipo `sign-in`, con su tope de códigos y su revisión de cuenta en pausa).
+2. En lugar de la liga, «Enviando tu código…» con su giro; lo demás apagado; **al tocar la liga se baja el teclado** (y no vuelve a subir si falla). Se pide el código como hoy (`emailOtp.sendVerificationOtp`, tipo `sign-in`, con su tope de códigos y su revisión de cuenta en pausa).
+   - **Si el código no sale** (`j-lcod-*`, aprobado en `1797334543-26db`): la hoja queda como estaba (liga, «Entrar» y Google vivos, ningún campo en tierra) y el error va **pegado a la liga**, entre la liga y el renglón de «Entrar», en tierra con su círculo con «i»: `DEMASIADOS_CODIGOS`, `ALUMNA_NETWORK_ERROR` o `SERVER_ERROR` (los de `j-cod`). La liga conserva su margen de -12 arriba y abajo; el error empieza donde acaba su área de toque de 44 y deja 12 hasta «Entrar». Hoja de 469 en celular (error en dos renglones), ventana de 457 a 768 y 453 en computadora.
+   - **Cuenta en pausa** ahí: no es un error junto a la liga; es la nota de pausa de siempre, **arriba del correo**, con «Escribir por WhatsApp» y el texto corto (hoja de 502 en celular).
 3. El paso del código aprobado, **sin cambios**. Al entrar, el servidor deja el pase.
 4. Después de entrar, Entrar pregunta qué sigue (`entryStateAction`, que suma el estado de la contraseña):
    - Le falta un paso de la primera vez: ese paso, y **«Crea tu contraseña» no sale durante el alta** (Decidido 3): el servidor descarta el pase y no la marca como ofrecida; se le ofrece la siguiente vez que entre con código, o la crea en Tu cuenta.
@@ -186,7 +190,7 @@ La hoja de la página 1 («Para Fable B»), sobre el Horario, en la misma hoja d
 - La ✕ cierra sin guardar y sigue a donde iba. Si no tenía, la hoja ya quedó marcada como ofrecida: no vuelve a salir sola; queda el renglón de Tu cuenta.
 - **Pase vencido** (dejó la hoja abierta más de 15 minutos) o perdido (Decidido 7):
   - **En Tu cuenta** (`j-pas-*`): la hoja regresa al paso del código con otro código ya enviado, en su estado aprobado «pidió otro código»: «Te mandamos otro. Búscalo en Spam.» en lugar de «Lo mandamos a <correo>.», casillas vacías con la primera enfocada, «Reenviar en 0:21». Con el código bien, vuelve a la hoja de la contraseña, vacía.
-  - **En Entrar** (rótulo «Ya entraste»): la hoja **no se cierra** y lleva un aviso (ajuste del usuario, 2026-12-15). **Sin dibujo aprobado:** Fable lo dibuja; su texto, su lugar y qué hace después salen de ese dibujo cuando el usuario lo apruebe. Hasta entonces esa parte no se programa.
+  - **En Entrar** (rótulo «Ya entraste», `j-ven-*`, aprobado en `1797334543-26db`): la hoja **no se cierra** y queda como estaba (título, ✕ y los dos campos con lo que escribió, ocultos y quietos, `readonly`). Bajo el botón, en el mismo lugar que «No pudimos guardarla…», solo y en tierra con su círculo con «i», en un renglón: **«Pasó mucho tiempo. Créala desde Tu cuenta.»** (no tenía) o **«Pasó mucho tiempo. Cámbiala desde Tu cuenta.»** (ya tenía). «Guardar contraseña» **se queda y se apaga** (`disabled`, sin el aro de falla). Sin renglón de apoyo y sin teclado. **La ✕ es la salida**: cierra sin guardar, sin aviso «Listo», y sigue a donde iba (si no tenía, ya quedó ofrecida). No se agrega otro botón ni liga. Medidas, las de «No se pudo guardar»: hoja de 390 (46.2 % a 390 × 844, 52.7 % a 360 × 740); ventana de 398 a 768 y 402 en computadora.
 - Más de 128 caracteres: el campo no deja escribir más (`maxLength`) y el servidor la rechaza con «No pudimos guardarla. Intenta de nuevo.» (Decidido 11).
 
 ### 5.6 Tu cuenta › Contraseña (`k-cta-*`, `k-con-*`)
@@ -229,8 +233,9 @@ Sin «cookie cache» en la sesión de la alumna (hoy no está encendido): borrar
 | Entrar | Demasiados intentos (`DEMASIADOS_INTENTOS`, y el 429 de Better Auth por minuto: Decidido 10) | Nota con reloj: «Van varios intentos. Espera 15 minutos o entra con un código.» | «Entrar» y Google apagados; la liga sigue viva |
 | Paso 1 | Límite agotado (`demasiadas`, por IP o por correo) | Nota con reloj: «Van varios intentos. Espera 15 minutos.» (Decidido 4, `j-lim-*`) | Entre el renglón de «Continuar» y la liga «¿Ya tienes cuenta? **Entra**»; «Continuar» y Google apagados |
 | Tu cuenta | El código no salió | `DEMASIADOS_CODIGOS`, `ALUMNA_NETWORK_ERROR` o `SERVER_ERROR` (Decidido 8, `j-cod-*`) | En la hoja del código, pegado a las casillas |
-| Entrar, hoja «Ya entraste» | Pase vencido | **Sin dibujo aprobado** (Decidido 7): sale del dibujo de Fable cuando se apruebe | En la hoja, que no se cierra |
-| Entrar | Contraseña correcta, cuenta en pausa (`CUENTA_DESACTIVADA`) | La nota aprobada (`ACCOUNT_PAUSED`) con «Escribir por WhatsApp» | Arriba del correo |
+| Entrar, hoja «Ya entraste» | Pase vencido (Decidido 7, `j-ven-*`) | «Pasó mucho tiempo. Créala desde Tu cuenta.» (no tenía) o «Pasó mucho tiempo. Cámbiala desde Tu cuenta.» (ya tenía) | Bajo el botón, que se apaga; la hoja no se cierra y la ✕ es la salida |
+| Entrar | La liga: el código no salió (`j-lcod-*`) | `DEMASIADOS_CODIGOS`, `ALUMNA_NETWORK_ERROR` o `SERVER_ERROR` | Pegado a la liga, entre ella y el renglón de «Entrar» |
+| Entrar, paso 1 y el código | Cuenta en pausa (`CUENTA_DESACTIVADA`: contraseña correcta, la liga, Google que regresa, el paso 1) | **«Tu cuenta está en pausa. Escríbenos y lo vemos.»** con «Escribir por WhatsApp»: el texto corto del dibujo, que **reemplaza `ACCOUNT_PAUSED`** en toda la app | Arriba del correo |
 | Entrar y Crea tu cuenta | Sin internet | «Parece que no hay internet. Revisa tu conexión y vuelve a intentar.» (`ALUMNA_NETWORK_ERROR`) | Bajo el renglón o el botón |
 | Entrar | El servidor falló (500) | El aviso de servidor de hoy (`SERVER_ERROR`), donde Entrar ya lo pone | Arriba del campo |
 | Entrar y paso 1 | Google falló | «No pudimos entrar con Google. Intenta de nuevo o usa tu correo.» | Bajo el renglón |
@@ -242,7 +247,7 @@ Sin «cookie cache» en la sesión de la alumna (hoy no está encendido): borrar
 | Hojas | No se pudo guardar | «No pudimos guardarla. Intenta de nuevo.» | Bajo el botón |
 | Código | Los de hoy | Los aprobados de `auth-messages.ts` | Pegados a las casillas |
 
-Los textos nuevos van en un módulo propio de la alumna (`src/lib/alumna/contrasena-textos.ts`); los de `password-rules.ts` son del panel y no se cambian. Se reusan `passwordRules`, `PASSWORD_MAX_LENGTH`, `CORREO_INCOMPLETO`, `ALUMNA_NETWORK_ERROR`, `ACCOUNT_PAUSED` y `GOOGLE_FAILED`.
+Los textos nuevos van en un módulo propio de la alumna (`src/lib/alumna/contrasena-textos.ts`); los de `password-rules.ts` son del panel y no se cambian. Se reusan `passwordRules`, `PASSWORD_MAX_LENGTH`, `CORREO_INCOMPLETO`, `ALUMNA_NETWORK_ERROR`, `ACCOUNT_PAUSED` (con su texto nuevo, el corto) y `GOOGLE_FAILED`.
 
 ## 7. Límites
 
@@ -340,7 +345,9 @@ Los dos avisos van al correo de la cuenta. «Cuándo» con la hora de Cancún. *
 - Las cuentas sembradas para el navegador (`scripts/e2e-prepare.ts`) llevan `password_offered_at` lleno, para que entrar con código no les abra «Crea tu contraseña» en las pruebas de siempre; las de este paquete se siembran aparte, sin él.
 - La hoja con el teclado: no hay teclado virtual en el navegador de pruebas; se simula achicando `visualViewport` (el plan dice cómo) y se mide contra los altos aprobados.
 
-**La Red de fotos:** cambian o se suman **Entrar** (vacía, «no coinciden», intentos, pausa, Enviando tu código, Google con giro y falla), **Crea tu cuenta** (paso 1 vacío, ya tiene cuenta, Revisando, pausa; paso 2 vacío y sus errores), **la hoja de la contraseña** (crear, nueva con renglón de apoyo, errores, guardando) con los dos rótulos, **Tu cuenta** (renglón en celular y tableta; mosaico de cuatro en 1024, 1280 y 1440; «Enviando tu código…»; el paso del código con rótulo «Tu cuenta») y el **aviso blanco** con palomita. Cada foto arma la escena del dibujo (correo de Sofía, Horario de fondo). La lista nueva se lee antes de unir, como manda la regla 4.
+**La Red de fotos:** cambian o se suman **Entrar** (vacía, «no coinciden», intentos, pausa con el texto corto, Enviando tu código, el código de la liga que no salió `j-lcod`, Google con giro y falla, el pase vencido `j-ven`), **Crea tu cuenta** (paso 1 vacío, ya tiene cuenta, Revisando, pausa; paso 2 vacío y sus errores), **la hoja de la contraseña** (crear, nueva con renglón de apoyo, errores, guardando) con los dos rótulos, **Tu cuenta** (renglón en celular y tableta; mosaico de cuatro en 1024, 1280 y 1440; «Enviando tu código…»; el paso del código con rótulo «Tu cuenta») y el **aviso blanco** con palomita. Cada foto arma la escena del dibujo (correo de Sofía, Horario de fondo). La lista nueva se lee antes de unir, como manda la regla 4.
+
+**El texto corto de la pausa** cambia `ACCOUNT_PAUSED` en `src/lib/alumna/auth-messages.ts`, y con él la prueba `tests/alumna-entry.test.ts` (renglón 61, que hoy espera el largo). Ninguna foto de la Red de hoy enseña la nota de pausa (revisado el 2026-12-15 con `grep`): las que la traen son las nuevas de este paquete.
 
 **A mano, antes de cerrar:** el gestor de contraseñas de iPhone (Safari y app instalada) y de Android ofrece guardar la contraseña al crear la cuenta y la llena en Entrar.
 
@@ -348,7 +355,7 @@ Los dos avisos van al correo de la cuenta. «Cuándo» con la hora de Cancún. *
 
 | # | Tarea | Modelo y esfuerzo |
 |---|---|---|
-| 0 | El aviso del pase vencido en Entrar (Decidido 7): Fable lo dibuja y el usuario lo aprueba. Lo demás («Faltaban», palomita, teclado) ya está aprobado | Fable, high; aprobación del usuario |
+| 0 | Hecho: el dibujo está completo y aprobado (página 1 `1797334543-26db`, página 2 `1797328445-6973`) | — |
 | 1 | Migración `0027`: `student.password_offered_at` (Decidido 1) | Opus, xhigh |
 | 2 | Better Auth: `emailAndPassword`, rutas, `customRules`, `hooks` (limitador de fallos, pase), `DEMASIADOS_INTENTOS`, tipo `forget-password` en `sendVerificationOTP` | Opus, high |
 | 3 | `contrasena.ts`: pase, `guardarContrasena` (transacción y sesiones), `pedirCodigoContrasena`, `confirmarCodigoContrasena`, `revisarCorreoNuevo`, `revisarContrasenaNueva`, sus limitadores y `entryStateAction` con el estado de la contraseña | Opus, high |
@@ -365,7 +372,7 @@ Los dos avisos van al correo de la cuenta. «Cuándo» con la hora de Cancún. *
 | 14 | Casos para romper (enumeración, pase, sesiones, límites, carreras) | Fable, en agente aparte, xhigh (lleva migración) |
 | 15 | Revisión contra esta spec | Opus, en agente aparte, high |
 
-Lo que puede ir a la vez: la migración primero y sola; después 2 y 4 y 5 (archivos distintos); 3 después de 2; 7 antes de 8 a 11; 8 y 11 a la vez (archivos distintos), 9 y 10 después de 8 (comparten `EntrarFlow`). Lo de «Faltaban» va en 8, 9, 10 y 11 (ya aprobado); solo el aviso del pase vencido en Entrar (parte de 10) espera su dibujo.
+Lo que puede ir a la vez: la migración primero y sola; después 2 y 4 y 5 (archivos distintos); 3 después de 2; 7 antes de 8 a 11; 8 y 11 a la vez (archivos distintos), 9 y 10 después de 8 (comparten `EntrarFlow`). Lo de «Faltaban» y los últimos estados van en 8, 9, 10 y 11 (todo aprobado): `j-lcod` en 8, `j-ven` en 10.
 
 ## 16. Cambios a otros documentos (en este commit)
 
@@ -373,16 +380,16 @@ Lo que puede ir a la vez: la migración primero y sola; después 2 y 4 y 5 (arch
 
 ## Decidido (2026-12-15, el usuario)
 
-Eran las preguntas de «Por decidir». El usuario respondió el 2026-12-15: la 1 y la 2 como se escriben aquí, y de la 3 a la 11 «todo lo recomendado». Al aprobar «Faltaban» (`1797332573-aaba`) ajustó la 4 (texto corto), la 5 (la contraseña se queda en los campos), la 7 (en Entrar la hoja no se cierra y lleva un aviso, por dibujar) y la 8 (el error en la hoja del código). Nada de esto se vuelve a elegir al programar.
+Eran las preguntas de «Por decidir». El usuario respondió el 2026-12-15: la 1 y la 2 como se escriben aquí, y de la 3 a la 11 «todo lo recomendado». Al aprobar «Faltaban» (`1797332573-aaba`) ajustó la 4 (texto corto), la 5 (la contraseña se queda en los campos), la 7 (en Entrar la hoja no se cierra y lleva un aviso) y la 8 (el error en la hoja del código). Al aprobar los últimos estados (`1797334543-26db`) fijó el aviso de la 7 (`j-ven`), el error de la liga de Entrar pegado a ella (`j-lcod`), el texto corto de la pausa para toda la app, el campo de contraseña único y confirmó la 2 (el registro del servidor, sin datos). Nada de esto se vuelve a elegir al programar.
 
 1. **Dónde se recuerda que ya se le ofreció «Crea tu contraseña»:** en su cuenta, con la columna nueva **`student.password_offered_at`** (como `health_asked_at` y `no_classes_notice_at`). Es una migración chica (`0027`, una columna vacía, sin tocar datos). Sale **una sola vez en todos sus aparatos**. Por la migración, el plan va en xhigh y los casos de Fable también.
-2. **Si el servicio de contraseñas filtradas no responde (3 s) o responde mal:** **se deja guardar** y se anota en el registro del servidor (el tipo de error, nunca la contraseña). Ver §8.
+2. **Si el servicio de contraseñas filtradas no responde (3 s) o responde mal:** **se deja guardar** y se anota en el registro del servidor (el tipo de error, nunca la contraseña). La «bitácora» de la respuesta es ese registro, sin datos, no `audit_log` (confirmado por el usuario, 2026-12-15). Ver §8.
 3. **Cuenta nueva que nace por la liga del código:** hace su alta como hoy y **«Crea tu contraseña» no sale durante el alta**; se le ofrece la siguiente vez que entre con código, o la crea en Tu cuenta (§5.2).
 4. **Paso 1 con el límite agotado:** la nota con reloj de Entrar, con el texto corto **«Van varios intentos. Espera 15 minutos.»** (`j-lim-*`, aprobado en `1797332573-aaba`).
 5. **La cuenta se creó con el código y la contraseña no se guardó:** un reintento solo; si falla otra vez, la hoja «Crea tu *contraseña.*» (rótulo «Ya entraste») con «No pudimos guardarla. Intenta de nuevo.» bajo el botón y la ✕, antes del alta (`j-cre-*`). Los campos llegan con la contraseña escrita y no se borra de la memoria hasta que guarde o cierre (ajuste del usuario al aprobar «Faltaban») (§5.4).
 6. **Sin la pastilla de Google** (Google apagado, o dentro de Instagram, Facebook o WhatsApp): «Entrar» y «Continuar» toman todo el renglón (`j-sgo-*`, aprobado).
-7. **El pase venció o se perdió:** en Tu cuenta, la hoja regresa al paso del código en su estado «pidió otro código», con otro código ya enviado (`j-pas-*`, aprobado). **En Entrar, la hoja no se cierra y lleva un aviso** (ajuste del usuario, 2026-12-15): **sin dibujo aprobado**, Fable lo dibuja; hasta su aprobación esa parte no se programa (§5.5).
-8. **El código de Tu cuenta no salió:** el error va **en la hoja del código**, no en el renglón «Contraseña» (`j-cod-*`, aprobado): sin renglón de apoyo, casillas en tierra, el error pegado a ellas y «Enviarme otro código» disponible (§5.6).
+7. **El pase venció o se perdió:** en Tu cuenta, la hoja regresa al paso del código en su estado «pidió otro código», con otro código ya enviado (`j-pas-*`, aprobado). **En Entrar, la hoja no se cierra y lleva un aviso** (`j-ven-*`, aprobado en `1797334543-26db`): «Pasó mucho tiempo. Créala desde Tu cuenta.» o «…Cámbiala desde Tu cuenta.», el botón apagado y la ✕ como salida (§5.5).
+8. **El código de Tu cuenta no salió:** el error va **en la hoja del código**, no en el renglón «Contraseña» (`j-cod-*`, aprobado): sin renglón de apoyo, casillas en tierra, el error pegado a ellas y «Enviarme otro código» disponible (§5.6). **Desde la liga de Entrar** (`j-lcod-*`): pegado a la liga, con los mismos textos (§5.2).
 9. **Sin «Creaste tu contraseña» en el alta:** sí al crearla después (§10).
 10. **El límite por minuto de Better Auth en Entrar:** la misma nota con reloj de «Van varios intentos…» (§5.1).
 11. **Menores:** 128 caracteres como tope (`maxLength` en el campo; el servidor rechaza más con «No pudimos guardarla…»), y al regresar del paso 2 al 1 con «Cambiar» se borran las contraseñas escritas (§5.4).
