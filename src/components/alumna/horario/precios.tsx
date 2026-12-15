@@ -15,14 +15,17 @@ import { cn } from '@/lib/utils';
  * Las tarjetas de precio (`tiraW` de computadora y `tarjeta` del carrusel de celular). En celular van de lado a lado;
  * en computadora, en tira de seis: al pasar el cursor una crece y las demás se apagan. No se tocan: comprar es del 3.
  * El recomendado lleva su sello tierra y no va en carbón, en toda la app (`CORRECCIONES-CODIGO.md`, sección D).
+ * En celular, la tarjeta mide 54 % de la página, se detiene al centro y abre con el recomendado al centro; las de los
+ * lados, más chicas y claras (crítica 1, C6).
  */
 export function PlanCards({ plans, className }: { plans: Plan[]; className?: string }) {
   return (
-    <Carrusel aria-label="Los paquetes" className={cn('a-crece flex rounded-[24px] outline-none focus-visible:ring-2 focus-visible:ring-ink snap-x snap-mandatory scroll-px-6 gap-3 overflow-x-auto px-6 pt-4 pb-2 [scrollbar-width:none]', className)}>
+    <Carrusel alCentro aria-label="Los paquetes" className={cn('a-crece flex rounded-[24px] outline-none focus-visible:ring-2 focus-visible:ring-ink snap-x snap-mandatory gap-3 overflow-x-auto px-[23cqw] pt-4 pb-2 [scrollbar-width:none]', className)}>
       {plans.map((p) => (
         <li
           key={p.id}
-          className="relative flex w-[232px] shrink-0 snap-start flex-col rounded-[24px] bg-(--a-card) p-4 shadow-(--a-card-shadow) lg:w-auto lg:rounded-[20px] lg:px-4 lg:pt-[22px] lg:pb-[18px]"
+          data-recomendado={p.recommended ? '' : undefined}
+          className="a-plan relative flex w-[54cqw] shrink-0 snap-center flex-col rounded-[24px] bg-(--a-card) p-4 shadow-(--a-card-shadow) lg:w-auto lg:rounded-[20px] lg:px-4 lg:pt-[22px] lg:pb-[18px]"
         >
           {p.recommended ? <Sello className="left-1/2 -translate-x-1/2" /> : null}
           {/* Celular: `.carr .plan` (12 px, con 16 y 24 de aire). Computadora: `.pc-tw .plan` (11 px, con 12 y 16). */}
@@ -72,7 +75,7 @@ type Props = { plans: Plan[]; trial: string | null; lugar: string; minutos: numb
 /** Abajo del horario sin cuenta (`pubPc`, abajo «como la cerrada», y el carrusel de celular). */
 export function Precios({ plans, trial, lugar, minutos, notas }: Props) {
   return (
-    <section aria-labelledby="precios" className="flex flex-col gap-4 pb-10 lg:gap-7 lg:px-10 lg:pt-10 lg:pb-[88px]">
+    <section aria-labelledby="precios" className="@container flex flex-col gap-4 pb-10 lg:gap-7 lg:px-10 lg:pt-10 lg:pb-[88px]">
       {trial ? (
         <div className="hidden items-center justify-between gap-6 rounded-[24px] bg-ink px-7 py-[22px] lg:flex">
           <div className="flex flex-col gap-1">
