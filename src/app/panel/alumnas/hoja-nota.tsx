@@ -64,7 +64,8 @@ export function HojaNota({ open, onOpenChange }: PropsDeHoja<'nota'>) {
       onOpenChange={onOpenChange}
       icono={<Pencil />}
       titulo={`Nota de ${ficha.alumna.name}`}
-      // Trae «Cancelar»: sin ✕ (D-67; `c-hoja`). Mientras guarda, ni ✕ ni «Cancelar».
+      // Con ✕ y sin «Cancelar», que solo salía (D-69; crítica 1, 2026-12-15). Mientras guarda, sin ✕.
+      sinSalida={!guardando}
       error={error}
       idError="nota-alumna-error"
       botones={
@@ -73,14 +74,6 @@ export function HojaNota({ open, onOpenChange }: PropsDeHoja<'nota'>) {
             <Button loading={guardando} disabled={pasada} onClick={guardar}>
               {guardando ? 'Guardando…' : borra ? 'Borrar la nota' : 'Guardar la nota'}
             </Button>
-          }
-          // Mientras guarda, sin «Cancelar» (D-67; `c-hoja`, «Guardando»): ya no hay de qué arrepentirse.
-          secundario={
-            guardando ? undefined : (
-              <Button variant="outline" onClick={cerrar}>
-                Cancelar
-              </Button>
-            )
           }
         />
       }

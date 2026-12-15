@@ -204,6 +204,8 @@ test('la muestra con el celular de otra cuenta: regresa al paquete con la muestr
   await doce(page).click();
   await page.getByRole('button', { name: 'Seguir: cómo paga' }).click();
   await expect(forma(page, 'Efectivo')).toHaveAttribute('aria-pressed', 'true');
+  // «Regresar» y la ✕ (D-69; crítica 1, 2026-12-15).
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Cerrar', exact: true })).toBeVisible();
   // Con otro celular, la muestra vuelve a encenderse: la apagada era la de aquel celular.
   await page.getByRole('button', { name: 'Regresar' }).click();
   await page.getByRole('button', { name: 'Regresar' }).click();

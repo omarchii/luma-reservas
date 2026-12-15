@@ -21,14 +21,14 @@ const boton = (html: string, texto: string) => html.split('<button').slice(1).ma
 const pago = (e: EstadoPago, extra: Partial<Parameters<typeof PasoPago>[0]> = {}) =>
   renderToStaticMarkup(<PasoPago paquete={DOCE} abajo="Vence el viernes 8 de enero" pago={e} alCambiar={nada} puede={{ vender: true, cortesia: true }} error={null} guardando={false} alRegresar={nada} alPagar={nada} {...extra} />);
 const paquete = (extra: Partial<Parameters<typeof PasoPaquete>[0]> = {}) =>
-  renderToStaticMarkup(<PasoPaquete paquetes={[MUESTRA, DOCE]} elegido={null} alElegir={nada} apoyo={null} error={null} alSeguir={nada} alCerrar={nada} {...extra} />);
+  renderToStaticMarkup(<PasoPaquete paquetes={[MUESTRA, DOCE]} elegido={null} alElegir={nada} apoyo={null} error={null} alSeguir={nada} {...extra} />);
 
 describe('el paso del paquete', () => {
-  it('los paquetes; «Seguir: cómo paga» apagado sin elegido; «No, todavía no»', () => {
+  it('los paquetes; «Seguir: cómo paga» apagado sin elegido; sin «No, todavía no» (sale con la ✕: D-69; crítica 1, 2026-12-15)', () => {
     const html = paquete();
     expect(html).toContain('role="radiogroup"');
     expect(boton(html, 'Seguir: cómo paga')).toContain('disabled=""');
-    expect(html).toContain('No, todavía no');
+    expect(html).not.toContain('No, todavía no');
   });
   it('con el elegido se puede seguir y dice cuándo empieza; con error, el error va solo', () => {
     const ok = paquete({ elegido: '12', apoyo: 'Empieza hoy y vence el viernes 8 de enero.' });
@@ -89,11 +89,12 @@ describe('el paso del pago', () => {
     expect(html).not.toContain('Diferentes formas de pago');
     expect(boton(html, 'Es cortesía: dárselo')).not.toContain('disabled=""');
   });
-  it('con error se van el apoyo y la cortesía; el renglón de estado y lo escrito se quedan', () => {
+  it('con error se va el apoyo; las ligas, el renglón de estado y lo escrito se quedan (crítica 1, 2026-12-15)', () => {
     const una = pago(toca('efectivo'), { error: NO_SE_GUARDO });
     expect(una).toMatch(/role="alert"[\s\S]*No se pudo guardar/);
     expect(una).not.toContain('Recibe los $2,100');
-    expect(una).not.toContain('Es cortesía</button>');
+    expect(una).toContain('Es cortesía</button>');
+    expect(una).toContain('Diferentes formas de pago');
     const falta = pago(escribirMonto(escribirMonto(toca('efectivo', 'tarjeta'), 'efectivo', '1000'), 'tarjeta', '1000'), { error: NO_SE_GUARDO });
     expect(falta).toContain('Faltan $100 para completar los $2,100.');
     expect(falta).toContain('value="1,000"');

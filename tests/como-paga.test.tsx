@@ -110,6 +110,17 @@ describe('¿Cómo paga?', () => {
     expect(ligas(elegirCortesia(PAGO_VACIO, true))).toMatch(/aria-pressed="true"[^>]*>[\s\S]*Es cortesía<\/button>/);
   });
 
+  it('las ligas van justo bajo las tres formas, también con el reparto: antes de los montos (crítica 1, 2026-12-15)', () => {
+    const conLigas = (estado: EstadoPago, extra: { conFormas?: boolean } = {}) =>
+      renderToStaticMarkup(<ComoPaga paquete={DOCE} abajo="Vence el viernes 8 de enero" estado={estado} alCambiar={() => {}} ligas={{ cortesia: true }} {...extra} />);
+    const dos = conLigas(toca('efectivo', 'tarjeta'));
+    expect(dos).toMatch(/aria-label="Cómo paga"[\s\S]*Diferentes formas de pago<\/button>[\s\S]*aria-label="Cuánto con cada forma"[\s\S]*role="status"/);
+    expect(conLigas(toca('efectivo'))).toMatch(/aria-label="Cómo paga"[\s\S]*Es cortesía<\/button>[\s\S]*role="status"/);
+    // Sin `ligas`, o sin las formas (solo cortesía), no salen.
+    expect(pinta(toca('efectivo'))).not.toContain('Diferentes formas de pago');
+    expect(conLigas(PAGO_VACIO, { conFormas: false })).not.toContain('Diferentes formas de pago');
+  });
+
   it('sin dar cortesías, o con el reparto prendido, solo «Diferentes formas de pago»; prendida, lo dice', () => {
     const sin = ligas(PAGO_VACIO, { cortesia: false });
     expect(sin).not.toContain('Es cortesía');

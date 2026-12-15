@@ -23,12 +23,12 @@ export const TITULO_SIN_CLASES = 'Sin clases para este día';
  * Dibujo: (vender6, p6-linea.js:296-297; p1-linea.js:287-288). `alOtra`: solo «Llegó sin reserva», que lo sigue usando
  * sin vender («Elegir a otra alumna», como estaba: la crítica 1 no la tocó; se barre en otra tanda).
  */
-export function PasoSinClases({ conVender, motivo, alVender, alOtra }: { conVender: boolean; motivo?: string | null; alVender: () => void; alOtra?: () => void }) {
-  // `motivo`: sin la venta, por qué no entra (caso 11 del dinero, opción A, aprobado el 2026-12-12: un paquete que ese día no
-  // le sirve; `textoNoSirve`). Es el único renglón de apoyo de la hoja.
+export function PasoSinClases({ conVender, alVender, alOtra }: { conVender: boolean; alVender: () => void; alOtra?: () => void }) {
+  // Por qué no entra (caso 11 del dinero: un paquete que ese día no le sirve) ya no va aquí como renglón aparte: lo dice el
+  // renglón bajo su nombre (`textoFilaSinClases`; crítica 1, 2026-12-15), para no repetir.
   return (
     <>
-      <Tropiezo icono={<Ticket />} titulo={TITULO_SIN_CLASES} texto={conVender ? undefined : (motivo ?? undefined)} parejo={!conVender && !!motivo} />
+      <Tropiezo icono={<Ticket />} titulo={TITULO_SIN_CLASES} />
       {conVender ? (
         <BotonesHoja principal={<Button onClick={alVender}>Vender un paquete</Button>} />
       ) : alOtra ? (

@@ -32,8 +32,10 @@ import { TARJETA_OPCION, TARJETA_OPCION_OFF, TARJETA_OPCION_ON } from './elegir-
  * «¿Cómo paga?» (spec 8.2 y 8.3; bloque 6, `pago6h`, p6-linea.js:242-252, con `rep: 'toca'`): la boleta del paquete, las
  * tres formas (sin el reparto, tocar una la elige sola; con «Diferentes formas de pago», tocar = prender o apagar y, con
  * dos o más, su número; crítica 1, 2026-12-15), los montos con «Se pone solo» y el renglón de estado. La cuenta es de
- * `cuentaDelPago`: aquí solo se pinta. El apoyo y las ligas no van aquí: la hoja pone `LigasDelPago` justo debajo (sin error) y el apoyo en `apoyo` de `HojaD33`, para que el error los quite (D-54); el renglón de estado sí se
- * queda. `apagado`: mientras la hoja guarda, las formas y los montos no se tocan y se ven igual.
+ * `cuentaDelPago`: aquí solo se pinta. Las ligas (`LigasDelPago`, con `ligas`) van justo bajo las tres formas, también
+ * con el reparto prendido (entre las formas y los montos), y con error se quedan: son controles, no apoyo (crítica 1,
+ * 2026-12-15). El apoyo no va aquí: la hoja lo pone en `apoyo` de `HojaD33`, para que el error lo quite (D-54); el renglón
+ * de estado sí se queda. `apagado`: mientras la hoja guarda, las formas y los montos no se tocan y se ven igual.
  */
 
 // Íconos de `FP` (p2-linea.js:255): bill, tarj, trans.
@@ -86,9 +88,14 @@ export type ComoPagaProps = {
   conFormas?: boolean;
   /** Mientras la hoja guarda: las formas y los montos no se tocan y se ven igual. */
   apagado?: boolean;
+  /**
+   * El renglón de las ligas («Es cortesía | Diferentes formas de pago») bajo las formas; `cortesia`, su permiso. Sin él, o
+   * sin las formas (solo cortesía), no sale (crítica 1, 2026-12-15).
+   */
+  ligas?: { cortesia: boolean };
 };
 
-export function ComoPaga({ paquete, abajo, estado, alCambiar, conFormas = true, apagado = false }: ComoPagaProps) {
+export function ComoPaga({ paquete, abajo, estado, alCambiar, conFormas = true, apagado = false, ligas }: ComoPagaProps) {
   const cuenta = cuentaDelPago(estado, paquete.priceCents);
   const montos = useSeNota<HTMLDivElement>(cuenta.montos.length, MONTOS, 220);
   const varias = estado.formas.length > 1;
@@ -120,6 +127,8 @@ export function ComoPaga({ paquete, abajo, estado, alCambiar, conFormas = true, 
           })}
         </div>
       ) : null}
+      {/* Justo bajo las tres formas, también con el reparto prendido; con error se queda (crítica 1, 2026-12-15). */}
+      {conFormas && ligas ? <LigasDelPago estado={estado} alCambiar={alCambiar} cortesia={ligas.cortesia} apagado={apagado} /> : null}
       {cuenta.montos.length > 0 ? (
         // b6-ms (p6-linea.css:81): uno sobre otro con 8; entra en .22 cada vez que cambia cuántas son (112; `fx`, p6-linea.js:235).
         <div ref={montos} role="group" aria-label="Cuánto con cada forma" className="@container/montos flex flex-col gap-2">
@@ -306,13 +315,14 @@ type PropsLigas = { estado: EstadoPago; alCambiar: (e: EstadoPago) => void; apag
  * El renglón de las ligas del pago (crítica 1, 2026-12-15): «Es cortesía» a la izquierda y «Diferentes formas de pago» a
  * la derecha. La cortesía sale con su permiso (`cortesia`) y mientras el pago no esté repartido (D-51, `ofreceCortesia`);
  * si no, «Diferentes formas de pago» se queda sola a la derecha. Si no caben las dos (360 con la letra grande), la de la
- * derecha baja a su propio renglón, sin cortar (DESIGN_RULES §6, «Todo se adapta al espacio que tiene»). Va justo debajo
- * de `ComoPaga` y antes del renglón de apoyo, solo sin error (`pago6h`, p6-linea.js:248-250); queda a 8 de lo de arriba y
- * de lo de abajo (−8, porque `CuerpoHojaD33` separa con 16). `apagado`: mientras guarda, no se tocan y se ven igual.
+ * derecha baja a su propio renglón, sin cortar (DESIGN_RULES §6, «Todo se adapta al espacio que tiene»). Va dentro de
+ * `ComoPaga`, justo bajo las tres formas (crítica 1, 2026-12-15: «bajo las tres formas», también con el reparto), y con
+ * error se queda; queda a 8 de lo de arriba y de lo de abajo (−6, porque `ComoPaga` separa con 14; antes, −8 bajo los 16 de
+ * `CuerpoHojaD33`). `apagado`: mientras guarda, no se tocan y se ven igual.
  */
 export function LigasDelPago({ estado, alCambiar, cortesia, apagado = false }: PropsLigas & { cortesia: boolean }) {
   return (
-    <div className="-my-2 flex flex-wrap items-center justify-between gap-x-4">
+    <div className="-my-1.5 flex flex-wrap items-center justify-between gap-x-4">
       {ofreceCortesia(estado, cortesia) ? <LigaCortesia estado={estado} alCambiar={alCambiar} apagado={apagado} /> : null}
       <LigaReparto estado={estado} alCambiar={alCambiar} apagado={apagado} />
     </div>

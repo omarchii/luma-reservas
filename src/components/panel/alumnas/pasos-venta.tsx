@@ -3,7 +3,7 @@
 import { Calendar, ChevronRight, Ticket } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { ComoPaga, LigasDelPago, apoyoDelPago } from '@/components/panel/alumnas/como-paga';
+import { ComoPaga, apoyoDelPago } from '@/components/panel/alumnas/como-paga';
 import { ElegirPaquete } from '@/components/panel/alumnas/elegir-paquete';
 import { LIGA } from '@/components/kit/renglon-dato';
 import { BotonesHoja, CuerpoHojaD33, Pie, Tropiezo } from '@/components/panel/hoja-d33';
@@ -49,7 +49,7 @@ export function AvisoSinPaquetes({ liga }: { liga: string | null }) {
  * `secundarias` y no en `apoyo`: oculto, en `apoyo` dejaría su caja vacía y un espacio de más. Como el apoyo, con error no sale.
  * `apoyoSiempre` (solo cortesía, sin renglón arriba: `bajoTituloDeVenta`): «Empieza …» en todos los anchos (lo apartado, G).
  */
-export function PasoPaquete({ paquetes, elegido, alElegir, apoyo, apoyoSiempre = false, error, alSeguir, alCerrar, seguir = 'Seguir: cómo paga' }: { paquetes: PaqueteParaVender[]; elegido: string | null; alElegir: (key: string) => void; apoyo: string | null; apoyoSiempre?: boolean; error: string | null; alSeguir: () => void; alCerrar: () => void; /** El botón: «Seguir: cómo paga»; con solo cortesía, «Seguir» (`titulosDeVenta`). */ seguir?: string }) {
+export function PasoPaquete({ paquetes, elegido, alElegir, apoyo, apoyoSiempre = false, error, alSeguir, seguir = 'Seguir: cómo paga' }: { paquetes: PaqueteParaVender[]; elegido: string | null; alElegir: (key: string) => void; apoyo: string | null; apoyoSiempre?: boolean; error: string | null; alSeguir: () => void; /** El botón: «Seguir: cómo paga»; con solo cortesía, «Seguir» (`titulosDeVenta`). */ seguir?: string }) {
   const soloPc: ReactNode = apoyo ? (
     <div className={apoyoSiempre ? undefined : 'max-lg:hidden'}>
       <Pie icono={<Calendar />}>{apoyo}</Pie>
@@ -59,7 +59,8 @@ export function PasoPaquete({ paquetes, elegido, alElegir, apoyo, apoyoSiempre =
     <CuerpoHojaD33
       secundarias={soloPc}
       error={error}
-      botones={<BotonesHoja principal={<Button onClick={alSeguir} disabled={!elegido}>{seguir}</Button>} secundario={<Button variant="outline" onClick={alCerrar}>No, todavía no</Button>} />}
+      // Sin «No, todavía no», que solo salía: sale con la ✕ de la hoja (D-69; crítica 1, 2026-12-15).
+      botones={<BotonesHoja principal={<Button onClick={alSeguir} disabled={!elegido}>{seguir}</Button>} />}
     >
       {paquetes.length === 0 ? <SinPaquetes /> : <ElegirPaquete paquetes={paquetes} elegido={elegido} alElegir={alElegir} />}
     </CuerpoHojaD33>
@@ -90,8 +91,8 @@ export type PropsPasoPago = {
 
 /**
  * «¿Cómo paga …?»: mientras guarda, su texto sin «Regresar» (`b1va`), el botón apagado sin perder el foco (`loading`: sin
- * `disabled`, `button.tsx`) y las formas, los montos y las ligas apagados (revisión aparte, B1 y M5). Las ligas van debajo
- * de las formas y antes del apoyo, sin error (`pago6h`; revisión aparte, M3). El título lo pone cada hoja (`CambiaEncabezado`;
+ * `disabled`, `button.tsx`) y las formas, los montos y las ligas apagados (revisión aparte, B1 y M5). Las ligas van justo
+ * bajo las formas y se quedan con error (`ComoPaga`, `ligas`; crítica 1, 2026-12-15). El título lo pone cada hoja (`CambiaEncabezado`;
  * sin ícono: es un paso que sigue dentro de la hoja, respuesta 5 del usuario).
  */
 export function PasoPago({ paquete, abajo, pago, alCambiar, puede, error, guardando, alRegresar, alPagar, que = null, guardandoTexto = 'Un momento…', releyendo = false, arriba }: PropsPasoPago) {
@@ -114,9 +115,9 @@ export function PasoPago({ paquete, abajo, pago, alCambiar, puede, error, guarda
       }
     >
       {arriba}
-      <ComoPaga paquete={paquete} abajo={abajo} estado={pago} alCambiar={alCambiar} conFormas={puede.vender} apagado={guardando} />
-      {/* «Es cortesía» y «Diferentes formas de pago» en un renglón (crítica 1, 2026-12-15); sin vender (solo cortesía), ninguna. */}
-      {!error && puede.vender ? <LigasDelPago estado={pago} alCambiar={alCambiar} cortesia={puede.cortesia} apagado={guardando} /> : null}
+      {/* «Es cortesía» y «Diferentes formas de pago» en un renglón bajo las formas, también con error (crítica 1, 2026-12-15);
+          sin vender (solo cortesía), ninguna. */}
+      <ComoPaga paquete={paquete} abajo={abajo} estado={pago} alCambiar={alCambiar} conFormas={puede.vender} apagado={guardando} ligas={{ cortesia: puede.cortesia }} />
     </CuerpoHojaD33>
   );
 }

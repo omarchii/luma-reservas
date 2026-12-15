@@ -24,7 +24,9 @@ async function noSirve(page: Page, n: string, lugar: (nombre: string) => Promise
   await lugar(n);
   await hoja.getByRole('button', { name: /^Reservar en el lugar \d+$/ }).click();
   await expect(hoja.getByRole('heading', { name: 'Sin clases para este día' })).toBeVisible();
+  // El motivo va en el renglón bajo su nombre, no aparte; «Sin clases para este día», solo el título (crítica 1, 2026-12-15).
   await expect(hoja.getByText(motivoDe(n))).toBeVisible();
+  await expect(hoja.getByText('Sin clases para este día', { exact: true })).toHaveCount(1);
   await expect(hoja.getByRole('button', { name: 'Vender un paquete', exact: true })).toHaveCount(0);
   // Sin vender, el aviso solo, con la ✕ (crítica 1, 2026-12-15; D-69).
   await expect(hoja.getByRole('button', { name: 'Elegir a otra alumna' })).toHaveCount(0);

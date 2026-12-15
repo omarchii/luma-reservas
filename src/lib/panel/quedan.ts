@@ -16,7 +16,16 @@ export function textoQuedan(q: Quedan): string {
 }
 
 /**
- * El renglón bajo «A Lucía no le quedan clases para este día» cuando la venta no le serviría (caso 11, dibujo aprobado el
+ * El renglón bajo su nombre en el paso «Sin clases para este día» (Reservar y «Llegó sin reserva»): si su paquete no le
+ * sirve ese día, el motivo (`textoNoSirve`), que ya no va como renglón aparte para no repetir; si no, el de siempre
+ * (`textoQuedan`). Crítica 1, 2026-12-15.
+ */
+export function textoFilaSinClases(q: Quedan): string {
+  return q.tipo === 'sin-clases' && q.motivo ? textoNoSirve(q.motivo) : textoQuedan(q);
+}
+
+/**
+ * Por qué no entra cuando la venta no le serviría (caso 11, dibujo aprobado el
  * 2026-12-12, `Q11` de alumnas-apartados-3): por qué no entra. El del Ilimitado con más de una clase por día no está en el
  * dibujo: dice cuántas, con la misma forma.
  */

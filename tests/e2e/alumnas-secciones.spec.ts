@@ -103,7 +103,7 @@ test.describe('Recepción (catálogo: `alumnas.datos` y `alumnas.nota`, sin `sal
     await s.getByRole('button', { name: 'Corregir sus datos' }).click();
     const h = page.getByRole('dialog', { name: 'Corregir sus datos' });
     await expect(h.getByLabel('Correo', { exact: true })).toHaveValue(d.correo);
-    await h.getByRole('button', { name: 'Cancelar' }).click();
+    await h.getByRole('button', { name: 'Cerrar', exact: true }).click(); // la ✕, sin «Cancelar» (D-69; crítica 1, 2026-12-15)
     await expect(h).toBeHidden();
   });
 });
@@ -194,7 +194,7 @@ test.describe('lo que guarda', () => {
     await expect(correo).toHaveAttribute('aria-describedby', 'datos-correo-error');
     await expect(hoja.getByText('Si cambias su correo, le avisamos al de antes.')).toHaveCount(0);
     await expect(correo).toHaveValue(otra.correo.toUpperCase());
-    await hoja.getByRole('button', { name: 'Cancelar' }).click();
+    await hoja.getByRole('button', { name: 'Cerrar', exact: true }).click(); // la ✕, sin «Cancelar» (D-69; crítica 1, 2026-12-15)
     await expect(hoja).toBeHidden();
 
     // Un cambio se guarda; la ficha se vuelve a leer (la hoja abre con lo nuevo) y se regresa como estaba.

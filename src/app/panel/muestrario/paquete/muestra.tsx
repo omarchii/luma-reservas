@@ -49,7 +49,7 @@ export function MuestraPaquete() {
       {/* El vacío de las cuatro hojas que venden (`SinPaquetes`, tarea 4; D-A5): el paso entero, como sale en la hoja. */}
       <section aria-label="Sin paquetes a la venta" className="flex flex-col gap-3">
         <h2 className="text-[1.0625rem] font-medium">Sin paquetes a la venta</h2>
-        <PasoPaquete paquetes={[]} elegido={null} alElegir={() => {}} apoyo={null} error={null} alSeguir={() => {}} alCerrar={() => {}} />
+        <PasoPaquete paquetes={[]} elegido={null} alElegir={() => {}} apoyo={null} error={null} alSeguir={() => {}} />
       </section>
       {/* Lo de adentro de «No hay paquetes a la venta» al vender desde la ficha (grupo G, 2026-12-12), con la liga: en la hoja
           sale solo con `paquetes.editar` y cuando la pantalla de Paquetes ya existe (`ligaAPaquetes`). */}

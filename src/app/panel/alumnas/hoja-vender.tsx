@@ -54,7 +54,7 @@ export function HojaVender({ open, onOpenChange }: PropsDeHoja<'vender'>) {
     abierta.current = open;
   }, [open]);
   if (!ficha) return null;
-  // Toda forma de cerrar pasa por aquí: «No, todavía no», la ✕, Esc, tocar fuera y el cierre tras guardar.
+  // Toda forma de cerrar pasa por aquí: la ✕, Esc, tocar fuera y el cierre tras guardar.
   const alCambiar = (abierta: boolean) => {
     if (!abierta && sinRespuesta.current) {
       sinRespuesta.current = false;
@@ -68,8 +68,9 @@ export function HojaVender({ open, onOpenChange }: PropsDeHoja<'vender'>) {
       onOpenChange={alCambiar}
       icono={ICONO_PAQUETE}
       titulo={ficha.paquetesParaVender.length === 0 ? SIN_PAQUETES : titulosDeVenta(ficha.puede, ficha.alumna.name).paquete}
-      // Sus dos pasos traen «No, todavía no» y «Regresar»: sin ✕ (D-67; `g-cort`). Sin paquetes solo avisa: con ✕.
-      sinSalida={ficha.paquetesParaVender.length === 0}
+      // Con ✕ en sus dos pasos: el del paquete, sin «No, todavía no», que solo salía; «¿Cómo paga …?», con su «Regresar» y la
+      // ✕ (D-69; crítica 1, 2026-12-15). Cada paso la pone (`CambiaEncabezado`): mientras guarda, sin ✕. Sin paquetes, con ✕.
+      sinSalida
       botones={null}
     >
       <PasosVender
@@ -182,7 +183,8 @@ function PasosVender({ ficha, liga, sinRespuesta, cerrar }: { ficha: Ficha; liga
         bajoTitulo={paso === 'paquete' ? arriba.bajoTitulo : undefined}
         // «¿Cómo paga …?», sin ícono y al centro, como el dibujo.
         centrado={paso === 'pago'}
-        sinSalida={false}
+        // Con ✕ los dos pasos (D-69; crítica 1, 2026-12-15); mientras guarda, sin ✕, como «Regresar», que tampoco sale.
+        sinSalida={!guardando}
       />
       {/* El paso cambia dentro de la hoja, sin volver a subirla (spec 3, «Efectos»). */}
       <motion.div key={paso} initial={quieto ? false : { opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.22, ease: CURVA_UI }}>
@@ -218,7 +220,6 @@ function PasosVender({ ficha, liga, sinRespuesta, cerrar }: { ficha: Ficha; liga
             alSeguir={() => {
               if (p) setPaso('pago');
             }}
-            alCerrar={cerrar}
             seguir={titulos.seguir}
           />
         )}

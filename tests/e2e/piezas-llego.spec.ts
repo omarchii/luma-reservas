@@ -52,6 +52,8 @@ test('la nueva: quién es, con qué entra, el lugar y cómo paga, con sus cuatro
   await expect(forma(page, 'Efectivo')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('button', { name: /^Ya pagó \$[\d,]+: reservar$/ })).toBeEnabled();
   await expect(page.getByText(/Vender paquete/)).toHaveCount(0);
+  // «Regresar» y la ✕ (D-69; crítica 1, 2026-12-15).
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Cerrar', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Regresar' }).click(); // lo elegido se queda
   await expect(page.getByRole('button', { name: 'Seguir: cómo paga' })).toBeEnabled();
 });

@@ -84,7 +84,8 @@ export function HojaDatos({ open, onOpenChange }: PropsDeHoja<'datos'>) {
       alta={ventana !== true}
       icono={<Pencil />}
       titulo="Corregir sus datos"
-      // Trae «Cancelar»: sin ✕ (D-67; `d-hoja`). Mientras guarda, ni ✕ ni «Cancelar».
+      // Con ✕ y sin «Cancelar», que solo salía (D-69; crítica 1, 2026-12-15). Mientras guarda, sin ✕.
+      sinSalida={!guardando}
       error={error}
       apoyo={
         hayErrorDeCampo
@@ -102,14 +103,6 @@ export function HojaDatos({ open, onOpenChange }: PropsDeHoja<'datos'>) {
             <Button loading={guardando} onClick={guardar}>
               {guardando ? 'Guardando…' : 'Guardar'}
             </Button>
-          }
-          // Mientras guarda, sin «Cancelar» (D-67; `d-hoja`, «Guardando»).
-          secundario={
-            guardando ? undefined : (
-              <Button variant="outline" onClick={cerrar}>
-                Cancelar
-              </Button>
-            )
           }
         />
       }

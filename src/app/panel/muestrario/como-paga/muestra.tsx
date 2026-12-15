@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { ComoPaga, LigasDelPago, apoyoDelPago } from '@/components/panel/alumnas/como-paga';
+import { ComoPaga, apoyoDelPago } from '@/components/panel/alumnas/como-paga';
 import { BotonesHoja, CuerpoHojaD33 } from '@/components/panel/hoja-d33';
 import { Button } from '@/components/ui/button';
 import type { PaqueteParaVender } from '@/lib/equipo/para-vender';
@@ -49,9 +49,8 @@ function Caso({ cual }: { cual: string }) {
           />
         }
       >
-        <ComoPaga paquete={DOCE} abajo="Vence el viernes 8 de enero" estado={estado} alCambiar={setEstado} apagado={guardando} />
-        {/* Las ligas debajo de las formas y antes del apoyo, como el dibujo; el error las quita. */}
-        {!error ? <LigasDelPago estado={estado} alCambiar={setEstado} cortesia apagado={guardando} /> : null}
+        {/* Las ligas justo bajo las formas, también con error (crítica 1, 2026-12-15). */}
+        <ComoPaga paquete={DOCE} abajo="Vence el viernes 8 de enero" estado={estado} alCambiar={setEstado} apagado={guardando} ligas={{ cortesia: true }} />
       </CuerpoHojaD33>
     </section>
   );
