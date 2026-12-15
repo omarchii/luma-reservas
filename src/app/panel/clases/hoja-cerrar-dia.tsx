@@ -135,10 +135,11 @@ export function PreguntaCerrar({ dia, leidas, guardado }: { dia: string; leidas:
   const ya = yaEmpezo(empezadas(clases, parte, ahora));
   const [habia] = useState(pasa.clases > 0);
   if (pasa.clases === 0) return <NadaQueCerrar guardado={guardado} enfocar={habia} />;
-  // ¿El día tiene alumnas? Las que reciben el aviso si se cierra el día entero (las que tienen lugar y la que canceló tarde y
-  // le costó; `quePasa`), aunque se elija solo la mañana o la tarde. Con alumnas se pregunta con su «No, dejarlo abierto» y sin
-  // ✕; sin ellas, con ✕ y sin el «No» (D-69; crítica 1, 2026-12-15). Mientras guarda, sin ✕.
-  const conAlumnas = quePasa(clases, 'dia', ahora).avisadas > 0;
+  // ¿Lo que se cierra tiene alumnas? Las que reciben el aviso si se cierra la parte elegida (las que tienen lugar y la que
+  // canceló tarde y le costó; `quePasa`): lo decide lo que se cierra, no el día entero (el usuario, 2026-12-15). Con alumnas se
+  // pregunta con su «No, dejarlo abierto» y sin ✕; sin ellas, con ✕ y sin el «No» (D-69; crítica 1, 2026-12-15). Al cambiar de
+  // parte, se turnan. Mientras guarda, sin ✕.
+  const conAlumnas = pasa.avisadas > 0;
 
   const ids = seCierran(clases, parte, ahora).map((c) => c.id);
   const cerrar = () => {
