@@ -48,7 +48,8 @@ export const STEP_SCREENS: Record<string, { size: ASheetSize; Screen: ComponentT
   conocete: { size: 'lg', Screen: ConoceteStep },
 };
 
-type View = { kind: 'correo' } | { kind: 'codigo' } | { kind: 'paso'; step: FirstTimeStep };
+/** `crear`: «Crea tu cuenta», con el correo que llevaba escrito en Entrar (la pinta la T9 del acceso). */
+type View = { kind: 'correo' } | { kind: 'crear'; email: string } | { kind: 'codigo' } | { kind: 'paso'; step: FirstTimeStep };
 
 type Props = {
   next: string;
@@ -105,19 +106,25 @@ export function EntrarFlow({ next, google, inApp, googleError: googleErrorAtLoad
   }
 
   const screen = view.kind === 'paso' ? STEP_SCREENS[view.step.key] : null;
+  const enEntrar = view.kind === 'correo' && !(inApp && !stayHere);
   if (view.kind === 'paso' && !screen) throw new Error(`Falta la pantalla del paso «${view.step.key}» en STEP_SCREENS`);
 
   return (
     <>
       <SinEntrarProvider value={view.kind === 'paso'}>{backdrop}</SinEntrarProvider>
-      <ASheet open onClose={view.kind === 'paso' ? undefined : close} size={screen?.size ?? 'sm'}>
+      {/* Entrar sube sobre el teclado del celular y lleva 12 px entre piezas (`.gj-ent .hoja{gap:12px}`); «Ábrela en tu
+          navegador» y los demás pasos, como siempre. La cabeza fija del celular tapa el aire de abajo (16, el de siempre):
+          con 12 tapaba 4 px del rótulo «Tu correo», así que aquí tapa 12. */}
+      <ASheet open onClose={view.kind === 'paso' ? undefined : close} size={screen?.size ?? 'sm'} teclado={enEntrar} className={enEntrar ? 'gap-3 max-[600px]:[&>[data-cabeza]]:-mb-3 max-[600px]:[&>[data-cabeza]]:pb-3' : undefined}>
         {view.kind === 'correo' && inApp && !stayHere ? <InAppStep inApp={inApp} onStay={() => setStayHere(true)} /> : null}
-        {view.kind === 'correo' && !(inApp && !stayHere) ? (
+        {enEntrar ? (
           <EmailStep
             google={google}
             inApp={inApp}
             email={email}
             onEmail={setEmail}
+            onEntered={advance}
+            onCrear={(value) => setView({ kind: 'crear', email: value })}
             onSent={(value) => {
               setEmail(value);
               setGoogleError(null);

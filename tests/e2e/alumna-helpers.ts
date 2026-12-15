@@ -23,12 +23,12 @@ export const esComputadora = (page: Page) => (page.viewportSize()?.width ?? 0) >
 export const correoDe = (page: Page, nombre: string) => `${nombre}-${esComputadora(page) ? 'compu' : 'cel'}@prueba.mx`;
 
 /**
- * En Entrar: escribe el correo y pide el código. `timeout` es para la primera vez de la corrida (alumna.setup.ts):
+ * En Entrar: escribe el correo y pide el código con la liga «¿Sin contraseña? Entra con un código». `timeout` es para la primera vez de la corrida (alumna.setup.ts):
  * `next dev` compila ahí la acción de mandar el código, y en una máquina de la CI de 2 núcleos tarda más de 5 s.
  */
 export async function pedirCodigo(page: Page, correo: string, timeout?: number) {
   await page.getByLabel('Tu correo').fill(correo);
-  await page.getByRole('button', { name: 'Enviarme un código' }).click();
+  await page.getByRole('button', { name: /Entra con un código$/ }).click();
   await expect(page.getByRole('heading', { name: 'Escribe tu código.' })).toBeVisible({ timeout });
 }
 
