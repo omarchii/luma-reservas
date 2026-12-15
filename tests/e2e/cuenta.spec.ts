@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { MENU_COOKIE } from '../../src/lib/panel/menu-cookie';
 import { COACH, CUENTA, DUENA, visit } from './helpers';
 
 const PASSWORD = 'prueba-e2e-123';
@@ -48,6 +49,32 @@ test.describe('Cuenta: ver', () => {
     await expect(page.getByRole('button', { name: 'No, dejarla así' })).toHaveCount(0);
     await page.getByRole('button', { name: 'Cerrar', exact: true }).click(); // la ✕ (D-69; crítica 1, 2026-12-15)
     await expect(page.getByRole('button', { name: 'Cambiar contraseña' })).toBeFocused();
+  });
+
+  test('a 1024 con el menú abierto, los dos botones caben en su tarjeta (crítica 1, F7)', async ({ page, baseURL }, info) => {
+    test.skip(info.project.name !== 'computadora', 'Es el ancho de computadora más angosto.');
+    // Así arranca el menú (menu-cookie.ts); Cuenta va en dos columnas y a «El panel» le quedan unos 298 por dentro.
+    await page.context().addCookies([{ name: MENU_COOKIE, value: 'abierto', url: baseURL! }]);
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await visit(page, '/panel/cuenta');
+    const tarjeta = page.locator('[data-slot="card"]').filter({ has: page.getByRole('heading', { name: 'El panel' }) });
+    const sesion = tarjeta.getByRole('button', { name: 'Cerrar sesión' });
+    const todos = tarjeta.getByRole('button', { name: 'Cerrar en todos mis dispositivos' });
+    await expect(todos).toBeVisible();
+    const [caja, a, b, icono, texto] = await Promise.all([
+      tarjeta.boundingBox(),
+      sesion.boundingBox(),
+      todos.boundingBox(),
+      todos.locator('svg').boundingBox(),
+      todos.locator('span').first().boundingBox(),
+    ]);
+    // Iguales y en el mismo renglón; el segundo, dentro de la tarjeta (la tarjeta corta lo que se sale).
+    expect(Math.round(a!.width)).toBe(Math.round(b!.width));
+    expect(Math.round(a!.y)).toBe(Math.round(b!.y));
+    expect(b!.x + b!.width).toBeLessThanOrEqual(caja!.x + caja!.width);
+    // Con su ícono, como el dibujo a 1024, y el texto sin salirse del botón.
+    expect(icono!.x).toBeGreaterThanOrEqual(b!.x);
+    expect(texto!.x + texto!.width).toBeLessThanOrEqual(b!.x + b!.width);
   });
 });
 
