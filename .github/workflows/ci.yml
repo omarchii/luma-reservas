@@ -153,8 +153,12 @@ jobs:
             pruebas: '--project=computadora --grep "preparar| alumnas-[a-z0-9-]+\.spec\.ts "'
           - grupo: computadora resto
             pruebas: '--project=computadora --grep-invert "publicar\.spec|accesibilidad\.spec|usuarios\.spec| clases-[a-z0-9-]+\.spec\.ts | alumnas-[a-z0-9-]+\.spec\.ts | puesto\.spec\.ts |contenido\.spec\.ts (Datos del estudio, con la dueña|Equipo, con la dueña|Equipo: lista y orden, con la dueña|Galería, con la dueña|Acomodar la foto, con la dueña|Ver como, con la dueña|Descartar y Deshacer|con la coach|Usuarios, con la dueña|Ficha de una coach, con la dueña|Buscador, con la dueña|Barra de guardar, con la dueña) "'
+          # En teléfono, igual desde el 2026-12-14: el «resto» tardaba de 1060 a 1179 s con tope de 1200 y se canceló en la
+          # corrida 49431890695 (iba en la prueba 770, sin fallas); alumnas-* suman ~208 s en teléfono (74 pruebas).
+          - grupo: telefono alumnas del panel
+            pruebas: '--project=telefono --grep "preparar| alumnas-[a-z0-9-]+\.spec\.ts "'
           - grupo: telefono resto
-            pruebas: '--project=telefono --grep-invert "accesibilidad\.spec|publicar\.spec|publicar-coach\.spec| clases-[a-z0-9-]+\.spec\.ts | puesto\.spec\.ts |contenido\.spec\.ts (Equipo, con la dueña|Galería, con la dueña|Descartar y Deshacer|con la coach|Ficha de una coach, con la dueña|Equipo: lista y orden, con la dueña) "'
+            pruebas: '--project=telefono --grep-invert "accesibilidad\.spec|publicar\.spec|publicar-coach\.spec| clases-[a-z0-9-]+\.spec\.ts | alumnas-[a-z0-9-]+\.spec\.ts | puesto\.spec\.ts |contenido\.spec\.ts (Equipo, con la dueña|Galería, con la dueña|Descartar y Deshacer|con la coach|Ficha de una coach, con la dueña|Equipo: lista y orden, con la dueña) "'
           # Las alumnas, en cinco: en un solo grupo eran 725 pruebas y pasaban de los 20 min (corrida 48254249669). Cada
           # ancho por su lado (cada uno con sus cuentas) y, dentro, los archivos más pesados aparte: en computadora tardan
           # más y van en dos grupos. Repartido con lo que tardó cada archivo en cuatro corridas del 2026-12-09, para que las
