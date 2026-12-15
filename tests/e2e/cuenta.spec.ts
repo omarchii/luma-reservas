@@ -23,6 +23,13 @@ test.describe('Cuenta: ver', () => {
     await expect(page.getByRole('main').getByText('Ximena', { exact: true })).toBeVisible();
     await expect(page.getByText('Para cambiarlo, pídeselo a Soporte', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Cerrar en todos mis dispositivos' })).toBeVisible();
+    // Dos botones iguales, lado a lado (crítica 1, F7): el mismo ancho, en el mismo renglón.
+    const [sesion, todos] = await Promise.all([
+      page.getByRole('main').getByRole('button', { name: 'Cerrar sesión' }).boundingBox(),
+      page.getByRole('button', { name: 'Cerrar en todos mis dispositivos' }).boundingBox(),
+    ]);
+    expect(Math.round(sesion!.width)).toBe(Math.round(todos!.width));
+    expect(Math.round(sesion!.y)).toBe(Math.round(todos!.y));
 
     // El nombre se cambia en su hoja: abre con el de hoy y, sin cambios, el botón está apagado.
     await page.getByRole('button', { name: 'Cambiar tu nombre' }).click();

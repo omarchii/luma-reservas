@@ -1,10 +1,11 @@
 'use client';
 
+import { MonitorSmartphone } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/kit/confirm-dialog';
-import { LIGA } from '@/components/kit/renglon-dato';
+import { Button } from '@/components/ui/button';
 import { authClient } from '@/lib/auth-client';
 import { NETWORK_ERROR, SERVER_ERROR, TOO_MANY_ATTEMPTS } from '@/lib/messages';
 import { almacenDeSesion, olvidarCampana } from '@/lib/panel/campanita';
@@ -13,8 +14,20 @@ import { SignOutButton } from './account-actions';
 import { irAEntrarSinSesion } from '@/lib/panel/sin-sesion';
 
 /**
- * Cuenta › El panel, abajo (`.b5v-ss`, p5-v2.css:21): «Cerrar sesión» aquí o en todos lados (también aquí) y volver a
- * Entrar. En «Ver como» la página no la usa.
+ * Los dos botones (en rem: crecen con la letra). Celular: dos mitades con 8. Desde 600, al centro con 10 y la rejilla del
+ * ancho de su contenido (`w-max`), con columnas `minmax(<ancho>,1fr)`: miden lo del dibujo y, si el más largo no cabe (letra
+ * grande), crecen los dos igual hasta él, sin pasar de la tarjeta. Tableta: 200 (a 600) o 268 si caben con la frase entera
+ * (contenedor de 546 o más, como a 768); computadora, 172.
+ */
+const REJILLA =
+  'grid grid-cols-2 gap-2 ventana:mx-auto ventana:w-max ventana:max-w-full ventana:gap-2.5 ventana:max-lg:grid-cols-[repeat(2,minmax(12.5rem,1fr))] ventana:max-lg:@min-[34.125rem]/sesion:grid-cols-[repeat(2,minmax(16.75rem,1fr))] lg:grid-cols-[repeat(2,minmax(10.75rem,1fr))]';
+/** Cada botón: sin partir y sin ancho mínimo, relleno de 6; letra 14 en celular y de 1024 a 1279, 15 en lo demás. */
+const BOTON = 'min-w-0 px-1.5 text-sm whitespace-nowrap ventana:text-[0.9375rem] lg:max-xl:text-sm';
+
+/**
+ * Cuenta › El panel, abajo (`.b5v-ss`, p5-v2.css:21; crítica 1, F7): «Cerrar sesión» y «Cerrar en todos mis dispositivos»,
+ * dos botones iguales lado a lado (`.c1b-ss` y `.c1c-ss`, c1-b.css:111-113 y c1-c.css:31-35). La línea de arriba va de lado
+ * a lado; los botones, al centro desde 600. En «Ver como» la página no la usa.
  */
 export function SessionsCard() {
   const router = useRouter();
@@ -46,11 +59,18 @@ export function SessionsCard() {
   }
 
   return (
-    <div className="mt-1.5 flex flex-wrap items-center gap-x-5 gap-y-1.5 border-t pt-4 pb-3">
-      <SignOutButton />
-      <button type="button" className={LIGA} onClick={() => setAsking(true)}>
-        Cerrar en todos mis dispositivos
-      </button>
+    <div className="@container/sesion mt-1.5 border-t pt-4 pb-3">
+      <div className={REJILLA}>
+        <SignOutButton className={BOTON} />
+        {/* Corto en celular, a 600 y en computadora; entero en tableta si cabe. El lector oye siempre la frase entera, que
+            empieza con lo que se ve (WCAG 2.5.3). */}
+        <Button variant="outline" aria-haspopup="dialog" aria-label="Cerrar en todos mis dispositivos" className={BOTON} onClick={() => setAsking(true)}>
+          <MonitorSmartphone aria-hidden className="size-[1.125rem]" />
+          <span>
+            Cerrar en todos<span className="hidden ventana:max-lg:@min-[34.125rem]/sesion:inline"> mis dispositivos</span>
+          </span>
+        </Button>
+      </div>
       <ConfirmDialog
         open={asking}
         title="¿Cerrar en todos tus dispositivos?"
