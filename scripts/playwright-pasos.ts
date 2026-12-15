@@ -42,7 +42,7 @@ export default class Pasos implements Reporter {
       .normalize('NFD')
       .replace(/[̀-ͯ]/g, '')
       .replace(/[^a-zA-Z0-9-]+/g, '-')
-      .slice(0, 110) + `-${test.id.slice(0, 8)}`; // el id distingue las del mismo renglón (las de un for)
+      .slice(0, 110) + `-${(test.id.split('-')[1] ?? test.id).slice(0, 8)}`; // el id es «<hash del archivo>-<hash de la prueba>»: la segunda parte distingue las del mismo renglón (las de un for)
     const carpeta = path.join(proyecto.outputDir, 'pasos');
     fs.mkdirSync(carpeta, { recursive: true });
     fs.writeFileSync(path.join(carpeta, `${nombre}-intento${result.retry + 1}.txt`), renglones.join('\n') + '\n');

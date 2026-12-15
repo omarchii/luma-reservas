@@ -189,23 +189,25 @@ jobs:
       # hay nada guardado y el paso dura nada.
       - name: Empacar las trazas (solo si alguna prueba falló o salió «flaky»)
         id: trazas
+        continue-on-error: true # un tropiezo aquí no pone en rojo un trabajo que pasó
         # También si el trabajo pasó del tope de tiempo o se canceló: lo que ya falló dejó sus pasos.
         if: always()
         env:
           LLAVE: ${{ secrets.RED_FOTOS_LLAVE }}
           GRUPO: ${{ matrix.grupo }}
         run: |
-          bash scripts/trazas-empacar.sh "$RUNNER_TEMP/trazas.enc" test-results
+          bash scripts/trazas-empacar.sh trazas.enc test-results
           # El nombre del artefacto: el del grupo sin acentos, espacios ni signos («alumnas-computadora-resto»).
           nombre=$(node -e 'console.log(process.argv[1].normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""))' "$GRUPO")
           echo "nombre=$nombre" >> "$GITHUB_OUTPUT"
       - name: Subir las trazas cifradas
+        continue-on-error: true
         if: always() && steps.trazas.outputs.hay == '1'
         uses: actions/upload-artifact@v7
         with:
           # Uno por grupo y por intento de la corrida (al volver a correr un trabajo, el nombre no choca con el de antes).
           name: trazas-${{ steps.trazas.outputs.nombre }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/trazas.enc
+          path: trazas.enc  # en el workspace: dentro del contenedor, runner.temp puede dar la ruta de la máquina (actions/runner#716)
           if-no-files-found: error
           retention-days: 14
           compression-level: 0 # ya va comprimido y cifrado
@@ -284,23 +286,25 @@ jobs:
       # hay nada guardado y el paso dura nada.
       - name: Empacar las trazas (solo si alguna prueba falló o salió «flaky»)
         id: trazas
+        continue-on-error: true # un tropiezo aquí no pone en rojo un trabajo que pasó
         # También si el trabajo pasó del tope de tiempo o se canceló: lo que ya falló dejó sus pasos.
         if: always()
         env:
           LLAVE: ${{ secrets.RED_FOTOS_LLAVE }}
           GRUPO: ${{ matrix.grupo }}
         run: |
-          bash scripts/trazas-empacar.sh "$RUNNER_TEMP/trazas.enc" test-results
+          bash scripts/trazas-empacar.sh trazas.enc test-results
           # El nombre del artefacto: el del grupo sin acentos, espacios ni signos («alumnas-computadora-resto»).
           nombre=$(node -e 'console.log(process.argv[1].normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""))' "$GRUPO")
           echo "nombre=$nombre" >> "$GITHUB_OUTPUT"
       - name: Subir las trazas cifradas
+        continue-on-error: true
         if: always() && steps.trazas.outputs.hay == '1'
         uses: actions/upload-artifact@v7
         with:
           # Uno por grupo y por intento de la corrida (al volver a correr un trabajo, el nombre no choca con el de antes).
           name: trazas-${{ steps.trazas.outputs.nombre }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/trazas.enc
+          path: trazas.enc  # en el workspace: dentro del contenedor, runner.temp puede dar la ruta de la máquina (actions/runner#716)
           if-no-files-found: error
           retention-days: 14
           compression-level: 0 # ya va comprimido y cifrado

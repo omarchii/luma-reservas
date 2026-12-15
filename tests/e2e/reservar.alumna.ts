@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type BrowserContext, type Locator, type Page, type TestInfo } from '@playwright/test';
-import { ALUMNA, ANCHOS, LINEA_ICONO, NUEVA_CEL, NUEVA_COMPU, NUNCA, abrirUnaClase, claseDeSofia, correoDe, elegirDia, escribirCodigo, esComputadora, iconoApp, pedirCodigo, revisarAccesibilidad, visit } from './alumna-helpers';
+import { ALUMNA, ANCHOS, LINEA_ICONO, NUEVA_CEL, NUEVA_COMPU, NUNCA, abrirUnaClase, claseDeSofia, correoDe, elegirDia, escribirCodigo, esComputadora, iconoApp, pedirCodigo, ready, revisarAccesibilidad, visit } from './alumna-helpers';
 import { IPHONE, IPHONE_18, IPHONE_27 } from './paginas-comun';
 
 /** Elegir lugar: la hoja en celular, la columna derecha («Tu reserva») en computadora. */
@@ -387,6 +387,11 @@ async function ponLumaEnIPhone(browser: Browser, info: TestInfo, url: string, se
     });
     paso(`iPhone de ${c.toques} toques (${c.primero}): abre`);
     await ip.goto(url);
+    // Hidratada antes del toque: un toque antes de hidratar se pierde. (Hasta el 2026-12-14 lo tapaba la hoja que se abre
+    // sola a los 1.2 s, hecha.tsx, porque estas pestañas entraban con NUEVA_CEL, sin la marca de «instalar»; y si el toque
+    // llegaba después de esos 1.2 s, con la máquina cargada, la hoja ya tapaba la tarjeta y el toque esperaba hasta el tope
+    // de 60 s. Ahora llevan la sesión de la alumna que reservó, con sus marcas, y la hoja no se abre sola.)
+    await ready(ip);
     await ip.getByRole('button', { name: /^Pon LÜMA en tu inicio/ }).click();
     const hoja = ip.getByRole('dialog', { name: 'Pon LÜMA en tu inicio.' });
     await expect(hoja).toBeVisible();

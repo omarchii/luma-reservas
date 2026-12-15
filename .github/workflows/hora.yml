@@ -178,19 +178,23 @@ jobs:
 
       - name: Empacar las trazas (solo si alguna prueba falló)
         id: trazas
+
+        continue-on-error: true # un tropiezo aquí no pone en rojo un trabajo que pasó
         if: always()
         # Sin fallas no hay trazas guardadas y el paso termina al instante. Cifradas con la llave de la Red: el repo es
         # público y sus artefactos los baja cualquiera.
         env:
           LLAVE: ${{ secrets.RED_FOTOS_LLAVE }}
-        run: bash scripts/trazas-empacar.sh "$RUNNER_TEMP/trazas.enc" test-results-hora
+        run: bash scripts/trazas-empacar.sh trazas.enc test-results-hora
 
       - name: Subir las trazas cifradas
+
+        continue-on-error: true
         if: always() && steps.trazas.outputs.hay == '1'
         uses: actions/upload-artifact@v7
         with:
           name: trazas-hora-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/trazas.enc
+          path: trazas.enc  # en el workspace: dentro del contenedor, runner.temp puede dar la ruta de la máquina (actions/runner#716)
           if-no-files-found: error
           retention-days: 14
           compression-level: 0 # ya va comprimido y cifrado
