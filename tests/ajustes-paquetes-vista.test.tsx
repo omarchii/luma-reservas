@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { PaqueteAjuste } from '@/lib/equipo/paquetes';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {} }) }));
-vi.mock('@/app/panel/ajustes/actions', () => ({ crearPaqueteAction: vi.fn(), cambiarPaqueteAction: vi.fn(), ponerALaVentaAction: vi.fn() }));
+vi.mock('@/app/panel/ajustes/actions', () => ({ crearPaqueteAction: vi.fn(), cambiarPaqueteAction: vi.fn(), ponerALaVentaAction: vi.fn(), eliminarPaqueteAction: vi.fn(), paquetesAction: vi.fn() }));
 const { PaquetesVista } = await import('@/app/panel/ajustes/paquetes/paquetes-vista');
 
 const fuera: PaqueteAjuste = {
@@ -16,8 +16,12 @@ describe('Paquetes sin ninguno a la venta (el tropiezo del dibujo, `vacio`, p3-l
     expect(html).toContain('No hay paquetes a la venta');
     expect(html).toContain('Las alumnas no pueden comprar hasta que haya uno.');
     expect(html).toContain('Paquete nuevo');
-    expect(html).toContain('Promoción de enero');
-    expect(html).toContain('No se vende');
+    expect(html).not.toContain('Promoción de enero');
+    // Debajo, «Ya no se venden» con su número, cerrada: la lista no está hasta que se abre (crítica 1, F5).
+    expect(html).toContain('Ya no se venden');
+    expect(html).toMatch(/aria-expanded="false"/);
+    expect(html).not.toContain('No se vende');
+    expect(html).not.toContain('Volver a vender');
     expect(html).not.toContain('Así salen en la app');
   });
 
@@ -27,5 +31,20 @@ describe('Paquetes sin ninguno a la venta (el tropiezo del dibujo, `vacio`, p3-l
     expect(html).not.toContain('Solo Gerencia los cambia.');
     expect(html).not.toContain('Paquete nuevo');
     expect(html).not.toContain('<button');
+  });
+});
+
+describe('«Ya no se venden» (crítica 1, F5, vuelta 2)', () => {
+  const vende: PaqueteAjuste = { ...fuera, id: 'b', nombre: '12 clases', aLaVenta: true, alumnas: 14 };
+  it('los que se venden arriba, sin pestañas; los otros, abajo y cerrados, con su número', () => {
+    const html = renderToStaticMarkup(<PaquetesVista lectura={{ paquetes: [vende, fuera, { ...fuera, id: 'c', nombre: '20 clases' }], puedeCambiar: true }} conTerminos={false} />);
+    expect(html).not.toContain('role="tab"');
+    expect(html.indexOf('12 clases')).toBeLessThan(html.indexOf('Ya no se venden'));
+    expect(html).toMatch(/Ya no se venden<\/b><span[^>]*>2<\/span>/);
+    expect(html).not.toContain('20 clases');
+  });
+  it('sin ninguno que no se venda, no sale', () => {
+    const html = renderToStaticMarkup(<PaquetesVista lectura={{ paquetes: [vende], puedeCambiar: true }} conTerminos={false} />);
+    expect(html).not.toContain('Ya no se venden');
   });
 });
