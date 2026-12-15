@@ -695,7 +695,13 @@ test.describe('Acomodar la foto, con la dueña', () => {
 
   type Area = { x: number; y: number; width: number; height: number };
   /** El recorte que devuelve el servidor al subir (/api/fotos) o al acomodar (/api/fotos/acomodar). */
-  const cropFrom = async (res: Response) => ((await res.json()) as { ok: true; data: { crop: Area | null } }).data.crop;
+  const cropFrom = async (res: Response) => {
+    const body = (await res.json()) as { ok: true; data: { crop: Area | null } } | { ok: false; message: string };
+    // Si no se guardó, que se lea por qué: el estado, el mensaje y, al acomodar, el recorte que se mandó.
+    const sent = res.request().headers()['content-type']?.startsWith('application/json') ? ` · mandó ${res.request().postData()}` : '';
+    if (!body.ok) throw new Error(`POST ${new URL(res.url()).pathname} → ${res.status()}: ${JSON.stringify(body)}${sent}`);
+    return body.data.crop;
+  };
   const photoResponse = (page: Page, path: string) => page.waitForResponse((r) => new URL(r.url()).pathname === path && r.request().method() === 'POST');
   const near = (a: Area | null, b: Area | null) => {
     expect(a).not.toBeNull();
