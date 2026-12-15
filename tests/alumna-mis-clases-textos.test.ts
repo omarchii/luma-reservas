@@ -276,7 +276,7 @@ describe('los estados de la pausa en Mis clases (H5) y quitarla (H6)', () => {
       eyebrow: 'Se pausa el 21 dic',
       title: '¿Quitamos la pausa?',
       nota: null,
-      tarjeta: { antes: 'Tu paquete sigue como está y vence el ', fecha: '15 de enero' },
+      tarjeta: { antes: 'Tu paquete vencerá el ', fecha: '15 de enero' },
       confirm: 'Quitar la pausa',
       ocupado: 'Quitando la pausa…',
       keep: 'No, dejarla',

@@ -255,14 +255,14 @@ export function usadaTexto(p: { from: string; to: string; quitada: boolean }): s
  * La ventana de «Quitar la pausa» (H6). `venceSiQuita` lo da el servidor antes de confirmar. En todos los anchos (4c,
  * quinta página, grupos 16 a 18): la fecha nueva en la etiqueta y abajo, con su copo, solo lo que no se deshace, en un
  * renglón. Si todavía no empieza (`empieza`, su primer día; crítica 1, aprobado el 2026-12-15), la etiqueta dice cuándo
- * se pausa y una tarjeta dice que el paquete sigue como está, sin renglón de apoyo. Las dos con «No, dejarla» (crítica 1,
- * respuesta al choque 4).
+ * se pausa y una tarjeta dice cuándo vencerá («Tu paquete vencerá el…», pedido por el usuario el 2026-12-15), sin
+ * renglón de apoyo. Las dos con «No, dejarla» (crítica 1, respuesta al choque 4).
  */
 export function quitarTextos(venceSiQuita: string, empieza: string | null = null) {
   const comun = { title: '¿Quitamos la pausa?', confirm: 'Quitar la pausa', ocupado: 'Quitando la pausa…', keep: 'No, dejarla', error: 'No pudimos quitar la pausa. Inténtalo de nuevo.' };
   // Crítica 1 (`m-pau-q`): la pausa todavía no empieza. Sin renglón de apoyo; lo que pasa va en su tarjeta.
   if (empieza) {
-    return { eyebrow: `Se pausa el ${dayMonth(empieza)}`, ...comun, nota: null, tarjeta: { antes: 'Tu paquete sigue como está y vence el ', fecha: diaMesLargo(venceSiQuita) } };
+    return { eyebrow: `Se pausa el ${dayMonth(empieza)}`, ...comun, nota: null, tarjeta: { antes: 'Tu paquete vencerá el ', fecha: diaMesLargo(venceSiQuita) } };
   }
   return { eyebrow: `Vencerá el ${diaMesLargo(venceSiQuita)}`, ...comun, nota: 'Ya no podrás congelarlo otra vez.', tarjeta: null };
 }

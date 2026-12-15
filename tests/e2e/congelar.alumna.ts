@@ -544,7 +544,7 @@ test.describe('Quitar la pausa: dos paquetes, cada uno con su pausa', () => {
     // La pausa de este todavía no empieza (crítica 1, `m-pau-q`): cuándo se pausa, su tarjeta y «No, dejarla», sin ✕.
     await visit(page, hrefs[0]);
     await expect(page.getByRole('dialog').getByText(/^Se pausa el \d+ [a-z]{3}$/)).toBeVisible();
-    await expect(page.getByRole('dialog').getByText(/^Tu paquete sigue como está y vence el \d+ de [a-z]+\.$/)).toBeVisible();
+    await expect(page.getByRole('dialog').getByText(/^Tu paquete vencerá el \d+ de [a-z]+\.$/)).toBeVisible();
     await expect(page.getByRole('dialog').getByText('Ya no podrás congelarlo otra vez.')).toHaveCount(0);
     await expect(page.getByRole('dialog').getByRole('button', { name: 'No, dejarla' })).toBeVisible();
     await expect(page.getByRole('dialog').getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
