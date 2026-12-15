@@ -71,110 +71,110 @@ const refrescar = <T>(r: ActionResult<T>) => {
 };
 
 export async function diaAction(date: string) {
-  return runEquipoRead(async (e) => diaParaEquipo(db, e, entrada(fecha, date), new Date()));
+  return runEquipoRead(async (e) => diaParaEquipo(db, e, entrada(fecha, date), new Date()), 'diaAction');
 }
 export async function claseAction(classId: string) {
   return runEquipoRead(async (e) => {
     const ahora = new Date();
     return conSinEnterarse(db, e, await claseParaEquipo(db, e, entrada(id, classId), ahora), ahora);
-  });
+  }, 'claseAction');
 }
 export async function entregaAction(input: { classId: string; tipo: TipoAvisoClase }) {
-  return runEquipoRead(async (e) => entregaDeAvisos(db, e, entrada(entregaSchema, input), new Date()));
+  return runEquipoRead(async (e) => entregaDeAvisos(db, e, entrada(entregaSchema, input), new Date()), 'entregaAction');
 }
 /** Con `paraEl` (el día de la clase), cada una trae cuántas clases le quedan para ese día. */
 export async function buscarAlumnasAction(q: string, paraEl?: string) {
   // Las primeras 80 letras (por letras, para no partir un emoji), sin armar un arreglo con todo lo que llegue.
-  return runEquipoRead(async (e) => buscarAlumnas(db, e, [...entrada(texto, q).slice(0, 400)].slice(0, 80).join(''), entrada(fecha.optional(), paraEl)));
+  return runEquipoRead(async (e) => buscarAlumnas(db, e, [...entrada(texto, q).slice(0, 400)].slice(0, 80).join(''), entrada(fecha.optional(), paraEl)), 'buscarAlumnasAction');
 }
 /** Cuántas clases le quedan a cada una para ese día, sin buscarlas. */
 export async function quedanAction(input: { ids: string[]; fecha: string }) {
   return runEquipoRead(async (e) => {
     const p = entrada(quedanSchema, input);
     return quedanAlumnas(db, e, p.ids, p.fecha);
-  });
+  }, 'quedanAction');
 }
 /** Lo que pide «Mover la clase»: las clases de su día y a cuántas se les avisaría. */
 export async function paraMoverAction(classId: string) {
-  return runEquipoRead(async (e) => paraMover(db, e, entrada(id, classId), new Date()));
+  return runEquipoRead(async (e) => paraMover(db, e, entrada(id, classId), new Date()), 'paraMoverAction');
 }
 /** La semana de Clases (de lunes a sábado; el domingo si trae): `lunes` es el lunes de esa semana. */
 export async function semanaAction(lunes: string) {
-  return runEquipoRead(async (e) => semanaParaEquipo(db, e, entrada(fecha, lunes), new Date()));
+  return runEquipoRead(async (e) => semanaParaEquipo(db, e, entrada(fecha, lunes), new Date()), 'semanaAction');
 }
 /** El cuadro «Abrir una clase» de ese día (celular y computadora): las 16 horas, las de siempre, las tachadas, quién da la mañana y la tarde, las coaches y el cupo. */
 export async function cuadroAbrirAction(dia: string) {
-  return runEquipoRead(async (e) => cuadroAbrirClase(db, e, entrada(fecha, dia), new Date()));
+  return runEquipoRead(async (e) => cuadroAbrirClase(db, e, entrada(fecha, dia), new Date()), 'cuadroAbrirAction');
 }
 /** «¿Quién da la clase?»: cómo está la clase ahora y las instructoras que pueden darla, con lo que dan ese día (pide `clases.coach`). */
 export async function coachesDeLaClaseAction(classId: string) {
-  return runEquipoRead(async (e) => coachesParaClase(db, e, entrada(id, classId), new Date()));
+  return runEquipoRead(async (e) => coachesParaClase(db, e, entrada(id, classId), new Date()), 'coachesDeLaClaseAction');
 }
 /** La alumna desde la clase: su paquete; su teléfono y su salud, según el permiso de quien la ve. */
 export async function alumnaDeLaClaseAction(input: { classId: string; bookingId: string }) {
-  return runEquipoRead(async (e) => alumnaDeLaClase(db, e, entrada(alumnaDeLaClaseSchema, input), new Date()));
+  return runEquipoRead(async (e) => alumnaDeLaClase(db, e, entrada(alumnaDeLaClaseSchema, input), new Date()), 'alumnaDeLaClaseAction');
 }
 /** Los días que Clases recorre en celular y cómo está cada uno (hoy, hasta dónde ven las alumnas, abiertos antes, armado). */
 export async function ventanaDeDiasAction() {
-  return runEquipoRead(async (e) => ventanaDeDias(db, e, new Date()));
+  return runEquipoRead(async (e) => ventanaDeDias(db, e, new Date()), 'ventanaDeDiasAction');
 }
 
 export async function pasarListaAction(input: { bookingId: string; mark: 'llego' | 'falta' | 'sin_marcar' }) {
-  return refrescar(await runEquipoAction(async (e) => pasarLista(db, e, entrada(listaSchema, input), new Date())));
+  return refrescar(await runEquipoAction(async (e) => pasarLista(db, e, entrada(listaSchema, input), new Date()), 'pasarListaAction'));
 }
 export async function guardarNotaAction(input: { classId: string; text: string }) {
-  return refrescar(await runEquipoAction(async (e) => guardarNota(db, e, entrada(notaSchema, input), new Date())));
+  return refrescar(await runEquipoAction(async (e) => guardarNota(db, e, entrada(notaSchema, input), new Date()), 'guardarNotaAction'));
 }
 export async function cancelarClaseAction(input: { classId: string; reason?: string }) {
-  return refrescar(await runEquipoAction(async (e) => cancelarClase(db, e, entrada(cancelarSchema, input), new Date())));
+  return refrescar(await runEquipoAction(async (e) => cancelarClase(db, e, entrada(cancelarSchema, input), new Date()), 'cancelarClaseAction'));
 }
 export async function cerrarDiaAction(input: { date: string; classIds?: string[]; todas?: boolean; reason?: string; parte?: 'dia' | 'manana' | 'tarde' }) {
-  return refrescar(await runEquipoAction(async (e) => cerrarDia(db, e, entrada(cerrarDiaSchema, input), new Date())));
+  return refrescar(await runEquipoAction(async (e) => cerrarDia(db, e, entrada(cerrarDiaSchema, input), new Date()), 'cerrarDiaAction'));
 }
 export async function moverClaseAction(input: { classId: string; time: string }) {
-  return refrescar(await runEquipoAction(async (e) => moverClase(db, e, entrada(moverSchema, input), new Date())));
+  return refrescar(await runEquipoAction(async (e) => moverClase(db, e, entrada(moverSchema, input), new Date()), 'moverClaseAction'));
 }
 export async function cambiarCoachAction(input: { classId: string; coachId: string }) {
-  return refrescar(await runEquipoAction(async (e) => cambiarCoach(db, e, entrada(coachSchema, input), new Date())));
+  return refrescar(await runEquipoAction(async (e) => cambiarCoach(db, e, entrada(coachSchema, input), new Date()), 'cambiarCoachAction'));
 }
 export async function reservarPorAlumnaAction(input: { studentId: string; classId: string; reformerId?: string }) {
-  return refrescar(await runEquipoAction(async (e) => reservarPorAlumna(db, e, entrada(reservarSchema, input), new Date())));
+  return refrescar(await runEquipoAction(async (e) => reservarPorAlumna(db, e, entrada(reservarSchema, input), new Date()), 'reservarPorAlumnaAction'));
 }
 export async function cambiarPorAlumnaAction(input: { studentId: string; bookingId: string; toClassId: string; reformerId?: string }) {
-  return refrescar(await runEquipoAction(async (e) => cambiarPorAlumna(db, e, entrada(cambiarSchema, input), new Date())));
+  return refrescar(await runEquipoAction(async (e) => cambiarPorAlumna(db, e, entrada(cambiarSchema, input), new Date()), 'cambiarPorAlumnaAction'));
 }
 /** Si se hizo tarde mientras la pantalla preguntaba «a tiempo», devuelve `code: 'ya_es_tarde'` para volver a preguntar. */
 export async function cancelarPorAlumnaAction(input: { studentId: string; bookingId: string; expected: 'a_tiempo' | 'tarde' }) {
-  return refrescar(await runEquipoAction(async (e) => cancelarPorAlumna(db, e, entrada(cancelarPorAlumnaSchema, input), new Date())));
+  return refrescar(await runEquipoAction(async (e) => cancelarPorAlumna(db, e, entrada(cancelarPorAlumnaSchema, input), new Date()), 'cancelarPorAlumnaAction'));
 }
 /** Abrir una clase aparte (extra) a cualquier hora en punto de 6:00 AM a 9:00 PM. Si el día ya lo ven las alumnas, se reserva desde ese momento. */
 export async function abrirClaseAction(input: { date: string; time: string; coachId: string; durationMinutes?: number }) {
-  return refrescar(await runEquipoAction(async (e) => abrirClaseEquipo(db, e, entrada(abrirClaseSchema, input), new Date())));
+  return refrescar(await runEquipoAction(async (e) => abrirClaseEquipo(db, e, entrada(abrirClaseSchema, input), new Date()), 'abrirClaseAction'));
 }
 /** «Deshacer» de la clase que se acaba de abrir: solo si nadie la ha reservado ni está en su lista de espera. */
 export async function deshacerClaseExtraAction(input: { classId: string }) {
-  return refrescar(await runEquipoAction(async (e) => deshacerClaseExtraEquipo(db, e, entrada(claseIdSchema, input), new Date())));
+  return refrescar(await runEquipoAction(async (e) => deshacerClaseExtraEquipo(db, e, entrada(claseIdSchema, input), new Date()), 'deshacerClaseExtraAction'));
 }
 /** «Abrir ya» un día que las alumnas aún no ven; con `conIntermedios`, también los de en medio. */
 export async function abrirDiaAction(input: { fecha: string; conIntermedios: boolean }) {
-  return refrescar(await runEquipoAction(async (e) => abrirDiaEquipo(db, e, entrada(abrirDiaSchema, input), new Date())));
+  return refrescar(await runEquipoAction(async (e) => abrirDiaEquipo(db, e, entrada(abrirDiaSchema, input), new Date()), 'abrirDiaAction'));
 }
 /** «Abrir ya toda la semana»: devuelve el `lote` para su «Deshacer». */
 export async function abrirSemanaAction(input: { lunes: string }) {
-  return refrescar(await runEquipoAction(async (e) => abrirSemanaEquipo(db, e, entrada(abrirSemanaSchema, input), new Date())));
+  return refrescar(await runEquipoAction(async (e) => abrirSemanaEquipo(db, e, entrada(abrirSemanaSchema, input), new Date()), 'abrirSemanaAction'));
 }
 /** «Deshacer» de la semana: cierra los días de ese lote sin reservas ni lista de espera; los demás siguen abiertos. */
 export async function deshacerSemanaAction(input: { lote: string }) {
-  return refrescar(await runEquipoAction(async (e) => deshacerSemanaEquipo(db, e, entrada(deshacerSemanaSchema, input), new Date())));
+  return refrescar(await runEquipoAction(async (e) => deshacerSemanaEquipo(db, e, entrada(deshacerSemanaSchema, input), new Date()), 'deshacerSemanaAction'));
 }
 /** Volver a abrir lo que se cerró del día: el día entero, la mañana o la tarde. */
 export async function reabrirAction(input: { date: string; parte: 'dia' | 'manana' | 'tarde' }) {
-  return refrescar(await runEquipoAction(async (e) => reabrirDia(db, e, entrada(reabrirSchema, input), new Date())));
+  return refrescar(await runEquipoAction(async (e) => reabrirDia(db, e, entrada(reabrirSchema, input), new Date()), 'reabrirAction'));
 }
 /**
  * Cancelar como tarde y regresar la clase, con su motivo, en un solo paso. Si ya no era tarde, `kind: 'a_tiempo'`. No trae
  * con qué deshacer (sin «Deshacer», tarea 9): `{ kind: 'tarde', quedan, vence }`.
  */
 export async function cancelarTardeYRegresarAction(input: { studentId: string; bookingId: string; motivo: (typeof MOTIVOS_DEVOLVER)[number]; dias?: number }) {
-  return refrescar(await runEquipoAction(async (e) => cancelarTardeYRegresar(db, e, entrada(cancelarTardeYRegresarSchema, input), new Date())));
+  return refrescar(await runEquipoAction(async (e) => cancelarTardeYRegresar(db, e, entrada(cancelarTardeYRegresarSchema, input), new Date()), 'cancelarTardeYRegresarAction'));
 }

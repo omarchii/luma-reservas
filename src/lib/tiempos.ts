@@ -61,10 +61,3 @@ export async function medir<T>(que: string, fn: () => Promise<T>, env: Record<st
     console.info(JSON.stringify({ t: 'tiempos', id: ctx.id, que, ms: Math.round(performance.now() - t0), consultas: ctx.consultas, pool: fotoDelPool(), ok }));
   }
 }
-
-/** El nombre de quien llamó (la acción), sacado de la pila, solo letras y números. Para no tener que nombrar cada llamada. */
-export function nombreDeQuienLlama(salto = 3): string {
-  const linea = new Error().stack?.split('\n')[salto] ?? '';
-  const m = /at (?:async )?(?:Object\.)?([A-Za-z_$][\w$]*)/.exec(linea);
-  return m?.[1] ?? 'sin-nombre';
-}

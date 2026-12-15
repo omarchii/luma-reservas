@@ -71,31 +71,31 @@ const refrescar = <T>(r: ActionResult<T>) => {
 };
 
 export async function listaAlumnasAction(input: { filtro: string; q?: string }) {
-  return runEquipoRead(async (e) => listaAlumnas(db, e, entrada(listaSchema, input), new Date()));
+  return runEquipoRead(async (e) => listaAlumnas(db, e, entrada(listaSchema, input), new Date()), 'listaAlumnasAction');
 }
 /**
  * Lo que la pantalla que no cargó (`error.tsx`, que no recibe nada del servidor) necesita saber para pintar la cabeza como la
  * lista (apartados A, punto 4): si sale «Alumna nueva». Con la persona que se ve, como la página.
  */
 export async function puedeEnAlumnasAction() {
-  return runEquipoRead(async (e) => ({ alta: e.permissions.has('alumnas.alta') }));
+  return runEquipoRead(async (e) => ({ alta: e.permissions.has('alumnas.alta') }), 'puedeEnAlumnasAction');
 }
 export async function fichaAlumnaAction(studentId: string) {
-  return runEquipoRead(async (e) => fichaAlumna(db, e, entrada(idAlumna, studentId), new Date()));
+  return runEquipoRead(async (e) => fichaAlumna(db, e, entrada(idAlumna, studentId), new Date()), 'fichaAlumnaAction');
 }
 export async function historialAlumnaAction(studentId: string) {
-  return runEquipoRead(async (e) => historialAlumna(db, e, entrada(idAlumna, studentId), new Date()));
+  return runEquipoRead(async (e) => historialAlumna(db, e, entrada(idAlumna, studentId), new Date()), 'historialAlumnaAction');
 }
 /** Para «Abrir su ficha» cuando el correo ya existe (`code: 'correo_existe'`). */
 export async function alumnaPorCorreoAction(email: string) {
-  return runEquipoRead(async (e) => alumnaPorCorreo(db, e, entrada(correoSchema, email)));
+  return runEquipoRead(async (e) => alumnaPorCorreo(db, e, entrada(correoSchema, email)), 'alumnaPorCorreoAction');
 }
 /**
  * Los paquetes que se pueden vender y qué puede la persona (vender, cortesía, dar de alta), sin abrir la ficha: el alta,
  * «Llegó sin reserva» y «Vender y reservar». Con `null`, la alumna nueva. Solo lee: no refresca.
  */
 export async function paquetesParaVenderAction(studentId: string | null) {
-  return runEquipoRead(async (e) => paquetesParaVender(db, e, entrada(paraVenderSchema, studentId)));
+  return runEquipoRead(async (e) => paquetesParaVender(db, e, entrada(paraVenderSchema, studentId)), 'paquetesParaVenderAction');
 }
 
 /** «Alumna nueva»: con paquete o «Sin paquete por ahora». Si el correo ya existe: `code: 'correo_existe'`, campo `email`. */
@@ -106,29 +106,29 @@ export async function darDeAltaAction(input: unknown) {
       return v.paquete
         ? darDeAltaConPaquete(db, e, { datos: v.datos, paquete: v.paquete }, new Date())
         : darDeAlta(db, e, { altaId: v.altaId, datos: v.datos }, new Date());
-    }),
+    }, 'darDeAltaAction'),
   );
 }
 export async function corregirDatosAction(input: unknown) {
-  return refrescar(await runEquipoAction(async (e) => corregirDatos(db, e, entrada(corregirSchema, input), new Date())));
+  return refrescar(await runEquipoAction(async (e) => corregirDatos(db, e, entrada(corregirSchema, input), new Date()), 'corregirDatosAction'));
 }
 /** Vender un paquete (sin «Deshacer»: quitar una venta es devolver dinero, Caja). El doble envío devuelve la misma venta. */
 export async function venderPaqueteAction(input: unknown) {
-  return refrescar(await runEquipoAction(async (e) => venderPaquete(db, e, entrada(venderSchema, input), new Date())));
+  return refrescar(await runEquipoAction(async (e) => venderPaquete(db, e, entrada(venderSchema, input), new Date()), 'venderPaqueteAction'));
 }
 /** «Llegó sin reserva» (`llegada: true`) y reservarle a una alumna sin clases con su paquete (`llegada: false`). */
 export async function recibirAlumnaAction(input: unknown) {
-  return refrescar(await runEquipoAction(async (e) => recibirAlumna(db, e, entrada(recibirSchema, input), new Date())));
+  return refrescar(await runEquipoAction(async (e) => recibirAlumna(db, e, entrada(recibirSchema, input), new Date()), 'recibirAlumnaAction'));
 }
 export async function devolverClaseAction(input: { studentId: string; bookingId: string; motivo: string; dias?: number }) {
-  return refrescar(await runEquipoAction(async (e) => devolverClase(db, e, entrada(devolverSchema, input), new Date())));
+  return refrescar(await runEquipoAction(async (e) => devolverClase(db, e, entrada(devolverSchema, input), new Date()), 'devolverClaseAction'));
 }
 export async function ajustarPaqueteAction(input: { studentId: string; packageId: string; quedan?: number; vence?: string; motivo: string; vio: { quedan: number | null; vence: string } }) {
-  return refrescar(await runEquipoAction(async (e) => ajustarPaquete(db, e, entrada(ajustarSchema, input), new Date())));
+  return refrescar(await runEquipoAction(async (e) => ajustarPaquete(db, e, entrada(ajustarSchema, input), new Date()), 'ajustarPaqueteAction'));
 }
 export async function deshacerCambioAction(input: { studentId: string; adjustmentId: string }) {
-  return refrescar(await runEquipoAction(async (e) => deshacerCambio(db, e, entrada(deshacerSchema, input), new Date())));
+  return refrescar(await runEquipoAction(async (e) => deshacerCambio(db, e, entrada(deshacerSchema, input), new Date()), 'deshacerCambioAction'));
 }
 export async function guardarNotaAlumnaAction(input: { studentId: string; text: string }) {
-  return refrescar(await runEquipoAction(async (e) => guardarNotaAlumna(db, e, entrada(notaSchema, input), new Date())));
+  return refrescar(await runEquipoAction(async (e) => guardarNotaAlumna(db, e, entrada(notaSchema, input), new Date()), 'guardarNotaAlumnaAction'));
 }

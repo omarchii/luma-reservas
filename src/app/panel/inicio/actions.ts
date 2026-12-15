@@ -35,15 +35,15 @@ const refrescar = <T>(r: ActionResult<T>) => {
 };
 
 export async function yaSeEnteroAction(input: { avisoId: string }) {
-  return refrescar(await runEquipoAction(async (e) => yaSeEntero(db, e, entrada(avisoSchema, input), new Date())));
+  return refrescar(await runEquipoAction(async (e) => yaSeEntero(db, e, entrada(avisoSchema, input), new Date()), 'yaSeEnteroAction'));
 }
 
 export async function enteradaAction(input: { avisoIds: string[] }) {
-  return refrescar(await runEquipoAction(async (e) => enterada(db, e, entrada(avisosSchema, input), new Date())));
+  return refrescar(await runEquipoAction(async (e) => enterada(db, e, entrada(avisosSchema, input), new Date()), 'enteradaAction'));
 }
 
 export async function noSeEnteroAction(input: { avisoId: string }) {
-  return runEquipoRead(async (e) => leerNoSeEntero(db, e, entrada(avisoSchema, input), new Date()));
+  return runEquipoRead(async (e) => leerNoSeEntero(db, e, entrada(avisoSchema, input), new Date()), 'noSeEnteroAction');
 }
 
 const leerSeccion = (e: Equipo, seccion: z.output<typeof seccionSchema>, now: Date) => {
@@ -69,5 +69,5 @@ export async function inicioSeccionAction(seccion: string) {
   return runEquipoRead(async (e) => {
     const ahora = new Date();
     return { datos: await leerSeccion(e, entrada(seccionSchema, seccion), ahora), ahora };
-  });
+  }, 'inicioSeccionAction');
 }

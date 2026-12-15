@@ -60,11 +60,11 @@ const refrescar = <T>(r: ActionResult<T>) => {
 
 /** El horario por día y turno, con su marca, las fechas que se ofrecen, las coaches y `abreDias` con su marca. */
 export async function horarioAction() {
-  return runEquipoRead(async (e) => leerHorario(db, e, new Date()));
+  return runEquipoRead(async (e) => leerHorario(db, e, new Date()), 'horarioAction');
 }
 /** Qué le haría el cambio a las clases ya creadas, sin guardar nada. */
 export async function vistaPreviaHorarioAction(input: TurnoEntrada) {
-  return runEquipoRead(async (e) => vistaPreviaHorario(db, e, entrada(turnoSchema, input), new Date()));
+  return runEquipoRead(async (e) => vistaPreviaHorario(db, e, entrada(turnoSchema, input), new Date()), 'vistaPreviaHorarioAction');
 }
 /**
  * Si lo guardado empieza dentro de los próximos 7 días (lo que enseña la web), pide reconstruirla después de responder;
@@ -72,37 +72,37 @@ export async function vistaPreviaHorarioAction(input: TurnoEntrada) {
  */
 export async function guardarHorarioAction(input: TurnoEntrada & { marca: string }) {
   return conLaWeb(
-    refrescar(await runEquipoAction(async (e) => guardarHorario(db, e, entrada(guardarHorarioSchema, input), new Date()))),
+    refrescar(await runEquipoAction(async (e) => guardarHorario(db, e, entrada(guardarHorarioSchema, input), new Date()), 'guardarHorarioAction')),
     () => horarioSaleEnLaWeb(input.desde, new Date()),
   );
 }
 export async function guardarAbreDiasAction(input: { abreDias: number; marca: string }) {
-  return refrescar(await runEquipoAction(async (e) => guardarAbreDias(db, e, entrada(abreDiasSchema, input), new Date())));
+  return refrescar(await runEquipoAction(async (e) => guardarAbreDias(db, e, entrada(abreDiasSchema, input), new Date()), 'guardarAbreDiasAction'));
 }
 /** Los reformers, cada uno con su marca; cuántos en uso y el número del que se agregaría. */
 export async function reformersAction() {
-  return runEquipoRead(async (e) => leerReformers(db, e, new Date()));
+  return runEquipoRead(async (e) => leerReformers(db, e, new Date()), 'reformersAction');
 }
 /** `numero` es el que enseñó la hoja («Agregar el reformer 6»): si ya no es el que sigue, choca. */
 export async function agregarReformerAction(input: { label: string; numero: number }) {
-  return refrescar(await runEquipoAction(async (e) => agregarReformer(db, e, entrada(agregarSchema, input), new Date())));
+  return refrescar(await runEquipoAction(async (e) => agregarReformer(db, e, entrada(agregarSchema, input), new Date()), 'agregarReformerAction'));
 }
 export async function cambiarReformerAction(input: { reformerId: string; label: string; marca: string }) {
-  return refrescar(await runEquipoAction(async (e) => cambiarReformer(db, e, entrada(cambiarSchema, input), new Date())));
+  return refrescar(await runEquipoAction(async (e) => cambiarReformer(db, e, entrada(cambiarSchema, input), new Date()), 'cambiarReformerAction'));
 }
 /** La hoja «¿Sacar de uso…?» antes de confirmar: cuántas reservas pasan a otro reformer, cuántas se cancelan y `visto`. */
 export async function previaSacarAction(input: { reformerId: string }) {
-  return runEquipoRead(async (e) => previaSacar(db, e, entrada(previaSacarSchema, input).reformerId, new Date()));
+  return runEquipoRead(async (e) => previaSacar(db, e, entrada(previaSacarSchema, input).reformerId, new Date()), 'previaSacarAction');
 }
 /**
  * «Sí, sacarlo…» con el `visto` de la vista previa. Si ya lo sacaron, es el único en uso o lo que pasaría cambió, el
  * resultado trae `code: 'conflict'` y en `actual` la lista y la vista previa de ahora (`ChoqueSacar`).
  */
 export async function sacarDeUsoAction(input: { reformerId: string; visto: string }) {
-  return refrescar(await runEquipoAction(async (e) => sacarDeUso(db, e, entrada(sacarSchema, input), new Date())));
+  return refrescar(await runEquipoAction(async (e) => sacarDeUso(db, e, entrada(sacarSchema, input), new Date()), 'sacarDeUsoAction'));
 }
 export async function volverAUsarAction(input: { reformerId: string; marca: string }) {
-  return refrescar(await runEquipoAction(async (e) => volverAUsar(db, e, entrada(reformerSchema, input), new Date())));
+  return refrescar(await runEquipoAction(async (e) => volverAUsar(db, e, entrada(reformerSchema, input), new Date()), 'volverAUsarAction'));
 }
 
 /*
@@ -129,21 +129,21 @@ const textoSchema = z.object({ documento: z.enum(DOCUMENTOS), tipo: z.enum(['cor
 const iconoSchema = z.object({ icono: z.enum(ICONOS_APP), marca });
 
 export async function paquetesAction() {
-  return runEquipoRead(async (e) => leerPaquetes(db, e, new Date()));
+  return runEquipoRead(async (e) => leerPaquetes(db, e, new Date()), 'paquetesAction');
 }
 export async function crearPaqueteAction(input: unknown) {
-  return conLaWeb(refrescar(await runEquipoAction(async (e) => crearPaquete(db, e, entrada(datosPaqueteSchema, input), new Date()))));
+  return conLaWeb(refrescar(await runEquipoAction(async (e) => crearPaquete(db, e, entrada(datosPaqueteSchema, input), new Date()), 'crearPaqueteAction')));
 }
 export async function cambiarPaqueteAction(input: unknown) {
-  return conLaWeb(refrescar(await runEquipoAction(async (e) => cambiarPaquete(db, e, entrada(cambioPaqueteSchema, input), new Date()))));
+  return conLaWeb(refrescar(await runEquipoAction(async (e) => cambiarPaquete(db, e, entrada(cambioPaqueteSchema, input), new Date()), 'cambiarPaqueteAction')));
 }
 /** «Se vende»: dejar de vender o volver a vender. */
 export async function ponerALaVentaAction(input: unknown) {
-  return conLaWeb(refrescar(await runEquipoAction(async (e) => ponerALaVenta(db, e, entrada(ventaPaqueteSchema, input), new Date()))));
+  return conLaWeb(refrescar(await runEquipoAction(async (e) => ponerALaVenta(db, e, entrada(ventaPaqueteSchema, input), new Date()), 'ponerALaVentaAction')));
 }
 
 export async function politicasAction() {
-  return runEquipoRead(async (e) => leerPoliticas(db, e, new Date()));
+  return runEquipoRead(async (e) => leerPoliticas(db, e, new Date()), 'politicasAction');
 }
 /**
  * Un número, un interruptor (su «Deshacer» es volver a mandarlo con la marca nueva) o las metas. «Cancela sin perder su
@@ -151,11 +151,11 @@ export async function politicasAction() {
  * trae `aviso` (`cambia` o `yaNoCambia`, y a cuántas) si la hoja ofrece «Avisar a las alumnas»; null si no.
  */
 export async function cambiarReglaAction(input: unknown) {
-  return refrescar(await runEquipoAction(async (e) => cambiarRegla(db, e, entrada(reglaSchema, input), new Date())));
+  return refrescar(await runEquipoAction(async (e) => cambiarRegla(db, e, entrada(reglaSchema, input), new Date()), 'cambiarReglaAction'));
 }
 /** La ventana «¿Desde cuándo vale?»: cuántas reservas y alumnas pierden tiempo, a cuántas se les avisaría y entre qué días. */
 export async function vistaPreviaReglaAction(input: unknown) {
-  return runEquipoRead(async (e) => vistaPreviaRegla(db, e, entrada(vistaPreviaSchema, input), new Date()));
+  return runEquipoRead(async (e) => vistaPreviaRegla(db, e, entrada(vistaPreviaSchema, input), new Date()), 'vistaPreviaReglaAction');
 }
 /**
  * «Avisar a las alumnas», después de cambiar la regla: solo en la campana. No cambia nada del panel: no refresca. Se niega
@@ -163,15 +163,15 @@ export async function vistaPreviaReglaAction(input: unknown) {
  * botón con `aviso`), y da `{ avisadas: 0 }` si ya se avisó.
  */
 export async function avisarCambioReglaAction(input: unknown) {
-  return runEquipoAction(async (e) => avisarCambioRegla(db, e, entrada(avisoReglaSchema, input), new Date()));
+  return runEquipoAction(async (e) => avisarCambioRegla(db, e, entrada(avisoReglaSchema, input), new Date()), 'avisarCambioReglaAction');
 }
 /** La hoja de «Es un cambio de fondo» de Términos o Privacidad: a cuántas alumnas se les pedirá aceptarlo. */
 export async function cuantasAceptaranAction() {
-  return runEquipoRead(async (e) => cuantasAceptaran(db, e));
+  return runEquipoRead(async (e) => cuantasAceptaran(db, e), 'cuantasAceptaranAction');
 }
 
 export async function textosAction() {
-  return runEquipoRead(async (e) => leerTextos(db, e));
+  return runEquipoRead(async (e) => leerTextos(db, e), 'textosAction');
 }
 /**
  * `tipo`: «Solo corregí algo» (`correccion`) o «Es un cambio de fondo» (`fondo`). Uno de fondo de Términos o Privacidad
@@ -180,14 +180,14 @@ export async function textosAction() {
  */
 export async function guardarTextoAction(input: unknown) {
   return conLaWeb(
-    refrescar(await runEquipoAction(async (e) => guardarTexto(db, e, entrada(textoSchema, input) as Parameters<typeof guardarTexto>[2], new Date()))),
+    refrescar(await runEquipoAction(async (e) => guardarTexto(db, e, entrada(textoSchema, input) as Parameters<typeof guardarTexto>[2], new Date()), 'guardarTextoAction')),
     (t) => t.cambio && t.texto.documento !== 'permisoSalud',
   );
 }
 
 export async function iconoAction() {
-  return runEquipoRead(async (e) => leerIcono(db, e));
+  return runEquipoRead(async (e) => leerIcono(db, e), 'iconoAction');
 }
 export async function guardarIconoAction(input: unknown) {
-  return refrescar(await runEquipoAction(async (e) => guardarIcono(db, e, entrada(iconoSchema, input), new Date())));
+  return refrescar(await runEquipoAction(async (e) => guardarIcono(db, e, entrada(iconoSchema, input), new Date()), 'guardarIconoAction'));
 }
