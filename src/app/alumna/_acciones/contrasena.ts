@@ -5,7 +5,7 @@ import { unstable_rethrow } from 'next/navigation';
 import { db } from '@/db';
 import type { ActionResult } from '@/lib/action-result';
 import { alumnaAuth, limitesDeLaAlumna } from '@/lib/alumna-auth';
-import { runAlumnaAction } from '@/lib/alumna/action';
+import { SESSION_CLOSED, runAlumnaAction } from '@/lib/alumna/action';
 import {
   confirmarCodigoContrasena,
   guardarContrasena,
@@ -47,9 +47,13 @@ export async function revisarContrasenaNuevaAction(raw: unknown): Promise<Action
   return sinSesion(async () => revisarContrasenaNueva(deps(), { raw, headers: await headers() }));
 }
 
-/** Con sesión; también durante el alta (Crea tu cuenta y Decidido 5): allowIncomplete. */
+/**
+ * Con sesión; también durante el alta (Crea tu cuenta y Decidido 5): allowIncomplete. Sin sesión (se cerró en otro
+ * aparato, por ejemplo al cambiar ahí la contraseña) no se escribe nada y dice «No pudimos guardarla…»: la pantalla no
+ * lo distingue (spec, §5.7.1).
+ */
 export async function guardarContrasenaAction(raw: unknown): Promise<ActionResult<{ creada: boolean }>> {
-  return runAlumnaAction(
+  const r = await runAlumnaAction(
     async (alumna) => {
       const sessionId = await alumnaSessionId();
       if (!sessionId) throw new UserFacingError(NO_SE_GUARDO, PASE);
@@ -57,6 +61,7 @@ export async function guardarContrasenaAction(raw: unknown): Promise<ActionResul
     },
     { sensitive: true, allowIncomplete: true, allowTextosPendientes: true },
   );
+  return !r.ok && r.message === SESSION_CLOSED ? { ok: false, message: NO_SE_GUARDO } : r;
 }
 
 export async function pedirCodigoContrasenaAction(): Promise<ActionResult<undefined>> {

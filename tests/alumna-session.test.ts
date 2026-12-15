@@ -3,8 +3,9 @@ import { eq, sql } from 'drizzle-orm';
 import { notFound, redirect, unstable_rethrow } from 'next/navigation';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { setting, student, studentSession } from '@/db/schema';
+import { setting, student, studentAccount, studentSession, studentVerification } from '@/db/schema';
 import { ALUMNA_AUTH_PATH, SESSION_DAYS, createAlumnaAuth, type AlumnaAuth } from '@/lib/alumna-auth';
+import { NO_SE_GUARDO } from '@/lib/alumna/contrasena-textos';
 import { MUESTRA_YA_USADA, MuestraOtraCuentaError, muestraOtraCuenta } from '@/lib/booking/muestra';
 import { DEFAULT_LEGAL_TEXTS, LEGAL_TEXTS_KEY } from '@/lib/legal/texts';
 import { UserFacingError } from '@/lib/errors';
@@ -66,6 +67,7 @@ const { alumnaSessionId, getAlumna, requireAlumna } = await import('@/lib/alumna
 const { runAlumnaAction, SESSION_CLOSED } = await import('@/lib/alumna/action');
 const { saveProfileAction } = await import('@/app/alumna/_acciones/perfil');
 const { entryStateAction } = await import('@/app/alumna/_acciones/entrada');
+const { guardarContrasenaAction } = await import('@/app/alumna/_acciones/contrasena');
 const { saveHealthAction } = await import('@/app/alumna/_acciones/salud');
 const { reservarAction } = await import('@/app/alumna/_acciones/horario');
 const { markAllNoticesReadAction } = await import('@/app/alumna/_acciones/avisos');
@@ -381,6 +383,24 @@ describe('las acciones de la alumna', () => {
     out.restore();
     expect(res).toEqual({ ok: false, message: GENERIC_ERROR });
     expect(logged).not.toContain('rodilla');
+  });
+});
+
+describe('guardar la contraseña sin sesión', () => {
+  it('sin cookie: «No pudimos guardarla…» y nada escrito (spec, §5.7.1)', async () => {
+    state.action = true;
+    expect(await guardarContrasenaAction({ password: 'Reformer2026' })).toEqual({ ok: false, message: NO_SE_GUARDO });
+    expect(await db.select().from(studentAccount)).toEqual([]);
+  });
+
+  it('con la sesión ya borrada (otro aparato cambió la contraseña): lo mismo, sin escribir ni gastar el pase', async () => {
+    const id = await enter('sofia@prueba.mx');
+    const pases = await db.select().from(studentVerification);
+    await db.delete(studentSession).where(eq(studentSession.userId, id));
+    state.action = true;
+    expect(await guardarContrasenaAction({ password: 'Reformer2026' })).toEqual({ ok: false, message: NO_SE_GUARDO });
+    expect(await db.select().from(studentAccount).where(eq(studentAccount.providerId, 'credential'))).toEqual([]);
+    expect(await db.select().from(studentVerification)).toEqual(pases);
   });
 });
 
