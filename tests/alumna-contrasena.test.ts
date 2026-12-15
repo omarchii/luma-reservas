@@ -3,7 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import type { Db } from '@/db';
 import { student, studentAccount, studentSession, studentVerification } from '@/db/schema';
 import { authMessage } from '@/lib/alumna/auth-messages';
-import { ALUMNA_AUTH_PATH, createAlumnaAuth, type AlumnaAuth } from '@/lib/alumna-auth';
+import { ALUMNA_COOKIE_PREFIX, ALUMNA_AUTH_PATH, createAlumnaAuth, type AlumnaAuth } from '@/lib/alumna-auth';
 import { createCodeLimiter } from '@/lib/alumna/code-limit';
 import { confirmarCodigoContrasena, cuandoDeAhora, guardarContrasena, pedirCodigoContrasena, revisarContrasenaNueva, revisarCorreoNuevo, type ContrasenaDeps } from '@/lib/alumna/contrasena';
 import { contrasenaQueSigue, hayPase, paseId } from '@/lib/alumna/contrasena-base';
@@ -286,8 +286,8 @@ describe('Tu cuenta: pedir y confirmar el código (casos 5 a 7)', () => {
     const malo = bueno === '000000' ? '111111' : '000000';
     const confirmar = (otp: string) => confirmarCodigoContrasena(d, { alumna, sessionId: hoy.sessionId, raw: { otp } });
     await expect(confirmar(malo)).rejects.toMatchObject({ message: authMessage({ code: 'INVALID_OTP' }), field: 'otp' });
-    await expect(confirmar(malo)).rejects.toMatchObject({ field: 'otp' });
-    await expect(confirmar(malo)).rejects.toMatchObject({ field: 'otp' });
+    await expect(confirmar(malo)).rejects.toMatchObject({ message: authMessage({ code: 'INVALID_OTP' }), field: 'otp' });
+    await expect(confirmar(malo)).rejects.toMatchObject({ message: authMessage({ code: 'INVALID_OTP' }), field: 'otp' });
     await expect(confirmar(bueno)).rejects.toMatchObject({ message: authMessage({ code: 'TOO_MANY_ATTEMPTS' }), field: 'otp' });
 
     const nuevo = await pedir(alumna, d);
@@ -296,10 +296,11 @@ describe('Tu cuenta: pedir y confirmar el código (casos 5 a 7)', () => {
 
     const espia = vi.spyOn(auth.api, 'checkVerificationOTP');
     const d2 = deps({ limites: createContrasenaLimites() });
-    const intenta = () => confirmarCodigoContrasena(d2, { alumna, sessionId: hoy.sessionId, raw: { otp: 'abc' } });
-    for (let i = 0; i < 10; i++) await expect(intenta()).rejects.toMatchObject({ message: authMessage({ code: 'INVALID_OTP' }) });
+    const intenta = () => confirmarCodigoContrasena(d2, { alumna, sessionId: hoy.sessionId, raw: { otp: malo } });
+    for (let i = 0; i < 10; i++) await expect(intenta()).rejects.toMatchObject({ field: 'otp' });
+    expect(espia).toHaveBeenCalledTimes(10);
     await expect(intenta()).rejects.toMatchObject({ message: authMessage({ code: 'TOO_MANY_ATTEMPTS' }), field: 'otp' });
-    expect(espia).not.toHaveBeenCalled();
+    expect(espia).toHaveBeenCalledTimes(10);
     espia.mockRestore();
   });
 
@@ -344,6 +345,31 @@ describe('revisarCorreoNuevo y revisarContrasenaNueva: casos 8 y 9', () => {
     expect(revisor).toHaveBeenCalledTimes(30);
     expect(await revisarContrasenaNueva(d2, { raw: { password: 'Reformer2026' }, headers: ip })).toBe('ok');
     expect(revisor).toHaveBeenCalledTimes(30);
+  });
+});
+
+
+describe('entrar con Google no deja pase (§14)', () => {
+  const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
+
+  it('la vuelta de Google abre sesión y no escribe ningún pase de contraseña', async () => {
+    const email = 'gala@prueba.mx';
+    process.env.GOOGLE_CLIENT_ID = 'id-de-prueba';
+    process.env.GOOGLE_CLIENT_SECRET = 'secreto-de-prueba';
+    auth = createAlumnaAuth(db);
+    const google = (await auth.$context).socialProviders.find((p) => p.id === 'google')!;
+    const idToken = `${b64({ alg: 'none' })}.${b64({ sub: `g-${email}`, email, email_verified: true, name: 'Gala Prueba' })}.`;
+    google.validateAuthorizationCode = async () => ({ accessToken: 'acceso', idToken });
+    const started = await post('/sign-in/social', { provider: 'google', callbackURL: '/entrar' });
+    const state = new URL(((await started.json()) as { url: string }).url).searchParams.get('state')!;
+    const cookie = started.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
+    const res = await auth.handler(
+      new Request(`${BASE}${ALUMNA_AUTH_PATH}/callback/google?${new URLSearchParams({ state, code: 'codigo' })}`, { headers: { cookie, 'x-real-ip': '10.9.1.1' } }),
+    );
+    expect(res.headers.getSetCookie().some((c) => c.startsWith(`${ALUMNA_COOKIE_PREFIX}.session_token=`) && !/=;|Max-Age=0/i.test(c))).toBe(true);
+    expect(await db.select().from(studentSession)).toHaveLength(1);
+    const pases = (await db.select().from(studentVerification)).filter((v) => v.identifier.startsWith('contrasena:'));
+    expect(pases).toEqual([]);
   });
 });
 

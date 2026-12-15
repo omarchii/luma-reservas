@@ -7,6 +7,7 @@ import { guardarContrasena, revisarCorreoNuevo, type ContrasenaDeps } from '@/li
 import { revisarDePrueba } from '@/lib/alumna/contrasena-filtrada';
 import { createContrasenaLimites } from '@/lib/alumna/contrasena-limites';
 import { PASE } from '@/lib/alumna/contrasena-textos';
+import { holdStudent, overlapTools } from './overlap';
 import { startRealPostgres, type RealPostgres } from './helpers';
 
 // Lo mismo que tests/alumna-contrasena.test.ts, pero con Postgres de verdad: aquí sí corren a la vez dos conexiones.
@@ -15,6 +16,7 @@ const emailSpy = vi.hoisted(() => vi.fn(async (msg: { to: string; subject: strin
 vi.mock('@/lib/email', () => ({ sendEmail: emailSpy }));
 
 let ctx: RealPostgres;
+const { overlap } = overlapTools(() => ctx);
 let auth: AlumnaAuth;
 let n = 0;
 
@@ -61,7 +63,8 @@ const guardar = (q: Quien, password: string, enAlta = false, db = ctx.db) =>
 describe('contraseña de la alumna con Postgres real', () => {
   it('1. dos guardados a la vez con el mismo pase: uno gana', async () => {
     const hoy = await entrar('carrera1@prueba.mx');
-    const r = await Promise.allSettled([guardar(hoy, 'Reformer2026'), guardar(hoy, 'Pilates2027', false, ctx.newDb())]);
+    // Otra conexión tiene la fila de la alumna: los dos guardados llegan al pase y a la fila, y esperan juntos.
+    const r = await overlap(holdStudent(hoy.alumnaId), [() => guardar(hoy, 'Reformer2026'), () => guardar(hoy, 'Pilates2027', false, ctx.newDb())]);
     expect(r.filter((x) => x.status === 'fulfilled')).toHaveLength(1);
     const perdio = r.find((x) => x.status === 'rejected') as PromiseRejectedResult;
     expect(perdio.reason).toMatchObject({ field: PASE });
@@ -71,7 +74,7 @@ describe('contraseña de la alumna con Postgres real', () => {
   it('2. dos sesiones con pase guardan a la vez: una sola fila credential y la segunda cuenta como cambio', async () => {
     const a = await entrar('carrera2@prueba.mx');
     const b = await entrar('carrera2@prueba.mx');
-    const r = await Promise.allSettled([guardar(a, 'Reformer2026'), guardar(b, 'Pilates2027', false, ctx.newDb())]);
+    const r = await overlap(holdStudent(a.alumnaId), [() => guardar(a, 'Reformer2026'), () => guardar(b, 'Pilates2027', false, ctx.newDb())]);
     expect(r.map((x) => x.status)).toEqual(['fulfilled', 'fulfilled']);
     const creadas = r.map((x) => (x as PromiseFulfilledResult<{ creada: boolean }>).value.creada);
     expect(creadas.filter(Boolean)).toHaveLength(1);
