@@ -113,7 +113,7 @@ test.describe('Textos legales', () => {
     await expect(caja).toHaveText(original, { useInnerText: true });
   });
 
-  test('Términos: secciones, el editor, «Cambia algo primero» y la hoja sin ✕', async ({ page }) => {
+  test('Términos: secciones, el editor, «Cambia algo primero» y la hoja con ✕ (D-69)', async ({ page }) => {
     await visit(page, '/panel/ajustes/textos/terminos');
     // La Introducción, primer renglón, sin número.
     await expect(page.getByRole('button', { name: /Introducción/ })).toHaveCount(1);
@@ -146,7 +146,9 @@ test.describe('Textos legales', () => {
     // Bajo el título, el texto y la sección solo en ventana (en celular, un solo renglón de apoyo: el de la opción).
     if (pc(page)) await expect(hoja.getByText('Términos y condiciones · Política de Cancelación')).toBeVisible();
     else await expect(hoja.getByText('Nadie tiene que aceptar de nuevo.')).toBeVisible();
-    await expect(hoja.getByRole('button', { name: /Cerrar/ })).toHaveCount(0);
+    // Una sola salida: la ✕ de arriba (D-69; crítica 1, 2026-12-15), sin otro «Cerrar» abajo.
+    await expect(hoja.getByRole('button', { name: /Cerrar/ })).toHaveCount(1);
+    await expect(hoja.getByRole('button', { name: 'Cerrar', exact: true })).toBeVisible();
     await expect(hoja.getByRole('radio', { name: /Solo corregí algo/ })).toHaveAttribute('aria-checked', 'true');
     await expect(hoja.getByRole('button', { name: 'Guardar sin pedirles nada' })).toBeVisible();
     await hoja.getByRole('radio', { name: /Solo corregí algo/ }).press('ArrowRight');
