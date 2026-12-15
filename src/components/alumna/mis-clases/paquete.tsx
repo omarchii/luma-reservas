@@ -223,9 +223,9 @@ function AccionCelular({ a, v, acc }: { a: PausaAccion; v: PaqueteVista; acc: Ac
 }
 
 /**
- * Lo de la pausa en celular, abajo de la tarjeta (D-63). En pausa, un solo renglón: «Sigue el…» y «Quitar la pausa» a la
- * derecha (si la letra es tan grande que no caben, el botón baja). En revisión, sin texto: las dos ligas al centro, con 28
- * px entre ellas. Lo demás (aceptada, «No se pudo», ya la usó), su texto y debajo sus acciones.
+ * Lo de la pausa en celular y tableta, abajo de la tarjeta (D-63). La pausa aceptada (empiece o no), en un solo renglón
+ * con «Quitar» (crítica 1, C9). En revisión, sin texto: las dos ligas al centro, con 28 px entre ellas. Lo demás («No se
+ * pudo», ya la usó), su texto y debajo sus acciones.
  */
 function PausaCelular({ v, acc }: { v: PaqueteVista; acc: Acc }) {
   const acciones = v.acciones.map((a) => <AccionCelular key={a.id} a={a} v={v} acc={acc} />);
@@ -239,6 +239,32 @@ function PausaCelular({ v, acc }: { v: PaqueteVista; acc: Acc }) {
       </div>
     );
   }
+  // C9 (crítica 1; `.gm-pz` de mas-3e-m.css): la pausa aceptada, empiece o no, en un renglón de 51 (la línea fina, 6 de
+  // aire y «Quitar» de 44): el copo de 18, las fechas en 15 y «Quitar» a la derecha, sin raya. El lector oye «Quitar la
+  // pausa». Los 8 de menos abajo (`margin-bottom: -8px`) acercan el renglón al borde de la tarjeta.
+  if (v.renglon) {
+    const quitar = v.acciones.find((a) => a.id === 'quitar');
+    return (
+      <div className="-mb-2 flex min-h-11 items-center gap-2 border-t border-(--a-hair) pt-1.5 text-[15px] leading-normal">
+        <Copo aria-hidden className="size-[18px] shrink-0 text-(--a-copo)" strokeWidth={1.5} />
+        <span className="min-w-0 flex-1">
+          {v.renglon.antes}
+          <b className="font-medium">{v.renglon.fechas}</b>
+        </span>
+        {quitar?.id === 'quitar' ? (
+          <Link
+            href={quitar.href}
+            scroll={false}
+            aria-label={quitar.label}
+            className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-sm text-[14px] font-medium text-ink outline-none focus-visible:ring-2 focus-visible:ring-ink"
+          >
+            Quitar
+          </Link>
+        ) : null}
+      </div>
+    );
+  }
+  // Hoy no llega ninguna aquí (la pausa aceptada va en su renglón); se queda por si un estado nuevo pinta sin ícono.
   if (v.pausa.icono === null) {
     return (
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-(--a-hair) pt-3">
@@ -261,8 +287,9 @@ function PausaCelular({ v, acc }: { v: PaqueteVista; acc: Acc }) {
 }
 
 /**
- * Celular (H4, `paqCel` con «solo el número»): el número, «clases te quedan», «de 8 · Vence el 30 dic» (en pausa o en
- * revisión, «de 8 · ❄ En pausa») y el copo redondo de 44 px; «Vence en 2 días» y «Ver paquetes» en su renglón; abajo, lo de
+ * Celular y tableta (H4, `paqCel` con «solo el número»): el número, «clases te quedan», «de 8 · Vence el 30 dic» (en
+ * revisión, «de 8 · ❄ En revisión»; en pausa, la fecha del paquete y la pausa en su renglón, crítica 1) y el copo redondo
+ * de 44 px; «Vence en 2 días» y «Ver paquetes» en su renglón; abajo, lo de
  * la pausa y la fila.
  */
 export function PaqueteCelular({ v, onAviso }: { v: PaqueteVista; /** Con `null`, quita el aviso que haya. */ onAviso: (texto: string | null) => void }) {
@@ -275,7 +302,8 @@ export function PaqueteCelular({ v, onAviso }: { v: PaqueteVista; /** Con `null`
           <b className="font-medium">{v.a}</b>
           <span className="text-sm leading-[1.45] text-(--a-txt2)">
             {v.de ? `${v.de} · ` : null}
-            <Fecha v={v} />
+            {/* Con la pausa en su renglón, arriba se queda la fecha del paquete (crítica 1, respuesta al choque 3). */}
+            {v.renglon ? v.vence : <Fecha v={v} />}
           </span>
         </span>
         {v.congelar ? (

@@ -5,7 +5,7 @@ import { diaConNumero } from '@/lib/fechas-es';
 import type { Pausa } from './congelar';
 import { DIAS_TITULO } from './fechas';
 import type { MiClase, MiPaquete, MisClases } from './mis-clases';
-import { CANCEL_YA_TARDE, cancelDialog, faltanMenos, filaTexto, hastaAntes, nombrePaquete, pausaTextos, porVencerTexto, vencioTexto, type CancelDialog } from './mis-clases-textos';
+import { CANCEL_YA_TARDE, cancelDialog, faltanMenos, filaTexto, hastaAntes, nombrePaquete, pausaRenglon, pausaTextos, porVencerTexto, vencioTexto, type CancelDialog } from './mis-clases-textos';
 
 /*
  * Lo que pintan Mis clases y «Tu clase» (2d: `PdoU52…` v5, grupos A y B; `fuente\mas-2d.js`, `paqD`, `vacioD`,
@@ -135,6 +135,13 @@ export type PaqueteVista = {
   fichas: { de: number; llenas: number } | null;
   /** H5, abajo. `icono` null: en pausa, solo «Sigue el…» (el copo va arriba, con `fecha`). null: no hay nada que decir abajo. */
   pausa: { icono: 'copo' | 'info' | null; estado: string | null; texto: string } | null;
+  /** C9 (crítica 1): la pausa aceptada, empiece o no, en un renglón de celular y tableta. null sin pausa aceptada. */
+  renglon: { antes: string; fechas: string } | null;
+  /**
+   * La fecha del paquete sin el estado de la pausa («Vence el 15 ene» o «Empieza…»). Con `renglon`, la cabeza de celular
+   * y tableta la dice en vez de «En pausa»: la pausa ya va en su renglón (crítica 1, respuesta al choque 3).
+   */
+  vence: string;
   acciones: PausaAccion[];
   /** El botón redondo del copo (celular) o «Congelar» en el pie (computadora). */
   congelar: boolean;
@@ -218,18 +225,21 @@ function paqueteVista(p: MiPaquete, fila: Pick<MiPaquete, 'name'>[], reglas: Pic
   // Los de la fila no: empiezan cuando se acabe el de adelante, no en una fecha fija.
   const porEmpezar = !p.enFila && p.startsOn > today;
   const esperan = porEmpezar && p.quedan > 0;
+  const suFecha = porEmpezar ? empiezaTexto(p.startsOn, today) : vence;
   return {
     id: p.id,
     num: p.classes === null ? null : p.quedan,
     a: p.classes === null ? (reglas.ilimitadoPorDia === 1 ? 'una clase por día' : `${reglas.ilimitadoPorDia} clases por día`) : p.quedan === 1 ? (esperan ? 'clase te espera' : 'clase te queda') : esperan ? 'clases te esperan' : 'clases te quedan',
     de: p.classes === null ? null : `de ${p.classes}`,
     nombre: nombreConClases(p),
-    fecha: t?.fecha ?? (porEmpezar ? empiezaTexto(p.startsOn, today) : vence),
+    fecha: t?.fecha ?? suFecha,
     copo: !!t?.fecha,
     urge: p.porVencer === null ? null : porVencerTexto(p.porVencer),
     verPaquetes: (p.classes !== null && p.quedan === 0) || p.porVencer !== null,
     fichas: p.classes === null ? null : { de: p.classes, llenas: p.quedan },
     pausa: pz && t?.texto ? { icono: t.fecha ? null : pz.estado === 'no' ? 'info' : 'copo', estado: t.estado, texto: t.texto } : null,
+    renglon: pz?.estado === 'pausa' ? pausaRenglon(pz, today) : null,
+    vence: suFecha,
     acciones: pz ? accionesDe(pz, p.id) : [],
     // «No se pudo»: sin «Congelar» ni el copo hasta que toque «Entendido», como el dibujo (`q.cong` de mas-2d.js).
     congelar: p.puedeCongelar && pz?.estado !== 'no',

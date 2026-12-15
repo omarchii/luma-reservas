@@ -20,6 +20,7 @@ import {
   horarioTexto,
   lugarToast,
   pausaAceptadaTexto,
+  pausaRenglon,
   pausaResumen,
   pausaTextos,
   porVencerTexto,
@@ -247,9 +248,11 @@ describe('los estados de la pausa en Mis clases (H5) y quitarla (H6)', () => {
       eyebrow: 'Vencerá el 3 de enero',
       title: '¿Quitamos la pausa?',
       nota: 'Ya no podrás congelarlo otra vez.',
+      tarjeta: null,
       confirm: 'Quitar la pausa',
       ocupado: 'Quitando la pausa…',
-      keep: 'Dejarla como está',
+      // Crítica 1 (respuesta al choque 4, 2026-12-15): también la que ya corre dice «No, dejarla».
+      keep: 'No, dejarla',
       error: 'No pudimos quitar la pausa. Inténtalo de nuevo.',
     });
     expect(quitarTextos('2026-12-30')).toMatchObject({ eyebrow: 'Vencerá el 30 de diciembre' });
@@ -257,6 +260,28 @@ describe('los estados de la pausa en Mis clases (H5) y quitarla (H6)', () => {
     // La fecha cambió desde que abrió la ventana (reservó en otra pestaña): la ventana sigue abierta con la nueva.
     expect(quitarFechaCambio('2026-12-14')).toBe('La fecha cambió: tu paquete vencerá el 14 de diciembre.');
     expect(RETIRADA_TOAST).toBe('Retiraste tu solicitud. Tu paquete sigue igual.');
+  });
+
+  it('C9 (crítica 1): la pausa aceptada en un renglón de celular, con fechas cortas', () => {
+    const p = { from: '2026-12-21', to: '2026-12-25', sigue: '2026-12-26' };
+    expect(pausaRenglon(p, '2026-12-15')).toEqual({ antes: 'Pausa ', fechas: 'del 21 al 25 dic' });
+    expect(pausaRenglon({ ...p, from: '2026-12-15', to: '2026-12-18', sigue: '2026-12-19' }, '2026-12-15')).toEqual({ antes: 'En pausa. ', fechas: 'Sigue el 19 dic' });
+    // Sin dibujo, con el estilo que ya tenemos (aprobado por texto el 2026-12-15): un solo día y cruce de mes.
+    expect(pausaRenglon({ from: '2026-12-21', to: '2026-12-21', sigue: '2026-12-22' }, '2026-12-15')).toEqual({ antes: 'Pausa ', fechas: 'el 21 dic' });
+    expect(pausaRenglon({ from: '2026-12-30', to: '2027-01-03', sigue: '2027-01-04' }, '2026-12-15')).toEqual({ antes: 'Pausa ', fechas: 'del 30 dic al 3 ene' });
+  });
+
+  it('quitar una pausa que todavía no empieza: «Se pausa el…», su tarjeta y «No, dejarla» (crítica 1)', () => {
+    expect(quitarTextos('2027-01-15', '2026-12-21')).toEqual({
+      eyebrow: 'Se pausa el 21 dic',
+      title: '¿Quitamos la pausa?',
+      nota: null,
+      tarjeta: { antes: 'Tu paquete sigue como está y vence el ', fecha: '15 de enero' },
+      confirm: 'Quitar la pausa',
+      ocupado: 'Quitando la pausa…',
+      keep: 'No, dejarla',
+      error: 'No pudimos quitar la pausa. Inténtalo de nuevo.',
+    });
   });
 });
 
