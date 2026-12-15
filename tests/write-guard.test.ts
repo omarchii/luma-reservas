@@ -31,7 +31,11 @@ const NO_SESSION: Record<string, string> = {
  */
 const ALUMNA_READ: Record<string, string> = {
   'app/alumna/_acciones/entrada.ts#entryStateAction':
-    'Qué paso de la primera vez le falta: lee la sesión de la alumna para que la pantalla abra ese paso; no guarda nada.',
+    'Qué paso de la primera vez le falta: lee la sesión de la alumna para que la pantalla abra ese paso. Lo único que escribe es de la contraseña (contrasenaQueSigue, Decidido en el plan 3): con el pase del código marca que ya se le ofreció «Crea tu contraseña» o descarta el pase; sus datos no los toca.',
+  'app/alumna/_acciones/contrasena.ts#revisarCorreoNuevoAction':
+    'Crea tu cuenta, paso 1: aún no hay sesión. Solo lee si el correo tiene cuenta, con su límite por correo e IP; no guarda nada.',
+  'app/alumna/_acciones/contrasena.ts#revisarContrasenaNuevaAction':
+    'Crea tu cuenta, paso 2: aún no hay sesión. Solo revisa el largo y si es muy conocida, con su límite por IP; no guarda nada.',
   'app/alumna/_acciones/avisos.ts#pushKeyAction':
     'La llave pública de los avisos de la app (es pública: la ve cualquier navegador al suscribirse); no lee la sesión ni guarda nada.',
 };

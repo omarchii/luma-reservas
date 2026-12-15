@@ -23,12 +23,22 @@ describe('contraseñas filtradas (spec, §8)', () => {
     expect(await createRevisarFiltrada({ fetch: como(f) })('Reformer2026')).toBe('limpia');
   });
 
-  it('sin respuesta a tiempo, con error o con estado malo: «sin-respuesta»', async () => {
+  it('sin respuesta a tiempo, con error o con estado malo: «sin-respuesta», y anota solo el tipo de error', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const colgada = (_u: unknown, init?: RequestInit) =>
-      new Promise<Response>((_, rej) => init?.signal?.addEventListener('abort', () => rej(new Error('abort'))));
+      new Promise<Response>((_, rej) => init?.signal?.addEventListener('abort', () => rej(init.signal!.reason)));
     expect(await createRevisarFiltrada({ fetch: como(colgada), timeoutMs: 20 })('x12345678')).toBe('sin-respuesta');
+    expect(warn.mock.calls.at(-1)!.join(' ')).toBe('[contraseña] no respondió la revisión de conocidas: TimeoutError');
     expect(await createRevisarFiltrada({ fetch: como(async () => respuesta('', 503)) })('x12345678')).toBe('sin-respuesta');
-    expect(await createRevisarFiltrada({ fetch: como(async () => { throw new TypeError('fetch failed'); }) })('x12345678')).toBe('sin-respuesta');
+    expect(warn.mock.calls.at(-1)!.join(' ')).toBe('[contraseña] no respondió la revisión de conocidas: estado 503');
+    // El mensaje no va al registro (podría traer cualquier cosa): solo el tipo.
+    const conDatos = async () => { throw new TypeError('fetch failed x12345678 sofia@prueba.mx'); };
+    expect(await createRevisarFiltrada({ fetch: como(conDatos) })('x12345678')).toBe('sin-respuesta');
+    expect(warn.mock.calls.at(-1)!.join(' ')).toBe('[contraseña] no respondió la revisión de conocidas: TypeError');
+    const anotado = warn.mock.calls.flat().join(' ');
+    expect(anotado).not.toContain('x12345678');
+    expect(anotado).not.toContain(sha('x12345678').slice(0, 5));
+    warn.mockRestore();
   });
 
   it('la lista de prueba conoce la del dibujo', async () => {

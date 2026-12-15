@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { fixedCode } from '@/lib/alumna-auth';
+import { errorSummary } from '@/lib/alumna/safe-log';
 
 /*
  * ¿La contraseña salió en filtraciones? (spec, §8). Con el rango de Have I Been Pwned (k-anonimato): sale solo el inicio
@@ -16,6 +17,15 @@ export const FILTRADAS_TIEMPO_MS = 3000;
 /** Solo en pruebas (ALUMNA_FILTRADAS_LOCAL=1 con el código fijo): la del dibujo y otras tres. */
 export const FILTRADAS_DE_PRUEBA = ['pilates123', 'password1', '12345678', 'qwerty123'] as const;
 
+/**
+ * Sin respuesta, el registro dice por qué (spec, §8): solo el tipo de error («TimeoutError», «TypeError») o el estado.
+ * Nunca la contraseña, su hash ni el mensaje del error. guardarContrasena anota aparte que se guardó sin revisar.
+ */
+function sinRespuesta(tipo: string): Revision {
+  console.warn('[contraseña] no respondió la revisión de conocidas:', tipo);
+  return 'sin-respuesta';
+}
+
 export function createRevisarFiltrada(opts: { fetch?: typeof fetch; timeoutMs?: number } = {}): RevisarFiltrada {
   const pedir = opts.fetch ?? fetch;
   return async (password) => {
@@ -26,7 +36,7 @@ export function createRevisarFiltrada(opts: { fetch?: typeof fetch; timeoutMs?: 
         signal: AbortSignal.timeout(opts.timeoutMs ?? FILTRADAS_TIEMPO_MS),
         cache: 'no-store',
       });
-      if (!res.ok) return 'sin-respuesta';
+      if (!res.ok) return sinRespuesta(`estado ${res.status}`);
       const resto = h.slice(5);
       for (const renglon of (await res.text()).split('\n')) {
         const [sufijo, veces] = renglon.trim().split(':');
@@ -34,8 +44,8 @@ export function createRevisarFiltrada(opts: { fetch?: typeof fetch; timeoutMs?: 
         if (sufijo === resto && Number(veces) > 0) return 'filtrada';
       }
       return 'limpia';
-    } catch {
-      return 'sin-respuesta';
+    } catch (err) {
+      return sinRespuesta(errorSummary(err));
     }
   };
 }

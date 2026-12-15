@@ -7,7 +7,7 @@ import { eq } from 'drizzle-orm';
 import { db, type Db } from '@/db';
 import { student, studentAccount, studentRateLimit, studentSession, studentVerification } from '@/db/schema';
 import { CODES_PER_IP, CODES_PER_IP_PRUEBAS, createCodeLimiter, type CodeLimiter } from '@/lib/alumna/code-limit';
-import { crearPase } from '@/lib/alumna/contrasena-base';
+import { crearPase, tieneContrasenaPorCorreo } from '@/lib/alumna/contrasena-base';
 import { FALLOS_POR_IP, POR_IP_PRUEBAS, createContrasenaLimites, createFailLimiter, type ContrasenaLimites, type FailLimiter } from '@/lib/alumna/contrasena-limites';
 import { alumnaOrigin } from '@/lib/alumna/host';
 import { errorSummary } from '@/lib/alumna/safe-log';
@@ -15,7 +15,7 @@ import { IP_HEADER, clientIp } from '@/lib/client-ip';
 import { sendEmail } from '@/lib/email';
 import { emailAssetsBase } from '@/lib/email/assets';
 import { loadEmailFooter } from '@/lib/email/footer';
-import { codeEmail, emailChangeCodeEmail } from '@/lib/email/templates';
+import { codeEmail, emailChangeCodeEmail, passwordCodeEmail } from '@/lib/email/templates';
 import { PASSWORD_MAX_LENGTH } from '@/lib/password-rules';
 
 type Env = Record<string, string | undefined>;
@@ -272,16 +272,24 @@ export function createAlumnaAuth(database: Db, opts: { codeLimiter?: CodeLimiter
         changeEmail: { enabled: true, verifyCurrentEmail: false },
         ...(fixed ? { generateOTP: () => fixed } : {}),
         sendVerificationOTP: async ({ email, otp, type }) => {
-          const make = type === 'sign-in' ? codeEmail : type === 'change-email' ? emailChangeCodeEmail : null;
-          if (!make) return;
+          // forget-password es el código de Tu cuenta › Contraseña: solo nace en requestPasswordResetEmailOTP, desde el
+          // servidor (src/lib/alumna/contrasena.ts); por HTTP su ruta está cerrada y hooks.before solo deja pedir sign-in.
+          if (type !== 'sign-in' && type !== 'change-email' && type !== 'forget-password') return;
           try {
             const footer = await loadEmailFooter(database);
-            await sendEmail({ to: email, ...make({ code: otp, minutes: CODE_MINUTES, footer, assetsBase: emailAssetsBase() }) });
+            const base = { code: otp, minutes: CODE_MINUTES, footer, assetsBase: emailAssetsBase() };
+            const msg =
+              type === 'sign-in'
+                ? codeEmail(base)
+                : type === 'change-email'
+                  ? emailChangeCodeEmail(base)
+                  : passwordCodeEmail({ ...base, tiene: await tieneContrasenaPorCorreo(database, email) });
+            await sendEmail({ to: email, ...msg });
           } catch (err) {
             // La ruta responde 200 de todos modos (Better Auth no revela si salió) y la pantalla ofrece «Reenviar».
             // Solo el tipo de error: su mensaje puede traer el cuerpo de la respuesta del proveedor (con el correo).
             // No se relanza: Better Auth lo atraparía y su registro escribiría el error completo, con ese mensaje.
-            const what = type === 'sign-in' ? 'el código para entrar' : 'el código para cambiar el correo';
+            const what = type === 'sign-in' ? 'el código para entrar' : type === 'change-email' ? 'el código para cambiar el correo' : 'el código para la contraseña';
             console.error(`[correo] no salió ${what} de una alumna`, err instanceof Error ? err.name : 'error desconocido');
           }
         },

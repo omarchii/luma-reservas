@@ -387,7 +387,7 @@ describe('las acciones de la alumna', () => {
 describe('después de entrar', () => {
   it('dice qué paso le falta; con Google el nombre llega completo y se reparte', async () => {
     await enter('sofia@prueba.mx', { name: 'Sofía Martínez López' });
-    expect(await entryStateAction()).toEqual({ step: { key: 'datos', name: 'Tus datos', n: 1, of: 3, pages: ['Tus datos'] }, email: 'sofia@prueba.mx', name: 'Sofía', lastName: 'Martínez López', terminosAceptados: false });
+    expect(await entryStateAction()).toEqual({ step: { key: 'datos', name: 'Tus datos', n: 1, of: 3, pages: ['Tus datos'] }, email: 'sofia@prueba.mx', name: 'Sofía', lastName: 'Martínez López', terminosAceptados: false, contrasena: null });
   });
 
   it('con Google también le toca la casilla: llega con nombre, pero sin haber aceptado los Términos', async () => {
@@ -398,6 +398,17 @@ describe('después de entrar', () => {
     // Si ya aceptó y le falta un dato, se lo pide sin la casilla.
     await db.update(student).set({ termsAcceptedAt: new Date(), phone: null }).where(eq(student.id, id));
     expect(await entryStateAction()).toMatchObject({ step: { key: 'datos' }, terminosAceptados: true });
+  });
+
+  it('la hoja de la contraseña: con el alta pendiente no sale; ya completa y por código, «crear» una sola vez', async () => {
+    const id = await enter('sofia@prueba.mx');
+    expect(await entryStateAction()).toMatchObject({ step: { key: 'datos' }, contrasena: null });
+    // El pase de esta sesión ya se descartó: aunque termine el alta, en esta sesión no sale.
+    await db.update(student).set({ name: 'Sofía', lastName: 'Martínez', phone: '+52 998 111 5530', birthDate: '1995-03-14', healthAskedAt: new Date(), termsAcceptedAt: new Date() }).where(eq(student.id, id));
+    expect(await entryStateAction()).toMatchObject({ step: null, contrasena: null });
+    await enter('sofia@prueba.mx');
+    expect(await entryStateAction()).toMatchObject({ step: null, contrasena: 'crear' });
+    expect(await entryStateAction()).toMatchObject({ contrasena: null });
   });
 
   it('sin sesión, nada', async () => {
