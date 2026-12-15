@@ -23,9 +23,9 @@ import { cn } from '@/lib/utils';
 const offline = (): { error: AuthError } => ({ error: {} });
 
 /** `.girando` del dibujo: un arco abierto, sin pista, que da la vuelta en 0.8 s (2.4 s con «reducir movimiento»). */
-const GIRANDO = 'border-2 border-current border-r-transparent [animation-duration:.8s] motion-reduce:[animation-duration:2.4s]!';
+export const GIRANDO = 'border-2 border-current border-r-transparent [animation-duration:.8s] motion-reduce:[animation-duration:2.4s]!';
 
-function GoogleMark() {
+export function GoogleMark() {
   return (
     <svg aria-hidden viewBox="0 0 24 24" className="size-5">
       <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.27-4.74 3.27-8.1z" />
@@ -37,7 +37,7 @@ function GoogleMark() {
 }
 
 /** Una liga de la hoja (`.gj-liga .lnk`): 14 px en 44 de alto; la parte en cursiva va sin cursiva, en 400 y gris. */
-function Liga({ pregunta, children, ...props }: { pregunta: string; children: ReactNode } & React.ComponentProps<'button'>) {
+export function Liga({ pregunta, children, ...props }: { pregunta: string; children: ReactNode } & React.ComponentProps<'button'>) {
   return (
     <button type="button" className={aTextLink} {...props}>
       <span>
