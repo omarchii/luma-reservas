@@ -72,11 +72,15 @@ export function HojaContrasena({ rotulo, modo, email, onGuardar, onListo, onGuar
     }
   }
 
-  const titulo = modo === 'crear' ? <>Crea tu <em>contraseña.</em></> : <>Tu contraseña <em>nueva.</em></>;
+  // Sin cursiva ni color aparte: así salen en el dibujo (`j-cre-*`, `k-con-*`: `.ln em{font-style:normal}` y el acento del
+  // título en carbón), como «Qué gusto verte.» de Entrar.
+  const titulo = modo === 'crear' ? 'Crea tu contraseña.' : 'Tu contraseña nueva.';
   const fallaBoton = error?.campo === 'boton';
   return (
     // Con el teclado, la hoja tiene alto fijo: este bloque se deja achicar (y lo de abajo del título rueda por dentro).
-    <form onSubmit={guardar} noValidate className="flex flex-col gap-3 group-data-[teclado]/hoja:min-h-0">
+    // La cabeza fija del celular (`ASheetHeader`) tapa 16 px abajo, el aire de siempre; aquí hay 12 entre piezas: tapa 12 y
+    // no 4 px de lo primero (lo mismo que Entrar en `entrar-flow.tsx`).
+    <form onSubmit={guardar} noValidate className="flex flex-col gap-3 group-data-[teclado]/hoja:min-h-0 max-[600px]:[&>[data-cabeza]]:-mb-3 max-[600px]:[&>[data-cabeza]]:pb-3">
       <ASheetHeader
         compact
         leadAncho
