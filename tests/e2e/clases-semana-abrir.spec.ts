@@ -17,6 +17,8 @@ const mas = (f: string, k: number) => new Date(enUtc(f).getTime() + k * 86_400_0
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const elDia = (f: string) => `${DIAS[enUtc(f).getUTCDay()]} ${Number(f.slice(8))}`;
+/** Lo que el navegador dijo como error o aviso en cada prueba (`beforeEach`), para el instrumento de `semanaQuieta`. */
+const erroresDe = new WeakMap<Page, string[]>();
 
 /**
  * Antes de contar: una sola semana, la pedida, con sus días una vez cada uno. Las cuentas de `porAbrir` son una foto del
@@ -25,6 +27,18 @@ const elDia = (f: string) => `${DIAS[enUtc(f).getUTCDay()]} ${Number(f.slice(8))
  * que hay. Por si vuelve después de esta espera, `fechas` cuenta cada fecha una vez.
  */
 async function semanaQuieta(page: Page, lunes: string) {
+  // Instrumento (la CI no sube trazas): si la primera foto no es una sola semana con cada día una vez, se escribe en el
+  // registro con lo que el navegador dijo como error. Así, si vuelve, se sabe si eran dos semanas o días repetidos en una.
+  const foto = await page.evaluate(() =>
+    [...document.querySelectorAll('[data-vista="semana"]')].map((s) => ({
+      semana: s.getAttribute('data-semana'),
+      seVe: s.checkVisibility(),
+      dias: [...s.querySelectorAll('[data-dia]')].map((d) => d.getAttribute('data-dia')),
+    })),
+  );
+  if (foto.length !== 1 || new Set(foto[0].dias).size !== foto[0].dias.length) {
+    console.log(`::warning::semana-abrir: la semana ${lunes} salió repetida antes de esperar: ${JSON.stringify({ hora: new Date().toISOString(), foto, errores: erroresDe.get(page) ?? [] })}`);
+  }
   await expect(semana(page)).toHaveCount(1);
   await expect(semana(page)).toHaveAttribute('data-semana', lunes);
   await expect.poll(async () => { const f = await todas(page); return f.length >= 6 && f.length === new Set(f).size; }, { message: 'la semana trae sus 6 o 7 días, cada uno una vez' }).toBe(true);
@@ -101,6 +115,13 @@ test.describe.serial('Gerencia abre la semana', () => {
   test.use({ storageState: DUENA });
   // Gasta estado (abre días de la base): un reintento encontraría la semana ya abierta.
   test.describe.configure({ retries: 0 });
+  // Para el instrumento de `semanaQuieta`: los errores y avisos del navegador (llaves repetidas, hidratación).
+  test.beforeEach(({ page }) => {
+    const errores: string[] = [];
+    erroresDe.set(page, errores);
+    page.on('console', (m) => void ((m.type() === 'error' || m.type() === 'warning') && errores.push(m.text().slice(0, 300))));
+    page.on('pageerror', (e) => void errores.push(`pageerror: ${e.message.slice(0, 300)}`));
+  });
 
   test('sin red: lo dice y la semana se queda como estaba', async ({ page }) => {
     const { antes } = await porAbrir(page);
