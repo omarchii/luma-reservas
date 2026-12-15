@@ -30,10 +30,10 @@ Esta spec dice qué hace el sistema en cada punto de la primera crítica del pan
   - Sí corren `tsc`, `lint`, las pruebas rápidas de lo tocado (Vitest y `test:pg`) y la CI al subir la rama.
   - Hay migración y pantallas, así que antes de unir la CI de la rama tiene que salir en verde. La «Red» corre sola en GitHub; su lista se lee antes de unir, solo para ver que no cambió nada fuera de esta crítica.
   - Las pruebas de navegador que hoy prueban lo que cambia (textos, hojas, el atajo) se ponen al día. Se corren en la CI, no aquí.
-- **Se une en el lote C2** («Cuándo se une cada cosa», `HOJA-DE-RUTA.md`): una rama, `reservas-critica-dibujo`, con `--ff-only` y con el OK del usuario.
+- **Se une en el lote C3** («Cuándo se une cada cosa», `HOJA-DE-RUTA.md`): una rama, `reservas-critica-dibujo`, con `--ff-only` y con el OK del usuario.
 - **El repo es público:** en el código, las pruebas y esta spec, los ejemplos van sin nombres reales de coaches ni precios.
 
-## 3. La base: una migración, la 0027
+## 3. La base: una migración, la 0029 (después de la 0027 de la contraseña y la 0028 de la crítica de la alumna)
 
 Una sola migración para toda la rama, en la primera tanda; dos en la misma rama chocan en `drizzle\meta`. Se genera con `pnpm db:generate`.
 
@@ -147,7 +147,7 @@ Nada más cambia en la base:
 
 **El domingo.**
 - Sale siempre en Ajustes, cerrado de entrada (hoy, `diasVisibles` lo esconde si no tiene horas).
-- «Abrir los domingos» abre la hoja del turno de ese día. Un domingo abierto no se guarda hasta que tiene su primer turno.
+- «Abrir los domingos» deja el domingo abierto con sus turnos vacíos, como el dibujo (manda sobre lo que decía aquí antes: «abre la hoja del turno»). Un domingo abierto no se guarda hasta que tiene su primer turno.
 - Para cerrarlo se quitan sus turnos con la hoja de siempre. No hace falta ningún dato nuevo.
 
 ## 7. F4 · El margen de computadora
@@ -260,7 +260,7 @@ Nada más cambia en la base:
 
 Hoy el aviso guarda solo su título y su cuerpo ya armados, y `noticeEmail` no tiene de dónde sacar la hora, la coach ni lo de antes.
 
-- **Al crear el aviso,** quien lo crea llena `student_notification.datos` (migración 0027) con una foto del momento, con versión. Solo para los cuatro que tienen correo:
+- **Al crear el aviso,** quien lo crea llena `student_notification.datos` (migración 0029) con una foto del momento, con versión. Solo para los cuatro que tienen correo:
 
 | Aviso | Dónde se crea | Datos |
 |---|---|---|
@@ -323,7 +323,7 @@ Se anota en la memoria de permisos (`luma-permisos`) al cerrar el bloque.
 
 ## 14. Qué va a la vez (para el plan)
 
-1. **Primero, sola:** la migración 0027 y `claseVisible` y `bookingWindow`, porque F1 lo lee todo.
+1. **Primero, sola** (cuando A1 y C2 estén en `reservas-2`): la migración 0029 y `claseVisible` y `bookingWindow`, porque F1 lo lee todo.
 2. **Luego, cuatro líneas a la vez** (no comparten archivos):
    - **Clases:** F1 y F2, en `clases\`, `abrir-dias.ts`, `clase-extra.ts` y `semana.ts`. F2 escribe el horario, así que su parte de servidor va después de la de F3.
    - **Ajustes:** F3 (horario) y F5 (paquetes).
