@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, isNull, sql } from 'drizzle-orm';
 import type { Db, DbOrTx } from '@/db';
 import { diaAbierto, scheduleSlot, scheduleVersion, teamMember } from '@/db/schema';
 import { CambioMientrasError, marcaDe } from '@/lib/ajustes/marca';
@@ -28,7 +28,7 @@ import {
 import { HORA, UNA_POR_HORA, YA_HAY_OTRA } from '@/lib/booking/class-move';
 import { guardarReglasTx } from '@/lib/booking/rules';
 import { addDays, dayLabelShort, isRealDate, laHora, studioDate, studioTime, timeLabel, weekdayOf } from '@/lib/booking/time';
-import { TURNOS, turnoDe, type Turno } from '@/lib/booking/turno';
+import { MAX_COACHES_TURNO, SON_CUATRO, TURNOS, turnoDe, type Turno } from '@/lib/booking/turno';
 import { UserFacingError, isUniqueViolation } from '@/lib/errors';
 import { DIAS } from '@/lib/fechas-es';
 import type { PhotoStorage } from '@/lib/photos/storage';
@@ -44,6 +44,7 @@ import { puede, type Equipo } from './acceso';
  */
 
 export { DIAS };
+export { MAX_COACHES_TURNO, SON_CUATRO };
 
 export type HoraDelTurno = { time: string; coachId: string; durationMinutes: number };
 /** Un turno: sus horas de hoy, los cambios guardados para después y la marca (de todas sus versiones). */
@@ -62,12 +63,14 @@ export type HorarioEquipo = {
   abreDias: { valor: number; hasta: string; marca: string };
 };
 
-/** Lo que llega para cambiar un turno desde una fecha. Sin horas, se quita el turno (y `coachId` no importa). */
-export type EntradaHorario = { weekday: number; turno: Turno; desde: string; coachId: string | null; horas: string[]; durationMinutes?: number };
-/** Ya revisada: sin horas (se quita el turno), sin coach ni duración; con horas, con su coach y su duración. */
+/** Una hora del turno con quien la da (F3: cada hora con su coach, hasta `MAX_COACHES_TURNO` coaches distintas). */
+export type HoraTurno = { hora: string; coachId: string };
+/** Lo que llega para cambiar un turno desde una fecha. Sin horas, se quita el turno. */
+export type EntradaHorario = { weekday: number; turno: Turno; desde: string; horas: HoraTurno[]; durationMinutes?: number };
+/** Ya revisada: sin horas (se quita el turno), sin duración; con horas, cada una con su coach, y la duración. */
 export type Revisada = { weekday: number; turno: Turno; desde: string } & (
-  | { coach: null; horas: []; durationMinutes: null }
-  | { coach: { id: string; name: string }; horas: string[]; durationMinutes: number }
+  | { horas: []; durationMinutes: null }
+  | { horas: { time: string; coach: { id: string; name: string } }[]; durationMinutes: number }
 );
 
 export type VersionDelTurno = { id: string; weekday: number; turno: Turno; desde: string; horas: HoraDelTurno[] };
@@ -102,7 +105,7 @@ const desdeLaFecha = (versiones: VersionDelTurno[], fecha: string): VersionDelTu
 };
 
 /** La duración más común de unas horas (la primera, si empatan); `null` sin horas. */
-function duracionDe(horas: HoraDelTurno[]): number | null {
+export function duracionDe(horas: HoraDelTurno[]): number | null {
   const n = new Map<number, number>();
   for (const h of horas) n.set(h.durationMinutes, (n.get(h.durationMinutes) ?? 0) + 1);
   let mejor: number | null = null;
@@ -163,8 +166,15 @@ export async function revisarEntrada(db: DbOrTx, input: EntradaHorario, now: Dat
   if (input.desde < today) throw new UserFacingError('Esa fecha ya pasó.', 'desde');
   if (input.desde > addDays(today, 365)) throw new UserFacingError('Elige una fecha de aquí a un año.', 'desde');
   revisarDesde(input.desde, ven);
-  if (!Array.isArray(input.horas) || input.horas.some((h) => typeof h !== 'string' || !HORA.test(h))) throw new UserFacingError('Revisa las horas.', 'horas');
-  const horas = [...input.horas].sort();
+  if (
+    !Array.isArray(input.horas) ||
+    input.horas.some((h) => !h || typeof h.hora !== 'string' || !HORA.test(h.hora) || typeof h.coachId !== 'string' || h.coachId === '')
+  ) {
+    throw new UserFacingError('Revisa las horas.', 'horas');
+  }
+  const pedidas = [...input.horas].sort((a, b) => a.hora.localeCompare(b.hora));
+  const horas = pedidas.map((h) => h.hora);
+  // Una hora la da una sola coach: dos renglones con la misma hora son una hora repetida.
   if (new Set(horas).size !== horas.length) throw new UserFacingError('Hay una hora repetida.', 'horas');
   if (horas.some((h) => turnoDe(h) !== input.turno)) {
     throw new UserFacingError(
@@ -173,22 +183,23 @@ export async function revisarEntrada(db: DbOrTx, input: EntradaHorario, now: Dat
     );
   }
   const base = { weekday: input.weekday, turno: input.turno, desde: input.desde };
-  // Sin horas se quita el turno: la coach y la duración no importan.
-  if (horas.length === 0) return { ...base, coach: null, horas: [], durationMinutes: null };
+  // Sin horas se quita el turno: la duración no importa.
+  if (horas.length === 0) return { ...base, horas: [], durationMinutes: null };
   // Sin duración, la del propio turno en esa fecha (editar solo las horas no le cambia la duración); si el turno no tenía
   // horas, la más común de las horas que valen esta semana (tarea 4: `loadEstudio(db, now)`).
   const propio = desdeLaFecha(await versionesDe(db, { weekday: input.weekday, turno: input.turno }), input.desde)[0];
   const durationMinutes = input.durationMinutes ?? duracionDe(propio?.horas ?? []) ?? (await loadEstudio(db, now)).minutos;
   if (!Number.isInteger(durationMinutes) || durationMinutes < 30 || durationMinutes > 120) throw new UserFacingError('La clase dura de 30 a 120 minutos.', 'durationMinutes');
-  if (!input.coachId) throw new UserFacingError('Elige quién da la clase.', 'coachId');
+  const ids = [...new Set(pedidas.map((h) => h.coachId))];
+  if (ids.length > MAX_COACHES_TURNO) throw new UserFacingError(SON_CUATRO, 'horas');
   // Solo fichas de instructora que siguen en el equipo (como `changeClassCoach`).
-  const [coach] = isUuid(input.coachId)
+  const coaches = ids.every(isUuid)
     ? await db
         .select({ id: teamMember.id, name: teamMember.name })
         .from(teamMember)
-        .where(and(eq(teamMember.id, input.coachId), eq(teamMember.kind, 'instructora'), isNull(teamMember.removedAt)))
+        .where(and(inArray(teamMember.id, ids), eq(teamMember.kind, 'instructora'), isNull(teamMember.removedAt)))
     : [];
-  if (!coach) throw new UserFacingError('No encontramos a esa coach.', 'coachId');
+  if (coaches.length !== ids.length) throw new UserFacingError('No encontramos a esa coach.', 'horas');
   for (const h of horas) {
     if (minutesOf(h) + durationMinutes > 24 * 60) throw new UserFacingError(`A ${laHora(h)} la clase terminaría al día siguiente.`, 'horas');
   }
@@ -196,7 +207,8 @@ export async function revisarEntrada(db: DbOrTx, input: EntradaHorario, now: Dat
     if (minutesOf(horas[i - 1]) + durationMinutes > minutesOf(horas[i])) throw new UserFacingError(`Las clases de ${laHora(horas[i - 1])} y de ${laHora(horas[i])} se enciman.`, 'horas');
   }
   await revisarOtroTurno(db, input.weekday, input.turno, input.desde, horas, durationMinutes);
-  return { ...base, coach, horas, durationMinutes };
+  const porId = new Map(coaches.map((c) => [c.id, c]));
+  return { ...base, horas: pedidas.map((h) => ({ time: h.hora, coach: porId.get(h.coachId)! })), durationMinutes };
 }
 
 /**
@@ -206,7 +218,7 @@ export async function revisarEntrada(db: DbOrTx, input: EntradaHorario, now: Dat
  * importar la fecha, también cuando solo se guarda. El horario no toca clases hechas a mano; un encime con una de ellas lo
  * dice `planDelDia` en las fechas ya creadas.
  */
-async function revisarOtroTurno(db: DbOrTx, weekday: number, turno: Turno, desde: string, horas: string[], durationMinutes: number): Promise<void> {
+export async function revisarOtroTurno(db: DbOrTx, weekday: number, turno: Turno, desde: string, horas: string[], durationMinutes: number): Promise<void> {
   const otro: Turno = turno === 'manana' ? 'tarde' : 'manana';
   for (const v of desdeLaFecha(await versionesDe(db, { weekday, turno: otro }), desde)) {
     for (const h of horas) {
@@ -219,9 +231,26 @@ async function revisarOtroTurno(db: DbOrTx, weekday: number, turno: Turno, desde
   }
 }
 
+/** Las horas de lo revisado, cada una con su coach y la duración del turno. Sin horas, ninguna. */
+function horasDeLaRevisada(v: Revisada): HoraDelTurno[] {
+  if (v.durationMinutes === null) return [];
+  const durationMinutes = v.durationMinutes;
+  return v.horas.map((h) => ({ time: h.time, coachId: h.coach.id, durationMinutes }));
+}
+
 /** Las horas nuevas para comparar (en la vista previa aún no tienen renglón). Sin horas, ninguna. */
-export const nuevasDe = (v: Revisada): HoraNueva[] =>
-  v.coach ? v.horas.map((time) => ({ slotId: null, time, coachId: v.coach.id, durationMinutes: v.durationMinutes })) : [];
+export const nuevasDe = (v: Revisada): HoraNueva[] => horasDeLaRevisada(v).map((h) => ({ slotId: null, ...h }));
+
+/** «José, 6:00 PM; Andy, 7:00 PM y 8:00 PM» (la bitácora): cada coach con sus horas, en el orden de su primera hora. */
+function quienDaQue(v: Revisada): string {
+  const grupos: { id: string; name: string; horas: string[] }[] = [];
+  for (const h of v.horas) {
+    const g = grupos.find((x) => x.id === h.coach.id);
+    if (g) g.horas.push(h.time);
+    else grupos.push({ id: h.coach.id, name: h.coach.name, horas: [h.time] });
+  }
+  return grupos.map((g) => `${coachShortName(g.name)}, ${joinEs(g.horas.map(timeLabel))}`).join('; ');
+}
 
 export type VistaPrevia = ResumenCambio & {
   /** Desde qué fecha vale (ya revisada: las alumnas aún no la ven). */
@@ -314,7 +343,7 @@ export async function guardarHorario(
       const antes = await versionesDe(tx, donde);
       const actual = turnoHorario(v.weekday, v.turno, antes, today);
       if (input.marca !== actual.marca) throw new CambioMientrasError(actual);
-      const horas: HoraDelTurno[] = v.coach ? v.horas.map((time) => ({ time, coachId: v.coach.id, durationMinutes: v.durationMinutes })) : [];
+      const horas = horasDeLaRevisada(v);
       const enD = antes.filter((x) => x.desde <= v.desde).at(-1);
       if (!antes.some((x) => x.desde > v.desde) && marcaDe(enD?.horas ?? []) === marcaDe(horas)) throw new UserFacingError('Así ya está el horario desde esa fecha.');
       const fechas = await fechasPorAplicar(tx, v.desde, ven);
@@ -340,9 +369,10 @@ export async function guardarHorario(
         action: 'horario.guardar',
         entity: 'horario',
         entityId: `${v.weekday}-${v.turno}`,
-        summary: v.coach
-          ? `Cambió el ${DIAS[v.weekday]} ${enElTurno(v.turno)} ${desde}: ${coachShortName(v.coach.name)}, ${joinEs(v.horas.map(timeLabel))}`
-          : `Quitó las clases del ${DIAS[v.weekday]} ${enElTurno(v.turno)} ${desde}`,
+        summary:
+          v.horas.length > 0
+            ? `Cambió el ${DIAS[v.weekday]} ${enElTurno(v.turno)} ${desde}: ${quienDaQue(v)}`
+            : `Quitó las clases del ${DIAS[v.weekday]} ${enElTurno(v.turno)} ${desde}`,
       });
       return { turno: turnoHorario(v.weekday, v.turno, await versionesDe(tx, donde), today), cambios, soloSeGuarda: fechas.length === 0, diasQueSeQuedan };
     });

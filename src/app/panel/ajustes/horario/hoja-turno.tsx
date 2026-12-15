@@ -72,7 +72,13 @@ export function HojaTurno({ turno: deLaPagina, opciones, coaches, hoy, open, onO
   // toque quitaría sin decirlo el cambio que la otra persona guardó para después.
   const [trasChoque, setTrasChoque] = useState(false);
   const boton = trasChoque ? CAMBIA_ALGO : botonDelTurno(turno, eleccion, hoy);
-  const entrada = { weekday: turno.weekday, turno: turno.turno, desde: eleccion.desde, coachId: eleccion.coachId, horas: eleccion.horas };
+  // Puente hasta B2 (la hoja con un renglón por coach): la coach elegida da todas las horas, como hasta hoy.
+  const entrada = {
+    weekday: turno.weekday,
+    turno: turno.turno,
+    desde: eleccion.desde,
+    horas: eleccion.coachId ? eleccion.horas.map((hora) => ({ hora, coachId: eleccion.coachId! })) : [],
+  };
   // La vista previa solo cuando hay algo que guardar; una respuesta vieja no pisa la de ahora (`useLectura`).
   const clave = boton.apagado ? null : JSON.stringify(entrada);
   const previa = useLectura(clave, () => vistaPreviaHorarioAction(entrada));

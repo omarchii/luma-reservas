@@ -16,6 +16,7 @@ import { writeState } from '@/lib/system-state';
 import { VIEW_AS_BLOCKED, type PanelSession } from '@/lib/view-as';
 import { SISTEMA, alumna, fillClass, makeClass, makeStudent, makeStudio, type Filled, type Studio } from './helpers/booking';
 import { createTestDb, makeMember } from './helpers/db';
+import { de } from './helpers/horario';
 
 // Las acciones leen la sesión de Next: aquí se reemplaza por una de prueba. `revalidados` junta cada `revalidatePath`.
 const state = vi.hoisted(() => ({ session: null as (PanelSession & { sessionId: string }) | null, revalidados: [] as unknown[][] }));
@@ -115,7 +116,7 @@ const datos = <T>(r: ActionResult<T>): T => {
  * El turno del lunes en la tarde con Gaby, desde un lunes que las alumnas aún no ven (el de la semana después de la que
  * sigue: más allá de hoy + 7; regla del 2026-12-08): lo que manda la pantalla del horario.
  */
-const turno = () => ({ weekday: 0, turno: 'tarde' as const, desde: lunesDespues(addDays(HOY, 7)), coachId: studio.coachId, horas: ['18:00', '19:00'] });
+const turno = () => ({ weekday: 0, turno: 'tarde' as const, desde: lunesDespues(addDays(HOY, 7)), horas: de(studio.coachId, ['18:00', '19:00']) });
 
 describe('acciones de la semana y de Ajustes', () => {
   it('datos que no son de fiar: «Revisa los datos.» sin llegar al servicio', async () => {

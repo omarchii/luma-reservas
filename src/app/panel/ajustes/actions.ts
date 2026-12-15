@@ -31,12 +31,8 @@ const turnoSchema = z.object({
   weekday: z.number().int().min(0).max(6),
   turno: z.enum(['manana', 'tarde']),
   desde: fecha,
-  // Sin horas (quitar el turno) puede no venir; con horas, el servicio la pide.
-  coachId: z
-    .union([id, z.literal(''), z.null()])
-    .optional()
-    .transform((v) => v || null),
-  horas: z.array(z.string().min(1).max(5)).max(24),
+  // Cada hora con su coach (F3). Sin horas se quita el turno. Cuántas coaches caben lo revisa el servicio.
+  horas: z.array(z.object({ hora: z.string().min(1).max(5), coachId: id })).max(24),
   durationMinutes: z.number().int().optional(),
 });
 const guardarHorarioSchema = turnoSchema.extend({ marca });
@@ -50,7 +46,7 @@ const previaSacarSchema = z.object({ reformerId: id });
 // `visto`: la marca de la vista previa que enseñó la hoja (`previaSacarAction`).
 const sacarSchema = z.object({ reformerId: id, visto: marca });
 
-type TurnoEntrada = { weekday: number; turno: 'manana' | 'tarde'; desde: string; coachId?: string | null; horas: string[]; durationMinutes?: number };
+type TurnoEntrada = { weekday: number; turno: 'manana' | 'tarde'; desde: string; horas: { hora: string; coachId: string }[]; durationMinutes?: number };
 
 /** Después de guardar, el panel se vuelve a leer (en una acción, `revalidatePath` refresca lo que se está viendo). */
 const refrescar = <T>(r: ActionResult<T>) => {

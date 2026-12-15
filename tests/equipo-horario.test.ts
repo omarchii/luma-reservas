@@ -13,7 +13,7 @@ import { memoryStorage } from '@/lib/photos/storage';
 import { createTestDb } from './helpers/db';
 import { SISTEMA, at, makeStudent } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
-import { LUNES, claseEn, semanaDePrueba, version, type Semana } from './helpers/horario';
+import { LUNES, claseEn, de, semanaDePrueba, version, type Semana } from './helpers/horario';
 
 /** Al equipo no se le habla como a la alumna: ningún texto que le llegue dice «tu», «tus», «tienes» ni «te». */
 const A_LA_ALUMNA = /\b(tu|tus|tienes|te)\b/i;
@@ -122,7 +122,7 @@ describe('vista previa del horario', () => {
     await reservarPorAlumna(db, gerencia, { studentId: id, classId: (await claseEn(db, fecha, hora)).id }, LUNES);
     return id;
   }
-  const ejemplo = (desde: string) => ({ weekday: 0, turno: 'tarde' as const, desde, coachId: s.andy, horas: ['19:00', '20:00'] });
+  const ejemplo = (desde: string) => ({ weekday: 0, turno: 'tarde' as const, desde, horas: de(s.andy, ['19:00', '20:00']) });
   const cuantas = async () => ({
     clases: (await db.select({ n: count() }).from(classSession))[0].n,
     versiones: (await db.select({ n: count() }).from(scheduleVersion))[0].n,
@@ -177,13 +177,13 @@ describe('vista previa del horario', () => {
   });
 
   it('mover y crear: la de las 6 PM pasa a las 5 PM y se suma una a las 9 PM', async () => {
-    expect(await vistaPreviaHorario(db, gerencia, { ...ejemplo('2026-12-21'), horas: ['17:00', '19:00', '20:00', '21:00'] }, LUNES)).toMatchObject({
+    expect(await vistaPreviaHorario(db, gerencia, { ...ejemplo('2026-12-21'), horas: de(s.andy, ['17:00', '19:00', '20:00', '21:00']) }, LUNES)).toMatchObject({
       mover: 1, coach: 3, cancelar: 0, crear: 1,
     });
   });
 
   it('cambiar solo la duración no cuenta en el resumen', async () => {
-    expect(await vistaPreviaHorario(db, gerencia, { ...ejemplo('2026-12-21'), coachId: s.jose, horas: ['18:00', '19:00', '20:00'], durationMinutes: 60 }, LUNES)).toEqual({
+    expect(await vistaPreviaHorario(db, gerencia, { ...ejemplo('2026-12-21'), horas: de(s.jose, ['18:00', '19:00', '20:00']), durationMinutes: 60 }, LUNES)).toEqual({
       mover: 0, coach: 0, cancelar: 0, crear: 0, desde: '2026-12-21', seQuedan: [], choque: null, soloSeGuarda: false, cerrados: [], diasQueSeQuedan: [],
     });
   });
@@ -191,7 +191,7 @@ describe('vista previa del horario', () => {
   it('si el día quedaría encimado, lo dice en `choque`, sin error y sin escribir nada', async () => {
     // Una extra el lunes 21 a las 4:30 PM: la de las 6 movida a las 5 se le encimaría.
     await db.insert(classSession).values({ localDate: '2026-12-21', startsAt: at('2026-12-21', '16:30'), durationMinutes: 50, coachId: s.studio.coachId, extra: true });
-    expect(await vistaPreviaHorario(db, gerencia, { ...ejemplo('2026-12-21'), horas: ['17:00', '19:00', '20:00'] }, LUNES)).toMatchObject({
+    expect(await vistaPreviaHorario(db, gerencia, { ...ejemplo('2026-12-21'), horas: de(s.andy, ['17:00', '19:00', '20:00']) }, LUNES)).toMatchObject({
       mover: 1,
       choque: 'El lun 21 dic quedarían encimadas la clase de las 4:30 PM y la de las 5:00 PM. Mueve o cancela una antes de guardar.',
     });
@@ -200,7 +200,7 @@ describe('vista previa del horario', () => {
   it('una hora nueva que se encima con una clase con alumnas: el choque dice cuál es', async () => {
     // El equipo le reservó a Ana el lunes 21 a las 6 PM. Con 6:30 y 7:30, la de las 7 pasaría a las 6:30.
     await reservaDelEquipo('Ana', '2026-12-21', '18:00');
-    expect(await vistaPreviaHorario(db, gerencia, { ...ejemplo('2026-12-21'), horas: ['18:30', '19:30'] }, LUNES)).toMatchObject({
+    expect(await vistaPreviaHorario(db, gerencia, { ...ejemplo('2026-12-21'), horas: de(s.andy, ['18:30', '19:30']) }, LUNES)).toMatchObject({
       choque:
         'El lun 21 dic la clase de las 6:00 PM ya tiene alumnas y quedaría encimada con la de las 6:30 PM del horario nuevo. Para guardar, primero hay que moverla o cancelarla desde Clases.',
     });
@@ -218,16 +218,16 @@ describe('vista previa del horario', () => {
       // Regla del 2026-12-08: hoy y el 14 ya los ven.
       [{ desde: '2026-12-07' }, yaLaVen, 'desde'],
       [{ desde: '2026-12-14' }, yaLaVen, 'desde'],
-      [{ horas: ['7pm'] }, 'Revisa las horas.', 'horas'],
-      [{ horas: ['19:00', '19:00'] }, 'Hay una hora repetida.', 'horas'],
-      [{ horas: ['10:00'] }, 'Las clases de la tarde empiezan a las 2:00 PM o después.', 'horas'],
-      [{ turno: 'manana', horas: ['15:00'] }, 'Las clases de la mañana empiezan antes de las 2:00 PM.', 'horas'],
+      [{ horas: de(s.andy, ['7pm']) }, 'Revisa las horas.', 'horas'],
+      [{ horas: de(s.andy, ['19:00', '19:00']) }, 'Hay una hora repetida.', 'horas'],
+      [{ horas: de(s.andy, ['10:00']) }, 'Las clases de la tarde empiezan a las 2:00 PM o después.', 'horas'],
+      [{ turno: 'manana', horas: de(s.andy, ['15:00']) }, 'Las clases de la mañana empiezan antes de las 2:00 PM.', 'horas'],
       [{ durationMinutes: 200 }, 'La clase dura de 30 a 120 minutos.', 'durationMinutes'],
-      [{ coachId: null }, 'Elige quién da la clase.', 'coachId'],
-      [{ coachId: s.ximena }, 'No encontramos a esa coach.', 'coachId'],
-      [{ coachId: s.ida }, 'No encontramos a esa coach.', 'coachId'],
-      [{ horas: ['23:30'] }, 'A las 11:30 PM la clase terminaría al día siguiente.', 'horas'],
-      [{ horas: ['19:00', '19:30'] }, 'Las clases de las 7:00 PM y de las 7:30 PM se enciman.', 'horas'],
+      [{ horas: [{ hora: '19:00', coachId: '' }] }, 'Revisa las horas.', 'horas'],
+      [{ horas: de(s.ximena, ['19:00']) }, 'No encontramos a esa coach.', 'horas'],
+      [{ horas: de(s.ida, ['19:00']) }, 'No encontramos a esa coach.', 'horas'],
+      [{ horas: de(s.andy, ['23:30']) }, 'A las 11:30 PM la clase terminaría al día siguiente.', 'horas'],
+      [{ horas: de(s.andy, ['19:00', '19:30']) }, 'Las clases de las 7:00 PM y de las 7:30 PM se enciman.', 'horas'],
     ];
     for (const [cambio, mensaje, field] of casos) {
       await expect(vistaPreviaHorario(db, gerencia, { ...ejemplo('2026-12-21'), ...cambio }, LUNES)).rejects.toMatchObject({ message: mensaje, field });
@@ -235,7 +235,7 @@ describe('vista previa del horario', () => {
   });
 
   it('sin horas se quita el turno y la coach no importa', async () => {
-    expect(await vistaPreviaHorario(db, gerencia, { ...ejemplo('2026-12-21'), horas: [], coachId: null }, LUNES)).toEqual({
+    expect(await vistaPreviaHorario(db, gerencia, { ...ejemplo('2026-12-21'), horas: [] }, LUNES)).toEqual({
       mover: 0, coach: 0, cancelar: 3, crear: 0, desde: '2026-12-21', seQuedan: [], choque: null, soloSeGuarda: false, cerrados: [], diasQueSeQuedan: [],
     });
   });
@@ -264,20 +264,20 @@ describe('vista previa del horario', () => {
     });
 
     it('cambiar la tarde no se queda con ella: la hora nueva de las 5 PM sí se crea', async () => {
-      expect(await vistaPreviaHorario(db, gerencia, { ...ejemplo('2026-12-21'), coachId: s.jose, horas: ['17:00', '18:00', '19:00', '20:00'] }, LUNES)).toEqual({
+      expect(await vistaPreviaHorario(db, gerencia, { ...ejemplo('2026-12-21'), horas: de(s.jose, ['17:00', '18:00', '19:00', '20:00']) }, LUNES)).toEqual({
         mover: 0, coach: 0, cancelar: 0, crear: 1, desde: '2026-12-21', seQuedan: [], choque: null, soloSeGuarda: false, cerrados: [], diasQueSeQuedan: [],
       });
     });
 
     it('cambiar la mañana sin cambios no la crea otra vez a las 9 AM', async () => {
-      expect(await vistaPreviaHorario(db, gerencia, { weekday: 0, turno: 'manana', desde: '2026-12-21', coachId: s.ross, horas: ['08:00', '09:00'] }, LUNES)).toEqual({
+      expect(await vistaPreviaHorario(db, gerencia, { weekday: 0, turno: 'manana', desde: '2026-12-21', horas: de(s.ross, ['08:00', '09:00']) }, LUNES)).toEqual({
         mover: 0, coach: 0, cancelar: 0, crear: 0, desde: '2026-12-21', seQuedan: [], choque: null, soloSeGuarda: false, cerrados: [], diasQueSeQuedan: [],
       });
     });
   });
 
   describe('las horas nuevas no se enciman con las del otro turno (revisión, I2)', () => {
-    const tarde = (desde: string, horas: string[]) => ({ ...ejemplo(desde), horas });
+    const tarde = (desde: string, horas: string[]) => ({ ...ejemplo(desde), horas: de(s.andy, horas) });
 
     it('con la versión que vale en esa fecha, también cuando solo se guarda', async () => {
       await version(db, { weekday: 0, turno: 'manana', desde: '2026-12-21', horas: ['08:00', '13:30'], coachId: s.ross });
@@ -297,14 +297,14 @@ describe('vista previa del horario', () => {
 
     it('al cambiar la mañana, revisa la tarde; si una termina cuando empieza la otra, no se enciman', async () => {
       await expect(
-        vistaPreviaHorario(db, gerencia, { weekday: 0, turno: 'manana', desde: '2026-12-28', coachId: s.ross, horas: ['13:30'], durationMinutes: 60 }, LUNES),
+        vistaPreviaHorario(db, gerencia, { weekday: 0, turno: 'manana', desde: '2026-12-28', horas: de(s.ross, ['13:30']), durationMinutes: 60 }, LUNES),
       ).resolves.toMatchObject({ soloSeGuarda: true, choque: null });
       await version(db, { weekday: 0, turno: 'tarde', desde: '2026-12-28', horas: ['14:20', '18:00'], coachId: s.jose });
-      await expect(vistaPreviaHorario(db, gerencia, { weekday: 0, turno: 'manana', desde: '2026-12-28', coachId: s.ross, horas: ['13:30'] }, LUNES)).resolves.toMatchObject({
+      await expect(vistaPreviaHorario(db, gerencia, { weekday: 0, turno: 'manana', desde: '2026-12-28', horas: de(s.ross, ['13:30']) }, LUNES)).resolves.toMatchObject({
         soloSeGuarda: true,
       });
       await expect(
-        vistaPreviaHorario(db, gerencia, { weekday: 0, turno: 'manana', desde: '2026-12-28', coachId: s.ross, horas: ['13:30'], durationMinutes: 60 }, LUNES),
+        vistaPreviaHorario(db, gerencia, { weekday: 0, turno: 'manana', desde: '2026-12-28', horas: de(s.ross, ['13:30']), durationMinutes: 60 }, LUNES),
       ).rejects.toMatchObject({ message: 'La clase de la 1:30 PM se encimaría con la de las 2:20 PM del turno de la tarde.', field: 'horas' });
     });
 
@@ -322,11 +322,11 @@ describe('vista previa del horario', () => {
   it('sin duración, la del propio turno; si el turno no tenía horas, la más común del estudio', async () => {
     await version(db, { weekday: 4, turno: 'tarde', desde: '2000-01-01', horas: ['18:00'], coachId: s.jose, durationMinutes: 60 });
     const ven = await loQueVen(db, LUNES);
-    const viernes = { weekday: 4, turno: 'tarde' as const, desde: '2026-12-18', coachId: s.jose, horas: ['18:00', '19:30'] };
+    const viernes = { weekday: 4, turno: 'tarde' as const, desde: '2026-12-18', horas: de(s.jose, ['18:00', '19:30']) };
     expect((await horario.revisarEntrada(db, viernes, LUNES, ven)).durationMinutes).toBe(60);
-    expect((await horario.revisarEntrada(db, { ...viernes, turno: 'manana', horas: ['09:00'] }, LUNES, ven)).durationMinutes).toBe(50);
-    expect(await horario.revisarEntrada(db, { ...viernes, horas: [], coachId: null, durationMinutes: 500 }, LUNES, ven)).toEqual({
-      weekday: 4, turno: 'tarde', desde: '2026-12-18', coach: null, horas: [], durationMinutes: null,
+    expect((await horario.revisarEntrada(db, { ...viernes, turno: 'manana', horas: de(s.jose, ['09:00']) }, LUNES, ven)).durationMinutes).toBe(50);
+    expect(await horario.revisarEntrada(db, { ...viernes, horas: [], durationMinutes: 500 }, LUNES, ven)).toEqual({
+      weekday: 4, turno: 'tarde', desde: '2026-12-18', horas: [], durationMinutes: null,
     });
   });
 
