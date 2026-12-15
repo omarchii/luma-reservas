@@ -321,6 +321,9 @@ function Flota({ aviso, enClase, onFin }: { aviso: AvisoOferta; enClase: boolean
     mira.observe(a);
     mira.observe(titulo);
     mira.observe(titulo.parentElement!);
+    // Lo que decide es dónde quedan, no cuánto miden: con el renglón en dos líneas, al ensanchar la ventana el aviso solo se
+    // corre (sigue de 400) y nada de lo de arriba cambia de tamaño. El renglón sí cambia de ancho con la ventana.
+    mira.observe(a.closest('[data-titulo-horario]')!);
     return () => mira.disconnect();
   }, []);
   useLayoutEffect(() => {

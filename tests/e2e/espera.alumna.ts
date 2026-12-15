@@ -1246,6 +1246,10 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(aviso).toContainText('Se liberó tu lugar');
       await aviso.dispatchEvent('pointerover');
       expect((await aviso.boundingBox())!.width, 'con la letra normal').toBe(400);
+      // La letra grande se mide ya a 1024 (CI 49451474789: los dos cambios cayeron en el mismo cuadro): si el aviso decide si
+      // tapa el mes solo con esa medida, a 1440 lo dejaba apagado aunque cupiera. Así se revisa siempre ese camino.
+      await page.setViewportSize({ width: 1024, height: 900 });
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
       await letraGrande(page);
       const campana = page.getByRole('button', { name: /^Tus avisos/ }).filter({ visible: true });
       // La etiqueta de la semana, lo que se apaga; «Horario» y las caritas.
@@ -1259,24 +1263,27 @@ for (const [proyecto, ancho] of ANCHOS) {
       await (conTira ? expect(renglon).toHaveAttribute('data-tira', '') : expect(renglon).not.toHaveAttribute('data-tira'));
       for (const w of [1024, 1280, 1440]) {
         await page.setViewportSize({ width: w, height: 900 });
-        const medida = await aviso.evaluate((a) => {
-          const boton = a.querySelector('a')!.getBoundingClientRect();
-          const textos = [...a.querySelectorAll('b, span.text-sm')].flatMap((e) => {
-            const r = document.createRange();
-            r.selectNodeContents(e);
-            return [...r.getClientRects()];
+        const medir = () =>
+          aviso.evaluate((a) => {
+            const boton = a.querySelector('a')!.getBoundingClientRect();
+            const textos = [...a.querySelectorAll('b, span.text-sm')].flatMap((e) => {
+              const r = document.createRange();
+              r.selectNodeContents(e);
+              return [...r.getClientRects()];
+            });
+            const caja = a.getBoundingClientRect();
+            // El texto a la altura del botón no pasa de su orilla izquierda.
+            const tapado = textos.filter((q) => q.bottom > boton.top && q.top < boton.bottom && q.right > boton.left - 0.5);
+            const [titulo, hora] = [a.querySelector('b')!.getBoundingClientRect(), a.querySelector('span.text-sm')!.getBoundingClientRect()];
+            const punto = getComputedStyle(a.querySelector('span.text-sm > [aria-hidden]')!).display !== 'none';
+            return { tapado: tapado.length, ancho: caja.width, bajo: hora.top >= titulo.bottom - 1, punto };
           });
-          const caja = a.getBoundingClientRect();
-          // El texto a la altura del botón no pasa de su orilla izquierda.
-          const tapado = textos.filter((q) => q.bottom > boton.top && q.top < boton.bottom && q.right > boton.left - 0.5);
-          const [titulo, hora] = [a.querySelector('b')!.getBoundingClientRect(), a.querySelector('span.text-sm')!.getBoundingClientRect()];
-          const punto = getComputedStyle(a.querySelector('span.text-sm > [aria-hidden]')!).display !== 'none';
-          return { tapado: tapado.length, x: caja.x, ancho: caja.width, bajo: hora.top >= titulo.bottom - 1, punto };
-        });
-        expect(medida.tapado, `${w}: «Verlo» tapa el texto`).toBe(0);
-        expect(medida.ancho, `${w}: de 400`).toBe(400);
-        expect(medida.bajo, `${w}: la hora baja de renglón`).toBe(true);
-        expect(medida.punto, `${w}: sin el «·» al principio del renglón`).toBe(false);
+        // Que la hora baje de renglón (sin el «·») lo decide el aviso al medirse (`partido`, con un ResizeObserver): llega al
+        // cuadro siguiente del cambio de letra, no en el mismo, y con la ventana ya en 1024 no hay otro cambio que le dé ese
+        // cuadro. Se espera a que se acomode; si no baja, falla igual. «Verlo» no tapa el texto y el aviso sigue de 400.
+        await expect
+          .poll(medir, { message: `${w}: «Verlo» no tapa el texto, de 400, la hora abajo y sin el «·»` })
+          .toEqual({ tapado: 0, ancho: 400, bajo: true, punto: false });
         const [a, c, t] = [(await aviso.boundingBox())!, (await campana.boundingBox())!, (await bloque.boundingBox())!];
         // Redondeado: en dos renglones el renglón cae en medio píxel. De 78 de alto: el título en rem crece con la letra al
         // 150 % (decidido por el usuario el 2026-12-13).
