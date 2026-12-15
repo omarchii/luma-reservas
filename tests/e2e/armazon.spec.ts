@@ -72,8 +72,8 @@ test.describe('el armazón (paso 3)', () => {
     await visit(page, '/panel/ajustes');
     await page.setViewportSize({ width: 390, height: 500 });
     const barra = page.getByRole('navigation', { name: 'Secciones' });
+    // C3 (crítica 1 de la alumna): pareja y de 0.42 s; un solo valor vale para las dos propiedades.
     await expect(barra).toHaveCSS('transition-timing-function', 'cubic-bezier(0.4, 0, 0.2, 1)');
-    // C3 (crítica 1 de la alumna): pareja, 0.42 s para las dos (Chrome da la lista como se escribió; se repite).
     await expect(barra).toHaveCSS('transition-property', 'translate, opacity');
     await expect(barra).toHaveCSS('transition-duration', '0.42s');
     const y0 = (await barra.boundingBox())!.y;
