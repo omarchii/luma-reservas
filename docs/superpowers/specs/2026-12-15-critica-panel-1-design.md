@@ -1,6 +1,6 @@
 # Primera crítica del panel: lo dibujado (F1 a F9)
 
-Fecha: 2026-12-15. Estado: diseño aprobado por el usuario en la conversación del 2026-12-15 (sesión de spec y plan de la crítica, Opus xhigh); esta spec espera su visto bueno escrito.
+Fecha: 2026-12-15. Estado: **aprobada por el usuario el 2026-12-15**, con sus dos textos nuevos (secciones 5 y 8).
 
 Esta spec dice qué hace el sistema en cada punto de la primera crítica del panel que pidió dibujo (F1 a F9): qué cambia en el servidor y en la base, quién puede hacerlo, qué pantalla lo enseña y dónde está su dibujo. **Medidas, textos y estados no se repiten aquí: los manda el dibujo aprobado** (sección 1). Si esta spec y el dibujo no dicen lo mismo, se detiene esa parte y se pregunta al usuario (regla de `CLAUDE.md`).
 
@@ -111,7 +111,7 @@ Nada más cambia en la base:
 - El turno sale de la hora (corte de las 14:00, `turno.ts`).
 - **Desde cuándo:** la primera fecha de ese día de la semana que las alumnas aún no ven, contando desde `date` (`revisarDesde`).
 - **Qué se escribe:** se suma la hora, con su coach, a la versión del turno vigente en esa fecha **y a cada versión posterior del mismo día y turno**. No se borra ningún cambio ya programado (a diferencia de guardar desde Ajustes, que borra las posteriores).
-  - Si en alguna de esas versiones la hora se encima con otra, no se guarda nada: «Ese turno ya cambia más adelante: agrégala desde Ajustes.» (texto por aprobar en la revisión de esta spec; no está en el dibujo).
+  - Si en alguna de esas versiones la hora se encima con otra, no se guarda nada: «Ese turno ya cambia más adelante: agrégala desde Ajustes.» (aprobado con esta spec el 2026-12-15; no está en el dibujo).
 - **La fecha tocada:**
   - Si es la fecha «desde», la clase se crea al aplicar la versión, como en Ajustes (`aplicarTurno`).
   - Si las alumnas ya ven esa fecha, se crea como clase extra (`abrirClase`) y la versión empieza en la siguiente.
@@ -183,7 +183,7 @@ Nada más cambia en la base:
 - **Volver a vender:** guarda los cambios de la hoja y `visible = true` en un solo paso, en la misma acción que guardar el paquete.
 - **Eliminar (nuevo):** `eliminarPaquete(db, actor, { id })`.
   - En una transacción, bloquea el paquete y revisa que nunca se haya vendido y que no sea la clase muestra (`is_trial`). Borra la fila; la FK `restrict` es el respaldo.
-  - Si se vendió mientras tanto, la pregunta enseña en su renglón de error «Alguien acaba de comprarlo: ya no se puede eliminar.» y deja de ofrecer «Eliminar» (texto por aprobar en la revisión de esta spec; el dibujo solo trae el error de internet).
+  - Si se vendió mientras tanto, la pregunta enseña en su renglón de error «Alguien acaba de comprarlo: ya no se puede eliminar.» y deja de ofrecer «Eliminar» (aprobado con esta spec el 2026-12-15; el dibujo solo trae el error de internet).
   - Si era el recomendado, ya no queda recomendado.
 - **La web:** eliminar, dejar de vender y volver a vender disparan la reconstrucción, igual que editar un paquete.
 - **La clase muestra** nunca lleva «Eliminar».
