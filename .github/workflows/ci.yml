@@ -236,6 +236,9 @@ jobs:
         include:
           - grupo: tableta, solicitudes y abrir la semana
             pruebas: '--project=tableta --project=solicitudes --project=semana-abrir'
+          # Lo que solo falla en Safari, con WebKit (la imagen de Playwright ya lo trae): los *.safari.ts.
+          - grupo: safari
+            pruebas: '--project=safari'
           - grupo: computadora publicar
             pruebas: '--project=computadora --grep "preparar|publicar\.spec"'
           - grupo: computadora accesibilidad y usuarios
