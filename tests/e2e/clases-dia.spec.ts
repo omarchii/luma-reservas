@@ -8,6 +8,11 @@ const dia = (page: Page) => page.locator('[data-vista="dia"]');
 const tarjetas = (page: Page) => dia(page).locator('a[href*="clase="]');
 const tarjeta = (page: Page, c: { id: string }) => dia(page).locator(`a[href$="clase=${c.id}"]`);
 const boton = (page: Page, name: string) => dia(page).getByRole('button', { name, exact: true });
+/** Una lectura de la pantalla (`router.refresh()`): ni la carga ni lo que Next pide por adelantado. */
+const esLectura = (r: Request) => {
+  const h = r.headers();
+  return !!h.rsc && !h['next-router-prefetch'] && new URL(r.url()).pathname === '/panel/clases';
+};
 /** Cerrar la clase como se cierra en cada tamaño: la ✕ en celular, el primer paso de «dónde estás» en computadora. */
 const cerrarClase = (page: Page, info: TestInfo) =>
   info.project.name === 'telefono'
@@ -52,10 +57,6 @@ test.describe('Gerencia', () => {
     // que es el peor caso (dos lecturas y ya).
     const d = datosClases();
     await page.clock.install({ time: new Date(`${d.visto.dia}T00:30:00-05:00`) });
-    const esLectura = (r: Request) => {
-      const h = r.headers();
-      return !!h.rsc && !h['next-router-prefetch'] && new URL(r.url()).pathname === '/panel/clases';
-    };
     let lecturas = 0;
     page.on('request', (r) => {
       if (esLectura(r)) lecturas += 1;
@@ -63,9 +64,26 @@ test.describe('Gerencia', () => {
     // Al cargar, el reloj de la página ya pasó la medianoche del servidor: hay una lectura de arranque, que primero pregunta
     // a /api/salud. `networkidle` no la espera (si la red ya se vio quieta durante la hidratación, regresa al instante), y
     // si contestaba después de `lecturas = 0` y antes de la hoja, contaba como una de más (CI de ec8200bb). Se espera a ella.
-    const arranque = page.waitForResponse((r) => esLectura(r.request()));
+    // Si esa lectura no sale (el servidor no contestó /api/salud en 8 s, o no se pidió), la pantalla la intenta al minuto
+    // siguiente (`useReleer`); pero el reloj empieza en :00 y ese minuto llegaba con el tope de 60 s de la prueba (CI
+    // 49439889391, en teléfono). Se espera hasta 20 s y, si no salió, se adelanta el reloj un minuto: el intento que haría el
+    // aparato. Lo que hizo /api/salud queda en el aviso, para saber la próxima vez por qué no salió.
+    const salud: string[] = [];
+    const t0 = Date.now();
+    const anota = (que: string) => (r: Request) => {
+      if (r.url().endsWith('/api/salud')) salud.push(`${que} ${Date.now() - t0} ms${que === 'falla' ? ` (${r.failure()?.errorText})` : ''}`);
+    };
+    page.on('request', anota('pide'));
+    page.on('requestfinished', anota('contesta'));
+    page.on('requestfailed', anota('falla'));
+    const arranque = page.waitForResponse((r) => esLectura(r.request()), { timeout: 20_000 });
     await visit(page, enClases({ dia: d.visto.dia }));
-    await arranque;
+    if (!(await arranque.then(() => true, () => false))) {
+      console.log(`::warning::clases-dia: la lectura del arranque no salió en 20 s; se adelanta el reloj un minuto. /api/salud: ${JSON.stringify(salud)}`);
+      const otra = page.waitForResponse((r) => esLectura(r.request()));
+      await page.clock.fastForward('01:00');
+      await otra;
+    }
     await page.waitForLoadState('networkidle');
     lecturas = 0;
     // Todavía no hay hojas de verdad (B4, B7 a B12): una marca como la suya.
@@ -86,6 +104,31 @@ test.describe('Gerencia', () => {
     for (let i = 0; i < 3; i++) await page.clock.fastForward('01:05');
     await page.waitForLoadState('networkidle');
     expect(lecturas).toBe(2);
+  });
+
+  test('si al llegar el servidor no contesta, vuelve a leer al minuto siguiente, no antes', async ({ page }) => {
+    const d = datosClases();
+    let primera = true;
+    await page.route('**/api/salud', (r) => {
+      if (!primera) return r.continue();
+      primera = false;
+      return r.abort();
+    });
+    await page.clock.install({ time: new Date(`${d.visto.dia}T00:30:00-05:00`) });
+    let lecturas = 0;
+    page.on('request', (r) => {
+      if (esLectura(r)) lecturas += 1;
+    });
+    const sinRespuesta = page.waitForEvent('requestfailed', (r) => r.url().endsWith('/api/salud'));
+    await visit(page, enClases({ dia: d.visto.dia }));
+    await sinRespuesta;
+    await page.clock.fastForward('00:15'); // 12:30 y segundos: el mismo minuto
+    await page.waitForLoadState('networkidle');
+    expect(lecturas).toBe(0);
+    const lectura = page.waitForResponse((r) => esLectura(r.request()));
+    await page.clock.fastForward('01:00');
+    await lectura;
+    expect(lecturas).toBe(1);
   });
 
   // Decisión (a) del usuario: el día se queda montado con y sin clase abierta.
