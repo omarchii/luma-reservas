@@ -6,7 +6,7 @@ import { Fragment, useLayoutEffect, useRef, useState, type CSSProperties, type R
 import { CoachAvatar } from '@/components/alumna/coach-avatar';
 import { vozLlena } from '@/lib/alumna/espera-textos';
 import type { ClassView, CoachView } from '@/lib/alumna/horario';
-import { DIAS } from '@/lib/alumna/fechas';
+import { DIAS, abreDiaTexto } from '@/lib/alumna/fechas';
 import { timeLabel, weekdayOf } from '@/lib/booking/time';
 import { cn } from '@/lib/utils';
 import type { Semana, SemanaCol } from './semanas';
@@ -307,6 +307,36 @@ function Celda({
   );
 }
 
+/**
+ * «Abre…» en la columna de un día que todavía no abre (crítica 1, 2b; `.gm-ab` de mas-3e-m.css): una sola vez, del alto del
+ * primer turno (la fila de la coach y sus horas), al centro y en dos renglones; la tarde queda vacía. 11 px en celular y 13
+ * en computadora, el día en carbón y 500. «mañana» solo si la columna mide 42 o más (a 360 mide 38 y «mañana», 41): si no,
+ * el día. Tiene su lugar fijo en la rejilla: las celdas de los demás días se acomodan solas alrededor.
+ */
+function AbreCelda({ col, columna, filas, abreDias, today }: { col: SemanaCol; columna: number; filas: number; abreDias: number; today: string }) {
+  const t = abreDiaTexto(col.date, abreDias, today);
+  const DIA = 'font-medium text-ink';
+  return (
+    <span
+      className="@container flex min-w-0 flex-col items-center justify-center gap-[3px] self-center text-[11px] leading-[1.15] whitespace-nowrap text-(--a-txt2) lg:text-[13px]"
+      style={{ gridColumn: columna, gridRow: `1 / span ${filas}` }}
+    >
+      <span>Abre</span>
+      {t.manana ? (
+        <>
+          <b className={cn(DIA, '@max-[42px]:hidden')}>mañana</b>
+          <b className={cn(DIA, 'hidden @max-[42px]:inline')}>{t.dia}</b>
+        </>
+      ) : (
+        <b className={DIA}>
+          <span className="lg:hidden">{t.dia}</span>
+          <span className="hidden lg:inline">{t.diaPc}</span>
+        </b>
+      )}
+    </span>
+  );
+}
+
 type Props = {
   semana: Semana;
   coaches: CoachView[];
@@ -316,12 +346,14 @@ type Props = {
   /** Lo que dice cada clase que se puede tocar: «Reservar», o «Elegir» al cambiar de clase (2026-12-05). */
   verbo?: string;
   abreDias: number;
+  /** Hoy en Cancún: para decir «Abre mañana». */
+  today: string;
   /** La clase llena se toca y abre su lista de espera, con las marcas de su lista (2e-espera). */
   lista: boolean;
 };
 
 /** Una semana del cuadro (`cuadroCel` y `cuadroPc` de mas-2c.js): días arriba, la coach de cada turno y las horas a un lado. */
-export function WeekGrid({ semana, coaches, coach, href, selectedId, verbo = 'Reservar', abreDias, lista }: Props) {
+export function WeekGrid({ semana, coaches, coach, href, selectedId, verbo = 'Reservar', abreDias, today, lista }: Props) {
   const { cols } = semana;
   const cuadro = useRef<HTMLElement>(null);
   useIconosQueCaben(cuadro);
@@ -331,20 +363,9 @@ export function WeekGrid({ semana, coaches, coach, href, selectedId, verbo = 'Re
   const turnos = (['manana', 'tarde'] as const)
     .map((t) => ({ t, horas: [...new Set(todas.filter((c) => c.turno === t).map((c) => c.time))].sort() }))
     .filter((x) => x.horas.length > 0);
-  const gris = todas.some((x) => x.state === 'paso' || x.state === 'cerrada');
-  const falta = semana.falta ? `Los días que faltan se abren ${abreDias} ${abreDias === 1 ? 'día' : 'días'} antes de cada clase.` : '';
-  // 2e-espera: la frase de la lista y la leyenda de sus clases (`notaSem` y `.e2-ley` de mas-2e.js). Con una ofrecida y
-  // otra donde espera en la misma semana, los dos renglones: primero el de su lugar.
-  const suya = lista ? todas.filter((c) => c.state === 'llena' && c.lista) : [];
-  const ley = [
-    ...(suya.some((c) => c.lista === 'ofrecida') ? [{ Icon: Ticket, texto: 'Tu lugar te espera' }] : []),
-    ...(suya.some((c) => c.lista === 'esperando') ? [{ Icon: Users, texto: 'Estás en la lista de espera' }] : []),
-  ];
-  const notaListaCel = lista ? 'La raya es una clase llena: tócala para anotarte en la lista de espera. ' : '';
-  const notaListaPc = lista ? 'Toca una clase llena para anotarte en su lista de espera. ' : '';
-  // La explicación de los números: la del celular; en computadora con la forma del celular, sin su primera frase (`NOTA_NUM`).
-  const notaNum = `El número dice cuántos lugares quedan; con punto, es el último. ${notaListaCel}${gris ? 'Con un punto gris, ya pasó o ya cerró. ' : ''}${falta}`.trim();
-  const notaPc = `${notaListaPc}${falta}`.trim();
+  // C4 (crítica 1): sin textos abajo; cada celda se entiende sola y su nombre lo oye el lector. 2b: cuándo abre cada día va
+  // en su columna, en el primer turno; ahí sus celdas no se pintan.
+  const abre = (ti: number, d: SemanaCol) => ti === 0 && d.fuera;
   return (
     // D-31: el cuadro es el contenedor `sem` y lleva su número de días: con eso globals.css decide si van números o palabras.
     <section
@@ -371,7 +392,9 @@ export function WeekGrid({ semana, coaches, coach, href, selectedId, verbo = 'Re
           {ti > 0 ? <div aria-hidden className="h-px bg-(--a-hair)" /> : null}
           <div className={COLS} style={style}>
             <span />
+            {cols.map((d, i) => (abre(ti, d) ? <AbreCelda key={`abre-${d.date}`} col={d} columna={i + 2} filas={horas.length + 1} abreDias={abreDias} today={today} /> : null))}
             {cols.map((d) => {
+              if (abre(ti, d)) return null;
               const ids = [...new Set((d.dia?.classes ?? []).filter((c) => c.turno === t).map((c) => c.coachId))];
               const quienes = ids.map((id) => byId.get(id)).filter((c): c is CoachView => !!c);
               return <CoachCelda key={d.date} coaches={quienes} dimmed={coach !== null && !ids.includes(coach)} />;
@@ -380,6 +403,7 @@ export function WeekGrid({ semana, coaches, coach, href, selectedId, verbo = 'Re
               <Fragment key={time}>
                 <HoraCelda time={time} />
                 {cols.map((d) => {
+                  if (abre(ti, d)) return null;
                   const c = d.dia?.classes.find((x) => x.time === time);
                   return <Celda key={d.date} col={d} c={c} quien={c ? byId.get(c.coachId) : undefined} coach={coach} href={href} selected={!!c && c.id === selectedId} verbo={verbo} lista={lista} />;
                 })}
@@ -388,23 +412,6 @@ export function WeekGrid({ semana, coaches, coach, href, selectedId, verbo = 'Re
           </div>
         </Fragment>
       ))}
-      {/* La raya de abajo: siempre con la forma del celular; con palabras, solo si hay nota. */}
-      <div aria-hidden className={cn('h-px bg-(--a-hair)', !notaPc && 'lg:sem-pal:hidden')} />
-      {ley.length > 0 ? (
-        // `.e2-ley`: letra de 12 px en carbón, ícono de 14 con trazo 2 y 6 px después de cada renglón. En computadora con la
-        // forma del celular (`.e5-ley`): letra de 14, 6 px entre renglones y sin margen al final.
-        <div className="mb-1.5 flex flex-col gap-1.5 lg:mb-0 lg:sem-pal:hidden">
-          {ley.map(({ Icon, texto }) => (
-            <p key={texto} className="flex items-center gap-1.5 text-xs leading-[1.4] text-ink lg:text-sm">
-              <Icon aria-hidden className="size-3.5 shrink-0" strokeWidth={2} />
-              {texto}
-            </p>
-          ))}
-        </div>
-      ) : null}
-      <p className="text-xs leading-[1.4] text-(--a-txt2) lg:hidden">{`Toca una clase para apartar tu lugar. ${notaNum}`}</p>
-      <p className="hidden text-sm text-(--a-txt2) lg:sem-num:block">{notaNum}</p>
-      {notaPc ? <p className="hidden text-sm text-(--a-txt2) lg:sem-pal:block">{notaPc}</p> : null}
     </section>
   );
 }
