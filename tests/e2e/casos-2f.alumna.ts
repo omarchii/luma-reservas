@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Locator, type Page, type TestInfo } from '@playwright/test';
-import { CODIGO, alumnaLista, avisoArriba, correoDe, esComputadora, escribirCodigo, pedirCodigo, visit } from './alumna-helpers';
+import { CODIGO, alumnaLista, cerrarCreaTuContrasena, avisoArriba, correoDe, esComputadora, escribirCodigo, pedirCodigo, visit } from './alumna-helpers';
 
 /*
  * Casos para romper el 2f-cuenta en el navegador: el cambio de correo, el borrado de los datos de salud y los avisos
@@ -194,6 +194,7 @@ test('cambiar el correo: el código agotado, pedir otro, su otro aparato y el to
   const nuevo = correoDe(page, 'casos-codigo-nuevo');
   // Su otro aparato, con la sesión abierta desde antes.
   const otra = await otroAparato(browser, info, antes);
+  await cerrarCreaTuContrasena(otra);
   await otra.waitForURL((u) => !u.pathname.startsWith('/entrar'));
   await visit(otra, '/cuenta/datos');
   await expect(tusDatos(otra).getByText(antes)).toBeVisible();
@@ -543,6 +544,7 @@ test('Tu salud: con la sesión cerrada desde otro aparato, «Sí, borrar» no di
   await expect(pregunta).toBeVisible();
 
   const otra = await otroAparato(browser, info, correo);
+  await cerrarCreaTuContrasena(otra);
   await otra.waitForURL((u) => !u.pathname.startsWith('/entrar'));
   await visit(otra, '/cuenta/datos');
   await otra.getByRole('button', { name: 'Cerrar en todos mis dispositivos' }).click();
@@ -555,6 +557,7 @@ test('Tu salud: con la sesión cerrada desde otro aparato, «Sí, borrar» no di
 
   // Entra otra vez: no se borró nada.
   await pedirCodigo(page, correo);
+  // Sin «Crea tu contraseña»: se le ofreció (y cerró) en el otro aparato, y la oferta se hace una sola vez.
   await escribirCodigo(page);
   await page.waitForURL((u) => !u.pathname.startsWith('/entrar'));
   await visit(page, '/cuenta/datos');
