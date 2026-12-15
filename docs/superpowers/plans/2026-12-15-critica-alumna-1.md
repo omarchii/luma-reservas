@@ -183,6 +183,22 @@ Juntas de las tres partes; el detalle de cada una está en «Choques y preguntas
 | 11 | La semana **en computadora** también pierde sus textos de abajo (así lo dibuja la 2b a 1280; tu C4 hablaba del celular) | T3 | Como el dibujo |
 | 12 | El código de Tu cuenta (`paso-codigo.tsx`, de la contraseña): el dibujo no le pone los 15 s | — | Dejarlo así |
 
+**Respuestas del usuario (2026-12-15) · mandan sobre todo lo de abajo:**
+
+| # | Respuesta | Qué cambia en el plan |
+|---|---|---|
+| 1 | Tabla aparte | La marca va en una tabla nueva `cortesia_vista` (`sale_id` llave, `student_id`, `seen_at`), solo de agregar; **el disparador `package_sale_no_change` no se toca** y `package_sale` no lleva columna nueva. La `0028` la llena con las cortesías ya dadas. T11 y T17 se ajustan a esto al lanzarlas (la sesión se lo dice a su agente) |
+| 2 | Boleto sin talón por ahora | T17 sin mensaje: 453 a 390, 503 con dos regalos |
+| 3 | De acuerdo | Como lo recomendado |
+| 4a | No hace falta: se ve bien | «Ya no podrás congelarlo otra vez.» **no** se agrega; la hoja como el dibujo |
+| 4b | De acuerdo | La cabeza: «Vence el 15 ene» |
+| 4c | De acuerdo | «No, dejarla» también en la hoja de una pausa que ya corre |
+| 4d | Sin dibujo: con el estilo que ya tenemos | Un día, cruce de mes y 768 con el mismo renglón y sus reglas (aprobado por texto) |
+| 5, 6, 7 | De acuerdo | Como lo recomendado |
+| 8 | «No íbamos a cambiar Términos y Privacidad de la web: los íbamos a conservar y adoptar» | **T19 en pausa**: antes de programarla se le confirma al usuario cómo queda (el texto de la web se queda; la app liga a él) y qué pasa con la versión aceptada que guarda la app |
+| 9, 10, 12 | De acuerdo | Como lo recomendado |
+| 11 | La computadora también | La semana en computadora pierde sus textos de abajo, como la 2b |
+
 **Decidido sin preguntar** (Fable lo mira al comparar; si algo no te gusta, se cambia):
 
 - Al abrir, una hoja por vez, en este orden: lugar liberado, meta, regalo y avisos.
