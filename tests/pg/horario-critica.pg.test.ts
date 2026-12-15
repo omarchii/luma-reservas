@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { Tx } from '@/db';
 import { classSession, scheduleVersion, teamMember } from '@/db/schema';
 import { MIENTRAS_LO_VEIAS } from '@/lib/ajustes/marca';
+import { candadoDelDia } from '@/lib/booking/class-move';
 import { YA_RESERVADA, alguienAbrio } from '@/lib/booking/clase-extra';
 import { generateSessionsIfDue } from '@/lib/booking/clock';
 import { grantPackage } from '@/lib/booking/packages';
@@ -146,6 +147,29 @@ describe('«Todos los lunes» (F2) con Postgres real', () => {
         expect(await aLas('2026-12-15', time)).toHaveLength(1);
         expect(await aLas(date, time)).toHaveLength(1);
       }
+    }
+  });
+
+  it('«Todos los …» a la vez que «Agregar una clase» a la misma hora, en los dos órdenes: entra una sola clase', async () => {
+    // Viernes en la mañana (el 11, que ya ven) y sábado en la tarde (el 12): días y turnos que no usa ningún otro caso.
+    for (const [primero, date, time] of [
+      ['agregar', '2026-12-11', '09:00'],
+      ['abrir', '2026-12-12', '18:00'],
+    ] as const) {
+      const weekday = date === '2026-12-11' ? 4 : 5;
+      const turno = time < '14:00' ? 'manana' : 'tarde';
+      const antes = (await ctx.db.select().from(scheduleVersion).where(and(eq(scheduleVersion.weekday, weekday), eq(scheduleVersion.turno, turno)))).length;
+      const todos = () => agregar(date, time, s.andy);
+      const una = () => abrirClaseEquipo(ctx.newDb(), gerencia, { date, time, coachId: s.ross }, LUNES);
+      // Con el candado del día tomado, los dos llegan juntos: «agregar» ya pasó sus revisiones y espera para crear su extra.
+      const x = await overlap<unknown>((tx) => candadoDelDia(tx, date), primero === 'agregar' ? [todos, una] : [una, todos], { inOrder: true });
+      expect(x.map((y) => y.status), primero).toEqual(['fulfilled', 'rejected']);
+      expect(motivo(x[1])).toBe(alguienAbrio(time));
+      const clases = await aLas(date, time);
+      expect(clases.map((c) => c.coachId)).toEqual([primero === 'agregar' ? s.andy : s.ross]);
+      const despues = (await ctx.db.select().from(scheduleVersion).where(and(eq(scheduleVersion.weekday, weekday), eq(scheduleVersion.turno, turno)))).length;
+      // Si «agregar» no entró, no dejó nada en el horario.
+      expect(despues - antes).toBe(primero === 'agregar' ? 1 : 0);
     }
   });
 });

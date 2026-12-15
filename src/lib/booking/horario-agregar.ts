@@ -1,4 +1,4 @@
-import { and, eq, inArray, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, or, sql } from 'drizzle-orm';
 import type { Db, DbOrTx, Tx } from '@/db';
 import { classSession, scheduleSlot, scheduleVersion } from '@/db/schema';
 import { MIENTRAS_LO_VEIAS, marcaDe } from '@/lib/ajustes/marca';
@@ -11,7 +11,7 @@ import { UNA_POR_HORA, YA_HAY_OTRA } from './class-move';
 import { abrirClaseEnTx, alguienAbrio, armadoHasta, aunSinClases, coachQueDa, quitarClaseEnTx, revisarAbrir, revisarQueCabe, sinAlumnas } from './clase-extra';
 import { actorId, assertStudio, inBookingTx, pgConstraint, type StudioActor } from './core';
 import { veLaAlumna } from './dias-abiertos';
-import { aplicarTurno, bloquearFechas, fechasCreadasDesde, fechasPorAplicar, loQueVen, planDelDia, revisarDesde, type HoraNueva, type LoQueVen } from './horario-cambio';
+import { aplicarTurno, bloquearFechas, fechasCreadasDesde, fechasPorAplicar, loQueVen, planDelDia, type HoraNueva, type LoQueVen } from './horario-cambio';
 import { addDays, studioInstant, weekdayOf } from './time';
 import { MAX_COACHES_TURNO, SON_CUATRO, turnoDe, type Turno } from './turno';
 
@@ -85,7 +85,6 @@ async function planAgregar(db: DbOrTx, input: EntradaAgregar, now: Date, ven: Lo
   const weekday = weekdayOf(input.date);
   const turno = turnoDe(input.time);
   const desde = primeraSinVer(input.date, ven);
-  revisarDesde(desde, ven);
   const versiones = await versionesDe(db, { weekday, turno });
   const vigente = versiones.filter((v) => v.desde <= desde).at(-1) ?? null;
   const posteriores = versiones.filter((v) => v.desde > desde);
@@ -258,21 +257,36 @@ export async function deshacerAgregarAlHorario(
       (input.version === null ||
         (tocadas[0].id === input.version && marcaDe(previa?.horas ?? []) === marcaDe(tocadas[0].horas.filter((h) => h.time !== input.time))));
     if (!cuadra) throw new UserFacingError(MIENTRAS_LO_VEIAS);
+    // La extra del vale es la que creó «agregar»: extra, de ese día de la semana, a esa hora y no después de `desde` (la fecha
+    // elegida, que las alumnas ya ven, o `desde` si a esa hora había algo hecho a mano). Otra extra no pasa por ella.
+    const esLaExtra = (c: { localDate: string; startsAt: Date; extra: boolean }) =>
+      c.extra && weekdayOf(c.localDate) === input.weekday && c.localDate <= input.desde && c.startsAt.getTime() === studioInstant(c.localDate, input.time).getTime();
     const [deLaExtra] = input.extra
-      ? await tx.select({ localDate: classSession.localDate, extra: classSession.extra }).from(classSession).where(eq(classSession.id, input.extra))
+      ? await tx.select({ localDate: classSession.localDate, startsAt: classSession.startsAt, extra: classSession.extra }).from(classSession).where(eq(classSession.id, input.extra))
       : [];
-    if (input.extra && !deLaExtra?.extra) throw new UserFacingError(MIENTRAS_LO_VEIAS);
+    if (input.extra && !(deLaExtra && esLaExtra(deLaExtra))) throw new UserFacingError(MIENTRAS_LO_VEIAS);
     // Los candados de guardar: los días (el de la extra y todos los ya creados desde `desde`), sus clases y sus alumnas.
-    await bloquearFechas(tx, [...(deLaExtra ? [deLaExtra.localDate] : []), ...(await fechasCreadasDesde(tx, input.desde))]);
+    const bloqueadas = [...(deLaExtra ? [deLaExtra.localDate] : []), ...(await fechasCreadasDesde(tx, input.desde))];
+    await bloquearFechas(tx, bloqueadas);
+    // Se vuelven a leer ya con los candados y bloqueadas (como `lockClass`). Si alguna se movió a un día que no se bloqueó
+    // (entre la lectura de arriba y el candado de su día), no se toca nada.
     const nacidas = await tx
       .select()
       .from(classSession)
-      .where(input.extra ? or(inArray(classSession.slotId, input.slots), eq(classSession.id, input.extra)) : inArray(classSession.slotId, input.slots));
-    if (input.extra && !nacidas.some((c) => c.id === input.extra)) throw new UserFacingError(MIENTRAS_LO_VEIAS);
+      .where(input.extra ? or(inArray(classSession.slotId, input.slots), eq(classSession.id, input.extra)) : inArray(classSession.slotId, input.slots))
+      .orderBy(asc(classSession.id))
+      .for('update');
+    const extra = input.extra ? nacidas.find((c) => c.id === input.extra) : undefined;
+    if (input.extra && !(extra && esLaExtra(extra))) throw new UserFacingError(MIENTRAS_LO_VEIAS);
+    if (nacidas.some((c) => !bloqueadas.includes(c.localDate))) throw new UserFacingError(MIENTRAS_LO_VEIAS);
+    // La extra siempre; las del horario, las que siguen en pie (una cancelada a mano o por un cierre se queda con su historia).
+    const aQuitar = nacidas.filter((c) => c.id === input.extra || c.status === 'programada');
+    // En el orden de `deshacerClaseExtra`: cancelada, empezó, y luego reserva y espera.
+    if (extra && extra.status !== 'programada') throw new UserFacingError('Esta clase ya estaba cancelada.');
+    if (aQuitar.some((c) => now.getTime() >= c.startsAt.getTime())) throw new UserFacingError('Esta clase ya empezó.');
     // Si alguna ya tiene una reserva o alguien en espera, no se deshace nada (la regla de `deshacerClaseExtra`).
     await sinAlumnas(tx, nacidas.map((c) => c.id));
-    // La extra siempre (cancelada: «Esta clase ya estaba cancelada.», como hoy); las del horario, las que siguen en pie.
-    for (const c of nacidas) if (c.id === input.extra || c.status === 'programada') await quitarClaseEnTx(tx, actor, c, now);
+    for (const c of aQuitar) await quitarClaseEnTx(tx, actor, c, now);
     if (input.version) {
       // Las clases ya creadas de las otras horas vuelven al renglón de la versión de antes (misma hora, coach y duración): así
       // las que las alumnas ya ven tampoco se quedan sin renglón.

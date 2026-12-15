@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { and, count, eq } from 'drizzle-orm';
 import type { Db } from '@/db';
@@ -222,6 +223,30 @@ describe('su «Deshacer»', () => {
     const t = await lunesTarde();
     await guardarHorario(db, gerencia, { weekday: 0, turno: 'tarde', desde: '2026-12-28', horas: de(s.ross, ['18:00']), marca: t.marca }, LUNES);
     await expect(deshacer(r.deshacer)).rejects.toMatchObject({ message: MIENTRAS_LO_VEIAS });
+  });
+
+  it('un vale con otra extra (de otro día o de otra hora) o con otra versión no hace nada', async () => {
+    const r = await agregar('2026-12-14', '21:00', s.andy);
+    const { classId: delMiercoles } = await abrirClaseEquipo(db, gerencia, { date: '2026-12-09', time: '21:00', coachId: s.ross }, LUNES);
+    const { classId: deOtraHora } = await abrirClaseEquipo(db, gerencia, { date: '2026-12-14', time: '17:00', coachId: s.ross }, LUNES);
+    for (const extra of [delMiercoles, deOtraHora]) {
+      await expect(deshacer({ ...r.deshacer, extra })).rejects.toMatchObject({ message: MIENTRAS_LO_VEIAS });
+    }
+    await expect(deshacer({ ...r.deshacer, version: randomUUID() })).rejects.toMatchObject({ message: MIENTRAS_LO_VEIAS });
+    expect(await aLas('2026-12-09', '21:00')).toHaveLength(1);
+    expect(await aLas('2026-12-14', '17:00')).toHaveLength(1);
+    expect(await aLas('2026-12-14', '21:00')).toHaveLength(1);
+    expect(await aLas('2026-12-21', '21:00')).toHaveLength(1);
+  });
+
+  it('con la extra ya cancelada (y una reserva), «Esta clase ya estaba cancelada.», como «Deshacer» de una extra', async () => {
+    const r = await agregar('2026-12-14', '21:00', s.andy);
+    const ana = await makeStudent(db, 'Ana');
+    await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '12' }, LUNES);
+    await reservarPorAlumna(db, gerencia, { studentId: ana, classId: r.deshacer.extra! }, LUNES);
+    await cancelarClase(db, gerencia, { classId: r.deshacer.extra! }, LUNES);
+    await expect(deshacer(r.deshacer)).rejects.toMatchObject({ message: 'Esta clase ya estaba cancelada.' });
+    expect(await aLas('2026-12-21', '21:00')).toHaveLength(1);
   });
 
   it('un vale cambiado no hace nada; dos veces, «Eso ya se deshizo.»', async () => {
