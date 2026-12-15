@@ -64,7 +64,9 @@ async function arrastrar(page: Page, hoja: Locator, dy: number) {
   await page.mouse.up();
 }
 
-const lasHoras = (hoja: Locator) => hoja.getByRole('group', { name: 'A qué horas' });
+/** El primer renglón de la hoja (la primera coach del turno) y una hora en él, por su hora: «6:00, Cami», «6:00, libre»… */
+const lasHoras = (hoja: Locator) => hoja.getByRole('group', { name: /^Las horas de / }).first();
+const laHora = (grupo: Locator, hora: string) => grupo.getByRole('button', { name: new RegExp(`^${hora}, `) });
 
 test.describe('el horario de siempre · Gerencia', () => {
   test.use({ storageState: DUENA });
@@ -73,9 +75,12 @@ test.describe('el horario de siempre · Gerencia', () => {
     await visit(page, RUTA);
     await expect(page.getByRole('heading', { level: 1, name: 'El horario de siempre' })).toBeVisible();
     if (esPc(page)) {
-      for (const d of ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado']) await expect(page.getByRole('heading', { level: 3, name: d })).toBeVisible();
+      for (const d of ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo']) await expect(page.getByRole('heading', { level: 3, name: d })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Abrir los domingos' })).toBeVisible();
     } else {
-      await expect(page.getByRole('group', { name: 'Días de la semana' }).getByRole('button')).toHaveCount(6);
+      await expect(page.getByRole('group', { name: 'Días de la semana' }).getByRole('button')).toHaveCount(7);
+      await page.locator('[data-dia="6"]').click();
+      await expect(page.getByRole('button', { name: 'Abrir los domingos' })).toBeVisible();
       await page.locator('[data-dia="5"]').click();
       await expect(page.locator('[data-dia="5"]')).toHaveAttribute('aria-pressed', 'true');
     }
@@ -92,31 +97,31 @@ test.describe('el horario de siempre · Gerencia', () => {
     await visit(page, RUTA);
     const hoja = await abrirTurno(page, 0, 'tarde');
     await expect(hoja.getByRole('heading', { name: 'Lunes en la tarde' })).toBeVisible();
-    await expect(hoja.getByRole('radiogroup', { name: '¿Quién da la clase?' })).toBeVisible();
+    await expect(hoja.getByRole('heading', { name: 'Quién y a qué horas' })).toBeVisible();
     await expect(hoja.getByRole('radiogroup', { name: 'Desde cuándo' }).getByRole('radio')).toHaveCount(3);
     await expect(hoja.getByRole('button', { name: 'Cambia algo primero' })).toBeDisabled();
     // Prender una hora que no tiene: el botón dice desde cuándo guarda.
     const hora = (await lasHoras(hoja).locator('button[aria-pressed="false"]').first().innerText()).trim();
-    const libre = lasHoras(hoja).getByRole('button', { name: hora, exact: true });
+    const libre = laHora(lasHoras(hoja), hora);
     await libre.click();
     await expect(libre).toHaveAttribute('aria-pressed', 'true');
     await expect(hoja.getByRole('button', { name: /^Guardar desde el / })).toBeEnabled();
-    // Las flechas mueven la coach elegida (radiogroup).
-    const coaches = hoja.getByRole('radiogroup', { name: '¿Quién da la clase?' });
-    await coaches.locator('[aria-checked="true"]').focus();
-    await page.keyboard.press('ArrowRight');
-    await expect(coaches.locator('[aria-checked="true"]')).toBeFocused();
+    // «Agregar a …» suma el renglón de otra coach (F3·2).
+    const otra = hoja.getByRole('button', { name: /^Agregar a / }).first();
+    const nombre = ((await otra.getAttribute('aria-label')) ?? '').replace(/^Agregar a /, '');
+    await otra.click();
+    await expect(hoja.getByRole('group', { name: `Las horas de ${nombre}` })).toBeVisible();
     await revisarAccesibilidad(page);
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 
-  test('un turno sin clases: primero la coach', async ({ page }) => {
+  test('un turno sin clases: se agrega una coach y sus horas', async ({ page }) => {
     await visit(page, RUTA);
     const hoja = await abrirTurno(page, 5, 'tarde');
-    await expect(hoja.getByText('Hoy no hay clases en este turno.')).toBeVisible();
-    await expect(hoja.getByRole('button', { name: 'Elige quién da la clase' })).toBeDisabled();
-    await hoja.getByRole('radiogroup', { name: '¿Quién da la clase?' }).getByRole('radio').first().click();
+    await expect(hoja.getByText(/^Hoy/)).toHaveCount(0);
+    await expect(hoja.getByRole('button', { name: 'Cambia algo primero' })).toBeDisabled();
+    await hoja.getByRole('button', { name: /^Agregar a / }).first().click();
     await expect(hoja.getByRole('button', { name: 'Cambia algo primero' })).toBeDisabled();
     await lasHoras(hoja).getByRole('button').first().click();
     await expect(hoja.getByRole('button', { name: /^Guardar desde el / })).toBeEnabled();
@@ -135,13 +140,13 @@ test.describe('el horario de siempre · Gerencia', () => {
     const hora = (await libre.innerText()).trim();
     await libre.click();
     await hoja.getByRole('button', { name: `Guardar desde el ${fecha}` }).click();
-    await expect(page.getByText(new RegExp(`^Listo\\. Desde el ${fecha}, .+ da el lunes en la tarde\\.$`))).toBeVisible();
+    await expect(page.getByText(/^Listo\. El lunes en la tarde cambia desde el .+\.$/)).toBeVisible();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.locator('[data-turno="0-tarde"]:visible')).toContainText(`Cambia el ${fecha}`);
     // Como estaba: en esa fecha la hoja trae lo guardado; se apaga la hora y se guarda otra vez.
     hoja = await abrirTurno(page, 0, 'tarde');
     await desde(hoja, 2);
-    const suya = lasHoras(hoja).getByRole('button', { name: hora, exact: true });
+    const suya = laHora(lasHoras(hoja), hora);
     await expect(suya).toHaveAttribute('aria-pressed', 'true');
     await suya.click();
     await hoja.getByRole('button', { name: `Guardar desde el ${fecha}` }).click();
@@ -169,9 +174,9 @@ test.describe('el horario de siempre · Gerencia', () => {
     await lasHoras(hoja).locator('button[aria-pressed="true"]').first().click();
     await hoja.getByRole('button', { name: /^(Guardar|Quitar este turno) desde el / }).click();
     await expect(hoja.getByRole('alert')).toHaveText('Alguien cambió esto mientras lo veías.');
-    await expect(lasHoras(hoja).getByRole('button', { name: hora, exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(laHora(lasHoras(hoja), hora)).toHaveAttribute('aria-pressed', 'true');
     // Como estaba: se apaga la hora de la otra persona y se guarda con la marca nueva.
-    await lasHoras(hoja).getByRole('button', { name: hora, exact: true }).click();
+    await laHora(lasHoras(hoja), hora).click();
     await hoja.getByRole('button', { name: `Guardar desde el ${fecha}` }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.locator('[data-turno="0-tarde"]:visible')).not.toContainText('Cambia el');
@@ -190,11 +195,11 @@ test.describe('el horario de siempre · Gerencia', () => {
     const hoja2 = await abrirTurno(p2, 0, 'tarde');
     const fecha = await desde(hoja2, 2);
     const hora = (await lasHoras(hoja2).locator('button[aria-pressed="false"]').first().innerText()).trim();
-    await lasHoras(hoja2).getByRole('button', { name: hora, exact: true }).click();
+    await laHora(lasHoras(hoja2), hora).click();
     await hoja2.getByRole('button', { name: `Guardar desde el ${fecha}` }).click();
     await expect(p2.getByRole('dialog')).toHaveCount(0);
     await otra.close();
-    const deLaHoja = lasHoras(hoja).getByRole('button', { name: hora, exact: true });
+    const deLaHoja = laHora(lasHoras(hoja), hora);
     await deLaHoja.click();
     await hoja.getByRole('button', { name: /^Guardar desde el / }).click();
     await expect(hoja.getByRole('alert')).toHaveText('Alguien cambió esto mientras lo veías.');
@@ -293,7 +298,7 @@ test.describe('el horario de siempre · Gerencia', () => {
     await context.setOffline(true);
     await hoja.getByRole('button', { name: /^Guardar desde el / }).click();
     await expect(hoja.getByRole('alert')).toHaveText(NO_SE_GUARDO);
-    await expect(lasHoras(hoja).getByRole('button', { name: hora, exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(laHora(lasHoras(hoja), hora)).toHaveAttribute('aria-pressed', 'true');
     await context.setOffline(false);
     // Sin «No, dejarlo así»: la ✕ arriba es la salida (D-69; crítica 1, 2026-12-15).
     await expect(hoja.getByRole('button', { name: 'No, dejarlo así' })).toHaveCount(0);
