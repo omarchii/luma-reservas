@@ -20,7 +20,7 @@ import { SERVER_ERROR } from '@/lib/messages';
 import { passwordRules } from '@/lib/password-rules';
 import { cn } from '@/lib/utils';
 import { revisarContrasenaNuevaAction, revisarCorreoNuevoAction } from '../_acciones/contrasena';
-import { GIRANDO, GoogleMark, Liga } from './email-step';
+import { CABEZA_ENTRAR, GIRANDO, GoogleMark, Liga } from './email-step';
 
 /** Sin respuesta del servidor (sin internet): un error sin `status`. */
 const offline = (): { error: AuthError } => ({ error: {} });
@@ -63,7 +63,7 @@ type Props = {
 
 /**
  * Crea tu cuenta, en dos pasos en la misma hoja (página 1 del acceso, `j-cta-*`, `PINTA.gjcta` y `PINTA.gjlim` de
- * `mas-3e-j.js`; `j-lim-*` y `j-sgo-*` de «Faltaban»). La `ASheet` es la de Entrar (`teclado`, `gap-3`).
+ * `mas-3e-j.js`; `j-lim-*` y `j-sgo-*` de «Faltaban»). La `ASheet` es la de Entrar (`teclado`, 12 entre piezas con `[--a-hueco:12px]`).
  *
  * Paso 1: el correo; «Continuar» con la pastilla de Google al lado (sin Google, «Continuar» toma el renglón) y al final
  * «¿Ya tienes cuenta? Entra». Con el teclado, la liga de abajo se queda (cabe).
@@ -168,7 +168,7 @@ export function CrearCuentaStep({ google, inApp, next, whatsapp, email: alLlegar
   if (paso === 2) {
     return (
       <>
-        <ASheetHeader key="p2" title="Crea tu contraseña." />
+        <ASheetHeader key="p2" title="Crea tu contraseña." className={CABEZA_ENTRAR} />
         <form key="f2" onSubmit={crear} noValidate className={RUEDA}>
           {/* Para el gestor de contraseñas: guarda la pareja correo y contraseña. */}
           <input type="email" name="username" autoComplete="username" value={revisado} readOnly hidden />
@@ -227,7 +227,7 @@ export function CrearCuentaStep({ google, inApp, next, whatsapp, email: alLlegar
   const fallaFila = aviso?.cual === 'sinRed' || aviso?.cual === 'google';
   return (
     <>
-      <ASheetHeader key="p1" title="Crea tu cuenta." />
+      <ASheetHeader key="p1" title="Crea tu cuenta." className={CABEZA_ENTRAR} />
       <form key="f1" onSubmit={continuar} noValidate className={RUEDA}>
         {aviso?.cual === 'pausa' ? (
           // La nota de pausa de Entrar: gris, con su ícono y sus dos rayas finas.

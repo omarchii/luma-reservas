@@ -143,7 +143,10 @@ export function ASheet({ open, onClose, onEsc, size = 'sm', finalFocus, children
             // como el dibujo): con la orilla de arriba a media raya, al llegar al tope abajo asomaba una raya de la página. El
             // 0.01 px es para el redondeo: 85 % de 560 da 475.99… y bajaba a 475.
             'max-h-[round(down,85dvh_+_0.01px,1px)]',
-            'fixed inset-x-0 bottom-0 z-50 flex flex-col gap-4 overflow-y-auto overscroll-contain rounded-t-[24px] bg-background px-5 pt-3 pb-[calc(env(safe-area-inset-bottom)+24px)] text-[17px] leading-normal text-ink shadow-(--a-up) outline-none [scrollbar-width:none]',
+            // El espacio entre piezas (16, el de siempre): la cabeza fija de `ASheetHeader` tapa justo eso arriba y abajo. La hoja
+            // que lleva otro lo cambia aquí (`[--a-hueco:12px]`, Entrar y la contraseña), no con `gap-*`: así la cabeza lo sigue.
+            '[--a-hueco:16px]',
+            'fixed inset-x-0 bottom-0 z-50 flex flex-col gap-(--a-hueco) overflow-y-auto overscroll-contain rounded-t-[24px] bg-background px-5 pt-3 pb-[calc(env(safe-area-inset-bottom)+24px)] text-[17px] leading-normal text-ink shadow-(--a-up) outline-none [scrollbar-width:none]',
             // Con la hoja rodada, lo que toma el foco sube hasta la orilla de arriba y quedaba debajo de la cabeza fija (el
             // navegador no la cuenta): lo de fuera de la cabeza para donde ella termina (`--a-cabeza`, lo mide `ASheetHeader`).
             'max-[600px]:[&_:not([data-cabeza]_*)]:scroll-mt-(--a-cabeza)',
@@ -284,10 +287,13 @@ export function ASheetHeader({
     };
   }, []);
   return (
-    // La cabeza, en celular: se queda pegada bajo la manija si la hoja rueda (`ASheet`). Tapa los 16 px de arriba y los 16
-    // de abajo (el espacio entre piezas de la hoja, sin moverlas): lo que rueda se esconde a 16 px del texto, y con la hoja
-    // rodada lleva la línea fina abajo. En tableta y computadora no cuenta (`contents`): sus piezas van sueltas, como antes.
-    <div ref={cabeza} data-cabeza className="flex flex-col gap-4 max-[600px]:sticky max-[600px]:top-1 max-[600px]:z-10 max-[600px]:-mx-5 max-[600px]:-my-4 max-[600px]:bg-background max-[600px]:px-5 max-[600px]:py-4 max-[600px]:group-data-[rodada]/hoja:shadow-[0_1px_0_var(--a-hair)] min-[600px]:contents">
+    // La cabeza, en celular: se queda pegada bajo la manija si la hoja rueda (`ASheet`). Tapa el espacio entre piezas de
+    // arriba y el de abajo (`--a-hueco`: 16, o 12 en Entrar y la contraseña), sin moverlas: lo que rueda se esconde a ese
+    // espacio del texto, y con la hoja rodada lleva la línea fina abajo. Así, sin rodar, empieza a 16 de la orilla de la hoja
+    // (donde acaba la manija), que es donde la deja `top-1` (4 bajo los 12 de aire): no baja ni tapa lo primero. Con el
+    // espacio de 12 y el tapado fijo de 16 empezaba en 12 y `sticky` la bajaba 4 (tapaba 4 px de lo primero y todo lo de la
+    // cabeza quedaba 4 px abajo del dibujo). En tableta y computadora no cuenta (`contents`): sus piezas van sueltas.
+    <div ref={cabeza} data-cabeza className="flex flex-col gap-4 max-[600px]:sticky max-[600px]:top-1 max-[600px]:z-10 max-[600px]:-mx-5 max-[600px]:-my-(--a-hueco) max-[600px]:bg-background max-[600px]:px-5 max-[600px]:py-(--a-hueco) max-[600px]:group-data-[rodada]/hoja:shadow-[0_1px_0_var(--a-hair)] min-[600px]:contents">
       {/* Sin `compact`, el paso va arriba de todo (las hojas de Entrar). Con `compact` va dentro de la columna del título, como
           `.hoja-c` del diseño: así la ✕ queda a la altura de ese renglón y no a la del título. */}
       {compact ? null : step}

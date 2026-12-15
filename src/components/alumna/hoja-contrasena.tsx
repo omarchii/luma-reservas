@@ -35,12 +35,15 @@ type Falla = { campo: 'p1' | 'p2' | 'boton'; texto: string } | null;
 
 /**
  * Lo de dentro de la hoja de la contraseña, la misma pieza en Entrar («Ya entraste», `gjcre` de la página 1) y en Tu cuenta
- * («Tu cuenta», `gkcon` de la 2). La `ASheet` la pone quien la usa, con `teclado` y 12 px entre piezas (`.hoja{gap:12px}`).
+ * («Tu cuenta», `gkcon` de la 2). La `ASheet` la pone quien la usa, con `teclado` y 12 px entre piezas (`.hoja{gap:12px}`:
+ * `[--a-hueco:12px]`, que también sigue la cabeza fija).
  *
- * En celular, la cabeza va como la del dibujo (`.gj-cre .hoja-c` en rejilla): el rótulo y el título juntos, con la ✕ al
- * centro de los dos, y el renglón de apoyo abajo a todo el ancho. Con el teclado (`data-teclado` de la hoja) se van el
- * rótulo y el renglón de apoyo, el título baja a la orilla de abajo de la ✕, quedan 8 px entre las piezas y, si no cabe,
- * lo de abajo del título se esconde por arriba (`gj-rueda`): el campo donde escribe y el botón se ven enteros.
+ * En celular, el rótulo y el título van juntos junto a la ✕ y el renglón de apoyo abajo, a todo el ancho; con el teclado
+ * (`data-teclado` de la hoja) se van el rótulo y el renglón de apoyo, quedan 8 px entre las piezas y, si no cabe, lo de
+ * abajo del título se esconde por arriba (`gj-rueda`): el campo donde escribe y el botón se ven enteros. La ✕ va donde la
+ * pone cada dibujo: en Entrar (`.gj-cre .hoja-c` en rejilla), al centro del rótulo y el título, y con el teclado el título
+ * baja hacia la orilla de abajo de la ✕; en Tu cuenta (`.gk .gk-h .hoja-c`, la cabeza de siempre, como «Escribe tu código»),
+ * arriba, y con el teclado el título queda arriba, a la altura de la ✕.
  */
 export function HojaContrasena({ rotulo, modo, email, onGuardar, onListo, onGuardando, onPaseVencido, inicial }: Props) {
   const [p1, setP1] = useState(inicial?.password ?? '');
@@ -77,10 +80,9 @@ export function HojaContrasena({ rotulo, modo, email, onGuardar, onListo, onGuar
   const titulo = modo === 'crear' ? 'Crea tu contraseña.' : 'Tu contraseña nueva.';
   const fallaBoton = error?.campo === 'boton';
   return (
-    // Con el teclado, la hoja tiene alto fijo: este bloque se deja achicar (y lo de abajo del título rueda por dentro).
-    // La cabeza fija del celular (`ASheetHeader`) tapa 16 px abajo, el aire de siempre; aquí hay 12 entre piezas: tapa 12 y
-    // no 4 px de lo primero (lo mismo que Entrar en `entrar-flow.tsx`).
-    <form onSubmit={guardar} noValidate className="flex flex-col gap-3 group-data-[teclado]/hoja:min-h-0 max-[600px]:[&>[data-cabeza]]:-mb-3 max-[600px]:[&>[data-cabeza]]:pb-3">
+    // Con el teclado, la hoja tiene alto fijo: este bloque se deja achicar (y lo de abajo del título rueda por dentro). Lleva
+    // los 12 entre piezas de la hoja (`--a-hueco`): la cabeza fija del celular (`ASheetHeader`) tapa eso mismo.
+    <form onSubmit={guardar} noValidate className="flex flex-col gap-(--a-hueco) [--a-hueco:12px] group-data-[teclado]/hoja:min-h-0">
       <ASheetHeader
         compact
         leadAncho
@@ -91,9 +93,10 @@ export function HojaContrasena({ rotulo, modo, email, onGuardar, onListo, onGuar
         leadClassName="in-data-[teclado]:hidden"
         // La ✕ la da la ASheet de quien la usa (su `onClose`); mientras guarda no sale.
         sinCerrar={guardando}
-        // Celular: la ✕ al centro del rótulo y el título (`align-items: center` de la rejilla); con el teclado, el título solo
-        // queda al ras de abajo de la ✕ (en la rejilla del dibujo, la fila vacía del rótulo se lleva lo que sobra).
-        className="max-[600px]:items-center max-[600px]:group-data-[teclado]/hoja:items-end"
+        // Entrar (`j-cre`), en celular: la ✕ al centro del rótulo y el título (`align-items: center` de la rejilla); con el
+        // teclado, el título solo queda al ras de abajo de la ✕ (en la rejilla del dibujo, la fila vacía del rótulo se lleva lo
+        // que sobra). Tu cuenta (`k-con`): la cabeza de siempre, con la ✕ arriba; con el teclado, el título a su altura.
+        className={rotulo === 'Ya entraste' ? 'max-[600px]:items-center max-[600px]:group-data-[teclado]/hoja:items-end' : undefined}
       />
       <input type="email" name="username" autoComplete="username" value={email} readOnly hidden />
       {/* `gj-rueda`: sin teclado no cuenta (12 entre piezas, como la hoja); con él, 8 entre piezas y lo que no cabe se esconde

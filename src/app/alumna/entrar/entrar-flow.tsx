@@ -180,10 +180,9 @@ export function EntrarFlow({ next, google, inApp, googleError: googleErrorAtLoad
   return (
     <>
       <SinEntrarProvider value={view.kind === 'paso'}>{backdrop}</SinEntrarProvider>
-      {/* Entrar sube sobre el teclado del celular y lleva 12 px entre piezas (`.gj-ent .hoja{gap:12px}`); «Ábrela en tu
-          navegador» y los demás pasos, como siempre. La cabeza fija del celular tapa el aire de abajo (16, el de siempre):
-          con 12 tapaba 4 px del rótulo «Tu correo», así que aquí tapa 12. */}
-      <ASheet open onClose={view.kind === 'paso' ? undefined : close} size={screen?.size ?? 'sm'} teclado={comoEntrar} className={comoEntrar ? 'gap-3 max-[600px]:[&>[data-cabeza]]:-mb-3 max-[600px]:[&>[data-cabeza]]:pb-3' : undefined}>
+      {/* Entrar sube sobre el teclado del celular y lleva 12 px entre piezas (`.gj-ent .hoja{gap:12px}`, con `--a-hueco`: la
+          cabeza fija del celular tapa esos 12); «Ábrela en tu navegador» y los demás pasos, como siempre. */}
+      <ASheet open onClose={view.kind === 'paso' ? undefined : close} size={screen?.size ?? 'sm'} teclado={comoEntrar} className={comoEntrar ? '[--a-hueco:12px]' : undefined}>
         {view.kind === 'correo' && inApp && !stayHere ? <InAppStep inApp={inApp} onStay={() => setStayHere(true)} /> : null}
         {enEntrar ? (
           <EmailStep

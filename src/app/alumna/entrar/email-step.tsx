@@ -23,6 +23,12 @@ import { cn } from '@/lib/utils';
 const offline = (): { error: AuthError } => ({ error: {} });
 
 /** `.girando` del dibujo: un arco abierto, sin pista, que da la vuelta en 0.8 s (2.4 s con «reducir movimiento»). */
+/**
+ * La cabeza de Entrar y de los dos pasos de «Crea tu cuenta»: en pantallas de menos de 375 px (`.gh-360-ent .hoja-c` en
+ * rejilla, en `j-ent-360-*` y `j-cta-360-*`), el título se centra con la ✕, con y sin teclado; a 390 va arriba, a su altura.
+ */
+export const CABEZA_ENTRAR = 'max-[374.98px]:items-center';
+
 export const GIRANDO = 'border-2 border-current border-r-transparent [animation-duration:.8s] motion-reduce:[animation-duration:2.4s]!';
 
 export function GoogleMark() {
@@ -169,7 +175,7 @@ export function EmailStep({ google, inApp, email, onEmail, onSent, onEntered, on
   return (
     <>
       {/* El título sin cursiva: así sale en el dibujo (`j-ent-*`), aunque su fuente traiga `<em>`. */}
-      <ASheetHeader title="Qué gusto verte." />
+      <ASheetHeader title="Qué gusto verte." className={CABEZA_ENTRAR} />
       {/* `gj-rueda`: sin teclado no cuenta (12 entre piezas, como la hoja); con él, 8 entre piezas, la liga del código a -10
           y lo que no cabe se esconde por arriba, con 4 px de más a los lados y abajo para que el aro del foco no se corte.
           Lo de dentro entra suave al abrir (`gj-abre`: 260 ms, sube 6 px; quieto con movimiento reducido). */}
