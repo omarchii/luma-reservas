@@ -18,7 +18,7 @@ const { TeEsperan } = await import('@/app/panel/inicio/te-esperan');
 const CUATRO: Circulo[] = [
   { clave: 'reservar', nombre: 'Reservar', href: null },
   { clave: 'nueva', nombre: 'Nueva alumna', href: null },
-  { clave: 'cancelar', nombre: 'Cancelar clase', href: '/panel/clases' },
+  { clave: 'cancelar', nombre: 'Cancelar', href: null },
   { clave: 'vender', nombre: 'Vender', href: '/panel/vender' },
 ];
 const TRES: Circulo[] = [
