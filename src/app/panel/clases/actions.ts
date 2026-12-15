@@ -21,6 +21,12 @@ import { DIAS_VENCIDO, MOTIVOS_DEVOLVER } from '@/lib/equipo/saldo';
 import { semanaParaEquipo } from '@/lib/equipo/semana';
 import { entrada, id, idAlumna, motivo, runEquipoAction, runEquipoRead, texto } from '@/lib/equipo/sesion';
 import { ventanaDeDias } from '@/lib/panel/clases/ventana';
+// «Todos los lunes» (crítica 1, F2): imports en renglones propios, para no tocar los de arriba.
+import type { DeshacerAgregar } from '@/lib/booking/horario-agregar';
+import { agregarAlHorarioEquipo, choquesAgregarAlHorarioEquipo, deshacerAgregarAlHorarioEquipo } from '@/lib/equipo/agregar-horario';
+import { marca } from '@/lib/equipo/sesion';
+import { conLaWeb } from '@/lib/publish/con-la-web';
+import { horarioSaleEnLaWeb } from '@/lib/publish/reconstruir';
 
 /*
  * Acciones del panel para las clases (sin páginas todavía). Solo traducen: sesión → `Equipo` → servicio → ActionResult.
@@ -177,4 +183,38 @@ export async function reabrirAction(input: { date: string; parte: 'dia' | 'manan
  */
 export async function cancelarTardeYRegresarAction(input: { studentId: string; bookingId: string; motivo: (typeof MOTIVOS_DEVOLVER)[number]; dias?: number }) {
   return refrescar(await runEquipoAction(async (e) => cancelarTardeYRegresar(db, e, entrada(cancelarTardeYRegresarSchema, input), new Date()), 'cancelarTardeYRegresarAction'));
+}
+
+// «Todos los lunes» (crítica 1, F2): lo de agregar una clase, sin duración (la del turno), y el vale de su «Deshacer».
+const agregarAlHorarioSchema = z.object({ date: fecha, time: z.string().min(1).max(5), coachId: id });
+const deshacerAgregarSchema = z.object({
+  weekday: z.number().int().min(0).max(6),
+  turno: z.enum(['manana', 'tarde']),
+  time: z.string().min(1).max(5),
+  desde: fecha,
+  version: id.nullable(),
+  slots: z.array(id).min(1).max(60),
+  extra: id.nullable(),
+  marca,
+});
+/**
+ * «Todos los lunes»: la hora entra al horario de siempre (pide además `horario.editar`). Si empieza dentro de los próximos 7
+ * días (lo que enseña la web), pide reconstruirla después de responder, como guardar el horario en Ajustes.
+ */
+export async function agregarAlHorarioAction(input: { date: string; time: string; coachId: string }) {
+  return conLaWeb(
+    refrescar(await runEquipoAction(async (e) => agregarAlHorarioEquipo(db, e, entrada(agregarAlHorarioSchema, input), new Date()), 'agregarAlHorarioAction')),
+    (d) => horarioSaleEnLaWeb(d.desde, new Date()),
+  );
+}
+/** Lo que la hoja dice antes de guardar «Todos los lunes»: las fechas que se quedan como están y lo que no deja guardar. */
+export async function choquesAgregarAlHorarioAction(input: { date: string; time: string; coachId: string }) {
+  return runEquipoRead(async (e) => choquesAgregarAlHorarioEquipo(db, e, entrada(agregarAlHorarioSchema, input), new Date()), 'choquesAgregarAlHorarioAction');
+}
+/** «Deshacer» de «Todos los lunes», con el vale que devolvió. */
+export async function deshacerAgregarAlHorarioAction(input: DeshacerAgregar) {
+  return conLaWeb(
+    refrescar(await runEquipoAction(async (e) => deshacerAgregarAlHorarioEquipo(db, e, entrada(deshacerAgregarSchema, input), new Date()), 'deshacerAgregarAlHorarioAction')),
+    (d) => horarioSaleEnLaWeb(d.desde, new Date()),
+  );
 }
