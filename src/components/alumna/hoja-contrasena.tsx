@@ -61,16 +61,22 @@ export function HojaContrasena({ rotulo, modo, email, onGuardar, onListo, onGuar
     setError(null);
     setGuardando(true);
     onGuardando(true);
+    let guardada = false;
     try {
       const r = await onGuardar(p1);
-      if (r.ok) return onListo(r.creada);
+      if (r.ok) {
+        guardada = true;
+        return onListo(r.creada);
+      }
       if (r.field === PASE) return onPaseVencido();
       if (r.field === 'password') setError({ campo: 'p1', texto: r.message });
       else setError({ campo: 'boton', texto: NO_SE_GUARDO });
     } catch {
       setError({ campo: 'boton', texto: ALUMNA_NETWORK_ERROR });
     } finally {
-      setGuardando(false);
+      // Ya se guardó: la hoja se queda en «Guardando…», sin ✕, mientras baja (Tu cuenta) o carga la página a la que iba
+      // (Entrar); no vuelve a «Guardar contraseña» como si no se hubiera guardado.
+      if (!guardada) setGuardando(false);
       onGuardando(false);
     }
   }
