@@ -20,6 +20,11 @@ async function marcar(page: Page, alumna: string, marca: 'Llegó' | 'Faltó') {
   await expect(enSuPista(page, alumna, marca)).toBeChecked();
 }
 /** La pantalla se volvió a leer sola (`router.refresh`). */
+/** La respuesta de la acción que guarda la marca (`pasarListaAction`): la marca se pinta antes (`useOptimistic`), así que
+ * recargar sin esperarla lee la base de antes, y el guardado entra después (corrida 49435412669). */
+const marcaGuardada = (page: Page, marca: 'llego' | 'sin_marcar') =>
+  page.waitForResponse((r) => r.request().method() === 'POST' && !!r.request().headers()['next-action'] && !!r.request().postData()?.includes(`"mark":"${marca}"`));
+
 const relectura = (page: Page) =>
   page.waitForResponse((r) => r.request().method() === 'GET' && !!r.request().headers().rsc && !r.request().headers()['next-router-prefetch'] && new URL(r.url()).pathname === '/panel/clases');
 
@@ -377,17 +382,37 @@ test.describe('Coach de Clases', () => {
     await expect(renglon(page, A.conSalud)).toContainText('Algo que cuidar');
     await expect(clase(page).getByRole('button', { name: 'Más opciones de la clase' })).toHaveCount(0);
     const marca = clase(page).getByRole('button', { name: `Marcar a ${corto(A.sinMarcar)}: llegó` });
+    if (info.retry) {
+      // Un intento anterior pudo quedarse a medias con la marca o la nota guardadas: se dejan como al principio.
+      if ((await marca.getAttribute('aria-pressed')) === 'true') {
+        const quitada = marcaGuardada(page, 'sin_marcar');
+        await marca.click();
+        await quitada;
+      }
+      const otraNota = clase(page).getByRole('button', { name: 'Prueba de nota.' });
+      if (await otraNota.count()) {
+        await otraNota.click();
+        await clase(page).getByRole('textbox', { name: 'Nota para el equipo' }).fill(CLASES_E2E.nota);
+        await clase(page).getByRole('button', { name: 'Guardar' }).click();
+        await expect(clase(page).getByRole('button', { name: CLASES_E2E.nota })).toBeVisible();
+      }
+      await reload(page);
+    }
     await expect(marca).toHaveAttribute('aria-pressed', 'false');
     const lugares = () => clase(page).getByRole('listitem').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
     const antes = await lugares();
+    let guardada = marcaGuardada(page, 'llego');
     await marca.click();
     await expect(marca).toHaveAttribute('aria-pressed', 'true');
     expect(await lugares()).toEqual(antes); // al marcar no se mueve ningún renglón
     await expect(clase(page).getByText('2 de 4')).toBeVisible(); // Clara y ella: la cuenta de arriba va con la marca
+    await guardada; // se pinta antes de guardarse: recargar antes leería la base de antes
     await page.reload();
     await expect(marca).toHaveAttribute('aria-pressed', 'true');
+    guardada = marcaGuardada(page, 'sin_marcar');
     await marca.click();
     await expect(marca).toHaveAttribute('aria-pressed', 'false');
+    await guardada;
 
     await clase(page).getByRole('button', { name: CLASES_E2E.nota }).click();
     await expect(clase(page).getByText('No escribas datos de salud aquí')).toBeVisible();
