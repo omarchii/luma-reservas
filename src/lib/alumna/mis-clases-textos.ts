@@ -51,7 +51,7 @@ export function cancelDialog(kind: 'a_tiempo' | 'tarde', ilimitado: boolean, tar
       primero: 'confirm',
     };
   }
-  const base = { eyebrow: null, title: '¿Segura que quieres cancelarla?', confirm: 'Sí, cancelarla', keep: 'Mejor sí voy', primero: 'keep' } as const;
+  const base = { eyebrow: null, title: '¿Quieres cancelarla?', confirm: 'Sí, cancelarla', keep: 'Mejor sí voy', primero: 'keep' } as const;
   if (ilimitado && !tardeGasta) return { ...base, renglon: `Puedes reservar otra clase ${paraDia(date, today)}.`, icono: 'cal', tono: 'normal' };
   const faltan = faltanMenos(cancelarHoras);
   return {
