@@ -7,6 +7,8 @@ import { eq } from 'drizzle-orm';
 import { db, type Db } from '@/db';
 import { student, studentAccount, studentRateLimit, studentSession, studentVerification } from '@/db/schema';
 import { CODES_PER_IP, CODES_PER_IP_PRUEBAS, createCodeLimiter, type CodeLimiter } from '@/lib/alumna/code-limit';
+import { crearPase } from '@/lib/alumna/contrasena-base';
+import { FALLOS_POR_IP, POR_IP_PRUEBAS, createContrasenaLimites, createFailLimiter, type ContrasenaLimites, type FailLimiter } from '@/lib/alumna/contrasena-limites';
 import { alumnaOrigin } from '@/lib/alumna/host';
 import { errorSummary } from '@/lib/alumna/safe-log';
 import { IP_HEADER, clientIp } from '@/lib/client-ip';
@@ -14,6 +16,7 @@ import { sendEmail } from '@/lib/email';
 import { emailAssetsBase } from '@/lib/email/assets';
 import { loadEmailFooter } from '@/lib/email/footer';
 import { codeEmail, emailChangeCodeEmail } from '@/lib/email/templates';
+import { PASSWORD_MAX_LENGTH } from '@/lib/password-rules';
 
 type Env = Record<string, string | undefined>;
 
@@ -28,11 +31,24 @@ export const SESSION_DAYS = 90;
 export const NAME_MAX = 80;
 
 /** Errores propios, además de los del plugin (INVALID_OTP, OTP_EXPIRED, TOO_MANY_ATTEMPTS). La pantalla los traduce. */
-export const ALUMNA_AUTH_ERRORS = { inactive: 'CUENTA_DESACTIVADA', tooManyCodes: 'DEMASIADOS_CODIGOS', badRequest: 'PETICION_INVALIDA' } as const;
+export const ALUMNA_AUTH_ERRORS = {
+  inactive: 'CUENTA_DESACTIVADA',
+  tooManyCodes: 'DEMASIADOS_CODIGOS',
+  badRequest: 'PETICION_INVALIDA',
+  // Demasiados fallos al entrar con contraseña; la pantalla enseña la nota con reloj.
+  tooManyTries: 'DEMASIADOS_INTENTOS',
+} as const;
 
-/** Rutas de Better Auth que la app de la alumna no usa. Responden 404. */
+/**
+ * Rutas de Better Auth que la app de la alumna no usa. Responden 404.
+ *
+ * De la contraseña (spec, §4) solo se abre `/sign-in/email`. Siguen cerradas: `/sign-up/email` (nadie crea cuenta con
+ * contraseña; además `disableSignUp`), `/request-password-reset` y `/reset-password` (el camino con enlace),
+ * `/change-password` (cambiar va por guardarContrasena, con el pase del código), `/set-password` (no se usa) y
+ * `/verify-password` (dejaría adivinar sin límite). Las de `email-otp` para la contraseña se llaman solo desde el
+ * servidor (`disabledPaths` solo cierra la entrada por HTTP).
+ */
 export const DISABLED_ALUMNA_AUTH_PATHS = [
-  '/sign-in/email',
   '/sign-up/email',
   '/request-password-reset',
   '/reset-password',
@@ -103,10 +119,16 @@ export function otpPerMinute(env: Env = process.env): number {
   return fixedCode(env) ? OTP_PER_MINUTE_PRUEBAS : OTP_PER_MINUTE;
 }
 
-export function createAlumnaAuth(database: Db, opts: { codeLimiter?: CodeLimiter } = {}) {
-  const limiter = opts.codeLimiter ?? createCodeLimiter({ perIp: codesPerIp() });
-  const google = googleConfig();
+export function createAlumnaAuth(database: Db, opts: { codeLimiter?: CodeLimiter; fallos?: FailLimiter } = {}) {
   const fixed = fixedCode();
+  const limiter = opts.codeLimiter ?? createCodeLimiter({ perIp: codesPerIp() });
+  const fallos = opts.fallos ?? createFailLimiter({ perIp: fixed ? POR_IP_PRUEBAS : FALLOS_POR_IP });
+  const google = googleConfig();
+  const correoDe = (body: unknown) => {
+    const e = (body as { email?: unknown } | undefined)?.email;
+    return typeof e === 'string' ? e.trim().toLowerCase() : '';
+  };
+  const ipDe = (ctx: { request?: Request }) => (ctx.request ? clientIp(ctx.request) : 'local');
 
   return betterAuth({
     appName: 'LÜMA Pilates',
@@ -118,7 +140,17 @@ export function createAlumnaAuth(database: Db, opts: { codeLimiter?: CodeLimiter
       schema: { user: student, session: studentSession, account: studentAccount, verification: studentVerification, rateLimit: studentRateLimit },
     }),
     disabledPaths: DISABLED_ALUMNA_AUTH_PATHS,
-    emailAndPassword: { enabled: false },
+    // Contraseña de la alumna (spec, §4). Nadie crea cuenta por /sign-up/email: se nace por código o por Google; si no,
+    // alguien apartaría `ana@…` con su contraseña y Ana heredaría una cuenta con contraseña ajena. Poner o cambiar la
+    // contraseña va solo por guardarContrasena (src/lib/alumna/contrasena.ts), con el pase del código.
+    emailAndPassword: {
+      enabled: true,
+      disableSignUp: true,
+      minPasswordLength: 8,
+      maxPasswordLength: PASSWORD_MAX_LENGTH,
+      // No se usa (restablecer va por guardarContrasena); si algún día se abre esa ruta, cierra las sesiones.
+      revokeSessionsOnPasswordReset: true,
+    },
     user: { changeEmail: { enabled: false }, deleteUser: { enabled: false } },
     // Dura 90 días y se renueva al usarla (a lo más una vez al día).
     session: { expiresIn: SESSION_DAYS * 24 * 60 * 60, updateAge: 24 * 60 * 60 },
@@ -173,9 +205,24 @@ export function createAlumnaAuth(database: Db, opts: { codeLimiter?: CodeLimiter
       },
     },
     // En la base (tabla student_rate_limit): sobrevive a los despliegues.
-    rateLimit: { enabled: true, storage: 'database', window: 60, max: 100 },
+    rateLimit: {
+      enabled: true,
+      storage: 'database',
+      window: 60,
+      max: 100,
+      // Sin esto, 3 cada 10 s por IP, y en el estudio todas salen por el mismo wifi.
+      customRules: { '/sign-in/email': { window: 60, max: otpPerMinute() } },
+    },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === '/sign-in/email') {
+          // Sin leer la base: por el correo escrito, exista o no. La pausa no se revisa aquí (le diría a cualquiera, sin
+          // contraseña, que el correo existe): la dice databaseHooks.session.create, y solo llega ahí la contraseña correcta.
+          if (fallos.blocked(correoDe(ctx.body), ipDe(ctx))) {
+            throw new APIError('TOO_MANY_REQUESTS', { code: ALUMNA_AUTH_ERRORS.tooManyTries, message: 'Demasiados intentos' });
+          }
+          return;
+        }
         const asking = ctx.path === '/email-otp/send-verification-otp';
         if (!asking && ctx.path !== '/sign-in/email-otp') return;
         const bad = (message: string) => new APIError('BAD_REQUEST', { code: ALUMNA_AUTH_ERRORS.badRequest, message });
@@ -194,6 +241,20 @@ export function createAlumnaAuth(database: Db, opts: { codeLimiter?: CodeLimiter
         if (row && !row.active) throw new APIError('FORBIDDEN', { code: ALUMNA_AUTH_ERRORS.inactive, message: 'Cuenta desactivada' });
         if (asking && !limiter.allow(email, ctx.request ? clientIp(ctx.request) : 'local')) {
           throw new APIError('TOO_MANY_REQUESTS', { code: ALUMNA_AUTH_ERRORS.tooManyCodes, message: 'Demasiados códigos' });
+        }
+      }),
+      after: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === '/sign-in/email') {
+          // `returned` es el APIError cuando la ruta lanzó (better-auth/dist/api/dispatch.mjs).
+          const codigo = (ctx.context.returned as { body?: { code?: unknown } } | undefined)?.body?.code;
+          if (codigo === 'INVALID_EMAIL_OR_PASSWORD') fallos.fail(correoDe(ctx.body), ipDe(ctx));
+          else if (ctx.context.newSession) fallos.clear(correoDe(ctx.body));
+          return;
+        }
+        // Entró con código: el pase de 15 minutos para poner o cambiar la contraseña desde esta sesión (spec, §2).
+        if (ctx.path === '/sign-in/email-otp' && ctx.context.newSession) {
+          const { session, user } = ctx.context.newSession;
+          await crearPase(database, session.id, user.id);
         }
       }),
     },
@@ -234,10 +295,20 @@ export function createAlumnaAuth(database: Db, opts: { codeLimiter?: CodeLimiter
 export type AlumnaAuth = ReturnType<typeof createAlumnaAuth>;
 
 const globalForAuth = globalThis as unknown as { __lumaAlumnaAuth?: AlumnaAuth };
+const globalForLimites = globalThis as unknown as { __lumaAlumnaLimites?: { codigos: CodeLimiter; contrasena: ContrasenaLimites } };
+
+/** Un solo juego de límites en memoria: Better Auth y las acciones de la contraseña cuentan en los mismos. */
+export function limitesDeLaAlumna() {
+  return (globalForLimites.__lumaAlumnaLimites ??= {
+    codigos: createCodeLimiter({ perIp: codesPerIp() }),
+    contrasena: createContrasenaLimites({ pruebas: !!fixedCode() }),
+  });
+}
 
 /** Se crea la primera vez que se usa, no al importar: así `next build` no necesita las variables de entorno. */
 export function getAlumnaAuth(): AlumnaAuth {
-  return (globalForAuth.__lumaAlumnaAuth ??= createAlumnaAuth(db));
+  const l = limitesDeLaAlumna();
+  return (globalForAuth.__lumaAlumnaAuth ??= createAlumnaAuth(db, { codeLimiter: l.codigos, fallos: l.contrasena.fallos }));
 }
 
 export const alumnaAuth: AlumnaAuth = new Proxy({} as AlumnaAuth, {
