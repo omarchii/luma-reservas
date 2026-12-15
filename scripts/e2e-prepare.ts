@@ -285,7 +285,6 @@ async function main() {
         await db.insert(studentNotification).values([
           n(`liberado:${entry.id}:${hace(3).getTime()}`, 'lugar_liberado', 'Se liberó tu lugar', 'Hoy 7:00 PM con Valeria', 3, false),
           n(`e2e:cap2e:${clave}:cancelada`, 'clase_cancelada', 'El estudio canceló tu clase', 'Mié 2, 7:00 PM. Tu clase regresó a tu paquete', 60 * 24 + 30, false),
-          n(`e2e:cap2e:${clave}:hecha`, 'reserva_hecha', 'Reservaste tu clase', 'Hoy 10:00 AM con Mary Tere · reformer 3', 60 * 24 * 2 + 30, true),
           n(`e2e:cap2e:${clave}:recordatorio`, 'recordatorio', 'Tu clase es en 3 horas', 'Sáb 28, 9:00 AM con Gaby', 60 * 24 * 2 + 90, true),
           n(`e2e:cap2e:${clave}:meta`, 'meta', 'Llegaste a 10 clases', 'La que sigue: 25', 60 * 24 * 60, true),
         ]);

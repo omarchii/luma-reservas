@@ -148,7 +148,8 @@ export async function changeReformer(db: Db, actor: BookingActor, input: { stude
       const chosen = (await freeReformers(tx, cls.id)).find((r) => r.id === input.reformerId);
       if (!chosen) throw new PlaceTakenError();
       await tx.update(booking).set({ reformerId: chosen.id, updatedAt: now }).where(eq(booking.id, b.id));
-      await notifyStudent(tx, input.studentId, notices.reservaCambiada(b.id, await classLabel(tx, cls), chosen.number, now));
+      // Cambiarse de reformer ella ya está en Mis clases (G4): solo si lo cambia el estudio.
+      if (actor.kind !== 'alumna') await notifyStudent(tx, input.studentId, notices.reservaCambiada(b.id, await classLabel(tx, cls), chosen.number, now));
       // Cambiarse de reformer no libera ningún lugar: por turnos se reintenta, como en el 2a; para todas no se vuelve a avisar.
       await retryOffers(tx, cls, rules, now);
       return { reformerNumber: chosen.number };

@@ -13,6 +13,7 @@ import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
 import { joinWaitlist } from '@/lib/booking/waitlist';
 import { SISTEMA, alumna, at, fillClass, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { createTestDb } from './helpers/db';
+import { makeEquipo } from './helpers/equipo';
 
 let db: Db;
 let studio: Studio;
@@ -86,18 +87,18 @@ describe('la reserva hecha, cambiada o cancelada por el estudio', () => {
     expect(await deliverableUntil(db, aviso1, at('2026-11-23', '18:50'))).toBeNull();
   });
 
-  it('«Cambiaste tu reserva» apunta a la reserva nueva y sale aunque la vieja quede cancelada', async () => {
+  it('«El estudio cambió tu reserva» apunta a la reserva nueva y sale aunque la vieja quede cancelada', async () => {
     const vieja = await makeClass(db, studio, '2026-11-27', '18:00');
     const nueva = await makeClass(db, studio, '2026-11-26', '18:00');
     const { bookingId: viejaId } = await book(db, alumna(sofia), { studentId: sofia, classId: vieja }, NOW);
-    const { bookingId: nuevaId } = await moveBooking(db, alumna(sofia), { studentId: sofia, bookingId: viejaId, toClassId: nueva }, NOW);
+    const { bookingId: nuevaId } = await moveBooking(db, { kind: 'equipo', id: (await makeEquipo(db, 'recepcion')).id }, { studentId: sofia, bookingId: viejaId, toClassId: nueva }, NOW);
     const [vieja2] = await db.select({ status: booking.status }).from(booking).where(eq(booking.id, viejaId));
     expect(vieja2?.status).toBe('cancelada');
     const [n] = await db
       .select({ kind: studentNotification.kind, dedupeKey: studentNotification.dedupeKey })
       .from(studentNotification)
       .where(and(eq(studentNotification.studentId, sofia), eq(studentNotification.kind, 'reserva_cambiada')));
-    if (!n) throw new Error('No entró «Cambiaste tu reserva» a la bandeja.');
+    if (!n) throw new Error('No entró «El estudio cambió tu reserva» a la bandeja.');
     expect(n.dedupeKey.split(':')[1]).toBe(nuevaId);
     // created_at lo pone la base con su reloj; aquí se fija en NOW, como si hubiera entrado al cambiar.
     expect(await deliverableUntil(db, aviso(n.kind, n.dedupeKey), NOW)).toEqual(new Date(NOW.getTime() + MAX_AGE_MS));

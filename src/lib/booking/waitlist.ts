@@ -160,7 +160,8 @@ export async function acceptOffer(db: Db, actor: BookingActor, input: { studentI
       const chosen = await reformerForStudent(tx, cls.id, input.studentId, undefined, now);
       await tx.update(waitlistEntry).set({ status: 'aceptada', updatedAt: now }).where(eq(waitlistEntry.id, entry.id));
       const result = await insertBooking(tx, actor, { studentId: input.studentId, cls, reformer: chosen, pkg, reason: 'reserva', rules, now });
-      await notifyStudent(tx, input.studentId, notices.reservaHecha(result.bookingId, await classLabel(tx, cls), chosen.number));
+      // Tomó su lugar ella: ya está en Mis clases (G4), sin «Reserva confirmada».
+      if (actor.kind !== 'alumna') await notifyStudent(tx, input.studentId, notices.reservaHecha(result.bookingId, await classLabel(tx, cls), chosen.number));
       // Si antes se le acabó el tiempo en esta clase (y volvió a anotarse), ese aviso ya no va: la clase es suya.
       await forgetTimeUp(tx, input.studentId, cls.id);
       return { ok: true, booking: result };

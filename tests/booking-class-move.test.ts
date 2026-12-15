@@ -182,10 +182,11 @@ describe('mover una clase', () => {
     expect(await deliverableUntil(db, fila[1], now)).toEqual(at('2026-11-25', '10:00'));
   });
 
-  it('«Reserva confirmada» y el recordatorio que no habían salido cuando se movió la clase ya no salen (dirían la hora de antes); los de después, sí', async () => {
+  it('«Reserva confirmada» (del estudio) y el recordatorio que no habían salido cuando se movió la clase ya no salen (dirían la hora de antes); los de después, sí', async () => {
     const etiqueta = { when: 'Mié 25 nov · 8:00 AM', time: '8:00 AM', coach: 'Gaby' };
     const deLaAlumna = async (studentId: string, kind: string) => (await db.select().from(studentNotification)).find((n) => n.studentId === studentId && n.kind === kind)!;
     await notifyStudent(db, llena[0].studentId, notices.recordatorio(llena[0].bookingId, etiqueta, 1, '2026-11-25', '2026-11-24'));
+    await notifyStudent(db, llena[0].studentId, notices.reservaHecha(llena[0].bookingId, etiqueta, 1));
     const hecha = await deLaAlumna(llena[0].studentId, 'reserva_hecha');
     const recordatorio = await deLaAlumna(llena[0].studentId, 'recordatorio');
     expect(await deliverableUntil(db, hecha, NOW)).not.toBeNull();
@@ -199,23 +200,24 @@ describe('mover una clase', () => {
     await cancelBooking(db, alumna(llena[2].studentId), { studentId: llena[2].studentId, bookingId: llena[2].bookingId }, at('2026-11-24', '10:02'));
     const sofia = await makeStudent(db, 'Sofía');
     await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);
-    await book(db, alumna(sofia), { studentId: sofia, classId: cls }, at('2026-11-24', '10:03'));
+    await book(db, SISTEMA, { studentId: sofia, classId: cls }, at('2026-11-24', '10:03'));
     expect(await deliverableUntil(db, await deLaAlumna(sofia, 'reserva_hecha'), at('2026-11-24', '10:04'))).not.toBeNull();
   });
 
-  it('«Cambiaste tu reserva» que no había salido cuando se movió la clase ya no sale; el de después, sí', async () => {
+  it('«El estudio cambió tu reserva» que no había salido cuando se movió la clase ya no sale; el de después, sí', async () => {
     const otra = await makeClass(db, studio, '2026-11-26', '08:00');
     const deLaAlumna = async (studentId: string, kind: string) =>
       (await db.select().from(studentNotification)).filter((n) => n.studentId === studentId && n.kind === kind).sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
-    // Llena 1 cambia su reserva a la otra clase; luego el estudio mueve esa clase.
-    const r = await moveBooking(db, alumna(llena[0].studentId), { studentId: llena[0].studentId, bookingId: llena[0].bookingId, toClassId: otra }, NOW);
+    const recepcion = { kind: 'equipo' as const, id: (await makeEquipo(db, 'recepcion')).id };
+    // El estudio cambia la reserva de Llena 1 a la otra clase; luego mueve esa clase.
+    const r = await moveBooking(db, recepcion, { studentId: llena[0].studentId, bookingId: llena[0].bookingId, toClassId: otra }, NOW);
     const [cambio] = await deLaAlumna(llena[0].studentId, 'reserva_cambiada');
     expect(cambio.dedupeKey.split(':')[1]).toBe(r.bookingId);
     expect(await deliverableUntil(db, cambio, NOW)).not.toBeNull();
     await moveClass(db, SISTEMA, { classId: otra, time: '09:00' }, at('2026-11-24', '10:00'));
     expect(await deliverableUntil(db, cambio, at('2026-11-24', '10:01'))).toBeNull();
     // Llena 2 cambia a la otra clase ya movida: su aviso dice la hora nueva y sí sale.
-    await moveBooking(db, alumna(llena[1].studentId), { studentId: llena[1].studentId, bookingId: llena[1].bookingId, toClassId: otra }, at('2026-11-24', '10:02'));
+    await moveBooking(db, recepcion, { studentId: llena[1].studentId, bookingId: llena[1].bookingId, toClassId: otra }, at('2026-11-24', '10:02'));
     const [despues] = await deLaAlumna(llena[1].studentId, 'reserva_cambiada');
     expect(await deliverableUntil(db, despues, at('2026-11-24', '10:03'))).toEqual(at('2026-11-26', '09:00'));
   });

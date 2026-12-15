@@ -140,7 +140,7 @@ export async function deliverableUntil(db: DbOrTx, n: Notice, now: Date): Promis
       // «Reserva confirmada» (o «Tu clase cambió de hora») de una reserva que ya canceló confunde: solo si sigue en pie.
       // «Tu clase cambió de hora», además, solo el del último movimiento. Si después se cambió la coach, sale igual
       // (revisión final, decidido): dice la hora nueva y que puede cancelar sin costo; si nombra a la coach de antes,
-      // «Cambió tu coach» llega después y lo corrige. «Reserva confirmada» y «Cambiaste tu reserva», solo si la clase no
+      // «Cambió tu coach» llega después y lo corrige. «Reserva confirmada» y «El estudio cambió tu reserva» (los dos, ahora, solo del estudio), solo si la clase no
       // se movió después.
       const b = await bookingClass(db, ref);
       const vigente = b && b.status === 'reservada' && b.classStatus === 'programada' && (n.kind !== 'clase_movida' || delUltimoMovimiento(n, b.movedAt));

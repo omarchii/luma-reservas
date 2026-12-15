@@ -69,10 +69,10 @@ async function withDevice(studentId: string, endpoint = 'https://fcm.googleapis.
   await savePushDevice(db, { studentId, sessionId: sid, raw: { endpoint, keys: { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) } }, userAgent: '', now: BOOKED });
 }
 
-/** Reserva la clase de hoy a las 6 PM (deja «Reserva confirmada» en la bandeja) y le pone su recordatorio. */
+/** Reserva la clase de hoy a las 6 PM por el estudio (deja «Reserva confirmada»: los de ella ya no dejan, G4) y le pone su recordatorio. */
 async function reservaConRecordatorio() {
   const cls = await makeClass(db, studio, '2026-11-23', '18:00');
-  const { bookingId, reformerNumber } = await book(db, alumna(sofia), { studentId: sofia, classId: cls }, BOOKED);
+  const { bookingId, reformerNumber } = await book(db, SISTEMA, { studentId: sofia, classId: cls }, BOOKED);
   await notifyStudent(db, sofia, notices.recordatorio(bookingId, await classLabel(db, await classRow(cls)), reformerNumber, '2026-11-23', '2026-11-23'));
   return { cls, bookingId };
 }

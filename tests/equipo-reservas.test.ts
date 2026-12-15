@@ -370,14 +370,14 @@ describe('lo que el equipo hace por una alumna deja rastro y le avisa (casos de 
     });
   });
 
-  it('lo que hace la alumna sola sigue igual: sin aviso de cancelación, «Cambiaste tu reserva» y nada en la bitácora', async () => {
+  it('lo que hace la alumna sola no deja aviso: ni de cancelación ni de cambio, y nada en la bitácora', async () => {
     const r = await book(db, alumna(ana), { studentId: ana, classId: cls }, NOW);
     const otra = await makeClass(db, studio, '2026-11-26', '18:00');
     const c = await moveBooking(db, alumna(ana), { studentId: ana, bookingId: r.bookingId, toClassId: otra }, NOW);
     await cancelBooking(db, alumna(ana), { studentId: ana, bookingId: c.bookingId }, NOW);
     const avisos = await avisosDe(ana);
     expect(avisos.filter((n) => n.kind === 'reserva_cancelada')).toEqual([]);
-    expect(avisos.find((n) => n.kind === 'reserva_cambiada')?.title).toBe('Cambiaste tu reserva');
+    expect(avisos.filter((n) => n.kind === 'reserva_cambiada' || n.kind === 'reserva_hecha')).toEqual([]);
     expect(await bitacora()).toEqual([]);
   });
 
