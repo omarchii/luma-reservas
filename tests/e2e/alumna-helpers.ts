@@ -32,6 +32,21 @@ export async function pedirCodigo(page: Page, correo: string, timeout?: number) 
   await expect(page.getByRole('heading', { name: 'Escribe tu código.' })).toBeVisible({ timeout });
 }
 
+/**
+ * Simula el teclado del celular: achica `visualViewport` y avisa con `resize`, que es lo que escucha `useTeclado`
+ * (Decidido en el plan 14). 336 a 390 × 844 y 291 a 360 × 740, como los dibujos. `pxDelTeclado` solo lee `innerHeight`,
+ * `height` y `scale` (que se queda en 1).
+ */
+export async function conTeclado(page: Page, px: number) {
+  await page.evaluate((alto) => {
+    const v = window.visualViewport;
+    if (!v) throw new Error('Sin visualViewport');
+    const h = window.innerHeight - alto;
+    Object.defineProperty(v, 'height', { configurable: true, get: () => h });
+    v.dispatchEvent(new Event('resize'));
+  }, px);
+}
+
 /** En «Escribe tu código»: al sexto número, entra sola. */
 export async function escribirCodigo(page: Page, codigo = CODIGO) {
   await page.getByLabel('Tu código de 6 números').fill(codigo);

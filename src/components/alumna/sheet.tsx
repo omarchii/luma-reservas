@@ -4,6 +4,7 @@ import { Dialog } from '@base-ui/react/dialog';
 import { X } from 'lucide-react';
 import { createContext, useContext, useEffect, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from 'react';
 import { CERRAR_CIRCULO } from '@/components/alumna/cerrar-circulo';
+import { useTeclado } from '@/components/alumna/use-teclado';
 import { useTituloConFoco } from '@/components/alumna/use-titulo-con-foco';
 import { VELO } from '@/components/alumna/velo';
 import { useSheetDrag } from '@/components/kit/use-sheet-drag';
@@ -69,6 +70,13 @@ export type ASheetProps = {
   children: ReactNode;
   /** Para la hoja misma, al final (gana a lo de siempre): «Leer el texto completo» de /textos rueda por dentro (bloque 14, C6). */
   className?: string;
+  /**
+   * La hoja sube sobre el teclado del celular (acceso de la alumna, 2026-12-15, «Ajustes de la aprobación»; `gi-kb` de la 4c):
+   * con el teclado arriba y menos de 600 px de ancho, se pega a él (`bottom`), su orilla de arriba no pasa de la de siempre
+   * (el tope de 85 %) y lleva `data-teclado`, con 12 px de aire abajo. Lo que se va con el teclado lo dice cada pieza
+   * (`in-data-[teclado]:hidden`). Sin esto, la hoja no cambia en nada.
+   */
+  teclado?: boolean;
 };
 
 /**
@@ -79,11 +87,15 @@ export type ASheetProps = {
  * `h-mov` de la 4c). En tableta y computadora la ventana se desplaza entera. Puede cambiar de contenido sin cerrarse:
  * cada paso pone su encabezado.
  */
-export function ASheet({ open, onClose, onEsc, size = 'sm', finalFocus, children, className }: ASheetProps) {
+export function ASheet({ open, onClose, onEsc, size = 'sm', finalFocus, children, className, teclado = false }: ASheetProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   const closable = !!onClose;
   // Ya rodó algo hacia arriba: la cabeza fija lleva su línea de abajo.
   const [rodada, setRodada] = useState(false);
+  // Los px del teclado, solo en celular (desde 600 es ventana al centro y el teclado no la mueve). `kb` es 0 en el servidor y
+  // en el primer cuadro: `window` solo se lee con el teclado arriba.
+  const kb = useTeclado(open && teclado);
+  const sobreTeclado = kb > 0 && window.innerWidth < 600;
   const drag = useSheetDrag({
     enabled: closable,
     onDismiss: () => {
@@ -118,8 +130,12 @@ export function ASheet({ open, onClose, onEsc, size = 'sm', finalFocus, children
           finalFocus={finalFocus}
           data-dragging={drag.dragging ? '' : undefined}
           data-rodada={rodada ? '' : undefined}
+          data-teclado={sobreTeclado ? '' : undefined}
           onScroll={(e) => setRodada(e.currentTarget.scrollTop > 0)}
-          style={drag.style}
+          // Sobre el teclado (`mas-3e-i.css`: `bottom: var(--ge-kb); max-height: calc(100% - var(--ge-kb) - var(--ge-raya))`): la
+          // raya del dibujo es lo que queda arriba del tope de 85 % (83 de 800 a 390, 67 de 696 a 360), así que la orilla de
+          // arriba se queda en el tope de siempre: 717 − 336 = 381 a 390 × 844 y 629 − 291 = 338 a 360 × 740.
+          style={sobreTeclado ? { ...drag.style, bottom: kb, maxHeight: `calc(round(down, 85dvh + 0.01px, 1px) - ${kb}px)` } : drag.style}
           className={cn(
             'group/hoja',
             // Celular: la hoja pegada abajo, que nunca pasa de 85 % del alto (717 de 844, D-64): arriba se sigue viendo de dónde
@@ -137,6 +153,8 @@ export function ASheet({ open, onClose, onEsc, size = 'sm', finalFocus, children
             'min-[600px]:inset-0 min-[600px]:m-auto min-[600px]:h-fit min-[600px]:max-h-[90dvh] min-[600px]:rounded-[24px] min-[600px]:shadow-(--a-win)',
             'min-[600px]:data-ending-style:translate-y-6 min-[600px]:data-ending-style:opacity-0 min-[600px]:data-starting-style:translate-y-6 min-[600px]:data-starting-style:opacity-0',
             'min-[600px]:max-lg:w-[520px] min-[600px]:max-lg:px-9 min-[600px]:max-lg:pt-8 min-[600px]:max-lg:pb-7',
+            // Sobre el teclado, 12 px abajo (la raya de inicio queda bajo el teclado).
+            'data-teclado:pb-3',
             SIZE[size],
             className,
           )}
