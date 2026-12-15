@@ -25,12 +25,23 @@ describe('Paquetes sin ninguno a la venta (el tropiezo del dibujo, `vacio`, p3-l
     expect(html).not.toContain('Así salen en la app');
   });
 
-  it('Recepción: su texto, sin botones ni «Solo Gerencia los cambia.» (como el dibujo)', () => {
+  it('Recepción, sin ninguno: «Solo Gerencia los cambia.» primero y su texto, sin botones (c1-c.js:182)', () => {
     const html = renderToStaticMarkup(<PaquetesVista lectura={{ paquetes: [], puedeCambiar: false }} conTerminos={false} />);
+    expect(html).toContain('Solo Gerencia los cambia.');
+    expect(html.indexOf('Solo Gerencia los cambia.')).toBeLessThan(html.indexOf('No hay paquetes a la venta'));
     expect(html).toContain('Gerencia todavía no pone ninguno a la venta.');
-    expect(html).not.toContain('Solo Gerencia los cambia.');
     expect(html).not.toContain('Paquete nuevo');
     expect(html).not.toContain('<button');
+    expect(html).not.toContain('Ya no se venden');
+  });
+
+  it('Recepción, con todos en «Ya no se venden»: el aviso primero, luego el tropiezo y la lista de abajo', () => {
+    const html = renderToStaticMarkup(<PaquetesVista lectura={{ paquetes: [fuera], puedeCambiar: false }} conTerminos={false} />);
+    const aviso = html.indexOf('Solo Gerencia los cambia.');
+    expect(aviso).toBeGreaterThanOrEqual(0);
+    expect(aviso).toBeLessThan(html.indexOf('No hay paquetes a la venta'));
+    expect(html.indexOf('No hay paquetes a la venta')).toBeLessThan(html.indexOf('Ya no se venden'));
+    expect(html).not.toContain('Paquete nuevo');
   });
 });
 

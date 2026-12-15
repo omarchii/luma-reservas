@@ -54,7 +54,8 @@ type Hoja = { id: string | null; abierta: boolean; n: number };
  * Paquetes (p7 y p8; crítica 1, F5, vuelta 2). Arriba los que se venden: con menos de 672 de contenedor, en tarjetas como
  * las ve la alumna; con más, en tabla con el costo por clase. Debajo de todo, «Ya no se venden» con su número, siempre
  * cerrada al abrir y sin pestañas (`c1cPaq`, c1-c.js:166-182); sin ninguno, no sale. Recepción, sin botones (spec 9).
- * Sin ninguno a la venta, el tropiezo del dibujo y, debajo, «Ya no se venden».
+ * Sin ninguno a la venta, el tropiezo del dibujo y, debajo, «Ya no se venden». «Solo Gerencia los cambia.» sale siempre
+ * para Recepción, primero, también sobre el tropiezo (c1-c.js:182).
  */
 export function PaquetesVista({ lectura, conTerminos }: { lectura: LecturaPaquetes; conTerminos: boolean }) {
   const router = useRouter();
@@ -86,7 +87,7 @@ export function PaquetesVista({ lectura, conTerminos }: { lectura: LecturaPaquet
   }
   return (
     <>
-      {!puede && hayALaVenta ? (
+      {!puede ? (
         <Entra>
           {/* b3-solo (p3-linea.css:39-40): candado de 18 en tierra, 8 de espacio, 14 secundaria. */}
           <p className="flex items-center gap-2 text-sm text-muted-ink">
