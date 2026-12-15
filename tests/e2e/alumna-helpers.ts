@@ -327,6 +327,17 @@ export const palabrasPartidas = (pieza: Locator) =>
   });
 
 /**
+ * Aire del error de la liga del código (`j-lcod-*`): del borde de abajo de la liga «Entra con un código» al error, y del
+ * error al borde de arriba de «Entrar». El error empieza donde acaba el área de toque de la liga (0) y deja 12 hasta «Entrar».
+ */
+export async function aireDelErrorDeLaLiga(hoja: Locator, error: Locator): Promise<{ liga: number; entrar: number }> {
+  const e = await error.boundingBox();
+  const l = await hoja.getByRole('button', { name: /Entra con un código$/ }).boundingBox();
+  const en = await hoja.getByRole('button', { name: 'Entrar', exact: true }).boundingBox();
+  return { liga: Math.round(e!.y - (l!.y + l!.height)), entrar: Math.round(en!.y - (e!.y + e!.height)) };
+}
+
+/**
  * H15: el aire entre el aviso de un botón que falló y los botones de junto (como `mide-errores.cjs` del diseño).
  * `arriba`: del botón de antes al aviso; `abajo`: del aviso al botón de después. null si junto no hay botón.
  */
