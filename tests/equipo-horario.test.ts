@@ -226,6 +226,8 @@ describe('vista previa del horario', () => {
       [{ horas: [{ hora: '19:00', coachId: '' }] }, 'Revisa las horas.', 'horas'],
       [{ horas: de(s.ximena, ['19:00']) }, 'No encontramos a esa coach.', 'horas'],
       [{ horas: de(s.ida, ['19:00']) }, 'No encontramos a esa coach.', 'horas'],
+      // Varias coaches en el turno: basta una que ya no sea instructora para que no se guarde.
+      [{ horas: [...de(s.andy, ['19:00']), ...de(s.ximena, ['20:00'])] }, 'No encontramos a esa coach.', 'horas'],
       [{ horas: de(s.andy, ['23:30']) }, 'A las 11:30 PM la clase terminaría al día siguiente.', 'horas'],
       [{ horas: de(s.andy, ['19:00', '19:30']) }, 'Las clases de las 7:00 PM y de las 7:30 PM se enciman.', 'horas'],
     ];

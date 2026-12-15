@@ -61,6 +61,7 @@ test.describe('Cuenta: ver', () => {
     const sesion = tarjeta.getByRole('button', { name: 'Cerrar sesión' });
     const todos = tarjeta.getByRole('button', { name: 'Cerrar en todos mis dispositivos' });
     await expect(todos).toBeVisible();
+    await expect(todos.locator('svg')).toBeVisible();
     const [caja, a, b, icono, texto] = await Promise.all([
       tarjeta.boundingBox(),
       sesion.boundingBox(),

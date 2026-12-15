@@ -143,6 +143,18 @@ describe('el horario de siempre (C2 y crítica 1, F3)', () => {
     expect(apoyoDelTurno(dos, e, null, HOY)).toEqual(['También se quitan los cambios que ya tenías para el lun 28 y el lun 4 ene.']);
   });
 
+  it('un cambio guardado de otro mes lleva su mes en la tarjeta', () => {
+    const conCambio: TurnoHorario = { ...LUNES_TARDE, cambios: [{ desde: '2027-01-04', horas: horas(CAMI, '18:00') }] };
+    expect(cambioGuardado(conCambio, HOY)).toBe('Cambia el lun 4 ene');
+  });
+
+  it('hoy con clases, sin clases desde el 21 y otra vez con clases desde el 28: quitar lo del 28 deja el 21 sin clases', () => {
+    const t: TurnoHorario = { ...LUNES_TARDE, cambios: [{ desde: '2026-12-21', horas: [] }, { desde: '2026-12-28', horas: horas(CAMI, '18:00') }] };
+    const sinNada = eleccionEn(t, '2026-12-21', COACHES);
+    expect(sinNada.horas).toEqual([]);
+    expect(botonDelTurno(t, sinNada, HOY).texto).toBe('Quitar el cambio del lun 28');
+  });
+
   it('otra fecha: sin tocar nada trae lo de esa fecha; lo ya tocado se queda', () => {
     const conCambio: TurnoHorario = { ...LUNES_TARDE, cambios: [{ desde: '2026-12-28', horas: horas(CAMI, '18:00', '19:00') }] };
     const e = eleccionEn(conCambio, OPCIONES[0], COACHES);
@@ -162,8 +174,16 @@ describe('el horario de siempre (C2 y crítica 1, F3)', () => {
     const e = eleccionEn(LUNES_TARDE, '2026-12-21', COACHES);
     const apoyo = (previa: Parameters<typeof apoyoDelTurno>[2]) => apoyoDelTurno(LUNES_TARDE, e, previa, HOY);
     expect(apoyo({ diasQueSeQuedan: ['2026-12-14'], seQuedan: [], cerrados: [] })).toEqual(['El lun 14 ya lo ven las alumnas: se queda igual. Cámbialo desde Clases.']);
+    expect(apoyo({ diasQueSeQuedan: ['2026-12-28', '2027-01-04'], seQuedan: [], cerrados: [] })).toEqual([
+      'El lun 28 y el lun 4 ene ya los ven las alumnas: se quedan igual. Cámbialos desde Clases.',
+    ]);
     expect(apoyo({ diasQueSeQuedan: [], seQuedan: [{ classId: 'a', fecha: '2026-12-21', time: '18:00' }], cerrados: [] })).toEqual([
       'La del lun 21 a las 6:00 PM ya tiene alumnas: se queda igual. Cámbiala desde Clases.',
+    ]);
+    const cinco = ['2026-12-21', '2026-12-28', '2027-01-04', '2027-01-11', '2027-01-18'].map((fecha, k) => ({ classId: String(k), fecha, time: '18:00' }));
+    expect(apoyo({ diasQueSeQuedan: [], seQuedan: cinco, cerrados: ['2026-12-21', '2026-12-28'] })).toEqual([
+      'Las del lun 21 a las 6:00 PM, del lun 28 a las 6:00 PM, del lun 4 ene a las 6:00 PM y 2 más ya tienen alumnas: se quedan igual. Cámbialas desde Clases.',
+      'El lun 21 y el lun 28 están cerrados: siguen cerrados y, si se vuelven a abrir, traen este horario.',
     ]);
     expect(apoyo({ diasQueSeQuedan: [], seQuedan: [], cerrados: [] })).toEqual([]);
   });
