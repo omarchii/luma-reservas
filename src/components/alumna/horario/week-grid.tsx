@@ -311,11 +311,19 @@ function Celda({
  * «Abre…» en la columna de un día que todavía no abre (crítica 1, 2b; `.gm-ab` de mas-3e-m.css): una sola vez, del alto del
  * primer turno (la fila de la coach y sus horas), al centro y en dos renglones; la tarde queda vacía. 11 px en celular y 13
  * en computadora, el día en carbón y 500. «mañana» solo si la columna mide 42 o más (a 360 mide 38 y «mañana», 41): si no,
- * el día. Tiene su lugar fijo en la rejilla: las celdas de los demás días se acomodan solas alrededor.
+ * el día. El nombre del día solo si la columna mide 38 o más (el más ancho, «dom 20», mide 37,4 en Outfit 500 de 11 px; a
+ * 360 y a 390 con 7 días la columna mide unos 32 y 36): si no, solo el número («Abre 20»; crítica 1, aprobado el
+ * 2026-12-15). Tiene su lugar fijo en la rejilla: las celdas de los demás días se acomodan solas alrededor.
  */
 function AbreCelda({ col, columna, filas, abreDias, today }: { col: SemanaCol; columna: number; filas: number; abreDias: number; today: string }) {
   const t = abreDiaTexto(col.date, abreDias, today);
   const DIA = 'font-medium text-ink';
+  const dia = (
+    <>
+      <span className="@max-[38px]:hidden">{t.nombre} </span>
+      {t.num}
+    </>
+  );
   return (
     <span
       className="@container flex min-w-0 flex-col items-center justify-center gap-[3px] self-center text-[11px] leading-[1.15] whitespace-nowrap text-(--a-txt2) lg:text-[13px]"
@@ -325,11 +333,11 @@ function AbreCelda({ col, columna, filas, abreDias, today }: { col: SemanaCol; c
       {t.manana ? (
         <>
           <b className={cn(DIA, '@max-[42px]:hidden')}>mañana</b>
-          <b className={cn(DIA, 'hidden @max-[42px]:inline')}>{t.dia}</b>
+          <b className={cn(DIA, 'hidden @max-[42px]:inline')}>{dia}</b>
         </>
       ) : (
         <b className={DIA}>
-          <span className="lg:hidden">{t.dia}</span>
+          <span className="lg:hidden">{dia}</span>
           <span className="hidden lg:inline">{t.diaPc}</span>
         </b>
       )}

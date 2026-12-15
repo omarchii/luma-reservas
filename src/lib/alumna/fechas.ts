@@ -54,11 +54,14 @@ export function weekTitle(first: string, last: string): { eyebrow: string; title
 export const abreElDia = (date: string, abreDias: number): string => addDays(date, -abreDias);
 
 /**
- * «Abre…» de un día que todavía no abre (crítica 1, 2b): `manana` si se abre mañana; `dia`, «jue 17» (celular); `diaPc`,
- * «el jue 17» (computadora). Si cabe «mañana» lo decide la pantalla (la columna de 42 o más).
+ * «Abre…» de un día que todavía no abre (crítica 1, 2b): `manana` si se abre mañana; `dia`, «jue 17» (celular), con sus dos
+ * partes `nombre` («jue») y `num` («17»); `diaPc`, «el jue 17» (computadora). Si cabe «mañana» o el nombre del día lo decide
+ * la pantalla (la columna de 42 o más, y de 38 o más).
  */
-export function abreDiaTexto(date: string, abreDias: number, today: string): { manana: boolean; dia: string; diaPc: string } {
+export function abreDiaTexto(date: string, abreDias: number, today: string): { manana: boolean; nombre: string; num: string; dia: string; diaPc: string } {
   const abre = abreElDia(date, abreDias);
-  const dia = `${DIAS[weekdayOf(abre)].slice(0, 3)} ${Number(abre.slice(8))}`;
-  return { manana: abre === addDays(today, 1), dia, diaPc: `el ${dia}` };
+  const nombre = DIAS[weekdayOf(abre)].slice(0, 3);
+  const num = String(Number(abre.slice(8)));
+  const dia = `${nombre} ${num}`;
+  return { manana: abre === addDays(today, 1), nombre, num, dia, diaPc: `el ${dia}` };
 }
