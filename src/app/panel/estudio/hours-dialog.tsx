@@ -51,17 +51,13 @@ export function HoursDialog(props: Props) {
       title="Horario del estudio"
       finalFocus={finalFocus}
       // 940 en computadora; en tableta (600 a 1023), ventana de 560, el tope de la Sheet (ELECCIONES-P10, «Las demás de Tu
-      // página»). Sin ✕: trae «Cancelar» (D-67).
+      // página»). Con ✕ y sin «Cancelar», que solo salía (D-69; crítica 1, 2026-12-15); mientras guarda, sin ✕.
+      sinSalida={!saving}
       className="ventana:w-[min(35rem,calc(100vw-2.5rem))] lg:w-[min(58.75rem,calc(100vw-2.5rem))] lg:overflow-hidden"
       footer={
-        <>
-          <Button type="button" variant="outline" onClick={onClose} disabled={saving}>
-            Cancelar
-          </Button>
-          <Button type="button" onClick={onSave} loading={saving}>
-            Guardar horario
-          </Button>
-        </>
+        <Button type="button" onClick={onSave} loading={saving}>
+          Guardar horario
+        </Button>
       }
     >
       {/* Se monta con la ventana: la pregunta y el día abierto empiezan de cero cada vez. */}

@@ -163,8 +163,8 @@ test.describe('Datos del estudio, con la dueña', () => {
     await ventana(page).getByRole('button', { name: 'Deshacer' }).click();
     await expect(ventana(page).getByText('Quedó igual en Sábado')).toHaveCount(0);
 
-    // Cerrar sin guardar no pierde nada: Deshacer vuelve a abrir la ventana con los cambios.
-    await ventana(page).getByRole('button', { name: 'Cancelar' }).click();
+    // Cerrar sin guardar (con la ✕, D-69) no pierde nada: Deshacer vuelve a abrir la ventana con los cambios.
+    await ventana(page).getByRole('button', { name: 'Cerrar', exact: true }).click();
     await expect(ventana(page)).toBeHidden();
     await page.getByRole('button', { name: 'Deshacer' }).click();
     await abreDia(page, 'Miércoles');
