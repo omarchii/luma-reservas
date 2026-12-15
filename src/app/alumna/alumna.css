@@ -799,10 +799,11 @@
 
 /* ---- T4 de la crítica de la alumna (C6): los paquetes al centro ---- */
 /*
- * Los paquetes del horario sin cuenta (crítica 1, C6; `gm-ca-parte` y `gm-cen` de mas-3e-m.css): en celular la tarjeta del
- * centro a su tamaño y las de los lados al 94 % y más claras, según dónde van al deslizar (`view(inline)`). Sin
- * `animation-timeline` o con «reducir movimiento», todas iguales: el `@supports` hace falta porque, sin línea de tiempo, la
- * animación de 0 s se quedaría en su último fotograma (94 %).
+ * Los paquetes del horario sin cuenta (crítica 1, C6; `gm-ca-parte` y `gm-cen` de mas-3e-m.css): en celular (menos de 600;
+ * la tableta como estaba, aprobado el 2026-12-15) la tarjeta del centro a su tamaño y las de los lados al 94 % y más
+ * claras, según dónde van al deslizar (`view(inline)`). Sin `animation-timeline` o con «reducir movimiento», todas
+ * iguales: el `@supports` hace falta porque, sin línea de tiempo, la animación de 0 s se quedaría en su último fotograma
+ * (94 %).
  */
 @keyframes a-plan-centro {
   0%,
@@ -816,7 +817,7 @@
   }
 }
 @supports (animation-timeline: view()) {
-  @media (prefers-reduced-motion: no-preference) and (width < 64rem) {
+  @media (prefers-reduced-motion: no-preference) and (width < 600px) {
     .a-plan {
       animation: a-plan-centro linear both;
       animation-timeline: view(inline);
