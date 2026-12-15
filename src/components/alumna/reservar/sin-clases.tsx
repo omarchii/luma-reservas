@@ -8,7 +8,6 @@ import { markNoClassesNoticeAction } from '@/app/alumna/_acciones/horario';
 import { aButton } from '@/components/alumna/button';
 import { horarioHref, useHorarioParam } from '@/components/alumna/horario/params';
 import { AModal, AModalDescription, AModalTitle } from '@/components/alumna/modal';
-import { ATextLink } from '@/components/alumna/text-link';
 import { useDesktop } from '@/lib/use-desktop';
 import { cn } from '@/lib/utils';
 
@@ -49,7 +48,7 @@ type Props = {
   palomitas: { total: number; tomadas: number } | null;
   /** Computadora: «Venció el 28 de noviembre. Elige el siguiente…» si el paquete venció con clases sin usar (entonces no hay palomitas), o null. */
   vencio: string | null;
-  /** El día de la clase: «Ahora no» regresa al horario en ese día, con el filtro de coach que tenía. */
+  /** El día de la clase: la ✕ regresa al horario en ese día, con el filtro de coach que tenía. */
   dia: string;
 };
 
@@ -65,6 +64,7 @@ export function SinClasesAviso({ lead, palomitas, vencio, dia }: Props) {
     // Con la misma plantilla de src/app/alumna/layout.tsx ('%s · LÜMA Pilates').
     document.title = 'Sin clases · LÜMA Pilates';
   }, []);
+  // La ✕, Esc o tocar fuera: lo que hacía «Ahora no», que ya no va (D-69; crítica 1, 2026-12-15: el aviso solo sale).
   const ahoraNo = () => {
     setOpen(false);
     // replace, no push: «Atrás» no debe volver a enseñar el aviso.
@@ -79,7 +79,7 @@ export function SinClasesAviso({ lead, palomitas, vencio, dia }: Props) {
         <div className="flex flex-col gap-2">
           <AModalTitle className="font-heading text-[24px] leading-[1.1] tracking-normal lg:text-[28px]">
             <span className="lg:hidden">Uy, se acabaron tus clases.</span>
-            <span className="hidden lg:inline">{vencio ? 'Tu paquete venció.' : '¿Lista para otra ronda?'}</span>
+            <span className="hidden lg:inline">{vencio ? 'Tu paquete venció.' : '¿Vamos por otra ronda?'}</span>
           </AModalTitle>
           {/* En computadora no hay texto, salvo el de «venció»; el de celular no se ve ahí, así que tampoco se lee. */}
           {desktop === false ? <AModalDescription className="text-(--a-txt2)">{lead}</AModalDescription> : desktop === true && vencio ? <AModalDescription className="text-(--a-txt2)">{vencio}</AModalDescription> : null}
@@ -89,7 +89,6 @@ export function SinClasesAviso({ lead, palomitas, vencio, dia }: Props) {
           <Link href="/paquetes" className={aButton({ block: true })}>
             Ver paquetes
           </Link>
-          <ATextLink onClick={ahoraNo} className="min-h-[49px] text-sm">Ahora no</ATextLink>
         </div>
       </div>
     </AModal>

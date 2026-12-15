@@ -207,8 +207,9 @@ export function ASheetHeader({
   /** El nombre de la ✕ para el lector de pantalla («Cerrar y decidir después» en «Se liberó tu lugar»). */
   closeLabel?: string;
   /**
-   * Sin la ✕ aunque la hoja se pueda cerrar: ya trae su negación («Ahora no», «Dejarla como está»), que es la salida que se
-   * ve (D-67). Se sigue bajando deslizando, con Esc o tocando fuera.
+   * Sin la ✕ aunque la hoja se pueda cerrar: ya trae su negación («Dejarla como está», «No, dejarlos»), que es la salida que
+   * se ve; solo si algo se pierde o le llega a una alumna (D-67, afinada por D-69; crítica 1, 2026-12-15). Se sigue bajando
+   * deslizando, con Esc o tocando fuera.
    */
   sinCerrar?: boolean;
   /**

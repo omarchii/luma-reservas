@@ -506,7 +506,9 @@ for (const [proyecto, ancho] of ANCHOS) {
         // 36 con esquinas de 9 en Mac y 32 con 4 en Windows, con la línea fina por dentro (parte D de la 4c).
         const mac = (await avisos.getByText(/^Así se ve en/).textContent())!.includes('Mac');
         expect(await iconoApp(avisos.locator('img'))).toEqual({ ancho: mac ? 36 : 32, alto: mac ? 36 : 32, radio: mac ? '9px' : '4px', borde: '0px', linea: LINEA_ICONO });
-        await avisos.getByRole('button', { name: 'Ahora no' }).click();
+        // Con ✕ y sin «Ahora no» (D-69; crítica 1, 2026-12-15): la ✕ hace lo que hacía «Ahora no».
+        await expect(avisos.getByRole('button', { name: 'Ahora no' })).toHaveCount(0);
+        await avisos.getByRole('button', { name: 'Cerrar' }).click();
         await expect(page).toHaveURL(/\/\?dia=/);
       } else {
         await expect(page.getByRole('heading', { level: 1, name: 'Te esperamos, Nueva.' })).toBeVisible();
@@ -518,7 +520,7 @@ for (const [proyecto, ancho] of ANCHOS) {
         await expect(avisos.locator('img')).toHaveAttribute('src', '/reservas/icono-apple-marfil-carbon.png');
         // 44 con esquinas de 12, con la línea fina por dentro (parte D de la 4c).
         expect(await iconoApp(avisos.locator('img'))).toEqual({ ancho: 44, alto: 44, radio: '12px', borde: '0px', linea: LINEA_ICONO });
-        // `e-hoj-rec-390` de la 4c: un solo renglón de apoyo y sin ✕, porque «Ahora no» ya es la salida (D-67); no pasa de 85 %.
+        // `e-hoj-rec-390` de la 4c: un solo renglón de apoyo; con ✕ y sin «Ahora no» (D-69; crítica 1, 2026-12-15); no pasa de 85 %.
         await expect(avisos.getByText(/^\d+ horas? antes, y si algo cambia\.$/)).toBeVisible();
         // Grupo 6 de la sexta página de la 4c: ese renglón no se parte, tampoco a 360 × 740.
         const ancho = page.viewportSize()!;
@@ -527,8 +529,8 @@ for (const [proyecto, ancho] of ANCHOS) {
         expect(await apoyo.evaluate((e) => Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)))).toBe(1);
         await page.setViewportSize(ancho);
         await expect(avisos.getByText(/Nada de promociones/)).toBeHidden();
-        await expect(avisos.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
-        await expect(avisos.getByRole('button', { name: 'Ahora no' })).toBeVisible();
+        await expect(avisos.getByRole('button', { name: 'Cerrar' })).toBeVisible();
+        await expect(avisos.getByRole('button', { name: 'Ahora no' })).toHaveCount(0);
         expect((await avisos.boundingBox())!.height).toBeLessThanOrEqual(page.viewportSize()!.height * 0.85 + 0.5);
         paso('«Sí, avísame»');
         await avisos.getByRole('button', { name: 'Sí, avísame' }).click();

@@ -99,8 +99,9 @@ test.describe('Tableta (D-58)', () => {
       await page.getByRole('button', { name: 'Cambiar celular' }).click();
       const cel = page.getByRole('dialog', { name: 'Tu celular' });
       await esVentana(page, cel);
-      await expect(cel.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
-      await expect(cel.getByRole('button', { name: 'Cancelar' })).toBeVisible();
+      // Con ✕ y sin «Cancelar» (D-69; crítica 1, 2026-12-15).
+      await expect(cel.getByRole('button', { name: 'Cerrar' })).toBeVisible();
+      await expect(cel.getByRole('button', { name: 'Cancelar' })).toHaveCount(0);
     });
   });
 

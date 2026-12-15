@@ -1,13 +1,12 @@
 'use client';
 
 import { Dialog } from '@base-ui/react/dialog';
-import { Calendar, Clock, Ticket, X } from 'lucide-react';
+import { Calendar, Clock, Ticket } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useRef, useState, useTransition } from 'react';
 import { cancelarAction } from '@/app/alumna/_acciones/mis-clases';
 import { AButton } from '@/components/alumna/button';
 import { AButtonError, ASinInternet } from '@/components/alumna/button-error';
-import { CERRAR_CIRCULO } from '@/components/alumna/cerrar-circulo';
 import { CoachAvatar } from '@/components/alumna/coach-avatar';
 import { ET } from '@/components/alumna/et';
 import { ASheet, ASheetFooter } from '@/components/alumna/sheet';
@@ -103,20 +102,15 @@ export function CancelarVentana({ clase: c, coach, today, tardeGasta, cancelarHo
   return (
     // Mientras cancela no se cierra (ni con Esc ni arrastrándola): sin `onClose`, la hoja no se deja cerrar.
     <ASheet open onClose={pending ? undefined : cerrar} size="ventana">
-      {/* `.hoja.d2-ca .hoja-c`: el renglón chico (solo a tiempo) y el título al centro, con 40 px a los lados para la ✕. El título
-          lleva 8 más en celular (48: la ✕ de 44 y un respiro) para no tocarla a 360 y 390; el renglón chico cabe en uno con 40. */}
-      <div className="relative flex flex-col items-center gap-2 px-10 text-center">
+      {/* `.hoja.d2-ca .hoja-c`: el renglón chico (solo a tiempo) y el título al centro, con 40 px a los lados (48 el título en
+          celular), los que dejaba la ✕: así el título se corta en los mismos renglones. Sin ✕: algo se pierde y «Mejor me
+          quedo» o «Mejor sí voy» son la salida (D-69; crítica 1, 2026-12-15); en celular sigue bajando al deslizar, con Esc o
+          tocando fuera. */}
+      <div className="flex flex-col items-center gap-2 px-10 text-center">
         {v.eyebrow ? <p className={ET}>{v.eyebrow}</p> : null}
         <Dialog.Title ref={titulo} tabIndex={-1} className="px-2 font-heading text-[24px] leading-[1.1] font-normal text-ink outline-none lg:px-0 lg:text-[28px]">
           {v.title}
         </Dialog.Title>
-        <Dialog.Close
-          aria-label="Cerrar"
-          disabled={pending}
-          className={cn(CERRAR_CIRCULO, 'absolute top-0 right-0 size-11 disabled:opacity-50 lg:size-10')}
-        >
-          <X aria-hidden className="size-[18px]" />
-        </Dialog.Close>
       </div>
       {/* `.tj.d2-cr2`: la clase y, bajo una línea fina, lo que pasa con ella (`.d2-cq`, en tierra si se pierde). */}
       <div className="flex flex-col rounded-[24px] border border-transparent bg-(--a-card) px-[18px] py-0.5 shadow-(--a-card-shadow)">

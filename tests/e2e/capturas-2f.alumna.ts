@@ -57,7 +57,7 @@ test.describe('con Sofía', () => {
       await page.getByRole('button', { name: boton }).click();
       await expect(page.getByRole('dialog')).toBeVisible();
       await foto(page, nombre);
-      await page.getByRole('dialog').getByRole('button', { name: 'Cancelar' }).click();
+      await page.getByRole('dialog').getByRole('button', { name: 'Cerrar' }).click();
       await expect(page.getByRole('dialog')).toHaveCount(0);
     }
 
