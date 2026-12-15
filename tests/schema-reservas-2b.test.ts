@@ -72,7 +72,7 @@ describe('migración 0017', () => {
   it('una sola ficha de salud por alumna, que nace vacía (la lesión, «no contestó») y sin permiso', async () => {
     await db.insert(studentHealth).values({ studentId: id });
     const [h] = await db.select().from(studentHealth).where(eq(studentHealth.studentId, id));
-    expect(h).toMatchObject({ hasInjury: null, injury: '', pregnant: null, emergencyName: '', emergencyPhone: '', consentAt: null, consentVersion: null, consentWithdrawnAt: null });
+    expect(h).toMatchObject({ hasInjury: null, injury: '', pregnant: null, consentAt: null, consentVersion: null, consentWithdrawnAt: null });
     await expect(db.insert(studentHealth).values({ studentId: id })).rejects.toSatisfy(isUniqueViolation);
   });
 

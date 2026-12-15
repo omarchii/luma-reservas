@@ -13,6 +13,7 @@ import { SIN_PERMISO } from '@/lib/equipo/acceso';
 import * as reservas from '@/lib/equipo/reservas';
 import { buscarAlumnas, paraEquipo } from '@/lib/equipo/reservas';
 import { YA_CANCELADA } from '@/lib/panel/reservar';
+import { ponContacto } from './helpers/contacto';
 import { createTestDb } from './helpers/db';
 import { SISTEMA, alumna, at, idDeAlumna, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
@@ -382,7 +383,8 @@ describe('lo que el equipo hace por una alumna deja rastro y le avisa (casos de 
   });
 
   it('nada de salud en la bitácora ni en los avisos', async () => {
-    await db.insert(studentHealth).values({ studentId: ana, hasInjury: true, injury: 'Rodilla operada', pregnant: true, emergencyName: 'Luis', emergencyPhone: '998 000 0000', consentAt: NOW, consentVersion: '1' });
+    await db.insert(studentHealth).values({ studentId: ana, hasInjury: true, injury: 'Rodilla operada', pregnant: true, consentAt: NOW, consentVersion: '1' });
+    await ponContacto(db, ana, 'Luis', '998 000 0000');
     const recepcion = await makeEquipo(db, 'recepcion');
     const r = await reservarPorAlumna(db, recepcion, { studentId: ana, classId: cls }, NOW);
     const otra = await makeClass(db, studio, '2026-11-26', '18:00');

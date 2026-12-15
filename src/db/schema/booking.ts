@@ -36,6 +36,13 @@ export const student = pgTable(
      * vez en todos sus aparatos; vacío si nunca.
      */
     passwordOfferedAt: ts('password_offered_at'),
+    /**
+     * Su contacto de emergencia (primera crítica de la alumna, PC5; Decidido 1): vive aquí, aparte de su salud, y lo cambia
+     * en Mis datos. Vacío si no lo ha dado. Lo lee el equipo con el permiso de salud (`saludDe`); borrar su salud no lo toca.
+     */
+    emergencyName: text('emergency_name').notNull().default(''),
+    /** Con lada de país, como `phone`: "+52 998 301 7722". */
+    emergencyPhone: text('emergency_phone').notNull().default(''),
     /** Cómo prefiere ver el horario: 'dia' o 'semana'. Vacío si no ha elegido. Lo usa el 2c. */
     scheduleView: text('schedule_view', { enum: ['dia', 'semana'] }),
     /** Una cuenta desactivada no entra ni reserva. */
@@ -502,6 +509,24 @@ export const packageSalePayment = pgTable(
     check('package_sale_payment_amount_check', sql`${t.amountCents} > 0`),
   ],
 );
+
+/**
+ * Las cortesías que la alumna ya vio (la hoja «Te regalamos clases», primera crítica de la alumna, G1; Decidido 2): una
+ * fila por venta de cortesía. Va aparte para no abrir el candado de `package_sale` (el usuario, 2026-12-15, «Preguntas», 1).
+ * También es solo de agregar: un disparador impide editarla o borrarla y otro solo deja entrar una cortesía con su misma
+ * alumna (0028); marcarla otra vez choca con la llave (se agrega con «on conflict do nothing»). La 0028 la llenó con las
+ * cortesías que ya existían: la hoja sale solo con las que se den después. `seen_at` sin default: lo pone el servicio con
+ * su `now`. Sin cascada: una venta no se borra, y una alumna con ventas tampoco.
+ */
+export const cortesiaVista = pgTable('cortesia_vista', {
+  saleId: uuid('sale_id')
+    .primaryKey()
+    .references(() => packageSale.id, { onDelete: 'restrict' }),
+  studentId: text('student_id')
+    .notNull()
+    .references(() => student.id, { onDelete: 'restrict' }),
+  seenAt: ts('seen_at').notNull(),
+});
 
 export const ADJUST_REASONS = ['se_enfermo', 'error_nuestro', 'cortesia', 'otro', 'salud_viaje', 'correccion'] as const;
 export type AdjustReason = (typeof ADJUST_REASONS)[number];

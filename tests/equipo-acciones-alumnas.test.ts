@@ -7,6 +7,7 @@ import { loadMember, type Member } from '@/lib/member';
 import { syncCatalog } from '@/lib/permissions/service';
 import { VIEW_AS_BLOCKED, type PanelSession } from '@/lib/view-as';
 import { makeStudent, makeStudio } from './helpers/booking';
+import { ponContacto } from './helpers/contacto';
 import { createTestDb, makeMember } from './helpers/db';
 import { vioDe } from './helpers/vio';
 
@@ -36,11 +37,10 @@ beforeEach(async () => {
     hasInjury: true,
     injury: 'Rodilla',
     pregnant: false,
-    emergencyName: 'Luis',
-    emergencyPhone: '998 000 0000',
     consentAt: new Date(),
     consentVersion: '1',
   });
+  await ponContacto(db, ana, 'Luis', '998 000 0000');
   state.session = null;
 });
 const miembro = async (id: string) => (await loadMember(db, id)) as Member;

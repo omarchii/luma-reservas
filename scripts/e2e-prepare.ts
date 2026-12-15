@@ -155,7 +155,7 @@ async function main() {
       const consentVersion = (await getLegalTexts(db)).permisoSalud.version;
       for (const email of ['sofia@prueba.mx', 'carla@prueba.mx']) {
         const [ella] = await db.select({ id: student.id }).from(student).where(eq(student.email, email));
-        await db.insert(studentHealth).values({ studentId: ella.id, hasInjury: false, injury: '', pregnant: false, emergencyName: '', emergencyPhone: '', consentAt: new Date(), consentVersion });
+        await db.insert(studentHealth).values({ studentId: ella.id, hasInjury: false, injury: '', pregnant: false, consentAt: new Date(), consentVersion });
       }
     }
 
@@ -1084,7 +1084,8 @@ async function main() {
       const [clara, diana, elsa, fany] = [await alumnaC('Clara'), await alumnaC('Diana'), await alumnaC('Elsa'), await alumnaC('Fany')];
       await directaC(clara, lista, 0, 'reservada', 'llego');
       for (const [i, a] of [diana, elsa, fany].entries()) await directaC(a, lista, i + 1);
-      await db.insert(studentHealth).values({ studentId: fany.id, hasInjury: true, injury: 'Rodilla derecha', pregnant: false, emergencyName: 'Luis', emergencyPhone: '+52 998 000 0000', consentAt: ahora, consentVersion: (await getLegalTexts(db)).permisoSalud.version });
+      await db.insert(studentHealth).values({ studentId: fany.id, hasInjury: true, injury: 'Rodilla derecha', pregnant: false, consentAt: ahora, consentVersion: (await getLegalTexts(db)).permisoSalud.version });
+      await db.update(student).set({ emergencyName: 'Luis', emergencyPhone: '+52 998 000 0000' }).where(eq(student.id, fany.id));
       clasesJson.lista = datoDeClase(lista, empezo);
 
       // Cancelar tarde: una clase llena que empieza en unas 2 horas; Lola, en espera. Llena, la alumna tampoco la reserva.
@@ -1267,8 +1268,12 @@ async function main() {
         if (instanteA(c.localDate, c.time).getTime() - ahora.getTime() < (cancelarHoras + 1) * 3_600_000) throw new Error(`Datos de Alumnas: la clase de ${quien} (${c.localDate} ${c.time}) está demasiado cerca: «Cambiarla» dejaría de salir mientras corren las pruebas.`);
       }
     };
-    const salud = async (studentId: string, s: { hasInjury: boolean; injury?: string; pregnant: boolean; emergencyName: string; emergencyPhone: string }) =>
-      db.insert(saludA).values({ studentId, injury: '', ...s, consentAt: ahora, consentVersion: (await legalesA(db)).permisoSalud.version });
+    const salud = async (studentId: string, s: { hasInjury: boolean; injury?: string; pregnant: boolean; emergencyName: string; emergencyPhone: string }) => {
+      // El contacto vive en `student` desde la 0028; lo demás, en su salud.
+      const { emergencyName, emergencyPhone, ...h } = s;
+      await db.update(student).set({ emergencyName, emergencyPhone }).where(eq(student.id, studentId));
+      return db.insert(saludA).values({ studentId, injury: '', ...h, consentAt: ahora, consentVersion: (await legalesA(db)).permisoSalud.version });
+    };
     /** Cómo va cada una en `alumnas.json` (regla 7): nombre y apellido; solo el nombre (la 8); la forma de la 10 a la 12; la de la 4. */
     const yo = (a: { id: string; name: string; lastName: string }) => ({ id: a.id, nombre: `${a.name} ${a.lastName}` });
     const suyo = (a: { id: string; name: string }) => ({ id: a.id, nombre: a.name });
@@ -1720,7 +1725,8 @@ async function main() {
       }
       await directaC(await alumnaC('Olivia'), p9.id, 0, 'tomada');
       // La salud de hace más de `saludDiasAtras` días (de arranque, 2): la coach de esa clase ya no la ve; Gerencia sí (B5).
-      await db.insert(studentHealth).values({ studentId: enP8.Laura.id, hasInjury: true, injury: 'Hombro izquierdo', pregnant: false, emergencyName: 'Marta', emergencyPhone: '+52 998 000 0001', consentAt: ahora, consentVersion: (await getLegalTexts(db)).permisoSalud.version });
+      await db.insert(studentHealth).values({ studentId: enP8.Laura.id, hasInjury: true, injury: 'Hombro izquierdo', pregnant: false, consentAt: ahora, consentVersion: (await getLegalTexts(db)).permisoSalud.version });
+      await db.update(student).set({ emergencyName: 'Marta', emergencyPhone: '+52 998 000 0001' }).where(eq(student.id, enP8.Laura.id));
 
       // Después de lo armado (nadie crea clases ahí): de lunes a viernes, uno por escenario.
       const lejos: string[] = [];

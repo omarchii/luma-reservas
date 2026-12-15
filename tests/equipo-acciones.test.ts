@@ -13,6 +13,7 @@ import type { PermissionKey } from '@/lib/permissions/catalog';
 import { syncCatalog } from '@/lib/permissions/service';
 import { VIEW_AS_BLOCKED, type PanelSession } from '@/lib/view-as';
 import { SISTEMA, alumna, fillClass, makeClass, makeStudent, makeStudio, type Filled, type Studio } from './helpers/booking';
+import { ponContacto } from './helpers/contacto';
 import { createTestDb, makeMember } from './helpers/db';
 import { makeEquipo } from './helpers/equipo';
 
@@ -64,8 +65,9 @@ beforeEach(async () => {
   cls = await makeClass(db, studio, DIA, '18:00');
   llena = await fillClass(db, cls, new Date());
   await db.insert(studentHealth).values({
-    studentId: llena[0].studentId, hasInjury: true, injury: 'Rodilla', pregnant: false, emergencyName: 'Luis', emergencyPhone: '998 000 0000', consentAt: new Date(), consentVersion: '1',
+    studentId: llena[0].studentId, hasInjury: true, injury: 'Rodilla', pregnant: false, consentAt: new Date(), consentVersion: '1',
   });
+  await ponContacto(db, llena[0].studentId, 'Luis', '998 000 0000');
   state.session = null;
 });
 
@@ -142,7 +144,8 @@ describe('acciones del panel de clases', () => {
       const fecha = addDays(hoy, -atras);
       const pasada = await makeClass(db, studio, fecha, '18:00');
       const [b] = await fillClass(db, pasada, studioInstant(addDays(fecha, -1), '10:00'));
-      await db.insert(studentHealth).values({ studentId: b.studentId, hasInjury: true, injury: 'Rodilla', pregnant: false, emergencyName: 'Luis', emergencyPhone: '998 000 0000', consentAt: new Date(), consentVersion: '1' });
+      await db.insert(studentHealth).values({ studentId: b.studentId, hasInjury: true, injury: 'Rodilla', pregnant: false, consentAt: new Date(), consentVersion: '1' });
+      await ponContacto(db, b.studentId, 'Luis', '998 000 0000');
       const r = await claseAction(pasada);
       expect(r.ok, String(atras)).toBe(true);
       const lugar = (r.ok ? r.data.lugares : []).find((l) => l.reserva?.alumna.id === b.studentId)!;

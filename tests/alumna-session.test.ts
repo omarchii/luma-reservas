@@ -332,7 +332,7 @@ describe('las acciones de la alumna', () => {
     expect(await reservarAction({ classId: 'x' })).toEqual(espera);
     expect(await markAllNoticesReadAction()).toEqual(espera);
     expect(await saveProfileAction(DATOS)).toEqual({ ok: true, data: undefined });
-    expect(await saveHealthAction({ hasInjury: false, injury: '', pregnant: false, emergencyName: '', emergencyPhone: '', consent: true })).toEqual({ ok: true, data: undefined });
+    expect(await saveHealthAction({ hasInjury: false, injury: '', pregnant: false, consent: true })).toEqual({ ok: true, data: undefined });
     expect((await db.select().from(student).where(eq(student.id, id)))[0].healthAskedAt).not.toBeNull();
     // Ya terminó la primera vez: lo demás corre.
     expect(await runAlumnaAction(async () => 'hecho')).toEqual({ ok: true, data: 'hecho' });
@@ -341,7 +341,7 @@ describe('las acciones de la alumna', () => {
 
   it('Conócete › Guardar tampoco corre antes de Tus datos', async () => {
     await enter();
-    expect(await saveHealthAction({ hasInjury: false, injury: '', pregnant: false, emergencyName: '', emergencyPhone: '', consent: true })).toEqual({ ok: false, message: 'Primero completa tus datos.' });
+    expect(await saveHealthAction({ hasInjury: false, injury: '', pregnant: false, consent: true })).toEqual({ ok: false, message: 'Primero completa tus datos.' });
   });
 
   it('un error para ella sale tal cual, con su campo', async () => {

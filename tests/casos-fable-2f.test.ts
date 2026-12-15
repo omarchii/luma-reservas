@@ -6,6 +6,7 @@ import { student, studentSession } from '@/db/schema';
 import { ALUMNA_AUTH_PATH, createAlumnaAuth, type AlumnaAuth } from '@/lib/alumna-auth';
 import { authMessage } from '@/lib/alumna/auth-messages';
 import { CODES_PER_STUDENT, SAME_EMAIL, confirmEmailChange, createEmailChangeLimiter, requestEmailChange } from '@/lib/alumna/email-change';
+import { saveEmergencyContact } from '@/lib/alumna/contacto-emergencia';
 import { getHealth, saveHealth, withdrawHealth } from '@/lib/alumna/health';
 import { deliverPending } from '@/lib/avisos/entrega';
 import { notifyStudent } from '@/lib/booking/core';
@@ -308,7 +309,7 @@ describe('borrar mis datos de salud', () => {
   const LESION_1 = 'Hernia lumbar L5 MARCA-UNO';
   const LESION_2 = 'Esguince de tobillo MARCA-DOS';
   const CONTACTO = 'Laura CONTACTO-MARCA';
-  const salud = (injury: string) => ({ hasInjury: true, injury, pregnant: true, emergencyName: CONTACTO, emergencyPhone: '998 112 2244', consent: true });
+  const salud = (injury: string) => ({ hasInjury: true, injury, pregnant: true, consent: true });
 
   /** Todo lo que hay en la base, tabla por tabla, como texto. */
   async function todaLaBase(): Promise<Map<string, string>> {
@@ -323,10 +324,11 @@ describe('borrar mis datos de salud', () => {
 
   // Caso 13. «No se pueden recuperar», dice la pregunta. Guardó una lesión, la corrigió por otra y luego borró: ninguna
   // de las dos puede quedar en ninguna tabla (ni en la de salud, ni en avisos, bitácora o lo que se sume después), y lo
-  // de embarazo tampoco. El contacto de emergencia se queda, y solo en su tabla.
-  it('después de borrar, ni la lesión de ahora ni la de antes quedan en ninguna tabla; el contacto sí, solo en la de salud', async () => {
+  // de embarazo tampoco. El contacto de emergencia vive en `student` y no se toca.
+  it('después de borrar, ni la lesión de ahora ni la de antes quedan en ninguna tabla; el contacto sí, solo en student', async () => {
     const id = randomUUID();
     await db.insert(student).values({ id, name: 'Sofía', email: VIEJO });
+    await saveEmergencyContact(db, id, { emergencyName: CONTACTO, emergencyPhone: '998 112 2244' }, new Date('2026-11-25T15:00:00Z'));
     await saveHealth(db, id, salud(LESION_1), new Date('2026-11-25T15:00:00Z'));
     await saveHealth(db, id, salud(LESION_2), new Date('2026-11-26T15:00:00Z'));
     // La prueba sí encuentra lo guardado (si no, lo de abajo no probaría nada).
@@ -335,10 +337,10 @@ describe('borrar mis datos de salud', () => {
     const base = await todaLaBase();
     const conLesion = [...base].filter(([, todo]) => todo.includes('MARCA-UNO') || todo.includes('MARCA-DOS')).map(([t]) => t);
     expect(conLesion).toEqual([]);
-    expect([...base].filter(([, todo]) => todo.includes('CONTACTO-MARCA')).map(([t]) => t)).toEqual(['student_health']);
+    expect([...base].filter(([, todo]) => todo.includes('CONTACTO-MARCA')).map(([t]) => t)).toEqual(['student']);
     const fila = JSON.parse(base.get('student_health')!)[0];
     expect(fila).toMatchObject({ has_injury: null, injury: '', pregnant: null });
-    expect(await getHealth(db, id)).toMatchObject({ hasInjury: null, injury: '', pregnant: null, emergencyName: CONTACTO, consentAt: null });
+    expect(await getHealth(db, id)).toMatchObject({ hasInjury: null, injury: '', pregnant: null, consentAt: null });
   });
 
   // DUDA (para el usuario y las dueñas). La base tiene respaldo a un punto en el tiempo (Railway): lo borrado sigue en

@@ -11,6 +11,7 @@ import * as alumnaClase from '@/lib/equipo/alumna-clase';
 import { pasarLista } from '@/lib/equipo/lista';
 import { NO_SE_CANCELO, YA_LLEGO, YA_LLEGO_CAMBIAR, cambiarPorAlumna, cancelarPorAlumna, cancelarTardeYRegresar } from '@/lib/equipo/reservas';
 import { ILIMITADO } from '@/lib/equipo/saldo';
+import { ponContacto } from './helpers/contacto';
 import { createTestDb } from './helpers/db';
 import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
@@ -55,8 +56,9 @@ beforeEach(async () => {
   ana = await makeStudent(db, 'Ana');
   await db.update(student).set({ lastName: 'Pérez', phone: '+52 998 111 2233' }).where(eq(student.id, ana));
   await db.insert(studentHealth).values({
-    studentId: ana, hasInjury: true, injury: 'Rodilla', pregnant: false, emergencyName: 'Luis', emergencyPhone: '998 000 0000', consentAt: NOW, consentVersion: '1',
+    studentId: ana, hasInjury: true, injury: 'Rodilla', pregnant: false, consentAt: NOW, consentVersion: '1',
   });
+  await ponContacto(db, ana, 'Luis', '998 000 0000');
   await db.insert(studentNote).values({ studentId: ana, text: 'Prefiere el reformer de la ventana' });
   await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '12' }, NOW);
   const r = await book(db, alumna(ana), { studentId: ana, classId: cls }, NOW);

@@ -10,7 +10,6 @@ import { aInlineLink } from '@/components/alumna/text-link';
 import { AYesNo } from '@/components/alumna/yes-no';
 import type { Health } from '@/lib/alumna/health';
 import { PRIVACY_URL } from '@/lib/alumna/legal';
-import { displayPhone } from '@/lib/phone';
 import { cn } from '@/lib/utils';
 
 export type ConoceteData = { hasInjury: boolean | null; injury: string; pregnant: boolean | null; emergencyName: string; emergencyPhone: string; consent: boolean };
@@ -82,10 +81,10 @@ export function ConoceteForm({ formId, initial, error, consentText, onSubmit, cl
   const [hasInjury, setHasInjury] = useState<boolean | null>(start.hasInjury);
   const [injury, setInjury] = useState(start.injury);
   const [pregnant, setPregnant] = useState<boolean | null>(start.pregnant);
-  const [emergencyName, setEmergencyName] = useState(initial?.emergencyName ?? '');
-  // El de México sin la lada, como se escribe en Mis datos (con «+52» no cabía a 390 px); el de otro país, con la suya. Al guardar,
-  // el servidor lo vuelve a escribir completo («+52 998 112 2244»).
-  const [emergencyPhone, setEmergencyPhone] = useState(initial?.emergencyPhone ? displayPhone(initial.emergencyPhone) : '');
+  // El contacto de emergencia ya no viene con la salud (vive en `student` desde la 0028) y `saveHealth` no lo guarda: sale
+  // vacío hasta que la T12 de la primera crítica de la alumna lo quite de aquí.
+  const [emergencyName, setEmergencyName] = useState('');
+  const [emergencyPhone, setEmergencyPhone] = useState('');
   // El permiso empieza siempre sin marcar, también al actualizar: cada vez que guarda, lo confirma.
   const [consent, setConsent] = useState(false);
   const [missing, setMissing] = useState(false);
