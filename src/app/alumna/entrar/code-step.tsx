@@ -134,6 +134,15 @@ export function CodeStep({ email, onChangeEmail, onEntered, onEntrando }: Props)
 
   // A los 15 segundos de mandado (el reloj de «Reenviar» empieza en 30), el renglón cambia a Spam en su lugar (`l-cod`).
   const apoyo = apoyoDelCodigo({ otroMandado: sentAgain, segundos: RESEND_SECONDS - wait });
+  // La entrada de Spam corre solo al cambiar con el renglón a la vista: con un error se apaga, y al quitarlo (el renglón
+  // vuelve de `hidden`) no se repite.
+  const [apoyoAntes, setApoyoAntes] = useState(apoyo);
+  const [entra, setEntra] = useState(false);
+  if (apoyoAntes !== apoyo) {
+    setApoyoAntes(apoyo);
+    setEntra(apoyo === 'spam' && !error);
+  }
+  if (entra && error) setEntra(false);
 
   return (
     <>
@@ -151,7 +160,7 @@ export function CodeStep({ email, onChangeEmail, onEntered, onEntrando }: Props)
             // `role="status"` desde que abre, para que el lector diga el cambio a Spam (una región que nace con su texto no
             // siempre se anuncia). Aparece sin mover nada (`gl-ent`); con movimiento reducido, de golpe.
             <span role="status" className="block min-w-0">
-              {apoyo === 'spam' ? <span className="block truncate motion-safe:animate-[a-viene_.35s_ease-out_both]">{NO_LLEGA}</span> : <CorreoMandado email={email} />}
+              {apoyo === 'spam' ? <span className={cn('block truncate', entra && 'motion-safe:animate-[a-viene_.35s_ease-out_both]')}>{NO_LLEGA}</span> : <CorreoMandado email={email} />}
             </span>
           )
         }

@@ -92,7 +92,8 @@ test.describe('Entrar', () => {
   });
 
   // Un solo renglón de apoyo en todos los anchos (`e-hoj-cod-390`, `h-tab-cod-768` y `h-cod-1280` de la 4c): a quién se
-  // mandó; lo de Spam sale hasta que pide otro código, en ese mismo renglón. En celular, a todo el ancho y en uno.
+  // mandó; lo de Spam sale a los 15 segundos o al pedir otro código, en ese mismo renglón. En celular, a todo el ancho y
+  // en uno.
   test('«Escribe tu código» dice dónde buscarlo al pedir otro, en el mismo renglón', async ({ page }) => {
     await visit(page, '/entrar');
     const correo = correoDe(page, 'spam');
@@ -140,7 +141,7 @@ test.describe('Entrar', () => {
             }
             return quedan();
           },
-          { timeout: 30_000 },
+          { timeout: 30_000, intervals: [50] },
         )
         .toBe(segundos);
     const alto = async () => Math.round((await hoja.boundingBox())!.height);
@@ -150,6 +151,7 @@ test.describe('Entrar', () => {
     await hasta(15);
     const spam = hoja.getByText('¿No llega? Búscalo en Spam.');
     await expect(spam).toBeVisible();
+    await expect(hoja.getByRole('status').filter({ hasText: '¿No llega? Búscalo en Spam.' })).toHaveCount(1);
     await expect(hoja.getByText(correo, { exact: false })).toHaveCount(0);
     await expect(hoja.getByText('Reenviar en 0:15')).toBeVisible();
     expect(await alto()).toBe(antes);
