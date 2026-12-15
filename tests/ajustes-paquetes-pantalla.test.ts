@@ -3,7 +3,7 @@ import type { PaqueteAjuste } from '@/lib/equipo/paquetes';
 import * as P from '@/lib/panel/ajustes/paquetes';
 
 const paq = (x: Partial<PaqueteAjuste> = {}): PaqueteAjuste => ({
-  id: 'a', nombre: '12 clases', subtitulo: '', precioCents: 210000, clases: 12, vigenciaDias: 30, recomendado: false, muestra: false, aLaVenta: true, orden: 1, alumnas: 14, marca: 'm', ...x,
+  id: 'a', nombre: '12 clases', subtitulo: '', precioCents: 210000, clases: 12, vigenciaDias: 30, recomendado: false, muestra: false, aLaVenta: true, orden: 1, alumnas: 14, seVendio: false, marca: 'm', ...x,
 });
 
 describe('Paquetes: cómo se dicen', () => {

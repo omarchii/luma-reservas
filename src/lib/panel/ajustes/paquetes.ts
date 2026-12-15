@@ -184,3 +184,9 @@ export const listoCreado = (nombre: string) => `Listo. ${nombre} ya se vende en 
 export const listoCambiado = (nombre: string) => `Listo. ${nombre} ya cambió en la app y en la web.`;
 export const listoFuera = (nombre: string) => `Listo. ${nombre} ya no se vende.`;
 export const listoOtraVez = (nombre: string) => `Listo. ${nombre} se vende otra vez.`;
+
+/**
+ * Alguien compró el paquete entre que se abrió la pregunta y «Sí, eliminarlo» (crítica 1, F5; aprobado con la spec el
+ * 2026-12-15). Lo dice el servidor (`eliminarPaquete`) y la hoja lo reconoce para dejar de ofrecer «Eliminar».
+ */
+export const VENDIDO_MIENTRAS = 'Alguien acaba de comprarlo: ya no se puede eliminar.';

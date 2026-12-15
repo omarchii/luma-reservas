@@ -7,7 +7,7 @@ vi.mock('@/app/panel/ajustes/actions', () => ({ crearPaqueteAction: vi.fn(), cam
 const { PaquetesVista } = await import('@/app/panel/ajustes/paquetes/paquetes-vista');
 
 const fuera: PaqueteAjuste = {
-  id: 'a', nombre: 'Promoción de enero', subtitulo: 'Solo este mes', precioCents: 120000, clases: 6, vigenciaDias: 30, recomendado: false, muestra: false, aLaVenta: false, orden: 1, alumnas: 0, marca: 'm',
+  id: 'a', nombre: 'Promoción de enero', subtitulo: 'Solo este mes', precioCents: 120000, clases: 6, vigenciaDias: 30, recomendado: false, muestra: false, aLaVenta: false, orden: 1, alumnas: 0, seVendio: false, marca: 'm',
 };
 
 describe('Paquetes sin ninguno a la venta (el tropiezo del dibujo, `vacio`, p3-linea.js:206)', () => {
