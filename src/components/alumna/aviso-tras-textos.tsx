@@ -22,8 +22,11 @@ type Props = {
   clave: string;
   /** El aviso de los textos (p14-c): texto al centro, palomita en tierra, la sombra del dibujo. Sin él, el `ge-pal` de la 4c. */
   centrado?: boolean;
-  /** `textos`: pone `data-aviso-textos`, con el que se apagan también la pastilla de coach y las caritas (alumna.css). */
-  marca?: 'textos';
+  /**
+   * Con qué se apagan también la pastilla de coach y las caritas (`data-aviso-llegar`, alumna.css): `textos` en todos los
+   * anchos; `contrasena` en celular y computadora (en tableta la pastilla se queda, como el dibujo).
+   */
+  marca?: 'textos' | 'contrasena';
 };
 
 /**
@@ -56,7 +59,7 @@ export function AvisoAlLlegar({ clave, centrado, marca }: Props) {
     return () => observa.disconnect();
   }, [aviso]);
   const nodo = (
-    <div data-aviso-textos={marca === 'textos' ? '' : undefined} className="contents">
+    <div data-aviso-llegar={marca} className="contents">
       <AvisoListo aviso={aviso} onClose={() => setAviso(null)} centrado={centrado} />
     </div>
   );

@@ -91,7 +91,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             {/* «Gracias, Sofía. Ya puedes seguir.» al volver de aceptar los textos (textos6, estado `listo`). */}
             <AvisoTrasTextos />
             {/* «Listo: ya tienes contraseña.» o «Listo: contraseña cambiada.» al llegar de la hoja de la contraseña de Entrar. */}
-            <AvisoAlLlegar clave={AVISO_CONTRASENA} />
+            <AvisoAlLlegar clave={AVISO_CONTRASENA} marca="contrasena" />
             <OfertaAviso ofertas={ofertas} ahora={now.toISOString()} />
             {/* Sus lugares en pie, para el punto de «Mis clases» (4c). */}
             <PuntoOfertas ofertas={ofertas} ahora={now.toISOString()} />
