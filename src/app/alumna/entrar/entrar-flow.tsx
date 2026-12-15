@@ -126,10 +126,14 @@ export function EntrarFlow({ next, google, inApp, googleError: googleErrorAtLoad
   const vista = useRef(view.kind);
   useEffect(() => {
     vista.current = view.kind;
-    // Fuera del código, nada está entrando: si alguna vez vuelve a él, su ✕ responde. Fuera de la hoja, nada se guardó.
+    // Fuera del código, nada está entrando: si alguna vez vuelve a él, su ✕ responde.
     if (view.kind !== 'codigo') entrando.current = false;
-    if (view.kind !== 'contrasena') yaGuardo.current = false;
   }, [view.kind]);
+  // Otra vista u otra hoja de la contraseña (la del alta y la de Entrar): esa todavía no guardó.
+  const hoja = view.kind === 'contrasena' ? view.despues : null;
+  useEffect(() => {
+    yaGuardo.current = false;
+  }, [view.kind, hoja]);
   const sigueEn = (kind: View['kind']) => vista.current === kind;
 
   // Con la página completa, no con el enrutador: así lo que sigue se pinta ya con (o sin) su sesión.
