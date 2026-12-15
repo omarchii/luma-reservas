@@ -185,11 +185,8 @@ function AccionCelular({ a, v, acc }: { a: PausaAccion; v: PaqueteVista; acc: Ac
         </Link>
       );
     case 'quitar':
-      return (
-        <Link href={a.href} scroll={false} className={cn(aButton({ variant: 'outline', size: 'sm' }), XS)}>
-          {a.label}
-        </Link>
-      );
+      // «Quitar» va en el renglón de la pausa (crítica 1, C9), no entre estas acciones.
+      return null;
     case 'retirar':
       return acc.pendiente === 'retirar' ? (
         <button type="button" disabled className="inline-flex min-h-11 items-center gap-2 text-sm whitespace-nowrap text-(--a-txt2)">
@@ -241,11 +238,12 @@ function PausaCelular({ v, acc }: { v: PaqueteVista; acc: Acc }) {
   }
   // C9 (crítica 1; `.gm-pz` de mas-3e-m.css): la pausa aceptada, empiece o no, en un renglón de 51 (la línea fina, 6 de
   // aire y «Quitar» de 44): el copo de 18, las fechas en 15 y «Quitar» a la derecha, sin raya. El lector oye «Quitar la
-  // pausa». Los 8 de menos abajo (`margin-bottom: -8px`) acercan el renglón al borde de la tarjeta.
+  // pausa». Los 8 de menos abajo (`margin-bottom: -8px`) acercan el renglón al borde de la tarjeta, solo si es lo último:
+  // con «Después: …» debajo (un paquete en fila), el aire de siempre.
   if (v.renglon) {
     const quitar = v.acciones.find((a) => a.id === 'quitar');
     return (
-      <div className="-mb-2 flex min-h-11 items-center gap-2 border-t border-(--a-hair) pt-1.5 text-[15px] leading-normal">
+      <div className="flex min-h-11 items-center gap-2 border-t border-(--a-hair) pt-1.5 text-[15px] leading-normal last:-mb-2">
         <Copo aria-hidden className="size-[18px] shrink-0 text-(--a-copo)" strokeWidth={1.5} />
         <span className="min-w-0 flex-1">
           {v.renglon.antes}
@@ -261,15 +259,6 @@ function PausaCelular({ v, acc }: { v: PaqueteVista; acc: Acc }) {
             Quitar
           </Link>
         ) : null}
-      </div>
-    );
-  }
-  // Hoy no llega ninguna aquí (la pausa aceptada va en su renglón); se queda por si un estado nuevo pinta sin ícono.
-  if (v.pausa.icono === null) {
-    return (
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-(--a-hair) pt-3">
-        <Texto texto={v.pausa.texto} className="min-w-0 flex-1 basis-32" />
-        {acciones}
       </div>
     );
   }

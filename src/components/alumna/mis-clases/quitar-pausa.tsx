@@ -87,10 +87,10 @@ export function QuitarPausa({
         </Dialog.Title>
       </div>
       {/* Con un error, el error va solo. Pausa que todavía no empieza (crítica 1, `m-pau-q`): sin renglón de apoyo, lo que pasa
-          va en su tarjeta (`.tj.d2-qpb`: radio 24, 16 y 18 de relleno, al centro, la sombra de las tarjetas). Ya en pausa
+          va en su tarjeta (`.tj.d2-qpb`: radio 24, su borde transparente como las demás tarjetas, 16 y 18 de relleno, al centro, la sombra de las tarjetas). Ya en pausa
           (`.ge-qp-a` de la 4c): el copo de 18 y el renglón, al centro. */}
       {falla ? null : t.tarjeta ? (
-        <Dialog.Description className="rounded-[24px] bg-(--a-card) px-[18px] py-4 text-center text-[17px] leading-normal text-(--a-txt2) shadow-(--a-card-shadow)">
+        <Dialog.Description className="rounded-[24px] border border-transparent bg-(--a-card) px-[18px] py-4 text-center text-[17px] leading-normal text-(--a-txt2) shadow-(--a-card-shadow)">
           {t.tarjeta.antes}
           <b className="font-medium text-ink">{t.tarjeta.fecha}</b>.
         </Dialog.Description>
