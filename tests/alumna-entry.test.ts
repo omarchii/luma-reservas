@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ALUMNA_AUTH_ERRORS } from '@/lib/alumna-auth';
 import { authMessage, googleReturn } from '@/lib/alumna/auth-messages';
+import { NO_SE_GUARDO, PASE } from '@/lib/alumna/contrasena-textos';
+import { guardarTrasElCodigo, type Guardado } from '@/lib/alumna/contrasena-tras-codigo';
 import { inAppBrowser } from '@/lib/alumna/in-app';
 import { safeReturn } from '@/lib/alumna/safe-return';
 
@@ -91,5 +93,59 @@ describe('al regresar de Google con un error', () => {
   it('con dos errores en la dirección, vale el primero', () => {
     expect(googleReturn([ALUMNA_AUTH_ERRORS.inactive, 'x'], true)).toBe('pausa');
     expect(googleReturn(['x', ALUMNA_AUTH_ERRORS.inactive], true)).toBe('fallo');
+  });
+});
+
+describe('la contraseña de «Crea tu cuenta» tras el código (guardarTrasElCodigo)', () => {
+  const BIEN: Guardado = { ok: true, data: { creada: true } };
+  const SERVIDOR: Guardado = { ok: false, message: 'Algo salió mal.' };
+  const SIN_PASE: Guardado = { ok: false, message: NO_SE_GUARDO, field: PASE };
+  const CORTA: Guardado = { ok: false, message: 'Muy corta: pon 8 caracteres o más.', field: 'password' };
+  /** Contesta en orden lo que se le da; cuenta las veces. */
+  const respuestas = (...rs: Guardado[]) => vi.fn(async () => rs.shift() ?? null);
+
+  it('bien a la primera, o corta: sin reintento y sin preguntar', async () => {
+    for (const r of [BIEN, CORTA]) {
+      const guardar = respuestas(r);
+      const yaTiene = vi.fn(async () => true);
+      expect(await guardarTrasElCodigo(guardar, yaTiene)).toEqual(r);
+      expect(guardar).toHaveBeenCalledTimes(1);
+      expect(yaTiene).not.toHaveBeenCalled();
+    }
+  });
+
+  it('sin respuesta o con falla del servidor, un reintento; bien al segundo, sin preguntar', async () => {
+    for (const primero of [null, SERVIDOR]) {
+      const guardar = respuestas(primero, BIEN);
+      const yaTiene = vi.fn(async () => false);
+      expect(await guardarTrasElCodigo(guardar, yaTiene)).toEqual(BIEN);
+      expect(guardar).toHaveBeenCalledTimes(2);
+      expect(yaTiene).not.toHaveBeenCalled();
+    }
+  });
+
+  it('el primero se guardó y perdió su respuesta: el reintento dice PASE, ya tiene contraseña y cuenta como guardada', async () => {
+    for (const primero of [null, SERVIDOR]) {
+      const yaTiene = vi.fn(async () => true);
+      expect(await guardarTrasElCodigo(respuestas(primero, SIN_PASE), yaTiene)).toEqual({ ok: true, data: { creada: true } });
+      expect(yaTiene).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('el reintento dice PASE pero no tiene contraseña: lo de hoy (la hoja con «No pudimos guardarla…»)', async () => {
+    expect(await guardarTrasElCodigo(respuestas(null, SIN_PASE), async () => false)).toEqual(SIN_PASE);
+  });
+
+  it('si ya el primero dijo PASE, nada se guardó: no pregunta', async () => {
+    const yaTiene = vi.fn(async () => true);
+    expect(await guardarTrasElCodigo(respuestas(SIN_PASE, SIN_PASE), yaTiene)).toEqual(SIN_PASE);
+    expect(yaTiene).not.toHaveBeenCalled();
+  });
+
+  it('dos veces sin respuesta o con falla del servidor: lo del reintento, sin preguntar', async () => {
+    const yaTiene = vi.fn(async () => true);
+    expect(await guardarTrasElCodigo(respuestas(null, null), yaTiene)).toBeNull();
+    expect(await guardarTrasElCodigo(respuestas(null, SERVIDOR), yaTiene)).toEqual(SERVIDOR);
+    expect(yaTiene).not.toHaveBeenCalled();
   });
 });

@@ -34,6 +34,8 @@ const ALUMNA_READ: Record<string, string> = {
     'Crea tu cuenta, paso 1: aún no hay sesión. Solo lee si el correo tiene cuenta, con su límite por correo e IP; no guarda nada.',
   'app/alumna/_acciones/contrasena.ts#revisarContrasenaNuevaAction':
     'Crea tu cuenta, paso 2: aún no hay sesión. Solo revisa el largo y si es muy conocida, con su límite por IP; no guarda nada.',
+  'app/alumna/_acciones/contrasena.ts#yaTieneContrasenaAction':
+    'Tras el código de Crea tu cuenta, si el reintento del guardado dice que el pase ya no está: solo lee si la alumna de su sesión (getAlumna) tiene contraseña y contesta sí o no; no guarda nada.',
   'app/alumna/_acciones/avisos.ts#pushKeyAction':
     'La llave pública de los avisos de la app (es pública: la ve cualquier navegador al suscribirse); no lee la sesión ni guarda nada.',
 };
@@ -252,8 +254,8 @@ describe('guardia de escritura en "Ver como"', () => {
    * como `sensitive: true`. Abajo se revisa que siga así.
    */
   const SIN_SESION = /\bsinSesion\s*\(/;
-  /** Las que no reciben nada de ella. */
-  const NO_DATA = new Set<string>([]);
+  /** Las que no reciben nada de ella. `yaTieneContrasenaAction` solo lee y anota el error con `errorSummary` (abajo). */
+  const NO_DATA = new Set<string>(['app/alumna/_acciones/contrasena.ts#yaTieneContrasenaAction']);
 
   it('toda acción de perfil, salud y correo lleva { sensitive: true }', () => {
     for (const rel of SENSITIVE_FILES) {
@@ -264,6 +266,16 @@ describe('guardia de escritura en "Ver como"', () => {
         if (NO_DATA.has(`${rel}#${a.name}`)) continue;
         expect(/\bsensitive:\s*true\b/.test(a.body) || SIN_SESION.test(a.body), `${rel}: ${a.name} no lleva sensitive: true`).toBe(true);
       }
+    }
+  });
+
+  it('las de NO_DATA existen, no reciben nada y, si anotan un error, solo su tipo', () => {
+    for (const key of NO_DATA) {
+      const [rel, name] = key.split('#');
+      const a = exportedActions(files.find((x) => x.rel === rel)?.code ?? '').find((x) => x.name === name);
+      expect(a, `${key} no existe`).toBeDefined();
+      expect(a!.body, `${key} recibe algo`).toMatch(new RegExp(`function ${name}\\(\\)`));
+      expect(a!.body).not.toMatch(/console\.\w+\([^)]*,\s*err\s*\)/);
     }
   });
 

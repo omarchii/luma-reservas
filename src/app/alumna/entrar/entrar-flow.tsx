@@ -11,7 +11,8 @@ import { ALUMNA_NETWORK_ERROR, type GoogleError } from '@/lib/alumna/auth-messag
 import { AVISO_CONTRASENA, LISTO_CAMBIADA, LISTO_CREADA, NO_SE_GUARDO, PASO_TIEMPO_CAMBIAR, PASO_TIEMPO_CREAR } from '@/lib/alumna/contrasena-textos';
 import type { FirstTimeStep } from '@/lib/alumna/first-time';
 import type { InApp } from '@/lib/alumna/in-app';
-import { guardarContrasenaAction } from '../_acciones/contrasena';
+import { guardarTrasElCodigo } from '@/lib/alumna/contrasena-tras-codigo';
+import { guardarContrasenaAction, yaTieneContrasenaAction } from '../_acciones/contrasena';
 import { entryStateAction } from '../_acciones/entrada';
 import { CodeStep } from './code-step';
 import { ConoceteStep } from './conocete-step';
@@ -153,18 +154,20 @@ export function EntrarFlow({ next, google, inApp, googleError: googleErrorAtLoad
    * pase ya no se guarda. Bien: sigue al alta, sin aviso (Decidido en el plan 7). Corta o muy conocida: la hoja de la
    * contraseña con ese error bajo el primero, sin reintento (Decidido en el plan 6). Sin internet o el servidor: un
    * reintento; si vuelve a fallar, la hoja con «No pudimos guardarla…» (o el de sin internet) bajo el botón (Decidido 5).
+   * Si el reintento dice que el pase ya se gastó y ya tiene contraseña, el primero sí guardó: sigue como bien.
    */
   async function trasElCodigo() {
     const password = pendiente.current;
     if (!password) return advance();
-    const intento = () => guardarContrasenaAction({ password }).catch(() => null);
-    let r = await intento();
-    if (!r || (!r.ok && r.field !== 'password')) r = await intento();
+    const r = await guardarTrasElCodigo(
+      () => guardarContrasenaAction({ password }).catch(() => null),
+      () => yaTieneContrasenaAction().catch(() => false),
+    );
     if (r?.ok) {
       pendiente.current = null;
       return advance();
     }
-    const inicial = r && r.field === 'password' ? { password, error: r.message, campo: 'p1' as const } : { password, error: r ? NO_SE_GUARDO : ALUMNA_NETWORK_ERROR };
+    const inicial = r && !r.ok && r.field === 'password' ? { password, error: r.message, campo: 'p1' as const } : { password, error: r ? NO_SE_GUARDO : ALUMNA_NETWORK_ERROR };
     entrando.current = false;
     setView({ kind: 'contrasena', modo: 'crear', despues: 'alta', inicial });
   }

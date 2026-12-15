@@ -15,10 +15,11 @@ import {
   type ContrasenaDeps,
   type EstadoCorreoNuevo,
 } from '@/lib/alumna/contrasena';
+import { tieneContrasena } from '@/lib/alumna/contrasena-base';
 import { revisarFiltradaDeLaApp } from '@/lib/alumna/contrasena-filtrada';
 import { NO_SE_GUARDO, PASE } from '@/lib/alumna/contrasena-textos';
 import { errorSummary } from '@/lib/alumna/safe-log';
-import { alumnaSessionId } from '@/lib/alumna/session';
+import { alumnaSessionId, getAlumna } from '@/lib/alumna/session';
 import { UserFacingError } from '@/lib/errors';
 import { GENERIC_ERROR } from '@/lib/messages';
 
@@ -62,6 +63,22 @@ export async function guardarContrasenaAction(raw: unknown): Promise<ActionResul
     { sensitive: true, allowIncomplete: true, allowTextosPendientes: true },
   );
   return !r.ok && r.message === SESSION_CLOSED ? { ok: false, message: NO_SE_GUARDO } : r;
+}
+
+/**
+ * Tras el código de «Crea tu cuenta», cuando el reintento del guardado dice que el pase ya no está tras un primero sin
+ * respuesta (`guardarTrasElCodigo`): ¿la alumna de esta sesión ya tiene contraseña? Solo lee, con la sesión (nunca con un
+ * correo que mande el navegador), y solo contesta sí o no. Sin sesión o si la base falla, no (lo anota sin detalle).
+ */
+export async function yaTieneContrasenaAction(): Promise<boolean> {
+  const alumna = await getAlumna();
+  if (!alumna) return false;
+  try {
+    return await tieneContrasena(db, alumna.id);
+  } catch (err) {
+    console.error('[alumna] no se pudo leer si tiene contraseña:', errorSummary(err));
+    return false;
+  }
 }
 
 export async function pedirCodigoContrasenaAction(): Promise<ActionResult<undefined>> {
