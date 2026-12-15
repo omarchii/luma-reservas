@@ -209,6 +209,84 @@ export function codeEmail(opts: { code: string; minutes: number; footer: EmailFo
   };
 }
 
+/** A una alumna: el código para crear o cambiar su contraseña (acceso, página 2, «Los correos»). Sin enlace, como el de entrar. */
+export function passwordCodeEmail(opts: { code: string; minutes: number; tiene: boolean; footer: EmailFooter; assetsBase: string }): Omit<EmailMessage, 'to'> {
+  const verbo = opts.tiene ? 'cambiar' : 'crear';
+  // El código va en el asunto: se alcanza a leer en el aviso del teléfono sin abrir el correo.
+  const subject = `${opts.code} es tu código para tu contraseña de LÜMA`;
+  return {
+    subject,
+    ...renderEmail({
+      subject,
+      preheader: `Escríbelo en la app para ${verbo} tu contraseña. Vence en ${opts.minutes} minutos.`,
+      eyebrow: 'Tu cuenta',
+      heading: 'Tu código para tu contraseña',
+      intro: [`Escribe este código en la app de LÜMA para ${verbo} tu contraseña.`],
+      details: [
+        { label: 'Código', value: opts.code },
+        { label: 'Vence', value: `En ${opts.minutes} minutos` },
+      ],
+      after: [`Si no lo pediste, ignora este correo: ${opts.tiene ? 'tu contraseña sigue igual.' : 'tu cuenta sigue sin contraseña.'}`],
+      help: '¿Algo no cuadra?',
+      signoff: 'Nos vemos en el estudio,',
+      reason: `Recibes este correo porque alguien pidió ${verbo} la contraseña de esta cuenta de LÜMA Pilates.`,
+      footer: opts.footer,
+      assetsBase: opts.assetsBase,
+    }),
+  };
+}
+
+type AvisoDeContrasena = { name: string; cuando: string; footer: EmailFooter; assetsBase: string };
+const hola = (name: string) => (name ? `Hola, ${name}:` : 'Hola:');
+const NO_FUISTE = 'Si no fuiste tú, entra con un código a tu correo, cámbiala en Tu cuenta y escríbenos.';
+
+/** A una alumna: creó su contraseña (en el alta no sale: contraseña, Decidido 9). */
+export function passwordCreatedEmail(opts: AvisoDeContrasena): Omit<EmailMessage, 'to'> {
+  const subject = 'Creaste tu contraseña de LÜMA';
+  return {
+    subject,
+    ...renderEmail({
+      subject,
+      preheader: 'Ya puedes entrar a la app de LÜMA con tu correo y tu contraseña.',
+      eyebrow: 'Tu cuenta',
+      heading: 'Creaste tu contraseña',
+      intro: [`${hola(opts.name)} ya puedes entrar a la app de LÜMA con tu correo y tu contraseña.`, 'Si un día la olvidas, entras con un código a tu correo.'],
+      details: [{ label: 'Cuándo', value: opts.cuando }],
+      after: [NO_FUISTE],
+      help: '¿No fuiste tú?',
+      signoff: 'Nos vemos en el estudio,',
+      reason: 'Recibes este correo porque es el de tu cuenta de LÜMA Pilates.',
+      footer: opts.footer,
+      assetsBase: opts.assetsBase,
+    }),
+  };
+}
+
+/** A una alumna: cambió su contraseña; sus otras sesiones se cerraron. */
+export function passwordChangedEmail(opts: AvisoDeContrasena): Omit<EmailMessage, 'to'> {
+  const subject = 'Cambiaste tu contraseña de LÜMA';
+  return {
+    subject,
+    ...renderEmail({
+      subject,
+      preheader: 'Desde hoy entras a la app de LÜMA con tu contraseña nueva.',
+      eyebrow: 'Tu cuenta',
+      heading: 'Cambiaste tu contraseña',
+      intro: [
+        `${hola(opts.name)} desde hoy entras a la app de LÜMA con tu contraseña nueva.`,
+        'Cerramos tu sesión en tus otros aparatos; ahí entras de nuevo. Tus clases, tu paquete y tus datos siguen igual.',
+      ],
+      details: [{ label: 'Cuándo', value: opts.cuando }],
+      after: [NO_FUISTE],
+      help: '¿No fuiste tú?',
+      signoff: 'Nos vemos en el estudio,',
+      reason: 'Recibes este correo porque es el de tu cuenta de LÜMA Pilates.',
+      footer: opts.footer,
+      assetsBase: opts.assetsBase,
+    }),
+  };
+}
+
 /**
  * A la alumna: un aviso de su bandeja, por correo (spec, sección 7). Sale solo con el correo y ese tipo encendidos.
  * Asunto y titular son el título del aviso; el párrafo, su texto; el botón lleva a su pantalla en la app.
