@@ -20,16 +20,24 @@ import { SERVER_ERROR } from '@/lib/messages';
 import { cn } from '@/lib/utils';
 
 /** Sin respuesta del servidor (sin internet): un error sin `status`. */
-const offline = (): { error: AuthError } => ({ error: {} });
+export const offline = (): { error: AuthError } => ({ error: {} });
 
-/** `.girando` del dibujo: un arco abierto, sin pista, que da la vuelta en 0.8 s (2.4 s con «reducir movimiento»). */
 /**
  * La cabeza de Entrar y de los dos pasos de «Crea tu cuenta»: en pantallas de menos de 375 px (`.gh-360-ent .hoja-c` en
  * rejilla, en `j-ent-360-*` y `j-cta-360-*`), el título se centra con la ✕, con y sin teclado; a 390 va arriba, a su altura.
  */
 export const CABEZA_ENTRAR = 'max-[374.98px]:items-center';
 
+/** `.girando` del dibujo: un arco abierto, sin pista, que da la vuelta en 0.8 s (2.4 s con «reducir movimiento»). */
 export const GIRANDO = 'border-2 border-current border-r-transparent [animation-duration:.8s] motion-reduce:[animation-duration:2.4s]!';
+
+/**
+ * Lo de abajo del título de Entrar y de «Crea tu cuenta» (`gj-rueda`): sin teclado, 12 entre piezas, como la hoja; con él, 8,
+ * la liga del código a -10 y lo que no cabe se esconde por arriba, con 4 px de más a los lados y abajo para que el aro del
+ * foco no se corte. Entra suave al abrir o al cambiar de paso (`gj-abre`: 260 ms, sube 6 px; quieto con movimiento reducido).
+ */
+export const RUEDA =
+  'flex flex-col gap-3 transition-[opacity,translate] duration-[260ms] ease-[cubic-bezier(.2,.7,.2,1)] starting:translate-y-1.5 starting:opacity-0 motion-reduce:transition-none group-data-[teclado]/hoja:-mx-1 group-data-[teclado]/hoja:-mb-1 group-data-[teclado]/hoja:min-h-0 group-data-[teclado]/hoja:shrink group-data-[teclado]/hoja:justify-end group-data-[teclado]/hoja:gap-2 group-data-[teclado]/hoja:overflow-hidden group-data-[teclado]/hoja:px-1 group-data-[teclado]/hoja:pb-1 [&>*]:shrink-0';
 
 export function GoogleMark() {
   return (
@@ -182,7 +190,7 @@ export function EmailStep({ google, inApp, email, onEmail, onSent, onEntered, on
       <form
         onSubmit={entrar}
         noValidate
-        className="flex flex-col gap-3 transition-[opacity,translate] duration-[260ms] ease-[cubic-bezier(.2,.7,.2,1)] starting:translate-y-1.5 starting:opacity-0 motion-reduce:transition-none group-data-[teclado]/hoja:-mx-1 group-data-[teclado]/hoja:-mb-1 group-data-[teclado]/hoja:min-h-0 group-data-[teclado]/hoja:shrink group-data-[teclado]/hoja:justify-end group-data-[teclado]/hoja:gap-2 group-data-[teclado]/hoja:overflow-hidden group-data-[teclado]/hoja:px-1 group-data-[teclado]/hoja:pb-1 [&>*]:shrink-0"
+        className={RUEDA}
       >
         {nota ? (
           nota.pausa ? (

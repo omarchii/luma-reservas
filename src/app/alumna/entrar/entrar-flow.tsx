@@ -53,7 +53,7 @@ export const STEP_SCREENS: Record<string, { size: ASheetSize; Screen: ComponentT
 
 /**
  * `crear`: «Crea tu cuenta», con el correo que llevaba escrito en Entrar; `inicial` al regresar del código con la ✕ (el
- * paso 2 con lo que había escrito).
+ * paso 2 con lo que había escrito); `enfocado` al regresar con «Cambiar correo» (el paso 1 con el correo enfocado).
  * `codigo`: `desde: 'crear'` si lo mandó el paso 2 de «Crea tu cuenta» (al regresar, vuelve ahí).
  * `contrasena`: la hoja «Crea tu contraseña» (rótulo «Ya entraste»; la pinta la T10 del acceso). Tras el código de «Crea tu
  * cuenta», si la contraseña no se guardó (Decidido 5): llega con ella en los dos campos y su error; al guardar o con la ✕,
@@ -61,7 +61,7 @@ export const STEP_SCREENS: Record<string, { size: ASheetSize; Screen: ComponentT
  */
 type View =
   | { kind: 'correo' }
-  | { kind: 'crear'; email: string; inicial?: { paso: 2; password: string } }
+  | { kind: 'crear'; email: string; inicial?: { paso: 2; password: string }; enfocado?: true }
   | { kind: 'codigo'; desde?: 'crear' }
   | { kind: 'contrasena'; modo: 'crear' | 'cambiar'; despues: 'alta'; inicial?: { password: string; error: string; campo?: 'p1' | 'boton' } }
   | { kind: 'paso'; step: FirstTimeStep };
@@ -93,6 +93,9 @@ export function EntrarFlow({ next, google, inApp, googleError: googleErrorAtLoad
   // La contraseña del paso 2 de «Crea tu cuenta» (Decidido en el plan 19): en la memoria, no en lo que se pinta, hasta que
   // se guarda tras el código o ella la deja (la ✕ de la hoja de la contraseña, «Cambiar» o regresar a Entrar).
   const pendiente = useRef<string | null>(null);
+  // El código está entrando (el «Entrando…» del paso del código, con el guardado de la contraseña tras él, que puede tardar
+  // unos segundos): mientras, la hoja no se cierra, como la de la contraseña mientras guarda.
+  const entrando = useRef(false);
   // La vista de ahora, para las respuestas que llegan tarde: si ella tocó «Crea tu cuenta» (o «Entra») mientras Entrar
   // entraba o mandaba el código, esa respuesta ya no cambia la vista (revisión de la T8).
   const vista = useRef(view.kind);
@@ -133,6 +136,7 @@ export function EntrarFlow({ next, google, inApp, googleError: googleErrorAtLoad
       return advance();
     }
     const inicial = r && r.field === 'password' ? { password, error: r.message, campo: 'p1' as const } : { password, error: r ? NO_SE_GUARDO : ALUMNA_NETWORK_ERROR };
+    entrando.current = false;
     setView({ kind: 'contrasena', modo: 'crear', despues: 'alta', inicial });
   }
 
@@ -159,6 +163,7 @@ export function EntrarFlow({ next, google, inApp, googleError: googleErrorAtLoad
   // contraseña sigue al alta.
   function close() {
     if (view.kind === 'codigo') {
+      if (entrando.current) return false;
       // Del código que mandó «Crea tu cuenta», al paso 2 con lo que había escrito.
       if (view.desde === 'crear' && pendiente.current) setView({ kind: 'crear', email, inicial: { paso: 2, password: pendiente.current } });
       else setView({ kind: 'correo' });
@@ -212,6 +217,7 @@ export function EntrarFlow({ next, google, inApp, googleError: googleErrorAtLoad
             whatsapp={whatsapp}
             email={view.email}
             inicial={view.inicial}
+            enfocado={view.enfocado}
             onEntrar={aEntrar}
             onSent={(value, password) => {
               if (!sigueEn('crear')) return;
@@ -232,10 +238,13 @@ export function EntrarFlow({ next, google, inApp, googleError: googleErrorAtLoad
             onChangeEmail={() => {
               if (view.desde === 'crear') {
                 pendiente.current = null;
-                setView({ kind: 'crear', email });
+                setView({ kind: 'crear', email, enfocado: true });
               } else setView({ kind: 'correo' });
             }}
             onEntered={trasElCodigo}
+            onEntrando={(value) => {
+              entrando.current = value;
+            }}
           />
         ) : null}
         {/* `contrasena`: la pinta la T10 del acceso (HojaContrasena, rótulo «Ya entraste»), con `trasLaContrasena` al guardar

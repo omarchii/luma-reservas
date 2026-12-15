@@ -12,7 +12,7 @@ import { APARTE } from '@/components/alumna/se-abre';
 import { aInlineLink, aTextLink } from '@/components/alumna/text-link';
 import { Spinner } from '@/components/publish/spinner';
 import { alumnaAuthClient } from '@/lib/alumna-auth-client';
-import { ACCOUNT_PAUSED, ALUMNA_NETWORK_ERROR, GOOGLE_FAILED, authMessage, type AuthError } from '@/lib/alumna/auth-messages';
+import { ACCOUNT_PAUSED, ALUMNA_NETWORK_ERROR, GOOGLE_FAILED, authMessage } from '@/lib/alumna/auth-messages';
 import { EJEMPLO_CONTRASENA, LIMITE_CREAR, MUY_CORTA, NO_SON_IGUALES, YA_TIENE_CUENTA } from '@/lib/alumna/contrasena-textos';
 import { CORREO_INCOMPLETO, correoCompleto } from '@/lib/alumna/correo-valido';
 import type { InApp } from '@/lib/alumna/in-app';
@@ -20,18 +20,7 @@ import { SERVER_ERROR } from '@/lib/messages';
 import { passwordRules } from '@/lib/password-rules';
 import { cn } from '@/lib/utils';
 import { revisarContrasenaNuevaAction, revisarCorreoNuevoAction } from '../_acciones/contrasena';
-import { CABEZA_ENTRAR, GIRANDO, GoogleMark, Liga } from './email-step';
-
-/** Sin respuesta del servidor (sin internet): un error sin `status`. */
-const offline = (): { error: AuthError } => ({ error: {} });
-
-/**
- * Lo de abajo del título, como en Entrar (`gj-rueda`): sin teclado, 12 entre piezas; con él, 8, y lo que no cabe se esconde
- * por arriba, con 4 px de más a los lados y abajo para que el aro del foco no se corte. Entra suave al cambiar de paso
- * (`gj-abre`: 260 ms, sube 6 px; quieto con movimiento reducido).
- */
-const RUEDA =
-  'flex flex-col gap-3 transition-[opacity,translate] duration-[260ms] ease-[cubic-bezier(.2,.7,.2,1)] starting:translate-y-1.5 starting:opacity-0 motion-reduce:transition-none group-data-[teclado]/hoja:-mx-1 group-data-[teclado]/hoja:-mb-1 group-data-[teclado]/hoja:min-h-0 group-data-[teclado]/hoja:shrink group-data-[teclado]/hoja:justify-end group-data-[teclado]/hoja:gap-2 group-data-[teclado]/hoja:overflow-hidden group-data-[teclado]/hoja:px-1 group-data-[teclado]/hoja:pb-1 [&>*]:shrink-0';
+import { CABEZA_ENTRAR, GIRANDO, GoogleMark, Liga, RUEDA, offline } from './email-step';
 
 /** Lo que dijo la revisión del correo (paso 1). */
 type Aviso =
@@ -53,6 +42,8 @@ type Props = {
   email: string;
   /** Regresó del código con la ✕: el paso 2 con la contraseña que había escrito. */
   inicial?: { paso: 2; password: string };
+  /** Regresó del código con «Cambiar correo»: el paso 1 con el correo enfocado, como con «Cambiar». */
+  enfocado?: boolean;
   /** «¿Ya tienes cuenta? Entra» y el «Entrar» de «Ese correo ya tiene cuenta.»: a Entrar con el correo puesto. */
   onEntrar: (email: string) => void;
   /** Ya salió el código: `EntrarFlow` guarda la contraseña en su referencia y pasa al código. */
@@ -73,13 +64,13 @@ type Props = {
  *
  * Los títulos sin cursiva: así salen en el dibujo (`j-cta-*`), aunque su fuente traiga `<em>` (como Entrar).
  */
-export function CrearCuentaStep({ google, inApp, next, whatsapp, email: alLlegar, inicial, onEntrar, onSent, onCambiar }: Props) {
+export function CrearCuentaStep({ google, inApp, next, whatsapp, email: alLlegar, inicial, enfocado = false, onEntrar, onSent, onCambiar }: Props) {
   const [paso, setPaso] = useState<1 | 2>(inicial?.paso ?? 1);
   const [email, setEmail] = useState(alLlegar);
   // El correo ya revisado (el del paso 2, en minúsculas y sin espacios).
   const [revisado, setRevisado] = useState(alLlegar.trim().toLowerCase());
-  // Regresó con «Cambiar»: el correo llega enfocado.
-  const [vuelve, setVuelve] = useState(false);
+  // Regresó con «Cambiar» (o con «Cambiar correo» desde el código): el correo llega enfocado.
+  const [vuelve, setVuelve] = useState(enfocado);
   const [aviso, setAviso] = useState<Aviso>(null);
   const [p1, setP1] = useState(inicial?.password ?? '');
   const [p2, setP2] = useState(inicial?.password ?? '');
@@ -224,7 +215,6 @@ export function CrearCuentaStep({ google, inApp, next, whatsapp, email: alLlegar
   }
 
   const correoMal = aviso?.cual === 'yaTiene' || aviso?.cual === 'correo';
-  const fallaFila = aviso?.cual === 'sinRed' || aviso?.cual === 'google';
   return (
     <>
       <ASheetHeader key="p1" title="Crea tu cuenta." className={CABEZA_ENTRAR} />
@@ -283,7 +273,7 @@ export function CrearCuentaStep({ google, inApp, next, whatsapp, email: alLlegar
             loading={ocupado === 'revisa'}
             disabled={ocupado === 'google' || limite}
             failed={aviso?.cual === 'sinRed'}
-            aria-describedby={fallaFila ? 'continuar-falla' : undefined}
+            aria-describedby={aviso?.cual === 'sinRed' ? 'continuar-falla' : undefined}
           >
             {ocupado === 'revisa' ? 'Revisando…' : 'Continuar'}
           </AButton>
@@ -297,19 +287,20 @@ export function CrearCuentaStep({ google, inApp, next, whatsapp, email: alLlegar
               aria-busy={ocupado === 'google' || undefined}
               aria-disabled={ocupado === 'google' || undefined}
               failed={aviso?.cual === 'google'}
+              aria-describedby={aviso?.cual === 'google' ? 'google-falla' : undefined}
             >
               {ocupado === 'google' ? <Spinner className={cn('size-[18px]', GIRANDO)} /> : <GoogleMark />}
               <span>Google</span>
             </AButton>
           ) : null}
         </div>
-        {/* Bajo el renglón, a 8 px (`.gj-fila+.campo-m{margin-top:-4px}`). */}
+        {/* Bajo el renglón, a 8 px (`.gj-fila+.campo-m{margin-top:-4px}`): cada falla la describe su botón, como en Entrar. */}
         {aviso?.cual === 'sinRed' ? <ASinInternet id="continuar-falla" className="my-0 -mt-1" /> : null}
         {aviso?.cual === 'google' ? (
           aviso.texto === ALUMNA_NETWORK_ERROR ? (
-            <ASinInternet id="continuar-falla" className="my-0 -mt-1" />
+            <ASinInternet id="google-falla" className="my-0 -mt-1" />
           ) : (
-            <AButtonError id="continuar-falla" className="my-0 -mt-1">
+            <AButtonError id="google-falla" className="my-0 -mt-1">
               {aviso.texto}
             </AButtonError>
           )
