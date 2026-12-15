@@ -318,10 +318,14 @@ function Celda({
 function AbreCelda({ col, columna, filas, abreDias, today }: { col: SemanaCol; columna: number; filas: number; abreDias: number; today: string }) {
   const t = abreDiaTexto(col.date, abreDias, today);
   const DIA = 'font-medium text-ink';
+  // El lector oye siempre el día completo («jue 17»), aunque a lo angosto se vea solo el número.
   const dia = (
     <>
-      <span className="@max-[38px]:hidden">{t.nombre} </span>
-      {t.num}
+      <span aria-hidden>
+        <span className="@max-[38px]:hidden">{t.nombre} </span>
+        {t.num}
+      </span>
+      <span className="sr-only">{t.dia}</span>
     </>
   );
   return (
