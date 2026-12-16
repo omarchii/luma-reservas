@@ -1,9 +1,13 @@
-import { laHora } from '@/lib/booking/time';
-import { turnoDe, type Turno } from '@/lib/booking/turno';
+import { addDays, laHora } from '@/lib/booking/time';
+import { TURNOS, turnoDe, type Turno } from '@/lib/booking/turno';
 import type { CuadroAbrir, HoraParaAbrir } from '@/lib/equipo/cuadro-abrir';
+import { nombreDelDia } from '@/lib/fechas-es';
+import { joinEs } from '@/lib/text';
 import { elDia } from './dia';
 import type { PorQueNo } from './horas';
+import { seAgregaEnElTurno } from './semana';
 import { sinInternet, textoDeFallo } from './textos';
+import type { VentanaDeDias } from './ventana';
 
 /*
  * «Agregar una clase» (spec 6.2, D-50, D-55 y D-65; bloque 8, `agregar8`): a cualquier hora en punto de 6:00 AM a 9:00 PM,
@@ -91,3 +95,40 @@ export function noSeAgrego(r: Fallo, perdida?: string): string {
  * quede sola abajo.
  */
 export const porRenglon = (n: number, max: number) => (n <= max ? Math.max(n, 1) : Math.ceil(n / Math.ceil(n / max)));
+
+/** El día que se repite: «Todos los lunes», «Todos los domingos» (`c1agr`, c1-a.js:261). */
+export function todosLos(fecha: string): string {
+  const d = nombreDelDia(fecha);
+  return `Todos los ${d.endsWith('s') ? d : `${d}s`}`;
+}
+
+/** «Solo esta semana» (una clase extra) o «Todos los lunes» (entra al horario de siempre, crítica 1, F2). */
+export type Cada = 'una' | 'todas';
+/** La pista «Cada cuándo» de la hoja (`c1a-cada`, c1-a.js:270): solo con `horario.editar` (spec §12). */
+export const opcionesCada = (fecha: string): { value: Cada; label: string }[] => [
+  { value: 'una', label: 'Solo esta semana' },
+  { value: 'todas', label: todosLos(fecha) },
+];
+
+/** «Listo. Hay clase todos los lunes a las 11:00 AM con Cami.» (`c1agrListo`, c1-a.js:280). */
+export const textoListoTodos = (p: { dia: string; time: string; coach: string }) => `Listo. Hay clase ${todosLos(p.dia).toLowerCase()} a ${laHora(p.time)} con ${p.coach}.`;
+
+/**
+ * Las fechas ya armadas que se quedan como están porque ya tienen clase a esa hora (spec §5): «El lunes 28 ya hay clase a esa
+ * hora: se queda como está.»; con dos o más, «El lunes 28 y el lunes 4 ya tienen clase a esa hora: se quedan como están.»
+ */
+export function textoChoques(fechas: readonly string[]): string | null {
+  if (fechas.length === 0) return null;
+  if (fechas.length === 1) return `El ${elDia(fechas[0])} ya hay clase a esa hora: se queda como está.`;
+  return `El ${joinEs(fechas.map((f, i) => (i === 0 ? elDia(f) : `el ${elDia(f)}`)))} ya tienen clase a esa hora: se quedan como están.`;
+}
+
+/** Un día con alguna hora que aún se puede agregar (ya armado y con horas por venir): el renglón «Agregar» de su pie (F2·1). */
+export const seAgregaElDia = (fecha: string, ahora: Date, v: Pick<VentanaDeDias, 'armadoHasta'>) => TURNOS.some((t) => seAgregaEnElTurno(fecha, t, ahora, v));
+
+/** El domingo de esa semana, si no sale en ella y aún se le puede agregar algo: la liga «Agregar el domingo 13» (F2·1). */
+export function domingoPorAgregar(lunes: string, dias: number, ahora: Date, v: Pick<VentanaDeDias, 'armadoHasta'>): string | null {
+  if (dias >= 7) return null;
+  const domingo = addDays(lunes, 6);
+  return seAgregaElDia(domingo, ahora, v) ? domingo : null;
+}

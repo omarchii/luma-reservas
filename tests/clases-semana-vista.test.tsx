@@ -25,11 +25,11 @@ const c = (time: string, origen: CancelOrigen | null = null): ClaseDeLaSemana =>
 const d = (fecha: string, clases: ClaseDeLaSemana[], huecos?: string[]): DiaDeLaSemana => ({ fecha, pasado: false, abierto: false, abreEl: '2026-12-14', abiertoAntes: false, clases, huecos });
 
 /** La semana del 21 (las alumnas aún no la ven; ya está armada), como la ve quien tiene esos permisos. */
-const html = (permisos: PermissionKey[], dias: DiaDeLaSemana[] = [d(LUNES, [c('08:00')], ['09:00'])]) => {
+const html = (permisos: PermissionKey[], dias: DiaDeLaSemana[] = [d(LUNES, [c('08:00')], ['09:00'])], armadoHasta = '2026-12-26') => {
   const h = renderToStaticMarkup(
     <ClasesVista
       direccion={{ dia: HOY, clase: null, vista: 'semana', semana: LUNES }}
-      ventana={{ hoy: HOY, desde: '2026-11-09', vistaHasta: '2026-12-16', abiertosAntes: [], armadoHasta: '2026-12-26', descansa: [6], descansosConClase: [], listaAbreMinutos: 30 }}
+      ventana={{ hoy: HOY, desde: '2026-11-09', vistaHasta: '2026-12-16', abiertosAntes: [], armadoHasta, descansa: [6], descansosConClase: [], listaAbreMinutos: 30 }}
       permisos={permisos}
       dia={{ ok: true, data: [] }}
       clase={null}
@@ -74,7 +74,9 @@ describe('lo cerrado en la semana (decisión del usuario, 2026-12-11)', () => {
   it('la tarde cerrada: solo «Cerrado», que lleva a ese día; sin sus canceladas ni «Agregar»', () => {
     const h = html(GERENCIA, tarde);
     expect(h).toMatch(new RegExp(`<a href="/panel/clases\\?dia=${LUNES}"[^>]*aria-label="Cerrado el lunes 21 en la tarde"[^>]*>${CANDADO}Cerrado</a>`));
-    expect(h).not.toMatch(/Cancelada|Agregar/);
+    // El renglón «Agregar» del pie sí sale: la mañana sigue abierta (crítica 1, F2·1).
+    expect(h).toContain('aria-label="Agregar una clase el lunes 21"');
+    expect(h.replace(/<button[^>]*aria-label="Agregar una clase el lunes 21"[^>]*>.*?<\/button>/, '')).not.toMatch(/Cancelada|Agregar/);
     expect(h).toContain('clase=c08:00');
   });
   it('«Cerrado» lleva su candado en tierra, en fila y a 6 del texto (bloque 8, `sem8`), en el turno y en el día', () => {
@@ -106,4 +108,28 @@ describe('lo cerrado en la semana (decisión del usuario, 2026-12-11)', () => {
 it('las ligas de la semana no se piden por adelantado', () => {
   const h = html(GERENCIA, [d(LUNES, [c('08:00'), c('18:00', 'tarde')])]);
   expect(h.match(/data-prefetch="[^"]*"/g)).toEqual(Array(3).fill('data-prefetch="false"'));
+});
+
+describe('agregar desde la semana (crítica 1, F2·1)', () => {
+  const PIE = /<button[^>]*aria-label="Agregar una clase el lunes 21"[^>]*>(<svg[^>]*lucide-plus[^>]*>.*?<\/svg>) Agregar<\/button>/;
+  it('«Agregar» al pie del día, después de lo que dice el pie, con su + de 16 en tierra', () => {
+    const h = html(GERENCIA);
+    const [, mas] = h.match(PIE) ?? [];
+    expect(mas).toMatch(/class="[^"]*\bsize-4\b[^"]*\btext-em\b/);
+    expect(h.indexOf('aria-label="Agregar una clase el lunes 21"')).toBeGreaterThan(h.indexOf('Se abre el'));
+  });
+  it('no sale sin los dos permisos, en un día cerrado, ya pasado o más allá de lo armado', () => {
+    expect(html(['clases.ver_propias', 'clases.abrir'])).not.toMatch(PIE);
+    expect(html(['clases.ver_todas'])).not.toMatch(PIE);
+    expect(html(GERENCIA, [d(LUNES, [c('08:00', 'dia'), c('18:00', 'dia')], ['08:00', '18:00'])])).not.toMatch(PIE);
+    expect(html(GERENCIA, [{ ...d(LUNES, [c('08:00')]), pasado: true }])).not.toMatch(PIE);
+    expect(html(GERENCIA, [d(LUNES, [c('08:00')])], '2026-12-20')).not.toMatch(PIE);
+  });
+  it('el domingo, en una liga arriba, si no sale en la semana y ya está armado', () => {
+    const liga = /<button[^>]*aria-haspopup="dialog"[^>]*><svg[^>]*lucide-plus[^>]*>.*?<\/svg> Agregar el domingo 27<\/button>/;
+    expect(html(GERENCIA, undefined, '2026-12-27')).toMatch(liga);
+    // Sin armar aún, o sin poder agregar: no.
+    expect(html(GERENCIA)).not.toContain('domingo 27');
+    expect(html(['clases.ver_todas'], undefined, '2026-12-27')).not.toContain('domingo 27');
+  });
 });
