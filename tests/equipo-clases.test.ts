@@ -2,6 +2,7 @@ import { eq, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
 import { auditLog, booking, classSession, setting, studentHealth, studentNotification, teamMember } from '@/db/schema';
+import { CLASE_YA_EMPEZO } from '@/lib/booking/class-cancel';
 import { closeFinishedClasses } from '@/lib/booking/clock';
 import { pasarLista } from '@/lib/equipo/lista';
 import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES, getBookingRules } from '@/lib/booking/rules';
@@ -33,6 +34,16 @@ describe('cancelar y cerrar desde el panel', () => {
     const r = await cancelarClase(db, await makeEquipo(db, 'duena'), { classId: cls, reason: 'Se fue la luz' }, NOW);
     expect(r.returned).toBe(5);
     expect((await db.select().from(auditLog))[0]).toMatchObject({ action: 'clase.cancelar', entityId: cls, summary: 'Canceló la clase del 25 nov a las 8:00 AM' });
+  });
+
+  it('desde el Inicio (F9) la que ya empezó no se cancela ni deja renglón; desde Clases, sí (decisión del usuario, 2026-12-16)', async () => {
+    const duena = await makeEquipo(db, 'duena');
+    const ya = at('2026-11-25', '08:10');
+    await expect(cancelarClase(db, duena, { classId: cls, soloSinEmpezar: true }, ya)).rejects.toThrow(CLASE_YA_EMPEZO);
+    expect((await db.select().from(classSession).where(eq(classSession.id, cls)))[0].status).toBe('programada');
+    expect(await db.select().from(auditLog)).toHaveLength(0);
+    expect((await cancelarClase(db, duena, { classId: cls }, ya)).returned).toBe(5);
+    expect((await db.select().from(auditLog)).map((a) => a.action)).toEqual(['clase.cancelar']);
   });
 
   it('cerrar un día pide el permiso y anota cuántas clases cerró', async () => {

@@ -58,9 +58,24 @@ export function BoletoDeCancelar({ clase: c, hoy }: { clase: ClaseEquipo; hoy: s
  * aviso ni mensaje. Sin «Deshacer»: el aviso ya salió. Pide `clases.cancelar` (la entrada solo sale con él y el servidor lo
  * vuelve a revisar). Vive dentro de una hoja: en Clases, la suya; en el Inicio, la de «Cancelar» (crítica 1, F9), donde «No,
  * dejarla» regresa a «¿A quién le cancelas?» (`volver`). Sin ✕: trae su «No…» (D-69). `abierta`: la de la hoja que lo
- * contiene; sin ella, la del contexto (`useHojaAbierta`).
+ * contiene; sin ella, la del contexto (`useHojaAbierta`). `soloSinEmpezar`: el Inicio pide que la clase aún no empiece (el
+ * servidor lo revisa con la clase bloqueada; decisión del usuario, 2026-12-16); Clases no lo pide.
  */
-export function CancelarClase({ clase: c, hoy, abierta, volver, cerrar }: { clase: ClaseEquipo; hoy: string; abierta?: boolean; volver: () => void; cerrar: () => void }) {
+export function CancelarClase({
+  clase: c,
+  hoy,
+  abierta,
+  volver,
+  cerrar,
+  soloSinEmpezar = false,
+}: {
+  clase: ClaseEquipo;
+  hoy: string;
+  abierta?: boolean;
+  volver: () => void;
+  cerrar: () => void;
+  soloSinEmpezar?: boolean;
+}) {
   const enHoja = useHojaAbierta();
   const open = abierta ?? enHoja;
   const n = alumnasConLugar(c);
@@ -92,7 +107,7 @@ export function CancelarClase({ clase: c, hoy, abierta, volver, cerrar }: { clas
     setError(null);
     empezar(async () => {
       // No rechaza: sin red da `null`, así nada sube al `error.tsx`.
-      const r = await intentar(() => cancelarClaseAction({ classId: c.id, reason: mensaje.trim() || undefined }));
+      const r = await intentar(() => cancelarClaseAction({ classId: c.id, reason: mensaje.trim() || undefined, ...(soloSinEmpezar ? { soloSinEmpezar: true } : {}) }));
       const ya = !r?.ok && yaEstabaCancelada(r);
       // Solo lo que sale bien refresca la pantalla: si ya estaba cancelada (o pudo cancelarse), la de atrás aún la enseña en pie.
       if (r?.ok) atras.alDia();

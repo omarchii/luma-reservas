@@ -42,7 +42,8 @@ const entregaSchema = z.object({ classId: id, tipo: z.enum(TIPOS_AVISO_CLASE) })
 const listaSchema = z.object({ bookingId: id, mark: z.enum(['llego', 'falta', 'sin_marcar']) });
 // La nota mide su largo en el servicio (después de recortar); aquí solo se frena lo que no es texto o es enorme.
 const notaSchema = z.object({ classId: id, text: texto.max(4000).optional().default('') });
-const cancelarSchema = z.object({ classId: id, reason: motivo });
+// `soloSinEmpezar`: lo manda «Cancelar toda la clase» del Inicio (F9); Clases no (`cancelClass`).
+const cancelarSchema = z.object({ classId: id, reason: motivo, soloSinEmpezar: z.literal(true).optional() });
 // Qué se cierra o se vuelve a abrir (decisiones 8 y 9 del plan de la 2b): el día entero, la mañana o la tarde.
 const parte = z.enum(['dia', 'manana', 'tarde']);
 // Hasta 50 clases elegidas: un día del estudio tiene unas cuantas. `parte` dice qué se cerró (sin ella, el día). `todas`: las
@@ -131,7 +132,7 @@ export async function pasarListaAction(input: { bookingId: string; mark: 'llego'
 export async function guardarNotaAction(input: { classId: string; text: string }) {
   return refrescar(await runEquipoAction(async (e) => guardarNota(db, e, entrada(notaSchema, input), new Date()), 'guardarNotaAction'));
 }
-export async function cancelarClaseAction(input: { classId: string; reason?: string }) {
+export async function cancelarClaseAction(input: { classId: string; reason?: string; soloSinEmpezar?: true }) {
   return refrescar(await runEquipoAction(async (e) => cancelarClase(db, e, entrada(cancelarSchema, input), new Date()), 'cancelarClaseAction'));
 }
 export async function cerrarDiaAction(input: { date: string; classIds?: string[]; todas?: boolean; reason?: string; parte?: 'dia' | 'manana' | 'tarde' }) {

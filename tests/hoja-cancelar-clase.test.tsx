@@ -52,7 +52,8 @@ vi.mock('@/components/panel/hoja-d33', async (original) => {
 import { toast } from 'sonner';
 import { cancelarClaseAction } from '@/app/panel/clases/actions';
 import { Contexto, type ContextoDeClases } from '@/app/panel/clases/contexto';
-import { HojaCancelarClase } from '@/app/panel/clases/hoja-cancelar-clase';
+import { CancelarClase, HojaCancelarClase } from '@/app/panel/clases/hoja-cancelar-clase';
+import { CLASE_YA_EMPEZO } from '@/lib/booking/class-cancel';
 import { avisarListo } from '@/components/panel/listo';
 import type { ClaseEquipo, LugarEquipo } from '@/lib/equipo/dia';
 import { SERVER_ERROR } from '@/lib/messages';
@@ -223,5 +224,39 @@ describe('al cancelar', () => {
     await react.enCurso;
     expect(toast.error).toHaveBeenCalledWith('No se pudo cancelar la clase de las 8:00 AM. Vuelve a intentar.');
     expect(alCerrar).not.toHaveBeenCalled();
+  });
+});
+
+describe('quién pide que no haya empezado (decisión del usuario, 2026-12-16)', () => {
+  it('Clases no lo pide: la que ya empezó hoy se puede cancelar (la coach no llegó)', async () => {
+    accion.mockResolvedValueOnce({ ok: true, data: { returned: 2, avisadas: 2 } });
+    pinta();
+    await tocar(SI);
+    expect(accion).toHaveBeenCalledTimes(1);
+    expect(accion.mock.calls[0][0]).toEqual({ classId: 'k1', reason: undefined });
+    expect(accion.mock.calls[0][0]).not.toHaveProperty('soloSinEmpezar');
+  });
+
+  /** El paso solo, como lo pone el Inicio (F9) dentro de su hoja. */
+  function pintaDelInicio() {
+    react.i = 0;
+    react.botones = [];
+    const html = renderToStaticMarkup(<CancelarClase clase={dos} hoy="2026-12-09" abierta volver={alVolver} cerrar={() => alCerrar(false)} soloSinEmpezar />);
+    return { html, error: /role="alert"[^>]*>.*?<\/svg>(.*?)<\/p>/.exec(html)?.[1] ?? null };
+  }
+  const alVolver = vi.fn();
+
+  it('el Inicio sí: si ya empezó, el servidor dice por qué y la hoja se queda con sus dos botones', async () => {
+    accion.mockResolvedValueOnce({ ok: false, message: CLASE_YA_EMPEZO });
+    pintaDelInicio();
+    react.botones.find((b) => b.texto === SI)!.onClick!();
+    await react.enCurso;
+    const { error, html } = pintaDelInicio();
+    expect(accion).toHaveBeenCalledWith({ classId: 'k1', reason: undefined, soloSinEmpezar: true });
+    expect(error).toBe(CLASE_YA_EMPEZO);
+    expect(react.botones.map((b) => b.texto)).toEqual([SI, 'No, dejarla']);
+    expect(html).not.toContain('Escribirles un mensaje');
+    expect(alCerrar).not.toHaveBeenCalled();
+    expect(avisarListo).not.toHaveBeenCalled();
   });
 });
