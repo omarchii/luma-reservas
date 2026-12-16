@@ -8,7 +8,7 @@ import { UserFacingError, isUniqueViolation } from '@/lib/errors';
 import { minutesOf } from '@/lib/settings/hours';
 import { YA_SE_DESHIZO, candadoDeDias } from './abrir-dias';
 import { UNA_POR_HORA, YA_HAY_OTRA } from './class-move';
-import { YA_RESERVADA, abrirClaseEnTx, alguienAbrio, armadoHasta, aunSinClases, coachQueDa, quitarClaseEnTx, revisarAbrir, revisarQueCabe, sinAlumnas } from './clase-extra';
+import { abrirClaseEnTx, alguienAbrio, armadoHasta, aunSinClases, coachQueDa, quitarClaseEnTx, revisarAbrir, revisarQueCabe, sinAlumnas } from './clase-extra';
 import { actorId, assertStudio, inBookingTx, pgConstraint, type StudioActor } from './core';
 import { veLaAlumna } from './dias-abiertos';
 import { aplicarTurno, bloquearFechas, fechasCreadasDesde, fechasPorAplicar, loQueVen, planDelDia, type HoraNueva, type LoQueVen } from './horario-cambio';
@@ -222,7 +222,7 @@ export async function agregarAlHorario(
  * a aplicar con la lógica de guardar el horario (`aplicarTurno`). Con los candados de guardar, revisa el vale contra la base:
  * sin ninguno de sus renglones, «Eso ya se deshizo.»; si el turno ya no está como lo dejó «agregar» (otra marca) o el vale no
  * cuadra con lo que hay, «Alguien cambió esto mientras lo veías.». Las clases que nacieron del agregado (las de esos renglones
- * y la extra) se quitan con la regla de `deshacerClaseExtra`: si alguna tiene una reserva o alguien en espera, o se abrió
+ * y la extra) se quitan con la regla de `deshacerClaseExtra`: si alguna tiene una reserva o alguien en espera, no se deshace nada; si se abrió
  * sola (ya la ven), no se deshace nada. Una del horario que ya estaba cancelada (a mano o por un cierre) se queda con su historia, sin renglón.
  */
 export async function deshacerAgregarAlHorario(
@@ -288,8 +288,8 @@ export async function deshacerAgregarAlHorario(
     // Si alguna ya tiene una reserva o alguien en espera, no se deshace nada (la regla de `deshacerClaseExtra`).
     await sinAlumnas(tx, nacidas.map((c) => c.id));
     // Una abierta sola (crítica 1, F1) cuenta como «con alumnas», como en `planDelDia`: ya la ven, así que va a pasar. Se
-    // queda en pie igual que una con reservas, con el mismo error.
-    if (aQuitar.some((c) => c.abiertaSolaAt !== null)) throw new UserFacingError(YA_RESERVADA);
+    // queda en pie y no se deshace nada, con «Alguien cambió esto mientras lo veías.» (alguien la cambió: la abrió).
+    if (aQuitar.some((c) => c.abiertaSolaAt !== null)) throw new UserFacingError(MIENTRAS_LO_VEIAS);
     for (const c of aQuitar) await quitarClaseEnTx(tx, actor, c, now);
     if (input.version) {
       // Las clases ya creadas de las otras horas vuelven al renglón de la versión de antes (misma hora, coach y duración): así
