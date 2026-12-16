@@ -65,9 +65,9 @@ export function Liga({ pregunta, children, ...props }: { pregunta: string; child
  * La nota de la cuenta en pausa (`notaJ('pausa', …)` del dibujo, `j-ent-*-pausa` y `j-cta-*-pausa`): gris, con su ícono y sus
  * dos rayas finas, arriba del correo. «Escribir por WhatsApp» no se parte (en el dibujo es una liga en un solo renglón).
  */
-export function NotaPausa({ whatsapp }: { whatsapp: string | null }) {
-  return (
-    <ANotice live icon={CirclePause}>
+export function NotaPausa({ whatsapp, alerta = false }: { whatsapp: string | null; /** Llega con la hoja ya cambiada (del paso 2 al 1 de «Crea tu cuenta»): una región `status` que nace llena no siempre se anuncia; `alert` sí, como el aviso que antes iba bajo el botón. */ alerta?: boolean }) {
+  const nota = (
+    <ANotice live={!alerta} icon={CirclePause}>
       {ACCOUNT_PAUSED}
       {whatsapp ? (
         <>
@@ -80,6 +80,8 @@ export function NotaPausa({ whatsapp }: { whatsapp: string | null }) {
       ) : null}
     </ANotice>
   );
+  // La envoltura no cambia cómo se ve: la nota no lleva margen y la envoltura toma su lugar en la columna.
+  return alerta ? <div role="alert">{nota}</div> : nota;
 }
 
 type Props = {

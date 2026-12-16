@@ -63,7 +63,7 @@ export function HojaContrasena({ rotulo, modo, email, onGuardar, onListo, onGuar
   // apaga y, sin esto, el foco caería en la página. La ✕ ya está: «Guardando…» se va en el mismo cambio que trae el aviso.
   useEffect(() => {
     if (!vencido) return;
-    const cerrar = form.current?.querySelector<HTMLElement>('[data-cabeza] button[aria-label="Cerrar"]');
+    const cerrar = form.current?.querySelector<HTMLElement>('[data-cabeza] [data-cerrar]');
     if (cerrar) return cerrar.focus();
     const activo = document.activeElement;
     if (activo instanceof HTMLElement && form.current?.contains(activo)) activo.blur();

@@ -341,6 +341,8 @@ export function ASheetHeader({
         {closable ? (
           <Dialog.Close
             aria-label={closeLabel}
+            // Para quien tenga que darle el foco (la hoja de la contraseña con el pase vencido), sin depender de su texto.
+            data-cerrar=""
             className={cn(
               CERRAR_CIRCULO,
               'size-11 shrink-0 lg:size-10',

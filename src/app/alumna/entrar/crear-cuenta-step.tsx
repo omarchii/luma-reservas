@@ -23,7 +23,7 @@ import { CABEZA_ENTRAR, GIRANDO, GoogleMark, Liga, NotaPausa, RUEDA, offline } f
 
 /** Lo que dijo la revisión del correo (paso 1). */
 type Aviso =
-  | { cual: 'pausa' }
+  | { cual: 'pausa'; delPaso2?: true }
   | { cual: 'servidor' }
   | { cual: 'yaTiene' }
   | { cual: 'correo' }
@@ -140,7 +140,7 @@ export function CrearCuentaStep({ google, inApp, next, whatsapp, email: alLlegar
     setOcupado(null);
     // La cuenta en pausa: al paso 1 con la nota de pausa (`j-cta-*-pausa`) y «Escribir por WhatsApp» (comparación de Fable,
     // aprobado por texto el 2026-12-15; antes iba bajo el botón). Lo demás, bajo el botón (Decidido en el plan 8).
-    if (error.code === ACCOUNT_PAUSED_CODE) return alPaso1({ cual: 'pausa' }, false);
+    if (error.code === ACCOUNT_PAUSED_CODE) return alPaso1({ cual: 'pausa', delPaso2: true }, false);
     setFalla(error.status ? authMessage(error) : ALUMNA_NETWORK_ERROR);
   }
 
@@ -226,7 +226,7 @@ export function CrearCuentaStep({ google, inApp, next, whatsapp, email: alLlegar
       <ASheetHeader key="p1" title="Crea tu cuenta." className={CABEZA_ENTRAR} />
       <form key="f1" onSubmit={continuar} noValidate className={RUEDA}>
         {/* La nota de pausa de Entrar: gris, con su ícono y sus dos rayas finas. */}
-        {aviso?.cual === 'pausa' ? <NotaPausa whatsapp={whatsapp} /> : null}
+        {aviso?.cual === 'pausa' ? <NotaPausa whatsapp={whatsapp} alerta={aviso.delPaso2} /> : null}
         {aviso?.cual === 'servidor' ? <ANotice tone="error">{SERVER_ERROR}</ANotice> : null}
         {/* El campo del correo de Entrar (`AField`), con su error armado aquí: «Ese correo ya tiene cuenta.» lleva la liga
             «Entrar» en carbón (`.campo-m .lnk.en`). */}
