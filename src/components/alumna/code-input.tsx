@@ -110,8 +110,9 @@ export function ACodeInput({ value, onChange, onComplete, disabled, error, retry
             data-next={i === next ? '' : undefined}
             className={cn(
               'grid h-[60px] min-w-0 flex-1 place-items-center rounded-[16px] border bg-(--a-card) font-heading text-2xl leading-none text-ink transition-[border-color,box-shadow] duration-200 motion-reduce:transition-none',
-              // Vacías también en carbón (`.cod>span.ll` en las seis de `h-cod-*`).
-              error ? 'border-em' : 'border-ink',
+              // Llenas en carbón (`.cod>span.ll`); vacías con el borde suave de los campos, carbón al 55 % (`.cod>span` con
+              // `--l-campo-b`, página 2 del acceso, 2026-12-15). Con error, las seis en tierra como siempre.
+              error ? 'border-em' : value[i] ? 'border-ink' : 'border-edge',
             )}
           >
             {value[i] ?? ''}

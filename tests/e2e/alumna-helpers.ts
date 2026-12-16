@@ -52,6 +52,17 @@ export async function escribirCodigo(page: Page, codigo = CODIGO) {
   await page.getByLabel('Tu código de 6 números').fill(codigo);
 }
 
+/**
+ * Una cuenta creada en la corrida que vuelve a entrar con código: la primera vez sale «Crea tu contraseña.» (spec §14).
+ * Espera la hoja (nunca «si sale») y la cierra con la ✕; después va a donde iba.
+ */
+export async function cerrarCreaTuContrasena(page: Page) {
+  const hoja = page.getByRole('dialog', { name: 'Crea tu contraseña.' });
+  await expect(hoja).toBeVisible({ timeout: 45_000 });
+  await hoja.getByRole('button', { name: 'Cerrar' }).click();
+  await expect(hoja).toBeHidden();
+}
+
 /** Pide algo con el fetch del navegador (Node no resuelve reservas.localhost en Windows). Antes hay que estar en una página. */
 export async function pedir(page: Page, path: string) {
   return page.evaluate(async (url) => {

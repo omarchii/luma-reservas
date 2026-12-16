@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { and, eq, gt, isNull, sql } from 'drizzle-orm';
+import { and, eq, gt, isNull, like, sql } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { student, studentAccount, studentVerification } from '@/db/schema';
 
@@ -10,7 +10,8 @@ import { student, studentAccount, studentVerification } from '@/db/schema';
  */
 
 export const PASE_MINUTOS = 15;
-export const paseId = (sessionId: string) => `contrasena:${sessionId}`;
+const PREFIJO = 'contrasena:';
+export const paseId = (sessionId: string) => `${PREFIJO}${sessionId}`;
 
 /** Deja el pase de esta sesión: quita el que hubiera y pone uno nuevo de 15 minutos. */
 export async function crearPase(db: DbOrTx, sessionId: string, studentId: string, now = new Date()) {
@@ -43,6 +44,11 @@ export async function gastarPase(db: DbOrTx, sessionId: string, studentId: strin
 
 export async function descartarPase(db: DbOrTx, sessionId: string) {
   await db.delete(studentVerification).where(eq(studentVerification.identifier, paseId(sessionId)));
+}
+
+/** Todos los pases de la alumna: al cambiar la contraseña se cierran sus otras sesiones, y con ellas se van sus pases. */
+export async function borrarPasesDe(db: DbOrTx, studentId: string) {
+  await db.delete(studentVerification).where(and(like(studentVerification.identifier, `${PREFIJO}%`), eq(studentVerification.value, studentId)));
 }
 
 /** ¿Tiene contraseña? (fila `credential` de Better Auth). */

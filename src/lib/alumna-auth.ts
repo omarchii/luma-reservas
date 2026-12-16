@@ -1,9 +1,10 @@
-import { betterAuth } from 'better-auth';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { BASE_ERROR_CODES, betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { nextCookies } from 'better-auth/next-js';
 import { emailOTP } from 'better-auth/plugins';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { db, type Db } from '@/db';
 import { student, studentAccount, studentRateLimit, studentSession, studentVerification } from '@/db/schema';
 import { CODES_PER_IP, CODES_PER_IP_PRUEBAS, createCodeLimiter, type CodeLimiter } from '@/lib/alumna/code-limit';
@@ -119,6 +120,20 @@ export function otpPerMinute(env: Env = process.env): number {
   return fixedCode(env) ? OTP_PER_MINUTE_PRUEBAS : OTP_PER_MINUTE;
 }
 
+/** Lo que vive lo que dura una petición por HTTP: el intento que el `before` de /sign-in/email apartó como fallo. */
+type Peticion = { apartado?: { email: string; ip: string } };
+
+/** Un correo dentro de un texto del registro. */
+const CORREO_EN_TEXTO = /[^\s@"'<>()[\],;:]+@[^\s@"'<>()[\],;:]+/g;
+/**
+ * El texto de un aviso de Better Auth, sin lo que pueda traer datos de la alumna: el mensaje de un error de la base trae
+ * la consulta con sus valores («Failed query: … params: …»), y un correo no se anota nunca (spec, §12).
+ */
+export function mensajeSeguro(message: string): string {
+  if (/failed query|params:/i.test(message)) return 'error de la base (sin el detalle)';
+  return message.replace(CORREO_EN_TEXTO, '[correo]');
+}
+
 export function createAlumnaAuth(database: Db, opts: { codeLimiter?: CodeLimiter; fallos?: FailLimiter } = {}) {
   const fixed = fixedCode();
   const limiter = opts.codeLimiter ?? createCodeLimiter({ perIp: codesPerIp() });
@@ -129,8 +144,9 @@ export function createAlumnaAuth(database: Db, opts: { codeLimiter?: CodeLimiter
     return typeof e === 'string' ? e.trim().toLowerCase() : '';
   };
   const ipDe = (ctx: { request?: Request }) => (ctx.request ? clientIp(ctx.request) : 'local');
+  const peticiones = new AsyncLocalStorage<Peticion>();
 
-  return betterAuth({
+  const auth = betterAuth({
     appName: 'LÜMA Pilates',
     baseURL: alumnaOrigin(),
     basePath: ALUMNA_AUTH_PATH,
@@ -182,6 +198,21 @@ export function createAlumnaAuth(database: Db, opts: { codeLimiter?: CodeLimiter
             if (!row) return false;
             if (!row.active) throw new APIError('FORBIDDEN', { code: ALUMNA_AUTH_ERRORS.inactive, message: 'Cuenta desactivada' });
           },
+          // Entrar con contraseña mientras ella la cambia: Better Auth comprobó el hash de antes y, mientras, el cambio
+          // (guardarContrasena) cerró las demás sesiones. Esta nace después: crearla espera el candado del cambio sobre
+          // la fila de la alumna (la llave de student_session a student), así que aquí la contraseña nueva ya está
+          // guardada. Si lo que escribió ya no es su contraseña, la sesión se borra y es un «no coinciden» (spec, §9).
+          after: async (s, ctx) => {
+            if (ctx?.path !== '/sign-in/email') return;
+            const password = (ctx.body as { password?: unknown } | undefined)?.password;
+            const [cuenta] = await database
+              .select({ hash: studentAccount.password })
+              .from(studentAccount)
+              .where(and(eq(studentAccount.userId, s.userId), eq(studentAccount.providerId, 'credential')));
+            if (typeof password === 'string' && cuenta?.hash && (await ctx.context.password.verify({ hash: cuenta.hash, password }))) return;
+            await database.delete(studentSession).where(eq(studentSession.id, s.id));
+            throw APIError.from('UNAUTHORIZED', BASE_ERROR_CODES.INVALID_EMAIL_OR_PASSWORD);
+          },
         },
       },
     },
@@ -199,11 +230,14 @@ export function createAlumnaAuth(database: Db, opts: { codeLimiter?: CodeLimiter
     // errorSummary: el tipo, el código de Postgres, el estado y los códigos (src/lib/alumna/safe-log.ts).
     logger: {
       log: (level, message, ...args) => {
-        const safe = args.map((a) => (a && typeof a === 'object' ? errorSummary(a) : typeof a === 'string' || typeof a === 'number' ? a : typeof a));
+        const safe = args.map((a) => (a && typeof a === 'object' ? errorSummary(a) : typeof a === 'string' ? mensajeSeguro(a) : typeof a === 'number' ? a : typeof a));
         const write = level === 'error' ? console.error : level === 'warn' ? console.warn : console.log;
-        write(`[alumna-auth] ${message}`, ...safe);
+        write(`[alumna-auth] ${mensajeSeguro(message)}`, ...safe);
       },
     },
+    // Un error que no es de Better Auth (la base no contesta) no llega a su registro ni al de better-call, que escriben el
+    // error entero (la consulta y sus valores: el correo que escribió). Sale del router y lo atrapa `handler`, abajo.
+    onAPIError: { throw: true },
     // En la base (tabla student_rate_limit): sobrevive a los despliegues.
     rateLimit: {
       enabled: true,
@@ -220,9 +254,17 @@ export function createAlumnaAuth(database: Db, opts: { codeLimiter?: CodeLimiter
           // contraseña, que el correo existe): la dice databaseHooks.session.create, y solo llega ahí la contraseña correcta.
           // Se aparta el intento como fallo aquí mismo (mirar y sumar sin un await entre los dos): con una ráfaga a la vez,
           // solo los que caben llegan a comprobar la contraseña. El `after` lo devuelve si no fue un «no coinciden».
-          if (!fallos.reserve(correoDe(ctx.body), ipDe(ctx))) {
+          const email = correoDe(ctx.body);
+          const ip = ipDe(ctx);
+          if (!fallos.reserve(email, ip)) {
             throw new APIError('TOO_MANY_REQUESTS', { code: ALUMNA_AUTH_ERRORS.tooManyTries, message: 'Demasiados intentos' });
           }
+          // Si el `after` no llega a correr (la ruta tronó con un error que no es de Better Auth), `handler` lo devuelve.
+          const peticion = peticiones.getStore();
+          if (peticion) peticion.apartado = { email, ip };
+          // La sesión es siempre la de 90 días, como el código y Google (spec, §9): `rememberMe: false` la haría de un día.
+          const body = ctx.body as Record<string, unknown> | undefined;
+          if (body && typeof body === 'object' && body.rememberMe !== undefined) return { context: { body: { ...body, rememberMe: true } } };
           return;
         }
         const asking = ctx.path === '/email-otp/send-verification-otp';
@@ -250,6 +292,8 @@ export function createAlumnaAuth(database: Db, opts: { codeLimiter?: CodeLimiter
           // `returned` es el APIError cuando la ruta lanzó (better-auth/dist/api/dispatch.mjs).
           // El fallo ya quedó apartado en el `before`: si fue «no coinciden», se queda; si no (entró, cuenta en pausa con
           // la correcta, correo mal escrito), se devuelve. Entrar bien, además, borra los fallos de ese correo.
+          const peticion = peticiones.getStore();
+          if (peticion) peticion.apartado = undefined;
           const codigo = (ctx.context.returned as { body?: { code?: unknown } } | undefined)?.body?.code;
           if (codigo === 'INVALID_EMAIL_OR_PASSWORD') return;
           fallos.release(correoDe(ctx.body), ipDe(ctx));
@@ -303,6 +347,25 @@ export function createAlumnaAuth(database: Db, opts: { codeLimiter?: CodeLimiter
       nextCookies(),
     ],
   });
+
+  // Por HTTP (la ruta de src/app/api/alumna/auth y las pruebas) todo pasa por aquí.
+  const handler = auth.handler;
+  auth.handler = (request: Request) => {
+    const peticion: Peticion = {};
+    return peticiones.run(peticion, async () => {
+      try {
+        return await handler(request);
+      } catch (err) {
+        // Solo llegan aquí los errores que no son de Better Auth (onAPIError.throw): solo su tipo y su código (safe-log.ts).
+        console.error('[alumna-auth] falló una petición:', errorSummary(err));
+        return new Response(null, { status: 500, statusText: 'Internal Server Error' });
+      } finally {
+        // El `after` no corrió: el intento apartado no fue un «no coinciden» y no cuenta (spec, §7).
+        if (peticion.apartado) fallos.release(peticion.apartado.email, peticion.apartado.ip);
+      }
+    });
+  };
+  return auth;
 }
 
 export type AlumnaAuth = ReturnType<typeof createAlumnaAuth>;

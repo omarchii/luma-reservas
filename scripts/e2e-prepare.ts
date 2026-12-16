@@ -18,6 +18,12 @@ const TEXTOS_DATOS = !process.env.CAPTURAS || !!process.env.CAPTURAS_AJUSTES;
  * ninguna otra prueba ni la red.
  */
 const ESCENA_AJUSTES = !!process.env.CAPTURAS && !!process.env.CAPTURAS_ESCENA_AJUSTES;
+/**
+ * La escena del dibujo de Tu cuenta › Contraseña (acceso, página 2): dos Sofía Martínez sin contraseña, 6 de 8 con su próxima
+ * clase con Mary Tere y su foto (computadora) y 10 de 12 (celular y tableta). Solo con CAPTURAS=1 y CAPTURAS_ESCENA_ACCESO=1:
+ * sin ella no se crea nada (scripts/e2e-datos-escena-acceso.ts).
+ */
+const ESCENA_ACCESO = !!process.env.CAPTURAS && !!process.env.CAPTURAS_ESCENA_ACCESO;
 
 async function main() {
   // El `db` es perezoso: se crea con la primera consulta, así que basta fijar la variable antes.
@@ -1947,6 +1953,9 @@ async function main() {
     await conContrasena('acceso-con@prueba.mx', 'Valeria', 'Reformer2026', true);
     await conContrasena('acceso-sin@prueba.mx', 'Mariana', null, false);
     await conContrasena('acceso-cambia@prueba.mx', 'Daniela', 'Reformer2026', true);
+
+    // La escena del dibujo de Tu cuenta › Contraseña: al final, con lo de arriba ya hecho (busca una clase de las 10:00 sin reservas).
+    if (ESCENA_ACCESO) await (await import('./e2e-datos-escena-acceso')).prepararEscenaAcceso(db, ahora);
   } finally {
     await closeDb();
   }

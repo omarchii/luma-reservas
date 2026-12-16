@@ -156,7 +156,7 @@ export function ContrasenaRenglon({ como, className }: { como: 'fila' | 'tarjeta
   const item = MENU.find((i) => i.id === CONTRASENA_ID);
   if (!item) return null;
   const detalle = enviando ? <span role="status">{ENVIANDO_CODIGO}</span> : tiene ? 'Cambiarla' : 'Crear una';
-  const icono = enviando ? <Spinner className={GIRO} /> : <item.icon className={como === 'fila' ? 'size-5' : 'size-[18px]'} strokeWidth={1.6} />;
+  const icono = enviando ? <Spinner className={GIRO} /> : <item.icon className="size-5" strokeWidth={1.6} />;
   return (
     <button type="button" onClick={tocar} aria-busy={enviando || undefined} className={cn(className, 'w-full text-left', enviando && 'cursor-default')}>
       {como === 'fila' ? (

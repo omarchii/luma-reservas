@@ -10,6 +10,7 @@ import { contrasenaQueSigue, hayPase, paseId } from '@/lib/alumna/contrasena-bas
 import { revisarDePrueba } from '@/lib/alumna/contrasena-filtrada';
 import { createContrasenaLimites } from '@/lib/alumna/contrasena-limites';
 import { FILTRADA, MUY_CORTA, NO_SE_GUARDO, PASE } from '@/lib/alumna/contrasena-textos';
+import { CORREO_INCOMPLETO } from '@/lib/alumna/correo-valido';
 import { createTestDb } from './helpers/db';
 
 // El arranque es el de tests/alumna-contrasena-auth.test.ts (la copia de alumna-auth.test.ts, con la IP en cada petición).
@@ -194,6 +195,13 @@ describe('paso 1: revisarCorreoNuevo', () => {
     expect(await revisarCorreoNuevo(deps(), { raw: { email: 'sofia@prueba.mx' }, headers: h })).toBe('en-pausa');
     await expect(revisarCorreoNuevo(deps(), { raw: { email: 'sofia@prueba' }, headers: h })).rejects.toMatchObject({ field: 'email' });
   });
+
+  it('lo que no es un correo, mandado directo a la acción, dice el texto de la app (nunca el de zod)', async () => {
+    const h = new Headers({ 'x-real-ip': '10.4.4.5' });
+    for (const raw of [{ email: `${'a'.repeat(250)}@prueba.mx` }, { email: 12345 }, { email: ['sofia@prueba.mx'] }, { email: null }, {}, null, 'sofia@prueba.mx']) {
+      await expect(revisarCorreoNuevo(deps(), { raw, headers: h }), JSON.stringify(raw)).rejects.toMatchObject({ message: CORREO_INCOMPLETO, field: 'email' });
+    }
+  });
 });
 
 
@@ -313,6 +321,14 @@ describe('Tu cuenta: pedir y confirmar el código (casos 5 a 7)', () => {
     const res = await post('/sign-in/email-otp', { email: 'sofia@prueba.mx', otp: deContrasena });
     expect(res.status).toBe(400);
     expect(((await res.json()) as { code?: string }).code).toBe('INVALID_OTP');
+  });
+
+  it('8. lo que no es un código de 6 números, mandado directo a la acción, dice el texto de la app (nunca el de zod)', async () => {
+    const { hoy, alumna } = await alumnaDe('sofia@prueba.mx');
+    const d = deps();
+    for (const raw of [{ otp: '12345' }, { otp: 123456 }, { otp: ['123456'] }, { otp: null }, {}, null, '123456']) {
+      await expect(confirmarCodigoContrasena(d, { alumna, sessionId: hoy.sessionId, raw }), JSON.stringify(raw)).rejects.toMatchObject({ message: authMessage({ code: 'INVALID_OTP' }), field: 'otp' });
+    }
   });
 });
 

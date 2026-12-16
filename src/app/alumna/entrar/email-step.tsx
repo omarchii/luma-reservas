@@ -61,6 +61,27 @@ export function Liga({ pregunta, children, ...props }: { pregunta: string; child
   );
 }
 
+/**
+ * La nota de la cuenta en pausa (`notaJ('pausa', …)` del dibujo, `j-ent-*-pausa` y `j-cta-*-pausa`): gris, con su ícono y sus
+ * dos rayas finas, arriba del correo. «Escribir por WhatsApp» no se parte (en el dibujo es una liga en un solo renglón).
+ */
+export function NotaPausa({ whatsapp }: { whatsapp: string | null }) {
+  return (
+    <ANotice live icon={CirclePause}>
+      {ACCOUNT_PAUSED}
+      {whatsapp ? (
+        <>
+          {' '}
+          <a href={`https://wa.me/${whatsapp}`} target="_blank" rel="noreferrer" className={cn(aInlineLink, 'whitespace-nowrap')}>
+            Escribir por WhatsApp
+            {APARTE}
+          </a>
+        </>
+      ) : null}
+    </ANotice>
+  );
+}
+
 type Props = {
   google: boolean;
   inApp: InApp;
@@ -82,9 +103,7 @@ type Props = {
 
 type Ocupado = 'entrar' | 'codigo' | 'google' | null;
 type CampoError = { campo: 'correo' | 'contrasena'; texto: string } | null;
-/** Arriba del correo: la cuenta en pausa o el servidor que falló al entrar. */
-type Nota = { texto: string; pausa?: boolean } | null;
-/** Bajo el renglón de «Entrar» y Google: el botón que falló y su aviso. */
+/** Bajo el renglón de «Entrar» y Google: el botón que falló y su aviso (sin internet, el servidor o Google). */
 type Falla = { boton: 'entrar' | 'google'; texto: string } | null;
 
 /**
@@ -106,7 +125,8 @@ export function EmailStep({ google, inApp, email, onEmail, onSent, onEntered, on
   const [noCoinciden, setNoCoinciden] = useState(false);
   // «Van varios intentos…» (Decidido en el plan 10): «Entrar» y Google apagados hasta que cambie el correo; la liga, viva.
   const [intentos, setIntentos] = useState(false);
-  const [nota, setNota] = useState<Nota>(googleError === 'pausa' ? { texto: ACCOUNT_PAUSED, pausa: true } : null);
+  // Arriba del correo, la nota de la cuenta en pausa.
+  const [pausa, setPausa] = useState(googleError === 'pausa');
   const [falla, setFalla] = useState<Falla>(googleError === 'fallo' ? { boton: 'google', texto: GOOGLE_FAILED } : null);
   // El código de la liga no salió (`j-lcod-*`): el error pegado a la liga, entre ella y el renglón de «Entrar».
   const [ligaError, setLigaError] = useState<string | null>(null);
@@ -118,7 +138,7 @@ export function EmailStep({ google, inApp, email, onEmail, onSent, onEntered, on
   function limpiar() {
     setCampoError(null);
     setNoCoinciden(false);
-    setNota(null);
+    setPausa(false);
     setFalla(null);
     setLigaError(null);
   }
@@ -144,9 +164,10 @@ export function EmailStep({ google, inApp, email, onEmail, onSent, onEntered, on
     setOcupado(null);
     if (error.code === 'INVALID_EMAIL_OR_PASSWORD' || error.status === 401) setNoCoinciden(true);
     else if (error.status === 429) setIntentos(true);
-    else if (error.code === ACCOUNT_PAUSED_CODE) setNota({ texto: ACCOUNT_PAUSED, pausa: true });
-    else if (!error.status) setFalla({ boton: 'entrar', texto: ALUMNA_NETWORK_ERROR });
-    else setNota({ texto: SERVER_ERROR });
+    else if (error.code === ACCOUNT_PAUSED_CODE) setPausa(true);
+    // Sin internet o el servidor: bajo el renglón de «Entrar», en tierra (comparación de Fable, aprobado por texto el
+    // 2026-12-15; antes el del servidor iba como nota arriba del correo).
+    else setFalla({ boton: 'entrar', texto: error.status ? SERVER_ERROR : ALUMNA_NETWORK_ERROR });
   }
 
   async function pedirCodigo() {
@@ -161,7 +182,7 @@ export function EmailStep({ google, inApp, email, onEmail, onSent, onEntered, on
     const { error } = await alumnaAuthClient.emailOtp.sendVerificationOtp({ email: value, type: 'sign-in' }).catch(offline);
     setOcupado(null);
     if (!error) return onSent(value);
-    if (error.code === ACCOUNT_PAUSED_CODE) setNota({ texto: ACCOUNT_PAUSED, pausa: true });
+    if (error.code === ACCOUNT_PAUSED_CODE) setPausa(true);
     else setLigaError(authMessage(error));
   }
 
@@ -192,26 +213,7 @@ export function EmailStep({ google, inApp, email, onEmail, onSent, onEntered, on
         noValidate
         className={RUEDA}
       >
-        {nota ? (
-          nota.pausa ? (
-            // La nota de pausa del dibujo (`notaJ('pausa', …)`): gris, con su ícono y sus dos rayas finas. «Escribir por
-            // WhatsApp» no se parte (en el dibujo es una liga en un solo renglón).
-            <ANotice live icon={CirclePause}>
-              {nota.texto}
-              {whatsapp ? (
-                <>
-                  {' '}
-                  <a href={`https://wa.me/${whatsapp}`} target="_blank" rel="noreferrer" className={cn(aInlineLink, 'whitespace-nowrap')}>
-                    Escribir por WhatsApp
-                    {APARTE}
-                  </a>
-                </>
-              ) : null}
-            </ANotice>
-          ) : (
-            <ANotice tone="error">{nota.texto}</ANotice>
-          )
-        ) : null}
+        {pausa ? <NotaPausa whatsapp={whatsapp} /> : null}
         <AField
           id="correo"
           label="Tu correo"
@@ -286,13 +288,13 @@ export function EmailStep({ google, inApp, email, onEmail, onSent, onEntered, on
             </AButton>
           ) : null}
         </div>
-        {/* Bajo el renglón, a 8 px (`.gj-fila+.campo-m{margin-top:-4px}`): sin internet al entrar, o Google que falló. */}
-        {falla?.boton === 'entrar' ? <ASinInternet id="entrar-falla" className="my-0 -mt-1" /> : null}
-        {falla?.boton === 'google' ? (
+        {/* Bajo el renglón, a 8 px (`.gj-fila+.campo-m{margin-top:-4px}`): «Entrar» (sin internet o el servidor) o Google que
+            falló. Lo describe el botón que falló. */}
+        {falla ? (
           falla.texto === ALUMNA_NETWORK_ERROR ? (
-            <ASinInternet id="google-falla" className="my-0 -mt-1" />
+            <ASinInternet id={`${falla.boton}-falla`} className="my-0 -mt-1" />
           ) : (
-            <AButtonError id="google-falla" className="my-0 -mt-1">
+            <AButtonError id={`${falla.boton}-falla`} className="my-0 -mt-1">
               {falla.texto}
             </AButtonError>
           )

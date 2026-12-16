@@ -50,8 +50,9 @@ export default async function CuentaPage() {
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <b className="font-heading text-[24px] leading-[1.1] font-normal [overflow-wrap:anywhere] lg:text-[20px] lg:leading-6">{nombre}</b>
-        <span className="text-sm text-(--a-txt2) [overflow-wrap:anywhere]">{alumna.email}</span>
-        {alumna.phone ? <span className="hidden text-sm text-(--a-txt2) lg:block">{phoneWithCode(alumna.phone)}</span> : null}
+        {/* En computadora, el correo y el teléfono en un renglón, cortados con «…» si no caben (`.ln.pc .cu-yt .ch`, `k-cta-1024`). */}
+        <span className="text-sm text-(--a-txt2) [overflow-wrap:anywhere] lg:truncate">{alumna.email}</span>
+        {alumna.phone ? <span className="hidden text-sm text-(--a-txt2) lg:block lg:truncate">{phoneWithCode(alumna.phone)}</span> : null}
       </span>
     </>
   );
@@ -65,7 +66,7 @@ export default async function CuentaPage() {
             renglón del título con la campana al final (`ponCamp` del diseño). */}
         <header className="contents lg:flex lg:flex-row lg:items-end lg:justify-between lg:gap-4">
           <div className="contents lg:flex lg:flex-col lg:gap-1.5">
-            <p className={cn(ET, 'hidden lg:block')}>Hola, {alumna.name}</p>
+            <p data-apaga-con-aviso="pc" className={cn(ET, 'hidden lg:block')}>Hola, {alumna.name}</p>
             <h1 className="sr-only font-heading leading-[1.1] tracking-[-0.025em] lg:not-sr-only lg:text-[40px]">Tu cuenta</h1>
           </div>
           <CampanaPc />
@@ -76,10 +77,11 @@ export default async function CuentaPage() {
           {/* Celular: tu nombre con tu inicial. */}
           <div className="flex items-center gap-3.5 lg:hidden">{yo}</div>
 
-          {/* Computadora, arriba: tú (lleva a Mis datos cuando existe) y tu paquete. */}
+          {/* Computadora, arriba: tú (lleva a Mis datos cuando existe) y tu paquete, con su borde de 1 px transparente (`.tj` del
+              dibujo, como las del mosaico): 150 de alto y el mosaico en 302 a 1280 (acceso, página 2, `k-cta-1280`). */}
           <div className="grid gap-4 lg:grid-cols-[5fr_7fr] lg:items-stretch">
             {datos?.href ? (
-              <Link href={datos.href} aria-label={`Mis datos: ${nombre}`} className="hidden items-center gap-4 rounded-[24px] bg-(--a-card) p-5 shadow-(--a-card-shadow) outline-none focus-visible:ring-2 focus-visible:ring-ink lg:flex">
+              <Link href={datos.href} aria-label={`Mis datos: ${nombre}`} className="hidden items-center gap-4 rounded-[24px] border border-transparent bg-(--a-card) p-5 shadow-(--a-card-shadow) outline-none focus-visible:ring-2 focus-visible:ring-ink lg:flex">
                 {yo}
                 <span className="flex shrink-0 items-center gap-1 text-sm font-medium">
                   Mis datos
@@ -87,7 +89,7 @@ export default async function CuentaPage() {
                 </span>
               </Link>
             ) : (
-              <div className="hidden items-center gap-4 rounded-[24px] bg-(--a-card) p-5 shadow-(--a-card-shadow) lg:flex">{yo}</div>
+              <div className="hidden items-center gap-4 rounded-[24px] border border-transparent bg-(--a-card) p-5 shadow-(--a-card-shadow) lg:flex">{yo}</div>
             )}
             <PaqueteFichas saldo={saldo} />
           </div>
