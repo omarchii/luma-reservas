@@ -1718,13 +1718,17 @@ async function main() {
       const lunesAbrir = addDays(armado, -diaSemC(armado));
       const primero = (pide: (d: string) => boolean) => sinVer.find((d) => d < lunesAbrir && pide(d)) ?? sinVer.find(pide);
       const abrirYa = sinVer[0];
+      // Para la pista «Solo / Desde» de «Abrir ya»: `conPista` es el segundo día sin abrir sin contar `abrirYa` (que una prueba abre)
+      // y `anteriorPista` el primero: ninguna prueba abre ninguno de los dos, así la pista siempre sale. Se eligen antes que los
+      // demás y quedan fuera de `agregar` y `sinAbrir`; también entran en `comparte`, como el resto de los días reservados.
+      const libres = sinVer.filter((d) => d !== abrirYa);
+      const anteriorPista = primero((d) => d === libres[0]);
+      const conPista = primero((d) => d === libres[1]);
+      const propios = (d: string) => d !== abrirYa && d !== anteriorPista && d !== conPista;
       // Martes o jueves: su tarde es de Andrea (`SEED_SCHEDULE`), sin cuenta. Su primera clase de Andrea se cancela: hueco.
-      const agregar = primero((d) => d !== abrirYa && [1, 3].includes(diaSemC(d)));
-      const sinAbrir = primero((d) => d !== abrirYa && d !== agregar);
-      // Para la pista «Solo / Desde» de «Abrir ya»: el segundo día sin abrir sin contar `abrirYa` (que una prueba abre).
-      // Antes de él siempre queda otro día sin abrir que ninguna prueba abre, así la pista siempre sale.
-      const conPista = sinVer.filter((d) => d !== abrirYa)[1];
-      if (!abrirYa || !agregar || !sinAbrir || !conPista) throw new Error(`Datos de Clases: faltan días sin abrir con clases (hoy ${hoy}, armado hasta ${armado}: ${sinVer.join(', ')}).`);
+      const agregar = primero((d) => propios(d) && [1, 3].includes(diaSemC(d)));
+      const sinAbrir = primero((d) => propios(d) && d !== agregar);
+      if (!abrirYa || !agregar || !sinAbrir || !conPista || !anteriorPista) throw new Error(`Datos de Clases: faltan días sin abrir con clases (hoy ${hoy}, armado hasta ${armado}: ${sinVer.join(', ')}).`);
       const [hueco] = await db.select({ id: classSession.id, startsAt: classSession.startsAt }).from(classSession).where(and(eq(classSession.localDate, agregar), eq(classSession.coachId, andreaC))).orderBy(asc(classSession.startsAt)).limit(1);
       if (!hueco) throw new Error(`Datos de Clases: el ${agregar} no tiene clase de Andrea para dejar un hueco.`);
       await canceladaC([hueco.id], 'clase');
@@ -1843,7 +1847,7 @@ async function main() {
         for (const { d } of await db.selectDistinct({ d: classSession.localDate }).from(t).innerJoin(classSession, eq(classSession.id, t.classId)).where(and(gte(classSession.localDate, sinVer[0]), lte(classSession.localDate, armado)))) conGente.add(d);
       const lunesDeSemana = sinVer.some((d) => d >= lunesAbrir && !conGente.has(d)) ? lunesAbrir : addDays(lunesAbrir, -7);
       const enEsaSemana = (d: string) => d >= lunesDeSemana && d < addDays(lunesDeSemana, 7);
-      const semanaAbrir = { lunes: lunesDeSemana, comparte: [abrirYa, agregar, sinAbrir].some(enEsaSemana), seQuedan: [...conGente].filter(enEsaSemana).sort() };
+      const semanaAbrir = { lunes: lunesDeSemana, comparte: [abrirYa, agregar, sinAbrir, anteriorPista, conPista].some(enEsaSemana), seQuedan: [...conGente].filter(enEsaSemana).sort() };
 
       Object.assign(clasesJson, {
         hoy, lunes, vistaHasta, armadoHasta: armado,
