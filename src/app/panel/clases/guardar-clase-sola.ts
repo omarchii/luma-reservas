@@ -1,4 +1,4 @@
-import { ALGUIEN_RESERVO_NO_SE_CIERRA } from '@/lib/booking/textos-abrir';
+import { ALGUIEN_RESERVO_NO_SE_CIERRA, YA_EMPEZO_LA_CLASE, YA_LO_VEN } from '@/lib/booking/textos-abrir';
 import { noSeGuardoClaseSola, noSeGuardoClaseSolaEl, textoListoClaseSola, type ClaseSola, type TipoClaseSola } from '@/lib/panel/clases/clase-sola';
 import { dejaVieja, intentar } from '@/lib/panel/clases/textos';
 import { abrirClaseSolaAction, cerrarClaseSolaAction } from './actions';
@@ -8,6 +8,9 @@ import { abrirClaseSolaAction, cerrarClaseSolaAction } from './actions';
  * `HojaClaseSola`. El servidor contesta bien (`yaEstaba`) si ya estaba así: un intento sin respuesta que se repite es «Listo».
  */
 
+/** Por qué ya no se puede cerrar (alguien reservó, su día ya lo ven, ya empezó): reintentar da lo mismo. */
+const YA_NO_SE_CIERRA: readonly string[] = [ALGUIEN_RESERVO_NO_SE_CIERRA, YA_LO_VEN, YA_EMPEZO_LA_CLASE];
+
 export type PantallaDeClaseSola = {
   /** Se toca una vez: se suelta solo si no salió. */
   ocupada: { current: boolean };
@@ -16,7 +19,7 @@ export type PantallaDeClaseSola = {
   listo: (texto: string) => void;
   aviso: (texto: string) => void;
   error: (texto: string) => void;
-  /** Alguien reservó mientras tanto: el botón pasa a «Ver la clase» (vuelta 2). */
+  /** Ya no se puede cerrar (`YA_NO_SE_CIERRA`): el botón pasa a «Ver la clase» (vuelta 2). */
   gano: () => void;
   /** Lo de atrás quedó viejo: se vuelve a leer al irse la hoja (`useLoDeAtras`). */
   refrescar: () => void;
@@ -41,6 +44,6 @@ export async function alConfirmarClaseSola(tipo: TipoClaseSola, c: Pick<ClaseSol
     v.aviso(noSeGuardoClaseSolaEl(tipo, c, r));
     return;
   }
-  if (tipo === 'cerrar-clase' && r !== null && r.message === ALGUIEN_RESERVO_NO_SE_CIERRA) v.gano();
+  if (tipo === 'cerrar-clase' && r !== null && YA_NO_SE_CIERRA.includes(r.message)) v.gano();
   v.error(noSeGuardoClaseSola(tipo, r));
 }
