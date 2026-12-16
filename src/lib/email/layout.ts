@@ -253,3 +253,76 @@ export function plantillaCuenta(c: CorreoCuenta, base: BaseDelCorreo, opc: PieDe
 export function plantillaCambioSencilla(c: CorreoCuenta, base: BaseDelCorreo, avisosUrl: string): CorreoListo {
   return plantillaCuenta(c, base, { avisosUrl });
 }
+
+export type CorreoClase = {
+  asunto: string;
+  previa: string;
+  titulo: string;
+  /** «Miércoles 16 de diciembre». */
+  dia: string;
+  /** «8:00 AM»: la hora grande (tachada si se canceló). */
+  hora: string;
+  /** La hora de antes, tachada arriba de la nueva (clase movida). */
+  antes?: string;
+  /** Se canceló: la hora va tachada y el talón lleva `renglon` en grande, sin la coach. */
+  cancelada?: boolean;
+  coach?: CoachDelCorreo;
+  reformer?: number;
+  /** Cancelada: el renglón grande del talón. Si no: en 500, bajo la coach. */
+  renglon?: string;
+  /** Lo que escribió el equipo, ya en un renglón: va bajo «Mensaje del estudio». */
+  mensaje?: string | null;
+  parrafo?: string;
+  boton: BotonDelCorreo;
+};
+
+/** La rama de la clase de `boleto` (dibujo, renglones 96-109): el día, la hora grande y, en el talón, la coach y su reformer. */
+function boletoDeClase(c: CorreoClase, base: BaseDelCorreo, avisosUrl: string): CorreoListo {
+  const p: Pie = { footer: base.footer, avisosUrl };
+  const grande = (html: string) => P(html, { serif: true, k: 'gh', s: 76, l: 84, x: `${CT}white-space:nowrap;` });
+  let arriba = titulo(c.titulo, '0 0 18px') + P(txt(c.dia), { s: 18, l: 26, x: CT, m: '0 0 6px' });
+  if (c.antes && !c.cancelada) arriba += P(`<span class="sf" style="color:${SOFT};">Antes</span> ${tachado(c.antes)}`, { s: 22, l: 30, x: CT, m: '0 0 2px' });
+  arriba += grande(c.cancelada ? tachado(c.hora) : txt(c.hora));
+
+  let talon = '';
+  if (c.cancelada) {
+    if (c.renglon) talon += P(txt(c.renglon), { serif: true, s: 20, l: 28, x: CT });
+  } else {
+    if (c.coach) {
+      const quien = T(
+        '',
+        '',
+        `<tr><td width="64" style="width:64px;">${cara(c.coach, 64)}</td><td style="padding:0 0 0 14px;" valign="middle">${P(txt(c.coach.nombre), { serif: true, s: 21, l: 28 })}${P('Coach', { s: 16, l: 22, c: 'sf' })}</td></tr>`,
+      );
+      const reformer = c.reformer
+        ? `<td valign="middle" align="right">${P(String(c.reformer), { serif: true, s: 32, l: 34, x: 'text-align:right;' })}${P('Reformer', { s: 16, l: 22, c: 'sf', x: 'text-align:right;' })}</td>`
+        : '';
+      talon += T('width="100%"', '', `<tr><td valign="middle" align="${c.reformer ? 'left' : 'center'}">${quien}</td>${reformer}</tr>`);
+    }
+    if (c.renglon) talon += P(txt(c.renglon), { w: 500, m: '20px 0 0', x: CT });
+  }
+  if (c.mensaje) talon += P('Mensaje del estudio', { s: 16, l: 24, c: 'sf', m: '16px 0 0', x: CT }) + P(txt(c.mensaje), { x: CT });
+  if (c.parrafo) talon += P(txt(c.parrafo), { m: `${c.cancelada ? 12 : 20}px 0 0`, x: CT });
+  talon += aire(22) + boton(c.boton);
+
+  const bloques = [
+    c.titulo,
+    `${c.dia}, ${c.hora}${c.antes && !c.cancelada ? ` (antes, ${c.antes})` : ''}`,
+    !c.cancelada && c.coach && `Coach: ${c.coach.nombre}${c.reformer ? ` · Reformer ${c.reformer}` : ''}`,
+    c.renglon,
+    c.mensaje && `Mensaje del estudio: ${c.mensaje}`,
+    c.parrafo,
+    enTexto(c.boton.label, c.boton.url),
+  ];
+  return { subject: c.asunto, html: documento({ asunto: c.asunto, previa: c.previa, arriba, talon, pie: p, assetsBase: base.assetsBase }), text: texto(bloques, p) };
+}
+
+/** «Clase»: el recordatorio. */
+export function plantillaClase(c: CorreoClase, base: BaseDelCorreo, avisosUrl: string): CorreoListo {
+  return boletoDeClase(c, base, avisosUrl);
+}
+
+/** «Cambio»: la clase movida y las canceladas. La de un aviso sin datos es `plantillaCambioSencilla`. */
+export function plantillaCambio(c: CorreoClase, base: BaseDelCorreo, avisosUrl: string): CorreoListo {
+  return boletoDeClase(c, base, avisosUrl);
+}
