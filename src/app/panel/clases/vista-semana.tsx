@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button';
 import { addDays, timeLabel, weekdayOf } from '@/lib/booking/time';
 import { TURNOS, type Turno } from '@/lib/booking/turno';
 import type { ClaseDeLaSemana, DiaDeLaSemana, SemanaEquipo } from '@/lib/equipo/semana';
+import { domingoPorAgregar, seAgregaElDia } from '@/lib/panel/clases/agregar';
 import { alTocarLaClase } from '@/lib/panel/clases/clase-sola';
 import { DIAS_CORTOS, elDia, estadoDelDia, puedeAbrirClases } from '@/lib/panel/clases/dia';
 import { hrefClases, lunesDe } from '@/lib/panel/clases/direccion';
@@ -96,7 +97,7 @@ const HORA = 'shrink-0 font-heading text-[1.0625rem] font-normal whitespace-nowr
 
 /** La semana (bloque 1, `sem-pc`; las pasadas, bloque 6, `sem6`; spec 6.2). Solo computadora: en celular sigue el día. */
 export function VistaSemana({ semana, error, lunes, dia, foto }: VistaSemanaProps) {
-  const { permisos, ventana, ir, yendo } = useContextoDeClases();
+  const { permisos, ventana, ir, yendo, ahora } = useContextoDeClases();
   // La semana que se pidió: mientras llega, la foto y las tarjetas ya dicen cuál es (el dibujo la carga con sus fechas).
   const [destino, setDestino] = useState<string | null>(null);
   const cargando = yendo && destino !== null && destino !== lunes;
@@ -105,6 +106,9 @@ export function VistaSemana({ semana, error, lunes, dia, foto }: VistaSemanaProp
   const esCoach = !permisos.has('clases.ver_todas');
   const lunesDeHoy = lunesDe(ventana.hoy);
   const pasada = viendo < lunesDeHoy;
+  // El domingo, si no sale en la semana (el estudio descansa) y aún se le puede agregar algo: «Agregar el domingo 13» arriba,
+  // antes de las otras ligas (F2·1, elegido «liga arriba»; c1-a.js:133).
+  const domingo = semana && !cargando && puedeAbrirClases(permisos) ? domingoPorAgregar(lunes, semana.dias.length, ahora, ventana) : null;
   const hayPorAbrir = !cargando && puedeAbrirClases(permisos) && semana !== null && porAbrir(semana.dias, ventana).length > 0;
   const aOtra = (l: string) => {
     setDestino(l);
@@ -227,6 +231,12 @@ export function VistaSemana({ semana, error, lunes, dia, foto }: VistaSemanaProp
           </div>
         )}
         <div className="flex flex-wrap items-center gap-x-6">
+          {domingo && (
+            // La liga del dibujo (`.c-tx` con su ícono, c1-a.js:133): como «Volver a esta semana».
+            <Button variant="link" className="min-h-10 gap-1.5" aria-haspopup="dialog" onClick={() => abrirHoja({ tipo: 'agregar', dia: domingo })}>
+              <Plus aria-hidden className="size-[1.125rem]" strokeWidth={1.8} /> Agregar el {elDia(domingo)}
+            </Button>
+          )}
           {viendo !== lunesDeHoy && (
             <Button
               variant="link"
@@ -374,6 +384,9 @@ function TarjetaDelDia({ d, pasada, esCoach, aDia }: { d: DiaDeLaSemana; pasada:
   const marcaSinAbrir = sinAbrir && !diaCerrado(d, ahora);
   const agrega = !d.pasado && puedeAbrirClases(permisos);
   const huecos = agrega ? (d.huecos ?? []) : [];
+  const { abrir } = useHojasDeClases();
+  // «Agregar» al pie de cada día que no ha pasado ni está cerrado y que aún tiene horas (F2·1, elegido «renglón al pie»).
+  const alPie = agrega && !diaCerrado(d, ahora) && seAgregaElDia(d.fecha, ahora, ventana);
   return (
     <article
       data-dia={d.fecha}
@@ -405,6 +418,18 @@ function TarjetaDelDia({ d, pasada, esCoach, aDia }: { d: DiaDeLaSemana; pasada:
         turno === 'dia' ? <Cerrado key={turno} fecha={d.fecha} turno={turno} aDia={aDia} /> : <TurnoDelDia key={turno} turno={turno} {...t} d={d} esHoy={esHoy} esCoach={esCoach} agrega={agrega} aDia={aDia} />,
       )}
       <PieDelDia d={d} pasada={pasada} sinAbrir={sinAbrir} />
+      {alPie && (
+        // `.c-tx.c1a-mp` (c1-a.css:66-67): a la izquierda, 28 de alto, -6 arriba y -4 abajo, letra 13; el + de 16 en tierra.
+        <Button
+          variant="link"
+          className="-mt-1.5 -mb-1 min-h-7 gap-1.5 self-start text-[0.8125rem]!"
+          aria-haspopup="dialog"
+          aria-label={`Agregar una clase el ${elDia(d.fecha)}`}
+          onClick={() => abrir({ tipo: 'agregar', dia: d.fecha })}
+        >
+          <Plus aria-hidden className="size-4 text-em" strokeWidth={1.8} /> Agregar
+        </Button>
+      )}
     </article>
   );
 }

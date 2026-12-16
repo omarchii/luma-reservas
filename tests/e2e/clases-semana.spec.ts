@@ -182,6 +182,18 @@ test.describe('Gerencia', () => {
     await expect(hueco).toBeVisible();
   });
 
+  test('«Agregar» al pie del día abre la hoja de ese día (crítica 1, F2·1)', async ({ page }) => {
+    const d = datosClases();
+    await visit(page, enClases({ semana: lunesDe(d.agregar.dia) }));
+    const pie = tarjeta(page, d.agregar.dia).getByRole('button', { name: `Agregar una clase el ${d.agregar.nombre}` });
+    await expect(pie).toHaveText('Agregar');
+    await pie.click();
+    const hoja = page.getByRole('dialog', { name: 'Agregar una clase' });
+    await expect(hoja.locator('[data-boleto]')).toContainText(d.agregar.nombre.replace(/^./, (l) => l.toUpperCase()));
+    await hoja.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(hoja).toBeHidden();
+  });
+
   test('hacia adelante, hasta lo armado', async ({ page }) => {
     const d = datosClases();
     await visit(page, enClases({ semana: lunesDe(d.armadoHasta) }));

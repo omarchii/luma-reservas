@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { alguienAbrio, yaNoSeReserva } from '@/lib/booking/clase-extra';
 import { HORAS_PARA_ABRIR } from '@/lib/booking/huecos';
+import { studioInstant as at } from '@/lib/booking/time';
 import type { CuadroAbrir } from '@/lib/equipo/cuadro-abrir';
 import { SERVER_ERROR } from '@/lib/messages';
 import {
-  coachDelTurno, conTachadas, deSiempreLibres, errorAlAgregar, horaInicial, noSeAgrego, puedeSerLaTuya, queDa, tachaComo, textoDa, textoListoAgregar,
+  coachDelTurno, conTachadas, deSiempreLibres, domingoPorAgregar, errorAlAgregar, horaInicial, noSeAgrego, opcionesCada, puedeSerLaTuya, queDa, seAgregaElDia, tachaComo, textoChoques, textoDa,
+  textoListoAgregar, textoListoTodos, todosLos,
 } from '@/lib/panel/clases/agregar';
 
 const SIEMPRE = ['08:00', '09:00', '10:00', '18:00', '19:00', '20:00'];
@@ -102,5 +104,42 @@ describe('agregar una clase (spec 6.2, abrir6)', () => {
     // Lo demás se dice igual.
     expect(errorAlAgregar({ message: 'Esa hora ya pasó.' }, '18:00')).toBe('Esa hora ya pasó.');
     expect(errorAlAgregar(null, '18:00')).toBe('No se pudo agregar la clase. Revisa tu internet y vuelve a intentar.');
+  });
+});
+
+describe('«Todos los lunes» y el renglón «Agregar» (crítica 1, F2)', () => {
+  it('el día que se repite, en plural', () => {
+    expect(todosLos('2026-12-14')).toBe('Todos los lunes');
+    expect(todosLos('2026-12-12')).toBe('Todos los sábados');
+    expect(todosLos('2026-12-13')).toBe('Todos los domingos');
+    expect(opcionesCada('2026-12-11')).toEqual([
+      { value: 'una', label: 'Solo esta semana' },
+      { value: 'todas', label: 'Todos los viernes' },
+    ]);
+  });
+
+  it('el «Listo» (c1agrListo)', () => {
+    expect(textoListoTodos({ dia: '2026-12-14', time: '11:00', coach: 'Cami' })).toBe('Listo. Hay clase todos los lunes a las 11:00 AM con Cami.');
+    expect(textoListoTodos({ dia: '2026-12-13', time: '13:00', coach: 'Ross' })).toBe('Listo. Hay clase todos los domingos a la 1:00 PM con Ross.');
+  });
+
+  it('las fechas que se quedan como están (spec §5)', () => {
+    expect(textoChoques([])).toBeNull();
+    expect(textoChoques(['2026-12-28'])).toBe('El lunes 28 ya hay clase a esa hora: se queda como está.');
+    expect(textoChoques(['2026-12-28', '2027-01-04'])).toBe('El lunes 28 y el lunes 4 ya tienen clase a esa hora: se quedan como están.');
+    expect(textoChoques(['2026-12-21', '2026-12-28', '2027-01-04'])).toBe('El lunes 21, el lunes 28 y el lunes 4 ya tienen clase a esa hora: se quedan como están.');
+  });
+
+  it('«Agregar» sale en un día con alguna hora que aún se puede agregar; el domingo, arriba, si no sale en la semana', () => {
+    const v = { armadoHasta: '2026-12-21' };
+    const ahora = at('2026-12-09', '10:00');
+    expect(seAgregaElDia('2026-12-09', ahora, v)).toBe(true);
+    // Ya pasaron todas sus horas (la última es a las 9:00 PM).
+    expect(seAgregaElDia('2026-12-09', at('2026-12-09', '21:30'), v)).toBe(false);
+    // Más allá de lo armado.
+    expect(seAgregaElDia('2026-12-22', ahora, v)).toBe(false);
+    expect(domingoPorAgregar('2026-12-07', 6, ahora, v)).toBe('2026-12-13');
+    expect(domingoPorAgregar('2026-12-07', 7, ahora, v)).toBeNull();
+    expect(domingoPorAgregar('2026-12-21', 6, ahora, v)).toBeNull();
   });
 });
