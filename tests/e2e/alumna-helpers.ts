@@ -23,7 +23,7 @@ export const esComputadora = (page: Page) => (page.viewportSize()?.width ?? 0) >
  * Para `revisarAccesibilidad(page, undefined, vecinasDelCarrusel(page))`: en celular (menos de 600) las tarjetas de los
  * lados del carrusel de paquetes van atenuadas a propósito (`a-plan-centro`, alumna.css; usuario, 2026-12-16). Devuelve
  * la función que `revisarAccesibilidad` llama en cada intento, con las entradas ya terminadas: marca con `data-e2e-atenuada`
- * las `.a-plan` de opacidad menor que 1. Si hay tarjetas pero ninguna al centro (opacidad 1), falla en vez de excluirlas todas.
+ * las `.a-plan` de opacidad menor que 0.95. Si hay tarjetas pero ninguna al centro (opacidad de 0.95 o más), falla en vez de excluirlas todas.
  * Desde 600 no se atenúan y no se excluye nada.
  */
 export const vecinasDelCarrusel = (page: Page): SinContraste =>
@@ -34,14 +34,15 @@ export const vecinasDelCarrusel = (page: Page): SinContraste =>
           const tarjetas = [...document.querySelectorAll<HTMLElement>('.a-plan')];
           let n = 0;
           for (const el of tarjetas) {
-            if (Number(getComputedStyle(el).opacity) < 1) {
+            // Umbral 0.95 y no 1: la del centro llega a 1 solo si queda centrada exacta (el carrusel centra con un scrollLeft fraccional); las vecinas asentadas quedan cerca de 0.78.
+            if (Number(getComputedStyle(el).opacity) < 0.95) {
               el.setAttribute('data-e2e-atenuada', '');
               n++;
             } else el.removeAttribute('data-e2e-atenuada');
           }
           return { total: tarjetas.length, atenuadas: n };
         });
-        if (total > 0 && atenuadas === total) throw new Error('Carrusel de paquetes: ninguna tarjeta al centro (todas con opacidad menor que 1); no se excluyen todas del contraste');
+        if (total > 0 && atenuadas === total) throw new Error('Carrusel de paquetes: ninguna tarjeta al centro (todas con opacidad menor que 0.95); no se excluyen todas del contraste');
         return ['[data-e2e-atenuada]'];
       };
 
