@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation';
+import { AnchoPagina } from '@/components/kit/ancho-pagina';
 import { PageHead } from '@/components/kit/page-head';
 import { CrumbName } from '@/components/shell/breadcrumbs';
 import { NoAccess } from '@/components/shell/no-access';
@@ -39,10 +40,10 @@ export default async function DocumentoPage({ params, searchParams }: Props) {
         t.documento === 'permisoSalud' ? <PermisoSalud inicial={t} /> : <DocumentoTexto inicial={t} />
       ) : (
         // `nocarga3` bajo el nombre del texto (D9): el tropiezo de siempre.
-        <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-4 lg:gap-6">
+        <AnchoPagina className="flex flex-col gap-4 lg:gap-6">
           <PageHead eyebrow="Textos legales" eyebrowPhoneOnly title={titulo} />
           <NoSeCargo />
-        </div>
+        </AnchoPagina>
       )}
     </>
   );

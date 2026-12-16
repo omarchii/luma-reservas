@@ -1,3 +1,4 @@
+import { AnchoPagina } from '@/components/kit/ancho-pagina';
 import { PageHead } from '@/components/kit/page-head';
 import { NoAccess } from '@/components/shell/no-access';
 import { permisosParaLeer } from '@/lib/equipo/sesion';
@@ -19,9 +20,9 @@ export default async function IconoPage({ searchParams }: Props) {
   const sp = await searchParams;
   const r = existeElMuestrario(process.env) && sp.fallar === 'icono' ? null : await iconoAction();
   return (
-    <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-4 lg:gap-6">
+    <AnchoPagina className="flex flex-col gap-4 lg:gap-6">
       <PageHead eyebrow="Ajustes" eyebrowPhoneOnly title="Ícono de la app" className="rise" />
       {r?.ok ? <IconoVista lectura={r.data} /> : <NoSeCargo />}
-    </div>
+    </AnchoPagina>
   );
 }

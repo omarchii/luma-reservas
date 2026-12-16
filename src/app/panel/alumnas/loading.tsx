@@ -1,3 +1,4 @@
+import { AnchoPagina } from '@/components/kit/ancho-pagina';
 import { BuscadorQuieto, CABEZA, FormaDeLista, TituloDeLista } from './forma-lista';
 
 /**
@@ -7,12 +8,14 @@ import { BuscadorQuieto, CABEZA, FormaDeLista, TituloDeLista } from './forma-lis
  */
 export default function CargandoAlumnas() {
   return (
-    <section aria-label="Alumnas" className="cargando-tarde @container/lista flex min-w-0 flex-col gap-4 lg:gap-6">
-      <header className={CABEZA}>
-        <TituloDeLista antetitulo="El estudio" />
-        <BuscadorQuieto />
-      </header>
-      <FormaDeLista />
-    </section>
+    <AnchoPagina>
+      <section aria-label="Alumnas" className="cargando-tarde @container/lista flex min-w-0 flex-col gap-4 lg:gap-6">
+        <header className={CABEZA}>
+          <TituloDeLista antetitulo="El estudio" />
+          <BuscadorQuieto />
+        </header>
+        <FormaDeLista />
+      </section>
+    </AnchoPagina>
   );
 }
