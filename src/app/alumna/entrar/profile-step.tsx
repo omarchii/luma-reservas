@@ -129,8 +129,12 @@ export function ProfileStep({ step, account, termsVersion, onDone, onLeave }: St
           // Con el teclado (`l-tec-dat`), el formulario es lo que rueda (`.gl-rueda`): los campos y la casilla; «Continuar» va
           // pegado abajo dentro de él (`data-rueda-fijo`), con lo que el pie se queda igual sin teclado. Sin el relleno de abajo:
           // los 8 de `.gl-rueda` van sobre el botón. Lo del teclado gana a lo de todo vacío (es otra hoja: `.gl-kb .hoja`).
+          // Lo que el navegador lleva a la vista (el campo al enfocarlo, la lista de meses) no queda detrás del botón: su alto
+          // (`--a-fijo`, lo pone `useCampoALaVista`) es el `scroll-padding` de abajo. Baja 4 sobre el relleno de la hoja: son los
+          // 4 de abajo del botón, para su aro de foco, y el botón sigue a 12 de la orilla.
           RUEDA_TECLADO,
           'group-data-[teclado]/hoja:pb-0 max-[380px]:group-data-[teclado]/hoja:pb-0',
+          'group-data-[teclado]/hoja:-mb-1 group-data-[teclado]/hoja:scroll-pb-(--a-fijo)',
           'group-data-[teclado]/hoja:data-errores-todo:gap-3.5 max-[380px]:group-data-[teclado]/hoja:data-errores-todo:-mt-1 max-[380px]:group-data-[teclado]/hoja:data-errores-todo:gap-2',
         )}
       >
@@ -236,12 +240,13 @@ export function ProfileStep({ step, account, termsVersion, onDone, onLeave }: St
             </AConsent>
           )}
           {/* Sin teclado no cuenta (`contents`). Con él, «Continuar» se queda pegado abajo de lo que rueda, a 20 de la casilla (los 8
-              de abajo de `.gl-rueda` y los 12 entre piezas de la hoja; 4 y 8 a 360), y lo que rueda se esconde a 12 de él (8 a 360). */}
+              de abajo de `.gl-rueda` y los 12 entre piezas de la hoja; 4 y 8 a 360), y lo que rueda se esconde a 12 de él (8 a 360).
+              Con 4 abajo para que el aro del foco (2 y 2 de separación) no se corte. */}
           <div
             data-rueda-fijo=""
             className={cn(
               'contents',
-              'group-data-[teclado]/hoja:sticky group-data-[teclado]/hoja:bottom-0 group-data-[teclado]/hoja:z-10 group-data-[teclado]/hoja:-mx-1 group-data-[teclado]/hoja:-mt-1.5 group-data-[teclado]/hoja:flex group-data-[teclado]/hoja:flex-col group-data-[teclado]/hoja:gap-2 group-data-[teclado]/hoja:bg-background group-data-[teclado]/hoja:px-1 group-data-[teclado]/hoja:pt-3',
+              'group-data-[teclado]/hoja:sticky group-data-[teclado]/hoja:bottom-0 group-data-[teclado]/hoja:z-10 group-data-[teclado]/hoja:-mx-1 group-data-[teclado]/hoja:-mt-1.5 group-data-[teclado]/hoja:flex group-data-[teclado]/hoja:flex-col group-data-[teclado]/hoja:gap-2 group-data-[teclado]/hoja:bg-background group-data-[teclado]/hoja:px-1 group-data-[teclado]/hoja:pt-3 group-data-[teclado]/hoja:pb-1',
               'max-[380px]:group-data-[teclado]/hoja:-mt-1 max-[380px]:group-data-[teclado]/hoja:pt-2',
             )}
           >
