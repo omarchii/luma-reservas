@@ -126,6 +126,9 @@ export async function expectPhotoShape(page: Page, smallUrl: string | null, aspe
   expect(Math.max(large.width, large.height)).toBeLessThanOrEqual(2560);
 }
 
+/** Selectores, o una función que los da (y marca lo que haga falta) en cada intento, ya con las entradas terminadas. */
+export type SinContraste = string[] | ((page: Page) => Promise<string[]>);
+
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'];
 
 /**
@@ -133,7 +136,7 @@ const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'];
  * Con `include` (un selector CSS) revisa solo esa pieza. `sinContraste`: selectores que quedan fuera solo de la prueba de
  * contraste (lo atenuado a propósito; el motivo va donde se pasa); el resto de las reglas sí los revisa.
  */
-export async function revisarAccesibilidad(page: Page, include?: string, sinContraste: string[] = []) {
+export async function revisarAccesibilidad(page: Page, include?: string, sinContraste: SinContraste = []) {
   // Se revisa la pantalla ya quieta: a media entrada (fundidos) los colores aún no son los finales.
   await page.evaluate(async () => {
     // Las que se repiten sin fin (cargas, latidos) no terminan nunca: solo se esperan las de entrada. Las que van con el
@@ -148,13 +151,14 @@ export async function revisarAccesibilidad(page: Page, include?: string, sinCont
   await expect(async () => {
     const pasada = (axe: AxeBuilder) => (include ? axe.include(include) : axe).analyze();
     let violaciones;
-    if (sinContraste.length === 0) {
+    const excluidos = typeof sinContraste === 'function' ? await sinContraste(page) : sinContraste;
+    if (excluidos.length === 0) {
       violaciones = (await pasada(new AxeBuilder({ page }).withTags(AXE_TAGS))).violations;
     } else {
       // Dos pasadas: todo menos contraste sobre la pantalla entera, y contraste sin lo atenuado.
       const resto = await pasada(new AxeBuilder({ page }).withTags(AXE_TAGS).disableRules(['color-contrast']));
       const contraste = new AxeBuilder({ page }).withRules(['color-contrast']);
-      for (const s of sinContraste) contraste.exclude(s);
+      for (const s of excluidos) contraste.exclude(s);
       violaciones = [...resto.violations, ...(await pasada(contraste)).violations];
     }
     expect(violaciones.map((v) => `${v.id}: ${v.nodes.length} (${v.nodes.map((n) => n.target.join(' ') + ' ' + JSON.stringify(n.any[0]?.data ?? '')).join(' | ')})`)).toEqual([]);

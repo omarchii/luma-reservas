@@ -67,7 +67,7 @@ test.describe('Entrar', () => {
   test('sin cuenta se ve el horario, y Entrar va encima', async ({ page }) => {
     await visit(page, '/');
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    await revisarAccesibilidad(page, undefined, await vecinasDelCarrusel(page));
+    await revisarAccesibilidad(page, undefined, vecinasDelCarrusel(page));
 
     await page.getByRole('link', { name: 'Entrar' }).click();
     await expect(page).toHaveURL(/\/entrar$/);
@@ -84,7 +84,7 @@ test.describe('Entrar', () => {
     // Los Términos se aceptan con la casilla de Tus datos (D-62): por aquí también entra quien ya tiene cuenta.
     await expect(hoja.getByText(/aceptas/)).toHaveCount(0);
     await expect(hoja.getByRole('link')).toHaveCount(0);
-    await revisarAccesibilidad(page, undefined, await vecinasDelCarrusel(page));
+    await revisarAccesibilidad(page, undefined, vecinasDelCarrusel(page));
 
     await hoja.getByRole('button', { name: 'Cerrar' }).click();
     await expect(page).toHaveURL(new RegExp(`${PUERTO}/$`));
@@ -243,7 +243,7 @@ test.describe('Entrar', () => {
     await visit(page, '/entrar');
     await pedirCodigo(page, correo);
     await expect(page.getByText(`Lo mandamos a ${correo}.`)).toBeVisible();
-    await revisarAccesibilidad(page, undefined, await vecinasDelCarrusel(page));
+    await revisarAccesibilidad(page, undefined, vecinasDelCarrusel(page));
 
     await escribirCodigo(page);
     const hoja = page.getByRole('dialog');
@@ -251,7 +251,7 @@ test.describe('Entrar', () => {
     await expect(hoja.getByText('Paso 1 de 2 · Tus datos')).toBeVisible();
     // Ella ya tiene cuenta: detrás de la hoja el horario no trae «Entrar» (aunque quede oculto para el lector de pantalla).
     await expect(page.getByRole('link', { name: 'Entrar', exact: true, includeHidden: true })).toHaveCount(0);
-    await revisarAccesibilidad(page, undefined, await vecinasDelCarrusel(page));
+    await revisarAccesibilidad(page, undefined, vecinasDelCarrusel(page));
 
     // Sin sus datos no pasa, y dice qué falta junto al campo.
     await hoja.getByRole('button', { name: 'Continuar' }).click();
@@ -270,7 +270,7 @@ test.describe('Entrar', () => {
     const privacidad = hoja.getByRole('link', { name: 'Aviso de privacidad (se abre en otra pestaña)' });
     await expect(privacidad).toHaveAttribute('href', '/cuenta/politicas?ver=privacidad');
     await expect(privacidad).toHaveCSS('text-decoration-line', 'none');
-    await revisarAccesibilidad(page, undefined, await vecinasDelCarrusel(page));
+    await revisarAccesibilidad(page, undefined, vecinasDelCarrusel(page));
     const lesion = hoja.getByRole('group', { name: '¿Tienes alguna lesión o molestia?' });
     await lesion.getByRole('button', { name: 'Sí' }).click();
     await expect(lesion.getByRole('button', { name: 'Sí' })).toHaveAttribute('aria-pressed', 'true');
@@ -398,7 +398,7 @@ test.describe('Entrar', () => {
     await aviso.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
     expect(await aireEntre(renglon, aviso)).toBe(8);
     expect(await aireEntre(aviso, continuar)).toBe(16);
-    await revisarAccesibilidad(page, undefined, await vecinasDelCarrusel(page));
+    await revisarAccesibilidad(page, undefined, vecinasDelCarrusel(page));
 
     // Las ligas: cada una abre su texto en otra pestaña, aunque la primera vez siga a medias, y no marcan la casilla.
     for (const [liga, titulo, ruta] of [
