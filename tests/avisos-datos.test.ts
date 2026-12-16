@@ -36,4 +36,11 @@ describe('los datos de un aviso para su correo (spec §11.3)', () => {
     expect(leerDatosAviso({ v: VERSION_DATOS, tipo: 'reserva_cancelada', clase, version: 'otra', tarde: false, ilimitado: false, tardeGasta: false })).toBeNull();
     expect(leerDatosAviso({ v: VERSION_DATOS, tipo: 'clase_cancelada', clase, tarde: 'no', ilimitado: false, mensaje: null })).toBeNull();
   });
+
+  it('el id de la foto se lee como la dirección lo acepta (isUuid): uno fuera de RFC no rompe los datos', () => {
+    const fotoId = '00000000-0000-0000-0000-000000000001';
+    const datos = leerDatosAviso({ v: VERSION_DATOS, tipo: 'recordatorio', clase: { ...clase, coach: { nombre: 'Lía', fotoId } }, reformer: 3 });
+    expect(datos).not.toBeNull();
+    expect(datos!.clase.coach.fotoId).toBe(fotoId);
+  });
 });
