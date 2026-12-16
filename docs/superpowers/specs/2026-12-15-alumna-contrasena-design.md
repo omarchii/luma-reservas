@@ -102,11 +102,16 @@ rateLimit: { …como hoy, customRules: { '/sign-in/email': { window: 60, max: ot
 `disabledPaths` solo cierra la entrada por HTTP: las acciones de servidor llaman `alumnaAuth.api.requestPasswordResetEmailOTP` y `checkVerificationOTP` igual que `email-change.ts` llama las del cambio de correo. Ojo: esas llamadas **no pasan** el límite de Better Auth (vive en `onRequest`): cada acción lleva el suyo (§7).
 
 **`hooks.before`**, además de lo de hoy:
-- `/sign-in/email`: revisa el limitador de fallos (§7) **sin leer la base** (por el correo escrito, exista o no). Si ya no puede, `TOO_MANY_REQUESTS` con el código propio `DEMASIADOS_INTENTOS`. **No** revisa si la cuenta está en pausa: eso le diría a cualquiera, sin contraseña, que el correo existe. La pausa la sigue diciendo el `databaseHooks.session.create` de hoy, y solo llega ahí quien escribió la contraseña correcta.
+- `/sign-in/email`: revisa el limitador de fallos (§7) **sin leer la base** (por el correo escrito, exista o no). Si ya no puede, `TOO_MANY_REQUESTS` con el código propio `DEMASIADOS_INTENTOS`. **No** revisa si la cuenta está en pausa: eso le diría a cualquiera, sin contraseña, que el correo existe. La pausa la sigue diciendo el `databaseHooks.session.create` de hoy, y solo llega ahí quien escribió la contraseña correcta. Aparta el intento como fallo (`reserve`, mirar y sumar sin pausa entre los dos) y lo anota en la petición; el `after` lo devuelve (`release`) si no fue un «no coinciden».
+- `/sign-in/email`, además: si llega `rememberMe`, lo pone en `true`. La sesión es siempre la de 90 días (§9): con `rememberMe: false` Better Auth abriría una de un día.
 
 **`hooks.after`:**
-- `/sign-in/email`: si regresó `INVALID_EMAIL_OR_PASSWORD`, suma un fallo al correo y a la IP; si entró, borra los fallos de ese correo.
+- `/sign-in/email`: si regresó `INVALID_EMAIL_OR_PASSWORD`, el fallo apartado en el `before` se queda (cuenta para el correo y la IP); si no, se devuelve, y si entró, borra los fallos de ese correo.
 - `/sign-in/email-otp`: si abrió sesión, crea el pase (§3).
+
+**`databaseHooks.session.create.after`** (solo `/sign-in/email`): vuelve a comprobar lo que escribió con el hash que la cuenta tiene en ese momento. Crear la sesión espera el candado que el cambio (§5.7, paso 6) tiene sobre la fila de la alumna, por la llave de `student_session` a `student`: si la contraseña cambió entre que Better Auth la comprobó y la sesión nació, ya no coincide; la sesión se borra y la respuesta es el mismo «no coinciden» (`INVALID_EMAIL_OR_PASSWORD`, que cuenta como fallo). Cuesta una segunda comprobación (scrypt) en cada entrada buena con contraseña; se acepta.
+
+**Errores que no son de Better Auth** (la base no contesta): con `onAPIError: { throw: true }` no los escribe ni su registro ni el de better-call (los dos escribían el error entero, con la consulta y el correo). `createAlumnaAuth` envuelve `handler`: corre cada petición con su propio estado (`AsyncLocalStorage`), atrapa esos errores, anota solo `errorSummary` y responde 500 sin cuerpo; y si el `after` de `/sign-in/email` no llegó a correr, devuelve el fallo apartado (un 500 no es un «no coinciden», §7). El `logger` pasa además su texto por `mensajeSeguro`: sin la consulta de la base y sin correos (§12).
 
 `ALUMNA_AUTH_ERRORS` suma `tooManyTries: 'DEMASIADOS_INTENTOS'`.
 
@@ -217,7 +222,12 @@ Acción de servidor `guardarContrasena({ password })`, en `src/lib/alumna/contra
 3. Largo 8 a 128 (`passwordRules` y `PASSWORD_MAX_LENGTH`). Las dos iguales ya las revisó el navegador; el servidor recibe una.
 4. Filtrada (§8), **antes** de abrir la transacción.
 5. Hash con el hasheador de Better Auth.
-6. Una transacción: gasta el pase de **esta** sesión (`delete … where identifier = 'contrasena:<sesión>' and expires_at > now() returning`; si no hay, error de pase y no se escribe nada); si ya tenía fila `credential`, borra **sus otras** sesiones (`student_session` de la alumna menos la de hoy) y cambia el hash; si no tenía, crea la fila y no toca sesiones.
+6. Una transacción, en este orden:
+   1. Toma la fila de la alumna con candado (`select … for update`): dos guardados de la misma alumna van uno tras otro, y una entrada con contraseña espera para crear su sesión (§4, `session.create.after`).
+   2. Revisa que la sesión de hoy siga viva (otro cambio pudo cerrarla mientras esperaba el candado). Si ya no está: «No pudimos guardarla. Intenta de nuevo.», sin campo, y no se escribe nada.
+   3. Gasta el pase de **esta** sesión (`delete … where identifier = 'contrasena:<sesión>' and expires_at > now() returning`; si no hay, error de pase y no se escribe nada).
+   4. Revisa que la cuenta esté activa.
+   5. Si ya tenía fila `credential`, cambia el hash, borra **sus otras** sesiones (`student_session` de la alumna menos la de hoy) y todos sus pases (`borrarPasesDe`: un pase no vive más que su sesión); si no tenía, crea la fila y no toca sesiones ni pases.
 7. Después de la transacción: el correo «Creaste…» (no en el alta, §10) o «Cambiaste…» (si no sale, solo se anota el tipo de error; lo guardado se queda) y se borran los fallos de entrar de ese correo.
 8. Devuelve `{ creada: boolean }` para el texto del aviso.
 
@@ -278,12 +288,12 @@ Better Auth limita por IP y no bloquea por cuenta. Los propios van en memoria (`
 
 | Qué pasa | Sesiones |
 |---|---|
-| Entrar con contraseña | Abre una de 90 días, como el código y Google |
+| Entrar con contraseña | Abre una de 90 días, como el código y Google (`rememberMe` se fuerza a `true`, §4) |
 | Crear la contraseña (paso 2, «Crea tu contraseña», Tu cuenta sin contraseña) | No se cierra ninguna |
-| Cambiarla (con contraseña: «Tu contraseña nueva» tras el código, o Tu cuenta) | Se cierran **todas las demás**; queda la de hoy |
+| Cambiarla (con contraseña: «Tu contraseña nueva» tras el código, o Tu cuenta) | Se cierran **todas las demás** y sus pases; queda la de hoy. Una entrada con la contraseña vieja que se cruza con el cambio tampoco queda abierta (§4, `session.create.after`). Si dos aparatos la cambian a la vez, gana el primero y el segundo no escribe (§5.7, paso 6) |
 | Cuenta en pausa | La sesión no se crea, como hoy (`databaseHooks.session.create`) |
 
-«Cerrar sesión en todos» de Mis datos sigue igual. Lo de la sesión no cambia el pase: cada pase es de una sola sesión.
+«Cerrar sesión en todos» de Mis datos sigue igual. Cada pase es de una sola sesión, y al cambiar la contraseña se va con ella.
 
 ## 10. Correos
 
@@ -306,7 +316,7 @@ Los dos avisos van al correo de la cuenta. «Cuándo» con la hora de Cancún. *
 
 - **Sin permisos nuevos:** la alumna solo actúa sobre su cuenta. El panel no cambia.
 - **Sin bitácora:** `audit_log` (`src/lib/audit.ts`) es de lo que hace el equipo, con `actorId` de una cuenta del panel; el cambio de correo de la alumna tampoco escribe ahí. Si el estudio quiere ver «cambió su contraseña» en la ficha, es otro paquete.
-- **Registro del servidor:** nunca la contraseña, el hash, el código ni el correo. Solo el tipo de error (`errorSummary`), como hoy. El `logger` de Better Auth ya filtra.
+- **Registro del servidor:** nunca la contraseña, el hash, el código ni el correo. Solo el tipo de error (`errorSummary`), como hoy. El `logger` de Better Auth filtra sus argumentos y su texto (`mensajeSeguro`), y los errores que no son de Better Auth los anota la envoltura de `handler` (§4), no better-call.
 
 ## 13. Qué revela cada camino (enumeración)
 
