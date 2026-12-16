@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button';
 import { addDays, timeLabel, weekdayOf } from '@/lib/booking/time';
 import { TURNOS, type Turno } from '@/lib/booking/turno';
 import type { ClaseDeLaSemana, DiaDeLaSemana, SemanaEquipo } from '@/lib/equipo/semana';
+import { alTocarLaClase } from '@/lib/panel/clases/clase-sola';
 import { DIAS_CORTOS, elDia, estadoDelDia, puedeAbrirClases } from '@/lib/panel/clases/dia';
 import { hrefClases, lunesDe } from '@/lib/panel/clases/direccion';
 import {
@@ -83,6 +84,12 @@ const RENGLON = cn(
   // Angosta, en columna: la hora arriba (p6-linea.css:229).
   '@max-[9.25rem]/dia:min-h-[3.125rem] @max-[9.25rem]/dia:flex-col @max-[9.25rem]/dia:items-start @max-[9.25rem]/dia:justify-center @max-[9.25rem]/dia:gap-[3px] @max-[9.25rem]/dia:py-[5px]',
 );
+/**
+ * Lo que se abre se llena de blanco (crítica 1, F1; `.c1a :is(…,.b1-w1-r,…)`, c1-a.css:52): fondo, sombra y letra en .3 s con
+ * `ease`; el hundirse en .16 s con `--e-out` (la `--cv` del dibujo). Como `TOQUE_LLENA` del día, con las propiedades de `PINTA`;
+ * la curva va con `!` porque `cn` no reconoce `ease-ui` como curva y no la quita.
+ */
+const LLENA = 'transition-[scale,background-color,box-shadow,color] duration-[160ms,300ms,300ms,300ms] ease-[var(--e-out),ease,ease,ease]!';
 /** Un turno sin clases (`b1-w1-t va`, :194) o cerrado: lo que dice, al centro. */
 const VACIO = 'items-center justify-center text-center text-[0.8125rem] leading-[1.4] text-muted-ink';
 const HORA = 'shrink-0 font-heading text-[1.0625rem] font-normal whitespace-nowrap @max-[9.5rem]/dia:text-[0.9375rem] @max-[9.25rem]/dia:leading-none';
@@ -292,13 +299,27 @@ const ETIQUETA_TURNO = 'text-[0.6875rem] leading-[1.15] font-semibold tracking-[
 /**
  * La fecha (`b1-w1-f`, :179-182): el día a la izquierda y el número a la derecha. «HOY» va en carbón, como toda la letra chica
  * sobre arena: en el tierra del dibujo (:182) da 4.03:1 y pide 4.5:1.
+ * Sin abrir (crítica 1, F1; `.c1a-fd`, `em.c1a-sa`, c1-a.css:16-17 y 40): «Sin abrir» bajo el día, 3 entre los dos, a 12 y en
+ * letra secundaria; todas las fechas centradas y de 33 de alto. Con menos de 148 por día (c1-a.css:82-83), «Sin abrir» baja a
+ * su propio renglón, el día va a 11 y el número a 22, y todas guardan ese renglón (44 de alto) para que los turnos no se desfasen.
  */
-const FECHA = 'flex items-baseline justify-between px-0.5';
-function Fecha({ fecha, esHoy }: { fecha: string; esHoy: boolean }) {
+const FECHA =
+  'flex min-h-[2.0625rem] items-center justify-between px-0.5 @max-[9.25rem]/dia:min-h-11 @max-[9.25rem]/dia:flex-wrap @max-[9.25rem]/dia:content-start @max-[9.25rem]/dia:gap-y-1';
+function Fecha({ fecha, esHoy, sinAbrir = false }: { fecha: string; esHoy: boolean; sinAbrir?: boolean }) {
   return (
     <>
-      <span className={cn('text-[0.75rem] font-semibold tracking-[.14em]', esHoy ? 'text-ink' : 'text-muted-ink')}>{esHoy ? 'HOY' : DIAS_CORTOS[weekdayOf(fecha)]}</span>
-      <b className="font-heading text-[2.25rem] leading-[.9] font-normal">{Number(fecha.slice(8))}</b>
+      <span className="flex flex-col items-start gap-[3px] @max-[9.25rem]/dia:contents">
+        <span
+          className={cn(
+            'text-[0.75rem] font-semibold tracking-[.14em] @max-[9.25rem]/dia:text-[0.6875rem] @max-[9.25rem]/dia:tracking-[.04em]',
+            esHoy ? 'text-ink' : 'text-muted-ink',
+          )}
+        >
+          {esHoy ? 'HOY' : DIAS_CORTOS[weekdayOf(fecha)]}
+        </span>
+        {sinAbrir && <span className="order-9 text-[0.75rem] leading-none font-normal whitespace-nowrap text-muted-ink @max-[9.25rem]/dia:basis-full">Sin abrir</span>}
+      </span>
+      <b className="font-heading text-[2.25rem] leading-[.9] font-normal @max-[9.25rem]/dia:text-[1.375rem]">{Number(fecha.slice(8))}</b>
     </>
   );
 }
@@ -349,13 +370,21 @@ function TarjetaDelDia({ d, pasada, esCoach, aDia }: { d: DiaDeLaSemana; pasada:
   const { permisos, ventana, ahora } = useContextoDeClases();
   const esHoy = d.fecha === ventana.hoy;
   const sinAbrir = !d.pasado && !d.abierto;
+  // «Sin abrir» en la cabeza, salvo si el día está cerrado (`c1-a.js:128`: solo los `sin`; decisión 1).
+  const marcaSinAbrir = sinAbrir && !diaCerrado(d, ahora);
   const agrega = !d.pasado && puedeAbrirClases(permisos);
   const huecos = agrega ? (d.huecos ?? []) : [];
   return (
     <article
       data-dia={d.fecha}
       aria-current={esHoy ? 'date' : undefined}
-      className={cn(TARJETA, ropaDelDia(esHoy, sinAbrir), d.pasado && !pasada && APAGADO)}
+      className={cn(
+        TARJETA,
+        // Al abrirse, el día se llena de blanco en .3 s (`.b1-w1-d`, c1-a.css:52 y 60).
+        'transition-[background-color,box-shadow,color] duration-300 ease-[ease] motion-reduce:transition-none',
+        ropaDelDia(esHoy, sinAbrir),
+        d.pasado && !pasada && APAGADO,
+      )}
     >
       {/* La fecha lleva a ese día. */}
       <Link
@@ -364,13 +393,13 @@ function TarjetaDelDia({ d, pasada, esCoach, aDia }: { d: DiaDeLaSemana; pasada:
         // Son muchas ligas y cada toque ya enseña que va: traerlas antes solo pediría de más (como en los días de celular).
         prefetch={false}
         onClick={alTocar(() => aDia(d.fecha))}
-        aria-label={`Ver el ${elDia(d.fecha)}${esHoy ? ', hoy' : ''}`}
+        aria-label={`Ver el ${elDia(d.fecha)}${esHoy ? ', hoy' : marcaSinAbrir ? ', sin abrir' : ''}`}
         className={cn(
           FECHA,
           'rounded-[0.625rem] outline-none transition-[scale] duration-[160ms] ease-ui focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink focus-visible:outline-solid active:scale-[.98] motion-reduce:transition-none motion-reduce:active:scale-100',
         )}
       >
-        <Fecha fecha={d.fecha} esHoy={esHoy} />
+        <Fecha fecha={d.fecha} esHoy={esHoy} sinAbrir={marcaSinAbrir} />
       </Link>
       {turnosDeLaSemana(d, huecos, ahora).map(({ turno, ...t }) =>
         turno === 'dia' ? <Cerrado key={turno} fecha={d.fecha} turno={turno} aDia={aDia} /> : <TurnoDelDia key={turno} turno={turno} {...t} d={d} esHoy={esHoy} esCoach={esCoach} agrega={agrega} aDia={aDia} />,
@@ -427,7 +456,7 @@ function TurnoDelDia({ turno, d, clases, huecos, cerrado, esHoy, esCoach, agrega
           <CabezaDeGrupo turno={i === 0 ? NOMBRE_TURNO[turno] : null} coach={g.coach} nombre={esCoach ? 'Tus clases' : g.coach.short} esHoy={esHoy} />
           {g.renglones.map((r) =>
             r.clase ? (
-              <RenglonDeClase key={r.clase.id} c={r.clase} fecha={d.fecha} conCoach={repartido && !esCoach} aDia={aDia} />
+              <RenglonDeClase key={r.clase.id} c={r.clase} fecha={d.fecha} conCoach={repartido && !esCoach} sinAbrir={!d.pasado && !d.abierto} aDia={aDia} />
             ) : (
               // El hueco (`b1-w1-r ab`, :221-222): línea punteada y letra apagada. «Agregar» y no «Abrir» (D-55).
               <button
@@ -503,18 +532,33 @@ function CabezaDeGrupo({ turno, coach, nombre, esHoy }: { turno: string | null; 
   );
 }
 
-/** Una clase (`b1-w1-r`): su hora y sus círculos; abre esa clase en su día. */
-function RenglonDeClase({ c, fecha, conCoach, aDia }: { c: ClaseDeLaSemana; fecha: string; conCoach: boolean; aDia: ADia }) {
+/**
+ * Una clase (`b1-w1-r`): su hora y sus círculos; abre esa clase en su día. En un día sin abrir, quien abre días la abre sola o
+ * la vuelve a cerrar (crítica 1, F1), y «Ver la clase» lleva a su día con la clase.
+ */
+function RenglonDeClase({ c, fecha, conCoach, sinAbrir, aDia }: { c: ClaseDeLaSemana; fecha: string; conCoach: boolean; sinAbrir: boolean; aDia: ADia }) {
+  const { permisos } = useContextoDeClases();
+  const { abrir } = useHojasDeClases();
   const cancelada = c.status === 'cancelada';
+  const toque = alTocarLaClase(c, sinAbrir, puedeAbrirClases(permisos));
+  // La abierta sola de un día sin abrir va en su propio blanco (`.b1-w1-r.c1a-ra`, c1-a.css:49).
+  const sola = sinAbrir && c.abiertaSola;
   return (
     <Link
       href={hrefClases({ dia: fecha, clase: c.id })}
       scroll={false}
       prefetch={false}
-      onClick={alTocar(() => aDia(fecha, c.id))}
-      aria-label={etiquetaDeClase(c, conCoach)}
+      onClick={alTocar(() =>
+        toque === 'entrar'
+          ? aDia(fecha, c.id)
+          : abrir({ tipo: toque === 'abrir' ? 'abrir-clase' : 'cerrar-clase', clase: { id: c.id, dia: fecha, time: c.time, coach: c.coach }, desde: 'semana' }),
+      )}
+      aria-haspopup={toque === 'entrar' ? undefined : 'dialog'}
+      aria-label={etiquetaDeClase(c, conCoach, sinAbrir && !c.abiertaSola)}
       className={cn(
         RENGLON,
+        LLENA,
+        sola && 'bg-card shadow-card',
         // Con más reformers que los que caben en un renglón, los círculos bajan de renglón en lugar de salirse.
         '[&_[data-forma]]:flex-wrap [&_[data-forma]]:justify-end @max-[9.25rem]/dia:[&_[data-forma]]:justify-start',
       )}
