@@ -16,7 +16,7 @@ import { CURVA_UI_CSS } from '@/lib/curva';
 import type { CuadroAbrir } from '@/lib/equipo/cuadro-abrir';
 import { conDetalle } from '@/lib/panel/ajustes-comun';
 import {
-  coachDelTurno, conTachadas, errorAlAgregar, horaInicial, noSeAgrego, opcionesCada, queDa, tachaComo, textoChoques, textoDa, textoListoAgregar, textoListoTodos, todosLos,
+  anotarPerdida, coachDelTurno, conTachadas, errorAlAgregar, horaInicial, noSeAgrego, opcionesCada, queDa, tachaComo, textoChoques, textoDa, textoListoAgregar, textoListoTodos, todosLos,
   type Cada,
 } from '@/lib/panel/clases/agregar';
 import { noTieneCuenta, sinCuentaDe } from '@/lib/panel/clases/apoyo';
@@ -135,7 +135,7 @@ export function CuadroAgregar({
   const [guardando, empezar] = useTransition();
   // Se toca una vez: se suelta solo si no salió (mientras la hoja baja, el botón sigue ahí).
   const ocupada = useRef(false);
-  // Las horas con un intento que se quedó sin respuesta: pudo haberse guardado.
+  // Los intentos que se quedaron sin respuesta, con su elección y su hora (`anotarPerdida`): pudieron haberse guardado.
   const perdidas = useRef(new Set<string>());
   // Si la cerraron mientras guardaba, el resultado sale en un aviso y no aquí.
   const abierta = useHojaAbierta();
@@ -213,12 +213,12 @@ export function CuadroAgregar({
         return;
       }
       ocupada.current = false;
-      const perdida = perdidas.current.has(time) ? time : undefined;
-      if (!r) perdidas.current.add(time);
+      // Un intento perdido a esta hora: el choque puede ser la suya; «ya hay otra clase», solo si ese fue con «Todos».
+      const { perdida, conTodos } = anotarPerdida(perdidas.current, siempre ? 'todas' : 'una', time, r);
       // Pudo haberse guardado, o a esa hora ya hay una clase que el día de atrás no enseña.
       if (dejaVieja(r)) atras.quedoViejo();
       if (!aLaVista.current) {
-        toast.error(noSeAgrego(r, perdida));
+        toast.error(noSeAgrego(r, perdida, conTodos));
         return;
       }
       // «Alguien acaba de agregar una clase a las 8:00 PM. Elige otra hora.»: esa hora queda tachada, con su motivo, y se suelta.
@@ -227,7 +227,7 @@ export function CuadroAgregar({
         (tacha === 'paso' ? setPasadas : setTomadas)((s) => new Set(s).add(time));
         setHora(null);
       }
-      setError(errorAlAgregar(r, perdida));
+      setError(errorAlAgregar(r, perdida, conTodos));
     });
   };
 

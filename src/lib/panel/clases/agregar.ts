@@ -75,18 +75,37 @@ export const textoListoAgregar = (p: { dia: string; hoy: string; time: string; c
 
 type Fallo = { message: string; field?: string } | null;
 
+/** `YA_HAY_OTRA` de `class-move.ts` (de servidor: aquí se repite, como en `mover.ts`). */
+const YA_HAY_OTRA = 'A esa hora ya hay otra clase.';
+
+/**
+ * Los intentos de la hoja que se quedaron sin respuesta van en `perdidas` con su elección y su hora (`una|18:00`): pudieron
+ * haberse guardado. Devuelve `perdida`, la hora, si uno anterior a esa misma hora se perdió con cualquier elección (los dos
+ * pudieron crear la clase de ese día), y `conTodos`, si uno de esos fue con «Todos» (solo ese toca el horario de siempre). Si
+ * este tampoco tuvo respuesta, lo anota.
+ */
+export function anotarPerdida(perdidas: Set<string>, cada: Cada, time: string, r: Fallo): { perdida?: string; conTodos: boolean } {
+  const conUna = perdidas.has(`una|${time}`);
+  const conTodos = perdidas.has(`todas|${time}`);
+  if (!r) perdidas.add(`${cada}|${time}`);
+  return { perdida: conUna || conTodos ? time : undefined, conTodos };
+}
+
 /**
  * El error de la hoja: el del servidor si dice qué pasó; si no, el de la hoja. `null`: no llegó respuesta (sin red).
- * `perdida`: la hora, si un intento anterior a esa misma hora se quedó sin respuesta.
+ * `perdida`: la hora, si un intento anterior a esa misma hora se quedó sin respuesta (`anotarPerdida`): entonces, que choque
+ * en la hora puede ser la suya. `conTodos`: uno de esos fue con «Todos»; entonces también que ya haya otra clase en el horario
+ * de siempre (`YA_HAY_OTRA`, sin campo) puede ser la hora que guardó (decisión del usuario del 2026-12-16).
  */
-export function errorAlAgregar(r: Fallo, perdida?: string): string {
+export function errorAlAgregar(r: Fallo, perdida?: string, conTodos = false): string {
   if (!r) return sinInternet(NO_SE_AGREGO);
-  return perdida !== undefined && r.field === 'time' ? puedeSerLaTuya(perdida) : textoDeFallo(r, NO_SE_PUDO_AGREGAR);
+  const pudoSerLaSuya = r.field === 'time' || (conTodos && r.field === undefined && r.message === YA_HAY_OTRA);
+  return perdida !== undefined && pudoSerLaSuya ? puedeSerLaTuya(perdida) : textoDeFallo(r, NO_SE_PUDO_AGREGAR);
 }
 
 /** El aviso si cerraron la hoja mientras guardaba: dice que la clase no se agregó, salvo si puede ser que sí. */
-export function noSeAgrego(r: Fallo, perdida?: string): string {
-  const t = errorAlAgregar(r, perdida);
+export function noSeAgrego(r: Fallo, perdida?: string, conTodos = false): string {
+  const t = errorAlAgregar(r, perdida, conTodos);
   return t.startsWith(NO_SE_AGREGO) || (perdida !== undefined && t === puedeSerLaTuya(perdida)) ? t : `${NO_SE_AGREGO}. ${t}`;
 }
 
