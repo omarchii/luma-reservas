@@ -6,6 +6,10 @@ import { cortesiaVista, packageSale, studentPackage } from '@/db/schema';
 import { parseInput } from '@/lib/validation';
 import type { Regalo } from './regalo-texto';
 
+const NO_ENCONTRADO = 'No encontramos ese regalo.';
+/** Cuántas se leen y se marcan de una vez (la hoja enseña a lo más estas). */
+const MAX_IDS = 20;
+
 /**
  * Las cortesías que el estudio le dio y todavía no ve (G1): ventas con `cortesia` sin su fila en `cortesia_vista`, cuyo
  * paquete no ha vencido (`hoy`, día de Cancún). Sin Ilimitado: el boleto enseña un número y no está dibujado sin él
@@ -26,12 +30,13 @@ export async function cortesiasSinVer(db: DbOrTx, studentId: string, hoy: string
         gte(studentPackage.expiresOn, hoy),
       ),
     )
-    .orderBy(asc(packageSale.createdAt), asc(packageSale.id));
+    .orderBy(asc(packageSale.createdAt), asc(packageSale.id))
+    // Las 20 más viejas: las que la marca acepta de una vez. Las demás salen en la apertura siguiente.
+    .limit(MAX_IDS);
   return rows.map((r) => ({ saleId: r.saleId, clases: r.clases ?? 0, vence: r.vence }));
 }
 
-const NO_ENCONTRADO = 'No encontramos ese regalo.';
-const vistaSchema = z.object({ ids: z.array(z.guid({ error: NO_ENCONTRADO })).min(1, NO_ENCONTRADO).max(20, NO_ENCONTRADO) });
+const vistaSchema = z.object({ ids: z.array(z.guid({ error: NO_ENCONTRADO })).min(1, NO_ENCONTRADO).max(MAX_IDS, NO_ENCONTRADO) });
 
 /**
  * «¡Gracias!» (o bajarla deslizando): ya vio esos regalos. Los ids vienen del aparato: solo cuentan las ventas que son

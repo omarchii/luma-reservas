@@ -6,12 +6,10 @@ import { useRef, useState } from 'react';
 import { cortesiaVistaAction } from '@/app/alumna/_acciones/regalo';
 import { AButton } from '@/components/alumna/button';
 import { ET } from '@/components/alumna/et';
-import { Papelitos } from '@/components/alumna/papelitos';
+import { COLORES_REGALO, Papelitos } from '@/components/alumna/papelitos';
 import { ASheet, useASheetHeading } from '@/components/alumna/sheet';
 import { textoRegalo, type Regalo, type TextoRegalo } from '@/lib/alumna/regalo-texto';
 
-/** Los colores de los papelitos (`CF_L` de mas-3e-l.js). */
-const COLORES = ['#9c5449', '#e3dbc9', '#d4dec2', '#b2665a', '#f1c48c', '#c9b79c'];
 /** Los papelitos quietos alrededor del boleto (`QUI_L`): izquierda %, arriba %, giro. Se ven también con «reducir movimiento». */
 const QUIETOS: [number, number, number][] = [
   [3, 12, 20],
@@ -38,7 +36,7 @@ function Boleto({ t }: { t: TextoRegalo }) {
     <div className="relative -mx-5 mt-1 shrink-0 px-[60px] pt-2 pb-3 max-[389px]:px-10 min-[600px]:-mx-9 min-[600px]:px-[100px]">
       <span aria-hidden className="pointer-events-none absolute inset-0">
         {QUIETOS.map(([x, y, r], i) => (
-          <i key={i} className="absolute h-3 w-[7px] rounded-[2px]" style={{ left: `${x}%`, top: `${y}%`, transform: `rotate(${r}deg)`, background: COLORES[(i * 5) % 6] }} />
+          <i key={i} className="absolute h-3 w-[7px] rounded-[2px]" style={{ left: `${x}%`, top: `${y}%`, transform: `rotate(${r}deg)`, background: COLORES_REGALO[(i * 5) % 6] }} />
         ))}
       </span>
       <div className="a-boleto relative text-center drop-shadow-[0_8px_20px_rgb(44_44_44/0.12)]">

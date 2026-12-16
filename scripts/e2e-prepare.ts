@@ -310,8 +310,9 @@ async function main() {
     {
       const { packageSale, studentPackage } = await import('../src/db/schema');
       const regalo = async (correo: string, paquetes: [string, number][]) => {
+        // Sofía Prueba, no Martínez: las pruebas del panel que buscan «mart» toman la primera Sofía Martínez (por id).
         const a = otra(correo, 'Sofía');
-        await db.insert(student).values({ ...a, lastName: 'Martínez' });
+        await db.insert(student).values(a);
         for (const [i, [typeKey, dias]] of paquetes.entries()) {
           const packageId = await grantPackage(db, sistema, { studentId: a.id, typeKey, startsOn: hoy }, ahora);
           await db.update(studentPackage).set({ expiresOn: addDays(hoy, dias) }).where(eq(studentPackage.id, packageId));
