@@ -9,12 +9,15 @@ import { CampoFecha, type ErroresFecha } from '@/components/alumna/campo-fecha';
 import { AField } from '@/components/alumna/field';
 import { ANotice } from '@/components/alumna/notice';
 import { APhoneField } from '@/components/alumna/phone-field';
+import { FIJO_TECLADO, HOJA_TECLADO, RUEDA_TECLADO } from '@/components/alumna/rueda-teclado';
 import { ASheet, ASheetFooter, ASheetHeader } from '@/components/alumna/sheet';
+import { useCampoALaVista } from '@/components/alumna/use-campo-a-la-vista';
 import { ALUMNA_NETWORK_ERROR } from '@/lib/alumna/auth-messages';
 import { avisoDeFecha, faltaDeFecha, fechaIso, partesDeIso, type PartesFecha } from '@/lib/alumna/fecha-nacimiento';
 import { CONTACTO_CELULAR_CORTO, CONTACTO_FALTA_CELULAR, CONTACTO_FALTA_NOMBRE, DATOS, contactoCelularCorto, faltaAlContacto, type DatoId, type MisDatos } from '@/lib/alumna/mis-datos';
 import { studioDate } from '@/lib/booking/time';
 import { displayPhone, splitPhone, type CountryCode } from '@/lib/phone';
+import { cn } from '@/lib/utils';
 
 type Props = {
   /** El dato que se está cambiando; null con la hoja cerrada. */
@@ -29,6 +32,8 @@ type Props = {
  * Mis datos › «Cambiar» (pantalla A, `.hoja.f2-ed`): un solo campo, «Guardar» y la ✕ (sin «Cancelar»: D-69; crítica 1,
  * 2026-12-15). 520 px en computadora (4c). El contacto de emergencia (primera crítica, PC5; `l-hco`) usa esta misma hoja:
  * nombre y celular, «Guardar» y la ✕.
+ * Sube sobre el teclado (`teclado`, primera crítica, C2; `l-tec-cum`, `l-tec-cto`): se va «Mis datos» y lo de en medio rueda;
+ * el título, la ✕ y «Guardar» se quedan; 12 px entre piezas (8 a 360).
  */
 export function HojaDato({ dato, datos, onClose, onListo }: Props) {
   // El último dato abierto se queda puesto mientras la hoja se va (Base UI la deja 500 ms): así no se vacía al bajar.
@@ -42,7 +47,7 @@ export function HojaDato({ dato, datos, onClose, onListo }: Props) {
   // Mientras guarda no se cierra (ni con la ✕, Esc, tocando fuera ni arrastrándola): sin `onClose`, la hoja no se deja cerrar.
   const [busy, setBusy] = useState(false);
   return (
-    <ASheet open={dato !== null} onClose={busy ? undefined : onClose} size="dato">
+    <ASheet open={dato !== null} onClose={busy ? undefined : onClose} size="dato" teclado className={HOJA_TECLADO}>
       {abierto ? <CuerpoDato key={abierto.n} dato={abierto.dato} datos={datos} busy={busy} setBusy={setBusy} onListo={onListo} /> : null}
     </ASheet>
   );
@@ -62,6 +67,7 @@ function CuerpoDato({ dato, datos, busy, setBusy, onListo }: Omit<Props, 'onClos
   const [emergencyPhone, setEmergencyPhone] = useState(datos.contacto?.telefono ? displayPhone(datos.contacto.telefono) : '');
   const [error, setError] = useState<{ field?: string; message: string; offline?: boolean } | null>(null);
   const errorOf = (field: string) => (error?.field === field ? error.message : undefined);
+  useCampoALaVista();
 
   function cambios() {
     if (dato === 'nombre') return { name, lastName };
@@ -110,12 +116,13 @@ function CuerpoDato({ dato, datos, busy, setBusy, onListo }: Omit<Props, 'onClos
           del alto y ancho de la ✕ (44 en celular, 40 en computadora); las demás, sin hueco (respuesta del usuario al plan). */}
       <ASheetHeader
         compact
-        step={<p className={ET}>Mis datos</p>}
+        step={<p className={cn(ET, 'in-data-[teclado]:hidden')}>Mis datos</p>}
         title={DATOS[dato].titulo}
         className={dato === 'contacto' && busy ? "after:size-11 after:shrink-0 after:content-[''] lg:after:size-10" : undefined}
       />
-      {/* `.f2-edc`: 14 px entre piezas, 4 arriba y 8 abajo. Las etiquetas del dibujo no llevan ícono. */}
-      <form id="dato-form" onSubmit={guardar} noValidate className="flex flex-col gap-3.5 pt-1 pb-2">
+      {/* `.f2-edc`: 14 px entre piezas, 4 arriba y 8 abajo. Las etiquetas del dibujo no llevan ícono. Con el teclado, rueda
+          (`.gl-rueda`). */}
+      <form id="dato-form" onSubmit={guardar} noValidate className={cn('flex flex-col gap-3.5 pt-1 pb-2', RUEDA_TECLADO)}>
         {dato === 'nombre' ? (
           <div className="grid grid-cols-2 gap-3">
             <AField id="dato-nombre" label="Nombre" placeholder="Nombre" autoComplete="given-name" autoCapitalize="words" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} error={errorOf('name')} />
@@ -175,7 +182,7 @@ function CuerpoDato({ dato, datos, busy, setBusy, onListo }: Omit<Props, 'onClos
         ) : null}
         {general ? <ANotice tone="error">{general}</ANotice> : null}
       </form>
-      <ASheetFooter>
+      <ASheetFooter className={cn('in-data-[teclado]:pt-0', FIJO_TECLADO)}>
         <AButton type="submit" form="dato-form" block loading={busy} failed={error?.offline} aria-describedby={error?.offline ? 'dato-falla' : undefined}>
           {busy ? 'Guardando…' : 'Guardar'}
         </AButton>

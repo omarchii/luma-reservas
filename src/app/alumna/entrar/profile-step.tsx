@@ -10,9 +10,11 @@ import { AField } from '@/components/alumna/field';
 import { ANotice } from '@/components/alumna/notice';
 import { APhoneField } from '@/components/alumna/phone-field';
 import { OTRA_PESTANA } from '@/components/alumna/se-abre';
+import { RUEDA_TECLADO } from '@/components/alumna/rueda-teclado';
 import { ASheetHeader, PIE_FIJO } from '@/components/alumna/sheet';
 import { AStepHeader } from '@/components/alumna/step-header';
 import { aInlineLink } from '@/components/alumna/text-link';
+import { useCampoALaVista } from '@/components/alumna/use-campo-a-la-vista';
 import { ALUMNA_NETWORK_ERROR } from '@/lib/alumna/auth-messages';
 import { FECHA_VACIA, fechaIso, type PartesFecha } from '@/lib/alumna/fecha-nacimiento';
 import { PRIVACY_URL, TERMS_URL } from '@/lib/alumna/legal';
@@ -33,6 +35,8 @@ import type { StepScreenProps } from './entrar-flow';
  * manda. El servidor revisa lo mismo, con los mismos textos (`tus-datos.ts`).
  * No se puede cerrar: quien entró con un correo que no era sale con «Usar otro correo» (no está dibujado;
  * PENDIENTES-FABLE.md).
+ * Con el teclado arriba (`l-tec-dat`, primera crítica, C2; lo pone la hoja de Entrar con `teclado`): se van el paso, el correo
+ * y «Usar otro correo»; el título y «Continuar» se quedan; los campos y la casilla ruedan en medio.
  */
 export function ProfileStep({ step, account, termsVersion, onDone, onLeave }: StepScreenProps) {
   const [name, setName] = useState(account.name);
@@ -89,6 +93,7 @@ export function ProfileStep({ step, account, termsVersion, onDone, onLeave }: St
   // `.gl-err`: con lo que marcó «Continuar» o el servidor. El aviso de la fecha mientras escribe no cambia el aire (`l-fec`,
   // `revisa()`): los campos siguen a 8 y el formulario no brinca bajo el dedo.
   const hayAvisos = Object.values(faltan).some(Boolean) || !!error?.field;
+  useCampoALaVista();
 
   return (
     <>
@@ -100,7 +105,8 @@ export function ProfileStep({ step, account, termsVersion, onDone, onLeave }: St
           // ahí la hoja mide 596 y no rueda).
           // A 390 se queda en 28 y no en 30: el aviso de la fecha va a 6 y no a 4 (aprobado, «como la app»), y así la hoja
           // mide lo mismo que el dibujo (671).
-          <div className={cn(todos && '-mb-1 max-[600px]:min-[381px]:-mt-1.5 max-[380px]:-mt-2 max-[380px]:-mb-2')}>
+          // Con el teclado, el paso se va con su margen (`.gl-kb .hoja .pv-c{display:none}`): el título queda a 12 de la manija.
+          <div className={cn('in-data-[teclado]:hidden', todos && '-mb-1 max-[600px]:min-[381px]:-mt-1.5 max-[380px]:-mt-2 max-[380px]:-mb-2')}>
             <AStepHeader n={step.n} of={step.of} name={step.name} />
           </div>
         }
@@ -120,6 +126,12 @@ export function ProfileStep({ step, account, termsVersion, onDone, onLeave }: St
           // con 4 dentro de cada campo y 16 abajo en vez de 24: `.tel.a360 .ln.gl-err-todo`).
           'data-errores-todo:-mt-1 data-errores-todo:gap-3',
           'max-[380px]:data-errores-todo:-mt-2 max-[380px]:data-errores-todo:gap-2 max-[380px]:data-errores-todo:[&_[data-campo]]:gap-1',
+          // Con el teclado (`l-tec-dat`), el formulario es lo que rueda (`.gl-rueda`): los campos y la casilla; «Continuar» va
+          // pegado abajo dentro de él (`data-rueda-fijo`), con lo que el pie se queda igual sin teclado. Sin el relleno de abajo:
+          // los 8 de `.gl-rueda` van sobre el botón. Lo del teclado gana a lo de todo vacío (es otra hoja: `.gl-kb .hoja`).
+          RUEDA_TECLADO,
+          'group-data-[teclado]/hoja:pb-0 max-[380px]:group-data-[teclado]/hoja:pb-0',
+          'group-data-[teclado]/hoja:data-errores-todo:gap-3.5 max-[380px]:group-data-[teclado]/hoja:data-errores-todo:-mt-1 max-[380px]:group-data-[teclado]/hoja:data-errores-todo:gap-2',
         )}
       >
         {/* `.gl-dat .dos{align-items:start}`: nombre y apellido alineados arriba aunque solo uno tenga aviso. */}
@@ -184,7 +196,16 @@ export function ProfileStep({ step, account, termsVersion, onDone, onLeave }: St
         {/* El pie (`.hoja>.pie{position:sticky}`, §3): la casilla, «Continuar» y el correo, siempre a la vista en celular; lo que
             rueda pasa por debajo. En celular, 12 de aire propio sobre el espacio entre piezas, como el `padding-top` del pie del
             dibujo; a 360 con todo vacío, 16 abajo en vez de 24 (`.tel.a360 .ln.gl-err-todo .hoja{padding-bottom:16px}`). */}
-        <div className={cn('mt-3 flex flex-col gap-2', PIE_FIJO, 'max-[600px]:mt-0 max-[600px]:pt-3', todos && 'max-[380px]:pb-[calc(env(safe-area-inset-bottom)+16px)]!')}>
+        <div
+          className={cn(
+            'mt-3 flex flex-col gap-2',
+            PIE_FIJO,
+            'max-[600px]:mt-0 max-[600px]:pt-3',
+            todos && 'max-[380px]:pb-[calc(env(safe-area-inset-bottom)+16px)]!',
+            // Con el teclado no cuenta: la casilla rueda con los campos, el botón se pega abajo y el correo se va.
+            'group-data-[teclado]/hoja:contents group-data-[teclado]/hoja:[&>*]:shrink-0',
+          )}
+        >
           {account.terminosAceptados ? null : (
             <AConsent
               id="terminos"
@@ -214,15 +235,24 @@ export function ProfileStep({ step, account, termsVersion, onDone, onLeave }: St
               </span>
             </AConsent>
           )}
-          <AButton type="submit" block loading={busy} failed={error?.offline} aria-describedby={error?.offline ? 'continuar-falla' : undefined}>
-            Continuar
-          </AButton>
-          {error?.offline ? (
-            <ASinInternet id="continuar-falla" />
-          ) : null}
+          {/* Sin teclado no cuenta (`contents`). Con él, «Continuar» se queda pegado abajo de lo que rueda, a 20 de la casilla (los 8
+              de abajo de `.gl-rueda` y los 12 entre piezas de la hoja; 4 y 8 a 360), y lo que rueda se esconde a 12 de él (8 a 360). */}
+          <div
+            data-rueda-fijo=""
+            className={cn(
+              'contents',
+              'group-data-[teclado]/hoja:sticky group-data-[teclado]/hoja:bottom-0 group-data-[teclado]/hoja:z-10 group-data-[teclado]/hoja:-mx-1 group-data-[teclado]/hoja:-mt-1.5 group-data-[teclado]/hoja:flex group-data-[teclado]/hoja:flex-col group-data-[teclado]/hoja:gap-2 group-data-[teclado]/hoja:bg-background group-data-[teclado]/hoja:px-1 group-data-[teclado]/hoja:pt-3',
+              'max-[380px]:group-data-[teclado]/hoja:-mt-1 max-[380px]:group-data-[teclado]/hoja:pt-2',
+            )}
+          >
+            <AButton type="submit" block loading={busy} failed={error?.offline} aria-describedby={error?.offline ? 'continuar-falla' : undefined}>
+              Continuar
+            </AButton>
+            {error?.offline ? <ASinInternet id="continuar-falla" /> : null}
+          </div>
           {/* El correo con que entró, dentro del pie como `.otro` del dibujo (`align-self:center`), a 8 px de «Continuar» (a-nom).
               A 360 con todo vacío se va (`.tel.a360 .ln.gl-err-todo .otro{display:none}`): ningún aviso queda bajo el botón. */}
-          <p className={cn('flex max-w-full flex-wrap items-baseline justify-center gap-x-2.5 self-center text-center text-sm leading-normal text-(--a-txt2)', todos && 'max-[380px]:hidden')}>
+          <p className={cn('flex max-w-full flex-wrap items-baseline justify-center gap-x-2.5 self-center text-center text-sm leading-normal text-(--a-txt2) in-data-[teclado]:hidden', todos && 'max-[380px]:hidden')}>
             <span className="max-w-full break-all">{account.email}</span>
             <button type="button" onClick={onLeave} disabled={busy} className={`${aInlineLink} whitespace-nowrap`}>
               Usar otro correo

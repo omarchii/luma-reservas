@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ALUMNA, CODIGO, aireDelError, alumnaLista, avisoArriba, correoDe, esComputadora, iconoDelError, revisarAccesibilidad, visit } from './alumna-helpers';
+import { ALUMNA, CODIGO, aireDelError, alumnaLista, avisoArriba, conTeclado, correoDe, esComputadora, iconoDelError, revisarAccesibilidad, visit } from './alumna-helpers';
 
 test.describe('Mis datos, con Sofía', () => {
   test.use({ storageState: ALUMNA });
@@ -12,6 +12,46 @@ test.describe('Mis datos, con Sofía', () => {
     // Un renglón: el alto de la letra (sus cajas de texto), no más de una línea; y nada sale de la pantalla.
     expect(await numero.evaluate((el) => { const r = document.createRange(); r.selectNodeContents(el); return new Set([...r.getClientRects()].map((c) => Math.round(c.top))).size; })).toBe(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+  });
+
+  // Primera crítica, C2 (`l-tec-cum`): con el teclado, la hoja se sienta encima; se va «Mis datos»; la ✕, el campo y «Guardar»
+  // se ven. Altos: 16 de la manija, 12 (8 a 360), la ✕ de 44, 12, la fecha (83; 79 a 360, con 4 entre rótulo y campo) y los 8
+  // de abajo de lo que rueda (4 a 360), 12, «Guardar» (49) y 12. El dibujo da 244 y 220 a 224 con su ✕ de 40; la de la app
+  // mide 44 en celular (pieza aprobada): 248 y 228.
+  test('Tu cumpleaños con el teclado: la hoja encima, sin «Mis datos», con la ✕ y «Guardar» a la vista', async ({ page }) => {
+    test.skip(esComputadora(page), 'el teclado es de celular');
+    for (const [width, height, kb, alto] of [[390, 844, 336, 248], [360, 740, 291, 228]] as const) {
+      await page.setViewportSize({ width, height });
+      await visit(page, '/cuenta/datos');
+      await page.getByRole('button', { name: 'Cambiar cumpleaños' }).click();
+      const hoja = page.getByRole('dialog', { name: 'Tu cumpleaños' });
+      // Se espera a que la hoja termine de subir (su `translate`).
+      let previo = -1;
+      const quieta = () =>
+        expect
+          .poll(async () => {
+            const y = Math.round((await hoja.boundingBox())!.y);
+            const igual = y === previo;
+            previo = y;
+            return igual;
+          }, { intervals: [150] })
+          .toBe(true);
+      await quieta();
+      await hoja.getByLabel('Año', { exact: true }).focus();
+      await conTeclado(page, kb);
+      await expect(hoja).toHaveAttribute('data-teclado', '');
+      await expect(hoja.getByText('Mis datos', { exact: true })).toBeHidden();
+      await quieta();
+      const caja = (await hoja.boundingBox())!;
+      expect(Math.round(caja.y + caja.height), `a ${width}`).toBe(height - kb);
+      expect(Math.round(caja.height), `a ${width}`).toBe(alto);
+      for (const visible of [hoja.getByRole('button', { name: 'Cerrar' }), hoja.getByLabel('Año', { exact: true }), hoja.getByRole('button', { name: 'Guardar' })]) {
+        await expect(visible).toBeVisible();
+        const b = (await visible.boundingBox())!;
+        expect(b.y, `a ${width}`).toBeGreaterThanOrEqual(caja.y);
+        expect(b.y + b.height, `a ${width}`).toBeLessThanOrEqual(caja.y + caja.height);
+      }
+    }
   });
 
   // Sexta página de la 4c, punto 1: en celular la lista de países va en su lugar dentro de «Tu celular» y la hoja crece
