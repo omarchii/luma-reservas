@@ -1924,6 +1924,9 @@ async function main() {
     // Caso 15 (contrasena.alumna.ts): entran con su contraseña y cambian el correo; una por proyecto, porque comparten la base.
     await conContrasena('acceso-c15-telefono@prueba.mx', 'Sofía', 'Reformer2026', true);
     await conContrasena('acceso-c15-computadora@prueba.mx', 'Sofía', 'Reformer2026', true);
+    // El fondo de «Ya entraste» (contrasena.alumna.ts): ya tiene contraseña; una por proyecto.
+    await conContrasena('acceso-fondo-cambia-telefono@prueba.mx', 'Paula', 'Reformer2026', true);
+    await conContrasena('acceso-fondo-cambia-computadora@prueba.mx', 'Paula', 'Reformer2026', true);
 
     // La escena del dibujo de Tu cuenta › Contraseña: al final, con lo de arriba ya hecho (busca una clase de las 10:00 sin reservas).
     if (ESCENA_ACCESO) {

@@ -6,12 +6,19 @@ import { AButtonError, ASinInternet } from '@/components/alumna/button-error';
 import { CampoContrasena } from '@/components/alumna/campo-contrasena';
 import { ET } from '@/components/alumna/et';
 import { ASheetHeader } from '@/components/alumna/sheet';
+import type { ActionResult } from '@/lib/action-result';
 import { ALUMNA_NETWORK_ERROR } from '@/lib/alumna/auth-messages';
 import { EJEMPLO_CONTRASENA, MUY_CORTA, NO_SE_GUARDO, NO_SON_IGUALES, PASE, SE_CIERRAN_OTRAS } from '@/lib/alumna/contrasena-textos';
 import { passwordRules } from '@/lib/password-rules';
 import { cn } from '@/lib/utils';
 
 export type ResultadoGuardar = { ok: true; creada: boolean } | { ok: false; message: string; field?: string };
+
+/** La respuesta de `guardarContrasenaAction`, como la lee la hoja. Sin respuesta, lanza: la hoja dice sin internet. */
+export function aResultado(r: ActionResult<{ creada: boolean }> | undefined): ResultadoGuardar {
+  if (!r) throw new Error('Sin respuesta al guardar la contraseña');
+  return r.ok ? { ok: true, creada: r.data.creada } : { ok: false, message: r.message, field: r.field };
+}
 
 type Props = {
   rotulo: 'Ya entraste' | 'Tu cuenta';

@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { eq, like } from 'drizzle-orm';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
 import { student, studentAccount, studentSession, studentVerification } from '@/db/schema';
@@ -6,7 +6,7 @@ import { authMessage } from '@/lib/alumna/auth-messages';
 import { ALUMNA_COOKIE_PREFIX, ALUMNA_AUTH_PATH, createAlumnaAuth, type AlumnaAuth } from '@/lib/alumna-auth';
 import { createCodeLimiter } from '@/lib/alumna/code-limit';
 import { confirmarCodigoContrasena, cuandoDeAhora, guardarContrasena, pedirCodigoContrasena, revisarContrasenaNueva, revisarCorreoNuevo, type ContrasenaDeps } from '@/lib/alumna/contrasena';
-import { contrasenaQueSigue, hayPase, paseId } from '@/lib/alumna/contrasena-base';
+import { contrasenaQueSigue, crearPase, faltaCodigo, hayPase, hojaYaEntraste, paseId, quitarYaEntraste, sinCodigoId, yaEntrasteId } from '@/lib/alumna/contrasena-base';
 import { revisarDePrueba } from '@/lib/alumna/contrasena-filtrada';
 import { createContrasenaLimites } from '@/lib/alumna/contrasena-limites';
 import { FILTRADA, MUY_CORTA, NO_SE_GUARDO, PASE } from '@/lib/alumna/contrasena-textos';
@@ -166,6 +166,92 @@ describe('la hoja que sigue tras entrar (contrasenaQueSigue)', () => {
     const res = await post('/sign-in/email', { email: 'ana@prueba.mx', password: 'Reformer2026' });
     const s = (await auth.api.getSession({ headers: new Headers({ cookie: cookieOf(res) }) }))!;
     expect(await contrasenaQueSigue(db, { alumnaId: s.user.id, sessionId: s.session.id, enAlta: false })).toBeNull();
+  });
+});
+
+/*
+ * El fondo de «Ya entraste» (plan acceso-fondo-ya-entraste, opción A, 2026-12-16): tras el código, Entrar va a donde iba y
+ * el armazón de la app abre la hoja. La marca dice «enseña la hoja» a ESA sesión y a ese pase; no da permiso de nada.
+ */
+describe('la marca de «Ya entraste» (hojaYaEntraste)', () => {
+  const marcas = () => db.select().from(studentVerification).where(like(studentVerification.identifier, 'ya-entraste:%'));
+  const vencerPase = (sessionId: string) =>
+    db.update(studentVerification).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(studentVerification.identifier, paseId(sessionId)));
+
+  it('«crear» y «cambiar» dejan la marca de esa sesión; sin hoja, no', async () => {
+    const a = await sesionPorCodigo('sofia@prueba.mx');
+    expect(await contrasenaQueSigue(db, { ...a, enAlta: false })).toBe('crear');
+    expect((await marcas()).map((m) => m.identifier)).toEqual([yaEntrasteId(a.sessionId)]);
+    expect(await hojaYaEntraste(db, a)).toBe('crear');
+    const b = await sesionPorCodigo('sofia@prueba.mx'); // ya se le ofreció: nada
+    expect(await contrasenaQueSigue(db, { ...b, enAlta: false })).toBeNull();
+    expect(await hojaYaEntraste(db, b)).toBeNull();
+    await conContrasena('ana@prueba.mx', 'Reformer2026');
+    const c = await sesionPorCodigo('ana@prueba.mx');
+    expect(await contrasenaQueSigue(db, { ...c, enAlta: false })).toBe('cambiar');
+    expect(await hojaYaEntraste(db, c)).toBe('cambiar');
+    const d = await sesionPorCodigo('eva@prueba.mx');
+    expect(await contrasenaQueSigue(db, { ...d, enAlta: true })).toBeNull();
+    expect(await hojaYaEntraste(db, d)).toBeNull();
+    expect(await marcas()).toHaveLength(2);
+  });
+
+  it('la marca lleva el pase y vence con él; no trae correo, código ni contraseña', async () => {
+    const a = await sesionPorCodigo('sofia@prueba.mx');
+    await contrasenaQueSigue(db, { ...a, enAlta: false });
+    const [pase] = await db.select().from(studentVerification).where(eq(studentVerification.identifier, paseId(a.sessionId)));
+    const [m] = await marcas();
+    expect(m).toMatchObject({ value: pase.id, expiresAt: pase.expiresAt });
+    expect(JSON.stringify(m)).not.toContain('sofia@prueba.mx');
+  });
+
+  it('sin hoja: con el pase vencido, gastado al guardar, en otra sesión, con otra alumna o tras el código de Tu cuenta', async () => {
+    const a = await sesionPorCodigo('sofia@prueba.mx');
+    await contrasenaQueSigue(db, { ...a, enAlta: false });
+    await vencerPase(a.sessionId);
+    expect(await hojaYaEntraste(db, a)).toBeNull();
+
+    await conContrasena('ana@prueba.mx', 'Reformer2026');
+    const b = await sesionPorCodigo('ana@prueba.mx');
+    await contrasenaQueSigue(db, { ...b, enAlta: false });
+    const otra = await sesionPorCodigo('ana@prueba.mx'); // la misma alumna en otro aparato, con su propio pase
+    expect(await hojaYaEntraste(db, otra)).toBeNull();
+    const eva = await sesionPorCodigo('eva@prueba.mx');
+    expect(await hojaYaEntraste(db, { sessionId: b.sessionId, alumnaId: eva.alumnaId })).toBeNull();
+    expect(await hojaYaEntraste(db, b)).toBe('cambiar');
+    // El código de Tu cuenta deja otro pase en la misma sesión: no es el de «Ya entraste».
+    await crearPase(db, b.sessionId, b.alumnaId);
+    expect(await hojaYaEntraste(db, b)).toBeNull();
+
+    const c = await sesionPorCodigo('mia@prueba.mx');
+    await contrasenaQueSigue(db, { ...c, enAlta: false });
+    expect(await guardar(c, 'Reformer2026')).toEqual({ creada: true });
+    expect(await hojaYaEntraste(db, c)).toBeNull();
+    // Al gastar, descartar o dar otro pase, su marca se va con él.
+    expect((await marcas()).map((m) => m.identifier)).toEqual([yaEntrasteId(a.sessionId)]);
+  });
+
+  it('al cambiar la contraseña se van los pases de sus otras sesiones y sus marcas', async () => {
+    await conContrasena('ana@prueba.mx', 'Reformer2026');
+    const otra = await sesionPorCodigo('ana@prueba.mx');
+    await contrasenaQueSigue(db, { ...otra, enAlta: false });
+    const hoy = await sesionPorCodigo('ana@prueba.mx');
+    await contrasenaQueSigue(db, { ...hoy, enAlta: false });
+    expect(await marcas()).toHaveLength(2);
+    expect(await guardar(hoy, 'Pilates2027')).toEqual({ creada: false });
+    expect(await marcas()).toHaveLength(0);
+  });
+
+  it('quitarYaEntraste la borra (la ✕ o el guardado) y no toca las otras marcas ni el pase', async () => {
+    const a = await sesionPorCodigo('sofia@prueba.mx');
+    await contrasenaQueSigue(db, { ...a, enAlta: false });
+    await db.insert(studentVerification).values({ id: 'sin-cod', identifier: sinCodigoId(a.sessionId), value: a.alumnaId, expiresAt: new Date('9999-12-31T00:00:00Z') });
+    await quitarYaEntraste(db, a.sessionId);
+    expect(await hojaYaEntraste(db, a)).toBeNull();
+    expect(await hayPase(db, a.sessionId, a.alumnaId)).toBe(true);
+    expect(await faltaCodigo(db, a.sessionId, a.alumnaId)).toBe(true);
+    // Recargar después de la ✕ con «Tu contraseña nueva» (el pase sigue vivo): ya no sale.
+    expect(await marcas()).toHaveLength(0);
   });
 });
 

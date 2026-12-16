@@ -12,8 +12,6 @@ export type EntryState = {
   name: string;
   lastName: string;
   terminosAceptados: boolean;
-  /** La hoja de la contraseña que sigue tras entrar con código (Decidido en el plan 3), o ninguna. */
-  contrasena: 'crear' | 'cambiar' | null;
 } | null;
 
 /**
@@ -24,8 +22,9 @@ export async function entryStateAction(): Promise<EntryState> {
   const alumna = await getAlumna();
   if (!alumna) return null;
   const names = alumna.lastName ? { name: alumna.name, lastName: alumna.lastName } : splitName(alumna.name);
-  // ¿Le toca la hoja de la contraseña? Solo con el pase que deja entrar con código (Decidido en el plan 3).
+  // ¿Le toca la hoja de la contraseña? Solo con el pase que deja entrar con código (Decidido en el plan 3). Si le toca, deja
+  // la marca de «Ya entraste» y la hoja la abre el armazón de la app, en la página a la que iba (plan del fondo, opción A).
   const sessionId = await alumnaSessionId();
-  const contrasena = sessionId ? await contrasenaQueSigue(db, { alumnaId: alumna.id, sessionId, enAlta: alumna.firstTime !== null }) : null;
-  return { step: alumna.firstTime, email: alumna.email, ...names, terminosAceptados: alumna.terminosAceptados, contrasena };
+  if (sessionId) await contrasenaQueSigue(db, { alumnaId: alumna.id, sessionId, enAlta: alumna.firstTime !== null });
+  return { step: alumna.firstTime, email: alumna.email, ...names, terminosAceptados: alumna.terminosAceptados };
 }

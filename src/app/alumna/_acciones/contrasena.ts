@@ -15,7 +15,7 @@ import {
   type ContrasenaDeps,
   type EstadoCorreoNuevo,
 } from '@/lib/alumna/contrasena';
-import { tieneContrasena } from '@/lib/alumna/contrasena-base';
+import { quitarYaEntraste, tieneContrasena } from '@/lib/alumna/contrasena-base';
 import { revisarFiltradaDeLaApp } from '@/lib/alumna/contrasena-filtrada';
 import { NO_SE_GUARDO, PASE } from '@/lib/alumna/contrasena-textos';
 import { errorSummary } from '@/lib/alumna/safe-log';
@@ -97,6 +97,22 @@ export async function confirmarCodigoContrasenaAction(raw: unknown): Promise<Act
       const sessionId = await alumnaSessionId();
       if (!sessionId) throw new UserFacingError(NO_SE_GUARDO);
       await confirmarCodigoContrasena(deps(), { alumna, sessionId, raw });
+      return undefined;
+    },
+    { sensitive: true },
+  );
+}
+
+/**
+ * La hoja de «Ya entraste» se cerró (la ✕) o guardó: quita la marca de ESTA sesión para que recargar ya no la enseñe
+ * (con «Tu contraseña nueva» el pase sigue vivo). Solo la de su propia sesión; sin sesión, nada. Si falla, la hoja ya se
+ * cerró y saldría otra vez al recargar mientras dure el pase.
+ */
+export async function cerrarYaEntrasteAction(): Promise<ActionResult<undefined>> {
+  return runAlumnaAction(
+    async () => {
+      const sessionId = await alumnaSessionId();
+      if (sessionId) await quitarYaEntraste(db, sessionId);
       return undefined;
     },
     { sensitive: true },

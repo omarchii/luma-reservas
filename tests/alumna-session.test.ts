@@ -63,11 +63,12 @@ beforeEach(async () => {
   state.ruta = '';
 });
 
-const { alumnaSessionId, getAlumna, requireAlumna } = await import('@/lib/alumna/session');
+const { alumnaSessionId, getAlumna, getAlumnaYSesion, requireAlumna } = await import('@/lib/alumna/session');
 const { runAlumnaAction, SESSION_CLOSED } = await import('@/lib/alumna/action');
 const { saveProfileAction } = await import('@/app/alumna/_acciones/perfil');
 const { entryStateAction } = await import('@/app/alumna/_acciones/entrada');
-const { guardarContrasenaAction } = await import('@/app/alumna/_acciones/contrasena');
+const { cerrarYaEntrasteAction, guardarContrasenaAction } = await import('@/app/alumna/_acciones/contrasena');
+const { hojaYaEntraste } = await import('@/lib/alumna/contrasena-base');
 const { saveHealthAction } = await import('@/app/alumna/_acciones/salud');
 const { reservarAction } = await import('@/app/alumna/_acciones/horario');
 const { markAllNoticesReadAction } = await import('@/app/alumna/_acciones/avisos');
@@ -407,7 +408,7 @@ describe('guardar la contraseña sin sesión', () => {
 describe('después de entrar', () => {
   it('dice qué paso le falta; con Google el nombre llega completo y se reparte', async () => {
     await enter('sofia@prueba.mx', { name: 'Sofía Martínez López' });
-    expect(await entryStateAction()).toEqual({ step: { key: 'datos', name: 'Tus datos', n: 1, of: 3, pages: ['Tus datos'] }, email: 'sofia@prueba.mx', name: 'Sofía', lastName: 'Martínez López', terminosAceptados: false, contrasena: null });
+    expect(await entryStateAction()).toEqual({ step: { key: 'datos', name: 'Tus datos', n: 1, of: 3, pages: ['Tus datos'] }, email: 'sofia@prueba.mx', name: 'Sofía', lastName: 'Martínez López', terminosAceptados: false });
   });
 
   it('con Google también le toca la casilla: llega con nombre, pero sin haber aceptado los Términos', async () => {
@@ -420,15 +421,43 @@ describe('después de entrar', () => {
     expect(await entryStateAction()).toMatchObject({ step: { key: 'datos' }, terminosAceptados: true });
   });
 
-  it('la hoja de la contraseña: con el alta pendiente no sale; ya completa y por código, «crear» una sola vez', async () => {
+  it('la hoja de la contraseña: con el alta pendiente no sale; ya completa y por código, «crear» una sola vez, en el armazón', async () => {
+    const hoja = async () => {
+      const yo = await getAlumnaYSesion();
+      return yo ? hojaYaEntraste(db, { sessionId: yo.sessionId, alumnaId: yo.alumna.id }) : null;
+    };
     const id = await enter('sofia@prueba.mx');
-    expect(await entryStateAction()).toMatchObject({ step: { key: 'datos' }, contrasena: null });
+    expect(await entryStateAction()).toMatchObject({ step: { key: 'datos' } });
+    expect(await hoja()).toBeNull();
     // El pase de esta sesión ya se descartó: aunque termine el alta, en esta sesión no sale.
     await db.update(student).set({ name: 'Sofía', lastName: 'Martínez', phone: '+52 998 111 5530', birthDate: '1995-03-14', healthAskedAt: new Date(), termsAcceptedAt: new Date() }).where(eq(student.id, id));
-    expect(await entryStateAction()).toMatchObject({ step: null, contrasena: null });
+    expect(await entryStateAction()).toMatchObject({ step: null });
+    expect(await hoja()).toBeNull();
     await enter('sofia@prueba.mx');
-    expect(await entryStateAction()).toMatchObject({ step: null, contrasena: 'crear' });
-    expect(await entryStateAction()).toMatchObject({ contrasena: null });
+    expect(await entryStateAction()).not.toHaveProperty('contrasena');
+    // Ya no la pinta Entrar: la abre el armazón de la app, en la página a la que iba, mientras dure el pase (recargar).
+    expect(await hoja()).toBe('crear');
+    expect(await hoja()).toBe('crear');
+    // La ✕: ya no sale al recargar.
+    state.action = true;
+    await cerrarYaEntrasteAction();
+    state.action = false;
+    expect(await hoja()).toBeNull();
+  });
+
+  it('la ✕ de «Ya entraste» solo quita la marca de su propia sesión; sin sesión, nada', async () => {
+    await enter('ana@prueba.mx');
+    await db.update(student).set({ name: 'Ana', lastName: 'Ruiz', phone: '+52 998 111 5531', birthDate: '1995-03-14', healthAskedAt: new Date(), termsAcceptedAt: new Date() });
+    await enter('ana@prueba.mx');
+    await entryStateAction();
+    const ana = (await getAlumnaYSesion())!;
+    await enter('ana@prueba.mx'); // otro aparato: su marca no se toca
+    state.action = true;
+    await cerrarYaEntrasteAction();
+    expect(await hojaYaEntraste(db, { sessionId: ana.sessionId, alumnaId: ana.alumna.id })).toBe('crear');
+    state.cookie = '';
+    await cerrarYaEntrasteAction();
+    expect(await hojaYaEntraste(db, { sessionId: ana.sessionId, alumnaId: ana.alumna.id })).toBe('crear');
   });
 
   it('sin sesión, nada', async () => {
