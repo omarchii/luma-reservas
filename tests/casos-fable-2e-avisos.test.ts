@@ -307,7 +307,12 @@ describe('servidor: una vuelta lenta', () => {
   // Sofía, al que le queda un minuto (vence a las 10:30). `segundos`: lo que tarda en salir el correo de Ana.
   async function vueltaConUnCorreoDe(segundos: number) {
     const ana = await makeStudent(db, 'Ana');
-    await notifyStudent(db, ana, notices.pausaNoAceptada(randomUUID()));
+    // Un aviso de Ana que sale por correo: «El estudio canceló tu reserva» (desde la crítica del panel, F8, «No se pudo
+    // pausar» ya no va por correo). Reserva ella misma: no deja «Reserva confirmada» en la bandeja (G4).
+    await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '12' }, at(LUN, '09:00'));
+    const cls = await makeClass(db, studio, LUN, '19:00');
+    const { bookingId } = await book(db, alumna(ana), { studentId: ana, classId: cls }, at(LUN, '09:00'));
+    await notifyStudent(db, ana, notices.reservaCancelada(bookingId, { when: 'Lun 23 nov · 7:00 PM', time: '7:00 PM', coach: 'Gaby' }, 'a_tiempo', false, false));
     await fechar(at(LUN, '09:59'));
     await conAparato(sofia);
     await conOferta();
@@ -327,7 +332,7 @@ describe('servidor: una vuelta lenta', () => {
 
   it('cómo se llega: si el correo de antes sale rápido, a «Se liberó tu lugar» todavía le queda tiempo y sale', async () => {
     await vueltaConUnCorreoDe(1);
-    expect(emails.map((e) => e.subject)).toEqual(['No se pudo pausar tu paquete']);
+    expect(emails.map((e) => e.subject)).toEqual(['El estudio canceló tu reserva']);
     expect(pushes.map((p) => p.title)).toEqual(['Se liberó tu lugar']);
   });
 

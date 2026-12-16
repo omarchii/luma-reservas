@@ -25,6 +25,12 @@ import { createTestDb } from './helpers/db';
  */
 
 vi.mock('server-only', () => ({}));
+// El caso 8 mide a qué correo sale un aviso, no su vigencia: aquí todo aviso sirve una hora más (así «El estudio canceló
+// tu clase», que sale siempre por correo, no necesita una clase de verdad).
+vi.mock('@/lib/avisos/vigencia', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/avisos/vigencia')>()),
+  deliverableUntil: async (_db: unknown, _n: unknown, now: Date) => new Date(now.getTime() + 3_600_000),
+}));
 
 const BASE = 'http://reservas.localhost:3000';
 const VIEJO = 'sofia@prueba.mx';
@@ -224,11 +230,13 @@ describe('cambiar el correo: lo que llega a cada correo', () => {
   // Caso 8. El correo de antes ya no es suyo (por eso lo cambió). Un aviso que se le manda después, y uno que ya
   // estaba en fila desde antes del cambio, tienen que salir al correo nuevo: si no, sus avisos de clase los lee otra persona.
   it('los avisos por correo, también el que ya estaba en fila, salen al correo nuevo', async () => {
+    // Desde la crítica del panel (F8) la pausa ya no va por correo: «El estudio canceló tu clase» sí, siempre.
+    const cancelada = () => notices.claseCancelada(randomUUID(), { when: 'Mié 25 nov · 6:00 PM', time: '6:00 PM', coach: 'Gaby' });
     const s = await sofia();
-    await notifyStudent(db, s.who.id, notices.pausaNoAceptada(randomUUID()));
+    await notifyStudent(db, s.who.id, cancelada());
     await pedir(s, NUEVO);
     await confirmar(s, NUEVO, lastCode());
-    await notifyStudent(db, s.who.id, notices.pausaNoAceptada(randomUUID()));
+    await notifyStudent(db, s.who.id, cancelada());
     const enviados: EmailMessage[] = [];
     await deliverPending(db, new Date(), {
       sendEmail: async (m) => {
