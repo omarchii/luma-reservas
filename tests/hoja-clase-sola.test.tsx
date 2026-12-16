@@ -53,7 +53,7 @@ import { abrirClaseSolaAction, cerrarClaseSolaAction } from '@/app/panel/clases/
 import { Contexto, type ContextoDeClases } from '@/app/panel/clases/contexto';
 import { HojaClaseSola } from '@/app/panel/clases/hoja-clase-sola';
 import { avisarListo } from '@/components/panel/listo';
-import { ALGUIEN_RESERVO_NO_SE_CIERRA } from '@/lib/booking/textos-abrir';
+import { ALGUIEN_RESERVO_NO_SE_CIERRA, YA_EMPEZO_LA_CLASE, YA_LO_VEN } from '@/lib/booking/textos-abrir';
 
 const COACH = { id: 'c1', name: 'Andrea', short: 'Andrea', first: 'Andrea', photo: null };
 const CLASE = { id: 'k1', dia: '2026-12-17', time: '18:00', coach: COACH };
@@ -140,5 +140,15 @@ describe('«¿Cerrar esta clase?»', () => {
     expect(r.botones).toEqual(['Ver la clase']);
     await tocar('Ver la clase', 'cerrar-clase');
     expect(abrirClase).toHaveBeenCalledWith('k1');
+  });
+  it.each([YA_LO_VEN, YA_EMPEZO_LA_CLASE])('ya no se puede cerrar («%s»): el error y el botón pasa a «Ver la clase»', async (message) => {
+    vi.mocked(cerrarClaseSolaAction).mockResolvedValueOnce({ ok: false, message });
+    pinta('cerrar-clase', 'semana');
+    const r = await tocar('Cerrar esta clase', 'cerrar-clase', 'semana');
+    expect(r.error).toBe(message);
+    expect(r.botones).toEqual(['Ver la clase']);
+    await tocar('Ver la clase', 'cerrar-clase', 'semana');
+    expect(ir).toHaveBeenCalledWith({ dia: '2026-12-17', clase: 'k1' });
+    expect(alCerrar).toHaveBeenCalledWith(false);
   });
 });

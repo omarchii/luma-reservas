@@ -12,7 +12,7 @@ import { HOLDING } from './decide';
 import { diasAbiertos, veLaAlumna } from './dias-abiertos';
 import { ponerAlDia, type PuestaAlDia } from './horario-cambio';
 import { getBookingRules } from './rules';
-import { ALGUIEN_RESERVO_NO_SE_CIERRA, YA_LO_VE_LA_SEMANA, YA_LO_VEN } from './textos-abrir';
+import { ALGUIEN_RESERVO_NO_SE_CIERRA, YA_EMPEZO_LA_CLASE, YA_LO_VE_LA_SEMANA, YA_LO_VEN } from './textos-abrir';
 import { addDays, isRealDate, studioDate, weekdayOf } from './time';
 
 /*
@@ -189,7 +189,7 @@ const NO_ESTA = 'Esa clase ya no está en el horario.';
 /** Lo que se le dice al equipo cuando no se puede abrir o cerrar una sola clase. */
 const NO_SE_PUEDE = {
   cancelada: 'Esta clase ya estaba cancelada.',
-  empezo: 'Esta clase ya empezó.',
+  empezo: YA_EMPEZO_LA_CLASE,
   dia_abierto: YA_LO_VEN,
   con_alumnas: ALGUIEN_RESERVO_NO_SE_CIERRA,
 } as const;

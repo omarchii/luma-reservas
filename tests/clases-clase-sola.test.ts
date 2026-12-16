@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ALGUIEN_RESERVO_NO_SE_CIERRA } from '@/lib/booking/textos-abrir';
+import { ALGUIEN_RESERVO_NO_SE_CIERRA, YA_EMPEZO_LA_CLASE, YA_LO_VEN } from '@/lib/booking/textos-abrir';
 import { GENERIC_ERROR } from '@/lib/messages';
 import { alTocarLaClase, noSeGuardoClaseSola, noSeGuardoClaseSolaEl, seAbreSola, textoListoClaseSola } from '@/lib/panel/clases/clase-sola';
 
@@ -89,6 +89,18 @@ describe('guardar', () => {
     cerrarClaseSolaAction.mockResolvedValue({ ok: false, message: ALGUIEN_RESERVO_NO_SE_CIERRA });
     await alConfirmarClaseSola('cerrar-clase', C, v);
     expect(pasos).toEqual(['refrescar', 'gano', `error: ${ALGUIEN_RESERVO_NO_SE_CIERRA}`]);
+  });
+  it.each([YA_LO_VEN, YA_EMPEZO_LA_CLASE])('ya no se puede cerrar («%s»): el error y el botón pasa a «Ver la clase»', async (message) => {
+    const { v, pasos } = pantalla();
+    cerrarClaseSolaAction.mockResolvedValue({ ok: false, message });
+    await alConfirmarClaseSola('cerrar-clase', C, v);
+    expect(pasos).toEqual(['refrescar', 'gano', `error: ${message}`]);
+  });
+  it('otro error del servidor al cerrar: el error y se queda «Cerrar esta clase»', async () => {
+    const { v, pasos } = pantalla();
+    cerrarClaseSolaAction.mockResolvedValue({ ok: false, message: 'Esa clase ya no está en el horario.' });
+    await alConfirmarClaseSola('cerrar-clase', C, v);
+    expect(pasos).toEqual(['refrescar', 'error: Esa clase ya no está en el horario.']);
   });
   it('se cerró la hoja mientras guardaba: el resultado en un aviso', async () => {
     const { v, pasos, estado } = pantalla();
