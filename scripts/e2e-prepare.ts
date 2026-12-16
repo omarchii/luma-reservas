@@ -1853,6 +1853,16 @@ async function main() {
     // Permisos (plan de Ajustes, B1 y B2): seis puestos, uno sin nadie, y Paola sin puesto, solo para sus capturas.
     if (process.env.CAPTURAS_PERMISOS) await (await import('./e2e-datos-permisos')).prepararPermisosCapturas(db, hash);
 
+    // «Promoción de enero» también en la corrida normal de pruebas: tests/e2e/paquetes.spec.ts espera la sección «Ya no se
+    // venden». Sin las cuatro alumnas de abajo (cambiarían las listas de Alumnas) y sin CAPTURAS (la red no cambia).
+    if (!process.env.CAPTURAS) {
+      const { packageType } = await import('../src/db/schema');
+      await db
+        .insert(packageType)
+        .values({ key: 'promo-enero', name: 'Promoción de enero', subtitle: 'Solo este mes', priceCents: 180000, classes: 10, validityDays: 30, visible: false, sortOrder: 7 })
+        .onConflictDoNothing();
+    }
+
     // Ajustes › Paquetes (plan de Ajustes, C4; bloque 13): los tres que no se venden del dibujo (p13-faltantes.js:38-40),
     // para las capturas con «No se vende». Solo con CAPTURAS_AJUSTES: la red de hoy (CAPTURAS sola) no cambia.
     if (process.env.CAPTURAS_AJUSTES) {
