@@ -38,6 +38,7 @@ const {
   cerrarDiaAction,
   claseAction,
   diaAction,
+  diasCerradosAction,
   entregaAction,
   guardarNotaAction,
   moverClaseAction,
@@ -97,6 +98,7 @@ describe('acciones del panel de clases', () => {
     expect(await pasarListaAction({ bookingId: llena[0].bookingId, mark: 'tarde' } as never)).toEqual(BAD);
     expect(await diaAction('ayer' as never)).toEqual(BAD);
     expect(await diaAction('2026-02-30')).toEqual(BAD);
+    expect(await diasCerradosAction('2026-02-30')).toEqual(BAD);
     expect(await guardarNotaAction(null as never)).toEqual(BAD);
     expect(await guardarNotaAction({ classId: cls, text: 5 } as never)).toEqual(BAD);
     // Los ids se revisan con zod antes de tocar la base: uno que no es uuid no llega al servicio.
@@ -116,6 +118,11 @@ describe('acciones del panel de clases', () => {
     const r = await diaAction(DIA);
     expect(r.ok && r.data.map((c) => c.id)).toEqual([cls]);
     expect(r.ok && r.data[0].acceso).toMatchObject({ esSuya: true, cancelar: false });
+  });
+
+  it('los días cerrados de la semana: sin cerrar ninguno, ninguno (crítica 1, decisión 1)', async () => {
+    await entra(await makeMember(db, { role: 'duena' }));
+    expect(await diasCerradosAction(DIA)).toEqual({ ok: true, data: [] });
   });
 
   it('«Ver como» no enseña lo de salud a quien no lo puede ver con su propia cuenta (bloquea 3)', async () => {

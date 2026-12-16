@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { addDays, laHora, timeLabel, weekdayOf } from '@/lib/booking/time';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
 import { cuandoEmpieza } from '@/lib/panel/clases/clase';
+import { alTocarLaClase } from '@/lib/panel/clases/clase-sola';
 import {
   DIAS_CORTOS,
   cerradoDesde,
@@ -44,7 +45,14 @@ import { Cuando } from './cuando';
 import { HoraClase } from './hora-clase';
 import { ErrorAlCargar, Tropiezo } from './tropiezo';
 
-export type VistaDiaProps = { dia: string; clases: ClaseEquipo[] | null; error: string | null; claseAbierta: string | null };
+export type VistaDiaProps = {
+  dia: string;
+  clases: ClaseEquipo[] | null;
+  error: string | null;
+  /** Los días de su semana cerrados enteros: en los siete días no dicen «Sin abrir» (crítica 1, decisión 1). */
+  cerrados?: readonly string[];
+  claseAbierta: string | null;
+};
 
 const TURNO = { manana: 'Mañana', tarde: 'Tarde' } as const;
 const DIA_Y_SEMANA = [{ value: 'dia', label: 'Día' }, { value: 'semana', label: 'Semana' }] as const;
@@ -66,6 +74,14 @@ export const TOQUE =
   'outline-none transition-[scale,translate,box-shadow,background-color,color] duration-200 ease-ui focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink focus-visible:outline-solid active:scale-[.975] motion-reduce:transition-none motion-reduce:active:scale-100';
 /** Al pasar el ratón, una clase sube 2 con sombra (`d-fx`, libre-d.css:539). */
 const SUBE = 'lg:hover:-translate-y-0.5 lg:hover:shadow-[var(--sh-card),0_16px_30px_-20px_rgb(70_48_24/.45)] motion-reduce:lg:hover:translate-y-0';
+/**
+ * Lo que se abre se llena de blanco (crítica 1, F1; `.c1a :is(.d-cc,.d-gc,…,.d-dias button)`, c1-a.css:50): fondo, sombra y
+ * letra en .3 s; el hundirse, en .16 s (en el orden de `TOQUE`: scale, translate, box-shadow, background-color, color). Sin
+ * movimiento, nada (`motion-reduce:transition-none` de `TOQUE`).
+ */
+const TOQUE_LLENA = cn(TOQUE, 'duration-[160ms,160ms,300ms,300ms,300ms]');
+/** La línea de lo que las alumnas aún no ven, la de la tira de celular (`.c1a-sin`, `.c1a-ds`, c1-a.css:33-35). */
+const SIN_ABRIR = 'shadow-[inset_0_0_0_1px_rgb(44_44_44/.3)]';
 
 /**
  * Una liga que navega con lo de Clases (`ir`, `abrirClase`); con Ctrl, ⌘, Mayús o el botón de en medio, otra pestaña. Va en
@@ -82,7 +98,7 @@ export const alTocar = (hacer: () => void) => (e: MouseEvent<HTMLAnchorElement>)
  * El día: celular p1 y `dias6`; computadora p3 a la izquierda (bloque 1) y `abrir6-pc` (bloque 6). Conserva la raíz con
  * `data-vista="dia"` y `data-dia`. Se queda montado con y sin clase abierta: al cerrarla, el foco regresa a su tarjeta.
  */
-export function VistaDia({ dia, clases, error, claseAbierta }: VistaDiaProps) {
+export function VistaDia({ dia, clases, error, cerrados = [], claseAbierta }: VistaDiaProps) {
   const { permisos, ventana, ir, yendoA, ahora } = useContextoDeClases();
   const { abrir } = useHojasDeClases();
   const viendo = yendoA ?? dia;
@@ -111,26 +127,36 @@ export function VistaDia({ dia, clases, error, claseAbierta }: VistaDiaProps) {
         <PageHead eyebrow={rangoDeSemana(lunes)} title={diaDeLaClase(viendo, ventana.hoy)} actions={cerrarDia || undefined} />
         <Pista label="Ver por" selectOnFocus={false} options={DIA_Y_SEMANA} value="dia" onChange={(v) => v === 'semana' && ir({ vista: 'semana', semana: lunes })} className="self-start" />
         <nav aria-label="Días de esta semana" className="grid grid-cols-7 gap-2.5">
-          {Array.from({ length: 7 }, (_, i) => addDays(lunes, i)).map((f) => (
-            <Link
-              key={f}
-              href={hrefClases({ dia: f })}
-              scroll={false}
-              onClickCapture={alTocar(() => f !== viendo && ir({ dia: f }))}
-              aria-current={f === viendo ? 'date' : undefined}
-              aria-label={`${nombreDelDia(f)} ${Number(f.slice(8))}${f === ventana.hoy ? ', hoy' : ''}`}
-              className={cn(
-                TOQUE,
-                'flex h-16 flex-col items-center justify-center gap-[3px] rounded-full',
-                f === viendo ? 'bg-ink text-background' : 'bg-card shadow-card hover:bg-arena',
-              )}
-            >
-              <span className={cn('text-[0.75rem] leading-none font-semibold tracking-[.06em]', f !== viendo && 'text-muted-ink')}>
-                {f === ventana.hoy ? 'HOY' : DIAS_CORTOS[weekdayOf(f)]}
-              </span>
-              <b className="font-heading text-[1.25rem] leading-none font-normal">{Number(f.slice(8))}</b>
-            </Link>
-          ))}
+          {Array.from({ length: 7 }, (_, i) => addDays(lunes, i)).map((f) => {
+            // Lo que las alumnas aún no ven: sin fondo, con línea, y «Sin abrir» bajo el número (crítica 1, F1; `.c1a-ds`,
+            // `em.c1a-sa`, c1-a.css:35-44). Elegido, en carbón como siempre y «Sin abrir» en marfil. Un día cerrado entero no lo
+            // lleva (decisión 1 del plan; `c1est`, c1-a.js:25).
+            const sinAbrir = estadoDelDia(f, ventana) === 'sinAbrir' && !cerrados.includes(f);
+            return (
+              <Link
+                key={f}
+                href={hrefClases({ dia: f })}
+                scroll={false}
+                onClickCapture={alTocar(() => f !== viendo && ir({ dia: f }))}
+                aria-current={f === viendo ? 'date' : undefined}
+                aria-label={`${nombreDelDia(f)} ${Number(f.slice(8))}${f === ventana.hoy ? ', hoy' : sinAbrir ? ', sin abrir' : ''}`}
+                className={cn(
+                  TOQUE_LLENA,
+                  'flex h-16 flex-col items-center justify-center rounded-full',
+                  sinAbrir ? 'gap-0.5' : 'gap-[3px]',
+                  f === viendo ? 'bg-ink text-background' : sinAbrir ? cn(SIN_ABRIR, 'hover:bg-card') : 'bg-card shadow-card hover:bg-arena',
+                )}
+              >
+                <span className={cn('text-[0.75rem] leading-none font-semibold tracking-[.06em]', f !== viendo && 'text-muted-ink')}>
+                  {f === ventana.hoy ? 'HOY' : DIAS_CORTOS[weekdayOf(f)]}
+                </span>
+                <b className={cn('font-heading leading-none font-normal', sinAbrir ? 'text-[1.125rem]' : 'text-[1.25rem]')}>{Number(f.slice(8))}</b>
+                {sinAbrir && (
+                  <span className={cn('text-[0.6875rem] leading-none font-normal whitespace-nowrap', f === viendo ? 'text-background' : 'text-muted-ink')}>Sin abrir</span>
+                )}
+              </Link>
+            );
+          })}
         </nav>
       </div>
 
@@ -418,8 +444,18 @@ function LaQueSigue({ clase: c, esCoach, abierta }: { clase: ClaseEquipo; esCoac
  * Cancelada: «Cancelada» con su ✕, la hora tachada y la foto en gris, sin figura ni lugares (p1-linea.css:135-139). La
  * abierta, en arena (`d-gc.on`).
  */
-function TarjetaClase({ clase: c, estado, esCoach, abierta }: { clase: ClaseEquipo; estado: EstadoDelDia; esCoach: boolean; abierta: boolean }) {
-  const { abrirClase, ahora } = useContextoDeClases();
+function TarjetaClase({ clase: c, estado: delDia, esCoach, abierta }: { clase: ClaseEquipo; estado: EstadoDelDia; esCoach: boolean; abierta: boolean }) {
+  const { abrirClase, ahora, permisos } = useContextoDeClases();
+  const { abrir } = useHojasDeClases();
+  // La abierta sola de un día sin abrir se ve como las de un día abierto: blanca y con sus lugares (crítica 1, F1).
+  const estado: EstadoDelDia = delDia === 'sinAbrir' && c.abiertaSola ? 'abierto' : delDia;
+  const sinAbrir = estado === 'sinAbrir';
+  // Gerencia, en un día sin abrir: abrirla sola o volver a cerrarla; con alguien dentro, o sin «Abrir días», entra (vuelta 2).
+  const toque = alTocarLaClase(c, delDia === 'sinAbrir', puedeAbrirClases(permisos));
+  const alPresionar = () =>
+    toque === 'entrar'
+      ? abrirClase(c.id)
+      : abrir({ tipo: toque === 'abrir' ? 'abrir-clase' : 'cerrar-clase', clase: { id: c.id, dia: c.localDate, time: c.time, coach: c.coach }, desde: 'dia' });
   const cancelada = c.status === 'cancelada';
   const cuando = estado !== 'hoy' || cancelada ? null : c.terminada || c.startsAt.getTime() <= ahora.getTime() ? cuandoEmpieza(c, ahora, 'celular') : null;
   const lugares = etiquetaDeLugares(c, estado, esCoach);
@@ -447,10 +483,20 @@ function TarjetaClase({ clase: c, estado, esCoach, abierta }: { clase: ClaseEqui
     <Link
       href={hrefClases({ dia: c.localDate, clase: c.id })}
       scroll={false}
-      onClickCapture={alTocar(() => abrirClase(c.id))}
+      onClickCapture={alTocar(alPresionar)}
+      aria-haspopup={toque === 'entrar' ? undefined : 'dialog'}
       aria-current={abierta ? 'true' : undefined}
       aria-label={[timeLabel(c.time), quien, cancelada ? 'Cancelada' : !esCoach && lugares, esCoach && esperan > 0 && 'Llena', cuando?.texto].filter(Boolean).join(', ')}
-      className={cn(TOQUE, 'block h-full rounded-[1.5rem] @min-[34rem]/dia:rounded-[1.25rem]', abierta ? 'bg-arena' : cn('bg-card shadow-card', SUBE))}
+      className={cn(
+        TOQUE_LLENA,
+        'block h-full rounded-[1.5rem] @min-[34rem]/dia:rounded-[1.25rem]',
+        abierta
+          ? 'bg-arena'
+          : sinAbrir
+            ? // `.c1a-sin` y su `:hover` (c1-a.css:33-34): blanca con la misma línea; sube como las demás.
+              cn(SIN_ABRIR, 'lg:hover:-translate-y-0.5 lg:hover:bg-card motion-reduce:lg:hover:translate-y-0')
+            : cn('bg-card shadow-card', SUBE),
+      )}
     >
       <span className={cn('flex min-h-[5.5rem] items-center gap-3.5 py-3 pr-[1.125rem] @min-[34rem]/dia:hidden', esCoach ? 'pl-5' : 'pl-3 @max-[19rem]/dia:pl-5')}>
         {!esCoach && <FotoCoach coach={c.coach} gris={cancelada} fondo={fondo} />}

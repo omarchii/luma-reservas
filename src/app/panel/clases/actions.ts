@@ -18,7 +18,7 @@ import { guardarNota } from '@/lib/equipo/nota';
 import { paraMover } from '@/lib/equipo/para-mover';
 import { buscarAlumnas, cambiarPorAlumna, cancelarPorAlumna, cancelarTardeYRegresar, quedanAlumnas, reservarPorAlumna } from '@/lib/equipo/reservas';
 import { DIAS_VENCIDO, MOTIVOS_DEVOLVER } from '@/lib/equipo/saldo';
-import { semanaParaEquipo } from '@/lib/equipo/semana';
+import { diasCerradosDeLaSemana, semanaParaEquipo } from '@/lib/equipo/semana';
 import { entrada, id, idAlumna, motivo, runEquipoAction, runEquipoRead, texto } from '@/lib/equipo/sesion';
 import { ventanaDeDias } from '@/lib/panel/clases/ventana';
 // «Todos los lunes» (crítica 1, F2): imports en renglones propios, para no tocar los de arriba.
@@ -79,6 +79,10 @@ const refrescar = <T>(r: ActionResult<T>) => {
 
 export async function diaAction(date: string) {
   return runEquipoRead(async (e) => diaParaEquipo(db, e, entrada(fecha, date), new Date()), 'diaAction');
+}
+/** Junto con el día, en Clases: qué días de su semana están cerrados enteros (crítica 1, decisión 1: los siete días no les dicen «Sin abrir»). */
+export async function diasCerradosAction(date: string) {
+  return runEquipoRead(async (e) => diasCerradosDeLaSemana(db, e, entrada(fecha, date), new Date()), 'diasCerradosAction');
 }
 export async function claseAction(classId: string) {
   return runEquipoRead(async (e) => {
