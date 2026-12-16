@@ -1,6 +1,6 @@
 # Spec 3b · La alumna paga
 
-**Fecha:** 2026-12-16. **Rama:** `reservas-spec-3b` (worktree `r-spec-3b`), sin unir. **Escrita con:** Fable, xhigh. **Estado:** diseño aprobado por partes por el usuario el 2026-12-16; revisada en un agente aparte (Opus, high: 1 bloqueante, 11 importantes y 10 menores, todos aplicados; `luma-docs`, `research\revisiones\spec-3b-revision-2026-12-16.md`). Esta versión escrita espera su OK.
+**Fecha:** 2026-12-16. **Rama:** `reservas-spec-3b` (worktree `r-spec-3b`), sin unir. **Escrita con:** Fable, xhigh. **Estado:** **aprobada por el usuario el 2026-12-16**; revisada en un agente aparte (Opus, high: 1 bloqueante, 11 importantes y 10 menores, todos aplicados; `luma-docs`, `research\revisiones\spec-3b-revision-2026-12-16.md`).
 
 Es la «spec 3b» de `PAQUETES-3-4-5.md` §3. Parte de la spec 3 (`2026-12-08-pagos-dinero-design.md`), que trae las tablas, los estados, la capa de pagos, el aviso de la pasarela y los candados: aquí no se repiten, se citan como «spec 3 §N». Donde esta spec le cambia algo, lo dice la sección 15.
 
