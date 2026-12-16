@@ -85,7 +85,7 @@ function pinta(c = dos, open = true) {
       <HojaCancelarClase hoja={{ tipo: 'cancelar-clase', clase: c }} open={open} onOpenChange={alCerrar} />
     </Contexto>,
   );
-  return { html, texto: html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '), error: /role="alert"[^>]*>.*?<\/svg>(.*?)<\/p>/.exec(html)?.[1] ?? null };
+  return { html, texto: html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '), error: /role="alert"[^>]*>.*?<\/svg><span[^>]*>(.*?)<\/span><\/p>/.exec(html)?.[1] ?? null };
 }
 /** Toca un botón de los recién pintados, espera a que conteste y vuelve a pintar. */
 async function tocar(texto: string, c = dos) {
@@ -242,7 +242,7 @@ describe('quién pide que no haya empezado (decisión del usuario, 2026-12-16)',
     react.i = 0;
     react.botones = [];
     const html = renderToStaticMarkup(<CancelarClase clase={dos} hoy="2026-12-09" abierta volver={alVolver} cerrar={() => alCerrar(false)} soloSinEmpezar />);
-    return { html, error: /role="alert"[^>]*>.*?<\/svg>(.*?)<\/p>/.exec(html)?.[1] ?? null };
+    return { html, error: /role="alert"[^>]*>.*?<\/svg><span[^>]*>(.*?)<\/span><\/p>/.exec(html)?.[1] ?? null };
   }
   const alVolver = vi.fn();
 
