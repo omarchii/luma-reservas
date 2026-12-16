@@ -10,11 +10,11 @@ import { AField } from '@/components/alumna/field';
 import { ANotice } from '@/components/alumna/notice';
 import { APhoneField } from '@/components/alumna/phone-field';
 import { OTRA_PESTANA } from '@/components/alumna/se-abre';
-import { ASheetFooter, ASheetHeader } from '@/components/alumna/sheet';
+import { ASheetHeader, PIE_FIJO } from '@/components/alumna/sheet';
 import { AStepHeader } from '@/components/alumna/step-header';
 import { aInlineLink } from '@/components/alumna/text-link';
 import { ALUMNA_NETWORK_ERROR } from '@/lib/alumna/auth-messages';
-import { FECHA_VACIA, avisoDeFecha, fechaIso, type PartesFecha } from '@/lib/alumna/fecha-nacimiento';
+import { FECHA_VACIA, fechaIso, type PartesFecha } from '@/lib/alumna/fecha-nacimiento';
 import { PRIVACY_URL, TERMS_URL } from '@/lib/alumna/legal';
 import { primeroQueFalta, revisarTusDatos, type ErroresTusDatos } from '@/lib/alumna/tus-datos';
 import { studioDate } from '@/lib/booking/time';
@@ -82,14 +82,24 @@ export function ProfileStep({ step, account, termsVersion, onDone, onLeave }: St
   const avisoDe = (k: 'name' | 'lastName' | 'phone' | 'aceptaTerminos') => faltan[k] ?? errorOf(k);
   // Lo que contestó el servidor marca los tres (no dice cuál parte).
   const errorFecha: ErroresFecha | null = faltan.fecha ?? (error?.field === 'birthDate' ? { partes: ['dia', 'mes', 'anio'], texto: error.message } : null);
-  // `.gl-err`: con cualquier aviso en un campo, también el de la fecha mientras escribe («Abril tiene 30 días.», `imp`).
-  const hayAvisos = Object.values(faltan).some(Boolean) || !!error?.field || !!avisoDeFecha(fecha, hoy);
+  // `.gl-err`: con lo que marcó «Continuar» o el servidor. El aviso de la fecha mientras escribe no cambia el aire (`l-fec`,
+  // `revisa()`): los campos siguen a 8 y el formulario no brinca bajo el dedo.
+  const hayAvisos = Object.values(faltan).some(Boolean) || !!error?.field;
   // «Todo vacío» (`gl-err-todo`): cada cosa que se ve tiene su aviso.
   const todos = !!(faltan.name && faltan.lastName && faltan.phone && faltan.fecha && (account.terminosAceptados || faltan.aceptaTerminos));
 
   return (
     <>
-      <ASheetHeader step={<AStepHeader n={step.n} of={step.of} name={step.name} />} title="¿Cómo te llamas?" />
+      <ASheetHeader
+        step={
+          // `.gl-err-todo .hoja{gap:12px}` también acorta de la manija al paso (solo celular: en tableta y computadora no hay
+          // manija, `.tel.tab .ln .hoja>.asa{display:none}`) y del paso al título; a 360, a 8.
+          <div className={cn(todos && '-mb-1 max-[600px]:min-[381px]:-mt-1 max-[380px]:-mt-2 max-[380px]:-mb-2')}>
+            <AStepHeader n={step.n} of={step.of} name={step.name} />
+          </div>
+        }
+        title="¿Cómo te llamas?"
+      />
       <form
         id="datos"
         onSubmit={save}
@@ -103,7 +113,7 @@ export function ProfileStep({ step, account, termsVersion, onDone, onLeave }: St
           // `.gl-err-todo .hoja{gap:12px}`: 12 entre piezas; los 16 de la hoja sobre el formulario se acortan a 12 (y a 8 a 360,
           // con 4 dentro de cada campo y 16 abajo en vez de 24: `.tel.a360 .ln.gl-err-todo`).
           'data-errores-todo:-mt-1 data-errores-todo:gap-3',
-          'max-[380px]:data-errores-todo:-mt-2 max-[380px]:data-errores-todo:-mb-2 max-[380px]:data-errores-todo:gap-2 max-[380px]:data-errores-todo:[&_[data-campo]]:gap-1',
+          'max-[380px]:data-errores-todo:-mt-2 max-[380px]:data-errores-todo:gap-2 max-[380px]:data-errores-todo:[&_[data-campo]]:gap-1',
         )}
       >
         {/* `.gl-dat .dos{align-items:start}`: nombre y apellido alineados arriba aunque solo uno tenga aviso. */}
@@ -165,7 +175,10 @@ export function ProfileStep({ step, account, termsVersion, onDone, onLeave }: St
           errores={errorFecha}
         />
         {error && !error.field && !error.offline ? <ANotice tone="error">{error.message}</ANotice> : null}
-        <div className="mt-3 flex flex-col gap-2">
+        {/* El pie (`.hoja>.pie{position:sticky}`, §3): la casilla, «Continuar» y el correo, siempre a la vista en celular; lo que
+            rueda pasa por debajo. En celular, 12 de aire propio sobre el espacio entre piezas, como el `padding-top` del pie del
+            dibujo; a 360 con todo vacío, 16 abajo en vez de 24 (`.tel.a360 .ln.gl-err-todo .hoja{padding-bottom:16px}`). */}
+        <div className={cn('mt-3 flex flex-col gap-2', PIE_FIJO, 'max-[600px]:mt-0 max-[600px]:pt-3', todos && 'max-[380px]:pb-[calc(env(safe-area-inset-bottom)+16px)]!')}>
           {account.terminosAceptados ? null : (
             <AConsent
               id="terminos"
@@ -198,18 +211,16 @@ export function ProfileStep({ step, account, termsVersion, onDone, onLeave }: St
           {error?.offline ? (
             <ASinInternet id="continuar-falla" />
           ) : null}
+          {/* El correo con que entró, dentro del pie como `.otro` del dibujo (`align-self:center`), a 8 px de «Continuar» (a-nom).
+              A 360 con todo vacío se va (`.tel.a360 .ln.gl-err-todo .otro{display:none}`): ningún aviso queda bajo el botón. */}
+          <p className={cn('flex max-w-full flex-wrap items-baseline justify-center gap-x-2.5 self-center text-center text-sm leading-normal text-(--a-txt2)', todos && 'max-[380px]:hidden')}>
+            <span className="max-w-full break-all">{account.email}</span>
+            <button type="button" onClick={onLeave} disabled={busy} className={`${aInlineLink} whitespace-nowrap`}>
+              Usar otro correo
+            </button>
+          </p>
         </div>
       </form>
-      {/* A 8 px de «Continuar», como las piezas del pie del dibujo (a-nom): la hoja separa con 16. */}
-      {/* A 360 con todo vacío se va (`.tel.a360 .ln.gl-err-todo .otro{display:none}`): ningún aviso queda bajo el botón. */}
-      <ASheetFooter className={cn('-mt-2 pt-0', todos && 'max-[380px]:hidden')}>
-        <p className="flex max-w-full flex-wrap items-baseline justify-center gap-x-2.5 text-sm leading-normal text-(--a-txt2)">
-          <span className="max-w-full break-all">{account.email}</span>
-          <button type="button" onClick={onLeave} disabled={busy} className={`${aInlineLink} whitespace-nowrap`}>
-            Usar otro correo
-          </button>
-        </p>
-      </ASheetFooter>
     </>
   );
 }
