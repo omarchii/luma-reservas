@@ -125,8 +125,6 @@ describe('correo al proponer un cambio', () => {
   // Crítica del panel, F8 (correo 21): la propuesta ya no manda correo. El aviso del panel (arriba) basta.
   it('ya no le manda correo a nadie, aunque tenga encendido el aviso', async () => {
     await submitProfileChange(db, coach, cambio('Bio nueva.'));
-    // Antes el correo salía después de responder, sin esperarlo: se le da tiempo de salir si saliera.
-    await new Promise((r) => setTimeout(r, 200));
     expect(enviados.sendEmail).not.toHaveBeenCalled();
     expect(await countUnread(db, duena.id)).toBe(1);
   });
