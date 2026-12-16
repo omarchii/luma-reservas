@@ -248,6 +248,38 @@ test.describe('Gerencia', () => {
     await revisarAccesibilidad(page);
   });
 
+  test('una clase sin abrir: tocarla pregunta «¿Abrir solo esta clase?»; la ✕, sin red y «Ver la clase» (crítica 1, F1)', async ({ page }) => {
+    // No gasta estado: lo que llega al servidor se corta.
+    const d = datosClases();
+    await visit(page, enClases({ dia: d.sinAbrir.dia }));
+    const ultima = tarjetas(page).last();
+    await expect(ultima).toContainText('Sin abrir');
+    await expect(ultima).toHaveAttribute('aria-haspopup', 'dialog');
+    const id = new URL((await ultima.getAttribute('href'))!, 'http://x').searchParams.get('clase');
+    const h = page.getByRole('dialog', { name: '¿Abrir solo esta clase?' });
+    await ultima.click();
+    await expect(h.getByRole('button', { name: 'Abrir esta clase' })).toBeVisible();
+    await expect(h.getByRole('button', { name: 'Ver la clase' })).toBeVisible();
+    await revisarAccesibilidad(page);
+    await h.getByRole('button', { name: 'Cerrar', exact: true }).click();
+    await expect(h).toBeHidden();
+    await expect(ultima).toBeFocused();
+
+    await ultima.click();
+    await page.route('**/panel/clases**', (r) => (r.request().method() === 'POST' ? r.abort() : r.continue()));
+    await h.getByRole('button', { name: 'Abrir esta clase' }).click();
+    await expect(h.getByRole('alert')).toHaveText('No se pudo abrir. Revisa tu internet y vuelve a intentar.');
+    await expect(h.getByRole('button', { name: 'Ver la clase' })).toHaveCount(0);
+    await page.unroute('**/panel/clases**');
+    await h.getByRole('button', { name: 'Cerrar', exact: true }).click();
+    await expect(ultima).toContainText('Sin abrir');
+
+    await ultima.click();
+    await h.getByRole('button', { name: 'Ver la clase' }).click();
+    await expect(h).toBeHidden();
+    await expect(page).toHaveURL((u) => u.searchParams.get('clase') === id);
+  });
+
   test('un día después de lo armado no ofrece «Abrir ya» (el servidor lo rechazaría: `sePuedeAbrir`)', async ({ page }) => {
     await visit(page, enClases({ dia: datosClases().cerradoTarde.dia }));
     await expect(tarjetas(page).first()).toContainText('Sin abrir');
@@ -365,6 +397,10 @@ test.describe('Recepción', () => {
     await visit(page, enClases({ dia: datosClases().sinAbrir.dia }));
     await expect(tarjetas(page).first()).toContainText('Sin abrir');
     for (const b of ['Abrir ya', 'Cerrar este día', 'Agregar una clase']) await expect(page.getByRole('button', { name: b })).toHaveCount(0);
+    // Sin «Abrir días», tocar una clase sin abrir entra a ella, como siempre.
+    await tarjetas(page).first().click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page).toHaveURL(/[?&]clase=/);
   });
 });
 

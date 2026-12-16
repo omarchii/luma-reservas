@@ -16,6 +16,7 @@ import { coachesQueYaNoDan } from '@/lib/booking/reabrir';
 import { getBookingRules } from '@/lib/booking/rules';
 import { addDays, isRealDate, studioDate, studioInstant, studioTime, weekdayOf } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
+import { diaCerrado } from '@/lib/panel/clases/semana';
 import type { PhotoStorage } from '@/lib/photos/storage';
 import { SIN_PERMISO, acceso, termino, type Equipo } from './acceso';
 
@@ -215,4 +216,43 @@ export async function semanaParaEquipo(
     return dia;
   });
   return { lunes, vistaHasta, dias };
+}
+
+/**
+ * Los días de la semana de `dia` (de lunes a domingo) que están cerrados enteros, sin ninguna en pie: los que su pantalla del
+ * día enseña como «El … el estudio está cerrado» (`diaCerrado`, como la semana). Para los siete días de computadora: a un día
+ * cerrado no se le dice «Sin abrir» (crítica 1, decisión 1 del plan; dibujo `c1est`, c1-a.js:25). Quien ve solo las suyas
+ * cuenta solo las suyas, como en su día. `dia`, ya revisado (la acción lo hace).
+ */
+export async function diasCerradosDeLaSemana(db: DbOrTx, e: Equipo, dia: string, now: Date): Promise<string[]> {
+  if (!e.permissions.has('clases.ver_todas') && !e.permissions.has('clases.ver_propias')) throw new UserFacingError(SIN_PERMISO);
+  const lunes = addDays(dia, -weekdayOf(dia));
+  const rules = await getBookingRules(db);
+  const filas = await db
+    .select()
+    .from(classSession)
+    .where(and(gte(classSession.localDate, lunes), lte(classSession.localDate, addDays(lunes, 6))))
+    .orderBy(asc(classSession.startsAt));
+  // Sin ninguna en pie, quién canceló y si su coach ya no da clases no cambian lo que está cerrado (`turnosCerrados`).
+  const porDia = Map.groupBy(
+    filas.filter((c) => acceso(e, c, now, rules).ver),
+    (c) => c.localDate,
+  );
+  return [...porDia]
+    .filter(([fecha, clases]) =>
+      diaCerrado(
+        {
+          fecha,
+          clases: clases.map((c) => ({
+            time: studioTime(c.startsAt),
+            durationMinutes: c.durationMinutes,
+            status: c.status as ClaseDeLaSemana['status'],
+            cancelada: c.status === 'cancelada' ? { origen: c.cancelOrigen ?? 'clase', por: null } : null,
+          })),
+        },
+        now,
+      ),
+    )
+    .map(([fecha]) => fecha)
+    .sort();
 }

@@ -319,3 +319,29 @@ describe('quién ve qué', () => {
     }
   });
 });
+
+describe('los días cerrados de la semana, para los siete días del día (crítica 1, decisión 1)', () => {
+  it('solo los cerrados enteros, sin ninguna en pie, de la semana del día que se ve; abiertos o sin abrir', async () => {
+    for (const f of ['2026-12-01', '2026-12-02', '2026-12-04', '2026-12-07']) for (const h of ['08:00', '18:00']) await makeClass(db, studio, f, h);
+    const sola = await makeClass(db, studio, '2026-12-03', '08:00');
+    await makeClass(db, studio, '2026-12-05', '08:00'); // el sábado sigue en pie
+    await cerrarDia(db, gerencia, { date: '2026-12-01', parte: 'dia' }, NOW); // ya lo ven
+    await cerrarDia(db, gerencia, { date: '2026-12-02', parte: 'manana' }, NOW); // solo la mañana
+    await cancelClass(db, SISTEMA, { classId: sola }, NOW); // una cancelada sola no cierra el día
+    await cerrarDia(db, gerencia, { date: '2026-12-04', parte: 'dia' }, NOW); // aún no lo ven
+    await cerrarDia(db, gerencia, { date: '2026-12-07', parte: 'dia' }, NOW); // la semana que sigue
+    expect(await semana.diasCerradosDeLaSemana(db, gerencia, '2026-12-03', NOW)).toEqual(['2026-12-01', '2026-12-04']);
+    expect(await semana.diasCerradosDeLaSemana(db, await makeEquipo(db, 'recepcion'), '2026-11-30', NOW)).toEqual(['2026-12-01', '2026-12-04']);
+  });
+
+  it('quien ve solo las suyas cuenta solo las suyas; sin ver clases, nada', async () => {
+    const [ross] = await db.insert(teamMember).values({ name: 'Ross', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning({ id: teamMember.id });
+    await makeClass(db, studio, '2026-12-04', '08:00');
+    await cerrarDia(db, gerencia, { date: '2026-12-04', parte: 'dia' }, NOW);
+    // Después de cerrar, una de Ross en pie: para Gerencia el día ya no está cerrado; para Gaby, que no la ve, sí.
+    await db.insert(classSession).values({ localDate: '2026-12-04', startsAt: at('2026-12-04', '19:30'), durationMinutes: 50, coachId: ross.id });
+    expect(await semana.diasCerradosDeLaSemana(db, gerencia, '2026-12-04', NOW)).toEqual([]);
+    expect(await semana.diasCerradosDeLaSemana(db, await makeEquipo(db, 'coach', { coachId: studio.coachId }), '2026-12-04', NOW)).toEqual(['2026-12-04']);
+    await expect(semana.diasCerradosDeLaSemana(db, await makeEquipo(db, 'coach', { permissions: ['clases.nota'] }), '2026-12-04', NOW)).rejects.toThrow(SIN_PERMISO);
+  });
+});

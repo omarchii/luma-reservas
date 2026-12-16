@@ -28,6 +28,8 @@ export type ClasesVistaProps = {
   ventana: VentanaDeDias;
   permisos: PermissionKey[];
   dia: Leido<ClaseEquipo[]>;
+  /** Los días de la semana de `dia` cerrados enteros (`diasCerradosAction`): en los siete días no dicen «Sin abrir». Sin leer, ninguno. */
+  cerrados?: readonly string[];
   /** La clase de `&clase=`; `null` si no hay o si esta persona no la ve (entonces solo el día: contrato del Inicio). */
   clase: Leido<ClaseEquipo> | null;
   /** Solo con `vista=semana`. */
@@ -47,7 +49,7 @@ export type ClasesVistaProps = {
  * El día va siempre en el mismo lugar del árbol, con y sin clase y también en la semana: React no lo vuelve a montar, así
  * que al cerrar la clase el foco regresa a la tarjeta que se tocó (`enfocarAlCerrar`) y el día conserva su estado.
  */
-export function ClasesVista({ direccion, ventana, permisos: lista, dia, clase, semana, foto, leido }: ClasesVistaProps) {
+export function ClasesVista({ direccion, ventana, permisos: lista, dia, cerrados, clase, semana, foto, leido }: ClasesVistaProps) {
   const router = useRouter();
   const [yendo, empezar] = useTransition();
   const permisos = useMemo(() => new Set(lista), [lista]);
@@ -129,7 +131,7 @@ export function ClasesVista({ direccion, ventana, permisos: lista, dia, clase, s
         <div className="lg:hidden">
           <DiasCelular dia={direccion.dia} />
         </div>
-        <VistaDia dia={direccion.dia} clases={dia.ok ? dia.data : null} error={dia.ok ? null : dia.error} claseAbierta={abierta?.id ?? null} />
+        <VistaDia dia={direccion.dia} clases={dia.ok ? dia.data : null} error={dia.ok ? null : dia.error} cerrados={cerrados} claseAbierta={abierta?.id ?? null} />
       </ConLado>
     </HojasDeClasesProvider>
   );
