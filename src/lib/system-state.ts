@@ -6,7 +6,6 @@ import { systemState } from '@/db/schema';
 export type StateKey =
   | 'limpieza.ultima' // fecha ISO de la última limpieza diaria
   | 'github.token_vence' // fecha ISO en que vence el token de publicar, según GitHub
-  | 'github.token_aviso' // fecha ISO del último correo de "tu token vence pronto"
   | 'permisos.roles_iniciados' // roles cuya plantilla ya se llenó una vez (string[])
   | 'permisos.reparto.reservas-panel' // cuándo se repartieron los permisos del panel de reservas a las cuentas que ya existían
   | 'permisos.reparto.alumnas-panel' // cuándo se repartieron los permisos de Alumnas del panel a las cuentas que ya existían

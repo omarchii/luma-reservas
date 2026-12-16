@@ -31,7 +31,6 @@ export function checkEnv(env: Record<string, string | undefined> = process.env) 
     }
     if (env.ALUMNA_CODIGO_FIJO) throw new Error('ALUMNA_CODIGO_FIJO es solo para pruebas: quítala en producción');
     if (env.ALUMNA_FILTRADAS_LOCAL) throw new Error('ALUMNA_FILTRADAS_LOCAL es solo para pruebas: quítala en producción');
-    if (!env.CORREO_DESARROLLADOR) throw new Error('Falta CORREO_DESARROLLADOR en producción (a dónde llegan los avisos técnicos, como el vencimiento del token)');
     if (env.PHOTO_STORAGE === 'r2' && !/^[0-9a-f]{32}$/.test(env.R2_ACCOUNT_ID ?? '')) {
       throw new Error('R2_ACCOUNT_ID debe ser el Account ID de Cloudflare (32 caracteres, letras a-f y números). No pegues ahí el "Token value".');
     }

@@ -14,9 +14,7 @@ import { cn } from '@/lib/utils';
 import { AccountPhoto } from './account-photo';
 import { NombreRenglon } from './name-form';
 import { PasswordForm } from './password-form';
-import { RequestEmailToggle } from './request-email-toggle';
 import { SessionsCard } from './sessions-card';
-import { showRequestEmailToggle } from './show-email-toggle';
 import { TextSizePicker } from './text-size-picker';
 
 /** Las dos tarjetas (`.d-tj.b3-tj`, p3-linea.css:41-42): `8 20` en celular y `10 24` en computadora, renglones con línea fina. */
@@ -37,8 +35,6 @@ export default async function CuentaPage() {
   // El de quien maneja las cuentas lo cambia Soporte; el de las demás, quien las maneja (src/lib/accounts/email-change.ts).
   const manager = can(member, 'cuentas.gestionar');
   const quienCambiaCorreo = support ? null : manager ? 'Soporte' : 'Gerencia';
-  // Solo quien revisa solicitudes, y no en "Ver como" (es un ajuste de la persona real).
-  const avisosPorCorreo = showRequestEmailToggle({ member: real, viewing: !!viewed });
 
   return (
     <div className="@container mx-auto flex w-full max-w-[60rem] flex-col gap-4 lg:gap-6">
@@ -74,7 +70,6 @@ export default async function CuentaPage() {
         <Card className={TARJETA} style={{ '--i': 2 } as React.CSSProperties}>
           <h2 className={TITULO_TARJETA}>El panel</h2>
           {viewed ? <RenglonDato icono={<Lock />} titulo="Tamaño de la letra" apoyo="En «Ver como» no se cambia la letra." /> : <TextSizePicker initial={textSize} />}
-          {avisosPorCorreo && <RequestEmailToggle initial={extras.emailOnRequests} />}
           {viewed ? <p className="border-t py-4 text-muted-ink">En «Ver como» no se sale. Usa «Volver a mi panel», abajo.</p> : <SessionsCard />}
         </Card>
       </div>
