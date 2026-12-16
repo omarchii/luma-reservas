@@ -78,8 +78,9 @@ export default async function CuentaPage() {
           <div className="flex items-center gap-3.5 lg:hidden">{yo}</div>
 
           {/* Computadora, arriba: tú (lleva a Mis datos cuando existe) y tu paquete, con su borde de 1 px transparente (`.tj` del
-              dibujo, como las del mosaico): 150 de alto y el mosaico en 302 a 1280 (acceso, página 2, `k-cta-1280`). */}
-          <div className="grid gap-4 lg:grid-cols-[5fr_7fr] lg:items-stretch">
+              dibujo, como las del mosaico): 150 de alto y el mosaico en 302 a 1280 (acceso, página 2, `k-cta-1280`). Columnas con
+              `minmax(0,…)` (`.cu2-a`): el correo cortado en un renglón no ensancha la de la izquierda. */}
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-stretch">
             {datos?.href ? (
               <Link href={datos.href} aria-label={`Mis datos: ${nombre}`} className="hidden items-center gap-4 rounded-[24px] border border-transparent bg-(--a-card) p-5 shadow-(--a-card-shadow) outline-none focus-visible:ring-2 focus-visible:ring-ink lg:flex">
                 {yo}
