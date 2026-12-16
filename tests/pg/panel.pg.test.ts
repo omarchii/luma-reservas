@@ -6,7 +6,7 @@ import { deliverableUntil } from '@/lib/avisos/vigencia';
 import { markAttendance } from '@/lib/booking/attendance';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
-import { cancelClass, closeDay } from '@/lib/booking/class-cancel';
+import { CLASE_YA_EMPEZO, cancelClass, closeDay } from '@/lib/booking/class-cancel';
 import { changeClassCoach, moveClass } from '@/lib/booking/class-move';
 import { closeFinishedClasses, sendReminders } from '@/lib/booking/clock';
 import { balanceOf, notifyStudent } from '@/lib/booking/core';
@@ -432,6 +432,44 @@ describe('el panel con Postgres real', () => {
       expect((await avisos(s.id)).filter((n) => n.kind === 'clase_cancelada'), primero).toHaveLength(1);
       expect((await ctx.db.select().from(auditLog).where(eq(auditLog.entityId, cls))).map((a) => a.action), primero).toEqual(['clase.cancelar']);
       expect(await invariantesReservas(ctx.db, s.id, now), primero).toEqual([]);
+    }
+  });
+
+  it('«Cancelar toda la clase» desde el Inicio (F9): la hoja se abrió antes y se manda ya empezada; se decide con la clase bloqueada, y Clases sí la cancela (decisión del usuario, 2026-12-16)', async () => {
+    // 1. Se manda a las 8:05 (la hoja se abrió antes de las 8): espera el candado y no cancela; detrás, Clases sí.
+    {
+      const dia = '2026-12-14';
+      const s = await withPackage('F9 ya empezó');
+      const cls = await makeClass(ctx.db, studio, dia, '08:00');
+      const bookingId = await reservar(s.id, cls, studioInstant(dia, '06:00'));
+      const now = studioInstant(dia, '08:05');
+      const inicio = () => cancelarClase(ctx.newDb(), gerencia, { classId: cls, soloSinEmpezar: true }, now);
+      const clases = () => cancelarClase(ctx.newDb(), gerencia, { classId: cls, reason: 'La coach no llegó' }, now);
+      const r = await overlap<unknown>(holdClass(cls), [inicio, clases], { inOrder: true });
+      expect(motivo(r[0])).toBe(CLASE_YA_EMPEZO);
+      expect(r[1].status).toBe('fulfilled');
+      expect((await claseDe(cls)).status).toBe('cancelada');
+      expect((await reservaDe(bookingId)).status).toBe('cancelada');
+      expect(await balanceOf(ctx.db, s.pkg)).toBe(12);
+      expect((await ctx.db.select().from(auditLog).where(eq(auditLog.entityId, cls))).map((a) => a.action)).toEqual(['clase.cancelar']);
+    }
+    // 2. Lo que se leyó antes del candado decía 9:00 (aún no empieza); mientras espera, la clase queda a las 8:00. A las 8:30
+    // ya empezó: lo dice la fila bloqueada, no la de antes.
+    {
+      const dia = '2026-12-15';
+      const s = await withPackage('F9 cambió la hora');
+      const cls = await makeClass(ctx.db, studio, dia, '09:00');
+      const bookingId = await reservar(s.id, cls, studioInstant(dia, '06:00'));
+      const now = studioInstant(dia, '08:30');
+      const aLasOcho = (tx: Tx) => tx.update(classSession).set({ startsAt: studioInstant(dia, '08:00') }).where(eq(classSession.id, cls));
+      const inicio = () => cancelarClase(ctx.newDb(), gerencia, { classId: cls, soloSinEmpezar: true }, now);
+      const r = await overlap<unknown>(aLasOcho, [inicio]);
+      expect(motivo(r[0])).toBe(CLASE_YA_EMPEZO);
+      expect((await claseDe(cls)).status).toBe('programada');
+      expect((await reservaDe(bookingId)).status).toBe('reservada');
+      expect(await balanceOf(ctx.db, s.pkg)).toBe(11);
+      expect(await ctx.db.select().from(auditLog).where(eq(auditLog.entityId, cls))).toEqual([]);
+      expect((await avisos(s.id)).filter((n) => n.kind === 'clase_cancelada')).toEqual([]);
     }
   });
 });

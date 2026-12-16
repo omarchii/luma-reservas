@@ -124,7 +124,8 @@ export function HojaCancelar({
       />
     );
   } else if (paso.tipo === 'toda') {
-    cuerpo = <CancelarClase clase={paso.clase} hoy={hoy} volver={() => aQuien(paso.clase)} cerrar={cerrar} />;
+    // Solo si aún no empieza, aunque la hoja se abriera antes: lo frena el servidor (decisión del usuario, 2026-12-16).
+    cuerpo = <CancelarClase clase={paso.clase} hoy={hoy} volver={() => aQuien(paso.clase)} cerrar={cerrar} soloSinEmpezar />;
   } else {
     cuerpo = <ReservaPorCancelar clase={paso.clase} reserva={paso.reserva} hoy={hoy} volver={() => aQuien(paso.clase)} cerrar={cerrar} />;
   }

@@ -40,11 +40,13 @@ export const PARTE_NO_VALE = 'Revisa qué parte del día.';
  * reloj ya pasó a tomada o falta. Al día siguiente, «Esta clase ya terminó.».
  * `reason` es lo que el equipo escribió para las alumnas («Qué les decimos»): va en su aviso. Regresa cuántas reservas
  * regresaron y a cuántas alumnas distintas se avisó (una canceló tarde sin que le costara: no se le avisa).
+ * `soloSinEmpezar`: «Cancelar toda la clase» desde el Inicio (crítica 1, F9) no cancela una que ya empezó
+ * (`CLASE_YA_EMPEZO`); Clases no lo pasa y sigue cancelando el mismo día la que ya empezó o terminó.
  */
 export async function cancelClass(
   db: Db,
   actor: StudioActor,
-  input: { classId: string; reason?: string },
+  input: { classId: string; reason?: string; soloSinEmpezar?: boolean },
   now: Date,
   alGuardar?: (tx: Tx, cls: ClassRow) => Promise<void>,
 ): Promise<{ returned: number; avisadas: number }> {
@@ -52,6 +54,9 @@ export async function cancelClass(
   return inBookingTx(db, async (tx) => {
     const cls = await lockClass(tx, input.classId);
     if (cls.status !== 'programada') throw new UserFacingError('Esta clase ya estaba cancelada.');
+    // Desde el Inicio (F9), solo las que aún no empiezan, aunque la hoja se abriera antes (decisión del usuario, 2026-12-16).
+    // Se ve con la clase ya bloqueada, la misma fila con la que se decide todo lo demás. Clases no lo pide.
+    if (input.soloSinEmpezar && now.getTime() >= cls.startsAt.getTime()) throw new UserFacingError(CLASE_YA_EMPEZO);
     // Durante la clase sí se puede; ya terminada (aunque el reloj todavía no la cierre, o ya la cerró), solo ese mismo día.
     const terminada = cls.closedAt !== null || now.getTime() >= cls.startsAt.getTime() + cls.durationMinutes * 60_000;
     if (terminada && studioDate(now) !== cls.localDate) throw new UserFacingError('Esta clase ya terminó.');
@@ -165,7 +170,8 @@ export async function cancelClassInTx(
   return { returned: rows.length + tarde.length, avisadas: avisos.map((b) => b.studentId) };
 }
 
-const CLASE_YA_EMPEZO = 'Alguna de esas clases ya empezó, ya no está o no es de esa parte del día. Carga otra vez el día.';
+/** Cerrar un día con una clase que ya empezó; también «Cancelar toda la clase» desde el Inicio (`soloSinEmpezar`, F9). */
+export const CLASE_YA_EMPEZO = 'Alguna de esas clases ya empezó, ya no está o no es de esa parte del día. Carga otra vez el día.';
 const HAY_OTRA = 'Ese día ya tiene otra clase por cancelar. Carga otra vez el día.';
 const SIN_CLASES_POR_CANCELAR: Record<ParteDelDia, string> = {
   dia: 'Ese día ya no tiene clases por cancelar.',
