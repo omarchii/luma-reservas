@@ -1,6 +1,6 @@
 'use client';
 
-import { Smartphone, User, X } from 'lucide-react';
+import { User, X } from 'lucide-react';
 import { useState } from 'react';
 import { withdrawHealthAction } from '@/app/alumna/_acciones/salud';
 import { AButton } from '@/components/alumna/button';
@@ -21,9 +21,9 @@ type Props = {
   focoAlBorrar: () => HTMLElement | null;
 };
 
+// El contacto de emergencia ya no va con la salud (vive en Mis datos; primera crítica, PC5): la pregunta no lo nombra.
 const RENGLONES = [
   { icon: X, texto: 'Se borran tu lesión y lo de embarazo. No se pueden recuperar.' },
-  { icon: Smartphone, texto: 'Tu contacto de emergencia se queda.' },
   { icon: User, texto: 'Tu coach ya no lo verá antes de tu clase.' },
 ];
 

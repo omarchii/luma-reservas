@@ -6,7 +6,7 @@ import { mensajeBorrarCuenta, mensajeCorreoTomado, type MisDatos, type SaludVist
 import type { Alumna } from '@/lib/alumna/session';
 import { longDate, longDateShort } from '@/lib/dates';
 import { getLegalTexts } from '@/lib/legal/texts';
-import { phoneWithCode } from '@/lib/phone';
+import { displayPhone, phoneWithCode } from '@/lib/phone';
 
 /**
  * Mis datos (y Tu salud en computadora, que es una ventana sobre esta página): sus datos ya en palabras, lo de salud
@@ -26,6 +26,10 @@ export async function loadMisDatos(alumna: Alumna): Promise<{ datos: MisDatos; h
       celular: alumna.phone ? phoneWithCode(alumna.phone) : null,
       birthDate: alumna.birthDate,
       cumple: alumna.birthDate ? birthdayLabel(alumna.birthDate) : null,
+      contacto:
+        alumna.emergencyName || alumna.emergencyPhone
+          ? { nombre: alumna.emergencyName, telefono: alumna.emergencyPhone, celular: alumna.emergencyPhone ? displayPhone(alumna.emergencyPhone) : '' }
+          : null,
       correo: alumna.email,
       permisoEl: health?.consentAt ? longDate(health.consentAt) : null,
       waBorrarCuenta: wa ? whatsappLink(wa, mensajeBorrarCuenta(nombreCompleto)) : null,

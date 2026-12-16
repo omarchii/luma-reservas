@@ -432,21 +432,18 @@ export async function llenarDatos(hoja: Locator) {
 }
 
 /**
- * Termina Conócete con lo mínimo: lo de salud no se salta (lesión y embarazo se contestan y la casilla es obligatoria), así
- * que «No», «No», la casilla y «Continuar»; el contacto de emergencia sí puede ir vacío: «Ahora no» en «Tu contacto».
+ * Termina Conócete con lo mínimo: «No», «No», la casilla y «Guardar» (lo de salud no se salta; el contacto vive en Mis datos).
  */
 export async function terminarConocete(hoja: Locator) {
   await hoja.getByRole('group', { name: '¿Tienes alguna lesión o molestia?' }).getByRole('button', { name: 'No' }).click();
   await hoja.getByRole('group', { name: '¿Estás embarazada?' }).getByRole('button', { name: 'No' }).click();
   await hoja.getByText(/Acepto que LÜMA guarde estos datos para cuidarme/).click({ position: { x: 4, y: 4 } });
-  await hoja.getByRole('button', { name: 'Continuar' }).click();
-  await expect(hoja.getByRole('heading', { name: 'Tu contacto de emergencia.' })).toBeVisible();
-  await hoja.getByRole('button', { name: 'Ahora no', exact: true }).click();
+  await hoja.getByRole('button', { name: /^Guardar/ }).click();
   await expect(hoja.page().getByRole('dialog')).toHaveCount(0);
 }
 
 /**
- * Una alumna nueva con sus datos y Conócete («No», «No», su permiso y sin contacto), ya en la app: en Mis datos, Tu salud
+ * Una alumna nueva con sus datos y Conócete («No», «No» y su permiso), ya en la app: en Mis datos, Tu salud
  * dice «Actualizar». Para las pruebas que cambian sus datos (no tocan a Sofía).
  */
 export async function alumnaLista(page: Page, nombre: string): Promise<string> {

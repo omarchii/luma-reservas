@@ -1,6 +1,6 @@
 'use client';
 
-import { Cake, Heart, Mail, Smartphone, User, type LucideIcon } from 'lucide-react';
+import { Cake, Heart, Mail, Phone, Smartphone, User, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition, type ReactNode } from 'react';
@@ -47,10 +47,24 @@ function correoPartible(correo: string): ReactNode {
 }
 
 /**
- * Un renglón (`.f2-fl`): ícono en círculo marfil, etiqueta chica, el dato y «Cambiar». En celular 10 px entre piezas,
- * círculo de 36 y el dato de 16 px; en computadora 12, 40 y 17.
+ * Un renglón (`.f2-fl`): ícono en círculo marfil, etiqueta chica, el dato y «Cambiar» (o la `liga` que lleve, con su nombre
+ * para el lector en `ligaLabel`). En celular 10 px entre piezas, círculo de 36 y el dato de 16 px; en computadora 12, 40 y 17.
  */
-function Renglon({ icon: Icon, etiqueta, valor, onCambiar }: { icon: LucideIcon; etiqueta: string; valor: ReactNode; onCambiar: () => void }) {
+function Renglon({
+  icon: Icon,
+  etiqueta,
+  valor,
+  onCambiar,
+  liga = 'Cambiar',
+  ligaLabel,
+}: {
+  icon: LucideIcon;
+  etiqueta: string;
+  valor: ReactNode;
+  onCambiar: () => void;
+  liga?: string;
+  ligaLabel?: string;
+}) {
   return (
     <div className="flex min-h-[68px] items-center gap-2.5 py-2.5 lg:gap-3 [&+&]:border-t [&+&]:border-(--a-hair)">
       <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-background text-ink lg:size-10">
@@ -60,8 +74,8 @@ function Renglon({ icon: Icon, etiqueta, valor, onCambiar }: { icon: LucideIcon;
         <span className="text-sm leading-[1.45] text-(--a-txt2)">{etiqueta}</span>
         <b className="text-base leading-normal font-medium [overflow-wrap:break-word] lg:text-[17px] lg:[overflow-wrap:anywhere]">{valor}</b>
       </span>
-      <button type="button" aria-label={`Cambiar ${etiqueta.toLowerCase()}`} onClick={onCambiar} className={LIGA}>
-        <span>Cambiar</span>
+      <button type="button" aria-label={ligaLabel ?? `Cambiar ${etiqueta.toLowerCase()}`} onClick={onCambiar} className={LIGA}>
+        <span>{liga}</span>
       </button>
     </div>
   );
@@ -125,8 +139,8 @@ export function MisDatosVista({ datos, salud }: { datos: MisDatos; salud: SaludV
   }
 
   return (
-    // `h-av-cor-*` y `h-av-sal-*` de la 4c: en computadora, mientras está el aviso largo (el correo nuevo o lo de la salud
-    // borrada), las migas de arriba del título van a 0 en 150 ms y regresan al irse (al empezar a salir el aviso, como lo
+    // `h-av-cor-*` de la 4c: en computadora, mientras está el aviso largo (el correo nuevo; lo de la salud borrada ya es el
+    // corto, primera crítica de la alumna), las migas de arriba del título van a 0 en 150 ms y regresan al irse (al empezar a salir el aviso, como lo
     // demás que se apaga con él: `data-apaga-con-aviso` en alumna.css da la transición y la quita con «reducir movimiento»).
     // Apagadas, tampoco se tocan ni las alcanza el teclado (`invisible`).
     <div
@@ -146,6 +160,26 @@ export function MisDatosVista({ datos, salud }: { datos: MisDatos; salud: SaludV
             setAviso(null);
             setCorreo(true);
           }} />
+        {/* `contactoL` (primera crítica, PC5): sin contacto, «Sin contacto» y «Agregar»; con él, el nombre y el celular en gris, que
+            no se parte (`.gl-cto b i`), y «Cambiar». */}
+        <Renglon
+          icon={Phone}
+          etiqueta={DATOS.contacto.etiqueta}
+          valor={
+            datos.contacto ? (
+              <>
+                {datos.contacto.nombre}
+                {datos.contacto.nombre && datos.contacto.celular ? ' ' : null}
+                {datos.contacto.celular ? <span className="font-normal whitespace-nowrap text-(--a-txt2)">{datos.contacto.celular}</span> : null}
+              </>
+            ) : (
+              'Sin contacto'
+            )
+          }
+          liga={datos.contacto ? 'Cambiar' : 'Agregar'}
+          ligaLabel={datos.contacto ? 'Cambiar tu contacto de emergencia' : 'Agregar tu contacto de emergencia'}
+          onCambiar={() => abrirDato('contacto')}
+        />
       </section>
       {/* `.f2-sa`: el ícono con aro fino y corazón tierra, el texto y la liga. */}
       <section aria-label="Tu salud" className={cn(CARD, 'flex items-center gap-3 p-4')}>
@@ -249,7 +283,7 @@ export function MisDatosVista({ datos, salud }: { datos: MisDatos; salud: SaludV
         onBorrada={() => {
           setBorrar(false);
           releer();
-          if (desktop) avisar(SALUD_TEXTOS.borradaPc, true);
+          if (desktop) avisar(SALUD_TEXTOS.borradaPc);
           else avisar(SALUD_TEXTOS.borrada);
         }}
       />

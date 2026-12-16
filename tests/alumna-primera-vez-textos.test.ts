@@ -63,7 +63,7 @@ describe('textos que cambian durante la primera vez', () => {
     const enConocete = (await loadAlumna(db, state.id!))!;
     expect(enConocete.firstTime?.key).toBe('conocete');
     expect(enConocete.textosPendientes).toBe(false);
-    // Conócete se termina contestando lo de salud (ya no se puede saltar): «No», «No», la casilla y el contacto vacío.
+    // Conócete se termina contestando lo de salud (ya no se puede saltar): «No», «No» y la casilla.
     expect(await acciones.saveHealthAction({ hasInjury: false, injury: '', pregnant: false, consent: true })).toMatchObject({ ok: true });
 
     // Ya terminó la primera vez: ahora sí, primero acepta los textos que cambiaron.

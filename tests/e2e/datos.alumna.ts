@@ -170,6 +170,41 @@ test.describe('Mis datos, con Sofía', () => {
     await revisarAccesibilidad(page);
   });
 
+  // Primera crítica, PC5 (`l-mis`, `l-hco`): el contacto de emergencia es un renglón de Mis datos con su hoja. Cambia a Sofía y
+  // la deja como estaba (sin contacto); las pruebas de la alumna corren de una en una (`workers: 1`).
+  test('el contacto de emergencia: «Agregar», su hoja con nombre y celular, el error del celular corto y «Cambiar»', async ({ page }) => {
+    await visit(page, '/cuenta/datos');
+    const datos = page.getByRole('region', { name: 'Tus datos' });
+    await expect(datos.getByText('Sin contacto', { exact: true })).toBeVisible();
+    await datos.getByRole('button', { name: 'Agregar tu contacto de emergencia' }).click();
+    const hoja = page.getByRole('dialog', { name: 'Tu contacto de emergencia' });
+    const nombre = hoja.getByLabel('Su nombre');
+    const cel = hoja.getByLabel('Su celular');
+    // Uno por renglón (`l-hco`).
+    expect((await cel.boundingBox())!.y).toBeGreaterThan((await nombre.boundingBox())!.y + 40);
+    await nombre.fill('Laura Martínez');
+    await cel.fill('998 301 77');
+    await hoja.getByRole('button', { name: 'Guardar' }).click();
+    await expect(hoja.getByText('A su celular le faltan números: son 10.')).toBeVisible();
+    await cel.fill('998 301 7722');
+    await hoja.getByRole('button', { name: 'Guardar' }).click();
+    await expect(page.getByText('Listo: guardamos tu contacto.')).toBeVisible();
+    await expect(datos.getByText('998 301 7722', { exact: true })).toBeVisible();
+    await expect(datos.getByText('Laura Martínez', { exact: false })).toBeVisible();
+    // Uno de otro país se guarda con su lada.
+    await datos.getByRole('button', { name: 'Cambiar tu contacto de emergencia' }).click();
+    await expect(hoja.getByLabel('Su nombre')).toHaveValue('Laura Martínez');
+    await hoja.getByLabel('Su celular').fill('+1 415 555 2671');
+    await hoja.getByRole('button', { name: 'Guardar' }).click();
+    await expect(datos.getByText('+1 415 555 2671', { exact: true })).toBeVisible();
+    // Se quita vaciando los dos: vuelve a «Sin contacto» (así Sofía queda como estaba).
+    await datos.getByRole('button', { name: 'Cambiar tu contacto de emergencia' }).click();
+    await hoja.getByLabel('Su nombre').fill('');
+    await hoja.getByLabel('Su celular').fill('');
+    await hoja.getByRole('button', { name: 'Guardar' }).click();
+    await expect(datos.getByText('Sin contacto', { exact: true })).toBeVisible();
+  });
+
   test('en computadora la columna va al centro del panel', async ({ page }) => {
     test.skip(!esComputadora(page), 'Solo en computadora');
     await visit(page, '/cuenta/datos');
