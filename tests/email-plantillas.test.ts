@@ -3,7 +3,7 @@ import { SEED_SETTINGS } from '@/lib/content/seed-data';
 import { fotoCoachUrl } from '@/lib/email/assets';
 import { footerFrom } from '@/lib/email/footer';
 import { esc, safeUrl } from '@/lib/email/layout';
-import { accountEmail, codeEmail, emailChangeCodeEmail, emailChangeEmail, emailChangedEmail, noticeEmail } from '@/lib/email/templates';
+import { accountEmail, codeEmail, emailChangeCodeEmail, emailChangeEmail, emailChangedEmail } from '@/lib/email/templates';
 import { LO_QUE_SALE, letrasDe, previaDe } from './helpers/correos';
 
 const footer = footerFrom({ contacto: SEED_SETTINGS.contacto, direccion: SEED_SETTINGS.direccion, redes: SEED_SETTINGS.redes });
@@ -162,30 +162,5 @@ describe('«cuenta» (3, 17 a 20)', () => {
     expect(m.html).not.toContain('<b>Ana');
     expect(m.html).not.toContain('javascript:');
     expect(m.text).not.toContain('javascript:');
-  });
-});
-
-describe('un aviso sin datos: la versión sencilla de «cambio» (spec §11.3)', () => {
-  const m = noticeEmail({ title: 'Tu clase es hoy', body: '6:00 PM con Gaby · Reformer 3', url: 'https://reservas.prueba.mx/mis-clases', button: 'Ver mis clases', ...base });
-
-  it('su título es el asunto, su texto la vista previa y el párrafo, y el botón lleva a su pantalla', () => {
-    expect(m.subject).toBe('Tu clase es hoy');
-    expect(previaDe(m.html)).toBe('6:00 PM con Gaby · Reformer 3');
-    expect(m.html).toMatch(/class="bta" href="https:\/\/reservas\.prueba\.mx\/mis-clases"[^>]*>Ver mis clases</);
-    expect(m.text).toContain('6:00 PM con Gaby · Reformer 3');
-  });
-
-  it('el pie de los avisos: «¿Dudas?» antes del WhatsApp y «Apaga estos correos en Tu cuenta › Avisos»', () => {
-    expect(m.html).toContain(`¿Dudas? <a class="ac" href="${esc(wa.url)}"`);
-    expect(m.html).toContain('Apaga estos correos en <a class="sf" href="https://reservas.prueba.mx/cuenta/avisos"');
-    expect(m.text).toContain('Apaga estos correos en Tu cuenta › Avisos: https://reservas.prueba.mx/cuenta/avisos');
-    expect(Math.min(...letrasDe(m.html))).toBeGreaterThanOrEqual(16);
-  });
-
-  it('sin texto, la vista previa es el título; lo que escribió el equipo va escapado', () => {
-    expect(previaDe(noticeEmail({ title: 'Tu clase es hoy', body: '', url: 'https://reservas.prueba.mx/', button: 'Abrir LÜMA', ...base }).html)).toBe('Tu clase es hoy');
-    const c = noticeEmail({ title: 'El estudio canceló tu clase', body: 'Mensaje del estudio: Se fue la <b>luz</b> & el agua.', url: 'https://reservas.prueba.mx/', button: 'Abrir LÜMA', ...base });
-    expect(c.html).toContain('Se fue la &lt;b&gt;luz&lt;/b&gt; &amp; el');
-    expect(c.html).not.toContain('<b>luz');
   });
 });

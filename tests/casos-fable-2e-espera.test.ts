@@ -258,8 +258,8 @@ describe('lo que cuesta: anotarse no, tomar el lugar una clase (regla 7)', () =>
     // El aviso que no había salido ya no sale: la clase ya no existe para ella.
     await deliverPending(db, tarde, deps());
     expect(alCelular(sofia)).toEqual([]);
-    // A las cuatro que tenían reserva sí les llega «El estudio canceló tu clase»; a ella, nada.
-    expect(emails.map((e) => e.subject)).toEqual(Array(4).fill('El estudio canceló tu clase'));
+    // A las cuatro que tenían reserva sí les llega «Cancelamos tu clase»; a ella, nada.
+    expect(emails.map((e) => e.subject)).toEqual(Array(4).fill(expect.stringMatching(/^Cancelamos tu clase (de hoy|de mañana|del \S+ \d+), \d{1,2}:\d{2} (AM|PM)$/)));
     await todoCuadra(tarde);
   });
 });

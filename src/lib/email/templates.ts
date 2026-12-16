@@ -1,5 +1,10 @@
+import type { DatosAviso } from '@/lib/avisos/datos';
+import { addDays, laHora, studioDate, studioTime, timeLabel } from '@/lib/booking/time';
+import { diaConNumero, fechaLarga } from '@/lib/fechas-es';
+import { capitalizar } from '@/lib/text';
+import { fotoCoachUrl } from './assets';
 import type { EmailMessage } from './drivers';
-import { plantillaCambioSencilla, plantillaCodigo, plantillaCuenta, type BaseDelCorreo } from './layout';
+import { plantillaCambio, plantillaCambioSencilla, plantillaClase, plantillaCodigo, plantillaCuenta, type BaseDelCorreo } from './layout';
 import { renderEmail } from './layout-anterior';
 
 /*
@@ -185,14 +190,100 @@ export function passwordChangedEmail(opts: AvisoDeContrasena): Correo {
   };
 }
 
+/** «hoy», «mañana» o «el viernes 18», según el día en que sale el correo (no el día en que se escribió el aviso). */
+function cuandoEs(fecha: string, hoy: string): { es: string; de: string } {
+  if (fecha === hoy) return { es: 'hoy', de: 'de hoy' };
+  if (fecha === addDays(hoy, 1)) return { es: 'mañana', de: 'de mañana' };
+  return { es: `el ${diaConNumero(fecha)}`, de: `del ${diaConNumero(fecha)}` };
+}
+
+/** El renglón grande de una clase o reserva cancelada (DIBUJO-correos.md §4, «Casos que no se dibujaron»). */
+function renglonDeCancelada(d: Extract<DatosAviso, { tipo: 'clase_cancelada' | 'reserva_cancelada' }>): string {
+  if (d.tipo === 'clase_cancelada') {
+    // Si ya la había cancelado tarde, se le devolvió lo que le costó; si estaba en pie, como el aviso de siempre.
+    if (d.tarde) return d.ilimitado ? 'Puedes reservar otra clase ese día.' : 'Te devolvimos la clase a tu paquete.';
+    return 'La clase regresó a tu paquete.';
+  }
+  if (!d.tarde) return d.ilimitado ? 'Puedes reservar otra clase ese día.' : 'La clase regresó a tu paquete.';
+  if (!d.ilimitado) return 'Ya era tarde para cancelarla: la clase sí se usó.';
+  return d.tardeGasta ? 'Cuenta como tu clase de ese día.' : 'Puedes reservar otra clase ese día.';
+}
+
+/** Lo del aviso que usa su correo: de la fila de `student_notification`. */
+export type AvisoParaCorreo = { kind: string; title: string; body: string };
+
 /**
- * Un aviso de la bandeja de la alumna, por correo, en su versión sencilla de «cambio» (título, texto y botón a su
- * pantalla). La tarea D6 lo cambia por `avisoEmail`, que usa los datos del aviso.
+ * 4 a 7: un aviso de la bandeja de la alumna, por correo. Con sus `datos` (`src/lib/avisos/datos.ts`), El boleto de su
+ * clase; sin ellos (un aviso de antes del despliegue) o con datos de otro tipo, la versión sencilla de «cambio», con su
+ * título, su texto y su botón. `url`: a dónde lleva el aviso en la app (`appLink`); las demás ligas salen de ahí.
+ * `now`: la hora en que sale, para «hoy» y «mañana».
  */
-export function noticeEmail(opts: { title: string; body: string; url: string; button: string } & BaseDelCorreo): Correo {
-  return plantillaCambioSencilla(
-    { asunto: opts.title, previa: opts.body || opts.title, titulo: opts.title, parrafos: opts.body ? [opts.body] : [], boton: { label: opts.button, url: opts.url } },
-    opts,
-    new URL('/cuenta/avisos', opts.url).href,
-  );
+export function avisoEmail(o: { aviso: AvisoParaCorreo; datos: DatosAviso | null; url: string; button: string; now: Date } & BaseDelCorreo): Correo {
+  const enApp = (ruta: string) => new URL(ruta, o.url).href;
+  const avisosUrl = enApp('/cuenta/avisos');
+  const d = o.datos;
+  if (!d || d.tipo !== o.aviso.kind) {
+    const { title, body } = o.aviso;
+    return plantillaCambioSencilla({ asunto: title, previa: body || title, titulo: title, parrafos: body ? [body] : [], boton: { label: o.button, url: o.url } }, o, avisosUrl);
+  }
+  const inicio = new Date(d.clase.inicio);
+  const fecha = studioDate(inicio);
+  const hora = studioTime(inicio);
+  const { es, de } = cuandoEs(fecha, studioDate(o.now));
+  const clase = { dia: capitalizar(fechaLarga(fecha)), hora: timeLabel(hora) };
+  const coach = { nombre: d.clase.coach.nombre, fotoUrl: d.clase.coach.fotoId ? fotoCoachUrl(o.assetsBase, d.clase.coach.fotoId) : null };
+  const misClases = { label: 'Ver mis clases', url: enApp('/mis-clases') };
+  const otrasClases = { label: 'Ver otras clases', url: enApp('/') };
+  switch (d.tipo) {
+    case 'recordatorio':
+      return plantillaClase(
+        { asunto: `Tu clase es ${es} a ${laHora(hora)}`, previa: `Con ${coach.nombre}, en el reformer ${d.reformer}.`, titulo: `Tu clase es ${es}`, ...clase, coach, reformer: d.reformer, boton: misClases },
+        o,
+        avisosUrl,
+      );
+    case 'clase_movida': {
+      // El dibujo no enseña el reformer aquí: se guarda en `datos` y no se pinta.
+      const antes = studioTime(new Date(d.antes));
+      return plantillaCambio(
+        {
+          asunto: `Tu clase ${de} ahora es a ${laHora(hora)}`,
+          previa: `Antes era a ${laHora(antes)}. Si no te queda, cancélala sin costo.`,
+          titulo: 'Tu clase cambió de hora',
+          ...clase,
+          antes: timeLabel(antes),
+          coach,
+          parrafo: 'Si no te queda, cancélala sin costo.',
+          boton: misClases,
+        },
+        o,
+        avisosUrl,
+      );
+    }
+    case 'clase_cancelada': {
+      const renglon = renglonDeCancelada(d);
+      return plantillaCambio(
+        { asunto: `Cancelamos tu clase ${de}, ${clase.hora}`, previa: renglon, titulo: 'Cancelamos tu clase', ...clase, cancelada: true, renglon, mensaje: d.mensaje, boton: otrasClases },
+        o,
+        avisosUrl,
+      );
+    }
+    case 'reserva_cancelada': {
+      const renglon = renglonDeCancelada(d);
+      const sinLugar = d.version === 'sin_lugar';
+      return plantillaCambio(
+        {
+          asunto: `Cancelamos tu reserva ${de}, ${clase.hora}`,
+          previa: sinLugar ? `Un reformer dejó de usarse. ${renglon}` : renglon,
+          titulo: 'Cancelamos tu reserva',
+          ...clase,
+          cancelada: true,
+          renglon,
+          ...(sinLugar ? { parrafo: 'Un reformer dejó de usarse y ya no quedó lugar para ti en esa clase.' } : {}),
+          boton: otrasClases,
+        },
+        o,
+        avisosUrl,
+      );
+    }
+  }
 }

@@ -4,12 +4,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
 import { classSession, pushSubscription, student, studentNotification, studentSession, waitlistEntry } from '@/db/schema';
 import { savePushDevice } from '@/lib/avisos/aparatos';
+import { VERSION_DATOS } from '@/lib/avisos/datos';
 import { CLAIM_STALE_MS, RUN_BUDGET_MS, deliverPending, type DeliveryDeps } from '@/lib/avisos/entrega';
 import { savePrefs } from '@/lib/avisos/preferencias';
 import type { PushSender } from '@/lib/avisos/push';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
-import { classLabel, notifyStudent } from '@/lib/booking/core';
+import { claseDelAviso, classLabel, notifyStudent } from '@/lib/booking/core';
 import { notices } from '@/lib/booking/notices';
 import { grantPackage } from '@/lib/booking/packages';
 import { joinWaitlist } from '@/lib/booking/waitlist';
@@ -140,6 +141,21 @@ describe('por correo y por la app, según la tabla (lectura 18)', () => {
     expect(await byKind('reserva_cancelada')).toMatchObject({ emailResult: 'enviado', pushResult: 'enviado' });
     expect(emails).toHaveLength(1);
     expect(pushes).toHaveLength(1);
+  });
+
+  it('con sus datos, el recordatorio sale con El boleto, y «hoy» se cuenta al mandarlo', async () => {
+    const cls = await makeClass(db, studio, '2026-11-24', '08:00');
+    const { bookingId, reformerNumber } = await book(db, alumna(sofia), { studentId: sofia, classId: cls }, BOOKED);
+    const fila = await classRow(cls);
+    const aviso = notices.recordatorio(bookingId, await classLabel(db, fila), reformerNumber, '2026-11-24', '2026-11-23');
+    await notifyStudent(db, sofia, aviso, { datos: { v: VERSION_DATOS, tipo: 'recordatorio', clase: await claseDelAviso(db, fila), reformer: reformerNumber } });
+    // Se escribió el lunes («mañana») y sale pasada la medianoche: ya es «hoy».
+    await deliverPending(db, at('2026-11-24', '00:30'), deps());
+    const correo = emails.find((e) => e.subject.startsWith('Tu clase es'))!;
+    expect(correo.subject).toBe('Tu clase es hoy a las 8:00 AM');
+    expect(correo.html).toContain('>Martes 24 de noviembre</p>');
+    expect(correo.html).toContain('class="ink gh"');
+    expect(correo.html).toContain('href="https://reservas.lumapilates.mx/cuenta/avisos"');
   });
 
   it('la meta solo queda en la campana', async () => {
