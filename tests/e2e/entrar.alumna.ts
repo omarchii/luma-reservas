@@ -30,6 +30,32 @@ async function enUnRenglonAloAncho(hoja: Locator, renglon: Locator) {
   expect(r.height).toBeLessThanOrEqual(alto + 1);
 }
 
+/**
+ * Detiene el reloj de la página con «Escribe tu código» abierta y devuelve `hasta(n)`, que lo avanza de a un segundo
+ * hasta que «Reenviar en 0:…» dice `n`: cada segundo lo agenda el anterior al pintarse, así que un salto de 15 s solo
+ * correría uno, y uno de 1 s corre uno como mucho. Pide `page.clock.install()` antes de abrir la página.
+ */
+async function relojDelCodigo(page: Page, hoja: Locator) {
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 500);
+  const reloj = hoja.getByText(/^Reenviar en 0:\d\d$/);
+  const quedan = async () => Number((await reloj.textContent())!.slice(-2));
+  return (segundos: number) =>
+    expect
+      .poll(
+        async () => {
+          const texto = await reloj.textContent();
+          if (Number(texto!.slice(-2)) > segundos) {
+            await page.clock.runFor(1_000);
+            // Que se pinte antes de volver a mirar; si el segundo aún no estaba agendado, la vuelta siguiente avanza otro.
+            await expect(reloj).not.toHaveText(texto!, { timeout: 1_000 }).catch(() => {});
+          }
+          return quedan();
+        },
+        { timeout: 30_000, intervals: [50] },
+      )
+      .toBe(segundos);
+}
+
 /** Pegar de verdad, con el portapapeles: un `execCommand` no avisa antes (`beforeinput`), como sí lo hace ella. */
 const permitirPegar = (page: Page) => page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
 async function pegar(page: Page, texto: string) {
@@ -116,9 +142,6 @@ test.describe('Entrar', () => {
   });
 
   // Primera crítica, C1 (`l-cod`): a los 15 s el renglón cambia a Spam en su lugar; la hoja no cambia de alto y el reloj sigue.
-  // El reloj de la página se detiene con la hoja abierta y avanza de a un segundo hasta que «Reenviar en 0:…» dice lo
-  // buscado: cada segundo lo agenda el anterior al pintarse, así que un salto de 15 s solo correría uno, y uno de 1 s corre
-  // uno como mucho.
   test('«Escribe tu código»: a los 15 segundos dice que lo busque en Spam, en el mismo renglón y sin cambiar el alto', async ({ page }) => {
     await page.clock.install();
     await visit(page, '/entrar');
@@ -126,24 +149,7 @@ test.describe('Entrar', () => {
     await pedirCodigo(page, correo);
     const hoja = page.getByRole('dialog');
     await expect(hoja).toHaveCSS('translate', 'none');
-    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 500);
-    const reloj = hoja.getByText(/^Reenviar en 0:\d\d$/);
-    const quedan = async () => Number((await reloj.textContent())!.slice(-2));
-    const hasta = (segundos: number) =>
-      expect
-        .poll(
-          async () => {
-            const texto = await reloj.textContent();
-            if (Number(texto!.slice(-2)) > segundos) {
-              await page.clock.runFor(1_000);
-              // Que se pinte antes de volver a mirar; si el segundo aún no estaba agendado, la vuelta siguiente avanza otro.
-              await expect(reloj).not.toHaveText(texto!, { timeout: 1_000 }).catch(() => {});
-            }
-            return quedan();
-          },
-          { timeout: 30_000, intervals: [50] },
-        )
-        .toBe(segundos);
+    const hasta = await relojDelCodigo(page, hoja);
     const alto = async () => Math.round((await hoja.boundingBox())!.height);
     const antes = await alto();
     await hasta(16);
@@ -156,6 +162,26 @@ test.describe('Entrar', () => {
     await expect(hoja.getByText('Reenviar en 0:15')).toBeVisible();
     expect(await alto()).toBe(antes);
     if (!esComputadora(page)) await enUnRenglonAloAncho(hoja, spam);
+  });
+
+  // Lo de Spam espera si ya está escribiendo el código (2026-12-16): con un número en las casillas, a los 15 s sigue el
+  // correo; si lo borra todo, sale.
+  test('«Escribe tu código»: si ya escribió un número antes de los 15 segundos, lo de Spam espera', async ({ page }) => {
+    await page.clock.install();
+    await visit(page, '/entrar');
+    const correo = correoDe(page, 'spam-espera');
+    await pedirCodigo(page, correo);
+    const hoja = page.getByRole('dialog');
+    await expect(hoja).toHaveCSS('translate', 'none');
+    const hasta = await relojDelCodigo(page, hoja);
+    await hasta(20);
+    const cuadro = page.getByLabel('Tu código de 6 números');
+    await cuadro.fill('1');
+    await hasta(12);
+    await expect(hoja.getByText('¿No llega? Búscalo en Spam.')).toHaveCount(0);
+    await expect(hoja.getByText(`Lo mandamos a ${correo}.`)).toBeVisible();
+    await cuadro.fill('');
+    await expect(hoja.getByText('¿No llega? Búscalo en Spam.')).toBeVisible();
   });
 
   // `h-360-cod-*` de la 4c: si «Lo mandamos a <correo>.» no cabe en un renglón, queda solo el correo, entero; si ni así
