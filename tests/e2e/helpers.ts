@@ -130,10 +130,10 @@ const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'];
 
 /**
  * Revisa con axe la pantalla tal como está (WCAG 2.2 AA). La usan accesibilidad.spec.ts y la historia de las solicitudes.
- * Con `include` (un selector CSS) revisa solo esa pieza.
+ * Con `include` (un selector CSS) revisa solo esa pieza. `sinContraste`: selectores que quedan fuera solo de la prueba de
+ * contraste (lo atenuado a propósito; el motivo va donde se pasa); el resto de las reglas sí los revisa.
  */
-/** `excluir`: lo que axe no revisa (selectores); solo para lo atenuado a propósito, con su motivo donde se pasa. */
-export async function revisarAccesibilidad(page: Page, include?: string, excluir: string[] = []) {
+export async function revisarAccesibilidad(page: Page, include?: string, sinContraste: string[] = []) {
   // Se revisa la pantalla ya quieta: a media entrada (fundidos) los colores aún no son los finales.
   await page.evaluate(async () => {
     // Las que se repiten sin fin (cargas, latidos) no terminan nunca: solo se esperan las de entrada. Las que van con el
@@ -146,10 +146,18 @@ export async function revisarAccesibilidad(page: Page, include?: string, excluir
   });
   // Con la máquina cargada puede empezar otra entrada después: se vuelve a mirar. Un problema de verdad sigue ahí.
   await expect(async () => {
-    const axe = new AxeBuilder({ page }).withTags(AXE_TAGS);
-    for (const s of excluir) axe.exclude(s);
-    const r = await (include ? axe.include(include) : axe).analyze();
-    expect(r.violations.map((v) => `${v.id}: ${v.nodes.length} (${v.nodes.map((n) => n.target.join(' ') + ' ' + JSON.stringify(n.any[0]?.data ?? '')).join(' | ')})`)).toEqual([]);
+    const pasada = (axe: AxeBuilder) => (include ? axe.include(include) : axe).analyze();
+    let violaciones;
+    if (sinContraste.length === 0) {
+      violaciones = (await pasada(new AxeBuilder({ page }).withTags(AXE_TAGS))).violations;
+    } else {
+      // Dos pasadas: todo menos contraste sobre la pantalla entera, y contraste sin lo atenuado.
+      const resto = await pasada(new AxeBuilder({ page }).withTags(AXE_TAGS).disableRules(['color-contrast']));
+      const contraste = new AxeBuilder({ page }).withRules(['color-contrast']);
+      for (const s of sinContraste) contraste.exclude(s);
+      violaciones = [...resto.violations, ...(await pasada(contraste)).violations];
+    }
+    expect(violaciones.map((v) => `${v.id}: ${v.nodes.length} (${v.nodes.map((n) => n.target.join(' ') + ' ' + JSON.stringify(n.any[0]?.data ?? '')).join(' | ')})`)).toEqual([]);
   }).toPass({ timeout: 15_000 });
 }
 

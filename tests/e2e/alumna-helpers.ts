@@ -20,11 +20,20 @@ export const CARLA = 'carla@prueba.mx';
 export const esComputadora = (page: Page) => (page.viewportSize()?.width ?? 0) >= 1024;
 
 /**
- * Para `revisarAccesibilidad(page, undefined, vecinasDelCarrusel(page))`: en celular (menos de 600) las tarjetas de los
- * lados del carrusel de paquetes del horario van más claras (`a-plan-centro`, alumna.css): tarjetas vecinas atenuadas a
- * propósito (usuario, 2026-12-16). La del centro, el recomendado al abrir, sí se revisa; desde 600 no se atenúan.
+ * Para `revisarAccesibilidad(page, undefined, await vecinasDelCarrusel(page))`: en celular (menos de 600) las tarjetas de los
+ * lados del carrusel de paquetes van atenuadas a propósito (`a-plan-centro`, alumna.css; usuario, 2026-12-16). Se marcan
+ * por su opacidad real (menor que 1), sin depender de cuál sea la recomendada; desde 600 no se atenúan y no se marca nada.
  */
-export const vecinasDelCarrusel = (page: Page) => ((page.viewportSize()?.width ?? 0) < 600 ? ['.a-plan:not([data-recomendado])'] : []);
+export async function vecinasDelCarrusel(page: Page) {
+  if ((page.viewportSize()?.width ?? 0) >= 600) return [];
+  await page.evaluate(() => {
+    for (const el of document.querySelectorAll<HTMLElement>('.a-plan')) {
+      if (Number(getComputedStyle(el).opacity) < 1) el.setAttribute('data-e2e-atenuada', '');
+      else el.removeAttribute('data-e2e-atenuada');
+    }
+  });
+  return ['[data-e2e-atenuada]'];
+}
 
 /** Un correo distinto por proyecto: las dos corridas (celular y computadora) comparten la base. */
 export const correoDe = (page: Page, nombre: string) => `${nombre}-${esComputadora(page) ? 'compu' : 'cel'}@prueba.mx`;
