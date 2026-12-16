@@ -19,6 +19,13 @@ export const CARLA = 'carla@prueba.mx';
 /** ¿Esta prueba corre al ancho de computadora (1024 px o más)? */
 export const esComputadora = (page: Page) => (page.viewportSize()?.width ?? 0) >= 1024;
 
+/**
+ * Para `revisarAccesibilidad(page, undefined, vecinasDelCarrusel(page))`: en celular (menos de 600) las tarjetas de los
+ * lados del carrusel de paquetes del horario van más claras (`a-plan-centro`, alumna.css): tarjetas vecinas atenuadas a
+ * propósito (usuario, 2026-12-16). La del centro, el recomendado al abrir, sí se revisa; desde 600 no se atenúan.
+ */
+export const vecinasDelCarrusel = (page: Page) => ((page.viewportSize()?.width ?? 0) < 600 ? ['.a-plan:not([data-recomendado])'] : []);
+
 /** Un correo distinto por proyecto: las dos corridas (celular y computadora) comparten la base. */
 export const correoDe = (page: Page, nombre: string) => `${nombre}-${esComputadora(page) ? 'compu' : 'cel'}@prueba.mx`;
 

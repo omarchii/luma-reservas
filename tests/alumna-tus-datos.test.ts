@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FECHA_VACIA, MESES_NOMBRE } from '@/lib/alumna/fecha-nacimiento';
-import { CELULAR_CORTO, CELULAR_REVISA, MARCA_TERMINOS, errorDeCelular, primeroQueFalta, revisarTusDatos } from '@/lib/alumna/tus-datos';
+import { CELULAR_CORTO, CELULAR_REVISA, MARCA_TERMINOS, errorDeCelular, primeroQueFalta, revisarTusDatos, todoVacio } from '@/lib/alumna/tus-datos';
 import { profileSchema } from '@/lib/alumna/profile';
 
 const HOY = '2026-12-15';
@@ -56,5 +56,14 @@ describe('Tus datos: todo lo que falta, a la vez', () => {
     expect(primeroQueFalta({ fecha: { partes: ['mes', 'anio'], texto: 'z' }, aceptaTerminos: 'y' })).toBe('nacimiento-mes');
     expect(primeroQueFalta({ aceptaTerminos: 'y' })).toBe('terminos');
     expect(primeroQueFalta({})).toBeNull();
+  });
+
+  it('«todo vacío» solo si cada cosa que se ve tiene su aviso; la casilla cuenta solo si se pide', () => {
+    const vacio = { name: '', lastName: '', phone: '', fecha: FECHA_VACIA, terminos: false };
+    expect(todoVacio(revisarTusDatos({ ...vacio, pideTerminos: true }, HOY), true)).toBe(true);
+    expect(todoVacio(revisarTusDatos({ ...vacio, pideTerminos: false }, HOY), false)).toBe(true);
+    expect(todoVacio(revisarTusDatos({ ...vacio, terminos: true, pideTerminos: true }, HOY), true)).toBe(false);
+    expect(todoVacio(revisarTusDatos({ ...vacio, name: 'Sofía', pideTerminos: true }, HOY), true)).toBe(false);
+    expect(todoVacio({}, false)).toBe(false);
   });
 });

@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { CODIGO, PANEL_URL, PUERTO, aireDelErrorDeLaLiga, aireEntre, casillaTerminos, correoDe, cuentaNueva, esComputadora, escribirCodigo, llenarDatos, pedirCodigo, ready, revisarAccesibilidad, terminarConocete, visit } from './alumna-helpers';
+import { CODIGO, PANEL_URL, PUERTO, aireDelErrorDeLaLiga, aireEntre, casillaTerminos, correoDe, cuentaNueva, esComputadora, escribirCodigo, llenarDatos, pedirCodigo, ready, revisarAccesibilidad, terminarConocete, vecinasDelCarrusel, visit } from './alumna-helpers';
 
 /**
  * La hoja del celular (D-64): pegada abajo, con 20 px a los lados (E19) y sin pasar de 85 % del alto de la pantalla (717
@@ -67,7 +67,7 @@ test.describe('Entrar', () => {
   test('sin cuenta se ve el horario, y Entrar va encima', async ({ page }) => {
     await visit(page, '/');
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    await revisarAccesibilidad(page);
+    await revisarAccesibilidad(page, undefined, vecinasDelCarrusel(page));
 
     await page.getByRole('link', { name: 'Entrar' }).click();
     await expect(page).toHaveURL(/\/entrar$/);
@@ -84,7 +84,7 @@ test.describe('Entrar', () => {
     // Los Términos se aceptan con la casilla de Tus datos (D-62): por aquí también entra quien ya tiene cuenta.
     await expect(hoja.getByText(/aceptas/)).toHaveCount(0);
     await expect(hoja.getByRole('link')).toHaveCount(0);
-    await revisarAccesibilidad(page);
+    await revisarAccesibilidad(page, undefined, vecinasDelCarrusel(page));
 
     await hoja.getByRole('button', { name: 'Cerrar' }).click();
     await expect(page).toHaveURL(new RegExp(`${PUERTO}/$`));
@@ -243,7 +243,7 @@ test.describe('Entrar', () => {
     await visit(page, '/entrar');
     await pedirCodigo(page, correo);
     await expect(page.getByText(`Lo mandamos a ${correo}.`)).toBeVisible();
-    await revisarAccesibilidad(page);
+    await revisarAccesibilidad(page, undefined, vecinasDelCarrusel(page));
 
     await escribirCodigo(page);
     const hoja = page.getByRole('dialog');
@@ -251,7 +251,7 @@ test.describe('Entrar', () => {
     await expect(hoja.getByText('Paso 1 de 2 · Tus datos')).toBeVisible();
     // Ella ya tiene cuenta: detrás de la hoja el horario no trae «Entrar» (aunque quede oculto para el lector de pantalla).
     await expect(page.getByRole('link', { name: 'Entrar', exact: true, includeHidden: true })).toHaveCount(0);
-    await revisarAccesibilidad(page);
+    await revisarAccesibilidad(page, undefined, vecinasDelCarrusel(page));
 
     // Sin sus datos no pasa, y dice qué falta junto al campo.
     await hoja.getByRole('button', { name: 'Continuar' }).click();
@@ -270,7 +270,7 @@ test.describe('Entrar', () => {
     const privacidad = hoja.getByRole('link', { name: 'Aviso de privacidad (se abre en otra pestaña)' });
     await expect(privacidad).toHaveAttribute('href', '/cuenta/politicas?ver=privacidad');
     await expect(privacidad).toHaveCSS('text-decoration-line', 'none');
-    await revisarAccesibilidad(page);
+    await revisarAccesibilidad(page, undefined, vecinasDelCarrusel(page));
     const lesion = hoja.getByRole('group', { name: '¿Tienes alguna lesión o molestia?' });
     await lesion.getByRole('button', { name: 'Sí' }).click();
     await expect(lesion.getByRole('button', { name: 'Sí' })).toHaveAttribute('aria-pressed', 'true');
@@ -336,6 +336,34 @@ test.describe('Entrar', () => {
     await expect(hoja.getByLabel('Día', { exact: true })).toBeFocused();
   });
 
+  // Con todo vacío los espacios van apretados (`gl-err-todo`) y a 360 la liga del correo sale; eso se decide al tocar
+  // «Continuar» y no al escribir: al corregir lo primero nada brinca hasta el siguiente «Continuar» (usuario, 2026-12-16).
+  test('a 360, con todo vacío: al corregir un campo los espacios siguen apretados y la liga no vuelve hasta «Continuar»', async ({ page }) => {
+    test.skip(esComputadora(page), 'La hoja del celular');
+    await page.setViewportSize({ width: 360, height: 800 });
+    const hoja = await cuentaNueva(page, 'todo-vacio-360');
+    const form = hoja.locator('form#datos');
+    const liga = hoja.getByRole('button', { name: 'Usar otro correo' });
+    await expect(liga).toBeVisible();
+    await hoja.getByLabel('Nombre', { exact: true }).fill('');
+    await hoja.getByLabel('Apellido').fill('');
+    await hoja.getByRole('button', { name: 'Continuar' }).click();
+    await expect(form).toHaveAttribute('data-errores-todo', '');
+    await expect(liga).toBeHidden();
+    const gap = await form.evaluate((f) => getComputedStyle(f).rowGap);
+    expect(gap).toBe('8px');
+    // Corrige el nombre: su aviso se va, pero el aire y la liga siguen igual.
+    await hoja.getByLabel('Nombre', { exact: true }).fill('Sofía');
+    await expect(hoja.getByText('Escribe tu nombre.', { exact: true })).toHaveCount(0);
+    await expect(form).toHaveAttribute('data-errores-todo', '');
+    expect(await form.evaluate((f) => getComputedStyle(f).rowGap)).toBe(gap);
+    await expect(liga).toBeHidden();
+    // En el siguiente «Continuar» ya no está todo vacío: el aire vuelve y la liga también.
+    await hoja.getByRole('button', { name: 'Continuar' }).click();
+    await expect(form).not.toHaveAttribute('data-errores-todo');
+    await expect(liga).toBeVisible();
+  });
+
   // D-62: la cuenta se crea solo con la casilla de Términos marcada por ella.
   test('la casilla de Términos: sin marcarla no pasa, sus ligas abren cada texto sin marcarla, y se marca con el teclado', async ({ page }) => {
     const hoja = await cuentaNueva(page, 'casilla');
@@ -370,7 +398,7 @@ test.describe('Entrar', () => {
     await aviso.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
     expect(await aireEntre(renglon, aviso)).toBe(8);
     expect(await aireEntre(aviso, continuar)).toBe(16);
-    await revisarAccesibilidad(page);
+    await revisarAccesibilidad(page, undefined, vecinasDelCarrusel(page));
 
     // Las ligas: cada una abre su texto en otra pestaña, aunque la primera vez siga a medias, y no marcan la casilla.
     for (const [liga, titulo, ruta] of [
@@ -924,10 +952,23 @@ test.describe('Entrar', () => {
     await expect(meses).toBeHidden();
     await expect(verMeses).toHaveAttribute('aria-expanded', 'false');
     await expect(mes).toHaveValue('Mayo');
+    // El contorno lo lleva un solo mes (usuario, 2026-12-16): abierta con la flecha, el escogido, como el dibujo; al moverse
+    // con el teclado, solo la activa, y el escogido lo pierde; si la abre el teclado, la activa cae en el escogido.
+    const conContorno = () => opciones.evaluateAll((os) => os.filter((o) => getComputedStyle(o).boxShadow.includes('inset')).map((o) => o.textContent));
     await verMeses.click();
     await expect(opciones).toHaveCount(12);
+    await expect.poll(conContorno).toEqual(['Mayo']);
+    await mes.press('ArrowDown');
+    await expect(mes).toHaveAttribute('aria-activedescendant', 'nacimiento-mes-6');
+    await expect.poll(conContorno).toEqual(['Junio']);
     await verMeses.click();
     await expect(meses).toBeHidden();
+    await mes.press('ArrowDown');
+    await expect(mes).toHaveAttribute('aria-activedescendant', 'nacimiento-mes-5');
+    await expect.poll(conContorno).toEqual(['Mayo']);
+    await mes.press('Escape');
+    await expect(meses).toBeHidden();
+    await expect(mes).toHaveValue('Mayo');
   });
 
   test('cada dirección tiene su propia entrada', async ({ page }) => {

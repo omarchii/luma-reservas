@@ -58,6 +58,11 @@ export function revisarTusDatos(
   return e;
 }
 
+/** «Todo vacío» (`gl-err-todo`): cada cosa que se ve tiene su aviso (la casilla, solo si se pide). */
+export function todoVacio(e: ErroresTusDatos, pideTerminos: boolean): boolean {
+  return !!(e.name && e.lastName && e.phone && e.fecha && (!pideTerminos || e.aceptaTerminos));
+}
+
 /** El id de lo primero que falta, en el orden de la pantalla (el foco va ahí); null si nada. */
 export function primeroQueFalta(e: ErroresTusDatos): string | null {
   if (e.name) return 'nombre';

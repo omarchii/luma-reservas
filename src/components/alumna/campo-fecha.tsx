@@ -309,9 +309,11 @@ export function CampoFecha({ id, value, onChange, errores, icono = false, compac
                 tabIndex={-1}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => ponMes(n, true)}
+                // El contorno lo lleva un solo mes: mientras se mueve con el teclado, la activa (el escogido lo pierde); si no,
+                // el escogido, como el dibujo. Al abrir con las flechas la activa cae en el escogido y se ve igual.
                 className={cn(
-                  'h-11 rounded-full text-sm font-medium whitespace-nowrap text-ink hover:bg-ink/6 aria-selected:shadow-[inset_0_0_0_1px_var(--ink)]',
-                  meses && teclado && i === actual && 'shadow-[inset_0_0_0_1px_var(--ink)]',
+                  'h-11 rounded-full text-sm font-medium whitespace-nowrap text-ink hover:bg-ink/6',
+                  meses && teclado ? i === actual && 'shadow-[inset_0_0_0_1px_var(--ink)]' : 'aria-selected:shadow-[inset_0_0_0_1px_var(--ink)]',
                 )}
               >
                 {MESES_NOMBRE[n - 1]}

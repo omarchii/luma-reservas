@@ -16,7 +16,7 @@ import { aInlineLink } from '@/components/alumna/text-link';
 import { ALUMNA_NETWORK_ERROR } from '@/lib/alumna/auth-messages';
 import { FECHA_VACIA, fechaIso, type PartesFecha } from '@/lib/alumna/fecha-nacimiento';
 import { PRIVACY_URL, TERMS_URL } from '@/lib/alumna/legal';
-import { primeroQueFalta, revisarTusDatos, type ErroresTusDatos } from '@/lib/alumna/tus-datos';
+import { primeroQueFalta, revisarTusDatos, todoVacio, type ErroresTusDatos } from '@/lib/alumna/tus-datos';
 import { studioDate } from '@/lib/booking/time';
 import { type CountryCode } from '@/lib/phone';
 import { cn } from '@/lib/utils';
@@ -47,6 +47,9 @@ export function ProfileStep({ step, account, termsVersion, onDone, onLeave }: St
   const [error, setError] = useState<{ field?: string; message: string; offline?: boolean } | null>(null);
   // Lo que marcó «Continuar», cada cosa en lo suyo (`l-err`).
   const [faltan, setFaltan] = useState<ErroresTusDatos>({});
+  // «Todo vacío» (`gl-err-todo`) se decide al tocar «Continuar» y no al escribir: al corregir lo primero, los espacios siguen
+  // apretados (y a 360 la liga del correo sigue fuera) hasta el siguiente «Continuar», sin brinco bajo el dedo.
+  const [todos, setTodos] = useState(false);
   const errorOf = (field: string) => (error?.field === field ? error.message : undefined);
 
   // Cada aviso se va al cambiar lo suyo, como en Conócete (`h-con-*`); el del servidor también.
@@ -60,6 +63,7 @@ export function ProfileStep({ step, account, termsVersion, onDone, onLeave }: St
     // Todo a la vez, cada aviso en lo suyo (`l-err`); el foco, a lo primero que falta. Nada se manda hasta que pase.
     const todo = revisarTusDatos({ name, lastName, phone, fecha, terminos: terms, pideTerminos: !account.terminosAceptados }, hoy);
     setFaltan(todo);
+    setTodos(todoVacio(todo, !account.terminosAceptados));
     // Lo que contestó el servidor la vez pasada (o «Sin internet») ya no vale: se revisa de nuevo.
     setError(null);
     const primero = primeroQueFalta(todo);
@@ -85,8 +89,6 @@ export function ProfileStep({ step, account, termsVersion, onDone, onLeave }: St
   // `.gl-err`: con lo que marcó «Continuar» o el servidor. El aviso de la fecha mientras escribe no cambia el aire (`l-fec`,
   // `revisa()`): los campos siguen a 8 y el formulario no brinca bajo el dedo.
   const hayAvisos = Object.values(faltan).some(Boolean) || !!error?.field;
-  // «Todo vacío» (`gl-err-todo`): cada cosa que se ve tiene su aviso.
-  const todos = !!(faltan.name && faltan.lastName && faltan.phone && faltan.fecha && (account.terminosAceptados || faltan.aceptaTerminos));
 
   return (
     <>
