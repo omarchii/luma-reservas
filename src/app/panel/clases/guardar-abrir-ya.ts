@@ -26,16 +26,16 @@ export type PantallaDeAbrirYa = {
 };
 
 /**
- * Abre el día con los de antes. No rechaza: sin respuesta, `null`, así nada sube al `error.tsx`. Si un intento se quedó sin
+ * Abre el día y, con «Desde», los de antes. No rechaza: sin respuesta, `null`, así nada sube al `error.tsx`. Si un intento se quedó sin
  * respuesta y el siguiente contesta que ya lo ven, es que sí abrió: «Listo», no un error.
  */
-export async function alConfirmarAbrirYa(dia: string, v: PantallaDeAbrirYa): Promise<void> {
+export async function alConfirmarAbrirYa(dia: string, conIntermedios: boolean, v: PantallaDeAbrirYa): Promise<void> {
   if (v.ocupada.current) return;
   v.ocupada.current = true;
-  const r = await intentar(() => abrirDiaAction({ fecha: dia, conIntermedios: true }));
+  const r = await intentar(() => abrirDiaAction({ fecha: dia, conIntermedios }));
   const recuperada = !!r && !r.ok && v.perdida.current && r.message === YA_LO_VEN;
   if (r?.ok || recuperada) {
-    v.listo(textoListoAbrirYa(dia));
+    v.listo(textoListoAbrirYa(dia, conIntermedios));
     // La respuesta que traía la pantalla nueva no llegó.
     if (recuperada) v.refrescar();
     if (v.aLaVista()) v.cerrar();

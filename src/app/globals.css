@@ -299,3 +299,6 @@ html[data-letra='mas-grande'] [data-sonner-toast].aviso-deshacer [data-icon] { d
   background-position: right 14px center;
   background-size: 20px;
 }
+
+/* «Abrir ya» (crítica 1, vuelta 2; `c1c-en`, c1-c.css:15-16): al cambiar de «Solo» a «Desde», los días suben 5 px en .25 s. */
+@keyframes luma-sube-5 { from { opacity: 0; transform: translateY(5px); } }

@@ -1,26 +1,33 @@
 'use client';
 
-import { CalendarCheck, Lock, Users } from 'lucide-react';
+import { CalendarCheck } from 'lucide-react';
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { toast } from 'sonner';
-import { BotonesHoja, HojaD33, Pie } from '@/components/panel/hoja-d33';
+import { Pista } from '@/components/kit/pista';
+import { PISTA_A_LO_ANCHO } from '@/components/kit/pista-estilos';
+import { BotonesHoja, HojaD33 } from '@/components/panel/hoja-d33';
 import { avisarListo } from '@/components/panel/listo';
 import { Button } from '@/components/ui/button';
-import { textosAbrirYa } from '@/lib/panel/clases/abrir-ya';
+import { textosAbrirYa, type CualAbrir } from '@/lib/panel/clases/abrir-ya';
 import { estadoDelDia } from '@/lib/panel/clases/dia';
+import { cn } from '@/lib/utils';
 import { useContextoDeClases, useGuardando, type PropsDeHoja } from './contexto';
 import { alConfirmarAbrirYa, ligaDelDia, llevarFocoAlDia } from './guardar-abrir-ya';
 import { useLoDeAtras } from './use-reloj';
 
 /**
- * «¿Abrir ya el jueves 17?» (bloque 6, `dias6`; spec 6.2): abre ese día y los de antes que las alumnas aún no ven. No tiene
- * «Deshacer»: por eso pregunta. Se abre desde el día (celular y computadora) y desde la semana. Pide `clases.abrir` (la
- * entrada solo sale con él y el servidor lo vuelve a revisar). Si se cierra mientras guarda, cómo le fue sale en un aviso.
+ * «¿Abrir ya el jueves 17?» (bloque 6, `dias6`; spec 6.2; crítica 1, vuelta 2, `c1cYa`, c1-c.js:116-131): abre ese día o,
+ * con «Desde», también los de antes que las alumnas aún no ven (la pista sale solo si los hay, y abre en «Solo»). No tiene
+ * «Deshacer»: por eso pregunta. Sale con la ✕ (D-69: nada se pierde), que no está mientras guarda. Se abre desde el día y
+ * desde la semana. Pide `clases.abrir` (la entrada solo sale con él y el servidor lo vuelve a revisar). Si se cierra mientras
+ * guarda, cómo le fue sale en un aviso.
  */
 export function HojaAbrirYa({ hoja: { dia }, open, onOpenChange }: PropsDeHoja<'abrir-ya'>) {
   const { ventana } = useContextoDeClases();
-  // Los de cuando se abrió: al guardar, la pantalla se vuelve a leer y la hoja aún baja con lo que decía.
-  const [textos] = useState(() => textosAbrirYa(dia, ventana));
+  // La de cuando se abrió: al guardar, la pantalla se vuelve a leer y la hoja aún baja con lo que decía.
+  const [antes] = useState(() => ventana);
+  const [cual, setCual] = useState<CualAbrir>('solo');
+  const textos = textosAbrirYa(dia, antes, cual);
   const [error, setError] = useState<string | null>(null);
   const [abriendo, empezar] = useTransition();
   useGuardando(abriendo);
@@ -48,7 +55,7 @@ export function HojaAbrirYa({ hoja: { dia }, open, onOpenChange }: PropsDeHoja<'
     // Fuera de la transición, para que se quite ya: así dos fallos seguidos con el mismo texto se vuelven a mecer y a anunciar.
     setError(null);
     empezar(() =>
-      alConfirmarAbrirYa(dia, {
+      alConfirmarAbrirYa(dia, cual === 'desde' && textos.pista !== null, {
         ocupada,
         perdida,
         aLaVista: () => aLaVista.current,
@@ -73,37 +80,44 @@ export function HojaAbrirYa({ hoja: { dia }, open, onOpenChange }: PropsDeHoja<'
       finalFocus={() => ((hecho.current || yaLoVen) && ligaDelDia(document, dia)) || true}
       icono={<CalendarCheck />}
       titulo={textos.titulo}
-      bajoTitulo={textos.antes}
+      // Con la ✕ y sin «No, todavía no»; mientras guarda, sin ✕ (c1-c.js:127).
+      sinSalida={!abriendo}
       boleto={
-        // `b1-cam b6-cam`, en blanco dentro de la hoja (D-44; p1-linea.css:98-101, p6-linea.css:6 y 56).
-        <div data-boleto className="flex flex-col items-center gap-1.5 rounded-[1.5rem] bg-surface p-[1.125rem] text-center shadow-card">
-          <p className="text-[0.75rem] leading-[1.4] font-semibold tracking-[.14em] uppercase">{textos.etiqueta}</p>
-          <p className="font-heading text-[1.375rem] leading-[1.25] text-balance">{textos.dias}</p>
-        </div>
+        <>
+          {textos.pista && (
+            // `b1-seg c1c-pis` (c1-c.css:12-13): a todo lo ancho, en dos mitades iguales, 6 de aire a los lados.
+            <Pista
+              label="Qué días se abren"
+              className={cn(PISTA_A_LO_ANCHO, 'self-stretch [&>button]:min-w-0 [&>button]:flex-[1_1_0] [&>button]:px-1.5')}
+              options={[
+                { value: 'solo', label: textos.pista.solo },
+                { value: 'desde', label: textos.pista.desde },
+              ]}
+              value={cual}
+              onChange={(c) => {
+                setError(null);
+                setCual(c);
+              }}
+              disabled={abriendo}
+            />
+          )}
+          {/* `b1-cam b6-cam c1c-cam`, en blanco dentro de la hoja (D-44; p1-linea.css:98-101, p6-linea.css:6 y 56). */}
+          <div data-boleto className="flex flex-col items-center gap-1.5 rounded-[1.5rem] bg-surface p-[1.125rem] text-center shadow-card">
+            <p className="text-[0.75rem] leading-[1.4] font-semibold tracking-[.14em] uppercase">{textos.etiqueta}</p>
+            {/* Al cambiar, los días entran subiendo 5 en .25 s con la curva del dibujo (`c1c-en`, `--cv`; c1-c.css:14-16). */}
+            <p key={textos.dias} className="font-heading text-[1.375rem] leading-[1.25] text-balance motion-safe:animate-[luma-sube-5_.25s_var(--e-out)_both]">
+              {textos.dias}
+            </p>
+          </div>
+        </>
       }
-      apoyo={[
-        <Pie key="alumnas" icono={<Users aria-hidden />}>
-          Las alumnas van a poder reservar desde ahora.
-        </Pie>,
-        <Pie key="candado" icono={<Lock aria-hidden />}>
-          Ya abierto, no se puede volver a cerrar.
-        </Pie>,
-      ]}
       error={error}
       botones={
         <BotonesHoja
           principal={
             <Button loading={abriendo} onClick={abrir}>
-              {abriendo ? 'Abriendo…' : 'Sí, abrir ya'}
+              {abriendo ? 'Abriendo…' : textos.boton}
             </Button>
-          }
-          // No mientras guarda (p6-linea.js:146).
-          secundario={
-            abriendo ? undefined : (
-              <Button variant="outline" onClick={() => onOpenChange(false)}>
-                No, todavía no
-              </Button>
-            )
           }
         />
       }
