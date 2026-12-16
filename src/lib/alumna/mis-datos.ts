@@ -17,6 +17,20 @@ export const DATOS: Record<DatoId, { etiqueta: string; titulo: string; listo: st
 
 /** La hoja del contacto: lo que se revisa aquí mismo, antes de mandarlo (`ctoL` de `mas-3e-l.js`). */
 export const CONTACTO_CELULAR_CORTO = 'A su celular le faltan números: son 10.';
+/**
+ * Nombre y celular van juntos: de nada sirve uno sin el otro (usuario, 2026-12-16). Los dos vacíos quitan el contacto. El
+ * dibujo no los trae: los aprobó el usuario por texto. Los usan la hoja y el servidor (`contactoSchema`).
+ */
+export const CONTACTO_FALTA_NOMBRE = 'Escribe su nombre.';
+export const CONTACTO_FALTA_CELULAR = 'Escribe su celular.';
+
+/** Qué le falta al contacto escrito: el nombre o el celular si solo trae uno; nada si trae los dos o ninguno (así se quita). */
+export function faltaAlContacto(nombre: string, celular: string): 'emergencyName' | 'emergencyPhone' | null {
+  const n = nombre.trim() !== '';
+  const c = celular.trim() !== '';
+  if (n === c) return null;
+  return n ? 'emergencyPhone' : 'emergencyName';
+}
 
 /** Un celular de México sin lada al que le faltan números (con «+», el servidor revisa el de otro país). */
 export function contactoCelularCorto(v: string): boolean {

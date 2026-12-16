@@ -182,7 +182,17 @@ test.describe('Mis datos, con Sofía', () => {
     const cel = hoja.getByLabel('Su celular');
     // Uno por renglón (`l-hco`).
     expect((await cel.boundingBox())!.y).toBeGreaterThan((await nombre.boundingBox())!.y + 40);
+    // Nombre y celular van juntos (usuario, 2026-12-16): uno sin el otro, el aviso bajo el que falta.
     await nombre.fill('Laura Martínez');
+    await hoja.getByRole('button', { name: 'Guardar' }).click();
+    await expect(hoja.getByText('Escribe su celular.')).toBeVisible();
+    await expect(cel).toHaveAccessibleDescription('Escribe su celular.');
+    await nombre.fill('');
+    await cel.fill('998 301 7722');
+    await hoja.getByRole('button', { name: 'Guardar' }).click();
+    await expect(hoja.getByText('Escribe su nombre.')).toBeVisible();
+    await nombre.fill('Laura Martínez');
+    await expect(hoja.getByText('Escribe su nombre.')).toHaveCount(0);
     await cel.fill('998 301 77');
     await hoja.getByRole('button', { name: 'Guardar' }).click();
     await expect(hoja.getByText('A su celular le faltan números: son 10.')).toBeVisible();

@@ -161,7 +161,8 @@ export function MisDatosVista({ datos, salud }: { datos: MisDatos; salud: SaludV
             setCorreo(true);
           }} />
         {/* `contactoL` (primera crítica, PC5): sin contacto, «Sin contacto» y «Agregar»; con él, el nombre y el celular en gris, que
-            no se parte (`.gl-cto b i`), y «Cambiar». */}
+            no se parte (`.gl-cto b i`), y «Cambiar». Desde el 2026-12-16 se guardan juntos; lo que la 0028 copió con solo uno
+            se enseña como está hasta que ella lo cambie. */}
         <Renglon
           icon={Phone}
           etiqueta={DATOS.contacto.etiqueta}

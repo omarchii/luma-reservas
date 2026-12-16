@@ -11,7 +11,7 @@ import { APhoneField } from '@/components/alumna/phone-field';
 import { ASheet, ASheetFooter, ASheetHeader } from '@/components/alumna/sheet';
 import { ALUMNA_NETWORK_ERROR } from '@/lib/alumna/auth-messages';
 import { MESES } from '@/lib/alumna/fechas';
-import { CONTACTO_CELULAR_CORTO, DATOS, contactoCelularCorto, fechaDePartes, partesDeFecha, type DatoId, type MisDatos } from '@/lib/alumna/mis-datos';
+import { CONTACTO_CELULAR_CORTO, CONTACTO_FALTA_CELULAR, CONTACTO_FALTA_NOMBRE, DATOS, contactoCelularCorto, faltaAlContacto, fechaDePartes, partesDeFecha, type DatoId, type MisDatos } from '@/lib/alumna/mis-datos';
 import { displayPhone, splitPhone, type CountryCode } from '@/lib/phone';
 import { cn } from '@/lib/utils';
 
@@ -73,8 +73,13 @@ function CuerpoDato({ dato, datos, busy, setBusy, onListo }: Omit<Props, 'onClos
   async function guardar(e: FormEvent) {
     e.preventDefault();
     if (busy) return;
-    // El celular del contacto a medias se dice aquí, sin ir al servidor (`ctoL`, «corto»).
-    if (dato === 'contacto' && contactoCelularCorto(emergencyPhone)) return setError({ field: 'emergencyPhone', message: CONTACTO_CELULAR_CORTO });
+    if (dato === 'contacto') {
+      // Nombre y celular van juntos (usuario, 2026-12-16): si solo trae uno, se dice bajo el que falta, sin ir al servidor; los
+      // dos vacíos quitan el contacto. El celular a medias, igual (`ctoL`, «corto»).
+      const falta = faltaAlContacto(emergencyName, emergencyPhone);
+      if (falta) return setError({ field: falta, message: falta === 'emergencyName' ? CONTACTO_FALTA_NOMBRE : CONTACTO_FALTA_CELULAR });
+      if (contactoCelularCorto(emergencyPhone)) return setError({ field: 'emergencyPhone', message: CONTACTO_CELULAR_CORTO });
+    }
     setBusy(true);
     setError(null);
     const mandar = dato === 'contacto' ? () => saveEmergencyContactAction({ emergencyName, emergencyPhone }) : () => updateProfileAction(cambios());
@@ -135,7 +140,20 @@ function CuerpoDato({ dato, datos, busy, setBusy, onListo }: Omit<Props, 'onClos
         {dato === 'contacto' ? (
           // `ctoL` de `mas-3e-l.js`: uno por renglón, para que el nombre quepa completo; 14 px entre los dos (`.gl-edc`).
           <>
-            <AField id="dato-contacto" label="Su nombre" placeholder="Nombre" autoComplete="off" maxLength={80} readOnly={busy} value={emergencyName} onChange={(e) => setEmergencyName(e.target.value)} error={errorOf('emergencyName')} />
+            <AField
+              id="dato-contacto"
+              label="Su nombre"
+              placeholder="Nombre"
+              autoComplete="off"
+              maxLength={80}
+              readOnly={busy}
+              value={emergencyName}
+              onChange={(e) => {
+                setEmergencyName(e.target.value);
+                if (error?.field === 'emergencyName') setError(null);
+              }}
+              error={errorOf('emergencyName')}
+            />
             <AField
               id="dato-contacto-celular"
               label="Su celular"

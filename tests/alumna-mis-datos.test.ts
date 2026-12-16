@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CORREO_INCOMPLETO, correoCompleto } from '@/lib/alumna/correo-valido';
-import { CONTACTO_CELULAR_CORTO, CORREO_LISTO, DATOS, SALUD_TEXTOS, contactoCelularCorto, correoListoPc, fechaDePartes, mensajeBorrarCuenta, mensajeCorreoTomado, partesDeFecha } from '@/lib/alumna/mis-datos';
+import { CONTACTO_CELULAR_CORTO, CONTACTO_FALTA_CELULAR, CONTACTO_FALTA_NOMBRE, CORREO_LISTO, DATOS, SALUD_TEXTOS, contactoCelularCorto, faltaAlContacto, correoListoPc, fechaDePartes, mensajeBorrarCuenta, mensajeCorreoTomado, partesDeFecha } from '@/lib/alumna/mis-datos';
 
 describe('la revisión del correo, la misma de Entrar', () => {
   it('pide algo antes y después de la arroba y un punto', () => {
@@ -29,6 +29,15 @@ describe('Mis datos: los textos del dibujo', () => {
     expect(contactoCelularCorto('998 301 7722')).toBe(false);
     expect(contactoCelularCorto('+1 415 555')).toBe(false);
     expect(contactoCelularCorto('')).toBe(false);
+  });
+
+  it('el contacto: nombre y celular juntos o ninguno (así se quita)', () => {
+    expect(CONTACTO_FALTA_NOMBRE).toBe('Escribe su nombre.');
+    expect(CONTACTO_FALTA_CELULAR).toBe('Escribe su celular.');
+    expect(faltaAlContacto('Laura', '')).toBe('emergencyPhone');
+    expect(faltaAlContacto(' ', '998 301 7722')).toBe('emergencyName');
+    expect(faltaAlContacto('Laura', '998 301 7722')).toBeNull();
+    expect(faltaAlContacto('', ' ')).toBeNull();
   });
 
   it('los mensajes de WhatsApp van con su nombre completo', () => {

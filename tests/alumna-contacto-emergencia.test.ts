@@ -28,15 +28,29 @@ describe('el contacto de emergencia, en student', () => {
 
   it('puede ir vacío (así se quita), pero no con un celular a medias ni un nombre de más de 80', async () => {
     await saveEmergencyContact(db, id, { emergencyName: 'Laura', emergencyPhone: '998 301 7722' }, NOW);
-    await saveEmergencyContact(db, id, { emergencyName: '', emergencyPhone: '' }, NOW);
+    await saveEmergencyContact(db, id, { emergencyName: ' ', emergencyPhone: '' }, NOW);
     expect(await fila()).toEqual({ n: '', t: '' });
     await expect(saveEmergencyContact(db, id, { emergencyName: 'Laura', emergencyPhone: '998 31' }, NOW)).rejects.toMatchObject({ field: 'emergencyPhone' });
-    await expect(saveEmergencyContact(db, id, { emergencyName: 'x'.repeat(81), emergencyPhone: '' }, NOW)).rejects.toMatchObject({ field: 'emergencyName', message: 'Es muy largo. Usa hasta 80 letras.' });
+    await expect(saveEmergencyContact(db, id, { emergencyName: 'x'.repeat(81), emergencyPhone: '998 301 7722' }, NOW)).rejects.toMatchObject({ field: 'emergencyName', message: 'Es muy largo. Usa hasta 80 letras.' });
     await expect(saveEmergencyContact(db, id, null, NOW)).rejects.toMatchObject({ message: 'Revisa los datos.' });
   });
 
+  // «De qué nos sirve un cel sin nombre o un nombre sin manera de contactar» (usuario, 2026-12-16).
+  it('nombre y celular van juntos: uno sin el otro no se guarda y el error va en el que falta', async () => {
+    await saveEmergencyContact(db, id, { emergencyName: 'Laura', emergencyPhone: '998 301 7722' }, NOW);
+    await expect(saveEmergencyContact(db, id, { emergencyName: 'Laura', emergencyPhone: '' }, NOW)).rejects.toMatchObject({ field: 'emergencyPhone', message: 'Escribe su celular.' });
+    await expect(saveEmergencyContact(db, id, { emergencyName: '  ', emergencyPhone: '998 301 7722' }, NOW)).rejects.toMatchObject({ field: 'emergencyName', message: 'Escribe su nombre.' });
+    // No se guardó nada: sigue el de antes.
+    expect(await fila()).toEqual({ n: 'Laura', t: '+52 998 301 7722' });
+  });
+
+  it('lo que la 0028 copió a medias el equipo lo ve como está', async () => {
+    await db.update(student).set({ emergencyName: '', emergencyPhone: '+52 998 301 7722' }).where(eq(student.id, id));
+    expect((await getEmergencyContacts(db, [id])).get(id)).toEqual({ nombre: '', telefono: '+52 998 301 7722' });
+  });
+
   it('sin cuenta, lo dice', async () => {
-    await expect(saveEmergencyContact(db, 'nadie', { emergencyName: 'Laura', emergencyPhone: '' }, NOW)).rejects.toMatchObject({ message: 'No encontramos tu cuenta. Entra de nuevo.' });
+    await expect(saveEmergencyContact(db, 'nadie', { emergencyName: 'Laura', emergencyPhone: '998 301 7722' }, NOW)).rejects.toMatchObject({ message: 'No encontramos tu cuenta. Entra de nuevo.' });
   });
 
   it('borrar su salud no lo toca', async () => {

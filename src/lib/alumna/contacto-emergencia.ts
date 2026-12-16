@@ -2,6 +2,7 @@ import { eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import type { DbOrTx } from '@/db';
 import { student } from '@/db/schema';
+import { CONTACTO_FALTA_CELULAR, CONTACTO_FALTA_NOMBRE, faltaAlContacto } from '@/lib/alumna/mis-datos';
 import { UserFacingError } from '@/lib/errors';
 import { normalizePhone } from '@/lib/phone';
 import { parseInput } from '@/lib/validation';
@@ -12,8 +13,13 @@ import { parseInput } from '@/lib/validation';
  * de salud no lo toca. Nada de aquí va a la bitácora ni al registro del servidor.
  */
 
-/** Nombre hasta 80 letras y celular que se pueda leer; los dos pueden ir vacíos (así se quita). La revisión de siempre. */
-export const contactoSchema = z.object(
+/**
+ * Nombre hasta 80 letras y celular que se pueda leer. Van juntos (usuario, 2026-12-16): uno sin el otro no se guarda y el
+ * error va en el que falta; los dos vacíos quitan el contacto. Lo que la 0028 copió a medias se queda como está hasta que
+ * ella lo cambie.
+ */
+export const contactoSchema = z
+  .object(
   {
     emergencyName: z.string({ error: 'Revisa los datos.' }).trim().max(80, 'Es muy largo. Usa hasta 80 letras.'),
     emergencyPhone: z
@@ -30,7 +36,11 @@ export const contactoSchema = z.object(
       }),
   },
   { error: 'Revisa los datos.' },
-);
+  )
+  .superRefine((v, ctx) => {
+    const falta = faltaAlContacto(v.emergencyName, v.emergencyPhone);
+    if (falta) ctx.addIssue({ code: 'custom', path: [falta], message: falta === 'emergencyName' ? CONTACTO_FALTA_NOMBRE : CONTACTO_FALTA_CELULAR });
+  });
 
 export type ContactoEmergencia = { nombre: string; telefono: string };
 
