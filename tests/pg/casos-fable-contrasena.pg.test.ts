@@ -12,7 +12,7 @@ import { ALUMNA_AUTH_ERRORS, ALUMNA_AUTH_PATH, createAlumnaAuth, getAlumnaAuth, 
 import { authMessage } from '@/lib/alumna/auth-messages';
 import { createCodeLimiter } from '@/lib/alumna/code-limit';
 import { guardarContrasena, revisarCorreoNuevo, type ContrasenaDeps } from '@/lib/alumna/contrasena';
-import { contrasenaQueSigue, hayPase, paseId } from '@/lib/alumna/contrasena-base';
+import { contrasenaQueSigue, crearPase, hayPase, paseId } from '@/lib/alumna/contrasena-base';
 import { FILTRADAS_TIEMPO_MS, createRevisarFiltrada, revisarDePrueba, type RevisarFiltrada } from '@/lib/alumna/contrasena-filtrada';
 import { createContrasenaLimites, createFailLimiter } from '@/lib/alumna/contrasena-limites';
 import { NO_SE_GUARDO, PASE } from '@/lib/alumna/contrasena-textos';
@@ -232,7 +232,8 @@ describe('casos de Fable de la contraseña de la alumna, con Postgres real', () 
   });
 
   /*
-   * ROMPE (caso 1, a la vez). Alguien entra con la contraseña vieja justo mientras ella la cambia: Better Auth lee el hash
+   * ROMPÍA (caso 1, a la vez; arreglado: el cambio toma primero la fila de la alumna, y al crear una sesión de
+   * /sign-in/email, databaseHooks.session.create.after vuelve a comprobar lo que escribió con el hash de ese momento). Alguien entra con la contraseña vieja justo mientras ella la cambia: Better Auth lee el hash
    * viejo y lo comprueba (unos 100 ms de scrypt), en ese rato el cambio se guarda y borra «las demás» sesiones, y después
    * Better Auth crea la sesión de quien escribió la vieja. Esa sesión nace después del borrado y se queda 90 días: la spec
    * §9 dice que al cambiarla se cierran todas las demás y queda la de hoy. Quien ya sabe la vieja y repite entradas desde
@@ -240,7 +241,7 @@ describe('casos de Fable de la contraseña de la alumna, con Postgres real', () 
    * las sesiones que existen en ese instante) y src/lib/alumna-auth.ts:248-257 (el `after` de /sign-in/email no revisa si
    * la contraseña cambió entre comprobarla y abrir la sesión). Debería: no quedar ninguna sesión abierta con la vieja.
    */
-  rompe('1b. ROMPE: una entrada con la vieja que se cruza con el cambio no deja una sesión viva', async () => {
+  it('1b. una entrada con la vieja que se cruza con el cambio no deja una sesión viva', async () => {
     const z = await alumnaLista('uno-b', 'Vieja2026xx');
     const hoy = await entrar(z.email);
     let conLaVieja: Response | undefined;
@@ -335,8 +336,9 @@ describe('casos de Fable de la contraseña de la alumna, con Postgres real', () 
     expect(await guardarAccion(a.cookie, 'DeA2027xxx')).toEqual({ ok: true, data: { creada: false } });
     const hash = await hashDe(z.alumnaId);
     const correos = h.correos.length;
-    // El pase de B sigue vivo en student_verification (no se borra con su sesión), pero B ya no es nadie.
-    expect(await hayPase(ctx.db, b.sessionId, z.alumnaId)).toBe(true);
+    // El pase de B se fue con su sesión (caso 5b). Aunque siguiera en la base, B ya no es nadie: se le vuelve a poner.
+    expect(await hayPase(ctx.db, b.sessionId, z.alumnaId)).toBe(false);
+    await crearPase(ctx.db, b.sessionId, z.alumnaId);
     expect(await guardarAccion(b.cookie, 'DeB2027xxx')).toEqual({ ok: false, message: NO_SE_GUARDO });
     expect(await hashDe(z.alumnaId)).toEqual(hash);
     expect(h.correos).toHaveLength(correos);
@@ -345,7 +347,8 @@ describe('casos de Fable de la contraseña de la alumna, con Postgres real', () 
   });
 
   /*
-   * ROMPE (caso 5, a la vez). Dos aparatos con pase guardan una contraseña nueva al mismo tiempo (la cuenta ya tenía): las
+   * ROMPÍA (caso 5, a la vez; arreglado: dentro de la transacción, ya con la fila de la alumna tomada, se revisa que la
+   * sesión siga viva antes de gastar el pase, y al cambiarla se borran los pases de la alumna con sus sesiones). Dos aparatos con pase guardan una contraseña nueva al mismo tiempo (la cuenta ya tenía): las
    * dos acciones leen su sesión viva, el primero cambia y borra la sesión del segundo, y el segundo —cuya sesión ya no
    * existe— igual gasta su pase, cambia el hash otra vez y borra la sesión del primero. Los dos leen «Listo: contraseña
    * cambiada.», la cuenta se queda sin ninguna sesión y la contraseña que vale es la del segundo. El plan dice: desde un
@@ -353,7 +356,7 @@ describe('casos de Fable de la contraseña de la alumna, con Postgres real', () 
    * src/lib/alumna/contrasena.ts:90-107: dentro de la transacción (ya con la fila de la alumna tomada) no se revisa que la
    * sesión `input.sessionId` siga existiendo; el pase sobrevive a su sesión (contrasena-base.ts:36).
    */
-  rompe('5b. ROMPE: dos cambios a la vez desde dos aparatos: gana uno, el otro no escribe y queda una sesión', async () => {
+  it('5b. dos cambios a la vez desde dos aparatos: gana uno, el otro no escribe y queda una sesión', async () => {
     const z = await alumnaLista('cinco-b', 'Vieja2026xx');
     const a = await entrar(z.email);
     const b = await entrar(z.email);
@@ -488,14 +491,14 @@ describe('casos de Fable de la contraseña de la alumna, con Postgres real', () 
   });
 
   /*
-   * ROMPE (caso 9, más allá de 1,024 o con otra cosa que un texto). Decidido 11: el servidor rechaza lo que pase de 128 con
+   * ROMPÍA (caso 9, más allá de 1,024 o con otra cosa que un texto; arreglado: leerContrasena en contrasena.ts). Decidido 11: el servidor rechaza lo que pase de 128 con
    * «No pudimos guardarla. Intenta de nuevo.». Hasta 1,024 lo hace; con más (o con un número, una lista o nada) contesta
    * el texto de zod, en inglés y con el campo `password`: «Too big: expected string to have <=1024 characters», «Invalid
    * input: expected string, received number»… y la hoja lo pondría bajo el primer campo. Solo llega quien llama la acción
    * a mano (el campo trae `maxLength`), y no se escribe nada. Dónde: src/lib/alumna/contrasena.ts:39 (`z.string().max(1024)`
    * sin texto) con `parseInput` en :65 y :82, que devuelve el mensaje de zod tal cual (src/lib/validation.ts:10).
    */
-  rompe('9b. ROMPE: más de 1,024 caracteres, o algo que no es un texto, también dicen «No pudimos guardarla…»', async () => {
+  it('9b. más de 1,024 caracteres, o algo que no es un texto, también dicen «No pudimos guardarla…»', async () => {
     const z = await alumnaLista('nueve-b');
     try {
       for (const raw of ['a'.repeat(1025), 'a'.repeat(100_000), 12345678, ['Reformer2026'], null, undefined]) {
@@ -609,13 +612,13 @@ describe('casos de Fable de la contraseña de la alumna, con Postgres real', () 
   });
 
   /*
-   * ROMPE (caso 12, `rememberMe`). La spec §9 y §5.1: entrar con contraseña abre una sesión de 90 días, como el código y
+   * ROMPÍA (caso 12, `rememberMe`; arreglado: el `before` de /sign-in/email lo pone en true). La spec §9 y §5.1: entrar con contraseña abre una sesión de 90 días, como el código y
    * Google; la pantalla nunca manda `rememberMe`. Pero la ruta lo acepta: con `rememberMe: false` Better Auth abre una
    * sesión de 1 día, con cookie de sesión (sin Max-Age) y otra cookie `luma-alumna.dont_remember`. Solo se lo puede hacer
    * ella a sí misma (hay que mandar la petición a mano y saber la contraseña): no abre nada, pero la sesión no es la de
    * la spec. Dónde: src/lib/alumna-auth.ts:217-227 (el `before` de /sign-in/email deja pasar el cuerpo tal cual).
    */
-  rompe('12b. ROMPE: /sign-in/email con rememberMe: false abre la misma sesión de 90 días', async () => {
+  it('12b. /sign-in/email con rememberMe: false abre la misma sesión de 90 días', async () => {
     const z = await alumnaLista('doce-b', 'Reformer2026');
     const res = await send('/sign-in/email', { email: z.email, password: 'Reformer2026', rememberMe: false }, { a: prod });
     const cookies = res.headers.get('set-cookie') ?? '';
@@ -780,7 +783,7 @@ describe('casos de Fable de la contraseña de la alumna, con Postgres real', () 
 
   // ───────────────────────── 17 · (se suma) Una falla del servidor no es un fallo de ella
   /*
-   * ROMPE (se suma). La spec §7: el límite de fallos «cuenta solo INVALID_EMAIL_OR_PASSWORD». El `before` aparta el intento
+   * ROMPÍA (se suma; arreglado: lo apartado se anota en la petición y `handler` lo devuelve si el `after` no corrió). La spec §7: el límite de fallos «cuenta solo INVALID_EMAIL_OR_PASSWORD». El `before` aparta el intento
    * como fallo y el `after` lo devuelve si no fue un «no coinciden»; pero si la ruta truena con un error que no es de
    * Better Auth (la base no contesta: una migración, un reinicio), el `after` no corre y el intento se queda contado. Con
    * cinco entradas buenas durante una caída de la base, su correo queda frenado 15 minutos («Van varios intentos…») sin
@@ -788,7 +791,7 @@ describe('casos de Fable de la contraseña de la alumna, con Postgres real', () 
    * src/lib/alumna-auth.ts:223 (`fallos.reserve`) y :248-257 (el `after`, que Better Auth no llama si el error no es un
    * APIError: node_modules/better-auth/dist/api/dispatch.mjs:252-262).
    */
-  rompe('17. ROMPE: cinco entradas que fallan por la base (500) no cuentan como fallos de contraseña', async () => {
+  it('17. cinco entradas que fallan por la base (500) no cuentan como fallos de contraseña', async () => {
     const z = await alumnaLista('diecisiete', 'Reformer2026');
     const fallos = createFailLimiter();
     const buena = createAlumnaAuth(ctx.db, { fallos });
@@ -862,7 +865,8 @@ describe('casos de Fable de la contraseña de la alumna, con Postgres real', () 
   });
 
   /*
-   * ROMPE (caso 13, cuando la base falla). La spec §12: en el registro del servidor «nunca la contraseña, el hash, el código
+   * ROMPÍA (caso 13, cuando la base falla; arreglado: onAPIError.throw y `handler` anota solo errorSummary, y el logger
+   * quita del texto las consultas y los correos). La spec §12: en el registro del servidor «nunca la contraseña, el hash, el código
    * ni el correo. Solo el tipo de error… El logger de Better Auth ya filtra». El logger sí filtra, pero no es el único que
    * escribe: si /sign-in/email truena con un error de la base (no un APIError), better-call hace
    * `console.error('# SERVER_ERROR: ', error)` con el error entero de Drizzle: la consulta y sus valores, y el valor es el
@@ -874,7 +878,7 @@ describe('casos de Fable de la contraseña de la alumna, con Postgres real', () 
    * (nadie atrapa el error antes que node_modules/better-call/dist/router.mjs:93; la rama de «table» es `onError` en
    * node_modules/better-auth/dist/api/index.mjs:211-216).
    */
-  rompe('13b. ROMPE: si la base falla a media entrada con contraseña, el registro no trae el correo que escribió', async () => {
+  it('13b. si la base falla a media entrada con contraseña, el registro no trae el correo que escribió', async () => {
     const cualquiera = await alumnaLista('registro', 'Reformer2026');
     const conTable = await alumnaLista('contable', 'Reformer2026');
     const estados: number[] = [];

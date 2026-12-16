@@ -6,7 +6,7 @@ import { student, studentAccount, studentSession, studentVerification } from '@/
 import { ALUMNA_AUTH_ERRORS, type AlumnaAuth } from '@/lib/alumna-auth';
 import { authMessage } from '@/lib/alumna/auth-messages';
 import type { CodeLimiter } from '@/lib/alumna/code-limit';
-import { crearPase, gastarPase } from '@/lib/alumna/contrasena-base';
+import { borrarPasesDe, crearPase, gastarPase } from '@/lib/alumna/contrasena-base';
 import type { RevisarFiltrada } from '@/lib/alumna/contrasena-filtrada';
 import type { ContrasenaLimites } from '@/lib/alumna/contrasena-limites';
 import { FILTRADA, MUY_CORTA, NO_SE_GUARDO, PASE } from '@/lib/alumna/contrasena-textos';
@@ -39,6 +39,17 @@ const correoSchema = z.object({ email: z.string().trim().toLowerCase().max(254) 
 const contrasenaSchema = z.object({ password: z.string().max(1024) });
 const codigoSchema = z.object({ otp: z.string().regex(/^\d{6}$/, authMessage({ code: 'INVALID_OTP' })) });
 
+/**
+ * La contraseña que llegó a la acción. Lo que no es un texto, o pasa de 1,024, solo lo manda quien llama la acción a mano
+ * (el campo es texto y tiene maxLength): «No pudimos guardarla…» sin campo, como lo de más de 128 (Decidido 11), y nunca
+ * el texto de zod.
+ */
+function leerContrasena(raw: unknown): string {
+  const r = contrasenaSchema.safeParse(raw);
+  if (!r.success) throw new UserFacingError(NO_SE_GUARDO);
+  return r.data.password;
+}
+
 function revisarLargo(password: string) {
   if (!passwordRules(password).ok) throw new UserFacingError(MUY_CORTA, 'password');
   // El campo no deja escribir más (maxLength); si llega, «No pudimos guardarla…» (Decidido 11).
@@ -62,7 +73,7 @@ export async function revisarCorreoNuevo(deps: ContrasenaDeps, input: { raw: unk
 
 /** Paso 2: largo y si es muy conocida. No escribe nada ni sabe de qué correo es. */
 export async function revisarContrasenaNueva(deps: ContrasenaDeps, input: { raw: unknown; headers: Headers }): Promise<'ok'> {
-  const { password } = parseInput(contrasenaSchema, input.raw);
+  const password = leerContrasena(input.raw);
   revisarLargo(password);
   // Con el límite agotado no se pregunta afuera y se sigue: guardarContrasena revisa otra vez (Decidido en el plan 5).
   if (!deps.limites.contrasenaNueva(clientIpFrom(input.headers))) return 'ok';
@@ -79,7 +90,7 @@ export async function guardarContrasena(
   input: { alumnaId: string; sessionId: string; enAlta: boolean; raw: unknown },
 ): Promise<{ creada: boolean }> {
   if (!deps.limites.guardar(input.alumnaId)) throw new UserFacingError(NO_SE_GUARDO);
-  const { password } = parseInput(contrasenaSchema, input.raw);
+  const password = leerContrasena(input.raw);
   revisarLargo(password);
   // Antes de abrir la transacción: una espera de afuera no deja candados puestos.
   const revision = await deps.revisar(password);
@@ -88,14 +99,18 @@ export async function guardarContrasena(
   const hash = await (await deps.auth.$context).password.hash(password);
 
   const r = await deps.db.transaction(async (tx) => {
-    if (!(await gastarPase(tx, input.sessionId, input.alumnaId))) throw new UserFacingError(NO_SE_GUARDO, PASE);
-    // La fila de la alumna con candado: dos guardados de sesiones distintas van uno tras otro, y el segundo ve la fila
-    // `credential` del primero (es un cambio, no otra contraseña).
+    // Primero la fila de la alumna con candado: dos guardados de sesiones distintas van uno tras otro, y el segundo ve lo
+    // que dejó el primero (su fila `credential`: es un cambio, no otra contraseña; y las sesiones que cerró). Entrar con
+    // contraseña también espera este candado al crear su sesión (la llave de student_session a student).
     const [s] = await tx
       .select({ active: student.active, email: student.email, name: student.name })
       .from(student)
       .where(eq(student.id, input.alumnaId))
       .for('update');
+    // Otro cambio pudo cerrar esta sesión mientras esperaba el candado: sin sesión no se escribe (spec, §5.7.1).
+    const [viva] = await tx.select({ id: studentSession.id }).from(studentSession).where(eq(studentSession.id, input.sessionId));
+    if (!viva) throw new UserFacingError(NO_SE_GUARDO);
+    if (!(await gastarPase(tx, input.sessionId, input.alumnaId))) throw new UserFacingError(NO_SE_GUARDO, PASE);
     if (!s?.active) throw new UserFacingError(NO_SE_GUARDO);
     const [cuenta] = await tx
       .select({ id: studentAccount.id })
@@ -105,6 +120,8 @@ export async function guardarContrasena(
       await tx.update(studentAccount).set({ password: hash, updatedAt: new Date() }).where(eq(studentAccount.id, cuenta.id));
       // Sin cookie cache en la sesión de la alumna: borrar las filas saca a los otros aparatos en su siguiente pedido.
       await tx.delete(studentSession).where(and(eq(studentSession.userId, input.alumnaId), ne(studentSession.id, input.sessionId)));
+      // Y sus pases: un pase no vive más que su sesión (el de esta ya se gastó).
+      await borrarPasesDe(tx, input.alumnaId);
       return { creada: false, email: s.email, name: s.name };
     }
     await tx.insert(studentAccount).values({ id: randomUUID(), accountId: input.alumnaId, providerId: 'credential', userId: input.alumnaId, password: hash });
