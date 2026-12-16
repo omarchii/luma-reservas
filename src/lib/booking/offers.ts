@@ -94,7 +94,7 @@ async function faltaUltimoAviso(tx: Tx, classId: string): Promise<(entryId: stri
  */
 export async function offerFreePlaces(tx: Tx, cls: ClassRow, rules: BookingRules, now: Date): Promise<number> {
   if (cls.status !== 'programada' || now.getTime() >= cls.startsAt.getTime()) return 0;
-  if (bookingWindow(cls.startsAt, now, rules, await diasAbiertos(tx, cls.localDate)) !== 'abierta') return 0;
+  if (bookingWindow(cls.startsAt, now, rules, await diasAbiertos(tx, cls.localDate), cls.abiertaSolaAt !== null) !== 'abierta') return 0;
   if (modoEspera(cls.startsAt, now, rules) === 'todas') {
     await avisarATodas(tx, cls, rules, now);
     return 0;
@@ -197,7 +197,7 @@ export async function expireDueOffers(tx: Tx, cls: ClassRow, rules: BookingRules
  */
 export async function ofrecerLugaresLibres(tx: Tx, cls: ClassRow, rules: BookingRules, now: Date): Promise<number> {
   if (cls.status !== 'programada' || now.getTime() >= cls.startsAt.getTime()) return 0;
-  if (bookingWindow(cls.startsAt, now, rules, await diasAbiertos(tx, cls.localDate)) !== 'abierta') return 0;
+  if (bookingWindow(cls.startsAt, now, rules, await diasAbiertos(tx, cls.localDate), cls.abiertaSolaAt !== null) !== 'abierta') return 0;
   if (modoEspera(cls.startsAt, now, rules) === 'turnos') return offerFreePlaces(tx, cls, rules, now);
   await avisarATodas(tx, cls, rules, now, true);
   return 0;

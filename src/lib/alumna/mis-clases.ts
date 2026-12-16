@@ -3,7 +3,7 @@ import type { DbOrTx } from '@/db';
 import { booking, classSession, reformer, studentPackage, teamMember } from '@/db/schema';
 import { loadPackages } from '@/lib/booking/core';
 import { cancelKind, esperaEnFila, haySiguiente, limiteSinCosto, movidaDespues, paqueteActual, paquetesVigentes } from '@/lib/booking/decide';
-import { diasAbiertos } from '@/lib/booking/dias-abiertos';
+import { diasQueVeAntes } from '@/lib/booking/dias-abiertos';
 import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
 import { addDays, daysBetween, studioDate, studioTime } from '@/lib/booking/time';
 import { loadCamino, type Camino } from './camino';
@@ -214,7 +214,7 @@ export async function loadMisClases(db: DbOrTx, studentId: string, now: Date): P
     sinPaquete,
     vencio,
     reglas: { cancelarHoras: rules.cancelarHoras, ilimitadoTardeGastaDia: rules.ilimitadoTardeGastaDia, venceAvisoDias: rules.venceAvisoDias, ilimitadoPorDia: rules.ilimitadoPorDia, abreDias: rules.abreDias },
-    abiertos: [...(await diasAbiertos(db, addDays(today, rules.abreDias + 1)))].sort(),
+    abiertos: [...(await diasQueVeAntes(db, addDays(today, rules.abreDias + 1)))].sort(),
     camino: { tomadas, desde, ultima, metas, siguiente, faltan, reservadasSemana },
   };
 }

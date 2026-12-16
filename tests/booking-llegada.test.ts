@@ -9,7 +9,7 @@ import { inBookingTx, lockClass } from '@/lib/booking/core';
 import { createTestDb } from './helpers/db';
 import { at, makeClass, makeStudent, makeStudio, SISTEMA } from './helpers/booking';
 
-const cls = { status: 'programada', startsAt: at('2026-11-25', '08:00'), durationMinutes: 50, closedAt: null };
+const cls = { status: 'programada', startsAt: at('2026-11-25', '08:00'), durationMinutes: 50, closedAt: null, abiertaSolaAt: null };
 // La regla de arranque cierra la reserva al empezar (`cierraMinutos: 0`); con 10, a las 7:58 ya está cerrada para la alumna.
 const CIERRA_10 = { ...DEFAULT_BOOKING_RULES, cierraMinutos: 10 };
 // Sin días abiertos antes: la clase es de hoy.

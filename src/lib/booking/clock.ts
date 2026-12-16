@@ -143,15 +143,16 @@ export async function expireOffers(db: Db, now: Date): Promise<number> {
  */
 export async function offerFreePlacesTick(db: Db, now: Date): Promise<number> {
   const rules = await getBookingRules(db);
-  // Solo días que ve la alumna, con los abiertos antes. Adentro, `ofrecerLugaresLibres` lo vuelve a ver con la clase bloqueada.
+  // Solo lo que ve la alumna: su día (con los abiertos antes) o la clase abierta sola. Adentro, `ofrecerLugaresLibres` lo
+  // vuelve a ver con la clase bloqueada.
   const abiertos = await diasAbiertos(db, studioDate(now));
   const waiting = (
     await db
-      .selectDistinct({ classId: waitlistEntry.classId, startsAt: classSession.startsAt })
+      .selectDistinct({ classId: waitlistEntry.classId, startsAt: classSession.startsAt, abiertaSolaAt: classSession.abiertaSolaAt })
       .from(waitlistEntry)
       .innerJoin(classSession, eq(classSession.id, waitlistEntry.classId))
       .where(and(eq(waitlistEntry.status, 'esperando'), eq(classSession.status, 'programada'), gt(classSession.startsAt, now)))
-  ).filter((w) => bookingWindow(w.startsAt, now, rules, abiertos) === 'abierta');
+  ).filter((w) => bookingWindow(w.startsAt, now, rules, abiertos, w.abiertaSolaAt !== null) === 'abierta');
   if (waiting.length === 0) return 0;
   // Una sola lectura de lo ocupado para todas (con las ofertas en pie, como `freeReformers`).
   const enUso = await db.select({ id: reformer.id }).from(reformer).where(eq(reformer.inUse, true));
