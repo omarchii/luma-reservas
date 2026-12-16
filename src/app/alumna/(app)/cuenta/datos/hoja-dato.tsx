@@ -83,7 +83,9 @@ function CuerpoDato({ dato, datos, busy, setBusy, onListo }: Omit<Props, 'onClos
       // Lo que falta o no puede ser se dice aquí, junto a la fecha, sin ir al servidor (`l-cum`).
       const falta = faltaDeFecha(fecha);
       if (falta) return setFechaError(falta);
-      if (avisoDeFecha(fecha, hoy)) return;
+      // El día que no cabe en el mes o la fecha que todavía no llega ya se dicen junto a la fecha: el foco va a ese campo.
+      const aviso = avisoDeFecha(fecha, hoy);
+      if (aviso) return document.getElementById(`dato-nacimiento-${aviso.campo}`)?.focus();
     }
     setBusy(true);
     setError(null);
@@ -129,8 +131,8 @@ function CuerpoDato({ dato, datos, busy, setBusy, onListo }: Omit<Props, 'onClos
             compacta
             hoy={hoy}
             value={fecha}
-            onChange={(v) => {
-              setFecha(v);
+            onChange={(cambia) => {
+              setFecha(cambia);
               setFechaError(null);
             }}
             errores={fechaError}

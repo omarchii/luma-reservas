@@ -78,8 +78,8 @@ export function ProfileStep({ step, account, termsVersion, onDone, onLeave }: St
           icono
           hoy={hoy}
           value={fecha}
-          onChange={(v) => {
-            setFecha(v);
+          onChange={(cambia) => {
+            setFecha(cambia);
             if (error?.field === 'birthDate') setError(null);
           }}
           // Lo que contestó el servidor marca los tres (no dice cuál parte).

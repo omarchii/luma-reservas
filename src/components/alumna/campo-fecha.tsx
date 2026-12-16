@@ -1,7 +1,7 @@
 'use client';
 
 import { Cake, ChevronDown } from 'lucide-react';
-import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type FocusEvent, type KeyboardEvent } from 'react';
 import { AFieldError, A_INPUT } from '@/components/alumna/field';
 import { MESES_NOMBRE, avisoDeFecha, mesAlSalir, mesesPosibles, teclearAnio, teclearDia, teclearMes, type Parte, type PartesFecha } from '@/lib/alumna/fecha-nacimiento';
 import { cn } from '@/lib/utils';
@@ -13,7 +13,11 @@ type Props = {
   /** Base de los ids: `<id>-dia`, `<id>-mes`, `<id>-anio`, `<id>-meses`, `<id>-rotulo` y `<id>-error`. */
   id: string;
   value: PartesFecha;
-  onChange: (v: PartesFecha) => void;
+  /**
+   * Recibe una función que arma lo nuevo sobre lo último (el `setState` del padre la acepta tal cual): así dos cambios
+   * seguidos, antes de pintar, no se pisan.
+   */
+  onChange: (cambia: (v: PartesFecha) => PartesFecha) => void;
   errores?: ErroresFecha | null;
   /** El pastel junto al rótulo: en Tus datos sí; en Tu cumpleaños no (`fechaL` con `ico: false`). */
   icono?: boolean;
@@ -27,6 +31,15 @@ type Props = {
 function sacudir(el: Element | null) {
   if (!(el instanceof HTMLElement) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   el.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-4px)', offset: 0.25 }, { transform: 'translateX(4px)', offset: 0.75 }, { transform: 'translateX(0)' }], { duration: 240, easing: 'ease-in-out' });
+}
+
+/**
+ * ¿Lo escribió ella, tecla por tecla (o con el teclado del celular, que compone)? El autocompletado del navegador, pegar o
+ * arrastrar no cuentan: llenan el campo sin mover el foco.
+ */
+function loEscribe(e: ChangeEvent<HTMLInputElement>): boolean {
+  const tipo = (e.nativeEvent as InputEvent).inputType;
+  return tipo === 'insertText' || tipo === 'insertCompositionText';
 }
 
 /**
@@ -63,8 +76,10 @@ export function CampoFecha({ id, value, onChange, errores, icono = false, compac
     return () => window.clearTimeout(t);
   }, [meses]);
 
+  const pon = (parte: Partial<PartesFecha>) => onChange((v) => ({ ...v, ...parte }));
+
   function ponMes(n: number, sigue: boolean) {
-    onChange({ ...value, mes: n, mesTexto: MESES_NOMBRE[n - 1] });
+    pon({ mes: n, mesTexto: MESES_NOMBRE[n - 1] });
     abrir(null);
     if (!sigue) return;
     // `focus()` deja el mes en ese momento: sin esto, `salirDelMes` vería lo escrito antes (p. ej. «1») y escogería otro.
@@ -73,26 +88,30 @@ export function CampoFecha({ id, value, onChange, errores, icono = false, compac
     pasando.current = false;
   }
 
-  function cambiaDia(escrito: string) {
-    const r = teclearDia(escrito, value.mes, value.anio);
+  // Al completar cada campo se pasa solo al siguiente, pero solo si ella lo escribió (`loEscribe`).
+  function cambiaDia(e: ChangeEvent<HTMLInputElement>) {
+    const r = teclearDia(e.target.value, value.mes, value.anio);
     if (!r.acepta) sacudir(dia.current);
-    onChange({ ...value, dia: r.valor });
-    if (r.pasa) mes.current?.focus();
+    pon({ dia: r.valor });
+    if (r.pasa && loEscribe(e)) mes.current?.focus();
   }
 
-  function cambiaMes(escrito: string) {
-    const r = teclearMes(escrito);
+  function cambiaMes(e: ChangeEvent<HTMLInputElement>) {
+    const r = teclearMes(e.target.value);
     if (!r.acepta) return sacudir(cajaMes.current);
-    if (r.mes) return ponMes(r.mes, true);
-    onChange({ ...value, mes: 0, mesTexto: r.texto });
+    if (r.mes) return ponMes(r.mes, loEscribe(e));
+    // Lo que llenó el navegador («1») se escoge de una vez, como al salir del campo; sin lista ni foco.
+    const n = loEscribe(e) ? null : mesAlSalir(r.texto);
+    if (n) return ponMes(n, false);
+    pon({ mes: 0, mesTexto: r.texto });
     abrir(r.lista);
   }
 
-  function cambiaAnio(escrito: string) {
-    const r = teclearAnio(escrito, hasta);
+  function cambiaAnio(e: ChangeEvent<HTMLInputElement>) {
+    const r = teclearAnio(e.target.value, hasta);
     if (!r.acepta) sacudir(anio.current);
-    onChange({ ...value, anio: r.valor });
-    if (r.completo) anio.current?.blur();
+    pon({ anio: r.valor });
+    if (r.completo && loEscribe(e)) anio.current?.blur();
   }
 
   function teclaMes(e: KeyboardEvent<HTMLInputElement>) {
@@ -102,19 +121,23 @@ export function CampoFecha({ id, value, onChange, errores, icono = false, compac
     } else if (e.key === 'Backspace' && value.mes) {
       // El mes escogido se borra completo.
       e.preventDefault();
-      onChange({ ...value, mes: 0, mesTexto: '' });
+      pon({ mes: 0, mesTexto: '' });
     } else if (e.key === 'Enter' && meses?.length) {
       e.preventDefault();
       ponMes(meses[0], true);
     } else if (e.key === 'ArrowDown') {
       e.preventDefault();
       abrir(mesesPosibles(value.mes ? '' : value.mesTexto));
-    } else if (e.key === 'Escape' && meses) {
-      // Cierra solo la lista: la hoja no se cierra (`ASheet` respeta el Esc ya usado, como la lista de países).
-      e.preventDefault();
-      e.stopPropagation();
-      abrir(null);
     }
+  }
+
+  // Esc con la lista abierta, esté el foco en el mes, en la flecha o en otro de los tres, cierra solo la lista: lo marca como
+  // usado y la hoja no se cierra (`ASheet` respeta el Esc ya usado, como `escCierraLaLista` de la lista de países).
+  function escCierraLaLista(e: KeyboardEvent<HTMLDivElement>) {
+    if (e.key !== 'Escape' || !meses) return;
+    e.preventDefault();
+    e.stopPropagation();
+    abrir(null);
   }
 
   function teclaAnio(e: KeyboardEvent<HTMLInputElement>) {
@@ -140,7 +163,7 @@ export function CampoFecha({ id, value, onChange, errores, icono = false, compac
   const marca = (p: Parte) => (marcadas.includes(p) ? true : undefined);
 
   return (
-    <div role="group" aria-labelledby={`${id}-rotulo`} className="flex min-w-0 flex-col gap-2">
+    <div role="group" aria-labelledby={`${id}-rotulo`} onKeyDown={escCierraLaLista} className="flex min-w-0 flex-col gap-2">
       <span id={`${id}-rotulo`} className="flex items-center gap-1.5 text-sm leading-[21px] font-medium text-ink">
         {icono ? <Cake aria-hidden className="size-[15px] shrink-0" strokeWidth={1.6} /> : null}
         Fecha de nacimiento
@@ -156,7 +179,7 @@ export function CampoFecha({ id, value, onChange, errores, icono = false, compac
           placeholder="Día"
           maxLength={2}
           value={value.dia}
-          onChange={(e) => cambiaDia(e.target.value)}
+          onChange={cambiaDia}
           aria-invalid={marca('dia')}
           aria-describedby={errorId}
           className={cn(A_INPUT, 'px-4')}
@@ -178,12 +201,12 @@ export function CampoFecha({ id, value, onChange, errores, icono = false, compac
             aria-expanded={!!meses}
             aria-controls={`${id}-meses`}
             aria-autocomplete="list"
-            autoComplete="off"
+            autoComplete="bday-month"
             autoCapitalize="off"
             spellCheck={false}
             placeholder="Mes"
             value={value.mesTexto}
-            onChange={(e) => cambiaMes(e.target.value)}
+            onChange={cambiaMes}
             onKeyDown={teclaMes}
             onBlur={salirDelMes}
             aria-invalid={marca('mes')}
@@ -195,6 +218,8 @@ export function CampoFecha({ id, value, onChange, errores, icono = false, compac
             ref={flecha}
             type="button"
             aria-label="Ver los meses"
+            aria-expanded={!!meses}
+            aria-controls={`${id}-meses`}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => {
               abrir(meses ? null : mesesPosibles(''));
@@ -214,7 +239,7 @@ export function CampoFecha({ id, value, onChange, errores, icono = false, compac
           placeholder="Año"
           maxLength={4}
           value={value.anio}
-          onChange={(e) => cambiaAnio(e.target.value)}
+          onChange={cambiaAnio}
           onKeyDown={teclaAnio}
           aria-invalid={marca('anio')}
           aria-describedby={errorId}
