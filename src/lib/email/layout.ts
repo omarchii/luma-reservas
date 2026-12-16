@@ -108,16 +108,16 @@ function aire(n: number): string {
 function titulo(t: string, m: string): string {
   return `<h1 class="ink" style="margin:${m};${SERIF}font-size:26px;line-height:34px;color:${INK};${CT}mso-line-height-rule:exactly;">${txt(t)}</h1>`;
 }
-/** Lo de antes, tachado y en color secundario. (Lo usa D6.) */
-export function tachado(t: string, extra = ''): string {
+/** Lo de antes, tachado y en color secundario. */
+function tachado(t: string, extra = ''): string {
   return `<s class="sf" style="color:${SOFT};text-decoration:line-through;white-space:nowrap;${extra}">${txt(t)}</s>`;
 }
 /** Una liga sin raya (peso 500 si no se dice otra cosa). `html` ya viene escapado. */
 function liga(url: string, html: string, c: 'sf' | 'ac' = 'sf', x = 'font-weight:500;'): string {
   return `<a class="${c}" href="${esc(safeUrl(url))}" target="_blank" style="color:${c === 'ac' ? ACC : SOFT};text-decoration:none;${x}">${html}</a>`;
 }
-/** El círculo de la coach. Sin imágenes, el texto alterno son sus iniciales y queda igual que el de quien no tiene foto. (Lo usa D6.) */
-export function cara(coach: CoachDelCorreo, n: number): string {
+/** El círculo de la coach. Sin imágenes, el texto alterno son sus iniciales y queda igual que el de quien no tiene foto. */
+function cara(coach: CoachDelCorreo, n: number): string {
   const est = `${SERIF}font-size:${Math.round(n * 0.36)}px;line-height:${n}px;text-align:center;color:${INK};`;
   const ini = esc(iniciales(coach.nombre));
   const dentro = coach.fotoUrl

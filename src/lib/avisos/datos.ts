@@ -10,8 +10,9 @@ import { z } from 'zod';
 /** Sube si cambia la forma. Los avisos con otra versión salen con la versión sencilla (y se borran a los 180 días). */
 export const VERSION_DATOS = 1 as const;
 
-/** La coach de la clase: su nombre como lo ve la alumna (`coachShortName`) y el id de su foto (`team_member.photo_id`). */
-const coachSchema = z.object({ nombre: z.string().min(1), fotoId: z.uuid().nullable() });
+/** La coach de la clase: su nombre como lo ve la alumna (`coachShortName`) y el id de su foto (`team_member.photo_id`),
+ * con `z.guid` como `isUuid` de la dirección: un id fuera de RFC no rompe los datos. */
+const coachSchema = z.object({ nombre: z.string().min(1), fotoId: z.guid().nullable() });
 /** La clase: cuándo empieza (instante ISO) y su coach. */
 const claseSchema = z.object({ inicio: z.iso.datetime(), coach: coachSchema });
 const comun = { v: z.literal(VERSION_DATOS), clase: claseSchema };
