@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { db } from '@/db';
 import type { ActionResult } from '@/lib/action-result';
 import { isRealDate } from '@/lib/booking/time';
-import { abrirClaseEquipo, abrirDiaEquipo, abrirSemanaEquipo, deshacerClaseExtraEquipo, deshacerSemanaEquipo } from '@/lib/equipo/abrir';
+import { abrirClaseEquipo, abrirClaseSolaEquipo, abrirDiaEquipo, abrirSemanaEquipo, cerrarClaseSolaEquipo, deshacerClaseExtraEquipo, deshacerSemanaEquipo } from '@/lib/equipo/abrir';
 import { alumnaDeLaClase } from '@/lib/equipo/alumna-clase';
 import { cambiarCoach, cancelarClase, cerrarDia, moverClase, reabrirDia } from '@/lib/equipo/clases';
 import { coachesParaClase } from '@/lib/equipo/coaches-clase';
@@ -160,6 +160,14 @@ export async function abrirClaseAction(input: { date: string; time: string; coac
 /** «Deshacer» de la clase que se acaba de abrir: solo si nadie la ha reservado ni está en su lista de espera. */
 export async function deshacerClaseExtraAction(input: { classId: string }) {
   return refrescar(await runEquipoAction(async (e) => deshacerClaseExtraEquipo(db, e, entrada(claseIdSchema, input), new Date()), 'deshacerClaseExtraAction'));
+}
+/** «¿Abrir solo esta clase?» (crítica 1, F1). Ya abierta, `{ yaEstaba: true }` sin error. */
+export async function abrirClaseSolaAction(input: { classId: string }) {
+  return refrescar(await runEquipoAction(async (e) => abrirClaseSolaEquipo(db, e, entrada(claseIdSchema, input), new Date()), 'abrirClaseSolaAction'));
+}
+/** «¿Cerrar esta clase?»: solo sin reservas en pie ni espera activa. Ya cerrada, `{ yaEstaba: true }` sin error. */
+export async function cerrarClaseSolaAction(input: { classId: string }) {
+  return refrescar(await runEquipoAction(async (e) => cerrarClaseSolaEquipo(db, e, entrada(claseIdSchema, input), new Date()), 'cerrarClaseSolaAction'));
 }
 /** «Abrir ya» un día que las alumnas aún no ven; con `conIntermedios`, también los de en medio. */
 export async function abrirDiaAction(input: { fecha: string; conIntermedios: boolean }) {
