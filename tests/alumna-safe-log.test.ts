@@ -1,6 +1,6 @@
 import { APIError } from 'better-auth/api';
 import { describe, expect, it } from 'vitest';
-import { errorSummary } from '@/lib/alumna/safe-log';
+import { errorSummary, mensajeSeguro } from '@/lib/alumna/safe-log';
 
 describe('lo que va al registro de un error de la alumna', () => {
   it('de un error de la base, el tipo y el código de Postgres; nunca el mensaje', () => {
@@ -39,5 +39,32 @@ describe('lo que va al registro de un error de la alumna', () => {
     expect(errorSummary({ error: 'INVALID_GRANT' })).toBe('object');
     expect(errorSummary({ error: '9981115530' })).toBe('object');
     expect(errorSummary({ body: { error: 'access_denied' } })).toBe('object access_denied');
+  });
+});
+
+describe('mensajeSeguro: el texto de un aviso de Better Auth', () => {
+  it('un aviso sin datos pasa tal cual', () => {
+    expect(mensajeSeguro('Invalid password')).toBe('Invalid password');
+    expect(mensajeSeguro('User not found')).toBe('User not found');
+  });
+
+  it('el mensaje de una consulta fallida no pasa', () => {
+    expect(mensajeSeguro('Failed query: select "id" from "student" where "email" = $1\nparams: sofia@prueba.mx')).toBe('error de la base (sin el detalle)');
+  });
+
+  it('sin correos', () => {
+    expect(mensajeSeguro('No se pudo con contable-3@casos.mx hoy')).toBe('No se pudo con [correo] hoy');
+  });
+
+  it('sin los valores entre comillas ni los de una llave de los mensajes de Postgres', () => {
+    expect(mensajeSeguro('invalid input syntax for type uuid: "a1b2-sofia"')).toBe('invalid input syntax for type uuid: "…"');
+    expect(mensajeSeguro('duplicate key value violates unique constraint "student_email_unique"')).toBe('duplicate key value violates unique constraint "…"');
+    expect(mensajeSeguro('Key (email)=(sofia.martinez) already exists.')).toBe('Key (email)=(…) already exists.');
+    expect(mensajeSeguro('value too long for type character varying(254): «Sofía Martínez»')).toBe('value too long for type character varying(254): «…»');
+  });
+
+  it('sin códigos de 6 números', () => {
+    expect(mensajeSeguro('OTP 482913 expired')).toBe('OTP [código] expired');
+    expect(mensajeSeguro('intento 4829131 y 12345')).toBe('intento 4829131 y 12345');
   });
 });

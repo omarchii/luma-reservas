@@ -627,14 +627,13 @@ describe('casos de Fable de la contraseña de la alumna, con Postgres real', () 
     const z = await alumnaLista('doce-b', 'Reformer2026');
     const res = await send('/sign-in/email', { email: z.email, password: 'Reformer2026', rememberMe: false }, { a: prod });
     const cookies = res.headers.get('set-cookie') ?? '';
-    if (res.status === 200) {
-      // La fila se lee por el token de la respuesta, sin pasar por getSession (que, sin la cookie `dont_remember`, la renovaría).
-      const { token } = (await res.json()) as { token: string };
-      const [fila] = await ctx.db.select().from(studentSession).where(eq(studentSession.token, token));
-      expect((fila.expiresAt.getTime() - Date.now()) / 86_400_000).toBeGreaterThan(89);
-      expect(cookies).toContain('Max-Age=7776000');
-    }
-    // O la rechaza, o entra como siempre: lo que no puede es cambiar la sesión.
+    // Entra como siempre (el `before` pone rememberMe en true): la sesión de 90 días, nunca la de un día.
+    expect(res.status).toBe(200);
+    // La fila se lee por el token de la respuesta, sin pasar por getSession (que, sin la cookie `dont_remember`, la renovaría).
+    const { token } = (await res.json()) as { token: string };
+    const [fila] = await ctx.db.select().from(studentSession).where(eq(studentSession.token, token));
+    expect((fila.expiresAt.getTime() - Date.now()) / 86_400_000).toBeGreaterThan(89);
+    expect(cookies).toContain('Max-Age=7776000');
     expect(cookies).not.toContain('dont_remember');
   });
 
