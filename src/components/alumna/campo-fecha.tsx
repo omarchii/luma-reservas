@@ -4,6 +4,7 @@ import { Cake, ChevronDown } from 'lucide-react';
 import { useEffect, useRef, useState, type ChangeEvent, type FocusEvent, type KeyboardEvent } from 'react';
 import { AFieldError, A_INPUT } from '@/components/alumna/field';
 import { MESES_NOMBRE, avisoDeFecha, mesAlSalir, mesesPosibles, teclearAnio, teclearDia, teclearMes, type Parte, type PartesFecha } from '@/lib/alumna/fecha-nacimiento';
+import { REDUCED_MOTION_MQ } from '@/lib/breakpoints';
 import { cn } from '@/lib/utils';
 
 /** Lo que marcó el botón (o el servidor): qué partes van en tierra y su texto. Gana al aviso de mientras escribe. */
@@ -29,7 +30,7 @@ type Props = {
 
 /** La sacudida de lo que no entra (`gl-no`: 0.24 s, −4 y +4 px). Con movimiento reducido, nada. */
 function sacudir(el: Element | null) {
-  if (!(el instanceof HTMLElement) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (!(el instanceof HTMLElement) || window.matchMedia(REDUCED_MOTION_MQ).matches) return;
   el.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-4px)', offset: 0.25 }, { transform: 'translateX(4px)', offset: 0.75 }, { transform: 'translateX(0)' }], { duration: 240, easing: 'ease-in-out' });
 }
 
