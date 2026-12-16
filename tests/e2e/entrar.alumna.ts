@@ -165,7 +165,7 @@ test.describe('Entrar', () => {
   });
 
   // Lo de Spam espera si ya está escribiendo el código (2026-12-16): con un número en las casillas, a los 15 s sigue el
-  // correo; si lo borra todo, sale.
+  // correo; si lo borra todo, sale, y ya no regresa al correo aunque vuelva a escribir.
   test('«Escribe tu código»: si ya escribió un número antes de los 15 segundos, lo de Spam espera', async ({ page }) => {
     await page.clock.install();
     await visit(page, '/entrar');
@@ -182,6 +182,30 @@ test.describe('Entrar', () => {
     await expect(hoja.getByText(`Lo mandamos a ${correo}.`)).toBeVisible();
     await cuadro.fill('');
     await expect(hoja.getByText('¿No llega? Búscalo en Spam.')).toBeVisible();
+    await cuadro.fill('1');
+    await expect(hoja.getByText('¿No llega? Búscalo en Spam.')).toBeVisible();
+    await expect(hoja.getByText(`Lo mandamos a ${correo}.`)).toHaveCount(0);
+  });
+
+  // Una vez que lo de Spam salió, se queda (2026-12-16): si luego escribe, el renglón no regresa al correo.
+  test('«Escribe tu código»: si lo de Spam ya salió y luego escribe, se queda', async ({ page }) => {
+    await page.clock.install();
+    await visit(page, '/entrar');
+    const correo = correoDe(page, 'spam-queda');
+    await pedirCodigo(page, correo);
+    const hoja = page.getByRole('dialog');
+    await expect(hoja).toHaveCSS('translate', 'none');
+    const hasta = await relojDelCodigo(page, hoja);
+    await hasta(15);
+    const spam = hoja.getByText('¿No llega? Búscalo en Spam.');
+    await expect(spam).toBeVisible();
+    const cuadro = page.getByLabel('Tu código de 6 números');
+    await cuadro.fill('12');
+    await hasta(12);
+    await expect(spam).toBeVisible();
+    await expect(hoja.getByText(correo, { exact: false })).toHaveCount(0);
+    await cuadro.fill('');
+    await expect(spam).toBeVisible();
   });
 
   // `h-360-cod-*` de la 4c: si «Lo mandamos a <correo>.» no cabe en un renglón, queda solo el correo, entero; si ni así

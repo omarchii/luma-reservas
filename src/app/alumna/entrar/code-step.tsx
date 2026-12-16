@@ -133,8 +133,11 @@ export function CodeStep({ email, onChangeEmail, onEntered, onEntrando }: Props)
   }
 
   // A los 15 segundos de mandado (el reloj de «Reenviar» empieza en 30), el renglón cambia a Spam en su lugar (`l-cod`).
-  // Espera mientras hay algún número en las casillas o mientras dice «Entrando…» (2026-12-16).
-  const apoyo = apoyoDelCodigo({ otroMandado: sentAgain, segundos: RESEND_SECONDS - wait, conNumeros: code !== '', entrando: busy });
+  // Espera mientras hay algún número en las casillas o mientras dice «Entrando…»; una vez que salió a la vista, se queda
+  // aunque luego escriba o entre (2026-12-16). La marca no se reinicia al pedir otro código.
+  const [spamSalio, setSpamSalio] = useState(false);
+  const apoyo = apoyoDelCodigo({ otroMandado: sentAgain, segundos: RESEND_SECONDS - wait, conNumeros: code !== '', entrando: busy, yaSalio: spamSalio });
+  if (!spamSalio && apoyo === 'spam' && !error) setSpamSalio(true);
   // La entrada de Spam corre solo al cambiar con el renglón a la vista: con un error se apaga, y al quitarlo (el renglón
   // vuelve de `hidden`) no se repite.
   const [apoyoAntes, setApoyoAntes] = useState(apoyo);
@@ -163,9 +166,8 @@ export function CodeStep({ email, onChangeEmail, onEntered, onEntrando }: Props)
             OTRO_MANDADO
           ) : (
             // `role="status"` desde que abre, vacío, para que el lector diga el cambio a Spam (una región que nace con su texto
-            // no siempre se anuncia). El correo va fuera de la región: si empieza a escribir con Spam a la vista y el renglón
-            // vuelve al correo, el lector no lo dice de golpe (quitar texto de la región tampoco se anuncia). Aparece sin
-            // mover nada (`gl-ent`); con movimiento reducido, de golpe.
+            // no siempre se anuncia). El correo va fuera de la región, para que el lector no lo diga de golpe si vuelve; una
+            // vez que Spam sale, ya no regresa al correo. Aparece sin mover nada (`gl-ent`); con movimiento reducido, de golpe.
             <span className="block min-w-0">
               {apoyo === 'spam' ? null : <CorreoMandado email={email} />}
               <span role="status" className="block min-w-0">
