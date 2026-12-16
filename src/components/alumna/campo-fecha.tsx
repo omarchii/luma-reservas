@@ -308,7 +308,11 @@ export function CampoFecha({ id, value, onChange, errores, icono = false, compac
                 aria-selected={n === value.mes}
                 tabIndex={-1}
                 onMouseDown={(e) => e.preventDefault()}
-                onClick={() => ponMes(n, true)}
+                // Al tocarla ya no se mueve con el teclado: mientras se encoge, el contorno pasa al mes tocado.
+                onClick={() => {
+                  setTeclado(false);
+                  ponMes(n, true);
+                }}
                 // El contorno lo lleva un solo mes: mientras se mueve con el teclado, la activa (el escogido lo pierde); si no,
                 // el escogido, como el dibujo. Al abrir con las flechas la activa cae en el escogido y se ve igual. Sin mirar
                 // `meses`: al cerrarla sin escoger, el contorno no brinca mientras se encoge; `abrir()` pone `teclado` al abrir.
