@@ -1,18 +1,17 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
-import { CirclePause, Clock } from 'lucide-react';
+import { Clock } from 'lucide-react';
 import { AButton } from '@/components/alumna/button';
 import { AButtonError, ASinInternet } from '@/components/alumna/button-error';
 import { CampoContrasena } from '@/components/alumna/campo-contrasena';
 import { AFieldError, AInput, ALabel } from '@/components/alumna/field';
 import { ANotice } from '@/components/alumna/notice';
 import { ASheetHeader } from '@/components/alumna/sheet';
-import { APARTE } from '@/components/alumna/se-abre';
 import { aInlineLink, aTextLink } from '@/components/alumna/text-link';
 import { Spinner } from '@/components/publish/spinner';
 import { alumnaAuthClient } from '@/lib/alumna-auth-client';
-import { ACCOUNT_PAUSED, ALUMNA_NETWORK_ERROR, GOOGLE_FAILED, authMessage } from '@/lib/alumna/auth-messages';
+import { ACCOUNT_PAUSED_CODE, ALUMNA_NETWORK_ERROR, GOOGLE_FAILED, authMessage } from '@/lib/alumna/auth-messages';
 import { EJEMPLO_CONTRASENA, LIMITE_CREAR, MUY_CORTA, NO_SON_IGUALES, YA_TIENE_CUENTA } from '@/lib/alumna/contrasena-textos';
 import { CORREO_INCOMPLETO, correoCompleto } from '@/lib/alumna/correo-valido';
 import type { InApp } from '@/lib/alumna/in-app';
@@ -20,7 +19,7 @@ import { SERVER_ERROR } from '@/lib/messages';
 import { passwordRules } from '@/lib/password-rules';
 import { cn } from '@/lib/utils';
 import { revisarContrasenaNuevaAction, revisarCorreoNuevoAction } from '../_acciones/contrasena';
-import { CABEZA_ENTRAR, GIRANDO, GoogleMark, Liga, RUEDA, offline } from './email-step';
+import { CABEZA_ENTRAR, GIRANDO, GoogleMark, Liga, NotaPausa, RUEDA, offline } from './email-step';
 
 /** Lo que dijo la revisión del correo (paso 1). */
 type Aviso =
@@ -139,21 +138,28 @@ export function CrearCuentaStep({ google, inApp, next, whatsapp, email: alLlegar
     // Salió: «Enviando tu código…» se queda hasta que la hoja pase al código.
     if (!error) return onSent(revisado, p1);
     setOcupado(null);
-    // Bajo el botón, también la pausa (Decidido en el plan 8: el paso 2 no tiene lugar dibujado para la nota).
+    // La cuenta en pausa: al paso 1 con la nota de pausa (`j-cta-*-pausa`) y «Escribir por WhatsApp» (comparación de Fable,
+    // aprobado por texto el 2026-12-15; antes iba bajo el botón). Lo demás, bajo el botón (Decidido en el plan 8).
+    if (error.code === ACCOUNT_PAUSED_CODE) return alPaso1({ cual: 'pausa' }, false);
     setFalla(error.status ? authMessage(error) : ALUMNA_NETWORK_ERROR);
   }
 
-  function cambiar() {
-    if (ocupado) return;
+  /** Regresa al paso 1: la contraseña escrita se olvida (Decidido 11). Con «Cambiar», el correo llega enfocado. */
+  function alPaso1(conAviso: Aviso, enfocar: boolean) {
     setP1('');
     setP2('');
     setVe(false);
     setCampoError(null);
     setFalla(null);
-    setAviso(null);
-    setVuelve(true);
+    setAviso(conAviso);
+    setVuelve(enfocar);
     setPaso(1);
     onCambiar();
+  }
+
+  function cambiar() {
+    if (ocupado) return;
+    alPaso1(null, true);
   }
 
   if (paso === 2) {
@@ -219,21 +225,8 @@ export function CrearCuentaStep({ google, inApp, next, whatsapp, email: alLlegar
     <>
       <ASheetHeader key="p1" title="Crea tu cuenta." className={CABEZA_ENTRAR} />
       <form key="f1" onSubmit={continuar} noValidate className={RUEDA}>
-        {aviso?.cual === 'pausa' ? (
-          // La nota de pausa de Entrar: gris, con su ícono y sus dos rayas finas.
-          <ANotice live icon={CirclePause}>
-            {ACCOUNT_PAUSED}
-            {whatsapp ? (
-              <>
-                {' '}
-                <a href={`https://wa.me/${whatsapp}`} target="_blank" rel="noreferrer" className={cn(aInlineLink, 'whitespace-nowrap')}>
-                  Escribir por WhatsApp
-                  {APARTE}
-                </a>
-              </>
-            ) : null}
-          </ANotice>
-        ) : null}
+        {/* La nota de pausa de Entrar: gris, con su ícono y sus dos rayas finas. */}
+        {aviso?.cual === 'pausa' ? <NotaPausa whatsapp={whatsapp} /> : null}
         {aviso?.cual === 'servidor' ? <ANotice tone="error">{SERVER_ERROR}</ANotice> : null}
         {/* El campo del correo de Entrar (`AField`), con su error armado aquí: «Ese correo ya tiene cuenta.» lleva la liga
             «Entrar» en carbón (`.campo-m .lnk.en`). */}

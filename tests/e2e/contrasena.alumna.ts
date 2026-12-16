@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { PUERTO, escribirCodigo, pedirCodigo, ready, visit } from './alumna-helpers';
+import { PUERTO, correoDe, escribirCodigo, pedirCodigo, ready, visit } from './alumna-helpers';
 
 /**
  * La contraseña de la alumna en el navegador (plan del acceso, 2026-12-15). Lo empezó la T12 con el pase vencido; la T14
@@ -65,15 +65,103 @@ test.describe('la contraseña', () => {
       }
       await expect(hoja.getByText('Se cerrará tu sesión en tus otros aparatos.')).toHaveCount(0);
       await expect(hoja.getByRole('heading', { name: titulo })).toBeVisible();
+      // El foco va a la ✕, la salida (no se queda en la página con el botón apagado); con el toque, sin el aro a la vista.
+      const cerrar = hoja.getByRole('button', { name: 'Cerrar' });
+      await expect(cerrar).toBeFocused();
+      expect(await cerrar.evaluate((x) => x.matches(':focus-visible'))).toBe(false);
       await nueva.press('Enter');
       await expect(falla).toHaveText(aviso);
 
       // La ✕ es la salida: a donde iba (el Horario), sin el aviso «Listo».
-      await hoja.getByRole('button', { name: 'Cerrar' }).click();
+      await cerrar.click();
       await expect(page).toHaveURL(new RegExp(`^http://reservas\\.localhost:${PUERTO}/$`));
       await ready(page);
       await expect(page.getByRole('dialog')).toHaveCount(0);
       await expect(page.getByText(/^Listo: /)).toHaveCount(0);
     });
   }
+});
+
+// Lo que la comparación de Fable dejó (aprobado por texto el 2026-12-15, ELECCIONES-ACCESO, «Tras la comparación única»).
+test.describe('Entrar y «Crea tu cuenta», tras la comparación', () => {
+  test('el servidor falla al entrar con la contraseña: el aviso va bajo el renglón de «Entrar», en tierra, y no arriba del correo', async ({ page }) => {
+    await visit(page, '/entrar');
+    const hoja = page.getByRole('dialog');
+    await page.route('**/sign-in/email', (r) => r.fulfill({ status: 500, contentType: 'application/json', body: '{}' }));
+    await hoja.getByLabel('Tu correo').fill('sofia@prueba.mx');
+    await hoja.getByLabel('Tu contraseña', { exact: true }).fill('Reformer2026');
+    const entrar = hoja.getByRole('button', { name: 'Entrar', exact: true });
+    await entrar.click();
+    const falla = hoja.locator('#entrar-falla');
+    await expect(falla).toHaveText('Algo falló de nuestro lado. Intenta de nuevo en un momento.');
+    await expect(hoja.getByRole('alert')).toHaveCount(1);
+    await expect(entrar).toHaveAttribute('aria-describedby', 'entrar-falla');
+    await expect(entrar).toHaveAttribute('data-failed');
+    // Bajo el renglón (el aviso empieza abajo de «Entrar») y en tierra, como el de sin internet.
+    const [boton, aviso] = await Promise.all([entrar.boundingBox(), falla.boundingBox()]);
+    expect(aviso!.y).toBeGreaterThan(boton!.y + boton!.height);
+    const correo = await hoja.getByLabel('Tu correo').boundingBox();
+    expect(aviso!.y).toBeGreaterThan(correo!.y);
+    expect(await falla.evaluate((f) => getComputedStyle(f).color)).not.toBe(await hoja.getByText('¿Sin contraseña?').evaluate((f) => getComputedStyle(f).color));
+  });
+
+  test('la cuenta se pausó antes de «Crear mi cuenta»: regresa al paso 1 con la nota de pausa y «Escribir por WhatsApp»', async ({ page }) => {
+    await visit(page, '/entrar');
+    const hoja = page.getByRole('dialog');
+    const correo = correoDe(page, 'pausa-paso2');
+    await hoja.getByRole('button', { name: /Crea tu cuenta$/ }).click();
+    await hoja.getByLabel('Tu correo').fill(correo);
+    await hoja.getByRole('button', { name: 'Continuar' }).click();
+    await expect(hoja.getByRole('heading', { name: 'Crea tu contraseña.' })).toBeVisible();
+    await page.route('**/email-otp/send-verification-otp', (r) =>
+      r.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ code: 'CUENTA_DESACTIVADA', message: 'Cuenta desactivada' }) }),
+    );
+    await hoja.getByLabel('Tu contraseña', { exact: true }).fill('Reformer2026');
+    await hoja.getByLabel('Escríbela otra vez', { exact: true }).fill('Reformer2026');
+    await hoja.getByRole('button', { name: 'Crear mi cuenta' }).click();
+
+    await expect(hoja.getByRole('heading', { name: 'Crea tu cuenta.' })).toBeVisible();
+    await expect(hoja.getByText('Tu cuenta está en pausa. Escríbenos y lo vemos.')).toBeVisible();
+    await expect(hoja.getByRole('link', { name: /^Escribir por WhatsApp/ })).toBeVisible();
+    await expect(hoja.getByLabel('Tu correo')).toHaveValue(correo);
+    await expect(hoja.getByLabel('Tu correo')).not.toBeFocused();
+    // La contraseña se olvidó: ni sus campos ni el aviso bajo el botón.
+    await expect(hoja.getByLabel('Escríbela otra vez', { exact: true })).toHaveCount(0);
+    await expect(hoja.locator('#crear-falla')).toHaveCount(0);
+    await expect(hoja.getByRole('button', { name: 'Continuar' })).toBeEnabled();
+  });
+
+  test('mientras dice «Entrando…», el paso del código va sin ✕ y no se mueve nada', async ({ page }) => {
+    await visit(page, '/entrar');
+    const hoja = page.getByRole('dialog');
+    await pedirCodigo(page, correoDe(page, 'entrando-sin-x'));
+    const titulo = hoja.getByRole('heading', { name: 'Escribe tu código.' });
+    // Dónde queda la letra del título (no su caja: sin la ✕, el renglón le deja más ancho), contada desde la orilla de arriba
+    // de la hoja (la hoja sí crece: abajo sale «Entrando…»), y dónde empieza el renglón de abajo del título.
+    const lugar = () =>
+      titulo.evaluate((h) => {
+        const r = document.createRange();
+        r.selectNodeContents(h);
+        const t = r.getBoundingClientRect();
+        const arriba = h.closest('[role="dialog"]')!.getBoundingClientRect().y;
+        const apoyo = h.closest('[data-cabeza]')!.querySelector('p')!.getBoundingClientRect().y;
+        return { x: t.x, y: t.y - arriba, alto: t.height, apoyo: apoyo - arriba };
+      });
+    const antes = await lugar();
+    await expect(hoja.getByRole('button', { name: 'Cerrar' })).toBeVisible();
+    let soltar = () => {};
+    const suelto = new Promise<void>((listo) => (soltar = listo));
+    await page.route('**/sign-in/email-otp', async (r) => {
+      await suelto;
+      await r.continue();
+    });
+    await escribirCodigo(page);
+    await expect(hoja.getByText('Entrando…')).toBeVisible();
+    await expect(hoja.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
+    expect(await lugar()).toEqual(antes);
+    await page.keyboard.press('Escape');
+    await expect(titulo).toBeVisible();
+    soltar();
+    await expect(hoja.getByRole('heading', { name: '¿Cómo te llamas?' })).toBeVisible();
+  });
 });

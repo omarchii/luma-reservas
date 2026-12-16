@@ -46,10 +46,9 @@ type Falla = { campo: 'p1' | 'p2' | 'boton'; texto: string } | null;
  *
  * En celular, el rótulo y el título van juntos junto a la ✕ y el renglón de apoyo abajo, a todo el ancho; con el teclado
  * (`data-teclado` de la hoja) se van el rótulo y el renglón de apoyo, quedan 8 px entre las piezas y, si no cabe, lo de
- * abajo del título se esconde por arriba (`gj-rueda`): el campo donde escribe y el botón se ven enteros. La ✕ va donde la
- * pone cada dibujo: en Entrar (`.gj-cre .hoja-c` en rejilla), al centro del rótulo y el título, y con el teclado el título
- * baja hacia la orilla de abajo de la ✕; en Tu cuenta (`.gk .gk-h .hoja-c`, la cabeza de siempre, como «Escribe tu código»),
- * arriba, y con el teclado el título queda arriba, a la altura de la ✕.
+ * abajo del título se esconde por arriba (`gj-rueda`): el campo donde escribe y el botón se ven enteros. La ✕ va arriba en
+ * las dos (`.gk .gk-h .hoja-c` de Tu cuenta, la cabeza de siempre, como «Escribe tu código»; Entrar la toma de ahí desde la
+ * comparación de Fable, aprobado por texto el 2026-12-15), y con el teclado el título queda arriba, a la altura de la ✕.
  */
 export function HojaContrasena({ rotulo, modo, email, onGuardar, onListo, onGuardando, onPaseVencido, inicial, vencido }: Props) {
   const [p1, setP1] = useState(inicial?.password ?? '');
@@ -60,10 +59,14 @@ export function HojaContrasena({ rotulo, modo, email, onGuardar, onListo, onGuar
   const primero = useRef<HTMLInputElement>(null);
   const form = useRef<HTMLFormElement>(null);
 
-  // Al vencer el pase baja el teclado: los campos ya no se escriben.
+  // Al vencer el pase baja el teclado (los campos ya no se escriben) y el foco va a la ✕, la salida (`j-ven`): el botón se
+  // apaga y, sin esto, el foco caería en la página. La ✕ ya está: «Guardando…» se va en el mismo cambio que trae el aviso.
   useEffect(() => {
+    if (!vencido) return;
+    const cerrar = form.current?.querySelector<HTMLElement>('[data-cabeza] button[aria-label="Cerrar"]');
+    if (cerrar) return cerrar.focus();
     const activo = document.activeElement;
-    if (vencido && activo instanceof HTMLElement && form.current?.contains(activo)) activo.blur();
+    if (activo instanceof HTMLElement && form.current?.contains(activo)) activo.blur();
   }, [vencido]);
 
   async function guardar(e: FormEvent) {
@@ -113,10 +116,6 @@ export function HojaContrasena({ rotulo, modo, email, onGuardar, onListo, onGuar
         leadClassName="in-data-[teclado]:hidden"
         // La ✕ la da la ASheet de quien la usa (su `onClose`); mientras guarda no sale.
         sinCerrar={guardando}
-        // Entrar (`j-cre`), en celular: la ✕ al centro del rótulo y el título (`align-items: center` de la rejilla); con el
-        // teclado, el título solo queda al ras de abajo de la ✕ (en la rejilla del dibujo, la fila vacía del rótulo se lleva lo
-        // que sobra). Tu cuenta (`k-con`): la cabeza de siempre, con la ✕ arriba; con el teclado, el título a su altura.
-        className={rotulo === 'Ya entraste' ? 'max-[600px]:items-center max-[600px]:group-data-[teclado]/hoja:items-end' : undefined}
       />
       <input type="email" name="username" autoComplete="username" value={email} readOnly hidden />
       {/* `gj-rueda`: sin teclado no cuenta (12 entre piezas, como la hoja); con él, 8 entre piezas y lo que no cabe se esconde

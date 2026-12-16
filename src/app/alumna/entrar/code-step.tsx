@@ -137,6 +137,10 @@ export function CodeStep({ email, onChangeEmail, onEntered, onEntrando }: Props)
           mandó o, al pedir otro, que lo busque en Spam; con un error, el error va solo. En celular, a todo el ancho. */}
       <ASheetHeader
         title="Escribe tu código."
+        // Mientras dice «Entrando…», sin ✕, como la hoja de la contraseña mientras guarda (aprobado por texto el 2026-12-15); en
+        // celular el título se queda con el alto de la ✕ (44) y al centro, para que nada se mueva.
+        sinCerrar={busy}
+        className={busy ? 'max-[600px]:[&_h2]:flex max-[600px]:[&_h2]:min-h-11 max-[600px]:[&_h2]:items-center' : undefined}
         leadAncho
         leadClassName={error ? 'hidden' : undefined}
         lead={sentAgain ? 'Te mandamos otro. Búscalo en Spam.' : <CorreoMandado email={email} />}
