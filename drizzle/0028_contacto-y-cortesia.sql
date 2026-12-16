@@ -8,9 +8,10 @@ ALTER TABLE "student" ADD COLUMN "emergency_name" text DEFAULT '' NOT NULL;--> s
 ALTER TABLE "student" ADD COLUMN "emergency_phone" text DEFAULT '' NOT NULL;--> statement-breakpoint
 ALTER TABLE "cortesia_vista" ADD CONSTRAINT "cortesia_vista_sale_id_package_sale_id_fk" FOREIGN KEY ("sale_id") REFERENCES "public"."package_sale"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "cortesia_vista" ADD CONSTRAINT "cortesia_vista_student_id_student_id_fk" FOREIGN KEY ("student_id") REFERENCES "public"."student"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
--- Paso de datos escrito a mano (primera crítica de la alumna, T11; Decidido 1, 2 y 4; «Preguntas», 1: tabla aparte). Si se vuelve a generar esta migración, pegar de nuevo las sentencias de aquí hasta el DELETE en el mismo lugar: después de los ADD CONSTRAINT.
--- 1. El contacto de emergencia pasa a student. Sus columnas de student_health se quedan sin uso y se borran en una migración posterior.
+-- Paso de datos escrito a mano (primera crítica de la alumna, T11; Decidido 1, 2 y 4; «Preguntas», 1: tabla aparte). Si se vuelve a generar esta migración, pegar de nuevo las sentencias de aquí hasta el DELETE en el mismo lugar, después de los ADD CONSTRAINT, y quitar los DROP COLUMN de student_health que saldrán: esas columnas se borran a mano en una migración posterior.
+-- 1. El contacto de emergencia pasa a student, y la copia vieja de student_health se vacía. Sus columnas se quedan en la base, vacías y sin nombrarse en la app, hasta un DROP posterior escrito a mano.
 UPDATE "student" SET "emergency_name" = h."emergency_name", "emergency_phone" = h."emergency_phone" FROM "student_health" h WHERE h."student_id" = "student"."id" AND (h."emergency_name" <> '' OR h."emergency_phone" <> '');--> statement-breakpoint
+UPDATE "student_health" SET "emergency_name" = '', "emergency_phone" = '' WHERE "emergency_name" <> '' OR "emergency_phone" <> '';--> statement-breakpoint
 -- 2. cortesia_vista es solo de agregar, como las ventas: no se edita ni se borra. El disparador de package_sale (0022) no se toca.
 CREATE FUNCTION cortesia_vista_no_change() RETURNS trigger AS $$
 BEGIN
