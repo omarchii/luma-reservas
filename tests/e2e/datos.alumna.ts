@@ -288,7 +288,8 @@ test('Mis datos con una alumna propia: sus datos, su correo y cerrar en todos mi
     const hoja = page.getByRole('dialog', { name: 'Tu cumpleaños' });
     await expect(hoja.getByRole('button', { name: 'Cerrar' })).toBeVisible();
     await expect(hoja.getByLabel('Día')).toHaveValue('14');
-    await hoja.getByLabel('Mes').selectOption('05');
+    await expect(hoja.getByLabel('Mes', { exact: true })).toHaveValue('Marzo');
+    await hoja.getByLabel('Mes', { exact: true }).fill('5');
     await hoja.getByRole('button', { name: 'Guardar' }).click();
     await expect(page.getByText('Listo: cambiamos tu cumpleaños.')).toBeVisible();
     await expect(tusDatos.getByText('14 de mayo')).toBeVisible();

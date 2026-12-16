@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CORREO_INCOMPLETO, correoCompleto } from '@/lib/alumna/correo-valido';
-import { CONTACTO_CELULAR_CORTO, CONTACTO_FALTA_CELULAR, CONTACTO_FALTA_NOMBRE, CORREO_LISTO, DATOS, SALUD_TEXTOS, contactoCelularCorto, faltaAlContacto, correoListoPc, fechaDePartes, mensajeBorrarCuenta, mensajeCorreoTomado, partesDeFecha } from '@/lib/alumna/mis-datos';
+import { CONTACTO_CELULAR_CORTO, CONTACTO_FALTA_CELULAR, CONTACTO_FALTA_NOMBRE, CORREO_LISTO, DATOS, SALUD_TEXTOS, contactoCelularCorto, faltaAlContacto, correoListoPc, mensajeBorrarCuenta, mensajeCorreoTomado } from '@/lib/alumna/mis-datos';
 
 describe('la revisión del correo, la misma de Entrar', () => {
   it('pide algo antes y después de la arroba y un punto', () => {
@@ -53,19 +53,5 @@ describe('Mis datos: los textos del dibujo', () => {
       noGuardo: 'No pudimos guardar. Inténtalo de nuevo.',
       noBorro: 'No pudimos borrarlos. Inténtalo de nuevo.',
     });
-  });
-});
-
-describe('la fecha de nacimiento en tres campos', () => {
-  it('se parte para llenar la hoja', () => {
-    expect(partesDeFecha('1995-03-14')).toEqual({ dia: '14', mes: '03', anio: '1995' });
-    expect(partesDeFecha('2000-12-01')).toEqual({ dia: '1', mes: '12', anio: '2000' });
-    expect(partesDeFecha(null)).toEqual({ dia: '', mes: '', anio: '' });
-  });
-
-  it('se junta al guardar; incompleta va vacía (el servidor contesta)', () => {
-    expect(fechaDePartes('4', '05', '1995')).toBe('1995-05-04');
-    expect(fechaDePartes('14', '', '1995')).toBe('');
-    expect(fechaDePartes('14', '03', '95')).toBe('');
   });
 });

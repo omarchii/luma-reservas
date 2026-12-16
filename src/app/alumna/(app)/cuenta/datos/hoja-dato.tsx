@@ -5,17 +5,16 @@ import { saveEmergencyContactAction, updateProfileAction } from '@/app/alumna/_a
 import { AButton } from '@/components/alumna/button';
 import { ASinInternet } from '@/components/alumna/button-error';
 import { ET } from '@/components/alumna/et';
-import { AField, AFieldError, AInput, A_SELECT } from '@/components/alumna/field';
+import { CampoFecha, type ErroresFecha } from '@/components/alumna/campo-fecha';
+import { AField } from '@/components/alumna/field';
 import { ANotice } from '@/components/alumna/notice';
 import { APhoneField } from '@/components/alumna/phone-field';
 import { ASheet, ASheetFooter, ASheetHeader } from '@/components/alumna/sheet';
 import { ALUMNA_NETWORK_ERROR } from '@/lib/alumna/auth-messages';
-import { MESES } from '@/lib/alumna/fechas';
-import { CONTACTO_CELULAR_CORTO, CONTACTO_FALTA_CELULAR, CONTACTO_FALTA_NOMBRE, DATOS, contactoCelularCorto, faltaAlContacto, fechaDePartes, partesDeFecha, type DatoId, type MisDatos } from '@/lib/alumna/mis-datos';
+import { avisoDeFecha, faltaDeFecha, fechaIso, partesDeIso, type PartesFecha } from '@/lib/alumna/fecha-nacimiento';
+import { CONTACTO_CELULAR_CORTO, CONTACTO_FALTA_CELULAR, CONTACTO_FALTA_NOMBRE, DATOS, contactoCelularCorto, faltaAlContacto, type DatoId, type MisDatos } from '@/lib/alumna/mis-datos';
+import { studioDate } from '@/lib/booking/time';
 import { displayPhone, splitPhone, type CountryCode } from '@/lib/phone';
-import { cn } from '@/lib/utils';
-
-const digits = (v: string) => v.replace(/\D/g, '');
 
 type Props = {
   /** El dato que se está cambiando; null con la hoja cerrada. */
@@ -54,10 +53,10 @@ function CuerpoDato({ dato, datos, busy, setBusy, onListo }: Omit<Props, 'onClos
   const [lastName, setLastName] = useState(datos.lastName);
   const [phone, setPhone] = useState(datos.phone ?? '');
   const [prefer, setPrefer] = useState<CountryCode>(() => splitPhone(datos.phone ?? '').country);
-  const inicio = partesDeFecha(datos.birthDate);
-  const [dia, setDia] = useState(inicio.dia);
-  const [mes, setMes] = useState(inicio.mes);
-  const [anio, setAnio] = useState(inicio.anio);
+  const [fecha, setFecha] = useState<PartesFecha>(() => partesDeIso(datos.birthDate));
+  // Hoy en Cancún: el año no pasa de aquí (no se pinta).
+  const [hoy] = useState(() => studioDate(new Date()));
+  const [fechaError, setFechaError] = useState<ErroresFecha | null>(null);
   const [emergencyName, setEmergencyName] = useState(datos.contacto?.nombre ?? '');
   // El de México sin la lada, como en el renglón; el de otro país, con la suya. Al guardar, el servidor lo escribe completo.
   const [emergencyPhone, setEmergencyPhone] = useState(datos.contacto?.telefono ? displayPhone(datos.contacto.telefono) : '');
@@ -67,7 +66,7 @@ function CuerpoDato({ dato, datos, busy, setBusy, onListo }: Omit<Props, 'onClos
   function cambios() {
     if (dato === 'nombre') return { name, lastName };
     if (dato === 'cel') return { phone };
-    return { birthDate: fechaDePartes(dia, mes, anio) };
+    return { birthDate: fechaIso(fecha) };
   }
 
   async function guardar(e: FormEvent) {
@@ -80,19 +79,26 @@ function CuerpoDato({ dato, datos, busy, setBusy, onListo }: Omit<Props, 'onClos
       if (falta) return setError({ field: falta, message: falta === 'emergencyName' ? CONTACTO_FALTA_NOMBRE : CONTACTO_FALTA_CELULAR });
       if (contactoCelularCorto(emergencyPhone)) return setError({ field: 'emergencyPhone', message: CONTACTO_CELULAR_CORTO });
     }
+    if (dato === 'cumple') {
+      // Lo que falta o no puede ser se dice aquí, junto a la fecha, sin ir al servidor (`l-cum`).
+      const falta = faltaDeFecha(fecha);
+      if (falta) return setFechaError(falta);
+      if (avisoDeFecha(fecha, hoy)) return;
+    }
     setBusy(true);
     setError(null);
     const mandar = dato === 'contacto' ? () => saveEmergencyContactAction({ emergencyName, emergencyPhone }) : () => updateProfileAction(cambios());
     const result = await mandar().catch(() => ({ ok: false as const, message: ALUMNA_NETWORK_ERROR, field: undefined, offline: true }));
     setBusy(false);
     if (!result.ok) {
+      // Lo que contestó el servidor de la fecha marca los tres (no dice cuál parte).
+      if (result.field === 'birthDate') setFechaError({ partes: ['dia', 'mes', 'anio'], texto: result.message });
       setError({ field: result.field, message: result.message, offline: 'offline' in result });
       return;
     }
     onListo(dato);
   }
 
-  const birthError = errorOf('birthDate');
   const general = error && !error.offline && !error.field ? error.message : null;
   return (
     <>
@@ -118,24 +124,17 @@ function CuerpoDato({ dato, datos, busy, setBusy, onListo }: Omit<Props, 'onClos
           <APhoneField id="dato-celular" label="Celular" value={phone} onChange={setPhone} country={prefer} onCountryChange={setPrefer} error={errorOf('phone')} enLugarEnCelular />
         ) : null}
         {dato === 'cumple' ? (
-          <fieldset className="flex min-w-0 flex-col gap-2">
-            <legend className="mb-2 text-sm leading-[21px] font-medium text-ink">Fecha de nacimiento</legend>
-            {/* `nacH` con «tres»: 8 px entre los tres, en la proporción de Tus datos. La flecha del mes, de 14 como la del «+52»
-                (`h-mes-*` de la 4c; la de siempre es de 20). */}
-            <div className="grid grid-cols-[minmax(0,90fr)_minmax(0,169fr)_minmax(0,112fr)] gap-2">
-              <AInput aria-label="Día" inputMode="numeric" autoComplete="bday-day" placeholder="Día" maxLength={2} value={dia} onChange={(e) => setDia(digits(e.target.value))} aria-invalid={birthError ? true : undefined} aria-describedby={birthError ? 'dato-nacimiento-error' : undefined} className="px-4" />
-              <select aria-label="Mes" autoComplete="bday-month" value={mes} onChange={(e) => setMes(e.target.value)} aria-invalid={birthError ? true : undefined} aria-describedby={birthError ? 'dato-nacimiento-error' : undefined} className={cn(A_SELECT, 'bg-size-[14px]!', !mes && 'text-ink/50')}>
-                <option value="">Mes</option>
-                {MESES.map((m, i) => (
-                  <option key={m} value={String(i + 1).padStart(2, '0')}>
-                    {m[0].toUpperCase() + m.slice(1)}
-                  </option>
-                ))}
-              </select>
-              <AInput aria-label="Año" inputMode="numeric" autoComplete="bday-year" placeholder="Año" maxLength={4} value={anio} onChange={(e) => setAnio(digits(e.target.value))} aria-invalid={birthError ? true : undefined} aria-describedby={birthError ? 'dato-nacimiento-error' : undefined} className="px-4" />
-            </div>
-            {birthError ? <AFieldError id="dato-nacimiento-error">{birthError}</AFieldError> : null}
-          </fieldset>
+          <CampoFecha
+            id="dato-nacimiento"
+            compacta
+            hoy={hoy}
+            value={fecha}
+            onChange={(v) => {
+              setFecha(v);
+              setFechaError(null);
+            }}
+            errores={fechaError}
+          />
         ) : null}
         {dato === 'contacto' ? (
           // `ctoL` de `mas-3e-l.js`: uno por renglón, para que el nombre quepa completo; 14 px entre los dos (`.gl-edc`).

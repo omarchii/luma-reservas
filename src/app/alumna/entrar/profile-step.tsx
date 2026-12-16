@@ -1,11 +1,12 @@
 'use client';
 
-import { Cake, Smartphone, User } from 'lucide-react';
+import { Smartphone, User } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { AButton } from '@/components/alumna/button';
 import { ASinInternet } from '@/components/alumna/button-error';
 import { AConsent } from '@/components/alumna/consent';
-import { AField, AFieldError, AInput, A_SELECT } from '@/components/alumna/field';
+import { CampoFecha, type ErroresFecha } from '@/components/alumna/campo-fecha';
+import { AField } from '@/components/alumna/field';
 import { ANotice } from '@/components/alumna/notice';
 import { APhoneField } from '@/components/alumna/phone-field';
 import { OTRA_PESTANA } from '@/components/alumna/se-abre';
@@ -13,20 +14,19 @@ import { ASheetFooter, ASheetHeader } from '@/components/alumna/sheet';
 import { AStepHeader } from '@/components/alumna/step-header';
 import { aInlineLink } from '@/components/alumna/text-link';
 import { ALUMNA_NETWORK_ERROR } from '@/lib/alumna/auth-messages';
+import { FECHA_VACIA, avisoDeFecha, fechaIso, type PartesFecha } from '@/lib/alumna/fecha-nacimiento';
 import { PRIVACY_URL, TERMS_URL } from '@/lib/alumna/legal';
+import { studioDate } from '@/lib/booking/time';
 import { type CountryCode } from '@/lib/phone';
-import { cn } from '@/lib/utils';
 import { saveProfileAction } from '../_acciones/perfil';
 import type { StepScreenProps } from './entrar-flow';
 
-const MONTHS = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
-const digits = (v: string) => v.replace(/\D/g, '');
-
 /**
  * Tus datos (renglón 4 de computadora, `datosPaso` con lada «bandera» e íconos en la etiqueta): nombre y apellido
- * lado a lado, celular con su país y la fecha de nacimiento en tres campos. Arriba de «Continuar», la casilla con que acepta
- * Términos y Privacidad (D-62): nunca viene marcada y sin ella no se crea la cuenta. El servidor la exige y guarda cuándo y
- * la versión que se enseñó al cargar Entrar (`versionVista`, caso 6 de Fable de la 2b). Quien ya los aceptó no la ve.
+ * lado a lado, celular con su país y la fecha de nacimiento en tres campos, con el mes que se escribe o se escoge
+ * (`CampoFecha`, primera crítica, PC1). Arriba de «Continuar», la casilla con que acepta Términos y Privacidad (D-62):
+ * nunca viene marcada y sin ella no se crea la cuenta. El servidor la exige y guarda cuándo y la versión que se enseñó al
+ * cargar Entrar (`versionVista`, caso 6 de Fable de la 2b). Quien ya los aceptó no la ve.
  * No se puede cerrar: quien entró con un correo que no era sale con «Usar otro correo» (no está dibujado;
  * PENDIENTES-FABLE.md).
  */
@@ -35,9 +35,9 @@ export function ProfileStep({ step, account, termsVersion, onDone, onLeave }: St
   const [lastName, setLastName] = useState(account.lastName);
   const [phone, setPhone] = useState('');
   const [prefer, setPrefer] = useState<CountryCode>('MX');
-  const [day, setDay] = useState('');
-  const [month, setMonth] = useState('');
-  const [year, setYear] = useState('');
+  const [fecha, setFecha] = useState<PartesFecha>(FECHA_VACIA);
+  // Hoy en Cancún: el año no pasa de aquí. Solo lo usan los campos al teclear (no se pinta).
+  const [hoy] = useState(() => studioDate(new Date()));
   const [terms, setTerms] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ field?: string; message: string; offline?: boolean } | null>(null);
@@ -45,8 +45,11 @@ export function ProfileStep({ step, account, termsVersion, onDone, onLeave }: St
 
   async function save(e: FormEvent) {
     e.preventDefault();
-    // Incompleta va vacía: el servidor contesta «Escribe tu fecha de nacimiento».
-    const birthDate = day && month && year.length === 4 ? `${year}-${month}-${day.padStart(2, '0')}` : '';
+    // El día que no cabe en el mes o la fecha que todavía no llega ya se dicen junto a la fecha: no se manda.
+    const aviso = avisoDeFecha(fecha, hoy);
+    if (aviso) return document.getElementById(`nacimiento-${aviso.campo}`)?.focus();
+    // Incompleta va vacía: el servidor contesta «Escribe tu fecha de nacimiento.» (la T14 lo revisa aquí antes).
+    const birthDate = fechaIso(fecha);
     setBusy(true);
     setError(null);
     const result = await saveProfileAction({ name, lastName, phone, birthDate, aceptaTerminos: terms, versionVista: termsVersion }).catch(() => ({ ok: false as const, message: ALUMNA_NETWORK_ERROR, field: undefined, offline: true }));
@@ -61,7 +64,6 @@ export function ProfileStep({ step, account, termsVersion, onDone, onLeave }: St
     await onDone();
   }
 
-  const birthError = errorOf('birthDate');
   return (
     <>
       <ASheetHeader step={<AStepHeader n={step.n} of={step.of} name={step.name} />} title="¿Cómo te llamas?" />
@@ -71,25 +73,18 @@ export function ProfileStep({ step, account, termsVersion, onDone, onLeave }: St
           <AField id="apellido" label="Apellido" placeholder="Apellido" autoComplete="family-name" autoCapitalize="words" maxLength={60} value={lastName} onChange={(e) => setLastName(e.target.value)} error={errorOf('lastName')} />
         </div>
         <APhoneField id="celular" label="Celular" icon={Smartphone} value={phone} onChange={setPhone} country={prefer} onCountryChange={setPrefer} error={errorOf('phone')} />
-        <fieldset className="flex min-w-0 flex-col gap-2">
-          <legend className="mb-2 flex items-center gap-1.5 text-sm leading-[21px] font-medium text-ink">
-            <Cake aria-hidden className="size-[15px] shrink-0" strokeWidth={1.6} />
-            Fecha de nacimiento
-          </legend>
-          <div className="grid grid-cols-[minmax(0,90fr)_minmax(0,169fr)_minmax(0,112fr)] gap-2.5">
-            <AInput aria-label="Día" inputMode="numeric" autoComplete="bday-day" placeholder="Día" maxLength={2} value={day} onChange={(e) => setDay(digits(e.target.value))} aria-invalid={birthError ? true : undefined} aria-describedby={birthError ? 'nacimiento-error' : undefined} className="px-4" />
-            <select aria-label="Mes" autoComplete="bday-month" value={month} onChange={(e) => setMonth(e.target.value)} aria-invalid={birthError ? true : undefined} aria-describedby={birthError ? 'nacimiento-error' : undefined} className={cn(A_SELECT, !month && 'text-ink/50')}>
-              <option value="">Mes</option>
-              {MONTHS.map((m, i) => (
-                <option key={m} value={String(i + 1).padStart(2, '0')}>
-                  {m}
-                </option>
-              ))}
-            </select>
-            <AInput aria-label="Año" inputMode="numeric" autoComplete="bday-year" placeholder="Año" maxLength={4} value={year} onChange={(e) => setYear(digits(e.target.value))} aria-invalid={birthError ? true : undefined} aria-describedby={birthError ? 'nacimiento-error' : undefined} className="px-4" />
-          </div>
-          {birthError ? <AFieldError id="nacimiento-error">{birthError}</AFieldError> : null}
-        </fieldset>
+        <CampoFecha
+          id="nacimiento"
+          icono
+          hoy={hoy}
+          value={fecha}
+          onChange={(v) => {
+            setFecha(v);
+            if (error?.field === 'birthDate') setError(null);
+          }}
+          // Lo que contestó el servidor marca los tres (no dice cuál parte).
+          errores={error?.field === 'birthDate' ? ({ partes: ['dia', 'mes', 'anio'], texto: error.message } satisfies ErroresFecha) : null}
+        />
         {error && !error.field && !error.offline ? <ANotice tone="error">{error.message}</ANotice> : null}
         <div className="mt-3 flex flex-col gap-2">
           {account.terminosAceptados ? null : (

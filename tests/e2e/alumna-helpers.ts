@@ -435,7 +435,7 @@ export async function llenarDatos(hoja: Locator) {
   await hoja.getByLabel('Apellido').fill('Solís');
   await hoja.getByLabel('Celular', { exact: true }).fill('9981115530');
   await hoja.getByLabel('Día').fill('14');
-  await hoja.getByLabel('Mes').selectOption('03');
+  await hoja.getByLabel('Mes', { exact: true }).fill('3');
   await hoja.getByLabel('Año').fill('1995');
   await marcarTerminos(hoja);
   await hoja.getByRole('button', { name: 'Continuar' }).click();

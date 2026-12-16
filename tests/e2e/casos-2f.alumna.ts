@@ -590,7 +590,7 @@ test('el aviso de «Listo»: uno a la vez, se lee al aparecer, se cierra con una
     await expect(aviso(page)).toHaveCount(1);
     await page.getByRole('button', { name: 'Cambiar cumpleaños' }).click();
     const hoja = page.getByRole('dialog', { name: 'Tu cumpleaños' });
-    await hoja.getByLabel('Mes').selectOption('05');
+    await hoja.getByLabel('Mes', { exact: true }).fill('5');
     await hoja.getByRole('button', { name: 'Guardar' }).click();
     await expect(aviso(page).filter({ hasText: 'Listo: cambiamos tu cumpleaños.' })).toBeVisible();
     await expect(aviso(page)).toHaveCount(1);

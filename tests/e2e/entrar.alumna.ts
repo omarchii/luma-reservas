@@ -292,7 +292,7 @@ test.describe('Entrar', () => {
     await hoja.getByLabel('Apellido').fill('Solís');
     await hoja.getByLabel('Celular', { exact: true }).fill('9981115530');
     await hoja.getByLabel('Día').fill('14');
-    await hoja.getByLabel('Mes').selectOption('03');
+    await hoja.getByLabel('Mes', { exact: true }).fill('3');
     await hoja.getByLabel('Año').fill('1995');
 
     const continuar = hoja.getByRole('button', { name: 'Continuar' });
@@ -770,6 +770,61 @@ test.describe('Entrar', () => {
     await expect(hoja.getByLabel('Celular', { exact: true })).toHaveValue('998 111 5530');
     await expect(hoja.getByLabel('Día')).toHaveValue('14');
     await expect(hoja.getByLabel('Año')).toHaveValue('1995');
+  });
+
+  // Primera crítica, PC1 (`l-fec`): el mes se escribe o se escoge; lo que no cabe no entra; pasa solo al siguiente.
+  test('la fecha de nacimiento: tres campos, el mes se escribe o se escoge, y lo que no cabe no entra', async ({ page }) => {
+    const hoja = await cuentaNueva(page, 'fecha-tres');
+    const dia = hoja.getByLabel('Día', { exact: true });
+    const mes = hoja.getByLabel('Mes', { exact: true });
+    const anio = hoja.getByLabel('Año', { exact: true });
+    await dia.pressSequentially('32');
+    await expect(dia).toHaveValue('3');
+    await dia.fill('');
+    await dia.pressSequentially('14');
+    await expect(mes).toBeFocused();
+    // «1» espera: puede ser 1, 10, 11 o 12.
+    await mes.pressSequentially('1');
+    await expect(hoja.getByRole('listbox', { name: 'Meses' }).getByRole('option')).toHaveText(['Enero', 'Octubre', 'Noviembre', 'Diciembre']);
+    await expect(mes).toBeFocused();
+    // Escoger de la lista gana a lo escrito: con «1» escrito, Octubre se queda Octubre al pasar al año.
+    await hoja.getByRole('option', { name: 'Octubre' }).click();
+    await expect(mes).toHaveValue('Octubre');
+    await expect(anio).toBeFocused();
+    await mes.fill('');
+    await mes.pressSequentially('sep');
+    await expect(mes).toHaveValue('Septiembre');
+    await expect(anio).toBeFocused();
+    // «203» no puede llegar a ser un año de 1900 a hoy: el 3 no entra.
+    await anio.pressSequentially('203');
+    await expect(anio).toHaveValue('20');
+    // Borrar en vacío regresa al anterior; ahí el mes escogido se borra completo.
+    await anio.fill('');
+    await anio.press('Backspace');
+    await expect(mes).toBeFocused();
+    await mes.press('Backspace');
+    await expect(mes).toHaveValue('');
+    // La flecha abre los doce, en cuatro columnas, y escoger pasa al año.
+    await hoja.getByRole('button', { name: 'Ver los meses' }).click();
+    const opciones = hoja.getByRole('listbox', { name: 'Meses' }).getByRole('option');
+    await expect(opciones).toHaveCount(12);
+    const [ene, may] = await Promise.all([opciones.nth(0).boundingBox(), opciones.nth(4).boundingBox()]);
+    expect(Math.round(may!.y)).toBeGreaterThan(Math.round(ene!.y));
+    expect(Math.round(ene!.height)).toBe(44);
+    await opciones.nth(3).click();
+    await expect(mes).toHaveValue('Abril');
+    await expect(anio).toBeFocused();
+    await anio.fill('1994');
+    // Con abril escogido, el 31 no entra.
+    await dia.fill('31');
+    await expect(dia).toHaveValue('3');
+    // Con el 31 ya puesto, escoger abril dice cuántos días tiene, junto a la fecha.
+    await mes.fill('');
+    await dia.fill('31');
+    await mes.fill('4');
+    await expect(mes).toHaveValue('Abril');
+    await expect(hoja.getByText('Abril tiene 30 días.')).toBeVisible();
+    await expect(dia).toHaveAttribute('aria-invalid', 'true');
   });
 
   test('cada dirección tiene su propia entrada', async ({ page }) => {

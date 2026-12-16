@@ -885,3 +885,11 @@
     opacity: 0;
   }
 }
+
+/* Primera crítica de la alumna (`gl-baja` de mas-3e-l.css): el aviso de la fecha baja 4 px al salir. */
+@keyframes a-baja {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}

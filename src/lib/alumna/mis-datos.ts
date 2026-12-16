@@ -65,18 +65,6 @@ export const SALUD_TEXTOS = {
   noBorro: 'No pudimos borrarlos. Inténtalo de nuevo.',
 } as const;
 
-/** "1995-03-14" → { dia: '14', mes: '03', anio: '1995' }, para llenar los tres campos. Sin fecha, vacíos. */
-export function partesDeFecha(iso: string | null): { dia: string; mes: string; anio: string } {
-  if (!iso) return { dia: '', mes: '', anio: '' };
-  const [anio, mes, dia] = iso.split('-');
-  return { dia: String(Number(dia)), mes, anio };
-}
-
-/** Al revés, como Tus datos: incompleta va vacía y el servidor contesta «Escribe tu fecha de nacimiento.» o la revisa. */
-export function fechaDePartes(dia: string, mes: string, anio: string): string {
-  return dia && mes && anio.length === 4 ? `${anio}-${mes}-${dia.padStart(2, '0')}` : '';
-}
-
 /** Lo que la página de Mis datos le pasa a sus piezas de cliente, ya en palabras. */
 export type MisDatos = {
   name: string;
