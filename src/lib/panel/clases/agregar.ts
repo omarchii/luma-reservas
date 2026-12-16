@@ -41,13 +41,17 @@ export function horaInicial(horas: readonly HoraParaAbrir[], pedida?: string, tu
 }
 
 /**
- * Quién viene elegida: la del turno de esa hora (se parte a las 14:00); si nadie lo da, la del otro; si no, la primera. Sin
- * hora, la de la tarde (`elec6`, p6-linea.js:92).
+ * Quién viene elegida: la del turno de esa hora (se parte a las 14:00); si nadie lo da, la del otro. Sin hora, la de la tarde
+ * (`elec6`, p6-linea.js:92). Si nadie da ningún turno ese día (el domingo para un evento), ninguna: la hoja abre sin coach,
+ * como el dibujo (`c1coDe`, c1-a.js:281; decisión del usuario del 2026-12-16).
  */
-export function coachDelTurno(c: Pick<CuadroAbrir, 'manana' | 'tarde' | 'coaches'>, hora: string | null): string | null {
+export function coachDelTurno(c: Pick<CuadroAbrir, 'manana' | 'tarde'>, hora: string | null): string | null {
   const manana = hora !== null && turnoDe(hora) === 'manana';
-  return (manana ? (c.manana ?? c.tarde) : (c.tarde ?? c.manana)) ?? c.coaches[0]?.id ?? null;
+  return (manana ? (c.manana ?? c.tarde) : (c.tarde ?? c.manana)) ?? null;
 }
+
+/** Lo que pide el botón apagado (`c1agr`, c1-a.js:268): primero la hora, luego quién la da; `null`, ya se puede agregar. */
+export const loQueFalta = (hora: string | null, coachId: string | null) => (!hora ? 'Elige la hora' : !coachId ? 'Elige quién la da' : null);
 
 export type QueDa = 'manana' | 'tarde' | 'todo' | null;
 /** Qué da esa coach ese día (el sol y la luna en celular). */

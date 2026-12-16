@@ -6,7 +6,7 @@ import { studioInstant as at } from '@/lib/booking/time';
 import type { CuadroAbrir } from '@/lib/equipo/cuadro-abrir';
 import { SERVER_ERROR } from '@/lib/messages';
 import {
-  anotarPerdida, coachDelTurno, conTachadas, deSiempreLibres, domingoPorAgregar, errorAlAgregar, horaInicial, noSeAgrego, opcionesCada, puedeSerLaTuya, queDa, seAgregaElDia, tachaComo, textoChoques, textoDa,
+  anotarPerdida, coachDelTurno, conTachadas, deSiempreLibres, domingoPorAgregar, errorAlAgregar, horaInicial, loQueFalta, noSeAgrego, opcionesCada, puedeSerLaTuya, queDa, seAgregaElDia, tachaComo, textoChoques, textoDa,
   textoListoAgregar, textoListoTodos, todosLos, type Cada,
 } from '@/lib/panel/clases/agregar';
 
@@ -42,14 +42,24 @@ describe('agregar una clase (spec 6.2, abrir6)', () => {
     expect(horaInicial(cuadro(['18:00', '19:00', '20:00']).horas)).toBe('08:00');
   });
 
-  it('la coach que viene elegida es la del turno de esa hora; si nadie lo da, la del otro; si no, la primera', () => {
+  it('la coach que viene elegida es la del turno de esa hora; si nadie lo da, la del otro; si nadie da ninguno, ninguna', () => {
     expect(coachDelTurno(conHueco, '18:00')).toBe('andrea');
     expect(coachDelTurno(conHueco, '08:00')).toBe('gaby');
     // Sin hora, la de la tarde (`elec6`, p6-linea.js:92); si no hay, la de la mañana.
     expect(coachDelTurno(conHueco, null)).toBe('andrea');
     expect(coachDelTurno(cuadro([], { manana: 'gaby', tarde: null }), null)).toBe('gaby');
     expect(coachDelTurno(cuadro([], { manana: null, tarde: 'andrea' }), '08:00')).toBe('andrea');
-    expect(coachDelTurno(cuadro([], { manana: null, tarde: null }), '08:00')).toBe('gaby');
+    // Un día sin turno (el domingo para un evento): sin coach, como el dibujo (`c1coDe`, c1-a.js:281; decisión del usuario del
+    // 2026-12-16).
+    expect(coachDelTurno(cuadro([], { manana: null, tarde: null }), '08:00')).toBeNull();
+    expect(coachDelTurno(cuadro([], { manana: null, tarde: null }), null)).toBeNull();
+  });
+
+  it('el botón apagado pide lo que falta: la hora, luego quién la da; con las dos, nada (c1-a.js:268)', () => {
+    expect(loQueFalta(null, null)).toBe('Elige la hora');
+    expect(loQueFalta(null, 'gaby')).toBe('Elige la hora');
+    expect(loQueFalta('11:00', null)).toBe('Elige quién la da');
+    expect(loQueFalta('11:00', 'gaby')).toBeNull();
   });
 
   it('qué da cada coach ese día (computadora: «Da la mañana»; celular: el sol y la luna)', () => {
