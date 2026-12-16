@@ -1,3 +1,4 @@
+import { AnchoPagina } from '@/components/kit/ancho-pagina';
 import { NoAccess } from '@/components/shell/no-access';
 import { db } from '@/db';
 import { can, requireMember } from '@/lib/session';
@@ -10,5 +11,9 @@ export default async function EstudioPage() {
   if (!can(member, 'estudio.ver')) return <NoAccess />;
   const all = await readAllSettings(db);
   const plain = Object.fromEntries(Object.entries(all).map(([k, v]) => [k, v ? { value: v.value, version: v.version } : null])) as Initial;
-  return <StudioSettings initial={plain} canEdit={can(member, 'estudio.editar')} />;
+  return (
+    <AnchoPagina>
+      <StudioSettings initial={plain} canEdit={can(member, 'estudio.editar')} />
+    </AnchoPagina>
+  );
 }

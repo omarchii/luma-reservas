@@ -1,3 +1,4 @@
+import { AnchoPagina } from '@/components/kit/ancho-pagina';
 import { NoAccess } from '@/components/shell/no-access';
 import { db } from '@/db';
 import { fichaInicial } from '@/lib/accounts/ficha-inicial';
@@ -22,11 +23,13 @@ export default async function AgregarPersonaPage({ searchParams }: { searchParam
   const [puestos, plantillas, fichas, { ficha, puesto }] = await Promise.all([listarPuestos(db), getAllRoleTemplates(db), listLinkableTeamMembers(db), searchParams]);
   const ofrecidos: PuestoParaInvitar[] = puestos.map((p) => ({ clave: p.clave, nombre: p.nombre, permisos: plantillas[p.clave] ?? [] }));
   return (
-    <AgregarPersona
-      puestos={ofrecidos}
-      fichas={fichas}
-      inicial={{ puesto: puestoInicial(puesto, ofrecidos), ...fichaInicial(ficha, fichas) }}
-      textos={{ yaNoExisteElige: PUESTO_YA_NO_EXISTE_ELIGE }}
-    />
+    <AnchoPagina>
+      <AgregarPersona
+        puestos={ofrecidos}
+        fichas={fichas}
+        inicial={{ puesto: puestoInicial(puesto, ofrecidos), ...fichaInicial(ficha, fichas) }}
+        textos={{ yaNoExisteElige: PUESTO_YA_NO_EXISTE_ELIGE }}
+      />
+    </AnchoPagina>
   );
 }
