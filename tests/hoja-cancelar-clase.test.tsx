@@ -70,7 +70,7 @@ const lugar = (n: number, tomado: boolean): LugarEquipo => ({
 const clase = (conLugar: number, siSeCancela: ClaseEquipo['siSeCancela']): ClaseEquipo => ({
   id: 'k1', localDate: '2026-12-09', time: '08:00', startsAt: new Date('2026-12-09T13:00:00Z'), durationMinutes: 50, status: 'programada', terminada: false,
   cancelReason: null, cancelada: null, movidaDe: null, coach: { id: 'c1', name: 'Andrea', short: 'Andrea', first: 'Andrea', photo: null }, ocupados: conLugar,
-  lugares: [1, 2, 3, 4, 5].map((n) => lugar(n, n <= conLugar)), nota: null, fila: [], ofreceLugar: false, siSeCancela,
+  lugares: [1, 2, 3, 4, 5].map((n) => lugar(n, n <= conLugar)), nota: null, fila: [], ofreceLugar: false, siSeCancela, abiertaSola: false, cerrable: false,
   acceso: { ver: true, esSuya: false, pasarLista: false, corregirLista: false, salud: false, nota: true, cancelar: true, mover: true, cambiarCoach: true, reservar: true, entrega: true },
 });
 const dos = clase(2, { avisadas: ['s1', 's2'], regresan: 2 });

@@ -26,7 +26,7 @@ type O = Partial<{ id: string; time: string; ocupados: number; faltaron: number 
 const clase = (o: O) => ({
   id: o.id ?? o.time ?? 'x', time: o.time ?? '08:00', durationMinutes: 50, coach: coach(o.coach ?? 'cami'), ocupados: o.ocupados ?? 0,
   faltaron: o.faltaron ?? null, cupo: o.cupo ?? 5, status: o.origen ? ('cancelada' as const) : (o.status ?? ('programada' as const)), terminada: o.terminada ?? false,
-  extra: false, ajustada: false, cancelada: o.origen ? { origen: o.origen, por: null } : null,
+  extra: false, ajustada: false, cancelada: o.origen ? { origen: o.origen, por: null } : null, abiertaSola: false, cerrable: false,
 });
 const dia = (fecha: string, clases: ReturnType<typeof clase>[], pasado = false) => ({ fecha, pasado, abierto: true, abreEl: null, abiertoAntes: false, clases });
 
