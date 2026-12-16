@@ -1847,6 +1847,17 @@ async function main() {
         for (const { d } of await db.selectDistinct({ d: classSession.localDate }).from(t).innerJoin(classSession, eq(classSession.id, t.classId)).where(and(gte(classSession.localDate, sinVer[0]), lte(classSession.localDate, armado)))) conGente.add(d);
       const lunesDeSemana = sinVer.some((d) => d >= lunesAbrir && !conGente.has(d)) ? lunesAbrir : addDays(lunesAbrir, -7);
       const enEsaSemana = (d: string) => d >= lunesDeSemana && d < addDays(lunesDeSemana, 7);
+      // Dos clases del horario de un día que las alumnas ya ven (`visto`), las dos últimas, para las pruebas de la clase que
+      // deben ENTRAR a ella: en un día sin abrir, tocar una clase abre «Abrir esta clase» (crítica 1, F1), así que `reservar`
+      // (días de `lejos`) no sirve. Solo se leen: ninguna prueba las cancela ni las cierra, y no se crea ninguna clase nueva.
+      const delVisto = await db
+        .select({ id: classSession.id, startsAt: classSession.startsAt })
+        .from(classSession)
+        .where(and(eq(classSession.localDate, visto), eq(classSession.status, 'programada')))
+        .orderBy(desc(classSession.startsAt))
+        .limit(2);
+      if (delVisto.length < 2) throw new Error(`Datos de Clases: el ${visto} (el día que ya ven) no tiene dos clases programadas para las pruebas que entran a la clase (hoy ${hoy}).`);
+      const [entraOtra, entraLibre] = delVisto.map((c) => datoDeClase(c.id, c.startsAt));
       const semanaAbrir = { lunes: lunesDeSemana, comparte: [abrirYa, agregar, sinAbrir, anteriorPista, conPista].some(enEsaSemana), seQuedan: [...conGente].filter(enEsaSemana).sort() };
 
       Object.assign(clasesJson, {
@@ -1859,6 +1870,7 @@ async function main() {
         },
         coachSinClases: nombreC(addDays(pasado, -1)),
         visto: nombreC(visto),
+        entra: { ...nombreC(visto), libre: entraLibre, otra: entraOtra },
         abrirYa: nombreC(abrirYa),
         agregar: { ...nombreC(agregar), hora: horaC(hueco.startsAt), etiqueta: etiquetaC(horaC(hueco.startsAt)) },
         sinAbrir: nombreC(sinAbrir),
