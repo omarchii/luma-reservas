@@ -220,7 +220,15 @@ describe('mañana y tarde, y la rejilla del día (crítica 1, F4)', () => {
     expect(h).toMatch(/<h2 class="[^"]*inline-flex[^"]*"><svg[^>]*lucide-sun[^>]*hidden[^>]*lg:block[^>]*>.*?<\/svg>Mañana<\/h2>/);
     expect(h).toMatch(/<svg[^>]*lucide-moon[^>]*>.*?<\/svg>Tarde<\/h2>/);
     expect(h).not.toContain('lg:contents');
-    expect(h).not.toContain('lg:hidden"><h2'); // el renglón del título ya no se esconde en computadora
+    // El renglón del título ya no se esconde en computadora: ni `lg:hidden` en la clase de su `<header>`, en ningún orden.
+    const turnos = [...h.matchAll(/<section aria-label="(Mañana|Tarde)" class="([^"]*)"><header class="([^"]*)"/g)];
+    expect(turnos.map((m) => m[1])).toEqual(['Mañana', 'Tarde']);
+    for (const [, turno, seccion, cabeza] of turnos) {
+      expect(cabeza.split(' '), turno).not.toContain('lg:hidden');
+      // 12 entre el título y sus clases en todos los anchos, como el dibujo (`.c1a-tu`, c1-a.css:8).
+      expect(seccion.split(' '), turno).toContain('gap-3');
+      expect(seccion, turno).not.toMatch(/(^| )gap-4( |$)|lg:gap-/);
+    }
   });
 
   it('sin la clase a un lado: fichas de tres desde 34rem y de cuatro desde 1100', () => {

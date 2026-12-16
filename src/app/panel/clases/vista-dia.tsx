@@ -62,10 +62,10 @@ const DIA_Y_SEMANA = [{ value: 'dia', label: 'Día' }, { value: 'semana', label:
 /*
  * El día se acomoda por el ancho de su lugar (`@container/dia`), no de la pantalla, y en rem: así también cuenta la letra
  * «Grande» y «Más grande» de Cuenta.
- * - Desde 34rem, las clases van en fichas de tres (`d-gr`); con menos, en renglones (`d-cc`). A 1280 con la clase al lado, el
- *   día mide 572 (35.75rem): las tres del dibujo. A 1440 con la letra «Más grande» mide 31rem: renglones.
+ * - Desde 34rem, las clases van en fichas de tres (`d-gr`); con menos, en renglones (`d-cc`). Eso es sin la clase al lado.
  * - Con menos de 19rem (390 con la letra «Más grande»; 320) se va la foto de la coach, lo secundario: el nombre ya dice quién.
- * - Con la clase abierta a un lado, siempre en fichas (`EN_FICHA`).
+ * - Con la clase abierta a un lado, siempre en fichas (`EN_FICHA`): a 1280 el día mide 572 (35.75rem), las tres del dibujo;
+ *   a 1440 con la letra «Más grande» mide 31rem, fichas de dos.
  */
 const CON_FOTO = '@max-[19rem]/dia:hidden';
 /**
@@ -310,8 +310,8 @@ function LasClases({ dia, clases, estado, esCoach, puedeAbrir, claseAbierta, sig
           {turnos.map((t, n) => {
             const Icono = ICONO_TURNO[t.turno];
             return (
-              // `.c1a-tu` (c1-a.css:8): 12 entre el título y sus fichas en computadora; 16 en celular, como antes.
-              <section key={t.turno} aria-label={TURNO[t.turno]} className="flex flex-col gap-4 lg:gap-3">
+              // `.c1a-tu` (c1-a.css:8): 12 entre el título y sus clases, en todos los anchos (crítica 1, F4: «12, como el dibujo»).
+              <section key={t.turno} aria-label={TURNO[t.turno]} className="flex flex-col gap-3">
                 {/* `d-sec`, libre-d.css:21-23; en computadora, 4 arriba (c1-a.css:28). */}
                 <header className="mt-2 flex min-h-7 items-center justify-between gap-3 lg:mt-1">
                   <h2 className={cn(EYEBROW_CLASS, 'inline-flex items-center gap-2')}>
