@@ -3,7 +3,6 @@ import sharp from 'sharp';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
 import { auditLog, notification, photo, profileChangeRequest, publication, teamMember, user } from '@/db/schema';
-import type { EmailMessage } from '@/lib/email/drivers';
 import { ConflictError } from '@/lib/errors';
 import { closeNotifications, countUnread, listNotifications, markAllRead } from '@/lib/notifications/service';
 import { buildPublicSite } from '@/lib/publish/site';
@@ -18,8 +17,7 @@ import {
   hasOpenRequest,
   listPendingRequests,
   rejectProfileChange,
-  submitProfileChange as submitReal,
-  type RequestEmailDeps,
+  submitProfileChange,
   undoApproval,
   withdrawProfileChange,
 } from '@/lib/team/requests';
@@ -27,10 +25,10 @@ import { ADJUST_REASONS } from '@/lib/team/adjust-reasons';
 import { updateTeamMember } from '@/lib/team/service';
 import { createTestDb, makeMember } from './helpers/db';
 
+const enviados = vi.hoisted(() => ({ sendEmail: vi.fn(async () => {}) }));
+vi.mock('@/lib/email', () => enviados);
+
 let db: Db;
-/** Por defecto las pruebas no mandan nada: así no quedan envíos sueltos. Las de correo pasan el suyo. */
-const sinCorreo: RequestEmailDeps = { send: async () => {}, defer: () => {} };
-const submitProfileChange = (d: Db, actor: Actor, raw: unknown, deps: RequestEmailDeps = sinCorreo) => submitReal(d, actor, raw, deps);
 let coach: Actor;
 let duena: Actor;
 let duena2: Actor;
@@ -38,6 +36,7 @@ let fichaId: string;
 const storage = memoryStorage();
 
 beforeEach(async () => {
+  enviados.sendEmail.mockClear();
   db = await createTestDb();
   await syncCatalog(db);
   duena = await makeMember(db, { name: 'Ximena' });
@@ -122,74 +121,14 @@ describe('submitProfileChange', () => {
   });
 });
 
-/** Envío de prueba: guarda lo que "salió" y deja esperar a que terminen los envíos de después de responder. */
-function correos(opts: { falla?: boolean } = {}) {
-  const sent: EmailMessage[] = [];
-  const pending: Promise<unknown>[] = [];
-  const send = vi.fn(async (m: EmailMessage) => {
-    if (opts.falla) throw new Error('sin conexión');
-    sent.push(m);
-  });
-  return { sent, send, deps: { send, defer: (p: Promise<unknown>) => void pending.push(p) }, listos: () => Promise.all(pending) };
-}
-
 describe('correo al proponer un cambio', () => {
-  it('le llega a cada dueña con el aviso encendido, con el botón a la solicitud', async () => {
-    const c = correos();
-    const r = await submitProfileChange(db, coach, cambio('Bio nueva.'), c.deps);
-    await c.listos();
-    expect(c.send).toHaveBeenCalledTimes(2);
-    const [xime, vale] = [duena, duena2].map((d) => c.sent.find((m) => m.to === `${d.id}@prueba.mx`)!);
-    expect(xime.subject).toBe('Gaby propone un cambio a su perfil');
-    expect(xime.text).toContain('Hola, Ximena');
-    expect(vale.text).toContain('Hola, Valeria');
-    expect(xime.text).toContain(`/panel/equipo/solicitudes/${r.id}`);
-  });
-
-  it('no le llega a quien lo apagó, ni a una cuenta desactivada, ni a quien la mandó', async () => {
-    await db.update(user).set({ emailOnRequests: false }).where(eq(user.id, duena2.id));
-    await makeMember(db, { name: 'Inés', active: false });
-    // Una coach que también puede revisar: no se avisa a sí misma.
-    const ana = await makeMember(db, { name: 'Ana', role: 'coach', permissions: ['perfil.proponer', 'perfil.aprobar'] });
-    await db.insert(teamMember).values({ name: 'Ana', role: 'Instructora', certification: '', bio: 'Hola.', kind: 'instructora', sortOrder: 2, userId: ana.id });
-    const c = correos();
-    await submitProfileChange(db, ana, { bio: 'Hola de nuevo.', certification: '', photoId: null }, c.deps);
-    await c.listos();
-    expect(c.sent.map((m) => m.to)).toEqual([`${duena.id}@prueba.mx`]);
-  });
-
-  it('no le llega a quien aún no acepta su invitación', async () => {
-    await db.update(user).set({ emailVerified: false }).where(eq(user.id, duena2.id));
-    const c = correos();
-    await submitProfileChange(db, coach, cambio('Bio nueva.'), c.deps);
-    await c.listos();
-    expect(c.sent.map((m) => m.to)).toEqual([`${duena.id}@prueba.mx`]);
-    // El aviso dentro del panel sí le queda, para cuando entre.
-    expect(await countUnread(db, duena2.id)).toBe(1);
-  });
-
-  it('corregir una propuesta abierta no manda correo', async () => {
-    await submitProfileChange(db, coach, cambio('Uno.'), correos().deps);
-    const c = correos();
-    const again = await submitProfileChange(db, coach, cambio('Dos.'), c.deps);
-    await c.listos();
-    expect(again.replaced).toBe(true);
-    expect(c.send).not.toHaveBeenCalled();
-  });
-
-  it('si el correo no sale, la solicitud igual queda', async () => {
-    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-    try {
-      const c = correos({ falla: true });
-      const r = await submitProfileChange(db, coach, cambio('Bio nueva.'), c.deps);
-      await c.listos();
-      expect(c.send).toHaveBeenCalledTimes(2);
-      expect(r.replaced).toBe(false);
-      expect((await getMyProfile(db, storage, coach))?.open?.id).toBe(r.id);
-      expect(log).toHaveBeenCalledWith(expect.stringContaining('[correo] no salió el aviso de solicitud'), expect.any(Error));
-    } finally {
-      log.mockRestore();
-    }
+  // Crítica del panel, F8 (correo 21): la propuesta ya no manda correo. El aviso del panel (arriba) basta.
+  it('ya no le manda correo a nadie, aunque tenga encendido el aviso', async () => {
+    await submitProfileChange(db, coach, cambio('Bio nueva.'));
+    // Antes el correo salía después de responder, sin esperarlo: se le da tiempo de salir si saliera.
+    await new Promise((r) => setTimeout(r, 200));
+    expect(enviados.sendEmail).not.toHaveBeenCalled();
+    expect(await countUnread(db, duena.id)).toBe(1);
   });
 });
 

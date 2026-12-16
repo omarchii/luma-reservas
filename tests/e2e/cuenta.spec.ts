@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { MENU_COOKIE } from '../../src/lib/panel/menu-cookie';
-import { COACH, CUENTA, DUENA, visit } from './helpers';
+import { CUENTA, DUENA, visit } from './helpers';
 
 const PASSWORD = 'prueba-e2e-123';
 const OTHER = 'otra-clave-e2e-456';
@@ -137,42 +137,13 @@ test.describe('Cuenta: cambiar', () => {
   });
 });
 
-test.describe('Cuenta: avisos por correo', () => {
-  test.describe('la dueña', () => {
-    test.use({ storageState: DUENA });
+test.describe('Cuenta: sin avisos por correo', () => {
+  test.use({ storageState: DUENA });
 
-    test('ve el interruptor de las propuestas, encendido', async ({ page }) => {
-      await visit(page, '/panel/cuenta');
-      await expect(page.getByRole('heading', { name: 'El panel' })).toBeVisible();
-      await expect(page.getByRole('switch', { name: 'Avisarme por correo cuando una coach propone un cambio' })).toBeChecked();
-    });
-
-    test('en "Ver como" no sale el interruptor', async ({ page }, info) => {
-      // La cookie de "Ver como" es de cada pestaña de prueba, pero basta con un tamaño de pantalla.
-      test.skip(info.project.name !== 'computadora', 'Solo computadora');
-      await visit(page, '/panel/usuarios');
-      await page.getByRole('link', { name: /Coach Prueba/ }).click();
-      await page.getByRole('button', { name: 'Ver el panel como Coach Prueba' }).click();
-      await expect(page).toHaveURL(/\/panel$/);
-      const banner = page.getByRole('region', { name: 'Ver como' });
-      try {
-        await visit(page, '/panel/cuenta');
-        await expect(page.getByRole('heading', { name: 'El panel' })).toBeVisible();
-        await expect(page.getByRole('switch', { name: 'Avisarme por correo cuando una coach propone un cambio' })).toHaveCount(0);
-      } finally {
-        await banner.getByRole('button', { name: 'Volver a mi panel' }).click();
-        await expect(banner).toHaveCount(0);
-      }
-    });
-  });
-
-  test.describe('la coach', () => {
-    test.use({ storageState: COACH });
-
-    test('no ve el interruptor de avisos por correo', async ({ page }) => {
-      await visit(page, '/panel/cuenta');
-      await expect(page.getByRole('heading', { name: 'El panel' })).toBeVisible();
-      await expect(page.getByRole('switch', { name: 'Avisarme por correo cuando una coach propone un cambio' })).toHaveCount(0);
-    });
+  // Crítica del panel, F8 (correo 21): la propuesta de una coach ya no manda correo, y el interruptor se quitó.
+  test('la dueña ya no ve el interruptor de las propuestas', async ({ page }) => {
+    await visit(page, '/panel/cuenta');
+    await expect(page.getByRole('heading', { name: 'El panel' })).toBeVisible();
+    await expect(page.getByRole('switch', { name: 'Avisarme por correo cuando una coach propone un cambio' })).toHaveCount(0);
   });
 });

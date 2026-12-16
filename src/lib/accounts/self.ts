@@ -33,24 +33,7 @@ export async function markPasswordChanged(db: DbOrTx, userId: string, when = new
 }
 
 /** Lo de Cuenta que no viene en la sesión. */
-export async function getAccountExtras(db: DbOrTx, userId: string): Promise<{ passwordChangedAt: Date | null; emailOnRequests: boolean }> {
-  const [u] = await db.select({ passwordChangedAt: user.passwordChangedAt, emailOnRequests: user.emailOnRequests }).from(user).where(eq(user.id, userId));
-  return u ?? { passwordChangedAt: null, emailOnRequests: true };
-}
-
-/** Cuenta › Avisos por correo: si le llega correo cuando una coach propone un cambio. Devuelve cómo quedó. */
-export async function setEmailOnRequests(db: Db, actor: Actor, on: boolean): Promise<boolean> {
-  assertCan(actor, 'perfil.aprobar');
-  const value = on === true;
-  await db.transaction(async (tx) => {
-    await tx.update(user).set({ emailOnRequests: value }).where(eq(user.id, actor.id));
-    await logAudit(tx, {
-      actorId: actor.id,
-      action: 'cuenta.avisos',
-      entity: 'user',
-      entityId: actor.id,
-      summary: value ? 'Encendió el correo de las propuestas' : 'Apagó el correo de las propuestas',
-    });
-  });
-  return value;
+export async function getAccountExtras(db: DbOrTx, userId: string): Promise<{ passwordChangedAt: Date | null }> {
+  const [u] = await db.select({ passwordChangedAt: user.passwordChangedAt }).from(user).where(eq(user.id, userId));
+  return u ?? { passwordChangedAt: null };
 }

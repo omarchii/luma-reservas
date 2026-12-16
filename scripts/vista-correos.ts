@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { SEED_SETTINGS } from '@/lib/content/seed-data';
 import { footerFrom } from '@/lib/email/footer';
-import { accountEmail, codeEmail, emailChangeCodeEmail, emailChangedEmail, noticeEmail, requestEmail, tokenEmail } from '@/lib/email/templates';
+import { accountEmail, codeEmail, emailChangeCodeEmail, emailChangedEmail, noticeEmail } from '@/lib/email/templates';
 
 // Escribe los correos del equipo y de las alumnas en .correos-vista/ para revisarlos en el navegador, sin servidor ni base de datos.
 const out = resolve('.correos-vista');
@@ -16,8 +16,6 @@ const url = 'https://app.lumapilates.mx/api/auth/reset-password/abc123?callbackU
 const correos = {
   invitacion: accountEmail({ kind: 'invite', name: 'Gaby', url, footer, assetsBase }),
   contrasena: accountEmail({ kind: 'reset', name: 'Gaby', url, footer, assetsBase }),
-  'aviso-tecnico': tokenEmail({ daysLeft: 30, repo: 'omarchii/luma-web', footer, assetsBase }),
-  'aviso-solicitud': requestEmail({ name: 'Ximena', coach: 'Gaby', changes: ['la presentación', 'la foto'], url: 'https://app.lumapilates.mx/panel/equipo/solicitudes/abc', footer, assetsBase }),
   'codigo-alumna': codeEmail({ code: '482917', minutes: 10, footer, assetsBase }),
   'aviso-recordatorio': noticeEmail({ title: 'Tu clase es hoy', body: '6:00 PM con Gaby · Reformer 3', url: 'https://reservas.lumapilates.mx/mis-clases', button: 'Ver mis clases', footer, assetsBase }),
   'aviso-lugar': noticeEmail({ title: 'Se liberó tu lugar', body: 'Jue 26 nov · 9:00 AM con Gaby. Tienes hasta las 7:42 AM para tomarlo.', url: 'https://reservas.lumapilates.mx/clase/abc', button: 'Ver la clase', footer, assetsBase }),
