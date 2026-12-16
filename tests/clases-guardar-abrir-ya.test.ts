@@ -22,7 +22,7 @@ function pantalla() {
     estado,
     v: {
       ocupada: { current: false },
-      perdida: { current: false },
+      perdidas: { current: new Set<boolean>() },
       aLaVista: () => estado.aLaVista,
       listo: (t: string) => pasos.push(`listo: ${t}`),
       aviso: (t: string) => pasos.push(`aviso: ${t}`),
@@ -50,13 +50,39 @@ describe('guardar «Abrir ya»', () => {
     await Promise.all([alConfirmarAbrirYa(DIA, true, v), alConfirmarAbrirYa(DIA, true, v)]);
     expect(abrirDiaAction).toHaveBeenCalledTimes(1);
   });
-  it('se perdió la respuesta y sí abrió: al reintentar es «Listo», no un error', async () => {
+  it('se perdió la respuesta y sí abrió: al reintentar con la misma elección es «Listo», no un error', async () => {
     const { v, pasos } = pantalla();
     abrirDiaAction.mockImplementationOnce(sinRespuesta).mockResolvedValueOnce(no(YA_LO_VEN));
     await alConfirmarAbrirYa(DIA, true, v);
     expect(pasos.splice(0)).toEqual(['refrescar', 'error: No se pudo abrir. Revisa tu internet y vuelve a intentar.']);
     await alConfirmarAbrirYa(DIA, true, v);
     expect(pasos).toEqual([`listo: ${LISTO}`, 'refrescar', 'cerrar']);
+  });
+  it('perdido con «Solo», reintento con «Solo»: «Listo» de ese día', async () => {
+    const { v, pasos } = pantalla();
+    abrirDiaAction.mockImplementationOnce(sinRespuesta).mockResolvedValueOnce(no(YA_LO_VEN));
+    await alConfirmarAbrirYa(DIA, false, v);
+    pasos.length = 0;
+    await alConfirmarAbrirYa(DIA, false, v);
+    expect(pasos).toEqual(['listo: Listo. Las alumnas ya pueden reservar el jueves 17.', 'refrescar', 'cerrar']);
+  });
+  it('perdido con «Solo» y luego «Desde»: que ya lo vean no quiere decir que se abrieron los de antes', async () => {
+    const { v, pasos } = pantalla();
+    abrirDiaAction.mockImplementationOnce(sinRespuesta).mockResolvedValueOnce(no(YA_LO_VEN));
+    await alConfirmarAbrirYa(DIA, false, v);
+    pasos.length = 0;
+    await alConfirmarAbrirYa(DIA, true, v);
+    expect(pasos).toEqual(['refrescar', `error: ${YA_LO_VEN}`]);
+    expect(v.ocupada.current).toBe(false);
+  });
+  it('perdidos con las dos elecciones: ninguna respuesta de que ya lo ven se toma por suya', async () => {
+    const { v, pasos } = pantalla();
+    abrirDiaAction.mockImplementationOnce(sinRespuesta).mockImplementationOnce(sinRespuesta).mockResolvedValueOnce(no(YA_LO_VEN));
+    await alConfirmarAbrirYa(DIA, true, v);
+    await alConfirmarAbrirYa(DIA, false, v);
+    pasos.length = 0;
+    await alConfirmarAbrirYa(DIA, true, v);
+    expect(pasos).toEqual(['refrescar', `error: ${YA_LO_VEN}`]);
   });
   it('sin un intento perdido, que ya lo vean es de alguien más: se dice y la pantalla de atrás se pone al día', async () => {
     const { v, pasos } = pantalla();

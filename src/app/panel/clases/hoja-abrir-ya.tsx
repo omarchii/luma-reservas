@@ -32,7 +32,7 @@ export function HojaAbrirYa({ hoja: { dia }, open, onOpenChange }: PropsDeHoja<'
   const [abriendo, empezar] = useTransition();
   useGuardando(abriendo);
   const ocupada = useRef(false);
-  const perdida = useRef(false);
+  const perdidas = useRef(new Set<boolean>());
   /** Salió bien: aunque la pantalla nueva aún no llegue, «Abrir ya» se va. */
   const hecho = useRef(false);
   const atras = useLoDeAtras(open);
@@ -57,7 +57,7 @@ export function HojaAbrirYa({ hoja: { dia }, open, onOpenChange }: PropsDeHoja<'
     empezar(() =>
       alConfirmarAbrirYa(dia, cual === 'desde' && textos.pista !== null, {
         ocupada,
-        perdida,
+        perdidas,
         aLaVista: () => aLaVista.current,
         listo: (t) => {
           hecho.current = true;
