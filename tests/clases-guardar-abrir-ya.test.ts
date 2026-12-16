@@ -38,57 +38,64 @@ describe('guardar «Abrir ya»', () => {
   it('abre el día con los de antes, lo dice y cierra; el botón ya no se suelta', async () => {
     const { v, pasos } = pantalla();
     abrirDiaAction.mockResolvedValue(ok);
-    await alConfirmarAbrirYa(DIA, v);
+    await alConfirmarAbrirYa(DIA, true, v);
     expect(abrirDiaAction).toHaveBeenCalledWith({ fecha: DIA, conIntermedios: true });
     expect(pasos).toEqual([`listo: ${LISTO}`, 'cerrar']);
-    await alConfirmarAbrirYa(DIA, v);
+    await alConfirmarAbrirYa(DIA, true, v);
     expect(abrirDiaAction).toHaveBeenCalledTimes(1);
   });
   it('dos toques piden una vez', async () => {
     const { v } = pantalla();
     abrirDiaAction.mockResolvedValue(ok);
-    await Promise.all([alConfirmarAbrirYa(DIA, v), alConfirmarAbrirYa(DIA, v)]);
+    await Promise.all([alConfirmarAbrirYa(DIA, true, v), alConfirmarAbrirYa(DIA, true, v)]);
     expect(abrirDiaAction).toHaveBeenCalledTimes(1);
   });
   it('se perdió la respuesta y sí abrió: al reintentar es «Listo», no un error', async () => {
     const { v, pasos } = pantalla();
     abrirDiaAction.mockImplementationOnce(sinRespuesta).mockResolvedValueOnce(no(YA_LO_VEN));
-    await alConfirmarAbrirYa(DIA, v);
+    await alConfirmarAbrirYa(DIA, true, v);
     expect(pasos.splice(0)).toEqual(['refrescar', 'error: No se pudo abrir. Revisa tu internet y vuelve a intentar.']);
-    await alConfirmarAbrirYa(DIA, v);
+    await alConfirmarAbrirYa(DIA, true, v);
     expect(pasos).toEqual([`listo: ${LISTO}`, 'refrescar', 'cerrar']);
   });
   it('sin un intento perdido, que ya lo vean es de alguien más: se dice y la pantalla de atrás se pone al día', async () => {
     const { v, pasos } = pantalla();
     abrirDiaAction.mockResolvedValue(no(YA_LO_VEN));
-    await alConfirmarAbrirYa(DIA, v);
+    await alConfirmarAbrirYa(DIA, true, v);
     expect(pasos).toEqual(['refrescar', `error: ${YA_LO_VEN}`]);
     expect(v.ocupada.current).toBe(false);
   });
   it('un intento perdido no tapa otro rechazo: sale lo que dice el servidor', async () => {
     const { v, pasos } = pantalla();
     abrirDiaAction.mockImplementationOnce(sinRespuesta).mockResolvedValueOnce(no(ARMADO));
-    await alConfirmarAbrirYa(DIA, v);
+    await alConfirmarAbrirYa(DIA, true, v);
     pasos.length = 0;
-    await alConfirmarAbrirYa(DIA, v);
+    await alConfirmarAbrirYa(DIA, true, v);
     expect(pasos).toEqual(['refrescar', `error: ${ARMADO}`]);
   });
   it('una falla del servidor que no dice qué pasó, con la frase de la hoja', async () => {
     const { v, pasos } = pantalla();
     abrirDiaAction.mockResolvedValue(no(GENERIC_ERROR));
-    await alConfirmarAbrirYa(DIA, v);
+    await alConfirmarAbrirYa(DIA, true, v);
     expect(pasos).toEqual(['error: No se pudo abrir. Revisa tu internet y vuelve a intentar.']);
   });
   it('si la cerraron mientras guardaba, cómo le fue sale en un aviso y no se cierra otra vez', async () => {
     const { v, pasos, estado } = pantalla();
     estado.aLaVista = false;
     abrirDiaAction.mockResolvedValueOnce(no(ARMADO)).mockImplementationOnce(sinRespuesta).mockResolvedValueOnce(no(YA_LO_VEN));
-    await alConfirmarAbrirYa(DIA, v);
+    await alConfirmarAbrirYa(DIA, true, v);
     expect(pasos.splice(0)).toEqual(['refrescar', `aviso: No se pudo abrir el jueves 17. ${ARMADO}`]);
-    await alConfirmarAbrirYa(DIA, v);
+    await alConfirmarAbrirYa(DIA, true, v);
     expect(pasos.splice(0)).toEqual(['refrescar', 'aviso: No se pudo abrir el jueves 17. Revisa tu internet y vuelve a intentar.']);
-    await alConfirmarAbrirYa(DIA, v);
+    await alConfirmarAbrirYa(DIA, true, v);
     expect(pasos).toEqual([`listo: ${LISTO}`, 'refrescar']);
+  });
+  it('«Solo»: no manda los de antes y el «Listo» dice solo ese día', async () => {
+    const { v, pasos } = pantalla();
+    abrirDiaAction.mockResolvedValue(ok);
+    await alConfirmarAbrirYa(DIA, false, v);
+    expect(abrirDiaAction).toHaveBeenCalledWith({ fecha: DIA, conIntermedios: false });
+    expect(pasos).toEqual(['listo: Listo. Las alumnas ya pueden reservar el jueves 17.', 'cerrar']);
   });
 });
 
