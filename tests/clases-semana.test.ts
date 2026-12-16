@@ -120,6 +120,11 @@ describe('lo que dice el lector de cada clase (`semEt`, p1-linea.js:201-202)', (
   it('con el turno repartido, también con quién', () => {
     expect(etiquetaDeClase(clase({ ocupados: 5, coach: 'Ross' }), true)).toBe('8:00 AM con Ross, llena');
   });
+  it('una clase de un día sin abrir se nombra «sin abrir»; la cancelada sigue «cancelada» (crítica 1, F1)', () => {
+    expect(etiquetaDeClase(clase({ time: '18:00' }), false, true)).toBe('6:00 PM, sin abrir');
+    expect(etiquetaDeClase(clase({ time: '18:00', coach: 'Andrea' }), true, true)).toBe('6:00 PM con Andrea, sin abrir');
+    expect(etiquetaDeClase(clase({ status: 'cancelada' }), false, true)).toBe('8:00 AM, cancelada');
+  });
 });
 
 describe('loQueNoRegreso (el «Deshacer» de «Abrir ya toda la semana»; `des8`, ELECCIONES-P8 C)', () => {
