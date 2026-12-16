@@ -1,24 +1,29 @@
 import { describe, expect, it } from 'vitest';
 import type { EmailFooter } from '@/lib/email/footer';
 import { passwordChangedEmail, passwordCodeEmail, passwordCreatedEmail } from '@/lib/email/templates';
+import { LO_QUE_SALE, previaDe } from './helpers/correos';
 
 const footer: EmailFooter = { whatsapp: { texto: '+52 998 407 8307', url: 'https://wa.me/529984078307' }, direccion: 'Av. Las Torres' };
 const assetsBase = 'https://app.lumapilates.mx/correo';
 const cuando = 'Martes 15 de diciembre, 7:12 PM';
 
-describe('passwordCodeEmail', () => {
-  it('para crear: el código en el asunto, «crear» y «sigue sin contraseña»', () => {
+describe('passwordCodeEmail (El boleto, plantilla «código», como los de entrar y cambiar el correo)', () => {
+  it('para crear: el código en el asunto y grande, «crear» y «sigue sin contraseña»', () => {
     const m = passwordCodeEmail({ code: '482916', minutes: 10, tiene: false, footer, assetsBase });
     expect(m.subject).toBe('482916 es tu código para tu contraseña de LÜMA');
+    expect(previaDe(m.html)).toBe('Escríbelo en la app para crear tu contraseña. Vence en 10 minutos.');
+    expect(m.html).toContain('>Tu código para tu contraseña</h1>');
+    expect(m.html).toMatch(/class="ink gc"[^>]*font-size:68px;[^>]*>482916</);
     expect(m.text).toContain('Tu código para tu contraseña');
-    expect(m.text).toContain('Escribe este código en la app de LÜMA para crear tu contraseña.');
-    expect(m.text).toContain('En 10 minutos');
+    expect(m.text).toContain('Escríbelo en la app para crear tu contraseña. Vence en 10 minutos');
     expect(m.text).toContain('Si no lo pediste, ignora este correo: tu cuenta sigue sin contraseña.');
     expect(m.html).not.toContain('/api/');
+    for (const s of LO_QUE_SALE) expect(m.html).not.toContain(s);
   });
 
   it('para cambiar: «cambiar» y «sigue igual»', () => {
     const m = passwordCodeEmail({ code: '482916', minutes: 10, tiene: true, footer, assetsBase });
+    expect(previaDe(m.html)).toBe('Escríbelo en la app para cambiar tu contraseña. Vence en 10 minutos.');
     expect(m.text).toContain('para cambiar tu contraseña.');
     expect(m.text).toContain('tu contraseña sigue igual.');
   });
