@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation';
+import { AnchoPagina } from '@/components/kit/ancho-pagina';
 import { NoAccess } from '@/components/shell/no-access';
 import { db } from '@/db';
 import { PUESTO_YA_NO_EXISTE } from '@/lib/puestos/cambiar';
@@ -22,11 +23,13 @@ export default async function PuestoPage({ params }: { params: Promise<{ clave: 
   // La clave no es la marca: si el panel se relee (al volver a la pestaña, solo si cambió la publicación o se acabó la sesión) y
   // otra persona guardó, no se pierde lo escrito; la página decide si pone lo nuevo.
   return (
-    <PaginaPuesto
-      key={p.clave}
-      puesto={{ clave: p.clave, nombre: p.nombre, deSiempre: p.deSiempre, permisos: p.permisos, marca: p.marca }}
-      gente={suya && { total: suya.total, personas: suya.personas.map((x) => ({ id: x.id, nombre: x.nombre })) }}
-      textos={{ yaNoExiste: PUESTO_YA_NO_EXISTE }}
-    />
+    <AnchoPagina>
+      <PaginaPuesto
+        key={p.clave}
+        puesto={{ clave: p.clave, nombre: p.nombre, deSiempre: p.deSiempre, permisos: p.permisos, marca: p.marca }}
+        gente={suya && { total: suya.total, personas: suya.personas.map((x) => ({ id: x.id, nombre: x.nombre })) }}
+        textos={{ yaNoExiste: PUESTO_YA_NO_EXISTE }}
+      />
+    </AnchoPagina>
   );
 }
