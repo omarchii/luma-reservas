@@ -1,5 +1,5 @@
 {
-  "id": "c02e7357-bb42-43b1-9062-83020f52c2a6",
+  "id": "14099198-c288-4e6a-82b4-c4969b5ba0ce",
   "prevId": "5a39f962-8165-4dff-87f4-5ac261ce475c",
   "version": "7",
   "dialect": "postgresql",
@@ -4583,20 +4583,6 @@
           "type": "boolean",
           "primaryKey": false,
           "notNull": false
-        },
-        "emergency_name": {
-          "name": "emergency_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "emergency_phone": {
-          "name": "emergency_phone",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
         },
         "consent_at": {
           "name": "consent_at",
