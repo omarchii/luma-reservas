@@ -200,8 +200,8 @@ describe('cambiar el correo: las sesiones', () => {
     await confirmar(s, NUEVO, lastCode());
     const aviso = lastMail();
     expect(aviso.to).toBe(VIEJO);
-    expect(aviso.text).toContain('con él se crearía una cuenta aparte');
-    expect(aviso.html).toContain('con él se crearía una cuenta aparte');
+    expect(aviso.text).toContain('Si entras con este, se crea una cuenta aparte.');
+    expect(aviso.html).toContain('Si entras con este, se crea una cuenta');
     // Y sigue sin decir cuál es el nuevo (caso 7).
     expect(`${aviso.text}
 ${aviso.html}`).not.toContain(NUEVO);
@@ -222,9 +222,9 @@ describe('cambiar el correo: lo que llega a cada correo', () => {
     const todo = (m: Mail) => `${m.subject}\n${m.text}\n${m.html ?? ''}`;
     expect(todo(codigo)).not.toContain('Guadalupe');
     expect(todo(codigo)).not.toContain(VIEJO);
-    expect(aviso.subject).toBe('Cambió tu correo de LÜMA');
+    expect(aviso.subject).toBe('Cambió el correo de tu cuenta');
     expect(todo(aviso)).not.toContain(NUEVO);
-    expect(aviso.text).toContain('Tus clases, tu paquete y tus datos siguen igual.');
+    expect(aviso.text).toContain('Tus clases y tu paquete siguen igual.');
   });
 
   // Caso 8. El correo de antes ya no es suyo (por eso lo cambió). Un aviso que se le manda después, y uno que ya
@@ -294,7 +294,7 @@ describe('cambiar el correo: dos pestañas', () => {
     const ahora = { headers: s.headers, who: { ...s.who, email: NUEVO } };
     expect(await confirmar(ahora, OTRO, paraOtro)).toEqual({ email: OTRO });
     expect(await correoDe(s.who.id)).toBe(OTRO);
-    expect(lastMail()).toMatchObject({ to: NUEVO, subject: 'Cambió tu correo de LÜMA' });
+    expect(lastMail()).toMatchObject({ to: NUEVO, subject: 'Cambió el correo de tu cuenta' });
   });
 
   // Caso 12. Tiene la hoja del código abierta en dos pestañas para el mismo correo nuevo. Confirma en una; en la otra

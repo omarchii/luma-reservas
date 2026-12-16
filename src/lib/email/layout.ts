@@ -1,47 +1,65 @@
+import { inicial } from '@/lib/text';
 import type { EmailFooter } from './footer';
 
 /**
- * La base de los correos: diseño "La diéresis" (docs/correos/la-dieresis/).
- * El marcado sale de 01-invitacion.html; sin despedida sigue 03-aviso-tecnico.html (correo interno).
- * Cada pieza es una función chica para que los correos de alumnas sumen piezas nuevas sin reescribir la base.
+ * La base de los correos: «El boleto» (primera crítica del panel, F8, aprobado por el usuario el 2026-12-15). Sale del
+ * dibujo (luma-docs, research/diseno-ui-ux/critica-panel-2026-12-15/correos/fuente/plantillas.js: `boleto`, `documento`,
+ * `CEL` y `OSC`; medidas en DIBUJO-correos.md §3). Una tarjeta cortada en dos: arriba lo que importa, al centro y grande;
+ * abajo el talón. Todo va en tablas y estilos en línea; el <style> solo trae fuentes, celular y modo oscuro. Sin despedida.
+ * Cuatro plantillas: código, cuenta, clase y cambio, cada una con su versión en texto simple. Reemplaza a «La diéresis».
  */
-export type EmailInput = {
-  /** Asunto: va en <title>. */
-  subject: string;
-  /** Texto de vista previa, oculto al inicio del correo. */
-  preheader: string;
-  /** Etiqueta corta sobre el titular, por ejemplo "Invitación al equipo". */
-  eyebrow: string;
-  heading: string;
-  /** Párrafos antes del botón. Texto plano: se escapa. */
-  intro: string[];
-  button?: { label: string; url: string };
-  /** Filas etiqueta / valor (la "ficha"). */
-  details?: { label: string; value: string }[];
-  /** Párrafos después de la ficha. */
-  after?: string[];
-  /** Muestra "Si el botón no abre, copia y pega esta dirección…" con la URL del botón. */
-  fallbackLink?: boolean;
-  /** Línea de ayuda en negritas antes del enlace de WhatsApp. Si no hay WhatsApp en el pie, no aparece. */
-  help?: string;
-  /** Despedida en serif + "El equipo de LÜMA". Sin despedida (correo interno), tampoco van los puntos. */
-  signoff?: string;
-  /** Por qué recibe el correo. */
-  reason: string;
-  footer: EmailFooter;
-  /** Base absoluta de los logos, por ejemplo "https://app.lumapilates.mx/correo". */
-  assetsBase: string;
-};
+
+export type CorreoListo = { subject: string; html: string; text: string };
+/** Lo que todo correo necesita: el pie del estudio (`loadEmailFooter`) y dónde están los logos (`emailAssetsBase`). */
+export type BaseDelCorreo = { footer: EmailFooter; assetsBase: string };
+export type BotonDelCorreo = { label: string; url: string };
+/** Sin `fotoUrl`, el círculo arena con sus iniciales (también lo que se ve con las imágenes apagadas). */
+export type CoachDelCorreo = { nombre: string; fotoUrl: string | null };
+/** `avisosUrl`: es un aviso (pie con «¿Dudas?» y «Apaga estos correos»). `sinWhatsApp`: el botón ya lleva a WhatsApp. */
+export type PieDelCorreo = { avisosUrl?: string; sinWhatsApp?: boolean };
+type Pie = PieDelCorreo & { footer: EmailFooter };
 
 // Fija a propósito, sin NEXT_PUBLIC_WEB_URL (src/lib/site-url.ts): un correo sale de la bandeja de alguien y
 // siempre debe llevar a la web real, aunque se haya mandado desde un panel de pruebas.
 const WEB = { texto: 'lumapilates.mx', url: 'https://lumapilates.mx' };
-const SIGNATURE = 'El equipo de LÜMA';
 
-const SANS = "font-family:Outfit, 'Helvetica Neue', Arial, sans-serif;mso-line-height-rule:exactly;";
-const SERIF = "font-family:'Young Serif', Georgia, 'Times New Roman', serif;";
+const SANS = "font-family:Outfit,'Helvetica Neue',Arial,sans-serif;";
+const SERIF = "font-family:'Young Serif',Georgia,'Times New Roman',serif;font-weight:400;";
+const INK = '#2c2c2c';
+const SOFT = '#6b625b';
+const ACC = '#9c5449';
+const PG = '#f9f3e8';
+const CD = '#fffdf8';
+const LN = '#e3dbc9';
+const ARENA = '#e3dbc9';
+const CT = 'text-align:center;';
+/** Celular, hasta 600 px (`CEL` del dibujo, las clases que usa El boleto). */
+const CEL = [
+  '.wr{padding:22px 12px 34px !important;}',
+  '.pa{padding:28px 18px 20px !important;}',
+  '.pb{padding:16px 22px 26px !important;}',
+  '.pf{padding:24px 14px 0 !important;}',
+  '.gh{font-size:66px !important;line-height:72px !important;}',
+  '.gc{font-size:54px !important;line-height:62px !important;}',
+  '.btw{width:100% !important;}',
+];
+/** Modo oscuro (`OSC` del dibujo; DIBUJO-correos.md §3, columna «Oscuro»). */
+const OSC = [
+  '.pg{background-color:#1d1a18 !important;}',
+  '.cd{background-color:#292522 !important;}',
+  '.ar{background-color:#463e38 !important;}',
+  '.ln{border-color:#463e38 !important;}',
+  '.ink{color:#f3ecdf !important;}',
+  '.sf{color:#c4b9ab !important;}',
+  '.ac{color:#e6ab9e !important;}',
+  '.bt{background-color:#f3ecdf !important;}',
+  '.bta{color:#1d1a18 !important;}',
+  '.lgc{display:none !important;}',
+  '.lgm{display:block !important;}',
+];
+const RELLENO = '&#847;&zwnj;&nbsp;'.repeat(90);
 
-function esc(s: string): string {
+export function esc(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
@@ -54,311 +72,184 @@ export function safeUrl(u: string): string {
   }
 }
 
-/** Para el texto simple: "etiqueta: url", o solo la etiqueta si la URL se rechazó. */
-function textLink(label: string, url: string): string {
-  return safeUrl(url) === '#' ? label : `${label}: ${url}`;
+/** La última palabra no se queda sola en un renglón, y «8:00 AM» no se parte (`junta` del dibujo). Antes de escapar. */
+function junta(s: string): string {
+  return s.replace(/ (\S{1,10})$/, ' $1').replace(/ (AM|PM)\b/g, ' $1');
+}
+/** Un texto de datos, listo para el HTML. */
+const txt = (s: string) => esc(junta(s));
+/**
+ * La dirección del pie (`fullAddress`: «…, CP 77535, Cancún, Quintana Roo»), como el dibujo: «CP 77535» no se parte, y
+ * la ciudad con su estado tampoco si son cortas. Antes de escapar.
+ */
+function juntaDireccion(s: string): string {
+  const conCp = s.replace(/\bCP (\d)/g, 'CP\u00a0$1');
+  const partes = conCp.split(', ');
+  const cola = partes.slice(-2).join(', ');
+  if (partes.length < 3 || cola.length > 24) return junta(conCp);
+  return [...partes.slice(0, -2), cola.replace(/ /g, '\u00a0')].join(', ');
 }
 
-/** Texto de datos con saltos de línea: se escapa y cada salto queda como <br>. */
-function escLines(s: string): string {
-  return esc(s).replace(/\r?\n/g, '<br>');
+/** «Mary Tere» → «MT»; «José» → «J». Lo que se ve sin foto o con las imágenes apagadas. */
+export const iniciales = (nombre: string) => nombre.trim().split(/\s+/).slice(0, 2).map(inicial).join('');
+
+type POpc = { serif?: boolean; k?: string; s?: number; l?: number; w?: number; c?: 'ink' | 'sf'; m?: string; x?: string };
+/** Un párrafo (`P` del dibujo). `html` ya viene escapado. Cuerpo Outfit 17/26 si no se dice otra cosa. */
+function P(html: string, o: POpc = {}): string {
+  const c = o.c ?? 'ink';
+  return `<p class="${c}${o.k ? ` ${o.k}` : ''}" style="margin:${o.m ?? '0'};${o.serif ? SERIF : SANS}font-size:${o.s ?? 17}px;line-height:${o.l ?? 26}px;${o.w ? `font-weight:${o.w};` : ''}color:${c === 'sf' ? SOFT : INK};mso-line-height-rule:exactly;${o.x ?? ''}">${html}</p>`;
 }
-
-function spacer(px: number): string {
-  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td height="${px}" style="height:${px}px;font-size:0;line-height:0;">&nbsp;</td></tr></table>`;
+function T(attrs: string, style: string, rows: string, cls?: string): string {
+  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" ${attrs}${cls ? ` class="${cls}"` : ''} style="${style}">${rows}</table>`;
 }
-
-/** Párrafo de cuerpo (17/27, carbón). `word-break`: una liga larga que escriba el equipo baja de renglón en vez de ensanchar el correo. */
-function para(content: string, marginBottom: number): string {
-  return `<p class="t-ink" style="margin:0 0 ${marginBottom}px 0;${SANS}font-size:17px;line-height:27px;font-weight:400;color:#2c2c2c;word-break:break-word;">${content}</p>`;
+function aire(n: number): string {
+  return T('width="100%"', '', `<tr><td height="${n}" style="height:${n}px;font-size:0;line-height:0;">&nbsp;</td></tr>`);
 }
-
-/** Párrafo chico (16/24). */
-function small(content: string, cls: 't-ink' | 't-soft', marginBottom: number): string {
-  const color = cls === 't-ink' ? '#2c2c2c' : '#6b625b';
-  return `<p class="${cls}" style="margin:0 0 ${marginBottom}px 0;${SANS}font-size:16px;line-height:24px;font-weight:400;color:${color};">${content}</p>`;
+function titulo(t: string, m: string): string {
+  return `<h1 class="ink" style="margin:${m};${SERIF}font-size:26px;line-height:34px;color:${INK};${CT}mso-line-height-rule:exactly;">${txt(t)}</h1>`;
 }
-
-function accentLink(url: string, label: string): string {
-  return `<a class="t-accent" href="${esc(safeUrl(url))}" target="_blank" style="color:#9c5449;font-weight:500;text-decoration:underline;">${label}</a>`;
+/** Lo de antes, tachado y en color secundario. (Lo usa D6.) */
+export function tachado(t: string, extra = ''): string {
+  return `<s class="sf" style="color:${SOFT};text-decoration:line-through;white-space:nowrap;${extra}">${txt(t)}</s>`;
 }
-
-function footerLink(url: string, label: string): string {
-  return `<a href="${esc(safeUrl(url))}" class="t-soft" target="_blank" style="color:#6b625b;text-decoration:underline;">${label}</a>`;
+/** Una liga sin raya (peso 500 si no se dice otra cosa). `html` ya viene escapado. */
+function liga(url: string, html: string, c: 'sf' | 'ac' = 'sf', x = 'font-weight:500;'): string {
+  return `<a class="${c}" href="${esc(safeUrl(url))}" target="_blank" style="color:${c === 'ac' ? ACC : SOFT};text-decoration:none;${x}">${html}</a>`;
 }
-
-const PREHEADER_FILL = '&#847;&zwnj;&nbsp;'.repeat(90);
-
-function head(subject: string): string {
-  return `<!doctype html>
-<html lang="es-MX" dir="ltr" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="x-ua-compatible" content="ie=edge">
-<meta name="x-apple-disable-message-reformatting">
-<meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
-<meta name="color-scheme" content="light dark">
-<meta name="supported-color-schemes" content="light dark">
-<title>${esc(subject)}</title>
-<!--[if mso]>
-<xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml>
-<style>
-  td, th, div, p, a, h1, h2, span, strong { font-family: Arial, sans-serif !important; }
-  .serif, .serif * { font-family: Georgia, 'Times New Roman', serif !important; }
-</style>
-<![endif]-->
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600&amp;family=Young+Serif&amp;display=swap" rel="stylesheet">
-<style>
-  /* Solo fuentes, pantallas chicas y modo oscuro. Todo lo demás va en línea. */
-  :root { color-scheme: light dark; supported-color-schemes: light dark; }
-
-  @media (max-width: 600px) {
-    .wrap { padding: 20px 10px 32px 10px !important; }
-    .px { padding-left: 22px !important; padding-right: 22px !important; }
-    .card { padding-top: 30px !important; padding-bottom: 28px !important; }
-    .h1 { font-size: 27px !important; line-height: 34px !important; }
-    .ficha { padding: 18px 16px 18px 16px !important; }
-    .btn-t { width: 100% !important; }
-    .btn-a { display: block !important; padding-left: 12px !important; padding-right: 12px !important; }
-    .lbl { width: 96px !important; }
-  }
-
-  @media (prefers-color-scheme: dark) {
-    .bg-page { background-color:#1d1a18 !important; }
-    .bg-card { background-color:#292522 !important; }
-    .bg-ficha { background-color:#1d1a18 !important; }
-    .bg-tile { background-color:#292522 !important; }
-    .bd { border-color:#3f3833 !important; }
-    .t-ink { color:#f3ecdf !important; }
-    .t-soft { color:#c4b9ab !important; }
-    .t-accent { color:#e6ab9e !important; }
-    .t-dot { color:#dfa093 !important; }
-    .t-dot-off { color:#5a504a !important; }
-    .btn-td { background-color:#dfa093 !important; }
-    .btn-a { background-color:#dfa093 !important; }
-    .btn-a { color:#1d1a18 !important;border-color:#dfa093 !important; }
-    .logo-light { display:none !important; }
-    .logo-dark { display:block !important;width:160px !important;height:69px !important;max-height:none !important; }
-  }
-
-  /* Outlook.com y la app de Outlook */
-  [data-ogsb] .bg-page { background-color:#1d1a18 !important; }
-  [data-ogsb] .bg-card { background-color:#292522 !important; }
-  [data-ogsb] .bg-ficha { background-color:#1d1a18 !important; }
-  [data-ogsb] .bg-tile { background-color:#292522 !important; }
-  [data-ogsc] .bd { border-color:#3f3833 !important; }
-  [data-ogsc] .t-ink { color:#f3ecdf !important; }
-  [data-ogsc] .t-soft { color:#c4b9ab !important; }
-  [data-ogsc] .t-accent { color:#e6ab9e !important; }
-  [data-ogsc] .t-dot { color:#dfa093 !important; }
-  [data-ogsc] .t-dot-off { color:#5a504a !important; }
-  [data-ogsb] .btn-td { background-color:#dfa093 !important; }
-  [data-ogsb] .btn-a { background-color:#dfa093 !important; }
-  [data-ogsc] .btn-a { color:#1d1a18 !important;border-color:#dfa093 !important; }
-  [data-ogsc] .logo-light { display:none !important; }
-  [data-ogsc] .logo-dark { display:block !important;width:160px !important;height:69px !important;max-height:none !important; }
-</style>
-</head>`;
+/** El círculo de la coach. Sin imágenes, el texto alterno son sus iniciales y queda igual que el de quien no tiene foto. (Lo usa D6.) */
+export function cara(coach: CoachDelCorreo, n: number): string {
+  const est = `${SERIF}font-size:${Math.round(n * 0.36)}px;line-height:${n}px;text-align:center;color:${INK};`;
+  const ini = esc(iniciales(coach.nombre));
+  const dentro = coach.fotoUrl
+    ? `<img src="${esc(coach.fotoUrl)}" width="${n}" height="${n}" alt="${ini}" class="ink" style="display:block;border:0;width:${n}px;height:${n}px;border-radius:${n / 2}px;${est}">`
+    : ini;
+  return T(
+    `width="${n}"`,
+    `width:${n}px;`,
+    `<tr><td class="ar ink" align="center" valign="middle" width="${n}" height="${n}" bgcolor="${ARENA}" style="width:${n}px;height:${n}px;border-radius:${n / 2}px;background-color:${ARENA};${est}">${dentro}</td></tr>`,
+  );
 }
-
-function preheader(text: string): string {
-  return `<div style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;color:#f9f3e8;">${esc(text)} ${PREHEADER_FILL}</div>`;
+/** El botón lleno, a todo lo ancho: 54 de alto, radio 28, letra 17 en 600. */
+function boton(b: BotonDelCorreo): string {
+  return T(
+    'width="100%"',
+    'width:100%;',
+    `<tr><td class="bt" align="center" bgcolor="${INK}" style="background-color:${INK};border-radius:28px;mso-padding-alt:16px 30px;"><a class="bta" href="${esc(safeUrl(b.url))}" target="_blank" style="display:block;padding:16px 30px;border-radius:28px;${SANS}font-size:17px;line-height:22px;font-weight:600;color:${CD};text-decoration:none;text-align:center;mso-line-height-rule:exactly;">${esc(b.label)}</a></td></tr>`,
+    'btw',
+  );
 }
-
+/** El logo de 128 × 55: carbón en claro y marfil en oscuro. Sin imágenes, «LÜMA» en Young Serif. */
 function logo(assetsBase: string): string {
   const base = esc(assetsBase.replace(/\/+$/, ''));
-  const img = "border:0;outline:none;text-decoration:none;font-family:'Young Serif', Georgia, 'Times New Roman', serif;font-size:26px;line-height:69px;";
-  return `      <tr>
-        <td align="center" style="padding:4px 0 26px 0;">
-          <a href="${WEB.url}" target="_blank" style="text-decoration:none;display:inline-block;">
-            <img class="logo-light" src="${base}/logo-carbon.png" width="160" height="69" alt="LÜMA Pilates" style="display:block;width:160px;height:69px;${img}color:#2c2c2c;">
-            <!--[if !mso]><!-->
-            <img class="logo-dark" src="${base}/logo-marfil.png" width="160" height="69" alt="LÜMA Pilates" style="display:none;width:160px;height:69px;max-height:0;${img}color:#f3ecdf;">
-            <!--<![endif]-->
-          </a>
-        </td>
-      </tr>`;
+  const st = `${SERIF}font-size:26px;line-height:55px;border:0;text-decoration:none;text-align:center;width:128px;`;
+  return `<a href="${WEB.url}" target="_blank" style="text-decoration:none;display:inline-block;"><img class="lgc ink" src="${base}/logo-carbon.png" width="128" height="55" alt="LÜMA" style="display:block;height:55px;${st}color:${INK};"><!--[if !mso]><!--><img class="lgm ink" src="${base}/logo-marfil.png" width="128" height="55" alt="LÜMA" style="display:none;height:55px;${st}color:#f3ecdf;"><!--<![endif]--></a>`;
+}
+/** El pie: WhatsApp, la dirección que abre el mapa, Instagram y la web; en los avisos, cómo apagarlos. Solo lo que hay. */
+function pie(p: Pie): string {
+  const f = p.footer;
+  const renglon = (html: string, m = '0') => P(html, { s: 16, l: 24, c: 'sf', x: CT, m });
+  const out: string[] = [];
+  if (f.whatsapp && !p.sinWhatsApp) {
+    out.push(renglon(`${p.avisosUrl ? '¿Dudas? ' : ''}${liga(f.whatsapp.url, `WhatsApp ${esc(f.whatsapp.texto).replace(/ /g, '&nbsp;')}`, 'ac')}`, '0 0 10px'));
+  }
+  if (f.direccion) {
+    const dir = esc(juntaDireccion(f.direccion));
+    out.push(renglon(f.mapa ? liga(f.mapa, dir, 'sf', 'font-weight:400;') : dir, '0 0 10px'));
+  }
+  out.push(renglon([f.instagram ? liga(f.instagram.url, esc(f.instagram.texto)) : '', liga(WEB.url, WEB.texto)].filter(Boolean).join(' &nbsp;&middot;&nbsp; ')));
+  if (p.avisosUrl) out.push(renglon(`Apaga estos correos en ${liga(p.avisosUrl, 'Tu cuenta &rsaquo;&nbsp;Avisos')}.`, '10px 0 0'));
+  return out.join('');
 }
 
-/** Etiqueta sobre el titular. Los dos puntos de la Ü solo en correos con despedida. */
-function eyebrow(text: string, dots: boolean): string {
-  const mark = dots ? '<span aria-hidden="true" style="letter-spacing:3px;">&bull;&bull;</span>&nbsp; ' : '';
-  return `<p class="t-accent" style="margin:0 0 14px 0;${SANS}font-size:14px;line-height:20px;font-weight:600;letter-spacing:2px;text-transform:uppercase;color:#9c5449;">${mark}${esc(text)}</p>`;
-}
-
-function heading(text: string): string {
-  return `<h1 class="h1 serif t-ink" style="margin:0 0 18px 0;${SERIF}font-size:32px;line-height:40px;font-weight:400;color:#2c2c2c;mso-line-height-rule:exactly;">${esc(text)}</h1>`;
-}
-
-/** Botón "a prueba de balas": el fondo en la celda y el relleno en el enlace. */
-function button(b: { label: string; url: string }): string {
-  return `<table role="presentation" class="btn-t" cellpadding="0" cellspacing="0" border="0" style="margin:0;">
-  <tr>
-    <td class="btn-td" align="center" bgcolor="#9c5449" style="background-color:#9c5449;border-radius:28px;mso-padding-alt:16px 34px 16px 34px;">
-      <a class="btn-a" href="${esc(safeUrl(b.url))}" target="_blank" style="display:inline-block;padding:16px 34px 16px 34px;border:1px solid #9c5449;border-radius:28px;background-color:#9c5449;${SANS.replace('mso-line-height-rule:exactly;', '')}font-size:17px;line-height:22px;font-weight:600;color:#fffdf8;text-decoration:none;text-align:center;mso-line-height-rule:exactly;">${esc(b.label)}</a>
-    </td>
-  </tr>
-</table>`;
-}
-
-/** La ficha: filas etiqueta / valor sobre fondo marfil. */
-function details(rows: { label: string; value: string }[]): string {
-  const body = rows
-    .map((r, i) => {
-      const pb = i === rows.length - 1 ? 0 : 10;
-      return `  <tr>
-    <td class="lbl t-soft" width="120" valign="top" style="width:120px;padding:0 10px ${pb}px 0;${SANS}font-size:16px;line-height:25px;font-weight:400;color:#6b625b;">${esc(r.label)}</td>
-    <td class="t-ink" valign="top" style="padding:0 0 ${pb}px 0;${SANS}font-size:17px;line-height:25px;font-weight:500;color:#2c2c2c;">${escLines(r.value)}</td>
-  </tr>`;
-    })
-    .join('\n');
-  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0;">
-  <tr>
-    <td class="bg-ficha ficha" bgcolor="#f9f3e8" style="background-color:#f9f3e8;border-radius:16px;padding:22px 24px 22px 24px;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-${body}
-</table>
-    </td>
-  </tr>
-</table>`;
-}
-
-function fallback(url: string): string {
-  const u = esc(safeUrl(url));
-  return small(
-    `Si el botón no abre, copia y pega esta dirección en tu navegador:<br><a class="t-soft" href="${u}" target="_blank" style="color:#6b625b;text-decoration:underline;word-break:break-all;">${u}</a>`,
-    't-soft',
-    0,
+/** El correo entero (`documento` y `cuerpo` del dibujo): `arriba` y `talon` ya vienen armados y escapados. */
+function documento(d: { asunto: string; previa: string; arriba: string; talon: string; pie: Pie; assetsBase: string }): string {
+  const muesca = (izq: boolean) =>
+    `<td class="pg" width="13" height="26" bgcolor="${PG}" style="width:13px;height:26px;background-color:${PG};border-radius:${izq ? '0 13px 13px 0' : '13px 0 0 13px'};font-size:0;line-height:0;">&nbsp;</td>`;
+  const linea = T('width="100%"', '', `<tr><td class="ln" style="border-top:2px dashed ${LN};font-size:0;line-height:0;">&nbsp;</td></tr>`);
+  const corte = T('width="100%"', '', `<tr>${muesca(true)}<td style="padding:0 10px;">${linea}</td>${muesca(false)}</tr>`);
+  const tarjeta = T('width="100%"', '', `<tr><td class="pa" style="padding:34px 56px 24px;">${d.arriba}</td></tr><tr><td>${corte}</td></tr><tr><td class="pb" style="padding:20px 56px 34px;">${d.talon}</td></tr>`);
+  const filas =
+    `<tr><td align="center" style="padding:0 0 22px;">${logo(d.assetsBase)}</td></tr>` +
+    `<tr><td class="cd" bgcolor="${CD}" style="background-color:${CD};border-radius:24px;">${tarjeta}</td></tr>` +
+    `<tr><td class="pf" align="center" style="padding:26px 40px 0;">${pie(d.pie)}</td></tr>`;
+  const ancho = T('width="100%"', 'width:100%;max-width:600px;margin:0 auto;', filas);
+  const fondo = T(
+    `width="100%" bgcolor="${PG}"`,
+    `width:100%;background-color:${PG};`,
+    `<tr><td class="wr" align="center" style="padding:32px 16px 44px;"><!--[if mso]><table role="presentation" width="600" align="center" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->${ancho}<!--[if mso]></td></tr></table><![endif]--></td></tr>`,
+    'pg',
+  );
+  const oscuroOutlook = OSC.map((r) => `${/background/.test(r) ? '[data-ogsb] ' : '[data-ogsc] '}${r}`).join('');
+  return (
+    `<!doctype html>\n<html lang="es-MX"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="x-apple-disable-message-reformatting"><meta name="format-detection" content="telephone=no, date=no, address=no, email=no"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>${esc(d.asunto)}</title>\n` +
+    `<!--[if mso]><style>td,p,a,s,span{font-family:Arial,sans-serif !important;}h1,.gh,.gc{font-family:Georgia,serif !important;}</style><![endif]-->\n` +
+    `<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600&amp;family=Young+Serif&amp;display=swap" rel="stylesheet">\n` +
+    `<style>:root{color-scheme:light dark;}\n@media (max-width:600px){${CEL.join('')}}\n@media (prefers-color-scheme:dark){${OSC.join('')}}\n${oscuroOutlook}</style></head>\n` +
+    `<body style="margin:0;padding:0;-webkit-text-size-adjust:100%;"><div style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;">${esc(d.previa)} ${RELLENO}</div>\n` +
+    `<div class="pg" style="margin:0;padding:0;background-color:${PG};">${fondo}</div>\n</body></html>\n`
   );
 }
 
-function separator(): string {
-  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td class="bd" style="padding:26px 0 0 0;border-bottom:1px solid #eadfce;font-size:0;line-height:0;">&nbsp;</td></tr><tr><td height="22" style="height:22px;font-size:0;line-height:0;">&nbsp;</td></tr></table>`;
-}
-
-/** Ayuda por WhatsApp. El cierre cambia como en el diseño: cálido con despedida, seco en el correo interno. */
-function helpLine(help: string, wa: { texto: string; url: string }, warm: boolean): string {
-  const end = warm ? ' y lo revisamos contigo.' : ' del estudio.';
-  return small(
-    `<strong style="font-weight:600;">${esc(help)}</strong> Escríbenos por ${accentLink(wa.url, `WhatsApp al ${esc(wa.texto)}`)}${end}`,
-    't-ink',
-    0,
-  );
-}
-
-function signoffHtml(text: string): string {
-  return `<p class="serif t-ink" style="margin:0 0 2px 0;${SERIF}font-size:20px;line-height:28px;font-weight:400;color:#2c2c2c;mso-line-height-rule:exactly;">${esc(text)}</p>
-${small(SIGNATURE, 't-soft', 0)}`;
-}
-
-/** El contenido de la tarjeta, en el orden de 01-invitacion.html. Ninguna pieza ausente deja fila vacía. */
-function card(input: EmailInput): string {
-  const out: string[] = [eyebrow(input.eyebrow, !!input.signoff), heading(input.heading)];
-
-  const after = input.after ?? [];
-  const showFallback = !!(input.fallbackLink && input.button);
-  const hasDetails = !!input.details?.length;
-  const hasTail = after.length > 0 || showFallback;
-
-  // Lo que sigue a los párrafos de entrada decide su último margen (26 antes del botón, 24 antes de la ficha).
-  const nextMargin = input.button ? 26 : hasDetails ? 24 : hasTail ? 14 : 0;
-  input.intro.forEach((p, i) => out.push(para(escLines(p), i === input.intro.length - 1 ? nextMargin : 14)));
-
-  if (input.button) {
-    out.push(button(input.button));
-    if (hasDetails) out.push(spacer(28));
-    else if (hasTail) out.push(spacer(22));
-  }
-  if (hasDetails) {
-    out.push(details(input.details!));
-    if (hasTail) out.push(spacer(22));
-  }
-  after.forEach((p, i) => out.push(para(escLines(p), i === after.length - 1 && !showFallback ? 0 : 14)));
-  if (showFallback) out.push(fallback(input.button!.url));
-
-  const wa = input.footer.whatsapp;
-  const help = input.help && wa ? helpLine(input.help, wa, !!input.signoff) : '';
-  if (help || input.signoff) out.push(separator());
-  if (help) out.push(help);
-  if (help && input.signoff) out.push(spacer(26));
-  if (input.signoff) out.push(signoffHtml(input.signoff));
-
+/** Para el texto simple: «etiqueta: url», o solo la etiqueta si la URL se rechazó. */
+const enTexto = (label: string, url: string) => (safeUrl(url) === '#' ? label : `${label}: ${url}`);
+function pieTexto(p: Pie): string {
+  const f = p.footer;
+  const out: string[] = [];
+  if (f.whatsapp && !p.sinWhatsApp) out.push(enTexto(`${p.avisosUrl ? '¿Dudas? ' : ''}WhatsApp ${f.whatsapp.texto}`, f.whatsapp.url));
+  if (f.direccion) out.push(f.direccion);
+  if (f.mapa && safeUrl(f.mapa) !== '#') out.push(`Mapa: ${f.mapa}`);
+  if (f.instagram) out.push(enTexto(`Instagram ${f.instagram.texto}`, f.instagram.url));
+  out.push(WEB.url);
+  if (p.avisosUrl) out.push(enTexto('Apaga estos correos en Tu cuenta › Avisos', p.avisosUrl));
   return out.join('\n');
 }
+/** La versión en texto simple: un bloque por renglón del correo y el pie. */
+function texto(bloques: (string | false | null | undefined)[], p: Pie): string {
+  return [...bloques.filter((b): b is string => !!b), pieTexto(p)].join('\n\n') + '\n';
+}
 
-function footerHtml(f: EmailFooter, reason: string, dots: boolean): string {
-  const p = (content: string, margin: string) =>
-    `<p class="t-soft" style="margin:${margin};${SANS}font-size:14px;line-height:22px;font-weight:400;color:#6b625b;">${content}</p>`;
-  const out: string[] = [];
-  if (dots) {
-    out.push(
-      `<p class="t-dot" aria-hidden="true" style="margin:0 0 14px 0;font-family:Arial, sans-serif;font-size:12px;line-height:14px;letter-spacing:8px;color:#b2665a;mso-line-height-rule:exactly;">&#9679;&#9679;</p>`,
-    );
+export type CorreoCodigo = { asunto: string; previa: string; titulo: string; codigo: string; sub: string; nota: string };
+
+/** «Código»: el código grande al centro, en Outfit 500 (en Young Serif sus números suben y bajan, y el 1 parece una i). */
+export function plantillaCodigo(c: CorreoCodigo, base: BaseDelCorreo): CorreoListo {
+  const p: Pie = { footer: base.footer };
+  const arriba =
+    titulo(c.titulo, '0 0 18px') +
+    P(esc(c.codigo), { k: 'gc', s: 68, l: 76, w: 500, x: `${CT}letter-spacing:8px;padding-left:8px;white-space:nowrap;` }) +
+    P(txt(c.sub), { m: '16px 0 0', x: CT });
+  const talon = P(txt(c.nota), { s: 16, l: 24, c: 'sf', x: CT });
+  return { subject: c.asunto, html: documento({ asunto: c.asunto, previa: c.previa, arriba, talon, pie: p, assetsBase: base.assetsBase }), text: texto([c.titulo, c.codigo, c.sub, c.nota], p) };
+}
+
+export type CorreoCuenta = {
+  asunto: string;
+  previa: string;
+  titulo: string;
+  parrafos: string[];
+  /** En peso 500, antes del botón: «¿No fuiste tú?». */
+  pregunta?: string;
+  boton?: BotonDelCorreo;
+  /** «Si el botón no abre, copia esta dirección:» (solo invitación, contraseña y confirmar correo). */
+  ligaCopiar?: boolean;
+  /** En letra secundaria, después del botón. */
+  nota?: string;
+};
+
+/** «Cuenta»: el título arriba y, en el talón, sus párrafos, el botón y la nota. */
+export function plantillaCuenta(c: CorreoCuenta, base: BaseDelCorreo, opc: PieDelCorreo = {}): CorreoListo {
+  const p: Pie = { footer: base.footer, ...opc };
+  let talon = c.parrafos.map((x, i) => P(txt(x), { x: CT, m: i ? '12px 0 0' : '0' })).join('');
+  if (c.pregunta) talon += P(txt(c.pregunta), { w: 500, m: '20px 0 0', x: CT });
+  if (c.boton) talon += aire(c.pregunta ? 12 : 22) + boton(c.boton);
+  if (c.nota) talon += P(txt(c.nota), { s: 16, l: 24, c: 'sf', m: '18px 0 0', x: CT });
+  if (c.ligaCopiar && c.boton) {
+    talon += P(`Si el botón no abre, copia esta dirección:<br>${liga(c.boton.url, esc(safeUrl(c.boton.url)), 'sf', 'word-break:break-all;')}`, { s: 16, l: 24, c: 'sf', m: '14px 0 0', x: CT });
   }
-  out.push(`<p class="t-ink" style="margin:0 0 6px 0;${SANS}font-size:15px;line-height:22px;font-weight:600;color:#2c2c2c;">LÜMA Pilates</p>`);
-
-  const place = [f.direccion ? esc(f.direccion) : '', f.mapa ? footerLink(f.mapa, 'Ver en el mapa') : ''].filter(Boolean);
-  if (place.length) out.push(p(place.join('<br>'), '0 0 10px 0'));
-
-  const links = [
-    f.whatsapp ? footerLink(f.whatsapp.url, `WhatsApp ${esc(f.whatsapp.texto)}`) : '',
-    f.instagram ? footerLink(f.instagram.url, `Instagram ${esc(f.instagram.texto)}`) : '',
-    footerLink(WEB.url, WEB.texto),
-  ].filter(Boolean);
-  out.push(p(links.join(' &nbsp;&middot;&nbsp; '), '0 0 10px 0'));
-
-  out.push(p(esc(reason), '0'));
-  return `      <tr>
-        <td class="px" align="center" style="padding:28px 44px 0 44px;">
-${out.join('\n')}
-        </td>
-      </tr>`;
+  const bloques = [c.titulo, ...c.parrafos, c.pregunta, c.boton && enTexto(c.boton.label, c.boton.url), c.nota];
+  return { subject: c.asunto, html: documento({ asunto: c.asunto, previa: c.previa, arriba: titulo(c.titulo, '0'), talon, pie: p, assetsBase: base.assetsBase }), text: texto(bloques, p) };
 }
 
-function toText(input: EmailInput): string {
-  const blocks: string[] = [input.heading, ...input.intro];
-  if (input.button) blocks.push(textLink(input.button.label, input.button.url));
-  if (input.details?.length) blocks.push(input.details.map((r) => `${r.label}: ${r.value.replace(/[ \t]*\r?\n\s*/g, '\n  ')}`).join('\n'));
-  blocks.push(...(input.after ?? []));
-  const f = input.footer;
-  if (input.help && f.whatsapp) blocks.push(`${input.help} Escríbenos por ${textLink(`WhatsApp ${f.whatsapp.texto}`, f.whatsapp.url)}`);
-  if (input.signoff) blocks.push(`${input.signoff}\n${SIGNATURE}`);
-  const pie = ['LÜMA Pilates'];
-  if (f.direccion) pie.push(f.direccion);
-  if (f.mapa && safeUrl(f.mapa) !== '#') pie.push(`Mapa: ${f.mapa}`);
-  if (f.whatsapp) pie.push(textLink(`WhatsApp ${f.whatsapp.texto}`, f.whatsapp.url));
-  if (f.instagram) pie.push(textLink(`Instagram ${f.instagram.texto}`, f.instagram.url));
-  pie.push(input.reason);
-  blocks.push(pie.join('\n'));
-  return blocks.join('\n\n') + '\n';
-}
-
-export function renderEmail(input: EmailInput): { html: string; text: string } {
-  const html = `${head(input.subject)}
-<body class="bg-page" style="margin:0;padding:0;width:100%;background-color:#f9f3e8;-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%;">
-${preheader(input.preheader)}
-<table role="presentation" class="bg-page" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f9f3e8" style="width:100%;background-color:#f9f3e8;">
-  <tr>
-    <td class="wrap" align="center" style="padding:32px 16px 44px 16px;">
-      <!--[if mso]><table role="presentation" width="600" align="center" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;margin:0 auto;">
-${logo(input.assetsBase)}
-      <tr>
-        <td class="bg-card bd px card" align="left" bgcolor="#fffdf8" style="background-color:#fffdf8;border:1px solid #eadfce;border-radius:20px;padding:40px 44px 36px 44px;text-align:left;">
-${card(input)}
-        </td>
-      </tr>
-${footerHtml(input.footer, input.reason, !!input.signoff)}
-      </table>
-      <!--[if mso]></td></tr></table><![endif]-->
-    </td>
-  </tr>
-</table>
-</body>
-</html>
-`;
-  return { html, text: toText(input) };
+/** «Cambio», versión sencilla: un aviso sin datos (de antes del despliegue) sale con su título, su texto y su botón. */
+export function plantillaCambioSencilla(c: CorreoCuenta, base: BaseDelCorreo, avisosUrl: string): CorreoListo {
+  return plantillaCuenta(c, base, { avisosUrl });
 }
