@@ -33,9 +33,11 @@ describe('los pasos de iPhone, para el lector de pantalla', () => {
     expect(html('ios27')).toContain('@max-[330px]:hidden');
   });
 
-  it('en la hoja, los renglones más juntos (56 y 6)', () => {
-    expect(html('ios27', true)).toContain('min-h-14 py-1.5');
+  it('en la hoja, 56 y 10 (48 a 330 o menos); en la página, 60 y 8 en todos los anchos', () => {
+    expect(html('ios27', true)).toContain('min-h-14 py-2.5 @max-[330px]:min-h-12');
+    expect(html('ios27', true)).not.toContain('@max-[330px]:py-');
     expect(html('ios27')).toContain('min-h-[60px] py-2');
+    expect(html('ios27')).not.toMatch(/@max-\[330px\]:(min-h|py)-/);
   });
 
   it('Android sigue con sus íconos de trazo 2', () => {

@@ -366,11 +366,14 @@ const IPHONE_SIN_VERSION = IPHONE_27.replace('Version/27.0', 'Version/22.0');
  * con 5 toques la hoja llega a su tope de 85 % (629) y rueda de 24 a 28 px (crítica 1, `l-pon-360`); con la ayuda cerrada
  * o abierta, rueda si y solo si llegó a su tope; en tableta, ventana de 520 al centro. Los demás altos aún no se miden en
  * la app (`SIN_MEDIR`): la prueba los anota (`alto-sin-dibujo`) para escribirlos aquí con lo que dé la CI. A 390 el
- * prototipo da 653 con 5 toques y 657 sin versión (`l-pon-390`). `url` es la de Reserva hecha, donde la tarjeta la abre; `sesion`, la de la alumna que reservó.
+ * dibujo da 653 al abrir y 657 la más alta (`DIBUJO-l.md`, «abre / la más alta»). `url` es la de Reserva hecha, donde la tarjeta la abre; `sesion`, la de la alumna que reservó.
  */
 async function ponLumaEnIPhone(browser: Browser, info: TestInfo, url: string, sesion: Awaited<ReturnType<BrowserContext['storageState']>>, paso: (p: string) => void = () => {}) {
   // Sin medir en la app (crítica 1, T7): se anotan, no se comprueban, hasta escribirlos con lo que mida la CI. A 390 el
-  // prototipo da 653 (5 toques) y 657 (sin versión); 629 a 360 con 5 toques es el tope de 85 % y sí se comprueba.
+  // dibujo da 653 al abrir y 657 la más alta (`DIBUJO-l.md`, «abre / la más alta»); 629 a 360 con 5 toques es el tope de
+  // 85 % y sí se comprueba. Al anotar los de 390 y los de tableta (768) con la CI, se comparan con 653 y 657 del dibujo, no
+  // se copian: si no cuadran, se busca por qué antes de escribirlos. Para la tableta el dibujo no da un alto propio de esta
+  // hoja (solo «ventana de 520 al centro»).
   const SIN_MEDIR = null;
   const [TABLETA_27, TABLETA_26, TABLETA_SIN, TABLETA_18, SIN_360, IOS18_360, IOS18_390, IOS27_390, IOS26_390, SIN_390] = Array<number | null>(10).fill(SIN_MEDIR);
   const casos = [

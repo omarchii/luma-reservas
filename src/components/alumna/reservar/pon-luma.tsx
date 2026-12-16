@@ -88,7 +88,9 @@ function PedazoDe({ p }: { p: Pedazo }) {
 /**
  * Los pasos de iPhone y iPad (`.gl-pasos` de la crítica 1): cada uno con su número, lo que hace (lo que toca en negritas y
  * sin partirse), dónde está y, a la derecha, el pedazo de pantalla donde se toca. La lista es contenedor: a 330 px o
- * menos (la hoja a 360) los renglones se juntan y el pedazo queda en su ícono. `junto`: en la hoja (`.gl-pon`), 56 y 6.
+ * menos el pedazo queda en su ícono. En la página (`/instalar`), 60 de alto y 8 de relleno en todos los anchos.
+ * `junto`: en la hoja (`.gl-pon`), 56 de alto y 10 de relleno (en el dibujo, `.gg-pon .hoja .pasos li` gana sobre el 6
+ * de `.gl-pon`); a 330 o menos (la hoja a 360) baja a 48, con el mismo relleno.
  * El pedazo no se lee (`aria-hidden`): repite lo que dice el paso.
  */
 export function PasosIphone({ device, junto = false }: { device: IphoneDevice; junto?: boolean }) {
@@ -100,8 +102,7 @@ export function PasosIphone({ device, junto = false }: { device: IphoneDevice; j
           key={i}
           className={cn(
             'flex items-center gap-3 not-first:border-t not-first:border-(--a-hair)',
-            junto ? 'min-h-14 py-1.5' : 'min-h-[60px] py-2',
-            '@max-[330px]:min-h-12 @max-[330px]:py-1',
+            junto ? 'min-h-14 py-2.5 @max-[330px]:min-h-12' : 'min-h-[60px] py-2',
           )}
         >
           <i aria-hidden className="grid size-7 shrink-0 place-items-center rounded-full bg-ink text-sm font-medium text-background not-italic">
