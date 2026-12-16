@@ -41,7 +41,9 @@ type Props = {
 export function AConsent({ id, checked, onChange, error, short, cerca, cuelga, required, label, children }: Props) {
   return (
     <div className={cn('flex flex-col gap-2', short && error && 'mb-2')}>
-      <div className={cn('flex min-h-11 gap-3', short ? 'items-center' : 'items-start', cuelga && 'md:min-h-6')}>
+      {/* Con `short` (solo Términos de Tus datos), a 360 el texto va en un renglón: 8 del cuadro al texto y la letra un poco
+          más junta (`.tel.a360 .ln.gl-dat .ga-ter .casilla{gap:8px;letter-spacing:-.01em}` de mas-3e-l.css). */}
+      <div className={cn('flex min-h-11 gap-3', short ? 'items-center max-[380px]:gap-2 max-[380px]:tracking-[-.01em]' : 'items-start', cuelga && 'md:min-h-6')}>
         <input
           id={id}
           type="checkbox"

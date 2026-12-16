@@ -95,8 +95,12 @@ export function ProfileStep({ step, account, termsVersion, onDone, onLeave }: St
       <ASheetHeader
         step={
           // `.gl-err-todo .hoja{gap:12px}` también acorta de la manija al paso (solo celular: en tableta y computadora no hay
-          // manija, `.tel.tab .ln .hoja>.asa{display:none}`) y del paso al título; a 360, a 8.
-          <div className={cn(todos && '-mb-1 max-[600px]:min-[381px]:-mt-1 max-[380px]:-mt-2 max-[380px]:-mb-2')}>
+          // manija, `.tel.tab .ln .hoja>.asa{display:none}`) y del paso al título; a 360, a 8. Con los 2 del paso
+          // (`.pv-hoja .pv-c{margin-top:2px}`, en `AStepHeader`): a 360 empieza a 26 de la orilla, como el dibujo (16 + 8 + 2;
+          // ahí la hoja mide 596 y no rueda).
+          // A 390 se queda en 28 y no en 30: el aviso de la fecha va a 6 y no a 4 (aprobado, «como la app»), y así la hoja
+          // mide lo mismo que el dibujo (671).
+          <div className={cn(todos && '-mb-1 max-[600px]:min-[381px]:-mt-1.5 max-[380px]:-mt-2 max-[380px]:-mb-2')}>
             <AStepHeader n={step.n} of={step.of} name={step.name} />
           </div>
         }
@@ -200,11 +204,14 @@ export function ProfileStep({ step, account, termsVersion, onDone, onLeave }: St
                 {OTRA_PESTANA}
               </a>{' '}
               y el{' '}
-              <a href={PRIVACY_URL} target="_blank" rel="noreferrer" className={aInlineLink}>
-                Aviso de privacidad
-                {OTRA_PESTANA}
-              </a>
-              .
+              {/* «Aviso de privacidad.» no se parte, en ningún ancho (`.ln .gl-nw{white-space:nowrap}`, `terL` de mas-3e-l.js). */}
+              <span className="whitespace-nowrap">
+                <a href={PRIVACY_URL} target="_blank" rel="noreferrer" className={aInlineLink}>
+                  Aviso de privacidad
+                  {OTRA_PESTANA}
+                </a>
+                .
+              </span>
             </AConsent>
           )}
           <AButton type="submit" block loading={busy} failed={error?.offline} aria-describedby={error?.offline ? 'continuar-falla' : undefined}>
