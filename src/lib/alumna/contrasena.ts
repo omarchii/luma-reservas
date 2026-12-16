@@ -6,7 +6,7 @@ import { student, studentAccount, studentSession, studentVerification } from '@/
 import { ALUMNA_AUTH_ERRORS, type AlumnaAuth } from '@/lib/alumna-auth';
 import { authMessage } from '@/lib/alumna/auth-messages';
 import type { CodeLimiter } from '@/lib/alumna/code-limit';
-import { borrarPasesDe, crearPase, gastarPase } from '@/lib/alumna/contrasena-base';
+import { borrarPasesDe, crearPase, gastarPase, quitarSinCodigo } from '@/lib/alumna/contrasena-base';
 import type { RevisarFiltrada } from '@/lib/alumna/contrasena-filtrada';
 import type { ContrasenaLimites } from '@/lib/alumna/contrasena-limites';
 import { FILTRADA, MUY_CORTA, NO_SE_GUARDO, PASE } from '@/lib/alumna/contrasena-textos';
@@ -175,4 +175,6 @@ export async function confirmarCodigoContrasena(deps: ContrasenaDeps, input: { a
   // checkVerificationOTP deja el código vivo («restore»): se borra aquí, ya usado.
   await deps.db.delete(studentVerification).where(eq(studentVerification.identifier, `forget-password-otp-${email}`));
   await crearPase(deps.db, input.sessionId, input.alumna.id);
+  // Ya probó un código en esta sesión: cambiar el correo en Mis datos sigue como hoy (caso 15, contrasena-base.ts).
+  await quitarSinCodigo(deps.db, input.sessionId);
 }

@@ -1921,9 +1921,23 @@ async function main() {
     await conContrasena('acceso-con@prueba.mx', 'Valeria', 'Reformer2026', true);
     await conContrasena('acceso-sin@prueba.mx', 'Mariana', null, false);
     await conContrasena('acceso-cambia@prueba.mx', 'Daniela', 'Reformer2026', true);
+    // Caso 15 (contrasena.alumna.ts): entran con su contraseña y cambian el correo; una por proyecto, porque comparten la base.
+    await conContrasena('acceso-c15-telefono@prueba.mx', 'Sofía', 'Reformer2026', true);
+    await conContrasena('acceso-c15-computadora@prueba.mx', 'Sofía', 'Reformer2026', true);
 
     // La escena del dibujo de Tu cuenta › Contraseña: al final, con lo de arriba ya hecho (busca una clase de las 10:00 sin reservas).
-    if (ESCENA_ACCESO) await (await import('./e2e-datos-escena-acceso')).prepararEscenaAcceso(db, ahora);
+    if (ESCENA_ACCESO) {
+      const escena = await import('./e2e-datos-escena-acceso');
+      await escena.prepararEscenaAcceso(db, ahora);
+      // La del caso 15 (Mis datos › Cambiar el correo tras entrar con contraseña): las dos Sofías, con contraseña. Su propia
+      // variable: con contraseña, Tu cuenta dice «Cambiarla» y no «Crear una», como el dibujo de Tu cuenta.
+      if (process.env.CAPTURAS_ESCENA_C15) {
+        for (const email of Object.values(escena.ESCENA_ACCESO)) {
+          const [s] = await db.select({ id: student.id }).from(student).where(eq(student.email, email));
+          await db.insert(studentAccount).values({ id: randomUUID(), accountId: s.id, providerId: 'credential', userId: s.id, password: await hashPassword('Reformer2026') });
+        }
+      }
+    }
   } finally {
     await closeDb();
   }

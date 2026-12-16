@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { EmailFooter } from '@/lib/email/footer';
-import { passwordChangedEmail, passwordCodeEmail, passwordCreatedEmail } from '@/lib/email/templates';
+import { codigoCorreoDeHoyEmail, passwordChangedEmail, passwordCodeEmail, passwordCreatedEmail } from '@/lib/email/templates';
 
 const footer: EmailFooter = { whatsapp: { texto: '+52 998 407 8307', url: 'https://wa.me/529984078307' }, direccion: 'Av. Las Torres' };
 const assetsBase = 'https://app.lumapilates.mx/correo';
@@ -45,5 +45,22 @@ describe('avisos de la contraseña', () => {
   it('sin nombre (la carrera del paso 2): «Hola:»', () => {
     expect(passwordChangedEmail({ name: '', cuando, footer, assetsBase }).text).toContain('Hola: desde hoy entras');
     expect(passwordCreatedEmail({ name: '', cuando, footer, assetsBase }).text).toContain('Hola: ya puedes entrar');
+  });
+});
+
+describe('codigoCorreoDeHoyEmail (caso 15: antes de cambiar el correo, con la sesión que entró con contraseña)', () => {
+  it('los textos aprobados (ELECCIONES-ACCESO, «Caso 15», con el renglón cambiado)', () => {
+    const m = codigoCorreoDeHoyEmail({ code: '482916', minutes: 10, footer, assetsBase });
+    expect(m.subject).toBe('482916 es tu código para confirmar que eres tú');
+    expect(m.html).toContain('Escríbelo en la app para cambiar el correo de tu cuenta. Vence en 10 minutos.');
+    expect(m.text).toContain('Confirma que eres tú');
+    expect(m.text).toContain('Escribe este código en la app de LÜMA para cambiar el correo de tu cuenta.');
+    expect(m.text).toContain('En 10 minutos');
+    expect(m.text).toContain('Si no lo pediste, alguien más entró a tu cuenta. Cambia tu contraseña en Tu cuenta: así se cierra en los demás aparatos. Tu correo sigue igual.');
+    expect(m.text).not.toContain('alguien más sabe tu contraseña');
+    expect(m.text).toContain('¿No fuiste tú?');
+    expect(m.text).toContain('Nos vemos en el estudio,');
+    expect(m.text).toContain('Recibes este correo porque alguien pidió cambiar el correo de esta cuenta de LÜMA Pilates.');
+    expect(m.html).not.toContain('/api/');
   });
 });

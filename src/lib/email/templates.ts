@@ -236,6 +236,34 @@ export function passwordCodeEmail(opts: { code: string; minutes: number; tiene: 
   };
 }
 
+/**
+ * A una alumna, al correo de hoy: el código para cambiar su correo en Mis datos cuando su sesión entró con contraseña (caso
+ * 15, ELECCIONES-ACCESO, 2026-12-16, con el renglón de «Si no lo pediste…» cambiado y aprobado). Sin enlace, como el de entrar.
+ */
+export function codigoCorreoDeHoyEmail(opts: { code: string; minutes: number; footer: EmailFooter; assetsBase: string }): Omit<EmailMessage, 'to'> {
+  const subject = `${opts.code} es tu código para confirmar que eres tú`;
+  return {
+    subject,
+    ...renderEmail({
+      subject,
+      preheader: `Escríbelo en la app para cambiar el correo de tu cuenta. Vence en ${opts.minutes} minutos.`,
+      eyebrow: 'Tu cuenta',
+      heading: 'Confirma que eres tú',
+      intro: ['Escribe este código en la app de LÜMA para cambiar el correo de tu cuenta.'],
+      details: [
+        { label: 'Código', value: opts.code },
+        { label: 'Vence', value: `En ${opts.minutes} minutos` },
+      ],
+      after: ['Si no lo pediste, alguien más entró a tu cuenta. Cambia tu contraseña en Tu cuenta: así se cierra en los demás aparatos. Tu correo sigue igual.'],
+      help: '¿No fuiste tú?',
+      signoff: 'Nos vemos en el estudio,',
+      reason: 'Recibes este correo porque alguien pidió cambiar el correo de esta cuenta de LÜMA Pilates.',
+      footer: opts.footer,
+      assetsBase: opts.assetsBase,
+    }),
+  };
+}
+
 type AvisoDeContrasena = { name: string; cuando: string; footer: EmailFooter; assetsBase: string };
 const hola = (name: string) => (name ? `Hola, ${name}:` : 'Hola:');
 const NO_FUISTE = 'Si no fuiste tú, entra con un código a tu correo, cámbiala en Tu cuenta y escríbenos.';

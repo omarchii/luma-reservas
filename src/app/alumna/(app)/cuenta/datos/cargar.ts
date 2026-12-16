@@ -2,7 +2,7 @@ import { db } from '@/db';
 import { loadStudioContact, whatsappLink } from '@/lib/alumna/contacto';
 import { birthdayLabel } from '@/lib/alumna/fechas';
 import { getHealth, type Health } from '@/lib/alumna/health';
-import { mensajeBorrarCuenta, mensajeCorreoTomado, type MisDatos, type SaludVista } from '@/lib/alumna/mis-datos';
+import { mensajeBorrarCuenta, mensajeCorreoTomado, mensajeCorreoViejo, type MisDatos, type SaludVista } from '@/lib/alumna/mis-datos';
 import type { Alumna } from '@/lib/alumna/session';
 import { longDate, longDateShort } from '@/lib/dates';
 import { getLegalTexts } from '@/lib/legal/texts';
@@ -30,6 +30,7 @@ export async function loadMisDatos(alumna: Alumna): Promise<{ datos: MisDatos; h
       permisoEl: health?.consentAt ? longDate(health.consentAt) : null,
       waBorrarCuenta: wa ? whatsappLink(wa, mensajeBorrarCuenta(nombreCompleto)) : null,
       waCorreoTomado: wa ? whatsappLink(wa, mensajeCorreoTomado(nombreCompleto)) : null,
+      waCorreoViejo: wa ? whatsappLink(wa, mensajeCorreoViejo(nombreCompleto)) : null,
     },
   };
 }

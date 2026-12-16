@@ -7,11 +7,14 @@ import { useEffect, useRef, useState, useTransition, type ReactNode } from 'reac
 import { AvisoListo, type Aviso } from '@/components/alumna/aviso-listo';
 import { BorrarSalud } from '@/components/alumna/cuenta/borrar-salud';
 import { CuentaCabeza } from '@/components/alumna/cuenta/cabeza';
+import { GIRO } from '@/components/alumna/cuenta/contrasena';
 import { TuSaludForm } from '@/components/alumna/cuenta/tu-salud';
 import { ET } from '@/components/alumna/et';
 import { ASheet, ASheetHeader } from '@/components/alumna/sheet';
 import { EN_WHATSAPP } from '@/components/alumna/se-abre';
 import { aTextLink } from '@/components/alumna/text-link';
+import { Spinner } from '@/components/publish/spinner';
+import { ENVIANDO_CODIGO } from '@/lib/alumna/contrasena-textos';
 import { useDesktop } from '@/lib/use-desktop';
 import { CORREO_LISTO, DATOS, SALUD_TEXTOS, correoListoPc, type DatoId, type MisDatos, type SaludVista } from '@/lib/alumna/mis-datos';
 import { cn } from '@/lib/utils';
@@ -24,7 +27,7 @@ import { hayQueAbrirSalud, soltarAbrirSalud } from './abrir-salud';
  */
 const VENTANA_SALUD = 'lg:gap-0 lg:overflow-hidden lg:p-0 lg:[--spacing:4px]';
 import { CerrarTodos } from './cerrar-todos';
-import { HojaCorreo } from './hoja-correo';
+import { HojaCorreo, pedirCodigoDeHoy, type InicioDeHoy } from './hoja-correo';
 import { HojaDato } from './hoja-dato';
 
 /** `.tj`: blanca, radio 24, la sombra tierra y su línea de 1 px transparente. */
@@ -50,19 +53,38 @@ function correoPartible(correo: string): ReactNode {
  * Un renglón (`.f2-fl`): ícono en círculo marfil, etiqueta chica, el dato y «Cambiar». En celular 10 px entre piezas,
  * círculo de 36 y el dato de 16 px; en computadora 12, 40 y 17.
  */
-function Renglon({ icon: Icon, etiqueta, valor, onCambiar }: { icon: LucideIcon; etiqueta: string; valor: ReactNode; onCambiar: () => void }) {
+function Renglon({ icon: Icon, etiqueta, valor, onCambiar, enviando = false }: { icon: LucideIcon; etiqueta: string; valor: ReactNode; onCambiar: () => void; enviando?: boolean }) {
+  const cambiar = (
+    <button type="button" aria-label={`Cambiar ${etiqueta.toLowerCase()}`} onClick={onCambiar} disabled={enviando || undefined} tabIndex={enviando ? -1 : undefined} className={cn(LIGA, enviando && 'invisible')}>
+      <span>Cambiar</span>
+    </button>
+  );
   return (
-    <div className="flex min-h-[68px] items-center gap-2.5 py-2.5 lg:gap-3 [&+&]:border-t [&+&]:border-(--a-hair)">
+    <div aria-busy={enviando || undefined} className={cn('flex min-h-[68px] items-center gap-2.5 py-2.5 lg:gap-3 [&+&]:border-t [&+&]:border-(--a-hair)', enviando && 'cursor-default')}>
       <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-background text-ink lg:size-10">
         <Icon className="size-[18px]" strokeWidth={1.6} />
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="text-sm leading-[1.45] text-(--a-txt2)">{etiqueta}</span>
+        {/* Caso 15 (`gk15-envia`): mientras sale el código al correo de hoy, «Enviando tu código…» en lugar de la etiqueta. */}
+        {enviando ? (
+          <span role="status" className="text-sm leading-[1.45] text-(--a-txt2)">
+            {ENVIANDO_CODIGO}
+          </span>
+        ) : (
+          <span className="text-sm leading-[1.45] text-(--a-txt2)">{etiqueta}</span>
+        )}
         <b className="text-base leading-normal font-medium [overflow-wrap:break-word] lg:text-[17px] lg:[overflow-wrap:anywhere]">{valor}</b>
       </span>
-      <button type="button" aria-label={`Cambiar ${etiqueta.toLowerCase()}`} onClick={onCambiar} className={LIGA}>
-        <span>Cambiar</span>
-      </button>
+      {enviando ? (
+        // `.gk15-env`: «Cambiar» sigue ocupando su caja, sin verse y sin foco, y el giro de 18 va en ella, a la derecha y al
+        // centro de su alto. Así el renglón no cambia de alto ni el correo de renglón.
+        <span aria-hidden className="relative flex flex-none">
+          {cambiar}
+          <Spinner className={cn(GIRO, 'absolute top-1/2 right-0 -mt-[9px]')} />
+        </span>
+      ) : (
+        cambiar
+      )}
     </div>
   );
 }
@@ -71,7 +93,7 @@ function Renglon({ icon: Icon, etiqueta, valor, onCambiar }: { icon: LucideIcon;
  * Mis datos (pantalla A): sus datos con «Cambiar», Tu salud, cerrar en todos y cómo borrar su cuenta. En computadora,
  * Tu salud es una ventana sobre esta página (pantalla C); en celular, su liga lleva a /cuenta/salud.
  */
-export function MisDatosVista({ datos, salud }: { datos: MisDatos; salud: SaludVista }) {
+export function MisDatosVista({ datos, salud, pideCodigo = false }: { datos: MisDatos; salud: SaludVista; pideCodigo?: boolean }) {
   const router = useRouter();
   const [dato, setDato] = useState<DatoId | null>(null);
   const [correo, setCorreo] = useState(false);
@@ -82,6 +104,26 @@ export function MisDatosVista({ datos, salud }: { datos: MisDatos; salud: SaludV
     setLargo(esLargo);
     setAviso({ texto, n: Date.now() });
   };
+  // Caso 15: la sesión entró con contraseña; «Cambiar» el correo pide antes un código al de hoy. Probado una vez, vale toda la
+  // sesión (`probado`, sin esperar a que se vuelva a leer la página).
+  const [probado, setProbado] = useState(false);
+  const [enviandoCorreo, setEnviandoCorreo] = useState(false);
+  const [deHoy, setDeHoy] = useState<InicioDeHoy | null>(null);
+  async function cambiarCorreo() {
+    if (enviandoCorreo || correo) return;
+    setAviso(null);
+    if (!pideCodigo || probado) {
+      setDeHoy(null);
+      setCorreo(true);
+      return;
+    }
+    // Como el renglón «Contraseña» de Tu cuenta: el renglón dice «Enviando tu código…» y, salga o no, se abre la hoja.
+    setEnviandoCorreo(true);
+    const r = await pedirCodigoDeHoy();
+    setEnviandoCorreo(false);
+    setDeHoy(r.ok ? 'enviado' : { falla: r.message });
+    setCorreo(true);
+  }
   // Al abrir otra hoja (cambiar un dato, el correo, Tu salud o la pregunta de borrar) se quita el «Listo» de antes: si
   // lo que sigue falla, no se queda arriba diciendo que todo salió bien (caso 28 de Fable, 2026-12-05).
   const abrirDato = (d: DatoId) => {
@@ -142,10 +184,7 @@ export function MisDatosVista({ datos, salud }: { datos: MisDatos; salud: SaludV
         <Renglon icon={User} etiqueta={DATOS.nombre.etiqueta} valor={datos.nombreCompleto} onCambiar={() => abrirDato('nombre')} />
         <Renglon icon={Smartphone} etiqueta={DATOS.cel.etiqueta} valor={datos.celular ?? 'Sin celular'} onCambiar={() => abrirDato('cel')} />
         <Renglon icon={Cake} etiqueta={DATOS.cumple.etiqueta} valor={datos.cumple ?? 'Sin cumpleaños'} onCambiar={() => abrirDato('cumple')} />
-        <Renglon icon={Mail} etiqueta="Correo" valor={correoPartible(datos.correo)} onCambiar={() => {
-            setAviso(null);
-            setCorreo(true);
-          }} />
+        <Renglon icon={Mail} etiqueta="Correo" valor={correoPartible(datos.correo)} enviando={enviandoCorreo} onCambiar={cambiarCorreo} />
       </section>
       {/* `.f2-sa`: el ícono con aro fino y corazón tierra, el texto y la liga. */}
       <section aria-label="Tu salud" className={cn(CARD, 'flex items-center gap-3 p-4')}>
@@ -205,6 +244,9 @@ export function MisDatosVista({ datos, salud }: { datos: MisDatos; salud: SaludV
         open={correo}
         actual={datos.correo}
         waTomado={datos.waCorreoTomado}
+        deHoy={deHoy}
+        waViejo={datos.waCorreoViejo}
+        onProbado={() => setProbado(true)}
         onClose={() => setCorreo(false)}
         onListo={(nuevo) => {
           setCorreo(false);

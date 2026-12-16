@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
-import { confirmEmailChangeAction, requestEmailChangeAction } from '@/app/alumna/_acciones/correo';
+import { confirmEmailChangeAction, confirmarCodigoDeHoyAction, pedirCodigoDeHoyAction, requestEmailChangeAction } from '@/app/alumna/_acciones/correo';
 import { AButton } from '@/components/alumna/button';
 import { ASinInternet } from '@/components/alumna/button-error';
 import { ET } from '@/components/alumna/et';
@@ -11,8 +11,27 @@ import { PasoCodigo } from '@/components/alumna/paso-codigo';
 import { ASheet, ASheetFooter, ASheetHeader } from '@/components/alumna/sheet';
 import { EN_WHATSAPP } from '@/components/alumna/se-abre';
 import { aTextLink } from '@/components/alumna/text-link';
-import { CODE_NOT_ARRIVED, EMAIL_TAKEN } from '@/lib/alumna/auth-messages';
+import type { ActionResult } from '@/lib/action-result';
+import { ALUMNA_NETWORK_ERROR, CODE_NOT_ARRIVED, EMAIL_TAKEN } from '@/lib/alumna/auth-messages';
 import { CORREO_INCOMPLETO, correoCompleto } from '@/lib/alumna/correo-valido';
+import { GENERIC_ERROR, SERVER_ERROR } from '@/lib/messages';
+
+/** Cómo abre el código al correo de hoy: salió (`enviado`) o no salió, con su error (`j-cod`). */
+export type InicioDeHoy = 'enviado' | { falla: string };
+
+/**
+ * Manda el código al correo de hoy (caso 15) y lo dice en los textos del dibujo para cuando no salió, como Tu cuenta
+ * (`contrasena.tsx`): sin internet (la petición no llegó: `TypeError`), el servidor (o el error genérico) o lo que diga la
+ * acción (demasiados códigos).
+ */
+export async function pedirCodigoDeHoy(): Promise<ActionResult<unknown>> {
+  try {
+    const r = await pedirCodigoDeHoyAction();
+    return r.ok || r.message !== GENERIC_ERROR ? r : { ok: false, message: SERVER_ERROR };
+  } catch (err) {
+    return { ok: false, message: err instanceof TypeError ? ALUMNA_NETWORK_ERROR : SERVER_ERROR };
+  }
+}
 
 type Props = {
   open: boolean;
@@ -20,6 +39,15 @@ type Props = {
   actual: string;
   /** El WhatsApp del estudio con el mensaje escrito, para «Escríbenos» junto a «Ese correo ya tiene una cuenta…». */
   waTomado: string | null;
+  /**
+   * Caso 15: la sesión entró con contraseña y la hoja abre en «Primero, tu código.» (el código al correo de hoy), ya pedido
+   * por quien la abre; `null`, como hoy, en «Tu correo nuevo».
+   */
+  deHoy: InicioDeHoy | null;
+  /** WhatsApp con el mensaje de «Ya no uso ese correo» (caso 15); sin WhatsApp del estudio, la liga no sale. */
+  waViejo: string | null;
+  /** El código de hoy salió bien: en esta sesión ya no se pide (vale toda la sesión). */
+  onProbado: () => void;
   onClose: () => void;
   /** Ya cambió: la página cierra la hoja, se vuelve a leer y enseña el aviso con el correo nuevo. */
   onListo: (nuevo: string) => void;
@@ -30,22 +58,42 @@ type Props = {
  * 4c), un renglón de apoyo por paso, a todo el ancho de la hoja en celular; con un error, el error va solo; sin las notas de
  * abajo, y el código como en Entrar. En la ventana de computadora (`h-win-cor-1280`), como el 2f.
  */
-export function HojaCorreo({ open, actual, waTomado, onClose, onListo }: Props) {
+export function HojaCorreo({ open, actual, waTomado, deHoy, waViejo, onProbado, onClose, onListo }: Props) {
   // El contenido se queda puesto mientras la hoja se va (Base UI la deja 500 ms): así no se vacía al bajar. `vez` sube
-  // cada vez que se abre, para que empiece de cero en el primer paso.
+  // cada vez que se abre, para que empiece de cero en el primer paso (el código de hoy, si lo pide, o «Tu correo nuevo»).
   const [previo, setPrevio] = useState(open);
   const [vez, setVez] = useState(0);
+  const [paso, setPaso] = useState<Paso>('correo');
   if (open !== previo) {
     setPrevio(open);
-    if (open) setVez(vez + 1);
+    if (open) {
+      setVez(vez + 1);
+      setPaso(deHoy ? 'deHoy' : 'correo');
+    }
   }
   return (
-    // 520 en computadora, con su ✕ («Tu correo nuevo», `h-win-*` de la 4c: la ventana normal).
-    <ASheet open={open} onClose={onClose} size="dato">
-      <CuerpoCorreo key={vez} actual={actual} waTomado={waTomado} onListo={onListo} />
+    // 520 en computadora, con su ✕ («Tu correo nuevo», `h-win-*` de la 4c: la ventana normal). El código de hoy sube sobre
+    // el teclado en celular (`gk15-kb` del caso 15: 12 abajo); lo de hoy, como estaba.
+    <ASheet open={open} onClose={onClose} size="dato" teclado={paso === 'deHoy'}>
+      <CuerpoCorreo
+        key={vez}
+        paso={paso}
+        setPaso={setPaso}
+        actual={actual}
+        waTomado={waTomado}
+        deHoy={deHoy}
+        waViejo={waViejo}
+        onProbado={() => {
+          onProbado();
+          setPaso('correo');
+        }}
+        onListo={onListo}
+      />
     </ASheet>
   );
 }
+
+type Paso = 'deHoy' | 'correo' | 'codigo';
 
 function Mientras({ actual, className }: { actual: string; className?: string }) {
   return (
@@ -55,8 +103,9 @@ function Mientras({ actual, className }: { actual: string; className?: string })
   );
 }
 
-function CuerpoCorreo({ actual, waTomado, onListo }: Pick<Props, 'actual' | 'waTomado' | 'onListo'>) {
-  const [paso, setPaso] = useState<'correo' | 'codigo'>('correo');
+type CuerpoProps = Pick<Props, 'actual' | 'waTomado' | 'deHoy' | 'waViejo' | 'onProbado' | 'onListo'> & { paso: Paso; setPaso: (p: Paso) => void };
+
+function CuerpoCorreo({ paso, setPaso, actual, waTomado, deHoy, waViejo, onProbado, onListo }: CuerpoProps) {
   const [nuevo, setNuevo] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -81,6 +130,7 @@ function CuerpoCorreo({ actual, waTomado, onListo }: Pick<Props, 'actual' | 'waT
     setPaso('codigo');
   }
 
+  if (paso === 'deHoy') return <PasoCodigoDeHoy actual={actual} inicio={deHoy ?? 'enviado'} waViejo={waViejo} onProbado={onProbado} />;
   if (paso === 'codigo') return <PasoCodigoCorreo nuevo={nuevo} actual={actual} waTomado={waTomado} onOtroCorreo={() => setPaso('correo')} onListo={onListo} />;
   return (
     <>
@@ -150,6 +200,40 @@ function PasoCodigoCorreo({ nuevo, actual, waTomado, onOtroCorreo, onListo }: { 
           </div>
         ),
       }}
+    />
+  );
+}
+
+/**
+ * Caso 15 (`gkc15` de la página 2 del acceso, versión `1797441101-f7b4`, aprobada el 2026-12-16): «Primero, tu código.», el
+ * código al correo de hoy cuando la sesión entró con contraseña. La hoja del código de Tu cuenta (sin `pc`: en tableta y
+ * computadora es la hoja del celular en su ventana, sin notas abajo), con «Ya no uso ese correo» en el lugar de «Escribir
+ * otro correo». Con el código bien, la misma hoja pasa a «Tu correo nuevo»; la ✕ cierra sin cambiar nada (D-69).
+ */
+function PasoCodigoDeHoy({ actual, inicio, waViejo, onProbado }: { actual: string; inicio: InicioDeHoy; waViejo: string | null; onProbado: () => void }) {
+  return (
+    <PasoCodigo
+      rotulo="Mis datos"
+      titulo="Primero, tu código."
+      correo={actual}
+      inicio={inicio}
+      confirmar={(otp) => confirmarCodigoDeHoyAction({ otp })}
+      // Sin internet al pedir otro: `null`, como en Tu cuenta (el aviso va bajo las ligas, o en lugar del de `j-cod`).
+      reenviar={async () => {
+        const r = await pedirCodigoDeHoy();
+        return r.ok || r.message !== ALUMNA_NETWORK_ERROR ? r : null;
+      }}
+      onListo={onProbado}
+      liga={
+        waViejo ? (
+          <a href={waViejo} target="_blank" rel="noreferrer" className={aTextLink}>
+            {/* El texto escondido va dentro del `span`: `.a-lnk > span` lo volvería parte del renglón (A1 del C8). */}
+            <span>
+              Ya no uso ese correo{EN_WHATSAPP}
+            </span>
+          </a>
+        ) : null
+      }
     />
   );
 }

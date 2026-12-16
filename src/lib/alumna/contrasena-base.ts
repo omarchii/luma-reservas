@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { and, eq, gt, isNull, like, sql } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
-import { student, studentAccount, studentVerification } from '@/db/schema';
+import { student, studentAccount, studentSession, studentVerification } from '@/db/schema';
 
 /*
  * El pase de la contraseña (spec, §2 y §3): solo un código correcto lo da (al entrar con código o el de Tu cuenta), dura
@@ -49,6 +49,44 @@ export async function descartarPase(db: DbOrTx, sessionId: string) {
 /** Todos los pases de la alumna: al cambiar la contraseña se cierran sus otras sesiones, y con ellas se van sus pases. */
 export async function borrarPasesDe(db: DbOrTx, studentId: string) {
   await db.delete(studentVerification).where(and(like(studentVerification.identifier, `${PREFIJO}%`), eq(studentVerification.value, studentId)));
+}
+
+/*
+ * La sesión que entró con su contraseña (caso 15, ELECCIONES-ACCESO, 2026-12-16): para cambiar el correo en Mis datos pide
+ * antes un código al correo de hoy. Es una fila de student_verification atada a ESA sesión, que pone el hook de
+ * `/sign-in/email` en alumna-auth.ts (antes de que la cookie salga: sin la fila no hay sesión) y quita un código bien
+ * escrito en esa sesión (el de Mis datos o el de Tu cuenta). Entrar con código o con Google no la pone: ahí ya se probó el
+ * correo. Vale lo que la sesión (90 días que se renuevan): no vence, porque Better Auth borra de esa tabla lo vencido; las
+ * de sesiones que ya no existen se van al entrar otra vez con contraseña.
+ */
+const SIN_CODIGO = 'sin-codigo:';
+export const sinCodigoId = (sessionId: string) => `${SIN_CODIGO}${sessionId}`;
+const NO_VENCE = new Date('9999-12-31T00:00:00Z');
+
+/** La pone el hook de `/sign-in/email`. Antes quita las de las sesiones de la alumna que ya no existen. */
+export async function marcarSinCodigo(db: DbOrTx, sessionId: string, studentId: string) {
+  await db.delete(studentVerification).where(
+    and(
+      like(studentVerification.identifier, `${SIN_CODIGO}%`),
+      eq(studentVerification.value, studentId),
+      sql`not exists (select 1 from ${studentSession} where ${studentVerification.identifier} = ${SIN_CODIGO} || ${studentSession.id})`,
+    ),
+  );
+  await db.insert(studentVerification).values({ id: randomUUID(), identifier: sinCodigoId(sessionId), value: studentId, expiresAt: NO_VENCE });
+}
+
+/** ¿Esta sesión entró con contraseña y aún no probó un código? Sin mirar `expires_at`: la marca no vence. */
+export async function faltaCodigo(db: DbOrTx, sessionId: string, studentId: string): Promise<boolean> {
+  const rows = await db
+    .select({ id: studentVerification.id })
+    .from(studentVerification)
+    .where(and(eq(studentVerification.identifier, sinCodigoId(sessionId)), eq(studentVerification.value, studentId)));
+  return rows.length > 0;
+}
+
+/** Un código bien escrito en esta sesión: desde ahora cambia el correo como hoy. */
+export async function quitarSinCodigo(db: DbOrTx, sessionId: string) {
+  await db.delete(studentVerification).where(eq(studentVerification.identifier, sinCodigoId(sessionId)));
 }
 
 /** ¿Tiene contraseña? (fila `credential` de Better Auth). */

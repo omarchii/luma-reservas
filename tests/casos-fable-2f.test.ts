@@ -80,12 +80,13 @@ async function sofia(correo = VIEJO, nombre = 'Sofía') {
   const headers = await enter(correo);
   const [row] = await db.select().from(student).where(eq(student.email, correo));
   await db.update(student).set({ name: nombre }).where(eq(student.id, row.id));
-  return { headers, who: { id: row.id, email: correo, name: nombre } };
+  const sessionId = (await auth.api.getSession({ headers }))!.session.id;
+  return { headers, sessionId, who: { id: row.id, email: correo, name: nombre } };
 }
 
 const correoDe = async (id: string) => (await db.select({ email: student.email }).from(student).where(eq(student.id, id)))[0].email;
-const pedir = (s: Awaited<ReturnType<typeof sofia>>, newEmail: string, limiter = createEmailChangeLimiter()) => requestEmailChange(auth, limiter, { who: s.who, raw: { newEmail }, headers: s.headers });
-const confirmar = (s: Awaited<ReturnType<typeof sofia>>, newEmail: string, otp: string) => confirmEmailChange(auth, db, { who: s.who, raw: { newEmail, otp }, headers: s.headers });
+const pedir = (s: Awaited<ReturnType<typeof sofia>>, newEmail: string, limiter = createEmailChangeLimiter()) => requestEmailChange(auth, db, limiter, { who: s.who, sessionId: s.sessionId, raw: { newEmail }, headers: s.headers });
+const confirmar = (s: Awaited<ReturnType<typeof sofia>>, newEmail: string, otp: string) => confirmEmailChange(auth, db, { who: s.who, sessionId: s.sessionId, raw: { newEmail, otp }, headers: s.headers });
 
 describe('cambiar el correo: el código', () => {
   // Caso 1. Toca «Enviarme otro código» con el primero todavía vivo (llegó tarde, o lo pidió dos veces). En su bandeja
@@ -282,7 +283,7 @@ describe('cambiar el correo: dos pestañas', () => {
     const paraOtro = lastCode();
     expect(await confirmar(s, NUEVO, paraNuevo)).toEqual({ email: NUEVO });
     // La segunda pestaña confirma después: la acción lee quién es de la base, ya con el correo nuevo.
-    const ahora = { headers: s.headers, who: { ...s.who, email: NUEVO } };
+    const ahora = { ...s, who: { ...s.who, email: NUEVO } };
     expect(await confirmar(ahora, OTRO, paraOtro)).toEqual({ email: OTRO });
     expect(await correoDe(s.who.id)).toBe(OTRO);
     expect(lastMail()).toMatchObject({ to: NUEVO, subject: 'Cambió tu correo de LÜMA' });
@@ -297,7 +298,7 @@ describe('cambiar el correo: dos pestañas', () => {
     await pedir(s, NUEVO);
     const code = lastCode();
     await confirmar(s, NUEVO, code);
-    const ahora = { headers: s.headers, who: { ...s.who, email: NUEVO } };
+    const ahora = { ...s, who: { ...s.who, email: NUEVO } };
     await expect(confirmar(ahora, NUEVO, code)).rejects.toMatchObject({ message: SAME_EMAIL, field: 'otp' });
     await expect(confirmar(ahora, NUEVO, code)).rejects.toBeInstanceOf(UserFacingError);
     expect(await correoDe(s.who.id)).toBe(NUEVO);
