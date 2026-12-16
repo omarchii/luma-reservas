@@ -1,10 +1,11 @@
 import { and, eq, gt, gte, inArray, isNull, lt, lte, not, sql, type AnyColumn, type SQL } from 'drizzle-orm';
 import type { Db, DbOrTx } from '@/db';
 import { booking, classSession, freezeRequest, reformer, student, studentNotification, studentPackage, systemState, waitlistEntry } from '@/db/schema';
+import { VERSION_DATOS } from '@/lib/avisos/datos';
 import { avisarExtras } from '@/lib/equipo/avisos-coach';
 import { reconstruirWebSiToca, revisarReconstruccion } from '@/lib/publish/reconstruir';
 import { readState, writeState } from '@/lib/system-state';
-import { balanceOf, classLabel, inBookingTx, loadPackages, lockClass, lockStudent, notifyStudent, reformerNumber, takenReformers } from './core';
+import { balanceOf, claseDelAviso, classLabel, inBookingTx, loadPackages, lockClass, lockStudent, notifyStudent, reformerNumber, takenReformers } from './core';
 import { revisarMetas } from './attendance';
 import { bookingWindow, haySiguiente, type PackageView } from './decide';
 import { diasAbiertos } from './dias-abiertos';
@@ -278,8 +279,10 @@ export async function sendReminders(db: Db, now: Date): Promise<number> {
       await lockClass(tx, c.id);
       const [vigente] = await dueReminders(tx, now, rules, b.id);
       if (!vigente) return false;
-      const aviso = notices.recordatorio(b.id, await classLabel(tx, vigente.c), await reformerNumber(tx, vigente.b.reformerId), vigente.c.localDate, today);
-      return notifyStudent(tx, b.studentId, aviso, { horaReal: true });
+      const numero = await reformerNumber(tx, vigente.b.reformerId);
+      const aviso = notices.recordatorio(b.id, await classLabel(tx, vigente.c), numero, vigente.c.localDate, today);
+      const clase = await claseDelAviso(tx, vigente.c);
+      return notifyStudent(tx, b.studentId, aviso, { horaReal: true, datos: { v: VERSION_DATOS, tipo: 'recordatorio', clase, reformer: numero } });
     });
     if (puesto) n++;
   }
