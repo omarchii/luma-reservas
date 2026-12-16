@@ -149,3 +149,13 @@ export function processOriginal(input: Buffer): Promise<Buffer> {
     }
   });
 }
+
+/**
+ * La foto de una coach para los correos (primera crítica del panel, F8): JPG cuadrado de `lado` px, recortado desde
+ * arriba para que quede la cara, sobre arena si trae transparencia. Outlook de escritorio no abre WebP.
+ */
+export function jpgCuadradoArriba(input: Buffer, lado: number): Promise<Buffer> {
+  return oneAtATime(() =>
+    sharp(input, SHARP_OPTS).resize(lado, lado, { fit: 'cover', position: 'top' }).flatten({ background: '#e3dbc9' }).jpeg({ quality: 82, mozjpeg: true }).toBuffer(),
+  );
+}
