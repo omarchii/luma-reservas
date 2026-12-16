@@ -36,10 +36,10 @@ beforeAll(async () => {
 });
 afterAll(async () => ctx?.stop());
 
-/** Una alumna nueva con su paquete de 12 y una reserva en una clase nueva (la hace ella, o el equipo si se pasa). */
-async function reservar(nombre: string, fecha: string, hora: string, equipoId?: string) {
+/** Una alumna nueva con su paquete (de 12, o el que se pida) y una reserva en una clase nueva (la hace ella, o el equipo si se pasa). */
+async function reservar(nombre: string, fecha: string, hora: string, equipoId?: string, typeKey = '12') {
   const s = await makeStudent(ctx.db, nombre);
-  await grantPackage(ctx.db, SISTEMA, { studentId: s, typeKey: '12' }, NOW);
+  await grantPackage(ctx.db, SISTEMA, { studentId: s, typeKey }, NOW);
   const cls = await makeClass(ctx.db, studio, fecha, hora);
   const quien = equipoId ? ({ kind: 'equipo', id: equipoId } as const) : alumna(s);
   const r = await book(ctx.db, quien, { studentId: s, classId: cls }, NOW);
@@ -108,6 +108,36 @@ describe('los avisos con correo guardan sus datos', () => {
       version: 'equipo',
       tarde: false,
       ilimitado: false,
+      tardeGasta: (await getBookingRules(ctx.db)).ilimitadoTardeGastaDia,
+    });
+  });
+
+  it('la reserva que cancela el equipo tarde: tarde en los datos', async () => {
+    const r = await reservar('Fer', '2026-11-24', '11:00');
+    const equipo = { kind: 'equipo', id: (await makeMember(ctx.db)).id } as const;
+    await cancelBooking(ctx.db, equipo, { studentId: r.s, bookingId: r.bookingId }, at('2026-11-24', '10:00'));
+    expect(await datosDe(r.s, 'reserva_cancelada')).toEqual({
+      v: VERSION_DATOS,
+      tipo: 'reserva_cancelada',
+      clase: clase('2026-11-24', '11:00'),
+      version: 'equipo',
+      tarde: true,
+      ilimitado: false,
+      tardeGasta: (await getBookingRules(ctx.db)).ilimitadoTardeGastaDia,
+    });
+  });
+
+  it('la reserva que cancela el equipo con paquete ilimitado: ilimitado en los datos', async () => {
+    const r = await reservar('Gina', '2026-11-26', '09:00', undefined, 'ilimitado');
+    const equipo = { kind: 'equipo', id: (await makeMember(ctx.db)).id } as const;
+    await cancelBooking(ctx.db, equipo, { studentId: r.s, bookingId: r.bookingId }, NOW);
+    expect(await datosDe(r.s, 'reserva_cancelada')).toEqual({
+      v: VERSION_DATOS,
+      tipo: 'reserva_cancelada',
+      clase: clase('2026-11-26', '09:00'),
+      version: 'equipo',
+      tarde: false,
+      ilimitado: true,
       tardeGasta: (await getBookingRules(ctx.db)).ilimitadoTardeGastaDia,
     });
   });

@@ -1721,7 +1721,10 @@ async function main() {
       // Martes o jueves: su tarde es de Andrea (`SEED_SCHEDULE`), sin cuenta. Su primera clase de Andrea se cancela: hueco.
       const agregar = primero((d) => d !== abrirYa && [1, 3].includes(diaSemC(d)));
       const sinAbrir = primero((d) => d !== abrirYa && d !== agregar);
-      if (!abrirYa || !agregar || !sinAbrir) throw new Error(`Datos de Clases: faltan días sin abrir con clases (hoy ${hoy}, armado hasta ${armado}: ${sinVer.join(', ')}).`);
+      // Para la pista «Solo / Desde» de «Abrir ya»: el segundo día sin abrir sin contar `abrirYa` (que una prueba abre).
+      // Antes de él siempre queda otro día sin abrir que ninguna prueba abre, así la pista siempre sale.
+      const conPista = sinVer.filter((d) => d !== abrirYa)[1];
+      if (!abrirYa || !agregar || !sinAbrir || !conPista) throw new Error(`Datos de Clases: faltan días sin abrir con clases (hoy ${hoy}, armado hasta ${armado}: ${sinVer.join(', ')}).`);
       const [hueco] = await db.select({ id: classSession.id, startsAt: classSession.startsAt }).from(classSession).where(and(eq(classSession.localDate, agregar), eq(classSession.coachId, andreaC))).orderBy(asc(classSession.startsAt)).limit(1);
       if (!hueco) throw new Error(`Datos de Clases: el ${agregar} no tiene clase de Andrea para dejar un hueco.`);
       await canceladaC([hueco.id], 'clase');
@@ -1855,6 +1858,7 @@ async function main() {
         abrirYa: nombreC(abrirYa),
         agregar: { ...nombreC(agregar), hora: horaC(hueco.startsAt), etiqueta: etiquetaC(horaC(hueco.startsAt)) },
         sinAbrir: nombreC(sinAbrir),
+        conPista: nombreC(conPista),
         semanaAbrir,
         reservar: { ...nombreC(diaReservar), libre: res['09:00'], llena: res['10:00'] },
         reservarGasta: { ...nombreC(diaGasta), primera: { computadora: gasta['08:00'], telefono: gasta['09:00'] }, ganado: gasta['10:00'], corte: gasta['11:00'] },

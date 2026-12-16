@@ -235,7 +235,7 @@ export type DatosClases = {
     /** La clase de Angelia donde Laura trae salud (`CLASES_E2E.saludPasada`). */
     saludPasada: { dia: string; clase: string };
   };
-  coachSinClases: DiaE2E; visto: DiaE2E; abrirYa: DiaE2E; sinAbrir: DiaE2E;
+  coachSinClases: DiaE2E; visto: DiaE2E; abrirYa: DiaE2E; sinAbrir: DiaE2E; conPista: DiaE2E;
   agregar: DiaE2E & { hora: string; etiqueta: string };
   /** `comparte`: algún día de `abrirYa`, `agregar` o `sinAbrir` cae en esta semana (regla 10). */
   /** `seQuedan`: los días de esa semana con reservas o lista de espera; «Deshacer» los deja abiertos. */

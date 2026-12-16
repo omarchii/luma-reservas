@@ -278,22 +278,22 @@ test.describe('«Abrir ya»', () => {
 
   // En celular y en computadora (ahí la hoja es un cuadro al centro). No gasta estado: nada llega al servidor.
   test('pregunta con la pista en «Solo»; la ✕ no cambia nada', async ({ page }) => {
+    // `conPista` siempre tiene antes otro día sin abrir que ninguna prueba abre: la pista tiene que salir.
     const d = datosClases();
-    await visit(page, enClases({ dia: d.sinAbrir.dia }));
+    const dd = d.conPista;
+    await visit(page, enClases({ dia: dd.dia }));
     await boton(page).click();
-    const h = hoja(page, d.sinAbrir.nombre);
+    const h = hoja(page, dd.nombre);
     await expect(h.getByText('Se abre hoy', { exact: true })).toBeVisible();
-    await expect(h.getByRole('button', { name: si(d.sinAbrir.nombre) })).toBeVisible();
+    await expect(h.getByRole('button', { name: si(dd.nombre) })).toBeVisible();
     await expect(h.getByRole('button', { name: 'No, todavía no' })).toHaveCount(0);
-    // La pista sale si quedan días sin abrir antes; cuáles quedan depende de lo que otras pruebas ya abrieron.
     const pista = h.getByRole('radiogroup', { name: 'Qué días se abren' });
-    if ((await pista.count()) > 0) {
-      await expect(pista.getByRole('radio', { name: `Solo el ${d.sinAbrir.nombre}` })).toBeChecked();
-      await pista.getByRole('radio', { name: /^Desde el / }).click();
-      await expect(h.getByText('Se abren hoy', { exact: true })).toBeVisible();
-      await expect(h.getByRole('button', { name: /^Abrir los .+ días$/ })).toBeVisible();
-      await pista.getByRole('radio', { name: `Solo el ${d.sinAbrir.nombre}` }).click();
-    }
+    await expect(pista).toBeVisible();
+    await expect(pista.getByRole('radio', { name: `Solo el ${dd.nombre}` })).toBeChecked();
+    await pista.getByRole('radio', { name: /^Desde el / }).click();
+    await expect(h.getByText('Se abren hoy', { exact: true })).toBeVisible();
+    await expect(h.getByRole('button', { name: /^Abrir los .+ días$/ })).toBeVisible();
+    await pista.getByRole('radio', { name: `Solo el ${dd.nombre}` }).click();
     await revisarAccesibilidad(page);
     // Entera en la pantalla.
     const caja = (await h.boundingBox())!;
