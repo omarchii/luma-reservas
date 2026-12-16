@@ -58,7 +58,7 @@ export async function prepararEscenaAcceso(db: Db, ahora: Date) {
       // Ya se le ofreció «Crea tu contraseña» al entrar: la hoja no tapa Tu cuenta.
       passwordOfferedAt: new Date(),
     });
-    await db.insert(studentHealth).values({ studentId: id, hasInjury: false, injury: '', pregnant: false, emergencyName: '', emergencyPhone: '', consentAt: new Date(), consentVersion });
+    await db.insert(studentHealth).values({ studentId: id, hasInjury: false, injury: '', pregnant: false, consentAt: new Date(), consentVersion });
     const packageId = await grantPackage(db, sistema, { studentId: id, typeKey }, ahora);
     await db.update(studentPackage).set({ expiresOn: vence }).where(eq(studentPackage.id, packageId));
     if (gastadas) {
