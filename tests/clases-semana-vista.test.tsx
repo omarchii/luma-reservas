@@ -19,6 +19,8 @@ const c = (time: string, origen: CancelOrigen | null = null): ClaseDeLaSemana =>
   id: `c${time}`, time, durationMinutes: 50, coach: { id: 'a', first: 'Andrea', name: 'Andrea', short: 'Andrea', photo: null } as ClaseDeLaSemana['coach'],
   ocupados: 0, faltaron: null, cupo: 5, status: origen ? 'cancelada' : 'programada', terminada: false, extra: false, ajustada: false,
   cancelada: origen ? { origen, por: 'Ximena' } : null,
+  abiertaSola: false,
+  cerrable: false,
 });
 const d = (fecha: string, clases: ClaseDeLaSemana[], huecos?: string[]): DiaDeLaSemana => ({ fecha, pasado: false, abierto: false, abreEl: '2026-12-14', abiertoAntes: false, clases, huecos });
 

@@ -1,11 +1,12 @@
 import { and, asc, eq, gte, inArray, lte } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
-import { booking, classSession, reformer, user } from '@/db/schema';
+import { booking, classSession, reformer, user, waitlistEntry } from '@/db/schema';
 import { loadEstudio } from '@/lib/alumna/estudio';
 import { coachViews, type CoachView } from '@/lib/alumna/horario';
 import { shownName } from '@/lib/audit';
 import type { CancelOrigen } from '@/lib/booking/class-cancel';
 import { armadoHasta, horarioDeAtencion } from '@/lib/booking/clase-extra';
+import { ESPERA_ACTIVA, porQueNoSeCierra } from '@/lib/booking/clase-sola';
 import type { ClassRow } from '@/lib/booking/core';
 import { HOLDING, reservaCerrada } from '@/lib/booking/decide';
 import { diasAbiertos, veLaAlumna } from '@/lib/booking/dias-abiertos';
@@ -53,6 +54,10 @@ export type ClaseDeLaSemana = {
    * pantalla, «El estudio»). `sinCoach`: su coach ya no da clases, así que «Volver a abrir» no la abre (`reabrir`).
    */
   cancelada: { origen: CancelOrigen; por: string | null; sinCoach?: boolean } | null;
+  /** Se abrió sola (crítica 1, F1) y su día sigue sin abrir: su renglón va en blanco. Como en `ClaseEquipo`. */
+  abiertaSola: boolean;
+  /** Abierta sola y sin reservas en pie ni espera activa: tocarla pregunta «¿Cerrar esta clase?». */
+  cerrable: boolean;
 };
 
 export type DiaDeLaSemana = {
@@ -135,6 +140,17 @@ export async function semanaParaEquipo(
           .where(and(inArray(booking.classId, ids), inArray(booking.status, HOLDING)))
       : [];
   const reservasDe = Map.groupBy(reservas, (r) => r.classId);
+  // F1: quién espera lugar en cada clase, para saber si la abierta sola se puede volver a cerrar.
+  const conEspera = new Set(
+    ids.length > 0
+      ? (
+          await db
+            .selectDistinct({ classId: waitlistEntry.classId })
+            .from(waitlistEntry)
+            .where(and(inArray(waitlistEntry.classId, ids), inArray(waitlistEntry.status, ESPERA_ACTIVA)))
+        ).map((r) => r.classId)
+      : [],
+  );
   const enUso = new Set((await db.select({ id: reformer.id }).from(reformer).where(eq(reformer.inUse, true))).map((r) => r.id));
   // Quién canceló, con el nombre como lo ve el estudio (`shownName`: el de Soporte no sale).
   const porIds = [...new Set(visibles.map((c) => c.cancelledBy).filter((id): id is string => id !== null))];
@@ -153,6 +169,7 @@ export async function semanaParaEquipo(
     // La ficha no se borra (llave `restrict`; se quita con `removedAt`): si faltara, que el error diga cuál.
     if (!coach) throw new Error(`La clase ${c.id} apunta a una ficha de coach que no existe (${c.coachId}).`);
     const fueraDeUso = new Set(suyas.map((r) => r.reformerId).filter((id) => !enUso.has(id)));
+    const abiertaSola = c.abiertaSolaAt !== null && !veLaAlumna(c.localDate, today, rules, abiertos);
     return {
       id: c.id,
       time: studioTime(c.startsAt),
@@ -170,6 +187,8 @@ export async function semanaParaEquipo(
         c.status === 'cancelada'
           ? { origen: c.cancelOrigen ?? 'clase', por: c.cancelledBy ? (nombres.get(c.cancelledBy) ?? null) : null, ...(yaNoDan.has(c.coachId) ? { sinCoach: true } : {}) }
           : null,
+      abiertaSola,
+      cerrable: abiertaSola && porQueNoSeCierra(c, { now, diaVisible: false, reservasEnPie: suyas.length, enEspera: conEspera.has(c.id) ? 1 : 0 }) === null,
     };
   };
 

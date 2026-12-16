@@ -1,11 +1,15 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { auditLog, classSession } from '@/db/schema';
+import { auditLog, classSession, diaAbierto } from '@/db/schema';
+import { book } from '@/lib/booking/book';
+import { grantPackage } from '@/lib/booking/packages';
 import { abrirClaseSolaEquipo, cerrarClaseSolaEquipo } from '@/lib/equipo/abrir';
 import { SIN_PERMISO, type Equipo } from '@/lib/equipo/acceso';
+import { diaParaEquipo } from '@/lib/equipo/dia';
+import { semanaParaEquipo } from '@/lib/equipo/semana';
 import { createTestDb } from './helpers/db';
-import { at, makeClass, makeStudio, type Studio } from './helpers/booking';
+import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
 
 /* «¿Abrir solo esta clase?» y «¿Cerrar esta clase?» desde el panel (crítica 1, F1; spec §12): `clases.ver_todas` y `clases.abrir`. */
@@ -48,5 +52,32 @@ describe('abrir y cerrar una sola clase desde el panel', () => {
       await expect(cerrarClaseSolaEquipo(db, e, { classId: clase }, NOW)).rejects.toThrow(SIN_PERMISO);
     }
     expect(await bitacora()).toEqual([]);
+  });
+});
+
+describe('lo que lee el panel', () => {
+  const laDelDia = async () => (await diaParaEquipo(db, gerencia, '2026-12-03', NOW)).find((c) => c.id === clase)!;
+  const laDeLaSemana = async () =>
+    (await semanaParaEquipo(db, gerencia, '2026-11-30', NOW)).dias.find((d) => d.fecha === '2026-12-03')!.clases.find((c) => c.id === clase)!;
+
+  it('sin abrir: ni sola ni cerrable', async () => {
+    expect(await laDelDia()).toMatchObject({ abiertaSola: false, cerrable: false });
+    expect(await laDeLaSemana()).toMatchObject({ abiertaSola: false, cerrable: false });
+  });
+  it('abierta sola y sin nadie: cerrable; con una reserva, ya no', async () => {
+    await abrirClaseSolaEquipo(db, gerencia, { classId: clase }, NOW);
+    expect(await laDelDia()).toMatchObject({ abiertaSola: true, cerrable: true });
+    expect(await laDeLaSemana()).toMatchObject({ abiertaSola: true, cerrable: true });
+    const s = await makeStudent(db);
+    await grantPackage(db, SISTEMA, { studentId: s, typeKey: '12' }, NOW);
+    await book(db, alumna(s), { studentId: s, classId: clase }, NOW);
+    expect(await laDelDia()).toMatchObject({ abiertaSola: true, cerrable: false });
+    expect(await laDeLaSemana()).toMatchObject({ abiertaSola: true, cerrable: false });
+  });
+  it('con su día ya abierto es como las demás', async () => {
+    await abrirClaseSolaEquipo(db, gerencia, { classId: clase }, NOW);
+    await db.insert(diaAbierto).values({ localDate: '2026-12-03' });
+    expect(await laDelDia()).toMatchObject({ abiertaSola: false, cerrable: false });
+    expect(await laDeLaSemana()).toMatchObject({ abiertaSola: false, cerrable: false });
   });
 });
