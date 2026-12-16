@@ -46,8 +46,7 @@ describe('cambiar de clase', () => {
     expect(await balanceOf(db, pkg)).toBe(11);
     const moves = (await db.select().from(creditMovement)).filter((m) => m.reason === 'cambio');
     expect(moves.map((m) => m.delta).sort()).toEqual([-1, 1]);
-    const [n] = (await db.select().from(studentNotification)).filter((x) => x.kind === 'reserva_cambiada');
-    expect(n.body).toBe('Jue 26 nov · 7:00 AM con Gaby · Reformer 3');
+    expect((await db.select().from(studentNotification)).filter((x) => x.kind === 'reserva_cambiada')).toHaveLength(0);
   });
 
   it('una alumna no cambia la reserva de otra', async () => {

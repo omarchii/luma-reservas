@@ -7,7 +7,7 @@ const dia = (date: string) => ({ date, classes: [] }) as unknown as DayView;
 describe('la semana por páginas de 7 días desde hoy (decidido el 2026-12-04)', () => {
   it('hoy es lunes 30 y se abre 7 días: estos 7 y los 7 que siguen', () => {
     const s = semanas({ today: '2026-11-30', hasta: '2026-12-07', days: ['2026-11-30', '2026-12-01', '2026-12-05', '2026-12-07'].map(dia) });
-    expect(s.map((x) => [x.nombre, x.titulo, x.rango, x.falta])).toEqual([
+    expect(s.map((x) => [x.nombre, x.titulo, x.rango, x.cols.some((c) => c.fuera)])).toEqual([
       ['Estos 7 días', 'Del 30 al 5', '30 nov – 5 dic', false],
       ['Los 7 que siguen', 'Del 7 al 12', '7 – 12 dic', true],
     ]);
@@ -34,10 +34,11 @@ describe('la semana por páginas de 7 días desde hoy (decidido el 2026-12-04)',
       ['LUN', 7, false, false],
       ['MAR', 8, false, false],
     ]);
-    expect(s[0]).toMatchObject({ titulo: 'Del 2 al 8', falta: false });
-    // El 9 ya se abre; del 10 en adelante, apagados y con la nota.
+    expect(s[0]).toMatchObject({ titulo: 'Del 2 al 8' });
+    expect(s[0].cols.some((c) => c.fuera)).toBe(false);
+    // El 9 ya se abre; del 10 en adelante, apagados y con «Abre…» en su columna.
     expect(s[1].cols.map((c) => c.fuera)).toEqual([false, true, true, true, true, true]);
-    expect(s[1].falta).toBe(true);
+    expect(s[1].cols.some((c) => c.fuera)).toBe(true);
   });
 
   it('con una clase en domingo, las páginas traen domingo', () => {
@@ -48,7 +49,7 @@ describe('la semana por páginas de 7 días desde hoy (decidido el 2026-12-04)',
 
   it('en domingo sin clases ese día: la primera página empieza el lunes y sigue siendo «Estos 7 días»', () => {
     const s = semanas({ today: '2026-12-06', hasta: '2026-12-13', days: ['2026-12-07', '2026-12-12'].map(dia) });
-    expect(s.map((x) => [x.nombre, x.titulo, x.falta])).toEqual([['Estos 7 días', 'Del 7 al 12', false]]);
+    expect(s.map((x) => [x.nombre, x.titulo, x.cols.some((c) => c.fuera)])).toEqual([['Estos 7 días', 'Del 7 al 12', false]]);
     expect(s[0].cols.some((c) => c.hoy)).toBe(false);
   });
 
@@ -76,7 +77,7 @@ describe('la semana por páginas de 7 días desde hoy (decidido el 2026-12-04)',
 
   it('con un día abierto antes lejos, las páginas de en medio, sin ningún día que vea, no salen (plan de la 2b, tarea 3)', () => {
     const s = semanas({ today: '2026-11-30', hasta: '2026-12-07', abiertos: ['2026-12-31'], days: ['2026-11-30', '2026-12-31'].map(dia) });
-    expect(s.map((x) => [x.nombre, x.cols[0].date, x.falta])).toEqual([
+    expect(s.map((x) => [x.nombre, x.cols[0].date, x.cols.some((c) => c.fuera)])).toEqual([
       ['Estos 7 días', '2026-11-30', false],
       ['Los 7 que siguen', '2026-12-07', true],
       ['Más adelante', '2026-12-28', true],

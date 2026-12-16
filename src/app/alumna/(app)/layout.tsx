@@ -1,7 +1,8 @@
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { PonerseAlDia } from '@/components/alumna/al-dia';
-import { AvisoTrasTextos } from '@/components/alumna/aviso-tras-textos';
+import { AvisoAlLlegar, AvisoTrasTextos } from '@/components/alumna/aviso-tras-textos';
+import { AvisosAlAbrir } from '@/components/alumna/avisos/avisos-al-abrir';
 import { AvisosProvider } from '@/components/alumna/avisos/avisos-contexto';
 import { PushSync } from '@/components/alumna/avisos/push-sync';
 import { MetaLograda } from '@/components/alumna/camino/meta-lograda';
@@ -16,6 +17,7 @@ import { db } from '@/db';
 import { metaEspera } from '@/lib/alumna/espera-textos';
 import { coachViews } from '@/lib/alumna/horario';
 import { ALUMNA_PATH_HEADER } from '@/lib/alumna/host';
+import { AVISO_CONTRASENA } from '@/lib/alumna/contrasena-textos';
 import { TERMS_URL } from '@/lib/alumna/legal';
 import { pendingGoal } from '@/lib/alumna/metas';
 import { errorSummary } from '@/lib/alumna/safe-log';
@@ -65,7 +67,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   ]);
   // La meta por celebrar (H12). Corre en todas las pantallas: si falla, la página sale sin la ventana. Con un lugar
   // liberado en pie, espera (primero el lugar, después la meta): ni se lee ni se anota como vista.
-  const meta = metaEspera(ofertas, now.getTime())
+  const oferta = metaEspera(ofertas, now.getTime());
+  const meta = oferta
     ? null
     : await pendingGoal(db, alumna.id).catch((err: unknown) => {
         console.error('[alumna] no se pudo leer la meta por celebrar:', errorSummary(err));
@@ -89,10 +92,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             {children}
             {/* «Gracias, Sofía. Ya puedes seguir.» al volver de aceptar los textos (textos6, estado `listo`). */}
             <AvisoTrasTextos />
+            {/* «Listo: ya tienes contraseña.» o «Listo: contraseña cambiada.» al llegar de la hoja de la contraseña de Entrar. */}
+            <AvisoAlLlegar clave={AVISO_CONTRASENA} marca="contrasena" />
             <OfertaAviso ofertas={ofertas} ahora={now.toISOString()} />
             {/* Sus lugares en pie, para el punto de «Mis clases» (4c). */}
             <PuntoOfertas ofertas={ofertas} ahora={now.toISOString()} />
             {meta ? <MetaLograda key={meta.n} meta={meta} coach={metaCoach} /> : null}
+            {/* «¿Te recordamos tus clases?» la primera vez que la abre desde su inicio (C10). Si sale otra hoja, otro día. */}
+            <AvisosAlAbrir otraHoja={oferta || !!meta} />
           </AlumnaShell>
         </GestoRegresar>
       </AvisosProvider>

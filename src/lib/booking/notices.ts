@@ -75,6 +75,10 @@ export function avisoReglaDe(key: string): AvisoRegla | null {
 }
 
 export const notices = {
+  /**
+   * Solo cuando reserva el estudio por ella (panel, llegada con aviso): lo que reserva ella ya está en Mis clases y no
+   * va a la campana (G4 de la crítica 1, aprobado el 2026-12-15).
+   */
   reservaHecha: (bookingId: string, c: ClassLabel, reformerNumber: number): Notice => ({
     kind: 'reserva_hecha',
     title: 'Reserva confirmada',
@@ -82,10 +86,13 @@ export const notices = {
     href: '/mis-clases',
     dedupeKey: `reserva:${bookingId}`,
   }),
-  /** Con `porElEstudio`, la cambió el equipo desde el panel («Reservar por una alumna»; casos de Fable del panel, 2). */
-  reservaCambiada: (bookingId: string, c: ClassLabel, reformerNumber: number, now: Date, porElEstudio = false): Notice => ({
+  /**
+   * Cuando el estudio le cambia la reserva (otra clase u otro reformer). «Cambiaste tu reserva», lo que cambiaba ella, ya no
+   * existe (G4): ya está en Mis clases. La `0028` borra los viejos.
+   */
+  reservaCambiada: (bookingId: string, c: ClassLabel, reformerNumber: number, now: Date): Notice => ({
     kind: 'reserva_cambiada',
-    title: porElEstudio ? 'El estudio cambió tu reserva' : 'Cambiaste tu reserva',
+    title: 'El estudio cambió tu reserva',
     body: `${c.when} con ${c.coach} · Reformer ${reformerNumber}`,
     href: '/mis-clases',
     dedupeKey: `cambio:${bookingId}:${now.getTime()}`,

@@ -3,13 +3,16 @@
 import { headers } from 'next/headers';
 import { db } from '@/db';
 import type { ActionResult } from '@/lib/action-result';
+import { archivosIcono, iconoParaServir } from '@/lib/ajustes/icono';
 import { SESSION_CLOSED, runAlumnaAction } from '@/lib/alumna/action';
+import { ejemploDeAviso } from '@/lib/alumna/ejemplo-aviso';
 import { alumnaSessionId } from '@/lib/alumna/session';
 import { removePushDevice, savePushDevice } from '@/lib/avisos/aparatos';
 import { abrirBandeja, markAllRead, markRead, marcarVistos, unreadCount, type BandejaVista } from '@/lib/avisos/bandeja';
 import type { NoticePrefs } from '@/lib/avisos/canales';
 import { savePrefs } from '@/lib/avisos/preferencias';
 import { pushPublicKey } from '@/lib/avisos/vapid';
+import { getBookingRules } from '@/lib/booking/rules';
 import { UserFacingError, isPgCode } from '@/lib/errors';
 
 /** Guarda este aparato para los avisos de la app (lo que da PushSubscription.toJSON()), con la sesión de la petición. */
@@ -85,4 +88,16 @@ export async function avisosNuevosAction(): Promise<ActionResult<number>> {
 /** La llave pública para suscribir este aparato. null: el servidor no manda avisos de la app. No guarda nada. */
 export async function pushKeyAction(): Promise<string | null> {
   return pushPublicKey();
+}
+
+/**
+ * Lo que pinta «¿Te recordamos tus clases?» al abrir desde el inicio (C10): las horas del recordatorio, el aviso de ejemplo y
+ * el ícono elegido en Ajustes. Solo se pide cuando la hoja va a salir (no en cada carga del armazón).
+ */
+export async function avisosAlAbrirAction(): Promise<ActionResult<{ horas: number; ejemplo: string; icono: string }>> {
+  return runAlumnaAction(async () => {
+    const now = new Date();
+    const [rules, ejemplo, icono] = await Promise.all([getBookingRules(db), ejemploDeAviso(db, now), iconoParaServir(db)]);
+    return { horas: rules.recordatorioHoras, ejemplo, icono: archivosIcono(icono).apple };
+  });
 }

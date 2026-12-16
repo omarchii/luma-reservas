@@ -30,7 +30,7 @@ const reformerId = (n: number) => studio.reformers[n - 1].id;
 const setRules = (r: Partial<BookingRules>) => db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { ...DEFAULT_BOOKING_RULES, ...r } });
 
 describe('reservar', () => {
-  it('aparta el reformer sugerido, descuenta una clase y deja el aviso', async () => {
+  it('aparta el reformer sugerido y descuenta una clase; sin aviso: ya está en Mis clases', async () => {
     const r = await book(db, alumna(sofia), { studentId: sofia, classId: cls }, NOW);
     expect(r.reformerNumber).toBe(3);
     expect(r.packageId).toBe(pkg);
@@ -39,6 +39,12 @@ describe('reservar', () => {
     expect(b).toMatchObject({ studentId: sofia, classId: cls, status: 'reservada' });
     const [m] = await db.select().from(creditMovement).where(eq(creditMovement.bookingId, r.bookingId));
     expect(m).toMatchObject({ delta: -1, reason: 'reserva', actorKind: 'alumna', actorId: sofia });
+    expect(await db.select().from(studentNotification)).toEqual([]);
+  });
+
+  it('si reserva el estudio por ella, sí le deja «Reserva confirmada»', async () => {
+    const r = await book(db, SISTEMA, { studentId: sofia, classId: cls }, NOW);
+    expect(r.reformerNumber).toBe(3);
     const [n] = await db.select().from(studentNotification);
     expect(n).toMatchObject({ kind: 'reserva_hecha', title: 'Reserva confirmada', body: 'Mié 25 nov · 7:00 AM con Gaby · Reformer 3' });
   });
@@ -106,7 +112,7 @@ describe('reservar', () => {
     await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '3' }, NOW);
     await book(db, alumna(ana), { studentId: ana, classId: cls }, NOW);
     const rows = await db.select().from(studentNotification).where(eq(studentNotification.studentId, ana));
-    expect(rows.map((n) => n.kind).sort()).toEqual(['pocas_clases', 'reserva_hecha']);
+    expect(rows.map((n) => n.kind).sort()).toEqual(['pocas_clases']);
     expect(rows.find((n) => n.kind === 'pocas_clases')?.title).toBe('Te quedan 2 clases');
   });
 
@@ -155,7 +161,7 @@ describe('reservar', () => {
     await grantPackage(db, SISTEMA, { studentId: ana, typeKey: 'muestra' }, NOW);
     await book(db, alumna(ana), { studentId: ana, classId: cls }, NOW);
     const kinds = (await db.select().from(studentNotification).where(eq(studentNotification.studentId, ana))).map((n) => n.kind);
-    expect(kinds).toEqual(['reserva_hecha']);
+    expect(kinds).toEqual([]);
   });
 
   it('una clase que no existe', async () => {

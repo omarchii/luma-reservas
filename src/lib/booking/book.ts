@@ -100,7 +100,7 @@ export async function insertBooking(
  * Bloquea la clase y luego a la alumna, como siempre; quien llama y ya bloqueó la clase puede volver a pedirla (mismo
  * candado). Lo que hace `settleDueOffers` va antes, fuera de la transacción: lo hace quien llama.
  * Con `avisar: false` no encola «reserva hecha» ni «pocas clases» (quien llegó sin reserva ya está en el estudio; decidido
- * por el usuario el 2026-12-07, pregunta 7). Los demás usos avisan como siempre.
+ * por el usuario el 2026-12-07, pregunta 7). Los demás usos avisan como siempre. Si la reserva es de ella, «reserva hecha» no va nunca (G4).
  */
 export async function bookTx(
   tx: Tx,
@@ -123,7 +123,8 @@ export async function bookTx(
   const pkg = await availablePackage(tx, input.studentId, cls.localDate, rules);
   if (!pkg) throw new NoCreditError();
   const result = await insertBooking(tx, actor, { studentId: input.studentId, cls, reformer: chosen, pkg, reason: 'reserva', rules, now, avisar });
-  if (avisar) await notifyStudent(tx, input.studentId, notices.reservaHecha(result.bookingId, await classLabel(tx, cls), chosen.number));
+  // Lo que reserva ella ya está en Mis clases (G4): el aviso solo si reserva el estudio por ella.
+  if (avisar && actor.kind !== 'alumna') await notifyStudent(tx, input.studentId, notices.reservaHecha(result.bookingId, await classLabel(tx, cls), chosen.number));
   // Si estaba en la fila de esta clase, sale de ella. Si tenía apartado otro reformer, ese queda libre para la fila;
   // si reservó el mismo, no se liberó nada (para todas, no se vuelve a avisar).
   const held = await closeOwnEntries(tx, input.studentId, cls.id, now);

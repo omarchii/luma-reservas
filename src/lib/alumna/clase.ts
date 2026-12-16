@@ -12,7 +12,7 @@ import { diaConNumero } from '@/lib/fechas-es';
 import type { PhotoStorage } from '@/lib/photos/storage';
 import { plural } from '@/lib/text';
 import { isUuid } from '@/lib/validation';
-import { laOLas } from './fechas';
+import { abreElDia, laOLas } from './fechas';
 import { coachViews, dayParts, type CoachView, type DayParts } from './horario';
 import { quitarPausaDe } from './mis-clases-vista';
 import { finDePausa } from './pausa';
@@ -308,7 +308,7 @@ export async function loadClase(db: DbOrTx, classId: string, studentId: string, 
     coach,
     closed,
     razon,
-    abreEl: razon === 'abre' ? addDays(cls.localDate, -rules.abreDias) : null,
+    abreEl: razon === 'abre' ? abreElDia(cls.localDate, rules.abreDias) : null,
     mine: mine?.number ?? null,
     seats,
     suggestedId: seats.find((s) => s.number === suggested)?.id ?? null,

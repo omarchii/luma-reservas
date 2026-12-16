@@ -429,7 +429,7 @@ export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, 
 
   // En computadora las flechas van antes del renglón «Solo las clases de…» (`s.nav + viendo` de mas-2c.js).
   const flechas = semana ? <Flechas semana={semana} pagina={pagina} total={paginas.length} onChange={(n) => setSemana(String(n))} /> : null;
-  const cuadro = semana ? <WeekGrid semana={semana} coaches={horario.coaches} coach={coach} href={href} selectedId={selectedId} verbo={verbo} abreDias={horario.abreDias} lista={conLista} /> : null;
+  const cuadro = semana ? <WeekGrid semana={semana} coaches={horario.coaches} coach={coach} href={href} selectedId={selectedId} verbo={verbo} abreDias={horario.abreDias} today={horario.today} lista={conLista} /> : null;
 
   if (vista) {
     return (

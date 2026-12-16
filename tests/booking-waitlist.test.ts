@@ -297,7 +297,7 @@ describe('tomar o pasar el lugar', () => {
     expect(await balanceOf(db, pkgSofia)).toBe(11);
     expect((await entryOf(s.entryId)).status).toBe('aceptada');
     expect((await entryOf(m.entryId)).status).toBe('esperando');
-    expect(await noticesOf(sofia, 'reserva_hecha')).toHaveLength(1);
+    expect(await noticesOf(sofia, 'reserva_hecha')).toHaveLength(0);
   });
 
   it('a los 30 minutos justos ya no: se acabó el tiempo y pasa a la siguiente', async () => {

@@ -37,7 +37,7 @@ export default async function MisClasesPage({ searchParams }: { searchParams: Pr
       coaches={coaches}
       today={today}
       tuClase={abierta && salon ? { clase: abierta, seats: salon.seats, coach: salon.coach, duration: salon.duration } : null}
-      quitar={pausa ? { requestId: pausa.requestId, venceSiQuita: pausa.venceSiQuita } : null}
+      quitar={pausa ? { requestId: pausa.requestId, venceSiQuita: pausa.venceSiQuita, empieza: pausa.from > today ? pausa.from : null } : null}
       cancelar={cancela}
     />
   );

@@ -362,16 +362,22 @@ const IPHONE_SIN_VERSION = IPHONE_27.replace('Version/27.0', 'Version/22.0');
 
 /**
  * «Pon LÜMA en tu inicio» en un iPhone (cuarta página de la 4c, grupo 9: `g-pon-390`, `g-pon-360`, `g-pon-768`). Sin ✕:
- * «Entendido» es la salida (D-67) y siempre está a la vista; «En iPhone · N toques» es el único renglón de apoyo; el alto
- * del dibujo con la ayuda cerrada y abierta; a 360 × 740 con la ayuda abierta llega al tope (85 %) y rueda por dentro; en
- * tableta, ventana de 520 al centro. `url` es la de Reserva hecha, donde la tarjeta la abre; `sesion`, la de la alumna que reservó.
+ * «Entendido» es la salida (D-67) y siempre está a la vista; «En iPhone · N toques» es el único renglón de apoyo; a 360
+ * con 5 toques la hoja llega a su tope de 85 % (629) y rueda de 24 a 28 px (crítica 1, `l-pon-360`); con la ayuda cerrada
+ * o abierta, rueda si y solo si llegó a su tope; en tableta, ventana de 520 al centro. Los demás altos aún no se miden en
+ * la app (`SIN_MEDIR`): la prueba los anota (`alto-sin-dibujo`) para escribirlos aquí con lo que dé la CI. A 390 el
+ * prototipo da 653 con 5 toques y 657 sin versión (`l-pon-390`). `url` es la de Reserva hecha, donde la tarjeta la abre; `sesion`, la de la alumna que reservó.
  */
 async function ponLumaEnIPhone(browser: Browser, info: TestInfo, url: string, sesion: Awaited<ReturnType<BrowserContext['storageState']>>, paso: (p: string) => void = () => {}) {
+  // Sin medir en la app (crítica 1, T7): se anotan, no se comprueban, hasta escribirlos con lo que mida la CI. A 390 el
+  // prototipo da 653 (5 toques) y 657 (sin versión); 629 a 360 con 5 toques es el tope de 85 % y sí se comprueba.
+  const SIN_MEDIR = null;
+  const [TABLETA_27, TABLETA_26, TABLETA_SIN, TABLETA_18, SIN_360, IOS18_360, IOS18_390, IOS27_390, IOS26_390, SIN_390] = Array<number | null>(10).fill(SIN_MEDIR);
   const casos = [
-    { ua: IPHONE_27, toques: 4, cerrada: 570.1, abierta: { 360: 629, 390: 670.3, 768: 663.3 }, tableta: 563.1, primero: 'Toca el menú de la página' },
-    { ua: IPHONE, toques: 4, cerrada: 570.1, abierta: { 360: 629, 390: 670.3, 768: 663.3 }, tableta: 563.1, primero: 'Toca •••' },
-    { ua: IPHONE_SIN_VERSION, toques: 4, cerrada: 570.1, abierta: { 360: 629, 390: 670.3, 768: 663.3 }, tableta: 563.1, primero: 'Toca el menú de la página o •••' },
-    { ua: IPHONE_18, toques: 3, cerrada: 503.3, abierta: { 360: 626.3, 390: 603.5, 768: 596.5 }, tableta: 496.3, primero: 'Toca Compartir' },
+    { ua: IPHONE_27, toques: 5, cerrada: { 360: 629, 390: IOS27_390, 768: TABLETA_27 }, primero: 'Toca las tres líneas o Compartir' },
+    { ua: IPHONE, toques: 5, cerrada: { 360: 629, 390: IOS26_390, 768: TABLETA_26 }, primero: 'Toca los tres puntos o Compartir' },
+    { ua: IPHONE_SIN_VERSION, toques: 4, cerrada: { 360: SIN_360, 390: SIN_390, 768: TABLETA_SIN }, primero: 'Busca Compartir' },
+    { ua: IPHONE_18, toques: 3, cerrada: { 360: IOS18_360, 390: IOS18_390, 768: TABLETA_18 }, primero: 'Toca Compartir' },
   ];
   const ALTO = { 360: 740, 390: 844, 768: 1024 } as const;
   for (const c of casos) {
@@ -417,8 +423,19 @@ async function ponLumaEnIPhone(browser: Browser, info: TestInfo, url: string, se
       paso(`  a ${w}`);
       await ip.setViewportSize({ width: w, height: ALTO[w] });
       if ((await ayuda.getAttribute('aria-expanded')) === 'true') await ayuda.click();
-      await altoCerca(w === 768 ? c.tableta : c.cerrada);
-      expect(await rueda(), `${w}: sin rodar con la ayuda cerrada`).toBe(false);
+      const alto = c.cerrada[w];
+      if (alto === null) {
+        await expect.poll(aLaVista, { message: `${w}: «Entendido» a la vista antes de anotar el alto` }).toBe(true);
+        info.annotations.push({ type: 'alto-sin-dibujo', description: `${c.primero} · ${w}: ${Math.round((await caja()).height * 10) / 10}` });
+      } else await altoCerca(alto);
+      // A 360 × 740 con 5 toques ya llega al tope de 85 % (629) y rueda de 24 a 28 px (`DIBUJO-l` §3).
+      if (w === 360 && c.toques === 5) {
+        const sobra = await hoja.evaluate((e) => e.scrollHeight - e.clientHeight);
+        expect(sobra, '360 con 5 toques: rueda de 24 a 28 px').toBeGreaterThanOrEqual(24);
+        expect(sobra, '360 con 5 toques: rueda de 24 a 28 px').toBeLessThanOrEqual(28);
+      }
+      // Rueda si y solo si llegó a su tope (85 %; 90 % en tableta), como con la ayuda abierta.
+      expect(await rueda(), `${w}: rueda con la ayuda cerrada solo en su tope`).toBe((await caja()).height >= ALTO[w] * (w === 768 ? 0.9 : 0.85) - 0.5);
       // La hoja termina de subir (0.5 s) antes de medir dónde queda.
       await expect.poll(aLaVista, { message: `${w}: «Entendido» a la vista` }).toBe(true);
       if (w === 768) {
@@ -432,9 +449,8 @@ async function ponLumaEnIPhone(browser: Browser, info: TestInfo, url: string, se
       // La ayuda se abre en 0.35 s (grid-template-rows). A 360 hay un cuadro en que la hoja ya mide 628.8 (pasa «alto 629»)
       // y lo de dentro todavía cabe (no rueda): se mide cuando termina de abrir, no a medio camino.
       await expect.poll(() => hoja.evaluate((e) => e.getAnimations({ subtree: true }).some((a) => a.playState !== 'finished' && a.playState !== 'idle')), { message: `${w}: la ayuda termina de abrir` }).toBe(false);
-      await altoCerca(c.abierta[w]);
-      // A 360 × 740 con 4 toques llega al tope de 85 % (629) y lo que sobra rueda por dentro; «Entendido» sigue a la vista.
-      expect(await rueda(), `${w}: rueda con la ayuda abierta`).toBe(w === 360 && c.toques === 4);
+      // Rueda si y solo si llegó a su tope (85 %; 90 % en tableta); «Entendido» sigue a la vista.
+      expect(await rueda(), `${w}: rueda con la ayuda abierta solo en su tope`).toBe((await caja()).height >= ALTO[w] * (w === 768 ? 0.9 : 0.85) - 0.5);
       expect((await caja()).height).toBeLessThanOrEqual(ALTO[w] * (w === 768 ? 0.9 : 0.85) + 0.5);
       await expect.poll(aLaVista, { message: `${w}: «Entendido» a la vista con la ayuda abierta` }).toBe(true);
     }

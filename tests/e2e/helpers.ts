@@ -135,8 +135,9 @@ const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'];
 export async function revisarAccesibilidad(page: Page, include?: string) {
   // Se revisa la pantalla ya quieta: a media entrada (fundidos) los colores aún no son los finales.
   await page.evaluate(async () => {
-    // Las que se repiten sin fin (cargas, latidos) no terminan nunca: solo se esperan las de entrada.
-    const finite = document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity);
+    // Las que se repiten sin fin (cargas, latidos) no terminan nunca: solo se esperan las de entrada. Las que van con el
+    // desplazamiento (los paquetes del horario sin cuenta, `view(inline)`) tampoco: no van con el reloj de la página.
+    const finite = document.getAnimations().filter((a) => a.timeline === document.timeline && a.effect?.getComputedTiming().iterations !== Infinity);
     await Promise.all(finite.map((a) => a.finished.catch(() => undefined)));
     // Solo las fotos ya pedidas: una diferida fuera de la vista no se decodifica hasta que se ve.
     const images = [...document.images].filter((img) => img.loading !== 'lazy' || img.complete);

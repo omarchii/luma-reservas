@@ -3,8 +3,9 @@ import { eq, sql } from 'drizzle-orm';
 import { notFound, redirect, unstable_rethrow } from 'next/navigation';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { setting, student, studentSession } from '@/db/schema';
+import { setting, student, studentAccount, studentSession, studentVerification } from '@/db/schema';
 import { ALUMNA_AUTH_PATH, SESSION_DAYS, createAlumnaAuth, type AlumnaAuth } from '@/lib/alumna-auth';
+import { NO_SE_GUARDO } from '@/lib/alumna/contrasena-textos';
 import { MUESTRA_YA_USADA, MuestraOtraCuentaError, muestraOtraCuenta } from '@/lib/booking/muestra';
 import { DEFAULT_LEGAL_TEXTS, LEGAL_TEXTS_KEY } from '@/lib/legal/texts';
 import { UserFacingError } from '@/lib/errors';
@@ -66,6 +67,7 @@ const { alumnaSessionId, getAlumna, requireAlumna } = await import('@/lib/alumna
 const { runAlumnaAction, SESSION_CLOSED } = await import('@/lib/alumna/action');
 const { saveProfileAction } = await import('@/app/alumna/_acciones/perfil');
 const { entryStateAction } = await import('@/app/alumna/_acciones/entrada');
+const { guardarContrasenaAction } = await import('@/app/alumna/_acciones/contrasena');
 const { saveHealthAction } = await import('@/app/alumna/_acciones/salud');
 const { reservarAction } = await import('@/app/alumna/_acciones/horario');
 const { markAllNoticesReadAction } = await import('@/app/alumna/_acciones/avisos');
@@ -330,7 +332,7 @@ describe('las acciones de la alumna', () => {
     expect(await reservarAction({ classId: 'x' })).toEqual(espera);
     expect(await markAllNoticesReadAction()).toEqual(espera);
     expect(await saveProfileAction(DATOS)).toEqual({ ok: true, data: undefined });
-    expect(await saveHealthAction({ hasInjury: false, injury: '', pregnant: false, emergencyName: '', emergencyPhone: '', consent: true })).toEqual({ ok: true, data: undefined });
+    expect(await saveHealthAction({ hasInjury: false, injury: '', pregnant: false, consent: true })).toEqual({ ok: true, data: undefined });
     expect((await db.select().from(student).where(eq(student.id, id)))[0].healthAskedAt).not.toBeNull();
     // Ya terminó la primera vez: lo demás corre.
     expect(await runAlumnaAction(async () => 'hecho')).toEqual({ ok: true, data: 'hecho' });
@@ -339,7 +341,7 @@ describe('las acciones de la alumna', () => {
 
   it('Conócete › Guardar tampoco corre antes de Tus datos', async () => {
     await enter();
-    expect(await saveHealthAction({ hasInjury: false, injury: '', pregnant: false, emergencyName: '', emergencyPhone: '', consent: true })).toEqual({ ok: false, message: 'Primero completa tus datos.' });
+    expect(await saveHealthAction({ hasInjury: false, injury: '', pregnant: false, consent: true })).toEqual({ ok: false, message: 'Primero completa tus datos.' });
   });
 
   it('un error para ella sale tal cual, con su campo', async () => {
@@ -384,10 +386,28 @@ describe('las acciones de la alumna', () => {
   });
 });
 
+describe('guardar la contraseña sin sesión', () => {
+  it('sin cookie: «No pudimos guardarla…» y nada escrito (spec, §5.7.1)', async () => {
+    state.action = true;
+    expect(await guardarContrasenaAction({ password: 'Reformer2026' })).toEqual({ ok: false, message: NO_SE_GUARDO });
+    expect(await db.select().from(studentAccount)).toEqual([]);
+  });
+
+  it('con la sesión ya borrada (otro aparato cambió la contraseña): lo mismo, sin escribir ni gastar el pase', async () => {
+    const id = await enter('sofia@prueba.mx');
+    const pases = await db.select().from(studentVerification);
+    await db.delete(studentSession).where(eq(studentSession.userId, id));
+    state.action = true;
+    expect(await guardarContrasenaAction({ password: 'Reformer2026' })).toEqual({ ok: false, message: NO_SE_GUARDO });
+    expect(await db.select().from(studentAccount).where(eq(studentAccount.providerId, 'credential'))).toEqual([]);
+    expect(await db.select().from(studentVerification)).toEqual(pases);
+  });
+});
+
 describe('después de entrar', () => {
   it('dice qué paso le falta; con Google el nombre llega completo y se reparte', async () => {
     await enter('sofia@prueba.mx', { name: 'Sofía Martínez López' });
-    expect(await entryStateAction()).toEqual({ step: { key: 'datos', name: 'Tus datos', n: 1, of: 3, pages: ['Tus datos'] }, email: 'sofia@prueba.mx', name: 'Sofía', lastName: 'Martínez López', terminosAceptados: false });
+    expect(await entryStateAction()).toEqual({ step: { key: 'datos', name: 'Tus datos', n: 1, of: 3, pages: ['Tus datos'] }, email: 'sofia@prueba.mx', name: 'Sofía', lastName: 'Martínez López', terminosAceptados: false, contrasena: null });
   });
 
   it('con Google también le toca la casilla: llega con nombre, pero sin haber aceptado los Términos', async () => {
@@ -398,6 +418,17 @@ describe('después de entrar', () => {
     // Si ya aceptó y le falta un dato, se lo pide sin la casilla.
     await db.update(student).set({ termsAcceptedAt: new Date(), phone: null }).where(eq(student.id, id));
     expect(await entryStateAction()).toMatchObject({ step: { key: 'datos' }, terminosAceptados: true });
+  });
+
+  it('la hoja de la contraseña: con el alta pendiente no sale; ya completa y por código, «crear» una sola vez', async () => {
+    const id = await enter('sofia@prueba.mx');
+    expect(await entryStateAction()).toMatchObject({ step: { key: 'datos' }, contrasena: null });
+    // El pase de esta sesión ya se descartó: aunque termine el alta, en esta sesión no sale.
+    await db.update(student).set({ name: 'Sofía', lastName: 'Martínez', phone: '+52 998 111 5530', birthDate: '1995-03-14', healthAskedAt: new Date(), termsAcceptedAt: new Date() }).where(eq(student.id, id));
+    expect(await entryStateAction()).toMatchObject({ step: null, contrasena: null });
+    await enter('sofia@prueba.mx');
+    expect(await entryStateAction()).toMatchObject({ step: null, contrasena: 'crear' });
+    expect(await entryStateAction()).toMatchObject({ contrasena: null });
   });
 
   it('sin sesión, nada', async () => {

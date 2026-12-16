@@ -4,6 +4,7 @@ import { Dialog } from '@base-ui/react/dialog';
 import { X } from 'lucide-react';
 import { createContext, useContext, useEffect, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from 'react';
 import { CERRAR_CIRCULO } from '@/components/alumna/cerrar-circulo';
+import { useTeclado } from '@/components/alumna/use-teclado';
 import { useTituloConFoco } from '@/components/alumna/use-titulo-con-foco';
 import { VELO } from '@/components/alumna/velo';
 import { useSheetDrag } from '@/components/kit/use-sheet-drag';
@@ -69,6 +70,13 @@ export type ASheetProps = {
   children: ReactNode;
   /** Para la hoja misma, al final (gana a lo de siempre): «Leer el texto completo» de /textos rueda por dentro (bloque 14, C6). */
   className?: string;
+  /**
+   * La hoja sube sobre el teclado del celular (acceso de la alumna, 2026-12-15, «Ajustes de la aprobación»; `gi-kb` de la 4c):
+   * con el teclado arriba y menos de 600 px de ancho, se pega a él (`bottom`), su orilla de arriba no pasa de la de siempre
+   * (el tope de 85 %) y lleva `data-teclado`, con 12 px de aire abajo. Lo que se va con el teclado lo dice cada pieza
+   * (`in-data-[teclado]:hidden`). Sin esto, la hoja no cambia en nada.
+   */
+  teclado?: boolean;
 };
 
 /**
@@ -79,11 +87,15 @@ export type ASheetProps = {
  * `h-mov` de la 4c). En tableta y computadora la ventana se desplaza entera. Puede cambiar de contenido sin cerrarse:
  * cada paso pone su encabezado.
  */
-export function ASheet({ open, onClose, onEsc, size = 'sm', finalFocus, children, className }: ASheetProps) {
+export function ASheet({ open, onClose, onEsc, size = 'sm', finalFocus, children, className, teclado = false }: ASheetProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   const closable = !!onClose;
   // Ya rodó algo hacia arriba: la cabeza fija lleva su línea de abajo.
   const [rodada, setRodada] = useState(false);
+  // Los px del teclado, solo en celular (desde 600 es ventana al centro y el teclado no la mueve). `kb` es 0 en el servidor y
+  // en el primer cuadro: `window` solo se lee con el teclado arriba.
+  const kb = useTeclado(open && teclado);
+  const sobreTeclado = kb > 0 && window.innerWidth < 600;
   const drag = useSheetDrag({
     enabled: closable,
     onDismiss: () => {
@@ -118,8 +130,12 @@ export function ASheet({ open, onClose, onEsc, size = 'sm', finalFocus, children
           finalFocus={finalFocus}
           data-dragging={drag.dragging ? '' : undefined}
           data-rodada={rodada ? '' : undefined}
+          data-teclado={sobreTeclado ? '' : undefined}
           onScroll={(e) => setRodada(e.currentTarget.scrollTop > 0)}
-          style={drag.style}
+          // Sobre el teclado (`mas-3e-i.css`: `bottom: var(--ge-kb); max-height: calc(100% - var(--ge-kb) - var(--ge-raya))`): la
+          // raya del dibujo es lo que queda arriba del tope de 85 % (83 de 800 a 390, 67 de 696 a 360), así que la orilla de
+          // arriba se queda en el tope de siempre: 717 − 336 = 381 a 390 × 844 y 629 − 291 = 338 a 360 × 740.
+          style={sobreTeclado ? { ...drag.style, bottom: kb, maxHeight: `calc(round(down, 85dvh + 0.01px, 1px) - ${kb}px)` } : drag.style}
           className={cn(
             'group/hoja',
             // Celular: la hoja pegada abajo, que nunca pasa de 85 % del alto (717 de 844, D-64): arriba se sigue viendo de dónde
@@ -127,7 +143,10 @@ export function ASheet({ open, onClose, onEsc, size = 'sm', finalFocus, children
             // como el dibujo): con la orilla de arriba a media raya, al llegar al tope abajo asomaba una raya de la página. El
             // 0.01 px es para el redondeo: 85 % de 560 da 475.99… y bajaba a 475.
             'max-h-[round(down,85dvh_+_0.01px,1px)]',
-            'fixed inset-x-0 bottom-0 z-50 flex flex-col gap-4 overflow-y-auto overscroll-contain rounded-t-[24px] bg-background px-5 pt-3 pb-[calc(env(safe-area-inset-bottom)+24px)] text-[17px] leading-normal text-ink shadow-(--a-up) outline-none [scrollbar-width:none]',
+            // El espacio entre piezas (16, el de siempre): la cabeza fija de `ASheetHeader` tapa justo eso arriba y abajo. La hoja
+            // que lleva otro lo cambia aquí (`[--a-hueco:12px]`, Entrar y la contraseña), no con `gap-*`: así la cabeza lo sigue.
+            '[--a-hueco:16px]',
+            'fixed inset-x-0 bottom-0 z-50 flex flex-col gap-(--a-hueco) overflow-y-auto overscroll-contain rounded-t-[24px] bg-background px-5 pt-3 pb-[calc(env(safe-area-inset-bottom)+24px)] text-[17px] leading-normal text-ink shadow-(--a-up) outline-none [scrollbar-width:none]',
             // Con la hoja rodada, lo que toma el foco sube hasta la orilla de arriba y quedaba debajo de la cabeza fija (el
             // navegador no la cuenta): lo de fuera de la cabeza para donde ella termina (`--a-cabeza`, lo mide `ASheetHeader`).
             'max-[600px]:[&_:not([data-cabeza]_*)]:scroll-mt-(--a-cabeza)',
@@ -137,6 +156,8 @@ export function ASheet({ open, onClose, onEsc, size = 'sm', finalFocus, children
             'min-[600px]:inset-0 min-[600px]:m-auto min-[600px]:h-fit min-[600px]:max-h-[90dvh] min-[600px]:rounded-[24px] min-[600px]:shadow-(--a-win)',
             'min-[600px]:data-ending-style:translate-y-6 min-[600px]:data-ending-style:opacity-0 min-[600px]:data-starting-style:translate-y-6 min-[600px]:data-starting-style:opacity-0',
             'min-[600px]:max-lg:w-[520px] min-[600px]:max-lg:px-9 min-[600px]:max-lg:pt-8 min-[600px]:max-lg:pb-7',
+            // Sobre el teclado, 12 px abajo (la raya de inicio queda bajo el teclado).
+            'data-teclado:pb-3',
             SIZE[size],
             className,
           )}
@@ -266,10 +287,13 @@ export function ASheetHeader({
     };
   }, []);
   return (
-    // La cabeza, en celular: se queda pegada bajo la manija si la hoja rueda (`ASheet`). Tapa los 16 px de arriba y los 16
-    // de abajo (el espacio entre piezas de la hoja, sin moverlas): lo que rueda se esconde a 16 px del texto, y con la hoja
-    // rodada lleva la línea fina abajo. En tableta y computadora no cuenta (`contents`): sus piezas van sueltas, como antes.
-    <div ref={cabeza} data-cabeza className="flex flex-col gap-4 max-[600px]:sticky max-[600px]:top-1 max-[600px]:z-10 max-[600px]:-mx-5 max-[600px]:-my-4 max-[600px]:bg-background max-[600px]:px-5 max-[600px]:py-4 max-[600px]:group-data-[rodada]/hoja:shadow-[0_1px_0_var(--a-hair)] min-[600px]:contents">
+    // La cabeza, en celular: se queda pegada bajo la manija si la hoja rueda (`ASheet`). Tapa el espacio entre piezas de
+    // arriba y el de abajo (`--a-hueco`: 16, o 12 en Entrar y la contraseña), sin moverlas: lo que rueda se esconde a ese
+    // espacio del texto, y con la hoja rodada lleva la línea fina abajo. Así, sin rodar, empieza a 16 de la orilla de la hoja
+    // (donde acaba la manija), que es donde la deja `top-1` (4 bajo los 12 de aire): no baja ni tapa lo primero. Con el
+    // espacio de 12 y el tapado fijo de 16 empezaba en 12 y `sticky` la bajaba 4 (tapaba 4 px de lo primero y todo lo de la
+    // cabeza quedaba 4 px abajo del dibujo). En tableta y computadora no cuenta (`contents`): sus piezas van sueltas.
+    <div ref={cabeza} data-cabeza className="flex flex-col gap-4 max-[600px]:sticky max-[600px]:top-1 max-[600px]:z-10 max-[600px]:-mx-5 max-[600px]:-my-(--a-hueco) max-[600px]:bg-background max-[600px]:px-5 max-[600px]:py-(--a-hueco) max-[600px]:group-data-[rodada]/hoja:shadow-[0_1px_0_var(--a-hair)] min-[600px]:contents">
       {/* Sin `compact`, el paso va arriba de todo (las hojas de Entrar). Con `compact` va dentro de la columna del título, como
           `.hoja-c` del diseño: así la ✕ queda a la altura de ese renglón y no a la del título. */}
       {compact ? null : step}

@@ -189,11 +189,11 @@ for (const [proyecto, ancho] of ANCHOS) {
         await expect(celda.locator('svg')).toBeVisible();
         for (const width of ANCHOS_SEMANA) {
           await page.setViewportSize({ width, height: 900 });
-          // D-31: con celdas de menos de 63 px, la forma del celular (solo el ícono y la leyenda abajo); con 63 o más, «En lista».
+          // D-31: con celdas de menos de 63 px, la forma del celular (solo el ícono); con 63 o más, «En lista». Sin leyenda abajo (C4).
           const angosta = (await celda.boundingBox())!.width < 63;
           if (angosta) await expect(celda.locator('svg')).toBeVisible();
           await expect(celda.getByText('En lista')).toBeVisible({ visible: !angosta });
-          await expect(semana.getByText('Estás en la lista de espera')).toBeVisible({ visible: angosta });
+          await expect(semana.locator('p'), 'C4: sin leyenda abajo').toHaveCount(0);
           expect(await iconosApretados(semana), `a ${width}`).toEqual([]);
         }
         // Elegida (en la página de la clase lleva el contorno de 1.5 px): «En lista» y «Último», a todos los anchos.
@@ -1014,9 +1014,9 @@ for (const [proyecto, ancho] of ANCHOS) {
     });
 
     // D-31 (ELECCIONES-2E §11): con celdas de menos de 63 px toda la semana va con la forma del celular (número, raya, punto
-    // y solo el ícono), con su leyenda y la explicación sin su primera frase; con 63 o más, las palabras. La leyenda la
-    // decide el ancho del cuadro y las celdas el suyo: tienen que cambiar juntas en todos los anchos.
-    test('la semana a 1024 y 1200: con celdas angostas, la forma del celular con su leyenda; cambia junto con la leyenda', async ({ page }, info) => {
+    // y solo el ícono); con 63 o más, las palabras. Abajo del cuadro ya no hay leyenda ni explicación (C4, crítica 1): cada
+    // celda se entiende sola. Las celdas cambian con su ancho en todos los anchos.
+    test('la semana a 1024 y 1200: con celdas angostas, la forma del celular; cambia con el ancho de la celda', async ({ page }, info) => {
       test.skip(info.project.name !== proyecto || ancho !== 'compu', 'Solo la semana de computadora');
       await visit(page, '/');
       for (let i = 0; i < 2; i++) await ventana(page).getByRole('button', { name: 'Cerrar y decidir después' }).click();
@@ -1036,17 +1036,14 @@ for (const [proyecto, ancho] of ANCHOS) {
           // El número en Young Serif de 16 px.
           const numero = semana.locator('a span').filter({ hasText: /^\d$/, visible: true }).first();
           await expect(numero).toHaveCSS('font-size', '16px');
-          await expect(semana.getByText('Tu lugar te espera')).toBeVisible();
-          await expect(semana.getByText(/^El número dice cuántos lugares quedan/)).toBeVisible();
-          await expect(semana.getByText(/^Toca una clase/).filter({ visible: true })).toHaveCount(0);
+          await expect(semana.locator('p'), 'C4: sin leyenda abajo').toHaveCount(0);
           expect(await iconosApretados(semana), `a ${width}`).toEqual([]);
         }
         for (const width of ANCHOS_SEMANA) {
           await page.setViewportSize({ width, height: 900 });
           const angosta = (await celda.boundingBox())!.width < 63;
           await expect(celda.getByText('Te espera'), `celda a ${width}`).toBeVisible({ visible: !angosta });
-          await expect(semana.getByText('Tu lugar te espera'), `leyenda a ${width}`).toBeVisible({ visible: angosta });
-          await expect(semana.getByText('Toca una clase llena para anotarte en su lista de espera.'), `nota a ${width}`).toBeVisible({ visible: !angosta });
+          await expect(semana.locator('p')).toHaveCount(0);
         }
         // Los umbrales del cuadro (globals.css): 64 + n × 71 de ancho interior, 490 con 6 días y 561 con 7. Los datos de
         // prueba en domingo siempre dan 7 columnas; aquí se fija el ancho interior (contorno 2 + 32 de relleno) y los días.
@@ -1054,7 +1051,6 @@ for (const [proyecto, ancho] of ANCHOS) {
         for (const [dias, umbral] of [['6', 490], ['7', 561]] as const) {
           for (const interior of [umbral - 1, umbral]) {
             await semana.evaluate((s, [d, w]) => { s.dataset.dias = d; s.style.width = `${w + 34}px`; }, [dias, interior] as const);
-            await expect(semana.getByText('Tu lugar te espera'), `${dias} días, ${interior} px`).toBeVisible({ visible: interior < umbral });
             await expect(celda.getByText('Te espera'), `${dias} días, ${interior} px`).toBeVisible({ visible: interior >= umbral });
           }
         }

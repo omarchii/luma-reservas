@@ -1,4 +1,4 @@
-import { MONTHS } from '@/lib/booking/time';
+import { MONTHS, addDays, weekdayOf } from '@/lib/booking/time';
 import { DIAS, DIAS_TITULO, MESES, diaDeMes, fechaLarga } from '@/lib/fechas-es';
 import { capitalizar } from '@/lib/text';
 
@@ -48,4 +48,20 @@ export function weekTitle(first: string, last: string): { eyebrow: string; title
   const [, m1, d1] = parts(first);
   const [, m2, d2] = parts(last);
   return { eyebrow: m1 === m2 ? capitalizar(MESES[m1 - 1]) : `${capitalizar(MESES[m1 - 1])} y ${MESES[m2 - 1]}`, title: `Del ${d1} al ${d2}` };
+}
+
+/** El día en que se abre una clase para reservar: su fecha menos `abreDias` (lectura 1). Lo usan Elige tu lugar (`abreEl`) y la semana («Abre…»). */
+export const abreElDia = (date: string, abreDias: number): string => addDays(date, -abreDias);
+
+/**
+ * «Abre…» de un día que todavía no abre (crítica 1, 2b): `manana` si se abre mañana; `dia`, «jue 17» (celular), con sus dos
+ * partes `nombre` («jue») y `num` («17»); `diaPc`, «el jue 17» (computadora). Si cabe «mañana» o el nombre del día lo decide
+ * la pantalla (la columna de 42 o más, y de 38 o más).
+ */
+export function abreDiaTexto(date: string, abreDias: number, today: string): { manana: boolean; nombre: string; num: string; dia: string; diaPc: string } {
+  const abre = abreElDia(date, abreDias);
+  const nombre = DIAS[weekdayOf(abre)].slice(0, 3);
+  const num = String(Number(abre.slice(8)));
+  const dia = `${nombre} ${num}`;
+  return { manana: abre === addDays(today, 1), nombre, num, dia, diaPc: `el ${dia}` };
 }

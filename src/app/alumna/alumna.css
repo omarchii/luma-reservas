@@ -73,13 +73,24 @@
   }
 }
 /*
- * Solo bajo «Gracias, Sofía. Ya puedes seguir.» (bloque 14, C7; p14-c.css, «mientras está, se apaga lo que tapa»): también
- * la pastilla de coach (celular y tableta) y las caritas de las coaches (computadora), `textos`. Se tocan: salen también del
- * teclado y del toque. Con los demás «Listo» del Horario se quedan (no está dibujado).
+ * Bajo los avisos que llegan de otra pantalla (`AvisoAlLlegar` con `data-aviso-llegar`) también se apagan la pastilla de
+ * coach y las caritas de las coaches (`llegar`). Se tocan: salen también del teclado y del toque. Con los demás «Listo» del
+ * Horario se quedan (no está dibujado).
+ * - «Gracias, Sofía. Ya puedes seguir.» (`textos`; bloque 14, C7; p14-c.css, «mientras está, se apaga lo que tapa»): la
+ *   pastilla en celular y tableta, las caritas en computadora.
+ * - «Listo: ya tienes contraseña.» o «Listo: contraseña cambiada.» (`contrasena`; acceso, `j-cre-*-lista`, `ge-hor-apaga`
+ *   y `ge-hor-pc` de mas-3e-e.css): la pastilla solo en celular (en tableta el aviso va sobre ella y se queda), las caritas
+ *   en computadora.
  */
-:root:has([data-aviso-textos] [data-aviso]:not([data-saliendo])) [data-apaga-con-aviso~='textos'] {
+:root:has([data-aviso-llegar='textos'] [data-aviso]:not([data-saliendo])) [data-apaga-con-aviso~='llegar'] {
   opacity: 0;
   visibility: hidden;
+}
+@media (width < 37.5rem), (width >= 64rem) {
+  :root:has([data-aviso-llegar='contrasena'] [data-aviso]:not([data-saliendo])) [data-apaga-con-aviso~='llegar'] {
+    opacity: 0;
+    visibility: hidden;
+  }
 }
 @media (width >= 64rem) {
   :root:has([data-aviso]:not([data-saliendo])) [data-apaga-con-aviso~='pc'] {
@@ -794,5 +805,41 @@
   from {
     opacity: 0;
     transform: translateY(16px);
+  }
+}
+
+/* ---- T4 de la crítica de la alumna (C6): los paquetes al centro ---- */
+/*
+ * Los paquetes del horario sin cuenta (crítica 1, C6; `gm-ca-parte` y `gm-cen` de mas-3e-m.css): en celular (menos de 600;
+ * la tableta como estaba, aprobado el 2026-12-15) la tarjeta del centro a su tamaño y las de los lados al 94 % y más
+ * claras, según dónde van al deslizar (`view(inline)`). Sin `animation-timeline` o con «reducir movimiento», todas
+ * iguales: el `@supports` hace falta porque, sin línea de tiempo, la animación de 0 s se quedaría en su último fotograma
+ * (94 %).
+ */
+@keyframes a-plan-centro {
+  0%,
+  100% {
+    scale: 0.94;
+    opacity: 0.7;
+  }
+  50% {
+    scale: 1;
+    opacity: 1;
+  }
+}
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) and (width < 600px) {
+    .a-plan {
+      animation: a-plan-centro linear both;
+      animation-timeline: view(inline);
+    }
+  }
+}
+/* ---- fin de la T4 ---- */
+
+/* Primera crítica de la alumna (`gl-ent` de mas-3e-l.css): el renglón del código que cambia a los 15 s aparece. */
+@keyframes a-viene {
+  from {
+    opacity: 0;
   }
 }

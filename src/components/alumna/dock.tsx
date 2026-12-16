@@ -15,8 +15,9 @@ import { cn } from '@/lib/utils';
  * - **Celular (menos de 600)**, como la del panel (`components/shell/dock.tsx`, D-29 y D-30; `e-bar-*` de la 4c): flota a
  *   12 de las orillas y de abajo (abajo, `--dock-b`: el mayor de 12 y la zona segura − 12), 68 de alto con 6 de relleno,
  *   redonda, blanca al 86 % con desenfoque de 14, su línea de 1 px y su sombra. Se esconde al bajar 8 px y regresa al
- *   subir 8 px, arriba de todo, hasta abajo (4c, `h-fin-*`) o con el foco dentro; se va bajando su alto + 28 px en 360 ms (lo que se va entero dura lo
- *   del dibujo, DESIGN_RULES §6). Con «reducir movimiento», no se esconde (`useEsconderAlBajar`). Si estaba escondida
+ *   subir 8 px, arriba de todo, hasta abajo (4c, `h-fin-*`) o con el foco dentro; se va bajando su alto + 28 px en
+ *   420 ms con la curva pareja (`--e-barra`, crítica 1, C3) (lo que se va entero dura lo del dibujo, DESIGN_RULES §6).
+ *   Con «reducir movimiento», no se esconde (`useEsconderAlBajar`). Si estaba escondida
  *   cuando el aviso del lugar liberado se va hacia «Mis clases», regresa para recibir el punto (`PUNTO_LLEGA`, 6b de la 4c).
  * - **Tableta (600 a 1023)**, sin cambio (D-58): pegada abajo, de orilla a orilla, con su línea y los botones en 544.
  */
@@ -31,7 +32,7 @@ export function Dock() {
       className={cn(
         'fixed inset-x-0 bottom-0 z-30 border-t border-(--a-hair) bg-background px-2 pt-2 pb-[calc(env(safe-area-inset-bottom)+0.875rem)] lg:hidden',
         'max-[600px]:inset-x-3 max-[600px]:bottom-(--dock-b) max-[600px]:h-[4.25rem] max-[600px]:rounded-full max-[600px]:border-t-0 max-[600px]:bg-white/86 max-[600px]:p-1.5 max-[600px]:shadow-[0_0_0_1px_var(--a-hair),0_12px_30px_-14px_rgba(70,48,24,.3)] max-[600px]:backdrop-blur-[14px]',
-        'max-[600px]:focus-within:translate-y-0 max-[600px]:motion-safe:transition-[translate] max-[600px]:motion-safe:duration-[360ms] max-[600px]:motion-safe:ease-(--e-ui)',
+        'max-[600px]:focus-within:translate-y-0 max-[600px]:motion-safe:transition-[translate] max-[600px]:motion-safe:duration-[420ms] max-[600px]:motion-safe:ease-(--e-barra)',
         // Solo en celular: en tableta la barra no se esconde (D-58).
         escondida && 'max-[600px]:translate-y-[calc(100%+1.75rem)]',
       )}

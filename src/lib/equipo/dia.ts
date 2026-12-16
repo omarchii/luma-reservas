@@ -1,6 +1,7 @@
 import { and, asc, countDistinct, eq, gt, inArray, isNull, or } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { booking, classSession, packageAdjustment, reformer, student, studentNote, studentPackage, user, waitlistEntry } from '@/db/schema';
+import { getEmergencyContacts } from '@/lib/alumna/contacto-emergencia';
 import { getHealthMany } from '@/lib/alumna/health';
 import { coachViews, type CoachView } from '@/lib/alumna/horario';
 import { clasesQuedan, saldoResumen } from '@/lib/alumna/saldo';
@@ -18,8 +19,9 @@ import { NO_ENCONTRADA, acceso, termino, type Acceso, type Equipo } from './acce
 
 /*
  * El día y una clase, como los ve el equipo en el panel. Lo de salud sale solo en `claseParaEquipo`, solo a quien tiene
- * `acceso.salud` en esa clase y solo por `getHealthMany` (la única lectura). Nada de salud va al registro del servidor,
- * a la bitácora ni a un error.
+ * `acceso.salud` en esa clase y solo por `saludDe`: lesión y embarazo de `getHealthMany` (la única lectura de la salud) y el
+ * contacto de emergencia de `student` (`getEmergencyContacts`, 0028). Nada de salud va al registro del servidor, a la
+ * bitácora ni a un error.
  */
 
 export type SaludParaEquipo = { lesion: string | null; embarazo: boolean; emergencia: { nombre: string; telefono: string } | null };
@@ -248,18 +250,22 @@ async function armar(db: DbOrTx, e: Equipo, rows: ClassRow[], now: Date, detalle
 }
 
 /**
- * Lo de salud para el equipo, por `getHealthMany` (la única lectura). Lesión y embarazo solo con el permiso en pie
- * (`getHealth` ya los vacía si lo retiró); el contacto de emergencia, aunque lo haya retirado (decisión 7). Si no queda
- * nada que enseñar, no viene. Nada de esto va al registro, a la bitácora ni a un error.
+ * Lo de salud para el equipo: lesión y embarazo por `getHealthMany` (la única lectura de la salud), solo con el permiso en
+ * pie (`getHealth` ya los vacía si lo retiró); el contacto de emergencia, de `student` (0028), aunque haya retirado el permiso
+ * o nunca haya llenado su salud (decisión 7). Lo llama quien ya revisó el permiso de salud. Si no queda nada que enseñar, no
+ * viene. Nada de esto va al registro, a la bitácora ni a un error.
  */
 export async function saludDe(db: DbOrTx, ids: string[]): Promise<Map<string, SaludParaEquipo>> {
   const out = new Map<string, SaludParaEquipo>();
-  for (const [id, h] of await getHealthMany(db, ids)) {
-    const conPermiso = h.consentAt !== null;
+  if (ids.length === 0) return out;
+  const [saludes, contactos] = await Promise.all([getHealthMany(db, ids), getEmergencyContacts(db, ids)]);
+  for (const id of new Set(ids)) {
+    const h = saludes.get(id);
+    const conPermiso = !!h && h.consentAt !== null;
     const s: SaludParaEquipo = {
       lesion: conPermiso && h.hasInjury === true && h.injury ? h.injury : null,
       embarazo: conPermiso && h.pregnant === true,
-      emergencia: h.emergencyName || h.emergencyPhone ? { nombre: h.emergencyName, telefono: h.emergencyPhone } : null,
+      emergencia: contactos.get(id) ?? null,
     };
     if (s.lesion || s.embarazo || s.emergencia) out.set(id, s);
   }

@@ -190,6 +190,20 @@
       "when": 1797201053162,
       "tag": "0026_cuenta-con-puesto",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1797336730928,
+      "tag": "0027_contrasena-ofrecida",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1797352080823,
+      "tag": "0028_contacto-y-cortesia",
+      "breakpoints": true
     }
   ]
 }

@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { CODIGO, PANEL_URL, PUERTO, aireDelError, aireEntre, casillaTerminos, correoDe, cuentaNueva, esComputadora, escribirCodigo, llenarDatos, pedirCodigo, ready, revisarAccesibilidad, terminarConocete, visit } from './alumna-helpers';
+import { CODIGO, PANEL_URL, PUERTO, aireDelErrorDeLaLiga, aireEntre, casillaTerminos, correoDe, cuentaNueva, esComputadora, escribirCodigo, llenarDatos, pedirCodigo, ready, revisarAccesibilidad, terminarConocete, visit } from './alumna-helpers';
 
 /**
  * La hoja del celular (D-64): pegada abajo, con 20 px a los lados (E19) y sin pasar de 85 % del alto de la pantalla (717
@@ -49,10 +49,12 @@ test.describe('Entrar', () => {
     await expect(hoja.getByRole('heading', { name: 'Qué gusto verte.' })).toBeVisible();
     // El renglón corto en todos los anchos (`e-hoj-ent-390`, `h-tab-ent-768` y `h-ent-1280` de la 4c); el largo ya no existe.
     const celular = !esComputadora(page);
-    await expect(hoja.getByText('Entra o crea tu cuenta con tu correo.')).toBeVisible();
+    // Sin renglón de apoyo (`j-ent-*`): el título solo, y abajo el renglón con «Entrar» y Google.
+    await expect(hoja.getByText('Entra o crea tu cuenta con tu correo.')).toHaveCount(0);
     await expect(hoja.getByText('Con tu correo entras a tu cuenta o creas una nueva.')).toHaveCount(0);
+    await expect(hoja.getByRole('button', { name: 'Entrar', exact: true })).toBeVisible();
     if (celular) await hojaDeCelular(page, hoja);
-    await expect(hoja.getByRole('button', { name: 'Continuar con Google' })).toBeVisible();
+    await expect(hoja.getByRole('button', { name: 'Entrar con Google' })).toBeVisible();
     // Los Términos se aceptan con la casilla de Tus datos (D-62): por aquí también entra quien ya tiene cuenta.
     await expect(hoja.getByText(/aceptas/)).toHaveCount(0);
     await expect(hoja.getByRole('link')).toHaveCount(0);
@@ -72,17 +74,15 @@ test.describe('Entrar', () => {
       if (tam) await page.setViewportSize({ width: tam[0], height: tam[1] });
       await visit(page, '/entrar');
       const hoja = page.getByRole('dialog');
-      await expect(hoja.getByText(apoyo).filter({ visible: true })).toHaveCount(1);
-      // A 360 el apoyo baja a todo el ancho, a 16 px del renglón del título y la ✕ (`h-360-ent-360`).
-      if (tam?.[0] === 360) expect(await aireEntre(hoja.getByRole('button', { name: 'Cerrar' }), hoja.getByText(apoyo))).toBe(16);
+      await expect(hoja.getByText(apoyo)).toHaveCount(0);
       await hoja.getByLabel('Tu correo').fill('falta@algo');
-      await hoja.getByRole('button', { name: 'Enviarme un código' }).click();
+      await hoja.getByRole('button', { name: /Entra con un código$/ }).click();
       await expect(hoja.getByText('A ese correo le falta algo. ¿Lo revisas?')).toBeVisible();
       await expect(hoja.getByText(apoyo)).toHaveCount(0);
       await hoja.getByLabel('Tu correo').fill(correoDe(page, 'solo'));
       await context.setOffline(true);
       try {
-        await hoja.getByRole('button', { name: 'Enviarme un código' }).click();
+        await hoja.getByRole('button', { name: /Entra con un código$/ }).click();
         await expect(hoja.getByRole('alert').filter({ hasText: 'Parece que no hay internet.' })).toBeVisible();
         await expect(hoja.getByText(apoyo)).toHaveCount(0);
       } finally {
@@ -92,7 +92,8 @@ test.describe('Entrar', () => {
   });
 
   // Un solo renglón de apoyo en todos los anchos (`e-hoj-cod-390`, `h-tab-cod-768` y `h-cod-1280` de la 4c): a quién se
-  // mandó; lo de Spam sale hasta que pide otro código, en ese mismo renglón. En celular, a todo el ancho y en uno.
+  // mandó; lo de Spam sale a los 15 segundos o al pedir otro código, en ese mismo renglón. En celular, a todo el ancho y
+  // en uno.
   test('«Escribe tu código» dice dónde buscarlo al pedir otro, en el mismo renglón', async ({ page }) => {
     await visit(page, '/entrar');
     const correo = correoDe(page, 'spam');
@@ -112,6 +113,49 @@ test.describe('Entrar', () => {
     if (!esComputadora(page)) await enUnRenglonAloAncho(hoja, otro);
     // Lo dice ese renglón: abajo no se repite, solo lo oye el lector de pantalla.
     await expect(hoja.getByRole('status').filter({ hasText: 'Te mandamos un código nuevo.' })).toHaveClass(/(^| )sr-only( |$)/);
+  });
+
+  // Primera crítica, C1 (`l-cod`): a los 15 s el renglón cambia a Spam en su lugar; la hoja no cambia de alto y el reloj sigue.
+  // El reloj de la página se detiene con la hoja abierta y avanza de a un segundo hasta que «Reenviar en 0:…» dice lo
+  // buscado: cada segundo lo agenda el anterior al pintarse, así que un salto de 15 s solo correría uno, y uno de 1 s corre
+  // uno como mucho.
+  test('«Escribe tu código»: a los 15 segundos dice que lo busque en Spam, en el mismo renglón y sin cambiar el alto', async ({ page }) => {
+    await page.clock.install();
+    await visit(page, '/entrar');
+    const correo = correoDe(page, 'spam-15');
+    await pedirCodigo(page, correo);
+    const hoja = page.getByRole('dialog');
+    await expect(hoja).toHaveCSS('translate', 'none');
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 500);
+    const reloj = hoja.getByText(/^Reenviar en 0:\d\d$/);
+    const quedan = async () => Number((await reloj.textContent())!.slice(-2));
+    const hasta = (segundos: number) =>
+      expect
+        .poll(
+          async () => {
+            const texto = await reloj.textContent();
+            if (Number(texto!.slice(-2)) > segundos) {
+              await page.clock.runFor(1_000);
+              // Que se pinte antes de volver a mirar; si el segundo aún no estaba agendado, la vuelta siguiente avanza otro.
+              await expect(reloj).not.toHaveText(texto!, { timeout: 1_000 }).catch(() => {});
+            }
+            return quedan();
+          },
+          { timeout: 30_000, intervals: [50] },
+        )
+        .toBe(segundos);
+    const alto = async () => Math.round((await hoja.boundingBox())!.height);
+    const antes = await alto();
+    await hasta(16);
+    await expect(hoja.getByText('¿No llega? Búscalo en Spam.')).toHaveCount(0);
+    await hasta(15);
+    const spam = hoja.getByText('¿No llega? Búscalo en Spam.');
+    await expect(spam).toBeVisible();
+    await expect(hoja.getByRole('status').filter({ hasText: '¿No llega? Búscalo en Spam.' })).toHaveCount(1);
+    await expect(hoja.getByText(correo, { exact: false })).toHaveCount(0);
+    await expect(hoja.getByText('Reenviar en 0:15')).toBeVisible();
+    expect(await alto()).toBe(antes);
+    if (!esComputadora(page)) await enUnRenglonAloAncho(hoja, spam);
   });
 
   // `h-360-cod-*` de la 4c: si «Lo mandamos a <correo>.» no cabe en un renglón, queda solo el correo, entero; si ni así
@@ -528,7 +572,11 @@ test.describe('Entrar', () => {
     await expect(otro).toBeVisible();
     // Las ligas sueltas (D-61): de 14 px, peso 500, sin línea y con 44 px de alto; en computadora la línea se dibuja al
     // pasar.
+    // El ratón se queda donde se pidió el código (la liga de Entrar); en el código ahí cae una de estas ligas y la línea saldría dibujada.
+    await page.mouse.move(0, 0);
     for (const liga of [otro, page.getByRole('button', { name: 'Cambiar correo' })]) {
+      // La línea vuelve a 0 en 0,4 s tras quitar el ratón: se espera a que termine, no se ablanda lo medido.
+      if (esComputadora(page)) await expect.poll(() => liga.evaluate((b) => getComputedStyle(b.querySelector('span')!, '::after').transform)).toBe('matrix(0, 0, 0, 1, 0, 0)');
       const ve = await liga.evaluate((b) => {
         const linea = getComputedStyle(b.querySelector('span')!, '::after');
         const { fontSize, fontWeight } = getComputedStyle(b);
@@ -746,7 +794,7 @@ test.describe('Entrar', () => {
     await page.goto(`${PANEL_URL}/entrar`);
     await expect(page.locator('#password')).toBeVisible();
     await visit(page, '/entrar');
-    await expect(page.getByRole('button', { name: 'Enviarme un código' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Entra con un código$/ })).toBeVisible();
     await expect(page.locator('#password')).toHaveCount(0);
   });
 });
@@ -771,8 +819,8 @@ test.describe('Entrar, dentro de Instagram', () => {
     await expect(hoja.getByRole('button', { name: 'Copiar la dirección' })).toBeVisible();
     await hoja.getByRole('button', { name: 'Prefiero seguir aquí con mi correo' }).click();
     await expect(hoja.getByLabel('Tu correo')).toBeVisible();
-    await expect(hoja.getByRole('button', { name: 'Continuar con Google' })).toHaveCount(0);
-    await expect(hoja.getByRole('button', { name: 'Enviarme un código' })).toBeVisible();
+    await expect(hoja.getByRole('button', { name: 'Entrar con Google' })).toHaveCount(0);
+    await expect(hoja.getByRole('button', { name: /Entra con un código$/ })).toBeVisible();
   });
 });
 
@@ -783,11 +831,11 @@ test.describe('Entrar, sin internet', () => {
     await hoja.getByLabel('Tu correo').fill(correoDe(page, 'sin-red'));
     await context.setOffline(true);
     try {
-      await hoja.getByRole('button', { name: 'Enviarme un código' }).click();
+      await hoja.getByRole('button', { name: /Entra con un código$/ }).click();
       await expect(hoja.getByText('Parece que no hay internet. Revisa tu conexión y vuelve a intentar.')).toBeVisible();
-      await expect(hoja.getByRole('button', { name: 'Enviarme un código' })).toHaveAccessibleDescription('Parece que no hay internet. Revisa tu conexión y vuelve a intentar.');
-      // H15: 16 px entre el botón y su aviso. Debajo no hay botón.
-      expect(await aireDelError(hoja.getByRole('alert').filter({ hasText: 'Parece que no hay internet.' }))).toEqual({ arriba: 16, abajo: null });
+      await expect(hoja.getByRole('button', { name: /Entra con un código$/ })).toHaveAccessibleDescription('Parece que no hay internet. Revisa tu conexión y vuelve a intentar.');
+      // `j-lcod`: el aviso empieza donde acaba el área de toque de la liga (0) y deja 12 hasta «Entrar».
+      expect(await aireDelErrorDeLaLiga(hoja, hoja.getByRole('alert').filter({ hasText: 'Parece que no hay internet.' }))).toEqual({ liga: 0, entrar: 12 });
     } finally {
       await context.setOffline(false);
     }

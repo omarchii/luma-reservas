@@ -310,6 +310,8 @@ En las tablas, «Computadora» es el renglón del artifact SQ1Ee… y «Celular�
 
 ### Entrar y cuenta nueva
 
+**Cambia con la contraseña (2026-12-15):** Entrar pasa a correo y contraseña con la liga «¿Sin contraseña? Entra con un código», y «Crea tu cuenta» va en dos pasos. Lo de abajo sobre Entrar vale hasta que eso se programe; manda `2026-12-15-alumna-contrasena-design.md`.
+
 | Pantalla | Dirección | Celular | Computadora |
 |---|---|---|---|
 | Entrar | `/entrar` | La de computadora, en la hoja que sube sobre el horario | 2 · Entrar |
@@ -848,7 +850,7 @@ Salió al hacer obligatoria la salud en Conócete (2026-12-11). Mientras no resp
 
 Salió de la revisión final del 2 (5a, 2026-12-14). Mientras no respondan, el código hace lo que dice el punto:
 
-- **Entrar con contraseña:** hoy la alumna entra con un código por correo (o con Google) y la sesión dura 90 días y se renueva con el uso. ¿Quieren que también pueda entrar con contraseña? Para crearla y recuperarla también hace falta que llegue un correo. Mientras, sin contraseña. Entrar con Face ID o huella (passkeys) va como mejora después del primer despliegue.
+- ~~**Entrar con contraseña:** hoy la alumna entra con un código por correo (o con Google) y la sesión dura 90 días y se renueva con el uso. ¿Quieren que también pueda entrar con contraseña? Para crearla y recuperarla también hace falta que llegue un correo. Mientras, sin contraseña. Entrar con Face ID o huella (passkeys) va como mejora después del primer despliegue.~~ **Resuelta el 2026-12-15:** las dueñas autorizaron la contraseña (y las passkeys, que el usuario quitó ese mismo día: la sesión de 90 días basta). El código y Google se quedan. Cómo queda: `2026-12-15-alumna-contrasena-design.md`.
 
 ## 12. Lecturas de esta spec
 

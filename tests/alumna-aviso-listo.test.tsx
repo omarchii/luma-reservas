@@ -1,4 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server';
+import { Bell } from 'lucide-react';
 import { describe, expect, it } from 'vitest';
 import { AvisoListo } from '@/components/alumna/aviso-listo';
 
@@ -72,5 +73,12 @@ describe('el aviso de «Listo»', () => {
     const comun = pinta('Gracias, Sofía. Ya puedes seguir.');
     expect(comun).toContain('text-left');
     expect(frases(comun)[0].clases).toContain('max-[600px]:block');
+  });
+
+  it('con otro ícono en lugar de la palomita (la campana de «Sin avisos…», `l-avs-*-no`), en el mismo lugar y tamaño', () => {
+    const html = renderToStaticMarkup(<AvisoListo aviso={{ texto: 'Sin avisos. Préndelos en Cuenta, Avisos.', n: 1, icono: Bell }} onClose={() => {}} />);
+    expect(html).toContain('lucide-bell');
+    expect(html).not.toContain('lucide-check');
+    expect(html).toMatch(/<svg[^>]*class="[^"]*lucide-bell[^"]*mt-0\.5 size-5 shrink-0 self-start/);
   });
 });

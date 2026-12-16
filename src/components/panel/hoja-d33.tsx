@@ -5,7 +5,7 @@ import { createContext, Fragment, use, useCallback, useEffect, useLayoutEffect, 
 import { Avatar } from '@/components/kit/avatar';
 import { Sheet, type SheetProps } from '@/components/kit/sheet';
 import { medirBotones, vigilarHoja } from '@/lib/panel/botones-fijos';
-import { pxDelTeclado } from '@/lib/panel/teclado';
+import { pxDelTeclado } from '@/lib/teclado';
 import { cn } from '@/lib/utils';
 import { useVentana } from '@/lib/use-ventana';
 

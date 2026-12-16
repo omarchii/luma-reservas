@@ -1,7 +1,7 @@
 import './_env';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { and, asc, desc, eq, gte, lte, ne } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, isNull, lte, ne } from 'drizzle-orm';
 import sharp from 'sharp';
 
 const URL = 'pglite:./.pglite-e2e';
@@ -30,7 +30,8 @@ async function main() {
 
   const { closeDb, db } = await import('../src/db');
   const { runMigrations } = await import('../src/db/migrate');
-  const { account, student, teamMember, user } = await import('../src/db/schema');
+  const { account, student, studentAccount, teamMember, user } = await import('../src/db/schema');
+  const { hashPassword } = await import('better-auth/crypto');
   const { insertMember } = await import('../src/lib/accounts/service');
   const { syncCatalog } = await import('../src/lib/permissions/service');
   const { auth } = await import('../src/lib/auth');
@@ -154,7 +155,7 @@ async function main() {
       const consentVersion = (await getLegalTexts(db)).permisoSalud.version;
       for (const email of ['sofia@prueba.mx', 'carla@prueba.mx']) {
         const [ella] = await db.select({ id: student.id }).from(student).where(eq(student.email, email));
-        await db.insert(studentHealth).values({ studentId: ella.id, hasInjury: false, injury: '', pregnant: false, emergencyName: '', emergencyPhone: '', consentAt: new Date(), consentVersion });
+        await db.insert(studentHealth).values({ studentId: ella.id, hasInjury: false, injury: '', pregnant: false, consentAt: new Date(), consentVersion });
       }
     }
 
@@ -285,7 +286,6 @@ async function main() {
         await db.insert(studentNotification).values([
           n(`liberado:${entry.id}:${hace(3).getTime()}`, 'lugar_liberado', 'Se liberó tu lugar', 'Hoy 7:00 PM con Valeria', 3, false),
           n(`e2e:cap2e:${clave}:cancelada`, 'clase_cancelada', 'El estudio canceló tu clase', 'Mié 2, 7:00 PM. Tu clase regresó a tu paquete', 60 * 24 + 30, false),
-          n(`e2e:cap2e:${clave}:hecha`, 'reserva_hecha', 'Reservaste tu clase', 'Hoy 10:00 AM con Mary Tere · reformer 3', 60 * 24 * 2 + 30, true),
           n(`e2e:cap2e:${clave}:recordatorio`, 'recordatorio', 'Tu clase es en 3 horas', 'Sáb 28, 9:00 AM con Gaby', 60 * 24 * 2 + 90, true),
           n(`e2e:cap2e:${clave}:meta`, 'meta', 'Llegaste a 10 clases', 'La que sigue: 25', 60 * 24 * 60, true),
         ]);
@@ -1084,7 +1084,8 @@ async function main() {
       const [clara, diana, elsa, fany] = [await alumnaC('Clara'), await alumnaC('Diana'), await alumnaC('Elsa'), await alumnaC('Fany')];
       await directaC(clara, lista, 0, 'reservada', 'llego');
       for (const [i, a] of [diana, elsa, fany].entries()) await directaC(a, lista, i + 1);
-      await db.insert(studentHealth).values({ studentId: fany.id, hasInjury: true, injury: 'Rodilla derecha', pregnant: false, emergencyName: 'Luis', emergencyPhone: '+52 998 000 0000', consentAt: ahora, consentVersion: (await getLegalTexts(db)).permisoSalud.version });
+      await db.insert(studentHealth).values({ studentId: fany.id, hasInjury: true, injury: 'Rodilla derecha', pregnant: false, consentAt: ahora, consentVersion: (await getLegalTexts(db)).permisoSalud.version });
+      await db.update(student).set({ emergencyName: 'Luis', emergencyPhone: '+52 998 000 0000' }).where(eq(student.id, fany.id));
       clasesJson.lista = datoDeClase(lista, empezo);
 
       // Cancelar tarde: una clase llena que empieza en unas 2 horas; Lola, en espera. Llena, la alumna tampoco la reserva.
@@ -1267,8 +1268,12 @@ async function main() {
         if (instanteA(c.localDate, c.time).getTime() - ahora.getTime() < (cancelarHoras + 1) * 3_600_000) throw new Error(`Datos de Alumnas: la clase de ${quien} (${c.localDate} ${c.time}) está demasiado cerca: «Cambiarla» dejaría de salir mientras corren las pruebas.`);
       }
     };
-    const salud = async (studentId: string, s: { hasInjury: boolean; injury?: string; pregnant: boolean; emergencyName: string; emergencyPhone: string }) =>
-      db.insert(saludA).values({ studentId, injury: '', ...s, consentAt: ahora, consentVersion: (await legalesA(db)).permisoSalud.version });
+    const salud = async (studentId: string, s: { hasInjury: boolean; injury?: string; pregnant: boolean; emergencyName: string; emergencyPhone: string }) => {
+      // El contacto vive en `student` desde la 0028; lo demás, en su salud.
+      const { emergencyName, emergencyPhone, ...h } = s;
+      await db.update(student).set({ emergencyName, emergencyPhone }).where(eq(student.id, studentId));
+      return db.insert(saludA).values({ studentId, injury: '', ...h, consentAt: ahora, consentVersion: (await legalesA(db)).permisoSalud.version });
+    };
     /** Cómo va cada una en `alumnas.json` (regla 7): nombre y apellido; solo el nombre (la 8); la forma de la 10 a la 12; la de la 4. */
     const yo = (a: { id: string; name: string; lastName: string }) => ({ id: a.id, nombre: `${a.name} ${a.lastName}` });
     const suyo = (a: { id: string; name: string }) => ({ id: a.id, nombre: a.name });
@@ -1720,7 +1725,8 @@ async function main() {
       }
       await directaC(await alumnaC('Olivia'), p9.id, 0, 'tomada');
       // La salud de hace más de `saludDiasAtras` días (de arranque, 2): la coach de esa clase ya no la ve; Gerencia sí (B5).
-      await db.insert(studentHealth).values({ studentId: enP8.Laura.id, hasInjury: true, injury: 'Hombro izquierdo', pregnant: false, emergencyName: 'Marta', emergencyPhone: '+52 998 000 0001', consentAt: ahora, consentVersion: (await getLegalTexts(db)).permisoSalud.version });
+      await db.insert(studentHealth).values({ studentId: enP8.Laura.id, hasInjury: true, injury: 'Hombro izquierdo', pregnant: false, consentAt: ahora, consentVersion: (await getLegalTexts(db)).permisoSalud.version });
+      await db.update(student).set({ emergencyName: 'Marta', emergencyPhone: '+52 998 000 0001' }).where(eq(student.id, enP8.Laura.id));
 
       // Después de lo armado (nadie crea clases ahí): de lunes a viernes, uno por escenario.
       const lejos: string[] = [];
@@ -1898,6 +1904,22 @@ async function main() {
         }
       }
     }
+
+    // Contraseña de la alumna (Decidido en el plan 15): a todas las sembradas ya se les ofreció «Crea tu contraseña»; si
+    // no, la hoja taparía las pruebas de siempre que entran con código.
+    await db.update(student).set({ passwordOfferedAt: new Date() }).where(isNull(student.passwordOfferedAt));
+
+    // Las cuentas de la contraseña (contrasena.alumna.ts y capturas-acceso.alumna.ts).
+    const conContrasena = async (email: string, name: string, password: string | null, ofrecida: boolean) => {
+      const id = randomUUID();
+      await db.insert(student).values({ id, name, lastName: 'Acceso', email, ...datos(), passwordOfferedAt: ofrecida ? new Date() : null });
+      if (password) {
+        await db.insert(studentAccount).values({ id: randomUUID(), accountId: id, providerId: 'credential', userId: id, password: await hashPassword(password) });
+      }
+    };
+    await conContrasena('acceso-con@prueba.mx', 'Valeria', 'Reformer2026', true);
+    await conContrasena('acceso-sin@prueba.mx', 'Mariana', null, false);
+    await conContrasena('acceso-cambia@prueba.mx', 'Daniela', 'Reformer2026', true);
   } finally {
     await closeDb();
   }

@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test';
-import { ALUMNA, abrirUnaClase, aireDelError, correoDe, esComputadora, visit } from './alumna-helpers';
+import { ALUMNA, abrirUnaClase, aireDelError, aireDelErrorDeLaLiga, correoDe, esComputadora, visit } from './alumna-helpers';
 
 /*
  * H15 (nota general del usuario, dos veces): el aviso de un botón que falló va a 16 px del botón, arriba y abajo,
@@ -16,14 +16,16 @@ async function esperaAire(error: Locator) {
 }
 
 test.describe('Los errores con aire, sin sesión', () => {
-  test('Entrar: «Enviarme un código» sin internet', async ({ page, context }) => {
+  test('Entrar: la liga del código sin internet', async ({ page, context }) => {
     await visit(page, '/entrar');
     const hoja = page.getByRole('dialog');
     await hoja.getByLabel('Tu correo').fill(correoDe(page, 'aire'));
     await context.setOffline(true);
     try {
-      await hoja.getByRole('button', { name: 'Enviarme un código' }).click();
-      await esperaAire(hoja.getByRole('alert').filter({ hasText: SIN_INTERNET }));
+      await hoja.getByRole('button', { name: /Entra con un código$/ }).click();
+      // `j-lcod`: el error de la liga va pegado a ella (0) y a 12 de «Entrar»; no es el aire de 16 de un botón.
+      await expect(hoja.getByRole('alert').filter({ hasText: SIN_INTERNET })).toBeVisible();
+      expect(await aireDelErrorDeLaLiga(hoja, hoja.getByRole('alert').filter({ hasText: SIN_INTERNET }))).toEqual({ liga: 0, entrar: 12 });
       // El círculo con «i», como el resto de la app (decidido por el usuario el 2026-12-12; antes, el wifi tachado del 2b).
       await expect(hoja.getByRole('alert').filter({ hasText: SIN_INTERNET }).locator('svg')).toHaveClass(/lucide-info/);
     } finally {

@@ -1,0 +1,49 @@
+import { describe, expect, it } from 'vitest';
+import type { EmailFooter } from '@/lib/email/footer';
+import { passwordChangedEmail, passwordCodeEmail, passwordCreatedEmail } from '@/lib/email/templates';
+
+const footer: EmailFooter = { whatsapp: { texto: '+52 998 407 8307', url: 'https://wa.me/529984078307' }, direccion: 'Av. Las Torres' };
+const assetsBase = 'https://app.lumapilates.mx/correo';
+const cuando = 'Martes 15 de diciembre, 7:12 PM';
+
+describe('passwordCodeEmail', () => {
+  it('para crear: el código en el asunto, «crear» y «sigue sin contraseña»', () => {
+    const m = passwordCodeEmail({ code: '482916', minutes: 10, tiene: false, footer, assetsBase });
+    expect(m.subject).toBe('482916 es tu código para tu contraseña de LÜMA');
+    expect(m.text).toContain('Tu código para tu contraseña');
+    expect(m.text).toContain('Escribe este código en la app de LÜMA para crear tu contraseña.');
+    expect(m.text).toContain('En 10 minutos');
+    expect(m.text).toContain('Si no lo pediste, ignora este correo: tu cuenta sigue sin contraseña.');
+    expect(m.html).not.toContain('/api/');
+  });
+
+  it('para cambiar: «cambiar» y «sigue igual»', () => {
+    const m = passwordCodeEmail({ code: '482916', minutes: 10, tiene: true, footer, assetsBase });
+    expect(m.text).toContain('para cambiar tu contraseña.');
+    expect(m.text).toContain('tu contraseña sigue igual.');
+  });
+});
+
+describe('avisos de la contraseña', () => {
+  it('«Creaste tu contraseña de LÜMA», con nombre, cuándo y qué hacer si no fue ella', () => {
+    const m = passwordCreatedEmail({ name: 'Sofía', cuando, footer, assetsBase });
+    expect(m.subject).toBe('Creaste tu contraseña de LÜMA');
+    expect(m.text).toContain('Hola, Sofía: ya puedes entrar a la app de LÜMA con tu correo y tu contraseña.');
+    expect(m.text).toContain('Si un día la olvidas, entras con un código a tu correo.');
+    expect(m.text).toContain(cuando);
+    expect(m.text).toContain('Si no fuiste tú, entra con un código a tu correo, cámbiala en Tu cuenta y escríbenos.');
+    expect(m.text).not.toContain('sesión');
+  });
+
+  it('«Cambiaste tu contraseña de LÜMA» dice que se cerraron las otras sesiones', () => {
+    const m = passwordChangedEmail({ name: 'Sofía', cuando, footer, assetsBase });
+    expect(m.subject).toBe('Cambiaste tu contraseña de LÜMA');
+    expect(m.text).toContain('Hola, Sofía: desde hoy entras a la app de LÜMA con tu contraseña nueva.');
+    expect(m.text).toContain('Cerramos tu sesión en tus otros aparatos; ahí entras de nuevo. Tus clases, tu paquete y tus datos siguen igual.');
+  });
+
+  it('sin nombre (la carrera del paso 2): «Hola:»', () => {
+    expect(passwordChangedEmail({ name: '', cuando, footer, assetsBase }).text).toContain('Hola: desde hoy entras');
+    expect(passwordCreatedEmail({ name: '', cuando, footer, assetsBase }).text).toContain('Hola: ya puedes entrar');
+  });
+});

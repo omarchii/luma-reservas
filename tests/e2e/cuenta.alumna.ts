@@ -84,6 +84,8 @@ test.describe('Tu cuenta', () => {
     // de Mis datos (todo se recorre 1 px), y va a 10 de su etiqueta.
     expect(medidas[0]).toMatchObject({ arriba: 3, linea: null, ico: [19, 20], chev: 18, texto: 55 });
     expect(medidas[1]).toMatchObject({ linea: ['16px', '16px', '1px', 'rgba(44, 44, 44, 0.1)'], ico: [19, 20], chev: 18, texto: 55 });
+    // Acceso (`k-cta-390`): «Contraseña» es un botón entre Mis datos y Avisos, con las mismas medidas que los demás.
+    expect(medidas[2]).toMatchObject({ linea: ['16px', '16px', '1px', 'rgba(44, 44, 44, 0.1)'], ico: [19, 20], chev: 18, texto: 55 });
     await expect(tarjeta).toHaveCSS('border-top-width', '1px');
     await expect(tarjeta).toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');
     for (const grupo of ['Tú', 'Ayuda']) {
@@ -92,7 +94,7 @@ test.describe('Tu cuenta', () => {
       expect(Math.round(hueco), `${grupo}: de la etiqueta a la tarjeta`).toBe(10);
     }
     // 12 + el título (25.5) + 1 + el detalle (20.3) + 12, y 1 más con la línea de arriba.
-    expect(medidas.map((m) => m.alto)).toEqual([71, 72]);
+    expect(medidas.map((m) => m.alto)).toEqual([71, 72, 72]);
   });
 
   // Comparación de la tanda 4 de la 4c (parte B, 1): a 360 el detalle de «Pon LÜMA en tu inicio» bajaba a dos renglones y la

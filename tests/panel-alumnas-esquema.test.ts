@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
-import { booking, packageAdjustment, packageSale, packageSalePayment, studentNote, user } from '@/db/schema';
+import { booking, cortesiaVista, packageAdjustment, packageSale, packageSalePayment, studentNote, user } from '@/db/schema';
 import { grantPackage } from '@/lib/booking/packages';
 import { syncCatalog } from '@/lib/permissions/service';
 import { createTestDb, makeMember } from './helpers/db';
@@ -67,6 +67,12 @@ describe('tablas de Alumnas del panel', () => {
     const cortesiaId = randomUUID();
     await db.insert(packageSale).values({ id: cortesiaId, packageId: regalo, studentId: ana, totalCents: 0, listPriceCents: 60000, cortesia: true, createdAt: NOW });
     await expect(db.delete(packageSale).where(eq(packageSale.id, cortesiaId))).rejects.toMatchObject(blocked);
+    // 0028 («Preguntas», 1): la cortesía vista va en su tabla, también solo de agregar, y solo con una cortesía de su alumna.
+    await db.insert(cortesiaVista).values({ saleId: cortesiaId, studentId: ana, seenAt: NOW });
+    await expect(db.insert(cortesiaVista).values({ saleId, studentId: ana, seenAt: NOW })).rejects.toMatchObject({ cause: { message: expect.stringMatching(/Solo se marca vista una cortesía/) } });
+    await expect(db.update(cortesiaVista).set({ seenAt: NOW }).where(eq(cortesiaVista.saleId, cortesiaId))).rejects.toMatchObject(blocked);
+    await expect(db.delete(cortesiaVista).where(eq(cortesiaVista.saleId, cortesiaId))).rejects.toMatchObject(blocked);
+    expect(await db.select().from(cortesiaVista)).toHaveLength(1);
     expect(await db.select().from(packageSale)).toHaveLength(2);
     expect(await db.select().from(packageSalePayment)).toHaveLength(2);
   });

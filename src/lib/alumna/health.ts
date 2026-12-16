@@ -3,7 +3,6 @@ import { z } from 'zod';
 import type { Db, DbOrTx } from '@/db';
 import { student, studentHealth } from '@/db/schema';
 import { getLegalTexts } from '@/lib/legal/texts';
-import { normalizePhone } from '@/lib/phone';
 import { parseInput } from '@/lib/validation';
 
 /*
@@ -20,19 +19,6 @@ export const healthSchema = z
       injury: z.string({ error: 'Revisa los datos.' }).trim().max(500, 'Es muy largo. Usa hasta 500 letras.'),
       /** null = no contestó. */
       pregnant: z.boolean({ error: 'Revisa los datos.' }).nullable(),
-      emergencyName: z.string({ error: 'Revisa los datos.' }).trim().max(80, 'Es muy largo. Usa hasta 80 letras.'),
-      emergencyPhone: z
-        .string({ error: 'Revisa los datos.' })
-        .trim()
-        .transform((v, ctx) => {
-          if (!v) return '';
-          const phone = /[^+\d\s().-]/.test(v) || v.length > 40 ? null : normalizePhone(v);
-          if (!phone) {
-            ctx.addIssue({ code: 'custom', message: 'Revisa el celular de tu contacto: le faltan o le sobran números.' });
-            return z.NEVER;
-          }
-          return phone.display;
-        }),
       /** El permiso: sin marcarlo no se guarda nada. Dice lo mismo que la pantalla (`CONOCETE_PERMISO_FALTA`). */
       consent: z.literal(true, { error: 'Marca la casilla para guardar lo de tu salud.' }),
     },
@@ -47,8 +33,8 @@ export const healthSchema = z
 
 /**
  * Lesión y embarazo se contestan siempre («No» o «Sí»), además de la casilla, en el alta (Conócete) y en Tu salud de la
- * cuenta (decidido por el usuario el 2026-12-12); el contacto de emergencia puede ir vacío. La pantalla no deja seguir sin
- * contestar; esto cuida al servidor. «No contestó» (null) solo queda al borrar sus datos (`withdrawHealth`).
+ * cuenta (decidido por el usuario el 2026-12-12). La pantalla no deja seguir sin contestar; esto cuida al servidor.
+ * «No contestó» (null) solo queda al borrar sus datos (`withdrawHealth`).
  */
 const saveHealthSchema = healthSchema
   .refine((v) => v.hasInjury !== null, { path: ['hasInjury'], message: 'Revisa los datos.' })
@@ -59,8 +45,6 @@ export type Health = {
   hasInjury: boolean | null;
   injury: string;
   pregnant: boolean | null;
-  emergencyName: string;
-  emergencyPhone: string;
   /** Cuándo dio el permiso que sigue en pie. Vacío si lo retiró (y entonces lesión y embarazo también salen vacíos). */
   consentAt: Date | null;
   /**
@@ -73,7 +57,7 @@ export type Health = {
 /**
  * Lo de salud de una alumna. **La única lectura de `student_health`**: el panel también pasa por aquí.
  * Con el permiso retirado nadie lee lesión ni embarazo, aunque quedara algo en la base (decidido por el usuario el
- * 2026-12-01); el contacto de emergencia sí se queda.
+ * 2026-12-01).
  */
 export async function getHealth(db: DbOrTx, studentId: string): Promise<Health | null> {
   const [row] = await db.select().from(studentHealth).where(eq(studentHealth.studentId, studentId));
@@ -89,15 +73,13 @@ export async function getHealthMany(db: DbOrTx, studentIds: string[]): Promise<M
 
 type HealthRow = typeof studentHealth.$inferSelect;
 
-/** Con el permiso retirado nadie lee lesión ni embarazo; el contacto de emergencia se queda (2026-12-01). */
+/** Con el permiso retirado nadie lee lesión ni embarazo (2026-12-01). */
 function toHealth(row: HealthRow): Health {
   const withdrawn = row.consentWithdrawnAt !== null;
   return {
     hasInjury: withdrawn ? null : row.hasInjury,
     injury: withdrawn ? '' : row.injury,
     pregnant: withdrawn ? null : row.pregnant,
-    emergencyName: row.emergencyName,
-    emergencyPhone: row.emergencyPhone,
     consentAt: withdrawn ? null : row.consentAt,
     withdrawnAt: row.consentWithdrawnAt,
   };
@@ -121,7 +103,7 @@ export async function saveHealth(db: Db, studentId: string, raw: unknown, now: D
   const input = parseInput(saveHealthSchema, raw);
   // La versión del permiso vigente (textosLegales): si el texto cambió, el permiso de antes se renueva con fecha de hoy.
   const consentVersion = (await getLegalTexts(db)).permisoSalud.version;
-  const data = { hasInjury: input.hasInjury, injury: input.injury, pregnant: input.pregnant, emergencyName: input.emergencyName, emergencyPhone: input.emergencyPhone };
+  const data = { hasInjury: input.hasInjury, injury: input.injury, pregnant: input.pregnant };
   // ¿El permiso guardado sigue en pie? Se lee de la fila que ya está (no de `excluded`, que es lo que llega).
   const standing = sql`${studentHealth.consentAt} is not null and ${studentHealth.consentWithdrawnAt} is null and ${studentHealth.consentVersion} = ${consentVersion}`;
   await db.transaction(async (tx) => {
@@ -144,7 +126,7 @@ export async function saveHealth(db: Db, studentId: string, raw: unknown, now: D
 
 /**
  * Tu salud › «Borrar mis datos de salud»: lesión y embarazo quedan como «no contestó», el permiso queda retirado con
- * su fecha y el contacto de emergencia se queda. No toca `healthAskedAt`: no se le vuelve a pedir Conócete.
+ * su fecha (el contacto de emergencia vive en `student` y no se toca). No toca `healthAskedAt`: no se le vuelve a pedir Conócete.
  * Borra siempre, aunque el permiso ya estuviera retirado; si ya lo estaba, conserva la primera fecha.
  * Devuelve false si no había fila (nunca guardó nada).
  */

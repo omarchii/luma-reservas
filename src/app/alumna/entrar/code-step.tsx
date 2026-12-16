@@ -9,6 +9,7 @@ import { ASheetHeader } from '@/components/alumna/sheet';
 import { ATextLink } from '@/components/alumna/text-link';
 import { alumnaAuthClient } from '@/lib/alumna-auth-client';
 import { authMessage, type AuthError } from '@/lib/alumna/auth-messages';
+import { NO_LLEGA, OTRO_MANDADO, apoyoDelCodigo } from '@/lib/alumna/codigo-apoyo';
 import { cn } from '@/lib/utils';
 
 /** Cuánto espera para poder pedir otro código. */
@@ -20,13 +21,15 @@ type Props = {
   onChangeEmail: () => void;
   /** El código era el bueno y ya hay sesión. */
   onEntered: () => Promise<void>;
+  /** «Entrando…» empieza (`true`) o el código no era (`false`): mientras entra, la hoja no se cierra. */
+  onEntrando?: (entrando: boolean) => void;
 };
 
 /**
  * Escribe tu código (renglón 3 de computadora). Al sexto número entra sola, sin botón. Si el código no es, las
  * casillas se sacuden y el aviso va pegado a ellas, en tierra; lo que escriba después empieza de nuevo (`ACodeInput`).
  */
-export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
+export function CodeStep({ email, onChangeEmail, onEntered, onEntrando }: Props) {
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -73,6 +76,7 @@ export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
   async function check(value: string) {
     setResendFailed(false);
     setBusy(true);
+    onEntrando?.(true);
     setError(null);
     setErrorCode(undefined);
     setErrorOffline(false);
@@ -80,6 +84,7 @@ export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
     const { error: failed } = await alumnaAuthClient.signIn.emailOtp({ email, otp: value }).catch(offline);
     if (failed) {
       setBusy(false);
+      onEntrando?.(false);
       setError(authMessage(failed));
       setErrorCode(failed.code);
       setErrorOffline(!failed.status);
@@ -127,15 +132,38 @@ export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
     setWait(RESEND_SECONDS);
   }
 
+  // A los 15 segundos de mandado (el reloj de «Reenviar» empieza en 30), el renglón cambia a Spam en su lugar (`l-cod`).
+  const apoyo = apoyoDelCodigo({ otroMandado: sentAgain, segundos: RESEND_SECONDS - wait });
+  // La entrada de Spam corre solo al cambiar con el renglón a la vista: con un error se apaga, y al quitarlo (el renglón
+  // vuelve de `hidden`) no se repite.
+  const [apoyoAntes, setApoyoAntes] = useState(apoyo);
+  const [entra, setEntra] = useState(false);
+  if (apoyoAntes !== apoyo) {
+    setApoyoAntes(apoyo);
+    setEntra(apoyo === 'spam' && !error);
+  }
+  if (entra && error) setEntra(false);
+
   return (
     <>
       {/* Un solo renglón de apoyo en todos los anchos (`e-hoj-cod-390`, `h-tab-cod-768` y `h-cod-1280` de la 4c): a quién se
-          mandó o, al pedir otro, que lo busque en Spam; con un error, el error va solo. En celular, a todo el ancho. */}
+          mandó o, al pedir otro, que lo busque en Spam; con un error, el error va solo. En celular, a todo el ancho.
+          A los 15 segundos, si no ha pedido otro, el renglón dice que lo busque en Spam (primera crítica, C1). */}
       <ASheetHeader
         title="Escribe tu código."
         leadAncho
         leadClassName={error ? 'hidden' : undefined}
-        lead={sentAgain ? 'Te mandamos otro. Búscalo en Spam.' : <CorreoMandado email={email} />}
+        lead={
+          apoyo === 'otro' ? (
+            OTRO_MANDADO
+          ) : (
+            // `role="status"` desde que abre, para que el lector diga el cambio a Spam (una región que nace con su texto no
+            // siempre se anuncia). Aparece sin mover nada (`gl-ent`); con movimiento reducido, de golpe.
+            <span role="status" className="block min-w-0">
+              {apoyo === 'spam' ? <span className={cn('block truncate', entra && 'motion-safe:animate-[a-viene_.35s_ease-out_both]')}>{NO_LLEGA}</span> : <CorreoMandado email={email} />}
+            </span>
+          )
+        }
       />
       <div className="flex flex-col gap-3">
         <div className={BLOQUE_CODIGO}>
@@ -180,7 +208,7 @@ export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
           {resendFailed ? <ASinInternet id="reenvio-falla" /> : null}
         </div>
       )}
-      {/* Lo de Spam sale hasta que pide otro código, en el renglón de arriba (en todos los anchos desde la 4c, `h-cod-*`). */}
+      {/* Lo de Spam sale a los 15 segundos o al pedir otro código, en el renglón de arriba. */}
       {/* A3 del C8: al terminar «Reenviar en 0:…» la liga aparece sola; el lector lo dice una vez. Siempre en la página
           (vacío mientras corre la espera) para que el cambio se anuncie; escondido, no cambia cómo se ve. */}
       <p role="status" className="sr-only">

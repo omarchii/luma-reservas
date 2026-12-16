@@ -11,6 +11,8 @@ import { claseParaEquipo } from '@/lib/equipo/dia';
 import { conSinEnterarse, leerTeEsperan } from '@/lib/equipo/inicio/te-esperan';
 import { leerReformers, previaSacar, sacarDeUso } from '@/lib/equipo/reformers';
 import { book } from '@/lib/booking/book';
+import { notifyStudent } from '@/lib/booking/core';
+import { notices } from '@/lib/booking/notices';
 import { reabrir } from '@/lib/booking/reabrir';
 import { grantPackage } from '@/lib/booking/packages';
 import { createTestDb } from './helpers/db';
@@ -75,6 +77,7 @@ describe('la hoja', () => {
   it('un id que no es de un aviso de clase: ya no hace falta avisarle', async () => {
     const rec = await makeEquipo(db, 'recepcion');
     await expect(leerNoSeEntero(db, rec, { avisoId: 'no-es-uuid' }, NOW)).rejects.toThrow('Ya no hace falta avisarle.');
+    await notifyStudent(db, llena[0].studentId, notices.reservaHecha(llena[0].bookingId, { when: 'Mié 25 nov · 8:00 AM', time: '8:00 AM', coach: 'Gaby' }, llena[0].reformerNumber));
     const [{ id: reserva }] = await db.select({ id: studentNotification.id }).from(studentNotification)
       .where(and(eq(studentNotification.studentId, llena[0].studentId), eq(studentNotification.kind, 'reserva_hecha')));
     await expect(leerNoSeEntero(db, rec, { avisoId: reserva }, NOW)).rejects.toThrow('Ya no hace falta avisarle.');

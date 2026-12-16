@@ -11,6 +11,7 @@ import { acceso } from '@/lib/equipo/acceso';
 import { notices } from '@/lib/booking/notices';
 import { cambiarCoach, cancelarClase, cerrarDia, moverClase } from '@/lib/equipo/clases';
 import { claseParaEquipo } from '@/lib/equipo/dia';
+import { ponContacto } from './helpers/contacto';
 import { createTestDb } from './helpers/db';
 import { SISTEMA, at, fillClass, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
@@ -266,7 +267,8 @@ describe('la suplente que llega con la clase empezada (decisión del usuario, 20
     const gaby = await makeEquipo(db, 'coach', { coachId: studio.coachId });
     const suplente = await makeEquipo(db, 'coach', { coachId: mary.id });
     const [primera] = await db.select().from(booking).where(eq(booking.classId, cls));
-    await db.insert(studentHealth).values({ studentId: primera.studentId, hasInjury: true, injury: 'Rodilla', pregnant: false, emergencyName: 'Luis', emergencyPhone: '998 000 0000', consentAt: NOW, consentVersion: '1' });
+    await db.insert(studentHealth).values({ studentId: primera.studentId, hasInjury: true, injury: 'Rodilla', pregnant: false, consentAt: NOW, consentVersion: '1' });
+    await ponContacto(db, primera.studentId, 'Luis', '998 000 0000');
     const media = at('2026-11-25', '08:03');
     const [antes] = await db.select().from(classSession).where(eq(classSession.id, cls));
     expect(acceso(await makeEquipo(db, 'duena'), antes, media, DEFAULT_BOOKING_RULES).cambiarCoach).toBe(true);

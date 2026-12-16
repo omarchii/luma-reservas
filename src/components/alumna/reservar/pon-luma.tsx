@@ -1,64 +1,126 @@
 'use client';
 
-import { Check, EllipsisVertical, Share, SquarePlus, createLucideIcon, type LucideIcon } from 'lucide-react';
-import { useSyncExternalStore, type ReactNode } from 'react';
+import { Check, ChevronDown, Ellipsis, EllipsisVertical, Share, SquarePlus, createLucideIcon, type LucideIcon } from 'lucide-react';
+import { Fragment, useSyncExternalStore, type ReactNode } from 'react';
 import { AButton } from '@/components/alumna/button';
 import { ADesplegable } from '@/components/alumna/desplegable';
 import { ASheet, ASheetHeader } from '@/components/alumna/sheet';
 import { estaInstalada } from '@/lib/alumna/instalada';
-import { INSTALL_STEPS, NO_APARECE, installDevice, installLead, type InstallDevice } from '@/lib/alumna/instalar';
+import { ANDROID_STEPS, NO_APARECE, PASOS_IPHONE, installDevice, installLead, type IconoSafari, type InstallDevice, type IphoneDevice, type Pedazo } from '@/lib/alumna/instalar';
 import { cn } from '@/lib/utils';
 
-/** El menú de la página de Safari 27: una hoja con dos renglones debajo (`gamenu` del dibujo, aproximado). Lucide no lo trae. */
-const MenuDeLaPagina = createLucideIcon('menu-de-la-pagina', [
-  ['rect', { x: '4', y: '4', width: '16', height: '10', rx: '1.5', key: 'hoja' }],
-  ['path', { d: 'M4 17.5h16', key: 'renglon' }],
-  ['path', { d: 'M4 20.5h9', key: 'renglon-corto' }],
+/** Las tres líneas de Safari 27 (`lineas` de mas-3e-l.js): dos largas y una corta, como en el iPhone del usuario. Lucide no la trae así. */
+const TresLineas = createLucideIcon('tres-lineas', [
+  ['path', { d: 'M3 6h18', key: 'l1' }],
+  ['path', { d: 'M3 12h18', key: 'l2' }],
+  ['path', { d: 'M3 18h12', key: 'l3' }],
 ]);
 
-/**
- * Los «•••» de Safari 26 (`puntos` del dibujo): tres puntos, con el trazo 2 de los pasos. Los de lucide son aros de 1 de radio y, con su
- * trazo, salen gruesos y se ven casi en carbón; estos quedan en el gris claro del dibujo.
- */
-const TresPuntos = createLucideIcon('tres-puntos', [['path', { d: 'M6 12h.01M12 12h.01M18 12h.01', key: 'puntos' }]]);
+/** Los íconos de Android, en el orden de ANDROID_STEPS (src/lib/alumna/instalar.ts). */
+const ICONOS_ANDROID: LucideIcon[] = [EllipsisVertical, SquarePlus, Check];
 
-/** El ícono de cada paso, en el orden de INSTALL_STEPS (src/lib/alumna/instalar.ts). */
-const ICONOS: Record<InstallDevice, LucideIcon[]> = {
-  ios27: [MenuDeLaPagina, Share, SquarePlus, Check],
-  ios26: [TresPuntos, Share, SquarePlus, Check],
-  ios18: [Share, SquarePlus, Check],
-  ios: [MenuDeLaPagina, Share, SquarePlus, Check],
-  android: [EllipsisVertical, SquarePlus, Check],
-};
-
-/** Un paso ya listo para pintarse. */
+/** Un paso ya listo para pintarse con `PasosLista` (Android y «Desde otra app»). */
 export type Paso = { que: ReactNode; donde: string; icon: LucideIcon };
 
-/** Lo que toca. «•••» solo se ve: el lector de pantalla dice «Más», como lo nombra el iPhone. */
-function loQueToca(que: string): ReactNode {
-  const [antes, despues] = que.split('•••');
-  if (despues === undefined) return que;
-  return (
-    <>
-      {antes}
-      <span aria-hidden>•••</span>
-      <span className="sr-only">Más</span>
-      {despues}
-    </>
-  );
-}
-
-/** Los pasos de un aparato, con lo que toca en negritas. */
-export function pasosDe(device: InstallDevice): Paso[] {
-  return INSTALL_STEPS[device].map((p, i) => ({
+/** Los pasos de Android, con lo que toca en negritas. */
+export function pasosDeAndroid(): Paso[] {
+  return ANDROID_STEPS.map((p, i) => ({
     que: (
       <>
-        {p.verbo} <b className="font-medium">{loQueToca(p.que)}</b>
+        {p.verbo} <b className="font-medium">{p.que}</b>
       </>
     ),
     donde: p.donde,
-    icon: ICONOS[device][i],
+    icon: ICONOS_ANDROID[i],
   }));
+}
+
+const ICONO_SAFARI: Record<IconoSafari | 'agregar', LucideIcon> = { lineas: TresLineas, puntos: Ellipsis, compartir: Share, agregar: SquarePlus };
+/** La letra de lo que copia la pantalla del iPhone (`font: … system-ui, -apple-system, sans-serif`). */
+const SISTEMA = 'font-[system-ui,-apple-system,sans-serif]';
+/** Blanco con su línea fina, como los botones de Safari (`.gl-ped u`, `.gl-men`, `.gl-agr`). */
+const PIEZA = 'bg-(--a-card) text-ink shadow-[0_0_0_1px_rgb(44_44_44/0.14)]';
+const CIRCULO = cn('grid size-9 shrink-0 place-items-center rounded-full', PIEZA);
+
+/** El ícono de 17 con trazo 1.9 (`.gl-pasos .gl-ped .ic`). */
+function IconoPedazo({ n }: { n: IconoSafari | 'agregar' }) {
+  const I = ICONO_SAFARI[n];
+  return <I aria-hidden className="size-[17px] shrink-0" strokeWidth={1.9} />;
+}
+
+/** El pedazo de pantalla donde se toca (`.gl-ped`). Con la lista a 330 px o menos se va la palabra y queda el ícono. */
+function PedazoDe({ p }: { p: Pedazo }) {
+  switch (p.tipo) {
+    case 'circulos':
+      return (
+        <span className="flex items-center gap-1.5 text-sm text-(--a-txt2)">
+          {p.iconos.map((n, i) => (
+            <Fragment key={n}>
+              {i > 0 ? <em className="not-italic">o</em> : null}
+              <span className={CIRCULO}>
+                <IconoPedazo n={n} />
+              </span>
+            </Fragment>
+          ))}
+        </span>
+      );
+    case 'menu':
+      return (
+        <span className={cn('flex h-9 items-center gap-[7px] rounded-[10px] px-2.5 text-xs leading-none font-normal', PIEZA, SISTEMA, '@max-[330px]:w-9 @max-[330px]:justify-center @max-[330px]:px-0')}>
+          <IconoPedazo n={p.icono} />
+          <em className="whitespace-nowrap not-italic @max-[330px]:hidden">{p.texto}</em>
+        </span>
+      );
+    case 'ver-mas':
+      return (
+        <span className={cn('flex flex-col items-center gap-[3px] text-[11px] leading-none text-ink', SISTEMA)}>
+          <span className={cn(CIRCULO, 'size-[30px] @max-[330px]:size-9')}>
+            <ChevronDown aria-hidden className="size-[17px] shrink-0" strokeWidth={1.9} />
+          </span>
+          <em className="whitespace-nowrap not-italic @max-[330px]:hidden">Ver más</em>
+        </span>
+      );
+    case 'agregar':
+      return <span className={cn('flex h-9 items-center rounded-[18px] px-4 text-xs leading-none font-semibold', PIEZA, SISTEMA)}>Agregar</span>;
+  }
+}
+
+/**
+ * Los pasos de iPhone y iPad (`.gl-pasos` de la crítica 1): cada uno con su número, lo que hace (lo que toca en negritas y
+ * sin partirse), dónde está y, a la derecha, el pedazo de pantalla donde se toca. La lista es contenedor: a 330 px o
+ * menos (la hoja a 360) los renglones se juntan y el pedazo queda en su ícono. `junto`: en la hoja (`.gl-pon`), 56 y 6.
+ * El pedazo no se lee (`aria-hidden`): repite lo que dice el paso.
+ */
+export function PasosIphone({ device, junto = false }: { device: IphoneDevice; junto?: boolean }) {
+  return (
+    // `role="list"`: sin los números del navegador, VoiceOver deja de decir que es una lista.
+    <ol role="list" className="@container flex shrink-0 flex-col">
+      {PASOS_IPHONE[device].map((p, i) => (
+        <li
+          key={i}
+          className={cn(
+            'flex items-center gap-3 not-first:border-t not-first:border-(--a-hair)',
+            junto ? 'min-h-14 py-1.5' : 'min-h-[60px] py-2',
+            '@max-[330px]:min-h-12 @max-[330px]:py-1',
+          )}
+        >
+          <i aria-hidden className="grid size-7 shrink-0 place-items-center rounded-full bg-ink text-sm font-medium text-background not-italic">
+            {i + 1}
+          </i>
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="[&_b]:font-medium [&_b]:whitespace-nowrap">
+              {p.que.map((x, j) => (typeof x === 'string' ? <Fragment key={j}>{x}</Fragment> : <b key={j}>{x.b}</b>))}
+            </span>
+            {p.donde ? <span className="text-sm leading-[1.45] text-balance text-(--a-txt2)">{p.donde}</span> : null}
+          </span>
+          {/* Un `div` (no `span`): las pruebas quitan lo que va en `aria-hidden` hasta su cierre, y aquí no hay otro `div` dentro. */}
+          <div aria-hidden className="flex shrink-0 flex-col items-end">
+            <PedazoDe p={p.pedazo} />
+          </div>
+        </li>
+      ))}
+    </ol>
+  );
 }
 
 /** El aparato donde se puede instalar, o null (en el servidor, antes de hidratar, ya instalada o en computadora). */
@@ -115,15 +177,15 @@ export function NoAparece({ enHoja = false }: { enHoja?: boolean }) {
 
 /**
  * La hoja «Pon LÜMA en tu inicio.» (`g-pon-*` de la 4c): sin ✕, «Entendido» es la salida (D-67) y en celular baja
- * deslizando; «En iPhone · 4 toques» es su único renglón de apoyo. Nada se encoge: si no cabe (a 360 × 740 con la ayuda
- * abierta), llega al tope de 85 % y lo de dentro rueda, con «Entendido» pegado abajo y siempre a la vista (`.hoja>.pie`:
- * 12 px arriba y el degradado de 12 px de transparente a marfil).
+ * deslizando; «En iPhone · 5 toques» es su único renglón de apoyo; a 360 × 740 llega al tope de 85 % y lo de dentro
+ * rueda, con «Entendido» pegado abajo y siempre a la vista (`.hoja>.pie`: 12 px arriba y el degradado de 12 px de
+ * transparente a marfil).
  */
 export function PonLumaSheet({ open, device, onClose }: { open: boolean; device: InstallDevice; onClose: () => void }) {
   return (
     <ASheet open={open} onClose={onClose}>
       <ASheetHeader compact sinCerrar title="Pon LÜMA en tu inicio." lead={installLead(device)} />
-      <PasosLista junto pasos={pasosDe(device)} />
+      {device === 'android' ? <PasosLista junto pasos={pasosDeAndroid()} /> : <PasosIphone junto device={device} />}
       {device === 'android' ? null : (
         <div className="shrink-0">
           <NoAparece enHoja />

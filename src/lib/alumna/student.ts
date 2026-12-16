@@ -14,6 +14,9 @@ export type Alumna = {
   phone: string | null;
   /** "1995-03-14" */
   birthDate: string | null;
+  /** Su contacto de emergencia (Mis datos); vacíos si no lo ha dado. */
+  emergencyName: string;
+  emergencyPhone: string;
   /** Día de Cancún en que completó sus datos. */
   memberSince: string | null;
   /** Cuándo se le pidió lo de salud; vacío si aún no. */
@@ -46,6 +49,8 @@ export async function loadAlumna(db: DbOrTx, id: string): Promise<Alumna | null>
     email: row.email,
     phone: row.phone,
     birthDate: row.birthDate,
+    emergencyName: row.emergencyName,
+    emergencyPhone: row.emergencyPhone,
     memberSince: row.memberSince,
     healthAskedAt: row.healthAskedAt,
     profileComplete,
