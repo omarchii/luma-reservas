@@ -75,11 +75,12 @@ export const TOQUE =
 /** Al pasar el ratón, una clase sube 2 con sombra (`d-fx`, libre-d.css:539). */
 const SUBE = 'lg:hover:-translate-y-0.5 lg:hover:shadow-[var(--sh-card),0_16px_30px_-20px_rgb(70_48_24/.45)] motion-reduce:lg:hover:translate-y-0';
 /**
- * Lo que se abre se llena de blanco (crítica 1, F1; `.c1a :is(.d-cc,.d-gc,…,.d-dias button)`, c1-a.css:50): fondo, sombra y
- * letra en .3 s; el hundirse, en .16 s (en el orden de `TOQUE`: scale, translate, box-shadow, background-color, color). Sin
- * movimiento, nada (`motion-reduce:transition-none` de `TOQUE`).
+ * Lo que se abre se llena de blanco (crítica 1, F1; `.c1a :is(.d-cc,.d-gc,…,.d-dias button)`, c1-a.css:52): fondo, sombra y
+ * letra en .3 s con la curva de siempre (`ease`); el hundirse, en .16 s con `--e-out` (la `--cv` del dibujo), en el orden de
+ * `TOQUE`: scale, translate, box-shadow, background-color, color. Sin movimiento, nada (`motion-reduce:transition-none` de `TOQUE`).
+ * La curva va con `!`: `cn` no reconoce `ease-ui` de `TOQUE` como curva y no la quita.
  */
-const TOQUE_LLENA = cn(TOQUE, 'duration-[160ms,160ms,300ms,300ms,300ms]');
+const TOQUE_LLENA = cn(TOQUE, 'duration-[160ms,160ms,300ms,300ms,300ms] ease-[var(--e-out),var(--e-out),ease,ease,ease]!');
 /** La línea de lo que las alumnas aún no ven, la de la tira de celular (`.c1a-sin`, `.c1a-ds`, c1-a.css:33-35). */
 const SIN_ABRIR = 'shadow-[inset_0_0_0_1px_rgb(44_44_44/.3)]';
 
