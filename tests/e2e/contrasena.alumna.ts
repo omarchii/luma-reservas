@@ -121,7 +121,8 @@ test.describe('Entrar y «Crea tu cuenta», tras la comparación', () => {
     await hoja.getByRole('button', { name: 'Crear mi cuenta' }).click();
 
     await expect(hoja.getByRole('heading', { name: 'Crea tu cuenta.' })).toBeVisible();
-    await expect(hoja.getByText('Tu cuenta está en pausa. Escríbenos y lo vemos.')).toBeVisible();
+    // Llega con la hoja ya cambiada: la nota se anuncia como el aviso que antes iba bajo el botón.
+    await expect(hoja.getByRole('alert')).toContainText('Tu cuenta está en pausa. Escríbenos y lo vemos.');
     await expect(hoja.getByRole('link', { name: /^Escribir por WhatsApp/ })).toBeVisible();
     await expect(hoja.getByLabel('Tu correo')).toHaveValue(correo);
     await expect(hoja.getByLabel('Tu correo')).not.toBeFocused();
@@ -131,21 +132,22 @@ test.describe('Entrar y «Crea tu cuenta», tras la comparación', () => {
     await expect(hoja.getByRole('button', { name: 'Continuar' })).toBeEnabled();
   });
 
-  test('mientras dice «Entrando…», el paso del código va sin ✕ y no se mueve nada', async ({ page }) => {
+  test('mientras dice «Entrando…», el paso del código va sin ✕ y no se mueve nada', async ({ page }, info) => {
     await visit(page, '/entrar');
     const hoja = page.getByRole('dialog');
     await pedirCodigo(page, correoDe(page, 'entrando-sin-x'));
     const titulo = hoja.getByRole('heading', { name: 'Escribe tu código.' });
-    // Dónde queda la letra del título (no su caja: sin la ✕, el renglón le deja más ancho), contada desde la orilla de arriba
-    // de la hoja (la hoja sí crece: abajo sale «Entrando…»), y dónde empieza el renglón de abajo del título.
+    // Dónde queda la letra del título, contada desde la orilla de arriba de la hoja (la hoja sí crece: abajo sale «Entrando…»),
+    // dónde empieza el renglón de abajo del título y cuánto miden de ancho los dos: sin la ✕ queda un hueco de su tamaño, así
+    // que ni el título ni el correo vuelven a medir.
     const lugar = () =>
       titulo.evaluate((h) => {
         const r = document.createRange();
         r.selectNodeContents(h);
         const t = r.getBoundingClientRect();
         const arriba = h.closest('[role="dialog"]')!.getBoundingClientRect().y;
-        const apoyo = h.closest('[data-cabeza]')!.querySelector('p')!.getBoundingClientRect().y;
-        return { x: t.x, y: t.y - arriba, alto: t.height, apoyo: apoyo - arriba };
+        const apoyo = h.closest('[data-cabeza]')!.querySelector('p')!.getBoundingClientRect();
+        return { x: t.x, y: t.y - arriba, alto: t.height, ancho: h.getBoundingClientRect().width, apoyo: apoyo.y - arriba, anchoApoyo: apoyo.width };
       });
     const antes = await lugar();
     await expect(hoja.getByRole('button', { name: 'Cerrar' })).toBeVisible();
@@ -159,8 +161,24 @@ test.describe('Entrar y «Crea tu cuenta», tras la comparación', () => {
     await expect(hoja.getByText('Entrando…')).toBeVisible();
     await expect(hoja.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
     expect(await lugar()).toEqual(antes);
+    // Nada la cierra ni la regresa a Entrar: ni Esc, ni tocar fuera, ni deslizarla (en celular, de la manija).
     await page.keyboard.press('Escape');
+    await page.mouse.click(5, 5);
+    await page.waitForTimeout(700); // lo que tarda en bajar una hoja que sí se cierra
     await expect(titulo).toBeVisible();
+    await expect(hoja.getByText('Entrando…')).toBeVisible();
+    if (info.project.name === 'alumna-telefono') {
+      const manija = hoja.locator('div[aria-hidden].cursor-grab').first();
+      const c = (await manija.boundingBox())!;
+      await page.mouse.move(c.x + c.width / 2, c.y + c.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(c.x + c.width / 2, c.y + c.height / 2 + 200, { steps: 5 });
+      await page.mouse.up();
+      await expect(hoja).toHaveCSS('translate', 'none');
+      await expect(hoja).toBeInViewport();
+    }
+    await expect(titulo).toBeVisible();
+    expect(await lugar()).toEqual(antes);
     soltar();
     await expect(hoja.getByRole('heading', { name: '¿Cómo te llamas?' })).toBeVisible();
   });
