@@ -22,7 +22,6 @@ import { UserFacingError } from '@/lib/errors';
 import { fechaLarga } from '@/lib/fechas-es';
 import { PASSWORD_MAX_LENGTH, passwordRules } from '@/lib/password-rules';
 import { capitalizar } from '@/lib/text';
-import { parseInput } from '@/lib/validation';
 
 /*
  * La contraseña de la alumna (spec 2026-12-15). Todo lo que la pone o la cambia pasa por guardarContrasena, que exige el
@@ -37,18 +36,24 @@ type QuienAlumna = { id: string; email: string };
 const correoSchema = z.object({ email: z.string().trim().toLowerCase().max(254) });
 // El tope de 128 se revisa aparte, con su texto; este solo evita cuerpos enormes.
 const contrasenaSchema = z.object({ password: z.string().max(1024) });
-const codigoSchema = z.object({ otp: z.string().regex(/^\d{6}$/, authMessage({ code: 'INVALID_OTP' })) });
+const codigoSchema = z.object({ otp: z.string().regex(/^\d{6}$/) });
+
+/**
+ * Lo que llega a una acción sin la forma que manda la pantalla (otro tipo, de más largo: alguien la llamó a mano) dice el
+ * texto que la app ya tiene para ese campo, con el campo, y nunca el de zod (en inglés).
+ */
+function leer<T extends z.ZodType>(schema: T, raw: unknown, texto: string, campo?: string): z.output<T> {
+  const r = schema.safeParse(raw);
+  if (!r.success) throw new UserFacingError(texto, campo);
+  return r.data;
+}
 
 /**
  * La contraseña que llegó a la acción. Lo que no es un texto, o pasa de 1,024, solo lo manda quien llama la acción a mano
  * (el campo es texto y tiene maxLength): «No pudimos guardarla…» sin campo, como lo de más de 128 (Decidido 11), y nunca
  * el texto de zod.
  */
-function leerContrasena(raw: unknown): string {
-  const r = contrasenaSchema.safeParse(raw);
-  if (!r.success) throw new UserFacingError(NO_SE_GUARDO);
-  return r.data.password;
-}
+const leerContrasena = (raw: unknown): string => leer(contrasenaSchema, raw, NO_SE_GUARDO).password;
 
 function revisarLargo(password: string) {
   if (!passwordRules(password).ok) throw new UserFacingError(MUY_CORTA, 'password');
@@ -63,7 +68,7 @@ export function cuandoDeAhora(now = new Date()): string {
 
 /** Paso 1 de Crea tu cuenta. Revela si el correo tiene cuenta, a propósito (spec, §5.3), con su límite. */
 export async function revisarCorreoNuevo(deps: ContrasenaDeps, input: { raw: unknown; headers: Headers }): Promise<EstadoCorreoNuevo> {
-  const { email } = parseInput(correoSchema, input.raw);
+  const { email } = leer(correoSchema, input.raw, CORREO_INCOMPLETO, 'email');
   if (!correoCompleto(email)) throw new UserFacingError(CORREO_INCOMPLETO, 'email');
   if (!deps.limites.correoNuevo(email, clientIpFrom(input.headers))) return 'demasiadas';
   const [row] = await deps.db.select({ active: student.active }).from(student).where(eq(student.email, email));
@@ -158,7 +163,7 @@ export async function pedirCodigoContrasena(deps: ContrasenaDeps, input: { alumn
 /** Tu cuenta: el código bien deja el pase de esta sesión. 3 intentos por código (plugin) y 10 por alumna. */
 export async function confirmarCodigoContrasena(deps: ContrasenaDeps, input: { alumna: QuienAlumna; sessionId: string; raw: unknown }): Promise<void> {
   if (!deps.limites.confirmar(input.alumna.id)) throw new UserFacingError(authMessage({ code: 'TOO_MANY_ATTEMPTS' }), 'otp');
-  const { otp } = parseInput(codigoSchema, input.raw);
+  const { otp } = leer(codigoSchema, input.raw, authMessage({ code: 'INVALID_OTP' }), 'otp');
   const email = input.alumna.email.toLowerCase();
   try {
     await deps.auth.api.checkVerificationOTP({ body: { email, type: 'forget-password', otp } });
