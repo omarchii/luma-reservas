@@ -1,14 +1,15 @@
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import type { Db, Tx } from '@/db';
 import { booking, classSession, packageAdjustment, waitlistEntry } from '@/db/schema';
+import { VERSION_DATOS } from '@/lib/avisos/datos';
 import { avisarCoach } from '@/lib/equipo/avisos-coach';
 import { UserFacingError } from '@/lib/errors';
 import { candadoDelDia } from './class-move';
-import { SIN_MARCA, actorId, addMovement, assertStudio, classLabel, inBookingTx, lockClass, lockClasses, lockStudentRow, notifyStudent, packageOf, type ClassRow, type StudioActor } from './core';
+import { SIN_MARCA, actorId, addMovement, assertStudio, claseDelAviso, classLabel, inBookingTx, lockClass, lockClasses, lockStudentRow, notifyStudent, packageOf, type ClassRow, type StudioActor } from './core';
 import { quitarMetasQueYaNoTiene } from './attendance';
 import { alCancelarLaClase } from './decide';
 import { acomodarFila } from './fila';
-import { notices } from './notices';
+import { mensajeDelEstudio, notices } from './notices';
 import { getBookingRules } from './rules';
 import { isRealDate, studioDate, studioTime } from './time';
 import { turnoDe } from './turno';
@@ -90,6 +91,8 @@ export async function cancelClassInTx(
     .set({ status: 'cancelada', cancelledAt: now, cancelReason: reason?.trim() || null, cancelledBy: actorId(actor), cancelOrigen: origen })
     .where(eq(classSession.id, cls.id));
   const label = await classLabel(tx, cls);
+  const clase = await claseDelAviso(tx, cls);
+  const mensajeEnUnRenglon = mensajeDelEstudio(mensaje);
   const rows = await tx
     .select()
     .from(booking)
@@ -140,10 +143,14 @@ export async function cancelClassInTx(
   for (const b of rows) {
     // El mismo `now` que la clase (arriba): `teniaAlCancelar` (`src/lib/equipo/dia.ts`) las cuenta por esa igualdad.
     await tx.update(booking).set({ status: 'cancelada', cancelledAt: now, updatedAt: now, ...SIN_MARCA }).where(eq(booking.id, b.id));
+    const pkg = await packageOf(tx, b.packageId);
     if (!devueltas.has(b.id)) {
-      await addMovement(tx, actor, { pkg: await packageOf(tx, b.packageId), studentId: b.studentId, delta: 1, reason: 'clase_cancelada', bookingId: b.id });
+      await addMovement(tx, actor, { pkg, studentId: b.studentId, delta: 1, reason: 'clase_cancelada', bookingId: b.id });
     }
-    if (conAviso.has(b.id)) await notifyStudent(tx, b.studentId, notices.claseCancelada(b.id, label, mensaje));
+    if (conAviso.has(b.id)) {
+      const datos = { v: VERSION_DATOS, tipo: 'clase_cancelada', clase, tarde: false, ilimitado: pkg.classes === null, mensaje: mensajeEnUnRenglon } as const;
+      await notifyStudent(tx, b.studentId, notices.claseCancelada(b.id, label, mensaje), { datos });
+    }
   }
   for (const b of tarde) {
     await tx.update(booking).set({ status: 'cancelada', updatedAt: now, ...SIN_MARCA }).where(eq(booking.id, b.id));
@@ -151,7 +158,8 @@ export async function cancelClassInTx(
     // Lo de cada cancelada tarde se regresa, con o sin aviso.
     if (!devueltas.has(b.id)) await addMovement(tx, actor, { pkg, studentId: b.studentId, delta: 1, reason: 'clase_cancelada', bookingId: b.id });
     if (conAviso.has(b.id)) {
-      await notifyStudent(tx, b.studentId, notices.claseCanceladaTarde(b.id, cls.localDate, studioTime(cls.startsAt), pkg.classes === null, mensaje));
+      const datos = { v: VERSION_DATOS, tipo: 'clase_cancelada', clase, tarde: true, ilimitado: pkg.classes === null, mensaje: mensajeEnUnRenglon } as const;
+      await notifyStudent(tx, b.studentId, notices.claseCanceladaTarde(b.id, cls.localDate, studioTime(cls.startsAt), pkg.classes === null, mensaje), { datos });
     }
   }
   // A quien el reloj ya le había contado esta clase como tomada, se le quitan de la bandeja las metas que ya no tiene

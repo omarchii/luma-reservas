@@ -1,11 +1,12 @@
 import { and, eq, inArray, isNotNull, isNull, ne, sql } from 'drizzle-orm';
 import type { Db, DbOrTx, Tx } from '@/db';
 import { booking, classSession, teamMember, waitlistEntry } from '@/db/schema';
+import { VERSION_DATOS } from '@/lib/avisos/datos';
 import { avisarCoach } from '@/lib/equipo/avisos-coach';
 import { UserFacingError, isUniqueViolation } from '@/lib/errors';
 import { isUuid } from '@/lib/validation';
 import { coachShortName } from './coach-name';
-import { SIN_MARCA, actorId, assertStudio, classLabel, inBookingTx, lockClass, notifyStudent, pgConstraint, type ClassRow, type StudioActor } from './core';
+import { SIN_MARCA, actorId, assertStudio, claseDelAviso, classLabel, inBookingTx, lockClass, notifyStudent, pgConstraint, reformerNumber, type ClassRow, type StudioActor } from './core';
 import { reservaCerrada } from './decide';
 import { notices } from './notices';
 import { expireDueOffers } from './offers';
@@ -157,13 +158,17 @@ export async function moveClassInTx(
       .where(ofrecidas);
   }
   const label = await classLabel(tx, { ...cls, startsAt: to });
+  const clase = await claseDelAviso(tx, { ...cls, startsAt: to });
   const rows = await tx
-    .select({ id: booking.id, studentId: booking.studentId })
+    .select({ id: booking.id, studentId: booking.studentId, reformerId: booking.reformerId })
     .from(booking)
     .where(and(eq(booking.classId, cls.id), eq(booking.status, 'reservada')));
   // Con la hora real de la base (casos de Fable del panel, 9): un recordatorio escrito antes, con la clase bloqueada,
   // queda antes que este aviso y no sale con la hora vieja (`vigencia.ts`, `movidaDespues`).
-  for (const b of rows) await notifyStudent(tx, b.studentId, notices.claseMovida(b.id, label, studioTime(cls.startsAt), now), { horaReal: true });
+  for (const b of rows) {
+    const datos = { v: VERSION_DATOS, tipo: 'clase_movida', clase, antes: cls.startsAt.toISOString(), reformer: await reformerNumber(tx, b.reformerId) } as const;
+    await notifyStudent(tx, b.studentId, notices.claseMovida(b.id, label, studioTime(cls.startsAt), now), { horaReal: true, datos });
+  }
   // La fila de espera también se entera (decisión 15).
   const fila = await tx
     .select({ id: waitlistEntry.id, studentId: waitlistEntry.studentId })
