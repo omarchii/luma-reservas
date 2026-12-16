@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { type AnyPgColumn, bigint, boolean, check, date, index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { type AnyPgColumn, bigint, boolean, check, date, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { user } from './auth';
 import { teamMember } from './content';
 
@@ -167,6 +167,14 @@ export const classSession = pgTable(
      * decisión 16). Sin default: las clases de antes de la 0023 quedan en nulo y, como no son extra, no cuentan.
      */
     avisoCoachAt: ts('aviso_coach_at'),
+    /**
+     * Cuándo la abrió sola alguien del equipo, antes que su día (crítica 1, F1; spec §4): las alumnas la ven y la reservan
+     * aunque su día siga sin abrir (`claseVisible`). Nula: sigue la regla del día. «Abrir ya» y su «Deshacer» no la tocan;
+     * se vacía solo con «¿Cerrar esta clase?» (`cerrarClaseSola`).
+     */
+    abiertaSolaAt: ts('abierta_sola_at'),
+    /** Quién la abrió sola, como `dia_abierto.por`. */
+    abiertaSolaPor: text('abierta_sola_por').references(() => user.id, { onDelete: 'set null' }),
     createdAt: ts('created_at').notNull().defaultNow(),
   },
   (t) => [
@@ -419,6 +427,11 @@ export const studentNotification = pgTable(
     /** Cómo salió por correo y por la app (EmailResult y PushResult en src/lib/avisos/canales.ts). */
     emailResult: text('email_result'),
     pushResult: text('push_result'),
+    /**
+     * Los datos sueltos del aviso para armar su correo (crítica 1, F8; spec §11.3), con versión: los lee `leerDatosAviso`
+     * (`src/lib/avisos/datos.ts`). Nulo en los avisos de antes de la 0029 y en los que no tienen correo.
+     */
+    datos: jsonb('datos').$type<unknown>(),
   },
   (t) => [
     uniqueIndex('student_notification_dedupe_idx').on(t.studentId, t.dedupeKey),
