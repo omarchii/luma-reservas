@@ -743,7 +743,7 @@ describe('casos de Fable de la contraseña de la alumna, con Postgres real', () 
     expect(await hashDe(ella.alumnaId)).toEqual(hash);
     expect(await viva(ella)).toBe(true);
     // El caso 15: el cambio de correo no salió, y el código que lo destraba le llega a ella, no a él.
-    expect(await accion(intruso.cookie, () => requestEmailChangeAction({ newEmail: suyo }))).toEqual({ ok: false, message: GENERIC_ERROR, field: 'newEmail' });
+    expect(await accion(intruso.cookie, () => requestEmailChangeAction({ newEmail: suyo }))).toEqual({ ok: false, message: GENERIC_ERROR, field: 'newEmail', code: 'falta_codigo' });
     expect((await accion(intruso.cookie, () => pedirCodigoDeHoyAction())).ok).toBe(true);
     expect(h.correos.at(-1)?.to).toBe(ella.email);
     expect(h.correos.filter((c) => c.to === suyo)).toEqual([]);
@@ -753,11 +753,15 @@ describe('casos de Fable de la contraseña de la alumna, con Postgres real', () 
     const z = await alumnaLista('quince-c', 'Reformer2026');
     const q = await sesionCon(z.email, 'Reformer2026');
     const nuevo = correoDe('quince-c-nuevo');
-    expect(await accion(q.cookie, () => requestEmailChangeAction({ newEmail: nuevo }))).toEqual({ ok: false, message: GENERIC_ERROR, field: 'newEmail' });
+    expect(await accion(q.cookie, () => requestEmailChangeAction({ newEmail: nuevo }))).toEqual({ ok: false, message: GENERIC_ERROR, field: 'newEmail', code: 'falta_codigo' });
     expect(await accion(q.cookie, () => confirmEmailChangeAction({ newEmail: nuevo, otp: '123456' }))).toEqual({ ok: false, message: GENERIC_ERROR, field: 'otp' });
     expect((await accion(q.cookie, () => pedirCodigoDeHoyAction())).ok).toBe(true);
     expect(asuntosA(z.email).at(-1)).toMatch(/^\d{6} es tu código para confirmar que eres tú$/);
     expect((await accion(q.cookie, () => confirmarCodigoDeHoyAction({ otp: ultimoCodigo(z.email) }))).ok).toBe(true);
+    // Probado, pedirlo otra vez (otra pestaña) no manda nada.
+    const antes = asuntosA(z.email).length;
+    expect(await accion(q.cookie, () => pedirCodigoDeHoyAction())).toEqual({ ok: true, data: { pedido: false } });
+    expect(asuntosA(z.email)).toHaveLength(antes);
     expect((await accion(q.cookie, () => requestEmailChangeAction({ newEmail: nuevo }))).ok).toBe(true);
     expect(await accion(q.cookie, () => confirmEmailChangeAction({ newEmail: nuevo, otp: ultimoCodigo(nuevo) }))).toEqual({ ok: true, data: { email: nuevo } });
     // La sesión de su primera entrada (con código) nunca lo pidió.

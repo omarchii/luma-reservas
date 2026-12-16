@@ -4,12 +4,12 @@ import type { Db } from '@/db';
 import { student, studentAccount, studentSession, studentVerification } from '@/db/schema';
 import { ALUMNA_AUTH_PATH, createAlumnaAuth, type AlumnaAuth } from '@/lib/alumna-auth';
 import { authMessage } from '@/lib/alumna/auth-messages';
-import { CODES_PER_EMAIL, createCodeLimiter } from '@/lib/alumna/code-limit';
+import { CODES_PER_EMAIL, CODES_PER_IP, createCodeLimiter } from '@/lib/alumna/code-limit';
 import { confirmarCodigoContrasena, pedirCodigoContrasena, type ContrasenaDeps } from '@/lib/alumna/contrasena';
 import { faltaCodigo, sinCodigoId } from '@/lib/alumna/contrasena-base';
 import { revisarDePrueba } from '@/lib/alumna/contrasena-filtrada';
 import { createContrasenaLimites } from '@/lib/alumna/contrasena-limites';
-import { confirmEmailChange, confirmarCodigoDeHoy, createEmailChangeLimiter, pedirCodigoDeHoy, requestEmailChange } from '@/lib/alumna/email-change';
+import { FALTA_CODIGO, confirmEmailChange, confirmarCodigoDeHoy, createEmailChangeLimiter, pedirCodigoDeHoy, requestEmailChange } from '@/lib/alumna/email-change';
 import { GENERIC_ERROR } from '@/lib/messages';
 import { createTestDb } from './helpers/db';
 
@@ -119,7 +119,9 @@ describe('cambiar el correo con la sesión que entró con contraseña', () => {
     await conContrasena();
     const clave = await porContrasena();
     emailSpy.mockClear();
-    await expect(pedirCambio(clave)).rejects.toMatchObject({ message: GENERIC_ERROR, field: 'newEmail' });
+    // Con su código propio (`falta_codigo`), para que la pestaña que abrió antes vaya a «Primero, tu código.»; el texto, el
+    // genérico de siempre.
+    await expect(pedirCambio(clave)).rejects.toMatchObject({ message: GENERIC_ERROR, field: 'newEmail', code: FALTA_CODIGO });
     expect(emailSpy).not.toHaveBeenCalled();
     await expect(confirmEmailChange(auth, db, { who: clave.who, sessionId: clave.sessionId, raw: { newEmail: NUEVO, otp: '123456' }, headers: clave.headers })).rejects.toMatchObject({
       message: GENERIC_ERROR,
@@ -132,7 +134,7 @@ describe('cambiar el correo con la sesión que entró con contraseña', () => {
     await conContrasena();
     const clave = await porContrasena();
     emailSpy.mockClear();
-    await pedirCodigoDeHoy(deps(), { alumna: clave.who, headers: clave.headers });
+    await pedirCodigoDeHoy(deps(), { alumna: clave.who, sessionId: clave.sessionId, headers: clave.headers });
     expect(emailSpy).toHaveBeenCalledTimes(1);
     expect(lastMail().to).toBe(VIEJO);
     expect(lastMail().subject).toBe(`${lastCode()} es tu código para confirmar que eres tú`);
@@ -151,16 +153,43 @@ describe('cambiar el correo con la sesión que entró con contraseña', () => {
     await conContrasena();
     const una = await porContrasena();
     const otra = await porContrasena();
-    await pedirCodigoDeHoy(deps(), { alumna: una.who, headers: una.headers });
+    await pedirCodigoDeHoy(deps(), { alumna: una.who, sessionId: una.sessionId, headers: una.headers });
     await confirmarCodigoDeHoy(deps(), { alumna: una.who, sessionId: una.sessionId, raw: { otp: lastCode() } });
     await expect(pedirCambio(otra)).rejects.toMatchObject({ message: GENERIC_ERROR });
     await expect(pedirCambio(una)).resolves.toBeUndefined();
   });
 
+  it('entrar con contraseña en A y luego en B: A sigue sin poder cambiar el correo (la marca de A no se va)', async () => {
+    await conContrasena();
+    const a = await porContrasena();
+    const b = await porContrasena();
+    await expect(pedirCambio(a)).rejects.toMatchObject({ message: GENERIC_ERROR, code: FALTA_CODIGO });
+    expect(await faltaCodigo(db, a.sessionId, a.who.id)).toBe(true);
+    expect(await faltaCodigo(db, b.sessionId, b.who.id)).toBe(true);
+  });
+
+  it('si a la sesión ya no le falta el código, pedirlo no manda nada ni gasta los topes', async () => {
+    await conContrasena();
+    const codigo = await porCodigo();
+    const limites = createContrasenaLimites();
+    const pedirCodigo = vi.spyOn(limites, 'pedirCodigo');
+    const codigos = createCodeLimiter();
+    const allow = vi.spyOn(codigos, 'allow');
+    emailSpy.mockClear();
+    await expect(pedirCodigoDeHoy(deps({ limites, codigos }), { alumna: codigo.who, sessionId: codigo.sessionId, headers: codigo.headers })).resolves.toBe(false);
+    expect(emailSpy).not.toHaveBeenCalled();
+    expect(pedirCodigo).not.toHaveBeenCalled();
+    expect(allow).not.toHaveBeenCalled();
+    // Con la marca, sí: lo manda y dice que lo mandó.
+    const clave = await porContrasena();
+    await expect(pedirCodigoDeHoy(deps({ limites, codigos }), { alumna: clave.who, sessionId: clave.sessionId, headers: clave.headers })).resolves.toBe(true);
+    expect(emailSpy).toHaveBeenCalledTimes(1);
+  });
+
   it('un código equivocado lo dice junto al código, como los demás, y la marca sigue', async () => {
     await conContrasena();
     const clave = await porContrasena();
-    await pedirCodigoDeHoy(deps(), { alumna: clave.who, headers: clave.headers });
+    await pedirCodigoDeHoy(deps(), { alumna: clave.who, sessionId: clave.sessionId, headers: clave.headers });
     await expect(confirmarCodigoDeHoy(deps(), { alumna: clave.who, sessionId: clave.sessionId, raw: { otp: otroQue(lastCode()) } })).rejects.toMatchObject({
       message: authMessage({ code: 'INVALID_OTP' }),
       field: 'otp',
@@ -191,10 +220,39 @@ describe('cambiar el correo con la sesión que entró con contraseña', () => {
     const clave = await porContrasena();
     const d = deps({ codigos: createCodeLimiter() });
     // El de entrar ya gastó uno de ese correo en otro limitador; aquí se cuentan los de este.
-    for (let i = 0; i < CODES_PER_EMAIL; i++) await pedirCodigoDeHoy(d, { alumna: clave.who, headers: clave.headers });
+    for (let i = 0; i < CODES_PER_EMAIL; i++) await pedirCodigoDeHoy(d, { alumna: clave.who, sessionId: clave.sessionId, headers: clave.headers });
     emailSpy.mockClear();
-    await expect(pedirCodigoDeHoy(d, { alumna: clave.who, headers: clave.headers })).rejects.toMatchObject({ message: 'Ya te mandamos varios códigos. Espera unos minutos y pide otro.' });
+    await expect(pedirCodigoDeHoy(d, { alumna: clave.who, sessionId: clave.sessionId, headers: clave.headers })).rejects.toMatchObject({ message: 'Ya te mandamos varios códigos. Espera unos minutos y pide otro.' });
     expect(emailSpy).not.toHaveBeenCalled();
+  });
+
+  it('5 códigos por alumna, los mismos que el código de Tu cuenta › Contraseña', async () => {
+    await conContrasena();
+    const clave = await porContrasena();
+    // Sin el tope por correo ni el de la IP: aquí solo cuenta el de la alumna.
+    const d = deps({ codigos: { allow: () => true } });
+    for (let i = 0; i < 3; i++) await pedirCodigoContrasena(d, { alumna: clave.who, headers: clave.headers });
+    for (let i = 0; i < 2; i++) await pedirCodigoDeHoy(d, { alumna: clave.who, sessionId: clave.sessionId, headers: clave.headers });
+    emailSpy.mockClear();
+    await expect(pedirCodigoDeHoy(d, { alumna: clave.who, sessionId: clave.sessionId, headers: clave.headers })).rejects.toMatchObject({ message: 'Ya te mandamos varios códigos. Espera unos minutos y pide otro.' });
+    await expect(pedirCodigoContrasena(d, { alumna: clave.who, headers: clave.headers })).rejects.toMatchObject({ message: 'Ya te mandamos varios códigos. Espera unos minutos y pide otro.' });
+    expect(emailSpy).not.toHaveBeenCalled();
+  });
+
+  it(`${CODES_PER_IP} códigos por IP, contados con los de entrar desde esa IP`, async () => {
+    await conContrasena();
+    const clave = await porContrasena();
+    const codigos = createCodeLimiter();
+    const ip = clave.headers.get('x-real-ip')!;
+    // Otros correos ya pidieron desde la misma IP todos los que caben.
+    for (let i = 0; i < CODES_PER_IP; i++) expect(codigos.allow(`otra${i}@prueba.mx`, ip)).toBe(true);
+    emailSpy.mockClear();
+    await expect(pedirCodigoDeHoy(deps({ codigos }), { alumna: clave.who, sessionId: clave.sessionId, headers: clave.headers })).rejects.toMatchObject({ message: 'Ya te mandamos varios códigos. Espera unos minutos y pide otro.' });
+    expect(emailSpy).not.toHaveBeenCalled();
+    // Desde otra IP, sí.
+    const otraIp = new Headers(clave.headers);
+    otraIp.set('x-real-ip', '10.9.9.10');
+    await expect(pedirCodigoDeHoy(deps({ codigos }), { alumna: clave.who, sessionId: clave.sessionId, headers: otraIp })).resolves.toBe(true);
   });
 
   it('si el correo no sale, lo dice (el servidor falló) y no anota el correo ni el código', async () => {
@@ -204,7 +262,7 @@ describe('cambiar el correo con la sesión que entró con contraseña', () => {
     emailSpy.mockImplementationOnce(async () => {
       throw new Error(`no salió a ${VIEJO}`);
     });
-    await expect(pedirCodigoDeHoy(deps(), { alumna: clave.who, headers: clave.headers })).rejects.toMatchObject({ message: 'Algo falló de nuestro lado. Intenta de nuevo en un momento.' });
+    await expect(pedirCodigoDeHoy(deps(), { alumna: clave.who, sessionId: clave.sessionId, headers: clave.headers })).rejects.toMatchObject({ message: 'Algo falló de nuestro lado. Intenta de nuevo en un momento.' });
     const escrito = error.mock.calls.flat().map(String).join(' ');
     error.mockRestore();
     expect(escrito).not.toContain(VIEJO);

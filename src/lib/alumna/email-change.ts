@@ -65,9 +65,21 @@ type Who = { id: string; email: string; name: string };
 /** `sessionId`: la sesión de esta petición (la de `headers`), para saber si ya probó un código (caso 15). */
 type Input = { who: Who; sessionId: string; raw: unknown; headers: Headers };
 
+/**
+ * Falta el código al correo de hoy (caso 15). El texto es el genérico de siempre; el código (`falta_codigo`) es para la hoja:
+ * una pestaña abierta antes de entrar con contraseña en otra cree que no hace falta y, con él, va a «Primero, tu código.».
+ */
+export const FALTA_CODIGO = 'falta_codigo' as const;
+export class FaltaCodigoError extends UserFacingError {
+  readonly code = FALTA_CODIGO;
+  constructor(campo: 'newEmail' | 'otp') {
+    super(GENERIC_ERROR, campo);
+  }
+}
+
 /** La sesión entró con contraseña y no ha probado un código: no se cambia el correo (caso 15). */
 async function exigirCodigoDeHoy(db: Db, input: Input, campo: 'newEmail' | 'otp') {
-  if (await faltaCodigo(db, input.sessionId, input.who.id)) throw new UserFacingError(GENERIC_ERROR, campo);
+  if (await faltaCodigo(db, input.sessionId, input.who.id)) throw new FaltaCodigoError(campo);
 }
 
 /** Un error de Better Auth en palabras para la alumna, junto al campo que toca. Lo que no conoce, sigue su camino. */
@@ -138,8 +150,11 @@ const muchosCodigos = () => new UserFacingError(authMessage({ code: ALUMNA_AUTH_
  * Mis datos › «Cambiar» el correo con la sesión que entró con contraseña: el código va al correo de hoy («Confirma que eres
  * tú»). Cuenta en los mismos topes que el código de Tu cuenta: 5 por alumna y los de `createCodeLimiter` (5 por correo, 20
  * por IP). Si el correo no sale, lo dice (la hoja abre con «Algo falló de nuestro lado…», `j-cod`).
+ * Regresa `false` sin mandar nada ni gastar los topes si a esta sesión ya no le falta el código (lo probó en otra pestaña):
+ * la hoja va directo a «Tu correo nuevo».
  */
-export async function pedirCodigoDeHoy(deps: DepsDeHoy, input: { alumna: QuienDeHoy; headers: Headers }): Promise<void> {
+export async function pedirCodigoDeHoy(deps: DepsDeHoy, input: { alumna: QuienDeHoy; sessionId: string; headers: Headers }): Promise<boolean> {
+  if (!(await faltaCodigo(deps.db, input.sessionId, input.alumna.id))) return false;
   if (!deps.limites.pedirCodigo(input.alumna.id)) throw muchosCodigos();
   if (!deps.codigos.allow(input.alumna.email, clientIpFrom(input.headers))) throw muchosCodigos();
   const email = input.alumna.email.toLowerCase();
@@ -154,6 +169,7 @@ export async function pedirCodigoDeHoy(deps: DepsDeHoy, input: { alumna: QuienDe
     console.error('[correo] no salió el código al correo de hoy de una alumna', errorSummary(err));
     throw new UserFacingError(SERVER_ERROR);
   }
+  return true;
 }
 
 /** El código bien: desde ahora, en esta sesión, el correo se cambia como hoy. 3 intentos por código y 10 por alumna. */

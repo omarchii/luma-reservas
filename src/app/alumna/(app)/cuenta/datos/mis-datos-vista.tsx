@@ -121,7 +121,9 @@ export function MisDatosVista({ datos, salud, pideCodigo = false }: { datos: Mis
     setEnviandoCorreo(true);
     const r = await pedirCodigoDeHoy();
     setEnviandoCorreo(false);
-    setDeHoy(r.ok ? 'enviado' : { falla: r.message });
+    // Ya lo probó en otra pestaña (no se mandó nada): directo a «Tu correo nuevo».
+    if (r.ok && !r.data.pedido) setProbado(true);
+    setDeHoy(r.ok ? (r.data.pedido ? 'enviado' : null) : { falla: r.message });
     setCorreo(true);
   }
   // Al abrir otra hoja (cambiar un dato, el correo, Tu salud o la pregunta de borrar) se quita el «Listo» de antes: si

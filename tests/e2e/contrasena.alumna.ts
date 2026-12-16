@@ -418,4 +418,43 @@ test.describe('caso 15: cambiar el correo tras entrar con contraseña', () => {
     await expect(page.getByRole('dialog', { name: 'Tu correo nuevo' }).getByLabel('Tu correo nuevo')).toBeVisible();
     await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   });
+
+  // La pestaña que se abrió con la sesión de código cree que no hace falta; mientras, en otra se entró con contraseña (la
+  // cookie ya es de esa sesión). Al pedir el correo nuevo, el servidor dice que falta (`falta_codigo`) y la hoja va a
+  // «Primero, tu código.», no a «Algo salió mal…». Dos códigos: el de entrar y el de hoy.
+  test('la pestaña de antes: al pedir el correo nuevo, la hoja va a «Primero, tu código.»', async ({ page, context }, info) => {
+    const correo = `acceso-c15b-${info.project.name.replace('alumna-', '')}@prueba.mx`;
+    await visit(page, '/entrar');
+    await pedirCodigo(page, correo);
+    await escribirCodigo(page);
+    await page.waitForURL((u) => !u.pathname.startsWith('/entrar'));
+    // Ya tiene contraseña y entró con código: sale «Tu contraseña nueva.». Se cierra con su ✕; si no, vuelve a salir en Mis
+    // datos mientras dure el pase y tapa «Cambiar correo».
+    const ofrece = page.getByRole('dialog', { name: 'Tu contraseña nueva.' });
+    await ofrece.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await visit(page, '/cuenta/datos');
+
+    await context.clearCookies();
+    const otra = await context.newPage();
+    await visit(otra, '/entrar');
+    await otra.getByLabel('Tu correo').fill(correo);
+    await otra.getByLabel('Tu contraseña', { exact: true }).fill('Reformer2026');
+    await otra.getByRole('button', { name: 'Entrar', exact: true }).click();
+    await otra.waitForURL((u) => !u.pathname.startsWith('/entrar'));
+    await otra.close();
+
+    // Esta pestaña abre «Tu correo nuevo» de una vez, como la sesión de código.
+    await page.getByRole('button', { name: 'Cambiar correo' }).click();
+    const nuevo = page.getByRole('dialog', { name: 'Tu correo nuevo' });
+    await nuevo.getByLabel('Tu correo nuevo').fill(`acceso-c15b-nuevo-${info.project.name}@prueba.mx`);
+    await nuevo.getByRole('button', { name: 'Enviarme un código' }).click();
+    const hoja = page.getByRole('dialog', { name: 'Primero, tu código.' });
+    await expect(hoja).toBeVisible();
+    await expect(hoja).toContainText(correo);
+    await expect(hoja.getByText('Reenviar en 0:', { exact: false })).toBeVisible();
+    await expect(page.getByText('Algo salió mal', { exact: false })).toHaveCount(0);
+    await hoja.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(hoja).toBeHidden();
+  });
 });

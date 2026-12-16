@@ -22,9 +22,9 @@ export type InicioDeHoy = 'enviado' | { falla: string };
 /**
  * Manda el código al correo de hoy (caso 15) y lo dice en los textos del dibujo para cuando no salió, como Tu cuenta
  * (`contrasena.tsx`): sin internet (la petición no llegó: `TypeError`), el servidor (o el error genérico) o lo que diga la
- * acción (demasiados códigos).
+ * acción (demasiados códigos). `pedido: false`: a la sesión ya no le falta (lo probó en otra pestaña) y no se mandó nada.
  */
-export async function pedirCodigoDeHoy(): Promise<ActionResult<unknown>> {
+export async function pedirCodigoDeHoy(): Promise<ActionResult<{ pedido: boolean }>> {
   try {
     const r = await pedirCodigoDeHoyAction();
     return r.ok || r.message !== GENERIC_ERROR ? r : { ok: false, message: SERVER_ERROR };
@@ -64,11 +64,15 @@ export function HojaCorreo({ open, actual, waTomado, deHoy, waViejo, onProbado, 
   const [previo, setPrevio] = useState(open);
   const [vez, setVez] = useState(0);
   const [paso, setPaso] = useState<Paso>('correo');
+  // Cómo abre «Primero, tu código.»: lo que pidió quien abrió la hoja o, si el servidor dijo que falta al pedir el correo
+  // nuevo (una pestaña de antes de entrar con contraseña en otra), lo que salió al pedirlo desde aquí.
+  const [inicio, setInicio] = useState<InicioDeHoy | null>(deHoy);
   if (open !== previo) {
     setPrevio(open);
     if (open) {
       setVez(vez + 1);
       setPaso(deHoy ? 'deHoy' : 'correo');
+      setInicio(deHoy);
     }
   }
   return (
@@ -81,8 +85,12 @@ export function HojaCorreo({ open, actual, waTomado, deHoy, waViejo, onProbado, 
         setPaso={setPaso}
         actual={actual}
         waTomado={waTomado}
-        deHoy={deHoy}
+        deHoy={inicio}
         waViejo={waViejo}
+        onFaltaCodigo={(i) => {
+          setInicio(i);
+          setPaso('deHoy');
+        }}
         onProbado={() => {
           onProbado();
           setPaso('correo');
@@ -103,9 +111,14 @@ function Mientras({ actual, className }: { actual: string; className?: string })
   );
 }
 
-type CuerpoProps = Pick<Props, 'actual' | 'waTomado' | 'deHoy' | 'waViejo' | 'onProbado' | 'onListo'> & { paso: Paso; setPaso: (p: Paso) => void };
+type CuerpoProps = Pick<Props, 'actual' | 'waTomado' | 'deHoy' | 'waViejo' | 'onProbado' | 'onListo'> & {
+  paso: Paso;
+  setPaso: (p: Paso) => void;
+  /** Al pedir el correo nuevo, el servidor dijo que falta el código de hoy: ya se pidió; la hoja va a «Primero, tu código.». */
+  onFaltaCodigo: (inicio: InicioDeHoy) => void;
+};
 
-function CuerpoCorreo({ paso, setPaso, actual, waTomado, deHoy, waViejo, onProbado, onListo }: CuerpoProps) {
+function CuerpoCorreo({ paso, setPaso, actual, waTomado, deHoy, waViejo, onFaltaCodigo, onProbado, onListo }: CuerpoProps) {
   const [nuevo, setNuevo] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -123,6 +136,14 @@ function CuerpoCorreo({ paso, setPaso, actual, waTomado, deHoy, waViejo, onProba
     }
     setEnviando(true);
     const result = await requestEmailChangeAction({ newEmail: valor }).catch(() => null);
+    // La pestaña se abrió antes de que esta sesión entrara con contraseña (en otra): antes, el código al correo de hoy. El
+    // botón sigue en «Enviando…» mientras sale; luego, el paso del dibujo (con su error si no salió). Lo escrito se queda.
+    if (result && !result.ok && result.code === 'falta_codigo') {
+      const r = await pedirCodigoDeHoy();
+      setEnviando(false);
+      if (r.ok && !r.data.pedido) return setError(result.message);
+      return onFaltaCodigo(r.ok ? 'enviado' : { falla: r.message });
+    }
     setEnviando(false);
     if (!result) return setSinRed(true);
     if (!result.ok) return setError(result.message);
@@ -221,6 +242,8 @@ function PasoCodigoDeHoy({ actual, inicio, waViejo, onProbado }: { actual: strin
       // Sin internet al pedir otro: `null`, como en Tu cuenta (el aviso va bajo las ligas, o en lugar del de `j-cod`).
       reenviar={async () => {
         const r = await pedirCodigoDeHoy();
+        // Ya lo probó en otra pestaña: no se mandó nada y sigue en «Tu correo nuevo».
+        if (r.ok && !r.data.pedido) onProbado();
         return r.ok || r.message !== ALUMNA_NETWORK_ERROR ? r : null;
       }}
       onListo={onProbado}
