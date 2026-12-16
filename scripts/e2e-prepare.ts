@@ -302,6 +302,32 @@ async function main() {
       await grantPackage(db, sistema, { studentId: ninguno.id, typeKey: '8' }, ahora);
     }
 
+    // «Te regalamos clases» (G1, primera crítica de la alumna, T17): alumnas sin reservas con cortesías sin ver; la hoja
+    // sale al abrir la app. `regalo-*` con un paquete de 8, `regalo-dos-*` con dos (8 y una suelta), `regalo-una-cel` con
+    // una suelta. Vencen a los 30 días (el 14 de enero del dibujo, si hoy es 15 de diciembre); la suelta de «dos», a los 15.
+    // Con fecha de arranque fija: sin ella la segunda esperaría en fila detrás de la primera. Al tocar «¡Gracias!» quedan
+    // vistas: para volver a verla, se corre otra vez la siembra.
+    {
+      const { packageSale, studentPackage } = await import('../src/db/schema');
+      const regalo = async (correo: string, paquetes: [string, number][]) => {
+        const a = otra(correo, 'Sofía');
+        await db.insert(student).values({ ...a, lastName: 'Martínez' });
+        for (const [i, [typeKey, dias]] of paquetes.entries()) {
+          const packageId = await grantPackage(db, sistema, { studentId: a.id, typeKey, startsOn: hoy }, ahora);
+          await db.update(studentPackage).set({ expiresOn: addDays(hoy, dias) }).where(eq(studentPackage.id, packageId));
+          await db.insert(packageSale).values({ id: randomUUID(), packageId, studentId: a.id, totalCents: 0, listPriceCents: 0, cortesia: true, soldBy: null, createdAt: new Date(ahora.getTime() + i) });
+        }
+      };
+      for (const ancho of ['cel', 'compu'] as const) {
+        await regalo(`regalo-${ancho}@prueba.mx`, [['8', 30]]);
+        await regalo(`regalo-dos-${ancho}@prueba.mx`, [
+          ['8', 30],
+          ['suelta', 15],
+        ]);
+      }
+      await regalo('regalo-una-cel@prueba.mx', [['suelta', 30]]);
+    }
+
     // Paula (solo computadora): su paquete de 8 venció hace 10 días con 5 clases sin usar. Es de sin-clases.alumna.ts,
     // que mira «Tu paquete venció.» sin palomitas (`fin2c`, «suave», tarea 26).
     const paula = otra('vencida-compu@prueba.mx', 'Paula');

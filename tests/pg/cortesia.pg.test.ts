@@ -1,0 +1,115 @@
+import { randomUUID } from 'node:crypto';
+import { eq } from 'drizzle-orm';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { cortesiaVista, packageType } from '@/db/schema';
+import type { Equipo } from '@/lib/equipo/acceso';
+import { venderPaquete } from '@/lib/equipo/ventas';
+import { at, makeStudent, makeStudio } from '../helpers/booking';
+import { makeEquipo } from '../helpers/equipo';
+import { vioDe } from '../helpers/vio';
+import { startRealPostgres } from './helpers';
+
+/*
+ * «Te regalamos clases» (G1, T17) con Postgres real: qué cortesías salen en la hoja y cómo se marcan vistas en
+ * `cortesia_vista`. Los disparadores de esa tabla (solo de agregar, solo cortesías de su alumna) los prueba la migración
+ * (`migracion-0028.pg.test.ts`); aquí, lo que hace el servicio con los ids que llegan del aparato.
+ */
+
+vi.mock('server-only', () => ({}));
+const { cortesiasSinVer, marcarCortesiasVistas } = await import('@/lib/alumna/cortesia');
+
+let ctx: Awaited<ReturnType<typeof startRealPostgres>>;
+let gerencia: Equipo;
+const NOW = at('2026-12-15', '10:00');
+const HOY = '2026-12-15';
+
+beforeAll(async () => {
+  ctx = await startRealPostgres();
+  await makeStudio(ctx.db); // paquetes muestra, 12, 3 e ilimitado
+  gerencia = await makeEquipo(ctx.db, 'duena');
+});
+afterAll(async () => ctx?.stop());
+
+const regalar = async (studentId: string, typeKey: string, now = NOW) =>
+  (await venderPaquete(ctx.db, gerencia, { studentId, ventaId: randomUUID(), typeKey, vio: await vioDe(ctx.db, typeKey), pago: { cortesia: true } }, now)).ventaId;
+const vender = async (studentId: string, typeKey: string) => {
+  const [{ precio }] = await ctx.db.select({ precio: packageType.priceCents }).from(packageType).where(eq(packageType.key, typeKey));
+  return (
+    await venderPaquete(
+      ctx.db,
+      gerencia,
+      { studentId, ventaId: randomUUID(), typeKey, vio: await vioDe(ctx.db, typeKey), pago: { cortesia: false, precioVisto: precio, pagos: [{ method: 'efectivo', amountCents: precio }] } },
+      NOW,
+    )
+  ).ventaId;
+};
+const vistas = (saleId: string) => ctx.db.select().from(cortesiaVista).where(eq(cortesiaVista.saleId, saleId));
+
+describe('las cortesías que no ha visto (G1)', () => {
+  it('solo las suyas, sin ver, con sus clases y su último día; no las pagadas, ni las de otra, ni Ilimitado, ni vencidas', async () => {
+    const sofia = await makeStudent(ctx.db, 'Sofía');
+    const ana = await makeStudent(ctx.db, 'Ana');
+    // La vencida, primero: dada después, esperaría en fila detrás de las de hoy (regla 1) y vencería más tarde.
+    await regalar(sofia, '3', at('2026-09-01', '10:00'));
+    const doce = await regalar(sofia, '12');
+    await vender(sofia, '3');
+    await regalar(ana, '3');
+    await regalar(sofia, 'ilimitado'); // sin dibujo: «Choques», 10
+    const r = await cortesiasSinVer(ctx.db, sofia, HOY);
+    expect(r).toHaveLength(1);
+    expect(r[0]).toMatchObject({ saleId: doce, clases: 12 });
+    expect(r[0].vence >= HOY).toBe(true);
+  });
+
+  it('dos regalos: los dos, en el orden en que se dieron', async () => {
+    const sofia = await makeStudent(ctx.db, 'Sofía');
+    const primero = await regalar(sofia, '12', at('2026-12-14', '10:00'));
+    const segundo = await regalar(sofia, '3');
+    expect((await cortesiasSinVer(ctx.db, sofia, HOY)).map((x) => [x.saleId, x.clases])).toEqual([
+      [primero, 12],
+      [segundo, 3],
+    ]);
+  });
+
+  it('marcarlas: dejan de salir, solo las suyas y solo cortesías; una segunda vez no cambia la fecha', async () => {
+    const sofia = await makeStudent(ctx.db, 'Sofía');
+    const ana = await makeStudent(ctx.db, 'Ana');
+    const suya = await regalar(sofia, '12');
+    const pagada = await vender(sofia, '3');
+    const deAna = await regalar(ana, '12');
+    // Los ids llegan del aparato: la de Ana y la pagada no cuentan (ni truenan: el disparador las rechazaría).
+    expect(await marcarCortesiasVistas(ctx.db, sofia, { ids: [suya, deAna, pagada] }, NOW)).toBe(1);
+    expect(await cortesiasSinVer(ctx.db, sofia, HOY)).toEqual([]);
+    expect((await cortesiasSinVer(ctx.db, ana, HOY)).map((x) => x.saleId)).toEqual([deAna]);
+    expect(await vistas(suya)).toEqual([{ saleId: suya, studentId: sofia, seenAt: NOW }]);
+    expect(await vistas(deAna)).toEqual([]);
+    expect(await vistas(pagada)).toEqual([]);
+    // Otra vez (otra pestaña, o la hoja que se cerró dos veces): no truena, no duplica y no cambia la fecha.
+    expect(await marcarCortesiasVistas(ctx.db, sofia, { ids: [suya, suya] }, at('2026-12-16', '10:00'))).toBe(0);
+    expect(await vistas(suya)).toEqual([{ saleId: suya, studentId: sofia, seenAt: NOW }]);
+  });
+
+  it('solo ids de otra o de ventas pagadas: no marca nada', async () => {
+    const sofia = await makeStudent(ctx.db, 'Sofía');
+    const ana = await makeStudent(ctx.db, 'Ana');
+    const deAna = await regalar(ana, '12');
+    const pagada = await vender(sofia, '3');
+    expect(await marcarCortesiasVistas(ctx.db, sofia, { ids: [deAna, pagada, randomUUID()] }, NOW)).toBe(0);
+    expect(await vistas(deAna)).toEqual([]);
+  });
+
+  it('dos pestañas a la vez: las dos terminan bien y queda marcada una vez', async () => {
+    const sofia = await makeStudent(ctx.db, 'Sofía');
+    const id = await regalar(sofia, '12');
+    const r = await Promise.all([marcarCortesiasVistas(ctx.newDb(), sofia, { ids: [id] }, NOW), marcarCortesiasVistas(ctx.newDb(), sofia, { ids: [id] }, NOW)]);
+    expect(r.sort()).toEqual([0, 1]);
+    expect(await vistas(id)).toHaveLength(1);
+  });
+
+  it('ids que no son de venta: «No encontramos ese regalo.»', async () => {
+    const sofia = await makeStudent(ctx.db, 'Sofía');
+    await expect(marcarCortesiasVistas(ctx.db, sofia, { ids: ['no-es-uuid'] }, NOW)).rejects.toThrow('No encontramos ese regalo.');
+    await expect(marcarCortesiasVistas(ctx.db, sofia, { ids: [] }, NOW)).rejects.toThrow('No encontramos ese regalo.');
+    await expect(marcarCortesiasVistas(ctx.db, sofia, null, NOW)).rejects.toThrow();
+  });
+});

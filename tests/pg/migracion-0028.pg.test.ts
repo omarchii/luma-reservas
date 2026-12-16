@@ -10,10 +10,10 @@ import { startRealPostgres } from './helpers';
 
 /*
  * La 0028 (primera crítica de la alumna, Decidido 1, 2 y 4; «Preguntas», 1: tabla aparte): el contacto de emergencia pasa de
- * `student_health` a `student` (se copia y se borran las columnas viejas); la tabla nueva `cortesia_vista`, solo de
- * agregar, con las cortesías que ya existen dadas por vistas (`package_sale` no cambia: ni columna nueva ni su disparador
- * `package_sale_no_change`); y fuera los avisos «Reserva confirmada» y «Cambiaste tu reserva». «El estudio cambió tu
- * reserva», del mismo tipo, se queda.
+ * `student_health` a `student` (se copia; las columnas viejas se quedan, sin uso, y se borran en una migración posterior);
+ * la tabla nueva `cortesia_vista`, solo de agregar, con las cortesías que ya existen dadas por vistas (`package_sale` no
+ * cambia: ni columna nueva ni su disparador `package_sale_no_change`); y fuera los avisos «Reserva confirmada» y
+ * «Cambiaste tu reserva». «El estudio cambió tu reserva», del mismo tipo, se queda.
  *
  * La base con datos parte de la 0026, como producción hoy: la 0027 (contraseña de la alumna) y la 0028 entran juntas, en
  * una sola corrida del migrador, como al desplegar.
@@ -71,9 +71,10 @@ const PK = (n: number) => `00000000-0000-4000-8000-00000000001${n}`;
 const VENTA = (n: number) => `00000000-0000-4000-8000-00000000002${n}`;
 
 describe('0028: el contacto a student, la cortesía vista y los avisos viejos', () => {
-  it('con todas las migraciones: el contacto vive en student, cortesia_vista existe y package_sale no cambió', async () => {
+  it('con todas las migraciones: el contacto vive en student, las columnas viejas siguen en student_health, cortesia_vista existe y package_sale no cambió', async () => {
     expect(await columnas(ctx.db, 'student')).toEqual(['emergency_name', 'emergency_phone']);
-    expect(await columnas(ctx.db, 'student_health')).toEqual([]);
+    // La 0028 no las borra: se quedan sin uso hasta una migración posterior.
+    expect(await columnas(ctx.db, 'student_health')).toEqual(['emergency_name', 'emergency_phone']);
     expect(await columnas(ctx.db, 'package_sale')).toEqual([]);
     expect(await tablaVista(ctx.db)).toEqual([
       { c: 'sale_id', tipo: 'uuid', nula: 'NO' },
@@ -126,10 +127,18 @@ describe('0028: el contacto a student, la cortesía vista y los avisos viejos', 
       { id: 'a4', n: '', t: '+52 998 444 0004' },
       { id: 'a5', n: 'Rosa Pech', t: '' },
     ]);
-    expect(await columnas(db, 'student_health')).toEqual([]);
-    // Lo demás de su salud no se tocó.
-    const salud = await db.execute<{ id: string; i: string }>(sql`select student_id as id, injury as i from student_health order by student_id`);
-    expect(salud.rows).toEqual([{ id: 'a1', i: '' }, { id: 'a2', i: 'Rodilla' }, { id: 'a4', i: '' }, { id: 'a5', i: '' }]);
+    // Las columnas viejas de student_health se quedan con su dato (se borran en una migración posterior), y lo demás de su
+    // salud no se tocó.
+    expect(await columnas(db, 'student_health')).toEqual(['emergency_name', 'emergency_phone']);
+    const salud = await db.execute<{ id: string; i: string; n: string; t: string }>(
+      sql`select student_id as id, injury as i, emergency_name as n, emergency_phone as t from student_health order by student_id`,
+    );
+    expect(salud.rows).toEqual([
+      { id: 'a1', i: '', n: 'Laura Martínez', t: '+52 998 301 7722' },
+      { id: 'a2', i: 'Rodilla', n: '', t: '' },
+      { id: 'a4', i: '', n: '', t: '+52 998 444 0004' },
+      { id: 'a5', i: '', n: 'Rosa Pech', t: '' },
+    ]);
 
     // La cortesía que ya existía queda vista, con su alumna; la venta cobrada no entra. Las ventas siguen iguales.
     const vistas = await db.execute<{ venta: string; alumna: string; hora: boolean }>(sql`select sale_id::text as venta, student_id as alumna, seen_at is not null as hora from cortesia_vista`);

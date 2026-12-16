@@ -4553,6 +4553,20 @@
           "primaryKey": false,
           "notNull": false
         },
+        "emergency_name": {
+          "name": "emergency_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "emergency_phone": {
+          "name": "emergency_phone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
         "consent_at": {
           "name": "consent_at",
           "type": "timestamp with time zone",
