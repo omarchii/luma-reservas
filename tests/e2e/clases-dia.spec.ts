@@ -220,17 +220,15 @@ test.describe('Gerencia', () => {
     await expect(dia(page)).toBeHidden();
   });
 
-  test('un día pasado: cuántas llegaron y «Este día ya pasó.», sin agregar ni cerrar', async ({ page }, info) => {
+  test('un día pasado: cuántas llegaron y «Este día ya pasó.», sin agregar ni cerrar', async ({ page }) => {
     const d = datosClases();
     await visit(page, enClases({ dia: d.pasado.dia }));
     await expect(tarjeta(page, d.pasado.ocho)).toContainText('Llegaron 3');
     await expect(tarjeta(page, d.pasado.nueve)).toContainText('Llegó 1');
     await expect(dia(page).getByText('Este día ya pasó.')).toBeVisible();
     for (const b of ['Agregar una clase', 'Cerrar este día']) await expect(boton(page, b)).toHaveCount(0);
-    // «Mañana» y «Tarde» son de celular; en computadora va una sola rejilla (duda 24).
-    const titulo = dia(page).getByRole('heading', { name: 'Mañana', exact: true });
-    if (info.project.name === 'telefono') await expect(titulo).toBeVisible();
-    else await expect(titulo).toHaveCount(0);
+    // «Mañana» y «Tarde» también en computadora, con su sol y su luna (crítica 1, F4).
+    await expect(dia(page).getByRole('heading', { name: 'Mañana', exact: true })).toBeVisible();
     await revisarAccesibilidad(page);
   });
 

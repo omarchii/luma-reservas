@@ -1,6 +1,6 @@
 'use client';
 
-import { CalendarX, CircleX, Clock, Lock, Plus } from 'lucide-react';
+import { CalendarX, CircleX, Clock, Lock, Moon, Plus, Sun } from 'lucide-react';
 import Link from 'next/link';
 import type { MouseEvent } from 'react';
 import { Entra } from '@/components/kit/entra';
@@ -55,6 +55,8 @@ export type VistaDiaProps = {
 };
 
 const TURNO = { manana: 'Mañana', tarde: 'Tarde' } as const;
+/** El sol y la luna de cada turno, en computadora (crítica 1, F4; `c1sol` y `c1luna`, c1-a.js:6-7 y 68). */
+const ICONO_TURNO = { manana: Sun, tarde: Moon } as const;
 const DIA_Y_SEMANA = [{ value: 'dia', label: 'Día' }, { value: 'semana', label: 'Semana' }] as const;
 
 /*
@@ -63,11 +65,25 @@ const DIA_Y_SEMANA = [{ value: 'dia', label: 'Día' }, { value: 'semana', label:
  * - Desde 34rem, las clases van en fichas de tres (`d-gr`); con menos, en renglones (`d-cc`). A 1280 con la clase al lado, el
  *   día mide 572 (35.75rem): las tres del dibujo. A 1440 con la letra «Más grande» mide 31rem: renglones.
  * - Con menos de 19rem (390 con la letra «Más grande»; 320) se va la foto de la coach, lo secundario: el nombre ya dice quién.
+ * - Con la clase abierta a un lado, siempre en fichas (`EN_FICHA`).
  */
 const CON_FOTO = '@max-[19rem]/dia:hidden';
-const FICHAS = 'grid grid-cols-1 gap-2.5 @min-[34rem]/dia:grid-cols-3 @min-[34rem]/dia:gap-3';
-/** La misma, desde `lg`, en lo que envuelve a los turnos. */
-const FICHAS_PC = 'lg:grid lg:grid-cols-1 lg:gap-2.5 lg:@min-[34rem]/dia:grid-cols-3 lg:@min-[34rem]/dia:gap-3';
+/**
+ * Las fichas de un turno: de tres desde 34rem de día; desde 1100 (68.75rem), de cuatro (crítica 1, F4; `container c1atu`,
+ * c1-a.css:30-32: así «Agregar una clase» cabe junto a las tres de la tarde y no queda sola abajo). Solo la computadora
+ * llega a ese ancho.
+ */
+const FICHAS = 'grid grid-cols-1 gap-2.5 @min-[34rem]/dia:grid-cols-3 @min-[34rem]/dia:gap-3 @min-[68.75rem]/dia:grid-cols-4';
+/**
+ * Con la clase abierta a un lado (crítica 1, vuelta 2, «Medidas»; `.d-con .d-ce`, c1-c.css:43-45) el día va siempre en fichas
+ * (`d-gr`) y se acomoda a lo que le queda: tres por renglón; con 520 o menos (32.5rem), dos; con 380 o menos (23.75rem), una.
+ * La clase solo se pone a un lado cuando caben las dos (`ConLado`, `enAngosto="sola"`): si no, la clase toma el lugar del día.
+ */
+const EN_FICHA = {
+  fichas: 'grid grid-cols-1 gap-3 @min-[23.75rem]/dia:grid-cols-2 @min-[32.5rem]/dia:grid-cols-3 @min-[68.75rem]/dia:grid-cols-4',
+  /** Sin lugar, los siete días dejan «Sin abrir», como en celular (lo sigue diciendo su nombre). */
+  sinAbrir: '@max-[32.5rem]/vista:hidden',
+} as const;
 
 /** Lo que se toca: se hunde a .975 (libre-d.css:536) y lleva su aro. Lo usan también los días de celular. */
 export const TOQUE =
@@ -122,7 +138,8 @@ export function VistaDia({ dia, clases, error, cerrados = [], claseAbierta }: Vi
   );
 
   return (
-    <section data-vista="dia" data-dia={dia} aria-label="El día" aria-busy={yendoA !== null || undefined} className="flex flex-col gap-4">
+    // `@container/vista`: lo que mide el día entero, con sus siete días (`.d-ce`, c1-c.css:43).
+    <section data-vista="dia" data-dia={dia} aria-label="El día" aria-busy={yendoA !== null || undefined} className="@container/vista flex flex-col gap-4">
       {/* Computadora: qué semana es, el día, «Día | Semana» y los siete días (p3). En celular los pone `DiasCelular` (B4). */}
       <div className="hidden flex-col gap-4 lg:flex">
         <PageHead eyebrow={rangoDeSemana(lunes)} title={diaDeLaClase(viendo, ventana.hoy)} actions={cerrarDia || undefined} />
@@ -153,7 +170,15 @@ export function VistaDia({ dia, clases, error, cerrados = [], claseAbierta }: Vi
                 </span>
                 <b className={cn('font-heading leading-none font-normal', sinAbrir ? 'text-[1.125rem]' : 'text-[1.25rem]')}>{Number(f.slice(8))}</b>
                 {sinAbrir && (
-                  <span className={cn('text-[0.6875rem] leading-none font-normal whitespace-nowrap', f === viendo ? 'text-background' : 'text-muted-ink')}>Sin abrir</span>
+                  <span
+                    className={cn(
+                      'text-[0.6875rem] leading-none font-normal whitespace-nowrap',
+                      f === viendo ? 'text-background' : 'text-muted-ink',
+                      claseAbierta !== null && EN_FICHA.sinAbrir,
+                    )}
+                  >
+                    Sin abrir
+                  </span>
                 )}
               </Link>
             );
@@ -235,9 +260,9 @@ type LasClasesProps = {
 };
 
 /**
- * Las clases del día. En celular, por turno con su título (p1); en computadora, una sola rejilla sin títulos y «Abrir ya» en
- * su renglón, a la derecha (p6-linea.js:61-64; duda 24). El mismo árbol para los dos: desde `lg`, los turnos y sus listas no
- * hacen caja (`contents`) y todas las clases caen en la rejilla de afuera.
+ * Las clases del día, por turno con su título, en todos los anchos (p1; crítica 1, F4: en computadora también, con su sol o
+ * su luna de 18 en tierra, `.c1a-tu .d-sec`, c1-a.css:4 y 28-29; antes iban en una sola rejilla, duda 24). «Abrir ya», en el
+ * renglón del primer título.
  */
 function LasClases({ dia, clases, estado, esCoach, puedeAbrir, claseAbierta, sigue, cerrarDia }: LasClasesProps) {
   const { ventana } = useContextoDeClases();
@@ -251,10 +276,12 @@ function LasClases({ dia, clases, estado, esCoach, puedeAbrir, claseAbierta, sig
     </Button>
   );
   const agregar = () => abrir({ tipo: 'agregar', dia });
+  const siempreFicha = claseAbierta !== null; // la clase está a un lado: siempre en fichas (`EN_FICHA`)
+  const fichas = siempreFicha ? EN_FICHA.fichas : FICHAS;
   // Gerencia la ve siempre en un día que no pasó (spec 6.2): la última ficha de la rejilla (`d-abre`, libre-d.css:341-342)
   // o, en renglones, al final del día junto a «Cerrar este día» (`b6-pd`).
   const ficha = puedeAbrir && (
-    <li className="hidden @min-[34rem]/dia:block">
+    <li className={siempreFicha ? undefined : 'hidden @min-[34rem]/dia:block'}>
       <button
         type="button"
         aria-haspopup="dialog"
@@ -273,50 +300,56 @@ function LasClases({ dia, clases, estado, esCoach, puedeAbrir, claseAbierta, sig
   return (
     <div className="@container/dia flex flex-col gap-4">
       <AvisoDeCierre dia={dia} clases={clases} estado={estado} puedeAbrir={puedeAbrir} />
-      {abrirYa && <div className="hidden min-h-7 items-center justify-end lg:flex">{abrirYa}</div>}
       {sigue && (
         <Entra>
           <LaQueSigue clase={sigue} esCoach={esCoach} abierta={sigue.id === claseAbierta} />
         </Entra>
       )}
       {turnos.length > 0 && (
-        <div className={cn('flex flex-col gap-4', FICHAS_PC)}>
-          {turnos.map((t, n) => (
-            <section key={t.turno} aria-label={TURNO[t.turno]} className="flex flex-col gap-4 lg:contents">
-              {/* `d-sec`, libre-d.css:21-23. */}
-              <header className="mt-2 flex min-h-7 items-center justify-between gap-3 lg:hidden">
-                <h2 className={EYEBROW_CLASS}>{TURNO[t.turno]}</h2>
-                {n === 0 && abrirYa}
-              </header>
-              <ul className={cn(FICHAS, 'lg:contents')}>
-                {t.clases.map((c) => (
-                  <li key={c.id}>
-                    <Entra i={lugar++} className="h-full">
-                      <TarjetaClase clase={c} estado={estado} esCoach={esCoach} abierta={c.id === claseAbierta} />
-                    </Entra>
-                  </li>
-                ))}
-                {n === turnos.length - 1 && ficha}
-              </ul>
-            </section>
-          ))}
+        <div className="flex flex-col gap-4">
+          {turnos.map((t, n) => {
+            const Icono = ICONO_TURNO[t.turno];
+            return (
+              // `.c1a-tu` (c1-a.css:8): 12 entre el título y sus fichas en computadora; 16 en celular, como antes.
+              <section key={t.turno} aria-label={TURNO[t.turno]} className="flex flex-col gap-4 lg:gap-3">
+                {/* `d-sec`, libre-d.css:21-23; en computadora, 4 arriba (c1-a.css:28). */}
+                <header className="mt-2 flex min-h-7 items-center justify-between gap-3 lg:mt-1">
+                  <h2 className={cn(EYEBROW_CLASS, 'inline-flex items-center gap-2')}>
+                    <Icono aria-hidden strokeWidth={1.8} className="hidden size-[1.125rem] shrink-0 text-em lg:block" />
+                    {TURNO[t.turno]}
+                  </h2>
+                  {n === 0 && abrirYa}
+                </header>
+                <ul className={fichas}>
+                  {t.clases.map((c) => (
+                    <li key={c.id}>
+                      <Entra i={lugar++} className="h-full">
+                        <TarjetaClase clase={c} estado={estado} esCoach={esCoach} abierta={c.id === claseAbierta} siempreFicha={siempreFicha} />
+                      </Entra>
+                    </li>
+                  ))}
+                  {n === turnos.length - 1 && ficha}
+                </ul>
+              </section>
+            );
+          })}
         </div>
       )}
       {/* Nada más a la vista (la única clase es la que sigue, o se cerró la parte que las tenía): la ficha sola. */}
-      {turnos.length === 0 && ficha && <ul className="hidden grid-cols-3 gap-3 @min-[34rem]/dia:grid">{ficha}</ul>}
+      {turnos.length === 0 && ficha && <ul className={siempreFicha ? EN_FICHA.fichas : 'hidden grid-cols-3 gap-3 @min-[34rem]/dia:grid'}>{ficha}</ul>}
       {aLaVista.length > 0 && <PieDelDia estado={estado} />}
       {/* Al final del día (`b6-pd`, p6-linea.css:35-37): agregar, si no va de ficha, y cerrar, que en computadora va junto al título. */}
       {(puedeAbrir || cerrarDia) && (
         <div
           className={cn(
             'mt-1 flex flex-wrap items-center justify-center gap-x-7',
-            // Sin nada que enseñar no ocupa su renglón.
-            cerrarDia ? 'lg:@min-[34rem]/dia:hidden' : '@min-[34rem]/dia:hidden',
+            // Sin nada que enseñar no ocupa su renglón (en fichas, «Agregar una clase» es la última).
+            siempreFicha ? (cerrarDia ? 'lg:hidden' : 'hidden') : cerrarDia ? 'lg:@min-[34rem]/dia:hidden' : '@min-[34rem]/dia:hidden',
             !puedeAbrir && 'lg:hidden',
           )}
         >
           {puedeAbrir && (
-            <Button variant="link" className="gap-1.5 @min-[34rem]/dia:hidden" aria-haspopup="dialog" onClick={agregar}>
+            <Button variant="link" className={cn('gap-1.5', siempreFicha ? 'hidden' : '@min-[34rem]/dia:hidden')} aria-haspopup="dialog" onClick={agregar}>
               <Plus aria-hidden className="size-[1.125rem] text-em" strokeWidth={1.8} /> Agregar una clase
             </Button>
           )}
@@ -445,7 +478,20 @@ function LaQueSigue({ clase: c, esCoach, abierta }: { clase: ClaseEquipo; esCoac
  * Cancelada: «Cancelada» con su ✕, la hora tachada y la foto en gris, sin figura ni lugares (p1-linea.css:135-139). La
  * abierta, en arena (`d-gc.on`).
  */
-function TarjetaClase({ clase: c, estado: delDia, esCoach, abierta }: { clase: ClaseEquipo; estado: EstadoDelDia; esCoach: boolean; abierta: boolean }) {
+function TarjetaClase({
+  clase: c,
+  estado: delDia,
+  esCoach,
+  abierta,
+  siempreFicha,
+}: {
+  clase: ClaseEquipo;
+  estado: EstadoDelDia;
+  esCoach: boolean;
+  abierta: boolean;
+  /** Siempre en ficha, con cualquier ancho: la clase abierta está a un lado (`EN_FICHA`). */
+  siempreFicha: boolean;
+}) {
   const { abrirClase, ahora, permisos } = useContextoDeClases();
   const { abrir } = useHojasDeClases();
   // La abierta sola de un día sin abrir se ve como las de un día abierto: blanca y con sus lugares (crítica 1, F1).
@@ -490,7 +536,8 @@ function TarjetaClase({ clase: c, estado: delDia, esCoach, abierta }: { clase: C
       aria-label={[timeLabel(c.time), quien, cancelada ? 'Cancelada' : !esCoach && lugares, esCoach && esperan > 0 && 'Llena', cuando?.texto].filter(Boolean).join(', ')}
       className={cn(
         TOQUE_LLENA,
-        'block h-full rounded-[1.5rem] @min-[34rem]/dia:rounded-[1.25rem]',
+        'block h-full',
+        siempreFicha ? 'rounded-[1.25rem]' : 'rounded-[1.5rem] @min-[34rem]/dia:rounded-[1.25rem]',
         abierta
           ? 'bg-arena'
           : sinAbrir
@@ -499,7 +546,13 @@ function TarjetaClase({ clase: c, estado: delDia, esCoach, abierta }: { clase: C
             : cn('bg-card shadow-card', SUBE),
       )}
     >
-      <span className={cn('flex min-h-[5.5rem] items-center gap-3.5 py-3 pr-[1.125rem] @min-[34rem]/dia:hidden', esCoach ? 'pl-5' : 'pl-3 @max-[19rem]/dia:pl-5')}>
+      <span
+        className={cn(
+          'flex min-h-[5.5rem] items-center gap-3.5 py-3 pr-[1.125rem]',
+          siempreFicha ? 'hidden' : '@min-[34rem]/dia:hidden',
+          esCoach ? 'pl-5' : 'pl-3 @max-[19rem]/dia:pl-5',
+        )}
+      >
         {!esCoach && <FotoCoach coach={c.coach} gris={cancelada} fondo={fondo} />}
         <span className="flex min-w-0 flex-col items-start gap-[0.4375rem]">
           <HoraClase time={c.time} tachada={cancelada} sobreArena={abierta} className="text-[1.75rem]" />
@@ -517,7 +570,7 @@ function TarjetaClase({ clase: c, estado: delDia, esCoach, abierta }: { clase: C
           )}
         </span>
       </span>
-      <span className="hidden h-full min-h-[8.5rem] flex-col items-start gap-1 px-4 py-3.5 @min-[34rem]/dia:flex">
+      <span className={cn('h-full min-h-[8.5rem] flex-col items-start gap-1 px-4 py-3.5', siempreFicha ? 'flex' : 'hidden @min-[34rem]/dia:flex')}>
         <span className="mb-1.5 flex w-full items-center justify-between gap-2">
           <HoraClase time={c.time} tachada={cancelada} sobreArena={abierta} className="text-[1.625rem]" />
           {!esCoach && <FotoCoach coach={c.coach} gris={cancelada} fondo={fondo} />}
