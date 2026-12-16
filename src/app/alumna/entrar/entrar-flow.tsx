@@ -10,6 +10,7 @@ import { NO_SE_GUARDO, PASO_TIEMPO_CREAR } from '@/lib/alumna/contrasena-textos'
 import type { FirstTimeStep } from '@/lib/alumna/first-time';
 import type { InApp } from '@/lib/alumna/in-app';
 import { guardarTrasElCodigo } from '@/lib/alumna/contrasena-tras-codigo';
+import { cn } from '@/lib/utils';
 import { guardarContrasenaAction, yaTieneContrasenaAction } from '../_acciones/contrasena';
 import { entryStateAction } from '../_acciones/entrada';
 import { CodeStep } from './code-step';
@@ -215,7 +216,19 @@ export function EntrarFlow({ next, google, inApp, googleError: googleErrorAtLoad
       <SinEntrarProvider value={view.kind === 'paso'}>{backdrop}</SinEntrarProvider>
       {/* Entrar y la contraseña suben sobre el teclado del celular y llevan 12 px entre piezas (`.gj-ent .hoja,.gj-cre .hoja{gap:12px}`,
           con `--a-hueco`: la cabeza fija del celular tapa esos 12); «Ábrela en tu navegador» y los demás pasos, como siempre. */}
-      <ASheet open onClose={view.kind === 'paso' ? undefined : close} size={screen?.size ?? 'sm'} teclado={comoEntrar} className={comoEntrar ? '[--a-hueco:12px]' : undefined}>
+      <ASheet
+        open
+        onClose={view.kind === 'paso' ? undefined : close}
+        size={screen?.size ?? 'sm'}
+        teclado={comoEntrar || view.kind === 'paso' || view.kind === 'codigo'}
+        className={cn(
+          comoEntrar && '[--a-hueco:12px]',
+          // Los pasos y el código sobre el teclado (DIBUJO-l, grupo 5: `l-tec-dat`, `l-tec-sal`, `l-tec-cod`; mas-3e-l.css
+          // 67-79): 12 px entre piezas, 8 a 380 o menos; el código, 8 abajo. Sin teclado, como siempre (los pasos con 16).
+          (view.kind === 'paso' || view.kind === 'codigo') && 'data-teclado:[--a-hueco:12px] max-[380px]:data-teclado:[--a-hueco:8px]',
+          view.kind === 'codigo' && 'data-teclado:pb-2',
+        )}
+      >
         {view.kind === 'correo' && inApp && !stayHere ? <InAppStep inApp={inApp} onStay={() => setStayHere(true)} /> : null}
         {enEntrar ? (
           <EmailStep
