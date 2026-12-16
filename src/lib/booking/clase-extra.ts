@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import type { Db, DbOrTx, Tx } from '@/db';
 import { booking, classSession, setting, teamMember, waitlistEntry } from '@/db/schema';
+import { MIENTRAS_LO_VEIAS } from '@/lib/ajustes/marca';
 import { loadEstudio } from '@/lib/alumna/estudio';
 import { avisarCoach, cuentaDeCoach } from '@/lib/equipo/avisos-coach';
 import { UserFacingError, isUniqueViolation } from '@/lib/errors';
@@ -205,8 +206,8 @@ export async function quitarClaseEnTx(tx: Tx, actor: StudioActor, cls: ClassRow,
  * una cancelada también deja historia en el paquete) ni se ha anotado en su lista de espera. Si no, se cancela como
  * cualquier otra. Con la clase bloqueada, una reserva a la vez espera y, al soltarse, ya no la encuentra; el reloj también
  * (`avisarExtras`): o ya le avisó a la coach (y aquí le llega «Se quitó la clase extra…») o al soltarse ya no la encuentra
- * (y no le llega nada). `alGuardar` corre al final, en la misma transacción, con la clase como estaba: ahí el panel escribe
- * la bitácora.
+ * (y no le llega nada). Abierta sola (crítica 1, F1), tampoco se borra: las alumnas ya la ven. `alGuardar` corre al
+ * final, en la misma transacción, con la clase como estaba: ahí el panel escribe la bitácora.
  */
 export async function deshacerClaseExtra(
   db: Db,
@@ -222,6 +223,9 @@ export async function deshacerClaseExtra(
     if (cls.status !== 'programada') throw new UserFacingError('Esta clase ya estaba cancelada.');
     if (now.getTime() >= cls.startsAt.getTime()) throw new UserFacingError('Esta clase ya empezó.');
     await sinAlumnas(tx, [cls.id]);
+    // Abierta sola mientras tanto (crítica 1, F1): las alumnas ya la ven, así que va a pasar, como en `planDelDia` y en
+    // `deshacerAgregarAlHorario`. Se queda en pie, con «Alguien cambió esto mientras lo veías.» (alguien la abrió).
+    if (cls.abiertaSolaAt !== null) throw new UserFacingError(MIENTRAS_LO_VEIAS);
     await quitarClaseEnTx(tx, actor, cls, now);
     await alGuardar?.(tx, cls);
   });
