@@ -1,6 +1,6 @@
 # Spec 3b · La alumna paga
 
-**Fecha:** 2026-12-16. **Rama:** `reservas-spec-3b` (worktree `r-spec-3b`), sin unir. **Escrita con:** Fable, xhigh. **Estado:** diseño aprobado por partes por el usuario el 2026-12-16; esta versión escrita espera su OK.
+**Fecha:** 2026-12-16. **Rama:** `reservas-spec-3b` (worktree `r-spec-3b`), sin unir. **Escrita con:** Fable, xhigh. **Estado:** diseño aprobado por partes por el usuario el 2026-12-16; revisada en un agente aparte (Opus, high: 1 bloqueante, 11 importantes y 10 menores, todos aplicados; `luma-docs`, `research\revisiones\spec-3b-revision-2026-12-16.md`). Esta versión escrita espera su OK.
 
 Es la «spec 3b» de `PAQUETES-3-4-5.md` §3. Parte de la spec 3 (`2026-12-08-pagos-dinero-design.md`), que trae las tablas, los estados, la capa de pagos, el aviso de la pasarela y los candados: aquí no se repiten, se citan como «spec 3 §N». Donde esta spec le cambia algo, lo dice la sección 15.
 
@@ -74,12 +74,13 @@ Es la «spec 3b» de `PAQUETES-3-4-5.md` §3. Parte de la spec 3 (`2026-12-08-pa
 
 1. **Antes de bloquear nada**, mira si tiene otra compra `abierta`:
    - del mismo paquete, clase, lugar y código, y con tiempo: devuelve esa misma;
-   - otra: pregunta a la pasarela cómo va (`consultarCobro`). Si ya se pagó, la aplica como un aviso y lleva a esa compra. Si está en proceso, no empieza otra y lleva a esa («Tienes un pago confirmándose»). Si no, sigue, y la de antes pasará a `cancelada`.
-2. **En una transacción**, con los candados en el orden de la spec 3 §9 (clases ordenadas por id, alumna, ventas, código):
+   - otra: pregunta a la pasarela cómo va (`consultarCobro`). **Ninguna compra se cancela sin haber preguntado.** Si ya se pagó, la aplica como un aviso y lleva a esa compra. Si está en proceso, no empieza otra y lleva a esa («Tienes un pago confirmándose»). Si no, sigue, y la de antes pasará a `cancelada`.
+2. **En una transacción**, con los candados en el orden de la spec 3 §9 (clases ordenadas por id, la nueva y la del lugar que suelta; alumna; el celular, si es la muestra, siempre justo después de la alumna; ventas; código):
+   - **vuelve a leer su compra abierta**. Si no es la misma que consultó en el paso 1, o ya está pagada, deshace todo y repite desde el paso 1, una vez; a la segunda, «Algo cambió. Intenta otra vez.»;
    - revisa que «Cobrar en línea» esté encendido, que no haya pasado los topes de la sección 11, que el paquete se venda y que `vio` siga igual. Si cambió: `PAQUETE_CAMBIO`, y la pantalla enseña lo nuevo para que lo acepte;
    - si es la clase muestra, revisa la sección 7;
-   - cancela la compra abierta anterior, si había (venta `cancelada`, pago `vencido`, lugar `soltado`);
-   - crea la venta (`en_linea`, `abierta`, `expires_at` = ahora + `enLinea.minutosCobro`, `terms_version`), su renglón con la copia del paquete, su pago `pendiente` y, si toca, el lugar apartado (sección 5).
+   - cancela la compra abierta anterior, si había (venta `cancelada`, pago `vencido`, y `cancelarCobro` después, fuera de la transacción). Qué pasa con su lugar lo dice la sección 5, punto 4;
+   - crea la venta (`en_linea`, `abierta`, `expires_at` = ahora + `enLinea.minutosCobro`, `terms_version`, y la clase y el reformer que pidió, aunque no se le aparten), su renglón con la copia del paquete, su pago `pendiente` y, si toca, el lugar apartado (sección 5).
 3. **Fuera de la transacción**, `crearCobro` con el id del pago como clave; luego, en otra, anota `provider_ref`. Si la pasarela no contesta: «No pudimos abrir el pago. No se te cobró nada.», con «Intentar otra vez». La compra y el lugar siguen, con su mismo tiempo, y el reintento usa la misma clave.
 4. Si el total queda en $0 (código del 100 %), no hay cobro: se paga y se entrega en el momento, sin recibo (spec 3 §11.4).
 
@@ -87,29 +88,30 @@ Es la «spec 3b» de `PAQUETES-3-4-5.md` §3. Parte de la spec 3 (`2026-12-08-pa
 - quedan otros lugares: regresa al salón con «Alguien acaba de tomar ese lugar. Elige otro.», y su paquete se recuerda;
 - la clase se llenó, o ya no se puede reservar: lo dice, con «Comprar solo el paquete» y «Ver el horario».
 
-**A `/compra/[id]` se entra con una carga completa de la página** (`location.assign`), no con la navegación interna: los permisos de seguridad del navegador son los de la página que se cargó, y solo los de esta dejan entrar a la pasarela (sección 11).
+**A `/compra/*` se entra y se sale con una carga completa de la página** (`location.assign` o una liga sin la navegación de Next): los permisos de seguridad del navegador son los de la página que se cargó. Con la navegación interna, al entrar la pieza quedaría bloqueada, y al salir los permisos abiertos seguirían en el resto de la app. Vale para todas las entradas: «Continuar», la campana, el horario, Elegir lugar y Pagos y recibos (sección 11).
 
 ## 4. La pantalla de la compra
 
-La pantalla enseña lo que dice el servidor. `estadoDeCompra` es una función pura que recibe la venta, el pago (con lo último que dijo la pasarela, `gateway_state`), el lugar, el renglón y la hora.
+La pantalla enseña lo que dice el servidor. `estadoDeCompra` es una función pura que recibe la venta, el pago (con lo último que dijo la pasarela, `gateway_state`), el lugar (con `close_reason`), el renglón y la hora, más tres cosas que calcula quien la llama: si vuelve de pagar, si su clase todavía tiene lugar y si tiene una oferta viva en ella. **La tabla va en orden: gana el primero que se cumple.**
 
 | Estado | Cuándo | Qué enseña (los textos se afinan en el dibujo) | Qué puede hacer |
 |---|---|---|---|
-| **Por pagar, con lugar** | `abierta`, lugar `apartado` | Su paquete, su clase y su lugar, el total, el renglón de vigencia y «no reembolsable», el tiempo que queda | Pagar, cambiar de paquete, escribir un código, salir |
-| **Por pagar, sin lugar** | `abierta`, sin lugar o lugar `vencido` o `soltado` | Lo mismo sin el lugar. Si lo tenía y lo perdió, por qué (abajo) | Lo mismo |
-| **Confirmando** | La pasarela dice «en proceso», o ella vuelve de pagar y aún no hay respuesta | «Estamos confirmando tu *pago.*» A los 2 minutos: «Está tardando. Puedes cerrar: te avisamos en cuanto quede.» | «Revisar otra vez» |
-| **No pasó** | El último intento se rechazó y la venta sigue `abierta` | «No pasó tu pago. No se te cobró.» y el motivo (abajo) | Intentar otra vez |
-| **Muchos intentos** | 5 rechazos en una hora | «Van varios intentos. Espera una hora o escríbenos.» | Escribir al estudio |
+| **Pagada, sin entregar** | `pagada`, con `delivery_issue` | «Tu pago sí *pasó.* Falta un detalle con tu paquete y el estudio te va a escribir.» | Escribir al estudio |
 | **Pagada, con reserva** | `pagada`, lugar `usado` | «Reserva hecha», la pantalla del 2, y «El recibo va en camino a tu correo.» | Ver mis clases, seguir en el horario |
-| **Pagada, sin clase** | `pagada`, nunca llevó clase | «Pago listo»: «Ya tienes tus *12 clases.*» | Elegir mi clase; ✕ |
-| **Pagada, la clase quedó pendiente** | `pagada`, llevaba clase y pagó con el lugar ya suelto | «Pago listo», con su clase si todavía tiene lugar | «Reservar la de las 8:00 AM», o elegir otra |
-| **Pagada, perdió el lugar** | Pagó a tiempo y la reserva no se pudo hacer | «Tu pago sí *pasó.* Tu lugar ya no estaba.» Su paquete ya está en su cuenta | Elegir otra hora |
-| **Pagada, sin entregar** | `delivery_issue` | «Tu pago sí *pasó.* Falta un detalle con tu paquete y el estudio te va a escribir.» | Escribir al estudio |
-| **Cerrada** | `vencida` o `cancelada`, sin un pago en proceso | «Esta compra se cerró. No se te cobró nada.» | Empezar otra vez, con el mismo paquete |
+| **Pagada, perdió el lugar** | `pagada`; se cobró a tiempo y la reserva no se pudo hacer | «Tu pago sí *pasó.* Tu lugar ya no estaba.» Su paquete ya está en su cuenta | Elegir otra hora |
+| **Pagada, la clase quedó pendiente** | `pagada`, con clase pedida y sin reserva, por lo demás | «Pago listo», con su clase si todavía tiene lugar | «Reservar la de las 8:00 AM», «Tomar mi lugar» si tiene una oferta viva, o elegir otra |
+| **Pagada, sin clase** | `pagada`, sin clase pedida | «Pago listo»: «Ya tienes tus *12 clases.*» | Elegir mi clase; ✕ |
+| **Confirmando** | El pago está `en_proceso`; o ella vuelve de pagar y aún no hay respuesta; o la compra se cerró y la última respuesta fue `en_proceso` o `sin_respuesta` | «Estamos confirmando tu *pago.*» A los 2 minutos: «Está tardando. Puedes cerrar: te avisamos en cuanto quede.» | «Revisar otra vez» |
+| **Cerrada** | `vencida` o `cancelada` | «Esta compra se cerró. No se te cobró nada.» | Empezar otra vez, con el mismo paquete |
+| **Muchos intentos** | `abierta`, con 5 rechazos en la última hora | «Van varios intentos. Espera una hora o escríbenos.» | Escribir al estudio |
+| **No se abrió el pago** | `abierta`, con el pago sin referencia de la pasarela | «No pudimos abrir el pago. No se te cobró nada.» | «Intentar otra vez» |
+| **No pasó** | `abierta`, y el último intento se rechazó | «No pasó tu pago. No se te cobró.» y el motivo (abajo). Si su lugar sigue apartado, con su tiempo | Intentar otra vez |
+| **Por pagar, con lugar** | `abierta`, lugar `apartado` | Su paquete, su clase y su lugar, el total, el renglón de vigencia y «no reembolsable», y el tiempo que queda. Con el tiempo en cero y el pago sin resolver, «Revisando tu lugar…» en vez del tiempo | Pagar, cambiar de paquete, escribir un código, salir |
+| **Por pagar, sin lugar** | `abierta`, lo demás | Lo mismo sin el lugar. Si lo tenía y lo perdió, por qué (abajo) | Lo mismo |
 
 Una compra `anulada` por el estudio lleva a su recibo en Pagos y recibos (sección 8).
 
-**Por qué perdió el lugar** (un renglón; con él no sale ningún otro de apoyo):
+**Por qué perdió el lugar** (sale de `close_reason`; un renglón, y con él no sale ningún otro de apoyo):
 - se acabó el tiempo: «Se acabó el tiempo de tu lugar. Puedes comprar tu paquete y reservar después.»;
 - el estudio canceló la clase: «El estudio canceló esa clase. Tu paquete sí lo puedes comprar.»;
 - el estudio la movió: «El estudio cambió la hora de esa clase.»;
@@ -133,10 +135,11 @@ Una compra `anulada` por el estudio lleva a su recibo en Pagos y recibos (secci�
 - **El tiempo del lugar** se calcula con la hora del servidor, no con la del aparato. Con «reducir movimiento», solo cambian los números.
 - Se avisa a los 2 minutos y al acabarse, también para lector de pantalla, y no se lee cada segundo. Al acabarse no se pierde lo que haya escrito: por eso la compra dura más que el lugar (WCAG 2.2.1).
 - En dos pestañas o dos aparatos es la misma compra y el mismo cobro.
+- **Con la pieza abierta también se revisa:** cada 15 segundos y al volver a la pantalla. Si la compra ya no está `abierta` (la pagó en otro aparato, la cerró el reloj, se la vendieron en recepción), la pieza se quita en ese momento.
 
 **Salir:** la ✕ no suelta el lugar ni cancela nada, igual que en una oferta de la lista de espera, así que no pregunta (D-69). Mientras quede tiempo, su clase en el horario y en Elegir lugar dice que su lugar está apartado y la regresa a su compra. «Regresar» lleva a Elige tu paquete.
 
-**El código de descuento** se escribe en Pago, arriba de la tarjeta («¿Tienes un código?»). Como el monto de un cobro no cambia, aplicarlo o quitarlo empieza otra compra igual con el precio nuevo, con el mismo lugar y su mismo tiempo. Ella solo ve cambiar el total.
+**El código de descuento** se escribe en Pago, arriba de la tarjeta («¿Tienes un código?»). Como el monto de un cobro no cambia, aplicarlo o quitarlo empieza otra compra igual con el precio nuevo, con el mismo lugar y su mismo tiempo (sección 5, punto 4). Ella solo ve cambiar el total.
 
 ## 5. El lugar apartado
 
@@ -145,14 +148,17 @@ Los datos son `payment_hold` (spec 3 §3.10). Lo que sigue manda sobre la spec 3
 1. **Lugar y compra llevan tiempos separados:** el lugar `reglasReservas.minutosApartado` (10) y la compra `enLinea.minutosCobro` (30). **Perder el lugar nunca cierra la compra.**
 2. **Cuándo se aparta:** al nacer una compra con clase, si el paquete cubre la clase, la reserva está abierta, ella no tiene reserva ni oferta en esa clase, y el reformer está libre.
 3. **Diez minutos por alumna y por clase, contados desde la primera vez.** Su `expires_at` es el menor entre el primer `created_at` de sus lugares en esa clase (de los que no acabaron `usado`) más `minutosApartado`, y el cierre de la reserva. Si ese momento ya pasó, la compra sigue sin lugar. Así, cambiar de paquete, escribir un código, salir y volver, o alternar entre dos clases no da más tiempo.
-4. **Una alumna aparta un solo lugar a la vez.** Empezar otra compra suelta el anterior y lo ofrece a la fila.
+4. **Una alumna aparta un solo lugar a la vez**, y al empezar otra compra:
+   - **en la misma clase** (otro paquete, un código, otro reformer): el lugar pasa a la compra nueva en la misma transacción, con su mismo tiempo, y nunca se ofrece a la fila en medio. Si cambió de reformer, el que deja sí se ofrece;
+   - **sin clase**, desde Paquetes: se lleva su clase y su lugar, si el paquete la cubre, y Pago los enseña;
+   - **en otra clase**, o con un paquete que no cubre la suya: el anterior pasa a `soltado` y se ofrece a la fila.
 5. **Cuenta como ocupado por su estado, no por su hora.** Mientras siga `apartado` nadie más lo toma, aunque su tiempo haya pasado: solo lo cierran el reloj de pagos, el de reservas o `revisarCompra`. Es distinto a las ofertas, que `takenReformers` deja de contar al vencer, porque aquí puede haber un pago en camino.
 6. **Al llegar a cero:** la pantalla llama a `revisarCompra`, o lo hace el reloj de pagos al minuto. Se pregunta a la pasarela:
    - se pagó: se aplica, y su lugar se vuelve reserva;
    - está en proceso (la está verificando su banco) o la pasarela no contesta: se espera hasta 2 minutos más;
    - no: pasa a `vencido` y se ofrece a la fila como cualquier lugar que se libera.
 
-   Si a los 2 minutos sigue `apartado`, el reloj de reservas lo suelta (spec 3 §8.7). Nadie tiene un lugar detenido más de 13 minutos: 10, 2 de espera y 1 del reloj.
+   Si a los 2 minutos sigue `apartado`, el reloj de reservas lo pasa a `vencido` (spec 3 §8.7), no a `soltado`: si sí pagó a tiempo, todavía se intenta reservar. Nadie tiene un lugar detenido más de 13 minutos: 10, 2 de espera y 1 del reloj.
 7. **Cuando el estudio cambia algo:**
    - cancela la clase o cierra el día: `soltado`;
    - mueve la clase de hora: `soltado`. Nunca queda reservada a una hora que no aceptó;
@@ -166,7 +172,9 @@ Los datos son `payment_hold` (spec 3 §3.10). Lo que sigue manda sobre la spec 3
 | Archivo | Qué cambia |
 |---|---|
 | `booking/core.ts` | `takenReformers` suma los apartados. Es la cuenta que usan casi todos los demás |
-| `booking/offers.ts` | `heldReformer` y `reformerForStudent` (el suyo no cuenta como ocupado para ella), `couldTake` |
+| `booking/offers.ts` | `heldReformer` y `reformerForStudent` (el suyo no cuenta como ocupado para ella). `couldTake` se salta a quien ya tiene un lugar apartado en esa clase |
+| `booking/move.ts`, `equipo/llegada.ts`, `equipo/reservas.ts` | Cambiarse, recibir a alguien o reservar por ella no puede caer en un lugar apartado |
+| `equipo/entrega.ts`, `avisos/vigencia.ts` | Tratan ofertas, no lugares: el plan confirma que no les toca |
 | `booking/clock.ts` | Soltar el que nadie cerró; no ofrecer un lugar apartado |
 | `booking/class-cancel.ts`, `class-move.ts`, `reformer-fuera.ts` | Punto 7 |
 | `booking/horario-cambio.ts` | Cuenta como clase con alumnas |
@@ -176,6 +184,8 @@ Los datos son `payment_hold` (spec 3 §3.10). Lo que sigue manda sobre la spec 3
 | `alumna/horario.ts`, `alumna/espera.ts`, `alumna/clase.ts` | Su propio lugar apartado, para enseñárselo a ella |
 
 Faltaban en la lista de 13 de la spec 3: `horario-cambio.ts`, `reformer-fuera.ts` y `equipo/para-mover.ts`, posteriores a ella.
+
+**Por qué se cerró** (`close_reason`): `tiempo` · `clase_cancelada` · `clase_movida` · `reformer_fuera` · `reservo_aparte` · `otra_compra` · `venta_en_caja`.
 
 ## 6. Al confirmarse el pago
 
@@ -191,20 +201,21 @@ Es la entrega de la spec 3 §7, en una transacción. Lo propio de la compra en l
 | `vencido` | Después | Solo el paquete; la pantalla le ofrece reservar esa clase si sigue libre |
 | `soltado`, o sin lugar | Cualquiera | Solo el paquete |
 
-   «Cuándo se cobró» es la hora que da la pasarela (`cobradoEn`); si no la da, la hora en que llegó el aviso.
+   «Cuándo se cobró» es `payment.paid_at`: la hora que da la pasarela (`cobradoEn`) o, si no la da, la del aviso.
 
 3. **Reservar** aquí es lo mismo que `bookTx`, sin sus candados y sin contar su propio lugar como ocupado: clase `programada`, reserva abierta, sin otra reserva suya en esa clase, cuenta activa y un paquete que cubra la fecha. **Si algo no se cumple, no deshace el cobro ni el paquete:** la compra queda «Pagada, perdió el lugar».
 4. Si hace la reserva, cierra sus entradas en la lista de espera de esa clase, como al reservar.
 5. **Cuenta desactivada a media compra:** recibe su paquete y su recibo, sin reserva.
-6. **Después de guardar:** el recibo por correo (sección 8) y, si hace falta, un aviso:
+6. **Vencer la compra:** el reloj de pagos pregunta antes. Con el pago `en_proceso` espera hasta 2 minutos después de los `minutosCobro` y entonces la vence; si luego se paga, es un pago tardío y se entrega. Una compra cerrada cuya última respuesta fue `en_proceso` o `sin_respuesta` se sigue consultando cada 10 minutos hasta por 24 horas; mientras, su pantalla no dice que no se le cobró.
+7. **Después de guardar:** el recibo por correo (sección 8) y, si hace falta, un aviso:
 
 | Aviso | Cuándo | Correo | App | Interruptor |
 |---|---|---|---|---|
 | `compra_lista` | Se confirmó más de 2 minutos después del cobro, o con la compra ya `vencida` o `cancelada` | no (ya va el recibo) | sí | solo los de canal |
-| `compra_sin_lugar` | Pagó a tiempo y la reserva no se pudo hacer | siempre | sí | solo los de canal |
-| `compra_sin_entregar` | Quedó con `delivery_issue` | siempre | sí | solo los de canal |
+| `compra_sin_lugar` | Pagó a tiempo y la reserva no se pudo hacer | sí | sí | solo los de canal |
+| `compra_sin_entregar` | Quedó con `delivery_issue` | sí | sí | solo los de canal |
 
-   «Siempre» es como en la 2A §7: sale por correo salvo que ella tenga apagado ese canal. Los tres llevan a su compra.
+   Con el correo apagado no salen por correo, como los demás avisos. Los tres llevan a su compra.
 
 ## 7. La clase muestra y los códigos
 
@@ -217,7 +228,7 @@ Se ofrece y se cobra con **la misma regla** (hoy la pantalla y el servidor usan 
 
 Se revisa al nacer la compra y otra vez al entregar. Si al entregar ya no se puede (la compró en recepción mientras pagaba), el cobro se queda, el renglón lleva `delivery_issue` y sale en «Por revisar».
 
-**En recepción, la persona está enfrente:** el interruptor no cuenta, y una compra en línea abierta no frena la venta (la spec 3, carrera 12, la frenaría hasta media hora). Al venderle la muestra en caja se pregunta a la pasarela por esa compra: si ya se pagó o está en proceso, se le dice a Recepción y no se vende otra vez; si no, la compra en línea queda `cancelada` y su lugar `soltado`, en la misma transacción de la venta.
+**En recepción, la persona está enfrente:** el interruptor no cuenta, y una compra en línea abierta no frena la venta (la spec 3, carrera 12, la frenaría hasta media hora). Al venderle la muestra en caja se pregunta a la pasarela por esa compra: si ya se pagó o está en proceso, se le dice a Recepción y no se vende otra vez; si no, la compra en línea queda `cancelada` y su lugar `soltado` (y se ofrece a la fila), en la misma transacción de la venta, y después se llama a `cancelarCobro`. Los candados van en el orden de la spec 3 §9: caja, la clase de ese lugar, la alumna, el celular, la venta; si al bloquear la compra ya cambió, se vuelve a preguntar. Si entre la pregunta y la cancelación ella alcanza a pagar, es un pago tardío sin nada que entregar: «Por revisar».
 
 ### Los códigos
 
@@ -226,13 +237,13 @@ Amplía el `discount_code` de la spec 3 §3.10 y §11.4, que sigue valiendo ente
 - **Un tipo más, `acceso`:** no descuenta, solo da permiso de comprar.
 - **A nombre de quién:** `issued_name`, `issued_phone`, `issued_by` e `issued_at`, para los que se dan a una persona. Vacíos en uno de promoción.
 - **Código de muestra** es el que tiene nombre y celular, sirve solo para la muestra y se usa una vez. Con el interruptor encendido, la muestra solo acepta uno así; un código de promoción no la abre.
-- **Cómo es:** 8 caracteres del alfabeto de Crockford, en dos grupos («K7QM-2XPD»). Al leerlo no importan mayúsculas, espacios ni guion, y se aceptan O como 0 e I o L como 1. Los de promoción los escribe Gerencia («BIENVENIDA»).
-- **Intentos:** 10 códigos equivocados por hora y por alumna. Todos los errores dicen lo mismo («Ese código no es válido.»), salvo el suyo ya usado o vencido, que sí se le dice.
+- **Cómo es:** 8 caracteres del alfabeto de Crockford, en dos grupos («K7QM-2XPD»). Los de promoción los escribe Gerencia («BIENVENIDA»). Al leer cualquiera no importan mayúsculas, espacios ni guion. Primero se busca tal cual; si no existe, se busca otra vez con O como 0 e I o L como 1, solo entre los de muestra.
+- **Intentos:** 10 códigos equivocados por hora y por alumna. Todos los errores dicen lo mismo («Ese código no es válido.»), salvo uno que ella ya usó (tiene un uso suyo en `discount_code_use`), que dice «Ya usaste ese código.», y uno de muestra dado a su celular que ya venció, que dice «Tu código venció. Pide otro.».
 
 **Pedirlo** (alumna): al escoger la muestra se le pide su código. «Pedir mi código» abre el WhatsApp del estudio con el mensaje escrito y su nombre. Sin WhatsApp en Datos del estudio, lleva a Escríbenos.
 
 **Darlo** (equipo, permiso nuevo `codigos.dar`): escribe nombre y celular, tenga o no cuenta. El sistema contesta:
-- ese celular ya tomó la muestra, o ya usó su código: lo dice, con quién, y no da otro;
+- ese celular ya tomó la muestra, o ya usó su código: lo dice y no da otro. Con quién, solo a quien tiene `alumnas.ver`, como en la venta (decidido por el usuario el 2026-12-09);
 - ya tiene uno sin usar: enseña ese mismo, para volver a mandarlo;
 - si no: lo crea, con «Copiar» y «Mandar por WhatsApp».
 
@@ -249,17 +260,18 @@ Qué hace ese código lo decide Gerencia en Ajustes, una vez para todos: pagar l
 **La lista:** sus compras con recibo, la más nueva arriba, de cualquier canal, también las de recepción y las que se copiaron del 2. Las cortesías y las de $0 no salen aquí: están en «Ver movimientos». Cada renglón lleva el paquete, la fecha, el total y cómo está:
 - vigente, con lo que le queda; en espera («empieza cuando se acabe el que tienes»); terminado; vencido; anulado;
 - lo devuelto, si hubo;
+- pagado y sin entregar: «Falta un detalle. El estudio te va a escribir.»;
 - un pago confirmándose va hasta arriba y abre su compra.
 
 Sin compras: un estado vacío con «Ver paquetes».
 
-**El recibo** se pinta solo con el `snapshot` (spec 3 §10), nunca con datos de hoy. De uno `sustituido` se enseña el que lo reemplazó; uno `cancelado` lo dice. Los comprobantes de devolución salen dentro de su compra.
+**El recibo** se pinta solo con el `snapshot` (spec 3 §10), nunca con datos de hoy. De uno `sustituido` se enseña el que lo reemplazó, **solo si es de la misma alumna**; si la venta se rehízo a nombre de otra, dice «Este recibo se canceló.» y nada más. Uno `cancelado` también lo dice. Los comprobantes de devolución salen dentro de su compra.
 
 **Descargar:** un PDF hecho en el momento desde el `snapshot`, en `/api/alumna/recibos/[venta]`, solo para su dueña y sin guardarlo. Va por `/api/alumna` porque en la dirección de la alumna una ruta con extensión no llega a sus páginas. Con la app instalada en iPhone se abre la hoja de compartir: un PDF abierto en la misma ventana la dejaría sin forma de regresar.
 
 **Pedir factura:** WhatsApp del estudio con folio, fecha, paquete y total ya escritos. El timbrado es del 6.
 
-**Por correo:** sale una vez al quedar `pagada` una compra en línea con total mayor que cero, al correo de su cuenta, con el contenido del recibo y la liga a él. No es un aviso: va directo, como el código para entrar, y no mira los interruptores. Si falla, el reloj de pagos lo intenta tres veces más en 24 horas (`receipt.emailed_at`). El recibo siempre está en la app.
+**Por correo:** sale una vez al quedar `pagada` una compra en línea con total mayor que cero, al correo de su cuenta, con el contenido del recibo y la liga a él. No es un aviso: va directo, como el código para entrar, y no mira los interruptores. Solo lo manda el reloj de pagos, que toma cada recibo con `FOR UPDATE SKIP LOCKED` para no mandarlo dos veces; si falla, lo intenta tres veces más en 24 horas (`email_attempts`, `email_next_try_at`, `emailed_at`). El recibo siempre está en la app.
 
 **Tus recibos** en Escríbenos («Un pago o mi paquete»): sale en «Quizá ya está aquí» solo si tiene alguno.
 
@@ -314,10 +326,10 @@ Salen en la ficha y en las ventas con el canal «En línea» y, en la bitácora,
 1. **El precio nunca viene del navegador:** sale de la venta.
 2. **Una compra solo la ve y la mueve su dueña;** para otra, es una página que no existe. Igual el recibo y su PDF.
 3. **El número de la tarjeta nunca pasa por nuestro servidor** ni por nuestros registros. La página de la compra no carga nada de terceros que no sea la pasarela.
-4. **Los permisos del navegador (CSP) se abren solo en `/compra/*`** y solo para los dominios que declara el conductor (`origenes`). El resto de la app sigue como hoy. Por eso se entra con carga completa (sección 3).
-5. **La regla que impide meter la app en un marco no se toca** (`frame-ancestors 'none'`): el regreso del banco tiene que ser a la ventana completa, con una petición GET; con otra, el navegador no manda la sesión.
+4. **Los permisos del navegador (CSP) se abren solo en `/compra/*`** y solo para los dominios que declara el conductor (`origenes`), separados por directiva: `script-src`, `frame-src`, `connect-src`, `img-src` y `form-action` (hoy `'self'`, que frenaría una verificación del banco mandada por formulario). El resto de la app sigue como hoy. Por eso se entra y se sale con carga completa (sección 3).
+5. **La regla que impide meter la app en un marco no se toca** (`frame-ancestors 'none'`): el regreso del banco tiene que ser a la ventana completa. Si regresa con una petición que no es GET, el navegador no manda la sesión y vale el punto 6 (sección 12, renglón 5).
 6. **Si vuelve del banco sin sesión** (por ejemplo, la app instalada abrió otra ventana), ve «Regresa a la app de LÜMA para ver tu pago.», sin ningún dato. El pago se confirma igual por el aviso.
-7. **Topes contra quien prueba tarjetas robadas:** 5 rechazos por hora y 10 compras nuevas por hora, por alumna. Se cuentan en la base, no en la memoria del servidor, que se borra en cada despliegue. Al quinto rechazo la compra no se cierra, pero el cobro se cancela en la pasarela y su pieza se quita de la pantalla, para que tampoco se pueda seguir intentando dentro de ella.
+7. **Topes contra quien prueba tarjetas robadas o códigos**, por alumna y en la última hora: 5 rechazos, 20 compras nuevas y 10 códigos equivocados. Se cuentan con filas que llevan su hora (`payment_attempt`, `sale` y `code_attempt`), no en la memoria del servidor, que se borra en cada despliegue. **Al quinto rechazo** el pago pasa a `vencido`, se llama a `cancelarCobro` y la pieza se quita, para que tampoco se siga intentando dentro de ella; puede pagar otra vez cuando haya menos de 5 en la última hora, con un cobro nuevo. Con 20 compras, «Continuar» dice lo mismo que «Muchos intentos».
 8. **El aviso de la pasarela** entra por la dirección del panel (`app.`): en la de la alumna, `/api/pagos` no existe.
 9. **Llaves de prueba en producción:** el conductor dice si sus llaves son de prueba. Con ellas, «Cobrar en línea» no se enciende en producción.
 10. **«No pasó» no da pistas:** un rechazo por sospecha de fraude se ve como `banco`.
@@ -332,7 +344,7 @@ Salen en la ficha y en las ventas con el canal «En línea» y, en la bitácora,
 | 2 | Si la tarjeta se escribe dentro de nuestra pantalla o en la página de la pasarela, y si lo de adentro entra en la promoción de Conekta | Conekta | `crearCobro` devuelve una pieza o una dirección; la compra funciona con las dos | El dibujo de Pago |
 | 3 | Cómo se ve la pieza, qué se le puede cambiar, y si el botón «Pagar» es nuestro o va dentro | Documentación y una cuenta de prueba | Se dibuja todo menos ese hueco | El dibujo de Pago |
 | 4 | Si tras un rechazo se reintenta en el mismo cobro | Documentación | Se aceptan las dos formas (`reintentoMismoCobro`) | El conductor |
-| 5 | Cómo verifica el banco (3D Secure): dentro de la pieza o saliendo y volviendo; y cómo se comporta con la app instalada en iPhone y dentro de Instagram | Documentación y prueba en teléfono | Al volver cae en «Confirmando» | El conductor y las pruebas |
+| 5 | Cómo verifica el banco (3D Secure): dentro de la pieza o saliendo y volviendo; si regresa con GET; y cómo se comporta con la app instalada en iPhone y dentro de Instagram | Documentación y prueba en teléfono | Al volver cae en «Confirmando» | El conductor y las pruebas |
 | 6 | Apple Pay y Google Pay: si se ofrecen, registrar el dominio, y cómo se pagan en computadora | Las dueñas y la pasarela | No se enseñan | El dibujo de Pago y `enLinea.formas` |
 | 7 | Meses sin intereses | Las dueñas | No se enseñan | El dibujo de Pago y un ajuste |
 | 8 | Si reconoce una tarjeta que ya pagó una muestra | La pasarela | Código, cuenta y celular | Una revisión más en la sección 7, solo si las dueñas la quieren |
@@ -355,7 +367,11 @@ SPEI, el link de pago y el costo de devolver son del 3f y del 3d.
 
 **Orden:** 3a → 3c → 3d → códigos → 3b-1 → 3b-2. El regalo y el 3f van después. El 3b-1 puede ir antes que el 3d si conviene: mientras tanto, «Por revisar» no trae «Devolver» y un reembolso se hace en el tablero de la pasarela.
 
-**Migraciones:** la de códigos crea `discount_code` y `discount_code_use` con las columnas nuevas. La del 3b-1 crea `payment_hold` y suma `sale.terms_version`, `receipt.emailed_at` y, en `payment`, `rejected_count` (en 0), `gateway_state` (vacío, `en_proceso` o `rechazado`) y `checked_at`. Los disparadores de inmutabilidad dejan cambiar los tres de `payment` y `failure_code` solo con el pago `pendiente`, y `emailed_at` solo de vacío a lleno.
+**Migraciones:** la de códigos crea `discount_code` y `discount_code_use` con las columnas nuevas. La del 3b-1:
+- crea `payment_hold` (con `close_reason`), `payment_attempt` (pago, alumna, motivo y hora de cada rechazo) y `code_attempt` (alumna y hora de cada código equivocado);
+- `sale` suma `class_id`, `reformer_id` (lo que pidió, vacíos si no llevaba clase) y `terms_version`, que se llenan al nacer y no cambian;
+- `payment` suma `gateway_state` (vacío, `en_proceso`, `rechazado`, `no_pagado` o `sin_respuesta`) y `checked_at`. Se pueden cambiar mientras el pago no esté `pagado`; `failure_code`, también;
+- `receipt` suma `emailed_at` (de vacío a lleno), `email_attempts` y `email_next_try_at`.
 
 **Antes de encender «Cobrar en línea» para el público:**
 1. el 3d en producción;
@@ -390,19 +406,19 @@ Para el dibujo: entre Elige tu paquete y Pago hay una carga de página, así que
 
 | # | Dónde | Qué cambia |
 |---|---|---|
-| 1 | §3.1, §7 (reloj), §8.2, §8.7, §13 | La venta **ya no vence con su lugar**: cada uno lleva su tiempo. El reloj de pagos los cierra por separado |
-| 2 | §6, aviso normalizado | Suma `cobro.rechazado`: un intento no pasó pero el cobro sigue vivo. No cambia el estado del pago; suma 1 a `rejected_count` y anota `failure_code`. `cobro.fallido` queda para el cobro que ya no sirve |
-| 3 | §6, `consultarCobro` y avisos | Suman el estado `en_proceso` y `cobradoEn`, la hora del cobro |
+| 1 | §3.1, §7 (reloj), §8.2, §8.7, §13 | La venta **ya no vence con su lugar**: cada uno lleva su tiempo. El reloj de pagos los cierra por separado, y una venta con el pago `en_proceso` espera 2 minutos más |
+| 2 | §6, aviso normalizado | Suma `cobro.rechazado`: un intento no pasó pero el cobro sigue vivo. No cambia el estado del pago; deja su fila en `payment_attempt` y anota `failure_code`. Sobre un pago que ya no está `pendiente` queda `ignorado`, como `cobro.fallido`. `cobro.fallido` queda para el cobro que ya no sirve |
+| 3 | §6, `consultarCobro` y avisos | Suman el estado `en_proceso` y `cobradoEn`, la hora del cobro, que es la que guarda `payment.paid_at` en los pagos en línea |
 | 4 | §6, `crearCobro` | Recibe `volverA`, la dirección de la compra |
 | 5 | §6, `capacidades` | Suma `reintentoMismoCobro`, `origenes` y `modo` (prueba o real) |
 | 6 | §6, conductor simulado | Suma «en proceso», rechazo con cobro vivo y con cobro muerto, cada uno de los seis motivos, confirmación tardía con `cobradoEn` anterior, y no contestar |
-| 7 | §8.4 | La lista de archivos es la de la sección 5 |
+| 7 | §8.3, §8.4 | Otra compra en la misma clase se lleva el lugar sin ofrecerlo. La lista de archivos es la de la sección 5 |
 | 8 | §8.5 | Con `reintentoMismoCobro`, reintentar no crea otro pago |
 | 9 | §8.8 | Solo intenta reservar si el cobro fue a tiempo (sección 6) |
 | 10 | §8.9 | La compra de una clase cancelada sigue abierta, sin lugar. El aviso a la alumna es su propia pantalla |
 | 11 | §7, «Después de guardar» | El recibo no va por los avisos del 2: va directo y siempre |
 | 12 | §3.10, §11.4, §14, §21 | Los códigos: tipo `acceso`, a nombre de quién, `codigos.dar`, y se construyen antes que el 3b |
-| 13 | §3.1, §3.3, §3.7 | Las columnas nuevas de la sección 13 |
+| 13 | §3.1, §3.3, §3.7, §3.10, §5.1 | Las columnas y tablas nuevas de la sección 13, y qué dejan cambiar los disparadores |
 | 14 | §9, carrera 12 | La revisión de la muestra es la de la sección 7, igual para ofrecer, cobrar y entregar. Una compra en línea abierta ya no frena la venta en caja: la cancela, salvo que esté pagada o en proceso |
 
 **A la spec 2A:** «Tu plan y pago» sale del paso a paso (decisiones, §2 y §5); la regla 14 lleva los dos tiempos y «una vez por clase»; §7 suma el recibo como segunda excepción a los interruptores, y los tres avisos nuevos.
@@ -437,54 +453,58 @@ Los escribe esta spec en lugar de una sesión aparte (`PAQUETES-3-4-5.md` §1, p
 
 | # | Caso | Debe pasar |
 |---|---|---|
-| 8 **P** | Dos alumnas tocan «Continuar» por el mismo reformer | Una lo aparta; a la otra se le dice antes de la tarjeta |
-| 9 **P** | Una lo aparta mientras otra lo reserva con su paquete | Solo una |
-| 10 **P** | Paga en el segundo 9:59 y el reloj lo suelta en ese momento | Tiene su reserva, o «perdió el lugar» si la fila ya lo tomó. Siempre su paquete |
-| 11 | Su banco la verifica del minuto 9:30 al 11:00 | El lugar la espera hasta 2 minutos más y queda reservada |
-| 12 | Se acaba el tiempo con la tarjeta a medio escribir | Sigue escrita; paga el paquete y puede reservar después |
-| 13 | Deja vencer el tiempo, sale y vuelve a tocar la misma clase | La compra va sin lugar |
-| 14 | Alterna entre dos clases para guardar las dos | Nunca dos a la vez, y cada una con sus 10 minutos desde la primera vez |
-| 15 | Aparta en una clase que empieza en 4 minutos | El lugar vence al empezar la clase, no a los 10 minutos |
-| 16 **P** | El estudio cancela la clase mientras el banco cobra | Paquete sí, reserva no; se le dice que la canceló el estudio |
-| 17 **P** | El estudio mueve la clase una hora mientras paga | No queda reservada a la hora nueva |
-| 18 **P** | Sacan de uso su reformer y hay otro libre | Cambia de número en su pantalla y al pagar queda en ese |
-| 19 | Vence el lugar de una clase con lista de espera | Se ofrece a la primera de la fila, una vez |
-| 20 | La pasarela no contesta cuando el lugar llega a cero | Se suelta a más tardar a los 13 minutos, aunque el reloj de pagos esté caído |
+| 8 **P** | Escribe un código con lista de espera en su clase | Conserva su lugar; a la fila no se le ofrece |
+| 9 | Entra a su compra desde la campana, el horario o Pagos y recibos | La pieza carga igual en las tres; al salir, los permisos del navegador vuelven a ser los de siempre |
+| 10 **P** | Empieza otra compra justo cuando se paga la primera en otra pestaña | No la cancela: la lleva a la pagada |
+| 11 | A los 30 minutos su banco sigue verificando | «Confirmando», nunca «no se te cobró»; si se paga, se entrega |
+| 12 **P** | Dos alumnas tocan «Continuar» por el mismo reformer | Una lo aparta; a la otra se le dice antes de la tarjeta |
+| 13 **P** | Una lo aparta mientras otra lo reserva con su paquete | Solo una |
+| 14 **P** | Paga en el segundo 9:59 y el reloj lo suelta en ese momento | Tiene su reserva, o «perdió el lugar» si la fila ya lo tomó. Siempre su paquete |
+| 15 | Su banco la verifica del minuto 9:30 al 11:00 | El lugar la espera hasta 2 minutos más y queda reservada |
+| 16 | Se acaba el tiempo con la tarjeta a medio escribir | Sigue escrita; paga el paquete y puede reservar después |
+| 17 | Deja vencer el tiempo, sale y vuelve a tocar la misma clase | La compra va sin lugar |
+| 18 | Alterna entre dos clases para guardar las dos | Nunca dos a la vez, y cada una con sus 10 minutos desde la primera vez |
+| 19 | Aparta en una clase que empieza en 4 minutos | El lugar vence al empezar la clase, no a los 10 minutos |
+| 20 **P** | El estudio cancela la clase mientras el banco cobra | Paquete sí, reserva no; se le dice que la canceló el estudio |
+| 21 **P** | El estudio mueve la clase una hora mientras paga | No queda reservada a la hora nueva |
+| 22 **P** | Sacan de uso su reformer y hay otro libre | Cambia de número en su pantalla y al pagar queda en ese |
+| 23 | Vence el lugar de una clase con lista de espera | Se ofrece a la primera de la fila, una vez |
+| 24 | La pasarela no contesta cuando el lugar llega a cero | Se suelta a más tardar a los 13 minutos, aunque el reloj de pagos esté caído |
 
 **La entrega**
 
 | # | Caso | Debe pasar |
 |---|---|---|
-| 21 | Paga con la compra ya cerrada (30 minutos) | Paquete, recibo y `compra_lista` |
-| 22 | El estudio cambia el precio o deja de vender ese paquete mientras paga | Recibe lo que compró, al precio que vio |
-| 23 | Compra con otro paquete todavía vigente | Entra en fila; si su clase no la cubre el nuevo, se supo antes de pagar |
-| 24 | El estudio le da un paquete mientras paga | Los dos quedan, en fila, y su clase reservada una vez |
-| 25 | Desactivan su cuenta mientras paga | Paquete y recibo, sin reserva |
-| 26 | Falla algo a media entrega | Se deshace entera y el reintento la aplica; nunca cobrada sin paquete y sin anotar |
-| 27 | El correo del recibo falla | Se reintenta; no toca la compra |
+| 25 | Paga con la compra ya cerrada (30 minutos) | Paquete, recibo y `compra_lista` |
+| 26 | El estudio cambia el precio o deja de vender ese paquete mientras paga | Recibe lo que compró, al precio que vio |
+| 27 | Compra con otro paquete todavía vigente | Entra en fila; si su clase no la cubre el nuevo, se supo antes de pagar |
+| 28 | El estudio le da un paquete mientras paga | Los dos quedan, en fila, y su clase reservada una vez |
+| 29 | Desactivan su cuenta mientras paga | Paquete y recibo, sin reserva |
+| 30 | Falla algo a media entrega | Se deshace entera y el reintento la aplica; nunca cobrada sin paquete y sin anotar |
+| 31 | El correo del recibo falla | Se reintenta; no toca la compra |
 
 **La muestra y los códigos**
 
 | # | Caso | Debe pasar |
 |---|---|---|
-| 28 **P** | Dos cuentas con el mismo celular compran la muestra a la vez | Solo una abre la compra |
-| 29 **P** | Recepción le vende la muestra en caja con una compra en línea abierta | Sin pagar: la de línea se cancela y la de caja se hace. Pagada o en proceso: a Recepción se le dice y no se vende. Si el pago en línea llega después: el cobro se queda, «sin entregar», en «Por revisar» |
-| 30 **P** | Dos personas usan el mismo código a la vez | Solo una |
-| 31 | Usa el código, no paga y la compra se cierra | El código vuelve a servir |
-| 32 | Escribe un código de promoción para abrir la muestra | No la abre |
-| 33 | Apagan «La muestra pide código» con una compra abierta | Esa compra sigue igual |
-| 34 | Prueba códigos al azar | Se detiene a los 10 por hora, sin decir cuáles existen |
+| 32 **P** | Dos cuentas con el mismo celular compran la muestra a la vez | Solo una abre la compra |
+| 33 **P** | Recepción le vende la muestra en caja con una compra en línea abierta | Sin pagar: la de línea se cancela y la de caja se hace. Pagada o en proceso: a Recepción se le dice y no se vende. Si el pago en línea llega después: el cobro se queda, «sin entregar», en «Por revisar» |
+| 34 **P** | Dos personas usan el mismo código a la vez | Solo una |
+| 35 | Usa el código, no paga y la compra se cierra | El código vuelve a servir |
+| 36 | Escribe un código de promoción para abrir la muestra | No la abre |
+| 37 | Apagan «La muestra pide código» con una compra abierta | Esa compra sigue igual |
+| 38 | Prueba códigos al azar | Se detiene a los 10 por hora, sin decir cuáles existen |
 
 **Quien quiere hacer trampa**
 
 | # | Caso | Debe pasar |
 |---|---|---|
-| 35 | Cambia el precio, el paquete o la dueña en lo que manda el navegador | El servidor usa lo suyo, o 404 |
-| 36 | Abre la compra o el recibo de otra alumna | 404 |
-| 37 | Un aviso falso de «pagado» a nuestra dirección | No entrega nada (spec 3 §6) |
-| 38 | Un aviso verdadero con otro monto | No entrega; «Por revisar» |
-| 39 | Prueba seis tarjetas seguidas | A la quinta rechazada se cierra el pago por una hora |
-| 40 | Escribe `/compra/[id]` de una compra ya pagada | Ve cómo quedó; no puede pagar otra vez |
+| 39 | Cambia el precio, el paquete o la dueña en lo que manda el navegador | El servidor usa lo suyo, o 404 |
+| 40 | Abre la compra o el recibo de otra alumna, o el suyo después de que la venta se rehízo a otra | 404; el suyo dice que se canceló, sin datos de la otra |
+| 41 | Un aviso falso de «pagado» a nuestra dirección | No entrega nada (spec 3 §6) |
+| 42 | Un aviso verdadero con otro monto | No entrega; «Por revisar» |
+| 43 | Prueba seis tarjetas seguidas | A la quinta rechazada se cierra el pago por una hora |
+| 44 | Escribe `/compra/[id]` de una compra ya pagada | Ve cómo quedó; no puede pagar otra vez |
 
 ## 18. Dudas para las dueñas
 
