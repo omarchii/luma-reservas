@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
+import { AnchoPagina } from '@/components/kit/ancho-pagina';
 import { ConLado } from '@/components/kit/con-lado';
 import { pedirSalir } from '@/components/kit/guardar';
 import { useHijaAbierta } from '@/components/shell/hija-abierta';
@@ -111,28 +112,30 @@ export function ClasesVista({ direccion, ventana, permisos: lista, dia, cerrados
   const ocupar = useReleer({ limites, leido, ahora, yendo, fallo: deAntes });
   return (
     <HojasDeClasesProvider contexto={{ permisos, ventana, dia: direccion.dia, titulo, ir, abrirClase, cerrarClase, yendo, yendoA: yendo && destino.dia && destino.dia !== direccion.dia ? destino.dia : null, yendoAClase: yendo && destino.clase && destino.clase !== direccion.clase ? destino.clase : null, ahora, ocupar }}>
-      {enSemana && (
-        <div className="hidden lg:block">
-          <VistaSemana
-            semana={semana?.ok ? semana.data : null}
-            error={semana && !semana.ok ? semana.error : null}
-            lunes={direccion.semana ?? lunesDe(direccion.dia)}
-            dia={direccion.dia}
-            foto={foto}
-          />
-        </div>
-      )}
-      <ConLado
-        className={enSemana ? 'lg:hidden' : undefined}
-        ladoLabel="La clase"
-        enAngosto="sola"
-        lado={conClase ? <VistaClase clase={abierta} error={clase.ok || abierta ? null : clase.error} alCerrar={cerrarClase} /> : null}
-      >
-        <div className="lg:hidden">
-          <DiasCelular dia={direccion.dia} />
-        </div>
-        <VistaDia dia={direccion.dia} clases={dia.ok ? dia.data : null} error={dia.ok ? null : dia.error} cerrados={cerrados} claseAbierta={abierta?.id ?? null} />
-      </ConLado>
+      <AnchoPagina>
+        {enSemana && (
+          <div className="hidden lg:block">
+            <VistaSemana
+              semana={semana?.ok ? semana.data : null}
+              error={semana && !semana.ok ? semana.error : null}
+              lunes={direccion.semana ?? lunesDe(direccion.dia)}
+              dia={direccion.dia}
+              foto={foto}
+            />
+          </div>
+        )}
+        <ConLado
+          className={enSemana ? 'lg:hidden' : undefined}
+          ladoLabel="La clase"
+          enAngosto="sola"
+          lado={conClase ? <VistaClase clase={abierta} error={clase.ok || abierta ? null : clase.error} alCerrar={cerrarClase} /> : null}
+        >
+          <div className="lg:hidden">
+            <DiasCelular dia={direccion.dia} />
+          </div>
+          <VistaDia dia={direccion.dia} clases={dia.ok ? dia.data : null} error={dia.ok ? null : dia.error} cerrados={cerrados} claseAbierta={abierta?.id ?? null} />
+        </ConLado>
+      </AnchoPagina>
     </HojasDeClasesProvider>
   );
 }

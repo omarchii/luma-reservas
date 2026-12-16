@@ -8,7 +8,8 @@ import { cn } from '@/lib/utils';
  * `ancho`: 56rem (por omisión). `bajo`: 43rem; a 1024 con el menú abierto y letra normal el contenedor mide
  * 1024 − 232 − 80 = 712 px y la columna se queda; con «grande» o «más grande» no cabe y lo de la derecha se va.
  * La rejilla se come el aire derecho de la página (los 40 de `<main>`; 24 en el armazón del celular: con `bajo`, la columna ya
- * cabe desde 736) y la columna pone el suyo (32 y 32, .d-de2): así el centro mide lo del dibujo. `ConLado` va siempre directo en la página, sin tope de ancho alrededor.
+ * cabe desde 736) y la columna pone el suyo (32 y 32, .d-de2): así el centro mide lo del dibujo. `ConLado` va dentro de
+ * `AnchoPagina` (crítica 1, F4): como se come los 40 de la derecha, con el tope de 1280 las dos columnas topan en 1360.
  * Las clases van escritas enteras: Tailwind no arma nombres de clase en tiempo de ejecución.
  */
 const CORTES = {
