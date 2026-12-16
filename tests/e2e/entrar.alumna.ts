@@ -825,6 +825,51 @@ test.describe('Entrar', () => {
     await expect(mes).toHaveValue('Abril');
     await expect(hoja.getByText('Abril tiene 30 días.')).toBeVisible();
     await expect(dia).toHaveAttribute('aria-invalid', 'true');
+
+    // El mes con el teclado, como combobox: con la lista cerrada, la flecha abajo la abre en la primera; las flechas mueven la
+    // activa (con el contorno de la lista de países), Home y End van a la primera y a la última, y Enter escoge la activa.
+    await mes.fill('');
+    await mes.press('ArrowDown');
+    await expect(opciones).toHaveCount(12);
+    await expect(mes).toHaveAttribute('aria-activedescendant', 'nacimiento-mes-1');
+    await mes.press('ArrowDown');
+    await mes.press('ArrowDown');
+    await expect(mes).toHaveAttribute('aria-activedescendant', 'nacimiento-mes-3');
+    await expect(opciones.nth(2)).toHaveCSS('box-shadow', /inset/);
+    await mes.press('ArrowUp');
+    await expect(mes).toHaveAttribute('aria-activedescendant', 'nacimiento-mes-2');
+    await mes.press('End');
+    await expect(mes).toHaveAttribute('aria-activedescendant', 'nacimiento-mes-12');
+    await mes.press('Home');
+    await expect(mes).toHaveAttribute('aria-activedescendant', 'nacimiento-mes-1');
+    await mes.press('End');
+    await mes.press('ArrowUp');
+    await mes.press('Enter');
+    await expect(mes).toHaveValue('Noviembre');
+    await expect(anio).toBeFocused();
+    // Al escribir, la activa vuelve a la primera que coincide: «ma» es Marzo; una flecha abajo, Mayo.
+    await mes.fill('');
+    await mes.pressSequentially('ma');
+    await expect(mes).toHaveAttribute('aria-activedescendant', 'nacimiento-mes-3');
+    await mes.press('ArrowDown');
+    await expect(mes).toHaveAttribute('aria-activedescendant', 'nacimiento-mes-5');
+    await mes.press('Enter');
+    await expect(mes).toHaveValue('Mayo');
+
+    // Tocar fuera cierra la lista, como la de países; la flecha la abre y la cierra.
+    const meses = hoja.getByRole('listbox', { name: 'Meses' });
+    const verMeses = hoja.getByRole('button', { name: 'Ver los meses' });
+    await verMeses.click();
+    await expect(opciones).toHaveCount(12);
+    await expect(verMeses).toHaveAttribute('aria-expanded', 'true');
+    await hoja.getByRole('heading', { name: '¿Cómo te llamas?' }).click();
+    await expect(meses).toBeHidden();
+    await expect(verMeses).toHaveAttribute('aria-expanded', 'false');
+    await expect(mes).toHaveValue('Mayo');
+    await verMeses.click();
+    await expect(opciones).toHaveCount(12);
+    await verMeses.click();
+    await expect(meses).toBeHidden();
   });
 
   test('cada dirección tiene su propia entrada', async ({ page }) => {

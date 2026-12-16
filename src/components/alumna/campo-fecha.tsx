@@ -60,12 +60,45 @@ export function CampoFecha({ id, value, onChange, errores, icono = false, compac
   // Los meses que se enseñan; null: cerrada. Al cerrarse se quedan los últimos, para que la lista se vaya con ellos.
   const [meses, setMeses] = useState<number[] | null>(null);
   const [ultimos, setUltimos] = useState<number[]>([]);
+  // La opción activa de la lista (combobox): la mueven las flechas, Home y End; Enter la escoge. Su contorno, el de la lista
+  // de países (`country-list.tsx`), sale solo cuando se mueve con el teclado; al escribir vuelve a la primera y sin contorno.
+  const [activa, setActiva] = useState(0);
+  const [teclado, setTeclado] = useState(false);
   const hasta = Number(hoy.slice(0, 4));
+  const vistos = meses ?? ultimos;
+  const actual = Math.min(activa, Math.max(vistos.length - 1, 0));
+  const opcionId = (n: number) => `${id}-mes-${n}`;
 
-  function abrir(ns: number[] | null) {
+  function abrir(ns: number[] | null, enLa = 0, conTeclado = false) {
     setMeses(ns);
-    if (ns) setUltimos(ns);
+    if (!ns) return;
+    setUltimos(ns);
+    setActiva(enLa);
+    setTeclado(conTeclado);
   }
+
+  /** Mover la activa con el teclado; con la lista cerrada, la abre en el mes escogido (o en la primera, o la última hacia arriba). */
+  function mueve(a: (actual: number, ultimo: number) => number, alAbrir: 'primera' | 'ultima') {
+    if (!meses) {
+      const ns = mesesPosibles(value.mes ? '' : value.mesTexto);
+      const escogido = ns.indexOf(value.mes);
+      return abrir(ns, escogido >= 0 ? escogido : alAbrir === 'primera' ? 0 : ns.length - 1, true);
+    }
+    setActiva(a(actual, meses.length - 1));
+    setTeclado(true);
+  }
+
+  // Tocar fuera la cierra, como la lista de países: con el clic ya hecho. La flecha, el campo del mes y las opciones no
+  // cuentan como fuera.
+  useEffect(() => {
+    if (!meses) return;
+    const fuera = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (!cajaMes.current?.contains(t) && !lista.current?.contains(t)) setMeses(null);
+    };
+    document.addEventListener('click', fuera);
+    return () => document.removeEventListener('click', fuera);
+  }, [meses]);
 
   // Al abrir, la lista queda a la vista dentro de lo que rueda (`ensena()`), otra vez al terminar de crecer.
   useEffect(() => {
@@ -124,10 +157,18 @@ export function CampoFecha({ id, value, onChange, errores, icono = false, compac
       pon({ mes: 0, mesTexto: '' });
     } else if (e.key === 'Enter' && meses?.length) {
       e.preventDefault();
-      ponMes(meses[0], true);
+      ponMes(meses[actual], true);
     } else if (e.key === 'ArrowDown') {
       e.preventDefault();
-      abrir(mesesPosibles(value.mes ? '' : value.mesTexto));
+      mueve((i, u) => Math.min(i + 1, u), 'primera');
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      mueve((i) => Math.max(i - 1, 0), 'ultima');
+    } else if ((e.key === 'Home' || e.key === 'End') && meses?.length) {
+      // Con la lista abierta van a la primera y a la última; cerrada, mueven el cursor como siempre.
+      e.preventDefault();
+      setActiva(e.key === 'Home' ? 0 : meses.length - 1);
+      setTeclado(true);
     }
   }
 
@@ -201,6 +242,7 @@ export function CampoFecha({ id, value, onChange, errores, icono = false, compac
             aria-expanded={!!meses}
             aria-controls={`${id}-meses`}
             aria-autocomplete="list"
+            aria-activedescendant={meses?.length ? opcionId(meses[actual]) : undefined}
             autoComplete="bday-month"
             autoCapitalize="off"
             spellCheck={false}
@@ -222,7 +264,8 @@ export function CampoFecha({ id, value, onChange, errores, icono = false, compac
             aria-controls={`${id}-meses`}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => {
-              abrir(meses ? null : mesesPosibles(''));
+              const ns = mesesPosibles('');
+              abrir(meses ? null : ns, Math.max(ns.indexOf(value.mes), 0));
               mes.current?.focus();
             }}
             className="-ml-2 grid h-11 w-10 shrink-0 place-items-center rounded-full text-(--a-txt2)"
@@ -252,16 +295,20 @@ export function CampoFecha({ id, value, onChange, errores, icono = false, compac
         className="invisible -mt-2 grid grid-rows-[0fr] transition-[grid-template-rows,margin-top,visibility] duration-[220ms] ease-[cubic-bezier(.2,.7,.2,1)] motion-reduce:transition-none data-abierta:visible data-abierta:mt-0 data-abierta:grid-rows-[1fr]"
       >
         <div ref={lista} id={`${id}-meses`} role="listbox" aria-label="Meses" className="grid min-h-0 scroll-mb-2 grid-cols-4 gap-x-1 overflow-hidden">
-          {(meses ?? ultimos).map((n) => (
+          {vistos.map((n, i) => (
             <button
               key={n}
+              id={opcionId(n)}
               type="button"
               role="option"
               aria-selected={n === value.mes}
               tabIndex={-1}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => ponMes(n, true)}
-              className="h-11 rounded-full text-sm font-medium whitespace-nowrap text-ink hover:bg-ink/6 aria-selected:shadow-[inset_0_0_0_1px_var(--ink)]"
+              className={cn(
+                'h-11 rounded-full text-sm font-medium whitespace-nowrap text-ink hover:bg-ink/6 aria-selected:shadow-[inset_0_0_0_1px_var(--ink)]',
+                meses && teclado && i === actual && 'shadow-[inset_0_0_0_1px_var(--ink)]',
+              )}
             >
               {MESES_NOMBRE[n - 1]}
             </button>
