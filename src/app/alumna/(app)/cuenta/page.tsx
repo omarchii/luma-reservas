@@ -50,8 +50,9 @@ export default async function CuentaPage() {
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <b className="font-heading text-[24px] leading-[1.1] font-normal [overflow-wrap:anywhere] lg:text-[20px] lg:leading-6">{nombre}</b>
-        <span className="text-sm text-(--a-txt2) [overflow-wrap:anywhere]">{alumna.email}</span>
-        {alumna.phone ? <span className="hidden text-sm text-(--a-txt2) lg:block">{phoneWithCode(alumna.phone)}</span> : null}
+        {/* En computadora, el correo y el teléfono en un renglón, cortados con «…» si no caben (`.ln.pc .cu-yt .ch`, `k-cta-1024`). */}
+        <span className="text-sm text-(--a-txt2) [overflow-wrap:anywhere] lg:truncate">{alumna.email}</span>
+        {alumna.phone ? <span className="hidden text-sm text-(--a-txt2) lg:block lg:truncate">{phoneWithCode(alumna.phone)}</span> : null}
       </span>
     </>
   );

@@ -34,7 +34,7 @@ export function MosaicoMenu({ items = MENU }: { items?: MenuItem[] }) {
             ) : (
               <Link href={item.href} className={TARJETA}>
                 <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-background">
-                  <item.icon className="size-[18px]" strokeWidth={1.6} />
+                  <item.icon className="size-5" strokeWidth={1.6} />
                 </span>
                 <span className="flex min-w-0 flex-col gap-0.5">
                   <b className="font-medium">{item.title}</b>

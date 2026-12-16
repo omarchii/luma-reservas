@@ -479,9 +479,13 @@ test.describe('Entrar', () => {
     // Al pasar de Entrar al código se puede teclear de inmediato: la hoja no le roba el foco al campo.
     await page.keyboard.type('00');
     await expect(page.getByLabel('Tu código de 6 números')).toHaveValue('00');
-    // Las seis con borde carbón, también las vacías (`.cod>span.ll` de `h-cod-390` y `h-cod-1280`).
-    const bordes = () => page.locator('#codigo').evaluate((el) => [...el.nextElementSibling!.children].map((c) => getComputedStyle(c).borderTopColor));
-    await expect.poll(bordes).toEqual(Array.from({ length: 6 }, () => 'rgb(44, 44, 44)'));
+    // Las llenas con borde carbón (`.cod>span.ll`); las vacías, carbón al 55 % (`.cod>span`, página 2 del acceso). La que espera
+    // el número lleva el aro carbón de 2 px.
+    const bordes = () =>
+      page.locator('#codigo').evaluate((el) => [...el.nextElementSibling!.children].map((c) => [getComputedStyle(c).borderTopColor, /(rgb\([^)]*\)) 0px 0px 0px 2px/.exec(getComputedStyle(c).boxShadow)?.[1] ?? 'sin aro']));
+    const carbon = 'rgb(44, 44, 44)';
+    const suave = 'rgba(44, 44, 44, 0.55)';
+    await expect.poll(bordes).toEqual([[carbon, 'sin aro'], [carbon, 'sin aro'], [suave, carbon], ...Array.from({ length: 3 }, () => [suave, 'sin aro'])]);
     await page.keyboard.type('0000');
     const error = page.getByRole('alert').filter({ hasText: 'Mmm, ese código no coincide. ¿Puedes revisarlo de nuevo?' });
     await expect(error).toBeVisible();
