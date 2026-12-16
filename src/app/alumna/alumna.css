@@ -546,6 +546,43 @@
     transform: translateY(780px) rotate(calc(var(--r) + 540deg));
   }
 }
+/* Los del regalo (`.gl-cf i` de mas-3e-l.css): 2.4 s, caen 860 px, se corren de lado (--x) y giran 420°. */
+.a-papel-regalo {
+  animation: a-papel-regalo 2.4s cubic-bezier(0.25, 0.5, 0.45, 1) var(--t) both;
+}
+@keyframes a-papel-regalo {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) rotate(var(--r));
+  }
+  8%,
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--x), 860px) rotate(calc(var(--r) + 420deg));
+  }
+}
+/* El boleto del regalo entra de arriba y ladeado; su número crece (`gl-bol`, `gl-num`). */
+.a-boleto {
+  animation: a-boleto 0.7s cubic-bezier(0.2, 1.2, 0.35, 1) 0.2s both;
+}
+@keyframes a-boleto {
+  from {
+    opacity: 0;
+    transform: translateY(-40px) rotate(-7deg);
+  }
+}
+.a-boleto-n {
+  animation: a-boleto-n 0.5s cubic-bezier(0.2, 1.3, 0.4, 1) 0.55s both;
+}
+@keyframes a-boleto-n {
+  from {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+}
 
 /* Sin clases en computadora: los círculos se llenan con su palomita uno por uno (`.sc-tiras.fx-llena`). --i es el orden. */
 .a-llena {
@@ -647,6 +684,11 @@
   }
   .a-papel {
     display: none;
+  }
+  /* El boleto del regalo, ya en su lugar (los papelitos quietos de alrededor sí se ven). */
+  .a-boleto,
+  .a-boleto-n {
+    animation: none;
   }
   /* Quieto y ya cortado, sin la luz. */
   .a-inclina {

@@ -9,17 +9,20 @@ import { MetaLograda } from '@/components/alumna/camino/meta-lograda';
 import { OfertaAviso } from '@/components/alumna/espera/oferta-aviso';
 import { PuntoOfertas } from '@/components/alumna/espera/punto';
 import { RastroAlumna } from '@/components/alumna/rastro';
+import { TeRegalamos } from '@/components/alumna/regalo/te-regalamos';
 import { GestoRegresar } from '@/components/alumna/regresar-gesto';
 import { RefreshAlumnaSession } from '@/components/alumna/refresh-session';
 import { SaldoCard } from '@/components/alumna/saldo-card';
 import { AlumnaShell } from '@/components/alumna/shell';
 import { db } from '@/db';
 import { metaEspera } from '@/lib/alumna/espera-textos';
+import { cortesiasSinVer } from '@/lib/alumna/cortesia';
 import { coachViews } from '@/lib/alumna/horario';
 import { ALUMNA_PATH_HEADER } from '@/lib/alumna/host';
 import { AVISO_CONTRASENA } from '@/lib/alumna/contrasena-textos';
 import { TERMS_URL } from '@/lib/alumna/legal';
 import { pendingGoal } from '@/lib/alumna/metas';
+import type { Regalo } from '@/lib/alumna/regalo-texto';
 import { errorSummary } from '@/lib/alumna/safe-log';
 import { safeReturn } from '@/lib/alumna/safe-return';
 import { loadSaldoCardHoy } from '@/lib/alumna/saldo-hoy';
@@ -27,6 +30,7 @@ import { getAlumna } from '@/lib/alumna/session';
 import { rutaATextos } from '@/lib/alumna/textos-ruta';
 import { unreadCount } from '@/lib/avisos/bandeja';
 import { pushPublicKey } from '@/lib/avisos/vapid';
+import { studioDate } from '@/lib/booking/time';
 import { ofertasDeLaCarga } from './ofertas-de-la-carga';
 
 /**
@@ -74,6 +78,15 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         console.error('[alumna] no se pudo leer la meta por celebrar:', errorSummary(err));
         return null;
       });
+  // El regalo del estudio (G1): después del lugar liberado y de la meta. Si sale una de esas, espera a otra apertura: ni se
+  // lee ni se anota como visto. Si la lectura falla, la página sale sin la hoja.
+  const regalos: Regalo[] =
+    oferta || meta
+      ? []
+      : await cortesiasSinVer(db, alumna.id, studioDate(now)).catch((err: unknown) => {
+          console.error('[alumna] no se pudo leer el regalo:', errorSummary(err));
+          return [];
+        });
   const metaCoach = meta?.clase ? ((await coachViews(db, [meta.clase.coachId]).catch(() => []))[0] ?? null) : null;
   return (
     <>
@@ -98,8 +111,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             {/* Sus lugares en pie, para el punto de «Mis clases» (4c). */}
             <PuntoOfertas ofertas={ofertas} ahora={now.toISOString()} />
             {meta ? <MetaLograda key={meta.n} meta={meta} coach={metaCoach} /> : null}
-            {/* «¿Te recordamos tus clases?» la primera vez que la abre desde su inicio (C10). Si sale otra hoja, otro día. */}
-            <AvisosAlAbrir otraHoja={oferta || !!meta} />
+            {/* «Te regalamos clases» (G1), una vez por regalo. */}
+            {regalos.length > 0 ? <TeRegalamos key={regalos.map((r) => r.saleId).join()} regalos={regalos} /> : null}
+            {/* «¿Te recordamos tus clases?» la primera vez que la abre desde su inicio (C10). Si sale otra hoja (el lugar
+                liberado, la meta o el regalo: primero el regalo, `DIBUJO-l` §4), otro día. */}
+            <AvisosAlAbrir otraHoja={oferta || !!meta || regalos.length > 0} />
           </AlumnaShell>
         </GestoRegresar>
       </AvisosProvider>
