@@ -214,12 +214,17 @@ test.describe('la dirección /cuenta/salud en celular, con Sofía', () => {
 });
 
 /**
- * C1 de la comparación del 2f: con el permiso ya dado, la ventana de Tu salud llega a su tope (90 % del alto) y el pie
- * («Guardar» y «Borrar…») va fijo abajo. Sin la casilla, el error tiene que quedar a la vista, sobre el pie: la ventana
- * baja hasta él. En celular (la página) también tiene que verse.
+ * C1 de la comparación del 2f: con el permiso ya dado y la lesión en «Sí», la ventana de Tu salud llega a su tope (90 % del
+ * alto) y el pie («Guardar» y «Borrar…») va fijo abajo. Sin la casilla, el error tiene que quedar a la vista, sobre el pie:
+ * la ventana baja hasta él. En celular (la página) también tiene que verse.
+ * En computadora va a 1280 × 640 (antes 1280 × 800): sin el contacto de emergencia (primera crítica de la alumna, PC5) la
+ * ventana es unos 138 px más baja (su letrero de 17 con 12 abajo, «Su nombre», 8 y el campo de 54, y los 18 entre piezas):
+ * con la lesión, unos 602 en lugar de 740, y a 800 ya cabía en 90 %. Los altos de pantalla de estas pruebas bajaron para
+ * que el caso se siga dando (aprobado por el usuario el 2026-12-16); son cuentas con el CSS, sin navegador: se confirman en
+ * la CI.
  */
 test('sin la casilla, con el permiso ya dado: el error queda a la vista, sobre el pie', async ({ page }) => {
-  if (esComputadora(page)) await page.setViewportSize({ width: 1280, height: 800 });
+  if (esComputadora(page)) await page.setViewportSize({ width: 1280, height: 640 });
   await alumnaLista(page, 'salud-pie');
   await visit(page, '/cuenta/datos');
   await page.getByRole('link', { name: 'Actualizar tu salud', exact: true }).click();
@@ -253,21 +258,23 @@ test('sin la casilla, con el permiso ya dado: el error queda a la vista, sobre e
   // Y arriba no se sale: se ve entero.
   const arriba = esComputadora(page) ? (await tuSalud.boundingBox())!.y : 0;
   expect(e.y).toBeGreaterThanOrEqual(arriba);
-  // La ventana llegó a su tope: con la lesión en «Sí» la casilla no cabía en 90 % (720) y la ventana usa lo justo de más para
-  // que se vea entera al abrir (opción 1 del usuario, 2026-12-12).
+  // La ventana llegó a su tope: con la lesión en «Sí» la casilla no cabía en 90 % (576 de 640; la ventana mide unos 602) y
+  // la ventana usa lo justo de más para que se vea entera al abrir (opción 1 del usuario, 2026-12-12).
   if (esComputadora(page)) {
     const [alto, tope] = await tuSalud.evaluate((v) => [v.getBoundingClientRect().height, parseFloat(getComputedStyle(v).maxHeight)]);
     expect(alto).toBeCloseTo(tope, 0);
-    expect(alto).toBeGreaterThan(720);
+    expect(alto).toBeGreaterThan(576);
   }
 });
 
-// Comparación de la tanda 4 de la 4c (parte A, 3): a 1024 × 768 la ventana llega a su tope y, sin contestar nada, el aviso
-// de la casilla quedaba a 6 px de «Guardar», con el pie fijo encima. La ventana baja hasta él, sin que el primer aviso se
-// salga por arriba, y queda con el aire de cuando todo cabe (16 al pie y 12 del degradado: 28 al botón).
-test('a 1024 × 768, sin contestar nada: el aviso de la casilla queda a 28 px de «Guardar» y el primero a la vista', async ({ page }) => {
+// Comparación de la tanda 4 de la 4c (parte A, 3): con la ventana en su tope y sin contestar nada, el aviso de la casilla
+// quedaba a 6 px de «Guardar», con el pie fijo encima. La ventana baja hasta él, sin que el primer aviso se salga por arriba,
+// y queda con el aire de cuando todo cabe (16 al pie y 12 del degradado: 28 al botón). Antes a 1024 × 768; sin el contacto
+// (primera crítica, PC5) la ventana con los tres avisos mide unos 596 y a 768 ya no llega a su tope: va a 1024 × 640 (tope
+// de 576). Cuenta con el CSS, sin navegador: se confirma en la CI.
+test('a 1024 × 640, sin contestar nada: el aviso de la casilla queda a 28 px de «Guardar» y el primero a la vista', async ({ page }) => {
   test.skip(!esComputadora(page), 'La ventana es de computadora');
-  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.setViewportSize({ width: 1024, height: 640 });
   await alumnaLista(page, 'salud-1024');
   await visit(page, '/cuenta/datos');
   await page.getByRole('link', { name: 'Actualizar tu salud', exact: true }).click();
@@ -357,8 +364,10 @@ test.describe('Tu salud de 768 para arriba, con Sofía', () => {
 // La Red de las tandas 4 y 5 de la 4c (`2f-salud-con`, `2f-salud-sin-internet`): en la ventana de computadora con la lesión
 // en «Sí» (la más alta), al abrir, la casilla con su liga «Aviso de privacidad» se ve entera, sobre el pie fijo de «Guardar»
 // (su degradado incluido), y no a medias debajo de él. Opción 1 del usuario (2026-12-12): solo si no cabe, la ventana usa
-// más alto y sus márgenes de arriba y abajo bajan lo justo (de 40 a unos 31 a 1280 × 800; de 38 a unos 15 a 1024 × 768); a
-// 1440 × 900 ya cabía y no cambia (su tope sigue en 90 %).
+// más alto y sus márgenes de arriba y abajo bajan lo justo; a 1440 × 900 ya cabía y no cambia (su tope sigue en 90 %).
+// Sin el contacto (primera crítica, PC5) la ventana mide unos 602: cabe en 90 % de 800 y de 768, así que el caso de crecer
+// pasó a 1280 × 640 (márgenes de 32 a unos 20) y 1024 × 650 (de 32 a unos 25), aprobado por el usuario el 2026-12-16.
+// Cuentas con el CSS, sin navegador: se confirman en la CI.
 test('la ventana de Tu salud con la lesión en «Sí»: al abrir, la casilla con su liga se ve entera sobre el pie', async ({ page }) => {
   test.skip(!esComputadora(page), 'La ventana es de computadora');
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -373,7 +382,7 @@ test('la ventana de Tu salud con la lesión en «Sí»: al abrir, la casilla con
   await expect(page.getByText('Listo: guardamos lo de tu salud.')).toBeVisible();
   const medidas: string[] = [];
   const quedan: number[] = [];
-  for (const [width, height] of [[1280, 800], [1024, 768], [1440, 900]]) {
+  for (const [width, height] of [[1280, 640], [1024, 650], [1440, 900]]) {
     await page.setViewportSize({ width, height });
     await visit(page, '/cuenta/datos');
     await page.getByRole('link', { name: 'Actualizar tu salud', exact: true }).click();
@@ -410,7 +419,11 @@ test('la ventana de Tu salud con la lesión en «Sí»: al abrir, la casilla con
 // Bloque 14, F («Tu salud», la cabeza cortada; dibujo p14, `p14fpc`, `p14fbajo`, `p14fgr` y `p14fpp`, aprobado el 2026-12-13):
 // al tocar «Guardar» sin la casilla, en computadora la cabeza («Mis datos», «Tu salud» y la ✕) y el pie se quedan quietos y
 // rueda solo lo de en medio, lo mínimo; la ventana crece en 160 ms si tiene lugar y deja 12 px de orilla; el foco pasa a la
-// casilla. Con la lesión escrita: 1280 × 800, 740 → 770 sin rodar; 1024 × 768, 740 → 744 y rueda hasta el final.
+// casilla. Con la lesión escrita y sin el contacto (primera crítica, PC5): unos 602 al abrir y 632 con el aviso. A 1280 × 800,
+// 602 → 632 sin rodar; con 656 de alto o menos ya no cabe (deja 12 de orilla) y rueda hasta el final: 1024 × 620 (596) y
+// 1280 × 600 (576) en lugar de 1024 × 768 y 1280 × 720, que con la ventana más baja ya no rodaban (aprobado por el usuario el
+// 2026-12-16). 1280 × 640 (616) queda a unos 16 px del caso: si la CI dice que ya no rueda, se baja. Cuentas con el CSS, sin
+// navegador: se confirman en la CI.
 async function conLaLesion(page: Page, nombre: string) {
   await alumnaLista(page, nombre);
   await visit(page, '/cuenta/datos');
@@ -455,9 +468,9 @@ const medirLaVentana = (v: Locator) =>
 test.describe('Tu salud en computadora: la cabeza quieta (bloque 14, F1 y F2)', () => {
   for (const [width, height, rueda] of [
     [1280, 800, false],
-    [1024, 768, true],
+    [1024, 620, true],
     [1440, 900, false],
-    [1280, 720, true],
+    [1280, 600, true],
     [1280, 640, true],
     [1024, 560, true],
   ] as const) {
