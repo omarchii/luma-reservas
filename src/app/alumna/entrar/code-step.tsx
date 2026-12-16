@@ -129,12 +129,14 @@ export function CodeStep({ email, onChangeEmail, onEntered, onEntrando }: Props)
     setRejected(null);
     setCode('');
     setSentAgain(true);
+    // Un código nuevo empieza su propio ciclo: «Te mandamos otro…», luego el correo y Spam a los 15 s.
+    setSpamSalio(false);
     setWait(RESEND_SECONDS);
   }
 
   // A los 15 segundos de mandado (el reloj de «Reenviar» empieza en 30), el renglón cambia a Spam en su lugar (`l-cod`).
   // Espera mientras hay algún número en las casillas o mientras dice «Entrando…»; una vez que salió a la vista, se queda
-  // aunque luego escriba o entre (2026-12-16). La marca no se reinicia al pedir otro código.
+  // aunque luego escriba o entre (2026-12-16). Al pedir otro código, la marca se reinicia (`resend`).
   const [spamSalio, setSpamSalio] = useState(false);
   const apoyo = apoyoDelCodigo({ otroMandado: sentAgain, segundos: RESEND_SECONDS - wait, conNumeros: code !== '', entrando: busy, yaSalio: spamSalio });
   if (!spamSalio && apoyo === 'spam' && !error) setSpamSalio(true);

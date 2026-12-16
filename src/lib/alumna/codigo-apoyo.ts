@@ -3,7 +3,8 @@
  * correo»): a quién se mandó; a los 15 segundos, que lo busque en Spam, en el mismo lugar; al pedir otro, que lo busque ahí.
  * Lo de Spam espera mientras ella escribe (hay algún número en las casillas) o mientras dice «Entrando…» (pedido del
  * usuario, 2026-12-16): en ese rato sigue el correo. Si borra todo y no está entrando, sale. Una vez que salió (`yaSalio`),
- * se queda aunque luego escriba o diga «Entrando…»: ya no regresa al correo (pedido del usuario, 2026-12-16).
+ * se queda aunque luego escriba o diga «Entrando…»: ya no regresa al correo (pedido del usuario, 2026-12-16). Al pedir
+ * otro código, la marca se reinicia: el código nuevo empieza su propio ciclo.
  */
 
 export const SPAM_A_LOS = 15;
