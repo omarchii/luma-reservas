@@ -29,7 +29,7 @@ type Props = {
   /** El aire del formulario en la ventana (`.f2-sv .f2-sf`). */
   cuerpoClassName?: string;
   /**
-   * La tarjeta blanca de la página de celular y tableta (`.f2-sft`): lleva la fecha, las preguntas y el contacto; la casilla
+   * La tarjeta blanca de la página de celular y tableta (`.f2-sft`): lleva la fecha y las preguntas; la casilla
    * y su aviso van fuera, debajo, a 16 como los demás bloques de la página (usuario, 2026-12-12).
    */
   tarjetaClassName?: string;
@@ -57,8 +57,8 @@ const VENTANA = {
   /** `padding:0 36px 28px`, rueda sin barra a la vista y sin pasarle el rodar a la página. */
   medio: cn(
     'lg:relative lg:min-h-0 lg:flex-[1_1_auto] lg:overflow-y-auto lg:overscroll-contain lg:px-9 lg:pb-7 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
-    // Las preguntas y «Tu contacto de emergencia» (17) y los letreros de los campos (renglón de 1.5).
-    'lg:[&_#tu-salud-embarazo]:text-[1.0625rem] lg:[&_#tu-salud-lesion]:text-[1.0625rem] lg:[&_label]:leading-normal lg:[&_legend]:text-[1.0625rem]',
+    // Las preguntas (17) y los letreros de los campos (renglón de 1.5).
+    'lg:[&_#tu-salud-embarazo]:text-[1.0625rem] lg:[&_#tu-salud-lesion]:text-[1.0625rem] lg:[&_label]:leading-normal',
   ),
   /**
    * `padding:12px 36px 28px`, 12 px encima de lo que rueda, que se desvanece al llegar a «Guardar». Si la pantalla se angosta

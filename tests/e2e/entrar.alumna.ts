@@ -198,7 +198,7 @@ test.describe('Entrar', () => {
     await escribirCodigo(page);
     const hoja = page.getByRole('dialog');
     await expect(hoja.getByRole('heading', { name: '¿Cómo te llamas?' })).toBeVisible();
-    await expect(hoja.getByText('Paso 1 de 3 · Tus datos')).toBeVisible();
+    await expect(hoja.getByText('Paso 1 de 2 · Tus datos')).toBeVisible();
     // Ella ya tiene cuenta: detrás de la hoja el horario no trae «Entrar» (aunque quede oculto para el lector de pantalla).
     await expect(page.getByRole('link', { name: 'Entrar', exact: true, includeHidden: true })).toHaveCount(0);
     await revisarAccesibilidad(page);
@@ -208,8 +208,9 @@ test.describe('Entrar', () => {
     await expect(hoja.getByText('Escribe tu nombre.')).toBeVisible();
     await llenarDatos(hoja);
 
-    // Conócete en dos páginas cortas (`e-con-*` de la 4c): primero «Tu salud», con las dos preguntas y el permiso.
-    await expect(hoja.getByText('Paso 2 de 3 · Tu salud')).toBeVisible();
+    // Conócete en una sola página (primera crítica, PC5; `l-con`): «Tu salud», con las dos preguntas y el permiso. El contacto
+    // de emergencia ya no se pide aquí: vive en Mis datos.
+    await expect(hoja.getByText('Paso 2 de 2 · Tu salud')).toBeVisible();
     // Sin ✕ y sin «Ahora no, se lo digo a mi coach»: lo de salud no se salta (decidido por el usuario el 2026-12-11).
     await expect(hoja.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
     await expect(hoja.getByRole('button', { name: /^Ahora no/ })).toHaveCount(0);
@@ -227,10 +228,10 @@ test.describe('Entrar', () => {
     await hoja.getByRole('group', { name: '¿Estás embarazada?' }).getByRole('button', { name: 'No' }).click();
 
     // Sin la casilla no sigue, y lo dice junto a ella.
-    await hoja.getByRole('button', { name: 'Continuar' }).click();
+    await hoja.getByRole('button', { name: 'Guardar' }).click();
     const sinPermiso = hoja.getByRole('alert').filter({ hasText: 'Marca la casilla para guardar lo de tu salud.' });
     await expect(sinPermiso).toBeVisible();
-    await expect(hoja.getByText('Paso 2 de 3 · Tu salud')).toBeVisible();
+    await expect(hoja.getByText('Paso 2 de 2 · Tu salud')).toBeVisible();
     const casilla = hoja.getByRole('checkbox', { name: /Acepto que LÜMA guarde/ });
     await expect(casilla).toHaveAccessibleDescription('Marca la casilla para guardar lo de tu salud.');
     // El aviso de la casilla va a 10 px de su renglón, no a los 16 de I15 (`h-con-*` de la 4c: `.pv-q{gap:10px}`, sin
@@ -244,29 +245,6 @@ test.describe('Entrar', () => {
     await hoja.getByText(/Acepto que LÜMA guarde estos datos para cuidarme/).click({ position: { x: 4, y: 4 } });
     await expect(casilla).toBeChecked();
     await expect(sinPermiso).toHaveCount(0);
-    await hoja.getByRole('button', { name: 'Continuar' }).click();
-
-    // «Tu contacto»: nombre y celular lado a lado, sin su letrero (lo dice el título).
-    await expect(hoja.getByText('Paso 3 de 3 · Tu contacto')).toBeVisible();
-    await expect(hoja.getByRole('heading', { name: 'Tu contacto de emergencia.' })).toBeVisible();
-    await expect(hoja.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
-    await expect(hoja.getByText('¿Tienes alguna lesión o molestia?')).toHaveCount(0);
-    const nombre = hoja.getByLabel('Su nombre');
-    const cel = hoja.getByLabel('Su celular');
-    expect(Math.round((await nombre.boundingBox())!.y)).toBe(Math.round((await cel.boundingBox())!.y));
-    if (!esComputadora(page)) await hojaDeCelular(page, hoja);
-    await revisarAccesibilidad(page);
-    await nombre.fill('Laura Martínez');
-    // A su celular le faltan números: lo dice abajo, a lo ancho, y no guarda.
-    await cel.fill('998 112 22');
-    await hoja.getByRole('button', { name: 'Guardar' }).click();
-    const corto = hoja.getByRole('alert').filter({ hasText: 'A su celular le faltan números: son 10.' });
-    await expect(corto).toBeVisible();
-    await expect(cel).toHaveAccessibleDescription('A su celular le faltan números: son 10.');
-    await expect(cel).toHaveAttribute('aria-invalid', 'true');
-    expect(Math.round((await corto.boundingBox())!.x)).toBe(Math.round((await nombre.boundingBox())!.x));
-    await cel.fill('998 112 2244');
-    await expect(corto).toHaveCount(0);
     await hoja.getByRole('button', { name: 'Guardar' }).click();
 
     // En celular el título es el día («Hoy, lunes 30»); en computadora, «Horario» (plan del 2c, lectura 19).
@@ -372,7 +350,7 @@ test.describe('Entrar', () => {
     await texto.close();
   });
 
-  test('Conócete no se salta: sin contestar lesión y embarazo no sigue; el contacto sí puede ir vacío', async ({ page }) => {
+  test('Conócete no se salta: sin contestar lesión y embarazo no sigue', async ({ page }) => {
     const hoja = await cuentaNueva(page, 'sin-saltar');
     await llenarDatos(hoja);
     // «no va a estar el ahora no, siempre tiene que responder» (usuario, 2026-12-11).
@@ -381,9 +359,9 @@ test.describe('Entrar', () => {
     const embarazo = hoja.getByRole('group', { name: '¿Estás embarazada?' });
     // Sin contestar nada: no sigue, y cada aviso sale junto a lo suyo (`h-con-*` de la 4c, «junto a cada pregunta»): «Elige
     // No o Sí.» bajo cada pregunta, con «No» y «Sí» en tierra, y el de la casilla. El foco va a lo primero que falta.
-    await hoja.getByRole('button', { name: 'Continuar' }).click();
+    await hoja.getByRole('button', { name: 'Guardar' }).click();
     await expect(lesion.getByRole('button', { name: 'No' })).toBeFocused();
-    await expect(hoja.getByText('Paso 2 de 3 · Tu salud')).toBeVisible();
+    await expect(hoja.getByText('Paso 2 de 2 · Tu salud')).toBeVisible();
     const elige = hoja.getByRole('alert').filter({ hasText: /^Elige No o Sí\.$/ });
     const sinPermiso = hoja.getByRole('alert').filter({ hasText: 'Marca la casilla para guardar lo de tu salud.' });
     await expect(elige).toHaveCount(2);
@@ -401,7 +379,7 @@ test.describe('Entrar', () => {
     // El de la casilla, a 10 px de su renglón (`h-con-*`: `.pv-q{gap:10px}`, sin margen), no a 16.
     expect(await aireEntre(hoja.locator('#conocete-permiso').locator('..'), sinPermiso)).toBe(10);
     if (!esComputadora(page)) await hojaDeCelular(page, hoja);
-    // Cada aviso se va al contestar lo suyo, sin volver a tocar «Continuar».
+    // Cada aviso se va al contestar lo suyo, sin volver a tocar «Guardar».
     await lesion.getByRole('button', { name: 'No' }).click();
     await expect(elige).toHaveCount(1);
     await expect(lesion).not.toHaveAccessibleDescription('Elige No o Sí.');
@@ -411,11 +389,8 @@ test.describe('Entrar', () => {
     await expect(sinPermiso).toBeVisible();
     await hoja.getByText(/Acepto que LÜMA guarde estos datos para cuidarme/).click({ position: { x: 4, y: 4 } });
     await expect(sinPermiso).toHaveCount(0);
-    // Ya no hay «Ahora no, se lo digo a mi coach»: bajo el botón solo queda «Continuar».
+    // Ya no hay «Ahora no, se lo digo a mi coach» ni «Tu contacto»: bajo el botón no queda nada y «Guardar» termina.
     await expect(hoja.getByRole('button', { name: /^Ahora no/ })).toHaveCount(0);
-    await hoja.getByRole('button', { name: 'Continuar' }).click();
-    // «Tu contacto» se termina vacío con «Guardar» (también con su «Ahora no»).
-    await expect(hoja.getByText('Paso 3 de 3 · Tu contacto')).toBeVisible();
     await hoja.getByRole('button', { name: 'Guardar' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     // En celular el título es el día («Hoy, lunes 30»); en computadora, «Horario» (plan del 2c, lectura 19).
@@ -433,7 +408,7 @@ test.describe('Entrar', () => {
     await page.goto('/');
     await expect(page).toHaveURL(/\/entrar$/);
     await expect(page.getByRole('heading', { name: 'Cuéntale a tu coach cómo llegas.' })).toBeVisible();
-    await expect(page.getByText('Paso 2 de 3 · Tu salud')).toBeVisible();
+    await expect(page.getByText('Paso 2 de 2 · Tu salud')).toBeVisible();
   });
 
   test('si llegó tocando una clase, Conócete la lleva a elegir su lugar', async ({ page }) => {
@@ -442,55 +417,32 @@ test.describe('Entrar', () => {
     await hoja.getByRole('group', { name: '¿Tienes alguna lesión o molestia?' }).getByRole('button', { name: 'No' }).click();
     await hoja.getByRole('group', { name: '¿Estás embarazada?' }).getByRole('button', { name: 'No' }).click();
     await hoja.getByText(/Acepto que LÜMA guarde estos datos para cuidarme/).click({ position: { x: 4, y: 4 } });
-    await hoja.getByRole('button', { name: 'Continuar' }).click();
+    // En la misma página de Conócete, sin pasar por «Tu contacto» (primera crítica, PC5).
     await expect(hoja.getByRole('button', { name: 'Guardar y elegir mi lugar' })).toBeVisible();
-    await expect(hoja.getByRole('button', { name: 'Ahora no', exact: true })).toBeVisible();
+    await expect(hoja.getByRole('button', { name: 'Ahora no', exact: true })).toHaveCount(0);
+    await expect(hoja.getByLabel('Su nombre')).toHaveCount(0);
   });
 
-  test('«Ahora no» en Tu contacto guarda lo de su salud sin contacto, y ya no se le vuelve a pedir', async ({ page }) => {
-    const hoja = await cuentaNueva(page, 'sin-contacto');
-    await llenarDatos(hoja);
-    await hoja.getByRole('group', { name: '¿Tienes alguna lesión o molestia?' }).getByRole('button', { name: 'No' }).click();
-    await hoja.getByRole('group', { name: '¿Estás embarazada?' }).getByRole('button', { name: 'Sí' }).click();
-    await hoja.getByText(/Acepto que LÜMA guarde estos datos para cuidarme/).click({ position: { x: 4, y: 4 } });
-    await hoja.getByRole('button', { name: 'Continuar' }).click();
-    await expect(hoja.getByText('Paso 3 de 3 · Tu contacto')).toBeVisible();
-    await hoja.getByRole('button', { name: 'Ahora no', exact: true }).click();
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-    await page.goto('/entrar');
-    await expect(page).toHaveURL(new RegExp(`${PUERTO}/$`));
-    // Se guardó lo de «Tu salud»: en Mis datos ya no le pide llenarla.
-    await visit(page, '/cuenta/datos');
-    await expect(page.getByRole('link', { name: 'Llenarlo tu salud', exact: true })).toHaveCount(0);
-    await expect(page.getByRole('link', { name: 'Actualizar tu salud', exact: true })).toBeVisible();
-  });
-
-  test('a 360 × 740, las dos páginas de Conócete caben sin pasar de 85 %, también con «Sí» en la lesión', async ({ page }) => {
+  test('a 360 × 740, Conócete cabe sin pasar de 85 %, también con «Sí» en la lesión', async ({ page }) => {
     test.skip(esComputadora(page), 'La hoja del celular');
     await page.setViewportSize({ width: 360, height: 740 });
     const hoja = await cuentaNueva(page, 'conocete-360');
     await llenarDatos(hoja);
     await hojaDeCelular(page, hoja);
     await hoja.getByRole('group', { name: '¿Tienes alguna lesión o molestia?' }).getByRole('button', { name: 'Sí' }).click();
-    await hoja.getByRole('button', { name: 'Continuar' }).click();
+    await hoja.getByRole('button', { name: 'Guardar' }).click();
     await expect(hoja.getByText('Cuéntanos cuál, en pocas palabras.')).toBeVisible();
     await hojaDeCelular(page, hoja);
     await hoja.getByLabel('Cuéntanos cuál').fill('Rodilla');
     await hoja.getByRole('group', { name: '¿Estás embarazada?' }).getByRole('button', { name: 'No' }).click();
-    await hoja.getByRole('button', { name: 'Continuar' }).click();
+    await hoja.getByRole('button', { name: 'Guardar' }).click();
     await expect(hoja.getByRole('alert').filter({ hasText: 'Marca la casilla para guardar lo de tu salud.' })).toBeVisible();
     // Con «Sí», lo escrito y el error llega al tope (627 de 629 en el dibujo; aquí el permiso de Ajustes con su liga ocupa
     // tres renglones y pasa unos píxeles): la hoja se queda en 85 % y lo que sobra rueda por dentro.
     expect((await hoja.boundingBox())!.height).toBeLessThanOrEqual(740 * 0.85 + 0.5);
-    await hoja.getByText(/Acepto que LÜMA guarde estos datos para cuidarme/).click({ position: { x: 4, y: 4 } });
-    await hoja.getByRole('button', { name: 'Continuar' }).click();
-    await expect(hoja.getByText('Paso 3 de 3 · Tu contacto')).toBeVisible();
-    // Lado a lado también a 360 (320 de hoja, como `e-con-eme-360`).
-    expect(Math.round((await hoja.getByLabel('Su nombre').boundingBox())!.y)).toBe(Math.round((await hoja.getByLabel('Su celular').boundingBox())!.y));
-    await hojaDeCelular(page, hoja);
   });
 
-  // Revisión de las tandas 4 y 5 de la 4c, punto 4: con la hoja de Conócete en su tope y rodada hasta «Continuar», el foco
+  // Revisión de las tandas 4 y 5 de la 4c, punto 4: con la hoja de Conócete en su tope y rodada hasta «Guardar», el foco
   // sube a lo primero que falta. Lo enfocado se ve entero, bajo la cabeza fija (no debajo de ella: el navegador no la
   // cuenta). A 360 × 740 y a 360 × 640 la hoja todavía cabe con sus avisos; a 360 × 560 (un celular de 640 con la barra
   // del navegador) ya rueda.
@@ -501,16 +453,16 @@ test.describe('Entrar', () => {
     await llenarDatos(hoja);
     await hoja.getByRole('group', { name: '¿Tienes alguna lesión o molestia?' }).getByRole('button', { name: 'Sí' }).click();
     await hoja.evaluate((h) => h.scrollTo(0, h.scrollHeight));
-    await hoja.getByRole('button', { name: 'Continuar' }).click();
+    await hoja.getByRole('button', { name: 'Guardar' }).click();
     // Tres avisos: «Cuéntanos cuál», el embarazo y la casilla; el foco va a «Cuéntanos cuál».
     await expect(hoja.getByRole('alert').filter({ hasText: 'Marca la casilla para guardar lo de tu salud.' })).toBeVisible();
     await expect(hoja.getByText('Cuéntanos cuál, en pocas palabras.')).toBeVisible();
     await expect(hoja.getByRole('alert').filter({ hasText: /^Elige No o Sí\.$/ })).toHaveCount(1);
     const cual = hoja.getByLabel('Cuéntanos cuál');
     await expect(cual).toBeFocused();
-    // Otra vez desde abajo, ya con los avisos: ella baja hasta «Continuar» y lo toca.
+    // Otra vez desde abajo, ya con los avisos: ella baja hasta «Guardar» y lo toca.
     await hoja.evaluate((h) => h.scrollTo(0, h.scrollHeight));
-    await hoja.getByRole('button', { name: 'Continuar' }).click();
+    await hoja.getByRole('button', { name: 'Guardar' }).click();
     await expect(cual).toBeFocused();
     expect(await hoja.evaluate((h) => h.scrollTop), 'la hoja rodó').toBeGreaterThan(0);
     const [c, b] = await Promise.all([hoja.locator('[data-cabeza]').boundingBox(), cual.boundingBox()]);

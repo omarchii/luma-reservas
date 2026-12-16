@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 
 const COLORES = ['#9c5449', '#e3dbc9', '#d4dec2', '#2c2c2c', '#b2665a', '#f1c48c'];
 /** Los del regalo (`CF_L` de mas-3e-l.js): sin carbón. */
-const COLORES_REGALO = ['#9c5449', '#e3dbc9', '#d4dec2', '#b2665a', '#f1c48c', '#c9b79c'];
+export const COLORES_REGALO = ['#9c5449', '#e3dbc9', '#d4dec2', '#b2665a', '#f1c48c', '#c9b79c'];
 
 /**
  * Papelitos con los colores de LÜMA que caen una vez al entrar (`papelitos()` de pantallas.js). Con «reducir movimiento» no

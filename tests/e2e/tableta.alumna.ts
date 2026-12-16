@@ -143,7 +143,7 @@ test.describe('Tableta (D-58)', () => {
     await hoja.getByRole('group', { name: '¿Tienes alguna lesión o molestia?' }).getByRole('button', { name: 'Sí' }).click();
     await hoja.getByLabel('Cuéntanos cuál').fill('Rodilla izquierda, operada en 2024');
     await hoja.getByRole('group', { name: '¿Estás embarazada?' }).getByRole('button', { name: 'No' }).click();
-    await hoja.getByRole('button', { name: 'Continuar' }).click();
+    await hoja.getByRole('button', { name: 'Guardar' }).click();
     await expect(hoja.getByRole('alert').filter({ hasText: 'Marca la casilla para guardar lo de tu salud.' })).toBeVisible();
     await esVentana(page, hoja);
     expect((await caja(hoja)).height).toBeCloseTo(504, 0);

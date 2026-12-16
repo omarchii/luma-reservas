@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CORREO_INCOMPLETO, correoCompleto } from '@/lib/alumna/correo-valido';
-import { CORREO_LISTO, DATOS, SALUD_TEXTOS, correoListoPc, fechaDePartes, mensajeBorrarCuenta, mensajeCorreoTomado, partesDeFecha } from '@/lib/alumna/mis-datos';
+import { CONTACTO_CELULAR_CORTO, CORREO_LISTO, DATOS, SALUD_TEXTOS, contactoCelularCorto, correoListoPc, fechaDePartes, mensajeBorrarCuenta, mensajeCorreoTomado, partesDeFecha } from '@/lib/alumna/mis-datos';
 
 describe('la revisión del correo, la misma de Entrar', () => {
   it('pide algo antes y después de la arroba y un punto', () => {
@@ -17,9 +17,18 @@ describe('Mis datos: los textos del dibujo', () => {
     expect(DATOS.nombre).toEqual({ etiqueta: 'Nombre y apellido', titulo: 'Tu nombre', listo: 'Listo: cambiamos tu nombre.' });
     expect(DATOS.cel.listo).toBe('Listo: cambiamos tu celular.');
     expect(DATOS.cumple.listo).toBe('Listo: cambiamos tu cumpleaños.');
+    expect(DATOS.contacto).toEqual({ etiqueta: 'Contacto de emergencia', titulo: 'Tu contacto de emergencia', listo: 'Listo: guardamos tu contacto.' });
     // El correo: corto en celular y tableta; en computadora, el largo con el correo nuevo (`h-av-cor-*` de la 4c).
     expect(CORREO_LISTO).toBe('Listo: cambiamos tu correo.');
     expect(correoListoPc('sofi.mtz@prueba.mx')).toBe('Listo. Desde ahora entras con sofi.mtz@prueba.mx.');
+  });
+
+  it('el celular del contacto: le faltan números solo si es de México, sin lada y con menos de 10', () => {
+    expect(CONTACTO_CELULAR_CORTO).toBe('A su celular le faltan números: son 10.');
+    expect(contactoCelularCorto('998 301 77')).toBe(true);
+    expect(contactoCelularCorto('998 301 7722')).toBe(false);
+    expect(contactoCelularCorto('+1 415 555')).toBe(false);
+    expect(contactoCelularCorto('')).toBe(false);
   });
 
   it('los mensajes de WhatsApp van con su nombre completo', () => {
@@ -31,7 +40,7 @@ describe('Mis datos: los textos del dibujo', () => {
     expect(SALUD_TEXTOS).toEqual({
       guardada: 'Listo: guardamos lo de tu salud.',
       borrada: 'Listo: borramos lo de tu salud.',
-      borradaPc: 'Borramos tus datos de salud. Tu contacto de emergencia se quedó.',
+      borradaPc: 'Listo: borramos lo de tu salud.',
       noGuardo: 'No pudimos guardar. Inténtalo de nuevo.',
       noBorro: 'No pudimos borrarlos. Inténtalo de nuevo.',
     });

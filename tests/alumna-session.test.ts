@@ -137,7 +137,7 @@ describe('la alumna de la sesión', () => {
 
   it('con sesión la lee de la base, con el paso que le falta', async () => {
     const id = await enter();
-    expect(await getAlumna()).toMatchObject({ id, email: 'sofia@prueba.mx', firstTime: { key: 'datos', n: 1, of: 3 } });
+    expect(await getAlumna()).toMatchObject({ id, email: 'sofia@prueba.mx', firstTime: { key: 'datos', n: 1, of: 2 } });
   });
 
   it('el id de la sesión de esta petición, el mismo que está en la base', async () => {
@@ -407,7 +407,7 @@ describe('guardar la contraseña sin sesión', () => {
 describe('después de entrar', () => {
   it('dice qué paso le falta; con Google el nombre llega completo y se reparte', async () => {
     await enter('sofia@prueba.mx', { name: 'Sofía Martínez López' });
-    expect(await entryStateAction()).toEqual({ step: { key: 'datos', name: 'Tus datos', n: 1, of: 3, pages: ['Tus datos'] }, email: 'sofia@prueba.mx', name: 'Sofía', lastName: 'Martínez López', terminosAceptados: false, contrasena: null });
+    expect(await entryStateAction()).toEqual({ step: { key: 'datos', name: 'Tus datos', n: 1, of: 2, pages: ['Tus datos'] }, email: 'sofia@prueba.mx', name: 'Sofía', lastName: 'Martínez López', terminosAceptados: false, contrasena: null });
   });
 
   it('con Google también le toca la casilla: llega con nombre, pero sin haber aceptado los Términos', async () => {

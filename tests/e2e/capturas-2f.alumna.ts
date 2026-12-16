@@ -162,12 +162,10 @@ test('Tu salud de una alumna nueva: sin llenar, falta la casilla, sin internet, 
   await abrir('Actualizar tu salud');
   await foto(page, 'salud-nunca', !compu);
 
-  // Lo del dibujo («Con datos y permiso»): la lesión, embarazo «No» y el contacto.
+  // Lo del dibujo («Con datos y permiso»): la lesión y embarazo «No» (el contacto vive en Mis datos desde la primera crítica).
   await tuSalud.getByRole('group', { name: '¿Tienes alguna lesión o molestia?' }).getByRole('button', { name: 'Sí' }).click();
   await tuSalud.getByLabel('Cuéntanos cuál').fill('Rodilla izquierda, operada en 2024');
   await tuSalud.getByRole('group', { name: '¿Estás embarazada?' }).getByRole('button', { name: 'No' }).click();
-  await tuSalud.getByLabel('Su nombre').fill('Laura Martínez');
-  await tuSalud.getByLabel('Su celular').fill('998 112 2244');
   await tuSalud.getByRole('button', { name: 'Guardar' }).click();
   await expect(tuSalud.getByText('Marca la casilla para guardar lo de tu salud.')).toBeVisible();
   await foto(page, 'salud-falta', !compu);
@@ -218,7 +216,7 @@ test('Tu salud de una alumna nueva: sin llenar, falta la casilla, sin internet, 
   await expect(pregunta.getByRole('button', { name: 'Borrando…' })).toBeVisible();
   await foto(page, 'salud-borrando');
   await soltar();
-  await expect(page.getByText(compu ? 'Borramos tus datos de salud. Tu contacto de emergencia se quedó.' : 'Listo: borramos lo de tu salud.')).toBeVisible();
+  await expect(page.getByText('Listo: borramos lo de tu salud.')).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await avisoQuieto(page);
   await foto(page, 'salud-borro');

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
-import { updateProfileAction } from '@/app/alumna/_acciones/perfil';
+import { saveEmergencyContactAction, updateProfileAction } from '@/app/alumna/_acciones/perfil';
 import { AButton } from '@/components/alumna/button';
 import { ASinInternet } from '@/components/alumna/button-error';
 import { ET } from '@/components/alumna/et';
@@ -11,8 +11,8 @@ import { APhoneField } from '@/components/alumna/phone-field';
 import { ASheet, ASheetFooter, ASheetHeader } from '@/components/alumna/sheet';
 import { ALUMNA_NETWORK_ERROR } from '@/lib/alumna/auth-messages';
 import { MESES } from '@/lib/alumna/fechas';
-import { DATOS, fechaDePartes, partesDeFecha, type DatoId, type MisDatos } from '@/lib/alumna/mis-datos';
-import { splitPhone, type CountryCode } from '@/lib/phone';
+import { CONTACTO_CELULAR_CORTO, DATOS, contactoCelularCorto, fechaDePartes, partesDeFecha, type DatoId, type MisDatos } from '@/lib/alumna/mis-datos';
+import { displayPhone, splitPhone, type CountryCode } from '@/lib/phone';
 import { cn } from '@/lib/utils';
 
 const digits = (v: string) => v.replace(/\D/g, '');
@@ -28,7 +28,8 @@ type Props = {
 
 /**
  * Mis datos › «Cambiar» (pantalla A, `.hoja.f2-ed`): un solo campo, «Guardar» y la ✕ (sin «Cancelar»: D-69; crítica 1,
- * 2026-12-15). 520 px en computadora (4c).
+ * 2026-12-15). 520 px en computadora (4c). El contacto de emergencia (primera crítica, PC5; `l-hco`) usa esta misma hoja:
+ * nombre y celular, «Guardar» y la ✕.
  */
 export function HojaDato({ dato, datos, onClose, onListo }: Props) {
   // El último dato abierto se queda puesto mientras la hoja se va (Base UI la deja 500 ms): así no se vacía al bajar.
@@ -57,6 +58,9 @@ function CuerpoDato({ dato, datos, busy, setBusy, onListo }: Omit<Props, 'onClos
   const [dia, setDia] = useState(inicio.dia);
   const [mes, setMes] = useState(inicio.mes);
   const [anio, setAnio] = useState(inicio.anio);
+  const [emergencyName, setEmergencyName] = useState(datos.contacto?.nombre ?? '');
+  // El de México sin la lada, como en el renglón; el de otro país, con la suya. Al guardar, el servidor lo escribe completo.
+  const [emergencyPhone, setEmergencyPhone] = useState(datos.contacto?.telefono ? displayPhone(datos.contacto.telefono) : '');
   const [error, setError] = useState<{ field?: string; message: string; offline?: boolean } | null>(null);
   const errorOf = (field: string) => (error?.field === field ? error.message : undefined);
 
@@ -69,9 +73,12 @@ function CuerpoDato({ dato, datos, busy, setBusy, onListo }: Omit<Props, 'onClos
   async function guardar(e: FormEvent) {
     e.preventDefault();
     if (busy) return;
+    // El celular del contacto a medias se dice aquí, sin ir al servidor (`ctoL`, «corto»).
+    if (dato === 'contacto' && contactoCelularCorto(emergencyPhone)) return setError({ field: 'emergencyPhone', message: CONTACTO_CELULAR_CORTO });
     setBusy(true);
     setError(null);
-    const result = await updateProfileAction(cambios()).catch(() => ({ ok: false as const, message: ALUMNA_NETWORK_ERROR, field: undefined, offline: true }));
+    const mandar = dato === 'contacto' ? () => saveEmergencyContactAction({ emergencyName, emergencyPhone }) : () => updateProfileAction(cambios());
+    const result = await mandar().catch(() => ({ ok: false as const, message: ALUMNA_NETWORK_ERROR, field: undefined, offline: true }));
     setBusy(false);
     if (!result.ok) {
       setError({ field: result.field, message: result.message, offline: 'offline' in result });
@@ -85,8 +92,15 @@ function CuerpoDato({ dato, datos, busy, setBusy, onListo }: Omit<Props, 'onClos
   return (
     <>
       {/* `.hoja-c`: la etiqueta va con el título (24 px en celular, 28 en computadora). Con ✕ y sin «Cancelar»: el formulario
-          solo sale (D-69; crítica 1, 2026-12-15); mientras guarda, sin ✕. Sigue bajando al deslizar, con Esc o tocando fuera. */}
-      <ASheetHeader compact step={<p className={ET}>Mis datos</p>} title={DATOS[dato].titulo} />
+          solo sale (D-69; crítica 1, 2026-12-15); mientras guarda, sin ✕. Sigue bajando al deslizar, con Esc o tocando fuera.
+          En la del contacto, mientras guarda, la ✕ se va pero su lugar se queda (`.gl-hueco` de `l-hco`: el título no brinca),
+          del alto y ancho de la ✕ (44 en celular, 40 en computadora); las demás, sin hueco (respuesta del usuario al plan). */}
+      <ASheetHeader
+        compact
+        step={<p className={ET}>Mis datos</p>}
+        title={DATOS[dato].titulo}
+        className={dato === 'contacto' && busy ? "after:size-11 after:shrink-0 after:content-[''] lg:after:size-10" : undefined}
+      />
       {/* `.f2-edc`: 14 px entre piezas, 4 arriba y 8 abajo. Las etiquetas del dibujo no llevan ícono. */}
       <form id="dato-form" onSubmit={guardar} noValidate className="flex flex-col gap-3.5 pt-1 pb-2">
         {dato === 'nombre' ? (
@@ -117,6 +131,28 @@ function CuerpoDato({ dato, datos, busy, setBusy, onListo }: Omit<Props, 'onClos
             </div>
             {birthError ? <AFieldError id="dato-nacimiento-error">{birthError}</AFieldError> : null}
           </fieldset>
+        ) : null}
+        {dato === 'contacto' ? (
+          // `ctoL` de `mas-3e-l.js`: uno por renglón, para que el nombre quepa completo; 14 px entre los dos (`.gl-edc`).
+          <>
+            <AField id="dato-contacto" label="Su nombre" placeholder="Nombre" autoComplete="off" maxLength={80} readOnly={busy} value={emergencyName} onChange={(e) => setEmergencyName(e.target.value)} error={errorOf('emergencyName')} />
+            <AField
+              id="dato-contacto-celular"
+              label="Su celular"
+              placeholder="998 000 0000"
+              type="tel"
+              inputMode="tel"
+              autoComplete="off"
+              maxLength={40}
+              readOnly={busy}
+              value={emergencyPhone}
+              onChange={(e) => {
+                setEmergencyPhone(e.target.value);
+                if (error?.field === 'emergencyPhone') setError(null);
+              }}
+              error={errorOf('emergencyPhone')}
+            />
+          </>
         ) : null}
         {general ? <ANotice tone="error">{general}</ANotice> : null}
       </form>

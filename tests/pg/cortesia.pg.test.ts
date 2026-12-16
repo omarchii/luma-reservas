@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { cortesiaVista, packageType } from '@/db/schema';
+import { cortesiaVista, packageSale, packageType, studentPackage } from '@/db/schema';
 import type { Equipo } from '@/lib/equipo/acceso';
 import { venderPaquete } from '@/lib/equipo/ventas';
 import { at, makeStudent, makeStudio } from '../helpers/booking';
@@ -20,6 +20,7 @@ const { cortesiasSinVer, marcarCortesiasVistas } = await import('@/lib/alumna/co
 
 let ctx: Awaited<ReturnType<typeof startRealPostgres>>;
 let gerencia: Equipo;
+let tipoTres: string;
 const NOW = at('2026-12-15', '10:00');
 const HOY = '2026-12-15';
 
@@ -27,6 +28,7 @@ beforeAll(async () => {
   ctx = await startRealPostgres();
   await makeStudio(ctx.db); // paquetes muestra, 12, 3 e ilimitado
   gerencia = await makeEquipo(ctx.db, 'duena');
+  [{ id: tipoTres }] = await ctx.db.select({ id: packageType.id }).from(packageType).where(eq(packageType.key, '3'));
 });
 afterAll(async () => ctx?.stop());
 
@@ -96,6 +98,22 @@ describe('las cortesías que no ha visto (G1)', () => {
     const pagada = await vender(sofia, '3');
     expect(await marcarCortesiasVistas(ctx.db, sofia, { ids: [deAna, pagada, randomUUID()] }, NOW)).toBe(0);
     expect(await vistas(deAna)).toEqual([]);
+  });
+
+  it('con más de 20 sin ver: salen las 20 más viejas, se marcan de una vez y las demás salen la vez siguiente', async () => {
+    const sofia = await makeStudent(ctx.db, 'Sofía');
+    // Ventas directas (sin pasar por el panel): 22 cortesías de una clase, una por minuto.
+    const ids: string[] = [];
+    for (let i = 0; i < 22; i++) {
+      const [{ id: packageId }] = await ctx.db.insert(studentPackage).values({ studentId: sofia, typeId: tipoTres, name: 'Clase', classes: 1, startsOn: HOY, expiresOn: '2027-01-14', validityDays: 30, origin: 'recepcion' }).returning({ id: studentPackage.id });
+      const id = randomUUID();
+      await ctx.db.insert(packageSale).values({ id, packageId, studentId: sofia, totalCents: 0, listPriceCents: 0, cortesia: true, createdAt: new Date(NOW.getTime() + i * 60_000) });
+      ids.push(id);
+    }
+    const primera = await cortesiasSinVer(ctx.db, sofia, HOY);
+    expect(primera.map((x) => x.saleId)).toEqual(ids.slice(0, 20));
+    expect(await marcarCortesiasVistas(ctx.db, sofia, { ids: primera.map((x) => x.saleId) }, NOW)).toBe(20);
+    expect((await cortesiasSinVer(ctx.db, sofia, HOY)).map((x) => x.saleId)).toEqual(ids.slice(20));
   });
 
   it('dos pestañas a la vez: las dos terminan bien y queda marcada una vez', async () => {

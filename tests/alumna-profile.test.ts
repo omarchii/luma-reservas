@@ -224,9 +224,9 @@ describe('repartir el nombre que llega de Google', () => {
 
 describe('leer a la alumna', () => {
   it('trae sus datos y si ya los completó', async () => {
-    expect(await loadAlumna(db, id)).toMatchObject({ id, email: 'sofia@prueba.mx', name: '', profileComplete: false, healthAskedAt: null, firstTime: { key: 'datos', name: 'Tus datos', n: 1, of: 3, pages: ['Tus datos'] } });
+    expect(await loadAlumna(db, id)).toMatchObject({ id, email: 'sofia@prueba.mx', name: '', profileComplete: false, healthAskedAt: null, firstTime: { key: 'datos', name: 'Tus datos', n: 1, of: 2, pages: ['Tus datos'] } });
     await saveProfile(db, id, DATOS, NOW);
-    expect(await loadAlumna(db, id)).toMatchObject({ name: 'Sofía', lastName: 'Martínez', phone: '+52 998 111 5530', memberSince: '2026-11-25', profileComplete: true, firstTime: { key: 'conocete', name: 'Conócete', n: 2, of: 3, pages: ['Tu salud', 'Tu contacto'] } });
+    expect(await loadAlumna(db, id)).toMatchObject({ name: 'Sofía', lastName: 'Martínez', phone: '+52 998 111 5530', memberSince: '2026-11-25', profileComplete: true, firstTime: { key: 'conocete', name: 'Conócete', n: 2, of: 2, pages: ['Tu salud'] } });
   });
 
   it('dice si ya aceptó los Términos: solo entonces «¿Cómo te llamas?» no enseña la casilla', async () => {

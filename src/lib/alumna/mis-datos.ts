@@ -5,14 +5,26 @@
 
 import type { Health } from '@/lib/alumna/health';
 
-export type DatoId = 'nombre' | 'cel' | 'cumple';
+export type DatoId = 'nombre' | 'cel' | 'cumple' | 'contacto';
 
 /** Cada dato que se cambia con su hoja: la etiqueta del renglón, el título de la hoja y el aviso al guardar. */
 export const DATOS: Record<DatoId, { etiqueta: string; titulo: string; listo: string }> = {
   nombre: { etiqueta: 'Nombre y apellido', titulo: 'Tu nombre', listo: 'Listo: cambiamos tu nombre.' },
   cel: { etiqueta: 'Celular', titulo: 'Tu celular', listo: 'Listo: cambiamos tu celular.' },
   cumple: { etiqueta: 'Cumpleaños', titulo: 'Tu cumpleaños', listo: 'Listo: cambiamos tu cumpleaños.' },
+  contacto: { etiqueta: 'Contacto de emergencia', titulo: 'Tu contacto de emergencia', listo: 'Listo: guardamos tu contacto.' },
 };
+
+/** La hoja del contacto: lo que se revisa aquí mismo, antes de mandarlo (`ctoL` de `mas-3e-l.js`). */
+export const CONTACTO_CELULAR_CORTO = 'A su celular le faltan números: son 10.';
+
+/** Un celular de México sin lada al que le faltan números (con «+», el servidor revisa el de otro país). */
+export function contactoCelularCorto(v: string): boolean {
+  const t = v.trim();
+  if (!t || t.startsWith('+')) return false;
+  const n = t.replace(/\D/g, '').length;
+  return n > 0 && n < 10;
+}
 
 /**
  * El aviso al cambiar el correo (`h-av-cor-*` de la 4c): en celular y tableta, corto; en computadora, el largo, con el correo
@@ -34,7 +46,7 @@ export const mensajeCorreoTomado = (nombre: string) => `Hola, soy ${nombre}. Qui
 export const SALUD_TEXTOS = {
   guardada: 'Listo: guardamos lo de tu salud.',
   borrada: 'Listo: borramos lo de tu salud.',
-  borradaPc: 'Borramos tus datos de salud. Tu contacto de emergencia se quedó.',
+  borradaPc: 'Listo: borramos lo de tu salud.',
   noGuardo: 'No pudimos guardar. Inténtalo de nuevo.',
   noBorro: 'No pudimos borrarlos. Inténtalo de nuevo.',
 } as const;
@@ -65,6 +77,11 @@ export type MisDatos = {
   birthDate: string | null;
   /** «14 de marzo». */
   cumple: string | null;
+  /**
+   * Su contacto de emergencia; null si no lo ha dado. `telefono` como está guardado ("+52 998 301 7722"), para llenar la
+   * hoja; `celular`, como se lee en el renglón: sin lada si es de México («998 301 7722», `l-mis`), con la suya si no.
+   */
+  contacto: { nombre: string; telefono: string; celular: string } | null;
   correo: string;
   /** «12 de octubre de 2026»: el permiso de salud que sigue en pie; null si nunca lo dio o lo borró. */
   permisoEl: string | null;

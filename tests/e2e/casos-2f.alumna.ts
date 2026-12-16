@@ -25,8 +25,8 @@ const YA_NO_SIRVE = 'Ese código ya no sirve. Pide uno nuevo.';
 const TOPE = 'Ya te mandamos varios códigos. Espera unos minutos y pide otro.';
 const TOMADO = 'Ese correo ya tiene una cuenta en LÜMA. Si es tuyo, escríbenos y lo vemos.';
 const GUARDADA = 'Listo: guardamos lo de tu salud.';
-/** El aviso al borrar su salud (`h-av-sal-*` de la 4c): corto en celular y tableta, el largo en computadora. */
-const borrada = (page: Page) => (esComputadora(page) ? 'Borramos tus datos de salud. Tu contacto de emergencia se quedó.' : 'Listo: borramos lo de tu salud.');
+/** El aviso al borrar su salud: el corto en todos los anchos (primera crítica de la alumna: el contacto ya no va con la salud). */
+const BORRADA = 'Listo: borramos lo de tu salud.';
 /** Cuánto se queda el aviso de «Listo» si nadie lo toca: `AVISO_DURA_MS` de src/components/alumna/aviso-listo.tsx. */
 const AVISO_DURA_MS = 6000;
 
@@ -458,7 +458,7 @@ test('Tu salud: después de borrar, la lesión no regresa con «atrás», «adel
 
   await tuSalud.getByRole('button', { name: 'Borrar mis datos de salud' }).click();
   await page.getByRole('dialog', { name: '¿Borrar tus datos de salud?' }).getByRole('button', { name: 'Sí, borrar' }).click();
-  await expect(aviso(page).filter({ hasText: borrada(page) })).toBeVisible();
+  await expect(aviso(page).filter({ hasText: BORRADA })).toBeVisible();
   // Un solo aviso: el de «guardamos» de antes no se queda junto al de «borramos».
   await expect(aviso(page)).toHaveCount(1);
 
@@ -551,7 +551,7 @@ test('Tu salud: con la sesión cerrada desde otro aparato, «Sí, borrar» no di
 
   await pregunta.getByRole('button', { name: 'Sí, borrar' }).click();
   await expect(page).toHaveURL(/\/entrar/);
-  await expect(page.getByText(borrada(page))).toHaveCount(0);
+  await expect(page.getByText(BORRADA)).toHaveCount(0);
 
   // Entra otra vez: no se borró nada.
   await pedirCodigo(page, correo);
