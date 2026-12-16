@@ -16,8 +16,10 @@ import { aInlineLink } from '@/components/alumna/text-link';
 import { ALUMNA_NETWORK_ERROR } from '@/lib/alumna/auth-messages';
 import { FECHA_VACIA, avisoDeFecha, fechaIso, type PartesFecha } from '@/lib/alumna/fecha-nacimiento';
 import { PRIVACY_URL, TERMS_URL } from '@/lib/alumna/legal';
+import { primeroQueFalta, revisarTusDatos, type ErroresTusDatos } from '@/lib/alumna/tus-datos';
 import { studioDate } from '@/lib/booking/time';
 import { type CountryCode } from '@/lib/phone';
+import { cn } from '@/lib/utils';
 import { saveProfileAction } from '../_acciones/perfil';
 import type { StepScreenProps } from './entrar-flow';
 
@@ -27,6 +29,8 @@ import type { StepScreenProps } from './entrar-flow';
  * (`CampoFecha`, primera crítica, PC1). Arriba de «Continuar», la casilla con que acepta Términos y Privacidad (D-62):
  * nunca viene marcada y sin ella no se crea la cuenta. El servidor la exige y guarda cuándo y la versión que se enseñó al
  * cargar Entrar (`versionVista`, caso 6 de Fable de la 2b). Quien ya los aceptó no la ve.
+ * Al tocar «Continuar» se revisa todo a la vez y cada aviso va bajo lo suyo (primera crítica, PC4; `l-err`); solo si pasa se
+ * manda. El servidor revisa lo mismo, con los mismos textos (`tus-datos.ts`).
  * No se puede cerrar: quien entró con un correo que no era sale con «Usar otro correo» (no está dibujado;
  * PENDIENTES-FABLE.md).
  */
@@ -41,17 +45,27 @@ export function ProfileStep({ step, account, termsVersion, onDone, onLeave }: St
   const [terms, setTerms] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ field?: string; message: string; offline?: boolean } | null>(null);
+  // Lo que marcó «Continuar», cada cosa en lo suyo (`l-err`).
+  const [faltan, setFaltan] = useState<ErroresTusDatos>({});
   const errorOf = (field: string) => (error?.field === field ? error.message : undefined);
+
+  // Cada aviso se va al cambiar lo suyo, como en Conócete (`h-con-*`); el del servidor también.
+  const quita = (k: keyof ErroresTusDatos) => {
+    setFaltan((f) => (f[k] ? { ...f, [k]: undefined } : f));
+    if (error?.field === (k === 'fecha' ? 'birthDate' : k)) setError(null);
+  };
 
   async function save(e: FormEvent) {
     e.preventDefault();
-    // El día que no cabe en el mes o la fecha que todavía no llega ya se dicen junto a la fecha: no se manda.
-    const aviso = avisoDeFecha(fecha, hoy);
-    if (aviso) return document.getElementById(`nacimiento-${aviso.campo}`)?.focus();
-    // Incompleta va vacía: el servidor contesta «Escribe tu fecha de nacimiento.» (la T14 lo revisa aquí antes).
+    // Todo a la vez, cada aviso en lo suyo (`l-err`); el foco, a lo primero que falta. Nada se manda hasta que pase.
+    const todo = revisarTusDatos({ name, lastName, phone, fecha, terminos: terms, pideTerminos: !account.terminosAceptados }, hoy);
+    setFaltan(todo);
+    // Lo que contestó el servidor la vez pasada (o «Sin internet») ya no vale: se revisa de nuevo.
+    setError(null);
+    const primero = primeroQueFalta(todo);
+    if (primero) return document.getElementById(primero)?.focus();
     const birthDate = fechaIso(fecha);
     setBusy(true);
-    setError(null);
     const result = await saveProfileAction({ name, lastName, phone, birthDate, aceptaTerminos: terms, versionVista: termsVersion }).catch(() => ({ ok: false as const, message: ALUMNA_NETWORK_ERROR, field: undefined, offline: true }));
     if (!result.ok) {
       setBusy(false);
@@ -64,15 +78,79 @@ export function ProfileStep({ step, account, termsVersion, onDone, onLeave }: St
     await onDone();
   }
 
+  // El aviso de cada cosa: el de la pantalla o, si pasó y el servidor contestó otro, el del servidor.
+  const avisoDe = (k: 'name' | 'lastName' | 'phone' | 'aceptaTerminos') => faltan[k] ?? errorOf(k);
+  // Lo que contestó el servidor marca los tres (no dice cuál parte).
+  const errorFecha: ErroresFecha | null = faltan.fecha ?? (error?.field === 'birthDate' ? { partes: ['dia', 'mes', 'anio'], texto: error.message } : null);
+  // `.gl-err`: con cualquier aviso en un campo, también el de la fecha mientras escribe («Abril tiene 30 días.», `imp`).
+  const hayAvisos = Object.values(faltan).some(Boolean) || !!error?.field || !!avisoDeFecha(fecha, hoy);
+  // «Todo vacío» (`gl-err-todo`): cada cosa que se ve tiene su aviso.
+  const todos = !!(faltan.name && faltan.lastName && faltan.phone && faltan.fecha && (account.terminosAceptados || faltan.aceptaTerminos));
+
   return (
     <>
       <ASheetHeader step={<AStepHeader n={step.n} of={step.of} name={step.name} />} title="¿Cómo te llamas?" />
-      <form id="datos" onSubmit={save} noValidate className="flex flex-col gap-4">
-        <div className="grid grid-cols-2 gap-3">
-          <AField id="nombre" label="Nombre" icon={User} placeholder="Nombre" autoComplete="given-name" autoCapitalize="words" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} error={errorOf('name')} />
-          <AField id="apellido" label="Apellido" placeholder="Apellido" autoComplete="family-name" autoCapitalize="words" maxLength={60} value={lastName} onChange={(e) => setLastName(e.target.value)} error={errorOf('lastName')} />
+      <form
+        id="datos"
+        onSubmit={save}
+        noValidate
+        data-errores={hayAvisos ? '' : undefined}
+        data-errores-todo={todos ? '' : undefined}
+        className={cn(
+          'flex flex-col gap-4',
+          // `.gl-err .campo{gap:6px}`: con avisos, 6 px entre el rótulo, el campo y su aviso; y cada aviso entra bajando (`gl-baja`).
+          'data-errores:[&_[data-campo]]:gap-1.5 data-errores:[&_[id$=-error]]:motion-safe:animate-[a-baja_.22s_ease-out_both]',
+          // `.gl-err-todo .hoja{gap:12px}`: 12 entre piezas; los 16 de la hoja sobre el formulario se acortan a 12 (y a 8 a 360,
+          // con 4 dentro de cada campo y 16 abajo en vez de 24: `.tel.a360 .ln.gl-err-todo`).
+          'data-errores-todo:-mt-1 data-errores-todo:gap-3',
+          'max-[380px]:data-errores-todo:-mt-2 max-[380px]:data-errores-todo:-mb-2 max-[380px]:data-errores-todo:gap-2 max-[380px]:data-errores-todo:[&_[data-campo]]:gap-1',
+        )}
+      >
+        {/* `.gl-dat .dos{align-items:start}`: nombre y apellido alineados arriba aunque solo uno tenga aviso. */}
+        <div className="grid grid-cols-2 items-start gap-3">
+          <AField
+            id="nombre"
+            label="Nombre"
+            icon={User}
+            placeholder="Nombre"
+            autoComplete="given-name"
+            autoCapitalize="words"
+            maxLength={60}
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              quita('name');
+            }}
+            error={avisoDe('name')}
+          />
+          <AField
+            id="apellido"
+            label="Apellido"
+            placeholder="Apellido"
+            autoComplete="family-name"
+            autoCapitalize="words"
+            maxLength={60}
+            value={lastName}
+            onChange={(e) => {
+              setLastName(e.target.value);
+              quita('lastName');
+            }}
+            error={avisoDe('lastName')}
+          />
         </div>
-        <APhoneField id="celular" label="Celular" icon={Smartphone} value={phone} onChange={setPhone} country={prefer} onCountryChange={setPrefer} error={errorOf('phone')} />
+        <APhoneField
+          id="celular"
+          label="Celular"
+          icon={Smartphone}
+          value={phone}
+          onChange={(v) => {
+            setPhone(v);
+            if (v !== phone) quita('phone');
+          }}
+          country={prefer}
+          onCountryChange={setPrefer}
+          error={avisoDe('phone')}
+        />
         <CampoFecha
           id="nacimiento"
           icono
@@ -80,10 +158,11 @@ export function ProfileStep({ step, account, termsVersion, onDone, onLeave }: St
           value={fecha}
           onChange={(cambia) => {
             setFecha(cambia);
-            if (error?.field === 'birthDate') setError(null);
+            // Lo que no entra (la tecla que se sacude) no cambia nada: el aviso se queda.
+            const nueva = cambia(fecha);
+            if (nueva.dia !== fecha.dia || nueva.mes !== fecha.mes || nueva.mesTexto !== fecha.mesTexto || nueva.anio !== fecha.anio) quita('fecha');
           }}
-          // Lo que contestó el servidor marca los tres (no dice cuál parte).
-          errores={error?.field === 'birthDate' ? ({ partes: ['dia', 'mes', 'anio'], texto: error.message } satisfies ErroresFecha) : null}
+          errores={errorFecha}
         />
         {error && !error.field && !error.offline ? <ANotice tone="error">{error.message}</ANotice> : null}
         <div className="mt-3 flex flex-col gap-2">
@@ -96,9 +175,9 @@ export function ProfileStep({ step, account, termsVersion, onDone, onLeave }: St
               checked={terms}
               onChange={(v) => {
                 setTerms(v);
-                if (error?.field === 'aceptaTerminos') setError(null);
+                quita('aceptaTerminos');
               }}
-              error={errorOf('aceptaTerminos')}
+              error={avisoDe('aceptaTerminos')}
             >
               Acepto los{' '}
               <a href={TERMS_URL} target="_blank" rel="noreferrer" className={aInlineLink}>
@@ -122,7 +201,8 @@ export function ProfileStep({ step, account, termsVersion, onDone, onLeave }: St
         </div>
       </form>
       {/* A 8 px de «Continuar», como las piezas del pie del dibujo (a-nom): la hoja separa con 16. */}
-      <ASheetFooter className="-mt-2 pt-0">
+      {/* A 360 con todo vacío se va (`.tel.a360 .ln.gl-err-todo .otro{display:none}`): ningún aviso queda bajo el botón. */}
+      <ASheetFooter className={cn('-mt-2 pt-0', todos && 'max-[380px]:hidden')}>
         <p className="flex max-w-full flex-wrap items-baseline justify-center gap-x-2.5 text-sm leading-normal text-(--a-txt2)">
           <span className="max-w-full break-all">{account.email}</span>
           <button type="button" onClick={onLeave} disabled={busy} className={`${aInlineLink} whitespace-nowrap`}>

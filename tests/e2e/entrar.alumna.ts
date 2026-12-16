@@ -305,6 +305,37 @@ test.describe('Entrar', () => {
     await expect(page).toHaveURL(new RegExp(`${PUERTO}/$`));
   });
 
+  // Primera crítica, PC4 (`l-err`): al tocar «Continuar» se marca todo lo que falta, cada aviso bajo lo suyo.
+  test('Tus datos: todo lo que falta se marca a la vez, cada aviso bajo lo suyo, y nada queda bajo el botón', async ({ page }) => {
+    const hoja = await cuentaNueva(page, 'errores-juntos');
+    await hoja.getByLabel('Nombre', { exact: true }).fill('');
+    await hoja.getByLabel('Apellido').fill('');
+    await hoja.getByRole('button', { name: 'Continuar' }).click();
+    for (const t of ['Escribe tu nombre.', 'Escribe tu apellido.', 'Escribe tu celular.', 'Escribe tu fecha de nacimiento.', 'Marca la casilla para crear tu cuenta.']) {
+      await expect(hoja.getByText(t, { exact: true })).toBeVisible();
+    }
+    await expect(hoja.getByLabel('Nombre', { exact: true })).toBeFocused();
+    // Ningún aviso bajo el botón.
+    const boton = (await hoja.getByRole('button', { name: 'Continuar' }).boundingBox())!;
+    for (const aviso of await hoja.getByRole('alert').all()) expect((await aviso.boundingBox())!.y).toBeLessThan(boton.y);
+    // Cada aviso se va al cambiar lo suyo; los demás se quedan.
+    await hoja.getByLabel('Nombre', { exact: true }).fill('Sofía');
+    await expect(hoja.getByText('Escribe tu nombre.', { exact: true })).toHaveCount(0);
+    await expect(hoja.getByText('Escribe tu apellido.', { exact: true })).toBeVisible();
+    // El caso del usuario: solo falta el día y la casilla; solo esos dos se marcan.
+    await hoja.getByLabel('Apellido').fill('Martínez');
+    await hoja.getByLabel('Celular', { exact: true }).fill('9982145530');
+    await hoja.getByLabel('Mes', { exact: true }).fill('3');
+    await hoja.getByLabel('Año', { exact: true }).fill('1994');
+    await hoja.getByRole('button', { name: 'Continuar' }).click();
+    await expect(hoja.getByText('Falta el día.')).toBeVisible();
+    await expect(hoja.getByText('Marca la casilla para crear tu cuenta.')).toBeVisible();
+    await expect(hoja.getByRole('alert')).toHaveCount(2);
+    await expect(hoja.getByLabel('Día', { exact: true })).toHaveAttribute('aria-invalid', 'true');
+    await expect(hoja.getByLabel('Mes', { exact: true })).not.toHaveAttribute('aria-invalid', 'true');
+    await expect(hoja.getByLabel('Día', { exact: true })).toBeFocused();
+  });
+
   // D-62: la cuenta se crea solo con la casilla de Términos marcada por ella.
   test('la casilla de Términos: sin marcarla no pasa, sus ligas abren cada texto sin marcarla, y se marca con el teclado', async ({ page }) => {
     const hoja = await cuentaNueva(page, 'casilla');
@@ -326,6 +357,7 @@ test.describe('Entrar', () => {
     // El correo con el que entró, a 8 del botón, como en el dibujo.
     expect(await aireEntre(continuar, hoja.getByRole('button', { name: 'Usar otro correo' }).locator('..'))).toBe(8);
     await continuar.click();
+    // Lo dice la pantalla, sin ir al servidor (PC4, `l-err`): con lo demás lleno, solo el aviso de la casilla.
     const aviso = hoja.getByRole('alert').filter({ hasText: 'Marca la casilla para crear tu cuenta.' });
     await expect(aviso).toBeVisible();
     await expect(hoja.getByRole('alert')).toHaveCount(1);
@@ -334,6 +366,8 @@ test.describe('Entrar', () => {
     await expect(casilla).toBeFocused();
     await expect(casilla).toHaveAttribute('aria-invalid', 'true');
     await expect(casilla).toHaveAccessibleDescription('Marca la casilla para crear tu cuenta.');
+    // El aviso entra bajando 4 px (`gl-baja`, .22 s): se mide ya quieto.
+    await aviso.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
     expect(await aireEntre(renglon, aviso)).toBe(8);
     expect(await aireEntre(aviso, continuar)).toBe(16);
     await revisarAccesibilidad(page);

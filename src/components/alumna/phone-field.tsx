@@ -108,7 +108,8 @@ export function APhoneField({ id, label, icon, value, onChange, error, country: 
   };
 
   return (
-    <div ref={caja} className="flex min-w-0 flex-col gap-2" onKeyDown={escCierraLaLista}>
+    // `data-campo`: Tus datos le cambia el aire entre rótulo, campo y aviso cuando hay avisos (`.gl-err .campo`).
+    <div ref={caja} data-campo="" className="flex min-w-0 flex-col gap-2" onKeyDown={escCierraLaLista}>
       <ALabel htmlFor={id} icon={icon}>
         {label}
       </ALabel>

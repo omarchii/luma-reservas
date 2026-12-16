@@ -204,115 +204,119 @@ export function CampoFecha({ id, value, onChange, errores, icono = false, compac
   const marca = (p: Parte) => (marcadas.includes(p) ? true : undefined);
 
   return (
-    <div role="group" aria-labelledby={`${id}-rotulo`} onKeyDown={escCierraLaLista} className="flex min-w-0 flex-col gap-2">
+    // `data-campo`: Tus datos le cambia el aire entre rótulo, campo y aviso cuando hay avisos (`.gl-err .campo`).
+    <div role="group" data-campo="" aria-labelledby={`${id}-rotulo`} onKeyDown={escCierraLaLista} className="flex min-w-0 flex-col gap-2">
       <span id={`${id}-rotulo`} className="flex items-center gap-1.5 text-sm leading-[21px] font-medium text-ink">
         {icono ? <Cake aria-hidden className="size-[15px] shrink-0" strokeWidth={1.6} /> : null}
         Fecha de nacimiento
       </span>
-      {/* `.gl-tres`: día, mes y año en `.8fr 1.6fr 1fr`. */}
-      <div className={cn('grid grid-cols-[minmax(0,.8fr)_minmax(0,1.6fr)_minmax(0,1fr)]', compacta ? 'gap-2' : 'gap-2.5')}>
-        <input
-          ref={dia}
-          id={`${id}-dia`}
-          aria-label="Día"
-          inputMode="numeric"
-          autoComplete="bday-day"
-          placeholder="Día"
-          maxLength={2}
-          value={value.dia}
-          onChange={cambiaDia}
-          aria-invalid={marca('dia')}
-          aria-describedby={errorId}
-          className={cn(A_INPUT, 'px-4')}
-        />
-        {/* `.inp.gl-mes`: la pastilla con el campo y la flecha dentro; el aro sale si cualquiera de los dos tiene el foco. */}
-        <span
-          ref={cajaMes}
-          className={cn(
-            A_INPUT,
-            'flex items-center gap-0 pr-1 pl-4 focus-within:border-ink focus-within:shadow-[0_0_0_2px_var(--ink)]',
-            marca('mes') && 'border-em shadow-[0_0_0_1px_var(--em)]',
-          )}
-        >
+      {/* Los tres y su lista van juntos: la lista cerrada no deja aire, sea cual sea el del grupo (8, o 6 y 4 con avisos en Tus datos). */}
+      <div className="flex min-w-0 flex-col">
+        {/* `.gl-tres`: día, mes y año en `.8fr 1.6fr 1fr`. */}
+        <div className={cn('grid grid-cols-[minmax(0,.8fr)_minmax(0,1.6fr)_minmax(0,1fr)]', compacta ? 'gap-2' : 'gap-2.5')}>
           <input
-            ref={mes}
-            id={`${id}-mes`}
-            role="combobox"
-            aria-label="Mes"
-            aria-expanded={!!meses}
-            aria-controls={`${id}-meses`}
-            aria-autocomplete="list"
-            aria-activedescendant={meses?.length ? opcionId(meses[actual]) : undefined}
-            autoComplete="bday-month"
-            autoCapitalize="off"
-            spellCheck={false}
-            placeholder="Mes"
-            value={value.mesTexto}
-            onChange={cambiaMes}
-            onKeyDown={teclaMes}
-            onBlur={salirDelMes}
-            aria-invalid={marca('mes')}
+            ref={dia}
+            id={`${id}-dia`}
+            aria-label="Día"
+            inputMode="numeric"
+            autoComplete="bday-day"
+            placeholder="Día"
+            maxLength={2}
+            value={value.dia}
+            onChange={cambiaDia}
+            aria-invalid={marca('dia')}
             aria-describedby={errorId}
-            className="h-full w-full min-w-0 flex-1 bg-transparent py-3.5 outline-none placeholder:text-ink/60"
+            className={cn(A_INPUT, 'px-4')}
           />
-          {/* `.gl-fl`: 40 × 44, redonda, 8 px sobre el campo; flecha de 16 con trazo 1.8. */}
-          <button
-            ref={flecha}
-            type="button"
-            aria-label="Ver los meses"
-            aria-expanded={!!meses}
-            aria-controls={`${id}-meses`}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => {
-              const ns = mesesPosibles('');
-              abrir(meses ? null : ns, Math.max(ns.indexOf(value.mes), 0));
-              mes.current?.focus();
-            }}
-            className="-ml-2 grid h-11 w-10 shrink-0 place-items-center rounded-full text-(--a-txt2)"
+          {/* `.inp.gl-mes`: la pastilla con el campo y la flecha dentro; el aro sale si cualquiera de los dos tiene el foco. */}
+          <span
+            ref={cajaMes}
+            className={cn(
+              A_INPUT,
+              'flex items-center gap-0 pr-1 pl-4 focus-within:border-ink focus-within:shadow-[0_0_0_2px_var(--ink)]',
+              marca('mes') && 'border-em shadow-[0_0_0_1px_var(--em)]',
+            )}
           >
-            <ChevronDown aria-hidden className="size-4" strokeWidth={1.8} />
-          </button>
-        </span>
-        <input
-          ref={anio}
-          id={`${id}-anio`}
-          aria-label="Año"
-          inputMode="numeric"
-          autoComplete="bday-year"
-          placeholder="Año"
-          maxLength={4}
-          value={value.anio}
-          onChange={cambiaAnio}
-          onKeyDown={teclaAnio}
-          aria-invalid={marca('anio')}
-          aria-describedby={errorId}
-          className={cn(A_INPUT, 'px-4')}
-        />
-      </div>
-      {/* `.gl-ms`: crece de 0 a lo suyo y sube de −8 a 0 (cerrada no deja aire); 4 columnas de botones de 44. */}
-      <div
-        data-abierta={meses ? '' : undefined}
-        className="invisible -mt-2 grid grid-rows-[0fr] transition-[grid-template-rows,margin-top,visibility] duration-[220ms] ease-[cubic-bezier(.2,.7,.2,1)] motion-reduce:transition-none data-abierta:visible data-abierta:mt-0 data-abierta:grid-rows-[1fr]"
-      >
-        <div ref={lista} id={`${id}-meses`} role="listbox" aria-label="Meses" className="grid min-h-0 scroll-mb-2 grid-cols-4 gap-x-1 overflow-hidden">
-          {vistos.map((n, i) => (
+            <input
+              ref={mes}
+              id={`${id}-mes`}
+              role="combobox"
+              aria-label="Mes"
+              aria-expanded={!!meses}
+              aria-controls={`${id}-meses`}
+              aria-autocomplete="list"
+              aria-activedescendant={meses?.length ? opcionId(meses[actual]) : undefined}
+              autoComplete="bday-month"
+              autoCapitalize="off"
+              spellCheck={false}
+              placeholder="Mes"
+              value={value.mesTexto}
+              onChange={cambiaMes}
+              onKeyDown={teclaMes}
+              onBlur={salirDelMes}
+              aria-invalid={marca('mes')}
+              aria-describedby={errorId}
+              className="h-full w-full min-w-0 flex-1 bg-transparent py-3.5 outline-none placeholder:text-ink/60"
+            />
+            {/* `.gl-fl`: 40 × 44, redonda, 8 px sobre el campo; flecha de 16 con trazo 1.8. */}
             <button
-              key={n}
-              id={opcionId(n)}
+              ref={flecha}
               type="button"
-              role="option"
-              aria-selected={n === value.mes}
-              tabIndex={-1}
+              aria-label="Ver los meses"
+              aria-expanded={!!meses}
+              aria-controls={`${id}-meses`}
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => ponMes(n, true)}
-              className={cn(
-                'h-11 rounded-full text-sm font-medium whitespace-nowrap text-ink hover:bg-ink/6 aria-selected:shadow-[inset_0_0_0_1px_var(--ink)]',
-                meses && teclado && i === actual && 'shadow-[inset_0_0_0_1px_var(--ink)]',
-              )}
+              onClick={() => {
+                const ns = mesesPosibles('');
+                abrir(meses ? null : ns, Math.max(ns.indexOf(value.mes), 0));
+                mes.current?.focus();
+              }}
+              className="-ml-2 grid h-11 w-10 shrink-0 place-items-center rounded-full text-(--a-txt2)"
             >
-              {MESES_NOMBRE[n - 1]}
+              <ChevronDown aria-hidden className="size-4" strokeWidth={1.8} />
             </button>
-          ))}
+          </span>
+          <input
+            ref={anio}
+            id={`${id}-anio`}
+            aria-label="Año"
+            inputMode="numeric"
+            autoComplete="bday-year"
+            placeholder="Año"
+            maxLength={4}
+            value={value.anio}
+            onChange={cambiaAnio}
+            onKeyDown={teclaAnio}
+            aria-invalid={marca('anio')}
+            aria-describedby={errorId}
+            className={cn(A_INPUT, 'px-4')}
+          />
+        </div>
+        {/* `.gl-ms`: crece de 0 a lo suyo y baja a 8 de los tres (cerrada no deja aire); 4 columnas de botones de 44. */}
+        <div
+          data-abierta={meses ? '' : undefined}
+          className="invisible mt-0 grid grid-rows-[0fr] transition-[grid-template-rows,margin-top,visibility] duration-[220ms] ease-[cubic-bezier(.2,.7,.2,1)] motion-reduce:transition-none data-abierta:visible data-abierta:mt-2 data-abierta:grid-rows-[1fr]"
+        >
+          <div ref={lista} id={`${id}-meses`} role="listbox" aria-label="Meses" className="grid min-h-0 scroll-mb-2 grid-cols-4 gap-x-1 overflow-hidden">
+            {vistos.map((n, i) => (
+              <button
+                key={n}
+                id={opcionId(n)}
+                type="button"
+                role="option"
+                aria-selected={n === value.mes}
+                tabIndex={-1}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => ponMes(n, true)}
+                className={cn(
+                  'h-11 rounded-full text-sm font-medium whitespace-nowrap text-ink hover:bg-ink/6 aria-selected:shadow-[inset_0_0_0_1px_var(--ink)]',
+                  meses && teclado && i === actual && 'shadow-[inset_0_0_0_1px_var(--ink)]',
+                )}
+              >
+                {MESES_NOMBRE[n - 1]}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
       {texto ? (
