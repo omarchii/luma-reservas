@@ -107,15 +107,18 @@ describe('agregar una clase (spec 6.2, abrir6)', () => {
     expect(errorAlAgregar(null, '18:00')).toBe('No se pudo agregar la clase. Revisa tu internet y vuelve a intentar.');
   });
 
-  // Como A9 (`guardar-abrir-ya.ts`): «puede ser la tuya» solo si el intento sin respuesta fue con la misma elección y a la misma hora.
+  // Un intento sin respuesta a esa hora pudo crear la clase de ese día con cualquier elección: el choque en la hora puede ser
+  // la suya. «A esa hora ya hay otra clase.» (el horario de siempre) solo si el perdido fue con «Todos»: un «Solo» no lo toca
+  // (decisión del usuario del 2026-12-16).
   describe('los intentos sin respuesta, por elección y hora', () => {
     const choca = { message: alguienAbrio('18:00'), field: 'time' };
     const yaHayOtra = { message: YA_HAY_OTRA };
     /** Lo que hace la hoja con cada respuesta: qué perdida le toca y el error que enseña. */
     const intento = (perdidas: Set<string>, cada: Cada, time: string, r: { message: string; field?: string } | null) => {
-      const perdida = anotarPerdida(perdidas, cada, time, r);
-      return { error: errorAlAgregar(r, perdida, cada), aviso: noSeAgrego(r, perdida, cada) };
+      const { perdida, conTodos } = anotarPerdida(perdidas, cada, time, r);
+      return { error: errorAlAgregar(r, perdida, conTodos), aviso: noSeAgrego(r, perdida, conTodos) };
     };
+    const ALGUIEN = 'Alguien acaba de agregar una clase a las 6:00 PM. Elige otra hora.';
 
     it('«Todos» perdido y reintento «Todos» que dice que ya hay otra clase: puede ser la suya', () => {
       const perdidas = new Set<string>();
@@ -127,35 +130,42 @@ describe('agregar una clase (spec 6.2, abrir6)', () => {
       intento(perdidas, 'todas', '18:00', null);
       expect(intento(perdidas, 'todas', '18:00', choca).error).toBe(puedeSerLaTuya('18:00'));
     });
-    it('«Solo» perdido y reintento «Todos» que dice que ya hay otra clase: el error de siempre', () => {
+    it('«Solo» perdido y reintento «Todos» que dice que ya hay otra clase: el error de siempre (un «Solo» no toca el horario de siempre)', () => {
       const perdidas = new Set<string>();
       intento(perdidas, 'una', '18:00', null);
       expect(intento(perdidas, 'todas', '18:00', yaHayOtra)).toEqual({ error: YA_HAY_OTRA, aviso: `No se pudo agregar la clase. ${YA_HAY_OTRA}` });
     });
-    it('«Solo» perdido y reintento «Todos» que choca en la hora: «Todos» no se guardó, no se dice que puede ser la suya', () => {
+    it('«Solo» perdido y reintento «Todos» que choca en la hora: puede ser la que creó el «Solo»', () => {
       const perdidas = new Set<string>();
       intento(perdidas, 'una', '18:00', null);
-      expect(intento(perdidas, 'todas', '18:00', choca).error).toBe('Alguien acaba de agregar una clase a las 6:00 PM. Elige otra hora.');
+      expect(intento(perdidas, 'todas', '18:00', choca)).toEqual({ error: puedeSerLaTuya('18:00'), aviso: puedeSerLaTuya('18:00') });
     });
-    it('«Todos» perdido y reintento «Solo» que choca en la hora: el error de siempre', () => {
+    it('«Todos» perdido y reintento «Solo» que choca en la hora: puede ser la de esta semana que creó el «Todos»', () => {
       const perdidas = new Set<string>();
       intento(perdidas, 'todas', '18:00', null);
-      expect(intento(perdidas, 'una', '18:00', choca).error).toBe('Alguien acaba de agregar una clase a las 6:00 PM. Elige otra hora.');
+      expect(intento(perdidas, 'una', '18:00', choca)).toEqual({ error: puedeSerLaTuya('18:00'), aviso: puedeSerLaTuya('18:00') });
+    });
+    it('«Todos» perdido y reintento «Solo» que dice que ya hay otra clase: puede ser la suya', () => {
+      const perdidas = new Set<string>();
+      intento(perdidas, 'todas', '18:00', null);
+      expect(intento(perdidas, 'una', '18:00', yaHayOtra).error).toBe(puedeSerLaTuya('18:00'));
     });
     it('«Solo» perdido y reintento «Solo» que choca en la hora: puede ser la suya, como antes', () => {
       const perdidas = new Set<string>();
       intento(perdidas, 'una', '18:00', null);
       expect(intento(perdidas, 'una', '18:00', choca)).toEqual({ error: puedeSerLaTuya('18:00'), aviso: puedeSerLaTuya('18:00') });
     });
-    it('con «Solo», que ya haya otra clase sin decir la hora sigue siendo el error de siempre', () => {
+    it('con «Solo» perdido, que ya haya otra clase sin decir la hora sigue siendo el error de siempre', () => {
       const perdidas = new Set<string>();
       intento(perdidas, 'una', '18:00', null);
       expect(intento(perdidas, 'una', '18:00', yaHayOtra).error).toBe(YA_HAY_OTRA);
     });
-    it('perdido a otra hora: el error de siempre', () => {
+    it('perdido a otra hora, o sin ninguno perdido: el error de siempre', () => {
       const perdidas = new Set<string>();
+      expect(intento(perdidas, 'una', '18:00', choca).error).toBe(ALGUIEN);
       intento(perdidas, 'todas', '19:00', null);
       expect(intento(perdidas, 'todas', '18:00', yaHayOtra).error).toBe(YA_HAY_OTRA);
+      expect(intento(perdidas, 'una', '18:00', choca).error).toBe(ALGUIEN);
     });
   });
 });

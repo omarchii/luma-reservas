@@ -213,13 +213,12 @@ export function CuadroAgregar({
         return;
       }
       ocupada.current = false;
-      // Solo cuenta un intento perdido con la misma elección y a la misma hora (como «Abrir ya», A9).
-      const como: Cada = siempre ? 'todas' : 'una';
-      const perdida = anotarPerdida(perdidas.current, como, time, r);
+      // Un intento perdido a esta hora: el choque puede ser la suya; «ya hay otra clase», solo si ese fue con «Todos».
+      const { perdida, conTodos } = anotarPerdida(perdidas.current, siempre ? 'todas' : 'una', time, r);
       // Pudo haberse guardado, o a esa hora ya hay una clase que el día de atrás no enseña.
       if (dejaVieja(r)) atras.quedoViejo();
       if (!aLaVista.current) {
-        toast.error(noSeAgrego(r, perdida, como));
+        toast.error(noSeAgrego(r, perdida, conTodos));
         return;
       }
       // «Alguien acaba de agregar una clase a las 8:00 PM. Elige otra hora.»: esa hora queda tachada, con su motivo, y se suelta.
@@ -228,7 +227,7 @@ export function CuadroAgregar({
         (tacha === 'paso' ? setPasadas : setTomadas)((s) => new Set(s).add(time));
         setHora(null);
       }
-      setError(errorAlAgregar(r, perdida, como));
+      setError(errorAlAgregar(r, perdida, conTodos));
     });
   };
 

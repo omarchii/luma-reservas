@@ -80,32 +80,32 @@ const YA_HAY_OTRA = 'A esa hora ya hay otra clase.';
 
 /**
  * Los intentos de la hoja que se quedaron sin respuesta van en `perdidas` con su elección y su hora (`una|18:00`): pudieron
- * haberse guardado. Devuelve la hora si uno anterior fue con la misma elección y a la misma hora que este (si no, `undefined`)
- * y, si este tampoco tuvo respuesta, lo anota. Con la otra elección no cuenta, como en «Abrir ya» (A9): un «Solo» perdido no
- * dice que «Todos» se guardó, ni al revés.
+ * haberse guardado. Devuelve `perdida`, la hora, si uno anterior a esa misma hora se perdió con cualquier elección (los dos
+ * pudieron crear la clase de ese día), y `conTodos`, si uno de esos fue con «Todos» (solo ese toca el horario de siempre). Si
+ * este tampoco tuvo respuesta, lo anota.
  */
-export function anotarPerdida(perdidas: Set<string>, cada: Cada, time: string, r: Fallo): string | undefined {
-  const clave = `${cada}|${time}`;
-  const perdida = perdidas.has(clave) ? time : undefined;
-  if (!r) perdidas.add(clave);
-  return perdida;
+export function anotarPerdida(perdidas: Set<string>, cada: Cada, time: string, r: Fallo): { perdida?: string; conTodos: boolean } {
+  const conUna = perdidas.has(`una|${time}`);
+  const conTodos = perdidas.has(`todas|${time}`);
+  if (!r) perdidas.add(`${cada}|${time}`);
+  return { perdida: conUna || conTodos ? time : undefined, conTodos };
 }
 
 /**
  * El error de la hoja: el del servidor si dice qué pasó; si no, el de la hoja. `null`: no llegó respuesta (sin red).
- * `perdida`: la hora, si un intento anterior con la misma elección (`cada`) y a esa misma hora se quedó sin respuesta
- * (`anotarPerdida`). Entonces, que choque en la hora puede ser la suya; con «Todos», también que ya haya otra clase en el
- * horario de siempre (`YA_HAY_OTRA`, sin campo): puede ser la hora que guardó el intento perdido.
+ * `perdida`: la hora, si un intento anterior a esa misma hora se quedó sin respuesta (`anotarPerdida`): entonces, que choque
+ * en la hora puede ser la suya. `conTodos`: uno de esos fue con «Todos»; entonces también que ya haya otra clase en el horario
+ * de siempre (`YA_HAY_OTRA`, sin campo) puede ser la hora que guardó (decisión del usuario del 2026-12-16).
  */
-export function errorAlAgregar(r: Fallo, perdida?: string, cada: Cada = 'una'): string {
+export function errorAlAgregar(r: Fallo, perdida?: string, conTodos = false): string {
   if (!r) return sinInternet(NO_SE_AGREGO);
-  const pudoSerLaSuya = r.field === 'time' || (cada === 'todas' && r.field === undefined && r.message === YA_HAY_OTRA);
+  const pudoSerLaSuya = r.field === 'time' || (conTodos && r.field === undefined && r.message === YA_HAY_OTRA);
   return perdida !== undefined && pudoSerLaSuya ? puedeSerLaTuya(perdida) : textoDeFallo(r, NO_SE_PUDO_AGREGAR);
 }
 
 /** El aviso si cerraron la hoja mientras guardaba: dice que la clase no se agregó, salvo si puede ser que sí. */
-export function noSeAgrego(r: Fallo, perdida?: string, cada: Cada = 'una'): string {
-  const t = errorAlAgregar(r, perdida, cada);
+export function noSeAgrego(r: Fallo, perdida?: string, conTodos = false): string {
+  const t = errorAlAgregar(r, perdida, conTodos);
   return t.startsWith(NO_SE_AGREGO) || (perdida !== undefined && t === puedeSerLaTuya(perdida)) ? t : `${NO_SE_AGREGO}. ${t}`;
 }
 
