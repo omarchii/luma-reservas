@@ -11,7 +11,7 @@ import { generateSessionsIfDue } from '@/lib/booking/clock';
 import { YA_CAMBIA } from '@/lib/booking/horario-agregar';
 import { grantPackage } from '@/lib/booking/packages';
 import { studioTime } from '@/lib/booking/time';
-import { abrirClaseEquipo } from '@/lib/equipo/abrir';
+import { abrirClaseEquipo, abrirClaseSolaEquipo } from '@/lib/equipo/abrir';
 import { SIN_PERMISO, type Equipo } from '@/lib/equipo/acceso';
 import { agregarAlHorarioEquipo, choquesAgregarAlHorarioEquipo, deshacerAgregarAlHorarioEquipo } from '@/lib/equipo/agregar-horario';
 import { cancelarClase } from '@/lib/equipo/clases';
@@ -227,6 +227,17 @@ describe('su «Deshacer»', () => {
     await expect(deshacer(r.deshacer)).rejects.toMatchObject({ message: YA_RESERVADA });
     expect((await lunesTarde()).marca).toBe(marca);
     expect(await aLas('2026-12-14', '21:00')).toHaveLength(1);
+  });
+
+  it('si alguien abrió sola una de esas clases, cuenta como «con alumnas»: no deshace nada (crítica 1, F1)', async () => {
+    const r = await agregar('2026-12-14', '21:00', s.andy);
+    const del21 = (await claseEn(db, '2026-12-21', '21:00')).id;
+    await abrirClaseSolaEquipo(db, gerencia, { classId: del21 }, LUNES);
+    const marca = (await lunesTarde()).marca;
+    await expect(deshacer(r.deshacer)).rejects.toMatchObject({ message: YA_RESERVADA });
+    expect((await lunesTarde()).marca).toBe(marca);
+    expect(await aLas('2026-12-14', '21:00')).toHaveLength(1);
+    expect((await aLas('2026-12-21', '21:00')).map((c) => [c.id, c.abiertaSolaAt])).toEqual([[del21, LUNES]]);
   });
 
   it('si Ajustes cambió el turno mientras tanto: «Alguien cambió esto mientras lo veías.»', async () => {
