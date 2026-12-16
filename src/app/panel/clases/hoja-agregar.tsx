@@ -267,9 +267,9 @@ export function CuadroAgregar({
       <CambiaEncabezado icono={null} centrado titulo={TITULO} sinSalida={!guardando} />
       <CuerpoHojaD33
         // 14 entre piezas en celular y 12 en ventana (c1-a.css:95 y 98). En ventana, 24 bajo los botones fijos (c1-a.css:98).
-        // En celular, el renglón de apoyo y el error parten a 272 de letra (`.c1a-pro.cel .d-hoja :is(.c-err,.b1-pie) span`,
-        // c1-a.css:92); el error lleva su triángulo de 20 y 8 en la misma línea: 300 en todo.
-        className="gap-3.5 ventana:gap-3 ventana:[&>[data-botones='fijos']]:pb-6 max-ventana:[&>div>p>span]:max-w-[17rem] max-ventana:[&>[role=alert]]:max-w-[18.75rem]"
+        // En celular, el renglón de apoyo parte a 272 de letra (`.c1a-pro.cel .d-hoja :is(.c-err,.b1-pie) span`, c1-a.css:92);
+        // el error ya lo hace la pieza (`CuerpoHojaD33`).
+        className="gap-3.5 ventana:gap-3 ventana:[&>[data-botones='fijos']]:pb-6 max-ventana:[&>div>p>span]:max-w-[17rem]"
         boleto={
           // El título del boleto de 30 (`.b8-bol h3`, p8-clases.css:31), no de 32. Con «Todos los lunes», el día dice eso.
           <div ref={boleto} className="[&_h3]:text-[1.875rem]">

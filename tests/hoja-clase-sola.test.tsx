@@ -73,7 +73,7 @@ function pinta(tipo: Tipo, desde: 'dia' | 'semana' = 'dia') {
   );
   return {
     texto: html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '),
-    error: /role="alert"[^>]*>.*?<\/svg>(.*?)<\/p>/.exec(html)?.[1] ?? null,
+    error: /role="alert"[^>]*>.*?<\/svg><span[^>]*>(.*?)<\/span><\/p>/.exec(html)?.[1] ?? null,
     botones: react.botones.map((b) => b.texto),
   };
 }
