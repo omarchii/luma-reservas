@@ -239,7 +239,7 @@ test.describe('Gerencia', () => {
     await expect(h.getByRole('button', { name: 'Eliminar' })).toHaveCount(0);
     await page.keyboard.press('Escape');
     await expect(h).toBeHidden();
-    // «Promoción de enero» no se vende (e2e-prepare).
+    // «Promoción de enero» no se vende (e2e-prepare la siembra sin CAPTURAS, sin alumnas).
     expect(await noSeVende(page, 'Promoción de enero')).toBe(true);
     h = await abrir(page, 'Promoción de enero');
     await expect(h.getByRole('button', { name: 'Volver a vender' })).toBeVisible();
