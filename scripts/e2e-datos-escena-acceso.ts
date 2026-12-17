@@ -58,7 +58,7 @@ export async function prepararEscenaAcceso(db: Db, ahora: Date) {
       // Ya se le ofreció «Crea tu contraseña» al entrar: la hoja no tapa Tu cuenta.
       passwordOfferedAt: new Date(),
     });
-    await db.insert(studentHealth).values({ studentId: id, hasInjury: false, injury: '', pregnant: false, emergencyName: '', emergencyPhone: '', consentAt: new Date(), consentVersion });
+    await db.insert(studentHealth).values({ studentId: id, hasInjury: false, injury: '', pregnant: false, emergencyName: '', emergencyPhone: '', consentAt: new Date('2026-10-12T15:00:00Z'), consentVersion });
     const packageId = await grantPackage(db, sistema, { studentId: id, typeKey }, ahora);
     await db.update(studentPackage).set({ expiresOn: vence }).where(eq(studentPackage.id, packageId));
     if (gastadas) {
@@ -80,7 +80,7 @@ export async function prepararEscenaAcceso(db: Db, ahora: Date) {
   };
 
   // Celular y tableta: 10 de 12, sin reserva (en esos anchos Tu cuenta no enseña la próxima clase).
-  await alumna(ESCENA_ACCESO.telefono, '+52 998 214 5531', '12', 2);
+  await alumna(ESCENA_ACCESO.telefono, '+52 998 214 5530', '12', 2);
 
   // Computadora: 6 de 8; una ya tomada y la próxima reservada (cada una gasta una).
   const id = await alumna(ESCENA_ACCESO.computadora, '+52 998 214 5530', '8', 1);
@@ -135,33 +135,39 @@ async function prepararHorarioDeEntrar(db: Db, ahora: Date, maryId: string) {
     .from(classSession)
     .where(and(gt(classSession.startsAt, ahora), lt(classSession.startsAt, hasta), eq(classSession.status, 'programada')));
   const deLas8: string[] = [];
+  const deLas9: string[] = [];
   for (const c of clases) {
     const hora = studioTime(c.startsAt);
     if (hora === '08:00') deLas8.push(c.id);
-    const coachId = ['08:00', '09:00', '10:00'].includes(hora) ? maryId : hora === '18:00' ? valeria.id : null;
+    if (hora === '09:00') deLas9.push(c.id);
+    const coachId = ['08:00', '09:00', '10:00'].includes(hora) ? maryId : ['18:00', '19:00', '20:00'].includes(hora) ? valeria.id : null;
     if (coachId) await db.update(classSession).set({ coachId }).where(eq(classSession.id, c.id));
     // Las clases de otra hora (las de las pruebas, a minutos raros) no salen en el dibujo: el Horario solo enseña las programadas.
     else await db.update(classSession).set({ status: 'cancelada' }).where(eq(classSession.id, c.id));
   }
-  await dejarUltimoLugar(db, ahora, maryId, deLas8);
+  const rellenas: string[] = [];
+  await dejarLugares(db, ahora, maryId, deLas8, 1, rellenas); // «Último lugar»
+  await dejarLugares(db, ahora, maryId, deLas9, 0, rellenas); // «Llena»
+  await conSesion(db, ahora, valeria.id);
   await refreshStartupPublication(db);
 }
 
 /**
- * «Último lugar» en la clase de las 8:00 del dibujo (`j-ent-*`): todas las de las 8:00 de esas dos semanas quedan con un solo
- * reformer libre, el de número más alto que siga libre; los demás los ocupan alumnas de relleno que reserva Mary Tere (el equipo
+ * «Último lugar» (`dejar` = 1) en las clases de las 8:00 del dibujo (`j-ent-*`) y «Llena» (0) en las de las 9:00: todas las de esa hora
+ * de esas dos semanas quedan con `dejar` reformers libres, el de número más alto que siga libre; los demás los ocupan alumnas de relleno que reserva Mary Tere (el equipo
  * reserva sin la ventana de 7 días). La siembra común ya puede tener reservas en esas clases: se parte de los reformers que de
  * verdad están libres en cada una, no de la lista completa.
  */
-async function dejarUltimoLugar(db: Db, ahora: Date, maryId: string, clasesDeLas8: string[]) {
+async function dejarLugares(db: Db, ahora: Date, maryId: string, clasesDeLas8: string[], dejar: number, rellenas: string[]) {
   const sistema = { kind: 'sistema' } as const;
   const lugares = await db.select({ id: reformer.id }).from(reformer).where(eq(reformer.inUse, true)).orderBy(asc(reformer.number));
   const equipo = { kind: 'equipo', id: maryId } as const;
-  const rellenas: string[] = [];
   const relleno = async (i: number) => {
     if (!rellenas[i]) {
       const id = randomUUID();
       await db.insert(student).values({ id, name: 'Relleno', lastName: `Acceso ${i + 1}`, email: `escena-acceso-relleno${i + 1}@prueba.mx`, emailVerified: true, phone: `+52 998 217 ${String(300 + i).padStart(4, '0')}` });
+      // Dos paquetes: una por clase de las 8:00 y otra por la de las 9:00, en las dos semanas.
+      await grantPackage(db, sistema, { studentId: id, typeKey: '16' }, ahora);
       await grantPackage(db, sistema, { studentId: id, typeKey: '16' }, ahora);
       rellenas[i] = id;
     }
@@ -172,7 +178,53 @@ async function dejarUltimoLugar(db: Db, ahora: Date, maryId: string, clasesDeLas
       (await db.select({ r: booking.reformerId }).from(booking).where(and(eq(booking.classId, classId), inArray(booking.status, ['reservada', 'tomada'])))).map((b) => b.r),
     );
     const libres = lugares.filter((l) => !tomados.has(l.id));
-    // Queda libre el último; si ya estaba llena (1 o ninguno libre), no hay nada que ocupar.
-    for (const [i, l] of libres.slice(0, -1).entries()) await book(db, equipo, { studentId: await relleno(i), classId, reformerId: l.id }, ahora);
+    // Quedan libres `dejar` (los de número más alto); si ya hay menos, no hay nada que ocupar.
+    for (const [i, l] of libres.slice(0, libres.length - dejar).entries()) {
+      try {
+        await book(db, equipo, { studentId: await relleno(i), classId, reformerId: l.id }, ahora);
+      } catch (e) {
+        // La clase ya no admite más (llena por una oferta de la lista de espera, o sin ese reformer): con `dejar` 0 ya está como se quería.
+        if (dejar === 1) throw e;
+        break;
+      }
+    }
+  }
+}
+
+/**
+ * El Horario «con sesión» del dibujo (`j-cre-*`, `j-ven-*`): las alumnas de las fotos de «tras el código» (acceso-tras-*) traen la
+ * campana con su punto (un aviso sin leer) y una clase reservada, la primera de las 6:00 PM con Valeria (el punto bajo «HOY» sale
+ * si es hoy). Si una no puede reservar, se queda solo con el aviso.
+ */
+async function conSesion(db: Db, ahora: Date, valeriaId: string) {
+  const [clase] = await db
+    .select({ id: classSession.id })
+    .from(classSession)
+    .where(and(gt(classSession.startsAt, ahora), eq(classSession.status, 'programada'), eq(classSession.coachId, valeriaId)))
+    .orderBy(asc(classSession.startsAt))
+    .limit(1);
+  for (const quien of ['sin', 'con']) {
+    for (const p of ['telefono', 'computadora']) {
+      const [a] = await db.select({ id: student.id }).from(student).where(eq(student.email, `acceso-tras-${quien}-${p}@prueba.mx`));
+      if (!a) continue;
+      await db.insert(studentNotification).values({
+        studentId: a.id,
+        kind: 'reserva_hecha',
+        title: 'Reservaste tu clase',
+        body: '6:00 PM con Valeria',
+        href: '/mis-clases',
+        dedupeKey: `e2e:escena-acceso:punto-${quien}-${p}`,
+        createdAt: new Date(ahora.getTime() - 30 * 60_000),
+        claimedAt: ahora,
+        deliveredAt: ahora,
+      });
+      if (!clase) continue;
+      try {
+        await grantPackage(db, { kind: 'sistema' }, { studentId: a.id, typeKey: '8' }, ahora);
+        await book(db, { kind: 'equipo', id: valeriaId }, { studentId: a.id, classId: clase.id }, ahora);
+      } catch {
+        // sin reserva: la foto lleva solo la campana
+      }
+    }
   }
 }

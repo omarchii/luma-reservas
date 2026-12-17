@@ -49,6 +49,8 @@ const proyecto = (info: TestInfo) => info.project.name.replace('alumna-', '');
 /** Los anchos de cada proyecto: 390 y 768 en el celular; 1280 en la computadora. */
 const cuentaCon = (info: TestInfo) => (ESCENA ? SOFIA[proyecto(info) as keyof typeof SOFIA] : `acceso-cambia-${proyecto(info)}@prueba.mx`);
 const cuentaC15 = (info: TestInfo) => (ESCENA ? SOFIA[proyecto(info) as keyof typeof SOFIA] : `acceso-c15-${proyecto(info)}@prueba.mx`);
+/** El correo nuevo del caso 15: el del dibujo con la escena (los dos proyectos mandan un código; 2 por corrida, 4 con el reintento). */
+const correoNuevo = (info: TestInfo) => (ESCENA ? 'sofi.mtz@outlook.com' : `acceso-foto-nuevo-${proyecto(info)}@prueba.mx`);
 const anchosDe = (info: TestInfo): number[] => (info.project.name === 'alumna-telefono' ? [390, 768] : [1280]);
 
 async function ancho(page: Page, w: number) {
@@ -181,6 +183,7 @@ test.describe('Entrar', () => {
       await visit(page, '/entrar');
       hoja = page.getByRole('dialog');
       await hoja.getByLabel('Tu correo').fill('sofia.martinez@gmail.com');
+      await hoja.getByLabel('Tu contraseña', { exact: true }).fill(CLAVE); // `j-ent-*-pausa`: la contraseña sigue escrita
       await hoja.getByRole('button', { name: /Entra con un código$/ }).click();
       await expect(hoja.getByText('Tu cuenta está en pausa. Escríbenos y lo vemos.')).toBeVisible();
       await foto(page, 'entrar-pausa');
@@ -231,7 +234,7 @@ test.describe('Crea tu cuenta', () => {
       await expect(hoja.getByRole('heading', { name: 'Crea tu cuenta.' })).toBeVisible();
       await foto(page, 'crea-1');
 
-      await hoja.getByLabel('Tu correo').fill('acceso-con@prueba.mx');
+      await hoja.getByLabel('Tu correo').fill(ESCENA ? SOFIA[proyecto(info) as keyof typeof SOFIA] : 'acceso-con@prueba.mx'); // el dibujo: la Sofía
       await hoja.getByRole('button', { name: 'Continuar' }).click();
       await expect(hoja.locator('#correo-error')).toContainText('Ese correo ya tiene cuenta.');
       await foto(page, 'crea-ya-tiene');
@@ -272,6 +275,11 @@ test.describe('tras el código', () => {
       await pruebas(page, 'put', correo);
       await visit(page, '/entrar');
       await pedirCodigo(page, correo);
+      // `l-tec-cod`: el código de Entrar con teclado, vacío, a 390 y a 360 (una vez, en el celular).
+      if (quien === 'sin' && info.project.name === 'alumna-telefono') {
+        await page.getByLabel('Tu código de 6 números').focus();
+        await fotosConTeclado(page, 'entrar-codigo');
+      }
       await escribirCodigo(page);
       await page.waitForURL((u) => u.pathname === '/');
       const hoja = page.getByRole('dialog', { name: titulo });
@@ -348,6 +356,11 @@ test.describe('Tu cuenta', () => {
         await expect(hoja.getByText(e.texto)).toBeVisible();
         await campo.focus();
         await foto(page, `cuenta-contrasena-${e.cual}-teclado`);
+        // El aire entre el botón y el teclado (el dibujo dice 12 px): se anota y se imprime.
+        const caja = await hoja.getByRole('button', { name: 'Guardar contraseña' }).boundingBox();
+        const aire = caja ? alto - px - (caja.y + caja.height) : NaN;
+        info.annotations.push({ type: 'aire-teclado', description: `${e.cual}: ${aire.toFixed(1)} px` });
+        console.log(`AIRE-TECLADO ${e.cual} 360: ${aire.toFixed(1)} px`);
       }
       await page.setViewportSize({ width: 390, height: 844 });
       await conTeclado(page, 0);
@@ -387,6 +400,16 @@ test.describe('Tu cuenta', () => {
     await renglon.click();
     const hoja = page.getByRole('dialog');
     await expect(hoja.getByRole('heading', { name: 'Escribe tu código.' })).toBeVisible();
+    // `k-c15-*-intentos`: los intentos se acaban (casillas apagadas y «Enviarme otro código»), con códigos de verdad que no son.
+    const otro = hoja.getByRole('button', { name: 'Enviarme otro código' });
+    for (let i = 0; i < 8 && !(await otro.isVisible()); i++) {
+      await escribirCodigo(page, i % 2 ? '111111' : '222222');
+      await page.waitForTimeout(1500);
+    }
+    await expect(otro).toBeVisible();
+    await fotosEn(page, info, 'cuenta-codigo-intentos');
+    await otro.click();
+    await expect(otro).toHaveCount(0);
     await escribirCodigo(page);
     await expect(hoja.getByRole('heading', { name: 'Crea tu contraseña.' })).toBeVisible();
     await fotosEn(page, info, 'cuenta-contrasena-crear');
@@ -409,7 +432,7 @@ test.describe('caso 15', () => {
     await escribirCodigo(page, CODIGO);
     const nuevo = page.getByRole('dialog', { name: 'Tu correo nuevo' });
     await expect(nuevo.getByLabel('Tu correo nuevo')).toBeVisible();
-    await nuevo.getByLabel('Tu correo nuevo').fill(`acceso-foto-nuevo-${proyecto(info)}@prueba.mx`);
+    await nuevo.getByLabel('Tu correo nuevo').fill(correoNuevo(info));
     await nuevo.getByRole('button', { name: 'Enviarme un código' }).click();
     const codigo = page.getByRole('dialog').filter({ hasText: 'Escribe tu código' });
     await expect(codigo.getByLabel('Tu código de 6 números')).toBeVisible();
@@ -421,7 +444,7 @@ test.describe('caso 15', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await page.context().clearCookies();
     await page.getByRole('button', { name: 'Cambiar correo' }).click();
-    await nuevo.getByLabel('Tu correo nuevo').fill(`acceso-foto-nuevo-${proyecto(info)}@prueba.mx`);
+    await nuevo.getByLabel('Tu correo nuevo').fill(correoNuevo(info));
     await nuevo.getByRole('button', { name: 'Enviarme un código' }).click();
     await expect(page.getByRole('dialog').getByRole('heading', { name: 'Tu sesión se cerró.' })).toBeVisible();
     await fotosEn(page, info, 'datos-sesion-cerrada');
