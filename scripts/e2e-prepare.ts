@@ -1945,7 +1945,7 @@ async function main() {
     // error y el teclado. Un código por corrida cada una. Sin CAPTURAS: la red no corre esas pruebas y su base no cambia.
     if (!process.env.CAPTURAS) {
       for (const p of ['telefono', 'computadora']) {
-        for (const caso of ['sesion', 'sesion15', 'error']) await conContrasena(`acceso-${caso}-${p}@prueba.mx`, 'Lucía', 'Reformer2026', true);
+        for (const caso of ['sesion', 'sesion15', 'sesion15b', 'sesion15c', 'error']) await conContrasena(`acceso-${caso}-${p}@prueba.mx`, 'Lucía', 'Reformer2026', true);
       }
     }
 

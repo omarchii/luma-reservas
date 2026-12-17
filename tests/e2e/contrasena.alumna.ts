@@ -458,8 +458,9 @@ test.describe('caso 15: cambiar el correo tras entrar con contraseña', () => {
     await expect(hoja).toBeHidden();
   });
 
-  // `k-s4b` en Mis datos: al pedir el código de hoy y al mandar «Tu correo nuevo», ya sin sesión. Un código (el de hoy).
-  test('la sesión se cerró: al pedir el código de hoy y al mandar «Tu correo nuevo», «Tu sesión se cerró.» con «Entrar», que regresa a Mis datos', async ({ page }, info) => {
+  // `k-s4b` en Mis datos: al pedir el código de hoy y al escribir el del correo nuevo, ya sin sesión. Un código al correo de
+  // hoy y uno al nuevo.
+  test('la sesión se cerró: al pedir el código de hoy y al escribir el del correo nuevo, «Tu sesión se cerró.» con «Entrar», que regresa a Mis datos', async ({ page }, info) => {
     const correo = `acceso-sesion15-${proyecto(info)}@prueba.mx`;
     await entraConClave(page, correo);
     await visit(page, '/cuenta/datos');
@@ -474,8 +475,33 @@ test.describe('caso 15: cambiar el correo tras entrar con contraseña', () => {
     await escribirCodigo(page);
     const nuevo = page.getByRole('dialog', { name: 'Tu correo nuevo' });
     await nuevo.getByLabel('Tu correo nuevo').fill(`acceso-sesion15-nuevo-${proyecto(info)}@prueba.mx`);
+    await nuevo.getByRole('button', { name: 'Enviarme un código' }).click();
+    await expect(page.getByRole('dialog').getByRole('heading', { name: 'Escribe tu código.' })).toBeVisible();
+    await page.context().clearCookies();
+    await escribirCodigo(page);
+    await sesionCerrada(page, 'Mis datos', '/cuenta/datos');
+  });
+
+  test('la sesión se cerró al mandar «Tu correo nuevo»: «Tu sesión se cerró.» con «Entrar»', async ({ page }, info) => {
+    await entraConClave(page, `acceso-sesion15b-${proyecto(info)}@prueba.mx`);
+    await visit(page, '/cuenta/datos');
+    await page.getByRole('button', { name: 'Cambiar correo' }).click();
+    await expect(page.getByRole('dialog', { name: 'Primero, tu código.' })).toBeVisible();
+    await escribirCodigo(page);
+    const nuevo = page.getByRole('dialog', { name: 'Tu correo nuevo' });
+    await nuevo.getByLabel('Tu correo nuevo').fill(`acceso-sesion15b-nuevo-${proyecto(info)}@prueba.mx`);
     await page.context().clearCookies();
     await nuevo.getByRole('button', { name: 'Enviarme un código' }).click();
+    await sesionCerrada(page, 'Mis datos', '/cuenta/datos');
+  });
+
+  test('la sesión se cerró al escribir el código de hoy (caso 15): «Tu sesión se cerró.» con «Entrar»', async ({ page }, info) => {
+    await entraConClave(page, `acceso-sesion15c-${proyecto(info)}@prueba.mx`);
+    await visit(page, '/cuenta/datos');
+    await page.getByRole('button', { name: 'Cambiar correo' }).click();
+    await expect(page.getByRole('dialog', { name: 'Primero, tu código.' })).toBeVisible();
+    await page.context().clearCookies();
+    await escribirCodigo(page);
     await sesionCerrada(page, 'Mis datos', '/cuenta/datos');
   });
 });
@@ -507,6 +533,8 @@ async function entraConClave(page: Page, correo: string, clave = CLAVE) {
 async function sesionCerrada(page: Page, rotulo: 'Tu cuenta' | 'Mis datos', volver: string) {
   const hoja = page.getByRole('dialog', { name: 'Tu sesión se cerró.' });
   await expect(hoja.getByRole('heading', { name: 'Tu sesión se cerró.' })).toBeVisible();
+  // El foco, en el título: también cuando el aviso llega con la hoja ya abierta (lo que lo tenía se fue).
+  await expect(hoja.getByRole('heading', { name: 'Tu sesión se cerró.' })).toBeFocused();
   await expect(hoja.getByText(rotulo, { exact: true })).toBeVisible();
   await expect(hoja.getByRole('button', { name: 'Cerrar' })).toBeVisible();
   const entrar = hoja.getByRole('link', { name: 'Entrar', exact: true });
@@ -827,8 +855,19 @@ test.describe('Tu cuenta › Contraseña', () => {
     await entraConClave(page, correo);
     await visit(page, '/cuenta');
     const renglon = page.getByRole('button', { name: /^Contraseña/ });
-    // Al pedirlo: ya sin sesión, la hoja abre en el aviso (no sale ningún código).
+    // «Enviarme otro código» sin sesión: el código no salió (sin internet, `j-cod`) y la liga ya está; al tocarla, ya sin
+    // sesión, el aviso (no sale ningún código).
+    await page.route('**/cuenta', (r) => (r.request().method() === 'POST' ? r.abort('failed') : r.continue()));
+    await renglon.click();
+    await expect(page.getByRole('dialog').getByText('Parece que no hay internet.')).toBeVisible();
+    await page.unroute('**/cuenta');
     await page.context().clearCookies();
+    await page.getByRole('dialog').getByRole('button', { name: 'Enviarme otro código' }).click();
+    await sesionCerrada(page, 'Tu cuenta', '/cuenta');
+    await page.getByRole('dialog').getByRole('button', { name: 'Cerrar' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    // Al pedirlo: ya sin sesión, la hoja abre en el aviso (no sale ningún código).
     await renglon.click();
     const { entrar } = await sesionCerrada(page, 'Tu cuenta', '/cuenta');
     await entrar.click();

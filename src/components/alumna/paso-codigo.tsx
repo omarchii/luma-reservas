@@ -10,7 +10,7 @@ import { ASinInternet } from '@/components/alumna/button-error';
 import { ACodeError, ACodeInput, BLOQUE_CODIGO, LIGAS_CODIGO } from '@/components/alumna/code-input';
 import { CorreoMandado } from '@/components/alumna/correo-mandado';
 import { ET } from '@/components/alumna/et';
-import { ASheetHeader } from '@/components/alumna/sheet';
+import { ASheetHeader, useASheetHeading } from '@/components/alumna/sheet';
 import { ATextLink } from '@/components/alumna/text-link';
 import type { ActionResult } from '@/lib/action-result';
 import { ALUMNA_NETWORK_ERROR, EMAIL_TAKEN, authMessage } from '@/lib/alumna/auth-messages';
@@ -75,6 +75,15 @@ type Falla = { texto: string; icono: 'info' | 'reloj' | 'red' };
  */
 export function SesionCerrada({ rotulo }: { rotulo: string }) {
   const pathname = usePathname();
+  // Llega con la hoja ya abierta (al escribir el código, al pedir otro o al mandar «Tu correo nuevo»): lo que tenía el foco
+  // (las casillas, el botón) se fue, así que el foco va al título, ahora y en el cuadro siguiente (por si la hoja lo
+  // reclama al perder lo enfocado).
+  const titulo = useASheetHeading();
+  useEffect(() => {
+    titulo.current?.focus();
+    const cuadro = requestAnimationFrame(() => titulo.current?.focus());
+    return () => cancelAnimationFrame(cuadro);
+  }, [titulo]);
   return (
     <>
       {/* El título como los demás de estas hojas, sin cursiva ni color aparte (`.ln em{font-style:normal}` del dibujo). */}
