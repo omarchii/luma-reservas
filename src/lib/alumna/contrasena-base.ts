@@ -100,6 +100,13 @@ export async function quitarYaEntraste(db: DbOrTx, sessionId: string) {
  * El armazón: ¿abre aquí la hoja de «Ya entraste»? `crear` si aún no tiene contraseña, `cambiar` si ya tiene; null sin
  * marca de esta sesión, o sin su pase vivo y de esta alumna, o si otra sesión ya enseñó «crear». Con «crear», la marca como
  * ofrecida en ese momento (`ensenarCrear`).
+ *
+ * El armazón escribe al enseñar la hoja (una lectura de página que llena `passwordOfferedAt`). Es seguro: tras el código,
+ * Entrar llega a la página con una navegación completa (`window.location.assign`, no una precarga), así que la primera vez
+ * que el armazón corre en esa sesión es con la página a la vista. Una precarga de `<Link>` no llega antes: las rutas
+ * dinámicas solo se precargan hasta el primer `loading.js`, y sin él (casi todas las de la app) nada del armazón; las que sí
+ * lo tienen (Mis datos, Tu salud) se precargan desde una página que ya corrió el armazón, y ahí repite lo mismo con la
+ * misma marca, sin volver a escribir.
  */
 export async function hojaYaEntraste(db: DbOrTx, q: { sessionId: string; alumnaId: string }): Promise<'crear' | 'cambiar' | null> {
   const pase = alias(studentVerification, 'pase');
@@ -121,22 +128,33 @@ export async function hojaYaEntraste(db: DbOrTx, q: { sessionId: string; alumnaI
     );
   if (!row) return null;
   if (row.tiene) return 'cambiar';
-  return (await ensenarCrear(db, q.alumnaId, row.marca)) ? 'crear' : null;
+  if (await ensenarCrear(db, q.alumnaId, row.marca)) return 'crear';
+  // Otro aparato ya la enseñó: esta sesión pierde su marca, para no volver a preguntar (ni abrir una transacción) en cada
+  // carga mientras dure el pase (15 minutos).
+  await quitarYaEntraste(db, q.sessionId);
+  return null;
+}
+
+/** ¿Fue esta marca la que la ofreció? (guarda el mismo instante que `passwordOfferedAt`). */
+async function laOfrecioEsta(db: DbOrTx, marcaId: string, ofrecida: Date): Promise<boolean> {
+  const [m] = await db.select({ en: studentVerification.updatedAt }).from(studentVerification).where(eq(studentVerification.id, marcaId));
+  return m?.en.getTime() === ofrecida.getTime();
 }
 
 /**
  * «Crea tu contraseña» se va a enseñar con esta marca: si aún no se le ofreció, se marca como ofrecida ahora y la marca
- * guarda el mismo instante; si ya, sale solo si fue esta marca la que la ofreció (recargar). En una transacción, con la fila
- * de la alumna tomada: dos pestañas o dos aparatos a la vez no la ofrecen dos veces.
+ * guarda el mismo instante; si ya, sale solo si fue esta marca la que la ofreció (recargar). Ya ofrecida, solo se compara,
+ * sin tomar la fila (`ofrecida` ya no cambia: solo se llena una vez). Si no, en una transacción con la fila de la alumna
+ * tomada: dos pestañas o dos aparatos a la vez no la ofrecen dos veces.
  */
 async function ensenarCrear(db: DbOrTx, alumnaId: string, marcaId: string): Promise<boolean> {
+  const [antes] = await db.select({ ofrecida: student.passwordOfferedAt }).from(student).where(eq(student.id, alumnaId));
+  if (!antes) return false;
+  if (antes.ofrecida) return laOfrecioEsta(db, marcaId, antes.ofrecida);
   return db.transaction(async (tx) => {
     const [yo] = await tx.select({ ofrecida: student.passwordOfferedAt }).from(student).where(eq(student.id, alumnaId)).for('update');
     if (!yo) return false;
-    if (yo.ofrecida) {
-      const [m] = await tx.select({ en: studentVerification.updatedAt }).from(studentVerification).where(eq(studentVerification.id, marcaId));
-      return m?.en.getTime() === yo.ofrecida.getTime();
-    }
+    if (yo.ofrecida) return laOfrecioEsta(tx, marcaId, yo.ofrecida);
     const ahora = new Date();
     await tx.update(student).set({ passwordOfferedAt: ahora }).where(eq(student.id, alumnaId));
     await tx.update(studentVerification).set({ updatedAt: ahora }).where(eq(studentVerification.id, marcaId));

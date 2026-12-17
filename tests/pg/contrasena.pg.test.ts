@@ -1,11 +1,11 @@
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { student, studentAccount, studentSession } from '@/db/schema';
+import { student, studentAccount, studentSession, studentVerification } from '@/db/schema';
 import { ALUMNA_AUTH_PATH, createAlumnaAuth, type AlumnaAuth } from '@/lib/alumna-auth';
 import { createCodeLimiter } from '@/lib/alumna/code-limit';
 import { guardarContrasena, revisarCorreoNuevo, type ContrasenaDeps } from '@/lib/alumna/contrasena';
 import { revisarDePrueba } from '@/lib/alumna/contrasena-filtrada';
-import { contrasenaQueSigue, hojaYaEntraste } from '@/lib/alumna/contrasena-base';
+import { contrasenaQueSigue, hojaYaEntraste, yaEntrasteId } from '@/lib/alumna/contrasena-base';
 import { createContrasenaLimites } from '@/lib/alumna/contrasena-limites';
 import { PASE } from '@/lib/alumna/contrasena-textos';
 import { holdStudent, overlapTools } from './overlap';
@@ -145,5 +145,21 @@ describe('contraseña de la alumna con Postgres real', () => {
     expect(await contrasenaQueSigue(ctx.db, { ...a, enAlta: false })).toBe('crear');
     const r = await overlap(holdStudent(a.alumnaId), [() => hojaYaEntraste(ctx.db, a), () => hojaYaEntraste(ctx.newDb(), a)]);
     expect(r.map((x) => (x as PromiseFulfilledResult<string | null>).value)).toEqual(['crear', 'crear']);
+  });
+
+  it('9. ya ofrecida en otro aparato: el que perdió borra su marca y no vuelve a preguntar; el que la enseñó la sigue enseñando', async () => {
+    const a = await entrar('oferta9@prueba.mx');
+    const b = await entrar('oferta9@prueba.mx');
+    expect(await contrasenaQueSigue(ctx.db, { ...a, enAlta: false })).toBe('crear');
+    expect(await contrasenaQueSigue(ctx.db, { ...b, enAlta: false })).toBe('crear');
+    const marca = (q: Quien) => ctx.db.select().from(studentVerification).where(eq(studentVerification.identifier, yaEntrasteId(q.sessionId)));
+    expect(await hojaYaEntraste(ctx.db, a)).toBe('crear');
+    expect(await marca(b)).toHaveLength(1);
+    expect(await hojaYaEntraste(ctx.db, b)).toBeNull();
+    expect(await marca(b)).toEqual([]);
+    expect(await hojaYaEntraste(ctx.db, b)).toBeNull();
+    // Recargar en el que la enseñó: sale otra vez (su marca guarda el mismo instante), sin tomar la fila.
+    expect(await hojaYaEntraste(ctx.db, a)).toBe('crear');
+    expect(await marca(a)).toHaveLength(1);
   });
 });

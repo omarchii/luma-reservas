@@ -1,5 +1,6 @@
 import { expect, test, type Browser, type Locator, type Page, type TestInfo } from '@playwright/test';
 import { CODIGO, alumnaLista, cerrarCreaTuContrasena, avisoArriba, correoDe, esComputadora, escribirCodigo, pedirCodigo, visit } from './alumna-helpers';
+import { sinHuesos } from './helpers';
 
 /*
  * Casos para romper el 2f-cuenta en el navegador: el cambio de correo, el borrado de los datos de salud y los avisos
@@ -561,10 +562,12 @@ test('Tu salud: con la sesión cerrada desde otro aparato, «Sí, borrar» no di
   await escribirCodigo(page);
   await page.waitForURL((u) => !u.pathname.startsWith('/entrar'));
   await visit(page, '/cuenta/datos');
-  // La hoja se abre un cuadro después de hidratar: se le da ese tiempo antes de ver que no salió.
-  await page.waitForTimeout(700);
-  await expect(page.getByRole('dialog', { name: 'Crea tu contraseña.' })).toHaveCount(0);
+  // La hoja se abre un cuadro después de hidratar: primero la página entera (sin su «Cargando» y con Tu salud) y dos cuadros
+  // más, y entonces se ve que no salió.
+  await sinHuesos(page);
   await expect(tarjetaSalud(page).getByText(/^Nos diste tu permiso el/)).toBeVisible();
+  await page.evaluate(() => new Promise((listo) => requestAnimationFrame(() => requestAnimationFrame(listo))));
+  await expect(page.getByRole('dialog', { name: 'Crea tu contraseña.' })).toHaveCount(0);
   await abrirTuSalud(page);
   await expect(tuSalud.getByLabel('Cuéntanos cuál')).toHaveValue('Rodilla derecha');
   await expect(tuSalud.getByRole('button', { name: 'Borrar mis datos de salud' })).toBeVisible();

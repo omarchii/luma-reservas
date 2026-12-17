@@ -319,32 +319,6 @@ test.describe('el fondo de «Ya entraste»', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 
-  // `j-pas` (C3 de la sesión 4): en Tu cuenta, el pase vence con la hoja abierta; al guardar sale otro código y la hoja
-  // regresa al paso del código con «Te mandamos otro. Búscalo en Spam.» y la primera casilla enfocada. Tres códigos: el
-  // alta, el de Tu cuenta y el que sale al vencer.
-  test('Tu cuenta: el pase vence con «Crea tu contraseña» abierta; al guardar, el código otra vez con la primera casilla enfocada', async ({ page }) => {
-    const correo = await alumnaLista(page, 'cuenta-pase');
-    await visit(page, '/cuenta');
-    await page.getByRole('button', { name: /^Contraseña/ }).click();
-    const hoja = page.getByRole('dialog');
-    await expect(hoja.getByRole('heading', { name: 'Escribe tu código.' })).toBeVisible();
-    await escribirCodigo(page);
-    await expect(hoja.getByRole('heading', { name: 'Crea tu contraseña.' })).toBeVisible();
-    await hoja.getByLabel('Contraseña nueva', { exact: true }).fill('Reformer2026');
-    await hoja.getByLabel('Escríbela otra vez', { exact: true }).fill('Reformer2026');
-    // Como si hubieran pasado los 15 minutos (el alta pudo dejar otro pase: se borran todos los de la alumna).
-    const r = await page.request.delete(`${PRUEBAS}?correo=${encodeURIComponent(correo)}`);
-    expect(((await r.json()) as { borrados: number }).borrados).toBeGreaterThanOrEqual(1);
-    await hoja.getByRole('button', { name: 'Guardar contraseña' }).click();
-
-    await expect(hoja.getByRole('heading', { name: 'Escribe tu código.' })).toBeVisible();
-    await expect(hoja.getByText('Te mandamos otro. Búscalo en Spam.')).toBeVisible();
-    await expect(hoja.getByLabel('Tu código de 6 números')).toBeFocused();
-    // Y no se va: lo sigue teniendo un momento después (la hoja no lo reclama).
-    await page.waitForTimeout(400);
-    await expect(hoja.getByLabel('Tu código de 6 números')).toBeFocused();
-  });
-
   test('Crea tu cuenta: si la contraseña no se guardó, su hoja sigue en Entrar; al terminar el alta, el Horario sin hoja ni «Listo»', async ({ page }, info) => {
     const correo = `fondo-alta-${proyecto(info)}@prueba.mx`;
     await visit(page, '/entrar');
@@ -820,6 +794,31 @@ test.describe('Tu cuenta › Contraseña', () => {
     await hoja.getByRole('button', { name: 'Guardar contraseña' }).click();
     await expect(page.getByText('Listo: ya tienes contraseña.', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: /^Contraseña/ })).toContainText('Cambiarla');
+  });
+  // `j-pas` (C3 de la sesión 4): en Tu cuenta, el pase vence con la hoja abierta; al guardar sale otro código y la hoja
+  // regresa al paso del código con «Te mandamos otro. Búscalo en Spam.» y la primera casilla enfocada. Tres códigos: el
+  // alta, el de Tu cuenta y el que sale al vencer.
+  test('Tu cuenta: el pase vence con «Crea tu contraseña» abierta; al guardar, el código otra vez con la primera casilla enfocada', async ({ page }) => {
+    const correo = await alumnaLista(page, 'cuenta-pase');
+    await visit(page, '/cuenta');
+    await page.getByRole('button', { name: /^Contraseña/ }).click();
+    const hoja = page.getByRole('dialog');
+    await expect(hoja.getByRole('heading', { name: 'Escribe tu código.' })).toBeVisible();
+    await escribirCodigo(page);
+    await expect(hoja.getByRole('heading', { name: 'Crea tu contraseña.' })).toBeVisible();
+    await hoja.getByLabel('Contraseña nueva', { exact: true }).fill('Reformer2026');
+    await hoja.getByLabel('Escríbela otra vez', { exact: true }).fill('Reformer2026');
+    // Como si hubieran pasado los 15 minutos (el alta pudo dejar otro pase: se borran todos los de la alumna).
+    const r = await page.request.delete(`${PRUEBAS}?correo=${encodeURIComponent(correo)}`);
+    expect(((await r.json()) as { borrados: number }).borrados).toBeGreaterThanOrEqual(1);
+    await hoja.getByRole('button', { name: 'Guardar contraseña' }).click();
+
+    await expect(hoja.getByRole('heading', { name: 'Escribe tu código.' })).toBeVisible();
+    await expect(hoja.getByText('Te mandamos otro. Búscalo en Spam.')).toBeVisible();
+    await expect(hoja.getByLabel('Tu código de 6 números')).toBeFocused();
+    // Y no se va: lo sigue teniendo un momento después (la hoja no lo reclama).
+    await page.waitForTimeout(400);
+    await expect(hoja.getByLabel('Tu código de 6 números')).toBeFocused();
   });
 
   // `k-s4b`: la sesión se cerró (en otro aparato) y pide el código o lo escribe. Un código (el de «al escribirlo»).
