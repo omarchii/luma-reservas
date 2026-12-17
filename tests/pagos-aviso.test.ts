@@ -1,7 +1,9 @@
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { auditLog, gatewayEvent, moneyReview, payment, sale, studentPackage } from '@/db/schema';
+import { auditLog, gatewayEvent, moneyReview, payment, refund, sale, studentPackage } from '@/db/schema';
+import { dineroDeVenta } from '@/lib/dinero/disponible';
+import { porRevisar } from '@/lib/dinero/revisar';
 import { CONCURRENT_CHANGE, UserFacingError } from '@/lib/errors';
 import type * as Aplicar from '@/lib/pagos/aplicar';
 import { NOTAS_AVISO } from '@/lib/pagos/aplicar';
@@ -12,7 +14,8 @@ import { PasarelaLentaError, type AvisoNormalizado, type EstadoCobro } from '@/l
 import { at, makeStudent, makeStudio } from './helpers/booking';
 import { avisoDe, cobroEs } from './helpers/avisos';
 import { createTestDb } from './helpers/db';
-import { avisoGuardadoDePrueba, pagoPendienteDePrueba, ventaAbiertaDePrueba } from './helpers/dinero';
+import { avisoGuardadoDePrueba, pagoEnLineaPagadoDePrueba, pagoPendienteDePrueba, rehacerDePrueba, ventaAbiertaDePrueba } from './helpers/dinero';
+import { makeEquipo } from './helpers/equipo';
 import { FIRMA_MALA, nuevoConductorFalso, type ConductorFalso } from './helpers/pagos-falso';
 
 /*
@@ -212,6 +215,44 @@ describe('recibirAviso: guardar, confirmar y aplicar', () => {
     expect(await recibir(pagado(c))).toEqual({ status: 200 });
     expect(pasarela.cancelarCobro).toHaveBeenCalledWith('ch_2');
     expect((await db.select().from(payment).where(eq(payment.id, nuevo)))[0].status).toBe('vencido');
+  });
+});
+
+describe('recibirAviso: un contracargo sobre dinero que ya pasó a otra venta (spec §18; decisión 5 del plan)', () => {
+  /*
+   * Anotar el contracargo es del 3d (decisión 5): en el 3a nunca mueve dinero solo. Aquí, una venta de $2,100 pagada en
+   * línea que se rehízo a una de $600: $600 pasaron por traspaso a la nueva y $1,500 van de vuelta a la tarjeta.
+   */
+  it.each([
+    ['lo que pasó a la venta nueva', 60000],
+    ['más de lo que queda en cualquier venta (ya no cabe)', 210000],
+  ])('de %s: no cuadra con su pago, sale en «Por revisar» y no toca el dinero', async (_, montoCents) => {
+    const c = await abierta();
+    await pagoEnLineaPagadoDePrueba(db, { paymentId: c.paymentId, now: NOW });
+    const nueva = await rehacerDePrueba(db, { saleId: c.saleId, typeKey: '3', now: NOW });
+    const dinero = async () => ({
+      pagos: (await db.select().from(payment)).sort((a, b) => a.id.localeCompare(b.id)),
+      reembolsos: (await db.select().from(refund)).sort((a, b) => a.id.localeCompare(b.id)),
+      vieja: await dineroDeVenta(db, c.saleId),
+      nueva: await dineroDeVenta(db, nueva.saleId),
+    });
+    const antes = await dinero();
+    expect(antes.vieja.disponibleCents).toBe(0);
+    expect(antes.nueva.disponibleCents).toBe(60000);
+
+    expect(await recibir(avisoDe({ eventoId: 'ev-cb', tipo: 'contracargo', referencia: 'cb_1', pagoId: c.paymentId, montoCents }))).toEqual({ status: 200 });
+    expect(pasarela.consultarCobro).not.toHaveBeenCalled();
+    const [g] = await avisos();
+    expect(g).toMatchObject({ processedAt: NOW, result: 'no_cuadra', note: NOTAS_AVISO.contracargo, paymentId: c.paymentId, refundId: null });
+    expect(await dinero()).toEqual(antes);
+    const [cosa, ...otras] = await porRevisar(db, await makeEquipo(db, 'duena'));
+    expect(otras).toEqual([]);
+    expect(cosa).toMatchObject({
+      kind: 'aviso_no_cuadra',
+      aviso: { id: g.id, tipo: 'contracargo', result: 'no_cuadra', nota: NOTAS_AVISO.contracargo },
+      pago: { id: c.paymentId, status: 'pagado', montoCents: 210000 },
+      venta: { id: c.saleId, status: 'anulada', disponibleCents: 0 },
+    });
   });
 });
 

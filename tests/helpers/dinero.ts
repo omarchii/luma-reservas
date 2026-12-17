@@ -317,3 +317,155 @@ export async function avisoGuardadoDePrueba(
     .returning({ id: gatewayEvent.id });
   return e.id;
 }
+
+/**
+ * Anula una venta como lo deja Anular (3c y 3d), en una sola transacción: con `reembolso`, su reembolso a la pasarela
+ * `pendiente` contra ese pago (sin referencia salvo que se dé), para que la venta quede con disponible cero (B3; lo cuida
+ * la operación, no la base). Devuelve el id del reembolso, o null.
+ */
+export async function anularDePrueba(
+  db: Db,
+  input: { saleId: string; reembolso?: { paymentId: string; montoCents: number; referencia?: string }; por?: string; now?: Date },
+): Promise<string | null> {
+  const now = input.now ?? new Date();
+  return db.transaction(async (tx) => {
+    let refundId: string | null = null;
+    if (input.reembolso) {
+      const [r] = await tx
+        .insert(refund)
+        .values({
+          saleId: input.saleId,
+          saleLineId: null,
+          paymentId: input.reembolso.paymentId,
+          method: 'pasarela',
+          amountCents: input.reembolso.montoCents,
+          status: 'pendiente',
+          provider: 'simulado',
+          providerRef: input.reembolso.referencia ?? null,
+          classesEffect: 'dejar',
+          classesRemoved: 0,
+          retryOf: null,
+          note: 'Se lo devolvemos a su tarjeta',
+          createdBy: input.por ?? null,
+          createdAt: now,
+        })
+        .returning({ id: refund.id });
+      refundId = r.id;
+    }
+    await tx
+      .update(sale)
+      .set({ status: 'anulada', voidedAt: now, voidedBy: input.por ?? 'gerencia', voidKind: 'anulada', voidNote: 'Prueba' })
+      .where(eq(sale.id, input.saleId));
+    return refundId;
+  });
+}
+
+/**
+ * Rehace una venta `pagada` como lo deja Rehacer (3c), en una sola transacción: una venta de caja nueva y `pagada` del
+ * tipo `typeKey`, con un `traspaso` por cada pago `pagado` de la vieja (en su orden) hasta cubrir su total, y la vieja
+ * `rehecha` (`replaced_by`). Lo que sobra se devuelve a la tarjeta: un reembolso `pendiente` contra el primer pago en
+ * línea o SPEI de donde salió el dinero. La venta nueva no puede costar más de lo que había. Sin entregar (eso es de D3).
+ */
+export async function rehacerDePrueba(
+  db: Db,
+  input: { saleId: string; typeKey: string; por?: string; now?: Date },
+): Promise<{ saleId: string; traspasos: string[]; refundId: string | null }> {
+  const now = input.now ?? new Date();
+  const por = input.por ?? null;
+  return db.transaction(async (tx) => {
+    const [t] = await tx.select().from(packageType).where(eq(packageType.key, input.typeKey));
+    if (!t) throw new Error(`No hay paquete «${input.typeKey}» en la base de prueba.`);
+    const pagos = (await tx.select().from(payment).where(and(eq(payment.saleId, input.saleId), eq(payment.status, 'pagado')))).sort(
+      (a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id),
+    );
+    const pagado = pagos.reduce((s, p) => s + p.amountCents, 0);
+    if (t.priceCents > pagado) throw new Error('rehacerDePrueba: la venta nueva cuesta más de lo pagado.');
+    const saleId = randomUUID();
+    await tx.insert(sale).values({
+      id: saleId,
+      studentId: (await tx.select({ studentId: sale.studentId }).from(sale).where(eq(sale.id, input.saleId)))[0].studentId,
+      buyerName: null,
+      channel: 'caja',
+      status: 'pagada',
+      listTotalCents: t.priceCents,
+      discountCents: 0,
+      totalCents: t.priceCents,
+      cortesia: false,
+      expiresAt: null,
+      createdBy: por,
+      createdAt: now,
+      paidAt: now,
+      migrated: false,
+    });
+    await tx.insert(saleLine).values({
+      saleId,
+      position: 1,
+      kind: 'paquete',
+      packageTypeId: t.id,
+      name: t.name,
+      classes: t.classes,
+      validityDays: t.validityDays,
+      isTrial: t.isTrial,
+      listPriceCents: t.priceCents,
+      discountCents: 0,
+      totalCents: t.priceCents,
+      cortesia: false,
+    });
+    const traspasos: string[] = [];
+    let falta = t.priceCents;
+    for (const p of pagos) {
+      if (falta === 0) break;
+      const monto = Math.min(falta, p.amountCents);
+      const [row] = await tx
+        .insert(payment)
+        .values({
+          saleId,
+          method: 'traspaso',
+          amountCents: monto,
+          status: 'pagado',
+          provider: null,
+          providerRef: null,
+          excess: false,
+          fromPaymentId: p.id,
+          originPaymentId: p.originPaymentId ?? p.id,
+          registeredBy: por,
+          createdAt: now,
+          paidAt: now,
+        })
+        .returning({ id: payment.id });
+      traspasos.push(row.id);
+      falta -= monto;
+    }
+    await tx
+      .update(sale)
+      .set({ status: 'anulada', voidedAt: now, voidedBy: por ?? 'gerencia', voidKind: 'rehecha', voidNote: 'Cambió de paquete', replacedBy: saleId })
+      .where(eq(sale.id, input.saleId));
+    let refundId: string | null = null;
+    const sobra = pagado - t.priceCents;
+    if (sobra > 0) {
+      const tarjeta = pagos.find((p) => p.method === 'en_linea' || p.method === 'spei');
+      if (!tarjeta) throw new Error('rehacerDePrueba: lo que sobra solo se devuelve a la tarjeta.');
+      const [r] = await tx
+        .insert(refund)
+        .values({
+          saleId: input.saleId,
+          saleLineId: null,
+          paymentId: tarjeta.originPaymentId ?? tarjeta.id,
+          method: 'pasarela',
+          amountCents: sobra,
+          status: 'pendiente',
+          provider: tarjeta.provider ?? 'simulado',
+          providerRef: null,
+          classesEffect: 'dejar',
+          classesRemoved: 0,
+          retryOf: null,
+          note: 'La diferencia, a su tarjeta',
+          createdBy: por,
+          createdAt: now,
+        })
+        .returning({ id: refund.id });
+      refundId = r.id;
+    }
+    return { saleId, traspasos, refundId };
+  });
+}
