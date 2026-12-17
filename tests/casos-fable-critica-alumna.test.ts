@@ -151,7 +151,7 @@ describe('9 · el contacto de emergencia: un nombre que no se ve no es un nombre
   // los espacios de ancho cero. Un nombre de puro ancho cero (lo que deja un copiar y pegar, o mandado directo a la acción)
   // pasa como nombre: queda guardado un celular sin nombre a la vista, justo lo que el usuario pidió que no se guardara
   // (2026-12-16). `sinTextoVisible` (src/lib/validation.ts) ya existe para esto y lo usa la nota del equipo.
-  it.fails('HALLAZGO · con espacios de ancho cero en lugar del nombre: también «Escribe su nombre.»', () => {
+  it('HALLAZGO · con espacios de ancho cero en lugar del nombre: también «Escribe su nombre.»', () => {
     expect(primerError({ emergencyName: '\u200B\u200B\u2060', emergencyPhone: '998 301 7722' })).toBe('emergencyName: Escribe su nombre.');
   });
 });

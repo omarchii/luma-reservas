@@ -4,6 +4,7 @@
  */
 
 import type { Health } from '@/lib/alumna/health';
+import { sinTextoVisible } from '@/lib/validation';
 
 export type DatoId = 'nombre' | 'cel' | 'cumple' | 'contacto';
 
@@ -26,7 +27,7 @@ export const CONTACTO_FALTA_CELULAR = 'Escribe su celular.';
 
 /** Qué le falta al contacto escrito: el nombre o el celular si solo trae uno; nada si trae los dos o ninguno (así se quita). */
 export function faltaAlContacto(nombre: string, celular: string): 'emergencyName' | 'emergencyPhone' | null {
-  const n = nombre.trim() !== '';
+  const n = !sinTextoVisible(nombre);
   const c = celular.trim() !== '';
   if (n === c) return null;
   return n ? 'emergencyPhone' : 'emergencyName';
