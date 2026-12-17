@@ -36,4 +36,10 @@ describe('CampoContrasena', () => {
     expect(h).toContain('hover:not-focus-within:border-em');
     expect(h).not.toMatch(/(?<![\w-])hover:border-em/);
   });
+
+  it('sin etiqueta (la hoja con el teclado y un error, `k-s4a`): sale de la vista y sigue para el lector de pantalla', () => {
+    const h = html({ sinEtiqueta: true });
+    expect(h).toMatch(/<label for="pw" class="[^"]*\bsr-only\b[^"]*"><span[^>]*>Tu contraseña<\/span><\/label>/);
+    expect(html()).not.toContain('sr-only');
+  });
 });

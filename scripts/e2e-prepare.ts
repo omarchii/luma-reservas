@@ -1941,6 +1941,13 @@ async function main() {
       for (const caso of ['tras-sin', 'tec-sin']) await conContrasena(`acceso-${caso}-${p}@prueba.mx`, 'Mariana', null, false);
       await conContrasena(`acceso-tras-con-${p}@prueba.mx`, 'Valeria', 'Reformer2026', true);
     }
+    // Sesión 4 (contrasena.alumna.ts): la hoja de la contraseña con un error y el teclado. Un código por corrida. Sin
+    // CAPTURAS: la red no corre esa prueba y su base no cambia.
+    if (!process.env.CAPTURAS) {
+      for (const p of ['telefono', 'computadora']) {
+        for (const caso of ['error']) await conContrasena(`acceso-${caso}-${p}@prueba.mx`, 'Lucía', 'Reformer2026', true);
+      }
+    }
 
     // La escena del dibujo de Tu cuenta › Contraseña: al final, con lo de arriba ya hecho (busca una clase de las 10:00 sin reservas).
     if (ESCENA_ACCESO) {

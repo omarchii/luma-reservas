@@ -815,8 +815,78 @@ test.describe('con el teclado', () => {
     }
   });
 
-  // A 360 con un error en «Crea tu contraseña» no cabe todo: el dibujo está pendiente (nota del usuario, 2026-12-16).
-  test.fixme('«Crea tu contraseña» a 360 × 740 con un error todavía espera un dibujo nuevo', async () => {});
+  // `k-s4a` (sesión 4 de la página 2, aprobada el 2026-12-16): con el teclado y un error bajo un campo, si la hoja no cabe se
+  // van de la vista las dos etiquetas (siguen para el lector de pantalla); quedan enteros los dos campos, el aviso y el
+  // botón, a 12 del teclado. A 360 × 740 no cabe con ninguno de los tres errores (296.6, y 316.2 con el aviso de dos
+  // renglones); a 390 × 844 sí cabe (363.6) y no cambia nada. Es la misma pieza en Tu cuenta y en «Ya entraste». Un código.
+  test('la contraseña con un error y el teclado: a 360 se van las dos etiquetas y los campos y el botón se ven enteros; a 390 se quedan', async ({ page }, info) => {
+    await entraConClave(page, `acceso-error-${proyecto(info)}@prueba.mx`);
+    await visit(page, '/cuenta');
+    await page.getByRole('button', { name: /^Contraseña/ }).click();
+    const hoja = page.getByRole('dialog');
+    await expect(hoja.getByRole('heading', { name: 'Escribe tu código.' })).toBeVisible();
+    await escribirCodigo(page);
+    const titulo = hoja.getByRole('heading', { name: 'Tu contraseña nueva.' });
+    await expect(titulo).toBeVisible();
+    const p1 = hoja.getByLabel('Contraseña nueva', { exact: true });
+    const p2 = hoja.getByLabel('Escríbela otra vez', { exact: true });
+    const guardar = hoja.getByRole('button', { name: 'Guardar contraseña' });
+    const etiquetas = hoja.locator('label');
+    const ERRORES = [
+      { cual: 'corta', v1: 'luma1', v2: 'luma1', campo: p1, texto: 'Muy corta: pon 8 caracteres o más.', alto: 296.6 },
+      { cual: 'distinta', v1: 'Reformer2026', v2: 'Reformer2062', campo: p2, texto: 'No son iguales. Revísalas.', alto: 296.6 },
+      { cual: 'filtrada', v1: 'pilates123', v2: 'pilates123', campo: p1, texto: 'Esa es muy conocida y fácil de adivinar. Elige otra.', alto: 316.2 },
+    ] as const;
+    const [a390, a360] = TECLADOS;
+
+    /** Lo que se ve de la hoja: los dos campos (su caja), el aviso y el botón, enteros bajo el título y sobre el teclado. */
+    async function enteros(px: number, alto: number, campo: Locator, texto: string) {
+      const tope = alto - px;
+      const bajoTitulo = (await titulo.boundingBox())!;
+      for (const c of [p1, p2]) {
+        const caja = (await c.locator('xpath=..').boundingBox())!;
+        expect(caja.y, 'el campo no queda bajo el título').toBeGreaterThanOrEqual(bajoTitulo.y + bajoTitulo.height);
+        expect(caja.y + caja.height).toBeLessThanOrEqual(tope + 0.5);
+      }
+      await expect(campo).toBeFocused();
+      const aviso = (await hoja.getByText(texto).boundingBox())!;
+      const boton = (await guardar.boundingBox())!;
+      expect(aviso.y + aviso.height).toBeLessThanOrEqual(boton.y);
+      expect(Math.abs(boton.y + boton.height - (tope - 12)), 'el botón, a 12 del teclado').toBeLessThanOrEqual(1);
+    }
+
+    for (const e of ERRORES) {
+      await page.setViewportSize({ width: a360.ancho, height: a360.alto });
+      await conTeclado(page, 0);
+      await conTeclado(page, a360.px);
+      await p1.fill(e.v1);
+      await p2.fill(e.v2);
+      await e.campo.press('Enter');
+      await expect(hoja.getByText(e.texto)).toBeVisible();
+      await e.campo.focus();
+      await sobreElTeclado(page, hoja, a360.px);
+      expect(Math.abs((await hoja.boundingBox())!.height - e.alto), `la hoja con «${e.cual}» a 360`).toBeLessThanOrEqual(1);
+      // Fuera de la vista y todavía para el lector de pantalla: el campo se sigue llamando igual.
+      for (const l of await etiquetas.all()) expect((await l.boundingBox())!.height).toBeLessThanOrEqual(1);
+      await expect(e.campo).toHaveAccessibleName(e.campo === p1 ? 'Contraseña nueva' : 'Escríbela otra vez');
+      await enteros(a360.px, a360.alto, e.campo, e.texto);
+
+      // A 390 cabe: vuelven las etiquetas y la hoja mide 363.6.
+      await page.setViewportSize({ width: a390.ancho, height: a390.alto });
+      await conTeclado(page, 0);
+      await conTeclado(page, a390.px);
+      await sobreElTeclado(page, hoja, a390.px);
+      expect(Math.abs((await hoja.boundingBox())!.height - 363.6), `la hoja con «${e.cual}» a 390`).toBeLessThanOrEqual(1);
+      for (const l of await etiquetas.all()) expect((await l.boundingBox())!.height).toBeGreaterThan(20);
+      await enteros(a390.px, a390.alto, e.campo, e.texto);
+    }
+
+    // Sin teclado, las etiquetas siempre se ven.
+    await page.setViewportSize({ width: a360.ancho, height: a360.alto });
+    await conTeclado(page, 0);
+    await expect(hoja).not.toHaveAttribute('data-teclado', '');
+    for (const l of await etiquetas.all()) expect((await l.boundingBox())!.height).toBeGreaterThan(20);
+  });
 
   test('Tu cuenta › Contraseña: la hoja del código se ve entera sobre el teclado', async ({ page }, info) => {
     await entraConClave(page, `acceso-teclado-${proyecto(info)}@prueba.mx`);

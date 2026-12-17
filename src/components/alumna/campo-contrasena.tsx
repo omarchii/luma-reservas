@@ -22,6 +22,11 @@ type Props = {
   /** Mientras guarda: no se escribe, se ve igual (el dibujo no lo apaga). */
   readOnly?: boolean;
   inputRef?: Ref<HTMLInputElement>;
+  /**
+   * La etiqueta se va de la vista y se queda para el lector de pantalla (`.gks4-sinet` del dibujo, sesión 4): la hoja de la
+   * contraseña con el teclado y un error, cuando no cabe.
+   */
+  sinEtiqueta?: boolean;
 };
 
 /**
@@ -30,12 +35,12 @@ type Props = {
  * 20 px a la izquierda, 4 a la derecha y el ojo de 44 dentro. Letra de 16; los puntos con `.12em` solo si hay algo escrito
  * y oculto; lo que se ve y el ejemplo, sin espaciado.
  */
-export function CampoContrasena({ id, label, value, onChange, autoComplete, ve, onVe, placeholder, error, readOnly, inputRef }: Props) {
+export function CampoContrasena({ id, label, value, onChange, autoComplete, ve, onVe, placeholder, error, readOnly, inputRef, sinEtiqueta = false }: Props) {
   return (
     <div className="flex min-w-0 flex-col gap-2">
       {/* El rótulo como el dibujo (`.campo>label>span`): 14 px y 500 dentro de un renglón de la letra de la hoja (17 px y
           1.5), así que mide 25.5 y no 21 como `ALabel`. Con eso dan los altos aprobados (336 a 390 × 844 con el teclado). */}
-      <label htmlFor={id} className="text-[17px] leading-normal">
+      <label htmlFor={id} className={cn('text-[17px] leading-normal', sinEtiqueta && 'sr-only')}>
         <span className="text-sm font-medium text-ink">{label}</span>
       </label>
       <div
