@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { and, asc, eq, gt, lt } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, lt } from 'drizzle-orm';
 import sharp from 'sharp';
 import type { Db } from '../src/db';
 import { booking, classSession, creditMovement, reformer, student, studentHealth, studentNotification, studentPackage, teamMember } from '../src/db/schema';
@@ -149,24 +149,30 @@ async function prepararHorarioDeEntrar(db: Db, ahora: Date, maryId: string) {
 
 /**
  * «Último lugar» en la clase de las 8:00 del dibujo (`j-ent-*`): todas las de las 8:00 de esas dos semanas quedan con un solo
- * reformer libre (el último en uso), ocupados los demás por alumnas de relleno que reserva Mary Tere (el equipo reserva sin la
- * ventana de 7 días). Se llena siempre el mismo reformer libre, para que la foto no dependa del día en que llegue la corrida.
+ * reformer libre, el de número más alto que siga libre; los demás los ocupan alumnas de relleno que reserva Mary Tere (el equipo
+ * reserva sin la ventana de 7 días). La siembra común ya puede tener reservas en esas clases: se parte de los reformers que de
+ * verdad están libres en cada una, no de la lista completa.
  */
 async function dejarUltimoLugar(db: Db, ahora: Date, maryId: string, clasesDeLas8: string[]) {
   const sistema = { kind: 'sistema' } as const;
   const lugares = await db.select({ id: reformer.id }).from(reformer).where(eq(reformer.inUse, true)).orderBy(asc(reformer.number));
-  const ocupar = lugares.slice(0, -1);
-  if (!ocupar.length || !clasesDeLas8.length) return;
-  const rellenas: string[] = [];
-  for (const [i] of ocupar.entries()) {
-    const id = randomUUID();
-    await db.insert(student).values({ id, name: 'Relleno', lastName: `Acceso ${i + 1}`, email: `escena-acceso-relleno${i + 1}@prueba.mx`, emailVerified: true, phone: `+52 998 217 ${String(300 + i).padStart(4, '0')}` });
-    // Un lugar en cada una de las clases de las 8:00 (hasta 14 en las dos semanas).
-    await grantPackage(db, sistema, { studentId: id, typeKey: '16' }, ahora);
-    rellenas.push(id);
-  }
   const equipo = { kind: 'equipo', id: maryId } as const;
+  const rellenas: string[] = [];
+  const relleno = async (i: number) => {
+    if (!rellenas[i]) {
+      const id = randomUUID();
+      await db.insert(student).values({ id, name: 'Relleno', lastName: `Acceso ${i + 1}`, email: `escena-acceso-relleno${i + 1}@prueba.mx`, emailVerified: true, phone: `+52 998 217 ${String(300 + i).padStart(4, '0')}` });
+      await grantPackage(db, sistema, { studentId: id, typeKey: '16' }, ahora);
+      rellenas[i] = id;
+    }
+    return rellenas[i];
+  };
   for (const classId of clasesDeLas8) {
-    for (const [i, studentId] of rellenas.entries()) await book(db, equipo, { studentId, classId, reformerId: ocupar[i].id }, ahora);
+    const tomados = new Set(
+      (await db.select({ r: booking.reformerId }).from(booking).where(and(eq(booking.classId, classId), inArray(booking.status, ['reservada', 'tomada'])))).map((b) => b.r),
+    );
+    const libres = lugares.filter((l) => !tomados.has(l.id));
+    // Queda libre el último; si ya estaba llena (1 o ninguno libre), no hay nada que ocupar.
+    for (const [i, l] of libres.slice(0, -1).entries()) await book(db, equipo, { studentId: await relleno(i), classId, reformerId: l.id }, ahora);
   }
 }
