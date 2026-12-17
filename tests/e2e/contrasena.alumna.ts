@@ -931,7 +931,7 @@ test.describe('con el teclado', () => {
   // `k-s4a` (sesión 4 de la página 2, aprobada el 2026-12-16): con el teclado y un error bajo un campo, si la hoja no cabe se
   // van de la vista las dos etiquetas (siguen para el lector de pantalla); quedan enteros los dos campos, el aviso y el
   // botón, a 12 del teclado. A 360 × 740 no cabe con ninguno de los tres errores (296.6, y 316.2 con el aviso de dos
-  // renglones); a 390 × 844 sí cabe (363.6) y no cambia nada. Es la misma pieza en Tu cuenta y en «Ya entraste». Un código.
+  // renglones); a 390 × 844 sí cabe (360.6) y no cambia nada. Es la misma pieza en Tu cuenta y en «Ya entraste». Un código.
   test('la contraseña con un error y el teclado: a 360 se van las dos etiquetas y los campos y el botón se ven enteros; a 390 se quedan', async ({ page }, info) => {
     await entraConClave(page, `acceso-error-${proyecto(info)}@prueba.mx`);
     await visit(page, '/cuenta');
@@ -994,12 +994,13 @@ test.describe('con el teclado', () => {
       await expect(e.campo).toHaveAccessibleName(e.campo === p1 ? 'Contraseña nueva' : 'Escríbela otra vez');
       await enteros(a360.px, a360.alto, e.campo, e.texto);
 
-      // A 390 cabe: vuelven las etiquetas y la hoja mide 363.6.
+      // A 390 cabe: vuelven las etiquetas y la hoja mide 360.6 (C7: letra chica a 390; las dos etiquetas pasan de 17 a 16 y
+      // de 25.5 a 24 de alto, 3 menos que los 363.6 de la letra de antes; en la CI, 360.6).
       await page.setViewportSize({ width: a390.ancho, height: a390.alto });
       await conTeclado(page, 0);
       await conTeclado(page, a390.px);
       await sobreElTeclado(page, hoja, a390.px);
-      expect(Math.abs((await hoja.boundingBox())!.height - 363.6), `la hoja con «${e.cual}» a 390`).toBeLessThanOrEqual(1);
+      expect(Math.abs((await hoja.boundingBox())!.height - 360.6), `la hoja con «${e.cual}» a 390`).toBeLessThanOrEqual(1);
       for (const l of await etiquetas.all()) expect((await l.boundingBox())!.height).toBeGreaterThan(20);
       await enteros(a390.px, a390.alto, e.campo, e.texto);
     }
@@ -1083,13 +1084,14 @@ test.describe('con el teclado', () => {
 
 // Medidas aprobadas que conviene fijar (ELECCIONES-ACCESO; LEEME-PAGINA-1 y 2).
 test.describe('medidas', () => {
-  test('Entrar a 390: la hoja mide 418 y el renglón mide 350: Google, su texto más 66, y «Entrar» lo que sobra', async ({ page }, info) => {
+  test('Entrar a 390: la hoja mide 416 y el renglón mide 350: Google, su texto más 66, y «Entrar» lo que sobra', async ({ page }, info) => {
     test.skip(info.project.name !== 'alumna-telefono', 'Es del celular');
     await visit(page, '/entrar');
     const hoja = page.getByRole('dialog');
     await page.waitForTimeout(800);
     const caja = (await hoja.boundingBox())!;
-    expect(Math.round(caja.height)).toBe(418);
+    // C7: letra chica a 390: «Tu contraseña» pasa de 17 a 16 (25.5 a 24 de alto); era 418 con la letra de antes. 416 en la CI.
+    expect(Math.round(caja.height)).toBe(416);
     const entrar = (await hoja.getByRole('button', { name: 'Entrar', exact: true }).boundingBox())!;
     const google = (await hoja.getByRole('button', { name: 'Entrar con Google' }).boundingBox())!;
     // La pastilla de Google mide su contenido (`shrink-0`) y «Entrar» toma lo que sobra: la letra de Linux hace más ancho

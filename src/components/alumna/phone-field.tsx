@@ -264,13 +264,15 @@ export function APhoneField({ id, label, icon, value, onChange, error, country: 
         // En su lugar: a todo el ancho del campo, 6 px bajo él (8 del hueco menos 2). Esc la cierra sin cerrar la hoja (arriba).
         // Con el teclado: su alto lo pone el efecto de arriba, y lleva solo la orilla de su sombra (la grande se cortaba en cuadro
         // dentro de lo que rueda). Tocar un país no le quita el foco al buscador: el teclado no parpadea antes de pasar al número.
+        // Con el teclado, 6 px más el hueco del campo (14; 10 a 360, `.gi-pl{margin-top:6px}` sobre `.campo{gap}` de
+        // mas-3e-l.css, «lo que rueda mide 325 / 286» de DIBUJO-l): con 2 a 360, la orilla del número asomaba sobre la lista.
         <div
           ref={lista}
           id={listaId}
           onMouseDown={(e) => {
             if (conTeclado() && !(e.target instanceof HTMLInputElement)) e.preventDefault();
           }}
-          className={cn('-mt-0.5 flex flex-col', ALTO_EN_LUGAR, TARJETA, 'in-data-[teclado]:shadow-[0_1px_2px_rgb(44_44_44/.06),0_0_0_1px_rgb(44_44_44/.08)]')}
+          className={cn('-mt-0.5 flex flex-col in-data-[teclado]:mt-1.5', ALTO_EN_LUGAR, TARJETA, 'in-data-[teclado]:shadow-[0_1px_2px_rgb(44_44_44/.06),0_0_0_1px_rgb(44_44_44/.08)]')}
         >
           <CountryList options={options} selected={country} onPick={pickAndClose} className="min-h-0" />
         </div>

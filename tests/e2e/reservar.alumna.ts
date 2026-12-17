@@ -431,11 +431,12 @@ async function ponLumaEnIPhone(browser: Browser, info: TestInfo, url: string, se
         await expect.poll(aLaVista, { message: `${w}: «Entendido» a la vista antes de anotar el alto` }).toBe(true);
         info.annotations.push({ type: 'alto-sin-dibujo', description: `${c.primero} · ${w}: ${Math.round((await caja()).height * 10) / 10}` });
       } else await altoCerca(alto);
-      // A 360 × 740 con 5 toques ya llega al tope de 85 % (629) y rueda de 24 a 28 px (`DIBUJO-l` §3).
+      // A 360 × 740 con 5 toques ya llega al tope de 85 % (629) y rueda. El dibujo (`DIBUJO-l` §3) decía de 24 a 28 px con
+      // la letra de 17; con la letra chica (C7, 16 hasta 400 px) rueda 9, medido en la CI (corrida 50067501050, los dos
+      // intentos). Decidido por el usuario: se mide en la CI y se fija aquí; los topes no cambian.
       if (w === 360 && c.toques === 5) {
         const sobra = await hoja.evaluate((e) => e.scrollHeight - e.clientHeight);
-        expect(sobra, '360 con 5 toques: rueda de 24 a 28 px').toBeGreaterThanOrEqual(24);
-        expect(sobra, '360 con 5 toques: rueda de 24 a 28 px').toBeLessThanOrEqual(28);
+        expect(Math.abs(sobra - 9), '360 con 5 toques: rueda 9 px con la letra chica').toBeLessThanOrEqual(1);
       }
       // Rueda si y solo si llegó a su tope (85 %; 90 % en tableta), como con la ayuda abierta.
       expect(await rueda(), `${w}: rueda con la ayuda cerrada solo en su tope`).toBe((await caja()).height >= ALTO[w] * (w === 768 ? 0.9 : 0.85) - 0.5);

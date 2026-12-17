@@ -179,12 +179,16 @@ test.describe('Entrar', () => {
     await cuadro.fill('1');
     await hasta(12);
     await expect(hoja.getByText('¿No llega? Búscalo en Spam.')).toHaveCount(0);
-    await expect(hoja.getByText(`Lo mandamos a ${correo}.`)).toBeVisible();
+    // El renglón del correo, con la frase o solo el correo (`CorreoMandado`): en la ventana de computadora, con la letra de
+    // Linux, «Lo mandamos a spam-espera-compu@prueba.mx.» no cabe y queda solo el correo (la prueba del correo largo lo mide).
+    const mandado = hoja.locator('[data-correo-mandado]');
+    await expect(mandado).toBeVisible();
+    await expect(mandado).toContainText(correo);
     await cuadro.fill('');
     await expect(hoja.getByText('¿No llega? Búscalo en Spam.')).toBeVisible();
     await cuadro.fill('1');
     await expect(hoja.getByText('¿No llega? Búscalo en Spam.')).toBeVisible();
-    await expect(hoja.getByText(`Lo mandamos a ${correo}.`)).toHaveCount(0);
+    await expect(hoja.getByText(correo, { exact: false })).toHaveCount(0);
   });
 
   // Una vez que lo de Spam salió, se queda (2026-12-16): si luego escribe, el renglón no regresa al correo.
