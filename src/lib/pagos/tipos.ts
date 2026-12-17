@@ -33,6 +33,17 @@ export type AvisoNormalizado = {
 };
 
 /**
+ * Una consulta guardada (`aplicarConsulta`, E3): su id empieza con `consulta:` y su aviso va en `raw.lumaConsulta`, con
+ * `cobradoEn` como texto. Hacen falta las dos: un aviso de la pasarela que traiga esa llave se lee con su conductor.
+ * Vive aquí y no en `aviso.ts` para que «Por revisar» la use sin ciclo (`aviso.ts` ya importa `dinero/revisar`).
+ */
+export function consultaGuardada(eventId: string, raw: unknown): AvisoNormalizado | null {
+  if (!eventId.startsWith('consulta:') || !raw || typeof raw !== 'object' || !('lumaConsulta' in raw)) return null;
+  const a = (raw as { lumaConsulta: Omit<AvisoNormalizado, 'cobradoEn'> & { cobradoEn: string | null } }).lumaConsulta;
+  return { ...a, cobradoEn: a.cobradoEn ? new Date(a.cobradoEn) : null };
+}
+
+/**
  * Lo que la pasarela dice de un cobro al consultarlo: para confirmar un aviso (I9) o por si un aviso se perdió.
  * `en_proceso`: la pasarela aún no decide (una verificación del banco, un SPEI en camino); el reloj espera (spec 3b §6.6).
  */

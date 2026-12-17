@@ -152,8 +152,9 @@ async function cobroPagadoTx(tx: Tx, { proveedor, aviso, confirmado }: Entrada, 
   const deMas = venta.status === 'pagada' || venta.status === 'anulada';
   if (!deMas && (await pagadoSinExceso(tx, venta.id)) + pago.amountCents !== venta.totalCents) return noCuadra(NOTAS_AVISO.noCubre, ids);
 
-  // `aviso.cobradoEn` puede venir ya con el `received_at` del aviso (E3 pasa `aviso.cobradoEn ?? g.receivedAt`): así
-  // `paid_at` es la hora en que llegó el aviso también en los reintentos del reloj, no la de la vuelta que lo aplica.
+  // `aviso.cobradoEn` puede venir ya con el `received_at` del aviso (E3 pasa `aviso.cobradoEn ?? g.receivedAt`): si la
+  // pasarela no da la suya (ni en la confirmación ni en el aviso), `paid_at` es la hora en que llegó el aviso, también en
+  // los reintentos del reloj, y no la de la vuelta que lo aplica.
   const pagadoEn = confirmado.cobradoEn ?? aviso.cobradoEn ?? now;
   const detalle = confirmado.detalle ?? aviso.detalle;
   await tx

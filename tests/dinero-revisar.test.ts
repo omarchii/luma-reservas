@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
 import { auditLog, gatewayEvent, moneyReview, sale, saleLine } from '@/db/schema';
 import { NOTA_LARGA, NOTA_VACIA, aRevisarTx, porRevisar, yaLoRevise, type Causa } from '@/lib/dinero/revisar';
@@ -27,6 +27,8 @@ beforeEach(async () => {
   gerencia = await makeEquipo(db, 'duena');
   recepcion = await makeEquipo(db, 'recepcion');
 });
+
+afterEach(() => vi.unstubAllEnvs());
 
 const alta = (causa: Causa) => db.transaction((tx) => aRevisarTx(tx, causa));
 
@@ -217,6 +219,18 @@ describe('porRevisar', () => {
     const [c] = await porRevisar(db, gerencia);
     expect(c.aviso).toMatchObject({ id: ev, eventoId: `consulta:${v.paymentId}`, referencia: 'ch_9', montoCents: 100 });
     expect(c.venta).toBeNull();
+  });
+
+  it('un aviso de la pasarela con una llave `lumaConsulta` enseña lo que lee su conductor, no la llave', async () => {
+    vi.stubEnv('PAYMENTS_PROVIDER', 'simulado');
+    vi.stubEnv('PAGOS_SIMULADO_LLAVE', 'llave-de-prueba-del-simulado-0123456789');
+    const ev = await avisoGuardadoDePrueba(db, {
+      tipo: 'cobro.pagado', eventoId: 'ev-real', result: 'no_cuadra', processedAt: NOW, note: 'El monto no cuadra.', receivedAt: NOW,
+      raw: { id: 'ev-real', tipo: 'cobro.pagado', ref: 'ch_real', montoCents: 5000, lumaConsulta: { referencia: 'ch_9', montoCents: 100 } },
+    });
+    await alta({ kind: 'aviso_no_cuadra', gatewayEventId: ev });
+    const [c] = await porRevisar(db, gerencia);
+    expect(c.aviso).toMatchObject({ id: ev, eventoId: 'ev-real', referencia: 'ch_real', montoCents: 5000 });
   });
 
   it('un renglón sin entregar enseña su porqué', async () => {

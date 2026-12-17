@@ -23,6 +23,7 @@ import { puede, type Equipo } from '@/lib/equipo/acceso';
 import { UserFacingError } from '@/lib/errors';
 import { formatMXN } from '@/lib/formato-dinero';
 import { conductorDe } from '@/lib/pagos/conductores';
+import { consultaGuardada } from '@/lib/pagos/tipos';
 import { isUuid, sinTextoVisible } from '@/lib/validation';
 
 /*
@@ -118,13 +119,12 @@ async function traer<T>(xs: string[], q: (xs: string[]) => PromiseLike<T[]>): Pr
 }
 
 /**
- * La referencia y el monto que trae un aviso guardado: los de la consulta del reloj (`raw.lumaConsulta`, E3) o los que
+ * La referencia y el monto que trae un aviso guardado: los de la consulta del reloj (`consultaGuardada`, E3) o los que
  * lee su conductor de `raw`. Sin conductor, o si ya no se puede leer: null (no lanza: es solo para que Gerencia lo busque).
  */
-function datosDelAviso(db: DbOrTx, a: { provider: string; raw: unknown }): { referencia: string | null; montoCents: number | null } {
+function datosDelAviso(db: DbOrTx, a: { provider: string; eventId: string; raw: unknown }): { referencia: string | null; montoCents: number | null } {
   try {
-    const raw = a.raw as { lumaConsulta?: { referencia?: string | null; montoCents?: number | null } } | null;
-    const aviso = raw && typeof raw === 'object' && raw.lumaConsulta ? raw.lumaConsulta : conductorDe(db, a.provider as Provider)?.traducirAviso(a.raw);
+    const aviso = consultaGuardada(a.eventId, a.raw) ?? conductorDe(db, a.provider as Provider)?.traducirAviso(a.raw);
     return { referencia: aviso?.referencia ?? null, montoCents: aviso?.montoCents ?? null };
   } catch {
     return { referencia: null, montoCents: null };

@@ -8,7 +8,7 @@ import { CONCURRENT_CHANGE, UserFacingError } from '@/lib/errors';
 import { aplicarAvisoTx, buscarPago, buscarReembolso } from '@/lib/pagos/aplicar';
 import { cancelarCobroDe } from '@/lib/pagos/cobrar';
 import { conTope, conductorDe } from '@/lib/pagos/conductores';
-import { FirmaInvalidaError, PasarelaLentaError, type AvisoNormalizado, type Conductor, type EstadoCobro } from '@/lib/pagos/tipos';
+import { FirmaInvalidaError, PasarelaLentaError, consultaGuardada, type AvisoNormalizado, type Conductor, type EstadoCobro } from '@/lib/pagos/tipos';
 
 /*
  * El aviso de la pasarela (spec del dinero, §7, «Ruta»): se lee y se valida la firma; se guarda en una transacción
@@ -203,16 +203,6 @@ export async function recibirAviso(db: Db, input: { proveedor: string; cuerpo: s
     console.error('[pagos] no se pudo recibir el aviso', e);
     return { status: 500 };
   }
-}
-
-/**
- * Una consulta guardada (`aplicarConsulta`): su id empieza con `consulta:` y su aviso va en `raw.lumaConsulta`, con
- * `cobradoEn` como texto. Hacen falta las dos: un aviso de la pasarela que traiga esa llave se lee con su conductor.
- */
-function consultaGuardada(eventId: string, raw: unknown): AvisoNormalizado | null {
-  if (!eventId.startsWith('consulta:') || !raw || typeof raw !== 'object' || !('lumaConsulta' in raw)) return null;
-  const a = (raw as { lumaConsulta: Omit<AvisoNormalizado, 'cobradoEn'> & { cobradoEn: string | null } }).lumaConsulta;
-  return { ...a, cobradoEn: a.cobradoEn ? new Date(a.cobradoEn) : null };
 }
 
 /**
