@@ -716,4 +716,245 @@ $$ LANGUAGE plpgsql;--> statement-breakpoint
 CREATE CONSTRAINT TRIGGER sale_revisada AFTER INSERT OR UPDATE ON "sale" DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION dinero_tras_venta();--> statement-breakpoint
 CREATE CONSTRAINT TRIGGER sale_line_revisada AFTER INSERT OR UPDATE ON "sale_line" DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION dinero_tras_renglon();--> statement-breakpoint
 CREATE CONSTRAINT TRIGGER payment_revisado AFTER INSERT OR UPDATE ON "payment" DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION dinero_tras_pago();--> statement-breakpoint
-CREATE CONSTRAINT TRIGGER refund_revisado AFTER INSERT OR UPDATE ON "refund" DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION dinero_tras_reembolso();
+CREATE CONSTRAINT TRIGGER refund_revisado AFTER INSERT OR UPDATE ON "refund" DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION dinero_tras_reembolso();--> statement-breakpoint
+-- A3 · Las ventas del 2 pasan a las tablas nuevas (spec del dinero §16, pasos 4 a 8; §10, «Migradas del 2»). Escrito a mano:
+-- si se vuelve a generar la migración, se pega de nuevo después de A2. Va después de todo el DDL (I6).
+-- A4 · aquí, antes de la copia, va el congelado de las tablas del 2 (B6). Lo pega la tarea A4 justo debajo de este renglón.
+-- 1. Antes de copiar, las ventas del 2 que no cuadran frenan la migración, todas con su id (el 2 nunca lo revisó en la base).
+DO $$
+DECLARE
+  malas text;
+BEGIN
+  SELECT string_agg(m.id::text || ' (' || m.motivo || ')', ', ' ORDER BY m.created_at, m.id) INTO malas
+    FROM (
+      SELECT ps.id, ps.created_at,
+        CASE
+          WHEN ps.cortesia AND EXISTS (SELECT 1 FROM package_sale_payment x WHERE x.sale_id = ps.id) THEN 'cortesía con pagos'
+          WHEN coalesce((SELECT sum(x.amount_cents) FROM package_sale_payment x WHERE x.sale_id = ps.id), 0) <> ps.total_cents THEN 'sus pagos no suman su total'
+          WHEN ps.total_cents > ps.list_price_cents THEN 'cobró más que su precio de lista'
+          WHEN sp.student_id <> ps.student_id THEN 'su paquete es de otra alumna'
+        END AS motivo
+      FROM package_sale ps
+      JOIN student_package sp ON sp.id = ps.package_id
+    ) m
+   WHERE m.motivo IS NOT NULL;
+  IF malas IS NOT NULL THEN
+    RAISE EXCEPTION 'Ventas del 2 que no cuadran (la migración no se aplica): %', malas;
+  END IF;
+END;
+$$;--> statement-breakpoint
+-- 2. Una venta por cada una del 2, con su mismo id: de caja, pagada, migrada; quién la registró es el sold_by tal cual.
+INSERT INTO "sale" ("id", "student_id", "channel", "status", "list_total_cents", "discount_cents", "total_cents", "cortesia", "created_by", "created_at", "paid_at", "migrated")
+SELECT ps.id, ps.student_id, 'caja', 'pagada', ps.list_price_cents, ps.list_price_cents - ps.total_cents, ps.total_cents, ps.cortesia, ps.sold_by, ps.created_at, ps.created_at, true
+  FROM package_sale ps
+ ORDER BY ps.created_at, ps.id;--> statement-breakpoint
+-- 3. Su renglón: la copia del paquete que se dio; la cortesía, en $0 con su precio de lista de descuento (M1). is_trial es
+-- el del tipo de hoy, a propósito: el paquete del 2 no lo guardó, y cuál tipo es la muestra no cambia (paquetes.ts).
+INSERT INTO "sale_line" ("sale_id", "position", "kind", "package_type_id", "name", "classes", "validity_days", "is_trial", "list_price_cents", "discount_cents", "total_cents", "cortesia", "package_id")
+SELECT ps.id, 1, 'paquete', sp.type_id, sp.name, sp.classes, sp.validity_days, pt.is_trial, ps.list_price_cents, ps.list_price_cents - ps.total_cents, ps.total_cents, ps.cortesia, ps.package_id
+  FROM package_sale ps
+  JOIN student_package sp ON sp.id = ps.package_id
+  JOIN package_type pt ON pt.id = sp.type_id
+ ORDER BY ps.created_at, ps.id;--> statement-breakpoint
+-- 4. Un pago pagado por cada uno del 2, con su mismo id (M11); «tarjeta» pasa a «terminal».
+INSERT INTO "payment" ("id", "sale_id", "method", "amount_cents", "status", "excess", "registered_by", "created_at", "paid_at")
+SELECT x.id, x.sale_id, CASE x.method WHEN 'tarjeta' THEN 'terminal' ELSE x.method END, x.amount_cents, 'pagado', false, ps.sold_by, x.created_at, x.created_at
+  FROM package_sale_payment x
+  JOIN package_sale ps ON ps.id = x.sale_id
+ ORDER BY ps.created_at, ps.id, x.created_at, x.id;--> statement-breakpoint
+-- 5. El corte de arranque: ya cuadrado, con fondo 0, se lleva todos los cobros copiados (spec §16, paso 5).
+INSERT INTO "cash_cut" ("number", "kind", "opening_float_cents", "float_left_cents", "note", "created_by", "created_at")
+VALUES (1, 'arranque', 0, 0, NULL, NULL, now());--> statement-breakpoint
+INSERT INTO "cash_movement" ("kind", "method", "amount_cents", "payment_id", "refund_id", "sale_id", "note", "cut_id", "created_by", "created_at")
+SELECT 'cobro', p.method, p.amount_cents, p.id, NULL, p.sale_id, NULL, (SELECT c.id FROM cash_cut c WHERE c.number = 1), p.registered_by, p.created_at
+  FROM payment p
+  JOIN sale s ON s.id = p.sale_id
+ WHERE s.migrated;--> statement-breakpoint
+INSERT INTO "cash_cut_line" ("cut_id", "method", "expected_cents", "counted_cents", "difference_cents")
+SELECT c.id, f.method, coalesce(sum(m.amount_cents), 0), coalesce(sum(m.amount_cents), 0), 0
+  FROM cash_cut c
+ CROSS JOIN (VALUES ('efectivo'), ('terminal'), ('transferencia')) AS f(method)
+  LEFT JOIN cash_movement m ON m.cut_id = c.id AND m.method = f.method
+ WHERE c.number = 1
+ GROUP BY c.id, f.method;--> statement-breakpoint
+-- 6. La dirección del estudio para los recibos, como la arma fullAddress (src/lib/settings/address.ts): la fila
+-- «direccion» de Ajustes (la de antes, de un renglón, se separa como splitAddress) o, sin fila, la de SEED_SETTINGS.
+-- Solo vive en esta migración: se borra al final.
+CREATE FUNCTION dinero_direccion_de_estudio() RETURNS text AS $$
+DECLARE
+  v jsonb;
+  partes text[];
+  ultima text;
+  cp text := '';
+  ciudad text;
+  estado text;
+  -- Lo que quita trim() de JS en join/splitAddress (los comunes: espacio, tab, saltos, form feed, tab vertical, NBSP, BOM).
+  blancos CONSTANT text := E' \t\n\r\f' || chr(11) || chr(160) || chr(65279);
+BEGIN
+  SELECT value INTO v FROM setting WHERE key = 'direccion';
+  IF v IS NULL OR jsonb_typeof(v) <> 'object' OR jsonb_typeof(v -> 'direccion') IS DISTINCT FROM 'string' THEN
+    RETURN 'Av. Las Torres MZA.30 Lote 01, Local 1 Altos, SM.523, CP 77535, Cancún, Quintana Roo';
+  END IF;
+  IF v ? 'cp' OR v ? 'ciudad' OR v ? 'estado' THEN
+    partes := ARRAY[v ->> 'direccion'];
+    cp := coalesce(v ->> 'cp', '');
+    ciudad := v ->> 'ciudad';
+    estado := v ->> 'estado';
+  ELSE
+    partes := ARRAY(SELECT btrim(u.x, blancos) FROM unnest(string_to_array(v ->> 'direccion', ',')) WITH ORDINALITY AS u(x, i) WHERE btrim(u.x, blancos) <> '' ORDER BY u.i);
+    WHILE coalesce(array_length(partes, 1), 0) > 1 LOOP
+      ultima := partes[array_length(partes, 1)];
+      IF ultima ~* '^C\.?\s*P\.?\s*\d{5}$' THEN
+        cp := substring(ultima FROM '(\d{5})');
+      ELSIF ultima <> 'Cancún' AND ultima <> 'Quintana Roo' THEN
+        EXIT;
+      END IF;
+      partes := partes[1:array_length(partes, 1) - 1];
+    END LOOP;
+    partes := ARRAY[array_to_string(partes, ', ')];
+    ciudad := 'Cancún';
+    estado := 'Quintana Roo';
+  END IF;
+  RETURN concat_ws(', ',
+    nullif(btrim(partes[1], blancos), ''),
+    CASE WHEN cp <> '' THEN nullif(btrim('CP ' || cp, blancos), '') END,
+    nullif(btrim(ciudad, blancos), ''),
+    nullif(btrim(estado, blancos), ''));
+END;
+$$ LANGUAGE plpgsql;--> statement-breakpoint
+-- 7. Los folios: a las copiadas de más de $0, en el mismo orden, «L-» del 1 en adelante, con la fecha de la venta. El
+-- snapshot v1 es el de reciboSnapshotSchema (B1): IVA incluido al 16 % como ivaDe, formas en el orden de FORMAS_RECIBO.
+INSERT INTO "receipt" ("kind", "prefix", "number", "sale_id", "refund_id", "issued_at", "snapshot", "status")
+SELECT 'pago', 'L-', n.numero, s.id, NULL, s.created_at,
+  jsonb_build_object(
+    'v', 1,
+    'tipo', 'pago',
+    'folio', 'L-' || CASE WHEN n.numero < 10000 THEN lpad(n.numero::text, 4, '0') ELSE n.numero::text END,
+    'fecha', to_char(s.created_at AT TIME ZONE INTERVAL '-05:00', 'YYYY-MM-DD'),
+    'estudio', jsonb_build_object('nombre', 'LÜMA Pilates', 'direccion', dinero_direccion_de_estudio(), 'razonSocial', NULL::text, 'rfc', NULL::text),
+    'cliente', btrim(st.name || ' ' || st.last_name, E' \t\n\r\f' || chr(11) || chr(160) || chr(65279)),
+    'renglones', (
+      SELECT jsonb_agg(jsonb_build_object('nombre', l.name, 'listaCents', l.list_price_cents, 'descuentoCents', l.discount_cents, 'totalCents', l.total_cents, 'cortesia', l.cortesia) ORDER BY l.position)
+        FROM sale_line l WHERE l.sale_id = s.id),
+    'pagos', (
+      SELECT jsonb_agg(jsonb_build_object('forma', p.method, 'montoCents', p.amount_cents, 'marca', NULL::text, 'ultimos4', NULL::text, 'cartera', NULL::text, 'meses', NULL::int)
+               ORDER BY array_position(ARRAY['efectivo', 'terminal', 'transferencia', 'en_linea', 'spei', 'traspaso'], p.method), p.id)
+        FROM payment p WHERE p.sale_id = s.id AND p.status = 'pagado'),
+    'iva', jsonb_build_object('modo', 'incluido', 'tasa', 16, 'baseCents', (200::bigint * s.total_cents + 116) / 232, 'ivaCents', s.total_cents - (200::bigint * s.total_cents + 116) / 232),
+    'totalCents', s.total_cents
+  ),
+  'vigente'
+  FROM (SELECT id, row_number() OVER (ORDER BY created_at, id) AS numero FROM sale WHERE migrated AND total_cents > 0) n
+  JOIN sale s ON s.id = n.id
+  JOIN student st ON st.id = s.student_id;--> statement-breakpoint
+INSERT INTO "folio_counter" ("kind", "next_number")
+VALUES ('pago', (SELECT count(*) + 1 FROM "receipt" WHERE "kind" = 'pago')), ('devolucion', 1);--> statement-breakpoint
+-- 8. Lo copiado se revisa aquí (I6): no quedan eventos pendientes para lo que siga en el lote.
+SET CONSTRAINTS "sale_revisada", "sale_line_revisada", "payment_revisado", "refund_revisado" IMMEDIATE;--> statement-breakpoint
+-- 9. La comprobación (spec §16, paso 7): si algo no cuadra, RAISE con lo que falla y la migración entera se deshace.
+DO $$
+DECLARE
+  fallas text[] := ARRAY[]::text[];
+  malas text;
+  arranque uuid;
+BEGIN
+  SELECT id INTO arranque FROM cash_cut WHERE number = 1 AND kind = 'arranque';
+  -- a. Cada venta del 2, copiada tal cual, con un solo renglón: su paquete, su lista, su total y su cortesía.
+  SELECT string_agg(ps.id::text, ', ' ORDER BY ps.created_at, ps.id) INTO malas
+    FROM package_sale ps
+    LEFT JOIN sale s ON s.id = ps.id
+   WHERE s.id IS NULL
+      OR (s.student_id, s.channel, s.status, s.migrated, s.list_total_cents, s.discount_cents, s.total_cents, s.cortesia, s.created_by, s.created_at, s.paid_at)
+         IS DISTINCT FROM (ps.student_id, 'caja'::text, 'pagada'::text, true, ps.list_price_cents, ps.list_price_cents - ps.total_cents, ps.total_cents, ps.cortesia, ps.sold_by, ps.created_at, ps.created_at)
+      OR (SELECT count(*) FROM sale_line l WHERE l.sale_id = ps.id) <> 1
+      OR NOT EXISTS (
+           SELECT 1 FROM sale_line l
+            WHERE l.sale_id = ps.id AND l.package_id = ps.package_id AND l.list_price_cents = ps.list_price_cents
+              AND l.total_cents = ps.total_cents AND l.cortesia = ps.cortesia);
+  IF malas IS NOT NULL THEN
+    fallas := fallas || ('ventas mal copiadas: ' || malas);
+  END IF;
+  SELECT string_agg(s.id::text, ', ') INTO malas FROM sale s WHERE NOT EXISTS (SELECT 1 FROM package_sale ps WHERE ps.id = s.id);
+  IF malas IS NOT NULL THEN
+    fallas := fallas || ('ventas que no vienen del 2: ' || malas);
+  END IF;
+  -- b. Cada pago del 2, con su mismo id, su forma, su monto y un solo cobro, en el arranque.
+  SELECT string_agg(x.id::text, ', ' ORDER BY x.created_at, x.id) INTO malas
+    FROM package_sale_payment x
+    LEFT JOIN payment p ON p.id = x.id
+   WHERE p.id IS NULL
+      OR (p.sale_id, p.method, p.amount_cents, p.status, p.excess, p.created_at, p.paid_at)
+         IS DISTINCT FROM (x.sale_id, CASE x.method WHEN 'tarjeta' THEN 'terminal' ELSE x.method END, x.amount_cents, 'pagado'::text, false, x.created_at, x.created_at)
+      OR (SELECT count(*) FROM cash_movement m WHERE m.payment_id = x.id) <> 1
+      OR NOT EXISTS (
+           SELECT 1 FROM cash_movement m
+            WHERE m.payment_id = x.id AND m.kind = 'cobro' AND m.method = p.method AND m.amount_cents = x.amount_cents AND m.cut_id = arranque);
+  IF malas IS NOT NULL THEN
+    fallas := fallas || ('pagos mal copiados: ' || malas);
+  END IF;
+  SELECT string_agg(p.id::text, ', ') INTO malas FROM payment p WHERE NOT EXISTS (SELECT 1 FROM package_sale_payment x WHERE x.id = p.id);
+  IF malas IS NOT NULL THEN
+    fallas := fallas || ('pagos que no vienen del 2: ' || malas);
+  END IF;
+  -- c. Las sumas por forma: el 2, los pagos, los cobros y lo esperado del arranque.
+  SELECT string_agg(f.forma || ' (2: ' || f.del_2 || ', pagos: ' || f.pagos || ', cobros: ' || f.cobros || ', arranque: ' || f.esperado || ')', '; ') INTO malas
+    FROM (
+      SELECT x.forma,
+        (SELECT coalesce(sum(y.amount_cents), 0) FROM package_sale_payment y WHERE CASE y.method WHEN 'tarjeta' THEN 'terminal' ELSE y.method END = x.forma) AS del_2,
+        (SELECT coalesce(sum(p.amount_cents), 0) FROM payment p WHERE p.method = x.forma) AS pagos,
+        (SELECT coalesce(sum(m.amount_cents), 0) FROM cash_movement m WHERE m.method = x.forma) AS cobros,
+        (SELECT coalesce(sum(l.expected_cents), 0) FROM cash_cut_line l WHERE l.cut_id = arranque AND l.method = x.forma) AS esperado
+      FROM (VALUES ('efectivo'), ('terminal'), ('transferencia')) AS x(forma)
+    ) f
+   WHERE NOT (f.del_2 = f.pagos AND f.pagos = f.cobros AND f.cobros = f.esperado);
+  IF malas IS NOT NULL THEN
+    fallas := fallas || ('sumas por forma distintas: ' || malas);
+  END IF;
+  -- d. Venta por venta: sus pagos suman su total y una cortesía no tiene pagos.
+  SELECT string_agg(s.id::text, ', ' ORDER BY s.created_at, s.id) INTO malas
+    FROM sale s
+   WHERE coalesce((SELECT sum(p.amount_cents) FROM payment p WHERE p.sale_id = s.id AND p.status = 'pagado'), 0) <> s.total_cents
+      OR (s.cortesia AND EXISTS (SELECT 1 FROM payment p WHERE p.sale_id = s.id));
+  IF malas IS NOT NULL THEN
+    fallas := fallas || ('ventas cuyos pagos no suman su total: ' || malas);
+  END IF;
+  -- e. El arranque, cuadrado: uno solo, sus tres formas con lo contado igual a lo esperado, y ningún cobro fuera de él.
+  IF arranque IS NULL
+     OR (SELECT count(*) FROM cash_cut) <> 1
+     OR (SELECT count(*) FROM cash_cut_line) <> 3
+     OR (SELECT count(*) FROM cash_cut_line WHERE cut_id = arranque AND counted_cents = expected_cents AND difference_cents = 0) <> 3
+     OR EXISTS (SELECT 1 FROM cash_movement WHERE cut_id IS DISTINCT FROM arranque) THEN
+    fallas := fallas || 'el corte de arranque no cuadra'::text;
+  END IF;
+  -- f. Los folios: uno por venta de más de $0, del 1 en adelante sin huecos y en su orden; ninguno de más; el contador, en el siguiente.
+  SELECT string_agg(n.id::text, ', ' ORDER BY n.numero) INTO malas
+    FROM (SELECT id, row_number() OVER (ORDER BY created_at, id) AS numero FROM sale WHERE total_cents > 0) n
+   WHERE (SELECT count(*) FROM receipt r WHERE r.sale_id = n.id) <> 1
+      OR NOT EXISTS (SELECT 1 FROM receipt r WHERE r.sale_id = n.id AND r.kind = 'pago' AND r.prefix = 'L-' AND r.number = n.numero AND r.status = 'vigente');
+  IF malas IS NOT NULL THEN
+    fallas := fallas || ('ventas sin su folio: ' || malas);
+  END IF;
+  IF (SELECT count(*) FROM receipt) <> (SELECT count(*) FROM sale WHERE total_cents > 0) THEN
+    fallas := fallas || 'hay recibos de más'::text;
+  END IF;
+  IF (SELECT next_number FROM folio_counter WHERE kind = 'pago') IS DISTINCT FROM (SELECT count(*) + 1 FROM receipt WHERE kind = 'pago')::int
+     OR (SELECT next_number FROM folio_counter WHERE kind = 'devolucion') IS DISTINCT FROM 1 THEN
+    fallas := fallas || 'el contador de folios no quedó en el siguiente'::text;
+  END IF;
+  -- g. Cada recibo copiado se puede leer con reciboSnapshotSchema (B1): trae cliente y al menos un pago. Se nombra su venta.
+  SELECT string_agg(r.sale_id::text, ', ' ORDER BY r.number) INTO malas
+    FROM receipt r
+   WHERE r.kind = 'pago'
+     AND (coalesce(r.snapshot ->> 'cliente', '') = ''
+          OR CASE WHEN jsonb_typeof(r.snapshot -> 'pagos') = 'array' THEN jsonb_array_length(r.snapshot -> 'pagos') ELSE 0 END = 0);
+  IF malas IS NOT NULL THEN
+    fallas := fallas || ('recibos sin cliente o sin pagos (sus ventas): ' || malas);
+  END IF;
+  IF cardinality(fallas) > 0 THEN
+    RAISE EXCEPTION 'La copia de las ventas del 2 no cuadra (la migración no se aplica): %', array_to_string(fallas, ' · ');
+  END IF;
+END;
+$$;--> statement-breakpoint
+-- 10. Las revisiones vuelven a esperar al final de la transacción, para lo que siga en el mismo lote.
+SET CONSTRAINTS "sale_revisada", "sale_line_revisada", "payment_revisado", "refund_revisado" DEFERRED;--> statement-breakpoint
+DROP FUNCTION dinero_direccion_de_estudio();

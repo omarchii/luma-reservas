@@ -1,0 +1,471 @@
+import { randomUUID } from 'node:crypto';
+import { rmSync } from 'node:fs';
+import { eq, sql } from 'drizzle-orm';
+import { migrate } from 'drizzle-orm/node-postgres/migrator';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { closeDb, createDb, type Db, type Tx } from '@/db';
+import { cashCut, cashCutLine, cashMovement, folioCounter, gatewayEvent, payment, receipt, refund, sale, saleLine } from '@/db/schema';
+import { SEED_SETTINGS } from '@/lib/content/seed-data';
+import {
+  FLECHAS_AVISO,
+  FLECHAS_PAGO,
+  FLECHAS_RECIBO,
+  FLECHAS_REEMBOLSO,
+  FLECHAS_VENTA,
+  puedePasar,
+  type EstadoPago,
+  type EstadoRecibo,
+  type EstadoReembolso,
+  type EstadoVenta,
+  type Flechas,
+  type ResultadoDeAviso,
+} from '@/lib/dinero/estados';
+import { formatoFolio } from '@/lib/dinero/folio';
+import { ivaDe } from '@/lib/dinero/iva';
+import { reciboSnapshotSchema } from '@/lib/dinero/recibo-esquema';
+import { fullAddress, splitAddress, type Address } from '@/lib/settings/address';
+import { makeStudent, makeStudio } from '../helpers/booking';
+import { AHORA, intento, mensajeDe, pagoDePrueba, reembolsoDePrueba, tipoId, ventaDePrueba } from '../helpers/dinero-filas';
+import { CARPETA_MIGRACIONES, carpetaAntesDe, carpetaHastaCon, migracionesDelDiario } from '../helpers/migraciones';
+import { startRealPostgres } from './helpers';
+
+/*
+ * La migración del dinero sobre datos del 2 (spec §16 y §18), con Postgres real. Cada base nace con las migraciones de
+ * antes (`carpetaAntesDe('dinero-base')`), se le cargan ventas del 2 con SQL (las tablas de Drizzle ya traen columnas
+ * nuevas) y luego corre la carpeta de verdad. Al final, las flechas que deja la base contra src/lib/dinero/estados.ts.
+ */
+
+let ctx: Awaited<ReturnType<typeof startRealPostgres>>;
+let antes: string;
+let ana: string;
+let tipo: string;
+const carpetas: string[] = [];
+const abiertas: Db[] = [];
+
+beforeAll(async () => {
+  ctx = await startRealPostgres();
+  antes = carpetaAntesDe('dinero-base');
+  carpetas.push(antes);
+  await makeStudio(ctx.db);
+  ana = await makeStudent(ctx.db, 'Ana');
+  tipo = await tipoId(ctx.db, '12');
+});
+afterAll(async () => {
+  await Promise.allSettled(abiertas.map((d) => closeDb(d)));
+  await ctx?.stop();
+  for (const c of carpetas) rmSync(c, { recursive: true, force: true });
+});
+
+async function baseCon(nombre: string, carpeta: string): Promise<Db> {
+  await ctx.db.execute(sql.raw(`create database "${nombre}"`));
+  const db = createDb(ctx.url.replace(/\/luma$/, `/${nombre}`));
+  abiertas.push(db);
+  await migrate(db, { migrationsFolder: carpeta });
+  return db;
+}
+const existe = async (db: Db, tabla: string) =>
+  (await db.execute<{ t: string | null }>(sql`select to_regclass(${`public.${tabla}`})::text as t`)).rows[0].t !== null;
+const cuenta = async (db: Db, tabla: string) => (await db.execute<{ n: number }>(sql.raw(`select count(*)::int as n from ${tabla}`))).rows[0].n;
+const falla = (p: Promise<unknown>) => p.then(() => null, (e: unknown) => e);
+
+// Datos del 2, con SQL: así estaban las tablas antes del 3a.
+async function tipoDel2(db: Db, key: string, nombre: string, precio: number, clases: number | null, muestra = false): Promise<string> {
+  const id = randomUUID();
+  await db.execute(sql`
+    insert into package_type (id, key, name, price_cents, classes, validity_days, is_trial, sort_order)
+    values (${id}, ${key}, ${nombre}, ${precio}, ${clases}, 30, ${muestra}, 1)`);
+  return id;
+}
+async function alumnaDel2(db: Db, id: string, nombre: string, apellido: string) {
+  await db.execute(sql`insert into student (id, name, last_name, email) values (${id}, ${nombre}, ${apellido}, ${`${id}@prueba.mx`})`);
+}
+type PaqueteDel2 = { id: string; alumna: string; tipo: string; nombre: string; clases: number | null; desde: string; hasta: string; sigue?: string };
+async function paqueteDel2(db: Db, p: PaqueteDel2) {
+  await db.execute(sql`
+    insert into student_package (id, student_id, type_id, name, classes, starts_on, expires_on, validity_days, follows_id, origin, created_at)
+    values (${p.id}, ${p.alumna}, ${p.tipo}, ${p.nombre}, ${p.clases}, ${p.desde}, ${p.hasta}, 30, ${p.sigue ?? null}, 'recepcion', ${'2026-11-20T15:00:00Z'})`);
+}
+type VentaDel2 = { id: string; paquete: string; alumna: string; total: number; lista: number; cortesia?: boolean; vendio: string | null; hora: string; pagos: [string, number][] };
+async function ventaDel2(db: Db, v: VentaDel2) {
+  await db.execute(sql`
+    insert into package_sale (id, package_id, student_id, total_cents, list_price_cents, cortesia, sold_by, created_at)
+    values (${v.id}, ${v.paquete}, ${v.alumna}, ${v.total}, ${v.lista}, ${v.cortesia ?? false}, ${v.vendio}, ${v.hora})`);
+  for (const [forma, monto] of v.pagos) {
+    await db.execute(sql`
+      insert into package_sale_payment (id, sale_id, method, amount_cents, created_at)
+      values (${randomUUID()}, ${v.id}, ${forma}, ${monto}, ${v.hora})`);
+  }
+}
+async function direccionDel2(db: Db, valor: unknown) {
+  await db.execute(sql`insert into setting (key, value) values ('direccion', ${JSON.stringify(valor)}::jsonb)`);
+}
+/** Una venta del 2 (12 clases, en efectivo) y un paquete más de la misma alumna, sin venta. */
+async function unaVenta2(db: Db): Promise<{ alumna: string; paqueteLibre: string }> {
+  const doce = await tipoDel2(db, '12', '12 clases', 210000, 12);
+  await alumnaDel2(db, 'ana', 'Ana', 'López');
+  const p1 = randomUUID();
+  const libre = randomUUID();
+  await paqueteDel2(db, { id: p1, alumna: 'ana', tipo: doce, nombre: '12 clases', clases: 12, desde: '2026-11-20', hasta: '2026-12-19' });
+  await paqueteDel2(db, { id: libre, alumna: 'ana', tipo: doce, nombre: '12 clases', clases: 12, desde: '2026-12-20', hasta: '2027-01-18', sigue: p1 });
+  await ventaDel2(db, { id: randomUUID(), paquete: p1, alumna: 'ana', total: 210000, lista: 210000, vendio: 'gaby', hora: '2026-11-20T15:00:00Z', pagos: [['efectivo', 210000]] });
+  return { alumna: 'ana', paqueteLibre: libre };
+}
+
+const V = {
+  v1: 'a0000000-0000-4000-8000-000000000001',
+  v2: 'a0000000-0000-4000-8000-000000000002',
+  v3: 'a0000000-0000-4000-8000-000000000003',
+  v4: 'a0000000-0000-4000-8000-000000000004',
+};
+const P = {
+  p1: 'b0000000-0000-4000-8000-000000000001',
+  p2: 'b0000000-0000-4000-8000-000000000002',
+  p3: 'b0000000-0000-4000-8000-000000000003',
+  p4: 'b0000000-0000-4000-8000-000000000004',
+};
+
+/** Cuatro ventas del 2: pagos mixtos, una en fila, una cortesía vista, una de otra alumna sin apellido y sin quién vendió. */
+async function sembrar2(db: Db) {
+  const doce = await tipoDel2(db, '12', '12 clases', 210000, 12);
+  const muestra = await tipoDel2(db, 'muestra', 'Clase muestra', 15000, 1, true);
+  const ilimitado = await tipoDel2(db, 'ilimitado', 'Ilimitado', 340000, null);
+  await alumnaDel2(db, 'ana', 'Ana', 'López');
+  await alumnaDel2(db, 'bea', 'Bea', 'Ruiz');
+  await alumnaDel2(db, 'caro', 'Caro', '');
+  await paqueteDel2(db, { id: P.p1, alumna: 'ana', tipo: doce, nombre: '12 clases', clases: 12, desde: '2026-11-20', hasta: '2026-12-19' });
+  await paqueteDel2(db, { id: P.p2, alumna: 'ana', tipo: doce, nombre: '12 clases', clases: 12, desde: '2026-12-20', hasta: '2027-01-18', sigue: P.p1 });
+  await paqueteDel2(db, { id: P.p3, alumna: 'bea', tipo: muestra, nombre: 'Clase muestra', clases: 1, desde: '2026-11-22', hasta: '2026-12-21' });
+  await paqueteDel2(db, { id: P.p4, alumna: 'caro', tipo: ilimitado, nombre: 'Ilimitado', clases: null, desde: '2026-11-23', hasta: '2026-12-22' });
+  await ventaDel2(db, { id: V.v1, paquete: P.p1, alumna: 'ana', total: 210000, lista: 210000, vendio: 'gaby', hora: '2026-11-20T15:00:00Z', pagos: [['efectivo', 100000], ['tarjeta', 110000]] });
+  // 20:30 en Cancún del 20: su recibo dice 2026-11-20 aunque en UTC ya sea el 21.
+  await ventaDel2(db, { id: V.v2, paquete: P.p2, alumna: 'ana', total: 210000, lista: 210000, vendio: 'rosa-borrada', hora: '2026-11-21T01:30:00Z', pagos: [['transferencia', 210000]] });
+  await ventaDel2(db, { id: V.v3, paquete: P.p3, alumna: 'bea', total: 0, lista: 15000, cortesia: true, vendio: 'gaby', hora: '2026-11-22T16:00:00Z', pagos: [] });
+  await ventaDel2(db, { id: V.v4, paquete: P.p4, alumna: 'caro', total: 340000, lista: 340000, vendio: null, hora: '2026-11-23T14:00:00Z', pagos: [['tarjeta', 340000]] });
+  if (await existe(db, 'cortesia_vista')) await db.execute(sql`insert into cortesia_vista (sale_id, student_id, seen_at) values (${V.v3}, 'bea', ${'2026-11-22T16:05:00Z'})`);
+  await direccionDel2(db, { direccion: 'Av. Nichupté 19, SM.523', cp: '77535', ciudad: 'Cancún', estado: 'Quintana Roo', enlaceMapa: 'https://maps.app.goo.gl/x' });
+}
+
+const SIN_TARJETA = { marca: null, ultimos4: null, cartera: null, meses: null };
+
+describe('la migración del dinero sobre datos del 2 (spec §16; §18)', () => {
+  it('copia las ventas con sus mismos ids, deja el arranque cuadrado, folia en orden y no toca las tablas del 2', async () => {
+    const db = await baseCon('con_ventas', antes);
+    await sembrar2(db);
+    await migrate(db, { migrationsFolder: CARPETA_MIGRACIONES });
+    expect(await cuenta(db, 'drizzle.__drizzle_migrations')).toBe(migracionesDelDiario());
+
+    expect(await db.select().from(sale).orderBy(sale.createdAt, sale.id)).toMatchObject([
+      {
+        id: V.v1,
+        studentId: 'ana',
+        buyerName: null,
+        channel: 'caja',
+        status: 'pagada',
+        listTotalCents: 210000,
+        discountCents: 0,
+        totalCents: 210000,
+        cortesia: false,
+        expiresAt: null,
+        createdBy: 'gaby',
+        createdAt: new Date('2026-11-20T15:00:00Z'),
+        paidAt: new Date('2026-11-20T15:00:00Z'),
+        closedAt: null,
+        voidedAt: null,
+        replacedBy: null,
+        migrated: true,
+      },
+      { id: V.v2, createdBy: 'rosa-borrada', totalCents: 210000, migrated: true },
+      { id: V.v3, studentId: 'bea', cortesia: true, listTotalCents: 15000, discountCents: 15000, totalCents: 0, migrated: true },
+      { id: V.v4, studentId: 'caro', createdBy: null, totalCents: 340000, migrated: true },
+    ]);
+
+    const lineas = (await db.select().from(saleLine)).sort((x, y) => x.saleId.localeCompare(y.saleId));
+    expect(lineas).toMatchObject([
+      { saleId: V.v1, position: 1, kind: 'paquete', name: '12 clases', classes: 12, validityDays: 30, isTrial: false, listPriceCents: 210000, discountCents: 0, totalCents: 210000, cortesia: false, packageId: P.p1, deliveryIssue: null },
+      { saleId: V.v2, packageId: P.p2, classes: 12 },
+      { saleId: V.v3, name: 'Clase muestra', classes: 1, isTrial: true, listPriceCents: 15000, discountCents: 15000, totalCents: 0, cortesia: true, packageId: P.p3 },
+      { saleId: V.v4, name: 'Ilimitado', classes: null, packageId: P.p4 },
+    ]);
+
+    const del2 = (await db.execute<{ id: string; sale_id: string; method: string; amount_cents: number }>(sql`select id, sale_id, method, amount_cents from package_sale_payment order by id`)).rows;
+    const pagos = await db.select().from(payment).orderBy(payment.id);
+    expect(pagos.map((p) => [p.id, p.saleId, p.method, p.amountCents, p.status, p.excess, p.provider, p.providerRef])).toEqual(
+      del2.map((p) => [p.id, p.sale_id, p.method === 'tarjeta' ? 'terminal' : p.method, p.amount_cents, 'pagado', false, null, null]),
+    );
+    expect(pagos.find((p) => p.saleId === V.v2)).toMatchObject({ registeredBy: 'rosa-borrada', paidAt: new Date('2026-11-21T01:30:00Z') });
+
+    // El arranque: uno, cuadrado, con fondo 0, y todos los cobros dentro (spec §16, paso 5).
+    const cortes = await db.select().from(cashCut);
+    expect(cortes).toMatchObject([{ number: 1, kind: 'arranque', openingFloatCents: 0, floatLeftCents: 0, note: null, createdBy: null }]);
+    const lineasCorte = await db.select().from(cashCutLine).orderBy(cashCutLine.method);
+    expect(lineasCorte.map((l) => [l.cutId, l.method, l.expectedCents, l.countedCents, l.differenceCents])).toEqual([
+      [cortes[0].id, 'efectivo', 100000, 100000, 0],
+      [cortes[0].id, 'terminal', 450000, 450000, 0],
+      [cortes[0].id, 'transferencia', 210000, 210000, 0],
+    ]);
+    const movimientos = await db.select().from(cashMovement);
+    expect(movimientos).toHaveLength(4);
+    for (const x of movimientos) {
+      const p = pagos.find((y) => y.id === x.paymentId);
+      expect(x).toMatchObject({ kind: 'cobro', cutId: cortes[0].id, method: p?.method, amountCents: p?.amountCents, saleId: p?.saleId, refundId: null });
+    }
+
+    // Los folios: a las de más de $0, en orden; la cortesía no lleva (spec §10).
+    const recibos = await db.select().from(receipt).orderBy(receipt.number);
+    expect(recibos.map((r) => [r.kind, r.prefix, r.number, r.saleId, r.refundId, r.status, r.replacedBy])).toEqual([
+      ['pago', 'L-', 1, V.v1, null, 'vigente', null],
+      ['pago', 'L-', 2, V.v2, null, 'vigente', null],
+      ['pago', 'L-', 3, V.v4, null, 'vigente', null],
+    ]);
+    expect(recibos[1].issuedAt).toEqual(new Date('2026-11-21T01:30:00Z'));
+    const leidos = recibos.map((r) => reciboSnapshotSchema.parse(r.snapshot));
+    const estudio = { nombre: 'LÜMA Pilates', direccion: 'Av. Nichupté 19, SM.523, CP 77535, Cancún, Quintana Roo', razonSocial: null, rfc: null };
+    expect(leidos[0]).toEqual({
+      v: 1,
+      tipo: 'pago',
+      folio: formatoFolio('L-', 1),
+      fecha: '2026-11-20',
+      estudio,
+      cliente: 'Ana López',
+      renglones: [{ nombre: '12 clases', listaCents: 210000, descuentoCents: 0, totalCents: 210000, cortesia: false }],
+      pagos: [
+        { forma: 'efectivo', montoCents: 100000, ...SIN_TARJETA },
+        { forma: 'terminal', montoCents: 110000, ...SIN_TARJETA },
+      ],
+      iva: { modo: 'incluido', tasa: 16, ...ivaDe(210000, 16) },
+      totalCents: 210000,
+    });
+    expect(leidos[1]).toMatchObject({ folio: 'L-0002', fecha: '2026-11-20', estudio, cliente: 'Ana López', pagos: [{ forma: 'transferencia', montoCents: 210000 }] });
+    expect(leidos[2]).toMatchObject({ folio: 'L-0003', fecha: '2026-11-23', cliente: 'Caro', pagos: [{ forma: 'terminal', montoCents: 340000 }], iva: ivaDe(340000, 16) });
+    expect(ivaDe(340000, 16)).toEqual({ baseCents: 293103, ivaCents: 46897 });
+    expect(await db.select().from(folioCounter).orderBy(folioCounter.kind)).toEqual([
+      { kind: 'devolucion', nextNumber: 1 },
+      { kind: 'pago', nextNumber: 4 },
+    ]);
+
+    // Las tablas del 2 se quedan como estaban (spec §16, paso 8).
+    expect(await cuenta(db, 'package_sale')).toBe(4);
+    expect(await cuenta(db, 'package_sale_payment')).toBe(4);
+
+    // La cortesía vista (0028) sigue siendo de su venta; una venta que no es cortesía no se marca.
+    if (await existe(db, 'cortesia_vista')) {
+      expect(await cuenta(db, 'cortesia_vista')).toBe(1);
+      const noEsCortesia = await falla(db.execute(sql`insert into cortesia_vista (sale_id, student_id, seen_at) values (${V.v1}, 'ana', now())`));
+      expect(mensajeDe(noEsCortesia)).toContain('Solo se marca vista una cortesía, con su misma alumna');
+    }
+  });
+
+  it('la dirección del recibo es la de Ajustes como la escribe fullAddress, también en el formato de antes y sin fila', async () => {
+    const vieja = { direccion: 'Av. Las Torres MZA.30 Lote 01, Local 1 Altos, SM.523, C.P. 77535, Cancún' };
+    const conVieja = await baseCon('direccion_vieja', antes);
+    await unaVenta2(conVieja);
+    await direccionDel2(conVieja, vieja);
+    await migrate(conVieja, { migrationsFolder: CARPETA_MIGRACIONES });
+    const [r1] = await conVieja.select().from(receipt);
+    expect(reciboSnapshotSchema.parse(r1.snapshot).estudio.direccion).toBe(fullAddress(splitAddress(vieja) as Address));
+
+    const sinFila = await baseCon('direccion_sin', antes);
+    await unaVenta2(sinFila);
+    await migrate(sinFila, { migrationsFolder: CARPETA_MIGRACIONES });
+    const [r2] = await sinFila.select().from(receipt);
+    expect(reciboSnapshotSchema.parse(r2.snapshot).estudio.direccion).toBe(fullAddress(SEED_SETTINGS.direccion));
+  });
+
+  it('una venta del 2 que no cuadra frena la migración, con su id; no queda nada a medias', async () => {
+    const db = await baseCon('con_malas', antes);
+    const doce = await tipoDel2(db, '12', '12 clases', 210000, 12);
+    await alumnaDel2(db, 'ana', 'Ana', 'López');
+    await paqueteDel2(db, { id: P.p1, alumna: 'ana', tipo: doce, nombre: '12 clases', clases: 12, desde: '2026-11-20', hasta: '2026-12-19' });
+    await paqueteDel2(db, { id: P.p2, alumna: 'ana', tipo: doce, nombre: '12 clases', clases: 12, desde: '2026-12-20', hasta: '2027-01-18', sigue: P.p1 });
+    await ventaDel2(db, { id: V.v1, paquete: P.p1, alumna: 'ana', total: 210000, lista: 210000, vendio: 'gaby', hora: '2026-11-20T15:00:00Z', pagos: [['efectivo', 100000]] });
+    await ventaDel2(db, { id: V.v2, paquete: P.p2, alumna: 'ana', total: 0, lista: 210000, cortesia: true, vendio: 'gaby', hora: '2026-11-21T15:00:00Z', pagos: [['efectivo', 15000]] });
+    const aplicadas = await cuenta(db, 'drizzle.__drizzle_migrations');
+    const err = await falla(migrate(db, { migrationsFolder: CARPETA_MIGRACIONES }));
+    expect(mensajeDe(err)).toContain(`${V.v1} (sus pagos no suman su total)`);
+    expect(mensajeDe(err)).toContain(`${V.v2} (cortesía con pagos)`);
+    expect(await existe(db, 'sale')).toBe(false);
+    expect(await cuenta(db, 'drizzle.__drizzle_migrations')).toBe(aplicadas);
+  });
+
+  it('sobre una base sin ventas del 2: un arranque en ceros y los contadores en 1', async () => {
+    expect(await ctx.db.select().from(cashCut)).toMatchObject([{ number: 1, kind: 'arranque', openingFloatCents: 0, floatLeftCents: 0 }]);
+    const lineas = await ctx.db.select().from(cashCutLine).orderBy(cashCutLine.method);
+    expect(lineas.map((l) => [l.method, l.expectedCents, l.countedCents, l.differenceCents])).toEqual([
+      ['efectivo', 0, 0, 0],
+      ['terminal', 0, 0, 0],
+      ['transferencia', 0, 0, 0],
+    ]);
+    expect(await ctx.db.select().from(folioCounter).orderBy(folioCounter.kind)).toEqual([
+      { kind: 'devolucion', nextNumber: 1 },
+      { kind: 'pago', nextNumber: 1 },
+    ]);
+    expect(await ctx.db.select().from(receipt)).toEqual([]);
+  });
+});
+
+describe('la comprobación final de la copia (spec §16, paso 7)', () => {
+  it('frena una copia mala, dice qué falla y no deja nada', async () => {
+    // Se estropea la copia a propósito: los cobros de caja dejan fuera las transferencias. El texto que se cambia es el
+    // del INSERT INTO "cash_movement" de A3 (paso 5 de su SQL); si cambia el SQL, se cambia aquí.
+    let cambios = 0;
+    const sinTransferencias = (s: string) =>
+      s.replace('WHERE s.migrated;', () => {
+        cambios++;
+        return "WHERE s.migrated AND p.method <> 'transferencia';";
+      });
+    const carpeta = carpetaHastaCon('dinero-base', [], sinTransferencias);
+    carpetas.push(carpeta);
+    expect(cambios).toBe(1);
+    const db = await baseCon('copia_mala', antes);
+    await sembrar2(db);
+    const [t] = (await db.execute<{ id: string }>(sql`select id from package_sale_payment where method = 'transferencia'`)).rows;
+    const err = await falla(migrate(db, { migrationsFolder: carpeta }));
+    expect(mensajeDe(err)).toContain('La copia de las ventas del 2 no cuadra (la migración no se aplica):');
+    expect(mensajeDe(err)).toContain(`pagos mal copiados: ${t.id}`);
+    expect(mensajeDe(err)).toContain('sumas por forma distintas: transferencia');
+    expect(await existe(db, 'sale')).toBe(false);
+  });
+
+  it('frena una venta cobrada de una alumna sin nombre: su recibo no tendría cliente (reciboSnapshotSchema)', async () => {
+    const db = await baseCon('sin_nombre', antes);
+    const doce = await tipoDel2(db, '12', '12 clases', 210000, 12);
+    // Solo blancos, también el de no separar: trim() de JS los quita y el recibo quedaría sin cliente.
+    await alumnaDel2(db, 'nadie', ' \u00a0', '');
+    await paqueteDel2(db, { id: P.p1, alumna: 'nadie', tipo: doce, nombre: '12 clases', clases: 12, desde: '2026-11-20', hasta: '2026-12-19' });
+    await ventaDel2(db, { id: V.v1, paquete: P.p1, alumna: 'nadie', total: 210000, lista: 210000, vendio: 'gaby', hora: '2026-11-20T15:00:00Z', pagos: [['efectivo', 210000]] });
+    const err = await falla(migrate(db, { migrationsFolder: CARPETA_MIGRACIONES }));
+    expect(mensajeDe(err)).toContain('La copia de las ventas del 2 no cuadra (la migración no se aplica):');
+    expect(mensajeDe(err)).toContain(`recibos sin cliente o sin pagos (sus ventas): ${V.v1}`);
+    expect(await existe(db, 'sale')).toBe(false);
+  });
+});
+
+describe('I6: otra migración del mismo lote que cambia `sale`', () => {
+  const ALTER = 'ALTER TABLE "sale" ADD COLUMN "prueba_i6" text;';
+
+  it('entra: lo copiado ya se revisó con SET CONSTRAINTS … IMMEDIATE y no quedan eventos pendientes', async () => {
+    const carpeta = carpetaHastaCon('dinero-base', [ALTER]);
+    carpetas.push(carpeta);
+    const db = await baseCon('i6_con', antes);
+    await unaVenta2(db);
+    await migrate(db, { migrationsFolder: carpeta });
+    const r = await db.execute<{ n: number }>(sql`select count(*)::int as n from information_schema.columns where table_name = 'sale' and column_name = 'prueba_i6'`);
+    expect(r.rows[0].n).toBe(1);
+  });
+
+  it('sin el SET CONSTRAINTS, el mismo lote falla con «pending trigger events» y no deja nada', async () => {
+    let quitados = 0;
+    const sinRevisar = (s: string) =>
+      s.replace(/^SET CONSTRAINTS .*\r?\n?/gm, () => {
+        quitados++;
+        return '';
+      });
+    const carpeta = carpetaHastaCon('dinero-base', [ALTER], sinRevisar);
+    carpetas.push(carpeta);
+    expect(quitados).toBe(2);
+    const db = await baseCon('i6_sin', antes);
+    await unaVenta2(db);
+    const err = await falla(migrate(db, { migrationsFolder: carpeta }));
+    expect(mensajeDe(err)).toMatch(/pending trigger events/);
+    expect(await existe(db, 'sale')).toBe(false);
+  });
+});
+
+const parejas = <E extends string>(f: Flechas<E>): [E, E][] => {
+  const es = Object.keys(f) as E[];
+  return es.flatMap((de) => es.filter((a) => a !== de).map((a): [E, E] => [de, a]));
+};
+/** Lo que dice la base al rechazar una flecha: el aviso ya aplicado no cambia nada; los demás nombran la flecha. */
+const dice = (de: string, a: string) => `de «${de}» a «${a}»`;
+
+const ventaEn = async (tx: Tx, de: EstadoVenta) => (await ventaDePrueba(tx, { studentId: ana, typeId: tipo, status: de, channel: 'en_linea' })).saleId;
+const aVenta = (a: EstadoVenta): Partial<typeof sale.$inferInsert> =>
+  a === 'pagada'
+    ? { status: a, paidAt: AHORA }
+    : a === 'vencida' || a === 'cancelada'
+      ? { status: a, closedAt: AHORA }
+      : a === 'anulada'
+        ? { status: a, voidedAt: AHORA, voidKind: 'anulada' }
+        : { status: a };
+
+/** Un pago en `de`: de caja si sale de anulado o va de pagado a anulado (solo uno de caja se anula); si no, en línea. */
+async function pagoEn(tx: Tx, de: EstadoPago, a: EstadoPago) {
+  const v = await ventaDePrueba(tx, { studentId: ana, typeId: tipo, status: 'abierta' });
+  const caja = de === 'anulado' || (de === 'pagado' && a === 'anulado');
+  return pagoDePrueba(tx, { saleId: v.saleId, amountCents: 1000, method: caja ? 'efectivo' : 'en_linea', status: de });
+}
+const aPago = (a: EstadoPago): Partial<typeof payment.$inferInsert> =>
+  a === 'pagado'
+    ? { status: a, paidAt: AHORA, providerRef: `r-${randomUUID()}` }
+    : a === 'fallido'
+      ? { status: a, closedAt: AHORA, failureCode: 'fondos' }
+      : a === 'vencido'
+        ? { status: a, closedAt: AHORA }
+        : a === 'anulado'
+          ? { status: a, closedAt: AHORA, correctionId: randomUUID() }
+          : { status: a };
+
+async function reembolsoEn(tx: Tx, de: EstadoReembolso) {
+  const v = await ventaDePrueba(tx, { studentId: ana, typeId: tipo, channel: 'en_linea' });
+  const p = await pagoDePrueba(tx, { saleId: v.saleId, amountCents: 210000, method: 'en_linea' });
+  return reembolsoDePrueba(tx, { saleId: v.saleId, amountCents: 1000, method: 'pasarela', paymentId: p, status: de });
+}
+const aReembolso = (a: EstadoReembolso): Partial<typeof refund.$inferInsert> =>
+  a === 'hecho' ? { status: a, doneAt: AHORA, providerRef: `rf-${randomUUID()}` } : a === 'fallido' ? { status: a, failureCode: 'rechazado' } : { status: a };
+
+let folio = 700000;
+async function reciboEn(tx: Tx, de: EstadoRecibo) {
+  const v = await ventaDePrueba(tx, { studentId: ana, typeId: tipo });
+  const nuevo = async (status: EstadoRecibo, replacedBy: string | null) =>
+    (await tx.insert(receipt).values({ kind: 'pago', prefix: 'L-', number: folio++, saleId: v.saleId, issuedAt: AHORA, snapshot: {}, status, replacedBy }).returning({ id: receipt.id }))[0].id;
+  const otro = await nuevo('vigente', null);
+  return { id: await nuevo(de, de === 'sustituido' ? otro : null), otro };
+}
+
+async function avisoEn(tx: Tx, de: ResultadoDeAviso) {
+  const [a] = await tx
+    .insert(gatewayEvent)
+    .values({ provider: 'simulado', eventId: `ev-${randomUUID()}`, type: 'cobro.pagado', raw: {}, receivedAt: AHORA, result: de, processedAt: de === 'error' ? null : AHORA })
+    .returning({ id: gatewayEvent.id });
+  return a.id;
+}
+
+describe('la base deja pasar exactamente las flechas de src/lib/dinero/estados.ts (spec §4)', () => {
+  it.each(parejas(FLECHAS_VENTA))('venta: %s → %s', async (de, a) => {
+    const err = await intento(ctx.db, (tx) => ventaEn(tx, de), (tx, id) => tx.update(sale).set(aVenta(a)).where(eq(sale.id, id)));
+    expect(err === null, mensajeDe(err)).toBe(puedePasar(FLECHAS_VENTA, de, a));
+    if (err !== null) expect(mensajeDe(err)).toContain(dice(de, a));
+  });
+
+  it.each(parejas(FLECHAS_PAGO))('pago: %s → %s', async (de, a) => {
+    const err = await intento(ctx.db, (tx) => pagoEn(tx, de, a), (tx, id) => tx.update(payment).set(aPago(a)).where(eq(payment.id, id)));
+    expect(err === null, mensajeDe(err)).toBe(puedePasar(FLECHAS_PAGO, de, a));
+    if (err !== null) expect(mensajeDe(err)).toContain(dice(de, a));
+  });
+
+  it.each(parejas(FLECHAS_REEMBOLSO))('reembolso: %s → %s', async (de, a) => {
+    const err = await intento(ctx.db, (tx) => reembolsoEn(tx, de), (tx, id) => tx.update(refund).set(aReembolso(a)).where(eq(refund.id, id)));
+    expect(err === null, mensajeDe(err)).toBe(puedePasar(FLECHAS_REEMBOLSO, de, a));
+    if (err !== null) expect(mensajeDe(err)).toContain(dice(de, a));
+  });
+
+  it.each(parejas(FLECHAS_RECIBO))('recibo: %s → %s', async (de, a) => {
+    const err = await intento(
+      ctx.db,
+      (tx) => reciboEn(tx, de),
+      (tx, r) => tx.update(receipt).set(a === 'sustituido' ? { status: a, replacedBy: r.otro } : { status: a }).where(eq(receipt.id, r.id)),
+    );
+    expect(err === null, mensajeDe(err)).toBe(puedePasar(FLECHAS_RECIBO, de, a));
+    if (err !== null) expect(mensajeDe(err)).toContain(dice(de, a));
+  });
+
+  it.each(parejas(FLECHAS_AVISO))('aviso: %s → %s', async (de, a) => {
+    const err = await intento(
+      ctx.db,
+      (tx) => avisoEn(tx, de),
+      (tx, id) => tx.update(gatewayEvent).set(a === 'error' ? { result: a } : { result: a, processedAt: AHORA }).where(eq(gatewayEvent.id, id)),
+    );
+    expect(err === null, mensajeDe(err)).toBe(puedePasar(FLECHAS_AVISO, de, a));
+    if (err !== null) expect(mensajeDe(err)).toContain(de === 'error' ? dice(de, a) : 'El aviso ya se aplicó: no cambia.');
+  });
+});
