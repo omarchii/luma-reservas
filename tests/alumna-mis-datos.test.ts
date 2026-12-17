@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import * as z from 'zod';
 import { CORREO_INCOMPLETO, correoCompleto } from '@/lib/alumna/correo-valido';
 import { CORREO_LISTO, DATOS, SALUD_TEXTOS, correoListoPc, fechaDePartes, mensajeBorrarCuenta, mensajeCorreoTomado, partesDeFecha } from '@/lib/alumna/mis-datos';
 
@@ -9,6 +10,19 @@ describe('la revisión del correo, la misma de Entrar', () => {
     expect(correoCompleto('sofi mtz@prueba.mx')).toBe(false);
     expect(correoCompleto('')).toBe(false);
     expect(CORREO_INCOMPLETO).toBe('A ese correo le falta algo. ¿Lo revisas?');
+  });
+
+  // T17-1: lo que Better Auth rechaza (`z.email()`, 400 INVALID_EMAIL) la pantalla también lo para con CORREO_INCOMPLETO;
+  // si no, cae en el error del servidor (Entrar y el paso 1 de Crea tu cuenta, spec §5.1).
+  it('rechaza lo mismo que Better Auth', () => {
+    for (const malo of ['ana@gmail.c', 'a..b@x.com', 'josé@x.com', '.ana@x.com', 'ana.@x.com', 'ana@x..com', 'ana@-x.com']) {
+      expect(correoCompleto(malo), malo).toBe(false);
+      expect(z.email().safeParse(malo).success, malo).toBe(false);
+    }
+    for (const bueno of ['sofi.mtz@prueba.mx', 'ana+luma@gmail.com', 'o_reilly@mail.co.uk', 'ana-b@sub.dominio.com']) {
+      expect(correoCompleto(bueno), bueno).toBe(true);
+      expect(z.email().safeParse(bueno).success, bueno).toBe(true);
+    }
   });
 });
 
