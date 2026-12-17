@@ -8,17 +8,18 @@ const grupo = (id: string) => PERMISSION_GROUPS.find((g) => g.id === id)!;
 const claves = (id: string) => grupo(id).items.map((i) => i.key);
 const delCatalogo = (key: PermissionKey) => PERMISSION_CATALOG.find((p) => p.key === key)!;
 
-describe('los 6 grupos de Permisos (sección 12 de la spec del panel; dibujo `PG`, p3-linea.js:308-321)', () => {
-  it('cada permiso del catálogo tiene su interruptor, una sola vez: son 36', () => {
-    expect(PERMISSION_CATALOG).toHaveLength(36);
+describe('los 7 grupos de Permisos (sección 12 de la spec del panel; dibujo `PG`, p3-linea.js:308-321; Caja, spec del dinero §14)', () => {
+  it('cada permiso del catálogo tiene su interruptor, una sola vez: son 44', () => {
+    expect(PERMISSION_CATALOG).toHaveLength(44);
     expect([...enGrupos].sort()).toEqual(PERMISSION_CATALOG.map((p) => p.key).sort());
   });
 
-  it('son seis, en su orden, con su título y cuántos trae cada uno; ids sin espacios ni acentos', () => {
+  it('son siete, en su orden, con su título y cuántos trae cada uno; ids sin espacios ni acentos', () => {
     expect(PERMISSION_GROUPS.map((g) => [g.id, g.title, g.items.length])).toEqual([
       ['clases', 'Clases', 12],
       ['salud', 'Salud', 2],
       ['alumnas', 'Alumnas', 9],
+      ['caja', 'Caja', 8],
       ['ajustes', 'Ajustes', 5],
       ['pagina', 'Tu página', 6],
       ['accesos', 'Accesos', 2],
@@ -37,6 +38,7 @@ describe('los 6 grupos de Permisos (sección 12 de la spec del panel; dibujo `PG
       'alumnas.ver', 'alumnas.alta', 'alumnas.datos', 'paquetes.vender', 'paquetes.cortesia', 'clases.devolver',
       'clases.devolver_vencido', 'saldo.ajustar', 'alumnas.nota',
     ]);
+    expect(claves('caja')).toEqual(['caja.corregir', 'caja.anular', 'caja.reembolsar', 'caja.corte', 'caja.ingresos', 'codigos.editar', 'codigos.dar', 'pagos.asignar']);
     expect(claves('ajustes')).toEqual(['ajustes.ver', 'horario.editar', 'paquetes.editar', 'politicas.editar', 'textos.editar']);
     expect(claves('pagina')).toEqual(['estudio.ver', 'estudio.editar', 'equipo.editar', 'galeria.editar', 'web.publicar', 'perfil.proponer']);
     expect(claves('accesos')).toEqual(['perfil.aprobar', 'cuentas.gestionar']);

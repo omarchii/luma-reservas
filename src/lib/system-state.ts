@@ -11,6 +11,7 @@ export type StateKey =
   | 'permisos.reparto.reservas-panel' // cuándo se repartieron los permisos del panel de reservas a las cuentas que ya existían
   | 'permisos.reparto.alumnas-panel' // cuándo se repartieron los permisos de Alumnas del panel a las cuentas que ya existían
   | 'permisos.reparto.ajustes-panel' // cuándo se repartieron los permisos de la semana y de Ajustes del panel a las cuentas que ya existían
+  | 'permisos.reparto.caja' // cuándo se repartieron los permisos de Caja (dinero, 3a) a las cuentas que ya existían: { at, dados }
   | 'permisos.reparto.nota-todas' // cuándo se repartió «Escribir la nota en todas las clases» a Gerencia y Recepción que ya tenían la nota, y a Soporte: { at, dados }
   | 'reservas.reloj' // fecha ISO del último paso del reloj de reservas
   | 'reservas.clases_hasta' // hasta qué día (de Cancún) ya se crearon las clases desde el horario semanal

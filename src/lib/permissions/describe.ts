@@ -29,7 +29,7 @@ const PHRASE: Record<PermissionKey, string> = {
   'alumnas.alta': 'dar de alta a una alumna',
   'alumnas.datos': 'corregir los datos de una alumna',
   'alumnas.nota': 'escribir la nota de una alumna',
-  'paquetes.vender': 'vender un paquete',
+  'paquetes.vender': 'cobrar y dar un paquete',
   'paquetes.cortesia': 'dar un paquete de cortesía',
   'clases.devolver': 'devolver una clase',
   'clases.devolver_vencido': 'devolver una clase con el paquete vencido',
@@ -40,6 +40,14 @@ const PHRASE: Record<PermissionKey, string> = {
   'paquetes.editar': 'cambiar los paquetes',
   'politicas.editar': 'cambiar las políticas',
   'textos.editar': 'cambiar los textos y el ícono',
+  'caja.corregir': 'corregir las formas de pago de una venta',
+  'caja.anular': 'rehacer o anular una venta',
+  'caja.reembolsar': 'devolver dinero',
+  'caja.corte': 'hacer el corte de caja',
+  'caja.ingresos': 'ver los ingresos',
+  'codigos.editar': 'crear y cambiar códigos de descuento',
+  'codigos.dar': 'dar códigos de clase muestra',
+  'pagos.asignar': 'asignar los pagos sin identificar',
 };
 
 /** Lo mismo, corto, para la columna "Qué puede cambiar" de Permisos. */
@@ -69,7 +77,7 @@ const SHORT: Record<PermissionKey, string> = {
   'alumnas.alta': 'dar de alta alumnas',
   'alumnas.datos': 'datos de alumnas',
   'alumnas.nota': 'notas de alumnas',
-  'paquetes.vender': 'vender paquetes',
+  'paquetes.vender': 'cobrar paquetes',
   'paquetes.cortesia': 'cortesías',
   'clases.devolver': 'devolver clases',
   'clases.devolver_vencido': 'devolver con el paquete vencido',
@@ -80,6 +88,14 @@ const SHORT: Record<PermissionKey, string> = {
   'paquetes.editar': 'los paquetes',
   'politicas.editar': 'las políticas',
   'textos.editar': 'los textos y el ícono',
+  'caja.corregir': 'corregir formas de pago',
+  'caja.anular': 'rehacer y anular ventas',
+  'caja.reembolsar': 'devolver dinero',
+  'caja.corte': 'el corte de caja',
+  'caja.ingresos': 'los ingresos',
+  'codigos.editar': 'códigos de descuento',
+  'codigos.dar': 'códigos de muestra',
+  'pagos.asignar': 'pagos sin identificar',
 };
 
 /** «Sus clases» va dentro de «todas las clases», y la nota de las que da, dentro de la de todas: con la de todas, la otra sobra. */
