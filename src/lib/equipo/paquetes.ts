@@ -18,7 +18,7 @@ import { SIN_PERMISO, puede, type Equipo } from './acceso';
 /*
  * Ajustes › Paquetes (dibujo del bloque 3, p7 y p8; plan de la 2b, rama 2, decisión 3). Un paquete no se borra: se deja
  * de vender (`visible`) y se vuelve a vender. Cambiarlo no toca lo ya comprado: `student_package` copia nombre, clases y
- * vigencia, y `package_sale` guarda su precio; quien estaba cobrando con el precio de antes recibe `PRECIO_CAMBIO`
+ * vigencia, y el renglón de la venta (`sale_line`) guarda su precio; quien estaba cobrando con el precio de antes recibe `PRECIO_CAMBIO`
  * (`venderEnTx`). Uno solo es el recomendado, y nunca la muestra. La clase muestra es fija: se cambia su precio, su
  * nombre, su vigencia y si se vende, pero no cuál es (la «una vez por persona», por cuenta y por celular, de
  * `grantPackageTx` y `muestra.ts` se revisa por tipo). Dos personas a la vez: cada paquete trae su marca. Recepción lee

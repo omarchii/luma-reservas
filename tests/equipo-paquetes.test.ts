@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { asc, eq } from 'drizzle-orm';
 import type { Db } from '@/db';
-import { auditLog, creditMovement, packageSale, packageType, setting, student, studentPackage } from '@/db/schema';
+import { auditLog, creditMovement, packageType, sale, setting, student, studentPackage } from '@/db/schema';
 import { MIENTRAS_LO_VEIAS } from '@/lib/ajustes/marca';
 import { loadPlans, trialPrice } from '@/lib/alumna/precios';
 import { SEED_PACKAGE_TYPES } from '@/lib/booking/seed-data';
@@ -165,8 +165,8 @@ describe('cambiar un paquete', () => {
     // Lo de Ana sigue igual: su paquete y su venta.
     const [despues] = await db.select().from(studentPackage).where(eq(studentPackage.id, venta.packageId));
     expect(despues).toEqual(antes);
-    const [s] = await db.select().from(packageSale).where(eq(packageSale.id, venta.ventaId));
-    expect(s).toMatchObject({ totalCents: 210000, listPriceCents: 210000 });
+    const [s] = await db.select().from(sale).where(eq(sale.id, venta.ventaId));
+    expect(s).toMatchObject({ totalCents: 210000, listTotalCents: 210000 });
     // Recepción tenía abierta «Vender paquete» con $2,100: el aviso de precio cambiado de la 1c.
     const bea = await makeStudent(db, 'Bea');
     await expect(vender(r, bea, '12', 210000)).rejects.toThrow(PRECIO_CAMBIO);

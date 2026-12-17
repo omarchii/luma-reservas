@@ -1,13 +1,15 @@
-import { and, asc, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db, DbOrTx, Tx } from '@/db';
-import { PAY_METHODS, booking, packageSale, packageSalePayment, packageType, reformer, student, studentPackage, type PayMethod } from '@/db/schema';
+import { CAJA_METHODS, PAY_METHODS, booking, cashMovement, packageType, payment, reformer, sale, saleLine, student, studentPackage, type CajaMethod, type PayMethod } from '@/db/schema';
 // (packageType y student también se leen en `ventaHecha`, para comparar el paquete y el correo.)
 import { formatMXN } from '@/lib/alumna/precios';
 import { logAudit } from '@/lib/audit';
-import { inBookingTx } from '@/lib/booking/core';
-import { MUESTRA_YA_USADA, MuestraOtraCuentaError, muestraOtraCuenta } from '@/lib/booking/muestra';
-import { grantPackageTx } from '@/lib/booking/packages';
+import { inBookingTx, lockStudent } from '@/lib/booking/core';
+import { MUESTRA_YA_USADA, MuestraOtraCuentaError, candadoCelularMuestra, muestraConMismoCelular, muestraOtraCuenta, muestraTomadaTx } from '@/lib/booking/muestra';
+import { MUESTRA_UNA_VEZ } from '@/lib/booking/packages';
+import { candadoCaja } from '@/lib/dinero/candados';
+import { entregarVentaTx } from '@/lib/dinero/entrega';
 import { ConLoGuardadoError, UserFacingError } from '@/lib/errors';
 import { isStudentId, isUuid } from '@/lib/validation';
 import { puede, type Equipo } from './acceso';
@@ -15,15 +17,21 @@ import { NO_ALUMNA, crearAlumnaEnTx, type DatosAlumna } from './alumna-datos';
 
 /*
  * «Vender paquete» y el paso «¿Cómo paga?» (D-38). El equipo cobra por fuera, como siempre; aquí queda anotado quién
- * vendió, cuánto, a qué precio de lista y cómo (`package_sale` y sus líneas en `package_sale_payment`). Se puede pagar con
- * varias formas a la vez, una línea por forma, y la suma tiene que ser el precio (decidido por el usuario el 2026-12-07,
- * pregunta 6). El precio lo pone el servidor; la pantalla manda el que enseñó (`precioVisto`) para no anotar otro.
- * Cortesía: solo con su permiso, a $0 y sin pagos. La pantalla manda `ventaId`: la misma venta dos veces devuelve la
- * primera (C3). Recibo, corte del día, devolver dinero y deshacer una venta: 3c (decisión 6).
+ * vendió, cuánto, a qué precio de lista y cómo. Desde el 3a, en las tablas del dinero: la venta (`sale`, nace `pagada`),
+ * su renglón con la copia del paquete (`sale_line`), un pago por forma (`payment`; «tarjeta» es `terminal`), un `cobro`
+ * de caja por pago (`cash_movement`) y el recibo (`receipt`, salvo la cortesía). Se puede pagar con varias formas a la
+ * vez, una por forma, y la suma tiene que ser el precio (decidido por el usuario el 2026-12-07, pregunta 6). El precio lo
+ * pone el servidor; la pantalla manda el que enseñó (`precioVisto`) para no anotar otro. Cortesía: solo con su permiso, a
+ * $0, sin pagos y sin recibo. La pantalla manda `ventaId`: la misma venta dos veces devuelve la primera (C3). Corregir,
+ * rehacer y anular una venta: 3c; devolver dinero y el corte: 3d.
  */
 
 /** Cómo lo dice un renglón: «$2,100 en efectivo». */
 export const FORMA_TEXTO: Record<PayMethod, string> = { efectivo: 'en efectivo', tarjeta: 'con tarjeta', transferencia: 'por transferencia' };
+/** La forma «tarjeta» de la pantalla del 2 es `terminal` en las tablas del dinero (spec del dinero, §17); el texto no cambia. */
+export const CAJA_DE: Record<PayMethod, CajaMethod> = { efectivo: 'efectivo', tarjeta: 'terminal', transferencia: 'transferencia' };
+/** Al revés: lo guardado, como lo dice la pantalla del 2 (`ventaHecha`, «Lo que ha pasado»). */
+export const PAY_DE: Record<CajaMethod, PayMethod> = { efectivo: 'efectivo', terminal: 'tarjeta', transferencia: 'transferencia' };
 
 const unPago = z.object({ method: z.enum(PAY_METHODS, { error: 'Elige cómo paga.' }), amountCents: z.number().int().positive().max(10_000_000) });
 export const pagoSchema = z.discriminatedUnion('cortesia', [
@@ -77,6 +85,8 @@ export const loQueSeLleva = (p: { name: string; classes: number | null; isTrial?
 
 const yLista = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} y ${xs.at(-1)}`);
 type LineaDePago = { method: PayMethod; amountCents: number };
+/** En el orden de `PAY_METHODS`: la venta repetida se devuelve igual que la primera. */
+const enOrden = (ps: LineaDePago[]) => [...ps].sort((a, b) => PAY_METHODS.indexOf(a.method) - PAY_METHODS.indexOf(b.method));
 /** «$2,100 en efectivo» o, con varias formas, «$2,100: $1,000 en efectivo y $1,100 con tarjeta». */
 export const comoPago = (totalCents: number, pagos: LineaDePago[]) =>
   pagos.length === 1
@@ -108,23 +118,26 @@ const clavePagos = (ps: LineaDePago[]) => ps.map((p) => `${p.method}:${p.amountC
 /**
  * La venta ya guardada con ese id (doble clic, o la respuesta se perdió), o null. Solo se devuelve si es la misma venta:
  * la misma alumna (o el mismo correo, si fue un alta), el mismo paquete, la misma cortesía y los mismos pagos (forma y
- * monto). Si no, `VENTA_REPETIDA`, sin nada de la otra (revisión en xhigh, 2).
+ * monto; `terminal` se lee como «tarjeta»). Si no, `VENTA_REPETIDA`, sin nada de la otra (revisión en xhigh, 2). Las
+ * ventas de caja tienen un renglón (`position` 1), ya entregado: su paquete.
  */
 export async function ventaHecha(db: DbOrTx, ventaId: string, esperada: VentaEsperada): Promise<Venta | null> {
   const [v] = await db
-    .select({ s: packageSale, name: studentPackage.name, classes: studentPackage.classes, typeKey: packageType.key, email: student.email })
-    .from(packageSale)
-    .innerJoin(studentPackage, eq(studentPackage.id, packageSale.packageId))
+    .select({ s: sale, studentId: student.id, packageId: studentPackage.id, name: studentPackage.name, classes: studentPackage.classes, typeKey: packageType.key, email: student.email })
+    .from(sale)
+    .innerJoin(saleLine, and(eq(saleLine.saleId, sale.id), eq(saleLine.position, 1)))
+    .innerJoin(studentPackage, eq(studentPackage.id, saleLine.packageId))
     .innerJoin(packageType, eq(packageType.id, studentPackage.typeId))
-    .innerJoin(student, eq(student.id, packageSale.studentId))
-    .where(eq(packageSale.id, ventaId));
+    .innerJoin(student, eq(student.id, sale.studentId))
+    .where(eq(sale.id, ventaId));
   if (!v) return null;
-  const pagos = await db
-    .select({ method: packageSalePayment.method, amountCents: packageSalePayment.amountCents })
-    .from(packageSalePayment)
-    .where(eq(packageSalePayment.saleId, ventaId))
-    .orderBy(asc(packageSalePayment.method));
-  const mismaAlumna = 'studentId' in esperada.alumna ? v.s.studentId === esperada.alumna.studentId : v.email === esperada.alumna.email.trim().toLowerCase();
+  // Los pagos en pie de caja, como los dice la pantalla («terminal» → «tarjeta»).
+  const guardados = await db
+    .select({ method: payment.method, amountCents: payment.amountCents })
+    .from(payment)
+    .where(and(eq(payment.saleId, ventaId), eq(payment.status, 'pagado'), inArray(payment.method, [...CAJA_METHODS])));
+  const pagos = enOrden(guardados.map((p) => ({ method: PAY_DE[p.method as CajaMethod], amountCents: p.amountCents })));
+  const mismaAlumna = 'studentId' in esperada.alumna ? v.studentId === esperada.alumna.studentId : v.email === esperada.alumna.email.trim().toLowerCase();
   const misma =
     mismaAlumna &&
     v.typeKey === esperada.typeKey &&
@@ -139,7 +152,7 @@ export async function ventaHecha(db: DbOrTx, ventaId: string, esperada: VentaEsp
       .select({ id: booking.id, n: reformer.number })
       .from(booking)
       .leftJoin(reformer, eq(reformer.id, booking.reformerId))
-      .where(and(eq(booking.classId, esperada.classId), eq(booking.studentId, v.s.studentId), eq(booking.createdAt, v.s.createdAt)));
+      .where(and(eq(booking.classId, esperada.classId), eq(booking.studentId, v.studentId), eq(booking.createdAt, v.s.createdAt)));
     if (!b) throw new UserFacingError(VENTA_REPETIDA);
     lugar = b.n ?? undefined;
   }
@@ -150,60 +163,97 @@ export async function ventaHecha(db: DbOrTx, ventaId: string, esperada: VentaEsp
     const guardada: VentaGuardada = { cortesia: v.s.cortesia, totalCents: v.s.totalCents, pagos, ...(lugar !== undefined ? { lugar } : {}) };
     throw new ConLoGuardadoError(VENTA_REPETIDA, guardada);
   }
-  return { ventaId, studentId: v.s.studentId, packageId: v.s.packageId, name: v.name, classes: v.classes, totalCents: v.s.totalCents, cortesia: v.s.cortesia, pagos };
+  return { ventaId, studentId: v.studentId, packageId: v.packageId, name: v.name, classes: v.classes, totalCents: v.s.totalCents, cortesia: v.s.cortesia, pagos };
 }
 
 /**
- * Vende dentro de una transacción ya abierta (alta con paquete, «Llegó sin reserva»). **Bloquea a la alumna** (en
- * `grantPackageTx`): quien la use junto con una clase tiene que bloquear la clase antes, para no invertir el orden de los
- * candados (clase, luego alumna). No revisa `ventaId` repetido: lo hacen las funciones de afuera, antes y después de la
- * transacción; si dos llegan a la vez, la segunda choca con la llave de `package_sale` y se deshace entera.
+ * La muestra ya la tomó otra cuenta con su celular: con qué cuenta, solo a quien tiene «Ver las alumnas» (la misma regla
+ * que `conOtraCuenta`, para-vender.ts; el usuario, 2026-12-09); a quien solo vende o da de alta, el texto que no nombra a
+ * nadie.
+ */
+const otraCuentaPara = (e: Equipo, nombre: string) => new UserFacingError(e.permissions.has('alumnas.ver') ? muestraOtraCuenta(nombre) : MUESTRA_YA_USADA);
+
+/**
+ * Vende dentro de una transacción ya abierta (las tres entradas: vender, alta con paquete y «Llegó sin reserva»). Quien
+ * llama toma antes el candado de caja compartido y, si hay clase, la clase (spec del dinero, §9: caja, clase, alumna);
+ * aquí no se toma la caja: en «Llegó sin reserva» quedaría después de la clase, con el corte esperando en medio.
+ * **Bloquea a la alumna** (`lockStudent`: con su cuenta activa, «No encontramos tu cuenta.», como en el 2). Escribe la
+ * venta `pagada` con la hora `now` del servicio («Llegó sin reserva» y `ventaHecha` la reconocen por ella), su renglón
+ * con la copia del paquete, un pago por forma, un `cobro` de caja por pago, y entrega con `entregarVentaTx` (el paquete,
+ * con su fila, y el recibo). No revisa `ventaId` repetido: lo hacen las funciones de afuera, antes y después de la
+ * transacción; si dos llegan a la vez, la segunda choca con la llave de `sale` y se deshace entera.
  */
 export async function venderEnTx(tx: Tx, e: Equipo, input: { studentId: string } & PaqueteAVender, now: Date): Promise<Venta> {
   const pago = input.pago;
   const actor = puede(e, pago.cortesia ? 'paquetes.cortesia' : 'paquetes.vender');
   if (!isUuid(input.ventaId)) throw new UserFacingError('Revisa los datos.');
-  const [type] = await tx.select().from(packageType).where(eq(packageType.key, input.typeKey));
-  if (!type || !type.visible) throw new UserFacingError('Ese paquete ya no se vende.');
+  const [visto] = await tx.select().from(packageType).where(eq(packageType.key, input.typeKey));
+  if (!visto || !visto.visible) throw new UserFacingError('Ese paquete ya no se vende.');
   // Lo que enseñó la hoja (venta o cortesía): si sus clases o su vigencia ya no son esas, no se da otra cosa (P3-I1).
-  if (input.vio.clases !== type.classes || input.vio.vigenciaDias !== type.validityDays) throw new UserFacingError(PAQUETE_CAMBIO);
-  // En el orden de `PAY_METHODS` (el mismo de `ventaHecha`): la venta repetida se devuelve igual que la primera.
-  const pagos: LineaDePago[] = pago.cortesia
-    ? []
-    : pago.pagos.map((p) => ({ method: p.method, amountCents: p.amountCents })).sort((a, b) => PAY_METHODS.indexOf(a.method) - PAY_METHODS.indexOf(b.method));
+  if (input.vio.clases !== visto.classes || input.vio.vigenciaDias !== visto.validityDays) throw new UserFacingError(PAQUETE_CAMBIO);
+  const pagos: LineaDePago[] = pago.cortesia ? [] : enOrden(pago.pagos.map((p) => ({ method: p.method, amountCents: p.amountCents })));
   if (!pago.cortesia) {
-    if (pago.precioVisto !== type.priceCents) throw new UserFacingError(PRECIO_CAMBIO);
+    if (pago.precioVisto !== visto.priceCents) throw new UserFacingError(PRECIO_CAMBIO);
     // El esquema ya lo revisa; el servicio también, por si lo llaman sin pasar por él.
     if (pagos.length === 0 || pagos.length > PAY_METHODS.length || new Set(pagos.map((p) => p.method)).size !== pagos.length) throw new UserFacingError(PAGOS_REPETIDOS);
     if (pagos.some((p) => !Number.isInteger(p.amountCents) || p.amountCents <= 0)) throw new UserFacingError(PAGOS_NO_SUMAN);
-    if (pagos.reduce((s, p) => s + p.amountCents, 0) !== type.priceCents) throw new UserFacingError(PAGOS_NO_SUMAN);
+    if (pagos.reduce((s, p) => s + p.amountCents, 0) !== visto.priceCents) throw new UserFacingError(PAGOS_NO_SUMAN);
   }
-  const pkg = await grantPackageTx(tx, actor, { studentId: input.studentId, typeKey: input.typeKey }, now).catch((err: unknown) => {
-    // Con qué cuenta la tomó, solo a quien tiene «Ver las alumnas» (la misma regla que `conOtraCuenta`, para-vender.ts; el
-    // usuario, 2026-12-09); a quien solo vende o da de alta, el texto que no nombra a nadie. Nunca sale el error propio.
+  await lockStudent(tx, input.studentId);
+  // Ya con la alumna bloqueada, el paquete otra vez: si entre las dos lecturas cambió su precio, sus clases o su vigencia,
+  // o se ocultó, no se cobra distinto de lo que se revisó; la transacción entera se deshace (P3-I1). Los mismos errores y
+  // en el mismo orden que daba `grantPackageTx` en el 2: si ya no está, «Ese paquete no existe.». Con `for key share` (el
+  // candado que la FK toma al insertar, pero desde aquí): si el paquete se está eliminando (crítica 1, F5), se espera y
+  // luego ya no está, en vez de chocar con la FK al insertar el renglón.
+  const [type] = await tx.select().from(packageType).where(eq(packageType.key, input.typeKey)).for('key share');
+  if (!type) throw new UserFacingError('Ese paquete no existe.');
+  // La muestra, antes que lo demás: es el orden de los errores del 2 (`grantPackageTx` la revisaba antes de que la venta
+  // volviera a mirar si se vende, su precio y sus clases; revisión del dinero, 7). Y el celular antes que la venta, como
+  // pide la spec 3b §7. `darPaqueteTx` lo vuelve a revisar al entregar; aquí, con la alumna bloqueada, ya no cambia.
+  if (type.isTrial) {
+    if (await muestraTomadaTx(tx, input.studentId)) throw new UserFacingError(MUESTRA_UNA_VEZ);
+    await candadoCelularMuestra(tx, input.studentId);
+    const otra = await muestraConMismoCelular(tx, input.studentId);
+    if (otra) throw otraCuentaPara(e, otra.nombre);
+  }
+  if (!type.visible) throw new UserFacingError('Ese paquete ya no se vende.');
+  if (type.priceCents !== visto.priceCents) throw new UserFacingError(PRECIO_CAMBIO);
+  if (type.classes !== visto.classes || type.validityDays !== visto.validityDays) throw new UserFacingError(PAQUETE_CAMBIO);
+  const listaCents = type.priceCents;
+  const totalCents = pago.cortesia ? 0 : listaCents;
+  // En la cortesía, el descuento es su precio de lista (spec del dinero, §3.2, M1).
+  const descuentoCents = listaCents - totalCents;
+  await tx.insert(sale).values({
+    id: input.ventaId, studentId: input.studentId, channel: 'caja', status: 'pagada', listTotalCents: listaCents, discountCents: descuentoCents,
+    totalCents, cortesia: pago.cortesia, expiresAt: null, createdBy: e.id, createdAt: now, paidAt: now,
+  });
+  await tx.insert(saleLine).values({
+    saleId: input.ventaId, position: 1, kind: 'paquete', packageTypeId: type.id, name: type.name, classes: type.classes, validityDays: type.validityDays,
+    isTrial: type.isTrial, listPriceCents: listaCents, discountCents: descuentoCents, totalCents, cortesia: pago.cortesia,
+  });
+  // Antes de entregar: el recibo (dentro de la entrega) copia los pagos.
+  for (const p of pagos) {
+    const [pg] = await tx
+      .insert(payment)
+      .values({ saleId: input.ventaId, method: CAJA_DE[p.method], amountCents: p.amountCents, status: 'pagado', registeredBy: e.id, createdAt: now, paidAt: now })
+      .returning({ id: payment.id });
+    await tx.insert(cashMovement).values({ kind: 'cobro', method: CAJA_DE[p.method], amountCents: p.amountCents, paymentId: pg.id, saleId: input.ventaId, createdBy: e.id, createdAt: now });
+  }
+  await entregarVentaTx(tx, { saleId: input.ventaId, modo: 'caja', actor }, now).catch((err: unknown) => {
+    // Nunca sale el error propio (`MuestraOtraCuentaError`): su texto, según quién vende.
     if (!(err instanceof MuestraOtraCuentaError)) throw err;
-    throw new UserFacingError(e.permissions.has('alumnas.ver') ? muestraOtraCuenta(err.otra.nombre) : MUESTRA_YA_USADA);
+    throw otraCuentaPara(e, err.otra.nombre);
   });
-  // `grantPackageTx` vuelve a leer el paquete ya con la alumna bloqueada: si entre las dos lecturas cambió su precio o se
-  // ocultó, no se cobra distinto de lo que se revisó; la transacción entera se deshace.
-  if (!pkg.visible) throw new UserFacingError('Ese paquete ya no se vende.');
-  if (pkg.priceCents !== type.priceCents) throw new UserFacingError(PRECIO_CAMBIO);
-  // Lo mismo con las clases y la vigencia: si cambiaron entre las dos lecturas, se deshace todo (P3-I1).
-  if (pkg.classes !== type.classes || pkg.validityDays !== type.validityDays) throw new UserFacingError(PAQUETE_CAMBIO);
-  const totalCents = pago.cortesia ? 0 : type.priceCents;
-  await tx.insert(packageSale).values({
-    id: input.ventaId, packageId: pkg.id, studentId: input.studentId, totalCents, listPriceCents: type.priceCents,
-    cortesia: pago.cortesia, soldBy: e.id, createdAt: now,
-  });
-  if (pagos.length > 0) await tx.insert(packageSalePayment).values(pagos.map((p) => ({ saleId: input.ventaId, ...p, createdAt: now })));
+  const [linea] = await tx.select({ packageId: saleLine.packageId }).from(saleLine).where(and(eq(saleLine.saleId, input.ventaId), eq(saleLine.position, 1)));
+  if (!linea?.packageId) throw new Error(`venderEnTx: la venta ${input.ventaId} quedó sin paquete.`);
   const [s] = await tx.select({ name: student.name, lastName: student.lastName }).from(student).where(eq(student.id, input.studentId));
   const quien = `${s.name} ${s.lastName}`.trim();
-  const que = loQueSeLleva(pkg);
+  const que = loQueSeLleva(type);
   await logAudit(tx, {
     actorId: e.id, action: 'alumna.vender', entity: 'alumna', entityId: input.studentId,
     summary: pago.cortesia ? `Le dio ${que} de cortesía a ${quien}` : `Le vendió ${que} a ${quien} · ${comoPago(totalCents, pagos)}`,
   });
-  return { ventaId: input.ventaId, studentId: input.studentId, packageId: pkg.id, name: pkg.name, classes: pkg.classes, totalCents, cortesia: pago.cortesia, pagos };
+  return { ventaId: input.ventaId, studentId: input.studentId, packageId: linea.packageId, name: type.name, classes: type.classes, totalCents, cortesia: pago.cortesia, pagos };
 }
 
 /**
@@ -230,6 +280,8 @@ export async function venderPaquete(db: Db, e: Equipo, input: { studentId: strin
   const esperada = { alumna: { studentId: input.studentId }, typeKey: input.typeKey, pago: input.pago };
   return unaSolaVez(db, input.ventaId, esperada, (v) => v, () =>
     inBookingTx(db, async (tx) => {
+      // Caja primero (spec del dinero, §9): un corte en curso espera a esta venta, o esta al corte.
+      await candadoCaja(tx, 'compartido');
       try {
         return await venderEnTx(tx, e, input, now);
       } catch (err) {
@@ -251,6 +303,8 @@ export async function darDeAltaConPaquete(db: Db, e: Equipo, input: { datos: Dat
   const esperada = { alumna: { email: input.datos.email }, typeKey: input.paquete.typeKey, pago: input.paquete.pago };
   return unaSolaVez(db, input.paquete.ventaId, esperada, (v) => v, () =>
     inBookingTx(db, async (tx) => {
+      // Caja primero (spec del dinero, §9).
+      await candadoCaja(tx, 'compartido');
       const studentId = await crearAlumnaEnTx(tx, e, input.datos, now);
       return venderEnTx(tx, e, { studentId, ...input.paquete }, now);
     }),

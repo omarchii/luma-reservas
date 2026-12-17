@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import type { Db } from '@/db';
-import { auditLog, booking, classSession, freezeRequest, packageSale, student, studentNotification, studentPackage } from '@/db/schema';
+import { auditLog, booking, classSession, freezeRequest, sale, student, studentNotification, studentPackage } from '@/db/schema';
 import { grantPackage } from '@/lib/booking/packages';
 import { NO_ENCONTRADA, SIN_PERMISO } from '@/lib/equipo/acceso';
 import { datosSchema } from '@/lib/equipo/alumna-datos';
@@ -56,7 +56,7 @@ describe('llegó sin reserva', () => {
     const r = await recibirAlumna(db, recepcion, { classId: cls, alumna: { nueva: LUCIA }, paquete: await doce(), llegada: true }, YA_EMPEZO);
     const [b] = await db.select().from(booking).where(eq(booking.id, r.bookingId));
     expect(b).toMatchObject({ studentId: r.studentId, status: 'reservada', attendance: null });
-    expect(await db.select().from(packageSale)).toHaveLength(1);
+    expect(await db.select().from(sale)).toHaveLength(1);
     expect((await db.select().from(auditLog)).map((a) => a.action).sort()).toEqual(['alumna.alta', 'alumna.vender', 'reserva.reservar']);
     // Pregunta 7: ni «reserva hecha» ni «pocas clases».
     expect(await db.select().from(studentNotification).where(eq(studentNotification.studentId, r.studentId))).toEqual([]);
@@ -67,7 +67,7 @@ describe('llegó sin reserva', () => {
     const [x, y] = await Promise.all([recibirAlumna(db, recepcion, input, YA_EMPEZO), recibirAlumna(db, recepcion, input, YA_EMPEZO)]);
     expect(y).toMatchObject({ studentId: x.studentId, bookingId: x.bookingId, packageId: x.packageId });
     expect(await db.select().from(student).where(eq(student.email, 'lucia@correo.mx'))).toHaveLength(1);
-    expect(await db.select().from(packageSale)).toHaveLength(1);
+    expect(await db.select().from(sale)).toHaveLength(1);
     expect(await db.select().from(studentPackage)).toHaveLength(1);
     expect(await db.select().from(booking).where(eq(booking.studentId, x.studentId))).toHaveLength(1);
   });
@@ -85,7 +85,7 @@ describe('llegó sin reserva', () => {
     const recepcion = await makeEquipo(db, 'recepcion');
     await expect(recibirAlumna(db, recepcion, { classId: cls, alumna: { nueva: LUCIA }, paquete: await doce(), llegada: true }, YA_EMPEZO)).rejects.toThrow();
     expect(await db.select().from(student).where(eq(student.email, 'lucia@correo.mx'))).toEqual([]);
-    expect(await db.select().from(packageSale)).toEqual([]);
+    expect(await db.select().from(sale)).toEqual([]);
   });
   it('sin paquete y sin clases: «No le quedan clases para este día.»; ya terminó o el reloj ya la cerró: «Esta clase ya terminó.»', async () => {
     const recepcion = await makeEquipo(db, 'recepcion');
@@ -95,7 +95,7 @@ describe('llegó sin reserva', () => {
     // C1: el reloj la cerró entre el `now` de la acción y la transacción.
     await db.update(classSession).set({ closedAt: at(HOY, '08:05') }).where(eq(classSession.id, cls));
     await expect(recibirAlumna(db, recepcion, { classId: cls, alumna: { studentId: ana }, paquete: await doce(), llegada: true }, YA_EMPEZO)).rejects.toThrow('Esta clase ya terminó.');
-    expect(await db.select().from(packageSale)).toEqual([]);
+    expect(await db.select().from(sale)).toEqual([]);
   });
   it('caso 2 del dinero (2026-12-12): con un paquete que ese día no le sirve (Ilimitado ya usado, en pausa, por empezar), no se vende: antes cobraba y la reserva fallaba', async () => {
     const recepcion = await makeEquipo(db, 'recepcion');
@@ -116,14 +116,14 @@ describe('llegó sin reserva', () => {
     for (const id of [paola, renata, paula]) {
       await expect(recibirAlumna(db, recepcion, { classId: cls, alumna: { studentId: id }, paquete: await doce(), llegada: false }, ANTES)).rejects.toThrow('No le quedan clases para este día.');
     }
-    expect(await db.select().from(packageSale)).toEqual([]);
+    expect(await db.select().from(sale)).toEqual([]);
     expect(await db.select().from(studentPackage)).toHaveLength(paquetes);
     // Con el paquete vencido sí le sirve: el nuevo empieza hoy.
     const rita = await makeStudent(db, 'Rita');
     const deRita = await grantPackage(db, SISTEMA, { studentId: rita, typeKey: '3' }, DIO);
     await db.update(studentPackage).set({ startsOn: '2026-10-01', expiresOn: '2026-11-01' }).where(eq(studentPackage.id, deRita));
     expect(await recibirAlumna(db, recepcion, { classId: cls, alumna: { studentId: rita }, paquete: await doce(), llegada: false }, ANTES)).toMatchObject({ studentId: rita });
-    expect(await db.select().from(packageSale)).toHaveLength(1);
+    expect(await db.select().from(sale)).toHaveLength(1);
   });
   it('llegada solo en una clase de hoy; sin llegada, la ventana de siempre (y con sus avisos)', async () => {
     const recepcion = await makeEquipo(db, 'recepcion');
@@ -148,7 +148,7 @@ describe('llegó sin reserva', () => {
     const cortesia = { ventaId: randomUUID(), typeKey: '12', vio: await vioDe(db, '12'), pago: { cortesia: true as const } };
     await expect(recibirAlumna(db, recepcion, { classId: cls, alumna: { nueva: LUCIA }, paquete: cortesia, llegada: true }, YA_EMPEZO)).rejects.toThrow(SIN_PERMISO);
     expect(await db.select().from(student).where(eq(student.email, 'lucia@correo.mx'))).toEqual([]);
-    expect(await db.select().from(packageSale)).toEqual([]);
+    expect(await db.select().from(sale)).toEqual([]);
   });
   it('el mismo `ventaId` con otra clase u otro paquete: «No pudimos guardar esta venta…», sin datos de la primera ni nada nuevo', async () => {
     const recepcion = await makeEquipo(db, 'recepcion');
@@ -166,7 +166,7 @@ describe('llegó sin reserva', () => {
     });
     // Ya es alumna: la misma venta en otra clase tampoco se devuelve.
     await expect(recibirAlumna(db, recepcion, { classId: tarde, alumna: { studentId: x.studentId }, paquete: p, llegada: false }, YA_EMPEZO)).rejects.toThrow(VENTA_REPETIDA);
-    expect(await db.select().from(packageSale)).toHaveLength(1);
+    expect(await db.select().from(sale)).toHaveLength(1);
     expect(await db.select().from(studentPackage)).toHaveLength(1);
     expect(await db.select({ classId: booking.classId }).from(booking).where(eq(booking.studentId, x.studentId))).toEqual([{ classId: cls }]);
   });
@@ -181,7 +181,7 @@ describe('llegó sin reserva', () => {
     const sinVender = await makeEquipo(db, 'recepcion', { permissions: ['clases.ver_todas', 'reservas.alumnas', 'alumnas.alta'] });
     await expect(recibirAlumna(db, sinVender, input, YA_EMPEZO)).rejects.toThrow(SIN_PERMISO);
     await expect(recibirAlumna(db, await makeEquipo(db, 'coach'), input, YA_EMPEZO)).rejects.toThrow(SIN_PERMISO);
-    expect(await db.select().from(packageSale)).toHaveLength(1);
+    expect(await db.select().from(sale)).toHaveLength(1);
     expect(await db.select().from(booking)).toHaveLength(1);
   });
 });
@@ -195,13 +195,13 @@ describe('la clase se llenó al vender y reservar: «Venderle solo el paquete» 
     const ana = await makeStudent(db, 'Ana');
     const paquete = await doce();
     await expect(recibirAlumna(db, recepcion, { classId: llenaCls, alumna: { studentId: ana }, paquete, llegada: false }, YA_EMPEZO)).rejects.toThrow();
-    expect(await db.select().from(packageSale)).toEqual([]);
+    expect(await db.select().from(sale)).toEqual([]);
     expect(await db.select().from(studentPackage).where(eq(studentPackage.studentId, ana))).toEqual([]);
     // Lo que manda la hoja: la venta de la ficha, con el mismo `ventaId`, el paquete y el pago (sin clase ni lugar).
     const v = await venderPaquete(db, recepcion, { studentId: ana, ...paquete }, YA_EMPEZO);
     const otra = await venderPaquete(db, recepcion, { studentId: ana, ...paquete }, YA_EMPEZO); // doble toque o reintento
     expect(otra).toEqual(v);
-    expect(await db.select().from(packageSale)).toMatchObject([{ id: paquete.ventaId, studentId: ana, totalCents: 210000 }]);
+    expect(await db.select().from(sale)).toMatchObject([{ id: paquete.ventaId, studentId: ana, totalCents: 210000 }]);
     expect(await db.select().from(studentPackage).where(eq(studentPackage.studentId, ana))).toHaveLength(1);
     expect(await db.select().from(booking).where(eq(booking.studentId, ana))).toEqual([]);
   });
@@ -211,6 +211,6 @@ describe('la clase se llenó al vender y reservar: «Venderle solo el paquete» 
     await expect(venderPaquete(db, soloReservar, { studentId: ana, ...(await doce()) }, YA_EMPEZO)).rejects.toThrow(SIN_PERMISO);
     const recepcion = await makeEquipo(db, 'recepcion');
     await expect(venderPaquete(db, recepcion, { studentId: ana, ventaId: randomUUID(), typeKey: '12', vio: await vioDe(db, '12'), pago: { cortesia: true as const } }, YA_EMPEZO)).rejects.toThrow(SIN_PERMISO);
-    expect(await db.select().from(packageSale)).toEqual([]);
+    expect(await db.select().from(sale)).toEqual([]);
   });
 });

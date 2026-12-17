@@ -1487,6 +1487,10 @@ async function main() {
       // el plan de Ajustes lo hace obligatorio (su C4, paso 0). Si la semilla cambia, el servidor truena con `PAQUETE_CAMBIO` y la preparación se para.
       const teresa = await alumnaA('Teresa', 'Ku', { alta: 90 });
       const ventaT = await venderPaquete(db, gerenciaA, { studentId: teresa.id, ventaId: randomUUID(), typeKey: '8', vio: { clases: 8, vigenciaDias: 30 }, pago: { cortesia: false, precioVisto: 145_000, pagos: [{ method: 'efectivo', amountCents: 75_000 }, { method: 'tarjeta', amountCents: 70_000 }] } }, new Date(ahora.getTime() - 20 * DIA_MS));
+      // Desde el 3a la venta vive en las tablas del dinero: sus dos pagos, con «tarjeta» como terminal. Si no, se para aquí.
+      const { payment: pagoA } = await import('../src/db/schema');
+      const pagosT = await db.select({ method: pagoA.method, amountCents: pagoA.amountCents }).from(pagoA).where(eq(pagoA.saleId, ventaT.ventaId));
+      if (pagosT.map((p) => `${p.method}:${p.amountCents}`).sort().join(',') !== 'efectivo:75000,terminal:70000') throw new Error('Datos de Alumnas: la venta de Teresa no quedó en las tablas del dinero (venta y pagos del 3a).');
       const [, , faltaT] = await pasadasA(teresa.id, ventaT.packageId, [[18, 'tomada'], [12, 'tomada'], [6, 'falta']]);
       await devolverClase(db, gerenciaA, { studentId: teresa.id, bookingId: faltaT, motivo: 'se_enfermo' }, ahora);
       const quedanT = (await fichaA(teresa.id)).paquete?.quedan ?? 0;

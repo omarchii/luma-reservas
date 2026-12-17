@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Tx } from '@/db';
-import { booking, classSession, packageSale, packageSalePayment, packageType, student, studentPackage } from '@/db/schema';
+import { booking, classSession, packageType, payment, sale, student, studentPackage } from '@/db/schema';
 import { markAttendance } from '@/lib/booking/attendance';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
@@ -108,7 +108,7 @@ describe('Alumnas del panel con Postgres real', () => {
       const [s] = await ctx.db.select().from(student).where(eq(student.email, correo));
       if (primero === 'llegada') {
         expect(s).toBeDefined();
-        expect(await ctx.db.select().from(packageSale).where(eq(packageSale.studentId, s.id))).toHaveLength(1);
+        expect(await ctx.db.select().from(sale).where(eq(sale.studentId, s.id))).toHaveLength(1);
       } else {
         expect(s, primero).toBeUndefined(); // ni la alumna nueva ni su venta
       }
@@ -185,7 +185,7 @@ describe('Alumnas del panel con Postgres real', () => {
     expect(r.map((x) => x.status)).toEqual(['fulfilled', 'fulfilled']);
     const [x, y] = r as PromiseFulfilledResult<{ packageId: string }>[];
     expect(y.value.packageId).toBe(x.value.packageId);
-    expect(await ctx.db.select().from(packageSale).where(eq(packageSale.studentId, s.id))).toHaveLength(1);
+    expect(await ctx.db.select().from(sale).where(eq(sale.studentId, s.id))).toHaveLength(1);
     expect(await ctx.db.select().from(studentPackage).where(eq(studentPackage.studentId, s.id))).toHaveLength(2); // el de 12 y el vendido
   });
 
@@ -228,8 +228,8 @@ describe('Alumnas del panel con Postgres real', () => {
       const r = await conCambioEnMedio<unknown>(holdStudent(s.id), [vender], () => ponerPrecio('3', original + 5000), []);
       expect(r.map((x) => x.status)).toEqual(['rejected']);
       expect(motivo(r[0])).toBe(PRECIO_CAMBIO);
-      expect(await ctx.db.select().from(packageSale).where(eq(packageSale.id, ventaId))).toHaveLength(0);
-      expect(await ctx.db.select().from(packageSalePayment).where(eq(packageSalePayment.saleId, ventaId))).toHaveLength(0);
+      expect(await ctx.db.select().from(sale).where(eq(sale.id, ventaId))).toHaveLength(0);
+      expect(await ctx.db.select().from(payment).where(eq(payment.saleId, ventaId))).toHaveLength(0);
       expect(await ctx.db.select().from(studentPackage).where(eq(studentPackage.studentId, s.id))).toHaveLength(1); // solo el de 12
       expect(await balanceOf(ctx.db, s.pkg)).toBe(12);
       expect(await invariantesReservas(ctx.db, s.id, NOW)).toEqual([]);
@@ -257,10 +257,10 @@ describe('Alumnas del panel con Postgres real', () => {
       const r = await conCambioEnMedio<unknown>(holdStudent(s.id), [conElDeAntes], () => ponerPrecio('3', nuevo), [conElNuevo]);
       expect(r.map((x) => x.status)).toEqual(['rejected', 'fulfilled']);
       expect(motivo(r[0])).toBe(PRECIO_CAMBIO);
-      expect(await ctx.db.select().from(packageSale).where(eq(packageSale.id, ventaVieja))).toHaveLength(0);
-      const [venta] = await ctx.db.select().from(packageSale).where(eq(packageSale.id, ventaNueva));
-      expect(venta).toMatchObject({ totalCents: nuevo, listPriceCents: nuevo, cortesia: false, studentId: s.id });
-      const pagos = await ctx.db.select().from(packageSalePayment).where(eq(packageSalePayment.saleId, ventaNueva));
+      expect(await ctx.db.select().from(sale).where(eq(sale.id, ventaVieja))).toHaveLength(0);
+      const [venta] = await ctx.db.select().from(sale).where(eq(sale.id, ventaNueva));
+      expect(venta).toMatchObject({ totalCents: nuevo, listTotalCents: nuevo, cortesia: false, studentId: s.id });
+      const pagos = await ctx.db.select().from(payment).where(eq(payment.saleId, ventaNueva));
       expect(pagos.reduce((t, p) => t + p.amountCents, 0)).toBe(nuevo);
       expect(await ctx.db.select().from(studentPackage).where(eq(studentPackage.studentId, s.id))).toHaveLength(2); // el de 12 y el vendido
       expect(await invariantesReservas(ctx.db, s.id, NOW)).toEqual([]);

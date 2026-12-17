@@ -1,6 +1,6 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import type { Db, Tx } from '@/db';
-import { booking, classSession, packageSale, packageType, reformer } from '@/db/schema';
+import { booking, classSession, packageType, reformer, sale } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
 import { bookTx } from '@/lib/booking/book';
 import { CancelChangedError } from '@/lib/booking/cancel';
@@ -10,6 +10,7 @@ import { fechasEnFila } from '@/lib/booking/fila';
 import { settleDueOffers } from '@/lib/booking/offers';
 import { getBookingRules } from '@/lib/booking/rules';
 import { studioDate } from '@/lib/booking/time';
+import { candadoCaja } from '@/lib/dinero/candados';
 import { UserFacingError } from '@/lib/errors';
 import { isStudentId, isUuid } from '@/lib/validation';
 import { NO_ENCONTRADA, acceso, puede, type Equipo } from './acceso';
@@ -29,8 +30,8 @@ export type Recibida = { studentId: string; bookingId: string; reformerNumber: n
 
 /**
  * «Llegó sin reserva» (D-38, 6) y reservarle a una alumna sin clases: quién es, con qué entra, en qué lugar y cómo paga,
- * guardado todo al final en una transacción (D-38, 7). Orden de candados: la clase primero, luego la alumna (la regla de
- * siempre; `venderEnTx` bloquea a la alumna). Si algo falla (el lugar se tomó, ya terminó), no queda ni la alumna nueva
+ * guardado todo al final en una transacción (D-38, 7). Orden de candados: con venta, la caja (compartido); luego la clase
+ * y la alumna (spec del dinero, §9; `venderEnTx` bloquea a la alumna). Si algo falla (el lugar se tomó, ya terminó), no queda ni la alumna nueva
  * ni la venta. Con `llegada`, sin avisos a la alumna (`avisar: false`, pregunta 7). `settleDueOffers` corre antes de
  * revisar que quien actúa ve la clase, igual que en el bloque 1: solo resuelve ofertas vencidas y no hace daño.
  */
@@ -62,6 +63,8 @@ export async function recibirAlumna(db: Db, e: Equipo, input: Recibir, now: Date
       return await inBookingTx(
         db,
         async (tx) => {
+          // Con venta, la caja antes que la clase (spec del dinero, §9); sin venta no se toma: no mueve dinero.
+          if (input.paquete) await candadoCaja(tx, 'compartido');
           const cls = await lockClass(tx, input.classId);
           if (!acceso(e, cls, now, await getBookingRules(tx)).ver) throw new UserFacingError(NO_ENCONTRADA);
           if (input.llegada && cls.localDate !== studioDate(now)) throw new UserFacingError('Esa clase no es de hoy.');
@@ -97,7 +100,7 @@ export async function recibirAlumna(db: Db, e: Equipo, input: Recibir, now: Date
       .from(booking)
       .innerJoin(reformer, eq(reformer.id, booking.reformerId))
       // La reserva que se guardó con esa venta (misma hora del servicio), si sigue en pie.
-      .innerJoin(packageSale, and(eq(packageSale.id, venta.ventaId), eq(packageSale.createdAt, booking.createdAt)))
+      .innerJoin(sale, and(eq(sale.id, venta.ventaId), eq(sale.createdAt, booking.createdAt)))
       .where(and(eq(booking.classId, input.classId), eq(booking.studentId, venta.studentId), inArray(booking.status, HOLDING)));
     if (!b) throw new UserFacingError('Revisa los datos.');
     return { studentId: venta.studentId, bookingId: b.id, reformerNumber: b.n, packageId: b.packageId, venta };

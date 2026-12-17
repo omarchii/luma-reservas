@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import type { Db } from '@/db';
-import { booking, packageSale, student, studentPackage } from '@/db/schema';
+import { booking, sale, student, studentPackage } from '@/db/schema';
 import { hasTakenClass } from '@/lib/alumna/precios';
 import { MUESTRA_YA_USADA, MuestraOtraCuentaError, muestraOtraCuenta } from '@/lib/booking/muestra';
 import { grantPackage } from '@/lib/booking/packages';
@@ -80,7 +80,7 @@ describe('la clase muestra, una vez por persona (también por celular)', () => {
     // Fuera del panel (el sistema; el cobro en línea del 3), el error no trae el nombre de la otra cuenta.
     await expect(grantPackage(db, SISTEMA, { studentId: bea, typeKey: 'muestra' }, NOW)).rejects.toThrow(MUESTRA_YA_USADA);
     expect(await db.select().from(studentPackage).where(eq(studentPackage.studentId, bea))).toEqual([]);
-    expect(await db.select().from(packageSale)).toHaveLength(1);
+    expect(await db.select().from(sale)).toHaveLength(1);
     await expect(
       venderPaquete(db, g, { studentId: bea, ventaId: randomUUID(), typeKey: '3', vio: await vioDe(db, '3'), pago: { cortesia: false, precioVisto: 60000, pagos: [{ method: 'efectivo', amountCents: 60000 }] } }, NOW),
     ).resolves.toMatchObject({ name: '3 clases' });
@@ -179,7 +179,7 @@ describe('al vender, el nombre de la otra cuenta solo a quien tiene «Ver las al
     await sinNombre(darMuestra(bea, true, await con('paquetes.cortesia')));
     await expect(darMuestra(bea, false, await con('paquetes.vender', 'alumnas.ver'))).rejects.toThrow(OTRA_CUENTA);
     await expect(darMuestra(bea, true, await con('paquetes.cortesia', 'alumnas.ver'))).rejects.toThrow(OTRA_CUENTA);
-    expect(await db.select().from(packageSale)).toHaveLength(1);
+    expect(await db.select().from(sale)).toHaveLength(1);
   });
 
   it('el alta con la muestra: igual, y no deja a la alumna nueva', async () => {

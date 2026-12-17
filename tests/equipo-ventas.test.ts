@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import type { Db } from '@/db';
-import { auditLog, creditMovement, packageSale, packageSalePayment, packageType, student, studentPackage } from '@/db/schema';
+import { auditLog, cashMovement, creditMovement, packageType, payment, receipt, sale, saleLine, student, studentPackage } from '@/db/schema';
 import { SIN_PERMISO } from '@/lib/equipo/acceso';
 import { datosSchema } from '@/lib/equipo/alumna-datos';
 import * as ventas from '@/lib/equipo/ventas';
@@ -52,17 +52,24 @@ beforeEach(async () => {
 });
 
 describe('vender un paquete', () => {
-  it('Recepción vende 12 clases en efectivo: el paquete, su venta con su pago, la hora del servicio y la bitácora', async () => {
+  it('Recepción vende 12 clases en efectivo: el paquete, su venta pagada con su renglón y su pago, el cobro de caja, el recibo, la hora del servicio y la bitácora', async () => {
     const recepcion = await makeEquipo(db, 'recepcion');
     const ventaId = randomUUID();
     const r = await venderPaquete(db, recepcion, { studentId: ana, ventaId, typeKey: '12', vio: await vioDe(db, '12'), pago: en('efectivo', 210000) }, NOW);
     expect(r).toMatchObject({ ventaId, studentId: ana, totalCents: 210000, cortesia: false, pagos: [{ method: 'efectivo', amountCents: 210000 }], name: '12 clases', classes: 12 });
     const [p] = await db.select().from(studentPackage).where(eq(studentPackage.id, r.packageId));
-    expect(p).toMatchObject({ origin: 'recepcion', createdBy: recepcion.id });
-    expect(await db.select().from(packageSale)).toMatchObject([
-      { id: ventaId, packageId: r.packageId, studentId: ana, totalCents: 210000, listPriceCents: 210000, cortesia: false, soldBy: recepcion.id, createdAt: NOW },
+    // Lo que da una venta de caja nueva es `venta` (decisión 6 del plan del 3a); las copiadas del 2 conservan `recepcion`.
+    expect(p).toMatchObject({ origin: 'venta', createdBy: recepcion.id });
+    expect(await db.select().from(sale)).toMatchObject([
+      { id: ventaId, studentId: ana, channel: 'caja', status: 'pagada', listTotalCents: 210000, discountCents: 0, totalCents: 210000, cortesia: false, createdBy: recepcion.id, createdAt: NOW, paidAt: NOW, expiresAt: null },
     ]);
-    expect(await db.select().from(packageSalePayment)).toMatchObject([{ saleId: ventaId, method: 'efectivo', amountCents: 210000, createdAt: NOW }]);
+    expect(await db.select().from(saleLine)).toMatchObject([
+      { saleId: ventaId, position: 1, kind: 'paquete', packageId: r.packageId, name: '12 clases', classes: 12, validityDays: 30, isTrial: false, listPriceCents: 210000, discountCents: 0, totalCents: 210000, cortesia: false, deliveryIssue: null },
+    ]);
+    const pagos = await db.select().from(payment);
+    expect(pagos).toMatchObject([{ saleId: ventaId, method: 'efectivo', amountCents: 210000, status: 'pagado', provider: null, registeredBy: recepcion.id, createdAt: NOW, paidAt: NOW }]);
+    expect(await db.select().from(cashMovement)).toMatchObject([{ kind: 'cobro', method: 'efectivo', amountCents: 210000, paymentId: pagos[0].id, saleId: ventaId, cutId: null, createdBy: recepcion.id }]);
+    expect(await db.select().from(receipt)).toMatchObject([{ kind: 'pago', saleId: ventaId, prefix: 'L-', number: 1, status: 'vigente' }]);
     const [a] = await db.select().from(auditLog);
     expect(a).toMatchObject({ action: 'alumna.vender', entity: 'alumna', entityId: ana, summary: 'Le vendió 12 clases a Ana Pérez · $2,100 en efectivo' });
     // «Lo último» del Inicio lo enseña sin el cobro (el dinero no entra en el Inicio).
@@ -84,7 +91,8 @@ describe('vender un paquete', () => {
     const pago = { cortesia: false as const, precioVisto: 210000, pagos: [{ method: 'efectivo' as const, amountCents: 100000 }, { method: 'tarjeta' as const, amountCents: 110000 }] };
     const r = await venderPaquete(db, recepcion, { studentId: ana, ventaId: randomUUID(), typeKey: '12', vio: await vioDe(db, '12'), pago }, NOW);
     expect(r.totalCents).toBe(210000);
-    expect((await db.select().from(packageSalePayment)).map((x) => [x.method, x.amountCents]).sort()).toEqual([['efectivo', 100000], ['tarjeta', 110000]]);
+    expect((await db.select().from(payment)).map((x) => [x.method, x.amountCents]).sort()).toEqual([['efectivo', 100000], ['terminal', 110000]]);
+    expect((await db.select().from(cashMovement)).map((m) => [m.kind, m.method, m.amountCents]).sort()).toEqual([['cobro', 'efectivo', 100000], ['cobro', 'terminal', 110000]]);
     expect((await db.select().from(auditLog))[0].summary).toBe('Le vendió 12 clases a Ana Pérez · $2,100: $1,000 en efectivo y $1,100 con tarjeta');
   });
   it('si los pagos no suman el precio o repiten forma, no guarda nada', async () => {
@@ -95,7 +103,7 @@ describe('vender un paquete', () => {
     await expect(venderPaquete(db, recepcion, { studentId: ana, ventaId: randomUUID(), typeKey: '12', vio: await vioDe(db, '12'), pago: repetido }, NOW)).rejects.toThrow(PAGOS_REPETIDOS);
     expect(pagoSchema.safeParse(repetido).success).toBe(false);
     expect(await db.select().from(studentPackage)).toEqual([]);
-    expect(await db.select().from(packageSale)).toEqual([]);
+    expect(await db.select().from(sale)).toEqual([]);
   });
   it('si el precio cambió mientras se cobraba, no guarda nada', async () => {
     const recepcion = await makeEquipo(db, 'recepcion');
@@ -108,8 +116,11 @@ describe('vender un paquete', () => {
     const gerencia = await makeEquipo(db, 'duena');
     const r = await venderPaquete(db, gerencia, { studentId: ana, ventaId: randomUUID(), typeKey: '3', vio: await vioDe(db, '3'), pago: { cortesia: true } }, NOW);
     expect(r).toMatchObject({ totalCents: 0, cortesia: true, pagos: [] });
-    expect(await db.select().from(packageSale)).toMatchObject([{ totalCents: 0, listPriceCents: 60000, cortesia: true }]);
-    expect(await db.select().from(packageSalePayment)).toEqual([]);
+    expect(await db.select().from(sale)).toMatchObject([{ status: 'pagada', totalCents: 0, listTotalCents: 60000, discountCents: 60000, cortesia: true }]);
+    expect(await db.select().from(saleLine)).toMatchObject([{ cortesia: true, listPriceCents: 60000, discountCents: 60000, totalCents: 0 }]);
+    expect(await db.select().from(payment)).toEqual([]);
+    expect(await db.select().from(cashMovement)).toEqual([]);
+    expect(await db.select().from(receipt)).toEqual([]); // la cortesía no lleva recibo (spec del dinero, §10)
     expect((await db.select().from(auditLog))[0].summary).toBe('Le dio 3 clases de cortesía a Ana Pérez');
   });
   it('el doble envío con el mismo `ventaId`: una sola venta y un solo paquete', async () => {
@@ -120,8 +131,17 @@ describe('vender un paquete', () => {
     const z = await venderPaquete(db, recepcion, input, NOW);
     expect(z).toEqual(x);
     expect(await db.select().from(studentPackage)).toHaveLength(1);
-    expect(await db.select().from(packageSale)).toHaveLength(1);
-    expect(await db.select().from(packageSalePayment)).toHaveLength(1);
+    expect(await db.select().from(sale)).toHaveLength(1);
+    expect(await db.select().from(payment)).toHaveLength(1);
+  });
+  it('«tarjeta» de la pantalla se guarda como terminal; el mismo envío con tarjeta devuelve la misma venta, con «tarjeta»', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    const input = { studentId: ana, ventaId: randomUUID(), typeKey: '12', vio: await vioDe(db, '12'), pago: en('tarjeta', 210000) };
+    const primera = await venderPaquete(db, recepcion, input, NOW);
+    expect((await db.select().from(payment)).map((p) => p.method)).toEqual(['terminal']);
+    expect(await venderPaquete(db, recepcion, input, NOW)).toEqual(primera);
+    expect(primera.pagos).toEqual([{ method: 'tarjeta', amountCents: 210000 }]);
+    expect(await db.select().from(payment)).toHaveLength(1);
   });
   it('los mismos pagos en otro orden son el mismo envío: devuelve la misma venta, igual', async () => {
     const recepcion = await makeEquipo(db, 'recepcion');
@@ -131,8 +151,8 @@ describe('vender un paquete', () => {
     const x = await venderPaquete(db, recepcion, { studentId: ana, ventaId, typeKey: '12', vio: await vioDe(db, '12'), pago: { cortesia: false, precioVisto: 210000, pagos: [tarjeta, efectivo] } }, NOW);
     const y = await venderPaquete(db, recepcion, { studentId: ana, ventaId, typeKey: '12', vio: await vioDe(db, '12'), pago: { cortesia: false, precioVisto: 210000, pagos: [efectivo, tarjeta] } }, NOW);
     expect(y).toEqual(x);
-    expect(await db.select().from(packageSale)).toHaveLength(1);
-    expect(await db.select().from(packageSalePayment)).toHaveLength(2);
+    expect(await db.select().from(sale)).toHaveLength(1);
+    expect(await db.select().from(payment)).toHaveLength(2);
   });
   it('el mismo `ventaId` con la cortesía cambiada: VENTA_REPETIDA, en los dos sentidos', async () => {
     const gerencia = await makeEquipo(db, 'duena');
@@ -142,7 +162,7 @@ describe('vender un paquete', () => {
     const pagada = randomUUID();
     await venderPaquete(db, gerencia, { studentId: ana, ventaId: pagada, typeKey: '12', vio: await vioDe(db, '12'), pago: en('efectivo', 210000) }, NOW);
     await expect(venderPaquete(db, gerencia, { studentId: ana, ventaId: pagada, typeKey: '12', vio: await vioDe(db, '12'), pago: { cortesia: true } }, NOW)).rejects.toThrow(VENTA_REPETIDA);
-    expect(await db.select().from(packageSale)).toHaveLength(2);
+    expect(await db.select().from(sale)).toHaveLength(2);
     expect(await db.select().from(studentPackage)).toHaveLength(2);
   });
   it('sin pasar por el esquema: montos con centavos partidos, negativos o en cero no se guardan aunque sumen el precio', async () => {
@@ -154,8 +174,8 @@ describe('vender un paquete', () => {
     await expect(conPagos([{ method: 'efectivo', amountCents: 210000 }, { method: 'tarjeta', amountCents: 0 }])).rejects.toThrow(PAGOS_NO_SUMAN);
     await expect(conPagos([])).rejects.toThrow(PAGOS_REPETIDOS);
     expect(await db.select().from(studentPackage)).toEqual([]);
-    expect(await db.select().from(packageSale)).toEqual([]);
-    expect(await db.select().from(packageSalePayment)).toEqual([]);
+    expect(await db.select().from(sale)).toEqual([]);
+    expect(await db.select().from(payment)).toEqual([]);
   });
   it('el mismo `ventaId` con otro paquete, otros pagos u otra alumna: VENTA_REPETIDA, sin enseñar la que ya existe', async () => {
     const recepcion = await makeEquipo(db, 'recepcion');
@@ -167,7 +187,7 @@ describe('vender un paquete', () => {
     await expect(venderPaquete(db, recepcion, { studentId: ana, ventaId, typeKey: '12', vio: await vioDe(db, '12'), pago: en('tarjeta', 210000) }, NOW)).rejects.toThrow(VENTA_REPETIDA);
     const bea = await makeStudent(db, 'Bea');
     await expect(venderPaquete(db, recepcion, { studentId: bea, ventaId, typeKey: '12', vio: await vioDe(db, '12'), pago: en('efectivo', 210000) }, NOW)).rejects.toThrow(VENTA_REPETIDA);
-    expect(await db.select().from(packageSale)).toHaveLength(1);
+    expect(await db.select().from(sale)).toHaveLength(1);
     expect(await db.select().from(studentPackage)).toHaveLength(1);
   });
   it('caso 15 del dinero: la misma alumna con otra forma de pago dice con qué forma quedó, sin vender otra ni cambiarla; otra alumna, nada', async () => {
@@ -186,8 +206,8 @@ describe('vender un paquete', () => {
     expect(deOtra).toMatchObject({ message: VENTA_REPETIDA });
     expect(deOtra).not.toBeInstanceOf(ConLoGuardadoError);
     // Una sola venta, con su forma de antes.
-    expect(await db.select().from(packageSale)).toHaveLength(1);
-    expect((await db.select().from(packageSalePayment)).map((p) => p.method)).toEqual(['efectivo']);
+    expect(await db.select().from(sale)).toHaveLength(1);
+    expect((await db.select().from(payment)).map((p) => p.method)).toEqual(['efectivo']);
     expect(await db.select().from(studentPackage)).toHaveLength(1);
     // Repartida en dos pagos, o cortesía: también.
     const dos = randomUUID();
@@ -205,6 +225,11 @@ describe('vender un paquete', () => {
     await expect(venderPaquete(db, recepcion, { studentId: ana, ventaId: randomUUID(), typeKey: '3', vio: await vioDe(db, '3'), pago: en('efectivo', 60000) }, NOW)).rejects.toThrow('Ese paquete ya no se vende.');
     await venderPaquete(db, recepcion, { studentId: ana, ventaId: randomUUID(), typeKey: 'muestra', vio: await vioDe(db, 'muestra'), pago: en('efectivo', 15000) }, NOW);
     await expect(venderPaquete(db, recepcion, { studentId: ana, ventaId: randomUUID(), typeKey: 'muestra', vio: await vioDe(db, 'muestra'), pago: en('efectivo', 15000) }, NOW)).rejects.toThrow('La clase muestra es una sola vez.');
+    // La venta que no se hizo no deja venta, ni cobro, ni recibo, ni gasta folio.
+    expect(await db.select().from(sale)).toHaveLength(1);
+    expect(await db.select().from(cashMovement)).toHaveLength(1);
+    await venderPaquete(db, recepcion, { studentId: ana, ventaId: randomUUID(), typeKey: '12', vio: await vioDe(db, '12'), pago: en('efectivo', 210000) }, NOW);
+    expect((await db.select().from(receipt)).map((x) => x.number).sort()).toEqual([1, 2]);
   });
   it('con uno vigente, el nuevo espera en fila', async () => {
     await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '12' }, NOW);
@@ -227,13 +252,13 @@ describe('alumna nueva con paquete', () => {
     // La misma venta otra vez: devuelve la de antes, no dice «Ese correo ya es de otra alumna.».
     expect((await darDeAltaConPaquete(db, recepcion, { datos, paquete }, NOW)).studentId).toBe(r.studentId);
     expect(await db.select().from(student).where(eq(student.email, 'lucia@correo.mx'))).toHaveLength(1);
-    expect(await db.select().from(packageSale)).toHaveLength(1);
+    expect(await db.select().from(sale)).toHaveLength(1);
     // El mismo `ventaId` con otro correo u otro paquete no devuelve la venta de Lucía.
     const otra = datosSchema.parse({ name: 'Marta', lastName: 'Ruiz', phone: '9981115539', email: 'marta@correo.mx' });
     await expect(darDeAltaConPaquete(db, recepcion, { datos: otra, paquete }, NOW)).rejects.toThrow(VENTA_REPETIDA);
     await expect(darDeAltaConPaquete(db, recepcion, { datos, paquete: { ...paquete, typeKey: '3', vio: await vioDe(db, '3'), pago: en('efectivo', 60000) } }, NOW)).rejects.toThrow(VENTA_REPETIDA);
     expect(await db.select().from(student).where(eq(student.email, 'marta@correo.mx'))).toEqual([]);
-    expect(await db.select().from(packageSale)).toHaveLength(1);
+    expect(await db.select().from(sale)).toHaveLength(1);
   });
   it('sin «Vender un paquete» (o «Cortesía») no devuelve la venta ya hecha aunque el envío sea el mismo', async () => {
     const recepcion = await makeEquipo(db, 'recepcion');
