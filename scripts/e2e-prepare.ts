@@ -1931,6 +1931,17 @@ async function main() {
     await conContrasena('acceso-c15b-telefono@prueba.mx', 'Sofía', 'Reformer2026', true);
     await conContrasena('acceso-c15b-computadora@prueba.mx', 'Sofía', 'Reformer2026', true);
 
+    // Los casos y las fotos del acceso (contrasena.alumna.ts y capturas-acceso.alumna.ts): una cuenta por caso y por proyecto
+    // (`acceso-<caso>-<telefono|computadora>`), porque los dos proyectos comparten la base y el tope es de 5 códigos por
+    // correo cada 15 minutos (dos por cuenta y corrida, contando el reintento de la CI).
+    for (const p of ['telefono', 'computadora']) {
+      // Con contraseña y ya ofrecida (entran con ella, sin código): entra, cinco fallos, Tu cuenta, el teclado de Mis datos.
+      for (const caso of ['entra', 'muchos', 'cambia', 'teclado', 'medidas']) await conContrasena(`acceso-${caso}-${p}@prueba.mx`, 'Lucía', 'Reformer2026', true);
+      // Entran con código: sin contraseña y sin ofrecérsela («Crea tu contraseña.» sale tras el código), y con ella («Tu contraseña nueva.»).
+      for (const caso of ['tras-sin', 'tec-sin']) await conContrasena(`acceso-${caso}-${p}@prueba.mx`, 'Mariana', null, false);
+      await conContrasena(`acceso-tras-con-${p}@prueba.mx`, 'Valeria', 'Reformer2026', true);
+    }
+
     // La escena del dibujo de Tu cuenta › Contraseña: al final, con lo de arriba ya hecho (busca una clase de las 10:00 sin reservas).
     if (ESCENA_ACCESO) {
       const escena = await import('./e2e-datos-escena-acceso');

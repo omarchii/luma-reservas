@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { and, asc, eq, gt } from 'drizzle-orm';
+import { and, asc, eq, gt, lt } from 'drizzle-orm';
 import sharp from 'sharp';
 import type { Db } from '../src/db';
 import { booking, classSession, creditMovement, reformer, student, studentHealth, studentNotification, studentPackage, teamMember } from '../src/db/schema';
@@ -92,6 +92,8 @@ export async function prepararEscenaAcceso(db: Db, ahora: Date) {
   await db.update(teamMember).set({ photoId: foto.id }).where(eq(teamMember.id, mary.id));
   await refreshStartupPublication(db);
 
+  await prepararHorarioDeEntrar(db, ahora, mary.id);
+
   // La primera clase de las 10:00 que viene con el reformer 3 libre (la fecha más cerca del «Hoy» del dibujo), con Mary Tere.
   const [tres] = await db.select({ id: reformer.id }).from(reformer).where(eq(reformer.number, 3));
   const clases = await db
@@ -113,4 +115,31 @@ export async function prepararEscenaAcceso(db: Db, ahora: Date) {
     }
   }
   throw new Error('Escena de acceso: no hay una clase de las 10:00 con el reformer 3 libre.');
+}
+
+/**
+ * El Horario que se ve detrás de Entrar y de «Crea tu cuenta» en el dibujo (`j-ent-*`, `j-cta-*`): las clases de las 8:00, las 9:00
+ * y las 10:00 con Mary Tere y la de las 6:00 PM con Valeria, las dos con su foto, y ninguna otra. Las próximas dos semanas, para que a
+ * cualquier día que llegue la corrida el horario salga igual. Va en la misma escena (CAPTURAS_ESCENA_ACCESO): sin ella
+ * nada cambia, y la red de las demás pantallas no la lleva (cambiaría la foto de las coaches y sus filtros).
+ */
+async function prepararHorarioDeEntrar(db: Db, ahora: Date, maryId: string) {
+  const [valeria] = await db.select({ id: teamMember.id }).from(teamMember).where(eq(teamMember.name, 'Valeria de Santiago Ruiz'));
+  if (!valeria) throw new Error('Escena de acceso: no está la ficha de Valeria.');
+  const retrato = await sharp(readFileSync('docs/diseno/p3/_fuente/.cache/a-va.webp')).resize(1000, 1500, { fit: 'cover' }).jpeg({ quality: 92 }).toBuffer();
+  const foto = await storePhoto(db, diskStorage(), retrato, 'equipo', 'center', null);
+  await db.update(teamMember).set({ photoId: foto.id }).where(eq(teamMember.id, valeria.id));
+  const hasta = new Date(ahora.getTime() + 14 * 86_400_000);
+  const clases = await db
+    .select({ id: classSession.id, startsAt: classSession.startsAt })
+    .from(classSession)
+    .where(and(gt(classSession.startsAt, ahora), lt(classSession.startsAt, hasta), eq(classSession.status, 'programada')));
+  for (const c of clases) {
+    const hora = studioTime(c.startsAt);
+    const coachId = ['08:00', '09:00', '10:00'].includes(hora) ? maryId : hora === '18:00' ? valeria.id : null;
+    if (coachId) await db.update(classSession).set({ coachId }).where(eq(classSession.id, c.id));
+    // Las clases de otra hora (las de las pruebas, a minutos raros) no salen en el dibujo: el Horario solo enseña las programadas.
+    else await db.update(classSession).set({ status: 'cancelada' }).where(eq(classSession.id, c.id));
+  }
+  await refreshStartupPublication(db);
 }

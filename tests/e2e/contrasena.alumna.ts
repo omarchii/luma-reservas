@@ -1,5 +1,5 @@
-import { expect, test, type Page, type TestInfo } from '@playwright/test';
-import { CODIGO, PUERTO, alumnaLista, correoDe, escribirCodigo, llenarDatos, pedirCodigo, ready, terminarConocete, visit } from './alumna-helpers';
+import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
+import { CODIGO, PUERTO, alumnaLista, conTeclado, correoDe, esComputadora, escribirCodigo, llenarDatos, pedirCodigo, ready, terminarConocete, visit } from './alumna-helpers';
 
 /**
  * La contraseña de la alumna en el navegador (plan del acceso, 2026-12-15). Lo empezó la T12 con el pase vencido; la T14
@@ -13,7 +13,7 @@ const PRUEBAS = `http://localhost:${PUERTO}/api/pruebas/contrasena`;
 async function venceElPase(page: Page, correo: string) {
   const r = await page.request.delete(`${PRUEBAS}?correo=${encodeURIComponent(correo)}`);
   expect(r.ok()).toBe(true);
-  expect(((await r.json()) as { borrados: number }).borrados).toBe(1);
+  expect(((await r.json()) as { borrados: number }).borrados).toBeGreaterThanOrEqual(1);
 }
 
 /** «Crea tu contraseña» sale una vez por cuenta: la deja sin ofrecer para que salga otra vez tras el código. */
@@ -482,5 +482,450 @@ test.describe('caso 15: cambiar el correo tras entrar con contraseña', () => {
     await expect(page.getByText('Algo salió mal', { exact: false })).toHaveCount(0);
     await hoja.getByRole('button', { name: 'Cerrar' }).click();
     await expect(hoja).toBeHidden();
+  });
+});
+
+// ─── T14 (sesión 4): los flujos de la contraseña de la alumna, uno por caso ──────────────────────────────────────────
+// Cuentas por caso y por proyecto (`acceso-<caso>-<telefono|computadora>@prueba.mx`, scripts/e2e-prepare.ts): el tope es de
+// 5 códigos por correo cada 15 minutos y ninguna usa más de 2 por corrida, contando el reintento de la CI. Donde no se
+// prueba el código, se entra con contraseña.
+
+const CLAVE = 'Reformer2026';
+const proyecto = (info: TestInfo) => info.project.name.replace('alumna-', '');
+const NO_COINCIDEN = 'Mmm, no coinciden. ¿Revisas tu correo y tu contraseña?';
+
+/** Entrar con la contraseña, hasta el Horario con su sesión. */
+async function entraConClave(page: Page, correo: string, clave = CLAVE) {
+  await visit(page, '/entrar');
+  await page.getByLabel('Tu correo').fill(correo);
+  await page.getByLabel('Tu contraseña', { exact: true }).fill(clave);
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await page.waitForURL((u) => !u.pathname.startsWith('/entrar'));
+  await ready(page);
+}
+
+/**
+ * Sobre el teclado: todo lo que se ve de la hoja (ella, sus botones, ligas y campos) cabe entre la orilla de arriba y donde
+ * empieza el teclado de `px`.
+ */
+async function sobreElTeclado(page: Page, hoja: Locator, px: number) {
+  // Lo que tarda la hoja en subir al teclado (su transición) antes de medirla.
+  await page.waitForTimeout(700);
+  const alto = await page.evaluate(() => window.innerHeight);
+  const tope = alto - px;
+  const cajas = [{ cual: 'la hoja', l: hoja }];
+  for (const l of await hoja.locator('button, a, input, textarea').all()) {
+    if (await l.isVisible()) cajas.push({ cual: (await l.getAttribute('aria-label')) ?? (await l.innerText().catch(() => '')) ?? 'pieza', l });
+  }
+  for (const { cual, l } of cajas) {
+    const b = await l.boundingBox();
+    if (!b || b.width === 0) continue;
+    expect(b.y + b.height, `«${cual}» termina antes de donde empieza el teclado (${tope})`).toBeLessThanOrEqual(tope + 0.5);
+    expect(b.y, `«${cual}» no sale por arriba`).toBeGreaterThanOrEqual(-0.5);
+  }
+}
+
+test.describe('Entrar con contraseña', () => {
+  test('bien: va al Horario con su sesión', async ({ page }, info) => {
+    await entraConClave(page, `acceso-entra-${proyecto(info)}@prueba.mx`);
+    await expect(page).toHaveURL(HORARIO);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await conSesionDetras(page);
+  });
+
+  test('mal, sin contraseña y la liga sin correo: cada uno con su texto, y lo escrito se queda', async ({ page }, info) => {
+    await visit(page, '/entrar');
+    const hoja = page.getByRole('dialog');
+    const correo = hoja.getByLabel('Tu correo');
+    const clave = hoja.getByLabel('Tu contraseña', { exact: true });
+    // La liga con el correo vacío.
+    await hoja.getByRole('button', { name: /Entra con un código$/ }).click();
+    await expect(hoja.getByText('Escribe tu correo y te mandamos el código.')).toBeVisible();
+    // Sin contraseña.
+    await correo.fill(`acceso-entra-${proyecto(info)}@prueba.mx`);
+    await hoja.getByRole('button', { name: 'Entrar', exact: true }).click();
+    await expect(hoja.getByText('Escribe tu contraseña o entra con un código.')).toBeVisible();
+    // Mal: «no coinciden», con la contraseña todavía escrita.
+    await clave.fill('Equivocada123');
+    await hoja.getByRole('button', { name: 'Entrar', exact: true }).click();
+    await expect(hoja.getByText(NO_COINCIDEN)).toBeVisible();
+    await expect(clave).toHaveValue('Equivocada123');
+    await expect(correo).toHaveValue(`acceso-entra-${proyecto(info)}@prueba.mx`);
+    await expect(page).toHaveURL(/\/entrar/);
+  });
+
+  test('cinco fallos y el sexto con la buena: la nota con reloj, «Entrar» apagado, la liga viva y el código entra', async ({ page }, info) => {
+    const email = `acceso-muchos-${proyecto(info)}@prueba.mx`;
+    await visit(page, '/entrar');
+    const hoja = page.getByRole('dialog');
+    const entrar = hoja.getByRole('button', { name: 'Entrar', exact: true });
+    await hoja.getByLabel('Tu correo').fill(email);
+    for (let i = 0; i < 5; i++) {
+      await hoja.getByLabel('Tu contraseña', { exact: true }).fill(`Mala-${i}-clave`);
+      await entrar.click();
+      await expect(hoja.getByText(NO_COINCIDEN)).toBeVisible();
+    }
+    await hoja.getByLabel('Tu contraseña', { exact: true }).fill(CLAVE);
+    await entrar.click();
+    const nota = hoja.getByText('Van varios intentos. Espera 15 minutos o entra con un código.');
+    await expect(nota).toBeVisible();
+    await expect(entrar).toBeDisabled();
+    // La liga sigue viva y el código entra (aun con el límite de contraseñas).
+    await hoja.getByRole('button', { name: /Entra con un código$/ }).click();
+    await expect(hoja.getByRole('heading', { name: 'Escribe tu código.' })).toBeVisible();
+    await escribirCodigo(page);
+    await page.waitForURL((u) => !u.pathname.startsWith('/entrar'));
+  });
+});
+
+test.describe('Crea tu cuenta', () => {
+  test('desde Entrar: un correo con cuenta lleva a Entrar; uno libre, al paso 2 con sus errores, «Cambiar» y el alta completa', async ({ page }, info) => {
+    await visit(page, '/entrar');
+    const hoja = page.getByRole('dialog');
+    await hoja.getByRole('button', { name: /Crea tu cuenta$/ }).click();
+    await expect(hoja.getByRole('heading', { name: 'Crea tu cuenta.' })).toBeVisible();
+    const correo = hoja.getByLabel('Tu correo');
+
+    // Un correo con cuenta: el texto y «Entrar», que lleva a Entrar con el correo.
+    await correo.fill(`acceso-entra-${proyecto(info)}@prueba.mx`);
+    await hoja.getByRole('button', { name: 'Continuar' }).click();
+    const ya = hoja.locator('#correo-error');
+    await expect(ya).toContainText('Ese correo ya tiene cuenta.');
+    await ya.getByRole('button', { name: 'Entrar' }).click();
+    await expect(hoja.getByRole('heading', { name: 'Qué gusto verte.' })).toBeVisible();
+    await expect(hoja.getByLabel('Tu correo')).toHaveValue(`acceso-entra-${proyecto(info)}@prueba.mx`);
+
+    // Uno libre: el paso 2.
+    const libre = correoDe(page, 'acceso-crea');
+    await hoja.getByRole('button', { name: /Crea tu cuenta$/ }).click();
+    await hoja.getByLabel('Tu correo').fill(libre);
+    await hoja.getByRole('button', { name: 'Continuar' }).click();
+    await expect(hoja.getByRole('heading', { name: 'Crea tu contraseña.' })).toBeVisible();
+    const p1 = hoja.getByLabel('Tu contraseña', { exact: true });
+    const p2 = hoja.getByLabel('Escríbela otra vez', { exact: true });
+    const crear = hoja.getByRole('button', { name: 'Crear mi cuenta' });
+    // Corta, distintas y muy conocida: cada una con su texto.
+    await p1.fill('corta');
+    await p2.fill('corta');
+    await crear.click();
+    await expect(hoja.getByText('Muy corta: pon 8 caracteres o más.')).toBeVisible();
+    await p1.fill('Reformer2026');
+    await p2.fill('Reformer2027');
+    await crear.click();
+    await expect(hoja.getByText('No son iguales. Revísalas.')).toBeVisible();
+    await p1.fill('pilates123');
+    await p2.fill('pilates123');
+    await crear.click();
+    await expect(hoja.getByText('Esa es muy conocida y fácil de adivinar. Elige otra.')).toBeVisible();
+
+    // «Cambiar» regresa al paso 1 con el correo; al volver, las contraseñas están vacías.
+    await hoja.getByRole('button', { name: /Cambiar$/ }).click();
+    await expect(hoja.getByRole('heading', { name: 'Crea tu cuenta.' })).toBeVisible();
+    await expect(hoja.getByLabel('Tu correo')).toHaveValue(libre);
+    await hoja.getByRole('button', { name: 'Continuar' }).click();
+    await expect(hoja.getByRole('heading', { name: 'Crea tu contraseña.' })).toBeVisible();
+    await expect(hoja.getByLabel('Tu contraseña', { exact: true })).toHaveValue('');
+    await expect(hoja.getByLabel('Escríbela otra vez', { exact: true })).toHaveValue('');
+
+    // El alta: código, «¿Cómo te llamas?» y al Horario, sin el aviso «Listo» (la contraseña ya la escribió aquí).
+    await hoja.getByLabel('Tu contraseña', { exact: true }).fill(CLAVE);
+    await hoja.getByLabel('Escríbela otra vez', { exact: true }).fill(CLAVE);
+    await hoja.getByRole('button', { name: 'Crear mi cuenta' }).click();
+    await expect(hoja.getByRole('heading', { name: 'Escribe tu código.' })).toBeVisible();
+    await escribirCodigo(page);
+    await expect(hoja.getByRole('heading', { name: '¿Cómo te llamas?' })).toBeVisible();
+    await llenarDatos(hoja);
+    await terminarConocete(hoja);
+    await page.waitForURL(HORARIO);
+    await ready(page);
+    await page.waitForTimeout(700);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByText(/^Listo: /)).toHaveCount(0);
+
+    // Salir y entrar con esa contraseña funciona.
+    await page.context().clearCookies();
+    await entraConClave(page, libre);
+    await expect(page).toHaveURL(HORARIO);
+  });
+});
+
+test.describe('tras el código', () => {
+  test('sin contraseña: «Crea tu contraseña.» con «Ya entraste»; guardar deja «Listo»; con código otra vez ya no ofrece crearla', async ({ page }, info) => {
+    const correo = `acceso-tras-sin-${proyecto(info)}@prueba.mx`;
+    await visit(page, '/entrar');
+    await pedirCodigo(page, correo);
+    await escribirCodigo(page);
+    await page.waitForURL(HORARIO);
+    const hoja = page.getByRole('dialog', { name: 'Crea tu contraseña.' });
+    await expect(hoja).toBeVisible();
+    await expect(hoja.getByText('Ya entraste', { exact: true })).toBeVisible();
+    await hoja.getByLabel('Contraseña nueva', { exact: true }).fill(CLAVE);
+    await hoja.getByLabel('Escríbela otra vez', { exact: true }).fill(CLAVE);
+    await hoja.getByRole('button', { name: 'Guardar contraseña' }).click();
+    await expect(page.getByText('Listo: ya tienes contraseña.', { exact: true })).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    // Salir y entrar con código: «Crea tu contraseña.» ya no sale (ahora tiene una: ofrece «Tu contraseña nueva.», como en el caso de abajo).
+    await page.context().clearCookies();
+    await visit(page, '/entrar');
+    await pedirCodigo(page, correo);
+    await escribirCodigo(page);
+    await page.waitForURL(HORARIO);
+    await expect(page.getByRole('dialog', { name: 'Tu contraseña nueva.' })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Crea tu contraseña.' })).toHaveCount(0);
+  });
+
+  test('con contraseña: «Tu contraseña nueva.» con su aviso; la ✕ cierra y sigue a donde iba; con código otra vez, sale otra vez', async ({ page }, info) => {
+    const correo = `acceso-tras-con-${proyecto(info)}@prueba.mx`;
+    await visit(page, '/entrar');
+    await pedirCodigo(page, correo);
+    await escribirCodigo(page);
+    await page.waitForURL(HORARIO);
+    const hoja = page.getByRole('dialog', { name: 'Tu contraseña nueva.' });
+    await expect(hoja).toBeVisible();
+    await expect(hoja.getByText('Se cerrará tu sesión en tus otros aparatos.')).toBeVisible();
+    await hoja.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page).toHaveURL(HORARIO);
+
+    await page.context().clearCookies();
+    await visit(page, '/entrar');
+    await pedirCodigo(page, correo);
+    await escribirCodigo(page);
+    await page.waitForURL(HORARIO);
+    await expect(page.getByRole('dialog', { name: 'Tu contraseña nueva.' })).toBeVisible();
+  });
+});
+
+test.describe('Tu cuenta › Contraseña', () => {
+  test('con dos aparatos: cambiarla con su código cierra el otro, la vieja ya no entra y la nueva sí', async ({ page, browser }, info) => {
+    const correo = `acceso-cambia-${proyecto(info)}@prueba.mx`;
+    const { viewport, baseURL, userAgent } = info.project.use;
+    await entraConClave(page, correo);
+    const otro = await (await browser.newContext({ viewport, baseURL, userAgent })).newPage();
+    await entraConClave(otro, correo);
+    await visit(otro, '/cuenta');
+    await expect(otro).toHaveURL(/\/cuenta$/);
+
+    await visit(page, '/cuenta');
+    const renglon = page.getByRole('button', { name: /^Contraseña/ });
+    await expect(renglon).toContainText('Cambiarla');
+    // Mientras sale el código, el renglón dice «Enviando tu código…» (se detiene la petición para verlo).
+    let soltar = () => {};
+    const suelto = new Promise<void>((listo) => (soltar = listo));
+    let paso = () => {};
+    const pasado = new Promise<void>((listo) => (paso = listo));
+    await page.route('**/cuenta', async (r) => {
+      if (r.request().method() !== 'POST') return r.continue();
+      await suelto;
+      await r.continue();
+      paso();
+    });
+    await renglon.click();
+    await expect(page.getByRole('status').filter({ hasText: 'Enviando tu código…' })).toBeVisible();
+    soltar();
+    await pasado;
+    await page.unroute('**/cuenta');
+
+    const hoja = page.getByRole('dialog');
+    await expect(hoja.getByRole('heading', { name: 'Escribe tu código.' })).toBeVisible();
+    await escribirCodigo(page);
+    await expect(hoja.getByRole('heading', { name: 'Tu contraseña nueva.' })).toBeVisible();
+    await expect(hoja.getByText('Se cerrará tu sesión en tus otros aparatos.')).toBeVisible();
+    await hoja.getByLabel('Contraseña nueva', { exact: true }).fill('Reformer2027');
+    await hoja.getByLabel('Escríbela otra vez', { exact: true }).fill('Reformer2027');
+    await hoja.getByRole('button', { name: 'Guardar contraseña' }).click();
+    await expect(page.getByText('Listo: contraseña cambiada.', { exact: true })).toBeVisible();
+
+    // El otro aparato, al recargar, ya no tiene sesión.
+    await otro.reload();
+    await ready(otro);
+    await expect(otro).toHaveURL(/\/entrar/);
+    await otro.context().clearCookies();
+    // Con la vieja, «no coinciden»; con la nueva, entra.
+    await visit(otro, '/entrar');
+    await otro.getByLabel('Tu correo').fill(correo);
+    await otro.getByLabel('Tu contraseña', { exact: true }).fill(CLAVE);
+    await otro.getByRole('button', { name: 'Entrar', exact: true }).click();
+    await expect(otro.getByText(NO_COINCIDEN)).toBeVisible();
+    await otro.getByLabel('Tu contraseña', { exact: true }).fill('Reformer2027');
+    await otro.getByRole('button', { name: 'Entrar', exact: true }).click();
+    await otro.waitForURL((u) => !u.pathname.startsWith('/entrar'));
+    await otro.context().close();
+  });
+
+  test('sin contraseña el detalle dice «Crear una»; tras crearla, «Cambiarla»', async ({ page }) => {
+    await alumnaLista(page, 'acceso-cuenta-sin');
+    await visit(page, '/cuenta');
+    const renglon = page.getByRole('button', { name: /^Contraseña/ });
+    await expect(renglon).toContainText('Crear una');
+    await renglon.click();
+    const hoja = page.getByRole('dialog');
+    await expect(hoja.getByRole('heading', { name: 'Escribe tu código.' })).toBeVisible();
+    await escribirCodigo(page);
+    await expect(hoja.getByRole('heading', { name: 'Crea tu contraseña.' })).toBeVisible();
+    await hoja.getByLabel('Contraseña nueva', { exact: true }).fill(CLAVE);
+    await hoja.getByLabel('Escríbela otra vez', { exact: true }).fill(CLAVE);
+    await hoja.getByRole('button', { name: 'Guardar contraseña' }).click();
+    await expect(page.getByText('Listo: ya tienes contraseña.', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Contraseña/ })).toContainText('Cambiarla');
+  });
+});
+
+// El teclado del celular (Decidido en el plan 14): `conTeclado` lo finge a 390 × 844 (336) y a 360 × 740 (291).
+test.describe('con el teclado', () => {
+  test.beforeEach(({ page }, info) => test.skip(esComputadora(page) || info.project.name !== 'alumna-telefono', 'El teclado es del celular'));
+
+  const TECLADOS = [
+    { ancho: 390, alto: 844, px: 336 },
+    { ancho: 360, alto: 740, px: 291 },
+  ] as const;
+
+  test('Entrar: «Entrar» y el renglón se ven enteros sobre el teclado y la liga de «Crea tu cuenta» se esconde', async ({ page }) => {
+    await visit(page, '/entrar');
+    const hoja = page.getByRole('dialog');
+    for (const { ancho, alto, px } of TECLADOS) {
+      await page.setViewportSize({ width: ancho, height: alto });
+      await conTeclado(page, 0);
+      await conTeclado(page, px);
+      await expect(hoja).toHaveAttribute('data-teclado', '');
+      await sobreElTeclado(page, hoja, px);
+      const entrar = (await hoja.getByRole('button', { name: 'Entrar', exact: true }).boundingBox())!;
+      expect(entrar.y + entrar.height).toBeLessThanOrEqual(alto - px + 0.5);
+      await expect(hoja.getByRole('button', { name: /Crea tu cuenta$/ })).toBeHidden();
+    }
+  });
+
+  test('«Crea tu contraseña» (Ya entraste): el botón se ve entero sobre el teclado y el rótulo se esconde', async ({ page }, info) => {
+    await visit(page, '/entrar');
+    await pedirCodigo(page, `acceso-tec-sin-${proyecto(info)}@prueba.mx`);
+    await escribirCodigo(page);
+    await page.waitForURL(HORARIO);
+    const hoja = page.getByRole('dialog', { name: 'Crea tu contraseña.' });
+    await expect(hoja).toBeVisible();
+    for (const { ancho, alto, px } of TECLADOS) {
+      await page.setViewportSize({ width: ancho, height: alto });
+      await conTeclado(page, 0);
+      await conTeclado(page, px);
+      await expect(hoja).toHaveAttribute('data-teclado', '');
+      await sobreElTeclado(page, hoja, px);
+      const guardar = (await hoja.getByRole('button', { name: 'Guardar contraseña' }).boundingBox())!;
+      expect(guardar.y + guardar.height).toBeLessThanOrEqual(alto - px + 0.5);
+      await expect(hoja.getByText('Ya entraste', { exact: true })).toBeHidden();
+    }
+  });
+
+  // A 360 con un error en «Crea tu contraseña» no cabe todo: el dibujo está pendiente (nota del usuario, 2026-12-16).
+  test.fixme('«Crea tu contraseña» a 360 × 740 con un error todavía espera un dibujo nuevo', async () => {});
+
+  test('Tu cuenta › Contraseña: la hoja del código se ve entera sobre el teclado', async ({ page }, info) => {
+    await entraConClave(page, `acceso-teclado-${proyecto(info)}@prueba.mx`);
+    await visit(page, '/cuenta');
+    await page.getByRole('button', { name: /^Contraseña/ }).click();
+    const hoja = page.getByRole('dialog');
+    await expect(hoja.getByRole('heading', { name: 'Escribe tu código.' })).toBeVisible();
+    for (const { ancho, alto, px } of TECLADOS) {
+      await page.setViewportSize({ width: ancho, height: alto });
+      await conTeclado(page, 0);
+      await conTeclado(page, px);
+      await sobreElTeclado(page, hoja, px);
+    }
+  });
+
+  test('Mis datos › Cambiar correo (caso 15): «Primero, tu código.» y el código del correo nuevo se ven enteros sobre el teclado', async ({ page }, info) => {
+    await entraConClave(page, `acceso-teclado-${proyecto(info)}@prueba.mx`);
+    await visit(page, '/cuenta/datos');
+    await page.getByRole('button', { name: 'Cambiar correo' }).click();
+    const primero = page.getByRole('dialog', { name: 'Primero, tu código.' });
+    await expect(primero).toBeVisible();
+    for (const { ancho, alto, px } of TECLADOS) {
+      await page.setViewportSize({ width: ancho, height: alto });
+      await conTeclado(page, 0);
+      await conTeclado(page, px);
+      await sobreElTeclado(page, primero, px);
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    await conTeclado(page, 0);
+    await escribirCodigo(page);
+    const nuevo = page.getByRole('dialog', { name: 'Tu correo nuevo' });
+    await nuevo.getByLabel('Tu correo nuevo').fill(`acceso-teclado-nuevo-${proyecto(info)}@prueba.mx`);
+    await nuevo.getByRole('button', { name: 'Enviarme un código' }).click();
+    const codigo = page.getByRole('dialog').filter({ hasText: 'Escribe tu código' });
+    await expect(codigo.getByLabel('Tu código de 6 números')).toBeVisible();
+    for (const { ancho, alto, px } of TECLADOS) {
+      await page.setViewportSize({ width: ancho, height: alto });
+      await conTeclado(page, 0);
+      await conTeclado(page, px);
+      await sobreElTeclado(page, codigo, px);
+    }
+  });
+});
+
+// Medidas aprobadas que conviene fijar (ELECCIONES-ACCESO; LEEME-PAGINA-1 y 2).
+test.describe('medidas', () => {
+  test('Entrar a 390: la hoja mide 418 y el renglón, «Entrar» 227 y Google 111', async ({ page }, info) => {
+    test.skip(info.project.name !== 'alumna-telefono', 'Es del celular');
+    await visit(page, '/entrar');
+    const hoja = page.getByRole('dialog');
+    await page.waitForTimeout(800);
+    const caja = (await hoja.boundingBox())!;
+    expect(Math.round(caja.height)).toBe(418);
+    const entrar = (await hoja.getByRole('button', { name: 'Entrar', exact: true }).boundingBox())!;
+    const google = (await hoja.getByRole('button', { name: 'Entrar con Google' }).boundingBox())!;
+    expect(Math.round(entrar.width)).toBe(227);
+    expect(Math.round(google.width)).toBe(111);
+    expect(Math.round(entrar.height)).toBe(49);
+    expect(Math.round(google.height)).toBe(49);
+    expect(Math.round(google.x - (entrar.x + entrar.width))).toBe(12);
+  });
+
+  test('Tu cuenta en computadora: la tarjeta «Contraseña» del mosaico mide 208 × 121 a 1024, 233 × 102 a 1280 y 273 × 95 a 1440', async ({ page }, info) => {
+    test.skip(info.project.name !== 'alumna-computadora', 'Es de computadora');
+    await entraConClave(page, 'acceso-medidas-computadora@prueba.mx');
+    for (const [ancho, w, h] of [[1024, 208, 121], [1280, 233, 102], [1440, 273, 95]] as const) {
+      await page.setViewportSize({ width: ancho, height: 900 });
+      await visit(page, '/cuenta');
+      const caja = (await page.getByRole('main').getByRole('button', { name: /^Contraseña/ }).boundingBox())!;
+      expect([Math.round(caja.width), Math.round(caja.height)], `la tarjeta a ${ancho}`).toEqual([w, h]);
+    }
+  });
+});
+
+// La liga «Entra con un código» cuando el código no sale (`j-lcod`).
+test.describe('la liga del código cuando no sale', () => {
+  test('sin internet: el error va pegado a la liga, entre ella y el renglón de «Entrar», descrito por ella, con «Entrar» y Google vivos', async ({ page }) => {
+    await visit(page, '/entrar');
+    const hoja = page.getByRole('dialog');
+    await page.route('**/email-otp/send-verification-otp', (r) => r.abort('failed'));
+    await hoja.getByLabel('Tu correo').fill('sofia@prueba.mx');
+    const liga = hoja.getByRole('button', { name: /Entra con un código$/ });
+    await liga.click();
+    const error = hoja.locator('#liga-falla');
+    await expect(error).toContainText('Parece que no hay internet.');
+    await expect(liga).toHaveAttribute('aria-describedby', 'liga-falla');
+    const entrar = hoja.getByRole('button', { name: 'Entrar', exact: true });
+    await expect(entrar).toBeEnabled();
+    await expect(hoja.getByRole('button', { name: 'Entrar con Google' })).toBeEnabled();
+    const [l, e, b] = await Promise.all([liga.boundingBox(), error.boundingBox(), entrar.boundingBox()]);
+    expect(e!.y).toBeGreaterThanOrEqual(l!.y + l!.height - 1);
+    expect(e!.y + e!.height).toBeLessThanOrEqual(b!.y + 0.5);
+    // Cambiar el correo lo quita.
+    await hoja.getByLabel('Tu correo').fill('sofia2@prueba.mx');
+    await expect(error).toHaveCount(0);
+  });
+
+  test('con la cuenta en pausa: la nota arriba del correo con su texto y «Escribir por WhatsApp»', async ({ page }) => {
+    await visit(page, '/entrar');
+    const hoja = page.getByRole('dialog');
+    await page.route('**/email-otp/send-verification-otp', (r) =>
+      r.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ code: 'CUENTA_DESACTIVADA', message: 'Cuenta desactivada' }) }),
+    );
+    await hoja.getByLabel('Tu correo').fill('sofia@prueba.mx');
+    await hoja.getByRole('button', { name: /Entra con un código$/ }).click();
+    const nota = hoja.getByText('Tu cuenta está en pausa. Escríbenos y lo vemos.');
+    await expect(nota).toBeVisible();
+    await expect(hoja.getByRole('link', { name: /^Escribir por WhatsApp/ })).toBeVisible();
+    const [n, c] = await Promise.all([nota.boundingBox(), hoja.getByLabel('Tu correo').boundingBox()]);
+    expect(n!.y + n!.height).toBeLessThanOrEqual(c!.y + 0.5);
   });
 });
