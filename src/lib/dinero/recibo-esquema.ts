@@ -74,7 +74,8 @@ export const reciboSnapshotSchema = z
     const { modo, tasa, baseCents, ivaCents } = r.iva;
     if (modo === 'no_mostrar') {
       if (baseCents !== null || ivaCents !== null) falla('Sin mostrar el IVA, la base y el IVA van vacíos.', ['iva']);
-    } else {
+    } else if (Number.isSafeInteger(r.totalCents) && r.totalCents > 0 && Number.isInteger(tasa) && tasa >= 0 && tasa <= 100) {
+      // zod sigue hasta aquí aunque el total o la tasa ya fallaron (y ya lo anotó): sin esta guarda, `ivaDe` lanzaría.
       const esperado = ivaDe(r.totalCents, tasa);
       if (baseCents !== esperado.baseCents || ivaCents !== esperado.ivaCents) falla('El IVA es el de su total con su tasa (ivaDe).', ['iva']);
     }

@@ -157,10 +157,19 @@ describe('lo que dijo un recibo (spec §10, M11): versión 1, leída con zod', (
     ['sin mostrar el IVA pero con base', { ...PAGO, iva: { modo: 'no_mostrar', tasa: 16, baseCents: 181034, ivaCents: 28966 } }],
     ['un pago «a la pasarela»', { ...PAGO, pagos: [{ forma: 'pasarela', montoCents: 210000, ...sinTarjeta }] }],
     ['una devolución con dos formas', { ...DEVOLUCION, pagos: [{ forma: 'efectivo', montoCents: 30000, ...sinTarjeta }, { forma: 'terminal', montoCents: 30000, ...sinTarjeta }] }],
-    ['una devolución sin `devuelveDe`', (({ devuelveDe: _, ...resto }) => resto)(DEVOLUCION)],
+    ['una devolución sin `devuelveDe`', (({ devuelveDe, ...resto }) => (void devuelveDe, resto))(DEVOLUCION)],
     ['últimos 4 que no son cuatro números', { ...PAGO, pagos: [{ forma: 'en_linea', montoCents: 210000, marca: 'visa', ultimos4: '42', cartera: null, meses: null }] }],
-    ['un recibo de $0', { ...PAGO, totalCents: 0 }],
+    ['un total negativo (sin tronar en la cuenta del IVA)', { ...PAGO, totalCents: -5 }],
+    ['una tasa de IVA de más de 100 (sin tronar en la cuenta del IVA)', { ...PAGO, iva: { ...PAGO.iva, tasa: 101 } }],
+    ['una tasa de IVA negativa (sin tronar en la cuenta del IVA)', { ...PAGO, iva: { ...PAGO.iva, tasa: -1 } }],
   ])('no pasa: %s', (_, x) => {
     expect(pasa(x)).toBe(false);
+  });
+
+  it('no hay recibo de $0: el total lo marca él mismo, no solo porque las formas y los renglones ya no suman', () => {
+    // Un recibo de $0 no puede cuadrar del todo (cada forma va con más de $0); por eso se mira que el error sea del total.
+    const r = reciboSnapshotSchema.safeParse({ ...PAGO, totalCents: 0 });
+    expect(r.success).toBe(false);
+    expect(r.error?.issues.map((i) => i.path.join('.'))).toContain('totalCents');
   });
 });
