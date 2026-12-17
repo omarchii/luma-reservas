@@ -23,7 +23,8 @@ export const LLAVE_SIMULADO_MIN = 32;
  */
 export function pagosFromEnv(env: Env = process.env): ConfigPagos {
   const provider = env.PAYMENTS_PROVIDER;
-  const llave = env.PAGOS_SIMULADO_LLAVE || undefined;
+  // Sin los espacios de los lados (un .env pegado con un espacio o un salto): una llave de puros espacios es como no tenerla.
+  const llave = env.PAGOS_SIMULADO_LLAVE?.trim() || undefined;
   const permitido = env.NODE_ENV !== 'production' || env.PAGOS_SIMULADO_PERMITIR === '1';
   if (provider === 'conekta' || provider === 'stripe') {
     throw new Error(`PAYMENTS_PROVIDER=${provider} todavía no tiene conductor: quítala (sin ella no se cobra en línea)`);

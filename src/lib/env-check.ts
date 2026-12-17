@@ -2,7 +2,7 @@ import { databaseUrl } from '@/db';
 import { alumnaHost } from '@/lib/alumna/host';
 import { vapidFromEnv } from '@/lib/avisos/vapid';
 import { driverFromEnv } from '@/lib/email/drivers';
-import { pagosFromEnv } from '@/lib/pagos/conductores';
+import { pagosFromEnv } from '@/lib/pagos/entorno';
 import { storageFromEnv } from '@/lib/photos/storage';
 import { publisherFromEnv } from '@/lib/publish/providers';
 

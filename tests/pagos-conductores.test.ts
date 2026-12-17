@@ -47,6 +47,14 @@ describe('pagosFromEnv: con qué pasarela se cobra (spec §6, I10)', () => {
     expect(() => pagosFromEnv({ ...LOCAL, PAYMENTS_PROVIDER: 'Simulado' })).toThrow('PAYMENTS_PROVIDER no válido: "Simulado"');
     expect(() => pagosFromEnv({ ...PROD, PAYMENTS_PROVIDER: 'simulado ' })).toThrow('PAYMENTS_PROVIDER no válido: "simulado "');
   });
+
+  it('la llave cuenta sin los espacios de los lados: una de puros espacios es como no tenerla', () => {
+    const espacios = ' '.repeat(32);
+    expect(() => pagosFromEnv({ ...LOCAL, PAYMENTS_PROVIDER: 'simulado', PAGOS_SIMULADO_LLAVE: espacios })).toThrow('PAYMENTS_PROVIDER=simulado necesita PAGOS_SIMULADO_LLAVE');
+    expect(pagosFromEnv({ ...LOCAL, PAGOS_SIMULADO_LLAVE: espacios })).toEqual({ paraCobrar: null, llaveSimulado: null });
+    expect(() => pagosFromEnv({ ...LOCAL, PAGOS_SIMULADO_LLAVE: ` ${'k'.repeat(31)} ` })).toThrow('PAGOS_SIMULADO_LLAVE debe tener 32 letras o más');
+    expect(pagosFromEnv({ ...LOCAL, PAYMENTS_PROVIDER: 'simulado', PAGOS_SIMULADO_LLAVE: ` ${LLAVE}\n` })).toEqual({ paraCobrar: 'simulado', llaveSimulado: LLAVE });
+  });
 });
 
 describe('conductorDe y conductorParaCobrar', () => {
@@ -57,6 +65,8 @@ describe('conductorDe y conductorParaCobrar', () => {
 
   it('un proveedor que no está en la lista (el que llega en la dirección de un aviso) no tiene conductor', () => {
     expect(conductorDe(db, 'paypal' as never, LOCAL)).toBeNull();
+    expect(conductorDe(db, 'toString' as never, LOCAL)).toBeNull();
+    expect(conductorDe(db, '__proto__' as never, LOCAL)).toBeNull();
   });
 
   it('sin PAYMENTS_PROVIDER no hay con qué cobrar', () => {
