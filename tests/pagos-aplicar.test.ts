@@ -1,0 +1,285 @@
+import { randomUUID } from 'node:crypto';
+import { eq } from 'drizzle-orm';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Db } from '@/db';
+import { auditLog, moneyReview, payment, receipt, refund, sale, saleLine, student, studentPackage } from '@/db/schema';
+import { inBookingTx } from '@/lib/booking/core';
+import { MUESTRA_UNA_VEZ, grantPackage } from '@/lib/booking/packages';
+import { NOTAS_AVISO, aplicarAvisoTx } from '@/lib/pagos/aplicar';
+import type { AvisoNormalizado, EstadoCobro } from '@/lib/pagos/tipos';
+import { SISTEMA, at, makeStudent, makeStudio } from './helpers/booking';
+import { avisoDe, cobroEs } from './helpers/avisos';
+import { createTestDb } from './helpers/db';
+import { avisoGuardadoDePrueba, pagoEnLineaPagadoDePrueba, pagoPendienteDePrueba, reembolsoPasarelaDePrueba, ventaAbiertaDePrueba } from './helpers/dinero';
+
+/*
+ * Aplicar un aviso de la pasarela (spec del dinero, §7): lo que cambia, lo que no cuadra (y nunca se ignora), el pago de
+ * más (B2) y la entrega que nunca deshace el cobro (B5). La confirmación con la pasarela y `gateway_event` son de E3.
+ */
+const ANTES = at('2026-11-23', '09:50');
+const NOW = at('2026-11-23', '10:00');
+const LUEGO = at('2026-11-23', '11:00');
+let db: Db;
+let ana: string;
+beforeEach(async () => {
+  db = await createTestDb();
+  await makeStudio(db);
+  ana = await makeStudent(db, 'Ana');
+});
+
+const aplicar = (aviso: AvisoNormalizado, confirmado: EstadoCobro | null = null, now = NOW, proveedor: 'simulado' | 'conekta' = 'simulado') =>
+  inBookingTx(db, (tx) => aplicarAvisoTx(tx, { proveedor, aviso, confirmado }, now));
+
+type Cobro = { saleId: string; saleLineId: string; paymentId: string; referencia: string | null; totalCents: number };
+/** Una venta en línea abierta con su pago pendiente (con referencia, salvo `referencia: null`). */
+async function abierta(typeKey = '12', opts: { method?: 'en_linea' | 'spei'; referencia?: string | null } = {}): Promise<Cobro> {
+  const referencia = opts.referencia === null ? null : (opts.referencia ?? `ch_${randomUUID().slice(0, 8)}`);
+  const v = await ventaAbiertaDePrueba(db, { studentId: ana, typeKey, minutos: 30, now: ANTES, pendiente: { method: opts.method, referencia: referencia ?? undefined } });
+  return { saleId: v.saleId, saleLineId: v.saleLineId, paymentId: v.paymentId!, referencia, totalCents: v.totalCents };
+}
+/** El aviso de que se pagó ese cobro. */
+const pagado = (c: Pick<Cobro, 'paymentId' | 'referencia' | 'totalCents'>, extra: Partial<AvisoNormalizado> = {}) =>
+  avisoDe({ tipo: 'cobro.pagado', referencia: c.referencia, pagoId: c.paymentId, montoCents: c.totalCents, ...extra });
+/** Lo que dice la pasarela al confirmarlo. */
+const confirma = (c: Pick<Cobro, 'referencia' | 'totalCents'>, extra: Partial<EstadoCobro> = {}) =>
+  cobroEs({ estado: 'pagado', referencia: c.referencia, montoCents: c.totalCents, detalle: { marca: 'visa', ultimos4: '4242' }, ...extra });
+const pagos = () => db.select().from(payment);
+const ventas = () => db.select().from(sale);
+const paquetes = () => db.select({ studentId: studentPackage.studentId, name: studentPackage.name }).from(studentPackage);
+const frases = (action: string) => db.select({ actorId: auditLog.actorId, entity: auditLog.entity, entityId: auditLog.entityId, summary: auditLog.summary }).from(auditLog).where(eq(auditLog.action, action));
+
+describe('lo que no mueve dinero o solo va a «Por revisar»', () => {
+  it('otro: sin dinero se ignora; con dinero no cuadra (I8)', async () => {
+    expect(await aplicar(avisoDe({ tipo: 'otro', mueveDinero: false }))).toEqual({ result: 'ignorado', note: NOTAS_AVISO.sinDinero });
+    expect(await aplicar(avisoDe({ tipo: 'otro' }))).toEqual({ result: 'no_cuadra', note: NOTAS_AVISO.desconocido });
+  });
+
+  it('cobro.en_proceso no cambia nada en el 3a (plan del 3a, Ajustes S4)', async () => {
+    const c = await abierta();
+    expect(await aplicar(avisoDe({ tipo: 'cobro.en_proceso', referencia: c.referencia, pagoId: c.paymentId }))).toEqual({ result: 'ignorado', note: NOTAS_AVISO.enProceso });
+    expect(await pagos()).toMatchObject([{ status: 'pendiente', failureCode: null }]);
+  });
+
+  it.each([
+    ['reembolso.externo', NOTAS_AVISO.externo],
+    ['contracargo', NOTAS_AVISO.contracargo],
+  ] as const)('%s nunca cambia nada solo: no cuadra, con su pago si lo encuentra', async (tipo, note) => {
+    const c = await abierta();
+    await pagoEnLineaPagadoDePrueba(db, { paymentId: c.paymentId, now: NOW });
+    expect(await aplicar(avisoDe({ tipo, referencia: `sim-externo-${randomUUID()}`, pagoId: c.paymentId, montoCents: 50000 }))).toEqual({ result: 'no_cuadra', note, paymentId: c.paymentId });
+    expect(await aplicar(avisoDe({ tipo, referencia: 'no-es-de-nadie', montoCents: 50000 }))).toEqual({ result: 'no_cuadra', note });
+    expect(await db.select().from(refund)).toEqual([]);
+    expect(await pagos()).toMatchObject([{ status: 'pagado' }]);
+  });
+});
+
+describe('cobro.pagado', () => {
+  it('pago y venta pagados con la hora del cobro, el paquete entregado, su recibo y su frase', async () => {
+    const c = await abierta();
+    const cobro = at('2026-11-23', '09:59');
+    expect(await aplicar(pagado(c), confirma(c, { cobradoEn: cobro }))).toEqual({ result: 'aplicado', paymentId: c.paymentId });
+    expect(await pagos()).toMatchObject([{ status: 'pagado', paidAt: cobro, excess: false, providerRef: c.referencia, detail: { marca: 'visa', ultimos4: '4242' } }]);
+    expect(await ventas()).toMatchObject([{ status: 'pagada', paidAt: cobro }]);
+    expect(await paquetes()).toEqual([{ studentId: ana, name: '12 clases' }]);
+    expect((await db.select().from(saleLine))[0].packageId).not.toBeNull();
+    expect(await db.select({ kind: receipt.kind, prefix: receipt.prefix, number: receipt.number, status: receipt.status }).from(receipt)).toEqual([
+      { kind: 'pago', prefix: 'L-', number: 1, status: 'vigente' },
+    ]);
+    expect(await frases('venta.pago_en_linea')).toEqual([{ actorId: null, entity: 'venta', entityId: c.saleId, summary: 'Ana pagó 12 clases en línea · $2,100' }]);
+  });
+
+  it('sin la hora de la pasarela, la del aviso; sin ninguna, la de ahora (3b §6.2)', async () => {
+    const c = await abierta();
+    await aplicar(pagado(c, { cobradoEn: at('2026-11-23', '09:57') }), confirma(c));
+    const d = await abierta('3');
+    await aplicar(pagado(d), confirma(d));
+    const [p, q] = await Promise.all([c, d].map(async (x) => (await db.select().from(payment).where(eq(payment.id, x.paymentId)))[0]));
+    expect(p.paidAt).toEqual(at('2026-11-23', '09:57'));
+    expect(q.paidAt).toEqual(NOW);
+  });
+
+  it('encontrado por nuestro id, sin referencia: la anota en la misma transacción', async () => {
+    const c = await abierta('12', { referencia: null });
+    expect(await aplicar(pagado({ ...c, referencia: 'ch_tarde' }), confirma({ ...c, referencia: 'ch_tarde' }))).toEqual({ result: 'aplicado', paymentId: c.paymentId });
+    expect(await pagos()).toMatchObject([{ status: 'pagado', providerRef: 'ch_tarde' }]);
+  });
+
+  it('dos veces: la segunda se ignora y no entrega otra vez', async () => {
+    const c = await abierta();
+    await aplicar(pagado(c), confirma(c));
+    expect(await aplicar(pagado(c), confirma(c), LUEGO)).toEqual({ result: 'ignorado', note: NOTAS_AVISO.yaPagado, paymentId: c.paymentId });
+    expect(await paquetes()).toHaveLength(1);
+    expect(await db.select().from(receipt)).toHaveLength(1);
+  });
+
+  it('otro cobro sobre el mismo pago ya pagado: no cuadra, no se ignora (spec §7; revisión del dinero, 1)', async () => {
+    const c = await abierta();
+    await aplicar(pagado(c), confirma(c));
+    // Lo encuentra por nuestro id (`ch_otro_cobro` no es de nadie): es otro cobro con el mismo pago, dinero de más.
+    const otro = { ...c, referencia: 'ch_otro_cobro' };
+    expect(await aplicar(pagado(otro), confirma(otro), LUEGO)).toEqual({ result: 'no_cuadra', note: NOTAS_AVISO.otraReferencia, paymentId: c.paymentId });
+    expect(await pagos()).toMatchObject([{ status: 'pagado', providerRef: c.referencia, excess: false, paidAt: NOW }]);
+    expect(await paquetes()).toHaveLength(1);
+    expect(await db.select().from(receipt)).toHaveLength(1);
+  });
+
+  it('no encuentra el pago: no cuadra y nada cambia', async () => {
+    const c = await abierta();
+    // La pasarela confirma sin referencia: así se busca solo por lo que trae el aviso.
+    const sinRef = confirma({ ...c, referencia: null });
+    for (const aviso of [
+      pagado({ ...c, referencia: 'ch_de_nadie' }, { pagoId: null }),
+      pagado({ ...c, referencia: null }, { pagoId: 'no-es-uuid' }),
+      pagado({ ...c, referencia: null }, { pagoId: randomUUID() }),
+    ]) {
+      expect(await aplicar(aviso, sinRef)).toEqual({ result: 'no_cuadra', note: NOTAS_AVISO.sinPago });
+    }
+    // De otra pasarela: el mismo pago no es suyo.
+    expect(await aplicar(pagado(c), confirma(c), NOW, 'conekta')).toEqual({ result: 'no_cuadra', note: NOTAS_AVISO.sinPago });
+    expect(await pagos()).toMatchObject([{ status: 'pendiente' }]);
+    expect(await paquetes()).toEqual([]);
+  });
+
+  it('la referencia de un pago y el id de otro: no cuadra', async () => {
+    const c = await abierta();
+    const d = await abierta('3');
+    expect(await aplicar(pagado(c, { pagoId: d.paymentId }), confirma(c))).toEqual({ result: 'no_cuadra', note: NOTAS_AVISO.sinPago });
+  });
+
+  it.each([
+    ['el monto del aviso', { aviso: { montoCents: 100 } }, NOTAS_AVISO.monto],
+    ['el monto que confirma la pasarela', { confirmado: { montoCents: 99900 } }, NOTAS_AVISO.monto],
+    ['la moneda del aviso', { aviso: { moneda: 'USD' } }, NOTAS_AVISO.moneda],
+    ['la moneda que confirma la pasarela', { confirmado: { moneda: 'USD' } }, NOTAS_AVISO.moneda],
+    ['la pasarela dice que sigue pendiente', { confirmado: { estado: 'pendiente' } }, NOTAS_AVISO.noConfirma],
+    ['la pasarela no lo conoce', { confirmado: { estado: 'no_existe' } }, NOTAS_AVISO.noConfirma],
+    ['la pasarela confirma otra referencia', { confirmado: { referencia: 'ch_otra' } }, NOTAS_AVISO.otraReferencia],
+  ] as const)('no cuadra %s: nada cambia', async (_, cambio, note) => {
+    const c = await abierta();
+    const r = await aplicar(pagado(c, 'aviso' in cambio ? cambio.aviso : {}), confirma(c, 'confirmado' in cambio ? cambio.confirmado : {}));
+    expect(r).toEqual({ result: 'no_cuadra', note, paymentId: c.paymentId });
+    expect(await pagos()).toMatchObject([{ status: 'pendiente', paidAt: null }]);
+    expect(await ventas()).toMatchObject([{ status: 'abierta' }]);
+    expect(await paquetes()).toEqual([]);
+  });
+
+  it('sin referencia en ningún lado: no cuadra (el CHECK la exige al quedar pagado)', async () => {
+    const c = await abierta('12', { referencia: null });
+    expect(await aplicar(pagado(c), confirma(c))).toEqual({ result: 'no_cuadra', note: NOTAS_AVISO.sinReferencia, paymentId: c.paymentId });
+  });
+
+  it('un pago que no cubre la venta: no cuadra', async () => {
+    const v = await ventaAbiertaDePrueba(db, { studentId: ana, typeKey: '12', minutos: 30, now: ANTES });
+    const id = await pagoPendienteDePrueba(db, { saleId: v.saleId, amountCents: 100000, referencia: 'ch_poco', now: ANTES });
+    const c = { paymentId: id, referencia: 'ch_poco', totalCents: 100000 };
+    expect(await aplicar(pagado(c), confirma(c))).toEqual({ result: 'no_cuadra', note: NOTAS_AVISO.noCubre, paymentId: id });
+  });
+
+  it('sin confirmar con la pasarela es un error del programa (I9: E3 siempre confirma)', async () => {
+    const c = await abierta();
+    await expect(aplicar(pagado(c), null)).rejects.toThrow('sin confirmar con la pasarela');
+  });
+});
+
+describe('cobro.pagado: tarde, con reintento y de más', () => {
+  /** Lo que deja un reintento (como `nuevoPagoPendienteTx` de E4): el primer pago vencido y uno nuevo pendiente. */
+  async function conReintento(c: Cobro) {
+    await db.update(payment).set({ status: 'vencido', closedAt: NOW }).where(eq(payment.id, c.paymentId));
+    const nuevo = await pagoPendienteDePrueba(db, { saleId: c.saleId, amountCents: c.totalCents, referencia: 'ch_nuevo', now: NOW });
+    return { ...c, paymentId: nuevo, referencia: 'ch_nuevo' };
+  }
+
+  it.each(['vencida', 'cancelada'] as const)('pago tardío a una venta %s: se paga y se entrega', async (estado) => {
+    const c = await abierta();
+    await db.update(payment).set({ status: 'vencido', closedAt: NOW }).where(eq(payment.id, c.paymentId));
+    await db.update(sale).set({ status: estado, closedAt: NOW }).where(eq(sale.id, c.saleId));
+    expect(await aplicar(pagado(c), confirma(c), LUEGO)).toEqual({ result: 'aplicado', paymentId: c.paymentId });
+    expect(await ventas()).toMatchObject([{ status: 'pagada', paidAt: LUEGO }]);
+    expect(await paquetes()).toHaveLength(1);
+  });
+
+  it('paga el primer intento: el reintento pendiente se vence y su cobro queda por cancelar', async () => {
+    const c = await abierta();
+    const r = await conReintento(c);
+    expect(await aplicar(pagado(c), confirma(c), LUEGO)).toEqual({ result: 'aplicado', paymentId: c.paymentId, porCancelar: [r.paymentId] });
+    expect((await db.select().from(payment).where(eq(payment.id, r.paymentId)))[0]).toMatchObject({ status: 'vencido', closedAt: LUEGO });
+    expect(await paquetes()).toHaveLength(1);
+  });
+
+  it('pago de más: el primer intento llega después de que el reintento ya pagó (B2)', async () => {
+    const c = await abierta();
+    const r = await conReintento(c);
+    await aplicar(pagado(r), confirma(r));
+    expect(await aplicar(pagado(c), confirma(c), LUEGO)).toEqual({ result: 'aplicado', paymentId: c.paymentId });
+    expect((await db.select().from(payment).where(eq(payment.id, c.paymentId)))[0]).toMatchObject({ status: 'pagado', excess: true, paidAt: LUEGO });
+    expect(await ventas()).toMatchObject([{ status: 'pagada', paidAt: NOW }]);
+    expect(await paquetes()).toHaveLength(1);
+    expect(await db.select().from(receipt)).toHaveLength(1);
+    expect(await db.select({ kind: moneyReview.kind, causeId: moneyReview.causeId, saleId: moneyReview.saleId }).from(moneyReview)).toEqual([
+      { kind: 'pago_de_mas', causeId: c.paymentId, saleId: c.saleId },
+    ]);
+    expect(await frases('venta.pago_de_mas')).toEqual([{ actorId: null, entity: 'venta', entityId: c.saleId, summary: 'Llegó un pago de más de $2,100 de Ana' }]);
+  });
+
+  it('Gerencia ya cerró con «Ya lo revisé» un aviso en error de este pago: no cuadra y no entrega (spec §7, paso 5)', async () => {
+    const c = await abierta();
+    // Lo que deja «Ya lo revisé» (E1b) sobre el aviso en `error` de este pago, al que E3 le anotó el pago al fallar.
+    await avisoGuardadoDePrueba(db, { tipo: 'cobro.pagado', result: 'error', attempts: 1, paymentId: c.paymentId, receivedAt: ANTES, processedAt: NOW });
+    expect(await aplicar(pagado(c), confirma(c), LUEGO)).toEqual({ result: 'no_cuadra', note: NOTAS_AVISO.resueltoAMano, paymentId: c.paymentId });
+    expect(await pagos()).toMatchObject([{ status: 'pendiente', paidAt: null }]);
+    expect(await ventas()).toMatchObject([{ status: 'abierta' }]);
+    expect(await paquetes()).toEqual([]);
+  });
+
+  it('pago de más a una venta anulada: entra completo y va a «Por revisar» (B3)', async () => {
+    const c = await abierta();
+    const r = await conReintento(c);
+    await aplicar(pagado(r), confirma(r));
+    await db.update(sale).set({ status: 'anulada', voidedAt: NOW, voidedBy: 'gerencia', voidKind: 'anulada', voidNote: 'Prueba' }).where(eq(sale.id, c.saleId));
+    expect(await aplicar(pagado(c), confirma(c), LUEGO)).toEqual({ result: 'aplicado', paymentId: c.paymentId });
+    expect(await ventas()).toMatchObject([{ status: 'anulada' }]);
+    expect(await db.select({ kind: moneyReview.kind }).from(moneyReview)).toEqual([{ kind: 'pago_de_mas' }]);
+  });
+
+  it('la muestra ya tomada: se cobra igual, sin entregar, y la frase lo dice (B5)', async () => {
+    const c = await abierta('muestra');
+    await grantPackage(db, SISTEMA, { studentId: ana, typeKey: 'muestra' }, ANTES);
+    expect(await aplicar(pagado(c), confirma(c))).toEqual({ result: 'aplicado', paymentId: c.paymentId });
+    expect(await ventas()).toMatchObject([{ status: 'pagada' }]);
+    expect((await db.select().from(saleLine))[0]).toMatchObject({ packageId: null, deliveryIssue: MUESTRA_UNA_VEZ });
+    expect(await db.select({ kind: moneyReview.kind }).from(moneyReview)).toEqual([{ kind: 'sin_entregar' }]);
+    expect((await frases('venta.pago_en_linea'))[0].summary).toBe('Ana pagó Clase muestra en línea · $150 · sin entregar: queda por revisar');
+  });
+
+  it('con la cuenta desactivada, el paquete es suyo igual', async () => {
+    const c = await abierta();
+    await db.update(student).set({ active: false }).where(eq(student.id, ana));
+    expect(await aplicar(pagado(c), confirma(c))).toEqual({ result: 'aplicado', paymentId: c.paymentId });
+    expect(await paquetes()).toEqual([{ studentId: ana, name: '12 clases' }]);
+  });
+});
+
+describe('spei.recibido', () => {
+  it('a su pago SPEI: se aplica como un pago, «por SPEI»', async () => {
+    const c = await abierta('12', { method: 'spei' });
+    expect(await aplicar(avisoDe({ tipo: 'spei.recibido', referencia: c.referencia, pagoId: c.paymentId, montoCents: c.totalCents }), confirma(c, { detalle: null }))).toEqual({
+      result: 'aplicado',
+      paymentId: c.paymentId,
+    });
+    expect(await pagos()).toMatchObject([{ status: 'pagado', method: 'spei', detail: null }]);
+    expect((await frases('venta.pago_en_linea'))[0].summary).toBe('Ana pagó 12 clases por SPEI · $2,100');
+  });
+
+  it('sin pago, o a un pago que no es SPEI: no cuadra y nada cambia', async () => {
+    expect(await aplicar(avisoDe({ tipo: 'spei.recibido', referencia: 'clabe-que-nadie-tiene', montoCents: 50000 }), cobroEs({ estado: 'no_existe' }))).toEqual({
+      result: 'no_cuadra',
+      note: NOTAS_AVISO.speiSinPago,
+    });
+    const c = await abierta();
+    expect(await aplicar(avisoDe({ tipo: 'spei.recibido', referencia: c.referencia, pagoId: c.paymentId, montoCents: c.totalCents }), confirma(c))).toEqual({
+      result: 'no_cuadra',
+      note: NOTAS_AVISO.speiSinPago,
+    });
+    expect(await pagos()).toMatchObject([{ status: 'pendiente' }]);
+  });
+});
