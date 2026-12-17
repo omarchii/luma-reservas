@@ -130,6 +130,34 @@ describe('entregarVentaTx', () => {
     expect((await lineaDe(lineaId)).packageId).not.toBeNull();
   });
 
+  it('por la pasarela, con dos renglones: la muestra ya tomada queda sin entregar y el de 12 se entrega igual, con su recibo', async () => {
+    await grantPackage(db, SISTEMA, { studentId: ana, typeKey: 'muestra' }, NOW);
+    const tipos = await Promise.all(['muestra', '12'].map(async (k) => (await db.select().from(packageType).where(eq(packageType.key, k)))[0]));
+    const total = tipos.reduce((s, t) => s + t.priceCents, 0);
+    const saleId = randomUUID();
+    await db.transaction(async (tx) => {
+      await tx.insert(sale).values({
+        id: saleId, studentId: ana, channel: 'en_linea', status: 'pagada', listTotalCents: total, discountCents: 0, totalCents: total, cortesia: false,
+        expiresAt: new Date(NOW.getTime() + 30 * 60_000), createdAt: NOW, paidAt: NOW,
+      });
+      await tx.insert(saleLine).values(
+        tipos.map((t, i) => ({
+          saleId, position: i + 1, kind: 'paquete' as const, packageTypeId: t.id, name: t.name, classes: t.classes, validityDays: t.validityDays, isTrial: t.isTrial,
+          listPriceCents: t.priceCents, discountCents: 0, totalCents: t.priceCents, cortesia: false,
+        })),
+      );
+      await tx.insert(payment).values({ saleId, method: 'en_linea', amountCents: total, status: 'pagado', provider: 'simulado', providerRef: `ref-${saleId}`, createdAt: NOW, paidAt: NOW });
+    });
+    expect(await entregar(saleId, 'pasarela')).toEqual({ entregados: 1, sinEntregar: 1, recibo: { receiptId: expect.any(String), folio: 'L-0001' } });
+    const lineas = await db.select().from(saleLine).where(eq(saleLine.saleId, saleId)).orderBy(saleLine.position);
+    expect(lineas).toMatchObject([
+      { position: 1, packageId: null, deliveryIssue: MUESTRA_UNA_VEZ },
+      { position: 2, packageId: expect.any(String), deliveryIssue: null },
+    ]);
+    expect(await db.select().from(moneyReview)).toMatchObject([{ kind: 'sin_entregar', saleLineId: lineas[0].id, saleId }]);
+    expect(await db.select().from(receipt)).toMatchObject([{ kind: 'pago', saleId, status: 'vigente' }]);
+  });
+
   it('errores del programa: una venta que no está pagada, un regalo (3e) o una segunda entrega', async () => {
     const abierta = await venta({ typeKey: '12', canal: 'en_linea', estado: 'abierta' });
     await expect(entregar(abierta.saleId, 'pasarela')).rejects.toThrow(/no está pagada/);
