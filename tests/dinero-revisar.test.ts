@@ -282,6 +282,17 @@ describe('yaLoRevise', () => {
     expect((await db.select().from(gatewayEvent))[0]).toMatchObject({ processedAt: NOW, result: 'no_cuadra' });
   });
 
+  it('un aviso en error que el reloj ya aplicó: «Ya lo revisé» pasa y el aviso no cambia', async () => {
+    const ev = await avisoGuardadoDePrueba(db, { tipo: 'cobro.pagado', result: 'error', attempts: 1, nextTryAt: LUEGO });
+    await alta({ kind: 'aviso_error', gatewayEventId: ev });
+    // El reloj lo aplicó antes de que Gerencia lo revisara: ya trae su hora y ya no se edita (gateway_event_inmutable).
+    await db.update(gatewayEvent).set({ processedAt: NOW, result: 'aplicado', note: null }).where(eq(gatewayEvent.id, ev));
+    const [f] = await db.select().from(moneyReview);
+    await yaLoRevise(db, gerencia, { id: f.id, nota: 'Se aplicó solo' }, LUEGO);
+    expect((await db.select().from(gatewayEvent))[0]).toMatchObject({ processedAt: NOW, result: 'aplicado' });
+    expect((await db.select().from(moneyReview))[0]).toMatchObject({ reviewedAt: LUEGO, reviewNote: 'Se aplicó solo' });
+  });
+
   it('las frases de las otras causas', async () => {
     const v = await pagada();
     const fallido = await reembolsoPasarelaDePrueba(db, { saleId: v.saleId, paymentId: v.paymentId, montoCents: 50000, status: 'fallido', now: NOW });

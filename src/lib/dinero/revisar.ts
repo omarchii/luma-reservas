@@ -1,5 +1,5 @@
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
-import type { Db, Tx } from '@/db';
+import type { Db, DbOrTx, Tx } from '@/db';
 import {
   gatewayEvent,
   moneyReview,
@@ -121,7 +121,7 @@ async function traer<T>(xs: string[], q: (xs: string[]) => PromiseLike<T[]>): Pr
  * La referencia y el monto que trae un aviso guardado: los de la consulta del reloj (`raw.lumaConsulta`, E3) o los que
  * lee su conductor de `raw`. Sin conductor, o si ya no se puede leer: null (no lanza: es solo para que Gerencia lo busque).
  */
-function datosDelAviso(db: Db, a: { provider: string; raw: unknown }): { referencia: string | null; montoCents: number | null } {
+function datosDelAviso(db: DbOrTx, a: { provider: string; raw: unknown }): { referencia: string | null; montoCents: number | null } {
   try {
     const raw = a.raw as { lumaConsulta?: { referencia?: string | null; montoCents?: number | null } } | null;
     const aviso = raw && typeof raw === 'object' && raw.lumaConsulta ? raw.lumaConsulta : conductorDe(db, a.provider as Provider)?.traducirAviso(a.raw);
@@ -137,25 +137,30 @@ function datosDelAviso(db: Db, a: { provider: string; raw: unknown }): { referen
  */
 export async function porRevisar(db: Db, e: Equipo): Promise<CosaPorRevisar[]> {
   puede(e, 'caja.ingresos');
-  const filas = await db.select().from(moneyReview).where(isNull(moneyReview.reviewedAt)).orderBy(asc(moneyReview.createdAt), asc(moneyReview.id));
+  // Una sola lectura (repeatable read, sin escribir): cada fila y el dinero de su venta salen de la misma foto de la base.
+  return db.transaction((tx) => leerPorRevisar(tx), { isolationLevel: 'repeatable read', accessMode: 'read only' });
+}
+
+async function leerPorRevisar(tx: Tx): Promise<CosaPorRevisar[]> {
+  const filas = await tx.select().from(moneyReview).where(isNull(moneyReview.reviewedAt)).orderBy(asc(moneyReview.createdAt), asc(moneyReview.id));
   if (filas.length === 0) return [];
 
-  const avisos = porId(await traer(ids(filas.map((f) => f.gatewayEventId)), (x) => db.select().from(gatewayEvent).where(inArray(gatewayEvent.id, x))));
+  const avisos = porId(await traer(ids(filas.map((f) => f.gatewayEventId)), (x) => tx.select().from(gatewayEvent).where(inArray(gatewayEvent.id, x))));
   const pagos = porId(
     await traer(ids([...filas.map((f) => f.paymentId), ...[...avisos.values()].map((a) => a.paymentId)]), (x) =>
-      db.select().from(payment).where(inArray(payment.id, x)),
+      tx.select().from(payment).where(inArray(payment.id, x)),
     ),
   );
   const reembolsos = porId(
     await traer(ids([...filas.map((f) => f.refundId), ...[...avisos.values()].map((a) => a.refundId)]), (x) =>
-      db.select().from(refund).where(inArray(refund.id, x)),
+      tx.select().from(refund).where(inArray(refund.id, x)),
     ),
   );
-  const renglones = porId(await traer(ids(filas.map((f) => f.saleLineId)), (x) => db.select().from(saleLine).where(inArray(saleLine.id, x))));
+  const renglones = porId(await traer(ids(filas.map((f) => f.saleLineId)), (x) => tx.select().from(saleLine).where(inArray(saleLine.id, x))));
   const ventaIds = ids([...filas.map((f) => f.saleId), ...[...pagos.values()].map((p) => p.saleId), ...[...reembolsos.values()].map((r) => r.saleId)]);
   const ventas = porId(
     await traer(ventaIds, (x) =>
-      db
+      tx
         .select({ id: sale.id, status: sale.status, totalCents: sale.totalCents, studentId: sale.studentId, nombre: student.name, apellido: student.lastName })
         .from(sale)
         .leftJoin(student, eq(student.id, sale.studentId))
@@ -165,14 +170,14 @@ export async function porRevisar(db: Db, e: Equipo): Promise<CosaPorRevisar[]> {
   // Los reembolsos `pendiente` de cada venta: «otro reembolso pendiente» no cuenta el de la cosa misma.
   const pendientesDe = new Map<string, string[]>();
   for (const r of await traer(ventaIds, (x) =>
-    db.select({ id: refund.id, saleId: refund.saleId }).from(refund).where(and(inArray(refund.saleId, x), eq(refund.status, 'pendiente'))),
+    tx.select({ id: refund.id, saleId: refund.saleId }).from(refund).where(and(inArray(refund.saleId, x), eq(refund.status, 'pendiente'))),
   )) {
     pendientesDe.set(r.saleId, [...(pendientesDe.get(r.saleId) ?? []), r.id]);
   }
   const reintentos = new Map<string, { id: string; status: RefundStatus }>();
   const yaPedido = new Map<string, number>(); // lo que ya vuelven a pedir los reintentos que no fallaron, por reembolso
   const pedidosOtraVez = await traer([...reembolsos.keys()], (x) =>
-    db
+    tx
       .select({ id: refund.id, status: refund.status, retryOf: refund.retryOf, amountCents: refund.amountCents })
       .from(refund)
       .where(inArray(refund.retryOf, x))
@@ -184,7 +189,7 @@ export async function porRevisar(db: Db, e: Equipo): Promise<CosaPorRevisar[]> {
     if (r.status !== 'fallido') yaPedido.set(r.retryOf, (yaPedido.get(r.retryOf) ?? 0) + r.amountCents);
   }
   const dinero = new Map<string, DineroDeVenta>();
-  for (const id of ventaIds) dinero.set(id, await dineroDeVenta(db, id));
+  for (const id of ventaIds) dinero.set(id, await dineroDeVenta(tx, id));
 
   return filas.map((f) => {
     const a = f.gatewayEventId ? avisos.get(f.gatewayEventId) : undefined;
@@ -228,7 +233,7 @@ export async function porRevisar(db: Db, e: Equipo): Promise<CosaPorRevisar[]> {
             nota: a.note,
             intentos: a.attempts,
             recibido: a.receivedAt,
-            ...datosDelAviso(db, a),
+            ...datosDelAviso(tx, a),
           }
         : null,
     };
