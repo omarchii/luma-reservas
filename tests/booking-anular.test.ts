@@ -167,7 +167,7 @@ describe('anularPaqueteTx (spec del dinero, §11.2 «La fila», §11.3 «quitar 
     expect(await anulacionDe(c)).toEqual([]);
   });
 
-  it('el Ilimitado, y uno ya sin clases, dejan su movimiento de 0: Deshacer un ajuste de antes ya no se puede', async () => {
+  it('el Ilimitado, y uno ya sin clases, dejan su movimiento `anulacion` de 0 (siempre se escribe)', async () => {
     const il = await dar('ilimitado');
     expect(await anular(il)).toEqual({ clasesQuitadas: 0 });
     expect(await anulacionDe(il)).toMatchObject([{ delta: 0 }]);

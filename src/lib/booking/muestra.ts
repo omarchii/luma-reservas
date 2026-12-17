@@ -8,9 +8,9 @@ import { UserFacingError } from '@/lib/errors';
  * La clase muestra es una vez por persona (decidido por el usuario el 2026-12-08): por cuenta (`muestraTomadaTx`: un
  * paquete de muestra sin anular, 3a) y por celular. Con otro correo u otra cuenta de Google la misma persona es otra
  * alumna; el celular es obligatorio para reservar y se guarda siempre igual, pero no es único ni se verifica: se comparan
- * solo sus dígitos, para que el formato no importe. Sin celular no se compara. Cuenta también la dada de baja (`active` en false): ya la tomó. Sin índice: con
- * pocas alumnas basta recorrer la tabla. Lo lee también `precios.ts`, que llega a un componente de cliente: aquí solo
- * drizzle, el esquema y `errors.ts` (que no importa nada).
+ * solo sus dígitos, para que el formato no importe. Sin celular no se compara. Cuenta también la dada de baja (`active`
+ * en false): ya la tomó. Sin índice: con pocas alumnas basta recorrer la tabla. Lo lee también `precios.ts`, que llega a
+ * un componente de cliente: aquí solo drizzle, el esquema y `errors.ts` (que no importa nada).
  */
 
 /** Los dígitos de un celular, en SQL (como `buscarAlumnas`): «+52 998 111 5530» y «529981115530» dan lo mismo. */
