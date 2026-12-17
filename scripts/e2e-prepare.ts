@@ -1719,11 +1719,12 @@ async function main() {
       const primero = (pide: (d: string) => boolean) => sinVer.find((d) => d < lunesAbrir && pide(d)) ?? sinVer.find(pide);
       const abrirYa = sinVer[0];
       // Para la pista «Solo / Desde» de «Abrir ya»: `conPista` es el segundo día sin abrir sin contar `abrirYa` (que una prueba abre)
-      // y `anteriorPista` el primero: ninguna prueba abre ninguno de los dos, así la pista siempre sale. Se eligen antes que los
-      // demás y quedan fuera de `agregar` y `sinAbrir`; también entran en `comparte`, como el resto de los días reservados.
+      // y `anteriorPista` el primero: ninguna prueba abre ninguno de los dos, así la pista siempre sale. Se toman directo de la
+      // lista (sin `primero`), antes que los demás, y quedan fuera de `agregar` y `sinAbrir`; también entran en `comparte`, como el
+      // resto de los días reservados.
       const libres = sinVer.filter((d) => d !== abrirYa);
-      const anteriorPista = primero((d) => d === libres[0]);
-      const conPista = primero((d) => d === libres[1]);
+      const anteriorPista = libres[0];
+      const conPista = libres[1];
       const propios = (d: string) => d !== abrirYa && d !== anteriorPista && d !== conPista;
       // Martes o jueves: su tarde es de Andrea (`SEED_SCHEDULE`), sin cuenta. Su primera clase de Andrea se cancela: hueco.
       const agregar = primero((d) => propios(d) && [1, 3].includes(diaSemC(d)));

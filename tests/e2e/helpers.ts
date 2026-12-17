@@ -237,7 +237,8 @@ export type DatosClases = {
   };
   coachSinClases: DiaE2E; visto: DiaE2E; abrirYa: DiaE2E; sinAbrir: DiaE2E; conPista: DiaE2E;
   agregar: DiaE2E & { hora: string; etiqueta: string };
-  /** `comparte`: algún día de `abrirYa`, `agregar` o `sinAbrir` cae en esta semana (regla 10). */
+  /** `comparte`: algún día de `abrirYa`, `agregar`, `sinAbrir` o de la pista (`anteriorPista`, `conPista`) cae en esta semana
+   * (regla 10). Hoy ninguna prueba lo lee: la de la semana ya corre aparte y al final (`semana-abrir`, playwright.config.ts). */
   /** `seQuedan`: los días de esa semana con reservas o lista de espera; «Deshacer» los deja abiertos. */
   semanaAbrir: { lunes: string; comparte: boolean; seQuedan: string[] };
   /** Dos clases de un día que ya ven, para lo que debe entrar a la clase (en un día sin abrir, tocarla abre «Abrir esta clase»). */
