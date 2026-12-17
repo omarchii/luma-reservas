@@ -134,9 +134,11 @@ export function CancelarClase({
         apoyo={
           avisamos
             ? [
-                <Pie key="aviso" icono={<Bell />}>
-                  {avisamos}
-                </Pie>,
+                // En celular parte a 272 de letra (`.c1a-pro.cel .d-hoja :is(.c-err,.b1-pie) span`, c1-a.css:92), como en «¿Cerrar
+                // esta clase?» (hoja-clase-sola.tsx). Solo en las hojas de Clases de la crítica (2026-12-16): `Pie` no cambia.
+                <div key="aviso" className="contents max-ventana:[&>p>span]:max-w-[17rem]">
+                  <Pie icono={<Bell />}>{avisamos}</Pie>
+                </div>,
               ]
             : []
         }
