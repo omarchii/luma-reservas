@@ -129,6 +129,17 @@ describe('el cuadro «Abrir una clase» de un día (bloque 6, abrir6)', () => {
     expect(await leer('2026-11-29')).toMatchObject({ manana: studio.coachId, tarde: null, delHorario: null });
   });
 
+  it('del horario de siempre, si la coach de la primera hora del turno ya no está, la de la siguiente hora que sigue', async () => {
+    const [ross] = await db.insert(teamMember).values({ name: 'Ross', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning({ id: teamMember.id });
+    const [mary] = await db.insert(teamMember).values({ name: 'Mary Tere', role: 'Instructora', kind: 'instructora', sortOrder: 3 }).returning({ id: teamMember.id });
+    await makeSlots(db, [
+      { weekday: 4, startTime: '18:00', coachId: ross.id, desde: VIERNES },
+      { weekday: 4, startTime: '19:00', coachId: mary.id, desde: VIERNES },
+    ]);
+    await db.update(teamMember).set({ removedAt: NOW }).where(eq(teamMember.id, ross.id));
+    expect((await leer(VIERNES)).delHorario?.tarde).toBe(mary.id);
+  });
+
   it('el corte de las 2:00 PM: una clase a la 1:00 PM es de la mañana y una a las 2:00 PM, de la tarde', async () => {
     const [ross] = await db.insert(teamMember).values({ name: 'Ross', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning({ id: teamMember.id });
     await db.insert(classSession).values({ localDate: VIERNES, startsAt: at(VIERNES, '13:00'), durationMinutes: 50, coachId: ross.id });

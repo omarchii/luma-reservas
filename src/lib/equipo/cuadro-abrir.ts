@@ -95,8 +95,10 @@ export async function cuadroAbrirClase(db: DbOrTx, e: Equipo, fecha: string, now
   const daElTurno = (t: Turno) => sigue(enPie.find((c) => turnoDe(studioTime(c.startsAt)) === t)?.coachId);
   // El horario de siempre ya leído arriba (`horasPara`, en orden de hora): sin otra consulta. Sin caer en el de la semana,
   // como `horasDeSiempre`: el domingo sin horario se queda sin nadie.
+  // De cada turno, la coach de la primera hora que sigue entre las coaches: si la de la primera ya no está, la de la siguiente.
   const propias = siempre.get(fecha) ?? [];
-  const delHorario = enPie.length > 0 ? null : { manana: sigue(propias.find((h) => h.turno === 'manana')?.coachId), tarde: sigue(propias.find((h) => h.turno === 'tarde')?.coachId) };
+  const delTurno = (t: Turno) => sigue(propias.filter((h) => h.turno === t).map((h) => h.coachId).find((id) => coaches.some((c) => c.id === id)));
+  const delHorario = enPie.length > 0 ? null : { manana: delTurno('manana'), tarde: delTurno('tarde') };
   const [{ n }] = await db.select({ n: count() }).from(reformer).where(eq(reformer.inUse, true));
   const loVen = veLaAlumna(fecha, today, rules, await diasAbiertos(db, today));
   return { fecha, horas, manana: daElTurno('manana'), tarde: daElTurno('tarde'), delHorario, coaches, cupo: n, loVen, durationMinutes: duracion };

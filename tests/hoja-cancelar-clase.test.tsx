@@ -57,6 +57,7 @@ import { CLASE_YA_EMPEZO } from '@/lib/booking/class-cancel';
 import { avisarListo } from '@/components/panel/listo';
 import type { ClaseEquipo, LugarEquipo } from '@/lib/equipo/dia';
 import { SERVER_ERROR } from '@/lib/messages';
+import { agarra, arbol } from './helpers/arbol-html';
 
 const accion = vi.mocked(cancelarClaseAction);
 const lugar = (n: number, tomado: boolean): LugarEquipo => ({
@@ -135,6 +136,10 @@ describe('a quiénes se avisa y qué regresa', () => {
     const { texto } = pinta(clase(0, { avisadas: [], regresan: 0 }));
     expect(texto).not.toMatch(/avisamos|regresa|sin esta clase|Escribir/);
     expect(texto).toContain(SI);
+  });
+  it('en celular, el renglón de apoyo parte a 272 (c1-a.css:92): el tope agarra ese renglón y nada más; en ventana, sin tope', () => {
+    const sola = { ...dos, abiertaSola: true };
+    expect(agarra(arbol(pinta(sola).html), 'max-ventana:[&>p>span]:max-w-[17rem]', ['p', 'span'])).toEqual(['Les avisamos en su app y por correo.']);
   });
 });
 

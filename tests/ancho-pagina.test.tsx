@@ -1,5 +1,5 @@
 import { readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, posix } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { AnchoPagina } from '@/components/kit/ancho-pagina';
@@ -18,6 +18,18 @@ const leer = (ruta: string) => readFileSync(join(RAIZ, ruta), 'utf8');
 /** Los archivos de una carpeta del panel, con su ruta desde la raíz. */
 const delPanel = (dir: string) =>
   (readdirSync(join(RAIZ, dir), { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f)).map((f) => join(dir, f).replaceAll('\\', '/'));
+/** El código sin comentarios: un comentario que nombre `<AnchoPagina` no cuenta como que lo pinta. */
+const sinComentarios = (t: string) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+/** Lo pinta de verdad: lo importa del kit y escribe la etiqueta en el código. */
+const pintaElTope = (ruta: string) => {
+  const t = sinComentarios(leer(ruta));
+  return /from '@\/components\/kit\/ancho-pagina'/.test(t) && /<AnchoPagina[\s>]/.test(t);
+};
+/** Cómo importa `pagina` a `componente` (p. ej. `./alumnas-vista`, `../users-view`). */
+const importeDe = (pagina: string, componente: string) => {
+  const rel = posix.relative(posix.dirname(pagina), componente).replace(/\.tsx?$/, '');
+  return rel.startsWith('.') ? rel : `./${rel}`;
+};
 
 /** Las páginas del panel que no escriben `<AnchoPagina`: lo pone el componente que pintan (ese archivo debe traerlo). */
 const LO_PONE: Record<string, string> = {
@@ -33,6 +45,8 @@ const SIN_TOPE: Record<string, string> = {
   'src/app/panel/avisos/page.tsx': 'Avisos es una lista: se queda en su ancho propio (42.5rem) al centro.',
   'src/app/panel/usuarios/puestos/page.tsx': 'Solo manda a Permisos › Puestos: no pinta nada.',
   'src/app/panel/vista-previa-prueba/page.tsx': 'Solo de pruebas (no existe en producción): la vista previa de la web a anchos fijos.',
+  'src/app/panel/clases/error.tsx': 'Solo pinta el aviso centrado (`Tropiezo`), sin cabeza de página.',
+  'src/app/panel/usuarios/puestos/error.tsx': 'Solo pinta el aviso centrado, sin cabeza de página.',
 };
 /** El muestrario es solo de pruebas (`puertaDelMuestrario`): las piezas sueltas en sus estados, no una página del panel. */
 const MUESTRARIO = 'src/app/panel/muestrario/';
@@ -64,18 +78,22 @@ describe('el ancho de página del panel (crítica 1, F4)', () => {
     }
   });
 
-  it('toda página del panel (y su «cargando») lleva el tope, salvo las de la lista, con su motivo', () => {
-    const paginas = delPanel('src/app/panel').filter((f) => /\/(page|loading)\.tsx$/.test(f) && !f.startsWith(MUESTRARIO));
+  it('toda página del panel (y su «cargando» y su «error») lleva el tope, salvo las de la lista, con su motivo', () => {
+    const paginas = delPanel('src/app/panel').filter((f) => /\/(page|loading|error)\.tsx$/.test(f) && !f.startsWith(MUESTRARIO));
     expect(paginas.length).toBeGreaterThan(30);
     const sinTope: string[] = [];
     for (const f of paginas) {
       if (f in SIN_TOPE) continue;
       const quien = f in LO_PONE ? LO_PONE[f]! : f;
-      if (!leer(quien).includes('<AnchoPagina')) sinTope.push(f);
+      if (!pintaElTope(quien)) sinTope.push(f);
     }
     expect(sinTope, 'sin `AnchoPagina` y sin motivo en SIN_TOPE').toEqual([]);
-    // Las listas no se quedan viejas: cada renglón es una página que existe, y las de SIN_TOPE de verdad no lo llevan.
-    for (const f of Object.keys(LO_PONE)) expect(paginas, f).toContain(f);
+    // Las listas no se quedan viejas: cada renglón es una página que existe (y la de LO_PONE pinta a quien lo pone), y las de
+    // SIN_TOPE de verdad no lo llevan.
+    for (const [f, quien] of Object.entries(LO_PONE)) {
+      expect(paginas, f).toContain(f);
+      expect(leer(f), f).toContain(`from '${importeDe(f, quien)}'`);
+    }
     for (const f of Object.keys(SIN_TOPE)) {
       expect(paginas, f).toContain(f);
       expect(leer(f), f).not.toContain('AnchoPagina');
@@ -104,7 +122,7 @@ describe('el ancho de página del panel (crítica 1, F4)', () => {
       'src/app/panel/estudio/page.tsx',
       'src/app/panel/publicar/page.tsx',
     ]) {
-      expect(leer(f), f).toContain('<AnchoPagina');
+      expect(pintaElTope(f), f).toBe(true);
     }
     expect(leer('src/app/panel/cuenta/page.tsx')).toContain('max-w-[60rem]');
     expect(leer('src/app/panel/avisos/page.tsx')).toContain('max-w-[42.5rem]');
