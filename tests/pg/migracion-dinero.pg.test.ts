@@ -509,6 +509,7 @@ async function esperanCandado(base: string, n: number) {
 
 describe('B6: las ventas del 2 se congelan antes de copiarse (A4)', () => {
   const CAJA = 'La caja cambió: vuelve a abrir «Vender paquete».';
+  const NO_SE_EDITAN = 'Las ventas y sus pagos no se editan ni se borran';
   const insertarDel2 = (db: Db, alumna: string, paquete: string) =>
     db.execute(sql`
       insert into package_sale (id, package_id, student_id, total_cents, list_price_cents, cortesia, sold_by, created_at)
@@ -522,18 +523,23 @@ describe('B6: las ventas del 2 se congelan antes de copiarse (A4)', () => {
     const [vieja] = (await db.execute<{ id: string }>(sql`select id from package_sale`)).rows;
     const pago = falla(db.execute(sql`insert into package_sale_payment (id, sale_id, method, amount_cents, created_at) values (${randomUUID()}, ${vieja.id}, 'tarjeta', 1000, now())`));
     expect(mensajeDe(await pago)).toContain(CAJA);
-    expect(mensajeDe(await falla(db.execute(sql`update package_sale set sold_by = 'otra'`)))).toContain('Las ventas y sus pagos no se editan ni se borran');
-    expect(mensajeDe(await falla(db.execute(sql`delete from package_sale_payment`)))).toContain('Las ventas y sus pagos no se editan ni se borran');
+    expect(mensajeDe(await falla(db.execute(sql`update package_sale set sold_by = 'otra'`)))).toContain(NO_SE_EDITAN);
+    expect(mensajeDe(await falla(db.execute(sql`update package_sale_payment set amount_cents = 1`)))).toContain(NO_SE_EDITAN);
+    expect(mensajeDe(await falla(db.execute(sql`delete from package_sale`)))).toContain(NO_SE_EDITAN);
+    expect(mensajeDe(await falla(db.execute(sql`delete from package_sale_payment`)))).toContain(NO_SE_EDITAN);
     expect(await cuenta(db, 'package_sale')).toBe(1);
+    expect(await cuenta(db, 'package_sale_payment')).toBe(1);
   });
 
-  it('una venta del servidor viejo a media migración espera el candado y después la rechaza el congelado', async () => {
+  it('una venta, un cambio o un borrado del servidor viejo a media migración esperan el candado y después se rechazan', async () => {
     const db = await baseCon('b6_media', antes);
     const { alumna, paqueteLibre } = await unaVenta2(db);
     const url = ctx.url.replace(/\/luma$/, '/b6_media');
     const sostiene = createDb(url);
     const viejo = createDb(url);
-    abiertas.push(sostiene, viejo);
+    const edita = createDb(url);
+    const borra = createDb(url);
+    abiertas.push(sostiene, viejo, edita, borra);
     let tomado!: () => void;
     const yaTomado = new Promise<void>((listo) => (tomado = listo));
     let soltar!: () => void;
@@ -550,12 +556,19 @@ describe('B6: las ventas del 2 se congelan antes de copiarse (A4)', () => {
     await esperanCandado('b6_media', 1);
     const vieja = falla(insertarDel2(viejo, alumna, paqueteLibre));
     await esperanCandado('b6_media', 2);
+    const cambio = falla(edita.execute(sql`update package_sale_payment set amount_cents = 1`));
+    await esperanCandado('b6_media', 3);
+    const borrado = falla(borra.execute(sql`delete from package_sale`));
+    await esperanCandado('b6_media', 4);
     soltar();
     await h;
     expect(await migrando).toBeNull();
     expect(mensajeDe(await vieja)).toContain(CAJA);
+    expect(mensajeDe(await cambio)).toContain(NO_SE_EDITAN);
+    expect(mensajeDe(await borrado)).toContain(NO_SE_EDITAN);
     expect(await cuenta(db, 'package_sale')).toBe(1);
     expect(await cuenta(db, 'sale')).toBe(1);
+    expect((await db.execute<{ n: number }>(sql`select sum(amount_cents)::int as n from payment`)).rows[0].n).toBe(210000);
   });
 
   it('una venta vieja que ya leyó student_package cuando empieza la migración: la migración la espera entera, sin abrazo mortal', async () => {
@@ -595,5 +608,53 @@ describe('B6: las ventas del 2 se congelan antes de copiarse (A4)', () => {
     expect(await cuenta(db, 'package_sale')).toBe(2);
     expect(await cuenta(db, 'sale')).toBe(2);
     expect(await cuenta(db, 'receipt')).toBe(2);
+  });
+
+  it('una venta a alumna nueva que ya dio de alta a la alumna cuando empieza la migración: termina ella, sin abrazo mortal', async () => {
+    const db = await baseCon('b6_nueva', antes);
+    await unaVenta2(db);
+    const viejo = createDb(ctx.url.replace(/\/luma$/, '/b6_nueva'));
+    abiertas.push(viejo);
+    let dioDeAlta!: () => void;
+    const yaDioDeAlta = new Promise<void>((listo) => (dioDeAlta = listo));
+    let seguir!: () => void;
+    const sigue = new Promise<void>((listo) => (seguir = listo));
+    // Como darDeAltaConPaquete del 2: crearAlumnaEnTx da de alta a la alumna y después venderEnTx lee sus paquetes y
+    // da de alta paquete, venta y pago, todo en una transacción. Sin el candado de student al principio, la migración
+    // toma student_package y en el ALTER de sale espera a student: abrazo mortal y una de las dos se cae con 40P01.
+    const venta = falla(
+      viejo.transaction(async (tx) => {
+        await tx.execute(sql`insert into student (id, name, last_name, email) values ('nueva', 'Nora', 'Paz', 'nueva@prueba.mx')`);
+        dioDeAlta();
+        await sigue;
+        const [tipo12] = (await tx.execute<{ id: string }>(sql`select id from package_type where key = '12'`)).rows;
+        await tx.execute(sql`select id from student_package where student_id = 'nueva'`);
+        const paquete = randomUUID();
+        const id = randomUUID();
+        await tx.execute(sql`
+          insert into student_package (id, student_id, type_id, name, classes, starts_on, expires_on, validity_days, origin, created_at)
+          values (${paquete}, 'nueva', ${tipo12.id}, '12 clases', 12, '2026-12-17', '2027-01-15', 30, 'recepcion', now())`);
+        await tx.execute(sql`
+          insert into package_sale (id, package_id, student_id, total_cents, list_price_cents, cortesia, sold_by, created_at)
+          values (${id}, ${paquete}, 'nueva', 210000, 210000, false, 'gaby', now())`);
+        await tx.execute(sql`insert into package_sale_payment (id, sale_id, method, amount_cents, created_at) values (${randomUUID()}, ${id}, 'efectivo', 210000, now())`);
+      }),
+    );
+    await yaDioDeAlta;
+    const migrando = falla(migrate(db, { migrationsFolder: CARPETA_MIGRACIONES }));
+    // La migración espera en su candado de arriba (student) a que la venta termine. Si no llega, la venta sigue igual:
+    // así su transacción no se queda abierta y afterAll puede cerrar la conexión.
+    try {
+      await esperanCandado('b6_nueva', 1);
+    } finally {
+      seguir();
+    }
+    const [errVenta, errMigracion] = await Promise.all([venta, migrando]);
+    expect(errVenta, mensajeDe(errVenta)).toBeNull();
+    expect(errMigracion, mensajeDe(errMigracion)).toBeNull();
+    // La venta entró antes del congelado: se copió con la otra.
+    expect(await cuenta(db, 'package_sale')).toBe(2);
+    expect(await cuenta(db, 'sale')).toBe(2);
+    expect((await db.execute<{ n: number }>(sql`select count(*)::int as n from sale where student_id = 'nueva'`)).rows[0].n).toBe(1);
   });
 });

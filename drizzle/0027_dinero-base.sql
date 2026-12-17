@@ -1,6 +1,13 @@
--- A4 · Antes de todo: si alguien tiene ocupada una tabla más de 15 s, la migración se deshace entera y el despliegue se
--- lanza otra vez (nada queda a medias); así el servidor viejo nunca se queda congelado esperando detrás de un ALTER.
+-- A4 · Antes de todo: si alguien tiene ocupada una tabla más de 15 s, la migración falla y se deshace entera (nada queda
+-- a medias) y el despliegue se relanza a mano: Railway no lo repite. Así el servidor viejo nunca se queda congelado
+-- esperando detrás de un ALTER.
 SET LOCAL lock_timeout = '15s';--> statement-breakpoint
+-- A4 · Primero las tablas a las que apuntan las llaves nuevas (sale a student, sale_line a package_type), en el grado
+-- que piden esos ALTER de abajo, y student antes que nada: una venta a alumna nueva del servidor viejo primero da de alta
+-- a la alumna y después lee student_package. Si ya dio de alta a la alumna, la migración la espera aquí sin tener aún
+-- las tablas del 2, y la venta termina; si llega después, espera desde su alta. Sin este candado, la migración tomaba
+-- student_package y luego, en el ALTER de sale, esperaba a student detrás de esa venta: abrazo mortal (40P01; B6).
+LOCK TABLE "student", "package_type" IN SHARE ROW EXCLUSIVE MODE;--> statement-breakpoint
 -- A4 · Candado de las tablas del 2, en el orden en que las toma una venta del 2 (paquete, movimiento de clases, venta,
 -- pago) y de una vez en el grado que piden los ALTER de abajo, para que no haya subida de grado a media migración: una
 -- venta del servidor viejo que ya empezó termina antes; una que llega después espera aquí desde su primera lectura, y al
