@@ -1,3 +1,4 @@
+import { isNull } from 'drizzle-orm';
 import type { Tx } from '@/db';
 import { moneyReview } from '@/db/schema';
 
@@ -36,6 +37,11 @@ function filaDe(c: Causa) {
  * (quien escribe su frase de bitácora solo la escribe con true).
  */
 export async function aRevisarTx(tx: Tx, causa: Causa): Promise<boolean> {
-  const filas = await tx.insert(moneyReview).values(filaDe(causa)).onConflictDoNothing().returning({ id: moneyReview.id });
+  // Atado al único parcial: otro único que se sume después no se traga en silencio, sino que lanza.
+  const filas = await tx
+    .insert(moneyReview)
+    .values(filaDe(causa))
+    .onConflictDoNothing({ target: [moneyReview.kind, moneyReview.causeId], where: isNull(moneyReview.reviewedAt) })
+    .returning({ id: moneyReview.id });
   return filas.length > 0;
 }
