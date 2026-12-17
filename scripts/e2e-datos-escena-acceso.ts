@@ -134,12 +134,39 @@ async function prepararHorarioDeEntrar(db: Db, ahora: Date, maryId: string) {
     .select({ id: classSession.id, startsAt: classSession.startsAt })
     .from(classSession)
     .where(and(gt(classSession.startsAt, ahora), lt(classSession.startsAt, hasta), eq(classSession.status, 'programada')));
+  const deLas8: string[] = [];
   for (const c of clases) {
     const hora = studioTime(c.startsAt);
+    if (hora === '08:00') deLas8.push(c.id);
     const coachId = ['08:00', '09:00', '10:00'].includes(hora) ? maryId : hora === '18:00' ? valeria.id : null;
     if (coachId) await db.update(classSession).set({ coachId }).where(eq(classSession.id, c.id));
     // Las clases de otra hora (las de las pruebas, a minutos raros) no salen en el dibujo: el Horario solo enseña las programadas.
     else await db.update(classSession).set({ status: 'cancelada' }).where(eq(classSession.id, c.id));
   }
+  await dejarUltimoLugar(db, ahora, maryId, deLas8);
   await refreshStartupPublication(db);
+}
+
+/**
+ * «Último lugar» en la clase de las 8:00 del dibujo (`j-ent-*`): todas las de las 8:00 de esas dos semanas quedan con un solo
+ * reformer libre (el último en uso), ocupados los demás por alumnas de relleno que reserva Mary Tere (el equipo reserva sin la
+ * ventana de 7 días). Se llena siempre el mismo reformer libre, para que la foto no dependa del día en que llegue la corrida.
+ */
+async function dejarUltimoLugar(db: Db, ahora: Date, maryId: string, clasesDeLas8: string[]) {
+  const sistema = { kind: 'sistema' } as const;
+  const lugares = await db.select({ id: reformer.id }).from(reformer).where(eq(reformer.inUse, true)).orderBy(asc(reformer.number));
+  const ocupar = lugares.slice(0, -1);
+  if (!ocupar.length || !clasesDeLas8.length) return;
+  const rellenas: string[] = [];
+  for (const [i] of ocupar.entries()) {
+    const id = randomUUID();
+    await db.insert(student).values({ id, name: 'Relleno', lastName: `Acceso ${i + 1}`, email: `escena-acceso-relleno${i + 1}@prueba.mx`, emailVerified: true, phone: `+52 998 217 ${String(300 + i).padStart(4, '0')}` });
+    // Un lugar en cada una de las clases de las 8:00 (hasta 14 en las dos semanas).
+    await grantPackage(db, sistema, { studentId: id, typeKey: '16' }, ahora);
+    rellenas.push(id);
+  }
+  const equipo = { kind: 'equipo', id: maryId } as const;
+  for (const classId of clasesDeLas8) {
+    for (const [i, studentId] of rellenas.entries()) await book(db, equipo, { studentId, classId, reformerId: ocupar[i].id }, ahora);
+  }
 }
