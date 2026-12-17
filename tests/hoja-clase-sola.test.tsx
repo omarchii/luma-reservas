@@ -54,6 +54,7 @@ import { Contexto, type ContextoDeClases } from '@/app/panel/clases/contexto';
 import { HojaClaseSola } from '@/app/panel/clases/hoja-clase-sola';
 import { avisarListo } from '@/components/panel/listo';
 import { ALGUIEN_RESERVO_NO_SE_CIERRA, YA_EMPEZO_LA_CLASE, YA_LO_VEN } from '@/lib/booking/textos-abrir';
+import { agarra, arbol } from './helpers/arbol-html';
 
 const COACH = { id: 'c1', name: 'Andrea', short: 'Andrea', first: 'Andrea', photo: null };
 const CLASE = { id: 'k1', dia: '2026-12-17', time: '18:00', coach: COACH };
@@ -72,6 +73,7 @@ function pinta(tipo: Tipo, desde: 'dia' | 'semana' = 'dia') {
     </Contexto>,
   );
   return {
+    html,
     texto: html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '),
     error: /role="alert"[^>]*>.*?<\/svg><span[^>]*>(.*?)<\/span><\/p>/.exec(html)?.[1] ?? null,
     botones: react.botones.map((b) => b.texto),
@@ -155,6 +157,9 @@ describe('«¿Cerrar esta clase?»', () => {
     const { texto, botones } = pinta('cerrar-clase');
     expect(texto).toContain('Se abre sola el jueves 10.');
     expect(botones).toEqual(['Cerrar esta clase', 'Ver la clase']);
+  });
+  it('en celular, su renglón parte a 272 (c1-a.css:92): el tope agarra ese renglón y nada más; en ventana, sin tope', () => {
+    expect(agarra(arbol(pinta('cerrar-clase').html), 'max-ventana:[&>p>span]:max-w-[17rem]', ['p', 'span'])).toEqual(['Se abre sola el jueves 10.']);
   });
   it('alguien reservó mientras tanto: el error y el botón pasa a «Ver la clase»', async () => {
     vi.mocked(cerrarClaseSolaAction).mockResolvedValueOnce({ ok: false, message: ALGUIEN_RESERVO_NO_SE_CIERRA });

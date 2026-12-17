@@ -92,9 +92,11 @@ export function HojaClaseSola({ hoja: { tipo, clase: c, desde }, open, onOpenCha
       apoyo={
         pie
           ? [
-              <Pie key="abre" icono={<Clock aria-hidden />}>
-                {pie}
-              </Pie>,
+              // En celular parte a 272 de letra (`.c1a-pro.cel .d-hoja :is(.c-err,.b1-pie) span`, c1-a.css:92), como en «Agregar
+              // una clase»; el error ya lo hace la pieza. Solo en estas hojas (decisión del usuario, 2026-12-16): `Pie` no cambia.
+              <div key="abre" className="contents max-ventana:[&>p>span]:max-w-[17rem]">
+                <Pie icono={<Clock aria-hidden />}>{pie}</Pie>
+              </div>,
             ]
           : undefined
       }
