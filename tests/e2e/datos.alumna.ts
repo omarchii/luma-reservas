@@ -54,6 +54,60 @@ test.describe('Mis datos, con Sofía', () => {
     }
   });
 
+  // Primera crítica, tanda 9 (`l-tec-cel`, `l-tec-pais`): «Tu celular» con el teclado. Cerrada, como Tu cumpleaños (248 y
+  // 228). Al tocar la bandera, el teclado se queda y el foco pasa al buscador; la lista toma lo de en medio con alto fijo (216 y
+  // 189, igual al buscar), a 12 de la ✕ y 20 de «Guardar» (8 y 12 a 360), y el número queda arriba, fuera de la vista. Al escoger,
+  // la lista se cierra, el foco vuelve al número y la hoja vuelve a su alto. No se guarda.
+  test('«Tu celular» con el teclado: la bandera pasa el teclado al buscador y la lista toma lo de en medio', async ({ page }) => {
+    test.skip(esComputadora(page), 'el teclado es de celular');
+    for (const [width, height, kb, cerrada, lista, arriba, abajo] of [[390, 844, 336, 248, 216, 12, 20], [360, 740, 291, 228, 189, 8, 12]] as const) {
+      await page.setViewportSize({ width, height });
+      await visit(page, '/cuenta/datos');
+      await page.getByRole('button', { name: 'Cambiar celular' }).click();
+      const hoja = page.getByRole('dialog', { name: 'Tu celular' });
+      let previo = -1;
+      const quieta = () =>
+        expect
+          .poll(async () => {
+            const y = Math.round((await hoja.boundingBox())!.y);
+            const igual = y === previo;
+            previo = y;
+            return igual;
+          }, { intervals: [150] })
+          .toBe(true);
+      await quieta();
+      const numero = hoja.getByLabel('Celular', { exact: true });
+      await numero.focus();
+      await conTeclado(page, kb);
+      await expect(hoja).toHaveAttribute('data-teclado', '');
+      await expect(hoja.getByText('Mis datos', { exact: true })).toBeHidden();
+      await quieta();
+      expect(Math.round((await hoja.boundingBox())!.height), `a ${width}`).toBe(cerrada);
+      // La bandera: el foco pasa al buscador y la hoja no baja.
+      await hoja.getByRole('button', { name: /^País: México, \+52/ }).click();
+      const buscador = page.getByRole('combobox', { name: 'Busca tu país' });
+      await expect(buscador).toBeFocused();
+      await expect(hoja).toHaveAttribute('data-teclado', '');
+      const tarjeta = hoja.getByRole('listbox', { name: 'Países' }).locator('xpath=../..');
+      const medidas = async () => {
+        const [t, x, g, n, r] = await Promise.all([tarjeta, hoja.getByRole('button', { name: 'Cerrar' }), hoja.getByRole('button', { name: 'Guardar' }), numero, hoja.locator('#dato-form')].map(async (l) => (await l.boundingBox())!));
+        return { alto: Math.round(t.height), arriba: Math.round(t.y - (x.y + x.height)), abajo: Math.round(g.y - (t.y + t.height)), numeroFuera: n.y + n.height <= r.y + 0.5 };
+      };
+      expect(await medidas(), `a ${width}`).toEqual({ alto: lista, arriba, abajo, numeroFuera: true });
+      // Al buscar no cambia de alto.
+      await buscador.fill('col');
+      expect((await medidas()).alto, `a ${width}`).toBe(lista);
+      // Escoger: se cierra, el foco al número y la hoja vuelve a su alto.
+      await page.getByRole('option', { name: /^Colombia/ }).click();
+      await expect(buscador).toHaveCount(0);
+      await expect(numero).toBeFocused();
+      await quieta();
+      expect(Math.round((await hoja.boundingBox())!.height), `a ${width}`).toBe(cerrada);
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+    }
+  });
+
   // Sexta página de la 4c, punto 1: en celular la lista de países va en su lugar dentro de «Tu celular» y la hoja crece
   // («Guardar» baja; sin «Cancelar» desde D-69 (crítica 1, 2026-12-15): las medidas de la lista son de antes, por confirmar; buscador, cuatro países y asoma el quinto: 271 a 390 × 844 y 262 a 360 × 740, con la hoja
   // a su tope de 85 %); el buscador no toma el foco al abrir. En tableta y computadora flota bajo el campo: 300 de ancho y
