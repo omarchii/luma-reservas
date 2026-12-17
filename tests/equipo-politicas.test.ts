@@ -50,9 +50,10 @@ describe('leer las políticas', () => {
     expect(l.puedeCambiar).toBe(true);
     const conSeguimiento = 'sinVenirDias' in bookingRulesSchema.shape;
     expect(l.grupos.map((x) => x.id)).toEqual(['reservar', 'cancelar', 'espera', 'ilimitado', 'pausas', 'avisos', 'camino', 'equipo', ...(conSeguimiento ? ['seguimiento'] : [])]);
-    // Toda regla del esquema sale en un grupo, menos la de los días que ven las alumnas (va en el horario).
+    // Toda regla del esquema sale en un grupo, menos la de los días que ven las alumnas (va en el horario) y el lugar
+    // apartado mientras paga (spec del dinero §8): su renglón en Políticas llega con el dibujo del 3b.
     const todas = l.grupos.flatMap((x) => x.reglas);
-    expect(todas.map((r) => r.clave).sort()).toEqual(Object.keys(bookingRulesSchema.shape).filter((k) => k !== 'abreDias' && k !== 'valeDesde').sort());
+    expect(todas.map((r) => r.clave).sort()).toEqual(Object.keys(bookingRulesSchema.shape).filter((k) => !['abreDias', 'valeDesde', 'minutosApartado'].includes(k)).sort());
     expect(todas).toHaveLength(conSeguimiento ? 18 : 16);
     expect(regla(l, 'cancelarHoras')).toMatchObject({ titulo: 'Cancela sin perder su clase', tipo: 'numero', unidad: 'horas', min: 0, max: 72, valor: 6 });
     expect(regla(l, 'cierraMinutos')).toMatchObject({ tipo: 'numero', unidad: 'minutos', min: 0, max: 240, valor: 0 });

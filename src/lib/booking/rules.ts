@@ -42,6 +42,11 @@ export const bookingRulesSchema = z.object({
   esperaSinTurnos: z.boolean().default(false),
   /** Enseñarle a la alumna su lugar en la fila. */
   esperaEnsenaLugar: z.boolean().default(false),
+  /**
+   * Minutos que se le aparta el lugar a quien toca una clase sin clases y va a pagar en línea (spec del dinero §8, regla
+   * 14 de la 2A). Lo usa el 3b. Su renglón en Políticas llega con el dibujo del 3b: hasta entonces no se cambia desde el panel.
+   */
+  minutosApartado: int(1, 60, 10),
   /** Días de pausa por paquete. */
   pausaDiasMax: int(1, 90, 15),
   /** El recordatorio de la clase sale estas horas antes. */
@@ -85,7 +90,7 @@ export type BookingRules = z.output<typeof bookingRulesSchema>;
 
 export const BOOKING_RULES_KEY = 'reglasReservas';
 
-function deepFreeze<T extends object>(o: T): T {
+export function deepFreeze<T extends object>(o: T): T {
   for (const v of Object.values(o)) if (v && typeof v === 'object') deepFreeze(v);
   Object.freeze(o);
   return o;
