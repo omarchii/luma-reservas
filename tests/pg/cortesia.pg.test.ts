@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { cortesiaVista, packageSale, packageType, studentPackage } from '@/db/schema';
+import { cortesiaVista, creditMovement, packageSale, packageType, studentPackage } from '@/db/schema';
 import type { Equipo } from '@/lib/equipo/acceso';
 import { venderPaquete } from '@/lib/equipo/ventas';
 import { at, makeStudent, makeStudio } from '../helpers/booking';
@@ -102,10 +102,12 @@ describe('las cortesías que no ha visto (G1)', () => {
 
   it('con más de 20 sin ver: salen las 20 más viejas, se marcan de una vez y las demás salen la vez siguiente', async () => {
     const sofia = await makeStudent(ctx.db, 'Sofía');
-    // Ventas directas (sin pasar por el panel): 22 cortesías de una clase, una por minuto.
+    // Ventas directas (sin pasar por el panel): 22 cortesías de una clase, una por minuto, cada una con su alta (la hoja dice
+    // lo que le queda, el saldo del paquete).
     const ids: string[] = [];
     for (let i = 0; i < 22; i++) {
       const [{ id: packageId }] = await ctx.db.insert(studentPackage).values({ studentId: sofia, typeId: tipoTres, name: 'Clase', classes: 1, startsOn: HOY, expiresOn: '2027-01-14', validityDays: 30, origin: 'recepcion' }).returning({ id: studentPackage.id });
+      await ctx.db.insert(creditMovement).values({ packageId, studentId: sofia, delta: 1, reason: 'alta', actorKind: 'sistema' });
       const id = randomUUID();
       await ctx.db.insert(packageSale).values({ id, packageId, studentId: sofia, totalCents: 0, listPriceCents: 0, cortesia: true, createdAt: new Date(NOW.getTime() + i * 60_000) });
       ids.push(id);

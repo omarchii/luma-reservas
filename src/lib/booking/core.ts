@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray, isNull, ne, or, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNull, ne, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
 import type { Db, DbOrTx, Tx } from '@/db';
 import { booking, classSession, creditMovement, freezeRequest, reformer, student, studentNotification, studentPackage, teamMember, waitlistEntry } from '@/db/schema';
 import { kickDelivery } from '@/lib/avisos/empujon';
@@ -190,6 +190,14 @@ export async function balanceOf(db: DbOrTx, packageId: string): Promise<number> 
     .from(creditMovement)
     .where(eq(creditMovement.packageId, packageId));
   return row.total;
+}
+
+/**
+ * El mismo saldo que `balanceOf` (la suma de los movimientos del paquete), como subconsulta, para leerlo o filtrar por él
+ * dentro de otra consulta. `packageId` es la columna (o el valor) del paquete de la consulta de afuera.
+ */
+export function balanceSql(packageId: SQLWrapper): SQL<number> {
+  return sql<number>`(select coalesce(sum(${creditMovement.delta}), 0)::int from ${creditMovement} where ${creditMovement.packageId} = ${packageId})`;
 }
 
 /**

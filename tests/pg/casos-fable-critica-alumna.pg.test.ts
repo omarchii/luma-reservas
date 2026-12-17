@@ -237,6 +237,8 @@ describe('1 · la 0028 sobre una copia de la base con datos', () => {
     ]);
     await db.execute(sql`insert into student_package (id, student_id, type_id, name, classes, starts_on, expires_on, validity_days, origin) values (${PK(7)}, 'm1', ${PT(1)}, '8 clases', 8, '2026-12-17', '2027-01-15', 30, 'recepcion')`);
     await db.execute(sql`insert into package_sale (id, package_id, student_id, total_cents, list_price_cents, cortesia, created_at) values (${VENTA(7)}, ${PK(7)}, 'm1', 0, 210000, true, now())`);
+    // Con su alta, como toda venta: la hoja dice lo que le queda (el saldo del paquete, T22).
+    await db.execute(sql`insert into credit_movement (package_id, student_id, delta, reason, actor_kind) values (${PK(7)}, 'm1', 8, 'alta', 'equipo')`);
     expect(await cortesiasSinVer(db, 'm1', '2026-12-17')).toEqual([{ saleId: VENTA(7), clases: 8, vence: '2027-01-15' }]);
   });
 
@@ -412,11 +414,11 @@ describe('4 · la hoja del regalo sale una vez y con lo de verdad', () => {
     expect(await cortesiasSinVer(ctx.db, sofia, HOY)).toEqual([{ saleId: ventaId, clases: 12, vence: '2027-02-01' }]);
   });
 
-  // HALLAZGO (T17, `cortesiasSinVer`): las clases de la hoja salen de `student_package.classes` (lo que traía el paquete al
-  // darlo). «Ajustar» no cambia esa columna: escribe un movimiento. Si Gerencia regaló 12 por error y lo corrigió a 3 antes de
-  // que ella abriera la app, la hoja dice «12 clases · Ya están en tu cuenta» y en su cuenta hay 3. Y con la cortesía quitada
-  // entera (le dejó 0), la hoja sigue saliendo con sus 12 clases. El ajuste se hace en el `beforeAll` para que el `it.fails`
-  // solo pueda fallar por lo que dice la hoja.
+  // HALLAZGO (T17, `cortesiasSinVer`), ARREGLADO: las clases de la hoja salían de `student_package.classes` (lo que traía el
+  // paquete al darlo) y «Ajustar» no cambia esa columna: escribe un movimiento. Con 12 regaladas por error y corregidas a 3
+  // antes de que ella abriera la app, la hoja decía «12 clases · Ya están en tu cuenta»; con la cortesía quitada entera (le
+  // dejó 0), salía igual. Ahora lee el saldo del paquete (lo que le queda) y con 0 no sale (usuario, 2026-12-17). El ajuste
+  // se hace en el `beforeAll` para que cada caso solo pueda fallar por lo que dice la hoja.
   describe('ajustada en sus clases antes de verla', () => {
     let corregida: { alumna: string; ventaId: string };
     let quitada: { alumna: string };
@@ -438,14 +440,25 @@ describe('4 · la hoja del regalo sale una vez y con lo de verdad', () => {
       expect([await ficha(corregida.alumna), await ficha(quitada.alumna)]).toEqual([3, 0]);
     });
 
-    it.fails('HALLAZGO · 12 dadas por error y corregidas a 3: la hoja dice 3', async () => {
+    it('HALLAZGO · 12 dadas por error y corregidas a 3: la hoja dice 3', async () => {
       const r = await cortesiasSinVer(ctx.db, corregida.alumna, HOY);
       expect(r.map((x) => [x.saleId, x.clases])).toEqual([[corregida.ventaId, 3]]);
     });
 
-    it.fails('HALLAZGO · devuelta entera (le dejaron 0): la hoja no sale', async () => {
+    it('HALLAZGO · devuelta entera (le dejaron 0): la hoja no sale', async () => {
       expect(await cortesiasSinVer(ctx.db, quitada.alumna, HOY)).toEqual([]);
     });
+  });
+
+  it('quitada entera antes de verla y luego le dan clases otra vez en ese paquete: sale con las que le quedan', async () => {
+    const sofia = await makeStudent(ctx.db, 'Sofía');
+    const { ventaId, packageId } = await regalar(sofia, '12');
+    await ajustarPaquete(ctx.db, gerencia, { studentId: sofia, packageId, quedan: 0, motivo: 'correccion' }, NOW);
+    // Con 0 no se lista ni se marca vista: leer no escribe.
+    expect(await cortesiasSinVer(ctx.db, sofia, HOY)).toEqual([]);
+    expect(await vistasDe(ventaId)).toEqual([]);
+    await ajustarPaquete(ctx.db, gerencia, { studentId: sofia, packageId, quedan: 2, motivo: 'correccion' }, NOW);
+    expect(await cortesiasSinVer(ctx.db, sofia, HOY)).toEqual([{ saleId: ventaId, clases: 2, vence: expect.any(String) }]);
   });
 
   it('vencida antes de verla (le adelantaron el último día): no sale; si se lo regresan, sale con el día nuevo', async () => {
