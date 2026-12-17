@@ -113,3 +113,19 @@ describe('una ruta mal codificada', () => {
     expect(routeFor(alumna, '/%E0%A4%A')).toEqual({ kind: 'not-found' });
   });
 });
+
+// Las rutas de pagos del 3a no tienen excepción en el proxy (C2 de 2026-12-16-dinero-3a): por la dirección del panel
+// pasan sin sesión; por la de la alumna no existen. La ruta de acciones del simulado se cuida sola (404 en producción).
+describe('las rutas de pagos: solo por la dirección del panel, sin sesión', () => {
+  it.each(['/api/pagos/simulado/sim-tarjeta-x', '/api/pagos/aviso/simulado', '/api/pagos/aviso/conekta', '/dev/pasarela/sim-tarjeta-x'])('%s pasa por la del panel', (path) => {
+    expect(routeFor(false, path)).toEqual({ kind: 'pass' });
+  });
+
+  it.each(['/api/pagos/simulado/sim-tarjeta-x', '/api/pagos/aviso/simulado'])('%s no existe por la de la alumna', (path) => {
+    expect(routeFor(true, path)).toEqual({ kind: 'not-found' });
+  });
+
+  it('la página de prueba, por la de la alumna, va a una ruta que no existe', () => {
+    expect(routeFor(true, '/dev/pasarela/sim-tarjeta-x')).toEqual({ kind: 'rewrite', to: '/alumna/dev/pasarela/sim-tarjeta-x' });
+  });
+});

@@ -1,6 +1,7 @@
 import type { DbOrTx } from '@/db';
 import type { Provider } from '@/db/schema';
 import { pagosFromEnv, type ConfigPagos } from './entorno';
+import { conductorSimulado } from './simulado';
 import { PasarelaLentaError, type Conductor } from './tipos';
 
 export { pagosFromEnv, type ConfigPagos } from './entorno';
@@ -12,7 +13,7 @@ type Env = Record<string, string | undefined>;
  * Conekta y Stripe aún no tienen conductor (pagosFromEnv no deja arrancar con ellas), así que no tienen pagos.
  */
 const FABRICAS: Record<Provider, (db: DbOrTx, cfg: ConfigPagos) => Conductor | null> = {
-  simulado: () => null, // C2 lo llena
+  simulado: (db, cfg) => (cfg.llaveSimulado ? conductorSimulado(db, { llave: cfg.llaveSimulado }) : null),
   conekta: () => null,
   stripe: () => null,
 };
