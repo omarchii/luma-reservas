@@ -32,7 +32,7 @@ beforeAll(async () => {
 afterEach(async () => ctx?.closeExtras());
 afterAll(async () => ctx?.stop());
 
-const { conCambioEnMedio, overlap } = overlapTools(() => ctx);
+const { conCambioEnMedio, lockWaiters, overlap } = overlapTools(() => ctx);
 const efectivo = (cents: number) => ({ cortesia: false as const, precioVisto: cents, pagos: [{ method: 'efectivo' as const, amountCents: cents }] });
 const corte = (tx: Tx) => candadoCaja(tx, 'exclusivo');
 
@@ -55,6 +55,43 @@ describe('las tres entradas que venden toman la caja', () => {
       expect(await ctx.db.select().from(sale).where(eq(sale.id, id))).toHaveLength(1);
       expect(await ctx.db.select().from(cashMovement).where(eq(cashMovement.saleId, id))).toHaveLength(1);
     }
+  });
+
+  it('«Llegó sin reserva» con venta espera la caja antes de tomar la clase: otra llegada sin venta a esa clase no se traba con el corte', async () => {
+    const fer = await makeStudent(ctx.db, 'Fer Caja');
+    const gina = await makeStudent(ctx.db, 'Gina Caja');
+    await grantPackage(ctx.db, SISTEMA, { studentId: gina, typeKey: '12' }, NOW);
+    const cls = await makeClass(ctx.db, studio, '2026-11-23', '20:00');
+    const vio = await vioDe(ctx.db, '12');
+    const llega = at('2026-11-23', '20:05');
+    let soltar!: () => void;
+    const puerta = new Promise<void>((res) => (soltar = res));
+    let tomado!: () => void;
+    const tomada = new Promise<void>((res) => (tomado = res));
+    const enCorte = ctx.newDb().transaction(async (tx) => {
+      await corte(tx);
+      tomado();
+      await puerta;
+    });
+    await tomada;
+    let conVenta: Promise<unknown> | undefined;
+    try {
+      conVenta = recibirAlumna(ctx.newDb(), recepcion, { classId: cls, alumna: { studentId: fer }, paquete: { ventaId: randomUUID(), typeKey: '12', vio, pago: efectivo(210000) }, llegada: true }, llega).then(
+        () => 'ok',
+        (err: unknown) => err,
+      );
+      await lockWaiters(1);
+      // Con la caja después de la clase, la llegada con venta tendría la clase tomada mientras espera al corte, y esta se trabaría.
+      const sinVenta = recibirAlumna(ctx.newDb(), recepcion, { classId: cls, alumna: { studentId: gina }, llegada: true }, llega);
+      const trabada = new Promise<'trabada'>((res) => setTimeout(() => res('trabada'), 5_000));
+      const r = await Promise.race([sinVenta, trabada]);
+      expect(r).not.toBe('trabada');
+      expect(r).toMatchObject({ studentId: gina, venta: null });
+    } finally {
+      soltar();
+      await enCorte;
+    }
+    expect(await conVenta).toBe('ok');
   });
 
   it('reservarle sin venta no toma la caja: no espera al corte', async () => {
