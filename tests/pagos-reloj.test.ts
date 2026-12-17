@@ -46,7 +46,6 @@ vi.mock('@/lib/pagos/aplicar', async (importOriginal) => {
     }),
   };
 });
-/* `aRevisarTx` tal cual; una prueba le hace decir `false` (otra vuelta ya la anotó). */
 /* `h.fallaVenta`: el siguiente `bloquearVentas` lanza eso, una sola vez (la transacción de vencer una venta se cae). */
 vi.mock('@/lib/dinero/candados', async (importOriginal) => {
   const real = await importOriginal<typeof Candados>();
@@ -60,6 +59,7 @@ vi.mock('@/lib/dinero/candados', async (importOriginal) => {
     }),
   };
 });
+/* `aRevisarTx` tal cual; una prueba le hace decir `false` (otra vuelta ya la anotó). */
 vi.mock('@/lib/dinero/revisar', async (importOriginal) => {
   const real = await importOriginal<typeof Revisar>();
   return { ...real, aRevisarTx: vi.fn(real.aRevisarTx) };
