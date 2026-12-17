@@ -1,4 +1,4 @@
-import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { expect, test, type Page, type Response, type TestInfo } from '@playwright/test';
 import { CODIGO, PUERTO, alumnaLista, conTeclado, esComputadora, escribirCodigo, pedirCodigo, ready, visit } from './alumna-helpers';
 import { fotoFija } from './capturas-comun';
 
@@ -14,10 +14,12 @@ import { fotoFija } from './capturas-comun';
 // las 8, 9 y 10 con Mary Tere y la de las 6 PM con Valeria, con sus fotos) la arma scripts/e2e-datos-escena-acceso.ts solo con
 // CAPTURAS_ESCENA_ACCESO=1: moverla en la siembra de todos cambiaría las coaches de las fotos de las demás pantallas.
 //
-// Cuentas: las de siempre de la base (scripts/e2e-prepare.ts: acceso-con, acceso-sin, acceso-cambia, acceso-c15-*, acceso-c15b-*,
-// acceso-fondo-cambia-*), que no cambian la base de la red. Ninguna pasa de 2 códigos por corrida (el tope es 5 por correo
-// cada 15 minutos y los dos proyectos comparten cuenta): los estados que siguen en la misma hoja se fotografían en ella
-// misma, cambiando el ancho de la ventana, no abriéndola otra vez.
+// Cuentas: las de siempre de la base (scripts/e2e-prepare.ts), que no cambian la base de la red. El tope es de 5 códigos por
+// correo cada 15 minutos y el reintento de la CI repite la prueba: por eso cada cuenta es de un solo proyecto
+// (`acceso-<caso>-<telefono|computadora>`, o la Sofía de cada uno con la escena) y cada prueba manda un código como mucho a
+// cada correo, así que ninguna pasa de 2 por corrida contando el reintento (la Sofía de la escena es de Tu cuenta y del
+// caso 15: 2 por intento, 4 con el reintento). Donde la foto no es del código, se entra con contraseña o se fotografía sin
+// sesión; los estados que siguen en la misma hoja se fotografían en ella misma, cambiando el ancho, no abriéndola otra vez.
 test.skip(!process.env.CAPTURAS, 'Solo con CAPTURAS=1');
 // El servidor de desarrollo compila cada pantalla la primera vez que se abre.
 test.setTimeout(240_000);
@@ -30,6 +32,12 @@ const TECLADOS = [
   { ancho: 360, alto: 740, px: 291 },
 ] as const;
 const ALTOS: Record<number, number> = { 360: 740, 390: 844, 768: 1024, 1280: 800 };
+/** `k-s4a`: los tres errores bajo un campo, con lo que escribe (el dibujo usa los mismos). */
+const ERRORES_S4A = [
+  { cual: 'filtrada', v1: 'pilates123', v2: 'pilates123', campo: 'Contraseña nueva', texto: 'Esa es muy conocida y fácil de adivinar. Elige otra.' },
+  { cual: 'corta', v1: 'luma1', v2: 'luma1', campo: 'Contraseña nueva', texto: 'Muy corta: pon 8 caracteres o más.' },
+  { cual: 'distinta', v1: 'Reformer2026', v2: 'Reformer2062', campo: 'Escríbela otra vez', texto: 'No son iguales. Revísalas.' },
+] as const;
 
 /**
  * Con la escena del dibujo de Tu cuenta (CAPTURAS_ESCENA_ACCESO y CAPTURAS_ESCENA_C15, scripts/e2e-datos-escena-acceso.ts: Sofía Martínez con
@@ -39,7 +47,7 @@ const ESCENA = !!process.env.CAPTURAS_ESCENA_ACCESO && !!process.env.CAPTURAS_ES
 const SOFIA = { telefono: 'sofia.martinez@gmail.mx', computadora: 'sofia.martinez@gmail.com' } as const;
 const proyecto = (info: TestInfo) => info.project.name.replace('alumna-', '');
 /** Los anchos de cada proyecto: 390 y 768 en el celular; 1280 en la computadora. */
-const cuentaCon = (info: TestInfo) => (ESCENA ? SOFIA[proyecto(info) as keyof typeof SOFIA] : 'acceso-cambia@prueba.mx');
+const cuentaCon = (info: TestInfo) => (ESCENA ? SOFIA[proyecto(info) as keyof typeof SOFIA] : `acceso-cambia-${proyecto(info)}@prueba.mx`);
 const cuentaC15 = (info: TestInfo) => (ESCENA ? SOFIA[proyecto(info) as keyof typeof SOFIA] : `acceso-c15-${proyecto(info)}@prueba.mx`);
 const anchosDe = (info: TestInfo): number[] => (info.project.name === 'alumna-telefono' ? [390, 768] : [1280]);
 
@@ -92,6 +100,30 @@ async function fotosConTeclado(page: Page, nombre: string) {
   }
   await page.setViewportSize({ width: 390, height: 844 });
   await conTeclado(page, 0);
+}
+
+/**
+ * La respuesta de la acción que manda el código de Tu cuenta, al tocar el renglón: la única POST a /cuenta sin argumentos
+ * (`[]`) que contestó bien. Sin las filas de depuración de React (`<n>:D…`): en `next dev` apuntan a otra fila que no viene en
+ * el cuerpo, y repetida así la acción no terminaba nunca.
+ */
+async function respuestaDelEnvio(page: Page, tocar: () => Promise<void>) {
+  const vistas: Response[] = [];
+  const mira = (r: Response) => {
+    if (r.request().method() === 'POST' && new URL(r.url()).pathname === '/cuenta') vistas.push(r);
+  };
+  page.on('response', mira);
+  await tocar();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  page.off('response', mira);
+  const envios = [];
+  for (const r of vistas) {
+    if (r.request().postData() !== '[]') continue;
+    const cuerpo = (await r.body()).toString('utf8');
+    if (cuerpo.includes('"ok":true')) envios.push({ accion: r.request().headers()['next-action'], tipo: r.headers()['content-type'], cuerpo: cuerpo.split('\n').filter((l) => !/^[0-9a-f]+:D/.test(l)).join('\n') });
+  }
+  expect(envios, 'una sola respuesta de la acción que manda el código').toHaveLength(1);
+  return envios[0];
 }
 
 async function entraConClave(page: Page, correo: string) {
@@ -227,15 +259,16 @@ test.describe('Crea tu cuenta', () => {
 });
 
 // «Crea tu contraseña» y «Tu contraseña nueva» tras el código: con y sin teclado, y el pase vencido (`j-ven`). Una cuenta sin
-// contraseña (acceso-sin) y una con ella (acceso-con): un código cada una.
+// contraseña (Mariana) y una con ella (Valeria), de cada proyecto: un código cada una.
 test.describe('tras el código', () => {
   const CASOS = [
-    { quien: 'sin', correo: 'acceso-sin@prueba.mx', titulo: 'Crea tu contraseña.', teclado: true },
-    { quien: 'con', correo: 'acceso-con@prueba.mx', titulo: 'Tu contraseña nueva.', teclado: true },
+    { quien: 'sin', cuenta: 'acceso-tras-sin', titulo: 'Crea tu contraseña.', teclado: true },
+    { quien: 'con', cuenta: 'acceso-tras-con', titulo: 'Tu contraseña nueva.', teclado: true },
   ] as const;
 
-  for (const { quien, correo, titulo, teclado } of CASOS) {
+  for (const { quien, cuenta, titulo, teclado } of CASOS) {
     test(`«${titulo}»: sin teclado, con teclado y con el pase vencido`, async ({ page }, info) => {
+      const correo = `${cuenta}-${proyecto(info)}@prueba.mx`;
       await pruebas(page, 'put', correo);
       await visit(page, '/entrar');
       await pedirCodigo(page, correo);
@@ -263,8 +296,9 @@ test.describe('tras el código', () => {
   }
 });
 
-// Tu cuenta › Contraseña con contraseña (acceso-cambia: entra con ella, sin código): el renglón, el código que no sale, el
-// código, la hoja y `j-pas` (el pase venció: otro código). 2 códigos por corrida.
+// Tu cuenta › Contraseña con contraseña (entra con ella, sin código): el renglón, el código que no sale, el código, la hoja,
+// la hoja con un error y el teclado (`k-s4a`), `j-pas` (el pase venció: otro código) y «Tu sesión se cerró» (`k-s4b`). Un
+// código: el de `j-pas` no sale de verdad (la foto es de la hoja, que solo lee la respuesta), y el aviso, sin sesión.
 test.describe('Tu cuenta', () => {
   test('con contraseña: renglón, código que no sale, código, contraseña nueva y el pase vencido', async ({ page }, info) => {
     const correo = cuentaCon(info);
@@ -286,8 +320,8 @@ test.describe('Tu cuenta', () => {
     await hoja.getByRole('button', { name: 'Cerrar' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
 
-    // El código, con teclado (las dos pantallas) y sin él.
-    await renglon.click();
+    // El código, con teclado (las dos pantallas) y sin él. La respuesta de la acción que lo manda se guarda para `j-pas`.
+    const envio = await respuestaDelEnvio(page, () => renglon.click());
     await expect(hoja.getByRole('heading', { name: 'Escribe tu código.' })).toBeVisible();
     await expect(hoja.getByText('Parece que no hay internet.')).toHaveCount(0);
     await fotosEn(page, info, 'cuenta-codigo');
@@ -300,9 +334,30 @@ test.describe('Tu cuenta', () => {
     if (info.project.name === 'alumna-telefono') {
       await hoja.getByLabel('Contraseña nueva', { exact: true }).focus();
       await fotosConTeclado(page, 'cuenta-contrasena');
+
+      // `k-s4a`: un error bajo un campo con el teclado a 360 × 740 (no cabe: se van las dos etiquetas), uno por error.
+      const { ancho: w, alto, px } = TECLADOS[1];
+      await page.setViewportSize({ width: w, height: alto });
+      await conTeclado(page, 0);
+      await conTeclado(page, px);
+      for (const e of ERRORES_S4A) {
+        const campo = hoja.getByLabel(e.campo, { exact: true });
+        await hoja.getByLabel('Contraseña nueva', { exact: true }).fill(e.v1);
+        await hoja.getByLabel('Escríbela otra vez', { exact: true }).fill(e.v2);
+        await campo.press('Enter');
+        await expect(hoja.getByText(e.texto)).toBeVisible();
+        await campo.focus();
+        await foto(page, `cuenta-contrasena-${e.cual}-teclado`);
+      }
+      await page.setViewportSize({ width: 390, height: 844 });
+      await conTeclado(page, 0);
     }
 
-    // `j-pas`: el pase venció mientras la escribía; al guardar, sale otro código y la hoja regresa al paso del código.
+    // `j-pas`: el pase venció mientras la escribía; al guardar, sale otro código y la hoja regresa al paso del código. La
+    // acción que lo manda contesta lo mismo que la primera vez, sin mandarlo (la cuenta no gasta un segundo código).
+    await page.route('**/cuenta', (r) =>
+      r.request().method() === 'POST' && r.request().headers()['next-action'] === envio.accion ? r.fulfill({ status: 200, contentType: envio.tipo, body: envio.cuerpo }) : r.continue(),
+    );
     await hoja.getByLabel('Contraseña nueva', { exact: true }).fill(CLAVE);
     await hoja.getByLabel('Escríbela otra vez', { exact: true }).fill(CLAVE);
     await pruebas(page, 'delete', correo);
@@ -310,11 +365,20 @@ test.describe('Tu cuenta', () => {
     await expect(hoja.getByText('Te mandamos otro. Búscalo en Spam.')).toBeVisible();
     await expect(hoja.getByLabel('Tu código de 6 números')).toBeFocused();
     await fotosEn(page, info, 'cuenta-pas');
+    await page.unroute('**/cuenta');
+
+    // `k-s4b`: la sesión se cerró y pide el código: la hoja abre en «Tu sesión se cerró.» con «Entrar».
+    await hoja.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await page.context().clearCookies();
+    await renglon.click();
+    await expect(page.getByRole('dialog').getByRole('heading', { name: 'Tu sesión se cerró.' })).toBeVisible();
+    await fotosEn(page, info, 'cuenta-sesion-cerrada');
   });
 
   test('sin contraseña: el renglón «Crear una» y la hoja «Crea tu contraseña.»', async ({ page }, info) => {
-    // Una alumna nueva (1 código); el de Tu cuenta es el 2.
-    await alumnaLista(page, 'acceso-foto-sin');
+    // Una alumna nueva (1 código); el de Tu cuenta es el 2. Otra en el reintento: la de antes ya gastó los suyos.
+    await alumnaLista(page, `acceso-foto-sin${info.retry ? `-r${info.retry}` : ''}`);
     await ancho(page, anchosDe(info)[0]);
     await visit(page, '/cuenta');
     const renglon = page.getByRole('button', { name: /^Contraseña/ });
@@ -351,5 +415,15 @@ test.describe('caso 15', () => {
     await expect(codigo.getByLabel('Tu código de 6 números')).toBeVisible();
     await fotosEn(page, info, 'c15-correo-nuevo-codigo');
     if (info.project.name === 'alumna-telefono') await fotosConTeclado(page, 'c15-correo-nuevo-codigo');
+
+    // `k-s4b` en Mis datos: la sesión se cerró y manda «Tu correo nuevo» (el código de hoy ya se probó: abre ahí).
+    await codigo.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await page.context().clearCookies();
+    await page.getByRole('button', { name: 'Cambiar correo' }).click();
+    await nuevo.getByLabel('Tu correo nuevo').fill(`acceso-foto-nuevo-${proyecto(info)}@prueba.mx`);
+    await nuevo.getByRole('button', { name: 'Enviarme un código' }).click();
+    await expect(page.getByRole('dialog').getByRole('heading', { name: 'Tu sesión se cerró.' })).toBeVisible();
+    await fotosEn(page, info, 'datos-sesion-cerrada');
   });
 });
