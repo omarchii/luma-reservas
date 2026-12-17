@@ -258,6 +258,29 @@ describe('pedirCobro: primero guardar, luego llamar, luego anotar (spec §7)', (
       const t1 = new Date(t0.getTime() + 25 * HORA);
       await expect(pedirCobro(db, paymentId, t1, { volverA: VOLVER, conductor })).rejects.toThrow(`ya tiene la referencia ${OTRA}`);
     });
+
+    it('después de esa carrera, otro pedirCobro busca por la referencia anotada: da null sin lanzar y no cierra el pago', async () => {
+      const saleId = await abrir(48 * 60);
+      const t0 = new Date();
+      const { paymentId } = await nuevo(saleId, t0);
+      const { amountCents } = await pagoDe(paymentId);
+      const sim = simulado();
+      const otro = conOtroQueAnota(sim);
+      // El otro intento también dejó su cobro en la pasarela, más viejo que el de más (el que el simulado da por el id del pago).
+      const conCobroDelOtro: Conductor = {
+        ...otro,
+        crearCobro: async (p) => {
+          const antes = new Date(Date.now() - MIN);
+          await db.insert(simulatedCharge).values({ ref: OTRA, kind: 'cobro', paymentId: p.pagoId, refundId: null, amountCents, status: 'pendiente', createdAt: antes, updatedAt: antes });
+          return otro.crearCobro(p);
+        },
+      };
+      const t1 = new Date(t0.getTime() + 25 * HORA);
+      await expect(pedirCobro(db, paymentId, t1, { volverA: VOLVER, conductor: conCobroDelOtro })).rejects.toThrow(`ya tiene la referencia ${OTRA}`);
+      expect(await sim.consultarCobro({ pagoId: paymentId })).toMatchObject({ estado: 'vencido', referencia: `sim-tarjeta-${paymentId}` });
+      expect(await pedirCobro(db, paymentId, new Date(t1.getTime() + MIN), { volverA: VOLVER, conductor: sim })).toBeNull();
+      expect(await pagoDe(paymentId)).toMatchObject({ status: 'pendiente', providerRef: OTRA });
+    });
   });
 
   // Revisión del dinero, hallazgo 12: con la misma clave no se puede pedir otro cobro, y un pendiente con un cobro

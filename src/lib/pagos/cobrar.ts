@@ -123,7 +123,9 @@ export async function pedirCobro(db: Db, paymentId: string, now: Date, opts: Opc
     creado = await conTope(conductor.crearCobro(pedido), opts.topeMs);
     referencia = creado.referencia;
   } else {
-    const ya = await conTope(conductor.consultarCobro({ pagoId: pago.id }), opts.topeMs);
+    // Con la referencia anotada, si la hay (como el reloj, E5): por el id del pago la pasarela puede dar otro cobro, como
+    // el de más que se canceló en una carrera.
+    const ya = await conTope(conductor.consultarCobro({ referencia: pago.providerRef ?? undefined, pagoId: pago.id }), opts.topeMs);
     if (ya.estado === 'no_existe') {
       creado = await conTope(conductor.crearCobro(pedido), opts.topeMs);
       referencia = creado.referencia;
