@@ -33,6 +33,22 @@ export async function pedirCodigoDeHoy(): Promise<ActionResult<{ pedido: boolean
   }
 }
 
+/**
+ * Pide el código al correo nuevo. La pestaña se abrió antes de que esta sesión entrara con contraseña (en otra) y el servidor
+ * dice que falta el código de hoy (`falta_codigo`): lo pide, y la hoja va a «Primero, tu código.» (`falta`, con su error si
+ * no salió). Si al pedirlo ya no faltaba (otra pestaña lo probó mientras), pide el correo nuevo otra vez, una sola vez, y
+ * sigue como si no hubiera faltado (T17-4). `result` null: no respondió (sin internet).
+ */
+export async function pedirCorreoNuevo(newEmail: string): Promise<{ falta: InicioDeHoy } | { result: ActionResult | null }> {
+  const pedir = () => requestEmailChangeAction({ newEmail }).catch(() => null);
+  const result = await pedir();
+  if (!result || result.ok || result.code !== 'falta_codigo') return { result };
+  const r = await pedirCodigoDeHoy();
+  if (!r.ok) return { falta: { falla: r.message } };
+  if (r.data.pedido) return { falta: 'enviado' };
+  return { result: await pedir() };
+}
+
 type Props = {
   open: boolean;
   /** El correo con el que entra hoy: «Mientras, sigues entrando con…». */
@@ -135,16 +151,12 @@ function CuerpoCorreo({ paso, setPaso, actual, waTomado, deHoy, waViejo, onFalta
       return;
     }
     setEnviando(true);
-    const result = await requestEmailChangeAction({ newEmail: valor }).catch(() => null);
-    // La pestaña se abrió antes de que esta sesión entrara con contraseña (en otra): antes, el código al correo de hoy. El
-    // botón sigue en «Enviando…» mientras sale; luego, el paso del dibujo (con su error si no salió). Lo escrito se queda.
-    if (result && !result.ok && result.code === 'falta_codigo') {
-      const r = await pedirCodigoDeHoy();
-      setEnviando(false);
-      if (r.ok && !r.data.pedido) return setError(result.message);
-      return onFaltaCodigo(r.ok ? 'enviado' : { falla: r.message });
-    }
+    // Si falta el código de hoy, el botón sigue en «Enviando…» mientras sale; luego, el paso del dibujo (con su error si no
+    // salió). Lo escrito se queda.
+    const pedido = await pedirCorreoNuevo(valor);
     setEnviando(false);
+    if ('falta' in pedido) return onFaltaCodigo(pedido.falta);
+    const { result } = pedido;
     if (!result) return setSinRed(true);
     if (!result.ok) return setError(result.message);
     setNuevo(valor);
