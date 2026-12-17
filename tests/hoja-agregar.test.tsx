@@ -157,4 +157,38 @@ describe('«Agregar una clase» (bloque 8, punto 9)', () => {
     // Empieza en «Solo esta semana».
     expect(html).toMatch(/role="radio" aria-checked="true"[^>]*>(?:<span[^>]*><\/span>)?<span[^>]*>Solo esta semana</);
   });
+
+  describe('un día sin turno (el domingo para un evento): sin coach, como el dibujo (c1-a.js:268-269 y 281; 2026-12-16)', () => {
+    // El domingo 13: sin horario de siempre y sin clases, nadie da ningún turno.
+    const domingo = (): CuadroAbrir => ({ ...cuadro([]), fecha: '2026-12-13', horas: cuadro([]).horas.map((h) => ({ ...h, deSiempre: false })), manana: null, tarde: null });
+    const boletoDe = (html: string) => html.slice(0, html.indexOf('A qué hora'));
+    const principal = (html: string) => html.slice(html.lastIndexOf('<button'));
+
+    it('abre sin coach: en el boleto, la silueta (ícono de 24 en gris) y ninguna coach elegida; sin hora, «Elige la hora» apagado', () => {
+      const { html, texto } = pintar(domingo());
+      const boleto = boletoDe(html);
+      expect(boleto).toContain('lucide-user');
+      // `.c1a-sinc` (c1-a.css:93-94): color `--t2` y el ícono de 24.
+      expect(boleto).toMatch(/<span aria-hidden="true" class="[^"]*bg-arena[^"]*text-muted-ink[^"]*"><svg[^>]*class="lucide lucide-user size-6"/);
+      expect(texto).toMatch(/^Domingo 13 Elige la hora A qué hora/);
+      expect(html).not.toContain(', con ');
+      const quien = html.slice(html.indexOf('role="radiogroup" aria-label="Quién la da"'));
+      expect(quien).not.toContain('aria-checked="true"');
+      expect(principal(html)).toMatch(/^<button[^>]*disabled=""[^>]*>Elige la hora<\/button>/);
+    });
+
+    it('con la hora puesta, el botón apagado dice «Elige quién la da»', () => {
+      const { html } = pintar(domingo(), '11:00');
+      expect(boletoDe(html)).toContain('lucide-user');
+      expect(principal(html)).toMatch(/^<button[^>]*disabled=""[^>]*>Elige quién la da<\/button>/);
+    });
+
+    it('un día con turno sigue con la coach del turno: su foto, sin silueta, y el botón encendido', () => {
+      const { html, texto } = pintar(cuadro([]), '18:00');
+      expect(boletoDe(html)).not.toContain('lucide-user');
+      expect(texto).toMatch(/^C Viernes 11 6:00 PM , con Cami/);
+      expect(principal(html)).not.toContain('disabled=""');
+      expect(principal(html)).toContain('Agregar la clase con Cami');
+    });
+  });
 });

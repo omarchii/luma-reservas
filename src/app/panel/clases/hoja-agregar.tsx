@@ -16,7 +16,7 @@ import { CURVA_UI_CSS } from '@/lib/curva';
 import type { CuadroAbrir } from '@/lib/equipo/cuadro-abrir';
 import { conDetalle } from '@/lib/panel/ajustes-comun';
 import {
-  anotarPerdida, coachDelTurno, conTachadas, errorAlAgregar, horaInicial, noSeAgrego, opcionesCada, queDa, tachaComo, textoChoques, textoDa, textoListoAgregar, textoListoTodos, todosLos,
+  anotarPerdida, coachDelTurno, conTachadas, errorAlAgregar, horaInicial, loQueFalta, noSeAgrego, opcionesCada, queDa, tachaComo, textoChoques, textoDa, textoListoAgregar, textoListoTodos, todosLos,
   type Cada,
 } from '@/lib/panel/clases/agregar';
 import { noTieneCuenta, sinCuentaDe } from '@/lib/panel/clases/apoyo';
@@ -241,7 +241,7 @@ export function CuadroAgregar({
       // Se puede enfocar apagado: cuando la hora se tacha al guardar, el foco no se pierde. Apagado a .45
       // (`.d-hoja.c1a-ag .c-bt.pri[disabled]`, c1-a.css:102).
       <Button ref={despierta} disabled focusableWhenDisabled className="disabled:not-aria-busy:opacity-45 aria-disabled:not-aria-busy:opacity-45">
-        {hora ? 'Elige quién la da' : 'Elige la hora'}
+        {loQueFalta(hora, coach?.id ?? null)}
       </Button>
     ) : (
       <Button ref={despierta} onClick={agregar} loading={guardando}>
@@ -271,9 +271,10 @@ export function CuadroAgregar({
         // el error ya lo hace la pieza (`CuerpoHojaD33`).
         className="gap-3.5 ventana:gap-3 ventana:[&>[data-botones='fijos']]:pb-6 max-ventana:[&>div>p>span]:max-w-[17rem]"
         boleto={
-          // El título del boleto de 30 (`.b8-bol h3`, p8-clases.css:31), no de 32. Con «Todos los lunes», el día dice eso.
+          // El título del boleto de 30 (`.b8-bol h3`, p8-clases.css:31), no de 32. Con «Todos los lunes», el día dice eso. Sin
+          // coach (un día sin turno, como el domingo para un evento), la silueta en lugar de la foto (c1-a.js:269).
           <div ref={boleto} className="[&_h3]:text-[1.875rem]">
-            <BoletoClase dia={todas ? todosLos(cuadro.fecha) : diaDeLaClase(cuadro.fecha, hoy)} hora={hora} coach={coach} />
+            <BoletoClase dia={todas ? todosLos(cuadro.fecha) : diaDeLaClase(cuadro.fecha, hoy)} hora={hora} coach={coach} silueta />
           </div>
         }
         apoyo={
