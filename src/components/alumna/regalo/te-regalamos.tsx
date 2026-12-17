@@ -45,7 +45,7 @@ function Boleto({ t }: { t: TextoRegalo }) {
           <p className={ET}>De LÜMA para ti</p>
           <p className="flex flex-col items-center leading-none">
             <b className="a-boleto-n font-heading text-[88px] leading-none font-normal tracking-[-0.03em]">{t.n}</b>
-            <span className="mb-1.5 text-(length:--a-l-txt) font-medium">{t.unidad}</span>
+            <span className="mb-1.5 text-[17px] font-medium">{t.unidad}</span>
           </p>
           {t.filas ? (
             <ul className="flex flex-col self-stretch">

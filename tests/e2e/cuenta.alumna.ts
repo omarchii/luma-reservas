@@ -93,8 +93,8 @@ test.describe('Tu cuenta', () => {
       const hueco = await region.evaluate((r) => r.querySelector(':scope > div')!.getBoundingClientRect().top - r.querySelector('h2')!.getBoundingClientRect().bottom);
       expect(Math.round(hueco), `${grupo}: de la etiqueta a la tarjeta`).toBe(10);
     }
-    // 12 + el título (25.5) + 1 + el detalle (20.3) + 12, y 1 más con la línea de arriba.
-    expect(medidas.map((m) => m.alto)).toEqual([71, 72, 72]);
+    // 12 + el título (24: C7, a 390 la letra es 16 × 1.5) + 1 + el detalle (20.3) + 12, y 1 más con la línea de arriba.
+    expect(medidas.map((m) => m.alto)).toEqual([69, 70, 70]);
   });
 
   // Comparación de la tanda 4 de la 4c (parte B, 1): a 360 el detalle de «Pon LÜMA en tu inicio» bajaba a dos renglones y la

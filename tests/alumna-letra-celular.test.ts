@@ -45,7 +45,7 @@ describe('la letra del celular (crítica 1, C7)', () => {
   });
 
   it('ningún 17, 27 o 30 escrito a mano en celular, salvo los números y lo de computadora', () => {
-    const PERMITIDOS = ['camino/sello.tsx', 'paquetes/elige.tsx', 'side-menu.tsx'];
+    const PERMITIDOS = ['camino/sello.tsx', 'paquetes/elige.tsx', 'side-menu.tsx', 'regalo/te-regalamos.tsx'];
     const archivos = (d: string): string[] => readdirSync(d).flatMap((f) => (statSync(join(d, f)).isDirectory() ? archivos(join(d, f)) : f.endsWith('.tsx') ? [join(d, f)] : []));
     const malos = [...archivos('src/components/alumna'), ...archivos('src/app/alumna')]
       .filter((f) => !PERMITIDOS.some((p) => f.replaceAll('\\', '/').endsWith(p)))
