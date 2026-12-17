@@ -118,14 +118,48 @@ export function APhoneField({ id, label, icon, value, onChange, error, country: 
   }, [enLugar, open, kb]);
 
   // En su lugar, se cierra al tocar fuera: con el clic ya hecho, para que «Guardar» o «Cancelar» no se muevan bajo el dedo.
+  // Con el teclado arriba (decidido por el usuario al ver la tanda 9): tocar cualquier parte de la hoja que no sea la lista ni
+  // la bandera cierra la lista y el foco vuelve al número, como al escoger; el teclado se queda y la hoja regresa a su alto.
+  // Para que el buscador no pierda el foco antes (en Android el teclado parpadeaba), el `mousedown` de ese toque no hace lo
+  // suyo, salvo en un control (la ✕, «Guardar», el número): esos conservan su clic y, si toman el foco, ahí se queda.
+  // Un deslizamiento (bajar la hoja, rodar) no cuenta: en el celular no da `mousedown` ni `click`, y si los diera, un toque
+  // que se movió más de 10 px desde donde empezó (`pointerdown`) no es un toque. Sin el teclado, como la 4c.
   useEffect(() => {
     if (!enLugar || !open) return;
-    const fuera = (e: MouseEvent) => {
-      if (!caja.current?.contains(e.target as Node)) setOpen(false);
+    let inicio: { x: number; y: number } | null = null;
+    const hojaConTeclado = () => caja.current?.closest<HTMLElement>('[data-teclado]') ?? null;
+    const fueraEnLaHoja = (t: Node) => {
+      const hoja = hojaConTeclado();
+      return !!hoja && hoja.contains(t) && !lista.current?.contains(t) && !boton.current?.contains(t);
     };
+    const esControl = (t: Node) => t instanceof Element && !!t.closest('button, a[href], input, textarea, select');
+    const empieza = (e: PointerEvent) => {
+      inicio = { x: e.clientX, y: e.clientY };
+    };
+    const aprieta = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (fueraEnLaHoja(t) && !esControl(t)) e.preventDefault();
+    };
+    const fuera = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (hojaConTeclado()) {
+        if (inicio && Math.hypot(e.clientX - inicio.x, e.clientY - inicio.y) > 10) return;
+        if (!fueraEnLaHoja(t)) return;
+        setOpen(false);
+        if (!esControl(t)) input.current?.focus({ preventScroll: true });
+        return;
+      }
+      if (!caja.current?.contains(t)) setOpen(false);
+    };
+    document.addEventListener('pointerdown', empieza, true);
+    document.addEventListener('mousedown', aprieta, true);
     document.addEventListener('click', fuera);
-    return () => document.removeEventListener('click', fuera);
-  }, [enLugar, open]);
+    return () => {
+      document.removeEventListener('pointerdown', empieza, true);
+      document.removeEventListener('mousedown', aprieta, true);
+      document.removeEventListener('click', fuera);
+    };
+  }, [enLugar, open, input]);
   const triggerLabel = `País: ${name}, +${callingCode(country)}. Cambiar`;
   const triggerBody = (
     <>
