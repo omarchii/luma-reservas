@@ -1,7 +1,18 @@
 import { randomUUID } from 'node:crypto';
 import { and, eq, inArray } from 'drizzle-orm';
 import type { Db } from '@/db';
-import { cashMovement, packageType, payment, sale, saleLine, type CajaMethod, type Provider } from '@/db/schema';
+import {
+  cashMovement,
+  gatewayEvent,
+  packageType,
+  payment,
+  refund,
+  sale,
+  saleLine,
+  type CajaMethod,
+  type EventType,
+  type Provider,
+} from '@/db/schema';
 import { grantPackageTx } from '@/lib/booking/packages';
 import { emitirReciboPagoTx } from '@/lib/dinero/recibo';
 import { SISTEMA } from './booking';
@@ -226,4 +237,83 @@ export async function ventaDeCajaDePrueba(
     const recibo = input.conRecibo ? await emitirReciboPagoTx(tx, saleId, now) : null;
     return { saleId, saleLineId: l.id, totalCents, packageId: pkg.id, paymentIds, recibo };
   });
+}
+
+/**
+ * Un reembolso a la pasarela contra un pago, como lo deja Devolver (3d): `pendiente`, con `dejar` en las clases y sin
+ * referencia salvo que se dé. Con `status: 'fallido'`, pasa a `fallido` por su flecha (E1a).
+ */
+export async function reembolsoPasarelaDePrueba(
+  db: Db,
+  input: {
+    saleId: string;
+    paymentId: string;
+    montoCents: number;
+    status?: 'pendiente' | 'fallido';
+    referencia?: string;
+    retryOf?: string;
+    proveedor?: Provider;
+    now?: Date;
+  },
+): Promise<string> {
+  const [r] = await db
+    .insert(refund)
+    .values({
+      saleId: input.saleId,
+      saleLineId: null,
+      paymentId: input.paymentId,
+      method: 'pasarela',
+      amountCents: input.montoCents,
+      status: 'pendiente',
+      provider: input.proveedor ?? 'simulado',
+      providerRef: input.referencia ?? null,
+      classesEffect: 'dejar',
+      classesRemoved: 0,
+      retryOf: input.retryOf ?? null,
+      note: 'Se lo devolvemos a su tarjeta',
+      createdBy: null,
+      createdAt: input.now ?? new Date(),
+    })
+    .returning({ id: refund.id });
+  if (input.status === 'fallido') await db.update(refund).set({ status: 'fallido' }).where(eq(refund.id, r.id));
+  return r.id;
+}
+
+/** Un aviso ya guardado en `gateway_event`, en el estado que pida la prueba (E1a). Por omisión: `otro`, sin aplicar. */
+export async function avisoGuardadoDePrueba(
+  db: Db,
+  input: {
+    tipo?: EventType;
+    proveedor?: Provider;
+    eventoId?: string;
+    raw?: unknown;
+    receivedAt?: Date;
+    processedAt?: Date | null;
+    result?: 'aplicado' | 'ignorado' | 'no_cuadra' | 'error' | null;
+    paymentId?: string | null;
+    refundId?: string | null;
+    note?: string | null;
+    attempts?: number;
+    nextTryAt?: Date | null;
+  } = {},
+): Promise<string> {
+  const eventoId = input.eventoId ?? `ev-${randomUUID()}`;
+  const [e] = await db
+    .insert(gatewayEvent)
+    .values({
+      provider: input.proveedor ?? 'simulado',
+      eventId: eventoId,
+      type: input.tipo ?? 'otro',
+      raw: input.raw ?? { eventoId },
+      receivedAt: input.receivedAt ?? new Date(),
+      processedAt: input.processedAt ?? null,
+      result: input.result ?? null,
+      paymentId: input.paymentId ?? null,
+      refundId: input.refundId ?? null,
+      note: input.note ?? null,
+      attempts: input.attempts ?? 0,
+      nextTryAt: input.nextTryAt ?? null,
+    })
+    .returning({ id: gatewayEvent.id });
+  return e.id;
 }
