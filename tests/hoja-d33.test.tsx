@@ -18,6 +18,7 @@ import { showUndo } from '@/components/kit/undo-toast';
 import { Forma } from '@/components/panel/forma';
 import { BotonesHoja, CuerpoHojaD33, HojaD33, NumeroGrande, NumerosGrandes, Pie, Tropiezo, useHojaAbierta } from '@/components/panel/hoja-d33';
 import { avisarListo } from '@/components/panel/listo';
+import { arbol, todos } from './helpers/arbol-html';
 import { estadoDeLectura } from '@/lib/panel/lectura';
 
 const apoyo = [<Pie key="a" icono={<svg />}>Le avisamos a Ivonne en su app y por correo.</Pie>];
@@ -57,6 +58,11 @@ describe('la hoja D-33', () => {
     );
     expect(enOrden(html, ['BOLETO', 'ELEGIDO', 'Le avisamos a Ivonne', 'LIGA', 'Reservar'])).toBe(true);
     expect(html).not.toContain('role="alert"');
+  });
+
+  it('el renglón de apoyo (`Pie`) no lleva tope de 272: solo las hojas de Clases de la crítica lo ponen (decisión del usuario, 2026-12-16)', () => {
+    const html = renderToStaticMarkup(<CuerpoHojaD33 apoyo={[<Pie key="p" icono={<svg />}>Le avisamos a Ivonne.</Pie>]} botones={null} />);
+    expect(todos(arbol(html)).filter((n) => n.clases.some((c) => c.includes('17rem')))).toEqual([]);
   });
 
   it('en celular, con el teclado arriba (`data-teclado` de buscar alumna), el boleto se guarda (D-66, bloque 10)', () => {

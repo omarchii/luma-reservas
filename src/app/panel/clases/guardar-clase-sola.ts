@@ -8,8 +8,11 @@ import { abrirClaseSolaAction, cerrarClaseSolaAction } from './actions';
  * `HojaClaseSola`. El servidor contesta bien (`yaEstaba`) si ya estaba así: un intento sin respuesta que se repite es «Listo».
  */
 
-/** Por qué ya no se puede cerrar (alguien reservó, su día ya lo ven, ya empezó): reintentar da lo mismo. */
-const YA_NO_SE_CIERRA: readonly string[] = [ALGUIEN_RESERVO_NO_SE_CIERRA, YA_LO_VEN, YA_EMPEZO_LA_CLASE];
+/** Por qué ya no se puede abrir (su día ya lo ven, ya empezó) o cerrar (además, alguien reservó): reintentar da lo mismo. */
+const YA_NO_SE_PUEDE: Record<TipoClaseSola, readonly string[]> = {
+  'abrir-clase': [YA_LO_VEN, YA_EMPEZO_LA_CLASE],
+  'cerrar-clase': [ALGUIEN_RESERVO_NO_SE_CIERRA, YA_LO_VEN, YA_EMPEZO_LA_CLASE],
+};
 
 export type PantallaDeClaseSola = {
   /** Se toca una vez: se suelta solo si no salió. */
@@ -19,7 +22,7 @@ export type PantallaDeClaseSola = {
   listo: (texto: string) => void;
   aviso: (texto: string) => void;
   error: (texto: string) => void;
-  /** Ya no se puede cerrar (`YA_NO_SE_CIERRA`): el botón pasa a «Ver la clase» (vuelta 2). */
+  /** Ya no se puede abrir o cerrar (`YA_NO_SE_PUEDE`): el botón pasa a «Ver la clase» (vuelta 2). */
   gano: () => void;
   /** Lo de atrás quedó viejo: se vuelve a leer al irse la hoja (`useLoDeAtras`). */
   refrescar: () => void;
@@ -44,6 +47,6 @@ export async function alConfirmarClaseSola(tipo: TipoClaseSola, c: Pick<ClaseSol
     v.aviso(noSeGuardoClaseSolaEl(tipo, c, r));
     return;
   }
-  if (tipo === 'cerrar-clase' && r !== null && YA_NO_SE_CIERRA.includes(r.message)) v.gano();
+  if (r !== null && YA_NO_SE_PUEDE[tipo].includes(r.message)) v.gano();
   v.error(noSeGuardoClaseSola(tipo, r));
 }

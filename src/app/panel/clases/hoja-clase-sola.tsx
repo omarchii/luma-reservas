@@ -17,8 +17,9 @@ import { useLoDeAtras } from './use-reloj';
  * «¿Abrir solo esta clase?» y «¿Cerrar esta clase?» (crítica 1, F1; dibujo, vuelta 2, `c1cAbre` y `c1cCierra`, c1-c.js:62-75). Se abren al
  * tocar una clase de un día que las alumnas aún no ven, desde el día o la semana (`alTocarLaClase`). Nada se pierde ni le
  * llega a nadie: con ✕ y sin «No…» (D-69); mientras guarda, sin ✕. Cerrar lleva un renglón: cuándo se abre con su día. «Ver la
- * clase» entra a ella, salvo mientras guarda o con error. Si ya no se puede cerrar (alguien reservó mientras tanto, su día ya
- * lo ven o ya empezó), el error y el botón pasa a «Ver la clase». Si se cierra mientras guarda, cómo le fue sale en un aviso.
+ * clase» entra a ella, salvo mientras guarda o con error. Si ya no se puede abrir o cerrar (su día ya lo ven, ya empezó o, al
+ * cerrar, alguien reservó mientras tanto), el error y el botón pasa a «Ver la clase». Si se cierra mientras guarda, cómo le
+ * fue sale en un aviso.
  */
 export function HojaClaseSola({ hoja: { tipo, clase: c, desde }, open, onOpenChange }: PropsDeHoja<'abrir-clase' | 'cerrar-clase'>) {
   const { ventana, abrirClase, ir } = useContextoDeClases();
@@ -91,9 +92,11 @@ export function HojaClaseSola({ hoja: { tipo, clase: c, desde }, open, onOpenCha
       apoyo={
         pie
           ? [
-              <Pie key="abre" icono={<Clock aria-hidden />}>
-                {pie}
-              </Pie>,
+              // En celular parte a 272 de letra (`.c1a-pro.cel .d-hoja :is(.c-err,.b1-pie) span`, c1-a.css:92), como en «Agregar
+              // una clase»; el error ya lo hace la pieza. Solo en estas hojas (decisión del usuario, 2026-12-16): `Pie` no cambia.
+              <div key="abre" className="contents max-ventana:[&>p>span]:max-w-[17rem]">
+                <Pie icono={<Clock aria-hidden />}>{pie}</Pie>
+              </div>,
             ]
           : undefined
       }

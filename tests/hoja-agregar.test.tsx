@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
+import { agarra, arbol } from './helpers/arbol-html';
 
 vi.mock('@/app/panel/clases/actions', () => ({
   abrirClaseAction: vi.fn(),
@@ -92,6 +93,13 @@ describe('«Agregar una clase» (bloque 8, punto 9)', () => {
     expect(conCuenta).not.toContain('no tiene cuenta');
     // Abre a las 6:00 PM, que da Cami.
     expect(pintar(cuadro(manana, true)).texto).toContain('Cami no tiene cuenta: avísale tú.');
+  });
+
+  it('en celular, el renglón de apoyo parte a 272 (c1-a.css:92): el tope agarra ese renglón y nada más', () => {
+    const TOPE = 'max-ventana:[&>div>p>span]:max-w-[17rem]';
+    const manana = ['08:00', '09:00', '10:00'];
+    expect(agarra(arbol(pintar(cuadro(manana, true)).html), TOPE, ['div', 'p', 'span'])).toEqual(['Cami no tiene cuenta: avísale tú.']);
+    expect(agarra(arbol(pintar(cuadro(manana)).html), TOPE, ['div', 'p', 'span'])).toEqual([]);
   });
 
   it('la coach que no da ese día dice «Libre hoy», aunque la clase sea otro día (decisión del usuario del 2026-12-11)', () => {
