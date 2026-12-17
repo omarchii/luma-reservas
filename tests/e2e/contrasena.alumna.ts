@@ -952,6 +952,10 @@ test.describe('con el teclado', () => {
     ] as const;
     const [a390, a360] = TECLADOS;
 
+    // El título va en un renglón con la letra de Windows y de Android; con la de Linux (CI y la Red), a 360 se parte en dos y
+    // la cabeza crece lo que pasa de la ✕ (44). En Windows da 0.
+    const sobraTitulo = async () => Math.max((await titulo.boundingBox())!.height - 44, 0);
+
     /** Lo que se ve de la hoja: los dos campos (su caja), el aviso y el botón, enteros bajo el título y sobre el teclado. */
     async function enteros(px: number, alto: number, campo: Locator, texto: string) {
       const tope = alto - px;
@@ -978,7 +982,7 @@ test.describe('con el teclado', () => {
       await expect(hoja.getByText(e.texto)).toBeVisible();
       await e.campo.focus();
       await sobreElTeclado(page, hoja, a360.px);
-      expect(Math.abs((await hoja.boundingBox())!.height - e.alto), `la hoja con «${e.cual}» a 360`).toBeLessThanOrEqual(1);
+      expect(Math.abs((await hoja.boundingBox())!.height - e.alto - (await sobraTitulo())), `la hoja con «${e.cual}» a 360`).toBeLessThanOrEqual(1);
       // Fuera de la vista y todavía para el lector de pantalla: el campo se sigue llamando igual.
       for (const l of await etiquetas.all()) expect((await l.boundingBox())!.height).toBeLessThanOrEqual(1);
       await expect(e.campo).toHaveAccessibleName(e.campo === p1 ? 'Contraseña nueva' : 'Escríbela otra vez');
@@ -1003,7 +1007,7 @@ test.describe('con el teclado', () => {
       await p2.fill(e.v2);
       await e.campo.press('Enter');
       await expect(hoja.getByText(e.texto)).toBeVisible();
-      await expect.poll(async () => Math.abs((await hoja.boundingBox())!.height - e.alto) <= 1, `la hoja con «${e.cual}», sin cambiar de ancho`).toBe(true);
+      await expect.poll(async () => Math.abs((await hoja.boundingBox())!.height - e.alto - (await sobraTitulo())) <= 1, `la hoja con «${e.cual}», sin cambiar de ancho`).toBe(true);
       for (const l of await etiquetas.all()) expect((await l.boundingBox())!.height).toBeLessThanOrEqual(1);
       await sobreElTeclado(page, hoja, a360.px);
       await enteros(a360.px, a360.alto, e.campo, e.texto);
@@ -1073,7 +1077,7 @@ test.describe('con el teclado', () => {
 
 // Medidas aprobadas que conviene fijar (ELECCIONES-ACCESO; LEEME-PAGINA-1 y 2).
 test.describe('medidas', () => {
-  test('Entrar a 390: la hoja mide 418 y el renglón, «Entrar» 227 y Google 111', async ({ page }, info) => {
+  test('Entrar a 390: la hoja mide 418 y el renglón mide 350: Google, su texto más 66, y «Entrar» lo que sobra', async ({ page }, info) => {
     test.skip(info.project.name !== 'alumna-telefono', 'Es del celular');
     await visit(page, '/entrar');
     const hoja = page.getByRole('dialog');
@@ -1082,8 +1086,11 @@ test.describe('medidas', () => {
     expect(Math.round(caja.height)).toBe(418);
     const entrar = (await hoja.getByRole('button', { name: 'Entrar', exact: true }).boundingBox())!;
     const google = (await hoja.getByRole('button', { name: 'Entrar con Google' }).boundingBox())!;
-    expect(Math.round(entrar.width)).toBe(227);
-    expect(Math.round(google.width)).toBe(111);
+    // La pastilla de Google mide su contenido (`shrink-0`) y «Entrar» toma lo que sobra: la letra de Linux hace más ancho
+    // «Google», así que se fija lo que no depende de la letra: 66 de borde, relleno, logo y espacio, y 350 el renglón.
+    const textoGoogle = (await hoja.getByRole('button', { name: 'Entrar con Google' }).locator('span', { hasText: 'Google' }).boundingBox())!;
+    expect(Math.round(google.width - textoGoogle.width)).toBe(66);
+    expect(Math.round(entrar.width + 12 + google.width)).toBe(350);
     expect(Math.round(entrar.height)).toBe(49);
     expect(Math.round(google.height)).toBe(49);
     expect(Math.round(google.x - (entrar.x + entrar.width))).toBe(12);
