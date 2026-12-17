@@ -1,0 +1,265 @@
+import { randomUUID } from 'node:crypto';
+import { eq } from 'drizzle-orm';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Db } from '@/db';
+import { payment, sale, simulatedCharge } from '@/db/schema';
+import { appBaseUrl } from '@/lib/email/assets';
+import { CobroNoValeError, cancelarCobroDe, nuevoPagoPendienteTx, pedirCobro, type MotivoCobroNoVale } from '@/lib/pagos/cobrar';
+import { conductorDe } from '@/lib/pagos/conductores';
+import { PasarelaLentaError, type Conductor } from '@/lib/pagos/tipos';
+import { makeStudent, makeStudio } from './helpers/booking';
+import { createTestDb } from './helpers/db';
+import { pagoEnLineaPagadoDePrueba, ventaAbiertaDePrueba } from './helpers/dinero';
+
+const MIN = 60_000;
+const HORA = 60 * MIN;
+// La dirección de la compra la da quien llama (3b; el reloj, con direccionDeCompra de E5).
+const VOLVER = 'https://alumna.prueba/compra/v-1';
+
+let db: Db;
+let ana: string;
+beforeEach(async () => {
+  // Inventada aquí: la llave del simulado nunca va en un archivo de configuración del repo.
+  vi.stubEnv('PAYMENTS_PROVIDER', 'simulado');
+  vi.stubEnv('PAGOS_SIMULADO_LLAVE', 'k'.repeat(32));
+  db = await createTestDb();
+  await makeStudio(db);
+  ana = await makeStudent(db, 'Ana');
+});
+afterEach(() => vi.unstubAllEnvs());
+
+const abrir = async (minutos = 30) => (await ventaAbiertaDePrueba(db, { studentId: ana, typeKey: '12', minutos })).saleId;
+const nuevo = (saleId: string, now: Date, method: 'en_linea' | 'spei' = 'en_linea', proveedor: 'simulado' | 'conekta' = 'simulado') =>
+  db.transaction((tx) => nuevoPagoPendienteTx(tx, { saleId, method, proveedor }, now));
+const pagosDe = (saleId: string) => db.select().from(payment).where(eq(payment.saleId, saleId)).orderBy(payment.createdAt);
+const pagoDe = async (id: string) => (await db.select().from(payment).where(eq(payment.id, id)))[0];
+const ventaDe = async (id: string) => (await db.select().from(sale).where(eq(sale.id, id)))[0];
+const simulado = () => conductorDe(db, 'simulado')!;
+const porQue = (motivo: MotivoCobroNoVale) => (e: unknown) => e instanceof CobroNoValeError && e.motivo === motivo;
+
+describe('nuevoPagoPendienteTx: un solo pago pendiente por venta (spec §3.3, §8.5, B2)', () => {
+  it('nace pendiente, sin referencia, con su pasarela y por lo que falta de la venta', async () => {
+    const saleId = await abrir();
+    const now = new Date();
+    const r = await nuevo(saleId, now);
+    expect(r.anterior).toBeNull();
+    const v = await ventaDe(saleId);
+    expect(v.totalCents).toBeGreaterThan(0);
+    expect(await pagosDe(saleId)).toEqual([
+      expect.objectContaining({ id: r.paymentId, method: 'en_linea', status: 'pendiente', provider: 'simulado', providerRef: null, amountCents: v.totalCents, excess: false, registeredBy: null, paidAt: null }),
+    ]);
+    expect((await pagoDe(r.paymentId)).createdAt.getTime()).toBe(now.getTime());
+  });
+
+  it('al reintentar, el anterior pasa a vencido y sale con su referencia para cancelar su cobro fuera de la transacción', async () => {
+    const saleId = await abrir();
+    const t1 = new Date();
+    const t2 = new Date(t1.getTime() + MIN);
+    const a = await nuevo(saleId, t1);
+    const creado = await pedirCobro(db, a.paymentId, t1, { volverA: VOLVER });
+    const b = await nuevo(saleId, t2);
+    expect(b.anterior).toEqual({ paymentId: a.paymentId, referencia: creado!.referencia });
+    expect((await pagosDe(saleId)).map((p) => ({ id: p.id, status: p.status }))).toEqual([
+      { id: a.paymentId, status: 'vencido' },
+      { id: b.paymentId, status: 'pendiente' },
+    ]);
+    expect((await pagoDe(a.paymentId)).closedAt?.getTime()).toBe(t2.getTime());
+    expect(await cancelarCobroDe(db, a.paymentId)).toBe(true);
+    expect(await simulado().consultarCobro({ referencia: creado!.referencia })).toMatchObject({ estado: 'vencido' });
+    // Uno que aún espera no se cancela.
+    expect(await cancelarCobroDe(db, b.paymentId)).toBe(false);
+  });
+
+  it('si el anterior no alcanzó a tener referencia, sale vacía y no hay cobro que cancelar', async () => {
+    const saleId = await abrir();
+    const t1 = new Date();
+    const a = await nuevo(saleId, t1);
+    const b = await nuevo(saleId, new Date(t1.getTime() + MIN));
+    expect(b.anterior).toEqual({ paymentId: a.paymentId, referencia: null });
+    expect(await cancelarCobroDe(db, a.paymentId)).toBe(false);
+  });
+
+  it('una venta que ya no espera pago, o que no existe, no recibe pagos', async () => {
+    const saleId = await abrir(30);
+    await expect(nuevo(saleId, new Date(Date.now() + 31 * MIN))).rejects.toSatisfy(porQue('no_espera'));
+    await db.update(sale).set({ status: 'vencida', closedAt: new Date() }).where(eq(sale.id, saleId));
+    await expect(nuevo(saleId, new Date())).rejects.toSatisfy(porQue('no_espera'));
+    await expect(nuevo(randomUUID(), new Date())).rejects.toSatisfy(porQue('no_existe'));
+    await expect(nuevo('no-es-un-id', new Date())).rejects.toSatisfy(porQue('no_existe'));
+    expect(await pagosDe(saleId)).toEqual([]);
+  });
+
+  it('sin conductor para esa pasarela no se crea el pago', async () => {
+    const saleId = await abrir();
+    await expect(nuevo(saleId, new Date(), 'en_linea', 'conekta')).rejects.toSatisfy(porQue('sin_pasarela'));
+    vi.stubEnv('PAYMENTS_PROVIDER', '');
+    vi.stubEnv('PAGOS_SIMULADO_LLAVE', '');
+    await expect(nuevo(saleId, new Date())).rejects.toSatisfy(porQue('sin_pasarela'));
+    expect(await pagosDe(saleId)).toEqual([]);
+  });
+});
+
+describe('pedirCobro: primero guardar, luego llamar, luego anotar (spec §7)', () => {
+  it('pide el cobro con el id del pago como clave y anota la referencia; repetirlo da el mismo cobro', async () => {
+    const saleId = await abrir();
+    const now = new Date();
+    const { paymentId } = await nuevo(saleId, now);
+    const ref = `sim-tarjeta-${paymentId}`;
+    const c1 = await pedirCobro(db, paymentId, now, { volverA: VOLVER });
+    expect(c1).toEqual({ referencia: ref, pantalla: { tipo: 'redirigir', url: `${appBaseUrl()}/dev/pasarela/${ref}?volver=${encodeURIComponent(VOLVER)}` } });
+    expect((await pagoDe(paymentId)).providerRef).toBe(ref);
+    expect(await pedirCobro(db, paymentId, now, { volverA: VOLVER })).toEqual(c1);
+    expect(await db.select().from(simulatedCharge).where(eq(simulatedCharge.paymentId, paymentId))).toHaveLength(1);
+  });
+
+  it('le manda a la pasarela lo que dice la venta (monto, alumna, descripción, vencimiento y forma) y a dónde volver', async () => {
+    const saleId = await abrir();
+    const now = new Date();
+    const { paymentId } = await nuevo(saleId, now, 'spei');
+    const sim = simulado();
+    const crear = vi.spyOn(sim, 'crearCobro');
+    const v = await ventaDe(saleId);
+    const c = await pedirCobro(db, paymentId, now, { volverA: VOLVER, conductor: sim });
+    expect(crear).toHaveBeenCalledWith({
+      pagoId: paymentId,
+      montoCents: v.totalCents,
+      alumna: { id: ana, nombre: 'Ana', correo: `${ana}@prueba.mx` },
+      descripcion: '12 clases',
+      vence: v.expiresAt,
+      forma: 'spei',
+      volverA: VOLVER,
+    });
+    expect(c?.referencia).toBe(`sim-spei-${paymentId}`);
+  });
+
+  it('un pago que ya no está pendiente, o de una venta que ya no espera, no se pide (M5)', async () => {
+    const saleId = await abrir(30);
+    const t1 = new Date();
+    const a = await nuevo(saleId, t1);
+    const b = await nuevo(saleId, new Date(t1.getTime() + MIN));
+    expect(await pedirCobro(db, a.paymentId, t1, { volverA: VOLVER })).toBeNull();
+    expect(await pedirCobro(db, b.paymentId, new Date(Date.now() + 31 * MIN), { volverA: VOLVER })).toBeNull();
+    expect(await db.select().from(simulatedCharge)).toEqual([]);
+    await expect(pedirCobro(db, randomUUID(), t1, { volverA: VOLVER })).rejects.toSatisfy(porQue('no_existe'));
+  });
+
+  it('si la pasarela falla o no responde a tiempo, el pago se queda pendiente y sin referencia (lo reintenta el reloj)', async () => {
+    const saleId = await abrir();
+    const now = new Date();
+    const { paymentId } = await nuevo(saleId, now);
+    const sim = simulado();
+    const lenta: Conductor = { ...sim, crearCobro: () => new Promise(() => {}) };
+    await expect(pedirCobro(db, paymentId, now, { volverA: VOLVER, conductor: lenta, topeMs: 20 })).rejects.toBeInstanceOf(PasarelaLentaError);
+    const caida: Conductor = {
+      ...sim,
+      crearCobro: async () => {
+        throw new Error('la pasarela respondió 503');
+      },
+    };
+    await expect(pedirCobro(db, paymentId, now, { volverA: VOLVER, conductor: caida })).rejects.toThrow('503');
+    expect(await pagoDe(paymentId)).toMatchObject({ status: 'pendiente', providerRef: null });
+  });
+
+  it('si el pago venció mientras se pedía (otro intento), anota la referencia y cancela ese cobro', async () => {
+    const saleId = await abrir();
+    const t1 = new Date();
+    const a = await nuevo(saleId, t1);
+    const sim = simulado();
+    const conOtroIntento: Conductor = {
+      ...sim,
+      crearCobro: async (p) => {
+        const r = await sim.crearCobro(p);
+        await nuevo(saleId, new Date(t1.getTime() + MIN));
+        return r;
+      },
+    };
+    expect(await pedirCobro(db, a.paymentId, t1, { volverA: VOLVER, conductor: conOtroIntento })).toBeNull();
+    expect(await pagoDe(a.paymentId)).toMatchObject({ status: 'vencido', providerRef: `sim-tarjeta-${a.paymentId}` });
+    expect(await sim.consultarCobro({ pagoId: a.paymentId })).toMatchObject({ estado: 'vencido' });
+  });
+
+  it.each(['pendiente', 'en_proceso'] as const)('pasada la ventana de la clave, primero busca el cobro por el id del pago: si ya existe (%s), no lo pide otra vez (spec §6, I10)', async (status) => {
+    const saleId = await abrir(48 * 60);
+    const t0 = new Date();
+    const { paymentId } = await nuevo(saleId, t0);
+    // La pasarela ya lo tiene: el servidor se cayó antes de anotar la referencia.
+    const ref = `sim-tarjeta-${paymentId}`;
+    const { amountCents } = await pagoDe(paymentId);
+    await db.insert(simulatedCharge).values({ ref, kind: 'cobro', paymentId, refundId: null, amountCents, status, createdAt: t0, updatedAt: t0 });
+    const sim = simulado();
+    const crear = vi.spyOn(sim, 'crearCobro');
+    expect(await pedirCobro(db, paymentId, new Date(t0.getTime() + 25 * HORA), { volverA: VOLVER, conductor: sim })).toBeNull();
+    expect(crear).not.toHaveBeenCalled();
+    expect((await pagoDe(paymentId)).providerRef).toBe(ref);
+  });
+
+  it('pasada la ventana y sin cobro en la pasarela, lo pide', async () => {
+    const saleId = await abrir(48 * 60);
+    const t0 = new Date();
+    const { paymentId } = await nuevo(saleId, t0);
+    const c = await pedirCobro(db, paymentId, new Date(t0.getTime() + 25 * HORA), { volverA: VOLVER });
+    expect(c?.referencia).toBe(`sim-tarjeta-${paymentId}`);
+    expect((await pagoDe(paymentId)).providerRef).toBe(c?.referencia);
+  });
+
+  // Revisión del dinero, hallazgo 12: con la misma clave no se puede pedir otro cobro, y un pendiente con un cobro
+  // muerto ya no lo ve «Pagos sin referencia» ni se puede pagar.
+  it.each([
+    ['fallido', { motivo: 'fondos' }, { status: 'fallido', failureCode: 'fondos' }],
+    ['vencido', {}, { status: 'vencido', failureCode: null }],
+  ] as const)('pasada la ventana, un cobro muerto (%s): anota su referencia, cierra el pago como su aviso y no pide ni cancela', async (status, extra, cierre) => {
+    const saleId = await abrir(48 * 60);
+    const t0 = new Date();
+    const { paymentId } = await nuevo(saleId, t0);
+    const ref = `sim-tarjeta-${paymentId}`;
+    const { amountCents } = await pagoDe(paymentId);
+    await db.insert(simulatedCharge).values({ ref, kind: 'cobro', paymentId, refundId: null, amountCents, status, extra, createdAt: t0, updatedAt: t0 });
+    const sim = simulado();
+    const crear = vi.spyOn(sim, 'crearCobro');
+    const cancelar = vi.spyOn(sim, 'cancelarCobro');
+    const t1 = new Date(t0.getTime() + 25 * HORA);
+    expect(await pedirCobro(db, paymentId, t1, { volverA: VOLVER, conductor: sim })).toBeNull();
+    expect(crear).not.toHaveBeenCalled();
+    expect(cancelar).not.toHaveBeenCalled();
+    expect(await pagoDe(paymentId)).toMatchObject({ ...cierre, providerRef: ref, closedAt: t1 });
+    // La venta sigue esperando, sin un pendiente que estorbe: el siguiente intento no vence a nadie.
+    expect((await ventaDe(saleId)).status).toBe('abierta');
+    expect((await nuevo(saleId, new Date(t1.getTime() + MIN))).anterior).toBeNull();
+  });
+});
+
+// Revisión del dinero, segunda parte, hallazgo 9: lo que el «Quién» de esta tarea pide revisar, con su prueba.
+describe('un pago pagado nunca se cancela (spec §4)', () => {
+  it('cancelarCobroDe sobre un pago pagado da false, sin llamar a la pasarela: su cobro sigue como estaba', async () => {
+    const saleId = await abrir();
+    const now = new Date();
+    const { paymentId } = await nuevo(saleId, now);
+    const c = await pedirCobro(db, paymentId, now, { volverA: VOLVER });
+    await pagoEnLineaPagadoDePrueba(db, { paymentId, referencia: c!.referencia, now });
+    const sim = simulado();
+    const cancelar = vi.spyOn(sim, 'cancelarCobro');
+    expect(await cancelarCobroDe(db, paymentId, { conductor: sim })).toBe(false);
+    expect(cancelar).not.toHaveBeenCalled();
+    expect(await sim.consultarCobro({ referencia: c!.referencia })).toMatchObject({ estado: 'pendiente' });
+  });
+
+  it('si el aviso del pago llega antes de anotar la referencia, pedirCobro da null y no cancela', async () => {
+    const saleId = await abrir();
+    const now = new Date();
+    const { paymentId } = await nuevo(saleId, now);
+    const sim = simulado();
+    const avisoPrimero: Conductor = {
+      ...sim,
+      crearCobro: async (p) => {
+        const r = await sim.crearCobro(p);
+        await pagoEnLineaPagadoDePrueba(db, { paymentId: p.pagoId, referencia: r.referencia, now });
+        return r;
+      },
+    };
+    const cancelar = vi.spyOn(avisoPrimero, 'cancelarCobro');
+    expect(await pedirCobro(db, paymentId, now, { volverA: VOLVER, conductor: avisoPrimero })).toBeNull();
+    expect(cancelar).not.toHaveBeenCalled();
+    expect(await pagoDe(paymentId)).toMatchObject({ status: 'pagado', providerRef: `sim-tarjeta-${paymentId}` });
+    expect(await sim.consultarCobro({ pagoId: paymentId })).toMatchObject({ estado: 'pendiente' });
+  });
+});
