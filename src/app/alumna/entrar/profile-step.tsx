@@ -129,12 +129,15 @@ export function ProfileStep({ step, account, termsVersion, onDone, onLeave }: St
           // Con el teclado (`l-tec-dat`), el formulario es lo que rueda (`.gl-rueda`): los campos y la casilla; «Continuar» va
           // pegado abajo dentro de él (`data-rueda-fijo`), con lo que el pie se queda igual sin teclado. Sin el relleno de abajo:
           // los 8 de `.gl-rueda` van sobre el botón. Lo del teclado gana a lo de todo vacío (es otra hoja: `.gl-kb .hoja`).
-          // Lo que el navegador lleva a la vista (el campo al enfocarlo, la lista de meses) no queda detrás del botón: su alto
-          // (`--a-fijo`, lo pone `useCampoALaVista`) es el `scroll-padding` de abajo. Baja 4 sobre el relleno de la hoja: son los
-          // 4 de abajo del botón, para su aro de foco, y el botón sigue a 12 de la orilla.
+          // Lo que el navegador lleva a la vista (el campo al enfocarlo, la lista de meses) no queda detrás del botón: todo lo de
+          // fuera del bloque pegado lleva de margen abajo su alto (`--a-fijo`, lo pone `useCampoALaVista`), y lo de dentro, nada
+          // (enfocar «Continuar» no rueda). La lista de meses queda al ras de donde se corta lo que rueda, a 12 del botón (8 a
+          // 360), como `ensena()` con el teclado (sin `.pie` dentro de `.gl-rueda`, su tope es la orilla de abajo); gana a su
+          // `scroll-mb-2` de sin teclado. Baja 4 sobre el relleno de la hoja: son los 4 de abajo del botón, para su aro de foco,
+          // y el botón sigue a 12 de la orilla.
           RUEDA_TECLADO,
           'group-data-[teclado]/hoja:pb-0 max-[380px]:group-data-[teclado]/hoja:pb-0',
-          'group-data-[teclado]/hoja:-mb-1 group-data-[teclado]/hoja:scroll-pb-(--a-fijo)',
+          'group-data-[teclado]/hoja:-mb-1 group-data-[teclado]/hoja:[&_:not([data-rueda-fijo]_*)]:scroll-mb-(--a-fijo)',
           'group-data-[teclado]/hoja:data-errores-todo:gap-3.5 max-[380px]:group-data-[teclado]/hoja:data-errores-todo:-mt-1 max-[380px]:group-data-[teclado]/hoja:data-errores-todo:gap-2',
         )}
       >

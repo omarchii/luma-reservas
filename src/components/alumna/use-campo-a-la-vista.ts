@@ -50,8 +50,8 @@ function aLaVista(el: Element | null) {
 
 /**
  * Lo que va pegado abajo de lo que rueda (`data-rueda-fijo`) le pasa su alto (`--a-fijo`, con el aviso de «sin internet» si
- * sale): lo usa su `scroll-padding-bottom`, para que lo que el navegador lleva a la vista (el campo al enfocarlo, la lista de
- * meses) no quede detrás del botón. Devuelve con qué se quita.
+ * sale): lo usa de `scroll-margin-bottom` todo lo de fuera de ese bloque, para que lo que el navegador lleva a la vista (el
+ * campo al enfocarlo, la lista de meses) no quede detrás del botón. Devuelve con qué se quita.
  */
 function altoDelFijo(): () => void {
   const pares: [HTMLElement, HTMLElement][] = [];
