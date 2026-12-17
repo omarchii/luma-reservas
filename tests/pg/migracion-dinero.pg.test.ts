@@ -271,6 +271,24 @@ describe('la migración del dinero sobre datos del 2 (spec §16; §18)', () => {
     expect(reciboSnapshotSchema.parse(r2.snapshot).estudio.direccion).toBe(fullAddress(SEED_SETTINGS.direccion));
   });
 
+  it('dos ventas a la misma hora: el folio menor es de la de menor id, aunque se haya guardado después', async () => {
+    const db = await baseCon('misma_hora', antes);
+    const doce = await tipoDel2(db, '12', '12 clases', 210000, 12);
+    await alumnaDel2(db, 'ana', 'Ana', 'López');
+    await alumnaDel2(db, 'bea', 'Bea', 'Ruiz');
+    await paqueteDel2(db, { id: P.p2, alumna: 'bea', tipo: doce, nombre: '12 clases', clases: 12, desde: '2026-11-20', hasta: '2026-12-19' });
+    await paqueteDel2(db, { id: P.p1, alumna: 'ana', tipo: doce, nombre: '12 clases', clases: 12, desde: '2026-11-20', hasta: '2026-12-19' });
+    const hora = '2026-11-20T15:00:00Z';
+    await ventaDel2(db, { id: V.v2, paquete: P.p2, alumna: 'bea', total: 210000, lista: 210000, vendio: 'gaby', hora, pagos: [['efectivo', 210000]] });
+    await ventaDel2(db, { id: V.v1, paquete: P.p1, alumna: 'ana', total: 210000, lista: 210000, vendio: 'gaby', hora, pagos: [['efectivo', 210000]] });
+    await migrate(db, { migrationsFolder: CARPETA_MIGRACIONES });
+    const recibos = await db.select().from(receipt).orderBy(receipt.number);
+    expect(recibos.map((r) => [r.number, r.saleId, reciboSnapshotSchema.parse(r.snapshot).folio])).toEqual([
+      [1, V.v1, 'L-0001'],
+      [2, V.v2, 'L-0002'],
+    ]);
+  });
+
   it('una venta del 2 que no cuadra frena la migración, con su id; no queda nada a medias', async () => {
     const db = await baseCon('con_malas', antes);
     const doce = await tipoDel2(db, '12', '12 clases', 210000, 12);
@@ -279,10 +297,18 @@ describe('la migración del dinero sobre datos del 2 (spec §16; §18)', () => {
     await paqueteDel2(db, { id: P.p2, alumna: 'ana', tipo: doce, nombre: '12 clases', clases: 12, desde: '2026-12-20', hasta: '2027-01-18', sigue: P.p1 });
     await ventaDel2(db, { id: V.v1, paquete: P.p1, alumna: 'ana', total: 210000, lista: 210000, vendio: 'gaby', hora: '2026-11-20T15:00:00Z', pagos: [['efectivo', 100000]] });
     await ventaDel2(db, { id: V.v2, paquete: P.p2, alumna: 'ana', total: 0, lista: 210000, cortesia: true, vendio: 'gaby', hora: '2026-11-21T15:00:00Z', pagos: [['efectivo', 15000]] });
+    // Cobró $2,500 por un paquete de $2,100, y sus pagos sí suman su total.
+    await paqueteDel2(db, { id: P.p3, alumna: 'ana', tipo: doce, nombre: '12 clases', clases: 12, desde: '2027-01-19', hasta: '2027-02-17', sigue: P.p2 });
+    await ventaDel2(db, { id: V.v3, paquete: P.p3, alumna: 'ana', total: 250000, lista: 210000, vendio: 'gaby', hora: '2026-11-22T15:00:00Z', pagos: [['efectivo', 250000]] });
+    // La venta es de Ana, pero el paquete que dio es de Bea.
+    await alumnaDel2(db, 'bea', 'Bea', 'Ruiz');
+    await paqueteDel2(db, { id: P.p4, alumna: 'bea', tipo: doce, nombre: '12 clases', clases: 12, desde: '2026-11-23', hasta: '2026-12-22' });
+    await ventaDel2(db, { id: V.v4, paquete: P.p4, alumna: 'ana', total: 210000, lista: 210000, vendio: 'gaby', hora: '2026-11-23T15:00:00Z', pagos: [['tarjeta', 210000]] });
     const aplicadas = await cuenta(db, 'drizzle.__drizzle_migrations');
     const err = await falla(migrate(db, { migrationsFolder: CARPETA_MIGRACIONES }));
-    expect(mensajeDe(err)).toContain(`${V.v1} (sus pagos no suman su total)`);
-    expect(mensajeDe(err)).toContain(`${V.v2} (cortesía con pagos)`);
+    expect(mensajeDe(err)).toContain(
+      `Ventas del 2 que no cuadran (la migración no se aplica): ${V.v1} (sus pagos no suman su total), ${V.v2} (cortesía con pagos), ${V.v3} (cobró más que su precio de lista), ${V.v4} (su paquete es de otra alumna)`,
+    );
     expect(await existe(db, 'sale')).toBe(false);
     expect(await cuenta(db, 'drizzle.__drizzle_migrations')).toBe(aplicadas);
   });

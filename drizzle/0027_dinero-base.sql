@@ -885,7 +885,7 @@ BEGIN
    WHERE p.id IS NULL
       OR (p.sale_id, p.method, p.amount_cents, p.status, p.excess, p.created_at, p.paid_at)
          IS DISTINCT FROM (x.sale_id, CASE x.method WHEN 'tarjeta' THEN 'terminal' ELSE x.method END, x.amount_cents, 'pagado'::text, false, x.created_at, x.created_at)
-      OR (SELECT count(*) FROM cash_movement m WHERE m.payment_id = x.id) <> 1
+      OR (SELECT count(*) FROM cash_movement m WHERE m.payment_id = x.id AND m.kind IN ('cobro', 'cobro_anulado')) <> 1
       OR NOT EXISTS (
            SELECT 1 FROM cash_movement m
             WHERE m.payment_id = x.id AND m.kind = 'cobro' AND m.method = p.method AND m.amount_cents = x.amount_cents AND m.cut_id = arranque);
