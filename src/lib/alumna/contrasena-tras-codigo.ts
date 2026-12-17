@@ -9,7 +9,8 @@ export type Guardado = ActionResult<{ creada: boolean }> | null;
  * respuesta, sin reintento (Decidido en el plan 6). Sin respuesta o con falla del servidor: un reintento. Si el reintento
  * dice que el pase ya no está (`PASE`) tras un primero sin respuesta o con falla del servidor, ese primero pudo haber
  * guardado y perdido su respuesta (el pase se gasta al guardar): `yaTiene` pregunta, con la sesión y sin escribir nada, si
- * ya tiene contraseña; si sí, cuenta como guardada (sigue al alta, sin aviso). Si no, lo que dijo el reintento.
+ * ya tiene una contraseña escrita en esta sesión (una de antes no cuenta); si sí, cuenta como guardada (sigue al alta, sin
+ * aviso). Si no, lo que dijo el reintento.
  * `yaTiene` no lanza: sin respuesta, `false`.
  */
 export async function guardarTrasElCodigo(guardar: () => Promise<Guardado>, yaTiene: () => Promise<boolean>): Promise<Guardado> {

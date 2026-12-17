@@ -129,7 +129,9 @@ export async function guardarContrasena(
       await borrarPasesDe(tx, input.alumnaId);
       return { creada: false, email: s.email, name: s.name };
     }
-    await tx.insert(studentAccount).values({ id: randomUUID(), accountId: input.alumnaId, providerId: 'credential', userId: input.alumnaId, password: hash });
+    // Las horas con el reloj de la app, como la sesión (`contrasenaEscritaEnLaSesion` las compara).
+    const ahora = new Date();
+    await tx.insert(studentAccount).values({ id: randomUUID(), accountId: input.alumnaId, providerId: 'credential', userId: input.alumnaId, password: hash, createdAt: ahora, updatedAt: ahora });
     return { creada: true, email: s.email, name: s.name };
   });
 

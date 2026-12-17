@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { and, eq, gt, inArray, isNull, like, sql } from 'drizzle-orm';
+import { and, eq, gt, gte, inArray, isNull, like, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { DbOrTx } from '@/db';
 import { student, studentAccount, studentSession, studentVerification } from '@/db/schema';
@@ -188,6 +188,21 @@ export async function tieneContrasena(db: DbOrTx, studentId: string): Promise<bo
     .select({ id: studentAccount.id })
     .from(studentAccount)
     .where(and(eq(studentAccount.userId, studentId), eq(studentAccount.providerId, 'credential')));
+  return rows.length > 0;
+}
+
+/**
+ * ¿Su contraseña se escribió en esta sesión (creada o cambiada después de que la sesión nació)? Para el reintento del
+ * guardado tras el código de «Crea tu cuenta» (`guardarTrasElCodigo`, T17-5): una contraseña que ya tenía de antes no cuenta
+ * como la que se acaba de guardar. Sin esa sesión, no. Las dos horas son del servidor de la app (`guardarContrasena` y Better
+ * Auth ponen `new Date()`), no del reloj de la base.
+ */
+export async function contrasenaEscritaEnLaSesion(db: DbOrTx, q: { alumnaId: string; sessionId: string }): Promise<boolean> {
+  const rows = await db
+    .select({ id: studentAccount.id })
+    .from(studentAccount)
+    .innerJoin(studentSession, and(eq(studentSession.id, q.sessionId), eq(studentSession.userId, q.alumnaId)))
+    .where(and(eq(studentAccount.userId, q.alumnaId), eq(studentAccount.providerId, 'credential'), gte(studentAccount.updatedAt, studentSession.createdAt)));
   return rows.length > 0;
 }
 
