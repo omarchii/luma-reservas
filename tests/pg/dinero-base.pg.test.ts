@@ -43,6 +43,10 @@ async function rechaza<T>(preparar: (tx: Tx) => Promise<T>, probar: (tx: Tx, p: 
   if (err === null) throw new Error('Se esperaba que la base lo rechazara, y lo dejó');
   return mensajeDe(err);
 }
+/*
+ * `rechaza` y `deja` corren en `intento`, que siempre se deshace: prueban solo los disparadores de antes (BEFORE), nunca
+ * las revisiones diferidas, que corren al confirmar. Esas se prueban con `guardar`, en «revisiones al final de la transacción».
+ */
 const deja = <T>(preparar: (tx: Tx) => Promise<T>, probar: (tx: Tx, p: T) => Promise<unknown>) => intento(ctx.db, preparar, probar);
 
 /** Una venta en línea abierta con su pago en el estado que se pida. */
@@ -116,6 +120,10 @@ describe('el dinero no se borra (spec §5.1)', () => {
     expect(await rechaza(nada, (tx) => tx.execute(sql.raw(`delete from "${tabla}"`)))).toContain(`El dinero no se borra (${tabla}).`);
   });
 
+  it.each(TABLAS)('%s tampoco se vacía con TRUNCATE', async (tabla) => {
+    expect(await rechaza(nada, (tx) => tx.execute(sql.raw(`truncate "${tabla}" cascade`)))).toContain(`El dinero no se borra (${tabla}).`);
+  });
+
   it('simulated_charge sí se borra: es la tabla chica del simulado', async () => {
     const prepara = async (tx: Tx) => {
       await tx.insert(simulatedCharge).values({ ref: `sim-${randomUUID()}`, kind: 'cobro', paymentId: m.pago, amountCents: 1000, status: 'en_proceso', extra: { enProceso: true } });
@@ -132,6 +140,9 @@ describe('lo que no se edita, y lo que cambia una vez (spec §5.1; 3b §13)', ()
     expect(await rechaza(nada, (tx) => tx.update(sale).set({ status: 'abierta' }).where(venta))).toContain('La venta no puede pasar de «pagada» a «abierta».');
     expect(await rechaza(nada, (tx) => tx.update(sale).set({ paidAt: new Date(AHORA.getTime() + 1) }).where(venta))).toContain('La hora del pago de la venta se anota una vez');
     expect(await rechaza(nada, (tx) => tx.update(sale).set({ voidNote: 'Nota' }).where(venta))).toContain('La anulación de la venta se anota una vez');
+    expect(await rechaza(enLinea, (tx, p) => tx.update(sale).set({ closedAt: AHORA }).where(eq(sale.id, p.saleId)))).toContain(
+      'La hora del cierre de la venta se anota una vez, al vencer o cancelarse.',
+    );
     const anular = (tx: Tx, nota: string) =>
       tx.update(sale).set({ status: 'anulada', voidedAt: AHORA, voidedBy: 'gaby', voidKind: 'anulada', voidNote: nota }).where(venta);
     expect(await deja(nada, (tx) => anular(tx, 'Se vendió dos veces'))).toBeNull();
@@ -167,7 +178,24 @@ describe('lo que no se edita, y lo que cambia una vez (spec §5.1; 3b §13)', ()
     expect(await rechaza(nada, (tx) => tx.update(payment).set({ paidAt: new Date(AHORA.getTime() + 1) }).where(pago))).toContain('La hora del pago se anota una vez');
     expect(await rechaza(nada, (tx) => tx.update(payment).set({ failureCode: 'fondos' }).where(pago))).toContain('El motivo del rechazo solo cambia mientras el pago no está pagado.');
     expect(await rechaza(nada, (tx) => tx.update(payment).set({ correctionId: randomUUID() }).where(pago))).toContain('La corrección se anota al anular el pago.');
+    expect(await rechaza(nada, (tx) => tx.update(payment).set({ closedAt: AHORA }).where(pago))).toContain(
+      'La hora del cierre de un pago se anota una vez, al fallar, vencer o anularse.',
+    );
     const del = (id: string) => eq(payment.id, id);
+    // El pago tardío: de vencido o fallido a pagado, y conserva su hora de cierre y su motivo (E2).
+    for (const status of ['vencido', 'fallido'] as const) {
+      const conMotivo = async (tx: Tx) => {
+        const p = await enLinea(tx, status);
+        await tx.update(payment).set({ failureCode: 'fondos' }).where(del(p.pagoId));
+        return p;
+      };
+      const tarde = async (tx: Tx, p: { pagoId: string }) => {
+        await tx.update(payment).set({ status: 'pagado', providerRef: `r-${p.pagoId}`, paidAt: AHORA }).where(del(p.pagoId));
+        const [fila] = await tx.select({ closedAt: payment.closedAt, failureCode: payment.failureCode }).from(payment).where(del(p.pagoId));
+        expect(fila).toEqual({ closedAt: AHORA, failureCode: 'fondos' });
+      };
+      expect(await deja(conMotivo, tarde)).toBeNull();
+    }
     // La referencia: de vacío a lleno, una vez, también en un pago vencido o fallido (3b §13; lo pide E4).
     expect(
       await rechaza(enLinea, async (tx, p) => {
@@ -215,6 +243,13 @@ describe('lo que no se edita, y lo que cambia una vez (spec §5.1; 3b §13)', ()
         await tx.update(refund).set({ providerRef: 'rf-2' }).where(eq(refund.id, id));
       }),
     ).toContain('La referencia y el motivo del rechazo de un reembolso se anotan una vez.');
+    // Uno hecho a la tarjeta pasa a fallido si se revierte (reembolso.revertido), con su motivo y su hora tal como estaba.
+    const hecho = async (tx: Tx) => {
+      const v = await ventaDePrueba(tx, { studentId: ana, typeId: tipo, channel: 'en_linea' });
+      const p = await pagoDePrueba(tx, { saleId: v.saleId, amountCents: 210000, method: 'en_linea' });
+      return reembolsoDePrueba(tx, { saleId: v.saleId, amountCents: 1000, method: 'pasarela', paymentId: p, status: 'hecho' });
+    };
+    expect(await deja(hecho, (tx, id) => tx.update(refund).set({ status: 'fallido', failureCode: 'revertido' }).where(eq(refund.id, id)))).toBeNull();
   });
 
   it('la caja: el movimiento solo toma su corte, una vez; los cortes no se editan', async () => {
@@ -251,6 +286,14 @@ describe('lo que no se edita, y lo que cambia una vez (spec §5.1; 3b §13)', ()
     for (const salto of [sql`${folioCounter.nextNumber} + 2`, sql`${folioCounter.nextNumber} - 1`]) {
       expect(await rechaza(nada, (tx) => tx.update(folioCounter).set({ nextNumber: salto }).where(pago))).toContain('El contador de folios solo avanza de uno en uno.');
     }
+    // Una columna que llegue después queda fija sola, aunque el número avance bien.
+    const conOtra = async (tx: Tx) => {
+      await tx.execute(sql`alter table folio_counter add column extra text`);
+      return null;
+    };
+    expect(
+      await rechaza(conOtra, (tx) => tx.execute(sql`update folio_counter set extra = 'x', next_number = next_number + 1 where kind = 'pago'`)),
+    ).toContain('El contador de folios solo avanza de uno en uno.');
   });
 
   it('el aviso: lo que llegó no cambia; el resultado, una vez, salvo error → aplicado o no_cuadra; los intentos no bajan', async () => {
@@ -441,5 +484,71 @@ describe('revisiones al final de la transacción (spec §5.2)', () => {
     expect(await guardar(ctx.db, (tx) => reembolsoDePrueba(tx, { saleId: nueva, amountCents: 210000, method: 'pasarela', paymentId: pA }))).toBeNull();
     const errMas = await guardar(ctx.db, (tx) => reembolsoDePrueba(tx, { saleId: nueva, amountCents: 1, method: 'pasarela', paymentId: pA }));
     expect(mensajeDe(errMas)).toContain(`Al pago ${pA} se le devolvería 210001 y solo se pagó 210000.`);
+  });
+
+  it('un traspaso solo sale de un pago pagado y lleva el origen de su dinero', async () => {
+    const vieja = randomUUID();
+    let pagado = '';
+    let caido = '';
+    expect(
+      await guardar(ctx.db, async (tx) => {
+        await ventaDePrueba(tx, { id: vieja, studentId: ana, typeId: tipo, channel: 'en_linea' });
+        pagado = await pagoDePrueba(tx, { saleId: vieja, amountCents: 210000, method: 'en_linea' });
+        caido = await pagoDePrueba(tx, { saleId: vieja, amountCents: 1000, method: 'en_linea', status: 'fallido' });
+      }),
+    ).toBeNull();
+    const nueva = randomUUID();
+    let traspaso = '';
+    const errCaido = await guardar(ctx.db, async (tx) => {
+      await ventaDePrueba(tx, { id: nueva, studentId: ana, typeId: tipo, listCents: 1000 });
+      traspaso = await pagoDePrueba(tx, { saleId: nueva, amountCents: 1000, method: 'traspaso', fromPaymentId: caido, originPaymentId: caido });
+      await tx.update(sale).set({ status: 'anulada', voidedAt: AHORA, voidKind: 'rehecha', replacedBy: nueva }).where(eq(sale.id, vieja));
+    });
+    expect(mensajeDe(errCaido)).toContain(`El traspaso ${traspaso} sale del pago ${caido}, que no está pagado.`);
+    const errOrigen = await guardar(ctx.db, async (tx) => {
+      await ventaDePrueba(tx, { id: nueva, studentId: ana, typeId: tipo, listCents: 1000 });
+      traspaso = await pagoDePrueba(tx, { saleId: nueva, amountCents: 1000, method: 'traspaso', fromPaymentId: pagado, originPaymentId: caido });
+      await tx.update(sale).set({ status: 'anulada', voidedAt: AHORA, voidKind: 'rehecha', replacedBy: nueva }).where(eq(sale.id, vieja));
+    });
+    expect(mensajeDe(errOrigen)).toContain(`El traspaso ${traspaso} no lleva el pago de origen de su dinero.`);
+  });
+
+  it('el pago del que salió un traspaso no se anula: el traspaso se vuelve a revisar al cerrar', async () => {
+    const vieja = randomUUID();
+    let pA = '';
+    let traspaso = '';
+    expect(
+      await guardar(ctx.db, async (tx) => {
+        await ventaDePrueba(tx, { id: vieja, studentId: ana, typeId: tipo });
+        pA = await pagoDePrueba(tx, { saleId: vieja, amountCents: 210000 });
+      }),
+    ).toBeNull();
+    const nueva = randomUUID();
+    expect(
+      await guardar(ctx.db, async (tx) => {
+        await rehacer(tx, vieja, { id: nueva, totalCents: 210000 }, [{ de: pA, montoCents: 210000 }]);
+        [{ id: traspaso }] = await tx.select({ id: payment.id }).from(payment).where(eq(payment.saleId, nueva));
+      }),
+    ).toBeNull();
+    const err = await guardar(ctx.db, (tx) => tx.update(payment).set({ status: 'anulado', closedAt: AHORA, correctionId: randomUUID() }).where(eq(payment.id, pA)));
+    expect(mensajeDe(err)).toContain(`El traspaso ${traspaso} sale del pago ${pA}, que no está pagado.`);
+  });
+
+  it('un reembolso es de un renglón de su venta, vuelve a pedir solo uno fallido y a la tarjeta va contra un pago en línea', async () => {
+    let id = '';
+    const errRenglon = await guardar(ctx.db, async (tx) => {
+      const v = await ventaDePrueba(tx, { studentId: ana, typeId: tipo });
+      await pagoDePrueba(tx, { saleId: v.saleId, amountCents: 210000 });
+      id = await reembolsoDePrueba(tx, { saleId: v.saleId, amountCents: 1000, saleLineId: m.renglon });
+    });
+    expect(mensajeDe(errRenglon)).toContain(`El reembolso ${id} es de un renglón de otra venta.`);
+    const errOtraVez = await guardar(ctx.db, async (tx) => {
+      id = await reembolsoDePrueba(tx, { saleId: m.venta, amountCents: 1000, retryOf: m.reembolso });
+    });
+    expect(mensajeDe(errOtraVez)).toContain(`El reembolso ${id} vuelve a pedir uno que no falló o que es de otra venta.`);
+    const errCaja = await guardar(ctx.db, async (tx) => {
+      id = await reembolsoDePrueba(tx, { saleId: m.venta, amountCents: 1000, method: 'pasarela', paymentId: m.pago });
+    });
+    expect(mensajeDe(errCaja)).toContain(`El reembolso ${id} va contra el pago ${m.pago}, que no es un pago en línea pagado de esa pasarela.`);
   });
 });

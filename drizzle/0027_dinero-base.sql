@@ -331,6 +331,18 @@ CREATE TRIGGER receipt_no_borrar BEFORE DELETE ON "receipt" FOR EACH ROW EXECUTE
 CREATE TRIGGER folio_counter_no_borrar BEFORE DELETE ON "folio_counter" FOR EACH ROW EXECUTE FUNCTION dinero_no_borrar();--> statement-breakpoint
 CREATE TRIGGER gateway_event_no_borrar BEFORE DELETE ON "gateway_event" FOR EACH ROW EXECUTE FUNCTION dinero_no_borrar();--> statement-breakpoint
 CREATE TRIGGER money_review_no_borrar BEFORE DELETE ON "money_review" FOR EACH ROW EXECUTE FUNCTION dinero_no_borrar();--> statement-breakpoint
+-- TRUNCATE no pasa por los disparadores de cada fila: cada tabla lleva también el suyo, por sentencia.
+CREATE TRIGGER sale_no_vaciar BEFORE TRUNCATE ON "sale" FOR EACH STATEMENT EXECUTE FUNCTION dinero_no_borrar();--> statement-breakpoint
+CREATE TRIGGER sale_line_no_vaciar BEFORE TRUNCATE ON "sale_line" FOR EACH STATEMENT EXECUTE FUNCTION dinero_no_borrar();--> statement-breakpoint
+CREATE TRIGGER payment_no_vaciar BEFORE TRUNCATE ON "payment" FOR EACH STATEMENT EXECUTE FUNCTION dinero_no_borrar();--> statement-breakpoint
+CREATE TRIGGER refund_no_vaciar BEFORE TRUNCATE ON "refund" FOR EACH STATEMENT EXECUTE FUNCTION dinero_no_borrar();--> statement-breakpoint
+CREATE TRIGGER cash_movement_no_vaciar BEFORE TRUNCATE ON "cash_movement" FOR EACH STATEMENT EXECUTE FUNCTION dinero_no_borrar();--> statement-breakpoint
+CREATE TRIGGER cash_cut_no_vaciar BEFORE TRUNCATE ON "cash_cut" FOR EACH STATEMENT EXECUTE FUNCTION dinero_no_borrar();--> statement-breakpoint
+CREATE TRIGGER cash_cut_line_no_vaciar BEFORE TRUNCATE ON "cash_cut_line" FOR EACH STATEMENT EXECUTE FUNCTION dinero_no_borrar();--> statement-breakpoint
+CREATE TRIGGER receipt_no_vaciar BEFORE TRUNCATE ON "receipt" FOR EACH STATEMENT EXECUTE FUNCTION dinero_no_borrar();--> statement-breakpoint
+CREATE TRIGGER folio_counter_no_vaciar BEFORE TRUNCATE ON "folio_counter" FOR EACH STATEMENT EXECUTE FUNCTION dinero_no_borrar();--> statement-breakpoint
+CREATE TRIGGER gateway_event_no_vaciar BEFORE TRUNCATE ON "gateway_event" FOR EACH STATEMENT EXECUTE FUNCTION dinero_no_borrar();--> statement-breakpoint
+CREATE TRIGGER money_review_no_vaciar BEFORE TRUNCATE ON "money_review" FOR EACH STATEMENT EXECUTE FUNCTION dinero_no_borrar();--> statement-breakpoint
 -- La venta: su estado por FLECHAS_VENTA (src/lib/dinero/estados.ts) y sus columnas de cierre, una vez y en su momento.
 CREATE FUNCTION sale_inmutable() RETURNS trigger AS $$
 DECLARE
@@ -491,8 +503,11 @@ $$ LANGUAGE plpgsql;--> statement-breakpoint
 CREATE TRIGGER receipt_inmutable BEFORE UPDATE ON "receipt" FOR EACH ROW EXECUTE FUNCTION receipt_inmutable();--> statement-breakpoint
 -- El contador de folios: solo +1, sin huecos.
 CREATE FUNCTION folio_counter_avanza() RETURNS trigger AS $$
+DECLARE
+  -- Lo único que cambia de un contador.
+  libres CONSTANT text[] := ARRAY['next_number'];
 BEGIN
-  IF NEW.kind IS DISTINCT FROM OLD.kind OR NEW.next_number IS DISTINCT FROM OLD.next_number + 1 THEN
+  IF (to_jsonb(NEW) - libres) IS DISTINCT FROM (to_jsonb(OLD) - libres) OR NEW.next_number IS DISTINCT FROM OLD.next_number + 1 THEN
     RAISE EXCEPTION 'El contador de folios solo avanza de uno en uno.';
   END IF;
   RETURN NEW;
@@ -673,7 +688,17 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;--> statement-breakpoint
 CREATE FUNCTION dinero_tras_pago() RETURNS trigger AS $$
+DECLARE
+  t record;
 BEGIN
+  -- Si el pago cambia de estado, se vuelven a revisar los traspasos que salieron de él (no salen de uno que no está pagado).
+  IF TG_OP = 'UPDATE' THEN
+    IF NEW.status IS DISTINCT FROM OLD.status THEN
+      FOR t IN SELECT id FROM payment WHERE method = 'traspaso' AND from_payment_id = NEW.id LOOP
+        PERFORM dinero_revisar_traspaso(t.id);
+      END LOOP;
+    END IF;
+  END IF;
   PERFORM dinero_revisar_venta(NEW.sale_id);
   IF NEW.method = 'traspaso' THEN
     PERFORM dinero_revisar_traspaso(NEW.id);
