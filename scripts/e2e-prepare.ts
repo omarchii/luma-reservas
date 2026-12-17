@@ -1918,28 +1918,32 @@ async function main() {
         await db.insert(studentAccount).values({ id: randomUUID(), accountId: id, providerId: 'credential', userId: id, password: await hashPassword(password) });
       }
     };
-    await conContrasena('acceso-con@prueba.mx', 'Valeria', 'Reformer2026', true);
-    await conContrasena('acceso-sin@prueba.mx', 'Mariana', null, false);
-    await conContrasena('acceso-cambia@prueba.mx', 'Daniela', 'Reformer2026', true);
-    // Caso 15 (contrasena.alumna.ts): entran con su contraseña y cambian el correo; una por proyecto, porque comparten la base.
-    await conContrasena('acceso-c15-telefono@prueba.mx', 'Sofía', 'Reformer2026', true);
-    await conContrasena('acceso-c15-computadora@prueba.mx', 'Sofía', 'Reformer2026', true);
-    // El fondo de «Ya entraste» (contrasena.alumna.ts): ya tiene contraseña; una por proyecto.
-    await conContrasena('acceso-fondo-cambia-telefono@prueba.mx', 'Paula', 'Reformer2026', true);
-    await conContrasena('acceso-fondo-cambia-computadora@prueba.mx', 'Paula', 'Reformer2026', true);
-    // Y la pestaña de antes (abierta con la sesión de código) tras entrar con contraseña en otra: la suya, aparte.
-    await conContrasena('acceso-c15b-telefono@prueba.mx', 'Sofía', 'Reformer2026', true);
-    await conContrasena('acceso-c15b-computadora@prueba.mx', 'Sofía', 'Reformer2026', true);
+    // Con CAPTURAS=1 solo entran con la escena del acceso (capturas-acceso.alumna.ts): en la red cuentan como alumnas
+    // nuevas del panel y moverían sus fotos. Sin CAPTURAS (contrasena.alumna.ts) entran siempre.
+    if (!process.env.CAPTURAS || ESCENA_ACCESO) {
+      await conContrasena('acceso-con@prueba.mx', 'Valeria', 'Reformer2026', true);
+      await conContrasena('acceso-sin@prueba.mx', 'Mariana', null, false);
+      await conContrasena('acceso-cambia@prueba.mx', 'Daniela', 'Reformer2026', true);
+      // Caso 15 (contrasena.alumna.ts): entran con su contraseña y cambian el correo; una por proyecto, porque comparten la base.
+      await conContrasena('acceso-c15-telefono@prueba.mx', 'Sofía', 'Reformer2026', true);
+      await conContrasena('acceso-c15-computadora@prueba.mx', 'Sofía', 'Reformer2026', true);
+      // El fondo de «Ya entraste» (contrasena.alumna.ts): ya tiene contraseña; una por proyecto.
+      await conContrasena('acceso-fondo-cambia-telefono@prueba.mx', 'Paula', 'Reformer2026', true);
+      await conContrasena('acceso-fondo-cambia-computadora@prueba.mx', 'Paula', 'Reformer2026', true);
+      // Y la pestaña de antes (abierta con la sesión de código) tras entrar con contraseña en otra: la suya, aparte.
+      await conContrasena('acceso-c15b-telefono@prueba.mx', 'Sofía', 'Reformer2026', true);
+      await conContrasena('acceso-c15b-computadora@prueba.mx', 'Sofía', 'Reformer2026', true);
 
-    // Los casos y las fotos del acceso (contrasena.alumna.ts y capturas-acceso.alumna.ts): una cuenta por caso y por proyecto
-    // (`acceso-<caso>-<telefono|computadora>`), porque los dos proyectos comparten la base y el tope es de 5 códigos por
-    // correo cada 15 minutos (dos por cuenta y corrida, contando el reintento de la CI).
-    for (const p of ['telefono', 'computadora']) {
-      // Con contraseña y ya ofrecida (entran con ella, sin código): entra, cinco fallos, Tu cuenta, el teclado de Mis datos.
-      for (const caso of ['entra', 'muchos', 'cambia', 'teclado', 'medidas']) await conContrasena(`acceso-${caso}-${p}@prueba.mx`, 'Lucía', 'Reformer2026', true);
-      // Entran con código: sin contraseña y sin ofrecérsela («Crea tu contraseña.» sale tras el código), y con ella («Tu contraseña nueva.»).
-      for (const caso of ['tras-sin', 'tec-sin']) await conContrasena(`acceso-${caso}-${p}@prueba.mx`, 'Mariana', null, false);
-      await conContrasena(`acceso-tras-con-${p}@prueba.mx`, 'Valeria', 'Reformer2026', true);
+      // Los casos y las fotos del acceso (contrasena.alumna.ts y capturas-acceso.alumna.ts): una cuenta por caso y por proyecto
+      // (`acceso-<caso>-<telefono|computadora>`), porque los dos proyectos comparten la base y el tope es de 5 códigos por
+      // correo cada 15 minutos (dos por cuenta y corrida, contando el reintento de la CI).
+      for (const p of ['telefono', 'computadora']) {
+        // Con contraseña y ya ofrecida (entran con ella, sin código): entra, cinco fallos, Tu cuenta, el teclado de Mis datos.
+        for (const caso of ['entra', 'muchos', 'cambia', 'teclado', 'medidas']) await conContrasena(`acceso-${caso}-${p}@prueba.mx`, 'Lucía', 'Reformer2026', true);
+        // Entran con código: sin contraseña y sin ofrecérsela («Crea tu contraseña.» sale tras el código), y con ella («Tu contraseña nueva.»).
+        for (const caso of ['tras-sin', 'tec-sin']) await conContrasena(`acceso-${caso}-${p}@prueba.mx`, 'Mariana', null, false);
+        await conContrasena(`acceso-tras-con-${p}@prueba.mx`, 'Valeria', 'Reformer2026', true);
+      }
     }
     // Sesión 4 (contrasena.alumna.ts): «Tu sesión se cerró» en Tu cuenta y en Mis datos, y la hoja de la contraseña con un
     // error y el teclado. Un código por corrida cada una. Sin CAPTURAS: la red no corre esas pruebas y su base no cambia.
