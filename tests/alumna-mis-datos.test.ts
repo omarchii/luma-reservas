@@ -19,7 +19,7 @@ describe('la revisión del correo, la misma de Entrar', () => {
       expect(correoCompleto(malo), malo).toBe(false);
       expect(z.email().safeParse(malo).success, malo).toBe(false);
     }
-    for (const bueno of ['sofi.mtz@prueba.mx', 'ana+luma@gmail.com', 'o_reilly@mail.co.uk', 'ana-b@sub.dominio.com']) {
+    for (const bueno of ['sofi.mtz@prueba.mx', 'ana+luma@prueba.mx', 'o_reilly@mail.co.uk', 'ana-b@sub.dominio.com']) {
       expect(correoCompleto(bueno), bueno).toBe(true);
       expect(z.email().safeParse(bueno).success, bueno).toBe(true);
     }

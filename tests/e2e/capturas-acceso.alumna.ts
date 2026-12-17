@@ -44,13 +44,13 @@ const ERRORES_S4A = [
  * su paquete, su próxima clase y la contraseña) las fotos de Tu cuenta y del caso 15 usan a esa Sofía; sin ella, las cuentas de siempre.
  */
 const ESCENA = !!process.env.CAPTURAS_ESCENA_ACCESO && !!process.env.CAPTURAS_ESCENA_C15;
-const SOFIA = { telefono: 'sofia.martinez@gmail.mx', computadora: 'sofia.martinez@gmail.com' } as const;
+const SOFIA = { telefono: 'sofia.martinez@cel.prueba.mx', computadora: 'sofia.martinez@prueba.mx' } as const;
 const proyecto = (info: TestInfo) => info.project.name.replace('alumna-', '');
 /** Los anchos de cada proyecto: 390 y 768 en el celular; 1280 en la computadora. */
 const cuentaCon = (info: TestInfo) => (ESCENA ? SOFIA[proyecto(info) as keyof typeof SOFIA] : `acceso-cambia-${proyecto(info)}@prueba.mx`);
 const cuentaC15 = (info: TestInfo) => (ESCENA ? SOFIA[proyecto(info) as keyof typeof SOFIA] : `acceso-c15-${proyecto(info)}@prueba.mx`);
 /** El correo nuevo del caso 15: el del dibujo con la escena (los dos proyectos mandan un código; 2 por corrida, 4 con el reintento). */
-const correoNuevo = (info: TestInfo) => (ESCENA ? 'sofi.mtz@outlook.com' : `acceso-foto-nuevo-${proyecto(info)}@prueba.mx`);
+const correoNuevo = (info: TestInfo) => (ESCENA ? 'sofi.mtz@prueba.mx' : `acceso-foto-nuevo-${proyecto(info)}@prueba.mx`);
 const anchosDe = (info: TestInfo): number[] => (info.project.name === 'alumna-telefono' ? [390, 768] : [1280]);
 
 async function ancho(page: Page, w: number) {
@@ -146,7 +146,7 @@ async function pruebas(page: Page, metodo: 'put' | 'delete', correo: string) {
 async function entrarConDatos(page: Page) {
   await visit(page, '/entrar');
   const hoja = page.getByRole('dialog');
-  await hoja.getByLabel('Tu correo').fill('sofia.martinez@gmail.com');
+  await hoja.getByLabel('Tu correo').fill('sofia.martinez@prueba.mx');
   await hoja.getByLabel('Tu contraseña', { exact: true }).fill(CLAVE);
   return hoja;
 }
@@ -182,7 +182,7 @@ test.describe('Entrar', () => {
       );
       await visit(page, '/entrar');
       hoja = page.getByRole('dialog');
-      await hoja.getByLabel('Tu correo').fill('sofia.martinez@gmail.com');
+      await hoja.getByLabel('Tu correo').fill('sofia.martinez@prueba.mx');
       await hoja.getByLabel('Tu contraseña', { exact: true }).fill(CLAVE); // `j-ent-*-pausa`: la contraseña sigue escrita
       await hoja.getByRole('button', { name: /Entra con un código$/ }).click();
       await expect(hoja.getByText('Tu cuenta está en pausa. Escríbenos y lo vemos.')).toBeVisible();
@@ -193,7 +193,7 @@ test.describe('Entrar', () => {
       await page.route('**/email-otp/send-verification-otp', (r) => r.abort('failed'));
       await visit(page, '/entrar');
       hoja = page.getByRole('dialog');
-      await hoja.getByLabel('Tu correo').fill('sofia.martinez@gmail.com');
+      await hoja.getByLabel('Tu correo').fill('sofia.martinez@prueba.mx');
       await hoja.getByRole('button', { name: /Entra con un código$/ }).click();
       await expect(hoja.locator('#liga-falla')).toBeVisible();
       await foto(page, 'entrar-liga-sinred');
@@ -253,7 +253,7 @@ test.describe('Crea tu cuenta', () => {
       await visit(page, '/entrar');
       hoja = page.getByRole('dialog');
       await hoja.getByRole('button', { name: /Crea tu cuenta$/ }).click();
-      await hoja.getByLabel('Tu correo').fill('sofi.mtz@outlook.com');
+      await hoja.getByLabel('Tu correo').fill('sofi.mtz@prueba.mx');
       await hoja.getByRole('button', { name: 'Continuar' }).click();
       await expect(hoja.getByRole('heading', { name: 'Crea tu contraseña.' })).toBeVisible();
       await foto(page, 'crea-2');

@@ -16,12 +16,12 @@ import { refreshStartupPublication } from '../src/lib/publish/startup';
 /** Las dos cuentas de la escena (las lee tests/e2e de las fotos de Tu cuenta › Contraseña). */
 export const ESCENA_ACCESO = {
   /** Computadora (`k-cta-1024/1280/1440`, `k-con-1280`): 6 de 8, su próxima clase con Mary Tere y su foto. */
-  computadora: 'sofia.martinez@gmail.com',
+  computadora: 'sofia.martinez@prueba.mx',
   /**
    * Celular y tableta (`k-cta-390`, `k-cta-768`, `k-con-768`): 10 de 12. El dibujo usa el mismo correo que en computadora,
    * pero son dos alumnas (el paquete cambia con el ancho) y el correo es único: esta lleva `.mx`.
    */
-  telefono: 'sofia.martinez@gmail.mx',
+  telefono: 'sofia.martinez@cel.prueba.mx',
 } as const;
 
 /**
