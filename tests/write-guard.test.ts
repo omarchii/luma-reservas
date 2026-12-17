@@ -43,6 +43,8 @@ const ROUTE_EXEMPT: Record<string, string> = {
   'app/api/pruebas/contacto/route.ts': 'Solo de las pruebas en navegador (E2E=1 y fuera de producción; si no, 404): no lee la sesión ni la vista con Ver como.',
   'app/api/pagos/simulado/[ref]/route.ts':
     'Las acciones del conductor simulado: solo fuera de producción y con PAGOS_SIMULADO_LLAVE (si no, 404); no lee la sesión del equipo ni la vista con Ver como.',
+  'app/api/pagos/aviso/[proveedor]/route.ts':
+    'El aviso de la pasarela: lo autoriza su firma (leerAviso del conductor); no lee la sesión del equipo ni la vista con Ver como.',
 };
 
 const SESSION_READ = /\b(requireMember|getCurrentMember|requirePanelSession|getPanelSession)\s*\(/;

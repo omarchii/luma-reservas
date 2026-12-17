@@ -1,0 +1,75 @@
+import { eq, inArray, sql } from 'drizzle-orm';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { gatewayEvent, studentPackage } from '@/db/schema';
+import type * as Conductores from '@/lib/pagos/conductores';
+import { aplicarConsulta, recibirAviso } from '@/lib/pagos/aviso';
+import { at, makeStudent, makeStudio } from '../helpers/booking';
+import { avisoDe, cobroEs } from '../helpers/avisos';
+import { ventaAbiertaDePrueba } from '../helpers/dinero';
+import { nuevoConductorFalso } from '../helpers/pagos-falso';
+import { startRealPostgres } from './helpers';
+import { holdStudent, overlapTools, reason } from './overlap';
+
+/* El mismo pago por dos caminos a la vez, de verdad en Postgres (spec del dinero, §18: carrera 2; §9: la fila del aviso primero). */
+const h = vi.hoisted(() => ({ conductor: null as unknown }));
+vi.mock('@/lib/pagos/conductores', async (importOriginal) => ({ ...(await importOriginal<typeof Conductores>()), conductorDe: vi.fn(() => h.conductor) }));
+
+let ctx: Awaited<ReturnType<typeof startRealPostgres>>;
+beforeAll(async () => {
+  ctx = await startRealPostgres();
+  await makeStudio(ctx.db);
+});
+afterEach(async () => ctx.closeExtras());
+afterAll(async () => ctx?.stop());
+
+const { conCambioEnMedio, overlap } = overlapTools(() => ctx);
+const NOW = at('2026-11-23', '10:00');
+
+async function preparar(ref: string) {
+  const ana = await makeStudent(ctx.db, 'Ana');
+  const v = await ventaAbiertaDePrueba(ctx.db, { studentId: ana, typeKey: '12', minutos: 30, now: NOW, pendiente: { referencia: ref } });
+  const pasarela = nuevoConductorFalso();
+  const estado = cobroEs({ estado: 'pagado', referencia: ref, montoCents: v.totalCents });
+  pasarela.consultarCobro.mockResolvedValue(estado);
+  h.conductor = pasarela;
+  const recibir = (eventoId: string) => () =>
+    recibirAviso(ctx.newDb(), { proveedor: 'simulado', cuerpo: JSON.stringify(avisoDe({ eventoId, tipo: 'cobro.pagado', referencia: ref, pagoId: v.paymentId, montoCents: v.totalCents })), encabezados: new Headers() }, NOW);
+  return { ana, v, pasarela, estado, recibir };
+}
+
+describe('carrera 2: el mismo aviso llega dos veces a la vez', () => {
+  it('se guarda una vez y se entrega una vez; la fila del aviso se toma antes que la alumna (spec §9)', async () => {
+    const { ana, recibir } = await preparar('ch_c2');
+    // Con la alumna tomada por otra conexión: el primero ya tiene la fila del aviso y espera a la alumna; el segundo espera
+    // en la fila del aviso. Si `procesar` tomara a la alumna primero, los dos esperarían en `student`.
+    let esperas: string[] = [];
+    const r = await conCambioEnMedio(
+      holdStudent(ana),
+      [recibir('ev-c2'), recibir('ev-c2')],
+      async () => {
+        const q = await ctx.db.execute(sql`select query from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database()`);
+        esperas = (q.rows as { query: string }[])
+          .map((x) => (x.query.includes('"gateway_event"') ? 'aviso' : x.query.includes('"student"') ? 'alumna' : x.query))
+          .sort();
+      },
+      [],
+    );
+    expect(esperas).toEqual(['alumna', 'aviso']);
+    expect(r.map(reason)).toEqual([null, null]);
+    expect(r.map((x) => (x.status === 'fulfilled' ? x.value.status : 0))).toEqual([200, 200]);
+    expect(await ctx.db.select({ result: gatewayEvent.result }).from(gatewayEvent).where(eq(gatewayEvent.eventId, 'ev-c2'))).toEqual([{ result: 'aplicado' }]);
+    expect(await ctx.db.select().from(studentPackage).where(eq(studentPackage.studentId, ana))).toHaveLength(1);
+  });
+});
+
+describe('la consulta del reloj y el aviso del mismo pago a la vez', () => {
+  it('uno lo aplica y el otro lo encuentra pagado; se entrega una vez', async () => {
+    const { ana, v, pasarela, estado, recibir } = await preparar('ch_c3');
+    const r = await overlap(holdStudent(ana), [recibir('ev-c3'), () => aplicarConsulta(ctx.newDb(), { conductor: pasarela, pagoId: v.paymentId!, estado }, NOW)]);
+    expect(r.map(reason)).toEqual([null, null]);
+    expect(r.map((x) => (x.status === 'fulfilled' ? x.value.status : 0))).toEqual([200, 200]);
+    const res = await ctx.db.select({ result: gatewayEvent.result }).from(gatewayEvent).where(inArray(gatewayEvent.eventId, ['ev-c3', `consulta:${v.paymentId}`]));
+    expect(res.map((g) => g.result).sort()).toEqual(['aplicado', 'ignorado']);
+    expect(await ctx.db.select().from(studentPackage).where(eq(studentPackage.studentId, ana))).toHaveLength(1);
+  });
+});
