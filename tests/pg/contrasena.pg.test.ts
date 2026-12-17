@@ -5,6 +5,7 @@ import { ALUMNA_AUTH_PATH, createAlumnaAuth, type AlumnaAuth } from '@/lib/alumn
 import { createCodeLimiter } from '@/lib/alumna/code-limit';
 import { guardarContrasena, revisarCorreoNuevo, type ContrasenaDeps } from '@/lib/alumna/contrasena';
 import { revisarDePrueba } from '@/lib/alumna/contrasena-filtrada';
+import { contrasenaQueSigue, hojaYaEntraste } from '@/lib/alumna/contrasena-base';
 import { createContrasenaLimites } from '@/lib/alumna/contrasena-limites';
 import { PASE } from '@/lib/alumna/contrasena-textos';
 import { holdStudent, overlapTools } from './overlap';
@@ -123,5 +124,26 @@ describe('contraseña de la alumna con Postgres real', () => {
     const res = await entrarConContrasena(email, 'Reformer2026');
     expect(res.status).toBe(403);
     expect(await sesiones(hoy.alumnaId)).toEqual([]);
+  });
+
+  // T17-2: «ofrecida» se llena al enseñar «Crea tu contraseña» en el armazón (hojaYaEntraste), no al entrar.
+  it('7. dos aparatos entraron con código y el armazón de los dos la va a enseñar a la vez: sale en uno solo', async () => {
+    const a = await entrar('oferta7@prueba.mx');
+    const b = await entrar('oferta7@prueba.mx');
+    expect(await contrasenaQueSigue(ctx.db, { ...a, enAlta: false })).toBe('crear');
+    expect(await contrasenaQueSigue(ctx.db, { ...b, enAlta: false })).toBe('crear');
+    const r = await overlap(holdStudent(a.alumnaId), [() => hojaYaEntraste(ctx.db, a), () => hojaYaEntraste(ctx.newDb(), b)]);
+    const hojas = r.map((x) => (x as PromiseFulfilledResult<string | null>).value);
+    expect(hojas.filter((h) => h === 'crear')).toHaveLength(1);
+    expect(hojas.filter((h) => h === null)).toHaveLength(1);
+    const [{ v }] = await ctx.db.select({ v: student.passwordOfferedAt }).from(student).where(eq(student.id, a.alumnaId));
+    expect(v).toBeInstanceOf(Date);
+  });
+
+  it('8. la misma sesión en dos pestañas a la vez: las dos la enseñan', async () => {
+    const a = await entrar('oferta8@prueba.mx');
+    expect(await contrasenaQueSigue(ctx.db, { ...a, enAlta: false })).toBe('crear');
+    const r = await overlap(holdStudent(a.alumnaId), [() => hojaYaEntraste(ctx.db, a), () => hojaYaEntraste(ctx.newDb(), a)]);
+    expect(r.map((x) => (x as PromiseFulfilledResult<string | null>).value)).toEqual(['crear', 'crear']);
   });
 });

@@ -4,6 +4,7 @@ import { db } from '@/db';
 import { contrasenaQueSigue } from '@/lib/alumna/contrasena-base';
 import type { FirstTimeStep } from '@/lib/alumna/first-time';
 import { splitName } from '@/lib/alumna/profile';
+import { errorSummary } from '@/lib/alumna/safe-log';
 import { alumnaSessionId, getAlumna } from '@/lib/alumna/session';
 
 export type EntryState = {
@@ -24,7 +25,12 @@ export async function entryStateAction(): Promise<EntryState> {
   const names = alumna.lastName ? { name: alumna.name, lastName: alumna.lastName } : splitName(alumna.name);
   // ¿Le toca la hoja de la contraseña? Solo con el pase que deja entrar con código (Decidido en el plan 3). Si le toca, deja
   // la marca de «Ya entraste» y la hoja la abre el armazón de la app, en la página a la que iba (plan del fondo, opción A).
+  // Si la base falla aquí, sigue a donde iba sin la hoja: no se pierde la entrada por la hoja (T17-3).
   const sessionId = await alumnaSessionId();
-  if (sessionId) await contrasenaQueSigue(db, { alumnaId: alumna.id, sessionId, enAlta: alumna.firstTime !== null });
+  if (sessionId) {
+    await contrasenaQueSigue(db, { alumnaId: alumna.id, sessionId, enAlta: alumna.firstTime !== null }).catch((err: unknown) => {
+      console.error('[alumna] no se pudo ver la hoja de la contraseña:', errorSummary(err));
+    });
+  }
   return { step: alumna.firstTime, email: alumna.email, ...names, terminosAceptados: alumna.terminosAceptados };
 }

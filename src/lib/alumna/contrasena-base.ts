@@ -78,6 +78,11 @@ export async function borrarPasesDe(db: DbOrTx, studentId: string) {
  * venció, lo gastó otra pestaña o Tu cuenta dio otro) no sale nada. No da permiso de nada (guardar sigue pidiendo el pase):
  * solo dice «enseña la hoja». No lleva correo, código ni contraseña. La pone `contrasenaQueSigue`; la quitan la ✕, el
  * guardado y todo lo que quita su pase. Su prefijo no choca con `contrasena:` ni con `sin-codigo:`.
+ *
+ * Con «crear», `password_offered_at` se llena cuando el armazón de verdad la enseña (spec §3 y §5.2), no al entrar: si la
+ * alumna se fue a otra página y el pase venció sin que saliera, la siguiente entrada con código se la ofrece. Al enseñarla,
+ * la marca guarda ese mismo instante en su `updated_at`: así la sesión que la enseñó la sigue enseñando al recargar (Decidido
+ * 5 del fondo) y otra sesión que entró a la vez ya no (sale una sola vez en todos sus aparatos, Decidido 1).
  */
 const YA_ENTRASTE = 'ya-entraste:';
 export const yaEntrasteId = (sessionId: string) => `${YA_ENTRASTE}${sessionId}`;
@@ -93,12 +98,14 @@ export async function quitarYaEntraste(db: DbOrTx, sessionId: string) {
 
 /**
  * El armazón: ¿abre aquí la hoja de «Ya entraste»? `crear` si aún no tiene contraseña, `cambiar` si ya tiene; null sin
- * marca de esta sesión, o sin su pase vivo y de esta alumna. Solo lee, en una consulta.
+ * marca de esta sesión, o sin su pase vivo y de esta alumna, o si otra sesión ya enseñó «crear». Con «crear», la marca como
+ * ofrecida en ese momento (`ensenarCrear`).
  */
 export async function hojaYaEntraste(db: DbOrTx, q: { sessionId: string; alumnaId: string }): Promise<'crear' | 'cambiar' | null> {
   const pase = alias(studentVerification, 'pase');
   const [row] = await db
     .select({
+      marca: studentVerification.id,
       tiene: sql<boolean>`exists (select 1 from ${studentAccount} where ${studentAccount.userId} = ${q.alumnaId} and ${studentAccount.providerId} = 'credential')`,
     })
     .from(studentVerification)
@@ -113,7 +120,28 @@ export async function hojaYaEntraste(db: DbOrTx, q: { sessionId: string; alumnaI
       ),
     );
   if (!row) return null;
-  return row.tiene ? 'cambiar' : 'crear';
+  if (row.tiene) return 'cambiar';
+  return (await ensenarCrear(db, q.alumnaId, row.marca)) ? 'crear' : null;
+}
+
+/**
+ * «Crea tu contraseña» se va a enseñar con esta marca: si aún no se le ofreció, se marca como ofrecida ahora y la marca
+ * guarda el mismo instante; si ya, sale solo si fue esta marca la que la ofreció (recargar). En una transacción, con la fila
+ * de la alumna tomada: dos pestañas o dos aparatos a la vez no la ofrecen dos veces.
+ */
+async function ensenarCrear(db: DbOrTx, alumnaId: string, marcaId: string): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const [yo] = await tx.select({ ofrecida: student.passwordOfferedAt }).from(student).where(eq(student.id, alumnaId)).for('update');
+    if (!yo) return false;
+    if (yo.ofrecida) {
+      const [m] = await tx.select({ en: studentVerification.updatedAt }).from(studentVerification).where(eq(studentVerification.id, marcaId));
+      return m?.en.getTime() === yo.ofrecida.getTime();
+    }
+    const ahora = new Date();
+    await tx.update(student).set({ passwordOfferedAt: ahora }).where(eq(student.id, alumnaId));
+    await tx.update(studentVerification).set({ updatedAt: ahora }).where(eq(studentVerification.id, marcaId));
+    return true;
+  });
 }
 
 /*
@@ -176,14 +204,10 @@ export async function tieneContrasenaPorCorreo(db: DbOrTx, email: string): Promi
 /**
  * Tras entrar o terminar un paso: ¿qué hoja de contraseña le toca? (Decidido en el plan 3.) Solo con pase vivo, que solo
  * deja entrar con código. Con alta pendiente, ninguna (Decidido 3) y el pase se descarta. Si ya tiene, «cambiar» cada vez;
- * si no, «crear» una sola vez en todos sus aparatos (Decidido 1). Con hoja, deja la marca de «Ya entraste»: la abre el
- * armazón de la app, en la página a la que iba.
+ * si no, «crear» mientras no se le haya ofrecido (Decidido 1). Con hoja, deja la marca de «Ya entraste»: la abre el
+ * armazón de la app, en la página a la que iba, y es él quien la marca como ofrecida al enseñarla (`hojaYaEntraste`).
  */
-export async function contrasenaQueSigue(
-  db: DbOrTx,
-  q: { alumnaId: string; sessionId: string; enAlta: boolean },
-  now = new Date(),
-): Promise<'crear' | 'cambiar' | null> {
+export async function contrasenaQueSigue(db: DbOrTx, q: { alumnaId: string; sessionId: string; enAlta: boolean }): Promise<'crear' | 'cambiar' | null> {
   const pase = await paseVivo(db, q.sessionId, q.alumnaId);
   if (!pase) return null;
   if (q.enAlta) {
@@ -194,13 +218,12 @@ export async function contrasenaQueSigue(
     await marcarYaEntraste(db, q.sessionId, pase);
     return 'cambiar';
   }
-  // `is null` en la misma sentencia: con dos pestañas a la vez, solo una enseña la hoja.
-  const marcada = await db
-    .update(student)
-    .set({ passwordOfferedAt: now })
-    .where(and(eq(student.id, q.alumnaId), isNull(student.passwordOfferedAt)))
-    .returning({ id: student.id });
-  if (marcada.length) {
+  // Aún no se le ofrece: la marca. «Ofrecida» se llena al enseñarla (si dos aparatos entran a la vez, la enseña el primero).
+  const [sinOfrecer] = await db
+    .select({ id: student.id })
+    .from(student)
+    .where(and(eq(student.id, q.alumnaId), isNull(student.passwordOfferedAt)));
+  if (sinOfrecer) {
     await marcarYaEntraste(db, q.sessionId, pase);
     return 'crear';
   }

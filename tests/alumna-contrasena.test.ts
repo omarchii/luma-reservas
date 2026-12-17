@@ -149,6 +149,7 @@ describe('la hoja que sigue tras entrar (contrasenaQueSigue)', () => {
   it('sin contraseña: «crear» una sola vez; con contraseña: «cambiar» cada vez; con alta pendiente: nada y descarta el pase', async () => {
     const a = await sesionPorCodigo('sofia@prueba.mx');
     expect(await contrasenaQueSigue(db, { ...a, enAlta: false })).toBe('crear');
+    expect(await hojaYaEntraste(db, a)).toBe('crear'); // el armazón la enseña
     const b = await sesionPorCodigo('sofia@prueba.mx');
     expect(await contrasenaQueSigue(db, { ...b, enAlta: false })).toBeNull();
     await conContrasena('ana@prueba.mx', 'Reformer2026');
@@ -194,6 +195,51 @@ describe('la marca de «Ya entraste» (hojaYaEntraste)', () => {
     expect(await contrasenaQueSigue(db, { ...d, enAlta: true })).toBeNull();
     expect(await hojaYaEntraste(db, d)).toBeNull();
     expect(await marcas()).toHaveLength(2);
+  });
+
+  // T17-2 (spec §3 y §5.2): «ofrecida» se llena al enseñar la hoja, no al entrar. Si la alumna se fue a otra página y el pase
+  // venció sin que la hoja saliera, la siguiente entrada con código se la ofrece.
+  const ofrecida = async (alumnaId: string) => (await db.select({ v: student.passwordOfferedAt }).from(student).where(eq(student.id, alumnaId)))[0].v;
+
+  it('«ofrecida» se marca cuando el armazón enseña «crear», no al entrar; recargar la enseña otra vez', async () => {
+    const a = await sesionPorCodigo('sofia@prueba.mx');
+    expect(await contrasenaQueSigue(db, { ...a, enAlta: false })).toBe('crear');
+    expect(await ofrecida(a.alumnaId)).toBeNull();
+    expect(await hojaYaEntraste(db, a)).toBe('crear');
+    const primera = await ofrecida(a.alumnaId);
+    expect(primera).toBeInstanceOf(Date);
+    expect(await hojaYaEntraste(db, a)).toBe('crear');
+    expect(await ofrecida(a.alumnaId)).toEqual(primera);
+  });
+
+  it('si el pase vence sin que la hoja salga, no queda ofrecida: la siguiente entrada con código la ofrece', async () => {
+    const a = await sesionPorCodigo('sofia@prueba.mx');
+    expect(await contrasenaQueSigue(db, { ...a, enAlta: false })).toBe('crear');
+    await vencerPase(a.sessionId);
+    expect(await hojaYaEntraste(db, a)).toBeNull();
+    expect(await ofrecida(a.alumnaId)).toBeNull();
+    const b = await sesionPorCodigo('sofia@prueba.mx');
+    expect(await contrasenaQueSigue(db, { ...b, enAlta: false })).toBe('crear');
+    expect(await hojaYaEntraste(db, b)).toBe('crear');
+  });
+
+  it('dos aparatos entran antes de enseñarla: solo la enseña el primero que llega al armazón, y ese la sigue enseñando', async () => {
+    const a = await sesionPorCodigo('sofia@prueba.mx');
+    const b = await sesionPorCodigo('sofia@prueba.mx');
+    expect(await contrasenaQueSigue(db, { ...a, enAlta: false })).toBe('crear');
+    expect(await contrasenaQueSigue(db, { ...b, enAlta: false })).toBe('crear');
+    expect(await hojaYaEntraste(db, b)).toBe('crear');
+    expect(await hojaYaEntraste(db, a)).toBeNull();
+    expect(await hojaYaEntraste(db, b)).toBe('crear');
+  });
+
+  it('con «cambiar» no toca «ofrecida»', async () => {
+    await conContrasena('ana@prueba.mx', 'Reformer2026');
+    const c = await sesionPorCodigo('ana@prueba.mx');
+    const antes = await ofrecida(c.alumnaId);
+    await contrasenaQueSigue(db, { ...c, enAlta: false });
+    expect(await hojaYaEntraste(db, c)).toBe('cambiar');
+    expect(await ofrecida(c.alumnaId)).toEqual(antes);
   });
 
   it('la marca lleva el pase y vence con él; no trae correo, código ni contraseña', async () => {

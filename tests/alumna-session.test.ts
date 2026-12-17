@@ -435,8 +435,12 @@ describe('después de entrar', () => {
     expect(await hoja()).toBeNull();
     await enter('sofia@prueba.mx');
     expect(await entryStateAction()).not.toHaveProperty('contrasena');
+    // Entrar todavía no la marca como ofrecida: se marca cuando el armazón la enseña (spec §3 y §5.2, T17-2).
+    const ofrecida = async () => (await db.select({ v: student.passwordOfferedAt }).from(student).where(eq(student.id, id)))[0].v;
+    expect(await ofrecida()).toBeNull();
     // Ya no la pinta Entrar: la abre el armazón de la app, en la página a la que iba, mientras dure el pase (recargar).
     expect(await hoja()).toBe('crear');
+    expect(await ofrecida()).toBeInstanceOf(Date);
     expect(await hoja()).toBe('crear');
     // La ✕: ya no sale al recargar.
     state.action = true;
@@ -458,6 +462,23 @@ describe('después de entrar', () => {
     state.cookie = '';
     await cerrarYaEntrasteAction();
     expect(await hojaYaEntraste(db, { sessionId: ana.sessionId, alumnaId: ana.alumna.id })).toBe('crear');
+  });
+
+  it('si la base falla al ver la hoja de la contraseña, sigue a donde iba sin la hoja (T17-3)', async () => {
+    const id = await enter('eva@prueba.mx');
+    await db.update(student).set({ name: 'Eva', lastName: 'Luna', phone: '+52 998 111 5532', birthDate: '1995-03-14', healthAskedAt: new Date(), termsAcceptedAt: new Date() }).where(eq(student.id, id));
+    await enter('eva@prueba.mx');
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await db.execute(sql`alter table student_verification rename to student_verification_fuera`);
+    let anotado = '';
+    try {
+      expect(await entryStateAction()).toMatchObject({ step: null, email: 'eva@prueba.mx' });
+      anotado = error.mock.calls.flat().join(' ');
+    } finally {
+      await db.execute(sql`alter table student_verification_fuera rename to student_verification`);
+      error.mockRestore();
+    }
+    expect(anotado).toContain('[alumna] no se pudo ver la hoja de la contraseña');
   });
 
   it('sin sesión, nada', async () => {
