@@ -147,7 +147,7 @@ describe('contraseña de la alumna con Postgres real', () => {
     expect(r.map((x) => (x as PromiseFulfilledResult<string | null>).value)).toEqual(['crear', 'crear']);
   });
 
-  it('9. ya ofrecida en otro aparato: el que perdió borra su marca y no vuelve a preguntar; el que la enseñó la sigue enseñando', async () => {
+  it('9. ya ofrecida en otro aparato: compara sin esperar el candado; el que perdió borra su marca y no vuelve a preguntar', async () => {
     const a = await entrar('oferta9@prueba.mx');
     const b = await entrar('oferta9@prueba.mx');
     expect(await contrasenaQueSigue(ctx.db, { ...a, enAlta: false })).toBe('crear');
@@ -155,11 +155,30 @@ describe('contraseña de la alumna con Postgres real', () => {
     const marca = (q: Quien) => ctx.db.select().from(studentVerification).where(eq(studentVerification.identifier, yaEntrasteId(q.sessionId)));
     expect(await hojaYaEntraste(ctx.db, a)).toBe('crear');
     expect(await marca(b)).toHaveLength(1);
-    expect(await hojaYaEntraste(ctx.db, b)).toBeNull();
+
+    // Otra conexión tiene tomada la fila de la alumna (como una carrera en curso): con `ofrecida` ya llena, ninguna de las
+    // dos espera el candado. Si esperaran, no contestarían mientras la fila sigue tomada.
+    let soltar!: () => void;
+    const puerta = new Promise<void>((r) => (soltar = r));
+    let tomada!: () => void;
+    const tomando = new Promise<void>((r) => (tomada = r));
+    const quien = ctx.newDb().transaction(async (tx) => {
+      await holdStudent(a.alumnaId)(tx);
+      tomada();
+      await puerta;
+    });
+    await tomando;
+    try {
+      const esperaron = new Promise<'esperaron'>((r) => setTimeout(() => r('esperaron'), 5_000));
+      expect(await Promise.race([hojaYaEntraste(ctx.db, b), esperaron])).toBeNull();
+      // Recargar en el que la enseñó: sale otra vez (su marca guarda el mismo instante).
+      expect(await Promise.race([hojaYaEntraste(ctx.db, a), esperaron])).toBe('crear');
+    } finally {
+      soltar();
+      await quien;
+    }
     expect(await marca(b)).toEqual([]);
     expect(await hojaYaEntraste(ctx.db, b)).toBeNull();
-    // Recargar en el que la enseñó: sale otra vez (su marca guarda el mismo instante), sin tomar la fila.
-    expect(await hojaYaEntraste(ctx.db, a)).toBe('crear');
     expect(await marca(a)).toHaveLength(1);
   });
 });
