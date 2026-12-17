@@ -8,7 +8,7 @@ import { candadoMuestraDeVentaTx, entregarVentaTx } from '@/lib/dinero/entrega';
 import { cancelarReciboTx, emitirReciboDevolucionTx, reciboVigente } from '@/lib/dinero/recibo';
 import { aRevisarTx } from '@/lib/dinero/revisar';
 import { formatMXN } from '@/lib/formato-dinero';
-import type { AvisoNormalizado, EstadoCobro } from '@/lib/pagos/tipos';
+import type { AvisoNormalizado, DetallePago, EstadoCobro } from '@/lib/pagos/tipos';
 import { isUuid } from '@/lib/validation';
 
 /*
@@ -84,6 +84,23 @@ async function soloPorRevisarTx(tx: Tx, { proveedor, aviso }: Entrada): Promise<
   return noCuadra(aviso.tipo === 'contracargo' ? NOTAS_AVISO.contracargo : NOTAS_AVISO.externo, pago ? { paymentId: pago.id } : {});
 }
 
+/**
+ * De lo que el conductor dice de la tarjeta, solo lo que la spec deja guardar (§2, regla 5): la marca, los últimos 4
+ * dígitos, la cartera y los meses, y cada uno con su forma. `DetallePago` es solo un tipo: un campo de más (el número, el
+ * código) o el número en el lugar de los últimos 4 nunca llega a la base. Las mismas formas que copia el recibo
+ * (`detalleSchema` de dinero/recibo.ts). Sin nada que guardar: null.
+ */
+function detalleQueSeGuarda(d: DetallePago | null | undefined): DetallePago | null {
+  if (!d || typeof d !== 'object') return null;
+  const x = d as Record<string, unknown>;
+  const out: DetallePago = {};
+  if (typeof x.marca === 'string' && x.marca.length >= 1 && x.marca.length <= 40) out.marca = x.marca;
+  if (typeof x.ultimos4 === 'string' && /^\d{4}$/.test(x.ultimos4)) out.ultimos4 = x.ultimos4;
+  if (x.cartera === 'apple_pay' || x.cartera === 'google_pay') out.cartera = x.cartera;
+  if (typeof x.meses === 'number' && Number.isInteger(x.meses) && x.meses >= 1 && x.meses <= 48) out.meses = x.meses;
+  return Object.keys(out).length ? out : null;
+}
+
 /** La suma de lo pagado que cubre la venta (sin los pagos de más). */
 async function pagadoSinExceso(tx: Tx, saleId: string): Promise<number> {
   const [r] = await tx
@@ -156,7 +173,7 @@ async function cobroPagadoTx(tx: Tx, { proveedor, aviso, confirmado }: Entrada, 
   // pasarela no da la suya (ni en la confirmación ni en el aviso), `paid_at` es la hora en que llegó el aviso, también en
   // los reintentos del reloj, y no la de la vuelta que lo aplica.
   const pagadoEn = confirmado.cobradoEn ?? aviso.cobradoEn ?? now;
-  const detalle = confirmado.detalle ?? aviso.detalle;
+  const detalle = detalleQueSeGuarda(confirmado.detalle ?? aviso.detalle);
   await tx
     .update(payment)
     .set({

@@ -4,13 +4,16 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import { auditLog, moneyReview, payment, receipt, refund, sale, saleLine, student, studentPackage } from '@/db/schema';
 import { inBookingTx } from '@/lib/booking/core';
+import { dineroDeVenta } from '@/lib/dinero/disponible';
+import { porRevisar } from '@/lib/dinero/revisar';
 import { MUESTRA_UNA_VEZ, grantPackage } from '@/lib/booking/packages';
 import { NOTAS_AVISO, aplicarAvisoTx } from '@/lib/pagos/aplicar';
-import type { AvisoNormalizado, EstadoCobro } from '@/lib/pagos/tipos';
+import type { AvisoNormalizado, DetallePago, EstadoCobro } from '@/lib/pagos/tipos';
 import { SISTEMA, at, makeStudent, makeStudio } from './helpers/booking';
 import { avisoDe, cobroEs } from './helpers/avisos';
 import { createTestDb } from './helpers/db';
-import { avisoGuardadoDePrueba, pagoEnLineaPagadoDePrueba, pagoPendienteDePrueba, reembolsoPasarelaDePrueba, ventaAbiertaDePrueba } from './helpers/dinero';
+import { anularDePrueba, avisoGuardadoDePrueba, pagoEnLineaPagadoDePrueba, pagoPendienteDePrueba, reembolsoPasarelaDePrueba, ventaAbiertaDePrueba } from './helpers/dinero';
+import { makeEquipo } from './helpers/equipo';
 
 /*
  * Aplicar un aviso de la pasarela (spec del dinero, §7): lo que cambia, lo que no cuadra (y nunca se ignora), el pago de
@@ -86,6 +89,23 @@ describe('cobro.pagado', () => {
       { kind: 'pago', prefix: 'L-', number: 1, status: 'vigente' },
     ]);
     expect(await frases('venta.pago_en_linea')).toEqual([{ actorId: null, entity: 'venta', entityId: c.saleId, summary: 'Ana pagó 12 clases en línea · $2,100' }]);
+  });
+
+  it('de la tarjeta guarda solo marca, últimos 4, cartera y meses, nunca el número (spec §2, regla 5)', async () => {
+    const detalle = (x: Record<string, unknown>) => x as DetallePago; // lo que mande un conductor, aunque el tipo no lo deje
+    const deUno = async (id: string) => (await db.select({ detail: payment.detail }).from(payment).where(eq(payment.id, id)))[0].detail;
+    // Un campo de más (el número, el código) no se guarda.
+    const c = await abierta();
+    await aplicar(pagado(c), confirma(c, { detalle: detalle({ marca: 'visa', ultimos4: '4242', cartera: 'apple_pay', meses: 3, numero: '4242424242424242', cvc: '123' }) }));
+    expect(await deUno(c.paymentId)).toEqual({ marca: 'visa', ultimos4: '4242', cartera: 'apple_pay', meses: 3 });
+    // El número en el lugar de los últimos 4, una cartera o unos meses que no son: tampoco. El del aviso pasa por lo mismo.
+    const d = await abierta('3');
+    await aplicar(pagado(d, { detalle: detalle({ marca: 'mastercard', ultimos4: '5555555555554444', cartera: 'paypal', meses: 'tres' }) }), confirma(d, { detalle: null }));
+    expect(await deUno(d.paymentId)).toEqual({ marca: 'mastercard' });
+    // Sin nada que se pueda guardar: vacío.
+    const e = await abierta('muestra');
+    await aplicar(pagado(e), confirma(e, { detalle: detalle({ numero: '4242424242424242' }) }));
+    expect(await deUno(e.paymentId)).toBeNull();
   });
 
   it('sin la hora de la pasarela, la del aviso; sin ninguna, la de ahora (3b §6.2)', async () => {
@@ -239,7 +259,7 @@ describe('cobro.pagado: tarde, con reintento y de más', () => {
     expect(await paquetes()).toHaveLength(1);
   });
 
-  it('pago de más a una venta anulada: entra completo y va a «Por revisar» (B3)', async () => {
+  it('pago de más a una venta anulada: entra completo y va a «Por revisar» (B2)', async () => {
     const c = await abierta();
     const r = await conReintento(c);
     await aplicar(pagado(r), confirma(r));
@@ -419,6 +439,51 @@ describe('reembolso.hecho, reembolso.fallido y reembolso.revertido', () => {
     await aplicar(deReembolso(r, 'reembolso.fallido'));
     expect(await aplicar(deReembolso(r, 'reembolso.hecho', { referencia: 'rf_1' }), null, LUEGO)).toEqual({ result: 'no_cuadra', note: NOTAS_AVISO.noEspera, refundId: r.refundId });
     expect(await reembolsos()).toMatchObject([{ status: 'fallido' }]);
+  });
+
+  describe('en una venta anulada (spec §5.2, último párrafo; §18, B3)', () => {
+    /**
+     * Una venta pagada en línea y anulada con todo su dinero de vuelta a la tarjeta, como lo deja Anular: el reembolso de
+     * $2,100 `pendiente` en la misma transacción, y la venta con disponible cero.
+     */
+    async function anuladaConReembolso() {
+      const c = await abierta();
+      await aplicar(pagado(c), confirma(c), ANTES);
+      const refundId = (await anularDePrueba(db, { saleId: c.saleId, reembolso: { paymentId: c.paymentId, montoCents: c.totalCents, referencia: 'rf_1' }, now: ANTES }))!;
+      expect((await dineroDeVenta(db, c.saleId)).disponibleCents).toBe(0);
+      return { ...c, refundId };
+    }
+    const todo = (r: { refundId: string; totalCents: number }, tipo: 'reembolso.hecho' | 'reembolso.fallido' | 'reembolso.revertido') =>
+      deReembolso(r, tipo, { referencia: 'rf_1', montoCents: r.totalCents, codigoFallo: tipo === 'reembolso.hecho' ? null : 'tecnico' });
+    /** La base no lo rechaza: el reembolso queda `fallido`, el disponible sube de 0 a $2,100 y sale en «Por revisar», todo por devolver. */
+    async function quedaPorDevolver(r: { saleId: string; refundId: string }) {
+      expect(await reembolsos()).toMatchObject([{ status: 'fallido' }]);
+      expect(await ventas()).toMatchObject([{ status: 'anulada' }]);
+      expect((await dineroDeVenta(db, r.saleId)).disponibleCents).toBe(210000);
+      const [cosa, ...otras] = await porRevisar(db, await makeEquipo(db, 'duena'));
+      expect(otras).toEqual([]);
+      expect(cosa).toMatchObject({
+        kind: 'reembolso_fallido',
+        venta: { id: r.saleId, status: 'anulada', disponibleCents: 210000, porDevolverCents: 210000, reembolsoPendiente: false },
+        reembolso: { id: r.refundId, status: 'fallido', montoCents: 210000 },
+      });
+    }
+
+    it('pendiente que la pasarela no pudo hacer: queda fallido y todo está por devolver', async () => {
+      const r = await anuladaConReembolso();
+      expect(await aplicar(todo(r, 'reembolso.fallido'), null, LUEGO)).toEqual({ result: 'aplicado', refundId: r.refundId });
+      await quedaPorDevolver(r);
+    });
+
+    it.each(['reembolso.revertido', 'reembolso.fallido'] as const)('hecho y luego %s: su D- se cancela y todo está por devolver', async (tipo) => {
+      const r = await anuladaConReembolso();
+      expect(await aplicar(todo(r, 'reembolso.hecho'))).toEqual({ result: 'aplicado', refundId: r.refundId });
+      expect(await devoluciones()).toEqual([{ prefix: 'D-', number: 1, status: 'vigente' }]);
+      expect((await dineroDeVenta(db, r.saleId)).disponibleCents).toBe(0);
+      expect(await aplicar(todo(r, tipo), null, LUEGO)).toEqual({ result: 'aplicado', refundId: r.refundId });
+      expect(await devoluciones()).toEqual([{ prefix: 'D-', number: 1, status: 'cancelado' }]);
+      await quedaPorDevolver(r);
+    });
   });
 
   it('no lo encuentra, otro monto u otra referencia: no cuadra', async () => {
