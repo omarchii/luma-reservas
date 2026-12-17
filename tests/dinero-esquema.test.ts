@@ -189,6 +189,7 @@ const CASOS: [string, string, (tx: Tx, m: Mundo) => Promise<unknown>][] = [
   ['sale_void_check', 'anulada sin su tipo de anulación', (tx) => tx.insert(sale).values(fVenta({ status: 'anulada', voidedAt: AHORA }))],
   ['sale_void_check', 'quién anuló, en una venta sin anular', (tx) => tx.insert(sale).values(fVenta({ voidedBy: 'gaby' }))],
   ['sale_replaced_check', 'reemplazada sin ser rehecha', (tx, m) => tx.insert(sale).values(fVenta({ status: 'anulada', voidedAt: AHORA, voidKind: 'anulada', replacedBy: m.venta }))],
+  ['sale_void_note_check', 'una anulación con nota vacía', (tx) => tx.insert(sale).values(fVenta({ status: 'anulada', voidedAt: AHORA, voidKind: 'anulada', voidNote: '' }))],
   ['sale_line_position_check', 'un renglón en la posición 0', (tx, m) => tx.insert(saleLine).values(fRenglon(m.venta, { position: 0 }))],
   ['sale_line_sale_position_idx', 'dos renglones en la misma posición', (tx, m) => tx.insert(saleLine).values(fRenglon(m.venta, { position: 1 }))],
   ['sale_line_amounts_check', 'un descuento mayor que la lista', (tx, m) => tx.insert(saleLine).values(fRenglon(m.venta, { discountCents: 210001, totalCents: -1 }))],
@@ -209,6 +210,7 @@ const CASOS: [string, string, (tx: Tx, m: Mundo) => Promise<unknown>][] = [
   ['payment_paid_check', 'pagado sin hora', (tx, m) => tx.insert(payment).values(fPago(m.venta, { paidAt: null }))],
   ['payment_traspaso_check', 'traspaso sin el pago de donde sale', (tx, m) => tx.insert(payment).values(fPago(m.venta, { method: 'traspaso' }))],
   ['payment_traspaso_check', 'de dónde sale, sin ser traspaso', (tx, m) => tx.insert(payment).values(fPago(m.venta, { fromPaymentId: m.pago, originPaymentId: m.pago }))],
+  ['payment_traspaso_check', 'el pago de origen sin el de donde sale, sin ser traspaso', (tx, m) => tx.insert(payment).values(fPago(m.venta, { originPaymentId: m.pago }))],
   ['payment_failure_code_check', 'un motivo que no es de los seis (S2)', (tx, m) => tx.insert(payment).values(fPago(m.abierta, { method: 'en_linea', provider: 'simulado', status: 'fallido', paidAt: null, closedAt: AHORA, failureCode: 'card_declined' as never }))],
   ['payment_pendiente_idx', 'dos pagos pendientes en una venta', async (tx, m) => {
     const p = fPago(m.abierta, { method: 'en_linea', provider: 'simulado', status: 'pendiente', paidAt: null });
@@ -231,6 +233,12 @@ const CASOS: [string, string, (tx: Tx, m: Mundo) => Promise<unknown>][] = [
     await tx.insert(refund).values(fReembolso(m.venta, { classesEffect: 'quitar_paquete', retryOf: primero }));
   }],
   ['refund_note_check', 'sin nota', (tx, m) => tx.insert(refund).values(fReembolso(m.venta, { note: '' }))],
+  ['refund_provider_ref_idx', 'la misma referencia de reembolso dos veces', async (tx, m) => {
+    const p = await pagoDePrueba(tx, { saleId: m.venta, amountCents: 1000, method: 'en_linea' });
+    const r = fReembolso(m.venta, { method: 'pasarela', paymentId: p, provider: 'simulado', providerRef: 'rr-igual', status: 'pendiente', doneAt: null });
+    await tx.insert(refund).values(r);
+    await tx.insert(refund).values({ ...r });
+  }],
   ['cash_movement_amount_check', 'una entrada negativa', (tx) => tx.insert(cashMovement).values(fMovimiento({ amountCents: -1000 }))],
   ['cash_movement_entrada_check', 'una entrada en terminal', (tx) => tx.insert(cashMovement).values(fMovimiento({ method: 'terminal' }))],
   ['cash_movement_entrada_check', 'un retiro sin motivo', (tx) => tx.insert(cashMovement).values(fMovimiento({ kind: 'retiro', amountCents: -1000, note: null }))],
@@ -240,9 +248,17 @@ const CASOS: [string, string, (tx: Tx, m: Mundo) => Promise<unknown>][] = [
     await tx.insert(cashMovement).values(cobro);
     await tx.insert(cashMovement).values({ ...cobro });
   }],
+  ['cash_movement_reembolso_idx', 'dos devoluciones del mismo reembolso', async (tx, m) => {
+    const r = await reembolsoEn(tx, m.venta);
+    const devolucion = fMovimiento({ kind: 'devolucion', amountCents: -1000, note: null, refundId: r, saleId: m.venta });
+    await tx.insert(cashMovement).values(devolucion);
+    await tx.insert(cashMovement).values({ ...devolucion });
+  }],
+  ['cash_movement_note_check', 'una entrada con motivo vacío', (tx) => tx.insert(cashMovement).values(fMovimiento({ note: '' }))],
   ['cash_cut_arranque_check', 'un arranque que deja fondo', (tx) => tx.insert(cashCut).values({ number: 5002, kind: 'arranque', openingFloatCents: 0, floatLeftCents: 100, createdAt: AHORA })],
   ['cash_cut_float_check', 'un fondo negativo', (tx) => tx.insert(cashCut).values({ number: 5002, kind: 'corte', openingFloatCents: -1, floatLeftCents: 0, createdAt: AHORA })],
   ['cash_cut_number_idx', 'el mismo número de corte', (tx) => tx.insert(cashCut).values({ number: 5001, kind: 'corte', openingFloatCents: 0, floatLeftCents: 0, createdAt: AHORA })],
+  ['cash_cut_note_check', 'un corte con nota vacía', (tx) => tx.insert(cashCut).values({ number: 5002, kind: 'corte', openingFloatCents: 0, floatLeftCents: 0, note: '', createdAt: AHORA })],
   ['cash_cut_line_difference_check', 'una diferencia que no es contado − esperado', (tx, m) => tx.insert(cashCutLine).values({ cutId: m.corte, method: 'efectivo', expectedCents: 0, countedCents: 100, differenceCents: 0 })],
   ['cash_cut_line_cut_method_idx', 'dos renglones de efectivo en un corte', async (tx, m) => {
     await tx.insert(cashCutLine).values({ cutId: m.corte, method: 'efectivo', expectedCents: 0, countedCents: 0, differenceCents: 0 });
@@ -275,6 +291,7 @@ const CASOS: [string, string, (tx: Tx, m: Mundo) => Promise<unknown>][] = [
     await tx.insert(moneyReview).values(fila);
     await tx.insert(moneyReview).values({ ...fila });
   }],
+  ['money_review_note_check', 'revisado con nota vacía', (tx, m) => tx.insert(moneyReview).values({ kind: 'pago_de_mas', causeId: m.pago, paymentId: m.pago, saleId: m.venta, createdAt: AHORA, reviewedAt: AHORA, reviewedBy: 'gaby', reviewNote: '' })],
   ['student_package_void_check', 'un paquete anulado sin motivo', (tx) => tx.update(studentPackage).set({ voidedAt: AHORA }).where(eq(studentPackage.id, pkg))],
   ['student_package_void_reason_check', 'un motivo de 141 letras', (tx) => tx.update(studentPackage).set({ voidedAt: AHORA, voidReason: 'x'.repeat(141) }).where(eq(studentPackage.id, pkg))],
   ['simulated_charge_status_check', 'un cobro «hecho» del simulado', (tx, m) => tx.insert(simulatedCharge).values({ ref: 'sim-1', kind: 'cobro', paymentId: m.pago, amountCents: 1000, status: 'hecho' })],

@@ -78,7 +78,7 @@ export type SimulatedStatus = (typeof SIMULATED_STATUSES)[number];
 /** Lo que se guarda de la tarjeta (regla 5: nunca el número). Igual a `DetallePago` de src/lib/pagos/tipos.ts. */
 export type PaymentDetail = { marca?: string; ultimos4?: string; cartera?: 'apple_pay' | 'google_pay'; meses?: number };
 /** Lo que el conductor simulado recuerda de un cobro (C2, plan del 3a, Ajustes P8). */
-export type SimulatedExtra = { motivo?: string; cobradoEn?: string; enProceso?: boolean; mudo?: boolean };
+export type SimulatedExtra = { motivo?: MotivoRechazo; cobradoEn?: string; enProceso?: boolean; mudo?: boolean };
 
 /** La venta (spec §3.1). La de caja nace `pagada`; la en línea o por link, `abierta`. */
 export const sale = pgTable(
