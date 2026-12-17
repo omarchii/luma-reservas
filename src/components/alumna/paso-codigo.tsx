@@ -38,6 +38,11 @@ export type PasoCodigoProps<T> = {
   /** Solo Mis datos: «Escribir otro correo». Sin esto no sale (Tu cuenta, `k-cta`). */
   onOtroCorreo?: () => void;
   /**
+   * Solo el código al correo de hoy de Mis datos (caso 15): la liga que va en el lugar de «Escribir otro correo» («Ya no uso
+   * ese correo», a WhatsApp). Se queda en todos los estados del paso.
+   */
+  liga?: ReactNode;
+  /**
    * Solo Mis datos: lo que va junto a las ligas tras un código que no sirvió (el «Escríbenos» de un correo tomado). Recibe
    * el mensaje de esa revisión; se va al revisar otra vez o al pedir otro código.
    */
@@ -63,7 +68,7 @@ type Falla = { texto: string; icono: 'info' | 'reloj' | 'red' };
  * Tu cuenta › Contraseña. Las seis casillas, «Reenviar en 0:30» y «Enviarme otro código», los errores bajo las casillas y,
  * con el código vencido o agotado, el botón «Enviarme otro código».
  */
-export function PasoCodigo<T>({ rotulo, titulo, correo, confirmar, reenviar, onListo, onOtroCorreo, extra, pc, inicio = 'enviado' }: PasoCodigoProps<T>) {
+export function PasoCodigo<T>({ rotulo, titulo, correo, confirmar, reenviar, onListo, onOtroCorreo, liga, extra, pc, inicio = 'enviado' }: PasoCodigoProps<T>) {
   const falla = typeof inicio === 'object' ? inicio.falla : null;
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
@@ -244,6 +249,7 @@ export function PasoCodigo<T>({ rotulo, titulo, correo, confirmar, reenviar, onL
               Escribir otro correo
             </ATextLink>
           ) : null}
+          {liga}
           {revisado && extra ? extra(revisado) : null}
         </div>
         {!dead && resendFailed ? <ASinInternet id="reenvio-falla" /> : null}

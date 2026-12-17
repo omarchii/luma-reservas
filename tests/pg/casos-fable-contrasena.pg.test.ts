@@ -17,6 +17,7 @@ import { FILTRADAS_TIEMPO_MS, createRevisarFiltrada, revisarDePrueba, type Revis
 import { createContrasenaLimites, createFailLimiter } from '@/lib/alumna/contrasena-limites';
 import { NO_SE_GUARDO, PASE } from '@/lib/alumna/contrasena-textos';
 import { DEFAULT_LEGAL_TEXTS } from '@/lib/legal/texts';
+import { GENERIC_ERROR } from '@/lib/messages';
 import { CARPETA_MIGRACIONES, carpetaAntesDe } from '../helpers/migraciones';
 import { holdStudent, overlapTools } from './overlap';
 import { startRealPostgres, type RealPostgres } from './helpers';
@@ -52,7 +53,11 @@ vi.mock('next/headers', () => ({
   cookies: async () => ({ set: () => undefined, get: () => undefined, delete: () => undefined }),
 }));
 
-/** Un caso que hoy falla por la app: `it.fails`, salvo con CASOS_ROMPE=1 (corre como prueba normal y enseña por qué). */
+/**
+ * Un caso que hoy falla por la app: `it.fails`, salvo con CASOS_ROMPE=1 (corre como prueba normal y enseña por qué). Hoy
+ * no queda ninguno (el último, el 15, se arregló el 2026-12-16); se queda para el que se sume.
+ */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 const rompe = process.env.CASOS_ROMPE ? it : it.fails;
 
 const BASE = 'http://reservas.localhost:3000';
@@ -73,7 +78,7 @@ const secretos = new Set<string>();
 const NIVELES = ['log', 'info', 'warn', 'error', 'debug'] as const;
 
 const { guardarContrasenaAction, pedirCodigoContrasenaAction, confirmarCodigoContrasenaAction, yaTieneContrasenaAction } = await import('@/app/alumna/_acciones/contrasena');
-const { requestEmailChangeAction, confirmEmailChangeAction } = await import('@/app/alumna/_acciones/correo');
+const { requestEmailChangeAction, confirmEmailChangeAction, pedirCodigoDeHoyAction, confirmarCodigoDeHoyAction } = await import('@/app/alumna/_acciones/correo');
 
 beforeAll(async () => {
   process.env.ALUMNA_HOST = 'reservas.localhost:3000';
@@ -622,14 +627,13 @@ describe('casos de Fable de la contraseña de la alumna, con Postgres real', () 
     const z = await alumnaLista('doce-b', 'Reformer2026');
     const res = await send('/sign-in/email', { email: z.email, password: 'Reformer2026', rememberMe: false }, { a: prod });
     const cookies = res.headers.get('set-cookie') ?? '';
-    if (res.status === 200) {
-      // La fila se lee por el token de la respuesta, sin pasar por getSession (que, sin la cookie `dont_remember`, la renovaría).
-      const { token } = (await res.json()) as { token: string };
-      const [fila] = await ctx.db.select().from(studentSession).where(eq(studentSession.token, token));
-      expect((fila.expiresAt.getTime() - Date.now()) / 86_400_000).toBeGreaterThan(89);
-      expect(cookies).toContain('Max-Age=7776000');
-    }
-    // O la rechaza, o entra como siempre: lo que no puede es cambiar la sesión.
+    // Entra como siempre (el `before` pone rememberMe en true): la sesión de 90 días, nunca la de un día.
+    expect(res.status).toBe(200);
+    // La fila se lee por el token de la respuesta, sin pasar por getSession (que, sin la cookie `dont_remember`, la renovaría).
+    const { token } = (await res.json()) as { token: string };
+    const [fila] = await ctx.db.select().from(studentSession).where(eq(studentSession.token, token));
+    expect((fila.expiresAt.getTime() - Date.now()) / 86_400_000).toBeGreaterThan(89);
+    expect(cookies).toContain('Max-Age=7776000');
     expect(cookies).not.toContain('dont_remember');
   });
 
@@ -708,7 +712,9 @@ describe('casos de Fable de la contraseña de la alumna, con Postgres real', () 
 
   // ───────────────────────── 15 · (se suma) La promesa de la spec §2 y el cambio de correo
   /*
-   * ROMPE (se suma; es de diseño, lo decide el usuario). La spec §2 promete: «Entrar con contraseña o con Google no da
+   * ROMPÍA (se suma; arreglado con el caso 15 aprobado el 2026-12-16, ELECCIONES-ACCESO: si la sesión entró con contraseña,
+   * cambiar el correo pide antes un código al correo de hoy; src/lib/alumna/email-change.ts, `exigirCodigoDeHoy`, y la
+   * marca de la sesión en contrasena-base.ts). La spec §2 promete: «Entrar con contraseña o con Google no da
    * pase: así quien sepa la contraseña (o agarre un teléfono con la sesión abierta) no puede cambiarla sin el correo». Pero
    * Mis datos › Cambiar correo solo pide la sesión y un código al correo NUEVO (§11: «no hace falta tocar email-change.ts»).
    * Quien sabe la contraseña (la reusó en otro sitio que se filtró, por ejemplo) entra, cambia el correo de la cuenta al
@@ -719,7 +725,7 @@ describe('casos de Fable de la contraseña de la alumna, con Postgres real', () 
    * código al correo de hoy) junto con src/lib/alumna/contrasena.ts:134-156 (el código va al correo que la cuenta tenga en
    * ese momento). Debería: que en algún paso se pida algo que solo tiene la dueña del correo de antes.
    */
-  rompe('15. ROMPE: quien solo sabe la contraseña (nunca tuvo su correo) no puede cambiarla ni quedarse con la cuenta', async () => {
+  it('15. quien solo sabe la contraseña (nunca tuvo su correo) no puede cambiarla ni quedarse con la cuenta', async () => {
     const ella = await alumnaLista('quince', 'DeElla2026x');
     const hash = await hashDe(ella.alumnaId);
     const intruso = await sesionCon(ella.email, 'DeElla2026x');
@@ -736,6 +742,31 @@ describe('casos de Fable de la contraseña de la alumna, con Postgres real', () 
     // Lo que promete la spec §2: la contraseña sigue siendo la de ella, y ella sigue adentro.
     expect(await hashDe(ella.alumnaId)).toEqual(hash);
     expect(await viva(ella)).toBe(true);
+    // El caso 15: el cambio de correo no salió, y el código que lo destraba le llega a ella, no a él.
+    expect(await accion(intruso.cookie, () => requestEmailChangeAction({ newEmail: suyo }))).toEqual({ ok: false, message: GENERIC_ERROR, field: 'newEmail', code: 'falta_codigo' });
+    expect((await accion(intruso.cookie, () => pedirCodigoDeHoyAction())).ok).toBe(true);
+    expect(h.correos.at(-1)?.to).toBe(ella.email);
+    expect(h.correos.filter((c) => c.to === suyo)).toEqual([]);
+  });
+
+  it('15c. (caso 15) con la contraseña, el código al correo de hoy deja cambiar el correo y vale toda la sesión; la sesión con código no lo pide', async () => {
+    const z = await alumnaLista('quince-c', 'Reformer2026');
+    const q = await sesionCon(z.email, 'Reformer2026');
+    const nuevo = correoDe('quince-c-nuevo');
+    expect(await accion(q.cookie, () => requestEmailChangeAction({ newEmail: nuevo }))).toEqual({ ok: false, message: GENERIC_ERROR, field: 'newEmail', code: 'falta_codigo' });
+    expect(await accion(q.cookie, () => confirmEmailChangeAction({ newEmail: nuevo, otp: '123456' }))).toEqual({ ok: false, message: GENERIC_ERROR, field: 'otp' });
+    expect((await accion(q.cookie, () => pedirCodigoDeHoyAction())).ok).toBe(true);
+    expect(asuntosA(z.email).at(-1)).toMatch(/^\d{6} es tu código para confirmar que eres tú$/);
+    expect((await accion(q.cookie, () => confirmarCodigoDeHoyAction({ otp: ultimoCodigo(z.email) }))).ok).toBe(true);
+    // Probado, pedirlo otra vez (otra pestaña) no manda nada.
+    const antes = asuntosA(z.email).length;
+    expect(await accion(q.cookie, () => pedirCodigoDeHoyAction())).toEqual({ ok: true, data: { pedido: false } });
+    expect(asuntosA(z.email)).toHaveLength(antes);
+    expect((await accion(q.cookie, () => requestEmailChangeAction({ newEmail: nuevo }))).ok).toBe(true);
+    expect(await accion(q.cookie, () => confirmEmailChangeAction({ newEmail: nuevo, otp: ultimoCodigo(nuevo) }))).toEqual({ ok: true, data: { email: nuevo } });
+    // La sesión de su primera entrada (con código) nunca lo pidió.
+    const otro = correoDe('quince-c-otro');
+    expect((await accion(z.cookie, () => requestEmailChangeAction({ newEmail: otro }))).ok).toBe(true);
   });
 
   it('15b. (se suma) tras cambiar ella su correo, la contraseña sigue: entra con el correo nuevo y la misma; con el de antes, «no coinciden»', async () => {

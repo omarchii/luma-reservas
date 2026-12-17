@@ -141,8 +141,11 @@ function useContrasena(): Ctx {
   return ctx;
 }
 
-/** El giro del dibujo (`.girando`): un arco abierto, sin pista, que da la vuelta en 0.8 s (2.4 s con «reducir movimiento»). */
-const GIRO = 'size-[18px] border-2 border-current border-r-transparent [animation-duration:.8s] motion-reduce:[animation-duration:2.4s]!';
+/**
+ * El giro del dibujo (`.girando`): un arco abierto, sin pista, que da la vuelta en 0.8 s (2.4 s con «reducir movimiento»).
+ * También el del renglón «Correo» de Mis datos mientras sale el código al correo de hoy (caso 15).
+ */
+export const GIRO = 'size-[18px] border-2 border-current border-r-transparent [animation-duration:.8s] motion-reduce:[animation-duration:2.4s]!';
 
 /**
  * El renglón «Contraseña» de Tu cuenta: `fila` en la lista del celular y la tableta (la misma pieza que sus vecinos, 72 de

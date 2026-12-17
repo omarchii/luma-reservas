@@ -1897,6 +1897,8 @@ La vista `{ kind: 'contrasena' }` la pinta la T10 (aquí se deja el tipo y la ll
 
 ## T10 · «Crea tu contraseña» / «Tu contraseña nueva» tras el código, y el aviso (Opus, high · tanda 5, después de T9)
 
+> **Cambió (2026-12-16, el fondo de «Ya entraste», opción A aprobada; `research\revisiones\acceso-fondo-ya-entraste-plan.md`):** la hoja de quien entra con el código ya no es una vista de `EntrarFlow`. Entrar va a donde iba; `contrasenaQueSigue` deja la marca `ya-entraste:<sesión>` y el armazón (`(app)/layout.tsx`) pinta `src/components/alumna/hoja-ya-entraste.tsx` sobre esa página. El «Listo» sale ahí sin recargar (`avisarAhora` en `aviso-al-volver.tsx`). En `EntrarFlow` la vista `contrasena` queda solo para la hoja del alta (Decidido 5), sin `despues` ni `modo`. Spec §5.5.
+
 **Archivos:** `src/app/alumna/entrar/entrar-flow.tsx`, `src/components/alumna/aviso-tras-textos.tsx`, `src/app/alumna/(app)/layout.tsx`; provisional `tests/e2e/zz-fotos-acceso-t10.alumna.ts`.
 
 Dibujo: `j-cre-*` («Para Fable B», «Vuelta 3» y «Ajustes de la aprobación»: el aviso blanco con palomita `ge-pal`, la hoja con teclado). Fuente: `PINTA.gjcre` en `mas-3e-j.js`; el aviso, `mas-3e-j.css` (`ge-pal`) y la regla única de la 4c (`tests/e2e/alumna-helpers.ts`, renglón ~434).
@@ -1984,6 +1986,8 @@ export type PasoCodigoProps = {
 - [ ] **Paso 7:** al terminar T8 y T11, **C1** (T15).
 
 ## T12 · El aviso del pase vencido en Entrar (Opus, high · tanda 5, después de T10)
+
+> **Cambió (2026-12-16, el fondo de «Ya entraste»):** el `j-ven` de la hoja de entrada vive en `hoja-ya-entraste.tsx` (mismo `HojaContrasena` con `vencido`; la ✕ solo cierra). El de la hoja del alta se queda en `EntrarFlow`.
 
 **Archivos:** `src/components/alumna/hoja-contrasena.tsx` (prop `vencido`), `src/app/alumna/entrar/entrar-flow.tsx` (la vista `contrasena`); el caso en `tests/e2e/contrasena.alumna.ts` (lo deja escrito esta tarea; la T14 suma los demás); provisional `tests/e2e/zz-fotos-acceso-t12.alumna.ts`.
 

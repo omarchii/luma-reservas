@@ -46,7 +46,7 @@ const ALUMNA_READ: Record<string, string> = {
  */
 const ALUMNA_WRITE_SIN_RUN: Record<string, string> = {
   'app/alumna/_acciones/entrada.ts#entryStateAction':
-    'Qué paso de la primera vez le falta, y qué hoja de la contraseña sigue: corre también con el alta pendiente y devuelve el estado, no un ActionResult. Solo escribe lo de la contraseña de su propia sesión (contrasenaQueSigue, Decidido en el plan 3): marca que ya se le ofreció «Crea tu contraseña» o descarta el pase.',
+    'Qué paso de la primera vez le falta, y qué hoja de la contraseña sigue: corre también con el alta pendiente y devuelve el estado, no un ActionResult. Solo escribe lo de la contraseña de su propia sesión (contrasenaQueSigue, Decidido en el plan 3): marca que ya se le ofreció «Crea tu contraseña» (con la marca de «Ya entraste» de su sesión) o descarta el pase.',
 };
 
 /** Rutas que guardan sin assertWritable: no usan la sesión del equipo, así que "Ver como" no existe en ellas. */

@@ -53,6 +53,9 @@ export const mensajeBorrarCuenta = (nombre: string) => `Hola, soy ${nombre}. Qui
 /** Junto a «Ese correo ya tiene una cuenta en LÜMA…»: el mensaje ya escrito para el WhatsApp del estudio. */
 export const mensajeCorreoTomado = (nombre: string) => `Hola, soy ${nombre}. Quiero cambiar mi correo de LÜMA y me dice que ya tiene una cuenta.`;
 
+/** «Ya no uso ese correo», en el código al correo de hoy (caso 15, ELECCIONES-ACCESO, 2026-12-16). */
+export const mensajeCorreoViejo = (nombre: string) => `Hola, soy ${nombre}. Quiero cambiar mi correo de LÜMA y ya no uso el de antes.`;
+
 /**
  * Tu salud (pantalla C): los avisos de arriba y los errores. Sin la casilla, el aviso es el del alta (`i-sal-*`). Al
  * borrar (`h-av-sal-*` de la 4c): `borrada` en celular y tableta, `borradaPc` en computadora.
@@ -90,6 +93,8 @@ export type MisDatos = {
   /** El WhatsApp del estudio con el mensaje ya escrito; null si «Datos del estudio» no trae WhatsApp. */
   waBorrarCuenta: string | null;
   waCorreoTomado: string | null;
+  /** «Ya no uso ese correo» (caso 15): el paso del código al correo de hoy, cuando ya no puede abrirlo. */
+  waCorreoViejo: string | null;
 };
 
 /** Tu salud: lo guardado (solo de `getHealth`), el texto del permiso vigente y las dos fechas ya en palabras. */

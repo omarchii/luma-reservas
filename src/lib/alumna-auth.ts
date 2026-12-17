@@ -1,17 +1,17 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { BASE_ERROR_CODES, betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { APIError, createAuthMiddleware } from 'better-auth/api';
+import { APIError, createAuthMiddleware, isAPIError } from 'better-auth/api';
 import { nextCookies } from 'better-auth/next-js';
 import { emailOTP } from 'better-auth/plugins';
 import { and, eq } from 'drizzle-orm';
 import { db, type Db } from '@/db';
 import { student, studentAccount, studentRateLimit, studentSession, studentVerification } from '@/db/schema';
 import { CODES_PER_IP, CODES_PER_IP_PRUEBAS, createCodeLimiter, type CodeLimiter } from '@/lib/alumna/code-limit';
-import { crearPase, tieneContrasenaPorCorreo } from '@/lib/alumna/contrasena-base';
+import { crearPase, marcarSinCodigo, tieneContrasenaPorCorreo } from '@/lib/alumna/contrasena-base';
 import { FALLOS_POR_IP, POR_IP_PRUEBAS, createContrasenaLimites, createFailLimiter, type ContrasenaLimites, type FailLimiter } from '@/lib/alumna/contrasena-limites';
 import { alumnaOrigin } from '@/lib/alumna/host';
-import { errorSummary } from '@/lib/alumna/safe-log';
+import { errorSummary, mensajeSeguro } from '@/lib/alumna/safe-log';
 import { IP_HEADER, clientIp } from '@/lib/client-ip';
 import { sendEmail } from '@/lib/email';
 import { emailAssetsBase } from '@/lib/email/assets';
@@ -123,17 +123,6 @@ export function otpPerMinute(env: Env = process.env): number {
 /** Lo que vive lo que dura una petición por HTTP: el intento que el `before` de /sign-in/email apartó como fallo. */
 type Peticion = { apartado?: { email: string; ip: string } };
 
-/** Un correo dentro de un texto del registro. */
-const CORREO_EN_TEXTO = /[^\s@"'<>()[\],;:]+@[^\s@"'<>()[\],;:]+/g;
-/**
- * El texto de un aviso de Better Auth, sin lo que pueda traer datos de la alumna: el mensaje de un error de la base trae
- * la consulta con sus valores («Failed query: … params: …»), y un correo no se anota nunca (spec, §12).
- */
-export function mensajeSeguro(message: string): string {
-  if (/failed query|params:/i.test(message)) return 'error de la base (sin el detalle)';
-  return message.replace(CORREO_EN_TEXTO, '[correo]');
-}
-
 export function createAlumnaAuth(database: Db, opts: { codeLimiter?: CodeLimiter; fallos?: FailLimiter } = {}) {
   const fixed = fixedCode();
   const limiter = opts.codeLimiter ?? createCodeLimiter({ perIp: codesPerIp() });
@@ -209,7 +198,17 @@ export function createAlumnaAuth(database: Db, opts: { codeLimiter?: CodeLimiter
               .select({ hash: studentAccount.password })
               .from(studentAccount)
               .where(and(eq(studentAccount.userId, s.userId), eq(studentAccount.providerId, 'credential')));
-            if (typeof password === 'string' && cuenta?.hash && (await ctx.context.password.verify({ hash: cuenta.hash, password }))) return;
+            if (typeof password === 'string' && cuenta?.hash && (await ctx.context.password.verify({ hash: cuenta.hash, password }))) {
+              // Entró con su contraseña: para cambiar el correo, antes un código al de hoy (caso 15, contrasena-base.ts). La
+              // cookie sale después de este hook: si la marca no se escribe, la sesión se borra y no entra (nunca sin marca).
+              try {
+                await marcarSinCodigo(database, s.id, s.userId);
+              } catch (err) {
+                await database.delete(studentSession).where(eq(studentSession.id, s.id)).catch(() => undefined);
+                throw err;
+              }
+              return;
+            }
             await database.delete(studentSession).where(eq(studentSession.id, s.id));
             throw APIError.from('UNAUTHORIZED', BASE_ERROR_CODES.INVALID_EMAIL_OR_PASSWORD);
           },
@@ -288,6 +287,9 @@ export function createAlumnaAuth(database: Db, opts: { codeLimiter?: CodeLimiter
         }
       }),
       after: createAuthMiddleware(async (ctx) => {
+        // Un 500 de Better Auth ya no lo anota su registro (onAPIError.throw): aquí, solo su tipo, su estado y su código.
+        const devuelto = ctx.context.returned;
+        if (isAPIError(devuelto) && devuelto.statusCode >= 500) console.error('[alumna-auth] una ruta respondió con error:', errorSummary(devuelto));
         if (ctx.path === '/sign-in/email') {
           // `returned` es el APIError cuando la ruta lanzó (better-auth/dist/api/dispatch.mjs).
           // El fallo ya quedó apartado en el `before`: si fue «no coinciden», se queda; si no (entró, cuenta en pausa con
@@ -365,6 +367,8 @@ export function createAlumnaAuth(database: Db, opts: { codeLimiter?: CodeLimiter
       }
     });
   };
+  // `fetch` es el mismo `handler` de Better Auth: sin esto se saltaría la envoltura.
+  auth.fetch = auth.handler;
   return auth;
 }
 
