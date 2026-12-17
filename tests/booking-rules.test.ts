@@ -104,10 +104,11 @@ describe('reglas de reservas', () => {
     expect(Object.keys(await readAllSettings(db))).not.toContain(BOOKING_RULES_KEY);
   });
 
-  it('el lugar apartado mientras paga: 10 minutos, de 1 a 60 (spec del dinero §8 y §13)', () => {
+  it('el lugar apartado mientras paga: 10 minutos, de 5 a 20 (spec del dinero §8 y §13; spec 3b §10)', () => {
     expect(DEFAULT_BOOKING_RULES.minutosApartado).toBe(10);
-    expect(bookingRulesSchema.safeParse({ minutosApartado: 0 }).success).toBe(false);
-    expect(bookingRulesSchema.safeParse({ minutosApartado: 61 }).success).toBe(false);
-    expect(bookingRulesSchema.safeParse({ minutosApartado: 60 }).success).toBe(true);
+    expect(bookingRulesSchema.safeParse({ minutosApartado: 4 }).success).toBe(false);
+    expect(bookingRulesSchema.safeParse({ minutosApartado: 5 }).success).toBe(true);
+    expect(bookingRulesSchema.safeParse({ minutosApartado: 21 }).success).toBe(false);
+    expect(bookingRulesSchema.safeParse({ minutosApartado: 20 }).success).toBe(true);
   });
 });

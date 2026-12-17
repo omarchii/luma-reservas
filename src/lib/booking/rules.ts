@@ -45,8 +45,10 @@ export const bookingRulesSchema = z.object({
   /**
    * Minutos que se le aparta el lugar a quien toca una clase sin clases y va a pagar en línea (spec del dinero §8, regla
    * 14 de la 2A). Lo usa el 3b. Su renglón en Políticas llega con el dibujo del 3b: hasta entonces no se cambia desde el panel.
+   * Límites de la spec 3b §10.
    */
-  minutosApartado: int(1, 60, 10),
+  // Nunca más que `reglasDinero.enLinea.minutosCobro` (spec 3b §10): cruza dos ajustes y lo revisa quien los guarde (3b).
+  minutosApartado: int(5, 20, 10),
   /** Días de pausa por paquete. */
   pausaDiasMax: int(1, 90, 15),
   /** El recordatorio de la clase sale estas horas antes. */

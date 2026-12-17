@@ -51,6 +51,12 @@ describe('los ajustes del dinero (spec del dinero §13)', () => {
   it('lo guardado que ni siquiera es un objeto: todas las de arranque', () => {
     expect(reglasDineroDe('roto')).toEqual(DEFAULT_REGLAS_DINERO);
     expect(reglasDineroDe([1, 2])).toEqual(DEFAULT_REGLAS_DINERO);
+    expect(reglasDineroDe(null)).toEqual(DEFAULT_REGLAS_DINERO);
+  });
+
+  it('dentro de un grupo, solo el campo que no pasa toma su arranque: un RFC roto no borra el nombre ni la razón social', () => {
+    const r = reglasDineroDe({ recibo: { nombre: 'Lüma Studio', razonSocial: 'Lüma Pilates S. de R.L.', rfc: 'ABC' } });
+    expect(r.recibo).toEqual({ prefijoPagos: 'L-', prefijoDevoluciones: 'D-', nombre: 'Lüma Studio', razonSocial: 'Lüma Pilates S. de R.L.', rfc: '' });
   });
 
   it('los límites de cada ajuste', () => {
@@ -62,6 +68,8 @@ describe('los ajustes del dinero (spec del dinero §13)', () => {
     expect(ok({ recibo: { prefijoPagos: 'LUMA-P' } })).toBe(true);
     expect(ok({ recibo: { prefijoPagos: 'LUMA-PI' } })).toBe(false);
     expect(ok({ recibo: { prefijoPagos: 'L 1' } })).toBe(false);
+    expect(ok({ recibo: { prefijoPagos: '-' } })).toBe(false);
+    expect(ok({ recibo: { prefijoDevoluciones: '---' } })).toBe(false);
     expect(ok({ recibo: { nombre: '' } })).toBe(false);
     expect(ok({ recibo: { rfc: 'ABC' } })).toBe(false);
     expect(ok({ recibo: { rfc: 'GODE561231GR8' } })).toBe(true);
@@ -69,8 +77,10 @@ describe('los ajustes del dinero (spec del dinero §13)', () => {
     expect(ok({ caja: { formas: ['efectivo', 'efectivo'] } })).toBe(false);
     expect(ok({ caja: { formas: ['tarjeta'] } })).toBe(false);
     expect(ok({ enLinea: { formas: ['tarjeta', 'tarjeta'] } })).toBe(false);
-    expect(ok({ enLinea: { minutosCobro: 4 } })).toBe(false);
-    expect(ok({ enLinea: { minutosCobro: 1441 } })).toBe(false);
+    expect(ok({ enLinea: { minutosCobro: 14 } })).toBe(false);
+    expect(ok({ enLinea: { minutosCobro: 15 } })).toBe(true);
+    expect(ok({ enLinea: { minutosCobro: 60 } })).toBe(true);
+    expect(ok({ enLinea: { minutosCobro: 61 } })).toBe(false);
     expect(ok({ linkHoras: 721 })).toBe(false);
     expect(ok({ speiApartaMinutos: 0 })).toBe(false);
     expect(ok({ regaloDiasParaActivar: 3651 })).toBe(false);

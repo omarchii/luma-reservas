@@ -21,8 +21,14 @@ const intOVacio = (min: number, max: number) => z.number().int().min(min).max(ma
 /** Texto corto sin el carácter nulo (Postgres no lo acepta en jsonb). */
 const texto = (min: number, max: number, start: string) =>
   z.string().trim().min(min).max(max).refine((v) => !v.includes('\u0000')).default(start);
-/** El prefijo de un folio: 1 a 6 de letras sin acento, números y guion; se guarda en mayúsculas. */
-const prefijo = (start: string) => z.string().trim().toUpperCase().regex(/^[A-Z0-9-]{1,6}$/).default(start);
+/** El prefijo de un folio: 1 a 6 de letras sin acento, números y guion, con al menos una letra o cifra; se guarda en mayúsculas. */
+const prefijo = (start: string) =>
+  z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^(?=.*[A-Z0-9])[A-Z0-9-]{1,6}$/)
+    .default(start);
 const sinRepetir = (xs: readonly string[]) => new Set(xs).size === xs.length;
 /** El RFC de una persona moral (12) o física (13); vacío si el estudio no lo pone en el recibo. */
 const RFC = /^(?:[A-ZÑ&]{3,4}\d{6}[A-Z\d]{3})?$/;
@@ -33,40 +39,42 @@ const RFC = /^(?:[A-ZÑ&]{3,4}\d{6}[A-Z\d]{3})?$/;
  */
 export const FORMAS_EN_LINEA = ['tarjeta', 'apple_pay', 'google_pay', 'spei'] as const;
 
+/* Los grupos, cada uno con sus campos. Aparte, para que `reglasDineroDe` pueda leerlos campo por campo. */
+
+/** El IVA del recibo (spec §10, M2): solo se enseña; el precio no cambia. */
+const ivaSchema = z.object({ modo: z.enum(MODOS_IVA).default('incluido'), tasa: int(0, 100, 16) });
+const reciboSchema = z.object({
+  /** «L-0042» los pagos, «D-0007» las devoluciones (spec §10). */
+  prefijoPagos: prefijo('L-'),
+  prefijoDevoluciones: prefijo('D-'),
+  /** El nombre del estudio en el recibo: no hay otro ajuste con él (decisión 3 del plan del 3a). La dirección sale de «Dirección». */
+  nombre: texto(1, 80, 'LÜMA Pilates'),
+  razonSocial: texto(0, 150, ''),
+  rfc: z.string().trim().toUpperCase().regex(RFC).default(''),
+});
+const cajaSchema = z.object({
+  /** Las formas de caja que se ofrecen (3c). Una que se quita sigue saliendo en el corte si tiene movimientos (M10). */
+  formas: z
+    .array(z.enum(CAJA_METHODS))
+    .min(1)
+    .refine(sinRepetir)
+    .transform((fs) => CAJA_METHODS.filter((m) => fs.includes(m)))
+    .default(() => [...CAJA_METHODS]),
+  /** Qué terminal (caja y corte, 3c y 3d). */
+  nombreTerminal: texto(0, 40, ''),
+});
+const enLineaSchema = z.object({
+  formas: z.array(z.enum(FORMAS_EN_LINEA)).refine(sinRepetir).default(() => []),
+  /** Cuánto espera una compra en línea; perder el lugar apartado no la cierra (spec 3b §5 y §10: de 15 a 60). */
+  minutosCobro: int(15, 60, 30),
+});
+const GRUPOS: Record<string, z.ZodObject | undefined> = { iva: ivaSchema, recibo: reciboSchema, caja: cajaSchema, enLinea: enLineaSchema };
+
 export const reglasDineroSchema = z.object({
-  /** El IVA del recibo (spec §10, M2): solo se enseña; el precio no cambia. */
-  iva: z.object({ modo: z.enum(MODOS_IVA).default('incluido'), tasa: int(0, 100, 16) }).prefault({}),
-  recibo: z
-    .object({
-      /** «L-0042» los pagos, «D-0007» las devoluciones (spec §10). */
-      prefijoPagos: prefijo('L-'),
-      prefijoDevoluciones: prefijo('D-'),
-      /** El nombre del estudio en el recibo: no hay otro ajuste con él (decisión 3 del plan del 3a). La dirección sale de «Dirección». */
-      nombre: texto(1, 80, 'LÜMA Pilates'),
-      razonSocial: texto(0, 150, ''),
-      rfc: z.string().trim().toUpperCase().regex(RFC).default(''),
-    })
-    .prefault({}),
-  caja: z
-    .object({
-      /** Las formas de caja que se ofrecen (3c). Una que se quita sigue saliendo en el corte si tiene movimientos (M10). */
-      formas: z
-        .array(z.enum(CAJA_METHODS))
-        .min(1)
-        .refine(sinRepetir)
-        .transform((fs) => CAJA_METHODS.filter((m) => fs.includes(m)))
-        .default(() => [...CAJA_METHODS]),
-      /** Qué terminal (caja y corte, 3c y 3d). */
-      nombreTerminal: texto(0, 40, ''),
-    })
-    .prefault({}),
-  enLinea: z
-    .object({
-      formas: z.array(z.enum(FORMAS_EN_LINEA)).refine(sinRepetir).default(() => []),
-      /** Cuánto espera una venta en línea sin lugar apartado (con lugar apartado vence con él, spec §8). */
-      minutosCobro: int(5, 1440, 30),
-    })
-    .prefault({}),
+  iva: ivaSchema.prefault({}),
+  recibo: reciboSchema.prefault({}),
+  caja: cajaSchema.prefault({}),
+  enLinea: enLineaSchema.prefault({}),
   /** Cuánto dura un link de pago (3f). */
   linkHoras: int(1, 720, 48),
   /** Cuánto aparta el lugar un SPEI (3f); vacío = no aparta. */
@@ -81,25 +89,44 @@ export type ReglasDinero = z.output<typeof reglasDineroSchema>;
 export const DEFAULT_REGLAS_DINERO: ReglasDinero = deepFreeze(reglasDineroSchema.parse({}));
 
 /**
- * Lo guardado en `reglasDinero`, ya leído. Si un campo de arriba no pasa su esquema, solo ese toma su valor de arranque y
- * los demás se quedan como los dejó el estudio (como `reglasDe`). Lo guardado que ni siquiera es un objeto: las de arranque.
+ * Lo guardado en `reglasDinero`, ya leído. Si un campo no pasa su esquema, solo ese toma su valor de arranque y los demás
+ * se quedan como los dejó el estudio (como `reglasDe`); dentro de un grupo, también campo por campo: un RFC roto no borra
+ * el nombre ni la razón social. Lo guardado que ni siquiera es un objeto: las de arranque.
  */
 export function reglasDineroDe(value: unknown): ReglasDinero {
   const parsed = reglasDineroSchema.safeParse(value);
   if (parsed.success) return parsed.data;
-  const guardado = value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+  const guardado = esObjeto(value) ? value : {};
   const out: Record<string, unknown> = {};
   const malos: string[] = [];
+  const arranque = DEFAULT_REGLAS_DINERO as unknown as Record<string, unknown>;
   for (const [k, campo] of Object.entries(reglasDineroSchema.shape)) {
     const r = campo.safeParse(guardado[k]);
     if (r.success) out[k] = r.data;
+    else if (GRUPOS[k] && esObjeto(guardado[k])) out[k] = grupoDe(GRUPOS[k], guardado[k], arranque[k] as Record<string, unknown>, k, malos);
     else {
       malos.push(k);
-      out[k] = structuredClone(DEFAULT_REGLAS_DINERO[k as keyof ReglasDinero]);
+      out[k] = structuredClone(arranque[k]);
     }
   }
   console.error('[dinero] ajustes guardados que no pasan su esquema; esos toman su valor de arranque', malos.length > 0 ? malos : 'no es un objeto');
   return out as ReglasDinero;
+}
+
+const esObjeto = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+
+/** Un grupo guardado, campo por campo: el que no pasa toma su valor de arranque y se anota en `malos`. */
+function grupoDe(grupo: z.ZodObject, guardado: Record<string, unknown>, arranque: Record<string, unknown>, nombre: string, malos: string[]) {
+  const out: Record<string, unknown> = {};
+  for (const [k, campo] of Object.entries(grupo.shape)) {
+    const r = (campo as z.ZodType).safeParse(guardado[k]);
+    if (r.success) out[k] = r.data;
+    else {
+      malos.push(`${nombre}.${k}`);
+      out[k] = structuredClone(arranque[k]);
+    }
+  }
+  return out;
 }
 
 /** Los ajustes vigentes. Sin fila, los de arranque (una copia). */
