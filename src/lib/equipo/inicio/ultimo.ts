@@ -38,6 +38,8 @@ export const PERMISO_DE_ENTIDAD: Record<string, PermissionKey | null> = {
   paquete: null,
   politica: null,
   textos: null,
+  // El dinero (3a): nada sale en el Inicio hasta su dibujo (el aviso de «Por revisar» llega con el 3b).
+  por_revisar: null,
 };
 
 export type Renglon = { id: string; quien: string; texto: string; at: Date; cuando: string };
