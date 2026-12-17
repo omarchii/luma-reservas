@@ -561,6 +561,9 @@ test('Tu salud: con la sesión cerrada desde otro aparato, «Sí, borrar» no di
   await escribirCodigo(page);
   await page.waitForURL((u) => !u.pathname.startsWith('/entrar'));
   await visit(page, '/cuenta/datos');
+  // La hoja se abre un cuadro después de hidratar: se le da ese tiempo antes de ver que no salió.
+  await page.waitForTimeout(700);
+  await expect(page.getByRole('dialog', { name: 'Crea tu contraseña.' })).toHaveCount(0);
   await expect(tarjetaSalud(page).getByText(/^Nos diste tu permiso el/)).toBeVisible();
   await abrirTuSalud(page);
   await expect(tuSalud.getByLabel('Cuéntanos cuál')).toHaveValue('Rodilla derecha');
