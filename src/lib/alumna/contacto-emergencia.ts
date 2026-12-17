@@ -5,7 +5,7 @@ import { student } from '@/db/schema';
 import { CONTACTO_FALTA_CELULAR, CONTACTO_FALTA_NOMBRE, faltaAlContacto } from '@/lib/alumna/mis-datos';
 import { UserFacingError } from '@/lib/errors';
 import { normalizePhone } from '@/lib/phone';
-import { parseInput } from '@/lib/validation';
+import { parseInput, sinTextoVisible } from '@/lib/validation';
 
 /*
  * El contacto de emergencia de la alumna (primera crítica, PC5; Decidido 1). Vive en `student`, aparte de su salud: lo
@@ -21,7 +21,7 @@ import { parseInput } from '@/lib/validation';
 export const contactoSchema = z
   .object(
   {
-    emergencyName: z.string({ error: 'Revisa los datos.' }).trim().max(80, 'Es muy largo. Usa hasta 80 letras.'),
+    emergencyName: z.string({ error: 'Revisa los datos.' }).trim().max(80, 'Es muy largo. Usa hasta 80 letras.').transform((v) => (sinTextoVisible(v) ? '' : v)),
     emergencyPhone: z
       .string({ error: 'Revisa los datos.' })
       .trim()

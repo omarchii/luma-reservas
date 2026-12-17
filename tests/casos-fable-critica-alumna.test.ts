@@ -154,6 +154,12 @@ describe('9 · el contacto de emergencia: un nombre que no se ve no es un nombre
   it('HALLAZGO · con espacios de ancho cero en lugar del nombre: también «Escribe su nombre.»', () => {
     expect(primerError({ emergencyName: '\u200B\u200B\u2060', emergencyPhone: '998 301 7722' })).toBe('emergencyName: Escribe su nombre.');
   });
+
+  it('invisibles sin celular: los dos quedan vacíos y se guardan como \'\'',() => {
+    const r = contactoSchema.safeParse({ emergencyName: '\u200B\u2060', emergencyPhone: '' });
+    expect(r.success).toBe(true);
+    expect(r.success && r.data).toEqual({ emergencyName: '', emergencyPhone: '' });
+  });
 });
 
 // ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
