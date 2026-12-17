@@ -113,6 +113,31 @@ describe('«¿Abrir solo esta clase?»', () => {
     expect(r.error).toBe('No se pudo abrir. Revisa tu internet y vuelve a intentar.');
     expect(r.botones).toEqual(['Abrir esta clase']);
   });
+  it.each([YA_LO_VEN, YA_EMPEZO_LA_CLASE])('ya no se puede abrir («%s»): el error y el botón pasa a «Ver la clase», desde el día y la semana', async (message) => {
+    vi.mocked(abrirClaseSolaAction).mockResolvedValueOnce({ ok: false, message });
+    pinta('abrir-clase');
+    const r = await tocar('Abrir esta clase', 'abrir-clase');
+    expect(r.error).toBe(message);
+    expect(r.botones).toEqual(['Ver la clase']);
+    await tocar('Ver la clase', 'abrir-clase');
+    expect(abrirClase).toHaveBeenCalledWith('k1');
+    react.celdas = [];
+    vi.mocked(abrirClaseSolaAction).mockResolvedValueOnce({ ok: false, message });
+    pinta('abrir-clase', 'semana');
+    const s = await tocar('Abrir esta clase', 'abrir-clase', 'semana');
+    expect(s.error).toBe(message);
+    expect(s.botones).toEqual(['Ver la clase']);
+    await tocar('Ver la clase', 'abrir-clase', 'semana');
+    expect(ir).toHaveBeenCalledWith({ dia: '2026-12-17', clase: 'k1' });
+    expect(alCerrar).toHaveBeenCalledWith(false);
+  });
+  it('ya estaba cancelada: el error y se queda «Abrir esta clase»', async () => {
+    vi.mocked(abrirClaseSolaAction).mockResolvedValueOnce({ ok: false, message: 'Esta clase ya estaba cancelada.' });
+    pinta('abrir-clase');
+    const r = await tocar('Abrir esta clase', 'abrir-clase');
+    expect(r.error).toBe('Esta clase ya estaba cancelada.');
+    expect(r.botones).toEqual(['Abrir esta clase']);
+  });
   it('«Ver la clase» la abre: en el día con `abrirClase`, en la semana yendo a su día', async () => {
     pinta('abrir-clase');
     await tocar('Ver la clase', 'abrir-clase');

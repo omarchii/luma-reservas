@@ -96,6 +96,18 @@ describe('guardar', () => {
     await alConfirmarClaseSola('cerrar-clase', C, v);
     expect(pasos).toEqual(['refrescar', 'gano', `error: ${message}`]);
   });
+  it.each([YA_LO_VEN, YA_EMPEZO_LA_CLASE])('ya no se puede abrir («%s»): el error y el botón pasa a «Ver la clase»', async (message) => {
+    const { v, pasos } = pantalla();
+    abrirClaseSolaAction.mockResolvedValue({ ok: false, message });
+    await alConfirmarClaseSola('abrir-clase', C, v);
+    expect(pasos).toEqual(['refrescar', 'gano', `error: ${message}`]);
+  });
+  it('ya estaba cancelada al abrir: el error y se queda «Abrir esta clase»', async () => {
+    const { v, pasos } = pantalla();
+    abrirClaseSolaAction.mockResolvedValue({ ok: false, message: 'Esta clase ya estaba cancelada.' });
+    await alConfirmarClaseSola('abrir-clase', C, v);
+    expect(pasos).toEqual(['refrescar', 'error: Esta clase ya estaba cancelada.']);
+  });
   it('otro error del servidor al cerrar: el error y se queda «Cerrar esta clase»', async () => {
     const { v, pasos } = pantalla();
     cerrarClaseSolaAction.mockResolvedValue({ ok: false, message: 'Esa clase ya no está en el horario.' });
