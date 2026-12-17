@@ -1,4 +1,4 @@
-import { and, asc, eq, isNotNull, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, ne, sql } from 'drizzle-orm';
 import type { DbOrTx, Tx } from '@/db';
 import { gatewayEvent, payment, refund, sale, saleLine, student, type Provider } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
@@ -104,7 +104,8 @@ async function cobroPagadoTx(tx: Tx, { proveedor, aviso, confirmado }: Entrada, 
   if (!confirmado) throw new Error(`aplicarAvisoTx: un ${aviso.tipo} llegó sin confirmar con la pasarela.`);
   // Leer primero (sin candado)…
   const visto = await buscarPago(tx, proveedor, aviso.referencia ?? confirmado.referencia, aviso.pagoId);
-  if (!visto || (spei && visto.method !== 'spei')) return noCuadra(spei ? NOTAS_AVISO.speiSinPago : NOTAS_AVISO.sinPago);
+  if (!visto) return noCuadra(spei ? NOTAS_AVISO.speiSinPago : NOTAS_AVISO.sinPago);
+  if (spei && visto.method !== 'spei') return noCuadra(NOTAS_AVISO.speiSinPago, { paymentId: visto.id });
   const [deVenta] = await tx.select({ studentId: sale.studentId }).from(sale).where(eq(sale.id, visto.saleId));
   // …bloquear después, en el orden de la §9 y de la spec 3b §7 (alumna, celular si trae muestra, ventas, pagos), y decidir
   // con lo que se volvió a leer.
@@ -132,11 +133,19 @@ async function cobroPagadoTx(tx: Tx, { proveedor, aviso, confirmado }: Entrada, 
   if (new Set(refs).size > 1) return noCuadra(NOTAS_AVISO.otraReferencia, ids);
 
   // «Ya lo revisé» sobre un aviso en `error` de este pago: Gerencia ya lo resolvió a mano, y corregir después el programa
-  // no debe volver a entregar (spec §7, paso 5). E3 le anota el pago al aviso cuando falla (`anotarError`).
+  // no debe volver a entregar (spec §7, paso 5). E3 le anota el pago al aviso cuando falla (`anotarError`). Solo cuentan
+  // los avisos que meten dinero: un rechazo o un vencido cerrado a mano no dice nada de este cobro.
   const [aMano] = await tx
     .select({ id: gatewayEvent.id })
     .from(gatewayEvent)
-    .where(and(eq(gatewayEvent.paymentId, pago.id), eq(gatewayEvent.result, 'error'), isNotNull(gatewayEvent.processedAt)))
+    .where(
+      and(
+        eq(gatewayEvent.paymentId, pago.id),
+        inArray(gatewayEvent.type, ['cobro.pagado', 'spei.recibido']),
+        eq(gatewayEvent.result, 'error'),
+        isNotNull(gatewayEvent.processedAt),
+      ),
+    )
     .limit(1);
   if (aMano) return noCuadra(NOTAS_AVISO.resueltoAMano, ids);
 
@@ -197,7 +206,10 @@ async function cobroSinPagarTx(tx: Tx, { proveedor, aviso }: Entrada, now: Date)
   if (aviso.referencia && pago.providerRef && aviso.referencia !== pago.providerRef) return noCuadra(NOTAS_AVISO.otraReferencia, ids);
   const referencia = pago.providerRef || !aviso.referencia ? {} : { providerRef: aviso.referencia };
   const motivo = aviso.codigoFallo ?? pago.failureCode;
-  if (aviso.tipo === 'cobro.rechazado') await tx.update(payment).set({ failureCode: motivo, ...referencia }).where(eq(payment.id, pago.id));
+  if (aviso.tipo === 'cobro.rechazado') {
+    // Sin motivo nuevo ni referencia nueva no hay nada que escribir (y un UPDATE en vano dispara los revisores del pago).
+    if (motivo !== pago.failureCode || 'providerRef' in referencia) await tx.update(payment).set({ failureCode: motivo, ...referencia }).where(eq(payment.id, pago.id));
+  }
   else if (aviso.tipo === 'cobro.fallido') await tx.update(payment).set({ status: 'fallido', closedAt: now, failureCode: motivo, ...referencia }).where(eq(payment.id, pago.id));
   else await tx.update(payment).set({ status: 'vencido', closedAt: now, ...referencia }).where(eq(payment.id, pago.id));
   return { result: 'aplicado', ...ids };

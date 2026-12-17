@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import { auditLog, moneyReview, payment, receipt, refund, sale, saleLine, student, studentPackage } from '@/db/schema';
@@ -231,6 +231,14 @@ describe('cobro.pagado: tarde, con reintento y de más', () => {
     expect(await paquetes()).toEqual([]);
   });
 
+  it.each(['cobro.rechazado', 'cobro.vencido'] as const)('un aviso %s en error, ya cerrado, no frena el pago legítimo (solo cuentan los que meten dinero)', async (tipo) => {
+    const c = await abierta();
+    await avisoGuardadoDePrueba(db, { tipo, result: 'error', attempts: 1, paymentId: c.paymentId, receivedAt: ANTES, processedAt: NOW });
+    expect(await aplicar(pagado(c), confirma(c), LUEGO)).toEqual({ result: 'aplicado', paymentId: c.paymentId });
+    expect(await pagos()).toMatchObject([{ status: 'pagado' }]);
+    expect(await paquetes()).toHaveLength(1);
+  });
+
   it('pago de más a una venta anulada: entra completo y va a «Por revisar» (B3)', async () => {
     const c = await abierta();
     const r = await conReintento(c);
@@ -279,6 +287,7 @@ describe('spei.recibido', () => {
     expect(await aplicar(avisoDe({ tipo: 'spei.recibido', referencia: c.referencia, pagoId: c.paymentId, montoCents: c.totalCents }), confirma(c))).toEqual({
       result: 'no_cuadra',
       note: NOTAS_AVISO.speiSinPago,
+      paymentId: c.paymentId,
     });
     expect(await pagos()).toMatchObject([{ status: 'pendiente' }]);
   });
@@ -293,6 +302,15 @@ describe('cobro.rechazado, cobro.fallido y cobro.vencido', () => {
     expect(await aplicar(sinPagar(c, 'cobro.rechazado', { codigoFallo: 'fondos' }))).toEqual({ result: 'aplicado', paymentId: c.paymentId });
     expect(await pagos()).toMatchObject([{ status: 'pendiente', failureCode: 'fondos', closedAt: null }]);
     expect(await ventas()).toMatchObject([{ status: 'abierta' }]);
+  });
+
+  it('rechazado sin motivo y sin referencia nueva: aplicado, sin escribir el pago', async () => {
+    const c = await abierta();
+    const xmin = async () => (await db.execute(sql`select xmin::text as x from payment where id = ${c.paymentId}`)).rows[0];
+    const antes = await xmin();
+    expect(await aplicar(sinPagar(c, 'cobro.rechazado'))).toEqual({ result: 'aplicado', paymentId: c.paymentId });
+    expect(await xmin()).toEqual(antes);
+    expect(await pagos()).toMatchObject([{ status: 'pendiente', failureCode: null }]);
   });
 
   it('fallido: el pago queda fallido con su motivo y la venta sigue abierta', async () => {
@@ -369,6 +387,15 @@ describe('reembolso.hecho, reembolso.fallido y reembolso.revertido', () => {
     expect(await devoluciones()).toEqual([{ prefix: 'D-', number: 1, status: 'cancelado' }]);
     expect(await db.select({ kind: moneyReview.kind }).from(moneyReview)).toEqual([{ kind: 'reembolso_fallido' }]);
     expect((await frases('venta.reembolso_fallido'))[0].summary).toBe('La devolución de $500 a Ana (D-0001) se revirtió: el dinero volvió al estudio');
+  });
+
+  it('fallido sin referencia sobre uno hecho: cuenta como revertido (la spec §7 no pide la referencia)', async () => {
+    const r = await conReembolso();
+    await aplicar(deReembolso(r, 'reembolso.hecho', { referencia: 'rf_1' }));
+    expect(await aplicar(deReembolso(r, 'reembolso.fallido', { referencia: null }), null, LUEGO)).toEqual({ result: 'aplicado', refundId: r.refundId });
+    expect(await reembolsos()).toMatchObject([{ status: 'fallido', providerRef: 'rf_1' }]);
+    expect(await devoluciones()).toEqual([{ prefix: 'D-', number: 1, status: 'cancelado' }]);
+    expect(await db.select({ kind: moneyReview.kind, causeId: moneyReview.causeId }).from(moneyReview)).toEqual([{ kind: 'reembolso_fallido', causeId: r.refundId }]);
   });
 
   it.each(['reembolso.fallido', 'reembolso.revertido'] as const)('%s con otra referencia sobre uno hecho: no cuadra y su D- sigue (revisión del dinero, 2)', async (tipo) => {
