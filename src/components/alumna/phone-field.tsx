@@ -237,7 +237,10 @@ export function APhoneField({ id, label, icon, value, onChange, error, country: 
                   Tope de 292 con el buscador: cuatro países y asoma el quinto (`i-pais-768`, `i-pais-1280`). A 6 de la orilla del
                   campo (`.lada-l{top:calc(100% + 6px)}`): la bandera va dentro de su borde de 1 px. */}
               <Popover.Positioner sideOffset={7} align="start" collisionAvoidance={{ side: 'none', align: 'shift', fallbackAxisSide: 'none' }} className="z-50 outline-none">
-                <Popover.Popup className={cn('flex max-h-[min(292px,var(--available-height))] w-[min(calc(100vw-32px),300px)] flex-col', TARJETA)}>
+                {/* En monitor grande, ×1.15 como las ventanas (`data-a-ventana`, crítica 1, PC3). El zoom va en la lista y no en
+                    `Positioner`: este se coloca con px de pantalla, que el zoom multiplicaría. `--available-height` llega en px de
+                    pantalla: se divide entre el zoom. */}
+                <Popover.Popup data-a-ventana="" className={cn('flex max-h-[min(292px,calc(var(--available-height)/var(--gv,1)))] w-[min(calc(100vw-32px),300px)] flex-col', TARJETA)}>
                   <CountryList options={options} selected={country} onPick={pickAndClose} className="min-h-0" />
                 </Popover.Popup>
               </Popover.Positioner>
