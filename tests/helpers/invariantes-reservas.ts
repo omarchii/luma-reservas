@@ -22,12 +22,13 @@ import { addDays, studioDate } from '@/lib/booking/time';
  *    máximos de pausa (el tope de «Quitar la pausa» puede dejarle días de la pausa que quitó) o su última clase en pie.
  * 6. Una pausa por paquete (aceptada o quitada), sin pasar de los días máximos.
  * 7. Ninguna reserva en pie en una clase que el estudio canceló, y ninguna oferta en pie en una clase cancelada.
+ * 8. Nadie espera en fila a un paquete anulado, y un anulado no tiene reservas en pie por venir (3a, I17).
  */
 export async function invariantesReservas(db: Db, studentId: string, now: Date): Promise<string[]> {
   const out: string[] = [];
   const today = studioDate(now);
   const rules = await getBookingRules(db);
-  const pkgs = await loadPackages(db, studentId);
+  const pkgs = await loadPackages(db, studentId, { conAnulados: true });
   const rows = await db.select().from(studentPackage).where(eq(studentPackage.studentId, studentId));
   const bks = await db
     .select({ id: booking.id, status: booking.status, packageId: booking.packageId, date: classSession.localDate, startsAt: classSession.startsAt, clase: classSession.status })
@@ -46,6 +47,7 @@ export async function invariantesReservas(db: Db, studentId: string, now: Date):
     if (b.date < p.startsOn) out.push(`1: clase ${b.status} del ${b.date} antes del inicio de su paquete (${p.startsOn})`);
     if (b.status === 'reservada' && b.startsAt > now && p.pauses.some((x) => x.from <= b.date && b.date <= x.to)) out.push(`2: clase reservada del ${b.date} dentro de la pausa de su paquete`);
     if (b.status === 'reservada' && b.clase !== 'programada') out.push(`7: reserva en pie del ${b.date} en una clase cancelada`);
+    if (b.status === 'reservada' && p.anulado) out.push(`8: reserva en pie del ${b.date} de un paquete anulado`);
   }
 
   const sums = await db
@@ -54,12 +56,13 @@ export async function invariantesReservas(db: Db, studentId: string, now: Date):
     .where(eq(creditMovement.studentId, studentId))
     .groupBy(creditMovement.packageId);
   // Devolver y ajustar (panel de Alumnas) mueven el saldo sin reserva gastada de por medio: cuentan aparte. Los que van
-  // con una reserva cuentan solo mientras esa reserva siga gastada (falta o cancelada tarde).
+  // con una reserva cuentan solo mientras esa reserva siga gastada (falta o cancelada tarde). Anular (3a) quita las libres
+  // sin reserva de por medio: cuenta igual.
   const extrasMov = await db
     .select({ packageId: creditMovement.packageId, delta: creditMovement.delta, bookingStatus: booking.status })
     .from(creditMovement)
     .leftJoin(booking, eq(booking.id, creditMovement.bookingId))
-    .where(and(eq(creditMovement.studentId, studentId), inArray(creditMovement.reason, ['devolucion', 'ajuste'])));
+    .where(and(eq(creditMovement.studentId, studentId), inArray(creditMovement.reason, ['devolucion', 'ajuste', 'anulacion'])));
   const cuentaExtra = (m: (typeof extrasMov)[number]) => m.bookingStatus === null || m.bookingStatus === 'falta' || m.bookingStatus === 'cancelada_tarde';
   for (const p of pkgs) {
     const suma = sums.find((s) => s.packageId === p.id)?.total ?? 0;
@@ -83,6 +86,10 @@ export async function invariantesReservas(db: Db, studentId: string, now: Date):
     if (!adelante) continue;
     if (adelante.expiresOn < today) out.push(`4: ${corto(p.id)} sigue esperando detrás de un paquete vencido`);
     if (adelante.classes !== null && adelante.balance <= 0 && adelante.startsOn <= today) out.push(`4: ${corto(p.id)} sigue esperando detrás de un paquete sin clases que ya empezó`);
+  }
+  // 8 (3a, I17): `anularPaqueteTx` re-enlaza a quien esperaba al anulado; nadie debe seguir esperándolo.
+  for (const p of pkgs.filter((x) => !x.anulado && x.followsId !== null)) {
+    if (pkgs.find((x) => x.id === p.followsId)?.anulado) out.push(`8: ${corto(p.id)} espera en fila a un paquete anulado`);
   }
 
   for (const p of pkgs) {

@@ -24,9 +24,12 @@ export async function saveScheduleView(db: DbOrTx, studentId: string, raw: unkno
  * Sin columna nueva: se compara `student.no_classes_notice_at` con el `created_at` más nuevo de sus paquetes.
  */
 
-/** La hora en que recibió su último paquete, como expresión de SQL (para comparar dentro de la misma consulta). */
+/**
+ * La hora en que recibió su último paquete que no está anulado (3a: uno anulado no vuelve a sacar el aviso), como
+ * expresión de SQL (para comparar dentro de la misma consulta).
+ */
 const lastPackageAt = (studentId: string) =>
-  sql<Date | null>`(select ${max(studentPackage.createdAt)} from ${studentPackage} where ${studentPackage.studentId} = ${studentId})`;
+  sql<Date | null>`(select ${max(studentPackage.createdAt)} from ${studentPackage} where ${studentPackage.studentId} = ${studentId} and ${studentPackage.voidedAt} is null)`;
 
 /** Le toca el aviso en esta vuelta: nunca le ha salido, o le salió antes de recibir su último paquete. */
 const noticeDue = (studentId: string) => and(eq(student.id, studentId), or(isNull(student.noClassesNoticeAt), lt(student.noClassesNoticeAt, lastPackageAt(studentId))));

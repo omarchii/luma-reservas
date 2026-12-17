@@ -1,14 +1,14 @@
-import { and, asc, eq, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, isNull, ne, sql } from 'drizzle-orm';
 import { alias, type AnyPgColumn } from 'drizzle-orm/pg-core';
 import type { DbOrTx, Tx } from '@/db';
 import { packageType, student, studentPackage } from '@/db/schema';
 import { UserFacingError } from '@/lib/errors';
 
 /*
- * La clase muestra es una vez por persona (decidido por el usuario el 2026-12-08): por cuenta (`grantPackageTx`, por tipo)
- * y por celular. Con otro correo u otra cuenta de Google la misma persona es otra alumna; el celular es obligatorio para
- * reservar y se guarda siempre igual, pero no es único ni se verifica: se comparan solo sus dígitos, para que el formato no
- * importe. Sin celular no se compara. Cuenta también la dada de baja (`active` en false): ya la tomó. Sin índice: con
+ * La clase muestra es una vez por persona (decidido por el usuario el 2026-12-08): por cuenta (`muestraTomadaTx`: un
+ * paquete de muestra sin anular, 3a) y por celular. Con otro correo u otra cuenta de Google la misma persona es otra
+ * alumna; el celular es obligatorio para reservar y se guarda siempre igual, pero no es único ni se verifica: se comparan
+ * solo sus dígitos, para que el formato no importe. Sin celular no se compara. Cuenta también la dada de baja (`active` en false): ya la tomó. Sin índice: con
  * pocas alumnas basta recorrer la tabla. Lo lee también `precios.ts`, que llega a un componente de cliente: aquí solo
  * drizzle, el esquema y `errors.ts` (que no importa nada).
  */
@@ -61,10 +61,27 @@ export async function muestraConMismoCelular(db: DbOrTx, studentId: string): Pro
     .select({ id: otra.id, name: otra.name, lastName: otra.lastName })
     .from(student)
     .innerJoin(otra, and(ne(otra.id, student.id), sql`${digitos(otra.phone)} = ${digitos(student.phone)}`))
-    .innerJoin(studentPackage, eq(studentPackage.studentId, otra.id))
+    .innerJoin(studentPackage, and(eq(studentPackage.studentId, otra.id), isNull(studentPackage.voidedAt)))
     .innerJoin(packageType, and(eq(packageType.id, studentPackage.typeId), eq(packageType.isTrial, true)))
     .where(and(eq(student.id, studentId), sql`${digitos(student.phone)} <> ''`))
     .orderBy(asc(otra.name), asc(otra.lastName), asc(otra.id))
     .limit(1);
   return r ? { id: r.id, nombre: `${r.name} ${r.lastName}`.trim() || 'una alumna' } : null;
+}
+
+/**
+ * ¿Ya tomó la muestra con esta cuenta? Un paquete de muestra suyo que no está anulado (M7: uno anulado ya no cuenta). Una
+ * compra en línea abierta no cuenta: en recepción la persona está enfrente y no se le frena la venta (spec 3b §7 y §15
+ * fila 14); cancelar esa compra desde la caja, y la regla única para ofrecer y cobrar en línea, llegan con el 3b-1. Otra
+ * cuenta con su mismo celular la ve `muestraConMismoCelular`, como hoy. Con la alumna ya bloqueada: así dos pestañas no
+ * la dan dos veces.
+ */
+export async function muestraTomadaTx(tx: Tx, studentId: string): Promise<boolean> {
+  const [p] = await tx
+    .select({ id: studentPackage.id })
+    .from(studentPackage)
+    .innerJoin(packageType, eq(packageType.id, studentPackage.typeId))
+    .where(and(eq(studentPackage.studentId, studentId), eq(packageType.isTrial, true), isNull(studentPackage.voidedAt)))
+    .limit(1);
+  return p !== undefined;
 }

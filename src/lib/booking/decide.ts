@@ -49,6 +49,11 @@ export type PackageView = {
   grantedAt?: number;
   /** Su nombre («12 clases»), para decirlo en pantalla («Después: …», el boleto con varios). Opcional: lo llena `loadPackages`. */
   name?: string;
+  /**
+   * Anulado (3a, spec del dinero §3.9): solo lo trae `loadPackages` con `conAnulados` (Tus movimientos, la ficha, las
+   * invariantes); sin la opción, los anulados ni salen. Nunca espera ni se le espera en fila.
+   */
+  anulado?: boolean;
 };
 
 /** ¿El paquete sirve para una clase de esa fecha? Dentro de su vigencia y fuera de sus pausas. */
@@ -77,7 +82,7 @@ export function unlimitedUsed(packages: Pick<PackageView, 'id' | 'classes'>[], u
  * Regla 1: el paquete espera en fila (a `followsId`) y todavía no empieza. Sus fechas son provisionales.
  * Vive aquí (y no en `fila.ts`) para que lo usen las decisiones puras sin importar la base.
  */
-export const enFila = (p: Pick<PackageView, 'followsId' | 'startsOn'>, today: string): boolean => p.followsId !== null && p.startsOn > today;
+export const enFila = (p: Pick<PackageView, 'followsId' | 'startsOn' | 'anulado'>, today: string): boolean => !p.anulado && p.followsId !== null && p.startsOn > today;
 
 /** «Faltan menos de 6 horas» (con 1, «Faltan menos de 1 hora»): Mis clases, «Tu clase», cancelar, cambiar de clase y los errores del servidor. */
 export const faltanMenos = (cancelarHoras: number) => `Faltan menos de ${cancelarHoras} ${cancelarHoras === 1 ? 'hora' : 'horas'}`;
@@ -271,7 +276,8 @@ export function paqueteActual<P extends PackageView>(pkgs: P[], today: string): 
  * la use la simulación de la lista de espera (`pickPackageAfterHolds`) sin importar la base.
  */
 export function filaFechas(pkgs: PackageView[], today: string, bookedDates: Record<string, string[]>): { id: string; startsOn: string; expiresOn: string }[] {
-  const byId = new Map(pkgs.map((p) => [p.id, { ...p }]));
+  // Los anulados no cuentan (I17): ni se mueven ni son el de adelante de nadie (`anularPaqueteTx` ya re-enlazó a quien lo esperaba).
+  const byId = new Map(pkgs.filter((p) => !p.anulado).map((p) => [p.id, { ...p }]));
   const out: { id: string; startsOn: string; expiresOn: string }[] = [];
   const done = new Set<string>();
   const visit = (id: string, path: Set<string>): void => {
@@ -304,7 +310,7 @@ export function filaFechas(pkgs: PackageView[], today: string, bookedDates: Reco
  * Ilimitado) y los que ya esperan en fila (aunque hayan reservado todas sus clases).
  */
 export function ultimoDeLaFila(pkgs: PackageView[], today: string): PackageView | null {
-  const candidatos = pkgs.filter((p) => p.expiresOn >= today && (p.classes === null || p.balance > 0 || enFila(p, today)));
+  const candidatos = pkgs.filter((p) => !p.anulado && p.expiresOn >= today && (p.classes === null || p.balance > 0 || enFila(p, today)));
   const orden = ordenRegla1(pkgs);
   candidatos.sort((a, b) => orden(b, a));
   return candidatos[0] ?? null;

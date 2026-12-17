@@ -1,4 +1,4 @@
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, isNull } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { packageType, student, studentPackage } from '@/db/schema';
 import { muestraConMismoCelular } from '@/lib/booking/muestra';
@@ -57,7 +57,7 @@ export async function paquetesParaVender(db: DbOrTx, e: Equipo, studentId: strin
         .select({ id: studentPackage.id })
         .from(studentPackage)
         .innerJoin(packageType, eq(packageType.id, studentPackage.typeId))
-        .where(and(eq(studentPackage.studentId, studentId), eq(packageType.isTrial, true)))
+        .where(and(eq(studentPackage.studentId, studentId), eq(packageType.isTrial, true), isNull(studentPackage.voidedAt)))
         .limit(1)
     ).length > 0;
   // Por celular (2026-12-08): si otra cuenta con su mismo celular ya la tomó, también sale apagada, con el nombre de esa cuenta.

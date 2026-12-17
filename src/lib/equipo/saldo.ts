@@ -3,6 +3,7 @@ import type { Db, Tx } from '@/db';
 import { auditLog, booking, classSession, creditMovement, packageAdjustment, studentPackage, type AdjustReason } from '@/db/schema';
 import { clasesQuedan } from '@/lib/alumna/saldo';
 import { logAudit } from '@/lib/audit';
+import { NO_PAQUETE } from '@/lib/booking/anular';
 import { HOLDING, addMovement, balanceOf, inBookingTx, loadPackages, lockClass, lockStudent } from '@/lib/booking/core';
 import { enFila } from '@/lib/booking/decide';
 import { acomodarFila } from '@/lib/booking/fila';
@@ -64,8 +65,9 @@ export async function movimientosDe(tx: Tx, packageId: string): Promise<number> 
 }
 
 const resumen = async (tx: Tx, studentId: string, packageId: string, today: string) => {
-  const pkgs = await loadPackages(tx, studentId);
-  return { quedan: clasesQuedan(pkgs, today), vence: pkgs.find((p) => p.id === packageId)!.expiresOn };
+  // Con los anulados: el paquete del cambio siempre está (aunque se haya anulado después); las clases, de los que cuentan.
+  const pkgs = await loadPackages(tx, studentId, { conAnulados: true });
+  return { quedan: clasesQuedan(pkgs.filter((p) => !p.anulado), today), vence: pkgs.find((p) => p.id === packageId)!.expiresOn };
 };
 
 /**
@@ -124,6 +126,8 @@ export async function devolverEnTx(
     .where(and(eq(packageAdjustment.bookingId, b.id), eq(packageAdjustment.kind, 'devolver'), isNull(packageAdjustment.undoneAt)));
   if (ya) throw new UserFacingError('Esa clase ya se le devolvió.');
   const [pkg] = await tx.select().from(studentPackage).where(eq(studentPackage.id, b.packageId));
+  // Un paquete anulado no recibe clases (spec del dinero, M8). El texto de Fable («Ese paquete se anuló.») llega con el 3c.
+  if (pkg.voidedAt) throw new UserFacingError(NO_PAQUETE);
   if (pkg.classes === null) throw new UserFacingError(ILIMITADO);
   const vencido = o.ultimoDiaVencido ? vencidoAlDevolver(pkg.expiresOn, today) : pkg.expiresOn < today;
   let expiresAfter = pkg.expiresOn;
@@ -202,7 +206,7 @@ export async function ajustarPaquete(
 ) {
   const actor = puede(e, 'saldo.ajustar');
   if (!isStudentId(input.studentId)) throw new UserFacingError(NO_ALUMNA);
-  if (!isUuid(input.packageId)) throw new UserFacingError('No encontramos ese paquete.');
+  if (!isUuid(input.packageId)) throw new UserFacingError(NO_PAQUETE);
   // El esquema de la acción ya lo revisa; el servicio también, por si lo llaman sin pasar por él (como `venderEnTx`;
   // revisión en xhigh, 4): un −3 o un 2.5 no llegan a `addMovement`, ni un «2026-02-30» a `expires_on`.
   if (input.quedan !== undefined && (!Number.isInteger(input.quedan) || input.quedan < 0 || input.quedan > QUEDAN_MAX)) throw new UserFacingError(QUEDAN_FUERA, 'quedan');
@@ -211,7 +215,7 @@ export async function ajustarPaquete(
   return inBookingTx(db, async (tx) => {
     await bloquear(tx, input.studentId);
     const [pkg] = await tx.select().from(studentPackage).where(and(eq(studentPackage.id, input.packageId), eq(studentPackage.studentId, input.studentId)));
-    if (!pkg) throw new UserFacingError('No encontramos ese paquete.');
+    if (!pkg || pkg.voidedAt) throw new UserFacingError(NO_PAQUETE);
     if (enFila(pkg, today)) throw new UserFacingError('Ese paquete todavía espera en fila: ajusta el que está usando.');
     if (input.quedan !== undefined && pkg.classes === null) throw new UserFacingError('Su paquete es ilimitado: no lleva cuenta de clases.', 'quedan');
     const saldo = await balanceOf(tx, pkg.id);

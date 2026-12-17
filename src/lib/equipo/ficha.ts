@@ -140,7 +140,11 @@ export async function fichaAlumna(db: DbOrTx, e: Equipo, studentId: string, now:
   const hoy = studioDate(now);
   const has = (k: Parameters<Equipo['permissions']['has']>[0]) => e.permissions.has(k);
   const rules = await getBookingRules(db);
-  const pkgs = await loadPackages(db, studentId);
+  // Con los anulados (3a): una reserva pasada puede ser de uno (un reembolso que quitó un paquete ya usado). Lo que usa y lo
+  // que viene (`pkgs`), sin ellos; los mapas de las clases (`clasesDe`, `venceDe`), con todos.
+  const todos = await loadPackages(db, studentId, { conAnulados: true });
+  const pkgs = todos.filter((p) => !p.anulado);
+  const anulados = new Set(todos.filter((p) => p.anulado).map((p) => p.id));
   const nombres = new Map(
     (await db.select({ id: studentPackage.id, name: studentPackage.name }).from(studentPackage).where(eq(studentPackage.studentId, studentId))).map((p) => [p.id, p.name]),
   );
@@ -179,11 +183,11 @@ export async function fichaAlumna(db: DbOrTx, e: Equipo, studentId: string, now:
   // La coach con su foto, como las demás lecturas del panel (`coachViews`, dia.ts): una sola lectura para todas sus clases.
   const coaches = new Map((await coachViews(db, [...proximasRows, ...pasadasRows].map((r) => r.c.coachId), opts.storage)).map((c) => [c.id, c]));
   type Fila = (typeof pasadasRows)[number];
-  const clasesDe = new Map(pkgs.map((p) => [p.id, p.classes]));
-  const venceDe = new Map(pkgs.map((p) => [p.id, p.expiresOn]));
+  const clasesDe = new Map(todos.map((p) => [p.id, p.classes]));
+  const venceDe = new Map(todos.map((p) => [p.id, p.expiresOn]));
   // Del Ilimitado: su paquete no cuenta clases (`classes` null, como `devolverClase`, saldo.ts:121). Una sola expresión para
-  // `puedeDevolverla` y `ClaseFicha.delIlimitado`: así no se separan. `booking.package_id` es NOT NULL y `pkgs` trae todos
-  // sus paquetes: siempre está en el mapa.
+  // `puedeDevolverla` y `ClaseFicha.delIlimitado`: así no se separan. `booking.package_id` es NOT NULL y `todos` trae todos
+  // sus paquetes, también los anulados: siempre está en el mapa.
   const esDelIlimitado = (r: Fila) => clasesDe.get(r.b.packageId) == null;
   // Vencido para devolver = desde su último día (día de Cancún), la misma regla con la que `devolverClase` pide el permiso
   // del vencido (`vencidoAlDevolver`; caso 3 del dinero, 2026-12-12).
@@ -192,6 +196,8 @@ export async function fichaAlumna(db: DbOrTx, e: Equipo, studentId: string, now:
     has('clases.devolver') &&
     perdida(r.b.status) &&
     !devueltas.has(r.b.id) &&
+    // De un paquete anulado no se devuelve (Devolver lo rechaza: `NO_PAQUETE`, M8).
+    !anulados.has(r.b.packageId) &&
     !esDelIlimitado(r) &&
     (!paqueteVencido(r) || has('clases.devolver_vencido'));
   const aClase = (r: Fila): ClaseFicha => ({

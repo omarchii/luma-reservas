@@ -60,7 +60,8 @@ const clasesDe = (n: number) => `${n} ${n === 1 ? 'clase' : 'clases'}`;
 
 export async function loadMovimientos(db: DbOrTx, studentId: string, now: Date): Promise<Movimientos> {
   const today = studioDate(now);
-  const pkgs = await loadPackages(db, studentId);
+  // Con los anulados (3a): un paquete anulado sigue en «Tus movimientos» (spec del dinero, §15).
+  const pkgs = await loadPackages(db, studentId, { conAnulados: true });
   if (pkgs.length === 0) return { grupos: [] };
   const info = await db
     .select({ id: studentPackage.id, name: studentPackage.name, createdAt: studentPackage.createdAt })
@@ -168,6 +169,8 @@ export async function loadMovimientos(db: DbOrTx, studentId: string, now: Date):
         filas.push({ ...base, icono: 'regreso', titulo: 'El estudio te regresó una clase', detalle: m.date ? clase(m, false) : 'Te la regresó el estudio', regreso: !il && (d ?? 0) > 0 });
         break;
       default:
+        // `anulacion` (3a: un paquete anulado, o clases quitadas al reembolsar) cae en «El estudio ajustó tus clases» hasta
+        // que Fable dibuje su renglón (con el 3c); en el 3a nadie anula.
         // El equipo le devolvió una clase con el paquete vencido: las que no usó se cierran (B4). Renglón propio y amable.
         if (m.note === SIN_USAR_VENCIDO) {
           filas.push({ ...base, icono: 'ajuste', titulo: 'Se cerraron las clases que no usaste', detalle: 'Tu paquete ya había vencido' });
@@ -220,7 +223,7 @@ export async function loadMovimientos(db: DbOrTx, studentId: string, now: Date):
   };
 
   // Las mismas convenciones que el boleto (`tu-paquete.ts`): vigente es `expiresOn >= hoy`; con clases, Ilimitado o saldo > 0.
-  const enUso = (p: Pkg) => p.expiresOn >= today && (p.classes === null || p.balance > 0);
+  const enUso = (p: Pkg) => !p.anulado && p.expiresOn >= today && (p.classes === null || p.balance > 0);
   const creado = (id: string) => nombre.get(id)?.createdAt.getTime() ?? 0;
   const usados = pkgs.filter(enUso).sort((a, b) => creado(b.id) - creado(a.id));
   // «El último que terminó» es el de la fecha de cierre más reciente, no el que vence más tarde: uno que se acabó las

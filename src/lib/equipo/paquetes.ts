@@ -137,6 +137,7 @@ async function paquetesDe(db: DbOrTx, now: Date): Promise<PaqueteAjuste[]> {
     .where(
       and(
         eq(student.active, true),
+        isNull(studentPackage.voidedAt),
         gte(studentPackage.expiresOn, studioDate(now)),
         or(isNull(studentPackage.classes), sql`(select coalesce(sum(${creditMovement.delta}), 0) from ${creditMovement} where ${creditMovement.packageId} = ${studentPackage.id}) > 0`),
       ),
