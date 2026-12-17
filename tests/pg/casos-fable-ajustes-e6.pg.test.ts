@@ -32,7 +32,7 @@ import { leerSinPuesto } from '../../scripts/diag-puestos-prod-sin-puesto';
 import { at, makeClass, makeStudio, type Studio } from '../helpers/booking';
 import { makeMember } from '../helpers/db';
 import { makeEquipo } from '../helpers/equipo';
-import { CARPETA_MIGRACIONES, carpetaAntesDe } from '../helpers/migraciones';
+import { CARPETA_MIGRACIONES, carpetaAntesDe, migracionesDelDiario } from '../helpers/migraciones';
 import { startRealPostgres } from './helpers';
 import { overlapTools, reason } from './overlap';
 
@@ -137,7 +137,7 @@ describe('1. el despliegue entero sobre una base como producción (0015) con his
 
     // 4. Ahora entran las once, y lo que corre después, dos veces: la segunda no reparte ni mueve nada.
     await migrate(db, { migrationsFolder: CARPETA_MIGRACIONES });
-    expect((await filas<{ n: number }>(db, sql`select count(*)::int as n from drizzle.__drizzle_migrations`))[0].n).toBe(27);
+    expect((await filas<{ n: number }>(db, sql`select count(*)::int as n from drizzle.__drizzle_migrations`))[0].n).toBe(migracionesDelDiario());
     const primera = await release(db);
     const queda = await foto(db);
     expect(await release(db)).toEqual([0, 0, 0, 0]);

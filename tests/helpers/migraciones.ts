@@ -22,3 +22,9 @@ export function carpetaAntesDe(nombre: string): string {
   for (const e of antes) copyFileSync(path.join(CARPETA_MIGRACIONES, `${e.tag}.sql`), path.join(dir, `${e.tag}.sql`));
   return dir;
 }
+
+/** Cuántas migraciones trae `drizzle/meta/_journal.json`: las pruebas que cuentan las aplicadas no se atan a un número. */
+export function migracionesDelDiario(): number {
+  const journal = JSON.parse(readFileSync(path.join(CARPETA_MIGRACIONES, 'meta', '_journal.json'), 'utf-8')) as Journal;
+  return journal.entries.length;
+}

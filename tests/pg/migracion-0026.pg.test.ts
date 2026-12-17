@@ -5,7 +5,7 @@ import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { closeDb, createDb, type Db } from '@/db';
 import { pistaSiQuedanSinPuesto } from '@/lib/puestos/sin-puesto';
-import { CARPETA_MIGRACIONES, carpetaAntesDe } from '../helpers/migraciones';
+import { CARPETA_MIGRACIONES, carpetaAntesDe, migracionesDelDiario } from '../helpers/migraciones';
 import { startRealPostgres } from './helpers';
 
 /*
@@ -148,7 +148,7 @@ describe('aplicar la 0026 sobre una base hasta la 0025', () => {
     await db.execute(sql`update "user" set role = 'coach' where id = 'zoe'`);
     await migrate(db, { migrationsFolder: CARPETA_MIGRACIONES });
     expect(await tieneLaRegla(db)).toBe(true);
-    expect(await migracionesAplicadas(db)).toBe(antes + 1);
+    expect(await migracionesAplicadas(db)).toBe(migracionesDelDiario());
   });
 
   it('sin cuentas sin puesto entra (Soporte sin puesto no cuenta) y desde ahí la regla frena', async () => {
@@ -198,7 +198,7 @@ describe('el despliegue de verdad: de la 0015 (producción) a la 0026 de un tir�
 
     expect(await tieneLaRegla(db)).toBe(true);
     expect(await existeLaTabla(db, 'puesto')).toBe(true);
-    expect(await migracionesAplicadas(db)).toBe(27);
+    expect(await migracionesAplicadas(db)).toBe(migracionesDelDiario());
     // La 0024 pone duena a Soporte y no le quita el puesto a nadie más.
     expect(await cuentas(db)).toEqual([
       { id: 'cami', role: 'coach', support: false },

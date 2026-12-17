@@ -226,15 +226,27 @@ export const studentPackage = pgTable(
      * vencimiento son provisionales y los mueve `acomodarFila`; una vez que empezó, ya no se mueven.
      */
     followsId: uuid('follows_id').references((): AnyPgColumn => studentPackage.id, { onDelete: 'restrict' }),
-    /** 'script' | 'recepcion' (pago y regalo llegan en el 3). */
+    /** 'script' | 'recepcion' | 'venta' (dado por una venta pagada, de cualquier canal) | 'regalo' (al activar una tarjeta, 3e). */
     origin: text('origin').notNull(),
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
     createdAt: ts('created_at').notNull().defaultNow(),
+    /**
+     * La anulación (spec del dinero §3.9): un paquete anulado no cuenta como vigente en ningún lado, ni para la muestra.
+     * Se anota una vez y no cambia (disparador `student_package_anulado_una_vez`, A2). Quién, sin llave, como el dinero.
+     */
+    voidedAt: ts('voided_at'),
+    voidedBy: text('voided_by'),
+    voidReason: text('void_reason'),
   },
   (t) => [
     index('student_package_student_idx').on(t.studentId, t.expiresOn),
-    check('student_package_origin_check', sql`${t.origin} in ('script', 'recepcion')`),
+    check('student_package_origin_check', sql`${t.origin} in ('script', 'recepcion', 'venta', 'regalo')`),
     check('student_package_dates_check', sql`${t.expiresOn} >= ${t.startsOn}`),
+    check(
+      'student_package_void_check',
+      sql`(${t.voidedAt} is null) = (${t.voidReason} is null) and (${t.voidedAt} is not null or ${t.voidedBy} is null)`,
+    ),
+    check('student_package_void_reason_check', sql`char_length(${t.voidReason}) between 1 and 140`),
   ],
 );
 
@@ -302,7 +314,7 @@ export const creditMovement = pgTable(
     index('credit_movement_student_idx').on(t.studentId, t.createdAt),
     check(
       'credit_movement_reason_check',
-      sql`${t.reason} in ('alta', 'reserva', 'cancelacion', 'cancelacion_tarde', 'cambio', 'pausa', 'clase_cancelada', 'devolucion', 'ajuste')`,
+      sql`${t.reason} in ('alta', 'reserva', 'cancelacion', 'cancelacion_tarde', 'cambio', 'pausa', 'clase_cancelada', 'devolucion', 'ajuste', 'anulacion')`,
     ),
     check('credit_movement_actor_check', sql`${t.actorKind} in ('alumna', 'equipo', 'sistema')`),
   ],

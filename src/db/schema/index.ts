@@ -8,3 +8,4 @@ export * from './system';
 export * from './booking';
 export * from './student-auth';
 export * from './avisos';
+export * from './dinero';
