@@ -45,6 +45,14 @@ export type CuadroAbrir = {
    */
   manana: string | null;
   tarde: string | null;
+  /**
+   * Si ese día no queda ninguna clase en pie (todas canceladas o cerradas, o un domingo sin clases), quién pone en cada turno
+   * el horario de siempre que vale en esa fecha: la coach de la primera hora del turno (con varias coaches en un turno, la de
+   * la hora más temprana), si sigue entre `coaches`; `null`, nadie. Con alguna clase en pie va `null` y manda la clase. Solo
+   * para elegir la coach con que abre «Agregar una clase» (`coachDelTurno`; decisión del usuario del 2026-12-16): no cambia el
+   * sol y la luna, que dicen quién da las clases de ese día.
+   */
+  delHorario: { manana: string | null; tarde: string | null } | null;
   /** Quienes pueden darla: las instructoras que siguen en el equipo, en su orden (y por nombre si empatan), con su foto. */
   coaches: CoachParaAbrir[];
   /** Con cuántos lugares se abre: los reformers en uso («Se abre con 5 lugares…»). */
@@ -83,11 +91,13 @@ export async function cuadroAbrirClase(db: DbOrTx, e: Equipo, fecha: string, now
   const sinCuenta = await coachesSinCuenta(db, ids.map((c) => c.id));
   const coaches = (await coachViews(db, ids.map((c) => c.id), opts.storage)).map((c) => ({ ...c, sinCuenta: sinCuenta.has(c.id) }));
   // Una coach dada de baja o que ya no es instructora no se ofrece: la pantalla no la preselecciona (revisión de la 6b).
-  const daElTurno = (t: Turno) => {
-    const id = enPie.find((c) => turnoDe(studioTime(c.startsAt)) === t)?.coachId;
-    return id !== undefined && coaches.some((c) => c.id === id) ? id : null;
-  };
+  const sigue = (id: string | undefined) => (id !== undefined && coaches.some((c) => c.id === id) ? id : null);
+  const daElTurno = (t: Turno) => sigue(enPie.find((c) => turnoDe(studioTime(c.startsAt)) === t)?.coachId);
+  // El horario de siempre ya leído arriba (`horasPara`, en orden de hora): sin otra consulta. Sin caer en el de la semana,
+  // como `horasDeSiempre`: el domingo sin horario se queda sin nadie.
+  const propias = siempre.get(fecha) ?? [];
+  const delHorario = enPie.length > 0 ? null : { manana: sigue(propias.find((h) => h.turno === 'manana')?.coachId), tarde: sigue(propias.find((h) => h.turno === 'tarde')?.coachId) };
   const [{ n }] = await db.select({ n: count() }).from(reformer).where(eq(reformer.inUse, true));
   const loVen = veLaAlumna(fecha, today, rules, await diasAbiertos(db, today));
-  return { fecha, horas, manana: daElTurno('manana'), tarde: daElTurno('tarde'), coaches, cupo: n, loVen, durationMinutes: duracion };
+  return { fecha, horas, manana: daElTurno('manana'), tarde: daElTurno('tarde'), delHorario, coaches, cupo: n, loVen, durationMinutes: duracion };
 }

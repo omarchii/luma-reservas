@@ -44,6 +44,7 @@ const cuadro = (ocupadas: string[], sinCuenta = false): CuadroAbrir => ({
   manana: 'gaby',
   tarde: 'cami',
   coaches: [coach('cami', 'Cami', sinCuenta), coach('gaby', 'Gaby'), coach('ross', 'Ross')],
+  delHorario: null,
   cupo: 5,
   loVen: false,
   durationMinutes: 50,
@@ -160,7 +161,7 @@ describe('«Agregar una clase» (bloque 8, punto 9)', () => {
 
   describe('un día sin turno (el domingo para un evento): sin coach, como el dibujo (c1-a.js:268-269 y 281; 2026-12-16)', () => {
     // El domingo 13: sin horario de siempre y sin clases, nadie da ningún turno.
-    const domingo = (): CuadroAbrir => ({ ...cuadro([]), fecha: '2026-12-13', horas: cuadro([]).horas.map((h) => ({ ...h, deSiempre: false })), manana: null, tarde: null });
+    const domingo = (): CuadroAbrir => ({ ...cuadro([]), fecha: '2026-12-13', horas: cuadro([]).horas.map((h) => ({ ...h, deSiempre: false })), manana: null, tarde: null, delHorario: { manana: null, tarde: null } });
     const boletoDe = (html: string) => html.slice(0, html.indexOf('A qué hora'));
     const principal = (html: string) => html.slice(html.lastIndexOf('<button'));
 
@@ -181,6 +182,13 @@ describe('«Agregar una clase» (bloque 8, punto 9)', () => {
       const { html } = pintar(domingo(), '11:00');
       expect(boletoDe(html)).toContain('lucide-user');
       expect(principal(html)).toMatch(/^<button[^>]*disabled=""[^>]*>Elige quién la da<\/button>/);
+    });
+
+    it('un día entre semana sin clases en pie trae a la coach del horario de siempre de ese turno (2026-12-16)', () => {
+      const sinClases: CuadroAbrir = { ...cuadro([]), manana: null, tarde: null, delHorario: { manana: 'gaby', tarde: 'cami' } };
+      expect(pintar(sinClases, '18:00').texto).toMatch(/^C Viernes 11 6:00 PM , con Cami /);
+      expect(pintar(sinClases, '08:00').texto).toMatch(/^G Viernes 11 8:00 AM , con Gaby /);
+      expect(boletoDe(pintar(sinClases, '18:00').html)).not.toContain('lucide-user');
     });
 
     it('un día con turno sigue con la coach del turno: su foto, sin silueta, y el botón encendido', () => {

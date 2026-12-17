@@ -18,6 +18,7 @@ const cuadro = (ocupadas: string[], turnos: Pick<CuadroAbrir, 'manana' | 'tarde'
   horas: HORAS_PARA_ABRIR.map((time) => ({ time, deSiempre: SIEMPRE.includes(time), libre: !ocupadas.includes(time), porque: ocupadas.includes(time) ? ('hay_clase' as const) : null })),
   ...turnos,
   coaches: [coach('gaby', 'Gaby'), coach('andrea', 'Andrea'), coach('vero', 'Vero')],
+  delHorario: null,
   cupo: 5,
   loVen: false,
   durationMinutes: 50,
@@ -53,6 +54,22 @@ describe('agregar una clase (spec 6.2, abrir6)', () => {
     // 2026-12-16).
     expect(coachDelTurno(cuadro([], { manana: null, tarde: null }), '08:00')).toBeNull();
     expect(coachDelTurno(cuadro([], { manana: null, tarde: null }), null)).toBeNull();
+  });
+
+  it('sin ninguna clase en pie ese día, la del horario de siempre de ese turno, con la misma regla (decisión del usuario del 2026-12-16)', () => {
+    // Un día entre semana con todas sus clases canceladas o cerradas: el servidor manda las coaches del horario de siempre.
+    const sinClases = { ...cuadro([], { manana: null, tarde: null }), delHorario: { manana: 'gaby', tarde: 'andrea' } };
+    expect(coachDelTurno(sinClases, '08:00')).toBe('gaby');
+    expect(coachDelTurno(sinClases, '18:00')).toBe('andrea');
+    // Sin hora, la de la tarde (`elec6`); si nadie da el turno en el horario, la del otro.
+    expect(coachDelTurno(sinClases, null)).toBe('andrea');
+    expect(coachDelTurno({ ...sinClases, delHorario: { manana: 'gaby', tarde: null } }, '18:00')).toBe('gaby');
+    expect(coachDelTurno({ ...sinClases, delHorario: { manana: null, tarde: 'andrea' } }, '08:00')).toBe('andrea');
+    // El domingo sin horario ni clases: sin coach, como hoy.
+    expect(coachDelTurno({ ...sinClases, delHorario: { manana: null, tarde: null } }, '11:00')).toBeNull();
+    expect(coachDelTurno({ ...sinClases, delHorario: { manana: null, tarde: null } }, null)).toBeNull();
+    // Con clases en pie (el domingo con su clase, también) manda la de la clase: el horario no se mira.
+    expect(coachDelTurno(cuadro([], { manana: 'vero', tarde: null }), '18:00')).toBe('vero');
   });
 
   it('el botón apagado pide lo que falta: la hora, luego quién la da; con las dos, nada (c1-a.js:268)', () => {
