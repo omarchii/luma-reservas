@@ -160,6 +160,7 @@ describe('lo que dijo un recibo (spec §10, M11): versión 1, leída con zod', (
     ['una devolución sin `devuelveDe`', (({ devuelveDe, ...resto }) => (void devuelveDe, resto))(DEVOLUCION)],
     ['últimos 4 que no son cuatro números', { ...PAGO, pagos: [{ forma: 'en_linea', montoCents: 210000, marca: 'visa', ultimos4: '42', cartera: null, meses: null }] }],
     ['un total negativo (sin tronar en la cuenta del IVA)', { ...PAGO, totalCents: -5 }],
+    ['un total tan grande que la cuenta del IVA ya no es exacta (sin tronar)', { ...PAGO, totalCents: 1e14 }],
     ['una tasa de IVA de más de 100 (sin tronar en la cuenta del IVA)', { ...PAGO, iva: { ...PAGO.iva, tasa: 101 } }],
     ['una tasa de IVA negativa (sin tronar en la cuenta del IVA)', { ...PAGO, iva: { ...PAGO.iva, tasa: -1 } }],
   ])('no pasa: %s', (_, x) => {
