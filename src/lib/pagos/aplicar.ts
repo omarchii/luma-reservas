@@ -182,6 +182,27 @@ async function cobroPagadoTx(tx: Tx, { proveedor, aviso, confirmado }: Entrada, 
 }
 
 /**
+ * `cobro.rechazado`, `cobro.fallido` y `cobro.vencido` (spec §7; plan del 3a, Ajustes S4): solo mueven un pago `pendiente`;
+ * uno que ya no lo está no retrocede (carrera 4: `ignorado`). Un rechazo deja el pago `pendiente` para otro intento y guarda
+ * su motivo; el fallido lo cierra con el suyo; el vencido lo cierra.
+ */
+async function cobroSinPagarTx(tx: Tx, { proveedor, aviso }: Entrada, now: Date): Promise<ResultadoAviso> {
+  const visto = await buscarPago(tx, proveedor, aviso.referencia, aviso.pagoId);
+  if (!visto) return noCuadra(NOTAS_AVISO.sinPago);
+  await bloquearVentas(tx, [visto.saleId]);
+  const pago = (await bloquearPagos(tx, [visto.id])).get(visto.id)!;
+  const ids = { paymentId: pago.id };
+  if (pago.status !== 'pendiente') return ignorado(NOTAS_AVISO.noPendiente, ids);
+  if (aviso.referencia && pago.providerRef && aviso.referencia !== pago.providerRef) return noCuadra(NOTAS_AVISO.otraReferencia, ids);
+  const referencia = pago.providerRef || !aviso.referencia ? {} : { providerRef: aviso.referencia };
+  const motivo = aviso.codigoFallo ?? pago.failureCode;
+  if (aviso.tipo === 'cobro.rechazado') await tx.update(payment).set({ failureCode: motivo, ...referencia }).where(eq(payment.id, pago.id));
+  else if (aviso.tipo === 'cobro.fallido') await tx.update(payment).set({ status: 'fallido', closedAt: now, failureCode: motivo, ...referencia }).where(eq(payment.id, pago.id));
+  else await tx.update(payment).set({ status: 'vencido', closedAt: now, ...referencia }).where(eq(payment.id, pago.id));
+  return { result: 'aplicado', ...ids };
+}
+
+/**
  * Aplica un aviso ya leído (y, si mete dinero, ya confirmado: `confirmado`) en la transacción de E3. No toca
  * `gateway_event` ni manda el `no_cuadra` a «Por revisar»: eso lo hace E3, que tiene el id del aviso.
  */
@@ -191,6 +212,10 @@ export async function aplicarAvisoTx(tx: Tx, input: Entrada, now: Date): Promise
       return cobroPagadoTx(tx, input, now, false);
     case 'spei.recibido':
       return cobroPagadoTx(tx, input, now, true);
+    case 'cobro.rechazado':
+    case 'cobro.fallido':
+    case 'cobro.vencido':
+      return cobroSinPagarTx(tx, input, now);
     case 'cobro.en_proceso':
       return ignorado(NOTAS_AVISO.enProceso); // en el 3a no cambia nada (plan del 3a, Ajustes S4); el seguimiento es del 3b-1
     case 'reembolso.externo':

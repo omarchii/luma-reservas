@@ -283,3 +283,48 @@ describe('spei.recibido', () => {
     expect(await pagos()).toMatchObject([{ status: 'pendiente' }]);
   });
 });
+
+describe('cobro.rechazado, cobro.fallido y cobro.vencido', () => {
+  const sinPagar = (c: Cobro, tipo: 'cobro.rechazado' | 'cobro.fallido' | 'cobro.vencido', extra: Partial<AvisoNormalizado> = {}) =>
+    avisoDe({ tipo, referencia: c.referencia, pagoId: c.paymentId, ...extra });
+
+  it('rechazado: el pago sigue pendiente para otro intento y guarda el motivo (S4)', async () => {
+    const c = await abierta();
+    expect(await aplicar(sinPagar(c, 'cobro.rechazado', { codigoFallo: 'fondos' }))).toEqual({ result: 'aplicado', paymentId: c.paymentId });
+    expect(await pagos()).toMatchObject([{ status: 'pendiente', failureCode: 'fondos', closedAt: null }]);
+    expect(await ventas()).toMatchObject([{ status: 'abierta' }]);
+  });
+
+  it('fallido: el pago queda fallido con su motivo y la venta sigue abierta', async () => {
+    const c = await abierta();
+    expect(await aplicar(sinPagar(c, 'cobro.fallido', { codigoFallo: 'banco' }))).toEqual({ result: 'aplicado', paymentId: c.paymentId });
+    expect(await pagos()).toMatchObject([{ status: 'fallido', failureCode: 'banco', closedAt: NOW }]);
+    expect(await ventas()).toMatchObject([{ status: 'abierta' }]);
+  });
+
+  it('vencido: el pago queda vencido', async () => {
+    const c = await abierta();
+    expect(await aplicar(sinPagar(c, 'cobro.vencido'))).toEqual({ result: 'aplicado', paymentId: c.paymentId });
+    expect(await pagos()).toMatchObject([{ status: 'vencido', closedAt: NOW }]);
+  });
+
+  it('un pago que todavía no tenía referencia la recibe (S3)', async () => {
+    const c = await abierta('12', { referencia: null });
+    await aplicar(sinPagar({ ...c, referencia: 'ch_x' }, 'cobro.fallido'));
+    expect(await pagos()).toMatchObject([{ status: 'fallido', providerRef: 'ch_x' }]);
+  });
+
+  it.each(['cobro.rechazado', 'cobro.fallido', 'cobro.vencido'] as const)('%s sobre un pago ya pagado se ignora: no retrocede (carrera 4)', async (tipo) => {
+    const c = await abierta();
+    await aplicar(pagado(c), confirma(c));
+    expect(await aplicar(sinPagar(c, tipo, { codigoFallo: 'tecnico' }), null, LUEGO)).toEqual({ result: 'ignorado', note: NOTAS_AVISO.noPendiente, paymentId: c.paymentId });
+    expect(await pagos()).toMatchObject([{ status: 'pagado', failureCode: null }]);
+  });
+
+  it('no encuentra el pago u otra referencia: no cuadra', async () => {
+    expect(await aplicar(avisoDe({ tipo: 'cobro.fallido', referencia: 'ch_de_nadie' }))).toEqual({ result: 'no_cuadra', note: NOTAS_AVISO.sinPago });
+    const c = await abierta();
+    expect(await aplicar(sinPagar({ ...c, referencia: 'ch_otra' }, 'cobro.vencido'))).toEqual({ result: 'no_cuadra', note: NOTAS_AVISO.otraReferencia, paymentId: c.paymentId });
+    expect(await pagos()).toMatchObject([{ status: 'pendiente' }]);
+  });
+});
