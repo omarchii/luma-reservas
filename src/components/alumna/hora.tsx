@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils';
 export function Hora({ time, className, apagada = false }: { time: string; className?: string; apagada?: boolean }) {
   const [h, m] = time.split(':').map(Number);
   return (
-    <span className={cn('font-heading text-[30px] leading-[1.1] whitespace-nowrap tabular-nums', apagada && 'text-ink/60', className)}>
+    <span className={cn('font-heading text-(length:--a-l-hora) leading-[1.1] whitespace-nowrap tabular-nums', apagada && 'text-ink/60', className)}>
       {h % 12 || 12}:{String(m).padStart(2, '0')}
       <small className={cn('ml-[5px] font-sans text-xs font-semibold tracking-[.08em]', apagada ? 'text-ink/70' : 'text-(--a-txt2)')}>{h < 12 ? 'AM' : 'PM'}</small>
     </span>

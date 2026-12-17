@@ -340,7 +340,7 @@ export function TuSaludForm({ salud, enVentana = false, cabeza, lead, cuerpoClas
       <>
         <div className={cn(VENTANA.cabeza, rodada && 'lg:after:opacity-100')}>{cabeza}</div>
         <div ref={medio} className={VENTANA.medio} onScroll={(e) => setRodada(e.currentTarget.scrollTop > 0)}>
-          {lead ? <Dialog.Description className="text-[17px] leading-normal text-(--a-txt2) lg:text-[1.0625rem]">{lead}</Dialog.Description> : null}
+          {lead ? <Dialog.Description className="text-(length:--a-l-txt) leading-normal text-(--a-txt2) lg:text-[1.0625rem]">{lead}</Dialog.Description> : null}
           {/* `.f2-sf`: 18 px entre piezas (también entre las preguntas de Conócete); 16 bajo el renglón de apoyo. */}
           <div ref={cuerpo} className={cn('flex flex-col gap-[18px]', lead && 'mt-4', cuerpoClassName)}>
             {fecha}

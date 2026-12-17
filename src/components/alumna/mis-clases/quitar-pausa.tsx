@@ -82,7 +82,7 @@ export function QuitarPausa({
           (D-67, D-69); se sigue bajando deslizando, con Esc o tocando fuera. */}
       <div className="relative flex flex-col items-center gap-2 px-12 text-center lg:px-10">
         <p className={cn(ET, 'text-balance')}>{t.eyebrow}</p>
-        <Dialog.Title ref={titulo} tabIndex={-1} className="max-w-[9em] font-heading text-[24px] leading-[1.1] font-normal text-balance text-ink outline-none lg:text-[28px]">
+        <Dialog.Title ref={titulo} tabIndex={-1} className="max-w-[9em] font-heading text-(length:--a-l-h2) leading-[1.1] font-normal text-balance text-ink outline-none lg:text-[28px]">
           {t.title}
         </Dialog.Title>
       </div>
@@ -90,7 +90,7 @@ export function QuitarPausa({
           va en su tarjeta (`.tj.d2-qpb`: radio 24, su borde transparente como las demás tarjetas, 16 y 18 de relleno, al centro, la sombra de las tarjetas). Ya en pausa
           (`.ge-qp-a` de la 4c): el copo de 18 y el renglón, al centro. */}
       {falla ? null : t.tarjeta ? (
-        <Dialog.Description className="rounded-[24px] border border-transparent bg-(--a-card) px-[18px] py-4 text-center text-[17px] leading-normal text-(--a-txt2) shadow-(--a-card-shadow)">
+        <Dialog.Description className="rounded-[24px] border border-transparent bg-(--a-card) px-[18px] py-4 text-center text-(length:--a-l-txt) leading-normal text-(--a-txt2) shadow-(--a-card-shadow)">
           {t.tarjeta.antes}
           <b className="font-medium text-ink">{t.tarjeta.fecha}</b>.
         </Dialog.Description>

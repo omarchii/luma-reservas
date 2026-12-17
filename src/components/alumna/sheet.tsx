@@ -146,7 +146,7 @@ export function ASheet({ open, onClose, onEsc, size = 'sm', finalFocus, children
             // El espacio entre piezas (16, el de siempre): la cabeza fija de `ASheetHeader` tapa justo eso arriba y abajo. La hoja
             // que lleva otro lo cambia aquí (`[--a-hueco:12px]`, Entrar y la contraseña), no con `gap-*`: así la cabeza lo sigue.
             '[--a-hueco:16px]',
-            'fixed inset-x-0 bottom-0 z-50 flex flex-col gap-(--a-hueco) overflow-y-auto overscroll-contain rounded-t-[24px] bg-background px-5 pt-3 pb-[calc(env(safe-area-inset-bottom)+24px)] text-[17px] leading-normal text-ink shadow-(--a-up) outline-none [scrollbar-width:none]',
+            'fixed inset-x-0 bottom-0 z-50 flex flex-col gap-(--a-hueco) overflow-y-auto overscroll-contain rounded-t-[24px] bg-background px-5 pt-3 pb-[calc(env(safe-area-inset-bottom)+24px)] text-(length:--a-l-txt) leading-normal text-ink shadow-(--a-up) outline-none [scrollbar-width:none]',
             // Con la hoja rodada, lo que toma el foco sube hasta la orilla de arriba y quedaba debajo de la cabeza fija (el
             // navegador no la cuenta): lo de fuera de la cabeza para donde ella termina (`--a-cabeza`, lo mide `ASheetHeader`).
             'max-[600px]:[&_:not([data-cabeza]_*)]:scroll-mt-(--a-cabeza)',
@@ -249,7 +249,7 @@ export function ASheetHeader({
     <Dialog.Title
       ref={heading}
       tabIndex={-1}
-      className={cn('font-heading text-[24px] leading-[1.1] tracking-normal text-ink outline-none lg:text-[28px]', ancho && 'max-[600px]:min-w-0 max-[600px]:flex-1 max-[600px]:self-center')}
+      className={cn('font-heading text-(length:--a-l-h2) leading-[1.1] tracking-normal text-ink outline-none lg:text-[28px]', ancho && 'max-[600px]:min-w-0 max-[600px]:flex-1 max-[600px]:self-center')}
     >
       {title}
     </Dialog.Title>
@@ -327,7 +327,7 @@ export function ASheetHeader({
             {lead ? (
               <Dialog.Description
                 className={cn(
-                  'text-[17px] leading-normal text-(--a-txt2)',
+                  'text-(length:--a-l-txt) leading-normal text-(--a-txt2)',
                   center && '[text-wrap:balance]',
                   leadAncho && 'max-[600px]:order-3 max-[600px]:basis-full max-[600px]:truncate',
                   leadClassName,

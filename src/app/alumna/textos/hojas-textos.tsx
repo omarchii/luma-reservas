@@ -59,7 +59,7 @@ function CabezaLeer({ titulo, fecha }: { titulo: string; fecha: string }) {
       {/* La fecha, a 4 de tinta del título en celular y a 6 desde 600 (como el dibujo): el renglón del título de Young Serif ya
           trae 2 de aire, así que la separación es 2 y 4. */}
         <div className="flex min-w-0 flex-col gap-0.5 pt-1 min-[600px]:items-center min-[600px]:gap-1 min-[600px]:pt-0">
-        <Dialog.Title ref={heading} tabIndex={-1} className="font-heading text-[24px] leading-[1.15] text-ink outline-none">
+        <Dialog.Title ref={heading} tabIndex={-1} className="font-heading text-(length:--a-l-h2) leading-[1.15] text-ink outline-none">
           {titulo}
         </Dialog.Title>
         <Dialog.Description className="text-[15px] leading-[1.4] text-(--a-txt2)">{fecha}</Dialog.Description>

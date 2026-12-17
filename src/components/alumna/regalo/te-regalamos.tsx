@@ -45,7 +45,7 @@ function Boleto({ t }: { t: TextoRegalo }) {
           <p className={ET}>De LÜMA para ti</p>
           <p className="flex flex-col items-center leading-none">
             <b className="a-boleto-n font-heading text-[88px] leading-none font-normal tracking-[-0.03em]">{t.n}</b>
-            <span className="mb-1.5 text-[17px] font-medium">{t.unidad}</span>
+            <span className="mb-1.5 text-(length:--a-l-txt) font-medium">{t.unidad}</span>
           </p>
           {t.filas ? (
             <ul className="flex flex-col self-stretch">
@@ -70,10 +70,10 @@ function Texto({ t }: { t: TextoRegalo }) {
   const heading = useASheetHeading();
   return (
     <div className="flex shrink-0 flex-col gap-1.5 text-center">
-      <Dialog.Title ref={heading} tabIndex={-1} aria-label={t.nombre} className="font-heading text-[24px] leading-[1.1] tracking-normal text-ink outline-none lg:text-[28px]">
+      <Dialog.Title ref={heading} tabIndex={-1} aria-label={t.nombre} className="font-heading text-(length:--a-l-h2) leading-[1.1] tracking-normal text-ink outline-none lg:text-[28px]">
         {t.titulo}
       </Dialog.Title>
-      <Dialog.Description className="text-[17px] leading-normal text-(--a-txt2)">{t.lead}</Dialog.Description>
+      <Dialog.Description className="text-(length:--a-l-txt) leading-normal text-(--a-txt2)">{t.lead}</Dialog.Description>
     </div>
   );
 }

@@ -8,7 +8,7 @@ import type { ReactNode } from 'react';
  */
 export function MarcoAlumna({ children }: { children: ReactNode }) {
   return (
-    <div data-alumna className="min-h-dvh bg-background text-[17px] leading-normal text-ink max-lg:mx-auto max-lg:max-w-[560px]">
+    <div data-alumna className="min-h-dvh bg-background text-(length:--a-l-txt) leading-normal text-ink max-lg:mx-auto max-lg:max-w-[560px]">
       {children}
     </div>
   );

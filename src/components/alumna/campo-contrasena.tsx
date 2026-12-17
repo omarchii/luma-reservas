@@ -35,7 +35,7 @@ export function CampoContrasena({ id, label, value, onChange, autoComplete, ve, 
     <div className="flex min-w-0 flex-col gap-2">
       {/* El rótulo como el dibujo (`.campo>label>span`): 14 px y 500 dentro de un renglón de la letra de la hoja (17 px y
           1.5), así que mide 25.5 y no 21 como `ALabel`. Con eso dan los altos aprobados (336 a 390 × 844 con el teclado). */}
-      <label htmlFor={id} className="text-[17px] leading-normal">
+      <label htmlFor={id} className="text-(length:--a-l-txt) leading-normal">
         <span className="text-sm font-medium text-ink">{label}</span>
       </label>
       <div

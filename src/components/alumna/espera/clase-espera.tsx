@@ -224,7 +224,7 @@ export function EsperaRail(props: Props) {
       {/* `.np-t`: 4 px de más arriba y 8 px arriba y abajo, como en «la clase ya no se puede reservar». */}
       <div className="mt-1 flex flex-col items-center gap-2.5 py-2 text-center">
         {p.icono}
-        <h2 ref={titulo} tabIndex={-1} className="font-heading text-xl leading-6 outline-none">
+        <h2 ref={titulo} tabIndex={-1} className="font-heading text-(length:--a-l-h3) leading-6 outline-none">
           {p.titulo}
         </h2>
         {p.lead ? <p className="text-(--a-txt2) [text-wrap:balance]">{p.lead}</p> : null}

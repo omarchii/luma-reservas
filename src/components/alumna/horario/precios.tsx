@@ -31,7 +31,7 @@ export function PlanCards({ plans, className }: { plans: Plan[]; className?: str
           {p.recommended ? <Sello className="left-1/2 -translate-x-1/2" /> : null}
           {/* Celular: `.carr .plan` (12 px, con 16 y 24 de aire). Computadora: `.pc-tw .plan` (11 px, con 12 y 16). */}
           <p className="mb-4 truncate text-xs leading-normal font-semibold tracking-[.15em] text-(--a-txt2) uppercase lg:mb-3 lg:text-[11px] lg:tracking-[.12em]">{p.name}</p>
-          <span className="font-heading text-2xl leading-8 lg:text-[26px]">{p.price}</span>
+          <span className="font-heading text-(length:--a-l-precio) leading-8 lg:text-[26px]">{p.price}</span>
           <p className="mt-1 mb-6 text-xs leading-[1.4] text-(--a-txt2) lg:mt-0.5 lg:mb-4">{p.mi}</p>
           {p.lines.length > 0 ? <div aria-hidden className="mb-6 h-px bg-(--a-hair) lg:mb-4" /> : null}
           {p.lines.length > 0 ? (
@@ -93,7 +93,7 @@ export function Precios({ plans, trial, lugar, minutos, notas }: Props) {
           <span className="lg:hidden">Precios</span>
           <span className="hidden lg:inline">Sin contratos, sin permanencia</span>
         </p>
-        <h2 id="precios" className="font-heading text-[24px] leading-[1.1] tracking-normal lg:text-[28px]">
+        <h2 id="precios" className="font-heading text-(length:--a-l-h2) leading-[1.1] tracking-normal lg:text-[28px]">
           <span className="lg:hidden">Elige tu plan</span>
           <span className="hidden lg:inline">Precios</span>
         </h2>

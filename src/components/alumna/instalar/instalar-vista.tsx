@@ -238,7 +238,7 @@ export function InstalarVista({ inicial, liga, host, qr }: { inicial: InstalarCa
     <main data-ipad={caso === 'ipad' ? '' : undefined} className="mx-auto flex w-full max-w-[560px] flex-col gap-4 px-5 pt-2 pb-10 min-[600px]:max-lg:data-ipad:max-w-[512px] min-[600px]:max-lg:data-ipad:px-0">
       <div className="flex flex-col gap-1.5">
         {lead ? <p className={ET}>{lead}</p> : null}
-        <h1 className="font-heading text-[30px] leading-[1.1] tracking-[-0.025em]">Pon LÜMA en tu inicio.</h1>
+        <h1 className="font-heading text-(length:--a-l-h1) leading-[1.1] tracking-[-0.025em]">Pon LÜMA en tu inicio.</h1>
       </div>
       {caso === 'ya' ? <YaInstalada /> : caso === 'otra-app' ? <EnOtraApp liga={liga} /> : caso === 'android' ? boton ? <AndroidConBoton /> : <AndroidPasos /> : <EnIPhone device={caso} liga={liga} />}
     </main>

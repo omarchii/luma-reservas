@@ -64,7 +64,7 @@ export function ADesplegable({
   return (
     <div className="rounded-[16px] bg-(--a-card)">
       {/* Los h2 de la app van en Young Serif (globals.css): aquí el título es el renglón, en la letra del texto. */}
-      {Titulo ? <Titulo className="font-sans text-[17px] leading-normal font-medium tracking-normal">{boton}</Titulo> : boton}
+      {Titulo ? <Titulo className="font-sans text-(length:--a-l-txt) leading-normal font-medium tracking-normal">{boton}</Titulo> : boton}
       <div
         id={id}
         className={cn(

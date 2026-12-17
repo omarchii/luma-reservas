@@ -20,7 +20,7 @@ export function ListaMeses({ meses, cortos }: { meses: MesTomadas[]; cortos: Rec
         {meses.slice(0, ver).map((g) => (
           <section key={g.month} aria-labelledby={`m-${g.month}`} className="flex flex-col rounded-[24px] border border-transparent bg-(--a-card) p-4 shadow-(--a-card-shadow)">
             <div className="mb-2 flex items-center justify-between gap-3">
-              <h2 id={`m-${g.month}`} className="font-heading text-xl leading-6">
+              <h2 id={`m-${g.month}`} className="font-heading text-(length:--a-l-h3) leading-6">
                 {g.titulo}
               </h2>
               <span className="text-sm leading-[1.45] text-(--a-txt2)">{g.clases.length === 1 ? '1 clase' : `${g.clases.length} clases`}</span>

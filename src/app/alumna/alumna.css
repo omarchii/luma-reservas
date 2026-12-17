@@ -27,6 +27,34 @@
   --a-bottom: 0px;
 }
 
+/*
+ * La letra del celular (crítica 1 de la alumna, C7; DIBUJO-m §5, decidido el 2026-12-15): hasta 400 px de ancho, un paso
+ * menos; desde 430, como hoy; entre 400 y 430 crece poco a poco, sin salto (402 es el iPhone 16 Pro y 412 muchos Android).
+ * En tableta y computadora no cambia. Lo de 14 o menos no baja: aquí solo van los papeles de la línea, no los números
+ * grandes ni el logo. Fórmula: clamp(chica, chica + (100vw − 400px) × (grande − chica) / 30, grande).
+ * Las piezas lo usan con `text-(length:--a-l-…)`. Lo comprueba tests/alumna-letra-celular.test.ts.
+ */
+:root:has([data-alumna]) {
+  --a-l-txt: 17px;
+  --a-l-h1: 30px;
+  --a-l-fecha: 27px;
+  --a-l-h2: 24px;
+  --a-l-h3: 20px;
+  --a-l-hora: 30px;
+  --a-l-precio: 24px;
+}
+@media (width < 430px) {
+  :root:has([data-alumna]) {
+    --a-l-txt: clamp(16px, 16px + (100vw - 400px) * 1 / 30, 17px);
+    --a-l-h1: clamp(27px, 27px + (100vw - 400px) * 3 / 30, 30px);
+    --a-l-fecha: clamp(24px, 24px + (100vw - 400px) * 3 / 30, 27px);
+    --a-l-h2: clamp(22px, 22px + (100vw - 400px) * 2 / 30, 24px);
+    --a-l-h3: clamp(18px, 18px + (100vw - 400px) * 2 / 30, 20px);
+    --a-l-hora: clamp(26px, 26px + (100vw - 400px) * 4 / 30, 30px);
+    --a-l-precio: clamp(22px, 22px + (100vw - 400px) * 2 / 30, 24px);
+  }
+}
+
 /* Solo mientras la barra está: Congelar y cambiar de clase van sin ella (`conBarra` en lib/alumna/menu.ts). */
 @media (width < 64rem) {
   :root:has([data-alumna-dock]) {
