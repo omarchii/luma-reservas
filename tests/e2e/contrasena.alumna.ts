@@ -953,8 +953,14 @@ test.describe('con el teclado', () => {
     const [a390, a360] = TECLADOS;
 
     // El título va en un renglón con la letra de Windows y de Android; con la de Linux (CI y la Red), a 360 se parte en dos y
-    // la cabeza crece lo que pasa de la ✕ (44). En Windows da 0.
-    const sobraTitulo = async () => Math.max((await titulo.boundingBox())!.height - 44, 0);
+    // la cabeza crece lo que pasa de la ✕ (44): un renglón más, 8.8. Fuera de Linux tiene que dar 0 (el título partido ahí
+    // sería una falla de verdad), y en Linux, como mucho ese renglón.
+    const sobraTitulo = async () => {
+      const sobra = Math.max((await titulo.boundingBox())!.height - 44, 0);
+      if (process.platform === 'linux') expect(sobra, 'el título, en dos renglones como mucho').toBeLessThanOrEqual(9);
+      else expect(sobra, 'el título, en un renglón').toBe(0);
+      return sobra;
+    };
 
     /** Lo que se ve de la hoja: los dos campos (su caja), el aviso y el botón, enteros bajo el título y sobre el teclado. */
     async function enteros(px: number, alto: number, campo: Locator, texto: string) {
@@ -1091,6 +1097,8 @@ test.describe('medidas', () => {
     const textoGoogle = (await hoja.getByRole('button', { name: 'Entrar con Google' }).locator('span', { hasText: 'Google' }).boundingBox())!;
     expect(Math.round(google.width - textoGoogle.width)).toBe(66);
     expect(Math.round(entrar.width + 12 + google.width)).toBe(350);
+    // Y Google sigue siendo «Google»: 111 con la letra de Windows, 115 con la de Linux.
+    expect(Math.abs(google.width - 111), 'el ancho de Google').toBeLessThanOrEqual(6);
     expect(Math.round(entrar.height)).toBe(49);
     expect(Math.round(google.height)).toBe(49);
     expect(Math.round(google.x - (entrar.x + entrar.width))).toBe(12);

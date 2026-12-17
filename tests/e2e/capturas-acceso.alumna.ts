@@ -20,7 +20,8 @@ import { fotoFija } from './capturas-comun';
 // cada correo, así que ninguna pasa de 2 por corrida contando el reintento (la Sofía de la escena es de Tu cuenta y del
 // caso 15: 2 por intento, 4 con el reintento). Donde la foto no es del código, se entra con contraseña o se fotografía sin
 // sesión; los estados que siguen en la misma hoja se fotografían en ella misma, cambiando el ancho, no abriéndola otra vez.
-test.skip(!process.env.CAPTURAS, 'Solo con CAPTURAS=1');
+// Sin la escena, la siembra no pone las cuentas `acceso-*` (no deben mover el número de alumnas nuevas de las fotos del panel).
+test.skip(!process.env.CAPTURAS || !process.env.CAPTURAS_ESCENA_ACCESO, 'Solo con CAPTURAS=1 y CAPTURAS_ESCENA_ACCESO=1 (la Red las pone)');
 // El servidor de desarrollo compila cada pantalla la primera vez que se abre.
 test.setTimeout(240_000);
 test.use({ deviceScaleFactor: 1 });
