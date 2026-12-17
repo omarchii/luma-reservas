@@ -1,9 +1,11 @@
 'use client';
 
 import { Loader2 } from 'lucide-react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
-import { AButton } from '@/components/alumna/button';
+import { AButton, aButton } from '@/components/alumna/button';
 import { ASinInternet } from '@/components/alumna/button-error';
 import { ACodeError, ACodeInput, BLOQUE_CODIGO, LIGAS_CODIGO } from '@/components/alumna/code-input';
 import { CorreoMandado } from '@/components/alumna/correo-mandado';
@@ -12,6 +14,7 @@ import { ASheetHeader } from '@/components/alumna/sheet';
 import { ATextLink } from '@/components/alumna/text-link';
 import type { ActionResult } from '@/lib/action-result';
 import { ALUMNA_NETWORK_ERROR, EMAIL_TAKEN, authMessage } from '@/lib/alumna/auth-messages';
+import { SESSION_CLOSED } from '@/lib/messages';
 import { cn } from '@/lib/utils';
 
 /** Cuánto espera para poder pedir otro código (como Entrar). */
@@ -64,6 +67,26 @@ export type PasoCodigoProps<T> = {
 type Falla = { texto: string; icono: 'info' | 'reloj' | 'red' };
 
 /**
+ * «Tu sesión se cerró» (`gks4b` de la página 2 del acceso, versión `1797477945-e3f5`, aprobada el 2026-12-16): la hoja del
+ * código de Tu cuenta o de Mis datos se vuelve un aviso corto cuando la acción dice que la sesión ya se cerró (al pedir el
+ * código, al escribirlo o al mandar «Tu correo nuevo»). El rótulo de su hoja, el título, la ✕ de la hoja y un solo botón,
+ * «Entrar», que lleva a Entrar y de ahí de regreso a donde estaba (`volver`, como la bandeja de avisos). Sin casillas, sin
+ * ligas y sin renglón de apoyo; las casillas se van, así que el teclado baja y el foco pasa al título.
+ */
+export function SesionCerrada({ rotulo }: { rotulo: string }) {
+  const pathname = usePathname();
+  return (
+    <>
+      {/* El título como los demás de estas hojas, sin cursiva ni color aparte (`.ln em{font-style:normal}` del dibujo). */}
+      <ASheetHeader compact leadAncho step={<p className={ET}>{rotulo}</p>} title="Tu sesión se cerró." />
+      <Link href={pathname === '/' ? '/entrar' : `/entrar?volver=${encodeURIComponent(pathname)}`} className={aButton({ block: true })}>
+        Entrar
+      </Link>
+    </>
+  );
+}
+
+/**
  * El paso del código de las hojas de la alumna que ya entró (el aprobado de la 4c, `gicor`): Mis datos › Cambiar correo y
  * Tu cuenta › Contraseña. Las seis casillas, «Reenviar en 0:30» y «Enviarme otro código», los errores bajo las casillas y,
  * con el código vencido o agotado, el botón «Enviarme otro código».
@@ -88,6 +111,8 @@ export function PasoCodigo<T>({ rotulo, titulo, correo, confirmar, reenviar, onL
   // El error de arriba es de un código que no salió (`j-cod`): si al pedir otro tampoco hay internet, el error se cambia
   // ahí mismo en vez de sumar otro bajo las ligas.
   const [envioFallo, setEnvioFallo] = useState(!!falla);
+  // La sesión ya se cerró (al pedirlo, al escribirlo o al pedir otro): la hoja se vuelve «Tu sesión se cerró» (`gks4b`).
+  const [sinSesion, setSinSesion] = useState(falla === SESSION_CLOSED);
 
   useEffect(() => {
     if (wait <= 0) return;
@@ -126,6 +151,7 @@ export function PasoCodigo<T>({ rotulo, titulo, correo, confirmar, reenviar, onL
       return;
     }
     setBusy(false);
+    if (result?.message === SESSION_CLOSED) return setSinSesion(true);
     setShake((n) => n + 1);
     if (!result) {
       setError({ texto: ALUMNA_NETWORK_ERROR, icono: 'red' });
@@ -156,6 +182,7 @@ export function PasoCodigo<T>({ rotulo, titulo, correo, confirmar, reenviar, onL
       if (envioFallo) return setError({ texto: ALUMNA_NETWORK_ERROR, icono: 'info' });
       return setResendFailed(true);
     }
+    if (!result.ok && result.message === SESSION_CLOSED) return setSinSesion(true);
     if (!result.ok) {
       // El tope de códigos u otro error del servidor: bajo las casillas.
       setError({ texto: result.message, icono: 'info' });
@@ -178,6 +205,7 @@ export function PasoCodigo<T>({ rotulo, titulo, correo, confirmar, reenviar, onL
     document.getElementById('codigo')?.focus();
   }
 
+  if (sinSesion) return <SesionCerrada rotulo={rotulo} />;
   const leadCel = sentAgain ? 'Te mandamos otro. Búscalo en Spam.' : <CorreoMandado email={correo} />;
   return (
     <>

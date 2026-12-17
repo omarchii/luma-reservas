@@ -7,14 +7,14 @@ import { ASinInternet } from '@/components/alumna/button-error';
 import { ET } from '@/components/alumna/et';
 import { AField } from '@/components/alumna/field';
 import { CorreoEntero } from '@/components/alumna/correo-entero';
-import { PasoCodigo } from '@/components/alumna/paso-codigo';
+import { PasoCodigo, SesionCerrada } from '@/components/alumna/paso-codigo';
 import { ASheet, ASheetFooter, ASheetHeader } from '@/components/alumna/sheet';
 import { EN_WHATSAPP } from '@/components/alumna/se-abre';
 import { aTextLink } from '@/components/alumna/text-link';
 import type { ActionResult } from '@/lib/action-result';
 import { ALUMNA_NETWORK_ERROR, CODE_NOT_ARRIVED, EMAIL_TAKEN } from '@/lib/alumna/auth-messages';
 import { CORREO_INCOMPLETO, correoCompleto } from '@/lib/alumna/correo-valido';
-import { GENERIC_ERROR, SERVER_ERROR } from '@/lib/messages';
+import { GENERIC_ERROR, SERVER_ERROR, SESSION_CLOSED } from '@/lib/messages';
 
 /** Cómo abre el código al correo de hoy: salió (`enviado`) o no salió, con su error (`j-cod`). */
 export type InicioDeHoy = 'enviado' | { falla: string };
@@ -139,6 +139,8 @@ function CuerpoCorreo({ paso, setPaso, actual, waTomado, deHoy, waViejo, onFalta
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sinRed, setSinRed] = useState(false);
+  // Al mandar «Tu correo nuevo», la sesión ya se cerró: la hoja se vuelve «Tu sesión se cerró» (`gks4b`), como el código.
+  const [sinSesion, setSinSesion] = useState(false);
 
   async function pedir(e: FormEvent) {
     e.preventDefault();
@@ -158,11 +160,13 @@ function CuerpoCorreo({ paso, setPaso, actual, waTomado, deHoy, waViejo, onFalta
     if ('falta' in pedido) return onFaltaCodigo(pedido.falta);
     const { result } = pedido;
     if (!result) return setSinRed(true);
+    if (!result.ok && result.message === SESSION_CLOSED) return setSinSesion(true);
     if (!result.ok) return setError(result.message);
     setNuevo(valor);
     setPaso('codigo');
   }
 
+  if (sinSesion) return <SesionCerrada rotulo="Mis datos" />;
   if (paso === 'deHoy') return <PasoCodigoDeHoy actual={actual} inicio={deHoy ?? 'enviado'} waViejo={waViejo} onProbado={onProbado} />;
   if (paso === 'codigo') return <PasoCodigoCorreo nuevo={nuevo} actual={actual} waTomado={waTomado} onOtroCorreo={() => setPaso('correo')} onListo={onListo} />;
   return (

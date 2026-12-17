@@ -483,6 +483,27 @@ test.describe('caso 15: cambiar el correo tras entrar con contraseña', () => {
     await hoja.getByRole('button', { name: 'Cerrar' }).click();
     await expect(hoja).toBeHidden();
   });
+
+  // `k-s4b` en Mis datos: al pedir el código de hoy y al mandar «Tu correo nuevo», ya sin sesión. Un código (el de hoy).
+  test('la sesión se cerró: al pedir el código de hoy y al mandar «Tu correo nuevo», «Tu sesión se cerró.» con «Entrar», que regresa a Mis datos', async ({ page }, info) => {
+    const correo = `acceso-sesion15-${proyecto(info)}@prueba.mx`;
+    await entraConClave(page, correo);
+    await visit(page, '/cuenta/datos');
+    await page.context().clearCookies();
+    await page.getByRole('button', { name: 'Cambiar correo' }).click();
+    const { entrar } = await sesionCerrada(page, 'Mis datos', '/cuenta/datos');
+    await entrar.click();
+    await entrarYRegresar(page, correo, '/cuenta/datos');
+
+    await page.getByRole('button', { name: 'Cambiar correo' }).click();
+    await expect(page.getByRole('dialog', { name: 'Primero, tu código.' })).toBeVisible();
+    await escribirCodigo(page);
+    const nuevo = page.getByRole('dialog', { name: 'Tu correo nuevo' });
+    await nuevo.getByLabel('Tu correo nuevo').fill(`acceso-sesion15-nuevo-${proyecto(info)}@prueba.mx`);
+    await page.context().clearCookies();
+    await nuevo.getByRole('button', { name: 'Enviarme un código' }).click();
+    await sesionCerrada(page, 'Mis datos', '/cuenta/datos');
+  });
 });
 
 // ─── T14 (sesión 4): los flujos de la contraseña de la alumna, uno por caso ──────────────────────────────────────────
@@ -501,6 +522,36 @@ async function entraConClave(page: Page, correo: string, clave = CLAVE) {
   await page.getByLabel('Tu contraseña', { exact: true }).fill(clave);
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await page.waitForURL((u) => !u.pathname.startsWith('/entrar'));
+  await ready(page);
+}
+
+/**
+ * «Tu sesión se cerró» (`k-s4b`, sesión 4 de la página 2, aprobada el 2026-12-16): la hoja del código de Tu cuenta o de Mis
+ * datos se vuelve un aviso corto con el rótulo de su hoja, la ✕ y un solo botón, «Entrar», que va a Entrar con `volver`.
+ * Sin casillas, sin ligas y sin renglón de apoyo; el foco no queda en un campo (el teclado baja).
+ */
+async function sesionCerrada(page: Page, rotulo: 'Tu cuenta' | 'Mis datos', volver: string) {
+  const hoja = page.getByRole('dialog', { name: 'Tu sesión se cerró.' });
+  await expect(hoja.getByRole('heading', { name: 'Tu sesión se cerró.' })).toBeVisible();
+  await expect(hoja.getByText(rotulo, { exact: true })).toBeVisible();
+  await expect(hoja.getByRole('button', { name: 'Cerrar' })).toBeVisible();
+  const entrar = hoja.getByRole('link', { name: 'Entrar', exact: true });
+  await expect(entrar).toHaveAttribute('href', `/entrar?volver=${encodeURIComponent(volver)}`);
+  await expect(hoja.locator('input')).toHaveCount(0);
+  await expect(hoja.getByRole('button')).toHaveCount(1);
+  await expect(hoja.getByRole('link')).toHaveCount(1);
+  await expect(hoja.locator('p')).toHaveText([rotulo]);
+  await expect(hoja.getByText(/Reenviar en|Enviarme otro código|Escribir otro correo|Ya no uso ese correo|Entra de nuevo/)).toHaveCount(0);
+  return { hoja, entrar };
+}
+
+/** Desde Entrar (con `volver`), con su contraseña: de regreso a `ruta`, ya con sesión. */
+async function entrarYRegresar(page: Page, correo: string, ruta: string) {
+  await expect(page).toHaveURL(new RegExp(`/entrar\\?volver=${encodeURIComponent(ruta)}$`));
+  await page.getByLabel('Tu correo').fill(correo);
+  await page.getByLabel('Tu contraseña', { exact: true }).fill(CLAVE);
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await page.waitForURL((u) => u.pathname === ruta);
   await ready(page);
 }
 
@@ -769,6 +820,30 @@ test.describe('Tu cuenta › Contraseña', () => {
     await hoja.getByRole('button', { name: 'Guardar contraseña' }).click();
     await expect(page.getByText('Listo: ya tienes contraseña.', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: /^Contraseña/ })).toContainText('Cambiarla');
+  });
+
+  // `k-s4b`: la sesión se cerró (en otro aparato) y pide el código o lo escribe. Un código (el de «al escribirlo»).
+  test('la sesión se cerró: al pedir el código y al escribirlo, «Tu sesión se cerró.» con «Entrar», que regresa a Tu cuenta', async ({ page }, info) => {
+    const correo = `acceso-sesion-${proyecto(info)}@prueba.mx`;
+    await entraConClave(page, correo);
+    await visit(page, '/cuenta');
+    const renglon = page.getByRole('button', { name: /^Contraseña/ });
+    // Al pedirlo: ya sin sesión, la hoja abre en el aviso (no sale ningún código).
+    await page.context().clearCookies();
+    await renglon.click();
+    const { entrar } = await sesionCerrada(page, 'Tu cuenta', '/cuenta');
+    await entrar.click();
+    await entrarYRegresar(page, correo, '/cuenta');
+
+    // Al escribirlo: la hoja del código se vuelve el aviso, y la ✕ la cierra.
+    await renglon.click();
+    const hoja = page.getByRole('dialog');
+    await expect(hoja.getByRole('heading', { name: 'Escribe tu código.' })).toBeVisible();
+    await page.context().clearCookies();
+    await escribirCodigo(page);
+    await sesionCerrada(page, 'Tu cuenta', '/cuenta');
+    await hoja.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 });
 
