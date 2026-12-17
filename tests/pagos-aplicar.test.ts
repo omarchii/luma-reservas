@@ -328,3 +328,79 @@ describe('cobro.rechazado, cobro.fallido y cobro.vencido', () => {
     expect(await pagos()).toMatchObject([{ status: 'pendiente' }]);
   });
 });
+
+describe('reembolso.hecho, reembolso.fallido y reembolso.revertido', () => {
+  /** Una venta pagada en línea (recibo L-0001) con un reembolso de $500 a la pasarela, pendiente. */
+  async function conReembolso(referencia?: string) {
+    const c = await abierta();
+    await aplicar(pagado(c), confirma(c), ANTES);
+    const refundId = await reembolsoPasarelaDePrueba(db, { saleId: c.saleId, paymentId: c.paymentId, montoCents: 50000, referencia, now: ANTES });
+    return { ...c, refundId };
+  }
+  const deReembolso = (r: { refundId: string }, tipo: 'reembolso.hecho' | 'reembolso.fallido' | 'reembolso.revertido', extra: Partial<AvisoNormalizado> = {}) =>
+    avisoDe({ tipo, reembolsoId: r.refundId, montoCents: 50000, ...extra });
+  const reembolsos = () => db.select().from(refund);
+  const devoluciones = () => db.select({ prefix: receipt.prefix, number: receipt.number, status: receipt.status }).from(receipt).where(eq(receipt.kind, 'devolucion'));
+
+  it('hecho: con su referencia, su comprobante D- y su frase; dos veces se ignora', async () => {
+    const r = await conReembolso();
+    expect(await aplicar(deReembolso(r, 'reembolso.hecho', { referencia: 'rf_1' }))).toEqual({ result: 'aplicado', refundId: r.refundId });
+    expect(await reembolsos()).toMatchObject([{ status: 'hecho', doneAt: NOW, providerRef: 'rf_1' }]);
+    expect(await devoluciones()).toEqual([{ prefix: 'D-', number: 1, status: 'vigente' }]);
+    expect(await frases('venta.reembolso_hecho')).toEqual([{ actorId: null, entity: 'venta', entityId: r.saleId, summary: 'La pasarela devolvió $500 a Ana (D-0001)' }]);
+    expect(await aplicar(deReembolso(r, 'reembolso.hecho', { referencia: 'rf_1' }), null, LUEGO)).toEqual({ result: 'ignorado', note: NOTAS_AVISO.yaAplicado, refundId: r.refundId });
+    expect(await devoluciones()).toHaveLength(1);
+  });
+
+  it('fallido: con su código, a «Por revisar» y su frase; dos veces se ignora', async () => {
+    const r = await conReembolso('rf_1');
+    expect(await aplicar(deReembolso(r, 'reembolso.fallido', { referencia: 'rf_1', codigoFallo: 'tecnico' }))).toEqual({ result: 'aplicado', refundId: r.refundId });
+    expect(await reembolsos()).toMatchObject([{ status: 'fallido', failureCode: 'tecnico' }]);
+    expect(await db.select({ kind: moneyReview.kind, causeId: moneyReview.causeId }).from(moneyReview)).toEqual([{ kind: 'reembolso_fallido', causeId: r.refundId }]);
+    expect((await frases('venta.reembolso_fallido'))[0].summary).toBe('La pasarela no pudo devolver $500 a Ana');
+    expect(await aplicar(deReembolso(r, 'reembolso.fallido'), null, LUEGO)).toEqual({ result: 'ignorado', note: NOTAS_AVISO.yaAplicado, refundId: r.refundId });
+  });
+
+  it.each(['reembolso.revertido', 'reembolso.fallido'] as const)('%s sobre uno ya hecho: el dinero volvió, su D- se cancela y va a «Por revisar»', async (tipo) => {
+    const r = await conReembolso();
+    await aplicar(deReembolso(r, 'reembolso.hecho', { referencia: 'rf_1' }));
+    expect(await aplicar(deReembolso(r, tipo, { referencia: 'rf_1' }), null, LUEGO)).toEqual({ result: 'aplicado', refundId: r.refundId });
+    expect(await reembolsos()).toMatchObject([{ status: 'fallido' }]);
+    expect(await devoluciones()).toEqual([{ prefix: 'D-', number: 1, status: 'cancelado' }]);
+    expect(await db.select({ kind: moneyReview.kind }).from(moneyReview)).toEqual([{ kind: 'reembolso_fallido' }]);
+    expect((await frases('venta.reembolso_fallido'))[0].summary).toBe('La devolución de $500 a Ana (D-0001) se revirtió: el dinero volvió al estudio');
+  });
+
+  it.each(['reembolso.fallido', 'reembolso.revertido'] as const)('%s con otra referencia sobre uno hecho: no cuadra y su D- sigue (revisión del dinero, 2)', async (tipo) => {
+    const r = await conReembolso();
+    await aplicar(deReembolso(r, 'reembolso.hecho', { referencia: 'rf_1' }));
+    expect(await aplicar(deReembolso(r, tipo, { referencia: 'rf_viejo' }), null, LUEGO)).toEqual({ result: 'no_cuadra', note: NOTAS_AVISO.otraReferencia, refundId: r.refundId });
+    expect(await reembolsos()).toMatchObject([{ status: 'hecho', providerRef: 'rf_1' }]);
+    expect(await devoluciones()).toEqual([{ prefix: 'D-', number: 1, status: 'vigente' }]);
+    expect(await db.select().from(moneyReview)).toEqual([]);
+  });
+
+  it('fallido con otra referencia sobre uno pendiente: no cuadra y sigue pendiente', async () => {
+    const r = await conReembolso('rf_1');
+    expect(await aplicar(deReembolso(r, 'reembolso.fallido', { referencia: 'rf_viejo' }))).toEqual({ result: 'no_cuadra', note: NOTAS_AVISO.otraReferencia, refundId: r.refundId });
+    expect(await reembolsos()).toMatchObject([{ status: 'pendiente' }]);
+  });
+
+  it('lo que no espera: hecho sobre uno fallido, revertido sobre uno pendiente', async () => {
+    const r = await conReembolso();
+    expect(await aplicar(deReembolso(r, 'reembolso.revertido'))).toEqual({ result: 'no_cuadra', note: NOTAS_AVISO.noEspera, refundId: r.refundId });
+    await aplicar(deReembolso(r, 'reembolso.fallido'));
+    expect(await aplicar(deReembolso(r, 'reembolso.hecho', { referencia: 'rf_1' }), null, LUEGO)).toEqual({ result: 'no_cuadra', note: NOTAS_AVISO.noEspera, refundId: r.refundId });
+    expect(await reembolsos()).toMatchObject([{ status: 'fallido' }]);
+  });
+
+  it('no lo encuentra, otro monto u otra referencia: no cuadra', async () => {
+    const r = await conReembolso('rf_1');
+    expect(await aplicar(avisoDe({ tipo: 'reembolso.hecho', referencia: 'rf_de_nadie' }))).toEqual({ result: 'no_cuadra', note: NOTAS_AVISO.sinReembolso });
+    expect(await aplicar(deReembolso(r, 'reembolso.hecho', { montoCents: 100 }))).toEqual({ result: 'no_cuadra', note: NOTAS_AVISO.monto, refundId: r.refundId });
+    // `rf_2` no es de nadie: lo encuentra por su id, y su referencia ya anotada no es esa.
+    expect(await aplicar(deReembolso(r, 'reembolso.hecho', { referencia: 'rf_2' }))).toEqual({ result: 'no_cuadra', note: NOTAS_AVISO.otraReferencia, refundId: r.refundId });
+    expect(await aplicar(deReembolso(r, 'reembolso.hecho', { referencia: null }), null, NOW, 'conekta')).toEqual({ result: 'no_cuadra', note: NOTAS_AVISO.sinReembolso });
+    expect(await reembolsos()).toMatchObject([{ status: 'pendiente' }]);
+  });
+});
