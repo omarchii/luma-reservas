@@ -29,6 +29,8 @@ type Props = {
   label?: string;
   /** El texto del permiso. Puede llevar una liga: va fuera del control, dentro de la etiqueta. */
   children: React.ReactNode;
+  /** Para la caja de afuera (p. ej. quitar el margen de abajo del aviso con `short` donde no cuenta). */
+  className?: string;
 };
 
 /**
@@ -38,9 +40,9 @@ type Props = {
  * Su error va a 16 px del renglón (I15): 8 del gap más 8 de `mt-2`. Con `cerca`, a 10 (8 más 2). Con `short`, a 8.
  * Una liga dentro del texto se abre sin marcar la casilla (así lo hace el navegador).
  */
-export function AConsent({ id, checked, onChange, error, short, cerca, cuelga, required, label, children }: Props) {
+export function AConsent({ id, checked, onChange, error, short, cerca, cuelga, required, label, children, className }: Props) {
   return (
-    <div className={cn('flex flex-col gap-2', short && error && 'mb-2')}>
+    <div className={cn('flex flex-col gap-2', short && error && 'mb-2', className)}>
       {/* Con `short` (solo Términos de Tus datos), a 360 el texto va en un renglón: 8 del cuadro al texto y la letra un poco
           más junta (`.tel.a360 .ln.gl-dat .ga-ter .casilla{gap:8px;letter-spacing:-.01em}` de mas-3e-l.css). */}
       <div className={cn('flex min-h-11 gap-3', short ? 'items-center max-[380px]:gap-2 max-[380px]:tracking-[-.01em]' : 'items-start', cuelga && 'md:min-h-6')}>

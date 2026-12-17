@@ -218,6 +218,9 @@ export function ProfileStep({ step, account, termsVersion, onDone, onLeave }: St
               id="terminos"
               short
               required
+              // Con el teclado, el margen de abajo de su aviso no cuenta dentro de lo que rueda (`l-tec-err`,
+              // `.gl-kb .gl-rueda>.ga-ter{margin-bottom:0}`): del aviso a «Continuar» quedan los 20 de la casilla sin aviso (12 a 360).
+              className="group-data-[teclado]/hoja:mb-0"
               label="Acepto los Términos y el Aviso de privacidad."
               checked={terms}
               onChange={(v) => {
