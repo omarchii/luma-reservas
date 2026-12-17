@@ -116,16 +116,6 @@ describe('el recibo de un pago (spec §10)', () => {
     expect(row.issuedAt.getTime()).toBe(madrugada.getTime());
   });
 
-  it('el «D-» lleva el día de Cancún en que se devolvió, aunque se emita pasada la medianoche (revisión del dinero, 4)', async () => {
-    const v = await ventaDeCajaDePrueba(db, { studentId: ana, typeKey: '12', conRecibo: true, now: NOW });
-    const refundId = await devolverEnCaja(v.saleId, 60000, at('2026-11-23', '23:50'));
-    const madrugada = at('2026-11-24', '00:10');
-    const d = await db.transaction((tx) => emitirReciboDevolucionTx(tx, refundId, madrugada));
-    const row = await fila(d.receiptId);
-    expect(leerRecibo(row.snapshot).fecha).toBe('2026-11-23');
-    expect(row.issuedAt.getTime()).toBe(madrugada.getTime());
-  });
-
   it('el IVA, la razón social y el RFC salen del ajuste del momento; la dirección, de la guardada', async () => {
     await guardarReglas({ iva: { modo: 'desglosado', tasa: 16 }, recibo: { razonSocial: 'Lüma Pilates S. de R.L.', rfc: 'lpi201231ab1' } });
     await db.insert(setting).values({ key: 'direccion', value: { direccion: 'Calle 1, Local 2', cp: '77500', ciudad: 'Cancún', estado: 'Quintana Roo', enlaceMapa: 'https://maps.app.goo.gl/abc' } });
@@ -216,6 +206,16 @@ describe('el comprobante de una devolución (spec §10)', () => {
     expect(s.pagos).toEqual([{ forma: 'pasarela', montoCents: 60000, marca: 'mastercard', ultimos4: '5100', cartera: null, meses: null }]);
     expect(s.tipo === 'devolucion' && s.devuelveDe).toBeNull();
     await expect(db.transaction((tx) => emitirReciboDevolucionTx(tx, r.id, NOW))).rejects.toThrow(/ya tiene su comprobante/);
+  });
+
+  it('el «D-» lleva el día de Cancún en que se devolvió, aunque se emita pasada la medianoche (revisión del dinero, 4)', async () => {
+    const v = await ventaDeCajaDePrueba(db, { studentId: ana, typeKey: '12', conRecibo: true, now: NOW });
+    const refundId = await devolverEnCaja(v.saleId, 60000, at('2026-11-23', '23:50'));
+    const madrugada = at('2026-11-24', '00:10');
+    const d = await db.transaction((tx) => emitirReciboDevolucionTx(tx, refundId, madrugada));
+    const row = await fila(d.receiptId);
+    expect(leerRecibo(row.snapshot).fecha).toBe('2026-11-23');
+    expect(row.issuedAt.getTime()).toBe(madrugada.getTime());
   });
 });
 
