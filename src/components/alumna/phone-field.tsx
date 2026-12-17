@@ -142,8 +142,12 @@ export function APhoneField({ id, label, icon, value, onChange, error, country: 
     };
     const fuera = (e: MouseEvent) => {
       const t = e.target as Node;
+      // Cada `pointerdown` vale para un solo `click`: un clic de teclado (Enter o espacio, sin `pointerdown`, en 0 y 0) no se
+      // compara con el toque de antes.
+      const desde = inicio;
+      inicio = null;
       if (hojaConTeclado()) {
-        if (inicio && Math.hypot(e.clientX - inicio.x, e.clientY - inicio.y) > 10) return;
+        if (desde && Math.hypot(e.clientX - desde.x, e.clientY - desde.y) > 10) return;
         if (!fueraEnLaHoja(t)) return;
         setOpen(false);
         if (!esControl(t)) input.current?.focus({ preventScroll: true });

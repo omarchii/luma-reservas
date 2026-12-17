@@ -100,9 +100,7 @@ test.describe('Mis datos, con Sofía', () => {
       // Tocar fuera (el título), la bandera otra vez o Esc: la lista se cierra, el foco vuelve al número y la hoja a su alto
       // (decidido por el usuario al ver la tanda 9: el teclado se queda).
       const bandera = hoja.getByRole('button', { name: /^País: México, \+52/ });
-      const cierra = async (como: () => Promise<void>) => {
-        await bandera.click();
-        await expect(buscador).toBeFocused();
+      const seCierra = async (como: () => Promise<void>) => {
         await como();
         await expect(buscador).toHaveCount(0);
         await expect(numero).toBeFocused();
@@ -110,13 +108,18 @@ test.describe('Mis datos, con Sofía', () => {
         await quieta();
         expect(Math.round((await hoja.boundingBox())!.height), `a ${width}`).toBe(cerrada);
       };
-      await hoja.getByRole('heading', { name: 'Tu celular' }).click();
-      await expect(buscador).toHaveCount(0);
-      await expect(numero).toBeFocused();
+      const cierra = async (como: () => Promise<void>) => {
+        await bandera.click();
+        await expect(buscador).toBeFocused();
+        await seCierra(como);
+      };
+      await seCierra(() => hoja.getByRole('heading', { name: 'Tu celular' }).click());
       await cierra(() => bandera.click());
       await cierra(() => page.keyboard.press('Escape'));
       await bandera.click();
       await expect(buscador).toBeFocused();
+      // Escoger después de buscar.
+      await buscador.fill('col');
       // Escoger: se cierra, el foco al número y la hoja vuelve a su alto.
       await page.getByRole('option', { name: /^Colombia/ }).click();
       await expect(buscador).toHaveCount(0);
