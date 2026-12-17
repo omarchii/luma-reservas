@@ -1,3 +1,11 @@
+-- A4 · Antes de todo: si alguien tiene ocupada una tabla más de 15 s, la migración se deshace entera y el despliegue se
+-- lanza otra vez (nada queda a medias); así el servidor viejo nunca se queda congelado esperando detrás de un ALTER.
+SET LOCAL lock_timeout = '15s';--> statement-breakpoint
+-- A4 · Candado de las tablas del 2, en el orden en que las toma una venta del 2 (paquete, movimiento de clases, venta,
+-- pago) y de una vez en el grado que piden los ALTER de abajo, para que no haya subida de grado a media migración: una
+-- venta del servidor viejo que ya empezó termina antes; una que llega después espera aquí desde su primera lectura, y al
+-- soltarse la rechaza el congelado (spec §16, paso 3; B6). Si se regenera la migración, va otra vez arriba.
+LOCK TABLE "student_package", "credit_movement", "package_sale", "package_sale_payment" IN ACCESS EXCLUSIVE MODE;--> statement-breakpoint
 CREATE TABLE "cash_cut" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"number" integer NOT NULL,
@@ -720,6 +728,16 @@ CREATE CONSTRAINT TRIGGER refund_revisado AFTER INSERT OR UPDATE ON "refund" DEF
 -- A3 · Las ventas del 2 pasan a las tablas nuevas (spec del dinero §16, pasos 4 a 8; §10, «Migradas del 2»). Escrito a mano:
 -- si se vuelve a generar la migración, se pega de nuevo después de A2. Va después de todo el DDL (I6).
 -- A4 · aquí, antes de la copia, va el congelado de las tablas del 2 (B6). Lo pega la tarea A4 justo debajo de este renglón.
+CREATE OR REPLACE FUNCTION package_sale_no_change() RETURNS trigger AS $$
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    RAISE EXCEPTION 'La caja cambió: vuelve a abrir «Vender paquete».';
+  END IF;
+  RAISE EXCEPTION 'Las ventas y sus pagos no se editan ni se borran';
+END;
+$$ LANGUAGE plpgsql;--> statement-breakpoint
+CREATE TRIGGER package_sale_no_insert BEFORE INSERT ON "package_sale" FOR EACH ROW EXECUTE FUNCTION package_sale_no_change();--> statement-breakpoint
+CREATE TRIGGER package_sale_payment_no_insert BEFORE INSERT ON "package_sale_payment" FOR EACH ROW EXECUTE FUNCTION package_sale_no_change();--> statement-breakpoint
 -- 1. Antes de copiar, las ventas del 2 que no cuadran frenan la migración, todas con su id (el 2 nunca lo revisó en la base).
 DO $$
 DECLARE

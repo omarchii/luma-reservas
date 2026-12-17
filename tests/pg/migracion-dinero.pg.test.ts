@@ -495,3 +495,105 @@ describe('la base deja pasar exactamente las flechas de src/lib/dinero/estados.t
     if (err !== null) expect(mensajeDe(err)).toContain(de === 'error' ? dice(de, a) : 'El aviso ya se aplicó: no cambia.');
   });
 });
+
+/** Espera a que haya `n` conexiones de esa base detenidas por un candado (overlap.ts cuenta todo el servidor). */
+async function esperanCandado(base: string, n: number) {
+  const hasta = Date.now() + 15_000;
+  for (;;) {
+    const r = await ctx.db.execute<{ n: number }>(sql`select count(*)::int as n from pg_stat_activity where wait_event_type = 'Lock' and datname = ${base}`);
+    if (r.rows[0].n >= n) return;
+    if (Date.now() > hasta) throw new Error(`En ${base} no llegaron ${n} a esperar un candado`);
+    await new Promise((listo) => setTimeout(listo, 25));
+  }
+}
+
+describe('B6: las ventas del 2 se congelan antes de copiarse (A4)', () => {
+  const CAJA = 'La caja cambió: vuelve a abrir «Vender paquete».';
+  const insertarDel2 = (db: Db, alumna: string, paquete: string) =>
+    db.execute(sql`
+      insert into package_sale (id, package_id, student_id, total_cents, list_price_cents, cortesia, sold_by, created_at)
+      values (${randomUUID()}, ${paquete}, ${alumna}, 210000, 210000, false, 'gaby', now())`);
+
+  it('después de migrar, las tablas del 2 no aceptan altas; editar y borrar siguen sin dejarse', async () => {
+    const db = await baseCon('b6_despues', antes);
+    const { alumna, paqueteLibre } = await unaVenta2(db);
+    await migrate(db, { migrationsFolder: CARPETA_MIGRACIONES });
+    expect(mensajeDe(await falla(insertarDel2(db, alumna, paqueteLibre)))).toContain(CAJA);
+    const [vieja] = (await db.execute<{ id: string }>(sql`select id from package_sale`)).rows;
+    const pago = falla(db.execute(sql`insert into package_sale_payment (id, sale_id, method, amount_cents, created_at) values (${randomUUID()}, ${vieja.id}, 'tarjeta', 1000, now())`));
+    expect(mensajeDe(await pago)).toContain(CAJA);
+    expect(mensajeDe(await falla(db.execute(sql`update package_sale set sold_by = 'otra'`)))).toContain('Las ventas y sus pagos no se editan ni se borran');
+    expect(mensajeDe(await falla(db.execute(sql`delete from package_sale_payment`)))).toContain('Las ventas y sus pagos no se editan ni se borran');
+    expect(await cuenta(db, 'package_sale')).toBe(1);
+  });
+
+  it('una venta del servidor viejo a media migración espera el candado y después la rechaza el congelado', async () => {
+    const db = await baseCon('b6_media', antes);
+    const { alumna, paqueteLibre } = await unaVenta2(db);
+    const url = ctx.url.replace(/\/luma$/, '/b6_media');
+    const sostiene = createDb(url);
+    const viejo = createDb(url);
+    abiertas.push(sostiene, viejo);
+    let tomado!: () => void;
+    const yaTomado = new Promise<void>((listo) => (tomado = listo));
+    let soltar!: () => void;
+    const suelta = new Promise<void>((listo) => (soltar = listo));
+    // Otra conexión toma `setting`: la migración se detiene al armar los recibos (lee la dirección), cuando ya tiene
+    // bloqueadas las tablas del 2 desde el principio. `setting` se suelta en milisegundos, lejos del lock_timeout de 15 s.
+    const h = sostiene.transaction(async (tx) => {
+      await tx.execute(sql`lock table "setting" in access exclusive mode`);
+      tomado();
+      await suelta;
+    });
+    await yaTomado;
+    const migrando = falla(migrate(db, { migrationsFolder: CARPETA_MIGRACIONES }));
+    await esperanCandado('b6_media', 1);
+    const vieja = falla(insertarDel2(viejo, alumna, paqueteLibre));
+    await esperanCandado('b6_media', 2);
+    soltar();
+    await h;
+    expect(await migrando).toBeNull();
+    expect(mensajeDe(await vieja)).toContain(CAJA);
+    expect(await cuenta(db, 'package_sale')).toBe(1);
+    expect(await cuenta(db, 'sale')).toBe(1);
+  });
+
+  it('una venta vieja que ya leyó student_package cuando empieza la migración: la migración la espera entera, sin abrazo mortal', async () => {
+    const db = await baseCon('b6_leyo', antes);
+    const { alumna } = await unaVenta2(db);
+    const viejo = createDb(ctx.url.replace(/\/luma$/, '/b6_leyo'));
+    abiertas.push(viejo);
+    let leido!: () => void;
+    const yaLeyo = new Promise<void>((listo) => (leido = listo));
+    let seguir!: () => void;
+    const sigue = new Promise<void>((listo) => (seguir = listo));
+    // Como la venta del 2 (grantPackageTx): primero lee los paquetes de la alumna; después da de alta paquete, venta y pago.
+    const venta = falla(
+      viejo.transaction(async (tx) => {
+        const [uno] = (await tx.execute<{ type_id: string }>(sql`select type_id from student_package where student_id = ${alumna} limit 1`)).rows;
+        leido();
+        await sigue;
+        const paquete = randomUUID();
+        const id = randomUUID();
+        await tx.execute(sql`
+          insert into student_package (id, student_id, type_id, name, classes, starts_on, expires_on, validity_days, origin, created_at)
+          values (${paquete}, ${alumna}, ${uno.type_id}, '12 clases', 12, '2027-01-19', '2027-02-17', 30, 'recepcion', now())`);
+        await tx.execute(sql`
+          insert into package_sale (id, package_id, student_id, total_cents, list_price_cents, cortesia, sold_by, created_at)
+          values (${id}, ${paquete}, ${alumna}, 210000, 210000, false, 'gaby', now())`);
+        await tx.execute(sql`insert into package_sale_payment (id, sale_id, method, amount_cents, created_at) values (${randomUUID()}, ${id}, 'efectivo', 210000, now())`);
+      }),
+    );
+    await yaLeyo;
+    const migrando = falla(migrate(db, { migrationsFolder: CARPETA_MIGRACIONES }));
+    // La migración espera en su candado de arriba a que la venta termine, no a media migración.
+    await esperanCandado('b6_leyo', 1);
+    seguir();
+    expect(await venta).toBeNull();
+    expect(await migrando).toBeNull();
+    // La venta entró antes del congelado: se copió con la otra.
+    expect(await cuenta(db, 'package_sale')).toBe(2);
+    expect(await cuenta(db, 'sale')).toBe(2);
+    expect(await cuenta(db, 'receipt')).toBe(2);
+  });
+});

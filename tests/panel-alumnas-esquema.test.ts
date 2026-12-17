@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
-import { booking, packageAdjustment, packageSale, packageSalePayment, studentNote, user } from '@/db/schema';
+import { booking, packageAdjustment, packageSale, packageSalePayment, studentNote } from '@/db/schema';
 import { grantPackage } from '@/lib/booking/packages';
 import { syncCatalog } from '@/lib/permissions/service';
 import { createTestDb, makeMember } from './helpers/db';
@@ -11,64 +11,17 @@ import { SISTEMA, at, fillClass, makeClass, makeStudent, makeStudio } from './he
 const NOW = at('2026-11-23', '10:00');
 
 describe('tablas de Alumnas del panel', () => {
-  it('una venta por paquete, con el id que manda la pantalla; cortesía si y solo si el total es $0', async () => {
+  it('las ventas del 2 quedaron congeladas con el 3a: sus tablas ya no aceptan altas (spec del dinero §16; B6)', async () => {
     const db = await createTestDb();
     await makeStudio(db);
     const ana = await makeStudent(db, 'Ana');
     const pkg = await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '12' }, NOW);
-    const venta = { id: randomUUID(), packageId: pkg, studentId: ana, totalCents: 210000, listPriceCents: 210000, createdAt: NOW };
-    await db.insert(packageSale).values(venta);
-    // El mismo paquete no se vende dos veces, ni se repite el id de una venta.
-    await expect(db.insert(packageSale).values({ ...venta, id: randomUUID() })).rejects.toThrow();
-    const otro = await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '3' }, NOW);
-    await expect(db.insert(packageSale).values({ ...venta, packageId: otro })).rejects.toThrow();
-    const nueva = { id: randomUUID(), packageId: otro, studentId: ana, listPriceCents: 60000, createdAt: NOW };
-    await expect(db.insert(packageSale).values({ ...nueva, totalCents: -1 })).rejects.toThrow();
-    await expect(db.insert(packageSale).values({ ...nueva, totalCents: 0 })).rejects.toThrow(); // $0 sin ser cortesía
-    await expect(db.insert(packageSale).values({ ...nueva, totalCents: 60000, cortesia: true })).rejects.toThrow(); // cortesía con monto
-    await expect(db.insert(packageSale).values({ ...nueva, totalCents: 0, listPriceCents: -1, cortesia: true })).rejects.toThrow();
-    await db.insert(packageSale).values({ ...nueva, totalCents: 0, cortesia: true });
-  });
-
-  it('borrar a quien vendió no choca con el disparador: `sold_by` no es llave foránea (como `credit_movement.actor_id`)', async () => {
-    const db = await createTestDb();
-    await syncCatalog(db);
-    await makeStudio(db);
-    const ana = await makeStudent(db, 'Ana');
-    const vendedora = await makeMember(db, { role: 'recepcion' });
-    const pkg = await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '12' }, NOW);
-    const id = randomUUID();
-    await db.insert(packageSale).values({ id, packageId: pkg, studentId: ana, totalCents: 210000, listPriceCents: 210000, soldBy: vendedora.id, createdAt: NOW });
-    await db.delete(user).where(eq(user.id, vendedora.id));
-    expect((await db.select().from(packageSale).where(eq(packageSale.id, id)))[0].soldBy).toBe(vendedora.id);
-  });
-
-  it('los pagos: forma conocida, monto positivo, una línea por forma; ventas y pagos no se editan ni se borran', async () => {
-    const db = await createTestDb();
-    await makeStudio(db);
-    const ana = await makeStudent(db, 'Ana');
-    const pkg = await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '12' }, NOW);
-    const saleId = randomUUID();
-    await db.insert(packageSale).values({ id: saleId, packageId: pkg, studentId: ana, totalCents: 210000, listPriceCents: 210000, createdAt: NOW });
-    await db.insert(packageSalePayment).values([
-      { saleId, method: 'efectivo', amountCents: 100000, createdAt: NOW },
-      { saleId, method: 'tarjeta', amountCents: 110000, createdAt: NOW },
-    ]);
-    await expect(db.insert(packageSalePayment).values({ saleId, method: 'efectivo', amountCents: 1, createdAt: NOW })).rejects.toThrow();
-    await expect(db.insert(packageSalePayment).values({ saleId, method: 'cheque' as never, amountCents: 1, createdAt: NOW })).rejects.toThrow();
-    await expect(db.insert(packageSalePayment).values({ saleId, method: 'transferencia', amountCents: 0, createdAt: NOW })).rejects.toThrow();
     // Drizzle envuelve el error ("Failed query: …"); el texto del disparador viene en `cause`.
-    const blocked = { cause: { message: expect.stringMatching(/no se editan ni se borran/) } };
-    await expect(db.update(packageSale).set({ totalCents: 1 }).where(eq(packageSale.id, saleId))).rejects.toMatchObject(blocked);
-    await expect(db.update(packageSalePayment).set({ amountCents: 1 }).where(eq(packageSalePayment.saleId, saleId))).rejects.toMatchObject(blocked);
-    await expect(db.delete(packageSalePayment).where(eq(packageSalePayment.saleId, saleId))).rejects.toMatchObject(blocked);
-    // Una venta sin pagos (cortesía): su DELETE no choca con la llave de los pagos, solo con el disparador.
-    const regalo = await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '3' }, NOW);
-    const cortesiaId = randomUUID();
-    await db.insert(packageSale).values({ id: cortesiaId, packageId: regalo, studentId: ana, totalCents: 0, listPriceCents: 60000, cortesia: true, createdAt: NOW });
-    await expect(db.delete(packageSale).where(eq(packageSale.id, cortesiaId))).rejects.toMatchObject(blocked);
-    expect(await db.select().from(packageSale)).toHaveLength(2);
-    expect(await db.select().from(packageSalePayment)).toHaveLength(2);
+    const congelada = { cause: { message: expect.stringMatching(/La caja cambió: vuelve a abrir «Vender paquete»\./) } };
+    const id = randomUUID();
+    await expect(db.insert(packageSale).values({ id, packageId: pkg, studentId: ana, totalCents: 210000, listPriceCents: 210000, createdAt: NOW })).rejects.toMatchObject(congelada);
+    await expect(db.insert(packageSalePayment).values({ saleId: id, method: 'efectivo', amountCents: 210000, createdAt: NOW })).rejects.toMatchObject(congelada);
+    expect(await db.select().from(packageSale)).toEqual([]);
   });
 
   it('una sola devolución en pie por reserva; deshecha, se puede devolver otra vez; el orden siempre crece', async () => {
