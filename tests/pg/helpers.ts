@@ -44,7 +44,8 @@ const removeDir = (dir: string) => {
 export async function startRealPostgres(): Promise<RealPostgres> {
   const dir = mkdtempSync(join(tmpdir(), 'luma-pg-'));
   const port = await freePort();
-  const pg = new EmbeddedPostgres({ databaseDir: dir, user: 'luma', password: 'luma', port, persistent: false });
+  // UTF-8 como producción y la CI: en Windows, initdb toma la codificación del sistema (WIN1252) y no acepta «→» ni otros caracteres.
+  const pg = new EmbeddedPostgres({ databaseDir: dir, user: 'luma', password: 'luma', port, persistent: false, initdbFlags: ['--encoding=UTF8', '--locale=C'] });
   const extra: Db[] = [];
   let db: Db | undefined;
   const shutdown = async () => {
