@@ -323,3 +323,59 @@ export async function runPagosTick(db: Db, now: Date): Promise<Record<string, nu
   }
   return out;
 }
+
+/**
+ * Toma el paso de este minuto solo si el anterior fue hace 50 segundos o más, en una sola sentencia: si dos procesos lo
+ * intentan a la vez, solo a uno le devuelve la fila (igual que `claimBookingTick`).
+ */
+export async function claimPagosTick(db: Db, now: Date): Promise<boolean> {
+  const value = now.toISOString();
+  const before = new Date(now.getTime() - 50_000).toISOString();
+  const rows = await db
+    .insert(systemState)
+    .values({ key: 'pagos.reloj', value })
+    .onConflictDoUpdate({
+      target: systemState.key,
+      set: { value, updatedAt: sql`now()` },
+      setWhere: sql`(${systemState.value} #>> '{}')::timestamptz <= ${before}::timestamptz`,
+    })
+    .returning({ key: systemState.key });
+  return rows.length > 0;
+}
+
+// Como el de reservas: el reloj del proceso vive en globalThis, para que un segundo `register` no arranque otro.
+const globalForClock = globalThis as unknown as { __lumaPagosClock?: ReturnType<typeof setInterval> };
+
+/**
+ * En el servidor: al arrancar y cada minuto. Nunca lanza: un fallo solo se anota. Si un paso todavía no termina cuando
+ * toca el siguiente, este proceso se lo salta. Una sola vez por proceso: devuelve false si ya estaba corriendo.
+ */
+export function startPagosClock(getDb: () => Db): boolean {
+  if (globalForClock.__lumaPagosClock) return false;
+  let running = false;
+  const tick = () => {
+    if (running) return;
+    running = true;
+    void Promise.resolve()
+      .then(async () => {
+        const db = getDb();
+        const now = new Date();
+        if (await claimPagosTick(db, now)) await runPagosTick(db, now);
+      })
+      .catch((err) => console.error('[pagos] falló el reloj', err))
+      .finally(() => {
+        running = false;
+      });
+  };
+  const t = setInterval(tick, MIN);
+  t.unref?.();
+  globalForClock.__lumaPagosClock = t;
+  tick();
+  return true;
+}
+
+/** Detiene el reloj de pagos del proceso (para las pruebas). */
+export function stopPagosClock() {
+  clearInterval(globalForClock.__lumaPagosClock);
+  globalForClock.__lumaPagosClock = undefined;
+}

@@ -14,6 +14,7 @@ export type StateKey =
   | 'permisos.reparto.caja' // cuándo se repartieron los permisos de Caja (dinero, 3a) a las cuentas que ya existían: { at, dados }
   | 'permisos.reparto.nota-todas' // cuándo se repartió «Escribir la nota en todas las clases» a Gerencia y Recepción que ya tenían la nota, y a Soporte: { at, dados }
   | 'reservas.reloj' // fecha ISO del último paso del reloj de reservas
+  | 'pagos.reloj' // fecha ISO del último paso del reloj de pagos (3a)
   | 'reservas.clases_hasta' // hasta qué día (de Cancún) ya se crearon las clases desde el horario semanal
   | 'web.horario_revisado' // último día (de Cancún) en que el reloj revisó si un cambio del horario entraba a los próximos 7 días (para reconstruir la web)
   | 'web.reconstruir_pendiente' // fecha ISO del último intento de reconstruir la web que no salió, o la que hace que el reloj pida al cerrar el minuto de juntar guardadas (la fila se borra cuando sale)

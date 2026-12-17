@@ -9,7 +9,7 @@ import { NOTAS_AVISO } from '@/lib/pagos/aplicar';
 import { recibirAviso } from '@/lib/pagos/aviso';
 import type * as Conductores from '@/lib/pagos/conductores';
 import { conductorDe } from '@/lib/pagos/conductores';
-import { TOPE_POR_VUELTA, direccionDeCompra, runPagosTick } from '@/lib/pagos/reloj';
+import { TOPE_POR_VUELTA, claimPagosTick, direccionDeCompra, runPagosTick, startPagosClock, stopPagosClock } from '@/lib/pagos/reloj';
 import { PasarelaLentaError } from '@/lib/pagos/tipos';
 import { at, makeStudent, makeStudio } from './helpers/booking';
 import { avisoDe, cobroEs } from './helpers/avisos';
@@ -399,5 +399,31 @@ describe('avisos (spec §7, pasos 4 y 5)', () => {
     expect((await runPagosTick(db, min(10))).avisos).toBe(0);
     expect(pasarela.traducirAviso).not.toHaveBeenCalled();
     expect(await db.select({ result: gatewayEvent.result }).from(gatewayEvent)).toEqual([{ result: 'error' }]);
+  });
+});
+
+describe('el paso del reloj de pagos', () => {
+  it('solo un proceso toma cada minuto (clave pagos.reloj)', async () => {
+    expect(await claimPagosTick(db, NOW)).toBe(true);
+    expect(await claimPagosTick(db, new Date(NOW.getTime() + 10_000))).toBe(false);
+    expect(await claimPagosTick(db, min(1))).toBe(true);
+  });
+
+  it('arranca una sola vez por proceso', () => {
+    const own = db;
+    try {
+      expect(startPagosClock(() => own)).toBe(true);
+      expect(startPagosClock(() => own)).toBe(false);
+    } finally {
+      stopPagosClock();
+    }
+    expect(startPagosClock(() => own)).toBe(true);
+    stopPagosClock();
+  });
+
+  it('un paso que falla queda en −1 y los demás siguen', async () => {
+    await vence();
+    h.conductor = new Error('PAYMENTS_PROVIDER no válido');
+    expect(await runPagosTick(db, NOW)).toEqual({ vencer: -1, sin_referencia: 0, reembolsos: 0, avisos: 0 });
   });
 });
