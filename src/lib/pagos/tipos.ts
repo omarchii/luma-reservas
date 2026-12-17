@@ -1,0 +1,121 @@
+import type { EventType, MotivoRechazo, Provider } from '@/db/schema';
+
+/**
+ * La capa de pagos (spec §6): un conductor por pasarela, todos con esta forma. Las llaves van en variables de entorno,
+ * nunca en la base, y cambiar de pasarela es escribir otro conductor. Todo en centavos de peso (MXN).
+ * Llamar a la pasarela nunca ocurre a media transacción (spec §2, regla 8): primero se guarda, luego se llama con una
+ * clave que impide repetir (el id del pago o del reembolso), luego se anota el resultado.
+ */
+
+/** Lo que la pasarela dice del medio de pago. Nunca el número de la tarjeta (spec §2, regla 5). */
+export type DetallePago = { marca?: string; ultimos4?: string; cartera?: 'apple_pay' | 'google_pay'; meses?: number };
+
+/**
+ * Un aviso de la pasarela, ya traducido (spec §6). `pagoId` y `reembolsoId` son nuestros ids, de los metadatos del cobro.
+ * Un aviso que mueve dinero nunca queda como `otro` a secas: si el conductor no lo sabe traducir, lo deja en `otro` con
+ * `mueveDinero: true`, y la aplicación lo deja `no_cuadra` y en «Por revisar» (spec §7).
+ * `cobradoEn`: la hora del cobro según la pasarela (la que guarda `payment.paid_at` en línea; spec 3b §6.2).
+ * `codigoFallo`: en `cobro.rechazado` y `cobro.fallido`, el motivo traducido a uno de los seis (spec 3b §4); el conductor
+ * manda a `tecnico` el que no conoce. Lo escribe la aplicación en `payment.failure_code`.
+ */
+export type AvisoNormalizado = {
+  eventoId: string;
+  tipo: EventType;
+  referencia: string | null;
+  pagoId: string | null;
+  reembolsoId: string | null;
+  montoCents: number | null;
+  moneda: string | null;
+  detalle: DetallePago | null;
+  cobradoEn: Date | null;
+  codigoFallo: MotivoRechazo | null;
+  mueveDinero: boolean;
+};
+
+/**
+ * Lo que la pasarela dice de un cobro al consultarlo: para confirmar un aviso (I9) o por si un aviso se perdió.
+ * `en_proceso`: la pasarela aún no decide (una verificación del banco, un SPEI en camino); el reloj espera (spec 3b §6.6).
+ */
+export type EstadoCobro = {
+  estado: 'pendiente' | 'en_proceso' | 'pagado' | 'fallido' | 'vencido' | 'no_existe';
+  referencia: string | null;
+  montoCents: number | null;
+  moneda: string | null;
+  detalle: DetallePago | null;
+  cobradoEn: Date | null;
+  codigoFallo: MotivoRechazo | null;
+};
+
+export type EstadoReembolso = { estado: 'pendiente' | 'hecho' | 'fallido' | 'no_existe'; referencia: string | null; codigoFallo: string | null };
+
+/**
+ * Lo que la pasarela sabe hacer: los ajustes solo ofrecen eso (spec §6). `ventanaClaveHoras`: cuánto vale la clave que
+ * impide repetir (Stripe: 24). Pasado ese tiempo, antes de pedir otra vez se busca por nuestro id (I10).
+ * De la spec 3b (§15, fila 5): `reintentoMismoCobro`, si tras un rechazo se reintenta en el mismo cobro (entonces
+ * reintentar no crea otro pago); `origenes`, los dominios que carga su pieza (la CSP de `/compra/*` los abre); `modo`,
+ * si sus llaves son de prueba o reales.
+ */
+export type Capacidades = {
+  embebido: boolean;
+  applePay: boolean;
+  googlePay: boolean;
+  meses: boolean;
+  spei: boolean;
+  link: boolean;
+  huellaTarjeta: boolean;
+  reembolsoParcial: boolean;
+  ventanaClaveHoras: number;
+  reintentoMismoCobro: boolean;
+  origenes: string[];
+  modo: 'prueba' | 'real';
+};
+
+/**
+ * `pagoId` es la clave que impide cobrar dos veces y va también en los metadatos del cobro. `volverA`: la dirección de
+ * la compra, a donde la pasarela la regresa (spec 3b §15, fila 4).
+ */
+export type PedidoCobro = {
+  pagoId: string;
+  montoCents: number;
+  alumna: { id: string; nombre: string; correo: string | null } | null;
+  descripcion: string;
+  vence: Date;
+  forma: 'tarjeta' | 'spei';
+  volverA: string;
+};
+
+/** La referencia del cobro y lo que necesita la pantalla: los datos de la pieza embebida o a dónde mandarla. */
+export type CobroCreado = { referencia: string; pantalla: { tipo: 'embebido'; datos: Record<string, unknown> } | { tipo: 'redirigir'; url: string } };
+
+export interface Conductor {
+  proveedor: Provider;
+  capacidades(): Capacidades;
+  crearCobro(p: PedidoCobro): Promise<CobroCreado>;
+  /** Por referencia, o por nuestro id del pago (lo busca en los metadatos). */
+  consultarCobro(q: { referencia?: string; pagoId?: string }): Promise<EstadoCobro>;
+  /** Si se pudo (no todas las pasarelas lo permiten). */
+  cancelarCobro(referencia: string): Promise<boolean>;
+  /** `reembolsoId` es la clave que impide devolver dos veces y va en los metadatos. */
+  reembolsar(p: { referenciaPago: string; montoCents: number; reembolsoId: string }): Promise<EstadoReembolso>;
+  consultarReembolso(q: { referencia?: string; reembolsoId?: string }): Promise<EstadoReembolso>;
+  /** Revisa la firma y traduce. Con la firma mala lanza FirmaInvalidaError (la ruta responde 400 y nada más). */
+  leerAviso(cuerpo: string, encabezados: Headers): AvisoNormalizado;
+  /** Traduce un aviso ya guardado (`gateway_event.raw`), sin firma: lo usa el reloj de pagos para volver a aplicarlo. */
+  traducirAviso(raw: unknown): AvisoNormalizado;
+}
+
+/** La firma del aviso no es válida, o el aviso no se puede leer: la ruta del aviso responde 400 y no guarda nada. */
+export class FirmaInvalidaError extends Error {
+  constructor(motivo = 'La firma del aviso no es válida') {
+    super(motivo);
+    this.name = 'FirmaInvalidaError';
+  }
+}
+
+/** La pasarela no respondió a tiempo (`conTope`). Es una falla pasajera: se reintenta con la misma clave. */
+export class PasarelaLentaError extends Error {
+  constructor(readonly ms: number) {
+    super(`La pasarela no respondió en ${ms} ms`);
+    this.name = 'PasarelaLentaError';
+  }
+}

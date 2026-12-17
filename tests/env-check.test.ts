@@ -116,4 +116,23 @@ describe('checkEnv (al arrancar)', () => {
     expect(() => checkEnv({ ...prod, VAPID_PUBLIC_KEY: 'mal' })).toThrow('pnpm avisos:llaves');
     expect(() => checkEnv({ NODE_ENV: 'development' })).not.toThrow();
   });
+
+  // El cobro en línea (3a, spec §6): sin PAYMENTS_PROVIDER arranca y no se cobra en línea.
+  it('sin PAYMENTS_PROVIDER arranca, en producción y en local', () => {
+    expect(() => checkEnv(prod)).not.toThrow();
+    expect(() => checkEnv({ NODE_ENV: 'development' })).not.toThrow();
+  });
+
+  it('el cobro simulado no arranca en producción, salvo con PAGOS_SIMULADO_PERMITIR=1', () => {
+    const llave = 'k'.repeat(32);
+    expect(() => checkEnv({ ...prod, PAYMENTS_PROVIDER: 'simulado', PAGOS_SIMULADO_LLAVE: llave })).toThrow('PAYMENTS_PROVIDER=simulado no se permite en producción');
+    expect(() => checkEnv({ ...prod, PAYMENTS_PROVIDER: 'simulado', PAGOS_SIMULADO_LLAVE: llave, PAGOS_SIMULADO_PERMITIR: '1' })).not.toThrow();
+  });
+
+  it('el cobro simulado pide su llave también en local; conekta, stripe o un valor mal escrito no arrancan', () => {
+    expect(() => checkEnv({ NODE_ENV: 'development', PAYMENTS_PROVIDER: 'simulado' })).toThrow('PAYMENTS_PROVIDER=simulado necesita PAGOS_SIMULADO_LLAVE');
+    expect(() => checkEnv({ NODE_ENV: 'development', PAYMENTS_PROVIDER: 'simulado', PAGOS_SIMULADO_LLAVE: 'k'.repeat(32) })).not.toThrow();
+    expect(() => checkEnv({ ...prod, PAYMENTS_PROVIDER: 'conekta' })).toThrow('PAYMENTS_PROVIDER=conekta todavía no tiene conductor');
+    expect(() => checkEnv({ NODE_ENV: 'development', PAYMENTS_PROVIDER: 'Simulado' })).toThrow('PAYMENTS_PROVIDER no válido: "Simulado"');
+  });
 });
