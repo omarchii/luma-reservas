@@ -18,6 +18,7 @@ import {
   studentPackage,
 } from '@/db/schema';
 import { grantPackage } from '@/lib/booking/packages';
+import { dineroDeVenta } from '@/lib/dinero/disponible';
 import { SISTEMA, at, makeStudent, makeStudio } from '../helpers/booking';
 import { AHORA, guardar, intento, mensajeDe, pagoDePrueba, reembolsoDePrueba, tipoId, ventaDePrueba } from '../helpers/dinero-filas';
 import { startRealPostgres } from './helpers';
@@ -550,5 +551,113 @@ describe('revisiones al final de la transacción (spec §5.2)', () => {
       id = await reembolsoDePrueba(tx, { saleId: m.venta, amountCents: 1000, method: 'pasarela', paymentId: m.pago });
     });
     expect(mensajeDe(errCaja)).toContain(`El reembolso ${id} va contra el pago ${m.pago}, que no es un pago en línea pagado de esa pasarela.`);
+  });
+});
+
+/*
+ * Rehacer y reembolsar, en positivo (spec §18, B1): las operaciones son del 3c y el 3d, pero la base que las cuida es de
+ * A2. Las filas se arman a mano, como las escribirían esas operaciones, y cada caso lleva junto la mordida que la base
+ * rechaza al confirmar. Lo que ya prueban las de arriba (el tope de un pago al traspasar, un traspaso desde una venta
+ * ajena, la tarjeta de otra venta) no se repite.
+ */
+describe('rehacer y reembolsar: la base acepta lo correcto y rechaza lo de al lado (spec §11.2, §11.3 y §18, B1)', () => {
+  const disponible = async (id: string) => (await dineroDeVenta(ctx.db, id)).disponibleCents;
+
+  it('de $2,100 mixto a $1,500: traspasa T = $1,500, devuelve los $600 en la vieja y luego todo lo de la nueva', async () => {
+    const vieja = randomUUID();
+    let efectivo = '';
+    let terminal = '';
+    expect(
+      await guardar(ctx.db, async (tx) => {
+        await ventaDePrueba(tx, { id: vieja, studentId: ana, typeId: tipo });
+        efectivo = await pagoDePrueba(tx, { saleId: vieja, amountCents: 100000 });
+        terminal = await pagoDePrueba(tx, { saleId: vieja, amountCents: 110000, method: 'terminal' });
+      }),
+    ).toBeNull();
+    // Sin el mínimo, la nueva sumaría $2,100 en pagos (el ejemplo de la spec §11.2).
+    const sinMinimo = randomUUID();
+    const errSinMinimo = await guardar(ctx.db, async (tx) => {
+      await rehacer(tx, vieja, { id: sinMinimo, totalCents: 150000 }, [{ de: terminal, montoCents: 110000 }, { de: efectivo, montoCents: 100000 }]);
+    });
+    expect(mensajeDe(errSinMinimo)).toContain(`La venta ${sinMinimo} está pagada con 210000 y su total es 150000.`);
+    // Lo que sobra, un centavo de más en la vieja.
+    const errSobrante = await guardar(ctx.db, async (tx) => {
+      await rehacer(tx, vieja, { id: randomUUID(), totalCents: 150000 }, [{ de: terminal, montoCents: 110000 }, { de: efectivo, montoCents: 40000 }]);
+      await reembolsoDePrueba(tx, { saleId: vieja, amountCents: 60001 });
+    });
+    expect(mensajeDe(errSobrante)).toContain(`La venta ${vieja} devolvería o pasaría más de lo que tiene: pagado 210000, traspasado 150000, reembolsado 60001.`);
+    // En un paso: primero la terminal, luego el efectivo; los $600 que sobran se devuelven en efectivo en la vieja.
+    const nueva = randomUUID();
+    expect(
+      await guardar(ctx.db, async (tx) => {
+        await rehacer(tx, vieja, { id: nueva, totalCents: 150000 }, [{ de: terminal, montoCents: 110000 }, { de: efectivo, montoCents: 40000 }]);
+        await reembolsoDePrueba(tx, { saleId: vieja, amountCents: 60000 });
+      }),
+    ).toBeNull();
+    expect(await dineroDeVenta(ctx.db, vieja)).toEqual({ pagadoCents: 210000, excesoCents: 0, traspasadoCents: 150000, reembolsadoCents: 60000, disponibleCents: 0 });
+    expect(await disponible(nueva)).toBe(150000);
+    // Después, la nueva se reembolsa toda, por las formas en que entró ese dinero; sigue pagada (un reembolso no cambia su estado).
+    expect(
+      await guardar(ctx.db, async (tx) => {
+        await reembolsoDePrueba(tx, { saleId: nueva, amountCents: 110000, method: 'terminal' });
+        await reembolsoDePrueba(tx, { saleId: nueva, amountCents: 40000 });
+      }),
+    ).toBeNull();
+    expect(await dineroDeVenta(ctx.db, nueva)).toEqual({ pagadoCents: 150000, excesoCents: 0, traspasadoCents: 0, reembolsadoCents: 150000, disponibleCents: 0 });
+    const errMas = await guardar(ctx.db, (tx) => reembolsoDePrueba(tx, { saleId: nueva, amountCents: 1 }));
+    expect(mensajeDe(errMas)).toContain(`La venta ${nueva} devolvería o pasaría más de lo que tiene: pagado 150000, traspasado 0, reembolsado 150001.`);
+    const [{ status }] = await ctx.db.select({ status: sale.status }).from(sale).where(eq(sale.id, nueva));
+    expect(status).toBe('pagada');
+  });
+
+  it('tras un reembolso parcial a la tarjeta: el traspaso lleva solo lo que queda, y el tope del pago suma las dos ventas', async () => {
+    const vieja = randomUUID();
+    let pA = '';
+    expect(
+      await guardar(ctx.db, async (tx) => {
+        await ventaDePrueba(tx, { id: vieja, studentId: ana, typeId: tipo, channel: 'en_linea' });
+        pA = await pagoDePrueba(tx, { saleId: vieja, amountCents: 210000, method: 'en_linea' });
+      }),
+    ).toBeNull();
+    expect(await guardar(ctx.db, (tx) => reembolsoDePrueba(tx, { saleId: vieja, amountCents: 60000, method: 'pasarela', paymentId: pA }))).toBeNull();
+    // Pasar también lo ya reembolsado: cada traspaso cabe en su pago, pero la vieja quedaría debajo de cero.
+    const errReembolsado = await guardar(ctx.db, (tx) => rehacer(tx, vieja, { id: randomUUID(), totalCents: 210000 }, [{ de: pA, montoCents: 210000 }]));
+    expect(mensajeDe(errReembolsado)).toContain(`La venta ${vieja} devolvería o pasaría más de lo que tiene: pagado 210000, traspasado 210000, reembolsado 60000.`);
+    // Lo que queda, $1,500, a una nueva de $1,500: T = mínimo(1,500, 1,500); la vieja queda en cero.
+    const nueva = randomUUID();
+    expect(await guardar(ctx.db, (tx) => rehacer(tx, vieja, { id: nueva, totalCents: 150000 }, [{ de: pA, montoCents: 150000 }]))).toBeNull();
+    expect(await dineroDeVenta(ctx.db, vieja)).toEqual({ pagadoCents: 210000, excesoCents: 0, traspasadoCents: 150000, reembolsadoCents: 60000, disponibleCents: 0 });
+    // Todo lo de la nueva, a la misma tarjeta: $600 desde la vieja más $1,500 desde la nueva llegan justo a lo que se pagó.
+    expect(await guardar(ctx.db, (tx) => reembolsoDePrueba(tx, { saleId: nueva, amountCents: 150000, method: 'pasarela', paymentId: pA }))).toBeNull();
+    expect(await disponible(nueva)).toBe(0);
+    const errMas = await guardar(ctx.db, (tx) => reembolsoDePrueba(tx, { saleId: nueva, amountCents: 1, method: 'pasarela', paymentId: pA }));
+    expect(mensajeDe(errMas)).toContain(`Al pago ${pA} se le devolvería 210001 y solo se pagó 210000.`);
+  });
+
+  it('a uno más caro: el traspaso de todo más un cobro nuevo de la diferencia, justo el total', async () => {
+    const vieja = randomUUID();
+    let efectivo = '';
+    expect(
+      await guardar(ctx.db, async (tx) => {
+        await ventaDePrueba(tx, { id: vieja, studentId: ana, typeId: tipo, listCents: 150000 });
+        efectivo = await pagoDePrueba(tx, { saleId: vieja, amountCents: 150000 });
+      }),
+    ).toBeNull();
+    const masCaro = async (tx: Tx, nueva: string, diferenciaCents: number) => {
+      await rehacer(tx, vieja, { id: nueva, totalCents: 210000 }, [{ de: efectivo, montoCents: 150000 }]);
+      const cobro = await pagoDePrueba(tx, { saleId: nueva, amountCents: diferenciaCents, method: 'terminal' });
+      await tx.insert(cashMovement).values({ kind: 'cobro', method: 'terminal', amountCents: diferenciaCents, paymentId: cobro, saleId: nueva, createdAt: AHORA });
+    };
+    for (const [diferencia, suma] of [
+      [59999, 209999],
+      [60001, 210001],
+    ]) {
+      const otra = randomUUID();
+      expect(mensajeDe(await guardar(ctx.db, (tx) => masCaro(tx, otra, diferencia)))).toContain(`La venta ${otra} está pagada con ${suma} y su total es 210000.`);
+    }
+    const nueva = randomUUID();
+    expect(await guardar(ctx.db, (tx) => masCaro(tx, nueva, 60000))).toBeNull();
+    expect(await dineroDeVenta(ctx.db, vieja)).toEqual({ pagadoCents: 150000, excesoCents: 0, traspasadoCents: 150000, reembolsadoCents: 0, disponibleCents: 0 });
+    expect(await dineroDeVenta(ctx.db, nueva)).toEqual({ pagadoCents: 210000, excesoCents: 0, traspasadoCents: 0, reembolsadoCents: 0, disponibleCents: 210000 });
   });
 });
