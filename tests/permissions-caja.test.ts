@@ -1,13 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
-import { user, userPermission } from '@/db/schema';
+import { permission, roleTemplate, systemState, user, userPermission } from '@/db/schema';
 import { DEFAULT_ROLE_TEMPLATES, PERMISSION_CATALOG, type PermissionKey } from '@/lib/permissions/catalog';
 import { describePermissions, permissionPhrase, shortPermissions } from '@/lib/permissions/describe';
 import { PERMISSION_GROUPS } from '@/lib/permissions/groups';
 import { LOTE_CAJA, permisosDeSoporte, repartirPermisosNuevos } from '@/lib/permissions/reparto';
-import { syncCatalog } from '@/lib/permissions/service';
+import { getRoleTemplate, syncCatalog } from '@/lib/permissions/service';
 import { createTestDb, makeMember } from './helpers/db';
 
 // Al equipo se le habla de las alumnas, nunca de «tú».
@@ -107,6 +107,33 @@ describe('permisos de Caja (spec del dinero §14)', () => {
     expect(await de(db, c.id)).toEqual([]);
     expect(await de(db, s.id)).toEqual([...NUEVOS].sort());
     expect(await repartirPermisosNuevos(db, LOTE_CAJA)).toBe(0);
+  });
+
+  it('como en producción: plantillas ya iniciadas sin los ocho; syncCatalog les suma 8 y 3, y el lote reparte 8, 3 y 0 una sola vez', async () => {
+    const db = await createTestDb();
+    await syncCatalog(db);
+    // La base de antes del 3a: los ocho no existen, ni en el catálogo ni en las plantillas, y el lote no se ha corrido.
+    await db.delete(roleTemplate).where(inArray(roleTemplate.permissionKey, NUEVOS));
+    await db.delete(permission).where(inArray(permission.key, NUEVOS));
+    await db.delete(systemState).where(eq(systemState.key, LOTE_CAJA.key));
+    const g = await makeMember(db, { role: 'duena', permissions: [] });
+    const r = await makeMember(db, { role: 'recepcion', permissions: [] });
+    const c = await makeMember(db, { role: 'coach', permissions: [] });
+    expect((await getRoleTemplate(db, 'duena')).filter((k) => NUEVOS.includes(k))).toEqual([]);
+    // El despliegue: syncCatalog suma a las plantillas iniciadas solo los permisos nuevos de su plantilla de fábrica.
+    await syncCatalog(db);
+    expect((await getRoleTemplate(db, 'duena')).filter((k) => NUEVOS.includes(k))).toEqual(NUEVOS);
+    expect((await getRoleTemplate(db, 'recepcion')).filter((k) => NUEVOS.includes(k))).toEqual(RECEPCION);
+    expect((await getRoleTemplate(db, 'coach')).filter((k) => NUEVOS.includes(k))).toEqual([]);
+    expect(await repartirPermisosNuevos(db, LOTE_CAJA)).toBe(8 + 3 + 0);
+    expect(await de(db, g.id)).toEqual([...NUEVOS].sort());
+    expect(await de(db, r.id)).toEqual([...RECEPCION].sort());
+    expect(await de(db, c.id)).toEqual([]);
+    // Otra vez: no da nada ni cambia lo que cada una tiene.
+    expect(await repartirPermisosNuevos(db, LOTE_CAJA)).toBe(0);
+    expect(await de(db, g.id)).toEqual([...NUEVOS].sort());
+    expect(await de(db, r.id)).toEqual([...RECEPCION].sort());
+    expect(await de(db, c.id)).toEqual([]);
   });
 
   it('una vez repartido, si a alguien se le quita uno, volver a correrlo no se lo regresa', async () => {

@@ -113,7 +113,8 @@ test.describe('con Gerencia', () => {
     const resumen = page.getByRole('region', { name: 'Al empezar va a poder' });
     await expect(resumen.getByRole('heading', { level: 2 })).toHaveText(`${puesto} · 1 permiso`);
     await expect(resumen.getByText(/^1 de \d+$/)).toBeVisible();
-    await expect(resumen.getByText('Nada', { exact: true })).toHaveCount(5);
+    // Siete grupos (con Caja) y solo Tu página trae algo: seis dicen «Nada».
+    await expect(resumen.getByText('Nada', { exact: true })).toHaveCount(6);
 
     const correo = await llenar(page, 'Sofi');
     await page.getByRole('button', { name: 'Mandar invitación' }).click();
