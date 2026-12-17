@@ -994,6 +994,33 @@ test.describe('con el teclado', () => {
       await enteros(a390.px, a390.alto, e.campo, e.texto);
     }
 
+    // Otro error sin cambiar de ancho ni de teclado: vuelve a medir (316.2 con el de dos renglones, 296.6 con uno).
+    await page.setViewportSize({ width: a360.ancho, height: a360.alto });
+    await conTeclado(page, 0);
+    await conTeclado(page, a360.px);
+    for (const e of [ERRORES[0], ERRORES[2], ERRORES[1], ERRORES[2]]) {
+      await p1.fill(e.v1);
+      await p2.fill(e.v2);
+      await e.campo.press('Enter');
+      await expect(hoja.getByText(e.texto)).toBeVisible();
+      await expect.poll(async () => Math.abs((await hoja.boundingBox())!.height - e.alto) <= 1, `la hoja con «${e.cual}», sin cambiar de ancho`).toBe(true);
+      for (const l of await etiquetas.all()) expect((await l.boundingBox())!.height).toBeLessThanOrEqual(1);
+      await sobreElTeclado(page, hoja, a360.px);
+      await enteros(a360.px, a360.alto, e.campo, e.texto);
+    }
+
+    // Al corregir, el error del campo se va y vuelven las etiquetas, con el teclado arriba. Sin guardar de verdad: la acción no
+    // llega y su aviso va bajo el botón (`ASinInternet`), que no es de un campo.
+    await page.route('**/cuenta', (r) => (r.request().method() === 'POST' ? r.abort('failed') : r.continue()));
+    await p1.fill(CLAVE);
+    await p2.fill(CLAVE);
+    await p2.press('Enter');
+    await expect(hoja.locator('#contrasena-falla')).toBeVisible();
+    await expect(hoja).toHaveAttribute('data-teclado', '');
+    await expect(hoja.getByText(ERRORES[2].texto)).toHaveCount(0);
+    for (const l of await etiquetas.all()) await expect.poll(async () => (await l.boundingBox())!.height).toBeGreaterThan(20);
+    await page.unroute('**/cuenta');
+
     // Sin teclado, las etiquetas siempre se ven.
     await page.setViewportSize({ width: a360.ancho, height: a360.alto });
     await conTeclado(page, 0);

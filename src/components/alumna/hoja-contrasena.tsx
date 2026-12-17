@@ -95,6 +95,8 @@ export function HojaContrasena({ rotulo, modo, email, onGuardar, onListo, onGuar
   // teclado sube, baja o cambia de alto (la hoja puede no cambiar de alto, pero su tope sí).
   const kb = useTeclado();
   const conError = !vencido && (error?.campo === 'p1' || error?.campo === 'p2');
+  const textoError = error?.texto;
+  const campoError = error?.campo;
   const [medida, setMedida] = useState(false);
   const sinEtiquetas = conError && medida;
   // Lo que ocupan las dos etiquetas con su espacio (25.5 + 8 cada una): se mide mientras se ven.
@@ -112,15 +114,19 @@ export function HojaContrasena({ rotulo, modo, email, onGuardar, onListo, onGuar
       setMedida(noCabe(el, hoja, ahorro.current, ocultas));
     };
     medir();
+    // El bloque y la hoja, y también cada pieza de adentro: si ni sin etiquetas cabe, la hoja y el bloque ya no cambian de
+    // alto, pero el campo con su aviso sí (otro error, de uno o de dos renglones).
     const ro = new ResizeObserver(medir);
     ro.observe(el);
     ro.observe(hoja);
+    for (const pieza of el.children) ro.observe(pieza);
     window.addEventListener('resize', medir);
     return () => {
       ro.disconnect();
       window.removeEventListener('resize', medir);
     };
-  }, [conError, kb]);
+    // `textoError` y `campoError`: otro error sin cambiar de ancho vuelve a medir (y a mirar las piezas de ahora).
+  }, [conError, kb, textoError, campoError]);
 
   // Al vencer el pase baja el teclado (los campos ya no se escriben) y el foco va a la ✕, la salida (`j-ven`): el botón se
   // apaga y, sin esto, el foco caería en la página. La ✕ ya está: «Guardando…» se va en el mismo cambio que trae el aviso.
