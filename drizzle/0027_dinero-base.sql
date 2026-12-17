@@ -7,6 +7,7 @@ SET LOCAL lock_timeout = '15s';--> statement-breakpoint
 -- a la alumna y después lee student_package. Si ya dio de alta a la alumna, la migración la espera aquí sin tener aún
 -- las tablas del 2, y la venta termina; si llega después, espera desde su alta. Sin este candado, la migración tomaba
 -- student_package y luego, en el ALTER de sale, esperaba a student detrás de esa venta: abrazo mortal (40P01; B6).
+-- Si se regenera la migración, va otra vez arriba, antes del candado de las tablas del 2.
 LOCK TABLE "student", "package_type" IN SHARE ROW EXCLUSIVE MODE;--> statement-breakpoint
 -- A4 · Candado de las tablas del 2, en el orden en que las toma una venta del 2 (paquete, movimiento de clases, venta,
 -- pago) y de una vez en el grado que piden los ALTER de abajo, para que no haya subida de grado a media migración: una

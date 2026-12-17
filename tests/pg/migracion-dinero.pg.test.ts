@@ -553,14 +553,21 @@ describe('B6: las ventas del 2 se congelan antes de copiarse (A4)', () => {
     });
     await yaTomado;
     const migrando = falla(migrate(db, { migrationsFolder: CARPETA_MIGRACIONES }));
-    await esperanCandado('b6_media', 1);
-    const vieja = falla(insertarDel2(viejo, alumna, paqueteLibre));
-    await esperanCandado('b6_media', 2);
-    const cambio = falla(edita.execute(sql`update package_sale_payment set amount_cents = 1`));
-    await esperanCandado('b6_media', 3);
-    const borrado = falla(borra.execute(sql`delete from package_sale`));
-    await esperanCandado('b6_media', 4);
-    soltar();
+    let vieja!: Promise<unknown>;
+    let cambio!: Promise<unknown>;
+    let borrado!: Promise<unknown>;
+    // Si algo no llega a esperar, `setting` se suelta igual: ninguna transacción se queda abierta y afterAll cierra.
+    try {
+      await esperanCandado('b6_media', 1);
+      vieja = falla(insertarDel2(viejo, alumna, paqueteLibre));
+      await esperanCandado('b6_media', 2);
+      cambio = falla(edita.execute(sql`update package_sale_payment set amount_cents = 1`));
+      await esperanCandado('b6_media', 3);
+      borrado = falla(borra.execute(sql`delete from package_sale`));
+      await esperanCandado('b6_media', 4);
+    } finally {
+      soltar();
+    }
     await h;
     expect(await migrando).toBeNull();
     expect(mensajeDe(await vieja)).toContain(CAJA);
@@ -599,9 +606,13 @@ describe('B6: las ventas del 2 se congelan antes de copiarse (A4)', () => {
     );
     await yaLeyo;
     const migrando = falla(migrate(db, { migrationsFolder: CARPETA_MIGRACIONES }));
-    // La migración espera en su candado de arriba a que la venta termine, no a media migración.
-    await esperanCandado('b6_leyo', 1);
-    seguir();
+    // La migración espera en su candado de arriba a que la venta termine, no a media migración. Si no llega, la venta
+    // sigue igual: así su transacción no se queda abierta y afterAll puede cerrar la conexión.
+    try {
+      await esperanCandado('b6_leyo', 1);
+    } finally {
+      seguir();
+    }
     expect(await venta).toBeNull();
     expect(await migrando).toBeNull();
     // La venta entró antes del congelado: se copió con la otra.
@@ -641,11 +652,17 @@ describe('B6: las ventas del 2 se congelan antes de copiarse (A4)', () => {
       }),
     );
     await yaDioDeAlta;
+    const [{ oid: oidAlumna }] = (await db.execute<{ oid: number }>(sql`select 'student'::regclass::oid::int as oid`)).rows;
     const migrando = falla(migrate(db, { migrationsFolder: CARPETA_MIGRACIONES }));
-    // La migración espera en su candado de arriba (student) a que la venta termine. Si no llega, la venta sigue igual:
-    // así su transacción no se queda abierta y afterAll puede cerrar la conexión.
+    // La migración espera en su candado de arriba (student) a que la venta termine, y no otra espera. Si no llega, la
+    // venta sigue igual: así su transacción no se queda abierta y afterAll puede cerrar la conexión.
     try {
       await esperanCandado('b6_nueva', 1);
+      const espera = await ctx.db.execute<{ mode: string }>(sql`
+        select l.mode from pg_locks l
+         where not l.granted and l.locktype = 'relation' and l.relation = ${oidAlumna}
+           and l.database = (select d.oid from pg_database d where d.datname = 'b6_nueva')`);
+      expect(espera.rows.map((r) => r.mode)).toEqual(['ShareRowExclusiveLock']);
     } finally {
       seguir();
     }
