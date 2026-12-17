@@ -319,7 +319,7 @@ export async function avisoGuardadoDePrueba(
 }
 
 /**
- * Anula una venta como lo deja Anular (3c y 3d), en una sola transacción: con `reembolso`, su reembolso a la pasarela
+ * Anula una venta, solo en el dinero (Anular del 3c y 3d también cancela su «L-» y anula su paquete; aquí no), en una sola transacción: con `reembolso`, su reembolso a la pasarela
  * `pendiente` contra ese pago (sin referencia salvo que se dé), para que la venta quede con disponible cero (B3; lo cuida
  * la operación, no la base). Devuelve el id del reembolso, o null.
  */
@@ -365,6 +365,8 @@ export async function anularDePrueba(
  * tipo `typeKey`, con un `traspaso` por cada pago `pagado` de la vieja (en su orden) hasta cubrir su total, y la vieja
  * `rehecha` (`replaced_by`). Lo que sobra se devuelve a la tarjeta: un reembolso `pendiente` contra el primer pago en
  * línea o SPEI de donde salió el dinero. La venta nueva no puede costar más de lo que había. Sin entregar (eso es de D3).
+ * Límites (solo para las pruebas que la usan hoy): no deja el recibo viejo `sustituido`, calcula lo que sobra sin restar
+ * reembolsos previos y devuelve todo lo que sobra contra la primera tarjeta; en otro caso la base lo rechazaría a la vista.
  */
 export async function rehacerDePrueba(
   db: Db,
