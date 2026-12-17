@@ -240,6 +240,8 @@ export type DatosClases = {
   /** `comparte`: algún día de `abrirYa`, `agregar` o `sinAbrir` cae en esta semana (regla 10). */
   /** `seQuedan`: los días de esa semana con reservas o lista de espera; «Deshacer» los deja abiertos. */
   semanaAbrir: { lunes: string; comparte: boolean; seQuedan: string[] };
+  /** Dos clases de un día que ya ven, para lo que debe entrar a la clase (en un día sin abrir, tocarla abre «Abrir esta clase»). */
+  entra: DiaE2E & { libre: ClaseE2E; otra: ClaseE2E };
   reservar: DiaE2E & { libre: ClaseE2E; llena: ClaseE2E };
   /** Un sábado solo para lo que sí se reserva (B9): sus cuatro clases empiezan vacías. `primera`, una por tamaño. */
   reservarGasta: DiaE2E & { primera: Record<'computadora' | 'telefono', ClaseE2E>; ganado: ClaseE2E; corte: ClaseE2E };
