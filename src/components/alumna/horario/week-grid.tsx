@@ -9,10 +9,11 @@ import type { ClassView, CoachView } from '@/lib/alumna/horario';
 import { DIAS, abreDiaTexto } from '@/lib/alumna/fechas';
 import { timeLabel, weekdayOf } from '@/lib/booking/time';
 import { cn } from '@/lib/utils';
+import { zoomDe } from '@/lib/zoom';
 import type { Semana, SemanaCol } from './semanas';
 
 /** La primera columna es de las horas: 30 px en celular y 64 en computadora; luego un día por columna. */
-const COLS = 'grid items-center gap-1.5 [grid-template-columns:30px_repeat(var(--n),minmax(0,1fr))] lg:gap-2 lg:[grid-template-columns:64px_repeat(var(--n),minmax(0,1fr))]';
+const COLS = 'grid items-center gap-1.5 [grid-template-columns:30px_repeat(var(--n),minmax(0,1fr))] lg:gap-x-[calc(8px*var(--ge,1))] lg:gap-y-[calc(8px*var(--gh,1))] lg:[grid-template-columns:calc(64px*var(--ge,1))_repeat(var(--n),minmax(0,1fr))]';
 /*
  * D-31 (ELECCIONES-2E §11, `mas-e5.css` `.pcw-c.e5-k`): la celda tiene dos formas. La del celular (número en Young Serif de
  * 16 px, punto del último debajo, raya de la llena y solo el ícono en tus clases) va en celular y, en computadora, cuando la
@@ -20,7 +21,7 @@ const COLS = 'grid items-center gap-1.5 [grid-template-columns:30px_repeat(var(-
  * son las palabras (variante de globals.css, por el ancho del cuadro). Lo que no cambia con el ancho (el contorno de la
  * elegida, el carbón al pasar el cursor) sigue en `lg:`.
  */
-const CELDA = '@container group/celda flex h-11 flex-col items-center justify-center gap-[3px] rounded-[12px] font-heading text-base leading-none lg:sem-pal:flex-row lg:sem-pal:gap-1.5 lg:sem-pal:font-sans lg:sem-pal:text-[13px] lg:sem-pal:whitespace-nowrap';
+const CELDA = '@container group/celda flex h-11 flex-col lg:h-[calc(44px*var(--gh,1))] items-center justify-center gap-[3px] rounded-[12px] font-heading text-base leading-none lg:sem-pal:flex-row lg:sem-pal:gap-1.5 lg:sem-pal:font-sans lg:sem-pal:text-[13px] lg:sem-pal:whitespace-nowrap';
 /** Lo que solo lleva la forma del celular: el número, la raya y el punto gris. */
 const NUM = 'lg:sem-pal:hidden';
 /** Las palabras de computadora. */
@@ -102,8 +103,10 @@ function useIconosQueCaben(semana: RefObject<HTMLElement | null>) {
       if (getComputedStyle(palabra).display === 'none') return celda.removeAttribute('data-apretada');
       const estilo = getComputedStyle(celda);
       const contorno = estilo.boxShadow.includes('inset') ? 1.5 : 0;
-      // El ancho del ícono es el que tiene en su estilo, también escondido (14 px; 5 el punto de «Último»).
-      const necesita = palabra.getBoundingClientRect().width + (parseFloat(estilo.columnGap) || 0) + parseFloat(getComputedStyle(icono).width) + 2 * (contorno + AIRE);
+      // El ancho del ícono es el que tiene en su estilo, también escondido (14 px; 5 el punto de «Último»). Lo de
+      // `getComputedStyle` y las constantes van sin el zoom del monitor grande: se multiplican por él (crítica 1, PC3).
+      const z = zoomDe(celda);
+      const necesita = palabra.getBoundingClientRect().width + ((parseFloat(estilo.columnGap) || 0) + parseFloat(getComputedStyle(icono).width) + 2 * (contorno + AIRE)) * z;
       celda.toggleAttribute('data-apretada', celda.getBoundingClientRect().width < necesita - 0.05);
     };
     celdas.forEach(mide);
@@ -146,7 +149,7 @@ function CoachCelda({ coaches, dimmed }: { coaches: CoachView[]; dimmed: boolean
     <span ref={celda} className={cn('flex min-w-0 flex-col items-center gap-0.5', dimmed && 'opacity-[.26]')}>
       <span className="flex">
         {coaches.slice(0, 2).map((c, i) => (
-          <CoachAvatar key={c.id} coach={c} size="s" className={cn(i > 0 && '-ml-3 shadow-[0_0_0_2px_var(--a-card)]')} />
+          <CoachAvatar key={c.id} coach={c} size="s" className={cn(i > 0 && '-ml-3 shadow-[0_0_0_2px_var(--a-card)]', 'lg:h-[calc(40px*var(--gh,1))] lg:w-[calc(30px*var(--gh,1))]')} />
         ))}
       </span>
       <small className="relative max-w-full truncate text-center text-[10px] leading-[1.2] text-(--a-txt2) lg:text-xs lg:leading-normal">
@@ -193,7 +196,7 @@ function Celda({
   verbo: string;
   lista: boolean;
 }) {
-  if (!c || !col.dia) return <span aria-hidden className="h-11" />;
+  if (!c || !col.dia) return <span aria-hidden className="h-11 lg:h-[calc(44px*var(--gh,1))]" />;
   const nombre = `${col.dia.title}, ${timeLabel(c.time)}${quien ? ` con ${quien.short}` : ''}`;
   if (coach !== null && c.coachId !== coach && c.state !== 'mia') {
     return (
@@ -384,7 +387,7 @@ export function WeekGrid({ semana, coaches, coach, href, selectedId, verbo = 'Re
       ref={cuadro}
       aria-label="Las clases de la semana"
       data-dias={cols.length}
-      className="@container/sem flex flex-col gap-2.5 rounded-[24px] border border-transparent bg-(--a-card) p-3 shadow-(--a-card-shadow) lg:gap-3 lg:px-4 lg:py-5"
+      className="@container/sem flex flex-col gap-2.5 rounded-[24px] border border-transparent bg-(--a-card) p-3 shadow-(--a-card-shadow) lg:gap-[calc(12px*var(--gh,1))] lg:px-[calc(16px*var(--ge,1))] lg:py-[calc(20px*var(--gh,1))]"
     >
       <div className={COLS} style={style}>
         <span />

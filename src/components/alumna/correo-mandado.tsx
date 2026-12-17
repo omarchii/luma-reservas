@@ -1,6 +1,7 @@
 'use client';
 
 import { useLayoutEffect, useRef, useState } from 'react';
+import { zoomDe } from '@/lib/zoom';
 
 /** El lienzo con que se mide la frase (uno para todas las veces). */
 let lienzo: HTMLCanvasElement | null = null;
@@ -22,7 +23,8 @@ export function CorreoMandado({ email }: { email: string }) {
       const cs = getComputedStyle(el);
       ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
       ctx.letterSpacing = cs.letterSpacing === 'normal' ? '0px' : cs.letterSpacing;
-      setSolo(ctx.measureText(frase).width > el.getBoundingClientRect().width + 0.5);
+      // El lienzo mide con la letra sin el zoom del monitor grande (crítica 1, PC3): se multiplica por él.
+      setSolo(ctx.measureText(frase).width * zoomDe(el) > el.getBoundingClientRect().width + 0.5);
     };
     medir();
     const ro = new ResizeObserver(medir);

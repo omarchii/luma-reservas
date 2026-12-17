@@ -26,7 +26,7 @@ export function PlanCards({ plans, className }: { plans: Plan[]; className?: str
         <li
           key={p.id}
           data-recomendado={p.recommended ? '' : undefined}
-          className="a-plan relative flex w-[232px] shrink-0 snap-start flex-col rounded-[24px] bg-(--a-card) p-4 shadow-(--a-card-shadow) max-[600px]:w-[54cqw] max-[600px]:snap-center lg:w-auto lg:rounded-[20px] lg:px-4 lg:pt-[22px] lg:pb-[18px]"
+          className="a-plan relative flex w-[232px] shrink-0 snap-start flex-col rounded-[24px] bg-(--a-card) p-4 shadow-(--a-card-shadow) max-[600px]:w-[54cqw] max-[600px]:snap-center lg:w-auto lg:rounded-[20px] lg:px-[calc(16px*var(--ge,1))] lg:pt-[22px] lg:pb-[18px]"
         >
           {p.recommended ? <Sello className="left-1/2 -translate-x-1/2" /> : null}
           {/* Celular: `.carr .plan` (12 px, con 16 y 24 de aire). Computadora: `.pc-tw .plan` (11 px, con 12 y 16). */}
@@ -100,7 +100,7 @@ export function Precios({ plans, trial, lugar, minutos, notas }: Props) {
         <p className="text-(--a-txt2) lg:hidden">Paquetes flexibles que se adaptan a tu ritmo. Sin contratos, sin permanencia.</p>
       </div>
       {/* El 3 hace que se toquen y lleven a elegir plan (renglón 1 de computadora, `precioToca`). */}
-      <PlanCards plans={plans} className="lg:grid lg:grid-cols-6 lg:overflow-visible lg:px-0 lg:pt-3.5 lg:pb-0" />
+      <PlanCards plans={plans} className="lg:grid lg:grid-cols-6 lg:gap-[calc(12px*var(--ge,1))] lg:overflow-visible lg:px-0 lg:pt-3.5 lg:pb-0" />
       <TresNotas {...notas} className="hidden lg:grid" />
       <div className="hidden justify-between gap-6 border-t border-ink/12 pt-5 text-sm text-(--a-txt2) lg:flex">
         <span>{lugar}</span>

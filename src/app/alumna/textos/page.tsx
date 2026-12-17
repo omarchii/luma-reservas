@@ -37,7 +37,7 @@ export default async function TextosPage({ searchParams }: { searchParams: Promi
     return SIN_CONTACTO;
   });
   return (
-    <div className="flex min-h-dvh flex-col bg-background">
+    <div className="flex min-h-(--a-alto) flex-col bg-background">
       {/* Solo la marca (`.d-cab`, libre-d.css:28): 72 de alto; en computadora, 28 arriba y 40 a los lados (p6-linea.css:199).
           En tableta (600 a 1023), la cabecera y el contenido en una columna de 560 al centro (bloque 14, C1). */}
       <header className="flex min-h-[72px] items-center px-5 pt-[env(safe-area-inset-top)] min-[600px]:max-lg:mx-auto min-[600px]:max-lg:w-full min-[600px]:max-lg:max-w-[560px] lg:px-10 lg:pt-7">

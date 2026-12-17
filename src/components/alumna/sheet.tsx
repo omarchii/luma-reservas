@@ -131,6 +131,7 @@ export function ASheet({ open, onClose, onEsc, size = 'sm', finalFocus, children
           data-dragging={drag.dragging ? '' : undefined}
           data-rodada={rodada ? '' : undefined}
           data-teclado={sobreTeclado ? '' : undefined}
+          data-a-ventana=""
           onScroll={(e) => setRodada(e.currentTarget.scrollTop > 0)}
           // Sobre el teclado (`mas-3e-i.css`: `bottom: var(--ge-kb); max-height: calc(100% - var(--ge-kb) - var(--ge-raya))`): la
           // raya del dibujo es lo que queda arriba del tope de 85 % (83 de 800 a 390, 67 de 696 a 360), así que la orilla de
@@ -152,8 +153,9 @@ export function ASheet({ open, onClose, onEsc, size = 'sm', finalFocus, children
             'max-[600px]:[&_:not([data-cabeza]_*)]:scroll-mt-(--a-cabeza)',
             'transition-[translate,opacity] duration-500 ease-(--a-ease) data-dragging:transition-none motion-reduce:transition-none',
             'data-ending-style:translate-y-[105%] data-starting-style:translate-y-[105%]',
-            // Tableta y computadora: la ventana al centro, que sube 24 px al abrir.
-            'min-[600px]:inset-0 min-[600px]:m-auto min-[600px]:h-fit min-[600px]:max-h-[90dvh] min-[600px]:rounded-[24px] min-[600px]:shadow-(--a-win)',
+            // Tableta y computadora: la ventana al centro, que sube 24 px al abrir. En monitor grande lleva su zoom
+            // (`data-a-ventana`, ×1.15 como la letra, crítica 1, PC3): su tope se divide entre él para seguir en 90 %.
+            'min-[600px]:inset-0 min-[600px]:m-auto min-[600px]:h-fit min-[600px]:max-h-[calc(90dvh/var(--gv,1))] min-[600px]:rounded-[24px] min-[600px]:shadow-(--a-win)',
             'min-[600px]:data-ending-style:translate-y-6 min-[600px]:data-ending-style:opacity-0 min-[600px]:data-starting-style:translate-y-6 min-[600px]:data-starting-style:opacity-0',
             'min-[600px]:max-lg:w-[520px] min-[600px]:max-lg:px-9 min-[600px]:max-lg:pt-8 min-[600px]:max-lg:pb-7',
             // Sobre el teclado, 12 px abajo (la raya de inicio queda bajo el teclado).

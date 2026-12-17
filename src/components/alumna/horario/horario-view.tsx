@@ -14,6 +14,7 @@ import type { ScheduleView } from '@/lib/alumna/preferencias';
 import { weekdayOf } from '@/lib/booking/time';
 import { capitalizar } from '@/lib/text';
 import { cn } from '@/lib/utils';
+import { zoomDe } from '@/lib/zoom';
 import { CoachCaritas, CoachViendo } from './coach-filter';
 import { DayList } from './day-list';
 import { DayStrip } from './day-strip';
@@ -154,9 +155,11 @@ function useDosRenglones(
       }
       const t = Math.max(...[...titulo.children].map(anchoDeTexto));
       // Del título a las caritas, el hueco del renglón; de las caritas a la vista, el del grupo.
-      const [huecoRenglon, huecoGrupo] = [renglon, grupo].map((e) => parseFloat(getComputedStyle(e).columnGap) || 0);
+      // Todo en px de pantalla: los huecos de `getComputedStyle` van sin el zoom del monitor grande (crítica 1, PC3).
+      const z = zoomDe(renglon);
+      const [huecoRenglon, huecoGrupo] = [renglon, grupo].map((e) => (parseFloat(getComputedStyle(e).columnGap) || 0) * z);
       const todo = t + huecoRenglon + c + huecoGrupo + botones.getBoundingClientRect().width;
-      setDos(todo > renglon.clientWidth + 0.5);
+      setDos(todo > renglon.getBoundingClientRect().width + 0.5);
     };
     medir();
     const mira = new ResizeObserver(medir);

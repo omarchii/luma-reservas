@@ -41,6 +41,8 @@ export function AModal({ open, onClose, className, closeButton = true, closeClas
         <Dialog.Backdrop className={VELO} />
         <Dialog.Popup
           initialFocus={initialFocus}
+          // En monitor grande, su zoom (×1.15 como la letra, crítica 1, PC3): los topes de alto se dividen entre él.
+          data-a-ventana=""
           className={cn(
             'fixed z-50 flex flex-col overflow-y-auto overscroll-contain bg-background text-(length:--a-l-txt) leading-normal text-ink outline-none [scrollbar-width:none]',
             'transition-[opacity,scale,translate] duration-[450ms] ease-(--a-ease) data-ending-style:scale-[.96] data-ending-style:opacity-0 data-starting-style:scale-[.96] data-starting-style:opacity-0 motion-reduce:transition-none',
@@ -48,8 +50,8 @@ export function AModal({ open, onClose, className, closeButton = true, closeClas
             // la chica, con tope de 512 al centro. El relleno va con el 100 % de lo que la contiene, no con `100vw`: una
             // barra de desplazamiento clásica no encoge la columna.
             full
-              ? 'inset-0 max-lg:px-[max(0px,calc((100%-560px)/2))] lg:inset-auto lg:top-1/2 lg:max-h-[88dvh] lg:-translate-y-1/2 lg:rounded-[24px] lg:shadow-[0_16px_48px_rgb(44_44_44/0.25)] lg:data-starting-style:-translate-y-[46%]'
-              : 'inset-x-6 top-1/2 max-lg:mx-auto max-lg:max-w-[512px] max-h-[88dvh] -translate-y-1/2 rounded-[24px] shadow-[0_16px_48px_rgb(44_44_44/0.25)] data-starting-style:-translate-y-[46%]',
+              ? 'inset-0 max-lg:px-[max(0px,calc((100%-560px)/2))] lg:inset-auto lg:top-1/2 lg:max-h-[calc(88dvh/var(--gv,1))] lg:-translate-y-1/2 lg:rounded-[24px] lg:shadow-[0_16px_48px_rgb(44_44_44/0.25)] lg:data-starting-style:-translate-y-[46%]'
+              : 'inset-x-6 top-1/2 max-lg:mx-auto max-lg:max-w-[512px] max-h-[calc(88dvh/var(--gv,1))] -translate-y-1/2 rounded-[24px] shadow-[0_16px_48px_rgb(44_44_44/0.25)] data-starting-style:-translate-y-[46%]',
             'lg:inset-x-auto lg:left-1/2 lg:-translate-x-1/2',
             className,
           )}

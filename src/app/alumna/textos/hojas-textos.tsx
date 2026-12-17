@@ -92,7 +92,7 @@ export function HojaTextoCompleto({ texto, contacto, onClose }: { texto: TextoPe
       open={!!texto}
       onClose={onClose}
       size="sm"
-      className={cn('gap-3.5 overflow-hidden pb-0 min-[600px]:max-h-[86dvh] min-[600px]:gap-[18px]', VENTANA, 'min-[600px]:max-lg:pb-7 lg:pb-7')}
+      className={cn('gap-3.5 overflow-hidden pb-0 min-[600px]:max-h-[calc(86dvh/var(--gv,1))] min-[600px]:gap-[18px]', VENTANA, 'min-[600px]:max-lg:pb-7 lg:pb-7')}
     >
       {texto ? (
         <>
