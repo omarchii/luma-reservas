@@ -2,6 +2,7 @@ import { eq, isNull } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
 import { auditLog, gatewayEvent, moneyReview, payment, receipt, refund, sale, studentPackage } from '@/db/schema';
+import type * as Candados from '@/lib/dinero/candados';
 import type * as Revisar from '@/lib/dinero/revisar';
 import { aRevisarTx, yaLoRevise } from '@/lib/dinero/revisar';
 import type * as Aplicar from '@/lib/pagos/aplicar';
@@ -23,7 +24,7 @@ import { nuevoConductorFalso, type ConductorFalso } from './helpers/pagos-falso'
  * pendientes y avisos sin aplicar, cada uno con su tope por vuelta. La pasarela es la falsa; un `Error` en
  * `h.conductor` hace que `conductorDe` lance (variables mal puestas).
  */
-const h = vi.hoisted(() => ({ conductor: null as unknown, fallaAplicar: null as unknown }));
+const h = vi.hoisted(() => ({ conductor: null as unknown, fallaAplicar: null as unknown, fallaVenta: null as unknown }));
 vi.mock('@/lib/pagos/conductores', async (importOriginal) => {
   const real = await importOriginal<typeof Conductores>();
   const dar = () => {
@@ -46,6 +47,19 @@ vi.mock('@/lib/pagos/aplicar', async (importOriginal) => {
   };
 });
 /* `aRevisarTx` tal cual; una prueba le hace decir `false` (otra vuelta ya la anotó). */
+/* `h.fallaVenta`: el siguiente `bloquearVentas` lanza eso, una sola vez (la transacción de vencer una venta se cae). */
+vi.mock('@/lib/dinero/candados', async (importOriginal) => {
+  const real = await importOriginal<typeof Candados>();
+  return {
+    ...real,
+    bloquearVentas: vi.fn(async (...args: Parameters<typeof real.bloquearVentas>) => {
+      const falla = h.fallaVenta;
+      h.fallaVenta = null;
+      if (falla) throw falla;
+      return real.bloquearVentas(...args);
+    }),
+  };
+});
 vi.mock('@/lib/dinero/revisar', async (importOriginal) => {
   const real = await importOriginal<typeof Revisar>();
   return { ...real, aRevisarTx: vi.fn(real.aRevisarTx) };
@@ -64,6 +78,7 @@ beforeEach(async () => {
   pasarela = nuevoConductorFalso();
   h.conductor = pasarela;
   h.fallaAplicar = null;
+  h.fallaVenta = null;
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 afterEach(() => vi.restoreAllMocks());
@@ -144,6 +159,25 @@ describe('vencer (spec §7, «Ventas abiertas vencidas»; plan del 3a, Ajustes S
     expect(pasarela.consultarCobro).toHaveBeenCalledTimes(1);
     expect((await runPagosTick(db, min(2))).vencer).toBe(2); // fuera de la gracia vencen las dos, con una sola pregunta
     expect(pasarela.consultarCobro).toHaveBeenCalledTimes(2);
+  });
+
+  it('si vencer una venta falla por un error del programa, se anota y siguen las demás (revisión de E5)', async () => {
+    await vence({ sinPago: true });
+    await vence({ sinPago: true });
+    h.fallaVenta = new Error('se rompió');
+    expect((await runPagosTick(db, NOW)).vencer).toBe(1);
+    expect((await ventas()).map((v) => v.status).sort()).toEqual(['abierta', 'vencida']);
+    expect(console.error).toHaveBeenCalledWith('[pagos] no se pudo vencer la venta', expect.any(Error));
+    expect((await runPagosTick(db, min(1))).vencer).toBe(1);
+    expect((await ventas()).map((v) => v.status)).toEqual(['vencida', 'vencida']);
+  });
+
+  it('si vencer una venta falla por una falla pasajera, deja la vuelta (revisión de E5)', async () => {
+    await vence({ sinPago: true });
+    await vence({ sinPago: true });
+    h.fallaVenta = Object.assign(new Error('conexión'), { code: 'ECONNRESET' });
+    expect((await runPagosTick(db, NOW)).vencer).toBe(0);
+    expect((await ventas()).map((v) => v.status)).toEqual(['abierta', 'abierta']);
   });
 
   it('si cancelar un cobro falla después de vencer, la vuelta sigue con las demás (revisión del dinero, 8)', async () => {

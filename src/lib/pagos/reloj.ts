@@ -113,19 +113,28 @@ async function vencerVentas(db: Db, now: Date): Promise<number> {
     const enGracia = now.getTime() < v.expiresAt!.getTime() + GRACIA_VENCER_MIN * MIN;
     if (await hayQueEsperar(db, v.id, now, enGracia, vuelta)) continue;
     // Venta, luego pagos (spec §9), y se vuelve a revisar bajo candado: un aviso pudo pagarla mientras se preguntaba.
-    const vencidos = await inBookingTx(db, async (tx) => {
-      const venta = (await bloquearVentas(tx, [v.id])).get(v.id);
-      if (!venta || venta.status !== 'abierta' || !venta.expiresAt || venta.expiresAt > now) return null;
-      const pendientes = await tx.select({ id: payment.id }).from(payment).where(and(eq(payment.saleId, v.id), eq(payment.status, 'pendiente')));
-      const out: string[] = [];
-      for (const p of (await bloquearPagos(tx, pendientes.map((x) => x.id))).values()) {
-        if (p.status !== 'pendiente') continue;
-        await tx.update(payment).set({ status: 'vencido', closedAt: now }).where(eq(payment.id, p.id));
-        out.push(p.id);
-      }
-      await tx.update(sale).set({ status: 'vencida', closedAt: now }).where(eq(sale.id, v.id));
-      return out;
-    });
+    // Cada venta con su try (spec §7, como `eachClass`): la más vieja sale primera en cada vuelta, y si su falla tumbara
+    // el paso, ninguna otra vencería nunca. Una falla pasajera deja la vuelta; otra se anota y sigue con la siguiente.
+    let vencidos: string[] | null;
+    try {
+      vencidos = await inBookingTx(db, async (tx) => {
+        const venta = (await bloquearVentas(tx, [v.id])).get(v.id);
+        if (!venta || venta.status !== 'abierta' || !venta.expiresAt || venta.expiresAt > now) return null;
+        const pendientes = await tx.select({ id: payment.id }).from(payment).where(and(eq(payment.saleId, v.id), eq(payment.status, 'pendiente')));
+        const out: string[] = [];
+        for (const p of (await bloquearPagos(tx, pendientes.map((x) => x.id))).values()) {
+          if (p.status !== 'pendiente') continue;
+          await tx.update(payment).set({ status: 'vencido', closedAt: now }).where(eq(payment.id, p.id));
+          out.push(p.id);
+        }
+        await tx.update(sale).set({ status: 'vencida', closedAt: now }).where(eq(sale.id, v.id));
+        return out;
+      });
+    } catch (e) {
+      if (esPasajera(e)) break;
+      console.error('[pagos] no se pudo vencer la venta', e);
+      continue;
+    }
     if (!vencidos) continue;
     vencidas++;
     // Después de la transacción (E4). Uno `en_proceso` no se deja cancelar: si se paga, es pago tardío y E2 lo entrega.
