@@ -8,7 +8,7 @@ export const runtime = 'nodejs';
 /** Las únicas acciones que llevan motivo (spec 3b §4): el intento que no pasó y el cobro que ya no sirve. */
 const CON_MOTIVO: readonly string[] = ['rechazar_intento', 'rechazar'];
 
-/** El cuerpo es `{ accion, montoCents?, motivo? }`: con 1 KB sobra. */
+/** El cuerpo es `{ accion, montoCents?, motivo? }`: con 1 KB (en bytes) sobra. */
 const MAX_BODY = 1024;
 
 const noExiste = () => new Response(null, { status: 404 });
@@ -27,10 +27,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ ref
   if (!conductorDe(db, 'simulado')) return noExiste();
   const { ref } = await params;
 
+  // El tope, en bytes: por el tamaño declarado antes de leer, y por lo leído (sin él, o si mintió).
+  const declarado = request.headers.get('content-length');
+  if (declarado !== null && /^\d+$/.test(declarado.trim()) && Number(declarado) > MAX_BODY) return mal('El cuerpo es muy grande', 413);
   let body: unknown;
   try {
     const text = await request.text();
-    if (text.length > MAX_BODY) return mal('El cuerpo es muy grande', 413);
+    if (Buffer.byteLength(text, 'utf8') > MAX_BODY) return mal('El cuerpo es muy grande', 413);
     body = JSON.parse(text);
   } catch {
     return mal('El cuerpo no es JSON');

@@ -1,5 +1,5 @@
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
-import { and, eq, inArray, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { EVENT_TYPES, MOTIVOS_RECHAZO, simulatedCharge, type EventType, type MotivoRechazo } from '@/db/schema';
 import { appBaseUrl } from '@/lib/email/assets';
@@ -162,7 +162,13 @@ async function buscar(db: DbOrTx, kind: 'cobro' | 'reembolso', q: { referencia?:
   const columna = kind === 'cobro' ? simulatedCharge.paymentId : simulatedCharge.refundId;
   const por = q.referencia ? eq(simulatedCharge.ref, q.referencia) : q.id && isUuid(q.id) ? eq(columna, q.id) : null;
   if (!por) return null;
-  const [f] = await db.select().from(simulatedCharge).where(and(eq(simulatedCharge.kind, kind), por)).limit(1);
+  // Por el id del pago puede haber dos (tarjeta y SPEI): el más nuevo, y la referencia desempata.
+  const [f] = await db
+    .select()
+    .from(simulatedCharge)
+    .where(and(eq(simulatedCharge.kind, kind), por))
+    .orderBy(desc(simulatedCharge.createdAt), desc(simulatedCharge.ref))
+    .limit(1);
   return f ?? null;
 }
 
@@ -299,15 +305,30 @@ export async function accionSimulada(
   if (!fila) throw new AccionSimuladaError(`El simulado no tiene «${input.ref}»`, 404);
   if (DE_REEMBOLSO.has(input.accion) !== (fila.kind === 'reembolso')) throw new AccionSimuladaError(`«${input.accion}» no va con un ${fila.kind}`, 409);
 
+  const pagable: EstadoSimulado[] = ['pendiente', 'en_proceso', 'fallido', 'vencido'];
+  const vivo: EstadoSimulado[] = ['pendiente', 'en_proceso'];
+  /**
+   * `extra` se funde en la base, en la misma sentencia que el estado: dos acciones a la vez no se pisan lo que recuerda
+   * cada una (una `no_contestar` no borra la hora del cobro de un `pagar`, ni al revés).
+   */
+  const fundir = (cambios: Extra) => sql`coalesce(${simulatedCharge.extra}, '{}'::jsonb) || ${JSON.stringify(cambios)}::jsonb`;
   // Toda flecha despierta al cobro mudo; `extra` lleva el motivo y la hora del cobro.
-  const despierto: Extra = { ...fila.extra, mudo: false };
   const mover = (de: EstadoSimulado[], a: EstadoSimulado, cambios: { amountCents?: number; extra?: Extra } = {}) =>
     db
       .update(simulatedCharge)
-      .set({ status: a, updatedAt: now, extra: despierto, ...cambios })
+      .set({ status: a, updatedAt: now, ...(cambios.amountCents !== undefined && { amountCents: cambios.amountCents }), extra: fundir({ ...cambios.extra, mudo: false }) })
       .where(and(eq(simulatedCharge.ref, fila.ref), inArray(simulatedCharge.status, de)));
   const ahora = now.toISOString();
-  const conHora = (cobradoEn: string) => ({ extra: { ...despierto, cobradoEn } });
+  const conHora = (cobradoEn: string) => ({ extra: { cobradoEn } });
+  /**
+   * Pasa el cobro a pagado y dice la hora que quedó guardada: la nueva, o la de antes si ya estaba pagado (entonces la
+   * flecha no aplica). Así el aviso y `consultarCobro` dicen la misma hora.
+   */
+  const pagar = async (cobradoEn: string, cambios: { amountCents?: number } = {}) => {
+    await mover(pagable, 'pagado', { ...cambios, ...conHora(cobradoEn) });
+    const [despues] = await db.select({ extra: simulatedCharge.extra }).from(simulatedCharge).where(eq(simulatedCharge.ref, fila.ref));
+    return despues?.extra.cobradoEn ?? cobradoEn;
+  };
   const motivo = input.motivo ?? 'tecnico';
   const mandar = async (c: Omit<CuerpoSimulado, 'id'>, veces = 1) => {
     const cuerpo = JSON.stringify({ id: `sim-ev-${randomUUID()}`, ...c });
@@ -319,43 +340,43 @@ export async function accionSimulada(
   const delCobro = { ref: fila.ref, pagoId: fila.paymentId, reembolsoId: null, montoCents: fila.amountCents, moneda: MONEDA, detalle: null };
   const delReembolso = { ...delCobro, reembolsoId: fila.refundId };
   const tarjeta = formaDe(fila.ref) === 'tarjeta' ? { ...TARJETA } : null;
-  const pagable: EstadoSimulado[] = ['pendiente', 'en_proceso', 'fallido', 'vencido'];
-  const vivo: EstadoSimulado[] = ['pendiente', 'en_proceso'];
 
   switch (input.accion) {
     case 'pagar':
-    case 'aviso_doble':
-      await mover(pagable, 'pagado', conHora(ahora));
-      return mandar({ ...delCobro, tipo: 'cobro.pagado', detalle: tarjeta, cobradoEn: ahora }, input.accion === 'aviso_doble' ? 2 : 1);
+    case 'aviso_doble': {
+      const cobradoEn = await pagar(ahora);
+      return mandar({ ...delCobro, tipo: 'cobro.pagado', detalle: tarjeta, cobradoEn }, input.accion === 'aviso_doble' ? 2 : 1);
+    }
     case 'pagar_tarde': {
       // Se cobró al nacer el cobro y la noticia llega ahora (spec 3b §6.2: cuenta `cobradoEn`, no la hora del aviso).
-      const cobradoEn = fila.createdAt.toISOString();
-      await mover(pagable, 'pagado', conHora(cobradoEn));
+      const cobradoEn = await pagar(fila.createdAt.toISOString());
       return mandar({ ...delCobro, tipo: 'cobro.pagado', detalle: tarjeta, cobradoEn });
     }
     case 'otro_monto': {
+      // El monto del aviso es el otro aunque ya estuviera pagado (a propósito: lo frena la revisión del monto, spec §7).
       const monto = input.montoCents ?? fila.amountCents + 100;
-      await mover(pagable, 'pagado', { amountCents: monto, ...conHora(ahora) });
-      return mandar({ ...delCobro, tipo: 'cobro.pagado', montoCents: monto, detalle: tarjeta, cobradoEn: ahora });
+      const cobradoEn = await pagar(ahora, { amountCents: monto });
+      return mandar({ ...delCobro, tipo: 'cobro.pagado', montoCents: monto, detalle: tarjeta, cobradoEn });
     }
     case 'en_proceso':
       await mover(['pendiente'], 'en_proceso');
       return mandar({ ...delCobro, tipo: 'cobro.en_proceso' });
     case 'rechazar_intento':
-      await mover(vivo, 'pendiente', { extra: { ...despierto, motivo } });
+      await mover(vivo, 'pendiente', { extra: { motivo } });
       return mandar({ ...delCobro, tipo: 'cobro.rechazado', motivo });
     case 'rechazar':
-      await mover(vivo, 'fallido', { extra: { ...despierto, motivo } });
+      await mover(vivo, 'fallido', { extra: { motivo } });
       return mandar({ ...delCobro, tipo: 'cobro.fallido', motivo });
     case 'vencer':
       await mover(['pendiente'], 'vencido');
       return mandar({ ...delCobro, tipo: 'cobro.vencido' });
     case 'no_contestar':
-      await db.update(simulatedCharge).set({ extra: { ...fila.extra, mudo: true }, updatedAt: now }).where(eq(simulatedCharge.ref, fila.ref));
+      await db.update(simulatedCharge).set({ extra: fundir({ mudo: true }), updatedAt: now }).where(eq(simulatedCharge.ref, fila.ref));
       return { avisos: [] };
-    case 'spei_recibido':
-      await mover(pagable, 'pagado', conHora(ahora));
-      return mandar({ ...delCobro, tipo: 'spei.recibido', cobradoEn: ahora });
+    case 'spei_recibido': {
+      const cobradoEn = await pagar(ahora);
+      return mandar({ ...delCobro, tipo: 'spei.recibido', cobradoEn });
+    }
     case 'spei_sin_clabe':
       return mandar({ ...delCobro, tipo: 'spei.recibido', ref: null, pagoId: null, montoCents: input.montoCents ?? fila.amountCents });
     case 'reembolso_externo':

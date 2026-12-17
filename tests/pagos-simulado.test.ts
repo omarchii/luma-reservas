@@ -291,6 +291,53 @@ describe('acciones sobre un cobro', () => {
   });
 });
 
+describe('acciones repetidas o a la vez', () => {
+  const LUEGO = new Date(NOW.getTime() + 60 * 60_000);
+
+  it.each(['pagar', 'pagar_tarde', 'aviso_doble', 'spei_recibido'] as const)('%s sobre uno ya pagado: el aviso trae la hora guardada, la misma que la consulta', async (accion) => {
+    const { referencia } = await cobroPagado();
+    const b = buzon();
+    await accionSimulada(db, { ref: referencia, accion }, b.enviar, LUEGO);
+    for (const aviso of b.leidos()) expect(aviso.cobradoEn).toEqual(NOW);
+    expect(await sim.consultarCobro({ referencia })).toMatchObject({ estado: 'pagado', cobradoEn: NOW });
+  });
+
+  it('otro_monto sobre uno ya pagado: el monto del aviso es el otro (a propósito), la hora es la guardada', async () => {
+    const { referencia } = await cobroPagado();
+    const b = buzon();
+    await accionSimulada(db, { ref: referencia, accion: 'otro_monto', montoCents: 150000 }, b.enviar, LUEGO);
+    expect(b.leidos()).toEqual([expect.objectContaining({ tipo: 'cobro.pagado', montoCents: 150000, cobradoEn: NOW })]);
+    expect(await sim.consultarCobro({ referencia })).toMatchObject({ estado: 'pagado', montoCents: 210000, cobradoEn: NOW });
+  });
+
+  it('pagar y no_contestar a la vez: no se pierde la hora del cobro ni el mudo', async () => {
+    const { referencia } = await sim.crearCobro(pedido());
+    const b = buzon();
+    await Promise.all([accionSimulada(db, { ref: referencia, accion: 'pagar' }, b.enviar, NOW), accionSimulada(db, { ref: referencia, accion: 'no_contestar' }, b.enviar, NOW)]);
+    const f = await fila(referencia);
+    expect(f.status).toBe('pagado');
+    expect(f.extra).toMatchObject({ cobradoEn: NOW.toISOString(), mudo: true });
+  });
+
+  it('rechazar_intento y luego no_contestar: el motivo se queda', async () => {
+    const { referencia } = await sim.crearCobro(pedido());
+    await accionSimulada(db, { ref: referencia, accion: 'rechazar_intento', motivo: 'banco' }, buzon().enviar, NOW);
+    await accionSimulada(db, { ref: referencia, accion: 'no_contestar' }, buzon().enviar, NOW);
+    expect((await fila(referencia)).extra).toEqual({ motivo: 'banco', mudo: true });
+  });
+
+  it('consultarCobro por el id del pago con dos cobros (tarjeta y SPEI): el más nuevo', async () => {
+    const p = pedido();
+    const tarjeta = await sim.crearCobro(p);
+    const spei = await sim.crearCobro({ ...p, forma: 'spei' });
+    await db.update(simulatedCharge).set({ createdAt: new Date(NOW.getTime() - 10 * 60_000) }).where(eq(simulatedCharge.ref, tarjeta.referencia));
+    await db.update(simulatedCharge).set({ createdAt: NOW }).where(eq(simulatedCharge.ref, spei.referencia));
+    expect(await sim.consultarCobro({ pagoId: p.pagoId })).toMatchObject({ referencia: spei.referencia });
+    await db.update(simulatedCharge).set({ createdAt: new Date(NOW.getTime() + 60_000) }).where(eq(simulatedCharge.ref, tarjeta.referencia));
+    expect(await sim.consultarCobro({ pagoId: p.pagoId })).toMatchObject({ referencia: tarjeta.referencia });
+  });
+});
+
 describe('reembolsos del simulado', () => {
   it('nace pendiente; la misma clave da el mismo; no deja devolver de más ni de un cobro sin pagar', async () => {
     const sinPagar = await sim.crearCobro(pedido());

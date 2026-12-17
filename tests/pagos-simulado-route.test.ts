@@ -25,12 +25,15 @@ describe('POST /api/pagos/simulado/[ref]', () => {
     vi.stubEnv('PAYMENTS_PROVIDER', 'simulado');
     vi.stubEnv('PAGOS_SIMULADO_PERMITIR', '1');
     expect((await llamar('sim-tarjeta-x', '{"accion":"pagar"}')).status).toBe(404);
+    // El 404 va antes de leer el cuerpo: uno que no sirve tampoco da 400.
+    expect((await llamar('sim-tarjeta-x', 'no es json')).status).toBe(404);
     expect(accion).not.toHaveBeenCalled();
   });
 
   it('con el simulado apagado (sin su llave) no existe', async () => {
     vi.stubEnv('PAGOS_SIMULADO_LLAVE', '');
     expect((await llamar('sim-tarjeta-x', '{"accion":"pagar"}')).status).toBe(404);
+    expect((await llamar('sim-tarjeta-x', 'no es json')).status).toBe(404);
     expect(accion).not.toHaveBeenCalled();
   });
 
@@ -53,6 +56,20 @@ describe('POST /api/pagos/simulado/[ref]', () => {
 
   it('un cuerpo muy grande: 413', async () => {
     expect((await llamar('sim-tarjeta-x', JSON.stringify({ accion: 'pagar', relleno: 'x'.repeat(2000) }))).status).toBe(413);
+    expect(accion).not.toHaveBeenCalled();
+  });
+
+  it('el tope se mide en bytes, no en letras: 600 eñes son 1200 bytes (413)', async () => {
+    expect((await llamar('sim-tarjeta-x', JSON.stringify({ accion: 'pagar', relleno: 'ñ'.repeat(600) }))).status).toBe(413);
+    expect(accion).not.toHaveBeenCalled();
+  });
+
+  it('con content-length de más, 413 sin leer el cuerpo', async () => {
+    const req = new Request('http://x/api/pagos/simulado/sim-tarjeta-x', { method: 'POST', body: '{"accion":"pagar"}', headers: { 'content-length': '5000' } });
+    const leer = vi.spyOn(req, 'text');
+    expect((await POST(req, { params: Promise.resolve({ ref: 'sim-tarjeta-x' }) })).status).toBe(413);
+    expect(leer).not.toHaveBeenCalled();
+    expect(accion).not.toHaveBeenCalled();
   });
 
   it('hace la acción y manda sus avisos por la ruta de la pasarela, en la misma dirección', async () => {
