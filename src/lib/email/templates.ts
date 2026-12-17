@@ -226,7 +226,12 @@ export function passwordCodeEmail(opts: { code: string; minutes: number; tiene: 
         { label: 'Código', value: opts.code },
         { label: 'Vence', value: `En ${opts.minutes} minutos` },
       ],
-      after: [`Si no lo pediste, ignora este correo: ${opts.tiene ? 'tu contraseña sigue igual.' : 'tu cuenta sigue sin contraseña.'}`],
+      // Para cambiarla (Tu cuenta › «Cambiarla»), el renglón aprobado el 2026-12-16: quien la pidió ya entró a su cuenta.
+      after: [
+        opts.tiene
+          ? 'Si no lo pediste, alguien más entró a tu cuenta. Cambia tu contraseña en Tu cuenta: así se cierra en los demás aparatos.'
+          : 'Si no lo pediste, ignora este correo: tu cuenta sigue sin contraseña.',
+      ],
       help: '¿Algo no cuadra?',
       signoff: 'Nos vemos en el estudio,',
       reason: `Recibes este correo porque alguien pidió ${verbo} la contraseña de esta cuenta de LÜMA Pilates.`,
