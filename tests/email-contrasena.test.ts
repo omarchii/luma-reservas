@@ -17,10 +17,14 @@ describe('passwordCodeEmail', () => {
     expect(m.html).not.toContain('/api/');
   });
 
-  it('para cambiar: «cambiar» y «sigue igual»', () => {
+  // Tu cuenta › Contraseña › «Cambiarla»: el renglón aprobado por el usuario el 2026-12-16 (el mismo aviso del caso 15).
+  it('para cambiar: «cambiar» y, si no lo pidió, que alguien más entró y cómo cerrarlo', () => {
     const m = passwordCodeEmail({ code: '482916', minutes: 10, tiene: true, footer, assetsBase });
     expect(m.text).toContain('para cambiar tu contraseña.');
-    expect(m.text).toContain('tu contraseña sigue igual.');
+    expect(m.text).toContain('Si no lo pediste, alguien más entró a tu cuenta. Cambia tu contraseña en Tu cuenta: así se cierra en los demás aparatos.');
+    expect(m.html).toContain('Si no lo pediste, alguien más entró a tu cuenta. Cambia tu contraseña en Tu cuenta: así se cierra en los demás aparatos.');
+    expect(m.text).not.toContain('ignora este correo');
+    expect(m.text).not.toContain('Tu correo sigue igual.');
   });
 });
 

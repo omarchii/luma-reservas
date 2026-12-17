@@ -7,14 +7,14 @@ import { ASinInternet } from '@/components/alumna/button-error';
 import { ET } from '@/components/alumna/et';
 import { AField } from '@/components/alumna/field';
 import { CorreoEntero } from '@/components/alumna/correo-entero';
-import { PasoCodigo } from '@/components/alumna/paso-codigo';
+import { PasoCodigo, SesionCerrada } from '@/components/alumna/paso-codigo';
 import { ASheet, ASheetFooter, ASheetHeader } from '@/components/alumna/sheet';
 import { EN_WHATSAPP } from '@/components/alumna/se-abre';
 import { aTextLink } from '@/components/alumna/text-link';
 import type { ActionResult } from '@/lib/action-result';
 import { ALUMNA_NETWORK_ERROR, CODE_NOT_ARRIVED, EMAIL_TAKEN } from '@/lib/alumna/auth-messages';
 import { CORREO_INCOMPLETO, correoCompleto } from '@/lib/alumna/correo-valido';
-import { GENERIC_ERROR, SERVER_ERROR } from '@/lib/messages';
+import { GENERIC_ERROR, SERVER_ERROR, SESSION_CLOSED } from '@/lib/messages';
 
 /** Cómo abre el código al correo de hoy: salió (`enviado`) o no salió, con su error (`j-cod`). */
 export type InicioDeHoy = 'enviado' | { falla: string };
@@ -31,6 +31,22 @@ export async function pedirCodigoDeHoy(): Promise<ActionResult<{ pedido: boolean
   } catch (err) {
     return { ok: false, message: err instanceof TypeError ? ALUMNA_NETWORK_ERROR : SERVER_ERROR };
   }
+}
+
+/**
+ * Pide el código al correo nuevo. La pestaña se abrió antes de que esta sesión entrara con contraseña (en otra) y el servidor
+ * dice que falta el código de hoy (`falta_codigo`): lo pide, y la hoja va a «Primero, tu código.» (`falta`, con su error si
+ * no salió). Si al pedirlo ya no faltaba (otra pestaña lo probó mientras), pide el correo nuevo otra vez, una sola vez, y
+ * sigue como si no hubiera faltado (T17-4). `result` null: no respondió (sin internet).
+ */
+export async function pedirCorreoNuevo(newEmail: string): Promise<{ falta: InicioDeHoy } | { result: ActionResult | null }> {
+  const pedir = () => requestEmailChangeAction({ newEmail }).catch(() => null);
+  const result = await pedir();
+  if (!result || result.ok || result.code !== 'falta_codigo') return { result };
+  const r = await pedirCodigoDeHoy();
+  if (!r.ok) return { falta: { falla: r.message } };
+  if (r.data.pedido) return { falta: 'enviado' };
+  return { result: await pedir() };
 }
 
 type Props = {
@@ -77,8 +93,8 @@ export function HojaCorreo({ open, actual, waTomado, deHoy, waViejo, onProbado, 
   }
   return (
     // 520 en computadora, con su ✕ («Tu correo nuevo», `h-win-*` de la 4c: la ventana normal). El código de hoy sube sobre
-    // el teclado en celular (`gk15-kb` del caso 15: 12 abajo); lo de hoy, como estaba.
-    <ASheet open={open} onClose={onClose} size="dato" teclado={paso === 'deHoy'}>
+    // el teclado en celular (`gk15-kb` del caso 15: 12 abajo), y también el del correo nuevo (sesión 4, 2026-12-16).
+    <ASheet open={open} onClose={onClose} size="dato" teclado={paso === 'deHoy' || paso === 'codigo'}>
       <CuerpoCorreo
         key={vez}
         paso={paso}
@@ -123,6 +139,8 @@ function CuerpoCorreo({ paso, setPaso, actual, waTomado, deHoy, waViejo, onFalta
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sinRed, setSinRed] = useState(false);
+  // Al mandar «Tu correo nuevo», la sesión ya se cerró: la hoja se vuelve «Tu sesión se cerró» (`gks4b`), como el código.
+  const [sinSesion, setSinSesion] = useState(false);
 
   async function pedir(e: FormEvent) {
     e.preventDefault();
@@ -135,22 +153,20 @@ function CuerpoCorreo({ paso, setPaso, actual, waTomado, deHoy, waViejo, onFalta
       return;
     }
     setEnviando(true);
-    const result = await requestEmailChangeAction({ newEmail: valor }).catch(() => null);
-    // La pestaña se abrió antes de que esta sesión entrara con contraseña (en otra): antes, el código al correo de hoy. El
-    // botón sigue en «Enviando…» mientras sale; luego, el paso del dibujo (con su error si no salió). Lo escrito se queda.
-    if (result && !result.ok && result.code === 'falta_codigo') {
-      const r = await pedirCodigoDeHoy();
-      setEnviando(false);
-      if (r.ok && !r.data.pedido) return setError(result.message);
-      return onFaltaCodigo(r.ok ? 'enviado' : { falla: r.message });
-    }
+    // Si falta el código de hoy, el botón sigue en «Enviando…» mientras sale; luego, el paso del dibujo (con su error si no
+    // salió). Lo escrito se queda.
+    const pedido = await pedirCorreoNuevo(valor);
     setEnviando(false);
+    if ('falta' in pedido) return onFaltaCodigo(pedido.falta);
+    const { result } = pedido;
     if (!result) return setSinRed(true);
+    if (!result.ok && result.message === SESSION_CLOSED) return setSinSesion(true);
     if (!result.ok) return setError(result.message);
     setNuevo(valor);
     setPaso('codigo');
   }
 
+  if (sinSesion) return <SesionCerrada rotulo="Mis datos" />;
   if (paso === 'deHoy') return <PasoCodigoDeHoy actual={actual} inicio={deHoy ?? 'enviado'} waViejo={waViejo} onProbado={onProbado} />;
   if (paso === 'codigo') return <PasoCodigoCorreo nuevo={nuevo} actual={actual} waTomado={waTomado} onOtroCorreo={() => setPaso('correo')} onListo={onListo} />;
   return (

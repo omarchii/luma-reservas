@@ -1,14 +1,14 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { studentAccount } from '@/db/schema';
+import { studentAccount, studentSession } from '@/db/schema';
 import { makeStudent } from './helpers/booking';
 import { createTestDb } from './helpers/db';
 
 // La alumna sale de la sesión (getAlumna), nunca de lo que mande el navegador.
-const state = vi.hoisted(() => ({ alumna: null as null | { id: string } }));
+const state = vi.hoisted(() => ({ alumna: null as null | { id: string }, sesion: null as null | string }));
 vi.mock('server-only', () => ({}));
 vi.mock('next/headers', () => ({ headers: async () => new Headers() }));
-vi.mock('@/lib/alumna/session', () => ({ getAlumna: async () => state.alumna, alumnaSessionId: async () => null }));
+vi.mock('@/lib/alumna/session', () => ({ getAlumna: async () => state.alumna, alumnaSessionId: async () => state.sesion }));
 
 const g = globalThis as unknown as { __lumaDb?: Db };
 const { yaTieneContrasenaAction } = await import('@/app/alumna/_acciones/contrasena');
@@ -23,6 +23,9 @@ beforeEach(async () => {
   sofia = await makeStudent(db);
   otra = await makeStudent(db, 'Ana');
   state.alumna = { id: sofia };
+  // Su sesión nació hace un minuto (al escribir el código de «Crea tu cuenta»).
+  await db.insert(studentSession).values({ id: 'ses-sofia', token: 'tok-sofia', userId: sofia, createdAt: new Date(Date.now() - 60_000), expiresAt: new Date(Date.now() + 86_400_000) });
+  state.sesion = 'ses-sofia';
 });
 afterAll(() => {
   g.__lumaDb = undefined;
@@ -35,6 +38,19 @@ describe('yaTieneContrasenaAction (tras el reintento que dice PASE en «Crea tu 
     expect(await yaTieneContrasenaAction()).toBe(false);
     await conContrasena(sofia);
     expect(await yaTieneContrasenaAction()).toBe(true);
+  });
+
+  // T17-5: el reintento dice PASE y la cuenta ya tenía contraseña de antes: no cuenta como la que se acaba de guardar.
+  it('una contraseña de antes de esta sesión no cuenta', async () => {
+    const antes = new Date(Date.now() - 3_600_000);
+    await db.insert(studentAccount).values({ id: `cred-${sofia}`, accountId: sofia, providerId: 'credential', userId: sofia, password: 'hash', createdAt: antes, updatedAt: antes });
+    expect(await yaTieneContrasenaAction()).toBe(false);
+  });
+
+  it('sin el id de la sesión, no', async () => {
+    await conContrasena(sofia);
+    state.sesion = null;
+    expect(await yaTieneContrasenaAction()).toBe(false);
   });
 
   it('mira solo a la de la sesión: la contraseña de otra no cuenta', async () => {

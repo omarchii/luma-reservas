@@ -227,6 +227,14 @@ for (const [proyecto, ancho] of ANCHOS) {
       await page.setViewportSize({ width: 360, height: 740 });
       await visit(page, `/clase/${casos(ancho).tiempo}`);
       await expect(lista(page).getByRole('heading', { name: 'Se acabó el tiempo.' })).toBeVisible();
+      // La siembra deja más o menos renglones de «Otras clases de ese día» según el día de la semana: a 740 la hoja puede
+      // llegar justo a su tope y no rodar. Se mide su alto natural y, si no rodaría con holgura (40 px), se baja la pantalla.
+      const natural = await lista(page).evaluate((x) => x.scrollHeight);
+      if (Math.floor(740 * 0.85) > natural - 40) {
+        await page.setViewportSize({ width: 360, height: Math.max(Math.floor((natural - 40) / 0.85), 400) });
+        await visit(page, `/clase/${casos(ancho).tiempo}`);
+        await expect(lista(page).getByRole('heading', { name: 'Se acabó el tiempo.' })).toBeVisible();
+      }
       await ruedaSoloElCuerpo(lista(page));
     });
 
@@ -413,7 +421,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       expect(look.linea).toMatch(/inset/);
       expect(look.letrero).toBe('rgb(156, 84, 73)');
       expect(look.foto).toBe(48);
-      if (ancho === 'cel') await expect(tarjeta.getByText(/^(Hoy|[A-Z][a-zé]{2} \d+) · \d+:\d\d [AP]M$/)).toBeVisible();
+      if (ancho === 'cel') await expect(tarjeta.getByText(/^(Hoy|[A-Z][a-záé]{2} \d+) · \d+:\d\d [AP]M$/)).toBeVisible();
     });
 
     test('sale al abrir la app, con «1 de 2»; la ✕ deja el aviso que flota en el horario', async ({ page }, info) => {

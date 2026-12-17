@@ -95,8 +95,9 @@ export function ContrasenaCuenta({ tiene, correo, children }: { tiene: boolean; 
     <Contexto.Provider value={{ tiene: tieneYa, enviando, tocar }}>
       {children}
       {/* 520 en computadora con el aire de siempre (`gh-win-cor`, como «Tu correo nuevo»). La de la contraseña sube sobre el
-          teclado y lleva 12 entre piezas (`.hoja.gk-pw{gap:12px}`); el código, como en Mis datos. */}
-      <ASheet open={open} onClose={cerrar} size="dato" teclado={paso.cual === 'contrasena'} className={paso.cual === 'contrasena' ? '[--a-hueco:12px]' : undefined}>
+          teclado y lleva 12 entre piezas (`.hoja.gk-pw{gap:12px}`); el código también sube, como el del caso 15 en Mis datos
+          (sesión 4, 2026-12-16). */}
+      <ASheet open={open} onClose={cerrar} size="dato" teclado className={paso.cual === 'contrasena' ? '[--a-hueco:12px]' : undefined}>
         {paso.cual === 'codigo' ? (
           <PasoCodigo
             key={paso.n}

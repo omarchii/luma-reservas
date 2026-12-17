@@ -1,11 +1,12 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { AButton } from '@/components/alumna/button';
 import { AButtonError, ASinInternet } from '@/components/alumna/button-error';
 import { CampoContrasena } from '@/components/alumna/campo-contrasena';
 import { ET } from '@/components/alumna/et';
 import { ASheetHeader } from '@/components/alumna/sheet';
+import { useTeclado } from '@/components/alumna/use-teclado';
 import type { ActionResult } from '@/lib/action-result';
 import { ALUMNA_NETWORK_ERROR } from '@/lib/alumna/auth-messages';
 import { EJEMPLO_CONTRASENA, MUY_CORTA, NO_SE_GUARDO, NO_SON_IGUALES, PASE, SE_CIERRAN_OTRAS } from '@/lib/alumna/contrasena-textos';
@@ -47,6 +48,27 @@ type Props = {
 type Falla = { campo: 'p1' | 'p2' | 'boton'; texto: string } | null;
 
 /**
+ * Con el teclado y un error bajo un campo (`gks4a` de la página 2 del acceso, versión `1797477945-e3f5`, aprobada el
+ * 2026-12-16): ¿la hoja pasa de su tope? Lo mide como el dibujo lo cuenta, «si con el error la hoja no cabe»: lo que piden
+ * los campos, el botón y su aviso, con las etiquetas (si ya se fueron, se suma lo que ocupaban), contra el alto que tiene
+ * el bloque más lo que le falta a la hoja para su tope. Así no va y viene: sin etiquetas cabe, pero se cuenta con ellas.
+ * Vale para el aviso de uno o de dos renglones («Esa es muy conocida…» a 360).
+ */
+function noCabe(rueda: HTMLElement, hoja: HTMLElement, ahorro: number, sinEtiquetas: boolean) {
+  const s = getComputedStyle(rueda);
+  const piezas = [...rueda.children].filter((c) => getComputedStyle(c).position !== 'absolute');
+  const pide =
+    piezas.reduce((n, c) => n + c.getBoundingClientRect().height, 0) +
+    parseFloat(s.rowGap || '0') * Math.max(piezas.length - 1, 0) +
+    parseFloat(s.paddingTop) +
+    parseFloat(s.paddingBottom) +
+    (sinEtiquetas ? ahorro : 0);
+  const tope = parseFloat(getComputedStyle(hoja).maxHeight);
+  const falta = Number.isFinite(tope) ? Math.max(tope - hoja.getBoundingClientRect().height, 0) : Infinity;
+  return pide > rueda.getBoundingClientRect().height + falta + 0.5;
+}
+
+/**
  * Lo de dentro de la hoja de la contraseña, la misma pieza en Entrar («Ya entraste», `gjcre` de la página 1) y en Tu cuenta
  * («Tu cuenta», `gkcon` de la 2). La `ASheet` la pone quien la usa, con `teclado` y 12 px entre piezas (`.hoja{gap:12px}`:
  * `[--a-hueco:12px]`, que también sigue la cabeza fija).
@@ -65,6 +87,46 @@ export function HojaContrasena({ rotulo, modo, email, onGuardar, onListo, onGuar
   const [guardando, setGuardando] = useState(false);
   const primero = useRef<HTMLInputElement>(null);
   const form = useRef<HTMLFormElement>(null);
+  const rueda = useRef<HTMLDivElement>(null);
+
+  // Con el teclado y un error bajo un campo, si no cabe, se van de la vista las dos etiquetas (`gks4a`, recomendado): quedan
+  // enteros el título, la ✕, los dos campos, el ojo, el aviso y el botón, a 12 del teclado. Siguen para el lector de
+  // pantalla y vuelven al corregir. A 390 × 844 cabe (363.6 de 381) y no cambia nada. `kb`: vuelve a medir cuando el
+  // teclado sube, baja o cambia de alto (la hoja puede no cambiar de alto, pero su tope sí).
+  const kb = useTeclado();
+  const conError = !vencido && (error?.campo === 'p1' || error?.campo === 'p2');
+  const textoError = error?.texto;
+  const campoError = error?.campo;
+  const [medida, setMedida] = useState(false);
+  const sinEtiquetas = conError && medida;
+  // Lo que ocupan las dos etiquetas con su espacio (25.5 + 8 cada una): se mide mientras se ven.
+  const ahorro = useRef(67);
+  useLayoutEffect(() => {
+    const el = rueda.current;
+    const hoja = el?.closest<HTMLElement>('[role="dialog"]');
+    if (!el || !hoja || !conError) return;
+    const medir = () => {
+      if (!hoja.hasAttribute('data-teclado')) return setMedida(false);
+      const ocultas = el.hasAttribute('data-sin-etiquetas');
+      if (!ocultas) {
+        ahorro.current = [...el.querySelectorAll('label')].reduce((n, l) => n + l.getBoundingClientRect().height + parseFloat(getComputedStyle(l.parentElement!).rowGap || '0'), 0);
+      }
+      setMedida(noCabe(el, hoja, ahorro.current, ocultas));
+    };
+    medir();
+    // El bloque y la hoja, y también cada pieza de adentro: si ni sin etiquetas cabe, la hoja y el bloque ya no cambian de
+    // alto, pero el campo con su aviso sí (otro error, de uno o de dos renglones).
+    const ro = new ResizeObserver(medir);
+    ro.observe(el);
+    ro.observe(hoja);
+    for (const pieza of el.children) ro.observe(pieza);
+    window.addEventListener('resize', medir);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', medir);
+    };
+    // `textoError` y `campoError`: otro error sin cambiar de ancho vuelve a medir (y a mirar las piezas de ahora).
+  }, [conError, kb, textoError, campoError]);
 
   // Al vencer el pase baja el teclado (los campos ya no se escriben) y el foco va a la ✕, la salida (`j-ven`): el botón se
   // apaga y, sin esto, el foco caería en la página. La ✕ ya está: «Guardando…» se va en el mismo cambio que trae el aviso.
@@ -127,7 +189,12 @@ export function HojaContrasena({ rotulo, modo, email, onGuardar, onListo, onGuar
       <input type="email" name="username" autoComplete="username" value={email} readOnly hidden />
       {/* `gj-rueda`: sin teclado no cuenta (12 entre piezas, como la hoja); con él, 8 entre piezas y lo que no cabe se esconde
           por arriba, con 4 px de más a los lados y abajo para que el aro del foco no se corte. */}
-      <div className="flex flex-col gap-3 group-data-[teclado]/hoja:-mx-1 group-data-[teclado]/hoja:-mb-1 group-data-[teclado]/hoja:min-h-0 group-data-[teclado]/hoja:shrink group-data-[teclado]/hoja:justify-end group-data-[teclado]/hoja:gap-2 group-data-[teclado]/hoja:overflow-hidden group-data-[teclado]/hoja:px-1 group-data-[teclado]/hoja:pb-1 [&>*]:shrink-0">
+      <div
+        ref={rueda}
+        data-sin-etiquetas={sinEtiquetas ? '' : undefined}
+        // Sin etiquetas: las dos salen de la vista y quedan para el lector de pantalla (`.gks4-sinet`), y el primer campo queda en
+        // la orilla de arriba del bloque: 2 px para que no se corte su aro (`.gk-rueda`).
+        className="flex flex-col gap-3 data-sin-etiquetas:-mt-0.5 data-sin-etiquetas:pt-0.5 data-sin-etiquetas:[&_label]:sr-only group-data-[teclado]/hoja:-mx-1 group-data-[teclado]/hoja:-mb-1 group-data-[teclado]/hoja:min-h-0 group-data-[teclado]/hoja:shrink group-data-[teclado]/hoja:justify-end group-data-[teclado]/hoja:gap-2 group-data-[teclado]/hoja:overflow-hidden group-data-[teclado]/hoja:px-1 group-data-[teclado]/hoja:pb-1 [&>*]:shrink-0">
         <CampoContrasena
           id="contrasena-nueva"
           label="Contraseña nueva"

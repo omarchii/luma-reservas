@@ -73,8 +73,9 @@ describe('el reparto local no cambia', () => {
       ['capturas-2e.alumna.ts', 'capturas-2f.alumna.ts', 'capturas-paginas.alumna.ts', 'capturas.alumna.ts'],
       ['capturas-2c.alumna.ts', 'capturas-2e-avisos.alumna.ts', 'capturas-4c.alumna.ts'],
     ];
-    expect(repartir(LADOS.alumna.piezas, LADOS.alumna.grupos)).toEqual(deSiempre);
-    expect(gruposDe('alumna').map((g: Trabajo) => g.archivos)).toEqual(deSiempre);
+    // Las piezas con datos propios (capturas-acceso) no entran en el reparto: van solas, al final.
+    expect(repartir(LADOS.alumna.piezas.filter((p: { env?: object }) => !p.env), LADOS.alumna.grupos)).toEqual(deSiempre);
+    expect(gruposDe('alumna').map((g: Trabajo) => g.archivos)).toEqual([...deSiempre, ['capturas-acceso.alumna.ts']]);
     expect(gruposDe('alumna').every((g: Trabajo) => g.ancho === '')).toBe(true);
     expect(LADOS.alumna.grupos).toBe(3);
   });
@@ -86,7 +87,13 @@ describe('el reparto local no cambia', () => {
   it('solo el grupo del Inicio siembra sus datos: ni las demás fotos del panel ni las de la alumna los ven', () => {
     expect(envDeGrupo('panel', ['capturas-panel-inicio.spec.ts'])).toEqual({ CAPTURAS_INICIO: '1' });
     expect(envDeGrupo('panel', ['capturas-panel.spec.ts'])).toEqual({});
-    for (const g of [...gruposDe('alumna'), ...gruposDe('alumna', { ci: true })]) expect(envDeGrupo('alumna', g.archivos)).toEqual({});
+    const escena = { CAPTURAS_ESCENA_ACCESO: '1', CAPTURAS_ESCENA_C15: '1' };
+    expect(envDeGrupo('alumna', ['capturas-acceso.alumna.ts'])).toEqual(escena);
+    for (const g of [...gruposDe('alumna'), ...gruposDe('alumna', { ci: true })]) {
+      expect(envDeGrupo('alumna', g.archivos)).toEqual(g.archivos.includes('capturas-acceso.alumna.ts') ? escena : {});
+    }
+    // La escena va sola: ningún otro archivo comparte grupo con capturas-acceso, ni en la computadora ni en la CI.
+    for (const g of [...gruposDe('alumna'), ...gruposDe('alumna', { ci: true })]) if (g.archivos.includes('capturas-acceso.alumna.ts')) expect(g.archivos).toEqual(['capturas-acceso.alumna.ts']);
     expect(envDeGrupo('panel', ['capturas-nueva.spec.ts'])).toEqual({});
   });
 });

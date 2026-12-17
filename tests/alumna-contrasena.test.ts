@@ -6,7 +6,7 @@ import { authMessage } from '@/lib/alumna/auth-messages';
 import { ALUMNA_COOKIE_PREFIX, ALUMNA_AUTH_PATH, createAlumnaAuth, type AlumnaAuth } from '@/lib/alumna-auth';
 import { createCodeLimiter } from '@/lib/alumna/code-limit';
 import { confirmarCodigoContrasena, cuandoDeAhora, guardarContrasena, pedirCodigoContrasena, revisarContrasenaNueva, revisarCorreoNuevo, type ContrasenaDeps } from '@/lib/alumna/contrasena';
-import { contrasenaQueSigue, crearPase, faltaCodigo, hayPase, hojaYaEntraste, paseId, quitarYaEntraste, sinCodigoId, yaEntrasteId } from '@/lib/alumna/contrasena-base';
+import { contrasenaEscritaEnLaSesion, contrasenaQueSigue, crearPase, faltaCodigo, hayPase, hojaYaEntraste, paseId, quitarYaEntraste, sinCodigoId, yaEntrasteId } from '@/lib/alumna/contrasena-base';
 import { revisarDePrueba } from '@/lib/alumna/contrasena-filtrada';
 import { createContrasenaLimites } from '@/lib/alumna/contrasena-limites';
 import { FILTRADA, MUY_CORTA, NO_SE_GUARDO, PASE } from '@/lib/alumna/contrasena-textos';
@@ -149,6 +149,7 @@ describe('la hoja que sigue tras entrar (contrasenaQueSigue)', () => {
   it('sin contraseña: «crear» una sola vez; con contraseña: «cambiar» cada vez; con alta pendiente: nada y descarta el pase', async () => {
     const a = await sesionPorCodigo('sofia@prueba.mx');
     expect(await contrasenaQueSigue(db, { ...a, enAlta: false })).toBe('crear');
+    expect(await hojaYaEntraste(db, a)).toBe('crear'); // el armazón la enseña
     const b = await sesionPorCodigo('sofia@prueba.mx');
     expect(await contrasenaQueSigue(db, { ...b, enAlta: false })).toBeNull();
     await conContrasena('ana@prueba.mx', 'Reformer2026');
@@ -194,6 +195,51 @@ describe('la marca de «Ya entraste» (hojaYaEntraste)', () => {
     expect(await contrasenaQueSigue(db, { ...d, enAlta: true })).toBeNull();
     expect(await hojaYaEntraste(db, d)).toBeNull();
     expect(await marcas()).toHaveLength(2);
+  });
+
+  // T17-2 (spec §3 y §5.2): «ofrecida» se llena al enseñar la hoja, no al entrar. Si la alumna se fue a otra página y el pase
+  // venció sin que la hoja saliera, la siguiente entrada con código se la ofrece.
+  const ofrecida = async (alumnaId: string) => (await db.select({ v: student.passwordOfferedAt }).from(student).where(eq(student.id, alumnaId)))[0].v;
+
+  it('«ofrecida» se marca cuando el armazón enseña «crear», no al entrar; recargar la enseña otra vez', async () => {
+    const a = await sesionPorCodigo('sofia@prueba.mx');
+    expect(await contrasenaQueSigue(db, { ...a, enAlta: false })).toBe('crear');
+    expect(await ofrecida(a.alumnaId)).toBeNull();
+    expect(await hojaYaEntraste(db, a)).toBe('crear');
+    const primera = await ofrecida(a.alumnaId);
+    expect(primera).toBeInstanceOf(Date);
+    expect(await hojaYaEntraste(db, a)).toBe('crear');
+    expect(await ofrecida(a.alumnaId)).toEqual(primera);
+  });
+
+  it('si el pase vence sin que la hoja salga, no queda ofrecida: la siguiente entrada con código la ofrece', async () => {
+    const a = await sesionPorCodigo('sofia@prueba.mx');
+    expect(await contrasenaQueSigue(db, { ...a, enAlta: false })).toBe('crear');
+    await vencerPase(a.sessionId);
+    expect(await hojaYaEntraste(db, a)).toBeNull();
+    expect(await ofrecida(a.alumnaId)).toBeNull();
+    const b = await sesionPorCodigo('sofia@prueba.mx');
+    expect(await contrasenaQueSigue(db, { ...b, enAlta: false })).toBe('crear');
+    expect(await hojaYaEntraste(db, b)).toBe('crear');
+  });
+
+  it('dos aparatos entran antes de enseñarla: solo la enseña el primero que llega al armazón, y ese la sigue enseñando', async () => {
+    const a = await sesionPorCodigo('sofia@prueba.mx');
+    const b = await sesionPorCodigo('sofia@prueba.mx');
+    expect(await contrasenaQueSigue(db, { ...a, enAlta: false })).toBe('crear');
+    expect(await contrasenaQueSigue(db, { ...b, enAlta: false })).toBe('crear');
+    expect(await hojaYaEntraste(db, b)).toBe('crear');
+    expect(await hojaYaEntraste(db, a)).toBeNull();
+    expect(await hojaYaEntraste(db, b)).toBe('crear');
+  });
+
+  it('con «cambiar» no toca «ofrecida»', async () => {
+    await conContrasena('ana@prueba.mx', 'Reformer2026');
+    const c = await sesionPorCodigo('ana@prueba.mx');
+    const antes = await ofrecida(c.alumnaId);
+    await contrasenaQueSigue(db, { ...c, enAlta: false });
+    expect(await hojaYaEntraste(db, c)).toBe('cambiar');
+    expect(await ofrecida(c.alumnaId)).toEqual(antes);
   });
 
   it('la marca lleva el pase y vence con él; no trae correo, código ni contraseña', async () => {
@@ -252,6 +298,36 @@ describe('la marca de «Ya entraste» (hojaYaEntraste)', () => {
     expect(await faltaCodigo(db, a.sessionId, a.alumnaId)).toBe(true);
     // Recargar después de la ✕ con «Tu contraseña nueva» (el pase sigue vivo): ya no sale.
     expect(await marcas()).toHaveLength(0);
+  });
+});
+
+/*
+ * T17-5: tras el código de «Crea tu cuenta», el primer guardado se queda sin respuesta y el reintento dice PASE. Solo cuenta
+ * como guardada si la contraseña se escribió en esta sesión; una que ya tenía de antes no (si no, daría «creada» sin
+ * haber escrito la nueva).
+ */
+describe('¿se escribió la contraseña en esta sesión? (contrasenaEscritaEnLaSesion)', () => {
+  it('sin contraseña, no; guardada en esta sesión, sí', async () => {
+    const a = await sesionPorCodigo('sofia@prueba.mx');
+    expect(await contrasenaEscritaEnLaSesion(db, a)).toBe(false);
+    expect(await guardar(a, 'Reformer2026')).toEqual({ creada: true });
+    expect(await contrasenaEscritaEnLaSesion(db, a)).toBe(true);
+  });
+
+  it('una que ya tenía de antes de esta sesión, no', async () => {
+    await conContrasena('ana@prueba.mx', 'Reformer2026');
+    await new Promise((r) => setTimeout(r, 5));
+    const a = await sesionPorCodigo('ana@prueba.mx');
+    expect(await contrasenaEscritaEnLaSesion(db, a)).toBe(false);
+    // La cambia en esta sesión: ahora sí.
+    expect(await guardar(a, 'Pilates2027')).toEqual({ creada: false });
+    expect(await contrasenaEscritaEnLaSesion(db, a)).toBe(true);
+  });
+
+  it('con otra sesión o sin sesión, no', async () => {
+    const a = await sesionPorCodigo('sofia@prueba.mx');
+    expect(await guardar(a, 'Reformer2026')).toEqual({ creada: true });
+    expect(await contrasenaEscritaEnLaSesion(db, { alumnaId: a.alumnaId, sessionId: 'no-existe' })).toBe(false);
   });
 });
 

@@ -1,10 +1,11 @@
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { student, studentAccount, studentSession } from '@/db/schema';
+import { student, studentAccount, studentSession, studentVerification } from '@/db/schema';
 import { ALUMNA_AUTH_PATH, createAlumnaAuth, type AlumnaAuth } from '@/lib/alumna-auth';
 import { createCodeLimiter } from '@/lib/alumna/code-limit';
 import { guardarContrasena, revisarCorreoNuevo, type ContrasenaDeps } from '@/lib/alumna/contrasena';
 import { revisarDePrueba } from '@/lib/alumna/contrasena-filtrada';
+import { contrasenaQueSigue, hojaYaEntraste, yaEntrasteId } from '@/lib/alumna/contrasena-base';
 import { createContrasenaLimites } from '@/lib/alumna/contrasena-limites';
 import { PASE } from '@/lib/alumna/contrasena-textos';
 import { holdStudent, overlapTools } from './overlap';
@@ -123,5 +124,61 @@ describe('contraseña de la alumna con Postgres real', () => {
     const res = await entrarConContrasena(email, 'Reformer2026');
     expect(res.status).toBe(403);
     expect(await sesiones(hoy.alumnaId)).toEqual([]);
+  });
+
+  // T17-2: «ofrecida» se llena al enseñar «Crea tu contraseña» en el armazón (hojaYaEntraste), no al entrar.
+  it('7. dos aparatos entraron con código y el armazón de los dos la va a enseñar a la vez: sale en uno solo', async () => {
+    const a = await entrar('oferta7@prueba.mx');
+    const b = await entrar('oferta7@prueba.mx');
+    expect(await contrasenaQueSigue(ctx.db, { ...a, enAlta: false })).toBe('crear');
+    expect(await contrasenaQueSigue(ctx.db, { ...b, enAlta: false })).toBe('crear');
+    const r = await overlap(holdStudent(a.alumnaId), [() => hojaYaEntraste(ctx.db, a), () => hojaYaEntraste(ctx.newDb(), b)]);
+    const hojas = r.map((x) => (x as PromiseFulfilledResult<string | null>).value);
+    expect(hojas.filter((h) => h === 'crear')).toHaveLength(1);
+    expect(hojas.filter((h) => h === null)).toHaveLength(1);
+    const [{ v }] = await ctx.db.select({ v: student.passwordOfferedAt }).from(student).where(eq(student.id, a.alumnaId));
+    expect(v).toBeInstanceOf(Date);
+  });
+
+  it('8. la misma sesión en dos pestañas a la vez: las dos la enseñan', async () => {
+    const a = await entrar('oferta8@prueba.mx');
+    expect(await contrasenaQueSigue(ctx.db, { ...a, enAlta: false })).toBe('crear');
+    const r = await overlap(holdStudent(a.alumnaId), [() => hojaYaEntraste(ctx.db, a), () => hojaYaEntraste(ctx.newDb(), a)]);
+    expect(r.map((x) => (x as PromiseFulfilledResult<string | null>).value)).toEqual(['crear', 'crear']);
+  });
+
+  it('9. ya ofrecida en otro aparato: compara sin esperar el candado; el que perdió borra su marca y no vuelve a preguntar', async () => {
+    const a = await entrar('oferta9@prueba.mx');
+    const b = await entrar('oferta9@prueba.mx');
+    expect(await contrasenaQueSigue(ctx.db, { ...a, enAlta: false })).toBe('crear');
+    expect(await contrasenaQueSigue(ctx.db, { ...b, enAlta: false })).toBe('crear');
+    const marca = (q: Quien) => ctx.db.select().from(studentVerification).where(eq(studentVerification.identifier, yaEntrasteId(q.sessionId)));
+    expect(await hojaYaEntraste(ctx.db, a)).toBe('crear');
+    expect(await marca(b)).toHaveLength(1);
+
+    // Otra conexión tiene tomada la fila de la alumna (como una carrera en curso): con `ofrecida` ya llena, ninguna de las
+    // dos espera el candado. Si esperaran, no contestarían mientras la fila sigue tomada.
+    let soltar!: () => void;
+    const puerta = new Promise<void>((r) => (soltar = r));
+    let tomada!: () => void;
+    const tomando = new Promise<void>((r) => (tomada = r));
+    const quien = ctx.newDb().transaction(async (tx) => {
+      await holdStudent(a.alumnaId)(tx);
+      tomada();
+      await puerta;
+    });
+    await tomando;
+    try {
+      const esperaron = new Promise<'esperaron'>((r) => setTimeout(() => r('esperaron'), 5_000));
+      expect(await Promise.race([hojaYaEntraste(ctx.db, b), esperaron])).toBeNull();
+      // Recargar en el que la enseñó: sale otra vez (su marca guarda el mismo instante).
+      expect(await Promise.race([hojaYaEntraste(ctx.db, a), esperaron])).toBe('crear');
+    } finally {
+      soltar();
+      await quien;
+    }
+    expect(await marca(b)).toEqual([]);
+    expect(await hojaYaEntraste(ctx.db, b)).toBeNull();
+    expect(await marca(a)).toHaveLength(1);
   });
 });

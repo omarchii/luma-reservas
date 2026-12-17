@@ -75,10 +75,6 @@ export type MenuItem = {
  * Así se ve uno (el de Mis datos, que trae el 2f):
  *
  *   { id: 'datos', group: 'tu', href: '/cuenta/datos', title: 'Mis datos', detail: 'Tu nombre, tu correo y tu salud', icon: User, order: 10 },
-  // Acceso de la alumna (`k-cta-*`, página 2, aprobada en `1797328445-6973`): entre Mis datos y Avisos; en computadora, la primera
-  // tarjeta del mosaico (cuatro en una fila). Sin dirección: abre la hoja del código. El detalle («Crear una» o «Cambiarla») lo
-  // da la página, que sabe si ya tiene contraseña.
-  { id: 'contrasena', group: 'tu', title: 'Contraseña', detail: '', icon: LockKeyhole, order: 15 },
  */
 export const MENU: MenuItem[] = [
   { id: 'datos', group: 'tu', href: '/cuenta/datos', title: 'Mis datos', detail: 'Tu nombre, tu correo y tu salud', icon: User, order: 10 },
