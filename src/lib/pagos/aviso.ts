@@ -205,9 +205,12 @@ export async function recibirAviso(db: Db, input: { proveedor: string; cuerpo: s
   }
 }
 
-/** Una consulta guardada (`aplicarConsulta`): su aviso va en `raw.lumaConsulta`, con `cobradoEn` como texto. */
-function consultaGuardada(raw: unknown): AvisoNormalizado | null {
-  if (!raw || typeof raw !== 'object' || !('lumaConsulta' in raw)) return null;
+/**
+ * Una consulta guardada (`aplicarConsulta`): su id empieza con `consulta:` y su aviso va en `raw.lumaConsulta`, con
+ * `cobradoEn` como texto. Hacen falta las dos: un aviso de la pasarela que traiga esa llave se lee con su conductor.
+ */
+function consultaGuardada(eventId: string, raw: unknown): AvisoNormalizado | null {
+  if (!eventId.startsWith('consulta:') || !raw || typeof raw !== 'object' || !('lumaConsulta' in raw)) return null;
   const a = (raw as { lumaConsulta: Omit<AvisoNormalizado, 'cobradoEn'> & { cobradoEn: string | null } }).lumaConsulta;
   return { ...a, cobradoEn: a.cobradoEn ? new Date(a.cobradoEn) : null };
 }
@@ -224,7 +227,7 @@ export async function reaplicarAviso(db: Db, eventoId: string, now: Date): Promi
   if (!conductor) return anotarError(db, g.id, new Error(`No hay conductor para ${g.provider}.`), now);
   let aviso: AvisoNormalizado;
   try {
-    aviso = consultaGuardada(g.raw) ?? conductor.traducirAviso(g.raw);
+    aviso = consultaGuardada(g.eventId, g.raw) ?? conductor.traducirAviso(g.raw);
   } catch (error) {
     return anotarError(db, g.id, error, now);
   }

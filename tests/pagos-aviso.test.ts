@@ -372,6 +372,17 @@ describe('reaplicarAviso (lo usa el reloj, E5)', () => {
     ]);
   });
 
+  it('un aviso de la pasarela que trae una llave `lumaConsulta` se lee con su conductor, no como consulta', async () => {
+    const c = await abierta();
+    pasarela.consultarCobro.mockRejectedValueOnce(new PasarelaLentaError(10_000)).mockResolvedValue(confirma(c));
+    const conLlave = { ...pagado(c), lumaConsulta: { ...pagado(c), montoCents: 1, cobradoEn: null } } as AvisoNormalizado;
+    expect(await recibir(conLlave)).toEqual({ status: 500 });
+    const [g] = await avisos();
+    await reaplicarAviso(db, g.id, LUEGO);
+    expect(pasarela.traducirAviso).toHaveBeenCalledTimes(1);
+    expect(await avisos()).toMatchObject([{ eventId: 'ev-1', processedAt: LUEGO, result: 'aplicado' }]);
+  });
+
   it('un aviso ya cerrado no se toca', async () => {
     const id = await avisoGuardadoDePrueba(db, { result: 'no_cuadra', processedAt: NOW });
     await reaplicarAviso(db, id, LUEGO);
