@@ -310,4 +310,385 @@ CREATE INDEX "simulated_charge_payment_idx" ON "simulated_charge" USING btree ("
 ALTER TABLE "credit_movement" ADD CONSTRAINT "credit_movement_reason_check" CHECK ("credit_movement"."reason" in ('alta', 'reserva', 'cancelacion', 'cancelacion_tarde', 'cambio', 'pausa', 'clase_cancelada', 'devolucion', 'ajuste', 'anulacion'));--> statement-breakpoint
 ALTER TABLE "student_package" ADD CONSTRAINT "student_package_void_check" CHECK (("student_package"."voided_at" is null) = ("student_package"."void_reason" is null) and ("student_package"."voided_at" is not null or "student_package"."voided_by" is null));--> statement-breakpoint
 ALTER TABLE "student_package" ADD CONSTRAINT "student_package_void_reason_check" CHECK (char_length("student_package"."void_reason") between 1 and 140);--> statement-breakpoint
-ALTER TABLE "student_package" ADD CONSTRAINT "student_package_origin_check" CHECK ("student_package"."origin" in ('script', 'recepcion', 'venta', 'regalo'));
+ALTER TABLE "student_package" ADD CONSTRAINT "student_package_origin_check" CHECK ("student_package"."origin" in ('script', 'recepcion', 'venta', 'regalo'));--> statement-breakpoint
+-- A2 · Lo que cuida la base (spec del dinero §4 y §5). Escrito a mano: si se vuelve a generar la migración, se pega de
+-- nuevo en el mismo lugar. Cada función de inmutables lleva en `libres` la lista de columnas que sí cambian. El 3b-1 copia
+-- la función entera con CREATE OR REPLACE FUNCTION (spec 3b §13) y le suma, además de `libres`, un IF por cada regla con
+-- condición, como el de failure_code. Una columna que no esté en `libres` queda fija sola.
+CREATE FUNCTION dinero_no_borrar() RETURNS trigger AS $$
+BEGIN
+  RAISE EXCEPTION 'El dinero no se borra (%).', TG_TABLE_NAME;
+END;
+$$ LANGUAGE plpgsql;--> statement-breakpoint
+CREATE TRIGGER sale_no_borrar BEFORE DELETE ON "sale" FOR EACH ROW EXECUTE FUNCTION dinero_no_borrar();--> statement-breakpoint
+CREATE TRIGGER sale_line_no_borrar BEFORE DELETE ON "sale_line" FOR EACH ROW EXECUTE FUNCTION dinero_no_borrar();--> statement-breakpoint
+CREATE TRIGGER payment_no_borrar BEFORE DELETE ON "payment" FOR EACH ROW EXECUTE FUNCTION dinero_no_borrar();--> statement-breakpoint
+CREATE TRIGGER refund_no_borrar BEFORE DELETE ON "refund" FOR EACH ROW EXECUTE FUNCTION dinero_no_borrar();--> statement-breakpoint
+CREATE TRIGGER cash_movement_no_borrar BEFORE DELETE ON "cash_movement" FOR EACH ROW EXECUTE FUNCTION dinero_no_borrar();--> statement-breakpoint
+CREATE TRIGGER cash_cut_no_borrar BEFORE DELETE ON "cash_cut" FOR EACH ROW EXECUTE FUNCTION dinero_no_borrar();--> statement-breakpoint
+CREATE TRIGGER cash_cut_line_no_borrar BEFORE DELETE ON "cash_cut_line" FOR EACH ROW EXECUTE FUNCTION dinero_no_borrar();--> statement-breakpoint
+CREATE TRIGGER receipt_no_borrar BEFORE DELETE ON "receipt" FOR EACH ROW EXECUTE FUNCTION dinero_no_borrar();--> statement-breakpoint
+CREATE TRIGGER folio_counter_no_borrar BEFORE DELETE ON "folio_counter" FOR EACH ROW EXECUTE FUNCTION dinero_no_borrar();--> statement-breakpoint
+CREATE TRIGGER gateway_event_no_borrar BEFORE DELETE ON "gateway_event" FOR EACH ROW EXECUTE FUNCTION dinero_no_borrar();--> statement-breakpoint
+CREATE TRIGGER money_review_no_borrar BEFORE DELETE ON "money_review" FOR EACH ROW EXECUTE FUNCTION dinero_no_borrar();--> statement-breakpoint
+-- La venta: su estado por FLECHAS_VENTA (src/lib/dinero/estados.ts) y sus columnas de cierre, una vez y en su momento.
+CREATE FUNCTION sale_inmutable() RETURNS trigger AS $$
+DECLARE
+  -- Lo único que cambia de una venta.
+  libres CONSTANT text[] := ARRAY['status', 'paid_at', 'closed_at', 'voided_at', 'voided_by', 'void_kind', 'void_note', 'replaced_by'];
+BEGIN
+  IF NEW.status IS DISTINCT FROM OLD.status AND NOT (
+       (OLD.status = 'abierta' AND NEW.status IN ('pagada', 'vencida', 'cancelada'))
+    OR (OLD.status IN ('vencida', 'cancelada') AND NEW.status = 'pagada')
+    OR (OLD.status = 'pagada' AND NEW.status = 'anulada')) THEN
+    RAISE EXCEPTION 'La venta no puede pasar de «%» a «%».', OLD.status, NEW.status;
+  END IF;
+  IF (to_jsonb(NEW) - libres) IS DISTINCT FROM (to_jsonb(OLD) - libres) THEN
+    RAISE EXCEPTION 'La venta no se edita: solo cambian su estado y sus columnas de cierre.';
+  END IF;
+  IF NEW.paid_at IS DISTINCT FROM OLD.paid_at AND NOT (OLD.paid_at IS NULL AND OLD.status <> 'pagada' AND NEW.status = 'pagada') THEN
+    RAISE EXCEPTION 'La hora del pago de la venta se anota una vez, al pagarse.';
+  END IF;
+  IF NEW.closed_at IS DISTINCT FROM OLD.closed_at AND NOT (OLD.closed_at IS NULL AND OLD.status = 'abierta' AND NEW.status IN ('vencida', 'cancelada')) THEN
+    RAISE EXCEPTION 'La hora del cierre de la venta se anota una vez, al vencer o cancelarse.';
+  END IF;
+  IF (NEW.voided_at, NEW.voided_by, NEW.void_kind, NEW.void_note, NEW.replaced_by) IS DISTINCT FROM (OLD.voided_at, OLD.voided_by, OLD.void_kind, OLD.void_note, OLD.replaced_by)
+     AND NOT (OLD.status = 'pagada' AND NEW.status = 'anulada') THEN
+    RAISE EXCEPTION 'La anulación de la venta se anota una vez, al anularla.';
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;--> statement-breakpoint
+CREATE TRIGGER sale_inmutable BEFORE UPDATE ON "sale" FOR EACH ROW EXECUTE FUNCTION sale_inmutable();--> statement-breakpoint
+-- El renglón: su paquete y su motivo de no entrega, de vacío a lleno, una vez.
+CREATE FUNCTION sale_line_inmutable() RETURNS trigger AS $$
+DECLARE
+  -- Lo único que cambia de un renglón.
+  libres CONSTANT text[] := ARRAY['package_id', 'delivery_issue'];
+BEGIN
+  IF (to_jsonb(NEW) - libres) IS DISTINCT FROM (to_jsonb(OLD) - libres) THEN
+    RAISE EXCEPTION 'El renglón de una venta no se edita.';
+  END IF;
+  IF (OLD.package_id IS NOT NULL AND NEW.package_id IS DISTINCT FROM OLD.package_id)
+     OR (OLD.delivery_issue IS NOT NULL AND NEW.delivery_issue IS DISTINCT FROM OLD.delivery_issue) THEN
+    RAISE EXCEPTION 'El paquete y el motivo de no entrega de un renglón se anotan una vez.';
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;--> statement-breakpoint
+CREATE TRIGGER sale_line_inmutable BEFORE UPDATE ON "sale_line" FOR EACH ROW EXECUTE FUNCTION sale_line_inmutable();--> statement-breakpoint
+-- El pago: su estado por FLECHAS_PAGO. La referencia, de vacío a lleno una vez y en cualquier estado; el motivo del rechazo
+-- cambia mientras no está pagado (spec 3b §13); el exceso solo en el UPDATE que lo pasa a pagado.
+CREATE FUNCTION payment_inmutable() RETURNS trigger AS $$
+DECLARE
+  -- Lo único que cambia de un pago. El 3b-1 suma aquí `gateway_state` y `checked_at`, y además un IF como el de
+  -- failure_code: solo cambian si OLD.status <> 'pagado' (spec 3b §13). Solo en `libres` cambiarían siempre.
+  libres CONSTANT text[] := ARRAY['status', 'provider_ref', 'detail', 'failure_code', 'excess', 'correction_id', 'paid_at', 'closed_at'];
+BEGIN
+  IF NEW.status IS DISTINCT FROM OLD.status AND NOT (
+       (OLD.status = 'pendiente' AND NEW.status IN ('pagado', 'fallido', 'vencido'))
+    OR (OLD.status IN ('fallido', 'vencido') AND NEW.status = 'pagado')
+    OR (OLD.status = 'pagado' AND NEW.status = 'anulado')) THEN
+    RAISE EXCEPTION 'El pago no puede pasar de «%» a «%».', OLD.status, NEW.status;
+  END IF;
+  IF (to_jsonb(NEW) - libres) IS DISTINCT FROM (to_jsonb(OLD) - libres) THEN
+    RAISE EXCEPTION 'El pago no se edita: solo cambian su estado y sus columnas de cierre.';
+  END IF;
+  IF (OLD.provider_ref IS NOT NULL AND NEW.provider_ref IS DISTINCT FROM OLD.provider_ref)
+     OR (OLD.detail IS NOT NULL AND NEW.detail IS DISTINCT FROM OLD.detail)
+     OR (OLD.correction_id IS NOT NULL AND NEW.correction_id IS DISTINCT FROM OLD.correction_id) THEN
+    RAISE EXCEPTION 'La referencia, el detalle y la corrección de un pago se anotan una vez.';
+  END IF;
+  IF NEW.failure_code IS DISTINCT FROM OLD.failure_code AND OLD.status IN ('pagado', 'anulado') THEN
+    RAISE EXCEPTION 'El motivo del rechazo solo cambia mientras el pago no está pagado.';
+  END IF;
+  IF NEW.excess IS DISTINCT FROM OLD.excess AND NOT (OLD.status <> 'pagado' AND NEW.status = 'pagado') THEN
+    RAISE EXCEPTION 'El pago de más se anota al pasar el pago a pagado, no después.';
+  END IF;
+  IF NEW.paid_at IS DISTINCT FROM OLD.paid_at AND NOT (OLD.paid_at IS NULL AND OLD.status <> 'pagado' AND NEW.status = 'pagado') THEN
+    RAISE EXCEPTION 'La hora del pago se anota una vez, al pagarse.';
+  END IF;
+  IF NEW.closed_at IS DISTINCT FROM OLD.closed_at
+     AND NOT (OLD.closed_at IS NULL AND NEW.status IS DISTINCT FROM OLD.status AND NEW.status IN ('fallido', 'vencido', 'anulado')) THEN
+    RAISE EXCEPTION 'La hora del cierre de un pago se anota una vez, al fallar, vencer o anularse.';
+  END IF;
+  IF NEW.correction_id IS DISTINCT FROM OLD.correction_id AND NOT (OLD.status = 'pagado' AND NEW.status = 'anulado') THEN
+    RAISE EXCEPTION 'La corrección se anota al anular el pago.';
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;--> statement-breakpoint
+CREATE TRIGGER payment_inmutable BEFORE UPDATE ON "payment" FOR EACH ROW EXECUTE FUNCTION payment_inmutable();--> statement-breakpoint
+-- El reembolso: su estado por FLECHAS_REEMBOLSO (de hecho a fallido solo con reembolso.revertido; uno de caja ya nace hecho y
+-- su CHECK no lo deja salir de ahí); referencia, motivo y hora, una vez.
+CREATE FUNCTION refund_inmutable() RETURNS trigger AS $$
+DECLARE
+  -- Lo único que cambia de un reembolso.
+  libres CONSTANT text[] := ARRAY['status', 'provider_ref', 'failure_code', 'done_at'];
+BEGIN
+  IF NEW.status IS DISTINCT FROM OLD.status AND NOT (
+       (OLD.status = 'pendiente' AND NEW.status IN ('hecho', 'fallido'))
+    OR (OLD.status = 'hecho' AND NEW.status = 'fallido')) THEN
+    RAISE EXCEPTION 'El reembolso no puede pasar de «%» a «%».', OLD.status, NEW.status;
+  END IF;
+  IF (to_jsonb(NEW) - libres) IS DISTINCT FROM (to_jsonb(OLD) - libres) THEN
+    RAISE EXCEPTION 'El reembolso no se edita: solo cambian su estado y sus columnas de cierre.';
+  END IF;
+  IF (OLD.provider_ref IS NOT NULL AND NEW.provider_ref IS DISTINCT FROM OLD.provider_ref)
+     OR (OLD.failure_code IS NOT NULL AND NEW.failure_code IS DISTINCT FROM OLD.failure_code) THEN
+    RAISE EXCEPTION 'La referencia y el motivo del rechazo de un reembolso se anotan una vez.';
+  END IF;
+  IF NEW.done_at IS DISTINCT FROM OLD.done_at AND NOT (OLD.done_at IS NULL AND OLD.status = 'pendiente' AND NEW.status = 'hecho') THEN
+    RAISE EXCEPTION 'La hora del reembolso se anota una vez, al hacerse.';
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;--> statement-breakpoint
+CREATE TRIGGER refund_inmutable BEFORE UPDATE ON "refund" FOR EACH ROW EXECUTE FUNCTION refund_inmutable();--> statement-breakpoint
+-- El movimiento de caja: solo toma su corte, una vez.
+CREATE FUNCTION cash_movement_inmutable() RETURNS trigger AS $$
+DECLARE
+  -- Lo único que cambia de un movimiento.
+  libres CONSTANT text[] := ARRAY['cut_id'];
+BEGIN
+  IF (to_jsonb(NEW) - libres) IS DISTINCT FROM (to_jsonb(OLD) - libres) THEN
+    RAISE EXCEPTION 'Los movimientos de caja no se editan.';
+  END IF;
+  IF OLD.cut_id IS NOT NULL AND NEW.cut_id IS DISTINCT FROM OLD.cut_id THEN
+    RAISE EXCEPTION 'Un movimiento que ya tomó un corte no cambia de corte.';
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;--> statement-breakpoint
+CREATE TRIGGER cash_movement_inmutable BEFORE UPDATE ON "cash_movement" FOR EACH ROW EXECUTE FUNCTION cash_movement_inmutable();--> statement-breakpoint
+-- Los cortes: solo de agregar.
+CREATE FUNCTION dinero_solo_agregar() RETURNS trigger AS $$
+BEGIN
+  RAISE EXCEPTION 'Los cortes de caja no se editan (%).', TG_TABLE_NAME;
+END;
+$$ LANGUAGE plpgsql;--> statement-breakpoint
+CREATE TRIGGER cash_cut_no_editar BEFORE UPDATE ON "cash_cut" FOR EACH ROW EXECUTE FUNCTION dinero_solo_agregar();--> statement-breakpoint
+CREATE TRIGGER cash_cut_line_no_editar BEFORE UPDATE ON "cash_cut_line" FOR EACH ROW EXECUTE FUNCTION dinero_solo_agregar();--> statement-breakpoint
+-- El recibo: su estado por FLECHAS_RECIBO; el que lo sustituye, una vez, al sustituirlo. Lo que dijo no cambia.
+CREATE FUNCTION receipt_inmutable() RETURNS trigger AS $$
+DECLARE
+  -- Lo único que cambia de un recibo. El 3b-1 suma aquí `emailed_at`, `email_attempts` y `email_next_try_at`, y además
+  -- un IF para `emailed_at`: solo de vacío a lleno (spec 3b §13).
+  libres CONSTANT text[] := ARRAY['status', 'replaced_by'];
+BEGIN
+  IF NEW.status IS DISTINCT FROM OLD.status AND NOT (OLD.status = 'vigente' AND NEW.status IN ('sustituido', 'cancelado')) THEN
+    RAISE EXCEPTION 'El recibo no puede pasar de «%» a «%».', OLD.status, NEW.status;
+  END IF;
+  IF (to_jsonb(NEW) - libres) IS DISTINCT FROM (to_jsonb(OLD) - libres) THEN
+    RAISE EXCEPTION 'El recibo no se edita: lo que dijo se queda.';
+  END IF;
+  IF NEW.replaced_by IS DISTINCT FROM OLD.replaced_by AND NOT (OLD.replaced_by IS NULL AND OLD.status = 'vigente' AND NEW.status = 'sustituido') THEN
+    RAISE EXCEPTION 'El recibo que lo sustituye se anota una vez, al sustituirlo.';
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;--> statement-breakpoint
+CREATE TRIGGER receipt_inmutable BEFORE UPDATE ON "receipt" FOR EACH ROW EXECUTE FUNCTION receipt_inmutable();--> statement-breakpoint
+-- El contador de folios: solo +1, sin huecos.
+CREATE FUNCTION folio_counter_avanza() RETURNS trigger AS $$
+BEGIN
+  IF NEW.kind IS DISTINCT FROM OLD.kind OR NEW.next_number IS DISTINCT FROM OLD.next_number + 1 THEN
+    RAISE EXCEPTION 'El contador de folios solo avanza de uno en uno.';
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;--> statement-breakpoint
+CREATE TRIGGER folio_counter_avanza BEFORE UPDATE ON "folio_counter" FOR EACH ROW EXECUTE FUNCTION folio_counter_avanza();--> statement-breakpoint
+-- El aviso: lo que llegó no cambia. Su resultado se anota una vez desde vacío, y solo un error pasa luego a aplicado o
+-- no_cuadra (FLECHAS_AVISO). Ya con processed_at, nada cambia. Los intentos no bajan.
+CREATE FUNCTION gateway_event_inmutable() RETURNS trigger AS $$
+DECLARE
+  -- Lo único que cambia de un aviso mientras no se aplica.
+  libres CONSTANT text[] := ARRAY['processed_at', 'result', 'payment_id', 'refund_id', 'note', 'attempts', 'next_try_at'];
+BEGIN
+  IF OLD.processed_at IS NOT NULL THEN
+    RAISE EXCEPTION 'El aviso ya se aplicó: no cambia.';
+  END IF;
+  IF (to_jsonb(NEW) - libres) IS DISTINCT FROM (to_jsonb(OLD) - libres) THEN
+    RAISE EXCEPTION 'El aviso no se edita: lo que llegó se queda como llegó.';
+  END IF;
+  IF NEW.result IS DISTINCT FROM OLD.result AND NOT (OLD.result IS NULL OR (OLD.result = 'error' AND NEW.result IN ('aplicado', 'no_cuadra'))) THEN
+    RAISE EXCEPTION 'El resultado del aviso no puede pasar de «%» a «%».', OLD.result, NEW.result;
+  END IF;
+  IF (OLD.payment_id IS NOT NULL AND NEW.payment_id IS DISTINCT FROM OLD.payment_id)
+     OR (OLD.refund_id IS NOT NULL AND NEW.refund_id IS DISTINCT FROM OLD.refund_id) THEN
+    RAISE EXCEPTION 'El pago y el reembolso de un aviso se anotan una vez.';
+  END IF;
+  IF NEW.attempts < OLD.attempts THEN
+    RAISE EXCEPTION 'Los intentos de un aviso no bajan.';
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;--> statement-breakpoint
+CREATE TRIGGER gateway_event_inmutable BEFORE UPDATE ON "gateway_event" FOR EACH ROW EXECUTE FUNCTION gateway_event_inmutable();--> statement-breakpoint
+-- «Por revisar»: lo que lo causó no cambia; el «Ya lo revisé» se anota una vez.
+CREATE FUNCTION money_review_inmutable() RETURNS trigger AS $$
+DECLARE
+  -- Lo único que cambia de lo que cayó en «Por revisar».
+  libres CONSTANT text[] := ARRAY['reviewed_by', 'reviewed_at', 'review_note'];
+BEGIN
+  IF (to_jsonb(NEW) - libres) IS DISTINCT FROM (to_jsonb(OLD) - libres) THEN
+    RAISE EXCEPTION 'Lo que cayó en «Por revisar» no se edita.';
+  END IF;
+  IF OLD.reviewed_at IS NOT NULL
+     AND (NEW.reviewed_by, NEW.reviewed_at, NEW.review_note) IS DISTINCT FROM (OLD.reviewed_by, OLD.reviewed_at, OLD.review_note) THEN
+    RAISE EXCEPTION 'El «Ya lo revisé» se anota una vez.';
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;--> statement-breakpoint
+CREATE TRIGGER money_review_inmutable BEFORE UPDATE ON "money_review" FOR EACH ROW EXECUTE FUNCTION money_review_inmutable();--> statement-breakpoint
+-- Un paquete anulado sigue anulado (spec §3.9). Lo demás del paquete (fechas, fila) sigue como en el 2.
+CREATE FUNCTION student_package_anulado_una_vez() RETURNS trigger AS $$
+BEGIN
+  IF OLD.voided_at IS NOT NULL
+     AND (NEW.voided_at, NEW.voided_by, NEW.void_reason) IS DISTINCT FROM (OLD.voided_at, OLD.voided_by, OLD.void_reason) THEN
+    RAISE EXCEPTION 'Un paquete anulado sigue anulado: su anulación no cambia.';
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;--> statement-breakpoint
+CREATE TRIGGER student_package_anulado_una_vez BEFORE UPDATE ON "student_package" FOR EACH ROW EXECUTE FUNCTION student_package_anulado_una_vez();--> statement-breakpoint
+-- Revisiones diferidas (spec §5.2): solo leen, sin candados. La cuenta del disponible es la de dineroDeVenta (D1).
+CREATE FUNCTION dinero_revisar_venta(p_sale uuid) RETURNS void AS $$
+DECLARE
+  v record;
+  l record;
+  pagado bigint;
+  pagado_sin_exceso bigint;
+  traspasado bigint;
+  reembolsado bigint;
+BEGIN
+  SELECT * INTO v FROM sale WHERE id = p_sale;
+  IF NOT FOUND THEN
+    RETURN;
+  END IF;
+  SELECT count(*) AS n,
+         coalesce(sum(list_price_cents), 0)::bigint AS lista,
+         coalesce(sum(discount_cents), 0)::bigint AS descuento,
+         coalesce(sum(total_cents), 0)::bigint AS total,
+         coalesce(bool_and(cortesia), false) AS cortesia
+    INTO l FROM sale_line WHERE sale_id = p_sale;
+  IF l.n = 0 THEN
+    RAISE EXCEPTION 'La venta % no tiene renglones.', p_sale;
+  END IF;
+  IF (l.lista, l.descuento, l.total) IS DISTINCT FROM (v.list_total_cents::bigint, v.discount_cents::bigint, v.total_cents::bigint) THEN
+    RAISE EXCEPTION 'La venta % no suma sus renglones (lista %, descuento %, total %; sus renglones: %, %, %).',
+      p_sale, v.list_total_cents, v.discount_cents, v.total_cents, l.lista, l.descuento, l.total;
+  END IF;
+  IF v.cortesia IS DISTINCT FROM l.cortesia THEN
+    RAISE EXCEPTION 'La venta % es cortesía solo si todos sus renglones lo son.', p_sale;
+  END IF;
+  SELECT coalesce(sum(amount_cents), 0), coalesce(sum(amount_cents) FILTER (WHERE NOT excess), 0)
+    INTO pagado, pagado_sin_exceso FROM payment WHERE sale_id = p_sale AND status = 'pagado';
+  IF v.status = 'pagada' AND pagado_sin_exceso <> v.total_cents THEN
+    RAISE EXCEPTION 'La venta % está pagada con % y su total es %.', p_sale, pagado_sin_exceso, v.total_cents;
+  END IF;
+  SELECT coalesce(sum(t.amount_cents), 0) INTO traspasado
+    FROM payment t JOIN payment f ON f.id = t.from_payment_id
+   WHERE t.method = 'traspaso' AND t.status = 'pagado' AND f.sale_id = p_sale;
+  SELECT coalesce(sum(amount_cents), 0) INTO reembolsado FROM refund WHERE sale_id = p_sale AND status <> 'fallido';
+  IF pagado - traspasado - reembolsado < 0 THEN
+    RAISE EXCEPTION 'La venta % devolvería o pasaría más de lo que tiene: pagado %, traspasado %, reembolsado %.', p_sale, pagado, traspasado, reembolsado;
+  END IF;
+END;
+$$ LANGUAGE plpgsql;--> statement-breakpoint
+CREATE FUNCTION dinero_revisar_traspaso(p_payment uuid) RETURNS void AS $$
+DECLARE
+  t record;
+  f record;
+  vieja record;
+  salido bigint;
+BEGIN
+  SELECT * INTO t FROM payment WHERE id = p_payment;
+  IF NOT FOUND OR t.method <> 'traspaso' THEN
+    RETURN;
+  END IF;
+  SELECT * INTO f FROM payment WHERE id = t.from_payment_id;
+  SELECT * INTO vieja FROM sale WHERE id = f.sale_id;
+  IF vieja.replaced_by IS DISTINCT FROM t.sale_id THEN
+    RAISE EXCEPTION 'El traspaso % sale de la venta %, que no es la que reemplaza la venta %.', p_payment, f.sale_id, t.sale_id;
+  END IF;
+  IF t.status = 'pagado' AND f.status <> 'pagado' THEN
+    RAISE EXCEPTION 'El traspaso % sale del pago %, que no está pagado.', p_payment, f.id;
+  END IF;
+  IF t.origin_payment_id IS DISTINCT FROM (CASE WHEN f.method = 'traspaso' THEN f.origin_payment_id ELSE f.id END) THEN
+    RAISE EXCEPTION 'El traspaso % no lleva el pago de origen de su dinero.', p_payment;
+  END IF;
+  SELECT coalesce(sum(amount_cents), 0) INTO salido FROM payment WHERE method = 'traspaso' AND status = 'pagado' AND from_payment_id = f.id;
+  IF salido > f.amount_cents THEN
+    RAISE EXCEPTION 'Del pago % se pasaría % y solo tiene %.', f.id, salido, f.amount_cents;
+  END IF;
+END;
+$$ LANGUAGE plpgsql;--> statement-breakpoint
+CREATE FUNCTION dinero_revisar_reembolso(p_refund uuid) RETURNS void AS $$
+DECLARE
+  r record;
+  p record;
+  devuelto bigint;
+BEGIN
+  SELECT * INTO r FROM refund WHERE id = p_refund;
+  IF NOT FOUND THEN
+    RETURN;
+  END IF;
+  IF r.sale_line_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sale_line WHERE id = r.sale_line_id AND sale_id = r.sale_id) THEN
+    RAISE EXCEPTION 'El reembolso % es de un renglón de otra venta.', p_refund;
+  END IF;
+  IF r.retry_of IS NOT NULL AND NOT EXISTS (SELECT 1 FROM refund WHERE id = r.retry_of AND sale_id = r.sale_id AND status = 'fallido') THEN
+    RAISE EXCEPTION 'El reembolso % vuelve a pedir uno que no falló o que es de otra venta.', p_refund;
+  END IF;
+  IF r.method = 'pasarela' THEN
+    SELECT * INTO p FROM payment WHERE id = r.payment_id;
+    IF p.method NOT IN ('en_linea', 'spei') OR p.status <> 'pagado' OR p.provider IS DISTINCT FROM r.provider THEN
+      RAISE EXCEPTION 'El reembolso % va contra el pago %, que no es un pago en línea pagado de esa pasarela.', p_refund, p.id;
+    END IF;
+    IF p.sale_id <> r.sale_id AND NOT EXISTS (
+         SELECT 1 FROM payment t
+          WHERE t.sale_id = r.sale_id AND t.method = 'traspaso' AND t.status = 'pagado' AND t.origin_payment_id = p.id) THEN
+      RAISE EXCEPTION 'El reembolso % va a la tarjeta de otra venta (pago %).', p_refund, p.id;
+    END IF;
+    SELECT coalesce(sum(amount_cents), 0) INTO devuelto FROM refund WHERE method = 'pasarela' AND payment_id = p.id AND status <> 'fallido';
+    IF devuelto > p.amount_cents THEN
+      RAISE EXCEPTION 'Al pago % se le devolvería % y solo se pagó %.', p.id, devuelto, p.amount_cents;
+    END IF;
+  END IF;
+  PERFORM dinero_revisar_venta(r.sale_id);
+END;
+$$ LANGUAGE plpgsql;--> statement-breakpoint
+CREATE FUNCTION dinero_tras_venta() RETURNS trigger AS $$
+BEGIN
+  PERFORM dinero_revisar_venta(NEW.id);
+  RETURN NULL;
+END;
+$$ LANGUAGE plpgsql;--> statement-breakpoint
+CREATE FUNCTION dinero_tras_renglon() RETURNS trigger AS $$
+BEGIN
+  PERFORM dinero_revisar_venta(NEW.sale_id);
+  RETURN NULL;
+END;
+$$ LANGUAGE plpgsql;--> statement-breakpoint
+CREATE FUNCTION dinero_tras_pago() RETURNS trigger AS $$
+BEGIN
+  PERFORM dinero_revisar_venta(NEW.sale_id);
+  IF NEW.method = 'traspaso' THEN
+    PERFORM dinero_revisar_traspaso(NEW.id);
+    PERFORM dinero_revisar_venta((SELECT sale_id FROM payment WHERE id = NEW.from_payment_id));
+  END IF;
+  RETURN NULL;
+END;
+$$ LANGUAGE plpgsql;--> statement-breakpoint
+CREATE FUNCTION dinero_tras_reembolso() RETURNS trigger AS $$
+BEGIN
+  PERFORM dinero_revisar_reembolso(NEW.id);
+  RETURN NULL;
+END;
+$$ LANGUAGE plpgsql;--> statement-breakpoint
+CREATE CONSTRAINT TRIGGER sale_revisada AFTER INSERT OR UPDATE ON "sale" DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION dinero_tras_venta();--> statement-breakpoint
+CREATE CONSTRAINT TRIGGER sale_line_revisada AFTER INSERT OR UPDATE ON "sale_line" DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION dinero_tras_renglon();--> statement-breakpoint
+CREATE CONSTRAINT TRIGGER payment_revisado AFTER INSERT OR UPDATE ON "payment" DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION dinero_tras_pago();--> statement-breakpoint
+CREATE CONSTRAINT TRIGGER refund_revisado AFTER INSERT OR UPDATE ON "refund" DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION dinero_tras_reembolso();
