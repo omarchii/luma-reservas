@@ -77,8 +77,8 @@ export function HojaCorreo({ open, actual, waTomado, deHoy, waViejo, onProbado, 
   }
   return (
     // 520 en computadora, con su ✕ («Tu correo nuevo», `h-win-*` de la 4c: la ventana normal). El código de hoy sube sobre
-    // el teclado en celular (`gk15-kb` del caso 15: 12 abajo); lo de hoy, como estaba.
-    <ASheet open={open} onClose={onClose} size="dato" teclado={paso === 'deHoy'}>
+    // el teclado en celular (`gk15-kb` del caso 15: 12 abajo), y también el del correo nuevo (sesión 4, 2026-12-16).
+    <ASheet open={open} onClose={onClose} size="dato" teclado={paso === 'deHoy' || paso === 'codigo'}>
       <CuerpoCorreo
         key={vez}
         paso={paso}
