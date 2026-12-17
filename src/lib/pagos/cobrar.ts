@@ -3,7 +3,7 @@ import type { Db, Tx } from '@/db';
 import { payment, sale, saleLine, student, type MotivoRechazo, type Provider } from '@/db/schema';
 import { bloquearPagos, bloquearVentas } from '@/lib/dinero/candados';
 import { isUuid } from '@/lib/validation';
-import { conTope, conductorDe } from './conductores';
+import { conTope, conductorDe, conductorParaCobrar } from './conductores';
 import type { CobroCreado, Conductor, PedidoCobro } from './tipos';
 
 /**
@@ -45,8 +45,10 @@ export async function nuevoPagoPendienteTx(
   now: Date,
 ): Promise<{ paymentId: string; anterior: { paymentId: string; referencia: string | null } | null }> {
   if (!isUuid(input.saleId)) throw new CobroNoValeError('no_existe');
-  const conductor = conductorDe(tx, input.proveedor);
-  if (!conductor) throw new CobroNoValeError('sin_pasarela');
+  // Un pago nuevo es un cobro nuevo: solo con la pasarela de PAYMENTS_PROVIDER (spec §6). Con la llave sola, el simulado
+  // consulta y reembolsa lo suyo (I10), pero no abre cobros.
+  const conductor = conductorParaCobrar(tx);
+  if (!conductor || conductor.proveedor !== input.proveedor) throw new CobroNoValeError('sin_pasarela');
   if (input.method === 'spei' && !conductor.capacidades().spei) throw new CobroNoValeError('forma');
 
   // El Map va por el id como lo guarda Postgres (en minúsculas).
@@ -137,7 +139,16 @@ export async function pedirCobro(db: Db, paymentId: string, now: Date, opts: Opc
     }
   }
 
-  const estado = await anotarReferencia(db, pago.id, referencia);
+  let estado: string;
+  try {
+    estado = await anotarReferencia(db, pago.id, referencia);
+  } catch (err) {
+    // Otro pedirCobro ya anotó otra referencia (dos a la vez pasada la ventana de la clave, cada uno con el suyo): el
+    // cobro que pidió este no lo va a ver nadie y se cancela. Solo en ese caso: ante otra falla al anotar, el cobro es
+    // el que el reintento con la misma clave (o la consulta por el id del pago) vuelve a encontrar, y no se toca.
+    if (creado && err instanceof OtraReferenciaError) await cancelarCobroDeMas(conductor, creado.referencia, pago.id, opts.topeMs);
+    throw err;
+  }
   if (estado === 'pendiente') return creado;
   // Un pagado nunca se cancela (spec §4); uno que venció o falló mientras se pedía, sí: ya no espera.
   if (estado !== 'pagado') await cancelarCobroDe(db, pago.id, opts);
@@ -163,6 +174,15 @@ export async function cancelarCobroDe(db: Db, paymentId: string, opts: Opciones 
   }
 }
 
+/** De mejor esfuerzo: si la pasarela falla o tarda, se anota y no tapa el error de quien la llama. */
+async function cancelarCobroDeMas(conductor: Conductor, referencia: string, paymentId: string, topeMs?: number): Promise<void> {
+  try {
+    await conTope(conductor.cancelarCobro(referencia), topeMs);
+  } catch (err) {
+    console.error(`[pagos] no se pudo cancelar el cobro de más ${referencia} del pago ${paymentId}`, err);
+  }
+}
+
 /** Lo que va a la pasarela, de la copia de la venta (el monto del pago, los nombres de sus renglones y su vencimiento). */
 async function armarPedido(
   db: Db,
@@ -185,6 +205,14 @@ async function armarPedido(
   };
 }
 
+/** El pago ya tiene otra referencia que la que dio la pasarela. De programa, nunca a la vista. */
+class OtraReferenciaError extends Error {
+  constructor(paymentId: string, anotada: string, nueva: string) {
+    super(`El pago ${paymentId} ya tiene la referencia ${anotada} y la pasarela dio ${nueva}`);
+    this.name = 'OtraReferenciaError';
+  }
+}
+
 /** Cómo cerrar el pago al anotar, cuando la pasarela dice que su cobro ya no sirve: como lo deja su aviso (E2). */
 type Cierre = { estado: 'fallido' | 'vencido'; codigoFallo: MotivoRechazo | null; now: Date };
 
@@ -198,9 +226,7 @@ async function anotarReferencia(db: Db, paymentId: string, referencia: string, c
   return db.transaction(async (tx) => {
     const fila = (await bloquearPagos(tx, [paymentId])).get(paymentId);
     if (!fila) throw new Error(`El pago ${paymentId} ya no está`);
-    if (fila.providerRef !== null && fila.providerRef !== referencia) {
-      throw new Error(`El pago ${paymentId} ya tiene la referencia ${fila.providerRef} y la pasarela dio ${referencia}`);
-    }
+    if (fila.providerRef !== null && fila.providerRef !== referencia) throw new OtraReferenciaError(paymentId, fila.providerRef, referencia);
     const cerrar = cierre !== undefined && fila.status === 'pendiente';
     const cambios = {
       ...(fila.providerRef === null && { providerRef: referencia }),

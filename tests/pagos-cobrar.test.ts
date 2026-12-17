@@ -97,6 +97,22 @@ describe('nuevoPagoPendienteTx: un solo pago pendiente por venta (spec §3.3, §
     await expect(nuevo(saleId, new Date())).rejects.toSatisfy(porQue('sin_pasarela'));
     expect(await pagosDe(saleId)).toEqual([]);
   });
+
+  // Spec §6: PAYMENTS_PROVIDER «solo decide con cuál se crean los cobros nuevos». Con la llave, el simulado sigue
+  // consultando y reembolsando lo suyo (I10), pero no abre cobros nuevos si no es el proveedor para cobrar.
+  it('con la llave del simulado pero sin ser el proveedor para cobrar, no se crea el pago', async () => {
+    const saleId = await abrir();
+    vi.stubEnv('PAYMENTS_PROVIDER', '');
+    expect(conductorDe(db, 'simulado')).not.toBeNull();
+    await expect(nuevo(saleId, new Date())).rejects.toSatisfy(porQue('sin_pasarela'));
+    expect(await pagosDe(saleId)).toEqual([]);
+  });
+
+  it('el id de la venta en mayúsculas es la misma venta', async () => {
+    const saleId = await abrir();
+    const r = await nuevo(saleId.toUpperCase(), new Date());
+    expect(await pagosDe(saleId)).toEqual([expect.objectContaining({ id: r.paymentId, status: 'pendiente' })]);
+  });
 });
 
 describe('pedirCobro: primero guardar, luego llamar, luego anotar (spec §7)', () => {
@@ -200,6 +216,48 @@ describe('pedirCobro: primero guardar, luego llamar, luego anotar (spec §7)', (
     const c = await pedirCobro(db, paymentId, new Date(t0.getTime() + 25 * HORA), { volverA: VOLVER });
     expect(c?.referencia).toBe(`sim-tarjeta-${paymentId}`);
     expect((await pagoDe(paymentId)).providerRef).toBe(c?.referencia);
+  });
+
+  // Dos pedirCobro a la vez pasada la ventana: los dos ven «no existe» y cada uno pide el suyo. El que anota segundo
+  // encuentra la referencia del otro: su cobro es de más y nadie lo va a ver, así que se cancela y se relanza el error.
+  describe('pasada la ventana, si otro ya anotó otra referencia', () => {
+    const OTRA = 'sim-tarjeta-del-otro-intento';
+    const conOtroQueAnota = (sim: Conductor): Conductor => ({
+      ...sim,
+      crearCobro: async (p) => {
+        const r = await sim.crearCobro(p);
+        await db.update(payment).set({ providerRef: OTRA }).where(eq(payment.id, p.pagoId));
+        return r;
+      },
+    });
+
+    it('cancela el cobro de más en la pasarela y relanza el error', async () => {
+      const saleId = await abrir(48 * 60);
+      const t0 = new Date();
+      const { paymentId } = await nuevo(saleId, t0);
+      const sim = simulado();
+      const cancelar = vi.spyOn(sim, 'cancelarCobro');
+      const t1 = new Date(t0.getTime() + 25 * HORA);
+      await expect(pedirCobro(db, paymentId, t1, { volverA: VOLVER, conductor: conOtroQueAnota(sim) })).rejects.toThrow(`ya tiene la referencia ${OTRA}`);
+      expect(cancelar).toHaveBeenCalledWith(`sim-tarjeta-${paymentId}`);
+      expect(await sim.consultarCobro({ referencia: `sim-tarjeta-${paymentId}` })).toMatchObject({ estado: 'vencido' });
+      expect(await pagoDe(paymentId)).toMatchObject({ status: 'pendiente', providerRef: OTRA });
+    });
+
+    it('si la pasarela tampoco deja cancelar, el error que sale es el de la referencia', async () => {
+      const saleId = await abrir(48 * 60);
+      const t0 = new Date();
+      const { paymentId } = await nuevo(saleId, t0);
+      const sim = simulado();
+      const conductor: Conductor = {
+        ...conOtroQueAnota(sim),
+        cancelarCobro: async () => {
+          throw new Error('la pasarela respondió 503');
+        },
+      };
+      const t1 = new Date(t0.getTime() + 25 * HORA);
+      await expect(pedirCobro(db, paymentId, t1, { volverA: VOLVER, conductor })).rejects.toThrow(`ya tiene la referencia ${OTRA}`);
+    });
   });
 
   // Revisión del dinero, hallazgo 12: con la misma clave no se puede pedir otro cobro, y un pendiente con un cobro
