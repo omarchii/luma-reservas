@@ -186,8 +186,9 @@ export function HojaContrasena({ rotulo, modo, email, onGuardar, onListo, onGuar
       <div
         ref={rueda}
         data-sin-etiquetas={sinEtiquetas ? '' : undefined}
-        // Sin etiquetas, el primer campo queda en la orilla de arriba del bloque: 2 px para que no se corte su aro (`.gk-rueda`).
-        className="flex flex-col gap-3 data-sin-etiquetas:-mt-0.5 data-sin-etiquetas:pt-0.5 group-data-[teclado]/hoja:-mx-1 group-data-[teclado]/hoja:-mb-1 group-data-[teclado]/hoja:min-h-0 group-data-[teclado]/hoja:shrink group-data-[teclado]/hoja:justify-end group-data-[teclado]/hoja:gap-2 group-data-[teclado]/hoja:overflow-hidden group-data-[teclado]/hoja:px-1 group-data-[teclado]/hoja:pb-1 [&>*]:shrink-0">
+        // Sin etiquetas: las dos salen de la vista y quedan para el lector de pantalla (`.gks4-sinet`), y el primer campo queda en
+        // la orilla de arriba del bloque: 2 px para que no se corte su aro (`.gk-rueda`).
+        className="flex flex-col gap-3 data-sin-etiquetas:-mt-0.5 data-sin-etiquetas:pt-0.5 data-sin-etiquetas:[&_label]:sr-only group-data-[teclado]/hoja:-mx-1 group-data-[teclado]/hoja:-mb-1 group-data-[teclado]/hoja:min-h-0 group-data-[teclado]/hoja:shrink group-data-[teclado]/hoja:justify-end group-data-[teclado]/hoja:gap-2 group-data-[teclado]/hoja:overflow-hidden group-data-[teclado]/hoja:px-1 group-data-[teclado]/hoja:pb-1 [&>*]:shrink-0">
         <CampoContrasena
           id="contrasena-nueva"
           label="Contraseña nueva"
@@ -200,7 +201,6 @@ export function HojaContrasena({ rotulo, modo, email, onGuardar, onListo, onGuar
           error={!vencido && error?.campo === 'p1' ? error.texto : undefined}
           readOnly={quieto}
           inputRef={primero}
-          sinEtiqueta={sinEtiquetas}
         />
         <CampoContrasena
           id="contrasena-otra"
@@ -211,7 +211,6 @@ export function HojaContrasena({ rotulo, modo, email, onGuardar, onListo, onGuar
           ve={ve}
           error={!vencido && error?.campo === 'p2' ? error.texto : undefined}
           readOnly={quieto}
-          sinEtiqueta={sinEtiquetas}
         />
         {/* Con el pase vencido se queda y se apaga (`disabled`, sin el aro de falla ni giro): reintentar no sirve. */}
         <AButton
