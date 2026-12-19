@@ -197,6 +197,13 @@
       "when": 1797488268963,
       "tag": "0027_dinero-base",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1797668310791,
+      "tag": "0028_acuity-importacion",
+      "breakpoints": true
     }
   ]
 }
