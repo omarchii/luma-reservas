@@ -393,3 +393,9 @@ Para el usuario y las dueñas, juntas en `research/revisiones/acuity-estado.md`:
 - **R20:** el historial dice «El estudio le dio» con `R + N` clases. Que el nombre del paquete diga otro número que el total traído es **[PREGUNTA-9]**. Cambiar lo que se ve pide un dibujo; por omisión se queda así.
 - **R21:** el tope del Ilimitado por día cuenta todas sus clases de ese día, en LÜMA y en el plan, no solo las del paquete importado.
 - **R22:** la prueba de falla a media corrida usa un gancho de prueba (`_fallarEn`), no `vi.spyOn` sobre una exportación.
+
+**Respuestas del usuario (2026-12-19):**
+
+- **PREGUNTA-7:** se dejan los avisos del reloj, y el estudio manda su mensaje en T0.
+- **PREGUNTA-8:** la corrida usa `USAR_URL_PUBLICA=1` con `DATABASE_PUBLIC_URL`.
+- **PREGUNTA-9:** el nombre y el total se quedan así.
