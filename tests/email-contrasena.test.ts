@@ -27,7 +27,8 @@ describe('passwordCodeEmail (El boleto, plantilla «código», como los de entra
     expect(previaDe(m.html)).toBe('Escríbelo en la app para cambiar tu contraseña. Vence en 10 minutos.');
     expect(m.text).toContain('para cambiar tu contraseña.');
     expect(m.text).toContain('Si no lo pediste, alguien más entró a tu cuenta. Cambia tu contraseña en Tu cuenta: así se cierra en los demás aparatos.');
-    expect(m.html).toContain('Si no lo pediste, alguien más entró a tu cuenta. Cambia tu contraseña en Tu cuenta: así se cierra en los demás aparatos.');
+    // En el HTML, `junta` de El boleto pega la última palabra a la anterior para que no quede sola en su renglón.
+    expect(m.html).toContain('Si no lo pediste, alguien más entró a tu cuenta. Cambia tu contraseña en Tu cuenta: así se cierra en los demás\u00a0aparatos.');
     expect(m.text).not.toContain('ignora este correo');
     expect(m.text).not.toContain('Tu correo sigue igual.');
   });
