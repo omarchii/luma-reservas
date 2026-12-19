@@ -214,8 +214,8 @@ function esquemaDecision(refs: Referencias) {
       }
       case 'tipo_grupo': {
         if (r.clave === '') mal('la clave es el tipo de cita de Acuity y va vacía');
-        else if (refs && !refs.tipos.has(r.clave)) {
-          mal(`la clave no es un tipo de reservas.csv (${r.clave}); los tipos son: ${[...refs.tipos].join(', ')}`);
+        else if (refs && refs.tipos.size > 0 && !refs.tipos.has(r.clave)) {
+          mal(`la clave no es un tipo de las citas ni de los paquetes (${r.clave}); los tipos son: ${[...refs.tipos].join(', ')}`);
         }
         d = { caso, tipo: r.clave };
         break;
@@ -346,7 +346,11 @@ export async function leerDatos(carpeta: string): Promise<DatosAcuity> {
           codigosPaquetes: new Set(filasPaquetes.map((f) => f.valores.codigo).filter(Boolean)),
           codigosReservas: new Set(filasReservas.map((f) => f.valores.codigo).filter(Boolean)),
           ids: new Set(filasReservas.map((f) => f.valores.id_acuity).filter(Boolean)),
-          tipos: new Set(filasReservas.map((f) => f.valores.tipo).filter(Boolean)),
+          // Un tipo de grupo vale si sale en las citas o en los paquetes: puede no tener citas en este export.
+          tipos: new Set([
+            ...filasReservas.map((f) => f.valores.tipo),
+            ...filasPaquetes.flatMap((f) => (f.valores.tipos ?? '').split('|').map((t) => t.trim())),
+          ].filter(Boolean)),
         }
       : null;
   const decisionesLeidas = revisar('decisiones', (await leerArchivo(carpeta, 'decisiones', errores)) ?? [], esquemaDecision(refs), errores);

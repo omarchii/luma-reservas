@@ -188,7 +188,7 @@ describe('leerDatos', () => {
       expect(lista).toEqual(['paquetes.csv, renglón 2: «exportado_el» debe ser fecha y hora ISO, como 2026-12-29T22:00:00-05:00 ()']);
     });
     it('sin paquetes ni reservas es null', async () => {
-      const d = await leer({ paquetes: [], reservas: [], decisiones: [] });
+      const d = await leer({ paquetes: [], reservas: [] });
       expect(d.exportadoEl).toBeNull();
     });
   });
@@ -293,8 +293,16 @@ describe('leerDatos', () => {
 
     it('caso=tipo_grupo con un tipo que no está en reservas.csv da error', async () => {
       expect(await errores({ decisiones: [decision('tipo_grupo', 'Reformer Grupal')] })).toEqual([
-        'decisiones.csv, renglón 2: caso=tipo_grupo: la clave no es un tipo de reservas.csv (Reformer Grupal); los tipos son: Reformer grupal',
+        'decisiones.csv, renglón 2: caso=tipo_grupo: la clave no es un tipo de las citas ni de los paquetes (Reformer Grupal); los tipos son: Reformer grupal',
       ]);
+    });
+
+    it('caso=tipo_grupo vale con un tipo que solo está en los tipos de un paquete', async () => {
+      const d = await leer({
+        paquetes: [paquete({ tipos: 'Reformer grupal|Barre' })],
+        decisiones: [decision('tipo_grupo', 'Barre')],
+      });
+      expect(d.decisiones).toEqual([{ caso: 'tipo_grupo', tipo: 'Barre' }]);
     });
 
     it('caso=cuenta_existente solo admite no_traer (R12)', async () => {
