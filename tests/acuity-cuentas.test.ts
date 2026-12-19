@@ -395,3 +395,92 @@ describe('juntarCuentas: cadenas, ciclos y orden', () => {
     expect(r1.alumnas.get('ana@ejemplo.mx')).toMatchObject({ apellido: 'Dos' });
   });
 });
+
+describe('arreglos de la revisión de T4', () => {
+  it('caso=correo sobre un renglón que ya trae otro correo es error (paquete y reserva)', () => {
+    const datos = datosDePrueba({
+      paquetes: [paquete('P-1', 'ana@ejemplo.mx')],
+      reservas: [reserva('A-1', 'Ana@Ejemplo.mx'), reserva('A-2', 'bea@ejemplo.mx')],
+      decisiones: [
+        { caso: 'correo', clave: 'P-1', correo: 'bea@ejemplo.mx' },
+        { caso: 'correo', clave: 'A-1', correo: 'carla@ejemplo.mx' },
+        { caso: 'correo', clave: 'A-2', correo: 'bea@ejemplo.mx' }, // ya trae ese mismo: no es error
+      ],
+    });
+    expect(errores(() => aplicarCorreosDecididos(datos))).toEqual([
+      'decisiones.csv: el paquete P-1 ya trae ana@ejemplo.mx; para cambiar de dueña usa caso=codigo',
+      'decisiones.csv: la reserva A-1 ya trae ana@ejemplo.mx; caso=correo solo llena las que van sin correo',
+    ]);
+  });
+
+  it('un correo de Acuity que ya tiene cuenta en LÜMA no se junta hacia otro', () => {
+    const datos = {
+      clientas: [clienta('ana@ejemplo.mx', 'Ana', 'Prueba'), clienta('ana2@ejemplo.mx', 'Ana', 'Prueba')],
+      decisiones: [par('ana2@ejemplo.mx|ana@ejemplo.mx', 'juntar', 'ana2@ejemplo.mx')],
+    };
+    const o = { conAlgo: ['ana@ejemplo.mx', 'ana2@ejemplo.mx'] };
+    expect(errores(() => juntar(datos, { ...o, existentes: [['ana@ejemplo.mx', { id: 'u1', active: true }]] }))).toEqual([
+      'decisiones.csv: el par ana2@ejemplo.mx|ana@ejemplo.mx junta en ana2@ejemplo.mx, pero ana@ejemplo.mx ya es una cuenta de LÜMA y no se mueve: solo se puede juntar hacia la cuenta de LÜMA, o dejarlas separadas',
+    ]);
+    const dos = errores(() =>
+      juntar(datos, { ...o, existentes: [['ana@ejemplo.mx', { id: 'u1', active: true }], ['ana2@ejemplo.mx', { id: 'u2', active: true }]] }),
+    );
+    expect(dos).toEqual([expect.stringContaining('las dos ya son cuentas de LÜMA, déjalas separadas')]);
+  });
+
+  it('juntar hacia un correo que no trae nada ni es una cuenta parecida es error', () => {
+    const lista = errores(() =>
+      juntar(
+        { clientas: [clienta('ana@ejemplo.mx', 'Ana', 'Prueba')], decisiones: [par('ana@ejemplo.mx|bea@ejemplo.mx', 'juntar', 'bea@ejemplo.mx')] },
+        { conAlgo: ['ana@ejemplo.mx'] },
+      ),
+    );
+    expect(lista).toEqual(['decisiones.csv: el par ana@ejemplo.mx|bea@ejemplo.mx junta en bea@ejemplo.mx, que no trae nada ni es una cuenta de LÜMA que se le parezca']);
+  });
+
+  it('un juntar cuyo correo que se va ya no trae nada se ignora', () => {
+    const c = juntar(
+      { clientas: [clienta('ana@ejemplo.mx', 'Ana', 'Prueba')], decisiones: [par('ana@ejemplo.mx|bea@ejemplo.mx', 'juntar', 'ana@ejemplo.mx')] },
+      { conAlgo: ['ana@ejemplo.mx'] },
+    );
+    expect([...c.alumnas.keys()]).toEqual(['ana@ejemplo.mx']);
+    expect(c.alias.size).toBe(0);
+    expect(c.alumnas.get('ana@ejemplo.mx')!.avisos).toEqual([]);
+  });
+
+  it('el aviso de distinto nombre cuenta también sus reservas y nombre_de_quien', () => {
+    const c = juntar(
+      {
+        clientas: [clienta('casa@ejemplo.mx', 'Rosa', 'Prueba', '', 2)],
+        reservas: [reserva('A-1', 'casa@ejemplo.mx', { nombre: 'Lupe', apellido: 'Prueba' })],
+        paquetes: [paquete('P-1', 'casa@ejemplo.mx', { nombreDeQuien: 'Rosa Prueba' }), paquete('P-2', 'casa@ejemplo.mx', { nombreDeQuien: 'Mari Prueba' })],
+      },
+      { conAlgo: ['casa@ejemplo.mx'] },
+    );
+    expect(c.alumnas.get('casa@ejemplo.mx')!.avisos).toContain('Dos filas de Acuity con este correo y distinto nombre: Rosa Prueba, Lupe Prueba, Mari Prueba');
+  });
+
+  it('el texto del par dice que ya tiene cuenta también del correo de Acuity que ya existe', () => {
+    const c = juntar(
+      { clientas: [clienta('mama@ejemplo.mx', 'Rosa', 'Prueba', '998 111 5530'), clienta('hija@ejemplo.mx', 'Lupe', 'Prueba', '998 111 5530')] },
+      { conAlgo: ['mama@ejemplo.mx', 'hija@ejemplo.mx'], existentes: [['mama@ejemplo.mx', { id: 'u1', active: true }]] },
+    );
+    expect(c.pendientes[0].detalle).toContain('mama@ejemplo.mx ya tiene cuenta en LÜMA');
+    expect(c.pendientes[0].detalle).not.toContain('hija@ejemplo.mx ya tiene');
+  });
+
+  it('dos cuentas de LÜMA con el mismo correo (una exacta, otra con mayúsculas): revisar a mano', () => {
+    const c = juntar(
+      { clientas: [clienta('ana@ejemplo.mx', 'Ana', 'Prueba')] },
+      {
+        conAlgo: ['ana@ejemplo.mx'],
+        existentes: [['ana@ejemplo.mx', { id: 'u1', active: true }]],
+        parecidas: [luma('u1', 'ana@ejemplo.mx'), luma('u2', 'Ana@ejemplo.mx')],
+      },
+    );
+    expect(c.pendientes).toEqual([expect.objectContaining({ tipo: 'correo_en_mayusculas', clave: 'ana@ejemplo.mx' })]);
+    expect(c.pendientes[0].detalle).toContain('revisar a mano');
+    expect(c.pendientes[0].detalle).not.toContain('Corregir datos');
+    expect(c.alumnas.get('ana@ejemplo.mx')!.existente).toEqual({ id: 'u1', active: true });
+  });
+});

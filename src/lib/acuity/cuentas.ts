@@ -67,17 +67,32 @@ export type Cuentas = {
 
 /**
  * Limpia los correos de clientas, paquetes y reservas y aplica las decisiones `caso=correo` (R10): si la clave es un
- * código, ese correo va a ese paquete; si es un `id_acuity`, a esa reserva. Pura e idempotente; no toca la entrada.
+ * código, ese correo va a ese paquete; si es un `id_acuity`, a esa reserva. Solo llena los que van sin correo: si el
+ * renglón ya trae otro, lanza `ErrorAcuity` (una clave mal escrita no manda un paquete a otra alumna; para cambiar de
+ * dueña está `caso=codigo`). Pura e idempotente; no toca la entrada.
  */
 export function aplicarCorreosDecididos(datos: DatosAcuity): DatosAcuity {
   const decidido = new Map<string, string>();
   for (const d of datos.decisiones) if (d.caso === 'correo') decidido.set(d.clave, limpiarCorreo(d.correo));
-  return {
-    ...datos,
-    clientas: datos.clientas.map((c) => ({ ...c, correo: limpiarCorreo(c.correo) })),
-    paquetes: datos.paquetes.map((p) => ({ ...p, correo: decidido.get(p.codigo) ?? limpiarCorreo(p.correo) })),
-    reservas: datos.reservas.map((r) => ({ ...r, correo: decidido.get(r.idAcuity) ?? limpiarCorreo(r.correo) })),
+  const errores: string[] = [];
+  const llenar = (clave: string, correo: string, error: (trae: string) => string) => {
+    const limpio = limpiarCorreo(correo);
+    const nuevo = decidido.get(clave);
+    if (nuevo === undefined || limpio === nuevo) return limpio;
+    if (limpio === '') return nuevo;
+    errores.push(error(limpio));
+    return limpio;
   };
+  const paquetes = datos.paquetes.map((p) => ({
+    ...p,
+    correo: llenar(p.codigo, p.correo, (trae) => `decisiones.csv: el paquete ${p.codigo} ya trae ${trae}; para cambiar de dueña usa caso=codigo`),
+  }));
+  const reservas = datos.reservas.map((r) => ({
+    ...r,
+    correo: llenar(r.idAcuity, r.correo, (trae) => `decisiones.csv: la reserva ${r.idAcuity} ya trae ${trae}; caso=correo solo llena las que van sin correo`),
+  }));
+  if (errores.length > 0) throw new ErrorAcuity(errores.sort(porTexto));
+  return { ...datos, clientas: datos.clientas.map((c) => ({ ...c, correo: limpiarCorreo(c.correo) })), paquetes, reservas };
 }
 
 type Filas = { clientas: Clienta[]; reservas: ReservaAcuity[]; paquetes: PaqueteAcuity[] };
@@ -119,21 +134,28 @@ function datosDe(f: Filas | undefined, existente: boolean): Pick<AlumnaPlan, 'no
   const reciente = reservas.find((r) => nombreCanonico(r.nombre, r.apellido) !== '');
   let fuente: { nombre: string; apellido: string; telefono: string } | null = null;
 
-  if (clientas.length > 0) {
-    const nombres = new Map<string, string>();
-    for (const c of clientas) {
-      const k = nombreCanonico(c.nombre, c.apellido);
-      if (k && !nombres.has(k)) nombres.set(k, nombreVisible(c.nombre, c.apellido));
-    }
-    if (nombres.size > 1) avisos.push(`Dos filas de Acuity con este correo y distinto nombre: ${[...nombres.values()].join(', ')}`);
-    const tels = new Map<string, string>();
-    for (const c of clientas) {
-      if (!c.telefono.trim()) continue;
-      const k = digitos(c.telefono) ?? c.telefono.trim();
-      if (!tels.has(k)) tels.set(k, c.telefono.trim());
-    }
-    if (tels.size > 1) avisos.push(`Dos filas de Acuity con este correo y distinto celular: ${[...tels.values()].join(', ')}`);
+  // Todas sus filas cuentan para el aviso (clientas, reservas y `nombre_de_quien`): un correo compartido por mamá e
+  // hija se ve aquí.
+  const nombres = new Map<string, string>();
+  const todos = [
+    ...clientas.map((c) => [c.nombre, c.apellido]),
+    ...reservas.map((r) => [r.nombre, r.apellido]),
+    ...(f?.paquetes ?? []).map((p) => [p.nombreDeQuien, '']),
+  ];
+  for (const [nombre, apellido] of todos) {
+    const k = nombreCanonico(nombre, apellido);
+    if (k && !nombres.has(k)) nombres.set(k, nombreVisible(nombre, apellido));
+  }
+  if (nombres.size > 1) avisos.push(`Dos filas de Acuity con este correo y distinto nombre: ${[...nombres.values()].join(', ')}`);
+  const tels = new Map<string, string>();
+  for (const x of clientas) {
+    if (!x.telefono.trim()) continue;
+    const k = digitos(x.telefono) ?? x.telefono.trim();
+    if (!tels.has(k)) tels.set(k, x.telefono.trim());
+  }
+  if (tels.size > 1) avisos.push(`Dos filas de Acuity con este correo y distinto celular: ${[...tels.values()].join(', ')}`);
 
+  if (clientas.length > 0) {
     fuente = clientas.at(-1)!;
     if (reciente) {
       const kNombre = nombreCanonico(reciente.nombre, reciente.apellido);
@@ -242,12 +264,21 @@ export function juntarCuentas(
   }
   const soloLuma = [...luma.keys()].filter((c) => !deAcuity.has(c) && !noTraer.has(c)).sort(porTexto);
 
+  // Su cuenta de LÜMA: la del mapa de existentes, o la parecida con el mismo correo (aunque traiga otras mayúsculas).
+  const cuentaDe = (correo: string): Existente | null => {
+    const e = existentes.get(correo);
+    if (e) return { id: e.id, active: e.active };
+    const ps = luma.get(correo);
+    const p = ps?.find((x) => x.email === correo) ?? ps?.[0];
+    return p ? { id: p.id, active: p.active } : null;
+  };
+
+
   // Pares: entre correos de Acuity, y de Acuity contra las cuentas de LÜMA.
   const rasgos = new Map<string, Rasgos>();
   for (const c of enJuego) rasgos.set(c, rasgosAcuity(c, filas.get(c)));
   for (const c of soloLuma) rasgos.set(c, rasgosLuma(luma.get(c)!));
   const pares: Par[] = [];
-  const conLuma = new Set<string>();
   const agregar = (x: string, y: string) => {
     const por = compararRasgos(rasgos.get(x)!, rasgos.get(y)!);
     if (por.length === 0) return;
@@ -256,14 +287,13 @@ export function juntarCuentas(
   };
   for (let i = 0; i < enJuego.length; i++) for (let j = i + 1; j < enJuego.length; j++) agregar(enJuego[i], enJuego[j]);
   for (const x of enJuego) for (const y of soloLuma) agregar(x, y);
-  for (const y of soloLuma) conLuma.add(y);
   pares.sort((p, q) => porTexto(`${p.a}|${p.b}`, `${q.a}|${q.b}`));
 
   const pendientes: Pendiente[] = [];
   for (const p of pares) {
     if (decisionPar.has(`${p.a}|${p.b}`)) continue;
     const queTienen = enLista(p.por.map((x) => QUE[x]));
-    const enLuma = [p.a, p.b].filter((c) => conLuma.has(c)).map((c) => ` ${c} ya tiene cuenta en LÜMA.`).join('');
+    const enLuma = [p.a, p.b].filter((c) => cuentaDe(c) !== null).map((c) => ` ${c} ya tiene cuenta en LÜMA.`).join('');
     pendientes.push({
       tipo: 'par',
       clave: `${p.a}|${p.b}`,
@@ -287,14 +317,17 @@ export function juntarCuentas(
       errores.push(`decisiones.csv: ${negado} dice no_traer y también se junta en el par ${clave}: decide solo una`);
       continue;
     }
-    if (!deAcuity.has(sale)) {
-      if (luma.has(sale)) {
-        errores.push(
-          `decisiones.csv: el par ${clave} junta en ${queda}, pero ${sale} ya es una cuenta de LÜMA y no se mueve: solo se puede juntar hacia la cuenta de LÜMA, o dejarlas separadas`,
-        );
-      }
-      continue; // ya no trae nada: la decisión quedó de un export anterior
+    // Una cuenta que ya existe en LÜMA no se mueve: si lo suyo se fuera a otro correo, la alumna quedaría con dos.
+    if (luma.has(sale) || (deAcuity.has(sale) && cuentaDe(sale) !== null)) {
+      const dos = cuentaDe(queda) !== null || luma.has(queda);
+      errores.push(
+        `decisiones.csv: el par ${clave} junta en ${queda}, pero ${sale} ya es una cuenta de LÜMA y no se mueve: ${
+          dos ? 'las dos ya son cuentas de LÜMA, déjalas separadas' : 'solo se puede juntar hacia la cuenta de LÜMA, o dejarlas separadas'
+        }`,
+      );
+      continue;
     }
+    if (!deAcuity.has(sale)) continue; // ya no trae nada: la decisión quedó de un export anterior
     if (!deAcuity.has(queda) && !luma.has(queda)) {
       errores.push(`decisiones.csv: el par ${clave} junta en ${queda}, que no trae nada ni es una cuenta de LÜMA que se le parezca`);
       continue;
@@ -338,15 +371,6 @@ export function juntarCuentas(
     juntados.set(r, [...(juntados.get(r) ?? []), c]);
   }
 
-  // Su cuenta de LÜMA: la del mapa de existentes, o la parecida con el mismo correo (aunque traiga otras mayúsculas).
-  const cuentaDe = (correo: string): Existente | null => {
-    const e = existentes.get(correo);
-    if (e) return { id: e.id, active: e.active };
-    const ps = luma.get(correo);
-    const p = ps?.find((x) => x.email === correo) ?? ps?.[0];
-    return p ? { id: p.id, active: p.active } : null;
-  };
-
   const alumnas = new Map<string, AlumnaPlan>();
   for (const r of [...new Set(raiz.values())].sort(porTexto)) {
     const existente = cuentaDe(r);
@@ -359,7 +383,19 @@ export function juntarCuentas(
     alumnas.set(r, { correo: r, nombre: datosAlumna.nombre, apellido: datosAlumna.apellido, telefono: datosAlumna.telefono, existente, avisos });
 
     const mal = (luma.get(r) ?? []).filter((p) => p.email !== r);
-    if (mal.length > 0) {
+    const correosGuardados = (c: string) => {
+      const ps = luma.get(c) ?? [];
+      const e = existentes.get(c);
+      return [...ps.map((x) => x.email), ...(e && !ps.some((x) => x.id === e.id) ? [c] : [])];
+    };
+    const ids = new Set([...(luma.get(r) ?? []).map((p) => p.id), ...(existentes.has(r) ? [existentes.get(r)!.id] : [])]);
+    if (mal.length > 0 && ids.size > 1) {
+      pendientes.push({
+        tipo: 'correo_en_mayusculas',
+        clave: r,
+        detalle: `En LÜMA hay ${ids.size} cuentas con el mismo correo (${enLista(correosGuardados(r).map((e) => `«${e}»`))}): revisar a mano antes de la corrida.`,
+      });
+    } else if (mal.length > 0) {
       pendientes.push({
         tipo: 'correo_en_mayusculas',
         clave: r,
