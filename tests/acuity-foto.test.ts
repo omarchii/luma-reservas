@@ -1,17 +1,16 @@
 import { and, eq, sql } from 'drizzle-orm';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { acuityImportBooking, acuityImportPackage, acuityImportRun, booking, classSession, reformer, student, waitlistEntry } from '@/db/schema';
+import { acuityImportBooking, acuityImportPackage, acuityImportRun, booking, classSession, reformer, setting, student, waitlistEntry } from '@/db/schema';
 import { fotoDeLaBase, type FotoBase } from '@/lib/acuity/foto';
 import { anularPaqueteTx } from '@/lib/booking/anular';
 import { book } from '@/lib/booking/book';
 import { generateSessions } from '@/lib/booking/clock';
 import { freeReformers, inBookingTx, loadPackages, lockStudentRow } from '@/lib/booking/core';
 import { grantPackage } from '@/lib/booking/packages';
-import { getBookingRules } from '@/lib/booking/rules';
-import { normalizePhone } from '@/lib/phone';
+import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES, getBookingRules } from '@/lib/booking/rules';
 import { writeState } from '@/lib/system-state';
-import { SISTEMA, at, idDeAlumna, makeSlots, makeStudio, type Studio } from './helpers/booking';
+import { SISTEMA, at, idDeAlumna, makeClass, makeSlots, makeStudio, type Studio } from './helpers/booking';
 import { createTestDb } from './helpers/db';
 
 /*
@@ -201,8 +200,9 @@ describe('la foto de la base', () => {
 
   it('muestras (R13, R18): por correo limpio y por celular; la anulada no cuenta', () => {
     expect(foto.muestras.correos).toEqual(new Set(['bea@ejemplo.mx']));
-    expect(foto.muestras.celulares).toEqual(new Set([normalizePhone('9981115530')!.display]));
-    expect(foto.muestras.celulares.has(normalizePhone('+52 998 222 6640')!.display)).toBe(false);
+    // Los dígitos tal cual, como `muestraConMismoCelular`.
+    expect(foto.muestras.celulares).toEqual(new Set(['529981115530']));
+    expect(foto.muestras.celulares.has('529982226640')).toBe(false);
   });
 
   it('apartadas (R25): la oferta en pie aparta su reformer, y freeReformers lo cuenta como ocupado', async () => {
@@ -226,5 +226,114 @@ describe('la foto de la base', () => {
     expect(foto.paquetesLuma.has('nadie@ejemplo.mx')).toBe(false);
     expect(foto.usadasDia.get('ana@ejemplo.mx')).toEqual(new Map([['2026-12-31', { [anaIlimitado]: 1 }]]));
     expect(foto.usadasDia.get('bea@ejemplo.mx')).toEqual(new Map());
+  });
+});
+
+describe('la foto de la base: casos aparte (cada uno en su base)', () => {
+  let d: Db;
+  let st: Studio;
+  let slot8: Map<number, string>; // día de la semana → hora de las 8
+  const nueva = async (email: string, id = idDeAlumna(), phone?: string) => {
+    await d.insert(student).values({ id, name: 'Prueba', email, ...(phone !== undefined ? { phone } : {}) });
+    return id;
+  };
+  const idDe = async (fecha: string, hora: string) => {
+    const [r] = await d.select({ id: classSession.id }).from(classSession).where(and(eq(classSession.startsAt, at(fecha, hora)), eq(classSession.status, 'programada')));
+    return r.id;
+  };
+  const leer = (correos: string[] = []) => fotoDeLaBase(d, correos, CORTE, HASTA, AHORA);
+
+  beforeEach(async () => {
+    d = await createTestDb();
+    st = await makeStudio(d);
+    const ids = await makeSlots(
+      d,
+      [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, startTime: '08:00', coachId: st.coachId })),
+    );
+    slot8 = new Map(ids.map((id, weekday) => [weekday, id]));
+    await generateSessions(d, AHORA, { hasta: CLASES_HASTA });
+    await writeState(d, 'reservas.clases_hasta', CLASES_HASTA);
+  });
+
+  it('apartadas: solo las ofertas que la app le respeta a su dueña (vigentes y con el reformer en uso)', async () => {
+    const [vigente, vencida, sinHora, fueraDeUso] = await Promise.all(['2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02'].map((f) => idDe(f, '08:00')));
+    const [a, b, c, e] = await Promise.all(['a', 'b', 'c', 'e'].map((x) => nueva(`${x}@ejemplo.mx`)));
+    const oferta = (classId: string, studentId: string, reformerId: string, offerExpiresAt: Date | null) =>
+      d.insert(waitlistEntry).values({ classId, studentId, status: 'ofrecida', reformerId, offeredAt: AHORA, offerExpiresAt });
+    await oferta(vigente, a, st.reformers[0].id, at('2026-12-29', '08:00'));
+    await oferta(vencida, b, st.reformers[1].id, at('2026-12-28', '09:00'));
+    await oferta(sinHora, c, st.reformers[2].id, null);
+    await oferta(fueraDeUso, e, st.reformers[3].id, at('2026-12-29', '08:00'));
+    await d.update(reformer).set({ inUse: false }).where(eq(reformer.id, st.reformers[3].id));
+    const f = await leer();
+    expect(f.apartadas).toEqual(new Map([[key('2026-12-30', '08:00'), new Map([[a, st.reformers[0].id]])]]));
+    // `libres` sigue a `freeReformers`: la vencida y la sin hora siguen ocupando su reformer.
+    expect(f.clases.get(key('2026-12-31', '08:00'))!.libres).toBe((await freeReformers(d, vencida)).length);
+    expect(f.clases.get(key('2026-12-31', '08:00'))!.libres).toBe(3);
+  });
+
+  it('después de clases_hasta: una cancelada pisa a la del horario solo si es de su misma hora del horario', async () => {
+    // 2027-01-05 es martes (1); 2027-01-06, miércoles (2).
+    const [mismo] = await d
+      .insert(classSession)
+      .values({ slotId: slot8.get(1)!, localDate: '2027-01-05', startsAt: at('2027-01-05', '08:00'), durationMinutes: 50, coachId: st.coachId, status: 'cancelada', cancelledAt: AHORA })
+      .returning({ id: classSession.id });
+    await d.insert(classSession).values({ localDate: '2027-01-06', startsAt: at('2027-01-06', '08:00'), durationMinutes: 50, coachId: st.coachId, status: 'cancelada', cancelledAt: AHORA });
+    const extra = await makeClass(d, st, '2027-01-07', '08:00');
+    const f = await leer();
+    expect(f.clases.get(key('2027-01-05', '08:00'))).toMatchObject({ classId: mismo.id, programada: false });
+    expect(f.clases.get(key('2027-01-06', '08:00'))).toMatchObject({ classId: null, programada: true, libres: 5 });
+    // Una creada programada pisa a la del horario.
+    expect(f.clases.get(key('2027-01-07', '08:00'))).toMatchObject({ classId: extra, programada: true, libres: 5 });
+  });
+
+  it('una cancelada y su reemplazo programado a la misma hora: sale la programada', async () => {
+    const cancelada = await makeClass(d, st, '2026-12-31', '10:00');
+    await d.update(classSession).set({ status: 'cancelada', cancelledAt: AHORA }).where(eq(classSession.id, cancelada));
+    const reemplazo = await makeClass(d, st, '2026-12-31', '10:00');
+    // Otra cancelada a la misma hora, creada después del reemplazo.
+    await d.insert(classSession).values({ localDate: '2026-12-31', startsAt: at('2026-12-31', '10:00'), durationMinutes: 50, coachId: st.coachId, status: 'cancelada', cancelledAt: AHORA });
+    const f = await leer();
+    expect(f.clases.get(key('2026-12-31', '10:00'))).toMatchObject({ classId: reemplazo, programada: true });
+  });
+
+  it('existentes: con dos filas del mismo lower(email), la escrita igual; si ninguna, la de id menor', async () => {
+    const exacta = await nueva('eva@ejemplo.mx', 'zzzz-exacta');
+    await nueva('Eva@ejemplo.mx', 'aaaa-mayus');
+    const menor = await nueva('FER@ejemplo.mx', 'bbbb-menor');
+    await nueva('Fer@ejemplo.mx', 'cccc-mayor');
+    const f = await leer(['eva@ejemplo.mx', 'fer@ejemplo.mx']);
+    expect(f.existentes.get('eva@ejemplo.mx')!.id).toBe(exacta);
+    expect(f.existentes.get('fer@ejemplo.mx')!.id).toBe(menor);
+  });
+
+  it('usadasDia: la cancelada tarde del Ilimitado cuenta con ilimitadoTardeGastaDia, y no ocupa la clase', async () => {
+    const gis = await nueva('gis@ejemplo.mx');
+    const pkg = await grantPackage(d, SISTEMA, { studentId: gis, typeKey: 'ilimitado' }, AHORA);
+    const r = await book(d, SISTEMA, { studentId: gis, classId: await idDe('2026-12-31', '08:00') }, AHORA);
+    await d.update(booking).set({ status: 'cancelada_tarde', cancelledAt: AHORA }).where(eq(booking.id, r.bookingId));
+    const encendido = await leer(['gis@ejemplo.mx']);
+    expect(encendido.reglas.ilimitadoTardeGastaDia).toBe(true);
+    expect(encendido.usadasDia.get('gis@ejemplo.mx')).toEqual(new Map([['2026-12-31', { [pkg]: 1 }]]));
+    expect(encendido.ocupadas.get('gis@ejemplo.mx')).toEqual(new Set());
+    await d.insert(setting).values({ key: BOOKING_RULES_KEY, value: { ...DEFAULT_BOOKING_RULES, ilimitadoTardeGastaDia: false } });
+    const apagado = await leer(['gis@ejemplo.mx']);
+    expect(apagado.usadasDia.get('gis@ejemplo.mx')).toEqual(new Map());
+  });
+
+  it('muestras.celulares: los dígitos tal cual, también los que normalizePhone no lee; sin celular, nada', async () => {
+    for (const [email, phone] of [
+      ['h@ejemplo.mx', '+52 998 333 7750'],
+      ['i@ejemplo.mx', '(12) 3'],
+      ['j@ejemplo.mx', ''],
+    ] as const) {
+      const id = await nueva(email, idDeAlumna(), phone);
+      await grantPackage(d, SISTEMA, { studentId: id, typeKey: 'muestra' }, AHORA);
+    }
+    const sinCel = await nueva('k@ejemplo.mx');
+    await grantPackage(d, SISTEMA, { studentId: sinCel, typeKey: 'muestra' }, AHORA);
+    const f = await leer();
+    expect(f.muestras.celulares).toEqual(new Set(['529983337750', '123']));
+    expect(f.muestras.correos).toEqual(new Set(['h@ejemplo.mx', 'i@ejemplo.mx', 'j@ejemplo.mx', 'k@ejemplo.mx']));
   });
 });

@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, inArray, isNotNull, isNull, lte } from 'drizzle-orm';
+import { and, asc, eq, gt, gte, inArray, isNull, lte } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { acuityImportBooking, acuityImportPackage, acuityImportRun, booking, classSession, packageType, reformer, student, studentPackage, teamMember, waitlistEntry } from '@/db/schema';
 import { coachShortName } from '@/lib/booking/coach-name';
@@ -7,7 +7,6 @@ import { usesDay, type PackageView } from '@/lib/booking/decide';
 import { horasPara } from '@/lib/booking/horario-version';
 import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
 import { addDays, studioDate, studioInstant, studioTime } from '@/lib/booking/time';
-import { normalizePhone } from '@/lib/phone';
 import { readState } from '@/lib/system-state';
 import { gmailCanonico, limpiarCorreo, nombreCanonico, type CuentaParecida, type Existente } from './cuentas';
 import type { TipoLuma } from './paquetes';
@@ -31,7 +30,7 @@ export type ClaseFoto = {
    * en pie (`reservada`, `tomada`, `falta`) ni apartado por una oferta `ofrecida` de la lista de espera, **venza cuando
    * venza** (`freeReformers` no recibe `now`). En una clase que no existe, los reformers en uso. El reformer de una
    * oferta en pie sí cuenta como ocupado aquí: `apartadas` le dice al plan que la dueña de esa oferta entra sin gastar un
-   * lugar (R25).
+   * lugar (R25), solo si la app se lo respeta (vigente y con el reformer en uso).
    */
   libres: number;
 };
@@ -47,8 +46,8 @@ export type FotoBase = {
   ocupadas: Map<string, Set<string>>; // correo → keys de clases donde ya tiene lugar en pie
   usadasDia: Map<string, Map<string, Record<string, number>>>; // correo → fecha → usedThatDay por id de paquete
   paquetesLuma: Map<string, PackageView[]>; // R21: correo → sus paquetes en LÜMA (como loadPackages, sin anulados)
-  muestras: { correos: Set<string>; celulares: Set<string> }; // R13, R18: quien ya tomó muestra (sin anulados)
-  apartadas: Map<string, Map<string, string>>; // R25: key de clase → studentId → reformerId que su oferta en pie le aparta
+  muestras: { correos: Set<string>; celulares: Set<string> }; // R13, R18: quien ya tomó muestra (sin anulados): correo limpio y los dígitos tal cual del celular guardado
+  apartadas: Map<string, Map<string, string>>; // R25: key de clase → studentId → reformerId que su oferta le aparta (las que respeta `heldReformer`)
   codigosImportados: Map<string, string>; // R24: código → día (AAAA-MM-DD, Cancún) de su corrida
   idsImportados: Map<string, string>; // R24: id_acuity → día de su corrida
 };
@@ -95,11 +94,14 @@ export async function fotoDeLaBase(db: DbOrTx, correos: string[], corte: string,
   const correoDe = new Map([...existentes].map(([c, e]) => [e.id, c]));
   const ids = [...correoDe.keys()];
 
-  // Clases. Primero las que el reloj aún no crea (después de clases_hasta), luego encima las creadas: una creada gana a
-  // la del horario a la misma hora, y entre dos creadas a la misma hora (una cancelada y la que la reemplazó), la programada.
+  // Clases. Primero las que el reloj aún no crea (después de clases_hasta), luego encima las creadas: una programada gana
+  // a la del horario a la misma hora; una cancelada, solo si es de la misma hora del horario de esa fecha (su `slotId`): si
+  // es de otra (una extra cancelada, o de un horario anterior), `generateSessions` crearía la del horario al aplicar, y
+  // sale esa. Entre dos creadas a la misma hora (una cancelada y la que la reemplazó), la programada.
   const inUse = await db.select({ id: reformer.id }).from(reformer).where(eq(reformer.inUse, true));
   const enUso = new Set(inUse.map((r) => r.id));
   const clases = new Map<string, ClaseFoto>();
+  const slotVirtual = new Map<string, string>(); // key de la clase del horario que aún no existe → su slotId
   const desdeVirtual = clasesHasta !== null && clasesHasta >= corte ? addDays(clasesHasta, 1) : corte;
   const horas = await horasPara(db, desdeVirtual, hasta);
   const coachIds = new Set([...horas.values()].flat().map((h) => h.coachId));
@@ -109,10 +111,11 @@ export async function fotoDeLaBase(db: DbOrTx, correos: string[], corte: string,
     for (const h of lista) {
       const k = iso(studioInstant(fecha, h.startTime));
       clases.set(k, { key: k, classId: null, fecha, hora: h.startTime, startsAt: k, coach: coachDe.get(h.coachId) ?? '', programada: true, libres: enUso.size });
+      slotVirtual.set(k, h.slotId);
     }
   }
   const creadas = await db
-    .select({ id: classSession.id, localDate: classSession.localDate, startsAt: classSession.startsAt, status: classSession.status, coach: teamMember.name })
+    .select({ id: classSession.id, slotId: classSession.slotId, localDate: classSession.localDate, startsAt: classSession.startsAt, status: classSession.status, coach: teamMember.name })
     .from(classSession)
     .innerJoin(teamMember, eq(teamMember.id, classSession.coachId))
     .where(and(gte(classSession.localDate, corte), lte(classSession.localDate, hasta)))
@@ -127,6 +130,7 @@ export async function fotoDeLaBase(db: DbOrTx, correos: string[], corte: string,
     claseKey.set(c.id, k);
     const ya = clases.get(k);
     if (ya?.classId && ya.programada) continue;
+    if (ya && !ya.classId && c.status !== 'programada' && c.slotId !== slotVirtual.get(k)) continue;
     const tomados = ocupados.get(c.id)!;
     clases.set(k, {
       key: k,
@@ -164,8 +168,8 @@ export async function fotoDeLaBase(db: DbOrTx, correos: string[], corte: string,
   const paquetesLuma = new Map(ids.map((id) => [correoDe.get(id)!, porId.get(id)!]));
 
   // R13, R18: la muestra, con el criterio de `muestra.ts` (un paquete de muestra sin anular; cuenta también la cuenta
-  // desactivada) pero sin `muestraTomadaTx`, que pide `Tx`. El celular, en el formato de `normalizePhone`; uno que no se
-  // puede normalizar no entra (ver el informe de T7).
+  // desactivada) pero sin `muestraTomadaTx`, que pide `Tx`. El celular, en sus dígitos tal cual (como
+  // `muestraConMismoCelular`, que compara `regexp_replace(phone, '[^0-9]', '', 'g')`), también si `normalizePhone` no lo lee.
   const conMuestra = await db
     .selectDistinct({ email: student.email, phone: student.phone })
     .from(student)
@@ -174,21 +178,26 @@ export async function fotoDeLaBase(db: DbOrTx, correos: string[], corte: string,
   const muestras = { correos: new Set<string>(), celulares: new Set<string>() };
   for (const m of conMuestra) {
     muestras.correos.add(limpiarCorreo(m.email));
-    const tel = m.phone ? normalizePhone(m.phone) : null;
-    if (tel) muestras.celulares.add(tel.display);
+    const digitos = (m.phone ?? '').replace(/\D/g, '');
+    if (digitos) muestras.celulares.add(digitos);
   }
 
-  // R25: las ofertas en pie de la lista de espera (las mismas que `freeReformers` cuenta como ocupadas).
+  // R25: las ofertas que la app le respeta a su dueña al reservar (`heldReformer`, que usa `reformerForStudent`): en pie,
+  // que vencen después de `now` (una sin hora de vencimiento no) y con el reformer en uso. `libres` sí cuenta como ocupado
+  // todo reformer de una oferta `ofrecida` (como `freeReformers`): las que no salen aquí siguen restando un lugar. Solo las
+  // de la clase que queda en `clases` a esa hora.
   const apartadas = new Map<string, Map<string, string>>();
   if (claseIds.length > 0) {
     const ofertas = await db
-      .select({ classId: waitlistEntry.classId, studentId: waitlistEntry.studentId, reformerId: waitlistEntry.reformerId })
+      .select({ classId: waitlistEntry.classId, studentId: waitlistEntry.studentId, reformerId: reformer.id })
       .from(waitlistEntry)
-      .where(and(inArray(waitlistEntry.classId, claseIds), eq(waitlistEntry.status, 'ofrecida'), isNotNull(waitlistEntry.reformerId)));
+      .innerJoin(reformer, eq(reformer.id, waitlistEntry.reformerId))
+      .where(and(inArray(waitlistEntry.classId, claseIds), eq(waitlistEntry.status, 'ofrecida'), gt(waitlistEntry.offerExpiresAt, now), eq(reformer.inUse, true)));
     for (const o of ofertas) {
       const k = claseKey.get(o.classId)!;
+      if (clases.get(k)?.classId !== o.classId) continue;
       const m = apartadas.get(k) ?? new Map<string, string>();
-      m.set(o.studentId, o.reformerId!);
+      m.set(o.studentId, o.reformerId);
       apartadas.set(k, m);
     }
   }
