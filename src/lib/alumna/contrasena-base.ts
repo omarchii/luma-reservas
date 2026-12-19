@@ -152,7 +152,9 @@ async function ensenarCrear(db: DbOrTx, alumnaId: string, marcaId: string): Prom
   if (!antes) return false;
   if (antes.ofrecida) return laOfrecioEsta(db, marcaId, antes.ofrecida);
   return db.transaction(async (tx) => {
-    const [yo] = await tx.select({ ofrecida: student.passwordOfferedAt }).from(student).where(eq(student.id, alumnaId)).for('update');
+    // `no key update`, como `lockStudentRow`: el UPDATE no toca la llave, y así no detiene el FOR KEY SHARE de las llaves
+    // foráneas a `student` (la copia del 3a, `INSERT INTO sale`, a media migración): con `update` cabía un abrazo (40P01).
+    const [yo] = await tx.select({ ofrecida: student.passwordOfferedAt }).from(student).where(eq(student.id, alumnaId)).for('no key update');
     if (!yo) return false;
     if (yo.ofrecida) return laOfrecioEsta(tx, marcaId, yo.ofrecida);
     const ahora = new Date();
