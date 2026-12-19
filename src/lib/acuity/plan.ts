@@ -3,7 +3,6 @@ import { ACUITY_MOTIVOS, type AcuityMotivo } from '@/db/schema/acuity';
 import { pickPackage, type PackageView } from '@/lib/booking/decide';
 import { addDays, laHora, studioInstant, weekdayOf } from '@/lib/booking/time';
 import { diaDeMes } from '@/lib/fechas-es';
-import { normalizePhone } from '@/lib/phone';
 import {
   aplicarCorreosDecididos, juntarCuentas, limpiarCorreo, nombreCanonico,
   type AlumnaPlan, type CuentaNoTraida, type Par,
@@ -64,10 +63,8 @@ const porTexto = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 const idDelPlan = (codigo: string) => `acuity:${codigo}`;
 const claveDeClase = (fecha: string, hora: string) => studioInstant(fecha, hora).toISOString();
 const minutos = (hora: string) => Number(hora.slice(0, 2)) * 60 + Number(hora.slice(3, 5));
-const celular = (t: string | null | undefined) => {
-  if (!t) return '';
-  return normalizePhone(t)?.digits ?? t.replace(/\D/g, '');
-};
+/** Los dígitos tal cual, como compara la app (`muestraConMismoCelular`): `9981115530` y `529981115530` son distintos. */
+const celular = (t: string | null | undefined) => (t ?? '').replace(/\D/g, '');
 
 /**
  * Los correos que el plan va a buscar en la base: todos los del export ya limpios y con las decisiones de correo, los
@@ -122,7 +119,7 @@ export function armarPlan(datos: DatosAcuity, foto: FotoBase, opciones: { corte:
   const fuera: PaqueteFuera[] = [...p.fuera];
   const muestraFuera = new Set<string>();
   const conMuestra = new Set(foto.muestras.correos);
-  const celularesConMuestra = new Set([...foto.muestras.celulares].map(celular).filter(Boolean));
+  const celularesConMuestra = new Set([...foto.muestras.celulares].filter(Boolean));
   const muestras = p.paquetes
     .filter((x) => x.tipo.isTrial)
     .sort((a, b) => porTexto(a.startsOn, b.startsOn) || porTexto(a.codigo, b.codigo));

@@ -178,6 +178,12 @@ describe('armarPlan: las reservas de la tarea (paso 2)', () => {
     }
   });
 
+  it('13b · el celular se compara por sus dígitos tal cual, como la app: sin lada no es el mismo', () => {
+    const d = datos({ paquetes: [paquete({ codigo: 'M-1', producto: 'Clase muestra', restantes: 1 })], reservas: [] });
+    const plan = armar(d, fotoDePrueba({ muestras: { correos: new Set(), celulares: new Set(['9981234567']) } }));
+    expect(plan.paquetes.map((x) => x.codigo)).toEqual(['M-1']);
+  });
+
   it('14 · clasesQueFaltan: de clases_hasta + 1 a la última reserva; null si todo está dentro', () => {
     expect(armar().clasesQueFaltan).toBeNull();
     const d = datos({ reservas: [datosDePrueba().reservas[0], reserva({ idAcuity: 'A-14', fecha: '2027-02-10' })] });
