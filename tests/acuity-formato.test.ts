@@ -144,6 +144,24 @@ describe('leerDatos', () => {
     expect(d.mapa[1]).toEqual({ producto: 'Regalo $500', tipoLuma: 'no_se_trae', nombreEnLuma: '', motivo: 'regalo por monto' });
   });
 
+  it('no_se_trae se reconoce con mayúsculas', async () => {
+    const d = await leer({ mapa: [OMISION.mapa[0], { producto: 'Regalo $500', tipo_luma: 'No_Se_Trae', nombre_en_luma: 'regalo por monto' }] });
+    expect(d.mapa[1]).toEqual({ producto: 'Regalo $500', tipoLuma: 'no_se_trae', nombreEnLuma: '', motivo: 'regalo por monto' });
+  });
+
+  it('un renglón mal contado a media hoja lleva el número del archivo, y se juntan todos', async () => {
+    const lista = await errores({ clientas: 'correo,nombre,apellido,telefono\nana@ejemplo.mx,Ana,Prueba,1,2\n\nbea@ejemplo.mx,Bea\n' });
+    expect(lista).toEqual([
+      'clientas.csv, renglón 2: trae 5 columnas y el encabezado 4',
+      'clientas.csv, renglón 4: trae 2 columnas y el encabezado 4',
+    ]);
+  });
+
+  it('el renglón de un error de valor lleva el número del archivo aunque haya vacíos antes', async () => {
+    const lista = await errores({ reservas: `${['id_acuity', 'correo', 'nombre', 'apellido', 'telefono', 'inicio', 'tipo', 'coach', 'codigo', 'pagada', 'pagado_en_linea', 'reservada_el', 'cancelada', 'exportado_el'].join(',')}\n\nA-1,ana@ejemplo.mx,Ana,Prueba,1,2027-01-04 08:00,Reformer grupal,Coach Uno,P-1,tal vez,0,2026-12-20T10:15:00-05:00,no,${EXPORTADO_EL}\n` });
+    expect(lista).toEqual(['reservas.csv, renglón 3: «pagada» debe ser si o no (tal vez)']);
+  });
+
   it('un producto dos veces en el mapa da error', async () => {
     const lista = await errores({ mapa: [OMISION.mapa[0], OMISION.mapa[0]] });
     expect(lista).toEqual(['mapa-paquetes.csv: el producto 8 clases está en los renglones 2 y 3']);
@@ -170,7 +188,7 @@ describe('leerDatos', () => {
       expect(lista).toEqual(['paquetes.csv, renglón 2: «exportado_el» debe ser fecha y hora ISO, como 2026-12-29T22:00:00-05:00 ()']);
     });
     it('sin paquetes ni reservas es null', async () => {
-      const d = await leer({ paquetes: [], reservas: [] });
+      const d = await leer({ paquetes: [], reservas: [], decisiones: [] });
       expect(d.exportadoEl).toBeNull();
     });
   });
@@ -217,6 +235,16 @@ describe('leerDatos', () => {
       ]);
     });
 
+    it('caso=correo con una clave que es código y también id_acuity da error', async () => {
+      const lista = await errores({
+        reservas: [reserva({}), reserva({ id_acuity: 'P-1' })],
+        decisiones: [decision('correo', 'P-1', '', 'ana@ejemplo.mx')],
+      });
+      expect(lista).toEqual([
+        'decisiones.csv, renglón 2: caso=correo: la clave P-1 es a la vez un código de paquetes.csv y un id_acuity de reservas.csv: no se sabe a cuál va',
+      ]);
+    });
+
     it('caso=codigo admite de_quien_reserva con o sin correo y de_quien_compro (R2)', async () => {
       const d = await leer({
         paquetes: [paquete({}), paquete({ codigo: 'P-2' })],
@@ -250,13 +278,22 @@ describe('leerDatos', () => {
     });
 
     it('caso=tipo_grupo da el tipo de Acuity (R7)', async () => {
-      const d = await leer({ decisiones: [decision('tipo_grupo', 'Reformer grupal'), decision('tipo_grupo', 'Mat')] });
+      const d = await leer({
+        reservas: [reserva({}), reserva({ id_acuity: 'A-2', tipo: 'Mat' })],
+        decisiones: [decision('tipo_grupo', 'Reformer grupal'), decision('tipo_grupo', 'Mat')],
+      });
       expect(d.decisiones).toEqual([
         { caso: 'tipo_grupo', tipo: 'Reformer grupal' },
         { caso: 'tipo_grupo', tipo: 'Mat' },
       ]);
       expect(await errores({ decisiones: [decision('tipo_grupo', '')] })).toEqual([
         'decisiones.csv, renglón 2: caso=tipo_grupo: la clave es el tipo de cita de Acuity y va vacía',
+      ]);
+    });
+
+    it('caso=tipo_grupo con un tipo que no está en reservas.csv da error', async () => {
+      expect(await errores({ decisiones: [decision('tipo_grupo', 'Reformer Grupal')] })).toEqual([
+        'decisiones.csv, renglón 2: caso=tipo_grupo: la clave no es un tipo de reservas.csv (Reformer Grupal); los tipos son: Reformer grupal',
       ]);
     });
 
@@ -270,11 +307,11 @@ describe('leerDatos', () => {
 
     it('un caso que no existe o una decisión repetida dan error', async () => {
       const lista = await errores({
-        decisiones: [decision('otro', 'x'), decision('tipo_grupo', 'Mat'), decision('tipo_grupo', 'Mat')],
+        decisiones: [decision('otro', 'x'), decision('tipo_grupo', 'Reformer grupal'), decision('tipo_grupo', 'Reformer grupal')],
       });
       expect(lista).toEqual([
         'decisiones.csv, renglón 2: el caso debe ser correo, par, hora, cuenta_existente, codigo o tipo_grupo (otro)',
-        'decisiones.csv: la decisión tipo_grupo Mat está en los renglones 3 y 4',
+        'decisiones.csv: la decisión tipo_grupo Reformer grupal está en los renglones 3 y 4',
       ]);
     });
   });

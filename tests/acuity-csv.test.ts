@@ -15,6 +15,15 @@ describe('leerCsv', () => {
   it('rechaza una fila con más o menos columnas que el encabezado', () => {
     expect(() => leerCsv('a,b\n1\n')).toThrow('renglón 2: trae 1 columnas y el encabezado 2');
   });
+  it('numera como el archivo aunque haya renglones vacíos, también de puros espacios', () => {
+    expect(leerCsv('a,b\n1,2\n\n   \n3,4\n').filas).toEqual([
+      { fila: 2, valores: { a: '1', b: '2' } },
+      { fila: 5, valores: { a: '3', b: '4' } },
+    ]);
+  });
+  it('junta todas las filas mal contadas, con su número de renglón', () => {
+    expect(() => leerCsv('a,b\n1\n\n1,2,3\n')).toThrow('renglón 2: trae 1 columnas y el encabezado 2\nrenglón 4: trae 3 columnas y el encabezado 2');
+  });
   it('rechaza unas comillas sin cerrar', () => {
     expect(() => leerCsv('a,b\n"1,2\n')).toThrow('comillas sin cerrar');
   });

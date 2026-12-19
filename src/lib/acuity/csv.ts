@@ -1,10 +1,13 @@
+import { ErrorAcuity } from './errores';
+
 /** CSV de RFC 4180: coma, comillas dobles, "" dentro de comillas, saltos \n o \r\n. Quita el BOM. */
 export type CsvLeido = { encabezado: string[]; filas: { fila: number; valores: Record<string, string> }[] };
 
 /**
- * Lee un CSV con encabezado. `fila` cuenta registros (el encabezado es el 1), no líneas físicas: un campo con un
- * salto dentro sigue siendo un solo renglón. Lanza `Error` si una fila trae otro número de columnas que el
- * encabezado o si unas comillas no se cierran.
+ * Lee un CSV con encabezado. `fila` cuenta registros del archivo (el primero es el 1), contando los vacíos, que se
+ * quitan (solo comas o espacios); no cuenta líneas físicas: un campo con un salto dentro sigue siendo un solo
+ * renglón. Lanza `ErrorAcuity` con todas las filas que traen otro número de columnas que el encabezado, o si unas
+ * comillas no se cierran.
  */
 export function leerCsv(texto: string): CsvLeido {
   const t = texto.replace(/^\uFEFF/, '');
@@ -32,16 +35,22 @@ export function leerCsv(texto: string): CsvLeido {
       campo = '';
     } else campo += c;
   }
-  if (comillas) throw new Error('El archivo termina con unas comillas sin cerrar.');
+  if (comillas) throw new ErrorAcuity(['El archivo termina con unas comillas sin cerrar.']);
   if (campo !== '' || renglon.length > 0) {
     renglon.push(campo);
     renglones.push(renglon);
   }
-  const [encabezado = [], ...resto] = renglones.filter((r) => !(r.length === 1 && r[0] === ''));
-  const filas = resto.map((r, i) => {
-    if (r.length !== encabezado.length) throw new Error(`renglón ${i + 2}: trae ${r.length} columnas y el encabezado ${encabezado.length}`);
-    return { fila: i + 2, valores: Object.fromEntries(encabezado.map((h, j) => [h.trim(), r[j]])) };
-  });
+  // Se numera antes de quitar los vacíos, para que «renglón N» sea el del archivo. Vacío: solo comas o espacios.
+  const conNumero = renglones.map((r, i) => ({ fila: i + 1, r })).filter(({ r }) => r.some((c) => c.trim() !== ''));
+  const [cabeza, ...resto] = conNumero;
+  const encabezado = cabeza?.r ?? [];
+  const errores: string[] = [];
+  const filas: CsvLeido['filas'] = [];
+  for (const { fila, r } of resto) {
+    if (r.length !== encabezado.length) errores.push(`renglón ${fila}: trae ${r.length} columnas y el encabezado ${encabezado.length}`);
+    else filas.push({ fila, valores: Object.fromEntries(encabezado.map((h, j) => [h.trim(), r[j]])) });
+  }
+  if (errores.length > 0) throw new ErrorAcuity(errores);
   return { encabezado: encabezado.map((h) => h.trim()), filas };
 }
 

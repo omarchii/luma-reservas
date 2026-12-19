@@ -138,13 +138,13 @@ const esquemaReserva = z.object({
 const esquemaMapa = z.object({
   producto: lleno('producto'),
   tipo_luma: z.string().transform((v, ctx) =>
-    v === '' ? falla(ctx, '«tipo_luma» va vacío: escribe la key de su tipo en LÜMA o no_se_trae') : v,
+    v === '' ? falla(ctx, '«tipo_luma» va vacío: escribe la key de su tipo en LÜMA o no_se_trae') : v.toLowerCase() === 'no_se_trae' ? 'no_se_trae' : v,
   ),
   nombre_en_luma: texto,
 });
 
 /** Contra qué se revisan las claves de `decisiones.csv`; null si ese archivo no se pudo leer (no se revisa). */
-type Referencias = { codigosPaquetes: Set<string>; codigosReservas: Set<string>; ids: Set<string> } | null;
+type Referencias = { codigosPaquetes: Set<string>; codigosReservas: Set<string>; ids: Set<string>; tipos: Set<string> } | null;
 
 function esquemaDecision(refs: Referencias) {
   return z.object({ caso: texto, clave: texto, decision: texto, dato: texto }).transform((r, ctx): Decision => {
@@ -161,6 +161,8 @@ function esquemaDecision(refs: Referencias) {
       case 'correo': {
         if (refs && !refs.codigosPaquetes.has(r.clave) && !refs.ids.has(r.clave)) {
           mal(`la clave debe ser un código de paquetes.csv o un id_acuity de reservas.csv (${r.clave})`);
+        } else if (refs && refs.codigosPaquetes.has(r.clave) && refs.ids.has(r.clave)) {
+          mal(`la clave ${r.clave} es a la vez un código de paquetes.csv y un id_acuity de reservas.csv: no se sabe a cuál va`);
         }
         if (!CORREO.test(r.dato)) mal(`el dato no es un correo (${r.dato})`);
         d = { caso, clave: r.clave, correo: correo(r.dato) };
@@ -212,6 +214,9 @@ function esquemaDecision(refs: Referencias) {
       }
       case 'tipo_grupo': {
         if (r.clave === '') mal('la clave es el tipo de cita de Acuity y va vacía');
+        else if (refs && !refs.tipos.has(r.clave)) {
+          mal(`la clave no es un tipo de reservas.csv (${r.clave}); los tipos son: ${[...refs.tipos].join(', ')}`);
+        }
         d = { caso, tipo: r.clave };
         break;
       }
@@ -264,8 +269,8 @@ async function leerArchivo(carpeta: string, archivo: Archivo, errores: string[])
   try {
     csv = leerCsv(texto);
   } catch (e) {
-    const m = (e as Error).message;
-    errores.push(m.startsWith('renglón') ? `${nombre}, ${m}` : `${nombre}: ${m}`);
+    if (!(e instanceof ErrorAcuity)) throw e;
+    for (const m of e.lista) errores.push(m.startsWith('renglón') ? `${nombre}, ${m}` : `${nombre}: ${m}`);
     return null;
   }
   const esperado: readonly string[] = ENCABEZADOS[archivo];
@@ -341,6 +346,7 @@ export async function leerDatos(carpeta: string): Promise<DatosAcuity> {
           codigosPaquetes: new Set(filasPaquetes.map((f) => f.valores.codigo).filter(Boolean)),
           codigosReservas: new Set(filasReservas.map((f) => f.valores.codigo).filter(Boolean)),
           ids: new Set(filasReservas.map((f) => f.valores.id_acuity).filter(Boolean)),
+          tipos: new Set(filasReservas.map((f) => f.valores.tipo).filter(Boolean)),
         }
       : null;
   const decisionesLeidas = revisar('decisiones', (await leerArchivo(carpeta, 'decisiones', errores)) ?? [], esquemaDecision(refs), errores);
