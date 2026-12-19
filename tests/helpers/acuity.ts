@@ -3,6 +3,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { escribirCsv } from '@/lib/acuity/csv';
 import { ARCHIVOS, ENCABEZADOS, type Archivo, type DatosAcuity } from '@/lib/acuity/formato';
+import type { ClaseFoto, FotoBase } from '@/lib/acuity/foto';
+import type { TipoLuma } from '@/lib/acuity/paquetes';
+import { DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
+import { studioInstant } from '@/lib/booking/time';
 
 /** Una fila de un CSV del formato propio: columna → valor. */
 export type FilaCsv = Record<string, string>;
@@ -83,4 +87,54 @@ export async function escribirDatos(
     await writeFile(path.join(carpeta, ARCHIVOS[archivo]), texto, 'utf8');
   }
   return carpeta;
+}
+
+/** El corte de las pruebas del plan y la hora de la foto de omisión (la noche anterior, antes del corte). */
+export const CORTE = '2026-12-30';
+export const AHORA = studioInstant('2026-12-29', '22:30').toISOString();
+
+const tipoDePrueba = (key: string, classes: number | null, validityDays: number, isTrial = false): TipoLuma => ({
+  id: `t-${key}`, key, name: classes === null ? 'Ilimitado' : key === 'suelta' ? 'Clase suelta' : key === 'muestra' ? 'Clase muestra' : `${key} clases`,
+  classes, validityDays, isTrial,
+});
+/** Los tipos de LÜMA de las pruebas: suelta, 8, 12, ilimitado y muestra (como en `acuity-paquetes.test.ts`). */
+export const TIPOS_DE_PRUEBA: TipoLuma[] = [
+  tipoDePrueba('suelta', 1, 30), tipoDePrueba('8', 8, 30), tipoDePrueba('12', 12, 45),
+  tipoDePrueba('ilimitado', null, 30), tipoDePrueba('muestra', 1, 7, true),
+];
+
+/** Una clase de la foto, en pie, con `Coach Uno` y 5 lugares. */
+export function claseDePrueba(fecha: string, hora: string, parcial: Partial<ClaseFoto> = {}): ClaseFoto {
+  const key = studioInstant(fecha, hora).toISOString();
+  return { key, classId: `c-${fecha}-${hora}`, fecha, hora, startsAt: key, coach: 'Coach Uno', programada: true, libres: 5, ...parcial };
+}
+
+/** Un mapa de clases por su llave, como lo trae la foto. */
+export function clasesDePrueba(...clases: ClaseFoto[]): Map<string, ClaseFoto> {
+  return new Map(clases.map((c) => [c.key, c]));
+}
+
+/**
+ * Una foto de la base válida y vacía: nadie existe en LÜMA, sin muestras, sin ofertas, nada importado antes, reglas de
+ * arranque (`ilimitadoPorDia = 1`), clases a las 08:00 y 09:00 del día de la reserva de omisión (2027-01-04) y
+ * `ahora` la noche del 29 de diciembre. Cada campo de `parcial` reemplaza entero al de omisión.
+ */
+export function fotoDePrueba(parcial: Partial<FotoBase> = {}): FotoBase {
+  return {
+    ahora: AHORA,
+    clasesHasta: '2027-01-12',
+    tipos: TIPOS_DE_PRUEBA,
+    reglas: { ...DEFAULT_BOOKING_RULES, ilimitadoPorDia: 1 },
+    existentes: new Map(),
+    parecidas: [],
+    clases: clasesDePrueba(claseDePrueba('2027-01-04', '08:00'), claseDePrueba('2027-01-04', '09:00')),
+    ocupadas: new Map(),
+    usadasDia: new Map(),
+    paquetesLuma: new Map(),
+    muestras: { correos: new Set(), celulares: new Set() },
+    apartadas: new Map(),
+    codigosImportados: new Map(),
+    idsImportados: new Map(),
+    ...parcial,
+  };
 }

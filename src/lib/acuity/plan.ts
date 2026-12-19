@@ -1,0 +1,360 @@
+import { createHash } from 'node:crypto';
+import { ACUITY_MOTIVOS, type AcuityMotivo } from '@/db/schema/acuity';
+import { pickPackage, type PackageView } from '@/lib/booking/decide';
+import { addDays, laHora, studioInstant, weekdayOf } from '@/lib/booking/time';
+import { diaDeMes } from '@/lib/fechas-es';
+import { normalizePhone } from '@/lib/phone';
+import {
+  aplicarCorreosDecididos, juntarCuentas, limpiarCorreo, nombreCanonico,
+  type AlumnaPlan, type CuentaNoTraida, type Par,
+} from './cuentas';
+import { ErrorAcuity } from './errores';
+import type { DatosAcuity, Pendiente, ReservaAcuity } from './formato';
+import type { ClaseFoto, FotoBase } from './foto';
+import { planearPaquetes, type PaqueteFuera, type PaquetePlan } from './paquetes';
+
+/**
+ * El plan de la importación (spec §7.4, §10.1 y la §16): qué alumnas se traen, con qué paquetes y cuántas clases, y qué
+ * reservas de Acuity entran a LÜMA y cuáles no, con su motivo. Función pura: los archivos y la foto de la base entran,
+ * el plan sale. La usan el seco y la corrida real (que la vuelve a armar con la foto leída dentro de su transacción y
+ * compara el `hash`). Cuidado central: ninguna alumna pierde ni gana una clase. Cada clase de `R + N − yaPaso` acaba en
+ * una reserva que entra o en su saldo.
+ */
+
+/** Los nueve motivos de una reserva que no entra (R5). */
+export type MotivoFuera = AcuityMotivo;
+
+export type ReservaPlan = {
+  idAcuity: string;
+  correo: string; // el que queda (tras juntar cuentas); en sin_pago, el de Acuity
+  /**
+   * El paquete del plan al que pertenece la reserva (su código, o `suelta:<id>`), entre o no: así su clase se cuenta en
+   * ese saldo. null si no hay paquete del plan: `sin_pago`, `codigo_no_traido`, la muestra que no se trajo y
+   * `cuenta_no_traida` con su propio paquete.
+   */
+  codigo: string | null;
+  claseKey: string; fecha: string; hora: string; horaLuma: string;
+  entra: boolean; motivo: MotivoFuera | null; cercanas: string[]; avisos: string[];
+};
+
+export type Plan = {
+  corte: string; exportHora: string | null;
+  alumnas: AlumnaPlan[]; paquetes: PaquetePlan[]; reservas: ReservaPlan[];
+  /** Las citas desde el corte, sin cancelar, que no son de un tipo de grupo (R7): van a `reservas-otras.csv`. */
+  otras: ReservaAcuity[];
+  fuera: PaqueteFuera[]; pares: Par[]; pendientes: Pendiente[];
+  /** Las cuentas con `no_traer` que aparecen en el export (R12). */
+  noTraidas: CuentaNoTraida[];
+  clasesQueFaltan: { desde: string; hasta: string } | null;
+  conteos: Record<string, number>;
+  hash: string;
+};
+
+/**
+ * R21 pide que, con todos sus paquetes, `pickPackage` elija el del código; quien coordina lo extendió a los paquetes de
+ * clases. Con `false`, solo se pide que el del código le alcance ese día (`pickPackage` con `among`), y el tope del
+ * Ilimitado sigue contando todos sus paquetes. Ver la pregunta del informe de T7.
+ */
+export const EXIGIR_QUE_SE_ELIJA_EL_DEL_CODIGO = true;
+
+export const MUESTRA_TOMADA = 'ya tomó su clase muestra';
+
+const porTexto = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+/** El id del paquete del plan en la vista de `pickPackage`: no choca con los uuid de LÜMA. */
+const idDelPlan = (codigo: string) => `acuity:${codigo}`;
+const claveDeClase = (fecha: string, hora: string) => studioInstant(fecha, hora).toISOString();
+const minutos = (hora: string) => Number(hora.slice(0, 2)) * 60 + Number(hora.slice(3, 5));
+const celular = (t: string | null | undefined) => {
+  if (!t) return '';
+  return normalizePhone(t)?.digits ?? t.replace(/\D/g, '');
+};
+
+/**
+ * Los correos que el plan va a buscar en la base: todos los del export ya limpios y con las decisiones de correo, los
+ * que se quedan en un par y los de las decisiones de código. Sin repetir y en orden. Es lo que se le pasa a
+ * `fotoDeLaBase`.
+ */
+export function correosDeLosDatos(datos: DatosAcuity): string[] {
+  const d = aplicarCorreosDecididos(datos);
+  const correos = new Set<string>();
+  for (const c of d.clientas) correos.add(c.correo);
+  for (const p of d.paquetes) correos.add(p.correo);
+  for (const r of d.reservas) correos.add(r.correo);
+  for (const x of d.decisiones) {
+    if (x.caso === 'par' && x.queda !== null) correos.add(limpiarCorreo(x.queda));
+    if (x.caso === 'codigo' && x.correo !== null) correos.add(limpiarCorreo(x.correo));
+  }
+  correos.delete('');
+  return [...correos].sort(porTexto);
+}
+
+/** R7 y R24: lo que impide armar el plan, todo junto. */
+function revisarAntes(datos: DatosAcuity, foto: FotoBase): void {
+  const errores: string[] = [];
+  if (!datos.decisiones.some((d) => d.caso === 'tipo_grupo')) {
+    errores.push('decisiones.csv no dice qué tipos de cita son clases de grupo (caso=tipo_grupo): sin eso no se arma el plan');
+  }
+  const codigos = new Set([...datos.paquetes.map((p) => p.codigo), ...datos.reservas.map((r) => r.codigo)]);
+  for (const codigo of [...codigos].filter((c) => c !== '').sort(porTexto)) {
+    const dia = foto.codigosImportados.get(codigo);
+    if (dia !== undefined) errores.push(`El código ${codigo} ya se trajo en la corrida del ${diaDeMes(dia)}`);
+  }
+  for (const id of [...new Set(datos.reservas.map((r) => r.idAcuity))].sort(porTexto)) {
+    const dia = foto.idsImportados.get(id);
+    if (dia !== undefined) errores.push(`La cita ${id} ya se trajo en la corrida del ${diaDeMes(dia)}`);
+  }
+  if (errores.length > 0) throw new ErrorAcuity(errores);
+}
+
+export function armarPlan(datos: DatosAcuity, foto: FotoBase, opciones: { corte: string; exportHora: string | null }): Plan {
+  const { corte, exportHora } = opciones;
+  revisarAntes(datos, foto);
+
+  // Cuentas y paquetes (T4 y T5): una vuelta sin alias para saber quién trae algo, y la de verdad.
+  const d = aplicarCorreosDecididos(datos);
+  const previo = planearPaquetes(d, new Map(), foto.tipos, corte);
+  const cuentas = juntarCuentas(d, previo.conAlgo, foto.existentes, foto.parecidas);
+  const p = planearPaquetes(d, cuentas.alias, foto.tipos, corte);
+  const ali = (c: string) => (c === '' ? '' : cuentas.alias.get(c) ?? c);
+  const noTraidas = new Set(cuentas.noTraidas.map((n) => n.correo));
+
+  // La muestra (decisión 4, R13): ya tomada en LÜMA (por correo o celular) o repetida dentro del export.
+  const fuera: PaqueteFuera[] = [...p.fuera];
+  const muestraFuera = new Set<string>();
+  const conMuestra = new Set(foto.muestras.correos);
+  const celularesConMuestra = new Set([...foto.muestras.celulares].map(celular).filter(Boolean));
+  const muestras = p.paquetes
+    .filter((x) => x.tipo.isTrial)
+    .sort((a, b) => porTexto(a.startsOn, b.startsOn) || porTexto(a.codigo, b.codigo));
+  for (const m of muestras) {
+    const tel = celular(cuentas.alumnas.get(m.correo)?.telefono);
+    if (conMuestra.has(m.correo) || (tel !== '' && celularesConMuestra.has(tel))) {
+      muestraFuera.add(m.codigo);
+      fuera.push({ codigo: m.codigo, correo: m.correo, producto: m.producto, restantes: m.restantes === null ? 'ilimitado' : String(m.restantes), motivo: MUESTRA_TOMADA });
+      continue;
+    }
+    conMuestra.add(m.correo);
+    if (tel !== '') celularesConMuestra.add(tel);
+  }
+  const paquetes: PaquetePlan[] = p.paquetes
+    .filter((x) => !muestraFuera.has(x.codigo))
+    .map((x) => ({ ...x, avisos: [...x.avisos] }));
+  const paquetePorCodigo = new Map(paquetes.map((x) => [x.codigo, x]));
+  const fueraPorCodigo = new Map(fuera.map((x) => [x.codigo, x]));
+  const enLaHoja = new Set(d.paquetes.map((x) => x.codigo));
+
+  // Las citas desde el corte, sin cancelar: las de grupo al plan, las demás a `otras` (R7).
+  const grupo = new Set(d.decisiones.flatMap((x) => (x.caso === 'tipo_grupo' ? [x.tipo] : [])));
+  const desdeC = d.reservas.filter((r) => !r.cancelada && r.fecha >= corte);
+  const otras = desdeC
+    .filter((r) => !grupo.has(r.tipo))
+    .sort((a, b) => porTexto(a.fecha, b.fecha) || porTexto(a.hora, b.hora) || porTexto(a.idAcuity, b.idAcuity));
+  const deGrupo = desdeC
+    .filter((r) => grupo.has(r.tipo))
+    .sort((a, b) => Date.parse(a.reservadaEl) - Date.parse(b.reservadaEl) || porTexto(a.idAcuity, b.idAcuity));
+
+  const mapaHoras = new Map(d.decisiones.flatMap((x) => (x.caso === 'hora' ? [[`${x.weekday} ${x.de}`, x.a] as const] : [])));
+  const ahora = Date.parse(foto.ahora);
+
+  // Primera vuelta: los motivos que no dependen del cupo ni del orden. Su orden:
+  // cuenta_no_traida → sin_pago → (muestra no traída: regla_del_paquete) → codigo_no_traido → ya_paso → codigo_ajeno.
+  type Fila = ReservaPlan & { r: ReservaAcuity; paquete: PaquetePlan | null };
+  const filas: Fila[] = deGrupo.map((r) => {
+    const quien = ali(r.correo);
+    const pagada = r.pagada || r.pagadoEnLineaCents > 0;
+    const codigoAcuity = r.codigo !== '' ? r.codigo : pagada ? `suelta:${r.idAcuity}` : null;
+    const paquete = codigoAcuity === null ? null : paquetePorCodigo.get(codigoAcuity) ?? null;
+    const horaLuma = mapaHoras.get(`${weekdayOf(r.fecha)} ${r.hora}`) ?? r.hora;
+    const avisos: string[] = [];
+    if (horaLuma !== r.hora) avisos.push(`Se pasó de ${laHora(r.hora)} a ${laHora(horaLuma)} por el mapa de horas`);
+    const yaEmpezo = studioInstant(r.fecha, r.hora).getTime() <= ahora;
+
+    let motivo: MotivoFuera | null = null;
+    if (noTraidas.has(quien)) {
+      motivo = 'cuenta_no_traida';
+      if (paquete && yaEmpezo) {
+        avisos.push(`La clase ya pasó y usaba el paquete ${paquete.codigo} de ${paquete.correo}: esa clase vuelve a su saldo, revisar si la tomó`);
+      }
+    } else if (r.codigo === '' && !pagada) {
+      motivo = 'sin_pago';
+    } else if (muestraFuera.has(r.codigo)) {
+      motivo = 'regla_del_paquete';
+      avisos.push(`Su paquete ${r.codigo} no se trajo: ${MUESTRA_TOMADA}`);
+    } else if (!paquete) {
+      motivo = 'codigo_no_traido';
+      if (r.codigo === '') avisos.push('Pagó su clase sin código, pero no tiene correo en Acuity: primero decidir su correo');
+      else if (fueraPorCodigo.has(r.codigo)) avisos.push(`El paquete ${r.codigo} no se trajo: ${fueraPorCodigo.get(r.codigo)!.motivo}`);
+      else if (enLaHoja.has(r.codigo)) avisos.push(`El paquete ${r.codigo} no se trajo: falta decidir algo de él (ver pendientes)`);
+      else avisos.push(`El paquete ${r.codigo} no está en la hoja de saldos`);
+    } else if (yaEmpezo) {
+      motivo = 'ya_paso'; // R3: la tomó (o la perdió) en el estudio, quien sea que la reservó: no vuelve a ningún saldo
+    } else if (paquete.correo !== quien) {
+      motivo = 'codigo_ajeno';
+    }
+    return {
+      r, paquete, idAcuity: r.idAcuity, correo: quien, codigo: paquete?.codigo ?? null,
+      claseKey: claveDeClase(r.fecha, horaLuma), fecha: r.fecha, hora: r.hora, horaLuma,
+      entra: false, motivo, cercanas: [], avisos,
+    };
+  });
+
+  // R3: las que ya pasaron se restan de las clases de su paquete.
+  for (const f of filas) if (f.motivo === 'ya_paso') f.paquete!.yaPaso += 1;
+  for (const x of paquetes) {
+    if (x.yaPaso === 0 || x.clases === null) continue;
+    const quedan = x.clases - x.yaPaso;
+    if (quedan < 0) x.avisos.push(`Tiene ${x.yaPaso} clases que ya pasaron y solo ${x.clases} por dar: se le dan 0, revisar`);
+    x.clases = Math.max(quedan, 0);
+  }
+
+  // Segunda vuelta, en el orden de `reservada_el`: la clase, su lugar, el cupo y el paquete.
+  // sin_clase → ya_tiene_lugar → llena → regla_del_paquete.
+  const cupo = new Map([...foto.clases].map(([k, cl]) => [k, cl.libres]));
+  const apartadasUsadas = new Set<string>();
+  const entradas = new Map<string, Set<string>>(); // correo → clases donde ya entró en este plan
+  const usadosPlan = new Map<string, Map<string, Record<string, number>>>(); // correo → fecha → id → clases
+  const entraronDe = new Map<string, number>(); // código → reservas que entraron
+  const tieneLugar = (correo: string, key: string) => foto.ocupadas.get(correo)?.has(key) === true || entradas.get(correo)?.has(key) === true;
+
+  for (const f of filas) {
+    if (f.motivo !== null) continue;
+    const paquete = f.paquete!;
+    const clase = foto.clases.get(f.claseKey);
+    if (!clase || !clase.programada) {
+      f.motivo = 'sin_clase';
+      continue;
+    }
+    if (Date.parse(clase.startsAt) <= ahora) {
+      f.motivo = 'sin_clase';
+      f.avisos.push('La clase de LÜMA a esa hora ya empezó');
+      continue;
+    }
+    if (tieneLugar(f.correo, f.claseKey)) {
+      f.motivo = 'ya_tiene_lugar';
+      continue;
+    }
+    const studentId = cuentas.alumnas.get(f.correo)?.existente?.id;
+    const apartada = studentId !== undefined && foto.apartadas.get(f.claseKey)?.has(studentId) === true && !apartadasUsadas.has(`${f.claseKey} ${studentId}`);
+    if (!apartada && (cupo.get(f.claseKey) ?? 0) <= 0) {
+      f.motivo = 'llena';
+      continue;
+    }
+
+    // El paquete (R21): todos sus paquetes, los de LÜMA y los del plan, con todo lo que ya usa ese día.
+    const vistas: PackageView[] = [
+      ...(foto.paquetesLuma.get(f.correo) ?? []),
+      ...paquetes.filter((x) => x.correo === f.correo).map((x): PackageView => ({
+        id: idDelPlan(x.codigo), classes: x.clases, startsOn: x.startsOn, expiresOn: x.expiresOn,
+        balance: x.clases === null ? 0 : x.clases - (entraronDe.get(x.codigo) ?? 0),
+        pauses: [], followsId: null, validityDays: x.validityDays,
+      })),
+    ];
+    const usados: Record<string, number> = { ...(foto.usadasDia.get(f.correo)?.get(f.fecha) ?? {}) };
+    for (const [id, n] of Object.entries(usadosPlan.get(f.correo)?.get(f.fecha) ?? {})) usados[id] = (usados[id] ?? 0) + n;
+    const propio = idDelPlan(paquete.codigo);
+    const elegido = EXIGIR_QUE_SE_ELIJA_EL_DEL_CODIGO
+      ? pickPackage(vistas, f.fecha, usados, foto.reglas)
+      : pickPackage(vistas, f.fecha, usados, foto.reglas, new Set([propio]));
+    if (elegido?.id !== propio) {
+      f.motivo = 'regla_del_paquete';
+      continue;
+    }
+
+    f.entra = true;
+    if (apartada) apartadasUsadas.add(`${f.claseKey} ${studentId}`);
+    else cupo.set(f.claseKey, (cupo.get(f.claseKey) ?? 0) - 1);
+    entradas.set(f.correo, new Set([...(entradas.get(f.correo) ?? []), f.claseKey]));
+    const delDia = usadosPlan.get(f.correo) ?? new Map<string, Record<string, number>>();
+    const usadoHoy = delDia.get(f.fecha) ?? {};
+    usadoHoy[propio] = (usadoHoy[propio] ?? 0) + 1;
+    delDia.set(f.fecha, usadoHoy);
+    usadosPlan.set(f.correo, delDia);
+    entraronDe.set(paquete.codigo, (entraronDe.get(paquete.codigo) ?? 0) + 1);
+    if (clase.coach !== '' && f.r.coach !== '' && nombreCanonico(clase.coach, '') !== nombreCanonico(f.r.coach, '')) {
+      f.avisos.push(`En Acuity era con ${f.r.coach}; en LÜMA es con ${clase.coach}`);
+    }
+  }
+
+  // Las cercanas de las que no entran (no de las que ya pasaron): mismo día, en pie, con lugar al final del plan.
+  const clasesDelDia = new Map<string, ClaseFoto[]>();
+  for (const cl of foto.clases.values()) clasesDelDia.set(cl.fecha, [...(clasesDelDia.get(cl.fecha) ?? []), cl]);
+  for (const f of filas) {
+    if (f.entra || f.motivo === 'ya_paso') continue;
+    f.cercanas = (clasesDelDia.get(f.fecha) ?? [])
+      .filter((cl) => cl.programada && (cupo.get(cl.key) ?? 0) > 0 && cl.key !== f.claseKey && Date.parse(cl.startsAt) > ahora && !tieneLugar(f.correo, cl.key))
+      .sort((a, b) => Math.abs(minutos(a.hora) - minutos(f.hora)) - Math.abs(minutos(b.hora) - minutos(f.hora)) || porTexto(a.hora, b.hora))
+      .slice(0, 2)
+      .map((cl) => laHora(cl.hora));
+  }
+
+  const reservas: ReservaPlan[] = filas
+    .map((f): ReservaPlan => ({
+      idAcuity: f.idAcuity, correo: f.correo, codigo: f.codigo, claseKey: f.claseKey, fecha: f.fecha, hora: f.hora,
+      horaLuma: f.horaLuma, entra: f.entra, motivo: f.motivo, cercanas: f.cercanas, avisos: f.avisos,
+    }))
+    .sort((a, b) => porTexto(a.idAcuity, b.idAcuity));
+
+  // Las clases que el reloj todavía no crea (§7.5): del día siguiente a `clases_hasta` a la última reserva.
+  const ultima = deGrupo.reduce((max, r) => (r.fecha > max ? r.fecha : max), '');
+  const desde = foto.clasesHasta === null ? corte : addDays(foto.clasesHasta, 1);
+  const clasesQueFaltan = ultima !== '' && ultima >= desde ? { desde, hasta: ultima } : null;
+
+  const alumnas = [...cuentas.alumnas.values()].sort((a, b) => porTexto(a.correo, b.correo));
+  const pendientesVistos = new Map<string, Pendiente>();
+  for (const x of [...cuentas.pendientes, ...p.pendientes]) pendientesVistos.set(`${x.tipo} ${x.clave}`, x);
+
+  const conteos: Record<string, number> = {
+    alumnas_nuevas: alumnas.filter((a) => a.existente === null).length,
+    alumnas_existentes: alumnas.filter((a) => a.existente !== null).length,
+    paquetes: paquetes.length,
+    clases_que_se_dan: paquetes.reduce((n, x) => n + (x.clases ?? 0), 0),
+    reservas_entran: reservas.filter((x) => x.entra).length,
+    reservas_no_entran: reservas.filter((x) => !x.entra).length,
+  };
+  for (const m of ACUITY_MOTIVOS) conteos[m] = reservas.filter((x) => x.motivo === m).length;
+
+  const sinHash: Omit<Plan, 'hash'> = {
+    corte, exportHora, alumnas, paquetes, reservas, otras,
+    fuera: fuera.sort((a, b) => porTexto(a.correo, b.correo) || porTexto(a.codigo, b.codigo)),
+    pares: cuentas.pares,
+    pendientes: [...pendientesVistos.values()],
+    noTraidas: cuentas.noTraidas,
+    clasesQueFaltan, conteos,
+  };
+  return { ...sinHash, hash: hashDelPlan(sinHash) };
+}
+
+/** JSON con las llaves de cada objeto en orden: el mismo dato da el mismo texto. */
+function canonico(valor: unknown): string {
+  return JSON.stringify(valor, (_k, v: unknown) =>
+    v !== null && typeof v === 'object' && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v as Record<string, unknown>).sort(([a], [b]) => porTexto(a, b)))
+      : v,
+  );
+}
+
+/**
+ * sha256 (hex) de lo que se escribe: el corte y la hora del export; de cada alumna su correo, su cuenta, nombre,
+ * apellido y celular; de cada paquete su código, dueña, tipo, nombre, clases (ya sin las que pasaron), R, N, yaPaso,
+ * fechas, vencimiento en Acuity y producto; de cada reserva su id, dueña, paquete, clase, si entra y su motivo. Las
+ * listas van ordenadas; sin avisos ni cercanas. El reformer no entra: lo elige la corrida real.
+ */
+export function hashDelPlan(p: Omit<Plan, 'hash'>): string {
+  const datos = {
+    corte: p.corte,
+    exportHora: p.exportHora,
+    alumnas: [...p.alumnas].sort((a, b) => porTexto(a.correo, b.correo)).map((a) => ({
+      correo: a.correo, existente: a.existente?.id ?? null, nombre: a.nombre, apellido: a.apellido, telefono: a.telefono,
+    })),
+    paquetes: [...p.paquetes].sort((a, b) => porTexto(a.codigo, b.codigo)).map((x) => ({
+      codigo: x.codigo, correo: x.correo, tipo: x.tipo.key, nombre: x.nombre, clases: x.clases,
+      restantes: x.restantes, reservasDesdeCorte: x.reservasDesdeCorte, yaPaso: x.yaPaso,
+      startsOn: x.startsOn, expiresOn: x.expiresOn, validityDays: x.validityDays,
+      venceAcuity: x.venceAcuity, producto: x.producto,
+    })),
+    reservas: [...p.reservas].sort((a, b) => porTexto(a.idAcuity, b.idAcuity)).map((r) => ({
+      idAcuity: r.idAcuity, correo: r.correo, codigo: r.codigo, claseKey: r.claseKey, entra: r.entra, motivo: r.motivo,
+    })),
+  };
+  return createHash('sha256').update(canonico(datos)).digest('hex');
+}

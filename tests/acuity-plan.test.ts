@@ -1,0 +1,462 @@
+import { describe, expect, it } from 'vitest';
+import { ErrorAcuity } from '@/lib/acuity/errores';
+import type { DatosAcuity, Decision, PaqueteAcuity, ReservaAcuity } from '@/lib/acuity/formato';
+import type { FotoBase } from '@/lib/acuity/foto';
+import { armarPlan, correosDeLosDatos, hashDelPlan, MUESTRA_TOMADA, type Plan } from '@/lib/acuity/plan';
+import type { PackageView } from '@/lib/booking/decide';
+import { studioInstant } from '@/lib/booking/time';
+import { AHORA, CORTE, claseDePrueba, clasesDePrueba, datosDePrueba, EXPORTADO_EL, fotoDePrueba } from './helpers/acuity';
+
+const C = CORTE;
+const DIA = '2027-01-04'; // lunes
+const GRUPO = 'Reformer grupal';
+const key = (fecha: string, hora: string) => studioInstant(fecha, hora).toISOString();
+const K8 = key(DIA, '08:00');
+
+const MAPA: DatosAcuity['mapa'] = [
+  { producto: '8 clases', tipoLuma: '8', nombreEnLuma: '', motivo: '' },
+  { producto: 'Ilimitado mensual', tipoLuma: 'ilimitado', nombreEnLuma: '', motivo: '' },
+  { producto: 'Clase muestra', tipoLuma: 'muestra', nombreEnLuma: '', motivo: '' },
+  { producto: 'Regalo $500', tipoLuma: 'no_se_trae', nombreEnLuma: '', motivo: 'Es un regalo por monto: se cobra en caja' },
+];
+const GRUPO_D: Decision = { caso: 'tipo_grupo', tipo: GRUPO };
+
+let fila = 100;
+const paquete = (c: Partial<PaqueteAcuity> = {}): PaqueteAcuity => ({ ...datosDePrueba().paquetes[0], fila: fila++, ...c });
+const reserva = (c: Partial<ReservaAcuity> = {}): ReservaAcuity => ({
+  ...datosDePrueba().reservas[0], idAcuity: `A-${fila}`, fila: fila++, ...c,
+});
+const clienta = (correo: string, nombre: string, telefono: string) => ({ correo, nombre, apellido: 'Prueba', telefono, fila: fila++ });
+const datos = (parcial: Partial<DatosAcuity> = {}) => datosDePrueba({ mapa: MAPA, ...parcial });
+const armar = (d: DatosAcuity = datos(), f: FotoBase = fotoDePrueba()) => armarPlan(d, f, { corte: C, exportHora: EXPORTADO_EL });
+const de = (plan: Plan, id: string) => {
+  const r = plan.reservas.find((x) => x.idAcuity === id);
+  if (!r) throw new Error(`no está la reserva ${id}`);
+  return r;
+};
+const paq = (plan: Plan, codigo: string) => {
+  const p = plan.paquetes.find((x) => x.codigo === codigo);
+  if (!p) throw new Error(`no se trajo ${codigo}`);
+  return p;
+};
+function errores(f: () => unknown): string[] {
+  try {
+    f();
+  } catch (e) {
+    if (e instanceof ErrorAcuity) return e.lista;
+    throw e;
+  }
+  throw new Error('no lanzó ErrorAcuity');
+}
+/** Lo que T9 cuadrará: en cada paquete de clases, clases = las que entran con su código + R + las que no entraron sin ya_paso. */
+function cuadra(plan: Plan) {
+  for (const p of plan.paquetes) {
+    const suyas = plan.reservas.filter((r) => r.codigo === p.codigo);
+    expect(suyas.length, `N de ${p.codigo}`).toBe(p.reservasDesdeCorte);
+    if (p.clases === null) continue;
+    const entran = suyas.filter((r) => r.entra).length;
+    const vuelven = suyas.filter((r) => !r.entra && r.motivo !== 'ya_paso').length;
+    expect(p.clases, `clases de ${p.codigo}`).toBe(entran + (p.restantes ?? 0) + vuelven);
+  }
+}
+
+describe('armarPlan: las reservas de la tarea (paso 2)', () => {
+  it('1 · entra en la clase de la misma hora', () => {
+    const plan = armar();
+    expect(de(plan, 'A-1')).toMatchObject({ entra: true, motivo: null, claseKey: K8, codigo: 'P-1', correo: 'ana@ejemplo.mx', horaLuma: '08:00' });
+    expect(paq(plan, 'P-1').clases).toBe(6);
+    cuadra(plan);
+  });
+
+  it('2 · sin clase a esa hora: sin_clase con las dos más cercanas del día', () => {
+    const plan = armar(datos({ reservas: [reserva({ idAcuity: 'A-7', hora: '07:00' })] }));
+    expect(de(plan, 'A-7')).toMatchObject({ entra: false, motivo: 'sin_clase', cercanas: ['las 8:00 AM', 'las 9:00 AM'] });
+    cuadra(plan);
+  });
+
+  it('3 · el mapa de horas la pasa de las 7:00 a las 8:00', () => {
+    const plan = armar(datos({
+      reservas: [reserva({ idAcuity: 'A-7', hora: '07:00' })],
+      decisiones: [GRUPO_D, { caso: 'hora', weekday: 0, de: '07:00', a: '08:00' }],
+    }));
+    expect(de(plan, 'A-7')).toMatchObject({ entra: true, horaLuma: '08:00', claseKey: K8 });
+    expect(de(plan, 'A-7').avisos).toContain('Se pasó de las 7:00 AM a las 8:00 AM por el mapa de horas');
+  });
+
+  it('4 · un lugar y dos reservas: entra la que se reservó antes; la otra, llena (su clase sigue en el saldo)', () => {
+    const d = datos({
+      paquetes: [paquete(), paquete({ codigo: 'P-2', correo: 'bea@ejemplo.mx', nombreDeQuien: 'Bea Prueba' })],
+      reservas: [
+        reserva({ idAcuity: 'A-1', reservadaEl: '2026-12-20T10:15:00-05:00' }),
+        reserva({ idAcuity: 'A-2', correo: 'bea@ejemplo.mx', nombre: 'Bea', telefono: '998 765 4321', codigo: 'P-2', reservadaEl: '2026-12-20T09:00:00-05:00' }),
+      ],
+    });
+    const plan = armar(d, fotoDePrueba({ clases: clasesDePrueba(claseDePrueba(DIA, '08:00', { libres: 1 }), claseDePrueba(DIA, '09:00')) }));
+    expect(de(plan, 'A-2').entra).toBe(true);
+    expect(de(plan, 'A-1')).toMatchObject({ entra: false, motivo: 'llena', cercanas: ['las 9:00 AM'] });
+    cuadra(plan);
+  });
+
+  it('5 · Ilimitado: dos el mismo día con ilimitadoPorDia = 1, la segunda regla_del_paquete', () => {
+    const d = datos({
+      paquetes: [paquete({ producto: 'Ilimitado mensual', restantes: 'ilimitado' })],
+      reservas: [
+        reserva({ idAcuity: 'A-1', reservadaEl: '2026-12-20T10:00:00-05:00' }),
+        reserva({ idAcuity: 'A-2', hora: '09:00', reservadaEl: '2026-12-20T11:00:00-05:00' }),
+      ],
+    });
+    const plan = armar(d);
+    expect(de(plan, 'A-1').entra).toBe(true);
+    expect(de(plan, 'A-2')).toMatchObject({ entra: false, motivo: 'regla_del_paquete', codigo: 'P-1' });
+    expect(paq(plan, 'P-1').clases).toBeNull();
+  });
+
+  it('6 · ya tiene lugar en esa clase en LÜMA: ya_tiene_lugar', () => {
+    const plan = armar(datos(), fotoDePrueba({
+      existentes: new Map([['ana@ejemplo.mx', { id: 's-ana', active: true }]]),
+      ocupadas: new Map([['ana@ejemplo.mx', new Set([K8])]]),
+    }));
+    expect(de(plan, 'A-1')).toMatchObject({ entra: false, motivo: 'ya_tiene_lugar' });
+    expect(de(plan, 'A-1').cercanas).toEqual(['las 9:00 AM']);
+    cuadra(plan);
+  });
+
+  it('7 · la clase ya empezó al aplicar: ya_paso, sin cercanas', () => {
+    const plan = armar(datos(), fotoDePrueba({ ahora: studioInstant(DIA, '08:30').toISOString() }));
+    expect(de(plan, 'A-1')).toMatchObject({ entra: false, motivo: 'ya_paso', codigo: 'P-1', cercanas: [] });
+  });
+
+  it('8 · sin código y sin pago: sin_pago, sin paquete', () => {
+    const plan = armar(datos({ reservas: [reserva({ idAcuity: 'A-8', codigo: '' })] }));
+    expect(de(plan, 'A-8')).toMatchObject({ entra: false, motivo: 'sin_pago', codigo: null });
+  });
+
+  it('9 · con el código de otra (decidido de quien compró): codigo_ajeno, la clase queda en el saldo de P-1', () => {
+    const d = datos({
+      clientas: [...datosDePrueba().clientas, clienta('bea@ejemplo.mx', 'Bea', '998 765 4321')],
+      reservas: [
+        datosDePrueba().reservas[0],
+        reserva({ idAcuity: 'A-9', correo: 'bea@ejemplo.mx', nombre: 'Bea', telefono: '998 765 4321', hora: '09:00' }),
+      ],
+      decisiones: [GRUPO_D, { caso: 'codigo', clave: 'P-1', decision: 'de_quien_compro', correo: null }],
+    });
+    const plan = armar(d);
+    expect(de(plan, 'A-9')).toMatchObject({ entra: false, motivo: 'codigo_ajeno', codigo: 'P-1', correo: 'bea@ejemplo.mx' });
+    expect(paq(plan, 'P-1')).toMatchObject({ correo: 'ana@ejemplo.mx', clases: 7 });
+    cuadra(plan);
+  });
+
+  it('10 · la clase está cancelada en LÜMA: sin_clase', () => {
+    const plan = armar(datos(), fotoDePrueba({ clases: clasesDePrueba(claseDePrueba(DIA, '08:00', { programada: false }), claseDePrueba(DIA, '09:00')) }));
+    expect(de(plan, 'A-1')).toMatchObject({ motivo: 'sin_clase', cercanas: ['las 9:00 AM'] });
+  });
+
+  it('11 · otra coach en LÜMA: entra, con aviso', () => {
+    const d = datos({ reservas: [reserva({ idAcuity: 'A-1', coach: 'Cami' })] });
+    const plan = armar(d, fotoDePrueba({ clases: clasesDePrueba(claseDePrueba(DIA, '08:00', { coach: 'José' })) }));
+    expect(de(plan, 'A-1').entra).toBe(true);
+    expect(de(plan, 'A-1').avisos).toContain('En Acuity era con Cami; en LÜMA es con José');
+  });
+
+  it('12 · la suelta pagada en línea cuya reserva no entra vence a C + 30 (R9)', () => {
+    const plan = armar(datos({ paquetes: [], reservas: [reserva({ idAcuity: 'A-12', codigo: '', pagadoEnLineaCents: 25000, hora: '07:00' })] }));
+    expect(de(plan, 'A-12')).toMatchObject({ entra: false, motivo: 'sin_clase', codigo: 'suelta:A-12' });
+    expect(paq(plan, 'suelta:A-12')).toMatchObject({ clases: 1, expiresOn: '2027-01-29', startsOn: C });
+    cuadra(plan);
+  });
+
+  it('13 · muestra ya tomada por la cuenta o por su celular: el paquete a fuera, sus reservas regla_del_paquete', () => {
+    const d = datos({ paquetes: [paquete({ codigo: 'M-1', producto: 'Clase muestra', restantes: 1 })], reservas: [reserva({ idAcuity: 'A-13', codigo: 'M-1' })] });
+    for (const muestras of [
+      { correos: new Set(['ana@ejemplo.mx']), celulares: new Set<string>() },
+      { correos: new Set<string>(), celulares: new Set(['529981234567']) },
+    ]) {
+      const plan = armar(d, fotoDePrueba({ muestras }));
+      expect(plan.paquetes.map((x) => x.codigo)).not.toContain('M-1');
+      expect(plan.fuera).toContainEqual(expect.objectContaining({ codigo: 'M-1', motivo: MUESTRA_TOMADA }));
+      expect(de(plan, 'A-13')).toMatchObject({ entra: false, motivo: 'regla_del_paquete', codigo: null });
+    }
+  });
+
+  it('14 · clasesQueFaltan: de clases_hasta + 1 a la última reserva; null si todo está dentro', () => {
+    expect(armar().clasesQueFaltan).toBeNull();
+    const d = datos({ reservas: [datosDePrueba().reservas[0], reserva({ idAcuity: 'A-14', fecha: '2027-02-10' })] });
+    expect(armar(d, fotoDePrueba({ clasesHasta: '2027-01-02' })).clasesQueFaltan).toEqual({ desde: '2027-01-03', hasta: '2027-02-10' });
+    expect(armar(d, fotoDePrueba({ clasesHasta: null })).clasesQueFaltan).toEqual({ desde: C, hasta: '2027-02-10' });
+  });
+});
+
+/** Un escenario con varias alumnas, paquetes y motivos, para el hash, los conteos y la conservación. */
+function escenario(): { d: DatosAcuity; f: FotoBase } {
+  const bea = { correo: 'bea@ejemplo.mx', nombre: 'Bea', telefono: '998 765 4321' };
+  const cris = { correo: 'cris@ejemplo.mx', nombre: 'Cris', telefono: '998 555 0000' };
+  const d = datos({
+    clientas: [...datosDePrueba().clientas, clienta(bea.correo, bea.nombre, bea.telefono), clienta(cris.correo, cris.nombre, cris.telefono)],
+    paquetes: [
+      paquete(), // P-1 de ana, R = 5
+      paquete({ codigo: 'P-2', correo: bea.correo, nombreDeQuien: 'Bea Prueba', restantes: 2 }),
+      paquete({ codigo: 'P-3', correo: cris.correo, nombreDeQuien: 'Cris Prueba', producto: 'Ilimitado mensual', restantes: 'ilimitado' }),
+      paquete({ codigo: 'P-4', correo: cris.correo, nombreDeQuien: 'Cris Prueba', venceEl: '2026-12-15' }), // vencido
+    ],
+    reservas: [
+      reserva({ idAcuity: 'B-01', reservadaEl: '2026-12-20T08:00:00-05:00' }), // ana 08:00 entra
+      reserva({ idAcuity: 'B-02', hora: '07:00', reservadaEl: '2026-12-20T08:01:00-05:00' }), // ana sin_clase
+      reserva({ idAcuity: 'B-03', fecha: '2026-12-30', hora: '08:00', reservadaEl: '2026-12-20T08:02:00-05:00' }), // ana ya_paso
+      reserva({ idAcuity: 'B-04', ...bea, codigo: 'P-2', reservadaEl: '2026-12-20T08:03:00-05:00' }), // bea 08:00 entra (último lugar)
+      reserva({ idAcuity: 'B-05', ...cris, codigo: 'P-3', reservadaEl: '2026-12-20T08:04:00-05:00' }), // cris 08:00 llena
+      reserva({ idAcuity: 'B-06', ...cris, codigo: 'P-3', hora: '09:00', reservadaEl: '2026-12-20T08:05:00-05:00' }), // cris 09:00 entra
+      reserva({ idAcuity: 'B-07', ...cris, codigo: 'P-3', hora: '10:00', reservadaEl: '2026-12-20T08:06:00-05:00' }), // cris 10:00 regla
+      reserva({ idAcuity: 'B-08', ...bea, codigo: 'P-1', hora: '09:00', reservadaEl: '2026-12-20T08:07:00-05:00' }), // codigo_ajeno
+      reserva({ idAcuity: 'B-09', ...cris, codigo: 'P-4', hora: '09:00', reservadaEl: '2026-12-20T08:08:00-05:00' }), // codigo_no_traido
+      reserva({ idAcuity: 'B-10', ...bea, codigo: '', hora: '09:00', reservadaEl: '2026-12-20T08:09:00-05:00' }), // sin_pago
+      reserva({ idAcuity: 'B-11', ...bea, codigo: 'P-2', hora: '09:00', reservadaEl: '2026-12-20T08:10:00-05:00' }), // ya_tiene_lugar
+      reserva({ idAcuity: 'B-12', tipo: 'Privada', hora: '12:00' }), // otras
+      reserva({ idAcuity: 'B-13', cancelada: true, hora: '09:00' }), // cancelada: no cuenta
+    ],
+    decisiones: [GRUPO_D, { caso: 'codigo', clave: 'P-1', decision: 'de_quien_compro', correo: null }],
+  });
+  const f = fotoDePrueba({
+    ahora: studioInstant('2026-12-30', '09:00').toISOString(),
+    clases: clasesDePrueba(
+      claseDePrueba('2026-12-30', '08:00'),
+      claseDePrueba(DIA, '08:00', { libres: 2 }),
+      claseDePrueba(DIA, '09:00'),
+      claseDePrueba(DIA, '10:00'),
+    ),
+    existentes: new Map([[bea.correo, { id: 's-bea', active: true }]]),
+    ocupadas: new Map([[bea.correo, new Set([key(DIA, '09:00')])]]),
+  });
+  return { d, f };
+}
+
+describe('armarPlan: hash, conteos y pendientes', () => {
+  it('el escenario da cada motivo donde se espera, y cuadra', () => {
+    const { d, f } = escenario();
+    const plan = armar(d, f);
+    const motivos = Object.fromEntries(plan.reservas.map((r) => [r.idAcuity, r.entra ? 'entra' : r.motivo]));
+    expect(motivos).toEqual({
+      'B-01': 'entra', 'B-02': 'sin_clase', 'B-03': 'ya_paso', 'B-04': 'entra', 'B-05': 'llena', 'B-06': 'entra',
+      'B-07': 'regla_del_paquete', 'B-08': 'codigo_ajeno', 'B-09': 'codigo_no_traido', 'B-10': 'sin_pago', 'B-11': 'ya_tiene_lugar',
+    });
+    expect(plan.otras.map((r) => r.idAcuity)).toEqual(['B-12']);
+    // P-1: R 5 + N 4 (B-01, B-02, B-03, B-08) − 1 que ya pasó = 8.
+    expect(paq(plan, 'P-1')).toMatchObject({ reservasDesdeCorte: 4, yaPaso: 1, clases: 8 });
+    expect(paq(plan, 'P-2')).toMatchObject({ reservasDesdeCorte: 2, clases: 4 });
+    cuadra(plan);
+  });
+
+  it('15 · las filas en otro orden dan el mismo hash', () => {
+    const { d, f } = escenario();
+    const al = (xs: unknown[]) => [...xs].reverse();
+    const d2 = { ...d, clientas: al(d.clientas), paquetes: al(d.paquetes), reservas: al(d.reservas), mapa: al(d.mapa), decisiones: al(d.decisiones) } as DatosAcuity;
+    expect(armar(d2, f).hash).toBe(armar(d, f).hash);
+    expect(armar(d, f).hash).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('16 · cambia un vencimiento: otro hash', () => {
+    const { d, f } = escenario();
+    const d2 = { ...d, paquetes: d.paquetes.map((p) => (p.codigo === 'P-2' ? { ...p, venceEl: '2027-02-15' } : p)) };
+    expect(armar(d2, f).hash).not.toBe(armar(d, f).hash);
+  });
+
+  it('17 · cambian solo los avisos o las cercanas: el mismo hash', () => {
+    const { d, f } = escenario();
+    const plan = armar(d, f);
+    const { hash, ...resto } = plan;
+    const otro = {
+      ...resto,
+      alumnas: resto.alumnas.map((a) => ({ ...a, avisos: ['otro'] })),
+      paquetes: resto.paquetes.map((p) => ({ ...p, avisos: ['otro'] })),
+      reservas: resto.reservas.map((r) => ({ ...r, avisos: ['otro'], cercanas: ['las 6:00 PM'] })),
+    };
+    expect(hashDelPlan(otro)).toBe(hash);
+    expect(hashDelPlan({ ...resto, reservas: resto.reservas.map((r) => (r.idAcuity === 'B-05' ? { ...r, motivo: 'sin_clase' as const } : r)) })).not.toBe(hash);
+  });
+
+  it('18 · conteos', () => {
+    const { d, f } = escenario();
+    expect(armar(d, f).conteos).toEqual({
+      alumnas_nuevas: 2, alumnas_existentes: 1, paquetes: 3, clases_que_se_dan: 12,
+      reservas_entran: 3, reservas_no_entran: 8,
+      sin_clase: 1, llena: 1, regla_del_paquete: 1, ya_tiene_lugar: 1, ya_paso: 1, sin_pago: 1,
+      codigo_ajeno: 1, codigo_no_traido: 1, cuenta_no_traida: 0,
+    });
+  });
+
+  it('19 · con pendientes el plan se arma igual', () => {
+    const d = datos({
+      clientas: [...datosDePrueba().clientas, clienta('ana2@ejemplo.mx', 'Ana', '998 123 4567')],
+      paquetes: [paquete(), paquete({ codigo: 'P-2', correo: 'ana2@ejemplo.mx' })],
+      reservas: [datosDePrueba().reservas[0], reserva({ idAcuity: 'A-2', correo: 'ana2@ejemplo.mx', codigo: 'P-2', hora: '09:00' })],
+    });
+    const plan = armar(d);
+    expect(plan.pendientes.map((p) => p.tipo)).toContain('par');
+    expect(plan.reservas.filter((r) => r.entra)).toHaveLength(2);
+  });
+});
+
+describe('armarPlan: el Apéndice R', () => {
+  it('R7 · las citas que no son de grupo van a otras y no cuentan en N', () => {
+    const plan = armar(datos({ reservas: [datosDePrueba().reservas[0], reserva({ idAcuity: 'A-P', tipo: 'Privada' })] }));
+    expect(plan.otras.map((r) => r.idAcuity)).toEqual(['A-P']);
+    expect(plan.reservas.map((r) => r.idAcuity)).toEqual(['A-1']);
+    expect(paq(plan, 'P-1').reservasDesdeCorte).toBe(1);
+  });
+
+  it('R7 · sin ningún tipo_grupo, no se arma', () => {
+    expect(errores(() => armar(datos({ decisiones: [] })))[0]).toMatch(/tipo_grupo/);
+  });
+
+  it('R5 · codigo_no_traido: vencido, no_se_trae o fuera de la hoja, con su motivo en el aviso', () => {
+    const d = datos({
+      paquetes: [paquete({ codigo: 'P-0', venceEl: '2026-12-15' }), paquete({ codigo: 'G-1', producto: 'Regalo $500' })],
+      reservas: [
+        reserva({ idAcuity: 'A-0', codigo: 'P-0' }),
+        reserva({ idAcuity: 'A-G', codigo: 'G-1', hora: '09:00' }),
+        reserva({ idAcuity: 'A-9', codigo: 'P-9', fecha: '2027-01-05' }),
+      ],
+    });
+    const plan = armar(d);
+    expect(de(plan, 'A-0')).toMatchObject({ motivo: 'codigo_no_traido', codigo: null });
+    expect(de(plan, 'A-0').avisos[0]).toMatch(/^El paquete P-0 no se trajo: Venció/);
+    expect(de(plan, 'A-G').avisos).toContain('El paquete G-1 no se trajo: Es un regalo por monto: se cobra en caja');
+    expect(de(plan, 'A-9').avisos).toContain('El paquete P-9 no está en la hoja de saldos');
+  });
+
+  it('R5 · cuenta_no_traida: su reserva no entra y su paquete va a fuera', () => {
+    const d = datos({ decisiones: [GRUPO_D, { caso: 'cuenta_existente', correo: 'ana@ejemplo.mx', decision: 'no_traer' }] });
+    const plan = armar(d, fotoDePrueba({ existentes: new Map([['ana@ejemplo.mx', { id: 's-ana', active: false }]]) }));
+    expect(de(plan, 'A-1')).toMatchObject({ entra: false, motivo: 'cuenta_no_traida', codigo: null });
+    expect(plan.fuera.map((x) => x.codigo)).toEqual(['P-1']);
+    expect(plan.noTraidas.map((x) => x.correo)).toEqual(['ana@ejemplo.mx']);
+    expect(plan.alumnas).toEqual([]);
+  });
+
+  it('R3 · ya_paso resta de las clases de su paquete, también si la reservó otra con su código', () => {
+    const d = datos({
+      reservas: [
+        reserva({ idAcuity: 'A-1', fecha: C, hora: '08:00' }),
+        reserva({ idAcuity: 'A-2', fecha: C, hora: '08:00', correo: 'bea@ejemplo.mx', nombre: 'Bea', telefono: '998 765 4321' }),
+        reserva({ idAcuity: 'A-3' }),
+      ],
+      decisiones: [GRUPO_D, { caso: 'codigo', clave: 'P-1', decision: 'de_quien_compro', correo: null }],
+    });
+    const plan = armar(d, fotoDePrueba({ ahora: studioInstant(C, '10:00').toISOString() }));
+    expect(de(plan, 'A-1').motivo).toBe('ya_paso');
+    expect(de(plan, 'A-2').motivo).toBe('ya_paso');
+    expect(de(plan, 'A-3').entra).toBe(true);
+    expect(paq(plan, 'P-1')).toMatchObject({ reservasDesdeCorte: 3, yaPaso: 2, clases: 6 });
+    cuadra(plan);
+  });
+
+  it('R13 · la muestra entre filas: dos cuentas nuevas con el mismo celular, o dos muestras de la misma', () => {
+    const d1 = datos({
+      clientas: [...datosDePrueba().clientas, clienta('ana2@ejemplo.mx', 'Anita', '998 123 4567')],
+      paquetes: [
+        paquete({ codigo: 'M-1', producto: 'Clase muestra', restantes: 1, compradoEl: '2026-12-01' }),
+        paquete({ codigo: 'M-2', producto: 'Clase muestra', restantes: 1, correo: 'ana2@ejemplo.mx', compradoEl: '2026-12-05' }),
+      ],
+      reservas: [reserva({ idAcuity: 'A-2', codigo: 'M-2', correo: 'ana2@ejemplo.mx' })],
+      decisiones: [GRUPO_D, { caso: 'par', clave: 'ana2@ejemplo.mx|ana@ejemplo.mx', decision: 'separadas', queda: null }],
+    });
+    const p1 = armar(d1);
+    expect(p1.paquetes.map((x) => x.codigo)).toEqual(['M-1']);
+    expect(p1.fuera).toContainEqual(expect.objectContaining({ codigo: 'M-2', motivo: MUESTRA_TOMADA }));
+    expect(de(p1, 'A-2').motivo).toBe('regla_del_paquete');
+
+    const d2 = datos({
+      paquetes: [
+        paquete({ codigo: 'M-1', producto: 'Clase muestra', restantes: 1, compradoEl: '2026-12-05' }),
+        paquete({ codigo: 'M-0', producto: 'Clase muestra', restantes: 1, compradoEl: '2026-12-01' }),
+      ],
+      reservas: [],
+    });
+    const p2 = armar(d2);
+    expect(p2.paquetes.map((x) => x.codigo)).toEqual(['M-0']);
+    expect(p2.fuera.map((x) => x.codigo)).toEqual(['M-1']);
+  });
+
+  it('R21 · el Ilimitado cuenta las clases de ese día en LÜMA', () => {
+    const d = datos({ paquetes: [paquete({ producto: 'Ilimitado mensual', restantes: 'ilimitado' })] });
+    const luma: PackageView = { id: 'lp-1', classes: null, startsOn: '2026-12-15', expiresOn: '2027-02-28', balance: 0, pauses: [], followsId: null, validityDays: 75 };
+    const base = { existentes: new Map([['ana@ejemplo.mx', { id: 's-ana', active: true }]]), paquetesLuma: new Map([['ana@ejemplo.mx', [luma]]]) };
+    const conClase = armar(d, fotoDePrueba({ ...base, usadasDia: new Map([['ana@ejemplo.mx', new Map([[DIA, { 'lp-1': 1 }]])]]) }));
+    expect(de(conClase, 'A-1')).toMatchObject({ entra: false, motivo: 'regla_del_paquete' });
+    const sinClase = armar(d, fotoDePrueba(base));
+    expect(de(sinClase, 'A-1').entra).toBe(true);
+  });
+
+  it('R21 · si LÜMA elegiría otro paquete (vence antes), regla_del_paquete; también en paquetes de clases', () => {
+    const d = datos({
+      paquetes: [paquete(), paquete({ codigo: 'P-2', venceEl: '2027-01-20' })],
+      reservas: [reserva({ idAcuity: 'A-1', codigo: 'P-1' }), reserva({ idAcuity: 'A-2', codigo: 'P-2', hora: '09:00' })],
+    });
+    const plan = armar(d);
+    expect(de(plan, 'A-2').entra).toBe(true);
+    expect(de(plan, 'A-1')).toMatchObject({ entra: false, motivo: 'regla_del_paquete', codigo: 'P-1' });
+    cuadra(plan);
+  });
+
+  it('R24 · un código o una cita ya importados: no se arma, todo junto', () => {
+    const lista = errores(() => armar(datos(), fotoDePrueba({
+      codigosImportados: new Map([['P-1', '2026-12-29']]),
+      idsImportados: new Map([['A-1', '2026-12-29']]),
+    })));
+    expect(lista).toEqual(['El código P-1 ya se trajo en la corrida del 29 de diciembre', 'La cita A-1 ya se trajo en la corrida del 29 de diciembre']);
+  });
+
+  it('R25 · la dueña de una oferta en esa clase entra sin gastar lugar', () => {
+    const d = datos({
+      paquetes: [paquete(), paquete({ codigo: 'P-2', correo: 'bea@ejemplo.mx', nombreDeQuien: 'Bea Prueba' })],
+      reservas: [
+        reserva({ idAcuity: 'A-1', reservadaEl: '2026-12-20T09:00:00-05:00' }),
+        reserva({ idAcuity: 'A-2', correo: 'bea@ejemplo.mx', nombre: 'Bea', telefono: '998 765 4321', codigo: 'P-2', reservadaEl: '2026-12-20T10:00:00-05:00' }),
+        reserva({ idAcuity: 'A-3', correo: 'bea@ejemplo.mx', nombre: 'Bea', telefono: '998 765 4321', codigo: 'P-2', hora: '09:00', reservadaEl: '2026-12-20T11:00:00-05:00' }),
+      ],
+    });
+    const plan = armar(d, fotoDePrueba({
+      clases: clasesDePrueba(claseDePrueba(DIA, '08:00', { libres: 1 }), claseDePrueba(DIA, '09:00', { libres: 0 })),
+      existentes: new Map([['ana@ejemplo.mx', { id: 's-ana', active: true }], ['bea@ejemplo.mx', { id: 's-bea', active: true }]]),
+      apartadas: new Map([[K8, new Map([['s-ana', 'r-3']])], [key(DIA, '09:00'), new Map([['s-bea', 'r-1']])]]),
+    }));
+    expect(de(plan, 'A-1').entra).toBe(true); // con su oferta, sin gastar el lugar libre
+    expect(de(plan, 'A-2').entra).toBe(true); // el lugar libre sigue para ella
+    expect(de(plan, 'A-3').entra).toBe(true); // clase llena, pero el lugar es de su oferta
+  });
+
+  it('dos correos juntados que reservaron la misma clase: la segunda, ya_tiene_lugar', () => {
+    const d = datos({
+      clientas: [...datosDePrueba().clientas, clienta('ana2@ejemplo.mx', 'Ana', '998 123 4567')],
+      paquetes: [paquete(), paquete({ codigo: 'P-2', correo: 'ana2@ejemplo.mx' })],
+      reservas: [
+        reserva({ idAcuity: 'A-1', reservadaEl: '2026-12-20T09:00:00-05:00' }),
+        reserva({ idAcuity: 'A-2', correo: 'ana2@ejemplo.mx', codigo: 'P-2', reservadaEl: '2026-12-20T10:00:00-05:00' }),
+      ],
+      decisiones: [GRUPO_D, { caso: 'par', clave: 'ana2@ejemplo.mx|ana@ejemplo.mx', decision: 'juntar', queda: 'ana@ejemplo.mx' }],
+    });
+    const plan = armar(d);
+    expect(de(plan, 'A-2')).toMatchObject({ correo: 'ana@ejemplo.mx', entra: false, motivo: 'ya_tiene_lugar', codigo: 'P-2' });
+    cuadra(plan);
+  });
+});
+
+describe('correosDeLosDatos', () => {
+  it('los del export limpios y decididos, los que quedan en un par y los de las decisiones de código, sin repetir', () => {
+    const d = datos({
+      clientas: [clienta(' ANA@ejemplo.mx ', 'Ana', '')],
+      paquetes: [paquete({ correo: '' })],
+      reservas: [reserva({ correo: 'Bea@Ejemplo.mx' })],
+      decisiones: [
+        GRUPO_D,
+        { caso: 'correo', clave: 'P-1', correo: 'Dora@ejemplo.mx' },
+        { caso: 'par', clave: 'a@ejemplo.mx|b@ejemplo.mx', decision: 'juntar', queda: 'Eva@ejemplo.mx' },
+        { caso: 'codigo', clave: 'P-1', decision: 'de_quien_reserva', correo: 'fer@ejemplo.mx' },
+      ],
+    });
+    expect(correosDeLosDatos(d)).toEqual(['ana@ejemplo.mx', 'bea@ejemplo.mx', 'dora@ejemplo.mx', 'eva@ejemplo.mx', 'fer@ejemplo.mx']);
+  });
+});
+
+it('la foto de omisión es válida: ahora antes del corte', () => {
+  expect(Date.parse(AHORA)).toBeLessThan(studioInstant(C, '00:00').getTime());
+});
