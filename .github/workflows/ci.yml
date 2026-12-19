@@ -122,6 +122,37 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm test --shard=${{ matrix.parte }}/4
 
+  # La siembra de las pruebas de navegador (scripts/e2e-prepare.ts) se arma con la fecha de hoy, y la CI corre a la hora que le
+  # toque: un martes a las 20:30 se rompía (class_session_start_idx) y nadie lo veía hasta ese día. Este trabajo corre solo la
+  # siembra, sin navegador, a 7 días × 4 horas (08:30, 13:00, 20:30 y 23:40 de Cancún) con libfaketime (scripts/siembra-barrido.cjs),
+  # una máquina por variante: normal, E2E_ABRE_DIAS=30 y E2E_SIN_DOMINGO=1. Corre en la máquina, sin contenedor: la librería
+  # se baja con scripts/e2e-hora/libfaketime.sh.
+  # Espera a «revisar» solo para entrar a la fila después de los cortos: así no les quita máquina y corre al final de la
+  # corrida, cuando sobran. Con !cancelled() corre aunque «revisar» falle. La ventana es de hoy a 6 días: un verde puede
+  # caducar (mañana entra un día nuevo), por eso también se corre a mano: node scripts/siembra-barrido.cjs (README).
+  siembra:
+    name: siembra a otras horas (${{ matrix.variante }})
+    needs: [ya-probado, revisar]
+    if: ${{ !cancelled() && needs.ya-probado.outputs.corrida == '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        variante: [normal, abre30, sin-domingo]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: bash scripts/e2e-hora/libfaketime.sh "$RUNNER_TEMP/faketime"
+      - run: node scripts/siembra-barrido.cjs --variante ${{ matrix.variante }}
+        env:
+          LIBFAKETIME: ${{ runner.temp }}/faketime/libfaketime.so.1
+
   # Los grupos largos arrancan primero; los cortos, en navegador-corto, esperan su turno (ver «turno»).
   navegador:
     name: navegador (${{ matrix.grupo }})
