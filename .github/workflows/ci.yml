@@ -9,15 +9,29 @@ on:
     branches: ['**']
   pull_request:
     branches: [main]
+  # La de noche (hora.yml): todo el navegador a otra hora, sobre reservas-2. Sin «hora», a la fija de la Red.
+  workflow_call:
+    inputs:
+      hora:
+        description: 'Hora de Cancún a la que corre el navegador, como «2026-12-05 22:30»; vacía, RED_HORA de scripts/red.cjs'
+        type: string
+        required: false
+        default: ''
+      noche:
+        description: 'La de noche: solo el navegador y la siembra (revisar y pruebas no cambian con la hora)'
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
   actions: read # para ver si este commit ya pasó
 
 # Una subida nueva a la misma rama cancela la corrida anterior, menos en main: Railway espera a que la de main termine.
+# La de noche (hora.yml, noche) va en su propio grupo: corre en reservas-2 y ni cancela la CI de una subida ni esta la cancela a ella.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  group: ci-${{ github.ref }}${{ inputs.noche && '-noche' || '' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !inputs.noche }}
 
 jobs:
   # Al unir, reservas-2 avanza al mismo commit que ya se probó en la rama: repetirlo no dice nada nuevo y cuesta toda la
@@ -51,6 +65,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       imagen: ${{ steps.version.outputs.imagen }}
+      hora: ${{ steps.hora.outputs.hora }}
     steps:
       - uses: actions/checkout@v7
       - name: La versión del lockfile
@@ -59,6 +74,23 @@ jobs:
           version=$(grep -m1 -oE "^  '@playwright/test@[0-9]+\.[0-9]+\.[0-9]+'" pnpm-lock.yaml | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' || true)
           if [ -z "$version" ]; then echo "::error::No encontré @playwright/test en pnpm-lock.yaml."; exit 1; fi
           echo "imagen=mcr.microsoft.com/playwright:v$version-noble" >> "$GITHUB_OUTPUT"
+      # El navegador corre con el reloj de libfaketime a una hora fija, la de la Red (desde el 2026-12-19): la siembra
+      # (scripts/e2e-prepare.ts) se arma con «hoy», y a la hora real un verde caducaba de un día a otro. La de noche de hora.yml
+      # pasa otra hora. Para repetir una falla, hora.yml o pnpm test:e2e:hora a esta hora (la del resumen), no a la de la corrida.
+      - name: La hora del navegador
+        id: hora
+        env:
+          HORA: ${{ inputs.hora }}
+        run: |
+          if [ -z "$HORA" ]; then
+            HORA=$(sed -nE "s/^const RED_HORA = process\.env\.RED_HORA \?\? '([^']+)';.*$/\1/p" scripts/red.cjs)
+            if [ -z "$HORA" ]; then echo "::error::No encontré RED_HORA en scripts/red.cjs (const RED_HORA = process.env.RED_HORA ?? '…';)."; exit 1; fi
+          fi
+          if ! [[ "$HORA" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}\ [0-9]{2}:[0-9]{2}(:[0-9]{2})?$ ]]; then
+            echo "::error::La hora debe ser como «2026-12-05 22:30» (hora de Cancún); llegó «$HORA»."; exit 1
+          fi
+          echo "hora=$HORA" >> "$GITHUB_OUTPUT"
+          echo "El navegador corre a las **$HORA** de Cancún (libfaketime; el reloj sigue desde ahí)." >> "$GITHUB_STEP_SUMMARY"
 
   # GitHub gratis corre 20 trabajos a la vez y una subida pide unos 33 (CI y Red). Sin orden, los largos (navegador y la
   # Red, de 8 a 13 min) esperaban de 1 a 3 min detrás de los cortos y alargaban toda la corrida (medido el 2026-12-12).
@@ -76,7 +108,8 @@ jobs:
   revisar:
     name: revisar (${{ matrix.paso }})
     needs: [ya-probado, turno]
-    if: ${{ !cancelled() && needs.ya-probado.outputs.corrida == '' }}
+    # En la de noche no: no cambian con la hora.
+    if: ${{ !cancelled() && needs.ya-probado.outputs.corrida == '' && !inputs.noche }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -105,7 +138,8 @@ jobs:
   pruebas:
     name: pruebas (${{ matrix.parte }} de 4)
     needs: [ya-probado, turno]
-    if: ${{ !cancelled() && needs.ya-probado.outputs.corrida == '' }}
+    # En la de noche no: no cambian con la hora.
+    if: ${{ !cancelled() && needs.ya-probado.outputs.corrida == '' && !inputs.noche }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -214,8 +248,17 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright test --no-deps --project=preparar ${{ matrix.pruebas }}
+      # A la hora del trabajo «imagen» (la de la Red), con libfaketime: la librería se baja aquí (el mismo paquete de la imagen
+      # de test:e2e:hora) y antes se revisa que las letras de Google bajen a esa hora (si no, next dev usa la de reemplazo).
+      - name: libfaketime y las letras de Google a esa hora
         env:
+          HORA: ${{ needs.imagen.outputs.hora }}
+        run: |
+          bash scripts/e2e-hora/libfaketime.sh "$GITHUB_WORKSPACE/.faketime"
+          LIBFAKETIME="$GITHUB_WORKSPACE/.faketime/libfaketime.so.1" bash scripts/e2e-hora/a-la-hora.sh "$HORA" node scripts/e2e-hora/letras-a-la-hora.cjs
+      - run: LIBFAKETIME="$GITHUB_WORKSPACE/.faketime/libfaketime.so.1" bash scripts/e2e-hora/a-la-hora.sh "$HORA" pnpm exec playwright test --no-deps --project=preparar ${{ matrix.pruebas }}
+        env:
+          HORA: ${{ needs.imagen.outputs.hora }}
           # Con la variable del repo E2E_TRAZAS=1, también la traza de lo que falla (playwright.config.ts, «trace»).
           E2E_TRAZAS: ${{ vars.E2E_TRAZAS }}
       # test-results no sube en claro: con el repo público, lo que guarda Playwright lo podría bajar cualquiera. Si una prueba
@@ -312,8 +355,17 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright test --no-deps --project=preparar ${{ matrix.pruebas }}
+      # A la hora del trabajo «imagen» (la de la Red), con libfaketime: la librería se baja aquí (el mismo paquete de la imagen
+      # de test:e2e:hora) y antes se revisa que las letras de Google bajen a esa hora (si no, next dev usa la de reemplazo).
+      - name: libfaketime y las letras de Google a esa hora
         env:
+          HORA: ${{ needs.imagen.outputs.hora }}
+        run: |
+          bash scripts/e2e-hora/libfaketime.sh "$GITHUB_WORKSPACE/.faketime"
+          LIBFAKETIME="$GITHUB_WORKSPACE/.faketime/libfaketime.so.1" bash scripts/e2e-hora/a-la-hora.sh "$HORA" node scripts/e2e-hora/letras-a-la-hora.cjs
+      - run: LIBFAKETIME="$GITHUB_WORKSPACE/.faketime/libfaketime.so.1" bash scripts/e2e-hora/a-la-hora.sh "$HORA" pnpm exec playwright test --no-deps --project=preparar ${{ matrix.pruebas }}
+        env:
+          HORA: ${{ needs.imagen.outputs.hora }}
           E2E_ABRE_DIAS: ${{ matrix.abre_dias }}
           E2E_SIN_DOMINGO: ${{ matrix.sin_domingo }}
           # Con la variable del repo E2E_TRAZAS=1, también la traza de lo que falla (playwright.config.ts, «trace»).

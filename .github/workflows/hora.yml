@@ -10,22 +10,37 @@ name: Hora
 # El repo es público (HOJA-DE-RUTA.md, «Repo abierto»): no se suben test-results ni capturas en claro. El resumen dice
 # la hora, los argumentos, cuántas pasaron, fallaron o se saltaron y cuáles fallaron. Si alguna falla, sus trazas suben
 # cifradas con la llave de la Red (scripts/trazas-empacar.sh) y se bajan con pnpm trazas <id de corrida>.
+#
+# La corrida de noche (desde el 2026-12-19, informe research/revisiones/pruebas-causas-2026-12-19.md de luma-docs): la CI de
+# cada subida corre el navegador a la hora fija de la Red, así que lo que solo falla otro día u otra hora ya no sale ahí. Cada
+# noche, todo el navegador de la CI (ci.yml, llamado aquí) corre sobre reservas-2 a una hora que rota: el día de hoy en Cancún
+# y una de las cuatro horas difíciles, que cambia cada 7 días (en 28 noches, cada día de la semana con cada hora). A mano:
+#   gh workflow run hora.yml -R omarchii/luma-reservas --ref <rama> -f noche=true [-f hora="2026-12-22 20:30"]
+# **El schedule solo corre desde la rama principal (main):** hasta que este archivo llegue a main, la de noche no sale sola.
 on:
   workflow_dispatch:
     inputs:
       hora:
-        description: 'Hora de Cancún, como «2026-12-05 22:30» (segundos opcionales)'
-        required: true
+        description: 'Hora de Cancún, como «2026-12-05 22:30» (segundos opcionales). Con noche, opcional: en vez de la que rota'
+        required: false
         type: string
       archivos:
-        description: 'Argumentos de playwright test, como «tests/e2e/horario.alumna.ts --project=alumna-telefono» (comillas para un valor con espacios)'
-        required: true
+        description: 'Argumentos de playwright test, como «tests/e2e/horario.alumna.ts --project=alumna-telefono» (comillas para un valor con espacios). Con noche no se usa'
+        required: false
         type: string
+      noche:
+        description: 'La corrida de noche: todo el navegador de la CI a la hora que rota (o a la de «hora»)'
+        required: false
+        type: boolean
+        default: false
   # GitHub solo deja despachar (workflow_dispatch) un workflow que ya conoce, y lo conoce cuando lo ve en una subida.
   # Para poder lanzarlo desde una rama antes de que llegue a main, una subida que cambia este archivo lo deja
-  # registrado: en esa subida el trabajo se salta (el if de abajo) y no corre nada.
+  # registrado: en esa subida los trabajos se saltan (los if de abajo) y no corre nada.
   push:
     paths: ['.github/workflows/hora.yml']
+  # La de noche: 07:30 UTC son las 02:30 de Cancún (sin horario de verano). GitHub puede atrasarla unos minutos.
+  schedule:
+    - cron: '30 7 * * *'
 
 permissions:
   contents: read
@@ -37,7 +52,8 @@ defaults:
 jobs:
   hora:
     name: pruebas a otra hora
-    if: github.event_name == 'workflow_dispatch'
+    # Sin hora o sin argumentos no llega a correr: la revisión de abajo lo dice.
+    if: github.event_name == 'workflow_dispatch' && !inputs.noche
     runs-on: ubuntu-latest
     # Bajar la imagen y armarla (unos 2 GB, 3 a 5 min), instalar dentro del contenedor y un archivo de pruebas.
     timeout-minutes: 40
@@ -198,3 +214,62 @@ jobs:
           if-no-files-found: error
           retention-days: 14
           compression-level: 0 # ya va comprimido y cifrado
+
+  # La de noche, en dos pasos. El schedule corre en main (GitHub no deja otra rama), y lo que corriera aquí quedaría en el
+  # commit de main y probaría el código de main. Por eso solo despacha este mismo workflow en reservas-2 con noche=true: esa
+  # corrida usa el hora.yml y el ci.yml de reservas-2, prueba su código y deja el resultado en su commit.
+  programar:
+    name: despachar la de noche en reservas-2
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write # para despachar un workflow (con el token de la corrida sí se puede, a diferencia de una subida)
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run hora.yml -R "$GITHUB_REPOSITORY" --ref reservas-2 -f noche=true
+
+  fecha:
+    name: la hora de la noche
+    if: github.event_name == 'workflow_dispatch' && inputs.noche
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      hora: ${{ steps.hora.outputs.hora }}
+    steps:
+      - name: Qué hora toca
+        id: hora
+        env:
+          HORA: ${{ inputs.hora }}
+        # Hoy en Cancún y una de las cuatro horas difíciles (las mismas que el barrido de la siembra, scripts/siembra-barrido.cjs):
+        # la hora cambia cada 7 días y el día de la semana cada día, así que en 28 noches sale cada día con cada hora. La de las
+        # 02:30 prueba el día que empieza, antes de que lleguen sus horas. Con «hora», esa (para repetir una noche que falló).
+        run: |
+          if [ -z "$HORA" ]; then
+            dia=$(TZ=America/Cancun date +%F)
+            n=$(( $(TZ=America/Cancun date -d "$dia 12:00" +%s) / 86400 ))
+            horas=(08:30 13:00 20:30 23:40)
+            HORA="$dia ${horas[$(( (n / 7) % 4 ))]}"
+          fi
+          if ! [[ "$HORA" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}\ [0-9]{2}:[0-9]{2}(:[0-9]{2})?$ ]]; then
+            echo "::error::La hora debe ser como «2026-12-05 22:30» (hora de Cancún)."
+            exit 2
+          fi
+          echo "hora=$HORA" >> "$GITHUB_OUTPUT"
+          dia_semana=$(LC_ALL=C TZ=America/Cancun date -d "$HORA" +%u)
+          nombres=(lunes martes miércoles jueves viernes sábado domingo)
+          echo "## La de noche: el navegador a las $HORA de Cancún (${nombres[$((dia_semana - 1))]}) sobre \`${GITHUB_REF_NAME}\` \`${GITHUB_SHA:0:9}\`" >> "$GITHUB_STEP_SUMMARY"
+
+  noche:
+    name: noche
+    needs: fecha
+    uses: ./.github/workflows/ci.yml
+    with:
+      hora: ${{ needs.fecha.outputs.hora }}
+      noche: true
+    # Las trazas de lo que falla suben cifradas con la llave de la Red (RED_FOTOS_LLAVE).
+    secrets: inherit
+    permissions:
+      contents: read
+      actions: read
