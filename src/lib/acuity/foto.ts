@@ -1,9 +1,22 @@
-// La foto de la base (T7): lo que el plan necesita leer de LÜMA, solo con `select`.
+import { and, asc, eq, gte, inArray, isNotNull, isNull, lte } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
-import type { BookingRules } from '@/lib/booking/rules';
-import type { PackageView } from '@/lib/booking/decide';
-import type { CuentaParecida, Existente } from './cuentas';
+import { acuityImportBooking, acuityImportPackage, acuityImportRun, booking, classSession, packageType, reformer, student, studentPackage, teamMember, waitlistEntry } from '@/db/schema';
+import { coachShortName } from '@/lib/booking/coach-name';
+import { HOLDING, loadPackagesMany, takenReformers } from '@/lib/booking/core';
+import { usesDay, type PackageView } from '@/lib/booking/decide';
+import { horasPara } from '@/lib/booking/horario-version';
+import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
+import { addDays, studioDate, studioInstant, studioTime } from '@/lib/booking/time';
+import { normalizePhone } from '@/lib/phone';
+import { readState } from '@/lib/system-state';
+import { gmailCanonico, limpiarCorreo, nombreCanonico, type CuentaParecida, type Existente } from './cuentas';
 import type { TipoLuma } from './paquetes';
+
+/**
+ * La foto de la base (plan, T7 y decisión 1; spec §10.1 y §16: R11, R13, R18, R21, R24 y R25): lo que `armarPlan` necesita
+ * saber de LÜMA, leído **solo con `select`** (corre dentro de una transacción `read only` en el seco, y dentro de la de
+ * `aplicar`, ya con los candados). No escribe nada, ni `audit_log` ni avisos.
+ */
 
 export type ClaseFoto = {
   key: string; // = startsAt
@@ -11,15 +24,22 @@ export type ClaseFoto = {
   fecha: string;
   hora: string;
   startsAt: string; // toISOString() de studioInstant(fecha, hora)
-  coach: string;
+  coach: string; // como la nombra la app de la alumna (`coachShortName`)
   programada: boolean;
+  /**
+   * Los reformers libres, como los da `freeReformers`: los que están en uso y nadie tiene en esa clase, ni con una reserva
+   * en pie (`reservada`, `tomada`, `falta`) ni apartado por una oferta `ofrecida` de la lista de espera, **venza cuando
+   * venza** (`freeReformers` no recibe `now`). En una clase que no existe, los reformers en uso. El reformer de una
+   * oferta en pie sí cuenta como ocupado aquí: `apartadas` le dice al plan que la dueña de esa oferta entra sin gastar un
+   * lugar (R25).
+   */
   libres: number;
 };
 
 export type FotoBase = {
   ahora: string; // ISO de `now`
-  clasesHasta: string | null; // hasta qué día existen clases creadas
-  tipos: TipoLuma[]; // tipos de paquete de LÜMA
+  clasesHasta: string | null; // hasta qué día existen clases creadas (`reservas.clases_hasta`)
+  tipos: TipoLuma[]; // tipos de paquete de LÜMA, en el orden del estudio
   reglas: BookingRules;
   existentes: Map<string, Existente>; // correo limpio → cuenta (lower(email)), de los correos pedidos
   parecidas: CuentaParecida[]; // R11: todas las cuentas de alumna de LÜMA, ordenadas por id
@@ -33,12 +53,171 @@ export type FotoBase = {
   idsImportados: Map<string, string>; // R24: id_acuity → día de su corrida
 };
 
-export async function fotoDeLaBase(
-  _db: DbOrTx,
-  _correos: string[],
-  _corte: string,
-  _hasta: string,
-  _now: Date,
-): Promise<FotoBase> {
-  throw new Error('falta');
+const iso = (d: Date) => d.toISOString();
+
+/**
+ * La foto para los `correos` del export (se limpian aquí) y las clases de `corte` a `hasta` (los dos incluidos).
+ * `ocupadas`, `usadasDia` y `paquetesLuma` traen una llave por cada correo que ya tiene cuenta (vacía si no tiene nada) y
+ * ninguna por los que no; `ocupadas` y `usadasDia` solo miran las clases de `corte` a `hasta`.
+ */
+export async function fotoDeLaBase(db: DbOrTx, correos: string[], corte: string, hasta: string, now: Date): Promise<FotoBase> {
+  const reglas = await getBookingRules(db);
+  const clasesHasta = await readState<string>(db, 'reservas.clases_hasta');
+
+  const tipos: TipoLuma[] = await db
+    .select({ id: packageType.id, key: packageType.key, name: packageType.name, classes: packageType.classes, validityDays: packageType.validityDays, isTrial: packageType.isTrial })
+    .from(packageType)
+    .orderBy(asc(packageType.sortOrder), asc(packageType.key));
+
+  // Cuentas: las pedidas por lower(email), y todas para los pares de R11.
+  const todas = await db
+    .select({ id: student.id, email: student.email, phone: student.phone, name: student.name, lastName: student.lastName, active: student.active })
+    .from(student)
+    .orderBy(asc(student.id));
+  const parecidas: CuentaParecida[] = todas.map((s) => ({
+    id: s.id,
+    email: s.email,
+    phone: s.phone,
+    nombreCanonico: nombreCanonico(s.name, s.lastName),
+    gmail: gmailCanonico(s.email),
+    active: s.active,
+  }));
+  const pedidos = new Set(correos.map(limpiarCorreo).filter(Boolean));
+  const existentes = new Map<string, Existente>();
+  // Si dos filas dan el mismo lower(email) (la columna es única con mayúsculas), gana la que está escrita igual; si
+  // ninguna, la de id menor. El par lo enseña T4 como `correo_en_mayusculas` con `parecidas`.
+  for (const s of todas) {
+    const c = limpiarCorreo(s.email);
+    if (!pedidos.has(c)) continue;
+    const ya = existentes.get(c);
+    if (!ya || (s.email === c && todas.find((t) => t.id === ya.id)!.email !== c)) existentes.set(c, { id: s.id, active: s.active });
+  }
+  const correoDe = new Map([...existentes].map(([c, e]) => [e.id, c]));
+  const ids = [...correoDe.keys()];
+
+  // Clases. Primero las que el reloj aún no crea (después de clases_hasta), luego encima las creadas: una creada gana a
+  // la del horario a la misma hora, y entre dos creadas a la misma hora (una cancelada y la que la reemplazó), la programada.
+  const inUse = await db.select({ id: reformer.id }).from(reformer).where(eq(reformer.inUse, true));
+  const enUso = new Set(inUse.map((r) => r.id));
+  const clases = new Map<string, ClaseFoto>();
+  const desdeVirtual = clasesHasta !== null && clasesHasta >= corte ? addDays(clasesHasta, 1) : corte;
+  const horas = await horasPara(db, desdeVirtual, hasta);
+  const coachIds = new Set([...horas.values()].flat().map((h) => h.coachId));
+  const coaches = coachIds.size === 0 ? [] : await db.select({ id: teamMember.id, name: teamMember.name }).from(teamMember).where(inArray(teamMember.id, [...coachIds]));
+  const coachDe = new Map(coaches.map((c) => [c.id, coachShortName(c.name)]));
+  for (const [fecha, lista] of horas) {
+    for (const h of lista) {
+      const k = iso(studioInstant(fecha, h.startTime));
+      clases.set(k, { key: k, classId: null, fecha, hora: h.startTime, startsAt: k, coach: coachDe.get(h.coachId) ?? '', programada: true, libres: enUso.size });
+    }
+  }
+  const creadas = await db
+    .select({ id: classSession.id, localDate: classSession.localDate, startsAt: classSession.startsAt, status: classSession.status, coach: teamMember.name })
+    .from(classSession)
+    .innerJoin(teamMember, eq(teamMember.id, classSession.coachId))
+    .where(and(gte(classSession.localDate, corte), lte(classSession.localDate, hasta)))
+    .orderBy(asc(classSession.startsAt), asc(classSession.id));
+  const ocupados = await takenReformers(
+    db,
+    creadas.map((c) => c.id),
+  );
+  const claseKey = new Map<string, string>();
+  for (const c of creadas) {
+    const k = iso(c.startsAt);
+    claseKey.set(c.id, k);
+    const ya = clases.get(k);
+    if (ya?.classId && ya.programada) continue;
+    const tomados = ocupados.get(c.id)!;
+    clases.set(k, {
+      key: k,
+      classId: c.id,
+      fecha: c.localDate,
+      hora: studioTime(c.startsAt),
+      startsAt: k,
+      coach: coachShortName(c.coach),
+      programada: c.status === 'programada',
+      libres: [...enUso].filter((r) => !tomados.has(r)).length,
+    });
+  }
+  const claseIds = creadas.map((c) => c.id);
+
+  // Lo que ya tienen las existentes en esas fechas.
+  const ocupadas = new Map(ids.map((id) => [correoDe.get(id)!, new Set<string>()]));
+  const usadasDia = new Map(ids.map((id) => [correoDe.get(id)!, new Map<string, Record<string, number>>()]));
+  if (ids.length > 0 && claseIds.length > 0) {
+    const suyas = await db
+      .select({ studentId: booking.studentId, classId: booking.classId, packageId: booking.packageId, status: booking.status, localDate: classSession.localDate })
+      .from(booking)
+      .innerJoin(classSession, eq(classSession.id, booking.classId))
+      .where(and(inArray(booking.studentId, ids), gte(classSession.localDate, corte), lte(classSession.localDate, hasta), inArray(booking.status, usesDay(reglas))));
+    for (const b of suyas) {
+      const correo = correoDe.get(b.studentId)!;
+      if (HOLDING.includes(b.status)) ocupadas.get(correo)!.add(claseKey.get(b.classId)!);
+      // Como `usedThatDay`: cuenta los estados de `usesDay(reglas)` (la cancelada tarde, solo con el ajuste encendido).
+      const dias = usadasDia.get(correo)!;
+      const dia = dias.get(b.localDate) ?? {};
+      dia[b.packageId] = (dia[b.packageId] ?? 0) + 1;
+      dias.set(b.localDate, dia);
+    }
+  }
+  const porId = await loadPackagesMany(db, ids);
+  const paquetesLuma = new Map(ids.map((id) => [correoDe.get(id)!, porId.get(id)!]));
+
+  // R13, R18: la muestra, con el criterio de `muestra.ts` (un paquete de muestra sin anular; cuenta también la cuenta
+  // desactivada) pero sin `muestraTomadaTx`, que pide `Tx`. El celular, en el formato de `normalizePhone`; uno que no se
+  // puede normalizar no entra (ver el informe de T7).
+  const conMuestra = await db
+    .selectDistinct({ email: student.email, phone: student.phone })
+    .from(student)
+    .innerJoin(studentPackage, and(eq(studentPackage.studentId, student.id), isNull(studentPackage.voidedAt)))
+    .innerJoin(packageType, and(eq(packageType.id, studentPackage.typeId), eq(packageType.isTrial, true)));
+  const muestras = { correos: new Set<string>(), celulares: new Set<string>() };
+  for (const m of conMuestra) {
+    muestras.correos.add(limpiarCorreo(m.email));
+    const tel = m.phone ? normalizePhone(m.phone) : null;
+    if (tel) muestras.celulares.add(tel.display);
+  }
+
+  // R25: las ofertas en pie de la lista de espera (las mismas que `freeReformers` cuenta como ocupadas).
+  const apartadas = new Map<string, Map<string, string>>();
+  if (claseIds.length > 0) {
+    const ofertas = await db
+      .select({ classId: waitlistEntry.classId, studentId: waitlistEntry.studentId, reformerId: waitlistEntry.reformerId })
+      .from(waitlistEntry)
+      .where(and(inArray(waitlistEntry.classId, claseIds), eq(waitlistEntry.status, 'ofrecida'), isNotNull(waitlistEntry.reformerId)));
+    for (const o of ofertas) {
+      const k = claseKey.get(o.classId)!;
+      const m = apartadas.get(k) ?? new Map<string, string>();
+      m.set(o.studentId, o.reformerId!);
+      apartadas.set(k, m);
+    }
+  }
+
+  // R24: lo que ya trajo otra corrida, con el día de Cancún en que se aplicó.
+  const codigos = await db
+    .select({ code: acuityImportPackage.code, appliedAt: acuityImportRun.appliedAt })
+    .from(acuityImportPackage)
+    .innerJoin(acuityImportRun, eq(acuityImportRun.id, acuityImportPackage.runId));
+  const idsAcuity = await db
+    .select({ acuityId: acuityImportBooking.acuityId, appliedAt: acuityImportRun.appliedAt })
+    .from(acuityImportBooking)
+    .innerJoin(acuityImportRun, eq(acuityImportRun.id, acuityImportBooking.runId));
+
+  return {
+    ahora: iso(now),
+    clasesHasta,
+    tipos,
+    reglas,
+    existentes,
+    parecidas,
+    clases,
+    ocupadas,
+    usadasDia,
+    paquetesLuma,
+    muestras,
+    apartadas,
+    codigosImportados: new Map(codigos.map((c) => [c.code, studioDate(c.appliedAt)])),
+    idsImportados: new Map(idsAcuity.map((b) => [b.acuityId, studioDate(b.appliedAt)])),
+  };
 }
+
