@@ -22,7 +22,24 @@ const VARIANTES = {
   'sin-domingo': { E2E_SIN_DOMINGO: '1' },
 };
 const DIAS_SEMANA = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
-const TOPE_MS = 180_000;
+// Una siembra tarda de 10 a 25 s; con 90 s, aun si todas se colgaran, el trabajo de la CI (tope de 15 min) alcanza a dar la tabla.
+const TOPE_MS = 90_000;
+// El entorno con que la siembra corre en la CI: el del webServer de playwright.config.ts (DATABASE_URL y PHOTO_DIR los fija ella).
+const ENTORNO_E2E = {
+  E2E: '1',
+  E2E_PORT: '3100',
+  BETTER_AUTH_URL: 'http://localhost:3100',
+  ALUMNA_HOST: 'reservas.localhost:3100',
+  ALUMNA_CODIGO_FIJO: '482917',
+  ALUMNA_FILTRADAS_LOCAL: '1',
+  GOOGLE_CLIENT_ID: 'e2e',
+  GOOGLE_CLIENT_SECRET: 'e2e',
+  EMAIL_PROVIDER: 'console',
+  PHOTO_STORAGE: 'local',
+  PUBLISH_PROVIDER: 'simulado',
+  PUBLISH_SIMULATED_SECONDS: '2',
+  PUBLISH_SIMULATED_FILE: '.publicar-simulado-e2e',
+};
 const salirCon = (mensaje, codigo = 2) => {
   console.error(mensaje);
   process.exit(codigo);
@@ -34,7 +51,7 @@ if (process.platform !== 'linux') {
 
 // --- Argumentos ---
 const hoyCancun = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Cancun' }).format(new Date());
-const op = { variantes: [], desde: hoyCancun, dias: 7, horas: ['08:30', '13:00', '20:30', '23:40'], aLaVez: os.availableParallelism() };
+const op = { variantes: [], desde: hoyCancun, dias: 7, horas: ['08:30', '13:00', '20:30', '23:40'], aLaVez: Math.min(os.availableParallelism(), 4) } // medido con 4; más, en una computadora con muchos núcleos, ahoga la memoria;
 const args = process.argv.slice(2);
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
@@ -119,7 +136,7 @@ const corrida = (carpeta, c, indice) =>
   new Promise((resolve) => {
     const env = { ...process.env };
     for (const clave of Object.keys(env)) if (clave === 'E2E_ABRE_DIAS' || clave === 'E2E_SIN_DOMINGO' || clave.startsWith('CAPTURAS')) delete env[clave];
-    Object.assign(env, VARIANTES[c.variante]);
+    Object.assign(env, ENTORNO_E2E, VARIANTES[c.variante]);
     const registro = path.join(base, `registro-${indice}.log`);
     const fd = fs.openSync(registro, 'w');
     const inicio = Date.now();
@@ -142,7 +159,11 @@ const corrida = (carpeta, c, indice) =>
         // ya terminó
       }
     }, TOPE_MS);
+    let terminado = false;
+    // Si spawn falla llegan «error» y «close»: solo cuenta el primero.
     const fin = (codigo, error) => {
+      if (terminado) return;
+      terminado = true;
       clearTimeout(reloj);
       hijos.delete(hijo);
       fs.closeSync(fd);
