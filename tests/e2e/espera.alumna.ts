@@ -268,15 +268,18 @@ for (const [proyecto, ancho] of ANCHOS) {
           expect(Math.round(h.y + h.height - p.y - p.height), `${donde}: el pie, pegado abajo`).toBe(0);
           if (!(await hoja.evaluate((x) => x.scrollHeight > x.clientHeight + 1))) continue;
           const quietos = [principal, hoja.getByRole('heading').first(), hoja.locator('[data-cabeza] [aria-hidden]').first()];
-          const lugares = () => Promise.all(quietos.map(async (l) => Math.round((await l.boundingBox())!.y * 2) / 2));
+          const lugares = () => Promise.all(quietos.map(async (l) => (await l.boundingBox())!.y));
           const antes = await lugares();
+          // Con la letra que crece sin escalones de 360 a 430 (C7), las posiciones llevan fracciones de píxel y al rodar el
+          // navegador las acomoda a otra fracción (637.5 contra 638 a 360 × 740): «no se mueven» es menos de un píxel.
+          const quietosIgual = async (nota: string) => (await lugares()).forEach((y, i) => expect(Math.abs(y - antes[i]), `${nota} (${i}: ${y} contra ${antes[i]})`).toBeLessThan(1));
           await hoja.evaluate((x) => x.scrollTo(0, x.scrollHeight / 2));
           await expect.poll(() => hoja.evaluate((x) => x.scrollTop)).toBeGreaterThan(0);
-          expect(await lugares(), `${donde}: el pie, el título y el ícono no se mueven`).toEqual(antes);
+          await quietosIgual(`${donde}: el pie, el título y el ícono no se mueven`);
           // Lo que rueda pasa por debajo del pie: en los 16 px de arriba del botón se ve el pie, no una fila.
           expect(await pie.evaluate((el, y) => el.contains(document.elementFromPoint(el.getBoundingClientRect().left + 40, y)), b.y - 8), `${donde}: tapa los 16 px`).toBe(true);
           await hoja.evaluate((x) => x.scrollTo(0, x.scrollHeight));
-          expect(await lugares()).toEqual(antes);
+          await quietosIgual(`${donde}: rodada hasta abajo`);
           await expect(principal).toBeInViewport({ ratio: 1 });
         }
       }

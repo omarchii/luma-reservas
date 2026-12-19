@@ -1728,12 +1728,20 @@ async function main() {
       // y `anteriorPista` el primero: ninguna prueba abre ninguno de los dos, así la pista siempre sale. Se toman directo de la
       // lista (sin `primero`), antes que los demás, y quedan fuera de `agregar` y `sinAbrir`; también entran en `comparte`, como el
       // resto de los días reservados.
-      const libres = sinVer.filter((d) => d !== abrirYa);
+      // Martes o jueves: su tarde es de Andrea (`SEED_SCHEDULE`), sin cuenta. Su primera clase de Andrea se cancela: hueco.
+      const deAndrea = (d: string) => [1, 3].includes(diaSemC(d));
+      let libres = sinVer.filter((d) => d !== abrirYa);
+      const sinPista = (d: string) => d !== libres[0] && d !== libres[1];
+      let agregar = primero((d) => d !== abrirYa && sinPista(d) && deAndrea(d));
+      // Si los únicos martes y jueves son los dos de la pista (sábado con 30 días abiertos: lo armado va de martes a lunes),
+      // `agregar` toma el primero de ellos y la pista se queda con los dos siguientes de la lista.
+      if (!agregar) {
+        agregar = libres.find(deAndrea);
+        libres = libres.filter((d) => d !== agregar);
+      }
       const anteriorPista = libres[0];
       const conPista = libres[1];
       const propios = (d: string) => d !== abrirYa && d !== anteriorPista && d !== conPista;
-      // Martes o jueves: su tarde es de Andrea (`SEED_SCHEDULE`), sin cuenta. Su primera clase de Andrea se cancela: hueco.
-      const agregar = primero((d) => propios(d) && [1, 3].includes(diaSemC(d)));
       const sinAbrir = primero((d) => propios(d) && d !== agregar);
       if (!abrirYa || !agregar || !sinAbrir || !conPista || !anteriorPista) throw new Error(`Datos de Clases: faltan días sin abrir con clases (hoy ${hoy}, armado hasta ${armado}: ${sinVer.join(', ')}).`);
       const [hueco] = await db.select({ id: classSession.id, startsAt: classSession.startsAt }).from(classSession).where(and(eq(classSession.localDate, agregar), eq(classSession.coachId, andreaC))).orderBy(asc(classSession.startsAt)).limit(1);
