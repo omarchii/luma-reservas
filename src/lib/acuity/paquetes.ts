@@ -139,23 +139,28 @@ export function planearPaquetes(
       continue;
     }
     const otros = [...new Set(suyas.map((r) => r.quien).filter((c) => c !== '' && c !== comprador))].sort(porTexto);
+    // La compradora que también reserva con su código es una de las que lo usan (no pierde sus clases sin decidirlo).
+    const compradoraReserva = suyas.some((r) => r.quien === comprador);
+    const quienes = compradoraReserva
+      ? `lo compró ${comprador} y reserva con él; también ${otros.length === 1 ? 'reserva' : 'reservan'} ${enLista(otros)}`
+      : `lo compró ${comprador}, y también ${otros.length === 1 ? 'reserva' : 'reservan'} con él ${enLista(otros)}`;
     const decision = decisionCodigo.get(p.codigo);
     if (otros.length > 0 && !decision) {
       pendiente({
         tipo: 'codigo', clave: p.codigo,
-        detalle: `El paquete ${p.codigo} lo compró ${comprador}, y también reserva con él ${enLista(otros)}: decidir si es de quien reserva o de quien compró`,
+        detalle: `El paquete ${p.codigo} ${quienes}: decidir si es de quien reserva o de quien compró`,
       });
     } else if (decision?.decision === 'de_quien_reserva' && otros.length > 0) {
       const elegido = decision.correo === null ? null : ali(decision.correo);
       if (elegido !== null && elegido !== comprador && !otros.includes(elegido)) {
         pendiente({
           tipo: 'codigo', clave: p.codigo,
-          detalle: `El paquete ${p.codigo} se pasa a ${elegido}, pero no reserva con él desde el corte (reservan ${enLista(otros)})`,
+          detalle: `El paquete ${p.codigo} se pasa a ${elegido}, pero no reserva con él desde el corte (${quienes})`,
         });
-      } else if (elegido === null && otros.length > 1) {
+      } else if (elegido === null && otros.length + (compradoraReserva ? 1 : 0) > 1) {
         pendiente({
           tipo: 'codigo', clave: p.codigo,
-          detalle: `El paquete ${p.codigo} lo usan para reservar ${enLista(otros)}: escribir en dato a quién pasa`,
+          detalle: `El paquete ${p.codigo} ${quienes}: escribir en dato a quién pasa`,
         });
       } else {
         correo = elegido ?? otros[0];
@@ -170,6 +175,11 @@ export function planearPaquetes(
 
     // La cuenta (§7.2). R = sus restantes; N = sus citas de grupo desde C con ese código, de quien sea.
     const restantes = p.restantes === 'ilimitado' ? null : p.restantes;
+    if (restantes === 0 && !opciones.descuentaAlReservar) {
+      // Si Acuity descuenta al tomar la clase, R = 0 con reservas no le daría nada: se revisa con ella.
+      fueraPorque(correo, `Le quedan 0 y tiene ${n} ${n === 1 ? 'reserva' : 'reservas'}: revisar con ella`);
+      continue;
+    }
     const clases = restantes === null ? null : opciones.descuentaAlReservar ? restantes + n : restantes;
 
     let startsOn = p.compradoEl ?? corte;
@@ -179,7 +189,8 @@ export function planearPaquetes(
     }
     let expiresOn = p.venceEl ?? addDays(corte, tipo.validityDays);
     if (p.venceEl === null) avisos.push('Sin vencimiento en Acuity: se le dio la vigencia de su tipo desde el corte');
-    const ultima = suyas.reduce((max, r) => (r.fecha > max ? r.fecha : max), '');
+    // Solo con las citas de quien se queda el paquete: las de otras acabarán `codigo_ajeno` y no lo usan.
+    const ultima = suyas.filter((r) => r.quien === correo).reduce((max, r) => (r.fecha > max ? r.fecha : max), '');
     if (ultima > expiresOn) {
       expiresOn = ultima;
       avisos.push(`Se recorrió su vencimiento hasta su reserva del ${diaDeMes(ultima)}`);

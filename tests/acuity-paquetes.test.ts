@@ -364,6 +364,89 @@ describe('planearPaquetes: las reglas de la §16', () => {
   });
 });
 
+describe('planearPaquetes: hallazgos de la revisión de T5', () => {
+  const conCodigo = (decision: 'de_quien_reserva' | 'de_quien_compro', correo: string | null = null): Decision[] => [
+    { caso: 'tipo_grupo', tipo: GRUPO }, { caso: 'codigo', clave: 'P-1', decision, correo },
+  ];
+  const anaDosBeaUna = () => [reserva(), reserva({ fecha: '2027-01-08' }), reserva({ correo: 'bea@ejemplo.mx' })];
+
+  it('la compradora que reserva con su código cuenta como usuaria: de_quien_reserva sin dato queda pendiente', () => {
+    const r = plan(datos({ paquetes: [P1], decisiones: conCodigo('de_quien_reserva'), reservas: anaDosBeaUna() }));
+    expect(uno(r).correo).toBe('ana@ejemplo.mx');
+    expect(r.pendientes).toEqual([{
+      tipo: 'codigo', clave: 'P-1',
+      detalle: 'El paquete P-1 lo compró ana@ejemplo.mx y reserva con él; también reserva bea@ejemplo.mx: escribir en dato a quién pasa',
+    }]);
+  });
+
+  it('sin decisión, el pendiente nombra a la compradora que también reserva', () => {
+    const r = plan(datos({ paquetes: [P1], reservas: anaDosBeaUna() }));
+    expect(r.pendientes).toEqual([{
+      tipo: 'codigo', clave: 'P-1',
+      detalle: 'El paquete P-1 lo compró ana@ejemplo.mx y reserva con él; también reserva bea@ejemplo.mx: decidir si es de quien reserva o de quien compró',
+    }]);
+  });
+
+  it('la compradora que reserva, con dato: va a quien diga el dato', () => {
+    const aBea = plan(datos({ paquetes: [P1], decisiones: conCodigo('de_quien_reserva', 'bea@ejemplo.mx'), reservas: anaDosBeaUna() }));
+    expect(uno(aBea)).toMatchObject({ correo: 'bea@ejemplo.mx', reservasDesdeCorte: 3, clases: 8 });
+    expect(aBea.pendientes).toEqual([]);
+    const aAna = plan(datos({ paquetes: [P1], decisiones: conCodigo('de_quien_reserva', 'ana@ejemplo.mx'), reservas: anaDosBeaUna() }));
+    expect(uno(aAna).correo).toBe('ana@ejemplo.mx');
+    expect(aAna.pendientes).toEqual([]);
+  });
+
+  it('el vencimiento se recorre solo con las citas de quien se queda el paquete (un Ilimitado)', () => {
+    const ilimitado = paquete({ producto: 'Ilimitado mensual', restantes: 'ilimitado', venceEl: '2027-01-15' });
+    const r = plan(datos({
+      paquetes: [ilimitado], decisiones: conCodigo('de_quien_compro'),
+      reservas: [reserva({ fecha: '2027-01-20' }), reserva({ correo: 'bea@ejemplo.mx', fecha: '2027-02-10' })],
+    }));
+    expect(uno(r)).toMatchObject({ correo: 'ana@ejemplo.mx', expiresOn: '2027-01-20', clases: null, reservasDesdeCorte: 2 });
+    expect(uno(r).avisos).toContain('Se recorrió su vencimiento hasta su reserva del 20 de enero');
+  });
+
+  it('una cita ajena después del vencimiento no lo recorre', () => {
+    const r = plan(datos({ paquetes: [P1], decisiones: conCodigo('de_quien_compro'), reservas: [reserva({ correo: 'bea@ejemplo.mx', fecha: '2027-01-25' })] }));
+    expect(uno(r).expiresOn).toBe('2027-01-20');
+    expect(uno(r).avisos.some((a) => a.startsWith('Se recorrió'))).toBe(false);
+  });
+
+  it('si Acuity descuenta al tomar la clase, R = 0 con reservas va a fuera para revisarlo', () => {
+    const r = plan(datos({ paquetes: [paquete({ restantes: 0 })], reservas: [reserva(), reserva()] }), undefined, { descuentaAlReservar: false });
+    expect(r.paquetes).toEqual([]);
+    expect(r.fuera).toEqual([
+      { codigo: 'P-1', correo: 'ana@ejemplo.mx', producto: '8 clases', restantes: '0', motivo: 'Le quedan 0 y tiene 2 reservas: revisar con ella' },
+    ]);
+    const una = plan(datos({ paquetes: [paquete({ restantes: 0 })] }), undefined, { descuentaAlReservar: false });
+    expect(una.fuera[0].motivo).toBe('Le quedan 0 y tiene 1 reserva: revisar con ella');
+  });
+
+  it('el alias junto con no_traer: el paquete del correo viejo va a fuera y nadie entra a conAlgo', () => {
+    const alias = new Map([['ana.vieja@ejemplo.mx', 'ana@ejemplo.mx']]);
+    const decisiones: Decision[] = [{ caso: 'tipo_grupo', tipo: GRUPO }, { caso: 'cuenta_existente', correo: 'ana@ejemplo.mx', decision: 'no_traer' }];
+    const r = plan(datos({ paquetes: [paquete({ correo: 'ana.vieja@ejemplo.mx' })], decisiones, reservas: [reserva({ correo: 'ana.vieja@ejemplo.mx' })] }), alias);
+    expect(r.paquetes).toEqual([]);
+    expect(r.fuera.map((f) => [f.codigo, f.correo])).toEqual([['P-1', 'ana@ejemplo.mx']]);
+    expect(r.conAlgo.size).toBe(0);
+  });
+
+  it('el dato de de_quien_reserva con un correo de Acuity que después se junta en otro', () => {
+    const reservas = [reserva({ correo: 'b.ea@ejemplo.mx' })];
+    const alias = new Map([['b.ea@ejemplo.mx', 'bea@ejemplo.mx']]);
+    const conViejo = plan(datos({ paquetes: [P1], decisiones: conCodigo('de_quien_reserva', 'b.ea@ejemplo.mx'), reservas }), alias);
+    expect(uno(conViejo).correo).toBe('bea@ejemplo.mx');
+    expect(conViejo.pendientes).toEqual([]);
+    const conNuevo = plan(datos({ paquetes: [P1], decisiones: conCodigo('de_quien_reserva', 'bea@ejemplo.mx'), reservas }), alias);
+    expect(uno(conNuevo).correo).toBe('bea@ejemplo.mx');
+    expect(conNuevo.pendientes).toEqual([]);
+    // La primera pasada (alias vacío) no truena: queda pendiente y quien reserva entra a conAlgo.
+    const previo = plan(datos({ paquetes: [P1], decisiones: conCodigo('de_quien_reserva', 'bea@ejemplo.mx'), reservas }));
+    expect(previo.pendientes.map((p) => p.tipo)).toEqual(['codigo']);
+    expect(correos(previo)).toEqual(['ana@ejemplo.mx', 'b.ea@ejemplo.mx']);
+  });
+});
+
 describe('vencimientoDeSuelta', () => {
   const suelta = TIPOS[0];
   it('C + su vigencia si la reserva cae antes', () => expect(vencimientoDeSuelta('2027-01-05', C, suelta)).toBe('2027-01-29'));
