@@ -97,6 +97,7 @@ const UNICOS: [string, (tx: Tx) => Promise<unknown>][] = [
     (tx) => tx.insert(acuityImportPackage).values({ runId: run, packageId: pkg, code: 'P-2', product: '12 clases', remaining: 1, bookingsFromCut: 0, expectedBalance: 1 }),
   ],
   ['el mismo id de Acuity', (tx) => tx.insert(acuityImportBooking).values(fReserva({ acuityId: 'A-1' }))],
+  ['la misma alumna dos veces en una corrida', (tx) => tx.insert(acuityImportStudent).values({ runId: run, studentId: ana, email: 'ana2@ejemplo.mx', created: false })],
 ];
 
 describe('una segunda corrida choca con los únicos (spec §9, R24)', () => {
@@ -150,9 +151,16 @@ const CAMBIOS: [string, (tx: Tx) => Promise<unknown>][] = [
   ['acuity_import_booking: borrar', (tx) => tx.delete(acuityImportBooking).where(eq(acuityImportBooking.acuityId, 'A-1'))],
 ];
 
+const TABLAS = ['acuity_import_run', 'acuity_import_student', 'acuity_import_package', 'acuity_import_booking'];
+
 describe('solo de agregar: nada se edita ni se borra (spec §9)', () => {
   it.each(CAMBIOS)('%s', async (_que, probar) => {
     const err = await intento(db, nada, probar);
+    expect(mensajeDe(err)).toContain(SOLO_AGREGAR);
+  });
+
+  it.each(TABLAS)('%s tampoco se vacía con TRUNCATE', async (tabla) => {
+    const err = await intento(db, nada, (tx) => tx.execute(sql.raw(`truncate "${tabla}" cascade`)));
     expect(mensajeDe(err)).toContain(SOLO_AGREGAR);
   });
 });

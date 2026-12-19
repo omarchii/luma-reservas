@@ -1,11 +1,11 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, date, index, integer, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, date, index, integer, jsonb, pgTable, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
 import { booking, student, studentPackage } from './booking';
 
 /*
- * La importación de Acuity (spec del 3g mínimo, §9 y §16). Cuatro tablas solo de agregar: un disparador de su migración
- * no deja editar ni borrar nada («Lo importado de Acuity no se edita ni se borra»). Ninguna pantalla las lee: sirven para
- * que una corrida no se aplique dos veces, para el cuadre y para el historial.
+ * La importación de Acuity (spec del 3g mínimo, §9 y §16). Cuatro tablas solo de agregar: los disparadores de su
+ * migración no dejan editar, borrar ni vaciar (TRUNCATE) nada («Lo importado de Acuity no se edita ni se borra»).
+ * Ninguna pantalla las lee: sirven para que una corrida no se aplique dos veces, para el cuadre y para el historial.
  */
 
 const ts = (name: string) => timestamp(name, { withTimezone: true });
@@ -36,7 +36,7 @@ export const acuityImportRun = pgTable('acuity_import_run', {
   conteos: jsonb('conteos').$type<Record<string, number>>().notNull(),
 });
 
-/** Cada alumna que tocó la corrida: `created` si se creó, `false` si ya existía. */
+/** Cada alumna que tocó la corrida, una vez por corrida: `created` si se creó, `false` si ya existía. */
 export const acuityImportStudent = pgTable(
   'acuity_import_student',
   {
@@ -49,7 +49,8 @@ export const acuityImportStudent = pgTable(
     email: text('email').notNull(),
     created: boolean('created').notNull(),
   },
-  (t) => [index('acuity_import_student_run_idx').on(t.runId)],
+  // El único empieza por run_id: sirve también de índice por corrida.
+  (t) => [unique('acuity_import_student_run_student_unique').on(t.runId, t.studentId)],
 );
 
 /** Cada paquete traído. `code` y `package_id` únicos (R24). `remaining` (R) es nulo en Ilimitado; `bookings_from_cut` es N. */

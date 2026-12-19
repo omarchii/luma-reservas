@@ -38,7 +38,8 @@ CREATE TABLE "acuity_import_student" (
 	"run_id" uuid NOT NULL,
 	"student_id" text NOT NULL,
 	"email" text NOT NULL,
-	"created" boolean NOT NULL
+	"created" boolean NOT NULL,
+	CONSTRAINT "acuity_import_student_run_student_unique" UNIQUE("run_id","student_id")
 );
 --> statement-breakpoint
 ALTER TABLE "acuity_import_booking" ADD CONSTRAINT "acuity_import_booking_run_id_acuity_import_run_id_fk" FOREIGN KEY ("run_id") REFERENCES "public"."acuity_import_run"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
@@ -50,11 +51,10 @@ ALTER TABLE "acuity_import_package" ADD CONSTRAINT "acuity_import_package_packag
 ALTER TABLE "acuity_import_student" ADD CONSTRAINT "acuity_import_student_run_id_acuity_import_run_id_fk" FOREIGN KEY ("run_id") REFERENCES "public"."acuity_import_run"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "acuity_import_student" ADD CONSTRAINT "acuity_import_student_student_id_student_id_fk" FOREIGN KEY ("student_id") REFERENCES "public"."student"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "acuity_import_booking_run_idx" ON "acuity_import_booking" USING btree ("run_id");--> statement-breakpoint
-CREATE INDEX "acuity_import_package_run_idx" ON "acuity_import_package" USING btree ("run_id");--> statement-breakpoint
-CREATE INDEX "acuity_import_student_run_idx" ON "acuity_import_student" USING btree ("run_id");
+CREATE INDEX "acuity_import_package_run_idx" ON "acuity_import_package" USING btree ("run_id");
 --> statement-breakpoint
 -- Escrito a mano (plan del 3g mínimo, T2): lo importado de Acuity es solo de agregar. Si se vuelve a generar esta
--- migración, se pega de nuevo este bloque al final.
+-- migración, se pega de nuevo este bloque al final. La función sirve igual por fila y por sentencia: solo lanza el error.
 CREATE FUNCTION acuity_import_no_change() RETURNS trigger AS $$
 BEGIN
   RAISE EXCEPTION 'Lo importado de Acuity no se edita ni se borra';
@@ -63,4 +63,9 @@ $$ LANGUAGE plpgsql;--> statement-breakpoint
 CREATE TRIGGER acuity_import_run_no_change BEFORE UPDATE OR DELETE ON "acuity_import_run" FOR EACH ROW EXECUTE FUNCTION acuity_import_no_change();--> statement-breakpoint
 CREATE TRIGGER acuity_import_student_no_change BEFORE UPDATE OR DELETE ON "acuity_import_student" FOR EACH ROW EXECUTE FUNCTION acuity_import_no_change();--> statement-breakpoint
 CREATE TRIGGER acuity_import_package_no_change BEFORE UPDATE OR DELETE ON "acuity_import_package" FOR EACH ROW EXECUTE FUNCTION acuity_import_no_change();--> statement-breakpoint
-CREATE TRIGGER acuity_import_booking_no_change BEFORE UPDATE OR DELETE ON "acuity_import_booking" FOR EACH ROW EXECUTE FUNCTION acuity_import_no_change();
+CREATE TRIGGER acuity_import_booking_no_change BEFORE UPDATE OR DELETE ON "acuity_import_booking" FOR EACH ROW EXECUTE FUNCTION acuity_import_no_change();--> statement-breakpoint
+-- TRUNCATE no pasa por los disparadores de cada fila: cada tabla lleva también el suyo, por sentencia (como la 0027).
+CREATE TRIGGER acuity_import_run_no_vaciar BEFORE TRUNCATE ON "acuity_import_run" FOR EACH STATEMENT EXECUTE FUNCTION acuity_import_no_change();--> statement-breakpoint
+CREATE TRIGGER acuity_import_student_no_vaciar BEFORE TRUNCATE ON "acuity_import_student" FOR EACH STATEMENT EXECUTE FUNCTION acuity_import_no_change();--> statement-breakpoint
+CREATE TRIGGER acuity_import_package_no_vaciar BEFORE TRUNCATE ON "acuity_import_package" FOR EACH STATEMENT EXECUTE FUNCTION acuity_import_no_change();--> statement-breakpoint
+CREATE TRIGGER acuity_import_booking_no_vaciar BEFORE TRUNCATE ON "acuity_import_booking" FOR EACH STATEMENT EXECUTE FUNCTION acuity_import_no_change();
