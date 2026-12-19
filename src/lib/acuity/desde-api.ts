@@ -90,6 +90,14 @@ function diaDeCancun(v: string | null | undefined): string | null | undefined {
   return iso ? studioDate(new Date(iso)) : undefined;
 }
 
+/** Acuity contestó 404: lo que se pidió no existe. */
+export class NoEncontradoAcuity extends ErrorAcuity {
+  constructor(path: string) {
+    super([`Acuity no encontró ${path}.`]);
+    this.name = 'NoEncontradoAcuity';
+  }
+}
+
 function lista<T>(v: unknown, que: string): T[] {
   if (!Array.isArray(v)) throw new ErrorAcuity([`Acuity no devolvió una lista en ${que}.`]);
   return v as T[];
@@ -122,12 +130,22 @@ export async function sacarDelApi(cliente: ClienteAcuity, corte: string, hasta: 
   const deGrupo = new Set(opciones.tiposGrupo);
   const nombreProducto = new Map(productos.map((p) => [p.id, p.name]));
   const ilimitados = new Set(opciones.ilimitados ?? []);
+  const productosPorNombre = new Set(productos.map((p) => p.name));
+  for (const p of ilimitados) {
+    if (!productosPorNombre.has(p)) errores.push(`El producto ilimitado «${p}» no existe en Acuity; los productos son: ${[...productosPorNombre].join(', ')}`);
+  }
+  if (errores.length > 0) throw new ErrorAcuity(errores);
 
   // comprado_el: la hora del pedido de cada código. La referencia de /orders solo documenta `max`, así que se pide
   // cada pedido por su id.
   const ordenes: Record<string, unknown> = {};
   for (const id of new Set(certificados.map((c) => c.orderID).filter((id): id is number => id != null))) {
-    ordenes[id] = await cliente.get(`/orders/${id}`, {});
+    try {
+      ordenes[id] = await cliente.get(`/orders/${id}`, {});
+    } catch (e) {
+      if (!(e instanceof NoEncontradoAcuity)) throw e;
+      avisos.push(`El pedido ${id} no existe en Acuity: su código va sin fecha de compra.`);
+    }
   }
 
   const paquetes: FilaPaquete[] = certificados.map((c) => {
@@ -137,18 +155,29 @@ export async function sacarDelApi(cliente: ClienteAcuity, corte: string, hasta: 
     const ids = new Set([...(c.appointmentTypeIDs ?? []).map(String), ...conteos.map(([id]) => id)]);
     const grupo = [...ids].map((id) => nombreTipo.get(id) ?? `tipo ${id}`).filter((n) => deGrupo.has(n));
     let suma = 0;
+    let tiposConSaldo = 0;
     for (const [id, n] of conteos) {
+      if (!Number.isInteger(n) || n < 0) {
+        errores.push(`El código ${c.certificate} trae un saldo que no es un número entero en el tipo ${id}: «${String(n)}»`);
+        continue;
+      }
       const nombre = nombreTipo.get(id) ?? `tipo ${id}`;
-      if (deGrupo.has(nombre)) suma += n;
+      if (deGrupo.has(nombre)) {
+        suma += n;
+        if (n > 0) tiposConSaldo++;
+      }
       else if (n > 0) avisos.push(`El código ${c.certificate} tiene ${n} en «${nombre}», que no es de grupo: no se sumó.`);
     }
     if (c.type === 'minutes' || (c.remainingCounts == null && !ilimitados.has(producto))) {
       avisos.push(`El código ${c.certificate} no trae clases contadas (tipo ${c.type ?? 'vacío'}): revisar su saldo a mano.`);
     }
+    if (tiposConSaldo > 1) {
+      avisos.push(`El código ${c.certificate} tiene saldo en ${tiposConSaldo} tipos de grupo y se sumaron (${suma}): si es la misma bolsa, cuadrar contra la pantalla de Acuity en el ensayo.`);
+    }
     const vence = diaDeCancun(c.expiration);
     if (vence === undefined) errores.push(`El código ${c.certificate} trae un vencimiento que no se entiende: «${c.expiration}»`);
     const hora = c.orderID != null ? (ordenes[c.orderID] as Orden | undefined)?.time : null;
-    const comprado = hora ? /^(\d{4}-\d{2}-\d{2})/.exec(hora)?.[1] ?? '' : '';
+    const comprado = !hora ? '' : horaIso(hora) ? (diaDeCancun(hora) ?? '') : (/^(\d{4}-\d{2}-\d{2})/.exec(hora)?.[1] ?? '');
     if (hora && !isRealDate(comprado)) errores.push(`El pedido del código ${c.certificate} trae una fecha que no se entiende: «${hora}»`);
     return {
       codigo: c.certificate, correo: (c.email ?? '').trim(), nombre_de_quien: (c.name ?? '').trim(),
@@ -174,6 +203,7 @@ export async function sacarDelApi(cliente: ClienteAcuity, corte: string, hasta: 
     }
   }
 
+  const codigos = new Set(certificados.map((c) => c.certificate));
   const reservas: FilaReserva[] = citas.map((c) => {
     const inicio = horaIso(c.datetime);
     if (!inicio) errores.push(`La cita ${c.id} trae una hora que no se entiende: «${c.datetime}»`);
@@ -191,13 +221,18 @@ export async function sacarDelApi(cliente: ClienteAcuity, corte: string, hasta: 
     } catch (e) {
       errores.push(`La cita ${c.id}: ${(e as ErrorAcuity).lista.join(' ')}`);
     }
+    const cancelada = c.canceled === true || c.canceled === 'true' ? true : c.canceled === false || c.canceled === 'false' ? false : null;
+    if (cancelada === null) errores.push(`La cita ${c.id} no dice si está cancelada (canceled: ${JSON.stringify(c.canceled ?? null)}).`);
+    if (c.certificate && !codigos.has(c.certificate)) {
+      avisos.push(`La cita ${c.id} usa el código ${c.certificate}, que no vino en la lista de códigos de Acuity.`);
+    }
     const d = inicio ? new Date(inicio) : null;
     return {
       id_acuity: String(c.id), correo: (c.email ?? '').trim(), nombre: (c.firstName ?? '').trim(),
       apellido: (c.lastName ?? '').trim(), telefono: (c.phone ?? '').trim(),
       inicio: d ? `${studioDate(d)} ${studioTime(d)}` : '', tipo: c.type, coach: c.calendar ?? '',
       codigo: c.certificate ?? '', pagada: c.paid === 'yes' ? 'si' : 'no', pagado_en_linea: String(centavos),
-      reservada_el: reservada ?? '', cancelada: c.canceled === true || c.canceled === 'true' ? 'si' : 'no',
+      reservada_el: reservada ?? '', cancelada: cancelada === true ? 'si' : 'no',
       exportado_el: opciones.exportadoEl,
     };
   });
@@ -263,6 +298,7 @@ export function crearClienteAcuity(o: OpcionesCliente): ClienteAcuity {
         r = await una(url);
       }
       if (r.status === 429) throw new ErrorAcuity([`Acuity pidió esperar dos veces seguidas (${path}): intenta más tarde.`]);
+      if (r.status === 404) throw new NoEncontradoAcuity(path);
       if (!r.ok) throw new ErrorAcuity([`Acuity contestó ${r.status} en ${path}.`]);
       return r.json();
     },

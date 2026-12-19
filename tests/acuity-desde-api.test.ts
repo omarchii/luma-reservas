@@ -2,7 +2,7 @@ import { mkdtemp, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { centavosDeTexto, crearClienteAcuity, horaIso, sacarDelApi, type ClienteAcuity } from '@/lib/acuity/desde-api';
+import { centavosDeTexto, crearClienteAcuity, horaIso, NoEncontradoAcuity, sacarDelApi, type ClienteAcuity } from '@/lib/acuity/desde-api';
 import { escribirCsv } from '@/lib/acuity/csv';
 import { ErrorAcuity } from '@/lib/acuity/errores';
 import { ENCABEZADOS, leerDatos } from '@/lib/acuity/formato';
@@ -205,5 +205,110 @@ describe('el cliente del API', () => {
     });
     for (let i = 0; i < 3; i++) await cliente.get('/products', {});
     expect(esperas).toEqual([200, 200]);
+  });
+});
+
+describe('lo que la revisión pidió exigir', () => {
+  type Cambios = { certificados?: unknown[]; citas?: unknown[]; ordenes?: (id: string) => unknown };
+  function cliente(c: Cambios = {}): ClienteAcuity {
+    return {
+      async get(p, query) {
+        if (p === '/appointment-types') return TIPOS;
+        if (p === '/products') return PRODUCTOS;
+        if (p === '/certificates') return c.certificados ?? CERTIFICADOS;
+        if (p.startsWith('/orders/')) return (c.ordenes ?? ((id) => ORDENES[id]))(p.slice('/orders/'.length));
+        if (p === '/appointments') {
+          return (c.citas ?? [CITA]).filter((x) => {
+            const dia = String((x as { datetime: string }).datetime).slice(0, 10);
+            return dia >= query.minDate && dia <= query.maxDate;
+          });
+        }
+        throw new Error(`ruta inesperada ${p}`);
+      },
+    };
+  }
+  const con = (c: Cambios, ilimitados = ['Ilimitado mensual'], hasta = '2027-02-28') => sacar(cliente(c), hasta, ilimitados);
+  const cert = (cambios: Record<string, unknown>) => [{ ...CERTIFICADOS[0], ...cambios }];
+
+  it('un conteo que no es entero se detiene con el código', async () => {
+    await expect(con({ certificados: cert({ remainingCounts: { '11': '3', '12': '2' } }) })).rejects.toThrow(/P-1/);
+    await expect(con({ certificados: cert({ remainingCounts: { '11': -1 } }) })).rejects.toBeInstanceOf(ErrorAcuity);
+  });
+
+  it('avisa si el saldo está en más de un tipo de grupo (puede ser la misma bolsa)', async () => {
+    const r = await con({ certificados: cert({ remainingCounts: { '11': 8, '12': 8 } }) });
+    expect(r.paquetes[0].restantes).toBe('16');
+    expect(r.avisos.join('\n')).toMatch(/P-1.*cuadrar contra la pantalla de Acuity en el ensayo/);
+  });
+
+  it('una cita sin canceled, o con otro valor, se detiene', async () => {
+    const sinCampo: Record<string, unknown> = { ...CITA };
+    delete sinCampo.canceled;
+    await expect(con({ citas: [sinCampo] })).rejects.toThrow(/7001/);
+    await expect(con({ citas: [{ ...CITA, canceled: 'quizá' }] })).rejects.toThrow(/7001/);
+    const r = await con({ citas: [{ ...CITA, canceled: 'false' }] });
+    expect(r.reservas[0].cancelada).toBe('no');
+  });
+
+  it('un producto de --ilimitados que no existe se detiene', async () => {
+    await expect(con({}, ['Ilimitado mensul'])).rejects.toThrow(/Ilimitado mensul/);
+  });
+
+  it('avisa del código de una cita que no vino en /certificates', async () => {
+    const r = await con({ citas: [{ ...CITA, certificate: 'X-9' }] });
+    expect(r.avisos.join('\n')).toContain('X-9');
+  });
+
+  it('comprado_el con zona se lleva a Cancún', async () => {
+    const r = await con({ ordenes: () => ({ id: 9001, time: '2026-12-02T03:00:00+0000' }) });
+    expect(r.paquetes[0].comprado_el).toBe('2026-12-01');
+  });
+
+  it('un pedido que no existe da aviso y comprado_el vacío', async () => {
+    const r = await con({
+      ordenes: () => {
+        throw new NoEncontradoAcuity('/orders/9001');
+      },
+    });
+    expect(r.paquetes[0].comprado_el).toBe('');
+    expect(r.avisos.join('\n')).toMatch(/P-1/);
+  });
+
+  it('sin datetimeCreated usa el día de dateCreated y avisa', async () => {
+    const sinHora: Record<string, unknown> = { ...CITA };
+    delete sinHora.datetimeCreated;
+    const r = await con({ citas: [sinHora] });
+    expect(r.reservas[0].reservada_el).toBe('2026-12-02T00:00:00-05:00');
+    expect(r.avisos.join('\n')).toContain('7001');
+  });
+
+  it('avisa de los códigos por minutos y de los que no traen conteos', async () => {
+    const r = await con({
+      certificados: [
+        { ...CERTIFICADOS[0], type: 'minutes', remainingCounts: null, remainingMinutes: 120 },
+        { ...CERTIFICADOS[0], certificate: 'P-2', remainingCounts: null },
+      ],
+    });
+    const avisos = r.avisos.join('\n');
+    expect(avisos).toMatch(/P-1.*minutes/);
+    expect(avisos).toContain('P-2');
+  });
+
+  it('una semana con 1000 citas o más se detiene (puede venir cortada)', async () => {
+    const mil = Array.from({ length: 1000 }, (_, i) => ({ ...CITA, id: 10_000 + i }));
+    await expect(con({ citas: mil }, undefined, '2027-01-10')).rejects.toThrow(/cortada/);
+  });
+
+  it('una cita que sale en dos semanas va una vez', async () => {
+    const cuenta = { n: 0 };
+    const c = cliente();
+    const doble: ClienteAcuity = {
+      async get(p, q) {
+        if (p === '/appointments') return cuenta.n++ < 2 ? [CITA] : [];
+        return c.get(p, q);
+      },
+    };
+    const r = await sacar(doble, '2027-01-20');
+    expect(r.reservas).toHaveLength(1);
   });
 });
