@@ -22,6 +22,7 @@
     "fotos:importar": "tsx scripts/importar-fotos-web.ts",
     "fotos:enteras": "tsx scripts/fotos-enteras.ts",
     "limpiar": "tsx scripts/limpiar.ts",
+    "acuity:sacar": "tsx scripts/acuity-sacar.ts",
     "reservas:cargar": "tsx scripts/reservas-cargar.ts",
     "reservas:paquete": "tsx scripts/reservas-paquete.ts",
     "avisos:llaves": "tsx scripts/avisos-llaves.ts",
