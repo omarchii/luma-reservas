@@ -113,9 +113,15 @@ export function armarPlan(datos: DatosAcuity, foto: FotoBase, opciones: { corte:
   const cuentas = juntarCuentas(d, previo.conAlgo, foto.existentes, foto.parecidas);
   const p = planearPaquetes(d, cuentas.alias, foto.tipos, corte);
   const ali = (c: string) => (c === '' ? '' : cuentas.alias.get(c) ?? c);
-  const noTraidas = new Set(cuentas.noTraidas.map((n) => n.correo));
+  const noTraidas = new Map(cuentas.noTraidas.map((n) => [n.correo, n]));
 
-  // La muestra (decisión 4, R13): ya tomada en LÜMA (por correo o celular) o repetida dentro del export.
+  // La muestra (decisión 4, R13): ya tomada en LÜMA (por correo o celular) o repetida dentro del export. El celular que se
+  // compara es el que `darPaqueteTx` revisará al aplicar (`muestraConMismoCelular`): el guardado en LÜMA si ya tiene cuenta
+  // (la corrida no se lo cambia; sin celular no se compara), o el de Acuity, que es el que se le escribe a una nueva. Su
+  // propia cuenta no hace falta apartarla: si ya tomó la muestra con ella, su correo ya está en `muestras.correos`.
+  const celularEnLuma = new Map(foto.parecidas.map((c) => [c.id, c.phone]));
+  const celularQueRevisa = (a: AlumnaPlan | undefined) =>
+    celular(a?.existente && celularEnLuma.has(a.existente.id) ? celularEnLuma.get(a.existente.id) : a?.telefono);
   const fuera: PaqueteFuera[] = [...p.fuera];
   const muestraFuera = new Set<string>();
   const conMuestra = new Set(foto.muestras.correos);
@@ -124,7 +130,7 @@ export function armarPlan(datos: DatosAcuity, foto: FotoBase, opciones: { corte:
     .filter((x) => x.tipo.isTrial)
     .sort((a, b) => porTexto(a.startsOn, b.startsOn) || porTexto(a.codigo, b.codigo));
   for (const m of muestras) {
-    const tel = celular(cuentas.alumnas.get(m.correo)?.telefono);
+    const tel = celularQueRevisa(cuentas.alumnas.get(m.correo));
     if (conMuestra.has(m.correo) || (tel !== '' && celularesConMuestra.has(tel))) {
       muestraFuera.add(m.codigo);
       fuera.push({ codigo: m.codigo, correo: m.correo, producto: m.producto, restantes: m.restantes === null ? 'ilimitado' : String(m.restantes), motivo: MUESTRA_TOMADA });
@@ -167,7 +173,13 @@ export function armarPlan(datos: DatosAcuity, foto: FotoBase, opciones: { corte:
     const yaEmpezo = studioInstant(r.fecha, r.hora).getTime() <= ahora;
 
     let motivo: MotivoFuera | null = null;
-    if (noTraidas.has(quien)) {
+    const noTraida = noTraidas.get(quien);
+    if (noTraida && paquete && yaEmpezo && noTraida.existente !== null) {
+      // R3 también aquí: usó el paquete de otra en una clase que ya pasó; se resta de ese paquete y T9 la anota con su
+      // cuenta (`noTraidas[].existente`), que el CHECK pide para `ya_paso`.
+      motivo = 'ya_paso';
+      avisos.push(`Su cuenta no se trae; la clase ya pasó y usaba el paquete ${paquete.codigo} de ${paquete.correo}: se resta de ese paquete`);
+    } else if (noTraida) {
       motivo = 'cuenta_no_traida';
       if (paquete && yaEmpezo) {
         avisos.push(`La clase ya pasó y usaba el paquete ${paquete.codigo} de ${paquete.correo}: esa clase vuelve a su saldo, revisar si la tomó`);
@@ -296,7 +308,11 @@ export function armarPlan(datos: DatosAcuity, foto: FotoBase, opciones: { corte:
   const desde = foto.clasesHasta === null ? corte : addDays(foto.clasesHasta, 1);
   const clasesQueFaltan = ultima !== '' && ultima >= desde ? { desde, hasta: ultima } : null;
 
-  const alumnas = [...cuentas.alumnas.values()].sort((a, b) => porTexto(a.correo, b.correo));
+  // Solo las cuentas que traen algo: un paquete del plan o una reserva que pide su cuenta (todas menos `sin_pago`, que
+  // puede ir sin ella; las de `cuenta_no_traida` y las `ya_paso` de una cuenta no traída no están en `alumnas`). Una cuenta
+  // se queda vacía cuando su muestra va a `fuera` sin reservas o cuando un pendiente de la primera pasada se resolvió.
+  const conAlgo = new Set([...paquetes.map((x) => x.correo), ...reservas.filter((x) => x.motivo !== 'sin_pago').map((x) => x.correo)]);
+  const alumnas = [...cuentas.alumnas.values()].filter((a) => conAlgo.has(a.correo)).sort((a, b) => porTexto(a.correo, b.correo));
   const pendientesVistos = new Map<string, Pendiente>();
   for (const x of [...cuentas.pendientes, ...p.pendientes]) pendientesVistos.set(`${x.tipo} ${x.clave}`, x);
 

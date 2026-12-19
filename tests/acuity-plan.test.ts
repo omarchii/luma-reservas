@@ -446,6 +446,90 @@ describe('armarPlan: el Apéndice R', () => {
   });
 });
 
+describe('armarPlan: arreglos de la revisión de T7', () => {
+  const ANA_LUMA = { id: 's-ana', email: 'ana@ejemplo.mx', nombreCanonico: 'ana prueba', gmail: '', active: true };
+  const conMuestra = (celular: string) => ({ correos: new Set<string>(), celulares: new Set([celular]) });
+  const dMuestra = () => datos({ paquetes: [paquete({ codigo: 'M-1', producto: 'Clase muestra', restantes: 1 })], reservas: [reserva({ idAcuity: 'A-M', codigo: 'M-1' })] });
+  const existenteConCelular = (phone: string | null, celular: string) =>
+    fotoDePrueba({ existentes: new Map([['ana@ejemplo.mx', { id: 's-ana', active: true }]]), parecidas: [{ ...ANA_LUMA, phone }], muestras: conMuestra(celular) });
+
+  it('muestra de una existente: A · el celular de LÜMA coincide con otra cuenta con muestra y el de Acuity no: a fuera', () => {
+    const plan = armar(dMuestra(), existenteConCelular('+52 998 000 1111', '529980001111'));
+    expect(plan.paquetes.map((x) => x.codigo)).not.toContain('M-1');
+    expect(plan.fuera).toContainEqual(expect.objectContaining({ codigo: 'M-1', motivo: MUESTRA_TOMADA }));
+    expect(de(plan, 'A-M')).toMatchObject({ entra: false, motivo: 'regla_del_paquete' });
+  });
+
+  it('muestra de una existente: B · el de Acuity coincide y el de LÜMA no (ni sin celular en LÜMA): se trae', () => {
+    for (const phone of ['+52 998 000 2222', null]) {
+      const plan = armar(dMuestra(), existenteConCelular(phone, '529981234567'));
+      expect(plan.paquetes.map((x) => x.codigo)).toEqual(['M-1']);
+      expect(de(plan, 'A-M').entra).toBe(true);
+    }
+  });
+
+  it('una nueva: su muestra se compara con el celular de Acuity, que es el que se le escribe', () => {
+    const plan = armar(dMuestra(), fotoDePrueba({ muestras: conMuestra('529981234567') }));
+    expect(plan.fuera.map((x) => x.codigo)).toEqual(['M-1']);
+  });
+
+  it('la cuenta que no trae nada (muestra a fuera sin reservas, o solo sin_pago) no queda en alumnas ni en los conteos', () => {
+    for (const reservas of [[], [reserva({ idAcuity: 'A-S', codigo: '' })]]) {
+      const d = datos({ paquetes: [paquete({ codigo: 'M-1', producto: 'Clase muestra', restantes: 1 })], reservas });
+      const plan = armar(d, fotoDePrueba({ muestras: { correos: new Set(['ana@ejemplo.mx']), celulares: new Set() } }));
+      expect(plan.paquetes).toEqual([]);
+      expect(plan.alumnas).toEqual([]);
+      expect(plan.conteos).toMatchObject({ alumnas_nuevas: 0, alumnas_existentes: 0 });
+      if (reservas.length > 0) expect(de(plan, 'A-S')).toMatchObject({ motivo: 'sin_pago', correo: 'ana@ejemplo.mx' });
+    }
+  });
+
+  it('se queda la que solo tiene una reserva codigo_ajeno o codigo_no_traido (el CHECK pide su cuenta)', () => {
+    const bea = { correo: 'bea@ejemplo.mx', nombre: 'Bea', telefono: '998 765 4321' };
+    const ajeno = armar(datos({
+      clientas: [...datosDePrueba().clientas, clienta('bea@ejemplo.mx', 'Bea', '998 765 4321')],
+      reservas: [reserva({ idAcuity: 'A-B', ...bea })],
+      decisiones: [GRUPO_D, { caso: 'codigo', clave: 'P-1', decision: 'de_quien_compro', correo: null }],
+    }));
+    expect(de(ajeno, 'A-B')).toMatchObject({ motivo: 'codigo_ajeno', correo: 'bea@ejemplo.mx' });
+    expect(ajeno.alumnas.map((a) => a.correo)).toEqual(['ana@ejemplo.mx', 'bea@ejemplo.mx']);
+
+    const noTraido = armar(datos({ paquetes: [], reservas: [reserva({ idAcuity: 'A-X', codigo: 'X-9' })] }));
+    expect(de(noTraido, 'A-X').motivo).toBe('codigo_no_traido');
+    expect(noTraido.alumnas.map((a) => a.correo)).toEqual(['ana@ejemplo.mx']);
+  });
+
+  it('una cuenta no_traer que usó el código de otra en una clase que ya pasó: ya_paso, y se resta del paquete de la dueña', () => {
+    const d = datos({
+      clientas: [...datosDePrueba().clientas, clienta('bea@ejemplo.mx', 'Bea', '998 765 4321')],
+      reservas: [
+        reserva({ idAcuity: 'A-1' }),
+        reserva({ idAcuity: 'A-B', fecha: C, hora: '08:00', correo: 'bea@ejemplo.mx', nombre: 'Bea', telefono: '998 765 4321' }),
+      ],
+      decisiones: [
+        GRUPO_D, { caso: 'codigo', clave: 'P-1', decision: 'de_quien_compro', correo: null },
+        { caso: 'cuenta_existente', correo: 'bea@ejemplo.mx', decision: 'no_traer' },
+      ],
+    });
+    const ahora = studioInstant(C, '10:00').toISOString();
+    const plan = armar(d, fotoDePrueba({ ahora, existentes: new Map([['bea@ejemplo.mx', { id: 's-bea', active: true }]]) }));
+    expect(de(plan, 'A-B')).toMatchObject({ entra: false, motivo: 'ya_paso', codigo: 'P-1', correo: 'bea@ejemplo.mx' });
+    expect(plan.noTraidas).toEqual([{ correo: 'bea@ejemplo.mx', existente: { id: 's-bea', active: true } }]);
+    // R = 5, N = 2, una ya pasó: 5 + 2 − 1 = 6; A-1 entra con una de ellas y quedan 5 de saldo, como en Acuity.
+    expect(paq(plan, 'P-1')).toMatchObject({ reservasDesdeCorte: 2, yaPaso: 1, clases: 6 });
+    expect(de(plan, 'A-1').entra).toBe(true);
+    expect(plan.alumnas.map((a) => a.correo)).toEqual(['ana@ejemplo.mx']);
+    cuadra(plan);
+
+    // Sin cuenta en LÜMA no hay a quién anotarla: se queda cuenta_no_traida con su aviso (y la clase vuelve al saldo).
+    const sinCuenta = armar(d, fotoDePrueba({ ahora }));
+    expect(sinCuenta.noTraidas).toEqual([{ correo: 'bea@ejemplo.mx', existente: null }]);
+    expect(de(sinCuenta, 'A-B').motivo).toBe('cuenta_no_traida');
+    expect(de(sinCuenta, 'A-B').avisos.join(' ')).toContain('vuelve a su saldo');
+    expect(paq(sinCuenta, 'P-1')).toMatchObject({ yaPaso: 0, clases: 7 });
+  });
+});
+
 describe('correosDeLosDatos', () => {
   it('los del export limpios y decididos, los que quedan en un par y los de las decisiones de código, sin repetir', () => {
     const d = datos({
