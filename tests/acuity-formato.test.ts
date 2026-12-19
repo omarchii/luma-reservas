@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { ErrorAcuity } from '@/lib/acuity/errores';
 import { leerDatos } from '@/lib/acuity/formato';
 import { assertFueraDelRepo } from '@/lib/acuity/rutas';
-import { carpetaTemporal, escribirDatos, EXPORTADO_EL, OMISION, type FilaCsv } from './helpers/acuity';
+import { carpetaTemporal, datosDePrueba, escribirDatos, EXPORTADO_EL, OMISION, type FilaCsv } from './helpers/acuity';
 
 type Parcial = Parameters<typeof escribirDatos>[1];
 
@@ -45,8 +45,15 @@ describe('leerDatos', () => {
       },
     ]);
     expect(d.mapa).toEqual([{ producto: '8 clases', tipoLuma: '8', nombreEnLuma: '', motivo: '' }]);
-    expect(d.decisiones).toEqual([]);
+    expect(d.decisiones).toEqual([{ caso: 'tipo_grupo', tipo: 'Reformer grupal' }]);
     expect(d.exportadoEl).toBe(EXPORTADO_EL);
+  });
+
+  it('datosDePrueba() es lo mismo que leerDatos da para la carpeta de omisión', async () => {
+    expect(await leer()).toEqual(datosDePrueba());
+    const otra = datosDePrueba({ decisiones: [] });
+    expect(otra.decisiones).toEqual([]);
+    expect(otra.paquetes).toEqual(datosDePrueba().paquetes);
   });
 
   it('pagada y cancelada en si dan true, y pagado_en_linea es entero', async () => {

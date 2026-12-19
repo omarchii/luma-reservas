@@ -41,7 +41,10 @@ export type ReservaAcuity = {
   tipo: string; coach: string; codigo: string; pagada: boolean; pagadoEnLineaCents: number;
   reservadaEl: string; cancelada: boolean; fila: number;
 };
-/** `no_se_trae` lleva su motivo en la columna `nombre_en_luma` (y entonces `nombreEnLuma` queda vacío). */
+/**
+ * `mapa-paquetes.csv` tiene tres columnas (spec §4.1). Con `tipo_luma = no_se_trae`, la tercera (`nombre_en_luma`)
+ * es el motivo por el que no se trae: va a `motivo`, y `nombreEnLuma` queda vacío. Con un tipo de LÜMA, `motivo` es ''.
+ */
 export type MapaPaquete = { producto: string; tipoLuma: string | 'no_se_trae'; nombreEnLuma: string; motivo: string };
 export type Decision =
   | { caso: 'correo'; clave: string; correo: string } // clave: un código de paquetes.csv o un id_acuity (R10)
@@ -50,6 +53,12 @@ export type Decision =
   | { caso: 'cuenta_existente'; correo: string; decision: 'no_traer' } // R12: no hay «usar»
   | { caso: 'codigo'; clave: string; decision: 'de_quien_reserva' | 'de_quien_compro'; correo: string | null } // R2
   | { caso: 'tipo_grupo'; tipo: string }; // R7
+/** Lo que impide la corrida real hasta que se decida (el seco sí corre y lo lista). Lo usan T4, T5 y T7. */
+export type Pendiente = {
+  tipo: 'sin_correo' | 'par' | 'cuenta_desactivada' | 'producto_sin_mapa' | 'codigo' | 'correo_en_mayusculas' | 'ya_importado';
+  clave: string;
+  detalle: string;
+};
 export type DatosAcuity = {
   clientas: Clienta[]; paquetes: PaqueteAcuity[]; reservas: ReservaAcuity[];
   mapa: MapaPaquete[]; decisiones: Decision[];

@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { escribirCsv } from '@/lib/acuity/csv';
-import { ARCHIVOS, ENCABEZADOS, type Archivo } from '@/lib/acuity/formato';
+import { ARCHIVOS, ENCABEZADOS, type Archivo, type DatosAcuity } from '@/lib/acuity/formato';
 
 /** Una fila de un CSV del formato propio: columna → valor. */
 export type FilaCsv = Record<string, string>;
@@ -13,7 +13,7 @@ export const EXPORTADO_EL = '2026-12-29T22:00:00-05:00';
 /**
  * Los cinco archivos con valores válidos y datos inventados: una clienta `ana@ejemplo.mx`, un paquete `P-1` de
  * `8 clases` con 5 restantes que vence el 2027-01-31, una reserva `A-1` el 2027-01-04 a las 08:00 con `P-1`, el mapa
- * `8 clases → 8` y sin decisiones.
+ * `8 clases → 8` y una sola decisión: el tipo de esa reserva es de grupo (R7: sin `tipo_grupo` el seco se niega).
  */
 export const OMISION: Record<Archivo, FilaCsv[]> = {
   clientas: [{ correo: 'ana@ejemplo.mx', nombre: 'Ana', apellido: 'Prueba', telefono: '998 123 4567' }],
@@ -31,8 +31,35 @@ export const OMISION: Record<Archivo, FilaCsv[]> = {
     },
   ],
   mapa: [{ producto: '8 clases', tipo_luma: '8', nombre_en_luma: '' }],
-  decisiones: [],
+  decisiones: [{ caso: 'tipo_grupo', clave: 'Reformer grupal', decision: '', dato: '' }],
 };
+
+/**
+ * Los mismos datos de omisión que `OMISION`, ya como `DatosAcuity` (sin pasar por archivos): lo que `leerDatos` da
+ * para la carpeta de omisión. Cada lista de `parcial` reemplaza entera a la de omisión.
+ */
+export function datosDePrueba(parcial: Partial<DatosAcuity> = {}): DatosAcuity {
+  return {
+    clientas: [{ correo: 'ana@ejemplo.mx', nombre: 'Ana', apellido: 'Prueba', telefono: '998 123 4567', fila: 2 }],
+    paquetes: [
+      {
+        codigo: 'P-1', correo: 'ana@ejemplo.mx', nombreDeQuien: 'Ana Prueba', producto: '8 clases', restantes: 5,
+        venceEl: '2027-01-31', compradoEl: '2026-12-01', tipos: ['Reformer grupal'], fila: 2,
+      },
+    ],
+    reservas: [
+      {
+        idAcuity: 'A-1', correo: 'ana@ejemplo.mx', nombre: 'Ana', apellido: 'Prueba', telefono: '998 123 4567',
+        fecha: '2027-01-04', hora: '08:00', tipo: 'Reformer grupal', coach: 'Coach Uno', codigo: 'P-1', pagada: false,
+        pagadoEnLineaCents: 0, reservadaEl: '2026-12-20T10:15:00-05:00', cancelada: false, fila: 2,
+      },
+    ],
+    mapa: [{ producto: '8 clases', tipoLuma: '8', nombreEnLuma: '', motivo: '' }],
+    decisiones: [{ caso: 'tipo_grupo', tipo: 'Reformer grupal' }],
+    exportadoEl: EXPORTADO_EL,
+    ...parcial,
+  };
+}
 
 /** Una carpeta nueva y vacía en el temporal del sistema (nunca dentro del repo). */
 export function carpetaTemporal(): Promise<string> {
