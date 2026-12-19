@@ -164,12 +164,12 @@ En LÜMA, el paquete queda así:
 |---|---|
 | `typeId` | El del `tipo_luma` del mapa. |
 | `name` | `nombre_en_luma`, o el del tipo. |
-| `classes` | `R + N` (nulo en Ilimitado). Es lo que se le da hoy, no lo que compró hace semanas: así se cumple el invariante 3 sin movimientos de más, y el historial no inventa clases tomadas. La barra del panel empieza llena. |
+| `classes` | `R + N` (nulo en Ilimitado). Es lo que se le da hoy, no lo que compró hace semanas: así se cumple el invariante 3 sin movimientos de más, y el historial no inventa clases tomadas. El historial dice «El estudio le dio» con estas clases (por ejemplo, 7, aunque el paquete se llame «8 clases»). |
 | `startsOn` | `comprado_el`, o C si no se sabe. Nunca después de C. |
 | `expiresOn` | El último día útil: `vence_el` o, sin vencimiento, C + la vigencia del tipo de LÜMA **[PREGUNTA-2]**. Si una reserva de Acuity hecha con ese código cae después, se recorre hasta esa reserva: Acuity la aceptó, y el estudio la respeta. |
 | `validityDays` | `expiresOn − startsOn`, en días. Así cuadra con el invariante 5, y una pausa recorre bien el vencimiento. |
 | `origin` | `script`. Es el origen del sistema que ya existe. El vínculo con Acuity se guarda aparte (sección 9). |
-| Movimiento | `alta` por `R + N`, con actor `sistema` y la nota `Acuity <código>`. |
+| Movimiento | `alta` por `R + N`, con actor `sistema` y sin nota (`darPaqueteTx` no la recibe). El código queda en `acuity_import_package`. |
 
 Se da con `darPaqueteTx` (con `startsOn` dado, no entra en fila), así pasa por la misma revisión de la muestra que cualquier paquete.
 
@@ -258,9 +258,9 @@ El seco nunca abre una transacción de escritura. Contra producción, lo corre *
    - Hay pendientes.
    - Ese `plan_hash` ya se aplicó.
    - Sin `--plan`.
-2. Toma el candado del horario. Crea las clases que faltan (7.5).
-3. **Vuelve a armar el plan con la base de ese momento.** Si su `plan_hash` no es el aprobado (alguien reservó o se dio de alta entre el seco y la corrida), se detiene, deshace todo y enseña la diferencia. Lo que se escribe es exactamente lo que se revisó.
-4. Bloquea, en este orden, las clases de las reservas que entran (`lockClasses`, de menor a mayor) y luego a cada alumna. Es el mismo orden de la app (clase, luego alumna), así no se traba con una reserva que llegue a la vez.
+2. Toma el candado del horario y, ya con él, revisa que ese `plan_hash` no se haya aplicado. Crea las clases que faltan (7.5).
+3. Bloquea, en este orden, las clases de las reservas que entran (`lockClasses`, de menor a mayor) y luego a cada alumna existente. Es el mismo orden de la app (clase, luego alumna), así no se traba con una reserva que llegue a la vez.
+4. **Ya con los candados, vuelve a armar el plan con la base de ese momento.** Si su `plan_hash` no es el aprobado (alguien reservó o se dio de alta entre el seco y la corrida), se detiene, deshace todo y enseña la diferencia. Lo que se escribe es exactamente lo que se revisó.
 5. Por alumna:
    - La crea o la encuentra.
    - Le da sus paquetes (`darPaqueteTx`).
@@ -277,7 +277,7 @@ El seco nunca abre una transacción de escritura. Contra producción, lo corre *
 
 Va dentro de la corrida y también suelto, en solo lectura (`pnpm acuity:cuadre --corrida <id>`). Revisa siete cosas:
 
-1. Por cada paquete traído: su saldo (suma de movimientos) = `R` + sus reservas que no entraron, sin contar las de `codigo_ajeno` (que suben el de la dueña) ni las de `sin_pago`.
+1. Por cada paquete de clases traído: su saldo (suma de movimientos) = `R` + las reservas con su código que no entraron, **incluidas** las de `codigo_ajeno` (Acuity se las descontó a la dueña) y **sin** las de `ya_paso` (ver §16, R3). En un Ilimitado, el saldo esperado es 0. En la suelta, R = 0 y N = 1.
 2. Por cada paquete traído: su vencimiento = el del plan, y `startsOn + validityDays = expiresOn`.
 3. Cada reserva `entro` existe, está `reservada`, en la clase y el paquete del plan, con un reformer en uso.
 4. Las cuentas totales: Σ saldos de lo traído = Σ `R` + Σ reservas que no entraron con paquete. Σ reservas `entro` + Σ `no_entro` = Σ reservas desde C del export (sin canceladas).
@@ -337,3 +337,59 @@ Para el usuario y las dueñas, juntas en `research/revisiones/acuity-estado.md`:
 - **PREGUNTA-4:** traer solo a quien tiene algo (recomendado) o a todas las clientas.
 - **PREGUNTA-5:** los certificados de regalo por monto y los paquetes de privadas: ¿cuántos hay y cómo se honran?
 - **PREGUNTA-6:** el plan de Acuity (ABIERTO-3).
+
+## 16. Correcciones de la revisión aparte (2026-12-19, Opus high)
+
+**Esta sección manda sobre lo anterior** donde no coincida. Cada renglón responde a un hallazgo de la revisión, con su número (R1 a R25). Las secciones 7.2, 10.2 y 10.3 ya están corregidas en su lugar.
+
+**Saldos** (que nadie pierda ni gane clases):
+
+- **R1 · Todas las citas futuras, no solo enero.** Acuity descuenta de `R` todas las citas futuras con el código, también las de febrero. El export de citas va **desde C sin fecha final** (en el API, `maxDate` = C + 1 año, paginado por semanas). Se importan todas las reservas desde C; las clases que falten se crean hasta la última (7.5). El seco falla si `paquetes.csv` y `reservas.csv` no salieron del mismo corte (los dos llevan la hora del export).
+- **R2 · El código usado por otra persona es un pendiente, no `codigo_ajeno` automático.** El correo de un código en Acuity es el de quien lo compró. Un paquete regalado o una alumna que reserva con otro correo caerían mal. Cada código con reservas de otro correo es un pendiente `codigo`, que se decide en `decisiones.csv` (`caso=codigo`, `clave=<código>`) con una de dos respuestas:
+  - `de_quien_reserva`: el paquete pasa a quien reserva. Si lo usan dos personas distintas, se nombra a quién (`dato=<correo>`).
+  - `de_quien_compro`: queda como `codigo_ajeno`; la clase vuelve al saldo de quien compró.
+
+  Los correos de quien reserva entran a la búsqueda de pares.
+- **R3 · `ya_paso` no da clase.** Una clase desde C que ya empezó al aplicar la tomó (o la perdió) la alumna en el estudio. No suma a `classes`: se le dan `R + N − (sus ya_paso)`. El cuadre la descuenta, y el informe pide a recepción «verificar si vino». Con C = D y la corrida la noche del 29 no debería haber ninguna; si el seco ve alguna, lo avisa arriba del resumen.
+- **R4 · Ilimitado y suelta en el cuadre.** El saldo esperado de un Ilimitado es **0**, y va fuera de la suma del punto 4. En la suelta `suelta:<id>`, R = 0 y N = 1.
+- **R6 · Pagada en el estudio.** Una cita sin código con `pagada=si` (pagó en efectivo o con tarjeta en recepción, aunque `pagado_en_linea` sea 0) recibe su suelta, como la pagada en línea. Solo `pagada=no` y sin código es `sin_pago`.
+- **R9 · La suelta no vence el día de su clase.** Su vencimiento es siempre `max(día de la reserva, C + vigencia de la suelta)`, entre o no la reserva. Así no pierde lo pagado si cancela a tiempo.
+
+**Qué entra y con qué motivo:**
+
+- **R5 · Motivos que faltaban.** `MotivoFuera` suma dos, con su texto para recepción:
+  - `codigo_no_traido`: el código venció, su producto es `no_se_trae`, o no está en la hoja de saldos. Texto: «Su reserva usaba un paquete que no se trajo (<motivo>): revisar con ella».
+  - `cuenta_no_traida`: su cuenta quedó con `no_traer`. Texto: «Su cuenta no se trajo: atenderla a mano».
+
+  Van también en el CHECK de `acuity_import_booking` y en el punto 4 del cuadre, para que Σ entro + Σ no_entro = Σ del export siempre.
+- **R7 · Solo las citas de clase de grupo.** `decisiones.csv` lleva la lista de tipos de grupo (`caso=tipo_grupo`, `clave=<tipo de Acuity>`), que se cierra con [ABIERTO-6]. Las citas de otros tipos (privadas y demás) no entran al plan ni cuentan en N. Salen aparte, en `reservas-otras.csv`. Sin ningún `tipo_grupo` decidido, el seco se niega.
+
+**Cuentas:**
+
+- **R10 · La decisión de correo va por código y por id de cita**, no por nombre: `caso=correo`, `clave=<código>` o `clave=<id_acuity>`, `dato=<correo>`. `paquetes.csv` no trae teléfono, y dos clientas con el mismo nombre chocarían.
+- **R11 · Pares también contra LÜMA.** Se buscan teléfono, nombre y Gmail canónico también contra las cuentas que ya existen en LÜMA (la foto), y dan pendiente `par`. Una cuenta de LÜMA con mayúsculas en el correo no se alcanza al entrar por código, que busca el correo en minúsculas exactas. Por eso es pendiente `correo_en_mayusculas`, y se arregla antes en el panel con «Corregir datos», que lo guarda en minúsculas.
+- **R12 · Cuenta desactivada.** Solo dos decisiones:
+  - `no_traer`: su reserva sale con `cuenta_no_traida`.
+  - Reactivarla antes en el panel.
+
+  No hay «usar». Si una cuenta se desactiva entre el seco y la corrida, el error de `lockStudent` se convierte en un `ErrorAcuity` que lo dice.
+- **R13 · La muestra dentro del mismo export.** El plan revisa la muestra también entre filas del export: dos cuentas nuevas con el mismo celular, o dos códigos de muestra de la misma alumna. La segunda va a `fuera` con «ya tomó su clase muestra», y no truena a media corrida.
+- **R23 · Las de `sin_pago` no crean cuenta.** Si una clienta solo trae una reserva `sin_pago`, no se le crea cuenta ni entra a pares. Su fila de `acuity_import_booking` va con `student_id` nulo, y el informe la nombra con los datos de Acuity.
+
+**Corrida y entorno:**
+
+- **R8 · Avisos del reloj la misma noche.** El cuadre no puede evitar lo que el reloj manda después de confirmar: «tu paquete vence» y los recordatorios de las clases del 30. Esto es **[PREGUNTA-7]**. Recomendado: el mensaje del estudio sale en T0, la tarde del 29 («desde mañana reservas en la app»), y los avisos del reloj se dejan, porque son los de siempre.
+- **R15 · Cómo llegan los scripts a producción.** `railway connect` abre `psql` y no le da `DATABASE_URL` a un script. El camino que ya usan los scripts de producción es `USAR_URL_PUBLICA=1` con `DATABASE_PUBLIC_URL` (`scripts/_env.ts`). **[PREGUNTA-8]**: usarlo esa noche, o encender el acceso público solo durante la corrida y apagarlo después. La guía (T12) escribe el comando real, y el ensayo (T14) lo prueba.
+- **R16 · La hoja de saldos se llena después de T0**, en el camino B. Si se llena antes, lo que cambie entre la hoja y T0 rompe R + N. El seco cruza cada código usado en las citas contra la hoja, y la tabla de §13 pone el llenado después del congelado.
+- **R24 · Una segunda corrida.**
+  - La foto lee los códigos e ids ya importados (`acuity_import_package.code` y `acuity_import_booking.acuity_id`). Si el seco encuentra uno, da el error «El código P-1 ya se trajo en la corrida del <fecha>», en vez de dejar que reviente el índice único.
+  - `acuity:cuadre` suelto vale **antes de abrir**: después, las reservas de las alumnas cambian los saldos. La guía lo dice.
+- **R25 · La lista de espera.** Al importar una reserva se cierran las entradas de espera de esa alumna en esa clase, como en `bookTx` (`closeOwnEntries`, y luego `retryOffers` u `offerFreePlaces`). La foto no cuenta como ocupado el reformer que su propia oferta le aparta.
+
+**Detalles del código:**
+
+- **R18:** la foto lee la muestra con su propia consulta (sin anulados), porque `muestraTomadaTx` pide `Tx`.
+- **R19:** sin nota en el movimiento (corregido en 7.2).
+- **R20:** el historial dice «El estudio le dio» con `R + N` clases. Que el nombre del paquete diga otro número que el total traído es **[PREGUNTA-9]**. Cambiar lo que se ve pide un dibujo; por omisión se queda así.
+- **R21:** el tope del Ilimitado por día cuenta todas sus clases de ese día, en LÜMA y en el plan, no solo las del paquete importado.
+- **R22:** la prueba de falla a media corrida usa un gancho de prueba (`_fallarEn`), no `vi.spyOn` sobre una exportación.

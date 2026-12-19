@@ -8,7 +8,7 @@
 
 **Tech Stack:** Next.js 16 / TypeScript, Drizzle sobre Postgres, zod 4, vitest con PGlite (`createTestDb`) y `test:pg` con `embedded-postgres`, `tsx` para los scripts.
 
-**Spec:** `docs/superpowers/specs/2026-12-19-acuity-minimo-design.md`. Este plan no repite sus porqués. Las marcas **[ABIERTO-n]** y **[PREGUNTA-n]** son las de la spec.
+**Spec:** `docs/superpowers/specs/2026-12-19-acuity-minimo-design.md`, con su **§16 (correcciones de la revisión)**, que manda. **Antes de cada tarea, lee el «Apéndice R» al final de este plan: manda sobre la tarea donde no coincida.** Este plan no repite sus porqués. Las marcas **[ABIERTO-n]** y **[PREGUNTA-n]** son las de la spec.
 
 ---
 
@@ -770,3 +770,59 @@ El estado anota los conteos, sin nombres ni correos.
 4. `git -C W log --format=%B reservas-3a..HEAD | grep -ci claude` da 0. Subir la rama, sin esperar ni pedir OK.
 5. CI en verde (sin Red: lote de servidor).
 6. Estado: «Lista, espera el lote R3», con lo que quedó abierto. Correr `uso-por-modelo.py` desde el inicio del bloque y anotar el reparto.
+
+## Apéndice R · cambios de la revisión aparte (2026-12-19), por tarea
+
+Manda sobre las tareas de arriba. Los números R1 a R25 son los de la spec §16.
+
+**Contrato:**
+
+- `MotivoFuera` suma `codigo_no_traido` y `cuenta_no_traida` (R5). También van en `ACUITY_MOTIVOS` y en el CHECK de T2.
+- `Decision` cambia así:
+  - `{ caso: 'correo'; clave: string; correo: string }`: la clave es un código o un `id_acuity` (R10).
+  - Nuevo `{ caso: 'codigo'; clave: string; decision: 'de_quien_reserva' | 'de_quien_compro'; correo: string | null }` (R2).
+  - Nuevo `{ caso: 'tipo_grupo'; tipo: string }` (R7).
+  - `cuenta_existente` solo admite `no_traer` (R12).
+- `Pendiente.tipo` suma `codigo`, `correo_en_mayusculas` y `ya_importado` (R2, R11, R24).
+- `FotoBase` suma:
+  - `codigosImportados: Map<string, string>` (código → fecha de su corrida) y `idsImportados` (R24);
+  - `parecidas: { id, email, phone, nombreCanonico, gmail }[]`, las cuentas de LÜMA que se parecen, para R11;
+  - `muestras`: `{ correos: Set<string>, celulares: Set<string> }` con consulta propia, sin `muestraTomadaTx` (R13, R18);
+  - `apartadas: Map<claseKey, Map<studentId, reformerId>>`: las ofertas propias en pie (R25).
+- `PaquetePlan` suma `yaPaso: number` (R3); `clases = R + N − yaPaso`.
+
+**Por tarea:**
+
+- **T1:** `pagada`, `cancelada` y la hora del export (`exportado_el`, misma en `paquetes.csv` y `reservas.csv`; error si difieren, R1). Las decisiones nuevas en el lector.
+- **T2:** los motivos nuevos en el CHECK; `student_id` nulo solo para `sin_pago` y `cuenta_no_traida`.
+- **T4:**
+  - Pares también contra `foto.parecidas` (R11). Pendiente `correo_en_mayusculas` cuando `lower(email) = correo` pero `email ≠ correo`.
+  - Las de `sin_pago` no entran a `conAlgo` (R23); los correos de quien reserva con código ajeno, sí (R2).
+  - Pruebas nuevas: un par contra una existente; mayúsculas; desactivada con `no_traer`.
+- **T5:**
+  - N cuenta solo las citas de los tipos `tipo_grupo` (R7).
+  - Suelta también con `pagada=si` sin código (R6). Su vencimiento es `max(día, C + vigencia)` (R9), con R = 0 y N = 1 (R4).
+  - `codigo` decidido (R2): `de_quien_reserva` pasa el paquete a ese correo antes de juntar cuentas.
+  - Códigos de cuentas `no_traer` → `fuera`.
+  - Pruebas nuevas, una por cada regla.
+- **T7:**
+  - Las citas que no son de grupo van a `reservas-otras` (R7).
+  - Motivos `codigo_no_traido` y `cuenta_no_traida` (R5).
+  - `ya_paso` resta de `clases` del paquete (R3).
+  - La muestra entre filas del export (R13).
+  - El tope del Ilimitado con todas sus clases del día (R21): `usados` suma todas sus reservas en pie de ese día en LÜMA y las ya entradas del plan, y `pickPackage` recibe todos sus paquetes. Se exige que el elegido sea el del código; si no, `regla_del_paquete`.
+  - Error del seco si un código o `id_acuity` ya está importado (R24).
+  - Sin ningún `tipo_grupo`, el seco se niega (R7).
+- **T8:** `que_hacer` de los motivos nuevos y de `ya_paso` («La clase ya pasó: verificar si vino»). Archivo `reservas-otras.csv`. Si el seco ve alguna `ya_paso`, el aviso va arriba del resumen.
+- **T9:**
+  - «Ya se aplicó» va **después** del candado del horario (R17).
+  - El error de `lockStudent` se convierte en `ErrorAcuity` (R12).
+  - `expectedBalance`: 0 en Ilimitado; en paquetes de clases, R + no entraron con su código (incluido `codigo_ajeno`) sin `ya_paso` (R3, R4, R14).
+  - Al importar cada reserva, `closeOwnEntries` y luego `retryOffers` u `offerFreePlaces`, como `bookTx` (R25).
+  - La prueba #7 usa el gancho `_fallarEn: number` de las opciones de prueba (R22).
+  - La #11 espera el texto de `loQueSeLleva` con `classes = R + N`, por ejemplo 7 (R20).
+  - Prueba nueva: un Ilimitado con una reserva que no entra cuadra en 0 (R4).
+- **T10 y T12:**
+  - Producción por `USAR_URL_PUBLICA=1` y `DATABASE_PUBLIC_URL` (`scripts/_env.ts`), según la respuesta a [PREGUNTA-8] (R15). `acuity:aplicar` reconoce que la base no es local por esa variable o por el host.
+  - La guía dice que `acuity:cuadre` suelto vale antes de abrir (R24), que la hoja de saldos se llena después de T0 (R16) y lo de los avisos del reloj según [PREGUNTA-7] (R8).
+- **T11a:** `--hasta` por omisión C + 365 días (R1).
