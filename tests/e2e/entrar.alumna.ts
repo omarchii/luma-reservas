@@ -169,7 +169,9 @@ test.describe('Entrar', () => {
   test('«Escribe tu código»: si ya escribió un número antes de los 15 segundos, lo de Spam espera', async ({ page }) => {
     await page.clock.install();
     await visit(page, '/entrar');
-    const correo = correoDe(page, 'spam-espera');
+    // Un correo que deja la frase entera en todas las máquinas: con «spam-espera-compu@prueba.mx», en Linux la frase mide 397 y
+    // al renglón de computadora le caben 392 (448 de la fila, menos la ✕ y su espacio), y sale solo el correo, como debe.
+    const correo = correoDe(page, 'spam-esp');
     await pedirCodigo(page, correo);
     const hoja = page.getByRole('dialog');
     await expect(hoja).toHaveCSS('translate', 'none');
