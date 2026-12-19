@@ -1,3 +1,4 @@
+import { AnchoPagina } from '@/components/kit/ancho-pagina';
 import { PageHead } from '@/components/kit/page-head';
 import { Hueso } from '@/components/panel/forma';
 import { CELDA, TITULO, TITULOS } from './tabla-clases';
@@ -18,7 +19,7 @@ const rem = (px: number) => `${px / 16}rem`;
 
 export default function CargandoPaquetes() {
   return (
-    <div className="cargando-tarde mx-auto flex w-full max-w-[1280px] flex-col gap-4 lg:gap-6">
+    <AnchoPagina className="cargando-tarde flex flex-col gap-4 lg:gap-6">
       <PageHead eyebrow="Ajustes" eyebrowPhoneOnly title="Paquetes" />
       <div className="@container/paqs">
         {/* Tarjetas (b3-vit y b3-pq con p14e-hq): 12 entre ellas, alto mínimo 164, al centro, 10 entre los huesos. */}
@@ -71,6 +72,6 @@ export default function CargandoPaquetes() {
           </table>
         </div>
       </div>
-    </div>
+    </AnchoPagina>
   );
 }

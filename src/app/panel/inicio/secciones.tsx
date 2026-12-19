@@ -55,12 +55,12 @@ export const SeccionTeEsperan: Pieza = async ({ now, quien, permisos }) => {
 export const SeccionHacerAlgo: Pieza = async ({ now, permisos, conFicha: yaLeida }) => {
   const hoy = studioDate(now);
   const perms = new Set(permisos);
-  // Lo que se lee solo afina: la clase de «Pasar lista», la ficha de «Mi perfil» y los días de «Reservar» (los mismos que ve
-  // la alumna, como «Reservarle» de su ficha). Si no se pudo, los demás círculos salen igual; reservar, con el día de hoy.
+  // Lo que se lee solo afina: la clase de «Pasar lista», la ficha de «Mi perfil» y los días de «Reservar» y «Cancelar» (los
+  // mismos que ve la alumna, como «Reservarle» de su ficha). Si no se pudo, los demás círculos salen igual; reservar, con el día de hoy.
   const r = await runEquipoRead(async (e) => ({
     conFicha: e.coachId !== null,
     sigue: perms.has('lista.pasar') && e.coachId !== null ? claseQueSigue(await clasesDeHoy(db, e, now)) : null,
-    dias: perms.has('reservas.alumnas') ? diasQueVe(hoy, await getBookingRules(db), await diasAbiertos(db, hoy)) : [hoy],
+    dias: perms.has('reservas.alumnas') || perms.has('clases.cancelar') ? diasQueVe(hoy, await getBookingRules(db), await diasAbiertos(db, hoy)) : [hoy],
   }), 'inicio:hacer-algo');
   const { conFicha: leida, sigue, dias } = r.ok ? r.data : { conFicha: false, sigue: null, dias: [hoy] };
   const conFicha = yaLeida ?? leida;

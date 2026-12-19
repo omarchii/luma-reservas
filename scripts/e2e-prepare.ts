@@ -1724,10 +1724,18 @@ async function main() {
       const lunesAbrir = addDays(armado, -diaSemC(armado));
       const primero = (pide: (d: string) => boolean) => sinVer.find((d) => d < lunesAbrir && pide(d)) ?? sinVer.find(pide);
       const abrirYa = sinVer[0];
+      // Para la pista «Solo / Desde» de «Abrir ya»: `conPista` es el segundo día sin abrir sin contar `abrirYa` (que una prueba abre)
+      // y `anteriorPista` el primero: ninguna prueba abre ninguno de los dos, así la pista siempre sale. Se toman directo de la
+      // lista (sin `primero`), antes que los demás, y quedan fuera de `agregar` y `sinAbrir`; también entran en `comparte`, como el
+      // resto de los días reservados.
+      const libres = sinVer.filter((d) => d !== abrirYa);
+      const anteriorPista = libres[0];
+      const conPista = libres[1];
+      const propios = (d: string) => d !== abrirYa && d !== anteriorPista && d !== conPista;
       // Martes o jueves: su tarde es de Andrea (`SEED_SCHEDULE`), sin cuenta. Su primera clase de Andrea se cancela: hueco.
-      const agregar = primero((d) => d !== abrirYa && [1, 3].includes(diaSemC(d)));
-      const sinAbrir = primero((d) => d !== abrirYa && d !== agregar);
-      if (!abrirYa || !agregar || !sinAbrir) throw new Error(`Datos de Clases: faltan días sin abrir con clases (hoy ${hoy}, armado hasta ${armado}: ${sinVer.join(', ')}).`);
+      const agregar = primero((d) => propios(d) && [1, 3].includes(diaSemC(d)));
+      const sinAbrir = primero((d) => propios(d) && d !== agregar);
+      if (!abrirYa || !agregar || !sinAbrir || !conPista || !anteriorPista) throw new Error(`Datos de Clases: faltan días sin abrir con clases (hoy ${hoy}, armado hasta ${armado}: ${sinVer.join(', ')}).`);
       const [hueco] = await db.select({ id: classSession.id, startsAt: classSession.startsAt }).from(classSession).where(and(eq(classSession.localDate, agregar), eq(classSession.coachId, andreaC))).orderBy(asc(classSession.startsAt)).limit(1);
       if (!hueco) throw new Error(`Datos de Clases: el ${agregar} no tiene clase de Andrea para dejar un hueco.`);
       await canceladaC([hueco.id], 'clase');
@@ -1846,7 +1854,18 @@ async function main() {
         for (const { d } of await db.selectDistinct({ d: classSession.localDate }).from(t).innerJoin(classSession, eq(classSession.id, t.classId)).where(and(gte(classSession.localDate, sinVer[0]), lte(classSession.localDate, armado)))) conGente.add(d);
       const lunesDeSemana = sinVer.some((d) => d >= lunesAbrir && !conGente.has(d)) ? lunesAbrir : addDays(lunesAbrir, -7);
       const enEsaSemana = (d: string) => d >= lunesDeSemana && d < addDays(lunesDeSemana, 7);
-      const semanaAbrir = { lunes: lunesDeSemana, comparte: [abrirYa, agregar, sinAbrir].some(enEsaSemana), seQuedan: [...conGente].filter(enEsaSemana).sort() };
+      // Dos clases del horario de un día que las alumnas ya ven (`visto`), las dos últimas, para las pruebas de la clase que
+      // deben ENTRAR a ella: en un día sin abrir, tocar una clase abre «Abrir esta clase» (crítica 1, F1), así que `reservar`
+      // (días de `lejos`) no sirve. Solo se leen: ninguna prueba las cancela ni las cierra, y no se crea ninguna clase nueva.
+      const delVisto = await db
+        .select({ id: classSession.id, startsAt: classSession.startsAt })
+        .from(classSession)
+        .where(and(eq(classSession.localDate, visto), eq(classSession.status, 'programada')))
+        .orderBy(desc(classSession.startsAt))
+        .limit(2);
+      if (delVisto.length < 2) throw new Error(`Datos de Clases: el ${visto} (el día que ya ven) no tiene dos clases programadas para las pruebas que entran a la clase (hoy ${hoy}).`);
+      const [entraOtra, entraLibre] = delVisto.map((c) => datoDeClase(c.id, c.startsAt));
+      const semanaAbrir = { lunes: lunesDeSemana, comparte: [abrirYa, agregar, sinAbrir, anteriorPista, conPista].some(enEsaSemana), seQuedan: [...conGente].filter(enEsaSemana).sort() };
 
       Object.assign(clasesJson, {
         hoy, lunes, vistaHasta, armadoHasta: armado,
@@ -1858,9 +1877,11 @@ async function main() {
         },
         coachSinClases: nombreC(addDays(pasado, -1)),
         visto: nombreC(visto),
+        entra: { ...nombreC(visto), libre: entraLibre, otra: entraOtra },
         abrirYa: nombreC(abrirYa),
         agregar: { ...nombreC(agregar), hora: horaC(hueco.startsAt), etiqueta: etiquetaC(horaC(hueco.startsAt)) },
         sinAbrir: nombreC(sinAbrir),
+        conPista: nombreC(conPista),
         semanaAbrir,
         reservar: { ...nombreC(diaReservar), libre: res['09:00'], llena: res['10:00'] },
         reservarGasta: { ...nombreC(diaGasta), primera: { computadora: gasta['08:00'], telefono: gasta['09:00'] }, ganado: gasta['10:00'], corte: gasta['11:00'] },
@@ -1885,6 +1906,16 @@ async function main() {
 
     // Permisos (plan de Ajustes, B1 y B2): seis puestos, uno sin nadie, y Paola sin puesto, solo para sus capturas.
     if (process.env.CAPTURAS_PERMISOS) await (await import('./e2e-datos-permisos')).prepararPermisosCapturas(db, hash);
+
+    // «Promoción de enero» también en la corrida normal de pruebas: tests/e2e/paquetes.spec.ts espera la sección «Ya no se
+    // venden». Sin las cuatro alumnas de abajo (cambiarían las listas de Alumnas) y sin CAPTURAS (la red no cambia).
+    if (!process.env.CAPTURAS) {
+      const { packageType } = await import('../src/db/schema');
+      await db
+        .insert(packageType)
+        .values({ key: 'promo-enero', name: 'Promoción de enero', subtitle: 'Solo este mes', priceCents: 180000, classes: 10, validityDays: 30, visible: false, sortOrder: 7 })
+        .onConflictDoNothing();
+    }
 
     // Ajustes › Paquetes (plan de Ajustes, C4; bloque 13): los tres que no se venden del dibujo (p13-faltantes.js:38-40),
     // para las capturas con «No se vende». Solo con CAPTURAS_AJUSTES: la red de hoy (CAPTURAS sola) no cambia.

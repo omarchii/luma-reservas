@@ -3,6 +3,7 @@
 import { WifiOff } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useTransition } from 'react';
+import { AnchoPagina } from '@/components/kit/ancho-pagina';
 import { useLectura } from '@/components/panel/use-lectura';
 import { Button } from '@/components/ui/button';
 import { hrefAlumnas, hrefDeLaLista, leerDireccionAlumnas, type DireccionAlumnas } from '@/lib/panel/alumnas/direccion';
@@ -56,21 +57,23 @@ export default function ErrorDeAlumnas({ retry, reset }: { error: unknown; retry
 
   return (
     <HojasDeAlumnasProvider contexto={contexto}>
-      {/* La misma caja que la lista (`VistaLista`, `loading.tsx`): `@container/lista` decide dónde va el buscador. */}
-      <section aria-label="Alumnas" className="@container/lista flex min-w-0 flex-col gap-4 lg:gap-6">
-        <Cabeza antetitulo="El estudio" buscadorEnCelular />
-        <Tropiezo
-          alerta
-          icono={<WifiOff aria-hidden />}
-          titulo="No pudimos traer a las alumnas"
-          texto="Revisa tu internet y vuelve a intentar."
-          accion={
-            <Button variant="secondary" loading={pendiente} onClick={reintentar}>
-              Intentar de nuevo
-            </Button>
-          }
-        />
-      </section>
+      {/* La misma caja que la lista (`VistaLista`, `loading.tsx`): el tope de 1280 y `@container/lista`, que decide dónde va el buscador. */}
+      <AnchoPagina>
+        <section aria-label="Alumnas" className="@container/lista flex min-w-0 flex-col gap-4 lg:gap-6">
+          <Cabeza antetitulo="El estudio" buscadorEnCelular />
+          <Tropiezo
+            alerta
+            icono={<WifiOff aria-hidden />}
+            titulo="No pudimos traer a las alumnas"
+            texto="Revisa tu internet y vuelve a intentar."
+            accion={
+              <Button variant="secondary" loading={pendiente} onClick={reintentar}>
+                Intentar de nuevo
+              </Button>
+            }
+          />
+        </section>
+      </AnchoPagina>
     </HojasDeAlumnasProvider>
   );
 }

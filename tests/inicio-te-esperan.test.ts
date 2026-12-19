@@ -194,17 +194,16 @@ describe('quién ve cada tarjeta', () => {
   it('cambios de perfil: el nombre corto, como en el resto del panel', async () => {
     await db.update(teamMember).set({ name: 'Valeria de Santiago Ruiz' }).where(eq(teamMember.id, studio.coachId));
     const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId });
-    await submitProfileChange(db, coach, { bio: 'Uno.', certification: '', photoId: null }, { send: async () => {}, defer: () => {} });
+    await submitProfileChange(db, coach, { bio: 'Uno.', certification: '', photoId: null });
     expect(await FUENTES.perfiles(db, await makeEquipo(db, 'duena'))).toEqual([expect.objectContaining({ nombre: 'Valeria' })]);
   });
 
   it('cambios de perfil: con lo que cambió y la fecha en que se pidió, no la de su última corrección', async () => {
     const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId });
-    const sinCorreo = { send: async () => {}, defer: () => {} };
-    const { id } = await submitProfileChange(db, coach, { bio: 'Uno.', certification: '', photoId: null }, sinCorreo);
+    const { id } = await submitProfileChange(db, coach, { bio: 'Uno.', certification: '', photoId: null });
     const pedida = at('2026-12-07', '10:00');
     await db.update(profileChangeRequest).set({ createdAt: pedida, updatedAt: pedida }).where(eq(profileChangeRequest.id, id));
-    await submitProfileChange(db, coach, { bio: 'Dos.', certification: 'Pilates Reformer', photoId: null }, sinCorreo); // la corrige
+    await submitProfileChange(db, coach, { bio: 'Dos.', certification: 'Pilates Reformer', photoId: null }); // la corrige
     const [r] = await db.select().from(profileChangeRequest).where(eq(profileChangeRequest.id, id));
     expect(r.updatedAt.getTime()).toBeGreaterThan(pedida.getTime());
     expect(await FUENTES.perfiles(db, await makeEquipo(db, 'duena'))).toEqual([

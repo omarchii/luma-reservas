@@ -1,3 +1,4 @@
+import { AnchoPagina } from '@/components/kit/ancho-pagina';
 import { NoAccess } from '@/components/shell/no-access';
 import { can, requireMember } from '@/lib/session';
 import { TeamMemberForm } from '../team-member-form';
@@ -10,5 +11,9 @@ import { TeamMemberForm } from '../team-member-form';
 export default async function NuevaFichaPage() {
   const member = await requireMember(); // cada página verifica; el layout no basta
   if (!can(member, 'equipo.editar')) return <NoAccess />;
-  return <TeamMemberForm />;
+  return (
+    <AnchoPagina>
+      <TeamMemberForm />
+    </AnchoPagina>
+  );
 }

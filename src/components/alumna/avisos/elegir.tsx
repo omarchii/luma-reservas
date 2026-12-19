@@ -1,6 +1,6 @@
 'use client';
 
-import { Bell, Info, Lock, Mail, Smartphone } from 'lucide-react';
+import { Bell, Info, Lock, Smartphone } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useId, useRef, useState, type Ref } from 'react';
 import { pushKeyAction, removeDeviceAction, saveDeviceAction, savePrefsAction } from '@/app/alumna/_acciones/avisos';
@@ -279,9 +279,7 @@ export function ElegirAvisos({ prefs: inicial, correo, icono }: { prefs: NoticeP
           ) : fila === 'bloqueado' ? (
             <li className={cn(SUB, 'flex-col items-start gap-1')}>
               <b className="font-medium text-ink">Cómo activarlos</b>
-              <span>
-                {como((s) => s)} Mientras, te llegan por correo.
-              </span>
+              <span>{como((s) => s)}</span>
             </li>
           ) : null}
           {fila === 'instalar' ? (
@@ -291,12 +289,6 @@ export function ElegirAvisos({ prefs: inicial, correo, icono }: { prefs: NoticeP
               <Link href="/instalar" className={cn(aTextLink, 'shrink-0')}>
                 <span>Ver cómo</span>
               </Link>
-            </li>
-          ) : null}
-          {fila === 'no-disponible' ? (
-            <li className={SUB}>
-              <Mail aria-hidden className="size-4 shrink-0" strokeWidth={2} />
-              <span className="min-w-0 flex-1">Aquí te llegan por correo.</span>
             </li>
           ) : null}
           <li className={RENGLON}>

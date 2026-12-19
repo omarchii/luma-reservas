@@ -21,7 +21,7 @@ const libre = (n: number): LugarEquipo => ({ reformer: { id: `rf${n}`, number: n
 const acceso = { ver: true, esSuya: false, pasarLista: true, corregirLista: true, salud: false, nota: true, cancelar: true, mover: true, cambiarCoach: true, reservar: true, entrega: true };
 const clase = {
   id: 'k1', localDate: '2026-12-09', time: '10:00', startsAt: new Date('2026-12-09T16:00:00Z'), durationMinutes: 50, status: 'programada', terminada: false,
-  cancelReason: null, movidaDe: null, coach, ocupados: 0, lugares: [1, 2, 3, 4, 5].map(libre), nota: null, fila: [], acceso, cancelada: null, ofreceLugar: false, siSeCancela: null,
+  cancelReason: null, movidaDe: null, coach, ocupados: 0, lugares: [1, 2, 3, 4, 5].map(libre), nota: null, fila: [], acceso, cancelada: null, ofreceLugar: false, siSeCancela: null, abiertaSola: false, cerrable: false,
 } as ClaseEquipo;
 const regina = { id: 'rc', name: 'Regina', lastName: 'Canul' };
 const nada = () => {};

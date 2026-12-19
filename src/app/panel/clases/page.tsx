@@ -12,7 +12,7 @@ import { existeElMuestrario } from '@/lib/panel/muestrario';
 import { getPhotoStorage } from '@/lib/photos/storage';
 import { requirePanelSession } from '@/lib/session';
 import { medir } from '@/lib/tiempos';
-import { claseAction, diaAction, semanaAction, ventanaDeDiasAction } from './actions';
+import { claseAction, diaAction, diasCerradosAction, semanaAction, ventanaDeDiasAction } from './actions';
 import { ClasesVista, type Leido } from './clases-vista';
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
@@ -40,9 +40,11 @@ async function armarClases(searchParams: Props['searchParams']) {
   // Solo en pruebas y nunca en producción (cambio aceptado 21 de la madre): la misma puerta que el muestrario.
   const fallar = existeElMuestrario(process.env) ? sp.fallar : undefined;
   const caida = { ok: false as const, message: 'No pudimos cargar esto.' };
-  const [ventana, dia, clase, semana, foto] = await Promise.all([
+  const [ventana, dia, cerrados, clase, semana, foto] = await Promise.all([
     fallar === 'ventana' ? caida : ventanaDeDiasAction(),
     fallar === 'dia' ? caida : diaAction(dir.dia),
+    // Con el día, qué días de su semana están cerrados (crítica 1, decisión 1): los siete días de computadora.
+    fallar === 'dia' ? caida : diasCerradosAction(dir.dia),
     dir.clase && dir.vista === 'dia' ? (fallar === 'clase' ? caida : claseAction(dir.clase)) : null,
     dir.vista === 'semana' ? (fallar === 'semana' ? caida : semanaAction(dir.semana ?? lunesDe(dir.dia))) : null,
     dir.vista === 'semana' ? fotoDelEstudio() : null,
@@ -55,6 +57,8 @@ async function armarClases(searchParams: Props['searchParams']) {
       ventana={ventana.data}
       permisos={[...permisos]}
       dia={leido(dia)}
+      // Sin poder leerlos, ninguno: los siete días dicen «Sin abrir» como su día (el día enseña su propio error).
+      cerrados={cerrados.ok ? cerrados.data : []}
       clase={!clase || (!clase.ok && (clase.message === NO_ENCONTRADA || clase.message === SIN_PERMISO)) ? null : leido(clase)}
       semana={semana ? leido(semana) : null}
       foto={foto}

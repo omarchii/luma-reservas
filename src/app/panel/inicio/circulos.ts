@@ -1,6 +1,6 @@
 import { partesDe } from '@/components/shell/nav-items';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
-import { HREF_ALUMNAS, HREF_SEMANA, hrefDeClase, hrefDelDia } from '@/lib/equipo/inicio/enlaces';
+import { HREF_ALUMNAS, HREF_SEMANA, hrefDeClase } from '@/lib/equipo/inicio/enlaces';
 import { ENTRADAS_ALUMNAS } from '@/lib/panel/entradas-alumnas';
 import { sinClasesNiAlumnas } from '@/lib/panel/inicio-puesto';
 import type { PermissionKey } from '@/lib/permissions/catalog';
@@ -43,7 +43,14 @@ const REGLAS: { clave: ClaveCirculo; nombre: string; sale: (c: Caso) => boolean;
   // Reservar es en una clase que se ve (`acceso`): sin ver clases, la hoja no tendría ninguna.
   { clave: 'reservar', nombre: 'Reservar', sale: ({ permisos: p }) => p.has('reservas.alumnas') && (p.has('clases.ver_todas') || p.has('clases.ver_propias')), href: () => null },
   { clave: 'nueva', nombre: 'Nueva alumna', sale: (c) => c.permisos.has('alumnas.alta') && c.destinos.alta, href: () => null },
-  { clave: 'cancelar', nombre: 'Cancelar clase', sale: (c) => c.permisos.has('clases.cancelar') && c.destinos.clases, href: (c) => hrefDelDia(c.hoy) },
+  // «Cancelar» abre su hoja aquí mismo (crítica 1, F9; spec §10): cancelar la reserva de una alumna (`reservas.alumnas`) o
+  // toda la clase (`clases.cancelar`); en las dos hay que ver clases (lee el día con `diaAction`). Así también Recepción.
+  {
+    clave: 'cancelar',
+    nombre: 'Cancelar',
+    sale: ({ permisos: p, destinos }) => (p.has('clases.cancelar') || p.has('reservas.alumnas')) && (p.has('clases.ver_todas') || p.has('clases.ver_propias')) && destinos.clases,
+    href: () => null,
+  },
   {
     clave: 'vender',
     nombre: 'Vender paquete',

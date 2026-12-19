@@ -249,11 +249,14 @@ export type DatosClases = {
     /** La clase de Angelia donde Laura trae salud (`CLASES_E2E.saludPasada`). */
     saludPasada: { dia: string; clase: string };
   };
-  coachSinClases: DiaE2E; visto: DiaE2E; abrirYa: DiaE2E; sinAbrir: DiaE2E;
+  coachSinClases: DiaE2E; visto: DiaE2E; abrirYa: DiaE2E; sinAbrir: DiaE2E; conPista: DiaE2E;
   agregar: DiaE2E & { hora: string; etiqueta: string };
-  /** `comparte`: algún día de `abrirYa`, `agregar` o `sinAbrir` cae en esta semana (regla 10). */
+  /** `comparte`: algún día de `abrirYa`, `agregar`, `sinAbrir` o de la pista (`anteriorPista`, `conPista`) cae en esta semana
+   * (regla 10). Hoy ninguna prueba lo lee: la de la semana ya corre aparte y al final (`semana-abrir`, playwright.config.ts). */
   /** `seQuedan`: los días de esa semana con reservas o lista de espera; «Deshacer» los deja abiertos. */
   semanaAbrir: { lunes: string; comparte: boolean; seQuedan: string[] };
+  /** Dos clases de un día que ya ven, para lo que debe entrar a la clase (en un día sin abrir, tocarla abre «Abrir esta clase»). */
+  entra: DiaE2E & { libre: ClaseE2E; otra: ClaseE2E };
   reservar: DiaE2E & { libre: ClaseE2E; llena: ClaseE2E };
   /** Un sábado solo para lo que sí se reserva (B9): sus cuatro clases empiezan vacías. `primera`, una por tamaño. */
   reservarGasta: DiaE2E & { primera: Record<'computadora' | 'telefono', ClaseE2E>; ganado: ClaseE2E; corte: ClaseE2E };

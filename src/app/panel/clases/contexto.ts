@@ -5,6 +5,7 @@ import type { Turno } from '@/lib/booking/turno';
 import type { AlumnaDeLaClase } from '@/lib/equipo/alumna-clase';
 import type { ClaseEquipo, ReservaEquipo } from '@/lib/equipo/dia';
 import type { PermissionKey } from '@/lib/permissions/catalog';
+import type { ClaseSola } from '@/lib/panel/clases/clase-sola';
 import type { DireccionClases } from '@/lib/panel/clases/direccion';
 import type { RenglonDeshecho } from '@/lib/panel/clases/semana';
 import type { VentanaDeDias } from '@/lib/panel/clases/ventana';
@@ -28,6 +29,11 @@ export type HojaDeClases =
    */
   | { tipo: 'reabrir'; dia: string; parte: ParteDelDia; ids: string[]; horas: string[] }
   | { tipo: 'abrir-ya'; dia: string }
+  /**
+   * «¿Abrir solo esta clase?» y «¿Cerrar esta clase?» (crítica 1, F1). `desde`: de dónde se tocó, para que «Ver la clase» la
+   * abra como siempre (en el día, `abrirClase`; en la semana, `ir` a su día con la clase).
+   */
+  | { tipo: 'abrir-clase' | 'cerrar-clase'; clase: ClaseSola; desde: 'dia' | 'semana' }
   /** Lo que no regresó al «Deshacer» la semana (`des8`): se abre desde el aviso, aunque ya se esté viendo el día. */
   | { tipo: 'deshecho'; renglones: RenglonDeshecho[] };
 

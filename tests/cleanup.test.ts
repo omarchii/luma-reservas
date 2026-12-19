@@ -231,36 +231,16 @@ describe('corrida diaria', () => {
     }
   });
 
-  it('cuando faltan 20 días para que venza el token, le escribe al desarrollador una vez por semana', async () => {
+  // Crítica del panel, F8 (correo 22): ya no se le escribe a nadie. Se sigue guardando cuándo vence.
+  it('guarda cuándo vence el token y ya no manda correo', async () => {
     const spy = log();
     try {
       const now = new Date('2026-11-18T12:00:00Z');
       const exp = new Date(now.getTime() + 20 * DAY);
-      await runMaintenanceIfDue({ db, storage, publisher: publisher(exp), developerEmail: 'dev@prueba.mx', repo: 'dueno/luma-web', now });
-      expect(mail.sendEmail).toHaveBeenCalledTimes(1);
-      const msg = mail.sendEmail.mock.calls[0][0] as { to: string; subject: string; text: string };
-      expect(msg.to).toBe('dev@prueba.mx');
-      expect(msg.subject).toBe('El botón Publicar de LÜMA deja de funcionar pronto');
-      expect(msg.text).toContain('dueno/luma-web');
+      await runMaintenanceIfDue({ db, storage, publisher: publisher(exp), now });
       expect(await readState<string>(db, 'github.token_vence')).toBe(exp.toISOString());
-      expect(await readState<string>(db, 'github.token_aviso')).toBe(now.toISOString());
-      // Al día siguiente ya no, a la semana sí.
-      await runMaintenanceIfDue({ db, storage, publisher: publisher(exp), developerEmail: 'dev@prueba.mx', now: new Date(now.getTime() + DAY) });
-      expect(mail.sendEmail).toHaveBeenCalledTimes(1);
-      await runMaintenanceIfDue({ db, storage, publisher: publisher(exp), developerEmail: 'dev@prueba.mx', now: new Date(now.getTime() + 7 * DAY) });
-      expect(mail.sendEmail).toHaveBeenCalledTimes(2);
-    } finally {
-      spy.mockRestore();
-    }
-  });
-
-  it('sin correo del desarrollador no manda nada', async () => {
-    const spy = log();
-    try {
-      const now = new Date();
-      await runMaintenanceIfDue({ db, storage, publisher: publisher(new Date(now.getTime() + 5 * DAY)), now });
+      await runMaintenanceIfDue({ db, storage, publisher: publisher(exp), now: new Date(now.getTime() + 7 * DAY) });
       expect(mail.sendEmail).not.toHaveBeenCalled();
-      expect(await readState(db, 'github.token_aviso')).toBeNull();
     } finally {
       spy.mockRestore();
     }
@@ -274,9 +254,9 @@ describe('corrida diaria', () => {
       const exp = new Date(now.getTime() + 10 * DAY);
       await runMaintenanceIfDue({ db, storage, publisher: publisher(exp), now });
       const failing = { tokenExpiration: async () => Promise.reject(new Error('caído')) } as unknown as Publisher;
-      await runMaintenanceIfDue({ db, storage, publisher: failing, developerEmail: 'dev@prueba.mx', now: new Date(now.getTime() + DAY) });
-      expect(mail.sendEmail).toHaveBeenCalledTimes(1);
+      expect(await runMaintenanceIfDue({ db, storage, publisher: failing, now: new Date(now.getTime() + DAY) })).toBe(true);
       expect(await readState<string>(db, 'github.token_vence')).toBe(exp.toISOString());
+      expect(mail.sendEmail).not.toHaveBeenCalled();
     } finally {
       spy.mockRestore();
       err.mockRestore();

@@ -1,251 +1,151 @@
+import type { DatosAviso } from '@/lib/avisos/datos';
+import { addDays, laHora, studioDate, studioTime, timeLabel } from '@/lib/booking/time';
+import { diaConNumero, fechaLarga } from '@/lib/fechas-es';
+import { capitalizar } from '@/lib/text';
+import { fotoCoachUrl } from './assets';
 import type { EmailMessage } from './drivers';
-import type { EmailFooter } from './footer';
-import { joinEs } from '@/lib/text';
-import { renderEmail } from './layout';
+import { plantillaCambio, plantillaCambioSencilla, plantillaClase, plantillaCodigo, plantillaCuenta, type BaseDelCorreo } from './layout';
+import { renderEmail } from './layout-anterior';
 
-export function accountEmail(opts: { kind: 'invite' | 'reset'; name: string; url: string; footer: EmailFooter; assetsBase: string }): Omit<EmailMessage, 'to'> {
-  const { name, url, footer, assetsBase } = opts;
+/*
+ * Los correos que se quedan (primera crítica del panel, F8): asuntos, vistas previas y textos del dibujo (luma-docs,
+ * critica-panel-2026-12-15/correos/fuente/plantillas.js, objeto CORREOS), con El boleto (`layout.ts`).
+ * Coordinación con `reservas-acceso` (spec §11.5): la rama que se una segunda pasa sus correos nuevos de la alumna a
+ * El boleto, aquí, con `plantillaCodigo` (un código) o `plantillaCuenta` (un enlace o un aviso de su cuenta), igual que
+ * estos. Los tres de la contraseña que ya trajo A1: el código va con `plantillaCodigo`; «Creaste» y «Cambiaste» siguen
+ * con «La diéresis» (`layout-anterior.ts`) hasta que El boleto tenga su dibujo aprobado.
+ */
+type Correo = Omit<EmailMessage, 'to'>;
+
+/** 17 y 18: invitación al equipo y contraseña nueva (panel). */
+export function accountEmail(opts: { kind: 'invite' | 'reset'; name: string; url: string } & BaseDelCorreo): Correo {
   if (opts.kind === 'invite') {
-    const subject = 'Ya eres parte del equipo de LÜMA';
-    return {
-      subject,
-      ...renderEmail({
-        subject,
-        preheader: 'Elige tu contraseña para entrar. La invitación vence en 24 horas.',
-        eyebrow: 'Invitación al equipo',
-        heading: subject,
-        intro: [`Hola, ${name}: te agregaron al equipo del estudio. Para entrar por primera vez solo falta que elijas tu contraseña.`],
-        button: { label: 'Elegir mi contraseña', url },
-        details: [
-          { label: 'Vence', value: 'En 24 horas a partir de este correo' },
-          { label: 'Después', value: `Entras cuando quieras en ${new URL(url).host}` },
-        ],
-        after: ['Si se te pasa la hora, pídele a quien te invitó que te mande otra invitación.'],
-        fallbackLink: true,
-        help: '¿No esperabas esta invitación o algo no cuadra?',
-        signoff: 'Qué gusto tenerte con nosotras,',
-        reason: 'Recibes este correo porque alguien de LÜMA Pilates te invitó al equipo del estudio con esta dirección.',
-        footer,
-        assetsBase,
-      }),
-    };
+    return plantillaCuenta(
+      {
+        asunto: 'Ya eres parte del equipo de LÜMA',
+        previa: 'Elige tu contraseña para entrar. Tienes 24 horas.',
+        titulo: 'Ya eres parte del equipo',
+        parrafos: [`Hola, ${opts.name}. Elige tu contraseña y entra al panel del estudio.`],
+        boton: { label: 'Elegir mi contraseña', url: opts.url },
+        ligaCopiar: true,
+        nota: 'El botón sirve 24 horas. Si se te pasa, pide otra invitación a quien te invitó.',
+      },
+      opts,
+    );
   }
-  const subject = 'Cambia tu contraseña de LÜMA';
-  return {
-    subject,
-    ...renderEmail({
-      subject,
-      preheader: 'Pediste cambiar tu contraseña. El enlace vence en 24 horas.',
-      eyebrow: 'Tu cuenta',
-      heading: 'Elige una contraseña nueva',
-      intro: [`Hola, ${name}: pediste cambiar tu contraseña. Elige una nueva con el botón.`],
-      button: { label: 'Cambiar mi contraseña', url },
-      details: [{ label: 'Vence', value: 'En 24 horas a partir de este correo' }],
-      after: ['Si no lo pediste, ignora este correo: tu contraseña sigue igual.'],
-      fallbackLink: true,
-      help: '¿Algo no cuadra?',
-      signoff: 'Nos vemos en el estudio,',
-      reason: 'Recibes este correo porque alguien pidió cambiar la contraseña de tu cuenta de LÜMA Pilates.',
-      footer,
-      assetsBase,
-    }),
-  };
+  return plantillaCuenta(
+    {
+      asunto: 'Cambia tu contraseña de LÜMA',
+      previa: 'Elige una nueva. Tienes 24 horas.',
+      titulo: 'Elige una contraseña nueva',
+      parrafos: [`Hola, ${opts.name}. Pediste cambiar tu contraseña del panel.`],
+      boton: { label: 'Cambiar mi contraseña', url: opts.url },
+      ligaCopiar: true,
+      nota: 'El botón sirve 24 horas. Si no lo pediste, ignora este correo: tu contraseña sigue igual.',
+    },
+    opts,
+  );
 }
 
-/** A una alumna, al correo nuevo: el código para cambiar su correo en Mis datos. Sin enlace, como el de entrar. */
-export function emailChangeCodeEmail(opts: { code: string; minutes: number; footer: EmailFooter; assetsBase: string }): Omit<EmailMessage, 'to'> {
-  const subject = `${opts.code} es tu código para cambiar tu correo`;
-  return {
-    subject,
-    ...renderEmail({
-      subject,
-      preheader: `Escríbelo en Mis datos para entrar a LÜMA con este correo. Vence en ${opts.minutes} minutos.`,
-      eyebrow: 'Tu cuenta',
-      heading: 'Tu código para cambiar tu correo',
-      intro: ['Escribe este código en Mis datos, en la app de LÜMA. Desde ese momento entras con este correo.'],
-      details: [
-        { label: 'Código', value: opts.code },
-        { label: 'Vence', value: `En ${opts.minutes} minutos` },
-      ],
-      after: ['Si no lo pediste, ignora este correo: tu cuenta sigue con el correo de antes.'],
-      help: '¿Algo no cuadra?',
-      signoff: 'Nos vemos en el estudio,',
-      reason: 'Recibes este correo porque alguien quiere usarlo en su cuenta de LÜMA Pilates.',
-      footer: opts.footer,
-      assetsBase: opts.assetsBase,
-    }),
-  };
+/** 2: a una alumna, al correo nuevo, el código para cambiar su correo en Mis datos. Sin enlace, como el de entrar. */
+export function emailChangeCodeEmail(opts: { code: string; minutes: number } & BaseDelCorreo): Correo {
+  return plantillaCodigo(
+    {
+      asunto: `${opts.code} es tu código para cambiar tu correo`,
+      previa: `Escríbelo en Mis datos. Vence en ${opts.minutes} minutos.`,
+      titulo: 'Tu código para cambiar tu correo',
+      codigo: opts.code,
+      sub: `Escríbelo en Mis datos. Vence en ${opts.minutes} minutos`,
+      nota: 'Si no lo pediste, ignora este correo: tu cuenta sigue igual.',
+    },
+    opts,
+  );
 }
 
-/** Al correo nuevo: confirmar que es suyo. Hasta entonces entra con el de siempre. */
-export function emailChangeEmail(opts: { name: string; url: string; footer: EmailFooter; assetsBase: string }): Omit<EmailMessage, 'to'> {
-  const subject = 'Confirma tu correo de LÜMA';
-  return {
-    subject,
-    ...renderEmail({
-      subject,
-      preheader: 'Con este correo vas a entrar al panel. El enlace vence en 24 horas.',
-      eyebrow: 'Tu cuenta',
-      heading: 'Confirma tu correo',
-      intro: [`Hola, ${opts.name}: de ahora en adelante vas a entrar al panel con este correo. Confírmalo con el botón; tu contraseña sigue igual.`],
-      button: { label: 'Confirmar mi correo', url: opts.url },
-      details: [{ label: 'Vence', value: 'En 24 horas a partir de este correo' }],
-      after: ['Si no sabes de qué se trata, ignora este correo: no cambia nada.'],
-      fallbackLink: true,
-      help: '¿Algo no cuadra?',
-      signoff: 'Nos vemos en el estudio,',
-      reason: 'Recibes este correo porque alguien de LÜMA Pilates lo puso como el correo de tu cuenta.',
-      footer: opts.footer,
-      assetsBase: opts.assetsBase,
-    }),
-  };
+/** 19: al correo nuevo, confirmar que es suyo. Hasta entonces entra con el de siempre. */
+export function emailChangeEmail(opts: { name: string; url: string } & BaseDelCorreo): Correo {
+  return plantillaCuenta(
+    {
+      asunto: 'Confirma tu correo de LÜMA',
+      previa: 'Con este correo vas a entrar al panel. Tienes 24 horas.',
+      titulo: 'Confirma tu correo',
+      parrafos: [`Hola, ${opts.name}. Con este correo vas a entrar al panel. Tu contraseña sigue igual.`],
+      boton: { label: 'Confirmar mi correo', url: opts.url },
+      ligaCopiar: true,
+      nota: 'El botón sirve 24 horas. Si no sabes de qué se trata, ignora este correo.',
+    },
+    opts,
+  );
 }
 
-/** Al correo de antes, cuando el cambio ya quedó (del panel o de la app de la alumna). No dice cuál es el nuevo. */
-export function emailChangedEmail(opts: { name: string; donde?: 'panel' | 'app'; footer: EmailFooter; assetsBase: string }): Omit<EmailMessage, 'to'> {
-  const subject = 'Cambió tu correo de LÜMA';
-  const a = opts.donde === 'app' ? 'a la app de LÜMA' : 'al panel';
-  return {
-    subject,
-    ...renderEmail({
-      subject,
-      preheader: `Desde hoy entras ${a} con otro correo.`,
-      eyebrow: 'Tu cuenta',
-      heading: 'Cambió tu correo',
-      intro: [
-        // Desde la app, Entrar crea la cuenta si el correo no existe: con el de antes quedaría en una cuenta vacía (lo
-        // decidió el usuario el 2026-12-05, spec 2A, sección 11). El panel no crea cuentas así.
-        `Hola, ${opts.name}: desde hoy entras ${a} con tu correo nuevo. ${opts.donde === 'app' ? 'Este ya no sirve para entrar; con él se crearía una cuenta aparte.' : 'Este ya no sirve para entrar.'}`,
-        // Desde la app (2f, 2026-12-04): que no se preocupe por lo demás. El del panel no lo lleva.
-        ...(opts.donde === 'app' ? ['Tus clases, tu paquete y tus datos siguen igual.'] : []),
-      ],
-      help: '¿No fuiste tú?',
-      signoff: 'Nos vemos en el estudio,',
-      reason: 'Recibes este correo porque era el de tu cuenta de LÜMA Pilates.',
-      footer: opts.footer,
-      assetsBase: opts.assetsBase,
-    }),
-  };
+/** 3 y 20: al correo de antes, cuando el cambio ya quedó (de la app de la alumna o del panel). No dice cuál es el nuevo. */
+export function emailChangedEmail(opts: { name: string; donde?: 'panel' | 'app' } & BaseDelCorreo): Correo {
+  const app = opts.donde === 'app';
+  const wa = opts.footer.whatsapp;
+  return plantillaCuenta(
+    {
+      asunto: 'Cambió el correo de tu cuenta',
+      previa: app ? 'Desde hoy entras a la app con tu correo nuevo.' : 'Desde hoy entras al panel con tu correo nuevo.',
+      titulo: 'Cambió tu correo',
+      // Desde la app, Entrar crea la cuenta si el correo no existe: con el de antes quedaría en una cuenta vacía (lo
+      // decidió el usuario el 2026-12-05, spec 2A, sección 11). El panel no crea cuentas así.
+      parrafos: app
+        ? [`Hola, ${opts.name}. Desde hoy entras a la app con tu correo nuevo. Si entras con este, se crea una cuenta aparte.`, 'Tus clases y tu paquete siguen igual.']
+        : [`Hola, ${opts.name}. Desde hoy entras al panel con tu correo nuevo. Este ya no sirve para entrar.`],
+      // Sin WhatsApp en los datos del estudio no hay a dónde escribir: ni la pregunta ni el botón (como la ayuda de antes).
+      ...(wa ? { pregunta: '¿No fuiste tú?', boton: { label: 'Escribir por WhatsApp', url: wa.url } } : {}),
+    },
+    opts,
+    { sinWhatsApp: true },
+  );
 }
 
-/** Para el desarrollador: el token con que el botón Publicar arranca el build en GitHub está por vencer (o venció). */
-export function tokenEmail(opts: { daysLeft: number; repo: string; footer: EmailFooter; assetsBase: string }): Omit<EmailMessage, 'to'> {
-  const gone = opts.daysLeft < 0;
-  const days = (n: number) => `${n} ${n === 1 ? 'día' : 'días'}`;
-  const subject = gone ? 'El botón Publicar de LÜMA dejó de funcionar' : 'El botón Publicar de LÜMA deja de funcionar pronto';
-  const when = gone
-    ? `El token de GitHub que usa el botón Publicar venció hace ${days(-opts.daysLeft)}.`
-    : opts.daysLeft === 0
-      ? 'El token de GitHub que usa el botón Publicar vence hoy.'
-      : `El token de GitHub que usa el botón Publicar vence en ${days(opts.daysLeft)}.`;
-  const repo = opts.repo || 'el repo de la web';
-  const steps = [
-    `Crea un token nuevo de grano fino en GitHub, solo para ${repo}, con el permiso Actions en lectura y escritura y vigencia de 1 año.`,
-    'Ponlo en Railway, en la variable GITHUB_TOKEN_PUBLICAR.',
-    'Anota la fecha de vencimiento nueva en el README del sistema.',
-  ];
-  return {
-    subject,
-    ...renderEmail({
-      subject,
-      preheader: when,
-      eyebrow: 'Aviso para el desarrollador',
-      heading: subject,
-      intro: [`${when} Mientras tanto, el botón Publicar en mi página del panel no podrá actualizar la web.`],
-      details: steps.map((value, i) => ({ label: `Paso ${i + 1}`, value })),
-      reason: 'Recibes este aviso porque tu correo está en CORREO_DESARROLLADOR del sistema de LÜMA.',
-      footer: opts.footer,
-      assetsBase: opts.assetsBase,
-    }),
-  };
-}
-
-/** A quien revisa solicitudes: una coach mandó una propuesta nueva para su perfil. */
-export function requestEmail(opts: { name: string; coach: string; changes: string[]; url: string; footer: EmailFooter; assetsBase: string }): Omit<EmailMessage, 'to'> {
-  const what = joinEs(opts.changes);
-  const subject = `${opts.coach} propone un cambio a su perfil`;
-  return {
-    subject,
-    ...renderEmail({
-      subject,
-      preheader: `Quiere cambiar ${what}. Revísalo cuando puedas para que no se quede esperando.`,
-      eyebrow: 'Equipo',
-      heading: subject,
-      intro: [`Hola, ${opts.name}: ${opts.coach} quiere cambiar ${what} de su perfil en la página. Nada cambia hasta que lo apruebes y publiques.`],
-      button: { label: 'Revisar la propuesta', url: opts.url },
-      after: ['Puedes aprobarlo tal cual, ajustarlo o pedirle un cambio.'],
-      fallbackLink: true,
-      signoff: 'Nos vemos en el estudio,',
-      reason: 'Recibes este correo porque en tu cuenta de LÜMA tienes encendido "Cuando una coach propone un cambio". Lo apagas en Cuenta.',
-      footer: opts.footer,
-      assetsBase: opts.assetsBase,
-    }),
-  };
-}
-
-/** A la alumna: el código de 6 números para entrar. Lo pide ella en ese momento, así que sale siempre (no es un aviso). */
-export function codeEmail(opts: { code: string; minutes: number; footer: EmailFooter; assetsBase: string }): Omit<EmailMessage, 'to'> {
+/** 1: a la alumna, el código de 6 números para entrar. Lo pide ella en ese momento: sale siempre (no es un aviso). */
+export function codeEmail(opts: { code: string; minutes: number } & BaseDelCorreo): Correo {
   // El código va en el asunto: se alcanza a leer en el aviso del teléfono sin abrir el correo.
-  const subject = `${opts.code} es tu código de LÜMA`;
-  return {
-    subject,
-    ...renderEmail({
-      subject,
-      preheader: `Escríbelo en la app para entrar. Vence en ${opts.minutes} minutos.`,
-      eyebrow: 'Tu cuenta',
-      heading: 'Tu código para entrar',
-      intro: ['Escribe este código en la app de LÜMA para entrar a tu cuenta. Si es tu primera vez, con él queda creada.'],
-      details: [
-        { label: 'Código', value: opts.code },
-        { label: 'Vence', value: `En ${opts.minutes} minutos` },
-      ],
-      after: ['Si no lo pediste, ignora este correo: nadie entra a tu cuenta sin el código.'],
-      help: '¿Algo no cuadra?',
-      signoff: 'Nos vemos en el estudio,',
-      reason: 'Recibes este correo porque alguien pidió entrar a LÜMA Pilates con esta dirección.',
-      footer: opts.footer,
-      assetsBase: opts.assetsBase,
-    }),
-  };
+  return plantillaCodigo(
+    {
+      asunto: `${opts.code} es tu código de LÜMA`,
+      previa: `Vence en ${opts.minutes} minutos.`,
+      titulo: 'Tu código para entrar',
+      codigo: opts.code,
+      sub: `Vence en ${opts.minutes} minutos`,
+      nota: 'Si no lo pediste, ignora este correo.',
+    },
+    opts,
+  );
 }
 
-/** A una alumna: el código para crear o cambiar su contraseña (acceso, página 2, «Los correos»). Sin enlace, como el de entrar. */
-export function passwordCodeEmail(opts: { code: string; minutes: number; tiene: boolean; footer: EmailFooter; assetsBase: string }): Omit<EmailMessage, 'to'> {
+/**
+ * A una alumna: el código para crear o cambiar su contraseña (acceso, página 2, «Los correos»). Sin enlace, como el
+ * de entrar. Plantilla «código» como el 2 (`codigo_correo` del dibujo): la vista previa y el renglón bajo el código son
+ * la vista previa aprobada en acceso; título, asunto y nota, los de acceso.
+ */
+export function passwordCodeEmail(opts: { code: string; minutes: number; tiene: boolean } & BaseDelCorreo): Correo {
   const verbo = opts.tiene ? 'cambiar' : 'crear';
   // El código va en el asunto: se alcanza a leer en el aviso del teléfono sin abrir el correo.
-  const subject = `${opts.code} es tu código para tu contraseña de LÜMA`;
-  return {
-    subject,
-    ...renderEmail({
-      subject,
-      preheader: `Escríbelo en la app para ${verbo} tu contraseña. Vence en ${opts.minutes} minutos.`,
-      eyebrow: 'Tu cuenta',
-      heading: 'Tu código para tu contraseña',
-      intro: [`Escribe este código en la app de LÜMA para ${verbo} tu contraseña.`],
-      details: [
-        { label: 'Código', value: opts.code },
-        { label: 'Vence', value: `En ${opts.minutes} minutos` },
-      ],
+  return plantillaCodigo(
+    {
+      asunto: `${opts.code} es tu código para tu contraseña de LÜMA`,
+      previa: `Escríbelo en la app para ${verbo} tu contraseña. Vence en ${opts.minutes} minutos.`,
+      titulo: 'Tu código para tu contraseña',
+      codigo: opts.code,
+      sub: `Escríbelo en la app para ${verbo} tu contraseña. Vence en ${opts.minutes} minutos`,
       // Para cambiarla (Tu cuenta › «Cambiarla»), el renglón aprobado el 2026-12-16: quien la pidió ya entró a su cuenta.
-      after: [
-        opts.tiene
-          ? 'Si no lo pediste, alguien más entró a tu cuenta. Cambia tu contraseña en Tu cuenta: así se cierra en los demás aparatos.'
-          : 'Si no lo pediste, ignora este correo: tu cuenta sigue sin contraseña.',
-      ],
-      help: '¿Algo no cuadra?',
-      signoff: 'Nos vemos en el estudio,',
-      reason: `Recibes este correo porque alguien pidió ${verbo} la contraseña de esta cuenta de LÜMA Pilates.`,
-      footer: opts.footer,
-      assetsBase: opts.assetsBase,
-    }),
-  };
+      nota: opts.tiene
+        ? 'Si no lo pediste, alguien más entró a tu cuenta. Cambia tu contraseña en Tu cuenta: así se cierra en los demás aparatos.'
+        : 'Si no lo pediste, ignora este correo: tu cuenta sigue sin contraseña.',
+    },
+    opts,
+  );
 }
 
 /**
  * A una alumna, al correo de hoy: el código para cambiar su correo en Mis datos cuando su sesión entró con contraseña (caso
  * 15, ELECCIONES-ACCESO, 2026-12-16, con el renglón de «Si no lo pediste…» cambiado y aprobado). Sin enlace, como el de entrar.
+ * Sigue en «La diéresis» (`layout-anterior.ts`), como se aprobó en acceso: El boleto no lo ha dibujado (unión U1, 2026-12-19).
  */
-export function codigoCorreoDeHoyEmail(opts: { code: string; minutes: number; footer: EmailFooter; assetsBase: string }): Omit<EmailMessage, 'to'> {
+export function codigoCorreoDeHoyEmail(opts: { code: string; minutes: number } & BaseDelCorreo): Correo {
   const subject = `${opts.code} es tu código para confirmar que eres tú`;
   return {
     subject,
@@ -269,12 +169,14 @@ export function codigoCorreoDeHoyEmail(opts: { code: string; minutes: number; fo
   };
 }
 
-type AvisoDeContrasena = { name: string; cuando: string; footer: EmailFooter; assetsBase: string };
+// «Creaste» y «Cambiaste tu contraseña»: siguen en «La diéresis» (`layout-anterior.ts`), con los textos aprobados en
+// acceso. El boleto no los dibujó, y su ficha «Cuándo» y su «Si no fuiste tú…» no tienen lugar claro en «cuenta».
+type AvisoDeContrasena = { name: string; cuando: string } & BaseDelCorreo;
 const hola = (name: string) => (name ? `Hola, ${name}:` : 'Hola:');
 const NO_FUISTE = 'Si no fuiste tú, entra con un código a tu correo, cámbiala en Tu cuenta y escríbenos.';
 
 /** A una alumna: creó su contraseña (en el alta no sale: contraseña, Decidido 9). */
-export function passwordCreatedEmail(opts: AvisoDeContrasena): Omit<EmailMessage, 'to'> {
+export function passwordCreatedEmail(opts: AvisoDeContrasena): Correo {
   const subject = 'Creaste tu contraseña de LÜMA';
   return {
     subject,
@@ -296,7 +198,7 @@ export function passwordCreatedEmail(opts: AvisoDeContrasena): Omit<EmailMessage
 }
 
 /** A una alumna: cambió su contraseña; sus otras sesiones se cerraron. */
-export function passwordChangedEmail(opts: AvisoDeContrasena): Omit<EmailMessage, 'to'> {
+export function passwordChangedEmail(opts: AvisoDeContrasena): Correo {
   const subject = 'Cambiaste tu contraseña de LÜMA';
   return {
     subject,
@@ -320,27 +222,100 @@ export function passwordChangedEmail(opts: AvisoDeContrasena): Omit<EmailMessage
   };
 }
 
+/** «hoy», «mañana» o «el viernes 18», según el día en que sale el correo (no el día en que se escribió el aviso). */
+function cuandoEs(fecha: string, hoy: string): { es: string; de: string } {
+  if (fecha === hoy) return { es: 'hoy', de: 'de hoy' };
+  if (fecha === addDays(hoy, 1)) return { es: 'mañana', de: 'de mañana' };
+  return { es: `el ${diaConNumero(fecha)}`, de: `del ${diaConNumero(fecha)}` };
+}
+
+/** El renglón grande de una clase o reserva cancelada (DIBUJO-correos.md §4, «Casos que no se dibujaron»). */
+function renglonDeCancelada(d: Extract<DatosAviso, { tipo: 'clase_cancelada' | 'reserva_cancelada' }>): string {
+  if (d.tipo === 'clase_cancelada') {
+    // Si ya la había cancelado tarde, se le devolvió lo que le costó; si estaba en pie, como el aviso de siempre.
+    if (d.tarde) return d.ilimitado ? 'Puedes reservar otra clase ese día.' : 'Te devolvimos la clase a tu paquete.';
+    return 'La clase regresó a tu paquete.';
+  }
+  if (!d.tarde) return d.ilimitado ? 'Puedes reservar otra clase ese día.' : 'La clase regresó a tu paquete.';
+  if (!d.ilimitado) return 'Ya era tarde para cancelarla: la clase sí se usó.';
+  return d.tardeGasta ? 'Cuenta como tu clase de ese día.' : 'Puedes reservar otra clase ese día.';
+}
+
+/** Lo del aviso que usa su correo: de la fila de `student_notification`. */
+export type AvisoParaCorreo = { kind: string; title: string; body: string };
+
 /**
- * A la alumna: un aviso de su bandeja, por correo (spec, sección 7). Sale solo con el correo y ese tipo encendidos.
- * Asunto y titular son el título del aviso; el párrafo, su texto; el botón lleva a su pantalla en la app.
+ * 4 a 7: un aviso de la bandeja de la alumna, por correo. Con sus `datos` (`src/lib/avisos/datos.ts`), El boleto de su
+ * clase; sin ellos (un aviso de antes del despliegue) o con datos de otro tipo, la versión sencilla de «cambio», con su
+ * título, su texto y su botón. `url`: a dónde lleva el aviso en la app (`appLink`); las demás ligas salen de ahí.
+ * `now`: la hora en que sale, para «hoy» y «mañana».
  */
-export function noticeEmail(opts: { title: string; body: string; url: string; button: string; footer: EmailFooter; assetsBase: string }): Omit<EmailMessage, 'to'> {
-  const subject = opts.title;
-  return {
-    subject,
-    ...renderEmail({
-      subject,
-      preheader: opts.body || opts.title,
-      eyebrow: 'Tus avisos',
-      heading: opts.title,
-      intro: opts.body ? [opts.body] : [],
-      button: { label: opts.button, url: opts.url },
-      fallbackLink: true,
-      help: '¿Algo no cuadra?',
-      signoff: 'Nos vemos en el estudio,',
-      reason: 'Recibes este correo porque tienes encendidos los avisos por correo en tu cuenta de LÜMA Pilates. Puedes apagarlos en Tu cuenta › Avisos.',
-      footer: opts.footer,
-      assetsBase: opts.assetsBase,
-    }),
-  };
+export function avisoEmail(o: { aviso: AvisoParaCorreo; datos: DatosAviso | null; url: string; button: string; now: Date } & BaseDelCorreo): Correo {
+  const enApp = (ruta: string) => new URL(ruta, o.url).href;
+  const avisosUrl = enApp('/cuenta/avisos');
+  const d = o.datos;
+  if (!d || d.tipo !== o.aviso.kind) {
+    const { title, body } = o.aviso;
+    return plantillaCambioSencilla({ asunto: title, previa: body || title, titulo: title, parrafos: body ? [body] : [], boton: { label: o.button, url: o.url } }, o, avisosUrl);
+  }
+  const inicio = new Date(d.clase.inicio);
+  const fecha = studioDate(inicio);
+  const hora = studioTime(inicio);
+  const { es, de } = cuandoEs(fecha, studioDate(o.now));
+  const clase = { dia: capitalizar(fechaLarga(fecha)), hora: timeLabel(hora) };
+  const coach = { nombre: d.clase.coach.nombre, fotoUrl: d.clase.coach.fotoId ? fotoCoachUrl(o.assetsBase, d.clase.coach.fotoId) : null };
+  const misClases = { label: 'Ver mis clases', url: enApp('/mis-clases') };
+  const otrasClases = { label: 'Ver otras clases', url: enApp('/') };
+  switch (d.tipo) {
+    case 'recordatorio':
+      return plantillaClase(
+        { asunto: `Tu clase es ${es} a ${laHora(hora)}`, previa: `Con ${coach.nombre}, en el reformer ${d.reformer}.`, titulo: `Tu clase es ${es}`, ...clase, coach, reformer: d.reformer, boton: misClases },
+        o,
+        avisosUrl,
+      );
+    case 'clase_movida': {
+      // El dibujo no enseña el reformer aquí: se guarda en `datos` y no se pinta.
+      const antes = studioTime(new Date(d.antes));
+      return plantillaCambio(
+        {
+          asunto: `Tu clase ${de} ahora es a ${laHora(hora)}`,
+          previa: `Antes era a ${laHora(antes)}. Si no te queda, cancélala sin costo.`,
+          titulo: 'Tu clase cambió de hora',
+          ...clase,
+          antes: timeLabel(antes),
+          coach,
+          parrafo: 'Si no te queda, cancélala sin costo.',
+          boton: misClases,
+        },
+        o,
+        avisosUrl,
+      );
+    }
+    case 'clase_cancelada': {
+      const renglon = renglonDeCancelada(d);
+      return plantillaCambio(
+        { asunto: `Cancelamos tu clase ${de}, ${clase.hora}`, previa: renglon, titulo: 'Cancelamos tu clase', ...clase, cancelada: true, renglon, mensaje: d.mensaje, boton: otrasClases },
+        o,
+        avisosUrl,
+      );
+    }
+    case 'reserva_cancelada': {
+      const renglon = renglonDeCancelada(d);
+      const sinLugar = d.version === 'sin_lugar';
+      return plantillaCambio(
+        {
+          asunto: `Cancelamos tu reserva ${de}, ${clase.hora}`,
+          previa: sinLugar ? `Un reformer dejó de usarse. ${renglon}` : renglon,
+          titulo: 'Cancelamos tu reserva',
+          ...clase,
+          cancelada: true,
+          renglon,
+          ...(sinLugar ? { parrafo: 'Un reformer dejó de usarse y ya no quedó lugar para ti en esa clase.' } : {}),
+          boton: otrasClases,
+        },
+        o,
+        avisosUrl,
+      );
+    }
+  }
 }

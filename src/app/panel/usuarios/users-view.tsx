@@ -4,6 +4,7 @@ import { Plus } from 'lucide-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useLayoutEffect, useState } from 'react';
+import { AnchoPagina } from '@/components/kit/ancho-pagina';
 import { PageHead } from '@/components/kit/page-head';
 import { Pista } from '@/components/kit/pista';
 import { buttonVariants } from '@/components/ui/button';
@@ -47,7 +48,7 @@ export function VistaPermisos({ filas, puestos, detras }: { filas: FilaPersona[]
   };
   const n = filas.length;
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-6">
+    <AnchoPagina className="flex flex-col gap-6">
       {/* La frase va solo en computadora (p5-v2.js:207; p5-linea.css:271): en celular se quita (D-54). */}
       <PageHead
         className={quieta ? undefined : 'rise'}
@@ -98,6 +99,6 @@ export function VistaPermisos({ filas, puestos, detras }: { filas: FilaPersona[]
           <TarjetasPuestos i={cambio ? 0 : 2} puestos={puestos} filas={filas} />
         )}
       </div>
-    </div>
+    </AnchoPagina>
   );
 }

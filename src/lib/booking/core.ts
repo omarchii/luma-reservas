@@ -1,6 +1,7 @@
 import { and, eq, gt, inArray, isNull, ne, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
 import type { Db, DbOrTx, Tx } from '@/db';
 import { booking, classSession, creditMovement, freezeRequest, reformer, student, studentNotification, studentPackage, teamMember, waitlistEntry } from '@/db/schema';
+import type { ClaseDelAviso, DatosAviso } from '@/lib/avisos/datos';
 import { kickDelivery } from '@/lib/avisos/empujon';
 import { CONCURRENT_CHANGE, UserFacingError, isConcurrencyFailure, isUniqueViolation } from '@/lib/errors';
 import { isUuid } from '@/lib/validation';
@@ -355,11 +356,12 @@ export async function packageOf(db: DbOrTx, packageId: string): Promise<{ id: st
  * Con `horaReal`, `created_at` es la hora de la base al escribirlo (`clock_timestamp()`) y no la del inicio de la
  * transacción: el recordatorio y «Tu clase cambió de hora» se escriben con la clase bloqueada, y así su orden es el del
  * candado (casos de Fable del panel, 9).
+ * `datos`: lo que su correo necesita (`src/lib/avisos/datos.ts`); solo los cuatro avisos que van por correo.
  */
-export async function notifyStudent(tx: DbOrTx, studentId: string, n: Notice, opts: { horaReal?: boolean } = {}): Promise<boolean> {
+export async function notifyStudent(tx: DbOrTx, studentId: string, n: Notice, opts: { horaReal?: boolean; datos?: DatosAviso } = {}): Promise<boolean> {
   const rows = await tx
     .insert(studentNotification)
-    .values({ studentId, ...n, ...(opts.horaReal ? { createdAt: sql`clock_timestamp()` } : {}) })
+    .values({ studentId, ...n, datos: opts.datos ?? null, ...(opts.horaReal ? { createdAt: sql`clock_timestamp()` } : {}) })
     .onConflictDoNothing({ target: [studentNotification.studentId, studentNotification.dedupeKey] })
     .returning({ id: studentNotification.id });
   if (rows.length === 0) return false;
@@ -374,6 +376,15 @@ export async function classLabel(db: DbOrTx, cls: Pick<ClassRow, 'localDate' | '
   const [coach] = await db.select({ name: teamMember.name }).from(teamMember).where(eq(teamMember.id, cls.coachId));
   const time = timeLabel(studioTime(cls.startsAt));
   return { when: `${dayLabelShort(cls.localDate)} · ${time}`, time, coach: coach ? coachShortName(coach.name) : 'tu coach' };
+}
+
+/**
+ * La clase como la guarda un aviso para su correo (`datos`; spec de la crítica del panel, §11.3): cuándo empieza y su
+ * coach, con el nombre que ve la alumna y el id de su foto (la sirve en JPG /correo/coach/<id>.jpg).
+ */
+export async function claseDelAviso(db: DbOrTx, cls: Pick<ClassRow, 'startsAt' | 'coachId'>): Promise<ClaseDelAviso> {
+  const [coach] = await db.select({ name: teamMember.name, photoId: teamMember.photoId }).from(teamMember).where(eq(teamMember.id, cls.coachId));
+  return { inicio: cls.startsAt.toISOString(), coach: { nombre: coach ? coachShortName(coach.name) : 'tu coach', fotoId: coach?.photoId ?? null } };
 }
 
 /** De qué clase es una reserva de la alumna. Lectura sin bloqueo, solo para saber qué clase bloquear. */

@@ -1,10 +1,11 @@
 import { and, eq, gt, gte, inArray, isNull, lt, lte, not, sql, type AnyColumn, type SQL } from 'drizzle-orm';
 import type { Db, DbOrTx } from '@/db';
 import { booking, classSession, freezeRequest, reformer, student, studentNotification, studentPackage, systemState, waitlistEntry } from '@/db/schema';
+import { VERSION_DATOS } from '@/lib/avisos/datos';
 import { avisarExtras } from '@/lib/equipo/avisos-coach';
 import { reconstruirWebSiToca, revisarReconstruccion } from '@/lib/publish/reconstruir';
 import { readState, writeState } from '@/lib/system-state';
-import { balanceOf, classLabel, inBookingTx, loadPackages, lockClass, lockStudent, notifyStudent, reformerNumber, takenReformers } from './core';
+import { balanceOf, claseDelAviso, classLabel, inBookingTx, loadPackages, lockClass, lockStudent, notifyStudent, reformerNumber, takenReformers } from './core';
 import { revisarMetas } from './attendance';
 import { bookingWindow, haySiguiente, type PackageView } from './decide';
 import { diasAbiertos } from './dias-abiertos';
@@ -143,15 +144,16 @@ export async function expireOffers(db: Db, now: Date): Promise<number> {
  */
 export async function offerFreePlacesTick(db: Db, now: Date): Promise<number> {
   const rules = await getBookingRules(db);
-  // Solo días que ve la alumna, con los abiertos antes. Adentro, `ofrecerLugaresLibres` lo vuelve a ver con la clase bloqueada.
+  // Solo lo que ve la alumna: su día (con los abiertos antes) o la clase abierta sola. Adentro, `ofrecerLugaresLibres` lo
+  // vuelve a ver con la clase bloqueada.
   const abiertos = await diasAbiertos(db, studioDate(now));
   const waiting = (
     await db
-      .selectDistinct({ classId: waitlistEntry.classId, startsAt: classSession.startsAt })
+      .selectDistinct({ classId: waitlistEntry.classId, startsAt: classSession.startsAt, abiertaSolaAt: classSession.abiertaSolaAt })
       .from(waitlistEntry)
       .innerJoin(classSession, eq(classSession.id, waitlistEntry.classId))
       .where(and(eq(waitlistEntry.status, 'esperando'), eq(classSession.status, 'programada'), gt(classSession.startsAt, now)))
-  ).filter((w) => bookingWindow(w.startsAt, now, rules, abiertos) === 'abierta');
+  ).filter((w) => bookingWindow(w.startsAt, now, rules, abiertos, w.abiertaSolaAt !== null) === 'abierta');
   if (waiting.length === 0) return 0;
   // Una sola lectura de lo ocupado para todas (con las ofertas en pie, como `freeReformers`).
   const enUso = await db.select({ id: reformer.id }).from(reformer).where(eq(reformer.inUse, true));
@@ -277,8 +279,10 @@ export async function sendReminders(db: Db, now: Date): Promise<number> {
       await lockClass(tx, c.id);
       const [vigente] = await dueReminders(tx, now, rules, b.id);
       if (!vigente) return false;
-      const aviso = notices.recordatorio(b.id, await classLabel(tx, vigente.c), await reformerNumber(tx, vigente.b.reformerId), vigente.c.localDate, today);
-      return notifyStudent(tx, b.studentId, aviso, { horaReal: true });
+      const numero = await reformerNumber(tx, vigente.b.reformerId);
+      const aviso = notices.recordatorio(b.id, await classLabel(tx, vigente.c), numero, vigente.c.localDate, today);
+      const clase = await claseDelAviso(tx, vigente.c);
+      return notifyStudent(tx, b.studentId, aviso, { horaReal: true, datos: { v: VERSION_DATOS, tipo: 'recordatorio', clase, reformer: numero } });
     });
     if (puesto) n++;
   }

@@ -235,6 +235,8 @@ export const CLASE_PARA_ALUMNA = {
   durationMinutes: classSession.durationMinutes,
   coachId: classSession.coachId,
   status: classSession.status,
+  /** F1: si se abrió sola (lo lee `bookingWindow`). No llega a la pantalla: `loadClase` arma su propio objeto. */
+  abiertaSolaAt: classSession.abiertaSolaAt,
 };
 
 export async function loadClase(db: DbOrTx, classId: string, studentId: string, now: Date, opts: { storage?: Pick<PhotoStorage, 'url'> } = {}): Promise<Clase | null> {
@@ -259,7 +261,7 @@ export async function loadClase(db: DbOrTx, classId: string, studentId: string, 
 
   // Con los días que el equipo abrió antes (D-35).
   const abiertos = await diasAbiertos(db, cls.localDate);
-  const ventana = bookingWindow(cls.startsAt, now, rules, abiertos);
+  const ventana = bookingWindow(cls.startsAt, now, rules, abiertos, cls.abiertaSolaAt !== null);
   let closed: string | null = null;
   try {
     assertBookable(cls, now, rules, abiertos);

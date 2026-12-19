@@ -131,7 +131,7 @@ describe('confirmar con el código', () => {
     await requestEmailChange(auth, db, createEmailChangeLimiter(), { who, sessionId, raw: { newEmail: NUEVO }, headers });
     expect(await confirmEmailChange(auth, db, { who, sessionId, raw: { newEmail: NUEVO, otp: lastCode() }, headers })).toEqual({ email: NUEVO });
     expect(await email()).toBe(NUEVO);
-    expect(lastMail()).toMatchObject({ to: VIEJO, subject: 'Cambió tu correo de LÜMA' });
+    expect(lastMail()).toMatchObject({ to: VIEJO, subject: 'Cambió el correo de tu cuenta' });
   });
 
   it('un código equivocado lo dice junto al código, como al entrar', async () => {

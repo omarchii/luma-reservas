@@ -1,12 +1,14 @@
 import { eq } from 'drizzle-orm';
 import type { Db, Tx } from '@/db';
 import { booking } from '@/db/schema';
+import { VERSION_DATOS } from '@/lib/avisos/datos';
 import { UserFacingError } from '@/lib/errors';
 import {
   PlaceTakenError,
   SIN_MARCA,
   addMovement,
   assertActsFor,
+  claseDelAviso,
   classLabel,
   classOfBooking,
   freeReformers,
@@ -123,7 +125,9 @@ export async function cancelBookingTx(
   if (actor.kind === 'equipo') {
     // Con `regresa`, la clase vuelve a su paquete en esta misma transacción: el texto es el de «a tiempo».
     const como = opts.regresa ? 'a_tiempo' : kind;
-    await notifyStudent(tx, input.studentId, notices.reservaCancelada(b.id, await classLabel(tx, cls), como, pkg.classes === null, rules.ilimitadoTardeGastaDia));
+    const ilimitado = pkg.classes === null;
+    const datos = { v: VERSION_DATOS, tipo: 'reserva_cancelada', clase: await claseDelAviso(tx, cls), version: 'equipo', tarde: como === 'tarde', ilimitado, tardeGasta: rules.ilimitadoTardeGastaDia } as const;
+    await notifyStudent(tx, input.studentId, notices.reservaCancelada(b.id, await classLabel(tx, cls), como, ilimitado, rules.ilimitadoTardeGastaDia), { datos });
   }
   return { cls, bookingId: b.id, kind };
 }

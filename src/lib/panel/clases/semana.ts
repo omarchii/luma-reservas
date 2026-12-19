@@ -71,10 +71,29 @@ export function llegaronDeClase(c: Pick<ClaseDeLaSemana, 'ocupados' | 'faltaron'
   return `${plural(c.ocupados - f, 'llegó', 'llegaron')}${f > 0 ? ` y ${plural(f, 'faltó', 'faltaron')}` : ''}`;
 }
 
-/** Lo que dice el lector de cada clase (`semEt`, p1-linea.js:201-202): la hora, con quién si el turno se reparte y cómo va. */
-export function etiquetaDeClase(c: Pick<ClaseDeLaSemana, 'time' | 'coach' | 'ocupados' | 'cupo' | 'faltaron' | 'status' | 'terminada' | 'sinMarcar'>, conCoach = false): string {
+/**
+ * Lo que dice el lector de cada clase (`semEt`, p1-linea.js:201-202): la hora, con quién si el turno se reparte y cómo va.
+ * `sinAbrir`: de un día que las alumnas aún no ven y no se abrió sola (crítica 1, F1; `c1-a.js:119`).
+ */
+export function etiquetaDeClase(
+  c: Pick<ClaseDeLaSemana, 'time' | 'coach' | 'ocupados' | 'cupo' | 'faltaron' | 'status' | 'terminada' | 'sinMarcar'>,
+  conCoach = false,
+  sinAbrir = false,
+): string {
   const quedan = c.cupo - c.ocupados;
-  const como = !enPie(c) ? 'cancelada' : c.terminada && c.sinMarcar ? `${c.ocupados} de ${c.cupo}, ya terminó` : c.terminada ? llegaronDeClase(c) : quedan <= 0 ? 'llena' : quedan === 1 ? 'queda 1 lugar' : `quedan ${quedan} lugares`;
+  const como = !enPie(c)
+    ? 'cancelada'
+    : sinAbrir
+      ? 'sin abrir'
+      : c.terminada && c.sinMarcar
+        ? `${c.ocupados} de ${c.cupo}, ya terminó`
+        : c.terminada
+          ? llegaronDeClase(c)
+          : quedan <= 0
+            ? 'llena'
+            : quedan === 1
+              ? 'queda 1 lugar'
+              : `quedan ${quedan} lugares`;
   return `${timeLabel(c.time)}${conCoach ? ` con ${c.coach.short}` : ''}, ${como}`;
 }
 

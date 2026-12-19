@@ -272,23 +272,34 @@ test.describe('«Abrir ya»', () => {
   test.use({ storageState: DUENA });
   const hoja = (page: Page, nombre: string) => page.getByRole('dialog', { name: `¿Abrir ya el ${nombre}?` });
   const boton = (page: Page) => dia(page).getByRole('button', { name: 'Abrir ya', exact: true });
-  const si = 'Sí, abrir ya';
+  /** El botón de la hoja con «Solo» (crítica 1, vuelta 2). */
+  const si = (nombre: string) => `Abrir el ${nombre}`;
+  const equis = (h: ReturnType<typeof hoja>) => h.getByRole('button', { name: 'Cerrar', exact: true });
 
   // En celular y en computadora (ahí la hoja es un cuadro al centro). No gasta estado: nada llega al servidor.
-  test('pregunta, y «No, todavía no» no cambia nada', async ({ page }) => {
+  test('pregunta con la pista en «Solo»; la ✕ no cambia nada', async ({ page }) => {
+    // `conPista` siempre tiene antes otro día sin abrir que ninguna prueba abre: la pista tiene que salir.
     const d = datosClases();
-    await visit(page, enClases({ dia: d.sinAbrir.dia }));
+    const dd = d.conPista;
+    await visit(page, enClases({ dia: dd.dia }));
     await boton(page).click();
-    const h = hoja(page, d.sinAbrir.nombre);
-    await expect(h.getByText(/^Se abren? hoy$/)).toBeVisible();
-    await expect(h.getByText('Las alumnas van a poder reservar desde ahora.')).toBeVisible();
-    await expect(h.getByText('Ya abierto, no se puede volver a cerrar.')).toBeVisible();
+    const h = hoja(page, dd.nombre);
+    await expect(h.getByText('Se abre hoy', { exact: true })).toBeVisible();
+    await expect(h.getByRole('button', { name: si(dd.nombre) })).toBeVisible();
+    await expect(h.getByRole('button', { name: 'No, todavía no' })).toHaveCount(0);
+    const pista = h.getByRole('radiogroup', { name: 'Qué días se abren' });
+    await expect(pista).toBeVisible();
+    await expect(pista.getByRole('radio', { name: `Solo el ${dd.nombre}` })).toBeChecked();
+    await pista.getByRole('radio', { name: /^Desde el / }).click();
+    await expect(h.getByText('Se abren hoy', { exact: true })).toBeVisible();
+    await expect(h.getByRole('button', { name: /^Abrir los .+ días$/ })).toBeVisible();
+    await pista.getByRole('radio', { name: `Solo el ${dd.nombre}` }).click();
     await revisarAccesibilidad(page);
     // Entera en la pantalla.
     const caja = (await h.boundingBox())!;
     const pantalla = await page.evaluate(() => ({ w: innerWidth, h: innerHeight }));
     expect(caja.x >= 0 && caja.y >= 0 && caja.x + caja.width <= pantalla.w + 1 && caja.y + caja.height <= pantalla.h + 1, JSON.stringify(caja)).toBe(true);
-    await h.getByRole('button', { name: 'No, todavía no' }).click();
+    await equis(h).click();
     await expect(h).toBeHidden();
     await expect(boton(page)).toBeFocused();
     await expect(dia(page).locator('a[href*="clase="]').first()).toContainText('Sin abrir');
@@ -301,17 +312,15 @@ test.describe('«Abrir ya»', () => {
     const h = hoja(page, d.sinAbrir.nombre);
     await context.setOffline(true);
     try {
-      await h.getByRole('button', { name: si }).click();
+      await h.getByRole('button', { name: si(d.sinAbrir.nombre) }).click();
       await expect(h.getByRole('alert')).toHaveText('No se pudo abrir. Revisa tu internet y vuelve a intentar.');
     } finally {
       await context.setOffline(false);
     }
-    await expect(h.getByText('Las alumnas van a poder reservar desde ahora.')).toHaveCount(0);
-    await expect(h.getByText('Ya abierto, no se puede volver a cerrar.')).toHaveCount(0);
     await expect(h.getByText(/^Se abren? hoy$/)).toBeVisible();
-    await expect(h.getByRole('button', { name: si })).toBeEnabled();
+    await expect(h.getByRole('button', { name: si(d.sinAbrir.nombre) })).toBeEnabled();
     await expect(dia(page)).toBeAttached(); // no cayó en la pantalla de error
-    await h.getByRole('button', { name: 'No, todavía no' }).click();
+    await equis(h).click();
     await expect(h).toBeHidden();
   });
 
@@ -329,9 +338,10 @@ test.describe('«Abrir ya»', () => {
     });
     await boton(page).click();
     const h = hoja(page, d.sinAbrir.nombre);
-    await h.getByRole('button', { name: si }).dblclick();
+    await h.getByRole('button', { name: si(d.sinAbrir.nombre) }).dblclick();
     await expect(h.getByRole('button', { name: 'Abriendo…' })).toBeVisible();
-    await expect(h.getByRole('button', { name: 'No, todavía no' })).toHaveCount(0);
+    // Mientras guarda, sin ✕ (c1-c.js:127).
+    await expect(equis(h)).toHaveCount(0);
     await page.keyboard.press('Escape');
     await expect(h).toBeHidden();
     soltar();
@@ -346,7 +356,7 @@ test.describe('«Abrir ya»', () => {
     test('abre el día aunque se cierre la hoja; con la respuesta perdida, reintentar es «Listo»; a quien llega después se le dice que ya lo ven', async ({ page, context }, info) => {
       test.skip(info.project.name !== 'computadora', 'Gasta estado: solo en computadora (la primera, a 390).');
       const d = datosClases();
-      const LISTO = `Listo. Las alumnas ya pueden reservar hasta el ${d.abrirYa.nombre}.`;
+      const LISTO = `Listo. Las alumnas ya pueden reservar el ${d.abrirYa.nombre}.`;
       /** «Abrir ya» del día en la página, aunque la hoja lo tape para el lector. */
       const enLaPagina = (p: Page) => dia(p).locator('button', { hasText: /^Abrir ya$/ });
       const diaDeArriba = (p: Page) => p.getByRole('navigation', { name: 'Días de esta semana' }).locator('[aria-current="date"]');
@@ -378,7 +388,7 @@ test.describe('«Abrir ya»', () => {
         if (r.request().method() === 'POST') await espera;
         await r.continue();
       });
-      await h.getByRole('button', { name: si }).click();
+      await h.getByRole('button', { name: si(d.abrirYa.nombre) }).click();
       await page.keyboard.press('Escape');
       await expect(h).toBeHidden();
       soltar();
@@ -392,10 +402,10 @@ test.describe('«Abrir ya»', () => {
       // la pantalla de atrás se pone al día.
       await perdida.bringToFront();
       await perderRespuestas(perdida);
-      await hPerdida.getByRole('button', { name: si }).click();
+      await hPerdida.getByRole('button', { name: si(d.abrirYa.nombre) }).click();
       await expect(hPerdida.getByRole('alert')).toHaveText('No se pudo abrir. Revisa tu internet y vuelve a intentar.');
       await perdida.unroute('**/panel/clases**');
-      await hPerdida.getByRole('button', { name: si }).click();
+      await hPerdida.getByRole('button', { name: si(d.abrirYa.nombre) }).click();
       await expect(perdida.getByText(LISTO)).toBeVisible();
       await expect(hPerdida).toBeHidden();
       await expect(enLaPagina(perdida)).toHaveCount(0);
@@ -404,19 +414,18 @@ test.describe('«Abrir ya»', () => {
       // 3. Lo mismo, pero cierran sin reintentar: la pantalla de atrás se pone al día sola.
       await sinRepetir.bringToFront();
       await perderRespuestas(sinRepetir);
-      await hSinRepetir.getByRole('button', { name: si }).click();
+      await hSinRepetir.getByRole('button', { name: si(d.abrirYa.nombre) }).click();
       await expect(hSinRepetir.getByRole('alert')).toHaveText('No se pudo abrir. Revisa tu internet y vuelve a intentar.');
-      await hSinRepetir.getByRole('button', { name: 'No, todavía no' }).click();
+      await equis(hSinRepetir).click();
       await expect(hSinRepetir).toBeHidden();
       await expect(enLaPagina(sinRepetir)).toHaveCount(0);
       await expect(diaDeArriba(sinRepetir)).toBeFocused();
 
       // 4. Sin un intento perdido, es de alguien más: el texto del servidor y, al cerrar, la pantalla de atrás también al día.
       await tarde.bringToFront();
-      await hTarde.getByRole('button', { name: si }).click();
+      await hTarde.getByRole('button', { name: si(d.abrirYa.nombre) }).click();
       await expect(hTarde.getByRole('alert')).toHaveText('Las alumnas ya ven ese día.');
-      await expect(hTarde.getByText('Las alumnas van a poder reservar desde ahora.')).toHaveCount(0);
-      await hTarde.getByRole('button', { name: 'No, todavía no' }).click();
+      await equis(hTarde).click();
       await expect(hTarde).toBeHidden();
       await expect(enLaPagina(tarde)).toHaveCount(0);
       await expect(diaDeArriba(tarde)).toBeFocused();

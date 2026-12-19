@@ -41,6 +41,7 @@ import { UserFacingError } from '@/lib/errors';
 import { rowsFromWeek, type Semana, type Turno as TurnoAtencion } from '@/lib/settings/hours';
 import { SISTEMA, alumna, at, fillClass, makeClass, makeSlots, makeStudent, makeStudio, type Studio } from '../helpers/booking';
 import { makeEquipo } from '../helpers/equipo';
+import { de } from '../helpers/horario';
 import { invariantesReservas } from '../helpers/invariantes-reservas';
 import { startRealPostgres } from './helpers';
 import { holdClass, holdStudent, overlapTools, reason } from './overlap';
@@ -145,7 +146,7 @@ describe('la semana y Ajustes del panel con Postgres real', () => {
   it('1. dos guardados del mismo turno con la misma marca: uno guarda y el otro recibe «Alguien cambió esto mientras lo veías.» con lo nuevo', async () => {
     const marca = await marcaDel(1, 'manana');
     const guardar = (hora: string) => () =>
-      guardarHorario(ctx.newDb(), gerencia, { weekday: 1, turno: 'manana', desde: '2026-12-01', coachId: studio.coachId, horas: [hora], marca }, NOW);
+      guardarHorario(ctx.newDb(), gerencia, { weekday: 1, turno: 'manana', desde: '2026-12-01', horas: de(studio.coachId, [hora]), marca }, NOW);
     const r = await overlap<unknown>(holdHorario, [guardar('08:00'), guardar('09:00')]);
     expect(r.map((x) => x.status).sort()).toEqual(['fulfilled', 'rejected']);
     const perdio = reason(r.find((x) => x.status === 'rejected')!);
@@ -215,7 +216,7 @@ describe('la semana y Ajustes del panel con Postgres real', () => {
       const s = await withPackage(`Horario ${primero}`);
       const marca = await marcaDel(0, 'tarde');
       const guardar = () =>
-        guardarHorario(ctx.newDb(), gerencia, { weekday: 0, turno: 'tarde', desde: '2026-12-07', coachId: studio.coachId, horas: [...horas], marca }, NOW);
+        guardarHorario(ctx.newDb(), gerencia, { weekday: 0, turno: 'tarde', desde: '2026-12-07', horas: de(studio.coachId, [...horas]), marca }, NOW);
       const reservar = () => book(ctx.newDb(), { kind: 'equipo', id: gerencia.id }, { studentId: s.id, classId: quita }, NOW);
       const r = await overlap<unknown>(holdClass(quita), primero === 'guardar' ? [guardar, reservar] : [reservar, guardar], { inOrder: true });
       const [rGuardar, rReservar] = primero === 'guardar' ? r : [r[1], r[0]];
@@ -381,7 +382,7 @@ describe('la semana y Ajustes del panel con Postgres real', () => {
       const marca = await marcaDel(weekday, 'tarde');
       const reloj = () => generateSessionsIfDue(ctx.newDb(), now);
       const guardar = () =>
-        guardarHorario(ctx.newDb(), gerencia, { weekday, turno: 'tarde', desde: fecha, coachId: studio.coachId, horas: ['19:00'], durationMinutes: 50, marca }, now);
+        guardarHorario(ctx.newDb(), gerencia, { weekday, turno: 'tarde', desde: fecha, horas: de(studio.coachId, ['19:00']), durationMinutes: 50, marca }, now);
       const r = await overlap<unknown>(holdHorario, primero === 'reloj' ? [reloj, guardar] : [guardar, reloj], { inOrder: true });
       const [rReloj, rGuardar] = primero === 'reloj' ? r : [r[1], r[0]];
       expect(reason(rReloj), primero).toBeNull();
@@ -417,7 +418,7 @@ describe('la semana y Ajustes del panel con Postgres real', () => {
       const marca = await marcaDel(weekday, 'tarde');
       const cancelar = () => cancelarClase(ctx.newDb(), gerencia, { classId: cls }, NOW);
       const guardar = () =>
-        guardarHorario(ctx.newDb(), gerencia, { weekday, turno: 'tarde', desde: fecha, coachId: studio.coachId, horas: ['19:00'], durationMinutes: 50, marca }, NOW);
+        guardarHorario(ctx.newDb(), gerencia, { weekday, turno: 'tarde', desde: fecha, horas: de(studio.coachId, ['19:00']), durationMinutes: 50, marca }, NOW);
       const r = await overlap<unknown>(holdClass(cls), primero === 'cancelar' ? [cancelar, guardar] : [guardar, cancelar], { inOrder: true });
       const [rCancelar, rGuardar] = primero === 'cancelar' ? r : [r[1], r[0]];
       expect(reason(rCancelar), primero).toBeNull();
@@ -454,7 +455,7 @@ describe('la semana y Ajustes del panel con Postgres real', () => {
       const marca = await marcaDel(4, 'tarde');
       const abrir = () => abrirDiaEquipo(ctx.newDb(), gerencia, { fecha, conIntermedios: false }, NOW);
       const guardar = () =>
-        guardarHorario(ctx.newDb(), gerencia, { weekday: 4, turno: 'tarde', desde: fecha, coachId: studio.coachId, horas: ['19:00'], durationMinutes: 50, marca }, NOW);
+        guardarHorario(ctx.newDb(), gerencia, { weekday: 4, turno: 'tarde', desde: fecha, horas: de(studio.coachId, ['19:00']), durationMinutes: 50, marca }, NOW);
       const r = await overlap<unknown>(holdDias, primero === 'abrir' ? [abrir, guardar] : [guardar, abrir], { inOrder: true });
       const [rAbrir, rGuardar] = primero === 'abrir' ? r : [r[1], r[0]];
       expect(reason(rAbrir), primero).toBeNull();
@@ -758,7 +759,7 @@ describe('lo que pidieron las revisiones (Postgres real)', () => {
             espera: cls,
             alumna: s.id,
             otra: () =>
-              guardarHorario(ctx.newDb(), gerencia, { weekday: 4, turno: 'manana', desde: '2026-12-04', coachId: studio.coachId, horas, durationMinutes: 50, marca }, NOW),
+              guardarHorario(ctx.newDb(), gerencia, { weekday: 4, turno: 'manana', desde: '2026-12-04', horas: de(studio.coachId, horas), durationMinutes: 50, marca }, NOW),
             revisar: async () => {
               expect(studioTime((await claseDe(mueve)).startsAt)).toBe(nueva);
               expect(await claseDe(cls)).toMatchObject({ status: 'programada' });
@@ -922,7 +923,7 @@ describe('lo que pidieron las revisiones (Postgres real)', () => {
       const marca = await marcaDel(2, 'manana');
       const deshacer = () => deshacerClaseExtraEquipo(ctx.newDb(), gerencia, { classId }, NOW);
       const guardar = () =>
-        guardarHorario(ctx.newDb(), gerencia, { weekday: 2, turno: 'manana', desde: '2026-12-02', coachId: studio.coachId, horas: [hora], durationMinutes: 50, marca }, NOW);
+        guardarHorario(ctx.newDb(), gerencia, { weekday: 2, turno: 'manana', desde: '2026-12-02', horas: de(studio.coachId, [hora]), durationMinutes: 50, marca }, NOW);
       const r = await overlap<unknown>(holdClass(classId), primero === 'deshacer' ? [deshacer, guardar] : [guardar, deshacer], { inOrder: true });
       expect(r.map((x) => reason(x)), primero).toEqual([null, null]);
       expect(await ctx.db.select().from(classSession).where(eq(classSession.id, classId)), primero).toEqual([]);
@@ -959,7 +960,7 @@ describe('lo que pidieron las revisiones (Postgres real)', () => {
       const b = contando();
       const reservar = () => book(a.db, alumna(s.id), { studentId: s.id, classId: cls.id }, NOW);
       const guardar = () =>
-        guardarHorario(b.db, gerencia, { weekday: 3, turno: 'manana', desde: '2026-12-03', coachId: studio.coachId, horas: [...nuevas], durationMinutes: 50, marca }, NOW);
+        guardarHorario(b.db, gerencia, { weekday: 3, turno: 'manana', desde: '2026-12-03', horas: de(studio.coachId, [...nuevas]), durationMinutes: 50, marca }, NOW);
       const r = await overlap<unknown>(holdClass(cls.id), primero === 'reservar' ? [reservar, guardar] : [guardar, reservar], { inOrder: true });
       expect(r.map((x) => reason(x)), primero).toEqual([null, null]);
       expect(a.veces.n + b.veces.n, primero).toBe(2);
@@ -1001,7 +1002,7 @@ describe('lo que pidieron las revisiones (Postgres real)', () => {
     const dia = () =>
       accion === 'cerrar' ? cerrarDia(ctx.newDb(), gerencia, { date: fecha, parte: turno }, NOW) : reabrirDia(ctx.newDb(), gerencia, { date: fecha, parte: turno }, NOW);
     const guardar = () =>
-      guardarHorario(ctx.newDb(), gerencia, { weekday, turno, desde: fecha, coachId: studio.coachId, horas: [...nuevas], durationMinutes: 50, marca }, NOW);
+      guardarHorario(ctx.newDb(), gerencia, { weekday, turno, desde: fecha, horas: de(studio.coachId, [...nuevas]), durationMinutes: 50, marca }, NOW);
     // Al cerrar, otra conexión tiene la clase: el primero que llega toma el candado del día y espera la fila, y el segundo
     // espera el día (con el cierre primero, el cierre espera la fila y el guardado el día; con el guardado primero, al
     // revés). Al volver a abrir, otra conexión tiene el candado del día y los dos lo esperan.
@@ -1037,7 +1038,7 @@ describe('lo que pidieron las revisiones (Postgres real)', () => {
       const marca = await marcaDel(3, 'tarde');
       const reloj = () => avisarExtras(ctx.newDb(), LUEGO);
       const guardar = () =>
-        guardarHorario(ctx.newDb(), gerencia, { weekday: 3, turno: 'tarde', desde: '2026-12-03', coachId: studio.coachId, horas: [...horas], durationMinutes: 50, marca }, NOW);
+        guardarHorario(ctx.newDb(), gerencia, { weekday: 3, turno: 'tarde', desde: '2026-12-03', horas: de(studio.coachId, [...horas]), durationMinutes: 50, marca }, NOW);
       const r = await overlap<unknown>(holdClass(classId), primero === 'reloj' ? [reloj, guardar] : [guardar, reloj], { inOrder: true });
       expect(r.map((x) => reason(x)), primero).toEqual([null, null]);
       const clase = await claseDe(classId);

@@ -25,6 +25,12 @@ import { createTestDb } from './helpers/db';
  */
 
 vi.mock('server-only', () => ({}));
+// El caso 8 mide a qué correo sale un aviso, no su vigencia: aquí todo aviso sirve una hora más (así «El estudio canceló
+// tu clase», que sale siempre por correo, no necesita una clase de verdad).
+vi.mock('@/lib/avisos/vigencia', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/avisos/vigencia')>()),
+  deliverableUntil: async (_db: unknown, _n: unknown, now: Date) => new Date(now.getTime() + 3_600_000),
+}));
 
 const BASE = 'http://reservas.localhost:3000';
 const VIEJO = 'sofia@prueba.mx';
@@ -195,8 +201,8 @@ describe('cambiar el correo: las sesiones', () => {
     await confirmar(s, NUEVO, lastCode());
     const aviso = lastMail();
     expect(aviso.to).toBe(VIEJO);
-    expect(aviso.text).toContain('con él se crearía una cuenta aparte');
-    expect(aviso.html).toContain('con él se crearía una cuenta aparte');
+    expect(aviso.text).toContain('Si entras con este, se crea una cuenta aparte.');
+    expect(aviso.html).toContain('Si entras con este, se crea una cuenta');
     // Y sigue sin decir cuál es el nuevo (caso 7).
     expect(`${aviso.text}
 ${aviso.html}`).not.toContain(NUEVO);
@@ -217,19 +223,21 @@ describe('cambiar el correo: lo que llega a cada correo', () => {
     const todo = (m: Mail) => `${m.subject}\n${m.text}\n${m.html ?? ''}`;
     expect(todo(codigo)).not.toContain('Guadalupe');
     expect(todo(codigo)).not.toContain(VIEJO);
-    expect(aviso.subject).toBe('Cambió tu correo de LÜMA');
+    expect(aviso.subject).toBe('Cambió el correo de tu cuenta');
     expect(todo(aviso)).not.toContain(NUEVO);
-    expect(aviso.text).toContain('Tus clases, tu paquete y tus datos siguen igual.');
+    expect(aviso.text).toContain('Tus clases y tu paquete siguen igual.');
   });
 
   // Caso 8. El correo de antes ya no es suyo (por eso lo cambió). Un aviso que se le manda después, y uno que ya
   // estaba en fila desde antes del cambio, tienen que salir al correo nuevo: si no, sus avisos de clase los lee otra persona.
   it('los avisos por correo, también el que ya estaba en fila, salen al correo nuevo', async () => {
+    // Desde la crítica del panel (F8) la pausa ya no va por correo: «El estudio canceló tu clase» sí, siempre.
+    const cancelada = () => notices.claseCancelada(randomUUID(), { when: 'Mié 25 nov · 6:00 PM', time: '6:00 PM', coach: 'Gaby' });
     const s = await sofia();
-    await notifyStudent(db, s.who.id, notices.pausaNoAceptada(randomUUID()));
+    await notifyStudent(db, s.who.id, cancelada());
     await pedir(s, NUEVO);
     await confirmar(s, NUEVO, lastCode());
-    await notifyStudent(db, s.who.id, notices.pausaNoAceptada(randomUUID()));
+    await notifyStudent(db, s.who.id, cancelada());
     const enviados: EmailMessage[] = [];
     await deliverPending(db, new Date(), {
       sendEmail: async (m) => {
@@ -287,7 +295,7 @@ describe('cambiar el correo: dos pestañas', () => {
     const ahora = { ...s, who: { ...s.who, email: NUEVO } };
     expect(await confirmar(ahora, OTRO, paraOtro)).toEqual({ email: OTRO });
     expect(await correoDe(s.who.id)).toBe(OTRO);
-    expect(lastMail()).toMatchObject({ to: NUEVO, subject: 'Cambió tu correo de LÜMA' });
+    expect(lastMail()).toMatchObject({ to: NUEVO, subject: 'Cambió el correo de tu cuenta' });
   });
 
   // Caso 12. Tiene la hoja del código abierta en dos pestañas para el mismo correo nuevo. Confirma en una; en la otra

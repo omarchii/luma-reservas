@@ -366,7 +366,9 @@ export async function planDelDia(db: DbOrTx, fecha: string, turno: Turno, nuevas
   const conAlumnas = await clasesConAlumnas(db, delDia.filter((c) => c.status === 'programada').map((c) => c.id));
   const sinEmpezar = delDia.filter((c) => c.startsAt.getTime() > now.getTime());
   const porEmpezar = sinEmpezar.filter((c) => turnoDeLaClase(c) === turno);
-  const existentes = porEmpezar.map((c) => delTurno(c, conAlumnas.has(c.id)));
+  // Con alumnas o abierta sola (F1) no se toca: alguien ya cuenta con ella, o las alumnas ya la ven y lo que ya ven va a pasar
+  // (regla del usuario del 2026-12-08). `revisarEncimes` sigue con `conAlumnas`: de la sola no dice «tiene alumnas».
+  const existentes = porEmpezar.map((c) => delTurno(c, conAlumnas.has(c.id) || (c.status === 'programada' && c.abiertaSolaAt !== null)));
   const porVenir = nuevas.filter((h) => studioInstant(fecha, h.time).getTime() > now.getTime());
   const cerrado = turnoCerrado(
     porEmpezar,

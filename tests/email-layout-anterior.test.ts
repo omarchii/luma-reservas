@@ -1,6 +1,6 @@
-// tests/email-layout.test.ts
+// tests/email-layout-anterior.test.ts: «La diéresis», que siguen usando los dos avisos de la contraseña sin dibujo en El boleto.
 import { describe, expect, it } from 'vitest';
-import { renderEmail, safeUrl, type EmailInput } from '@/lib/email/layout';
+import { renderEmail, safeUrl, type EmailInput } from '@/lib/email/layout-anterior';
 
 const base: EmailInput = {
   subject: 'Ya eres parte del equipo de LÜMA',

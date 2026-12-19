@@ -48,8 +48,11 @@ const anotar =
     await logAudit(tx, { actorId: e.id, action, entity: 'clase', entityId: cls.id, summary });
   };
 
-/** Cancelar una clase desde el panel (regla 10), con «Cancelar una clase o cerrar un día» y su renglón en la bitácora. */
-export async function cancelarClase(db: Db, e: Equipo, input: { classId: string; reason?: string }, now: Date) {
+/**
+ * Cancelar una clase desde el panel (regla 10), con «Cancelar una clase o cerrar un día» y su renglón en la bitácora.
+ * `soloSinEmpezar`: lo pide el Inicio (F9), no Clases (`cancelClass`).
+ */
+export async function cancelarClase(db: Db, e: Equipo, input: { classId: string; reason?: string; soloSinEmpezar?: boolean }, now: Date) {
   const rules = await paraCambiar(db, e, input.classId, now, 'clases.cancelar');
   return cancelClass(db, equipo(e), input, now, anotar(e, now, rules, async (_tx, cls) => ({ action: 'clase.cancelar', summary: `Canceló ${claseEnTexto(cls)}` })));
 }
