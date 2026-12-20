@@ -127,7 +127,9 @@ export async function apartarLugarTx(
   if (expiresAt.getTime() <= now.getTime()) return null;
   const [h] = await tx
     .insert(paymentHold)
-    .values({ saleId: input.saleId, studentId: input.studentId, classId: cls.id, reformerId: input.reformerId, expiresAt, status: 'apartado', createdAt: now })
+    // La hora que vio y aceptó (es la de la clase: revisada arriba): al pagar, si la clase ya empieza a otra, no se reserva
+    // (`reservarAlPagarTx`; Fable 2 de F1).
+    .values({ saleId: input.saleId, studentId: input.studentId, classId: cls.id, reformerId: input.reformerId, expiresAt, classStartsAt: cls.startsAt, status: 'apartado', createdAt: now })
     .returning();
   return h;
 }
@@ -166,7 +168,7 @@ export async function pasarLugarTx(tx: Tx, input: { holdId: string; saleId: stri
   await tx.update(paymentHold).set({ status: 'soltado', closeReason: 'otra_compra', closedAt: now }).where(eq(paymentHold.id, viejo.id));
   const [nuevo] = await tx
     .insert(paymentHold)
-    .values({ saleId: input.saleId, studentId: viejo.studentId, classId: viejo.classId, reformerId: input.reformerId, expiresAt: viejo.expiresAt, status: 'apartado', createdAt: now })
+    .values({ saleId: input.saleId, studentId: viejo.studentId, classId: viejo.classId, reformerId: input.reformerId, expiresAt: viejo.expiresAt, classStartsAt: viejo.classStartsAt, status: 'apartado', createdAt: now })
     .returning();
   if (cambia) await ofrecerLoQueDeja(tx, viejo.classId, now);
   return nuevo;

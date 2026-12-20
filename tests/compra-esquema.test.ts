@@ -63,6 +63,7 @@ const lugar = (m: Mundo, o: Partial<Parameters<typeof lugarDePrueba>[1]> = {}) =
   studentId: ana,
   classId: clase,
   reformerId: studio.reformers[0].id,
+  classStartsAt: AHORA, // la hora vista (Fable 2, F1): aquí solo importan los CHECK
   ...o,
 });
 const aviso = async (tx: Tx, eventId: string) =>

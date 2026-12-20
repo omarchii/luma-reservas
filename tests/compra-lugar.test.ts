@@ -83,6 +83,16 @@ describe('apartar un lugar (spec 3b §5.2 y §5.3)', () => {
     expect((await takenReformers(db, [clase], { soloReservas: true })).get(clase)!.has(R(0))).toBe(false);
   });
 
+  it('guarda la hora de la clase que ella vio al apartar; pasarlo a otra compra la conserva (Fable 2, F1)', async () => {
+    const ana = await compradora('Ana');
+    const [cls] = await db.select({ startsAt: classSession.startsAt }).from(classSession).where(eq(classSession.id, clase));
+    const h = await apartar(ana, R(0));
+    expect(h!.classStartsAt).toEqual(cls.startsAt);
+    const nueva = await compradora('', ana.studentId);
+    const p = await inBookingTx(db, (tx) => pasarLugarTx(tx, { holdId: h!.id, saleId: nueva.saleId, reformerId: R(1) }, mas(4)));
+    expect(p.classStartsAt).toEqual(cls.startsAt);
+  });
+
   it('cuenta por su estado, no por su hora (spec 3b §5.5)', async () => {
     await apartar(await compradora('Ana'), R(0));
     expect((await takenReformers(db, [clase], { now: mas(30) })).get(clase)!.has(R(0))).toBe(true);

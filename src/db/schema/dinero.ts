@@ -578,6 +578,11 @@ export const paymentHold = pgTable(
       .references(() => sale.id, { onDelete: 'restrict' }),
     /** El menor entre su primera vez en esa clase + `minutosApartado` y el cierre de la reserva (`venceLugar`, spec 3b §5.3). */
     expiresAt: ts('expires_at').notNull(),
+    /**
+     * La hora de la clase que ella vio y aceptó al apartar (la de la clase en ese momento; al pasar a otra compra, la misma).
+     * Si al pagar la clase ya empieza a otra hora, no se reserva (spec 3b §5.7; Fable 2 de F1). No cambia.
+     */
+    classStartsAt: ts('class_starts_at').notNull(),
     status: text('status', { enum: HOLD_STATUSES }).notNull(),
     /** Vacío mientras esté `apartado` y si quedó `usado`. */
     closeReason: text('close_reason', { enum: HOLD_CLOSE_REASONS }),

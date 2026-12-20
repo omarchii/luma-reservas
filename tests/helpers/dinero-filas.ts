@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import type { Db, DbOrTx, Tx } from '@/db';
 import {
+  classSession,
   packageType,
   payment,
   paymentAttempt,
@@ -236,6 +237,8 @@ export type LugarDePrueba = {
   bookingId?: string;
   /** Cuándo se apartó (y, si nace cerrado, cuándo se cerró); `AHORA` por omisión. `compraDePrueba` pasa su `now`. */
   createdAt?: Date;
+  /** La hora de la clase que ella vio al apartar (Fable 2, F1); por omisión, la que tiene la clase ahora. */
+  classStartsAt?: Date;
 };
 
 /**
@@ -246,6 +249,7 @@ export type LugarDePrueba = {
 export async function lugarDePrueba(tx: DbOrTx, l: LugarDePrueba): Promise<string> {
   const status = l.status ?? 'apartado';
   const creado = l.createdAt ?? AHORA;
+  const vista = l.classStartsAt ?? (await tx.select({ startsAt: classSession.startsAt }).from(classSession).where(eq(classSession.id, l.classId)))[0].startsAt;
   const [row] = await tx
     .insert(paymentHold)
     .values({
@@ -254,6 +258,7 @@ export async function lugarDePrueba(tx: DbOrTx, l: LugarDePrueba): Promise<strin
       classId: l.classId,
       reformerId: l.reformerId,
       expiresAt: l.expiresAt ?? new Date(creado.getTime() + 10 * 60_000),
+      classStartsAt: vista,
       status,
       closeReason: l.closeReason ?? (status === 'vencido' ? 'tiempo' : status === 'soltado' ? 'otra_compra' : null),
       bookingId: l.bookingId ?? null,

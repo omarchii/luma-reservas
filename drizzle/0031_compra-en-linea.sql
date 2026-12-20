@@ -19,6 +19,7 @@ CREATE TABLE "payment_hold" (
 	"student_id" text NOT NULL,
 	"sale_id" uuid NOT NULL,
 	"expires_at" timestamp with time zone NOT NULL,
+	"class_starts_at" timestamp with time zone NOT NULL,
 	"status" text NOT NULL,
 	"close_reason" text,
 	"booking_id" uuid,
