@@ -58,8 +58,8 @@ describe('permisos de la semana y de Ajustes', () => {
       expect(i.description).toBe(CORTOS[i.key]);
       expect(i.description).not.toMatch(A_LA_ALUMNA);
     }
-    // Ajustes va después de Alumnas (sección 12 de la spec del panel).
-    expect(PERMISSION_GROUPS.map((g) => g.id)).toEqual(['clases', 'salud', 'alumnas', 'ajustes', 'pagina', 'accesos']);
+    // Ajustes va después de Alumnas y de Caja (sección 12 de la spec del panel; spec del dinero §14).
+    expect(PERMISSION_GROUPS.map((g) => g.id)).toEqual(['clases', 'salud', 'alumnas', 'caja', 'ajustes', 'pagina', 'accesos']);
   });
 
   it('Gerencia trae los seis, Recepción solo ver paquetes y políticas, la coach ninguno', () => {

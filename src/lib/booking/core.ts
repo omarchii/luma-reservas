@@ -139,8 +139,12 @@ export async function lockStudent(tx: Tx, studentId: string) {
   return row;
 }
 
-/** Los paquetes de varias alumnas a la vez (la lista del panel), con su saldo y sus pausas aceptadas. Tres consultas. */
-export async function loadPackagesMany(db: DbOrTx, studentIds: string[]): Promise<Map<string, PackageView[]>> {
+/**
+ * Los paquetes de varias alumnas a la vez (la lista del panel), con su saldo y sus pausas aceptadas. Tres consultas.
+ * Sin los anulados (3a, spec del dinero §3.9 y §17: un anulado no cuenta como vigente en ningún lado). Con `conAnulados`,
+ * los trae marcados (`anulado`): solo para lo que enseña lo que ya pasó (Tus movimientos, la ficha) y las invariantes.
+ */
+export async function loadPackagesMany(db: DbOrTx, studentIds: string[], opts: { conAnulados?: boolean } = {}): Promise<Map<string, PackageView[]>> {
   const out = new Map<string, PackageView[]>(studentIds.map((id) => [id, []]));
   if (studentIds.length === 0) return out;
   const pkgs = await db
@@ -154,9 +158,10 @@ export async function loadPackagesMany(db: DbOrTx, studentIds: string[]): Promis
       followsId: studentPackage.followsId,
       validityDays: studentPackage.validityDays,
       createdAt: studentPackage.createdAt,
+      voidedAt: studentPackage.voidedAt,
     })
     .from(studentPackage)
-    .where(inArray(studentPackage.studentId, studentIds));
+    .where(and(inArray(studentPackage.studentId, studentIds), opts.conAnulados ? undefined : isNull(studentPackage.voidedAt)));
   if (pkgs.length === 0) return out;
   const sums = await db
     .select({ packageId: creditMovement.packageId, total: sql<number>`coalesce(sum(${creditMovement.delta}), 0)::int` })
@@ -168,20 +173,22 @@ export async function loadPackagesMany(db: DbOrTx, studentIds: string[]): Promis
     .from(freezeRequest)
     .where(and(inArray(freezeRequest.studentId, studentIds), eq(freezeRequest.status, 'aceptada')));
   const balance = new Map(sums.map((s) => [s.packageId, s.total]));
-  for (const { studentId, createdAt, ...p } of pkgs) {
+  for (const { studentId, createdAt, voidedAt, ...p } of pkgs) {
     out.get(studentId)!.push({
       ...p,
       grantedAt: createdAt.getTime(),
       balance: balance.get(p.id) ?? 0,
       pauses: pauses.filter((x) => x.packageId === p.id).map(({ from, to }) => ({ from, to })),
+      // Solo con la opción: sin ella, la forma es la de siempre (hay pruebas que la comparan con `toEqual`).
+      ...(opts.conAnulados ? { anulado: voidedAt !== null } : {}),
     });
   }
   return out;
 }
 
-/** Los paquetes de la alumna con su saldo (la suma de sus movimientos) y sus pausas aceptadas. */
-export async function loadPackages(db: DbOrTx, studentId: string): Promise<PackageView[]> {
-  return (await loadPackagesMany(db, [studentId])).get(studentId)!;
+/** Los paquetes de la alumna con su saldo (la suma de sus movimientos) y sus pausas aceptadas; sin anulados, salvo `conAnulados`. */
+export async function loadPackages(db: DbOrTx, studentId: string, opts: { conAnulados?: boolean } = {}): Promise<PackageView[]> {
+  return (await loadPackagesMany(db, [studentId], opts)).get(studentId)!;
 }
 
 /** El saldo de un paquete: la suma de sus movimientos. */
@@ -324,7 +331,7 @@ export async function chooseReformer(tx: Tx, classId: string, studentId: string,
   return free.find((r) => r.number === n) ?? free[0];
 }
 
-export type MovementReason = 'alta' | 'reserva' | 'cancelacion' | 'cancelacion_tarde' | 'cambio' | 'pausa' | 'clase_cancelada' | 'devolucion' | 'ajuste';
+export type MovementReason = 'alta' | 'reserva' | 'cancelacion' | 'cancelacion_tarde' | 'cambio' | 'pausa' | 'clase_cancelada' | 'devolucion' | 'ajuste' | 'anulacion';
 
 /** Anota un movimiento de clases. En el Ilimitado el movimiento queda en 0: no cuenta clases, pero deja el rastro. */
 export async function addMovement(

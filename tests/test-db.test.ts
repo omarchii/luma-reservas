@@ -19,6 +19,15 @@ describe('base de prueba', () => {
     expect(done.rows[0].n).toBe(journal.entries.length);
   });
 
+  it('el diario va en orden: idx seguidos, su número en el nombre y cada when mayor que el anterior (drizzle salta en silencio una más vieja)', () => {
+    const { entries } = JSON.parse(readFileSync('drizzle/meta/_journal.json', 'utf-8')) as { entries: { idx: number; when: number; tag: string }[] };
+    entries.forEach((e, i) => {
+      expect(e.idx, e.tag).toBe(i);
+      expect(e.tag.startsWith(`${String(i).padStart(4, '0')}_`), e.tag).toBe(true);
+      if (i > 0) expect(e.when, e.tag).toBeGreaterThan(entries[i - 1].when);
+    });
+  });
+
   it('cada una es independiente: lo de una no aparece en otra', async () => {
     const a = await createTestDb();
     await syncCatalog(a);

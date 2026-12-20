@@ -68,7 +68,7 @@ export function CabezaPermisos({ cuenta, permisos, titulo }: { cuenta: CuentaVis
 }
 
 /**
- * «Lo que puede hacer»: los seis grupos. En computadora, todos a la vista en columnas que se llenan solas (`b5y-c3`,
+ * «Lo que puede hacer»: los siete grupos. En computadora, todos a la vista en columnas que se llenan solas (`b5y-c3`,
  * p5-v2.css:318-319: tres, o dos a 1024 con el menú abierto), con `CabezaPermisos` arriba; en la hoja de celular y tableta, en
  * desplegables, uno abierto a la vez (`S.ui.gp`, p5-v2.js:234), y `CabezaPermisos` la pone quien la usa. En celular (hasta
  * 599), cada permiso solo con su nombre: sin la frase de debajo (ELECCIONES-P10; `.b3-r-t em`, def\permisos.cjs:131); en

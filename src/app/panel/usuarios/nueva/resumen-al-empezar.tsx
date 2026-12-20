@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils';
 import { resumenAlEmpezar, tituloAlEmpezar, type PuestoParaInvitar } from './textos';
 
 /**
- * «Al empezar va a poder» (bloque 5, `invitarH`, p5-v2.js:320-323; p5-v2.css:202-212): los seis grupos con cuántos trae
+ * «Al empezar va a poder» (bloque 5, `invitarH`, p5-v2.js:320-323; p5-v2.css:202-212): los siete grupos con cuántos trae
  * el puesto elegido, que cambia al tocar otro. `lado`: la tarjeta blanca de la derecha; si no, la de hueso dentro del
  * formulario, debajo de las tarjetas. Sin «Después puedes afinar sus permisos…» (tabla de la sección 3). Un grupo vacío va
  * más claro que los demás, como el dibujo, pero no a su .5 (2.98 a 1 en blanco y 2.80 en hueso): lo más claro que pasa de
@@ -25,7 +25,7 @@ export function ResumenAlEmpezar({ puesto, lado = false, className }: { puesto: 
       <p aria-hidden className="text-xs leading-normal font-semibold tracking-[.2em] text-muted-ink uppercase">
         Al empezar va a poder
       </p>
-      {/* Solo el título se anuncia al cambiar de puesto: los seis grupos, completos, serían demasiado. */}
+      {/* Solo el título se anuncia al cambiar de puesto: los siete grupos, completos, serían demasiado. */}
       <div aria-live="polite" className="-mt-1.5">
         <motion.h2
           key={puesto?.clave ?? '-'}

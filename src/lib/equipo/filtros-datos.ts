@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, inArray, lte, max } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNull, lte, max } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { booking, classSession, packageType, student, studentPackage } from '@/db/schema';
 import { loadPackagesMany } from '@/lib/booking/core';
@@ -38,12 +38,12 @@ export async function datosDeFiltros(db: DbOrTx, alumnas: Base[], now: Date): Pr
     .where(and(inArray(booking.studentId, ids), eq(booking.status, 'tomada'), eq(packageType.isTrial, true)))
     .groupBy(booking.studentId);
   // Todo paquete tiene tipo (`student_package.type_id` no admite vacío): «otro paquete» es uno cuyo tipo no es de muestra,
-  // vendido o de cortesía, vigente o no.
+  // vendido o de cortesía, vigente o no. Un anulado no cuenta (3a): una venta anulada no es «compró».
   const otros = await db
     .selectDistinct({ studentId: studentPackage.studentId })
     .from(studentPackage)
     .innerJoin(packageType, eq(packageType.id, studentPackage.typeId))
-    .where(and(inArray(studentPackage.studentId, ids), eq(packageType.isTrial, false)));
+    .where(and(inArray(studentPackage.studentId, ids), eq(packageType.isTrial, false), isNull(studentPackage.voidedAt)));
   const ultima = new Map(ultimas.map((u) => [u.studentId, u.dia]));
   const venir = new Set(porVenir.map((v) => v.studentId));
   const muestra = new Map(muestras.map((m) => [m.studentId, m.dia]));

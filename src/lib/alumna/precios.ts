@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { booking, packageType, studentPackage } from '@/db/schema';
 import { muestraConMismoCelular } from '@/lib/booking/muestra';
@@ -127,7 +127,7 @@ export async function hasTakenClass(db: DbOrTx, studentId: string): Promise<bool
     .select({ id: studentPackage.id })
     .from(studentPackage)
     .innerJoin(packageType, eq(packageType.id, studentPackage.typeId))
-    .where(and(eq(studentPackage.studentId, studentId), eq(packageType.isTrial, true)))
+    .where(and(eq(studentPackage.studentId, studentId), eq(packageType.isTrial, true), isNull(studentPackage.voidedAt)))
     .limit(1);
   if (t) return true;
   // Otra cuenta con su mismo celular ya tuvo la muestra: tampoco se le ofrece «¿Primera vez?» (el servidor no se la daría).

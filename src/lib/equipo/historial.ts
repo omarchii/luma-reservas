@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { DbOrTx } from '@/db';
-import { auditLog, booking, classSession, creditMovement, packageAdjustment, packageSale, packageSalePayment, packageType, student, studentPackage, user } from '@/db/schema';
+import { CAJA_METHODS, auditLog, booking, classSession, creditMovement, packageAdjustment, packageType, payment, sale, saleLine, student, studentPackage, user, type CajaMethod } from '@/db/schema';
 import { shownName } from '@/lib/audit';
 import { NOTA_SIN_LUGAR } from '@/lib/booking/notas';
 import { dayLabelShort, dayMonth, studioDate } from '@/lib/booking/time';
@@ -12,7 +12,7 @@ import { puede, type Equipo } from './acceso';
 import { NO_ALUMNA } from './alumna-datos';
 import { cuandoPaso } from '@/lib/panel/alumnas/secciones';
 import { MOTIVO_TEXTO } from './saldo';
-import { comoPago, loQueSeLleva } from './ventas';
+import { PAY_DE, comoPago, loQueSeLleva } from './ventas';
 
 /**
  * De qué es cada renglón, para su ícono (plan de Alumnas, tarea 1): lo dice quien arma el texto, y la pantalla no lo
@@ -82,25 +82,28 @@ export async function historialAlumna(db: DbOrTx, e: Equipo, studentId: string, 
   const out: (Omit<RenglonHistorial, 'cuando'> & { at: Date; k: number })[] = [];
   let k = 0;
 
+  // Los pagos en pie de caja de sus ventas, como los dice la pantalla del 2 («terminal» → «con tarjeta», spec del dinero, §17).
   const pagos = new Map<string, { method: 'efectivo' | 'tarjeta' | 'transferencia'; amountCents: number }[]>();
   for (const p of await db
-    .select({ saleId: packageSalePayment.saleId, method: packageSalePayment.method, amountCents: packageSalePayment.amountCents })
-    .from(packageSalePayment)
-    .innerJoin(packageSale, eq(packageSale.id, packageSalePayment.saleId))
-    .where(eq(packageSale.studentId, studentId))
-    .orderBy(asc(packageSalePayment.method))) {
-    pagos.set(p.saleId, [...(pagos.get(p.saleId) ?? []), { method: p.method, amountCents: p.amountCents }]);
+    .select({ saleId: payment.saleId, method: payment.method, amountCents: payment.amountCents })
+    .from(payment)
+    .innerJoin(sale, eq(sale.id, payment.saleId))
+    .where(and(eq(sale.studentId, studentId), eq(payment.status, 'pagado'), inArray(payment.method, [...CAJA_METHODS])))
+    .orderBy(asc(payment.method))) {
+    pagos.set(p.saleId, [...(pagos.get(p.saleId) ?? []), { method: PAY_DE[p.method as CajaMethod], amountCents: p.amountCents }]);
   }
 
   const movs = await db
-    .select({ m: creditMovement, c: classSession, bCreated: booking.createdAt, pkgName: studentPackage.name, pkgClasses: studentPackage.classes, pkgTrial: packageType.isTrial, por: shownName, venta: packageSale })
+    .select({ m: creditMovement, c: classSession, bCreated: booking.createdAt, pkgName: studentPackage.name, pkgClasses: studentPackage.classes, pkgTrial: packageType.isTrial, por: shownName, venta: sale })
     .from(creditMovement)
     .innerJoin(studentPackage, eq(studentPackage.id, creditMovement.packageId))
     .innerJoin(packageType, eq(packageType.id, studentPackage.typeId))
     .leftJoin(booking, eq(booking.id, creditMovement.bookingId))
     .leftJoin(classSession, eq(classSession.id, booking.classId))
     .leftJoin(user, eq(user.id, creditMovement.actorId))
-    .leftJoin(packageSale, and(eq(packageSale.packageId, creditMovement.packageId), eq(creditMovement.reason, 'alta')))
+    // La venta de su alta: el renglón que dio ese paquete y su venta (una venta de caja del 2 o del 3a).
+    .leftJoin(saleLine, and(eq(saleLine.packageId, creditMovement.packageId), eq(creditMovement.reason, 'alta')))
+    .leftJoin(sale, eq(sale.id, saleLine.saleId))
     .where(and(eq(creditMovement.studentId, studentId), inArray(creditMovement.reason, ['alta', 'reserva', 'cambio', 'cancelacion', 'cancelacion_tarde', 'clase_cancelada', 'pausa'])))
     // Tope en la base: los más nuevos primero y luego al derecho. Cada renglón gasta a lo más dos movimientos (el par del
     // cambio, o la pausa y su «reserva»), así que con el triple siempre salen más de `HISTORIAL_MAX`.

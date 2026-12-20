@@ -68,6 +68,12 @@ export const LOTE_AJUSTES: Lote = {
   keys: ['clases.abrir', 'ajustes.ver', 'horario.editar', 'paquetes.editar', 'politicas.editar', 'textos.editar'],
 };
 
+/** Los permisos de Caja (spec del dinero §14 y spec 3b §10; plan del 3a). Gerencia los ocho; Recepción corregir formas, el corte y dar códigos de muestra. */
+export const LOTE_CAJA: Lote = {
+  key: 'permisos.reparto.caja',
+  keys: ['caja.corregir', 'caja.anular', 'caja.reembolsar', 'caja.corte', 'caja.ingresos', 'codigos.editar', 'codigos.dar', 'pagos.asignar'],
+};
+
 /**
  * Una sola vez por lote: a cada cuenta del equipo que ya existía le da los permisos del lote que trae la plantilla
  * guardada de su puesto; a Soporte, los de `permisosDeSoporte` (todos menos los de salud). No cambia ninguna plantilla ni

@@ -3,7 +3,7 @@ import { eq, sql } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Db, Tx } from '@/db';
 import type { ActionResult } from '@/lib/action-result';
-import { booking, packageSale, packageSalePayment, packageType, setting, student, studentPackage } from '@/db/schema';
+import { booking, packageType, payment, sale, setting, student, studentPackage } from '@/db/schema';
 import { CambioMientrasError, MIENTRAS_LO_VEIAS, marcaDe } from '@/lib/ajustes/marca';
 import { TERMS_VERSION } from '@/lib/alumna/legal';
 import { MIENTRAS_LO_LEIAS, aceptarTextos, textosPendientes } from '@/lib/alumna/textos-pendientes';
@@ -133,11 +133,11 @@ describe('paquetes', () => {
       const venta = r[ops.indexOf(vender)];
       expect(r[ops.indexOf(cambiar)].status).toBe('fulfilled');
 
-      const filas = await ctx.db.select().from(packageSale).where(eq(packageSale.id, ventaId));
-      const pagos = await ctx.db.select().from(packageSalePayment).where(eq(packageSalePayment.saleId, ventaId));
+      const filas = await ctx.db.select().from(sale).where(eq(sale.id, ventaId));
+      const pagos = await ctx.db.select().from(payment).where(eq(payment.saleId, ventaId));
       if (venta.status === 'fulfilled') {
         expect(filas).toHaveLength(1);
-        expect(filas[0]).toMatchObject({ totalCents: enPantalla, listPriceCents: enPantalla, cortesia: false });
+        expect(filas[0]).toMatchObject({ totalCents: enPantalla, listTotalCents: enPantalla, cortesia: false });
         expect([viejo, nuevo]).toContain(filas[0].totalCents);
         expect(pagos.reduce((s, x) => s + x.amountCents, 0)).toBe(enPantalla);
       } else {
@@ -169,7 +169,7 @@ describe('paquetes', () => {
       } else {
         expect(motivo(venta)).toBe(PAQUETE_CAMBIO);
         expect(dados).toEqual([]);
-        expect(await ctx.db.select().from(packageSale).where(eq(packageSale.id, ventaId))).toEqual([]);
+        expect(await ctx.db.select().from(sale).where(eq(sale.id, ventaId))).toEqual([]);
       }
     }
   });
@@ -187,7 +187,7 @@ describe('paquetes', () => {
     const [r] = await conCambioEnMedio<unknown>(holdStudent(studentId), [vender], cambiar, []);
     expect(motivo(r)).toBe(PAQUETE_CAMBIO);
     expect(await ctx.db.select().from(studentPackage).where(eq(studentPackage.studentId, studentId))).toEqual([]);
-    expect(await ctx.db.select().from(packageSale).where(eq(packageSale.id, ventaId))).toEqual([]);
+    expect(await ctx.db.select().from(sale).where(eq(sale.id, ventaId))).toEqual([]);
   });
 });
 

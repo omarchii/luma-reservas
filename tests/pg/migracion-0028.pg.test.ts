@@ -71,7 +71,7 @@ const PK = (n: number) => `00000000-0000-4000-8000-00000000001${n}`;
 const VENTA = (n: number) => `00000000-0000-4000-8000-00000000002${n}`;
 
 describe('0028: el contacto a student, la cortesía vista y los avisos viejos', () => {
-  it('con todas las migraciones: el contacto vive en student, las columnas viejas siguen en student_health, cortesia_vista existe y package_sale no cambió', async () => {
+  it('con todas las migraciones: el contacto vive en student, las columnas viejas siguen en student_health, cortesia_vista existe y package_sale no ganó columnas', async () => {
     expect(await columnas(ctx.db, 'student')).toEqual(['emergency_name', 'emergency_phone']);
     // La 0028 no las borra: se quedan, vacías, hasta un DROP posterior a mano (el esquema ya no las nombra).
     expect(await columnas(ctx.db, 'student_health')).toEqual(['emergency_name', 'emergency_phone']);
@@ -81,8 +81,11 @@ describe('0028: el contacto a student, la cortesía vista y los avisos viejos', 
       { c: 'student_id', tipo: 'text', nula: 'NO' },
       { c: 'seen_at', tipo: 'timestamp with time zone', nula: 'NO' },
     ]);
-    // El candado de las ventas sigue con la función de la 0022, sin tocar.
-    expect(await disparadores(ctx.db, 'package_sale')).toEqual([{ t: 'package_sale_no_change', f: 'package_sale_no_change' }]);
+    // El candado de las ventas del 2: la función de la 0022, que desde el 3a también rechaza las altas (package_sale_no_insert).
+    expect(await disparadores(ctx.db, 'package_sale')).toEqual([
+      { t: 'package_sale_no_change', f: 'package_sale_no_change' },
+      { t: 'package_sale_no_insert', f: 'package_sale_no_change' },
+    ]);
     expect(await disparadores(ctx.db, 'cortesia_vista')).toEqual([
       { t: 'cortesia_vista_de_su_venta', f: 'cortesia_vista_de_su_venta' },
       { t: 'cortesia_vista_no_change', f: 'cortesia_vista_no_change' },
@@ -106,6 +109,8 @@ describe('0028: el contacto a student, la cortesía vista y los avisos viejos', 
     await db.execute(sql`insert into student_package (id, student_id, type_id, name, classes, starts_on, expires_on, validity_days, origin) values (${PK(1)}, 'a1', ${PT}, '8 clases', 8, '2026-12-01', '2026-12-31', 30, 'recepcion'), (${PK(2)}, 'a2', ${PT}, '8 clases', 8, '2026-12-01', '2026-12-31', 30, 'recepcion')`);
     // Una cortesía y una venta cobrada.
     await db.execute(sql`insert into package_sale (id, package_id, student_id, total_cents, list_price_cents, cortesia, created_at) values (${VENTA(1)}, ${PK(1)}, 'a1', 0, 210000, true, now()), (${VENTA(2)}, ${PK(2)}, 'a2', 210000, 210000, false, now())`);
+    // Su pago, como la deja la caja del 2: la migración del dinero (3a) frena una venta cuyos pagos no suman su total.
+    await db.execute(sql`insert into package_sale_payment (sale_id, method, amount_cents, created_at) values (${VENTA(2)}, 'efectivo', 210000, now())`);
     await db.execute(sql`insert into student_notification (student_id, kind, title, href, dedupe_key) values
       ('a1', 'reserva_hecha', 'Reserva confirmada', '/mis-clases', 'reserva:1'),
       ('a2', 'reserva_hecha', 'Reserva confirmada', '/mis-clases', 'reserva:2'),
@@ -150,11 +155,18 @@ describe('0028: el contacto a student, la cortesía vista y los avisos viejos', 
     expect(avisos.rows.map((r) => r.t)).toEqual(['El estudio cambió tu reserva', 'Tu clase es mañana']);
   });
 
-  it('cortesia_vista: solo una cortesía y de su alumna, una vez; no se edita ni se borra; las ventas siguen sin cambiar', async () => {
+  it('cortesia_vista: solo una cortesía y de su alumna, una vez; no se edita ni se borra; las ventas del 2 siguen congeladas', async () => {
     const db = createDb(ctx.url.replace(/\/luma$/, '/datos0026'));
     abiertas.push(db);
     await db.execute(sql`insert into student_package (id, student_id, type_id, name, classes, starts_on, expires_on, validity_days, origin) values (${PK(3)}, 'a3', ${PT}, '8 clases', 8, '2026-12-01', '2026-12-31', 30, 'recepcion')`);
-    await db.execute(sql`insert into package_sale (id, package_id, student_id, total_cents, list_price_cents, cortesia, created_at) values (${VENTA(3)}, ${PK(3)}, 'a3', 0, 210000, true, now())`);
+    // Desde el 3a, package_sale ya no acepta altas: una cortesía nueva es una venta en sale con su renglón, en una transacción.
+    expect(
+      await error(db.execute(sql`insert into package_sale (id, package_id, student_id, total_cents, list_price_cents, cortesia, created_at) values (${VENTA(3)}, ${PK(3)}, 'a3', 0, 210000, true, now())`)),
+    ).toMatch(/La caja cambió: vuelve a abrir «Vender paquete»\./);
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`insert into sale (id, student_id, channel, status, list_total_cents, discount_cents, total_cents, cortesia, created_at, paid_at) values (${VENTA(3)}, 'a3', 'caja', 'pagada', 210000, 210000, 0, true, now(), now())`);
+      await tx.execute(sql`insert into sale_line (sale_id, position, kind, package_type_id, name, classes, validity_days, is_trial, list_price_cents, discount_cents, total_cents, cortesia, package_id) values (${VENTA(3)}, 1, 'paquete', ${PT}, '8 clases', 8, 30, false, 210000, 210000, 0, true, ${PK(3)})`);
+    });
     // Una cortesía dada después de la 0028 sale sin ver.
     expect((await db.execute(sql`select 1 from cortesia_vista where sale_id = ${VENTA(3)}`)).rows).toHaveLength(0);
 
@@ -176,9 +188,9 @@ describe('0028: el contacto a student, la cortesía vista y los avisos viejos', 
     expect(await error(db.execute(sql`delete from cortesia_vista where sale_id = ${VENTA(3)}`))).toMatch(/Las cortesías vistas no se editan ni se borran/);
     expect((await db.execute(sql`select 1 from cortesia_vista`)).rows).toHaveLength(2);
 
-    // Las ventas, como siempre: ningún UPDATE ni DELETE, tampoco en una cortesía.
-    expect(await error(db.execute(sql`update package_sale set list_price_cents = 1 where id = ${VENTA(3)}`))).toMatch(/Las ventas y sus pagos no se editan ni se borran/);
+    // Las ventas del 2, como siempre: ningún UPDATE ni DELETE, tampoco en una cortesía (VENTA(3) ya no está ahí: se usan las dos del 2).
+    expect(await error(db.execute(sql`update package_sale set list_price_cents = 1 where id = ${VENTA(1)}`))).toMatch(/Las ventas y sus pagos no se editan ni se borran/);
     expect(await error(db.execute(sql`update package_sale set sold_by = 'x' where id = ${VENTA(2)}`))).toMatch(/Las ventas y sus pagos no se editan ni se borran/);
-    expect(await error(db.execute(sql`delete from package_sale where id = ${VENTA(3)}`))).toMatch(/Las ventas y sus pagos no se editan ni se borran/);
+    expect(await error(db.execute(sql`delete from package_sale where id = ${VENTA(1)}`))).toMatch(/Las ventas y sus pagos no se editan ni se borran/);
   });
 });

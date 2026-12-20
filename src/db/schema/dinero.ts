@@ -1,0 +1,539 @@
+import { sql } from 'drizzle-orm';
+import { type AnyPgColumn, boolean, check, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { packageType, student, studentPackage } from './booking';
+
+const ts = (name: string) => timestamp(name, { withTimezone: true });
+
+/*
+ * El dinero (spec del dinero §3). Tablas y columnas en inglés; valores en español. Ninguna tabla se borra y casi nada se
+ * edita: lo cuidan los disparadores de la migración (A2), que llevan en `libres` lo que sí cambia. Las columnas de quién
+ * (`created_by`, `voided_by`, `registered_by`, `reviewed_by`) son `text` con el id de la cuenta, sin llave (I2). Las horas
+ * del dinero no tienen valor por omisión: las pone el servicio con su `now`. Las listas de los CHECK repiten estas
+ * constantes; tests/dinero-esquema.test.ts comprueba que digan lo mismo.
+ */
+
+export const SALE_CHANNELS = ['caja', 'en_linea', 'link'] as const;
+export type SaleChannel = (typeof SALE_CHANNELS)[number];
+/** Las flechas entre estados: src/lib/dinero/estados.ts (B1), las mismas que deja pasar `sale_inmutable()`. */
+export const SALE_STATUSES = ['abierta', 'pagada', 'vencida', 'cancelada', 'anulada'] as const;
+export type SaleStatus = (typeof SALE_STATUSES)[number];
+export const VOID_KINDS = ['anulada', 'rehecha'] as const;
+export type VoidKind = (typeof VOID_KINDS)[number];
+/** `producto` queda reservado para el café (spec §19): no entra hasta que se construya. */
+export const LINE_KINDS = ['paquete', 'regalo'] as const;
+export type LineKind = (typeof LINE_KINDS)[number];
+/** `saldo` queda reservado para el café (spec §19). */
+export const PAYMENT_METHODS = ['efectivo', 'terminal', 'transferencia', 'en_linea', 'spei', 'traspaso'] as const;
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+/** Las formas de caja: las únicas que mueven el cajón y el corte. */
+export const CAJA_METHODS = ['efectivo', 'terminal', 'transferencia'] as const;
+export type CajaMethod = (typeof CAJA_METHODS)[number];
+export const PAYMENT_STATUSES = ['pendiente', 'pagado', 'fallido', 'vencido', 'anulado'] as const;
+export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
+export const PROVIDERS = ['simulado', 'conekta', 'stripe'] as const;
+export type Provider = (typeof PROVIDERS)[number];
+/** Los seis motivos de un rechazo (spec 3b §4): cada conductor traduce los suyos; el que no conoce va a `tecnico`. */
+export const MOTIVOS_RECHAZO = ['fondos', 'datos', 'vencida', 'verificacion', 'banco', 'tecnico'] as const;
+export type MotivoRechazo = (typeof MOTIVOS_RECHAZO)[number];
+export const REFUND_METHODS = ['efectivo', 'terminal', 'transferencia', 'pasarela'] as const;
+export type RefundMethod = (typeof REFUND_METHODS)[number];
+export const REFUND_STATUSES = ['pendiente', 'hecho', 'fallido'] as const;
+export type RefundStatus = (typeof REFUND_STATUSES)[number];
+export const CLASSES_EFFECTS = ['quitar_paquete', 'quitar_clases', 'dejar'] as const;
+export type ClassesEffect = (typeof CLASSES_EFFECTS)[number];
+export const CASH_KINDS = ['cobro', 'cobro_anulado', 'devolucion', 'entrada', 'retiro'] as const;
+export type CashKind = (typeof CASH_KINDS)[number];
+export const CUT_KINDS = ['arranque', 'corte'] as const;
+export type CutKind = (typeof CUT_KINDS)[number];
+export const RECEIPT_KINDS = ['pago', 'devolucion'] as const;
+export type ReceiptKind = (typeof RECEIPT_KINDS)[number];
+export const RECEIPT_STATUSES = ['vigente', 'sustituido', 'cancelado'] as const;
+export type ReceiptStatus = (typeof RECEIPT_STATUSES)[number];
+/** Los avisos normalizados (spec §6; `cobro.rechazado` y `cobro.en_proceso`, spec 3b §6). */
+export const EVENT_TYPES = [
+  'cobro.pagado',
+  'cobro.fallido',
+  'cobro.rechazado',
+  'cobro.en_proceso',
+  'cobro.vencido',
+  'reembolso.hecho',
+  'reembolso.fallido',
+  'reembolso.externo',
+  'contracargo',
+  'reembolso.revertido',
+  'spei.recibido',
+  'otro',
+] as const;
+export type EventType = (typeof EVENT_TYPES)[number];
+export const EVENT_RESULTS = ['aplicado', 'ignorado', 'no_cuadra', 'error'] as const;
+export type EventResult = (typeof EVENT_RESULTS)[number];
+export const REVIEW_KINDS = ['aviso_no_cuadra', 'aviso_error', 'pago_de_mas', 'sin_entregar', 'reembolso_fallido', 'reembolso_sin_respuesta'] as const;
+export type ReviewKind = (typeof REVIEW_KINDS)[number];
+export const SIMULATED_KINDS = ['cobro', 'reembolso'] as const;
+export type SimulatedKind = (typeof SIMULATED_KINDS)[number];
+/** Cobro: pendiente, en_proceso, pagado, fallido, vencido. Reembolso: pendiente, hecho, fallido (CHECK por tipo). */
+export const SIMULATED_STATUSES = ['pendiente', 'en_proceso', 'pagado', 'fallido', 'vencido', 'hecho'] as const;
+export type SimulatedStatus = (typeof SIMULATED_STATUSES)[number];
+
+/** Lo que se guarda de la tarjeta (regla 5: nunca el número). Igual a `DetallePago` de src/lib/pagos/tipos.ts. */
+export type PaymentDetail = { marca?: string; ultimos4?: string; cartera?: 'apple_pay' | 'google_pay'; meses?: number };
+/** Lo que el conductor simulado recuerda de un cobro (C2, plan del 3a, Ajustes P8). */
+export type SimulatedExtra = { motivo?: MotivoRechazo; cobradoEn?: string; enProceso?: boolean; mudo?: boolean };
+
+/** La venta (spec §3.1). La de caja nace `pagada`; la en línea o por link, `abierta`. */
+export const sale = pgTable(
+  'sale',
+  {
+    /** El `ventaId` que manda la pantalla, sin valor por omisión: la misma venta repetida devuelve la primera. */
+    id: uuid('id').primaryKey(),
+    /** Vacío solo en un regalo comprado en caja por alguien sin cuenta (`buyer_name`). */
+    studentId: text('student_id').references(() => student.id, { onDelete: 'restrict' }),
+    buyerName: text('buyer_name'),
+    channel: text('channel', { enum: SALE_CHANNELS }).notNull(),
+    status: text('status', { enum: SALE_STATUSES }).notNull(),
+    listTotalCents: integer('list_total_cents').notNull(),
+    discountCents: integer('discount_cents').notNull(),
+    totalCents: integer('total_cents').notNull(),
+    /** Verdadero solo si todos sus renglones son cortesía (M1; lo revisa `sale_revisada`). */
+    cortesia: boolean('cortesia').notNull().default(false),
+    /** Hasta cuándo espera el pago una venta en línea o por link; vacío en caja. */
+    expiresAt: ts('expires_at'),
+    createdBy: text('created_by'),
+    /** Sin valor por omisión (M6): «Llegó sin reserva» reconoce la venta por llevar la misma hora que su reserva. */
+    createdAt: ts('created_at').notNull(),
+    paidAt: ts('paid_at'),
+    closedAt: ts('closed_at'),
+    voidedAt: ts('voided_at'),
+    voidedBy: text('voided_by'),
+    voidKind: text('void_kind', { enum: VOID_KINDS }),
+    voidNote: text('void_note'),
+    /** La venta nueva, si se rehízo. Va en el mismo UPDATE que la anula. */
+    replacedBy: uuid('replaced_by').references((): AnyPgColumn => sale.id, { onDelete: 'restrict' }),
+    /** `true` en las copiadas del 2 (A3). */
+    migrated: boolean('migrated').notNull().default(false),
+  },
+  (t) => [
+    index('sale_student_idx').on(t.studentId, t.createdAt),
+    index('sale_status_expires_idx').on(t.status, t.expiresAt),
+    index('sale_created_idx').on(t.createdAt),
+    check('sale_buyer_check', sql`${t.studentId} is not null or ${t.buyerName} is not null`),
+    check('sale_buyer_name_check', sql`char_length(${t.buyerName}) between 1 and 80`),
+    check('sale_channel_check', sql`${t.channel} in ('caja', 'en_linea', 'link')`),
+    check('sale_status_check', sql`${t.status} in ('abierta', 'pagada', 'vencida', 'cancelada', 'anulada')`),
+    check(
+      'sale_amounts_check',
+      sql`${t.listTotalCents} >= 0 and ${t.discountCents} >= 0 and ${t.totalCents} >= 0 and ${t.totalCents} = ${t.listTotalCents} - ${t.discountCents}`,
+    ),
+    check('sale_cortesia_check', sql`not ${t.cortesia} or ${t.totalCents} = 0`),
+    check('sale_expires_check', sql`(${t.channel} = 'caja') = (${t.expiresAt} is null)`),
+    check('sale_paid_check', sql`${t.status} not in ('pagada', 'anulada') or ${t.paidAt} is not null`),
+    check('sale_closed_check', sql`${t.status} not in ('vencida', 'cancelada') or ${t.closedAt} is not null`),
+    check(
+      'sale_void_check',
+      sql`(${t.status} = 'anulada') = (${t.voidedAt} is not null) and (${t.status} = 'anulada') = (${t.voidKind} is not null) and (${t.status} = 'anulada' or (${t.voidedBy} is null and ${t.voidNote} is null))`,
+    ),
+    check('sale_void_kind_check', sql`${t.voidKind} in ('anulada', 'rehecha')`),
+    check('sale_void_note_check', sql`char_length(${t.voidNote}) between 1 and 280`),
+    check('sale_replaced_check', sql`${t.replacedBy} is null or (${t.voidKind} = 'rehecha' and ${t.replacedBy} <> ${t.id})`),
+  ],
+);
+
+/** El renglón de una venta (spec §3.2): la copia del tipo al venderse y, al entregarse, su paquete. */
+export const saleLine = pgTable(
+  'sale_line',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    saleId: uuid('sale_id')
+      .notNull()
+      .references(() => sale.id, { onDelete: 'restrict' }),
+    position: integer('position').notNull(),
+    kind: text('kind', { enum: LINE_KINDS }).notNull(),
+    packageTypeId: uuid('package_type_id')
+      .notNull()
+      .references(() => packageType.id, { onDelete: 'restrict' }),
+    name: text('name').notNull(),
+    /** Vacío = ilimitado. */
+    classes: integer('classes'),
+    validityDays: integer('validity_days').notNull(),
+    isTrial: boolean('is_trial').notNull(),
+    listPriceCents: integer('list_price_cents').notNull(),
+    discountCents: integer('discount_cents').notNull(),
+    totalCents: integer('total_cents').notNull(),
+    /** Dado sin cobrar: su descuento es su precio de lista (M1). */
+    cortesia: boolean('cortesia').notNull().default(false),
+    /** El paquete que se dio: uno por renglón, una sola vez, al entregarse. */
+    packageId: uuid('package_id')
+      .unique()
+      .references(() => studentPackage.id, { onDelete: 'restrict' }),
+    /** Por qué no se pudo entregar un renglón ya pagado (B5). Una sola vez. */
+    deliveryIssue: text('delivery_issue'),
+  },
+  (t) => [
+    uniqueIndex('sale_line_sale_position_idx').on(t.saleId, t.position),
+    check('sale_line_position_check', sql`${t.position} >= 1`),
+    check('sale_line_kind_check', sql`${t.kind} in ('paquete', 'regalo')`),
+    check(
+      'sale_line_amounts_check',
+      sql`${t.discountCents} >= 0 and ${t.discountCents} <= ${t.listPriceCents} and ${t.totalCents} = ${t.listPriceCents} - ${t.discountCents}`,
+    ),
+    check('sale_line_cortesia_check', sql`not ${t.cortesia} or (${t.discountCents} = ${t.listPriceCents} and ${t.totalCents} = 0)`),
+    check('sale_line_regalo_check', sql`${t.kind} <> 'regalo' or ${t.packageId} is null`),
+    check(
+      'sale_line_delivery_check',
+      sql`${t.deliveryIssue} is null or (char_length(${t.deliveryIssue}) between 1 and 140 and ${t.packageId} is null)`,
+    ),
+  ],
+);
+
+/** El pago (spec §3.3). Los de caja y los traspasos nacen `pagado`; uno en línea nace `pendiente`. */
+export const payment = pgTable(
+  'payment',
+  {
+    /** También es la clave que impide cobrar dos veces en la pasarela. */
+    id: uuid('id').primaryKey().defaultRandom(),
+    saleId: uuid('sale_id')
+      .notNull()
+      .references(() => sale.id, { onDelete: 'restrict' }),
+    method: text('method', { enum: PAYMENT_METHODS }).notNull(),
+    amountCents: integer('amount_cents').notNull(),
+    status: text('status', { enum: PAYMENT_STATUSES }).notNull(),
+    provider: text('provider', { enum: PROVIDERS }),
+    providerRef: text('provider_ref'),
+    detail: jsonb('detail').$type<PaymentDetail>(),
+    /** Uno de los seis motivos; cambia mientras el pago no esté pagado (spec 3b §13). */
+    failureCode: text('failure_code', { enum: MOTIVOS_RECHAZO }),
+    /** Pago de más (B2): se anota una vez, en el UPDATE que lo pasa a `pagado`. */
+    excess: boolean('excess').notNull().default(false),
+    fromPaymentId: uuid('from_payment_id').references((): AnyPgColumn => payment.id, { onDelete: 'restrict' }),
+    originPaymentId: uuid('origin_payment_id').references((): AnyPgColumn => payment.id, { onDelete: 'restrict' }),
+    correctionId: uuid('correction_id'),
+    registeredBy: text('registered_by'),
+    createdAt: ts('created_at').notNull(),
+    paidAt: ts('paid_at'),
+    closedAt: ts('closed_at'),
+  },
+  (t) => [
+    index('payment_sale_idx').on(t.saleId),
+    uniqueIndex('payment_pendiente_idx').on(t.saleId).where(sql`${t.status} = 'pendiente'`),
+    uniqueIndex('payment_provider_ref_idx').on(t.provider, t.providerRef),
+    index('payment_from_idx').on(t.fromPaymentId),
+    index('payment_origin_idx').on(t.originPaymentId),
+    check('payment_method_check', sql`${t.method} in ('efectivo', 'terminal', 'transferencia', 'en_linea', 'spei', 'traspaso')`),
+    check('payment_status_check', sql`${t.status} in ('pendiente', 'pagado', 'fallido', 'vencido', 'anulado')`),
+    check('payment_provider_name_check', sql`${t.provider} in ('simulado', 'conekta', 'stripe')`),
+    check('payment_failure_code_check', sql`${t.failureCode} in ('fondos', 'datos', 'vencida', 'verificacion', 'banco', 'tecnico')`),
+    check('payment_amount_check', sql`${t.amountCents} > 0`),
+    check(
+      'payment_provider_check',
+      sql`case when ${t.method} in ('en_linea', 'spei') then ${t.provider} is not null and (${t.status} <> 'pagado' or ${t.providerRef} is not null) else ${t.provider} is null and ${t.providerRef} is null end`,
+    ),
+    check('payment_caja_check', sql`${t.method} in ('en_linea', 'spei') or ${t.status} in ('pagado', 'anulado')`),
+    check('payment_anulado_check', sql`${t.status} <> 'anulado' or ${t.method} in ('efectivo', 'terminal', 'transferencia')`),
+    check('payment_excess_check', sql`not ${t.excess} or (${t.method} in ('en_linea', 'spei') and ${t.status} = 'pagado')`),
+    check('payment_paid_check', sql`${t.status} not in ('pagado', 'anulado') or ${t.paidAt} is not null`),
+    check(
+      'payment_traspaso_check',
+      sql`(${t.method} = 'traspaso') = (${t.fromPaymentId} is not null) and (${t.method} = 'traspaso') = (${t.originPaymentId} is not null)`,
+    ),
+  ],
+);
+
+/** El reembolso (spec §3.4; la operación es del 3d). */
+export const refund = pgTable(
+  'refund',
+  {
+    /** La clave que impide devolver dos veces en la pasarela. */
+    id: uuid('id').primaryKey().defaultRandom(),
+    saleId: uuid('sale_id')
+      .notNull()
+      .references(() => sale.id, { onDelete: 'restrict' }),
+    saleLineId: uuid('sale_line_id').references(() => saleLine.id, { onDelete: 'restrict' }),
+    /** A la pasarela: contra qué pago en línea o SPEI (de su venta o el origen de uno de sus traspasos, I3). */
+    paymentId: uuid('payment_id').references(() => payment.id, { onDelete: 'restrict' }),
+    method: text('method', { enum: REFUND_METHODS }).notNull(),
+    amountCents: integer('amount_cents').notNull(),
+    status: text('status', { enum: REFUND_STATUSES }).notNull(),
+    provider: text('provider', { enum: PROVIDERS }),
+    providerRef: text('provider_ref'),
+    failureCode: text('failure_code'),
+    classesEffect: text('classes_effect', { enum: CLASSES_EFFECTS }).notNull(),
+    classesRemoved: integer('classes_removed').notNull().default(0),
+    retryOf: uuid('retry_of').references((): AnyPgColumn => refund.id, { onDelete: 'restrict' }),
+    note: text('note').notNull(),
+    createdBy: text('created_by'),
+    createdAt: ts('created_at').notNull(),
+    doneAt: ts('done_at'),
+  },
+  (t) => [
+    index('refund_sale_idx').on(t.saleId),
+    index('refund_payment_idx').on(t.paymentId),
+    index('refund_status_idx').on(t.status, t.createdAt),
+    uniqueIndex('refund_provider_ref_idx').on(t.provider, t.providerRef),
+    check('refund_method_check', sql`${t.method} in ('efectivo', 'terminal', 'transferencia', 'pasarela')`),
+    check('refund_status_check', sql`${t.status} in ('pendiente', 'hecho', 'fallido')`),
+    check('refund_provider_name_check', sql`${t.provider} in ('simulado', 'conekta', 'stripe')`),
+    check('refund_classes_effect_check', sql`${t.classesEffect} in ('quitar_paquete', 'quitar_clases', 'dejar')`),
+    check('refund_amount_check', sql`${t.amountCents} > 0`),
+    check(
+      'refund_pasarela_check',
+      sql`case when ${t.method} = 'pasarela' then ${t.paymentId} is not null and ${t.provider} is not null else ${t.paymentId} is null and ${t.provider} is null and ${t.providerRef} is null end`,
+    ),
+    check('refund_caja_check', sql`${t.method} = 'pasarela' or ${t.status} = 'hecho'`),
+    check('refund_done_check', sql`${t.status} <> 'hecho' or ${t.doneAt} is not null`),
+    check('refund_classes_check', sql`${t.classesRemoved} >= 0 and (${t.classesRemoved} > 0) = (${t.classesEffect} = 'quitar_clases')`),
+    check('refund_retry_check', sql`${t.retryOf} is null or (${t.classesEffect} = 'dejar' and ${t.retryOf} <> ${t.id})`),
+    check('refund_note_check', sql`char_length(${t.note}) between 1 and 280`),
+  ],
+);
+
+/** El corte (spec §3.6; la operación es del 3d). No se edita. */
+export const cashCut = pgTable(
+  'cash_cut',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    number: integer('number').notNull(),
+    kind: text('kind', { enum: CUT_KINDS }).notNull(),
+    openingFloatCents: integer('opening_float_cents').notNull(),
+    floatLeftCents: integer('float_left_cents').notNull(),
+    note: text('note'),
+    createdBy: text('created_by'),
+    createdAt: ts('created_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('cash_cut_number_idx').on(t.number),
+    check('cash_cut_number_check', sql`${t.number} >= 1`),
+    check('cash_cut_kind_check', sql`${t.kind} in ('arranque', 'corte')`),
+    check('cash_cut_float_check', sql`${t.openingFloatCents} >= 0 and ${t.floatLeftCents} >= 0`),
+    check('cash_cut_arranque_check', sql`${t.kind} <> 'arranque' or ${t.floatLeftCents} = 0`),
+    check('cash_cut_note_check', sql`char_length(${t.note}) between 1 and 280`),
+  ],
+);
+
+/** Una forma de caja de un corte. En un arranque, lo contado es lo esperado aunque salga negativo. */
+export const cashCutLine = pgTable(
+  'cash_cut_line',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    cutId: uuid('cut_id')
+      .notNull()
+      .references(() => cashCut.id, { onDelete: 'restrict' }),
+    method: text('method', { enum: CAJA_METHODS }).notNull(),
+    expectedCents: integer('expected_cents').notNull(),
+    countedCents: integer('counted_cents'),
+    differenceCents: integer('difference_cents'),
+  },
+  (t) => [
+    uniqueIndex('cash_cut_line_cut_method_idx').on(t.cutId, t.method),
+    check('cash_cut_line_method_check', sql`${t.method} in ('efectivo', 'terminal', 'transferencia')`),
+    check(
+      'cash_cut_line_difference_check',
+      sql`case when ${t.countedCents} is null then ${t.differenceCents} is null else ${t.differenceCents} = ${t.countedCents} - ${t.expectedCents} end`,
+    ),
+  ],
+);
+
+/** Lo único que suma el corte (spec §3.5). Un pago en línea no crea movimiento de caja. */
+export const cashMovement = pgTable(
+  'cash_movement',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    kind: text('kind', { enum: CASH_KINDS }).notNull(),
+    method: text('method', { enum: CAJA_METHODS }).notNull(),
+    /** Con signo: + en cobro y entrada; − en cobro_anulado, devolución y retiro. */
+    amountCents: integer('amount_cents').notNull(),
+    paymentId: uuid('payment_id').references(() => payment.id, { onDelete: 'restrict' }),
+    refundId: uuid('refund_id').references(() => refund.id, { onDelete: 'restrict' }),
+    saleId: uuid('sale_id').references(() => sale.id, { onDelete: 'restrict' }),
+    note: text('note'),
+    /** Vacío hasta que un corte lo toma; se llena una sola vez. */
+    cutId: uuid('cut_id').references(() => cashCut.id, { onDelete: 'restrict' }),
+    createdBy: text('created_by'),
+    createdAt: ts('created_at').notNull(),
+  },
+  (t) => [
+    index('cash_movement_cut_idx').on(t.cutId),
+    index('cash_movement_sin_corte_idx').on(t.createdAt).where(sql`${t.cutId} is null`),
+    uniqueIndex('cash_movement_pago_idx').on(t.paymentId, t.kind).where(sql`${t.kind} in ('cobro', 'cobro_anulado')`),
+    uniqueIndex('cash_movement_reembolso_idx').on(t.refundId).where(sql`${t.kind} = 'devolucion'`),
+    check('cash_movement_kind_check', sql`${t.kind} in ('cobro', 'cobro_anulado', 'devolucion', 'entrada', 'retiro')`),
+    check('cash_movement_method_check', sql`${t.method} in ('efectivo', 'terminal', 'transferencia')`),
+    check('cash_movement_amount_check', sql`case when ${t.kind} in ('cobro', 'entrada') then ${t.amountCents} > 0 else ${t.amountCents} < 0 end`),
+    check(
+      'cash_movement_links_check',
+      sql`case when ${t.kind} in ('cobro', 'cobro_anulado') then ${t.paymentId} is not null and ${t.refundId} is null and ${t.saleId} is not null when ${t.kind} = 'devolucion' then ${t.refundId} is not null and ${t.paymentId} is null and ${t.saleId} is not null else ${t.paymentId} is null and ${t.refundId} is null and ${t.saleId} is null end`,
+    ),
+    check('cash_movement_entrada_check', sql`${t.kind} not in ('entrada', 'retiro') or (${t.method} = 'efectivo' and ${t.note} is not null)`),
+    check('cash_movement_note_check', sql`char_length(${t.note}) between 1 and 280`),
+  ],
+);
+
+/** El recibo (spec §3.7 y §10). El `snapshot` se lee siempre con `reciboSnapshotSchema` (B1). */
+export const receipt = pgTable(
+  'receipt',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    kind: text('kind', { enum: RECEIPT_KINDS }).notNull(),
+    /** Copia del ajuste al emitirse. */
+    prefix: text('prefix').notNull(),
+    number: integer('number').notNull(),
+    saleId: uuid('sale_id').references(() => sale.id, { onDelete: 'restrict' }),
+    refundId: uuid('refund_id').references(() => refund.id, { onDelete: 'restrict' }),
+    issuedAt: ts('issued_at').notNull(),
+    snapshot: jsonb('snapshot').$type<unknown>().notNull(),
+    status: text('status', { enum: RECEIPT_STATUSES }).notNull().default('vigente'),
+    replacedBy: uuid('replaced_by').references((): AnyPgColumn => receipt.id, { onDelete: 'restrict' }),
+  },
+  (t) => [
+    uniqueIndex('receipt_kind_number_idx').on(t.kind, t.number),
+    index('receipt_sale_idx').on(t.saleId),
+    index('receipt_refund_idx').on(t.refundId),
+    check('receipt_kind_check', sql`${t.kind} in ('pago', 'devolucion')`),
+    check('receipt_status_check', sql`${t.status} in ('vigente', 'sustituido', 'cancelado')`),
+    check('receipt_number_check', sql`${t.number} >= 1`),
+    check(
+      'receipt_owner_check',
+      sql`(${t.kind} = 'pago' and ${t.saleId} is not null and ${t.refundId} is null) or (${t.kind} = 'devolucion' and ${t.refundId} is not null and ${t.saleId} is not null)`,
+    ),
+    check(
+      'receipt_replaced_check',
+      sql`(${t.status} = 'sustituido') = (${t.replacedBy} is not null) and (${t.replacedBy} is null or ${t.replacedBy} <> ${t.id})`,
+    ),
+  ],
+);
+
+/** El siguiente folio de cada tipo. Solo avanza de uno en uno (A2). */
+export const folioCounter = pgTable(
+  'folio_counter',
+  {
+    kind: text('kind', { enum: RECEIPT_KINDS }).primaryKey(),
+    nextNumber: integer('next_number').notNull(),
+  },
+  (t) => [
+    check('folio_counter_kind_check', sql`${t.kind} in ('pago', 'devolucion')`),
+    check('folio_counter_next_check', sql`${t.nextNumber} >= 1`),
+  ],
+);
+
+/** Los avisos de la pasarela (spec §3.8). Uno por (`provider`, `event_id`): un aviso no se aplica dos veces. */
+export const gatewayEvent = pgTable(
+  'gateway_event',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    provider: text('provider', { enum: PROVIDERS }).notNull(),
+    eventId: text('event_id').notNull(),
+    type: text('type', { enum: EVENT_TYPES }).notNull(),
+    /** Sin datos de tarjeta. */
+    raw: jsonb('raw').$type<unknown>().notNull(),
+    receivedAt: ts('received_at').notNull(),
+    processedAt: ts('processed_at'),
+    result: text('result', { enum: EVENT_RESULTS }),
+    paymentId: uuid('payment_id').references(() => payment.id, { onDelete: 'restrict' }),
+    refundId: uuid('refund_id').references(() => refund.id, { onDelete: 'restrict' }),
+    note: text('note'),
+    attempts: integer('attempts').notNull().default(0),
+    nextTryAt: ts('next_try_at'),
+  },
+  (t) => [
+    uniqueIndex('gateway_event_provider_event_idx').on(t.provider, t.eventId),
+    index('gateway_event_sin_aplicar_idx').on(t.receivedAt).where(sql`${t.processedAt} is null`),
+    check('gateway_event_provider_check', sql`${t.provider} in ('simulado', 'conekta', 'stripe')`),
+    check(
+      'gateway_event_type_check',
+      sql`${t.type} in ('cobro.pagado', 'cobro.fallido', 'cobro.rechazado', 'cobro.en_proceso', 'cobro.vencido', 'reembolso.hecho', 'reembolso.fallido', 'reembolso.externo', 'contracargo', 'reembolso.revertido', 'spei.recibido', 'otro')`,
+    ),
+    check('gateway_event_result_check', sql`${t.result} in ('aplicado', 'ignorado', 'no_cuadra', 'error')`),
+    check('gateway_event_attempts_check', sql`${t.attempts} >= 0`),
+    check(
+      'gateway_event_processed_check',
+      sql`(${t.processedAt} is null or ${t.result} is not null) and (${t.result} is null or ${t.result} = 'error' or ${t.processedAt} is not null)`,
+    ),
+  ],
+);
+
+/** «Por revisar» (spec §3.8 y §7): una fila por causa; nace en la misma transacción que su causa. */
+export const moneyReview = pgTable(
+  'money_review',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    kind: text('kind', { enum: REVIEW_KINDS }).notNull(),
+    /** El id de lo que la causó (la columna de su causa según `kind`, CHECK): con él, un único parcial evita repetirla. */
+    causeId: uuid('cause_id').notNull(),
+    gatewayEventId: uuid('gateway_event_id').references(() => gatewayEvent.id, { onDelete: 'restrict' }),
+    saleId: uuid('sale_id').references(() => sale.id, { onDelete: 'restrict' }),
+    saleLineId: uuid('sale_line_id').references(() => saleLine.id, { onDelete: 'restrict' }),
+    paymentId: uuid('payment_id').references(() => payment.id, { onDelete: 'restrict' }),
+    refundId: uuid('refund_id').references(() => refund.id, { onDelete: 'restrict' }),
+    /**
+     * La única hora del dinero que pone la base: `aRevisarTx` (E1a) da de alta sin hora, y el orden de «Por revisar»
+     * (E1b) es el de llegada; con el `now` de cada servicio, las altas de una prueba empatarían.
+     */
+    createdAt: ts('created_at').notNull().defaultNow(),
+    reviewedBy: text('reviewed_by'),
+    reviewedAt: ts('reviewed_at'),
+    reviewNote: text('review_note'),
+  },
+  (t) => [
+    uniqueIndex('money_review_abierta_idx').on(t.kind, t.causeId).where(sql`${t.reviewedAt} is null`),
+    index('money_review_created_idx').on(t.createdAt),
+    check(
+      'money_review_kind_check',
+      sql`${t.kind} in ('aviso_no_cuadra', 'aviso_error', 'pago_de_mas', 'sin_entregar', 'reembolso_fallido', 'reembolso_sin_respuesta')`,
+    ),
+    check(
+      'money_review_cause_check',
+      sql`coalesce(case when ${t.kind} in ('aviso_no_cuadra', 'aviso_error') then ${t.causeId} = ${t.gatewayEventId} when ${t.kind} = 'pago_de_mas' then ${t.causeId} = ${t.paymentId} and ${t.saleId} is not null when ${t.kind} = 'sin_entregar' then ${t.causeId} = ${t.saleLineId} and ${t.saleId} is not null else ${t.causeId} = ${t.refundId} and ${t.saleId} is not null end, false)`,
+    ),
+    check(
+      'money_review_reviewed_check',
+      sql`(${t.reviewedAt} is null) = (${t.reviewedBy} is null) and (${t.reviewedAt} is null) = (${t.reviewNote} is null)`,
+    ),
+    check('money_review_note_check', sql`char_length(${t.reviewNote}) between 1 and 280`),
+  ],
+);
+
+/**
+ * La tabla chica del conductor simulado (spec §3.8; C2). En producción queda vacía. Sin llaves (plan del 3a, Ajustes P3): la pasarela
+ * es «de fuera». Se edita y se borra libremente: no lleva disparadores.
+ */
+export const simulatedCharge = pgTable(
+  'simulated_charge',
+  {
+    ref: text('ref').primaryKey(),
+    kind: text('kind', { enum: SIMULATED_KINDS }).notNull(),
+    /** El pago cobrado (en un reembolso, el del pago que devuelve). */
+    paymentId: uuid('payment_id').notNull(),
+    refundId: uuid('refund_id'),
+    amountCents: integer('amount_cents').notNull(),
+    status: text('status', { enum: SIMULATED_STATUSES }).notNull(),
+    /** Lo que el simulado recuerda: el motivo del último rechazo, la hora del cobro, si está en proceso o mudo (P8). */
+    extra: jsonb('extra').$type<SimulatedExtra>().notNull().default({}),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    index('simulated_charge_payment_idx').on(t.paymentId),
+    check('simulated_charge_kind_check', sql`${t.kind} in ('cobro', 'reembolso')`),
+    check(
+      'simulated_charge_status_check',
+      sql`case when ${t.kind} = 'cobro' then ${t.status} in ('pendiente', 'en_proceso', 'pagado', 'fallido', 'vencido') else ${t.status} in ('pendiente', 'hecho', 'fallido') end`,
+    ),
+    check('simulated_charge_amount_check', sql`${t.amountCents} > 0`),
+  ],
+);
+
+/**
+ * Las cortesías que la alumna ya vio (0028; la hoja «Te regalamos clases», primera crítica de la alumna, G1). Desde el 3a
+ * se ligan a `sale`: las ventas del 2 se copian con su mismo id (A3). La llave nueva la escribe A4 al final de la
+ * migración; mientras tanto la revisa `cortesia_vista_de_su_venta()`. Es solo de agregar (sus disparadores de la 0028);
+ * marcarla otra vez choca con la llave (se agrega con «on conflict do nothing»). `seen_at` sin default: lo pone el
+ * servicio con su `now`. Sin cascada.
+ */
+export const cortesiaVista = pgTable('cortesia_vista', {
+  saleId: uuid('sale_id')
+    .primaryKey()
+    .references(() => sale.id, { onDelete: 'restrict' }),
+  studentId: text('student_id')
+    .notNull()
+    .references(() => student.id, { onDelete: 'restrict' }),
+  seenAt: ts('seen_at').notNull(),
+});

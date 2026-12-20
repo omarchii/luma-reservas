@@ -314,7 +314,7 @@ async function main() {
     // Con fecha de arranque fija: sin ella la segunda esperaría en fila detrás de la primera. Al tocar «¡Gracias!» quedan
     // vistas: para volver a verla, se corre otra vez la siembra.
     {
-      const { packageSale, studentPackage } = await import('../src/db/schema');
+      const { packageType, sale, saleLine, studentPackage } = await import('../src/db/schema');
       const regalo = async (correo: string, paquetes: [string, number][]) => {
         // Sofía Prueba, no Martínez: las pruebas del panel que buscan «mart» toman la primera Sofía Martínez (por id).
         const a = otra(correo, 'Sofía');
@@ -322,7 +322,21 @@ async function main() {
         for (const [i, [typeKey, dias]] of paquetes.entries()) {
           const packageId = await grantPackage(db, sistema, { studentId: a.id, typeKey, startsOn: hoy }, ahora);
           await db.update(studentPackage).set({ expiresOn: addDays(hoy, dias) }).where(eq(studentPackage.id, packageId));
-          await db.insert(packageSale).values({ id: randomUUID(), packageId, studentId: a.id, totalCents: 0, listPriceCents: 0, cortesia: true, soldBy: null, createdAt: new Date(ahora.getTime() + i) });
+          // Desde el 3a la cortesía es una venta de `sale` con su renglón (la hoja la lee de ahí).
+          const [p] = await db
+            .select({ typeId: studentPackage.typeId, name: studentPackage.name, classes: studentPackage.classes, validityDays: studentPackage.validityDays, isTrial: packageType.isTrial, lista: packageType.priceCents })
+            .from(studentPackage)
+            .innerJoin(packageType, eq(packageType.id, studentPackage.typeId))
+            .where(eq(studentPackage.id, packageId));
+          const id = randomUUID();
+          const cuando = new Date(ahora.getTime() + i);
+          await db.transaction(async (tx) => {
+            await tx.insert(sale).values({ id, studentId: a.id, channel: 'caja', status: 'pagada', listTotalCents: p.lista, discountCents: p.lista, totalCents: 0, cortesia: true, createdBy: null, createdAt: cuando, paidAt: cuando });
+            await tx.insert(saleLine).values({
+              saleId: id, position: 1, kind: 'paquete', packageTypeId: p.typeId, name: p.name, classes: p.classes, validityDays: p.validityDays, isTrial: p.isTrial,
+              listPriceCents: p.lista, discountCents: p.lista, totalCents: 0, cortesia: true, packageId,
+            });
+          });
         }
       };
       for (const ancho of ['cel', 'compu'] as const) {
@@ -1531,6 +1545,10 @@ async function main() {
       // el plan de Ajustes lo hace obligatorio (su C4, paso 0). Si la semilla cambia, el servidor truena con `PAQUETE_CAMBIO` y la preparación se para.
       const teresa = await alumnaA('Teresa', 'Ku', { alta: 90 });
       const ventaT = await venderPaquete(db, gerenciaA, { studentId: teresa.id, ventaId: randomUUID(), typeKey: '8', vio: { clases: 8, vigenciaDias: 30 }, pago: { cortesia: false, precioVisto: 145_000, pagos: [{ method: 'efectivo', amountCents: 75_000 }, { method: 'tarjeta', amountCents: 70_000 }] } }, new Date(ahora.getTime() - 20 * DIA_MS));
+      // Desde el 3a la venta vive en las tablas del dinero: sus dos pagos, con «tarjeta» como terminal. Si no, se para aquí.
+      const { payment: pagoA } = await import('../src/db/schema');
+      const pagosT = await db.select({ method: pagoA.method, amountCents: pagoA.amountCents }).from(pagoA).where(eq(pagoA.saleId, ventaT.ventaId));
+      if (pagosT.map((p) => `${p.method}:${p.amountCents}`).sort().join(',') !== 'efectivo:75000,terminal:70000') throw new Error('Datos de Alumnas: la venta de Teresa no quedó en las tablas del dinero (venta y pagos del 3a).');
       const [, , faltaT] = await pasadasA(teresa.id, ventaT.packageId, [[18, 'tomada'], [12, 'tomada'], [6, 'falta']]);
       await devolverClase(db, gerenciaA, { studentId: teresa.id, bookingId: faltaT, motivo: 'se_enfermo' }, ahora);
       const quedanT = (await fichaA(teresa.id)).paquete?.quedan ?? 0;

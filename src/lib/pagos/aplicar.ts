@@ -1,0 +1,352 @@
+import { and, asc, eq, inArray, isNotNull, ne, sql } from 'drizzle-orm';
+import type { DbOrTx, Tx } from '@/db';
+import { gatewayEvent, payment, refund, sale, saleLine, student, type Provider } from '@/db/schema';
+import { logAudit } from '@/lib/audit';
+import { lockStudentRow } from '@/lib/booking/core';
+import { bloquearPagos, bloquearReembolsos, bloquearVentas, type PaymentRow, type RefundRow } from '@/lib/dinero/candados';
+import { candadoMuestraDeVentaTx, entregarVentaTx } from '@/lib/dinero/entrega';
+import { cancelarReciboTx, emitirReciboDevolucionTx, reciboVigente } from '@/lib/dinero/recibo';
+import { aRevisarTx } from '@/lib/dinero/revisar';
+import { formatMXN } from '@/lib/formato-dinero';
+import type { AvisoNormalizado, DetallePago, EstadoCobro } from '@/lib/pagos/tipos';
+import { isUuid } from '@/lib/validation';
+
+/*
+ * Aplicar un aviso de la pasarela (spec del dinero, §7). Lo llama E3 en la transacción que empieza bloqueando la fila de
+ * `gateway_event`; aquí, los candados de la §9 en su orden (alumna, el celular si la venta trae muestra —spec 3b §7—,
+ * ventas, pagos, reembolsos; el folio, al final, en el recibo), siempre leyendo primero sin candado lo que toca y
+ * decidiendo con lo que se volvió a leer bajo candado.
+ * «Lo que no cuadra nunca se ignora» (I8): `ignorado` es solo para lo ya aplicado, `otro` sin dinero, o un cobro que ya no
+ * está pendiente (carrera 4).
+ */
+
+export type ResultadoAviso = {
+  result: 'aplicado' | 'ignorado' | 'no_cuadra';
+  paymentId?: string;
+  refundId?: string;
+  note?: string;
+  /** Pagos que este aviso dejó `vencido` (el cobro nuevo de un reintento): quien llama cancela su cobro al terminar. */
+  porCancelar?: string[];
+};
+
+/** La nota de `gateway_event` (provisionales, decisión 4: Fable las revisa con «Por revisar» del 3b). */
+export const NOTAS_AVISO = {
+  sinPago: 'No encontramos el pago.',
+  sinReembolso: 'No encontramos el reembolso.',
+  monto: 'El monto no cuadra.',
+  moneda: 'No es en pesos.',
+  noConfirma: 'La pasarela no confirma el pago.',
+  sinReferencia: 'El aviso no trae la referencia del pago.',
+  otraReferencia: 'La referencia no es la del pago.',
+  noCubre: 'El pago no cubre la venta.',
+  externo: 'Reembolso hecho fuera del sistema.',
+  contracargo: 'Contracargo.',
+  speiSinPago: 'SPEI sin venta.',
+  desconocido: 'Aviso de dinero que no sabemos leer.',
+  noEspera: 'El reembolso no lo esperaba.',
+  yaPagado: 'Ya estaba pagado.',
+  noPendiente: 'El pago ya no estaba pendiente.',
+  yaAplicado: 'Ya estaba aplicado.',
+  sinDinero: 'No mueve dinero.',
+  enProceso: 'El cobro sigue en proceso.',
+  resueltoAMano: 'Gerencia ya lo resolvió a mano.',
+} as const;
+
+type Entrada = { proveedor: Provider; aviso: AvisoNormalizado; confirmado: EstadoCobro | null };
+type Ids = { paymentId?: string; refundId?: string };
+const noCuadra = (note: string, ids: Ids = {}): ResultadoAviso => ({ result: 'no_cuadra', note, ...ids });
+const ignorado = (note: string, ids: Ids = {}): ResultadoAviso => ({ result: 'ignorado', note, ...ids });
+const SISTEMA = { kind: 'sistema' } as const;
+
+/** El nombre de quien compró, para la bitácora: el de la alumna, o el que se anotó en la venta. Provisional si no hay ninguno. */
+export async function quienDe(tx: DbOrTx, v: { studentId: string | null; buyerName: string | null }): Promise<string> {
+  if (v.studentId) {
+    const [s] = await tx.select({ name: student.name, lastName: student.lastName }).from(student).where(eq(student.id, v.studentId));
+    if (s) return `${s.name} ${s.lastName}`.trim();
+  }
+  return v.buyerName?.trim() || 'quien compró';
+}
+
+/**
+ * El pago del aviso, de esa pasarela, por su referencia y por nuestro id (`pagoId`). Si las dos dicen pagos distintos,
+ * ninguno (no cuadra). Sin candado: es el «leer primero». Lo usa también E3 para anotar el pago de un aviso en `error`.
+ */
+export async function buscarPago(tx: Tx, proveedor: Provider, referencia: string | null, pagoId: string | null): Promise<PaymentRow | null> {
+  const [porRef] = referencia ? await tx.select().from(payment).where(and(eq(payment.provider, proveedor), eq(payment.providerRef, referencia))) : [];
+  const [porId] = pagoId && isUuid(pagoId) ? await tx.select().from(payment).where(and(eq(payment.id, pagoId.toLowerCase()), eq(payment.provider, proveedor))) : [];
+  if (porRef && porId && porRef.id !== porId.id) return null;
+  return porRef ?? porId ?? null;
+}
+
+/** `reembolso.externo` y `contracargo` (spec §7): nunca cambian nada solos; quedan `no_cuadra` y E3 los manda a «Por revisar». */
+async function soloPorRevisarTx(tx: Tx, { proveedor, aviso }: Entrada): Promise<ResultadoAviso> {
+  const pago = await buscarPago(tx, proveedor, aviso.referencia, aviso.pagoId);
+  return noCuadra(aviso.tipo === 'contracargo' ? NOTAS_AVISO.contracargo : NOTAS_AVISO.externo, pago ? { paymentId: pago.id } : {});
+}
+
+/**
+ * De lo que el conductor dice de la tarjeta, solo lo que la spec deja guardar (§2, regla 5): la marca, los últimos 4
+ * dígitos, la cartera y los meses, y cada uno con su forma. `DetallePago` es solo un tipo: un campo de más (el número, el
+ * código) o el número en el lugar de los últimos 4 nunca llega a la base. Las mismas formas que copia el recibo
+ * (`detalleSchema` de dinero/recibo.ts). Sin nada que guardar: null.
+ */
+function detalleQueSeGuarda(d: DetallePago | null | undefined): DetallePago | null {
+  if (!d || typeof d !== 'object') return null;
+  const x = d as Record<string, unknown>;
+  const out: DetallePago = {};
+  if (typeof x.marca === 'string' && x.marca.length >= 1 && x.marca.length <= 40) out.marca = x.marca;
+  if (typeof x.ultimos4 === 'string' && /^\d{4}$/.test(x.ultimos4)) out.ultimos4 = x.ultimos4;
+  if (x.cartera === 'apple_pay' || x.cartera === 'google_pay') out.cartera = x.cartera;
+  if (typeof x.meses === 'number' && Number.isInteger(x.meses) && x.meses >= 1 && x.meses <= 48) out.meses = x.meses;
+  return Object.keys(out).length ? out : null;
+}
+
+/** La suma de lo pagado que cubre la venta (sin los pagos de más). */
+async function pagadoSinExceso(tx: Tx, saleId: string): Promise<number> {
+  const [r] = await tx
+    .select({ suma: sql<number>`coalesce(sum(${payment.amountCents}), 0)::int` })
+    .from(payment)
+    .where(and(eq(payment.saleId, saleId), eq(payment.status, 'pagado'), eq(payment.excess, false)));
+  return Number(r?.suma ?? 0);
+}
+
+/**
+ * `cobro.pagado` y `spei.recibido` (spec §7): el pago `pendiente`, `fallido` o `vencido` pasa a `pagado` con la hora del
+ * cobro (3b §6.2). Si su venta estaba `abierta`, `vencida` o `cancelada` y queda cubierta: venta `pagada`, el otro pago
+ * pendiente (un reintento) `vencido` y en `porCancelar`, y entrega (D3, modo `pasarela`). Si ya estaba `pagada` o
+ * `anulada`: pago de más (B2), con `excess`, a «Por revisar», sin entregar otra vez. Lo que no cuadra no cambia nada;
+ * tampoco el pago de un aviso en `error` que Gerencia ya cerró con «Ya lo revisé» (spec §7, paso 5).
+ */
+async function cobroPagadoTx(tx: Tx, { proveedor, aviso, confirmado }: Entrada, now: Date, spei: boolean): Promise<ResultadoAviso> {
+  if (!confirmado) throw new Error(`aplicarAvisoTx: un ${aviso.tipo} llegó sin confirmar con la pasarela.`);
+  // Leer primero (sin candado)…
+  const visto = await buscarPago(tx, proveedor, aviso.referencia ?? confirmado.referencia, aviso.pagoId);
+  if (!visto) return noCuadra(spei ? NOTAS_AVISO.speiSinPago : NOTAS_AVISO.sinPago);
+  if (spei && visto.method !== 'spei') return noCuadra(NOTAS_AVISO.speiSinPago, { paymentId: visto.id });
+  const [deVenta] = await tx.select({ studentId: sale.studentId }).from(sale).where(eq(sale.id, visto.saleId));
+  // …bloquear después, en el orden de la §9 y de la spec 3b §7 (alumna, celular si trae muestra, ventas, pagos), y decidir
+  // con lo que se volvió a leer.
+  if (deVenta?.studentId) {
+    await lockStudentRow(tx, deVenta.studentId); // sin exigir cuenta activa: el paquete es suyo igual
+    await candadoMuestraDeVentaTx(tx, visto.saleId, deVenta.studentId); // D3; revisión del dinero, 5
+  }
+  const venta = (await bloquearVentas(tx, [visto.saleId])).get(visto.saleId)!;
+  // Con la venta bloqueada nadie crea otro pago suyo (E4 la bloquea antes): los pendientes de ahora son los que hay.
+  const otros = await tx
+    .select({ id: payment.id })
+    .from(payment)
+    .where(and(eq(payment.saleId, venta.id), eq(payment.status, 'pendiente'), ne(payment.id, visto.id)));
+  const bloqueados = await bloquearPagos(tx, [visto.id, ...otros.map((o) => o.id)]);
+  const pago = bloqueados.get(visto.id)!;
+  const ids = { paymentId: pago.id };
+
+  const refs = [pago.providerRef, aviso.referencia, confirmado.referencia].filter((r): r is string => !!r);
+  // Solo el mismo cobro se ignora: otro cobro (otra referencia) sobre el mismo pago ya pagado es dinero que no cuadra (§7).
+  if (pago.status === 'pagado') return new Set(refs).size > 1 ? noCuadra(NOTAS_AVISO.otraReferencia, ids) : ignorado(NOTAS_AVISO.yaPagado, ids);
+  if (confirmado.estado !== 'pagado') return noCuadra(NOTAS_AVISO.noConfirma, ids);
+  if (confirmado.montoCents !== pago.amountCents || (aviso.montoCents !== null && aviso.montoCents !== pago.amountCents)) return noCuadra(NOTAS_AVISO.monto, ids);
+  if (confirmado.moneda?.toUpperCase() !== 'MXN' || (aviso.moneda !== null && aviso.moneda.toUpperCase() !== 'MXN')) return noCuadra(NOTAS_AVISO.moneda, ids);
+  if (refs.length === 0) return noCuadra(NOTAS_AVISO.sinReferencia, ids);
+  if (new Set(refs).size > 1) return noCuadra(NOTAS_AVISO.otraReferencia, ids);
+
+  // «Ya lo revisé» sobre un aviso en `error` de este pago: Gerencia ya lo resolvió a mano, y corregir después el programa
+  // no debe volver a entregar (spec §7, paso 5). E3 le anota el pago al aviso cuando falla (`anotarError`). Solo cuentan
+  // los avisos que meten dinero: un rechazo o un vencido cerrado a mano no dice nada de este cobro.
+  const [aMano] = await tx
+    .select({ id: gatewayEvent.id })
+    .from(gatewayEvent)
+    .where(
+      and(
+        eq(gatewayEvent.paymentId, pago.id),
+        inArray(gatewayEvent.type, ['cobro.pagado', 'spei.recibido']),
+        eq(gatewayEvent.result, 'error'),
+        isNotNull(gatewayEvent.processedAt),
+      ),
+    )
+    .limit(1);
+  if (aMano) return noCuadra(NOTAS_AVISO.resueltoAMano, ids);
+
+  const deMas = venta.status === 'pagada' || venta.status === 'anulada';
+  if (!deMas && (await pagadoSinExceso(tx, venta.id)) + pago.amountCents !== venta.totalCents) return noCuadra(NOTAS_AVISO.noCubre, ids);
+
+  // `aviso.cobradoEn` puede venir ya con el `received_at` del aviso (E3 pasa `aviso.cobradoEn ?? g.receivedAt`): si la
+  // pasarela no da la suya (ni en la confirmación ni en el aviso), `paid_at` es la hora en que llegó el aviso, también en
+  // los reintentos del reloj, y no la de la vuelta que lo aplica.
+  const pagadoEn = confirmado.cobradoEn ?? aviso.cobradoEn ?? now;
+  const detalle = detalleQueSeGuarda(confirmado.detalle ?? aviso.detalle);
+  await tx
+    .update(payment)
+    .set({
+      status: 'pagado',
+      paidAt: pagadoEn,
+      excess: deMas,
+      ...(pago.providerRef ? {} : { providerRef: refs[0] }),
+      ...(pago.detail == null && detalle ? { detail: detalle } : {}),
+    })
+    .where(eq(payment.id, pago.id));
+  const quien = await quienDe(tx, venta);
+
+  if (deMas) {
+    await aRevisarTx(tx, { kind: 'pago_de_mas', paymentId: pago.id, saleId: venta.id });
+    await logAudit(tx, { actorId: null, action: 'venta.pago_de_mas', entity: 'venta', entityId: venta.id, summary: `Llegó un pago de más de ${formatMXN(pago.amountCents)} de ${quien}` });
+    return { result: 'aplicado', ...ids };
+  }
+
+  await tx.update(sale).set({ status: 'pagada', paidAt: pagadoEn }).where(eq(sale.id, venta.id));
+  const porCancelar: string[] = [];
+  for (const p of bloqueados.values()) {
+    if (p.id === pago.id || p.status !== 'pendiente') continue;
+    await tx.update(payment).set({ status: 'vencido', closedAt: now }).where(eq(payment.id, p.id));
+    porCancelar.push(p.id);
+  }
+  const entrega = await entregarVentaTx(tx, { saleId: venta.id, modo: 'pasarela', actor: SISTEMA }, now);
+  const nombres = (await tx.select({ name: saleLine.name }).from(saleLine).where(eq(saleLine.saleId, venta.id)).orderBy(asc(saleLine.position))).map((l) => l.name);
+  await logAudit(tx, {
+    actorId: null,
+    action: 'venta.pago_en_linea',
+    entity: 'venta',
+    entityId: venta.id,
+    summary: `${quien} pagó ${nombres.join(', ')} ${spei ? 'por SPEI' : 'en línea'} · ${formatMXN(pago.amountCents)}${entrega.sinEntregar > 0 ? ' · sin entregar: queda por revisar' : ''}`,
+  });
+  return { result: 'aplicado', ...ids, ...(porCancelar.length ? { porCancelar } : {}) };
+}
+
+/**
+ * `cobro.rechazado`, `cobro.fallido` y `cobro.vencido` (spec §7; plan del 3a, Ajustes S4): solo mueven un pago `pendiente`;
+ * uno que ya no lo está no retrocede (carrera 4: `ignorado`). Un rechazo deja el pago `pendiente` para otro intento y guarda
+ * su motivo; el fallido lo cierra con el suyo; el vencido lo cierra.
+ */
+async function cobroSinPagarTx(tx: Tx, { proveedor, aviso }: Entrada, now: Date): Promise<ResultadoAviso> {
+  const visto = await buscarPago(tx, proveedor, aviso.referencia, aviso.pagoId);
+  if (!visto) return noCuadra(NOTAS_AVISO.sinPago);
+  await bloquearVentas(tx, [visto.saleId]);
+  const pago = (await bloquearPagos(tx, [visto.id])).get(visto.id)!;
+  const ids = { paymentId: pago.id };
+  if (pago.status !== 'pendiente') return ignorado(NOTAS_AVISO.noPendiente, ids);
+  if (aviso.referencia && pago.providerRef && aviso.referencia !== pago.providerRef) return noCuadra(NOTAS_AVISO.otraReferencia, ids);
+  const referencia = pago.providerRef || !aviso.referencia ? {} : { providerRef: aviso.referencia };
+  const motivo = aviso.codigoFallo ?? pago.failureCode;
+  if (aviso.tipo === 'cobro.rechazado') {
+    // Sin motivo nuevo ni referencia nueva no hay nada que escribir (y un UPDATE en vano dispara los revisores del pago).
+    if (motivo !== pago.failureCode || 'providerRef' in referencia) await tx.update(payment).set({ failureCode: motivo, ...referencia }).where(eq(payment.id, pago.id));
+  }
+  else if (aviso.tipo === 'cobro.fallido') await tx.update(payment).set({ status: 'fallido', closedAt: now, failureCode: motivo, ...referencia }).where(eq(payment.id, pago.id));
+  else await tx.update(payment).set({ status: 'vencido', closedAt: now, ...referencia }).where(eq(payment.id, pago.id));
+  return { result: 'aplicado', ...ids };
+}
+
+/** El reembolso del aviso, de esa pasarela, por su referencia y por nuestro id. Como `buscarPago`. Lo usa también E3. */
+export async function buscarReembolso(tx: Tx, proveedor: Provider, referencia: string | null, reembolsoId: string | null): Promise<RefundRow | null> {
+  const [porRef] = referencia ? await tx.select().from(refund).where(and(eq(refund.provider, proveedor), eq(refund.providerRef, referencia))) : [];
+  const [porId] = reembolsoId && isUuid(reembolsoId) ? await tx.select().from(refund).where(and(eq(refund.id, reembolsoId.toLowerCase()), eq(refund.provider, proveedor))) : [];
+  if (porRef && porId && porRef.id !== porId.id) return null;
+  return porRef ?? porId ?? null;
+}
+
+/**
+ * Bloquea un reembolso en el orden de la §9: su venta, el pago que devuelve y luego él. El pago, aunque aquí ninguna flecha
+ * sube lo devuelto: así quien devuelve contra ese pago (3d) y el aviso nunca deciden a la vez sobre el mismo dinero.
+ */
+async function bloquearReembolso(tx: Tx, refundId: string): Promise<RefundRow> {
+  const [visto] = await tx.select({ saleId: refund.saleId, paymentId: refund.paymentId }).from(refund).where(eq(refund.id, refundId));
+  if (!visto) throw new Error(`No existe el reembolso ${refundId}.`);
+  await bloquearVentas(tx, [visto.saleId]);
+  if (visto.paymentId) await bloquearPagos(tx, [visto.paymentId]);
+  return (await bloquearReembolsos(tx, [refundId])).get(refundId.toLowerCase())!;
+}
+
+async function quienDeLaVenta(tx: Tx, saleId: string): Promise<string> {
+  const [v] = await tx.select({ studentId: sale.studentId, buyerName: sale.buyerName }).from(sale).where(eq(sale.id, saleId));
+  return v ? quienDe(tx, v) : 'quien compró';
+}
+
+/**
+ * La pasarela hizo el reembolso (aviso `reembolso.hecho`, o lo que respondió al reloj, E5): `pendiente` → `hecho`, con su
+ * referencia y su comprobante «D-» (spec §7 y §10). Uno ya `hecho` se ignora; uno `fallido` no lo esperaba.
+ */
+export async function reembolsoHechoTx(tx: Tx, input: { refundId: string; referencia: string | null }, now: Date): Promise<ResultadoAviso> {
+  const r = await bloquearReembolso(tx, input.refundId);
+  const ids = { refundId: r.id };
+  if (r.status === 'hecho') return ignorado(NOTAS_AVISO.yaAplicado, ids);
+  if (r.status === 'fallido') return noCuadra(NOTAS_AVISO.noEspera, ids);
+  if (input.referencia && r.providerRef && input.referencia !== r.providerRef) return noCuadra(NOTAS_AVISO.otraReferencia, ids);
+  await tx
+    .update(refund)
+    .set({ status: 'hecho', doneAt: now, ...(r.providerRef || !input.referencia ? {} : { providerRef: input.referencia }) })
+    .where(eq(refund.id, r.id));
+  const d = await emitirReciboDevolucionTx(tx, r.id, now);
+  await logAudit(tx, {
+    actorId: null,
+    action: 'venta.reembolso_hecho',
+    entity: 'venta',
+    entityId: r.saleId,
+    summary: `La pasarela devolvió ${formatMXN(r.amountCents)} a ${await quienDeLaVenta(tx, r.saleId)} (${d.folio})`,
+  });
+  return { result: 'aplicado', ...ids };
+}
+
+/**
+ * La pasarela no pudo hacer el reembolso, o lo regresó (spec §7, `reembolso.revertido`, y un `reembolso.fallido` que
+ * llega a uno ya `hecho`): → `fallido` con su código; si estaba `hecho`, su «D-» queda `cancelado`. Va a «Por revisar»,
+ * donde se decide si se devuelve otra vez. Un `revertido` sobre uno que no estaba `hecho` no lo esperaba.
+ */
+export async function reembolsoFallidoTx(
+  tx: Tx,
+  input: { refundId: string; codigoFallo: string | null; revertido?: boolean; referencia?: string | null },
+): Promise<ResultadoAviso> {
+  const r = await bloquearReembolso(tx, input.refundId);
+  const ids = { refundId: r.id };
+  if (r.status === 'fallido') return ignorado(NOTAS_AVISO.yaAplicado, ids);
+  if (input.revertido && r.status !== 'hecho') return noCuadra(NOTAS_AVISO.noEspera, ids);
+  // Otra referencia que la anotada es otro reembolso: sobre uno `hecho` haría subir el disponible con dinero ya devuelto.
+  if (input.referencia && r.providerRef && input.referencia !== r.providerRef) return noCuadra(NOTAS_AVISO.otraReferencia, ids);
+  // El motivo se anota una vez (refund_inmutable): si ya traía uno, se queda.
+  await tx.update(refund).set({ status: 'fallido', failureCode: r.failureCode ?? input.codigoFallo }).where(eq(refund.id, r.id));
+  const quien = await quienDeLaVenta(tx, r.saleId);
+  let summary = `La pasarela no pudo devolver ${formatMXN(r.amountCents)} a ${quien}`;
+  if (r.status === 'hecho') {
+    const d = await reciboVigente(tx, { refundId: r.id });
+    if (d) await cancelarReciboTx(tx, d.receiptId);
+    summary = `La devolución de ${formatMXN(r.amountCents)} a ${quien}${d ? ` (${d.folio})` : ''} se revirtió: el dinero volvió al estudio`;
+  }
+  await aRevisarTx(tx, { kind: 'reembolso_fallido', refundId: r.id, saleId: r.saleId });
+  await logAudit(tx, { actorId: null, action: 'venta.reembolso_fallido', entity: 'venta', entityId: r.saleId, summary });
+  return { result: 'aplicado', ...ids };
+}
+
+/** `reembolso.hecho`, `reembolso.fallido` y `reembolso.revertido` (spec §7): buscan su reembolso y revisan el monto. */
+async function reembolsoDeAvisoTx(tx: Tx, { proveedor, aviso }: Entrada, now: Date): Promise<ResultadoAviso> {
+  const visto = await buscarReembolso(tx, proveedor, aviso.referencia, aviso.reembolsoId);
+  if (!visto) return noCuadra(NOTAS_AVISO.sinReembolso);
+  if (aviso.montoCents !== null && aviso.montoCents !== visto.amountCents) return noCuadra(NOTAS_AVISO.monto, { refundId: visto.id });
+  if (aviso.tipo === 'reembolso.hecho') return reembolsoHechoTx(tx, { refundId: visto.id, referencia: aviso.referencia }, now);
+  return reembolsoFallidoTx(tx, { refundId: visto.id, codigoFallo: aviso.codigoFallo, revertido: aviso.tipo === 'reembolso.revertido', referencia: aviso.referencia });
+}
+
+/**
+ * Aplica un aviso ya leído (y, si mete dinero, ya confirmado: `confirmado`) en la transacción de E3. No toca
+ * `gateway_event` ni manda el `no_cuadra` a «Por revisar»: eso lo hace E3, que tiene el id del aviso.
+ */
+export async function aplicarAvisoTx(tx: Tx, input: Entrada, now: Date): Promise<ResultadoAviso> {
+  switch (input.aviso.tipo) {
+    case 'cobro.pagado':
+      return cobroPagadoTx(tx, input, now, false);
+    case 'spei.recibido':
+      return cobroPagadoTx(tx, input, now, true);
+    case 'cobro.rechazado':
+    case 'cobro.fallido':
+    case 'cobro.vencido':
+      return cobroSinPagarTx(tx, input, now);
+    case 'cobro.en_proceso':
+      return ignorado(NOTAS_AVISO.enProceso); // en el 3a no cambia nada (plan del 3a, Ajustes S4); el seguimiento es del 3b-1
+    case 'reembolso.hecho':
+    case 'reembolso.fallido':
+    case 'reembolso.revertido':
+      return reembolsoDeAvisoTx(tx, input, now);
+    case 'reembolso.externo':
+    case 'contracargo':
+      return soloPorRevisarTx(tx, input);
+    case 'otro':
+      return input.aviso.mueveDinero ? noCuadra(NOTAS_AVISO.desconocido) : ignorado(NOTAS_AVISO.sinDinero);
+  }
+}

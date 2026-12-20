@@ -27,7 +27,7 @@ export const PERMISSION_CATALOG = [
   { key: 'alumnas.alta', label: 'Dar de alta a una alumna', description: 'Registra a una alumna nueva con su nombre, celular y correo.' },
   { key: 'alumnas.datos', label: 'Corregir los datos de una alumna', description: 'Cambia su nombre, su celular o su correo. Si cambia el correo, se le avisa al de antes.' },
   { key: 'alumnas.nota', label: 'Escribir la nota de una alumna', description: 'Una nota para el equipo en su ficha; la ve su coach en sus clases. La alumna nunca la ve.' },
-  { key: 'paquetes.vender', label: 'Vender un paquete', description: 'Anota qué paquete se llevó y cómo pagó: efectivo, tarjeta o transferencia.' },
+  { key: 'paquetes.vender', label: 'Cobrar y dar un paquete', description: 'Cobra un paquete en efectivo, con tarjeta o por transferencia y se lo da a la alumna en ese momento.' },
   { key: 'paquetes.cortesia', label: 'Dar un paquete de cortesía', description: 'Le da un paquete sin cobrar.' },
   { key: 'clases.devolver', label: 'Devolver una clase', description: 'Le regresa una clase que perdió por faltar o cancelar tarde, con su motivo.' },
   { key: 'clases.devolver_vencido', label: 'Devolver con el paquete vencido', description: 'Le regresa una clase de un paquete que ya venció y le da días para tomarla.' },
@@ -37,6 +37,15 @@ export const PERMISSION_CATALOG = [
   { key: 'paquetes.editar', label: 'Cambiar los paquetes', description: 'Precios, vigencias y cuáles se venden. Lo que ya se compró conserva su precio.' },
   { key: 'politicas.editar', label: 'Cambiar las políticas', description: 'Las reglas para cancelar, la lista de espera, las pausas y los avisos.' },
   { key: 'textos.editar', label: 'Cambiar los textos y el ícono', description: 'Los términos, el aviso de privacidad y el ícono de la app. Si un cambio es de fondo, a las alumnas les llega un aviso.' },
+  // Caja (spec del dinero §14, aprobados el 2026-12-08, y `codigos.dar` de la spec 3b §10, 2026-12-16; textos de ELECCIONES-CAJA-PERMISOS.md, 2026-12-16).
+  { key: 'caja.corregir', label: 'Corregir las formas de pago de una venta', description: 'Cambia cómo se pagó una venta sin cambiar el total; por ejemplo, de efectivo a tarjeta. El recibo sale de nuevo, con otro folio.' },
+  { key: 'caja.anular', label: 'Rehacer o anular una venta', description: 'Cambia el paquete o la alumna de una venta, o la anula, mientras el paquete no se haya usado.' },
+  { key: 'caja.reembolsar', label: 'Devolver dinero', description: 'Devuelve todo o una parte de lo que pagó una alumna, en caja o a su tarjeta, y decide qué pasa con sus clases.' },
+  { key: 'caja.corte', label: 'Hacer el corte de caja', description: 'Cuenta el dinero de la caja y cierra el corte, deja el fondo y anota el efectivo que entra o sale, con su motivo.' },
+  { key: 'caja.ingresos', label: 'Ver los ingresos', description: 'Todas las ventas, los cortes pasados y el reporte por forma de pago.' },
+  { key: 'codigos.editar', label: 'Crear y cambiar códigos de descuento', description: 'Cuánto descuentan, hasta cuándo, cuántas veces se usan y en qué paquetes.' },
+  { key: 'codigos.dar', label: 'Dar un código de clase muestra', description: 'Da a una persona nueva el código de un solo uso con el que toma su clase muestra en línea. No crea descuentos.' },
+  { key: 'pagos.asignar', label: 'Asignar los pagos sin identificar', description: 'Decide a qué venta va un pago que llegó sin saber de quién era, o si se devuelve.' },
 ] as const;
 
 export type PermissionKey = (typeof PERMISSION_CATALOG)[number]['key'];
@@ -63,11 +72,13 @@ export const DEFAULT_ROLE_TEMPLATES: Record<PuestoDeSiempre, readonly Permission
     'alumnas.ver', 'alumnas.alta', 'alumnas.datos', 'alumnas.nota', 'paquetes.vender', 'paquetes.cortesia',
     'clases.devolver', 'clases.devolver_vencido', 'saldo.ajustar',
     'ajustes.ver', 'horario.editar', 'paquetes.editar', 'politicas.editar', 'textos.editar',
+    'caja.corregir', 'caja.anular', 'caja.reembolsar', 'caja.corte', 'caja.ingresos', 'codigos.editar', 'codigos.dar', 'pagos.asignar',
   ],
   recepcion: [
     'clases.ver_todas', 'clases.nota', 'clases.nota_todas', 'reservas.alumnas', 'pausas.contestar',
     'alumnas.ver', 'alumnas.alta', 'alumnas.datos', 'alumnas.nota', 'paquetes.vender', 'clases.devolver',
     'ajustes.ver',
+    'caja.corregir', 'caja.corte', 'codigos.dar',
   ],
   coach: ['perfil.proponer', 'clases.ver_propias', 'lista.pasar', 'salud.ver_propias', 'clases.nota'],
 };

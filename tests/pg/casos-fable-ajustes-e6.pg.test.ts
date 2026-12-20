@@ -13,7 +13,7 @@ import { and, eq, isNull, notInArray, sql } from 'drizzle-orm';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { closeDb, createDb, type Db, type Tx } from '@/db';
-import { booking, packageSale, roleTemplate, student, studentPackage, user, userPermission } from '@/db/schema';
+import { booking, roleTemplate, sale, student, studentPackage, user, userPermission } from '@/db/schema';
 import { createMember, setMemberActive } from '@/lib/accounts/service';
 import { marcaDe } from '@/lib/ajustes/marca';
 import type { Equipo } from '@/lib/equipo/acceso';
@@ -373,7 +373,7 @@ describe('9. la llegada de una alumna nueva contra un cambio de vigencia, en car
       expect(r[ops.indexOf(cambiar)].status).toBe('fulfilled');
 
       const alumnas = await ctx.db.select({ id: student.id }).from(student).where(eq(student.email, correo));
-      const ventas = await ctx.db.select().from(packageSale).where(eq(packageSale.id, ventaId));
+      const ventas = await ctx.db.select().from(sale).where(eq(sale.id, ventaId));
       const lugares = await ctx.db.select().from(booking).where(eq(booking.classId, cls));
       if (llegada.status === 'fulfilled') {
         expect(alumnas).toHaveLength(1);

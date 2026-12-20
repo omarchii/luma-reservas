@@ -1,13 +1,14 @@
 import type { PermissionKey } from './catalog';
 
 /**
- * Los 6 grupos de Permisos, en su orden (spec del panel, sección 12; dibujo `PG`, p3-linea.js:308-321). Los usan la cuenta
- * de una persona, la página del puesto y Agregar persona (B0, `GrupoPermisos`). Cubren todo el catálogo, cada permiso una
- * vez (lo comprueba tests/permissions-groups.test.ts). Los textos son los del dibujo, salvo los nombres que fija la
- * sección 12. Cinco van solo con su nombre, sin `description` (D-54; el usuario, 2026-12-09): la nota en todas, cancelar,
- * cambiar de coach y los dos de salud. La regla completa de cada uno la dice `catalog.ts`.
+ * Los 7 grupos de Permisos, en su orden (spec del panel, sección 12; dibujo `PG`, p3-linea.js:308-321; Caja, spec del dinero
+ * §14, con sus textos de ELECCIONES-CAJA-PERMISOS.md, 2026-12-16, entre Alumnas y Ajustes como en el menú). Los usan la cuenta de una persona,
+ * la página del puesto y Agregar persona (B0, `GrupoPermisos`). Cubren todo el catálogo, cada permiso una vez (lo comprueba
+ * tests/permissions-groups.test.ts). Los textos son los del dibujo, salvo los nombres que fija la sección 12. Cinco van solo
+ * con su nombre, sin `description` (D-54; el usuario, 2026-12-09): la nota en todas, cancelar, cambiar de coach y los dos
+ * de salud. La regla completa de cada uno la dice `catalog.ts`.
  */
-export const GRUPO_IDS = ['clases', 'salud', 'alumnas', 'ajustes', 'pagina', 'accesos'] as const;
+export const GRUPO_IDS = ['clases', 'salud', 'alumnas', 'caja', 'ajustes', 'pagina', 'accesos'] as const;
 export type GrupoId = (typeof GRUPO_IDS)[number];
 
 /** `id`: sin espacios ni acentos, para el id del título (`aria-labelledby` lee una lista de ids separados por espacio). */
@@ -47,12 +48,26 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
       { key: 'alumnas.ver', label: 'Ver a las alumnas', description: 'Su ficha y su teléfono.' },
       { key: 'alumnas.alta', label: 'Dar de alta a una alumna', description: 'Con su nombre, celular y correo.' },
       { key: 'alumnas.datos', label: 'Corregir sus datos', description: 'Nombre, celular y correo.' },
-      { key: 'paquetes.vender', label: 'Vender un paquete', description: 'Y anotar cómo pagó.' },
+      { key: 'paquetes.vender', label: 'Cobrar y dar un paquete', description: 'En efectivo, tarjeta o transferencia.' },
       { key: 'paquetes.cortesia', label: 'Dar un paquete de cortesía', description: 'Sin cobrarlo.' },
       { key: 'clases.devolver', label: 'Devolver una clase', description: 'La que faltó o canceló tarde.' },
       { key: 'clases.devolver_vencido', label: 'Devolver con el paquete vencido', description: 'Y darle días para usarla.' },
       { key: 'saldo.ajustar', label: 'Ajustar clases y vigencia', description: 'Con su motivo.' },
       { key: 'alumnas.nota', label: 'Escribir la nota de la alumna', description: 'Solo la ve el equipo.' },
+    ],
+  },
+  {
+    id: 'caja',
+    title: 'Caja',
+    items: [
+      { key: 'caja.corregir', label: 'Corregir las formas de pago', description: 'De efectivo a tarjeta, por ejemplo.' },
+      { key: 'caja.anular', label: 'Rehacer o anular una venta', description: 'Si el paquete no se ha usado.' },
+      { key: 'caja.reembolsar', label: 'Devolver dinero', description: 'Todo o una parte.' },
+      { key: 'caja.corte', label: 'Hacer el corte', description: 'El fondo y el efectivo que entra o sale.' },
+      { key: 'caja.ingresos', label: 'Ver los ingresos', description: 'Ventas, cortes pasados y reporte.' },
+      { key: 'codigos.editar', label: 'Crear y cambiar códigos de descuento', description: 'Cuánto descuentan y hasta cuándo.' },
+      { key: 'codigos.dar', label: 'Dar un código de clase muestra', description: 'De un solo uso, por celular.' },
+      { key: 'pagos.asignar', label: 'Asignar los pagos sin identificar', description: 'A qué venta van, o si se devuelven.' },
     ],
   },
   {

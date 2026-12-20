@@ -463,13 +463,13 @@ test.describe('con Gerencia', () => {
     await expect(page.locator('[data-guardar]')).toHaveText('Cambia algo primero');
 
     await tocar(page, 'Alumnas', 'Corregir sus datos');
-    await guardaLaOtra('Vender un paquete');
+    await guardaLaOtra('Cobrar y dar un paquete');
     const releido = page.waitForResponse((r) => r.url().includes(paginaDe(clave)) && r.request().method() === 'GET');
     await releer(page);
     await (await releido).finished();
     await page.waitForTimeout(300);
     await expect(page.getByRole('switch', { name: 'Corregir sus datos' })).toBeChecked();
-    await expect(page.getByRole('switch', { name: 'Vender un paquete' })).not.toBeChecked();
+    await expect(page.getByRole('switch', { name: 'Cobrar y dar un paquete' })).not.toBeChecked();
     await expect(page.locator('[data-guardar]')).toHaveText('Guardar');
 
     // La otra guarda una vez más y esta choca: se queda lo último, no lo que trajo la relectura.

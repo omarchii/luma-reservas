@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { asc, eq } from 'drizzle-orm';
 import type { Db } from '@/db';
-import { auditLog, creditMovement, packageSale, packageType, setting, student, studentPackage } from '@/db/schema';
+import { auditLog, creditMovement, packageType, sale, saleLine, setting, student, studentPackage } from '@/db/schema';
 import { MIENTRAS_LO_VEIAS } from '@/lib/ajustes/marca';
 import { loadPlans, trialPrice } from '@/lib/alumna/precios';
 import { SEED_PACKAGE_TYPES } from '@/lib/booking/seed-data';
@@ -167,8 +167,8 @@ describe('cambiar un paquete', () => {
     // Lo de Ana sigue igual: su paquete y su venta.
     const [despues] = await db.select().from(studentPackage).where(eq(studentPackage.id, venta.packageId));
     expect(despues).toEqual(antes);
-    const [s] = await db.select().from(packageSale).where(eq(packageSale.id, venta.ventaId));
-    expect(s).toMatchObject({ totalCents: 210000, listPriceCents: 210000 });
+    const [s] = await db.select().from(sale).where(eq(sale.id, venta.ventaId));
+    expect(s).toMatchObject({ totalCents: 210000, listTotalCents: 210000 });
     // Recepción tenía abierta «Vender paquete» con $2,100: el aviso de precio cambiado de la 1c.
     const bea = await makeStudent(db, 'Bea');
     await expect(vender(r, bea, '12', 210000)).rejects.toThrow(PRECIO_CAMBIO);
@@ -395,6 +395,28 @@ describe('eliminar un paquete (crítica 1, F5)', () => {
     await ponerALaVenta(db, g, { id: tres.id, aLaVenta: false, marca: tres.marca }, NOW);
     await expect(eliminarPaquete(db, g, { id: tres.id }, NOW)).rejects.toThrow(VENDIDO_MIENTRAS);
     expect(await db.select().from(packageType).where(eq(packageType.id, tres.id))).toHaveLength(1);
+    expect(await bitacora('paquete.eliminar')).toEqual([]);
+  });
+
+  it('uno que está en una venta sin paquete entregado (una compra en línea abierta) tampoco: el texto de hoy, no el error de la base (3a)', async () => {
+    const { id } = await crearPaquete(db, g, NUEVO, NOW);
+    const [t] = await db.select().from(packageType).where(eq(packageType.id, id));
+    const ana = await makeStudent(db, 'Ana');
+    const ventaId = randomUUID();
+    await db.transaction(async (tx) => {
+      await tx.insert(sale).values({
+        id: ventaId, studentId: ana, channel: 'en_linea', status: 'abierta', listTotalCents: t.priceCents, discountCents: 0, totalCents: t.priceCents,
+        cortesia: false, expiresAt: new Date(NOW.getTime() + 30 * 60_000), createdAt: NOW,
+      });
+      await tx.insert(saleLine).values({
+        saleId: ventaId, position: 1, kind: 'paquete', packageTypeId: t.id, name: t.name, classes: t.classes, validityDays: t.validityDays,
+        isTrial: t.isTrial, listPriceCents: t.priceCents, discountCents: 0, totalCents: t.priceCents, cortesia: false,
+      });
+    });
+    // La hoja ya no ofrece «Eliminar» (`puedeEliminar`), y el servidor tampoco borra.
+    expect(de(await leerPaquetes(db, g, NOW), 'Promo').seVendio).toBe(true);
+    await expect(eliminarPaquete(db, g, { id }, NOW)).rejects.toThrow(VENDIDO_MIENTRAS);
+    expect(await db.select().from(packageType).where(eq(packageType.id, id))).toHaveLength(1);
     expect(await bitacora('paquete.eliminar')).toEqual([]);
   });
 

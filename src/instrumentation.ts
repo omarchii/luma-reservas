@@ -30,6 +30,14 @@ export async function register() {
     } catch (err) {
       console.error('[reloj] no se pudo arrancar el reloj de reservas', err);
     }
+    // El reloj de pagos (3a): vence ventas, vuelve a pedir cobros y reembolsos, y vuelve a aplicar avisos. Su propio try.
+    try {
+      const { startPagosClock } = await import('@/lib/pagos/reloj');
+      const { db } = await import('@/db');
+      startPagosClock(() => db);
+    } catch (err) {
+      console.error('[pagos] no se pudo arrancar el reloj de pagos', err);
+    }
     // Los envíos de avisos por correo y por la app (2e): su propio ciclo, junto al reloj y con su propio try.
     try {
       const { db } = await import('@/db');

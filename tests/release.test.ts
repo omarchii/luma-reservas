@@ -57,6 +57,11 @@ describe('release (lo que Railway corre antes de cada despliegue)', () => {
     expect(runMigrations).not.toHaveBeenCalled();
   });
 
+  it('con el cobro simulado en producción, falla sin tocar la base', async () => {
+    await expect(release({ ...prod, PAYMENTS_PROVIDER: 'simulado', PAGOS_SIMULADO_LLAVE: 'k'.repeat(32) })).rejects.toThrow('PAYMENTS_PROVIDER=simulado no se permite en producción');
+    expect(runMigrations).not.toHaveBeenCalled();
+  });
+
   it('con todo puesto, sí migra', async () => {
     await expect(release(prod)).rejects.toThrow('migró');
     expect(runMigrations).toHaveBeenCalledTimes(1);

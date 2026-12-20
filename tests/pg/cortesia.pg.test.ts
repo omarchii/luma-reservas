@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { cortesiaVista, creditMovement, packageSale, packageType, studentPackage } from '@/db/schema';
+import { cortesiaVista, creditMovement, packageType, sale, saleLine, studentPackage } from '@/db/schema';
 import type { Equipo } from '@/lib/equipo/acceso';
 import { venderPaquete } from '@/lib/equipo/ventas';
 import { at, makeStudent, makeStudio } from '../helpers/booking';
@@ -109,7 +109,14 @@ describe('las cortesías que no ha visto (G1)', () => {
       const [{ id: packageId }] = await ctx.db.insert(studentPackage).values({ studentId: sofia, typeId: tipoTres, name: 'Clase', classes: 1, startsOn: HOY, expiresOn: '2027-01-14', validityDays: 30, origin: 'recepcion' }).returning({ id: studentPackage.id });
       await ctx.db.insert(creditMovement).values({ packageId, studentId: sofia, delta: 1, reason: 'alta', actorKind: 'sistema' });
       const id = randomUUID();
-      await ctx.db.insert(packageSale).values({ id, packageId, studentId: sofia, totalCents: 0, listPriceCents: 0, cortesia: true, createdAt: new Date(NOW.getTime() + i * 60_000) });
+      const cuando = new Date(NOW.getTime() + i * 60_000);
+      await ctx.db.transaction(async (tx) => {
+        await tx.insert(sale).values({ id, studentId: sofia, channel: 'caja', status: 'pagada', listTotalCents: 0, discountCents: 0, totalCents: 0, cortesia: true, createdAt: cuando, paidAt: cuando });
+        await tx.insert(saleLine).values({
+          saleId: id, position: 1, kind: 'paquete', packageTypeId: tipoTres, name: 'Clase', classes: 1, validityDays: 30, isTrial: false,
+          listPriceCents: 0, discountCents: 0, totalCents: 0, cortesia: true, packageId,
+        });
+      });
       ids.push(id);
     }
     const primera = await cortesiasSinVer(ctx.db, sofia, HOY);
@@ -131,5 +138,13 @@ describe('las cortesías que no ha visto (G1)', () => {
     await expect(marcarCortesiasVistas(ctx.db, sofia, { ids: ['no-es-uuid'] }, NOW)).rejects.toThrow('No encontramos ese regalo.');
     await expect(marcarCortesiasVistas(ctx.db, sofia, { ids: [] }, NOW)).rejects.toThrow('No encontramos ese regalo.');
     await expect(marcarCortesiasVistas(ctx.db, sofia, null, NOW)).rejects.toThrow();
+  });
+
+  it('un regalo cuyo paquete se anuló ya no sale (3a: un anulado no cuenta)', async () => {
+    const sofia = await makeStudent(ctx.db, 'Sofía');
+    const id = await regalar(sofia, '12');
+    const [l] = await ctx.db.select({ packageId: saleLine.packageId }).from(saleLine).where(eq(saleLine.saleId, id));
+    await ctx.db.update(studentPackage).set({ voidedAt: NOW, voidReason: 'Prueba' }).where(eq(studentPackage.id, l.packageId!));
+    expect(await cortesiasSinVer(ctx.db, sofia, HOY)).toEqual([]);
   });
 });

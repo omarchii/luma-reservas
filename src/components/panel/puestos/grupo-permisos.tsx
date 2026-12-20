@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowRightLeft, Calendar, ChevronRight, Globe, Heart, Lock, Settings, Users, type LucideIcon } from 'lucide-react';
+import { ArrowRightLeft, Banknote, Calendar, ChevronRight, Globe, Heart, Lock, Settings, Users, type LucideIcon } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useId, useState } from 'react';
 import { Switch } from '@/components/ui/switch';
@@ -16,6 +16,7 @@ export const ICONO_DE_GRUPO: Record<string, LucideIcon> = {
   clases: Calendar, // el calendario liso de los dibujos (`cal`, libre-d.js:10; hojas-2026-12-11\motor.html:3244)
   salud: Heart,
   alumnas: Users,
+  caja: Banknote, // el ícono aprobado con los textos de Caja (ELECCIONES-CAJA-PERMISOS.md, 2026-12-16)
   ajustes: Settings,
   pagina: Globe,
   accesos: Lock,

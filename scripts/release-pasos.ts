@@ -6,7 +6,7 @@ import { closeDb, databaseUrl, db } from '../src/db';
 import { runMigrations } from '../src/db/migrate';
 import { seedContent } from '../src/lib/content/seed';
 import { checkEnv } from '../src/lib/env-check';
-import { LOTE_AJUSTES, LOTE_ALUMNAS, LOTE_RESERVAS, repartirNotaTodas, repartirPermisosNuevos } from '../src/lib/permissions/reparto';
+import { LOTE_AJUSTES, LOTE_ALUMNAS, LOTE_CAJA, LOTE_RESERVAS, repartirNotaTodas, repartirPermisosNuevos } from '../src/lib/permissions/reparto';
 import { syncCatalog } from '../src/lib/permissions/service';
 import { comprobarPuestosDeSiempre, pistaSiQuedanSinPuesto } from '../src/lib/puestos/sin-puesto';
 
@@ -36,6 +36,7 @@ export async function release(env: Record<string, string | undefined> = process.
   console.log('[release] permisos repartidos:', await repartirPermisosNuevos(db, LOTE_RESERVAS));
   console.log('[release] permisos de Alumnas repartidos:', await repartirPermisosNuevos(db, LOTE_ALUMNAS));
   console.log('[release] permisos de Ajustes repartidos:', await repartirPermisosNuevos(db, LOTE_AJUSTES));
+  console.log('[release] permisos de Caja repartidos:', await repartirPermisosNuevos(db, LOTE_CAJA));
   // Después de syncCatalog (ya sumó `clases.nota_todas` a las plantillas de Gerencia y Recepción) y de los lotes.
   console.log('[release] la nota en todas las clases, repartida:', await repartirNotaTodas(db));
   await seedContent(db);

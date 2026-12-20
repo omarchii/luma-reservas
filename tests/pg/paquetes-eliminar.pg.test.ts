@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { Tx } from '@/db';
-import { packageSale, packageType, studentPackage } from '@/db/schema';
+import { packageType, sale, studentPackage } from '@/db/schema';
 import type { Equipo } from '@/lib/equipo/acceso';
 import { crearPaquete, eliminarPaquete } from '@/lib/equipo/paquetes';
 import { venderEnTx, venderPaquete } from '@/lib/equipo/ventas';
@@ -70,7 +70,7 @@ describe('eliminar un paquete mientras se vende (crítica 1, F5)', () => {
     expect(motivo(r)).toBe('Ese paquete no existe.');
     expect(await existe(p.id)).toBe(false);
     expect(await vendidos(studentId)).toEqual([]);
-    expect(await ctx.db.select().from(packageSale).where(eq(packageSale.id, ventaId))).toEqual([]);
+    expect(await ctx.db.select().from(sale).where(eq(sale.id, ventaId))).toEqual([]);
   });
 
   it('el borrado va a medias cuando la venta lo lee: la venta espera y dice «Ese paquete no existe.», no choca con la FK', async () => {

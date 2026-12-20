@@ -2,6 +2,7 @@ import { databaseUrl } from '@/db';
 import { alumnaHost } from '@/lib/alumna/host';
 import { vapidFromEnv } from '@/lib/avisos/vapid';
 import { driverFromEnv } from '@/lib/email/drivers';
+import { pagosFromEnv } from '@/lib/pagos/entorno';
 import { storageFromEnv } from '@/lib/photos/storage';
 import { publisherFromEnv } from '@/lib/publish/providers';
 
@@ -16,6 +17,7 @@ export function checkEnv(env: Record<string, string | undefined> = process.env) 
   storageFromEnv(env);
   driverFromEnv(env);
   publisherFromEnv(env);
+  pagosFromEnv(env);
   alumnaHost(env);
   // Google, completo o nada: con una sola variable el botón saldría y fallaría al tocarlo.
   if (!!env.GOOGLE_CLIENT_ID?.trim() !== !!env.GOOGLE_CLIENT_SECRET?.trim()) {

@@ -61,9 +61,10 @@ describe('los textos de Agregar persona', () => {
     expect(puestoInicial(undefined, tres)).toBe('coach');
     expect(puestoInicial(undefined, [])).toBeNull();
   });
-  it('«Al empezar va a poder»: los seis grupos con cuántos trae, en su orden', () => {
+  it('«Al empezar va a poder»: los siete grupos con cuántos trae, en su orden', () => {
     const r = resumenAlEmpezar(PERMISSION_GROUPS, DEFAULT_ROLE_TEMPLATES.recepcion);
-    expect(r.filas.map((f) => f.id)).toEqual(['clases', 'salud', 'alumnas', 'ajustes', 'pagina', 'accesos']);
+    expect(r.filas.map((f) => f.id)).toEqual(['clases', 'salud', 'alumnas', 'caja', 'ajustes', 'pagina', 'accesos']);
+    expect(r.filas.find((f) => f.id === 'caja')).toMatchObject({ n: 3 });
     expect(r.total).toBe(DEFAULT_ROLE_TEMPLATES.recepcion.length);
     expect(r.filas.find((f) => f.id === 'accesos')).toMatchObject({ n: 0 });
     expect(resumenAlEmpezar(PERMISSION_GROUPS, []).total).toBe(0);

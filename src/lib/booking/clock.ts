@@ -300,6 +300,8 @@ export async function dueExpiryNotices(db: Db, now: Date, rules: Pick<BookingRul
     .from(studentPackage)
     .where(
       and(
+        // Un anulado no vence: no recibe «Tu paquete vence» (3a).
+        isNull(studentPackage.voidedAt),
         gte(studentPackage.expiresOn, today),
         lte(studentPackage.expiresOn, addDays(today, rules.venceAvisoDias)),
         // Misma clave que `notices.paqueteVence`.

@@ -246,15 +246,27 @@ export const studentPackage = pgTable(
      * vencimiento son provisionales y los mueve `acomodarFila`; una vez que empezó, ya no se mueven.
      */
     followsId: uuid('follows_id').references((): AnyPgColumn => studentPackage.id, { onDelete: 'restrict' }),
-    /** 'script' | 'recepcion' (pago y regalo llegan en el 3). */
+    /** 'script' | 'recepcion' | 'venta' (dado por una venta pagada, de cualquier canal) | 'regalo' (al activar una tarjeta, 3e). */
     origin: text('origin').notNull(),
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
     createdAt: ts('created_at').notNull().defaultNow(),
+    /**
+     * La anulación (spec del dinero §3.9): un paquete anulado no cuenta como vigente en ningún lado, ni para la muestra.
+     * Se anota una vez y no cambia (disparador `student_package_anulado_una_vez`, A2). Quién, sin llave, como el dinero.
+     */
+    voidedAt: ts('voided_at'),
+    voidedBy: text('voided_by'),
+    voidReason: text('void_reason'),
   },
   (t) => [
     index('student_package_student_idx').on(t.studentId, t.expiresOn),
-    check('student_package_origin_check', sql`${t.origin} in ('script', 'recepcion')`),
+    check('student_package_origin_check', sql`${t.origin} in ('script', 'recepcion', 'venta', 'regalo')`),
     check('student_package_dates_check', sql`${t.expiresOn} >= ${t.startsOn}`),
+    check(
+      'student_package_void_check',
+      sql`(${t.voidedAt} is null) = (${t.voidReason} is null) and (${t.voidedAt} is not null or ${t.voidedBy} is null)`,
+    ),
+    check('student_package_void_reason_check', sql`char_length(${t.voidReason}) between 1 and 140`),
   ],
 );
 
@@ -322,7 +334,7 @@ export const creditMovement = pgTable(
     index('credit_movement_student_idx').on(t.studentId, t.createdAt),
     check(
       'credit_movement_reason_check',
-      sql`${t.reason} in ('alta', 'reserva', 'cancelacion', 'cancelacion_tarde', 'cambio', 'pausa', 'clase_cancelada', 'devolucion', 'ajuste')`,
+      sql`${t.reason} in ('alta', 'reserva', 'cancelacion', 'cancelacion_tarde', 'cambio', 'pausa', 'clase_cancelada', 'devolucion', 'ajuste', 'anulacion')`,
     ),
     check('credit_movement_actor_check', sql`${t.actorKind} in ('alumna', 'equipo', 'sistema')`),
   ],
@@ -522,24 +534,6 @@ export const packageSalePayment = pgTable(
     check('package_sale_payment_amount_check', sql`${t.amountCents} > 0`),
   ],
 );
-
-/**
- * Las cortesías que la alumna ya vio (la hoja «Te regalamos clases», primera crítica de la alumna, G1; Decidido 2): una
- * fila por venta de cortesía. Va aparte para no abrir el candado de `package_sale` (el usuario, 2026-12-15, «Preguntas», 1).
- * También es solo de agregar: un disparador impide editarla o borrarla y otro solo deja entrar una cortesía con su misma
- * alumna (0028); marcarla otra vez choca con la llave (se agrega con «on conflict do nothing»). La 0028 la llenó con las
- * cortesías que ya existían: la hoja sale solo con las que se den después. `seen_at` sin default: lo pone el servicio con
- * su `now`. Sin cascada: una venta no se borra, y una alumna con ventas tampoco.
- */
-export const cortesiaVista = pgTable('cortesia_vista', {
-  saleId: uuid('sale_id')
-    .primaryKey()
-    .references(() => packageSale.id, { onDelete: 'restrict' }),
-  studentId: text('student_id')
-    .notNull()
-    .references(() => student.id, { onDelete: 'restrict' }),
-  seenAt: ts('seen_at').notNull(),
-});
 
 export const ADJUST_REASONS = ['se_enfermo', 'error_nuestro', 'cortesia', 'otro', 'salud_viaje', 'correccion'] as const;
 export type AdjustReason = (typeof ADJUST_REASONS)[number];

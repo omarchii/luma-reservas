@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { and, eq, isNull } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { auditLog, booking, classSession, packageSale, student, studentPackage, teamMember, user, userPermission } from '@/db/schema';
+import { auditLog, booking, classSession, sale, student, studentPackage, teamMember, user, userPermission } from '@/db/schema';
 import { requestEmailChange } from '@/lib/accounts/email-change';
 import { createMember, insertMember, linkTeamMember, listMembers, listSearchAccounts, resendInvite, setMemberActive, updateMember, volverAInvitar } from '@/lib/accounts/service';
 import { marcaDe } from '@/lib/ajustes/marca';
@@ -356,7 +356,7 @@ describe('9. `vio` obligatorio: una hoja de venta abierta antes del cambio no ve
     // Ni la alumna nueva, ni el paquete, ni la venta, ni el lugar, ni un renglón en «Lo que ha pasado».
     expect(await db.select().from(student).where(eq(student.email, 'lucia@correo.mx'))).toEqual([]);
     expect(await db.select().from(studentPackage)).toEqual([]);
-    expect(await db.select().from(packageSale)).toEqual([]);
+    expect(await db.select().from(sale)).toEqual([]);
     expect(await db.select().from(booking)).toEqual([]);
     expect((await db.select({ a: auditLog.action }).from(auditLog)).map((x) => x.a)).toEqual(['paquete.cambiar']);
 
@@ -386,7 +386,7 @@ describe('9. `vio` obligatorio: una hoja de venta abierta antes del cambio no ve
     expect(await enviar()).toEqual(primera);
     const dados = await db.select().from(studentPackage);
     expect(dados.map((d) => [d.classes, d.validityDays])).toEqual([[12, 30], [12, 30], [12, 30]]);
-    expect((await db.select().from(packageSale)).map((v) => v.totalCents)).toEqual([210000, 210000, 210000]);
+    expect((await db.select().from(sale)).map((v) => v.totalCents)).toEqual([210000, 210000, 210000]);
     expect(await db.select().from(booking)).toHaveLength(1);
     expect(await db.select({ id: student.id }).from(student)).toHaveLength(3);
   });
