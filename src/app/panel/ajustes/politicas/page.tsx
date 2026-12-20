@@ -31,22 +31,26 @@ function conProgramado(l: LecturaPoliticas, desde: string): LecturaPoliticas {
 }
 
 /**
- * Solo en pruebas (`?cobro=apag|enc|sinp|prueba|sinf|min` y `?ofrece=varias`): «Cobro en línea» como lo arma el dibujo de H9
- * (`p16cob`, p16b.js: 30 y 10 min; «Tarjeta y Apple Pay» si Conekta ofrece las cuatro; 15 y 20 min en `min`), sin tocar la
- * base ni la pasarela, para fotografiar cada estado. Guardar sigue yendo al servidor de verdad.
+ * Solo en pruebas (`?cobro=apag|enc|sinp|prueba|sinf|min`, `?ofrece=varias` y, para los topes de las hojas, `?pago=` y
+ * `?lugar=` en minutos): «Cobro en línea» como lo arma el dibujo de H9 (`p16cob`, p16b.js: 30 y 10 min; «Tarjeta y Apple
+ * Pay» si Conekta ofrece las cuatro; 15 y 20 min en `min`), sin tocar la base ni la pasarela, para fotografiar cada estado.
+ * Guardar sigue yendo al servidor de verdad.
  */
 const ESCENAS_COBRO = ['apag', 'enc', 'sinp', 'prueba', 'sinf', 'min'] as const;
-function conEscenaCobro(c: LecturaCobroEnLinea, est: string, ofrece: string | undefined): LecturaCobroEnLinea {
+type Escena = { cobro?: string | string[]; ofrece?: string | string[]; pago?: string | string[]; lugar?: string | string[] };
+const minutosDe = (v: string | string[] | undefined, si: number) => (typeof v === 'string' && /^\d{1,2}$/.test(v) ? Number(v) : si);
+function conEscenaCobro(c: LecturaCobroEnLinea, sp: Escena): LecturaCobroEnLinea {
+  const est = typeof sp.cobro === 'string' ? sp.cobro : '';
   if (!(ESCENAS_COBRO as readonly string[]).includes(est)) return c;
-  const varias = ofrece === 'varias';
+  const varias = sp.ofrece === 'varias';
   const motivo = est === 'sinp' ? 'sin_pasarela' : est === 'prueba' ? 'llaves_de_prueba' : est === 'sinf' ? 'sin_formas' : est === 'min' ? 'minutos' : null;
   return {
     ...c,
     activo: est === 'enc',
     formas: est === 'sinf' ? [] : varias ? ['tarjeta', 'apple_pay'] : ['tarjeta'],
     ofrece: varias ? ['tarjeta', 'apple_pay', 'google_pay', 'spei'] : ['tarjeta'],
-    minutosCobro: est === 'min' ? 15 : 30,
-    minutosApartado: est === 'min' ? 20 : 10,
+    minutosCobro: minutosDe(sp.pago, est === 'min' ? 15 : 30),
+    minutosApartado: minutosDe(sp.lugar, est === 'min' ? 20 : 10),
     motivo,
   };
 }
@@ -78,7 +82,7 @@ export default async function PoliticasPage({ searchParams }: Props) {
       {r?.ok && cobro?.ok ? (
         <PoliticasVista
           lectura={pruebas && typeof sp.programado === 'string' ? conProgramado(r.data, sp.programado) : r.data}
-          cobro={pruebas && typeof sp.cobro === 'string' ? conEscenaCobro(cobro.data, sp.cobro, typeof sp.ofrece === 'string' ? sp.ofrece : undefined) : cobro.data}
+          cobro={pruebas ? conEscenaCobro(cobro.data, sp) : cobro.data}
           conTerminos={conTerminos}
         />
       ) : (
