@@ -2,7 +2,7 @@
 
 import { Clock } from 'lucide-react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useId, useRef, useState, useTransition } from 'react';
 import { reservarAction } from '@/app/alumna/_acciones/horario';
 import { AButton, aButton } from '@/components/alumna/button';
@@ -26,7 +26,11 @@ export function useReservar(clase: Clase) {
   const router = useRouter();
   const [seats, setSeats] = useState(clase.seats);
   const [chosen, setChosen] = useState<string | null>(clase.suggestedId);
-  const [tomado, setTomado] = useState(false);
+  // R10 del plan de la compra: Elige tu paquete regresa aquí con `?tomado=1` si al empezar la compra le ganaron el lugar
+  // (`lugar_tomado`); abre con el aviso de siempre. Solo con «Cobrar en línea» encendido (`clase.comprar`, que el servidor
+  // pone solo así): apagado, la bandera no cambia nada.
+  const tomadoAlLlegar = useSearchParams().get('tomado') === '1' && !!clase.comprar;
+  const [tomado, setTomado] = useState(tomadoAlLlegar);
   /** El reformer que le acaban de ganar (lectura 22) y cuántas veces ha pasado (cada una sacude el salón). */
   const [recien, setRecien] = useState<string | null>(null);
   const [sacude, setSacude] = useState(0);

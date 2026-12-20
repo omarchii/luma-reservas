@@ -1,25 +1,37 @@
 'use client';
 
 import { Check } from 'lucide-react';
-import { useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { ET } from '@/components/alumna/et';
 import type { Plan } from '@/lib/alumna/precios';
 import { moverEn } from '@/lib/teclas';
 import { cn } from '@/lib/utils';
 import { Infinito } from './boleto';
-import { Sello, SinPaquetes } from './planes-lista';
+import { NoAlcanza, Sello, SinPaquetes } from './planes-lista';
+
+/**
+ * Elegir con las fichas y la tarjeta de detalle (Elige tu paquete en computadora, N2; pieza b, `b-mas.css`). `sel`: el
+ * typeId elegido; `ocupado`: tocó «Continuar» (ninguna ficha se toca y las demás quedan al 55 %, `.gn-b-ocup .pe-o`);
+ * `noAlcanza`: los que no cubren su clase (la tarjeta lo dice bajo sus palomitas); `accion`: «Continuar», bajo el precio
+ * con 12 de aire (`.gn-b-d .pe-b .btn`); `debajo`: lo que va entre la tarjeta y «Lo que te sale cada clase» (la nota).
+ */
+export type EleccionFichas = { sel: string; onSel: (typeId: string) => void; ocupado: boolean; noAlcanza: (typeId: string) => boolean; noAlcanzaTexto: string; accion: ReactNode; debajo?: ReactNode };
 
 /**
  * Computadora: «¿Cuántas clases quieres?» con una ficha por paquete (el número y su nombre sin el número), el elegido en
  * grande con «Para venir N veces por semana» y «Lo que te sale cada clase». Abre con el recomendado. Sin comprar: el 3
  * pone «Comprar» en la tarjeta grande.
  */
-export function PaquetesElige({ plans }: { plans: Plan[] }) {
+export function PaquetesElige({ plans, eleccion }: { plans: Plan[]; eleccion?: EleccionFichas }) {
   const inicial = Math.max(0, plans.findIndex((p) => p.recommended));
   const id = useId();
-  const [sel, setSel] = useState(inicial);
+  const [propio, setPropio] = useState(inicial);
   const fichas = useRef<(HTMLButtonElement | null)[]>([]);
   if (plans.length === 0) return <SinPaquetes />;
+  // Con `eleccion` manda quien la da (Elige tu paquete); sin ella, como siempre en Paquetes.
+  const sel = eleccion ? Math.max(0, plans.findIndex((x) => x.id === eleccion.sel)) : propio;
+  const setSel = (i: number) => (eleccion ? eleccion.onSel(plans[i].id) : setPropio(i));
+  const ocupado = !!eleccion?.ocupado;
   const p = plans[Math.min(sel, plans.length - 1)];
   const tope = Math.max(...plans.map((x) => x.perClassCents ?? 0));
   const columnas = plans.length > 6 ? Math.ceil(plans.length / 2) : plans.length;
@@ -32,11 +44,12 @@ export function PaquetesElige({ plans }: { plans: Plan[] }) {
     fichas.current[j]?.focus();
   };
   return (
-    <div className="flex flex-col gap-6">
+    // Elige tu paquete sigue a su dibujo (`.ln.pc .pe{gap:16px}`, la pregunta 16 sobre las fichas); Paquetes, como hoy.
+    <div className={cn('flex flex-col', eleccion ? 'gap-4' : 'gap-6')}>
       <p id={`${id}-cuantas`} className="font-medium">
         ¿Cuántas clases quieres?
       </p>
-      <div role="radiogroup" aria-labelledby={`${id}-cuantas`} className="-mt-3 grid gap-2.5" style={{ gridTemplateColumns: `repeat(${columnas}, minmax(0, 1fr))` }}>
+      <div role="radiogroup" aria-labelledby={`${id}-cuantas`} className={cn('grid gap-2.5', !eleccion && '-mt-3')} style={{ gridTemplateColumns: `repeat(${columnas}, minmax(0, 1fr))` }}>
         {plans.map((x, i) => {
           const on = x === p;
           return (
@@ -50,11 +63,14 @@ export function PaquetesElige({ plans }: { plans: Plan[] }) {
               aria-checked={on}
               aria-label={x.recommended ? `${x.name}, recomendado` : x.name}
               tabIndex={on ? 0 : -1}
+              disabled={ocupado}
               onClick={() => setSel(i)}
               onKeyDown={(e) => mover(e, i)}
               className={cn(
                 'relative flex min-h-[84px] flex-col items-center justify-center gap-0.5 rounded-[20px] bg-(--a-card) shadow-(--a-card-shadow) outline-none transition-[background-color,color,transform] duration-300 focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none',
                 on ? 'bg-ink text-background' : 'hover:-translate-y-[3px] motion-reduce:hover:translate-y-0',
+                eleccion && 'transition-[background-color,color,transform,opacity] disabled:cursor-default disabled:hover:translate-y-0',
+                ocupado && !on && 'opacity-55',
               )}
             >
               {x.classes === null ? <Infinito /> : <b className="font-heading text-[30px] leading-none font-normal tabular-nums">{x.classes}</b>}
@@ -77,13 +93,17 @@ export function PaquetesElige({ plans }: { plans: Plan[] }) {
               </li>
             ))}
           </ul>
+          {/* `.gn-b-pc .gn-b-d .gn-b-no`: 2 px más abajo que las palomitas. */}
+          {eleccion?.noAlcanza(p.id) ? <NoAlcanza texto={eleccion.noAlcanzaTexto} className="mt-0.5" /> : null}
         </div>
         <div className="flex flex-col items-end gap-1.5 text-right">
           <b className="font-heading text-5xl leading-none font-normal tabular-nums">{p.price}</b>
           <span className="text-sm text-(--a-txt2)">{p.por}</span>
-          {/* El 3 pone aquí «Comprar» (`btn('sec xs w', 'Comprar')` en pgPaq2c). */}
+          {/* El 3 pone aquí «Comprar» (`btn('sec xs w', 'Comprar')` en pgPaq2c); Elige tu paquete, «Continuar». */}
+          {eleccion ? <div className="mt-3 w-full">{eleccion.accion}</div> : null}
         </div>
       </section>
+      {eleccion?.debajo}
       <section aria-labelledby={`${id}-cada`} className="flex flex-col gap-2.5">
         <p id={`${id}-cada`} className={ET}>
           Lo que te sale cada clase

@@ -1,4 +1,4 @@
-import { Layers2 } from 'lucide-react';
+import { Info, Layers2 } from 'lucide-react';
 import type { Plan } from '@/lib/alumna/precios';
 import { cn } from '@/lib/utils';
 
@@ -22,9 +22,73 @@ export function SinPaquetes() {
   );
 }
 
-/** Celular: un renglón por paquete, en tarjeta. Con el 3 cada renglón abre la compra (y lleva su flecha). */
-export function PlanesLista({ plans }: { plans: Plan[] }) {
+/**
+ * Elegir un paquete con las tarjetas de celular (Elige tu paquete, N2; pieza b del dibujo de la compra, `b-mas.css`).
+ * `sel`: el typeId marcado o null. `ocupado`: tocó «Continuar» (ninguna se toca y las demás quedan al 55 %).
+ * `noAlcanza`: los que no cubren su clase (dicen «No alcanza para esta clase»). `aria` nombra el grupo.
+ */
+export type EleccionLista = { sel: string | null; onSel: (typeId: string) => void; ocupado: boolean; noAlcanza: (typeId: string) => boolean; aria: string; noAlcanzaTexto: string };
+
+/** «No alcanza para esta clase» (`.gn-b-no`): 14 px, 500, tierra, con su ícono de 14 y 6 de separación, en un renglón. */
+export function NoAlcanza({ texto, className }: { texto: string; className?: string }) {
+  return (
+    <span className={cn('flex items-center gap-1.5 text-sm leading-[1.45] font-medium whitespace-nowrap text-em', className)}>
+      <Info aria-hidden className="size-3.5 shrink-0" strokeWidth={1.8} />
+      {texto}
+    </span>
+  );
+}
+
+/**
+ * Las tarjetas como opciones (`.gn-b-o`, `.gn-b-r`): el radio de 22 a la izquierda (borde carbón al 55 %); marcada, el
+ * contorno carbón de 2 (borde de 1 más su sombra de 1) y el punto de 12, en 200 ms. El sello va a 50 px (pasa el radio).
+ */
+function ListaParaElegir({ plans, eleccion }: { plans: Plan[]; eleccion: EleccionLista }) {
+  const { sel, onSel, ocupado, noAlcanza, aria, noAlcanzaTexto } = eleccion;
+  return (
+    <div role="radiogroup" aria-label={aria} className="flex flex-col gap-2.5">
+      {plans.map((p) => {
+        const on = p.id === sel;
+        const no = noAlcanza(p.id);
+        return (
+          <button
+            key={p.id}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            data-paquete={p.id}
+            disabled={ocupado}
+            onClick={() => (on ? undefined : onSel(p.id))}
+            className={cn(
+              'relative flex w-full flex-wrap items-center gap-x-3 gap-y-2 rounded-[24px] border bg-(--a-card) p-4 text-left outline-none transition-[border-color,box-shadow,opacity] duration-200 focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none disabled:cursor-default',
+              on ? 'border-ink shadow-[0_0_0_1px_var(--color-ink)]' : 'border-transparent shadow-(--a-card-shadow)',
+              ocupado && !on && 'opacity-55',
+              p.recommended && 'mt-3',
+            )}
+          >
+            {p.recommended ? <Sello className="left-[50px]" /> : null}
+            <i aria-hidden className={cn('grid size-[22px] shrink-0 place-items-center rounded-full border', on ? 'border-ink after:size-3 after:rounded-full after:bg-ink' : 'border-ink/55')} />
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <b className="font-heading text-(length:--a-l-h3) leading-6 font-normal">{p.name}</b>
+              <span className="text-sm text-(--a-txt2)">{p.detalle}</span>
+            </span>
+            <span className="flex shrink-0 flex-col items-end gap-0.5">
+              <b className="font-heading text-(length:--a-l-precio) leading-[1.1] font-normal tabular-nums">{p.price}</b>
+              <span className="text-sm text-(--a-txt2)">{p.por}</span>
+            </span>
+            {/* `.gn-b-cel .gn-b-o>.gn-b-no`: su propio renglón, bajo el nombre (34 = el radio y su separación). */}
+            {no ? <NoAlcanza texto={noAlcanzaTexto} className="basis-full pl-[34px]" /> : null}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Celular: un renglón por paquete, en tarjeta. Con `eleccion`, las tarjetas son opciones (Elige tu paquete). */
+export function PlanesLista({ plans, eleccion }: { plans: Plan[]; eleccion?: EleccionLista }) {
   if (plans.length === 0) return <SinPaquetes />;
+  if (eleccion) return <ListaParaElegir plans={plans} eleccion={eleccion} />;
   return (
     <ul className="flex flex-col gap-2.5">
       {plans.map((p) => (
