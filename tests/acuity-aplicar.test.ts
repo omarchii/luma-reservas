@@ -431,7 +431,7 @@ describe('el cuadre ve lo que pasó en la transacción (revisión de T9)', () =>
       aplicar(datosDeEscena(), plan, {}, {
         antesDelCuadre: async (tx, runId) => {
           await tx.insert(sale).values({
-            id: randomUUID(), studentId: await importada(tx, runId, 'nueva@ejemplo.mx'), channel: 'en_linea', status: 'abierta',
+            id: randomUUID(), studentId: await importada(tx, runId, 'nueva@ejemplo.mx'), channel: 'en_linea', status: 'abierta', termsVersion: '2026-10',
             listTotalCents: 25000, discountCents: 0, totalCents: 25000, cortesia: false, expiresAt: new Date(ahora.getTime() + 30 * 60_000),
             createdAt: sql`clock_timestamp()` as unknown as Date,
           });
@@ -450,7 +450,7 @@ describe('el cuadre ve lo que pasó en la transacción (revisión de T9)', () =>
     await db.transaction(async (tx) => {
       const saleId = randomUUID();
       await tx.insert(sale).values({
-        id: saleId, studentId: escena.eva, channel: 'en_linea', status: 'abierta', listTotalCents: 25000, discountCents: 0, totalCents: 25000,
+        id: saleId, studentId: escena.eva, channel: 'en_linea', status: 'abierta', termsVersion: '2026-10', listTotalCents: 25000, discountCents: 0, totalCents: 25000,
         cortesia: false, expiresAt: new Date(despues.getTime() + 30 * 60_000), createdAt: despues,
       });
       await tx.insert(saleLine).values({

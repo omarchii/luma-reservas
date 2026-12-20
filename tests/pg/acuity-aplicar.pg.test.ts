@@ -140,7 +140,7 @@ describe('el cuadre dentro de la corrida, con otra conexión', () => {
           await otra.transaction(async (tx) => {
             const saleId = randomUUID();
             await tx.insert(sale).values({
-              id: saleId, studentId: escena.eva, channel: 'en_linea', status: 'abierta', listTotalCents: 25000, discountCents: 0, totalCents: 25000,
+              id: saleId, studentId: escena.eva, channel: 'en_linea', status: 'abierta', termsVersion: '2026-10', listTotalCents: 25000, discountCents: 0, totalCents: 25000,
               cortesia: false, expiresAt: new Date(Date.now() + 30 * 60_000), createdAt: sql`now()` as unknown as Date,
             });
             await tx.insert(saleLine).values({
