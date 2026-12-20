@@ -97,9 +97,11 @@ describe('estadoDeOrden (investigación, renglón 11)', () => {
     }
   });
 
-  it('sin cargos es pendiente, diga lo que diga payment_status, salvo vencida o cancelada', () => {
+  it('sin cargos: pending_payment es pendiente; vencida o cancelada, lo suyo; un estado desconocido o ausente, en_proceso', () => {
     expect(estadoDeOrden(orden({ payment_status: 'pending_payment' }))).toMatchObject({ estado: 'pendiente', codigoFallo: null, detalle: null });
-    expect(estadoDeOrden(orden())).toMatchObject({ estado: 'pendiente' });
+    // Revisión aparte de Q1: sin payment_status conocido no se sabe si nadie pagó; nunca «no se cobró» sin saberlo.
+    expect(estadoDeOrden(orden())).toMatchObject({ estado: 'en_proceso' });
+    expect(estadoDeOrden(orden({ payment_status: 'algo_nuevo' }))).toMatchObject({ estado: 'en_proceso' });
     expect(estadoDeOrden(orden({ payment_status: 'expired' }))).toMatchObject({ estado: 'vencido', codigoFallo: null });
     expect(estadoDeOrden(orden({ payment_status: 'canceled' }))).toMatchObject({ estado: 'fallido', codigoFallo: null });
     expect(estadoDeOrden(orden({ payment_status: 'voided' }))).toMatchObject({ estado: 'fallido', codigoFallo: null });
@@ -127,6 +129,10 @@ describe('estadoDeOrden (investigación, renglón 11)', () => {
     expect(estadoDeOrden(orden({ payment_status: 'pending_payment' }, [enCurso]))).toMatchObject({ estado: 'en_proceso' });
     expect(estadoDeOrden(orden({ payment_status: 'expired' }, [enCurso]))).toMatchObject({ estado: 'en_proceso' });
     expect(estadoDeOrden(orden({ payment_status: 'canceled' }, [cargo()]))).toMatchObject({ estado: 'en_proceso' }); // `cargo()` viene pagado
+    // Vivo = cobró o puede cobrar (revisión aparte de Q1, punto 4): también devuelto, desconocido o sin status.
+    for (const s of ['refunded', 'charged_back', 'algo_nuevo', undefined]) {
+      expect(estadoDeOrden(orden({ payment_status: 'expired' }, [cargo({ status: s, paid_at: null })]))).toMatchObject({ estado: 'en_proceso' });
+    }
     const rechazado = cargo({ id: 'chr_2', status: 'declined', paid_at: null, failure_code: 'insufficient_funds', created_at: 20 });
     expect(estadoDeOrden(orden({ payment_status: 'pending_payment' }, [rechazado, cargo({ id: 'chr_1', status: 'pending_confirmation', paid_at: null, created_at: 10 })]))).toMatchObject({ estado: 'en_proceso' });
   });
@@ -206,8 +212,41 @@ describe('avisoDeConekta (investigación, renglón 12)', () => {
     for (const t of ['order.created', 'order.updated', 'charge.created', 'charge.paid', 'charge.pending', 'charge.refunded', 'charge.expired', 'charge.canceled']) {
       expect(avisoDeConekta(evento(t, cargo()))).toMatchObject({ tipo: 'otro', mueveDinero: false });
     }
-    expect(avisoDeConekta(evento('charge.fraudulent', cargo()))).toMatchObject({ tipo: 'otro', mueveDinero: true });
+    // charge.fraudulent conserva la orden de su cargo, para que «Por revisar» sepa de cuál es (como el hallazgo 7 con order.*).
+    expect(avisoDeConekta(evento('charge.fraudulent', cargo()))).toMatchObject({ tipo: 'otro', mueveDinero: true, referencia: 'ord_1' });
     expect(avisoDeConekta(evento('algo.nuevo', {}))).toMatchObject({ tipo: 'otro', mueveDinero: true, referencia: null });
+  });
+
+  // Revisión aparte de Q1 (hallazgo 4 de «Dinero: nunca suponer»): un cargo que cobró o puede cobrar gana a una orden que
+  // dice vencida, cancelada, anulada o rechazada. El 3a aplica cobro.fallido y cobro.vencido sin consultar: cerraría el pago.
+  it('expired, canceled, voided o declined con un cargo vivo: cobro.en_proceso con su referencia y pagoId', () => {
+    const vivo = (s?: string) => (s === undefined ? cargo({ status: undefined, paid_at: null }) : cargo({ status: s, paid_at: null }));
+    const casos: [string, unknown[]][] = [
+      ['order.expired', [vivo('pending_confirmation')]],
+      ['order.canceled', [cargo()]], // `cargo()` viene pagado
+      ['order.voided', [vivo('pending_payment')]],
+      ['order.declined', [vivo('pending_confirmation'), cargo({ id: 'chr_0', status: 'declined', paid_at: null, failure_code: 'card_declined' })]],
+      ['order.expired', [vivo('algo_nuevo')]],
+      ['order.expired', [vivo()]],
+    ];
+    for (const [t, cargos] of casos) {
+      const estado = t.slice('order.'.length);
+      expect(avisoDeConekta(evento(t, orden({ payment_status: estado }, cargos)))).toMatchObject({ tipo: 'cobro.en_proceso', referencia: 'ord_1', pagoId: PAGO, mueveDinero: true });
+    }
+  });
+
+  it('order.under_fraud_review: con un cargo vivo, en proceso; sin él, otro que mueve dinero y con su referencia', () => {
+    expect(avisoDeConekta(evento('order.under_fraud_review', orden({ payment_status: 'pending_payment' }, [cargo()])))).toMatchObject({ tipo: 'cobro.en_proceso', referencia: 'ord_1', pagoId: PAGO });
+    const sinVivo = orden({ payment_status: 'pending_payment' }, [cargo({ status: 'declined', paid_at: null, failure_code: 'card_declined' })]);
+    expect(avisoDeConekta(evento('order.under_fraud_review', sinVivo))).toMatchObject({ tipo: 'otro', mueveDinero: true, referencia: 'ord_1', pagoId: PAGO });
+    expect(avisoDeConekta(evento('order.under_fraud_review', orden({ payment_status: 'pending_payment' })))).toMatchObject({ tipo: 'otro', mueveDinero: true, referencia: 'ord_1' });
+  });
+
+  it('order.pending_payment sigue como el plan: un cargo pagado o devuelto no es «en curso»; sin cargo en curso, otro sin dinero', () => {
+    for (const s of ['paid', 'refunded', 'declined']) {
+      expect(avisoDeConekta(evento('order.pending_payment', orden({ payment_status: 'pending_payment' }, [cargo({ status: s })])))).toMatchObject({ tipo: 'otro', mueveDinero: false });
+    }
+    expect(avisoDeConekta(evento('order.pending_payment', orden({ payment_status: 'pending_payment' }, [cargo({ status: undefined, paid_at: null })])))).toMatchObject({ tipo: 'cobro.en_proceso' });
   });
 
   it('sin id no se puede guardar; un pago_id que no es uuid no se usa', () => {

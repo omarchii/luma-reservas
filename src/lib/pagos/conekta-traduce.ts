@@ -58,14 +58,20 @@ export function motivoDeConekta(codigo: unknown): MotivoRechazo {
 
 const RECHAZADOS = new Set(['declined', 'unsuccessfully_paid']);
 /**
- * Estados del cargo que ya no van a cobrar ni a cambiar. Conekta no publica la lista: `docs/order` (2026-11-26) solo trae
- * ejemplos, y el de `order.pending_payment` dice `pending_confirmation`, no `pending_payment`. Cualquier otro estado, conocido
- * o no, cuenta como en curso: nunca se dice «no se cobró» sin saberlo (revisión «Dinero: nunca suponer» del 2026-12-19,
- * hallazgo 3). Q4a, punto 2, anota los estados reales, y la lista oficial va al mensaje para Conekta.
+ * Estados del cargo que **no cobraron** y ya no van a cobrar. Conekta no publica la lista: `docs/order` (2026-11-26) solo
+ * trae ejemplos, y el de `order.pending_payment` dice `pending_confirmation`, no `pending_payment`. Por eso se lista lo que
+ * no cobró y no lo que sí: un cargo es **vivo** (cobró o puede cobrar) con cualquier otro estado, también `paid`, devuelto,
+ * con contracargo, desconocido o sin `status`. Nunca se dice «no se cobró» sin saberlo (revisión «Dinero: nunca suponer»
+ * del 2026-12-19, hallazgos 3 y 5; revisión aparte de Q1, punto 4). Q4a, punto 2, anota los estados reales, y la lista
+ * oficial va al mensaje para Conekta.
  */
-const CARGO_FINAL = new Set(['paid', 'declined', 'unsuccessfully_paid', 'canceled', 'expired', 'voided', 'refunded', 'partially_refunded', 'charged_back', 'chargeback']);
-const cargoVivo = (c: Obj) => c.status === 'paid' || !CARGO_FINAL.has(String(c.status));
-const cargoEnCurso = (c: Obj) => !CARGO_FINAL.has(String(c.status));
+const NO_COBRARON = new Set(['declined', 'unsuccessfully_paid', 'canceled', 'expired', 'voided']);
+/** Estados del cargo que ya cobraron (pagado, devuelto o con contracargo): vivos, pero no «en curso». */
+const COBRADOS = new Set(['paid', 'refunded', 'partially_refunded', 'charged_back', 'chargeback']);
+/** Cobró o puede cobrar. */
+const cargoVivo = (c: Obj) => !NO_COBRARON.has(String(c.status));
+/** Puede cobrar pero aún no lo hace: vivo y todavía sin cobrar (ni `paid` ni devuelto). */
+const cargoEnCurso = (c: Obj) => cargoVivo(c) && !COBRADOS.has(String(c.status));
 const YA_PAGADA = new Set(['paid', 'partially_refunded', 'refunded', 'charged_back']);
 const MUERTA = new Set(['canceled', 'voided', 'declined']);
 
@@ -73,7 +79,10 @@ function cargosDe(orden: Obj): Obj[] {
   const data = obj(orden.charges)?.data;
   return Array.isArray(data) ? data.map(obj).filter((c): c is Obj => c !== null) : [];
 }
-/** El cargo más nuevo por `created_at`; sin horas, el primero de la lista (Conekta los da del más nuevo al más viejo). */
+/**
+ * El cargo más nuevo por `created_at`; sin horas, el primero de la lista. En qué orden da Conekta los cargos no se sabe
+ * (no está escrito; se prueba en Q4a).
+ */
 function ultimoDe(cargos: Obj[]): Obj | null {
   return cargos.reduce<Obj | null>((a, c) => (a === null || (entero(c.created_at) ?? 0) > (entero(a.created_at) ?? 0) ? c : a), null);
 }
@@ -107,7 +116,7 @@ const NO_EXISTE: EstadoCobro = { estado: 'no_existe', referencia: null, montoCen
  * pagada (también devuelta o con contracargo: el cobro sí pasó) → **un cargo pagado o en curso con la orden sin pagar: en
  * proceso, aunque la orden diga vencida o cancelada** (si una orden así recibe una autorización tardía, no se sabe:
  * investigación, renglón 339; revisión «Dinero: nunca suponer», hallazgo 4) → vencida → cancelada, anulada o rechazada → sin cargos
- * (pendiente: nadie ha intentado pagar) → con el último cargo rechazado (pendiente con su motivo: el checkout sigue vivo)
+ * (pendiente solo con `pending_payment`: nadie ha intentado pagar; con otro estado o sin él, en proceso) → con el último cargo rechazado (pendiente con su motivo: el checkout sigue vivo)
  * → cualquier otra cosa con cargos (en proceso: nunca se dice «no se cobró» sin saberlo).
  * **Todo depende de que `GET /orders/{id}` traiga `charges.data`** (revisión, hallazgo 22; la investigación lo cita de
  * getcharges, no de la orden). Q4a lo anota en su prueba de contrato y consulta una orden a media verificación del banco,
@@ -129,7 +138,9 @@ export function estadoDeOrden(orden: unknown): EstadoCobro {
   if (vivo) return { ...base, estado: 'en_proceso', detalle: detalleDe(vivo) };
   if (status === 'expired') return { ...base, estado: 'vencido' };
   if (MUERTA.has(String(status))) return { ...base, estado: 'fallido', detalle: detalleDe(ultimo), codigoFallo: motivoDeOrden(cargos, status) };
-  if (cargos.length === 0) return { ...base, estado: 'pendiente' };
+  // Sin cargos, solo `pending_payment` dice que nadie ha intentado pagar. Un estado desconocido o ausente no lo dice:
+  // en proceso, para que se consulte y no se cierre (revisión aparte de Q1, punto 3).
+  if (cargos.length === 0) return { ...base, estado: status === 'pending_payment' ? 'pendiente' : 'en_proceso' };
   if (ultimo && RECHAZADOS.has(String(ultimo.status))) return { ...base, estado: 'pendiente', detalle: detalleDe(ultimo), codigoFallo: motivoDeConekta(ultimo.failure_code) };
   return { ...base, estado: 'en_proceso', detalle: detalleDe(ultimo) };
 }
@@ -165,14 +176,26 @@ export function avisoDeConekta(evento: unknown): AvisoNormalizado {
         return { ...deOrden, tipo: 'cobro.pagado', detalle: detalleDe(pagado), cobradoEn: hora(pagado?.paid_at) };
       }
       case 'order.pending_payment':
-      case 'order.under_fraud_review': // docs/order (2026-11-26) lo nombra; la investigación no (hallazgo 7)
+        // Así nace toda orden: sin un cargo en curso, nadie ha pagado todavía y no mueve dinero (si diera «en proceso», la
+        // pantalla saldría «Confirmando» sin que ella haya pagado; plan, Cambios al contrato, 4).
         return cargos.some(cargoEnCurso) ? { ...deOrden, tipo: 'cobro.en_proceso' } : { ...deOrden, mueveDinero: false };
+      case 'order.under_fraud_review': {
+        // docs/order (2026-11-26) lo nombra; la investigación no (hallazgo 7). Con un cargo vivo, en proceso; sin él, `otro`
+        // que mueve dinero y va a «Por revisar»: nunca se ignora en silencio (revisión aparte de Q1, punto 2).
+        const vivo = cargos.find(cargoVivo);
+        return vivo ? { ...deOrden, tipo: 'cobro.en_proceso', detalle: detalleDe(vivo) } : deOrden;
+      }
       case 'order.declined':
       case 'order.canceled':
       case 'order.voided':
+      case 'order.expired': {
+        // Un cargo que cobró o puede cobrar gana a una orden que dice muerta (hallazgo 4, como `estadoDeOrden`): el 3a aplica
+        // cobro.fallido y cobro.vencido sin consultar y cerraría el pago (revisión aparte de Q1, punto 1).
+        const vivo = cargos.find(cargoVivo);
+        if (vivo) return { ...deOrden, tipo: 'cobro.en_proceso', detalle: detalleDe(vivo) };
+        if (tipo === 'order.expired') return { ...deOrden, tipo: 'cobro.vencido' };
         return { ...deOrden, tipo: 'cobro.fallido', detalle: detalleDe(ultimoDe(cargos)), codigoFallo: motivoDeOrden(cargos, dato.payment_status) };
-      case 'order.expired':
-        return { ...deOrden, tipo: 'cobro.vencido' };
+      }
       case 'order.refunded':
       case 'order.partially_refunded': {
         // Lo devuelto en ESTE aviso = el total devuelto menos el de antes. `previous_attributes.amount_refunded` no lo
@@ -193,6 +216,8 @@ export function avisoDeConekta(evento: unknown): AvisoNormalizado {
   const deCargo = { ...aviso, referencia: texto(dato.order_id), pagoId: pagoIdDe(dato), montoCents: entero(dato.amount), moneda: monedaDe(dato.currency) };
   if (tipo === 'charge.declined') return { ...deCargo, tipo: 'cobro.rechazado', detalle: detalleDe(dato), codigoFallo: motivoDeConekta(dato.failure_code) };
   if (tipo === 'charge.chargeback') return { ...deCargo, tipo: 'contracargo' };
+  // Conserva la orden de su cargo para «Por revisar», como los `order.*` sin caso propio (hallazgo 7; revisión aparte de Q1, punto 6).
+  if (tipo === 'charge.fraudulent') return deCargo;
   if (SIN_DINERO.has(tipo)) return { ...aviso, mueveDinero: false };
   return aviso;
 }
