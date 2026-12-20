@@ -1,14 +1,14 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { payment, paymentHold, waitlistEntry } from '@/db/schema';
+import { booking, payment, paymentHold, waitlistEntry } from '@/db/schema';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
 import { grantPackage } from '@/lib/booking/packages';
 import { addDays, studioDate } from '@/lib/booking/time';
 import { compraParaAlumna } from '@/lib/compra/leer';
 import { SISTEMA, alumna, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
-import { compraDePrueba } from './helpers/compra';
+import { compraDePrueba, pagarCompraDePrueba } from './helpers/compra';
 import { createTestDb } from './helpers/db';
 import { pagoEnLineaPagadoDePrueba, rehacerDePrueba } from './helpers/dinero';
 import { intentoDePrueba } from './helpers/dinero-filas';
@@ -154,6 +154,29 @@ describe('compraParaAlumna: lo que enseña (spec 3b §4)', () => {
     const { saleId } = await compraDePrueba(db, { studentId: ana, typeKey: '12', now, pendiente: { referencia: 'ch_ana' } });
     expect((await compraParaAlumna(db, ana, saleId, now))?.empiezaEnFila).toBe(true);
   });
+
+  // Revisión de K1, hallazgo 2: ya pagada, el paquete que se le entregó es el último de su fila; no espera detrás de sí mismo.
+  // Solo una compra `abierta` puede empezar en fila.
+  it('ya pagada, sin otro paquete: no empieza en fila (el suyo no cuenta); cerrada sin pagar, tampoco', async () => {
+    const c = await compraDePrueba(db, { studentId: ana, typeKey: '12', now: hace(5), pendiente: { referencia: 'ch_ana' } });
+    await pagarCompraDePrueba(db, c, hace(4));
+    const pagada = await compraParaAlumna(db, ana, c.saleId, now);
+    expect(pagada?.vista.estado).toBe('pagada_sin_clase');
+    expect(pagada?.empiezaEnFila).toBe(false);
+    await grantPackage(db, SISTEMA, { studentId: ana, typeKey: 'ilimitado' }, now);
+    const v = await compraDePrueba(db, { studentId: ana, typeKey: '12', now: hace(40), status: 'vencida', pendiente: { referencia: 'ch_v' } });
+    expect((await compraParaAlumna(db, ana, v.saleId, now))?.empiezaEnFila).toBe(false);
+  });
+
+  // Revisión de K1, hallazgo 3: los paquetes y las compras de otra alumna no mueven la fila de Ana.
+  it('el paquete vigente o la compra pagada de otra alumna no la ponen en fila', async () => {
+    const bea = await makeStudent(db, 'Bea');
+    await grantPackage(db, SISTEMA, { studentId: bea, typeKey: 'ilimitado' }, now);
+    const deBea = await compraDePrueba(db, { studentId: bea, typeKey: '3', now: hace(5), pendiente: { referencia: 'ch_bea' } });
+    await pagarCompraDePrueba(db, deBea, hace(4));
+    const { saleId } = await compraDePrueba(db, { studentId: ana, typeKey: '12', now, pendiente: { referencia: 'ch_ana' } });
+    expect((await compraParaAlumna(db, ana, saleId, now))?.empiezaEnFila).toBe(false);
+  });
 });
 
 /**
@@ -195,7 +218,7 @@ describe('compraParaAlumna: perdió el lugar se mide con el cierre del lugar (sp
 });
 
 // Revisión, hallazgo 6: pagó a tiempo, el lugar ya estaba `vencido` (no se abre el paso a `usado`) y `reservarAlPagarTx`
-// sí reservó (spec §6.2). `tieneReserva` es una reserva en pie (`reservada` o `tomada`) suya en `venta.classId`.
+// sí reservó (spec §6.2). `tieneReserva` es una reserva en pie (`HOLDING`: reservada, tomada o falta) suya en `venta.classId`.
 describe('compraParaAlumna: tieneReserva (spec 3b §6.2)', () => {
   it('pagó a tiempo con el lugar vencido y tiene su reserva en esa clase: con reserva, no «perdió el lugar»', async () => {
     const cls = await makeClass(db, studio, addDays(studioDate(now), 2), '18:00');
@@ -203,6 +226,17 @@ describe('compraParaAlumna: tieneReserva (spec 3b §6.2)', () => {
     expect((await compraParaAlumna(db, ana, saleId, now))?.vista.estado).toBe('pagada_perdio_lugar');
     await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '3' }, now);
     await book(db, alumna(ana), { studentId: ana, classId: cls, reformerId: studio.reformers[0].id }, now);
+    expect((await compraParaAlumna(db, ana, saleId, now))?.vista.estado).toBe('pagada_con_reserva');
+  });
+
+  // Revisión de K1, hallazgo 1: al cerrar la clase, la reserva sin asistencia pasa a `falta` y sigue en pie (`HOLDING`).
+  // Después de la clase no se le dice que perdió el lugar.
+  it('su reserva quedó en falta al cerrar la clase: sigue con reserva', async () => {
+    const cls = await makeClass(db, studio, addDays(studioDate(now), 2), '18:00');
+    const saleId = await pagadaConLugarVencido(cls, { cerradoA: hace(2), pagadoA: hace(3) });
+    await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '3' }, now);
+    const { bookingId } = await book(db, alumna(ana), { studentId: ana, classId: cls, reformerId: studio.reformers[0].id }, now);
+    await db.update(booking).set({ status: 'falta', attendance: 'falta' }).where(eq(booking.id, bookingId));
     expect((await compraParaAlumna(db, ana, saleId, now))?.vista.estado).toBe('pagada_con_reserva');
   });
 

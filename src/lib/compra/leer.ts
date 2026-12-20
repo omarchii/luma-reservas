@@ -1,7 +1,7 @@
 import { and, desc, eq, gt, inArray } from 'drizzle-orm';
 import type { Db, DbOrTx } from '@/db';
 import { booking, classSession, payment, reformer, sale, saleLine, teamMember, waitlistEntry } from '@/db/schema';
-import { freeReformers, loadPackages } from '@/lib/booking/core';
+import { HOLDING, freeReformers, loadPackages } from '@/lib/booking/core';
 import { bookingWindow, ultimoDeLaFila } from '@/lib/booking/decide';
 import { diasAbiertos } from '@/lib/booking/dias-abiertos';
 import { getBookingRules } from '@/lib/booking/rules';
@@ -61,15 +61,16 @@ async function ofertaViva(db: DbOrTx, studentId: string, classId: string, now: D
 }
 
 /**
- * Una reserva en pie suya (`reservada` o `tomada`) en la clase que pidió (revisión, hallazgo 6): pagó a tiempo con el lugar
- * ya `vencido` y `reservarAlPagarTx` (N1) sí reservó, o reservó esa clase por otro camino. Gana sobre «perdió el lugar».
- * Cuenta aunque su lugar haya vencido.
+ * Una reserva en pie suya (`HOLDING`: reservada, tomada o falta) en la clase que pidió (revisión, hallazgo 6): pagó a tiempo
+ * con el lugar ya `vencido` y `reservarAlPagarTx` (N1) sí reservó, o reservó esa clase por otro camino. Gana sobre «perdió
+ * el lugar». Cuenta aunque su lugar haya vencido, y también después de la clase si no fue (al cerrarla queda en `falta`;
+ * revisión de K1, hallazgo 1).
  */
 async function tieneReserva(db: DbOrTx, studentId: string, classId: string): Promise<boolean> {
   const [b] = await db
     .select({ id: booking.id })
     .from(booking)
-    .where(and(eq(booking.studentId, studentId), eq(booking.classId, classId), inArray(booking.status, ['reservada', 'tomada'])))
+    .where(and(eq(booking.studentId, studentId), eq(booking.classId, classId), inArray(booking.status, HOLDING)))
     .limit(1);
   return !!b;
 }
@@ -124,7 +125,8 @@ export async function compraParaAlumna(
     vista,
     paquete: { name: linea.name, classes: linea.classes, validityDays: linea.validityDays },
     totalCents: venta.totalCents,
-    empiezaEnFila: !linea.isTrial && ultimoDeLaFila(await loadPackages(db, studentId), studioDate(now)) !== null,
+    // Solo una compra `abierta` (revisión de K1, hallazgo 2): ya pagada, el último de su fila es el paquete que se le entregó.
+    empiezaEnFila: venta.status === 'abierta' && !linea.isTrial && ultimoDeLaFila(await loadPackages(db, studentId), studioDate(now)) !== null,
     clase: clase ? { id: clase.id, startsAt: clase.startsAt, coach: clase.coach } : null,
     lugar: lugarVista,
     pantalla: null,

@@ -120,6 +120,14 @@ describe('ultimoParaRepetir: «Comprar otro igual» (spec 3b §2, regla 15)', ()
     await grantPackage(db, SISTEMA, { studentId: bea, typeKey: '3' }, now);
     expect(await ultimoParaRepetir(db, ana, now)).toBeNull();
   });
+
+  // Revisión de K1, hallazgo 3: con paquetes de las dos, el más nuevo de otra alumna no cambia el suyo.
+  it('el paquete más nuevo de otra alumna no le cambia el suyo', async () => {
+    const bea = await makeStudent(db, 'Bea');
+    await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '3' }, new Date(now.getTime() - 10 * MIN));
+    await grantPackage(db, SISTEMA, { studentId: bea, typeKey: '12' }, now);
+    expect(await ultimoParaRepetir(db, ana, now)).toMatchObject({ name: '3 clases' });
+  });
 });
 
 describe('opcionParaTipo: uno solo, para empezar la compra (K2)', () => {
