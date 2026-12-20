@@ -38,11 +38,18 @@ import type { Conductor, EstadoCobro } from '@/lib/pagos/tipos';
  * `vivo` en «no pagado»: el cobro sigue abierto allá (`EstadoCobro.estado === 'pendiente'`, con o sin motivo de rechazo) y
  * se podría pagar todavía; sin `vivo`, ya murió (`fallido`, `vencido` o `no_existe`) y no hay nada que cancelar.
  */
-export type ConsultaPago =
+export type ConsultaPago = (
   | { tipo: 'pagado'; aplicado: boolean }
   | { tipo: 'en_proceso' }
   | { tipo: 'sin_respuesta' }
-  | { tipo: 'no_pagado'; rechazo: MotivoRechazo | null; vivo: boolean };
+  | { tipo: 'no_pagado'; rechazo: MotivoRechazo | null; vivo: boolean }
+) & {
+  /**
+   * La referencia que esta consulta anotó (pregunta 7: el pago no tenía y la pasarela halló la orden por nuestro id). Solo
+   * cuando la anotó; `preguntarPorLaAnterior` la toma como la consultada (revisión de F1, menor 2).
+   */
+  referencia?: string;
+};
 
 /**
  * Lo que se anota de una respuesta que no es «pagado» (la tabla del contrato, K2). `null`: no contestó (error, tope, sin
@@ -76,7 +83,15 @@ export async function consultarPago(
   opts: { conductor?: Conductor; sinPreguntar?: boolean } = {},
 ): Promise<ConsultaPago | null> {
   const [pago] = await db
-    .select({ id: payment.id, saleId: payment.saleId, status: payment.status, provider: payment.provider, providerRef: payment.providerRef, studentId: sale.studentId })
+    .select({
+      id: payment.id,
+      saleId: payment.saleId,
+      status: payment.status,
+      provider: payment.provider,
+      providerRef: payment.providerRef,
+      gatewayState: payment.gatewayState,
+      studentId: sale.studentId,
+    })
     .from(payment)
     .innerJoin(sale, eq(sale.id, payment.saleId))
     .where(eq(payment.id, pagoId));
@@ -111,8 +126,10 @@ export async function consultarPago(
   const deRechazo = estado?.estado === 'pendiente' && estado.codigoFallo ? ('rechazado' as const) : estado?.estado === 'fallido' ? ('fallido' as const) : null;
   // El pendiente vivo de la venta que vence aquí si el quinto cae sobre un pago ya vencido (hallazgo de Fable, F1).
   let otrosAlTope: VencidoPorCancelar[] = [];
+  let anotada = null as string | null;
   const visto = await inBookingTx(db, async (tx) => {
     otrosAlTope = [];
+    anotada = null;
     // Alumna antes que la venta (spec 3 §9), como el aviso: dos rechazos a la vez no se cuentan a medias.
     if (deRechazo && pago.studentId) await lockStudentRow(tx, pago.studentId);
     await bloquearVentas(tx, [pago.saleId]);
@@ -122,6 +139,7 @@ export async function consultarPago(
     if (!fila || (fila.status !== 'pendiente' && fila.status !== 'vencido')) return 'otro' as const;
     // Pregunta 7: sin referencia, la pasarela pudo encontrar la orden por nuestro id; se anota solo si sigue sin una.
     const hallada = fila.providerRef === null && estado?.referencia ? { providerRef: estado.referencia } : {};
+    anotada = hallada.providerRef ?? null;
     // Sobre un `vencido`, el `fallido` sin ningún intento con nombre no cuenta: puede ser la cancelación que pedimos
     // nosotros, no un rechazo (hallazgo 2). Con su intento (o la lista), sí: la llave quita el que ya contó su aviso.
     const sinNombre = !estado?.intento && !estado?.rechazos?.length;
@@ -155,6 +173,15 @@ export async function consultarPago(
         .where(eq(payment.id, pago.id));
       return 'anotado' as const;
     }
+    // Un `cobro.en_proceso` que llegó mientras se preguntaba (revisión de F1, menor 1): una respuesta que no es definitiva
+    // (pendiente sin motivo, cobro muerto sin motivo, o sin respuesta) no lo pisa, y se dice en proceso; si no, `crearTx`
+    // dejaría nacer otra compra encima. Solo el que cambió durante la pregunta: uno que ya estaba se pisa, o nunca se
+    // limpiaría.
+    const llegoEnProceso = fila.gatewayState === 'en_proceso' && pago.gatewayState !== 'en_proceso';
+    if (llegoEnProceso && (gatewayState === 'no_pagado' || gatewayState === 'sin_respuesta')) {
+      await tx.update(payment).set({ checkedAt: now, ...hallada }).where(eq(payment.id, pago.id));
+      return 'en_proceso' as const;
+    }
     await tx
       .update(payment)
       .set({ gatewayState, checkedAt: now, ...hallada, ...(rechazo && fila.status === 'pendiente' ? { failureCode: rechazo } : {}) })
@@ -171,6 +198,8 @@ export async function consultarPago(
   }
   if (visto === 'pagado') return { tipo: 'pagado', aplicado: true };
   if (visto === 'otro') return null;
+  const conRef = anotada ? { referencia: anotada } : {};
+  if (visto === 'en_proceso') return { tipo: 'en_proceso', ...conRef };
   if (visto === 'al_tope') {
     // Fuera de la transacción, de mejor esfuerzo, por el mismo camino que el quinto del aviso (`cancelarVencido`, K2):
     // confirmada, la marca vuelve a `rechazado`; sin confirmar, `cancelarCobroDe` ya la dejó para `seguimiento`.
@@ -180,11 +209,11 @@ export async function consultarPago(
     } catch (e) {
       console.error(`[compra] no se pudo cancelar el cobro del pago ${pago.id} al llegar al tope de rechazos`, e);
     }
-    return { tipo: 'no_pagado', rechazo, vivo: false };
+    return { tipo: 'no_pagado', rechazo, vivo: false, ...conRef };
   }
-  if (gatewayState === 'en_proceso') return { tipo: 'en_proceso' };
-  if (gatewayState === 'sin_respuesta') return { tipo: 'sin_respuesta' };
-  return { tipo: 'no_pagado', rechazo, vivo: estado?.estado === 'pendiente' };
+  if (gatewayState === 'en_proceso') return { tipo: 'en_proceso', ...conRef };
+  if (gatewayState === 'sin_respuesta') return { tipo: 'sin_respuesta', ...conRef };
+  return { tipo: 'no_pagado', rechazo, vivo: estado?.estado === 'pendiente', ...conRef };
 }
 
 /**

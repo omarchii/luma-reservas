@@ -392,6 +392,8 @@ describe('empezarCompra: otra compra abierta, preguntando antes (spec 3b §3, pa
     pasarela.consultarCobro.mockResolvedValueOnce(cobroEs({ estado: 'pendiente', referencia: 'ch_hallada' }));
     expect((await empezarCompra(db, ana, await pedido('12'), now, { conductor: pasarela })).ok).toBe(true);
     expect(pasarela.consultarCobro).toHaveBeenCalledWith({ referencia: undefined, pagoId: vieja.paymentId });
+    // La referencia que anotó la consulta es la consultada (revisión de F1, menor 2): no repite el paso 1 en falso.
+    expect(pasarela.consultarCobro).toHaveBeenCalledTimes(1);
     expect(await cobroDe(vieja.saleId)).toMatchObject({ status: 'vencido', providerRef: 'ch_hallada' });
     expect(pasarela.cancelarCobro).toHaveBeenCalledWith('ch_hallada');
   });
@@ -455,6 +457,33 @@ describe('consultarPago: lo que anota de cada respuesta', () => {
     expect(await fila(id)).toEqual({ gatewayState: 'sin_respuesta', failureCode: null, checkedAt: now });
   });
 
+  // Revisión de F1 (menor 1): un `cobro.en_proceso` llega mientras se pregunta. Una respuesta que no es definitiva (pendiente
+  // sin motivo, o sin respuesta) no lo pisa: se dice en proceso, y `crearTx` no deja nacer otra compra encima.
+  it.each([
+    ['pendiente sin motivo', async () => cobroEs({ estado: 'pendiente', referencia: 'ch_ana' })],
+    ['sin respuesta', async () => {
+      throw new PasarelaLentaError(10_000);
+    }],
+  ] as const)('pasa a en proceso mientras se pregunta y la respuesta es «%s»: no lo pisa, en_proceso', async (_que, responde) => {
+    const pasarela = nuevoConductorFalso();
+    const id = await pendiente();
+    pasarela.consultarCobro.mockImplementationOnce(async () => {
+      await db.update(payment).set({ gatewayState: 'en_proceso' }).where(eq(payment.id, id));
+      return responde();
+    });
+    expect(await consultarPago(db, id, now, { conductor: pasarela })).toEqual({ tipo: 'en_proceso' });
+    expect(await fila(id)).toEqual({ gatewayState: 'en_proceso', failureCode: null, checkedAt: now });
+  });
+
+  it('un en proceso que ya estaba antes de preguntar sí se pisa con la respuesta (si no, nunca se limpiaría)', async () => {
+    const pasarela = nuevoConductorFalso();
+    const id = await pendiente();
+    await db.update(payment).set({ gatewayState: 'en_proceso' }).where(eq(payment.id, id));
+    pasarela.consultarCobro.mockResolvedValueOnce(cobroEs({ estado: 'pendiente', referencia: 'ch_ana' }));
+    expect(await consultarPago(db, id, now, { conductor: pasarela })).toEqual({ tipo: 'no_pagado', rechazo: null, vivo: true });
+    expect(await fila(id)).toEqual({ gatewayState: 'no_pagado', failureCode: null, checkedAt: now });
+  });
+
   it('ya pagado antes de preguntar: null, sin llamar', async () => {
     const pasarela = nuevoConductorFalso();
     const id = await pendiente();
@@ -488,7 +517,7 @@ describe('consultarPago: lo que anota de cada respuesta', () => {
     const pasarela = nuevoConductorFalso();
     const id = (await compraDePrueba(db, { studentId: ana, typeKey: '12', now, pendiente: {} })).paymentId!;
     venceAMediaPregunta(pasarela, id, cobroEs({ estado: 'pendiente', referencia: 'ch_hallada' }));
-    expect(await consultarPago(db, id, now, { conductor: pasarela })).toEqual({ tipo: 'no_pagado', rechazo: null, vivo: true });
+    expect(await consultarPago(db, id, now, { conductor: pasarela })).toEqual({ tipo: 'no_pagado', rechazo: null, vivo: true, referencia: 'ch_hallada' });
     expect(await db.select({ providerRef: payment.providerRef, gatewayState: payment.gatewayState }).from(payment).where(eq(payment.id, id))).toEqual([
       { providerRef: 'ch_hallada', gatewayState: 'sin_respuesta' },
     ]);

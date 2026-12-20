@@ -74,7 +74,7 @@ type Opciones = { conductor?: Conductor };
  * `vencidosConsultados`: sus pagos vencidos sin confirmar que el paso 1 resolvió con `consultarVencido` (su cobro, cancelado
  * con la pasarela confirmándolo, o ya muerto allá). `cerradasConsultadas`: lo mismo, de los pagos en seguimiento de sus
  * compras ya cerradas (Fable 3). `refConsultada`: la referencia que tenía el pendiente consultado al leerlo en el paso 1,
- * antes de preguntar (hallazgo de Fable, F1, dos aparatos).
+ * antes de preguntar (hallazgo de Fable, F1, dos aparatos), o la que anotó su consulta si no tenía (revisión de F1, menor 2).
  */
 type Previo = {
   abiertaId: string | null;
@@ -265,10 +265,10 @@ async function preguntarPorLaAnterior(
 ): Promise<{ resultado: CompraEmpezada | null; pagoConsultado: string | null; refConsultada: string | null; vencidosConsultados: string[] }> {
   const pago = await pendienteDe(db, saleId);
   const vencidos = await vencidosSinConfirmar(db, saleId);
-  const queda = (resultado: CompraEmpezada | null, pagoConsultado: string | null) => ({
+  const queda = (resultado: CompraEmpezada | null, pagoConsultado: string | null, refAnotada?: string) => ({
     resultado,
     pagoConsultado,
-    refConsultada: pagoConsultado ? (pago?.providerRef ?? null) : null,
+    refConsultada: pagoConsultado ? (pago?.providerRef ?? refAnotada ?? null) : null,
     vencidosConsultados: vencidos,
   });
   // Primero los vencidos sin confirmar (revisión de K2, decisiones 14 y 15), cada uno con `consultarVencido`, que cancela
@@ -291,7 +291,9 @@ async function preguntarPorLaAnterior(
   // halló. Sin respuesta y sin referencia, el cobro nunca se le enseñó a nadie y no se pudo pagar: se cancela y sigue
   // (revisión, hallazgo 26; pregunta 7, resuelta el 2026-12-19).
   if (c?.tipo === 'sin_respuesta' && pago.providerRef) return queda({ ok: false, motivo: 'confirmando', saleId }, pago.id);
-  return queda(null, pago.id);
+  // Sin referencia al leerlo, la que anotó la consulta (la halló por nuestro id) es la consultada: si no, `crearTx` vería
+  // una distinta y repetiría el paso 1 en falso (revisión de F1, menor 2).
+  return queda(null, pago.id, c?.referencia);
 }
 
 /** Paso 2, con la clase y la alumna bloqueadas. Nada aquí llama a la pasarela. */
