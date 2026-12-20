@@ -406,7 +406,8 @@ describe('eliminar un paquete (crítica 1, F5)', () => {
     await db.transaction(async (tx) => {
       await tx.insert(sale).values({
         id: ventaId, studentId: ana, channel: 'en_linea', status: 'abierta', listTotalCents: t.priceCents, discountCents: 0, totalCents: t.priceCents,
-        cortesia: false, expiresAt: new Date(NOW.getTime() + 30 * 60_000), createdAt: NOW,
+        // Toda venta en línea lleva su versión de términos (`sale_terms_check`, 3b-1).
+        cortesia: false, expiresAt: new Date(NOW.getTime() + 30 * 60_000), createdAt: NOW, termsVersion: 'prueba',
       });
       await tx.insert(saleLine).values({
         saleId: ventaId, position: 1, kind: 'paquete', packageTypeId: t.id, name: t.name, classes: t.classes, validityDays: t.validityDays,
