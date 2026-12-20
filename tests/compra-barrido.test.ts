@@ -275,7 +275,7 @@ describe('quién lo ve', () => {
   it('ella ve su lugar en pago en el horario, en su clase y en la lista de espera', async () => {
     const ana = await compradora('Ana', true);
     await apartar(ana, R(0));
-    const pagando = { saleId: ana.saleId, reformerId: R(0), reformer: 1, hasta: mas(10).toISOString() };
+    const pagando = { saleId: ana.saleId, reformerId: R(0), reformer: 1, hasta: mas(10).toISOString(), typeId: tipo, priceCents: 210000, classes: 12, validityDays: 30 };
     const horario = await loadHorario(db, ana.studentId, NOW);
     const vista = horario.days.flatMap((d) => d.classes).find((c) => c.id === clase)!;
     expect(vista.pagando).toEqual(pagando);
@@ -292,7 +292,7 @@ describe('quién lo ve', () => {
     const ana = await compradora('Ana', true);
     await apartar(ana, R(0));
     for (let i = 1; i <= 4; i++) await reservada(`B${i}`, R(i));
-    const pagando = { saleId: ana.saleId, reformerId: R(0), reformer: 1, hasta: mas(10).toISOString() };
+    const pagando = { saleId: ana.saleId, reformerId: R(0), reformer: 1, hasta: mas(10).toISOString(), typeId: tipo, priceCents: 210000, classes: 12, validityDays: 30 };
     const vista = (await loadHorario(db, ana.studentId, NOW)).days.flatMap((d) => d.classes).find((c) => c.id === clase)!;
     expect(vista).toMatchObject({ state: 'llena', free: 0, myReformer: null, pagando });
     expect(await loadClase(db, clase, ana.studentId, NOW)).toMatchObject({ razon: 'llena', mine: null, pagando });

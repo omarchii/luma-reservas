@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, gt, inArray, ne } from 'drizzle-orm';
 import type { DbOrTx, Tx } from '@/db';
-import { booking, paymentHold, reformer, sale, waitlistEntry, type HoldCloseReason } from '@/db/schema';
+import { booking, paymentHold, reformer, sale, saleLine, waitlistEntry, type HoldCloseReason } from '@/db/schema';
 import { PlaceTakenError, lockClass, takenReformers } from '@/lib/booking/core';
 import { HOLDING, bookingWindow } from '@/lib/booking/decide';
 import { diasAbiertos } from '@/lib/booking/dias-abiertos';
@@ -19,8 +19,22 @@ import { venceLugar } from './lugar-puro';
 const MIN = 60_000;
 
 export type LugarApartado = typeof paymentHold.$inferSelect;
-/** Su lugar apartado, para enseñárselo a ella (lectores del horario, la clase y la lista de espera). `hasta`, en ISO. */
-export type MiLugarEnPago = { saleId: string; reformerId: string; reformer: number; hasta: string };
+/**
+ * Su lugar apartado, para enseñárselo a ella (lectores del horario, la clase y la lista de espera). `hasta`, en ISO. El
+ * paquete de su compra y lo que vio de él (`typeId`, `priceCents`, `classes`, `validityDays`), de la copia del renglón de
+ * la venta: «Seguir con el lugar 4» vuelve a pedir `empezarCompraAccion` con ese mismo paquete (T11, N5). `priceCents` es
+ * el precio de lista que se copió del paquete al comprar (`sale_line.list_price_cents`), el que `empezarCompra` compara.
+ */
+export type MiLugarEnPago = {
+  saleId: string;
+  reformerId: string;
+  reformer: number;
+  hasta: string;
+  typeId: string;
+  priceCents: number;
+  classes: number | null;
+  validityDays: number;
+};
 
 /** El lugar, con su clase bloqueada antes y luego él mismo (la clase primero, spec 3 §9). null si no existe. */
 async function lugarBloqueado(tx: Tx, holdId: string): Promise<LugarApartado | null> {
@@ -226,10 +240,24 @@ export async function lugarDeVenta(db: DbOrTx, saleId: string): Promise<LugarApa
 /** Su lugar apartado con el número del reformer, para los lectores de la alumna (L2). null si no tiene. */
 export async function miLugarEnPago(db: DbOrTx, studentId: string): Promise<{ classId: string; lugar: MiLugarEnPago } | null> {
   const [r] = await db
-    .select({ classId: paymentHold.classId, saleId: paymentHold.saleId, reformerId: paymentHold.reformerId, numero: reformer.number, expiresAt: paymentHold.expiresAt })
+    .select({
+      classId: paymentHold.classId,
+      saleId: paymentHold.saleId,
+      reformerId: paymentHold.reformerId,
+      numero: reformer.number,
+      expiresAt: paymentHold.expiresAt,
+      typeId: saleLine.packageTypeId,
+      priceCents: saleLine.listPriceCents,
+      classes: saleLine.classes,
+      validityDays: saleLine.validityDays,
+    })
     .from(paymentHold)
     .innerJoin(reformer, eq(reformer.id, paymentHold.reformerId))
+    // El renglón de la compra (uno solo, posición 1, como lo crea `empezarCompra` y lo lee `compraParaAlumna`).
+    .innerJoin(saleLine, and(eq(saleLine.saleId, paymentHold.saleId), eq(saleLine.position, 1)))
     .where(and(eq(paymentHold.studentId, studentId), eq(paymentHold.status, 'apartado')))
     .limit(1);
-  return r ? { classId: r.classId, lugar: { saleId: r.saleId, reformerId: r.reformerId, reformer: r.numero, hasta: r.expiresAt.toISOString() } } : null;
+  if (!r) return null;
+  const { classId, numero, expiresAt, ...resto } = r;
+  return { classId, lugar: { ...resto, reformer: numero, hasta: expiresAt.toISOString() } };
 }

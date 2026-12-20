@@ -58,7 +58,7 @@ describe('compraParaAlumna: solo su dueña (spec 3b §11.2; casos 39 y 40)', () 
 
 describe('compraParaAlumna: lo que enseña (spec 3b §4)', () => {
   it('por pagar sin lugar: su paquete de la copia, el total de la venta, sin clase y sin pieza todavía (la pone K3)', async () => {
-    const { saleId } = await compraDePrueba(db, { studentId: ana, typeKey: '12', now, pendiente: { referencia: 'ch_ana' } });
+    const { saleId, expiresAt } = await compraDePrueba(db, { studentId: ana, typeKey: '12', now, pendiente: { referencia: 'ch_ana' } });
     const c = await compraParaAlumna(db, ana, saleId, now);
     expect(c).toEqual({
       saleId,
@@ -69,6 +69,8 @@ describe('compraParaAlumna: lo que enseña (spec 3b §4)', () => {
       clase: null,
       lugar: null,
       pantalla: null,
+      ofertaHasta: null,
+      vence: expiresAt,
     });
   });
 
@@ -263,6 +265,32 @@ describe('compraParaAlumna: perdió el lugar se mide con el cierre del lugar (sp
     const saleId = await pagadaConLugarVencido(cls, { cerradoA: hace(4), pagadoA: hace(3) });
     await db.insert(waitlistEntry).values({ classId: cls, studentId: ana, status: 'ofrecida', reformerId: studio.reformers[1].id, offeredAt: hace(1), offerExpiresAt: new Date(now.getTime() + 10 * MIN) });
     expect((await compraParaAlumna(db, ana, saleId, now))?.vista).toMatchObject({ estado: 'pagada_clase_pendiente', claseDespues: 'tomar_mi_lugar' });
+  });
+});
+
+// T11 (R3 y R4 del plan de las pantallas): lo que las pantallas de la compra necesitan y la compra no traía.
+describe('compraParaAlumna: hasta cuándo se guarda su oferta y cuándo vence la compra (T11)', () => {
+  it('con una oferta viva suya en esa clase: `ofertaHasta` es su hora de vencimiento («Te lo guardamos hasta…»)', async () => {
+    const cls = await makeClass(db, studio, addDays(studioDate(now), 2), '18:00');
+    const saleId = await pagadaConLugarVencido(cls, { cerradoA: hace(4), pagadoA: hace(3) });
+    const hasta = new Date(now.getTime() + 10 * MIN);
+    await db.insert(waitlistEntry).values({ classId: cls, studentId: ana, status: 'ofrecida', reformerId: studio.reformers[1].id, offeredAt: hace(1), offerExpiresAt: hasta });
+    expect((await compraParaAlumna(db, ana, saleId, now))?.ofertaHasta).toEqual(hasta);
+  });
+
+  it('sin oferta, con una ya vencida o con la de otra alumna: `ofertaHasta` es null', async () => {
+    const cls = await makeClass(db, studio, addDays(studioDate(now), 2), '18:00');
+    const saleId = await pagadaConLugarVencido(cls, { cerradoA: hace(4), pagadoA: hace(3) });
+    expect((await compraParaAlumna(db, ana, saleId, now))?.ofertaHasta).toBeNull();
+    const bea = await makeStudent(db, 'Bea');
+    await db.insert(waitlistEntry).values({ classId: cls, studentId: ana, status: 'ofrecida', reformerId: studio.reformers[1].id, offeredAt: hace(20), offerExpiresAt: hace(1) });
+    await db.insert(waitlistEntry).values({ classId: cls, studentId: bea, status: 'ofrecida', reformerId: studio.reformers[2].id, offeredAt: hace(1), offerExpiresAt: new Date(now.getTime() + 10 * MIN) });
+    expect((await compraParaAlumna(db, ana, saleId, now))?.ofertaHasta).toBeNull();
+  });
+
+  it('`vence` es el `expires_at` de la venta, también cerrada', async () => {
+    const c = await compraDePrueba(db, { studentId: ana, typeKey: '12', now: hace(40), minutos: 30, status: 'vencida', pendiente: { referencia: 'ch_ana' } });
+    expect((await compraParaAlumna(db, ana, c.saleId, now))?.vence).toEqual(c.expiresAt);
   });
 });
 

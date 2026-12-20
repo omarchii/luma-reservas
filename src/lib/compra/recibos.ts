@@ -1,6 +1,6 @@
 import { and, desc, eq, gt, inArray } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
-import { payment, receipt, refund, sale, saleLine } from '@/db/schema';
+import { payment, receipt, refund, sale, saleLine, type SaleChannel } from '@/db/schema';
 import { loadPackages } from '@/lib/booking/core';
 import { enFila } from '@/lib/booking/decide';
 import { studioDate } from '@/lib/booking/time';
@@ -24,7 +24,14 @@ export type ReciboEnLista = {
   estado: 'vigente' | 'en_espera' | 'terminado' | 'vencido' | 'anulado' | 'sin_entregar' | 'confirmando';
   quedanClases: number | null;
   devueltoCents: number;
+  /** Por dónde se compró (en computadora: «en línea» o «en el estudio»; T11). */
+  canal: CanalRecibo;
 };
+export type CanalRecibo = 'en_linea' | 'estudio';
+/**
+ * Caja es «en el estudio». El link de pago (3f, todavía no existe ninguno) se paga en línea por la pasarela: «en línea».
+ */
+const canalDe = (channel: SaleChannel): CanalRecibo => (channel === 'caja' ? 'estudio' : 'en_linea');
 /** Una venta sin recibo solo puede estar «confirmando» mientras dura el seguimiento (24 h, N2), más una hora. */
 const VENTA_CONFIRMANDO_MS = 25 * 3_600_000;
 
@@ -86,7 +93,9 @@ export async function recibosDeAlumna(db: DbOrTx, studentId: string, now: Date):
         now,
       );
       if (vista.estado !== 'confirmando') continue;
-      confirmando.push({ saleId: v.id, folio: null, fecha: studioDate(v.createdAt), paquete, totalCents: v.totalCents, estado: 'confirmando', quedanClases: null, devueltoCents });
+      confirmando.push({
+        saleId: v.id, folio: null, fecha: studioDate(v.createdAt), paquete, totalCents: v.totalCents, estado: 'confirmando', quedanClases: null, devueltoCents, canal: canalDe(v.channel),
+      });
       continue;
     }
     // Rehecha para ella misma: la nueva ocupa su lugar en la lista. Rehecha para otra alumna: a ella le sale anulada.
@@ -107,7 +116,9 @@ export async function recibosDeAlumna(db: DbOrTx, studentId: string, now: Date):
                 ? 'en_espera'
                 : 'vigente';
     const quedanClases = pkg && pkg.classes !== null && estado !== 'anulado' ? Math.max(pkg.balance, 0) : null;
-    out.push({ saleId: v.id, folio: formatoFolio(r.prefix, r.number), fecha: studioDate(r.issuedAt), paquete, totalCents: v.totalCents, estado, quedanClases, devueltoCents });
+    out.push({
+      saleId: v.id, folio: formatoFolio(r.prefix, r.number), fecha: studioDate(r.issuedAt), paquete, totalCents: v.totalCents, estado, quedanClases, devueltoCents, canal: canalDe(v.channel),
+    });
   }
   // Spec 3b §8 (contrato N3): la que se está confirmando, hasta arriba.
   return [...confirmando, ...out];

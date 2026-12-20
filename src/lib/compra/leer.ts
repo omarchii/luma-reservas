@@ -32,6 +32,13 @@ export type CompraParaAlumna = {
   lugar: { reformerNumber: number; hasta: Date } | null;
   /** La pieza o la dirección de la pasarela, solo en `por_pagar_*` y en `no_paso` si la pasarela reintenta en el mismo cobro. */
   pantalla: PantallaCobro | null;
+  /**
+   * Hasta cuándo se le guarda su oferta viva de la lista de espera en esa clase (`offer_expires_at`): «Te lo guardamos hasta
+   * las 9:20 AM» en Pago y en `tomar_mi_lugar` (T11). null sin oferta viva o sin clase.
+   */
+  ofertaHasta: Date | null;
+  /** La hora en que vence la compra (`sale.expires_at`): Pago vuelve a revisar al llegar (R4 del plan de las pantallas). */
+  vence: Date;
 };
 
 type Clase = { id: string; startsAt: Date; localDate: string; status: string; abiertaSolaAt: Date | null; coach: string | null };
@@ -62,14 +69,14 @@ async function claseConLugar(db: DbOrTx, c: Clase, now: Date): Promise<boolean> 
   return (await freeReformers(db, c.id)).length > 0;
 }
 
-/** Una oferta de la lista de espera que sigue en pie en esa clase (2A §5): al pagar, «Tomar mi lugar». */
-async function ofertaViva(db: DbOrTx, studentId: string, classId: string, now: Date): Promise<boolean> {
+/** Una oferta de la lista de espera que sigue en pie en esa clase (2A §5): al pagar, «Tomar mi lugar». Su hora de vencimiento, o null. */
+async function ofertaViva(db: DbOrTx, studentId: string, classId: string, now: Date): Promise<Date | null> {
   const [o] = await db
-    .select({ id: waitlistEntry.id })
+    .select({ hasta: waitlistEntry.offerExpiresAt })
     .from(waitlistEntry)
     .where(and(eq(waitlistEntry.classId, classId), eq(waitlistEntry.studentId, studentId), eq(waitlistEntry.status, 'ofrecida'), gt(waitlistEntry.offerExpiresAt, now)))
     .limit(1);
-  return !!o;
+  return o?.hasta ?? null;
 }
 
 /**
@@ -127,6 +134,7 @@ export async function compraParaAlumna(
   const [pago] = await db.select().from(payment).where(eq(payment.saleId, venta.id)).orderBy(desc(payment.createdAt), desc(payment.id)).limit(1);
   const lugar = await lugarDeVenta(db, venta.id);
   const clase = venta.classId ? await claseDe(db, venta.classId) : null;
+  const ofertaHasta = venta.classId ? await ofertaViva(db, studentId, venta.classId, now) : null;
 
   const vista = estadoDeCompra(
     {
@@ -138,7 +146,7 @@ export async function compraParaAlumna(
       rechazosUltimaHora: await rechazosUltimaHora(db, studentId, now),
       vuelveDePagar: opts.vuelveDePagar ?? false,
       claseConLugar: clase ? await claseConLugar(db, clase, now) : false,
-      ofertaViva: venta.classId ? await ofertaViva(db, studentId, venta.classId, now) : false,
+      ofertaViva: ofertaHasta !== null,
       tieneReserva: venta.classId ? await tieneReserva(db, studentId, venta.classId) : false,
       // La hora de la clase contra la que ella vio al apartar (Fable 2 de F1; `reservarAlPagarTx` compara lo mismo).
       claseMovida: clase !== null && lugar !== null && clase.startsAt.getTime() !== lugar.classStartsAt.getTime(),
@@ -164,5 +172,8 @@ export async function compraParaAlumna(
     clase: clase ? { id: clase.id, startsAt: clase.startsAt, coach: clase.coach } : null,
     lugar: lugarVista,
     pantalla: opts.conPieza ? await pantallaPara(db, vista.estado, pago, venta.id, opts.conductor) : null,
+    ofertaHasta,
+    // Una venta en línea siempre lo tiene (`sale_expires_check`: solo la de caja va sin él).
+    vence: venta.expiresAt!,
   };
 }

@@ -7,7 +7,8 @@ import { APARTADO_CORREO_MIN, mandarRecibosPendientes, ESPERAS_CORREO_MIN, type 
 import { recibosDeAlumna, reciboDeAlumna } from '@/lib/compra/recibos';
 import { cancelarReciboTx, emitirReciboDevolucionTx, reciboVigente } from '@/lib/dinero/recibo';
 import { AlreadySentError, resendDriver, type EmailMessage } from '@/lib/email/drivers';
-import { at, makeStudent, makeStudio } from './helpers/booking';
+import { grantPackage } from '@/lib/booking/packages';
+import { SISTEMA, at, makeStudent, makeStudio } from './helpers/booking';
 import { compraDePrueba, pagarCompraDePrueba, tipoDe } from './helpers/compra';
 import { createTestDb } from './helpers/db';
 import { reembolsoPasarelaDePrueba, ventaDeCajaDePrueba } from './helpers/dinero';
@@ -125,6 +126,24 @@ describe('recibosDeAlumna y reciboDeAlumna (spec 3b, §8)', () => {
     const [p1] = await db.select().from(payment).where(eq(payment.id, c.paymentId));
     await db.insert(payment).values({ ...p1, id: randomUUID(), providerRef: 'ch_p2', gatewayState: null, createdAt: min(1), closedAt: min(2) });
     expect((await recibosDeAlumna(db, ana, min(30))).map((r) => [r.saleId, r.estado])).toEqual([[c.saleId, 'confirmando']]);
+  });
+  // T11 (R3): en computadora cada renglón dice si se compró «en línea» o «en el estudio».
+  it('cada renglón dice por qué canal se compró: en línea o en el estudio (caja)', async () => {
+    const enLinea = await pagadaEnLinea(ana);
+    const caja = await ventaDeCajaDePrueba(db, { studentId: ana, typeKey: '12', conRecibo: true, now: min(1) });
+    const c = await compraDePrueba(db, { studentId: ana, now: NOW, status: 'vencida', pendiente: { referencia: 'ch_z' } });
+    await db.update(payment).set({ status: 'vencido', gatewayState: 'en_proceso', checkedAt: min(10) }).where(eq(payment.id, c.paymentId));
+    const canales = new Map((await recibosDeAlumna(db, ana, min(5))).map((r) => [r.saleId, r.canal]));
+    expect(canales).toEqual(new Map([[enLinea.saleId, 'en_linea'], [caja.saleId, 'estudio'], [c.saleId, 'en_linea']]));
+  });
+  // T11: «Pagado» del dibujo es el estado `sin_entregar`: pagó (tiene recibo) y su paquete no se entregó (`delivery_issue`).
+  it('pagada en línea y sin entregar (la muestra de quien ya tomó una): `sin_entregar`, con folio y sin clases', async () => {
+    await grantPackage(db, SISTEMA, { studentId: ana, typeKey: 'muestra' }, min(-60));
+    const c = await compraDePrueba(db, { studentId: ana, typeKey: 'muestra', now: NOW });
+    expect(await pagarCompraDePrueba(db, c, NOW)).toMatchObject({ result: 'aplicado' });
+    expect((await recibosDeAlumna(db, ana, min(5))).find((r) => r.saleId === c.saleId)).toMatchObject({
+      estado: 'sin_entregar', canal: 'en_linea', folio: expect.any(String), quedanClases: null,
+    });
   });
   it('una compra cerrada sin nada en el aire no sale (no tiene recibo ni se está confirmando)', async () => {
     await compraDePrueba(db, { studentId: ana, now: NOW, status: 'vencida', pendiente: { referencia: 'ch_y' } });
