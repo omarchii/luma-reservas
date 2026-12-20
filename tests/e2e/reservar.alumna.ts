@@ -426,6 +426,10 @@ async function ponLumaEnIPhone(browser: Browser, info: TestInfo, url: string, se
       paso(`  a ${w}`);
       await ip.setViewportSize({ width: w, height: ALTO[w] });
       if ((await ayuda.getAttribute('aria-expanded')) === 'true') await ayuda.click();
+      // La ayuda se cierra en 0.35 s: a 390 la hoja sigue unos 20 ms en su tope (717, rueda) y luego baja a 630 sin rodar.
+      // «Rueda» y el alto se leen en dos momentos: en la CI de main 50470006203 «rueda» cayó en el tope y el alto un cuadro
+      // después (704). Se mide cuando termina de cerrar, como al abrir.
+      await expect.poll(() => hoja.evaluate((e) => e.getAnimations({ subtree: true }).some((a) => a.playState !== 'finished' && a.playState !== 'idle')), { message: `${w}: la ayuda termina de cerrar` }).toBe(false);
       const alto = c.cerrada[w];
       if (alto === null) {
         await expect.poll(aLaVista, { message: `${w}: «Entendido» a la vista antes de anotar el alto` }).toBe(true);

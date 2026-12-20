@@ -590,13 +590,17 @@ test.describe('Tu salud en computadora: la cabeza quieta (bloque 14, F1 y F2)', 
 
 // F3: en celular y tableta Tu salud es página. Al tocar «Guardar» sin la casilla, si el aviso queda entero y a 16 px o más de
 // la barra de abajo, la página no se mueve; si no, rueda solo lo que falte (1023 × 768 con la lesión escrita: 12 px).
-test('F3, la página: al tocar «Guardar» sin la casilla se mueve solo si el aviso quedó tapado', async ({ page }) => {
+test('F3, la página: al tocar «Guardar» sin la casilla se mueve solo si el aviso quedó tapado', async ({ page }, info) => {
   const anchos = esComputadora(page) ? ([[1023, 768], [768, 1024], [600, 960]] as const) : ([[390, 844]] as const);
-  await conLaLesion(page, 'salud-f3');
+  // El reintento con su propia alumna: la del primer intento ya pasó por «¿Cómo te llamas?» (CI de main 50470006203).
+  await conLaLesion(page, `salud-f3${info.retry ? `-r${info.retry}` : ''}`);
   for (const [width, height] of anchos) {
     await page.setViewportSize({ width, height });
     await visit(page, '/cuenta/salud');
+    // El esqueleto («Cargando lo de tu salud…») ya trae el título: se espera al formulario, con su «Guardar». Con el título
+    // y 300 ms, la CI de main 50470006203 llegó con el esqueleto todavía puesto a 1023 × 768.
     await expect(page.getByRole('heading', { level: 1, name: 'Tu salud' })).toBeVisible();
+    await expect(page.locator('main').getByRole('button', { name: 'Guardar' })).toBeVisible();
     await page.waitForTimeout(300);
     // Como quien llegó hasta «Guardar»: la página rodada lo justo para verlo entero, a 16 de la barra. Se toca sin que
     // Playwright ruede la página por su cuenta.
