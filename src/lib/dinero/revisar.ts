@@ -167,14 +167,18 @@ export async function porRevisar(db: Db, e: Equipo): Promise<CosaPorRevisar[]> {
   });
 }
 
+/** Cuánto de lo ya revisado se trae si el límite no sirve (el del plan, T2: `{ limite: 50 }`). */
+export const LIMITE_REVISADAS = 50;
+
 /**
  * Lo ya revisado («Ya revisado», H7), de lo más reciente a lo más viejo por «Ya lo revisé» (`reviewed_at`), hasta
  * `limite`. El mismo permiso, la misma lectura y la misma cosa que `porRevisar`, más quién, cuándo y su nota. Sin índice
- * propio para `reviewed_at desc`: son pocas filas (se anota en el plan).
+ * propio para `reviewed_at desc`: son pocas filas (se anota en el plan). Un `limite` que no sea un entero de 1 o más
+ * (NaN, negativo, cero, con decimales, infinito) usa el de siempre, `LIMITE_REVISADAS`.
  */
 export async function yaRevisadas(db: Db, e: Equipo, opts: { limite: number }): Promise<CosaRevisada[]> {
   puede(e, 'caja.ingresos');
-  const limite = Math.max(1, Math.floor(opts.limite));
+  const limite = Number.isSafeInteger(opts.limite) && opts.limite >= 1 ? opts.limite : LIMITE_REVISADAS;
   return db.transaction(
     async (tx) => {
       const filas = await filasDonde(tx, isNotNull(moneyReview.reviewedAt), [desc(moneyReview.reviewedAt), desc(moneyReview.id)], limite);

@@ -404,6 +404,17 @@ describe('yaRevisadas', () => {
     expect((await porRevisar(db, gerencia)).map((c) => c.kind)).toEqual(['pago_de_mas']);
   });
 
+  it('un límite no válido (NaN, negativo, cero, con decimales) usa el de siempre, sin tronar', async () => {
+    const v = await pagada();
+    const w = await pagada('3');
+    await alta({ kind: 'sin_entregar', saleLineId: v.saleLineId, saleId: v.saleId });
+    await alta({ kind: 'sin_entregar', saleLineId: w.saleLineId, saleId: w.saleId });
+    for (const c of await porRevisar(db, gerencia)) await yaLoRevise(db, gerencia, { id: c.id, nota: 'Listo' }, LUEGO);
+    for (const limite of [Number.NaN, -1, 0, 1.5, Number.POSITIVE_INFINITY]) {
+      expect(await yaRevisadas(db, gerencia, { limite }), String(limite)).toHaveLength(2);
+    }
+  });
+
   it('trae la misma cosa que porRevisar, más quién, cuándo y su nota', async () => {
     const v = await pagada();
     const deMas = await pagoDeMas(v);
