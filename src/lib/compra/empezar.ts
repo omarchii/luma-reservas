@@ -11,7 +11,7 @@ import { bloquearPagos, bloquearVentas } from '@/lib/dinero/candados';
 import { getReglasDinero } from '@/lib/dinero/reglas';
 import { UserFacingError } from '@/lib/errors';
 import { getLegalTexts } from '@/lib/legal/texts';
-import { CobroNoValeError, cancelarCobroDe, nuevoPagoPendienteTx, pedirCobro } from '@/lib/pagos/cobrar';
+import { CobroNoValeError, cancelarCobroDe, desmarcarVencido, marcaAlVencer, nuevoPagoPendienteTx, pedirCobro } from '@/lib/pagos/cobrar';
 import { conductorParaCobrar } from '@/lib/pagos/conductores';
 import { direccionDeCompra, enSeguimiento } from '@/lib/pagos/reloj';
 import type { Conductor } from '@/lib/pagos/tipos';
@@ -76,7 +76,8 @@ type Opciones = { conductor?: Conductor };
  * compras ya cerradas (Fable 3).
  */
 type Previo = { abiertaId: string | null; pagoConsultado: string | null; vencidosConsultados: string[]; cerradasConsultadas: string[]; lugar: LugarApartado | null };
-type Creada = { tipo: 'creada'; saleId: string; porCancelar: string[] } | { tipo: 'misma'; saleId: string };
+/** `porCancelar`: los pagos de la anterior que se vencieron marcados, con lo que tenían anotado antes (`desmarcarVencido`). */
+type Creada = { tipo: 'creada'; saleId: string; porCancelar: { id: string; antes: GatewayState | null }[] } | { tipo: 'misma'; saleId: string };
 
 /** Algo cambió entre el paso 1 y la transacción: se repite una vez desde el paso 1 (spec 3b §3). */
 class Repetir extends Error {}
@@ -434,7 +435,7 @@ async function crearTx(tx: Tx, studentId: string, p: PedidoCompra, previo: Previ
 
   // La compra anterior, al final y solo con los pagos que se consultaron en el paso 1 (ninguna sin preguntar). Bajo el
   // candado de su venta y de todos sus pagos (venta, luego pagos: spec 3 §9), se vuelve a mirar cada uno.
-  const porCancelar: string[] = [];
+  const porCancelar: { id: string; antes: GatewayState | null }[] = [];
   if (abierta) {
     const venta = (await bloquearVentas(tx, [abierta.id])).get(abierta.id.toLowerCase());
     if (venta?.status !== 'abierta') throw new Repetir();
@@ -449,9 +450,11 @@ async function crearTx(tx: Tx, studentId: string, p: PedidoCompra, previo: Previ
     const dudosos = pagos.filter(sinConfirmar);
     if (dudosos.some((x) => !previo.vencidosConsultados.includes(x.id))) throw new Repetir();
     if (dudosos.length > 0) no({ ok: false, motivo: 'confirmando', saleId: abierta.id });
+    // Marcado en esta misma transacción si su cobro pudo enseñarse (hallazgo de Fable, F1): mientras su cancelación tarda
+    // (paso 3) o si el proceso muere antes, otro aparato lo ve en seguimiento (Fable 3) y no empieza otra sin preguntar.
     for (const pago of pendientes) {
-      await tx.update(payment).set({ status: 'vencido', closedAt: now }).where(eq(payment.id, pago.id));
-      porCancelar.push(pago.id);
+      await tx.update(payment).set({ status: 'vencido', closedAt: now, ...marcaAlVencer(pago) }).where(eq(payment.id, pago.id));
+      porCancelar.push({ id: pago.id, antes: pago.gatewayState });
     }
     await tx.update(sale).set({ status: 'cancelada', closedAt: now }).where(eq(sale.id, abierta.id));
   }
@@ -494,12 +497,12 @@ export async function empezarCompra(db: Db, studentId: string, pedido: PedidoCom
       throw e;
     }
     // Paso 3, después del commit (spec 3 §2, regla 8). De mejor esfuerzo, un pago a la vez (como `reloj.ts` y `aviso.ts`):
-    // la compra nueva ya está guardada y no se pierde por una falla aquí; lo que la pasarela no confirme, `cancelarCobroDe`
-    // lo anota para `seguimiento`.
+    // la compra nueva ya está guardada y no se pierde por una falla aquí. Cada pago ya quedó marcado al vencer: solo la
+    // cancelación confirmada le quita la marca; lo demás lo sigue `seguimiento`.
     if (hecho.tipo === 'creada') {
-      for (const pagoId of hecho.porCancelar) {
+      for (const { id: pagoId, antes } of hecho.porCancelar) {
         try {
-          await cancelarCobroDe(db, pagoId, { conductor: opts.conductor });
+          if (await cancelarCobroDe(db, pagoId, { conductor: opts.conductor })) await desmarcarVencido(db, pagoId, antes);
         } catch (e) {
           console.error(`[compra] no se pudo cancelar el cobro del pago ${pagoId} de la compra anterior`, e);
         }
@@ -528,7 +531,8 @@ export async function reintentarCobro(db: Db, studentId: string, saleId: string,
   if (!conductor) return null;
   if (pendiente && (!pendiente.failureCode || conductor.capacidades().reintentoMismoCobro)) return { abierta: true };
   const visto = pendiente?.id ?? null;
-  let nuevo: Awaited<ReturnType<typeof nuevoPagoPendienteTx>> | 'ya_abierto' | null;
+  // `antes`: lo que tenía anotado el pago que vence (`desmarcarVencido`).
+  let nuevo: (Awaited<ReturnType<typeof nuevoPagoPendienteTx>> & { antes: GatewayState | null }) | 'ya_abierto' | null;
   try {
     nuevo = await inBookingTx(db, async (tx) => {
       await lockStudent(tx, studentId);
@@ -539,7 +543,7 @@ export async function reintentarCobro(db: Db, studentId: string, saleId: string,
       const fila = ahora ? (await bloquearPagos(tx, [ahora.id])).get(ahora.id) : undefined;
       // Otro toque ya lo abrió (o el pendiente ya no trae rechazo): no se vence un pago sano ni se abre otro.
       if ((fila?.id ?? null) !== visto || (fila && (fila.status !== 'pendiente' || !fila.failureCode))) return 'ya_abierto' as const;
-      return nuevoPagoPendienteTx(tx, { saleId, method: 'en_linea', proveedor: conductor.proveedor }, now);
+      return { ...(await nuevoPagoPendienteTx(tx, { saleId, method: 'en_linea', proveedor: conductor.proveedor }, now)), antes: fila?.gatewayState ?? null };
     });
   } catch (e) {
     // La venta dejó de esperar mientras tanto (la pagaron, la cerró el reloj): la pantalla vuelve a leer la compra.
@@ -548,11 +552,11 @@ export async function reintentarCobro(db: Db, studentId: string, saleId: string,
   }
   if (nuevo === 'ya_abierto') return { abierta: true };
   if (!nuevo) return null;
-  // Después del commit y de mejor esfuerzo: el pago nuevo ya está guardado y no se pierde por una falla aquí; lo que la
-  // pasarela no confirme, `cancelarCobroDe` lo anota para `seguimiento`.
+  // Después del commit y de mejor esfuerzo: el pago nuevo ya está guardado y no se pierde por una falla aquí. El anterior
+  // ya quedó marcado al vencer (`nuevoPagoPendienteTx`): solo la cancelación confirmada le quita la marca.
   if (nuevo.anterior) {
     try {
-      await cancelarCobroDe(db, nuevo.anterior.paymentId, { conductor: opts.conductor });
+      if (await cancelarCobroDe(db, nuevo.anterior.paymentId, { conductor: opts.conductor })) await desmarcarVencido(db, nuevo.anterior.paymentId, nuevo.antes);
     } catch (e) {
       console.error(`[compra] no se pudo cancelar el cobro del pago ${nuevo.anterior.paymentId} al intentar otra vez`, e);
     }

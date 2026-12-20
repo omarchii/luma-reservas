@@ -9,6 +9,7 @@ import { empezarCompra, reintentarCobro, type PedidoCompra } from '@/lib/compra/
 import { makeClass, makeStudent, makeStudio, type Studio } from '../helpers/booking';
 import { cobroEs } from '../helpers/avisos';
 import { compraDePrueba, tipoDe } from '../helpers/compra';
+import { PasarelaLentaError } from '@/lib/pagos/tipos';
 import { nuevoConductorFalso } from '../helpers/pagos-falso';
 import { startRealPostgres } from './helpers';
 import { holdClass, holdStudent, overlapTools } from './overlap';
@@ -205,5 +206,43 @@ describe('dos aparatos a la vez con la anterior vencida y su pago confirmándose
     expect(await ventasNuevas(ana, vieja.saleId)).toEqual([]);
     expect(pasarela.consultarCobro).toHaveBeenCalledTimes(2);
     expect(pasarela.crearCobro).not.toHaveBeenCalled();
+  });
+});
+
+// Hallazgo de Fable (F1), de verdad en Postgres y con dos conexiones: S2 cancela S1 y vence su pago P1 marcado en la misma
+// transacción; mientras la pasarela tarda en confirmar esa cancelación, otro aparato intenta S3. Lee P1 marcado (Fable 3),
+// pregunta, la pasarela no contesta y dice confirmando con S1: no nace S3. Ya confirmada, la marca se va.
+describe('dos aparatos mientras se cancela el cobro de la anterior (hallazgo de Fable, F1)', () => {
+  it('S3 no nace mientras la cancelación del cobro de S1 no se confirma; confirmada, P1 queda sin marca', async () => {
+    const ana = await makeStudent(ctx.db, 'Ana');
+    const now = new Date();
+    const s1 = await compraDePrueba(ctx.db, { studentId: ana, typeKey: '3', now: new Date(now.getTime() - 60_000), pendiente: { referencia: `ch_s1_${randomUUID().slice(0, 8)}` } });
+    let llego!: () => void;
+    const enLaCancelacion = new Promise<void>((r) => (llego = r));
+    let confirmar!: (ok: boolean) => void;
+    const respuesta = new Promise<boolean>((r) => (confirmar = r));
+    const pasarela = nuevoConductorFalso();
+    pasarela.consultarCobro.mockResolvedValue(cobroEs({ estado: 'pendiente', referencia: s1.referencia }));
+    pasarela.cancelarCobro.mockImplementationOnce(async () => {
+      llego();
+      return respuesta;
+    });
+    const mudo = nuevoConductorFalso();
+    mudo.consultarCobro.mockRejectedValue(new PasarelaLentaError(10_000));
+    const s2 = await pedido('12');
+    const deS2 = empezarCompra(ctx.newDb(), ana, s2, now, { conductor: pasarela });
+    try {
+      await enLaCancelacion;
+      const [marca] = await ctx.db.select({ g: payment.gatewayState }).from(payment).where(eq(payment.id, s1.paymentId));
+      expect(marca.g).toBe('sin_respuesta');
+      const s3 = await pedido('ilimitado');
+      expect(await empezarCompra(ctx.newDb(), ana, s3, now, { conductor: mudo })).toEqual({ ok: false, motivo: 'confirmando', saleId: s1.saleId });
+      expect(await ctx.db.select({ id: sale.id }).from(sale).where(eq(sale.id, s3.ventaId))).toEqual([]);
+    } finally {
+      confirmar(true);
+    }
+    expect(await deS2).toEqual({ ok: true, saleId: s2.ventaId, abierta: true });
+    const [p1] = await ctx.db.select({ status: payment.status, g: payment.gatewayState }).from(payment).where(eq(payment.id, s1.paymentId));
+    expect(p1).toEqual({ status: 'vencido', g: 'no_pagado' });
   });
 });

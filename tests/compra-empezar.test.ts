@@ -946,6 +946,89 @@ describe('empezarCompra: la anterior cerrada con un pago vencido todavía confir
   });
 });
 
+// Hallazgo de Fable (F1): un pago que vence con un cobro que pudo abrirse queda marcado `sin_respuesta` en la misma
+// transacción que lo vence, y la marca se va solo con la cancelación confirmada (el true de `cancelarCobroDe`). Antes vencía
+// sin marca y su cobro se cancelaba después: mientras eso tardaba, o si el proceso moría ahí, Fable 3 leía «sin marca» como
+// «cancelación confirmada» y dejaba nacer otra compra con los dos cobros vivos.
+describe('empezarCompra: el pago que vence queda marcado hasta que su cancelación se confirma (Fable, F1)', () => {
+  const mudo = () => {
+    const c = nuevoConductorFalso();
+    c.consultarCobro.mockRejectedValue(new PasarelaLentaError(10_000));
+    return c;
+  };
+
+  it('dos aparatos: mientras S2 cancela el cobro de S1, otro aparato no empieza S3 (confirmando con S1); confirmada, ya puede', async () => {
+    const s1 = await compraDePrueba(db, { studentId: ana, typeKey: '3', now: new Date(now.getTime() - MIN), pendiente: { referencia: 'ch_s1' } });
+    const pasarela = sinPagar();
+    let marcaDurante: string | null | undefined;
+    let durante: unknown;
+    pasarela.cancelarCobro.mockImplementationOnce(async () => {
+      marcaDurante = (await pagosDe(s1.saleId))[0].gatewayState;
+      durante = await empezarCompra(db, ana, await pedido('ilimitado'), now, { conductor: mudo() });
+      return true;
+    });
+    const s2 = await pedido('12');
+    expect(await empezarCompra(db, ana, s2, now, { conductor: pasarela })).toEqual({ ok: true, saleId: s2.ventaId, abierta: true });
+    expect(marcaDurante).toBe('sin_respuesta');
+    expect(durante).toEqual({ ok: false, motivo: 'confirmando', saleId: s1.saleId });
+    expect((await ventasDe(ana)).filter((v) => v.status === 'abierta').map((v) => v.id)).toEqual([s2.ventaId]);
+    expect(await pagosDe(s1.saleId)).toEqual([expect.objectContaining({ status: 'vencido', gatewayState: 'no_pagado' })]);
+    // Ya confirmada su cancelación: otra compra pregunta por S2 y empieza.
+    const s3 = await pedido('ilimitado');
+    expect(await empezarCompra(db, ana, s3, now, { conductor: sinPagar() })).toEqual({ ok: true, saleId: s3.ventaId, abierta: true });
+  });
+
+  it('si el proceso muere tras cancelar la anterior (antes de oír a la pasarela): su pago queda marcado y otra compra dice confirmando', async () => {
+    const s1 = await compraDePrueba(db, { studentId: ana, typeKey: '3', now: new Date(now.getTime() - MIN), pendiente: { referencia: 'ch_s1' } });
+    estado.cancelarLanza = true; // `cancelarCobroDe` no llega a la pasarela ni anota nada
+    const s2 = await pedido('12');
+    expect((await empezarCompra(db, ana, s2, now, { conductor: sinPagar() })).ok).toBe(true);
+    expect(await pagosDe(s1.saleId)).toEqual([expect.objectContaining({ status: 'vencido', gatewayState: 'sin_respuesta' })]);
+    estado.cancelarLanza = false;
+    expect(await empezarCompra(db, ana, await pedido('ilimitado'), now, { conductor: mudo() })).toEqual({ ok: false, motivo: 'confirmando', saleId: s1.saleId });
+    // La pasarela lo halla vivo y confirma su cancelación: la marca se va y ya empieza.
+    const pasarela = sinPagar();
+    const s3 = await pedido('ilimitado');
+    expect(await empezarCompra(db, ana, s3, now, { conductor: pasarela })).toEqual({ ok: true, saleId: s3.ventaId, abierta: true });
+    expect(pasarela.cancelarCobro.mock.calls.map(([ref]) => ref)).toContain('ch_s1');
+    expect(await pagosDe(s1.saleId)).toEqual([expect.objectContaining({ status: 'vencido', gatewayState: 'no_pagado' })]);
+  });
+
+  it('la anterior sin referencia (nunca enseñó la pieza) se cancela sin marca: no detiene la siguiente', async () => {
+    const s1 = await compraDePrueba(db, { studentId: ana, typeKey: '3', now: new Date(now.getTime() - MIN), pendiente: {} });
+    const pasarela = nuevoConductorFalso(); // por nuestro id: no existe
+    expect((await empezarCompra(db, ana, await pedido('12'), now, { conductor: pasarela })).ok).toBe(true);
+    expect(await pagosDe(s1.saleId)).toEqual([expect.objectContaining({ status: 'vencido', gatewayState: 'no_pagado' })]);
+  });
+
+  it('«Intentar otra vez»: el pago anterior vence marcado y la marca se va al confirmarse su cancelación', async () => {
+    const pasarela = nuevoConductorFalso();
+    const c = await compraDePrueba(db, { studentId: ana, typeKey: '12', now, pendiente: { referencia: 'ch_ana' } });
+    await db.update(payment).set({ failureCode: 'fondos' }).where(eq(payment.id, c.paymentId!));
+    await intentoDePrueba(db, { paymentId: c.paymentId!, studentId: ana, failureCode: 'fondos', createdAt: now });
+    let marcaDurante: string | null | undefined;
+    pasarela.cancelarCobro.mockImplementationOnce(async () => {
+      marcaDurante = (await db.select().from(payment).where(eq(payment.id, c.paymentId!)))[0].gatewayState;
+      return true;
+    });
+    expect(await reintentarCobro(db, ana, c.saleId, now, { conductor: pasarela })).toEqual({ abierta: true });
+    expect(marcaDurante).toBe('sin_respuesta');
+    expect((await db.select().from(payment).where(eq(payment.id, c.paymentId!)))[0]).toMatchObject({ status: 'vencido', gatewayState: null });
+  });
+
+  it('«Intentar otra vez» y la cancelación no vuelve (el proceso muere): el anterior queda marcado y otra compra dice confirmando', async () => {
+    const pasarela = nuevoConductorFalso();
+    const c = await compraDePrueba(db, { studentId: ana, typeKey: '12', now, pendiente: { referencia: 'ch_ana' } });
+    await db.update(payment).set({ failureCode: 'fondos' }).where(eq(payment.id, c.paymentId!));
+    await intentoDePrueba(db, { paymentId: c.paymentId!, studentId: ana, failureCode: 'fondos', createdAt: now });
+    estado.cancelarLanza = true;
+    expect(await reintentarCobro(db, ana, c.saleId, now, { conductor: pasarela })).toEqual({ abierta: true });
+    estado.cancelarLanza = false;
+    expect((await db.select().from(payment).where(eq(payment.id, c.paymentId!)))[0]).toMatchObject({ status: 'vencido', gatewayState: 'sin_respuesta' });
+    expect(await empezarCompra(db, ana, await pedido('ilimitado'), now, { conductor: mudo() })).toEqual({ ok: false, motivo: 'confirmando', saleId: c.saleId });
+  });
+});
+
 describe('empezarCompra: lo que sumó la revisión de K2', () => {
   it.each(['cancelada', 'vencida'] as const)('el ventaId de una compra %s: la misma, con abierta false y sin pedir cobro', async (status) => {
     const pasarela = nuevoConductorFalso();
