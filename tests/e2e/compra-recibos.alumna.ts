@@ -61,3 +61,22 @@ test('el recibo de otra alumna no existe para ella: 404', async ({ browser }, in
   await expect(page.getByText('Tarjeta terminada en')).toHaveCount(0);
   await page.close();
 });
+
+test('«Descargar» baja el PDF de su recibo; sin sesión, 401', async ({ browser }, info) => {
+  const e = escena();
+  const page = await entrar(browser, info, e.cuentas.recibos.email);
+  await visit(page, `/cuenta/pagos/${e.cuentas.recibos.saleId}`);
+  const href = await page.getByRole('link', { name: /Descargar/ }).getAttribute('href');
+  expect(href).toBe(`/api/alumna/recibos/${e.cuentas.recibos.saleId}`);
+  const r = await page.request.get(href!);
+  expect(r.status()).toBe(200);
+  expect(r.headers()['content-type']).toBe('application/pdf');
+  expect(r.headers()['content-disposition']).toMatch(/^attachment; filename="recibo-R-[\w-]+\.pdf"$/);
+  expect(r.headers()['cache-control']).toBe('no-store');
+  expect((await r.body()).subarray(0, 5).toString()).toBe('%PDF-');
+  // Sin sesión, nada.
+  const sin = await browser.newContext({ baseURL: info.project.use.baseURL });
+  expect((await sin.request.get(href!)).status()).toBe(401);
+  await sin.close();
+  await page.close();
+});
