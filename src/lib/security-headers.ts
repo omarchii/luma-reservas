@@ -3,16 +3,18 @@ import type { OrigenesPasarela } from '@/lib/pagos/tipos';
 /** Las rutas de compra, ya decodificadas (spec 3b, §11.4): `/compra/…` por la alumna y `/alumna/compra/…` por dentro. */
 export const RUTA_COMPRA = /^\/(?:alumna\/)?compra(?:\/|$)/;
 
+/** La misma, sin distinguir mayúsculas; armada una vez (sin `g`: `test` no guarda estado entre peticiones). */
+const RUTA_COMPRA_I = new RegExp(RUTA_COMPRA.source, 'i');
+
 /**
  * Lo que el proxy cubre: sin distinguir mayúsculas y probando también la ruta decodificada una vez, porque next.config
  * compara la ruta sin decodificar y sin distinguir mayúsculas (`/%63ompra` o `/COMPRA` se le escaparían). Con eso, toda
  * ruta que next.config deja sin CSP la toma el proxy (tests/security-headers.test.ts).
  */
 export function esRutaDeCompra(pathname: string): boolean {
-  const i = new RegExp(RUTA_COMPRA.source, 'i');
-  if (i.test(pathname)) return true;
+  if (RUTA_COMPRA_I.test(pathname)) return true;
   try {
-    return i.test(decodeURIComponent(pathname));
+    return RUTA_COMPRA_I.test(decodeURIComponent(pathname));
   } catch {
     return true; // una ruta mal escrita: el proxy le pone la cerrada
   }
