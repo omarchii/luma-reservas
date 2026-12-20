@@ -168,6 +168,8 @@ describe('1 · la 0028 sobre una copia de la base con datos', () => {
       (${VENTA(3)}, ${PK(3)}, 'm3', 0, 210000, true, '2026-09-01T15:00:00Z'),
       (${VENTA(4)}, ${PK(4)}, 'm4', 0, 340000, true, '2026-12-01T15:00:00Z'),
       (${VENTA(6)}, ${PK(6)}, 'm6', 0, 210000, true, '2026-12-01T15:00:00Z')`);
+    // Su pago, como la deja la caja del 2: la migración del dinero (3a) frena una venta cuyos pagos no suman su total.
+    await db.execute(sql`insert into package_sale_payment (sale_id, method, amount_cents, created_at) values (${VENTA(2)}, 'efectivo', 210000, '2026-12-01T15:00:00Z')`);
     // Los tres títulos, leídos y sin leer, y avisos de otros tipos que no se tocan.
     await db.execute(sql`insert into student_notification (student_id, kind, title, href, dedupe_key, read_at) values
       ('m1', 'reserva_hecha', 'Reserva confirmada', '/mis-clases', 'reserva:1', null),
@@ -236,7 +238,11 @@ describe('1 · la 0028 sobre una copia de la base con datos', () => {
       { venta: VENTA(6), alumna: 'm6' },
     ]);
     await db.execute(sql`insert into student_package (id, student_id, type_id, name, classes, starts_on, expires_on, validity_days, origin) values (${PK(7)}, 'm1', ${PT(1)}, '8 clases', 8, '2026-12-17', '2027-01-15', 30, 'recepcion')`);
-    await db.execute(sql`insert into package_sale (id, package_id, student_id, total_cents, list_price_cents, cortesia, created_at) values (${VENTA(7)}, ${PK(7)}, 'm1', 0, 210000, true, now())`);
+    // Desde el 3a, una cortesía nueva es una venta en sale con su renglón, en una transacción (package_sale ya no acepta altas).
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`insert into sale (id, student_id, channel, status, list_total_cents, discount_cents, total_cents, cortesia, created_at, paid_at) values (${VENTA(7)}, 'm1', 'caja', 'pagada', 210000, 210000, 0, true, now(), now())`);
+      await tx.execute(sql`insert into sale_line (sale_id, position, kind, package_type_id, name, classes, validity_days, is_trial, list_price_cents, discount_cents, total_cents, cortesia, package_id) values (${VENTA(7)}, 1, 'paquete', ${PT(1)}, '8 clases', 8, 30, false, 210000, 210000, 0, true, ${PK(7)})`);
+    });
     // Con su alta, como toda venta: la hoja dice lo que le queda (el saldo del paquete, T22).
     await db.execute(sql`insert into credit_movement (package_id, student_id, delta, reason, actor_kind) values (${PK(7)}, 'm1', 8, 'alta', 'equipo')`);
     expect(await cortesiasSinVer(db, 'm1', '2026-12-17')).toEqual([{ saleId: VENTA(7), clases: 8, vence: '2027-01-15' }]);
