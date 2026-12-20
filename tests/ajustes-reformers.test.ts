@@ -132,11 +132,12 @@ describe('los reformers (C3)', () => {
   });
 
   it('la hoja: los apartados mientras pagan que no caben van al final de la lista; ni los números ni el botón los cuentan (T7)', () => {
-    const apartado = { id: 'h1', alumna: 'Sofía Martínez', cuando: 'Hoy · 9:00 AM', hasta: new Date('2026-12-09T15:02:00Z') };
+    const apartado = { id: 'h1', alumna: 'Sofía M.', hasta: new Date('2026-12-09T15:02:00Z') };
     const sin = estadoHojaSacar(4, lista(2, [HOY]));
     const con = estadoHojaSacar(4, { ...lista(2, [HOY]), apartadosFuera: [apartado] });
-    expect(con.tipo === 'lista' && con.apartados).toEqual([apartado]);
-    expect(con.tipo === 'lista' && sin.tipo === 'lista' && [con.numeros, con.apoyo, con.boton, con.filas]).toEqual([sin.numeros, sin.apoyo, sin.boton, sin.filas]);
+    if (con.tipo !== 'lista' || sin.tipo !== 'lista') throw new Error('se esperaba la lista');
+    expect(con.apartados).toEqual([apartado]);
+    expect([con.numeros, con.apoyo, con.boton, con.filas]).toEqual([sin.numeros, sin.apoyo, sin.boton, sin.filas]);
   });
 
   it('la hoja: las que se cancelan tienen Ilimitado (no se les regresa clase)', () => {

@@ -14,7 +14,8 @@ const RENGLONES = 2;
  * `.sr-ls+.b1-pie{margin-top:14px}`, hojas.css:104 y 112).
  * Al final, después de «y 3 más», un renglón por cada lugar apartado mientras pagan que no cabe en otro reformer y se suelta
  * (`apartados`, T7), con la forma del renglón aprobado en el salón (respuesta 3 del usuario, ELECCIONES-COMPRA.md): la de
- * computadora, como un renglón más de esta lista, con su línea arriba. Ni los números ni «y 3 más» lo cuentan.
+ * computadora, como un renglón más de esta lista, con su línea arriba. Su nombre, con la regla de los de arriba («Renata M.»,
+ * o ninguno sin «Ver alumnas»), y sin la hora de su clase (decisiones del usuario, 2026-12-20). Ni los números ni «y 3 más» lo cuentan.
  */
 export function ListaNoCabe({ filas, apartados = [] }: { filas: FilaNoCabe[]; apartados?: ApartadoFuera[] }) {
   const vistas = filas.slice(0, RENGLONES);

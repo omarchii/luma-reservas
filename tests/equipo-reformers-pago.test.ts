@@ -6,7 +6,7 @@ import { CambioMientrasError, MIENTRAS_LO_VEIAS } from '@/lib/ajustes/marca';
 import { book } from '@/lib/booking/book';
 import { inBookingTx, lockClasses, lockStudent } from '@/lib/booking/core';
 import { grantPackage } from '@/lib/booking/packages';
-import { planReformerFuera, repartirApartados } from '@/lib/booking/reformer-fuera';
+import { planReformerFuera, repartirApartados, sacarReformerEnTx } from '@/lib/booking/reformer-fuera';
 import { apartarLugarTx } from '@/lib/compra/lugar';
 import { previaSacar, sacarDeUso, type PreviaSacar } from '@/lib/equipo/reformers';
 import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
@@ -99,12 +99,48 @@ describe('la vista previa de sacar un reformer y los lugares en pago', () => {
     expect(p.reservas).toBe(0);
   });
 
-  it('sin otro libre, la hoja lo enseña con su nombre, su clase y hasta qué hora; los números no lo cuentan', async () => {
+  it('sin otro libre, la hoja lo enseña con el nombre de la lista («Sofía M.») y hasta qué hora, sin su clase; los números no lo cuentan', async () => {
     const h = await apartar('Sofía', 'Martínez', R(0));
     for (let i = 1; i <= 4; i++) await reservada(`B${i}`, R(i));
     const p = lista(await previaSacar(db, await makeEquipo(db, 'duena'), R(0), NOW));
-    expect(p.apartadosFuera).toEqual([{ id: h.id, alumna: 'Sofía Martínez', cuando: 'Mar 22 dic · 9:00 AM', hasta: (await lugarDe(h.id)).expiresAt }]);
+    expect(p.apartadosFuera).toEqual([{ id: h.id, alumna: 'Sofía M.', hasta: (await lugarDe(h.id)).expiresAt }]);
     expect([p.reservas, p.pasan, p.cancelan]).toEqual([0, 0, 0]);
+  });
+
+  it('con un puesto que cambia los reformers pero no ve alumnas, sin nombre, como las reservas que no caben', async () => {
+    await apartar('Sofía', 'Martínez', R(0));
+    await reservada('Bety', R(1));
+    for (let i = 2; i <= 4; i++) await reservada(`B${i}`, R(i));
+    // En otra clase llena, la reserva en el que sale no cabe: así la lista también trae una reserva que no cabe.
+    const llena = await makeClass(db, studio, '2026-12-22', '19:00');
+    for (let i = 0; i <= 4; i++) await reservada(`L${i}`, R(i), llena);
+    const horario = await makeEquipo(db, 'duena', { permissions: ['horario.editar'] });
+    const p = lista(await previaSacar(db, horario, R(0), NOW));
+    expect(p.noCaben.map((x) => x.alumna)).toEqual([null]);
+    expect(p.apartadosFuera.map((x) => x.alumna)).toEqual([null]);
+    const conVer = lista(await previaSacar(db, await makeEquipo(db, 'duena', { permissions: ['horario.editar', 'alumnas.ver'] }), R(0), NOW));
+    expect(conVer.apartadosFuera.map((x) => x.alumna)).toEqual(['Sofía M.']);
+  });
+
+  it('dos apartados en la misma clase: el del reformer que sale toma el libre y no el de la otra; sin libre, se suelta y la otra se queda', async () => {
+    const ana = await apartar('Ana', 'López', R(0));
+    const cris = await apartar('Cris', 'Pech', R(1));
+    for (let i = 2; i <= 3; i++) await reservada(`B${i}`, R(i));
+    await inBookingTx(db, (tx) => sacarReformerEnTx(tx, SISTEMA, R(0), mas(1)));
+    expect(await lugarDe(ana.id)).toMatchObject({ status: 'apartado', reformerId: R(4) });
+    expect(await lugarDe(cris.id)).toMatchObject({ status: 'apartado', reformerId: R(1) });
+  });
+
+  it('dos apartados en la misma clase sin libre: la vista previa enseña solo el que se suelta y la acción hace eso', async () => {
+    const ana = await apartar('Ana', 'López', R(0));
+    const cris = await apartar('Cris', 'Pech', R(1));
+    for (let i = 2; i <= 4; i++) await reservada(`B${i}`, R(i));
+    const e = await makeEquipo(db, 'duena');
+    const p = lista(await previaSacar(db, e, R(0), NOW));
+    expect(p.apartadosFuera.map((x) => [x.id, x.alumna])).toEqual([[ana.id, 'Ana L.']]);
+    await sacarDeUso(db, e, { reformerId: R(0), visto: p.visto }, mas(1));
+    expect(await lugarDe(ana.id)).toMatchObject({ status: 'soltado', closeReason: 'reformer_fuera' });
+    expect(await lugarDe(cris.id)).toMatchObject({ status: 'apartado', reformerId: R(1) });
   });
 
   it('el plan dice lo mismo que hace la acción (un solo cálculo)', async () => {
@@ -125,7 +161,7 @@ describe('la vista previa de sacar un reformer y los lugares en pago', () => {
     );
     const e = await makeEquipo(db, 'duena');
     const p = lista(await previaSacar(db, e, R(0), NOW));
-    expect(p.apartadosFuera.map((x) => x.alumna)).toEqual(['Ana López']);
+    expect(p.apartadosFuera.map((x) => x.alumna)).toEqual(['Ana L.']);
     await sacarDeUso(db, e, { reformerId: R(0), visto: p.visto }, mas(1));
     expect(await lugarDe(ana.id)).toMatchObject({ status: 'soltado', closeReason: 'reformer_fuera' });
     expect(await lugarDe(cris.id)).toMatchObject({ status: 'apartado', reformerId: R(1) });

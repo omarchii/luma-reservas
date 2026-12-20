@@ -10,8 +10,9 @@ import { cn } from '@/lib/utils';
  * `tarjeta`, la de celular en todo ancho (las hojas de cancelar y mover la clase, donde lo afectado va en tarjetas, como sus
  * números); `renglon`, la de computadora en todo ancho (dentro de una lista de renglones, «No cabe en su clase»), sin su
  * línea: la pone la lista. Las dos son la forma aprobada en el salón (respuesta 3 del usuario, ELECCIONES-COMPRA.md; T7).
+ * `nombre` en `null`: sin «Ver alumnas», «No cabe en su clase» no dice nombres (decisión del usuario, 2026-12-20).
  */
-export function RenglonEnPago({ nombre, hasta, forma = 'salon' }: { nombre: string; hasta: Date; forma?: 'salon' | 'tarjeta' | 'renglon' }) {
+export function RenglonEnPago({ nombre, hasta, forma = 'salon' }: { nombre: string | null; hasta: Date; forma?: 'salon' | 'tarjeta' | 'renglon' }) {
   const tarjeta = 'rounded-[1.375rem] bg-surface pr-3 pl-1.5 shadow-card';
   return (
     <li
@@ -30,7 +31,7 @@ export function RenglonEnPago({ nombre, hasta, forma = 'salon' }: { nombre: stri
         <Timer className="size-5" strokeWidth={1.8} />
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5 text-left leading-[1.3] wrap-anywhere">
-        <b className="text-base font-medium">{nombre}</b>
+        {nombre !== null && <b className="text-base font-medium">{nombre}</b>}
         <em className="text-[0.875rem] text-pretty text-muted-ink not-italic">Apartado mientras paga</em>
       </span>
       <span className="flex shrink-0 flex-col items-end gap-px text-right leading-[1.3]">

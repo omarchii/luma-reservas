@@ -25,8 +25,8 @@ const HOY: FilaNoCabe = { bookingId: 'b-hoy', cuando: 'Hoy · 7:00 PM', alumna: 
 const SAB: FilaNoCabe = { bookingId: 'b-sab', cuando: 'Sáb 12 dic · 9:00 AM', alumna: 'María Fernanda O.' };
 const LUN: FilaNoCabe = { bookingId: 'b-lun', cuando: 'Lun 14 dic · 8:00 AM', alumna: 'Paola S.' };
 const mas = (n: number) => Array.from({ length: n }, (_, i): FilaNoCabe => ({ bookingId: `b-mas-${i}`, cuando: 'Mar 15 dic · 7:00 PM', alumna: 'Ana S.' }));
-/** Sofía Martínez, apartada mientras paga hasta las 9:02 AM en la clase de hoy de las 9:00 (la escena de H8, `p16sal`; T7). */
-const PAGA: ApartadoFuera = { id: 'h-sofia', alumna: SOFIA.alumna.nombre, cuando: 'Hoy · 9:00 AM', hasta: SOFIA.hasta };
+/** Sofía Martínez, apartada mientras paga hasta las 9:02 AM (la escena de H8, `p16sal`; T7); con la regla de la lista, «Sofía M.». */
+const PAGA: ApartadoFuera = { id: 'h-sofia', alumna: 'Sofía M.', hasta: SOFIA.hasta };
 const lista = (pasan: number, noCaben: FilaNoCabe[], o: { lugares?: number; ilimitadas?: number; apartados?: ApartadoFuera[] } = {}): PreviaSacar => ({
   estado: 'lista',
   reservas: pasan + noCaben.length,
@@ -60,6 +60,7 @@ const ABRE: Record<string, { previa: PreviaSacar; fuera?: number[] }> = {
   pago: { previa: lista(2, [HOY], { apartados: [PAGA] }) },
   'pago-mas': { previa: lista(4, [HOY, SAB, ...mas(3)], { apartados: [PAGA] }) },
   'pago-caben': { previa: lista(3, [], { apartados: [PAGA] }) },
+  'pago-sin-nombre': { previa: lista(2, [{ ...HOY, alumna: null }], { apartados: [{ ...PAGA, alumna: null }] }) },
 };
 
 /** Lo que contesta «Sí, sacarlo…»: un choque (con la vista previa de ahora), guardando, sin internet o el aviso de después. */

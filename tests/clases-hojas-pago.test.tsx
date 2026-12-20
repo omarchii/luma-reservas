@@ -89,16 +89,17 @@ describe('sacar un reformer de uso', () => {
   const r4: ReformerVista = { id: 'r4', number: 4, label: 'cerca del ventanal', inUse: true, reservas: 3, marca: 'm4' };
   const HOY_7: FilaNoCabe = { bookingId: 'b1', cuando: 'Hoy · 7:00 PM', alumna: 'Renata M.' };
   const mas = (n: number) => Array.from({ length: n }, (_, i): FilaNoCabe => ({ bookingId: `m${i}`, cuando: 'Mar 15 dic · 7:00 PM', alumna: 'Ana S.' }));
-  const APARTADO = { id: 'h1', alumna: 'Sofía Martínez', cuando: 'Hoy · 9:00 AM', hasta: SOFIA.hasta };
+  const APARTADO = { id: 'h1', alumna: 'Sofía M.' as string | null, hasta: SOFIA.hasta };
+  const RENGLON_CORTO = 'Sofía M.Apartado mientras pagahasta las9:02 AM';
   const previa = (noCaben: FilaNoCabe[], apartadosFuera = [APARTADO]): PreviaSacar => ({ estado: 'lista', reservas: 2 + noCaben.length, pasan: 2, cancelan: noCaben.length, ilimitadas: 0, lugares: 4, noCaben, apartadosFuera, visto: 'v' });
   const html = (p: PreviaSacar) => renderToStaticMarkup(<HojaSacar reformer={r4} previa={p} open onOpenChange={() => {}} alChocar={() => {}} />);
 
   it('al final de la lista de las que no caben, el renglón del lugar en pago, como renglón de la lista; los números no lo cuentan', () => {
     const h = html(previa([HOY_7]));
     const rs = renglones(h);
-    expect(rs.map(texto)).toEqual([RENGLON_SOFIA]);
+    expect(rs.map(texto)).toEqual([RENGLON_CORTO]);
     expect(rs[0]).not.toMatch(/shadow-card/);
-    expect(h.indexOf('Renata M.')).toBeLessThan(h.indexOf('Sofía Martínez'));
+    expect(h.indexOf('Renata M.')).toBeLessThan(h.indexOf('Sofía M.'));
     expect(texto(h)).toContain('2pasan a otro reformer');
     expect(texto(h)).toContain('1se cancela');
     expect(texto(h)).toContain('Sí, sacarlo y cancelar 1');
@@ -106,14 +107,22 @@ describe('sacar un reformer de uso', () => {
 
   it('con «y 3 más», el renglón va después', () => {
     const h = html(previa([HOY_7, ...mas(4)]));
-    expect(h.indexOf('y 3 más')).toBeLessThan(h.indexOf('Sofía Martínez'));
+    expect(h.indexOf('y 3 más')).toBeLessThan(h.indexOf('Sofía M.'));
   });
 
   it('si todas caben, la lista sale solo con el renglón del lugar en pago', () => {
     const h = html(previa([]));
-    expect(renglones(h).map(texto)).toEqual([RENGLON_SOFIA]);
+    expect(renglones(h).map(texto)).toEqual([RENGLON_CORTO]);
     expect(texto(h)).toContain('2reservas por venir');
     expect(texto(h)).toContain('Sí, sacarlo de uso');
+  });
+
+  it('sin «Ver alumnas», ni la lista ni el renglón dicen nombre; nunca la hora de su clase', () => {
+    const h = html(previa([{ ...HOY_7, alumna: null }], [{ ...APARTADO, alumna: null }]));
+    const rs = renglones(h);
+    expect(rs.map(texto)).toEqual(['Apartado mientras pagahasta las9:02 AM']);
+    expect(rs[0]).not.toContain('<b class="text-base');
+    expect(texto(html(previa([])))).not.toContain('9:00 AM');
   });
 
   it('sin lugar en pago, como antes', () => {
