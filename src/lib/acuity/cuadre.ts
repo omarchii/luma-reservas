@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import {
   acuityImportBooking, acuityImportPackage, acuityImportRun, acuityImportStudent, booking, classSession, creditMovement,
@@ -19,12 +19,17 @@ import { ACUITY_DESCUENTA_AL_RESERVAR } from './paquetes';
  *    reformer en uso.
  * 4. Las cuentas: el saldo esperado de cada paquete sale de lo que se anotó de sus reservas (con la fórmula de la
  *    corrida: `descuenta_al_reservar` en sus conteos), las sumas coinciden, y las reservas anotadas son las del plan.
+ *    Con `false`, además, sus clases salen de lo anotado (`max(base − ya_paso, 0)`; la base es N si venció antes del
+ *    corte, 1 si es suelta y R en lo demás), para no repetir el cálculo de `aplicarPlan`.
  * 5. Los invariantes de reservas de cada alumna tocada.
- * 6. Ninguna alumna importada recibió avisos en la corrida (los de la misma transacción: la misma hora de la base que
- *    los movimientos del alta).
+ * 6. Ninguna alumna importada recibió avisos desde la hora de la corrida.
  * 7. Ninguna venta ni pago de esas alumnas desde la hora de la corrida.
+ *
+ * «Desde la hora de la corrida», para 6 y 7: dentro de la transacción (`dentroDeLaCorrida`), desde su inicio (`now()` de
+ * la base, o `applied_at` si es antes), y así se ven también los avisos con `clock_timestamp()` (`horaReal`, como los de
+ * `avisarATodas`). Suelto, desde `applied_at` (o desde el alta de sus paquetes en la base, si es antes).
  */
-export async function cuadrar(db: DbOrTx, runId: string, now?: Date): Promise<string[]> {
+export async function cuadrar(db: DbOrTx, runId: string, now?: Date, o: { dentroDeLaCorrida?: boolean } = {}): Promise<string[]> {
   const [run] = await db.select().from(acuityImportRun).where(eq(acuityImportRun.id, runId));
   if (!run) return [`No hay una corrida con el id ${runId}`];
   const out: string[] = [];
@@ -35,7 +40,7 @@ export async function cuadrar(db: DbOrTx, runId: string, now?: Date): Promise<st
   const paquetes = await db
     .select({
       packageId: acuityImportPackage.packageId, code: acuityImportPackage.code, remaining: acuityImportPackage.remaining,
-      expected: acuityImportPackage.expectedBalance, acuityExpiresOn: acuityImportPackage.acuityExpiresOn,
+      bookingsFromCut: acuityImportPackage.bookingsFromCut, expected: acuityImportPackage.expectedBalance, acuityExpiresOn: acuityImportPackage.acuityExpiresOn,
       studentId: studentPackage.studentId, classes: studentPackage.classes, startsOn: studentPackage.startsOn,
       expiresOn: studentPackage.expiresOn, validityDays: studentPackage.validityDays, voidedAt: studentPackage.voidedAt,
     })
@@ -107,14 +112,27 @@ export async function cuadrar(db: DbOrTx, runId: string, now?: Date): Promise<st
   }
 
   // 4. El saldo esperado sale de lo anotado: R + las que no entraron con su código, sin `ya_paso` (si Acuity descuenta
-  // al reservar), o sus clases menos las que entraron (si no).
+  // al reservar), o las clases que salen de lo anotado menos las que entraron (si no). Con `false` no se usan las clases
+  // del paquete: así un `clases` mal hecho no cuadraría consigo mismo.
   let sumaSaldos = 0;
   let sumaEsperada = 0;
   for (const p of paquetes.filter((x) => x.classes !== null)) {
     const suyas = reservas.filter((r) => r.packageId === p.packageId);
-    const deLoAnotado = descuenta
-      ? (p.remaining ?? 0) + suyas.filter((r) => r.outcome === 'no_entro' && r.reason !== 'ya_paso').length
-      : p.classes! - suyas.filter((r) => r.outcome === 'entro').length;
+    let deLoAnotado: number;
+    if (descuenta) {
+      deLoAnotado = (p.remaining ?? 0) + suyas.filter((r) => r.outcome === 'no_entro' && r.reason !== 'ya_paso').length;
+    } else {
+      // La base, como `planearPaquetes` con `false`: N del vencido antes del corte (R = 0), 1 de la suelta, R en lo demás.
+      const base = p.code.startsWith('suelta:')
+        ? 1
+        : p.acuityExpiresOn !== null && p.acuityExpiresOn < run.corte
+          ? p.bookingsFromCut
+          : (p.remaining ?? 0);
+      const yaPaso = suyas.filter((r) => r.outcome === 'no_entro' && r.reason === 'ya_paso').length;
+      const clases = Math.max(base - yaPaso, 0);
+      if (p.classes !== clases) out.push(`${nombre(p)}: tiene ${p.classes} clases, y de lo anotado salen ${clases}`);
+      deLoAnotado = clases - suyas.filter((r) => r.outcome === 'entro').length;
+    }
     if (deLoAnotado !== p.expected) out.push(`${nombre(p)}: su saldo esperado es ${p.expected}, y de sus reservas sale ${deLoAnotado}`);
     sumaSaldos += saldos.get(p.packageId) ?? 0;
     sumaEsperada += deLoAnotado;
@@ -130,29 +148,33 @@ export async function cuadrar(db: DbOrTx, runId: string, now?: Date): Promise<st
   for (const a of alumnas) for (const f of await invariantesReservas(db, a.studentId, cuando)) out.push(`Alumna ${a.email}: ${f}`);
 
   if (ids.length > 0) {
-    // 6. Los avisos de la misma transacción: llevan la hora de la base (`now()`, con microsegundos) de los movimientos
-    // del alta de la corrida. Se compara en la base, no en JavaScript, que solo guarda milésimas.
-    if (pkgIds.length > 0) {
-      const horaDeLaCorrida = sql`(select min(${creditMovement.createdAt}) from ${creditMovement} where ${and(inArray(creditMovement.packageId, pkgIds), eq(creditMovement.reason, 'alta'))})`;
-      const avisos = await db
-        .select({ studentId: studentNotification.studentId, n: sql<number>`count(*)::int` })
-        .from(studentNotification)
-        .where(and(inArray(studentNotification.studentId, ids), sql`${studentNotification.createdAt} = ${horaDeLaCorrida}`))
-        .groupBy(studentNotification.studentId);
-      for (const x of avisos) out.push(`Alumna ${correoDe.get(x.studentId)}: recibió ${x.n} ${x.n === 1 ? 'aviso' : 'avisos'} en la corrida`);
-    }
+    // 6 y 7. Se compara en la base, no en JavaScript (que solo guarda milésimas), y con la hora más temprana de las dos:
+    // `applied_at` lo pone el reloj de la app, y la base tiene el suyo.
+    const aplicada = sql`${run.appliedAt.toISOString()}::timestamptz`;
+    const alta = pkgIds.length === 0
+      ? aplicada
+      : sql`coalesce((select min(${creditMovement.createdAt}) from ${creditMovement} where ${and(inArray(creditMovement.packageId, pkgIds), eq(creditMovement.reason, 'alta'))}), ${aplicada})`;
+    const desde = o.dentroDeLaCorrida ? sql`least(now(), ${aplicada})` : sql`least(${aplicada}, ${alta})`;
+
+    // 6.
+    const avisos = await db
+      .select({ studentId: studentNotification.studentId, n: sql<number>`count(*)::int` })
+      .from(studentNotification)
+      .where(and(inArray(studentNotification.studentId, ids), sql`${studentNotification.createdAt} >= ${desde}`))
+      .groupBy(studentNotification.studentId);
+    for (const x of avisos) out.push(`Alumna ${correoDe.get(x.studentId)}: recibió ${x.n} ${x.n === 1 ? 'aviso' : 'avisos'} en la corrida`);
 
     // 7.
     const ventas = await db
       .select({ id: sale.id, studentId: sale.studentId })
       .from(sale)
-      .where(and(inArray(sale.studentId, ids), gte(sale.createdAt, run.appliedAt)));
+      .where(and(inArray(sale.studentId, ids), sql`${sale.createdAt} >= ${desde}`));
     for (const v of ventas) out.push(`Alumna ${correoDe.get(v.studentId!)}: tiene una venta nueva`);
     const pagos = await db
       .select({ id: payment.id, studentId: sale.studentId })
       .from(payment)
       .innerJoin(sale, eq(sale.id, payment.saleId))
-      .where(and(inArray(sale.studentId, ids), gte(payment.createdAt, run.appliedAt)));
+      .where(and(inArray(sale.studentId, ids), sql`${payment.createdAt} >= ${desde}`));
     for (const x of pagos) out.push(`Alumna ${correoDe.get(x.studentId!)}: tiene un pago nuevo`);
   }
 

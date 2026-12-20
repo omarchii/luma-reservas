@@ -16,6 +16,10 @@ import { startRealPostgres, type RealPostgres } from './helpers';
  * La corrida real del importador con Postgres de verdad (plan, T9 paso 2; spec §10.2, paso 3): mientras `aplicarPlan`
  * tiene sus candados (clases, luego alumnas), dos reservas de la app llegan a clases del plan. Esperan y luego entran o
  * dan `ClassFullError`, según quede lugar, sin abrazo mortal (40P01) y con el cuadre en orden. Datos inventados.
+ *
+ * La de Eva llega con las clases ya bloqueadas y antes de que la corrida bloquee a las alumnas (`entreCandados`): la app
+ * bloquea la clase y luego a la alumna, así que espera en la clase. Si la corrida bloqueara primero a las alumnas, Eva
+ * tomaría la clase y esperaría a su alumna mientras la corrida espera la clase: abrazo mortal, y la prueba falla.
  */
 
 let ctx: RealPostgres;
@@ -58,6 +62,8 @@ describe('aplicar con Postgres real', () => {
     const [claseA3] = await ctx.db.select({ id: classSession.id }).from(classSession).where(eq(classSession.startsAt, at('2027-01-05', '08:00')));
     const antes = await deadlocks();
 
+    type Resultado = { ok: unknown } | { err: unknown };
+    let deEva: Promise<Resultado> | undefined;
     let soltar!: () => void;
     const puerta = new Promise<void>((r) => (soltar = r));
     let conCandados!: () => void;
@@ -65,23 +71,28 @@ describe('aplicar con Postgres real', () => {
     const corrida = aplicarPlan(
       ctx.newDb(),
       datos,
+      { corte, exportHora: EXPORTADO_EL, planHash: plan.hash, planSeco: plan },
+      ahora,
       {
-        corte, exportHora: EXPORTADO_EL, planHash: plan.hash, planSeco: plan,
-        _conLosCandados: async () => {
+        // Con las clases bloqueadas y las alumnas todavía no: Eva (en el plan) quiere la clase de A-1.
+        entreCandados: async () => {
+          if (deEva) return; // un reintento de la transacción no la vuelve a mandar
+          deEva = book(ctx.newDb(), alumna(escena.eva), { studentId: escena.eva, classId: escena.claseLlenaId }, ahora).then((v) => ({ ok: v }), (e: unknown) => ({ err: e }));
+          await esperanCandado(1);
+        },
+        conLosCandados: async () => {
           conCandados();
           await puerta;
         },
       },
-      ahora,
     );
     await yaLosTiene;
     const deRita = book(ctx.newDb(), alumna(rita), { studentId: rita, classId: claseA3.id }, ahora).then((v) => ({ ok: v }), (e: unknown) => ({ err: e }));
-    const deEva = book(ctx.newDb(), alumna(escena.eva), { studentId: escena.eva, classId: escena.claseLlenaId }, ahora).then((v) => ({ ok: v }), (e: unknown) => ({ err: e }));
     await esperanCandado(2);
     soltar();
 
     const r = await corrida;
-    const [rRita, rEva] = await Promise.all([deRita, deEva]);
+    const [rRita, rEva] = await Promise.all([deRita, deEva!]);
     expect(rRita).toHaveProperty('ok');
     expect(rEva).toHaveProperty('err');
     expect((rEva as { err: unknown }).err).toBeInstanceOf(ClassFullError);

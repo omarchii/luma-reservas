@@ -1,12 +1,13 @@
-import { asc, eq, sql } from 'drizzle-orm';
+import { randomUUID } from 'node:crypto';
+import { and, asc, eq, sql } from 'drizzle-orm';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
 import {
   acuityImportBooking, acuityImportPackage, acuityImportRun, acuityImportStudent, auditLog, booking, classSession,
-  payment, sale, student, studentNotification, studentPackage, studentSession, waitlistEntry,
+  payment, sale, setting, student, studentNotification, studentPackage, studentSession, waitlistEntry,
 } from '@/db/schema';
 import { createAlumnaAuth, ALUMNA_AUTH_PATH } from '@/lib/alumna-auth';
-import { aplicarPlan, saldoEsperado, ultimaFecha, type OpcionesAplicar } from '@/lib/acuity/aplicar';
+import { aplicarPlan, saldoEsperado, ultimaFecha, type GanchosDePrueba, type OpcionesAplicar } from '@/lib/acuity/aplicar';
 import { cuadrar } from '@/lib/acuity/cuadre';
 import { ErrorAcuity } from '@/lib/acuity/errores';
 import type { DatosAcuity } from '@/lib/acuity/formato';
@@ -14,9 +15,11 @@ import { fotoDeLaBase } from '@/lib/acuity/foto';
 import type { PaquetePlan } from '@/lib/acuity/paquetes';
 import { armarPlan, correosDeLosDatos, type Plan, type ReservaPlan } from '@/lib/acuity/plan';
 import { book } from '@/lib/booking/book';
-import { loadPackages } from '@/lib/booking/core';
+import { loadPackages, notifyStudent } from '@/lib/booking/core';
+import { notices } from '@/lib/booking/notices';
 import { grantPackage } from '@/lib/booking/packages';
 import { invariantesReservas } from '@/lib/booking/invariantes';
+import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
 import { historialAlumna } from '@/lib/equipo/historial';
 import { readState } from '@/lib/system-state';
 import { ESCENA, EXPORTADO_EL, TIPOS_DE_PRUEBA, datosDeEscena, escenaAcuity, type Escena } from './helpers/acuity';
@@ -32,6 +35,21 @@ import { makeEquipo } from './helpers/equipo';
 const emailSpy = vi.hoisted(() => vi.fn(async (msg: { to: string; subject: string; text: string }) => { void msg; }));
 vi.mock('@/lib/email', () => ({ sendEmail: emailSpy }));
 
+/*
+ * [ABIERTO-4]: `armarPlan` arma los paquetes con la constante `ACUITY_DESCUENTA_AL_RESERVAR`. Para correr la escena con la
+ * otra fórmula sin cambiar la constante, `planearPaquetes` recibe aquí `modo.descuenta` cuando no le pasan opciones
+ * (lo que haría la constante en `false`). Por omisión, el valor de la constante: nada cambia.
+ */
+const modo = vi.hoisted(() => ({ descuenta: undefined as boolean | undefined }));
+vi.mock('@/lib/acuity/paquetes', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/lib/acuity/paquetes')>();
+  return {
+    ...real,
+    planearPaquetes: (...args: Parameters<typeof real.planearPaquetes>) =>
+      real.planearPaquetes(args[0], args[1], args[2], args[3], args[4] ?? { descuentaAlReservar: modo.descuenta ?? real.ACUITY_DESCUENTA_AL_RESERVAR }),
+  };
+});
+
 const { corte, ahora } = ESCENA;
 let db: Db;
 let escena: Escena;
@@ -40,8 +58,8 @@ async function seco(datos: DatosAcuity = datosDeEscena(), now: Date = ahora): Pr
   const foto = await fotoDeLaBase(db, correosDeLosDatos(datos), corte, ultimaFecha(datos, corte), now);
   return armarPlan(datos, foto, { corte, exportHora: EXPORTADO_EL });
 }
-const aplicar = (datos: DatosAcuity, plan: Plan, extra: Partial<OpcionesAplicar> = {}) =>
-  aplicarPlan(db, datos, { corte, exportHora: EXPORTADO_EL, planHash: plan.hash, planSeco: plan, ...extra }, ahora);
+const aplicar = (datos: DatosAcuity, plan: Plan, extra: Partial<OpcionesAplicar> = {}, ganchos?: GanchosDePrueba) =>
+  aplicarPlan(db, datos, { corte, exportHora: EXPORTADO_EL, planHash: plan.hash, planSeco: plan, ...extra }, ahora, ganchos);
 
 /** Cuántas filas hay en cada tabla que la corrida podría tocar, y hasta dónde hay clases: «nada cambió» si es igual. */
 async function huella() {
@@ -65,6 +83,7 @@ beforeAll(() => {
 });
 
 beforeEach(async () => {
+  modo.descuenta = undefined;
   db = await createTestDb();
   escena = await escenaAcuity(db);
 });
@@ -168,14 +187,14 @@ describe('aplicar el plan del seco', () => {
   it('7: un error a media corrida no deja nada escrito', async () => {
     const plan = await seco();
     const antes = await huella();
-    await expect(aplicar(datosDeEscena(), plan, { _fallarEn: 3 })).rejects.toThrow('Falla de prueba en la reserva 3');
+    await expect(aplicar(datosDeEscena(), plan, {}, { fallarEn: 3 })).rejects.toThrow('Falla de prueba en la reserva 3');
     expect(await huella()).toEqual(antes);
   });
 
   it('8: un cuadre que falla deshace todo', async () => {
     const plan = await seco();
     const antes = await huella();
-    const err = await errorDe(aplicar(datosDeEscena(), plan, { _alterarCuadre: true }));
+    const err = await errorDe(aplicar(datosDeEscena(), plan, {}, { alterarCuadre: true }));
     expect(err.lista[0]).toBe('No cuadra:');
     expect(err.lista).toContain('Paquete P-1 (nueva@ejemplo.mx): saldo 5, debía 6');
     expect(await huella()).toEqual(antes);
@@ -343,5 +362,150 @@ describe('saldoEsperado: las dos fórmulas de [ABIERTO-4] (decisión del usuario
   it('en la escena, con true, cada paquete de clases da lo mismo que «clases − las que entran»', async () => {
     const plan = await seco();
     for (const p of plan.paquetes.filter((x) => x.clases !== null)) expect(saldoEsperado(p, plan.reservas, true)).toBe(entran(p, plan.reservas));
+  });
+});
+
+describe('el cuadre ve lo que pasó en la transacción (revisión de T9)', () => {
+  /** El id de una alumna importada, ya dentro de la transacción de la corrida. */
+  const importada = async (tx: Parameters<NonNullable<GanchosDePrueba['antesDelCuadre']>>[0], runId: string, email: string) =>
+    (await tx.select({ id: acuityImportStudent.studentId }).from(acuityImportStudent).where(and(eq(acuityImportStudent.runId, runId), eq(acuityImportStudent.email, email))))[0].id;
+
+  it('punto 6: un aviso a una importada dentro de la corrida deshace todo', async () => {
+    const plan = await seco();
+    const antes = await huella();
+    const err = await errorDe(
+      aplicar(datosDeEscena(), plan, {}, {
+        antesDelCuadre: async (tx, runId) => {
+          await notifyStudent(tx, await importada(tx, runId, 'nueva@ejemplo.mx'), notices.meta(5, null));
+        },
+      }),
+    );
+    expect(err.lista[0]).toBe('No cuadra:');
+    expect(err.lista).toContain('Alumna nueva@ejemplo.mx: recibió 1 aviso en la corrida');
+    expect(await huella()).toEqual(antes);
+  });
+
+  it('punto 6: también uno con la hora real de la base (horaReal, como avisarATodas)', async () => {
+    const plan = await seco();
+    const antes = await huella();
+    const err = await errorDe(
+      aplicar(datosDeEscena(), plan, {}, {
+        antesDelCuadre: async (tx, runId) => {
+          await tx.execute(sql`select pg_sleep(0.01)`); // que clock_timestamp() ya no sea la hora del alta
+          await notifyStudent(tx, await importada(tx, runId, 'eva@ejemplo.mx'), notices.meta(5, null), { horaReal: true });
+        },
+      }),
+    );
+    expect(err.lista).toContain('Alumna eva@ejemplo.mx: recibió 1 aviso en la corrida');
+    expect(await huella()).toEqual(antes);
+  });
+
+  it('punto 7: una venta de una importada dentro de la corrida, con la hora de la base, deshace todo', async () => {
+    const plan = await seco();
+    const antes = await huella();
+    const err = await errorDe(
+      aplicar(datosDeEscena(), plan, {}, {
+        antesDelCuadre: async (tx, runId) => {
+          await tx.insert(sale).values({
+            id: randomUUID(), studentId: await importada(tx, runId, 'nueva@ejemplo.mx'), channel: 'en_linea', status: 'abierta',
+            listTotalCents: 25000, discountCents: 0, totalCents: 25000, cortesia: false, expiresAt: new Date(ahora.getTime() + 30 * 60_000),
+            createdAt: sql`clock_timestamp()` as unknown as Date,
+          });
+        },
+      }),
+    );
+    expect(err.lista).toContain('Alumna nueva@ejemplo.mx: tiene una venta nueva');
+    expect(await huella()).toEqual(antes);
+  });
+
+  it('el cuadre suelto ve un aviso con la hora real de la base después de la corrida', async () => {
+    const r = await aplicar(datosDeEscena(), await seco());
+    expect(await cuadrar(db, r.runId)).toEqual([]);
+    await notifyStudent(db, await idDe('nueva@ejemplo.mx'), notices.meta(5, null), { horaReal: true });
+    expect(await cuadrar(db, r.runId)).toContain('Alumna nueva@ejemplo.mx: recibió 1 aviso en la corrida');
+  });
+
+  it('un clases mal hecho al dar el paquete (+1) no cuadra, con la fórmula true', async () => {
+    const plan = await seco();
+    const antes = await huella();
+    const err = await errorDe(aplicar(datosDeEscena(), plan, {}, { alterarClases: true }));
+    expect(err.lista[0]).toBe('No cuadra:');
+    expect(err.lista).toContain('Paquete P-1 (nueva@ejemplo.mx): saldo 6, debía 5');
+    expect(await huella()).toEqual(antes);
+  });
+
+  it('la lista de espera con un lugar que se suelta (liberado): la de LÜMA en espera recibe su aviso como con bookTx (R25) y cuadra', async () => {
+    await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { ...DEFAULT_BOOKING_RULES, esperaSinTurnos: true } })
+      .onConflictDoUpdate({ target: setting.key, set: { value: { ...DEFAULT_BOOKING_RULES, esperaSinTurnos: true } } });
+    const [cl] = await db.select({ id: classSession.id }).from(classSession).where(eq(classSession.startsAt, at('2027-01-05', '08:00')));
+    // Eva (importada) tenía apartado el reformer 3, pero su oferta ya venció: entra en otro y el 3 queda libre.
+    const apartado = escena.studio.reformers[2].id;
+    await db.insert(waitlistEntry).values({ classId: cl.id, studentId: escena.eva, status: 'ofrecida', reformerId: apartado, offeredAt: at('2026-12-29', '08:00'), offerExpiresAt: at('2026-12-29', '10:00') });
+    const wanda = idDeAlumna();
+    await db.insert(student).values({ id: wanda, name: 'Wanda', email: 'wanda@ejemplo.mx' });
+    await grantPackage(db, SISTEMA, { studentId: wanda, typeKey: '12' }, ahora);
+    await db.insert(waitlistEntry).values({ classId: cl.id, studentId: wanda, status: 'esperando' });
+
+    const r = await aplicar(datosDeEscena(), await seco());
+    expect(await cuadrar(db, r.runId)).toEqual([]);
+    const [suya] = await db.select({ reformerId: booking.reformerId }).from(booking).where(eq(booking.studentId, escena.eva));
+    expect(suya.reformerId).not.toBe(apartado);
+    // Sin turnos, `retryOffers` no avisa: el aviso a Wanda sale de `offerFreePlaces`, como en `bookTx`.
+    const avisos = await db.select({ kind: studentNotification.kind }).from(studentNotification).where(eq(studentNotification.studentId, wanda));
+    expect(avisos).toEqual([{ kind: 'lugar_para_todas' }]);
+    expect(await db.select().from(studentNotification).where(eq(studentNotification.studentId, escena.eva))).toEqual([]);
+  });
+});
+
+describe('aplicar con la otra fórmula de [ABIERTO-4] (descuentaAlReservar = false)', () => {
+  beforeEach(() => {
+    modo.descuenta = false;
+  });
+
+  it('1 con false: clases = R (menos las que pasaron), saldo = clases − las que entran, y cuadra', async () => {
+    const plan = await seco();
+    expect(plan.pendientes).toEqual([]);
+    const r = await aplicar(datosDeEscena(), plan, { descuentaAlReservar: false });
+    expect(r).toMatchObject({ creadas: 3, existentes: 1, paquetes: 4, entraron: 4, noEntraron: 1 });
+    expect(await cuadrar(db, r.runId)).toEqual([]);
+    const [run] = await db.select({ conteos: acuityImportRun.conteos }).from(acuityImportRun).where(eq(acuityImportRun.id, r.runId));
+    expect(run.conteos.descuenta_al_reservar).toBe(0);
+    expect((await loadPackages(db, await idDe('nueva@ejemplo.mx')))[0]).toMatchObject({ classes: 5, balance: 3 });
+    expect((await loadPackages(db, await idDe('sinclase@ejemplo.mx')))[0]).toMatchObject({ classes: 3, balance: 3 });
+    expect((await loadPackages(db, await idDe('suelta@ejemplo.mx')))[0]).toMatchObject({ classes: 1, balance: 0 });
+    expect((await loadPackages(db, escena.eva))[0]).toMatchObject({ classes: null, balance: 0 });
+    const esperados = await db.select({ code: acuityImportPackage.code, expectedBalance: acuityImportPackage.expectedBalance }).from(acuityImportPackage).orderBy(asc(acuityImportPackage.code));
+    expect(esperados).toEqual([
+      { code: 'P-1', expectedBalance: 3 },
+      { code: 'P-2', expectedBalance: 0 },
+      { code: 'P-3', expectedBalance: 3 },
+      { code: 'suelta:A-5', expectedBalance: 0 },
+    ]);
+    for (const email of ['nueva@ejemplo.mx', 'eva@ejemplo.mx', 'sinclase@ejemplo.mx', 'suelta@ejemplo.mx']) {
+      expect(await invariantesReservas(db, await idDe(email), ahora)).toEqual([]);
+    }
+  });
+
+  it('con false, un clases mal hecho (+1) que el saldo esperado sigue igual no cuadra: el cuadre no copia el cálculo', async () => {
+    const plan = await seco();
+    const antes = await huella();
+    const err = await errorDe(aplicar(datosDeEscena(), plan, { descuentaAlReservar: false }, { alterarClases: true }));
+    expect(err.lista[0]).toBe('No cuadra:');
+    // El saldo (6 − 2 = 4) es el esperado que anotó la corrida: solo el cuadre de lo anotado lo ve.
+    expect(err.lista.some((f) => /^Paquete P-1 \(nueva@ejemplo\.mx\): saldo /.test(f))).toBe(false);
+    expect(err.lista).toContain('Paquete P-1 (nueva@ejemplo.mx): tiene 6 clases, y de lo anotado salen 5');
+    expect(await huella()).toEqual(antes);
+  });
+
+  it('con false, un código vencido antes del corte se trae con clases = N y cuadra', async () => {
+    const datos = datosDeEscena();
+    datos.paquetes.push({ codigo: 'P-8', correo: 'nueva@ejemplo.mx', nombreDeQuien: 'Nora Nueva', producto: '8 clases', restantes: 4, venceEl: '2026-12-20', compradoEl: '2026-11-15', tipos: ['Reformer grupal'], fila: 8 });
+    datos.reservas.push({ ...datos.reservas[0], idAcuity: 'A-8', fecha: '2027-01-06', hora: '18:00', codigo: 'P-8', reservadaEl: '2026-12-18T10:00:00-05:00' });
+    const plan = await seco(datos);
+    expect(plan.paquetes.find((x) => x.codigo === 'P-8')).toMatchObject({ restantes: 0, reservasDesdeCorte: 1, clases: 1 });
+    const r = await aplicar(datos, plan, { descuentaAlReservar: false });
+    expect(await cuadrar(db, r.runId)).toEqual([]);
+    const [p8] = await db.select({ expectedBalance: acuityImportPackage.expectedBalance }).from(acuityImportPackage).where(eq(acuityImportPackage.code, 'P-8'));
+    expect(p8.expectedBalance).toBe(0);
   });
 });

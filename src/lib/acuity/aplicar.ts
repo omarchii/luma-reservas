@@ -3,7 +3,7 @@ import type { Db, Tx } from '@/db';
 import { acuityImportBooking, acuityImportPackage, acuityImportRun, acuityImportStudent, classSession, student, studentPackage } from '@/db/schema';
 import { assertNotBooked, insertBooking } from '@/lib/booking/book';
 import { generateSessions } from '@/lib/booking/clock';
-import { inBookingTx, loadPackages, lockClass, lockClasses, lockStudent, usedThatDay, type ClassRow } from '@/lib/booking/core';
+import { inBookingTx, loadPackages, lockClasses, lockStudent, usedThatDay, type ClassRow } from '@/lib/booking/core';
 import { pickPackage } from '@/lib/booking/decide';
 import { closeOwnEntries, offerFreePlaces, reformerForStudent, retryOffers } from '@/lib/booking/offers';
 import { darPaqueteTx } from '@/lib/booking/packages';
@@ -26,12 +26,16 @@ import { armarPlan, correosDeLosDatos, type Plan, type ReservaPlan } from './pla
  *
  * El orden es el de la app (clase, luego alumna), para no trabarse con una reserva que llegue a la vez:
  * 1. el candado del horario y, ya con él, «esta corrida ya se aplicó» (R17); las clases que faltan;
- * 2. las clases de las reservas que entran (`lockClasses`), luego cada alumna existente (`lockStudent`; su error sale
- *    como `ErrorAcuity`, R12); ya con los candados, el plan otra vez con la base de ese momento, que debe dar el mismo
- *    `hash` que el seco;
+ * 2. las clases de **todas** las reservas del plan previo que tienen clase, entren o no (`lockClasses`): así ninguna
+ *    del plan final se bloquea tarde, después de las alumnas (si una que entra no quedó bloqueada, `ErrorAcuity`);
+ *    luego cada alumna existente (`lockStudent`; su error sale como `ErrorAcuity`, R12); ya con los candados, el plan
+ *    otra vez con la base de ese momento, que debe dar el mismo `hash` que el seco;
  * 3. escribir: la corrida, las alumnas, los paquetes, las reservas y el rastro;
  * 4. la lista de espera de cada clase tocada, una vez por clase, al final (R25);
  * 5. cuadrar.
+ *
+ * Los ganchos de prueba van en un quinto parámetro aparte (`GanchosDePrueba`), nunca en las opciones: un script que
+ * esparza sus opciones no puede activarlos.
  */
 
 export type ResultadoAplicar = { runId: string; creadas: number; existentes: number; paquetes: number; entraron: number; noEntraron: number };
@@ -42,12 +46,27 @@ export type OpcionesAplicar = {
   planHash: string;
   /** El plan del seco (`plan.json`): para decir qué cambió si el `hash` ya no es el mismo. */
   planSeco: Plan;
-  /** Solo pruebas (R22): lanza un error después de meter la reserva número `_fallarEn` (desde 1). */
-  _fallarEn?: number;
-  /** Solo pruebas: le suma 1 al saldo esperado del primer paquete de clases, para ver que el cuadre lo detiene. */
-  _alterarCuadre?: boolean;
-  /** Solo pruebas (Postgres real): corre ya con todos los candados tomados, antes de volver a armar el plan. */
-  _conLosCandados?: () => Promise<void>;
+  /**
+   * La fórmula del saldo esperado ([ABIERTO-4]); por omisión, `ACUITY_DESCUENTA_AL_RESERVAR`. Debe ser la misma con que
+   * se armaron las clases del plan (`armarPlan` usa la constante): si no, el cuadre lo detiene.
+   */
+  descuentaAlReservar?: boolean;
+};
+
+/** Solo pruebas: lo que la corrida de producción nunca recibe. */
+export type GanchosDePrueba = {
+  /** R22: lanza un error después de meter la reserva número `fallarEn` (desde 1). */
+  fallarEn?: number;
+  /** Le suma 1 al saldo esperado del primer paquete de clases, para ver que el cuadre lo detiene. */
+  alterarCuadre?: boolean;
+  /** Le suma 1 a las clases del primer paquete de clases al darlo, y su saldo esperado sale de esas clases (un cálculo mal hecho). */
+  alterarClases?: boolean;
+  /** Postgres real: corre con las clases ya bloqueadas y antes de bloquear a las alumnas. */
+  entreCandados?: () => Promise<void>;
+  /** Postgres real: corre ya con todos los candados tomados, antes de volver a armar el plan. */
+  conLosCandados?: () => Promise<void>;
+  /** Corre dentro de la transacción, justo antes de cuadrar. */
+  antesDelCuadre?: (tx: Tx, runId: string) => Promise<void>;
 };
 
 /** La última fecha de las reservas desde el corte (hasta ahí lee la foto); el corte si no hay ninguna. */
@@ -57,7 +76,7 @@ export function ultimaFecha(datos: DatosAcuity, corte: string): string {
 
 /**
  * El saldo con que debe quedar un paquete traído ([ABIERTO-4], decisión del usuario del 2026-12-20: las dos fórmulas,
- * cada una con su prueba, y las elige `ACUITY_DESCUENTA_AL_RESERVAR`).
+ * cada una con su prueba, y las elige `ACUITY_DESCUENTA_AL_RESERVAR`, o `descuentaAlReservar` en las opciones).
  * - Acuity descuenta al reservar (`true`): `R` + las reservas con su código que no entraron, incluidas las de
  *   `codigo_ajeno` (Acuity se las descontó a la dueña) y sin las de `ya_paso` (R3, R4, R14). Es lo mismo que «sus clases
  *   menos las que entraron», porque `clases = R + N − yaPaso`.
@@ -127,8 +146,9 @@ function comoErrorAcuity<T>(que: string, fn: () => Promise<T>): Promise<T> {
   });
 }
 
-export async function aplicarPlan(db: Db, datos: DatosAcuity, o: OpcionesAplicar, now: Date): Promise<ResultadoAplicar> {
+export async function aplicarPlan(db: Db, datos: DatosAcuity, o: OpcionesAplicar, now: Date, prueba: GanchosDePrueba = {}): Promise<ResultadoAplicar> {
   const opciones = { corte: o.corte, exportHora: o.exportHora };
+  const descuenta = o.descuentaAlReservar ?? ACUITY_DESCUENTA_AL_RESERVAR;
   const correos = correosDeLosDatos(datos);
   const hasta = ultimaFecha(datos, o.corte);
   const foto = (tx: Tx) => fotoDeLaBase(tx, correos, o.corte, hasta, now);
@@ -145,19 +165,21 @@ export async function aplicarPlan(db: Db, datos: DatosAcuity, o: OpcionesAplicar
       if (antes === null || antes < previa.clasesQueFaltan.hasta) await writeState(tx, 'reservas.clases_hasta', previa.clasesQueFaltan.hasta);
     }
 
-    // 2. Candados: las clases (de menor a mayor id), luego las alumnas existentes; después, la foto que manda.
-    const claves = [...new Set(previa.reservas.filter((r) => r.entra).map((r) => r.claseKey))];
+    // 2. Candados: las clases de todas las reservas del plan previo (de menor a mayor id), luego las alumnas existentes;
+    // después, la foto que manda.
+    const claves = [...new Set(previa.reservas.map((r) => r.claseKey))];
     const clasesBloqueadas = claves.length === 0
       ? new Map<string, ClassRow>()
       : await lockClasses(
           tx,
           (await tx.select({ id: classSession.id }).from(classSession).where(inArray(classSession.startsAt, claves.map((k) => new Date(k))))).map((c) => c.id),
         );
+    await prueba.entreCandados?.();
     const existentes = previa.alumnas.flatMap((a) => (a.existente ? [{ id: a.existente.id, correo: a.correo }] : [])).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     for (const e of existentes) {
       await comoErrorAcuity(`La cuenta de ${e.correo} ya no se puede usar (¿se desactivó después del seco?); reactívala en el panel o márcala no_traer en decisiones.csv, y vuelve a correr el seco`, () => lockStudent(tx, e.id));
     }
-    await o._conLosCandados?.();
+    await prueba.conLosCandados?.();
     const fotoFinal = await foto(tx);
     const plan = armarPlan(datos, fotoFinal, opciones);
     if (plan.pendientes.length > 0) {
@@ -171,7 +193,7 @@ export async function aplicarPlan(db: Db, datos: DatosAcuity, o: OpcionesAplicar
       .insert(acuityImportRun)
       .values({
         planHash: plan.hash, corte: plan.corte, exportAt: plan.exportHora ? new Date(plan.exportHora) : null, appliedAt: now,
-        conteos: { ...plan.conteos, descuenta_al_reservar: ACUITY_DESCUENTA_AL_RESERVAR ? 1 : 0 },
+        conteos: { ...plan.conteos, descuenta_al_reservar: descuenta ? 1 : 0 },
       })
       .returning({ id: acuityImportRun.id });
 
@@ -200,8 +222,14 @@ export async function aplicarPlan(db: Db, datos: DatosAcuity, o: OpcionesAplicar
 
     // Los paquetes, con su saldo esperado.
     const paquetePorCodigo = new Map<string, { id: string; studentId: string }>();
-    let alterado = !o._alterarCuadre;
-    for (const p of plan.paquetes) {
+    let alterado = !prueba.alterarCuadre;
+    let clasesAlteradas = !prueba.alterarClases;
+    for (const plano of plan.paquetes) {
+      let p = plano;
+      if (!clasesAlteradas && p.clases !== null) {
+        p = { ...p, clases: p.clases + 1 };
+        clasesAlteradas = true;
+      }
       const studentId = idPorCorreo.get(p.correo);
       if (!studentId) throw new ErrorAcuity([`El paquete ${p.codigo} es de ${p.correo}, que no está entre las alumnas del plan`]);
       const { id } = await comoErrorAcuity(`No se pudo dar el paquete ${p.codigo} a ${p.correo}`, () =>
@@ -216,7 +244,7 @@ export async function aplicarPlan(db: Db, datos: DatosAcuity, o: OpcionesAplicar
       if (dado.startsOn !== p.startsOn || dado.expiresOn !== p.expiresOn) {
         throw new ErrorAcuity([`El paquete ${p.codigo} de ${p.correo} quedó del ${dado.startsOn} al ${dado.expiresOn}, y el plan decía del ${p.startsOn} al ${p.expiresOn}`]);
       }
-      let esperado = saldoEsperado(p, plan.reservas, ACUITY_DESCUENTA_AL_RESERVAR);
+      let esperado = saldoEsperado(p, plan.reservas, descuenta);
       if (!alterado && p.clases !== null) {
         esperado += 1;
         alterado = true;
@@ -239,8 +267,10 @@ export async function aplicarPlan(db: Db, datos: DatosAcuity, o: OpcionesAplicar
       const paquete = r.codigo === null ? undefined : paquetePorCodigo.get(r.codigo);
       const studentId = idPorCorreo.get(r.correo);
       if (!classId || !paquete || !studentId) throw new ErrorAcuity([`${que} no tiene su clase, su paquete o su cuenta`]);
+      const cls = clasesBloqueadas.get(classId);
+      // Bloquearla aquí sería tarde, después de las alumnas (otro orden que el de la app): mejor no seguir.
+      if (!cls) throw new ErrorAcuity([`${que}: su clase no quedó bloqueada antes que las alumnas; vuelve a correr el seco`]);
       const bookingId = await comoErrorAcuity(`${que} no se pudo meter`, async () => {
-        const cls = clasesBloqueadas.get(classId) ?? (await lockClass(tx, classId));
         await assertNotBooked(tx, studentId, cls.id);
         const pkg = (await loadPackages(tx, studentId)).find((x) => x.id === paquete.id);
         const elegido = pkg ? pickPackage([pkg], cls.localDate, await usedThatDay(tx, studentId, cls.localDate, reglas), reglas) : null;
@@ -257,7 +287,7 @@ export async function aplicarPlan(db: Db, datos: DatosAcuity, o: OpcionesAplicar
         return hecha.bookingId;
       });
       metidas++;
-      if (o._fallarEn === metidas) throw new Error(`Falla de prueba en la reserva ${metidas}`);
+      if (prueba.fallarEn === metidas) throw new Error(`Falla de prueba en la reserva ${metidas}`);
       await tx.insert(acuityImportBooking).values({ runId: run.id, acuityId: r.idAcuity, studentId, packageId: paquete.id, bookingId, outcome: 'entro', reason: null });
     }
 
@@ -276,7 +306,8 @@ export async function aplicarPlan(db: Db, datos: DatosAcuity, o: OpcionesAplicar
     for (const { cls, liberado } of espera.values()) await (liberado ? offerFreePlaces : retryOffers)(tx, cls, reglas, now);
 
     // 5. Cuadrar dentro de la misma transacción: si algo no cuadra, se deshace todo.
-    const fallas = await cuadrar(tx, run.id, now);
+    await prueba.antesDelCuadre?.(tx, run.id);
+    const fallas = await cuadrar(tx, run.id, now, { dentroDeLaCorrida: true });
     if (fallas.length > 0) throw new ErrorAcuity(['No cuadra:', ...fallas]);
 
     return {
