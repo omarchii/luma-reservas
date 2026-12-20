@@ -1,6 +1,6 @@
 import { expect, test, type Page, type Route, type TestInfo } from '@playwright/test';
 import { fotoFija } from './capturas-comun';
-import { DUENA, RECEPCION, visit } from './helpers';
+import { DUENA, INICIO_DATOS, RECEPCION, visit } from './helpers';
 
 // H9 (plan de las pantallas de la compra en el panel): el grupo «Cobro en línea» en Ajustes › Políticas, con la escena del
 // dibujo aprobado el 2026-12-20 (1797790293-4a3b; `p16cob-cel`, `p16cob-tab`, `p16cob-pc`; DIBUJO-s.md §4): 30 min para
@@ -269,6 +269,9 @@ test.describe('Gerencia', () => {
 });
 
 test.describe('Recepción', () => {
+  // Recepción solo existe con los datos del Inicio, de Clases o de Ajustes (preparar.setup.ts): en la Red no está, y su foto
+  // va fuera de ella, como la de Políticas para Recepción (capturas-ajustes-politicas, con CAPTURAS_AJUSTES=1).
+  test.skip(!INICIO_DATOS && !process.env.CAPTURAS_CLASES && !process.env.CAPTURAS_AJUSTES, 'Sin la cuenta de Recepción (corre con CAPTURAS_AJUSTES=1)');
   test.use({ storageState: RECEPCION });
 
   test('cobro en línea, solo para ver', async ({ page }, info) => {
