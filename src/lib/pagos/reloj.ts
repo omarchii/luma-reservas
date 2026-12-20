@@ -1,6 +1,6 @@
 import { and, asc, eq, gt, inArray, isNotNull, isNull, lte, or, sql } from 'drizzle-orm';
 import type { Db, DbOrTx } from '@/db';
-import { gatewayEvent, moneyReview, payment, paymentHold, refund, sale, systemState, type Provider } from '@/db/schema';
+import { gatewayEvent, moneyReview, payment, paymentHold, refund, sale, systemState, type GatewayState, type Provider } from '@/db/schema';
 import { alumnaOrigin } from '@/lib/alumna/host';
 import { logAudit } from '@/lib/audit';
 import { inBookingTx, lockClass } from '@/lib/booking/core';
@@ -12,7 +12,7 @@ import { aRevisarTx } from '@/lib/dinero/revisar';
 import { formatMXN } from '@/lib/formato-dinero';
 import { quienDe, reembolsoFallidoTx, reembolsoHechoTx } from '@/lib/pagos/aplicar';
 import { esPasajera, reaplicarAviso } from '@/lib/pagos/aviso';
-import { cancelarCobroDe, pedirCobro } from '@/lib/pagos/cobrar';
+import { cancelarCobroDe, desmarcarVencido, marcaAlVencer, pedirCobro } from '@/lib/pagos/cobrar';
 import { conTope, conductorDe } from '@/lib/pagos/conductores';
 import type { Conductor, EstadoReembolso } from '@/lib/pagos/tipos';
 
@@ -145,17 +145,19 @@ async function vencerVentas(db: Db, now: Date): Promise<number> {
     // Venta, luego pagos (spec §9), y se vuelve a revisar bajo candado: un aviso pudo pagarla mientras se preguntaba.
     // Cada venta con su try (spec §7, como `eachClass`): la más vieja sale primera en cada vuelta, y si su falla tumbara
     // el paso, ninguna otra vencería nunca. Una falla pasajera deja la vuelta; otra se anota y sigue con la siguiente.
-    let vencidos: string[] | null;
+    let vencidos: { id: string; antes: GatewayState | null }[] | null;
     try {
       vencidos = await inBookingTx(db, async (tx) => {
         const venta = (await bloquearVentas(tx, [v.id])).get(v.id);
         if (!venta || venta.status !== 'abierta' || !venta.expiresAt || venta.expiresAt > now) return null;
         const pendientes = await tx.select({ id: payment.id }).from(payment).where(and(eq(payment.saleId, v.id), eq(payment.status, 'pendiente')));
-        const out: string[] = [];
+        const out: { id: string; antes: GatewayState | null }[] = [];
         for (const p of (await bloquearPagos(tx, pendientes.map((x) => x.id))).values()) {
           if (p.status !== 'pendiente') continue;
-          await tx.update(payment).set({ status: 'vencido', closedAt: now }).where(eq(payment.id, p.id));
-          out.push(p.id);
+          // Marcado en esta misma transacción si su cobro pudo enseñarse (hallazgo de Fable, F1): la marca se va solo con
+          // la cancelación confirmada, abajo; si el proceso muere antes, `seguimiento` lo consulta.
+          await tx.update(payment).set({ status: 'vencido', closedAt: now, ...marcaAlVencer(p) }).where(eq(payment.id, p.id));
+          out.push({ id: p.id, antes: p.gatewayState });
         }
         await tx.update(sale).set({ status: 'vencida', closedAt: now }).where(eq(sale.id, v.id));
         return out;
@@ -168,11 +170,11 @@ async function vencerVentas(db: Db, now: Date): Promise<number> {
     if (!vencidos) continue;
     vencidas++;
     // Después de la transacción (E4). Uno `en_proceso` no se deja cancelar: si se paga, es pago tardío y E2 lo entrega.
-    // De mejor esfuerzo y sin cola: si falla, se anota y la vuelta sigue; si la alumna paga ese cobro, entra como pago
-    // tardío o de más (spec §7).
-    for (const id of vencidos) {
+    // De mejor esfuerzo y sin cola: si falla, se anota y la vuelta sigue (el pago sigue marcado para `seguimiento`); si la
+    // alumna paga ese cobro, entra como pago tardío o de más (spec §7).
+    for (const { id, antes } of vencidos) {
       try {
-        await cancelarCobroDe(db, id);
+        if (await cancelarCobroDe(db, id)) await desmarcarVencido(db, id, antes);
       } catch (e) {
         console.error('[pagos] no se pudo cancelar el cobro del pago vencido', e);
       }

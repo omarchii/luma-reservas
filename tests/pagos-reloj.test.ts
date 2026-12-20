@@ -115,6 +115,30 @@ describe('vencer (spec §7, «Ventas abiertas vencidas»; plan del 3a, Ajustes S
     expect(pasarela.cancelarCobro).toHaveBeenCalledWith('ch_1');
   });
 
+  // Hallazgo de Fable (F1): el pago vence marcado `sin_respuesta` en la misma transacción que lo vence. Mientras su
+  // cancelación tarda (o si el proceso muere ahí) nadie lo lee como «cancelación confirmada»; la marca se va solo con el
+  // true de la pasarela.
+  it('el pago vence marcado mientras su cobro se cancela; la marca se va al confirmarse', async () => {
+    const v = await vence();
+    pasarela.consultarCobro.mockResolvedValue(cobroEs({ estado: 'pendiente', referencia: 'ch_1' }));
+    let durante: string | null | undefined;
+    pasarela.cancelarCobro.mockImplementationOnce(async () => {
+      durante = (await db.select({ g: payment.gatewayState }).from(payment).where(eq(payment.id, v.paymentId)))[0].g;
+      return true;
+    });
+    expect((await runPagosTick(db, NOW)).vencer).toBe(1);
+    expect(durante).toBe('sin_respuesta');
+    expect(await db.select({ status: payment.status, gatewayState: payment.gatewayState }).from(payment)).toEqual([{ status: 'vencido', gatewayState: 'no_pagado' }]);
+  });
+
+  it('un pago sin referencia vence sin marca: nunca enseñó la pieza', async () => {
+    await ventaAbiertaDePrueba(db, { studentId: ana, typeKey: '12', minutos: 30, now: min(-30), pendiente: {} });
+    pasarela.consultarCobro.mockResolvedValue(cobroEs({ estado: 'no_existe' }));
+    expect((await runPagosTick(db, NOW)).vencer).toBe(1);
+    expect(await db.select({ status: payment.status, gatewayState: payment.gatewayState }).from(payment)).toEqual([{ status: 'vencido', gatewayState: 'no_pagado' }]);
+    expect(pasarela.cancelarCobro).not.toHaveBeenCalled();
+  });
+
   it('la pasarela dice que sí se pagó: lo aplica como un aviso y no la vence', async () => {
     const v = await vence();
     pasarela.consultarCobro.mockResolvedValue(cobroEs({ estado: 'pagado', referencia: 'ch_1', montoCents: v.totalCents, cobradoEn: min(-1) }));
@@ -196,6 +220,9 @@ describe('vencer (spec §7, «Ventas abiertas vencidas»; plan del 3a, Ajustes S
       { status: 'vencida', closedAt: NOW },
     ]);
     expect(pasarela.cancelarCobro).toHaveBeenCalledTimes(1);
+    // Hallazgo de Fable (F1): el que no se pudo cancelar (como si el proceso muriera ahí) se queda marcado para
+    // `seguimiento`; el que la pasarela canceló, ya no.
+    expect((await db.select({ gatewayState: payment.gatewayState }).from(payment)).map((x) => x.gatewayState).sort()).toEqual(['no_pagado', 'sin_respuesta']);
   });
 
   it('dice pagado pero la consulta no se pudo aplicar: no vence, y la vuelve a aplicar el paso de avisos con sus esperas (revisión del dinero, 11)', async () => {

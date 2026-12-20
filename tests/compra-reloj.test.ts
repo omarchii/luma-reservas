@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
@@ -6,13 +7,15 @@ import { book } from '@/lib/booking/book';
 import { runBookingTick } from '@/lib/booking/clock';
 import { grantPackage } from '@/lib/booking/packages';
 import { joinWaitlist } from '@/lib/booking/waitlist';
+import { empezarCompra, type PedidoCompra } from '@/lib/compra/empezar';
 import type * as Aplicar from '@/lib/pagos/aplicar';
 import type * as Conductores from '@/lib/pagos/conductores';
+import { conductorDe } from '@/lib/pagos/conductores';
 import { runPagosTick } from '@/lib/pagos/reloj';
 import { PasarelaLentaError } from '@/lib/pagos/tipos';
 import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { cobroEs } from './helpers/avisos';
-import { compraDePrueba, type CompraDePruebaInput } from './helpers/compra';
+import { compraDePrueba, tipoDe, type CompraDePruebaInput } from './helpers/compra';
 import { createTestDb } from './helpers/db';
 import { pagoPendienteDePrueba } from './helpers/dinero';
 import { nuevoConductorFalso, type ConductorFalso } from './helpers/pagos-falso';
@@ -23,6 +26,8 @@ import { nuevoConductorFalso, type ConductorFalso } from './helpers/pagos-falso'
  * `consultarVencido` toman `conductorDe` del mismo módulo, así que el mock les llega.
  */
 const h = vi.hoisted(() => ({ conductor: null as unknown, fallaAplicar: null as unknown }));
+// `empezarCompra` (hallazgo de Fable, F1) con el cobro en línea encendido; el reloj no lo mira.
+vi.mock('@/lib/compra/encender', () => ({ cobrarEnLineaActivo: async () => true }));
 vi.mock('@/lib/pagos/conductores', async (importOriginal) => {
   const real = await importOriginal<typeof Conductores>();
   const dar = () => {
@@ -224,6 +229,56 @@ describe('vencer anota lo que no pudo preguntar (revisión, hallazgo 11)', () =>
       { id: a.paymentId, status: 'vencido', gatewayState: 'sin_respuesta' },
       { id: b.paymentId, status: 'vencido', gatewayState: null },
     ]));
+  });
+});
+
+// Hallazgo de Fable (F1): `vencer` deja el pago marcado `sin_respuesta` en la misma transacción que lo vence. Mientras su
+// cancelación tarda, o si el proceso muere ahí, otra compra de la alumna no nace (Fable 3 lo pregunta); con la cancelación
+// confirmada, la marca se va y ya puede.
+describe('vencer: el pago queda marcado hasta que su cancelación se confirma (Fable, F1)', () => {
+  const pedido = async (key: string): Promise<PedidoCompra> => {
+    const t = await tipoDe(db, key);
+    return { ventaId: randomUUID(), typeId: t.id, vio: { priceCents: t.priceCents, classes: t.classes, validityDays: t.validityDays } };
+  };
+  const mudo = () => {
+    const c = nuevoConductorFalso();
+    c.consultarCobro.mockRejectedValue(new PasarelaLentaError(10_000));
+    return c;
+  };
+  const vencible = () => compraDePrueba(db, { studentId: ana, now: min(-30), minutos: 30, pendiente: { referencia: 'ch_a' } });
+
+  it('mientras su cobro se cancela, otra compra dice confirmando; confirmada la cancelación, ya empieza', async () => {
+    const c = await vencible();
+    pasarela.consultarCobro.mockResolvedValue(cobroEs({ estado: 'pendiente', referencia: 'ch_a' }));
+    let durante: unknown;
+    pasarela.cancelarCobro.mockImplementationOnce(async () => {
+      durante = await empezarCompra(db, ana, await pedido('12'), NOW, { conductor: mudo() });
+      return true;
+    });
+    expect((await runPagosTick(db, NOW)).vencer).toBe(1);
+    expect(durante).toEqual({ ok: false, motivo: 'confirmando', saleId: c.saleId });
+    expect(await pago(c.paymentId!)).toMatchObject({ status: 'vencido', gatewayState: 'no_pagado' });
+    const p = await pedido('12');
+    expect(await empezarCompra(db, ana, p, NOW, { conductor: pasarela })).toEqual({ ok: true, saleId: p.ventaId, abierta: true });
+  });
+
+  it('si el proceso muere antes de cancelar su cobro: queda marcado y otra compra dice confirmando; seguimiento lo resuelve', async () => {
+    const c = await vencible();
+    pasarela.consultarCobro.mockResolvedValue(cobroEs({ estado: 'pendiente', referencia: 'ch_a' }));
+    // El conductor de la pregunta y luego, al cancelar, la falla (como si el proceso muriera antes de llamar a la pasarela).
+    vi.mocked(conductorDe)
+      .mockImplementationOnce(() => pasarela as never)
+      .mockImplementationOnce(() => {
+        throw new Error('se cayó el proceso');
+      });
+    expect((await runPagosTick(db, NOW)).vencer).toBe(1);
+    expect(pasarela.cancelarCobro).not.toHaveBeenCalled();
+    expect(await pago(c.paymentId!)).toMatchObject({ status: 'vencido', gatewayState: 'sin_respuesta' });
+    expect(await empezarCompra(db, ana, await pedido('12'), NOW, { conductor: mudo() })).toEqual({ ok: false, motivo: 'confirmando', saleId: c.saleId });
+    // `seguimiento` lo consulta a su paso de 10 minutos, lo halla vivo y lo cancela: la marca se va.
+    await runPagosTick(db, min(11));
+    expect(pasarela.cancelarCobro).toHaveBeenCalledWith('ch_a');
+    expect(await pago(c.paymentId!)).toMatchObject({ status: 'vencido', gatewayState: 'no_pagado' });
   });
 });
 

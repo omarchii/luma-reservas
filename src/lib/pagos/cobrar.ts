@@ -1,6 +1,6 @@
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import type { Db, Tx } from '@/db';
-import { payment, sale, saleLine, student, type MotivoRechazo, type Provider } from '@/db/schema';
+import { payment, sale, saleLine, student, type GatewayState, type MotivoRechazo, type Provider } from '@/db/schema';
 import { bloquearPagos, bloquearVentas } from '@/lib/dinero/candados';
 import { normalizePhone } from '@/lib/phone';
 import { isUuid } from '@/lib/validation';
@@ -15,6 +15,37 @@ import { CobroEnProcesoError, type CobroCreado, type Conductor, type PedidoCobro
  * 3. `cancelarCobroDe`, fuera de transacción: el cobro de un pago que ya no espera.
  * Crear la venta en línea es del 3b.
  */
+
+/**
+ * Hallazgo de Fable (F1): lo que se anota al vencer un pago `pendiente` cuyo cobro se va a cancelar después de la
+ * transacción. Con referencia, su cobro pudo enseñarse en la pieza (`leer.ts` la arma solo con `provider_ref`) y pagarse:
+ * queda marcado (`en_proceso` si ya lo estaba; si no, `sin_respuesta`) **en la misma transacción que lo vence**, para que
+ * nadie lea «vencido sin marca» como «cancelación confirmada» mientras esa cancelación tarda o si el proceso muere antes
+ * (Fable 3, decisiones 14 y 17, `seguimiento`). La marca se va solo con el true de `cancelarCobroDe` (`desmarcarVencido`).
+ * Sin referencia, nadie pudo pagar ese cobro (pregunta 7): vence sin marca y sin tocar lo que ya tuviera anotado.
+ */
+export function marcaAlVencer(p: { providerRef: string | null; gatewayState: GatewayState | null }): { gatewayState?: 'en_proceso' | 'sin_respuesta' } {
+  if (p.providerRef === null) return {};
+  return { gatewayState: p.gatewayState === 'en_proceso' ? 'en_proceso' : 'sin_respuesta' };
+}
+
+const MARCAS: GatewayState[] = ['en_proceso', 'sin_respuesta'];
+
+/**
+ * La pasarela confirmó la cancelación (true de `cancelarCobroDe`) del cobro de un pago que quien llama venció con
+ * `marcaAlVencer`: se le quita esa marca y vuelve a lo que tenía anotado antes de vencer (`antes`), como lo dejaba el código
+ * antes del hallazgo. Si ya estaba marcado antes de vencer (una consulta sin respuesta o en proceso), la marca se queda para
+ * `seguimiento`, como antes. Un pago que ya no está `vencido` o ya no está marcado no se toca. Un UPDATE de una sola fila,
+ * sin otro candado (como `anotarSinConfirmar`). Si falla, la marca se queda (el lado seguro: `seguimiento` lo consulta).
+ */
+export async function desmarcarVencido(db: Db, paymentId: string, antes: GatewayState | null): Promise<void> {
+  if (antes !== null && MARCAS.includes(antes)) return;
+  await db
+    .update(payment)
+    .set({ gatewayState: antes })
+    .where(and(eq(payment.id, paymentId), eq(payment.status, 'vencido'), inArray(payment.gatewayState, MARCAS)))
+    .catch((e: unknown) => console.error(`[pagos] no se pudo quitar la marca del pago ${paymentId} con su cobro ya cancelado`, e));
+}
 
 export type MotivoCobroNoVale = 'no_existe' | 'no_espera' | 'sin_monto' | 'sin_pasarela' | 'forma';
 
@@ -37,8 +68,9 @@ const esperaPago = (v: { status: string; channel: string; expiresAt: Date | null
 /**
  * El pago `pendiente` de una venta en línea o por link. Bloquea la venta y luego su pendiente (spec §9: 4 y 5; sin caja,
  * porque no crea movimientos de caja). Si ya había uno pendiente, pasa a `vencido` en esta misma transacción y sale en
- * `anterior` con su referencia: quien llama cancela ese cobro **después** del commit (`cancelarCobroDe`). Si aun así se
- * paga, entra como pago de más (spec §8.5, B2). La pasarela no se llama aquí.
+ * `anterior` con su referencia: quien llama cancela ese cobro **después** del commit (`cancelarCobroDe`); vence marcado
+ * (`marcaAlVencer`) hasta que la pasarela confirme esa cancelación. Si aun así se paga, entra como pago de más (spec §8.5,
+ * B2). La pasarela no se llama aquí.
  */
 export async function nuevoPagoPendienteTx(
   tx: Tx,
@@ -72,7 +104,7 @@ export async function nuevoPagoPendienteTx(
     // Con la venta bloqueada nadie más lo mueve; se bloquea igual y se vuelve a leer (leer primero, bloquear después).
     const fila = (await bloquearPagos(tx, [pendiente.id])).get(pendiente.id);
     if (fila?.status === 'pendiente') {
-      await tx.update(payment).set({ status: 'vencido', closedAt: now }).where(eq(payment.id, fila.id));
+      await tx.update(payment).set({ status: 'vencido', closedAt: now, ...marcaAlVencer(fila) }).where(eq(payment.id, fila.id));
       anterior = { paymentId: fila.id, referencia: fila.providerRef };
     }
   }
@@ -142,9 +174,9 @@ export async function pedirCobro(db: Db, paymentId: string, now: Date, opts: Opc
     }
   }
 
-  let estado: string;
+  let anotado: Anotado;
   try {
-    estado = await anotarReferencia(db, pago.id, referencia);
+    anotado = await anotarReferencia(db, pago.id, referencia);
   } catch (err) {
     // Otro pedirCobro ya anotó otra referencia (dos a la vez pasada la ventana de la clave, cada uno con el suyo): el
     // cobro que pidió este no lo va a ver nadie y se cancela. Solo en ese caso: ante otra falla al anotar, el cobro es
@@ -152,15 +184,18 @@ export async function pedirCobro(db: Db, paymentId: string, now: Date, opts: Opc
     if (creado && err instanceof OtraReferenciaError) await cancelarCobroDeMas(conductor, creado.referencia, pago.id, opts.topeMs);
     throw err;
   }
-  if (estado === 'pendiente') return creado;
-  // Un pagado nunca se cancela (spec §4); uno que venció o falló mientras se pedía, sí: ya no espera.
-  if (estado !== 'pagado') await cancelarCobroDe(db, pago.id, opts);
+  if (anotado.estado === 'pendiente') return creado;
+  // Un pagado nunca se cancela (spec §4); uno que venció o falló mientras se pedía, sí: ya no espera. Si al anotar quedó
+  // marcado (vencido sin referencia hasta ahora), la marca se va solo con la cancelación confirmada (hallazgo de Fable, F1).
+  if (anotado.estado !== 'pagado' && (await cancelarCobroDe(db, pago.id, opts)) && anotado.marcado) await desmarcarVencido(db, pago.id, anotado.antes);
   return null;
 }
 
 /**
  * Cancela en la pasarela el cobro de un pago que ya no espera (spec §4 y §8.5: después de la transacción que lo venció).
- * Nunca uno `pagado` ni uno `pendiente`. Sin referencia: false (nadie pudo pagar ese cobro). Si la pasarela no confirma, da
+ * Nunca uno `pagado` ni uno `pendiente`. Sin referencia: false (nadie pudo pagar ese cobro). Confirmada (true), no anota
+ * nada: la marca que le dejó quien lo venció (`marcaAlVencer`) la quita él (`desmarcarVencido`; hallazgo de Fable, F1), y
+ * `consultarVencido` la suya (decisión 16). Si la pasarela no confirma, da
  * false y deja el pago vencido en `en_proceso` (`CobroEnProcesoError`) o `sin_respuesta` (otro error, el tope, un `false`
  * sin error: el simulado lo da con el cobro ya pagado, revisión de K2, decisión 13; o sin conductor para su pasarela, que
  * tampoco canceló nada: revisión de K2, segunda vuelta), que `seguimiento` consulta: si aun así se paga, entra como pago
@@ -252,6 +287,9 @@ class OtraReferenciaError extends Error {
   }
 }
 
+/** Lo que deja `anotarReferencia`: el estado del pago y, si lo marcó al anotar, lo que tenía antes. */
+type Anotado = { estado: string; marcado: boolean; antes: GatewayState | null };
+
 /** Cómo cerrar el pago al anotar, cuando la pasarela dice que su cobro ya no sirve: como lo deja su aviso (E2). */
 type Cierre = { estado: 'fallido' | 'vencido'; codigoFallo: MotivoRechazo | null; now: Date };
 
@@ -259,20 +297,25 @@ type Cierre = { estado: 'fallido' | 'vencido'; codigoFallo: MotivoRechazo | null
  * Anota la referencia en su propia transacción corta, con solo el candado del pago (spec §9: 5; nada después). Si el
  * aviso ya la anotó (lo encontró por `pagoId`), es la misma y no la vuelve a escribir. Con `cierre`, un pago que sigue
  * `pendiente` pasa además a `fallido` (con su motivo) o `vencido`, con `closed_at`, en la misma transacción; uno que
- * ya no está `pendiente` (lo movió su aviso o el reloj) no se toca. Devuelve el estado del pago al terminar.
+ * ya no está `pendiente` (lo movió su aviso o el reloj) no se toca. Sin `cierre`, un pago que ya venció sin referencia (lo
+ * venció otro intento o el reloj mientras se pedía) recibe con ella su marca (`marcaAlVencer`): su cobro está vivo allá y
+ * `pedirCobro` lo cancela enseguida (hallazgo de Fable, F1). Devuelve el estado del pago al terminar y, si lo marcó, lo
+ * que tenía anotado antes (para `desmarcarVencido`).
  */
-async function anotarReferencia(db: Db, paymentId: string, referencia: string, cierre?: Cierre): Promise<string> {
+async function anotarReferencia(db: Db, paymentId: string, referencia: string, cierre?: Cierre): Promise<Anotado> {
   return db.transaction(async (tx) => {
     const fila = (await bloquearPagos(tx, [paymentId])).get(paymentId);
     if (!fila) throw new Error(`El pago ${paymentId} ya no está`);
     if (fila.providerRef !== null && fila.providerRef !== referencia) throw new OtraReferenciaError(paymentId, fila.providerRef, referencia);
     const cerrar = cierre !== undefined && fila.status === 'pendiente';
+    const marcar = cierre === undefined && fila.providerRef === null && fila.status === 'vencido';
     const cambios = {
       ...(fila.providerRef === null && { providerRef: referencia }),
+      ...(marcar && marcaAlVencer({ providerRef: referencia, gatewayState: fila.gatewayState })),
       ...(cerrar && { status: cierre.estado, closedAt: cierre.now }),
       ...(cerrar && cierre.estado === 'fallido' && { failureCode: cierre.codigoFallo ?? fila.failureCode }),
     };
     if (Object.keys(cambios).length > 0) await tx.update(payment).set(cambios).where(eq(payment.id, paymentId));
-    return cerrar ? cierre.estado : fila.status;
+    return { estado: cerrar ? cierre.estado : fila.status, marcado: marcar, antes: fila.gatewayState };
   });
 }

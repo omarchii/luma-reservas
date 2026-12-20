@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
 import { payment, sale, simulatedCharge, student } from '@/db/schema';
 import { appBaseUrl } from '@/lib/email/assets';
-import { CobroNoValeError, cancelarCobroDe, nuevoPagoPendienteTx, pedirCobro, type MotivoCobroNoVale } from '@/lib/pagos/cobrar';
+import { CobroNoValeError, cancelarCobroDe, desmarcarVencido, nuevoPagoPendienteTx, pedirCobro, type MotivoCobroNoVale } from '@/lib/pagos/cobrar';
 import { conductorDe } from '@/lib/pagos/conductores';
 import { CobroEnProcesoError, PasarelaLentaError, type Conductor } from '@/lib/pagos/tipos';
 import { makeStudent, makeStudio } from './helpers/booking';
@@ -64,6 +64,9 @@ describe('nuevoPagoPendienteTx: un solo pago pendiente por venta (spec §3.3, §
       { id: b.paymentId, status: 'pendiente' },
     ]);
     expect((await pagoDe(a.paymentId)).closedAt?.getTime()).toBe(t2.getTime());
+    // Hallazgo de Fable (F1): con referencia, vence marcado en la misma transacción (lo desmarca quien llama, con la
+    // cancelación confirmada: `desmarcarVencido`).
+    expect(await pagoDe(a.paymentId)).toMatchObject({ status: 'vencido', gatewayState: 'sin_respuesta' });
     expect(await cancelarCobroDe(db, a.paymentId)).toBe(true);
     expect(await simulado().consultarCobro({ referencia: creado!.referencia })).toMatchObject({ estado: 'vencido' });
     // Uno que aún espera no se cancela.
@@ -76,6 +79,8 @@ describe('nuevoPagoPendienteTx: un solo pago pendiente por venta (spec §3.3, §
     const a = await nuevo(saleId, t1);
     const b = await nuevo(saleId, new Date(t1.getTime() + MIN));
     expect(b.anterior).toEqual({ paymentId: a.paymentId, referencia: null });
+    // Sin referencia nunca enseñó la pieza (`leer.ts` la arma solo con `provider_ref`): vence sin marca.
+    expect(await pagoDe(a.paymentId)).toMatchObject({ status: 'vencido', gatewayState: null });
     expect(await cancelarCobroDe(db, a.paymentId)).toBe(false);
   });
 
@@ -198,6 +203,7 @@ describe('pedirCobro: primero guardar, luego llamar, luego anotar (spec §7)', (
     const t1 = new Date();
     const a = await nuevo(saleId, t1);
     const sim = simulado();
+    let marcaAlCancelar: string | null | undefined;
     const conOtroIntento: Conductor = {
       ...sim,
       crearCobro: async (p) => {
@@ -205,9 +211,16 @@ describe('pedirCobro: primero guardar, luego llamar, luego anotar (spec §7)', (
         await nuevo(saleId, new Date(t1.getTime() + MIN));
         return r;
       },
+      // Hallazgo de Fable (F1): al anotar la referencia de un pago ya vencido, queda marcado hasta que se confirme la cancelación.
+      cancelarCobro: async (ref) => {
+        marcaAlCancelar = (await pagoDe(a.paymentId)).gatewayState;
+        return sim.cancelarCobro(ref);
+      },
     };
     expect(await pedirCobro(db, a.paymentId, t1, { volverA: VOLVER, conductor: conOtroIntento })).toBeNull();
-    expect(await pagoDe(a.paymentId)).toMatchObject({ status: 'vencido', providerRef: `sim-tarjeta-${a.paymentId}` });
+    expect(marcaAlCancelar).toBe('sin_respuesta');
+    // Confirmada la cancelación, vuelve a lo que tenía antes de anotar (nada).
+    expect(await pagoDe(a.paymentId)).toMatchObject({ status: 'vencido', providerRef: `sim-tarjeta-${a.paymentId}`, gatewayState: null });
     expect(await sim.consultarCobro({ pagoId: a.paymentId })).toMatchObject({ estado: 'vencido' });
   });
 
@@ -428,9 +441,42 @@ describe('cancelarCobroDe: lo que la pasarela no confirma se sigue', () => {
     expect(await pagoDe(a.paymentId)).toMatchObject({ status: 'vencido', gatewayState: null });
   });
 
-  it('confirmada: true, y no anota nada', async () => {
+  // Hallazgo de Fable (F1): `vencidoConCobro` lo vence con referencia y queda marcado `sin_respuesta`; `cancelarCobroDe`
+  // confirmada no toca nada (antes: «no anota nada», con el pago sin marca). La marca la quita quien lo venció.
+  it('confirmada: true, y no anota nada (la marca de quien lo venció se queda hasta `desmarcarVencido`)', async () => {
     const id = await vencidoConCobro();
+    expect(await pagoDe(id)).toMatchObject({ status: 'vencido', gatewayState: 'sin_respuesta' });
     expect(await cancelarCobroDe(db, id, { conductor: simulado() })).toBe(true);
-    expect(await pagoDe(id)).toMatchObject({ status: 'vencido', gatewayState: null });
+    expect(await pagoDe(id)).toMatchObject({ status: 'vencido', gatewayState: 'sin_respuesta' });
+  });
+});
+
+describe('desmarcarVencido: con la cancelación confirmada, la marca del vencido se va (hallazgo de Fable, F1)', () => {
+  async function marcado() {
+    const saleId = await abrir();
+    const t1 = new Date();
+    const a = await nuevo(saleId, t1);
+    await pedirCobro(db, a.paymentId, t1, { volverA: VOLVER });
+    await nuevo(saleId, new Date(t1.getTime() + MIN)); // vence a, marcado
+    return a.paymentId;
+  }
+
+  it.each([null, 'no_pagado', 'rechazado'] as const)('vuelve a lo que tenía antes de vencer (%s)', async (antes) => {
+    const id = await marcado();
+    await desmarcarVencido(db, id, antes);
+    expect(await pagoDe(id)).toMatchObject({ status: 'vencido', gatewayState: antes });
+  });
+
+  it.each(['en_proceso', 'sin_respuesta'] as const)('si ya estaba marcado antes de vencer (%s), la marca se queda para seguimiento', async (antes) => {
+    const id = await marcado();
+    await desmarcarVencido(db, id, antes);
+    expect(await pagoDe(id)).toMatchObject({ status: 'vencido', gatewayState: 'sin_respuesta' });
+  });
+
+  it('uno que ya no está marcado (lo resolvió una consulta) no se toca', async () => {
+    const id = await marcado();
+    await db.update(payment).set({ gatewayState: 'rechazado' }).where(eq(payment.id, id));
+    await desmarcarVencido(db, id, null);
+    expect(await pagoDe(id)).toMatchObject({ status: 'vencido', gatewayState: 'rechazado' });
   });
 });
