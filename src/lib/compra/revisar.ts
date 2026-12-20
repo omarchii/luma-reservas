@@ -2,6 +2,7 @@ import { and, desc, eq, inArray, isNull, lte, or } from 'drizzle-orm';
 import type { Db, DbOrTx } from '@/db';
 import { payment, sale } from '@/db/schema';
 import { inBookingTx, lockClasses, lockStudentRow } from '@/lib/booking/core';
+import { tieneVencidoEnElAire } from '@/lib/pagos/reloj';
 import type { Conductor } from '@/lib/pagos/tipos';
 import { isUuid } from '@/lib/validation';
 import { consultarPago, consultarVencido, type ConsultaPago } from './consultar';
@@ -74,9 +75,12 @@ export async function revisarCompra(
   // El lugar en cero (spec 3b §5.6): pagado → lo usa la entrega (N1); en proceso o sin respuesta → hasta 2 minutos más;
   // no → vencido. Solo con la respuesta que pidió ella misma, ya pasado el cero (revisión, hallazgo 9): una guardada pudo
   // pedirse antes del cero y la alumna pagar después. Sin turno no se cierra: lo cierra el reloj (N2) o la siguiente revisión.
+  // Como `lugares` (decisión 17; Fable 5, F1): un pago anterior de esta venta `vencido` y marcado en proceso o sin respuesta
+  // puede entrar todavía, así que con él también espera los 2 minutos, aunque el último diga no pagado.
   const lugar = await lugarDeVenta(db, saleId);
   if (consulta && consulta.tipo !== 'pagado' && lugar?.status === 'apartado' && lugar.expiresAt <= now) {
-    const espera = SIN_RESOLVER.has(consulta.tipo) && now.getTime() < lugar.expiresAt.getTime() + ESPERA_LUGAR_MS;
+    const enGracia = now.getTime() < lugar.expiresAt.getTime() + ESPERA_LUGAR_MS;
+    const espera = enGracia && (SIN_RESOLVER.has(consulta.tipo) || (await tieneVencidoEnElAire(db, saleId)));
     if (!espera) {
       // Clase y luego alumna (spec 3 §9): ofrecerlo a la fila necesita la clase bloqueada. Si otro ya lo cerró, no hace nada.
       await inBookingTx(db, async (tx) => {

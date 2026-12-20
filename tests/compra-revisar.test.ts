@@ -195,6 +195,21 @@ describe('revisarCompra: el lugar en cero (spec 3b §5.6)', () => {
     expect(await lugarDe(c.holdId!)).toMatchObject({ status: 'vencido', closeReason: 'tiempo' });
   });
 
+  // Fable 5 (F1), como `lugares` (decisión 17): un pago anterior de esta venta, `vencido` y marcado en proceso o sin
+  // respuesta, puede entrar todavía. Con el último `no_pagado`, el lugar espera igual sus 2 minutos; después, vencido.
+  it.each(['en_proceso', 'sin_respuesta'] as const)('con un pago anterior vencido marcado %s: espera los 2 minutos aunque el último diga no pagado', async (quedo) => {
+    const c = await porPagar(new Date(now.getTime() - SEG));
+    // El pago 1 venció con su cancelación sin confirmar («Intentar otra vez»); el pendiente de ahora es el pago 2.
+    await db.update(payment).set({ status: 'vencido', closedAt: new Date(now.getTime() - 2 * 60 * SEG), gatewayState: quedo }).where(eq(payment.id, c.paymentId));
+    await db.insert(payment).values({ saleId: c.saleId, method: 'en_linea', amountCents: c.totalCents, status: 'pendiente', provider: 'simulado', providerRef: 'ch_ana_2', excess: false, createdAt: new Date(now.getTime() - 2 * 60 * SEG) });
+    pasarela.consultarCobro.mockResolvedValue(cobroEs({ estado: 'pendiente', referencia: 'ch_ana_2' }));
+    await revisarCompra(db, ana, c.saleId, now, { conductor: pasarela });
+    expect(pasarela.consultarCobro).toHaveBeenCalledWith({ referencia: 'ch_ana_2', pagoId: expect.any(String) });
+    expect((await lugarDe(c.holdId!)).status).toBe('apartado');
+    await revisarCompra(db, ana, c.saleId, new Date(now.getTime() + 2 * 60 * SEG), { conductor: pasarela });
+    expect(await lugarDe(c.holdId!)).toMatchObject({ status: 'vencido', closeReason: 'tiempo' });
+  });
+
   it('con tiempo: no toca el lugar', async () => {
     const hasta = new Date(now.getTime() + 5 * 60 * SEG);
     const c = await porPagar(hasta);
