@@ -883,6 +883,46 @@ describe('compararExports: comparar corre con LÜMA ya abierto', () => {
     ]);
   });
 
+  it('código vencido: la dueña cancela su única reserva y el paquete ya no se trae: se cancela y queda en 0, sin regalarle la clase', () => {
+    const vencido = paquete({ venceEl: '2026-12-20' });
+    const deBea = reserva({ idAcuity: 'B-1', correo: 'bea@ejemplo.mx', fecha: '2027-01-05' });
+    const antes = datos({ paquetes: [vencido], reservas: [reserva(), deBea] });
+    const despues = datos({ paquetes: [vencido], reservas: [reserva({ cancelada: true }), deBea] });
+    const lista = ciclo(antes, despues);
+    expect(lista.map((d) => [d.tipo, d.correo, d.queHacer, d.acciones])).toEqual([
+      [
+        'reserva_cancelada', 'ana@ejemplo.mx', 'Cancelarle en el panel la clase del 4 de enero a las 8:00 AM, sin cobrarle',
+        [{ hacer: 'cancelar', correo: 'ana@ejemplo.mx', fecha: '2027-01-04', hora: '08:00' }],
+      ],
+      [
+        'restantes', 'ana@ejemplo.mx',
+        'Ajustar en el panel su paquete «8 clases» (vence el 4 de enero): que le queden 0 clases (en Acuity venció el 20 de diciembre). ' +
+          'Antes, el panel debe decir que le queda 1 clase y que vence el 4 de enero',
+        [{ hacer: 'ajustar', correo: 'ana@ejemplo.mx', codigo: 'P-1', quedan: 0, debeDecir: { quedan: 1, vence: '2027-01-04' } }],
+      ],
+      [
+        'reserva_revisar', 'bea@ejemplo.mx',
+        'Revisar con ella la clase del 5 de enero a las 8:00 AM: su reserva usa un paquete que no se trajo ' +
+          '(Venció el 20 de diciembre en Acuity y su dueña no reserva con él desde el corte; las reservas de otras con él van a la lista de recepción)',
+        [],
+      ],
+    ]);
+  });
+
+  it('código vencido: la reserva de otra no invita a dársela a la dueña', () => {
+    const vencido = paquete({ venceEl: '2026-12-20' });
+    const antes = datos({ paquetes: [vencido] });
+    const despues = datos({ paquetes: [vencido], reservas: [reserva(), reserva({ idAcuity: 'B-1', correo: 'bea@ejemplo.mx', fecha: '2027-01-05' })] });
+    expect(textos(ciclo(antes, despues))).toEqual([
+      'Revisar con ella la clase del 5 de enero a las 8:00 AM: usaba el paquete P-1 de ana@ejemplo.mx, que venció el 20 de diciembre en Acuity: ' +
+        'la clase no se le da a nadie; venderle o reservarle con su propio paquete',
+    ]);
+    // Con un código vigente, el texto de siempre (Acuity le descontó la clase de la otra: le quedan 4).
+    expect(textos(comparar(datos(), datos({ paquetes: [paquete({ restantes: 4 })], reservas: [reserva(), reserva({ idAcuity: 'B-1', correo: 'bea@ejemplo.mx', fecha: '2027-01-05' })] })))).toEqual([
+      'Revisar con ella la clase del 5 de enero a las 8:00 AM: reservó con el paquete de ana@ejemplo.mx',
+    ]);
+  });
+
   it('el panel deja de 0 a 200 clases: más va a mano', () => {
     const lista = ciclo(datos(), datos({ paquetes: [paquete({ restantes: 250 })] }));
     expect(lista.map((d) => [d.tipo, d.antes, d.despues, d.queHacer, d.acciones])).toEqual([

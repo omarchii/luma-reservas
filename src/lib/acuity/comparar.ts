@@ -67,7 +67,8 @@ export type Comparacion = { diferencias: Diferencia[]; pendientes: Pendiente[]; 
 export type OpcionesComparar = { ahora: Date; cancelarHoras: number; ilimitadoPorDia: number; descuentaAlReservar?: boolean };
 
 type Motivo = 'entra' | 'codigo_ajeno' | 'codigo_no_traido' | 'sin_pago' | 'cuenta_no_traida' | 'sin_correo';
-type Cita = { r: ReservaAcuity; correo: string; codigo: string | null; motivo: Motivo; detalle: string };
+/** `vencioEl`: de `codigo_ajeno`, si el paquete de la otra ya había vencido en Acuity antes del corte. */
+type Cita = { r: ReservaAcuity; correo: string; codigo: string | null; motivo: Motivo; detalle: string; vencioEl?: string };
 
 const NO_ESTABA = 'no estaba';
 const HORA_MS = 3_600_000;
@@ -103,8 +104,8 @@ function importar(crudo: DatosAcuity, tipos: TipoLuma[], corte: string, descuent
   for (const r of datos.reservas) {
     if (r.cancelada || r.fecha < corte || !grupo.has(r.tipo)) continue;
     const correo = ali(r.correo);
-    const cita = (motivo: Motivo, codigo: string | null = null, detalle = '') =>
-      citas.set(r.idAcuity, { r, correo, codigo, motivo, detalle });
+    const cita = (motivo: Motivo, codigo: string | null = null, detalle = '', vencioEl?: string) =>
+      citas.set(r.idAcuity, { r, correo, codigo, motivo, detalle, ...(vencioEl ? { vencioEl } : {}) });
     const pagada = r.pagada || r.pagadoEnLineaCents > 0;
     if (r.codigo === '' && !pagada) cita('sin_pago');
     else if (correo === '') cita('sin_correo');
@@ -113,7 +114,7 @@ function importar(crudo: DatosAcuity, tipos: TipoLuma[], corte: string, descuent
     else {
       const p = paquetes.get(r.codigo);
       if (p && p.correo === correo) cita('entra', r.codigo);
-      else if (p) cita('codigo_ajeno', r.codigo, p.correo);
+      else if (p) cita('codigo_ajeno', r.codigo, p.correo, p.venceAcuity !== null && p.venceAcuity < corte ? p.venceAcuity : undefined);
       else {
         const fuera = plan.fuera.find((f) => f.codigo === r.codigo);
         cita('codigo_no_traido', r.codigo, fuera?.motivo ?? (crudos.has(r.codigo) ? 'falta decidirlo' : 'no sale en el export'));
@@ -132,7 +133,13 @@ function importar(crudo: DatosAcuity, tipos: TipoLuma[], corte: string, descuent
 function revisar(c: Cita): string {
   const clase = `la clase del ${cuando(c.r)}`;
   switch (c.motivo) {
-    case 'codigo_ajeno': return `Revisar con ella ${clase}: reservó con el paquete de ${c.detalle}`;
+    case 'codigo_ajeno':
+      // Decisión A del código vencido: lo de otras no se le suma a la dueña.
+      if (c.vencioEl) {
+        return `Revisar con ella ${clase}: usaba el paquete ${c.codigo} de ${c.detalle}, que venció el ${diaDeMes(c.vencioEl)} en Acuity: ` +
+          'la clase no se le da a nadie; venderle o reservarle con su propio paquete';
+      }
+      return `Revisar con ella ${clase}: reservó con el paquete de ${c.detalle}`;
     case 'codigo_no_traido': return `Revisar con ella ${clase}: su reserva usa un paquete que no se trajo (${c.detalle})`;
     case 'cuenta_no_traida': return `Atender a mano ${clase}: su cuenta no se trajo`;
     case 'sin_correo': return `Revisar ${clase}: no tiene correo en Acuity`;
@@ -330,8 +337,10 @@ export function compararExports(antes: DatosAcuity, despues: DatosAcuity, corte:
     for (const previo of A.paquetes.values()) {
       if (D.paquetes.has(previo.codigo) || esSuelta(previo.codigo)) continue;
       const crudo = D.crudos.get(previo.codigo);
-      // Ya no se trae porque no le queda nada (R = 0 y sin reservas): debe quedar en 0.
-      if (crudo && crudo.restantes !== 'ilimitado' && crudo.restantes <= 0 && previo.clases !== null) {
+      // Ya no se trae porque no le queda nada (R = 0 y sin reservas, o vencido antes del corte y sin reservas de su dueña: del
+      // vencido, el R de Acuity no cuenta): debe quedar en 0. El Ilimitado vencido va a mano.
+      const vencioAntes = crudo !== undefined && crudo.venceEl !== null && crudo.venceEl < corte;
+      if (crudo && previo.clases !== null && (vencioAntes || (crudo.restantes !== 'ilimitado' && crudo.restantes <= 0))) {
         ajustables.push({ codigo: previo.codigo, quedan: 0, vence: previo.expiresOn });
         continue;
       }
@@ -496,6 +505,8 @@ export function compararExports(antes: DatosAcuity, despues: DatosAcuity, corte:
 
     // 6. Las clases que le quedan, con el número final; los paquetes que no se pueden ajustar solos van a mano.
     const nota = (codigo: string) => {
+      const vencio = D.crudos.get(codigo)?.venceEl;
+      if (vencio && vencio < corte) return ` (en Acuity venció el ${diaDeMes(vencio)})`;
       const de = A.crudos.get(codigo)?.restantes;
       const a = D.crudos.get(codigo)?.restantes;
       if (typeof a !== 'number') return '';
