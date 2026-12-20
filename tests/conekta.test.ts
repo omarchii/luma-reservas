@@ -333,6 +333,12 @@ describe('el 200 de cancelar se cree solo sin cargos vivos (revisión aparte de 
     await expect(conductor([limpia(), { status: 200, json: ordenCreada({ payment_status: 'canceled', charges: undefined }) }]).c.cancelarCobro(ORD)).rejects.toBeInstanceOf(CobroEnProcesoError);
     await expect(conductor([limpia(), { status: 200, json: ordenCreada({ payment_status: 'canceled', charges: { object: 'list', has_more: false, data: [cargoPagado] } }) }]).c.cancelarCobro(ORD)).rejects.toBeInstanceOf(CobroEnProcesoError);
   });
+  it('un 200 que sigue pending_payment con un cargo en curso es en proceso, no «sin respuesta» (revisión de Q2, segunda vuelta, MENOR 1)', async () => {
+    const enCurso = { ...cargoPagado, status: 'pending_confirmation', paid_at: null };
+    await expect(conductor([limpia(), { status: 200, json: ordenCreada({ payment_status: 'pending_payment', charges: { object: 'list', has_more: false, data: [enCurso] } }) }]).c.cancelarCobro(ORD)).rejects.toBeInstanceOf(CobroEnProcesoError);
+    // Sin cargos vivos y sin decir cancelada, sigue sin confirmar nada: ConektaError, no en proceso ni true.
+    await expect(conductor([limpia(), { status: 200, json: ordenCreada({ payment_status: 'pending_payment' }) }]).c.cancelarCobro(ORD)).rejects.toBeInstanceOf(ConektaError);
+  });
   it('sin cargos y con estado desconocido se intenta cancelar (no se queda atorada)', async () => {
     const a = conductor([{ status: 200, json: ordenCreada({ payment_status: 'algo_nuevo' }) }, { status: 200, json: ordenCreada({ payment_status: 'voided' }) }]);
     expect(await a.c.cancelarCobro(ORD)).toBe(true);

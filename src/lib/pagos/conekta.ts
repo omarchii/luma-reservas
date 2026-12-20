@@ -250,11 +250,12 @@ export function conductorConekta(cfg: ConfigConekta, opts: { fetch?: typeof fetc
       // con otro estado, un 404, un 402 o cualquier otro código no confirma nada: lanza, y `cancelarCobroDe` lo deja en
       // seguimiento (revisión «Dinero: nunca suponer», hallazgo 2).
       const o = revisarOrden(exigirOk(r), referencia);
-      if (!['canceled', 'voided'].includes(String(o.payment_status))) throw new ConektaError(r.status, 'cancelacion_sin_confirmar');
-      // Y la misma revisión que antes de cancelar: si el banco autorizó entre la consulta y la cancelación, o si un 3D Secure
-      // no da el 428, no se sabe qué contesta Conekta (investigación, renglón 373). Con un cargo vivo o la lista que no se sabe
-      // entera, en proceso: nunca «cancelada» sin verlo (revisión aparte de Q2, IMPORTANTE 1).
+      // Primero la misma revisión que antes de cancelar: si el banco autorizó entre la consulta y la cancelación, o si un 3D
+      // Secure no da el 428, no se sabe qué contesta Conekta (investigación, renglón 373). Pagada, con un cargo vivo o con la
+      // lista que no se sabe entera, en proceso, diga lo que diga el estado: nunca «cancelada» sin verlo (revisión aparte de
+      // Q2, IMPORTANTE 1), y tampoco «sin respuesta» si se ve un cargo en curso (segunda vuelta, MENOR 1).
       if (cobroVivo(o)) throw new CobroEnProcesoError(referencia);
+      if (!['canceled', 'voided'].includes(String(o.payment_status))) throw new ConektaError(r.status, 'cancelacion_sin_confirmar');
       return true;
     },
 
