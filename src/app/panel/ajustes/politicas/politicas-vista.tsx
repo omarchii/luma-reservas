@@ -1,18 +1,31 @@
 'use client';
 
-import { Bell, Calendar, ChevronRight, CirclePause, CircleX, Clock, Lock, RefreshCw, Search, Settings2, Star, Users } from 'lucide-react';
+import { Bell, Calendar, ChevronRight, CirclePause, CircleX, Clock, CreditCard, Lock, RefreshCw, Search, Settings2, Star, TriangleAlert, Users } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useRef, useState, type ReactNode } from 'react';
 import { Entra } from '@/components/kit/entra';
 import { avisarListo } from '@/components/panel/listo';
 import { Switch } from '@/components/ui/switch';
+import type { LecturaCobroEnLinea } from '@/lib/compra/ajuste-cobro';
 import type { LecturaPoliticas, ReglaAjuste } from '@/lib/equipo/politicas';
 import { intentar, loNuevo, refrescaSiChoca, textoDeFallo } from '@/lib/panel/ajustes-comun';
+import {
+  MOTIVO_TEXTO,
+  RENGLON_COBRAR,
+  RENGLON_COBRO,
+  RENGLON_FORMAS,
+  RENGLON_LUGAR,
+  TITULO_GRUPO,
+  formasTexto,
+  minTexto,
+  tocanLasFormas,
+} from '@/lib/panel/ajustes/cobro-en-linea';
 import { metasTexto, programadoTexto, textoListo, valorTexto, type ReglaInterruptor } from '@/lib/panel/ajustes/politicas';
 import { cn } from '@/lib/utils';
 import { cambiarReglaAction } from '../actions';
 import { HojaMetas } from './hoja-metas';
 import { HojaRegla } from './hoja-regla';
+import { HojaFormas, HojaMinutos, HojaPregunta } from './hojas-cobro';
 
 /** El ícono de cada grupo: el de lucide más parecido al del dibujo (`POL`, p3-linea.js:219-235; libre-base.js; `cal`, liso). */
 const ICONO_GRUPO: Readonly<Record<string, ReactNode>> = {
@@ -59,7 +72,14 @@ function Circulo({ children }: { children: ReactNode }) {
   return <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-background text-ink inset-ring inset-ring-line [&>svg]:size-5 [&>svg]:stroke-[1.8]">{children}</span>;
 }
 
+/** En tableta (600 a 1023) va en la columna de siempre, de 560, al centro (`.p13-tab.p16b`, p16b.css:7; como «Por revisar»). */
+const COLUMNA_TABLETA = 'min-[600px]:max-lg:mx-auto min-[600px]:max-lg:w-full min-[600px]:max-lg:max-w-[35rem]';
+/** El grupo «Cobro en línea» (H9): va primero (dibujo aprobado el 2026-12-20, 1797790293-4a3b, `p16cob`, «como abre»). */
+const COBRO = 'cob';
+
+/** La hoja abierta: una regla de Políticas (`clave`) o una de «Cobro en línea» (`cobro`). */
 type Hoja = { clave: string; abierta: boolean; n: number };
+type HojaCobro = 'encender' | 'apagar' | 'formas' | 'cobro' | 'lugar';
 const sin = <T,>(m: Record<string, T>, clave: string): Record<string, T> => Object.fromEntries(Object.entries(m).filter(([k]) => k !== clave));
 
 /**
@@ -67,9 +87,10 @@ const sin = <T,>(m: Record<string, T>, clave: string): Record<string, T> => Obje
  * abiertos en dos columnas que se acomodan cada una por su lado (p3-linea.css:192-193). Es CSS (`lg:`): no espera a saber
  * el ancho. «Para seguimiento» va al final, como lo trae el servidor (grupo F, `e3-seguimiento`).
  */
-export function PoliticasVista({ lectura, conTerminos }: { lectura: LecturaPoliticas; conTerminos: boolean }) {
+export function PoliticasVista({ lectura, cobro, conTerminos }: { lectura: LecturaPoliticas; cobro: LecturaCobroEnLinea; conTerminos: boolean }) {
   const router = useRouter();
-  const [abierto, setAbierto] = useState<string | null>('cancelar');
+  // En celular, al llegar va abierto «Cobro en línea», el primero (`ab = S.ui.pg || 'cob'`, p16b.js).
+  const [abierto, setAbierto] = useState<string | null>(COBRO);
   const [hoja, setHoja] = useState<Hoja | null>(null);
   // Lo que el interruptor ya enseña mientras contesta el servidor (spec 9: «cambian al instante»). Se borra con la lectura nueva.
   const [enCamino, setEnCamino] = useState<Record<string, boolean>>({});
@@ -95,6 +116,8 @@ export function PoliticasVista({ lectura, conTerminos }: { lectura: LecturaPolit
   // esperar la lectura nueva; si alguien guarda otro después, la marca cambia y vuelve a salir.
   const [quitados, setQuitados] = useState<Record<string, string>>({});
   const cerrarLa = (n: number) => (o: boolean) => setHoja((h) => (h && h.n === n ? { ...h, abierta: o } : h));
+  const abrirCobro = (que: HojaCobro) => setHoja((h) => (h?.abierta ? h : { clave: `${COBRO}:${que}`, abierta: true, n: (h?.n ?? 0) + 1 }));
+  const deCobro = hoja?.clave.startsWith(`${COBRO}:`) ? (hoja.clave.slice(COBRO.length + 1) as HojaCobro) : null;
 
   /** Una a la vez por interruptor: moverlo otra vez mientras contesta (también su «Deshacer») no choca con su marca. */
   async function enFila<T>(clave: string, accion: () => Promise<T>): Promise<T | null> {
@@ -133,7 +156,7 @@ export function PoliticasVista({ lectura, conTerminos }: { lectura: LecturaPolit
   return (
     <>
       {!puede ? (
-        <Entra>
+        <Entra className={COLUMNA_TABLETA}>
           {/* b3-solo (p3-linea.css:39-40): candado en tierra, 8 de espacio, 14 en letra secundaria. */}
           <p className="flex items-center gap-2 text-sm text-muted-ink">
             <Lock aria-hidden className="size-[1.125rem] shrink-0 text-em" strokeWidth={1.8} />
@@ -142,10 +165,10 @@ export function PoliticasVista({ lectura, conTerminos }: { lectura: LecturaPolit
         </Entra>
       ) : null}
       {/* Dos columnas en computadora, 20 de espacio, sin partir una tarjeta (p3-linea.css:192-193). */}
-      <div className="lg:gap-x-5 lg:[columns:2_18.75rem]">
-        {grupos.map((g, i) => {
+      <div className={cn('lg:gap-x-5 lg:[columns:2_18.75rem]', COLUMNA_TABLETA)}>
+        {[{ id: COBRO, titulo: TITULO_GRUPO, reglas: null }, ...grupos].map((g, i) => {
           const abre = abierto === g.id;
-          const icono = ICONO_GRUPO[g.id] ?? <Settings2 />;
+          const icono = g.id === COBRO ? <CreditCard /> : (ICONO_GRUPO[g.id] ?? <Settings2 />);
           return (
             <Entra key={g.id} i={i} className="mb-4 break-inside-avoid lg:mb-5">
               {/* b3-tj (p3-linea.css:41-42): 8 20, en computadora 10 24. `@container`: el valor va a la derecha desde 500. */}
@@ -178,9 +201,13 @@ export function PoliticasVista({ lectura, conTerminos }: { lectura: LecturaPolit
                   id={`reglas-${g.id}`}
                   className={abre ? 'max-lg:[animation:luma-entra_0.25s_var(--e-ui)_both]' : 'max-lg:hidden'}
                 >
-                  {g.reglas.map((r) => (
-                    <Renglon key={r.clave} r={r} quitado={quitados[r.clave]} puede={puede} enCamino={enCamino[r.clave]} error={errores[r.clave] ?? null} onAbrir={abrir} onAlternar={alternar} />
-                  ))}
+                  {g.reglas === null ? (
+                    <RenglonesCobro c={cobro} puede={puede} onAbrir={abrirCobro} />
+                  ) : (
+                    g.reglas.map((r) => (
+                      <Renglon key={r.clave} r={r} quitado={quitados[r.clave]} puede={puede} enCamino={enCamino[r.clave]} error={errores[r.clave] ?? null} onAbrir={abrir} onAlternar={alternar} />
+                    ))
+                  )}
                 </div>
               </section>
             </Entra>
@@ -198,6 +225,20 @@ export function PoliticasVista({ lectura, conTerminos }: { lectura: LecturaPolit
         />
       ) : null}
       {abierta?.tipo === 'metas' && hoja ? <HojaMetas key={hoja.n} regla={abierta} open={hoja.abierta} onOpenChange={cerrarLa(hoja.n)} /> : null}
+      {hoja && (deCobro === 'encender' || deCobro === 'apagar') ? (
+        <HojaPregunta key={hoja.n} encender={deCobro === 'encender'} cobro={cobro.minutosCobro} lugar={cobro.minutosApartado} open={hoja.abierta} onOpenChange={cerrarLa(hoja.n)} />
+      ) : null}
+      {hoja && deCobro === 'formas' ? <HojaFormas key={hoja.n} hoy={cobro.formas} ofrece={cobro.ofrece} open={hoja.abierta} onOpenChange={cerrarLa(hoja.n)} /> : null}
+      {hoja && (deCobro === 'cobro' || deCobro === 'lugar') ? (
+        <HojaMinutos
+          key={hoja.n}
+          cual={deCobro}
+          hoy={deCobro === 'cobro' ? cobro.minutosCobro : cobro.minutosApartado}
+          otro={deCobro === 'cobro' ? cobro.minutosApartado : cobro.minutosCobro}
+          open={hoja.abierta}
+          onOpenChange={cerrarLa(hoja.n)}
+        />
+      ) : null}
     </>
   );
 }
@@ -263,6 +304,66 @@ function Renglon({
   if (!puede) return <div className={forma}>{dentro}</div>;
   return (
     <button type="button" onClick={() => onAbrir(r.clave)} className={cn(forma, TOCABLE)}>
+      {dentro}
+    </button>
+  );
+}
+
+/**
+ * Los cuatro renglones de «Cobro en línea» (H9; `p16cob`, p16b.js, con las piezas de Políticas `b3-r`, `b3-sw` y `b3-pv`).
+ * El interruptor no cambia al momento: pregunta antes de encender y de apagar (le llega a las alumnas, D-67). Si no se puede
+ * encender, va apagado y sin tocar, y bajo su nombre sale el motivo (`.p16b-mo`, p16b.css:5-6: ícono de aviso de 16 en
+ * tierra, 14/1.35 carbón, 6 de espacio, 3 arriba; sin caja). Encendido siempre se puede apagar. «Formas de pago» solo se toca
+ * con más de una que ofrecer o ninguna elegida. Recepción lo ve sin flechas, sin motivo y con el interruptor sin tocar.
+ */
+function RenglonesCobro({ c, puede, onAbrir }: { c: LecturaCobroEnLinea; puede: boolean; onAbrir: (que: HojaCobro) => void }) {
+  const motivo = puede && !c.activo ? c.motivo : null;
+  return (
+    <>
+      <div className={RENGLON}>
+        <span className="flex min-w-0 flex-1 flex-col gap-px">
+          <span className="text-base leading-[1.3] font-medium">{RENGLON_COBRAR}</span>
+          {motivo ? (
+            <span id="cobro-motivo" className="mt-[3px] flex items-start gap-1.5 text-sm leading-[1.35] text-pretty text-ink">
+              <TriangleAlert aria-hidden className="mt-[1.5px] size-4 shrink-0 text-em" strokeWidth={1.8} />
+              <span>{MOTIVO_TEXTO[motivo]}</span>
+            </span>
+          ) : null}
+        </span>
+        {/* Sin poder encender: apagado a .45 y sin tocar (`.b3-sw[disabled]`, p3-linea.css:61), sin el candado de Recepción. */}
+        <Switch
+          checked={c.activo}
+          onCheckedChange={(v) => onAbrir(v ? 'encender' : 'apagar')}
+          disabled={!puede}
+          readOnly={motivo !== null}
+          aria-label={RENGLON_COBRAR}
+          aria-describedby={motivo ? 'cobro-motivo' : undefined}
+          className={motivo ? 'cursor-default opacity-45' : undefined}
+        />
+      </div>
+      <RenglonValor titulo={RENGLON_FORMAS} valor={formasTexto(c.formas)} onAbrir={puede && tocanLasFormas(c.ofrece, c.formas) ? () => onAbrir('formas') : null} />
+      <RenglonValor titulo={RENGLON_COBRO} valor={minTexto(c.minutosCobro)} onAbrir={puede ? () => onAbrir('cobro') : null} />
+      <RenglonValor titulo={RENGLON_LUGAR} valor={minTexto(c.minutosApartado)} onAbrir={puede ? () => onAbrir('lugar') : null} />
+    </>
+  );
+}
+
+/** Un renglón con su valor (`b3-pv`, como los números de Políticas): sin `onAbrir`, no se toca y va sin flecha. */
+function RenglonValor({ titulo, valor, onAbrir }: { titulo: string; valor: string; onAbrir: (() => void) | null }) {
+  const dentro = (
+    <>
+      {onAbrir ? <Pinta /> : null}
+      <span className="relative col-start-1 row-start-1 min-w-0 flex-1 text-base leading-[1.3] font-medium">{titulo}</span>
+      <strong className="relative col-start-1 row-start-2 text-[0.9375rem] leading-[1.4] font-medium whitespace-nowrap text-muted-ink @min-[31.25rem]:font-semibold @min-[31.25rem]:text-ink">
+        {valor}
+      </strong>
+      {onAbrir ? <Flecha className="col-start-2 row-span-2 row-start-1 self-center" /> : null}
+    </>
+  );
+  const forma = cn(RENGLON, 'grid grid-cols-[minmax(0,1fr)_auto] content-center gap-x-3 gap-y-0.5 @min-[31.25rem]:flex');
+  if (!onAbrir) return <div className={forma}>{dentro}</div>;
+  return (
+    <button type="button" onClick={onAbrir} className={cn(forma, TOCABLE)}>
       {dentro}
     </button>
   );
