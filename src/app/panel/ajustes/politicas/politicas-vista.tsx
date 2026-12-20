@@ -23,6 +23,7 @@ import {
 import { metasTexto, programadoTexto, textoListo, valorTexto, type ReglaInterruptor } from '@/lib/panel/ajustes/politicas';
 import { cn } from '@/lib/utils';
 import { cambiarReglaAction } from '../actions';
+import { COLUMNA_TABLETA } from './columna';
 import { HojaMetas } from './hoja-metas';
 import { HojaRegla } from './hoja-regla';
 import { HojaFormas, HojaMinutos, HojaPregunta } from './hojas-cobro';
@@ -72,8 +73,6 @@ function Circulo({ children }: { children: ReactNode }) {
   return <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-background text-ink inset-ring inset-ring-line [&>svg]:size-5 [&>svg]:stroke-[1.8]">{children}</span>;
 }
 
-/** En tableta (600 a 1023) va en la columna de siempre, de 560, al centro (`.p13-tab.p16b`, p16b.css:7; como «Por revisar»). */
-const COLUMNA_TABLETA = 'min-[600px]:max-lg:mx-auto min-[600px]:max-lg:w-full min-[600px]:max-lg:max-w-[35rem]';
 /** El grupo «Cobro en línea» (H9): va primero (dibujo aprobado el 2026-12-20, 1797790293-4a3b, `p16cob`, «como abre»). */
 const COBRO = 'cob';
 
@@ -266,8 +265,15 @@ function Renglon({
       <div>
         <div className={RENGLON}>
           <span className="min-w-0 flex-1 text-base leading-[1.3] font-medium">{r.titulo}</span>
-          {/* b3-sw (p3-linea.css:57-62, de la 3d 4.5). Recepción lo ve apagado. */}
-          <Switch checked={enCamino ?? r.valor} onCheckedChange={(v) => onAlternar(r, v)} disabled={!puede} aria-label={r.titulo} />
+          {/* b3-sw (p3-linea.css:57-62, de la 3d 4.5). Recepción lo ve a .45 y sin tocar, sin el candado que `ui/switch` pone
+              al ir apagado (`.b3-sw[disabled]`, p3-linea.css:61; decidido el 2026-12-20): como «Cobrar en línea». */}
+          <Switch
+            checked={enCamino ?? r.valor}
+            onCheckedChange={(v) => onAlternar(r, v)}
+            readOnly={!puede}
+            aria-label={r.titulo}
+            className={!puede ? 'cursor-default opacity-45' : undefined}
+          />
         </div>
         {/* Si no se guardó, regresa solo y el error va bajo su renglón (como en Reformers); se mece. */}
         {error ? (

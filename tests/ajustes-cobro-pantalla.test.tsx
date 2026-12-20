@@ -84,4 +84,24 @@ describe('«Cobro en línea» en Políticas (H9)', () => {
     expect(g).toContain('opacity-45');
     expect(g).not.toMatch(/lucide-lock/);
   });
+
+  it('Recepción: ningún interruptor de Políticas lleva candado, como el dibujo (decidido el 2026-12-20); a .45 y sin tocar', () => {
+    const conInterruptor: LecturaPoliticas = {
+      puedeCambiar: false,
+      grupos: [{ id: 'espera', titulo: 'Lista de espera', reglas: [{ clave: 'esperaLugar', titulo: 'Enseñarle su lugar en la fila', tipo: 'interruptor', valor: true, marca: 'm' }] }],
+    };
+    const html = renderToStaticMarkup(<PoliticasVista lectura={conInterruptor} cobro={{ ...listo, puedeCambiar: false }} conTerminos={false} />);
+    // El único candado, el de «Solo Gerencia las cambia.» (b3-solo).
+    expect(html.match(/lucide-lock/g)).toHaveLength(1);
+    const interruptor = (h: string) => h.match(/<span[^>]*role="switch"[^>]*aria-label="Enseñarle su lugar en la fila"[^>]*>/)?.[0] ?? '';
+    const sw = interruptor(html);
+    expect(sw).toContain('aria-readonly="true"');
+    expect(sw).toContain('cursor-default opacity-45');
+    expect(sw).not.toMatch(/\sdisabled/);
+    // Gerencia: se toca.
+    const ger = renderToStaticMarkup(<PoliticasVista lectura={{ ...conInterruptor, puedeCambiar: true }} cobro={listo} conTerminos={false} />);
+    expect(interruptor(ger)).toContain('role="switch"');
+    expect(interruptor(ger)).not.toContain('aria-readonly');
+    expect(interruptor(ger)).not.toContain('cursor-default');
+  });
 });

@@ -415,7 +415,8 @@ test.describe('Recepción', () => {
     await page.getByRole('main').getByText('Cancela sin perder su clase').click();
     await expect(page.getByRole('button', { name: /^Quitar el cambio/ })).toHaveCount(0);
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    if (!esCel(page)) for (const s of await page.getByRole('main').getByRole('switch').all()) if ((await s.getAttribute('aria-label')) !== 'Cobrar en línea') await expect(s).toBeDisabled();
+    // Ningún interruptor lleva candado, como el dibujo (decidido el 2026-12-20): todos de solo lectura, no apagados.
+    if (!esCel(page)) for (const s of await page.getByRole('main').getByRole('switch').all()) await expect(s).toHaveAttribute('aria-readonly', 'true');
     await revisarAccesibilidad(page);
   });
 });

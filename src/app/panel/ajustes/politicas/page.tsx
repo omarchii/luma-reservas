@@ -11,6 +11,7 @@ import { requirePanelSession } from '@/lib/session';
 import { politicasAction } from '../actions';
 import { NoSeCargo } from '../no-se-cargo';
 import { cobroEnLineaAction } from './actions-cobro';
+import { COLUMNA_TABLETA } from './columna';
 import { PoliticasVista } from './politicas-vista';
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
@@ -78,7 +79,7 @@ export default async function PoliticasPage({ searchParams }: Props) {
   return (
     // 16 entre piezas en celular y 24 en computadora (libre-d.css:30, 51).
     <AnchoPagina className="flex flex-col gap-4 lg:gap-6">
-      <PageHead eyebrow="Ajustes" eyebrowPhoneOnly title="Políticas" className="rise" />
+      <PageHead eyebrow="Ajustes" eyebrowPhoneOnly title="Políticas" className={`rise ${COLUMNA_TABLETA}`} />
       {r?.ok && cobro?.ok ? (
         <PoliticasVista
           lectura={pruebas && typeof sp.programado === 'string' ? conProgramado(r.data, sp.programado) : r.data}
