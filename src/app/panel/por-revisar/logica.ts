@@ -36,3 +36,44 @@ export function trasGuardar(r: ActionResult | null): TrasGuardar {
   if (r.field === 'nota') return { tipo: 'nota' };
   return { tipo: 'error', error: r.message, quitar: r.code === 'conflict' };
 }
+
+/**
+ * Bajo el campo: pasada del tope, cuánto sobra. Si el servidor la rechazó por larga y aquí cabe, no hay cuenta que decir:
+ * el dibujo solo trae «Te pasaste por N letras…» y no se inventa el número; «Guardar» se queda apagado hasta que cambie.
+ */
+export const mensajeDeNota = (n: Nota): string | null => (n.pasada ? noCabe(n.sobra) : null);
+
+type Guardar = {
+  accion: (input: { id: string; nota: string }) => Promise<ActionResult>;
+  id: string;
+  nota: string;
+  /** La sesión vencida no es falta de red (bloque 12): si redirige, no regresa. */
+  siRedirige: (e: unknown) => Promise<void>;
+  avisarListo: (texto: string) => void;
+  alQuitar: (id: string) => void;
+  alCerrar: () => void;
+};
+
+/**
+ * Lo que hace «Guardar» de la hoja: llama a la acción y sigue con su respuesta. Guardado: «Listo.», la tarjeta sale y la
+ * hoja se cierra. Ya la revisó otra persona: la tarjeta sale y el error se queda en la hoja. Devuelve qué pasó, para que
+ * la hoja pinte lo suyo.
+ */
+export async function guardarRevision({ accion, id, nota, siRedirige, avisarListo, alQuitar, alCerrar }: Guardar): Promise<TrasGuardar> {
+  let r: ActionResult | null;
+  try {
+    r = await accion({ id, nota });
+  } catch (e) {
+    await siRedirige(e);
+    r = null;
+  }
+  const t = trasGuardar(r);
+  if (t.tipo === 'listo') {
+    avisarListo('Listo.');
+    alQuitar(id);
+    alCerrar();
+  } else if (t.tipo === 'error' && t.quitar) {
+    alQuitar(id);
+  }
+  return t;
+}

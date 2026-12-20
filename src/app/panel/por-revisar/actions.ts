@@ -36,7 +36,8 @@ export async function yaLoReviseAccion(input: { id: string; nota: string }): Pro
     await yaLoRevise(db, e, entrada(yaLoReviseSchema, input), new Date());
     return undefined;
   }, 'yaLoReviseAccion');
-  if (r.ok) {
+  // Guardado, o ya la revisó otra persona (`conflict`): la página vuelve a pedir sus datos y la cosa aparece en «Ya revisado».
+  if (r.ok || r.code === 'conflict') {
     revalidatePath('/panel/por-revisar');
     revalidatePath('/panel');
   }

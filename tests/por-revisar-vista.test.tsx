@@ -33,7 +33,7 @@ vi.mock('@/components/panel/hoja-d33', async (original) => {
 
 const { VistaPorRevisar } = await import('@/app/panel/por-revisar/vista');
 const { HojaYaLoRevise } = await import('@/app/panel/por-revisar/hoja-ya-lo-revise');
-const { trasGuardar, notaDe } = await import('@/app/panel/por-revisar/logica');
+const { trasGuardar, notaDe, guardarRevision, mensajeDeNota } = await import('@/app/panel/por-revisar/logica');
 type Cosa = import('@/lib/panel/por-revisar/vista').CosaDeLaVista;
 type Revisada = import('@/lib/panel/por-revisar/vista').RevisadaDeLaVista;
 
@@ -238,6 +238,52 @@ describe('qué hace la hoja con cada respuesta', () => {
     expect(notaDe('  hola  ')).toEqual({ letras: 4, sobra: 0, vacia: false, pasada: false });
     expect(notaDe('\u200b ')).toMatchObject({ vacia: true });
     expect(notaDe('😀'.repeat(281))).toMatchObject({ letras: 281, sobra: 1, pasada: true });
+  });
+});
+
+describe('«Guardar» en la hoja: llama a la acción y sigue con su respuesta (lo que corre `HojaYaLoRevise` al tocarlo)', () => {
+  // Sin DOM en las pruebas (vitest en `node`, sin Testing Library en el proyecto): se prueba la función que llama el botón.
+  const espias = () => ({ avisarListo: vi.fn(), alQuitar: vi.fn(), alCerrar: vi.fn(), siRedirige: vi.fn(async () => {}) });
+
+  it('guardado (`ok`): llama a la acción con la nota, avisa «Listo.», quita la tarjeta y luego cierra', async () => {
+    const e = espias();
+    const accion = vi.fn(async () => ({ ok: true as const, data: undefined }));
+    const t = await guardarRevision({ accion, id: 'c1', nota: 'Se le devolvió.', ...e });
+    expect(accion).toHaveBeenCalledWith({ id: 'c1', nota: 'Se le devolvió.' });
+    expect(t).toEqual({ tipo: 'listo' });
+    expect(e.avisarListo).toHaveBeenCalledWith('Listo.');
+    expect(e.alQuitar).toHaveBeenCalledWith('c1');
+    expect(e.alCerrar).toHaveBeenCalledTimes(1);
+    expect(e.alQuitar.mock.invocationCallOrder[0]).toBeLessThan(e.alCerrar.mock.invocationCallOrder[0]);
+  });
+
+  it('ya la revisó otra persona (`conflict`): la tarjeta sale de la lista, el error se queda en la hoja y no se cierra', async () => {
+    const e = espias();
+    const accion = vi.fn(async () => ({ ok: false as const, message: 'Ximena ya lo revisó.', code: 'conflict' as const }));
+    const t = await guardarRevision({ accion, id: 'c1', nota: 'Se le devolvió.', ...e });
+    expect(t).toEqual({ tipo: 'error', error: 'Ximena ya lo revisó.', quitar: true });
+    expect(e.alQuitar).toHaveBeenCalledWith('c1');
+    expect(e.alCerrar).not.toHaveBeenCalled();
+    expect(e.avisarListo).not.toHaveBeenCalled();
+  });
+
+  it('sin respuesta: «No se guardó…», sin quitar ni cerrar; la sesión vencida pasa por `siRedirige`', async () => {
+    const e = espias();
+    const falla = new Error('red');
+    const t = await guardarRevision({ accion: vi.fn(async () => Promise.reject(falla)), id: 'c1', nota: 'x', ...e });
+    expect(e.siRedirige).toHaveBeenCalledWith(falla);
+    expect(t).toEqual({ tipo: 'error', error: 'No se guardó. Revisa tu internet e intenta de nuevo.', quitar: false });
+    expect(e.alQuitar).not.toHaveBeenCalled();
+    expect(e.alCerrar).not.toHaveBeenCalled();
+  });
+});
+
+describe('el mensaje bajo el campo', () => {
+  it('pasada del tope: cuánto sobra', () => {
+    expect(mensajeDeNota(notaDe('a'.repeat(310)))).toBe('Te pasaste por 30 letras. Acórtala para guardar.');
+  });
+  it('cabe (aunque el servidor la haya rechazado por larga): sin mensaje, no se inventa la cuenta; «Guardar» se apaga aparte', () => {
+    expect(mensajeDeNota(notaDe('Se le devolvió.'))).toBeNull();
   });
 });
 

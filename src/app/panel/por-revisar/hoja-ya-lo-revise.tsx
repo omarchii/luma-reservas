@@ -13,7 +13,7 @@ import type { CosaDeLaVista } from '@/lib/panel/por-revisar/vista';
 import { siRedirige } from '@/lib/panel/sin-sesion';
 import { cn } from '@/lib/utils';
 import { yaLoReviseAccion } from './actions';
-import { NOTA_TOPE, noCabe, notaDe, trasGuardar } from './logica';
+import { guardarRevision, mensajeDeNota, NOTA_TOPE, notaDe } from './logica';
 
 /** Lo que trae al abrir: siempre la nota vacía; el muestrario y las pruebas la abren en otro paso. */
 export type InicialHoja = { nota: string; guardando?: boolean; error?: string | null; choque?: boolean };
@@ -41,7 +41,8 @@ type Props = {
 /**
  * «Ya lo revisé» (H7, T4; p16hoja, p16.js; DIBUJO-q §3 y §4.7): de qué es, «Qué se hizo» (obligatorio, hasta 280) y
  * «Guardar». Formulario que solo sale: con ✕ y sin «No…» (D-69); mientras guarda, sin ✕ y no se cierra. En celular sube
- * desde abajo (85 % como tope) y baja deslizando; desde 600, ventana de 500 al centro (`HojaD33`). Con error, el error toma
+ * desde abajo (85 % como tope) y baja deslizando; desde 600, ventana de 500 al centro (`HojaD33`; en el dibujo `.d-dlg.b1-h`,
+ * p1-linea.css:21 y p13-faltantes.css:16, que gana al 460 de `.d-dlg`). Con error, el error toma
  * el lugar del renglón de apoyo; pasada del tope, el mensaje va bajo el campo y el renglón se quita.
  */
 export function HojaYaLoRevise({ abierta, cosa, vez, inicial, accion = yaLoReviseAccion, alCerrar, alQuitar }: Props) {
@@ -56,32 +57,21 @@ export function HojaYaLoRevise({ abierta, cosa, vez, inicial, accion = yaLoRevis
   const n = notaDe(s.nota);
   const rechazada = s.rechazada !== null && s.rechazada === s.nota;
   const apagado = n.vacia || n.pasada || s.choque || rechazada;
-  // Bajo el campo: pasada del tope, o si el servidor la rechazó por larga (vacía, solo se apaga).
-  const mensaje = n.pasada ? noCabe(n.sobra) : rechazada && !n.vacia ? noCabe(Math.max(1, n.sobra)) : null;
+  // Bajo el campo, pasada del tope. Si el servidor la rechazó y aquí cabe, solo se apaga (sin cuenta inventada).
+  const mensaje = mensajeDeNota(n);
 
   const guardar = async () => {
     if (!cosa || apagado || ocupada.current) return;
     ocupada.current = true;
     // Con cada intento: dos fallos seguidos con el mismo texto se vuelven a mecer y a anunciar.
     setS((x) => ({ ...x, guardando: true, error: null }));
-    let r: ActionResult | null;
-    try {
-      r = await accion({ id: cosa.id, nota: s.nota });
-    } catch (e) {
-      await siRedirige(e); // la sesión vencida no es falta de red (bloque 12)
-      r = null;
-    }
-    const t = trasGuardar(r);
+    // Guardado: «Listo.», la tarjeta sale y se cierra; ya la revisó otra persona: la tarjeta sale (`guardarRevision`).
+    const t = await guardarRevision({ accion, id: cosa.id, nota: s.nota, siRedirige, avisarListo, alQuitar, alCerrar });
     ocupada.current = false;
-    if (t.tipo === 'listo') {
-      // Sigue «Guardando…» (y apagado): mientras baja, el botón no cambia. Al abrirse otra vez, empieza de nuevo (`vez`).
-      avisarListo('Listo.');
-      alQuitar(cosa.id);
-      return alCerrar();
-    }
+    // Guardado, sigue «Guardando…» (y apagado): mientras baja, el botón no cambia. Al abrirse otra vez, empieza de nuevo (`vez`).
+    if (t.tipo === 'listo') return;
     if (t.tipo === 'nota') return setS((x) => ({ ...x, guardando: false, rechazada: x.nota }));
     setS((x) => ({ ...x, guardando: false, error: t.error, choque: t.quitar }));
-    if (t.quitar) alQuitar(cosa.id);
   };
 
   return (

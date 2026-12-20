@@ -5,8 +5,9 @@ import { DUENA, visit } from './helpers';
 // «Por revisar» y la hoja «Ya lo revisé» (T4 del plan de las pantallas de la compra en el panel), para ponerlas junto al
 // dibujo `p16rev-cel`, `p16rev-tab` y `p16rev-pc` (DIBUJO-q §3 y §4). El muestrario arma la escena del dibujo
 // (src/app/panel/muestrario/por-revisar/page.tsx: Regina Canul, Mariana Ortiz, Karla Sosa, «No sabemos de quién es», Sofía
-// Herrera; lo ya revisado de Paola Rivero, el pago no reconocido y Elena Koh), así que no pide datos sembrados. La página de
-// verdad sale con lo que haya en la base de las pruebas. Solo con CAPTURAS=1.
+// Herrera; lo ya revisado de Paola Rivero, el pago no reconocido y Elena Koh), así que no pide datos sembrados. Solo con
+// CAPTURAS=1. La página de verdad sale con lo que haya en la base y depende del orden de las demás pruebas: no va a la Red;
+// solo a mano, con CAPTURAS_POR_REVISAR_PAGINA=1 (como la tira larga de la alumna con E2E_ABRE_DIAS).
 // Quedan en fidelidad/panel/<ancho>/por-revisar-*.png (no va a git; CAP_SALIDA cambia la carpeta).
 test.skip(!process.env.CAPTURAS, 'Solo con CAPTURAS=1');
 // El servidor de desarrollo compila cada pantalla la primera vez que se abre.
@@ -72,7 +73,8 @@ test('la hoja «Ya lo revisé»: en celular sus pasos; en tableta y computadora,
   }
 });
 
-test('la página de verdad a todos los anchos (con lo que haya en la base)', async ({ page }, info) => {
+test('la página de verdad a todos los anchos (con lo que haya en la base; fuera de la Red)', async ({ page }, info) => {
+  test.skip(!process.env.CAPTURAS_POR_REVISAR_PAGINA, 'Solo a mano, con CAPTURAS_POR_REVISAR_PAGINA=1: sale con lo que haya en la base');
   for (const ancho of paginaDe(info)) {
     for (const [nombre, q] of [
       ['pagina', ''],
