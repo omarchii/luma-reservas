@@ -119,7 +119,7 @@ export function HojaYaLoRevise({ abierta, cosa, vez, inicial, accion = yaLoRevis
                 placeholder="Por ejemplo: se le devolvió desde Conekta."
                 aria-invalid={n.pasada || !!mensaje || undefined}
                 aria-describedby={describedBy(`${CAMPO}-cuenta`, mensaje ? `${CAMPO}-mensaje` : !s.error && `${CAMPO}-apoyo`, s.error && ERROR)}
-                className="field-sizing-content min-h-24 resize-none pt-3 pb-[1.625rem] leading-[1.4] placeholder:opacity-75 aria-invalid:focus-visible:outline-none"
+                className="block field-sizing-content min-h-24 resize-none pt-3 pb-[1.625rem] leading-[1.4] placeholder:opacity-75 aria-invalid:focus-visible:outline-none"
               />
               <span id={`${CAMPO}-cuenta`} className={cn('pointer-events-none absolute right-3.5 bottom-2 text-[0.75rem] tabular-nums', n.pasada ? 'font-medium text-em' : 'text-muted-ink')}>
                 {n.letras} de {NOTA_TOPE}
