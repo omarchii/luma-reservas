@@ -198,13 +198,13 @@ Es la entrega de la spec 3 §7, en una transacción. Lo propio de la compra en l
 | Lugar | Cuándo se cobró | Qué pasa |
 |---|---|---|
 | `apartado` | Cualquiera | Se reserva en ese reformer y pasa a `usado` |
-| `vencido` | Hasta su `expires_at` | Pagó a tiempo y la noticia llegó tarde: se intenta reservar, con preferencia por su mismo reformer |
+| `vencido` | Hasta su cierre (`closed_at`) | Pagó a tiempo y la noticia llegó tarde: se intenta reservar, con preferencia por su mismo reformer. Si el estudio movió la clase después (la hora de inicio ya no es la que vio al apartar, `class_starts_at`), solo el paquete, como en §5.7: nunca queda reservada a una hora que no aceptó, y la pantalla dice «clase pendiente» porque el estudio cambió la hora, no «perdió el lugar» |
 | `vencido` | Después | Solo el paquete; la pantalla le ofrece reservar esa clase si sigue libre |
 | `soltado`, o sin lugar | Cualquiera | Solo el paquete |
 
-   «Cuándo se cobró» es `payment.paid_at`: la hora que da la pasarela (`cobradoEn`) o, si no la da, la del aviso.
+   «Cuándo se cobró» es `payment.paid_at`; «hasta su cierre» cuenta mientras el lugar estuvo apartado (`paid_at <= closed_at` del lugar `vencido`; decisión 3 de la ejecución del 3b-1): la hora que da la pasarela (`cobradoEn`) o, si no la da, la del aviso.
 
-3. **Reservar** aquí es lo mismo que `bookTx`, sin sus candados y sin contar su propio lugar como ocupado: clase `programada`, reserva abierta, sin otra reserva suya en esa clase, cuenta activa y un paquete que cubra la fecha. **Si algo no se cumple, no deshace el cobro ni el paquete:** la compra queda «Pagada, perdió el lugar».
+3. **Reservar** aquí es lo mismo que `bookTx`, sin sus candados y sin contar su propio lugar como ocupado: clase `programada`, reserva abierta, sin otra reserva suya en esa clase, cuenta activa y un paquete que cubra la fecha. **Si algo no se cumple, no deshace el cobro ni el paquete:** la compra queda «Pagada, perdió el lugar» (salvo la clase movida de la tabla, que queda «clase pendiente»).
 4. Si hace la reserva, cierra sus entradas en la lista de espera de esa clase, como al reservar.
 5. **Cuenta desactivada a media compra:** recibe su paquete y su recibo, sin reserva.
 6. **Vencer la compra:** el reloj de pagos pregunta antes. Con el pago `en_proceso` espera hasta 2 minutos después de los `minutosCobro` y entonces la vence; si luego se paga, es un pago tardío y se entrega. Una compra cerrada cuya última respuesta fue `en_proceso` o `sin_respuesta` se sigue consultando cada 10 minutos hasta por 24 horas; mientras, su pantalla no dice que no se le cobró.
