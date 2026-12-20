@@ -136,7 +136,7 @@ describe('el cuadre dentro de la corrida, con otra conexión', () => {
       ahora,
       {
         antesDelCuadre: async () => {
-          await otra.insert(studentNotification).values({ studentId: escena.eva, ...notices.meta(5, null) });
+          await otra.insert(studentNotification).values({ studentId: escena.eva, ...notices.textosCambiaron('v2') });
           await otra.transaction(async (tx) => {
             const saleId = randomUUID();
             await tx.insert(sale).values({

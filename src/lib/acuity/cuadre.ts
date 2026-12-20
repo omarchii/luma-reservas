@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import {
   acuityImportBooking, acuityImportPackage, acuityImportRun, acuityImportStudent, booking, classSession, creditMovement,
@@ -24,7 +24,7 @@ import { ACUITY_DESCUENTA_AL_RESERVAR } from './paquetes';
  *    corte, 1 si es suelta y R en lo demás), para no repetir el cálculo de `aplicarPlan`.
  * 5. Los invariantes de reservas de cada alumna tocada.
  * 6. Ninguna alumna importada recibió avisos desde la hora de la corrida. Suelto no cuentan los que el reloj manda solo
- *    (`AVISOS_DEL_RELOJ`: el recordatorio de clase, «Tu paquete vence» y la oferta de lugar vencida): van a `o.datos`.
+ *    (`AVISOS_DEL_RELOJ`: recordatorio, «Tu paquete vence», meta y los de la lista de espera): van a `o.datos`.
  * 7. Ninguna venta ni pago de esas alumnas desde la hora de la corrida.
  * 8. Solo suelto: ninguna de ellas usó la app desde la hora de la corrida, sin depender de los avisos: ni un movimiento
  *    de clases que no sea de la corrida (otra transacción que la de `acuity_import_run`), ni una sesión nueva.
@@ -183,7 +183,7 @@ export async function cuadrar(
       .orderBy(studentNotification.studentId);
     for (const x of avisos) {
       const quien = `Alumna ${correoDe.get(x.studentId)}`;
-      if (x.reloj) o.datos?.push(`${quien}: recibió ${x.n} ${x.n === 1 ? 'aviso' : 'avisos'} del reloj (recordatorio de clase, «Tu paquete vence» u oferta de lugar vencida); no cuenta como uso de la app`);
+      if (x.reloj) o.datos?.push(`${quien}: recibió ${x.n} ${x.n === 1 ? 'aviso' : 'avisos'} del reloj (recordatorio de clase, «Tu paquete vence», meta, oferta o lugar de la lista de espera); no cuenta como uso de la app`);
       else out.push(`${quien}: recibió ${x.n} ${x.n === 1 ? 'aviso' : 'avisos'} en la corrida`);
     }
 
@@ -229,10 +229,14 @@ export async function cuadrar(
 }
 
 /**
- * Los avisos que el reloj de la app manda solo, sin que nadie use la app: el recordatorio de clase (`sendReminders`),
- * «Tu paquete vence» (`sendExpiryNotices`) y la oferta de lugar vencida (`expireOffers`, `offers.ts`).
+ * Los avisos que el reloj de la app puede mandar solo, sin que la alumna haga nada ni le cambie el saldo: el
+ * recordatorio de clase (`sendReminders`), «Tu paquete vence» (`sendExpiryNotices`), la meta al cerrar una clase
+ * (`closeFinishedClasses` → `revisarMetas`), y los de la lista de espera de quien ya estaba en una: la oferta vencida
+ * (`tiempo_acabado`) y el lugar que se libera (`lugar_liberado`, `lugar_para_todas`; `expireOffers` → `offerFreePlaces`,
+ * `offerFreePlacesTick`). Algunos también salen cuando alguien toca la clase (`tiempo_acabado`, por ejemplo, también
+ * cuando ella llega tarde a tomar el lugar); aun así ninguno mueve un saldo, y lo que sí lo mueve lo ve el punto 8.
  */
-export const AVISOS_DEL_RELOJ = ['recordatorio', 'paquete_vence', 'tiempo_acabado'] as const;
+export const AVISOS_DEL_RELOJ = ['recordatorio', 'paquete_vence', 'meta', 'tiempo_acabado', 'lugar_liberado', 'lugar_para_todas'] as const;
 
 /**
  * La fila la escribió esta transacción o uno de sus savepoints (6 y 7 de `cuadrar`, dentro de la corrida). Una fila que
@@ -243,7 +247,15 @@ export const AVISOS_DEL_RELOJ = ['recordatorio', 'paquete_vence', 'tiempo_acabad
  * Necesita Postgres 13 o más (PGlite y el de la prueba pg son 17 o más).
  */
 function deEstaTransaccion(tabla: typeof studentNotification | typeof sale | typeof payment) {
-  const yo = sql`pg_current_xact_id()::text::bigint`;
-  const xid8 = sql`(${yo} + ((${tabla}.xmin::text::bigint - (${yo} & 4294967295) + 6442450944) % 4294967296) - 2147483648)`;
+  const xid8 = xid8Desde(sql`${tabla}.xmin::text::bigint`, sql`pg_current_xact_id()::text::bigint`);
   return sql`pg_xact_status(${xid8}::text::xid8) = 'in progress'`;
+}
+
+/**
+ * El `xid8` (como `bigint`) de un `xid` de 32 bits (`xmin`), tomado de la época de `yo` (un `xid8` como `bigint`): `yo`
+ * más la distancia de 32 bits entre los dos, entre −2³¹ y 2³¹. Si el contador dio la vuelta entre ellos, cae en la
+ * época anterior o en la siguiente.
+ */
+export function xid8Desde(xmin: SQL, yo: SQL): SQL {
+  return sql`(${yo} + ((${xmin} - (${yo} & 4294967295) + 6442450944) % 4294967296) - 2147483648)`;
 }

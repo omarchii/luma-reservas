@@ -8,14 +8,14 @@ import {
 } from '@/db/schema';
 import { createAlumnaAuth, ALUMNA_AUTH_PATH } from '@/lib/alumna-auth';
 import { aplicarPlan, saldoEsperado, ultimaFecha, type GanchosDePrueba, type OpcionesAplicar } from '@/lib/acuity/aplicar';
-import { cuadrar } from '@/lib/acuity/cuadre';
+import { cuadrar, xid8Desde } from '@/lib/acuity/cuadre';
 import { ErrorAcuity } from '@/lib/acuity/errores';
 import type { DatosAcuity } from '@/lib/acuity/formato';
 import { fotoDeLaBase } from '@/lib/acuity/foto';
 import { ACUITY_DESCUENTA_AL_RESERVAR, type PaquetePlan } from '@/lib/acuity/paquetes';
 import { armarPlan, correosDeLosDatos, type Plan, type ReservaPlan } from '@/lib/acuity/plan';
 import { book } from '@/lib/booking/book';
-import { expireOffers, sendExpiryNotices, sendReminders } from '@/lib/booking/clock';
+import { closeFinishedClasses, expireOffers, sendExpiryNotices, sendReminders } from '@/lib/booking/clock';
 import { loadPackages, notifyStudent } from '@/lib/booking/core';
 import { notices } from '@/lib/booking/notices';
 import { grantPackage } from '@/lib/booking/packages';
@@ -501,7 +501,7 @@ describe('el cuadre ve lo que pasó en la transacción (revisión de T9)', () =>
   it('el cuadre suelto ve un aviso con la hora real de la base después de la corrida', async () => {
     const r = await aplicar(datosDeEscena(), await seco());
     expect(await cuadrar(db, r.runId)).toEqual([]);
-    await notifyStudent(db, await idDe('nueva@ejemplo.mx'), notices.meta(5, null), { horaReal: true });
+    await notifyStudent(db, await idDe('nueva@ejemplo.mx'), notices.textosCambiaron('v2'), { horaReal: true });
     expect(await cuadrar(db, r.runId)).toContain('Alumna nueva@ejemplo.mx: recibió 1 aviso en la corrida');
   });
 
@@ -538,6 +538,55 @@ describe('el cuadre ve lo que pasó en la transacción (revisión de T9)', () =>
 });
 
 describe('el cuadre suelto y el reloj de la app (revisión de la guía)', () => {
+  it('punto 6: la meta que deja el reloj al cerrar la primera clase (closeFinishedClasses) no es falla; sale como dato', async () => {
+    const r = await aplicar(datosDeEscena(), await seco());
+    // La clase de A-1 termina: el reloj la cierra, la reserva de Nora cuenta como tomada y le llega la meta 1.
+    expect(await closeFinishedClasses(db, at('2027-01-04', '10:00'))).toBeGreaterThan(0);
+    const avisos = await db.select({ kind: studentNotification.kind }).from(studentNotification).where(eq(studentNotification.studentId, await idDe('nueva@ejemplo.mx')));
+    expect(avisos.map((a) => a.kind)).toEqual(['meta']);
+
+    const datos: string[] = [];
+    const fallas = await cuadrar(db, r.runId, undefined, { datos });
+    expect(fallas.filter((f) => f.includes('aviso'))).toEqual([]);
+    expect(datos).toEqual(['Alumna nueva@ejemplo.mx: recibió 1 aviso del reloj (recordatorio de clase, «Tu paquete vence», meta, oferta o lugar de la lista de espera); no cuenta como uso de la app']);
+  });
+
+  it('punto 6: los avisos de lugar de la lista de espera (lugar_liberado y lugar_para_todas) tampoco son falla', async () => {
+    const r = await aplicar(datosDeEscena(), await seco());
+    const c = { when: 'lun 4 ene · 8:00 AM', time: '8:00 AM', coach: 'Cami' };
+    const entrada = randomUUID();
+    await notifyStudent(db, escena.eva, notices.lugarLiberado(entrada, escena.claseLlenaId, c, at('2027-01-04', '07:00'), at('2027-01-04', '06:00')));
+    await notifyStudent(db, escena.eva, notices.lugarParaTodas(entrada, escena.claseLlenaId, c, at('2027-01-04', '06:30')));
+    const datos: string[] = [];
+    expect(await cuadrar(db, r.runId, undefined, { datos })).toEqual([]);
+    expect(datos).toEqual(['Alumna eva@ejemplo.mx: recibió 2 avisos del reloj (recordatorio de clase, «Tu paquete vence», meta, oferta o lugar de la lista de espera); no cuenta como uso de la app']);
+  });
+
+  it('dentro de la corrida, un aviso del reloj (recordatorio) también la deshace', async () => {
+    const plan = await seco();
+    const antes = await huella();
+    const err = await errorDe(
+      aplicar(datosDeEscena(), plan, {}, {
+        antesDelCuadre: async (tx, runId) => {
+          const [b] = await tx.select({ bookingId: acuityImportBooking.bookingId }).from(acuityImportBooking).where(and(eq(acuityImportBooking.runId, runId), eq(acuityImportBooking.acuityId, 'A-1')));
+          const [nueva] = await tx.select({ id: acuityImportStudent.studentId }).from(acuityImportStudent).where(and(eq(acuityImportStudent.runId, runId), eq(acuityImportStudent.email, 'nueva@ejemplo.mx')));
+          await notifyStudent(tx, nueva.id, notices.recordatorio(b.bookingId!, { when: 'lun 4 ene · 8:00 AM', time: '8:00 AM', coach: 'Cami' }, 1, '2027-01-04', '2027-01-04'));
+        },
+      }),
+    );
+    expect(err.lista).toContain('Alumna nueva@ejemplo.mx: recibió 1 aviso en la corrida');
+    expect(await huella()).toEqual(antes);
+  });
+
+  it('xid8Desde: arma el xid8 del xmin con la época de yo, también cuando el contador dio la vuelta', async () => {
+    const xid8 = async (xmin: number, yo: number) =>
+      ((await db.execute(sql`select (${xid8Desde(sql`${String(xmin)}::bigint`, sql`${String(yo)}::bigint`)})::text as x`)).rows[0] as { x: string }).x;
+    const E = 2 ** 32; // todo cabe en un número de JavaScript (menos de 2⁵³)
+    expect(await xid8(E - 2, 5 * E + 3)).toBe(String(4 * E + E - 2));
+    expect(await xid8(2, 5 * E + E - 1)).toBe(String(6 * E + 2));
+    expect(await xid8(7, 5 * E + 3)).toBe(String(5 * E + 7));
+  });
+
   it('punto 6: los avisos del reloj (recordatorio y «Tu paquete vence») no son falla; salen aparte, como dato', async () => {
     const r = await aplicar(datosDeEscena(), await seco());
     // El reloj de verdad: el recordatorio de A-1 una hora antes, y «Tu paquete vence» dos días antes de P-1.
@@ -551,7 +600,7 @@ describe('el cuadre suelto y el reloj de la app (revisión de la guía)', () => 
 
     const datos: string[] = [];
     expect(await cuadrar(db, r.runId, undefined, { datos })).toEqual([]);
-    expect(datos).toContain('Alumna nueva@ejemplo.mx: recibió 2 avisos del reloj (recordatorio de clase, «Tu paquete vence» u oferta de lugar vencida); no cuenta como uso de la app');
+    expect(datos).toContain('Alumna nueva@ejemplo.mx: recibió 2 avisos del reloj (recordatorio de clase, «Tu paquete vence», meta, oferta o lugar de la lista de espera); no cuenta como uso de la app');
   });
 
   it('punto 6: el aviso de oferta de lugar vencida (expireOffers) tampoco es falla; sale como dato', async () => {
@@ -569,13 +618,13 @@ describe('el cuadre suelto y el reloj de la app (revisión de la guía)', () => 
 
     const datos: string[] = [];
     expect(await cuadrar(db, r.runId, undefined, { datos })).toEqual([]);
-    expect(datos).toEqual(['Alumna eva@ejemplo.mx: recibió 1 aviso del reloj (recordatorio de clase, «Tu paquete vence» u oferta de lugar vencida); no cuenta como uso de la app']);
+    expect(datos).toEqual(['Alumna eva@ejemplo.mx: recibió 1 aviso del reloj (recordatorio de clase, «Tu paquete vence», meta, oferta o lugar de la lista de espera); no cuenta como uso de la app']);
   });
 
   it('punto 6: un aviso que no es del reloj sí es falla, aunque haya otros del reloj', async () => {
     const r = await aplicar(datosDeEscena(), await seco());
     await sendReminders(db, new Date(at('2027-01-04', '08:00').getTime() - 60 * 60_000));
-    await notifyStudent(db, await idDe('nueva@ejemplo.mx'), notices.meta(5, null));
+    await notifyStudent(db, await idDe('nueva@ejemplo.mx'), notices.textosCambiaron('v2'));
     expect(await cuadrar(db, r.runId)).toEqual(['Alumna nueva@ejemplo.mx: recibió 1 aviso en la corrida']);
   });
 
