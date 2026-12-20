@@ -24,7 +24,7 @@ export function cuandoEmpieza(
 
 /**
  * Junto a los círculos de una clase que aún no tiene ninguna marca, cuántas vienen (`lugaresFila`, libre-d.js:461; bloque 8,
- * `espera8` y `coach8`). Sin nadie no hay círculos: va «Nadie ha reservado esta clase.».
+ * `espera8` y `coach8`). Sin reservas ni apartados mientras pagan no hay círculos: va «Nadie ha reservado esta clase.».
  */
 export const vienenAlumnas = (n: number) => (n === 1 ? 'Viene 1 alumna.' : `Vienen ${n} alumnas.`);
 

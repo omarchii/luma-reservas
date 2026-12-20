@@ -83,9 +83,9 @@ describe('la semana', () => {
 
 const ventana = { hoy: HOY, desde: '2026-11-09', vistaHasta: '2026-12-16', abiertosAntes: [], armadoHasta: '2026-12-23', descansa: [], descansosConClase: [], listaAbreMinutos: 30 };
 const nada = () => {};
-const html = (clase = libre) =>
+const html = (clase = libre, permisos: PermissionKey[] = PERMISOS_GERENCIA) =>
   renderToStaticMarkup(
-    <Contexto value={{ permisos: new Set<PermissionKey>(PERMISOS_GERENCIA), ventana, dia: HOY, titulo: 'Clases', ir: nada, abrirClase: nada, cerrarClase: nada, yendo: false, yendoA: null, yendoAClase: null, ahora: AHORA, ocupar: () => nada }}>
+    <Contexto value={{ permisos: new Set<PermissionKey>(permisos), ventana, dia: HOY, titulo: 'Clases', ir: nada, abrirClase: nada, cerrarClase: nada, yendo: false, yendoA: null, yendoAClase: null, ahora: AHORA, ocupar: () => nada }}>
       <Hojas value={{ abrir: nada, cerrar: nada }}>
         <VistaClase clase={clase} error={null} alCerrar={nada} />
       </Hojas>
@@ -133,6 +133,42 @@ describe('la clase', () => {
     expect(renglon(h)).toBeNull();
     expect(h).not.toContain('Apartado mientras paga');
     expect(texto(h)).toContain('3\u00a0de\u00a05\u00a0lugares');
+  });
+});
+
+describe('solo el lugar apartado, sin reservas (comparación de Fable del panel, 2026-12-20)', () => {
+  const solo = claseDeLasNueve('solo');
+  /** La coach con la lista abierta: ve solo las suyas y pasa lista; no reserva. */
+  const deCoach: ClaseEquipo = { ...solo, acceso: { ...solo.acceso, esSuya: true, pasarLista: true, reservar: false, cancelar: false, mover: false, cambiarCoach: false } };
+  const vacia: ClaseEquipo = { ...solo, lugares: solo.lugares.map((l) => ({ ...l, enPago: undefined })) };
+
+  it('arriba, 1 de 5 lugares; en vez de «Nadie ha reservado esta clase.», el renglón de Sofía', () => {
+    const h = html(solo);
+    const t = texto(h);
+    expect(t).toContain('1\u00a0de\u00a05\u00a0lugares');
+    expect(t).not.toContain('Nadie ha reservado esta clase.');
+    expect(texto(renglon(h) ?? '')).toBe('Sofía MartínezApartado mientras pagahasta las9:02 AM');
+    expect(t).toContain('Reservar por una alumna');
+  });
+
+  it('su círculo en la fila, y junto a los círculos nada que diga 0 (no hay texto del dibujo para eso)', () => {
+    const h = html(solo);
+    const circulos = /<span aria-hidden="true" class="flex flex-wrap[^"]*">(.*?)<\/span>/.exec(h)![1];
+    expect(circulos.match(/<i [^>]*>.*?<\/i>/g)![0]).toMatch(/data-lugar="pago"/);
+    expect(texto(h)).not.toMatch(/Vienen 0|0 de 0/);
+  });
+
+  it('a la coach, igual: el renglón y sin «0 de 0 llegaron»', () => {
+    const h = html(deCoach, ['clases.ver_propias', 'clases.nota']);
+    expect(texto(h)).not.toContain('Nadie ha reservado esta clase.');
+    expect(renglon(h)).not.toBeNull();
+    expect(texto(h)).not.toMatch(/0 de 0|Vienen 0/);
+  });
+
+  it('sin reservas ni apartados, el vacío de siempre', () => {
+    const h = html(vacia);
+    expect(texto(h)).toContain('Nadie ha reservado esta clase.');
+    expect(renglon(h)).toBeNull();
   });
 });
 

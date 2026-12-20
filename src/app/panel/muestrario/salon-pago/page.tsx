@@ -3,8 +3,9 @@ import { ESTADOS_SALON, HOJAS_SALON, type EstadoSalon } from './datos';
 import { MuestraSalonPago } from './muestra';
 
 /**
- * H8 con la escena del dibujo (`p16sal`): `?est=libre` (por omisión), `ultimo` o `sin`. Con `?hoja=cancelar` o `mover`, la
- * hoja de cancelar o de mover esa clase abierta encima, con el lugar en pago entre lo afectado (T7). Solo en pruebas.
+ * H8 con la escena del dibujo (`p16sal`): `?est=libre` (por omisión), `ultimo`, `sin` o `solo` (sin reservas, solo el
+ * apartado). Con `?hoja=cancelar` o `mover`, la hoja de cancelar o de mover esa clase abierta encima, con el lugar en pago entre
+ * lo afectado (T7). Solo en pruebas.
  */
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await puertaDelMuestrario();

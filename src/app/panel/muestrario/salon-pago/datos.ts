@@ -14,13 +14,17 @@ export const HOY = '2026-12-09';
 export const a = (hora: string) => studioInstant(HOY, hora);
 export const AHORA = a('08:52');
 
-/** Los tres estados del control «Cómo está la clase» del dibujo. */
-export const ESTADOS_SALON = ['libre', 'ultimo', 'sin'] as const;
+/**
+ * Los tres estados del control «Cómo está la clase» del dibujo y `solo`: nadie ha reservado y el único lugar tomado es el de
+ * Sofía (comparación de Fable del panel, decisión del usuario del 2026-12-20: va su renglón, no «Nadie ha reservado esta clase.»).
+ */
+export const ESTADOS_SALON = ['libre', 'ultimo', 'sin', 'solo'] as const;
 export type EstadoSalon = (typeof ESTADOS_SALON)[number];
 export const TITULO_ESTADO: Record<EstadoSalon, string> = {
   libre: 'Con un lugar apartado y otro libre',
   ultimo: 'El apartado era el último: la clase está llena',
   sin: 'Sin lugar apartado',
+  solo: 'Solo el lugar apartado, sin reservas',
 };
 
 /**
@@ -92,9 +96,12 @@ function clase(hora: string, coach: ClaseEquipo['coach'], alumnas: Alumna[], o: 
 /** Sofía Martínez, apartada mientras paga hasta las 9:02 AM (p16.js:113). */
 export const SOFIA: NonNullable<LugarEquipo['enPago']> = { alumna: { id: 'sofia', nombre: 'Sofía Martínez' }, hasta: a('09:02') };
 
-/** La clase de las 9:00 en ese estado: «libre», con otro lugar libre; «ultimo», Regina toma el cuarto y Sofía el último; «sin», sin apartado. */
+/**
+ * La clase de las 9:00 en ese estado: «libre», con otro lugar libre; «ultimo», Regina toma el cuarto y Sofía el último; «sin»,
+ * sin apartado; «solo», sin alumnas y con Sofía en el primer lugar.
+ */
 export function claseDeLasNueve(estado: EstadoSalon): ClaseEquipo {
-  const alumnas = estado === 'ultimo' ? [MARIANA, KARLA, LUCIA, REGINA] : [MARIANA, KARLA, LUCIA];
+  const alumnas = estado === 'ultimo' ? [MARIANA, KARLA, LUCIA, REGINA] : estado === 'solo' ? [] : [MARIANA, KARLA, LUCIA];
   return clase('09:00', JOSE, alumnas, { enPago: estado === 'sin' ? undefined : SOFIA, acceso: GERENCIA, nota: 'Regina viene por primera vez; llega 10 minutos antes.' });
 }
 
