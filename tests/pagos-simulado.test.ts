@@ -5,7 +5,19 @@ import type { Db } from '@/db';
 import { MOTIVOS_RECHAZO, simulatedCharge } from '@/db/schema';
 import { appBaseUrl } from '@/lib/email/assets';
 import { conTope, conductorDe, conductorParaCobrar } from '@/lib/pagos/conductores';
-import { ACCIONES_SIMULADO, AccionSimuladaError, CAPACIDADES_SIMULADO, FIRMA_SIMULADO, accionSimulada, conductorSimulado, firmarSimulado, motivoDelSimulado, type CuerpoSimulado } from '@/lib/pagos/simulado';
+import {
+  ACCIONES_SIMULADO,
+  AccionSimuladaError,
+  CAPACIDADES_SIMULADO,
+  FIRMA_SIMULADO,
+  accionSimulada,
+  conductorSimulado,
+  firmarSimulado,
+  marcarSimuladoRedirigido,
+  motivoDelSimulado,
+  pantallaSimuladaEmbebida,
+  type CuerpoSimulado,
+} from '@/lib/pagos/simulado';
 import { FirmaInvalidaError, PasarelaLentaError, type Conductor, type PedidoCobro } from '@/lib/pagos/tipos';
 import { createTestDb } from './helpers/db';
 
@@ -480,5 +492,61 @@ describe('pantallaDeCobro: la pieza otra vez, de su referencia (spec 3b, decisi�
     const sim = conductorSimulado(db, { llave: LLAVE });
     sim.capacidades().origenes.script.push('https://otra.prueba');
     expect(sim.capacidades().origenes).toEqual({ script: [], frame: [], connect: [], img: [], form: [] });
+  });
+});
+
+// T0, paso 5 del plan de las pantallas de la compra (el usuario dijo sí el 2026-12-20): la pieza de prueba dentro de la app,
+// solo con PAGOS_SIMULADO_PANTALLA=embebido (pruebas y local). Un cobro marcado `redirigir` sale a la página de prueba en
+// el mismo servidor: así Pago se prueba de las dos formas en una sola corrida.
+describe('el simulado con la pieza dentro de la app', () => {
+  const volver = 'https://alumna.prueba/compra/11111111-1111-4111-8111-111111111111';
+
+  it('sin la variable, como siempre: no hay pieza y todo va a la página de prueba', async () => {
+    expect(pantallaSimuladaEmbebida({})).toBe(false);
+    expect(pantallaSimuladaEmbebida({ PAGOS_SIMULADO_PANTALLA: 'redirigido' })).toBe(false);
+    const { pantalla } = await sim.crearCobro(pedido());
+    expect(pantalla.tipo).toBe('redirigir');
+    expect(sim.capacidades().embebido).toBe(false);
+  });
+
+  it('con PAGOS_SIMULADO_PANTALLA=embebido, la pieza; en producción nunca', () => {
+    expect(pantallaSimuladaEmbebida({ PAGOS_SIMULADO_PANTALLA: 'embebido' })).toBe(true);
+    expect(pantallaSimuladaEmbebida({ PAGOS_SIMULADO_PANTALLA: 'embebido', NODE_ENV: 'test' })).toBe(true);
+    expect(pantallaSimuladaEmbebida({ PAGOS_SIMULADO_PANTALLA: 'embebido', NODE_ENV: 'production', PAGOS_SIMULADO_PERMITIR: '1' })).toBe(false);
+  });
+
+  it('embebido: capacidades lo dicen, y al crear y al volver a pedirla sale la pieza con su referencia', async () => {
+    const emb = conductorSimulado(db, { llave: LLAVE, embebido: true });
+    expect(emb.capacidades()).toEqual({ ...CAPACIDADES_SIMULADO, embebido: true });
+    const { referencia, pantalla } = await emb.crearCobro(pedido());
+    expect(pantalla).toEqual({ tipo: 'embebido', datos: { ref: referencia } });
+    expect(await emb.pantallaDeCobro(referencia, volver)).toEqual({ tipo: 'embebido', datos: { ref: referencia } });
+  });
+
+  it('un cobro marcado para salir redirigido va a la página de prueba aunque esté la pieza', async () => {
+    const emb = conductorSimulado(db, { llave: LLAVE, embebido: true, base: 'https://panel.prueba' });
+    const { referencia } = await emb.crearCobro(pedido());
+    await marcarSimuladoRedirigido(db, referencia);
+    expect(await emb.pantallaDeCobro(referencia, volver)).toEqual({
+      tipo: 'redirigir',
+      url: `https://panel.prueba/dev/pasarela/${encodeURIComponent(referencia)}?volver=${encodeURIComponent(volver)}`,
+    });
+    // La marca no pisa lo que el simulado recuerda del cobro, ni cambia cómo se cobra.
+    await accionSimulada(db, { ref: referencia, accion: 'pagar' }, buzon().enviar, NOW);
+    expect((await fila(referencia)).status).toBe('pagado');
+    expect(await emb.pantallaDeCobro(referencia, volver)).toMatchObject({ tipo: 'redirigir' });
+  });
+
+  it('la marca no cambia nada sin la pieza: sigue redirigido', async () => {
+    const { referencia } = await sim.crearCobro(pedido());
+    await marcarSimuladoRedirigido(db, referencia);
+    expect((await sim.pantallaDeCobro(referencia, volver)).tipo).toBe('redirigir');
+  });
+
+  it('conductorDe arma el simulado con la pieza solo con la variable (y fuera de producción)', async () => {
+    const env = { PAGOS_SIMULADO_LLAVE: LLAVE, PAYMENTS_PROVIDER: 'simulado' };
+    expect(conductorDe(db, 'simulado', env)?.capacidades().embebido).toBe(false);
+    expect(conductorDe(db, 'simulado', { ...env, PAGOS_SIMULADO_PANTALLA: 'embebido' })?.capacidades().embebido).toBe(true);
+    expect(conductorParaCobrar(db, { ...env, PAGOS_SIMULADO_PANTALLA: 'embebido' })?.capacidades().embebido).toBe(true);
   });
 });

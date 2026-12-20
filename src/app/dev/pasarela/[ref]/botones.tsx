@@ -7,7 +7,9 @@
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import type { MotivoRechazo } from '@/db/schema';
+import { safeUrl } from '@/lib/email/layout';
 import type { AccionSimulado } from '@/lib/pagos/simulado';
+import { isUuid } from '@/lib/validation';
 
 /** Lo que dice cada botón: las de la spec del dinero (§6) con su nombre; las demás, lo que simulan (spec 3b, S6). */
 export const ETIQUETAS: Record<AccionSimulado, string> = {
@@ -54,6 +56,38 @@ export async function mandarAccion(refCargo: string, accion: AccionSimulado, dat
   return { status: res.status, texto: (await res.text()).slice(0, 300) };
 }
 
+/**
+ * Las acciones tras las que la pasarela de prueba regresa a la compra, como la de verdad al terminar en su página (T0 del
+ * plan de las pantallas de la compra): pagó, el intento no pasó o el cobro venció.
+ */
+export const ACCIONES_QUE_VUELVEN: readonly AccionSimulado[] = ['pagar', 'rechazar_intento', 'vencer'];
+
+/**
+ * La dirección a la que regresa: solo la compra de la app de la alumna (`origen` + `/compra/<uuid>`, la de
+ * `direccionDeCompra`), con `volvio=1` («vuelve de pagar», lo que lee la página de la compra). Cualquier otra cosa (otro
+ * origen, otra ruta, varias, nada), null: los botones se quedan aquí. Lo demás que traiga (consulta, ancla) no viaja.
+ */
+export function volverDeLaPasarela(volver: string | string[] | undefined, origen: string): string | null {
+  if (typeof volver !== 'string' || safeUrl(volver) === '#') return null;
+  let url: URL;
+  let deLaAlumna: URL;
+  try {
+    url = new URL(volver);
+    deLaAlumna = new URL(origen);
+  } catch {
+    return null;
+  }
+  if (url.origin !== deLaAlumna.origin) return null;
+  const m = /^\/compra\/([^/]+)$/.exec(url.pathname);
+  if (!m || !isUuid(m[1])) return null;
+  return `${url.origin}/compra/${m[1]}?volvio=1`;
+}
+
+/** A dónde va la página tras una acción: a la compra si la acción es de las que regresan y se hizo (2xx); si no, null. */
+export function adondeVolver(accion: AccionSimulado, status: number, volverA: string | null): string | null {
+  return volverA && ACCIONES_QUE_VUELVEN.includes(accion) && status >= 200 && status < 300 ? volverA : null;
+}
+
 /** El monto escrito, en centavos: vacío es «sin monto»; lo que no sea un entero mayor que 0 se dice. */
 export function leerMonto(texto: string): { montoCents: number | null; mal: boolean } {
   const t = texto.trim();
@@ -62,7 +96,18 @@ export function leerMonto(texto: string): { montoCents: number | null; mal: bool
   return Number.isInteger(n) && n > 0 ? { montoCents: n, mal: false } : { montoCents: null, mal: true };
 }
 
-export function Botones({ refCargo, acciones, motivos }: { refCargo: string; acciones: readonly AccionSimulado[]; motivos: readonly MotivoRechazo[] }) {
+/** `volverA`: la compra a la que regresa tras pagar, rechazar el intento o vencer (`volverDeLaPasarela`); null, se queda. */
+export function Botones({
+  refCargo,
+  acciones,
+  motivos,
+  volverA = null,
+}: {
+  refCargo: string;
+  acciones: readonly AccionSimulado[];
+  motivos: readonly MotivoRechazo[];
+  volverA?: string | null;
+}) {
   const router = useRouter();
   const [monto, setMonto] = useState('');
   const [motivo, setMotivo] = useState<MotivoRechazo | ''>('');
@@ -79,6 +124,11 @@ export function Botones({ refCargo, acciones, motivos }: { refCargo: string; acc
       try {
         const r = await mandarAccion(refCargo, accion, datosDe(accion, montoCents, motivo === '' ? null : motivo));
         setRespuesta(`${ETIQUETAS[accion]}: ${r.status} ${r.texto}`.trim());
+        const destino = adondeVolver(accion, r.status, volverA);
+        if (destino) {
+          window.location.assign(destino);
+          return;
+        }
       } catch (err) {
         setRespuesta(`${ETIQUETAS[accion]}: no se pudo mandar (${err instanceof Error ? err.message : String(err)})`);
       }
@@ -87,7 +137,7 @@ export function Botones({ refCargo, acciones, motivos }: { refCargo: string; acc
   };
 
   return (
-    <section className="flex flex-col gap-4">
+    <section className="flex flex-col gap-4" data-volver={volverA ?? undefined}>
       <label className="flex flex-col gap-1">
         Monto en centavos (solo para las acciones que lo usan)
         <input className="border px-2 py-1" inputMode="numeric" value={monto} onChange={(e) => setMonto(e.target.value)} />

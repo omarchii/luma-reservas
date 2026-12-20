@@ -2061,6 +2061,16 @@ async function main() {
         }
       }
     }
+
+    // La escena del dibujo de la compra (plan de las pantallas de la compra, T0): solo con E2E_ESCENA_COMPRA=1, que también
+    // le da al servidor el simulado y su llave de esta corrida (playwright.config.ts). Al final, con lo de arriba ya hecho:
+    // busca clases de las 10:00 con lugar. Sus ids quedan en tests/e2e/fixtures/escena-compra.json.
+    if (process.env.E2E_ESCENA_COMPRA === '1') {
+      const escena = await import('./e2e-datos-escena-compra');
+      const datos = await escena.prepararEscenaCompra(db, ahora, { foto: true, cifrar: hashPassword });
+      writeFileSync(`${FIXTURES}/escena-compra.json`, JSON.stringify(datos, null, 2));
+      for (const falta of datos.sinSembrar) console.warn(`Escena de la compra, sin sembrar: ${falta}`);
+    }
   } finally {
     await closeDb();
   }

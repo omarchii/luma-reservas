@@ -240,16 +240,26 @@ jobs:
           # entrar suman ~6,4 min en celular y ~4,7 en computadora (cuyo «resto» iba en 15,3 min).
           - grupo: alumnas celular acceso
             pruebas: '--project=alumna-preparar --project=alumna-telefono --grep "preparar| (contrasena|casos-contrasena|entrar)\.alumna\.ts "'
+          # La compra de la alumna (plan de las pantallas de la compra, T0 y R9), aparte desde el 2026-12-20: sus pruebas
+          # (compra.alumna.ts y compra-*.alumna.ts) piden la escena del dibujo y el simulado (E2E_ESCENA_COMPRA=1, que el paso
+          # exporta), y esa base no sirve a las demás. Mientras no haya ninguno corre solo la preparación (y --pass-with-no-tests
+          # por si acaso). Los dos «resto» dejan fuera esos archivos y capturas-compra.alumna.ts (esa la corre la Red).
+          - grupo: alumnas celular compra
+            pruebas: '--project=alumna-preparar --project=alumna-telefono --grep "preparar| compra(-[a-z0-9-]+)?\.alumna\.ts " --pass-with-no-tests'
+            escena_compra: '1'
           - grupo: alumnas celular resto
-            pruebas: '--project=alumna-preparar --project=alumna-telefono --grep-invert " (casos-2f|mis-clases|espera|congelar|contrasena|casos-contrasena|entrar)\.alumna\.ts "'
+            pruebas: '--project=alumna-preparar --project=alumna-telefono --grep-invert " (casos-2f|mis-clases|espera|congelar|contrasena|casos-contrasena|entrar|compra(-[a-z0-9-]+)?|capturas-compra)\.alumna\.ts "'
           - grupo: alumnas computadora pesadas 1
             pruebas: '--project=alumna-preparar --project=alumna-computadora --grep "preparar| (casos-2f|reservar)\.alumna\.ts "'
           - grupo: alumnas computadora pesadas 2
             pruebas: '--project=alumna-preparar --project=alumna-computadora --grep "preparar| (mis-clases|espera|congelar)\.alumna\.ts "'
           - grupo: alumnas computadora acceso
             pruebas: '--project=alumna-preparar --project=alumna-computadora --grep "preparar| (contrasena|casos-contrasena|entrar)\.alumna\.ts "'
+          - grupo: alumnas computadora compra
+            pruebas: '--project=alumna-preparar --project=alumna-computadora --grep "preparar| compra(-[a-z0-9-]+)?\.alumna\.ts " --pass-with-no-tests'
+            escena_compra: '1'
           - grupo: alumnas computadora resto
-            pruebas: '--project=alumna-preparar --project=alumna-computadora --grep-invert " (casos-2f|mis-clases|espera|reservar|congelar|contrasena|casos-contrasena|entrar)\.alumna\.ts "'
+            pruebas: '--project=alumna-preparar --project=alumna-computadora --grep-invert " (casos-2f|mis-clases|espera|reservar|congelar|contrasena|casos-contrasena|entrar|compra(-[a-z0-9-]+)?|capturas-compra)\.alumna\.ts "'
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -271,6 +281,8 @@ jobs:
           HORA: ${{ needs.imagen.outputs.hora }}
           # La de noche (hora.yml) corre el servidor y el navegador en UTC, como Railway; la de cada subida, en Cancún.
           ZONA: ${{ inputs.noche && 'UTC' || '' }}
+          # La escena de la compra y el simulado, solo en los grupos «compra» (en los demás va vacía y no cambia nada).
+          E2E_ESCENA_COMPRA: ${{ matrix.escena_compra }}
           # Con la variable del repo E2E_TRAZAS=1, también la traza de lo que falla (playwright.config.ts, «trace»).
           E2E_TRAZAS: ${{ vars.E2E_TRAZAS }}
       # test-results no sube en claro: con el repo público, lo que guarda Playwright lo podría bajar cualquiera. Si una prueba
