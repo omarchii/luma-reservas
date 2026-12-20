@@ -1,6 +1,6 @@
 import { puertaDelMuestrario } from '../datos';
-import { ESTADOS_SALON, type EstadoSalon } from './datos';
-import { HOJAS_SALON, MuestraSalonPago } from './muestra';
+import { ESTADOS_SALON, HOJAS_SALON, type EstadoSalon } from './datos';
+import { MuestraSalonPago } from './muestra';
 
 /**
  * H8 con la escena del dibujo (`p16sal`): `?est=libre` (por omisión), `ultimo` o `sin`. Con `?hoja=cancelar` o `mover`, la

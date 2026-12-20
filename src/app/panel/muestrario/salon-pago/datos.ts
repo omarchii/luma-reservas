@@ -23,6 +23,13 @@ export const TITULO_ESTADO: Record<EstadoSalon, string> = {
   sin: 'Sin lugar apartado',
 };
 
+/**
+ * Las hojas que se abren encima (T7): cancelar la clase y moverla. Aquí y no en `muestra.tsx`: la página de servidor las lee
+ * y de un archivo `'use client'` solo recibiría una referencia de cliente.
+ */
+export const HOJAS_SALON = ['cancelar', 'mover'] as const;
+export type HojaSalon = (typeof HOJAS_SALON)[number];
+
 /** Lo que Gerencia tiene en Clases (los que mira la vista de la clase y el día). */
 export const PERMISOS_GERENCIA: PermissionKey[] = ['clases.ver_todas', 'clases.nota_todas', 'clases.cancelar', 'clases.mover', 'clases.coach', 'reservas.alumnas', 'salud.ver_todas'];
 

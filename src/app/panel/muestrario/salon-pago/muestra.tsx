@@ -11,11 +11,7 @@ import { VistaDia } from '@/app/panel/clases/vista-dia';
 import type { VentanaDeDias } from '@/lib/panel/clases/ventana';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
 import type { ParaMover } from '@/lib/equipo/para-mover';
-import { AHORA, HOY, PERMISOS_GERENCIA, diaDelSalon, type EstadoSalon } from './datos';
-
-/** Las hojas que se abren encima (T7): cancelar la clase y moverla. */
-export const HOJAS_SALON = ['cancelar', 'mover'] as const;
-export type HojaSalon = (typeof HOJAS_SALON)[number];
+import { AHORA, HOY, PERMISOS_GERENCIA, diaDelSalon, type EstadoSalon, type HojaSalon } from './datos';
 
 const VENTANA: VentanaDeDias = { hoy: HOY, desde: '2026-11-09', vistaHasta: '2026-12-16', abiertosAntes: [], armadoHasta: '2026-12-23', descansa: [], descansosConClase: [], listaAbreMinutos: 30 };
 const PERMISOS = new Set(PERMISOS_GERENCIA);
