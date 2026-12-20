@@ -28,10 +28,19 @@ export type ReciboEnLista = {
   canal: CanalRecibo;
 };
 export type CanalRecibo = 'en_linea' | 'estudio';
-/**
- * Caja es «en el estudio». El link de pago (3f, todavía no existe ninguno) se paga en línea por la pasarela: «en línea».
- */
-const canalDe = (channel: SaleChannel): CanalRecibo => (channel === 'caja' ? 'estudio' : 'en_linea');
+/** Por canal de la venta; exhaustivo: un canal nuevo no compila hasta decir cómo sale. */
+function canalDe(channel: SaleChannel): CanalRecibo {
+  switch (channel) {
+    case 'caja':
+      return 'estudio';
+    case 'en_linea':
+      return 'en_linea';
+    case 'link':
+      // El link de pago (3f; hoy no existe ninguno) se paga en línea por la pasarela. Provisional: revisarlo cuando se
+      // diseñe el 3f.
+      return 'en_linea';
+  }
+}
 /** Una venta sin recibo solo puede estar «confirmando» mientras dura el seguimiento (24 h, N2), más una hora. */
 const VENTA_CONFIRMANDO_MS = 25 * 3_600_000;
 

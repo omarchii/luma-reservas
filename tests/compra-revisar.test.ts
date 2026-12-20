@@ -249,12 +249,24 @@ describe('revisarCompra: vencido marcado sin referencia, pasadas las 24 h del se
     expect(await pagoDe(c.paymentId)).toMatchObject({ status: 'vencido', gatewayState: 'no_pagado' });
   });
 
-  it('la pasarela dice pagado: lo aplica por el camino de un aviso', async () => {
+  it('la pasarela dice pagado (antes de vencer la compra): lo aplica por el camino de un aviso y la compra queda pagada', async () => {
     const c = await sinReferencia(25);
-    pasarela.consultarCobro.mockResolvedValue(cobroEs({ estado: 'pagado', referencia: 'ch_hallada', montoCents: c.totalCents, moneda: 'MXN', cobradoEn: c.expiresAt }));
-    await revisarCompra(db, ana, c.saleId, now, { conductor: pasarela });
+    const cobradoEn = new Date(c.expiresAt.getTime() - 5 * 60 * SEG);
+    pasarela.consultarCobro.mockResolvedValue(cobroEs({ estado: 'pagado', referencia: 'ch_hallada', montoCents: c.totalCents, moneda: 'MXN', cobradoEn }));
+    const vista = await revisarCompra(db, ana, c.saleId, now, { conductor: pasarela });
     expect(pasarela.consultarCobro).toHaveBeenCalledTimes(1);
     expect((await db.select().from(gatewayEvent).where(eq(gatewayEvent.eventId, `consulta:${c.paymentId}`)))).toHaveLength(1);
+    expect(await pagoDe(c.paymentId)).toMatchObject({ status: 'pagado' });
+    expect((await db.select().from(sale).where(eq(sale.id, c.saleId)))[0].status).toBe('pagada');
+    expect(vista?.vista.estado).toBe('pagada_sin_clase');
+  });
+
+  it('en el límite exacto (`expires_at` = ahora − 24 h) ya no lo sigue `seguimiento`: pregunta', async () => {
+    const c = await sinReferencia(24);
+    expect(c.expiresAt.getTime()).toBe(now.getTime() - 24 * HORA);
+    pasarela.consultarCobro.mockResolvedValue(cobroEs({ estado: 'en_proceso' }));
+    expect((await revisarCompra(db, ana, c.saleId, now, { conductor: pasarela }))?.vista.estado).toBe('confirmando');
+    expect(pasarela.consultarCobro).toHaveBeenCalledWith({ referencia: undefined, pagoId: c.paymentId });
   });
 
   it('sin respuesta, con error o con su cancelación sin confirmar: sigue marcado y «Confirmando»', async () => {

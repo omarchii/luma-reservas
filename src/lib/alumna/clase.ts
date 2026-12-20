@@ -73,12 +73,12 @@ export type Clase = {
   /** Su lugar apartado mientras paga en línea en esta clase (como `ClassView.pagando`); solo está si hay. */
   pagando?: MiLugarEnPago;
   /**
-   * Solo con «Cobrar en línea» encendido (`cobrarEnLineaActivo`; apagado, no está y `Clase` queda como hoy): «Elegir
-   * paquete» en vez de «Ver paquetes» (N1, T11). `vence`, solo si no tiene clase porque su paquete vence antes de esta
-   * (`credit.reason` `vence_antes`): el día legible en que vence («miércoles 2»), el mismo de `credit.frase`. El porqué
-   * de no tener clase sigue en `credit.reason`.
+   * Solo si quien llama lo pide (`conComprar`, la página de la clase) y con «Cobrar en línea» encendido
+   * (`cobrarEnLineaActivo`; apagado, no está y `Clase` queda como hoy): «Elegir paquete» en vez de «Ver paquetes» (N1,
+   * T11). `vence`, solo si no tiene clase porque su paquete vence antes de esta (`credit.reason` `vence_antes`): el día
+   * legible en que vence («miércoles 2»), el mismo de `credit.frase`. El porqué de no tener clase sigue en `credit.reason`.
    */
-  comprar?: { activo: boolean; vence?: string };
+  comprar?: { activo: true; vence?: string };
 };
 
 const NO_CREDIT: Record<Exclude<NoCreditReason, 'ilimitado_dia'>, string> = {
@@ -258,7 +258,17 @@ export const CLASE_PARA_ALUMNA = {
   abiertaSolaAt: classSession.abiertaSolaAt,
 };
 
-export async function loadClase(db: DbOrTx, classId: string, studentId: string, now: Date, opts: { storage?: Pick<PhotoStorage, 'url'> } = {}): Promise<Clase | null> {
+/**
+ * `conComprar`: solo la página de la clase (Elegir lugar) lo pide; reservar y cambiar no necesitan `comprar` y así no
+ * preguntan por «Cobrar en línea» en cada llamada (revisión de T11).
+ */
+export async function loadClase(
+  db: DbOrTx,
+  classId: string,
+  studentId: string,
+  now: Date,
+  opts: { storage?: Pick<PhotoStorage, 'url'>; conComprar?: boolean } = {},
+): Promise<Clase | null> {
   if (!isUuid(classId)) return null;
   const [cls] = await db.select(CLASE_PARA_ALUMNA).from(classSession).where(eq(classSession.id, classId));
   if (!cls) return null;
@@ -322,7 +332,7 @@ export async function loadClase(db: DbOrTx, classId: string, studentId: string, 
   const reglasDeLaClase = { ...rules, cancelarHoras: cancelarHorasDeLaClase(cls.startsAt, rules) };
   const mio = await miLugarEnPago(db, studentId);
   let comprar: Clase['comprar'];
-  if (await cobrarEnLineaActivo(db)) {
+  if (opts.conComprar && (await cobrarEnLineaActivo(db))) {
     // Los mismos vigentes que mira `creditFor` para decidir `vence_antes`.
     const vence = credit.kind === 'sin' && credit.reason === 'vence_antes' ? venceAntesDe(vigentesConClases(pkgs, today), cls.localDate) : null;
     comprar = { activo: true, ...(vence ? { vence: diaCorto(vence) } : {}) };

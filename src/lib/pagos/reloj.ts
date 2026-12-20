@@ -234,7 +234,16 @@ export const SEGUIR_HASTA_MS = DIA;
  * las 24 horas desde la hora de su venta. Pide `sale` unida al pago. Lo usa también `empezarCompra` (Fable 3, respuesta
  * del usuario del 2026-12-20): mientras su compra anterior tenga uno así, no empieza otra.
  */
-export const enSeguimiento = (now: Date) => and(vencidoEnElAire(), isNotNull(payment.provider), gt(sale.expiresAt, new Date(now.getTime() - SEGUIR_HASTA_MS)));
+export const enSeguimiento = (now: Date) => and(vencidoEnElAire(), isNotNull(payment.provider), gt(sale.expiresAt, limiteDeSeguimiento(now)));
+
+/** La hora de venta más vieja que `seguimiento` todavía sigue: el límite de `enSeguimiento` y de `fueraDeSeguimiento`. */
+const limiteDeSeguimiento = (now: Date) => new Date(now.getTime() - SEGUIR_HASTA_MS);
+
+/**
+ * Lo contrario de `enSeguimiento` para la hora de una venta: ya pasaron sus 24 h (`expires_at <=` el límite) y `seguimiento`
+ * no la sigue. Una venta sin `expires_at` (la de caja) tampoco la sigue: su `gt` no la toma. Lo usa `revisarCompra` (T10).
+ */
+export const fueraDeSeguimiento = (expiresAt: Date | null, now: Date): boolean => expiresAt === null || expiresAt.getTime() <= limiteDeSeguimiento(now).getTime();
 
 /**
  * `seguimiento` (spec 3b, §6.6): todo pago `vencido` marcado `en_proceso` o `sin_respuesta` (no solo el último de su venta,

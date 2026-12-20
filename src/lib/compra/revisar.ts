@@ -2,7 +2,7 @@ import { and, desc, eq, inArray, isNotNull, isNull, lte, or, sql } from 'drizzle
 import type { Db, DbOrTx } from '@/db';
 import { payment, sale } from '@/db/schema';
 import { inBookingTx, lockClasses, lockStudentRow } from '@/lib/booking/core';
-import { SEGUIR_HASTA_MS, tieneVencidoEnElAire, vencidoEnElAire } from '@/lib/pagos/reloj';
+import { fueraDeSeguimiento, tieneVencidoEnElAire, vencidoEnElAire } from '@/lib/pagos/reloj';
 import type { Conductor } from '@/lib/pagos/tipos';
 import { isUuid } from '@/lib/validation';
 import { consultarPago, consultarVencido, type ConsultaPago } from './consultar';
@@ -21,17 +21,6 @@ export const CONSULTA_CADA_MS = 10_000;
 
 type Pago = typeof payment.$inferSelect;
 const SIN_RESOLVER: ReadonlySet<string> = new Set(['en_proceso', 'sin_respuesta']);
-
-/**
- * T10 (tercera vuelta de F1, MENOR 2): ya pasaron las 24 h de `seguimiento` desde la hora de la venta (lo contrario de
- * `enSeguimiento`, `reloj.ts`). Un vencido marcado sin referencia cuenta en `pagoEnElAire` sin tope y su cobro pudo quedar
- * vivo; desde aquí ya solo lo consulta «revisar» (por el id del pago, pregunta 7), o diría «Confirmando» para siempre.
- * Antes de las 24 h lo sigue `seguimiento` y «revisar» no pregunta por él. Una venta sin `expires_at` tampoco la sigue
- * `seguimiento` (su `gt` no la toma), así que cuenta como pasada.
- */
-function pasoElSeguimiento(ventaExpira: Date | null, now: Date): boolean {
-  return ventaExpira === null || ventaExpira.getTime() <= now.getTime() - SEGUIR_HASTA_MS;
-}
 
 /**
  * Se pregunta con un cobro abierto: si la compra espera, o si se cerró con una respuesta sin resolver. Los 10 s los cuida el
@@ -97,7 +86,10 @@ export async function revisarCompra(
     .from(sale)
     .where(and(eq(sale.id, saleId), eq(sale.studentId, studentId)));
   if (!v || v.channel !== 'en_linea') return null;
-  const sinSeguimiento = pasoElSeguimiento(v.expiresAt, now);
+  // T10 (tercera vuelta de F1, MENOR 2): un vencido marcado sin referencia cuenta en `pagoEnElAire` sin tope y su cobro pudo
+  // quedar vivo. Pasadas las 24 h de `seguimiento` (`fueraDeSeguimiento`, el mismo límite que `enSeguimiento`) ya solo lo
+  // consulta «revisar», por el id del pago (pregunta 7), o diría «Confirmando» para siempre. Antes lo sigue `seguimiento`.
+  const sinSeguimiento = fueraDeSeguimiento(v.expiresAt, now);
   const pago = await pagoPorRevisar(db, saleId, v.status, sinSeguimiento);
   // `consulta` solo es la respuesta que pidió esta llamada en su turno; con la de otro, o con la guardada, queda null.
   let consulta: ConsultaPago | null = null;

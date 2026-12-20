@@ -38,7 +38,7 @@ export default async function ClasePage({ params, searchParams }: { params: Prom
   const now = new Date();
   // Lectura 9: primero la lista (vence lo vencido, lectura 5) y después la clase, con la misma hora.
   const espera = await loadEspera(db, id, alumna.id, now);
-  const clase = await loadClase(db, id, alumna.id, now);
+  const clase = await loadClase(db, id, alumna.id, now, { conComprar: true });
   if (!clase) {
     // Lectura 28: una dirección que no es de una clase da 404; una clase que ya no existe sale como «ya no está en el horario».
     if (!isUuid(id)) notFound();
