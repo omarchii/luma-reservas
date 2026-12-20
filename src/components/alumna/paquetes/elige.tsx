@@ -29,7 +29,9 @@ export function PaquetesElige({ plans, eleccion }: { plans: Plan[]; eleccion?: E
   const fichas = useRef<(HTMLButtonElement | null)[]>([]);
   if (plans.length === 0) return <SinPaquetes />;
   // Con `eleccion` manda quien la da (Elige tu paquete); sin ella, como siempre en Paquetes.
-  const sel = eleccion ? Math.max(0, plans.findIndex((x) => x.id === eleccion.sel)) : propio;
+  const marcada = eleccion ? plans.findIndex((x) => x.id === eleccion.sel) : -1;
+  // Un marcado que ya no está en la lista (se recargó) cae en el recomendado, como abre Paquetes.
+  const sel = eleccion ? (marcada >= 0 ? marcada : inicial) : propio;
   const setSel = (i: number) => (eleccion ? eleccion.onSel(plans[i].id) : setPropio(i));
   const ocupado = !!eleccion?.ocupado;
   const p = plans[Math.min(sel, plans.length - 1)];
@@ -69,7 +71,8 @@ export function PaquetesElige({ plans, eleccion }: { plans: Plan[]; eleccion?: E
               className={cn(
                 'relative flex min-h-[84px] flex-col items-center justify-center gap-0.5 rounded-[20px] bg-(--a-card) shadow-(--a-card-shadow) outline-none transition-[background-color,color,transform] duration-300 focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none',
                 on ? 'bg-ink text-background' : 'hover:-translate-y-[3px] motion-reduce:hover:translate-y-0',
-                eleccion && 'transition-[background-color,color,transform,opacity] disabled:cursor-default disabled:hover:translate-y-0',
+                // La opacidad de las demás mientras espera, en 200 ms (`.gn-b-pc .gn-b-ocup .pe-o`, b-mas.css); lo demás, en 300.
+                eleccion && 'transition-[background-color,color,transform,opacity] duration-[300ms,300ms,300ms,200ms] disabled:cursor-default disabled:hover:translate-y-0',
                 ocupado && !on && 'opacity-55',
               )}
             >
@@ -87,7 +90,8 @@ export function PaquetesElige({ plans, eleccion }: { plans: Plan[]; eleccion?: E
           <h2 id={`${id}-elegido`} aria-live="polite" className="font-heading text-[28px] leading-[1.1] tracking-normal">{`${p.ritmo ?? (p.subtitle || p.name)}.`}</h2>
           <ul className="flex flex-col gap-2 pt-1">
             {p.incluye.map((l) => (
-              <li key={l} className="flex items-center gap-2 text-sm text-(--a-txt2)">
+              // Elige tu paquete: el renglón de 21 del dibujo (hereda 14 × 1,5); Paquetes, el de `text-sm` (20), como hoy.
+              <li key={l} className={cn('flex items-center gap-2 text-sm text-(--a-txt2)', eleccion && 'leading-[1.5]')}>
                 <Check aria-hidden className="size-4 text-em-photo" strokeWidth={2.4} />
                 {l}
               </li>

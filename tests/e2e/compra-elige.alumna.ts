@@ -133,6 +133,10 @@ test.describe('Elige tu paquete', () => {
     expect(Math.round(fichas.y - (pregunta.y + pregunta.height))).toBe(16);
     expect(Math.round(tarjeta.y - (fichas.y + fichas.height))).toBe(24);
     expect(Math.round(cada.y - (tarjeta.y + tarjeta.height))).toBe(16);
+    // Las palomitas de la tarjeta: renglones de 21 como el dibujo (hereda 14 × 1,5), no los 20 de `text-sm` de Paquetes.
+    const palomitas = v.locator('section').filter({ has: page.locator('[data-continuar]') }).locator('li');
+    for (const alto of await palomitas.evaluateAll((ls) => ls.map((l) => l.getBoundingClientRect().height))) expect(Math.round(alto)).toBe(21);
+    await expect(palomitas.first()).toHaveCSS('line-height', '21px');
     // «Continuar» en la tarjeta, 12 bajo «$175 por clase» (`.gn-b-d .pe-b .btn{margin-top:12px}`), y la ✕ de 44.
     await expect(v.locator('[data-continuar]')).toHaveText('Continuar');
     await page.close();

@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm';
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { EligeCuerpo, EligeProveedor, EligeRail, type ClaseElige, type DatosElige } from '@/components/alumna/compra/elige-paquete';
+import { claseSirve } from '@/components/alumna/compra/elige-reglas';
 import { AppColumns } from '@/components/alumna/shell';
 import { db } from '@/db';
 import { classSession } from '@/db/schema';
@@ -33,7 +34,10 @@ export default async function ComprarPage({ searchParams }: { searchParams: Prom
   const uno = (v: string | string[] | undefined) => (typeof v === 'string' ? v : null);
   const now = new Date();
   const claseId = uno(q.clase);
-  const clase = claseId && isUuid(claseId) ? await loadClase(db, claseId, alumna.id, now) : null;
+  const leida = claseId && isUuid(claseId) ? await loadClase(db, claseId, alumna.id, now) : null;
+  // Una clase que ya no se puede tomar (la quitaron, empezó, cerró, aún no abre o ya es suya) no va en «Tu clase»: como sin
+  // clase, salvo con su lugar apartado (volvió de Pago).
+  const clase = leida && claseSirve(leida) ? leida : null;
   const [inicio] = clase ? await db.select({ startsAt: classSession.startsAt }).from(classSession).where(eq(classSession.id, clase.id)) : [];
   const [todas, planes, taken, reglas] = await Promise.all([
     paquetesParaComprar(db, alumna.id, clase ? { classId: clase.id } : {}, now),
@@ -62,7 +66,8 @@ export default async function ComprarPage({ searchParams }: { searchParams: Prom
     whatsappMuestra,
     madre: clase ? { href: `/clase/${clase.id}`, nombre: 'Elige tu lugar' } : { href: '/paquetes', nombre: 'Paquetes' },
     ahora: now.toISOString(),
-    reglas,
+    // Al navegador, solo lo que usa «Bueno saber».
+    reglas: { llegaMinutosAntes: reglas.llegaMinutosAntes, cancelarHoras: reglas.cancelarHoras },
   };
   return (
     <EligeProveedor datos={datos} inicial={inicial}>

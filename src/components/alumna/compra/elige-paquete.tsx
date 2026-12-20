@@ -1,17 +1,17 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { createContext, useContext, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { empezarCompraAccion } from '@/app/alumna/_acciones/compra';
 import type { CoachView, DayParts } from '@/lib/alumna/horario';
 import type { Plan } from '@/lib/alumna/precios';
 import type { BookingRules } from '@/lib/booking/rules';
-import type { PedidoCompra } from '@/lib/compra/empezar';
 import type { OpcionCompra } from '@/lib/compra/opciones';
 import { EligeCelular } from './elige-paquete-celular';
 import { EligeCompu, TuClaseRail } from './elige-paquete-compu';
 import { HojaClaseNoEsta } from './hoja-clase-no-esta';
-import { irACompra, queHacer, sinRedEsNull } from './ir-a-compra';
+import { conCambios, continuarCompra, selPcVivo, type CambioContinuar } from './elige-reglas';
+import { irACompra } from './ir-a-compra';
 import { useVentaId } from './use-venta-id';
 
 /*
@@ -82,13 +82,6 @@ export const opcionDe = (d: Pick<DatosElige, 'opciones'>, typeId: string | null)
 /** No le deja tomar su clase (`sirveParaClase` en false). Sin clase, ninguno. */
 export const noAlcanzaEn = (d: Pick<DatosElige, 'opciones' | 'clase'>) => (typeId: string) => !!d.clase && opcionDe(d, typeId)?.sirveParaClase === false;
 
-/** El pedido de «Continuar» con lo que vio: el precio, las clases y la vigencia de su opción y, con clase, su hora. */
-export function pedidoDe(ventaId: string, o: OpcionCompra, clase: ClaseElige | null): PedidoCompra {
-  const vio = { priceCents: o.priceCents, classes: o.classes, validityDays: o.validityDays };
-  if (!clase) return { ventaId, typeId: o.typeId, vio };
-  return { ventaId, typeId: o.typeId, vio: { ...vio, startsAt: clase.startsAt }, classId: clase.id, ...(clase.reformerId ? { reformerId: clase.reformerId } : {}) };
-}
-
 type Contexto = { datos: DatosElige; estado: EstadoElige; acciones: AccionesElige };
 const Elige = createContext<Contexto | null>(null);
 function useElige(): Contexto {
@@ -125,17 +118,30 @@ type Cambios = { base: OpcionCompra[]; nuevos: Record<string, OpcionCompra> };
 export function EligeProveedor({ datos, inicial, children }: { datos: DatosElige; inicial: { cel: string | null; pc: string | null }; children: ReactNode }) {
   const router = useRouter();
   const [selCel, setSelCel] = useState(inicial.cel);
-  const [selPc, setSelPc] = useState(inicial.pc);
+  const [selPcPuesto, setSelPc] = useState(inicial.pc);
   const [ocupado, setOcupado] = useState(false);
   const [falla, setFalla] = useState<Falla | null>(null);
   const [hoja, setHoja] = useState<EstadoElige['hoja']>(null);
   const [ultimo, setUltimo] = useState<string | null>(null);
   const [cambios, setCambios] = useState<Cambios | null>(null);
+  const candado = useRef(false);
   // Con la página ya leída otra vez (`router.refresh`), mandan sus opciones.
   const vivos = cambios && cambios.base === datos.opciones ? cambios.nuevos : {};
-  const d: DatosElige = { ...datos, opciones: datos.opciones.map((o) => vivos[o.typeId] ?? o) };
+  const d = conCambios(datos, vivos);
   const clase = d.clase;
+  // Tras recargar (`no_se_vende`) el marcado de computadora puede ya no venderse: el recomendado, para que «Continuar» sirva.
+  const selPc = selPcVivo(d, selPcPuesto);
   const venta = { cel: useVentaId({ typeId: selCel ?? '', classId: clase?.id, reformerId: clase?.reformerId ?? undefined }), pc: useVentaId({ typeId: selPc ?? '', classId: clase?.id, reformerId: clase?.reformerId ?? undefined }) };
+
+  // Si con «Atrás» el navegador devuelve esta página tal cual (bfcache), vendría ocupada: mejor cargarla de nuevo
+  // (como `sin-sesion.ts`).
+  useEffect(() => {
+    const alVolver = (e: PageTransitionEvent) => {
+      if (e.persisted) window.location.reload();
+    };
+    window.addEventListener('pageshow', alVolver);
+    return () => window.removeEventListener('pageshow', alVolver);
+  }, []);
 
   const elegir = (set: (v: string) => void) => (typeId: string) => {
     if (ocupado) return;
@@ -143,25 +149,19 @@ export function EligeProveedor({ datos, inicial, children }: { datos: DatosElige
     setFalla(null);
   };
 
-  async function continuar(desde: 'cel' | 'pc') {
-    const o = opcionDe(d, desde === 'cel' ? selCel : selPc);
-    if (!o || ocupado) return;
-    setFalla(null);
-    setOcupado(true);
-    setUltimo(o.typeId);
-    const q = queHacer(await sinRedEsNull(empezarCompraAccion(pedidoDe(venta[desde](), o, clase))));
-    // A Pago con carga completa (R2); mientras carga, todo sigue ocupado.
-    if ('ir' in q) return irACompra(q.ir);
-    if ('salon' in q && clase) return router.replace(`/clase/${clase.id}?tomado=1`);
-    setOcupado(false);
-    if ('hoja' in q) setHoja(q.hoja);
-    else if ('precioNuevo' in q) {
-      setCambios({ base: datos.opciones, nuevos: { ...vivos, [q.precioNuevo.typeId]: q.precioNuevo } });
-      router.refresh();
-    } else if ('recargar' in q || 'salon' in q) router.refresh();
-    else if (q.error === 'generico') setFalla({ tipo: 'otro', mensaje: q.mensaje });
-    else setFalla(q.error === 'red' ? { tipo: 'red' } : { tipo: 'muchos' });
-  }
+  const poner = (c: CambioContinuar) => {
+    if ('falla' in c) setFalla(c.falla ?? null);
+    if (c.ocupado !== undefined) setOcupado(c.ocupado);
+    if (c.ultimo !== undefined) setUltimo(c.ultimo);
+    if (c.hoja !== undefined) setHoja(c.hoja);
+    const nuevo = c.precioNuevo;
+    if (nuevo) setCambios({ base: datos.opciones, nuevos: { ...vivos, [nuevo.typeId]: nuevo } });
+  };
+  const continuar = (desde: 'cel' | 'pc') =>
+    continuarCompra(
+      { o: opcionDe(d, desde === 'cel' ? selCel : selPc), ventaId: venta[desde], clase, candado },
+      { pedir: empezarCompraAccion, irACompra, replace: (href) => router.replace(href), refresh: () => router.refresh(), poner },
+    );
 
   const acciones: AccionesElige = {
     elegirCel: elegir(setSelCel),

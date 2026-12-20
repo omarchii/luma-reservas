@@ -1,5 +1,7 @@
 import { Info, Layers2 } from 'lucide-react';
+import type { KeyboardEvent } from 'react';
 import type { Plan } from '@/lib/alumna/precios';
+import { moverEn } from '@/lib/teclas';
 import { cn } from '@/lib/utils';
 
 /** El sello del recomendado: tierra, sin carbón en la tarjeta (en toda la app). */
@@ -42,12 +44,22 @@ export function NoAlcanza({ texto, className }: { texto: string; className?: str
 /**
  * Las tarjetas como opciones (`.gn-b-o`, `.gn-b-r`): el radio de 22 a la izquierda (borde carbón al 55 %); marcada, el
  * contorno carbón de 2 (borde de 1 más su sombra de 1) y el punto de 12, en 200 ms. El sello va a 50 px (pasa el radio).
+ * Un grupo de opciones: un solo tabulador (la marcada o, sin marcar, la primera) y las flechas mueven y marcan, como las
+ * fichas de computadora (`PaquetesElige`, `moverEn`). Sin ganchos: el foco se mueve con el DOM del propio grupo.
  */
 function ListaParaElegir({ plans, eleccion }: { plans: Plan[]; eleccion: EleccionLista }) {
   const { sel, onSel, ocupado, noAlcanza, aria, noAlcanzaTexto } = eleccion;
+  const enFila = plans.some((p) => p.id === sel) ? sel : (plans[0]?.id ?? null);
+  const mover = (e: KeyboardEvent<HTMLButtonElement>, i: number) => {
+    const j = moverEn(e.key, i, plans.length - 1);
+    if (j === null) return;
+    e.preventDefault();
+    onSel(plans[j].id);
+    e.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="radio"]')[j]?.focus();
+  };
   return (
     <div role="radiogroup" aria-label={aria} className="flex flex-col gap-2.5">
-      {plans.map((p) => {
+      {plans.map((p, i) => {
         const on = p.id === sel;
         const no = noAlcanza(p.id);
         return (
@@ -57,8 +69,10 @@ function ListaParaElegir({ plans, eleccion }: { plans: Plan[]; eleccion: Eleccio
             role="radio"
             aria-checked={on}
             data-paquete={p.id}
+            tabIndex={p.id === enFila ? 0 : -1}
             disabled={ocupado}
             onClick={() => (on ? undefined : onSel(p.id))}
+            onKeyDown={(e) => mover(e, i)}
             className={cn(
               'relative flex w-full flex-wrap items-center gap-x-3 gap-y-2 rounded-[24px] border bg-(--a-card) p-4 text-left outline-none transition-[border-color,box-shadow,opacity] duration-200 focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none disabled:cursor-default',
               on ? 'border-ink shadow-[0_0_0_1px_var(--color-ink)]' : 'border-transparent shadow-(--a-card-shadow)',
