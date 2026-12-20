@@ -17,7 +17,9 @@ import { ACUITY_DESCUENTA_AL_RESERVAR } from './paquetes';
  * 2. Cada paquete vence a su inicio más su vigencia, y no antes que en Acuity.
  * 3. Cada reserva que entró existe, está `reservada`, es de su alumna y de su paquete, en una clase en pie y en un
  *    reformer en uso. Con `clasesDelPlan` (la `claseKey` de cada reserva del plan: lo pasa `aplicarPlan`), además, en la
- *    clase de su `claseKey`; suelto no se revisa, porque la corrida no guarda la `claseKey`.
+ *    clase de su `claseKey`; suelto no se revisa, porque la corrida no guarda la `claseKey`. Suelto, una reserva `tomada`
+ *    o `falta` cuya clase cerró el reloj (`closeFinishedClasses`) y ya terminó a la hora del cuadre (`now`, o la de ahora)
+ *    va a `o.datos`: cerrar la clase no mueve saldos ni es uso de la app.
  * 4. Las cuentas: el saldo esperado de cada paquete sale de lo que se anotó de sus reservas (con la fórmula de la
  *    corrida: `descuenta_al_reservar` en sus conteos), las sumas coinciden, y las reservas anotadas son las del plan.
  *    Con `false`, además, sus clases salen de lo anotado (`max(base − ya_paso, 0)`; la base es N si venció antes del
@@ -101,7 +103,10 @@ export async function cuadrar(
       ? []
       : (
           await db
-            .select({ id: booking.id, status: booking.status, studentId: booking.studentId, packageId: booking.packageId, clase: classSession.status, inicio: classSession.startsAt, enUso: reformer.inUse })
+            .select({
+              id: booking.id, status: booking.status, studentId: booking.studentId, packageId: booking.packageId, clase: classSession.status,
+              inicio: classSession.startsAt, minutos: classSession.durationMinutes, cerrada: classSession.closedAt, enUso: reformer.inUse,
+            })
             .from(booking)
             .innerJoin(classSession, eq(classSession.id, booking.classId))
             .innerJoin(reformer, eq(reformer.id, booking.reformerId))
@@ -115,7 +120,10 @@ export async function cuadrar(
       out.push(`${quien}: no está en LÜMA`);
       continue;
     }
-    if (b.status !== 'reservada') out.push(`${quien}: está ${b.status}, debía estar reservada`);
+    const horaDelCuadre = (now ?? new Date()).getTime();
+    const yaPaso = !o.dentroDeLaCorrida && (b.status === 'tomada' || b.status === 'falta') && b.cerrada !== null && b.inicio.getTime() + b.minutos * 60_000 <= horaDelCuadre;
+    if (yaPaso) o.datos?.push(`${quien}: su clase ya pasó y quedó ${b.status === 'tomada' ? 'tomada' : 'como falta'}; no cuenta como uso de la app`);
+    else if (b.status !== 'reservada') out.push(`${quien}: está ${b.status}, debía estar reservada`);
     if (b.studentId !== r.studentId) out.push(`${quien}: es de otra alumna`);
     if (b.packageId !== r.packageId) out.push(`${quien}: es de otro paquete`);
     if (b.clase !== 'programada') out.push(`${quien}: su clase no está en pie`);

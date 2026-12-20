@@ -15,6 +15,7 @@ import { fotoDeLaBase } from '@/lib/acuity/foto';
 import { ACUITY_DESCUENTA_AL_RESERVAR, type PaquetePlan } from '@/lib/acuity/paquetes';
 import { armarPlan, correosDeLosDatos, type Plan, type ReservaPlan } from '@/lib/acuity/plan';
 import { book } from '@/lib/booking/book';
+import { markAttendance } from '@/lib/booking/attendance';
 import { closeFinishedClasses, expireOffers, sendExpiryNotices, sendReminders } from '@/lib/booking/clock';
 import { loadPackages, notifyStudent } from '@/lib/booking/core';
 import { notices } from '@/lib/booking/notices';
@@ -546,9 +547,24 @@ describe('el cuadre suelto y el reloj de la app (revisión de la guía)', () => 
     expect(avisos.map((a) => a.kind)).toEqual(['meta']);
 
     const datos: string[] = [];
-    const fallas = await cuadrar(db, r.runId, undefined, { datos });
-    expect(fallas.filter((f) => f.includes('aviso'))).toEqual([]);
-    expect(datos).toEqual(['Alumna nueva@ejemplo.mx: recibió 1 aviso del reloj (recordatorio de clase, «Tu paquete vence», meta, oferta o lugar de la lista de espera); no cuenta como uso de la app']);
+    expect(await cuadrar(db, r.runId, at('2027-01-04', '10:00'), { datos })).toEqual([]);
+    expect(datos).toEqual([
+      'Reserva A-1 (nueva@ejemplo.mx): su clase ya pasó y quedó tomada; no cuenta como uso de la app',
+      'Alumna nueva@ejemplo.mx: recibió 1 aviso del reloj (recordatorio de clase, «Tu paquete vence», meta, oferta o lugar de la lista de espera); no cuenta como uso de la app',
+    ]);
+  });
+
+  it('punto 3: una falta que marcó la coach y cerró el reloj sale como dato; con la hora del cuadre antes del fin de la clase, sí es falla', async () => {
+    const r = await aplicar(datosDeEscena(), await seco());
+    const [a1] = await db.select({ bookingId: acuityImportBooking.bookingId }).from(acuityImportBooking).where(and(eq(acuityImportBooking.runId, r.runId), eq(acuityImportBooking.acuityId, 'A-1')));
+    const coach = await makeEquipo(db, 'duena');
+    await markAttendance(db, { kind: 'equipo', id: coach.id }, { bookingId: a1.bookingId!, mark: 'falta' }, at('2027-01-04', '08:10'));
+    expect(await closeFinishedClasses(db, at('2027-01-04', '10:00'))).toBeGreaterThan(0);
+
+    const datos: string[] = [];
+    expect(await cuadrar(db, r.runId, at('2027-01-04', '10:00'), { datos })).toEqual([]);
+    expect(datos).toEqual(['Reserva A-1 (nueva@ejemplo.mx): su clase ya pasó y quedó como falta; no cuenta como uso de la app']);
+    expect(await cuadrar(db, r.runId, at('2027-01-04', '08:30'))).toContain('Reserva A-1 (nueva@ejemplo.mx): está falta, debía estar reservada');
   });
 
   it('punto 6: los avisos de lugar de la lista de espera (lugar_liberado y lugar_para_todas) tampoco son falla', async () => {
