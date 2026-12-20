@@ -35,15 +35,13 @@ import {
   SU_LUGAR,
   bajoMinutos,
   botonFormas,
-  botonMinutos,
+  controlesMinutos,
   esMotivo,
-  limites,
   listoCobro,
   listoFormas,
   listoLugar,
   minTexto,
   noOfrecida,
-  pasoMinutos,
   pastillasFormas,
   topeTexto,
   yaNoOfrece,
@@ -62,6 +60,13 @@ import { BotonPaso } from './hoja-regla';
  */
 
 type Abierta = { open: boolean; onOpenChange: (o: boolean) => void };
+
+/**
+ * Con ícono arriba, la ✕ queda a la altura del ícono y el título usa todo el ancho de la hoja (`p16cob`: `hoja8` con
+ * `.p9-x` en su esquina, p9-inicio.css:11-13, sin apartar el título): se quitan los 36 a cada lado que la `Sheet` le deja a
+ * la ✕. El título empieza a 100 de arriba y la ✕ acaba a 56 (60 en tableta): no se tocan.
+ */
+const TITULO_A_TODO_ANCHO = '[&_div:has(>[data-icono])]:px-0';
 
 /** «¿Encender el cobro en línea?» o «¿Apagar el cobro en línea?» (`b1hoja`, `.p16b-hq`). */
 export function HojaPregunta({ encender, cobro, lugar, open, onOpenChange }: Abierta & { encender: boolean; cobro: number; lugar: number }) {
@@ -144,10 +149,9 @@ export function HojaMinutos({ cual, hoy, otro, open, onOpenChange }: Abierta & {
   const [valor, setValor] = useState(hoy);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const { min, max } = limites(cual, otro);
-  const menos = pasoMinutos(cual, valor, otro, -1);
-  const mas = pasoMinutos(cual, valor, otro, 1);
-  const boton = valor >= min && valor <= max ? botonMinutos(valor, hoy) : null;
+  // Alguien cambió el otro número mientras tanto: hasta que cambie el suyo, el botón y el paso hacia el otro, apagados.
+  const [choque, setChoque] = useState(false);
+  const { menos, mas, boton } = controlesMinutos(cual, valor, hoy, otro, choque);
   const tope = topeTexto(cual, valor, otro);
   // Las dos acciones, con lo mismo de regreso: lo que valía antes (para «Deshacer»).
   async function guardarLo(v: number): Promise<ActionResult<{ antes: number }>> {
@@ -160,6 +164,7 @@ export function HojaMinutos({ cual, hoy, otro, open, onOpenChange }: Abierta & {
     if (guardando) return;
     setValor(v);
     setError(null);
+    setChoque(false);
   };
 
   async function guardar() {
@@ -175,7 +180,10 @@ export function HojaMinutos({ cual, hoy, otro, open, onOpenChange }: Abierta & {
       return onOpenChange(false);
     }
     setError(textoDeFallo(r));
-    if (r?.field === 'minutosCobro' || r?.field === 'minutosApartado') router.refresh(); // el otro número, como está ahora
+    if (r?.field === 'minutosCobro' || r?.field === 'minutosApartado') {
+      setChoque(true);
+      router.refresh(); // el otro número, como está ahora
+    }
   }
 
   return (
@@ -183,6 +191,7 @@ export function HojaMinutos({ cual, hoy, otro, open, onOpenChange }: Abierta & {
       open={open}
       onOpenChange={(o) => (o || !guardando) && onOpenChange(o)}
       sinSalida={!guardando}
+      className={TITULO_A_TODO_ANCHO}
       icono={<Clock />}
       titulo={cual === 'cobro' ? PREGUNTA_COBRO : PREGUNTA_LUGAR}
       apoyo={[
@@ -263,6 +272,7 @@ export function HojaFormas({ hoy, ofrece, open, onOpenChange }: Abierta & { hoy:
       open={open}
       onOpenChange={(o) => (o || !guardando) && onOpenChange(o)}
       sinSalida={!guardando}
+      className={TITULO_A_TODO_ANCHO}
       icono={<CreditCard />}
       titulo={PREGUNTA_FORMAS}
       apoyo={[

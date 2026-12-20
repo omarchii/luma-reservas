@@ -107,6 +107,18 @@ export function topeTexto(cual: CualNumero, v: number, otro: number): string | n
 export const CAMBIA_EL_NUMERO = 'Cambia el número primero';
 /** El botón: «Dejarlo en 45 min»; null si es lo de hoy (va apagado con `CAMBIA_EL_NUMERO`). */
 export const botonMinutos = (v: number, hoy: number) => (v === hoy ? null : `Dejarlo en ${v} min`);
+/**
+ * Los «−», «+» y el botón de la hoja de los minutos (null: apagado). Tras un choque (alguien cambió el otro número mientras
+ * tanto) y hasta que cambie el número, el paso hacia el otro va apagado y el botón dice «Cambia el número primero»
+ * (`p16cob`, hp «choque»), haya llegado ya el otro número nuevo o no; cuando llega, su tope manda como siempre.
+ */
+export function controlesMinutos(cual: CualNumero, v: number, hoy: number, otro: number, choque: boolean): { menos: number | null; mas: number | null; boton: string | null } {
+  const { min, max } = limites(cual, otro);
+  const menos = choque && cual === 'cobro' ? null : pasoMinutos(cual, v, otro, -1);
+  const mas = choque && cual === 'lugar' ? null : pasoMinutos(cual, v, otro, 1);
+  const boton = !choque && v >= min && v <= max ? botonMinutos(v, hoy) : null;
+  return { menos, mas, boton };
+}
 export const bajoMinutos = (v: number, hoy: number) => (v === hoy ? 'Como está hoy' : `Hoy: ${minTexto(hoy)}`);
 /** Alguien cambió el otro número mientras tanto. */
 export const choqueCobro = (lugar: number) => `El lugar apartado ya dura ${lugar} min. El pago no puede durar\u00a0menos.`;

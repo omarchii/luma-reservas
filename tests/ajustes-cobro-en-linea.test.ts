@@ -5,6 +5,7 @@ import {
   bajoMinutos,
   botonFormas,
   botonMinutos,
+  controlesMinutos,
   formasTexto,
   listoFormas,
   pasoMinutos,
@@ -78,5 +79,25 @@ describe('los minutos, de 5 en 5', () => {
     expect(botonMinutos(45, 30)).toBe('Dejarlo en 45 min');
     expect(bajoMinutos(30, 30)).toBe('Como está hoy');
     expect(bajoMinutos(45, 30)).toBe('Hoy: 30 min');
+  });
+});
+
+describe('la hoja de los minutos: sus «−», «+» y su botón (`p16cob`, hp «choque»)', () => {
+  it('sin choque: los topes de siempre y el botón con el número', () => {
+    expect(controlesMinutos('cobro', 45, 30, 10, false)).toEqual({ menos: 40, mas: 50, boton: 'Dejarlo en 45 min' });
+    expect(controlesMinutos('cobro', 30, 30, 10, false)).toEqual({ menos: 25, mas: 35, boton: null });
+    expect(controlesMinutos('lugar', 15, 10, 15, false)).toEqual({ menos: 10, mas: null, boton: 'Dejarlo en 15 min' });
+    // Fuera de lo que deja el otro (el otro cambió y ya llegó): apagado.
+    expect(controlesMinutos('lugar', 20, 10, 15, false)).toEqual({ menos: 15, mas: null, boton: null });
+  });
+  it('tras el choque, antes de que llegue el otro número: el paso hacia el otro y el botón, apagados', () => {
+    // Pago en 15 y el lugar ya dura 20 (aquí aún dice 10): «−» apagado.
+    expect(controlesMinutos('cobro', 25, 30, 10, true)).toEqual({ menos: null, mas: 30, boton: null });
+    // Lugar en 15 y el pago ya es de 15 (aquí aún dice 30): «+» apagado.
+    expect(controlesMinutos('lugar', 15, 10, 30, true)).toEqual({ menos: 10, mas: null, boton: null });
+  });
+  it('tras el choque, con el otro número ya leído: el tope nuevo manda', () => {
+    expect(controlesMinutos('cobro', 15, 30, 20, true)).toEqual({ menos: null, mas: 20, boton: null });
+    expect(controlesMinutos('lugar', 20, 10, 15, true)).toEqual({ menos: 15, mas: null, boton: null });
   });
 });
