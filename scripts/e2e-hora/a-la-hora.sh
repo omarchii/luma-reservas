@@ -2,6 +2,8 @@
 # Corre un comando «a otra hora» (hora de Cancún) con libfaketime; el reloj sigue corriendo desde esa hora, igual que en
 # correr.sh. Sirve fuera del contenedor de las pruebas de navegador (la CI, scripts/siembra-barrido.cjs).
 # Uso: bash scripts/e2e-hora/a-la-hora.sh "2026-12-22 20:30" <comando…>
+# ZONA: zona del proceso (por omisión America/Cancun). La hora pedida siempre es de Cancún; con ZONA=UTC el proceso
+# corre en UTC, como en Railway, a ese mismo instante.
 # LIBFAKETIME: ruta de libfaketime.so.1 (por omisión, la de la imagen; en la CI la deja scripts/e2e-hora/libfaketime.sh).
 # Los valores del reloj son los del Dockerfile y de correr.sh de esta carpeta: si cambian allá, cambian aquí.
 set -euo pipefail
@@ -35,7 +37,7 @@ LIBRERIA="$(cd "$(dirname "$LIBRERIA")" && pwd)/$(basename "$LIBRERIA")"
 # El desfase se calcula justo antes de lanzar, para que el comando empiece a la hora pedida.
 DESFASE=$(( OBJETIVO - $(date +%s) ))
 if [ "$DESFASE" -ge 0 ]; then export FAKETIME="+${DESFASE}"; else export FAKETIME="${DESFASE}"; fi
-export TZ=America/Cancun
+export TZ="${ZONA:-America/Cancun}"
 export FAKETIME_DONT_FAKE_MONOTONIC=1
 export FAKETIME_FORCE_MONOTONIC_FIX=0
 export FAKETIME_DONT_RESET=1

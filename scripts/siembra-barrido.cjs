@@ -3,9 +3,9 @@
 // distintos, sin navegador, y dice cuáles combinaciones se rompen. La siembra se arma con la fecha de hoy y la CI corre a
 // la hora que le toque: así se ve antes lo que falla un martes a las 20:30 o con la agenda abierta a 30 días.
 // Uso: node scripts/siembra-barrido.cjs [--variante normal|abre30|sin-domingo]... [--desde AAAA-MM-DD] [--dias 7]
-//        [--horas 08:30,13:00,20:30,23:40] [--a-la-vez N]
+//        [--horas 08:30,13:00,20:30,23:40] [--a-la-vez N] [--zona UTC]
 // Sin --variante corre las tres (normal; abre30 = E2E_ABRE_DIAS=30; sin-domingo = E2E_SIN_DOMINGO=1). --desde es hoy en
-// Cancún. Solo en Linux (libfaketime): en Windows se corre en el contenedor de scripts/e2e-hora (README, «Pruebas a otra
+// Cancún. --zona es la zona del proceso (por omisión UTC, como Railway; las horas siempre son de Cancún). Solo en Linux (libfaketime): en Windows se corre en el contenedor de scripts/e2e-hora (README, «Pruebas a otra
 // hora»). Cada corrida es la siembra dentro de scripts/e2e-hora/a-la-hora.sh, en su propia copia del repo. Sale con 1 si
 // alguna falla. En la CI: .github/workflows/ci.yml, trabajo «siembra».
 const { spawn } = require('node:child_process');
@@ -15,7 +15,7 @@ const path = require('node:path');
 
 const raiz = path.resolve(__dirname, '..');
 const USO =
-  'Uso: node scripts/siembra-barrido.cjs [--variante normal|abre30|sin-domingo]... [--desde AAAA-MM-DD] [--dias 7] [--horas 08:30,13:00,20:30,23:40] [--a-la-vez N]';
+  'Uso: node scripts/siembra-barrido.cjs [--variante normal|abre30|sin-domingo]... [--desde AAAA-MM-DD] [--dias 7] [--horas 08:30,13:00,20:30,23:40] [--a-la-vez N] [--zona UTC]';
 const VARIANTES = {
   normal: {},
   abre30: { E2E_ABRE_DIAS: '30' },
@@ -51,7 +51,7 @@ if (process.platform !== 'linux') {
 
 // --- Argumentos ---
 const hoyCancun = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Cancun' }).format(new Date());
-const op = { variantes: [], desde: hoyCancun, dias: 7, horas: ['08:30', '13:00', '20:30', '23:40'], aLaVez: Math.min(os.availableParallelism(), 4) } // medido con 4; más, en una computadora con muchos núcleos, ahoga la memoria;
+const op = { variantes: [], desde: hoyCancun, dias: 7, horas: ['08:30', '13:00', '20:30', '23:40'], aLaVez: Math.min(os.availableParallelism(), 4), zona: 'UTC' } // medido con 4; más, en una computadora con muchos núcleos, ahoga la memoria;
 const args = process.argv.slice(2);
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
@@ -77,6 +77,9 @@ for (let i = 0; i < args.length; i++) {
     if (op.horas.length === 0 || op.horas.some((h) => !/^([01]\d|2[0-3]):[0-5]\d$/.test(h))) {
       salirCon(`--horas pide horas como 08:30,13:00 (hora de Cancún).\n${USO}`);
     }
+  } else if (a === '--zona') {
+    op.zona = valor();
+    if (!fs.existsSync(path.join('/usr/share/zoneinfo', op.zona))) salirCon(`--zona pide una zona como UTC o America/Cancun.\n${USO}`);
   } else if (a === '--a-la-vez') {
     op.aLaVez = Number(valor());
     if (!Number.isInteger(op.aLaVez) || op.aLaVez < 1) salirCon(`--a-la-vez pide un número entero de 1 en adelante.\n${USO}`);
@@ -136,7 +139,7 @@ const corrida = (carpeta, c, indice) =>
   new Promise((resolve) => {
     const env = { ...process.env };
     for (const clave of Object.keys(env)) if (clave === 'E2E_ABRE_DIAS' || clave === 'E2E_SIN_DOMINGO' || clave.startsWith('CAPTURAS')) delete env[clave];
-    Object.assign(env, ENTORNO_E2E, VARIANTES[c.variante]);
+    Object.assign(env, ENTORNO_E2E, VARIANTES[c.variante], { ZONA: op.zona });
     const registro = path.join(base, `registro-${indice}.log`);
     const fd = fs.openSync(registro, 'w');
     const inicio = Date.now();
@@ -190,7 +193,7 @@ const explicacion = (texto, r) => {
 (async () => {
   const inicio = Date.now();
   console.log(
-    `Barrido de la siembra: ${total} combinaciones (${op.dias} día(s) desde ${op.desde} × ${op.horas.length} hora(s) × ${op.variantes.length} variante(s)), ${aLaVez} a la vez.`,
+    `Barrido de la siembra: ${total} combinaciones (${op.dias} día(s) desde ${op.desde} × ${op.horas.length} hora(s) × ${op.variantes.length} variante(s)), ${aLaVez} a la vez, el proceso en ${op.zona}.`,
   );
   const resultados = [];
   let siguiente = 0;
@@ -221,8 +224,8 @@ const explicacion = (texto, r) => {
   if (process.env.GITHUB_STEP_SUMMARY) {
     const resumen =
       fallas.length === 0
-        ? `### Siembra a otras horas\n\n${total} de ${total} pasaron (${minutos} min).\n`
-        : `### Siembra a otras horas\n\n${total - fallas.length} de ${total} pasaron; fallaron ${fallas.length} (${minutos} min).\n\n| Variante | Día | Hora | Qué dice |\n|---|---|---|---|\n${tabla.join('\n')}\n`;
+        ? `### Siembra a otras horas (horas de Cancún, el proceso en ${op.zona})\n\n${total} de ${total} pasaron (${minutos} min).\n`
+        : `### Siembra a otras horas (horas de Cancún, el proceso en ${op.zona})\n\n${total - fallas.length} de ${total} pasaron; fallaron ${fallas.length} (${minutos} min).\n\n| Variante | Día | Hora | Qué dice |\n|---|---|---|---|\n${tabla.join('\n')}\n`;
     fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, resumen);
   }
   limpiar();
