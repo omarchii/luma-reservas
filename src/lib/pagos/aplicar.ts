@@ -272,7 +272,12 @@ async function cobroSinPagarTx(tx: Tx, { proveedor, aviso, eventoGuardadoId }: E
     // de que alguien viera el rechazo, sin esto contaría 0). Sin intento, un `cobro.fallido` tardío no cuenta: puede ser la
     // cancelación que pedimos nosotros (`order.canceled` de un pago que vencimos), no un rechazo.
     const cuentan = aviso.tipo === 'cobro.rechazado' ? rechazos : aviso.tipo === 'cobro.fallido' ? rechazos.filter((r) => r.intento !== null) : [];
-    if (cuentan.length && !otraReferencia && pago.status !== 'pagado') await anotarRechazosTx(tx, cuentan, now);
+    if (cuentan.length && !otraReferencia && pago.status !== 'pagado' && (await anotarRechazosTx(tx, cuentan, now))) {
+      // Con él llegó al quinto de la hora (hallazgo de Fable, F1): se cierra a la quinta aunque haya caído en un pago que ya
+      // no está pendiente; el pendiente vivo de la venta vence aquí, y su cobro se cancela después (`porCancelar`).
+      const porCancelar = await vencerPendientesAlTopeTx(tx, pago.saleId, now);
+      if (porCancelar.length) return { ...ignorado(NOTAS_AVISO.noPendiente, ids), porCancelar };
+    }
     return ignorado(NOTAS_AVISO.noPendiente, ids);
   }
   if (otraReferencia) return noCuadra(NOTAS_AVISO.otraReferencia, ids);
@@ -301,6 +306,26 @@ async function cobroSinPagarTx(tx: Tx, { proveedor, aviso, eventoGuardadoId }: E
     await tx.update(payment).set({ failureCode: motivo, gatewayState: 'rechazado', ...referencia }).where(eq(payment.id, pago.id));
   }
   return { result: 'aplicado', ...ids };
+}
+
+/**
+ * Caso 43 (spec 3b §11.7: se cierra a la quinta; hallazgo de Fable, F1): el quinto rechazo de la hora cayó sobre un pago
+ * que ya no está pendiente (la pieza vieja de uno que venció «Intentar otra vez»), por aviso o por consulta, y la venta
+ * tiene otro pendiente con su pieza abierta. Ese pendiente vence aquí, marcado en la misma transacción como todo pago que
+ * se vence con su cobro quizá enseñado (`marcaAlVencer`), y quien llama cancela su cobro después de la transacción con
+ * `cancelarVencido` (`antes`: lo que tenía anotado, leído de la fila bloqueada). Quien llama ya bloqueó la alumna y la venta
+ * (spec 3 §9); aquí se bloquean después sus pagos pendientes y se vuelven a leer. Nada habla con la pasarela aquí.
+ */
+export async function vencerPendientesAlTopeTx(tx: Tx, saleId: string, now: Date): Promise<VencidoPorCancelar[]> {
+  const vistos = await tx.select({ id: payment.id }).from(payment).where(and(eq(payment.saleId, saleId), eq(payment.status, 'pendiente')));
+  if (vistos.length === 0) return [];
+  const porCancelar: VencidoPorCancelar[] = [];
+  for (const p of (await bloquearPagos(tx, vistos.map((x) => x.id))).values()) {
+    if (p.status !== 'pendiente') continue;
+    await tx.update(payment).set({ status: 'vencido', closedAt: now, ...marcaAlVencer(p) }).where(eq(payment.id, p.id));
+    porCancelar.push({ id: p.id, antes: p.gatewayState });
+  }
+  return porCancelar;
 }
 
 /** El intento de una consulta que no dice cuál fue (`payment_attempt.attempt_ref`): uno por pago (caso 43). */

@@ -3,9 +3,9 @@ import type { Db } from '@/db';
 import { gatewayEvent, payment, sale, type GatewayState, type MotivoRechazo, type Provider } from '@/db/schema';
 import { inBookingTx, lockStudentRow } from '@/lib/booking/core';
 import { bloquearPagos, bloquearVentas } from '@/lib/dinero/candados';
-import { INTENTO_SIN_NOMBRE_DE_CONSULTA, anotarRechazosTx, type RechazoVisto } from '@/lib/pagos/aplicar';
+import { INTENTO_SIN_NOMBRE_DE_CONSULTA, anotarRechazosTx, vencerPendientesAlTopeTx, type RechazoVisto } from '@/lib/pagos/aplicar';
 import { aplicarConsulta } from '@/lib/pagos/aviso';
-import { cancelarCobroDe, cancelarVencido } from '@/lib/pagos/cobrar';
+import { cancelarCobroDe, cancelarVencido, type VencidoPorCancelar } from '@/lib/pagos/cobrar';
 import { conTope, conductorDe } from '@/lib/pagos/conductores';
 import type { Conductor, EstadoCobro } from '@/lib/pagos/tipos';
 
@@ -109,7 +109,10 @@ export async function consultarPago(
   // Un rechazo que contar (caso 43): el intento que no pasó con el cobro vivo (como `cobro.rechazado`) o el cobro que murió
   // con su motivo (como `cobro.fallido`). Sin alumna no hay a quién contárselo.
   const deRechazo = estado?.estado === 'pendiente' && estado.codigoFallo ? ('rechazado' as const) : estado?.estado === 'fallido' ? ('fallido' as const) : null;
+  // El pendiente vivo de la venta que vence aquí si el quinto cae sobre un pago ya vencido (hallazgo de Fable, F1).
+  let otrosAlTope: VencidoPorCancelar[] = [];
   const visto = await inBookingTx(db, async (tx) => {
+    otrosAlTope = [];
     // Alumna antes que la venta (spec 3 §9), como el aviso: dos rechazos a la vez no se cuentan a medias.
     if (deRechazo && pago.studentId) await lockStudentRow(tx, pago.studentId);
     await bloquearVentas(tx, [pago.saleId]);
@@ -127,6 +130,10 @@ export async function consultarPago(
         ? rechazosDeConsulta(estado, rechazo, pago.id, pago.studentId)
         : [];
     const alTope = cuentan.length ? await anotarRechazosTx(tx, cuentan, now) : false;
+    // El quinto sobre un pago que ya no está pendiente (la pieza vieja de uno que venció «Intentar otra vez»): se cierra a
+    // la quinta igual (spec 3b §11.7, caso 43), con el pendiente vivo de la venta, como con su aviso. Su cobro se cancela
+    // después de la transacción.
+    if (alTope && fila.status !== 'pendiente') otrosAlTope = await vencerPendientesAlTopeTx(tx, pago.saleId, now);
     if (alTope && deRechazo === 'rechazado' && fila.status === 'pendiente') {
       // El quinto rechazo de la hora (spec 3b §11.7): vence aquí, como con su aviso, y su cobro (vivo) se cancela después de
       // la transacción. Queda marcado `sin_respuesta` hasta que la pasarela confirme la cancelación (decisión 16).
@@ -154,6 +161,14 @@ export async function consultarPago(
       .where(eq(payment.id, pago.id));
     return 'anotado' as const;
   });
+  for (const v of otrosAlTope) {
+    // Como el del quinto sobre el pendiente (abajo): de mejor esfuerzo, por `cancelarVencido`; sin confirmar, queda marcado.
+    try {
+      await cancelarVencido(db, v, { conductor: opts.conductor });
+    } catch (e) {
+      console.error(`[compra] no se pudo cancelar el cobro del pago ${v.id} al llegar al tope de rechazos`, e);
+    }
+  }
   if (visto === 'pagado') return { tipo: 'pagado', aplicado: true };
   if (visto === 'otro') return null;
   if (visto === 'al_tope') {

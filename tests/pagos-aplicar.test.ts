@@ -749,6 +749,46 @@ describe('un rechazo cuenta una vez, lo vea primero la consulta o el aviso (caso
     expect(await aplicar(rechazo(c, 'cargo_5'))).toEqual({ result: 'aplicado', paymentId: c.paymentId, porCancelar: [{ id: c.paymentId, antes: 'rechazado' }] });
     expect(await pagos()).toMatchObject([{ status: 'vencido', failureCode: 'fondos', gatewayState: 'sin_respuesta' }]);
   });
+
+  // Hallazgo de Fable (F1, menor): el quinto llega sobre un pago que ya no está pendiente (lo venció «Intentar otra vez»)
+  // mientras la venta tiene otro pendiente con su pieza abierta. Se cierra a la quinta (spec 3b §11.7, caso 43): ese
+  // pendiente vence marcado en la misma transacción y se da para cancelar después (`cancelarVencido`).
+  const pagoDe = async (id: string) => (await db.select().from(payment).where(eq(payment.id, id)))[0];
+  it('el quinto por aviso sobre un pago ya vencido vence el pendiente vivo de la venta, marcado, y lo da para cancelar', async () => {
+    const c = await abierta();
+    for (let i = 0; i < TOPE - 1; i++) await intentoDePrueba(db, { paymentId: c.paymentId, studentId: ana, createdAt: NOW });
+    const d = await otroPago(c, 2);
+    await db.update(payment).set({ gatewayState: 'sin_respuesta' }).where(eq(payment.id, c.paymentId)); // su cancelación sin confirmar
+    expect(await aplicar(rechazo(c, 'cargo_5'))).toEqual({ result: 'ignorado', note: NOTAS_AVISO.noPendiente, paymentId: c.paymentId, porCancelar: [{ id: d.paymentId, antes: null }] });
+    expect(await cuantos()).toBe(TOPE);
+    expect(await pagoDe(d.paymentId)).toMatchObject({ status: 'vencido', closedAt: NOW, gatewayState: 'sin_respuesta', failureCode: null });
+    expect(await pagoDe(c.paymentId)).toMatchObject({ status: 'vencido', gatewayState: 'sin_respuesta' });
+  });
+
+  it('el quinto por consulta sobre un pago ya vencido vence el pendiente vivo de la venta y cancela su cobro después', async () => {
+    const c = await abierta();
+    for (let i = 0; i < TOPE - 1; i++) await intentoDePrueba(db, { paymentId: c.paymentId, studentId: ana, createdAt: NOW });
+    const d = await otroPago(c, 2);
+    await db.update(payment).set({ gatewayState: 'sin_respuesta' }).where(eq(payment.id, c.paymentId));
+    const { r, conductor } = await consulta(c, 'cargo_5');
+    expect(r).toEqual({ tipo: 'no_pagado', rechazo: 'fondos', vivo: true });
+    expect(await cuantos()).toBe(TOPE);
+    // Confirmada la cancelación, la marca vuelve a lo que tenía antes de vencer (sin nada).
+    expect(conductor.cancelarCobro).toHaveBeenCalledWith(d.referencia);
+    expect(await pagoDe(d.paymentId)).toMatchObject({ status: 'vencido', closedAt: NOW, gatewayState: null });
+    // El vencido se queda con su marca (decisión 16): su cobro sigue vivo allá y lo sigue `seguimiento`.
+    expect(await pagoDe(c.paymentId)).toMatchObject({ status: 'vencido', gatewayState: 'sin_respuesta' });
+  });
+
+  it('el cuarto sobre un pago ya vencido no toca el pendiente vivo de la venta', async () => {
+    const c = await abierta();
+    for (let i = 0; i < TOPE - 2; i++) await intentoDePrueba(db, { paymentId: c.paymentId, studentId: ana, createdAt: NOW });
+    const d = await otroPago(c, 2);
+    expect(await aplicar(rechazo(c, 'cargo_4'))).toEqual({ result: 'ignorado', note: NOTAS_AVISO.noPendiente, paymentId: c.paymentId });
+    expect((await consulta(c, 'cargo_4')).conductor.cancelarCobro).not.toHaveBeenCalled(); // el mismo rechazo: sigue en 4
+    expect(await cuantos()).toBe(TOPE - 1);
+    expect(await pagoDe(d.paymentId)).toMatchObject({ status: 'pendiente' });
+  });
 });
 
 describe('consultarPago: «aplicado» solo si la consulta pagó el pago (F1, Fable 4)', () => {

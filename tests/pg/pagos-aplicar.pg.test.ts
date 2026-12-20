@@ -9,6 +9,7 @@ import { aplicarAvisoTx } from '@/lib/pagos/aplicar';
 import { at, makeStudent, makeStudio } from '../helpers/booking';
 import { avisoDe, cobroEs } from '../helpers/avisos';
 import { pagoPendienteDePrueba, ventaAbiertaDePrueba } from '../helpers/dinero';
+import { intentoDePrueba } from '../helpers/dinero-filas';
 import { nuevoConductorFalso } from '../helpers/pagos-falso';
 import { startRealPostgres } from './helpers';
 import { holdStudent, overlapTools, reason } from './overlap';
@@ -181,5 +182,43 @@ describe('caso 43: la consulta con dos cargos rechazados y el aviso del segundo,
     expect(res.map(reason)).toEqual([null, null]);
     const filas = await ctx.db.select({ attemptRef: paymentAttempt.attemptRef }).from(paymentAttempt).where(eq(paymentAttempt.studentId, ana));
     expect(filas.map((f) => f.attemptRef).sort()).toEqual(['cargo_1', 'cargo_2']);
+  });
+});
+
+// Hallazgo de Fable (F1, menor; spec 3b §11.7, caso 43: se cierra a la quinta). El quinto rechazo cae en la pieza vieja de
+// P1 (ya vencido) y bloquea después el pendiente vivo de la venta, P2, para vencerlo. A la vez llega el pagado de P2: los
+// dos toman antes la alumna (spec 3 §9) y van en fila, sin trabarse; con el pagado primero, P2 queda pagado y no se toca.
+describe('caso 43: el quinto sobre un pago ya vencido y el pagado del pendiente vivo, a la vez (hallazgo de Fable, F1)', () => {
+  async function quintoYPagado(nombre: string) {
+    const ana = await makeStudent(ctx.db, nombre);
+    const v = await ventaAbiertaDePrueba(ctx.db, { studentId: ana, typeKey: '12', minutos: 30, now: NOW, pendiente: { referencia: `ch_q1_${nombre}` } });
+    for (let i = 0; i < 4; i++) await intentoDePrueba(ctx.db, { paymentId: v.paymentId!, studentId: ana, createdAt: NOW });
+    await ctx.db.update(payment).set({ status: 'vencido', closedAt: NOW, gatewayState: 'sin_respuesta' }).where(eq(payment.id, v.paymentId!));
+    const p2: Pago = { id: await pagoPendienteDePrueba(ctx.db, { saleId: v.saleId, amountCents: v.totalCents, referencia: `ch_q2_${nombre}`, now: NOW }), ref: `ch_q2_${nombre}`, monto: v.totalCents };
+    const rechazo = avisoDe({ tipo: 'cobro.rechazado', referencia: `ch_q1_${nombre}`, pagoId: v.paymentId!, codigoFallo: 'fondos', intento: 'cargo_5' });
+    const quinto = () => inBookingTx(ctx.newDb(), (tx) => aplicarAvisoTx(tx, { proveedor: 'simulado', aviso: rechazo, confirmado: null }, NOW));
+    const conductor = nuevoConductorFalso();
+    conductor.consultarCobro.mockResolvedValue(cobroEs({ estado: 'pendiente', referencia: `ch_q1_${nombre}`, codigoFallo: 'fondos', intento: 'cargo_5' }));
+    const quintoPorConsulta = () => consultarPago(ctx.newDb(), v.paymentId!, NOW, { conductor });
+    const p2Es = async () => (await ctx.db.select({ status: payment.status }).from(payment).where(eq(payment.id, p2.id)))[0].status;
+    return { ana, p2, quinto, quintoPorConsulta, conductor, p2Es };
+  }
+
+  it.each(['aviso', 'consulta'] as const)('el pagado primero y el quinto por %s detrás: P2 queda pagado y no se cancela nada', async (por) => {
+    const r = await quintoYPagado(por === 'aviso' ? 'Bea' : 'Cris');
+    const res = await overlap(holdStudent(r.ana), [aviso(r.p2), por === 'aviso' ? r.quinto : r.quintoPorConsulta] as (() => Promise<unknown>)[], { inOrder: true });
+    expect(res.map(reason)).toEqual([null, null]);
+    expect(await r.p2Es()).toBe('pagado');
+    if (por === 'aviso') expect(res[1]).toMatchObject({ value: { result: 'ignorado' } });
+    if (por === 'aviso') expect((res[1] as PromiseFulfilledResult<{ porCancelar?: unknown }>).value.porCancelar).toBeUndefined();
+    expect(r.conductor.cancelarCobro).not.toHaveBeenCalled();
+  });
+
+  it('el quinto primero y el pagado detrás: P2 vence marcado y queda para cancelar; el pagado llega a un pago vencido', async () => {
+    const r = await quintoYPagado('Dani');
+    const res = await overlap(holdStudent(r.ana), [r.quinto, aviso(r.p2)] as (() => Promise<unknown>)[], { inOrder: true });
+    expect(res.map(reason)).toEqual([null, null]);
+    expect(res[0]).toMatchObject({ value: { result: 'ignorado', porCancelar: [{ id: r.p2.id, antes: null }] } });
+    expect(await r.p2Es()).not.toBe('pendiente');
   });
 });

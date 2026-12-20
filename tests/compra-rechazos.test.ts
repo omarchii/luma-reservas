@@ -142,6 +142,42 @@ describe('spec 1: el quinto rechazo por aviso (F1)', () => {
     expect(await pagoDe(c.paymentId)).toMatchObject({ status: 'vencido', gatewayState: 'sin_respuesta' });
   });
 
+  // Hallazgo de Fable (F1, menor; spec 3b §11.7, caso 43: se cierra a la quinta). Cuatro rechazos; «Intentar otra vez»
+  // vence P1 con su cancelación sin confirmar y abre P2 con su pieza; la quinta tarjeta se rechaza en la pieza vieja de P1.
+  async function quintoEnLaPiezaVieja() {
+    const c = await compra();
+    for (let i = 0; i < TOPE - 1; i++) await intentoDePrueba(db, { paymentId: c.paymentId, studentId: ana, createdAt: NOW });
+    await db.update(payment).set({ failureCode: 'fondos', gatewayState: 'rechazado' }).where(eq(payment.id, c.paymentId));
+    pasarela.cancelarCobro.mockResolvedValueOnce(false);
+    expect(await reintentarCobro(db, ana, c.saleId, min(1), { conductor: pasarela })).toEqual({ abierta: true });
+    expect(await pagoDe(c.paymentId)).toMatchObject({ status: 'vencido', gatewayState: 'sin_respuesta' });
+    const p2 = await pendienteDe(c.saleId);
+    expect(p2.providerRef).not.toBeNull();
+    return { c, p2 };
+  }
+
+  it('el quinto por aviso en la pieza vieja de un pago ya vencido cierra el pendiente nuevo, y no se abre un sexto', async () => {
+    const { c, p2 } = await quintoEnLaPiezaVieja();
+    expect(await recibir(rechazo({ id: c.paymentId, providerRef: c.referencia }, 'cargo_5'), min(2))).toEqual({ status: 200 });
+    expect(await cuantos()).toBe(TOPE);
+    expect(await pagoDe(p2.id)).toMatchObject({ status: 'vencido', closedAt: min(2), gatewayState: p2.gatewayState });
+    expect(pasarela.cancelarCobro).toHaveBeenLastCalledWith(p2.providerRef);
+    expect(await pendienteDe(c.saleId)).toBeUndefined();
+    expect(await reintentarCobro(db, ana, c.saleId, min(2), { conductor: pasarela })).toBeNull();
+  });
+
+  it('el quinto por consulta en la pieza vieja de un pago ya vencido cierra el pendiente nuevo; sin confirmar su cancelación, queda marcado', async () => {
+    const { c, p2 } = await quintoEnLaPiezaVieja();
+    pasarela.consultarCobro.mockResolvedValue(cobroEs({ estado: 'pendiente', referencia: c.referencia, codigoFallo: 'fondos', intento: 'cargo_5' }));
+    pasarela.cancelarCobro.mockResolvedValue(false);
+    expect(await consultarPago(db, c.paymentId, min(2), { conductor: pasarela })).toEqual({ tipo: 'no_pagado', rechazo: 'fondos', vivo: true });
+    expect(await cuantos()).toBe(TOPE);
+    expect(await pagoDe(p2.id)).toMatchObject({ status: 'vencido', closedAt: min(2), gatewayState: 'sin_respuesta' });
+    expect(pasarela.cancelarCobro).toHaveBeenLastCalledWith(p2.providerRef);
+    expect(await pendienteDe(c.saleId)).toBeUndefined();
+    expect(await reintentarCobro(db, ana, c.saleId, min(2), { conductor: pasarela })).toBeNull();
+  });
+
   it(`con ${TOPE - 1} en total, sigue pendiente y no se cancela nada`, async () => {
     const c = await compra();
     for (let i = 0; i < TOPE - 2; i++) await intentoDePrueba(db, { paymentId: c.paymentId, studentId: ana, createdAt: NOW });
