@@ -371,4 +371,28 @@ describe('cancelarCobroDe: lo que la pasarela no confirma se sigue', () => {
     expect(await cancelarCobroDe(db, id, { conductor: sim })).toBe(false);
     expect(await pagoDe(id)).toMatchObject({ status: 'vencido', gatewayState: 'sin_respuesta' });
   });
+
+  // Revisión de K2, decisión 13: un `false` sin excepción tampoco es una cancelación confirmada (el simulado lo da con el
+  // cobro ya pagado).
+  it('la pasarela contesta false sin lanzar: false, y el pago vencido queda sin_respuesta', async () => {
+    const id = await vencidoConCobro();
+    const sim = simulado();
+    vi.spyOn(sim, 'cancelarCobro').mockResolvedValueOnce(false);
+    expect(await cancelarCobroDe(db, id, { conductor: sim })).toBe(false);
+    expect(await pagoDe(id)).toMatchObject({ status: 'vencido', gatewayState: 'sin_respuesta' });
+  });
+
+  it('el simulado con el cobro ya pagado da false: queda sin_respuesta para que seguimiento lo consulte', async () => {
+    const id = await vencidoConCobro();
+    const sim = simulado();
+    await db.update(simulatedCharge).set({ status: 'pagado' }).where(eq(simulatedCharge.paymentId, id));
+    expect(await cancelarCobroDe(db, id, { conductor: sim })).toBe(false);
+    expect(await pagoDe(id)).toMatchObject({ status: 'vencido', gatewayState: 'sin_respuesta' });
+  });
+
+  it('confirmada: true, y no anota nada', async () => {
+    const id = await vencidoConCobro();
+    expect(await cancelarCobroDe(db, id, { conductor: simulado() })).toBe(true);
+    expect(await pagoDe(id)).toMatchObject({ status: 'vencido', gatewayState: null });
+  });
 });

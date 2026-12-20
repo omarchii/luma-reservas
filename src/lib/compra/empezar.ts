@@ -1,7 +1,7 @@
 import { and, desc, eq, gt, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db, DbOrTx, Tx } from '@/db';
-import { booking, packageType, payment, reformer, sale, saleLine, waitlistEntry } from '@/db/schema';
+import { booking, packageType, payment, reformer, sale, saleLine, waitlistEntry, type GatewayState } from '@/db/schema';
 import { ClassFullError, PlaceTakenError, chooseReformer, freeReformers, inBookingTx, lockClasses, lockStudent } from '@/lib/booking/core';
 import { HOLDING, bookingWindow } from '@/lib/booking/decide';
 import { diasAbiertos } from '@/lib/booking/dias-abiertos';
@@ -70,7 +70,8 @@ export const pedidoCompraSchema = z
   .refine((p) => !p.classId || p.vio.startsAt !== undefined);
 
 type Opciones = { conductor?: Conductor };
-type Previo = { abiertaId: string | null; pagoConsultado: string | null; lugar: LugarApartado | null };
+/** `vencidosConsultados`: sus pagos vencidos sin confirmar por los que se preguntó en el paso 1 y no estaban pagados. */
+type Previo = { abiertaId: string | null; pagoConsultado: string | null; vencidosConsultados: string[]; lugar: LugarApartado | null };
 type Creada = { tipo: 'creada'; saleId: string; porCancelar: string[] } | { tipo: 'misma'; saleId: string };
 
 /** Algo cambió entre el paso 1 y la transacción: se repite una vez desde el paso 1 (spec 3b §3). */
@@ -136,7 +137,8 @@ async function porVentaId(db: DbOrTx, studentId: string, p: PedidoCompra): Promi
   if (v.studentId !== studentId || v.channel !== 'en_linea' || !esLaMisma(v, p)) return { ok: false, motivo: 'algo_cambio' };
   // Ya pagada (caso 44): la lleva a ver cómo quedó y no abre otro cobro (revisión, hallazgo 44).
   if (v.status === 'pagada') return { ok: false, motivo: 'ya_pagada', saleId: v.id };
-  return { ok: true, saleId: v.id, abierta: true };
+  // Cancelada o vencida: la misma compra, sin cobro abierto ni que abrir (revisión de K2); la página dice cómo quedó.
+  return { ok: true, saleId: v.id, abierta: v.status === 'abierta' };
 }
 
 /** Su compra en línea `abierta` (a lo más una: al nacer otra, la anterior se cancela). */
@@ -149,6 +151,22 @@ async function compraAbiertaDe(db: DbOrTx, studentId: string): Promise<Compra | 
     .orderBy(desc(sale.createdAt), desc(sale.id))
     .limit(1);
   return v ?? null;
+}
+
+/**
+ * Un pago vencido cuya cancelación la pasarela no confirmó (`cancelarCobroDe` lo deja en `en_proceso` o `sin_respuesta`):
+ * pudo cobrarse, así que cuenta como el pendiente (revisión de K2, decisión 14).
+ */
+const SIN_CONFIRMAR: readonly GatewayState[] = ['en_proceso', 'sin_respuesta'];
+const sinConfirmar = (p: { status: string; gatewayState: GatewayState | null }) => p.status === 'vencido' && p.gatewayState !== null && SIN_CONFIRMAR.includes(p.gatewayState);
+
+async function vencidosSinConfirmar(db: DbOrTx, saleId: string): Promise<string[]> {
+  const filas = await db
+    .select({ id: payment.id })
+    .from(payment)
+    .where(and(eq(payment.saleId, saleId), eq(payment.status, 'vencido'), inArray(payment.gatewayState, [...SIN_CONFIRMAR])))
+    .orderBy(payment.createdAt);
+  return filas.map((f) => f.id);
 }
 
 async function pendienteDe(db: DbOrTx, saleId: string) {
@@ -197,20 +215,34 @@ async function abrirCobro(db: Db, saleId: string, now: Date, opts: Opciones): Pr
 }
 
 /** Paso 1: la compra anterior, preguntando a la pasarela antes de dejar que se cancele. `resultado` null: se puede seguir. */
-async function preguntarPorLaAnterior(db: Db, saleId: string, now: Date, opts: Opciones): Promise<{ resultado: CompraEmpezada | null; pagoConsultado: string | null }> {
+async function preguntarPorLaAnterior(
+  db: Db,
+  saleId: string,
+  now: Date,
+  opts: Opciones,
+): Promise<{ resultado: CompraEmpezada | null; pagoConsultado: string | null; vencidosConsultados: string[] }> {
   const pago = await pendienteDe(db, saleId);
-  if (!pago) return { resultado: null, pagoConsultado: null };
+  const vencidos = await vencidosSinConfirmar(db, saleId);
+  const queda = (resultado: CompraEmpezada | null, pagoConsultado: string | null) => ({ resultado, pagoConsultado, vencidosConsultados: vencidos });
+  // Primero los vencidos sin confirmar (revisión de K2, decisión 14): pagado, la lleva ahí; en proceso, sin respuesta o
+  // sin poder preguntar, no se sabe si se cobró y no se cancela. Solo «no pagado» deja seguir.
+  for (const id of vencidos) {
+    const c = await consultarPago(db, id, now, opts);
+    if (c?.tipo === 'pagado') return queda({ ok: false, motivo: c.aplicado ? 'ya_pagada' : 'confirmando', saleId }, null);
+    if (c?.tipo !== 'no_pagado') return queda({ ok: false, motivo: 'confirmando', saleId }, null);
+  }
+  if (!pago) return queda(null, null);
   const c = await consultarPago(db, pago.id, now, opts);
-  if (c?.tipo === 'pagado') return { resultado: { ok: false, motivo: c.aplicado ? 'ya_pagada' : 'confirmando', saleId }, pagoConsultado: pago.id };
+  if (c?.tipo === 'pagado') return queda({ ok: false, motivo: c.aplicado ? 'ya_pagada' : 'confirmando', saleId }, pago.id);
   // En proceso: no se sabe si se va a cobrar, así que no se cancela (spec 3b §3, paso 1).
-  if (c?.tipo === 'en_proceso') return { resultado: { ok: false, motivo: 'confirmando', saleId }, pagoConsultado: pago.id };
+  if (c?.tipo === 'en_proceso') return queda({ ok: false, motivo: 'confirmando', saleId }, pago.id);
   // Sin respuesta y con referencia (ya se le enseñó la pieza): pudo pagar, así que tampoco se cancela, y `estadoDeCompra`
   // la enseña `confirmando` (G2: abierta, con referencia y `gateway_state = 'sin_respuesta'`), lo mismo que dice la clave.
   // Sin referencia: `consultarPago` ya preguntó por nuestro id (Conekta: `external_reference`) y anotó la referencia si la
   // halló. Sin respuesta y sin referencia, el cobro nunca se le enseñó a nadie y no se pudo pagar: se cancela y sigue
   // (revisión, hallazgo 26; pregunta 7, resuelta el 2026-12-19).
-  if (c?.tipo === 'sin_respuesta' && pago.providerRef) return { resultado: { ok: false, motivo: 'confirmando', saleId }, pagoConsultado: pago.id };
-  return { resultado: null, pagoConsultado: pago.id };
+  if (c?.tipo === 'sin_respuesta' && pago.providerRef) return queda({ ok: false, motivo: 'confirmando', saleId }, pago.id);
+  return queda(null, pago.id);
 }
 
 /** Paso 2, con la clase y la alumna bloqueadas. Nada aquí llama a la pasarela. */
@@ -222,7 +254,7 @@ async function crearTx(tx: Tx, studentId: string, p: PedidoCompra, previo: Previ
 
   // Volver a leer bajo candado (spec 3b §3, paso 2).
   const repetida = await porVentaId(tx, studentId, p);
-  if (repetida) return repetida.ok ? { tipo: 'misma', saleId: p.ventaId } : no(repetida);
+  if (repetida) return repetida.ok && repetida.abierta ? { tipo: 'misma', saleId: p.ventaId } : no(repetida);
   const lugar = await lugarApartadoDe(tx, studentId);
   if ((lugar?.id ?? null) !== (previo.lugar?.id ?? null)) throw new Repetir();
   const abierta = await compraAbiertaDe(tx, studentId);
@@ -353,18 +385,30 @@ async function crearTx(tx: Tx, studentId: string, p: PedidoCompra, previo: Previ
     await apartarLugarTx(tx, { saleId: p.ventaId, studentId, classId: apartar.classId, reformerId: apartar.reformerId, minutosApartado: rules.minutosApartado, vistaA }, now);
   }
 
-  // La compra anterior, al final y solo con el pago que se consultó en el paso 1 (ninguna sin preguntar).
+  // La compra anterior, al final y solo con los pagos que se consultaron en el paso 1 (ninguna sin preguntar). Bajo el
+  // candado de su venta y de todos sus pagos (venta, luego pagos: spec 3 §9), se vuelve a mirar cada uno.
   const porCancelar: string[] = [];
   if (abierta) {
     const venta = (await bloquearVentas(tx, [abierta.id])).get(abierta.id.toLowerCase());
     if (venta?.status !== 'abierta') throw new Repetir();
-    const pendientes = await tx.select({ id: payment.id }).from(payment).where(and(eq(payment.saleId, abierta.id), eq(payment.status, 'pendiente')));
+    const suyos = await tx.select({ id: payment.id }).from(payment).where(eq(payment.saleId, abierta.id));
+    const pagos = [...(await bloquearPagos(tx, suyos.map((x) => x.id))).values()];
+    // Defensa (revisión de K2): con un pago pagado no se cancela; la lleva a ver cómo quedó.
+    if (pagos.some((x) => x.status === 'pagado')) no({ ok: false, motivo: 'ya_pagada', saleId: abierta.id });
+    const pendientes = pagos.filter((x) => x.status === 'pendiente');
     if (pendientes.some((x) => x.id !== previo.pagoConsultado)) throw new Repetir();
-    for (const pago of (await bloquearPagos(tx, pendientes.map((x) => x.id))).values()) {
-      if (pago.status !== 'pendiente') continue;
+    // Un vencido sin confirmar que el paso 1 no preguntó (otro `cancelarCobroDe` lo anotó después): se repite y se pregunta.
+    // Uno que sí preguntó y volvió a quedar sin confirmar: no se sabe si se cobró (revisión de K2, decisión 14).
+    const dudosos = pagos.filter(sinConfirmar);
+    if (dudosos.some((x) => !previo.vencidosConsultados.includes(x.id))) throw new Repetir();
+    if (dudosos.length > 0) no({ ok: false, motivo: 'confirmando', saleId: abierta.id });
+    for (const pago of pendientes) {
       await tx.update(payment).set({ status: 'vencido', closedAt: now }).where(eq(payment.id, pago.id));
       porCancelar.push(pago.id);
     }
+    // Los vencidos que la pasarela no había confirmado cancelados y ahora dicen «no pagado»: su cobro se vuelve a cancelar
+    // después del commit (si tampoco lo confirma, `cancelarCobroDe` lo anota otra vez y lo sigue `seguimiento`).
+    porCancelar.push(...pagos.filter((x) => x.status === 'vencido' && previo.vencidosConsultados.includes(x.id)).map((x) => x.id));
     await tx.update(sale).set({ status: 'cancelada', closedAt: now }).where(eq(sale.id, abierta.id));
   }
   return { tipo: 'creada', saleId: p.ventaId, porCancelar };
@@ -377,18 +421,19 @@ export async function empezarCompra(db: Db, studentId: string, pedido: PedidoCom
   for (let vuelta = 0; vuelta < 2; vuelta++) {
     // Paso 1, sin candados.
     const repetida = await porVentaId(db, studentId, p);
-    if (repetida) return repetida.ok ? abrirCobro(db, repetida.saleId, now, opts) : repetida;
+    if (repetida) return repetida.ok && repetida.abierta ? abrirCobro(db, repetida.saleId, now, opts) : repetida;
     if (!(await cobrarEnLineaActivo(db))) return { ok: false, motivo: 'cobros_apagados' };
     const abierta = await compraAbiertaDe(db, studentId);
     // La misma, abierta y con tiempo: esa, aunque su lugar ya no esté; sin preguntar, sin cancelar y sin apartar otra vez.
     if (abierta && esLaMisma(abierta, p) && abierta.expiresAt && abierta.expiresAt > now) return abrirCobro(db, abierta.id, now, opts);
     let pagoConsultado: string | null = null;
+    let vencidosConsultados: string[] = [];
     if (abierta) {
       const anterior = await preguntarPorLaAnterior(db, abierta.id, now, opts);
       if (anterior.resultado) return anterior.resultado;
-      pagoConsultado = anterior.pagoConsultado;
+      ({ pagoConsultado, vencidosConsultados } = anterior);
     }
-    const previo: Previo = { abiertaId: abierta?.id ?? null, pagoConsultado, lugar: await lugarApartadoDe(db, studentId) };
+    const previo: Previo = { abiertaId: abierta?.id ?? null, pagoConsultado, vencidosConsultados, lugar: await lugarApartadoDe(db, studentId) };
     let hecho: Creada;
     try {
       hecho = await inBookingTx(db, (tx) => crearTx(tx, studentId, p, previo, now));

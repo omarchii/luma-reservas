@@ -2,14 +2,14 @@ import { randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { classSession, packageType, payment, paymentHold, sale, saleLine, simulatedCharge, student } from '@/db/schema';
+import { classSession, packageType, payment, paymentHold, reformer, sale, saleLine, simulatedCharge, student, waitlistEntry } from '@/db/schema';
 import { book } from '@/lib/booking/book';
 import { grantPackage } from '@/lib/booking/packages';
 import { addDays, studioDate } from '@/lib/booking/time';
 import { consultarPago } from '@/lib/compra/consultar';
 import { empezarCompra, reintentarCobro, type PedidoCompra } from '@/lib/compra/empezar';
 import { getLegalTexts } from '@/lib/legal/texts';
-import { PasarelaLentaError } from '@/lib/pagos/tipos';
+import { CobroEnProcesoError, PasarelaLentaError } from '@/lib/pagos/tipos';
 import { SISTEMA, alumna, fillClass, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { cobroEs } from './helpers/avisos';
 import { compraDePrueba, tipoDe } from './helpers/compra';
@@ -421,6 +421,126 @@ describe('empezarCompra: un lugar a la vez (spec 3b §5.3 y §5.4; casos 17 y 18
     expect(apartados).toHaveLength(1);
     expect(apartados[0]).toMatchObject({ classId: cls });
     expect(apartados[0].expiresAt.getTime()).toBe(now.getTime() + 10 * MIN);
+  });
+});
+
+// Revisión de K2, decisión 14: un pago vencido cuya cancelación la pasarela no confirmó (lo deja así `reintentarCobro` →
+// `cancelarCobroDe`) pudo cobrarse; la compra no se cancela sin preguntar también por él.
+describe('empezarCompra: la anterior con un pago vencido sin confirmar (revisión de K2)', () => {
+  /** Un rechazo y «Intentar otra vez»: el pago 1 vence y su cancelación falla con `error` (null: se confirma). */
+  async function rechazadaYReintentada(error: Error | null) {
+    const pasarela = nuevoConductorFalso();
+    const antes = new Date(now.getTime() - 2 * MIN);
+    const vieja = await compraDePrueba(db, { studentId: ana, typeKey: '3', now: antes, pendiente: { referencia: 'ch_1' } });
+    const p1 = vieja.paymentId!;
+    await db.update(payment).set({ failureCode: 'fondos' }).where(eq(payment.id, p1));
+    await intentoDePrueba(db, { paymentId: p1, studentId: ana, failureCode: 'fondos', createdAt: antes });
+    if (error) pasarela.cancelarCobro.mockRejectedValueOnce(error);
+    expect(await reintentarCobro(db, ana, vieja.saleId, new Date(now.getTime() - MIN), { conductor: pasarela })).toEqual({ abierta: true });
+    const p2 = (await pagosDe(vieja.saleId)).find((x) => x.status === 'pendiente')!;
+    return { pasarela, vieja, p1, p2 };
+  }
+  /** La pasarela contesta por el pago 1 con `deP1`; por el pago 2, «sin pagar». */
+  const contesta = (c: ReturnType<typeof nuevoConductorFalso>, p1: string, deP1: () => Promise<ReturnType<typeof cobroEs>>) =>
+    c.consultarCobro.mockImplementation(async (q) => (q.pagoId === p1 ? deP1() : cobroEs({ estado: 'pendiente', referencia: q.referencia ?? null })));
+
+  it.each([
+    ['con un cargo en curso (CobroEnProcesoError), y la pasarela sigue diciendo en proceso', new CobroEnProcesoError('ch_1'), 'en_proceso', async () => cobroEs({ estado: 'en_proceso', referencia: 'ch_1' })],
+    ['con otro error, y la pasarela no contesta', new Error('la pasarela respondió 503'), 'sin_respuesta', async () => Promise.reject(new PasarelaLentaError(10_000))],
+  ] as const)('%s: confirmando, sin cancelar la anterior ni empezar otra', async (_que, error, quedo, deP1) => {
+    const { pasarela, vieja, p1, p2 } = await rechazadaYReintentada(error);
+    expect((await pagosDe(vieja.saleId)).find((x) => x.id === p1)).toMatchObject({ status: 'vencido', gatewayState: quedo });
+    contesta(pasarela, p1, deP1);
+    const p = await pedido('12');
+    expect(await empezarCompra(db, ana, p, now, { conductor: pasarela })).toEqual({ ok: false, motivo: 'confirmando', saleId: vieja.saleId });
+    expect(pasarela.consultarCobro).toHaveBeenCalledWith({ referencia: 'ch_1', pagoId: p1 });
+    expect(await ventaDe(vieja.saleId)).toMatchObject({ status: 'abierta' });
+    expect((await pagosDe(vieja.saleId)).find((x) => x.id === p2.id)).toMatchObject({ status: 'pendiente' });
+    expect(await ventaDe(p.ventaId)).toBeUndefined();
+    expect(pasarela.cancelarCobro).toHaveBeenCalledTimes(1); // solo el de «Intentar otra vez»
+  });
+
+  it('la consulta dice que el pago vencido se pagó: ya_pagada, sin cancelarla', async () => {
+    const { pasarela, vieja, p1 } = await rechazadaYReintentada(new CobroEnProcesoError('ch_1'));
+    contesta(pasarela, p1, async () => cobroEs({ estado: 'pagado', referencia: 'ch_1', montoCents: vieja.totalCents, moneda: 'MXN', cobradoEn: now }));
+    const p = await pedido('12');
+    expect(await empezarCompra(db, ana, p, now, { conductor: pasarela })).toEqual({ ok: false, motivo: 'ya_pagada', saleId: vieja.saleId });
+    expect((await ventaDe(vieja.saleId)).status).not.toBe('cancelada');
+    expect(await ventaDe(p.ventaId)).toBeUndefined();
+    expect(pasarela.cancelarCobro).toHaveBeenCalledTimes(1);
+  });
+
+  it('la consulta dice que no se pagó: la cancela, y el cobro del pago vencido se vuelve a cancelar fuera de la transacción', async () => {
+    const { pasarela, vieja, p1, p2 } = await rechazadaYReintentada(new Error('la pasarela respondió 503'));
+    contesta(pasarela, p1, async () => cobroEs({ estado: 'pendiente', referencia: 'ch_1' }));
+    expect((await empezarCompra(db, ana, await pedido('12'), now, { conductor: pasarela })).ok).toBe(true);
+    expect(await ventaDe(vieja.saleId)).toMatchObject({ status: 'cancelada' });
+    expect(pasarela.cancelarCobro.mock.calls.map(([ref]) => ref).sort()).toEqual(['ch_1', 'ch_1', p2.providerRef].sort());
+  });
+
+  // Bajo candado: entre el paso 1 y la transacción, otro `cancelarCobroDe` anota que no se confirmó (como el de un
+  // «Intentar otra vez» a la vez). La transacción lo ve, repite el paso 1, pregunta por él y no cancela.
+  it('el pago vencido pasa a sin confirmar después del paso 1: se repite, se pregunta por él y sale confirmando', async () => {
+    const { pasarela, vieja, p1 } = await rechazadaYReintentada(null);
+    expect((await pagosDe(vieja.saleId)).find((x) => x.id === p1)).toMatchObject({ status: 'vencido', gatewayState: null });
+    pasarela.consultarCobro.mockImplementation(async (q) => {
+      if (q.pagoId === p1) return cobroEs({ estado: 'en_proceso', referencia: 'ch_1' });
+      await db.update(payment).set({ gatewayState: 'sin_respuesta' }).where(eq(payment.id, p1));
+      return cobroEs({ estado: 'pendiente', referencia: q.referencia ?? null });
+    });
+    expect(await empezarCompra(db, ana, await pedido('12'), now, { conductor: pasarela })).toEqual({ ok: false, motivo: 'confirmando', saleId: vieja.saleId });
+    expect(await ventaDe(vieja.saleId)).toMatchObject({ status: 'abierta' });
+  });
+
+  // Defensa barata (revisión de K2): con un pago ya pagado (aquí, uno de más) no se cancela la compra.
+  it('la anterior tiene un pago pagado: ya_pagada, sin cancelarla', async () => {
+    const pasarela = sinPagar();
+    const vieja = await compraDePrueba(db, { studentId: ana, typeKey: '3', now: new Date(now.getTime() - MIN), pendiente: { referencia: 'ch_vieja' } });
+    await db.insert(payment).values({ saleId: vieja.saleId, method: 'en_linea', amountCents: 100, status: 'pagado', provider: 'simulado', providerRef: 'ch_mas', excess: true, paidAt: now, createdAt: now });
+    const p = await pedido('12');
+    expect(await empezarCompra(db, ana, p, now, { conductor: pasarela })).toEqual({ ok: false, motivo: 'ya_pagada', saleId: vieja.saleId });
+    expect(await ventaDe(vieja.saleId)).toMatchObject({ status: 'abierta' });
+    expect(await ventaDe(p.ventaId)).toBeUndefined();
+    expect(pasarela.cancelarCobro).not.toHaveBeenCalled();
+  });
+});
+
+describe('empezarCompra: lo que sumó la revisión de K2', () => {
+  it.each(['cancelada', 'vencida'] as const)('el ventaId de una compra %s: la misma, con abierta false y sin pedir cobro', async (status) => {
+    const pasarela = nuevoConductorFalso();
+    const vieja = await compraDePrueba(db, { studentId: ana, typeKey: '12', now: new Date(now.getTime() - MIN), status, lugar: null });
+    expect(await empezarCompra(db, ana, await pedido('12', { ventaId: vieja.saleId }), now, { conductor: pasarela })).toEqual({ ok: true, saleId: vieja.saleId, abierta: false });
+    expect(pasarela.crearCobro).not.toHaveBeenCalled();
+  });
+
+  it('un reformerId que es uuid pero no existe: algo_cambio, y no se crea nada', async () => {
+    expect(await empezarCompra(db, ana, await pedido('12', { classId: cls, reformerId: randomUUID() }), now)).toEqual({ ok: false, motivo: 'algo_cambio' });
+    expect(await ventasDe(ana)).toEqual([]);
+  });
+
+  it('una oferta de la lista que ya pasó de su hora no aparta su reformer: se vence y el lugar se puede apartar', async () => {
+    for (let i = 0; i < 4; i++) {
+      const s = await makeStudent(db, `Llena ${i}`);
+      await grantPackage(db, SISTEMA, { studentId: s, typeKey: '12' }, now);
+      await book(db, alumna(s), { studentId: s, classId: cls, reformerId: r(i) }, now);
+    }
+    const bea = await makeStudent(db, 'Bea');
+    await db.insert(waitlistEntry).values({ classId: cls, studentId: bea, status: 'ofrecida', reformerId: r(4), offeredAt: new Date(now.getTime() - 60 * MIN), offerExpiresAt: new Date(now.getTime() - MIN) });
+    const p = await pedido('12', { classId: cls, reformerId: r(4) });
+    expect((await empezarCompra(db, ana, p, now)).ok).toBe(true);
+    expect(await lugaresDe(ana)).toEqual([expect.objectContaining({ saleId: p.ventaId, reformerId: r(4), status: 'apartado' })]);
+    expect((await db.select({ status: waitlistEntry.status }).from(waitlistEntry).where(eq(waitlistEntry.studentId, bea)))[0].status).not.toBe('ofrecida');
+  });
+
+  it('su lugar apartado en un reformer que salió de uso no cuenta como suyo: la compra nueva aparta otro', async () => {
+    const c = sinPagar();
+    await empezarCompra(db, ana, await pedido('12', { classId: cls, reformerId: r(0) }), now, { conductor: c });
+    await db.update(reformer).set({ inUse: false }).where(eq(reformer.id, r(0)));
+    const b = await pedido('3', { classId: cls });
+    expect((await empezarCompra(db, ana, b, new Date(now.getTime() + MIN), { conductor: c })).ok).toBe(true);
+    const apartados = (await lugaresDe(ana)).filter((l) => l.status === 'apartado');
+    expect(apartados).toEqual([expect.objectContaining({ saleId: b.ventaId, classId: cls })]);
+    expect(apartados[0].reformerId).not.toBe(r(0));
   });
 });
 
