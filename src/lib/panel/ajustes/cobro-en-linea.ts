@@ -45,8 +45,13 @@ export function formasTexto(fs: readonly FormaEnLinea[]): string {
   return `${n[0]} y ${n.length - 1} más`;
 }
 
-/** «Formas de pago» se toca si Conekta ofrece más de una o si no hay ninguna elegida (`tocaF`). */
-export const tocanLasFormas = (ofrece: readonly string[], elegidas: readonly string[]) => ofrece.length > 1 || elegidas.length === 0;
+/**
+ * «Formas de pago» se toca si Conekta ofrece más de una o si no hay ninguna elegida (`tocaF`). El dibujo siempre tiene la
+ * tarjeta; sin pasarela no hay nada que elegir y no se abre una hoja vacía. Con una elegida que Conekta ya no ofrece, sí se
+ * toca, para quitarla (el error de la hoja lo pide).
+ */
+export const tocanLasFormas = (ofrece: readonly string[], elegidas: readonly string[]) =>
+  ofrece.length > 1 || (ofrece.length > 0 && (elegidas.length === 0 || elegidas.some((f) => !ofrece.includes(f))));
 
 /* ---------- Las preguntas del interruptor (D-67: le llega a las alumnas; sin ✕) ---------- */
 

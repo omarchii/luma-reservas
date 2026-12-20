@@ -29,6 +29,10 @@ describe('las formas de pago', () => {
     expect(tocanLasFormas(['tarjeta'], ['tarjeta'])).toBe(false);
     expect(tocanLasFormas(['tarjeta'], [])).toBe(true);
     expect(tocanLasFormas(['tarjeta', 'spei'], ['tarjeta'])).toBe(true);
+    // Sin pasarela no hay nada que elegir: no se abre una hoja vacía.
+    expect(tocanLasFormas([], [])).toBe(false);
+    // Con una elegida que Conekta ya no ofrece, sí: para quitarla.
+    expect(tocanLasFormas(['tarjeta'], ['tarjeta', 'spei'])).toBe(true);
   });
   it('las pastillas: las que ofrece y, al final, la elegida que ya no', () => {
     expect(pastillasFormas(['tarjeta', 'apple_pay', 'google_pay'], ['spei', 'tarjeta'])).toEqual(['tarjeta', 'apple_pay', 'google_pay', 'spei']);
