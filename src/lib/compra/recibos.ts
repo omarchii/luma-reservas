@@ -1,0 +1,145 @@
+import { and, desc, eq, gt, inArray, ne } from 'drizzle-orm';
+import type { DbOrTx } from '@/db';
+import { payment, receipt, refund, sale, saleLine } from '@/db/schema';
+import { loadPackages } from '@/lib/booking/core';
+import { enFila } from '@/lib/booking/decide';
+import { studioDate } from '@/lib/booking/time';
+import { formatoFolio } from '@/lib/dinero/folio';
+import { leerRecibo } from '@/lib/dinero/recibo';
+import type { ReciboSnapshot } from '@/lib/dinero/recibo-esquema';
+import { estadoDeCompra } from './estado';
+
+/*
+ * Pagos y recibos de la alumna (spec 3b §8). Solo del servidor: la lista y el recibo los pinta su hueco (H4), y la ruta del
+ * PDF también es suya. Devuelve claves de estado, nunca textos.
+ */
+
+export type ReciboEnLista = {
+  saleId: string;
+  /** null: «confirmando», aún sin recibo (cambios al contrato, 8). */
+  folio: string | null;
+  fecha: string;
+  paquete: string;
+  totalCents: number;
+  estado: 'vigente' | 'en_espera' | 'terminado' | 'vencido' | 'anulado' | 'sin_entregar' | 'confirmando';
+  quedanClases: number | null;
+  devueltoCents: number;
+};
+/** Una venta sin recibo solo puede estar «confirmando» mientras dura el seguimiento (24 h, N2), más una hora. */
+const VENTA_CONFIRMANDO_MS = 25 * 3_600_000;
+
+/**
+ * Spec 3b, §8: sus recibos, de cualquier canal, del más nuevo al más viejo; sin cortesías ni ventas en $0. Una compra que se
+ * está confirmando (aún sin recibo) va hasta arriba, antes que todas (revisión del plan, hallazgo 37). Consultas fijas, no
+ * una por venta.
+ */
+export async function recibosDeAlumna(db: DbOrTx, studentId: string, now: Date): Promise<ReciboEnLista[]> {
+  const hoy = studioDate(now);
+  const ventas = await db
+    .select()
+    .from(sale)
+    .where(and(eq(sale.studentId, studentId), eq(sale.cortesia, false), gt(sale.totalCents, 0)))
+    .orderBy(desc(sale.createdAt), desc(sale.id));
+  if (ventas.length === 0) return [];
+  const ids = ventas.map((v) => v.id);
+  const recibos = await db.select().from(receipt).where(and(inArray(receipt.saleId, ids), eq(receipt.kind, 'pago')));
+  const lineas = await db.select().from(saleLine).where(inArray(saleLine.saleId, ids));
+  const devoluciones = await db.select().from(refund).where(and(inArray(refund.saleId, ids), eq(refund.status, 'hecho')));
+  const pagos = await db.select().from(payment).where(inArray(payment.saleId, ids));
+  const rehechas = ventas.flatMap((v) => (v.replacedBy ? [v.replacedBy] : []));
+  const duenas = new Map(
+    rehechas.length ? (await db.select({ id: sale.id, studentId: sale.studentId }).from(sale).where(inArray(sale.id, rehechas))).map((s) => [s.id, s.studentId]) : [],
+  );
+  const paquetes = new Map((await loadPackages(db, studentId, { conAnulados: true })).map((p) => [p.id, p]));
+
+  const confirmando: ReciboEnLista[] = [];
+  const out: ReciboEnLista[] = [];
+  for (const v of ventas) {
+    const linea = lineas.find((l) => l.saleId === v.id);
+    const r = recibos.find((x) => x.saleId === v.id && x.status !== 'sustituido') ?? recibos.find((x) => x.saleId === v.id);
+    const devueltoCents = devoluciones.filter((d) => d.saleId === v.id).reduce((s, d) => s + d.amountCents, 0);
+    const paquete = linea?.name ?? '';
+    if (!r) {
+      if (now.getTime() - v.createdAt.getTime() > VENTA_CONFIRMANDO_MS) continue;
+      // `estadoDeCompra` (G2) mira el último pago de la venta; para saber si se está confirmando no hacen falta el lugar,
+      // la fila ni los rechazos («Confirmando» va antes que ellos en la tabla de la spec §4).
+      const ultimo = pagos.filter((p) => p.saleId === v.id).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0] ?? null;
+      const vista = estadoDeCompra(
+        {
+          venta: { status: v.status, classId: v.classId, paidAt: v.paidAt },
+          pago: ultimo && { status: ultimo.status, providerRef: ultimo.providerRef, gatewayState: ultimo.gatewayState, failureCode: ultimo.failureCode },
+          lugar: null,
+          deliveryIssue: null,
+          rechazosUltimaHora: 0,
+          vuelveDePagar: false,
+          claseConLugar: false,
+          ofertaViva: false,
+          tieneReserva: false,
+        },
+        now,
+      );
+      if (vista.estado !== 'confirmando') continue;
+      confirmando.push({ saleId: v.id, folio: null, fecha: studioDate(v.createdAt), paquete, totalCents: v.totalCents, estado: 'confirmando', quedanClases: null, devueltoCents });
+      continue;
+    }
+    // Rehecha para ella misma: la nueva ocupa su lugar en la lista. Rehecha para otra alumna: a ella le sale anulada.
+    if (r.status === 'sustituido' && v.replacedBy && duenas.get(v.replacedBy) === studentId) continue;
+    const pkg = linea?.packageId ? paquetes.get(linea.packageId) : undefined;
+    const estado: ReciboEnLista['estado'] =
+      v.status === 'anulada' || r.status !== 'vigente' || pkg?.anulado
+        ? 'anulado'
+        : !pkg
+          ? linea?.deliveryIssue
+            ? 'sin_entregar'
+            : 'anulado'
+          : pkg.expiresOn < hoy
+            ? 'vencido'
+            : pkg.classes !== null && pkg.balance <= 0
+              ? 'terminado'
+              : enFila(pkg, hoy)
+                ? 'en_espera'
+                : 'vigente';
+    const quedanClases = pkg && pkg.classes !== null && estado !== 'anulado' ? Math.max(pkg.balance, 0) : null;
+    out.push({ saleId: v.id, folio: formatoFolio(r.prefix, r.number), fecha: studioDate(r.issuedAt), paquete, totalCents: v.totalCents, estado, quedanClases, devueltoCents });
+  }
+  // Spec 3b §8 (contrato N3): la que se está confirmando, hasta arriba.
+  return [...confirmando, ...out];
+}
+
+export type ReciboParaAlumna = { saleId: string; estado: 'vigente' | 'cancelado'; snapshot: ReciboSnapshot | null; sustituidoPor: string | null; devoluciones: ReciboSnapshot[] };
+
+/**
+ * Spec 3b, §8: un recibo suyo, con sus comprobantes de devolución. El de otra alumna, o uno que no existe: null, y la página
+ * da 404. Uno sustituido dice cuál lo reemplazó solo si la venta nueva es de la misma alumna; si no, `cancelado` y nada más.
+ */
+export async function reciboDeAlumna(db: DbOrTx, studentId: string, saleId: string): Promise<ReciboParaAlumna | null> {
+  const [v] = await db.select({ replacedBy: sale.replacedBy }).from(sale).where(and(eq(sale.id, saleId), eq(sale.studentId, studentId)));
+  if (!v) return null;
+  const [r] = await db
+    .select({ status: receipt.status, snapshot: receipt.snapshot })
+    .from(receipt)
+    .where(and(eq(receipt.saleId, saleId), eq(receipt.kind, 'pago')))
+    .orderBy(desc(receipt.issuedAt))
+    .limit(1);
+  if (!r) return null;
+  const devs = await db
+    .select({ snapshot: receipt.snapshot })
+    .from(receipt)
+    .innerJoin(refund, eq(refund.id, receipt.refundId))
+    .where(and(eq(refund.saleId, saleId), eq(receipt.kind, 'devolucion'), ne(receipt.status, 'sustituido')))
+    .orderBy(receipt.issuedAt);
+  let sustituidoPor: string | null = null;
+  if (r.status === 'sustituido' && v.replacedBy) {
+    const [nueva] = await db.select({ studentId: sale.studentId }).from(sale).where(eq(sale.id, v.replacedBy));
+    sustituidoPor = nueva?.studentId === studentId ? v.replacedBy : null;
+  }
+  // Sustituido a nombre de otra alumna: «Este recibo se canceló.» y nada más (spec §8), así que sin la foto.
+  const sinDatos = r.status === 'sustituido' && sustituidoPor === null;
+  return {
+    saleId,
+    estado: r.status === 'vigente' ? 'vigente' : 'cancelado',
+    snapshot: sinDatos ? null : leerRecibo(r.snapshot),
+    sustituidoPor,
+    devoluciones: sinDatos ? [] : devs.map((d) => leerRecibo(d.snapshot)),
+  };
+}
