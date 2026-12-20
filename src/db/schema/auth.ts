@@ -20,7 +20,7 @@ export const user = pgTable('user', {
   lastSignInAt: ts('last_sign_in_at'),
   /** Cuándo cambió o puso su contraseña por última vez (Cuenta). Vacío en las cuentas de antes de 0010. */
   passwordChangedAt: ts('password_changed_at'),
-  /** Cuenta › Avisos por correo: "Cuando una coach propone un cambio". Solo cuenta si puede aprobar. */
+  /** Era «Avisarme por correo cuando una coach propone un cambio». Sin uso desde la crítica del panel (F8, 2026-12-15): ese correo ya no sale y el interruptor se quitó; la columna se queda, sin migración. */
   emailOnRequests: boolean('email_on_requests').notNull().default(true),
   /** Cuenta de Soporte (el desarrollador): oculta para el estudio en Permisos, Equipo, conteos, "Ver como" y la bitácora. Se marca con `pnpm crear-soporte`. */
   support: boolean('support').notNull().default(false),

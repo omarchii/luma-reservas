@@ -1,8 +1,8 @@
 import type { CoachView } from '@/lib/alumna/horario';
 import { MESES } from '@/lib/alumna/fechas';
 import { MONTHS, addDays, laHora, timeLabel, weekdayOf } from '@/lib/booking/time';
-import type { Turno } from '@/lib/booking/turno';
-import type { HoraDelTurno, HorarioEquipo, TurnoHorario, VistaPrevia } from '@/lib/equipo/horario';
+import { MAX_COACHES_TURNO, type Turno } from '@/lib/booking/turno';
+import type { HoraDelTurno, HoraTurno, HorarioEquipo, TurnoHorario, VistaPrevia } from '@/lib/equipo/horario';
 import { DIAS_ABREV, DIAS_TITULO } from '@/lib/fechas-es';
 import { capitalizar, joinEs } from '@/lib/text';
 
@@ -25,7 +25,11 @@ export const HORAS_DEL_TURNO: Record<Turno, readonly string[]> = {
 export const ABRE_DIAS_MIN = 1;
 export const ABRE_DIAS_MAX = 60;
 
-export type Eleccion = { coachId: string | null; horas: string[]; desde: string };
+/**
+ * Lo elegido en la hoja del turno (F3·2): cada hora con su coach, los renglones que se ven (`filas`: las coaches del turno en
+ * el orden de su primera hora, luego las que se agregaron; un renglón no se va al quitarle sus horas) y desde cuándo.
+ */
+export type Eleccion = { horas: HoraTurno[]; filas: string[]; desde: string };
 export type Boton = { texto: string; apagado: boolean };
 /** Nada que guardar: al abrir sin tocar nada y tras «Alguien cambió esto…» hasta que se toque algo. */
 export const CAMBIA_ALGO: Boton = { texto: 'Cambia algo primero', apagado: true };
@@ -33,15 +37,28 @@ export const CAMBIA_ALGO: Boton = { texto: 'Cambia algo primero', apagado: true 
 export const elTurno = (h: Pick<HorarioEquipo, 'turnos'>, weekday: number, turno: Turno): TurnoHorario =>
   h.turnos.find((t) => t.weekday === weekday && t.turno === turno) ?? { weekday, turno, hoy: [], cambios: [], marca: '' };
 
-/** Lunes a sábado, como el dibujo; el domingo solo si tiene clases hoy o guardadas para después (duda nueva: el domingo). */
-export function diasVisibles(h: Pick<HorarioEquipo, 'turnos'>): number[] {
-  const domingo = h.turnos.some((t) => t.weekday === 6 && (t.hoy.length > 0 || t.cambios.some((c) => c.horas.length > 0)));
-  return domingo ? [0, 1, 2, 3, 4, 5, 6] : [0, 1, 2, 3, 4, 5];
+/** El domingo está cerrado si no tiene clases hoy ni guardadas para después (F3·1: siempre sale, cerrado por omisión). */
+export const domingoCerrado = (h: Pick<HorarioEquipo, 'turnos'>) =>
+  !h.turnos.some((t) => t.weekday === 6 && (t.hoy.length > 0 || t.cambios.some((c) => c.horas.length > 0)));
+
+const enOrden = (hs: readonly HoraTurno[]) => [...hs].sort((a, b) => a.hora.localeCompare(b.hora));
+/** Las horas de una versión como las elige la hoja. */
+export const aHoras = (hs: readonly HoraDelTurno[]): HoraTurno[] => enOrden(hs.map((h) => ({ hora: h.time, coachId: h.coachId })));
+
+/** Cada coach con sus horas, en el orden de su primera hora (`c1bQuien`, c1-b.js:126). */
+export function quienes(hs: readonly HoraTurno[]): { coachId: string; horas: string[] }[] {
+  const out: { coachId: string; horas: string[] }[] = [];
+  for (const h of enOrden(hs)) {
+    const g = out.find((x) => x.coachId === h.coachId);
+    if (g) g.horas.push(h.hora);
+    else out.push({ coachId: h.coachId, horas: [h.hora] });
+  }
+  return out;
 }
+/** Lo mismo con las horas de un turno guardado: la tarjeta y el bloque de la semana. */
+export const gruposDelTurno = (hs: readonly HoraDelTurno[]) => quienes(aHoras(hs));
 
 export const horasDe = (hs: readonly HoraDelTurno[]) => hs.map((h) => h.time).sort();
-/** La coach del turno: la de su primera hora (cada turno lo da una sola persona, p3-linea-conf.js:29). */
-export const coachDe = (hs: readonly HoraDelTurno[]) => hs[0]?.coachId ?? null;
 export const nombreDeCoach = (coaches: readonly CoachView[], id: string | null) => coaches.find((c) => c.id === id)?.short ?? null;
 export const clasesTexto = (n: number) => (n === 1 ? '1 clase' : `${n} clases`);
 export const clasesDelDia = (h: Pick<HorarioEquipo, 'turnos'>, weekday: number) =>
@@ -89,53 +106,64 @@ export function baseEn(t: TurnoHorario, desde: string): readonly HoraDelTurno[] 
 /** Los cambios guardados que empiezan después de `desde`: guardar desde `desde` los quita (`guardarHorario` borra esas versiones). */
 export const cambiosQueSeQuitan = (t: TurnoHorario, desde: string) => t.cambios.filter((c) => c.desde > desde);
 
-/** Lo que la hoja trae elegido al abrir, o tras un choque: lo que vale en esa fecha (sin coach si ya no está en el equipo). */
+/** Lo que la hoja trae elegido al abrir, o tras un choque: lo que vale en esa fecha (sin las horas de quien ya no está en el equipo). */
 export function eleccionEn(t: TurnoHorario, desde: string, coaches: readonly CoachView[]): Eleccion {
-  const base = baseEn(t, desde);
-  const coachId = coachDe(base);
-  return { coachId: coaches.some((c) => c.id === coachId) ? coachId : null, horas: horasDe(base), desde };
+  const horas = aHoras(baseEn(t, desde)).filter((h) => coaches.some((c) => c.id === h.coachId));
+  return { horas, filas: quienes(horas).map((q) => q.coachId), desde };
 }
 
-const mismaEleccion = (a: Eleccion, b: Eleccion) => a.coachId === b.coachId && a.horas.join() === b.horas.join();
+const claveDe = (hs: readonly HoraTurno[]) => enOrden(hs).map((h) => `${h.hora}|${h.coachId}`).join();
+const mismasHoras = (a: readonly HoraTurno[], b: readonly HoraTurno[]) => claveDe(a) === claveDe(b);
 
 /** Otra fecha en «Desde cuándo»: sin tocar nada, lo que vale en esa fecha; si ya se tocó algo, lo elegido se queda. */
 export function conFecha(t: TurnoHorario, e: Eleccion, desde: string, coaches: readonly CoachView[]): Eleccion {
-  return mismaEleccion(e, eleccionEn(t, e.desde, coaches)) ? eleccionEn(t, desde, coaches) : { ...e, desde };
+  return mismasHoras(e.horas, eleccionEn(t, e.desde, coaches).horas) ? eleccionEn(t, desde, coaches) : { ...e, desde };
+}
+
+/** Los renglones de la hoja: los de `filas` y, por si acaso, cualquier coach con horas que no esté ahí. */
+export const filasDe = (e: Eleccion) => [...new Set([...e.filas, ...quienes(e.horas).map((q) => q.coachId)])];
+/** Con cuatro renglones ya no sale «Agregar» (`lleno`, c1-b.js). */
+export const estaLleno = (e: Eleccion) => filasDe(e).length >= MAX_COACHES_TURNO;
+export const quienDa = (e: Eleccion, hora: string) => e.horas.find((h) => h.hora === hora)?.coachId ?? null;
+
+/** Tocar una hora en el renglón de una coach: si ya es suya, se suelta; si está libre o la da otra, pasa a ella. */
+export function tocarHora(e: Eleccion, hora: string, coachId: string): Eleccion {
+  const otras = e.horas.filter((h) => h.hora !== hora);
+  return { ...e, horas: quienDa(e, hora) === coachId ? otras : enOrden([...otras, { hora, coachId }]) };
+}
+/** «Agregar a Cami»: su renglón, vacío, al final. */
+export const agregarFila = (e: Eleccion, coachId: string): Eleccion => (filasDe(e).includes(coachId) ? e : { ...e, filas: [...filasDe(e), coachId] });
+
+/** Lo que dice el lector de una hora en el renglón de una coach: «8:00, Cami», «8:00, la da José» o «8:00, libre». */
+export function etiquetaDeLaHora(e: Eleccion, hora: string, coachId: string, coaches: readonly CoachView[]): string {
+  const quien = quienDa(e, hora);
+  if (quien === coachId) return `${etiquetaHora(hora)}, ${nombreDeCoach(coaches, coachId)}`;
+  if (quien) return `${etiquetaHora(hora)}, la da ${nombreDeCoach(coaches, quien)}`;
+  return `${etiquetaHora(hora)}, libre`;
 }
 
 /** Las horas de la hoja: las del dibujo y las ya elegidas, en orden. */
 export const opcionesDeHora = (turno: Turno, elegidas: readonly string[]) => [...new Set([...HORAS_DEL_TURNO[turno], ...elegidas])].sort();
-export const alternarHora = (horas: readonly string[], h: string) => (horas.includes(h) ? horas.filter((x) => x !== h) : [...horas, h].sort());
 
 /** ¿Guardar cambiaría algo? La regla de «Así ya está el horario desde esa fecha.» de `guardarHorario` (2b). */
 export function hayCambio(t: TurnoHorario, e: Eleccion): boolean {
   if (cambiosQueSeQuitan(t, e.desde).length > 0) return true;
-  const base = baseEn(t, e.desde);
-  if (e.horas.length === 0) return base.length > 0;
-  return horasDe(base).join() !== [...e.horas].sort().join() || !base.every((h) => h.coachId === e.coachId);
+  return !mismasHoras(aHoras(baseEn(t, e.desde)), e.horas);
 }
 
 /** El turno no tiene clases en esa fecha ni se le ponen: guardar solo quita los cambios que ya tenía para después. */
 const soloQuitaCambios = (t: TurnoHorario, e: Eleccion) => e.horas.length === 0 && baseEn(t, e.desde).length === 0 && cambiosQueSeQuitan(t, e.desde).length > 0;
 
-/** El botón principal de la hoja (`horHoja`, p3-linea.js:123). */
+/** El botón principal de la hoja (c1-b.js:198). */
 export function botonDelTurno(t: TurnoHorario, e: Eleccion, hoy: string): Boton {
   const fecha = enFrase(e.desde, hoy);
   if (soloQuitaCambios(t, e)) {
     const quitan = cambiosQueSeQuitan(t, e.desde);
     return { texto: quitan.length === 1 ? `Quitar el cambio del ${enFrase(quitan[0].desde, hoy)}` : 'Quitar los cambios guardados', apagado: false };
   }
-  if (!e.coachId && (e.horas.length > 0 || baseEn(t, e.desde).length === 0)) return { texto: 'Elige quién da la clase', apagado: true };
   if (!hayCambio(t, e)) return CAMBIA_ALGO;
   if (e.horas.length === 0) return { texto: `Quitar este turno desde el ${fecha}`, apagado: false };
   return { texto: `Guardar desde el ${fecha}`, apagado: false };
-}
-
-/** Bajo el título de la hoja: lo de hoy (`horHoja`, p3-linea.js:130). */
-export function hoyDelTurno(t: TurnoHorario, coaches: readonly CoachView[]): string {
-  if (t.hoy.length === 0) return 'Hoy no hay clases en este turno.';
-  const quien = nombreDeCoach(coaches, coachDe(t.hoy));
-  return `Hoy: ${quien ? `${quien} · ` : ''}${horasLargas(horasDe(t.hoy))}`;
 }
 
 /** La línea de la tarjeta con un cambio guardado para después (duda nueva: cambios guardados para después). */
@@ -179,7 +207,7 @@ const PESO_EN_CELULAR: readonly Consecuencia['tipo'][] = ['yaTieneAlumnas', 'yaL
 
 /**
  * El renglón de la hoja del turno en celular (un renglón de apoyo como máximo, D-64 y D-66): la consecuencia que más pesa,
- * o `null` si guardar no trae ninguna (entonces va «Hoy: José · …» bajo el título).
+ * o `null` si guardar no trae ninguna (entonces no va ninguno).
  */
 export function apoyoDelTurnoEnCelular(t: TurnoHorario, e: Eleccion, previa: PreviaDelTurno | null, hoy: string): string | null {
   const todas = consecuenciasDelTurno(t, e, previa, hoy);
@@ -190,15 +218,11 @@ export function apoyoDelTurnoEnCelular(t: TurnoHorario, e: Eleccion, previa: Pre
   return null;
 }
 
-/** El «Listo» al guardar un turno (p3-linea.js:139). */
-export function textoListo(t: TurnoHorario, e: Eleccion, coaches: readonly CoachView[], hoy: string): string {
-  const fecha = enFrase(e.desde, hoy);
+/** El «Listo» al guardar un turno (c1-b.js:203): «Listo. El miércoles en la mañana cambia desde el 16.» De otro mes, «el 4 ene». */
+export function textoListo(t: TurnoHorario, e: Eleccion, hoy: string): string {
   const dia = DIAS[t.weekday].toLowerCase();
   if (t.hoy.length === 0 && soloQuitaCambios(t, e)) return `Listo. El ${dia} sigue sin clases ${EN_EL_TURNO[t.turno]}.`;
-  const quien = nombreDeCoach(coaches, e.coachId);
-  return e.horas.length > 0 && quien
-    ? `Listo. Desde el ${fecha}, ${quien} da el ${dia} ${EN_EL_TURNO[t.turno]}.`
-    : `Listo. Desde el ${fecha}, el ${dia} ya no tiene clases ${EN_EL_TURNO[t.turno]}.`;
+  return `Listo. El ${dia} ${EN_EL_TURNO[t.turno]} cambia desde el ${fechaCorta(e.desde, hoy).replace(/^\S+ /, '')}.`;
 }
 
 export const diasTexto = (n: number) => (n === 1 ? '1 día' : `${n} días`);

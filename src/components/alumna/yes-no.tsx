@@ -30,7 +30,7 @@ export function AYesNo({ id, question, icon: Icon, value, onChange, invalid, err
   return (
     <div className="@container">
       <div className="flex flex-col items-center gap-2.5 @min-[310px]:flex-row @min-[310px]:justify-between @min-[310px]:gap-3">
-        <p id={id} className="flex min-w-0 items-center gap-2.5 self-stretch text-[17px] leading-normal font-medium text-balance text-ink @min-[310px]:self-auto">
+        <p id={id} className="flex min-w-0 items-center gap-2.5 self-stretch text-(length:--a-l-txt) leading-normal font-medium text-balance text-ink @min-[310px]:self-auto">
           {Icon ? (
             <span aria-hidden className="grid size-5 shrink-0 place-items-center text-em">
               <Icon className="size-[17px]" strokeWidth={1.6} />

@@ -184,7 +184,7 @@ describe('servidor: la lista de espera, de la operación al aviso', () => {
   it('cómo se llega: con la oferta recién vencida y el reloj sin pasar, reservar la clase le da el lugar', async () => {
     const { bookingId } = await reservaConLaOfertaRecienVencida();
     expect((await db.select({ s: booking.status }).from(booking).where(eq(booking.id, bookingId)))[0].s).toBe('reservada');
-    expect(await delTipo('reserva_hecha')).toHaveLength(1);
+    expect(await delTipo('reserva_hecha')).toHaveLength(0);
   });
 
   // Arreglado el 2026-12-05: dos segundos después de reservar le llegaba al celular «Se acabó el tiempo · Lun 23 nov ·
@@ -199,12 +199,11 @@ describe('servidor: la lista de espera, de la operación al aviso', () => {
 
   // Arreglado el 2026-12-05 (revisión de los arreglos): además del push, «Se acabó el tiempo» quedaba en la campana junto
   // a «Reserva confirmada». Si la misma operación vence su oferta y le da el lugar, el aviso ya no se queda.
-  it('si la misma reserva vence su oferta y le da el lugar, en la campana solo queda «Reserva confirmada»', async () => {
+  it('si la misma reserva vence su oferta y le da el lugar, en la campana no queda «Se acabó el tiempo»', async () => {
     await reservaConLaOfertaRecienVencida();
     expect(await delTipo('tiempo_acabado')).toHaveLength(0);
     const vista = await abrirBandeja(db, sofia, seg(at(LUN, '10:30'), 41));
     expect(vista.items.map((i) => i.title)).not.toContain('Se acabó el tiempo');
-    expect(vista.items.map((i) => i.title)).toContain('Reserva confirmada');
   });
 
   it('lo mismo si se cambia a esa clase desde otra reserva con la oferta recién vencida', async () => {
@@ -243,13 +242,13 @@ describe('servidor: la lista de espera, de la operación al aviso', () => {
     expect(await delTipo('tiempo_acabado')).toHaveLength(0);
   });
 
-  it('si abre la lista (que vence la oferta) y luego reserva, en la campana solo queda «Reserva confirmada»', async () => {
+  it('si abre la lista (que vence la oferta) y luego reserva, en la campana no queda «Se acabó el tiempo»', async () => {
     const { cls } = await conOferta();
     // `loadEspera` (`src/lib/alumna/espera.ts`) vence con `settleDueOffers` al leer, en su propia operación.
     await settleDueOffers(db, cls, seg(at(LUN, '10:30'), 20));
     await book(db, alumna(sofia), { studentId: sofia, classId: cls }, seg(at(LUN, '10:30'), 50));
+    expect(await delTipo('tiempo_acabado')).toHaveLength(0);
     const vista = await abrirBandeja(db, sofia, seg(at(LUN, '10:30'), 51));
-    expect(vista.items.map((i) => i.title)).toContain('Reserva confirmada');
     expect(vista.items.map((i) => i.title)).not.toContain('Se acabó el tiempo');
   });
 
@@ -283,10 +282,10 @@ describe('servidor: la lista de espera, de la operación al aviso', () => {
     await cancelClass(db, SISTEMA, { classId: cls }, at(LUN, '10:10'));
     await entregar(at(LUN, '10:11'));
     await entregar(at(LUN, '10:31'));
-    // Solo el primero: ni «Se acabó el tiempo» ni «El estudio canceló tu clase» (no tenía reserva; ese va a las otras cuatro).
+    // Solo el primero: ni «Se acabó el tiempo» ni «Cancelamos tu clase» (no tenía reserva; ese va a las otras cuatro).
     expect(pushes.map((p) => p.title)).toEqual(['Se liberó tu lugar']);
     const correo = (await db.select().from(student).where(eq(student.id, sofia)))[0].email;
-    expect(emails.map((e) => e.subject)).toEqual(Array(4).fill('El estudio canceló tu clase'));
+    expect(emails.map((e) => e.subject)).toEqual(Array(4).fill(expect.stringMatching(/^Cancelamos tu clase (de hoy|de mañana|del \S+ \d+), \d{1,2}:\d{2} (AM|PM)$/)));
     expect(emails.map((e) => e.to)).not.toContain(correo);
     const vista = await abrirBandeja(db, sofia, at(LUN, '10:12'));
     expect(vista.items.map((i) => [i.title, i.ofertaHasta])).toEqual([['Se liberó tu lugar', null]]);
@@ -308,7 +307,12 @@ describe('servidor: una vuelta lenta', () => {
   // Sofía, al que le queda un minuto (vence a las 10:30). `segundos`: lo que tarda en salir el correo de Ana.
   async function vueltaConUnCorreoDe(segundos: number) {
     const ana = await makeStudent(db, 'Ana');
-    await notifyStudent(db, ana, notices.pausaNoAceptada(randomUUID()));
+    // Un aviso de Ana que sale por correo: «El estudio canceló tu reserva» (desde la crítica del panel, F8, «No se pudo
+    // pausar» ya no va por correo). Reserva ella misma: no deja «Reserva confirmada» en la bandeja (G4).
+    await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '12' }, at(LUN, '09:00'));
+    const cls = await makeClass(db, studio, LUN, '19:00');
+    const { bookingId } = await book(db, alumna(ana), { studentId: ana, classId: cls }, at(LUN, '09:00'));
+    await notifyStudent(db, ana, notices.reservaCancelada(bookingId, { when: 'Lun 23 nov · 7:00 PM', time: '7:00 PM', coach: 'Gaby' }, 'a_tiempo', false, false));
     await fechar(at(LUN, '09:59'));
     await conAparato(sofia);
     await conOferta();
@@ -328,7 +332,7 @@ describe('servidor: una vuelta lenta', () => {
 
   it('cómo se llega: si el correo de antes sale rápido, a «Se liberó tu lugar» todavía le queda tiempo y sale', async () => {
     await vueltaConUnCorreoDe(1);
-    expect(emails.map((e) => e.subject)).toEqual(['No se pudo pausar tu paquete']);
+    expect(emails.map((e) => e.subject)).toEqual(['El estudio canceló tu reserva']);
     expect(pushes.map((p) => p.title)).toEqual(['Se liberó tu lugar']);
   });
 
@@ -352,7 +356,7 @@ describe('servidor: el recordatorio, de la reserva al celular', () => {
     const { bookingId } = await book(db, alumna(sofia), { studentId: sofia, classId: tarde }, at(LUN, '10:00'));
     await moveBooking(db, alumna(sofia), { studentId: sofia, bookingId, toClassId: manana }, at(LUN, '11:00'));
     await entregar(at(LUN, '11:01'));
-    expect(pushes).toHaveLength(0); // la reserva hecha y la cambiada solo quedan en la campana
+    expect(pushes).toHaveLength(0); // lo que hizo ella ya no deja aviso (G4)
 
     // El reloj pasa a las horas de las dos clases (3 horas antes de cada una) y varias veces.
     for (const hora of ['05:00', '05:01', '15:00', '15:01']) {
@@ -361,7 +365,7 @@ describe('servidor: el recordatorio, de la reserva al celular', () => {
     }
     expect(await delTipo('recordatorio')).toHaveLength(1);
     expect(pushes).toHaveLength(1);
-    expect(pushes[0]).toMatchObject({ title: 'Tu clase es hoy', unread: 3 });
+    expect(pushes[0]).toMatchObject({ title: 'Tu clase es hoy', unread: 1 });
     expect(pushes[0].body).toContain('8:00 AM');
     expect(emails).toHaveLength(0);
   });
@@ -403,7 +407,7 @@ describe('servidor: el recordatorio, de la reserva al celular', () => {
     await cancelClass(db, SISTEMA, { classId: cls }, seg(at(LUN, '15:00'), 1));
     await entregar(seg(at(LUN, '15:00'), 2));
     expect(pushes.map((p) => p.title)).toEqual(['El estudio canceló tu clase']);
-    expect(emails.map((e) => e.subject)).toEqual(['El estudio canceló tu clase']);
+    expect(emails.map((e) => e.subject)).toEqual(['Cancelamos tu clase de hoy, 6:00 PM']);
     expect((await delTipo('recordatorio'))[0]).toMatchObject({ emailResult: 'vencido', pushResult: 'vencido' });
     // Y a su correo, no a otro.
     expect(emails[0].to).toBe((await db.select().from(student).where(eq(student.id, sofia)))[0].email);

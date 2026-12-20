@@ -128,7 +128,7 @@ test.describe('Gerencia', () => {
   });
 
   test('salir con la nota a medias pregunta: «Cancelar» la conserva; al salir, cada camino lleva a lo suyo', async ({ page }, info) => {
-    const { libre, llena } = datosClases().reservar;
+    const { libre, otra: llena } = datosClases().entra;
     const pc = info.project.name === 'computadora';
     const tarjeta = (id: string) => page.locator(`[data-vista="dia"] a[href$="clase=${id}"]`);
     const campo = clase(page).getByRole('textbox', { name: 'Nota para el equipo' });
@@ -216,7 +216,7 @@ test.describe('Gerencia', () => {
     const d = datosClases();
     if (info.project.name === 'computadora') await page.setViewportSize({ width: 1024, height: 400 });
     else await page.setViewportSize({ width: 390, height: 400 });
-    const { libre } = d.reservar;
+    const { libre } = d.entra;
     await visit(page, enClases({ dia: libre.dia }));
     const y = () => page.evaluate(() => Math.round(window.scrollY));
     const abrir = async () => {

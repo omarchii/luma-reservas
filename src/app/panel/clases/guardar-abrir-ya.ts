@@ -13,8 +13,11 @@ import { abrirDiaAction } from './actions';
 export type PantallaDeAbrirYa = {
   /** Se toca una vez: se suelta solo si no salió (mientras la hoja baja, el botón sigue ahí). */
   ocupada: { current: boolean };
-  /** Un intento de esta hoja se quedó sin respuesta: pudo haberse guardado. */
-  perdida: { current: boolean };
+  /**
+   * Con qué elección (`conIntermedios`) hubo intentos de esta hoja que se quedaron sin respuesta: pudieron haberse guardado.
+   * Vacío, ninguno.
+   */
+  perdidas: { current: Set<boolean> };
   /** ¿La hoja sigue abierta? Si no, el resultado va en un aviso y no se cierra otra vez. */
   aLaVista: () => boolean;
   listo: (texto: string) => void;
@@ -26,23 +29,25 @@ export type PantallaDeAbrirYa = {
 };
 
 /**
- * Abre el día con los de antes. No rechaza: sin respuesta, `null`, así nada sube al `error.tsx`. Si un intento se quedó sin
- * respuesta y el siguiente contesta que ya lo ven, es que sí abrió: «Listo», no un error.
+ * Abre el día y, con «Desde», los de antes. No rechaza: sin respuesta, `null`, así nada sube al `error.tsx`. Si un intento se quedó sin
+ * respuesta y el siguiente contesta que ya lo ven, es que sí abrió: «Listo», no un error. Solo si todos los perdidos fueron con la
+ * misma elección que este: uno con «Solo» abre ese día y no los de antes, y entonces que ya lo vean no dice que «Desde» se guardó.
  */
-export async function alConfirmarAbrirYa(dia: string, v: PantallaDeAbrirYa): Promise<void> {
+export async function alConfirmarAbrirYa(dia: string, conIntermedios: boolean, v: PantallaDeAbrirYa): Promise<void> {
   if (v.ocupada.current) return;
   v.ocupada.current = true;
-  const r = await intentar(() => abrirDiaAction({ fecha: dia, conIntermedios: true }));
-  const recuperada = !!r && !r.ok && v.perdida.current && r.message === YA_LO_VEN;
+  const r = await intentar(() => abrirDiaAction({ fecha: dia, conIntermedios }));
+  const soloConEsta = v.perdidas.current.size === 1 && v.perdidas.current.has(conIntermedios);
+  const recuperada = !!r && !r.ok && soloConEsta && r.message === YA_LO_VEN;
   if (r?.ok || recuperada) {
-    v.listo(textoListoAbrirYa(dia));
+    v.listo(textoListoAbrirYa(dia, conIntermedios));
     // La respuesta que traía la pantalla nueva no llegó.
     if (recuperada) v.refrescar();
     if (v.aLaVista()) v.cerrar();
     return;
   }
   v.ocupada.current = false;
-  if (!r) v.perdida.current = true;
+  if (!r) v.perdidas.current.add(conIntermedios);
   // Sin respuesta pudo haberse abierto; con el porqué del servidor, la pantalla de atrás quedó vieja.
   if (dejaVieja(r)) v.refrescar();
   if (v.aLaVista()) v.error(noSeAbrio(r));

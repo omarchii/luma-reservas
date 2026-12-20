@@ -112,6 +112,8 @@ describe('el paquete en Mis clases (H4)', () => {
       verPaquetes: false,
       fichas: { de: 8, llenas: 6 },
       pausa: null,
+      renglon: null,
+      vence: 'Vence el 30 dic',
       acciones: [],
       congelar: true,
       congelarHref: '/congelar?paquete=p1',
@@ -160,6 +162,7 @@ describe('el paquete en Mis clases (H4)', () => {
   it('en revisión: solo «En revisión» donde iba «Vence el…», con «Ver mi solicitud» y «Retirar solicitud» (D-63)', () => {
     const v = uno({ pausa: revision, puedeCongelar: false });
     expect(v).toMatchObject({ de: 'de 8', fecha: 'En revisión', copo: true, pausa: null });
+    expect(v.renglon).toBeNull();
     expect(v.acciones).toEqual([
       { id: 'solicitud', label: 'Ver mi solicitud', href: '/congelar?paquete=p1' },
       { id: 'retirar', label: 'Retirar solicitud', requestId: 'r1' },
@@ -171,6 +174,9 @@ describe('el paquete en Mis clases (H4)', () => {
     const v = uno({ pausa: enPausa, puedeCongelar: false });
     expect(v).toMatchObject({ de: 'de 8', fecha: 'En pausa', copo: true });
     expect(v.pausa).toEqual({ icono: null, estado: null, texto: 'Sigue el domingo 6 de diciembre.' });
+    // C9 (crítica 1): en celular, un renglón con «Quitar»; arriba se queda la fecha del paquete (respuesta al choque 3).
+    expect(v.renglon).toEqual({ antes: 'En pausa. ', fechas: 'Sigue el 6 dic' });
+    expect(v.vence).toBe('Vence el 30 dic');
     expect(v.acciones).toEqual([{ id: 'quitar', label: 'Quitar la pausa', href: '/mis-clases?quitar=pausa&paquete=p1' }]);
   });
 
@@ -192,6 +198,9 @@ describe('el paquete en Mis clases (H4)', () => {
     // Hoy sus días sí corren: la fecha se queda.
     expect(v).toMatchObject({ fecha: 'Vence el 30 dic', copo: false });
     expect(v.pausa).toEqual({ icono: 'copo', estado: 'Pausa aceptada', texto: 'Del 8 al 12 de diciembre.' });
+    // C9 (crítica 1): en celular, «Pausa del 8 al 12 dic» en un renglón con «Quitar».
+    expect(v.renglon).toEqual({ antes: 'Pausa ', fechas: 'del 8 al 12 dic' });
+    expect(v.vence).toBe('Vence el 30 dic');
     expect(v.acciones).toEqual([{ id: 'quitar', label: 'Quitar la pausa', href: '/mis-clases?quitar=pausa&paquete=p1' }]);
   });
 
@@ -203,6 +212,7 @@ describe('el paquete en Mis clases (H4)', () => {
       { id: 'escribenos', label: 'Escríbenos', href: '/cuenta/escribenos' },
     ]);
     expect(uno({ pausa: no(null) }).pausa?.texto).toBe('El equipo no pudo aceptar tu solicitud. Tu paquete sigue igual.');
+    expect(con.renglon).toBeNull();
     // Como el dibujo: «Congelar» y el copo esperan a «Entendido» (después, la pausa ya no llega y vuelven).
     expect(con.congelar).toBe(false);
     expect(uno({ pausa: null, puedeCongelar: true }).congelar).toBe(true);

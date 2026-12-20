@@ -6,7 +6,7 @@ import { loadMovimientos } from '@/lib/alumna/movimientos';
 import { deliverableUntil } from '@/lib/avisos/vigencia';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
-import { cancelClass, cancelClassInTx, closeDay } from '@/lib/booking/class-cancel';
+import { CLASE_YA_EMPEZO, cancelClass, cancelClassInTx, closeDay } from '@/lib/booking/class-cancel';
 import { closeFinishedClasses } from '@/lib/booking/clock';
 import { NoCreditError, balanceOf } from '@/lib/booking/core';
 import { notices } from '@/lib/booking/notices';
@@ -249,6 +249,24 @@ describe('el estudio cancela una clase', () => {
     expect(await cancelClass(db, SISTEMA, { classId: otra }, at('2026-11-25', '23:59'))).toEqual({ returned: 0, avisadas: 0 });
     const tercera = await makeClass(db, studio, '2026-11-24', '18:00');
     await expect(cancelClass(db, SISTEMA, { classId: tercera }, at('2026-11-25', '00:00'))).rejects.toThrow('Esta clase ya terminó.');
+  });
+
+  it('desde el Inicio (F9, `soloSinEmpezar`) la que ya empezó no se cancela; la que aún no empieza, sí; en Clases, la que ya empezó hoy sigue cancelándose (decisión del usuario, 2026-12-16)', async () => {
+    const llena = await fillClass(db, cls, NOW);
+    // A la hora en punto ya empezó: no se cancela nada ni se avisa a nadie.
+    for (const t of [at('2026-11-25', '18:00'), at('2026-11-25', '18:20'), at('2026-11-25', '18:55')]) {
+      await expect(cancelClass(db, SISTEMA, { classId: cls, soloSinEmpezar: true }, t)).rejects.toThrow(CLASE_YA_EMPEZO);
+    }
+    expect((await db.select().from(classSession).where(eq(classSession.id, cls)))[0].status).toBe('programada');
+    expect((await db.select().from(booking).where(eq(booking.classId, cls))).every((b) => b.status === 'reservada')).toBe(true);
+    expect(await avisosDe('clase_cancelada')).toHaveLength(0);
+    // Un minuto antes, sí.
+    const otra = await makeClass(db, studio, '2026-11-25', '20:00');
+    expect(await cancelClass(db, SISTEMA, { classId: otra, soloSinEmpezar: true }, at('2026-11-25', '19:59'))).toEqual({ returned: 0, avisadas: 0 });
+    // Clases no pasa la opción: la que ya empezó hoy (la coach no llegó) se cancela como siempre.
+    expect(await cancelClass(db, SISTEMA, { classId: cls }, at('2026-11-25', '18:20'))).toEqual({ returned: llena.length, avisadas: llena.length });
+    // Ya cancelada, dice eso aunque venga del Inicio.
+    await expect(cancelClass(db, SISTEMA, { classId: cls, soloSinEmpezar: true }, at('2026-11-25', '18:30'))).rejects.toThrow('Esta clase ya estaba cancelada.');
   });
 
   it('el reloj ya la cerró: el mismo día se cancela y regresa la clase a todas (tomada, falta y en pie), limpia la lista, quita las metas que ya no tiene y avisa (casos de Fable del panel, 1)', async () => {

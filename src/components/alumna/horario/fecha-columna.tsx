@@ -30,7 +30,8 @@ export function FechaColumna({ day }: { day: DayParts }) {
     const c = caja.current;
     const m = medida.current;
     if (!corta || !c || !m) return;
-    const medir = () => setCabe(m.getBoundingClientRect().width <= c.clientWidth + 0.5);
+    // Las dos en px de pantalla (`clientWidth` va sin el zoom del monitor grande, crítica 1, PC3).
+    const medir = () => setCabe(m.getBoundingClientRect().width <= c.getBoundingClientRect().width + 0.5);
     medir();
     const mira = new ResizeObserver(medir);
     mira.observe(c);

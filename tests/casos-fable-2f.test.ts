@@ -6,6 +6,7 @@ import { student, studentSession } from '@/db/schema';
 import { ALUMNA_AUTH_PATH, createAlumnaAuth, type AlumnaAuth } from '@/lib/alumna-auth';
 import { authMessage } from '@/lib/alumna/auth-messages';
 import { CODES_PER_STUDENT, SAME_EMAIL, confirmEmailChange, createEmailChangeLimiter, requestEmailChange } from '@/lib/alumna/email-change';
+import { saveEmergencyContact } from '@/lib/alumna/contacto-emergencia';
 import { getHealth, saveHealth, withdrawHealth } from '@/lib/alumna/health';
 import { deliverPending } from '@/lib/avisos/entrega';
 import { notifyStudent } from '@/lib/booking/core';
@@ -24,6 +25,12 @@ import { createTestDb } from './helpers/db';
  */
 
 vi.mock('server-only', () => ({}));
+// El caso 8 mide a qué correo sale un aviso, no su vigencia: aquí todo aviso sirve una hora más (así «El estudio canceló
+// tu clase», que sale siempre por correo, no necesita una clase de verdad).
+vi.mock('@/lib/avisos/vigencia', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/avisos/vigencia')>()),
+  deliverableUntil: async (_db: unknown, _n: unknown, now: Date) => new Date(now.getTime() + 3_600_000),
+}));
 
 const BASE = 'http://reservas.localhost:3000';
 const VIEJO = 'sofia@prueba.mx';
@@ -80,12 +87,13 @@ async function sofia(correo = VIEJO, nombre = 'Sofía') {
   const headers = await enter(correo);
   const [row] = await db.select().from(student).where(eq(student.email, correo));
   await db.update(student).set({ name: nombre }).where(eq(student.id, row.id));
-  return { headers, who: { id: row.id, email: correo, name: nombre } };
+  const sessionId = (await auth.api.getSession({ headers }))!.session.id;
+  return { headers, sessionId, who: { id: row.id, email: correo, name: nombre } };
 }
 
 const correoDe = async (id: string) => (await db.select({ email: student.email }).from(student).where(eq(student.id, id)))[0].email;
-const pedir = (s: Awaited<ReturnType<typeof sofia>>, newEmail: string, limiter = createEmailChangeLimiter()) => requestEmailChange(auth, limiter, { who: s.who, raw: { newEmail }, headers: s.headers });
-const confirmar = (s: Awaited<ReturnType<typeof sofia>>, newEmail: string, otp: string) => confirmEmailChange(auth, db, { who: s.who, raw: { newEmail, otp }, headers: s.headers });
+const pedir = (s: Awaited<ReturnType<typeof sofia>>, newEmail: string, limiter = createEmailChangeLimiter()) => requestEmailChange(auth, db, limiter, { who: s.who, sessionId: s.sessionId, raw: { newEmail }, headers: s.headers });
+const confirmar = (s: Awaited<ReturnType<typeof sofia>>, newEmail: string, otp: string) => confirmEmailChange(auth, db, { who: s.who, sessionId: s.sessionId, raw: { newEmail, otp }, headers: s.headers });
 
 describe('cambiar el correo: el código', () => {
   // Caso 1. Toca «Enviarme otro código» con el primero todavía vivo (llegó tarde, o lo pidió dos veces). En su bandeja
@@ -193,8 +201,8 @@ describe('cambiar el correo: las sesiones', () => {
     await confirmar(s, NUEVO, lastCode());
     const aviso = lastMail();
     expect(aviso.to).toBe(VIEJO);
-    expect(aviso.text).toContain('con él se crearía una cuenta aparte');
-    expect(aviso.html).toContain('con él se crearía una cuenta aparte');
+    expect(aviso.text).toContain('Si entras con este, se crea una cuenta aparte.');
+    expect(aviso.html).toContain('Si entras con este, se crea una cuenta');
     // Y sigue sin decir cuál es el nuevo (caso 7).
     expect(`${aviso.text}
 ${aviso.html}`).not.toContain(NUEVO);
@@ -215,19 +223,21 @@ describe('cambiar el correo: lo que llega a cada correo', () => {
     const todo = (m: Mail) => `${m.subject}\n${m.text}\n${m.html ?? ''}`;
     expect(todo(codigo)).not.toContain('Guadalupe');
     expect(todo(codigo)).not.toContain(VIEJO);
-    expect(aviso.subject).toBe('Cambió tu correo de LÜMA');
+    expect(aviso.subject).toBe('Cambió el correo de tu cuenta');
     expect(todo(aviso)).not.toContain(NUEVO);
-    expect(aviso.text).toContain('Tus clases, tu paquete y tus datos siguen igual.');
+    expect(aviso.text).toContain('Tus clases y tu paquete siguen igual.');
   });
 
   // Caso 8. El correo de antes ya no es suyo (por eso lo cambió). Un aviso que se le manda después, y uno que ya
   // estaba en fila desde antes del cambio, tienen que salir al correo nuevo: si no, sus avisos de clase los lee otra persona.
   it('los avisos por correo, también el que ya estaba en fila, salen al correo nuevo', async () => {
+    // Desde la crítica del panel (F8) la pausa ya no va por correo: «El estudio canceló tu clase» sí, siempre.
+    const cancelada = () => notices.claseCancelada(randomUUID(), { when: 'Mié 25 nov · 6:00 PM', time: '6:00 PM', coach: 'Gaby' });
     const s = await sofia();
-    await notifyStudent(db, s.who.id, notices.pausaNoAceptada(randomUUID()));
+    await notifyStudent(db, s.who.id, cancelada());
     await pedir(s, NUEVO);
     await confirmar(s, NUEVO, lastCode());
-    await notifyStudent(db, s.who.id, notices.pausaNoAceptada(randomUUID()));
+    await notifyStudent(db, s.who.id, cancelada());
     const enviados: EmailMessage[] = [];
     await deliverPending(db, new Date(), {
       sendEmail: async (m) => {
@@ -282,10 +292,10 @@ describe('cambiar el correo: dos pestañas', () => {
     const paraOtro = lastCode();
     expect(await confirmar(s, NUEVO, paraNuevo)).toEqual({ email: NUEVO });
     // La segunda pestaña confirma después: la acción lee quién es de la base, ya con el correo nuevo.
-    const ahora = { headers: s.headers, who: { ...s.who, email: NUEVO } };
+    const ahora = { ...s, who: { ...s.who, email: NUEVO } };
     expect(await confirmar(ahora, OTRO, paraOtro)).toEqual({ email: OTRO });
     expect(await correoDe(s.who.id)).toBe(OTRO);
-    expect(lastMail()).toMatchObject({ to: NUEVO, subject: 'Cambió tu correo de LÜMA' });
+    expect(lastMail()).toMatchObject({ to: NUEVO, subject: 'Cambió el correo de tu cuenta' });
   });
 
   // Caso 12. Tiene la hoja del código abierta en dos pestañas para el mismo correo nuevo. Confirma en una; en la otra
@@ -297,7 +307,7 @@ describe('cambiar el correo: dos pestañas', () => {
     await pedir(s, NUEVO);
     const code = lastCode();
     await confirmar(s, NUEVO, code);
-    const ahora = { headers: s.headers, who: { ...s.who, email: NUEVO } };
+    const ahora = { ...s, who: { ...s.who, email: NUEVO } };
     await expect(confirmar(ahora, NUEVO, code)).rejects.toMatchObject({ message: SAME_EMAIL, field: 'otp' });
     await expect(confirmar(ahora, NUEVO, code)).rejects.toBeInstanceOf(UserFacingError);
     expect(await correoDe(s.who.id)).toBe(NUEVO);
@@ -308,7 +318,7 @@ describe('borrar mis datos de salud', () => {
   const LESION_1 = 'Hernia lumbar L5 MARCA-UNO';
   const LESION_2 = 'Esguince de tobillo MARCA-DOS';
   const CONTACTO = 'Laura CONTACTO-MARCA';
-  const salud = (injury: string) => ({ hasInjury: true, injury, pregnant: true, emergencyName: CONTACTO, emergencyPhone: '998 112 2244', consent: true });
+  const salud = (injury: string) => ({ hasInjury: true, injury, pregnant: true, consent: true });
 
   /** Todo lo que hay en la base, tabla por tabla, como texto. */
   async function todaLaBase(): Promise<Map<string, string>> {
@@ -323,10 +333,11 @@ describe('borrar mis datos de salud', () => {
 
   // Caso 13. «No se pueden recuperar», dice la pregunta. Guardó una lesión, la corrigió por otra y luego borró: ninguna
   // de las dos puede quedar en ninguna tabla (ni en la de salud, ni en avisos, bitácora o lo que se sume después), y lo
-  // de embarazo tampoco. El contacto de emergencia se queda, y solo en su tabla.
-  it('después de borrar, ni la lesión de ahora ni la de antes quedan en ninguna tabla; el contacto sí, solo en la de salud', async () => {
+  // de embarazo tampoco. El contacto de emergencia vive en `student` y no se toca.
+  it('después de borrar, ni la lesión de ahora ni la de antes quedan en ninguna tabla; el contacto sí, solo en student', async () => {
     const id = randomUUID();
     await db.insert(student).values({ id, name: 'Sofía', email: VIEJO });
+    await saveEmergencyContact(db, id, { emergencyName: CONTACTO, emergencyPhone: '998 112 2244' }, new Date('2026-11-25T15:00:00Z'));
     await saveHealth(db, id, salud(LESION_1), new Date('2026-11-25T15:00:00Z'));
     await saveHealth(db, id, salud(LESION_2), new Date('2026-11-26T15:00:00Z'));
     // La prueba sí encuentra lo guardado (si no, lo de abajo no probaría nada).
@@ -335,10 +346,10 @@ describe('borrar mis datos de salud', () => {
     const base = await todaLaBase();
     const conLesion = [...base].filter(([, todo]) => todo.includes('MARCA-UNO') || todo.includes('MARCA-DOS')).map(([t]) => t);
     expect(conLesion).toEqual([]);
-    expect([...base].filter(([, todo]) => todo.includes('CONTACTO-MARCA')).map(([t]) => t)).toEqual(['student_health']);
+    expect([...base].filter(([, todo]) => todo.includes('CONTACTO-MARCA')).map(([t]) => t)).toEqual(['student']);
     const fila = JSON.parse(base.get('student_health')!)[0];
     expect(fila).toMatchObject({ has_injury: null, injury: '', pregnant: null });
-    expect(await getHealth(db, id)).toMatchObject({ hasInjury: null, injury: '', pregnant: null, emergencyName: CONTACTO, consentAt: null });
+    expect(await getHealth(db, id)).toMatchObject({ hasInjury: null, injury: '', pregnant: null, consentAt: null });
   });
 
   // DUDA (para el usuario y las dueñas). La base tiene respaldo a un punto en el tiempo (Railway): lo borrado sigue en

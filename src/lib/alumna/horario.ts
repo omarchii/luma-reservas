@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, gte, inArray, lte, or } from 'drizzle-orm';
+import { and, asc, eq, gt, gte, inArray, isNotNull, lte, or } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { booking, classSession, reformer, teamMember, waitlistEntry } from '@/db/schema';
 import { coachFirstName, coachShortName } from '@/lib/booking/coach-name';
@@ -78,6 +78,7 @@ export type Horario = {
   /**
    * Los días después de `hasta` que el equipo abrió antes (D-35), en orden: ya se ven y se reservan. Entre `hasta` y ellos
    * puede haber días sin abrir (salteados). El calendario que se desliza con más de 7 días espera su dibujo (3a).
+   * También los que traen una clase abierta sola (F1): de esos solo sale esa clase.
    */
   abiertos: string[];
 };
@@ -149,14 +150,17 @@ export async function loadHorario(db: DbOrTx, studentId: string | null, now: Dat
   const rules = opts.rules ?? (await getBookingRules(db));
   const today = studioDate(now);
   const last = addDays(today, rules.abreDias);
-  // Los días que el equipo abrió antes (D-35; plan de la 2b, decisión 5): se ven aunque pasen de `last`, salteados o no.
-  const abiertos = [...(await diasAbiertos(db, addDays(last, 1)))].sort();
+  // Los días que el equipo abrió antes (D-35; plan de la 2b, decisión 5): se ven enteros aunque pasen de `last`, salteados o no.
+  const delEquipo = [...(await diasAbiertos(db, addDays(last, 1)))];
   const enVentana = and(gte(classSession.localDate, today), lte(classSession.localDate, last));
+  // Las clases abiertas solas (F1): de un día que no ve, solo esas. Su día sale como uno abierto antes (`abiertos`).
+  const solas = and(gt(classSession.localDate, last), isNotNull(classSession.abiertaSolaAt));
   const rows = await db
     .select({ id: classSession.id, localDate: classSession.localDate, startsAt: classSession.startsAt, coachId: classSession.coachId })
     .from(classSession)
-    .where(and(eq(classSession.status, 'programada'), abiertos.length > 0 ? or(enVentana, inArray(classSession.localDate, abiertos)) : enVentana))
+    .where(and(eq(classSession.status, 'programada'), or(enVentana, solas, ...(delEquipo.length > 0 ? [inArray(classSession.localDate, delEquipo)] : []))))
     .orderBy(asc(classSession.startsAt));
+  const abiertos = [...new Set([...delEquipo, ...rows.filter((r) => r.localDate > last).map((r) => r.localDate)])].sort();
   if (rows.length === 0) return { today, days: [], coaches: [], range: '', hasta: last, abreDias: rules.abreDias, abiertos };
 
   const ids = rows.map((r) => r.id);

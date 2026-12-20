@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { type AnyPgColumn, bigint, boolean, check, date, index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { type AnyPgColumn, bigint, boolean, check, date, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { user } from './auth';
 import { teamMember } from './content';
 
@@ -31,6 +31,18 @@ export const student = pgTable(
     memberSince: date('member_since'),
     /** Cuándo le salió por última vez el aviso de «sin clases». Le vuelve a tocar si después recibe un paquete (2c, lectura 9). */
     noClassesNoticeAt: ts('no_classes_notice_at'),
+    /**
+     * Cuándo se le ofreció «Crea tu contraseña» al entrar con código (contraseña de la alumna, Decidido 1). Sale una sola
+     * vez en todos sus aparatos; vacío si nunca.
+     */
+    passwordOfferedAt: ts('password_offered_at'),
+    /**
+     * Su contacto de emergencia (primera crítica de la alumna, PC5; Decidido 1): vive aquí, aparte de su salud, y lo cambia
+     * en Mis datos. Vacío si no lo ha dado. Lo lee el equipo con el permiso de salud (`saludDe`); borrar su salud no lo toca.
+     */
+    emergencyName: text('emergency_name').notNull().default(''),
+    /** Con lada de país, como `phone`: "+52 998 301 7722". */
+    emergencyPhone: text('emergency_phone').notNull().default(''),
     /** Cómo prefiere ver el horario: 'dia' o 'semana'. Vacío si no ha elegido. Lo usa el 2c. */
     scheduleView: text('schedule_view', { enum: ['dia', 'semana'] }),
     /** Una cuenta desactivada no entra ni reserva. */
@@ -155,6 +167,14 @@ export const classSession = pgTable(
      * decisión 16). Sin default: las clases de antes de la 0023 quedan en nulo y, como no son extra, no cuentan.
      */
     avisoCoachAt: ts('aviso_coach_at'),
+    /**
+     * Cuándo la abrió sola alguien del equipo, antes que su día (crítica 1, F1; spec §4): las alumnas la ven y la reservan
+     * aunque su día siga sin abrir (`claseVisible`). Nula: sigue la regla del día. «Abrir ya» y su «Deshacer» no la tocan;
+     * se vacía solo con «¿Cerrar esta clase?» (`cerrarClaseSola`).
+     */
+    abiertaSolaAt: ts('abierta_sola_at'),
+    /** Quién la abrió sola, como `dia_abierto.por`. */
+    abiertaSolaPor: text('abierta_sola_por').references(() => user.id, { onDelete: 'set null' }),
     createdAt: ts('created_at').notNull().defaultNow(),
   },
   (t) => [
@@ -419,6 +439,11 @@ export const studentNotification = pgTable(
     /** Cómo salió por correo y por la app (EmailResult y PushResult en src/lib/avisos/canales.ts). */
     emailResult: text('email_result'),
     pushResult: text('push_result'),
+    /**
+     * Los datos sueltos del aviso para armar su correo (crítica 1, F8; spec §11.3), con versión: los lee `leerDatosAviso`
+     * (`src/lib/avisos/datos.ts`). Nulo en los avisos de antes de la 0029 y en los que no tienen correo.
+     */
+    datos: jsonb('datos').$type<unknown>(),
   },
   (t) => [
     uniqueIndex('student_notification_dedupe_idx').on(t.studentId, t.dedupeKey),

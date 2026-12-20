@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { and, asc, eq, gte, isNull, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db, DbOrTx, Tx } from '@/db';
-import { creditMovement, packageType, student, studentPackage } from '@/db/schema';
+import { creditMovement, packageType, saleLine, student, studentPackage } from '@/db/schema';
 import { CambioMientrasError, marcaDe } from '@/lib/ajustes/marca';
 import { formatMXN } from '@/lib/alumna/precios';
 import { logAudit } from '@/lib/audit';
@@ -11,14 +11,16 @@ import { studioDate } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
 import { vigenciaEnTextos, type EnTexto } from '@/lib/legal/reglas-en-textos';
 import { getLegalTexts } from '@/lib/legal/texts';
+import { VENDIDO_MIENTRAS } from '@/lib/panel/ajustes/paquetes';
 import { joinEs } from '@/lib/text';
 import { parseInput } from '@/lib/validation';
 import { SIN_PERMISO, puede, type Equipo } from './acceso';
 
 /*
- * Ajustes › Paquetes (dibujo del bloque 3, p7 y p8; plan de la 2b, rama 2, decisión 3). Un paquete no se borra: se deja
- * de vender (`visible`) y se vuelve a vender. Cambiarlo no toca lo ya comprado: `student_package` copia nombre, clases y
- * vigencia, y el renglón de la venta (`sale_line`) guarda su precio; quien estaba cobrando con el precio de antes recibe `PRECIO_CAMBIO`
+ * Ajustes › Paquetes (dibujo del bloque 3, p7 y p8; plan de la 2b, rama 2, decisión 3). Un paquete se deja de vender
+ * (`visible`) y se vuelve a vender; solo uno que nunca se vendió y no es la clase muestra se puede eliminar (crítica 1, F5).
+ * Cambiarlo no toca lo ya comprado: `student_package` copia nombre, clases y vigencia, y el renglón de la venta
+ * (`sale_line`) guarda su precio; quien estaba cobrando con el precio de antes recibe `PRECIO_CAMBIO`
  * (`venderEnTx`). Uno solo es el recomendado, y nunca la muestra. La clase muestra es fija: se cambia su precio, su
  * nombre, su vigencia y si se vende, pero no cuál es (la «una vez por persona», por cuenta y por celular, de
  * `grantPackageTx` y `muestra.ts` se revisa por tipo). Dos personas a la vez: cada paquete trae su marca. Recepción lee
@@ -33,6 +35,8 @@ export const NOMBRE_REPETIDO_FUERA = 'Ya hay un paquete con ese nombre (no se es
 export const MUESTRA_UNA_CLASE = 'La clase muestra es de una clase.';
 /** La muestra no puede ser la recomendada; cualquier otro paquete sí (el usuario, 2026-12-07). */
 export const MUESTRA_NO_RECOMENDADA = 'La clase muestra no puede ser la recomendada.';
+/** La clase muestra es fija (2b): se deja de vender, pero no se elimina (crítica 1, F5). */
+export const MUESTRA_NO_SE_ELIMINA = 'La clase muestra no se elimina.';
 const REVISA = 'Revisa los datos.';
 const EN_PESOS = 'El precio va en pesos, sin centavos.';
 const CLASES = 'Van de 1 a 200 clases.';
@@ -83,8 +87,14 @@ export const cambioPaqueteSchema = datosPaqueteSchema.extend({
    * y el servidor se lo quita a aquel (revisión de los arreglos de E6, M1). Si aquel ya cambió, choca con lo de aquel.
    */
   con: z.object({ id: z.guid({ error: NO_PAQUETE }), marca: marcaSchema }).optional(),
+  /**
+   * «Volver a vender» de la hoja (crítica 1, F5; spec §8): además de guardar lo escrito, lo pone a la venta en la misma
+   * transacción. Solo `true`: dejar de vender va por `ponerALaVenta`, que pregunta antes.
+   */
+  aLaVenta: z.literal(true, { error: REVISA }).optional(),
 });
 export const ventaPaqueteSchema = z.object({ id: z.guid({ error: NO_PAQUETE }), aLaVenta: z.boolean({ error: REVISA }), marca: marcaSchema });
+export const eliminarPaqueteSchema = z.object({ id: z.guid({ error: NO_PAQUETE }) });
 type DatosPaquete = z.output<typeof datosPaqueteSchema>;
 
 export type PaqueteAjuste = {
@@ -108,6 +118,8 @@ export type PaqueteAjuste = {
    * no vence y con clases por usar (el Ilimitado no tiene saldo: cuenta si no vence). Una alumna con dos iguales cuenta una vez.
    */
   alumnas: number;
+  /** Alguna vez se vendió o se dio (hay un `student_package` de este tipo, en cualquier estado): ya no se puede eliminar. */
+  seVendio: boolean;
   marca: string;
 };
 export type LecturaPaquetes = { paquetes: PaqueteAjuste[]; puedeCambiar: boolean };
@@ -144,7 +156,15 @@ async function paquetesDe(db: DbOrTx, now: Date): Promise<PaqueteAjuste[]> {
     )
     .groupBy(studentPackage.typeId);
   const cuantas = new Map(tienen.map((x) => [x.typeId, Number(x.n)]));
-  return filas.map((t, i) => ({ id: t.id, ...pieza(t), muestra: t.isTrial, orden: i + 1, alumnas: cuantas.get(t.id) ?? 0, marca: marcaDe(pieza(t)) }));
+  // Vendido alguna vez, en cualquier estado (vencido, en fila, de cortesía), o en una venta del 3a aunque su paquete no se
+  // haya entregado (una compra en línea abierta, un renglón sin entregar): de eso depende «Eliminar».
+  const vendidos = new Set([
+    ...(await db.selectDistinct({ typeId: studentPackage.typeId }).from(studentPackage)).map((x) => x.typeId),
+    ...(await db.selectDistinct({ typeId: saleLine.packageTypeId }).from(saleLine)).map((x) => x.typeId),
+  ]);
+  return filas.map((t, i) => ({
+    id: t.id, ...pieza(t), muestra: t.isTrial, orden: i + 1, alumnas: cuantas.get(t.id) ?? 0, seVendio: vendidos.has(t.id), marca: marcaDe(pieza(t)),
+  }));
 }
 
 const lectura = async (db: DbOrTx, e: Equipo, now: Date): Promise<LecturaPaquetes> => ({
@@ -246,7 +266,8 @@ export async function crearPaquete(db: Db, e: Equipo, raw: z.input<typeof datosP
 
 /**
  * Cambia lo de la hoja y, si viene `orden`, su lugar. Lo ya comprado no cambia. Sin nada distinto, no escribe nada. Si
- * cambió la vigencia, trae dónde los Términos dicen la de antes.
+ * cambió la vigencia, trae dónde los Términos dicen la de antes. Con `aLaVenta`, también lo pone a la venta (el «Volver a
+ * vender» de la hoja).
  */
 export async function cambiarPaquete(db: Db, e: Equipo, raw: z.input<typeof cambioPaqueteSchema>, now: Date): Promise<PaqueteCambiado> {
   puede(e, 'paquetes.editar');
@@ -271,6 +292,10 @@ export async function cambiarPaquete(db: Db, e: Equipo, raw: z.input<typeof camb
     if (d.orden !== undefined && (await reordenar(tx, t.id, d.orden))) cambios.push('su lugar en la lista');
     if (cambios.length > 0) {
       await logAudit(tx, { actorId: e.id, action: 'paquete.cambiar', entity: 'paquete', entityId: t.id, summary: `Cambió ${d.nombre}: ${joinEs(cambios)}` });
+    }
+    if (d.aLaVenta && !t.visible) {
+      await tx.update(packageType).set({ visible: true, updatedAt: now }).where(eq(packageType.id, t.id));
+      await logAudit(tx, { actorId: e.id, action: 'paquete.a_la_venta', entity: 'paquete', entityId: t.id, summary: `Volvió a vender ${datos.nombre}` });
     }
     return t.validityDays;
   });
@@ -297,4 +322,32 @@ export async function ponerALaVenta(db: Db, e: Equipo, raw: z.input<typeof venta
     });
   });
   return { id: d.id, ...(await lectura(db, e, now)) };
+}
+
+/**
+ * Eliminar un paquete (crítica 1, F5; spec §8): solo uno que nunca se vendió (ningún `student_package` ni renglón de
+ * venta de ese tipo, en ningún estado) y que no es la clase muestra. Con el candado de paquetes y la fila tomada
+ * (`for update`): una venta que ya lo leyó lo tiene con `for key share` (`grantPackageTx`) y aquí se espera a que termine;
+ * al seguir, ve lo vendido y no borra (`VENDIDO_MIENTRAS`). Una venta que llega después espera al borrado y ya no lo
+ * encuentra. Las FK `restrict` de `student_package.type_id` y de `sale_line.package_type_id` son el respaldo. Si era el
+ * recomendado, ya no queda ninguno. Sin marca: no hay nada que pisar.
+ */
+export async function eliminarPaquete(db: Db, e: Equipo, raw: z.input<typeof eliminarPaqueteSchema>, now: Date): Promise<LecturaPaquetes> {
+  puede(e, 'paquetes.editar');
+  const d = parseInput(eliminarPaqueteSchema, raw);
+  await inBookingTx(db, async (tx) => {
+    await candado(tx);
+    const [t] = await tx.select().from(packageType).where(eq(packageType.id, d.id)).for('update');
+    if (!t) throw new UserFacingError(NO_PAQUETE);
+    if (t.isTrial) throw new UserFacingError(MUESTRA_NO_SE_ELIMINA);
+    const [vendido] = await tx.select({ id: studentPackage.id }).from(studentPackage).where(eq(studentPackage.typeId, t.id)).limit(1);
+    if (vendido) throw new UserFacingError(VENDIDO_MIENTRAS);
+    // Con el 3a, un renglón de venta también ata el tipo (`sale_line.package_type_id`, FK `restrict`) aunque no haya
+    // paquete: una compra en línea abierta o uno sin entregar. Mismo texto: sin esto, la FK daría «Algo salió mal».
+    const [enVenta] = await tx.select({ id: saleLine.id }).from(saleLine).where(eq(saleLine.packageTypeId, t.id)).limit(1);
+    if (enVenta) throw new UserFacingError(VENDIDO_MIENTRAS);
+    await tx.delete(packageType).where(eq(packageType.id, t.id));
+    await logAudit(tx, { actorId: e.id, action: 'paquete.eliminar', entity: 'paquete', entityId: t.id, summary: `Eliminó el paquete ${t.name}` });
+  });
+  return lectura(db, e, now);
 }

@@ -62,7 +62,6 @@ Se leen de `.env.local` (ver `.env.example`).
 | `PUBLISH_PROVIDER` | `simulado` (termina solo a los pocos segundos) o `github` | opcional (sin ella, simulado) | obligatoria |
 | `PUBLISH_SIMULATED_SECONDS`, `PUBLISH_SIMULATED_FILE` | Cuánto tarda el simulador (3 s por defecto) y el archivo que lo hace fallar (por defecto `.publicar-simulado`; si dice `falla` o `no-dispara`, falla a propósito) | opcional | no |
 | `GITHUB_TOKEN_PUBLICAR`, `GITHUB_REPO`, `GITHUB_WORKFLOW`, `GITHUB_BRANCH` | Token (solo Actions de `luma-web`), repo (`dueño/luma-web`), workflow (`pages-deploy.yml`) y rama (`main`) | no | token y repo con `github`; workflow y rama tienen valor por defecto |
-| `CORREO_DESARROLLADOR` | A dónde llegan los avisos técnicos (vencimiento del token) | opcional | obligatoria |
 | `DATABASE_SSL`, `DATABASE_PUBLIC_URL`, `USAR_URL_PUBLICA` | Solo para la carga inicial desde la computadora (ver Producción) | no | temporales |
 | `LIMPIEZA` | `1` corre la limpieza diaria también en local | opcional | no |
 | `RELOJ` | `1` corre el reloj de reservas también en local (cada minuto), y con él los envíos de avisos | opcional | no |
@@ -251,7 +250,7 @@ Node y pnpm salen de `.node-version` (22.23.4) y de `packageManager` (pnpm 11.1.
 
 ### Variables
 
-`DATABASE_URL=${{Postgres.DATABASE_URL}}` (la URL interna), `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL=https://app.lumapilates.mx`, `EMAIL_PROVIDER=resend`, `EMAIL_FROM=LÜMA Pilates <hola@lumapilates.mx>`, `RESEND_API_KEY`, `PHOTO_STORAGE=r2`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET=luma-fotos`, `R2_PUBLIC_URL=https://fotos.lumapilates.mx`, `PUBLISH_PROVIDER=github`, `GITHUB_TOKEN_PUBLICAR`, `GITHUB_REPO=omarchii/luma-web`, `NEXT_PUBLIC_WEB_URL=https://lumapilates.mx`, `CORREO_DESARROLLADOR`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`.
+`DATABASE_URL=${{Postgres.DATABASE_URL}}` (la URL interna), `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL=https://app.lumapilates.mx`, `EMAIL_PROVIDER=resend`, `EMAIL_FROM=LÜMA Pilates <hola@lumapilates.mx>`, `RESEND_API_KEY`, `PHOTO_STORAGE=r2`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET=luma-fotos`, `R2_PUBLIC_URL=https://fotos.lumapilates.mx`, `PUBLISH_PROVIDER=github`, `GITHUB_TOKEN_PUBLICAR`, `GITHUB_REPO=omarchii/luma-web`, `NEXT_PUBLIC_WEB_URL=https://lumapilates.mx`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`.
 
 `R2_PUBLIC_URL` y `NEXT_PUBLIC_WEB_URL` se leen al construir: si cambian, hay que volver a desplegar.
 
@@ -280,7 +279,7 @@ Node y pnpm salen de `.node-version` (22.23.4) y de `packageManager` (pnpm 11.1.
 
 - De grano fino, dueño `omarchii`, solo el repo `luma-web`, permiso **Actions: lectura y escritura**, 1 año.
 - **Vence el: 18 de noviembre de 2027** (creado el 18 de noviembre de 2026, nombre `luma-reservas-publicar`).
-- 30 días antes, el sistema manda un correo a `CORREO_DESARROLLADOR`. Para cambiarlo: crear uno nuevo igual, pegarlo en `GITHUB_TOKEN_PUBLICAR` en Railway y anotar la fecha nueva aquí.
+- El sistema ya no manda correo cuando está por vencer (crítica del panel, F8): hay que acordarse de esta fecha. Para cambiarlo: crear uno nuevo igual, pegarlo en `GITHUB_TOKEN_PUBLICAR` en Railway y anotar la fecha nueva aquí.
 
 ### Carga inicial (una vez, desde la computadora)
 

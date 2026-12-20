@@ -18,7 +18,7 @@ import { Sello } from './sello';
 /** `.tj` de la línea: tarjeta blanca con 16 px de relleno. */
 export const TARJETA = 'flex flex-col rounded-[24px] border border-transparent bg-(--a-card) p-4 shadow-(--a-card-shadow)';
 /** `.t3`: el título de una tarjeta. */
-export const H2 = 'font-heading text-xl leading-6 [text-wrap:balance]';
+export const H2 = 'font-heading text-(length:--a-l-h3) leading-6 [text-wrap:balance]';
 /** `.ch`: el texto chico. */
 const CH = 'text-sm leading-[1.45] text-(--a-txt2)';
 

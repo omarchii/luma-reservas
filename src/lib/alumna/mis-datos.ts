@@ -4,15 +4,42 @@
  */
 
 import type { Health } from '@/lib/alumna/health';
+import { sinTextoVisible } from '@/lib/validation';
 
-export type DatoId = 'nombre' | 'cel' | 'cumple';
+export type DatoId = 'nombre' | 'cel' | 'cumple' | 'contacto';
 
 /** Cada dato que se cambia con su hoja: la etiqueta del renglón, el título de la hoja y el aviso al guardar. */
 export const DATOS: Record<DatoId, { etiqueta: string; titulo: string; listo: string }> = {
   nombre: { etiqueta: 'Nombre y apellido', titulo: 'Tu nombre', listo: 'Listo: cambiamos tu nombre.' },
   cel: { etiqueta: 'Celular', titulo: 'Tu celular', listo: 'Listo: cambiamos tu celular.' },
   cumple: { etiqueta: 'Cumpleaños', titulo: 'Tu cumpleaños', listo: 'Listo: cambiamos tu cumpleaños.' },
+  contacto: { etiqueta: 'Contacto de emergencia', titulo: 'Tu contacto de emergencia', listo: 'Listo: guardamos tu contacto.' },
 };
+
+/** La hoja del contacto: lo que se revisa aquí mismo, antes de mandarlo (`ctoL` de `mas-3e-l.js`). */
+export const CONTACTO_CELULAR_CORTO = 'A su celular le faltan números: son 10.';
+/**
+ * Nombre y celular van juntos: de nada sirve uno sin el otro (usuario, 2026-12-16). Los dos vacíos quitan el contacto. El
+ * dibujo no los trae: los aprobó el usuario por texto. Los usan la hoja y el servidor (`contactoSchema`).
+ */
+export const CONTACTO_FALTA_NOMBRE = 'Escribe su nombre.';
+export const CONTACTO_FALTA_CELULAR = 'Escribe su celular.';
+
+/** Qué le falta al contacto escrito: el nombre o el celular si solo trae uno; nada si trae los dos o ninguno (así se quita). */
+export function faltaAlContacto(nombre: string, celular: string): 'emergencyName' | 'emergencyPhone' | null {
+  const n = !sinTextoVisible(nombre);
+  const c = celular.trim() !== '';
+  if (n === c) return null;
+  return n ? 'emergencyPhone' : 'emergencyName';
+}
+
+/** Un celular de México sin lada al que le faltan números (con «+», el servidor revisa el de otro país). */
+export function contactoCelularCorto(v: string): boolean {
+  const t = v.trim();
+  if (!t || t.startsWith('+')) return false;
+  const n = t.replace(/\D/g, '').length;
+  return n > 0 && n < 10;
+}
 
 /**
  * El aviso al cambiar el correo (`h-av-cor-*` de la 4c): en celular y tableta, corto; en computadora, el largo, con el correo
@@ -27,6 +54,9 @@ export const mensajeBorrarCuenta = (nombre: string) => `Hola, soy ${nombre}. Qui
 /** Junto a «Ese correo ya tiene una cuenta en LÜMA…»: el mensaje ya escrito para el WhatsApp del estudio. */
 export const mensajeCorreoTomado = (nombre: string) => `Hola, soy ${nombre}. Quiero cambiar mi correo de LÜMA y me dice que ya tiene una cuenta.`;
 
+/** «Ya no uso ese correo», en el código al correo de hoy (caso 15, ELECCIONES-ACCESO, 2026-12-16). */
+export const mensajeCorreoViejo = (nombre: string) => `Hola, soy ${nombre}. Quiero cambiar mi correo de LÜMA y ya no uso el de antes.`;
+
 /**
  * Tu salud (pantalla C): los avisos de arriba y los errores. Sin la casilla, el aviso es el del alta (`i-sal-*`). Al
  * borrar (`h-av-sal-*` de la 4c): `borrada` en celular y tableta, `borradaPc` en computadora.
@@ -34,22 +64,10 @@ export const mensajeCorreoTomado = (nombre: string) => `Hola, soy ${nombre}. Qui
 export const SALUD_TEXTOS = {
   guardada: 'Listo: guardamos lo de tu salud.',
   borrada: 'Listo: borramos lo de tu salud.',
-  borradaPc: 'Borramos tus datos de salud. Tu contacto de emergencia se quedó.',
+  borradaPc: 'Listo: borramos lo de tu salud.',
   noGuardo: 'No pudimos guardar. Inténtalo de nuevo.',
   noBorro: 'No pudimos borrarlos. Inténtalo de nuevo.',
 } as const;
-
-/** "1995-03-14" → { dia: '14', mes: '03', anio: '1995' }, para llenar los tres campos. Sin fecha, vacíos. */
-export function partesDeFecha(iso: string | null): { dia: string; mes: string; anio: string } {
-  if (!iso) return { dia: '', mes: '', anio: '' };
-  const [anio, mes, dia] = iso.split('-');
-  return { dia: String(Number(dia)), mes, anio };
-}
-
-/** Al revés, como Tus datos: incompleta va vacía y el servidor contesta «Escribe tu fecha de nacimiento.» o la revisa. */
-export function fechaDePartes(dia: string, mes: string, anio: string): string {
-  return dia && mes && anio.length === 4 ? `${anio}-${mes}-${dia.padStart(2, '0')}` : '';
-}
 
 /** Lo que la página de Mis datos le pasa a sus piezas de cliente, ya en palabras. */
 export type MisDatos = {
@@ -65,12 +83,19 @@ export type MisDatos = {
   birthDate: string | null;
   /** «14 de marzo». */
   cumple: string | null;
+  /**
+   * Su contacto de emergencia; null si no lo ha dado. `telefono` como está guardado ("+52 998 301 7722"), para llenar la
+   * hoja; `celular`, como se lee en el renglón: sin lada si es de México («998 301 7722», `l-mis`), con la suya si no.
+   */
+  contacto: { nombre: string; telefono: string; celular: string } | null;
   correo: string;
   /** «12 de octubre de 2026»: el permiso de salud que sigue en pie; null si nunca lo dio o lo borró. */
   permisoEl: string | null;
   /** El WhatsApp del estudio con el mensaje ya escrito; null si «Datos del estudio» no trae WhatsApp. */
   waBorrarCuenta: string | null;
   waCorreoTomado: string | null;
+  /** «Ya no uso ese correo» (caso 15): el paso del código al correo de hoy, cuando ya no puede abrirlo. */
+  waCorreoViejo: string | null;
 };
 
 /** Tu salud: lo guardado (solo de `getHealth`), el texto del permiso vigente y las dos fechas ya en palabras. */

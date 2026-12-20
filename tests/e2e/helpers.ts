@@ -126,17 +126,22 @@ export async function expectPhotoShape(page: Page, smallUrl: string | null, aspe
   expect(Math.max(large.width, large.height)).toBeLessThanOrEqual(2560);
 }
 
+/** Selectores, o una función que los da (y marca lo que haga falta) en cada intento, ya con las entradas terminadas. */
+export type SinContraste = string[] | ((page: Page) => Promise<string[]>);
+
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'];
 
 /**
  * Revisa con axe la pantalla tal como está (WCAG 2.2 AA). La usan accesibilidad.spec.ts y la historia de las solicitudes.
- * Con `include` (un selector CSS) revisa solo esa pieza.
+ * Con `include` (un selector CSS) revisa solo esa pieza. `sinContraste`: selectores que quedan fuera solo de la prueba de
+ * contraste (lo atenuado a propósito; el motivo va donde se pasa); el resto de las reglas sí los revisa.
  */
-export async function revisarAccesibilidad(page: Page, include?: string) {
+export async function revisarAccesibilidad(page: Page, include?: string, sinContraste: SinContraste = []) {
   // Se revisa la pantalla ya quieta: a media entrada (fundidos) los colores aún no son los finales.
   await page.evaluate(async () => {
-    // Las que se repiten sin fin (cargas, latidos) no terminan nunca: solo se esperan las de entrada.
-    const finite = document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity);
+    // Las que se repiten sin fin (cargas, latidos) no terminan nunca: solo se esperan las de entrada. Las que van con el
+    // desplazamiento (los paquetes del horario sin cuenta, `view(inline)`) tampoco: no van con el reloj de la página.
+    const finite = document.getAnimations().filter((a) => a.timeline === document.timeline && a.effect?.getComputedTiming().iterations !== Infinity);
     await Promise.all(finite.map((a) => a.finished.catch(() => undefined)));
     // Solo las fotos ya pedidas: una diferida fuera de la vista no se decodifica hasta que se ve.
     const images = [...document.images].filter((img) => img.loading !== 'lazy' || img.complete);
@@ -144,9 +149,19 @@ export async function revisarAccesibilidad(page: Page, include?: string) {
   });
   // Con la máquina cargada puede empezar otra entrada después: se vuelve a mirar. Un problema de verdad sigue ahí.
   await expect(async () => {
-    const axe = new AxeBuilder({ page }).withTags(AXE_TAGS);
-    const r = await (include ? axe.include(include) : axe).analyze();
-    expect(r.violations.map((v) => `${v.id}: ${v.nodes.length} (${v.nodes.map((n) => n.target.join(' ') + ' ' + JSON.stringify(n.any[0]?.data ?? '')).join(' | ')})`)).toEqual([]);
+    const pasada = (axe: AxeBuilder) => (include ? axe.include(include) : axe).analyze();
+    let violaciones;
+    const excluidos = typeof sinContraste === 'function' ? await sinContraste(page) : sinContraste;
+    if (excluidos.length === 0) {
+      violaciones = (await pasada(new AxeBuilder({ page }).withTags(AXE_TAGS))).violations;
+    } else {
+      // Dos pasadas: todo menos contraste sobre la pantalla entera, y contraste sin lo atenuado.
+      const resto = await pasada(new AxeBuilder({ page }).withTags(AXE_TAGS).disableRules(['color-contrast']));
+      const contraste = new AxeBuilder({ page }).withRules(['color-contrast']);
+      for (const s of excluidos) contraste.exclude(s);
+      violaciones = [...resto.violations, ...(await pasada(contraste)).violations];
+    }
+    expect(violaciones.map((v) => `${v.id}: ${v.nodes.length} (${v.nodes.map((n) => n.target.join(' ') + ' ' + JSON.stringify(n.any[0]?.data ?? '')).join(' | ')})`)).toEqual([]);
   }).toPass({ timeout: 15_000 });
 }
 
@@ -234,11 +249,14 @@ export type DatosClases = {
     /** La clase de Angelia donde Laura trae salud (`CLASES_E2E.saludPasada`). */
     saludPasada: { dia: string; clase: string };
   };
-  coachSinClases: DiaE2E; visto: DiaE2E; abrirYa: DiaE2E; sinAbrir: DiaE2E;
+  coachSinClases: DiaE2E; visto: DiaE2E; abrirYa: DiaE2E; sinAbrir: DiaE2E; conPista: DiaE2E;
   agregar: DiaE2E & { hora: string; etiqueta: string };
-  /** `comparte`: algún día de `abrirYa`, `agregar` o `sinAbrir` cae en esta semana (regla 10). */
+  /** `comparte`: algún día de `abrirYa`, `agregar`, `sinAbrir` o de la pista (`anteriorPista`, `conPista`) cae en esta semana
+   * (regla 10). Hoy ninguna prueba lo lee: la de la semana ya corre aparte y al final (`semana-abrir`, playwright.config.ts). */
   /** `seQuedan`: los días de esa semana con reservas o lista de espera; «Deshacer» los deja abiertos. */
   semanaAbrir: { lunes: string; comparte: boolean; seQuedan: string[] };
+  /** Dos clases de un día que ya ven, para lo que debe entrar a la clase (en un día sin abrir, tocarla abre «Abrir esta clase»). */
+  entra: DiaE2E & { libre: ClaseE2E; otra: ClaseE2E };
   reservar: DiaE2E & { libre: ClaseE2E; llena: ClaseE2E };
   /** Un sábado solo para lo que sí se reserva (B9): sus cuatro clases empiezan vacías. `primera`, una por tamaño. */
   reservarGasta: DiaE2E & { primera: Record<'computadora' | 'telefono', ClaseE2E>; ganado: ClaseE2E; corte: ClaseE2E };

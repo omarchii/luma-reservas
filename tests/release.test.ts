@@ -20,7 +20,6 @@ const prod = {
   PUBLISH_PROVIDER: 'github',
   GITHUB_TOKEN_PUBLICAR: 'tok',
   GITHUB_REPO: 'dueno/luma-web',
-  CORREO_DESARROLLADOR: 'x@y.mx',
   PHOTO_STORAGE: 'r2',
   R2_ACCOUNT_ID: '0123456789abcdef0123456789abcdef',
   R2_ACCESS_KEY_ID: 'b',

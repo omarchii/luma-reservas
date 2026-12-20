@@ -32,6 +32,9 @@
   --edge: rgb(44 44 44 / 0.55); --hair: rgb(44 44 44 / 0.1); --veil: rgb(44 44 44 / 0.45); --copo: #557a96;
   --sh-card: 0 4px 24px rgb(178 102 90 / 0.06); --sh-win: 0 24px 80px rgb(44 44 44 / 0.22); --sh-up: 0 -8px 40px rgb(44 44 44 / 0.18);
   --e-glide: cubic-bezier(0.16, 1, 0.3, 1);
+  /* La barra que se esconde al bajar, alumna y panel (crítica 1 de la alumna, C3; `gm-cv-pareja` de mas-3e-m.css): pareja
+     y de 0.42 s, para que se alcance a ver irse. */
+  --e-barra: cubic-bezier(0.4, 0, 0.2, 1);
   /* La curva con nombre común: desde el paso 3 de la base compartida, la misma en el panel y en la alumna (alumna.css la repite). */
   --e-ui: var(--e-glide);
   /*
@@ -296,3 +299,6 @@ html[data-letra='mas-grande'] [data-sonner-toast].aviso-deshacer [data-icon] { d
   background-position: right 14px center;
   background-size: 20px;
 }
+
+/* «Abrir ya» (crítica 1, vuelta 2; `c1c-en`, c1-c.css:15-16): al cambiar de «Solo» a «Desde», los días suben 5 px en .25 s. */
+@keyframes luma-sube-5 { from { opacity: 0; transform: translateY(5px); } }

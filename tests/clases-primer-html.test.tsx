@@ -11,7 +11,7 @@ const { ClasesVista } = await import('@/app/panel/clases/clases-vista');
 const HOY = '2026-12-09';
 const c = (time: string, extra: Partial<ClaseEquipo> = {}): ClaseEquipo => ({
   id: time, localDate: HOY, time, startsAt: studioInstant(HOY, time), durationMinutes: 50, status: 'programada', terminada: false, cancelReason: null,
-  cancelada: null, ofreceLugar: false, siSeCancela: null, movidaDe: null, coach: { id: 'a', short: 'Andrea', first: 'Andrea', name: 'Andrea', photo: null } as unknown as ClaseEquipo['coach'],
+  cancelada: null, ofreceLugar: false, siSeCancela: null, abiertaSola: false, cerrable: false, movidaDe: null, coach: { id: 'a', short: 'Andrea', first: 'Andrea', name: 'Andrea', photo: null } as unknown as ClaseEquipo['coach'],
   ocupados: 0, nota: null, fila: [], acceso: { esSuya: false } as ClaseEquipo['acceso'],
   lugares: Array.from({ length: 5 }, (_, i) => ({ reformer: { id: `${i}`, number: i + 1, label: `${i + 1}` }, reserva: null, apartado: false })),
   ...extra,
@@ -194,5 +194,57 @@ describe('quién puede abrir (`puedeAbrir` del servidor: «Agregar clases» y «
     for (const permisos of [['clases.ver_propias', 'clases.abrir'], ['clases.ver_todas']] as PermissionKey[][])
       for (const h of [dia(permisos), dia(permisos, { data: [] }), dia(permisos, { data: [c('08:00', { status: 'cancelada', cancelada: { origen: 'dia', por: 'Ximena' } })] })])
         expect(h).not.toMatch(/Abrir ya|Agregar una clase|Volver a abrir/);
+  });
+});
+
+describe('mañana y tarde, y la rejilla del día (crítica 1, F4)', () => {
+  beforeEach(() => void vi.useFakeTimers({ now: studioInstant(HOY, '23:00') }));
+  afterEach(() => void vi.useRealTimers());
+  const dia = [c('08:00'), c('09:00'), c('18:00'), c('19:00')];
+  const conClase = (leido: string, enDia = HOY) =>
+    renderToStaticMarkup(
+      <ClasesVista
+        direccion={{ dia: enDia, clase: '18:00', vista: 'dia', semana: null }}
+        ventana={{ hoy: HOY, desde: '2026-11-09', vistaHasta: '2026-12-16', abiertosAntes: [], armadoHasta: '2026-12-23', descansa: [], descansosConClase: [], listaAbreMinutos: 30 }}
+        permisos={['clases.ver_todas']}
+        dia={{ ok: true, data: dia }}
+        clase={{ ok: true, data: dia[2]! }}
+        semana={null}
+        foto={null}
+        leido={studioInstant(HOY, leido).getTime()}
+      />,
+    );
+
+  it('cada turno lleva su título también en computadora, con el sol o la luna (solo desde lg), y ya no una sola rejilla', () => {
+    const h = html('07:00', { data: dia });
+    expect(h).toMatch(/<h2 class="[^"]*inline-flex[^"]*"><svg[^>]*lucide-sun[^>]*hidden[^>]*lg:block[^>]*>.*?<\/svg>Mañana<\/h2>/);
+    expect(h).toMatch(/<svg[^>]*lucide-moon[^>]*>.*?<\/svg>Tarde<\/h2>/);
+    expect(h).not.toContain('lg:contents');
+    // El renglón del título ya no se esconde en computadora: ni `lg:hidden` en la clase de su `<header>`, en ningún orden.
+    const turnos = [...h.matchAll(/<section aria-label="(Mañana|Tarde)" class="([^"]*)"><header class="([^"]*)"/g)];
+    expect(turnos.map((m) => m[1])).toEqual(['Mañana', 'Tarde']);
+    for (const [, turno, seccion, cabeza] of turnos) {
+      expect(cabeza.split(' '), turno).not.toContain('lg:hidden');
+      // 12 entre el título y sus clases en todos los anchos, como el dibujo (`.c1a-tu`, c1-a.css:8).
+      expect(seccion.split(' '), turno).toContain('gap-3');
+      expect(seccion, turno).not.toMatch(/(^| )gap-4( |$)|lg:gap-/);
+    }
+  });
+
+  it('sin la clase a un lado: fichas de tres desde 34rem y de cuatro desde 1100', () => {
+    const h = html('07:00', { data: dia });
+    expect(h).toContain('@min-[34rem]/dia:grid-cols-3 @min-[34rem]/dia:gap-3 @min-[68.75rem]/dia:grid-cols-4');
+    expect(h).not.toContain('@min-[23.75rem]/dia:grid-cols-2');
+  });
+
+  it('con la clase a un lado: siempre en fichas, de tres, dos (520 o menos) o una (380 o menos); los siete días dejan «Sin abrir»', () => {
+    const h = conClase('07:00');
+    expect(h).toContain('grid grid-cols-1 gap-3 @min-[23.75rem]/dia:grid-cols-2 @min-[32.5rem]/dia:grid-cols-3');
+    expect(h).not.toContain('@min-[34rem]/dia:hidden'); // ni el renglón ni «Agregar una clase» al pie dependen del ancho
+    expect(h).not.toContain('hidden @min-[34rem]/dia:flex');
+    expect(h).toContain('@container/vista');
+    expect(h).not.toContain('@max-[32.5rem]/vista:hidden'); // esta semana ya la ven entera
+    // La semana que sigue: del jueves 17 al domingo 20, aún no; sin lugar, su «Sin abrir» se va.
+    expect(conClase('07:00', '2026-12-14').match(/@max-\[32.5rem\]\/vista:hidden/g)).toHaveLength(4);
   });
 });

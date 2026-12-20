@@ -18,6 +18,7 @@ import { readState } from '@/lib/system-state';
 import { VIEW_AS_BLOCKED, type PanelSession } from '@/lib/view-as';
 import { makeStudent, makeStudio } from './helpers/booking';
 import { createTestDb, makeMember } from './helpers/db';
+import { de } from './helpers/horario';
 
 // Al equipo se le habla de las alumnas, nunca de «tú».
 const A_LA_ALUMNA = /\b(tu|tus|tienes|te)\b/i;
@@ -175,7 +176,7 @@ describe('el horario de siempre y la web (N-1)', () => {
     const h = await horarioAction();
     if (!h.ok) throw new Error(h.message);
     const t = h.data.turnos.find((x) => x.weekday === weekday && x.turno === 'tarde')!;
-    return guardarHorarioAction({ weekday, turno: 'tarde', desde, coachId: studio.coachId, horas: ['18:00'], marca: t.marca });
+    return guardarHorarioAction({ weekday, turno: 'tarde', desde, horas: de(studio.coachId, ['18:00']), marca: t.marca });
   }
 
   it('un guardado que empieza dentro de los próximos 7 días pide reconstruir la web; uno más lejos lo deja al reloj', async () => {
@@ -195,7 +196,7 @@ describe('el horario de siempre y la web (N-1)', () => {
     expect(await guardaTarde(lejos)).toMatchObject({ ok: true });
     expect(state.despues).toHaveLength(0);
     // Un choque tampoco la pide.
-    expect(await guardarHorarioAction({ weekday: weekdayOf(cerca), turno: 'tarde', desde: cerca, coachId: studio.coachId, horas: ['19:00'], marca: 'vieja' })).toMatchObject({ ok: false, code: 'conflict' });
+    expect(await guardarHorarioAction({ weekday: weekdayOf(cerca), turno: 'tarde', desde: cerca, horas: de(studio.coachId, ['19:00']), marca: 'vieja' })).toMatchObject({ ok: false, code: 'conflict' });
     expect(state.despues).toHaveLength(0);
   });
 });

@@ -5,7 +5,7 @@ import { createContext, Fragment, use, useCallback, useEffect, useLayoutEffect, 
 import { Avatar } from '@/components/kit/avatar';
 import { Sheet, type SheetProps } from '@/components/kit/sheet';
 import { medirBotones, vigilarHoja } from '@/lib/panel/botones-fijos';
-import { pxDelTeclado } from '@/lib/panel/teclado';
+import { pxDelTeclado } from '@/lib/teclado';
 import { cn } from '@/lib/utils';
 import { useVentana } from '@/lib/use-ventana';
 
@@ -204,12 +204,13 @@ export function CuerpoHojaD33({
       {children}
       {error ? (
         // `key`: con cada error nuevo se vuelve a mecer (b5x-mece, p5-v2.css:231 y 252).
-        // El triángulo va en la línea, pegado a la primera palabra: si el texto parte en dos renglones, se queda con el primero
-        // y todo va al centro (`err8`), en vez de quedarse solo en la orilla izquierda.
-        <p key={error} id={idError} role="alert" className={cn('mece self-center text-center text-[0.875rem] leading-[1.35] font-medium text-em', errorParejo && 'text-balance')}>
-          {/* El triángulo de 20 y 8 de espacio (`c-err`, libre-c.css:118-119; bloque 8, J: aprobado con triángulo). */}
-          <TriangleAlert className="mr-2 inline-block size-5 align-[-0.3125rem]" strokeWidth={1.8} aria-hidden />
-          {error}
+        // Como el dibujo de la crítica 1 (c1a-pro; el usuario lo pidió para toda hoja, 2026-12-16): el triángulo de 20 fuera
+        // del texto, arriba, y 8 de espacio (`c-err`, libre-c.css:118-119); el conjunto al centro (`.b1-c`, p1-linea; c1-a.css:54)
+        // y el texto a la izquierda en su caja, sin una palabra sola (c1-a.css:55). En celular el texto parte a 272
+        // (c1-a.css:92); en ventana, sin tope.
+        <p key={error} id={idError} role="alert" className="mece flex items-start justify-center gap-2 self-center text-[0.875rem] leading-[1.35] font-medium text-em">
+          <TriangleAlert className="size-5 shrink-0" strokeWidth={1.8} aria-hidden />
+          <span className={cn('text-left max-ventana:max-w-[17rem]', errorParejo ? 'text-balance' : 'text-pretty')}>{error}</span>
         </p>
       ) : (
         <>

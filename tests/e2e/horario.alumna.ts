@@ -437,7 +437,7 @@ test.describe('El horario sin cuenta', () => {
     await revisarAccesibilidad(page);
     await page.getByRole('link', { name: /Reservar$/ }).filter({ visible: true }).first().click();
     await expect(page).toHaveURL(/\/entrar\?volver=%2Fclase%2F/);
-    await expect(page.getByRole('button', { name: 'Enviarme un código' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Entra con un código$/ })).toBeVisible();
   });
 
   // C8 (entrar-15): a 360 «LÜMA · Coach · Entrar» no cabía y «Entrar» se comía el margen. Cede lo secundario: dos de las tres caritas.
@@ -484,9 +484,11 @@ test.describe('La semana por páginas', () => {
       await expect(siguiente).toBeFocused();
       await siguiente.click();
     }
-    // La nota solo sale si quedan días por abrir (si la última página cabe entera en la ventana).
-    const sinAbrir = await page.getByRole('region', { name: 'Las clases de la semana' }).locator('.opacity-40').count();
-    if (sinAbrir > 0) await expect(page.getByText(/Los días que faltan se abren \d+ días? antes de cada clase\./).filter({ visible: true })).toBeVisible();
+    // 2b (crítica 1): cada día que todavía no abre dice «Abre…» una sola vez en su columna; abajo ya no hay nota (C4).
+    const region = page.getByRole('region', { name: 'Las clases de la semana' });
+    const sinAbrir = await region.locator('.opacity-40').count();
+    await expect(region.getByText('Abre', { exact: true }).filter({ visible: true })).toHaveCount(sinAbrir);
+    await expect(region.locator('p')).toHaveCount(0);
     await revisarAccesibilidad(page);
     // La página no se queda pegada: de «Los 7 que siguen» a Día y de regreso, la semana abre otra vez en la de hoy.
     await page.getByRole('button', { name: 'Ver el día' }).click();

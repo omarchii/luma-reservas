@@ -37,7 +37,7 @@ export function SideMenu({ alumna, pass }: Props) {
   const inicial = (Array.from(alumna.name)[0] ?? '').toUpperCase();
 
   return (
-    <aside aria-label="Menú" className="sticky top-0 hidden h-dvh flex-col gap-6 overflow-y-auto bg-background px-4 py-6 shadow-[1px_0_0_var(--a-hair)] max-[1200px]:items-center max-[1200px]:px-3 lg:flex">
+    <aside aria-label="Menú" className="sticky top-0 hidden h-(--a-alto) flex-col gap-6 overflow-y-auto bg-background px-4 py-6 shadow-[1px_0_0_var(--a-hair)] max-[1200px]:items-center max-[1200px]:px-3 lg:flex">
       {/* «LÜMA» en un renglón de 44 a 28 de arriba (`.lado-m` de la línea): el primer botón queda a 96. Con el menú
           angosto, también a 96 (`e-sal-1024`, `c-mis-1024`): la marca se queda donde está y los íconos bajan 6. Abajo, la
           tarjeta del saldo a 24 del renglón de tu nombre, que mide 52 (`.lado` y `.lado-yo` de `a-cta-1280`). */}

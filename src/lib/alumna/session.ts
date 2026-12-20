@@ -21,7 +21,13 @@ export class AlumnaSessionError extends Error {
 }
 
 /** La alumna de la sesión, leída de la base en cada petición. Sin sesión o con la cuenta desactivada, null. */
-export const getAlumna = cache(async (): Promise<Alumna | null> => {
+export const getAlumna = cache(async (): Promise<Alumna | null> => (await getAlumnaYSesion())?.alumna ?? null);
+
+/**
+ * Lo mismo, con el id de la sesión, en la misma lectura (el armazón lo usa para la hoja de «Ya entraste» sin leer la sesión
+ * dos veces). null sin sesión o con la cuenta desactivada.
+ */
+export const getAlumnaYSesion = cache(async (): Promise<{ alumna: Alumna; sessionId: string } | null> => {
   // headers() primero: marca la página como dinámica antes de tocar Better Auth (así `next build` no la crea).
   const h = await headers();
   // Renovar la sesión (90 días más) escribe la base y la cookie. Una página del servidor no puede escribir la cookie
@@ -33,7 +39,8 @@ export const getAlumna = cache(async (): Promise<Alumna | null> => {
   const inAction = h.has('next-action');
   try {
     const s = await alumnaAuth.api.getSession({ headers: h, ...(inAction ? {} : { query: { disableRefresh: true } }) });
-    return s ? await loadAlumna(db, s.user.id) : null;
+    const alumna = s ? await loadAlumna(db, s.user.id) : null;
+    return s && alumna ? { alumna, sessionId: s.session.id } : null;
   } catch (err) {
     // Un error de Next (redirect, notFound, la marca de página dinámica) sigue su camino.
     unstable_rethrow(err);

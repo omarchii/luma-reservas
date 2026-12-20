@@ -16,6 +16,7 @@ import { writeState } from '@/lib/system-state';
 import { VIEW_AS_BLOCKED, type PanelSession } from '@/lib/view-as';
 import { SISTEMA, alumna, fillClass, makeClass, makeStudent, makeStudio, type Filled, type Studio } from './helpers/booking';
 import { createTestDb, makeMember } from './helpers/db';
+import { de } from './helpers/horario';
 
 // Las acciones leen la sesión de Next: aquí se reemplaza por una de prueba. `revalidados` junta cada `revalidatePath`.
 const state = vi.hoisted(() => ({ session: null as (PanelSession & { sessionId: string }) | null, revalidados: [] as unknown[][] }));
@@ -58,6 +59,9 @@ const deshacerClaseExtraAction = red(clases.deshacerClaseExtraAction);
 const abrirDiaAction = red(clases.abrirDiaAction);
 const abrirSemanaAction = red(clases.abrirSemanaAction);
 const deshacerSemanaAction = red(clases.deshacerSemanaAction);
+const agregarAlHorarioAction = red(clases.agregarAlHorarioAction);
+const choquesAgregarAlHorarioAction = red(clases.choquesAgregarAlHorarioAction);
+const deshacerAgregarAlHorarioAction = red(clases.deshacerAgregarAlHorarioAction);
 const reabrirAction = red(clases.reabrirAction);
 const cerrarDiaAction = red(clases.cerrarDiaAction);
 const cancelarTardeYRegresarAction = red(clases.cancelarTardeYRegresarAction);
@@ -115,7 +119,7 @@ const datos = <T>(r: ActionResult<T>): T => {
  * El turno del lunes en la tarde con Gaby, desde un lunes que las alumnas aún no ven (el de la semana después de la que
  * sigue: más allá de hoy + 7; regla del 2026-12-08): lo que manda la pantalla del horario.
  */
-const turno = () => ({ weekday: 0, turno: 'tarde' as const, desde: lunesDespues(addDays(HOY, 7)), coachId: studio.coachId, horas: ['18:00', '19:00'] });
+const turno = () => ({ weekday: 0, turno: 'tarde' as const, desde: lunesDespues(addDays(HOY, 7)), horas: de(studio.coachId, ['18:00', '19:00']) });
 
 describe('acciones de la semana y de Ajustes', () => {
   it('datos que no son de fiar: «Revisa los datos.» sin llegar al servicio', async () => {
@@ -133,6 +137,13 @@ describe('acciones de la semana y de Ajustes', () => {
     expect(await cerrarDiaAction({ date: DIA, classIds: [cls], parte: 'noche' } as never)).toEqual(BAD);
     expect(await cancelarTardeYRegresarAction({ studentId: llena[0].studentId, bookingId: llena[0].bookingId, motivo: 'porque sí' } as never)).toEqual(BAD);
     expect(await alumnaDeLaClaseAction({ classId: 'x', bookingId: llena[0].bookingId })).toEqual(BAD);
+    expect(await agregarAlHorarioAction({ date: DIA, time: '21:00', coachId: 'gaby' })).toEqual(BAD);
+    expect(await choquesAgregarAlHorarioAction({ date: '2026-02-30', time: '21:00', coachId: studio.coachId })).toEqual(BAD);
+    const vale = { weekday: 0, turno: 'tarde' as const, time: '21:00', desde: DIA, version: null, slots: [cls], extra: null, marca: 'm' };
+    expect(await deshacerAgregarAlHorarioAction({ ...vale, slots: [] })).toEqual(BAD);
+    expect(await deshacerAgregarAlHorarioAction({ ...vale, turno: 'noche' } as never)).toEqual(BAD);
+    expect(await deshacerAgregarAlHorarioAction({ ...vale, slots: ['x'] })).toEqual(BAD);
+    expect(await deshacerAgregarAlHorarioAction({ ...vale, marca: '' })).toEqual(BAD);
     expect(await vistaPreviaHorarioAction({ ...turno(), weekday: 7 })).toEqual(BAD);
     expect(await guardarHorarioAction({ ...turno(), turno: 'noche', marca: 'm' } as never)).toEqual(BAD);
     expect(await guardarHorarioAction({ ...turno(), horas: '18:00', marca: 'm' } as never)).toEqual(BAD);

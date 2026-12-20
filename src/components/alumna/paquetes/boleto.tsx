@@ -40,7 +40,7 @@ export function TuPaqueteBoleto({ vista }: { vista: TuPaqueteVista }) {
             {v.big === null ? <Infinito /> : <b className="font-heading text-[44px] leading-none font-normal tabular-nums">{v.big}</b>}
             <i className="text-[10px] font-semibold tracking-[.15em] uppercase not-italic opacity-75">{v.unidad}</i>
           </span>
-          <span aria-hidden className="flex min-w-0 flex-1 flex-col justify-center gap-0.5 py-5 pr-5 text-[17px] leading-[1.3]">
+          <span aria-hidden className="flex min-w-0 flex-1 flex-col justify-center gap-0.5 py-5 pr-5 text-(length:--a-l-txt) leading-[1.3]">
             <b className="font-medium">{v.titulo}</b>
             <span className="flex flex-wrap items-center gap-[5px] text-sm text-(--a-txt2)">
               {v.sub}

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DayView } from '@/lib/alumna/horario';
 import { isDesktop, prefersReducedMotion } from '@/lib/breakpoints';
 import { cn } from '@/lib/utils';
+import { zoomDe } from '@/lib/zoom';
 import { asomaMedio, cortadoALaIzquierda, destinoDeLaTira, esTiraLarga, estaLejos, flechas, mesVisible, pasoDeFlecha } from './tira';
 
 type Props = {
@@ -95,7 +96,10 @@ export function DayStrip({ days, selected, onSelect, apagados, onMes, onLejos, v
       // y tableta con ratón, donde avisan las flechas). El primero, al principio.
       const estilo = getComputedStyle(t);
       const rellenoIzq = parseFloat(estilo.paddingLeft) || 0;
-      const ancho = el.getBoundingClientRect().width;
+      // Lo de `getBoundingClientRect` va con el zoom del monitor grande y `scrollLeft`, `clientWidth` y los rellenos sin él: se
+      // divide entre él (crítica 1, PC3).
+      const z = zoomDe(t);
+      const ancho = el.getBoundingClientRect().width / z;
       const conFlechas = isDesktop() || window.matchMedia(RATON_TABLETA).matches;
       const destino =
         el === t.querySelector('button[data-mes]')
@@ -103,7 +107,7 @@ export function DayStrip({ days, selected, onSelect, apagados, onMes, onLejos, v
             ? 0
             : null
           : destinoDeLaTira({
-              izq: el.getBoundingClientRect().left - t.getBoundingClientRect().left + t.scrollLeft,
+              izq: (el.getBoundingClientRect().left - t.getBoundingClientRect().left) / z + t.scrollLeft,
               ancho,
               x: t.scrollLeft,
               vista: t.clientWidth,
@@ -115,7 +119,7 @@ export function DayStrip({ days, selected, onSelect, apagados, onMes, onLejos, v
       if (destino !== null) t.scrollTo({ left: destino, behavior: suave });
     } else if (!larga && el && t.scrollWidth > t.clientWidth) {
       // Sin `offsetLeft`: en computadora (`lg:static`) se mide desde otro ancestro.
-      t.scrollTo({ left: t.scrollLeft + el.getBoundingClientRect().left - t.getBoundingClientRect().left - parseFloat(getComputedStyle(t).paddingLeft) });
+      t.scrollTo({ left: t.scrollLeft + (el.getBoundingClientRect().left - t.getBoundingClientRect().left) / zoomDe(t) - parseFloat(getComputedStyle(t).paddingLeft) });
     }
     medir();
   }, [selected, volver, larga, medir]);

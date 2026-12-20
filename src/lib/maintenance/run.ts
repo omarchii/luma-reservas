@@ -1,19 +1,14 @@
 import { sql } from 'drizzle-orm';
 import type { Db } from '@/db';
 import { systemState } from '@/db/schema';
-import { sendEmail } from '@/lib/email';
-import { emailAssetsBase } from '@/lib/email/assets';
-import { loadEmailFooter } from '@/lib/email/footer';
-import { tokenEmail } from '@/lib/email/templates';
 import type { PhotoStorage } from '@/lib/photos/storage';
 import type { Publisher } from '@/lib/publish/providers';
-import { readState, writeState } from '@/lib/system-state';
+import { writeState } from '@/lib/system-state';
 import { cleanupNotifications, cleanupPhotos } from './cleanup';
-import { tokenNotice } from './token-notice';
 
 const DAY = 24 * 60 * 60_000;
 
-export type MaintenanceDeps = { db: Db; storage: PhotoStorage; publisher: Publisher; developerEmail?: string; repo?: string; now?: Date };
+export type MaintenanceDeps = { db: Db; storage: PhotoStorage; publisher: Publisher; now?: Date };
 
 /** Corre la limpieza si pasaron 24 horas desde la última. Devuelve false si no tocaba. */
 export async function runMaintenanceIfDue(d: MaintenanceDeps): Promise<boolean> {
@@ -23,7 +18,7 @@ export async function runMaintenanceIfDue(d: MaintenanceDeps): Promise<boolean> 
   const photos = await cleanupPhotos(d.db, d.storage, now);
   const notices = await cleanupNotifications(d.db, now);
   console.log(`[limpieza] fotos borradas: ${photos}; avisos borrados: ${notices}`);
-  await checkToken(d, now);
+  await checkToken(d);
   return true;
 }
 
@@ -46,19 +41,17 @@ export async function claimMaintenance(db: Db, now: Date): Promise<boolean> {
   return rows.length > 0;
 }
 
-async function checkToken(d: MaintenanceDeps, now: Date) {
+/**
+ * Guarda cuándo vence el token con que el botón Publicar arranca la web en GitHub (`github.token_vence`). Desde la
+ * primera crítica del panel (F8, correo 22, 2026-12-15) ya no se le escribe a nadie cuando está por vencer.
+ */
+async function checkToken(d: MaintenanceDeps) {
   try {
     const fresh = await d.publisher.tokenExpiration();
     if (fresh) await writeState(d.db, 'github.token_vence', fresh.toISOString());
   } catch (err) {
     console.error('[limpieza] no se pudo revisar el token de GitHub', err);
   }
-  const exp = await readState<string>(d.db, 'github.token_vence');
-  const last = await readState<string>(d.db, 'github.token_aviso');
-  const notice = tokenNotice(exp ? new Date(exp) : null, last ? new Date(last) : null, now);
-  if (!notice || !d.developerEmail) return;
-  await sendEmail({ to: d.developerEmail, ...tokenEmail({ daysLeft: notice.daysLeft, repo: d.repo ?? '', footer: await loadEmailFooter(d.db), assetsBase: emailAssetsBase() }) });
-  await writeState(d.db, 'github.token_aviso', now.toISOString());
 }
 
 /** En el servidor: al arrancar y cada hora revisa si toca. Nunca lanza: un fallo solo se anota. */

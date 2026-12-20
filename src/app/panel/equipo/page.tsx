@@ -1,3 +1,4 @@
+import { AnchoPagina } from '@/components/kit/ancho-pagina';
 import { UnpublishedNote } from '@/components/publish/unpublished-note';
 import { NoAccess } from '@/components/shell/no-access';
 import { db } from '@/db';
@@ -18,28 +19,30 @@ export default async function EquipoPage() {
   const photoOf = new Map(team.map((t) => [t.id, t.photo?.small ?? null]));
 
   return (
-    <TeamScreen
-      canEdit={canEdit}
-      note={<UnpublishedNote canEdit={canEdit} area="equipo" />}
-      requests={
-        canApprove
-          ? pending.map((p) => ({
-              id: p.id,
-              name: p.name,
-              title: requestTitle(p.name, p.changes),
-              when: formatWhen(p.updatedAt),
-              photoUrl: photoOf.get(p.teamMemberId) ?? null,
-            }))
-          : null
-      }
-      initial={team.map((t) => ({
-        id: t.id,
-        name: t.name,
-        role: t.role,
-        certification: t.certification,
-        visible: t.visible,
-        photoUrl: t.photo?.small ?? null,
-      }))}
-    />
+    <AnchoPagina>
+      <TeamScreen
+        canEdit={canEdit}
+        note={<UnpublishedNote canEdit={canEdit} area="equipo" />}
+        requests={
+          canApprove
+            ? pending.map((p) => ({
+                id: p.id,
+                name: p.name,
+                title: requestTitle(p.name, p.changes),
+                when: formatWhen(p.updatedAt),
+                photoUrl: photoOf.get(p.teamMemberId) ?? null,
+              }))
+            : null
+        }
+        initial={team.map((t) => ({
+          id: t.id,
+          name: t.name,
+          role: t.role,
+          certification: t.certification,
+          visible: t.visible,
+          photoUrl: t.photo?.small ?? null,
+        }))}
+      />
+    </AnchoPagina>
   );
 }

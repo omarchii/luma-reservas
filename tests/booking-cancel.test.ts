@@ -169,12 +169,12 @@ describe('cancelar', () => {
 });
 
 describe('cambiar de reformer', () => {
-  it('se cambia hasta que empieza la clase, sin tocar el saldo', async () => {
+  it('se cambia hasta que empieza la clase, sin tocar el saldo, sin aviso (lo hizo ella)', async () => {
     const r = await changeReformer(db, alumna(sofia), { studentId: sofia, bookingId: reserva, reformerId: studio.reformers[0].id }, at('2026-11-25', '17:59'));
     expect(r.reformerNumber).toBe(1);
     expect(await balanceOf(db, pkg)).toBe(11);
     const kinds = (await db.select().from(studentNotification)).map((n) => n.kind);
-    expect(kinds).toContain('reserva_cambiada');
+    expect(kinds).not.toContain('reserva_cambiada');
   });
 
   it('a un reformer ocupado, avisa del lugar tomado', async () => {

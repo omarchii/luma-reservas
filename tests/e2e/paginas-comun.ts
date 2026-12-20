@@ -8,6 +8,8 @@ const safariDeIPhone = (version: string) => `Mozilla/5.0 (iPhone; CPU iPhone OS 
 export const IPHONE = safariDeIPhone('26.0');
 export const IPHONE_27 = safariDeIPhone('27.0');
 export const IPHONE_18 = safariDeIPhone('18.7');
+/** iPad con iPadOS 13 o más: se anuncia como Mac (su pantalla se toca: `maxTouchPoints`). */
+export const IPAD = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15';
 export const INSTAGRAM = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/22B83 Instagram 356.0.0.24.108 (iPhone16,2; iOS 26_0; es_MX)';
 /** Chrome de Android (las capturas en 1280 lo piden: la computadora de las pruebas es de escritorio). */
 export const ANDROID = 'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36';

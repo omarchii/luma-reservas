@@ -252,7 +252,7 @@ export function PausaEstado({ estado, p, today, onPedirOtra, onRetirada }: { est
         )}
       </span>
       <div className="flex flex-col gap-2">
-        <h1 className="font-heading text-[24px] leading-[1.1] font-normal lg:text-[28px] [&_em]:not-italic">{titulo}</h1>
+        <h1 className="font-heading text-(length:--a-l-h2) leading-[1.1] font-normal lg:text-[28px] [&_em]:not-italic">{titulo}</h1>
         <p className="text-(--a-txt2)">{lead}</p>
       </div>
       {/* Computadora: el texto llega a 520 px; la tarjeta y los botones, a 440 (como el dibujo). En «No se pudo», los

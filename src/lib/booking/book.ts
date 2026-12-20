@@ -30,22 +30,24 @@ export type BookResult = { bookingId: string; reformerId: string; reformerNumber
 
 /**
  * La clase sigue en pie y dentro de su ventana para reservar (regla 3, con los días que el equipo abrió antes: `abiertos`,
- * de `diasAbiertos`, leídos con la clase ya bloqueada). Con `equipo` (el equipo reserva o cambia por ella) vale también un
- * día que la alumna todavía no ve (regla 6 del usuario, 2026-12-07); lo cerrado sigue cerrado. Con `llegada` (el equipo
- * recibe a quien llegó sin reserva, plan de Alumnas del panel, decisión 3) se puede aunque ya se haya cerrado la reserva o
- * haya empezado, hasta que termina la clase y mientras el reloj no la haya cerrado (`closedAt`): una reserva en una clase
- * cerrada gastaría una clase y nunca pasaría a `tomada` ni a `falta`. `closedAt` es opcional en el tipo porque la alumna no
- * lo lee (`CLASE_PARA_ALUMNA`); la llegada siempre pasa la fila entera de `lockClass`, que lo trae.
+ * de `diasAbiertos`, leídos con la clase ya bloqueada) o la clase abierta sola (`abiertaSolaAt`, leída de la misma fila
+ * bloqueada: «¿Cerrar esta clase?» la bloquea antes de vaciarla). Con `equipo` (el equipo reserva o cambia por ella)
+ * vale también un día que la alumna todavía no ve (regla 6 del usuario, 2026-12-07); lo cerrado sigue cerrado. Con
+ * `llegada` (el equipo recibe a quien llegó sin reserva, plan de Alumnas del panel, decisión 3) se puede aunque ya se haya
+ * cerrado la reserva o haya empezado, hasta que termina la clase y mientras el reloj no la haya cerrado (`closedAt`): una
+ * reserva en una clase cerrada gastaría una clase y nunca pasaría a `tomada` ni a `falta`. `closedAt` es opcional en el
+ * tipo porque la alumna no lo lee (`CLASE_PARA_ALUMNA`); la llegada siempre pasa la fila entera de `lockClass`, que lo trae.
  */
 export function assertBookable(
-  cls: Pick<ClassRow, 'status' | 'startsAt' | 'durationMinutes'> & Partial<Pick<ClassRow, 'closedAt'>>,
+  cls: Pick<ClassRow, 'status' | 'startsAt' | 'durationMinutes' | 'abiertaSolaAt'> & Partial<Pick<ClassRow, 'closedAt'>>,
   now: Date,
   rules: BookingRules,
   abiertos: ReadonlySet<string>,
   opts: { llegada?: boolean; equipo?: boolean } = {},
 ) {
   if (cls.status !== 'programada') throw new UserFacingError('El estudio canceló esta clase.');
-  const window = bookingWindow(cls.startsAt, now, rules, abiertos);
+  // Su día, o la clase abierta sola (F1): de un día que no ve, solo esa.
+  const window = bookingWindow(cls.startsAt, now, rules, abiertos, cls.abiertaSolaAt !== null);
   if (window === 'cerrada') {
     if (opts.llegada) {
       if (cls.closedAt || now.getTime() >= cls.startsAt.getTime() + cls.durationMinutes * 60_000) throw new UserFacingError('Esta clase ya terminó.');
@@ -101,7 +103,7 @@ export async function insertBooking(
  * Bloquea la clase y luego a la alumna, como siempre; quien llama y ya bloqueó la clase puede volver a pedirla (mismo
  * candado). Lo que hace `settleDueOffers` va antes, fuera de la transacción: lo hace quien llama.
  * Con `avisar: false` no encola «reserva hecha» ni «pocas clases» (quien llegó sin reserva ya está en el estudio; decidido
- * por el usuario el 2026-12-07, pregunta 7). Los demás usos avisan como siempre.
+ * por el usuario el 2026-12-07, pregunta 7). Los demás usos avisan como siempre. Si la reserva es de ella, «reserva hecha» no va nunca (G4).
  */
 export async function bookTx(
   tx: Tx,
@@ -124,7 +126,8 @@ export async function bookTx(
   const pkg = await availablePackage(tx, input.studentId, cls.localDate, rules);
   if (!pkg) throw new NoCreditError();
   const result = await insertBooking(tx, actor, { studentId: input.studentId, cls, reformer: chosen, pkg, reason: 'reserva', rules, now, avisar });
-  if (avisar) await notifyStudent(tx, input.studentId, notices.reservaHecha(result.bookingId, await classLabel(tx, cls), chosen.number));
+  // Lo que reserva ella ya está en Mis clases (G4): el aviso solo si reserva el estudio por ella.
+  if (avisar && actor.kind !== 'alumna') await notifyStudent(tx, input.studentId, notices.reservaHecha(result.bookingId, await classLabel(tx, cls), chosen.number));
   // Si estaba en la fila de esta clase, sale de ella. Si tenía apartado otro reformer, ese queda libre para la fila;
   // si reservó el mismo, no se liberó nada (para todas, no se vuelve a avisar).
   const held = await closeOwnEntries(tx, input.studentId, cls.id, now);

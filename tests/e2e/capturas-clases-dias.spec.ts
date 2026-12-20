@@ -53,7 +53,7 @@ test.describe('los días en celular', () => {
       await ratonAfuera(page);
       await fotoFija(page, `${SALIDA}/${ancho}/hoja-abrir-ya.png`);
       await page.route('**/panel/clases**', (r) => (r.request().method() === 'POST' ? r.abort() : r.continue()));
-      await hoja.getByRole('button', { name: 'Sí, abrir ya' }).click();
+      await hoja.getByRole('button', { name: `Abrir el ${d.sinAbrir.nombre}` }).click();
       await hoja.getByRole('alert').waitFor();
       await quieta(page);
       await ratonAfuera(page);

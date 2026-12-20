@@ -12,6 +12,7 @@ import { avisoOferta, segundosRestantes, type AvisoOferta } from '@/lib/alumna/e
 import { isDesktop, prefersReducedMotion } from '@/lib/breakpoints';
 import { bajoRuta } from '@/lib/rutas';
 import { cn } from '@/lib/utils';
+import { zoomDe } from '@/lib/zoom';
 import { OfertaVentana, type FinalOferta } from './oferta';
 import { PUNTO_LLEGA, claveOferta, fueAvisada, puntoALaVista, recordarAvisada, tomarFlota } from './punto';
 import { useHoraServidor } from './reloj';
@@ -315,7 +316,8 @@ function Flota({ aviso, enClase, onFin }: { aviso: AvisoOferta; enClase: boolean
     const a = caja.current;
     const titulo = a?.closest('[data-titulo-horario]')?.querySelector('p[data-apaga-con-aviso~="flota"]');
     if (!a || !titulo) return;
-    const medir = () => setTapa(isDesktop() && a.getBoundingClientRect().left < titulo.getBoundingClientRect().right + 8);
+    // Los 8 px, con el zoom del monitor grande, como las cajas (crítica 1, PC3).
+    const medir = () => setTapa(isDesktop() && a.getBoundingClientRect().left < titulo.getBoundingClientRect().right + 8 * zoomDe(a));
     medir();
     const mira = new ResizeObserver(medir);
     mira.observe(a);
@@ -341,8 +343,9 @@ function Flota({ aviso, enClase, onFin }: { aviso: AvisoOferta; enClase: boolean
       const hora = texto.getBoundingClientRect().width;
       if (getComputedStyle(separador).display !== 'none') punto.current = separador.getBoundingClientRect().width;
       // El hueco entre el título y el «·» y el que sigue al «·» (`gap-1.5` y `mr-1.5`): 0.375rem cada uno.
-      const huecos = 0.75 * parseFloat(getComputedStyle(document.documentElement).fontSize);
-      setPartido(t + huecos + punto.current + hora > r.clientWidth + 0.5);
+      // Todo en px de pantalla: los rem del `html` van sin el zoom del monitor grande (crítica 1, PC3).
+      const huecos = 0.75 * parseFloat(getComputedStyle(document.documentElement).fontSize) * zoomDe(r);
+      setPartido(t + huecos + punto.current + hora > r.getBoundingClientRect().width + 0.5);
     };
     medir();
     const mira = new ResizeObserver(medir);
@@ -366,9 +369,11 @@ function Flota({ aviso, enClase, onFin }: { aviso: AvisoOferta; enClase: boolean
     const [r, q] = [a.getBoundingClientRect(), p.getBoundingClientRect()];
     const barra = p.closest<HTMLElement>('[data-alumna-dock]');
     // Lo que va bajada: su caja de ahora menos su lugar sin el `translate` (`offsetTop` no lo cuenta; la barra es fija).
-    const bajada = barra ? barra.getBoundingClientRect().top - barra.offsetTop : 0;
-    a.style.setProperty('--a-dx', `${Math.round(q.left + q.width / 2 - (r.left + r.width / 2))}px`);
-    a.style.setProperty('--a-dy', `${Math.round(q.top - bajada + q.height / 2 - (r.top + r.height / 2))}px`);
+    const bajada = barra ? barra.getBoundingClientRect().top - barra.offsetTop * zoomDe(barra) : 0;
+    // Medido en px de pantalla; el `translate` va dentro del marco, que en monitor grande lleva zoom: se divide entre él (PC3).
+    const z = zoomDe(a);
+    a.style.setProperty('--a-dx', `${Math.round((q.left + q.width / 2 - (r.left + r.width / 2)) / z)}px`);
+    a.style.setProperty('--a-dy', `${Math.round((q.top - bajada + q.height / 2 - (r.top + r.height / 2)) / z)}px`);
     window.dispatchEvent(new Event(PUNTO_LLEGA));
     soltar.current?.(true);
     setSaliendo('punto');

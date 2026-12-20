@@ -18,6 +18,7 @@ import { guardarNotaAlumna } from '@/lib/equipo/nota-alumna';
 import { paquetesParaVender } from '@/lib/equipo/para-vender';
 import { ajustarPaquete } from '@/lib/equipo/saldo';
 import { memoryStorage } from '@/lib/photos/storage';
+import { ponContacto } from './helpers/contacto';
 import { createTestDb, makeMember } from './helpers/db';
 import { SISTEMA, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
@@ -41,7 +42,8 @@ beforeEach(async () => {
   reservada = (await book(db, SISTEMA, { studentId: ana, classId: c3 }, DIO)).bookingId;
   await db.update(booking).set({ status: 'tomada' }).where(eq(booking.id, tomada));
   await db.update(booking).set({ status: 'falta' }).where(eq(booking.id, perdida));
-  await db.insert(studentHealth).values({ studentId: ana, hasInjury: true, injury: 'Rodilla', pregnant: false, emergencyName: 'Luis', emergencyPhone: '998 000 0000', consentAt: new Date(), consentVersion: '1' });
+  await db.insert(studentHealth).values({ studentId: ana, hasInjury: true, injury: 'Rodilla', pregnant: false, consentAt: new Date(), consentVersion: '1' });
+  await ponContacto(db, ana, 'Luis', '998 000 0000');
 });
 
 describe('la ficha', () => {
@@ -295,7 +297,7 @@ describe('lo que suma el plan de Alumnas (tarea 1)', () => {
     expect((await fichaAlumna(db, await makeEquipo(db, 'recepcion'), bea, NOW)).salud).toBeNull();
     // Contestó que nada, con su permiso: «Nada, según lo que contestó».
     const caro = await makeStudent(db, 'Caro');
-    await db.insert(studentHealth).values({ studentId: caro, hasInjury: false, injury: '', pregnant: false, emergencyName: '', emergencyPhone: '', consentAt: new Date(), consentVersion: '1' });
+    await db.insert(studentHealth).values({ studentId: caro, hasInjury: false, injury: '', pregnant: false, consentAt: new Date(), consentVersion: '1' });
     expect(await salud(caro)).toEqual({ ...NADA, contesto: true });
     // Con algo que enseñar, como antes (la de Ana: lesión, sin embarazo, a quién llamar).
     const luis = { nombre: 'Luis', telefono: '998 000 0000' };
@@ -309,7 +311,7 @@ describe('lo que suma el plan de Alumnas (tarea 1)', () => {
     const gerencia = await makeEquipo(db, 'duena');
     const contestando = async (name: string, r: { hasInjury: boolean | null; injury?: string; pregnant: boolean | null }) => {
       const id = await makeStudent(db, name);
-      await db.insert(studentHealth).values({ studentId: id, injury: '', emergencyName: '', emergencyPhone: '', consentAt: new Date(), consentVersion: '1', ...r });
+      await db.insert(studentHealth).values({ studentId: id, injury: '', consentAt: new Date(), consentVersion: '1', ...r });
       return (await fichaAlumna(db, gerencia, id, NOW)).salud;
     };
     const NADA = { lesion: null, embarazo: false, emergencia: null };

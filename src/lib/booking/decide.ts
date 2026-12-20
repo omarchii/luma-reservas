@@ -514,12 +514,28 @@ export function veLaAlumna(fecha: string, today: string, rules: Pick<BookingRule
 }
 
 /**
- * Regla 3, como la ve la alumna: se abre cuando ve ese día (`veLaAlumna`) y se cierra `cierraMinutos` antes de empezar.
- * El equipo reserva también en `aun_no` (`assertBookable` con `equipo`); lo cerrado está cerrado para todos.
+ * La alumna ve esa clase y la puede reservar (crítica 1, F1; spec §4): si ve su día (`veLaAlumna`) o si la clase se abrió
+ * sola (`abierta_sola_at`, `abrirClaseSola`). De un día que no ve, solo ve las que se abrieron solas. Lo que habla del día
+ * entero (abrir días, «Abrir ya», el horario de siempre) sigue con `veLaAlumna`.
  */
-export function bookingWindow(startsAt: Date, now: Date, rules: Pick<BookingRules, 'abreDias' | 'cierraMinutos'>, abiertos: ReadonlySet<string>): BookingWindow {
+export function claseVisible(fecha: string, today: string, rules: Pick<BookingRules, 'abreDias'>, abiertos: ReadonlySet<string>, abiertaSola: boolean): boolean {
+  return veLaAlumna(fecha, today, rules, abiertos) || abiertaSola;
+}
+
+/**
+ * Regla 3, como la ve la alumna: se abre cuando ve esa clase (`claseVisible`: su día, o la clase abierta sola) y se cierra
+ * `cierraMinutos` antes de empezar. El equipo reserva también en `aun_no` (`assertBookable` con `equipo`); lo cerrado está
+ * cerrado para todos. `abiertaSola`: la de la clase (`abiertaSolaAt !== null`); sin ella, como antes.
+ */
+export function bookingWindow(
+  startsAt: Date,
+  now: Date,
+  rules: Pick<BookingRules, 'abreDias' | 'cierraMinutos'>,
+  abiertos: ReadonlySet<string>,
+  abiertaSola = false,
+): BookingWindow {
   if (reservaCerrada(startsAt, now, rules)) return 'cerrada';
-  return veLaAlumna(studioDate(startsAt), studioDate(now), rules, abiertos) ? 'abierta' : 'aun_no';
+  return claseVisible(studioDate(startsAt), studioDate(now), rules, abiertos, abiertaSola) ? 'abierta' : 'aun_no';
 }
 
 type ConFecha = Pick<BookingRules, 'cancelarHoras' | 'valeDesde'>;

@@ -17,7 +17,7 @@ import { cn } from '@/lib/utils';
  */
 
 /** `.t1`: 30 px en celular, 40 en computadora. */
-export const H1 = 'font-heading text-[30px] leading-[1.1] tracking-[-0.025em] [text-wrap:balance] lg:text-[40px]';
+export const H1 = 'font-heading text-(length:--a-l-h1) leading-[1.1] tracking-[-0.025em] [text-wrap:balance] lg:text-[40px]';
 
 /**
  * La cabecera de celular de Congelar (`.cab` con `.circ`, y `campana` de `cel2c`): el círculo carbón para regresar,

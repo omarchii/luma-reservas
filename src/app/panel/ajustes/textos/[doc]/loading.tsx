@@ -1,6 +1,7 @@
 'use client';
 
 import { useParams } from 'next/navigation';
+import { AnchoPagina } from '@/components/kit/ancho-pagina';
 import { EYEBROW_CLASS, PageHead } from '@/components/kit/page-head';
 import { Hueso } from '@/components/panel/forma';
 import { CrumbName } from '@/components/shell/breadcrumbs';
@@ -44,7 +45,7 @@ export default function CargandoDocumento() {
     </section>
   );
   return (
-    <div role="status" className="cargando-tarde mx-auto flex w-full max-w-[1280px] flex-col gap-4 lg:gap-6">
+    <AnchoPagina role="status" className="cargando-tarde flex flex-col gap-4 lg:gap-6">
       <span className="sr-only">Cargando…</span>
       <CrumbName name={titulo} />
       <div className="flex flex-col gap-4">
@@ -74,6 +75,6 @@ export default function CargandoDocumento() {
           </div>
         </div>
       )}
-    </div>
+    </AnchoPagina>
   );
 }

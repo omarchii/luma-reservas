@@ -30,7 +30,7 @@ export default async function CambiarPage({ params }: { params: Promise<{ bookin
           <span aria-hidden className="grid size-11 place-items-center rounded-full bg-(--a-card)">
             <Clock className="size-5" strokeWidth={1.6} />
           </span>
-          <h1 className="font-heading text-[27px] leading-[1.1]">Ya no se puede cambiar</h1>
+          <h1 className="font-heading text-(length:--a-l-fecha) leading-[1.1]">Ya no se puede cambiar</h1>
           <p className="text-(--a-txt2) [text-wrap:balance]">{cambio.cerrado}</p>
           <Link href="/mis-clases" className={aButton({ block: true })}>
             Volver a Mis clases

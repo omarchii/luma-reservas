@@ -94,7 +94,7 @@ describe('«Llegó sin reserva»: `llegada` según la hora (respuesta 1 del usua
     expect(esLlegada({ startsAt: diez, acceso: { reservar: true } }, new Date('2026-12-09T13:00:00Z'))).toBe(false);
   });
   it('si se cerró con la hoja abierta, el servidor lo dice con un texto de `assertBookable` que la hoja reconoce', () => {
-    const clase = { status: 'programada' as const, startsAt: diez, durationMinutes: 50, closedAt: null };
+    const clase = { status: 'programada' as const, startsAt: diez, durationMinutes: 50, closedAt: null, abiertaSolaAt: null };
     const dijo = (ahora: Date, reglas = DEFAULT_BOOKING_RULES) => {
       try {
         assertBookable(clase, ahora, reglas, new Set());

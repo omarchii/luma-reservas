@@ -109,7 +109,8 @@ export async function moveBooking(
       if (!pkg) throw new UserFacingError(fueraDelPaquete(packages, to.localDate, thatDay, rules, today) ?? 'Esa clase queda fuera de tu paquete. Elige otra fecha.');
       const paquete = paqueteDelCambio(pkg, oldPkg.id, packages.find((p) => p.id === oldPkg.id)?.startsOn ?? oldPkg.startsOn);
       const result = await insertBooking(tx, actor, { studentId: input.studentId, cls: to, reformer: chosen, pkg, reason: 'cambio', rules, now });
-      await notifyStudent(tx, input.studentId, notices.reservaCambiada(result.bookingId, await classLabel(tx, to), chosen.number, now, actor.kind === 'equipo'));
+      // «El estudio cambió tu reserva»; si la cambió ella, nada (G4: ya está en Mis clases).
+      if (actor.kind !== 'alumna') await notifyStudent(tx, input.studentId, notices.reservaCambiada(result.bookingId, await classLabel(tx, to), chosen.number, now));
       // Si estaba en la fila de la clase nueva, sale de ella. Si tenía apartado otro reformer, ese queda libre para la
       // fila; si se quedó con el mismo, no se liberó nada (para todas, no se vuelve a avisar).
       const held = await closeOwnEntries(tx, input.studentId, to.id, now);

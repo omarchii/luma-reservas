@@ -13,6 +13,7 @@ import type { PermissionKey } from '@/lib/permissions/catalog';
 import { syncCatalog } from '@/lib/permissions/service';
 import { VIEW_AS_BLOCKED, type PanelSession } from '@/lib/view-as';
 import { SISTEMA, alumna, fillClass, makeClass, makeStudent, makeStudio, type Filled, type Studio } from './helpers/booking';
+import { ponContacto } from './helpers/contacto';
 import { createTestDb, makeMember } from './helpers/db';
 import { makeEquipo } from './helpers/equipo';
 
@@ -37,6 +38,7 @@ const {
   cerrarDiaAction,
   claseAction,
   diaAction,
+  diasCerradosAction,
   entregaAction,
   guardarNotaAction,
   moverClaseAction,
@@ -64,8 +66,9 @@ beforeEach(async () => {
   cls = await makeClass(db, studio, DIA, '18:00');
   llena = await fillClass(db, cls, new Date());
   await db.insert(studentHealth).values({
-    studentId: llena[0].studentId, hasInjury: true, injury: 'Rodilla', pregnant: false, emergencyName: 'Luis', emergencyPhone: '998 000 0000', consentAt: new Date(), consentVersion: '1',
+    studentId: llena[0].studentId, hasInjury: true, injury: 'Rodilla', pregnant: false, consentAt: new Date(), consentVersion: '1',
   });
+  await ponContacto(db, llena[0].studentId, 'Luis', '998 000 0000');
   state.session = null;
 });
 
@@ -95,6 +98,7 @@ describe('acciones del panel de clases', () => {
     expect(await pasarListaAction({ bookingId: llena[0].bookingId, mark: 'tarde' } as never)).toEqual(BAD);
     expect(await diaAction('ayer' as never)).toEqual(BAD);
     expect(await diaAction('2026-02-30')).toEqual(BAD);
+    expect(await diasCerradosAction('2026-02-30')).toEqual(BAD);
     expect(await guardarNotaAction(null as never)).toEqual(BAD);
     expect(await guardarNotaAction({ classId: cls, text: 5 } as never)).toEqual(BAD);
     // Los ids se revisan con zod antes de tocar la base: uno que no es uuid no llega al servicio.
@@ -114,6 +118,11 @@ describe('acciones del panel de clases', () => {
     const r = await diaAction(DIA);
     expect(r.ok && r.data.map((c) => c.id)).toEqual([cls]);
     expect(r.ok && r.data[0].acceso).toMatchObject({ esSuya: true, cancelar: false });
+  });
+
+  it('los días cerrados de la semana: sin cerrar ninguno, ninguno (crítica 1, decisión 1)', async () => {
+    await entra(await makeMember(db, { role: 'duena' }));
+    expect(await diasCerradosAction(DIA)).toEqual({ ok: true, data: [] });
   });
 
   it('«Ver como» no enseña lo de salud a quien no lo puede ver con su propia cuenta (bloquea 3)', async () => {
@@ -142,7 +151,8 @@ describe('acciones del panel de clases', () => {
       const fecha = addDays(hoy, -atras);
       const pasada = await makeClass(db, studio, fecha, '18:00');
       const [b] = await fillClass(db, pasada, studioInstant(addDays(fecha, -1), '10:00'));
-      await db.insert(studentHealth).values({ studentId: b.studentId, hasInjury: true, injury: 'Rodilla', pregnant: false, emergencyName: 'Luis', emergencyPhone: '998 000 0000', consentAt: new Date(), consentVersion: '1' });
+      await db.insert(studentHealth).values({ studentId: b.studentId, hasInjury: true, injury: 'Rodilla', pregnant: false, consentAt: new Date(), consentVersion: '1' });
+      await ponContacto(db, b.studentId, 'Luis', '998 000 0000');
       const r = await claseAction(pasada);
       expect(r.ok, String(atras)).toBe(true);
       const lugar = (r.ok ? r.data.lugares : []).find((l) => l.reserva?.alumna.id === b.studentId)!;

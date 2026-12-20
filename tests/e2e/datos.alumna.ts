@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ALUMNA, CODIGO, aireDelError, alumnaLista, avisoArriba, correoDe, esComputadora, iconoDelError, revisarAccesibilidad, visit } from './alumna-helpers';
+import { ALUMNA, CODIGO, aireDelError, alumnaLista, avisoArriba, conTeclado, correoDe, esComputadora, iconoDelError, revisarAccesibilidad, visit } from './alumna-helpers';
 
 test.describe('Mis datos, con Sofía', () => {
   test.use({ storageState: ALUMNA });
@@ -12,6 +12,123 @@ test.describe('Mis datos, con Sofía', () => {
     // Un renglón: el alto de la letra (sus cajas de texto), no más de una línea; y nada sale de la pantalla.
     expect(await numero.evaluate((el) => { const r = document.createRange(); r.selectNodeContents(el); return new Set([...r.getClientRects()].map((c) => Math.round(c.top))).size; })).toBe(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+  });
+
+  // Primera crítica, C2 (`l-tec-cum`): con el teclado, la hoja se sienta encima; se va «Mis datos»; la ✕, el campo y «Guardar»
+  // se ven. Altos: 16 de la manija, 12 (8 a 360), la ✕ de 44, 12, la fecha (83; 79 a 360, con 4 entre rótulo y campo) y los 8
+  // de abajo de lo que rueda (4 a 360), 12, «Guardar» (49) y 12. El dibujo da 244 y 220 a 224 con su ✕ de 40; la de la app
+  // mide 44 en celular (pieza aprobada): 248 y 228.
+  test('Tu cumpleaños con el teclado: la hoja encima, sin «Mis datos», con la ✕ y «Guardar» a la vista', async ({ page }) => {
+    test.skip(esComputadora(page), 'el teclado es de celular');
+    for (const [width, height, kb, alto] of [[390, 844, 336, 248], [360, 740, 291, 228]] as const) {
+      await page.setViewportSize({ width, height });
+      await visit(page, '/cuenta/datos');
+      await page.getByRole('button', { name: 'Cambiar cumpleaños' }).click();
+      const hoja = page.getByRole('dialog', { name: 'Tu cumpleaños' });
+      // Se espera a que la hoja termine de subir (su `translate`).
+      let previo = -1;
+      const quieta = () =>
+        expect
+          .poll(async () => {
+            const y = Math.round((await hoja.boundingBox())!.y);
+            const igual = y === previo;
+            previo = y;
+            return igual;
+          }, { intervals: [150] })
+          .toBe(true);
+      await quieta();
+      await hoja.getByLabel('Año', { exact: true }).focus();
+      await conTeclado(page, kb);
+      await expect(hoja).toHaveAttribute('data-teclado', '');
+      await expect(hoja.getByText('Mis datos', { exact: true })).toBeHidden();
+      await quieta();
+      const caja = (await hoja.boundingBox())!;
+      expect(Math.round(caja.y + caja.height), `a ${width}`).toBe(height - kb);
+      expect(Math.round(caja.height), `a ${width}`).toBe(alto);
+      for (const visible of [hoja.getByRole('button', { name: 'Cerrar' }), hoja.getByLabel('Año', { exact: true }), hoja.getByRole('button', { name: 'Guardar' })]) {
+        await expect(visible).toBeVisible();
+        const b = (await visible.boundingBox())!;
+        expect(b.y, `a ${width}`).toBeGreaterThanOrEqual(caja.y);
+        expect(b.y + b.height, `a ${width}`).toBeLessThanOrEqual(caja.y + caja.height);
+      }
+    }
+  });
+
+  // Primera crítica, tanda 9 (`l-tec-cel`, `l-tec-pais`): «Tu celular» con el teclado. Cerrada, como Tu cumpleaños (248 y
+  // 228). Al tocar la bandera, el teclado se queda y el foco pasa al buscador; la lista toma lo de en medio con alto fijo (216 y
+  // 189, igual al buscar), a 12 de la ✕ y 20 de «Guardar» (8 y 12 a 360), y el número queda arriba, fuera de la vista. Al escoger,
+  // la lista se cierra, el foco vuelve al número y la hoja vuelve a su alto. No se guarda.
+  test('«Tu celular» con el teclado: la bandera pasa el teclado al buscador y la lista toma lo de en medio', async ({ page }) => {
+    test.skip(esComputadora(page), 'el teclado es de celular');
+    for (const [width, height, kb, cerrada, lista, arriba, abajo] of [[390, 844, 336, 248, 216, 12, 20], [360, 740, 291, 228, 189, 8, 12]] as const) {
+      await page.setViewportSize({ width, height });
+      await visit(page, '/cuenta/datos');
+      await page.getByRole('button', { name: 'Cambiar celular' }).click();
+      const hoja = page.getByRole('dialog', { name: 'Tu celular' });
+      let previo = -1;
+      const quieta = () =>
+        expect
+          .poll(async () => {
+            const y = Math.round((await hoja.boundingBox())!.y);
+            const igual = y === previo;
+            previo = y;
+            return igual;
+          }, { intervals: [150] })
+          .toBe(true);
+      await quieta();
+      const numero = hoja.getByLabel('Celular', { exact: true });
+      await numero.focus();
+      await conTeclado(page, kb);
+      await expect(hoja).toHaveAttribute('data-teclado', '');
+      await expect(hoja.getByText('Mis datos', { exact: true })).toBeHidden();
+      await quieta();
+      expect(Math.round((await hoja.boundingBox())!.height), `a ${width}`).toBe(cerrada);
+      // La bandera: el foco pasa al buscador y la hoja no baja.
+      await hoja.getByRole('button', { name: /^País: México, \+52/ }).click();
+      const buscador = page.getByRole('combobox', { name: 'Busca tu país' });
+      await expect(buscador).toBeFocused();
+      await expect(hoja).toHaveAttribute('data-teclado', '');
+      const tarjeta = hoja.getByRole('listbox', { name: 'Países' }).locator('xpath=../..');
+      const medidas = async () => {
+        const [t, x, g, n, r] = await Promise.all([tarjeta, hoja.getByRole('button', { name: 'Cerrar' }), hoja.getByRole('button', { name: 'Guardar' }), numero, hoja.locator('#dato-form')].map(async (l) => (await l.boundingBox())!));
+        return { alto: Math.round(t.height), arriba: Math.round(t.y - (x.y + x.height)), abajo: Math.round(g.y - (t.y + t.height)), numeroFuera: n.y + n.height <= r.y + 0.5 };
+      };
+      expect(await medidas(), `a ${width}`).toEqual({ alto: lista, arriba, abajo, numeroFuera: true });
+      // Al buscar no cambia de alto.
+      await buscador.fill('col');
+      expect((await medidas()).alto, `a ${width}`).toBe(lista);
+      // Tocar fuera (el título), la bandera otra vez o Esc: la lista se cierra, el foco vuelve al número y la hoja a su alto
+      // (decidido por el usuario al ver la tanda 9: el teclado se queda).
+      const bandera = hoja.getByRole('button', { name: /^País: México, \+52/ });
+      const seCierra = async (como: () => Promise<void>) => {
+        await como();
+        await expect(buscador).toHaveCount(0);
+        await expect(numero).toBeFocused();
+        await expect(hoja).toBeVisible();
+        await quieta();
+        expect(Math.round((await hoja.boundingBox())!.height), `a ${width}`).toBe(cerrada);
+      };
+      const cierra = async (como: () => Promise<void>) => {
+        await bandera.click();
+        await expect(buscador).toBeFocused();
+        await seCierra(como);
+      };
+      await seCierra(() => hoja.getByRole('heading', { name: 'Tu celular' }).click());
+      await cierra(() => bandera.click());
+      await cierra(() => page.keyboard.press('Escape'));
+      await bandera.click();
+      await expect(buscador).toBeFocused();
+      // Escoger después de buscar.
+      await buscador.fill('col');
+      // Escoger: se cierra, el foco al número y la hoja vuelve a su alto.
+      await page.getByRole('option', { name: /^Colombia/ }).click();
+      await expect(buscador).toHaveCount(0);
+      await expect(numero).toBeFocused();
+      await quieta();
+      expect(Math.round((await hoja.boundingBox())!.height), `a ${width}`).toBe(cerrada);
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+    }
   });
 
   // Sexta página de la 4c, punto 1: en celular la lista de países va en su lugar dentro de «Tu celular» y la hoja crece
@@ -170,6 +287,51 @@ test.describe('Mis datos, con Sofía', () => {
     await revisarAccesibilidad(page);
   });
 
+  // Primera crítica, PC5 (`l-mis`, `l-hco`): el contacto de emergencia es un renglón de Mis datos con su hoja. Cambia a Sofía y
+  // la deja como estaba (sin contacto); las pruebas de la alumna corren de una en una (`workers: 1`).
+  test('el contacto de emergencia: «Agregar», su hoja con nombre y celular, el error del celular corto y «Cambiar»', async ({ page }) => {
+    await visit(page, '/cuenta/datos');
+    const datos = page.getByRole('region', { name: 'Tus datos' });
+    await expect(datos.getByText('Sin contacto', { exact: true })).toBeVisible();
+    await datos.getByRole('button', { name: 'Agregar tu contacto de emergencia' }).click();
+    const hoja = page.getByRole('dialog', { name: 'Tu contacto de emergencia' });
+    const nombre = hoja.getByLabel('Su nombre');
+    const cel = hoja.getByLabel('Su celular');
+    // Uno por renglón (`l-hco`).
+    expect((await cel.boundingBox())!.y).toBeGreaterThan((await nombre.boundingBox())!.y + 40);
+    // Nombre y celular van juntos (usuario, 2026-12-16): uno sin el otro, el aviso bajo el que falta.
+    await nombre.fill('Laura Martínez');
+    await hoja.getByRole('button', { name: 'Guardar' }).click();
+    await expect(hoja.getByText('Escribe su celular.')).toBeVisible();
+    await expect(cel).toHaveAccessibleDescription('Escribe su celular.');
+    await nombre.fill('');
+    await cel.fill('998 301 7722');
+    await hoja.getByRole('button', { name: 'Guardar' }).click();
+    await expect(hoja.getByText('Escribe su nombre.')).toBeVisible();
+    await nombre.fill('Laura Martínez');
+    await expect(hoja.getByText('Escribe su nombre.')).toHaveCount(0);
+    await cel.fill('998 301 77');
+    await hoja.getByRole('button', { name: 'Guardar' }).click();
+    await expect(hoja.getByText('A su celular le faltan números: son 10.')).toBeVisible();
+    await cel.fill('998 301 7722');
+    await hoja.getByRole('button', { name: 'Guardar' }).click();
+    await expect(page.getByText('Listo: guardamos tu contacto.')).toBeVisible();
+    await expect(datos.getByText('998 301 7722', { exact: true })).toBeVisible();
+    await expect(datos.getByText('Laura Martínez', { exact: false })).toBeVisible();
+    // Uno de otro país se guarda con su lada.
+    await datos.getByRole('button', { name: 'Cambiar tu contacto de emergencia' }).click();
+    await expect(hoja.getByLabel('Su nombre')).toHaveValue('Laura Martínez');
+    await hoja.getByLabel('Su celular').fill('+1 415 555 2671');
+    await hoja.getByRole('button', { name: 'Guardar' }).click();
+    await expect(datos.getByText('+1 415 555 2671', { exact: true })).toBeVisible();
+    // Se quita vaciando los dos: vuelve a «Sin contacto» (así Sofía queda como estaba).
+    await datos.getByRole('button', { name: 'Cambiar tu contacto de emergencia' }).click();
+    await hoja.getByLabel('Su nombre').fill('');
+    await hoja.getByLabel('Su celular').fill('');
+    await hoja.getByRole('button', { name: 'Guardar' }).click();
+    await expect(datos.getByText('Sin contacto', { exact: true })).toBeVisible();
+  });
+
   test('en computadora la columna va al centro del panel', async ({ page }) => {
     test.skip(!esComputadora(page), 'Solo en computadora');
     await visit(page, '/cuenta/datos');
@@ -243,7 +405,8 @@ test('Mis datos con una alumna propia: sus datos, su correo y cerrar en todos mi
     const hoja = page.getByRole('dialog', { name: 'Tu cumpleaños' });
     await expect(hoja.getByRole('button', { name: 'Cerrar' })).toBeVisible();
     await expect(hoja.getByLabel('Día')).toHaveValue('14');
-    await hoja.getByLabel('Mes').selectOption('05');
+    await expect(hoja.getByLabel('Mes', { exact: true })).toHaveValue('Marzo');
+    await hoja.getByLabel('Mes', { exact: true }).fill('5');
     await hoja.getByRole('button', { name: 'Guardar' }).click();
     await expect(page.getByText('Listo: cambiamos tu cumpleaños.')).toBeVisible();
     await expect(tusDatos.getByText('14 de mayo')).toBeVisible();

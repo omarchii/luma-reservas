@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation';
+import { AnchoPagina } from '@/components/kit/ancho-pagina';
 import { CrumbName } from '@/components/shell/breadcrumbs';
 import { NoAccess } from '@/components/shell/no-access';
 import { db } from '@/db';
@@ -25,7 +26,7 @@ export default async function PersonaPage({ params }: { params: Promise<{ id: st
   if (!datos) notFound();
   const esTuya = id === me.id;
   return (
-    <>
+    <AnchoPagina>
       <CrumbName name={datos.cuenta.nombre} />
       <CuentaPersona
         key={id}
@@ -34,6 +35,6 @@ export default async function PersonaPage({ params }: { params: Promise<{ id: st
         esTuya={esTuya}
         puedeVerComo={!viewed && !esTuya && datos.cuenta.estado === 'activa' && datos.cuenta.puesto !== null}
       />
-    </>
+    </AnchoPagina>
   );
 }

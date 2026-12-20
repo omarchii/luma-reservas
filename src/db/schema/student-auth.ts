@@ -88,8 +88,7 @@ export const studentHealth = pgTable(
     injury: text('injury').notNull().default(''),
     /** Vacío = no contestó. */
     pregnant: boolean('pregnant'),
-    emergencyName: text('emergency_name').notNull().default(''),
-    emergencyPhone: text('emergency_phone').notNull().default(''),
+    // El contacto de emergencia vive en `student` (0028). emergency_name y emergency_phone siguen en la base, vacías, hasta un DROP posterior a mano.
     /** El permiso: cuándo lo dio, con qué versión del texto y cuándo lo retiró. Vale si tiene fecha y no está retirado. */
     consentAt: ts('consent_at'),
     consentVersion: text('consent_version'),

@@ -1,3 +1,4 @@
+import { AnchoPagina } from '@/components/kit/ancho-pagina';
 import { PageHead } from '@/components/kit/page-head';
 import { NoAccess } from '@/components/shell/no-access';
 import { MuestraSacarReformer } from '@/app/panel/muestrario/sacar-reformer/muestra';
@@ -24,9 +25,9 @@ export default async function ReformersPage({ searchParams }: Props) {
   const muestra = existeElMuestrario(process.env) ? uno(sp.muestra) : null;
   const r = muestra ? null : await reformersAction();
   return (
-    <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-4 lg:gap-6">
+    <AnchoPagina className="flex flex-col gap-4 lg:gap-6">
       <PageHead eyebrow="Ajustes" eyebrowPhoneOnly title="Los reformers" className="rise" />
       {muestra ? <MuestraSacarReformer estado={muestra} contesta={uno(sp.contesta)} /> : r?.ok ? <VistaReformers vista={r.data} /> : <NoSeCargo />}
-    </div>
+    </AnchoPagina>
   );
 }

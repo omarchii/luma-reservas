@@ -11,7 +11,7 @@ import { NoSeLeyo } from '@/components/panel/no-se-leyo';
 import { useLectura } from '@/components/panel/use-lectura';
 import { Input } from '@/components/ui/input';
 import { seLlamanIgual, textoQuedan } from '@/lib/panel/quedan';
-import { pxDelTeclado } from '@/lib/panel/teclado';
+import { pxDelTeclado } from '@/lib/teclado';
 import {
   ESPERA_MS,
   ULTIMAS_EVENTO,

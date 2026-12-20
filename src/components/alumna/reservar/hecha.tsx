@@ -88,7 +88,7 @@ function HechaCelular({ hecha, name, icono, device, onInstalar }: { hecha: Hecha
         <Sello />
         <div className="flex min-w-0 flex-col gap-1.5">
           <p className={ET}>Reserva confirmada</p>
-          <h1 className="font-heading text-[30px] leading-[1.1] tracking-[-0.025em]">Te esperamos, {name}.</h1>
+          <h1 className="font-heading text-(length:--a-l-h1) leading-[1.1] tracking-[-0.025em]">Te esperamos, {name}.</h1>
         </div>
       </div>
       <Boleto hecha={hecha} />

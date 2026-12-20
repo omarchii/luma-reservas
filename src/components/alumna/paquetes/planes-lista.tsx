@@ -31,11 +31,11 @@ export function PlanesLista({ plans }: { plans: Plan[] }) {
         <li key={p.id} className={cn('relative flex items-center gap-3 rounded-[24px] bg-(--a-card) p-4 shadow-(--a-card-shadow)', p.recommended && 'mt-3')}>
           {p.recommended ? <Sello className="left-4" /> : null}
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <b className="font-heading text-xl leading-6 font-normal">{p.name}</b>
+            <b className="font-heading text-(length:--a-l-h3) leading-6 font-normal">{p.name}</b>
             <span className="text-sm text-(--a-txt2)">{p.detalle}</span>
           </span>
           <span className="flex shrink-0 flex-col items-end gap-0.5">
-            <b className="font-heading text-2xl leading-[1.1] font-normal tabular-nums">{p.price}</b>
+            <b className="font-heading text-(length:--a-l-precio) leading-[1.1] font-normal tabular-nums">{p.price}</b>
             <span className="text-sm text-(--a-txt2)">{p.por}</span>
           </span>
         </li>

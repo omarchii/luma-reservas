@@ -1,17 +1,19 @@
 import { randomUUID } from 'node:crypto';
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, sql } from 'drizzle-orm';
 import type { Db, Tx } from '@/db';
 import { booking, classSession, diaAbierto, paymentHold, waitlistEntry } from '@/db/schema';
 import { cerrarLugarTx } from '@/lib/compra/lugar';
 import { UserFacingError } from '@/lib/errors';
 import { isUuid } from '@/lib/validation';
 import { armadoHasta, aunSinClases } from './clase-extra';
+import { ESPERA_ACTIVA, porQueNoSeAbre, porQueNoSeCierra } from './clase-sola';
 import { candadoDelDia } from './class-move';
-import { actorId, assertStudio, inBookingTx, type StudioActor } from './core';
+import { actorId, assertStudio, inBookingTx, lockClass, type ClassRow, type StudioActor } from './core';
+import { HOLDING } from './decide';
 import { diasAbiertos, veLaAlumna } from './dias-abiertos';
 import { ponerAlDia, type PuestaAlDia } from './horario-cambio';
 import { getBookingRules } from './rules';
-import { YA_LO_VE_LA_SEMANA, YA_LO_VEN } from './textos-abrir';
+import { ALGUIEN_RESERVO_NO_SE_CIERRA, YA_EMPEZO_LA_CLASE, YA_LO_VE_LA_SEMANA, YA_LO_VEN } from './textos-abrir';
 import { addDays, isRealDate, studioDate, weekdayOf } from './time';
 
 /*
@@ -23,6 +25,9 @@ import { addDays, isRealDate, studioDate, weekdayOf } from './time';
  * Candados: primero `candadoDeDias` (todo lo que anota o borra en `dia_abierto` va en fila); el «Deshacer», después, el de
  * cada día (`candadoDelDia`, en orden de fecha) y las clases de esos días (en orden de id), así nadie crea, mueve ni reserva
  * una clase de esos días mientras revisa.
+ * Una sola clase (crítica 1, F1): `abrirClaseSola` y `cerrarClaseSola` toman los mismos candados en el mismo orden
+ * (`candadoDeDias`, el de su día y la clase) y solo cambian `abierta_sola_at` y `abierta_sola_por`. Lo de los días
+ * (`abrirDia`, `abrirSemana`, `deshacerSemana`) no lee ni cambia esas columnas.
  */
 
 export const YA_SE_DESHIZO = 'Eso ya se deshizo.';
@@ -197,5 +202,86 @@ export async function deshacerSemana(
     const r = { lunes: addDays(fechas[0], -weekdayOf(fechas[0])), cerrados, siguenAbiertos: quedan.filter(soloPorElLote), puestaAlDia };
     await alGuardar?.(tx, r);
     return { cerrados, siguenAbiertos: r.siguenAbiertos, horasQueNoEntraron: puestaAlDia.horasQueNoEntraron, diasSinPonerAlDia: puestaAlDia.diasSinPonerAlDia };
+  });
+}
+
+const NO_ESTA = 'Esa clase ya no está en el horario.';
+/** Lo que se le dice al equipo cuando no se puede abrir o cerrar una sola clase. */
+const NO_SE_PUEDE = {
+  cancelada: 'Esta clase ya estaba cancelada.',
+  empezo: YA_EMPEZO_LA_CLASE,
+  dia_abierto: YA_LO_VEN,
+  con_alumnas: ALGUIEN_RESERVO_NO_SE_CIERRA,
+} as const;
+
+/**
+ * La clase con sus candados, en el orden de este archivo: `candadoDeDias`, el de su día (`candadoDelDia`) y la clase
+ * (`lockClass`). Su fecha se lee antes sin candado para saber qué día pedir: una clase no cambia de fecha (moverla es en
+ * el mismo día, como en `moveClass`). Quien reserva bloquea la misma clase (`book`): una cosa a la vez.
+ */
+async function claseConCandados(tx: Tx, classId: string): Promise<ClassRow> {
+  const [dia] = isUuid(classId) ? await tx.select({ localDate: classSession.localDate }).from(classSession).where(eq(classSession.id, classId)) : [];
+  if (!dia) throw new UserFacingError(NO_ESTA);
+  await candadoDeDias(tx);
+  await candadoDelDia(tx, dia.localDate);
+  return lockClass(tx, classId);
+}
+
+/** Si las alumnas ya ven ese día (de hoy a hoy + `abreDias`, o abierto antes). */
+async function diaVisible(tx: Tx, fecha: string, now: Date): Promise<boolean> {
+  const today = studioDate(now);
+  return veLaAlumna(fecha, today, await getBookingRules(tx), await diasAbiertos(tx, today));
+}
+
+/**
+ * «¿Abrir solo esta clase?» (crítica 1, F1): las alumnas la ven y la reservan aunque su día siga sin abrir (`claseVisible`).
+ * Ya abierta, contesta `yaEstaba` sin error (un doble toque, o un intento que se quedó sin respuesta). No se avisa a nadie.
+ * `alGuardar` corre al final, en la misma transacción (ahí el panel escribe la bitácora).
+ */
+export async function abrirClaseSola(
+  db: Db,
+  actor: StudioActor,
+  input: { classId: string },
+  now: Date,
+  alGuardar?: (tx: Tx, cls: ClassRow) => Promise<void>,
+): Promise<{ yaEstaba: boolean }> {
+  assertStudio(actor, 'No encontramos esa clase.');
+  return inBookingTx(db, async (tx) => {
+    const cls = await claseConCandados(tx, input.classId);
+    const no = porQueNoSeAbre(cls, { now, diaVisible: await diaVisible(tx, cls.localDate, now) });
+    if (no === 'ya_abierta') return { yaEstaba: true };
+    if (no) throw new UserFacingError(NO_SE_PUEDE[no]);
+    await tx.update(classSession).set({ abiertaSolaAt: now, abiertaSolaPor: actorId(actor) }).where(eq(classSession.id, cls.id));
+    await alGuardar?.(tx, cls);
+    return { yaEstaba: false };
+  });
+}
+
+/**
+ * «¿Cerrar esta clase?»: la abierta sola vuelve a «Sin abrir» y se abre con su día. Solo si su día sigue sin abrir y nadie
+ * la reservó ni espera lugar (`porQueNoSeCierra`); si alguien reservó mientras tanto, `ALGUIEN_RESERVO_NO_SE_CIERRA`. Ya
+ * cerrada, `yaEstaba` sin error.
+ */
+export async function cerrarClaseSola(
+  db: Db,
+  actor: StudioActor,
+  input: { classId: string },
+  now: Date,
+  alGuardar?: (tx: Tx, cls: ClassRow) => Promise<void>,
+): Promise<{ yaEstaba: boolean }> {
+  assertStudio(actor, 'No encontramos esa clase.');
+  return inBookingTx(db, async (tx) => {
+    const cls = await claseConCandados(tx, input.classId);
+    const [{ n: reservasEnPie }] = await tx.select({ n: count() }).from(booking).where(and(eq(booking.classId, cls.id), inArray(booking.status, HOLDING)));
+    const [{ n: enEspera }] = await tx
+      .select({ n: count() })
+      .from(waitlistEntry)
+      .where(and(eq(waitlistEntry.classId, cls.id), inArray(waitlistEntry.status, ESPERA_ACTIVA)));
+    const no = porQueNoSeCierra(cls, { now, diaVisible: await diaVisible(tx, cls.localDate, now), reservasEnPie, enEspera });
+    if (no === 'ya_cerrada') return { yaEstaba: true };
+    if (no) throw new UserFacingError(NO_SE_PUEDE[no]);
+    await tx.update(classSession).set({ abiertaSolaAt: null, abiertaSolaPor: null }).where(eq(classSession.id, cls.id));
+    await alGuardar?.(tx, cls);
+    return { yaEstaba: false };
   });
 }

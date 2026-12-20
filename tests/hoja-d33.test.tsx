@@ -18,6 +18,7 @@ import { showUndo } from '@/components/kit/undo-toast';
 import { Forma } from '@/components/panel/forma';
 import { BotonesHoja, CuerpoHojaD33, HojaD33, NumeroGrande, NumerosGrandes, Pie, Tropiezo, useHojaAbierta } from '@/components/panel/hoja-d33';
 import { avisarListo } from '@/components/panel/listo';
+import { arbol, todos } from './helpers/arbol-html';
 import { estadoDeLectura } from '@/lib/panel/lectura';
 
 const apoyo = [<Pie key="a" icono={<svg />}>Le avisamos a Ivonne en su app y por correo.</Pie>];
@@ -59,6 +60,11 @@ describe('la hoja D-33', () => {
     expect(html).not.toContain('role="alert"');
   });
 
+  it('el renglón de apoyo (`Pie`) no lleva tope de 272: solo las hojas de Clases de la crítica lo ponen (decisión del usuario, 2026-12-16)', () => {
+    const html = renderToStaticMarkup(<CuerpoHojaD33 apoyo={[<Pie key="p" icono={<svg />}>Le avisamos a Ivonne.</Pie>]} botones={null} />);
+    expect(todos(arbol(html)).filter((n) => n.clases.some((c) => c.includes('17rem')))).toEqual([]);
+  });
+
   it('en celular, con el teclado arriba (`data-teclado` de buscar alumna), el boleto se guarda (D-66, bloque 10)', () => {
     const html = renderToStaticMarkup(<CuerpoHojaD33 boleto={<div data-boleto="">clase</div>} botones={null}><div data-teclado="">buscar</div></CuerpoHojaD33>);
     expect(html).toContain('max-ventana:has-[[data-teclado]]:[&amp;&gt;[data-boleto]]:hidden');
@@ -66,7 +72,8 @@ describe('la hoja D-33', () => {
 
   it('`errorParejo`: el error se reparte parejo en sus renglones (casos 14 y 16 del dinero); sin él, como siempre', () => {
     const error = (parejo?: boolean) => renderToStaticMarkup(<CuerpoHojaD33 error="Lo más lejos que puede vencer es el 12 dic 2027, a un año de hoy." errorParejo={parejo} botones={null} />);
-    expect(error(true)).toMatch(/role="alert" class="[^"]*text-balance/);
+    expect(error(true)).toMatch(/role="alert"[^>]*>[\s\S]*?<\/svg><span class="[^"]*\btext-balance\b/);
+    expect(error(true)).not.toContain('text-pretty');
     expect(error()).not.toContain('text-balance');
   });
 
@@ -88,11 +95,22 @@ describe('la hoja D-33', () => {
     const alerta = html.match(/<p[^>]*role="alert"[^>]*>[\s\S]*?<\/p>/)![0];
     expect(alerta).toContain('lucide-triangle-alert');
     expect(alerta).not.toContain('circle-alert');
-    expect(alerta).toMatch(/class="[^"]*text-center[^"]*text-\[0\.875rem\][^"]*font-medium text-em/);
-    // err8: el triángulo va en la línea, pegado al texto (8 de espacio): si parte en dos renglones, va con el primero y al centro.
-    expect(alerta).toMatch(/<svg[^>]*class="[^"]*\bmr-2\b[^"]*\binline-block\b[^"]*\bsize-5\b/);
-    expect(alerta).not.toContain('<span');
-    expect(alerta).not.toMatch(/class="[^"]*\bflex\b/);
+    expect(alerta).toMatch(/class="[^"]*\bgap-2\b[^"]*text-\[0\.875rem\][^"]*font-medium text-em/);
+  });
+
+  it('el error como el dibujo de la crítica 1 (c1-a.css:54-55 y 92): el triángulo fuera del texto, todo al centro, el texto a la izquierda; en celular, a 272', () => {
+    const html = renderToStaticMarkup(<CuerpoHojaD33 error="Alguien acaba de agregar una clase a las 8:00. Revisa el día." botones={null} />);
+    const alerta = html.match(/<p[^>]*role="alert"[^>]*>[\s\S]*?<\/p>/)![0];
+    // El renglón es flex, al centro, con el ícono arriba (align-items:flex-start, libre-c.css:118) y sin encogerse.
+    expect(alerta).toMatch(/^<p[^>]*class="[^"]*\bflex\b[^"]*\bitems-start\b[^"]*\bjustify-center\b[^"]*\bself-center\b/);
+    expect(alerta).not.toContain('text-center');
+    // El ícono va fuera del texto: primero el svg, después el texto en su caja; nada en la línea.
+    expect(alerta).toMatch(/<svg[^>]*class="[^"]*\bsize-5\b[^"]*\bshrink-0\b[^"]*"[^>]*>[\s\S]*?<\/svg><span class="([^"]*)">Alguien acaba de agregar/);
+    expect(alerta).not.toMatch(/\binline-block\b|\bmr-2\b/);
+    const caja = /<\/svg><span class="([^"]*)">/.exec(alerta)![1].split(' ');
+    expect(caja).toEqual(expect.arrayContaining(['text-left', 'text-pretty', 'max-ventana:max-w-[17rem]']));
+    // En ventana (tableta y computadora) no hay tope.
+    expect(caja.filter((c) => c.includes('max-w'))).toEqual(['max-ventana:max-w-[17rem]']);
   });
 
   it('la ✕ sale solo si la hoja no trae otra salida (`sinSalida`, D-66): sin él, no se pide', () => {

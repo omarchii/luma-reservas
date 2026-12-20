@@ -29,7 +29,7 @@ import { Calendario } from './calendario';
 /** `.tj` con `gap:14px`. */
 const TARJETA = 'flex flex-col gap-3.5 rounded-[24px] border border-transparent bg-(--a-card) p-4 shadow-(--a-card-shadow)';
 /** `.t3`. */
-const H2 = 'font-heading text-xl leading-6 font-normal';
+const H2 = 'font-heading text-(length:--a-l-h3) leading-6 font-normal';
 /** `.ch`. */
 const CH = 'text-sm leading-[1.45] text-(--a-txt2)';
 /** El aviso de falla del dibujo, cuando el servidor no dice algo propio. */

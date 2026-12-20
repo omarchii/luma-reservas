@@ -7,7 +7,8 @@
  * alumna nueva contra un cambio de vigencia. Una base para todo el archivo: cada caso arma a su gente.
  */
 import { randomUUID } from 'node:crypto';
-import { rmSync } from 'node:fs';
+import { readFileSync, rmSync } from 'node:fs';
+import path from 'node:path';
 import { and, eq, isNull, notInArray, sql } from 'drizzle-orm';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -32,7 +33,7 @@ import { leerSinPuesto } from '../../scripts/diag-puestos-prod-sin-puesto';
 import { at, makeClass, makeStudio, type Studio } from '../helpers/booking';
 import { makeMember } from '../helpers/db';
 import { makeEquipo } from '../helpers/equipo';
-import { CARPETA_MIGRACIONES, carpetaAntesDe, migracionesDelDiario } from '../helpers/migraciones';
+import { CARPETA_MIGRACIONES, carpetaAntesDe } from '../helpers/migraciones';
 import { startRealPostgres } from './helpers';
 import { overlapTools, reason } from './overlap';
 
@@ -135,9 +136,10 @@ describe('1. el despliegue entero sobre una base como producción (0015) con his
     expect(lectura.gestionanDespues).toBe(2);
     const laTenian = await conLaLlave(db);
 
-    // 4. Ahora entran las once, y lo que corre después, dos veces: la segunda no reparte ni mueve nada.
+    // 4. Ahora entran todas (de la 0016 a la última), y lo que corre después, dos veces: la segunda no reparte ni mueve nada.
     await migrate(db, { migrationsFolder: CARPETA_MIGRACIONES });
-    expect((await filas<{ n: number }>(db, sql`select count(*)::int as n from drizzle.__drizzle_migrations`))[0].n).toBe(migracionesDelDiario());
+    const todas = (JSON.parse(readFileSync(path.join(CARPETA_MIGRACIONES, 'meta', '_journal.json'), 'utf-8')) as { entries: unknown[] }).entries.length;
+    expect((await filas<{ n: number }>(db, sql`select count(*)::int as n from drizzle.__drizzle_migrations`))[0].n).toBe(todas);
     const primera = await release(db);
     const queda = await foto(db);
     expect(await release(db)).toEqual([0, 0, 0, 0]);

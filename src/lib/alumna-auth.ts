@@ -1,19 +1,23 @@
-import { betterAuth } from 'better-auth';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { BASE_ERROR_CODES, betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { APIError, createAuthMiddleware } from 'better-auth/api';
+import { APIError, createAuthMiddleware, isAPIError } from 'better-auth/api';
 import { nextCookies } from 'better-auth/next-js';
 import { emailOTP } from 'better-auth/plugins';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { db, type Db } from '@/db';
 import { student, studentAccount, studentRateLimit, studentSession, studentVerification } from '@/db/schema';
 import { CODES_PER_IP, CODES_PER_IP_PRUEBAS, createCodeLimiter, type CodeLimiter } from '@/lib/alumna/code-limit';
+import { crearPase, marcarSinCodigo, tieneContrasenaPorCorreo } from '@/lib/alumna/contrasena-base';
+import { FALLOS_POR_IP, POR_IP_PRUEBAS, createContrasenaLimites, createFailLimiter, type ContrasenaLimites, type FailLimiter } from '@/lib/alumna/contrasena-limites';
 import { alumnaOrigin } from '@/lib/alumna/host';
-import { errorSummary } from '@/lib/alumna/safe-log';
+import { errorSummary, mensajeSeguro } from '@/lib/alumna/safe-log';
 import { IP_HEADER, clientIp } from '@/lib/client-ip';
 import { sendEmail } from '@/lib/email';
 import { emailAssetsBase } from '@/lib/email/assets';
 import { loadEmailFooter } from '@/lib/email/footer';
-import { codeEmail, emailChangeCodeEmail } from '@/lib/email/templates';
+import { codeEmail, emailChangeCodeEmail, passwordCodeEmail } from '@/lib/email/templates';
+import { PASSWORD_MAX_LENGTH } from '@/lib/password-rules';
 
 type Env = Record<string, string | undefined>;
 
@@ -28,11 +32,24 @@ export const SESSION_DAYS = 90;
 export const NAME_MAX = 80;
 
 /** Errores propios, además de los del plugin (INVALID_OTP, OTP_EXPIRED, TOO_MANY_ATTEMPTS). La pantalla los traduce. */
-export const ALUMNA_AUTH_ERRORS = { inactive: 'CUENTA_DESACTIVADA', tooManyCodes: 'DEMASIADOS_CODIGOS', badRequest: 'PETICION_INVALIDA' } as const;
+export const ALUMNA_AUTH_ERRORS = {
+  inactive: 'CUENTA_DESACTIVADA',
+  tooManyCodes: 'DEMASIADOS_CODIGOS',
+  badRequest: 'PETICION_INVALIDA',
+  // Demasiados fallos al entrar con contraseña; la pantalla enseña la nota con reloj.
+  tooManyTries: 'DEMASIADOS_INTENTOS',
+} as const;
 
-/** Rutas de Better Auth que la app de la alumna no usa. Responden 404. */
+/**
+ * Rutas de Better Auth que la app de la alumna no usa. Responden 404.
+ *
+ * De la contraseña (spec, §4) solo se abre `/sign-in/email`. Siguen cerradas: `/sign-up/email` (nadie crea cuenta con
+ * contraseña; además `disableSignUp`), `/request-password-reset` y `/reset-password` (el camino con enlace),
+ * `/change-password` (cambiar va por guardarContrasena, con el pase del código), `/set-password` (no se usa) y
+ * `/verify-password` (dejaría adivinar sin límite). Las de `email-otp` para la contraseña se llaman solo desde el
+ * servidor (`disabledPaths` solo cierra la entrada por HTTP).
+ */
 export const DISABLED_ALUMNA_AUTH_PATHS = [
-  '/sign-in/email',
   '/sign-up/email',
   '/request-password-reset',
   '/reset-password',
@@ -103,12 +120,22 @@ export function otpPerMinute(env: Env = process.env): number {
   return fixedCode(env) ? OTP_PER_MINUTE_PRUEBAS : OTP_PER_MINUTE;
 }
 
-export function createAlumnaAuth(database: Db, opts: { codeLimiter?: CodeLimiter } = {}) {
-  const limiter = opts.codeLimiter ?? createCodeLimiter({ perIp: codesPerIp() });
-  const google = googleConfig();
-  const fixed = fixedCode();
+/** Lo que vive lo que dura una petición por HTTP: el intento que el `before` de /sign-in/email apartó como fallo. */
+type Peticion = { apartado?: { email: string; ip: string } };
 
-  return betterAuth({
+export function createAlumnaAuth(database: Db, opts: { codeLimiter?: CodeLimiter; fallos?: FailLimiter } = {}) {
+  const fixed = fixedCode();
+  const limiter = opts.codeLimiter ?? createCodeLimiter({ perIp: codesPerIp() });
+  const fallos = opts.fallos ?? createFailLimiter({ perIp: fixed ? POR_IP_PRUEBAS : FALLOS_POR_IP });
+  const google = googleConfig();
+  const correoDe = (body: unknown) => {
+    const e = (body as { email?: unknown } | undefined)?.email;
+    return typeof e === 'string' ? e.trim().toLowerCase() : '';
+  };
+  const ipDe = (ctx: { request?: Request }) => (ctx.request ? clientIp(ctx.request) : 'local');
+  const peticiones = new AsyncLocalStorage<Peticion>();
+
+  const auth = betterAuth({
     appName: 'LÜMA Pilates',
     baseURL: alumnaOrigin(),
     basePath: ALUMNA_AUTH_PATH,
@@ -118,7 +145,17 @@ export function createAlumnaAuth(database: Db, opts: { codeLimiter?: CodeLimiter
       schema: { user: student, session: studentSession, account: studentAccount, verification: studentVerification, rateLimit: studentRateLimit },
     }),
     disabledPaths: DISABLED_ALUMNA_AUTH_PATHS,
-    emailAndPassword: { enabled: false },
+    // Contraseña de la alumna (spec, §4). Nadie crea cuenta por /sign-up/email: se nace por código o por Google; si no,
+    // alguien apartaría `ana@…` con su contraseña y Ana heredaría una cuenta con contraseña ajena. Poner o cambiar la
+    // contraseña va solo por guardarContrasena (src/lib/alumna/contrasena.ts), con el pase del código.
+    emailAndPassword: {
+      enabled: true,
+      disableSignUp: true,
+      minPasswordLength: 8,
+      maxPasswordLength: PASSWORD_MAX_LENGTH,
+      // No se usa (restablecer va por guardarContrasena); si algún día se abre esa ruta, cierra las sesiones.
+      revokeSessionsOnPasswordReset: true,
+    },
     user: { changeEmail: { enabled: false }, deleteUser: { enabled: false } },
     // Dura 90 días y se renueva al usarla (a lo más una vez al día).
     session: { expiresIn: SESSION_DAYS * 24 * 60 * 60, updateAge: 24 * 60 * 60 },
@@ -150,6 +187,31 @@ export function createAlumnaAuth(database: Db, opts: { codeLimiter?: CodeLimiter
             if (!row) return false;
             if (!row.active) throw new APIError('FORBIDDEN', { code: ALUMNA_AUTH_ERRORS.inactive, message: 'Cuenta desactivada' });
           },
+          // Entrar con contraseña mientras ella la cambia: Better Auth comprobó el hash de antes y, mientras, el cambio
+          // (guardarContrasena) cerró las demás sesiones. Esta nace después: crearla espera el candado del cambio sobre
+          // la fila de la alumna (la llave de student_session a student), así que aquí la contraseña nueva ya está
+          // guardada. Si lo que escribió ya no es su contraseña, la sesión se borra y es un «no coinciden» (spec, §9).
+          after: async (s, ctx) => {
+            if (ctx?.path !== '/sign-in/email') return;
+            const password = (ctx.body as { password?: unknown } | undefined)?.password;
+            const [cuenta] = await database
+              .select({ hash: studentAccount.password })
+              .from(studentAccount)
+              .where(and(eq(studentAccount.userId, s.userId), eq(studentAccount.providerId, 'credential')));
+            if (typeof password === 'string' && cuenta?.hash && (await ctx.context.password.verify({ hash: cuenta.hash, password }))) {
+              // Entró con su contraseña: para cambiar el correo, antes un código al de hoy (caso 15, contrasena-base.ts). La
+              // cookie sale después de este hook: si la marca no se escribe, la sesión se borra y no entra (nunca sin marca).
+              try {
+                await marcarSinCodigo(database, s.id, s.userId);
+              } catch (err) {
+                await database.delete(studentSession).where(eq(studentSession.id, s.id)).catch(() => undefined);
+                throw err;
+              }
+              return;
+            }
+            await database.delete(studentSession).where(eq(studentSession.id, s.id));
+            throw APIError.from('UNAUTHORIZED', BASE_ERROR_CODES.INVALID_EMAIL_OR_PASSWORD);
+          },
         },
       },
     },
@@ -167,15 +229,43 @@ export function createAlumnaAuth(database: Db, opts: { codeLimiter?: CodeLimiter
     // errorSummary: el tipo, el código de Postgres, el estado y los códigos (src/lib/alumna/safe-log.ts).
     logger: {
       log: (level, message, ...args) => {
-        const safe = args.map((a) => (a && typeof a === 'object' ? errorSummary(a) : typeof a === 'string' || typeof a === 'number' ? a : typeof a));
+        const safe = args.map((a) => (a && typeof a === 'object' ? errorSummary(a) : typeof a === 'string' ? mensajeSeguro(a) : typeof a === 'number' ? a : typeof a));
         const write = level === 'error' ? console.error : level === 'warn' ? console.warn : console.log;
-        write(`[alumna-auth] ${message}`, ...safe);
+        write(`[alumna-auth] ${mensajeSeguro(message)}`, ...safe);
       },
     },
+    // Un error que no es de Better Auth (la base no contesta) no llega a su registro ni al de better-call, que escriben el
+    // error entero (la consulta y sus valores: el correo que escribió). Sale del router y lo atrapa `handler`, abajo.
+    onAPIError: { throw: true },
     // En la base (tabla student_rate_limit): sobrevive a los despliegues.
-    rateLimit: { enabled: true, storage: 'database', window: 60, max: 100 },
+    rateLimit: {
+      enabled: true,
+      storage: 'database',
+      window: 60,
+      max: 100,
+      // Sin esto, 3 cada 10 s por IP, y en el estudio todas salen por el mismo wifi.
+      customRules: { '/sign-in/email': { window: 60, max: otpPerMinute() } },
+    },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === '/sign-in/email') {
+          // Sin leer la base: por el correo escrito, exista o no. La pausa no se revisa aquí (le diría a cualquiera, sin
+          // contraseña, que el correo existe): la dice databaseHooks.session.create, y solo llega ahí la contraseña correcta.
+          // Se aparta el intento como fallo aquí mismo (mirar y sumar sin un await entre los dos): con una ráfaga a la vez,
+          // solo los que caben llegan a comprobar la contraseña. El `after` lo devuelve si no fue un «no coinciden».
+          const email = correoDe(ctx.body);
+          const ip = ipDe(ctx);
+          if (!fallos.reserve(email, ip)) {
+            throw new APIError('TOO_MANY_REQUESTS', { code: ALUMNA_AUTH_ERRORS.tooManyTries, message: 'Demasiados intentos' });
+          }
+          // Si el `after` no llega a correr (la ruta tronó con un error que no es de Better Auth), `handler` lo devuelve.
+          const peticion = peticiones.getStore();
+          if (peticion) peticion.apartado = { email, ip };
+          // La sesión es siempre la de 90 días, como el código y Google (spec, §9): `rememberMe: false` la haría de un día.
+          const body = ctx.body as Record<string, unknown> | undefined;
+          if (body && typeof body === 'object' && body.rememberMe !== undefined) return { context: { body: { ...body, rememberMe: true } } };
+          return;
+        }
         const asking = ctx.path === '/email-otp/send-verification-otp';
         if (!asking && ctx.path !== '/sign-in/email-otp') return;
         const bad = (message: string) => new APIError('BAD_REQUEST', { code: ALUMNA_AUTH_ERRORS.badRequest, message });
@@ -196,6 +286,28 @@ export function createAlumnaAuth(database: Db, opts: { codeLimiter?: CodeLimiter
           throw new APIError('TOO_MANY_REQUESTS', { code: ALUMNA_AUTH_ERRORS.tooManyCodes, message: 'Demasiados códigos' });
         }
       }),
+      after: createAuthMiddleware(async (ctx) => {
+        // Un 500 de Better Auth ya no lo anota su registro (onAPIError.throw): aquí, solo su tipo, su estado y su código.
+        const devuelto = ctx.context.returned;
+        if (isAPIError(devuelto) && devuelto.statusCode >= 500) console.error('[alumna-auth] una ruta respondió con error:', errorSummary(devuelto));
+        if (ctx.path === '/sign-in/email') {
+          // `returned` es el APIError cuando la ruta lanzó (better-auth/dist/api/dispatch.mjs).
+          // El fallo ya quedó apartado en el `before`: si fue «no coinciden», se queda; si no (entró, cuenta en pausa con
+          // la correcta, correo mal escrito), se devuelve. Entrar bien, además, borra los fallos de ese correo.
+          const peticion = peticiones.getStore();
+          if (peticion) peticion.apartado = undefined;
+          const codigo = (ctx.context.returned as { body?: { code?: unknown } } | undefined)?.body?.code;
+          if (codigo === 'INVALID_EMAIL_OR_PASSWORD') return;
+          fallos.release(correoDe(ctx.body), ipDe(ctx));
+          if (ctx.context.newSession) fallos.clear(correoDe(ctx.body));
+          return;
+        }
+        // Entró con código: el pase de 15 minutos para poner o cambiar la contraseña desde esta sesión (spec, §2).
+        if (ctx.path === '/sign-in/email-otp' && ctx.context.newSession) {
+          const { session, user } = ctx.context.newSession;
+          await crearPase(database, session.id, user.id);
+        }
+      }),
     },
     plugins: [
       emailOTP({
@@ -211,16 +323,24 @@ export function createAlumnaAuth(database: Db, opts: { codeLimiter?: CodeLimiter
         changeEmail: { enabled: true, verifyCurrentEmail: false },
         ...(fixed ? { generateOTP: () => fixed } : {}),
         sendVerificationOTP: async ({ email, otp, type }) => {
-          const make = type === 'sign-in' ? codeEmail : type === 'change-email' ? emailChangeCodeEmail : null;
-          if (!make) return;
+          // forget-password es el código de Tu cuenta › Contraseña: solo nace en requestPasswordResetEmailOTP, desde el
+          // servidor (src/lib/alumna/contrasena.ts); por HTTP su ruta está cerrada y hooks.before solo deja pedir sign-in.
+          if (type !== 'sign-in' && type !== 'change-email' && type !== 'forget-password') return;
           try {
             const footer = await loadEmailFooter(database);
-            await sendEmail({ to: email, ...make({ code: otp, minutes: CODE_MINUTES, footer, assetsBase: emailAssetsBase() }) });
+            const base = { code: otp, minutes: CODE_MINUTES, footer, assetsBase: emailAssetsBase() };
+            const msg =
+              type === 'sign-in'
+                ? codeEmail(base)
+                : type === 'change-email'
+                  ? emailChangeCodeEmail(base)
+                  : passwordCodeEmail({ ...base, tiene: await tieneContrasenaPorCorreo(database, email) });
+            await sendEmail({ to: email, ...msg });
           } catch (err) {
             // La ruta responde 200 de todos modos (Better Auth no revela si salió) y la pantalla ofrece «Reenviar».
             // Solo el tipo de error: su mensaje puede traer el cuerpo de la respuesta del proveedor (con el correo).
             // No se relanza: Better Auth lo atraparía y su registro escribiría el error completo, con ese mensaje.
-            const what = type === 'sign-in' ? 'el código para entrar' : 'el código para cambiar el correo';
+            const what = type === 'sign-in' ? 'el código para entrar' : type === 'change-email' ? 'el código para cambiar el correo' : 'el código para la contraseña';
             console.error(`[correo] no salió ${what} de una alumna`, err instanceof Error ? err.name : 'error desconocido');
           }
         },
@@ -229,15 +349,46 @@ export function createAlumnaAuth(database: Db, opts: { codeLimiter?: CodeLimiter
       nextCookies(),
     ],
   });
+
+  // Por HTTP (la ruta de src/app/api/alumna/auth y las pruebas) todo pasa por aquí.
+  const handler = auth.handler;
+  auth.handler = (request: Request) => {
+    const peticion: Peticion = {};
+    return peticiones.run(peticion, async () => {
+      try {
+        return await handler(request);
+      } catch (err) {
+        // Solo llegan aquí los errores que no son de Better Auth (onAPIError.throw): solo su tipo y su código (safe-log.ts).
+        console.error('[alumna-auth] falló una petición:', errorSummary(err));
+        return new Response(null, { status: 500, statusText: 'Internal Server Error' });
+      } finally {
+        // El `after` no corrió: el intento apartado no fue un «no coinciden» y no cuenta (spec, §7).
+        if (peticion.apartado) fallos.release(peticion.apartado.email, peticion.apartado.ip);
+      }
+    });
+  };
+  // `fetch` es el mismo `handler` de Better Auth: sin esto se saltaría la envoltura.
+  auth.fetch = auth.handler;
+  return auth;
 }
 
 export type AlumnaAuth = ReturnType<typeof createAlumnaAuth>;
 
 const globalForAuth = globalThis as unknown as { __lumaAlumnaAuth?: AlumnaAuth };
+const globalForLimites = globalThis as unknown as { __lumaAlumnaLimites?: { codigos: CodeLimiter; contrasena: ContrasenaLimites } };
+
+/** Un solo juego de límites en memoria: Better Auth y las acciones de la contraseña cuentan en los mismos. */
+export function limitesDeLaAlumna() {
+  return (globalForLimites.__lumaAlumnaLimites ??= {
+    codigos: createCodeLimiter({ perIp: codesPerIp() }),
+    contrasena: createContrasenaLimites({ pruebas: !!fixedCode() }),
+  });
+}
 
 /** Se crea la primera vez que se usa, no al importar: así `next build` no necesita las variables de entorno. */
 export function getAlumnaAuth(): AlumnaAuth {
-  return (globalForAuth.__lumaAlumnaAuth ??= createAlumnaAuth(db));
+  const l = limitesDeLaAlumna();
+  return (globalForAuth.__lumaAlumnaAuth ??= createAlumnaAuth(db, { codeLimiter: l.codigos, fallos: l.contrasena.fallos }));
 }
 
 export const alumnaAuth: AlumnaAuth = new Proxy({} as AlumnaAuth, {

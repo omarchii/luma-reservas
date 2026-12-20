@@ -80,7 +80,7 @@ export function DespuesCelular({ clases, coachDe, today }: { clases: MiClase[]; 
   return (
     <section aria-labelledby="despues-t" className="flex flex-col rounded-[24px] border border-transparent bg-(--a-card) p-4 shadow-(--a-card-shadow)">
       <div className="mb-3 flex items-center justify-between gap-3">
-        <h2 id="despues-t" className="font-heading text-[20px] leading-6 font-normal">
+        <h2 id="despues-t" className="font-heading text-(length:--a-l-h3) leading-6 font-normal">
           Después
         </h2>
         <span className="grid h-7 min-w-7 place-items-center rounded-full px-2 text-sm leading-[21px] font-medium shadow-[inset_0_0_0_1px_rgb(44_44_44/0.2)]">{clases.length}</span>
@@ -127,7 +127,7 @@ export function ClaseBoleto({ c, coach, today, cancelarHoras }: Props) {
         <CoachAvatar coach={coach} size="m" className="rounded-t-full rounded-b-[8px]" />
         <span className="flex min-w-0 flex-col gap-[3px]">
           <span className={ET}>{diaCorto(c.date, today)}</span>
-          <Hora time={c.time} className="text-[24px] leading-[1.1]" />
+          <Hora time={c.time} className="text-(length:--a-l-h2) leading-[1.1]" />
           <span className="text-sm leading-[1.45] text-(--a-txt2)">Con {coach.short}</span>
           <Pastilla c={c} cancelarHoras={cancelarHoras} />
         </span>

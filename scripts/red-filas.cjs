@@ -19,6 +19,10 @@ const LADOS = {
       { nombre: 'capturas-paginas.alumna.ts', minutos: 0.9 },
       { nombre: 'capturas.alumna.ts', minutos: 0.8 },
       { nombre: 'capturas-4c.alumna.ts', minutos: 4.5 }, // las de 768, 360, 1024 y 1440 (2026-12-11)
+      // El acceso con la escena del dibujo (scripts/e2e-datos-escena-acceso.ts): el Horario de detrás de Entrar y de «Crea tu
+      // cuenta», y la Sofía de Tu cuenta y del caso 15. Sus datos cambiarían las fotos de las demás (coaches, clases, fotos
+      // de equipo): va sola, en su contenedor y con su base. Minutos por medir en la primera corrida.
+      { nombre: 'capturas-acceso.alumna.ts', minutos: 2, env: { CAPTURAS_ESCENA_ACCESO: '1', CAPTURAS_ESCENA_C15: '1' } },
     ],
     // El reparto de la CI. Minutos medidos en la CI (computadora / teléfono): 2d 5,8 / 6,2; 2e 3,0 / 2,0;
     // 2e-avisos 1,6 / 1,5; 2f 1,4 / 1,5; 2c 1,1 / 1,3; tres-puntos 1,0 / 0,1; páginas 0,4 / 0,4; capturas 0,4 / 0,4.
@@ -36,6 +40,7 @@ const LADOS = {
       { archivos: ['capturas-2c.alumna.ts', 'capturas-2e-avisos.alumna.ts'] },
       { archivos: ['capturas-2f.alumna.ts', 'capturas-paginas.alumna.ts', 'capturas-tres-puntos.alumna.ts', 'capturas.alumna.ts'] },
       { archivos: ['capturas-4c.alumna.ts'] },
+      { archivos: ['capturas-acceso.alumna.ts'] }, // con la escena del dibujo (env en `piezas`); sola, para no mover otras fotos
     ],
   },
   panel: {

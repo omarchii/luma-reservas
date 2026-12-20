@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { CampanaPc } from '@/components/alumna/avisos/campana';
 import { CabeceraCel } from '@/components/alumna/cabecera-cel';
 import { ET } from '@/components/alumna/et';
+import { ContrasenaCuenta, ContrasenaRenglon } from '@/components/alumna/cuenta/contrasena';
 import { PaqueteFichas } from '@/components/alumna/cuenta/fichas';
 import { MosaicoMenu } from '@/components/alumna/cuenta/mosaico';
 import { TarjetaCelular } from '@/components/alumna/cuenta/tarjeta-celular';
@@ -11,7 +12,8 @@ import { ProximaClase } from '@/components/alumna/proxima-clase';
 import { AppColumns } from '@/components/alumna/shell';
 import { SignOutButton } from '@/components/alumna/sign-out-button';
 import { db } from '@/db';
-import { datosItem, menuGroups } from '@/lib/alumna/menu';
+import { CONTRASENA_ID, datosItem, menuGroups } from '@/lib/alumna/menu';
+import { tieneContrasena } from '@/lib/alumna/contrasena-base';
 import { loadProxima } from '@/lib/alumna/rail';
 import { loadSaldoHoy } from '@/lib/alumna/saldo-hoy';
 import { requireAlumna } from '@/lib/alumna/session';
@@ -36,7 +38,8 @@ const FILA =
  */
 export default async function CuentaPage() {
   const alumna = await requireAlumna();
-  const [saldo, { proxima }] = await Promise.all([loadSaldoHoy(alumna.id), loadProxima(db, alumna.id, new Date())]);
+  // Si ya tiene contraseña (hay fila `credential`): el renglón dice «Cambiarla»; si no, «Crear una» (`k-cta-*`).
+  const [saldo, { proxima }, tiene] = await Promise.all([loadSaldoHoy(alumna.id), loadProxima(db, alumna.id, new Date()), tieneContrasena(db, alumna.id)]);
   const datos = datosItem();
   const nombre = [alumna.name, alumna.lastName].filter(Boolean).join(' ');
 
@@ -46,90 +49,100 @@ export default async function CuentaPage() {
         {alumna.name.slice(0, 1).toUpperCase()}
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <b className="font-heading text-[24px] leading-[1.1] font-normal [overflow-wrap:anywhere] lg:text-[20px] lg:leading-6">{nombre}</b>
-        <span className="text-sm text-(--a-txt2) [overflow-wrap:anywhere]">{alumna.email}</span>
-        {alumna.phone ? <span className="hidden text-sm text-(--a-txt2) lg:block">{phoneWithCode(alumna.phone)}</span> : null}
+        <b className="font-heading text-(length:--a-l-h2) leading-[1.1] font-normal [overflow-wrap:anywhere] lg:text-[20px] lg:leading-6">{nombre}</b>
+        {/* En computadora, el correo y el teléfono en un renglón, cortados con «…» si no caben (`.ln.pc .cu-yt .ch`, `k-cta-1024`). */}
+        <span className="text-sm text-(--a-txt2) [overflow-wrap:anywhere] lg:truncate">{alumna.email}</span>
+        {alumna.phone ? <span className="hidden text-sm text-(--a-txt2) lg:block lg:truncate">{phoneWithCode(alumna.phone)}</span> : null}
       </span>
     </>
   );
 
   return (
     <AppColumns>
-      <CabeceraCel />
-      {/* En celular el título es el nombre de abajo: el h1 queda solo para el lector de pantalla. En computadora, el
-          renglón del título con la campana al final (`ponCamp` del diseño). */}
-      <header className="contents lg:flex lg:flex-row lg:items-end lg:justify-between lg:gap-4">
-        <div className="contents lg:flex lg:flex-col lg:gap-1.5">
-          <p className={cn(ET, 'hidden lg:block')}>Hola, {alumna.name}</p>
-          <h1 className="sr-only font-heading leading-[1.1] tracking-[-0.025em] lg:not-sr-only lg:text-[40px]">Tu cuenta</h1>
-        </div>
-        <CampanaPc />
-      </header>
-
-      {/* Todo lo de abajo va junto: 22 px entre partes en celular (26 hasta «Cerrar sesión») y 16 en computadora. */}
-      <div className="flex flex-col gap-[22px] lg:gap-4">
-        {/* Celular: tu nombre con tu inicial. */}
-        <div className="flex items-center gap-3.5 lg:hidden">{yo}</div>
-
-        {/* Computadora, arriba: tú (lleva a Mis datos cuando existe) y tu paquete. */}
-        <div className="grid gap-4 lg:grid-cols-[5fr_7fr] lg:items-stretch">
-          {datos ? (
-            <Link href={datos.href} aria-label={`Mis datos: ${nombre}`} className="hidden items-center gap-4 rounded-[24px] bg-(--a-card) p-5 shadow-(--a-card-shadow) outline-none focus-visible:ring-2 focus-visible:ring-ink lg:flex">
-              {yo}
-              <span className="flex shrink-0 items-center gap-1 text-sm font-medium">
-                Mis datos
-                <ChevronRight aria-hidden className="size-5 text-(--a-txt2)" strokeWidth={1.6} />
-              </span>
-            </Link>
-          ) : (
-            <div className="hidden items-center gap-4 rounded-[24px] bg-(--a-card) p-5 shadow-(--a-card-shadow) lg:flex">{yo}</div>
-          )}
-          <PaqueteFichas saldo={saldo} />
-        </div>
-
-        <MosaicoMenu />
-
-        {/* Celular: el menú por grupos. */}
-        {menuGroups().map((group) => (
-          <section key={group.id} aria-labelledby={`grupo-${group.id}`} className="flex flex-col gap-2.5 lg:hidden">
-            <h2 id={`grupo-${group.id}`} className="px-1 font-sans text-xs leading-[18px] font-semibold tracking-[.2em] text-(--a-txt2) uppercase">
-              {group.label}
-            </h2>
-            {/* `.cu-l.tj` y `.cf` de la línea (a-cta-390 de la 3e): 2 px arriba y abajo; cada renglón con 12 arriba y abajo,
-                y su línea arriba, metida 16 por lado (`::before`: el renglón se toca y se pinta de orilla a orilla). Con su
-                borde de 1 px transparente (`--l-borde`, como las de Mis datos) y a 10 de su etiqueta (`.cu-g`; 4c, grupo 9). */}
-            <div className="overflow-hidden rounded-[24px] border border-transparent bg-(--a-card) py-0.5 shadow-(--a-card-shadow)">
-              {group.items.map((item) => (
-                <Link key={item.id} href={item.href} className={cn(FILA, item.soloSinInstalar && SOLO_SIN_INSTALAR)}>
-                  <span aria-hidden className="grid w-6 shrink-0 place-items-center">
-                    <item.icon className="size-5" strokeWidth={1.6} />
-                  </span>
-                  <span className="flex min-w-0 flex-1 flex-col gap-px">
-                    <span className="font-medium">{item.title}</span>
-                    {/* Un renglón, cortado con «…» si no cabe (`h-cta-360`). */}
-                    <span className="truncate text-sm leading-[1.45] text-(--a-txt2)">{item.detail}</span>
-                  </span>
-                  <ChevronRight aria-hidden className="size-[18px] shrink-0 text-(--a-txt2)" strokeWidth={1.6} />
-                </Link>
-              ))}
-            </div>
-          </section>
-        ))}
-
-        {/* Computadora, abajo: tu próxima clase (si tienes) junto a «LÜMA en tu celular». */}
-        <div className={cn('hidden gap-4 lg:grid', proxima ? 'lg:grid-cols-[5fr_7fr]' : 'lg:grid-cols-1')}>
-          {proxima ? <ProximaClase proxima={proxima} idTitulo="cuenta-proxima" nivel="h2" /> : null}
-          <TarjetaCelular />
-        </div>
-
-        <div className="flex flex-col gap-3 mt-1 lg:flex-row lg:items-center lg:gap-4">
-          {/* En computadora, a la medida de su texto (`.btn.sec` de a-cta-1280: 32 por lado). */}
-          <div className="lg:w-fit lg:max-w-64 lg:shrink-0">
-            <SignOutButton />
+      {/* El renglón «Contraseña» (aquí y en el mosaico) abre su hoja: la hoja y su aviso de «Listo» viven en `ContrasenaCuenta`. */}
+      <ContrasenaCuenta tiene={tiene} correo={alumna.email}>
+        <CabeceraCel />
+        {/* En celular el título es el nombre de abajo: el h1 queda solo para el lector de pantalla. En computadora, el
+            renglón del título con la campana al final (`ponCamp` del diseño). */}
+        <header className="contents lg:flex lg:flex-row lg:items-end lg:justify-between lg:gap-4">
+          <div className="contents lg:flex lg:flex-col lg:gap-1.5">
+            <p data-apaga-con-aviso="pc" className={cn(ET, 'hidden lg:block')}>Hola, {alumna.name}</p>
+            <h1 className="sr-only font-heading leading-[1.1] tracking-[-0.025em] lg:not-sr-only lg:text-[40px]">Tu cuenta</h1>
           </div>
-          <p className="hidden text-sm text-(--a-txt2) [overflow-wrap:anywhere] lg:block">Entraste con {alumna.email}</p>
+          <CampanaPc />
+        </header>
+
+        {/* Todo lo de abajo va junto: 22 px entre partes en celular (26 hasta «Cerrar sesión») y 16 en computadora. */}
+        <div className="flex flex-col gap-[22px] lg:gap-4">
+          {/* Celular: tu nombre con tu inicial. */}
+          <div className="flex items-center gap-3.5 lg:hidden">{yo}</div>
+
+          {/* Computadora, arriba: tú (lleva a Mis datos cuando existe) y tu paquete, con su borde de 1 px transparente (`.tj` del
+              dibujo, como las del mosaico): 150 de alto y el mosaico en 302 a 1280 (acceso, página 2, `k-cta-1280`). Columnas con
+              `minmax(0,…)` (`.cu2-a`): el correo cortado en un renglón no ensancha la de la izquierda. */}
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-stretch">
+            {datos?.href ? (
+              <Link href={datos.href} aria-label={`Mis datos: ${nombre}`} className="hidden items-center gap-4 rounded-[24px] border border-transparent bg-(--a-card) p-5 shadow-(--a-card-shadow) outline-none focus-visible:ring-2 focus-visible:ring-ink lg:flex">
+                {yo}
+                <span className="flex shrink-0 items-center gap-1 text-sm font-medium">
+                  Mis datos
+                  <ChevronRight aria-hidden className="size-5 text-(--a-txt2)" strokeWidth={1.6} />
+                </span>
+              </Link>
+            ) : (
+              <div className="hidden items-center gap-4 rounded-[24px] border border-transparent bg-(--a-card) p-5 shadow-(--a-card-shadow) lg:flex">{yo}</div>
+            )}
+            <PaqueteFichas saldo={saldo} />
+          </div>
+
+          <MosaicoMenu />
+
+          {/* Celular: el menú por grupos. */}
+          {menuGroups().map((group) => (
+            <section key={group.id} aria-labelledby={`grupo-${group.id}`} className="flex flex-col gap-2.5 lg:hidden">
+              <h2 id={`grupo-${group.id}`} className="px-1 font-sans text-xs leading-[18px] font-semibold tracking-[.2em] text-(--a-txt2) uppercase">
+                {group.label}
+              </h2>
+              {/* `.cu-l.tj` y `.cf` de la línea (a-cta-390 de la 3e): 2 px arriba y abajo; cada renglón con 12 arriba y abajo,
+                  y su línea arriba, metida 16 por lado (`::before`: el renglón se toca y se pinta de orilla a orilla). Con su
+                  borde de 1 px transparente (`--l-borde`, como las de Mis datos) y a 10 de su etiqueta (`.cu-g`; 4c, grupo 9). */}
+              <div className="overflow-hidden rounded-[24px] border border-transparent bg-(--a-card) py-0.5 shadow-(--a-card-shadow)">
+                {group.items.map((item) =>
+                  item.id === CONTRASENA_ID || !item.href ? (
+                    <ContrasenaRenglon key={item.id} como="fila" className={FILA} />
+                  ) : (
+                    <Link key={item.id} href={item.href} className={cn(FILA, item.soloSinInstalar && SOLO_SIN_INSTALAR)}>
+                      <span aria-hidden className="grid w-6 shrink-0 place-items-center">
+                        <item.icon className="size-5" strokeWidth={1.6} />
+                      </span>
+                      <span className="flex min-w-0 flex-1 flex-col gap-px">
+                        <span className="font-medium">{item.title}</span>
+                        {/* Un renglón, cortado con «…» si no cabe (`h-cta-360`). */}
+                        <span className="truncate text-sm leading-[1.45] text-(--a-txt2)">{item.detail}</span>
+                      </span>
+                      <ChevronRight aria-hidden className="size-[18px] shrink-0 text-(--a-txt2)" strokeWidth={1.6} />
+                    </Link>
+                  ),
+                )}
+              </div>
+            </section>
+          ))}
+
+          {/* Computadora, abajo: tu próxima clase (si tienes) junto a «LÜMA en tu celular». */}
+          <div className={cn('hidden gap-4 lg:grid', proxima ? 'lg:grid-cols-[5fr_7fr]' : 'lg:grid-cols-1')}>
+            {proxima ? <ProximaClase proxima={proxima} idTitulo="cuenta-proxima" nivel="h2" /> : null}
+            <TarjetaCelular />
+          </div>
+
+          <div className="flex flex-col gap-3 mt-1 lg:flex-row lg:items-center lg:gap-4">
+            {/* En computadora, a la medida de su texto (`.btn.sec` de a-cta-1280: 32 por lado). */}
+            <div className="lg:w-fit lg:max-w-64 lg:shrink-0">
+              <SignOutButton />
+            </div>
+            <p className="hidden text-sm text-(--a-txt2) [overflow-wrap:anywhere] lg:block">Entraste con {alumna.email}</p>
+          </div>
         </div>
-      </div>
+      </ContrasenaCuenta>
     </AppColumns>
   );
 }

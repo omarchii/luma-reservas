@@ -264,3 +264,18 @@ test('si se fue el internet y el reintento choca en esa hora, dice que puede ser
     await deshacer();
   }
 });
+
+test('«Todos los …»: la pista sale bajo el boleto y el boleto dice el día que se repite, sin guardar (crítica 1, F2·2)', async ({ page }) => {
+  const d = datosClases();
+  const h = await abrirDesdeElDia(page, d.agregar.dia);
+  const dia = d.agregar.nombre.split(' ')[0];
+  const todos = `Todos los ${dia.endsWith('s') ? dia : `${dia}s`}`;
+  const cada = h.getByRole('radiogroup', { name: 'Cada cuándo' });
+  await expect(cada.getByRole('radio', { name: 'Solo esta semana' })).toBeChecked();
+  await cada.getByRole('radio', { name: todos }).click();
+  await expect(h.locator('[data-boleto]')).toContainText(todos);
+  // Sin ícono arriba ni «Es solo esta vez…».
+  await expect(h.getByText('Es solo esta vez; el horario fijo va en Ajustes.')).toHaveCount(0);
+  await h.getByRole('button', { name: 'Cerrar' }).click();
+  await expect(h).toBeHidden();
+});
