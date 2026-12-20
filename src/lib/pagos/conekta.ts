@@ -1,0 +1,272 @@
+import { TOPE_RECHAZOS_HORA } from '@/lib/compra/estado';
+import { ORIGENES_CONEKTA, avisoDeConekta, estadoDeOrden } from './conekta-traduce';
+import { CobroEnProcesoError, FirmaInvalidaError, PasarelaLentaError, sinOrigenes, type Capacidades, type CobroCreado, type Conductor, type EstadoCobro, type OrigenesPasarela, type PantallaCobro, type PedidoCobro } from './tipos';
+
+/**
+ * El conductor de Conekta (spec 3b §12; research/tecnica/conekta-seccion-12.md). Con `fetch`, sin su paquete de npm
+ * (decisión 3). La tarjeta la escribe la alumna en la pieza o en la página de Conekta: nunca pasa por aquí (spec 3b §11.3).
+ * No pide 3D Secure (decisión 8: sin `three_ds_mode`) y no reembolsa (decisión 2).
+ *
+ * Fuentes (developers.conekta.com, con la fecha de cada página):
+ * - `POST /orders`, su respuesta, `bearerAuth`, `customer_info` (`name`, `email`, `phone` obligatorios), centavos y
+ *   `checkout.expires_at` «from 5 minutes to 365 days»: /reference/createorder (2026-12-15);
+ * - `checkout.id` como `checkoutRequestId` de la pieza: /docs/componente-de-pago (2026-12-04);
+ * - la orden por su id, sus `charges` y el 404 «not found entity»: /reference/getorderbyid (2026-12-15);
+ * - buscar por `external_reference` (exacta, no única; `data` con `has_more`, 20 por omisión, sin orden escrito):
+ *   /reference/getorders (2026-12-15);
+ * - cancelar (solo sin cargos pagados): /docs/cancelar-una-orden (2026-09-24); sus respuestas 200, 401, 402, 404, 428 y
+ *   500: /reference/cancelorder (2026-12-15);
+ * - el error `{ object: 'error', type, log_id, details[] }`: /reference/errores (2026-07-27);
+ * - la versión: /changelog/version-230.
+ * Lo que no está escrito se trata del lado seguro y lo confirma Q4a (plan del 3b, Tarea Q2, «Lo que no está documentado»).
+ */
+export type ConfigConekta = {
+  llavePrivada: string;
+  llavePublica: string;
+  /** La llave pública del aviso, en PEM (la da `POST /webhook_keys`). */
+  llaveAviso: string;
+  /** El de las llaves. Se revisa contra `livemode` de cada orden que contesta (plan, Cambios al contrato Q1 a F2, 7). */
+  modo: 'prueba' | 'real';
+  /** `embebido`: la pieza dentro de Pago (`Integration`). `redirigido`: la página de Conekta (`HostedPayment`), el plan B. */
+  pantalla: 'embebido' | 'redirigido';
+};
+
+export const BASE_CONEKTA = 'https://api.conekta.io';
+export const VERSION_CONEKTA = 'application/vnd.conekta-v2.3.0+json';
+export const SIN_REEMBOLSOS = 'Los reembolsos se hacen en el panel de Conekta hasta el 3d.';
+/**
+ * Cuánto se cree que Conekta guarda la clave contra repetidos. No está publicado (investigación, renglón 11): corta a
+ * propósito, porque pasada la ventana `pedirCobro` consulta la orden antes de pedir otra. Q4a la prueba a los 61 minutos
+ * (punto 8): si da la misma orden, 1 hora está bien; si da otra, se baja esta ventana. Y la pregunta 12 a Conekta.
+ */
+export const VENTANA_CLAVE_CONEKTA_HORAS = 1;
+/** Si tras un rechazo se paga otra vez en el mismo checkout (renglón 4: no está escrito). Q4a lo confirma y lo pasa a true. */
+export const REINTENTO_MISMO_COBRO = false;
+/** Más que `TOPE_PASARELA_MS` (10 s, que corta antes con `conTope`): esto solo libera la conexión. */
+const ESPERA_FETCH_MS = 15_000;
+/** `checkout.expires_at` va «from 5 minutes to 365 days» (createorder, 2026-12-15): con menos, no se llama (revisión, hallazgo 8). 30 s de holgura por el reloj. */
+const VENCE_MINIMO_MS = 5 * 60_000 + 30_000;
+/** Sale de los ejemplos de su referencia, no de una regla escrita: Q4a, punto 7, la prueba entera con ids reales (revisión, hallazgo 10). */
+const ORDEN_ID = /^ord_[A-Za-z0-9]+$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const NO_EXISTE: EstadoCobro = { estado: 'no_existe', referencia: null, montoCents: null, moneda: null, detalle: null, cobradoEn: null, codigoFallo: null };
+/** Órdenes que ya no se pueden pagar, si además no traen ningún cargo vivo (docs/order, 2026-11-26). */
+const ORDEN_MUERTA = new Set(['canceled', 'voided', 'expired']);
+/**
+ * La misma regla que `NO_COBRARON` y `hayVivo` de `conekta-traduce.ts` (decisión 9 de la sesión 2): un cargo es vivo (cobró
+ * o puede cobrar) salvo con uno de estos estados, y una lista que no se sabe entera cuenta como con un cargo vivo. Si una
+ * cambia, cambia la otra (las pruebas de los dos archivos lo cubren).
+ */
+const CARGO_NO_COBRO = new Set(['declined', 'unsuccessfully_paid', 'canceled', 'expired', 'voided']);
+
+/** Conekta contestó con un error. El mensaje lleva el estado y el tipo, nunca la llave ni datos de la alumna. */
+export class ConektaError extends Error {
+  constructor(
+    readonly status: number,
+    readonly tipo: string | null,
+  ) {
+    super(`Conekta respondió ${status}${tipo ? ` (${tipo})` : ''}`);
+    this.name = 'ConektaError';
+  }
+}
+
+type Obj = Record<string, unknown>;
+const obj = (v: unknown): Obj | null => (v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : null);
+const texto = (v: unknown): string | null => (typeof v === 'string' && v.length > 0 ? v : null);
+const copiaOrigenes = (o: OrigenesPasarela): OrigenesPasarela => ({ script: [...o.script], frame: [...o.frame], connect: [...o.connect], img: [...o.img], form: [...o.form] });
+
+/** Sin ningún cargo que cobró o puede cobrar, con la lista completa (`has_more: false` y todos legibles). */
+function sinCargosVivos(orden: Obj): boolean {
+  const lista = obj(orden.charges);
+  const data = lista?.data;
+  if (!Array.isArray(data) || lista?.has_more !== false) return false;
+  return data.every((c) => {
+    const cargo = obj(c);
+    return cargo !== null && CARGO_NO_COBRO.has(String(cargo.status));
+  });
+}
+
+export function conductorConekta(cfg: ConfigConekta, opts: { fetch?: typeof fetch; base?: string; ahora?: () => Date } = {}): Conductor {
+  const base = opts.base ?? BASE_CONEKTA;
+  const ahora = opts.ahora ?? (() => new Date());
+  const f: typeof fetch = opts.fetch ?? ((entrada, init) => fetch(entrada, init));
+
+  async function llamar(metodo: 'GET' | 'POST', ruta: string, cuerpo?: unknown, clave?: string): Promise<{ status: number; o: Obj | null }> {
+    const headers: Record<string, string> = { Accept: VERSION_CONEKTA, 'Accept-Language': 'es', Authorization: `Bearer ${cfg.llavePrivada}` };
+    if (cuerpo !== undefined) headers['Content-Type'] = 'application/json';
+    if (clave) headers['Idempotency-Key'] = clave;
+    let r: Response;
+    try {
+      r = await f(`${base}${ruta}`, { method: metodo, headers, body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo), signal: AbortSignal.timeout(ESPERA_FETCH_MS), cache: 'no-store' });
+    } catch (e) {
+      const nombre = (e as { name?: unknown } | null)?.name;
+      if (nombre === 'TimeoutError' || nombre === 'AbortError') throw new PasarelaLentaError(ESPERA_FETCH_MS);
+      throw e;
+    }
+    // El cuerpo nunca se registra: una orden trae el nombre, el correo y el celular de la alumna.
+    return { status: r.status, o: obj(await r.json().catch(() => null)) };
+  }
+
+  function exigirOk(r: { status: number; o: Obj | null }): Obj {
+    if (r.status < 200 || r.status >= 300 || !r.o) throw new ConektaError(r.status, texto(r.o?.type));
+    return r.o;
+  }
+
+  /**
+   * Una orden que se puede creer: del modo de `CONEKTA_MODO` y, si se pidió una, esa misma. Sin `livemode` no se sabe de
+   * qué modo es y no se fía (createorder y getorderbyid lo traen en la orden; Conekta usa el prefijo `key_` en los dos modos).
+   */
+  function revisarOrden(o: Obj, referencia?: string): Obj {
+    if (o.livemode !== (cfg.modo === 'real')) throw new Error('La orden de Conekta no es del modo que dice CONEKTA_MODO');
+    if (referencia !== undefined && o.id !== referencia) throw new Error('Conekta contestó con otra orden');
+    return o;
+  }
+
+  async function orden(referencia: string): Promise<Obj> {
+    return revisarOrden(exigirOk(await llamar('GET', `/orders/${referencia}`)), referencia);
+  }
+
+  function pantallaDe(o: Obj): PantallaCobro {
+    const ch = obj(o.checkout);
+    const id = texto(ch?.id);
+    if (ch?.type === 'Integration' && id) return { tipo: 'embebido', datos: { checkoutRequestId: id, llavePublica: cfg.llavePublica, locale: 'es' } };
+    const url = texto(ch?.url);
+    if (ch?.type === 'HostedPayment' && url) {
+      // Una dirección mal formada no debe salir como `TypeError` (revisión, hallazgo 49): es una orden sin checkout.
+      let u: URL | null = null;
+      try {
+        u = new URL(url);
+      } catch {
+        u = null;
+      }
+      // Solo a Conekta: una respuesta alterada no debe mandar a la alumna a otra página.
+      if (u && u.protocol === 'https:' && (u.hostname === 'conekta.com' || u.hostname.endsWith('.conekta.com'))) return { tipo: 'redirigir', url };
+    }
+    throw new Error('La orden de Conekta no trae su checkout');
+  }
+
+  return {
+    proveedor: 'conekta',
+
+    capacidades(): Capacidades {
+      const embebido = cfg.pantalla === 'embebido';
+      return {
+        embebido,
+        applePay: false,
+        googlePay: false,
+        meses: false,
+        spei: false,
+        link: false,
+        huellaTarjeta: false, // investigación, renglón 8: Conekta no da huella ni BIN
+        reembolsoParcial: false, // no reembolsa hasta el 3d (decisión 2)
+        ventanaClaveHoras: VENTANA_CLAVE_CONEKTA_HORAS,
+        reintentoMismoCobro: REINTENTO_MISMO_COBRO,
+        // Redirigido: la página de Conekta se abre con una navegación completa y la de la compra no carga nada suyo (Cambios al contrato, 6).
+        origenes: embebido ? copiaOrigenes(ORIGENES_CONEKTA) : sinOrigenes(),
+        modo: cfg.modo,
+      };
+    },
+
+    async crearCobro(p: PedidoCobro): Promise<CobroCreado> {
+      if (p.forma !== 'tarjeta') throw new Error('Conekta, el 30, cobra solo con tarjeta');
+      if (!p.alumna?.correo) throw new Error('Conekta pide el nombre y el correo de la alumna');
+      // El celular va siempre, con el nombre y el correo (pregunta 8 del plan del 3b): sin él no se crea la orden.
+      if (!p.alumna.telefono) throw new Error('Conekta pide el celular de la alumna');
+      if (p.vence.getTime() - ahora().getTime() < VENCE_MINIMO_MS) throw new Error('A la compra le quedan menos de 5 minutos: Conekta no abre la orden');
+      const embebido = cfg.pantalla === 'embebido';
+      const checkout: Obj = { type: embebido ? 'Integration' : 'HostedPayment', allowed_payment_methods: ['card'], expires_at: Math.floor(p.vence.getTime() / 1000) };
+      if (!embebido) {
+        checkout.success_url = p.volverA;
+        checkout.failure_url = p.volverA;
+      }
+      if (REINTENTO_MISMO_COBRO) checkout.max_failed_retries = TOPE_RECHAZOS_HORA;
+      const o = revisarOrden(
+        exigirOk(
+          await llamar(
+            'POST',
+            '/orders',
+            {
+              currency: 'MXN',
+              customer_info: { name: p.alumna.nombre, email: p.alumna.correo, phone: p.alumna.telefono },
+              line_items: [{ name: p.descripcion.slice(0, 250), unit_price: p.montoCents, quantity: 1 }],
+              checkout,
+              metadata: { pago_id: p.pagoId },
+              external_reference: p.pagoId, // pregunta 7: así se encuentra la orden si la respuesta no llega
+            },
+            p.pagoId, // la clave contra repetidos es el id del pago (spec 3 §6): la misma clave, la misma orden
+          ),
+        ),
+      );
+      const referencia = texto(o.id);
+      if (!referencia || !ORDEN_ID.test(referencia) || texto(obj(o.metadata)?.pago_id) !== p.pagoId || o.amount !== p.montoCents || texto(o.currency)?.toUpperCase() !== 'MXN') {
+        throw new Error('Conekta devolvió una orden que no es de este pago');
+      }
+      return { referencia, pantalla: pantallaDe(o) };
+    },
+
+    async consultarCobro(q): Promise<EstadoCobro> {
+      if (q.referencia) {
+        if (!ORDEN_ID.test(q.referencia)) return { ...NO_EXISTE }; // no es de Conekta
+        // Un 404 de una orden que creamos no dice «no pagada» (llaves del otro modo, por ejemplo): lanza y cuenta como sin
+        // respuesta (getorderbyid, 2026-12-15, no dice cuándo da 404; revisión «Dinero: nunca suponer», hallazgo 5).
+        const o = await orden(q.referencia);
+        if (q.pagoId && texto(obj(o.metadata)?.pago_id) !== q.pagoId) throw new Error('La orden de Conekta no es de ese pago');
+        return estadoDeOrden(o);
+      }
+      if (!q.pagoId || !UUID.test(q.pagoId)) return { ...NO_EXISTE };
+      // Sin referencia (la respuesta de POST /orders no llegó): una sola búsqueda por nuestro id (pregunta 7; getorders,
+      // 2026-12-15). Nunca se reintenta POST /orders para buscarla: si no existía, la crearía.
+      const r = exigirOk(await llamar('GET', `/orders?external_reference=${encodeURIComponent(q.pagoId)}`));
+      if (r.has_more !== false || !Array.isArray(r.data)) throw new ConektaError(200, 'lista_que_no_se_entiende');
+      const ordenes = r.data.map(obj).filter((o): o is Obj => o !== null && ORDEN_ID.test(String(o.id)) && texto(obj(o.metadata)?.pago_id) === q.pagoId);
+      if (ordenes.length === 0) return { ...NO_EXISTE };
+      ordenes.forEach((o) => revisarOrden(o));
+      // Varias (la referencia no es única: un reintento pasada la clave): manda una pagada, luego una en curso, luego la más
+      // nueva. Una segunda pagada llega por su aviso y el 3a la manda a «Por revisar» (otra referencia, `aplicar.ts:145`).
+      const estados = ordenes.map((o) => ({ e: estadoDeOrden(o), creada: Number(o.created_at) || 0 }));
+      if (estados.length > 1) console.warn(`[conekta] ${estados.length} órdenes con el pago ${q.pagoId}`);
+      const una = estados.find((x) => x.e.estado === 'pagado') ?? estados.find((x) => x.e.estado === 'en_proceso') ?? [...estados].sort((x, y) => y.creada - x.creada)[0];
+      return una.e;
+    },
+
+    async cancelarCobro(referencia: string): Promise<boolean> {
+      if (!ORDEN_ID.test(referencia)) return false; // no es de Conekta
+      // Nunca se cancela sin consultar antes (pregunta 7; `CLAUDE.md`, «Dinero: nunca suponer»). Un error aquí lanza: no cancela.
+      const antes = await orden(referencia);
+      // Pagada, o con un cargo que cobró o puede cobrar, o con la lista de cargos desconocida o cortada: en proceso, no se
+      // cancela (decisiones 5 a 9 de la sesión 2). Gana aunque la orden diga cancelada o vencida (hallazgo 4).
+      if (estadoDeOrden(antes).estado === 'pagado' || !sinCargosVivos(antes)) throw new CobroEnProcesoError(referencia);
+      if (ORDEN_MUERTA.has(String(antes.payment_status))) return true; // ya no se puede pagar: nada que cancelar
+      const r = await llamar('POST', `/orders/${referencia}/cancel`);
+      // 428: «already a charge which is pending payment» (cancelorder, 2026-12-15): en curso, no se canceló.
+      if (r.status === 428) throw new CobroEnProcesoError(referencia);
+      // Solo un 200 cuya orden dice cancelada cuenta (cancelorder no dice qué estado deja; la guía, `voided` con tarjeta). Un 200
+      // con otro estado, un 404, un 402 o cualquier otro código no confirma nada: lanza, y `cancelarCobroDe` lo deja en
+      // seguimiento (revisión «Dinero: nunca suponer», hallazgo 2).
+      const o = revisarOrden(exigirOk(r), referencia);
+      if (!['canceled', 'voided'].includes(String(o.payment_status))) throw new ConektaError(r.status, 'cancelacion_sin_confirmar');
+      return true;
+    },
+
+    async pantallaDeCobro(referencia: string): Promise<PantallaCobro> {
+      // Manda el tipo de checkout de la orden, no `cfg.pantalla` de hoy: una orden creada redirigida sigue redirigida.
+      if (!ORDEN_ID.test(referencia)) throw new Error('La orden de Conekta no existe');
+      const r = await llamar('GET', `/orders/${referencia}`);
+      if (r.status === 404) throw new Error('La orden de Conekta no existe');
+      return pantallaDe(revisarOrden(exigirOk(r), referencia));
+    },
+
+    async reembolsar() {
+      throw new Error(SIN_REEMBOLSOS);
+    },
+    async consultarReembolso() {
+      throw new Error(SIN_REEMBOLSOS);
+    },
+
+    leerAviso() {
+      // Q3 escribe `verificarFirmaConekta`; hasta entonces ningún aviso pasa (Cambios al contrato, 9).
+      throw new FirmaInvalidaError('Sin revisar la firma de Conekta no se acepta ningún aviso');
+    },
+    traducirAviso: (raw: unknown) => avisoDeConekta(raw),
+  };
+}

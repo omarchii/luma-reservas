@@ -1,5 +1,5 @@
 import type { MotivoRechazo } from '@/db/schema';
-import { FirmaInvalidaError, type AvisoNormalizado, type DetallePago, type EstadoCobro } from './tipos';
+import { FirmaInvalidaError, type AvisoNormalizado, type DetallePago, type EstadoCobro, type OrigenesPasarela } from './tipos';
 
 /**
  * Lo que dice Conekta, traducido a lo que entiende el 3a. Puro: sin red ni base.
@@ -11,12 +11,6 @@ import { FirmaInvalidaError, type AvisoNormalizado, type DetallePago, type Estad
  * - dominios: no están publicados; salen del código del script oficial [C] (investigación, renglón 10).
  * Lo que Conekta no escribe se trata del lado seguro (nunca «no se cobró» sin saberlo) y lo confirma Q4a.
  */
-
-/**
- * Misma forma que `OrigenesPasarela` de `tipos.ts`, que todavía no existe (la agrega K3). Q2 cambia esta declaración por
- * el import (plan, «Cambios al contrato (Q1 a F2)», 16).
- */
-type OrigenesPasarela = { script: string[]; frame: string[]; connect: string[]; img: string[]; form: string[] };
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj | null => (v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : null);
