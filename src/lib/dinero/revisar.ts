@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, isNull } from 'drizzle-orm';
 import type { Db, DbOrTx, Tx } from '@/db';
 import {
   gatewayEvent,
@@ -139,6 +139,16 @@ export async function porRevisar(db: Db, e: Equipo): Promise<CosaPorRevisar[]> {
   puede(e, 'caja.ingresos');
   // Una sola lectura (repeatable read, sin escribir): cada fila y el dinero de su venta salen de la misma foto de la base.
   return db.transaction((tx) => leerPorRevisar(tx), { isolationLevel: 'repeatable read', accessMode: 'read only' });
+}
+
+/**
+ * Cuántas cosas esperan «Ya lo revisé» (el aviso del Inicio, H7; spec 3b §9). El mismo filtro que `porRevisar` (sin
+ * `reviewed_at`) y el mismo permiso (`caja.ingresos`): quien no lo tiene ve 0, no un error.
+ */
+export async function cuantasPorRevisar(db: DbOrTx, e: Equipo): Promise<number> {
+  if (!e.permissions.has('caja.ingresos')) return 0;
+  const [{ n }] = await db.select({ n: count() }).from(moneyReview).where(isNull(moneyReview.reviewedAt));
+  return n;
 }
 
 async function leerPorRevisar(tx: Tx): Promise<CosaPorRevisar[]> {

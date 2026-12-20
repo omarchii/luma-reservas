@@ -3,7 +3,7 @@ import { and, eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
 import { auditLog, gatewayEvent, moneyReview, sale, saleLine } from '@/db/schema';
-import { NOTA_LARGA, NOTA_VACIA, aRevisarTx, porRevisar, yaLoRevise, type Causa } from '@/lib/dinero/revisar';
+import { NOTA_LARGA, NOTA_VACIA, aRevisarTx, cuantasPorRevisar, porRevisar, yaLoRevise, type Causa } from '@/lib/dinero/revisar';
 import { SIN_PERMISO, type Equipo } from '@/lib/equipo/acceso';
 import { at, makeStudent, makeStudio } from './helpers/booking';
 import { createTestDb } from './helpers/db';
@@ -321,5 +321,24 @@ describe('yaLoRevise', () => {
     expect(frases).toEqual(
       ['Revisó un paquete sin entregar de Ana: Listo', 'Revisó una devolución de $500 a Ana que no salió: Listo', 'Revisó una devolución de $300 a Ana sin respuesta: Listo'].sort(),
     );
+  });
+});
+
+describe('cuantasPorRevisar', () => {
+  it('cuenta las abiertas; sin caja.ingresos, 0 (sin lanzar)', async () => {
+    const v = await pagada();
+    await alta({ kind: 'pago_de_mas', paymentId: v.paymentId, saleId: v.saleId });
+    expect(await cuantasPorRevisar(db, gerencia)).toBe(1);
+    // El mismo permiso que la lista: con solo caja.ingresos, la cuenta y la lista dicen lo mismo.
+    const soloIngresos = await makeEquipo(db, 'recepcion', { permissions: ['caja.ingresos'] });
+    expect(await cuantasPorRevisar(db, soloIngresos)).toBe((await porRevisar(db, soloIngresos)).length);
+    expect(await cuantasPorRevisar(db, await makeEquipo(db, 'coach'))).toBe(0);
+  });
+  it('las revisadas ya no cuentan', async () => {
+    const v = await pagada();
+    await alta({ kind: 'pago_de_mas', paymentId: v.paymentId, saleId: v.saleId });
+    const [f] = await porRevisar(db, gerencia);
+    await yaLoRevise(db, gerencia, { id: f.id, nota: 'Listo' }, LUEGO);
+    expect(await cuantasPorRevisar(db, gerencia)).toBe(0);
   });
 });
