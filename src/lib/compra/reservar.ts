@@ -14,7 +14,7 @@ import { cerrarLugarTx, lugarDeVenta, usarLugarTx } from './lugar';
  * su paquete. Nunca deshace el cobro ni el paquete: si no se puede, solo dice por qué. Devuelve claves, nunca textos.
  */
 
-export type PorQueNoReservo = 'sin_lugar' | 'clase_no_abierta' | 'ya_tenia' | 'cuenta_inactiva' | 'sin_paquete' | 'pago_tarde' | 'sin_clase' | 'sin_apartado';
+export type PorQueNoReservo = 'sin_lugar' | 'clase_no_abierta' | 'clase_movida' | 'ya_tenia' | 'cuenta_inactiva' | 'sin_paquete' | 'pago_tarde' | 'sin_clase' | 'sin_apartado';
 export type ResultadoReserva = { reservada: true; bookingId: string } | { reservada: false; porque: PorQueNoReservo; perdioLugar: boolean };
 
 /**
@@ -53,6 +53,11 @@ function sinReservaPorGuarda(motivo: string, ids: { saleId: string; holdId: stri
  * - `vencido` y el cobro es de antes de su cierre: pagó a tiempo y la noticia llegó tarde; se intenta, de preferencia en su
  *   reformer. El lugar se queda `vencido` (el CHECK de `usado` pide el cierre vacío): la pantalla lo sabe por la reserva.
  * - `vencido` con el cobro después de su cierre (`pago_tarde`), `soltado` o sin lugar (`sin_apartado`): solo el paquete.
+ *
+ * Nunca a una hora que no aceptó (spec 3b §5.7; Fable 2 de F1): si la clase ya no empieza a la hora que ella vio al apartar
+ * (`class_starts_at`), es `clase_movida` y solo el paquete, sin «perdió el lugar»: lo mismo que cuando el estudio la mueve
+ * con el lugar apartado (lo suelta con `clase_movida` y la entrega da `sin_apartado`). Pasa si el lugar ya había vencido
+ * cuando la movieron; con el lugar apartado, mover la clase ya lo soltó.
  */
 export async function reservarAlPagarTx(tx: Tx, input: { saleId: string; studentId: string; paidAt: Date }, now: Date): Promise<ResultadoReserva> {
   const [venta] = await tx.select({ classId: sale.classId }).from(sale).where(eq(sale.id, input.saleId));
@@ -69,6 +74,11 @@ export async function reservarAlPagarTx(tx: Tx, input: { saleId: string; student
   const apartado = hold.status === 'apartado';
 
   const noSe = async (porque: PorQueNoReservo): Promise<ResultadoReserva> => {
+    if (porque === 'clase_movida') {
+      // Como «Mover una clase» (`moveClassInTx`): soltado y sin ofrecer (los lugares libres los ofrece el reloj).
+      if (apartado) await cerrarLugarTx(tx, hold.id, { status: 'soltado', reason: 'clase_movida', ofrecer: false }, now);
+      return { reservada: false, porque, perdioLugar: false };
+    }
     if (porque === 'ya_tenia') {
       if (apartado) await cerrarLugarTx(tx, hold.id, { status: 'soltado', reason: 'reservo_aparte', ofrecer: true }, now);
       return { reservada: false, porque, perdioLugar: false };
@@ -96,6 +106,8 @@ export async function reservarAlPagarTx(tx: Tx, input: { saleId: string; student
     if (e instanceof UserFacingError) return noSe('ya_tenia');
     throw e;
   }
+  // Después de `ya_tenia` (una reserva suya en esa clase, a la hora nueva, dice más) y antes de mirar si está abierta.
+  if (cls.startsAt.getTime() !== hold.classStartsAt.getTime()) return noSe('clase_movida');
   try {
     assertBookable(cls, now, rules, await diasAbiertos(tx, cls.localDate));
   } catch (e) {

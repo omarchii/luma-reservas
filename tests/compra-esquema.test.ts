@@ -150,6 +150,11 @@ const DISPARADORES: [string, (tx: Tx, m: Mundo) => Promise<unknown>, string][] =
     const id = await lugarDePrueba(tx, lugar(m));
     await tx.update(paymentHold).set({ expiresAt: new Date(AHORA.getTime() + 3_600_000) }).where(eq(paymentHold.id, id));
   }, 'El lugar apartado no se edita: solo cambian su estado, su cierre y su reformer mientras sigue apartado.'],
+  // La hora de la clase que vio (Fable 2, F1) no cambia: la reserva al pagar la compara con la de la clase.
+  ['un lugar vencido al que se le cambia la hora de la clase que vio', async (tx, m) => {
+    const id = await lugarDePrueba(tx, lugar(m, { status: 'vencido' }));
+    await tx.update(paymentHold).set({ classStartsAt: new Date(AHORA.getTime() + 3_600_000) }).where(eq(paymentHold.id, id));
+  }, 'El lugar apartado no se edita: solo cambian su estado, su cierre y su reformer mientras sigue apartado.'],
   ['un lugar vencido al que se le cambia el reformer', async (tx, m) => {
     const id = await lugarDePrueba(tx, lugar(m, { status: 'vencido' }));
     await tx.update(paymentHold).set({ reformerId: studio.reformers[1].id }).where(eq(paymentHold.id, id));

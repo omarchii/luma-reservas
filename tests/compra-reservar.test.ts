@@ -303,6 +303,94 @@ describe('perdió el lugar: la misma regla que `estadoDeCompra` (G2, decisión 3
   });
 });
 
+/*
+ * Revisión de Fable antes de subir (F1, IMPORTANTE 2; spec 3b §5.7, «nunca queda reservada a una hora que no aceptó»):
+ * pagó con el lugar apartado, la pasarela calló, el reloj cerró el lugar `vencido` y el estudio movió la clase; al llegar
+ * el pago, la reserva no se hace a la hora nueva. Queda como cuando el estudio la mueve con el lugar apartado: el paquete
+ * sin reserva, «clase pendiente» con «el estudio cambió la hora», y no es «perdió el lugar».
+ */
+describe('la clase se movió después de apartar (Fable 2, F1)', () => {
+  const reservar = (saleId: string, paidAt: Date, now: Date) =>
+    inBookingTx(db, async (tx) => {
+      await lockClass(tx, clase);
+      return reservarAlPagarTx(tx, { saleId, studentId: ana, paidAt }, now);
+    });
+  const OCHO = at('2026-11-24', '08:00');
+  const NUEVE_Y_MEDIA = at('2026-11-24', '09:30');
+  /** Como lo deja «Mover una clase» (`moveClassInTx`): la hora nueva, cuándo se movió y la de origen. */
+  const moverA = (startsAt: Date, now: Date) =>
+    db
+      .update(classSession)
+      .set({ startsAt, movedAt: now, movedFrom: startsAt.getTime() === OCHO.getTime() ? null : OCHO })
+      .where(eq(classSession.id, clase));
+
+  it('el caso de Fable: paga al 9, el reloj cierra el lugar al 12, el estudio la mueve al 13 y el pago llega al 14: paquete sin reserva', async () => {
+    const c = await compraDePrueba(db, { studentId: ana, classId: clase, reformerId: r3(), now: NOW });
+    await vencerLugar(c.holdId!, min(12));
+    await moverA(NUEVE_Y_MEDIA, min(13));
+    expect(await pagar(c, min(9), min(14))).toMatchObject({ result: 'aplicado' });
+    expect(await reservas()).toEqual([]);
+    expect(await paquetes()).toHaveLength(1);
+    expect(await lugar(c.holdId!)).toEqual([{ status: 'vencido', closeReason: 'tiempo', bookingId: null }]);
+    // La misma pantalla que con el lugar soltado por `clase_movida` (spec §4): «clase pendiente», y no «perdió el lugar».
+    expect((await compraParaAlumna(db, ana, c.saleId, min(14)))?.vista).toMatchObject({ estado: 'pagada_clase_pendiente', porQuePerdio: 'clase_movida', claseDespues: 'reservar' });
+  });
+
+  it('su resultado: clase_movida, sin «perdió el lugar» (el aviso es compra_lista, como con el lugar soltado)', async () => {
+    const c = await compraDePrueba(db, { studentId: ana, classId: clase, reformerId: r3(), now: NOW });
+    await vencerLugar(c.holdId!, min(12));
+    await moverA(NUEVE_Y_MEDIA, min(13));
+    await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '12' }, NOW);
+    const r = await reservar(c.saleId, min(9), min(14));
+    expect(r).toEqual({ reservada: false, porque: 'clase_movida', perdioLugar: false });
+    expect(avisoDeCompra({ sinEntregar: 0, reserva: r, ventaCerrada: false, pagadoEn: min(9), cuentaActiva: true }, min(14))).toBe('compra_lista');
+  });
+
+  it('contraprueba: con la clase a la hora que vio, reserva como antes', async () => {
+    const c = await compraDePrueba(db, { studentId: ana, classId: clase, reformerId: r3(), now: NOW });
+    await vencerLugar(c.holdId!, min(12));
+    await pagar(c, min(9), min(14));
+    expect(await reservas()).toEqual([{ studentId: ana, reformerId: r3(), status: 'reservada' }]);
+    expect((await compraParaAlumna(db, ana, c.saleId, min(14)))?.vista.estado).toBe('pagada_con_reserva');
+  });
+
+  it('la movieron y la regresaron a la hora que vio: reserva (compara la hora, no si se movió)', async () => {
+    const c = await compraDePrueba(db, { studentId: ana, classId: clase, reformerId: r3(), now: NOW });
+    await vencerLugar(c.holdId!, min(12));
+    await moverA(NUEVE_Y_MEDIA, min(13));
+    await moverA(OCHO, min(13.5));
+    await pagar(c, min(9), min(14));
+    expect(await reservas()).toEqual([{ studentId: ana, reformerId: r3(), status: 'reservada' }]);
+  });
+
+  it('pagó después del cierre de su lugar y la movieron: pago_tarde, como antes', async () => {
+    const c = await compraDePrueba(db, { studentId: ana, classId: clase, reformerId: r3(), now: NOW });
+    await vencerLugar(c.holdId!, min(10));
+    await moverA(NUEVE_Y_MEDIA, min(13));
+    expect(await reservar(c.saleId, min(11), min(14))).toEqual({ reservada: false, porque: 'pago_tarde', perdioLugar: false });
+  });
+
+  it('ya tenía reserva a la hora nueva (recepción): ya_tenia, y la pantalla dice reservada', async () => {
+    const c = await compraDePrueba(db, { studentId: ana, classId: clase, reformerId: r3(), now: NOW });
+    await vencerLugar(c.holdId!, min(12));
+    await moverA(NUEVE_Y_MEDIA, min(13));
+    const pkg = await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '12' }, NOW);
+    await db.insert(booking).values({ studentId: ana, classId: clase, reformerId: studio.reformers[0].id, packageId: pkg, createdAt: min(13), updatedAt: min(13) });
+    expect(await reservar(c.saleId, min(9), min(14))).toEqual({ reservada: false, porque: 'ya_tenia', perdioLugar: false });
+  });
+
+  it('lo mismo por el aviso del cobro: una sola reserva, la de recepción, y la pantalla dice reservada', async () => {
+    const c = await compraDePrueba(db, { studentId: ana, classId: clase, reformerId: r3(), now: NOW });
+    await vencerLugar(c.holdId!, min(12));
+    await moverA(NUEVE_Y_MEDIA, min(13));
+    const pkg = await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '12' }, NOW);
+    await db.insert(booking).values({ studentId: ana, classId: clase, reformerId: studio.reformers[0].id, packageId: pkg, createdAt: min(13), updatedAt: min(13) });
+    expect(await pagar(c, min(9), min(14))).toMatchObject({ result: 'aplicado' });
+    expect(await reservas()).toEqual([{ studentId: ana, reformerId: studio.reformers[0].id, status: 'reservada' }]);
+    expect((await compraParaAlumna(db, ana, c.saleId, min(14)))?.vista.estado).toBe('pagada_con_reserva');
+  });
+});
+
 describe('cuál aviso va (spec 3b, §6.7)', () => {
   const base = { sinEntregar: 0, ventaCerrada: false, pagadoEn: NOW, cuentaActiva: true } as const;
   const ok = { reservada: true, bookingId: 'b' } as const;

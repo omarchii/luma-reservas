@@ -5,6 +5,7 @@ import type { Db } from '@/db';
 import { booking, classSession, gatewayEvent, packageType, payment, paymentHold, receipt, sale, studentPackage } from '@/db/schema';
 import type * as Book from '@/lib/booking/book';
 import { book } from '@/lib/booking/book';
+import { moveClass } from '@/lib/booking/class-move';
 import { runBookingTick } from '@/lib/booking/clock';
 import { ClassFullError, inBookingTx } from '@/lib/booking/core';
 import { grantPackage } from '@/lib/booking/packages';
@@ -515,5 +516,32 @@ describe('lo que pidió la revisión de N2', () => {
     expect(await paquetesDe(ana)).toHaveLength(1);
     expect(await reservasDe(ana)).toEqual([]);
     expect(await estadoDe(c.saleId, g.nextTryAt!)).toBe('pagada_perdio_lugar');
+  });
+});
+
+/*
+ * Revisión de Fable antes de subir (F1, IMPORTANTE 2; spec 3b §5.7 y caso 21): la reserva al pagar nunca cae a una hora que
+ * ella no aceptó, tampoco cuando el lugar ya había vencido antes de que el estudio moviera la clase.
+ */
+describe('la clase se movió con el lugar ya vencido (Fable 2, F1)', () => {
+  it('paga al 9, la pasarela calla, el reloj cierra el lugar al 12, el estudio la mueve al 13 y el pago llega al 14: paquete sin reserva y «clase pendiente»', async () => {
+    const c = await compra();
+    expect((await runBookingTick(db, new Date(min(12).getTime() + 1))).apartados).toBe(1);
+    expect(await lugarDe(c.holdId!)).toMatchObject({ status: 'vencido', closeReason: 'tiempo' });
+    await moveClass(db, SISTEMA, { classId: clase, time: '09:30' }, min(13));
+    expect(await pagarCompraDePrueba(db, c, min(9), min(14))).toMatchObject({ result: 'aplicado' });
+    expect(await ventaDe(c.saleId)).toMatchObject({ status: 'pagada' });
+    expect(await paquetesDe(ana)).toHaveLength(1);
+    expect(await reservasDe(ana)).toEqual([]);
+    // Como con el lugar soltado por `clase_movida`: «clase pendiente» con «el estudio cambió la hora», no «perdió el lugar».
+    expect((await compraParaAlumna(db, ana, c.saleId, min(14)))!.vista).toMatchObject({ estado: 'pagada_clase_pendiente', porQuePerdio: 'clase_movida', claseDespues: 'reservar' });
+  });
+
+  it('contraprueba: sin mover la clase, el mismo pago tardío reserva su reformer', async () => {
+    const c = await compra();
+    expect((await runBookingTick(db, new Date(min(12).getTime() + 1))).apartados).toBe(1);
+    expect(await pagarCompraDePrueba(db, c, min(9), min(14))).toMatchObject({ result: 'aplicado' });
+    expect(await reservasDe(ana)).toEqual([{ reformerId: R(0), status: 'reservada' }]);
+    expect(await estadoDe(c.saleId, min(14))).toBe('pagada_con_reserva');
   });
 });
