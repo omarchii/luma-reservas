@@ -14,14 +14,23 @@ Cambia la fecha y la carpeta por las del día.
 
 1. **Los datos de las alumnas nunca entran al repo.** Viven en `C:\Users\OMARCHI\Documents\Developer\luma\respaldos\acuity\<fecha>\`. Los comandos se niegan a leer o escribir dentro del repo.
 2. **Las llaves del API de Acuity van solo en la consola** (`ACUITY_USER_ID` y `ACUITY_API_KEY`), nunca en el `.env` del repo. Al cerrar la consola se borran.
-3. **A producción solo se llega con `USAR_URL_PUBLICA=1`.** Nunca con un túnel que escuche en `localhost` (`railway connect`, un reenvío de puerto o parecido): con un túnel así, los comandos creen que la base es local y ningún guardia lo distingue, así que `acuity:aplicar` no pide confirmar.
+3. **A producción solo se llega con `USAR_URL_PUBLICA=1`.** Nunca con un túnel que escuche en `localhost` (`railway connect`, un reenvío de puerto o parecido), y menos con `acuity:aplicar`: con un túnel así, los comandos creen que la base es local y ningún guardia lo distingue, así que `acuity:aplicar` no pide `--produccion` ni confirmar.
 4. **Mientras corre `acuity:sacar`, nadie reserva en Acuity.** El comando lee primero los paquetes y después las citas. Una reserva hecha a media extracción contaría dos veces.
 5. **No cierres la consola mientras corre `acuity:aplicar`.** Tarda de 10 a 15 minutos con unas 400 reservas.
 6. **No se aplica con pendientes.** Si el seco dice «Pendientes: N», se resuelven antes.
 
 ## Cómo se escriben los comandos
 
-Todo se corre en **PowerShell**, desde la carpeta del sistema de reservas (`C:\Users\OMARCHI\Documents\Developer\luma\reservas`), con la misma versión que está en producción.
+Todo se corre en **PowerShell**, desde la carpeta del sistema de reservas (`C:\Users\OMARCHI\Documents\Developer\luma\reservas`), con la misma versión que está en producción. Para tenerla:
+
+1. En Railway › app › Deployments, el despliegue activo dice su commit (por ejemplo, `1a2b3c4`).
+2. En la consola, con ese commit:
+
+   ```powershell
+   git fetch origin
+   git switch --detach 1a2b3c4
+   npx -y -p node@22.23.4 -p pnpm@11.1.1 -- pnpm install --frozen-lockfile
+   ```
 
 Cada comando empieza igual:
 
@@ -29,7 +38,9 @@ Cada comando empieza igual:
 npx -y -p node@22.23.4 -p pnpm@11.1.1 -- pnpm acuity:seco --help
 ```
 
-Los que tocan producción van además dentro de `railway run --service app --` (paso 4). Cada comando tiene `--help`, menos `acuity:sacar`, que no lo tiene.
+Los que tocan producción van además dentro de `railway run --service app --` (paso 4). Todos tienen `--help`: `acuity:sacar`, `acuity:seco`, `acuity:aplicar`, `acuity:cuadre` y `acuity:comparar`.
+
+**Donde la guía dice `<algo>`, cambia todo, también los signos `<` y `>`.** PowerShell no acepta `<` en un comando. Por ejemplo, `--plan <código del plan>` se escribe `--plan 9f3c…` (el código completo).
 
 ## Antes del día (del 23 al 27)
 
@@ -39,8 +50,18 @@ Los que tocan producción van además dentro de `railway run --service app --` (
    - `mapa-paquetes.csv`: qué es cada producto de Acuity en LÜMA;
    - `decisiones.csv`: los tipos de cita que son clases de grupo y el mapa de horas (paso 3);
    - el horario de enero en el panel.
-4. **La versión con el importador ya está en producción.** Sin ella, faltan sus tablas y `acuity:aplicar` falla. En tu computadora, la carpeta `reservas` tiene la misma versión y sus dependencias instaladas.
-5. **El respaldo de Railway está encendido:** Railway › Postgres › Backups, con recuperación a un punto en el tiempo si el plan la tiene.
+4. **La versión con el importador ya está en producción.** Sin ella, faltan sus tablas y `acuity:aplicar` falla. Debe traer también «Entra con un código» (ya está en `main`), que es como entran las alumnas importadas. En tu computadora, la carpeta `reservas` tiene la misma versión y sus dependencias instaladas («Cómo se escriben los comandos»).
+5. **La recuperación a un punto en el tiempo está encendida:** Railway › Postgres › Backups. Confírmalo con los ojos, no lo supongas. Si no lo está, el paso 8 pide un respaldo a mano antes de aplicar.
+6. **La herramienta de Railway, instalada y ligada:**
+
+   ```powershell
+   npm i -g @railway/cli
+   railway login
+   railway link
+   railway status
+   ```
+
+   En `railway link` escoge el proyecto de LÜMA y el ambiente de producción. `railway status` debe decir ese proyecto y ese ambiente. Vuelve a correr `railway status` el 29, antes del paso 4.
 
 ## Paso 1 · Congelar Acuity (dueñas, el 29 después de la última clase)
 
@@ -57,11 +78,13 @@ Esto es **T0**. Desde aquí, nada cambia en Acuity hasta que termine la importac
 ## Paso 2 · Sacar los datos de Acuity
 
 1. Crea la carpeta del día, vacía: `C:\Users\OMARCHI\Documents\Developer\luma\respaldos\acuity\2026-12-29`. El comando no escribe en una carpeta que ya tiene estos archivos.
-2. Pon las llaves en la consola. Salen de la sección del API en Acuity (las dueñas confirman dónde, junto con su plan):
+2. Pon las llaves en la consola. Salen de la sección del API en Acuity (las dueñas confirman dónde, junto con su plan). **No las escribas dentro del comando**: quedarían en el historial de PowerShell. Pídelas con `Read-Host`, que no las guarda (la llave, además, no se ve al escribirla):
 
    ```powershell
-   $env:ACUITY_USER_ID = '12345678'
-   $env:ACUITY_API_KEY = 'la-llave-de-acuity'
+   $env:ACUITY_USER_ID = Read-Host 'Id de usuario de Acuity'
+   $llave = Read-Host 'Llave del API de Acuity' -AsSecureString
+   $env:ACUITY_API_KEY = [System.Net.NetworkCredential]::new('', $llave).Password
+   Remove-Variable llave
    ```
 3. Confirma que nadie reserva en Acuity (paso 1).
 4. Corre:
@@ -73,15 +96,16 @@ Esto es **T0**. Desde aquí, nada cambia en Acuity hasta que termine la importac
    - `--tipos-grupo`: los tipos de cita de Acuity que son clases de grupo, separados por `|`. Los nombres son de ejemplo: van los de Acuity, tal cual.
    - `--ilimitados`: los productos de Acuity que son ilimitados, tal cual se llaman allá. Hoy se dicen a mano (ver «Lo que hay que confirmar»).
    - `--hasta`: no hace falta. Sin él, trae las citas hasta el corte más 365 días, para no dejar fuera las de febrero en adelante.
-5. Al terminar dice: «Listo (2026-12-30 a 2027-12-30, …): N clientas, N códigos, N citas, N avisos». En la carpeta quedan `clientas.csv`, `paquetes.csv`, `reservas.csv`, `avisos.txt` y la carpeta `crudo` (lo que dio Acuity, tal cual).
-6. Lee `avisos.txt`. El más importante: «El código … tiene saldo en N tipos de grupo y se sumaron». **Cada aviso de bolsa compartida se cuadra contra la pantalla de ese paquete en Acuity**: si allá dice menos clases que la suma, es la misma bolsa: corrige `restantes` de ese código en `paquetes.csv` con lo que dice Acuity antes de seguir.
+   - `--corte` (y `--hasta`, si lo pones) debe ser un día real escrito `2026-12-30`; `--hasta` no puede ser antes del corte. Si no, se niega antes de llamar a Acuity.
+5. Al terminar dice: «Listo (2026-12-30 a 2027-12-30, …): N clientas, N códigos, N citas, N avisos». En la carpeta quedan `clientas.csv`, `paquetes.csv`, `reservas.csv`, `avisos.txt` y la carpeta `crudo` (lo que dio Acuity, tal cual). No escribe `mapa-paquetes.csv` ni `decisiones.csv`: se copian en el paso 3.
+6. Lee `avisos.txt`. El más importante: «El código … tiene saldo en N tipos de grupo y se sumaron». **Cada aviso de bolsa compartida se cuadra contra la pantalla de ese paquete en Acuity**: si allá dice menos clases que la suma, es la misma bolsa: corrige a mano `restantes` de ese código en `paquetes.csv` con lo que dice Acuity antes de seguir. **Ábrelo con el Bloc de notas** (`notepad <carpeta del día>\paquetes.csv`), **nunca con Excel**: al guardar, Excel puede cambiar fechas, ceros a la izquierda y acentos.
 7. Borra las llaves de la consola:
 
    ```powershell
    Remove-Item Env:ACUITY_API_KEY, Env:ACUITY_USER_ID
    ```
 
-**Sin API (camino B):** se usan los CSV de Acuity y una hoja de saldos llenada a mano desde la pantalla de cada paquete, **después de T0**. Todavía no hay comando para armar los archivos de este camino: se hace cuando llegue el export real, si el estudio no tiene API.
+**Sin API (camino B):** se usan los CSV de Acuity y una hoja de saldos llenada a mano desde la pantalla de cada paquete, **después de T0**. Todavía no hay comando para armar los archivos de este camino (sería `acuity:normalizar`, la tarea T11b, y no existe): se hace solo si el estudio no tiene API, y eso hay que saberlo antes del 23.
 
 ## Paso 3 · Poner las decisiones en la carpeta
 
@@ -94,19 +118,28 @@ Copia a la misma carpeta los dos archivos de las dueñas: `mapa-paquetes.csv` y 
 | `tipo_grupo` | el tipo de cita de Acuity | (vacío) | (vacío) | Cuáles citas son clases de grupo. Los mismos de `--tipos-grupo`. Sin ninguno, el seco se niega. |
 | `hora` | `lunes 07:00` | (vacío) | `08:00` | Una hora de Acuity que en LÜMA es otra. |
 | `correo` | un código o un `id_acuity` | (vacío) | `ana@ejemplo.mx` | El correo de una clienta que no lo trae. |
-| `par` | `ana@ejemplo.mx\|ana.p@ejemplo.mx` | `juntar` o `separadas` | con `juntar`, el correo que se queda | Dos cuentas que pueden ser la misma persona. |
+| `par` | los dos correos (ver abajo) | `juntar` o `separadas` | con `juntar`, el correo que se queda | Dos cuentas que pueden ser la misma persona. |
 | `codigo` | el código del paquete | `de_quien_reserva` o `de_quien_compro` | con `de_quien_reserva`, el correo de quien se queda el paquete (si lo usan dos) | Un paquete que usó otra persona. |
 | `cuenta_existente` | el correo de la cuenta | `no_traer` | (vacío) | Una cuenta desactivada en LÜMA que no se trae. Para traerla, se reactiva antes en el panel. |
 
+En `par`, la clave son los dos correos separados por una barra vertical, sin espacios ni barra invertida. Un renglón así:
+
+```
+par,ana@ejemplo.mx|ana.p@ejemplo.mx,juntar,ana@ejemplo.mx
+```
+
 ## Paso 4 · Abrir el camino a producción
 
-1. En Railway › Postgres › Settings › Networking, enciende el acceso público (**Add Public Access**) solo por esta noche.
-2. En la **app** de Railway, agrega la variable `DATABASE_PUBLIC_URL=${{Postgres.DATABASE_PUBLIC_URL}}`. Nunca en las variables de Postgres.
-3. En la consola:
+1. `railway status` debe decir el proyecto de LÜMA y el ambiente de producción.
+2. En Railway › Postgres › Settings › Networking, enciende el acceso público (**Add Public Access**) solo por esta noche.
+3. En la **app** de Railway, agrega la variable `DATABASE_PUBLIC_URL=${{Postgres.DATABASE_PUBLIC_URL}}`. Nunca en las variables de Postgres. Al guardar una variable, Railway vuelve a desplegar la app: espera a que el despliegue quede activo.
+4. En la consola:
 
    ```powershell
    $env:USAR_URL_PUBLICA = '1'
    ```
+
+No uses `railway connect` ni un túnel en `localhost` (regla 3).
 
 Desde aquí, los comandos que tocan la base van así:
 
@@ -142,8 +175,7 @@ En la carpeta `informe-<hora>`:
    - «Paquete usado por otra persona»: un renglón `codigo`;
    - «Cuenta desactivada en LÜMA»: reactivarla en el panel o un renglón `cuenta_existente` con `no_traer`;
    - «Correo con mayúsculas en LÜMA»: corregir su correo en el panel (Corregir datos);
-   - «Producto sin equivalente en LÜMA»: completar `mapa-paquetes.csv`;
-   - «Ya se trajo antes»: ese código ya está en LÜMA; no se trae otra vez.
+   - «Producto sin equivalente en LÜMA»: completar `mapa-paquetes.csv`.
 3. Los otros archivos, si hace falta: `alumnas.csv`, `paquetes.csv` (cuántas clases le quedaban en Acuity y cuántas se le dan en LÜMA), `reservas-entran.csv`, `reservas-no-entran.csv`, `reservas-otras.csv` (privadas y demás citas que no son de grupo), `paquetes-fuera.csv`. `plan.json` no se toca.
 
 **Detente y no apliques** si los conteos no se parecen a lo que se ve en Acuity, o si hay algo que no entiendes. La importación puede esperar a mañana temprano: Acuity está congelado.
@@ -157,7 +189,7 @@ En la carpeta `informe-<hora>`:
 ## Paso 8 · Antes de aplicar: la hora del respaldo
 
 1. Anota la hora exacta (por ejemplo, 22:40). Si algo sale mal antes de abrir, se restaura a ese minuto (ver «Si algo sale mal»).
-2. Mira en Railway › Postgres › Backups que el respaldo esté encendido.
+2. Mira en Railway › Postgres › Backups que la recuperación a un punto en el tiempo esté **encendida**. Si no lo está, haz ahí un respaldo a mano antes de aplicar, espera a que termine y anota su hora: es al que se vuelve si algo sale mal.
 
 ## Paso 9 · Aplicar
 
@@ -168,7 +200,7 @@ railway run --service app -- npx -y -p node@22.23.4 -p pnpm@11.1.1 -- pnpm acuit
 1. Sin `--produccion`, se niega: «La base no es local: agrega --produccion si de verdad es la de producción.». Con él, antes de escribir, enseña el plan, el informe, los conteos y la base. Revisa que la base sea la de producción y que los conteos sean los del último seco.
 2. Escribe `SI` (en mayúsculas, sin acento). Cualquier otra cosa: «No se aplicó nada.».
 3. Espera de 10 a 15 minutos. **No cierres la consola.**
-4. Al terminar dice: «Listo: se aplicó y cuadró. Corrida <id>.», los conteos, y dónde quedó `aplicado-<hora>.md` (junto al `plan.json` del informe).
+4. Al terminar dice: «Listo: se aplicó y cuadró. Corrida <id>.», los conteos, y «Resultado y lista de recepción: …», con la ruta de `aplicado-<hora>.md` (junto al `plan.json` del informe).
 5. **Copia el id de la corrida.** Lo pide el cuadre.
 
 ### Si aplicar se detiene
@@ -177,8 +209,8 @@ Todo va en una sola transacción: **si se detiene, no se escribió nada.**
 
 - **«El plan cambió desde el seco»**, o «se creó después del seco»: algo cambió en LÜMA entre el seco y la corrida. Corre el seco otra vez (paso 5) y aplica con el código nuevo.
 - **«Hay N pendientes» o «El plan tiene N pendientes»**: resuélvelos (paso 7).
-- **«No cuadra» por un aviso o una venta**: otra cosa le mandó un aviso o le vendió algo a una alumna importada mientras corría. Vuelve a correr la misma corrida (el mismo comando).
-- **«Esta corrida ya se aplicó el …»**: ya entró antes. No hagas nada más; sigue con el cuadre.
+- **«No cuadra» por un aviso o una venta**: otra cosa le mandó un aviso o le vendió algo a una alumna importada mientras corría. Vuelve a correr la misma corrida (el mismo comando), una vez. **Si al repetir vuelve a salir, detente**: no la corras una tercera vez; mira qué alumna y qué aviso o venta dice.
+- **«Esta corrida ya se aplicó el … a las … (hora de Cancún): corrida <id>.»**: ya entró antes. **No la vuelvas a correr.** El mensaje trae el id de la corrida, el nombre de su `aplicado-<hora>.md` y la carpeta donde buscarlo (dentro del `informe-…` con que se aplicó), y el comando del cuadre: sigue con el paso 10 con ese id.
 - **«La corrida SÍ entró y cuadró (corrida …): no la vuelvas a correr.»**: la importación entró; lo que falló fue escribir `aplicado-<hora>.md`. **No la vuelvas a correr.** Usa el id de ese mensaje para el cuadre, y como lista de recepción, `reservas-no-entran.csv` del mismo informe.
 - Cualquier otro mensaje: no lo intentes otra vez sin entender qué dice.
 
@@ -192,6 +224,8 @@ railway run --service app -- npx -y -p node@22.23.4 -p pnpm@11.1.1 -- pnpm acuit
 
 Debe decir «Cuadra.». Si dice «No cuadra:», no abras: lee la lista y ve «Si algo sale mal».
 
+**Por confirmar en el ensayo:** el paso 1 deja salir esa noche los avisos de siempre (el recordatorio de la clase, el paquete que vence). Si uno le llega a una importada después de aplicar, el cuadre suelto diría «Alumna …: recibió 1 aviso en la corrida» aunque nadie haya hecho nada. En el ensayo se mira si pasa y qué hacer entonces.
+
 ## Paso 11 · Mirar y la lista de recepción
 
 1. Abre `aplicado-<hora>.md`. Arriba, el resultado. Abajo, la **lista de recepción**: cada reserva que no entró, con correo, nombre, celular, día, hora, por qué no entró y qué hacer.
@@ -200,7 +234,7 @@ Debe decir «Cuadra.». Si dice «No cuadra:», no abras: lee la lista y ve «Si
 
 ## Paso 12 · Cerrar el camino a producción
 
-1. En la **app** de Railway, quita la variable `DATABASE_PUBLIC_URL`.
+1. En la **app** de Railway, quita la variable `DATABASE_PUBLIC_URL`. Quitarla también vuelve a desplegar la app: espera a que el despliegue quede activo.
 2. En Railway › Postgres, apaga el acceso público.
 3. Cierra la consola (se borra `USAR_URL_PUBLICA`).
 
@@ -215,8 +249,10 @@ Si vas a correr `acuity:comparar` el 30 (paso 13), lo vuelves a abrir ese día y
    3. Corre:
 
       ```powershell
-      railway run --service app -- npx -y -p node@22.23.4 -p pnpm@11.1.1 -- pnpm acuity:comparar --antes C:\Users\OMARCHI\Documents\Developer\luma\respaldos\acuity\2026-12-29 --despues C:\Users\OMARCHI\Documents\Developer\luma\respaldos\acuity\2026-12-30 --corte 2026-12-30
+      railway run --service app -- npx -y -p node@22.23.4 -p pnpm@11.1.1 -- pnpm acuity:comparar --antes C:\Users\OMARCHI\Documents\Developer\luma\respaldos\acuity\2026-12-29 --despues C:\Users\OMARCHI\Documents\Developer\luma\respaldos\acuity\2026-12-30 --corte 2026-12-30 --ahora 2026-12-30T08:00:00-05:00
       ```
+
+      `--ahora` es la hora en que recepción va a seguir la lista: con ella se decide qué se puede cancelar sin que la alumna pierda la clase. Va con su zona (`-05:00`, Cancún); un día solo (`2026-12-30`) o una hora sin zona se niegan. Sin `--ahora`, usa la hora en que lo corres.
    4. Deja `diferencias-<hora>.csv` en la carpeta de después. Cada renglón dice qué pasó, qué hacer y dónde:
       - **«En el panel»**: los casos simples (cancelar una reserva que ya no está, reservar una nueva, ajustar las clases que le quedan o el vencimiento), con los pasos del panel.
       - **«A mano»**: lo demás (cambio de dueña, Ilimitado, suelta movida, la misma clase cancelada y vuelta a reservar, clases del día). Lo resuelven tú y recepción con ella.
@@ -225,12 +261,20 @@ Si vas a correr `acuity:comparar` el 30 (paso 13), lo vuelves a abrir ese día y
 
 ## Paso 14 · Abrir
 
+**Abrir** es el momento en que se manda el mensaje de abajo (punto 1). Pero una importada puede entrar desde que termina `acuity:aplicar`: su cuenta ya existe, y el mensaje de T0 ya le dijo que desde mañana reserva en la app. Por eso, «antes de abrir» se comprueba, no se supone (ver «Si algo sale mal»).
+
 1. Mensaje a todas las alumnas: **«entra con tu correo y toca Entra con un código»**.
 2. La web apunta a reservas.
 
 ## Si algo sale mal
 
-- **Antes de abrir**, si lo importado está mal: se restaura la base a la hora anotada en el paso 8. En Railway › Postgres › Backups, la recuperación a un punto en el tiempo crea un servicio nuevo. Se cambia `DATABASE_URL` de la app a ese servicio y se vuelve a desplegar. Después, se corrige lo que falló y se repite desde el paso 5.
+- **Antes de abrir**, si lo importado está mal, se restaura la base a la hora anotada en el paso 8:
+  1. **Antes de restaurar, revisa que ninguna importada haya reservado, cancelado o comprado.** Corre el cuadre (paso 10): una reserva hecha por ella le manda un aviso, así que salen renglones «Alumna …: recibió N avisos en la corrida», «tiene una venta nueva», «tiene un pago nuevo», un saldo distinto o una reserva que ya no está «reservada». Si sale alguno que no venga del error que te hizo restaurar, alguien ya usó la app: **no restaures** (se perdería lo que hizo) y corrige en el panel.
+  2. En Railway › Postgres › Backups, restaura a la hora anotada (o al respaldo a mano del paso 8). **Restaurar crea un Postgres nuevo**, con otro nombre (por ejemplo, `Postgres-ab12`). El viejo se queda: no lo borres todavía.
+  3. Si vas a volver al paso 5, enciende el acceso público del Postgres **nuevo** (Settings › Networking).
+  4. En la **app**, apunta las dos variables al nuevo: `DATABASE_URL=${{Postgres-ab12.DATABASE_URL}}` y, mientras el camino esté abierto, `DATABASE_PUBLIC_URL=${{Postgres-ab12.DATABASE_PUBLIC_URL}}`. Despliega y espera a que quede activo. Sin esto, la app y los comandos siguen leyendo el Postgres viejo.
+  5. Comprueba que el seco lee el nuevo: al terminar dice «no se escribió nada en la base <host:puerto/base>», y ese host debe ser el del Postgres nuevo (su Settings › Networking lo dice).
+  6. Corrige lo que falló y repite desde el paso 5.
 - **Después de abrir, no se restaura**: se perdería lo que hicieron las alumnas. Se corrige en el panel, alumna por alumna.
 
 ## La lista de espera
