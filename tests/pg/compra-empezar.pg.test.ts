@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import type { Tx } from '@/db';
 import { classSession, payment, paymentHold, sale, simulatedCharge } from '@/db/schema';
 import { addDays, studioDate } from '@/lib/booking/time';
+import { consultarPago } from '@/lib/compra/consultar';
 import { empezarCompra, reintentarCobro, type PedidoCompra } from '@/lib/compra/empezar';
 import { makeClass, makeStudent, makeStudio, type Studio } from '../helpers/booking';
 import { cobroEs } from '../helpers/avisos';
@@ -120,5 +121,27 @@ describe('empezar una compra con dos a la vez (spec 3b §17)', () => {
     expect((await ctx.db.select({ status: sale.status }).from(sale).where(eq(sale.id, vieja.saleId)))[0].status).toBe('pagada');
     expect(await ctx.db.select({ id: sale.id }).from(sale).where(eq(sale.id, p.ventaId))).toEqual([]);
     expect(pasarela.cancelarCobro).not.toHaveBeenCalled();
+  });
+});
+
+// Tercera vuelta de la revisión de K2 (decisión 16), en Postgres real: el pago se leyó `pendiente` y, mientras se
+// preguntaba, otra conexión lo vence con su cancelación sin confirmar (como lo deja el reloj: `vencido` y `sin_respuesta`).
+// La transacción de `consultarPago` espera su candado, vuelve a leer y lo ve `vencido`: con el cobro vivo allá, la marca
+// se queda y solo se mueve `checked_at`.
+describe('consultarPago con un pago que vence a media pregunta (decisión 16)', () => {
+  it('el cobro sigue vivo: no_pagado vivo, y la marca sin_respuesta se queda', async () => {
+    const ana = await makeStudent(ctx.db, 'Ana');
+    const now = new Date();
+    const c = await compraDePrueba(ctx.db, { studentId: ana, typeKey: '12', now, pendiente: { referencia: 'ch_decision16' } });
+    const pasarela = nuevoConductorFalso();
+    pasarela.consultarCobro.mockResolvedValue(cobroEs({ estado: 'pendiente', referencia: 'ch_decision16' }));
+    const venceYMarca = (tx: Tx) =>
+      tx.update(payment).set({ status: 'vencido', closedAt: now, gatewayState: 'sin_respuesta' }).where(eq(payment.id, c.paymentId!));
+    const r = await overlap(venceYMarca, [() => consultarPago(ctx.newDb(), c.paymentId!, now, { conductor: pasarela })]);
+    expect(r.map(valor)).toEqual([{ tipo: 'no_pagado', rechazo: null, vivo: true }]);
+    expect(pasarela.consultarCobro).toHaveBeenCalledTimes(1);
+    expect(await ctx.db.select({ status: payment.status, gatewayState: payment.gatewayState, checkedAt: payment.checkedAt }).from(payment).where(eq(payment.id, c.paymentId!))).toEqual([
+      { status: 'vencido', gatewayState: 'sin_respuesta', checkedAt: now },
+    ]);
   });
 });

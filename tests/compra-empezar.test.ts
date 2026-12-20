@@ -375,6 +375,45 @@ describe('consultarPago: lo que anota de cada respuesta', () => {
     expect(await consultarPago(db, id, now, { conductor: pasarela })).toBeNull();
     expect(pasarela.consultarCobro).not.toHaveBeenCalled();
   });
+
+  // Tercera vuelta de la revisión de K2 (decisión 16): se leyó pendiente y, mientras se preguntaba, venció y su cancelación
+  // no se confirmó (lo que deja `cancelarCobroDe` con un false). Si el cobro sigue vivo allá, la marca se queda: solo
+  // `consultarVencido`, tras una cancelación confirmada, la quita.
+  /** La pasarela, mientras contesta, ve que el pago vence con su cancelación sin confirmar. */
+  const venceAMediaPregunta = (pasarela: ReturnType<typeof nuevoConductorFalso>, id: string, respuesta: ReturnType<typeof cobroEs>) =>
+    pasarela.consultarCobro.mockImplementationOnce(async () => {
+      await db.update(payment).set({ status: 'vencido', closedAt: now, gatewayState: 'sin_respuesta' }).where(eq(payment.id, id));
+      return respuesta;
+    });
+
+  it.each([
+    ['sin motivo', cobroEs({ estado: 'pendiente', referencia: 'ch_ana' }), null],
+    ['con un intento rechazado', cobroEs({ estado: 'pendiente', codigoFallo: 'fondos', referencia: 'ch_ana' }), 'fondos'],
+  ] as const)('vence a media pregunta y su cobro sigue vivo (%s): no_pagado vivo, y la marca se queda', async (_que, respuesta, rechazo) => {
+    const pasarela = nuevoConductorFalso();
+    const id = await pendiente();
+    venceAMediaPregunta(pasarela, id, respuesta);
+    expect(await consultarPago(db, id, now, { conductor: pasarela })).toEqual({ tipo: 'no_pagado', rechazo, vivo: true });
+    expect(await fila(id)).toEqual({ gatewayState: 'sin_respuesta', failureCode: null, checkedAt: now });
+  });
+
+  it('vence a media pregunta sin referencia y la pasarela lo halla vivo por nuestro id: anota la referencia y la marca se queda', async () => {
+    const pasarela = nuevoConductorFalso();
+    const id = (await compraDePrueba(db, { studentId: ana, typeKey: '12', now, pendiente: {} })).paymentId!;
+    venceAMediaPregunta(pasarela, id, cobroEs({ estado: 'pendiente', referencia: 'ch_hallada' }));
+    expect(await consultarPago(db, id, now, { conductor: pasarela })).toEqual({ tipo: 'no_pagado', rechazo: null, vivo: true });
+    expect(await db.select({ providerRef: payment.providerRef, gatewayState: payment.gatewayState }).from(payment).where(eq(payment.id, id))).toEqual([
+      { providerRef: 'ch_hallada', gatewayState: 'sin_respuesta' },
+    ]);
+  });
+
+  it('vence a media pregunta y su cobro ya murió allá: la marca se va (no hay nada que cancelar)', async () => {
+    const pasarela = nuevoConductorFalso();
+    const id = await pendiente();
+    venceAMediaPregunta(pasarela, id, cobroEs({ estado: 'vencido', referencia: 'ch_ana' }));
+    expect(await consultarPago(db, id, now, { conductor: pasarela })).toEqual({ tipo: 'no_pagado', rechazo: null, vivo: false });
+    expect(await fila(id)).toEqual({ gatewayState: 'no_pagado', failureCode: null, checkedAt: now });
+  });
 });
 
 describe('empezarCompra: un lugar a la vez (spec 3b §5.3 y §5.4; casos 17 y 18)', () => {
@@ -511,6 +550,59 @@ describe('consultarVencido: consultar un vencido y cancelar su cobro si sigue vi
     expect(pasarela.cancelarCobro).not.toHaveBeenCalled();
   });
 
+  // Decisión 16: la marca de un vencido vivo solo se va con la cancelación confirmada, después de ella.
+  it('vivo con un intento rechazado y la cancelación confirmada: la marca se va como rechazado', async () => {
+    const pasarela = nuevoConductorFalso();
+    pasarela.consultarCobro.mockResolvedValueOnce(cobroEs({ estado: 'pendiente', codigoFallo: 'fondos', referencia: 'ch_v' }));
+    const id = await vencido();
+    expect(await consultarVencido(db, id, now, { conductor: pasarela })).toEqual({ tipo: 'cancelado' });
+    expect(await fila(id)).toMatchObject({ status: 'vencido', gatewayState: 'rechazado', failureCode: null, checkedAt: now });
+  });
+
+  it('vivo y cancelarCobroDe lanza (la base): la marca se queda', async () => {
+    const pasarela = nuevoConductorFalso();
+    pasarela.consultarCobro.mockResolvedValueOnce(cobroEs({ estado: 'pendiente', referencia: 'ch_v' }));
+    const id = await vencido();
+    estado.cancelarLanza = true;
+    await expect(consultarVencido(db, id, now, { conductor: pasarela })).rejects.toThrow('la base no contestó');
+    expect(await fila(id)).toMatchObject({ status: 'vencido', gatewayState: 'sin_respuesta', checkedAt: now });
+  });
+
+  // Revisión de K2, tercera vuelta, MENOR 2: el vencido vivo sin referencia.
+  describe('sin referencia', () => {
+    async function vencidoSinReferencia(gatewayState: 'sin_respuesta' | null) {
+      const c = await compraDePrueba(db, { studentId: ana, typeKey: '12', now: new Date(now.getTime() - MIN), pendiente: {} });
+      await db.update(payment).set({ status: 'vencido', closedAt: now, gatewayState }).where(eq(payment.id, c.paymentId!));
+      return c.paymentId!;
+    }
+
+    it.each([
+      ['confirma', true, { tipo: 'cancelado' }, 'no_pagado'],
+      ['no confirma', false, { tipo: 'sin_confirmar' }, 'sin_respuesta'],
+    ] as const)('la pasarela lo halla vivo por nuestro id y %s la cancelación', async (_que, cancela, esperado, quedo) => {
+      const pasarela = nuevoConductorFalso();
+      pasarela.consultarCobro.mockResolvedValueOnce(cobroEs({ estado: 'pendiente', referencia: 'ch_hallada' }));
+      pasarela.cancelarCobro.mockResolvedValueOnce(cancela);
+      const id = await vencidoSinReferencia('sin_respuesta');
+      expect(await consultarVencido(db, id, now, { conductor: pasarela })).toEqual(esperado);
+      expect(pasarela.consultarCobro).toHaveBeenCalledWith({ referencia: undefined, pagoId: id });
+      expect(pasarela.cancelarCobro).toHaveBeenCalledWith('ch_hallada');
+      expect(await fila(id)).toMatchObject({ providerRef: 'ch_hallada', gatewayState: quedo });
+    });
+
+    it.each(['sin_respuesta', null] as const)(
+      'vivo allá pero sin referencia que cancelar (marca %s): sin_confirmar, y queda marcado para seguimiento',
+      async (marca) => {
+        const pasarela = nuevoConductorFalso();
+        pasarela.consultarCobro.mockResolvedValueOnce(cobroEs({ estado: 'pendiente', referencia: null }));
+        const id = await vencidoSinReferencia(marca);
+        expect(await consultarVencido(db, id, now, { conductor: pasarela })).toEqual({ tipo: 'sin_confirmar' });
+        expect(pasarela.cancelarCobro).not.toHaveBeenCalled();
+        expect(await fila(id)).toMatchObject({ providerRef: null, gatewayState: 'sin_respuesta', checkedAt: now });
+      },
+    );
+  });
+
   it('un pago que no está vencido: null, sin preguntar', async () => {
     const pasarela = nuevoConductorFalso();
     const c = await compraDePrueba(db, { studentId: ana, typeKey: '12', now, pendiente: { referencia: 'ch_p' } });
@@ -597,6 +689,28 @@ describe('empezarCompra: la anterior con un pago vencido sin confirmar (revisió
     expect((await pagosDe(vieja.saleId)).find((x) => x.id === p1)).toMatchObject({ status: 'vencido', gatewayState: 'rechazado' });
     // Solo el de «Intentar otra vez» (que falló) y el del pago 2, el pendiente que se venció al cancelar la anterior.
     expect(pasarela.cancelarCobro.mock.calls.map(([ref]) => ref)).toEqual(['ch_1', p2.providerRef]);
+  });
+
+  // Tercera vuelta de la revisión de K2 (decisión 16): el pendiente vence mientras el paso 1 pregunta por él y su
+  // cancelación no se confirma. La consulta ya no le borra la marca: bajo candado sale como dudoso, se repite el paso 1 y
+  // `consultarVencido` lo cancela (o dice confirmando). Antes, la marca se iba y nadie cancelaba ese cobro vivo.
+  it.each([
+    ['confirma', true, { ok: true }, 'no_pagado', 'cancelada'],
+    ['no confirma', false, { ok: false, motivo: 'confirmando' }, 'sin_respuesta', 'abierta'],
+  ] as const)('el pendiente vence a media pregunta y la pasarela %s su cancelación en el paso 1 repetido', async (_que, cancela, sale_, quedo, vieja_) => {
+    const pasarela = nuevoConductorFalso();
+    const vieja = await compraDePrueba(db, { studentId: ana, typeKey: '3', now: new Date(now.getTime() - MIN), pendiente: { referencia: 'ch_vieja' } });
+    pasarela.consultarCobro
+      .mockImplementationOnce(async () => {
+        await db.update(payment).set({ status: 'vencido', closedAt: now, gatewayState: 'sin_respuesta' }).where(eq(payment.id, vieja.paymentId!));
+        return cobroEs({ estado: 'pendiente', referencia: 'ch_vieja' });
+      })
+      .mockResolvedValue(cobroEs({ estado: 'pendiente', referencia: 'ch_vieja' }));
+    pasarela.cancelarCobro.mockResolvedValue(cancela);
+    expect(await empezarCompra(db, ana, await pedido('12'), now, { conductor: pasarela })).toMatchObject(sale_);
+    expect(pasarela.cancelarCobro.mock.calls.map(([ref]) => ref)).toEqual(['ch_vieja']);
+    expect(await pagosDe(vieja.saleId)).toEqual([expect.objectContaining({ status: 'vencido', gatewayState: quedo })]);
+    expect(await ventaDe(vieja.saleId)).toMatchObject({ status: vieja_ });
   });
 
   it('el vencido vivo y su cancelación sin confirmar: confirmando, y queda marcado otra vez', async () => {

@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import type { Db } from '@/db';
 import { payment, type GatewayState, type MotivoRechazo } from '@/db/schema';
 import { inBookingTx } from '@/lib/booking/core';
@@ -14,11 +14,17 @@ import type { Conductor, EstadoCobro } from '@/lib/pagos/tipos';
  *   aunque llegue a la vez que el aviso (caso 5);
  * - lo demás: `gateway_state` y `checked_at` en una transacción corta (venta, luego pago: spec 3 §9), y el motivo si se
  *   rechazó, con la tabla de «Nombres compartidos» › K2 (`anotacion`). `estadoDeCompra` lee de ahí («Confirmando» con
- *   `en_proceso` o `sin_respuesta`). La usan K2, K3 y los pasos `lugares`, `seguimiento` y `vencer` del reloj (N2): una
- *   sola forma de anotar una consulta (revisión, hallazgo 12).
+ *   `en_proceso` o `sin_respuesta`). La usan K2, K3 y los pasos `lugares` y `vencer` del reloj (N2) con los pendientes, y
+ *   `consultarVencido` (abajo; K2, K3 y `seguimiento` de N2) con los vencidos: una sola forma de anotar una consulta
+ *   (revisión, hallazgo 12).
+ * Excepción (revisión de K2, tercera vuelta, decisión 16): bajo candado, un pago `vencido` cuyo cobro sigue vivo allá
+ * (`pendiente`, con o sin motivo) no cambia su `gateway_state` ni su `failure_code`, solo `checked_at` (y la referencia
+ * hallada): su marca de «sin confirmar» la quita solo `consultarVencido`, tras una cancelación confirmada. Cubre al que se
+ * leyó `pendiente` y venció mientras se preguntaba (el reloj, o «Intentar otra vez», lo vencen y su cancelación no se
+ * confirma). Sin referencia con qué cancelarlo, queda `sin_respuesta`.
  * No cierra el pago ni el lugar: eso es de su aviso, del reloj (N2) y de `revisarCompra` (K3).
- * Un pago `vencido` no se consulta con `consultarPago` sino con `consultarVencido` (abajo): la consulta le borra la marca
- * de «sin confirmar» y, si su cobro sigue vivo, alguien tiene que cancelarlo (revisión de K2, segunda vuelta, decisión 15).
+ * Un pago que ya se leyó `vencido` no se consulta con `consultarPago` sino con `consultarVencido`: si su cobro sigue vivo,
+ * alguien tiene que cancelarlo (revisión de K2, segunda vuelta, decisión 15).
  */
 
 /**
@@ -91,6 +97,18 @@ export async function consultarPago(
     if (!fila || (fila.status !== 'pendiente' && fila.status !== 'vencido')) return 'otro' as const;
     // Pregunta 7: sin referencia, la pasarela pudo encontrar la orden por nuestro id; se anota solo si sigue sin una.
     const hallada = fila.providerRef === null && estado?.referencia ? { providerRef: estado.referencia } : {};
+    if (fila.status === 'vencido' && estado?.estado === 'pendiente') {
+      // Un vencido cuyo cobro sigue vivo allá (decisión 16): su marca de «sin confirmar» no se toca, aunque se haya leído
+      // `pendiente` y venciera mientras se preguntaba (el reloj o «Intentar otra vez» lo vencen y su `cancelarCobroDe` no
+      // confirma). Solo `consultarVencido` la quita, después de una cancelación confirmada. Si no hay referencia con qué
+      // cancelarlo (ni la tenía ni la halló), queda marcado `sin_respuesta` para que `seguimiento` lo siga.
+      const sinConQueCancelar = fila.providerRef === null && !estado.referencia;
+      await tx
+        .update(payment)
+        .set({ checkedAt: now, ...hallada, ...(sinConQueCancelar ? { gatewayState: 'sin_respuesta' as const } : {}) })
+        .where(eq(payment.id, pago.id));
+      return 'anotado' as const;
+    }
     await tx
       .update(payment)
       .set({ gatewayState, checkedAt: now, ...hallada, ...(rechazo && fila.status === 'pendiente' ? { failureCode: rechazo } : {}) })
@@ -117,9 +135,11 @@ export type ConsultaVencido = { tipo: 'pagado'; aplicado: boolean } | { tipo: 'c
  * segunda vuelta, decisión 15). Lo consulta con `consultarPago` y, si su cobro sigue vivo allá, lo cancela con
  * `cancelarCobroDe`, las dos fuera de toda transacción. Uno que ya murió no se cancela: no hace falta y, con el simulado
  * (`cancelarCobro` da false con un cobro `fallido`), lo dejaría marcado para siempre. Nunca da por cancelado lo que la
- * pasarela no confirmó: si `cancelarCobroDe` da false, ella ya lo volvió a marcar. null: el pago no está `vencido` o no es
- * de pasarela (no pregunta).
- * El hueco que queda, que el proceso muera entre la consulta y la cancelación (la marca ya se borró), no se cubre aquí: la
+ * pasarela no confirmó: la marca de un cobro vivo se quita solo después de un true de `cancelarCobroDe` (decisión 16); con
+ * false, ella ya lo volvió a marcar, y si lanza, la marca sigue donde estaba. null: el pago no está `vencido` o no es de
+ * pasarela (no pregunta).
+ * Si el proceso muere entre la consulta y la cancelación, la marca sigue y `seguimiento` lo vuelve a consultar. Uno vivo
+ * que no estaba marcado (lo puede consultar `revisarCompra`) queda sin seguimiento si muere ahí: lo cubre la pasarela, la
  * orden vence sola en su `expires_at` y un pago tardío llega por su aviso (spec 3 §7).
  */
 export async function consultarVencido(
@@ -135,5 +155,13 @@ export async function consultarVencido(
   if (c.tipo === 'pagado') return c;
   if (c.tipo !== 'no_pagado') return { tipo: 'sin_confirmar' };
   if (!c.vivo) return { tipo: 'muerto' };
-  return (await cancelarCobroDe(db, pagoId, { conductor: opts.conductor })) ? { tipo: 'cancelado' } : { tipo: 'sin_confirmar' };
+  // Con false, `cancelarCobroDe` ya lo volvió a marcar (o la marca nunca se fue: `consultarPago` no la toca en un vivo).
+  if (!(await cancelarCobroDe(db, pagoId, { conductor: opts.conductor }))) return { tipo: 'sin_confirmar' };
+  // Confirmada: ahora sí se quita la marca, con lo que se habría anotado de un pendiente (la tabla de K2, `anotacion`).
+  // Un UPDATE de una sola fila, como `anotarSinConfirmar` de `cobrar.ts`: no cruza el orden venta → pago (spec 3 §9).
+  await db
+    .update(payment)
+    .set({ gatewayState: c.rechazo ? 'rechazado' : 'no_pagado' })
+    .where(and(eq(payment.id, pagoId), eq(payment.status, 'vencido')));
+  return { tipo: 'cancelado' };
 }
