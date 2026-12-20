@@ -172,6 +172,9 @@ describe('lugares (spec 3b, §5.6)', () => {
     expect(pasarela.consultarCobro).toHaveBeenCalledTimes(1);
     expect(await estadoLugar(c.holdId!)).toMatchObject({ status: 'apartado' });
     // A los 5 minutos de su error, el paso `avisos` la vuelve a aplicar: el lugar seguía apartado y la entrega reserva.
+    // Sale `usado` solo porque esta prueba no corre `runBookingTick`. En producción la red del reloj de reservas
+    // (`apartados`, src/lib/booking/clock.ts) cierra el lugar `vencido` pasados 2 minutos de su hora, y a los 8 la entrega
+    // lo ve vencido y pagado a tiempo (cobrado a min(-1)) e intenta reservar igual (spec 3b §6.2): no sale `usado`.
     await runPagosTick(db, min(8));
     expect(await estadoLugar(c.holdId!)).toMatchObject({ status: 'usado' });
     expect(await db.select({ studentId: booking.studentId }).from(booking).where(eq(booking.classId, clase))).toEqual([{ studentId: ana }]);
@@ -313,6 +316,34 @@ describe('seguimiento (spec 3b, §6.6)', () => {
     expect((await runPagosTick(db, min(10.5))).seguimiento).toBe(2);
     expect(pasarela.consultarCobro.mock.calls.map(([q]) => q.referencia).sort()).toEqual(['ch_1', 'ch_2', 'ch_3']);
     for (const id of otros) expect(await pago(id)).toMatchObject({ gatewayState: 'en_proceso', checkedAt: min(10.5) });
+  });
+  // Segunda vuelta de la revisión de N2: el ASC de Postgres pone los nulos al final. Con 10 o más que nunca contestan, cada
+  // vuelta corta en uno de ellos y a los 10 minutos el primero vuelve a tocar: uno sin `checked_at` no llegaba nunca.
+  it('un vencido marcado sin `checked_at` (así lo deja `cancelarCobroDe`) va primero: 10 cobros mudos no lo tapan', async () => {
+    const marcado = async (referencia: string, checkedAt: Date | null) => {
+      const o = await compraDePrueba(db, { studentId: ana, now: min(-10), minutos: 10, pendiente: { referencia }, lugar: null });
+      await db.update(sale).set({ status: 'cancelada', closedAt: NOW }).where(eq(sale.id, o.saleId));
+      await db
+        .update(payment)
+        .set({ status: 'vencido', closedAt: NOW, gatewayState: checkedAt ? 'sin_respuesta' : 'en_proceso', checkedAt })
+        .where(eq(payment.id, o.paymentId));
+      return o.paymentId;
+    };
+    for (let i = 0; i < 10; i++) await marcado(`ch_mudo_${i}`, NOW);
+    const nulo = await marcado('ch_nulo', null);
+    pasarela.consultarCobro.mockImplementation(async ({ referencia }) => {
+      if (referencia !== 'ch_nulo') throw new PasarelaLentaError(10_000);
+      return cobroEs({ estado: 'en_proceso', referencia });
+    });
+    const consultados = () => pasarela.consultarCobro.mock.calls.map(([q]) => q.referencia);
+    // Primera vuelta: el nulo primero (contesta), y el primer mudo corta la vuelta.
+    expect((await runPagosTick(db, min(10))).seguimiento).toBe(1);
+    expect(consultados()).toEqual(['ch_nulo', expect.stringMatching(/^ch_mudo_/)]);
+    expect(await pago(nulo)).toMatchObject({ gatewayState: 'en_proceso', checkedAt: min(10) });
+    // Ya con su hora entra a la rueda: en las 9 vueltas siguientes va un mudo por vuelta, y el nulo no se repite.
+    for (let m = 11; m <= 19; m++) await runPagosTick(db, min(m));
+    expect(consultados().filter((r) => r === 'ch_nulo')).toHaveLength(1);
+    expect(new Set(consultados()).size).toBe(11);
   });
 });
 

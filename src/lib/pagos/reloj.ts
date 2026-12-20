@@ -221,7 +221,9 @@ export const SEGUIR_HASTA_MS = DIA;
  * lo pagado lo aplica, un cobro vivo lo cancela allá y lo que la pasarela no confirma lo deja marcado. Pasadas las 24 horas
  * ya no se pregunta ni se crea nada en «Por revisar»: un pago tardío llega por su aviso (spec 3 §7). Al primer
  * `sin_respuesta` la vuelta corta (decisión 18, como el plan): los demás guardan su `checked_at` viejo y su marca, y van
- * primeros en la vuelta siguiente; el que no contestó queda con la hora de ahora y pasa al final del orden.
+ * primeros en la vuelta siguiente; el que no contestó queda con la hora de ahora y pasa al final del orden. Uno que nunca se
+ * consultó (`checked_at` nulo: así lo deja `cancelarCobroDe`) va antes que todos: el ASC de Postgres pone los nulos al final,
+ * y con 10 o más que nunca contestan siempre habría uno que tocara delante de él (revisión de N2, segunda vuelta).
  */
 async function seguirCobros(db: Db, now: Date): Promise<number> {
   const filas = await db
@@ -237,7 +239,7 @@ async function seguirCobros(db: Db, now: Date): Promise<number> {
         or(isNull(payment.checkedAt), lte(payment.checkedAt, new Date(now.getTime() - SEGUIR_CADA_MS))),
       ),
     )
-    .orderBy(asc(payment.checkedAt), asc(payment.id))
+    .orderBy(sql`${payment.checkedAt} asc nulls first`, asc(payment.id))
     .limit(TOPE_POR_VUELTA);
   let preguntados = 0;
   for (const p of filas) {
@@ -249,8 +251,10 @@ async function seguirCobros(db: Db, now: Date): Promise<number> {
       if (r.tipo === 'sin_confirmar') {
         // `en_proceso`: contestó. `sin_respuesta`: no contestó a la consulta o a la cancelación; no se insiste en esta vuelta.
         // También corta un vencido vivo sin referencia propia ni hallada: `consultarPago` lo deja `sin_respuesta` y
-        // `cancelarCobroDe` da false sin anotar (revisión de K2, cuarta vuelta). No hay hambre: su `checked_at` ya es el de
-        // ahora y en la vuelta siguiente va al final. Hoy casi no pasa: los dos conductores traen referencia con `pendiente`.
+        // `cancelarCobroDe` da false sin anotar (revisión de K2, cuarta vuelta). Su `checked_at` ya es el de ahora (lo anotó
+        // `consultarPago`) y va al final: la rueda sigue la hora de la última consulta, con los nulos primero, así que con N
+        // cobros que nunca contestan a cada uno le vuelve a tocar cada 10 minutos, o cada N si son más de 10. Hoy casi no
+        // pasa: los dos conductores traen referencia con `pendiente`.
         const [f] = await db.select({ gatewayState: payment.gatewayState }).from(payment).where(eq(payment.id, p.id));
         if (f?.gatewayState === 'sin_respuesta') break;
       }
