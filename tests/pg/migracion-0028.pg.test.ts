@@ -106,6 +106,8 @@ describe('0028: el contacto a student, la cortesía vista y los avisos viejos', 
     await db.execute(sql`insert into student_package (id, student_id, type_id, name, classes, starts_on, expires_on, validity_days, origin) values (${PK(1)}, 'a1', ${PT}, '8 clases', 8, '2026-12-01', '2026-12-31', 30, 'recepcion'), (${PK(2)}, 'a2', ${PT}, '8 clases', 8, '2026-12-01', '2026-12-31', 30, 'recepcion')`);
     // Una cortesía y una venta cobrada.
     await db.execute(sql`insert into package_sale (id, package_id, student_id, total_cents, list_price_cents, cortesia, created_at) values (${VENTA(1)}, ${PK(1)}, 'a1', 0, 210000, true, now()), (${VENTA(2)}, ${PK(2)}, 'a2', 210000, 210000, false, now())`);
+    // Su pago, como la deja la caja del 2: la migración del dinero (3a) frena una venta cuyos pagos no suman su total.
+    await db.execute(sql`insert into package_sale_payment (sale_id, method, amount_cents, created_at) values (${VENTA(2)}, 'efectivo', 210000, now())`);
     await db.execute(sql`insert into student_notification (student_id, kind, title, href, dedupe_key) values
       ('a1', 'reserva_hecha', 'Reserva confirmada', '/mis-clases', 'reserva:1'),
       ('a2', 'reserva_hecha', 'Reserva confirmada', '/mis-clases', 'reserva:2'),
