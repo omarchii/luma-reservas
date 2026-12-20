@@ -1,4 +1,36 @@
-# Capturas de la red (pnpm red) que no se pueden fijar: si salen distintas no hacen fallar la comparación y se revisan a mano.
-# Un renglón por captura, con su ruta desde fidelidad/base/<panel|alumna>, y después de `#` el motivo. Por ejemplo:
-#   alumna/celular/2e-oferta-clase.png  # la cuenta regresiva de la oferta
-# Hoy no hay ninguna: antes de sumar una, se busca la causa y se fija en la prueba.
+# Capturas de la red (pnpm red) que no se pueden fijar: si salen distintas no hacen fallar la comparación y salen «a mano», para revisarlas a mano.
+# Un renglón por captura, con la ruta tal como la imprime la Red (`alumna/...` o `panel/...`), y después de `#` el motivo.
+# La ruta se compara EXACTA: no hay comodines, un renglón por ancho o lado. Sumar una pide el OK del usuario y buscar antes su causa.
+
+# Inestables conocidas (sin motivo escrito)
+alumna/celular/2e-oferta-sin-internet.png
+alumna/computadora/2e-oferta-sin-internet.png
+alumna/celular/2e-oferta-soltando.png
+alumna/computadora/2e-oferta-soltando.png
+alumna/celular/2e-avisos-bandeja-nuevos.png
+alumna/computadora/2e-avisos-bandeja-nuevos.png
+alumna/celular/2f-privacidad-sin-cuenta.png
+alumna/computadora/2f-privacidad-sin-cuenta.png
+
+# Sale sin la hoja: falla real de la app con red lenta, aplazada por el usuario el 2026-12-09
+alumna/celular/2c-sin-clases-despues.png
+
+# 408 px; sumada con el OK del usuario el 2026-12-09
+panel/1024/galeria-acomodar.png
+
+# 49 px, un botón cargando; OK del usuario 2026-12-09
+alumna/celular/2e-clase-llena-anotando.png
+
+# 54 px, el mismo botón cargando; OK del usuario 2026-12-10
+alumna/celular/2e-clase-tiempo-anotando.png
+
+# De 291 a 28,237 px, hasta 0,95 %, en el número de la semana de la coach; OK del usuario 2026-12-13
+panel/390/coach-inicio.png
+panel/1024/coach-inicio.png
+panel/1280/coach-inicio.png
+panel/1440/coach-inicio.png
+
+# En computadora salen las tres juntas con 2,057 px; si alguna sale con otra cuenta muy distinta, se mira
+alumna/computadora/2f-salud-falta.png
+alumna/computadora/2f-salud-guardando.png
+alumna/computadora/2f-salud-sin-internet.png

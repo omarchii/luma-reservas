@@ -91,6 +91,7 @@ describe('checkEnv (al arrancar)', () => {
     expect(() => checkEnv({ ...prod, ALUMNA_CODIGO_FIJO: '482917' })).toThrow('ALUMNA_CODIGO_FIJO es solo para pruebas');
     expect(() => checkEnv({ ...prod, ALUMNA_FILTRADAS_LOCAL: '1' })).toThrow('ALUMNA_FILTRADAS_LOCAL es solo para pruebas');
     expect(() => checkEnv({ ...prod, E2E: '1' })).toThrow('E2E es solo para pruebas');
+    expect(() => checkEnv({ ...prod, NEXT_PUBLIC_E2E: '1' })).toThrow('NEXT_PUBLIC_E2E es solo para pruebas');
   });
 
   it('Google lleva sus dos variables o ninguna', () => {
