@@ -244,15 +244,6 @@ export const FUENTES: Fuentes = {
   },
 };
 
-/** Los pagos por revisar, sin tumbar las demás tarjetas si su lectura falla: el aviso no sale y «Por revisar» sigue en su página. */
-async function pagosSinTumbar(db: Db, e: Equipo, f: Fuentes): Promise<Tarjeta[]> {
-  try {
-    return await f.pagos(db, e);
-  } catch (err) {
-    console.error('No se pudieron contar los pagos por revisar', errorSummary(err));
-    return [];
-  }
-}
 
 /**
  * «Te esperan», en orden. Cada tarjeta solo con su permiso. Las lecturas van en paralelo: por eso pide el pool (`Db`) y
@@ -265,7 +256,7 @@ export async function leerTeEsperan(db: Db, e: Equipo, now: Date, f: Fuentes = F
     suClase(db, e, now),
     e.permissions.has('pausas.contestar') ? f.pausas(db, e, now) : [],
     e.permissions.has('perfil.aprobar') ? f.perfiles(db, e) : [],
-    e.permissions.has('caja.ingresos') ? pagosSinTumbar(db, e, f) : [],
+    e.permissions.has('caja.ingresos') ? f.pagos(db, e) : [],
   ]);
   return ordenarTarjetas(partes.flat());
 }

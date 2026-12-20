@@ -1,5 +1,5 @@
 import { and, eq, ne } from 'drizzle-orm';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import { auditLog, booking, notification, profileChangeRequest, studentNotification, teamMember } from '@/db/schema';
 import { cancelClass } from '@/lib/booking/class-cancel';
@@ -256,12 +256,10 @@ describe('quién ve cada tarjeta', () => {
     expect((await leerTeEsperan(db, duena, NOW))[0]).toEqual({ tipo: 'pagos', cuantas: 1 });
   });
 
-  it('pagos por revisar: si su lectura falla, las otras tarjetas salen igual', async () => {
+  it('pagos por revisar: si su lectura falla, «Te esperan» falla entera (sale «Esta parte no cargó.»)', async () => {
     const pausa = { tipo: 'pausa', id: 'p', createdAt: NOW, alumna: { name: 'Mariana', lastName: 'Ortiz' }, desde: '2026-12-14', hasta: '2026-12-21', reason: 'viaje' } as Tarjeta;
     const f = { pausas: async () => [pausa], perfiles: async () => [], pagos: async () => Promise.reject(new Error('sin base')) };
-    const callar = vi.spyOn(console, 'error').mockImplementation(() => {});
-    expect(tipos(await leerTeEsperan(db, await makeEquipo(db, 'duena'), NOW, f))).toEqual(['pausa']);
-    expect(callar).toHaveBeenCalled();
-    callar.mockRestore();
+    const duena = await makeEquipo(db, 'duena');
+    await expect(leerTeEsperan(db, duena, NOW, f)).rejects.toThrow('sin base');
   });
 });
