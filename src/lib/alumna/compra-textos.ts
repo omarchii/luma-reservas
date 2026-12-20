@@ -1,6 +1,6 @@
 import type { MotivoRechazo } from '@/db/schema';
 import { ALUMNA_NETWORK_ERROR } from '@/lib/alumna/auth-messages';
-import { TITULO_TIEMPO, relojTexto, relojVoz, RELOJ_LARGO, type Titulo } from '@/lib/alumna/espera-textos';
+import { TITULO_TIEMPO, relojTexto, type Titulo } from '@/lib/alumna/espera-textos';
 import { laHora } from '@/lib/booking/time';
 import type { MotivoNoEmpieza } from '@/lib/compra/empezar';
 import type { EstadoCompra, MotivoPerdioVisible, VistaCompra } from '@/lib/compra/estado';
@@ -27,6 +27,15 @@ import { formatMXN } from '@/lib/formato-dinero';
 
 export type { Titulo };
 
+/**
+ * Un título con `unido`: entre `antes` y la palabra en cursiva va un espacio duro (`\u00a0`), no uno normal, como en el
+ * dibujo («Estamos&nbsp;confirmando tu&nbsp;*pago.*»): la palabra en cursiva nunca queda sola en su renglón.
+ */
+export type TituloCompra = Titulo & { unido?: true };
+
+/** Espacio duro: los `&nbsp;` y `\u00a0` del dibujo se copian igual. */
+const NB = '\u00a0';
+
 /** Un aviso con su primera frase en negritas y el motivo en su renglón (`.go-msg` del dibujo). Sin motivo, `resto` es null. */
 export type Mensaje = { fuerte: string; resto: string | null };
 
@@ -35,6 +44,11 @@ export type ConFuerte = { antes: string; fuerte: string };
 
 const t = (antes: string, enfasis: string): Titulo => ({ antes, enfasis });
 const clasesDe = (n: number) => `${n} ${n === 1 ? 'clase' : 'clases'}`;
+/**
+ * Las frases «tus N clases» y «de N clases» solo se dibujaron con varias clases: con una clase o con el Ilimitado (`null`)
+ * no tienen dibujo y dan null (apartadas para el usuario, revisión de T1).
+ */
+const varias = (n: number | null): n is number => n !== null && n > 1;
 
 /* ============================== El tiempo del lugar apartado (todas las pantallas) ============================== */
 
@@ -47,10 +61,20 @@ export function relojApartadoTexto(seg: number, corto = false): { antes: string;
   return { antes: corto ? 'Apartado · ' : 'Apartado · te quedan ', numero: relojTexto(seg) };
 }
 
-/** Lo que oye el lector de pantalla, completo también en el corto (el `aria-label` de `relojB` de la pieza b). */
+/**
+ * Lo que oye el lector de pantalla, completo también en el corto: el `aria-label` de `relojB` de la pieza b, literal («Tu
+ * lugar está apartado. Te quedan 8 minutos 47 segundos»). Sin minutos, solo los segundos; sin segundos, solo los minutos
+ * (el dibujo no trae esos casos); «Te queda» solo si todo es uno («1 minuto», «1 segundo»).
+ */
 export function relojApartadoVoz(seg: number): string {
-  const voz = relojVoz(seg);
-  return `Tu lugar está apartado. ${seg < RELOJ_LARGO && voz.startsWith('1 ') ? 'Te queda' : 'Te quedan'} ${voz}`;
+  const s = Math.max(0, Math.floor(seg));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  const min = m === 1 ? '1 minuto' : `${m} minutos`;
+  const sg = r === 1 ? '1 segundo' : `${r} segundos`;
+  const partes = m === 0 ? [sg] : r === 0 ? [min] : [min, sg];
+  const uno = partes.length === 1 && partes[0].startsWith('1 ');
+  return `Tu lugar está apartado. ${uno ? 'Te queda' : 'Te quedan'} ${partes.join(' ')}`;
 }
 
 /* ============================== N1 · Elegir lugar sin un paquete que le sirva ============================== */
@@ -110,14 +134,15 @@ export const SIN_CLASES = {
     /** En los tres anchos, sin aro. */
     vencio: t('Tu paquete', 'venció.'),
   },
-  /** El renglón de apoyo de celular y tableta. Solo se dibujó con un paquete de varias clases. */
-  termino: (clases: number) => `Tu paquete de ${clases} clases se terminó.`,
-  /** `venceOn`: el día que venció («2026-11-28»). */
-  vencio: (clases: number, venceOn: string) => `Tu paquete de ${clases} clases venció el ${Number(venceOn.slice(8, 10))} de ${MESES[Number(venceOn.slice(5, 7)) - 1]}.`,
+  /** El renglón de apoyo de celular y tableta. Solo se dibujó con un paquete de varias clases: con una o el Ilimitado, null. */
+  termino: (clases: number | null) => (varias(clases) ? `Tu paquete de ${clases} clases se${NB}terminó.` : null),
+  /** `venceOn`: el día que venció («2026-11-28»): «28 de noviembre», con espacios duros como el dibujo. */
+  vencio: (clases: number | null, venceOn: string) =>
+    varias(clases) ? `Tu paquete de ${clases} clases venció el ${Number(venceOn.slice(8, 10))}${NB}de${NB}${MESES[Number(venceOn.slice(5, 7)) - 1]}.` : null,
   otroIgual: (precioCents: number) => `Comprar otro igual · ${formatMXN(precioCents)}`,
   verPaquetes: 'Ver paquetes',
   /** En lugar del renglón de apoyo, una frase por renglón. */
-  sinInternet: ['Parece que no hay internet.', 'Revisa tu conexión y vuelve a intentar.'],
+  sinInternet: ALUMNA_NETWORK_ERROR.split(/(?<=\.) /),
   aria: { termino: 'Se acabaron tus clases', vencio: 'Tu paquete venció' },
   cerrar: 'Cerrar',
 } as const;
@@ -224,7 +249,7 @@ export const PAGO = {
   sinInternet: { fuerte: 'Sin internet.', resto: 'Lo que escribiste sigue aquí.' } satisfies Mensaje,
   sinAbrir: { fuerte: 'No pudimos abrir el pago.', resto: 'No se te cobró nada.' } satisfies Mensaje,
   muchos: { fuerte: 'Van varios intentos.', resto: 'Espera una hora o escríbenos.' } satisfies Mensaje,
-  confirmando: { etiqueta: 'Tu pago', titulo: t('Estamos confirmando tu', 'pago.'), tarda: 'Está tardando. Puedes cerrar: te avisamos en cuanto quede.', aria: 'Confirmando' },
+  confirmando: { etiqueta: 'Tu pago', titulo: { antes: `Estamos${NB}confirmando tu`, enfasis: 'pago.', unido: true } satisfies TituloCompra, tarda: 'Está tardando. Puedes cerrar: te avisamos en cuanto quede.', aria: 'Confirmando' },
   cerrada: { etiqueta: 'Tu compra', titulo: t('Esta compra se', 'cerró.'), lead: 'No se te cobró nada.' },
 } as const;
 
@@ -233,7 +258,7 @@ export const PAGO = {
 export const PAGO_LISTO = {
   etiqueta: 'Pago listo',
   /** «Ya tienes tus 12 clases.»: solo se dibujó con un número de clases (no para el Ilimitado ni para una clase). */
-  titulo: (clases: number | null): Titulo | null => (clases !== null && clases > 1 ? t('Ya tienes tus', `${clases} clases.`) : null),
+  titulo: (clases: number | null): Titulo | null => (varias(clases) ? t('Ya tienes tus', `${clases} clases.`) : null),
   pasoTitulo: t('Tu pago sí', 'pasó.'),
   perdio: { etiqueta: 'Pago listo', lead: 'Tu lugar ya no estaba.', boton: 'Elegir otra hora' },
   entrega: { etiqueta: 'Tu pago', lead: 'Falta un detalle con tu paquete y el estudio te va a escribir.', boton: 'Escribir al estudio' },
@@ -247,9 +272,12 @@ export const PAGO_LISTO = {
   cerrar: 'Cerrar',
 } as const;
 
-/** Qué sigue con la clase pendiente (`claseDespues`). `hora`: la de la clase, «10:00». */
-export function claseDespuesTextos(c: NonNullable<VistaCompra['claseDespues']>, hora: string): { boton: string | null; liga: string } {
-  if (c === 'reservar') return { boton: `Reservar la de ${laHora(hora)}`, liga: 'Elegir otra clase' };
+/**
+ * Qué sigue con la clase pendiente (`claseDespues`). `hora`: la de la clase, «10:00»; solo hace falta para «Reservar la de
+ * las …» (sin ella no hay botón, y «Elegir otra clase» sigue).
+ */
+export function claseDespuesTextos(c: NonNullable<VistaCompra['claseDespues']>, hora: string | null): { boton: string | null; liga: string } {
+  if (c === 'reservar') return { boton: hora ? `Reservar la de ${laHora(hora)}` : null, liga: 'Elegir otra clase' };
   if (c === 'tomar_mi_lugar') return { boton: 'Tomar mi lugar', liga: 'Elegir otra clase' };
   // Sin lugar en su clase: solo la liga (plan, T4 paso 1).
   return { boton: null, liga: 'Elegir otra clase' };
@@ -270,7 +298,7 @@ export type DatosEstado = {
 /** Los textos de una pantalla de la compra: Pago (etiqueta, título, aviso y botón) o el resultado (más su recibo y la liga). */
 export type TextosEstado = {
   etiqueta: string | null;
-  titulo: Titulo | null;
+  titulo: TituloCompra | null;
   lead: string | null;
   mensaje: Mensaje | null;
   boton: string | null;
@@ -305,7 +333,7 @@ export function textosDeEstado(estado: EstadoCompra, d: DatosEstado): TextosEsta
     case 'pagada_sin_clase':
       return s({ etiqueta: PAGO_LISTO.etiqueta, titulo: PAGO_LISTO.titulo(d.clases), boton: PAGO_LISTO.sinClase, recibo: PAGO_LISTO.recibo });
     case 'pagada_clase_pendiente': {
-      const c = d.claseDespues && d.hora ? claseDespuesTextos(d.claseDespues, d.hora) : null;
+      const c = d.claseDespues ? claseDespuesTextos(d.claseDespues, d.hora) : null;
       return s({ etiqueta: PAGO_LISTO.etiqueta, titulo: PAGO_LISTO.titulo(d.clases), boton: c?.boton ?? null, liga: c?.liga ?? null, recibo: PAGO_LISTO.recibo });
     }
     case 'pagada_perdio_lugar':
@@ -395,7 +423,8 @@ export const PDF_RECIBO = {
   recibo: 'Recibo',
   recibimos: 'Recibimos de',
   columnas: ['Concepto', 'Vigencia', 'Importe'],
-  concepto: (clases: number) => `Paquete de ${clasesDe(clases)}`,
+  /** Sin número (Ilimitado), null: no tiene dibujo. */
+  concepto: (clases: number | null) => (clases === null ? null : `Paquete de ${clasesDe(clases)}`),
   total: 'Total',
   formaDePago: 'Forma de pago',
   whatsapp: (numero: string) => `WhatsApp ${numero}`,
@@ -404,10 +433,12 @@ export const PDF_RECIBO = {
 
 /** El correo del recibo, con la plantilla vigente «El boleto» y sin «¿Algo no cuadra?» (respuesta 4). */
 export const CORREO_RECIBO = {
-  asunto: (clases: number) => `Tu recibo de LÜMA: ${clasesDe(clases)}`,
+  /** Sin número (Ilimitado), null: no tiene dibujo. */
+  asunto: (clases: number | null) => (clases === null ? null : `Tu recibo de LÜMA: ${clasesDe(clases)}`),
   etiqueta: 'Tu compra',
   titulo: 'Tu recibo',
-  gracias: (nombre: string, clases: number) => `Gracias por tu compra, ${nombre}. Ya tienes tus ${clasesDe(clases)}.`,
+  /** Con una clase o el Ilimitado, null: no tiene dibujo. */
+  gracias: (nombre: string, clases: number | null) => (varias(clases) ? `Gracias por tu compra, ${nombre}. Ya tienes tus ${clases} clases.` : null),
   renglones: { folio: 'Folio', fecha: 'Fecha', paquete: 'Paquete', vigencia: 'Vigencia', pagaste: 'Pagaste con', total: 'Total' },
   verlo: { antes: 'Lo puedes ver y descargar cuando quieras en ', liga: 'Pagos y recibos', despues: '.' },
   pie: 'Recibes este correo porque compraste un paquete en LÜMA Pilates. Este recibo no es una factura.',
@@ -416,7 +447,8 @@ export const CORREO_RECIBO = {
 /* ============================== P5 · Los tres avisos de la compra ============================== */
 
 export const AVISOS_COMPRA = {
-  compra_lista: { titulo: 'Tu pago quedó', cuerpo: (clases: number) => `Ya tienes tus ${clasesDe(clases)}` },
-  compra_sin_lugar: { titulo: 'Tu pago sí pasó', cuerpo: 'Tu lugar ya no estaba. Elige otra hora' },
+  /** Con una clase o el Ilimitado, el cuerpo es null: no tiene dibujo. */
+  compra_lista: { titulo: 'Tu pago quedó', cuerpo: (clases: number | null) => (varias(clases) ? `Ya tienes tus ${clases} clases` : null) },
+  compra_sin_lugar: { titulo: 'Tu pago sí pasó', cuerpo: `Tu lugar ya no estaba. Elige otra${NB}hora` },
   compra_sin_entregar: { titulo: 'Tu pago sí pasó', cuerpo: 'Falta un detalle con tu paquete. El estudio te va a escribir' },
 } as const;

@@ -1,6 +1,7 @@
+import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { irACompra, queHacer, salirDeCompra, sinRedEsNull } from '@/components/alumna/compra/ir-a-compra';
-import { claveDeEleccion, siguienteVentaId } from '@/components/alumna/compra/use-venta-id';
+import { claveDeEleccion, nuevoUuid, siguienteVentaId, useVentaId } from '@/components/alumna/compra/use-venta-id';
 import type { ActionResult } from '@/lib/action-result';
 import type { CompraEmpezada, MotivoNoEmpieza } from '@/lib/compra/empezar';
 import type { OpcionCompra } from '@/lib/compra/opciones';
@@ -94,5 +95,38 @@ describe('siguienteVentaId (R5): el mismo mientras la elección sea la misma', (
   });
   it('por omisión, un UUID', () => {
     expect(siguienteVentaId(null, { typeId: 't1' }).id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  });
+});
+
+const UUID4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+describe('nuevoUuid: sin randomUUID (http por la IP de la red local), con getRandomValues', () => {
+  it('arma un UUID v4 con los bytes del azar', () => {
+    const getRandomValues = <T extends Uint8Array>(a: T) => {
+      a.fill(0xff);
+      return a;
+    };
+    expect(nuevoUuid({ getRandomValues })).toBe('ffffffff-ffff-4fff-bfff-ffffffffffff');
+    const ceros = nuevoUuid({ getRandomValues: <T extends Uint8Array>(a: T) => a });
+    expect(ceros).toBe('00000000-0000-4000-8000-000000000000');
+    expect(ceros).toMatch(UUID4);
+  });
+  it('con randomUUID, ese', () => {
+    expect(nuevoUuid({ randomUUID: () => 'de-crypto', getRandomValues: <T extends Uint8Array>(a: T) => a })).toBe('de-crypto');
+  });
+});
+
+describe('useVentaId: el id nace en el toque, no al pintar', () => {
+  it('no va en el HTML; dos toques dan el mismo', () => {
+    let tomar: (() => string) | null = null;
+    function Prueba() {
+      tomar = useVentaId({ typeId: 't1', classId: 'c1', reformerId: 'r3' });
+      return <p>listo</p>;
+    }
+    const h = renderToStaticMarkup(<Prueba />);
+    expect(h).toBe('<p>listo</p>');
+    const a = tomar!();
+    expect(a).toMatch(UUID4);
+    expect(tomar!()).toBe(a);
   });
 });

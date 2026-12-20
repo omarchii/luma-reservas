@@ -17,7 +17,7 @@ describe('RelojApartado', () => {
     const h = pinta(527);
     expect(texto(h)).toBe('Apartado · te quedan 8:47');
     expect(h).toContain('role="timer"');
-    expect(h).toContain('aria-label="Tu lugar está apartado. Te quedan 9 minutos"');
+    expect(h).toContain('aria-label="Tu lugar está apartado. Te quedan 8 minutos 47 segundos"');
     const numero = h.match(/<b class="([^"]*)">8:47<\/b>/)?.[1].split(' ') ?? [];
     expect(numero).toEqual(expect.arrayContaining(['text-ink', 'tabular-nums', 'font-semibold']));
     expect(h).toContain('text-(--a-txt2)');
@@ -42,13 +42,29 @@ describe('RelojApartado', () => {
   it('corto: «Apartado · 6:12», con la voz completa', () => {
     const h = pinta(372, true);
     expect(texto(h)).toBe('Apartado · 6:12');
-    expect(h).toContain('aria-label="Tu lugar está apartado. Te quedan 7 minutos"');
+    expect(h).toContain('aria-label="Tu lugar está apartado. Te quedan 6 minutos 12 segundos"');
   });
   it('el color cambia en 200 ms, sin transición con menos movimiento', () => {
     const h = pinta(527);
     expect(h).toContain('transition-colors');
     expect(h).toContain('duration-200');
     expect(h).toContain('motion-reduce:transition-none');
+  });
+  it('variante boleto: el renglón de Pago (`.go-rj`), carbón con el número de 17 px a la derecha', () => {
+    const h = renderToStaticMarkup(<RelojApartado hasta={en(527)} ahora={AHORA} variante="boleto" />);
+    expect(texto(h)).toBe('Apartado · te quedan8:47');
+    const fila = h.match(/^<span role="timer"[^>]*class="([^"]*)"/)?.[1].split(' ') ?? [];
+    expect(fila).toEqual(expect.arrayContaining(['flex', 'w-full', 'gap-2', 'text-sm', 'text-ink', 'transition-colors', 'duration-200', 'motion-reduce:transition-none']));
+    expect(h).toContain('size-4');
+    const numero = h.match(/<b class="([^"]*)">8:47<\/b>/)?.[1].split(' ') ?? [];
+    expect(numero).toEqual(expect.arrayContaining(['ml-auto', 'font-heading', 'text-[17px]', 'font-normal', 'tabular-nums', 'text-ink']));
+    expect(h).toContain('aria-label="Tu lugar está apartado. Te quedan 8 minutos 47 segundos"');
+    expect(h).not.toContain('em-photo');
+  });
+  it('variante boleto con menos de 2 minutos: todo el renglón en tierra (`--l-tierra`, el em-photo de la app)', () => {
+    const h = renderToStaticMarkup(<RelojApartado hasta={en(108)} ahora={AHORA} variante="boleto" />);
+    expect(h.match(/text-em-photo/g)).toHaveLength(2);
+    expect(h).not.toContain('text-ink');
   });
   it('acepta la hora como fecha', () => {
     expect(texto(renderToStaticMarkup(<RelojApartado hasta={new Date(en(527))} ahora={AHORA} />))).toBe('Apartado · te quedan 8:47');

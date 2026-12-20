@@ -34,9 +34,12 @@ import { MOTIVOS_RECHAZO } from '@/db/schema';
  * 2026-12-20). Lo que el dibujo no tiene da `null`: la pantalla lo lleva a la forma genérica aprobada de su estado.
  */
 
-const MOTIVOS_NO_EMPIEZA = [
-  'cobros_apagados', 'muestra_en_estudio', 'no_se_vende', 'muchas_compras', 'confirmando', 'ya_pagada', 'lugar_tomado', 'clase_llena', 'clase_cerrada', 'algo_cambio',
-] as const satisfies readonly MotivoNoEmpieza[];
+// Un Record: si `MotivoNoEmpieza` suma una clave, tsc pide sumarla aquí.
+const TODOS_NO_EMPIEZA: Record<MotivoNoEmpieza, true> = {
+  cobros_apagados: true, muestra_en_estudio: true, no_se_vende: true, muchas_compras: true, confirmando: true, ya_pagada: true, lugar_tomado: true, clase_llena: true, clase_cerrada: true, algo_cambio: true,
+};
+const MOTIVOS_NO_EMPIEZA = Object.keys(TODOS_NO_EMPIEZA) as MotivoNoEmpieza[];
+const NB = '\u00a0';
 
 const D: DatosEstado = { precioCents: 210_000, clases: 12, motivoRechazo: null, claseDespues: null, hora: '10:00', tarda: false };
 
@@ -46,10 +49,15 @@ describe('el tiempo del lugar apartado (respuesta 2 del usuario: igual en todos 
     expect(relojApartadoTexto(372, true)).toEqual({ antes: 'Apartado · ', numero: '6:12' });
     expect(relojApartadoTexto(0)).toEqual({ antes: 'Apartado · te quedan ', numero: '0:00' });
   });
-  it('la voz dice la frase entera, como el aria del dibujo de Elige tu paquete', () => {
-    expect(relojApartadoVoz(527)).toBe('Tu lugar está apartado. Te quedan 9 minutos');
+  it('la voz es literal del aria del dibujo de Elige tu paquete (minutos y segundos)', () => {
+    expect(relojApartadoVoz(527)).toBe('Tu lugar está apartado. Te quedan 8 minutos 47 segundos');
+    expect(relojApartadoVoz(108)).toBe('Tu lugar está apartado. Te quedan 1 minuto 48 segundos');
+    expect(relojApartadoVoz(61)).toBe('Tu lugar está apartado. Te quedan 1 minuto 1 segundo');
     expect(relojApartadoVoz(45)).toBe('Tu lugar está apartado. Te quedan 45 segundos');
+    expect(relojApartadoVoz(1)).toBe('Tu lugar está apartado. Te queda 1 segundo');
     expect(relojApartadoVoz(60)).toBe('Tu lugar está apartado. Te queda 1 minuto');
+    expect(relojApartadoVoz(120)).toBe('Tu lugar está apartado. Te quedan 2 minutos');
+    expect(relojApartadoVoz(0)).toBe('Tu lugar está apartado. Te quedan 0 segundos');
   });
 });
 
@@ -109,6 +117,13 @@ describe('qué sigue con la clase pendiente (`claseDespues`)', () => {
     expect(claseDespuesTextos('tomar_mi_lugar', '10:00')).toEqual({ boton: 'Tomar mi lugar', liga: 'Elegir otra clase' });
     expect(claseDespuesTextos('elegir_otra', '10:00')).toEqual({ boton: null, liga: 'Elegir otra clase' });
   });
+  it('la hora solo hace falta para reservar: sin ella, «Elegir otra clase» sigue', () => {
+    expect(claseDespuesTextos('reservar', null)).toEqual({ boton: null, liga: 'Elegir otra clase' });
+    expect(claseDespuesTextos('tomar_mi_lugar', null)).toEqual({ boton: 'Tomar mi lugar', liga: 'Elegir otra clase' });
+    expect(textosDeEstado('pagada_clase_pendiente', { ...D, claseDespues: 'tomar_mi_lugar', hora: null })).toMatchObject({ boton: 'Tomar mi lugar', liga: 'Elegir otra clase' });
+    expect(textosDeEstado('pagada_clase_pendiente', { ...D, claseDespues: 'elegir_otra', hora: null })).toMatchObject({ boton: null, liga: 'Elegir otra clase' });
+    expect(textosDeEstado('pagada_clase_pendiente', { ...D, claseDespues: 'reservar', hora: null })).toMatchObject({ boton: null, liga: 'Elegir otra clase' });
+  });
 });
 
 describe('cada estado de la compra (`EstadoCompra`)', () => {
@@ -128,7 +143,7 @@ describe('cada estado de la compra (`EstadoCompra`)', () => {
     expect(textosDeEstado('muchos_intentos', D)).toMatchObject({ mensaje: PAGO.muchos, boton: 'Escribir al estudio' });
   });
   it('confirmando: sin botón; a los 2 minutos, «Está tardando…» y «Revisar otra vez»', () => {
-    expect(textosDeEstado('confirmando', D)).toMatchObject({ etiqueta: 'Tu pago', titulo: { antes: 'Estamos confirmando tu', enfasis: 'pago.' }, lead: null, boton: null });
+    expect(textosDeEstado('confirmando', D)).toMatchObject({ etiqueta: 'Tu pago', titulo: { antes: `Estamos${NB}confirmando tu`, enfasis: 'pago.', unido: true }, lead: null, boton: null });
     expect(textosDeEstado('confirmando', { ...D, tarda: true })).toMatchObject({ lead: 'Está tardando. Puedes cerrar: te avisamos en cuanto quede.', boton: 'Revisar otra vez' });
   });
   it('cerrada', () => {
@@ -209,8 +224,12 @@ describe('Sin clases (N3)', () => {
     expect(SIN_CLASES.titulo.terminoCel).toEqual({ antes: 'Uy, se acabaron tus', enfasis: 'clases.' });
     expect(SIN_CLASES.titulo.terminoPc).toEqual({ antes: '¿Vamos por otra', enfasis: 'ronda?' });
     expect(SIN_CLASES.titulo.vencio).toEqual({ antes: 'Tu paquete', enfasis: 'venció.' });
-    expect(SIN_CLASES.termino(8)).toBe('Tu paquete de 8 clases se terminó.');
-    expect(SIN_CLASES.vencio(8, '2026-11-28')).toBe('Tu paquete de 8 clases venció el 28 de noviembre.');
+    expect(SIN_CLASES.termino(8)).toBe(`Tu paquete de 8 clases se${NB}terminó.`);
+    expect(SIN_CLASES.vencio(8, '2026-11-28')).toBe(`Tu paquete de 8 clases venció el 28${NB}de${NB}noviembre.`);
+    for (const n of [1, null]) {
+      expect(SIN_CLASES.termino(n)).toBeNull();
+      expect(SIN_CLASES.vencio(n, '2026-11-28')).toBeNull();
+    }
     expect(SIN_CLASES.otroIgual(145_000)).toBe('Comprar otro igual · $1,450');
     expect(SIN_CLASES.otroIgual(1_290_000)).toBe('Comprar otro igual · $12,900');
     expect(SIN_CLASES.verPaquetes).toBe('Ver paquetes');
@@ -279,12 +298,18 @@ describe('el PDF y el correo del recibo (P4)', () => {
   it('PDF', () => {
     expect(PDF_RECIBO).toMatchObject({ recibimos: 'Recibimos de', formaDePago: 'Forma de pago', columnas: ['Concepto', 'Vigencia', 'Importe'], noEsFactura: 'Este recibo no es una factura. Si la necesitas, pídela por WhatsApp con este folio.' });
     expect(PDF_RECIBO.concepto(12)).toBe('Paquete de 12 clases');
+    expect(PDF_RECIBO.concepto(1)).toBe('Paquete de 1 clase');
+    expect(PDF_RECIBO.concepto(null)).toBeNull();
   });
   it('correo (sin «¿Algo no cuadra?»: respuesta 4)', () => {
     expect(CORREO_RECIBO.asunto(12)).toBe('Tu recibo de LÜMA: 12 clases');
     expect(CORREO_RECIBO.titulo).toBe('Tu recibo');
     expect(CORREO_RECIBO.etiqueta).toBe('Tu compra');
+    expect(CORREO_RECIBO.asunto(1)).toBe('Tu recibo de LÜMA: 1 clase');
+    expect(CORREO_RECIBO.asunto(null)).toBeNull();
     expect(CORREO_RECIBO.gracias('Sofía', 12)).toBe('Gracias por tu compra, Sofía. Ya tienes tus 12 clases.');
+    expect(CORREO_RECIBO.gracias('Sofía', 1)).toBeNull();
+    expect(CORREO_RECIBO.gracias('Sofía', null)).toBeNull();
     expect(CORREO_RECIBO.verlo).toEqual({ antes: 'Lo puedes ver y descargar cuando quieras en ', liga: 'Pagos y recibos', despues: '.' });
     expect(CORREO_RECIBO.pie).toBe('Recibes este correo porque compraste un paquete en LÜMA Pilates. Este recibo no es una factura.');
     expect(JSON.stringify(CORREO_RECIBO)).not.toContain('no cuadra');
@@ -295,10 +320,12 @@ describe('los tres avisos de la compra (P5)', () => {
   it('título y cuerpo del dibujo', () => {
     expect(AVISOS_COMPRA).toEqual({
       compra_lista: { titulo: 'Tu pago quedó', cuerpo: expect.any(Function) },
-      compra_sin_lugar: { titulo: 'Tu pago sí pasó', cuerpo: 'Tu lugar ya no estaba. Elige otra hora' },
+      compra_sin_lugar: { titulo: 'Tu pago sí pasó', cuerpo: `Tu lugar ya no estaba. Elige otra${NB}hora` },
       compra_sin_entregar: { titulo: 'Tu pago sí pasó', cuerpo: 'Falta un detalle con tu paquete. El estudio te va a escribir' },
     });
     expect(AVISOS_COMPRA.compra_lista.cuerpo(12)).toBe('Ya tienes tus 12 clases');
+    expect(AVISOS_COMPRA.compra_lista.cuerpo(1)).toBeNull();
+    expect(AVISOS_COMPRA.compra_lista.cuerpo(null)).toBeNull();
   });
 });
 
