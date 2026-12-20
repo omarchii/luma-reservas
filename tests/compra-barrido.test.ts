@@ -232,13 +232,15 @@ describe('los «Deshacer» del panel con una compra en la clase (hallazgos 13 y 
   });
 
   it('con otra clase reservada ese día, el día se queda abierto y el lugar apartado también (pregunta 5)', async () => {
+    // Un día que ella solo ve por el lote, como el de arriba (más allá de `abreDias`): sin la otra reserva, se cerraría.
     const lote = randomUUID();
-    await db.insert(diaAbierto).values({ localDate: '2026-12-22', lote });
-    const otra = await makeClass(db, studio, '2026-12-22', '18:00');
+    await db.insert(diaAbierto).values({ localDate: '2026-12-30', lote });
+    const lejos = await makeClass(db, studio, '2026-12-30', '09:00');
+    const otra = await makeClass(db, studio, '2026-12-30', '18:00');
     await reservada('Bea', R(1), otra);
-    const h = await apartar(await compradora('Ana'), R(0));
+    const h = await apartar(await compradora('Ana'), R(0), lejos);
     expect(await deshacerSemana(db, SISTEMA, { lote }, mas(1))).toMatchObject({ cerrados: [] });
-    expect(await db.select({ lote: diaAbierto.lote }).from(diaAbierto).where(eq(diaAbierto.localDate, '2026-12-22'))).toEqual([{ lote: null }]);
+    expect(await db.select({ lote: diaAbierto.lote }).from(diaAbierto).where(eq(diaAbierto.localDate, '2026-12-30'))).toEqual([{ lote: null }]);
     expect((await lugarDe(h.id)).status).toBe('apartado');
   });
 });
