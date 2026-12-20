@@ -23,16 +23,16 @@ export type FirstTimeStepDef = {
   done: (a: FirstTimeFacts) => boolean;
   /**
    * Si su pantalla se parte en varias páginas, el nombre de cada una: cada página cuenta en «Paso x de N». Sin esto, una
-   * sola página con el nombre del paso. Conócete se parte en «Tu salud» y «Tu contacto» para que la hoja del celular no
-   * pase de 85 % del alto (D-64).
+   * sola página con el nombre del paso. Conócete es una sola página, «Tu salud» (primera crítica, PC5: el contacto pasó a
+   * Mis datos).
    */
   pages?: string[];
 };
 
 export const FIRST_TIME: FirstTimeStepDef[] = [
   { key: 'datos', name: 'Tus datos', order: 10, applies: () => true, done: (a) => a.profileComplete },
-  // Guardarla deja la fecha: ya no se le pide. No se salta: lesión, embarazo y la casilla son obligatorios (el contacto no).
-  { key: 'conocete', name: 'Conócete', order: 90, applies: () => true, done: (a) => a.healthAskedAt !== null, pages: ['Tu salud', 'Tu contacto'] },
+  // Guardarla deja la fecha: ya no se le pide. No se salta: lesión, embarazo y la casilla son obligatorios.
+  { key: 'conocete', name: 'Conócete', order: 90, applies: () => true, done: (a) => a.healthAskedAt !== null, pages: ['Tu salud'] },
 ];
 
 /** `n`: el número de su primera página; `pages`: el nombre de cada una (la segunda es la `n + 1`). */

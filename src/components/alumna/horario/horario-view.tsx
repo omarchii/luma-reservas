@@ -14,6 +14,7 @@ import type { ScheduleView } from '@/lib/alumna/preferencias';
 import { weekdayOf } from '@/lib/booking/time';
 import { capitalizar } from '@/lib/text';
 import { cn } from '@/lib/utils';
+import { zoomDe } from '@/lib/zoom';
 import { CoachCaritas, CoachViendo } from './coach-filter';
 import { DayList } from './day-list';
 import { DayStrip } from './day-strip';
@@ -154,9 +155,11 @@ function useDosRenglones(
       }
       const t = Math.max(...[...titulo.children].map(anchoDeTexto));
       // Del título a las caritas, el hueco del renglón; de las caritas a la vista, el del grupo.
-      const [huecoRenglon, huecoGrupo] = [renglon, grupo].map((e) => parseFloat(getComputedStyle(e).columnGap) || 0);
+      // Todo en px de pantalla: los huecos de `getComputedStyle` van sin el zoom del monitor grande (crítica 1, PC3).
+      const z = zoomDe(renglon);
+      const [huecoRenglon, huecoGrupo] = [renglon, grupo].map((e) => (parseFloat(getComputedStyle(e).columnGap) || 0) * z);
       const todo = t + huecoRenglon + c + huecoGrupo + botones.getBoundingClientRect().width;
-      setDos(todo > renglon.clientWidth + 0.5);
+      setDos(todo > renglon.getBoundingClientRect().width + 0.5);
     };
     medir();
     const mira = new ResizeObserver(medir);
@@ -253,7 +256,7 @@ function RenglonTitulo({ t, level, H, coaches, v, onCambiar, cuenta, aviso, tira
             <span className="hidden lg:inline">{t.rango}</span>
           </p>
         )}
-        <H className={cn('font-heading text-[1.6875rem] leading-[1.1] tracking-[-0.025em]', level === 2 && 'lg:text-[1.75rem] lg:tracking-normal', dos && 'lg:self-center')}>
+        <H className={cn('font-heading text-(length:--a-l-fecha) leading-[1.1] tracking-[-0.025em]', level === 2 && 'lg:text-[1.75rem] lg:tracking-normal', dos && 'lg:self-center')}>
           <span className="lg:hidden">{t.title}</span>
           <span className="hidden lg:inline">Horario</span>
         </H>
@@ -354,7 +357,7 @@ export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, 
             <p data-apaga-con-aviso="flota" className={ET}>
               {mes}
             </p>
-            <H className="font-heading text-[1.6875rem] leading-[1.1] tracking-[-0.025em]">
+            <H className="font-heading text-(length:--a-l-fecha) leading-[1.1] tracking-[-0.025em]">
               <span className="lg:hidden">{`Hoy, ${DIAS[weekdayOf(horario.today)]} ${d}`}</span>
               <span className="hidden lg:inline">Horario</span>
             </H>
@@ -368,7 +371,7 @@ export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, 
           <span aria-hidden className="grid size-11 place-items-center rounded-full bg-(--a-card)">
             <Calendar className="size-5" strokeWidth={1.6} />
           </span>
-          <H2 className="font-heading text-xl leading-6">Todavía no hay clases en el horario</H2>
+          <H2 className="font-heading text-(length:--a-l-h3) leading-6">Todavía no hay clases en el horario</H2>
           <p className="text-(--a-txt2) [text-wrap:balance]">{cuenta ? 'El estudio las publica pronto. Date una vuelta más tarde o escríbenos.' : 'El estudio las publica pronto. Date una vuelta más tarde.'}</p>
           {/* «Escríbenos» es de la cuenta: la pantalla la pone el 2f (/cuenta/escribenos). */}
           {cuenta ? (
@@ -429,7 +432,7 @@ export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, 
 
   // En computadora las flechas van antes del renglón «Solo las clases de…» (`s.nav + viendo` de mas-2c.js).
   const flechas = semana ? <Flechas semana={semana} pagina={pagina} total={paginas.length} onChange={(n) => setSemana(String(n))} /> : null;
-  const cuadro = semana ? <WeekGrid semana={semana} coaches={horario.coaches} coach={coach} href={href} selectedId={selectedId} verbo={verbo} abreDias={horario.abreDias} lista={conLista} /> : null;
+  const cuadro = semana ? <WeekGrid semana={semana} coaches={horario.coaches} coach={coach} href={href} selectedId={selectedId} verbo={verbo} abreDias={horario.abreDias} today={horario.today} lista={conLista} /> : null;
 
   if (vista) {
     return (

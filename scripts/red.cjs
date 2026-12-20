@@ -239,6 +239,8 @@ if (envBase.RED_MEMORIA === '0') delete envBase.RED_MEMORIA;
 delete envBase.CAP_SALIDA;
 delete envBase.SOLO_INSTALAR;
 delete envBase.CAPTURAS_INICIO; // solo lo lleva el grupo que lo pide (envDeGrupo)
+delete envBase.CAPTURAS_ESCENA_ACCESO; // ídem: solo el grupo de capturas-acceso
+delete envBase.CAPTURAS_ESCENA_C15;
 delete envBase.SIN_INSTALAR;
 
 console.log('› Instalando dependencias una vez para todas las filas…');

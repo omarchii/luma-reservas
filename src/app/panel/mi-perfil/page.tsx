@@ -1,4 +1,5 @@
 import { Link2Off, User } from 'lucide-react';
+import { AnchoPagina } from '@/components/kit/ancho-pagina';
 import { PageHead } from '@/components/kit/page-head';
 import { RenglonDato } from '@/components/kit/renglon-dato';
 import { NoAccess } from '@/components/shell/no-access';
@@ -20,14 +21,14 @@ export default async function MiPerfilPage() {
   }
   const data = await loadProfileData(db, member);
 
-  // Sin tope de ancho: `ConLado` (en MyProfile) va directo en la página.
+  // Con el tope de la página (`AnchoPagina`, crítica 1, F4): MyProfile lo pone alrededor de su `ConLado`; sin ficha, aquí.
   if (data) return <MyProfile initial={data} />;
   return (
-    <div className="flex flex-col gap-6">
+    <AnchoPagina className="flex flex-col gap-6">
       <PageHead eyebrow="Mi perfil" title="Así te ven en LÜMA" className="rise" />
       <Card role="status" className="rise max-w-2xl gap-0 px-5 py-2 lg:px-6" style={{ '--i': 1 } as React.CSSProperties}>
         <RenglonDato icono={<Link2Off />} titulo="Tu cuenta todavía no está ligada a tu ficha del equipo." apoyo="Pídele a Gerencia que la ligue desde Permisos." />
       </Card>
-    </div>
+    </AnchoPagina>
   );
 }

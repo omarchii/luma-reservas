@@ -4,6 +4,7 @@ import { ChevronRight, TextIcon } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { useSearchParams } from 'next/navigation';
 import { useRef, useState } from 'react';
+import { AnchoPagina } from '@/components/kit/ancho-pagina';
 import { pedirSalir } from '@/components/kit/guardar';
 import { EYEBROW_CLASS, PageHead } from '@/components/kit/page-head';
 import { useHijaAbierta } from '@/components/shell/hija-abierta';
@@ -92,7 +93,7 @@ export function DocumentoTexto({ inicial }: { inicial: ConSecciones }) {
 
   return (
     // @container/textos: a 1024 con el menú abierto el contenido mide menos de 760 y la lista baja de 300 a 260 (p14-d.css:52).
-    <div className="@container/textos mx-auto flex w-full max-w-[1280px] flex-col gap-4 lg:gap-6">
+    <AnchoPagina className="@container/textos flex flex-col gap-4 lg:gap-6">
       {pedida !== null ? <PageHead className="rise min-[45rem]:hidden" eyebrow={etiquetaSeccion(texto.documento, pedida)} title={nombreSeccion} /> : null}
       <div className={cn('rise flex flex-col gap-4', pedida !== null && 'max-[45rem]:hidden')}>
         <PageHead eyebrow="Textos legales" eyebrowPhoneOnly title={texto.titulo} />
@@ -177,6 +178,6 @@ export function DocumentoTexto({ inicial }: { inicial: ConSecciones }) {
         onTipo={g.setTipo}
         onGuardar={g.guardar}
       />
-    </div>
+    </AnchoPagina>
   );
 }

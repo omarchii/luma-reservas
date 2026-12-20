@@ -58,3 +58,6 @@ export async function claseEn(db: Db, fecha: string, time: string) {
   if (!c) throw new Error(`No hay clase el ${fecha} a las ${time}`);
   return c;
 }
+
+/** Las horas de un turno con su coach, como las manda la hoja del turno (F3): `de(jose, ['18:00', '19:00'])`. */
+export const de = (coachId: string, horas: readonly string[]) => horas.map((hora) => ({ hora, coachId }));

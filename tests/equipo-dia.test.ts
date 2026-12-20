@@ -16,6 +16,7 @@ import { claseParaEquipo, diaParaEquipo } from '@/lib/equipo/dia';
 import { devolverClase } from '@/lib/equipo/saldo';
 import { memoryStorage } from '@/lib/photos/storage';
 import { permisosDeSoporte } from '@/lib/permissions/reparto';
+import { ponContacto } from './helpers/contacto';
 import { createTestDb, makeMember } from './helpers/db';
 import { SISTEMA, alumna, at, fillClass, makeClass, makeStudent, makeStudio, type Filled, type Studio } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
@@ -41,8 +42,10 @@ afterEach(() => {
 /** Otra ficha de coach (Ross), sin cuenta ligada. */
 const otraCoach = async () => (await db.insert(teamMember).values({ name: 'Ross', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning({ id: teamMember.id }))[0].id;
 /** Lo de salud de `llena[0]`: lesión, embarazo no y contacto, con el permiso en pie. */
-const saludDeLaPrimera = () =>
-  db.insert(studentHealth).values({ studentId: llena[0].studentId, hasInjury: true, injury: 'Rodilla', pregnant: false, emergencyName: 'Luis', emergencyPhone: '998 000 0000', consentAt: NOW, consentVersion: '1' });
+const saludDeLaPrimera = async () => {
+  await db.insert(studentHealth).values({ studentId: llena[0].studentId, hasInjury: true, injury: 'Rodilla', pregnant: false, consentAt: NOW, consentVersion: '1' });
+  await ponContacto(db, llena[0].studentId, 'Luis', '998 000 0000');
+};
 
 describe('el día para el equipo', () => {
   it('Recepción ve las dos clases con sus lugares; sin salud', async () => {
@@ -92,14 +95,16 @@ describe('una clase para el equipo', () => {
   it('lo de salud: la coach de la clase y Gerencia; lesión y embarazo con permiso; el contacto, aunque lo haya retirado', async () => {
     const [a, b, c3, d] = llena;
     await db.insert(studentHealth).values([
-      { studentId: a.studentId, hasInjury: true, injury: 'Rodilla', pregnant: false, emergencyName: 'Luis', emergencyPhone: '998 000 0000', consentAt: NOW, consentVersion: '1' },
+      { studentId: a.studentId, hasInjury: true, injury: 'Rodilla', pregnant: false, consentAt: NOW, consentVersion: '1' },
       // Retiró el permiso, sin contacto: nada.
-      { studentId: b.studentId, hasInjury: true, injury: 'Hombro', pregnant: false, emergencyName: '', emergencyPhone: '', consentAt: NOW, consentVersion: '1', consentWithdrawnAt: NOW },
+      { studentId: b.studentId, hasInjury: true, injury: 'Hombro', pregnant: false, consentAt: NOW, consentVersion: '1', consentWithdrawnAt: NOW },
       // Retiró el permiso, con contacto: solo el contacto (decisión 7).
-      { studentId: c3.studentId, hasInjury: true, injury: 'Espalda', pregnant: true, emergencyName: 'Rosa', emergencyPhone: '998 111 0000', consentAt: NOW, consentVersion: '1', consentWithdrawnAt: NOW },
+      { studentId: c3.studentId, hasInjury: true, injury: 'Espalda', pregnant: true, consentAt: NOW, consentVersion: '1', consentWithdrawnAt: NOW },
       // Con permiso y todo en «No»: nada que enseñar.
-      { studentId: d.studentId, hasInjury: false, injury: '', pregnant: false, emergencyName: '', emergencyPhone: '', consentAt: NOW, consentVersion: '1' },
+      { studentId: d.studentId, hasInjury: false, injury: '', pregnant: false, consentAt: NOW, consentVersion: '1' },
     ]);
+    await ponContacto(db, a.studentId, 'Luis', '998 000 0000');
+    await ponContacto(db, c3.studentId, 'Rosa', '998 111 0000');
     const jose = await makeEquipo(db, 'coach', { coachId: studio.coachId });
     const c = await claseParaEquipo(db, jose, ocho, NOW, { storage });
     const de = (id: string) => c.lugares.find((l) => l.reserva?.alumna.id === id)!.reserva!.salud;
@@ -115,7 +120,8 @@ describe('una clase para el equipo', () => {
   });
 
   it('el día (la vista corta) nunca trae lo de salud, ni a Gerencia', async () => {
-    await db.insert(studentHealth).values({ studentId: llena[0].studentId, hasInjury: true, injury: 'Rodilla', pregnant: false, emergencyName: 'Luis', emergencyPhone: '998 000 0000', consentAt: NOW, consentVersion: '1' });
+    await db.insert(studentHealth).values({ studentId: llena[0].studentId, hasInjury: true, injury: 'Rodilla', pregnant: false, consentAt: NOW, consentVersion: '1' });
+    await ponContacto(db, llena[0].studentId, 'Luis', '998 000 0000');
     const [o] = await diaParaEquipo(db, await makeEquipo(db, 'duena'), '2026-11-25', NOW, { storage });
     expect(o.lugares.every((l) => !l.reserva || l.reserva.salud === null)).toBe(true);
   });
@@ -177,7 +183,8 @@ describe('lo de salud, sin huecos', () => {
   });
 
   it('Gerencia, con una alumna que retiró el permiso y dejó contacto: solo el contacto', async () => {
-    await db.insert(studentHealth).values({ studentId: llena[1].studentId, hasInjury: true, injury: 'Espalda', pregnant: true, emergencyName: 'Rosa', emergencyPhone: '998 111 0000', consentAt: NOW, consentVersion: '1', consentWithdrawnAt: NOW });
+    await db.insert(studentHealth).values({ studentId: llena[1].studentId, hasInjury: true, injury: 'Espalda', pregnant: true, consentAt: NOW, consentVersion: '1', consentWithdrawnAt: NOW });
+    await ponContacto(db, llena[1].studentId, 'Rosa', '998 111 0000');
     const c = await claseParaEquipo(db, await makeEquipo(db, 'duena'), ocho, NOW, { storage });
     expect(c.lugares.find((l) => l.reserva?.alumna.id === llena[1].studentId)!.reserva!.salud).toEqual({ lesion: null, embarazo: false, emergencia: { nombre: 'Rosa', telefono: '998 111 0000' } });
   });

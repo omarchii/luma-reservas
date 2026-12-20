@@ -10,3 +10,8 @@ export function appBaseUrl(env: Record<string, string | undefined> = process.env
 export function emailAssetsBase(env: Record<string, string | undefined> = process.env) {
   return `${appBaseUrl(env)}/correo`;
 }
+
+/** La foto de una coach para los correos: JPG de 160 × 160 que sirve `src/app/correo/coach/[foto]/route.ts`. */
+export function fotoCoachUrl(assetsBase: string, photoId: string) {
+  return `${assetsBase.replace(/\/+$/, '')}/coach/${photoId}.jpg`;
+}

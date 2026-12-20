@@ -438,8 +438,14 @@ test.describe('Pausa aceptada en Mis clases y en Paquetes', () => {
 
   test('en Mis clases y en el boleto de Paquetes, solo las fechas (revisión C3 y dibujo de la 4c)', async ({ page }) => {
     await visit(page, '/mis-clases');
-    await expect(page.getByText('Pausa aceptada', { exact: true }).filter({ visible: true }).first()).toBeVisible();
-    await expect(page.getByText(/^(Del .+ al|El) \d+ de [a-z]+\.$/).filter({ visible: true })).toHaveCount(1);
+    if (esComputadora(page)) {
+      await expect(page.getByText('Pausa aceptada', { exact: true }).filter({ visible: true }).first()).toBeVisible();
+      await expect(page.getByText(/^(Del .+ al|El) \d+ de [a-z]+\.$/).filter({ visible: true })).toHaveCount(1);
+    } else {
+      // C9 (crítica 1): en un renglón, «Pausa del 21 al 25 dic» y «Quitar».
+      await expect(page.getByText(/^Pausa (del \d+( [a-z]{3})? al \d+ [a-z]{3}|el \d+ [a-z]{3})$/).filter({ visible: true })).toHaveCount(1);
+      await expect(page.getByRole('link', { name: 'Quitar la pausa' }).filter({ visible: true })).toHaveText('Quitar');
+    }
     await expect(page.getByText(/no podrás reservar/)).toHaveCount(0);
     await visit(page, '/paquetes');
     await expect(page.getByRole('link', { name: /^Pausa aceptada/ }).filter({ visible: true }).first()).toHaveAttribute('href', '/mis-clases');
@@ -530,34 +536,42 @@ test.describe('Quitar la pausa: dos paquetes, cada uno con su pausa', () => {
     await expect(ventana.getByText(/^Vencerá el \d+ de [a-z]+$/)).toBeVisible();
     await expect(ventana.getByText('Ya no podrás congelarlo otra vez.', { exact: true })).toBeVisible();
     await expect(ventana.getByText(/^Tus días vuelven a correr desde hoy/)).toHaveCount(0);
-    // Sin ✕: «Dejarla como está» ya es la salida (D-67).
+    // Sin ✕: «No, dejarla» ya es la salida (D-67, D-69; crítica 1, también en la que ya corre).
     await expect(ventana.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
-    await ventana.getByRole('button', { name: 'Dejarla como está' }).click();
+    await ventana.getByRole('button', { name: 'No, dejarla' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     // Y la de la primera tarjeta, la suya.
-    // La pausa de este todavía no empieza: dice lo mismo, con su fecha.
+    // La pausa de este todavía no empieza (crítica 1, `m-pau-q`): cuándo se pausa, su tarjeta y «No, dejarla», sin ✕.
     await visit(page, hrefs[0]);
-    await expect(page.getByRole('dialog').getByText(/^Vencerá el \d+ de [a-z]+$/)).toBeVisible();
+    await expect(page.getByRole('dialog').getByText(/^Se pausa el \d+ [a-z]{3}$/)).toBeVisible();
+    await expect(page.getByRole('dialog').getByText(/^Tu paquete vencerá el \d+ de [a-z]+\.$/)).toBeVisible();
+    await expect(page.getByRole('dialog').getByText('Ya no podrás congelarlo otra vez.')).toHaveCount(0);
+    await expect(page.getByRole('dialog').getByRole('button', { name: 'No, dejarla' })).toBeVisible();
+    await expect(page.getByRole('dialog').getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
     await expect(page.getByRole('dialog').getByText('Pausa aceptada', { exact: true })).toHaveCount(0);
     await revisarAccesibilidad(page);
   });
 
   // D-63: en Mis clases mandan las clases. `quita-dos`: el de 8, con su pausa por empezar; el de 12, en pausa desde hoy.
-  test('en pausa: «En pausa» en el lugar de «Vence el…» y, en celular, «Sigue el…» con su botón en un renglón de menos de 80 px', async ({ page }) => {
+  // Crítica 1 (C9 y respuesta al choque 3): en celular y tableta la cabeza se queda con «Vence el…» y la pausa va en su
+  // renglón de 51: «En pausa. Sigue el 19 dic» y «Quitar». En computadora, como antes.
+  test('en pausa: «En pausa» en el lugar de «Vence el…» y, en celular, «En pausa. Sigue el…» y «Quitar» en un renglón de 51', async ({ page }) => {
     const compu = esComputadora(page);
     for (const width of compu ? [1440] : [390, 360, 768]) {
       await page.setViewportSize({ width, height: 900 });
       await visit(page, '/mis-clases');
-      await expect(page.getByText('En pausa', { exact: true }).filter({ visible: true })).toHaveCount(1);
-      const sigue = page.getByText(/^Sigue el [a-záéíóú]+ \d+ de [a-z]+\.$/).filter({ visible: true });
+      await expect(page.getByText('En pausa', { exact: true }).filter({ visible: true })).toHaveCount(compu ? 1 : 0);
+      const sigue = compu ? page.getByText(/^Sigue el [a-záéíóú]+ \d+ de [a-z]+\.$/).filter({ visible: true }) : page.getByText(/^En pausa\. Sigue el \d+ [a-z]{3}$/).filter({ visible: true });
       await expect(sigue).toHaveCount(1);
       if (compu) continue;
       const boton = page.getByRole('link', { name: 'Quitar la pausa' }).filter({ visible: true }).nth(1);
+      await expect(boton).toHaveText('Quitar');
       const [s, b] = [(await sigue.boundingBox())!, (await boton.boundingBox())!];
       expect(b.x, `a ${width}: el botón a la derecha`).toBeGreaterThanOrEqual(s.x + s.width);
       expect(Math.abs(s.y + s.height / 2 - (b.y + b.height / 2))).toBeLessThanOrEqual(1);
       expect(b.height).toBeGreaterThanOrEqual(44);
-      expect((await sigue.locator('xpath=..').boundingBox())!.height, `a ${width}: el renglón`).toBeLessThan(80);
+      expect(b.width).toBeGreaterThanOrEqual(44);
+      expect((await sigue.locator('xpath=..').boundingBox())!.height, `a ${width}: el renglón`).toBeCloseTo(51, 0);
     }
   });
 
@@ -656,7 +670,7 @@ test.describe('Quitar la pausa: dos paquetes, cada uno con su pausa', () => {
     await expect(apoyo).toHaveCount(0);
     await expect(etiqueta).toBeVisible();
     await context.setOffline(false);
-    await ventana.getByRole('button', { name: 'Dejarla como está' }).click();
+    await ventana.getByRole('button', { name: 'No, dejarla' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 });

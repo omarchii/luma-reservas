@@ -2,16 +2,18 @@ import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import type { DbOrTx } from '@/db';
 import { student } from '@/db/schema';
+import { CELULAR_CORTO, CELULAR_REVISA, MARCA_TERMINOS, MUY_LARGO } from '@/lib/alumna/tus-datos';
 import { studioDate } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
 import { DEFAULT_LEGAL_TEXTS, getLegalTexts, type LegalTexts } from '@/lib/legal/texts';
 import { normalizePhone, splitPhone } from '@/lib/phone';
 import { parseInput } from '@/lib/validation';
 
-const text = (empty: string) => z.string({ error: 'Revisa los datos.' }).trim().min(1, empty).max(60, 'Es muy largo. Usa hasta 60 letras.');
+// Tus datos revisa lo mismo antes de mandar (`tus-datos.ts`): los textos viven allá y quien los importa de aquí sigue igual.
+export { CELULAR_CORTO, MARCA_TERMINOS };
 
-/** El celular de México al que le faltan números (el campo no deja escribir más de 10). Los demás casos no tienen texto propio. */
-export const CELULAR_CORTO = 'A tu celular le faltan números: son 10.';
+const text = (empty: string) => z.string({ error: 'Revisa los datos.' }).trim().min(1, empty).max(60, MUY_LARGO);
+
 const faltanDeMexico = (v: string) => {
   const { country, national } = splitPhone(v);
   return country === 'MX' && national.length < 10;
@@ -29,7 +31,7 @@ export const profileSchema = z.object(
         const wrong = /[^+\d\s().-]/.test(v) || v.length > 40;
         const phone = wrong ? null : normalizePhone(v);
         if (!phone) {
-          ctx.addIssue({ code: 'custom', message: !wrong && faltanDeMexico(v) ? CELULAR_CORTO : 'Revisa tu celular: le faltan o le sobran números.' });
+          ctx.addIssue({ code: 'custom', message: !wrong && faltanDeMexico(v) ? CELULAR_CORTO : CELULAR_REVISA });
           return z.NEVER;
         }
         return phone.display;
@@ -55,7 +57,6 @@ const versionVistaSchema = z.object({ versionVista: z.string().min(1).max(40).op
  */
 const aceptaTerminosSchema = z.object({ aceptaTerminos: z.literal(true) });
 
-export const MARCA_TERMINOS = 'Marca la casilla para crear tu cuenta.';
 export const TEXTOS_CAMBIARON = 'Cambiamos los Términos o el Aviso de privacidad mientras llenabas tus datos. Vuelve a abrir la página para verlos.';
 
 /**

@@ -1,3 +1,4 @@
+import { AnchoPagina } from '@/components/kit/ancho-pagina';
 import { PageHead } from '@/components/kit/page-head';
 import { NoAccess } from '@/components/shell/no-access';
 import { studioDate } from '@/lib/booking/time';
@@ -17,9 +18,9 @@ export default async function HorarioPage() {
   if (!permisosParaLeer(sesion).has('horario.editar')) return <NoAccess />;
   const r = await horarioAction();
   return (
-    <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-4 lg:gap-6">
+    <AnchoPagina className="flex flex-col gap-4 lg:gap-6">
       <PageHead eyebrow="Ajustes" eyebrowPhoneOnly title="El horario de siempre" className="rise" />
       {r.ok ? <VistaHorario horario={r.data} hoy={studioDate(new Date())} /> : <NoSeCargo />}
-    </div>
+    </AnchoPagina>
   );
 }

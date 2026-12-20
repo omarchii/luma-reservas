@@ -2,6 +2,7 @@
 
 import { useSearchParams } from 'next/navigation';
 import { useLayoutEffect, useState } from 'react';
+import { AnchoPagina } from '@/components/kit/ancho-pagina';
 import { Forma } from '@/components/panel/forma';
 import { leerPermisos } from '@/lib/puestos/direccion';
 import { cn } from '@/lib/utils';
@@ -60,7 +61,7 @@ export default function CargandoPermisos() {
     );
   }
   return (
-    <div className="cargando-tarde mx-auto flex max-w-6xl flex-col gap-6">
+    <AnchoPagina className="cargando-tarde flex flex-col gap-6">
       {/* El alto de la cabecera de verdad, para que lo de abajo no brinque al llegar. */}
       <div className="flex min-h-[3.25rem] flex-col justify-end gap-2.5 lg:min-h-[4.75rem]">
         <Forma alto={34} renglones={1} className="max-w-[20rem]" />
@@ -78,6 +79,6 @@ export default function CargandoPermisos() {
         </div>
         {lado === 'puestos' ? <FormaPuestos /> : <FormaPersonas />}
       </div>
-    </div>
+    </AnchoPagina>
   );
 }

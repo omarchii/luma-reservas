@@ -12,6 +12,9 @@ const ALTO: Record<number, number> = { 390: 844, 768: 1024, 1024: 768, 1280: 800
 const anchosDe = (info: TestInfo) => (info.project.name === 'telefono' ? [390, 768] : info.project.name === 'computadora' ? [1024, 1280, 1440] : []);
 const datos = () => JSON.parse(readFileSync('tests/e2e/fixtures/ajustes.json', 'utf8')).seQueda as { fecha: string; weekday: number; turno: 'manana' | 'tarde'; hora: string };
 
+/** La hora como la lee el botón: «6:00», sin AM ni PM. */
+const horaDelBoton = (hora: string) => `${Number(hora.slice(0, 2)) % 12 || 12}:${hora.slice(3, 5)}`;
+
 async function abrirTurno(page: Page, ancho: number, weekday: number, turno: 'manana' | 'tarde') {
   if (ancho < 1024) await page.locator(`[data-dia="${weekday}"]`).click();
   await page.locator(`[data-turno="${weekday}-${turno}"]:visible`).click();
@@ -45,7 +48,8 @@ test('el horario y sus hojas', async ({ page }, info) => {
   });
   await fotoCon(page, info, 'horario-hoja-se-queda', async (a) => {
     const hoja = await abrirTurno(page, a, d.weekday, d.turno);
-    await hoja.getByRole('radiogroup', { name: '¿Quién da la clase?' }).locator('[aria-checked="false"]').first().click();
+    await hoja.getByRole('button', { name: /^Agregar a / }).first().click();
+    await hoja.getByRole('group', { name: /^Las horas de / }).last().getByRole('button', { name: new RegExp(`^${horaDelBoton(d.hora)}, la da `) }).click();
     await expect(hoja.getByText(/ya tiene alumnas: se queda igual\. Cámbiala desde Clases\.$/)).toBeVisible();
   });
   await fotoCon(page, info, 'horario-dias', async () => {
@@ -54,7 +58,7 @@ test('el horario y sus hojas', async ({ page }, info) => {
   });
   await fotoCon(page, info, 'horario-hoja-error', async (a) => {
     const hoja = await abrirTurno(page, a, 0, 'tarde');
-    await hoja.getByRole('group', { name: 'A qué horas' }).locator('button[aria-pressed="false"]').first().click();
+    await hoja.getByRole('group', { name: /^Las horas de / }).first().locator('button[aria-pressed="false"]').first().click();
     await page.context().setOffline(true);
     await hoja.getByRole('button', { name: /^Guardar desde el / }).click();
     await expect(hoja.getByRole('alert')).toBeVisible();
@@ -82,9 +86,9 @@ test('guardar: el «Listo», la línea del cambio guardado y los días', async (
   await visit(page, RUTA);
   const hoja = await abrirTurno(page, ancho, 0, 'tarde');
   await hoja.getByRole('radiogroup', { name: 'Desde cuándo' }).getByRole('radio').nth(2).click();
-  await hoja.getByRole('group', { name: 'A qué horas' }).locator('button[aria-pressed="false"]').first().click();
+  await hoja.getByRole('group', { name: /^Las horas de / }).first().locator('button[aria-pressed="false"]').first().click();
   await hoja.getByRole('button', { name: /^Guardar desde el / }).click();
-  await expect(page.getByText(/^Listo\. Desde el /)).toBeVisible();
+  await expect(page.getByText(/^Listo\. El lunes en la tarde cambia desde el /)).toBeVisible();
   await fotoFija(page, `${SALIDA}/${ancho}/horario-listo.png`, { fullPage: true });
   await fotoCon(page, info, 'horario-con-cambio', async (a) => {
     if (a < 1024) await page.locator('[data-dia="0"]').click();

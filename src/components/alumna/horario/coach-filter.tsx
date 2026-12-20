@@ -15,8 +15,8 @@ export function CoachCaritas({ coaches, className, ref }: { coaches: CoachView[]
   const [coach, setCoach] = useHorarioParam('coach');
   return (
     // `data-caritas`: se apagan con el aviso del lugar liberado junto a una clase abierta, de 1024 a 1199 (alumna.css); y
-    // bajo «Gracias, Sofía. Ya puedes seguir.» (`textos`; bloque 14, C7), sin tocarse ni alcanzarse con el teclado.
-    <div ref={ref} data-caritas data-apaga-con-aviso="textos" role="group" aria-label="Elegir coach" className={cn('hidden shrink-0 items-center pl-1.5 lg:flex', className)}>
+    // bajo «Gracias, Sofía. Ya puedes seguir.» y el «Listo» de la contraseña (`llegar`), sin tocarse ni alcanzarse con el teclado.
+    <div ref={ref} data-caritas data-apaga-con-aviso="llegar" role="group" aria-label="Elegir coach" className={cn('hidden shrink-0 items-center pl-1.5 lg:flex', className)}>
       {coaches.map((c) => {
         const on = c.id === coach;
         return (
@@ -67,8 +67,8 @@ export function CoachButton({ coaches, days, className }: { coaches: CoachView[]
   };
   return (
     // El `className` de quien lo usa (`lg:hidden`) va aquí, en el `span`, no en el botón. Se apaga solo bajo «Gracias, Sofía.
-    // Ya puedes seguir.» (`textos`, alumna.css; bloque 14, C7), sin tocarse ni alcanzarse con el teclado.
-    <span data-apaga-con-aviso="textos" className={cn('relative inline-flex', className)}>
+    // Ya puedes seguir.» y, en celular, el «Listo» de la contraseña (`llegar`, alumna.css), sin tocarse ni alcanzarse con el teclado.
+    <span data-apaga-con-aviso="llegar" className={cn('relative inline-flex', className)}>
       <button
         ref={pastilla}
         type="button"

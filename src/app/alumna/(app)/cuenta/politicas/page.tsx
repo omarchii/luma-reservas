@@ -34,7 +34,7 @@ export default async function PoliticasPage({ searchParams }: { searchParams: Pr
     // Con la primera vez a medias ya entró: solo la marca. Sin cuenta: la marca y «Entrar» (`btn sec xs`: 16 px a los lados en celular y 24 en computadora), como la cabecera
     // del horario sin cuenta (vitrina.tsx). `.cab` del dibujo: 16 px arriba y abajo, y 32 entre piezas en computadora.
     return (
-      <div className="min-h-dvh bg-background">
+      <div className="min-h-(--a-alto) bg-background">
         <header className="mx-auto flex w-full max-w-[1280px] items-center gap-3 px-5 pt-[calc(env(safe-area-inset-top)+16px)] pb-4 lg:min-h-20 lg:gap-8 lg:px-20">
           <Marca />
           <span className="flex-1" />

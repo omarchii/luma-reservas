@@ -157,11 +157,20 @@ export const puedeGuardar = (f: FormaPaquete) => f.nombre.trim() !== '' && f.pre
 export const ESCRIBE_PRIMERO = 'Escribe su nombre y su precio';
 export const textoGuardar = (f: FormaPaquete) => `Guardar ${minuscula(limpio(f.nombre))}`;
 
-/** Bajo el título (p3-linea.js:197): lo nuevo se vende al guardarlo; lo que ya tienen no cambia. Sin alumnas, nada que decir. */
+/**
+ * Bajo el título (p3-linea.js:197): lo nuevo se vende al guardarlo; lo que ya tienen no cambia. Uno que ya no se vende,
+ * «lo usan hasta que venza» (`c1bHoja`, c1-b.js:61). Sin alumnas, nada que decir.
+ */
 export function bajoTituloDe(p: PaqueteAjuste | null): string | undefined {
   if (!p) return 'Se empieza a vender al guardarlo.';
   if (p.alumnas === 0) return p.muestra ? 'Es la clase muestra.' : undefined;
-  const tienen = p.alumnas === 1 ? '1 alumna lo tiene hoy; lo suyo no cambia.' : `${p.alumnas} alumnas lo tienen hoy; lo suyo no cambia.`;
+  const tienen = !p.aLaVenta
+    ? p.alumnas === 1
+      ? '1 alumna lo usa hasta que venza.'
+      : `${p.alumnas} alumnas lo usan hasta que venza.`
+    : p.alumnas === 1
+      ? '1 alumna lo tiene hoy; lo suyo no cambia.'
+      : `${p.alumnas} alumnas lo tienen hoy; lo suyo no cambia.`;
   return p.muestra ? `Es la clase muestra · ${tienen}` : tienen;
 }
 
@@ -184,3 +193,20 @@ export const listoCreado = (nombre: string) => `Listo. ${nombre} ya se vende en 
 export const listoCambiado = (nombre: string) => `Listo. ${nombre} ya cambió en la app y en la web.`;
 export const listoFuera = (nombre: string) => `Listo. ${nombre} ya no se vende.`;
 export const listoOtraVez = (nombre: string) => `Listo. ${nombre} se vende otra vez.`;
+
+/**
+ * Alguien compró el paquete entre que se abrió la pregunta y «Sí, eliminarlo» (crítica 1, F5; aprobado con la spec el
+ * 2026-12-15). Lo dice el servidor (`eliminarPaquete`) y la hoja lo reconoce para dejar de ofrecer «Eliminar».
+ */
+export const VENDIDO_MIENTRAS = 'Alguien acaba de comprarlo: ya no se puede eliminar.';
+
+/** La lista de abajo (`c1cDes`, c1-c.js:162-164): siempre cerrada al abrir la página y no sale si está vacía. */
+export const YA_NO_SE_VENDEN = 'Ya no se venden';
+/** Cuántas lo tienen, corto (`c1bTienen`, c1-b.js:34): en la tarjeta de uno que ya no se vende. */
+export const tienenTexto = (n: number) => (n === 0 ? 'Nadie lo tiene' : n === 1 ? '1 lo tiene' : `${n} lo tienen`);
+/** «Eliminar» solo en uno que nunca se vendió y que no es la clase muestra (spec §8). */
+export const puedeEliminar = (p: Pick<PaqueteAjuste, 'muestra' | 'seVendio'>) => !p.muestra && !p.seVendio;
+/** La pregunta de eliminar (`c1bBorra`, c1-b.js:66-69): se pierde, así que pregunta con su «No…» y sin ✕ (D-69). */
+export const preguntaEliminar = (nombre: string) => `¿Eliminar ${minuscula(nombre)}?`;
+export const SE_BORRA = 'Se borra para siempre.';
+export const listoEliminado = (nombre: string) => `Listo. ${nombre} ya no existe.`;

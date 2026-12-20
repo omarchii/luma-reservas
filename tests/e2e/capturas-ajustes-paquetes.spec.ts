@@ -63,6 +63,14 @@ test.describe('Gerencia', () => {
       else await page.getByRole('main').getByRole('button', { name: new RegExp(`^${nombre}`) }).click();
       await expect(hoja).toBeVisible();
     };
+    /** «Ya no se venden» empieza cerrada (crítica 1, F5): se abre antes de buscar uno de ahí. Sin ninguno, no está. */
+    const abrirFuera = async () => {
+      const b = page.getByRole('main').getByRole('button', { name: /^Ya no se venden/ });
+      if ((await b.count()) === 0) return;
+      if ((await b.getAttribute('aria-expanded')) !== 'true') await b.click();
+      await expect(b).toHaveAttribute('aria-expanded', 'true');
+      await expect(page.getByRole('main').getByRole('region', { name: 'Ya no se venden', exact: true }).locator(':scope > div')).toBeVisible();
+    };
     const abrir12 = () => abrirPaq('12 clases');
     const quedoComoEstaba = async () => {
       await page.getByRole('button', { name: 'Deshacer' }).click();
@@ -109,7 +117,7 @@ test.describe('Gerencia', () => {
     });
     await fotoCon(page, info, conTableta, 'paquetes-quitar', async () => {
       await abrir12();
-      await hoja.getByRole('switch', { name: 'Se vende' }).click();
+      await hoja.getByRole('button', { name: 'Dejar de vender' }).click();
       await expect(hoja).toHaveAccessibleName('¿Dejar de vender 12 clases?');
     });
     await detenido(
@@ -171,12 +179,15 @@ test.describe('Gerencia', () => {
     );
 
     // 3 · La hoja de uno que no se vende; volviendo a venderse (detenido); ya se vende otra vez (y se deja como estaba).
-    const abrirPromo = () => abrirPaq('Promoción de enero');
+    const abrirPromo = async () => {
+      await abrirFuera();
+      await abrirPaq('Promoción de enero');
+    };
     await fotoCon(page, info, FUERA, 'paquetes-fuera', abrirPromo);
     await detenido('paquetes-volviendo', async () => {
       await abrirPromo();
-      await hoja.getByRole('switch', { name: 'Se vende' }).click();
-      await expect(hoja.getByRole('switch', { name: 'Se vende' })).toHaveAttribute('aria-busy', 'true');
+      await hoja.getByRole('button', { name: 'Volver a vender' }).click();
+      await expect(hoja.getByRole('button', { name: 'Guardando…' })).toBeVisible();
     }, FUERA);
     await fotoCon(
       page,
@@ -185,14 +196,13 @@ test.describe('Gerencia', () => {
       'paquetes-otravez',
       async () => {
         await abrirPromo();
-        await hoja.getByRole('switch', { name: 'Se vende' }).click();
+        await hoja.getByRole('button', { name: 'Volver a vender' }).click();
+        await expect(hoja).toBeHidden();
         await expect(page.getByText('Listo. Promoción de enero se vende otra vez.')).toBeVisible();
-        await expect(hoja.getByRole('switch', { name: 'Se vende' })).toBeChecked();
-        // Las alumnas de verdad (cuatro, e2e-prepare), como el dibujo: la hoja ya tomó las del servidor.
-        await expect(hoja.getByText('4 alumnas lo tienen hoy; lo suyo no cambia.')).toBeVisible();
       },
       async () => {
-        await hoja.getByRole('switch', { name: 'Se vende' }).click();
+        await abrirPaq('Promoción de enero');
+        await hoja.getByRole('button', { name: 'Dejar de vender' }).click();
         await hoja.getByRole('button', { name: 'Sí, dejar de venderlo' }).click();
         await expect(hoja).toBeHidden();
         await expect(page.getByText('Listo. Promoción de enero ya no se vende.')).toBeVisible();
@@ -206,7 +216,7 @@ test.describe('Gerencia', () => {
     // 5 · La pregunta con una y con ninguna (`?alumnas=N`, sin guardar nada), guardando y sin internet.
     const preguntar = async () => {
       await abrir12();
-      await hoja.getByRole('switch', { name: 'Se vende' }).click();
+      await hoja.getByRole('button', { name: 'Dejar de vender' }).click();
       await expect(hoja).toHaveAccessibleName('¿Dejar de vender 12 clases?');
     };
     await fotoCon(page, info, `${LISTA}&alumnas=1`, 'paquetes-quitar-una', preguntar);
@@ -272,8 +282,8 @@ test.describe('Gerencia', () => {
         await hoja.getByRole('button', { name: 'Sí, dejar de venderlo' }).click();
         await expect(hoja).toBeHidden();
         await expect(page.getByText('Listo. 12 clases ya no se vende.')).toBeVisible();
-        // Al cerrarse la pregunta, la página se queda donde estaba la tarjeta; el dibujo (p13lis-q) la enseña desde arriba,
-        // con «12 clases» apagado a la vista (revisión C4, diferencia 5).
+        // Al cerrarse la pregunta, la página se queda donde estaba la tarjeta; el dibujo la enseña desde arriba (revisión C4,
+        // diferencia 5), con «12 clases» ya en «Ya no se venden», que sigue cerrada (`listoq`, c1-c.js:172).
         await page.evaluate(() => window.scrollTo(0, 0));
       },
       quedoComoEstaba,
@@ -283,10 +293,17 @@ test.describe('Gerencia', () => {
     // escena. Después, la nueva deja de venderse con otro nombre (no sale en ninguna escena) y la de antes recupera el suyo.
     const PROMO = 'Promoción de enero';
     const APARTE = `${PROMO} · aparte`;
+    // La sembrada no se vende, y uno que no se vende solo se guarda volviéndolo a vender (crítica 1, F5): se renombra así
+    // y deja de venderse otra vez.
     const renombrar = async (de: string, a: string) => {
+      await abrirFuera();
       await abrirPaq(de);
       await hoja.getByLabel('Nombre', { exact: true }).fill(a);
-      await hoja.getByRole('button', { name: `Guardar ${minuscula(a)}` }).click();
+      await hoja.getByRole('button', { name: 'Volver a vender' }).click();
+      await expect(hoja).toBeHidden();
+      await abrirPaq(a);
+      await hoja.getByRole('button', { name: 'Dejar de vender' }).click();
+      await hoja.getByRole('button', { name: 'Sí, dejar de venderlo' }).click();
       await expect(hoja).toBeHidden();
     };
     /** Se ve el paquete con ese nombre exacto en la página que está abierta. */
@@ -302,12 +319,13 @@ test.describe('Gerencia', () => {
       if (await seVe(PROMO)) {
         await abrirPaq(PROMO);
         await hoja.getByLabel('Nombre', { exact: true }).fill(`Foto ${Date.now()}`);
-        await hoja.getByRole('switch', { name: 'Se vende' }).click();
+        await hoja.getByRole('button', { name: 'Dejar de vender' }).click();
         await hoja.getByRole('button', { name: 'Sí, dejar de venderlo' }).click();
         await expect(hoja).toBeHidden();
       }
       // La sembrada recupera su nombre, si se le alcanzó a cambiar.
       await visit(page, BASE);
+      await abrirFuera();
       if (await seVe(APARTE)) await renombrar(APARTE, PROMO);
       tocado = false;
     };

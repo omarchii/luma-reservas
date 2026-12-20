@@ -45,7 +45,7 @@ export function MetaLograda({ meta, coach }: { meta: Celebracion; coach: CoachVi
         </div>
         <div className="a-aparece flex flex-col items-center gap-3">
           <p className={ET}>{t.eyebrow}</p>
-          <AModalTitle ref={titulo} tabIndex={-1} className="max-w-[11em] font-heading text-[30px] leading-[1.1] tracking-[-0.025em] outline-none [text-wrap:balance] lg:text-[40px]">{t.title}</AModalTitle>
+          <AModalTitle ref={titulo} tabIndex={-1} className="max-w-[11em] font-heading text-(length:--a-l-h1) leading-[1.1] tracking-[-0.025em] outline-none [text-wrap:balance] lg:text-[40px]">{t.title}</AModalTitle>
           {t.body ? <AModalDescription className="text-(--a-txt2)">{t.body}</AModalDescription> : null}
           {meta.clase ? (
             <p className="mt-1 flex flex-col items-center gap-0.5 border-t border-ink/15 pt-3.5 text-sm leading-[1.45] text-(--a-txt2)">

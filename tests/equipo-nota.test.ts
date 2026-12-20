@@ -308,7 +308,7 @@ describe('la nota no sale del panel', () => {
 
     const avisos = [...(await listInbox(db, ana)), ...(await listInbox(db, primera.studentId))];
     const tipos = new Set(avisos.map((a) => a.kind));
-    for (const k of ['reserva_hecha', 'recordatorio', 'clase_cancelada']) expect(tipos).toContain(k);
+    for (const k of ['recordatorio', 'clase_cancelada']) expect(tipos).toContain(k);
     expect(tipos.has('lugar_liberado') || tipos.has('lugar_para_todas')).toBe(true);
     expect(emails.length).toBeGreaterThan(0);
     const todo = JSON.stringify([avisos, emails]);

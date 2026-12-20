@@ -1,4 +1,4 @@
-import { Bell, Calendar, FileText, Layers2, Smartphone, Ticket, User, type LucideIcon } from 'lucide-react';
+import { Bell, Calendar, FileText, Layers2, LockKeyhole, Smartphone, Ticket, User, type LucideIcon } from 'lucide-react';
 import { Whats } from '@/components/alumna/whats';
 import { bajoRuta } from '@/lib/rutas';
 
@@ -51,10 +51,11 @@ export type MenuGroup = 'tu' | 'compras' | 'compartir' | 'ayuda';
 export type MenuItem = {
   id: string;
   group: MenuGroup;
-  href: string;
+  /** Sin dirección, el renglón no lleva a otra página: abre su hoja en Tu cuenta (Contraseña). */
+  href?: string;
   /** «Mis datos». */
   title: string;
-  /** Debajo del título, en Tu cuenta (celular): «Tu nombre, tu correo y tu salud». */
+  /** Debajo del título, en Tu cuenta (celular): «Tu nombre, tu correo y tu salud». Vacío: lo da la página (Contraseña). */
   detail: string;
   icon: LucideIcon;
   /** Orden dentro de su grupo. */
@@ -77,6 +78,10 @@ export type MenuItem = {
  */
 export const MENU: MenuItem[] = [
   { id: 'datos', group: 'tu', href: '/cuenta/datos', title: 'Mis datos', detail: 'Tu nombre, tu correo y tu salud', icon: User, order: 10 },
+  // Acceso de la alumna (`k-cta-*`, página 2, aprobada en `1797328445-6973`): entre Mis datos y Avisos; en computadora, la primera
+  // tarjeta del mosaico (cuatro en una fila). Sin dirección: abre la hoja del código. El detalle («Crear una» o «Cambiarla») lo
+  // da la página, que sabe si ya tiene contraseña.
+  { id: 'contrasena', group: 'tu', title: 'Contraseña', detail: '', icon: LockKeyhole, order: 15 },
   // Tarea 19 del 2e-avisos (I1): lleva a elegir qué te avisan, no a la bandeja (esa se abre desde la campana). Texto e ícono de `cuGrupos`.
   { id: 'avisos', group: 'tu', href: '/cuenta/avisos', title: 'Avisos', detail: 'Qué te avisamos y por dónde', icon: Bell, order: 20 },
   // Tarea 15 (2f). Texto e ícono del dibujo (`cuGrupos` de mas-comp.js). Solo celular: en computadora, Tu cuenta lleva la tarjeta con el QR.
@@ -86,6 +91,9 @@ export const MENU: MenuItem[] = [
   // Tarea 14 (2f). Texto e ícono del dibujo (`cuGrupos` de mas-comp.js: «doc», «Los mismos de la web»). Sale también en el mosaico de computadora.
   { id: 'politicas', group: 'ayuda', href: '/cuenta/politicas', title: 'Términos y privacidad', detail: 'Los mismos de la web', icon: FileText, order: 30 },
 ];
+
+/** El id del renglón de la contraseña: no lleva a otra página, abre su hoja (`ContrasenaRenglon`). */
+export const CONTRASENA_ID = 'contrasena';
 
 /** El id del renglón de Mis datos, que trae el 2f. */
 export const DATOS_ID = 'datos';

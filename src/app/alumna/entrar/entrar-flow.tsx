@@ -1,15 +1,21 @@
 'use client';
 
-import { useState, type ComponentType, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { HojaContrasena, aResultado } from '@/components/alumna/hoja-contrasena';
 import { SinEntrarProvider } from '@/components/alumna/sin-entrar';
 import { ASheet, type ASheetSize } from '@/components/alumna/sheet';
 import { alumnaAuthClient } from '@/lib/alumna-auth-client';
-import type { GoogleError } from '@/lib/alumna/auth-messages';
+import { ALUMNA_NETWORK_ERROR, type GoogleError } from '@/lib/alumna/auth-messages';
+import { NO_SE_GUARDO, PASO_TIEMPO_CREAR } from '@/lib/alumna/contrasena-textos';
 import type { FirstTimeStep } from '@/lib/alumna/first-time';
 import type { InApp } from '@/lib/alumna/in-app';
+import { guardarTrasElCodigo } from '@/lib/alumna/contrasena-tras-codigo';
+import { cn } from '@/lib/utils';
+import { guardarContrasenaAction, yaTieneContrasenaAction } from '../_acciones/contrasena';
 import { entryStateAction } from '../_acciones/entrada';
 import { CodeStep } from './code-step';
 import { ConoceteStep } from './conocete-step';
+import { CrearCuentaStep } from './crear-cuenta-step';
 import { EmailStep } from './email-step';
 import { InAppStep } from './in-app-step';
 import { ProfileStep } from './profile-step';
@@ -48,7 +54,23 @@ export const STEP_SCREENS: Record<string, { size: ASheetSize; Screen: ComponentT
   conocete: { size: 'lg', Screen: ConoceteStep },
 };
 
-type View = { kind: 'correo' } | { kind: 'codigo' } | { kind: 'paso'; step: FirstTimeStep };
+/**
+ * `crear`: «Crea tu cuenta», con el correo que llevaba escrito en Entrar; `inicial` al regresar del código con la ✕ (el
+ * paso 2 con lo que había escrito); `enfocado` al regresar con «Cambiar correo» (el paso 1 con el correo enfocado).
+ * `codigo`: `desde: 'crear'` si lo mandó el paso 2 de «Crea tu cuenta» (al regresar, vuelve ahí).
+ * `contrasena`: la hoja «Crea tu contraseña» del alta (rótulo «Ya entraste», `j-cre`): tras el código de «Crea tu cuenta»,
+ * la contraseña no se guardó (Decidido 5): llega con ella en los dos campos y su error; al guardar o con la ✕, sigue al
+ * alta, sin aviso (Decidido en el plan 7). Se queda en Entrar, sobre el horario sin sesión (respuesta 2 del plan del fondo,
+ * 2026-12-16). La de quien entra con el código de Entrar ya no va aquí: la abre el armazón de la app en la página a la que
+ * iba (`HojaYaEntraste`). `vencido`: tocó «Guardar contraseña» con el pase vencido (`j-ven`): la hoja se queda quieta con
+ * este aviso y la ✕ hace lo de siempre.
+ */
+type View =
+  | { kind: 'correo' }
+  | { kind: 'crear'; email: string; inicial?: { paso: 2; password: string }; enfocado?: true }
+  | { kind: 'codigo'; desde?: 'crear' }
+  | { kind: 'contrasena'; inicial?: { password: string; error: string; campo?: 'p1' | 'boton' }; vencido?: string }
+  | { kind: 'paso'; step: FirstTimeStep };
 
 type Props = {
   next: string;
@@ -74,13 +96,41 @@ export function EntrarFlow({ next, google, inApp, googleError: googleErrorAtLoad
   const [stayHere, setStayHere] = useState(false);
   const [email, setEmail] = useState(start?.account.email ?? '');
   const [account, setAccount] = useState<Account>(start?.account ?? { email: '', name: '', lastName: '', terminosAceptados: false });
+  // La contraseña del paso 2 de «Crea tu cuenta» (Decidido en el plan 19): en la memoria, no en lo que se pinta, hasta que
+  // se guarda tras el código o ella la deja (la ✕ de la hoja de la contraseña, «Cambiar» o regresar a Entrar).
+  const pendiente = useRef<string | null>(null);
+  // El código está entrando (el «Entrando…» del paso del código, con el guardado de la contraseña tras él, que puede tardar
+  // unos segundos): mientras, la hoja no se cierra, como la de la contraseña mientras guarda.
+  const entrando = useRef(false);
+  // La hoja de la contraseña está guardando: mientras, no se cierra.
+  const [guardando, setGuardando] = useState(false);
+  // La hoja de la contraseña ya guardó: no se cierra (ni Esc, ni tocar fuera, ni deslizar) mientras sigue a donde va.
+  // `onGuardando(false)` llega igual tras guardar (Tu cuenta lo necesita), así que `guardando` no basta.
+  const yaGuardo = useRef(false);
+  // La vista de ahora, para las respuestas que llegan tarde: si ella tocó «Crea tu cuenta» (o «Entra») mientras Entrar
+  // entraba o mandaba el código, esa respuesta ya no cambia la vista (revisión de la T8).
+  const vista = useRef(view.kind);
+  useEffect(() => {
+    vista.current = view.kind;
+    // Fuera del código, nada está entrando: si alguna vez vuelve a él, su ✕ responde.
+    if (view.kind !== 'codigo') entrando.current = false;
+  }, [view.kind]);
+  // Otra vista: esa todavía no guardó.
+  useEffect(() => {
+    yaGuardo.current = false;
+  }, [view.kind]);
+  const sigueEn = (kind: View['kind']) => vista.current === kind;
 
   // Con la página completa, no con el enrutador: así lo que sigue se pinta ya con (o sin) su sesión.
   const go = (to: string) => window.location.assign(to);
   // Volver a Entrar sin perder la clase a la que iba.
   const entrar = next === '/' ? '/entrar' : `/entrar?volver=${encodeURIComponent(next)}`;
 
-  /** Después de entrar o de terminar un paso: el paso que sigue o, si ya no hay, a donde iba. */
+  /**
+   * Después de entrar o de terminar un paso: el paso que sigue o, si ya no hay, a donde iba. Si entró con el código y le
+   * toca la hoja de la contraseña, `entryStateAction` (una sola vez por entrada) deja la marca y la hoja sube allá, en la
+   * página a la que iba, ya con su sesión (plan del fondo, opción A); con el alta pendiente, no (Decidido 3).
+   */
   async function advance() {
     const state = await entryStateAction().catch(() => null);
     if (!state) return go(entrar);
@@ -89,36 +139,107 @@ export function EntrarFlow({ next, google, inApp, googleError: googleErrorAtLoad
     setView({ kind: 'paso', step: state.step });
   }
 
+  /**
+   * Entró con el código. Si venía de «Crea tu cuenta», primero guarda su contraseña, todavía en «Entrando…» (el paso del
+   * código espera esta promesa) y **antes** de `advance()`: `entryStateAction` descarta el pase durante el alta, y sin
+   * pase ya no se guarda. Bien: sigue al alta, sin aviso (Decidido en el plan 7). Corta o muy conocida: la hoja de la
+   * contraseña con ese error bajo el primero, sin reintento (Decidido en el plan 6). Sin internet o el servidor: un
+   * reintento; si vuelve a fallar, la hoja con «No pudimos guardarla…» (o el de sin internet) bajo el botón (Decidido 5).
+   * Si el reintento dice que el pase ya se gastó y ya tiene contraseña, el primero sí guardó: sigue como bien.
+   */
+  async function trasElCodigo() {
+    const password = pendiente.current;
+    if (!password) return advance();
+    const r = await guardarTrasElCodigo(
+      () => guardarContrasenaAction({ password }).catch(() => null),
+      () => yaTieneContrasenaAction().catch(() => false),
+    );
+    if (r?.ok) {
+      pendiente.current = null;
+      return advance();
+    }
+    const inicial = r && !r.ok && r.field === 'password' ? { password, error: r.message, campo: 'p1' as const } : { password, error: r ? NO_SE_GUARDO : ALUMNA_NETWORK_ERROR };
+    setView({ kind: 'contrasena', inicial });
+  }
+
+  /** La hoja de la contraseña tras el código de «Crea tu cuenta»: guardó o la cerró con la ✕. La contraseña se olvida y sigue al alta. */
+  function trasLaContrasena() {
+    pendiente.current = null;
+    return advance();
+  }
+
+  /** Guardó en la hoja de la contraseña del alta: sigue sin aviso. */
+  function contrasenaLista() {
+    yaGuardo.current = true;
+    void trasLaContrasena();
+  }
+
+  /** A Entrar con el correo puesto: la contraseña de «Crea tu cuenta» se olvida. */
+  function aEntrar(value: string) {
+    pendiente.current = null;
+    setEmail(value);
+    setView({ kind: 'correo' });
+  }
+
   async function leave() {
     await alumnaAuthClient.signOut().catch(() => undefined);
     go(entrar);
   }
 
-  // Los pasos de la primera vez no se cierran: esto solo corre en Entrar y en el código. Del código regresa al correo en
-  // la misma hoja, que sigue abierta (`false`).
+  // Los pasos de la primera vez no se cierran: esto solo corre en Entrar, «Crea tu cuenta», el código y la hoja de la
+  // contraseña. Del código regresa a donde se pidió en la misma hoja, que sigue abierta (`false`). La hoja de la
+  // contraseña (la del alta) no se cierra mientras guarda y sigue al alta.
   function close() {
     if (view.kind === 'codigo') {
-      setView({ kind: 'correo' });
+      if (entrando.current) return false;
+      // Del código que mandó «Crea tu cuenta», al paso 2 con lo que había escrito.
+      if (view.desde === 'crear' && pendiente.current) setView({ kind: 'crear', email, inicial: { paso: 2, password: pendiente.current } });
+      else setView({ kind: 'correo' });
+      return false;
+    }
+    if (view.kind === 'contrasena') {
+      if (guardando || yaGuardo.current) return false;
+      void trasLaContrasena();
       return false;
     }
     go('/');
   }
 
   const screen = view.kind === 'paso' ? STEP_SCREENS[view.step.key] : null;
+  const enEntrar = view.kind === 'correo' && !(inApp && !stayHere);
+  // Entrar, «Crea tu cuenta» (sus dos pasos) y la hoja de la contraseña: sobre el teclado y con 12 px entre piezas.
+  const comoEntrar = enEntrar || view.kind === 'crear' || view.kind === 'contrasena';
   if (view.kind === 'paso' && !screen) throw new Error(`Falta la pantalla del paso «${view.step.key}» en STEP_SCREENS`);
 
   return (
     <>
       <SinEntrarProvider value={view.kind === 'paso'}>{backdrop}</SinEntrarProvider>
-      <ASheet open onClose={view.kind === 'paso' ? undefined : close} size={screen?.size ?? 'sm'}>
+      {/* Entrar y la contraseña suben sobre el teclado del celular y llevan 12 px entre piezas (`.gj-ent .hoja,.gj-cre .hoja{gap:12px}`,
+          con `--a-hueco`: la cabeza fija del celular tapa esos 12); «Ábrela en tu navegador» y los demás pasos, como siempre. */}
+      <ASheet
+        open
+        onClose={view.kind === 'paso' ? undefined : close}
+        size={screen?.size ?? 'sm'}
+        teclado={comoEntrar || view.kind === 'paso' || view.kind === 'codigo'}
+        className={cn(
+          comoEntrar && '[--a-hueco:12px]',
+          // Los pasos y el código sobre el teclado (DIBUJO-l, grupo 5: `l-tec-dat`, `l-tec-sal`, `l-tec-cod`; mas-3e-l.css
+          // 67-79): 12 px entre piezas, 8 a 380 o menos; el código, 8 abajo. Sin teclado, como siempre (los pasos con 16).
+          (view.kind === 'paso' || view.kind === 'codigo') && 'data-teclado:[--a-hueco:12px] max-[380px]:data-teclado:[--a-hueco:8px]',
+          view.kind === 'codigo' && 'data-teclado:pb-2',
+        )}
+      >
         {view.kind === 'correo' && inApp && !stayHere ? <InAppStep inApp={inApp} onStay={() => setStayHere(true)} /> : null}
-        {view.kind === 'correo' && !(inApp && !stayHere) ? (
+        {enEntrar ? (
           <EmailStep
             google={google}
             inApp={inApp}
             email={email}
             onEmail={setEmail}
+            onEntered={() => (sigueEn('correo') ? advance() : undefined)}
+            onCrear={(value) => setView({ kind: 'crear', email: value })}
             onSent={(value) => {
+              if (!sigueEn('correo')) return;
               setEmail(value);
               setGoogleError(null);
               setView({ kind: 'codigo' });
@@ -128,7 +249,60 @@ export function EntrarFlow({ next, google, inApp, googleError: googleErrorAtLoad
             whatsapp={whatsapp}
           />
         ) : null}
-        {view.kind === 'codigo' ? <CodeStep email={email} onChangeEmail={() => setView({ kind: 'correo' })} onEntered={advance} /> : null}
+        {view.kind === 'crear' ? (
+          <CrearCuentaStep
+            key={view.inicial ? 2 : 1}
+            google={google}
+            inApp={inApp}
+            next={next}
+            whatsapp={whatsapp}
+            email={view.email}
+            inicial={view.inicial}
+            enfocado={view.enfocado}
+            onEntrar={aEntrar}
+            onSent={(value, password) => {
+              if (!sigueEn('crear')) return;
+              pendiente.current = password;
+              setEmail(value);
+              setGoogleError(null);
+              setView({ kind: 'codigo', desde: 'crear' });
+            }}
+            onCambiar={() => {
+              pendiente.current = null;
+            }}
+          />
+        ) : null}
+        {view.kind === 'codigo' ? (
+          <CodeStep
+            email={email}
+            // Del código de «Crea tu cuenta», «Cambiar correo» regresa a su paso 1 con el correo puesto (como «Cambiar»).
+            onChangeEmail={() => {
+              if (view.desde === 'crear') {
+                pendiente.current = null;
+                setView({ kind: 'crear', email, enfocado: true });
+              } else setView({ kind: 'correo' });
+            }}
+            onEntered={trasElCodigo}
+            onEntrando={(value) => {
+              entrando.current = value;
+            }}
+          />
+        ) : null}
+        {view.kind === 'contrasena' ? (
+          <HojaContrasena
+            rotulo="Ya entraste"
+            modo="crear"
+            email={email}
+            inicial={view.inicial}
+            onGuardar={(password) => guardarContrasenaAction({ password }).then(aResultado)}
+            onListo={contrasenaLista}
+            onGuardando={setGuardando}
+            // El pase venció o se perdió (`j-ven`): la hoja no se cierra; se queda con lo escrito (misma hoja: su `key` no
+            // cambia), el aviso bajo el botón apagado y la ✕ como salida.
+            onPaseVencido={() => setView((v) => (v.kind === 'contrasena' ? { ...v, vencido: PASO_TIEMPO_CREAR } : v))}
+            vencido={view.vencido}
+          />
+        ) : null}
         {view.kind === 'paso' && screen ? <screen.Screen key={view.step.key} step={view.step} account={account} next={next} consentText={consentText} termsVersion={termsVersion} onDone={advance} onLeave={leave} /> : null}
       </ASheet>
     </>

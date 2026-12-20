@@ -37,6 +37,8 @@ type Props = {
   /** «No, dejarla»: en celular, de regreso a lo de la alumna; en computadora, cierra el cuadro. */
   volver: () => void;
   cerrar: () => void;
+  /** El boleto de la clase arriba de la pregunta: desde el Inicio, donde no hay una clase abierta detrás (crítica 1, F9). */
+  boleto?: ReactNode;
 };
 
 /**
@@ -45,7 +47,7 @@ type Props = {
  * cerrarla. A tiempo y «Se le descuenta», `cancelarPorAlumnaAction`; tarde y «Se le regresa», `cancelarTardeYRegresarAction`
  * con su motivo. Sin «Deshacer»: el lugar ya pasó a la lista de espera.
  */
-export function CancelarReserva({ clase, reserva, alumna, volver, cerrar }: Props) {
+export function CancelarReserva({ clase, reserva, alumna, volver, cerrar, boleto }: Props) {
   const { ahora } = useContextoDeClases();
   const [datos, setDatos] = useState(alumna);
   const [yaEsTarde, setYaEsTarde] = useState(false);
@@ -121,6 +123,7 @@ export function CancelarReserva({ clase, reserva, alumna, volver, cerrar }: Prop
       {/* Sin ✕: trae su «No, dejarla» (D-67; decidido por el usuario el 2026-12-13), aunque la hoja de la alumna la lleve. */}
       <CambiaEncabezado icono={<CircleX />} titulo={`¿Cancelar la reserva de ${pila}?`} bajoTitulo={bajoTituloCancelar(caso, c.startsAt, ahora)} bajoTituloSoloPc sinSalida={false} />
       <CuerpoCancelar
+        boleto={boleto}
         caso={caso}
         pila={pila}
         pasaALaEspera={pasaALaEspera(c)}
@@ -160,6 +163,8 @@ export type CuerpoCancelarProps = {
   alMotivo: (m: MotivoDevolver) => void;
   alConfirmar: () => void;
   alDejar: () => void;
+  /** El boleto de la clase, arriba de las opciones (crítica 1, F9: desde el Inicio). En Clases no va. */
+  boleto?: ReactNode;
 };
 
 /** Lo de adentro, sin estado (se prueba sin navegador). Con error, el error toma el lugar de los renglones (D-54). */
@@ -176,6 +181,7 @@ export function CuerpoCancelar(p: CuerpoCancelarProps) {
   apoyo.push(<Pie icono={<Bell />}>Le avisamos a {p.pila} en su app y por correo.</Pie>);
   return (
     <CuerpoHojaD33
+      boleto={p.boleto}
       apoyo={apoyo}
       error={p.error}
       botones={

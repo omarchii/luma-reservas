@@ -32,7 +32,7 @@ export function PoliticasCuerpo({ tab, doc, contacto, suelta = false }: { tab: P
             href: p.href,
             'aria-current': on ? ('page' as const) : undefined,
             className: cn(
-              '-mb-px flex min-h-11 items-center border-b-2 text-[17px] outline-none focus-visible:ring-2 focus-visible:ring-ink',
+              '-mb-px flex min-h-11 items-center border-b-2 text-(length:--a-l-txt) outline-none focus-visible:ring-2 focus-visible:ring-ink',
               on ? 'border-em font-semibold text-ink' : 'border-transparent font-medium text-(--a-txt2) hover:text-ink',
             ),
             children: p.label,
@@ -43,7 +43,7 @@ export function PoliticasCuerpo({ tab, doc, contacto, suelta = false }: { tab: P
       </nav>
 
       <div className="flex flex-col gap-2">
-        <h1 className="font-heading text-[24px] leading-[1.1] tracking-normal lg:text-[40px] lg:tracking-[-0.025em]">{TITULO[tab]}</h1>
+        <h1 className="font-heading text-(length:--a-l-h2) leading-[1.1] tracking-normal lg:text-[40px] lg:tracking-[-0.025em]">{TITULO[tab]}</h1>
         <p className="text-sm leading-[1.45] text-(--a-txt2)">Última actualización: {doc.actualizadoTexto}</p>
       </div>
       {doc.intro ? <p className="text-(--a-txt2)">{doc.intro}</p> : null}
@@ -62,7 +62,7 @@ export function PoliticasCuerpo({ tab, doc, contacto, suelta = false }: { tab: P
       </div>
 
       {/* Computadora: todo corrido. El título recibe el foco al llegar desde el índice. */}
-      <div className="hidden flex-col gap-9 text-[17px] leading-[1.6] text-ink lg:flex">
+      <div className="hidden flex-col gap-9 text-(length:--a-l-txt) leading-[1.6] text-ink lg:flex">
         {doc.secciones.map((s, i) => {
           const id = ids[i];
           return (

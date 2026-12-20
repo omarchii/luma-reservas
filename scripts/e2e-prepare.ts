@@ -1,7 +1,7 @@
 import './_env';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { and, asc, desc, eq, gte, lte, ne } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, isNull, lte, ne } from 'drizzle-orm';
 import sharp from 'sharp';
 
 const URL = 'pglite:./.pglite-e2e';
@@ -18,6 +18,12 @@ const TEXTOS_DATOS = !process.env.CAPTURAS || !!process.env.CAPTURAS_AJUSTES;
  * ninguna otra prueba ni la red.
  */
 const ESCENA_AJUSTES = !!process.env.CAPTURAS && !!process.env.CAPTURAS_ESCENA_AJUSTES;
+/**
+ * La escena del dibujo de Tu cuenta › Contraseña (acceso, página 2): dos Sofía Martínez sin contraseña, 6 de 8 con su próxima
+ * clase con Mary Tere y su foto (computadora) y 10 de 12 (celular y tableta). Solo con CAPTURAS=1 y CAPTURAS_ESCENA_ACCESO=1:
+ * sin ella no se crea nada (scripts/e2e-datos-escena-acceso.ts).
+ */
+const ESCENA_ACCESO = !!process.env.CAPTURAS && !!process.env.CAPTURAS_ESCENA_ACCESO;
 
 async function main() {
   // El `db` es perezoso: se crea con la primera consulta, así que basta fijar la variable antes.
@@ -30,7 +36,8 @@ async function main() {
 
   const { closeDb, db } = await import('../src/db');
   const { runMigrations } = await import('../src/db/migrate');
-  const { account, student, teamMember, user } = await import('../src/db/schema');
+  const { account, student, studentAccount, teamMember, user } = await import('../src/db/schema');
+  const { hashPassword } = await import('better-auth/crypto');
   const { insertMember } = await import('../src/lib/accounts/service');
   const { syncCatalog } = await import('../src/lib/permissions/service');
   const { auth } = await import('../src/lib/auth');
@@ -154,7 +161,7 @@ async function main() {
       const consentVersion = (await getLegalTexts(db)).permisoSalud.version;
       for (const email of ['sofia@prueba.mx', 'carla@prueba.mx']) {
         const [ella] = await db.select({ id: student.id }).from(student).where(eq(student.email, email));
-        await db.insert(studentHealth).values({ studentId: ella.id, hasInjury: false, injury: '', pregnant: false, emergencyName: '', emergencyPhone: '', consentAt: new Date(), consentVersion });
+        await db.insert(studentHealth).values({ studentId: ella.id, hasInjury: false, injury: '', pregnant: false, consentAt: new Date(), consentVersion });
       }
     }
 
@@ -285,7 +292,6 @@ async function main() {
         await db.insert(studentNotification).values([
           n(`liberado:${entry.id}:${hace(3).getTime()}`, 'lugar_liberado', 'Se liberó tu lugar', 'Hoy 7:00 PM con Valeria', 3, false),
           n(`e2e:cap2e:${clave}:cancelada`, 'clase_cancelada', 'El estudio canceló tu clase', 'Mié 2, 7:00 PM. Tu clase regresó a tu paquete', 60 * 24 + 30, false),
-          n(`e2e:cap2e:${clave}:hecha`, 'reserva_hecha', 'Reservaste tu clase', 'Hoy 10:00 AM con Mary Tere · reformer 3', 60 * 24 * 2 + 30, true),
           n(`e2e:cap2e:${clave}:recordatorio`, 'recordatorio', 'Tu clase es en 3 horas', 'Sáb 28, 9:00 AM con Gaby', 60 * 24 * 2 + 90, true),
           n(`e2e:cap2e:${clave}:meta`, 'meta', 'Llegaste a 10 clases', 'La que sigue: 25', 60 * 24 * 60, true),
         ]);
@@ -300,6 +306,33 @@ async function main() {
       const ninguno = otra('cap2e-ninguno-cel@prueba.mx', 'Sofía');
       await db.insert(student).values({ ...ninguno, lastName: 'Martínez' });
       await grantPackage(db, sistema, { studentId: ninguno.id, typeKey: '8' }, ahora);
+    }
+
+    // «Te regalamos clases» (G1, primera crítica de la alumna, T17): alumnas sin reservas con cortesías sin ver; la hoja
+    // sale al abrir la app. `regalo-*` con un paquete de 8, `regalo-dos-*` con dos (8 y una suelta), `regalo-una-cel` con
+    // una suelta. Vencen a los 30 días (el 14 de enero del dibujo, si hoy es 15 de diciembre); la suelta de «dos», a los 15.
+    // Con fecha de arranque fija: sin ella la segunda esperaría en fila detrás de la primera. Al tocar «¡Gracias!» quedan
+    // vistas: para volver a verla, se corre otra vez la siembra.
+    {
+      const { packageSale, studentPackage } = await import('../src/db/schema');
+      const regalo = async (correo: string, paquetes: [string, number][]) => {
+        // Sofía Prueba, no Martínez: las pruebas del panel que buscan «mart» toman la primera Sofía Martínez (por id).
+        const a = otra(correo, 'Sofía');
+        await db.insert(student).values(a);
+        for (const [i, [typeKey, dias]] of paquetes.entries()) {
+          const packageId = await grantPackage(db, sistema, { studentId: a.id, typeKey, startsOn: hoy }, ahora);
+          await db.update(studentPackage).set({ expiresOn: addDays(hoy, dias) }).where(eq(studentPackage.id, packageId));
+          await db.insert(packageSale).values({ id: randomUUID(), packageId, studentId: a.id, totalCents: 0, listPriceCents: 0, cortesia: true, soldBy: null, createdAt: new Date(ahora.getTime() + i) });
+        }
+      };
+      for (const ancho of ['cel', 'compu'] as const) {
+        await regalo(`regalo-${ancho}@prueba.mx`, [['8', 30]]);
+        await regalo(`regalo-dos-${ancho}@prueba.mx`, [
+          ['8', 30],
+          ['suelta', 15],
+        ]);
+      }
+      await regalo('regalo-una-cel@prueba.mx', [['suelta', 30]]);
     }
 
     // Paula (solo computadora): su paquete de 8 venció hace 10 días con 5 clases sin usar. Es de sin-clases.alumna.ts,
@@ -1084,7 +1117,8 @@ async function main() {
       const [clara, diana, elsa, fany] = [await alumnaC('Clara'), await alumnaC('Diana'), await alumnaC('Elsa'), await alumnaC('Fany')];
       await directaC(clara, lista, 0, 'reservada', 'llego');
       for (const [i, a] of [diana, elsa, fany].entries()) await directaC(a, lista, i + 1);
-      await db.insert(studentHealth).values({ studentId: fany.id, hasInjury: true, injury: 'Rodilla derecha', pregnant: false, emergencyName: 'Luis', emergencyPhone: '+52 998 000 0000', consentAt: ahora, consentVersion: (await getLegalTexts(db)).permisoSalud.version });
+      await db.insert(studentHealth).values({ studentId: fany.id, hasInjury: true, injury: 'Rodilla derecha', pregnant: false, consentAt: ahora, consentVersion: (await getLegalTexts(db)).permisoSalud.version });
+      await db.update(student).set({ emergencyName: 'Luis', emergencyPhone: '+52 998 000 0000' }).where(eq(student.id, fany.id));
       clasesJson.lista = datoDeClase(lista, empezo);
 
       // Cancelar tarde: una clase llena que empieza en unas 2 horas; Lola, en espera. Llena, la alumna tampoco la reserva.
@@ -1267,8 +1301,12 @@ async function main() {
         if (instanteA(c.localDate, c.time).getTime() - ahora.getTime() < (cancelarHoras + 1) * 3_600_000) throw new Error(`Datos de Alumnas: la clase de ${quien} (${c.localDate} ${c.time}) está demasiado cerca: «Cambiarla» dejaría de salir mientras corren las pruebas.`);
       }
     };
-    const salud = async (studentId: string, s: { hasInjury: boolean; injury?: string; pregnant: boolean; emergencyName: string; emergencyPhone: string }) =>
-      db.insert(saludA).values({ studentId, injury: '', ...s, consentAt: ahora, consentVersion: (await legalesA(db)).permisoSalud.version });
+    const salud = async (studentId: string, s: { hasInjury: boolean; injury?: string; pregnant: boolean; emergencyName: string; emergencyPhone: string }) => {
+      // El contacto vive en `student` desde la 0028; lo demás, en su salud.
+      const { emergencyName, emergencyPhone, ...h } = s;
+      await db.update(student).set({ emergencyName, emergencyPhone }).where(eq(student.id, studentId));
+      return db.insert(saludA).values({ studentId, injury: '', ...h, consentAt: ahora, consentVersion: (await legalesA(db)).permisoSalud.version });
+    };
     /** Cómo va cada una en `alumnas.json` (regla 7): nombre y apellido; solo el nombre (la 8); la forma de la 10 a la 12; la de la 4. */
     const yo = (a: { id: string; name: string; lastName: string }) => ({ id: a.id, nombre: `${a.name} ${a.lastName}` });
     const suyo = (a: { id: string; name: string }) => ({ id: a.id, nombre: a.name });
@@ -1690,10 +1728,26 @@ async function main() {
       const lunesAbrir = addDays(armado, -diaSemC(armado));
       const primero = (pide: (d: string) => boolean) => sinVer.find((d) => d < lunesAbrir && pide(d)) ?? sinVer.find(pide);
       const abrirYa = sinVer[0];
+      // Para la pista «Solo / Desde» de «Abrir ya»: `conPista` es el segundo día sin abrir sin contar `abrirYa` (que una prueba abre)
+      // y `anteriorPista` el primero: ninguna prueba abre ninguno de los dos, así la pista siempre sale. Se toman directo de la
+      // lista (sin `primero`), antes que los demás, y quedan fuera de `agregar` y `sinAbrir`; también entran en `comparte`, como el
+      // resto de los días reservados.
       // Martes o jueves: su tarde es de Andrea (`SEED_SCHEDULE`), sin cuenta. Su primera clase de Andrea se cancela: hueco.
-      const agregar = primero((d) => d !== abrirYa && [1, 3].includes(diaSemC(d)));
-      const sinAbrir = primero((d) => d !== abrirYa && d !== agregar);
-      if (!abrirYa || !agregar || !sinAbrir) throw new Error(`Datos de Clases: faltan días sin abrir con clases (hoy ${hoy}, armado hasta ${armado}: ${sinVer.join(', ')}).`);
+      const deAndrea = (d: string) => [1, 3].includes(diaSemC(d));
+      let libres = sinVer.filter((d) => d !== abrirYa);
+      const sinPista = (d: string) => d !== libres[0] && d !== libres[1];
+      let agregar = primero((d) => d !== abrirYa && sinPista(d) && deAndrea(d));
+      // Si los únicos martes y jueves son los dos de la pista (sábado con 30 días abiertos: lo armado va de martes a lunes),
+      // `agregar` toma el primero de ellos y la pista se queda con los dos siguientes de la lista.
+      if (!agregar) {
+        agregar = libres.find(deAndrea);
+        libres = libres.filter((d) => d !== agregar);
+      }
+      const anteriorPista = libres[0];
+      const conPista = libres[1];
+      const propios = (d: string) => d !== abrirYa && d !== anteriorPista && d !== conPista;
+      const sinAbrir = primero((d) => propios(d) && d !== agregar);
+      if (!abrirYa || !agregar || !sinAbrir || !conPista || !anteriorPista) throw new Error(`Datos de Clases: faltan días sin abrir con clases (hoy ${hoy}, armado hasta ${armado}: ${sinVer.join(', ')}).`);
       const [hueco] = await db.select({ id: classSession.id, startsAt: classSession.startsAt }).from(classSession).where(and(eq(classSession.localDate, agregar), eq(classSession.coachId, andreaC))).orderBy(asc(classSession.startsAt)).limit(1);
       if (!hueco) throw new Error(`Datos de Clases: el ${agregar} no tiene clase de Andrea para dejar un hueco.`);
       await canceladaC([hueco.id], 'clase');
@@ -1724,7 +1778,8 @@ async function main() {
       }
       await directaC(await alumnaC('Olivia'), p9.id, 0, 'tomada');
       // La salud de hace más de `saludDiasAtras` días (de arranque, 2): la coach de esa clase ya no la ve; Gerencia sí (B5).
-      await db.insert(studentHealth).values({ studentId: enP8.Laura.id, hasInjury: true, injury: 'Hombro izquierdo', pregnant: false, emergencyName: 'Marta', emergencyPhone: '+52 998 000 0001', consentAt: ahora, consentVersion: (await getLegalTexts(db)).permisoSalud.version });
+      await db.insert(studentHealth).values({ studentId: enP8.Laura.id, hasInjury: true, injury: 'Hombro izquierdo', pregnant: false, consentAt: ahora, consentVersion: (await getLegalTexts(db)).permisoSalud.version });
+      await db.update(student).set({ emergencyName: 'Marta', emergencyPhone: '+52 998 000 0001' }).where(eq(student.id, enP8.Laura.id));
 
       // Después de lo armado (nadie crea clases ahí): de lunes a viernes, uno por escenario.
       const lejos: string[] = [];
@@ -1811,7 +1866,18 @@ async function main() {
         for (const { d } of await db.selectDistinct({ d: classSession.localDate }).from(t).innerJoin(classSession, eq(classSession.id, t.classId)).where(and(gte(classSession.localDate, sinVer[0]), lte(classSession.localDate, armado)))) conGente.add(d);
       const lunesDeSemana = sinVer.some((d) => d >= lunesAbrir && !conGente.has(d)) ? lunesAbrir : addDays(lunesAbrir, -7);
       const enEsaSemana = (d: string) => d >= lunesDeSemana && d < addDays(lunesDeSemana, 7);
-      const semanaAbrir = { lunes: lunesDeSemana, comparte: [abrirYa, agregar, sinAbrir].some(enEsaSemana), seQuedan: [...conGente].filter(enEsaSemana).sort() };
+      // Dos clases del horario de un día que las alumnas ya ven (`visto`), las dos últimas, para las pruebas de la clase que
+      // deben ENTRAR a ella: en un día sin abrir, tocar una clase abre «Abrir esta clase» (crítica 1, F1), así que `reservar`
+      // (días de `lejos`) no sirve. Solo se leen: ninguna prueba las cancela ni las cierra, y no se crea ninguna clase nueva.
+      const delVisto = await db
+        .select({ id: classSession.id, startsAt: classSession.startsAt })
+        .from(classSession)
+        .where(and(eq(classSession.localDate, visto), eq(classSession.status, 'programada')))
+        .orderBy(desc(classSession.startsAt))
+        .limit(2);
+      if (delVisto.length < 2) throw new Error(`Datos de Clases: el ${visto} (el día que ya ven) no tiene dos clases programadas para las pruebas que entran a la clase (hoy ${hoy}).`);
+      const [entraOtra, entraLibre] = delVisto.map((c) => datoDeClase(c.id, c.startsAt));
+      const semanaAbrir = { lunes: lunesDeSemana, comparte: [abrirYa, agregar, sinAbrir, anteriorPista, conPista].some(enEsaSemana), seQuedan: [...conGente].filter(enEsaSemana).sort() };
 
       Object.assign(clasesJson, {
         hoy, lunes, vistaHasta, armadoHasta: armado,
@@ -1823,9 +1889,11 @@ async function main() {
         },
         coachSinClases: nombreC(addDays(pasado, -1)),
         visto: nombreC(visto),
+        entra: { ...nombreC(visto), libre: entraLibre, otra: entraOtra },
         abrirYa: nombreC(abrirYa),
         agregar: { ...nombreC(agregar), hora: horaC(hueco.startsAt), etiqueta: etiquetaC(horaC(hueco.startsAt)) },
         sinAbrir: nombreC(sinAbrir),
+        conPista: nombreC(conPista),
         semanaAbrir,
         reservar: { ...nombreC(diaReservar), libre: res['09:00'], llena: res['10:00'] },
         reservarGasta: { ...nombreC(diaGasta), primera: { computadora: gasta['08:00'], telefono: gasta['09:00'] }, ganado: gasta['10:00'], corte: gasta['11:00'] },
@@ -1850,6 +1918,16 @@ async function main() {
 
     // Permisos (plan de Ajustes, B1 y B2): seis puestos, uno sin nadie, y Paola sin puesto, solo para sus capturas.
     if (process.env.CAPTURAS_PERMISOS) await (await import('./e2e-datos-permisos')).prepararPermisosCapturas(db, hash);
+
+    // «Promoción de enero» también en la corrida normal de pruebas: tests/e2e/paquetes.spec.ts espera la sección «Ya no se
+    // venden». Sin las cuatro alumnas de abajo (cambiarían las listas de Alumnas) y sin CAPTURAS (la red no cambia).
+    if (!process.env.CAPTURAS) {
+      const { packageType } = await import('../src/db/schema');
+      await db
+        .insert(packageType)
+        .values({ key: 'promo-enero', name: 'Promoción de enero', subtitle: 'Solo este mes', priceCents: 180000, classes: 10, validityDays: 30, visible: false, sortOrder: 7 })
+        .onConflictDoNothing();
+    }
 
     // Ajustes › Paquetes (plan de Ajustes, C4; bloque 13): los tres que no se venden del dibujo (p13-faltantes.js:38-40),
     // para las capturas con «No se vende». Solo con CAPTURAS_AJUSTES: la red de hoy (CAPTURAS sola) no cambia.
@@ -1899,6 +1977,67 @@ async function main() {
           const nueva = otra(`primera${intento}-${ancho}@prueba.mx`, 'Nueva');
           await db.insert(student).values(nueva);
           await grantPackage(db, sistema, { studentId: nueva.id, typeKey: '12' }, ahora);
+        }
+      }
+    }
+
+    // Contraseña de la alumna (Decidido en el plan 15): a todas las sembradas ya se les ofreció «Crea tu contraseña»; si
+    // no, la hoja taparía las pruebas de siempre que entran con código.
+    await db.update(student).set({ passwordOfferedAt: new Date() }).where(isNull(student.passwordOfferedAt));
+
+    // Las cuentas de la contraseña (contrasena.alumna.ts y capturas-acceso.alumna.ts).
+    const conContrasena = async (email: string, name: string, password: string | null, ofrecida: boolean) => {
+      const id = randomUUID();
+      await db.insert(student).values({ id, name, lastName: 'Acceso', email, ...datos(), passwordOfferedAt: ofrecida ? new Date() : null });
+      if (password) {
+        await db.insert(studentAccount).values({ id: randomUUID(), accountId: id, providerId: 'credential', userId: id, password: await hashPassword(password) });
+      }
+    };
+    // Con CAPTURAS=1 solo entran con la escena del acceso (capturas-acceso.alumna.ts): en la red cuentan como alumnas
+    // nuevas del panel y moverían sus fotos. Sin CAPTURAS (contrasena.alumna.ts) entran siempre.
+    if (!process.env.CAPTURAS || ESCENA_ACCESO) {
+      await conContrasena('acceso-con@prueba.mx', 'Valeria', 'Reformer2026', true);
+      await conContrasena('acceso-sin@prueba.mx', 'Mariana', null, false);
+      await conContrasena('acceso-cambia@prueba.mx', 'Daniela', 'Reformer2026', true);
+      // Caso 15 (contrasena.alumna.ts): entran con su contraseña y cambian el correo; una por proyecto, porque comparten la base.
+      await conContrasena('acceso-c15-telefono@prueba.mx', 'Sofía', 'Reformer2026', true);
+      await conContrasena('acceso-c15-computadora@prueba.mx', 'Sofía', 'Reformer2026', true);
+      // El fondo de «Ya entraste» (contrasena.alumna.ts): ya tiene contraseña; una por proyecto.
+      await conContrasena('acceso-fondo-cambia-telefono@prueba.mx', 'Paula', 'Reformer2026', true);
+      await conContrasena('acceso-fondo-cambia-computadora@prueba.mx', 'Paula', 'Reformer2026', true);
+      // Y la pestaña de antes (abierta con la sesión de código) tras entrar con contraseña en otra: la suya, aparte.
+      await conContrasena('acceso-c15b-telefono@prueba.mx', 'Sofía', 'Reformer2026', true);
+      await conContrasena('acceso-c15b-computadora@prueba.mx', 'Sofía', 'Reformer2026', true);
+
+      // Los casos y las fotos del acceso (contrasena.alumna.ts y capturas-acceso.alumna.ts): una cuenta por caso y por proyecto
+      // (`acceso-<caso>-<telefono|computadora>`), porque los dos proyectos comparten la base y el tope es de 5 códigos por
+      // correo cada 15 minutos (dos por cuenta y corrida, contando el reintento de la CI).
+      for (const p of ['telefono', 'computadora']) {
+        // Con contraseña y ya ofrecida (entran con ella, sin código): entra, cinco fallos, Tu cuenta, el teclado de Mis datos.
+        for (const caso of ['entra', 'muchos', 'cambia', 'teclado', 'medidas']) await conContrasena(`acceso-${caso}-${p}@prueba.mx`, 'Lucía', 'Reformer2026', true);
+        // Entran con código: sin contraseña y sin ofrecérsela («Crea tu contraseña.» sale tras el código), y con ella («Tu contraseña nueva.»).
+        for (const caso of ['tras-sin', 'tec-sin']) await conContrasena(`acceso-${caso}-${p}@prueba.mx`, 'Mariana', null, false);
+        await conContrasena(`acceso-tras-con-${p}@prueba.mx`, 'Valeria', 'Reformer2026', true);
+      }
+    }
+    // Sesión 4 (contrasena.alumna.ts): «Tu sesión se cerró» en Tu cuenta y en Mis datos, y la hoja de la contraseña con un
+    // error y el teclado. Un código por corrida cada una. Sin CAPTURAS: la red no corre esas pruebas y su base no cambia.
+    if (!process.env.CAPTURAS) {
+      for (const p of ['telefono', 'computadora']) {
+        for (const caso of ['sesion', 'sesion15', 'sesion15b', 'sesion15c', 'error']) await conContrasena(`acceso-${caso}-${p}@prueba.mx`, 'Lucía', 'Reformer2026', true);
+      }
+    }
+
+    // La escena del dibujo de Tu cuenta › Contraseña: al final, con lo de arriba ya hecho (busca una clase de las 10:00 sin reservas).
+    if (ESCENA_ACCESO) {
+      const escena = await import('./e2e-datos-escena-acceso');
+      await escena.prepararEscenaAcceso(db, ahora);
+      // La del caso 15 (Mis datos › Cambiar el correo tras entrar con contraseña): las dos Sofías, con contraseña. Su propia
+      // variable: con contraseña, Tu cuenta dice «Cambiarla» y no «Crear una», como el dibujo de Tu cuenta.
+      if (process.env.CAPTURAS_ESCENA_C15) {
+        for (const email of Object.values(escena.ESCENA_ACCESO)) {
+          const [s] = await db.select({ id: student.id }).from(student).where(eq(student.email, email));
+          await db.insert(studentAccount).values({ id: randomUUID(), accountId: s.id, providerId: 'credential', userId: s.id, password: await hashPassword('Reformer2026') });
         }
       }
     }

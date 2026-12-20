@@ -270,9 +270,20 @@ describe('aparte de las cuentas del equipo', () => {
     }
   });
 
-  it('no hay contraseñas', async () => {
-    expect((await post('/sign-in/email', { email: 'sofia@prueba.mx', password: 'una-contrasena' })).status).toBe(404);
+  it('no se crea cuenta con contraseña', async () => {
     expect((await post('/sign-up/email', { email: 'sofia@prueba.mx', password: 'una-contrasena', name: 'Sofía' })).status).toBe(404);
+    // Entrar con contraseña ya existe: con un correo sin cuenta responde «no coinciden», no 404.
+    expect((await post('/sign-in/email', { email: 'sofia@prueba.mx', password: 'una-contrasena' })).status).toBe(401);
+  });
+
+  it('lo de la contraseña que sigue cerrado por HTTP (spec, §4)', () => {
+    expect(DISABLED_ALUMNA_AUTH_PATHS).not.toContain('/sign-in/email');
+    expect(DISABLED_ALUMNA_AUTH_PATHS).toEqual(
+      expect.arrayContaining([
+        '/sign-up/email', '/request-password-reset', '/reset-password', '/change-password', '/set-password', '/verify-password',
+        '/email-otp/request-password-reset', '/email-otp/reset-password', '/forget-password/email-otp', '/email-otp/check-verification-otp',
+      ]),
+    );
   });
 });
 

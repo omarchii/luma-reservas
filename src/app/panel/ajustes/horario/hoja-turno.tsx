@@ -1,16 +1,18 @@
 'use client';
 
-import { Calendar } from 'lucide-react';
+import { Calendar, Plus, Users } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { useEffect, useId, useState } from 'react';
 import { Avatar } from '@/components/kit/avatar';
 import { EYEBROW_CLASS } from '@/components/kit/page-head';
-import { Pista, moverEn } from '@/components/kit/pista';
+import { Pista } from '@/components/kit/pista';
+import { PISTA_A_LO_ANCHO } from '@/components/kit/pista-estilos';
 import { BotonesHoja, HojaD33, Pie } from '@/components/panel/hoja-d33';
 import { avisarListo } from '@/components/panel/listo';
 import { useLectura } from '@/components/panel/use-lectura';
 import { Button } from '@/components/ui/button';
 import type { CoachView } from '@/lib/alumna/horario';
+import { SON_CUATRO } from '@/lib/booking/turno';
 import type { TurnoHorario } from '@/lib/equipo/horario';
 import { brinco, conDetalle, intentar, loNuevo, textoDeFallo } from '@/lib/panel/ajustes-comun';
 import { useVentana } from '@/lib/use-ventana';
@@ -20,17 +22,21 @@ import {
   CAMBIA_ALGO,
   DIAS,
   EN_EL_TURNO,
-  alternarHora,
+  agregarFila,
   apoyoDelTurno,
   apoyoDelTurnoEnCelular,
   botonDelTurno,
   conFecha,
   eleccionEn,
+  estaLleno,
+  etiquetaDeLaHora,
   etiquetaHora,
   fechaCorta,
-  hoyDelTurno,
+  filasDe,
   opcionesDeHora,
+  quienDa,
   textoListo,
+  tocarHora,
   type Eleccion,
 } from './logica';
 
@@ -54,16 +60,15 @@ type Props = {
 };
 
 /**
- * La hoja de un turno (`horHoja`, p3-linea.js:121-130): quién, a qué horas y desde cuándo, con la vista previa de la 2b
- * (duda 6). Guardar ya pide reconstruir la web (`guardarHorarioAction` pasa por `conLaWeb`). Sin «Deshacer».
+ * La hoja de un turno (crítica 1, F3·2; `c1bTurno`, c1-b.js:180-203): «Quién y a qué horas», un renglón por coach con sus
+ * horas (hasta cuatro, `MAX_COACHES_TURNO`), «Agregar» y «Desde cuándo», con la vista previa de la 2b (duda 6). Sin «Hoy: …»
+ * bajo el título. Guardar ya pide reconstruir la web (`guardarHorarioAction` pasa por `conLaWeb`). Sin «Deshacer».
  */
 export function HojaTurno({ turno: deLaPagina, opciones, coaches, hoy, open, onOpenChange, alChocar }: Props) {
   // Mientras guarda y al cerrarse, el turno de antes: si no, al llegar lo nuevo el botón cambiaría de letra en la bajada.
   const [congelado, setCongelado] = useState<TurnoHorario | null>(null);
   const turno = congelado ?? deLaPagina;
   const quieta = useReducedMotion();
-  const idQuien = useId();
-  const idHoras = useId();
   const idDesde = useId();
   const [eleccion, setEleccion] = useState<Eleccion>(() => eleccionEn(turno, opciones[0], coaches));
   const [error, setError] = useState<string | null>(null);
@@ -72,7 +77,7 @@ export function HojaTurno({ turno: deLaPagina, opciones, coaches, hoy, open, onO
   // toque quitaría sin decirlo el cambio que la otra persona guardó para después.
   const [trasChoque, setTrasChoque] = useState(false);
   const boton = trasChoque ? CAMBIA_ALGO : botonDelTurno(turno, eleccion, hoy);
-  const entrada = { weekday: turno.weekday, turno: turno.turno, desde: eleccion.desde, coachId: eleccion.coachId, horas: eleccion.horas };
+  const entrada = { weekday: turno.weekday, turno: turno.turno, desde: eleccion.desde, horas: eleccion.horas };
   // La vista previa solo cuando hay algo que guardar; una respuesta vieja no pisa la de ahora (`useLectura`).
   const clave = boton.apagado ? null : JSON.stringify(entrada);
   const previa = useLectura(clave, () => vistaPreviaHorarioAction(entrada));
@@ -91,13 +96,20 @@ export function HojaTurno({ turno: deLaPagina, opciones, coaches, hoy, open, onO
   const datos = previa?.tipo === 'lista' ? previa.datos : null;
   // Lo que impide guardar: el encime con las clases ya creadas (`choque`) o un error de la entrada que dice qué pasó.
   const impide = datos?.choque ?? (previa?.tipo === 'error' && conDetalle(previa.mensaje) ? previa.mensaje : null);
-  // En celular, un renglón de apoyo como máximo (D-64 y D-66; `turno.pro`, def/ajustes.cjs del bloque 10): sin consecuencia,
-  // «Hoy: José · …» bajo el título; con una, ella abajo, junto al botón, y el de arriba se quita; con error, el error solo.
-  // En tableta y computadora, los textos de hoy. `null` antes de saberlo: como celular (`HojaD33`).
+  // En celular, un renglón de apoyo como máximo (D-64 y D-66): la consecuencia que más pesa; con error, el error solo. En
+  // tableta y computadora, todas. `null` antes de saberlo: como celular (`HojaD33`).
   const enCelular = useVentana() !== true;
   const apoyo = enCelular ? [apoyoDelTurnoEnCelular(turno, eleccion, datos, hoy)].filter((t) => t !== null) : apoyoDelTurno(turno, eleccion, datos, hoy);
   const fallo = error ?? impide;
-  const verHoy = !enCelular || (apoyo.length === 0 && !fallo);
+  const filas = filasDe(eleccion);
+  const lleno = estaLleno(eleccion);
+  const porAgregar = coaches.filter((c) => !filas.includes(c.id));
+  // «Son cuatro…» solo si no hay otro renglón que decir (un renglón de apoyo como máximo; c1-b.js, `tope`).
+  const tope = lleno && !fallo && apoyo.length === 0;
+  const horas = opcionesDeHora(
+    turno.turno,
+    eleccion.horas.map((h) => h.hora),
+  );
   const cambiar = (e: Eleccion) => {
     setEleccion(e);
     setError(null);
@@ -123,7 +135,7 @@ export function HojaTurno({ turno: deLaPagina, opciones, coaches, hoy, open, onO
       return;
     }
     onOpenChange(false);
-    avisarListo(textoListo(turno, eleccion, coaches, hoy));
+    avisarListo(textoListo(turno, eleccion, hoy));
   }
 
   return (
@@ -131,15 +143,13 @@ export function HojaTurno({ turno: deLaPagina, opciones, coaches, hoy, open, onO
       open={open}
       // Mientras guarda no se cierra: la respuesta, al llegar, cerraría otra hoja abierta después.
       onOpenChange={(o) => (o || !guardando) && onOpenChange(o)}
-      // Con ✕ y sin «No, dejarlo así»: la hoja solo sale, no se pierde nada guardado (D-69; crítica 1, 2026-12-15). Mientras
-      // guarda, sin ✕.
+      // Con ✕ y sin «No, dejarlo así»: la hoja solo sale, no se pierde nada guardado (D-69). Mientras guarda, sin ✕.
       sinSalida={!guardando}
       icono={<Calendar />}
       titulo={`${DIAS[turno.weekday]} ${EN_EL_TURNO[turno.turno]}`}
-      bajoTitulo={verHoy ? hoyDelTurno(turno, coaches) : undefined}
-      // 520 desde 600, como la ventana de computadora (`.b3-hh`, tableta.css:11; D-66). En celular con «Más grande» sale el
-      // ícono de arriba (ELECCIONES-P10, «Hoja por hoja»): el círculo de la `Sheet` lleva `data-icono`.
-      className="ventana:w-[min(32.5rem,calc(100vw-2.5rem))] max-ventana:[[data-letra=mas-grande]_&]:[&_[data-icono]]:hidden"
+      // 520 desde 600 (`.b3-hh`, tableta.css:11; D-66). En celular, sin el ícono de arriba y el título de 21
+      // (`b1hoja(…, cl ? '' : 'cal', …)`, c1-b.js:200; `.d-hoja.c1b-hh>h2{font-size:21px}`, c1-b.css:90).
+      className="ventana:w-[min(32.5rem,calc(100vw-2.5rem))] max-ventana:[&_[data-icono]]:hidden max-ventana:[&_h2]:text-[1.3125rem]"
       apoyo={apoyo.map((t) => (
         <Pie key={t} icono={<Calendar />}>
           {t}
@@ -157,70 +167,69 @@ export function HojaTurno({ turno: deLaPagina, opciones, coaches, hoy, open, onO
       }
     >
       <div className="flex flex-col gap-3.5">
-        <h3 id={idQuien} className={ETIQUETA}>
-          ¿Quién da la clase?
-        </h3>
-        {/* En un renglón, sin partir (`.b3-qs`, linea.css:1699 del bloque 10): con «Más grande» cada coach se aprieta hasta lo que
-            mide su nombre, en vez de bajar a otro renglón (el dibujo de 390 «Más grande»). */}
-        <div role="radiogroup" aria-labelledby={idQuien} className="flex justify-center gap-1">
-          {coaches.map((c, k) => {
-            const on = c.id === eleccion.coachId;
+        <h3 className={ETIQUETA}>Quién y a qué horas</h3>
+        {/* Un renglón por coach (`.c1b-rs`, c1-b.css:64): la coach a la izquierda y sus horas (`.c1b-r`, :65). */}
+        <div className="flex flex-col gap-2.5">
+          {filas.map((id) => {
+            const c = coaches.find((x) => x.id === id);
+            if (!c) return null;
             return (
-              <motion.button
+              <div key={id} role="group" aria-label={`Las horas de ${c.short}`} className="grid grid-cols-[3.875rem_minmax(0,1fr)] items-center gap-2">
+                {/* `.c1b-r-q` (:66-68): foto de 36 y el nombre de 13 en un renglón. */}
+                <span className="flex min-w-0 flex-col items-center gap-0.5">
+                  <Avatar name={c.name} src={c.photo} className="size-9" />
+                  <span className="text-[0.8125rem] leading-[1.2] whitespace-nowrap">{c.short}</span>
+                </span>
+                {/* `.c1b-hs` (:69): cinco por renglón, 4 entre ellas. */}
+                <span className="grid grid-cols-5 gap-1">
+                  {horas.map((h) => {
+                    const quien = quienDa(eleccion, h);
+                    const mia = quien === id;
+                    return (
+                      <motion.button
+                        key={h}
+                        type="button"
+                        aria-pressed={mia}
+                        aria-label={etiquetaDeLaHora(eleccion, h, id, coaches)}
+                        onClick={() => cambiar(tocarHora(eleccion, h, id))}
+                        {...brinco(quieta, mia)}
+                        // `.c1b-h` (:70-76): en tarjeta; la suya en carbón; la de otra coach sin fondo, con línea y en gris.
+                        className={cn(
+                          'flex min-h-11 items-center justify-center rounded-full bg-surface shadow-card outline-none [transition:background-color_.25s,color_.25s,scale_.16s_var(--ease-ui)] focus-visible:ring-2 focus-visible:ring-ink motion-safe:active:scale-[.94]',
+                          mia && 'bg-ink text-background shadow-none',
+                          !mia && quien !== null && 'bg-transparent text-muted-ink shadow-[inset_0_0_0_1px_var(--line)]',
+                        )}
+                      >
+                        <b className="text-[0.9375rem] leading-[1.1] font-medium tabular-nums">{etiquetaHora(h)}</b>
+                      </motion.button>
+                    );
+                  })}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+        {!lleno && porAgregar.length > 0 && (
+          // «Agregar» y las coaches que faltan (`.c1b-ag`, :79-85), fuera de `.c1b-rs`: el aire de la hoja. Foto de 38 con su «+» de 18.
+          <div className="flex min-h-11 flex-wrap items-center justify-center gap-2.5">
+            <span className="text-sm font-medium text-muted-ink">Agregar</span>
+            {porAgregar.map((c) => (
+              <button
                 key={c.id}
                 type="button"
-                role="radio"
-                aria-checked={on}
-                tabIndex={on || (!eleccion.coachId && k === 0) ? 0 : -1}
-                onClick={() => cambiar({ ...eleccion, coachId: c.id })}
-                onKeyDown={(ev) => {
-                  const j = moverEn(ev.key, k, coaches.length - 1);
-                  if (j === null) return;
-                  ev.preventDefault();
-                  cambiar({ ...eleccion, coachId: coaches[j].id });
-                  (ev.currentTarget.parentElement?.children[j] as HTMLElement | undefined)?.focus();
-                }}
-                {...brinco(quieta, on)}
-                // 64 de ancho que se pueden apretar, `8px 2px` de relleno (`.b3-q`, linea.css:1700). Nunca menos que su nombre:
-                // un nombre largo no se encima con el de al lado.
-                className={cn(
-                  'flex w-16 min-w-fit flex-col items-center gap-1 rounded-[1rem] px-0.5 py-2 leading-[1.4] outline-none focus-visible:ring-2 focus-visible:ring-ink',
-                  on && 'bg-surface shadow-[inset_0_0_0_1.5px_var(--ink)]',
-                )}
+                aria-label={`Agregar a ${c.short}`}
+                onClick={() => cambiar(agregarFila(eleccion, c.id))}
+                className="relative grid size-11 place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ink motion-safe:transition-[scale] motion-safe:duration-[160ms] motion-safe:active:scale-[.94]"
               >
-                <Avatar name={c.name} src={c.photo} className="size-10" />
-                <span className="text-[0.8125rem] whitespace-nowrap">{c.short}</span>
-              </motion.button>
-            );
-          })}
-        </div>
-
-        <h3 id={idHoras} className={ETIQUETA}>
-          A qué horas
-        </h3>
-        {/* En un renglón (`.b1-seg.b3-hs`, linea.css:1703): con «Más grande» las cinco no caben en lo de adentro de la hoja y,
-            como en el dibujo, se salen parejo hacia sus orillas. En celular el renglón llega de orilla a orilla de la hoja: solo
-            si ni así caben (una hora de más guardada fuera del turno), la última baja, en vez de cortarse contra la orilla. */}
-        <div role="group" aria-labelledby={idHoras} className="flex flex-wrap justify-center gap-[5px] max-ventana:-mx-6">
-          {opcionesDeHora(turno.turno, eleccion.horas).map((h) => {
-            const on = eleccion.horas.includes(h);
-            return (
-              <motion.button
-                key={h}
-                type="button"
-                aria-pressed={on}
-                onClick={() => cambiar({ ...eleccion, horas: alternarHora(eleccion.horas, h) })}
-                {...brinco(quieta, on)}
-                className={cn(
-                  'min-h-11 rounded-full bg-surface px-3 text-[0.9375rem] font-medium whitespace-nowrap shadow-card outline-none focus-visible:ring-2 focus-visible:ring-ink',
-                  on && 'bg-ink text-background shadow-none',
-                )}
-              >
-                {etiquetaHora(h)}
-              </motion.button>
-            );
-          })}
-        </div>
+                <Avatar name={c.name} src={c.photo} className="size-[2.375rem]" />
+                <i aria-hidden className="absolute -right-px -bottom-px grid size-[1.125rem] place-items-center rounded-full bg-surface shadow-line-ring">
+                  <Plus className="size-3 text-hi" strokeWidth={2.2} />
+                </i>
+              </button>
+            ))}
+          </div>
+        )}
+        {tope && <Pie icono={<Users />}>{SON_CUATRO}</Pie>}
 
         <h3 id={idDesde} className={ETIQUETA}>
           Desde cuándo
@@ -230,9 +239,8 @@ export function HojaTurno({ turno: deLaPagina, opciones, coaches, hoy, open, onO
           value={eleccion.desde}
           onChange={(desde) => cambiar(conFecha(turno, eleccion, desde, coaches))}
           labelledBy={idDesde}
-          // En celular no se estira de lado a lado: lo que mide en uno de 390, al centro (.b1-seg, p1-linea.css:47). Desde 600, en la
-          // ventana de 520, a lo ancho como en computadora (D-66).
-          className="max-w-[21.375rem] self-center ventana:max-w-full"
+          // A lo ancho de la hoja en todos los anchos (`.b1-seg.c1b-fs{align-self:stretch}`, c1-b.css).
+          className={cn('self-stretch', PISTA_A_LO_ANCHO)}
         />
       </div>
     </HojaD33>

@@ -26,7 +26,7 @@ type O = Partial<{ id: string; time: string; ocupados: number; faltaron: number 
 const clase = (o: O) => ({
   id: o.id ?? o.time ?? 'x', time: o.time ?? '08:00', durationMinutes: 50, coach: coach(o.coach ?? 'cami'), ocupados: o.ocupados ?? 0,
   faltaron: o.faltaron ?? null, cupo: o.cupo ?? 5, status: o.origen ? ('cancelada' as const) : (o.status ?? ('programada' as const)), terminada: o.terminada ?? false,
-  extra: false, ajustada: false, cancelada: o.origen ? { origen: o.origen, por: null } : null,
+  extra: false, ajustada: false, cancelada: o.origen ? { origen: o.origen, por: null } : null, abiertaSola: false, cerrable: false,
 });
 const dia = (fecha: string, clases: ReturnType<typeof clase>[], pasado = false) => ({ fecha, pasado, abierto: true, abreEl: null, abiertoAntes: false, clases });
 
@@ -119,6 +119,11 @@ describe('lo que dice el lector de cada clase (`semEt`, p1-linea.js:201-202)', (
   });
   it('con el turno repartido, también con quién', () => {
     expect(etiquetaDeClase(clase({ ocupados: 5, coach: 'Ross' }), true)).toBe('8:00 AM con Ross, llena');
+  });
+  it('una clase de un día sin abrir se nombra «sin abrir»; la cancelada sigue «cancelada» (crítica 1, F1)', () => {
+    expect(etiquetaDeClase(clase({ time: '18:00' }), false, true)).toBe('6:00 PM, sin abrir');
+    expect(etiquetaDeClase(clase({ time: '18:00', coach: 'Andrea' }), true, true)).toBe('6:00 PM con Andrea, sin abrir');
+    expect(etiquetaDeClase(clase({ status: 'cancelada' }), false, true)).toBe('8:00 AM, cancelada');
   });
 });
 

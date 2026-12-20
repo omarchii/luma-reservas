@@ -4,10 +4,11 @@ import { student, studentNotification } from '@/db/schema';
 import { errorSummary } from '@/lib/alumna/safe-log';
 import { AlreadySentError, type EmailMessage } from '@/lib/email/drivers';
 import { loadEmailFooter, type EmailFooter } from '@/lib/email/footer';
-import { noticeEmail } from '@/lib/email/templates';
+import { avisoEmail } from '@/lib/email/templates';
 import { devicesFor, forgetEndpoint, markSent } from './aparatos';
 import { unreadCount } from './bandeja';
 import { channelsFor, noticeButton, pushMessage, type Decision, type EmailResult, type NoticeResult, type PushResult } from './canales';
+import { leerDatosAviso } from './datos';
 import type { PushOutcome, PushSender } from './push';
 import { getPrefs } from './preferencias';
 import { deliverableUntil } from './vigencia';
@@ -107,7 +108,16 @@ async function sendByEmail(run: Run, to: string, n: NoticeRow): Promise<EmailRes
     run.emailsSent++;
     await run.deps.sendEmail({
       to,
-      ...noticeEmail({ title: n.title, body: n.body, url: link.url, button: noticeButton(link.path), footer: run.footer, assetsBase: run.deps.assetsBase }),
+      ...avisoEmail({
+        aviso: n,
+        // Los datos que guardó quien creó el aviso; sin ellos, o si no se pueden leer, la versión sencilla.
+        datos: leerDatosAviso(n.datos),
+        url: link.url,
+        button: noticeButton(link.path),
+        now: nowOf(run),
+        footer: run.footer,
+        assetsBase: run.deps.assetsBase,
+      }),
       // Fija por aviso y canal: si la base falla después de mandarlo y otra vuelta lo retoma, Resend no lo repite (24 h).
       idempotencyKey: `aviso-${n.id}-correo`,
     });

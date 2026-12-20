@@ -108,7 +108,7 @@ export function CancelarVentana({ clase: c, coach, today, tardeGasta, cancelarHo
           tocando fuera. */}
       <div className="flex flex-col items-center gap-2 px-10 text-center">
         {v.eyebrow ? <p className={ET}>{v.eyebrow}</p> : null}
-        <Dialog.Title ref={titulo} tabIndex={-1} className="px-2 font-heading text-[24px] leading-[1.1] font-normal text-ink outline-none lg:px-0 lg:text-[28px]">
+        <Dialog.Title ref={titulo} tabIndex={-1} className="px-2 font-heading text-(length:--a-l-h2) leading-[1.1] font-normal text-ink outline-none lg:px-0 lg:text-[28px]">
           {v.title}
         </Dialog.Title>
       </div>

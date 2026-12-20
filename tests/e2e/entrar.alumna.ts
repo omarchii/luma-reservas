@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { CODIGO, PANEL_URL, PUERTO, aireDelError, aireEntre, casillaTerminos, correoDe, cuentaNueva, esComputadora, escribirCodigo, llenarDatos, pedirCodigo, ready, revisarAccesibilidad, terminarConocete, visit } from './alumna-helpers';
+import { CODIGO, PANEL_URL, PUERTO, aireDelErrorDeLaLiga, aireEntre, casillaTerminos, correoDe, cuentaNueva, esComputadora, escribirCodigo, llenarDatos, pedirCodigo, ready, revisarAccesibilidad, terminarConocete, vecinasDelCarrusel, visit } from './alumna-helpers';
 
 /**
  * La hoja del celular (D-64): pegada abajo, con 20 px a los lados (E19) y sin pasar de 85 % del alto de la pantalla (717
@@ -30,6 +30,32 @@ async function enUnRenglonAloAncho(hoja: Locator, renglon: Locator) {
   expect(r.height).toBeLessThanOrEqual(alto + 1);
 }
 
+/**
+ * Detiene el reloj de la página con «Escribe tu código» abierta y devuelve `hasta(n)`, que lo avanza de a un segundo
+ * hasta que «Reenviar en 0:…» dice `n`: cada segundo lo agenda el anterior al pintarse, así que un salto de 15 s solo
+ * correría uno, y uno de 1 s corre uno como mucho. Pide `page.clock.install()` antes de abrir la página.
+ */
+async function relojDelCodigo(page: Page, hoja: Locator) {
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 500);
+  const reloj = hoja.getByText(/^Reenviar en 0:\d\d$/);
+  const quedan = async () => Number((await reloj.textContent())!.slice(-2));
+  return (segundos: number) =>
+    expect
+      .poll(
+        async () => {
+          const texto = await reloj.textContent();
+          if (Number(texto!.slice(-2)) > segundos) {
+            await page.clock.runFor(1_000);
+            // Que se pinte antes de volver a mirar; si el segundo aún no estaba agendado, la vuelta siguiente avanza otro.
+            await expect(reloj).not.toHaveText(texto!, { timeout: 1_000 }).catch(() => {});
+          }
+          return quedan();
+        },
+        { timeout: 30_000, intervals: [50] },
+      )
+      .toBe(segundos);
+}
+
 /** Pegar de verdad, con el portapapeles: un `execCommand` no avisa antes (`beforeinput`), como sí lo hace ella. */
 const permitirPegar = (page: Page) => page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
 async function pegar(page: Page, texto: string) {
@@ -41,7 +67,7 @@ test.describe('Entrar', () => {
   test('sin cuenta se ve el horario, y Entrar va encima', async ({ page }) => {
     await visit(page, '/');
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    await revisarAccesibilidad(page);
+    await revisarAccesibilidad(page, undefined, vecinasDelCarrusel(page));
 
     await page.getByRole('link', { name: 'Entrar' }).click();
     await expect(page).toHaveURL(/\/entrar$/);
@@ -49,14 +75,16 @@ test.describe('Entrar', () => {
     await expect(hoja.getByRole('heading', { name: 'Qué gusto verte.' })).toBeVisible();
     // El renglón corto en todos los anchos (`e-hoj-ent-390`, `h-tab-ent-768` y `h-ent-1280` de la 4c); el largo ya no existe.
     const celular = !esComputadora(page);
-    await expect(hoja.getByText('Entra o crea tu cuenta con tu correo.')).toBeVisible();
+    // Sin renglón de apoyo (`j-ent-*`): el título solo, y abajo el renglón con «Entrar» y Google.
+    await expect(hoja.getByText('Entra o crea tu cuenta con tu correo.')).toHaveCount(0);
     await expect(hoja.getByText('Con tu correo entras a tu cuenta o creas una nueva.')).toHaveCount(0);
+    await expect(hoja.getByRole('button', { name: 'Entrar', exact: true })).toBeVisible();
     if (celular) await hojaDeCelular(page, hoja);
-    await expect(hoja.getByRole('button', { name: 'Continuar con Google' })).toBeVisible();
+    await expect(hoja.getByRole('button', { name: 'Entrar con Google' })).toBeVisible();
     // Los Términos se aceptan con la casilla de Tus datos (D-62): por aquí también entra quien ya tiene cuenta.
     await expect(hoja.getByText(/aceptas/)).toHaveCount(0);
     await expect(hoja.getByRole('link')).toHaveCount(0);
-    await revisarAccesibilidad(page);
+    await revisarAccesibilidad(page, undefined, vecinasDelCarrusel(page));
 
     await hoja.getByRole('button', { name: 'Cerrar' }).click();
     await expect(page).toHaveURL(new RegExp(`${PUERTO}/$`));
@@ -72,17 +100,15 @@ test.describe('Entrar', () => {
       if (tam) await page.setViewportSize({ width: tam[0], height: tam[1] });
       await visit(page, '/entrar');
       const hoja = page.getByRole('dialog');
-      await expect(hoja.getByText(apoyo).filter({ visible: true })).toHaveCount(1);
-      // A 360 el apoyo baja a todo el ancho, a 16 px del renglón del título y la ✕ (`h-360-ent-360`).
-      if (tam?.[0] === 360) expect(await aireEntre(hoja.getByRole('button', { name: 'Cerrar' }), hoja.getByText(apoyo))).toBe(16);
+      await expect(hoja.getByText(apoyo)).toHaveCount(0);
       await hoja.getByLabel('Tu correo').fill('falta@algo');
-      await hoja.getByRole('button', { name: 'Enviarme un código' }).click();
+      await hoja.getByRole('button', { name: /Entra con un código$/ }).click();
       await expect(hoja.getByText('A ese correo le falta algo. ¿Lo revisas?')).toBeVisible();
       await expect(hoja.getByText(apoyo)).toHaveCount(0);
       await hoja.getByLabel('Tu correo').fill(correoDe(page, 'solo'));
       await context.setOffline(true);
       try {
-        await hoja.getByRole('button', { name: 'Enviarme un código' }).click();
+        await hoja.getByRole('button', { name: /Entra con un código$/ }).click();
         await expect(hoja.getByRole('alert').filter({ hasText: 'Parece que no hay internet.' })).toBeVisible();
         await expect(hoja.getByText(apoyo)).toHaveCount(0);
       } finally {
@@ -92,7 +118,8 @@ test.describe('Entrar', () => {
   });
 
   // Un solo renglón de apoyo en todos los anchos (`e-hoj-cod-390`, `h-tab-cod-768` y `h-cod-1280` de la 4c): a quién se
-  // mandó; lo de Spam sale hasta que pide otro código, en ese mismo renglón. En celular, a todo el ancho y en uno.
+  // mandó; lo de Spam sale a los 15 segundos o al pedir otro código, en ese mismo renglón. En celular, a todo el ancho y
+  // en uno.
   test('«Escribe tu código» dice dónde buscarlo al pedir otro, en el mismo renglón', async ({ page }) => {
     await visit(page, '/entrar');
     const correo = correoDe(page, 'spam');
@@ -112,6 +139,75 @@ test.describe('Entrar', () => {
     if (!esComputadora(page)) await enUnRenglonAloAncho(hoja, otro);
     // Lo dice ese renglón: abajo no se repite, solo lo oye el lector de pantalla.
     await expect(hoja.getByRole('status').filter({ hasText: 'Te mandamos un código nuevo.' })).toHaveClass(/(^| )sr-only( |$)/);
+  });
+
+  // Primera crítica, C1 (`l-cod`): a los 15 s el renglón cambia a Spam en su lugar; la hoja no cambia de alto y el reloj sigue.
+  test('«Escribe tu código»: a los 15 segundos dice que lo busque en Spam, en el mismo renglón y sin cambiar el alto', async ({ page }) => {
+    await page.clock.install();
+    await visit(page, '/entrar');
+    const correo = correoDe(page, 'spam-15');
+    await pedirCodigo(page, correo);
+    const hoja = page.getByRole('dialog');
+    await expect(hoja).toHaveCSS('translate', 'none');
+    const hasta = await relojDelCodigo(page, hoja);
+    const alto = async () => Math.round((await hoja.boundingBox())!.height);
+    const antes = await alto();
+    await hasta(16);
+    await expect(hoja.getByText('¿No llega? Búscalo en Spam.')).toHaveCount(0);
+    await hasta(15);
+    const spam = hoja.getByText('¿No llega? Búscalo en Spam.');
+    await expect(spam).toBeVisible();
+    await expect(hoja.getByRole('status').filter({ hasText: '¿No llega? Búscalo en Spam.' })).toHaveCount(1);
+    await expect(hoja.getByText(correo, { exact: false })).toHaveCount(0);
+    await expect(hoja.getByText('Reenviar en 0:15')).toBeVisible();
+    expect(await alto()).toBe(antes);
+    if (!esComputadora(page)) await enUnRenglonAloAncho(hoja, spam);
+  });
+
+  // Lo de Spam espera si ya está escribiendo el código (2026-12-16): con un número en las casillas, a los 15 s sigue el
+  // correo; si lo borra todo, sale, y ya no regresa al correo aunque vuelva a escribir.
+  test('«Escribe tu código»: si ya escribió un número antes de los 15 segundos, lo de Spam espera', async ({ page }) => {
+    await page.clock.install();
+    await visit(page, '/entrar');
+    // Un correo que deja la frase entera en todas las máquinas: con «spam-espera-compu@prueba.mx», en Linux la frase mide 397 y
+    // al renglón de computadora le caben 392 (448 de la fila, menos la ✕ y su espacio), y sale solo el correo, como debe.
+    const correo = correoDe(page, 'spam-esp');
+    await pedirCodigo(page, correo);
+    const hoja = page.getByRole('dialog');
+    await expect(hoja).toHaveCSS('translate', 'none');
+    const hasta = await relojDelCodigo(page, hoja);
+    await hasta(20);
+    const cuadro = page.getByLabel('Tu código de 6 números');
+    await cuadro.fill('1');
+    await hasta(12);
+    await expect(hoja.getByText('¿No llega? Búscalo en Spam.')).toHaveCount(0);
+    await expect(hoja.getByText(`Lo mandamos a ${correo}.`)).toBeVisible();
+    await cuadro.fill('');
+    await expect(hoja.getByText('¿No llega? Búscalo en Spam.')).toBeVisible();
+    await cuadro.fill('1');
+    await expect(hoja.getByText('¿No llega? Búscalo en Spam.')).toBeVisible();
+    await expect(hoja.getByText(`Lo mandamos a ${correo}.`)).toHaveCount(0);
+  });
+
+  // Una vez que lo de Spam salió, se queda (2026-12-16): si luego escribe, el renglón no regresa al correo.
+  test('«Escribe tu código»: si lo de Spam ya salió y luego escribe, se queda', async ({ page }) => {
+    await page.clock.install();
+    await visit(page, '/entrar');
+    const correo = correoDe(page, 'spam-queda');
+    await pedirCodigo(page, correo);
+    const hoja = page.getByRole('dialog');
+    await expect(hoja).toHaveCSS('translate', 'none');
+    const hasta = await relojDelCodigo(page, hoja);
+    await hasta(15);
+    const spam = hoja.getByText('¿No llega? Búscalo en Spam.');
+    await expect(spam).toBeVisible();
+    const cuadro = page.getByLabel('Tu código de 6 números');
+    await cuadro.fill('12');
+    await hasta(12);
+    await expect(spam).toBeVisible();
+    await expect(hoja.getByText(correo, { exact: false })).toHaveCount(0);
+    await cuadro.fill('');
+    await expect(spam).toBeVisible();
   });
 
   // `h-360-cod-*` de la 4c: si «Lo mandamos a <correo>.» no cabe en un renglón, queda solo el correo, entero; si ni así
@@ -149,23 +245,24 @@ test.describe('Entrar', () => {
     await visit(page, '/entrar');
     await pedirCodigo(page, correo);
     await expect(page.getByText(`Lo mandamos a ${correo}.`)).toBeVisible();
-    await revisarAccesibilidad(page);
+    await revisarAccesibilidad(page, undefined, vecinasDelCarrusel(page));
 
     await escribirCodigo(page);
     const hoja = page.getByRole('dialog');
     await expect(hoja.getByRole('heading', { name: '¿Cómo te llamas?' })).toBeVisible();
-    await expect(hoja.getByText('Paso 1 de 3 · Tus datos')).toBeVisible();
+    await expect(hoja.getByText('Paso 1 de 2 · Tus datos')).toBeVisible();
     // Ella ya tiene cuenta: detrás de la hoja el horario no trae «Entrar» (aunque quede oculto para el lector de pantalla).
     await expect(page.getByRole('link', { name: 'Entrar', exact: true, includeHidden: true })).toHaveCount(0);
-    await revisarAccesibilidad(page);
+    await revisarAccesibilidad(page, undefined, vecinasDelCarrusel(page));
 
     // Sin sus datos no pasa, y dice qué falta junto al campo.
     await hoja.getByRole('button', { name: 'Continuar' }).click();
     await expect(hoja.getByText('Escribe tu nombre.')).toBeVisible();
     await llenarDatos(hoja);
 
-    // Conócete en dos páginas cortas (`e-con-*` de la 4c): primero «Tu salud», con las dos preguntas y el permiso.
-    await expect(hoja.getByText('Paso 2 de 3 · Tu salud')).toBeVisible();
+    // Conócete en una sola página (primera crítica, PC5; `l-con`): «Tu salud», con las dos preguntas y el permiso. El contacto
+    // de emergencia ya no se pide aquí: vive en Mis datos.
+    await expect(hoja.getByText('Paso 2 de 2 · Tu salud')).toBeVisible();
     // Sin ✕ y sin «Ahora no, se lo digo a mi coach»: lo de salud no se salta (decidido por el usuario el 2026-12-11).
     await expect(hoja.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
     await expect(hoja.getByRole('button', { name: /^Ahora no/ })).toHaveCount(0);
@@ -175,7 +272,7 @@ test.describe('Entrar', () => {
     const privacidad = hoja.getByRole('link', { name: 'Aviso de privacidad (se abre en otra pestaña)' });
     await expect(privacidad).toHaveAttribute('href', '/cuenta/politicas?ver=privacidad');
     await expect(privacidad).toHaveCSS('text-decoration-line', 'none');
-    await revisarAccesibilidad(page);
+    await revisarAccesibilidad(page, undefined, vecinasDelCarrusel(page));
     const lesion = hoja.getByRole('group', { name: '¿Tienes alguna lesión o molestia?' });
     await lesion.getByRole('button', { name: 'Sí' }).click();
     await expect(lesion.getByRole('button', { name: 'Sí' })).toHaveAttribute('aria-pressed', 'true');
@@ -183,10 +280,10 @@ test.describe('Entrar', () => {
     await hoja.getByRole('group', { name: '¿Estás embarazada?' }).getByRole('button', { name: 'No' }).click();
 
     // Sin la casilla no sigue, y lo dice junto a ella.
-    await hoja.getByRole('button', { name: 'Continuar' }).click();
+    await hoja.getByRole('button', { name: 'Guardar' }).click();
     const sinPermiso = hoja.getByRole('alert').filter({ hasText: 'Marca la casilla para guardar lo de tu salud.' });
     await expect(sinPermiso).toBeVisible();
-    await expect(hoja.getByText('Paso 2 de 3 · Tu salud')).toBeVisible();
+    await expect(hoja.getByText('Paso 2 de 2 · Tu salud')).toBeVisible();
     const casilla = hoja.getByRole('checkbox', { name: /Acepto que LÜMA guarde/ });
     await expect(casilla).toHaveAccessibleDescription('Marca la casilla para guardar lo de tu salud.');
     // El aviso de la casilla va a 10 px de su renglón, no a los 16 de I15 (`h-con-*` de la 4c: `.pv-q{gap:10px}`, sin
@@ -200,29 +297,6 @@ test.describe('Entrar', () => {
     await hoja.getByText(/Acepto que LÜMA guarde estos datos para cuidarme/).click({ position: { x: 4, y: 4 } });
     await expect(casilla).toBeChecked();
     await expect(sinPermiso).toHaveCount(0);
-    await hoja.getByRole('button', { name: 'Continuar' }).click();
-
-    // «Tu contacto»: nombre y celular lado a lado, sin su letrero (lo dice el título).
-    await expect(hoja.getByText('Paso 3 de 3 · Tu contacto')).toBeVisible();
-    await expect(hoja.getByRole('heading', { name: 'Tu contacto de emergencia.' })).toBeVisible();
-    await expect(hoja.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
-    await expect(hoja.getByText('¿Tienes alguna lesión o molestia?')).toHaveCount(0);
-    const nombre = hoja.getByLabel('Su nombre');
-    const cel = hoja.getByLabel('Su celular');
-    expect(Math.round((await nombre.boundingBox())!.y)).toBe(Math.round((await cel.boundingBox())!.y));
-    if (!esComputadora(page)) await hojaDeCelular(page, hoja);
-    await revisarAccesibilidad(page);
-    await nombre.fill('Laura Martínez');
-    // A su celular le faltan números: lo dice abajo, a lo ancho, y no guarda.
-    await cel.fill('998 112 22');
-    await hoja.getByRole('button', { name: 'Guardar' }).click();
-    const corto = hoja.getByRole('alert').filter({ hasText: 'A su celular le faltan números: son 10.' });
-    await expect(corto).toBeVisible();
-    await expect(cel).toHaveAccessibleDescription('A su celular le faltan números: son 10.');
-    await expect(cel).toHaveAttribute('aria-invalid', 'true');
-    expect(Math.round((await corto.boundingBox())!.x)).toBe(Math.round((await nombre.boundingBox())!.x));
-    await cel.fill('998 112 2244');
-    await expect(corto).toHaveCount(0);
     await hoja.getByRole('button', { name: 'Guardar' }).click();
 
     // En celular el título es el día («Hoy, lunes 30»); en computadora, «Horario» (plan del 2c, lectura 19).
@@ -231,6 +305,65 @@ test.describe('Entrar', () => {
     // Ya terminó la primera vez: Entrar no se le vuelve a enseñar.
     await page.goto('/entrar');
     await expect(page).toHaveURL(new RegExp(`${PUERTO}/$`));
+  });
+
+  // Primera crítica, PC4 (`l-err`): al tocar «Continuar» se marca todo lo que falta, cada aviso bajo lo suyo.
+  test('Tus datos: todo lo que falta se marca a la vez, cada aviso bajo lo suyo, y nada queda bajo el botón', async ({ page }) => {
+    const hoja = await cuentaNueva(page, 'errores-juntos');
+    await hoja.getByLabel('Nombre', { exact: true }).fill('');
+    await hoja.getByLabel('Apellido').fill('');
+    await hoja.getByRole('button', { name: 'Continuar' }).click();
+    for (const t of ['Escribe tu nombre.', 'Escribe tu apellido.', 'Escribe tu celular.', 'Escribe tu fecha de nacimiento.', 'Marca la casilla para crear tu cuenta.']) {
+      await expect(hoja.getByText(t, { exact: true })).toBeVisible();
+    }
+    await expect(hoja.getByLabel('Nombre', { exact: true })).toBeFocused();
+    // Ningún aviso bajo el botón.
+    const boton = (await hoja.getByRole('button', { name: 'Continuar' }).boundingBox())!;
+    for (const aviso of await hoja.getByRole('alert').all()) expect((await aviso.boundingBox())!.y).toBeLessThan(boton.y);
+    // Cada aviso se va al cambiar lo suyo; los demás se quedan.
+    await hoja.getByLabel('Nombre', { exact: true }).fill('Sofía');
+    await expect(hoja.getByText('Escribe tu nombre.', { exact: true })).toHaveCount(0);
+    await expect(hoja.getByText('Escribe tu apellido.', { exact: true })).toBeVisible();
+    // El caso del usuario: solo falta el día y la casilla; solo esos dos se marcan.
+    await hoja.getByLabel('Apellido').fill('Martínez');
+    await hoja.getByLabel('Celular', { exact: true }).fill('9982145530');
+    await hoja.getByLabel('Mes', { exact: true }).fill('3');
+    await hoja.getByLabel('Año', { exact: true }).fill('1994');
+    await hoja.getByRole('button', { name: 'Continuar' }).click();
+    await expect(hoja.getByText('Falta el día.')).toBeVisible();
+    await expect(hoja.getByText('Marca la casilla para crear tu cuenta.')).toBeVisible();
+    await expect(hoja.getByRole('alert')).toHaveCount(2);
+    await expect(hoja.getByLabel('Día', { exact: true })).toHaveAttribute('aria-invalid', 'true');
+    await expect(hoja.getByLabel('Mes', { exact: true })).not.toHaveAttribute('aria-invalid', 'true');
+    await expect(hoja.getByLabel('Día', { exact: true })).toBeFocused();
+  });
+
+  // Con todo vacío los espacios van apretados (`gl-err-todo`) y a 360 la liga del correo sale; eso se decide al tocar
+  // «Continuar» y no al escribir: al corregir lo primero nada brinca hasta el siguiente «Continuar» (usuario, 2026-12-16).
+  test('a 360, con todo vacío: al corregir un campo los espacios siguen apretados y la liga no vuelve hasta «Continuar»', async ({ page }) => {
+    test.skip(esComputadora(page), 'La hoja del celular');
+    await page.setViewportSize({ width: 360, height: 800 });
+    const hoja = await cuentaNueva(page, 'todo-vacio-360');
+    const form = hoja.locator('form#datos');
+    const liga = hoja.getByRole('button', { name: 'Usar otro correo' });
+    await expect(liga).toBeVisible();
+    await hoja.getByLabel('Nombre', { exact: true }).fill('');
+    await hoja.getByLabel('Apellido').fill('');
+    await hoja.getByRole('button', { name: 'Continuar' }).click();
+    await expect(form).toHaveAttribute('data-errores-todo', '');
+    await expect(liga).toBeHidden();
+    const gap = await form.evaluate((f) => getComputedStyle(f).rowGap);
+    expect(gap).toBe('8px');
+    // Corrige el nombre: su aviso se va, pero el aire y la liga siguen igual.
+    await hoja.getByLabel('Nombre', { exact: true }).fill('Sofía');
+    await expect(hoja.getByText('Escribe tu nombre.', { exact: true })).toHaveCount(0);
+    await expect(form).toHaveAttribute('data-errores-todo', '');
+    expect(await form.evaluate((f) => getComputedStyle(f).rowGap)).toBe(gap);
+    await expect(liga).toBeHidden();
+    // En el siguiente «Continuar» ya no está todo vacío: el aire vuelve y la liga también.
+    await hoja.getByRole('button', { name: 'Continuar' }).click();
+    await expect(form).not.toHaveAttribute('data-errores-todo');
+    await expect(liga).toBeVisible();
   });
 
   // D-62: la cuenta se crea solo con la casilla de Términos marcada por ella.
@@ -244,7 +377,7 @@ test.describe('Entrar', () => {
     await hoja.getByLabel('Apellido').fill('Solís');
     await hoja.getByLabel('Celular', { exact: true }).fill('9981115530');
     await hoja.getByLabel('Día').fill('14');
-    await hoja.getByLabel('Mes').selectOption('03');
+    await hoja.getByLabel('Mes', { exact: true }).fill('3');
     await hoja.getByLabel('Año').fill('1995');
 
     const continuar = hoja.getByRole('button', { name: 'Continuar' });
@@ -254,6 +387,7 @@ test.describe('Entrar', () => {
     // El correo con el que entró, a 8 del botón, como en el dibujo.
     expect(await aireEntre(continuar, hoja.getByRole('button', { name: 'Usar otro correo' }).locator('..'))).toBe(8);
     await continuar.click();
+    // Lo dice la pantalla, sin ir al servidor (PC4, `l-err`): con lo demás lleno, solo el aviso de la casilla.
     const aviso = hoja.getByRole('alert').filter({ hasText: 'Marca la casilla para crear tu cuenta.' });
     await expect(aviso).toBeVisible();
     await expect(hoja.getByRole('alert')).toHaveCount(1);
@@ -262,9 +396,11 @@ test.describe('Entrar', () => {
     await expect(casilla).toBeFocused();
     await expect(casilla).toHaveAttribute('aria-invalid', 'true');
     await expect(casilla).toHaveAccessibleDescription('Marca la casilla para crear tu cuenta.');
+    // El aviso entra bajando 4 px (`gl-baja`, .22 s): se mide ya quieto.
+    await aviso.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
     expect(await aireEntre(renglon, aviso)).toBe(8);
     expect(await aireEntre(aviso, continuar)).toBe(16);
-    await revisarAccesibilidad(page);
+    await revisarAccesibilidad(page, undefined, vecinasDelCarrusel(page));
 
     // Las ligas: cada una abre su texto en otra pestaña, aunque la primera vez siga a medias, y no marcan la casilla.
     for (const [liga, titulo, ruta] of [
@@ -328,7 +464,7 @@ test.describe('Entrar', () => {
     await texto.close();
   });
 
-  test('Conócete no se salta: sin contestar lesión y embarazo no sigue; el contacto sí puede ir vacío', async ({ page }) => {
+  test('Conócete no se salta: sin contestar lesión y embarazo no sigue', async ({ page }) => {
     const hoja = await cuentaNueva(page, 'sin-saltar');
     await llenarDatos(hoja);
     // «no va a estar el ahora no, siempre tiene que responder» (usuario, 2026-12-11).
@@ -337,9 +473,9 @@ test.describe('Entrar', () => {
     const embarazo = hoja.getByRole('group', { name: '¿Estás embarazada?' });
     // Sin contestar nada: no sigue, y cada aviso sale junto a lo suyo (`h-con-*` de la 4c, «junto a cada pregunta»): «Elige
     // No o Sí.» bajo cada pregunta, con «No» y «Sí» en tierra, y el de la casilla. El foco va a lo primero que falta.
-    await hoja.getByRole('button', { name: 'Continuar' }).click();
+    await hoja.getByRole('button', { name: 'Guardar' }).click();
     await expect(lesion.getByRole('button', { name: 'No' })).toBeFocused();
-    await expect(hoja.getByText('Paso 2 de 3 · Tu salud')).toBeVisible();
+    await expect(hoja.getByText('Paso 2 de 2 · Tu salud')).toBeVisible();
     const elige = hoja.getByRole('alert').filter({ hasText: /^Elige No o Sí\.$/ });
     const sinPermiso = hoja.getByRole('alert').filter({ hasText: 'Marca la casilla para guardar lo de tu salud.' });
     await expect(elige).toHaveCount(2);
@@ -357,7 +493,7 @@ test.describe('Entrar', () => {
     // El de la casilla, a 10 px de su renglón (`h-con-*`: `.pv-q{gap:10px}`, sin margen), no a 16.
     expect(await aireEntre(hoja.locator('#conocete-permiso').locator('..'), sinPermiso)).toBe(10);
     if (!esComputadora(page)) await hojaDeCelular(page, hoja);
-    // Cada aviso se va al contestar lo suyo, sin volver a tocar «Continuar».
+    // Cada aviso se va al contestar lo suyo, sin volver a tocar «Guardar».
     await lesion.getByRole('button', { name: 'No' }).click();
     await expect(elige).toHaveCount(1);
     await expect(lesion).not.toHaveAccessibleDescription('Elige No o Sí.');
@@ -367,11 +503,8 @@ test.describe('Entrar', () => {
     await expect(sinPermiso).toBeVisible();
     await hoja.getByText(/Acepto que LÜMA guarde estos datos para cuidarme/).click({ position: { x: 4, y: 4 } });
     await expect(sinPermiso).toHaveCount(0);
-    // Ya no hay «Ahora no, se lo digo a mi coach»: bajo el botón solo queda «Continuar».
+    // Ya no hay «Ahora no, se lo digo a mi coach» ni «Tu contacto»: bajo el botón no queda nada y «Guardar» termina.
     await expect(hoja.getByRole('button', { name: /^Ahora no/ })).toHaveCount(0);
-    await hoja.getByRole('button', { name: 'Continuar' }).click();
-    // «Tu contacto» se termina vacío con «Guardar» (también con su «Ahora no»).
-    await expect(hoja.getByText('Paso 3 de 3 · Tu contacto')).toBeVisible();
     await hoja.getByRole('button', { name: 'Guardar' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     // En celular el título es el día («Hoy, lunes 30»); en computadora, «Horario» (plan del 2c, lectura 19).
@@ -389,7 +522,7 @@ test.describe('Entrar', () => {
     await page.goto('/');
     await expect(page).toHaveURL(/\/entrar$/);
     await expect(page.getByRole('heading', { name: 'Cuéntale a tu coach cómo llegas.' })).toBeVisible();
-    await expect(page.getByText('Paso 2 de 3 · Tu salud')).toBeVisible();
+    await expect(page.getByText('Paso 2 de 2 · Tu salud')).toBeVisible();
   });
 
   test('si llegó tocando una clase, Conócete la lleva a elegir su lugar', async ({ page }) => {
@@ -398,55 +531,32 @@ test.describe('Entrar', () => {
     await hoja.getByRole('group', { name: '¿Tienes alguna lesión o molestia?' }).getByRole('button', { name: 'No' }).click();
     await hoja.getByRole('group', { name: '¿Estás embarazada?' }).getByRole('button', { name: 'No' }).click();
     await hoja.getByText(/Acepto que LÜMA guarde estos datos para cuidarme/).click({ position: { x: 4, y: 4 } });
-    await hoja.getByRole('button', { name: 'Continuar' }).click();
+    // En la misma página de Conócete, sin pasar por «Tu contacto» (primera crítica, PC5).
     await expect(hoja.getByRole('button', { name: 'Guardar y elegir mi lugar' })).toBeVisible();
-    await expect(hoja.getByRole('button', { name: 'Ahora no', exact: true })).toBeVisible();
+    await expect(hoja.getByRole('button', { name: 'Ahora no', exact: true })).toHaveCount(0);
+    await expect(hoja.getByLabel('Su nombre')).toHaveCount(0);
   });
 
-  test('«Ahora no» en Tu contacto guarda lo de su salud sin contacto, y ya no se le vuelve a pedir', async ({ page }) => {
-    const hoja = await cuentaNueva(page, 'sin-contacto');
-    await llenarDatos(hoja);
-    await hoja.getByRole('group', { name: '¿Tienes alguna lesión o molestia?' }).getByRole('button', { name: 'No' }).click();
-    await hoja.getByRole('group', { name: '¿Estás embarazada?' }).getByRole('button', { name: 'Sí' }).click();
-    await hoja.getByText(/Acepto que LÜMA guarde estos datos para cuidarme/).click({ position: { x: 4, y: 4 } });
-    await hoja.getByRole('button', { name: 'Continuar' }).click();
-    await expect(hoja.getByText('Paso 3 de 3 · Tu contacto')).toBeVisible();
-    await hoja.getByRole('button', { name: 'Ahora no', exact: true }).click();
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-    await page.goto('/entrar');
-    await expect(page).toHaveURL(new RegExp(`${PUERTO}/$`));
-    // Se guardó lo de «Tu salud»: en Mis datos ya no le pide llenarla.
-    await visit(page, '/cuenta/datos');
-    await expect(page.getByRole('link', { name: 'Llenarlo tu salud', exact: true })).toHaveCount(0);
-    await expect(page.getByRole('link', { name: 'Actualizar tu salud', exact: true })).toBeVisible();
-  });
-
-  test('a 360 × 740, las dos páginas de Conócete caben sin pasar de 85 %, también con «Sí» en la lesión', async ({ page }) => {
+  test('a 360 × 740, Conócete cabe sin pasar de 85 %, también con «Sí» en la lesión', async ({ page }) => {
     test.skip(esComputadora(page), 'La hoja del celular');
     await page.setViewportSize({ width: 360, height: 740 });
     const hoja = await cuentaNueva(page, 'conocete-360');
     await llenarDatos(hoja);
     await hojaDeCelular(page, hoja);
     await hoja.getByRole('group', { name: '¿Tienes alguna lesión o molestia?' }).getByRole('button', { name: 'Sí' }).click();
-    await hoja.getByRole('button', { name: 'Continuar' }).click();
+    await hoja.getByRole('button', { name: 'Guardar' }).click();
     await expect(hoja.getByText('Cuéntanos cuál, en pocas palabras.')).toBeVisible();
     await hojaDeCelular(page, hoja);
     await hoja.getByLabel('Cuéntanos cuál').fill('Rodilla');
     await hoja.getByRole('group', { name: '¿Estás embarazada?' }).getByRole('button', { name: 'No' }).click();
-    await hoja.getByRole('button', { name: 'Continuar' }).click();
+    await hoja.getByRole('button', { name: 'Guardar' }).click();
     await expect(hoja.getByRole('alert').filter({ hasText: 'Marca la casilla para guardar lo de tu salud.' })).toBeVisible();
     // Con «Sí», lo escrito y el error llega al tope (627 de 629 en el dibujo; aquí el permiso de Ajustes con su liga ocupa
     // tres renglones y pasa unos píxeles): la hoja se queda en 85 % y lo que sobra rueda por dentro.
     expect((await hoja.boundingBox())!.height).toBeLessThanOrEqual(740 * 0.85 + 0.5);
-    await hoja.getByText(/Acepto que LÜMA guarde estos datos para cuidarme/).click({ position: { x: 4, y: 4 } });
-    await hoja.getByRole('button', { name: 'Continuar' }).click();
-    await expect(hoja.getByText('Paso 3 de 3 · Tu contacto')).toBeVisible();
-    // Lado a lado también a 360 (320 de hoja, como `e-con-eme-360`).
-    expect(Math.round((await hoja.getByLabel('Su nombre').boundingBox())!.y)).toBe(Math.round((await hoja.getByLabel('Su celular').boundingBox())!.y));
-    await hojaDeCelular(page, hoja);
   });
 
-  // Revisión de las tandas 4 y 5 de la 4c, punto 4: con la hoja de Conócete en su tope y rodada hasta «Continuar», el foco
+  // Revisión de las tandas 4 y 5 de la 4c, punto 4: con la hoja de Conócete en su tope y rodada hasta «Guardar», el foco
   // sube a lo primero que falta. Lo enfocado se ve entero, bajo la cabeza fija (no debajo de ella: el navegador no la
   // cuenta). A 360 × 740 y a 360 × 640 la hoja todavía cabe con sus avisos; a 360 × 560 (un celular de 640 con la barra
   // del navegador) ya rueda.
@@ -457,16 +567,16 @@ test.describe('Entrar', () => {
     await llenarDatos(hoja);
     await hoja.getByRole('group', { name: '¿Tienes alguna lesión o molestia?' }).getByRole('button', { name: 'Sí' }).click();
     await hoja.evaluate((h) => h.scrollTo(0, h.scrollHeight));
-    await hoja.getByRole('button', { name: 'Continuar' }).click();
+    await hoja.getByRole('button', { name: 'Guardar' }).click();
     // Tres avisos: «Cuéntanos cuál», el embarazo y la casilla; el foco va a «Cuéntanos cuál».
     await expect(hoja.getByRole('alert').filter({ hasText: 'Marca la casilla para guardar lo de tu salud.' })).toBeVisible();
     await expect(hoja.getByText('Cuéntanos cuál, en pocas palabras.')).toBeVisible();
     await expect(hoja.getByRole('alert').filter({ hasText: /^Elige No o Sí\.$/ })).toHaveCount(1);
     const cual = hoja.getByLabel('Cuéntanos cuál');
     await expect(cual).toBeFocused();
-    // Otra vez desde abajo, ya con los avisos: ella baja hasta «Continuar» y lo toca.
+    // Otra vez desde abajo, ya con los avisos: ella baja hasta «Guardar» y lo toca.
     await hoja.evaluate((h) => h.scrollTo(0, h.scrollHeight));
-    await hoja.getByRole('button', { name: 'Continuar' }).click();
+    await hoja.getByRole('button', { name: 'Guardar' }).click();
     await expect(cual).toBeFocused();
     expect(await hoja.evaluate((h) => h.scrollTop), 'la hoja rodó').toBeGreaterThan(0);
     const [c, b] = await Promise.all([hoja.locator('[data-cabeza]').boundingBox(), cual.boundingBox()]);
@@ -479,9 +589,13 @@ test.describe('Entrar', () => {
     // Al pasar de Entrar al código se puede teclear de inmediato: la hoja no le roba el foco al campo.
     await page.keyboard.type('00');
     await expect(page.getByLabel('Tu código de 6 números')).toHaveValue('00');
-    // Las seis con borde carbón, también las vacías (`.cod>span.ll` de `h-cod-390` y `h-cod-1280`).
-    const bordes = () => page.locator('#codigo').evaluate((el) => [...el.nextElementSibling!.children].map((c) => getComputedStyle(c).borderTopColor));
-    await expect.poll(bordes).toEqual(Array.from({ length: 6 }, () => 'rgb(44, 44, 44)'));
+    // Las llenas con borde carbón (`.cod>span.ll`); las vacías, carbón al 55 % (`.cod>span`, página 2 del acceso). La que espera
+    // el número lleva el aro carbón de 2 px.
+    const bordes = () =>
+      page.locator('#codigo').evaluate((el) => [...el.nextElementSibling!.children].map((c) => [getComputedStyle(c).borderTopColor, /(rgb\([^)]*\)) 0px 0px 0px 2px/.exec(getComputedStyle(c).boxShadow)?.[1] ?? 'sin aro']));
+    const carbon = 'rgb(44, 44, 44)';
+    const suave = 'rgba(44, 44, 44, 0.55)';
+    await expect.poll(bordes).toEqual([[carbon, 'sin aro'], [carbon, 'sin aro'], [suave, carbon], ...Array.from({ length: 3 }, () => [suave, 'sin aro'])]);
     await page.keyboard.type('0000');
     const error = page.getByRole('alert').filter({ hasText: 'Mmm, ese código no coincide. ¿Puedes revisarlo de nuevo?' });
     await expect(error).toBeVisible();
@@ -528,7 +642,11 @@ test.describe('Entrar', () => {
     await expect(otro).toBeVisible();
     // Las ligas sueltas (D-61): de 14 px, peso 500, sin línea y con 44 px de alto; en computadora la línea se dibuja al
     // pasar.
+    // El ratón se queda donde se pidió el código (la liga de Entrar); en el código ahí cae una de estas ligas y la línea saldría dibujada.
+    await page.mouse.move(0, 0);
     for (const liga of [otro, page.getByRole('button', { name: 'Cambiar correo' })]) {
+      // La línea vuelve a 0 en 0,4 s tras quitar el ratón: se espera a que termine, no se ablanda lo medido.
+      if (esComputadora(page)) await expect.poll(() => liga.evaluate((b) => getComputedStyle(b.querySelector('span')!, '::after').transform)).toBe('matrix(0, 0, 0, 1, 0, 0)');
       const ve = await liga.evaluate((b) => {
         const linea = getComputedStyle(b.querySelector('span')!, '::after');
         const { fontSize, fontWeight } = getComputedStyle(b);
@@ -742,11 +860,124 @@ test.describe('Entrar', () => {
     await expect(hoja.getByLabel('Año')).toHaveValue('1995');
   });
 
+  // Primera crítica, PC1 (`l-fec`): el mes se escribe o se escoge; lo que no cabe no entra; pasa solo al siguiente.
+  test('la fecha de nacimiento: tres campos, el mes se escribe o se escoge, y lo que no cabe no entra', async ({ page }) => {
+    const hoja = await cuentaNueva(page, 'fecha-tres');
+    const dia = hoja.getByLabel('Día', { exact: true });
+    const mes = hoja.getByLabel('Mes', { exact: true });
+    const anio = hoja.getByLabel('Año', { exact: true });
+    await dia.pressSequentially('32');
+    await expect(dia).toHaveValue('3');
+    await dia.fill('');
+    await dia.pressSequentially('14');
+    await expect(mes).toBeFocused();
+    // «1» espera: puede ser 1, 10, 11 o 12.
+    await mes.pressSequentially('1');
+    await expect(hoja.getByRole('listbox', { name: 'Meses' }).getByRole('option')).toHaveText(['Enero', 'Octubre', 'Noviembre', 'Diciembre']);
+    await expect(mes).toBeFocused();
+    // Escoger de la lista gana a lo escrito: con «1» escrito, Octubre se queda Octubre al pasar al año.
+    await hoja.getByRole('option', { name: 'Octubre' }).click();
+    await expect(mes).toHaveValue('Octubre');
+    await expect(anio).toBeFocused();
+    await mes.fill('');
+    await mes.pressSequentially('sep');
+    await expect(mes).toHaveValue('Septiembre');
+    await expect(anio).toBeFocused();
+    // «203» no puede llegar a ser un año de 1900 a hoy: el 3 no entra.
+    await anio.pressSequentially('203');
+    await expect(anio).toHaveValue('20');
+    // Borrar en vacío regresa al anterior; ahí el mes escogido se borra completo.
+    await anio.fill('');
+    await anio.press('Backspace');
+    await expect(mes).toBeFocused();
+    await mes.press('Backspace');
+    await expect(mes).toHaveValue('');
+    // La flecha abre los doce, en cuatro columnas, y escoger pasa al año.
+    await hoja.getByRole('button', { name: 'Ver los meses' }).click();
+    const opciones = hoja.getByRole('listbox', { name: 'Meses' }).getByRole('option');
+    await expect(opciones).toHaveCount(12);
+    const [ene, may] = await Promise.all([opciones.nth(0).boundingBox(), opciones.nth(4).boundingBox()]);
+    expect(Math.round(may!.y)).toBeGreaterThan(Math.round(ene!.y));
+    expect(Math.round(ene!.height)).toBe(44);
+    await opciones.nth(3).click();
+    await expect(mes).toHaveValue('Abril');
+    await expect(anio).toBeFocused();
+    await anio.fill('1994');
+    // Con abril escogido, el 31 no entra.
+    await dia.fill('31');
+    await expect(dia).toHaveValue('3');
+    // Con el 31 ya puesto, escoger abril dice cuántos días tiene, junto a la fecha.
+    await mes.fill('');
+    await dia.fill('31');
+    await mes.fill('4');
+    await expect(mes).toHaveValue('Abril');
+    await expect(hoja.getByText('Abril tiene 30 días.')).toBeVisible();
+    await expect(dia).toHaveAttribute('aria-invalid', 'true');
+
+    // El mes con el teclado, como combobox: con la lista cerrada, la flecha abajo la abre en la primera; las flechas mueven la
+    // activa (con el contorno de la lista de países), Home y End van a la primera y a la última, y Enter escoge la activa.
+    await mes.fill('');
+    await mes.press('ArrowDown');
+    await expect(opciones).toHaveCount(12);
+    await expect(mes).toHaveAttribute('aria-activedescendant', 'nacimiento-mes-1');
+    await mes.press('ArrowDown');
+    await mes.press('ArrowDown');
+    await expect(mes).toHaveAttribute('aria-activedescendant', 'nacimiento-mes-3');
+    await expect(opciones.nth(2)).toHaveCSS('box-shadow', /inset/);
+    await mes.press('ArrowUp');
+    await expect(mes).toHaveAttribute('aria-activedescendant', 'nacimiento-mes-2');
+    await mes.press('End');
+    await expect(mes).toHaveAttribute('aria-activedescendant', 'nacimiento-mes-12');
+    await mes.press('Home');
+    await expect(mes).toHaveAttribute('aria-activedescendant', 'nacimiento-mes-1');
+    await mes.press('End');
+    await mes.press('ArrowUp');
+    await mes.press('Enter');
+    await expect(mes).toHaveValue('Noviembre');
+    await expect(anio).toBeFocused();
+    // Al escribir, la activa vuelve a la primera que coincide: «ma» es Marzo; una flecha abajo, Mayo.
+    await mes.fill('');
+    await mes.pressSequentially('ma');
+    await expect(mes).toHaveAttribute('aria-activedescendant', 'nacimiento-mes-3');
+    await mes.press('ArrowDown');
+    await expect(mes).toHaveAttribute('aria-activedescendant', 'nacimiento-mes-5');
+    await mes.press('Enter');
+    await expect(mes).toHaveValue('Mayo');
+
+    // Tocar fuera cierra la lista, como la de países; la flecha la abre y la cierra.
+    const meses = hoja.getByRole('listbox', { name: 'Meses' });
+    const verMeses = hoja.getByRole('button', { name: 'Ver los meses' });
+    await verMeses.click();
+    await expect(opciones).toHaveCount(12);
+    await expect(verMeses).toHaveAttribute('aria-expanded', 'true');
+    await hoja.getByRole('heading', { name: '¿Cómo te llamas?' }).click();
+    await expect(meses).toBeHidden();
+    await expect(verMeses).toHaveAttribute('aria-expanded', 'false');
+    await expect(mes).toHaveValue('Mayo');
+    // El contorno lo lleva un solo mes (usuario, 2026-12-16): abierta con la flecha, el escogido, como el dibujo; al moverse
+    // con el teclado, solo la activa, y el escogido lo pierde; si la abre el teclado, la activa cae en el escogido.
+    const conContorno = () => opciones.evaluateAll((os) => os.filter((o) => getComputedStyle(o).boxShadow.includes('inset')).map((o) => o.textContent));
+    await verMeses.click();
+    await expect(opciones).toHaveCount(12);
+    await expect.poll(conContorno).toEqual(['Mayo']);
+    await mes.press('ArrowDown');
+    await expect(mes).toHaveAttribute('aria-activedescendant', 'nacimiento-mes-6');
+    await expect.poll(conContorno).toEqual(['Junio']);
+    await verMeses.click();
+    await expect(meses).toBeHidden();
+    await mes.press('ArrowDown');
+    await expect(mes).toHaveAttribute('aria-activedescendant', 'nacimiento-mes-5');
+    await expect.poll(conContorno).toEqual(['Mayo']);
+    await mes.press('Escape');
+    await expect(meses).toBeHidden();
+    await expect(mes).toHaveValue('Mayo');
+  });
+
   test('cada dirección tiene su propia entrada', async ({ page }) => {
     await page.goto(`${PANEL_URL}/entrar`);
     await expect(page.locator('#password')).toBeVisible();
     await visit(page, '/entrar');
-    await expect(page.getByRole('button', { name: 'Enviarme un código' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Entra con un código$/ })).toBeVisible();
     await expect(page.locator('#password')).toHaveCount(0);
   });
 });
@@ -771,8 +1002,8 @@ test.describe('Entrar, dentro de Instagram', () => {
     await expect(hoja.getByRole('button', { name: 'Copiar la dirección' })).toBeVisible();
     await hoja.getByRole('button', { name: 'Prefiero seguir aquí con mi correo' }).click();
     await expect(hoja.getByLabel('Tu correo')).toBeVisible();
-    await expect(hoja.getByRole('button', { name: 'Continuar con Google' })).toHaveCount(0);
-    await expect(hoja.getByRole('button', { name: 'Enviarme un código' })).toBeVisible();
+    await expect(hoja.getByRole('button', { name: 'Entrar con Google' })).toHaveCount(0);
+    await expect(hoja.getByRole('button', { name: /Entra con un código$/ })).toBeVisible();
   });
 });
 
@@ -783,11 +1014,11 @@ test.describe('Entrar, sin internet', () => {
     await hoja.getByLabel('Tu correo').fill(correoDe(page, 'sin-red'));
     await context.setOffline(true);
     try {
-      await hoja.getByRole('button', { name: 'Enviarme un código' }).click();
+      await hoja.getByRole('button', { name: /Entra con un código$/ }).click();
       await expect(hoja.getByText('Parece que no hay internet. Revisa tu conexión y vuelve a intentar.')).toBeVisible();
-      await expect(hoja.getByRole('button', { name: 'Enviarme un código' })).toHaveAccessibleDescription('Parece que no hay internet. Revisa tu conexión y vuelve a intentar.');
-      // H15: 16 px entre el botón y su aviso. Debajo no hay botón.
-      expect(await aireDelError(hoja.getByRole('alert').filter({ hasText: 'Parece que no hay internet.' }))).toEqual({ arriba: 16, abajo: null });
+      await expect(hoja.getByRole('button', { name: /Entra con un código$/ })).toHaveAccessibleDescription('Parece que no hay internet. Revisa tu conexión y vuelve a intentar.');
+      // `j-lcod`: el aviso empieza donde acaba el área de toque de la liga (0) y deja 12 hasta «Entrar».
+      expect(await aireDelErrorDeLaLiga(hoja, hoja.getByRole('alert').filter({ hasText: 'Parece que no hay internet.' }))).toEqual({ liga: 0, entrar: 12 });
     } finally {
       await context.setOffline(false);
     }

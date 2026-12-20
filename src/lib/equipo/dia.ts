@@ -1,13 +1,16 @@
 import { and, asc, countDistinct, eq, gt, inArray, isNull, or } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { booking, classSession, packageAdjustment, reformer, student, studentNote, studentPackage, user, waitlistEntry } from '@/db/schema';
+import { getEmergencyContacts } from '@/lib/alumna/contacto-emergencia';
 import { getHealthMany } from '@/lib/alumna/health';
 import { coachViews, type CoachView } from '@/lib/alumna/horario';
 import { clasesQuedan, saldoResumen } from '@/lib/alumna/saldo';
 import { shownName } from '@/lib/audit';
 import type { CancelOrigen } from '@/lib/booking/class-cancel';
+import { ESPERA_ACTIVA, porQueNoSeCierra } from '@/lib/booking/clase-sola';
 import { loadPackages } from '@/lib/booking/core';
 import { HOLDING, alCancelarLaClase, haySiguiente, modoEspera, reservaCerrada } from '@/lib/booking/decide';
+import { diasAbiertos, veLaAlumna } from '@/lib/booking/dias-abiertos';
 import { coachesQueYaNoDan } from '@/lib/booking/reabrir';
 import { getBookingRules } from '@/lib/booking/rules';
 import { studioDate, studioTime } from '@/lib/booking/time';
@@ -18,8 +21,9 @@ import { NO_ENCONTRADA, acceso, termino, type Acceso, type Equipo } from './acce
 
 /*
  * El día y una clase, como los ve el equipo en el panel. Lo de salud sale solo en `claseParaEquipo`, solo a quien tiene
- * `acceso.salud` en esa clase y solo por `getHealthMany` (la única lectura). Nada de salud va al registro del servidor,
- * a la bitácora ni a un error.
+ * `acceso.salud` en esa clase y solo por `saludDe`: lesión y embarazo de `getHealthMany` (la única lectura de la salud) y el
+ * contacto de emergencia de `student` (`getEmergencyContacts`, 0028). Nada de salud va al registro del servidor, a la
+ * bitácora ni a un error.
  */
 
 export type SaludParaEquipo = { lesion: string | null; embarazo: boolean; emergencia: { nombre: string; telefono: string } | null };
@@ -69,6 +73,13 @@ export type ClaseEquipo = {
    * `null` si esta persona no la puede cancelar o ya se canceló.
    */
   siSeCancela: { avisadas: string[]; regresan: number } | null;
+  /**
+   * Se abrió sola (crítica 1, F1) y su día sigue sin abrir para las alumnas: se pinta como abierta. Con su día ya abierto,
+   * `false`: es como las demás.
+   */
+  abiertaSola: boolean;
+  /** Abierta sola y sin reservas en pie ni espera activa: tocarla pregunta «¿Cerrar esta clase?» (`porQueNoSeCierra`). */
+  cerrable: boolean;
   /** Hora con la que se creó, si el equipo la movió ("08:00"). */
   movidaDe: string | null;
   coach: CoachView;
@@ -196,8 +207,19 @@ async function armar(db: DbOrTx, e: Equipo, rows: ClassRow[], now: Date, detalle
   const filas = detalle ? await filaDe(db, ids, now) : new Map<string, ClaseEquipo['fila']>();
   // La lee quien ve la clase y tiene «Escribir la nota…» de las que da o de todas (decisión 12; spec del panel, sección 9).
   const leeNota = e.permissions.has('clases.nota') || e.permissions.has('clases.nota_todas');
+  // F1: las que se abrieron solas en un día que las alumnas aún no ven, y si se pueden volver a cerrar (la regla del servidor).
+  const abiertos = await diasAbiertos(db, hoy);
+  const conEspera = new Set(
+    (
+      await db
+        .selectDistinct({ classId: waitlistEntry.classId })
+        .from(waitlistEntry)
+        .where(and(inArray(waitlistEntry.classId, ids), inArray(waitlistEntry.status, ESPERA_ACTIVA)))
+    ).map((r) => r.classId),
+  );
   return visibles.map(({ c, a }) => {
     const suyas = reservas.filter((r) => r.b.classId === c.id);
+    const abiertaSola = c.abiertaSolaAt !== null && !veLaAlumna(c.localDate, hoy, rules, abiertos);
     // Un reformer fuera de uso sale solo en la clase donde alguien lo tiene reservado, no como lugar libre en las demás.
     const enEsta = new Set(suyas.map((r) => r.b.reformerId));
     const lugares: LugarEquipo[] = reformers.filter((rf) => rf.inUse || enEsta.has(rf.id)).map((rf) => {
@@ -242,24 +264,30 @@ async function armar(db: DbOrTx, e: Equipo, rows: ClassRow[], now: Date, detalle
       fila: filas.get(c.id) ?? [],
       ofreceLugar: !reservaCerrada(c.startsAt, now, rules) && modoEspera(c.startsAt, now, rules) === 'turnos',
       siSeCancela: a.cancelar ? siSeCancela(c.id) : null,
+      abiertaSola,
+      cerrable: abiertaSola && porQueNoSeCierra(c, { now, diaVisible: false, reservasEnPie: suyas.length, enEspera: conEspera.has(c.id) ? 1 : 0 }) === null,
       acceso: a,
     };
   });
 }
 
 /**
- * Lo de salud para el equipo, por `getHealthMany` (la única lectura). Lesión y embarazo solo con el permiso en pie
- * (`getHealth` ya los vacía si lo retiró); el contacto de emergencia, aunque lo haya retirado (decisión 7). Si no queda
- * nada que enseñar, no viene. Nada de esto va al registro, a la bitácora ni a un error.
+ * Lo de salud para el equipo: lesión y embarazo por `getHealthMany` (la única lectura de la salud), solo con el permiso en
+ * pie (`getHealth` ya los vacía si lo retiró); el contacto de emergencia, de `student` (0028), aunque haya retirado el permiso
+ * o nunca haya llenado su salud (decisión 7). Lo llama quien ya revisó el permiso de salud. Si no queda nada que enseñar, no
+ * viene. Nada de esto va al registro, a la bitácora ni a un error.
  */
 export async function saludDe(db: DbOrTx, ids: string[]): Promise<Map<string, SaludParaEquipo>> {
   const out = new Map<string, SaludParaEquipo>();
-  for (const [id, h] of await getHealthMany(db, ids)) {
-    const conPermiso = h.consentAt !== null;
+  if (ids.length === 0) return out;
+  const [saludes, contactos] = await Promise.all([getHealthMany(db, ids), getEmergencyContacts(db, ids)]);
+  for (const id of new Set(ids)) {
+    const h = saludes.get(id);
+    const conPermiso = !!h && h.consentAt !== null;
     const s: SaludParaEquipo = {
       lesion: conPermiso && h.hasInjury === true && h.injury ? h.injury : null,
       embarazo: conPermiso && h.pregnant === true,
-      emergencia: h.emergencyName || h.emergencyPhone ? { nombre: h.emergencyName, telefono: h.emergencyPhone } : null,
+      emergencia: contactos.get(id) ?? null,
     };
     if (s.lesion || s.embarazo || s.emergencia) out.set(id, s);
   }

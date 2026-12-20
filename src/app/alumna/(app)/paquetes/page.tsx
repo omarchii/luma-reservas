@@ -77,7 +77,7 @@ export default async function PaquetesPage({ searchParams }: { searchParams: Pro
       <section aria-labelledby="mas-clases" className="flex flex-col gap-3 lg:hidden">
         <div className="flex flex-col gap-1">
           <p className={ET}>Sin contratos, sin permanencia</p>
-          <h2 id="mas-clases" className="font-heading text-2xl leading-[1.1] tracking-normal">
+          <h2 id="mas-clases" className="font-heading text-(length:--a-l-h2) leading-[1.1] tracking-normal">
             {nada ? 'Elige tu paquete' : 'Más clases'}
           </h2>
         </div>

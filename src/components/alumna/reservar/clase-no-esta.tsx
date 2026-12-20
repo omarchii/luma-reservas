@@ -27,7 +27,7 @@ export function ClaseNoEstaRail() {
       </div>
       <div className="flex flex-col items-center gap-4 pt-2 text-center">
         <NoPuedeIcono t={t} />
-        <h2 ref={titulo} tabIndex={-1} className="font-heading text-xl leading-6 outline-none">{t.titulo}</h2>
+        <h2 ref={titulo} tabIndex={-1} className="font-heading text-(length:--a-l-h3) leading-6 outline-none">{t.titulo}</h2>
         <p className="text-(--a-txt2) [text-wrap:balance]">
           <NoPuedeLead t={t} />
         </p>

@@ -292,7 +292,8 @@ export function alumnaDesde(memberSince: string | null, hoy: string, tomadas = 0
  * (`Ficha.salud`; `null` = sin el permiso); sin eso, nada. «Algo que cuidar · Nada, según lo que contestó» solo si contestó
  * las dos preguntas (`contesto`, tarea 1; respuesta del usuario del 2026-12-09); si no, ese «Nada» no sale, pero la lesión o
  * el embarazo que sí contestó se enseñan siempre (van antes de mirar `contesto`). Nunca va a `console`.
- * El contacto de emergencia llega con el nombre **o** el teléfono (`saludDe`, `dia.ts:187`; el que falta viene vacío):
+ * El contacto de emergencia llega con el nombre **o** el teléfono (`saludDe` en `src/lib/equipo/dia.ts`, que lo lee de
+ * `student` con `getEmergencyContacts`; el que falta viene vacío):
  * se pinta lo que hay, y el teléfono como lo enseña la app (`displayPhone`).
  */
 export function renglonesDeSalud(s: Ficha['salud']): { etiqueta: string; valor: string }[] {

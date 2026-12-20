@@ -74,6 +74,14 @@ test.describe('Gerencia', () => {
     await visit(page, enClases({ semana: lunesDe(d.sinAbrir.dia) }));
     await expect(tarjeta(page, d.sinAbrir.dia)).toContainText('Se abre el');
     await expect(tarjeta(page, d.sinAbrir.dia).getByRole('button', { name: 'Abrir ya' })).toBeVisible();
+    // «Sin abrir» en la cabeza; tocar una de sus clases pregunta «¿Abrir solo esta clase?» y la ✕ la cierra (crítica 1, F1).
+    await expect(tarjeta(page, d.sinAbrir.dia).getByRole('link', { name: /^Ver el .+, sin abrir$/ })).toContainText('Sin abrir');
+    const renglon = tarjeta(page, d.sinAbrir.dia).getByRole('link', { name: /, sin abrir$/ }).filter({ hasNotText: 'Sin abrir' }).first();
+    await renglon.click();
+    const h = page.getByRole('dialog', { name: '¿Abrir solo esta clase?' });
+    await expect(h.getByRole('button', { name: 'Ver la clase' })).toBeVisible();
+    await h.getByRole('button', { name: 'Cerrar', exact: true }).click();
+    await expect(h).toBeHidden();
     await revisarAccesibilidad(page);
     await visit(page, enClases({ semana: lunesDe(d.agregar.dia) }));
     await expect(tarjeta(page, d.agregar.dia).getByRole('button', { name: `Agregar una clase a las ${d.agregar.etiqueta}` })).toBeVisible();
@@ -172,6 +180,18 @@ test.describe('Gerencia', () => {
       await expect(page.getByText('Listo, quedó como estaba.')).toBeVisible();
     }
     await expect(hueco).toBeVisible();
+  });
+
+  test('«Agregar» al pie del día abre la hoja de ese día (crítica 1, F2·1)', async ({ page }) => {
+    const d = datosClases();
+    await visit(page, enClases({ semana: lunesDe(d.agregar.dia) }));
+    const pie = tarjeta(page, d.agregar.dia).getByRole('button', { name: `Agregar una clase el ${d.agregar.nombre}` });
+    await expect(pie).toHaveText('Agregar');
+    await pie.click();
+    const hoja = page.getByRole('dialog', { name: 'Agregar una clase' });
+    await expect(hoja.locator('[data-boleto]')).toContainText(d.agregar.nombre.replace(/^./, (l) => l.toUpperCase()));
+    await hoja.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(hoja).toBeHidden();
   });
 
   test('hacia adelante, hasta lo armado', async ({ page }) => {

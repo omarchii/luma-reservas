@@ -76,6 +76,8 @@ export default defineConfig({
       ALUMNA_HOST: `reservas.localhost:${PUERTO}`,
       // El código para entrar es siempre este (solo fuera de producción; ver fixedCode en src/lib/alumna-auth.ts).
       ALUMNA_CODIGO_FIJO: '482917',
+      // La lista corta de contraseñas conocidas: el navegador y la CI no salen a internet (contraseña de la alumna, §8).
+      ALUMNA_FILTRADAS_LOCAL: '1',
       // Un Google de mentira para que salga su botón. Ninguna prueba lo toca.
       GOOGLE_CLIENT_ID: 'e2e',
       GOOGLE_CLIENT_SECRET: 'e2e',

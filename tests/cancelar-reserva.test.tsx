@@ -97,3 +97,12 @@ describe('la hoja de cancelar su reserva (spec 6.2; regresa6)', () => {
     expect(boton(h, 'Se enfermó')).toContain('aria-disabled="true"');
   });
 });
+
+describe('con el boleto de la clase (crítica 1, F9: desde el Inicio)', () => {
+  it('lo pinta arriba de las opciones; sin él, nada cambia', () => {
+    const con = pinta({ boleto: <p>Boleto de prueba</p> });
+    expect(con).toContain('Boleto de prueba');
+    expect(con.indexOf('Boleto de prueba')).toBeLessThan(con.indexOf('Su lugar pasa a la lista de espera.'));
+    expect(pinta({})).not.toContain('Boleto de prueba');
+  });
+});

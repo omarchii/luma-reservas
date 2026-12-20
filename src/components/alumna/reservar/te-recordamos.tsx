@@ -34,6 +34,24 @@ function Ejemplo({ sistema, icono, texto }: { sistema: 'mac' | 'windows'; icono:
   );
 }
 
+/**
+ * El aviso de ejemplo en celular y tableta (`.tj.noti`): el ícono, «LÜMA» y a la derecha `etiqueta` («ahora» en Reserva
+ * hecha; «ejemplo» al abrir desde el inicio, `l-avs`, para que nadie crea que ya tiene clase).
+ */
+export function TarjetaEjemplo({ icono, texto, etiqueta }: { icono: string; texto: string; etiqueta: string }) {
+  return (
+    <div className="flex items-center gap-3 rounded-[24px] border border-transparent bg-(--a-card) p-4 shadow-(--a-card-shadow)">
+      <IconoApp src={icono} />
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5 text-sm leading-[21px] text-(--a-txt2)">
+        <b className="flex justify-between gap-2 text-base leading-6 font-medium text-ink">
+          LÜMA<i className="text-sm font-normal text-(--a-txt2) not-italic">{etiqueta}</i>
+        </b>
+        {texto}
+      </span>
+    </div>
+  );
+}
+
 type Props = { open: boolean; desktop: boolean; hecha: Hecha; /** La dirección del ícono elegido en Ajustes. */ icono: string; onDone: () => void };
 
 /**
@@ -93,15 +111,7 @@ export function TeRecordamos({ open, desktop, hecha, icono, onDone }: Props) {
         title="¿Te recordamos tu clase?"
         lead={lead}
       />
-      <div className="flex items-center gap-3 rounded-[24px] border border-transparent bg-(--a-card) p-4 shadow-(--a-card-shadow)">
-        <IconoApp src={icono} />
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5 text-sm leading-[21px] text-(--a-txt2)">
-          <b className="flex justify-between gap-2 text-base leading-6 font-medium text-ink">
-            LÜMA<i className="text-sm font-normal text-(--a-txt2) not-italic">ahora</i>
-          </b>
-          {hecha.ejemplo}
-        </span>
-      </div>
+      <TarjetaEjemplo icono={icono} texto={hecha.ejemplo} etiqueta="ahora" />
       <ASheetFooter className="items-stretch">{boton}</ASheetFooter>
     </ASheet>
   );

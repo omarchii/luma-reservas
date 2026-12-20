@@ -56,3 +56,22 @@ export const errorSummary = (err: unknown) =>
   [errorKind(err), pgCode(err), httpStatus(err), shaped(field(field(err, 'body'), 'code'), /^[A-Z0-9_]{1,64}$/), ...oauthError(err)]
     .filter(Boolean)
     .join(' ');
+
+/** Un correo dentro de un texto. */
+const CORREO_EN_TEXTO = /[^\s@"'<>()[\],;:«»]+@[^\s@"'<>()[\],;:«»]+/g;
+
+/**
+ * El texto de un aviso (el de Better Auth, por ejemplo), sin lo que pueda traer datos de la alumna (spec, §12): el mensaje
+ * de una consulta fallida («Failed query: … params: …») no pasa; de los de Postgres se quitan los valores entre comillas
+ * («invalid input syntax for type uuid: "…"») y los de una llave («Key (email)=(…)»); y nunca un correo ni un código de 6
+ * números.
+ */
+export function mensajeSeguro(message: string): string {
+  if (/failed query|params:/i.test(message)) return 'error de la base (sin el detalle)';
+  return message
+    .replace(CORREO_EN_TEXTO, '[correo]')
+    .replace(/"[^"]*"/g, '"…"')
+    .replace(/«[^»]*»/g, '«…»')
+    .replace(/\)=\([^)]*\)/g, ')=(…)')
+    .replace(/(?<!\d)\d{6}(?!\d)/g, '[código]');
+}

@@ -258,8 +258,8 @@ describe('lo que cuesta: anotarse no, tomar el lugar una clase (regla 7)', () =>
     // El aviso que no había salido ya no sale: la clase ya no existe para ella.
     await deliverPending(db, tarde, deps());
     expect(alCelular(sofia)).toEqual([]);
-    // A las cuatro que tenían reserva sí les llega «El estudio canceló tu clase»; a ella, nada.
-    expect(emails.map((e) => e.subject)).toEqual(Array(4).fill('El estudio canceló tu clase'));
+    // A las cuatro que tenían reserva sí les llega «Cancelamos tu clase»; a ella, nada.
+    expect(emails.map((e) => e.subject)).toEqual(Array(4).fill(expect.stringMatching(/^Cancelamos tu clase (de hoy|de mañana|del \S+ \d+), \d{1,2}:\d{2} (AM|PM)$/)));
     await todoCuadra(tarde);
   });
 });
@@ -684,24 +684,25 @@ describe('los avisos (sección 7; lecturas 3, 4, 15 y 18)', () => {
     expect((await vistas(o.cls, FIN, mariana)).clase).toMatchObject({ hasta: '10:00 AM' });
   });
 
-  // Sin aparato (lectura 18): la oferta sale por correo de respaldo, con la hora; «Se acabó el tiempo» nunca por correo.
-  // Si el correo sale tarde, con la oferta ya vencida, no sale (lectura 4), aunque el reloj todavía no la haya vencido.
-  it('sin aparato: la oferta sale por correo con su hora; «Se acabó el tiempo» nunca; y una oferta ya vencida no se manda tarde', async () => {
+  // Sin aparato: desde la crítica del panel (F8) la oferta ya no sale por correo, ni de respaldo; «Se acabó el tiempo»
+  // tampoco. Queda en la campana con su hora, y una oferta ya vencida no sale tarde.
+  it('sin aparato: la oferta ya no sale por correo; «Se acabó el tiempo» tampoco; y una oferta ya vencida no se manda tarde', async () => {
     await dar('12');
     const a = await conLista('2026-11-25', '18:00');
     await deliverPending(db, T, deps());
-    expect(emails.map((e) => e.subject)).toEqual(['Se liberó tu lugar']);
-    expect(emails[0].text).toContain('Tienes hasta las 9:30 AM para tomarlo.');
+    expect(emails).toEqual([]);
+    expect((await avisos()).find((n) => n.kind === 'lugar_liberado')).toMatchObject({ emailResult: 'no_aplica', pushResult: 'sin_aparato' });
+    expect((await avisos()).find((n) => n.kind === 'lugar_liberado')?.body).toContain('Tienes hasta las 9:30 AM para tomarlo.');
     await expireOffers(db, FIN);
     await deliverPending(db, FIN, deps());
-    expect(emails).toHaveLength(1);
+    expect(emails).toEqual([]);
     expect((await avisos()).find((n) => n.kind === 'tiempo_acabado')).toMatchObject({ emailResult: 'no_aplica', pushResult: 'sin_aparato' });
 
     // Otra oferta: los envíos corren hasta un segundo después de su hora y el reloj todavía no pasa.
     const b = await conLista('2026-11-26', '18:00', { libera: at('2026-11-24', '11:00') });
     await deliverPending(db, at('2026-11-24', '11:30'), deps());
-    expect(emails).toHaveLength(1);
-    expect((await avisos()).find((n) => n.href === `/clase/${b.cls}`)).toMatchObject({ emailResult: 'vencido', pushResult: 'vencido' });
+    expect(emails).toEqual([]);
+    expect((await avisos()).find((n) => n.href === `/clase/${b.cls}`)).toMatchObject({ emailResult: 'no_aplica', pushResult: 'vencido' });
     expect(a.cls).not.toBe(b.cls);
   });
 
@@ -741,7 +742,8 @@ describe('los avisos (sección 7; lecturas 3, 4, 15 y 18)', () => {
     expect(alCelular(sofia)).toEqual([]);
     expect(emails).toEqual([]);
     expect((await avisos()).map((n) => [n.kind, n.emailResult, n.pushResult]).sort()).toEqual([
-      ['lugar_liberado', 'apagado', 'apagado'],
+      // Desde la crítica del panel (F8) la oferta ya no va por correo: no hay correo que apagar.
+      ['lugar_liberado', 'no_aplica', 'apagado'],
       ['tiempo_acabado', 'no_aplica', 'apagado'],
     ]);
     expect(o.entryId).toBeTruthy();
@@ -777,8 +779,9 @@ describe('los avisos (sección 7; lecturas 3, 4, 15 y 18)', () => {
     const deCarla = (await db.select().from(waitlistEntry).where(and(eq(waitlistEntry.classId, o.cls), eq(waitlistEntry.studentId, carla))))[0];
     expect(await noLoQuiero(deCarla.id, a531, carla)).toEqual({ kind: 'fuera' });
     await deliverPending(db, at('2026-11-24', '17:32'), deps());
-    expect((await avisos())[0]).toMatchObject({ emailResult: 'vencido', pushResult: 'vencido' });
-    expect((await avisos(carla))[0]).toMatchObject({ emailResult: 'vencido', pushResult: 'vencido' });
+    // Desde la crítica del panel (F8) «Se liberó un lugar» ya no va por correo.
+    expect((await avisos())[0]).toMatchObject({ emailResult: 'no_aplica', pushResult: 'vencido' });
+    expect((await avisos(carla))[0]).toMatchObject({ emailResult: 'no_aplica', pushResult: 'vencido' });
     const [s, c] = await Promise.all([db.select().from(studentNotification).where(and(eq(studentNotification.studentId, sofia), like(studentNotification.dedupeKey, 'todas:%'))), avisos(carla)]);
     expect(s).toHaveLength(1);
     expect(c).toHaveLength(1);

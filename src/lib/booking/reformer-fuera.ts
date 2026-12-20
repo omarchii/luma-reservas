@@ -1,7 +1,8 @@
 import { and, asc, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm';
 import type { DbOrTx, Tx } from '@/db';
 import { booking, classSession, reformer, waitlistEntry } from '@/db/schema';
-import { SIN_MARCA, addMovement, classLabel, freeReformers, lockStudentRow, notifyStudent, packageOf, takenReformers, type StudioActor } from './core';
+import { VERSION_DATOS } from '@/lib/avisos/datos';
+import { SIN_MARCA, addMovement, claseDelAviso, classLabel, freeReformers, lockStudentRow, notifyStudent, packageOf, takenReformers, type StudioActor } from './core';
 import { acomodarFila } from './fila';
 import { NOTA_SIN_LUGAR } from './notas';
 import { notices } from './notices';
@@ -145,7 +146,8 @@ export async function sacarReformerEnTx(
     const pkg = await packageOf(tx, b.packageId);
     // Canceló el estudio, no ella: `clase_cancelada` con su nota, que los historiales leen como «canceló tu reserva» (I-3).
     await addMovement(tx, actor, { pkg, studentId: b.studentId, delta: 1, reason: 'clase_cancelada', bookingId: b.id, note: NOTA_SIN_LUGAR });
-    await notifyStudent(tx, b.studentId, notices.reservaSinLugar(b.id, label, pkg.classes === null));
+    const datos = { v: VERSION_DATOS, tipo: 'reserva_cancelada', clase: await claseDelAviso(tx, cls), version: 'sin_lugar', tarde: false, ilimitado: pkg.classes === null, tardeGasta: false } as const;
+    await notifyStudent(tx, b.studentId, notices.reservaSinLugar(b.id, label, pkg.classes === null), { datos });
     out.canceladas++;
   }
   // Regla 1: a quien se le regresó una clase se le acomoda la fila (ya bloqueada arriba).

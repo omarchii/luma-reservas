@@ -1,14 +1,15 @@
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import type { Db, Tx } from '@/db';
 import { booking, classSession, packageAdjustment, waitlistEntry } from '@/db/schema';
+import { VERSION_DATOS } from '@/lib/avisos/datos';
 import { avisarCoach } from '@/lib/equipo/avisos-coach';
 import { UserFacingError } from '@/lib/errors';
 import { candadoDelDia } from './class-move';
-import { SIN_MARCA, actorId, addMovement, assertStudio, classLabel, inBookingTx, lockClass, lockClasses, lockStudentRow, notifyStudent, packageOf, type ClassRow, type StudioActor } from './core';
+import { SIN_MARCA, actorId, addMovement, assertStudio, claseDelAviso, classLabel, inBookingTx, lockClass, lockClasses, lockStudentRow, notifyStudent, packageOf, type ClassRow, type StudioActor } from './core';
 import { quitarMetasQueYaNoTiene } from './attendance';
 import { alCancelarLaClase } from './decide';
 import { acomodarFila } from './fila';
-import { notices } from './notices';
+import { mensajeDelEstudio, notices } from './notices';
 import { getBookingRules } from './rules';
 import { isRealDate, studioDate, studioTime } from './time';
 import { turnoDe } from './turno';
@@ -40,11 +41,13 @@ export const PARTE_NO_VALE = 'Revisa qué parte del día.';
  * reloj ya pasó a tomada o falta. Al día siguiente, «Esta clase ya terminó.».
  * `reason` es lo que el equipo escribió para las alumnas («Qué les decimos»): va en su aviso. Regresa cuántas reservas
  * regresaron y a cuántas alumnas distintas se avisó (una canceló tarde sin que le costara: no se le avisa).
+ * `soloSinEmpezar`: «Cancelar toda la clase» desde el Inicio (crítica 1, F9) no cancela una que ya empezó
+ * (`CLASE_YA_EMPEZO`); Clases no lo pasa y sigue cancelando el mismo día la que ya empezó o terminó.
  */
 export async function cancelClass(
   db: Db,
   actor: StudioActor,
-  input: { classId: string; reason?: string },
+  input: { classId: string; reason?: string; soloSinEmpezar?: boolean },
   now: Date,
   alGuardar?: (tx: Tx, cls: ClassRow) => Promise<void>,
 ): Promise<{ returned: number; avisadas: number }> {
@@ -52,6 +55,9 @@ export async function cancelClass(
   return inBookingTx(db, async (tx) => {
     const cls = await lockClass(tx, input.classId);
     if (cls.status !== 'programada') throw new UserFacingError('Esta clase ya estaba cancelada.');
+    // Desde el Inicio (F9), solo las que aún no empiezan, aunque la hoja se abriera antes (decisión del usuario, 2026-12-16).
+    // Se ve con la clase ya bloqueada, la misma fila con la que se decide todo lo demás. Clases no lo pide.
+    if (input.soloSinEmpezar && now.getTime() >= cls.startsAt.getTime()) throw new UserFacingError(CLASE_YA_EMPEZO);
     // Durante la clase sí se puede; ya terminada (aunque el reloj todavía no la cierre, o ya la cerró), solo ese mismo día.
     const terminada = cls.closedAt !== null || now.getTime() >= cls.startsAt.getTime() + cls.durationMinutes * 60_000;
     if (terminada && studioDate(now) !== cls.localDate) throw new UserFacingError('Esta clase ya terminó.');
@@ -85,6 +91,8 @@ export async function cancelClassInTx(
     .set({ status: 'cancelada', cancelledAt: now, cancelReason: reason?.trim() || null, cancelledBy: actorId(actor), cancelOrigen: origen })
     .where(eq(classSession.id, cls.id));
   const label = await classLabel(tx, cls);
+  const clase = await claseDelAviso(tx, cls);
+  const mensajeEnUnRenglon = mensajeDelEstudio(mensaje);
   const rows = await tx
     .select()
     .from(booking)
@@ -135,10 +143,14 @@ export async function cancelClassInTx(
   for (const b of rows) {
     // El mismo `now` que la clase (arriba): `teniaAlCancelar` (`src/lib/equipo/dia.ts`) las cuenta por esa igualdad.
     await tx.update(booking).set({ status: 'cancelada', cancelledAt: now, updatedAt: now, ...SIN_MARCA }).where(eq(booking.id, b.id));
+    const pkg = await packageOf(tx, b.packageId);
     if (!devueltas.has(b.id)) {
-      await addMovement(tx, actor, { pkg: await packageOf(tx, b.packageId), studentId: b.studentId, delta: 1, reason: 'clase_cancelada', bookingId: b.id });
+      await addMovement(tx, actor, { pkg, studentId: b.studentId, delta: 1, reason: 'clase_cancelada', bookingId: b.id });
     }
-    if (conAviso.has(b.id)) await notifyStudent(tx, b.studentId, notices.claseCancelada(b.id, label, mensaje));
+    if (conAviso.has(b.id)) {
+      const datos = { v: VERSION_DATOS, tipo: 'clase_cancelada', clase, tarde: false, ilimitado: pkg.classes === null, mensaje: mensajeEnUnRenglon } as const;
+      await notifyStudent(tx, b.studentId, notices.claseCancelada(b.id, label, mensaje), { datos });
+    }
   }
   for (const b of tarde) {
     await tx.update(booking).set({ status: 'cancelada', updatedAt: now, ...SIN_MARCA }).where(eq(booking.id, b.id));
@@ -146,7 +158,8 @@ export async function cancelClassInTx(
     // Lo de cada cancelada tarde se regresa, con o sin aviso.
     if (!devueltas.has(b.id)) await addMovement(tx, actor, { pkg, studentId: b.studentId, delta: 1, reason: 'clase_cancelada', bookingId: b.id });
     if (conAviso.has(b.id)) {
-      await notifyStudent(tx, b.studentId, notices.claseCanceladaTarde(b.id, cls.localDate, studioTime(cls.startsAt), pkg.classes === null, mensaje));
+      const datos = { v: VERSION_DATOS, tipo: 'clase_cancelada', clase, tarde: true, ilimitado: pkg.classes === null, mensaje: mensajeEnUnRenglon } as const;
+      await notifyStudent(tx, b.studentId, notices.claseCanceladaTarde(b.id, cls.localDate, studioTime(cls.startsAt), pkg.classes === null, mensaje), { datos });
     }
   }
   // A quien el reloj ya le había contado esta clase como tomada, se le quitan de la bandeja las metas que ya no tiene
@@ -165,7 +178,8 @@ export async function cancelClassInTx(
   return { returned: rows.length + tarde.length, avisadas: avisos.map((b) => b.studentId) };
 }
 
-const CLASE_YA_EMPEZO = 'Alguna de esas clases ya empezó, ya no está o no es de esa parte del día. Carga otra vez el día.';
+/** Cerrar un día con una clase que ya empezó; también «Cancelar toda la clase» desde el Inicio (`soloSinEmpezar`, F9). */
+export const CLASE_YA_EMPEZO = 'Alguna de esas clases ya empezó, ya no está o no es de esa parte del día. Carga otra vez el día.';
 const HAY_OTRA = 'Ese día ya tiene otra clase por cancelar. Carga otra vez el día.';
 const SIN_CLASES_POR_CANCELAR: Record<ParteDelDia, string> = {
   dia: 'Ese día ya no tiene clases por cancelar.',

@@ -1,3 +1,4 @@
+import { AnchoPagina } from '@/components/kit/ancho-pagina';
 import { PageHead } from '@/components/kit/page-head';
 import { NoAccess } from '@/components/shell/no-access';
 import type { LecturaPoliticas } from '@/lib/equipo/politicas';
@@ -49,13 +50,13 @@ export default async function PoliticasPage({ searchParams }: Props) {
   });
   return (
     // 16 entre piezas en celular y 24 en computadora (libre-d.css:30, 51).
-    <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-4 lg:gap-6">
+    <AnchoPagina className="flex flex-col gap-4 lg:gap-6">
       <PageHead eyebrow="Ajustes" eyebrowPhoneOnly title="Políticas" className="rise" />
       {r?.ok ? (
         <PoliticasVista lectura={pruebas && typeof sp.programado === 'string' ? conProgramado(r.data, sp.programado) : r.data} conTerminos={conTerminos} />
       ) : (
         <NoSeCargo />
       )}
-    </div>
+    </AnchoPagina>
   );
 }

@@ -1,7 +1,7 @@
-import { Bell, User } from 'lucide-react';
+import { Bell, LockKeyhole, User } from 'lucide-react';
 import { describe, expect, it } from 'vitest';
 import { Whats } from '@/components/alumna/whats';
-import { ACCOUNT_NAV, MAIN_NAV, MENU, NAV, conBarra, desktopMenu, datosItem, isCurrent, menuGroups, mosaicoFilas, type MenuGroup, type MenuItem } from '@/lib/alumna/menu';
+import { ACCOUNT_NAV, CONTRASENA_ID, MAIN_NAV, MENU, NAV, conBarra, desktopMenu, datosItem, isCurrent, menuGroups, mosaicoFilas, type MenuGroup, type MenuItem } from '@/lib/alumna/menu';
 
 const row = (id: string, group: MenuGroup, order: number, desktop?: boolean): MenuItem => ({ id, group, href: `/cuenta/${id}`, title: id, detail: '', icon: id === 'avisos' ? Bell : User, order, desktop });
 
@@ -72,9 +72,16 @@ describe('el menú de la cuenta', () => {
 
   it('trae «Avisos», que lleva a elegir qué te avisan (I1)', () => {
     expect(MENU.find((i) => i.id === 'avisos')).toMatchObject({ group: 'tu', href: '/cuenta/avisos', title: 'Avisos', detail: 'Qué te avisamos y por dónde', icon: Bell, order: 20 });
-    expect(menuGroups().find((g) => g.id === 'tu')?.items.map((i) => i.id)).toEqual(['datos', 'avisos']);
-    // En computadora, la primera tarjeta del mosaico (Mis datos es la tarjeta «tú» de arriba; CORRECCIONES-CODIGO, E).
-    expect(desktopMenu().map((i) => i.id)).toEqual(['datos', 'avisos', 'escribenos', 'politicas']);
+  });
+
+  it('trae «Contraseña» entre Mis datos y Avisos, sin dirección: abre la hoja (acceso, `k-cta`)', () => {
+    const item = MENU.find((i) => i.id === CONTRASENA_ID);
+    expect(item).toMatchObject({ group: 'tu', title: 'Contraseña', icon: LockKeyhole, order: 15 });
+    expect(item?.href).toBeUndefined();
+    expect(menuGroups().find((g) => g.id === 'tu')?.items.map((i) => i.id)).toEqual(['datos', 'contrasena', 'avisos']);
+    // En computadora, la primera tarjeta del mosaico (Mis datos es la tarjeta «tú» de arriba): cuatro en una fila (`cu2-m n4`).
+    expect(desktopMenu().map((i) => i.id)).toEqual(['datos', 'contrasena', 'avisos', 'escribenos', 'politicas']);
+    expect(mosaicoFilas(desktopMenu().filter((i) => i.id !== 'datos')).map((f) => f.map((i) => i.id))).toEqual([['contrasena', 'avisos', 'escribenos', 'politicas']]);
   });
 
   const items = [row('pol', 'ayuda', 20), row('avisos', 'tu', 30), row('datos', 'tu', 10), row('pagos', 'compras', 10), row('instalar', 'ayuda', 10, false)];

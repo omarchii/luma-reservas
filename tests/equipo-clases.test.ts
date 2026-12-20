@@ -2,6 +2,7 @@ import { eq, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
 import { auditLog, booking, classSession, setting, studentHealth, studentNotification, teamMember } from '@/db/schema';
+import { CLASE_YA_EMPEZO } from '@/lib/booking/class-cancel';
 import { closeFinishedClasses } from '@/lib/booking/clock';
 import { pasarLista } from '@/lib/equipo/lista';
 import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES, getBookingRules } from '@/lib/booking/rules';
@@ -11,6 +12,7 @@ import { acceso } from '@/lib/equipo/acceso';
 import { notices } from '@/lib/booking/notices';
 import { cambiarCoach, cancelarClase, cerrarDia, moverClase } from '@/lib/equipo/clases';
 import { claseParaEquipo } from '@/lib/equipo/dia';
+import { ponContacto } from './helpers/contacto';
 import { createTestDb } from './helpers/db';
 import { SISTEMA, at, fillClass, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
@@ -32,6 +34,16 @@ describe('cancelar y cerrar desde el panel', () => {
     const r = await cancelarClase(db, await makeEquipo(db, 'duena'), { classId: cls, reason: 'Se fue la luz' }, NOW);
     expect(r.returned).toBe(5);
     expect((await db.select().from(auditLog))[0]).toMatchObject({ action: 'clase.cancelar', entityId: cls, summary: 'Canceló la clase del 25 nov a las 8:00 AM' });
+  });
+
+  it('desde el Inicio (F9) la que ya empezó no se cancela ni deja renglón; desde Clases, sí (decisión del usuario, 2026-12-16)', async () => {
+    const duena = await makeEquipo(db, 'duena');
+    const ya = at('2026-11-25', '08:10');
+    await expect(cancelarClase(db, duena, { classId: cls, soloSinEmpezar: true }, ya)).rejects.toThrow(CLASE_YA_EMPEZO);
+    expect((await db.select().from(classSession).where(eq(classSession.id, cls)))[0].status).toBe('programada');
+    expect(await db.select().from(auditLog)).toHaveLength(0);
+    expect((await cancelarClase(db, duena, { classId: cls }, ya)).returned).toBe(5);
+    expect((await db.select().from(auditLog)).map((a) => a.action)).toEqual(['clase.cancelar']);
   });
 
   it('cerrar un día pide el permiso y anota cuántas clases cerró', async () => {
@@ -266,7 +278,8 @@ describe('la suplente que llega con la clase empezada (decisión del usuario, 20
     const gaby = await makeEquipo(db, 'coach', { coachId: studio.coachId });
     const suplente = await makeEquipo(db, 'coach', { coachId: mary.id });
     const [primera] = await db.select().from(booking).where(eq(booking.classId, cls));
-    await db.insert(studentHealth).values({ studentId: primera.studentId, hasInjury: true, injury: 'Rodilla', pregnant: false, emergencyName: 'Luis', emergencyPhone: '998 000 0000', consentAt: NOW, consentVersion: '1' });
+    await db.insert(studentHealth).values({ studentId: primera.studentId, hasInjury: true, injury: 'Rodilla', pregnant: false, consentAt: NOW, consentVersion: '1' });
+    await ponContacto(db, primera.studentId, 'Luis', '998 000 0000');
     const media = at('2026-11-25', '08:03');
     const [antes] = await db.select().from(classSession).where(eq(classSession.id, cls));
     expect(acceso(await makeEquipo(db, 'duena'), antes, media, DEFAULT_BOOKING_RULES).cambiarCoach).toBe(true);

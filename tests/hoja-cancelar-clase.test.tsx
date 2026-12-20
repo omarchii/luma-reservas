@@ -52,10 +52,12 @@ vi.mock('@/components/panel/hoja-d33', async (original) => {
 import { toast } from 'sonner';
 import { cancelarClaseAction } from '@/app/panel/clases/actions';
 import { Contexto, type ContextoDeClases } from '@/app/panel/clases/contexto';
-import { HojaCancelarClase } from '@/app/panel/clases/hoja-cancelar-clase';
+import { CancelarClase, HojaCancelarClase } from '@/app/panel/clases/hoja-cancelar-clase';
+import { CLASE_YA_EMPEZO } from '@/lib/booking/class-cancel';
 import { avisarListo } from '@/components/panel/listo';
 import type { ClaseEquipo, LugarEquipo } from '@/lib/equipo/dia';
 import { SERVER_ERROR } from '@/lib/messages';
+import { agarra, arbol } from './helpers/arbol-html';
 
 const accion = vi.mocked(cancelarClaseAction);
 const lugar = (n: number, tomado: boolean): LugarEquipo => ({
@@ -69,7 +71,7 @@ const lugar = (n: number, tomado: boolean): LugarEquipo => ({
 const clase = (conLugar: number, siSeCancela: ClaseEquipo['siSeCancela']): ClaseEquipo => ({
   id: 'k1', localDate: '2026-12-09', time: '08:00', startsAt: new Date('2026-12-09T13:00:00Z'), durationMinutes: 50, status: 'programada', terminada: false,
   cancelReason: null, cancelada: null, movidaDe: null, coach: { id: 'c1', name: 'Andrea', short: 'Andrea', first: 'Andrea', photo: null }, ocupados: conLugar,
-  lugares: [1, 2, 3, 4, 5].map((n) => lugar(n, n <= conLugar)), nota: null, fila: [], ofreceLugar: false, siSeCancela,
+  lugares: [1, 2, 3, 4, 5].map((n) => lugar(n, n <= conLugar)), nota: null, fila: [], ofreceLugar: false, siSeCancela, abiertaSola: false, cerrable: false,
   acceso: { ver: true, esSuya: false, pasarLista: false, corregirLista: false, salud: false, nota: true, cancelar: true, mover: true, cambiarCoach: true, reservar: true, entrega: true },
 });
 const dos = clase(2, { avisadas: ['s1', 's2'], regresan: 2 });
@@ -84,7 +86,7 @@ function pinta(c = dos, open = true) {
       <HojaCancelarClase hoja={{ tipo: 'cancelar-clase', clase: c }} open={open} onOpenChange={alCerrar} />
     </Contexto>,
   );
-  return { html, texto: html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '), error: /role="alert"[^>]*>.*?<\/svg>(.*?)<\/p>/.exec(html)?.[1] ?? null };
+  return { html, texto: html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '), error: /role="alert"[^>]*>.*?<\/svg><span[^>]*>(.*?)<\/span><\/p>/.exec(html)?.[1] ?? null };
 }
 /** Toca un botón de los recién pintados, espera a que conteste y vuelve a pintar. */
 async function tocar(texto: string, c = dos) {
@@ -134,6 +136,10 @@ describe('a quiénes se avisa y qué regresa', () => {
     const { texto } = pinta(clase(0, { avisadas: [], regresan: 0 }));
     expect(texto).not.toMatch(/avisamos|regresa|sin esta clase|Escribir/);
     expect(texto).toContain(SI);
+  });
+  it('en celular, el renglón de apoyo parte a 272 (c1-a.css:92): el tope agarra ese renglón y nada más; en ventana, sin tope', () => {
+    const sola = { ...dos, abiertaSola: true };
+    expect(agarra(arbol(pinta(sola).html), 'max-ventana:[&>p>span]:max-w-[17rem]', ['p', 'span'])).toEqual(['Les avisamos en su app y por correo.']);
   });
 });
 
@@ -223,5 +229,39 @@ describe('al cancelar', () => {
     await react.enCurso;
     expect(toast.error).toHaveBeenCalledWith('No se pudo cancelar la clase de las 8:00 AM. Vuelve a intentar.');
     expect(alCerrar).not.toHaveBeenCalled();
+  });
+});
+
+describe('quién pide que no haya empezado (decisión del usuario, 2026-12-16)', () => {
+  it('Clases no lo pide: la que ya empezó hoy se puede cancelar (la coach no llegó)', async () => {
+    accion.mockResolvedValueOnce({ ok: true, data: { returned: 2, avisadas: 2 } });
+    pinta();
+    await tocar(SI);
+    expect(accion).toHaveBeenCalledTimes(1);
+    expect(accion.mock.calls[0][0]).toEqual({ classId: 'k1', reason: undefined });
+    expect(accion.mock.calls[0][0]).not.toHaveProperty('soloSinEmpezar');
+  });
+
+  /** El paso solo, como lo pone el Inicio (F9) dentro de su hoja. */
+  function pintaDelInicio() {
+    react.i = 0;
+    react.botones = [];
+    const html = renderToStaticMarkup(<CancelarClase clase={dos} hoy="2026-12-09" abierta volver={alVolver} cerrar={() => alCerrar(false)} soloSinEmpezar />);
+    return { html, error: /role="alert"[^>]*>.*?<\/svg><span[^>]*>(.*?)<\/span><\/p>/.exec(html)?.[1] ?? null };
+  }
+  const alVolver = vi.fn();
+
+  it('el Inicio sí: si ya empezó, el servidor dice por qué y la hoja se queda con sus dos botones', async () => {
+    accion.mockResolvedValueOnce({ ok: false, message: CLASE_YA_EMPEZO });
+    pintaDelInicio();
+    react.botones.find((b) => b.texto === SI)!.onClick!();
+    await react.enCurso;
+    const { error, html } = pintaDelInicio();
+    expect(accion).toHaveBeenCalledWith({ classId: 'k1', reason: undefined, soloSinEmpezar: true });
+    expect(error).toBe(CLASE_YA_EMPEZO);
+    expect(react.botones.map((b) => b.texto)).toEqual([SI, 'No, dejarla']);
+    expect(html).not.toContain('Escribirles un mensaje');
+    expect(alCerrar).not.toHaveBeenCalled();
+    expect(avisarListo).not.toHaveBeenCalled();
   });
 });

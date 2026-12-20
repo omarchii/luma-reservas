@@ -27,6 +27,34 @@
   --a-bottom: 0px;
 }
 
+/*
+ * La letra del celular (crítica 1 de la alumna, C7; DIBUJO-m §5, decidido el 2026-12-15): hasta 400 px de ancho, un paso
+ * menos; desde 430, como hoy; entre 400 y 430 crece poco a poco, sin salto (402 es el iPhone 16 Pro y 412 muchos Android).
+ * En tableta y computadora no cambia. Lo de 14 o menos no baja: aquí solo van los papeles de la línea, no los números
+ * grandes ni el logo. Fórmula: clamp(chica, chica + (100vw − 400px) × (grande − chica) / 30, grande).
+ * Las piezas lo usan con `text-(length:--a-l-…)`. Lo comprueba tests/alumna-letra-celular.test.ts.
+ */
+:root:has([data-alumna]) {
+  --a-l-txt: 17px;
+  --a-l-h1: 30px;
+  --a-l-fecha: 27px;
+  --a-l-h2: 24px;
+  --a-l-h3: 20px;
+  --a-l-hora: 30px;
+  --a-l-precio: 24px;
+}
+@media (width < 430px) {
+  :root:has([data-alumna]) {
+    --a-l-txt: clamp(16px, 16px + (100vw - 400px) * 1 / 30, 17px);
+    --a-l-h1: clamp(27px, 27px + (100vw - 400px) * 3 / 30, 30px);
+    --a-l-fecha: clamp(24px, 24px + (100vw - 400px) * 3 / 30, 27px);
+    --a-l-h2: clamp(22px, 22px + (100vw - 400px) * 2 / 30, 24px);
+    --a-l-h3: clamp(18px, 18px + (100vw - 400px) * 2 / 30, 20px);
+    --a-l-hora: clamp(26px, 26px + (100vw - 400px) * 4 / 30, 30px);
+    --a-l-precio: clamp(22px, 22px + (100vw - 400px) * 2 / 30, 24px);
+  }
+}
+
 /* Solo mientras la barra está: Congelar y cambiar de clase van sin ella (`conBarra` en lib/alumna/menu.ts). */
 @media (width < 64rem) {
   :root:has([data-alumna-dock]) {
@@ -73,13 +101,24 @@
   }
 }
 /*
- * Solo bajo «Gracias, Sofía. Ya puedes seguir.» (bloque 14, C7; p14-c.css, «mientras está, se apaga lo que tapa»): también
- * la pastilla de coach (celular y tableta) y las caritas de las coaches (computadora), `textos`. Se tocan: salen también del
- * teclado y del toque. Con los demás «Listo» del Horario se quedan (no está dibujado).
+ * Bajo los avisos que llegan de otra pantalla (`AvisoAlLlegar` con `data-aviso-llegar`) también se apagan la pastilla de
+ * coach y las caritas de las coaches (`llegar`). Se tocan: salen también del teclado y del toque. Con los demás «Listo» del
+ * Horario se quedan (no está dibujado).
+ * - «Gracias, Sofía. Ya puedes seguir.» (`textos`; bloque 14, C7; p14-c.css, «mientras está, se apaga lo que tapa»): la
+ *   pastilla en celular y tableta, las caritas en computadora.
+ * - «Listo: ya tienes contraseña.» o «Listo: contraseña cambiada.» (`contrasena`; acceso, `j-cre-*-lista`, `ge-hor-apaga`
+ *   y `ge-hor-pc` de mas-3e-e.css): la pastilla solo en celular (en tableta el aviso va sobre ella y se queda), las caritas
+ *   en computadora.
  */
-:root:has([data-aviso-textos] [data-aviso]:not([data-saliendo])) [data-apaga-con-aviso~='textos'] {
+:root:has([data-aviso-llegar='textos'] [data-aviso]:not([data-saliendo])) [data-apaga-con-aviso~='llegar'] {
   opacity: 0;
   visibility: hidden;
+}
+@media (width < 37.5rem), (width >= 64rem) {
+  :root:has([data-aviso-llegar='contrasena'] [data-aviso]:not([data-saliendo])) [data-apaga-con-aviso~='llegar'] {
+    opacity: 0;
+    visibility: hidden;
+  }
 }
 @media (width >= 64rem) {
   :root:has([data-aviso]:not([data-saliendo])) [data-apaga-con-aviso~='pc'] {
@@ -535,6 +574,43 @@
     transform: translateY(780px) rotate(calc(var(--r) + 540deg));
   }
 }
+/* Los del regalo (`.gl-cf i` de mas-3e-l.css): 2.4 s, caen 860 px, se corren de lado (--x) y giran 420°. */
+.a-papel-regalo {
+  animation: a-papel-regalo 2.4s cubic-bezier(0.25, 0.5, 0.45, 1) var(--t) both;
+}
+@keyframes a-papel-regalo {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) rotate(var(--r));
+  }
+  8%,
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--x), 860px) rotate(calc(var(--r) + 420deg));
+  }
+}
+/* El boleto del regalo entra de arriba y ladeado; su número crece (`gl-bol`, `gl-num`). */
+.a-boleto {
+  animation: a-boleto 0.7s cubic-bezier(0.2, 1.2, 0.35, 1) 0.2s both;
+}
+@keyframes a-boleto {
+  from {
+    opacity: 0;
+    transform: translateY(-40px) rotate(-7deg);
+  }
+}
+.a-boleto-n {
+  animation: a-boleto-n 0.5s cubic-bezier(0.2, 1.3, 0.4, 1) 0.55s both;
+}
+@keyframes a-boleto-n {
+  from {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+}
 
 /* Sin clases en computadora: los círculos se llenan con su palomita uno por uno (`.sc-tiras.fx-llena`). --i es el orden. */
 .a-llena {
@@ -636,6 +712,11 @@
   }
   .a-papel {
     display: none;
+  }
+  /* El boleto del regalo, ya en su lugar (los papelitos quietos de alrededor sí se ven). */
+  .a-boleto,
+  .a-boleto-n {
+    animation: none;
   }
   /* Quieto y ya cortado, sin la luz. */
   .a-inclina {
@@ -795,4 +876,88 @@
     opacity: 0;
     transform: translateY(16px);
   }
+}
+
+/* ---- T4 de la crítica de la alumna (C6): los paquetes al centro ---- */
+/*
+ * Los paquetes del horario sin cuenta (crítica 1, C6; `gm-ca-parte` y `gm-cen` de mas-3e-m.css): en celular (menos de 600;
+ * la tableta como estaba, aprobado el 2026-12-15) la tarjeta del centro a su tamaño y las de los lados al 94 % y más
+ * claras, según dónde van al deslizar (`view(inline)`). Sin `animation-timeline` o con «reducir movimiento», todas
+ * iguales: el `@supports` hace falta porque, sin línea de tiempo, la animación de 0 s se quedaría en su último fotograma
+ * (94 %).
+ */
+@keyframes a-plan-centro {
+  0%,
+  100% {
+    scale: 0.94;
+    opacity: 0.7;
+  }
+  50% {
+    scale: 1;
+    opacity: 1;
+  }
+}
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) and (width < 600px) {
+    .a-plan {
+      animation: a-plan-centro linear both;
+      animation-timeline: view(inline);
+    }
+  }
+}
+/* ---- fin de la T4 ---- */
+
+/* Primera crítica de la alumna (`gl-ent` de mas-3e-l.css): el renglón del código que cambia a los 15 s aparece. */
+@keyframes a-viene {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Primera crítica de la alumna (`gl-baja` de mas-3e-l.css): el aviso de la fecha baja 4 px al salir. */
+@keyframes a-baja {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+/*
+ * Monitor grande (crítica 1 de la alumna, PC3; `gm-mon` de mas-3e-m.css y `creceM` de mas-3e-m.js). Hasta 2079 px de ancho
+ * no cambia nada. De ahí a 2512 el contenido se ensancha ×1.5 (1120 → 1680 sin cuenta; 1208 → 1812 con cuenta) y la letra
+ * crece ×1.15 (aprobado el 2026-12-15: lectura 18.4, título 41.4). Dos números: --gz es la letra y va como `zoom` en el
+ * marco (agranda letra, íconos, botones y aire de una vez); --ge es lo que además se ensancha (ancho ÷ letra) y --gh lo que
+ * además se alarga (celda, foto, caritas, huecos). El alto manda: la letra y los altos nunca pasan de alto ÷ 800 (--g-tope);
+ * el ancho sí llega. Las ventanas se pintan fuera del marco y llevan su propio zoom (--gv, ×1.15 como la letra). Con `zoom`,
+ * 100dvh crece también: los altos de pantalla van con --a-alto. CSS no divide px entre px en todos los navegadores: por eso
+ * escalones, en su orilla de abajo. Los números los comprueba tests/alumna-monitor.test.ts con la cuenta del dibujo.
+ */
+:root:has([data-alumna]) {
+  --g-ancho: 1;
+  --g-letra: 1;
+  --g-tope: 1.5;
+  --gz: min(var(--g-letra), var(--g-tope));
+  --ge: calc(var(--g-ancho) / var(--gz));
+  --gh: max(1, calc(min(var(--g-ancho), var(--g-tope)) / var(--gz)));
+  --gv: var(--gz);
+  --a-alto: calc(100dvh / var(--gz));
+}
+@media (width >= 2080px) { :root:has([data-alumna]) { --g-ancho: 1.1351; --g-letra: 1.0405; } }
+@media (width >= 2240px) { :root:has([data-alumna]) { --g-ancho: 1.2703; --g-letra: 1.0811; } }
+@media (width >= 2400px) { :root:has([data-alumna]) { --g-ancho: 1.4054; --g-letra: 1.1216; } }
+@media (width >= 2512px) { :root:has([data-alumna]) { --g-ancho: 1.5; --g-letra: 1.15; } }
+@media (height < 1200px) { :root:has([data-alumna]) { --g-tope: 1.45; } }
+@media (height < 1160px) { :root:has([data-alumna]) { --g-tope: 1.4; } }
+@media (height < 1120px) { :root:has([data-alumna]) { --g-tope: 1.35; } }
+@media (height < 1080px) { :root:has([data-alumna]) { --g-tope: 1.3; } }
+@media (height < 1040px) { :root:has([data-alumna]) { --g-tope: 1.25; } }
+@media (height < 1000px) { :root:has([data-alumna]) { --g-tope: 1.2; } }
+@media (height < 960px) { :root:has([data-alumna]) { --g-tope: 1.15; } }
+@media (height < 920px) { :root:has([data-alumna]) { --g-tope: 1.1; } }
+@media (height < 880px) { :root:has([data-alumna]) { --g-tope: 1.05; } }
+@media (height < 840px) { :root:has([data-alumna]) { --g-tope: 1; } }
+/* `data-a-marco` y no `data-alumna`: la ficha del panel también lleva un `data-alumna` (con el id). */
+@media (width >= 2080px) {
+  [data-a-marco] { zoom: var(--gz); }
+  [data-a-ventana] { zoom: var(--gv); }
 }

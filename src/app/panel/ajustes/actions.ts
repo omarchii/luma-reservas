@@ -9,7 +9,7 @@ import { isRealDate } from '@/lib/booking/time';
 import { cuantasAceptaran } from '@/lib/equipo/alcance';
 import { guardarAbreDias, guardarHorario, leerHorario, vistaPreviaHorario } from '@/lib/equipo/horario';
 import { guardarIcono, leerIcono } from '@/lib/equipo/icono';
-import { cambiarPaquete, cambioPaqueteSchema, crearPaquete, datosPaqueteSchema, leerPaquetes, ponerALaVenta, ventaPaqueteSchema } from '@/lib/equipo/paquetes';
+import { cambiarPaquete, cambioPaqueteSchema, crearPaquete, datosPaqueteSchema, eliminarPaquete, eliminarPaqueteSchema, leerPaquetes, ponerALaVenta, ventaPaqueteSchema } from '@/lib/equipo/paquetes';
 import { avisarCambioRegla, cambiarRegla, leerPoliticas, vistaPreviaRegla } from '@/lib/equipo/politicas';
 import { agregarReformer, cambiarReformer, leerReformers, previaSacar, sacarDeUso, volverAUsar } from '@/lib/equipo/reformers';
 import { entrada, id, marca, runEquipoAction, runEquipoRead, texto } from '@/lib/equipo/sesion';
@@ -31,12 +31,8 @@ const turnoSchema = z.object({
   weekday: z.number().int().min(0).max(6),
   turno: z.enum(['manana', 'tarde']),
   desde: fecha,
-  // Sin horas (quitar el turno) puede no venir; con horas, el servicio la pide.
-  coachId: z
-    .union([id, z.literal(''), z.null()])
-    .optional()
-    .transform((v) => v || null),
-  horas: z.array(z.string().min(1).max(5)).max(24),
+  // Cada hora con su coach (F3). Sin horas se quita el turno. Cuántas coaches caben lo revisa el servicio.
+  horas: z.array(z.object({ hora: z.string().min(1).max(5), coachId: id })).max(24),
   durationMinutes: z.number().int().optional(),
 });
 const guardarHorarioSchema = turnoSchema.extend({ marca });
@@ -50,7 +46,7 @@ const previaSacarSchema = z.object({ reformerId: id });
 // `visto`: la marca de la vista previa que enseñó la hoja (`previaSacarAction`).
 const sacarSchema = z.object({ reformerId: id, visto: marca });
 
-type TurnoEntrada = { weekday: number; turno: 'manana' | 'tarde'; desde: string; coachId?: string | null; horas: string[]; durationMinutes?: number };
+type TurnoEntrada = { weekday: number; turno: 'manana' | 'tarde'; desde: string; horas: { hora: string; coachId: string }[]; durationMinutes?: number };
 
 /** Después de guardar, el panel se vuelve a leer (en una acción, `revalidatePath` refresca lo que se está viendo). */
 const refrescar = <T>(r: ActionResult<T>) => {
@@ -137,9 +133,13 @@ export async function crearPaqueteAction(input: unknown) {
 export async function cambiarPaqueteAction(input: unknown) {
   return conLaWeb(refrescar(await runEquipoAction(async (e) => cambiarPaquete(db, e, entrada(cambioPaqueteSchema, input), new Date()), 'cambiarPaqueteAction')));
 }
-/** «Se vende»: dejar de vender o volver a vender. */
+/** Dejar de vender (la pregunta de la hoja) o volver a vender (el renglón de «Ya no se venden»). */
 export async function ponerALaVentaAction(input: unknown) {
   return conLaWeb(refrescar(await runEquipoAction(async (e) => ponerALaVenta(db, e, entrada(ventaPaqueteSchema, input), new Date()), 'ponerALaVentaAction')));
+}
+/** «Eliminar» un paquete que nunca se vendió; la web se reconstruye, como al cambiarlo (crítica 1, F5). */
+export async function eliminarPaqueteAction(input: unknown) {
+  return conLaWeb(refrescar(await runEquipoAction(async (e) => eliminarPaquete(db, e, entrada(eliminarPaqueteSchema, input), new Date()), 'eliminarPaqueteAction')));
 }
 
 export async function politicasAction() {

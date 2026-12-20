@@ -17,26 +17,29 @@ type ChannelRow = { email: EmailMode; app: boolean; type: NoticeType | null };
 /**
  * La tabla de la sección 7 de la spec, con lo decidido el 2026-12-01 (lectura 18 del plan del 2e): la reserva no va
  * por correo, y el correo es de respaldo salvo en lo importante y raro. El código para entrar no está: no es un aviso.
+ * Desde la primera crítica del panel (F8, aprobado el 2026-12-15), por correo solo van el recordatorio y lo que le pasa a
+ * su clase (cambió de hora, la cancelamos, cancelamos su reserva). Los demás siguen en la app y en el celular, sin correo,
+ * tampoco de respaldo.
  */
 export const CHANNELS: Readonly<Record<NoticeKind, ChannelRow>> = Object.freeze({
   reserva_hecha: { email: 'no', app: false, type: null },
   reserva_cambiada: { email: 'no', app: false, type: null },
   recordatorio: { email: 'respaldo', app: true, type: 'recordatorio' },
-  lugar_liberado: { email: 'respaldo', app: true, type: 'lugar' },
-  lugar_para_todas: { email: 'respaldo', app: true, type: 'lugar' },
+  lugar_liberado: { email: 'no', app: true, type: 'lugar' },
+  lugar_para_todas: { email: 'no', app: true, type: 'lugar' },
   tiempo_acabado: { email: 'no', app: true, type: 'lugar' },
   clase_cancelada: { email: 'siempre', app: true, type: null },
   // El equipo canceló su reserva (casos de Fable del panel, 2): como «El estudio canceló tu clase», importante y raro.
   reserva_cancelada: { email: 'siempre', app: true, type: null },
   clase_movida: { email: 'siempre', app: true, type: null },
-  coach_cambiada: { email: 'respaldo', app: true, type: null },
+  coach_cambiada: { email: 'no', app: true, type: null },
   // Un reformer salió de uso y su reserva pasó a otro (decisión 12 del plan de la 2b): como «Cambió tu coach».
-  lugar_cambiado: { email: 'respaldo', app: true, type: null },
-  espera_movida: { email: 'respaldo', app: true, type: null },
-  pausa_aceptada: { email: 'siempre', app: true, type: null },
-  pausa_no_aceptada: { email: 'siempre', app: true, type: null },
-  paquete_vence: { email: 'respaldo', app: true, type: 'paquete' },
-  pocas_clases: { email: 'respaldo', app: true, type: 'paquete' },
+  lugar_cambiado: { email: 'no', app: true, type: null },
+  espera_movida: { email: 'no', app: true, type: null },
+  pausa_aceptada: { email: 'no', app: true, type: null },
+  pausa_no_aceptada: { email: 'no', app: true, type: null },
+  paquete_vence: { email: 'no', app: true, type: 'paquete' },
+  pocas_clases: { email: 'no', app: true, type: 'paquete' },
   meta: { email: 'no', app: false, type: null },
   // Solo la campana: entra ya entregado (src/lib/equipo/textos.ts).
   textos_cambiaron: { email: 'no', app: false, type: null },

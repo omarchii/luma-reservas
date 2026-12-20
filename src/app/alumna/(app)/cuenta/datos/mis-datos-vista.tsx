@@ -1,17 +1,20 @@
 'use client';
 
-import { Cake, Heart, Mail, Smartphone, User, type LucideIcon } from 'lucide-react';
+import { Cake, Heart, Mail, Phone, Smartphone, User, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition, type ReactNode } from 'react';
 import { AvisoListo, type Aviso } from '@/components/alumna/aviso-listo';
 import { BorrarSalud } from '@/components/alumna/cuenta/borrar-salud';
 import { CuentaCabeza } from '@/components/alumna/cuenta/cabeza';
+import { GIRO } from '@/components/alumna/cuenta/contrasena';
 import { TuSaludForm } from '@/components/alumna/cuenta/tu-salud';
 import { ET } from '@/components/alumna/et';
 import { ASheet, ASheetHeader } from '@/components/alumna/sheet';
 import { EN_WHATSAPP } from '@/components/alumna/se-abre';
 import { aTextLink } from '@/components/alumna/text-link';
+import { Spinner } from '@/components/publish/spinner';
+import { ENVIANDO_CODIGO } from '@/lib/alumna/contrasena-textos';
 import { useDesktop } from '@/lib/use-desktop';
 import { CORREO_LISTO, DATOS, SALUD_TEXTOS, correoListoPc, type DatoId, type MisDatos, type SaludVista } from '@/lib/alumna/mis-datos';
 import { cn } from '@/lib/utils';
@@ -24,7 +27,7 @@ import { hayQueAbrirSalud, soltarAbrirSalud } from './abrir-salud';
  */
 const VENTANA_SALUD = 'lg:gap-0 lg:overflow-hidden lg:p-0 lg:[--spacing:4px]';
 import { CerrarTodos } from './cerrar-todos';
-import { HojaCorreo } from './hoja-correo';
+import { HojaCorreo, pedirCodigoDeHoy, type InicioDeHoy } from './hoja-correo';
 import { HojaDato } from './hoja-dato';
 
 /** `.tj`: blanca, radio 24, la sombra tierra y su línea de 1 px transparente. */
@@ -47,22 +50,57 @@ function correoPartible(correo: string): ReactNode {
 }
 
 /**
- * Un renglón (`.f2-fl`): ícono en círculo marfil, etiqueta chica, el dato y «Cambiar». En celular 10 px entre piezas,
- * círculo de 36 y el dato de 16 px; en computadora 12, 40 y 17.
+ * Un renglón (`.f2-fl`): ícono en círculo marfil, etiqueta chica, el dato y «Cambiar» (o la `liga` que lleve, con su nombre
+ * para el lector en `ligaLabel`). En celular 10 px entre piezas, círculo de 36 y el dato de 16 px; en computadora 12, 40 y 17.
  */
-function Renglon({ icon: Icon, etiqueta, valor, onCambiar }: { icon: LucideIcon; etiqueta: string; valor: ReactNode; onCambiar: () => void }) {
+function Renglon({
+  icon: Icon,
+  etiqueta,
+  valor,
+  onCambiar,
+  liga = 'Cambiar',
+  ligaLabel,
+  enviando = false,
+}: {
+  icon: LucideIcon;
+  etiqueta: string;
+  valor: ReactNode;
+  onCambiar: () => void;
+  liga?: string;
+  ligaLabel?: string;
+  enviando?: boolean;
+}) {
+  const cambiar = (
+    <button type="button" aria-label={ligaLabel ?? `Cambiar ${etiqueta.toLowerCase()}`} onClick={onCambiar} disabled={enviando || undefined} tabIndex={enviando ? -1 : undefined} className={cn(LIGA, enviando && 'invisible')}>
+      <span>{liga}</span>
+    </button>
+  );
   return (
-    <div className="flex min-h-[68px] items-center gap-2.5 py-2.5 lg:gap-3 [&+&]:border-t [&+&]:border-(--a-hair)">
+    <div aria-busy={enviando || undefined} className={cn('flex min-h-[68px] items-center gap-2.5 py-2.5 lg:gap-3 [&+&]:border-t [&+&]:border-(--a-hair)', enviando && 'cursor-default')}>
       <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-background text-ink lg:size-10">
         <Icon className="size-[18px]" strokeWidth={1.6} />
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="text-sm leading-[1.45] text-(--a-txt2)">{etiqueta}</span>
+        {/* Caso 15 (`gk15-envia`): mientras sale el código al correo de hoy, «Enviando tu código…» en lugar de la etiqueta. */}
+        {enviando ? (
+          <span role="status" className="text-sm leading-[1.45] text-(--a-txt2)">
+            {ENVIANDO_CODIGO}
+          </span>
+        ) : (
+          <span className="text-sm leading-[1.45] text-(--a-txt2)">{etiqueta}</span>
+        )}
         <b className="text-base leading-normal font-medium [overflow-wrap:break-word] lg:text-[17px] lg:[overflow-wrap:anywhere]">{valor}</b>
       </span>
-      <button type="button" aria-label={`Cambiar ${etiqueta.toLowerCase()}`} onClick={onCambiar} className={LIGA}>
-        <span>Cambiar</span>
-      </button>
+      {enviando ? (
+        // `.gk15-env`: «Cambiar» sigue ocupando su caja, sin verse y sin foco, y el giro de 18 va en ella, a la derecha y al
+        // centro de su alto. Así el renglón no cambia de alto ni el correo de renglón.
+        <span aria-hidden className="relative flex flex-none">
+          {cambiar}
+          <Spinner className={cn(GIRO, 'absolute top-1/2 right-0 -mt-[9px]')} />
+        </span>
+      ) : (
+        cambiar
+      )}
     </div>
   );
 }
@@ -71,7 +109,7 @@ function Renglon({ icon: Icon, etiqueta, valor, onCambiar }: { icon: LucideIcon;
  * Mis datos (pantalla A): sus datos con «Cambiar», Tu salud, cerrar en todos y cómo borrar su cuenta. En computadora,
  * Tu salud es una ventana sobre esta página (pantalla C); en celular, su liga lleva a /cuenta/salud.
  */
-export function MisDatosVista({ datos, salud }: { datos: MisDatos; salud: SaludVista }) {
+export function MisDatosVista({ datos, salud, pideCodigo = false }: { datos: MisDatos; salud: SaludVista; pideCodigo?: boolean }) {
   const router = useRouter();
   const [dato, setDato] = useState<DatoId | null>(null);
   const [correo, setCorreo] = useState(false);
@@ -82,6 +120,28 @@ export function MisDatosVista({ datos, salud }: { datos: MisDatos; salud: SaludV
     setLargo(esLargo);
     setAviso({ texto, n: Date.now() });
   };
+  // Caso 15: la sesión entró con contraseña; «Cambiar» el correo pide antes un código al de hoy. Probado una vez, vale toda la
+  // sesión (`probado`, sin esperar a que se vuelva a leer la página).
+  const [probado, setProbado] = useState(false);
+  const [enviandoCorreo, setEnviandoCorreo] = useState(false);
+  const [deHoy, setDeHoy] = useState<InicioDeHoy | null>(null);
+  async function cambiarCorreo() {
+    if (enviandoCorreo || correo) return;
+    setAviso(null);
+    if (!pideCodigo || probado) {
+      setDeHoy(null);
+      setCorreo(true);
+      return;
+    }
+    // Como el renglón «Contraseña» de Tu cuenta: el renglón dice «Enviando tu código…» y, salga o no, se abre la hoja.
+    setEnviandoCorreo(true);
+    const r = await pedirCodigoDeHoy();
+    setEnviandoCorreo(false);
+    // Ya lo probó en otra pestaña (no se mandó nada): directo a «Tu correo nuevo».
+    if (r.ok && !r.data.pedido) setProbado(true);
+    setDeHoy(r.ok ? (r.data.pedido ? 'enviado' : null) : { falla: r.message });
+    setCorreo(true);
+  }
   // Al abrir otra hoja (cambiar un dato, el correo, Tu salud o la pregunta de borrar) se quita el «Listo» de antes: si
   // lo que sigue falla, no se queda arriba diciendo que todo salió bien (caso 28 de Fable, 2026-12-05).
   const abrirDato = (d: DatoId) => {
@@ -125,8 +185,8 @@ export function MisDatosVista({ datos, salud }: { datos: MisDatos; salud: SaludV
   }
 
   return (
-    // `h-av-cor-*` y `h-av-sal-*` de la 4c: en computadora, mientras está el aviso largo (el correo nuevo o lo de la salud
-    // borrada), las migas de arriba del título van a 0 en 150 ms y regresan al irse (al empezar a salir el aviso, como lo
+    // `h-av-cor-*` de la 4c: en computadora, mientras está el aviso largo (el correo nuevo; lo de la salud borrada ya es el
+    // corto, primera crítica de la alumna), las migas de arriba del título van a 0 en 150 ms y regresan al irse (al empezar a salir el aviso, como lo
     // demás que se apaga con él: `data-apaga-con-aviso` en alumna.css da la transición y la quita con «reducir movimiento»).
     // Apagadas, tampoco se tocan ni las alcanza el teclado (`invisible`).
     <div
@@ -142,10 +202,28 @@ export function MisDatosVista({ datos, salud }: { datos: MisDatos; salud: SaludV
         <Renglon icon={User} etiqueta={DATOS.nombre.etiqueta} valor={datos.nombreCompleto} onCambiar={() => abrirDato('nombre')} />
         <Renglon icon={Smartphone} etiqueta={DATOS.cel.etiqueta} valor={datos.celular ?? 'Sin celular'} onCambiar={() => abrirDato('cel')} />
         <Renglon icon={Cake} etiqueta={DATOS.cumple.etiqueta} valor={datos.cumple ?? 'Sin cumpleaños'} onCambiar={() => abrirDato('cumple')} />
-        <Renglon icon={Mail} etiqueta="Correo" valor={correoPartible(datos.correo)} onCambiar={() => {
-            setAviso(null);
-            setCorreo(true);
-          }} />
+        <Renglon icon={Mail} etiqueta="Correo" valor={correoPartible(datos.correo)} enviando={enviandoCorreo} onCambiar={cambiarCorreo} />
+        {/* `contactoL` (primera crítica, PC5): sin contacto, «Sin contacto» y «Agregar»; con él, el nombre y el celular en gris, que
+            no se parte (`.gl-cto b i`), y «Cambiar». Desde el 2026-12-16 se guardan juntos; lo que la 0028 copió con solo uno
+            se enseña como está hasta que ella lo cambie. */}
+        <Renglon
+          icon={Phone}
+          etiqueta={DATOS.contacto.etiqueta}
+          valor={
+            datos.contacto ? (
+              <>
+                {datos.contacto.nombre}
+                {datos.contacto.nombre && datos.contacto.celular ? ' ' : null}
+                {datos.contacto.celular ? <span className="font-normal whitespace-nowrap text-(--a-txt2)">{datos.contacto.celular}</span> : null}
+              </>
+            ) : (
+              'Sin contacto'
+            )
+          }
+          liga={datos.contacto ? 'Cambiar' : 'Agregar'}
+          ligaLabel={datos.contacto ? 'Cambiar tu contacto de emergencia' : 'Agregar tu contacto de emergencia'}
+          onCambiar={() => abrirDato('contacto')}
+        />
       </section>
       {/* `.f2-sa`: el ícono con aro fino y corazón tierra, el texto y la liga. */}
       <section aria-label="Tu salud" className={cn(CARD, 'flex items-center gap-3 p-4')}>
@@ -205,6 +283,9 @@ export function MisDatosVista({ datos, salud }: { datos: MisDatos; salud: SaludV
         open={correo}
         actual={datos.correo}
         waTomado={datos.waCorreoTomado}
+        deHoy={deHoy}
+        waViejo={datos.waCorreoViejo}
+        onProbado={() => setProbado(true)}
         onClose={() => setCorreo(false)}
         onListo={(nuevo) => {
           setCorreo(false);
@@ -249,7 +330,7 @@ export function MisDatosVista({ datos, salud }: { datos: MisDatos; salud: SaludV
         onBorrada={() => {
           setBorrar(false);
           releer();
-          if (desktop) avisar(SALUD_TEXTOS.borradaPc, true);
+          if (desktop) avisar(SALUD_TEXTOS.borradaPc);
           else avisar(SALUD_TEXTOS.borrada);
         }}
       />

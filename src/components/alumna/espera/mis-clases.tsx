@@ -171,7 +171,7 @@ export function ListaEsperaCelular({ filas, coachDe, today, onAviso, onSalio }: 
   return (
     <section aria-labelledby="espera-cel-t" className="group/lista flex flex-col rounded-[24px] border border-transparent bg-(--a-card) p-4 shadow-(--a-card-shadow)">
       <div className="flex items-center justify-between gap-3 group-has-[[role=alert]]/lista:mb-3">
-        <h2 id="espera-cel-t" tabIndex={-1} className="font-heading text-[20px] leading-6 font-normal outline-none">
+        <h2 id="espera-cel-t" tabIndex={-1} className="font-heading text-(length:--a-l-h3) leading-6 font-normal outline-none">
           Lista de espera
         </h2>
         <Cuenta n={esperando.length} />
@@ -428,7 +428,7 @@ function OfertaTarjeta({ f, coach, today, seg, yendo, onYendo, onNoSePudo, onAvi
               <span className="@max-[640px]/bol:hidden"> · </span>
               <span className="@max-[640px]/bol:block">{diaCorto(f.date, today)}</span>
             </h2>
-            <Hora time={f.time} className="text-[24px] leading-[1.1]" />
+            <Hora time={f.time} className="text-(length:--a-l-h2) leading-[1.1]" />
             <span className="text-sm leading-[1.45] text-(--a-txt2)">Con {coach.short}</span>
             <Queda seg={seg} />
           </span>
@@ -488,7 +488,7 @@ function NoSePudoTarjeta({ a, today, onEntendido }: { a: NoSePudo; today: string
       <p className={ET}>
         {diaCorto(a.f.date, today)} · {timeLabel(a.f.time)}
       </p>
-      <h2 ref={titulo} id={id} tabIndex={-1} className="font-heading text-[20px] leading-6 font-normal outline-none">
+      <h2 ref={titulo} id={id} tabIndex={-1} className="font-heading text-(length:--a-l-h3) leading-6 font-normal outline-none">
         <TituloE t={TITULO_NO_SE_PUDO} />
       </h2>
       <p className="text-sm leading-[1.45] text-(--a-txt2)">

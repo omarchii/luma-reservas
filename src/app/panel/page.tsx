@@ -1,4 +1,5 @@
 import { Suspense } from 'react';
+import { AnchoPagina } from '@/components/kit/ancho-pagina';
 import { db } from '@/db';
 import { nombreDeFicha } from '@/lib/equipo/acceso';
 import { saludoBase } from '@/lib/equipo/inicio/saludo';
@@ -24,8 +25,10 @@ export default async function InicioPage() {
   const suyos = member.permissions;
   const forma = sinClasesNiAlumnas(suyos) ? <FormaDelPuesto atajos={atajosDelPuesto(suyos, ficha !== null)} /> : <FormaDelDia yo={yo} />;
   return (
-    <Suspense fallback={forma}>
-      <Dia yo={yo} now={now} />
-    </Suspense>
+    <AnchoPagina>
+      <Suspense fallback={forma}>
+        <Dia yo={yo} now={now} />
+      </Suspense>
+    </AnchoPagina>
   );
 }
