@@ -16,6 +16,7 @@ import { cuadrar } from './cuadre';
 import { ErrorAcuity } from './errores';
 import type { DatosAcuity } from './formato';
 import { fotoDeLaBase, type FotoBase } from './foto';
+import { comoResolverPendientes } from './pendientes';
 import { ACUITY_DESCUENTA_AL_RESERVAR, type PaquetePlan } from './paquetes';
 import { armarPlan, correosDeLosDatos, type Plan, type ReservaPlan } from './plan';
 
@@ -195,7 +196,7 @@ export async function aplicarPlan(db: Db, datos: DatosAcuity, o: OpcionesAplicar
     const plan = armarPlan(datos, fotoFinal, opciones);
     if (plan.pendientes.length > 0) {
       const n = plan.pendientes.length;
-      throw new ErrorAcuity([`Hay ${n} ${n === 1 ? 'pendiente' : 'pendientes'}: resuélvelo en decisiones.csv y vuelve a correr el seco.`]);
+      throw new ErrorAcuity([`Hay ${n} ${n === 1 ? 'pendiente' : 'pendientes'}: ${comoResolverPendientes(plan.pendientes)}.`]);
     }
     if (plan.hash !== o.planHash) throw new ErrorAcuity(['El plan cambió desde el seco:', ...diferenciaDePlanes(o.planSeco, plan)]);
 

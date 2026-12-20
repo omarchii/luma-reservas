@@ -15,6 +15,7 @@ import { leerDatos } from '@/lib/acuity/formato';
 import { fotoDeLaBase } from '@/lib/acuity/foto';
 import { escribirInforme } from '@/lib/acuity/informe';
 import { ACUITY_DESCUENTA_AL_RESERVAR } from '@/lib/acuity/paquetes';
+import { comoResolverPendientes } from '@/lib/acuity/pendientes';
 import { armarPlan, correosDeLosDatos } from '@/lib/acuity/plan';
 import { assertFueraDelRepo } from '@/lib/acuity/rutas';
 import { conteosEnPalabras, elCorte, exigir, laBase, laHoraConZona, salirConError } from './acuity-comun';
@@ -59,7 +60,7 @@ async function main() {
     console.log(`Informe: ${informe}`);
     console.log(conteosEnPalabras(plan.conteos).join('\n'));
     const n = plan.pendientes.length;
-    if (n > 0) console.log(`Pendientes: ${n}. Resuélvelos en decisiones.csv y vuelve a correr el seco (ver pendientes.csv).`);
+    if (n > 0) console.log(`Pendientes: ${n}. ${comoResolverPendientes(plan.pendientes).replace(/^r/, 'R')}.`);
     else console.log('Pendientes: ninguno.');
     console.log(`Código del plan: ${plan.hash}`);
   } finally {

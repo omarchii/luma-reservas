@@ -174,7 +174,7 @@ describe('aplicar el plan del seco', () => {
     expect(plan.pendientes).toHaveLength(1);
     const antes = await huella();
     const err = await errorDe(aplicar(datos, plan));
-    expect(err.lista).toEqual(['Hay 1 pendiente: resuélvelo en decisiones.csv y vuelve a correr el seco.']);
+    expect(err.lista).toEqual(['Hay 1 pendiente: resuélvelo en mapa-paquetes.csv y vuelve a correr el seco (qué hacer con cada uno: pendientes.csv del informe).']);
     expect(await huella()).toEqual(antes);
   });
 

@@ -18,6 +18,7 @@ import { aplicarPlan, type ResultadoAplicar } from '@/lib/acuity/aplicar';
 import { ErrorAcuity } from '@/lib/acuity/errores';
 import { leerDatos, type DatosAcuity } from '@/lib/acuity/formato';
 import { leerPlan, NOMBRE_DEL_MOTIVO, queHacer } from '@/lib/acuity/informe';
+import { comoResolverPendientes } from '@/lib/acuity/pendientes';
 import type { Plan } from '@/lib/acuity/plan';
 import { assertFueraDelRepo } from '@/lib/acuity/rutas';
 import { dayLabelShort, studioDate, studioTime, timeLabel } from '@/lib/booking/time';
@@ -135,7 +136,7 @@ async function main() {
     if (plan.corte !== corte) throw new ErrorAcuity([`El plan ${hash} es del corte ${plan.corte}, no del ${corte}.`]);
     if (plan.pendientes.length > 0) {
       const n = plan.pendientes.length;
-      throw new ErrorAcuity([`El plan tiene ${n} ${n === 1 ? 'pendiente' : 'pendientes'}: resuélvelo en decisiones.csv y vuelve a correr el seco.`]);
+      throw new ErrorAcuity([`El plan tiene ${n} ${n === 1 ? 'pendiente' : 'pendientes'}: ${comoResolverPendientes(plan.pendientes)}.`]);
     }
     const datos = await leerDatos(carpeta);
 
