@@ -130,3 +130,14 @@ export class PasarelaLentaError extends Error {
     this.name = 'PasarelaLentaError';
   }
 }
+
+/**
+ * La pasarela no canceló porque el cobro ya tiene un cargo pagado o en curso (Conekta: su consulta previa o el 428 de
+ * cancelorder). No es una falla: el pago sigue «en proceso» y `cancelarCobroDe` lo anota así (pregunta 7 del plan del 3b).
+ */
+export class CobroEnProcesoError extends Error {
+  constructor(readonly referencia: string) {
+    super(`El cobro ${referencia} tiene un cargo pagado o en curso: no se canceló`);
+    this.name = 'CobroEnProcesoError';
+  }
+}

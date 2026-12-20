@@ -6,7 +6,7 @@ import { payment, sale, simulatedCharge } from '@/db/schema';
 import { appBaseUrl } from '@/lib/email/assets';
 import { CobroNoValeError, cancelarCobroDe, nuevoPagoPendienteTx, pedirCobro, type MotivoCobroNoVale } from '@/lib/pagos/cobrar';
 import { conductorDe } from '@/lib/pagos/conductores';
-import { PasarelaLentaError, type Conductor } from '@/lib/pagos/tipos';
+import { CobroEnProcesoError, PasarelaLentaError, type Conductor } from '@/lib/pagos/tipos';
 import { makeStudent, makeStudio } from './helpers/booking';
 import { createTestDb } from './helpers/db';
 import { pagoEnLineaPagadoDePrueba, ventaAbiertaDePrueba } from './helpers/dinero';
@@ -342,5 +342,33 @@ describe('un pago pagado nunca se cancela (spec §4)', () => {
     expect(cancelar).not.toHaveBeenCalled();
     expect(await pagoDe(paymentId)).toMatchObject({ status: 'pagado', providerRef: `sim-tarjeta-${paymentId}` });
     expect(await sim.consultarCobro({ pagoId: paymentId })).toMatchObject({ estado: 'pendiente' });
+  });
+});
+
+// Pregunta 7 del plan del 3b (investigación, parte 4): un cobro que la pasarela no confirmó cancelado nunca cuenta como cancelado.
+describe('cancelarCobroDe: lo que la pasarela no confirma se sigue', () => {
+  async function vencidoConCobro() {
+    const saleId = await abrir();
+    const t1 = new Date();
+    const a = await nuevo(saleId, t1);
+    await pedirCobro(db, a.paymentId, t1, { volverA: VOLVER });
+    await nuevo(saleId, new Date(t1.getTime() + MIN)); // vence a
+    return a.paymentId;
+  }
+
+  it('con un cargo en curso (CobroEnProcesoError): false, y el pago vencido queda en_proceso', async () => {
+    const id = await vencidoConCobro();
+    const sim = simulado();
+    vi.spyOn(sim, 'cancelarCobro').mockRejectedValueOnce(new CobroEnProcesoError('ref'));
+    expect(await cancelarCobroDe(db, id, { conductor: sim })).toBe(false);
+    expect(await pagoDe(id)).toMatchObject({ status: 'vencido', gatewayState: 'en_proceso' });
+  });
+
+  it('sin respuesta o con un error: false, y el pago vencido queda sin_respuesta', async () => {
+    const id = await vencidoConCobro();
+    const sim = simulado();
+    vi.spyOn(sim, 'cancelarCobro').mockRejectedValueOnce(new PasarelaLentaError(10_000));
+    expect(await cancelarCobroDe(db, id, { conductor: sim })).toBe(false);
+    expect(await pagoDe(id)).toMatchObject({ status: 'vencido', gatewayState: 'sin_respuesta' });
   });
 });

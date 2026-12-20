@@ -4,7 +4,7 @@ import { payment, sale, saleLine, student, type MotivoRechazo, type Provider } f
 import { bloquearPagos, bloquearVentas } from '@/lib/dinero/candados';
 import { isUuid } from '@/lib/validation';
 import { conTope, conductorDe, conductorParaCobrar } from './conductores';
-import type { CobroCreado, Conductor, PedidoCobro } from './tipos';
+import { CobroEnProcesoError, type CobroCreado, type Conductor, type PedidoCobro } from './tipos';
 
 /**
  * Cobrar en línea (spec §7, «Primero guardar, luego llamar»; §2, regla 8):
@@ -159,8 +159,9 @@ export async function pedirCobro(db: Db, paymentId: string, now: Date, opts: Opc
 
 /**
  * Cancela en la pasarela el cobro de un pago que ya no espera (spec §4 y §8.5: después de la transacción que lo venció).
- * Nunca uno `pagado` ni uno `pendiente`. Sin referencia o sin conductor: false. Si la pasarela falla, se anota y da
- * false: si aun así se paga, entra como pago tardío o pago de más (spec §7).
+ * Nunca uno `pagado` ni uno `pendiente`. Sin referencia o sin conductor: false. Si la pasarela no confirma, da false y deja
+ * el pago vencido en `en_proceso` (`CobroEnProcesoError`) o `sin_respuesta` (otro error o el tope), que `seguimiento`
+ * consulta: si aun así se paga, entra como pago tardío o pago de más (spec §7).
  */
 export async function cancelarCobroDe(db: Db, paymentId: string, opts: Opciones = {}): Promise<boolean> {
   if (!isUuid(paymentId)) return false;
@@ -172,6 +173,15 @@ export async function cancelarCobroDe(db: Db, paymentId: string, opts: Opciones 
     return await conTope(conductor.cancelarCobro(pago.providerRef), opts.topeMs);
   } catch (err) {
     console.error(`[pagos] no se pudo cancelar el cobro del pago ${paymentId}`, err);
+    // Nunca cuenta como cancelado sin que la pasarela lo confirme (pregunta 7 del plan del 3b): se anota en el pago, si sigue
+    // `vencido`, para que `seguimiento` lo consulte 24 h y un pago tardío entre por la confirmación tardía (spec §7). Un
+    // UPDATE de una sola fila, sin otro candado: no cruza el orden venta → pago (spec §9).
+    const gatewayState = err instanceof CobroEnProcesoError ? 'en_proceso' : 'sin_respuesta';
+    await db
+      .update(payment)
+      .set({ gatewayState })
+      .where(and(eq(payment.id, paymentId), eq(payment.status, 'vencido')))
+      .catch((e: unknown) => console.error(`[pagos] no se pudo anotar ${gatewayState} en el pago ${paymentId}`, e));
     return false;
   }
 }

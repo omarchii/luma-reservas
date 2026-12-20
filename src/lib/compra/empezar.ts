@@ -1,0 +1,447 @@
+import { and, desc, eq, gt, inArray } from 'drizzle-orm';
+import { z } from 'zod';
+import type { Db, DbOrTx, Tx } from '@/db';
+import { booking, packageType, payment, reformer, sale, saleLine, waitlistEntry } from '@/db/schema';
+import { ClassFullError, PlaceTakenError, chooseReformer, freeReformers, inBookingTx, lockClasses, lockStudent } from '@/lib/booking/core';
+import { HOLDING, bookingWindow } from '@/lib/booking/decide';
+import { diasAbiertos } from '@/lib/booking/dias-abiertos';
+import { expireDueOffers, heldReformer } from '@/lib/booking/offers';
+import { getBookingRules } from '@/lib/booking/rules';
+import { bloquearPagos, bloquearVentas } from '@/lib/dinero/candados';
+import { getReglasDinero } from '@/lib/dinero/reglas';
+import { UserFacingError } from '@/lib/errors';
+import { getLegalTexts } from '@/lib/legal/texts';
+import { CobroNoValeError, cancelarCobroDe, nuevoPagoPendienteTx, pedirCobro } from '@/lib/pagos/cobrar';
+import { conductorParaCobrar } from '@/lib/pagos/conductores';
+import { direccionDeCompra } from '@/lib/pagos/reloj';
+import type { Conductor } from '@/lib/pagos/tipos';
+import { isUuid } from '@/lib/validation';
+import { consultarPago } from './consultar';
+import { cobrarEnLineaActivo } from './encender';
+import { TOPE_COMPRAS_HORA, TOPE_RECHAZOS_HORA } from './estado';
+import { apartarLugarTx, cerrarLugarTx, lugarApartadoDe, pasarLugarTx, type LugarApartado } from './lugar';
+import { opcionParaTipo, type OpcionCompra } from './opciones';
+import { comprasUltimaHora, rechazosUltimaHora } from './topes';
+
+/*
+ * Empezar una compra (spec 3b §3, sin el código). Tres pasos: mirar sin candados (y preguntar a la pasarela por la compra
+ * anterior), guardar en una transacción con los candados en orden, y llamar a la pasarela fuera.
+ * Ninguna compra se cancela sin haber preguntado; nada llama a la pasarela a media transacción; el precio sale de la base.
+ */
+
+const MIN = 60_000;
+const id = z.string().refine(isUuid);
+const instante = z.string().refine((s) => !Number.isNaN(Date.parse(s)));
+
+/** `startsAt`: la hora (ISO) de la clase que vio; obligatoria con `classId` (spec 3b §5.7; revisión, hallazgo 17). */
+export type Vio = { priceCents: number; classes: number | null; validityDays: number; startsAt?: string };
+export type PedidoCompra = { ventaId: string; typeId: string; vio: Vio; classId?: string; reformerId?: string };
+export type MotivoNoEmpieza =
+  | 'cobros_apagados'
+  | 'muestra_en_estudio'
+  | 'no_se_vende'
+  | 'muchas_compras'
+  | 'confirmando'
+  | 'ya_pagada'
+  | 'lugar_tomado'
+  | 'clase_llena'
+  | 'clase_cerrada'
+  | 'algo_cambio';
+export type CompraEmpezada =
+  | { ok: true; saleId: string; abierta: boolean }
+  | { ok: false; motivo: 'paquete_cambio'; nuevo: OpcionCompra }
+  | { ok: false; motivo: MotivoNoEmpieza; saleId?: string };
+
+/** Lo que manda la pantalla. Lo demás que traiga (una alumna, un total) se descarta: z.object no lo deja pasar (caso 39). */
+export const pedidoCompraSchema = z
+  .object({
+    ventaId: id,
+    typeId: id,
+    vio: z.object({
+      priceCents: z.number().int().nonnegative(),
+      classes: z.number().int().positive().nullable(),
+      validityDays: z.number().int().positive(),
+      startsAt: instante.optional(),
+    }),
+    classId: id.optional(),
+    reformerId: id.optional(),
+  })
+  .refine((p) => !p.reformerId || p.classId !== undefined)
+  .refine((p) => !p.classId || p.vio.startsAt !== undefined);
+
+type Opciones = { conductor?: Conductor };
+type Previo = { abiertaId: string | null; pagoConsultado: string | null; lugar: LugarApartado | null };
+type Creada = { tipo: 'creada'; saleId: string; porCancelar: string[] } | { tipo: 'misma'; saleId: string };
+
+/** Algo cambió entre el paso 1 y la transacción: se repite una vez desde el paso 1 (spec 3b §3). */
+class Repetir extends Error {}
+/** Una respuesta que deshace la transacción (antes de escribir no hay nada que deshacer, pero sale igual). */
+class NoEmpieza extends Error {
+  constructor(readonly resultado: CompraEmpezada) {
+    super('La compra no empieza');
+  }
+}
+function no(resultado: CompraEmpezada): never {
+  throw new NoEmpieza(resultado);
+}
+
+const COMPRA = { id: sale.id, studentId: sale.studentId, channel: sale.channel, status: sale.status, expiresAt: sale.expiresAt, classId: sale.classId, reformerId: sale.reformerId, typeId: saleLine.packageTypeId };
+const conRenglon = and(eq(saleLine.saleId, sale.id), eq(saleLine.position, 1));
+type Compra = { id: string; studentId: string | null; channel: string; status: string; expiresAt: Date | null; classId: string | null; reformerId: string | null; typeId: string | null };
+
+/**
+ * La misma compra: mismo paquete y, si los pidió, misma clase y mismo reformer (sin clase, se lleva la de su lugar). En el
+ * paso 1, abierta y sin vencer, se devuelve esa aunque su lugar ya haya vencido o se haya soltado: sin lugar, y sin volver a
+ * apartar, porque sus diez minutos cuentan desde el primer lugar en esa clase (spec 3b §3, paso 1, y §5.3; caso 17;
+ * respuesta del usuario a la pregunta 9 del plan, 2026-12-19).
+ */
+const esLaMisma = (v: Pick<Compra, 'typeId' | 'classId' | 'reformerId'>, p: PedidoCompra) =>
+  v.typeId === p.typeId && (p.classId === undefined || v.classId === p.classId) && (p.reformerId === undefined || v.reformerId === p.reformerId);
+
+/** `lockClass` lanza un texto («Esa clase ya no está en el horario.»); aquí sale como clave (revisión, hallazgo 39). */
+async function bloquearClases(tx: Tx, ids: string[]) {
+  try {
+    return await lockClasses(tx, ids);
+  } catch (e) {
+    if (e instanceof UserFacingError) no({ ok: false, motivo: 'clase_cerrada' });
+    throw e;
+  }
+}
+
+/** `lockStudent` lanza un texto con la cuenta inactiva («No encontramos tu cuenta.»); aquí sale como clave (hallazgo 39). */
+async function bloquearAlumna(tx: Tx, studentId: string) {
+  try {
+    return await lockStudent(tx, studentId);
+  } catch (e) {
+    if (e instanceof UserFacingError) no({ ok: false, motivo: 'algo_cambio' });
+    throw e;
+  }
+}
+
+/** El sugerido (`chooseReformer`); sus errores del 2 salen como clave. No llega a lanzar: `libres` ya se revisó bajo el candado. */
+async function elegirReformer(tx: Tx, classId: string, studentId: string) {
+  try {
+    return await chooseReformer(tx, classId, studentId);
+  } catch (e) {
+    if (e instanceof ClassFullError) no({ ok: false, motivo: 'clase_llena' });
+    if (e instanceof PlaceTakenError) no({ ok: false, motivo: 'lugar_tomado' });
+    throw e;
+  }
+}
+
+/** El `ventaId` ya existe: la misma compra si es suya y es lo mismo (doble toque, caso 1); si no, `algo_cambio`. */
+async function porVentaId(db: DbOrTx, studentId: string, p: PedidoCompra): Promise<CompraEmpezada | null> {
+  const [v] = await db.select(COMPRA).from(sale).innerJoin(saleLine, conRenglon).where(eq(sale.id, p.ventaId));
+  if (!v) return null;
+  if (v.studentId !== studentId || v.channel !== 'en_linea' || !esLaMisma(v, p)) return { ok: false, motivo: 'algo_cambio' };
+  // Ya pagada (caso 44): la lleva a ver cómo quedó y no abre otro cobro (revisión, hallazgo 44).
+  if (v.status === 'pagada') return { ok: false, motivo: 'ya_pagada', saleId: v.id };
+  return { ok: true, saleId: v.id, abierta: true };
+}
+
+/** Su compra en línea `abierta` (a lo más una: al nacer otra, la anterior se cancela). */
+async function compraAbiertaDe(db: DbOrTx, studentId: string): Promise<Compra | null> {
+  const [v] = await db
+    .select(COMPRA)
+    .from(sale)
+    .innerJoin(saleLine, conRenglon)
+    .where(and(eq(sale.studentId, studentId), eq(sale.channel, 'en_linea'), eq(sale.status, 'abierta')))
+    .orderBy(desc(sale.createdAt), desc(sale.id))
+    .limit(1);
+  return v ?? null;
+}
+
+async function pendienteDe(db: DbOrTx, saleId: string) {
+  const [p] = await db
+    .select({ id: payment.id, providerRef: payment.providerRef, failureCode: payment.failureCode })
+    .from(payment)
+    .where(and(eq(payment.saleId, saleId), eq(payment.status, 'pendiente')))
+    .limit(1);
+  return p ?? null;
+}
+
+/** Ya tiene lugar en esa clase: una reserva, o una oferta viva de la lista de espera (spec 3b §5.2; la oferta le guarda el lugar, §2). */
+async function yaTieneLugar(tx: Tx, studentId: string, classId: string, now: Date): Promise<boolean> {
+  const [b] = await tx.select({ id: booking.id }).from(booking).where(and(eq(booking.classId, classId), eq(booking.studentId, studentId), inArray(booking.status, HOLDING))).limit(1);
+  if (b) return true;
+  const [o] = await tx
+    .select({ id: waitlistEntry.id })
+    .from(waitlistEntry)
+    .where(and(eq(waitlistEntry.classId, classId), eq(waitlistEntry.studentId, studentId), eq(waitlistEntry.status, 'ofrecida'), gt(waitlistEntry.offerExpiresAt, now)))
+    .limit(1);
+  return !!o;
+}
+
+/**
+ * Pide el cobro fuera de toda transacción, con el id del pago como clave. Si la pasarela no contesta: false (`sin_abrir`).
+ * `pedirCobro` da null sin lanzar cuando el pago ya no espera, o cuando el cobro ya existía (pasada la ventana de la clave)
+ * y solo anotó su referencia: entonces se vuelve a leer el pago y solo cuenta como abierto si sigue `pendiente` con su
+ * referencia (revisión, hallazgo 3: antes daba true aunque no hubiera nada abierto).
+ */
+async function pedir(db: Db, pagoId: string, saleId: string, now: Date, opts: Opciones): Promise<boolean> {
+  try {
+    if (await pedirCobro(db, pagoId, now, { volverA: direccionDeCompra(saleId), conductor: opts.conductor })) return true;
+  } catch (e) {
+    console.error(`[compra] la pasarela no abrió el cobro del pago ${pagoId}`, e);
+    return false;
+  }
+  const [p] = await db.select({ status: payment.status, providerRef: payment.providerRef }).from(payment).where(eq(payment.id, pagoId));
+  return p?.status === 'pendiente' && p.providerRef !== null;
+}
+
+/** Paso 3: si su pago pendiente no tiene cobro, lo pide (la misma clave da el mismo cobro: casos 1 y 6). */
+async function abrirCobro(db: Db, saleId: string, now: Date, opts: Opciones): Promise<CompraEmpezada> {
+  const pago = await pendienteDe(db, saleId);
+  if (!pago || pago.providerRef) return { ok: true, saleId, abierta: true };
+  return { ok: true, saleId, abierta: await pedir(db, pago.id, saleId, now, opts) };
+}
+
+/** Paso 1: la compra anterior, preguntando a la pasarela antes de dejar que se cancele. `resultado` null: se puede seguir. */
+async function preguntarPorLaAnterior(db: Db, saleId: string, now: Date, opts: Opciones): Promise<{ resultado: CompraEmpezada | null; pagoConsultado: string | null }> {
+  const pago = await pendienteDe(db, saleId);
+  if (!pago) return { resultado: null, pagoConsultado: null };
+  const c = await consultarPago(db, pago.id, now, opts);
+  if (c?.tipo === 'pagado') return { resultado: { ok: false, motivo: c.aplicado ? 'ya_pagada' : 'confirmando', saleId }, pagoConsultado: pago.id };
+  // En proceso: no se sabe si se va a cobrar, así que no se cancela (spec 3b §3, paso 1).
+  if (c?.tipo === 'en_proceso') return { resultado: { ok: false, motivo: 'confirmando', saleId }, pagoConsultado: pago.id };
+  // Sin respuesta y con referencia (ya se le enseñó la pieza): pudo pagar, así que tampoco se cancela, y `estadoDeCompra`
+  // la enseña `confirmando` (G2: abierta, con referencia y `gateway_state = 'sin_respuesta'`), lo mismo que dice la clave.
+  // Sin referencia: `consultarPago` ya preguntó por nuestro id (Conekta: `external_reference`) y anotó la referencia si la
+  // halló. Sin respuesta y sin referencia, el cobro nunca se le enseñó a nadie y no se pudo pagar: se cancela y sigue
+  // (revisión, hallazgo 26; pregunta 7, resuelta el 2026-12-19).
+  if (c?.tipo === 'sin_respuesta' && pago.providerRef) return { resultado: { ok: false, motivo: 'confirmando', saleId }, pagoConsultado: pago.id };
+  return { resultado: null, pagoConsultado: pago.id };
+}
+
+/** Paso 2, con la clase y la alumna bloqueadas. Nada aquí llama a la pasarela. */
+async function crearTx(tx: Tx, studentId: string, p: PedidoCompra, previo: Previo, now: Date): Promise<Creada> {
+  // Spec 3 §9: clases (la pedida y la del lugar que suelta), alumna, ventas, pagos.
+  const ids = [...new Set([p.classId, previo.lugar?.classId].filter((x): x is string => !!x))];
+  const clases = await bloquearClases(tx, ids);
+  await bloquearAlumna(tx, studentId);
+
+  // Volver a leer bajo candado (spec 3b §3, paso 2).
+  const repetida = await porVentaId(tx, studentId, p);
+  if (repetida) return repetida.ok ? { tipo: 'misma', saleId: p.ventaId } : no(repetida);
+  const lugar = await lugarApartadoDe(tx, studentId);
+  if ((lugar?.id ?? null) !== (previo.lugar?.id ?? null)) throw new Repetir();
+  const abierta = await compraAbiertaDe(tx, studentId);
+  if ((abierta?.id ?? null) !== previo.abiertaId) {
+    // Caso 10: la que consultó se pagó mientras tanto (otra pestaña, el aviso): no se cancela, se la lleva ahí.
+    if (previo.abiertaId) {
+      const [antes] = await tx.select({ status: sale.status }).from(sale).where(eq(sale.id, previo.abiertaId));
+      if (antes?.status === 'pagada') no({ ok: false, motivo: 'ya_pagada', saleId: previo.abiertaId });
+    }
+    throw new Repetir();
+  }
+
+  // Antes de escribir nada.
+  if (!(await cobrarEnLineaActivo(tx))) no({ ok: false, motivo: 'cobros_apagados' });
+  if ((await comprasUltimaHora(tx, studentId, now)) >= TOPE_COMPRAS_HORA || (await rechazosUltimaHora(tx, studentId, now)) >= TOPE_RECHAZOS_HORA) {
+    no({ ok: false, motivo: 'muchas_compras' });
+  }
+  const [tipo] = await tx.select().from(packageType).where(eq(packageType.id, p.typeId));
+  if (tipo?.isTrial) no({ ok: false, motivo: 'muestra_en_estudio' });
+  if (!tipo || !tipo.visible || tipo.priceCents <= 0) no({ ok: false, motivo: 'no_se_vende' });
+  // Sin clase pedida, la de su lugar apartado (spec 3b §5.4: se la lleva si el paquete la cubre).
+  const classId = p.classId ?? lugar?.classId;
+  const opcion = await opcionParaTipo(tx, studentId, tipo.id, { classId }, now);
+  if (!opcion) no({ ok: false, motivo: 'no_se_vende' });
+  if (opcion.priceCents !== p.vio.priceCents || opcion.classes !== p.vio.classes || opcion.validityDays !== p.vio.validityDays) {
+    no({ ok: false, motivo: 'paquete_cambio', nuevo: opcion });
+  }
+  // Spec 3b §5.7: nunca a una hora que no aceptó. Con la clase bloqueada, si ya no empieza a la hora que ella vio (la
+  // movieron), `algo_cambio` sin crear nada (revisión, hallazgo 17). `bloquearClases` ya la encontró.
+  if (p.classId && clases.get(p.classId)!.startsAt.getTime() !== Date.parse(p.vio.startsAt!)) no({ ok: false, motivo: 'algo_cambio' });
+  // Un reformer que no existe: la venta lo guarda con su llave (`restrict`) y la base lanzaría 23503 sin traducir.
+  if (p.reformerId) {
+    const [existe] = await tx.select({ id: reformer.id }).from(reformer).where(eq(reformer.id, p.reformerId));
+    if (!existe) no({ ok: false, motivo: 'algo_cambio' });
+  }
+
+  const rules = await getBookingRules(tx);
+  let apartar: { classId: string; reformerId: string } | null = null;
+  let pide: { classId: string | null; reformerId: string | null } = { classId: p.classId ?? null, reformerId: p.reformerId ?? null };
+  if (classId) {
+    const cls = clases.get(classId);
+    const abre = !!cls && cls.status === 'programada' && bookingWindow(cls.startsAt, now, rules, await diasAbiertos(tx, cls.localDate)) === 'abierta';
+    if (!abre && p.classId) no({ ok: false, motivo: 'clase_cerrada' });
+    if (abre) {
+      // Como `bookTx` y `apartarLugarTx`: una oferta que ya pasó de su hora no aparta su reformer, aunque el reloj aún no
+      // haya pasado; se vence antes de contar (si la compra no empieza, se deshace con la transacción y la vence el reloj).
+      await expireDueOffers(tx, cls, rules, now);
+    }
+    if (abre && opcion.sirveParaClase && !(await yaTieneLugar(tx, studentId, classId, now))) {
+      // Su propio lugar en esa clase no cuenta como ocupado (spec 3b §5.4: pasa a la compra nueva). `heldReformer` (L1) es
+      // la forma del 2 de dárselo a ella: su oferta viva o su lugar apartado, solo si el reformer sigue en uso (la oferta ya
+      // la descartó `yaTieneLugar`).
+      const mio = (await heldReformer(tx, studentId, classId, now))?.id ?? null;
+      const libres = (await freeReformers(tx, classId)).map((x) => x.id);
+      if (mio && !libres.includes(mio)) libres.push(mio);
+      if (libres.length === 0) no({ ok: false, motivo: 'clase_llena' });
+      const quiere = p.reformerId ?? mio ?? (await elegirReformer(tx, classId, studentId)).id;
+      if (!libres.includes(quiere)) no({ ok: false, motivo: 'lugar_tomado' });
+      apartar = { classId, reformerId: quiere };
+      pide = { classId, reformerId: quiere };
+    } else if (!p.classId) {
+      // La clase de su lugar ya no le sirve con este paquete: la compra va sin clase y el lugar se suelta abajo.
+      pide = { classId: null, reformerId: null };
+    }
+  }
+
+  // A escribir, en el orden de la spec 3 §9 (revisión, hallazgo 42): primero el lugar que se cierra (su clase ya está
+  // bloqueada), luego la venta nueva con su renglón y su pago (nadie más ve esa fila hasta el commit), el lugar que pasa o
+  // se aparta (necesita la venta nueva), y al final la compra anterior: su venta y después sus pagos. Así ningún candado de
+  // venta llega después de uno de pago (antes, `nuevoPagoPendienteTx` bloqueaba la venta nueva después de `bloquearPagos`
+  // de la vieja). Si algo no va, la transacción entera se deshace: no queda nada creado ni nada cancelado.
+  // Su lugar: pasa a la compra nueva (misma clase y con tiempo), o se cierra y se ofrece a la fila (spec 3b §5.4).
+  const pasa = !!lugar && !!apartar && lugar.classId === apartar.classId && lugar.expiresAt > now;
+  if (lugar && !pasa) {
+    const vencio = lugar.expiresAt <= now;
+    await cerrarLugarTx(tx, lugar.id, vencio ? { status: 'vencido', reason: 'tiempo', ofrecer: true } : { status: 'soltado', reason: 'otra_compra', ofrecer: true }, now);
+  }
+
+  const minutosCobro = (await getReglasDinero(tx)).enLinea.minutosCobro;
+  await tx.insert(sale).values({
+    id: p.ventaId,
+    studentId,
+    buyerName: null,
+    channel: 'en_linea',
+    status: 'abierta',
+    listTotalCents: tipo.priceCents,
+    discountCents: 0,
+    totalCents: tipo.priceCents,
+    cortesia: false,
+    expiresAt: new Date(now.getTime() + minutosCobro * MIN),
+    createdBy: null,
+    createdAt: now,
+    migrated: false,
+    classId: pide.classId,
+    reformerId: pide.reformerId,
+    termsVersion: (await getLegalTexts(tx)).version,
+  });
+  await tx.insert(saleLine).values({
+    saleId: p.ventaId,
+    position: 1,
+    kind: 'paquete',
+    packageTypeId: tipo.id,
+    name: tipo.name,
+    classes: tipo.classes,
+    validityDays: tipo.validityDays,
+    isTrial: false,
+    listPriceCents: tipo.priceCents,
+    discountCents: 0,
+    totalCents: tipo.priceCents,
+    cortesia: false,
+  });
+  const proveedor = conductorParaCobrar(tx)?.proveedor;
+  if (!proveedor) no({ ok: false, motivo: 'cobros_apagados' });
+  await nuevoPagoPendienteTx(tx, { saleId: p.ventaId, method: 'en_linea', proveedor }, now);
+  if (apartar && lugar && pasa) {
+    try {
+      await pasarLugarTx(tx, { holdId: lugar.id, saleId: p.ventaId, reformerId: apartar.reformerId }, now);
+    } catch (e) {
+      // El reformer nuevo ya no está libre (L1 lanza `PlaceTakenError`): su clave, nunca el texto (aviso de la revisión de L1).
+      if (e instanceof PlaceTakenError) no({ ok: false, motivo: 'lugar_tomado' });
+      throw e;
+    }
+  } else if (apartar) {
+    // null si sus diez minutos en esa clase ya pasaron (spec 3b §5.3; caso 18, o volver con otro paquete: el caso 17, con el
+    // mismo, devuelve la misma en el paso 1): la compra sigue sin lugar. `vistaA`: la hora que ella vio (ya revisada
+    // arriba); sin clase pedida (la de su lugar), la de la clase bloqueada.
+    const vistaA = p.classId ? new Date(Date.parse(p.vio.startsAt!)) : clases.get(apartar.classId)!.startsAt;
+    await apartarLugarTx(tx, { saleId: p.ventaId, studentId, classId: apartar.classId, reformerId: apartar.reformerId, minutosApartado: rules.minutosApartado, vistaA }, now);
+  }
+
+  // La compra anterior, al final y solo con el pago que se consultó en el paso 1 (ninguna sin preguntar).
+  const porCancelar: string[] = [];
+  if (abierta) {
+    const venta = (await bloquearVentas(tx, [abierta.id])).get(abierta.id.toLowerCase());
+    if (venta?.status !== 'abierta') throw new Repetir();
+    const pendientes = await tx.select({ id: payment.id }).from(payment).where(and(eq(payment.saleId, abierta.id), eq(payment.status, 'pendiente')));
+    if (pendientes.some((x) => x.id !== previo.pagoConsultado)) throw new Repetir();
+    for (const pago of (await bloquearPagos(tx, pendientes.map((x) => x.id))).values()) {
+      if (pago.status !== 'pendiente') continue;
+      await tx.update(payment).set({ status: 'vencido', closedAt: now }).where(eq(payment.id, pago.id));
+      porCancelar.push(pago.id);
+    }
+    await tx.update(sale).set({ status: 'cancelada', closedAt: now }).where(eq(sale.id, abierta.id));
+  }
+  return { tipo: 'creada', saleId: p.ventaId, porCancelar };
+}
+
+export async function empezarCompra(db: Db, studentId: string, pedido: PedidoCompra, now: Date, opts: Opciones = {}): Promise<CompraEmpezada> {
+  const leido = pedidoCompraSchema.safeParse(pedido);
+  if (!leido.success) return { ok: false, motivo: 'algo_cambio' };
+  const p: PedidoCompra = { ...leido.data, ventaId: leido.data.ventaId.toLowerCase() };
+  for (let vuelta = 0; vuelta < 2; vuelta++) {
+    // Paso 1, sin candados.
+    const repetida = await porVentaId(db, studentId, p);
+    if (repetida) return repetida.ok ? abrirCobro(db, repetida.saleId, now, opts) : repetida;
+    if (!(await cobrarEnLineaActivo(db))) return { ok: false, motivo: 'cobros_apagados' };
+    const abierta = await compraAbiertaDe(db, studentId);
+    // La misma, abierta y con tiempo: esa, aunque su lugar ya no esté; sin preguntar, sin cancelar y sin apartar otra vez.
+    if (abierta && esLaMisma(abierta, p) && abierta.expiresAt && abierta.expiresAt > now) return abrirCobro(db, abierta.id, now, opts);
+    let pagoConsultado: string | null = null;
+    if (abierta) {
+      const anterior = await preguntarPorLaAnterior(db, abierta.id, now, opts);
+      if (anterior.resultado) return anterior.resultado;
+      pagoConsultado = anterior.pagoConsultado;
+    }
+    const previo: Previo = { abiertaId: abierta?.id ?? null, pagoConsultado, lugar: await lugarApartadoDe(db, studentId) };
+    let hecho: Creada;
+    try {
+      hecho = await inBookingTx(db, (tx) => crearTx(tx, studentId, p, previo, now));
+    } catch (e) {
+      if (e instanceof NoEmpieza) return e.resultado;
+      if (e instanceof Repetir) continue;
+      throw e;
+    }
+    // Paso 3, después del commit (spec 3 §2, regla 8).
+    if (hecho.tipo === 'creada') for (const pagoId of hecho.porCancelar) await cancelarCobroDe(db, pagoId, { conductor: opts.conductor });
+    return abrirCobro(db, hecho.saleId, now, opts);
+  }
+  return { ok: false, motivo: 'algo_cambio' };
+}
+
+/**
+ * «Intentar otra vez» (spec 3b §3, paso 3, y §4 «No pasó»). Sin cobro abierto: el mismo pago y la misma clave. Con un
+ * rechazo y una pasarela que no reintenta en el mismo cobro: un pago nuevo (el anterior pasa a `vencido` y su cobro se
+ * cancela después, E4). null si no es suya, ya no está abierta o llegó al tope de rechazos de la hora.
+ * Decide sin candado con el pago pendiente que vio y, bajo candado (alumna, venta, pagos), lo vuelve a leer: si ya no es
+ * ese, o ya no trae su rechazo, otro toque abrió el pago nuevo y no se abre otro (revisión, hallazgo 3: un doble toque
+ * vencía el pago 2, sano y quizá a medio pagar en la pieza, y el pago 3 podía acabar en un cobro de más).
+ */
+export async function reintentarCobro(db: Db, studentId: string, saleId: string, now: Date, opts: Opciones = {}): Promise<{ abierta: boolean } | null> {
+  if (!isUuid(saleId)) return null;
+  const [v] = await db.select({ status: sale.status, channel: sale.channel, expiresAt: sale.expiresAt }).from(sale).where(and(eq(sale.id, saleId), eq(sale.studentId, studentId)));
+  if (!v || v.channel !== 'en_linea' || v.status !== 'abierta' || !v.expiresAt || v.expiresAt <= now) return null;
+  const pendiente = await pendienteDe(db, saleId);
+  if (pendiente && !pendiente.providerRef) return { abierta: await pedir(db, pendiente.id, saleId, now, opts) };
+  const conductor = opts.conductor ?? conductorParaCobrar(db);
+  if (!conductor) return null;
+  if (pendiente && (!pendiente.failureCode || conductor.capacidades().reintentoMismoCobro)) return { abierta: true };
+  const visto = pendiente?.id ?? null;
+  let nuevo: Awaited<ReturnType<typeof nuevoPagoPendienteTx>> | 'ya_abierto' | null;
+  try {
+    nuevo = await inBookingTx(db, async (tx) => {
+      await lockStudent(tx, studentId);
+      if ((await rechazosUltimaHora(tx, studentId, now)) >= TOPE_RECHAZOS_HORA) return null;
+      const venta = (await bloquearVentas(tx, [saleId])).get(saleId.toLowerCase());
+      if (!venta || venta.status !== 'abierta') return null;
+      const [ahora] = await tx.select({ id: payment.id }).from(payment).where(and(eq(payment.saleId, venta.id), eq(payment.status, 'pendiente')));
+      const fila = ahora ? (await bloquearPagos(tx, [ahora.id])).get(ahora.id) : undefined;
+      // Otro toque ya lo abrió (o el pendiente ya no trae rechazo): no se vence un pago sano ni se abre otro.
+      if ((fila?.id ?? null) !== visto || (fila && (fila.status !== 'pendiente' || !fila.failureCode))) return 'ya_abierto' as const;
+      return nuevoPagoPendienteTx(tx, { saleId, method: 'en_linea', proveedor: conductor.proveedor }, now);
+    });
+  } catch (e) {
+    // La venta dejó de esperar mientras tanto (la pagaron, la cerró el reloj): la pantalla vuelve a leer la compra.
+    if (e instanceof CobroNoValeError) return null;
+    throw e;
+  }
+  if (nuevo === 'ya_abierto') return { abierta: true };
+  if (!nuevo) return null;
+  if (nuevo.anterior) await cancelarCobroDe(db, nuevo.anterior.paymentId, { conductor: opts.conductor });
+  return { abierta: await pedir(db, nuevo.paymentId, saleId, now, opts) };
+}
