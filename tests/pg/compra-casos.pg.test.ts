@@ -367,12 +367,8 @@ describe('«Eliminar un paquete» del panel contra una compra en línea de ese t
     expect(await renglonesDe(p.id)).toEqual([]);
   });
 
-  // ERROR DEL CÓDIGO, informado en X1 (2026-12-20): `crearTx` (`src/lib/compra/empezar.ts`) lee el tipo sin candado; con el
-  // borrado a medias lo ve todavía, y su `sale_line` espera el borrado y choca con la llave (23503, «Algo salió mal») en vez
-  // de dar su clave. No queda ningún renglón huérfano (la llave lo impide). `grantPackageTx` lo resuelve leyendo el tipo con
-  // `for key share` (`src/lib/booking/packages.ts`). `it.fails` mientras tanto: cuando se arregle, esta prueba se pone en
-  // rojo y se cambia a `it`.
-  it.fails('eliminar va a medias (ya borró, falta la bitácora) cuando la compra lee el tipo: la compra espera en su `sale_line` y no nace', async () => {
+  // Informado en X1 (2026-12-20) y arreglado en K2: `crearTx` lee el tipo con `for key share` y espera al borrado.
+  it('eliminar va a medias (ya borró, falta la bitácora) cuando la compra lee el tipo: la compra espera al borrado y no nace («no_se_vende»)', async () => {
     const p = await paqueteNuevo('Carrera borrado a medias');
     const ana = await makeStudent(ctx.db, 'Ana');
     // La fila de quien elimina, tomada: `logAudit` (llave a `user`) espera ahí, con el tipo ya borrado y sin terminar.

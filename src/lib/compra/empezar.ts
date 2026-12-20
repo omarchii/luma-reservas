@@ -280,7 +280,11 @@ async function crearTx(tx: Tx, studentId: string, p: PedidoCompra, previo: Previ
   if ((await comprasUltimaHora(tx, studentId, now)) >= TOPE_COMPRAS_HORA || (await rechazosUltimaHora(tx, studentId, now)) >= TOPE_RECHAZOS_HORA) {
     no({ ok: false, motivo: 'muchas_compras' });
   }
-  const [tipo] = await tx.select().from(packageType).where(eq(packageType.id, p.typeId));
+  // Con `for key share`, como `grantPackageTx`: si «Eliminar un paquete» ya lo tomó (`for update`) y lo borró sin terminar,
+  // se espera a que termine y ya no se encuentra (`no_se_vende`), en vez de chocar después con la llave de `sale_line`
+  // (23503). Eliminar no toma clases ni alumnas: no hay ciclo con las ya bloqueadas. Si llega después, espera a esta
+  // compra y ve su renglón (`VENDIDO_MIENTRAS`). Cambiar `visible` o el precio no choca con este candado.
+  const [tipo] = await tx.select().from(packageType).where(eq(packageType.id, p.typeId)).for('key share');
   if (tipo?.isTrial) no({ ok: false, motivo: 'muestra_en_estudio' });
   if (!tipo || !tipo.visible || tipo.priceCents <= 0) no({ ok: false, motivo: 'no_se_vende' });
   // Sin clase pedida, la de su lugar apartado (spec 3b §5.4: se la lleva si el paquete la cubre).
