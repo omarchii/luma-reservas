@@ -125,11 +125,14 @@ export const pastillasFormas = (ofrece: readonly FormaEnLinea[], elegidas: reado
 /** La primera elegida que Conekta ya no ofrece, o null. */
 export const noOfrecida = (ofrece: readonly FormaEnLinea[], elegidas: readonly FormaEnLinea[]) => ordenFormas(elegidas).find((f) => !ofrece.includes(f)) ?? null;
 const mismas = (a: readonly string[], b: readonly string[]) => ordenFormas(a).join() === ordenFormas(b).join();
-/** El botón de la hoja: su texto y si se puede tocar. */
+/**
+ * El botón de la hoja: su texto y si se puede tocar. En el orden de `p16b.js`: como abre (sin cambios, también sin ninguna
+ * elegida), sin ninguna, con una que Conekta ya no ofrece.
+ */
 export function botonFormas(hoy: readonly FormaEnLinea[], sel: readonly FormaEnLinea[], ofrece: readonly FormaEnLinea[]): { texto: string; puede: boolean } {
+  if (mismas(hoy, sel)) return { texto: 'Cambia alguna primero', puede: false };
   if (sel.length === 0) return { texto: 'Deja al menos una', puede: false };
   if (noOfrecida(ofrece, sel)) return { texto: 'Guardar', puede: false };
-  if (mismas(hoy, sel)) return { texto: 'Cambia alguna primero', puede: false };
   return { texto: sel.length === 1 ? 'Guardar' : `Guardar ${sel.length} formas`, puede: true };
 }
 

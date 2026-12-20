@@ -41,6 +41,8 @@ describe('las formas de pago', () => {
     const ofrece = ['tarjeta', 'apple_pay', 'google_pay', 'spei'] as const;
     expect(botonFormas(['tarjeta', 'apple_pay'], ['tarjeta', 'apple_pay'], [...ofrece])).toEqual({ texto: 'Cambia alguna primero', puede: false });
     expect(botonFormas(['tarjeta'], [], [...ofrece])).toEqual({ texto: 'Deja al menos una', puede: false });
+    // Sin ninguna elegida y sin tocar nada (`sinf`, como abre): primero «Cambia alguna primero» (p16b.js: `abre` antes que `tope`).
+    expect(botonFormas([], [], [...ofrece])).toEqual({ texto: 'Cambia alguna primero', puede: false });
     expect(botonFormas(['tarjeta'], ['tarjeta', 'apple_pay', 'google_pay'], [...ofrece])).toEqual({ texto: 'Guardar 3 formas', puede: true });
     expect(botonFormas([], ['tarjeta'], [...ofrece])).toEqual({ texto: 'Guardar', puede: true });
     expect(botonFormas(['tarjeta'], ['tarjeta', 'spei'], ['tarjeta', 'apple_pay'])).toEqual({ texto: 'Guardar', puede: false });

@@ -172,6 +172,10 @@ describe('cambiarCobroEnLinea: un campo a la vez, sobre lo guardado', () => {
     expect(await errorDe(cambiarCobroEnLinea(db, duena, { activo: true }, NOW, { env }))).toMatchObject({ message: MOTIVO_TEXTO.llaves_de_prueba, field: 'llaves_de_prueba' });
     expect((await getReglasDinero(db)).enLinea.activo).toBe(false);
   });
+  it('los minutos del cobro van de 5 en 5', async () => {
+    expect((await errorDe(cambiarCobroEnLinea(db, duena, { minutosCobro: 32 }, NOW, { env: ENV })))?.message).toBe('Revisa los datos.');
+    expect((await getReglasDinero(db)).enLinea.minutosCobro).toBe(30);
+  });
 });
 
 describe('guardarMinutosApartado', () => {
@@ -181,7 +185,7 @@ describe('guardarMinutosApartado', () => {
     expect((await getBookingRules(db)).minutosApartado).toBe(15);
     expect(await guardarMinutosApartado(db, duena, 15, NOW)).toEqual({ antes: 15, despues: 15, cambio: false });
     expect(await bitacora()).toEqual(['Cambió «Tiempo del lugar apartado»: de 10 a 15 minutos']);
-    for (const malo of [0, 25, 7.5]) expect((await errorDe(guardarMinutosApartado(db, duena, malo, NOW)))?.message).toBe('Revisa los datos.');
+    for (const malo of [0, 25, 7.5, 7]) expect((await errorDe(guardarMinutosApartado(db, duena, malo, NOW)))?.message).toBe('Revisa los datos.');
   });
   it('nunca más que el pago: dice cuánto dura el pago ahora', async () => {
     pasarela.conductor = null;

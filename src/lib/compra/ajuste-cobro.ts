@@ -10,6 +10,7 @@ import {
   LUGAR_MAX,
   LUGAR_MIN,
   MOTIVO_TEXTO,
+  PASO_MINUTOS,
   RENGLON_LUGAR,
   choqueCobro,
   choqueLugar,
@@ -69,11 +70,11 @@ export async function leerCobroEnLinea(db: DbOrTx, e: Equipo, opts: { env?: Env 
 }
 
 export type CambioCobro = { activo: boolean } | { formas: FormaEnLinea[] } | { minutosCobro: number };
-/** Uno solo de los tres; los límites los revisa `guardarCobroEnLinea` con su esquema. */
+/** Uno solo de los tres; los minutos, de 5 en 5 (sus límites los revisa el esquema de `enLinea`). */
 const cambioSchema = z.union([
   z.strictObject({ activo: z.boolean() }),
   z.strictObject({ formas: z.array(z.enum(FORMAS_EN_LINEA)).max(FORMAS_EN_LINEA.length) }),
-  z.strictObject({ minutosCobro: z.number() }),
+  z.strictObject({ minutosCobro: z.number().int().multipleOf(PASO_MINUTOS) }),
 ]);
 export type CobroCambiado = { antes: ReglasDinero['enLinea']; lectura: LecturaCobroEnLinea };
 
@@ -105,7 +106,7 @@ export async function cambiarCobroEnLinea(db: Db, e: Equipo, cambio: CambioCobro
   return { antes, lectura: await lectura(db, true, env) };
 }
 
-const minutosSchema = z.number().int().min(LUGAR_MIN).max(LUGAR_MAX);
+const minutosSchema = z.number().int().min(LUGAR_MIN).max(LUGAR_MAX).multipleOf(PASO_MINUTOS);
 
 /**
  * «Tiempo del lugar apartado» (`reglasReservas.minutosApartado`, 5 a 20): por `guardarReglasTx`, que ya revisa que no pase

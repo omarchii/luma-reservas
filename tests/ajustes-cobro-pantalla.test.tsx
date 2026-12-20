@@ -73,12 +73,15 @@ describe('«Cobro en línea» en Políticas (H9)', () => {
     expect(g).not.toContain('modo de prueba');
   });
 
-  it('Recepción: «Solo Gerencia las cambia.», sin flechas ni botones, sin motivo y el interruptor sin tocar', () => {
+  it('Recepción: «Solo Gerencia las cambia.», sin flechas ni botones, sin motivo y el interruptor sin tocar ni candado', () => {
     const html = pinta({ motivo: 'sin_pasarela', ofrece: ['tarjeta', 'apple_pay'] }, false);
     expect(html).toContain('Solo Gerencia las cambia.');
     const g = grupo(html);
     expect(g).not.toContain('Avísale a Soporte');
     expect(g).not.toMatch(/<button(?![^>]*role="switch")[^>]*>(?:(?!<\/button>).)*(Formas de pago|Tiempo para pagar|Tiempo del lugar apartado)/);
-    expect(g).toMatch(/role="switch"[^>]*(disabled|aria-disabled="true")|(disabled|aria-disabled="true")[^>]*role="switch"/);
+    // Sin tocar como en el dibujo (`sw(…, no)`, p3-linea.js:38): a .45 y sin el candado de `ui/switch` apagado.
+    expect(g).toContain('aria-readonly="true"');
+    expect(g).toContain('opacity-45');
+    expect(g).not.toMatch(/lucide-lock/);
   });
 });

@@ -7,6 +7,7 @@ import type { ActionResult } from '@/lib/action-result';
 import { cambiarCobroEnLinea, guardarMinutosApartado, leerCobroEnLinea, type CambioCobro } from '@/lib/compra/ajuste-cobro';
 import { FORMAS_EN_LINEA } from '@/lib/dinero/reglas';
 import { entrada, runEquipoAction, runEquipoRead } from '@/lib/equipo/sesion';
+import { PASO_MINUTOS } from '@/lib/panel/ajustes/cobro-en-linea';
 
 /*
  * «Cobro en línea» en Ajustes › Políticas (H9). Solo traducen: sesión → `Equipo` → servicio → ActionResult. Archivo propio
@@ -17,9 +18,10 @@ import { entrada, runEquipoAction, runEquipoRead } from '@/lib/equipo/sesion';
 const cambioSchema = z.union([
   z.strictObject({ activo: z.boolean() }),
   z.strictObject({ formas: z.array(z.enum(FORMAS_EN_LINEA)).max(FORMAS_EN_LINEA.length) }),
-  z.strictObject({ minutosCobro: z.number().int() }),
+  // Los minutos, de 5 en 5 (DIBUJO-s.md §6.6), como las hojas.
+  z.strictObject({ minutosCobro: z.number().int().multipleOf(PASO_MINUTOS) }),
 ]);
-const minutosSchema = z.strictObject({ minutos: z.number().int() });
+const minutosSchema = z.strictObject({ minutos: z.number().int().multipleOf(PASO_MINUTOS) });
 
 /** Después de guardar, el panel se vuelve a leer (como `refrescar` de `ajustes/actions.ts`). */
 const refrescar = <T,>(r: ActionResult<T>) => {

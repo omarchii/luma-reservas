@@ -78,6 +78,7 @@ test.describe('Gerencia', () => {
     await foto(page, info, `${RUTA}?cobro=apag`, 'encender', async () => {
       await tocar();
       await expect(hoja).toHaveAccessibleName('¿Encender el cobro en línea?');
+      await expect(hoja.getByRole('button', { name: 'Cerrar' })).toHaveCount(0); // pregunta: su «No…» y sin ✕ (D-67, D-69)
     });
     await foto(page, info, `${RUTA}?cobro=apag`, 'encender-guardando', async () => {
       t.trato = { tipo: 'detiene' };
@@ -101,6 +102,7 @@ test.describe('Gerencia', () => {
     await foto(page, info, `${RUTA}?cobro=enc`, 'apagar', async () => {
       await tocar();
       await expect(hoja).toHaveAccessibleName('¿Apagar el cobro en línea?');
+      await expect(hoja.getByRole('button', { name: 'Cerrar' })).toHaveCount(0); // pregunta: su «No…» y sin ✕ (D-67, D-69)
     });
     await foto(page, info, `${RUTA}?cobro=enc`, 'apagar-guardando', async () => {
       t.trato = { tipo: 'detiene' };
@@ -122,6 +124,7 @@ test.describe('Gerencia', () => {
     const abrir = async () => {
       await page.getByRole('main').getByRole('button', { name: /^Formas de pago/ }).click();
       await expect(hoja).toHaveAccessibleName('¿Con qué pueden pagar?');
+      await expect(hoja.getByRole('button', { name: 'Cerrar' })).toHaveCount(1); // formulario: con ✕ y sin negación
     };
     const RUTA_V = `${RUTA}?cobro=apag&ofrece=varias`;
     await foto(page, info, RUTA_V, 'formas', async () => {
@@ -174,10 +177,12 @@ test.describe('Gerencia', () => {
     const abrirCobro = async () => {
       await page.getByRole('main').getByRole('button', { name: /^Tiempo para pagar/ }).click();
       await expect(hoja).toHaveAccessibleName('¿Cuánto tiene para pagar?');
+      await expect(hoja.getByRole('button', { name: 'Cerrar' })).toHaveCount(1); // formulario: con ✕ y sin negación
     };
     const abrirLugar = async () => {
       await page.getByRole('main').getByRole('button', { name: /^Tiempo del lugar apartado/ }).click();
       await expect(hoja).toHaveAccessibleName('¿Cuánto se le guarda su lugar?');
+      await expect(hoja.getByRole('button', { name: 'Cerrar' })).toHaveCount(1); // formulario: con ✕ y sin negación
     };
     const mas = (n: number) => async () => {
       for (let i = 0; i < n; i++) await hoja.getByRole('button', { name: 'Más' }).click();

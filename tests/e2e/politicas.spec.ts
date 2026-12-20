@@ -406,6 +406,8 @@ test.describe('Recepción', () => {
     const dia = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Cancun' }).format(new Date(Date.now() + 7 * 86_400_000));
     await visit(page, `${RUTA}?programado=${dia}`);
     await expect(page.getByText('Solo Gerencia las cambia.')).toBeVisible();
+    // «Cobrar en línea» (H9) va sin tocar como el dibujo (a .45, sin candado): de solo lectura, no apagado.
+    await expect(page.getByRole('main').getByRole('switch', { name: 'Cobrar en línea' })).toHaveAttribute('aria-readonly', 'true');
     await abrirCancelar(page);
     await expect(page.getByRole('main').getByText('Cancela sin perder su clase')).toBeVisible();
     await expect(page.getByRole('main').getByText(/^Cambia a 8 horas el /)).toBeVisible();
@@ -413,7 +415,7 @@ test.describe('Recepción', () => {
     await page.getByRole('main').getByText('Cancela sin perder su clase').click();
     await expect(page.getByRole('button', { name: /^Quitar el cambio/ })).toHaveCount(0);
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    if (!esCel(page)) for (const s of await page.getByRole('main').getByRole('switch').all()) await expect(s).toBeDisabled();
+    if (!esCel(page)) for (const s of await page.getByRole('main').getByRole('switch').all()) if ((await s.getAttribute('aria-label')) !== 'Cobrar en línea') await expect(s).toBeDisabled();
     await revisarAccesibilidad(page);
   });
 });

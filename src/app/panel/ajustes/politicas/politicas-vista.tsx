@@ -314,7 +314,7 @@ function Renglon({
  * El interruptor no cambia al momento: pregunta antes de encender y de apagar (le llega a las alumnas, D-67). Si no se puede
  * encender, va apagado y sin tocar, y bajo su nombre sale el motivo (`.p16b-mo`, p16b.css:5-6: ícono de aviso de 16 en
  * tierra, 14/1.35 carbón, 6 de espacio, 3 arriba; sin caja). Encendido siempre se puede apagar. «Formas de pago» solo se toca
- * con más de una que ofrecer o ninguna elegida. Recepción lo ve sin flechas, sin motivo y con el interruptor sin tocar.
+ * con más de una que ofrecer o ninguna elegida. Recepción lo ve sin flechas, sin motivo y con el interruptor sin tocar (sin candado).
  */
 function RenglonesCobro({ c, puede, onAbrir }: { c: LecturaCobroEnLinea; puede: boolean; onAbrir: (que: HojaCobro) => void }) {
   const motivo = puede && !c.activo ? c.motivo : null;
@@ -330,15 +330,15 @@ function RenglonesCobro({ c, puede, onAbrir }: { c: LecturaCobroEnLinea; puede: 
             </span>
           ) : null}
         </span>
-        {/* Sin poder encender: apagado a .45 y sin tocar (`.b3-sw[disabled]`, p3-linea.css:61), sin el candado de Recepción. */}
+        {/* Sin poder encender, y para Recepción: a .45 y sin tocar (`sw(…, no)`, p3-linea.js:38; `.b3-sw[disabled]`,
+            p3-linea.css:61), sin el candado que `ui/switch` pone cuando va apagado (revisión de H9). */}
         <Switch
           checked={c.activo}
           onCheckedChange={(v) => onAbrir(v ? 'encender' : 'apagar')}
-          disabled={!puede}
-          readOnly={motivo !== null}
+          readOnly={!puede || motivo !== null}
           aria-label={RENGLON_COBRAR}
           aria-describedby={motivo ? 'cobro-motivo' : undefined}
-          className={motivo ? 'cursor-default opacity-45' : undefined}
+          className={!puede || motivo !== null ? 'cursor-default opacity-45' : undefined}
         />
       </div>
       <RenglonValor titulo={RENGLON_FORMAS} valor={formasTexto(c.formas)} onAbrir={puede && tocanLasFormas(c.ofrece, c.formas) ? () => onAbrir('formas') : null} />
