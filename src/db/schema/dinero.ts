@@ -87,7 +87,7 @@ export type SimulatedStatus = (typeof SIMULATED_STATUSES)[number];
 /** Lo que se guarda de la tarjeta (regla 5: nunca el número). Igual a `DetallePago` de src/lib/pagos/tipos.ts. */
 export type PaymentDetail = { marca?: string; ultimos4?: string; cartera?: 'apple_pay' | 'google_pay'; meses?: number };
 /** Lo que el conductor simulado recuerda de un cobro (C2, plan del 3a, Ajustes P8). */
-export type SimulatedExtra = { motivo?: MotivoRechazo; cobradoEn?: string; enProceso?: boolean; mudo?: boolean };
+export type SimulatedExtra = { motivo?: MotivoRechazo; intento?: string; cobradoEn?: string; enProceso?: boolean; mudo?: boolean };
 
 /** La venta (spec §3.1). La de caja nace `pagada`; la en línea o por link, `abierta`. */
 export const sale = pgTable(
@@ -612,6 +612,10 @@ export const paymentHold = pgTable(
 /**
  * Cada rechazo de un pago en línea (spec 3b §11.7): cuenta para el tope de 5 por hora (`TOPE_RECHAZOS_HORA`). Solo de
  * agregar: no se edita ni se borra. `gateway_event_id`, el aviso de donde salió (único); vacío si salió de una consulta.
+ * `attempt_ref` (F1, caso 43): el intento rechazado (el cargo de la pasarela), único con su pago, para que un rechazo
+ * cuente una vez lo vea primero la consulta o el aviso, en cualquier orden. Un pago puede tener varios rechazos (el
+ * checkout de Conekta trae `max_failed_retries`, investigación renglón 4), así que el pago solo no basta. Vacío si el
+ * aviso no dice su intento (entonces lo separa solo `gateway_event_id`); `'consulta'` si la consulta no lo dice.
  */
 export const paymentAttempt = pgTable(
   'payment_attempt',
@@ -625,10 +629,12 @@ export const paymentAttempt = pgTable(
       .references(() => student.id, { onDelete: 'restrict' }),
     failureCode: text('failure_code', { enum: MOTIVOS_RECHAZO }).notNull(),
     gatewayEventId: uuid('gateway_event_id').references(() => gatewayEvent.id, { onDelete: 'restrict' }),
+    attemptRef: text('attempt_ref'),
     createdAt: ts('created_at').notNull(),
   },
   (t) => [
     uniqueIndex('payment_attempt_gateway_event_idx').on(t.gatewayEventId),
+    uniqueIndex('payment_attempt_ref_idx').on(t.paymentId, t.attemptRef),
     index('payment_attempt_student_created_idx').on(t.studentId, t.createdAt),
     check('payment_attempt_failure_code_check', sql`${t.failureCode} in ('fondos', 'datos', 'vencida', 'verificacion', 'banco', 'tecnico')`),
   ],

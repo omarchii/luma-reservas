@@ -8,6 +8,7 @@ CREATE TABLE "payment_attempt" (
 	"student_id" text NOT NULL,
 	"failure_code" text NOT NULL,
 	"gateway_event_id" uuid,
+	"attempt_ref" text,
 	"created_at" timestamp with time zone NOT NULL,
 	CONSTRAINT "payment_attempt_failure_code_check" CHECK ("payment_attempt"."failure_code" in ('fondos', 'datos', 'vencida', 'verificacion', 'banco', 'tecnico'))
 );
@@ -47,6 +48,7 @@ ALTER TABLE "payment_hold" ADD CONSTRAINT "payment_hold_student_id_student_id_fk
 ALTER TABLE "payment_hold" ADD CONSTRAINT "payment_hold_sale_id_sale_id_fk" FOREIGN KEY ("sale_id") REFERENCES "public"."sale"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "payment_hold" ADD CONSTRAINT "payment_hold_booking_id_booking_id_fk" FOREIGN KEY ("booking_id") REFERENCES "public"."booking"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 CREATE UNIQUE INDEX "payment_attempt_gateway_event_idx" ON "payment_attempt" USING btree ("gateway_event_id");--> statement-breakpoint
+CREATE UNIQUE INDEX "payment_attempt_ref_idx" ON "payment_attempt" USING btree ("payment_id","attempt_ref");--> statement-breakpoint
 CREATE INDEX "payment_attempt_student_created_idx" ON "payment_attempt" USING btree ("student_id","created_at");--> statement-breakpoint
 CREATE UNIQUE INDEX "payment_hold_lugar_idx" ON "payment_hold" USING btree ("class_id","reformer_id") WHERE "payment_hold"."status" = 'apartado';--> statement-breakpoint
 CREATE UNIQUE INDEX "payment_hold_alumna_idx" ON "payment_hold" USING btree ("student_id") WHERE "payment_hold"."status" = 'apartado';--> statement-breakpoint

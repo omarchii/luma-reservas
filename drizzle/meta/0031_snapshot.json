@@ -1,5 +1,5 @@
 {
-  "id": "e177bddf-52c1-4064-8aae-d754174aeaeb",
+  "id": "05cb37f3-b68c-487b-bb85-4c334b73e395",
   "prevId": "595e09fe-b4d5-4ad4-b89f-53c671d096cf",
   "version": "7",
   "dialect": "postgresql",
@@ -6269,6 +6269,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "attempt_ref": {
+          "name": "attempt_ref",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -6282,6 +6288,27 @@
           "columns": [
             {
               "expression": "gateway_event_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "payment_attempt_ref_idx": {
+          "name": "payment_attempt_ref_idx",
+          "columns": [
+            {
+              "expression": "payment_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "attempt_ref",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
