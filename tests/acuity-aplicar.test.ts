@@ -4,7 +4,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
 import {
   acuityImportBooking, acuityImportPackage, acuityImportRun, acuityImportStudent, auditLog, booking, classSession,
-  payment, sale, setting, student, studentNotification, studentPackage, studentSession, waitlistEntry,
+  payment, sale, saleLine, setting, student, studentNotification, studentPackage, studentSession, waitlistEntry,
 } from '@/db/schema';
 import { createAlumnaAuth, ALUMNA_AUTH_PATH } from '@/lib/alumna-auth';
 import { aplicarPlan, saldoEsperado, ultimaFecha, type GanchosDePrueba, type OpcionesAplicar } from '@/lib/acuity/aplicar';
@@ -25,6 +25,7 @@ import { readState } from '@/lib/system-state';
 import { ESCENA, EXPORTADO_EL, TIPOS_DE_PRUEBA, datosDeEscena, escenaAcuity, type Escena } from './helpers/acuity';
 import { SISTEMA, at, idDeAlumna } from './helpers/booking';
 import { createTestDb } from './helpers/db';
+import { tipoId } from './helpers/dinero-filas';
 import { makeEquipo } from './helpers/equipo';
 
 /*
@@ -431,6 +432,64 @@ describe('el cuadre ve lo que pasó en la transacción (revisión de T9)', () =>
       }),
     );
     expect(err.lista).toContain('Alumna nueva@ejemplo.mx: tiene una venta nueva');
+    expect(await huella()).toEqual(antes);
+  });
+
+  it('puntos 6 y 7: un aviso y una venta de otra transacción (ya confirmada) no detienen la corrida, aunque su hora caiga dentro', async () => {
+    // En PGlite no hay dos conexiones: la otra transacción se confirma antes, con una hora que cae dentro de la corrida.
+    // Con dos conexiones de verdad, durante la corrida, lo prueba tests/pg/acuity-aplicar.pg.test.ts.
+    const despues = new Date('2099-01-01T12:00:00Z');
+    await db.insert(studentNotification).values({ studentId: escena.eva, ...notices.meta(5, null), createdAt: despues });
+    await db.transaction(async (tx) => {
+      const saleId = randomUUID();
+      await tx.insert(sale).values({
+        id: saleId, studentId: escena.eva, channel: 'en_linea', status: 'abierta', listTotalCents: 25000, discountCents: 0, totalCents: 25000,
+        cortesia: false, expiresAt: new Date(despues.getTime() + 30 * 60_000), createdAt: despues,
+      });
+      await tx.insert(saleLine).values({
+        saleId, position: 1, kind: 'paquete', packageTypeId: await tipoId(tx, '12'), name: '12 clases', classes: 12, validityDays: 30, isTrial: false,
+        listPriceCents: 25000, discountCents: 0, totalCents: 25000, cortesia: false,
+      });
+      await tx.insert(payment).values({ saleId, method: 'en_linea', amountCents: 25000, status: 'pendiente', provider: 'simulado', createdAt: despues });
+    });
+    const r = await aplicar(datosDeEscena(), await seco());
+    expect(r.entraron).toBeGreaterThan(0);
+  });
+
+  it('punto 6: un aviso dentro de un savepoint de la corrida también la deshace', async () => {
+    const plan = await seco();
+    const antes = await huella();
+    const err = await errorDe(
+      aplicar(datosDeEscena(), plan, {}, {
+        antesDelCuadre: async (tx, runId) => {
+          const id = await importada(tx, runId, 'nueva@ejemplo.mx');
+          await tx.transaction(async (sp) => {
+            await notifyStudent(sp, id, notices.meta(5, null));
+          });
+        },
+      }),
+    );
+    expect(err.lista).toContain('Alumna nueva@ejemplo.mx: recibió 1 aviso en la corrida');
+    expect(await huella()).toEqual(antes);
+  });
+
+  it('punto 3: una reserva que quedó en otra clase que la de su claseKey deshace todo', async () => {
+    const plan = await seco();
+    const antes = await huella();
+    const err = await errorDe(
+      aplicar(datosDeEscena(), plan, {}, {
+        antesDelCuadre: async (tx, runId) => {
+          const [b] = await tx
+            .select({ classId: booking.classId })
+            .from(acuityImportBooking)
+            .innerJoin(booking, eq(booking.id, acuityImportBooking.bookingId))
+            .where(and(eq(acuityImportBooking.runId, runId), eq(acuityImportBooking.acuityId, 'A-3')));
+          await tx.execute(sql`update class_session set starts_at = starts_at + interval '7 minutes' where id = ${b.classId}`);
+        },
+      }),
+    );
+    expect(err.lista[0]).toBe('No cuadra:');
+    expect(err.lista).toContain('Reserva A-3 (eva@ejemplo.mx): está en la clase del 2027-01-05T13:07:00.000Z, y en Acuity era la del 2027-01-05T13:00:00.000Z');
     expect(await huella()).toEqual(antes);
   });
 

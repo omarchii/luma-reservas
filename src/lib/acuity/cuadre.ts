@@ -16,7 +16,8 @@ import { ACUITY_DESCUENTA_AL_RESERVAR } from './paquetes';
  * 1. Cada paquete traído tiene el saldo esperado (`expected_balance`); un Ilimitado, 0.
  * 2. Cada paquete vence a su inicio más su vigencia, y no antes que en Acuity.
  * 3. Cada reserva que entró existe, está `reservada`, es de su alumna y de su paquete, en una clase en pie y en un
- *    reformer en uso.
+ *    reformer en uso. Con `clasesDelPlan` (la `claseKey` de cada reserva del plan: lo pasa `aplicarPlan`), además, en la
+ *    clase de su `claseKey`; suelto no se revisa, porque la corrida no guarda la `claseKey`.
  * 4. Las cuentas: el saldo esperado de cada paquete sale de lo que se anotó de sus reservas (con la fórmula de la
  *    corrida: `descuenta_al_reservar` en sus conteos), las sumas coinciden, y las reservas anotadas son las del plan.
  *    Con `false`, además, sus clases salen de lo anotado (`max(base − ya_paso, 0)`; la base es N si venció antes del
@@ -27,9 +28,16 @@ import { ACUITY_DESCUENTA_AL_RESERVAR } from './paquetes';
  *
  * «Desde la hora de la corrida», para 6 y 7: dentro de la transacción (`dentroDeLaCorrida`), desde su inicio (`now()` de
  * la base, o `applied_at` si es antes), y así se ven también los avisos con `clock_timestamp()` (`horaReal`, como los de
- * `avisarATodas`). Suelto, desde `applied_at` (o desde el alta de sus paquetes en la base, si es antes).
+ * `avisarATodas`); y solo lo que escribió esta transacción (`deEstaTransaccion`), para que no la detenga un aviso o una
+ * venta que otra conexión confirmó a la vez. Suelto, desde `applied_at` (o desde el alta de sus paquetes en la base, si es
+ * antes), venga de donde venga.
  */
-export async function cuadrar(db: DbOrTx, runId: string, now?: Date, o: { dentroDeLaCorrida?: boolean } = {}): Promise<string[]> {
+export async function cuadrar(
+  db: DbOrTx,
+  runId: string,
+  now?: Date,
+  o: { dentroDeLaCorrida?: boolean; clasesDelPlan?: ReadonlyMap<string, string> } = {},
+): Promise<string[]> {
   const [run] = await db.select().from(acuityImportRun).where(eq(acuityImportRun.id, runId));
   if (!run) return [`No hay una corrida con el id ${runId}`];
   const out: string[] = [];
@@ -90,7 +98,7 @@ export async function cuadrar(db: DbOrTx, runId: string, now?: Date, o: { dentro
       ? []
       : (
           await db
-            .select({ id: booking.id, status: booking.status, studentId: booking.studentId, packageId: booking.packageId, clase: classSession.status, enUso: reformer.inUse })
+            .select({ id: booking.id, status: booking.status, studentId: booking.studentId, packageId: booking.packageId, clase: classSession.status, inicio: classSession.startsAt, enUso: reformer.inUse })
             .from(booking)
             .innerJoin(classSession, eq(classSession.id, booking.classId))
             .innerJoin(reformer, eq(reformer.id, booking.reformerId))
@@ -109,6 +117,11 @@ export async function cuadrar(db: DbOrTx, runId: string, now?: Date, o: { dentro
     if (b.packageId !== r.packageId) out.push(`${quien}: es de otro paquete`);
     if (b.clase !== 'programada') out.push(`${quien}: su clase no está en pie`);
     if (!b.enUso) out.push(`${quien}: su reformer no está en uso`);
+    if (o.clasesDelPlan) {
+      const clave = o.clasesDelPlan.get(r.acuityId);
+      if (clave === undefined) out.push(`${quien}: no está en el plan`);
+      else if (b.inicio.toISOString() !== clave) out.push(`${quien}: está en la clase del ${b.inicio.toISOString()}, y en Acuity era la del ${clave}`);
+    }
   }
 
   // 4. El saldo esperado sale de lo anotado: R + las que no entraron con su código, sin `ya_paso` (si Acuity descuenta
@@ -155,12 +168,13 @@ export async function cuadrar(db: DbOrTx, runId: string, now?: Date, o: { dentro
       ? aplicada
       : sql`coalesce((select min(${creditMovement.createdAt}) from ${creditMovement} where ${and(inArray(creditMovement.packageId, pkgIds), eq(creditMovement.reason, 'alta'))}), ${aplicada})`;
     const desde = o.dentroDeLaCorrida ? sql`least(now(), ${aplicada})` : sql`least(${aplicada}, ${alta})`;
+    const deLaCorrida = (tabla: typeof studentNotification | typeof sale | typeof payment) => (o.dentroDeLaCorrida ? deEstaTransaccion(tabla) : sql`true`);
 
     // 6.
     const avisos = await db
       .select({ studentId: studentNotification.studentId, n: sql<number>`count(*)::int` })
       .from(studentNotification)
-      .where(and(inArray(studentNotification.studentId, ids), sql`${studentNotification.createdAt} >= ${desde}`))
+      .where(and(inArray(studentNotification.studentId, ids), sql`${studentNotification.createdAt} >= ${desde}`, deLaCorrida(studentNotification)))
       .groupBy(studentNotification.studentId);
     for (const x of avisos) out.push(`Alumna ${correoDe.get(x.studentId)}: recibió ${x.n} ${x.n === 1 ? 'aviso' : 'avisos'} en la corrida`);
 
@@ -168,15 +182,29 @@ export async function cuadrar(db: DbOrTx, runId: string, now?: Date, o: { dentro
     const ventas = await db
       .select({ id: sale.id, studentId: sale.studentId })
       .from(sale)
-      .where(and(inArray(sale.studentId, ids), sql`${sale.createdAt} >= ${desde}`));
+      .where(and(inArray(sale.studentId, ids), sql`${sale.createdAt} >= ${desde}`, deLaCorrida(sale)));
     for (const v of ventas) out.push(`Alumna ${correoDe.get(v.studentId!)}: tiene una venta nueva`);
     const pagos = await db
       .select({ id: payment.id, studentId: sale.studentId })
       .from(payment)
       .innerJoin(sale, eq(sale.id, payment.saleId))
-      .where(and(inArray(sale.studentId, ids), sql`${payment.createdAt} >= ${desde}`));
+      .where(and(inArray(sale.studentId, ids), sql`${payment.createdAt} >= ${desde}`, deLaCorrida(payment)));
     for (const x of pagos) out.push(`Alumna ${correoDe.get(x.studentId!)}: tiene un pago nuevo`);
   }
 
   return out;
+}
+
+/**
+ * La fila la escribió esta transacción o uno de sus savepoints (6 y 7 de `cuadrar`, dentro de la corrida). Una fila que
+ * se ve y cuyo `xmin` sigue «en curso» es de esta transacción: las de otra en curso no se ven. `xmin = txid_current()`
+ * no basta: lo de un savepoint lleva su propio `xid`, mayor que el de la transacción. `xmin` es `xid` de 32 bits y
+ * `pg_xact_status` pide `xid8`: se arma con `pg_current_xact_id()` más la distancia de 32 bits entre los dos, tomada entre
+ * −2³¹ y 2³¹ (Postgres nunca deja dos `xid` vivos más lejos), así que sirve aunque el contador haya dado la vuelta.
+ * Necesita Postgres 13 o más (PGlite y el de la prueba pg son 17 o más).
+ */
+function deEstaTransaccion(tabla: typeof studentNotification | typeof sale | typeof payment) {
+  const yo = sql`pg_current_xact_id()::text::bigint`;
+  const xid8 = sql`(${yo} + ((${tabla}.xmin::text::bigint - (${yo} & 4294967295) + 6442450944) % 4294967296) - 2147483648)`;
+  return sql`pg_xact_status(${xid8}::text::xid8) = 'in progress'`;
 }

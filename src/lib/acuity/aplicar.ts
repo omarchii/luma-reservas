@@ -318,7 +318,7 @@ export async function aplicarPlan(db: Db, datos: DatosAcuity, o: OpcionesAplicar
 
     // 5. Cuadrar dentro de la misma transacción: si algo no cuadra, se deshace todo.
     await prueba.antesDelCuadre?.(tx, run.id);
-    const fallas = await cuadrar(tx, run.id, now, { dentroDeLaCorrida: true });
+    const fallas = await cuadrar(tx, run.id, now, { dentroDeLaCorrida: true, clasesDelPlan: new Map(plan.reservas.map((r) => [r.idAcuity, r.claseKey])) });
     if (fallas.length > 0) throw new ErrorAcuity(['No cuadra:', ...fallas]);
 
     return {

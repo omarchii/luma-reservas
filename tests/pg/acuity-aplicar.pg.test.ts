@@ -1,15 +1,18 @@
+import { randomUUID } from 'node:crypto';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { booking, classSession, student } from '@/db/schema';
+import { booking, classSession, payment, sale, saleLine, student, studentNotification } from '@/db/schema';
 import { aplicarPlan, ultimaFecha } from '@/lib/acuity/aplicar';
 import { cuadrar } from '@/lib/acuity/cuadre';
 import { fotoDeLaBase } from '@/lib/acuity/foto';
 import { armarPlan, correosDeLosDatos } from '@/lib/acuity/plan';
 import { book } from '@/lib/booking/book';
 import { ClassFullError } from '@/lib/booking/core';
+import { notices } from '@/lib/booking/notices';
 import { grantPackage } from '@/lib/booking/packages';
 import { ESCENA, EXPORTADO_EL, datosDeEscena, escenaAcuity } from '../helpers/acuity';
 import { SISTEMA, alumna, at, idDeAlumna } from '../helpers/booking';
+import { tipoId } from '../helpers/dinero-filas';
 import { startRealPostgres, type RealPostgres } from './helpers';
 
 /*
@@ -103,5 +106,57 @@ describe('aplicar con Postgres real', () => {
     // Las estadísticas de Postgres se escriben al rato: se le da un segundo y medio.
     await sleep(1_500);
     expect(await deadlocks()).toBe(antes);
+  });
+
+});
+
+describe('el cuadre dentro de la corrida, con otra conexión', () => {
+  // Su propia base: la escena no se puede armar dos veces, y las tablas del dinero no se vacían.
+  let ctx: RealPostgres;
+  beforeAll(async () => {
+    ctx = await startRealPostgres();
+  });
+  afterAll(async () => ctx?.stop());
+
+  it('puntos 6 y 7 del cuadre: un aviso, una venta y un pago que otra conexión confirma durante la corrida no la detienen', async () => {
+    const escena = await escenaAcuity(ctx.db);
+    const datos = datosDeEscena();
+    const { corte, ahora } = ESCENA;
+    const foto = await fotoDeLaBase(ctx.db, correosDeLosDatos(datos), corte, ultimaFecha(datos, corte), ahora);
+    const plan = armarPlan(datos, foto, { corte, exportHora: EXPORTADO_EL, descuentaAlReservar: true });
+    const typeId = await tipoId(ctx.db, '12');
+
+    // Otra conexión, con la corrida ya escrita y antes de su cuadre: a Eva (importada, ya en LÜMA) le llegan un aviso y
+    // una venta con su pago, con la hora de la base (después del inicio de la corrida), y se confirman.
+    const otra = ctx.newDb();
+    const r = await aplicarPlan(
+      ctx.newDb(),
+      datos,
+      { corte, exportHora: EXPORTADO_EL, planHash: plan.hash, planSeco: plan },
+      ahora,
+      {
+        antesDelCuadre: async () => {
+          await otra.insert(studentNotification).values({ studentId: escena.eva, ...notices.meta(5, null) });
+          await otra.transaction(async (tx) => {
+            const saleId = randomUUID();
+            await tx.insert(sale).values({
+              id: saleId, studentId: escena.eva, channel: 'en_linea', status: 'abierta', listTotalCents: 25000, discountCents: 0, totalCents: 25000,
+              cortesia: false, expiresAt: new Date(Date.now() + 30 * 60_000), createdAt: sql`now()` as unknown as Date,
+            });
+            await tx.insert(saleLine).values({
+              saleId, position: 1, kind: 'paquete', packageTypeId: typeId, name: '12 clases', classes: 12, validityDays: 30, isTrial: false,
+              listPriceCents: 25000, discountCents: 0, totalCents: 25000, cortesia: false,
+            });
+            await tx.insert(payment).values({ saleId, method: 'en_linea', amountCents: 25000, status: 'pendiente', provider: 'simulado', createdAt: sql`now()` as unknown as Date });
+          });
+        },
+      },
+    );
+    expect(r.entraron).toBeGreaterThan(0);
+    // Suelto, el cuadre sí los ve: lo de después de la corrida cuenta, venga de donde venga.
+    const suelto = await cuadrar(ctx.db, r.runId);
+    expect(suelto).toContain('Alumna eva@ejemplo.mx: recibió 1 aviso en la corrida');
+    expect(suelto).toContain('Alumna eva@ejemplo.mx: tiene una venta nueva');
+    expect(suelto).toContain('Alumna eva@ejemplo.mx: tiene un pago nuevo');
   });
 });
