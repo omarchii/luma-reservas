@@ -17,7 +17,7 @@ import {
   noOfrecida,
   yaNoOfrece,
 } from '@/lib/panel/ajustes/cobro-en-linea';
-import { conductorSeguro, formasDe, guardarCobroEnLinea, puedeEncenderCobros, type MotivoNoEnciende } from './encender';
+import { conductorSeguro, formasDe, guardarCobroEnLineaTx, puedeEncenderCobros, type MotivoNoEnciende } from './encender';
 
 /*
  * Lo que la pantalla «Cobro en línea» de Ajustes › Políticas lee y guarda (H9; dibujo aprobado el 2026-12-20, versión
@@ -78,18 +78,18 @@ const cambioSchema = z.union([
 export type CobroCambiado = { antes: ReglasDinero['enLinea']; lectura: LecturaCobroEnLinea };
 
 /**
- * Un campo a la vez (el interruptor, las formas o los minutos del cobro), sobre lo guardado ahora: lo demás se manda como
- * está, para no pisar lo que otra persona cambió mientras. Las claves de `guardarCobroEnLinea` salen como la frase del
+ * Un campo a la vez (el interruptor, las formas o los minutos del cobro). La mezcla con lo demás se hace dentro de la
+ * transacción, bajo el candado de la fila (`guardarCobroEnLineaTx`): quien cambia las formas no vuelve a encender lo que
+ * otra persona apagó mientras tanto, y la bitácora dice solo lo que cambió. Las claves de error salen como la frase del
  * dibujo y, en el campo, la clave del motivo (`sin_pasarela`…), `formas` o `minutosCobro`.
  */
 export async function cambiarCobroEnLinea(db: Db, e: Equipo, cambio: CambioCobro, now: Date, opts: { env?: Env } = {}): Promise<CobroCambiado> {
   puede(e, 'politicas.editar');
   if (!cambioSchema.safeParse(cambio).success) throw new UserFacingError('Revisa los datos.');
   const env = opts.env ?? process.env;
-  const antes = (await getReglasDinero(db)).enLinea;
-  const nuevo = { ...antes, ...cambio };
+  let antes: ReglasDinero['enLinea'];
   try {
-    await guardarCobroEnLinea(db, e, nuevo, now, { env });
+    ({ antes } = await inBookingTx(db, (tx) => guardarCobroEnLineaTx(tx, e, (ahora) => ({ ...ahora, ...cambio }), now, env)));
   } catch (err) {
     if (!(err instanceof UserFacingError) || !esMotivo(err.message)) throw err;
     const ahora = await lectura(db, true, env);

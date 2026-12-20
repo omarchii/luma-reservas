@@ -23,8 +23,29 @@ vi.mock('@/lib/pagos/conductores', async (original) => {
       pasarela.conductor !== undefined ? (pasarela.conductor as Conductor | null) : real.conductorParaCobrar(...args),
   };
 });
+/*
+ * Lo que pasa «entre» la lectura y el guardado: la primera vez que alguien lee los ajustes del dinero después de fijarlo, corre
+ * `espia.despues` (otra pestaña que guarda). Si `cambiarCobroEnLinea` leyera fuera del candado, guardaría lo viejo encima.
+ */
+const espia = vi.hoisted(() => ({ despues: null as null | (() => Promise<void>) }));
+vi.mock('@/lib/dinero/reglas', async (original) => {
+  const real = await original<typeof import('@/lib/dinero/reglas')>();
+  return {
+    ...real,
+    getReglasDinero: async (...args: Parameters<typeof real.getReglasDinero>) => {
+      const r = await real.getReglasDinero(...args);
+      const f = espia.despues;
+      if (f) {
+        espia.despues = null;
+        await f();
+      }
+      return r;
+    },
+  };
+});
 afterEach(() => {
   pasarela.conductor = undefined;
+  espia.despues = null;
 });
 
 /*
@@ -36,6 +57,9 @@ const NOW = new Date('2026-12-21T16:00:00Z');
 const ENV = { NODE_ENV: 'test' };
 const falso = (modo: 'prueba' | 'real' = 'prueba', extra: Partial<typeof CAPACIDADES_FALSAS> = {}): Conductor =>
   ({ ...nuevoConductorFalso(), capacidades: () => ({ ...CAPACIDADES_FALSAS, applePay: false, googlePay: false, spei: false, modo, ...extra }) }) as unknown as Conductor;
+
+const bitacora = async () =>
+  (await db.select({ summary: auditLog.summary }).from(auditLog).where(eq(auditLog.action, 'politicas.cobro_en_linea')).orderBy(auditLog.createdAt)).map((a) => a.summary);
 
 let db: Db;
 let duena: Equipo;
@@ -130,6 +154,23 @@ describe('cambiarCobroEnLinea: un campo a la vez, sobre lo guardado', () => {
   });
   it('pide «Cambiar las políticas»', async () => {
     expect((await errorDe(cambiarCobroEnLinea(db, recepcion, { minutosCobro: 45 }, NOW, { env: ENV })))?.message).toBe(SIN_PERMISO);
+  });
+  it('no vuelve a encender lo que otra pestaña apagó mientras tanto; la bitácora dice solo lo que cambió', async () => {
+    await cambiarCobroEnLinea(db, duena, { formas: ['tarjeta'] }, NOW, { env: ENV });
+    await cambiarCobroEnLinea(db, duena, { activo: true }, NOW, { env: ENV });
+    const desde = (await bitacora()).length;
+    // Otra pestaña apaga entre la lectura y el guardado de esta, que solo cambia las formas.
+    espia.despues = () => guardarCobroEnLinea(db, duena, { activo: false, formas: ['tarjeta', 'apple_pay'], minutosCobro: 30 }, NOW, { env: ENV });
+    await cambiarCobroEnLinea(db, duena, { formas: ['tarjeta', 'apple_pay'] }, NOW, { env: ENV });
+    expect((await getReglasDinero(db)).enLinea).toEqual({ activo: false, formas: ['tarjeta', 'apple_pay'], minutosCobro: 30 });
+    expect((await bitacora()).slice(desde)).not.toContain('Encendió el cobro en línea');
+  });
+  it('en producción con llaves de prueba no se enciende: el campo dice el motivo y sigue apagado', async () => {
+    pasarela.conductor = falso('prueba');
+    const env = { NODE_ENV: 'production' };
+    await cambiarCobroEnLinea(db, duena, { formas: ['tarjeta'] }, NOW, { env });
+    expect(await errorDe(cambiarCobroEnLinea(db, duena, { activo: true }, NOW, { env }))).toMatchObject({ message: MOTIVO_TEXTO.llaves_de_prueba, field: 'llaves_de_prueba' });
+    expect((await getReglasDinero(db)).enLinea.activo).toBe(false);
   });
 });
 
