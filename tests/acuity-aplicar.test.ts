@@ -4,7 +4,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
 import {
   acuityImportBooking, acuityImportPackage, acuityImportRun, acuityImportStudent, auditLog, booking, classSession, creditMovement,
-  payment, sale, saleLine, setting, student, studentNotification, studentPackage, studentSession, waitlistEntry,
+  payment, reformer, sale, saleLine, setting, student, studentNotification, studentPackage, studentSession, waitlistEntry,
 } from '@/db/schema';
 import { createAlumnaAuth, ALUMNA_AUTH_PATH } from '@/lib/alumna-auth';
 import { aplicarPlan, saldoEsperado, ultimaFecha, type GanchosDePrueba, type OpcionesAplicar } from '@/lib/acuity/aplicar';
@@ -15,7 +15,7 @@ import { fotoDeLaBase } from '@/lib/acuity/foto';
 import { ACUITY_DESCUENTA_AL_RESERVAR, type PaquetePlan } from '@/lib/acuity/paquetes';
 import { armarPlan, correosDeLosDatos, type Plan, type ReservaPlan } from '@/lib/acuity/plan';
 import { book } from '@/lib/booking/book';
-import { sendExpiryNotices, sendReminders } from '@/lib/booking/clock';
+import { expireOffers, sendExpiryNotices, sendReminders } from '@/lib/booking/clock';
 import { loadPackages, notifyStudent } from '@/lib/booking/core';
 import { notices } from '@/lib/booking/notices';
 import { grantPackage } from '@/lib/booking/packages';
@@ -551,7 +551,25 @@ describe('el cuadre suelto y el reloj de la app (revisión de la guía)', () => 
 
     const datos: string[] = [];
     expect(await cuadrar(db, r.runId, undefined, { datos })).toEqual([]);
-    expect(datos).toContain('Alumna nueva@ejemplo.mx: recibió 2 avisos del reloj (recordatorio de clase o «Tu paquete vence»); no cuenta como uso de la app');
+    expect(datos).toContain('Alumna nueva@ejemplo.mx: recibió 2 avisos del reloj (recordatorio de clase, «Tu paquete vence» u oferta de lugar vencida); no cuenta como uso de la app');
+  });
+
+  it('punto 6: el aviso de oferta de lugar vencida (expireOffers) tampoco es falla; sale como dato', async () => {
+    const r = await aplicar(datosDeEscena(), await seco());
+    // A Eva (importada) se le ofreció un lugar en la clase de A-1 y no lo tomó: el reloj vence la oferta y le avisa.
+    const [ref] = await db.select({ id: reformer.id }).from(reformer).where(eq(reformer.inUse, true)).limit(1);
+    const inicio = at('2027-01-04', '08:00');
+    await db.insert(waitlistEntry).values({
+      classId: escena.claseLlenaId, studentId: escena.eva, status: 'ofrecida', reformerId: ref.id,
+      offeredAt: new Date(inicio.getTime() - 5 * 60 * 60_000), offerExpiresAt: new Date(inicio.getTime() - 4 * 60 * 60_000),
+    });
+    expect(await expireOffers(db, new Date(inicio.getTime() - 3 * 60 * 60_000))).toBe(1);
+    const [aviso] = await db.select({ kind: studentNotification.kind }).from(studentNotification).where(eq(studentNotification.studentId, escena.eva));
+    expect(aviso.kind).toBe('tiempo_acabado');
+
+    const datos: string[] = [];
+    expect(await cuadrar(db, r.runId, undefined, { datos })).toEqual([]);
+    expect(datos).toEqual(['Alumna eva@ejemplo.mx: recibió 1 aviso del reloj (recordatorio de clase, «Tu paquete vence» u oferta de lugar vencida); no cuenta como uso de la app']);
   });
 
   it('punto 6: un aviso que no es del reloj sí es falla, aunque haya otros del reloj', async () => {

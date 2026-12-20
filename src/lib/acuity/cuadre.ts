@@ -24,7 +24,7 @@ import { ACUITY_DESCUENTA_AL_RESERVAR } from './paquetes';
  *    corte, 1 si es suelta y R en lo demás), para no repetir el cálculo de `aplicarPlan`.
  * 5. Los invariantes de reservas de cada alumna tocada.
  * 6. Ninguna alumna importada recibió avisos desde la hora de la corrida. Suelto no cuentan los que el reloj manda solo
- *    (`AVISOS_DEL_RELOJ`: el recordatorio de clase y «Tu paquete vence»): van a `o.datos`, como dato.
+ *    (`AVISOS_DEL_RELOJ`: el recordatorio de clase, «Tu paquete vence» y la oferta de lugar vencida): van a `o.datos`.
  * 7. Ninguna venta ni pago de esas alumnas desde la hora de la corrida.
  * 8. Solo suelto: ninguna de ellas usó la app desde la hora de la corrida, sin depender de los avisos: ni un movimiento
  *    de clases que no sea de la corrida (otra transacción que la de `acuity_import_run`), ni una sesión nueva.
@@ -183,7 +183,7 @@ export async function cuadrar(
       .orderBy(studentNotification.studentId);
     for (const x of avisos) {
       const quien = `Alumna ${correoDe.get(x.studentId)}`;
-      if (x.reloj) o.datos?.push(`${quien}: recibió ${x.n} ${x.n === 1 ? 'aviso' : 'avisos'} del reloj (recordatorio de clase o «Tu paquete vence»); no cuenta como uso de la app`);
+      if (x.reloj) o.datos?.push(`${quien}: recibió ${x.n} ${x.n === 1 ? 'aviso' : 'avisos'} del reloj (recordatorio de clase, «Tu paquete vence» u oferta de lugar vencida); no cuenta como uso de la app`);
       else out.push(`${quien}: recibió ${x.n} ${x.n === 1 ? 'aviso' : 'avisos'} en la corrida`);
     }
 
@@ -228,8 +228,11 @@ export async function cuadrar(
   return out;
 }
 
-/** Los avisos que el reloj de la app manda solo (`clock.ts`: `sendReminders` y `sendExpiryNotices`), sin que nadie use la app. */
-export const AVISOS_DEL_RELOJ = ['recordatorio', 'paquete_vence'] as const;
+/**
+ * Los avisos que el reloj de la app manda solo, sin que nadie use la app: el recordatorio de clase (`sendReminders`),
+ * «Tu paquete vence» (`sendExpiryNotices`) y la oferta de lugar vencida (`expireOffers`, `offers.ts`).
+ */
+export const AVISOS_DEL_RELOJ = ['recordatorio', 'paquete_vence', 'tiempo_acabado'] as const;
 
 /**
  * La fila la escribió esta transacción o uno de sus savepoints (6 y 7 de `cuadrar`, dentro de la corrida). Una fila que
