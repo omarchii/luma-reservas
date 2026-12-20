@@ -416,7 +416,15 @@ test.describe('Recepción', () => {
     await expect(page.getByRole('button', { name: /^Quitar el cambio/ })).toHaveCount(0);
     await expect(page.getByRole('dialog')).toHaveCount(0);
     // Ningún interruptor lleva candado, como el dibujo (decidido el 2026-12-20): todos de solo lectura, no apagados.
-    if (!esCel(page)) for (const s of await page.getByRole('main').getByRole('switch').all()) await expect(s).toHaveAttribute('aria-readonly', 'true');
+    if (!esCel(page)) {
+      for (const s of await page.getByRole('main').getByRole('switch').all()) await expect(s).toHaveAttribute('aria-readonly', 'true');
+      // Al pulsarlo no se mueve ni abre nada.
+      const s = page.getByRole('main').getByRole('switch', { name: 'Enseñarle su lugar en la fila' });
+      const antes = (await s.getAttribute('aria-checked')) ?? '';
+      await s.click();
+      await expect(s).toHaveAttribute('aria-checked', antes);
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+    }
     await revisarAccesibilidad(page);
   });
 });

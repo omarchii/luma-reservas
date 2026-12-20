@@ -3,7 +3,7 @@
 import { Clock, CreditCard, Plus, Timer, User } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useReducer, useState } from 'react';
 import { BotonesHoja, HojaD33, NumeroGrande, NumerosGrandes, Pie } from '@/components/panel/hoja-d33';
 import { avisarListo } from '@/components/panel/listo';
 import { Button } from '@/components/ui/button';
@@ -41,6 +41,7 @@ import {
   listoFormas,
   listoLugar,
   minTexto,
+  minutosReductor,
   noOfrecida,
   pastillasFormas,
   topeTexto,
@@ -146,11 +147,11 @@ export function HojaPregunta({ encender, cobro, lugar, open, onOpenChange }: Abi
  */
 export function HojaMinutos({ cual, hoy, otro, open, onOpenChange }: Abierta & { cual: CualNumero; hoy: number; otro: number }) {
   const router = useRouter();
-  const [valor, setValor] = useState(hoy);
+  // El número y el choque (alguien cambió el otro número mientras tanto: hasta que cambie el suyo, el botón y el paso hacia
+  // el otro, apagados).
+  const [{ valor, choque }, cambiar] = useReducer(minutosReductor, { valor: hoy, choque: false });
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Alguien cambió el otro número mientras tanto: hasta que cambie el suyo, el botón y el paso hacia el otro, apagados.
-  const [choque, setChoque] = useState(false);
   const { menos, mas, boton } = controlesMinutos(cual, valor, hoy, otro, choque);
   const tope = topeTexto(cual, valor, otro);
   // Las dos acciones, con lo mismo de regreso: lo que valía antes (para «Deshacer»).
@@ -162,9 +163,8 @@ export function HojaMinutos({ cual, hoy, otro, open, onOpenChange }: Abierta & {
 
   const cambiaA = (v: number) => {
     if (guardando) return;
-    setValor(v);
+    cambiar({ tipo: 'cambia', valor: v });
     setError(null);
-    setChoque(false);
   };
 
   async function guardar() {
@@ -181,7 +181,7 @@ export function HojaMinutos({ cual, hoy, otro, open, onOpenChange }: Abierta & {
     }
     setError(textoDeFallo(r));
     if (r?.field === 'minutosCobro' || r?.field === 'minutosApartado') {
-      setChoque(true);
+      cambiar({ tipo: 'choque' });
       router.refresh(); // el otro número, como está ahora
     }
   }

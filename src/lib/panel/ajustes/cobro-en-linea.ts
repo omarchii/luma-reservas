@@ -119,6 +119,13 @@ export function controlesMinutos(cual: CualNumero, v: number, hoy: number, otro:
   const boton = !choque && v >= min && v <= max ? botonMinutos(v, hoy) : null;
   return { menos, mas, boton };
 }
+/** Lo que recuerda la hoja de los minutos: el número y si chocó con el otro. */
+export type EstadoMinutos = { valor: number; choque: boolean };
+export type AccionMinutos = { tipo: 'cambia'; valor: number } | { tipo: 'choque' };
+/** El choque apaga sin mover el número; cambiar el número lo suelta. */
+export function minutosReductor(s: EstadoMinutos, a: AccionMinutos): EstadoMinutos {
+  return a.tipo === 'choque' ? { ...s, choque: true } : { valor: a.valor, choque: false };
+}
 export const bajoMinutos = (v: number, hoy: number) => (v === hoy ? 'Como está hoy' : `Hoy: ${minTexto(hoy)}`);
 /** Alguien cambió el otro número mientras tanto. */
 export const choqueCobro = (lugar: number) => `El lugar apartado ya dura ${lugar} min. El pago no puede durar\u00a0menos.`;

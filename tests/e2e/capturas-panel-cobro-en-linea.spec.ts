@@ -222,6 +222,9 @@ test.describe('Gerencia', () => {
       for (let i = 0; i < 3; i++) await hoja.getByRole('button', { name: 'Menos' }).click();
       await hoja.getByRole('button', { name: 'Dejarlo en 15 min' }).click();
       await expect(hoja.getByRole('alert')).toHaveText('El lugar apartado ya dura 20 min. El pago no puede durar\u00a0menos.');
+      // Como el dibujo (p16b.js:99): el botón y el «−», apagados hasta que cambie el número.
+      await expect(hoja.getByRole('button', { name: 'Cambia el número primero' })).toBeDisabled();
+      await expect(hoja.getByRole('button', { name: 'Menos' })).toBeDisabled();
     }, async () => void (t.trato = { tipo: 'pasa' }));
     await foto(page, info, `${RUTA}?cobro=apag`, 'pago-listo', async () => {
       t.trato = { tipo: 'contesta', respuesta: { ok: true, data: { antes: { activo: false, formas: ['tarjeta'], minutosCobro: 30 }, lectura: lectura({ minutosCobro: 45 }) } } };
@@ -244,12 +247,16 @@ test.describe('Gerencia', () => {
       await expect(hoja.getByText('No puede pasar del tiempo para pagar: 15\u00a0min.')).toBeVisible();
       await expect(hoja.getByRole('button', { name: 'Más' })).toBeDisabled();
     });
+    // La escena del dibujo (p16b.js:105): el lugar en 20 y alguien bajó el pago a 15 mientras tanto.
     await foto(page, info, `${RUTA}?cobro=apag`, 'lugar-choque', async () => {
       t.trato = { tipo: 'contesta', respuesta: { ok: false, message: 'El tiempo para pagar ya es de 15 min. Su lugar no puede durar\u00a0más.', field: 'minutosApartado' } };
       await abrirLugar();
-      await mas(1)();
-      await hoja.getByRole('button', { name: 'Dejarlo en 15 min' }).click();
+      await mas(2)();
+      await hoja.getByRole('button', { name: 'Dejarlo en 20 min' }).click();
       await expect(hoja.getByRole('alert')).toHaveText('El tiempo para pagar ya es de 15 min. Su lugar no puede durar\u00a0más.');
+      // El botón y el «+», apagados hasta que cambie el número.
+      await expect(hoja.getByRole('button', { name: 'Cambia el número primero' })).toBeDisabled();
+      await expect(hoja.getByRole('button', { name: 'Más' })).toBeDisabled();
     }, async () => void (t.trato = { tipo: 'pasa' }));
     await foto(page, info, `${RUTA}?cobro=apag`, 'lugar-listo', async () => {
       t.trato = { tipo: 'contesta', respuesta: { ok: true, data: { antes: 10, despues: 15, cambio: true } } };

@@ -6,6 +6,7 @@ import {
   botonFormas,
   botonMinutos,
   controlesMinutos,
+  minutosReductor,
   formasTexto,
   listoFormas,
   pasoMinutos,
@@ -99,5 +100,20 @@ describe('la hoja de los minutos: sus «−», «+» y su botón (`p16cob`, hp �
   it('tras el choque, con el otro número ya leído: el tope nuevo manda', () => {
     expect(controlesMinutos('cobro', 15, 30, 20, true)).toEqual({ menos: null, mas: 20, boton: null });
     expect(controlesMinutos('lugar', 20, 10, 15, true)).toEqual({ menos: 15, mas: null, boton: null });
+  });
+});
+
+describe('la hoja de los minutos: el choque se queda hasta que cambie el número (`minutosReductor`, lo que usa la hoja)', () => {
+  const inicio = { valor: 30, choque: false };
+  it('cambiar el número', () => {
+    expect(minutosReductor(inicio, { tipo: 'cambia', valor: 35 })).toEqual({ valor: 35, choque: false });
+  });
+  it('el choque apaga (sin mover el número) y cambiar el número lo suelta', () => {
+    const chocada = minutosReductor({ valor: 15, choque: false }, { tipo: 'choque' });
+    expect(chocada).toEqual({ valor: 15, choque: true });
+    expect(controlesMinutos('cobro', chocada.valor, 30, 10, chocada.choque).boton).toBeNull();
+    const suelta = minutosReductor(chocada, { tipo: 'cambia', valor: 20 });
+    expect(suelta).toEqual({ valor: 20, choque: false });
+    expect(controlesMinutos('cobro', suelta.valor, 30, 20, suelta.choque).boton).toBe('Dejarlo en 20 min');
   });
 });
