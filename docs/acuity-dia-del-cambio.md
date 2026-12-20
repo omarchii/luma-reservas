@@ -227,7 +227,7 @@ railway run --service app -- npx -y -p node@22.23.4 -p pnpm@11.1.1 -- pnpm acuit
 
 Debe decir «Cuadra.». Si dice «No cuadra:», no abras: lee la lista y ve «Si algo sale mal».
 
-**Por confirmar en el ensayo:** el paso 1 deja salir esa noche los avisos de siempre (el recordatorio de la clase, el paquete que vence). Si uno le llega a una importada después de aplicar, el cuadre suelto diría «Alumna …: recibió 1 aviso en la corrida» aunque nadie haya hecho nada. En el ensayo se mira si pasa y qué hacer entonces.
+Después de «Cuadra.» o de la lista puede salir **«Dato (no es falla):»** con renglones como «Alumna ana@ejemplo.mx: recibió 1 aviso del reloj (…); no cuenta como uso de la app». Son los avisos de siempre que el sistema manda solo (paso 1): el recordatorio de la clase, «Tu paquete vence» o el de una oferta de lugar que se venció. No detienen nada.
 
 ## Paso 11 · Mirar y la lista de recepción
 
@@ -261,7 +261,7 @@ Si vas a correr `acuity:comparar` el 30 (paso 13), lo vuelves a abrir ese día y
       - **«A mano»**: lo demás (cambio de dueña, Ilimitado, suelta movida, la misma clase cancelada y vuelta a reservar, clases del día). Lo resuelven tú y recepción con ella.
 
       Si la dueña le cambió el nombre a un tipo de paquete en Ajustes después de importar, los pasos automáticos de ese tipo salen «A mano»: es lo seguro.
-   5. Ajustar el saldo pide el permiso `saldo.ajustar` (Gerencia). Cancelar o reservar desde el panel le manda correo a la alumna.
+   5. Ajustar pide el permiso «Ajustar clases y vigencia» (`saldo.ajustar`), que de fábrica tiene Gerencia. Cancelar o reservar desde el panel le manda correo a la alumna.
    6. Cierra el camino a producción (paso 12).
 
 ## Paso 14 · Abrir
@@ -274,7 +274,15 @@ Si vas a correr `acuity:comparar` el 30 (paso 13), lo vuelves a abrir ese día y
 ## Si algo sale mal
 
 - **Antes de abrir**, si lo importado está mal, se restaura la base al respaldo del paso 8 (o a la hora anotada, si hay recuperación a una hora). **Desde que empieza el paso 13 ya no se restaura**, aunque no se haya abierto: recepción ya trabajó en el panel y se perdería.
-  1. **Antes de restaurar, revisa que ninguna importada haya reservado, cancelado o comprado.** Corre el cuadre (paso 10): una reserva hecha por ella le manda un aviso, así que salen renglones «Alumna …: recibió N avisos en la corrida», «tiene una venta nueva», «tiene un pago nuevo», un saldo distinto o una reserva que ya no está «reservada». Si sale alguno que no venga del error que te hizo restaurar, alguien ya usó la app: **no restaures** (se perdería lo que hizo) y corrige en el panel.
+  1. **Antes de restaurar, revisa que ninguna importada haya usado la app.** Usarla es reservar, cancelar, comprar o pagar, y también **entrar, aunque sea solo para ver**. Corre el cuadre (paso 10). Cuenta como uso cualquiera de estos renglones:
+     - «Alumna …: recibió N avisos en la corrida» (un aviso que no es del reloj; los del reloj salen aparte, como dato, y no cuentan);
+     - «Alumna …: tiene una venta nueva» o «tiene un pago nuevo»;
+     - «Alumna …: tiene N movimientos de clases después de la corrida»;
+     - «Alumna …: entró a la app después de la corrida»;
+     - «Paquete P-1 (…): saldo X, debía Y» (un movimiento de saldo nuevo).
+     - «Reserva … (…): está cancelada, debía estar reservada».
+
+     Si sale alguno que no venga del error que te hizo restaurar, alguien ya usó la app: **no restaures** (se perdería lo que hizo) y corrige en el panel.
   2. En Railway › Postgres › Backups, restaura el respaldo **en su lugar**: Railway pone un volumen nuevo en el mismo servicio, con las mismas variables, y deja el cambio pendiente. Toca **Deploy** y espera a que quede activo. Los botones se confirman en el ensayo.
   3. **Solo si se restauró en un servicio nuevo** (por ejemplo, `Postgres-ab12`): enciende su acceso público (Settings › Networking) si vas a volver al paso 5, y en la **app** apunta las dos variables al nuevo, `DATABASE_URL=${{Postgres-ab12.DATABASE_URL}}` y, mientras el camino esté abierto, `DATABASE_PUBLIC_URL=${{Postgres-ab12.DATABASE_PUBLIC_URL}}`. Despliega y espera a que quede activo. El viejo se queda: no lo borres todavía.
   4. Comprueba con el seco (paso 5) que la importación ya no está: no sale «El código … ya se trajo en la corrida del …», y los conteos son los del primer seco.
