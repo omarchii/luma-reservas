@@ -48,7 +48,7 @@ const mariana: Cosa = {
   id: 'c2', que: 'Mariana pagó dos veces la misma compra.', alumna: { id: 'al-2', nombre: 'Mariana Ortiz' }, montoCents: 265000,
   cuando: 'Ayer, 7:42 PM', estado: { icono: 'banknote', frase: 'Sobran $2,650. No se han devuelto.' }, ventaId: 'v2',
 };
-// El contracargo: el dibujo no trae todavía sus frases en el 3b-1 (A2), pero no se esconde.
+// Una cosa sin frase en ningún dibujo (por ejemplo, la muestra que su celular ya usó con otra cuenta): no se esconde.
 const karla: Cosa = { id: 'c3', que: null, alumna: { id: 'al-3', nombre: 'Karla Sosa' }, montoCents: 145000, cuando: 'Ayer, 4:05 PM', estado: null, ventaId: 'v3' };
 const nose: Cosa = {
   id: 'c4', que: 'Llegó un pago que no reconocemos.', alumna: null, montoCents: 210000, cuando: 'Lunes 7, 9:20 PM',
@@ -288,17 +288,41 @@ describe('el mensaje bajo el campo', () => {
 });
 
 describe('la escena del muestrario pasa por las frases de T3 (p16.js, P16C y P16H)', async () => {
-  const { AHORA, COSAS, REVISADAS, TIPOS } = await import('@/app/panel/muestrario/por-revisar/datos');
+  const { AHORA, COSAS, FAMILIAS, REVISADAS, TIPOS } = await import('@/app/panel/muestrario/por-revisar/datos');
   const { cosasDeLaVista, revisadasDeLaVista } = await import('@/lib/panel/por-revisar/vista');
-  it('lo por revisar: las mismas frases, montos y horas que el dibujo; el contracargo, sin frases (A2)', () => {
+  it('lo por revisar: las mismas frases, montos y horas que el dibujo; el contracargo, con la suya del 3b-1 (`contra2`)', () => {
     const v = cosasDeLaVista(TIPOS.map((t) => COSAS[t]), AHORA);
     expect(v.map((c) => [c.que, c.alumna?.nombre ?? null, c.montoCents, c.cuando, c.estado?.frase ?? null])).toEqual([
       ['Regina pagó la clase muestra, pero ya la había tomado.', 'Regina Canul', 15000, 'Hoy, 8:14 AM', 'Cobrado. No se ha devuelto.'],
       ['Mariana pagó dos veces la misma compra.', 'Mariana Ortiz', 265000, 'Ayer, 7:42 PM', 'Sobran $2,650. No se han devuelto.'],
-      [null, 'Karla Sosa', 145000, 'Ayer, 4:05 PM', null],
+      ['El banco de Karla reclamó un pago.', 'Karla Sosa', 145000, 'Ayer, 4:05 PM', 'Lo retuvo el banco. No está anotado en su venta.'],
       ['Llegó un pago que no reconocemos.', null, 210000, 'Lunes 7, 9:20 PM', 'Está en Conekta, sin venta.'],
       ['Un pago no se pudo anotar. Lo seguimos intentando.', 'Sofía Herrera', 210000, 'Hoy, 8:31 AM', 'Sin anotar. Se intenta otra vez a las 9:30 AM.'],
     ]);
+  });
+  it('las doce nuevas (`p16fr`, P16B de p16b.js): frase, quién, cuánto, cuándo, ícono y cómo está, letra por letra', () => {
+    const v = cosasDeLaVista(FAMILIAS.todas.map((t) => COSAS[t]), AHORA);
+    expect(v.map((c) => [c.que, c.alumna?.nombre ?? null, c.montoCents, c.cuando, c.estado?.icono ?? null, c.estado?.frase ?? null])).toEqual([
+      ['Llegó un pago de Regina por otro monto.', 'Regina Canul', 200000, 'Hoy, 8:14 AM', 'banknote', 'Está en Conekta, sin anotar. Su compra es de $2,100.'],
+      ['Llegó un aviso de pago de Mariana, pero Conekta no lo confirma.', 'Mariana Ortiz', 265000, 'Ayer, 7:42 PM', 'circle-help', 'No sabemos si se cobró. Revísalo en Conekta.'],
+      ['Llegó un pago de Karla con otra referencia.', 'Karla Sosa', 145000, 'Ayer, 4:05 PM', 'banknote', 'Está en Conekta, sin anotar en su venta.'],
+      ['Llegó un aviso de la compra de Daniela que no cuadra.', 'Daniela Uc', 210000, 'Lunes 7, 11:10 AM', 'circle-help', 'No se anotó en su venta. Revísalo en Conekta.'],
+      ['Un pago tardó en anotarse. Ya quedó.', 'Sofía Herrera', 210000, 'Hoy, 8:31 AM', 'circle-check', 'Ya está anotado en su venta.'],
+      ['Un pago no se pudo anotar.', 'Elena Koh', 145000, 'Ayer, 8:02 PM', 'triangle-alert', 'Sin anotar, y ya no se intenta solo. Avísale a Soporte.'],
+      ['El banco de Karla reclamó un pago.', 'Karla Sosa', 145000, 'Ayer, 4:05 PM', 'landmark', 'Lo retuvo el banco. No está anotado en su venta.'],
+      ['Se devolvió dinero desde Conekta.', 'Daniela Uc', 210000, 'Lunes 7, 11:10 AM', 'banknote', 'Ya salió de la cuenta. No está anotado en su venta.'],
+      ['Un banco reclamó un pago que no reconocemos.', null, 20000, 'Lunes 7, 9:20 PM', 'landmark', 'Lo retuvo el banco. No tiene venta.'],
+      ['Se devolvió dinero desde Conekta.', null, 20000, 'Domingo 6, 1:15 PM', 'banknote', 'Ya salió de la cuenta. No sabemos de qué venta.'],
+      ['Regina pagó 12 clases, pero no se le pudieron cargar.', 'Regina Canul', 210000, 'Hoy, 8:14 AM', 'banknote', 'Cobrado. No se ha devuelto.'],
+      ['Mariana pagó una compra que ya se había cerrado.', 'Mariana Ortiz', 265000, 'Ayer, 7:42 PM', 'banknote', 'Sobran $2,650. No se han devuelto.'],
+    ]);
+  });
+  it('las doce en la página: «Por revisar · 12» y cada una con su ícono de Lucide (el «aviso» es el triángulo)', () => {
+    const h = html(<VistaPorRevisar cosas={cosasDeLaVista(FAMILIAS.todas.map((t) => COSAS[t]), AHORA)} revisadas={[]} ver="porrevisar" puedeRevisar />);
+    expect(tarjetas(h)).toBe(12);
+    expect(texto(h)).toContain('Por revisar · 12');
+    expect(h).toContain('lucide-triangle-alert');
+    expect(h).toContain('lucide-circle-check');
   });
   it('lo ya revisado: su frase, su nota y quién', () => {
     const v = revisadasDeLaVista(REVISADAS, AHORA);

@@ -4,47 +4,41 @@ import { addDays, daysBetween, studioDate, studioTime } from '@/lib/booking/time
 import { laOLas, timeLabel } from '@/lib/dates';
 import { diaConNumero, diaDeMes } from '@/lib/fechas-es';
 import { formatMXN } from '@/lib/formato-dinero';
+import { NOTAS_AVISO } from '@/lib/pagos/notas-aviso';
 import { capitalizar } from '@/lib/text';
 
 /*
- * Las frases de cada tarjeta de «Por revisar» (H7, plan de las pantallas del panel, T3). Los textos son los del dibujo
- * aprobado (`p16.js`, P16C y P16H; `DIBUJO-q.md` §4, 6), con el nombre de pila de la alumna en lugar del de ejemplo.
- * Lo que el dibujo no trae da `null` (apartado A2 del plan: Fable escribe esas frases): la página no lo esconde, lo
- * pinta solo con quién, cuánto y cuándo (`datosDe`).
+ * Las frases de cada tarjeta de «Por revisar» (H7, plan de las pantallas del panel, T3; R1). Los textos son los de los
+ * dibujos aprobados: `p16.js` (P16C y P16H; `DIBUJO-q.md` §4, 6) y las doce de la vuelta chica, `p16b.js` (P16B;
+ * `DIBUJO-s.md` §3, versión 1797790293-4a3b), con el nombre de pila de la alumna en lugar del de ejemplo. Lo que ningún
+ * dibujo trae da `null`: la página no lo esconde, lo pinta solo con quién, cuánto y cuándo (`datosDe`).
  */
 
-/** Cómo está hoy ese dinero: su ícono Lucide (el «reloj» del dibujo es `timer`, `p16-lucide.js`) y su frase. */
-export type IconoEstado = 'banknote' | 'landmark' | 'circle-help' | 'rotate-cw' | 'timer';
+/** Cómo está hoy ese dinero: su ícono Lucide (el «reloj» del dibujo es `clock`, `ic('reloj')` de p13-lucide.js; el «aviso», `triangle-alert`) y su frase. */
+export type IconoEstado = 'banknote' | 'landmark' | 'circle-help' | 'circle-check' | 'rotate-cw' | 'clock' | 'triangle-alert';
 
 /** Lo que toda tarjeta enseña, haya o no frase: quién, cuánto y cuándo. */
 export type DatosPorRevisar = {
   id: string;
   /** null: «No sabemos de quién es», con el círculo de línea y sin ligas. */
   alumna: { id: string; nombre: string } | null;
-  /** null: el aviso ya no se puede leer y no hay pago, reembolso ni venta de dónde tomarlo. */
+  /** null: no se puede saber de su dato (el aviso ya no se lee, o no es en pesos); no se adivina (`montoDe`). */
   montoCents: number | null;
   cuando: Date;
   ventaId: string | null;
 };
 
-export type TarjetaPorRevisar = {
-  id: string;
+export type TarjetaPorRevisar = DatosPorRevisar & {
   /** La frase de arriba («Mariana pagó dos veces la misma compra.»). */
   que: string;
-  /** null: «No sabemos de quién es», con el círculo de línea y sin ligas. */
-  alumna: { id: string; nombre: string } | null;
-  montoCents: number;
-  cuando: Date;
   /** Cómo está hoy ese dinero: su ícono Lucide y su frase. */
   estado: { icono: IconoEstado; frase: string };
-  ventaId: string | null;
 };
 
 /** Lo ya revisado: la misma tarjeta, con la nota y «{Nombre corto} · {cuándo}» en lugar de cómo está. */
-export type RevisadaPorRevisar = Omit<TarjetaPorRevisar, 'que' | 'estado' | 'montoCents'> & {
-  /** null: frase que el dibujo no trae (apartado A2). */
+export type RevisadaPorRevisar = DatosPorRevisar & {
+  /** null: frase que ningún dibujo trae. */
   que: string | null;
-  montoCents: number | null;
   nota: string;
   por: string;
 };
@@ -77,31 +71,112 @@ export function cuandoDe(d: Date, now: Date): string {
   return `${capitalizar(diaDe(d, now))}, ${hora}`;
 }
 
-const esPagoEntrante = (tipo: string) => tipo.startsWith('cobro.') || tipo === 'spei.recibido';
+/**
+ * Un aviso que mete dinero (spec §7: `cobro.pagado` y `spei.recibido`). Un rechazo, un vencido, uno «en proceso» o uno de
+ * reembolso no es un pago que llegó: nunca dicen «Llegó un pago…».
+ */
+const esPagoQueLlega = (tipo: string) => tipo === 'cobro.pagado' || tipo === 'spei.recibido';
+
+/**
+ * Cuánto, con **una sola regla por tipo de cosa** (la tarjeta, lo ya revisado y la hoja la usan por `datosDe`):
+ * - un aviso (que no cuadra o en error): lo que dice el aviso (un contracargo parcial, lo que reclamó el banco; un pago por
+ *   otro monto, ese monto). Sin monto si el aviso ya no se lee o no es en pesos (`NOTAS_AVISO.moneda`): no se toma el del
+ *   pago ni se pinta como pesos.
+ * - sin entregar: el del renglón que no se entregó (`sale_line.total_cents`), no el total de la venta.
+ * - pago de más: el del pago. Un reembolso: el del reembolso.
+ */
+function montoDe(c: CosaPorRevisar): number | null {
+  switch (c.kind) {
+    case 'aviso_no_cuadra':
+    case 'aviso_error':
+      return c.aviso && c.aviso.nota !== NOTAS_AVISO.moneda ? c.aviso.montoCents : null;
+    case 'sin_entregar':
+      return c.renglon?.montoCents ?? null;
+    case 'pago_de_mas':
+      return c.pago?.montoCents ?? null;
+    case 'reembolso_fallido':
+    case 'reembolso_sin_respuesta':
+      return c.reembolso?.montoCents ?? null;
+  }
+}
 
 /** Quién, cuánto y cuándo de cualquier cosa (también de las que no tienen frase). */
 export function datosDe(c: CosaPorRevisar): DatosPorRevisar {
-  const montoCents = c.pago?.montoCents ?? c.reembolso?.montoCents ?? c.aviso?.montoCents ?? c.venta?.totalCents ?? null;
   const cuando = c.kind === 'reembolso_sin_respuesta' && c.reembolso ? c.reembolso.pedidoEn : (c.aviso?.recibido ?? c.createdAt);
-  return { id: c.id, alumna: c.venta?.alumna ?? null, montoCents, cuando, ventaId: c.venta?.id ?? null };
+  return { id: c.id, alumna: c.venta?.alumna ?? null, montoCents: montoDe(c), cuando, ventaId: c.venta?.id ?? null };
 }
 
-/** La frase de arriba, si el dibujo la trae. No mira cómo está hoy el dinero (lo ya revisado también la usa). */
-function queDe(c: CosaPorRevisar): string | null {
+/** Por qué no cuadró un aviso que mete dinero con venta conocida (DIBUJO-s §3): por la nota que le dejó `aplicarAvisoTx`. */
+type CausaConVenta = 'monto' | 'noconf' | 'ref' | 'gen';
+function causaDe(a: NonNullable<CosaPorRevisar['aviso']>): CausaConVenta {
+  if (!esPagoQueLlega(a.tipo)) return 'gen';
+  switch (a.nota) {
+    case NOTAS_AVISO.monto:
+    case NOTAS_AVISO.moneda:
+    case NOTAS_AVISO.noCubre:
+      return 'monto';
+    case NOTAS_AVISO.noConfirma:
+      return 'noconf';
+    case NOTAS_AVISO.otraReferencia:
+    case NOTAS_AVISO.sinReferencia:
+      return 'ref';
+    default:
+      // Cualquier otra causa, también las que se sumen después: la general (DIBUJO-s §6.10).
+      return 'gen';
+  }
+}
+
+/** El aviso en error: ya lo aplicó el reloj, el reloj lo sigue intentando, o ya no se intenta solo. */
+type EnError = 'listo' | 'reintenta' | 'ya_no';
+function enErrorDe(a: NonNullable<CosaPorRevisar['aviso']>): EnError {
+  if (a.aplicado) return 'listo';
+  // `next_try_at` se queda al procesarse: solo cuenta mientras el aviso siga en `error` (lo toma el reloj, reloj.ts).
+  return a.result === 'error' && a.siguienteIntento !== null ? 'reintenta' : 'ya_no';
+}
+
+/**
+ * La frase de arriba, si un dibujo la trae. En lo ya revisado, el aviso en error lleva la de P16H («Lo seguimos
+ * intentando», como el de Elena Koh, que se anotó solo): lo revisado no enseña cómo está hoy.
+ */
+function queDe(c: CosaPorRevisar, revisada: boolean): string | null {
   const alumna = c.venta?.alumna;
   switch (c.kind) {
-    case 'sin_entregar':
-      return alumna && c.renglon?.problema === MUESTRA_UNA_VEZ ? `${pila(alumna.nombre)} pagó la clase muestra, pero ya la había tomado.` : null;
+    case 'sin_entregar': {
+      const r = c.renglon;
+      if (!alumna || !r) return null;
+      if (!r.muestra) return `${pila(alumna.nombre)} pagó ${r.nombre}, pero no se le pudieron cargar.`;
+      // La muestra que tomó otra cuenta con su celular (MUESTRA_YA_USADA): «ya la había tomado» no sería cierto. Sin dibujo.
+      return r.problema === MUESTRA_UNA_VEZ ? `${pila(alumna.nombre)} pagó la clase muestra, pero ya la había tomado.` : null;
+    }
     case 'pago_de_mas':
-      return alumna && c.pago ? `${pila(alumna.nombre)} pagó dos veces la misma compra.` : null;
-    case 'aviso_error':
-      return c.aviso ? 'Un pago no se pudo anotar. Lo seguimos intentando.' : null;
+      if (!alumna || !c.pago) return null;
+      // La cancelada con un pago de más es el pago tardío de T1 (aplicar.ts, `canceladaConOtraPagada`): otra compra.
+      return c.venta?.status === 'cancelada' ? `${pila(alumna.nombre)} pagó una compra que ya se había cerrado.` : `${pila(alumna.nombre)} pagó dos veces la misma compra.`;
+    case 'aviso_error': {
+      const a = c.aviso;
+      if (!a) return null;
+      if (revisada) return 'Un pago no se pudo anotar. Lo seguimos intentando.';
+      const e = enErrorDe(a);
+      return e === 'listo' ? 'Un pago tardó en anotarse. Ya quedó.' : e === 'reintenta' ? 'Un pago no se pudo anotar. Lo seguimos intentando.' : 'Un pago no se pudo anotar.';
+    }
     case 'aviso_no_cuadra': {
       const a = c.aviso;
       if (!a) return null;
-      if (a.tipo === 'contracargo') return alumna ? `El banco de ${pila(alumna.nombre)} reclamó un pago.` : null;
-      if (a.tipo === 'reembolso.externo') return c.venta ? 'Se devolvió dinero desde Conekta.' : null;
-      return esPagoEntrante(a.tipo) && !c.venta && !c.pago && !c.reembolso && a.montoCents !== null ? 'Llegó un pago que no reconocemos.' : null;
+      if (a.tipo === 'contracargo') return !c.venta ? 'Un banco reclamó un pago que no reconocemos.' : alumna ? `El banco de ${pila(alumna.nombre)} reclamó un pago.` : null;
+      if (a.tipo === 'reembolso.externo') return 'Se devolvió dinero desde Conekta.';
+      if (!c.venta) return esPagoQueLlega(a.tipo) && !c.pago && !c.reembolso ? 'Llegó un pago que no reconocemos.' : null;
+      if (!alumna) return null;
+      const nombre = pila(alumna.nombre);
+      switch (causaDe(a)) {
+        case 'monto':
+          return `Llegó un pago de ${nombre} por otro monto.`;
+        case 'noconf':
+          return `Llegó un aviso de pago de ${nombre}, pero Conekta no lo confirma.`;
+        case 'ref':
+          return `Llegó un pago de ${nombre} con otra referencia.`;
+        case 'gen':
+          return `Llegó un aviso de la compra de ${nombre} que no cuadra.`;
+      }
     }
     case 'reembolso_fallido':
       return alumna && c.reembolso ? `No se pudo devolver el dinero a ${pila(alumna.nombre)}.` : null;
@@ -110,50 +185,63 @@ function queDe(c: CosaPorRevisar): string | null {
   }
 }
 
-/** Cómo está hoy ese dinero, si el dibujo trae su frase para ese estado. */
+/** Cómo está hoy ese dinero, si un dibujo trae su frase para ese estado. */
 function estadoDe(c: CosaPorRevisar, now: Date): TarjetaPorRevisar['estado'] | null {
   switch (c.kind) {
     case 'sin_entregar':
       return { icono: 'banknote', frase: 'Cobrado. No se ha devuelto.' };
     case 'pago_de_mas': {
       const sobran = c.venta?.porDevolverCents ?? 0;
-      // Sin nada por devolver, «Sobran $0» sería falso: frase pendiente (A2).
+      // Sin nada por devolver, «Sobran $0» sería falso, y ningún dibujo trae otra.
       return sobran > 0 ? { icono: 'banknote', frase: `Sobran ${formatMXN(sobran)}. No se han devuelto.` } : null;
     }
     case 'aviso_error': {
       const a = c.aviso;
-      // Ya se anotó solo, o el reloj ya no lo intenta: frase pendiente (A2, b).
-      if (!a || a.aplicado || !a.siguienteIntento) return null;
-      const hora = studioTime(a.siguienteIntento);
+      if (!a) return null;
+      const e = enErrorDe(a);
+      if (e === 'listo') return { icono: 'circle-check', frase: 'Ya está anotado en su venta.' };
+      if (e === 'ya_no') return { icono: 'triangle-alert', frase: 'Sin anotar, y ya no se intenta solo. Avísale a Soporte.' };
+      const siguiente = a.siguienteIntento as Date;
+      // Una hora ya pasada (el reloj aún no lo toma) u otro día: el dibujo no trae frase para decirlo; no se inventa.
+      if (siguiente.getTime() <= now.getTime() || studioDate(siguiente) !== studioDate(now)) return null;
+      const hora = studioTime(siguiente);
       return { icono: 'rotate-cw', frase: `Sin anotar. Se intenta otra vez a ${laOLas(hora)} ${timeLabel(hora)}.` };
     }
-    case 'aviso_no_cuadra':
-      // Contracargo y reembolso externo: «Ya está anotado en su venta» no se puede saber en el 3b-1 (revisión del plan, 5).
-      if (!c.aviso || c.aviso.tipo === 'contracargo' || c.aviso.tipo === 'reembolso.externo') return null;
-      return { icono: 'circle-help', frase: 'Está en Conekta, sin venta.' };
+    case 'aviso_no_cuadra': {
+      const a = c.aviso;
+      if (!a) return null;
+      // Contracargo y devolución desde Conekta: en el 3b-1 nunca se anotan (las de «Ya está anotado» llegan con el 3d).
+      if (a.tipo === 'contracargo') return { icono: 'landmark', frase: c.venta ? 'Lo retuvo el banco. No está anotado en su venta.' : 'Lo retuvo el banco. No tiene venta.' };
+      if (a.tipo === 'reembolso.externo') return { icono: 'banknote', frase: c.venta ? 'Ya salió de la cuenta. No está anotado en su venta.' : 'Ya salió de la cuenta. No sabemos de qué venta.' };
+      if (!c.venta) return { icono: 'circle-help', frase: 'Está en Conekta, sin venta.' };
+      switch (causaDe(a)) {
+        case 'monto':
+          return { icono: 'banknote', frase: `Está en Conekta, sin anotar. Su compra es de ${formatMXN(c.venta.totalCents)}.` };
+        case 'noconf':
+          return { icono: 'circle-help', frase: 'No sabemos si se cobró. Revísalo en Conekta.' };
+        case 'ref':
+          return { icono: 'banknote', frase: 'Está en Conekta, sin anotar en su venta.' };
+        case 'gen':
+          return { icono: 'circle-help', frase: 'No se anotó en su venta. Revísalo en Conekta.' };
+      }
+    }
     case 'reembolso_fallido':
-      // Ya se volvió a pedir (un reintento que no falló): «Sigue en la cuenta» sería falso; frase pendiente (A2).
+      // Ya se volvió a pedir (un reintento que no falló): «Sigue en la cuenta» sería falso, y ningún dibujo trae otra.
       return c.reembolso?.reintento && c.reembolso.reintento.status !== 'fallido' ? null : { icono: 'banknote', frase: 'Sigue en la cuenta del estudio.' };
     case 'reembolso_sin_respuesta':
-      return c.reembolso ? { icono: 'timer', frase: `Pedida el ${diaDe(c.reembolso.pedidoEn, now)}. El banco no ha contestado.` } : null;
+      return c.reembolso ? { icono: 'clock', frase: `Pedida el ${diaDe(c.reembolso.pedidoEn, now)}. El banco no ha contestado.` } : null;
   }
 }
 
-/** La tarjeta de una cosa por revisar, con sus dos frases; null si el dibujo no trae alguna (apartado A2). */
+/** La tarjeta de una cosa por revisar, con sus dos frases; null si algún dibujo no trae alguna. El monto, de `datosDe`. */
 export function tarjetaDe(c: CosaPorRevisar, now: Date): TarjetaPorRevisar | null {
-  const que = queDe(c);
+  const que = queDe(c, false);
   const estado = que === null ? null : estadoDe(c, now);
   if (que === null || estado === null) return null;
-  const d = datosDe(c);
-  let montoCents = d.montoCents;
-  if (c.kind === 'sin_entregar') montoCents = c.venta?.totalCents ?? null;
-  if (c.kind === 'aviso_no_cuadra') montoCents = c.aviso?.montoCents ?? null;
-  if (montoCents === null) return null;
-  return { id: d.id, que, alumna: d.alumna, montoCents, cuando: d.cuando, estado, ventaId: d.ventaId };
+  return { ...datosDe(c), que, estado };
 }
 
-/** La tarjeta de lo ya revisado: la frase de arriba (o null), la nota y quién · cuándo. */
+/** La tarjeta de lo ya revisado: la frase de arriba (o null), el mismo monto que en «Por revisar», la nota y quién · cuándo. */
 export function revisadaDe(c: CosaRevisada, now: Date): RevisadaPorRevisar {
-  const d = datosDe(c);
-  return { ...d, que: queDe(c), nota: c.revision.nota, por: `${c.revision.porNombre} · ${fechaYHoraDe(c.revision.en, now)}` };
+  return { ...datosDe(c), que: queDe(c, true), nota: c.revision.nota, por: `${c.revision.porNombre} · ${fechaYHoraDe(c.revision.en, now)}` };
 }

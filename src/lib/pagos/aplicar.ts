@@ -11,6 +11,7 @@ import { cancelarReciboTx, emitirReciboDevolucionTx, reciboVigente } from '@/lib
 import { aRevisarTx } from '@/lib/dinero/revisar';
 import { formatMXN } from '@/lib/formato-dinero';
 import { marcaAlVencer, type VencidoPorCancelar } from '@/lib/pagos/cobrar';
+import { NOTAS_AVISO } from '@/lib/pagos/notas-aviso';
 import type { AvisoNormalizado, DetallePago, EstadoCobro } from '@/lib/pagos/tipos';
 import { isUuid } from '@/lib/validation';
 
@@ -36,28 +37,7 @@ export type ResultadoAviso = {
   porCancelar?: VencidoPorCancelar[];
 };
 
-/** La nota de `gateway_event` (provisionales, decisión 4: Fable las revisa con «Por revisar» del 3b). */
-export const NOTAS_AVISO = {
-  sinPago: 'No encontramos el pago.',
-  sinReembolso: 'No encontramos el reembolso.',
-  monto: 'El monto no cuadra.',
-  moneda: 'No es en pesos.',
-  noConfirma: 'La pasarela no confirma el pago.',
-  sinReferencia: 'El aviso no trae la referencia del pago.',
-  otraReferencia: 'La referencia no es la del pago.',
-  noCubre: 'El pago no cubre la venta.',
-  externo: 'Reembolso hecho fuera del sistema.',
-  contracargo: 'Contracargo.',
-  speiSinPago: 'SPEI sin venta.',
-  desconocido: 'Aviso de dinero que no sabemos leer.',
-  noEspera: 'El reembolso no lo esperaba.',
-  yaPagado: 'Ya estaba pagado.',
-  noPendiente: 'El pago ya no estaba pendiente.',
-  yaAplicado: 'Ya estaba aplicado.',
-  sinDinero: 'No mueve dinero.',
-  enProceso: 'El cobro sigue en proceso.',
-  resueltoAMano: 'Gerencia ya lo resolvió a mano.',
-} as const;
+export { NOTAS_AVISO };
 
 /** `eventoGuardadoId`: la fila de `gateway_event` del aviso (E3, `procesar`), para el renglón de `payment_attempt` (3b). */
 type Entrada = { proveedor: Provider; aviso: AvisoNormalizado; confirmado: EstadoCobro | null; eventoGuardadoId?: string };

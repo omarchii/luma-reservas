@@ -259,7 +259,9 @@ describe('porRevisar', () => {
     await db.update(saleLine).set({ deliveryIssue: 'La clase muestra es una sola vez.' }).where(eq(saleLine.id, v.saleLineId));
     await alta({ kind: 'sin_entregar', saleLineId: v.saleLineId, saleId: v.saleId });
     const [c] = await porRevisar(db, gerencia);
-    expect(c.renglon).toEqual({ id: v.saleLineId, nombre: 'Clase muestra', problema: 'La clase muestra es una sola vez.' });
+    // Con el monto de ese renglón (no el total de la venta) y si es la muestra: «Por revisar» los usa (revisión de T3, 2; R1).
+    const [l] = await db.select({ total: saleLine.totalCents }).from(saleLine).where(eq(saleLine.id, v.saleLineId));
+    expect(c.renglon).toEqual({ id: v.saleLineId, nombre: 'Clase muestra', problema: 'La clase muestra es una sola vez.', montoCents: l.total, muestra: true });
   });
 });
 

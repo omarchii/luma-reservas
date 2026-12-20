@@ -1,6 +1,6 @@
 'use client';
 
-import { Banknote, ChevronRight, CircleCheck, CircleHelp, Landmark, RotateCw, Timer, type LucideIcon } from 'lucide-react';
+import { Banknote, ChevronRight, CircleCheck, CircleHelp, Clock, Landmark, RotateCw, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import Link from 'next/link';
 import { useState } from 'react';
@@ -20,7 +20,16 @@ import { HojaYaLoRevise, type InicialHoja } from './hoja-ya-lo-revise';
 
 export type Ver = 'porrevisar' | 'revisado';
 
-const ICONO: Record<IconoEstado, LucideIcon> = { banknote: Banknote, landmark: Landmark, 'circle-help': CircleHelp, 'rotate-cw': RotateCw, timer: Timer };
+/** Los íconos de «cómo está» (p16-lucide.js y, el reloj y el aviso, p13-lucide.js: `reloj` es `clock`; `aviso`, `triangle-alert`). */
+const ICONO: Record<IconoEstado, LucideIcon> = {
+  banknote: Banknote,
+  landmark: Landmark,
+  'circle-help': CircleHelp,
+  'circle-check': CircleCheck,
+  'rotate-cw': RotateCw,
+  clock: Clock,
+  'triangle-alert': TriangleAlert,
+};
 
 /** La tarjeta (`.d-tj`, libre-d.css:5 y 63): blanca, con su sombra; 20 de relleno, 24 en computadora. */
 const TARJETA = 'rounded-card bg-surface shadow-card';

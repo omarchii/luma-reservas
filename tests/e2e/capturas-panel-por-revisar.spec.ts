@@ -5,9 +5,11 @@ import { DUENA, visit } from './helpers';
 // «Por revisar» y la hoja «Ya lo revisé» (T4 del plan de las pantallas de la compra en el panel), para ponerlas junto al
 // dibujo `p16rev-cel`, `p16rev-tab` y `p16rev-pc` (DIBUJO-q §3 y §4). El muestrario arma la escena del dibujo
 // (src/app/panel/muestrario/por-revisar/page.tsx: Regina Canul, Mariana Ortiz, Karla Sosa, «No sabemos de quién es», Sofía
-// Herrera; lo ya revisado de Paola Rivero, el pago no reconocido y Elena Koh), así que no pide datos sembrados. Solo con
-// CAPTURAS=1. La página de verdad sale con lo que haya en la base y depende del orden de las demás pruebas: no va a la Red;
-// solo a mano, con CAPTURAS_POR_REVISAR_PAGINA=1 (como la tira larga de la alumna con E2E_ABRE_DIAS).
+// Herrera; lo ya revisado de Paola Rivero, el pago no reconocido y Elena Koh), así que no pide datos sembrados. Las doce
+// frases nuevas (R1), junto a `p16fr-cel`, `p16fr-tab` y `p16fr-pc` con su control `cuales` (DIBUJO-s §3; p16b.js), salen
+// del mismo muestrario (`vista=frases`). Solo con CAPTURAS=1. La página de verdad sale con lo que haya en la base y depende
+// del orden de las demás pruebas: no va a la Red; solo a mano, con CAPTURAS_POR_REVISAR_PAGINA=1 (como la tira larga de la
+// alumna con E2E_ABRE_DIAS).
 // Quedan en fidelidad/panel/<ancho>/por-revisar-*.png (no va a git; CAP_SALIDA cambia la carpeta).
 test.skip(!process.env.CAPTURAS, 'Solo con CAPTURAS=1');
 // El servidor de desarrollo compila cada pantalla la primera vez que se abre.
@@ -60,6 +62,27 @@ test('«Por revisar» del muestrario, con la escena del dibujo', async ({ page }
 });
 
 const PASOS_CELULAR = ['abre', 'escrita', 'larga', 'guardando', 'error', 'choque'] as const;
+
+/** Las doce de `p16fr`: todas juntas y cada familia (el control `cuales` del dibujo). */
+const FRASES = [
+  ['frases', 'todas', 12],
+  ['frases-cuadra', 'cuadra', 4],
+  ['frases-error', 'error', 2],
+  ['frases-banco', 'banco', 4],
+  ['frases-otros', 'otros', 2],
+] as const;
+
+test('las doce frases nuevas del muestrario, junto a `p16fr`', async ({ page }, info) => {
+  for (const ancho of muestrarioDe(info)) {
+    for (const [nombre, cuales, n] of FRASES) {
+      await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
+      await visit(page, `/panel/muestrario/por-revisar?vista=frases&cuales=${cuales}`);
+      await expect(page.getByRole('radio', { name: `Por revisar · ${n}` })).toBeChecked();
+      await expect(page.locator('article')).toHaveCount(n);
+      await foto(page, ancho, `por-revisar-${nombre}`);
+    }
+  }
+});
 
 test('la hoja «Ya lo revisé»: en celular sus pasos; en tableta y computadora, ventana al centro', async ({ page }, info) => {
   const anchos = info.project.name === 'telefono' ? [390, 768] : info.project.name === 'computadora' ? [1280] : [];

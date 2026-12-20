@@ -95,7 +95,8 @@ export type CosaPorRevisar = {
     reembolsoPendiente: boolean;
   } | null;
   pago: { id: string; montoCents: number; method: PaymentMethod; status: PaymentStatus; referencia: string | null; excess: boolean } | null;
-  renglon: { id: string; nombre: string; problema: string | null } | null;
+  /** El renglón que no se entregó (`sin_entregar`): su monto (`total_cents`) y si es la clase muestra (`is_trial`). */
+  renglon: { id: string; nombre: string; problema: string | null; montoCents: number; muestra: boolean } | null;
   /** Con el reembolso que lo vuelve a pedir (`retry_of`), el más nuevo, y cuándo se pidió (`created_at`: «Pedida el…»). */
   reembolso: {
     id: string;
@@ -317,7 +318,7 @@ async function armarCosas(tx: Tx, filas: FilaRevisar[]): Promise<CosaPorRevisar[
             }
           : null,
       pago: p ? { id: p.id, montoCents: p.amountCents, method: p.method, status: p.status, referencia: p.providerRef, excess: p.excess } : null,
-      renglon: l ? { id: l.id, nombre: l.name, problema: l.deliveryIssue } : null,
+      renglon: l ? { id: l.id, nombre: l.name, problema: l.deliveryIssue, montoCents: l.totalCents, muestra: l.isTrial } : null,
       reembolso: r
         ? { id: r.id, montoCents: r.amountCents, status: r.status, referencia: r.providerRef, reintento: reintentos.get(r.id) ?? null, pedidoEn: r.createdAt }
         : null,
