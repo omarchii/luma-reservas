@@ -165,7 +165,9 @@ export function conductorConekta(cfg: ConfigConekta, opts: { fetch?: typeof fetc
         meses: false,
         spei: false,
         link: false,
-        huellaTarjeta: false, // investigación, renglón 8: Conekta no da huella ni BIN
+        // Conekta no da huella de la tarjeta (conekta-seccion-12.md, renglón 8; getcharges, consultada 2026-12-17). El bin no
+        // viene en el cargo según esa página, pero si llega se quita de `raw` y no se usa como huella; Q4a ve si llega.
+        huellaTarjeta: false,
         reembolsoParcial: false, // no reembolsa hasta el 3d (decisión 2)
         ventanaClaveHoras: VENTANA_CLAVE_CONEKTA_HORAS,
         reintentoMismoCobro: REINTENTO_MISMO_COBRO,

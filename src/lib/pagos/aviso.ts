@@ -45,13 +45,13 @@ export function esPasajera(err: unknown): boolean {
 /** Lo que mete dinero se confirma con la pasarela antes de aplicarse (I9). */
 const CONFIRMA: ReadonlySet<AvisoNormalizado['tipo']> = new Set(['cobro.pagado', 'spei.recibido']);
 const esProveedor = (p: string): p is Provider => (PROVIDERS as readonly string[]).includes(p);
-/** El cuerpo como llegó, para `raw`: en JSON si lo es (el conductor ya lo leyó con firma válida). */
 /** Lo que de una tarjeta no se guarda en `raw` (spec 3 §2: de la pasarela solo la referencia, la marca y los últimos 4). */
 const FUERA_DE_TARJETA = new Set(['name', 'exp_month', 'exp_year', 'bin']);
 
 /**
- * (Q3) Una copia del aviso sin el nombre, el vencimiento ni el bin de ningún `payment_method`, a cualquier profundidad
- * (Conekta los manda en cada cargo; getcharges). No cambia lo que recibe.
+ * (Q3) Una copia del aviso sin el nombre, el vencimiento ni el bin de ningún `payment_method`, a cualquier profundidad.
+ * Conekta manda el nombre y el vencimiento en cada cargo (getcharges, consultada 2026-12-17); el bin no viene ahí según
+ * esa página (solo en las tarjetas guardadas, `payment_sources`), pero se quita por si llega. No cambia lo que recibe.
  */
 export function sinDatosDeTarjeta(v: unknown, enTarjeta = false): unknown {
   if (Array.isArray(v)) return v.map((x) => sinDatosDeTarjeta(x));
@@ -64,6 +64,10 @@ export function sinDatosDeTarjeta(v: unknown, enTarjeta = false): unknown {
   return copia;
 }
 
+/**
+ * El cuerpo para `raw`: en JSON si lo es, y sin datos de tarjeta (`sinDatosDeTarjeta`); si no es JSON, el texto en `{ cuerpo }`.
+ * La firma ya se revisó antes, sobre el cuerpo original (el conductor lo leyó con firma válida).
+ */
 function crudo(cuerpo: string): unknown {
   try {
     return sinDatosDeTarjeta(JSON.parse(cuerpo));

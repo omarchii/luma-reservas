@@ -53,6 +53,18 @@ describe('leerAviso', () => {
     expect(() => c.leerAviso(cuerpo, new Headers({ digest: firmarComoConekta(cuerpo, otras.privada) }))).toThrow(FirmaInvalidaError);
   });
 
+  it('(extra) con dos encabezados DIGEST, buenos los dos o uno bueno y uno malo: FirmaInvalidaError (no se elige uno)', () => {
+    const cuerpo = evento();
+    const buena = firmarComoConekta(cuerpo, llaves.privada);
+    const c = conductorConekta(CFG);
+    for (const segunda of [buena, firmarComoConekta(cuerpo, otras.privada)]) {
+      const h = new Headers();
+      h.append('DIGEST', buena);
+      h.append('digest', segunda);
+      expect(() => c.leerAviso(cuerpo, h)).toThrow(FirmaInvalidaError);
+    }
+  });
+
   it('firmado pero de otro modo, o que no es JSON: FirmaInvalidaError', () => {
     const real = evento({ livemode: true });
     expect(() => conductorConekta(CFG).leerAviso(real, new Headers({ digest: firmarComoConekta(real, llaves.privada) }))).toThrow(FirmaInvalidaError);
