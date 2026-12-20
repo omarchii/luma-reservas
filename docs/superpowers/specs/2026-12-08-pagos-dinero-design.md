@@ -208,7 +208,7 @@ abierta ──► pagada ──► anulada
 - Una venta de caja nace `pagada` en un solo paso; una en línea o por link nace `abierta`.
 - `vencida`: el reloj la cierra al pasar `expires_at`. `cancelada`: Recepción cancela un link, o la alumna deja ese pago para empezar otro.
 - Al vencer o cancelarse una venta, sus pagos `pendiente` pasan a `vencido` y se llama `cancelarCobro` (M5). Lo mismo si se paga por otro camino (un SPEI que llega mientras había un cobro con tarjeta pendiente).
-- Si llega un pago confirmado a una venta `vencida` o `cancelada`, pasa a `pagada` y entrega (regla 3).
+- Si llega un pago confirmado a una venta `vencida` o `cancelada`, pasa a `pagada` y entrega (regla 3), salvo la `cancelada` por otra compra en línea ya pagada: esa es pago de más (sección 7, `cobro.pagado`).
 - Si llega a una venta ya `pagada` (otro pago la cubrió) o `anulada`, la venta no cambia y no se entrega otra vez: es un **pago de más** (B2, sección 7).
 - `anulada` solo sale de `pagada`, con la operación Anular o Rehacer (sección 11.2).
 - Un reembolso no cambia el estado de la venta.
@@ -283,7 +283,7 @@ Si el aviso se guardara y se aplicara en una sola cuenta, un reintento después 
 **`cobro.pagado`:**
 - Busca el pago por referencia o por `pagoId`. Si no lo encuentra, o el monto o la moneda no cuadran: `no_cuadra`, nada cambia y sale en «Por revisar».
 - `pendiente`, `fallido` o `vencido` → `pagado`. Si ya estaba `pagado`: ignorado. Si el pago se encontró por `pagoId` y no tenía referencia (se cayó la transacción que la anota), `provider_ref` se llena **en esa misma transacción**: el CHECK de la sección 3.3 lo exige al quedar `pagado`.
-- Si su venta estaba `abierta`, `vencida` o `cancelada` y con eso queda cubierta: venta `pagada` y **entrega**.
+- Si su venta estaba `abierta`, `vencida` o `cancelada` y con eso queda cubierta: venta `pagada` y **entrega**, salvo que esté `cancelada` porque la alumna empezó otra compra en línea y esa otra (o una posterior) ya esté `pagada` (otra venta suya en línea, `pagada`, creada desde que se canceló esta: `created_at >= closed_at`): entonces también es **pago de más**, con `excess`, la venta sigue `cancelada`, nada se entrega ni se reserva y sale en «Por revisar» como `pago_de_mas` (respuesta del usuario, 2026-12-20). Sin esa otra compra pagada, se entrega como cualquier pago tardío. Decide el orden en que pasan el candado de la alumna: si el pago tardío se aplica antes de que se pague la otra, se entregan las dos (sin cubrir, anotado).
 - Si su venta ya estaba `pagada` (otro pago la cubrió: un reintento, un link pagado en dos pestañas, dos SPEI) o `anulada`: es un **pago de más** (B2). Entra con `excess = true` por su monto completo, la venta no cambia, no se entrega nada otra vez y sale en «Por revisar».
 
 **`cobro.fallido` y `cobro.vencido`:** solo mueven un pago `pendiente`. Un pago pagado no retrocede.
@@ -329,7 +329,7 @@ La lista de Gerencia con el dinero que no se pudo anotar como una venta normal. 
 |---|---|
 | `aviso_no_cuadra` | Un aviso queda `no_cuadra`: no encuentra su pago o reembolso, no cuadra el monto, la pasarela lo contradice, o es un `reembolso.externo` o un `contracargo` |
 | `aviso_error` | Un aviso queda `error` (sigue reintentándose, sección 7) |
-| `pago_de_mas` | Un pago entra con `excess` |
+| `pago_de_mas` | Un pago entra con `excess` (también el pago tardío de una compra cancelada por otra ya pagada, sección 7) |
 | `sin_entregar` | Un renglón pagado queda con `delivery_issue` |
 | `reembolso_fallido` | Un reembolso queda `fallido`, también por `reembolso.revertido`. Si su venta está anulada, queda con dinero por devolver (B3) |
 | `reembolso_sin_respuesta` | El reloj de pagos ve un reembolso `pendiente` con más de 3 días |

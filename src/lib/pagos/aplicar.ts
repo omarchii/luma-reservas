@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, inArray, isNotNull, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, gte, inArray, isNotNull, ne, sql } from 'drizzle-orm';
 import type { DbOrTx, Tx } from '@/db';
 import { gatewayEvent, payment, paymentAttempt, refund, sale, saleLine, student, type MotivoRechazo, type Provider } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
@@ -127,6 +127,21 @@ async function pagadoSinExceso(tx: Tx, saleId: string): Promise<number> {
  * Del 3b (N1): si la venta pidió una clase, esa clase se bloquea antes que la alumna y, entregado el paquete sin problema,
  * se reserva (`reservarAlPagarTx`, spec 3b §6.2); luego el aviso que toque (§6.7), apagado hasta H6.
  */
+/**
+ * Otra compra en línea de la alumna ya `pagada`, creada desde que se canceló esta (`crearTx` cancela la anterior y crea la
+ * nueva con el mismo `now`): así entra la cadena (la 1 la canceló la 2, la 2 la 3, se pagó la 3) y no una compra vieja.
+ * Sin candado propio: quien la llama ya tiene el de la alumna (`lockStudentRow`), y una venta en línea solo pasa a `pagada`
+ * en `cobroPagadoTx`, bajo ese mismo candado.
+ */
+async function hayOtraCompraPagada(tx: Tx, o: { studentId: string; ventaId: string; desde: Date }): Promise<boolean> {
+  const [otra] = await tx
+    .select({ id: sale.id })
+    .from(sale)
+    .where(and(eq(sale.studentId, o.studentId), ne(sale.id, o.ventaId), eq(sale.channel, 'en_linea'), eq(sale.status, 'pagada'), gte(sale.createdAt, o.desde)))
+    .limit(1);
+  return !!otra;
+}
+
 async function cobroPagadoTx(tx: Tx, { proveedor, aviso, confirmado }: Entrada, now: Date, spei: boolean): Promise<ResultadoAviso> {
   if (!confirmado) throw new Error(`aplicarAvisoTx: un ${aviso.tipo} llegó sin confirmar con la pasarela.`);
   // Leer primero (sin candado)…
@@ -178,7 +193,15 @@ async function cobroPagadoTx(tx: Tx, { proveedor, aviso, confirmado }: Entrada, 
     .limit(1);
   if (aMano) return noCuadra(NOTAS_AVISO.resueltoAMano, ids);
 
-  const deMas = venta.status === 'pagada' || venta.status === 'anulada';
+  // Spec 3 §7 (2026-12-20, respuesta del usuario A1): el pago tardío de una compra que se canceló porque ella empezó otra,
+  // cuando esa otra (o una posterior) ya se pagó, no se entrega: es pago de más y va a «Por revisar» para que Gerencia lo
+  // devuelva desde Conekta. Sin otra pagada, se entrega como siempre. El orden contrario (esta se aplica antes de que se
+  // pague la otra) entrega las dos: queda anotado, no lo cubre esta regla.
+  const canceladaConOtraPagada =
+    venta.status === 'cancelada' && venta.channel === 'en_linea' && venta.studentId && venta.closedAt
+      ? await hayOtraCompraPagada(tx, { studentId: venta.studentId, ventaId: venta.id, desde: venta.closedAt })
+      : false;
+  const deMas = venta.status === 'pagada' || venta.status === 'anulada' || canceladaConOtraPagada;
   if (!deMas && (await pagadoSinExceso(tx, venta.id)) + pago.amountCents !== venta.totalCents) return noCuadra(NOTAS_AVISO.noCubre, ids);
 
   // `aviso.cobradoEn` puede venir ya con el `received_at` del aviso (E3 pasa `aviso.cobradoEn ?? g.receivedAt`): si la
