@@ -5,7 +5,7 @@ import { EVENT_TYPES, MOTIVOS_RECHAZO, simulatedCharge, type EventType, type Mot
 import { appBaseUrl } from '@/lib/email/assets';
 import { isUuid } from '@/lib/validation';
 import { pagosFromEnv } from './entorno';
-import { FirmaInvalidaError, sinOrigenes, type AvisoNormalizado, type Capacidades, type Conductor, type DetallePago, type EstadoCobro, type EstadoReembolso } from './tipos';
+import { FirmaInvalidaError, sinOrigenes, type AvisoNormalizado, type Capacidades, type Conductor, type DetallePago, type EstadoCobro, type EstadoReembolso, type RechazoDeCobro } from './tipos';
 
 /**
  * El conductor simulado (spec §6): una pasarela de mentira para local y las pruebas, que se porta como una de verdad.
@@ -153,6 +153,7 @@ const SIN_REEMBOLSO: EstadoReembolso = { estado: 'no_existe', referencia: null, 
 function estadoCobro(f: Fila): EstadoCobro {
   const estado = f.status as 'pendiente' | 'en_proceso' | 'pagado' | 'fallido' | 'vencido';
   const conMotivo = (estado === 'pendiente' || estado === 'fallido') && f.extra.motivo !== undefined;
+  const rechazos = conMotivo ? rechazosGuardados(f.extra) : null;
   return {
     estado,
     referencia: f.ref,
@@ -162,7 +163,26 @@ function estadoCobro(f: Fila): EstadoCobro {
     cobradoEn: estado === 'pagado' ? fecha(f.extra.cobradoEn) : null,
     codigoFallo: conMotivo ? motivoDelSimulado(f.extra.motivo) : null,
     ...(conMotivo && f.extra.intento ? { intento: f.extra.intento } : {}),
+    ...(rechazos ? { rechazos } : {}),
   };
+}
+
+/**
+ * Los intentos rechazados del cobro, del primero al último (caso 43; F1, segunda vuelta, hallazgo 3): `rechazar_intento`
+ * puede repetirse en el mismo cobro, y la consulta los da todos, como la orden de Conekta con su lista entera. Viven en
+ * `extra.rechazos` (jsonb; el tipo de `simulated_charge.extra` no los nombra y aquí se leen con cuidado). Una fila de
+ * antes, sin la lista, o una lista que no se lee: null (cuenta solo `intento`, como antes).
+ */
+function rechazosGuardados(extra: Extra): RechazoDeCobro[] | null {
+  const lista = (extra as Extra & { rechazos?: unknown }).rechazos;
+  if (!Array.isArray(lista) || lista.length === 0) return null;
+  const out: RechazoDeCobro[] = [];
+  for (const r of lista) {
+    const intento = r && typeof r === 'object' ? texto((r as Record<string, unknown>).intento) : null;
+    if (!intento) return null;
+    out.push({ intento, codigoFallo: motivoDelSimulado((r as Record<string, unknown>).motivo) });
+  }
+  return out;
 }
 
 function estadoReembolso(f: Fila): EstadoReembolso {
@@ -328,11 +348,22 @@ export async function accionSimulada(
    * cada una (una `no_contestar` no borra la hora del cobro de un `pagar`, ni al revés).
    */
   const fundir = (cambios: Extra) => sql`coalesce(${simulatedCharge.extra}, '{}'::jsonb) || ${JSON.stringify(cambios)}::jsonb`;
-  // Toda flecha despierta al cobro mudo; `extra` lleva el motivo y la hora del cobro.
-  const mover = (de: EstadoSimulado[], a: EstadoSimulado, cambios: { amountCents?: number; extra?: Extra } = {}) =>
+  /**
+   * Un intento rechazado más al final de `extra.rechazos`, en la misma sentencia (caso 43): la consulta los da todos. Va
+   * después de `fundir`, así que `extra.rechazos` es la lista de antes de esta sentencia.
+   */
+  const sumarRechazo = (r: { intento: string; motivo: MotivoRechazo }) =>
+    sql`jsonb_build_object('rechazos', coalesce(${simulatedCharge.extra} -> 'rechazos', '[]'::jsonb) || ${JSON.stringify([r])}::jsonb)`;
+  // Toda flecha despierta al cobro mudo; `extra` lleva el motivo y la hora del cobro, y el intento rechazado si lo hay.
+  const mover = (de: EstadoSimulado[], a: EstadoSimulado, cambios: { amountCents?: number; extra?: Extra; rechazo?: { intento: string; motivo: MotivoRechazo } } = {}) =>
     db
       .update(simulatedCharge)
-      .set({ status: a, updatedAt: now, ...(cambios.amountCents !== undefined && { amountCents: cambios.amountCents }), extra: fundir({ ...cambios.extra, mudo: false }) })
+      .set({
+        status: a,
+        updatedAt: now,
+        ...(cambios.amountCents !== undefined && { amountCents: cambios.amountCents }),
+        extra: cambios.rechazo ? sql`${fundir({ ...cambios.extra, mudo: false })} || ${sumarRechazo(cambios.rechazo)}` : fundir({ ...cambios.extra, mudo: false }),
+      })
       .where(and(eq(simulatedCharge.ref, fila.ref), inArray(simulatedCharge.status, de)));
   const ahora = now.toISOString();
   const conHora = (cobradoEn: string) => ({ extra: { cobradoEn } });
@@ -379,12 +410,12 @@ export async function accionSimulada(
       return mandar({ ...delCobro, tipo: 'cobro.en_proceso' });
     case 'rechazar_intento': {
       const intento = `sim-intento-${randomUUID()}`;
-      await mover(vivo, 'pendiente', { extra: { motivo, intento } });
+      await mover(vivo, 'pendiente', { extra: { motivo, intento }, rechazo: { intento, motivo } });
       return mandar({ ...delCobro, tipo: 'cobro.rechazado', motivo, intento });
     }
     case 'rechazar': {
       const intento = `sim-intento-${randomUUID()}`;
-      await mover(vivo, 'fallido', { extra: { motivo, intento } });
+      await mover(vivo, 'fallido', { extra: { motivo, intento }, rechazo: { intento, motivo } });
       return mandar({ ...delCobro, tipo: 'cobro.fallido', motivo, intento });
     }
     case 'vencer':

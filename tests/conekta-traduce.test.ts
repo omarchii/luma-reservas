@@ -375,3 +375,37 @@ describe('el intento rechazado: el id del cargo (caso 43; F1, Fable 1 y duda 6)'
     expect(estadoDeOrden(orden({ payment_status: 'pending_payment' }, [rechazado({ id: '' })]))).not.toHaveProperty('intento');
   });
 });
+
+describe('todos los cargos rechazados de la orden, con su id (caso 43; F1, segunda vuelta, hallazgo 3)', () => {
+  const rechazado = (o: Record<string, unknown> = {}) => cargo({ id: 'chr_9', status: 'declined', paid_at: null, failure_code: 'insufficient_funds', created_at: 20, ...o });
+  const viejo = rechazado({ id: 'chr_0', failure_code: 'card_declined', created_at: 10 });
+  const ambos = [
+    { intento: 'chr_0', codigoFallo: 'banco' },
+    { intento: 'chr_9', codigoFallo: 'fondos' },
+  ];
+
+  it('la consulta con la orden viva o muerta: los dos, del más viejo al más nuevo, cada uno con su motivo', () => {
+    expect(estadoDeOrden(orden({ payment_status: 'pending_payment' }, [rechazado(), viejo]))).toMatchObject({ estado: 'pendiente', intento: 'chr_9', rechazos: ambos });
+    expect(estadoDeOrden(orden({ payment_status: 'declined' }, [viejo, rechazado()]))).toMatchObject({ estado: 'fallido', intento: 'chr_9', rechazos: ambos });
+  });
+
+  it('el order.declined también los trae', () => {
+    expect(avisoDeConekta(evento('order.declined', orden({ payment_status: 'declined' }, [viejo, rechazado()])))).toMatchObject({ tipo: 'cobro.fallido', intento: 'chr_9', rechazos: ambos });
+  });
+
+  it('un cargo rechazado sin id (no se sabe si lo trae): sin lista, solo el último como antes', () => {
+    const r = estadoDeOrden(orden({ payment_status: 'pending_payment' }, [rechazado(), rechazado({ id: undefined, created_at: 10 })]));
+    expect(r).toMatchObject({ estado: 'pendiente', intento: 'chr_9' });
+    expect(r).not.toHaveProperty('rechazos');
+  });
+
+  it('un cargo pagado o cancelado no entra en la lista; sin cargos rechazados no hay lista', () => {
+    const cancelado = cargo({ id: 'chr_5', status: 'canceled', paid_at: null, created_at: 30 });
+    expect(avisoDeConekta(evento('order.canceled', orden({ payment_status: 'canceled' }, [viejo, cancelado])))).toMatchObject({ tipo: 'cobro.fallido', rechazos: [{ intento: 'chr_0', codigoFallo: 'banco' }] });
+    expect(avisoDeConekta(evento('order.canceled', orden({ payment_status: 'canceled' }, [cancelado])))).not.toHaveProperty('rechazos');
+  });
+
+  it('el charge.declined es de un solo cargo: sin lista', () => {
+    expect(avisoDeConekta(evento('charge.declined', rechazado()))).not.toHaveProperty('rechazos');
+  });
+});

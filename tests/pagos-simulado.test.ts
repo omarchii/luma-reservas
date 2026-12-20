@@ -221,6 +221,32 @@ describe('acciones sobre un cobro', () => {
     expect(await sim.consultarCobro({ referencia })).not.toHaveProperty('intento');
   });
 
+  it('varios intentos rechazados en el mismo cobro: la consulta los trae todos, del primero al último, cada uno con su motivo (caso 43)', async () => {
+    const { referencia } = await sim.crearCobro(pedido());
+    const b = buzon();
+    await accionSimulada(db, { ref: referencia, accion: 'rechazar_intento', motivo: 'fondos' }, b.enviar, NOW);
+    await accionSimulada(db, { ref: referencia, accion: 'rechazar_intento', motivo: 'datos' }, b.enviar, NOW);
+    const [uno, dos] = b.leidos();
+    expect(await sim.consultarCobro({ referencia })).toMatchObject({
+      estado: 'pendiente',
+      codigoFallo: 'datos',
+      intento: dos.intento,
+      rechazos: [
+        { intento: uno.intento, codigoFallo: 'fondos' },
+        { intento: dos.intento, codigoFallo: 'datos' },
+      ],
+    });
+    await accionSimulada(db, { ref: referencia, accion: 'rechazar', motivo: 'banco' }, b.enviar, NOW);
+    const tres = b.leidos()[2];
+    expect((await sim.consultarCobro({ referencia })).rechazos).toEqual([
+      { intento: uno.intento, codigoFallo: 'fondos' },
+      { intento: dos.intento, codigoFallo: 'datos' },
+      { intento: tres.intento, codigoFallo: 'banco' },
+    ]);
+    await accionSimulada(db, { ref: referencia, accion: 'pagar' }, b.enviar, NOW);
+    expect(await sim.consultarCobro({ referencia })).not.toHaveProperty('rechazos');
+  });
+
   it('rechazar_intento sin motivo es tecnico; también desde en proceso', async () => {
     const { referencia } = await sim.crearCobro(pedido());
     const b = buzon();
@@ -339,7 +365,7 @@ describe('acciones repetidas o a la vez', () => {
     const { referencia } = await sim.crearCobro(pedido());
     await accionSimulada(db, { ref: referencia, accion: 'rechazar_intento', motivo: 'banco' }, buzon().enviar, NOW);
     await accionSimulada(db, { ref: referencia, accion: 'no_contestar' }, buzon().enviar, NOW);
-    expect((await fila(referencia)).extra).toEqual({ motivo: 'banco', intento: expect.stringMatching(/^sim-intento-/), mudo: true });
+    expect((await fila(referencia)).extra).toEqual({ motivo: 'banco', intento: expect.stringMatching(/^sim-intento-/), mudo: true, rechazos: [{ intento: expect.stringMatching(/^sim-intento-/), motivo: 'banco' }] });
   });
 
   it('consultarCobro por el id del pago con dos cobros (tarjeta y SPEI): el más nuevo', async () => {

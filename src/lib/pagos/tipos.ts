@@ -11,6 +11,12 @@ import type { EventType, MotivoRechazo, Provider } from '@/db/schema';
 export type DetallePago = { marca?: string; ultimos4?: string; cartera?: 'apple_pay' | 'google_pay'; meses?: number };
 
 /**
+ * Un intento rechazado de un cobro, con el id que le da la pasarela (Conekta: el del cargo; el simulado: el suyo) y su
+ * motivo traducido. Ver `rechazos` en `AvisoNormalizado` y `EstadoCobro`.
+ */
+export type RechazoDeCobro = { intento: string; codigoFallo: MotivoRechazo };
+
+/**
  * Un aviso de la pasarela, ya traducido (spec §6). `pagoId` y `reembolsoId` son nuestros ids, de los metadatos del cobro.
  * Un aviso que mueve dinero nunca queda como `otro` a secas: si el conductor no lo sabe traducir, lo deja en `otro` con
  * `mueveDinero: true`, y la aplicación lo deja `no_cuadra` y en «Por revisar» (spec §7).
@@ -36,6 +42,12 @@ export type AvisoNormalizado = {
    * Sin él, el rechazo del aviso se separa solo por su fila de `gateway_event`.
    */
   intento?: string | null;
+  /**
+   * Todos los intentos rechazados del cobro, del más viejo al más nuevo, cada uno con su id (caso 43; F1, segunda vuelta,
+   * hallazgo 3). Solo si la pasarela da la lista entera de intentos y cada rechazado trae su id; si no, no viene y cuenta
+   * solo `intento`: no se sabe si hubo otros. Opcional: quien no la lee sigue igual.
+   */
+  rechazos?: RechazoDeCobro[];
 };
 
 /**
@@ -63,6 +75,8 @@ export type EstadoCobro = {
   codigoFallo: MotivoRechazo | null;
   /** El intento rechazado que trae `codigoFallo`, si la pasarela lo dice (el mismo que el de su aviso; caso 43). */
   intento?: string | null;
+  /** Todos los intentos rechazados del cobro, como en `AvisoNormalizado.rechazos`: solo con la lista entera y sus ids. */
+  rechazos?: RechazoDeCobro[];
 };
 
 export type EstadoReembolso = { estado: 'pendiente' | 'hecho' | 'fallido' | 'no_existe'; referencia: string | null; codigoFallo: string | null };

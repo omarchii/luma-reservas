@@ -1,5 +1,5 @@
 import type { MotivoRechazo } from '@/db/schema';
-import { FirmaInvalidaError, type AvisoNormalizado, type DetallePago, type EstadoCobro, type OrigenesPasarela } from './tipos';
+import { FirmaInvalidaError, type AvisoNormalizado, type DetallePago, type EstadoCobro, type OrigenesPasarela, type RechazoDeCobro } from './tipos';
 
 /**
  * Lo que dice Conekta, traducido a lo que entiende el 3a. Puro: sin red ni base.
@@ -133,6 +133,21 @@ const rechazadoDe = (cargos: Obj[]) => {
   const ultimo = ultimoDe(cargos);
   return ultimo && RECHAZADOS.has(String(ultimo.status)) ? ultimo : null;
 };
+/**
+ * Todos los cargos rechazados de la orden, del más viejo al más nuevo, cada uno con su id y su motivo (caso 43; F1,
+ * segunda vuelta, hallazgo 3): con dos rechazos en la misma orden, la consulta que llega después del segundo los cuenta
+ * los dos, y no solo el último. Solo con la lista de cargos entera (`cargosDe`) y con el id de cada rechazado: si la lista
+ * viene cortada o falta, o un rechazado no trae id, **no se sabe** si hubo otros y no se da (cuenta solo `intento`, el del
+ * último, como antes). Ni que la orden traiga todos sus cargos ni que cada cargo traiga `id` está escrito (investigación,
+ * renglones 4 y 12): Q4a lo mira con dos tarjetas rechazadas en la misma orden.
+ */
+function rechazosDe({ cargos, completa }: { cargos: Obj[]; completa: boolean }): { rechazos?: RechazoDeCobro[] } {
+  if (!completa) return {};
+  const rechazados = cargos.filter((c) => RECHAZADOS.has(String(c.status)));
+  if (rechazados.length === 0 || rechazados.some((c) => !texto(c.id))) return {};
+  const enOrden = [...rechazados].sort((a, b) => (entero(a.created_at) ?? 0) - (entero(b.created_at) ?? 0));
+  return { rechazos: enOrden.map((c) => ({ intento: texto(c.id)!, codigoFallo: motivoDeConekta(c.failure_code) })) };
+}
 function motivoDeOrden(cargos: Obj[], status: unknown): MotivoRechazo | null {
   const ultimo = ultimoDe(cargos);
   if (ultimo && RECHAZADOS.has(String(ultimo.status))) return motivoDeConekta(ultimo.failure_code);
@@ -170,11 +185,11 @@ export function estadoDeOrden(orden: unknown): EstadoCobro {
   // Sin lista completa, no se sabe si hay un cargo vivo: en proceso (nunca vencido, fallido ni pendiente; `cargosDe`).
   if (hayVivo(lista)) return { ...base, estado: 'en_proceso', detalle: detalleDe(cargos.find(cargoVivo) ?? null) };
   if (status === 'expired') return { ...base, estado: 'vencido' };
-  if (MUERTA.has(String(status))) return { ...base, estado: 'fallido', detalle: detalleDe(ultimo), codigoFallo: motivoDeOrden(cargos, status), ...conIntento(rechazadoDe(cargos)) };
+  if (MUERTA.has(String(status))) return { ...base, estado: 'fallido', detalle: detalleDe(ultimo), codigoFallo: motivoDeOrden(cargos, status), ...conIntento(rechazadoDe(cargos)), ...rechazosDe(lista) };
   // Sin cargos, solo `pending_payment` dice que nadie ha intentado pagar. Un estado desconocido o ausente no lo dice:
   // en proceso, para que se consulte y no se cierre (revisión aparte de Q1, punto 3).
   if (cargos.length === 0) return { ...base, estado: status === 'pending_payment' ? 'pendiente' : 'en_proceso' };
-  if (ultimo && RECHAZADOS.has(String(ultimo.status))) return { ...base, estado: 'pendiente', detalle: detalleDe(ultimo), codigoFallo: motivoDeConekta(ultimo.failure_code), ...conIntento(ultimo) };
+  if (ultimo && RECHAZADOS.has(String(ultimo.status))) return { ...base, estado: 'pendiente', detalle: detalleDe(ultimo), codigoFallo: motivoDeConekta(ultimo.failure_code), ...conIntento(ultimo), ...rechazosDe(lista) };
   return { ...base, estado: 'en_proceso', detalle: detalleDe(ultimo) };
 }
 
@@ -232,7 +247,7 @@ export function avisoDeConekta(evento: unknown): AvisoNormalizado {
         if (tipo === 'order.expired') return { ...deOrden, tipo: 'cobro.vencido' };
         // Su intento es el del último cargo rechazado: el mismo que el `charge.declined` de ese cargo, si Conekta manda los
         // dos (duda 6, no se sabe): así cuentan 1 en cualquier orden (`anotarRechazoTx`).
-        return { ...deOrden, tipo: 'cobro.fallido', detalle: detalleDe(ultimoDe(cargos)), codigoFallo: motivoDeOrden(cargos, dato.payment_status), ...conIntento(rechazadoDe(cargos)) };
+        return { ...deOrden, tipo: 'cobro.fallido', detalle: detalleDe(ultimoDe(cargos)), codigoFallo: motivoDeOrden(cargos, dato.payment_status), ...conIntento(rechazadoDe(cargos)), ...rechazosDe(lista) };
       }
       case 'order.refunded':
       case 'order.partially_refunded': {
