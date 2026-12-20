@@ -1,4 +1,4 @@
-import { and, asc, count, eq, inArray, isNull } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, type SQL } from 'drizzle-orm';
 import type { Db, DbOrTx, Tx } from '@/db';
 import {
   gatewayEvent,
@@ -8,6 +8,8 @@ import {
   sale,
   saleLine,
   student,
+  teamMember,
+  user,
   type EventType,
   type PaymentMethod,
   type PaymentStatus,
@@ -17,10 +19,11 @@ import {
   type SaleStatus,
 } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
+import { coachShortName } from '@/lib/booking/coach-name';
 import { inBookingTx } from '@/lib/booking/core';
 import { dineroDeVenta, type DineroDeVenta } from '@/lib/dinero/disponible';
 import { puede, type Equipo } from '@/lib/equipo/acceso';
-import { UserFacingError } from '@/lib/errors';
+import { ConflictError, UserFacingError } from '@/lib/errors';
 import { formatMXN } from '@/lib/formato-dinero';
 import { conductorDe } from '@/lib/pagos/conductores';
 import { consultaGuardada } from '@/lib/pagos/tipos';
@@ -29,7 +32,7 @@ import { isUuid, sinTextoVisible } from '@/lib/validation';
 /*
  * «Por revisar» (spec del dinero, §7; decisión 10; B2, B3, B5, I8): el dinero que no se pudo anotar como una venta
  * normal. Cada cosa es una fila de `money_review` que nace en la misma transacción que su causa y no sale sola: sale
- * cuando Gerencia la marca «Ya lo revisé» (E1b). La pantalla llega con el 3b.
+ * cuando Gerencia la marca «Ya lo revisé» (E1b). La pantalla es la de H7 (`/panel/por-revisar`).
  */
 
 /** Lo que causa una cosa de «Por revisar» (spec §7, la tabla). */
@@ -83,7 +86,8 @@ export type CosaPorRevisar = {
     alumna: { id: string; nombre: string } | null;
     disponibleCents: number;
     /**
-     * Anulada: todo lo disponible (B3). Un reembolso que no salió: su monto menos lo que ya lo vuelve a pedir (sus
+     * Anulada, o cancelada con un pago de más (el pago tardío de una compra que se cerró): todo lo disponible (B3; revisión
+     * del plan de las pantallas, 1). Un reembolso que no salió: su monto menos lo que ya lo vuelve a pedir (sus
      * reintentos que no fallaron), sin pasar de lo disponible. Lo demás: lo que pasa de su total.
      */
     porDevolverCents: number;
@@ -92,8 +96,15 @@ export type CosaPorRevisar = {
   } | null;
   pago: { id: string; montoCents: number; method: PaymentMethod; status: PaymentStatus; referencia: string | null; excess: boolean } | null;
   renglon: { id: string; nombre: string; problema: string | null } | null;
-  /** Con el reembolso que lo vuelve a pedir (`retry_of`), el más nuevo. */
-  reembolso: { id: string; montoCents: number; status: RefundStatus; referencia: string | null; reintento: { id: string; status: RefundStatus } | null } | null;
+  /** Con el reembolso que lo vuelve a pedir (`retry_of`), el más nuevo, y cuándo se pidió (`created_at`: «Pedida el…»). */
+  reembolso: {
+    id: string;
+    montoCents: number;
+    status: RefundStatus;
+    referencia: string | null;
+    reintento: { id: string; status: RefundStatus } | null;
+    pedidoEn: Date;
+  } | null;
   aviso: {
     id: string;
     /** El id del aviso en la pasarela (`event_id`; `consulta:<pagoId>` en una consulta del reloj): para buscarlo allá. */
@@ -108,7 +119,19 @@ export type CosaPorRevisar = {
     /** La referencia y el monto que trae el aviso (de `raw`, como lo lee su conductor); null si ya no se puede leer. */
     referencia: string | null;
     montoCents: number | null;
+    /** Cuándo lo vuelve a intentar el reloj (`next_try_at`); null si ya no lo intenta. */
+    siguienteIntento: Date | null;
   } | null;
+};
+
+/** Una cosa ya revisada («Ya revisado», H7): la misma cosa, con quién la revisó, cuándo y su nota. */
+export type CosaRevisada = CosaPorRevisar & {
+  revision: {
+    nota: string;
+    /** El nombre corto de quien la revisó (`nombreDeQuienReviso`). */
+    porNombre: string;
+    en: Date;
+  };
 };
 
 const ids = (xs: (string | null)[]): string[] => [...new Set(xs.filter((x): x is string => x !== null))];
@@ -138,7 +161,58 @@ function datosDelAviso(db: DbOrTx, a: { provider: string; eventId: string; raw: 
 export async function porRevisar(db: Db, e: Equipo): Promise<CosaPorRevisar[]> {
   puede(e, 'caja.ingresos');
   // Una sola lectura (repeatable read, sin escribir): cada fila y el dinero de su venta salen de la misma foto de la base.
-  return db.transaction((tx) => leerPorRevisar(tx), { isolationLevel: 'repeatable read', accessMode: 'read only' });
+  return db.transaction(async (tx) => armarCosas(tx, await filasDonde(tx, isNull(moneyReview.reviewedAt), [asc(moneyReview.createdAt), asc(moneyReview.id)])), {
+    isolationLevel: 'repeatable read',
+    accessMode: 'read only',
+  });
+}
+
+/**
+ * Lo ya revisado («Ya revisado», H7), de lo más reciente a lo más viejo por «Ya lo revisé» (`reviewed_at`), hasta
+ * `limite`. El mismo permiso, la misma lectura y la misma cosa que `porRevisar`, más quién, cuándo y su nota. Sin índice
+ * propio para `reviewed_at desc`: son pocas filas (se anota en el plan).
+ */
+export async function yaRevisadas(db: Db, e: Equipo, opts: { limite: number }): Promise<CosaRevisada[]> {
+  puede(e, 'caja.ingresos');
+  const limite = Math.max(1, Math.floor(opts.limite));
+  return db.transaction(
+    async (tx) => {
+      const filas = await filasDonde(tx, isNotNull(moneyReview.reviewedAt), [desc(moneyReview.reviewedAt), desc(moneyReview.id)], limite);
+      const cosas = await armarCosas(tx, filas);
+      const nombres = await nombresDeQuienReviso(tx, ids(filas.map((f) => f.reviewedBy)));
+      return cosas.map((c, i) => {
+        const f = filas[i];
+        // money_review_reviewed_check: con `reviewed_at`, también `reviewed_by` y `review_note`.
+        return { ...c, revision: { nota: f.reviewNote!, porNombre: nombres.get(f.reviewedBy!) ?? COMO_FIRMA_SOPORTE, en: f.reviewedAt! } };
+      });
+    },
+    { isolationLevel: 'repeatable read', accessMode: 'read only' },
+  );
+}
+
+/** Cómo firma Soporte ante el estudio al revisar (`reviewerName`, audit.ts). */
+const COMO_FIRMA_SOPORTE = 'Gerencia';
+
+/**
+ * El nombre corto de quien revisó, por id de cuenta (`reviewed_by` es `user.id`): el de su ficha de coach si la tiene
+ * (`coachShortName`), si no, la primera palabra de su nombre (el mismo que el saludo del Inicio, `saludoBase`). Soporte
+ * firma como «Gerencia» (`reviewerName`). Una cuenta que no se encuentra (las cuentas no se borran) queda como Soporte.
+ */
+async function nombresDeQuienReviso(tx: DbOrTx, userIds: string[]): Promise<Map<string, string>> {
+  const filas = await traer(userIds, (x) =>
+    tx
+      .select({ id: user.id, name: user.name, support: user.support, ficha: teamMember.name })
+      .from(user)
+      .leftJoin(teamMember, and(eq(teamMember.userId, user.id), isNull(teamMember.removedAt)))
+      .where(inArray(user.id, x))
+      .orderBy(asc(teamMember.sortOrder), asc(teamMember.id)),
+  );
+  const nombres = new Map<string, string>();
+  for (const u of filas) {
+    if (nombres.has(u.id)) continue;
+    nombres.set(u.id, u.support ? COMO_FIRMA_SOPORTE : u.ficha ? coachShortName(u.ficha) : (u.name.trim().split(/\s+/)[0] || COMO_FIRMA_SOPORTE));
+  }
+  return nombres;
 }
 
 /**
@@ -151,8 +225,15 @@ export async function cuantasPorRevisar(db: DbOrTx, e: Equipo): Promise<number> 
   return n;
 }
 
-async function leerPorRevisar(tx: Tx): Promise<CosaPorRevisar[]> {
-  const filas = await tx.select().from(moneyReview).where(isNull(moneyReview.reviewedAt)).orderBy(asc(moneyReview.createdAt), asc(moneyReview.id));
+type FilaRevisar = typeof moneyReview.$inferSelect;
+
+async function filasDonde(tx: Tx, donde: SQL, orden: SQL[], limite?: number): Promise<FilaRevisar[]> {
+  const q = tx.select().from(moneyReview).where(donde).orderBy(...orden);
+  return limite === undefined ? await q : await q.limit(limite);
+}
+
+/** Cada fila con cómo está hoy su dinero, en el orden en que llegan (el armado de `porRevisar` y de `yaRevisadas`). */
+async function armarCosas(tx: Tx, filas: FilaRevisar[]): Promise<CosaPorRevisar[]> {
   if (filas.length === 0) return [];
 
   const avisos = porId(await traer(ids(filas.map((f) => f.gatewayEventId)), (x) => tx.select().from(gatewayEvent).where(inArray(gatewayEvent.id, x))));
@@ -209,7 +290,8 @@ async function leerPorRevisar(tx: Tx): Promise<CosaPorRevisar[]> {
     const v = ventas.get(f.saleId ?? p?.saleId ?? r?.saleId ?? '');
     const d = v ? dinero.get(v.id) : undefined;
     const porDevolver = (venta: NonNullable<typeof v>, dd: DineroDeVenta): number => {
-      if (venta.status === 'anulada') return dd.disponibleCents;
+      // Anulada (B3), o cancelada con un pago de más: nada de lo que entró se entregó (revisión del plan de las pantallas, 1).
+      if (venta.status === 'anulada' || venta.status === 'cancelada') return dd.disponibleCents;
       // Un reembolso que no salió se le sigue debiendo, menos lo que ya lo vuelve a pedir (revisión del dinero 2, hallazgo 2).
       if (f.kind === 'reembolso_fallido' && r) return Math.max(0, Math.min(dd.disponibleCents, r.amountCents - (yaPedido.get(r.id) ?? 0)));
       return Math.max(0, dd.disponibleCents - venta.totalCents);
@@ -232,7 +314,9 @@ async function leerPorRevisar(tx: Tx): Promise<CosaPorRevisar[]> {
           : null,
       pago: p ? { id: p.id, montoCents: p.amountCents, method: p.method, status: p.status, referencia: p.providerRef, excess: p.excess } : null,
       renglon: l ? { id: l.id, nombre: l.name, problema: l.deliveryIssue } : null,
-      reembolso: r ? { id: r.id, montoCents: r.amountCents, status: r.status, referencia: r.providerRef, reintento: reintentos.get(r.id) ?? null } : null,
+      reembolso: r
+        ? { id: r.id, montoCents: r.amountCents, status: r.status, referencia: r.providerRef, reintento: reintentos.get(r.id) ?? null, pedidoEn: r.createdAt }
+        : null,
       aviso: a
         ? {
             id: a.id,
@@ -244,6 +328,7 @@ async function leerPorRevisar(tx: Tx): Promise<CosaPorRevisar[]> {
             intentos: a.attempts,
             recibido: a.receivedAt,
             ...datosDelAviso(tx, a),
+            siguienteIntento: a.nextTryAt,
           }
         : null,
     };
@@ -251,13 +336,14 @@ async function leerPorRevisar(tx: Tx): Promise<CosaPorRevisar[]> {
 }
 
 export const NOTA_MAX = 280;
-/** Provisional (decisión 4): Fable lo revisa con la pantalla de «Por revisar» del 3b. */
+/**
+ * La hoja «Ya lo revisé» no enseña NOTA_VACIA ni NOTA_LARGA: apaga «Guardar» antes, con la nota vacía o larga, y enseña
+ * el texto del dibujo (revisión del plan de las pantallas, 4). Quedan para quien llame sin la hoja.
+ */
 export const NOTA_VACIA = 'Escribe qué se hizo.';
-/** Provisional (decisión 4). */
+/** Ver NOTA_VACIA. */
 export const NOTA_LARGA = `Es muy largo. Usa hasta ${NOTA_MAX} letras.`;
 const NO_ESTA = 'No encontramos lo que buscas.';
-
-type FilaRevisar = typeof moneyReview.$inferSelect;
 
 /** La frase de la bitácora (spec §15: «Revisó el aviso de la pasarela: …»; las demás, provisionales). */
 async function fraseDe(tx: Tx, f: FilaRevisar, nota: string): Promise<string> {
@@ -280,7 +366,9 @@ async function fraseDe(tx: Tx, f: FilaRevisar, nota: string): Promise<string> {
 
 /**
  * «Ya lo revisé» (spec §7): pide `caja.reembolsar` (cierra algo de dinero; solo Gerencia, sin permiso nuevo). Se anota
- * una sola vez; la segunda no hace nada. Sobre un aviso en `error` lo cierra (`processed_at`): el reloj ya no lo
+ * una sola vez: si la misma persona la vuelve a marcar (doble toque), no hace nada; si ya la revisó otra, lanza
+ * `ConflictError` («Ximena ya lo revisó.», texto aprobado en ELECCIONES-COMPRA, respuestas del usuario, 3) sin cambiar
+ * nada, y la hoja quita la tarjeta. Sobre un aviso en `error` lo cierra (`processed_at`): el reloj ya no lo
  * reintenta, y si después se corrige el programa no vuelve a entregar.
  */
 export async function yaLoRevise(db: Db, e: Equipo, input: { id: string; nota: string }, now: Date): Promise<void> {
@@ -297,7 +385,11 @@ export async function yaLoRevise(db: Db, e: Equipo, input: { id: string; nota: s
       await tx.select({ id: gatewayEvent.id }).from(gatewayEvent).where(eq(gatewayEvent.id, vista.gatewayEventId)).for('no key update');
     }
     const [f] = await tx.select().from(moneyReview).where(eq(moneyReview.id, input.id)).for('no key update');
-    if (f.reviewedAt) return;
+    if (f.reviewedAt) {
+      if (f.reviewedBy === actor.id) return;
+      const quien = (await nombresDeQuienReviso(tx, ids([f.reviewedBy]))).get(f.reviewedBy ?? '') ?? COMO_FIRMA_SOPORTE;
+      throw new ConflictError(`${quien} ya lo revisó.`);
+    }
     if (f.kind === 'aviso_error' && f.gatewayEventId) {
       await tx.update(gatewayEvent).set({ processedAt: now }).where(and(eq(gatewayEvent.id, f.gatewayEventId), isNull(gatewayEvent.processedAt)));
     }

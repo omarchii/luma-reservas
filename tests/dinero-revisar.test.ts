@@ -2,11 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { auditLog, gatewayEvent, moneyReview, sale, saleLine } from '@/db/schema';
-import { NOTA_LARGA, NOTA_VACIA, aRevisarTx, cuantasPorRevisar, porRevisar, yaLoRevise, type Causa } from '@/lib/dinero/revisar';
-import { SIN_PERMISO, type Equipo } from '@/lib/equipo/acceso';
-import { at, makeStudent, makeStudio } from './helpers/booking';
-import { createTestDb } from './helpers/db';
+import { auditLog, gatewayEvent, moneyReview, sale, saleLine, teamMember, user } from '@/db/schema';
+import { NOTA_LARGA, NOTA_VACIA, aRevisarTx, cuantasPorRevisar, porRevisar, yaLoRevise, yaRevisadas, type Causa } from '@/lib/dinero/revisar';
+import { SIN_PERMISO, comoEquipo, type Equipo } from '@/lib/equipo/acceso';
+import { at, makeStudent, makeStudio, type Studio } from './helpers/booking';
+import { createTestDb, makeMember } from './helpers/db';
 import { avisoGuardadoDePrueba, pagoEnLineaPagadoDePrueba, pagoPendienteDePrueba, reembolsoPasarelaDePrueba, ventaAbiertaDePrueba } from './helpers/dinero';
 import { makeEquipo } from './helpers/equipo';
 
@@ -17,12 +17,13 @@ import { makeEquipo } from './helpers/equipo';
 const NOW = at('2026-11-23', '10:00');
 const LUEGO = at('2026-11-23', '12:00');
 let db: Db;
+let studio: Studio;
 let ana: string;
 let gerencia: Equipo;
 let recepcion: Equipo;
 beforeEach(async () => {
   db = await createTestDb();
-  await makeStudio(db);
+  studio = await makeStudio(db);
   ana = await makeStudent(db, 'Ana');
   gerencia = await makeEquipo(db, 'duena');
   recepcion = await makeEquipo(db, 'recepcion');
@@ -156,7 +157,8 @@ describe('porRevisar', () => {
     let [c] = await porRevisar(db, gerencia);
     // Los $500 que no salieron se le siguen debiendo a la alumna (spec §7: «lo que le queda a la venta por devolver»).
     expect(c.venta).toMatchObject({ disponibleCents: 210000, porDevolverCents: 50000, reembolsoPendiente: false });
-    expect(c.reembolso).toEqual({ id: fallido, montoCents: 50000, status: 'fallido', referencia: null, reintento: null });
+    // Cuándo se pidió (`created_at`): «Pedida el sábado 5…» (revisión del plan de las pantallas, 3).
+    expect(c.reembolso).toEqual({ id: fallido, montoCents: 50000, status: 'fallido', referencia: null, reintento: null, pedidoEn: NOW });
     const otra = await reembolsoPasarelaDePrueba(db, { saleId: v.saleId, paymentId: v.paymentId, montoCents: 50000, retryOf: fallido, now: LUEGO });
     [c] = await porRevisar(db, gerencia);
     expect(c.venta).toMatchObject({ disponibleCents: 160000, porDevolverCents: 0, reembolsoPendiente: true });
@@ -189,6 +191,18 @@ describe('porRevisar', () => {
     expect(c.venta).toMatchObject({ status: 'anulada', disponibleCents: 210000, porDevolverCents: 210000 });
   });
 
+  it('en una venta cancelada con un pago de más, todo lo disponible está por devolver (como anulada)', async () => {
+    // La compra que se cerró (otra compra, el tiempo) y cuyo pago llegó después: su venta sigue `cancelada` y el pago
+    // queda de más (respuesta del usuario A1). Armada a mano: no espera al cambio del aviso (T1).
+    const v = await ventaAbiertaDePrueba(db, { studentId: ana, typeKey: '12', minutos: 30, now: NOW, pendiente: { referencia: `ch_${randomUUID().slice(0, 8)}` } });
+    await db.update(sale).set({ status: 'cancelada', closedAt: NOW }).where(eq(sale.id, v.saleId));
+    await pagoEnLineaPagadoDePrueba(db, { paymentId: v.paymentId!, excess: true, now: LUEGO });
+    await alta({ kind: 'pago_de_mas', paymentId: v.paymentId!, saleId: v.saleId });
+    const [c] = await porRevisar(db, gerencia);
+    expect(c.venta).toMatchObject({ status: 'cancelada', totalCents: 210000, disponibleCents: 210000, porDevolverCents: 210000 });
+    expect(c.pago).toMatchObject({ id: v.paymentId, excess: true, status: 'pagado' });
+  });
+
   it('un aviso: si ya se aplicó, su nota y sus intentos; si trae su pago, con su venta', async () => {
     const v = await pagada();
     const ev = await avisoGuardadoDePrueba(db, {
@@ -199,13 +213,20 @@ describe('porRevisar', () => {
     // Su `raw` de prueba no lo lee ningún conductor: referencia y monto quedan vacíos, sin lanzar.
     expect(c.aviso).toEqual({
       id: ev, eventoId: expect.stringMatching(/^ev-/), tipo: 'cobro.pagado', result: 'error', aplicado: false, nota: 'Falla del programa: x', intentos: 2,
-      recibido: NOW, referencia: null, montoCents: null,
+      recibido: NOW, referencia: null, montoCents: null, siguienteIntento: LUEGO,
     });
     expect(c.venta?.id).toBe(v.saleId);
     expect(c.pago?.id).toBe(v.paymentId);
     await db.update(gatewayEvent).set({ processedAt: LUEGO, result: 'aplicado', note: null }).where(eq(gatewayEvent.id, ev));
     [c] = await porRevisar(db, gerencia);
     expect(c.aviso).toMatchObject({ result: 'aplicado', aplicado: true });
+  });
+
+  it('un aviso sin otro intento trae siguienteIntento en null', async () => {
+    const ev = await avisoGuardadoDePrueba(db, { tipo: 'contracargo', result: 'no_cuadra', processedAt: NOW });
+    await alta({ kind: 'aviso_no_cuadra', gatewayEventId: ev });
+    const [c] = await porRevisar(db, gerencia);
+    expect(c.aviso?.siguienteIntento).toBeNull();
   });
 
   it('un aviso enseña de qué cobro es: su id en la pasarela, la referencia y el monto que trae', async () => {
@@ -277,6 +298,32 @@ describe('yaLoRevise', () => {
     ]);
   });
 
+  it('si otra persona ya la revisó: «<Nombre corto> ya lo revisó.» (choque) y no cambia nada', async () => {
+    const f = await unaCosa();
+    const ximena = await makeEquipo(db, 'recepcion', { permissions: ['caja.reembolsar'] });
+    await db.update(user).set({ name: 'Ximena López Ruiz' }).where(eq(user.id, ximena.id));
+    await yaLoRevise(db, ximena, { id: f.id, nota: 'Se le devolvió en caja' }, LUEGO);
+    const otraVez = yaLoRevise(db, gerencia, { id: f.id, nota: 'Otra nota' }, new Date(LUEGO.getTime() + 60_000));
+    // El texto aprobado (ELECCIONES-COMPRA, respuestas del usuario, 3); `conflict` para que la hoja quite la tarjeta.
+    await expect(otraVez).rejects.toMatchObject({ name: 'ConflictError', code: 'conflict', message: 'Ximena ya lo revisó.' });
+    expect((await db.select().from(moneyReview))[0]).toMatchObject({ reviewedBy: ximena.id, reviewedAt: LUEGO, reviewNote: 'Se le devolvió en caja' });
+    expect(await db.select().from(auditLog).where(eq(auditLog.action, 'por_revisar.revisado'))).toHaveLength(1);
+  });
+
+  it('el choque nombra a una coach por su ficha, y a Soporte como Gerencia', async () => {
+    const a = await unaCosa();
+    const v = await pagada('3');
+    await alta({ kind: 'sin_entregar', saleLineId: v.saleLineId, saleId: v.saleId });
+    const b = (await db.select().from(moneyReview).where(eq(moneyReview.kind, 'sin_entregar')))[0];
+    await db.update(teamMember).set({ name: 'Mary Tere' }).where(eq(teamMember.id, studio.coachId));
+    const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId, permissions: ['caja.reembolsar'] });
+    await yaLoRevise(db, coach, { id: a.id, nota: 'Listo' }, LUEGO);
+    await expect(yaLoRevise(db, gerencia, { id: a.id, nota: 'Listo' }, LUEGO)).rejects.toThrow('Mary Tere ya lo revisó.');
+    const soporte = await soporteCon(['caja.reembolsar']);
+    await yaLoRevise(db, soporte, { id: b.id, nota: 'Listo' }, LUEGO);
+    await expect(yaLoRevise(db, gerencia, { id: b.id, nota: 'Listo' }, LUEGO)).rejects.toThrow('Gerencia ya lo revisó.');
+  });
+
   it('un aviso en error queda cerrado: le pone processed_at y su resultado no cambia', async () => {
     const ev = await avisoGuardadoDePrueba(db, { tipo: 'cobro.pagado', result: 'error', attempts: 1, nextTryAt: LUEGO });
     await alta({ kind: 'aviso_error', gatewayEventId: ev });
@@ -321,6 +368,66 @@ describe('yaLoRevise', () => {
     expect(frases).toEqual(
       ['Revisó un paquete sin entregar de Ana: Listo', 'Revisó una devolución de $500 a Ana que no salió: Listo', 'Revisó una devolución de $300 a Ana sin respuesta: Listo'].sort(),
     );
+  });
+});
+
+/** La cuenta de Soporte (sin puesto, oculta para el estudio) con estos permisos. */
+async function soporteCon(permissions: ('caja.reembolsar' | 'caja.ingresos')[]): Promise<Equipo> {
+  const m = await makeMember(db, { role: null, support: true, name: 'Soporte LÜMA', permissions });
+  return comoEquipo(db, { ...m, role: null });
+}
+
+describe('yaRevisadas', () => {
+  it('pide ver los ingresos, como porRevisar', async () => {
+    await expect(yaRevisadas(db, recepcion, { limite: 50 })).rejects.toThrow(SIN_PERMISO);
+    await expect(yaRevisadas(db, await makeEquipo(db, 'recepcion', { permissions: ['caja.reembolsar'] }), { limite: 50 })).rejects.toThrow(SIN_PERMISO);
+    expect(await yaRevisadas(db, await makeEquipo(db, 'recepcion', { permissions: ['caja.ingresos'] }), { limite: 50 })).toEqual([]);
+    expect(await yaRevisadas(db, gerencia, { limite: 50 })).toEqual([]);
+  });
+
+  it('solo las revisadas, de la más reciente a la más vieja por reviewed_at, hasta el límite', async () => {
+    const v = await pagada();
+    const w = await pagada('3');
+    await alta({ kind: 'sin_entregar', saleLineId: v.saleLineId, saleId: v.saleId });
+    await pausa();
+    await alta({ kind: 'sin_entregar', saleLineId: w.saleLineId, saleId: w.saleId });
+    await pausa();
+    await alta({ kind: 'pago_de_mas', paymentId: v.paymentId, saleId: v.saleId }); // sin revisar: no sale
+    const [primera, segunda] = await porRevisar(db, gerencia);
+    // La más vieja de alta se revisa al último: el orden es el de «Ya lo revisé», no el de llegada.
+    await yaLoRevise(db, gerencia, { id: segunda.id, nota: 'Primero' }, LUEGO);
+    await yaLoRevise(db, gerencia, { id: primera.id, nota: 'Después' }, new Date(LUEGO.getTime() + 60_000));
+    const lista = await yaRevisadas(db, gerencia, { limite: 50 });
+    expect(lista.map((c) => c.id)).toEqual([primera.id, segunda.id]);
+    expect(lista.map((c) => c.revision.nota)).toEqual(['Después', 'Primero']);
+    expect((await yaRevisadas(db, gerencia, { limite: 1 })).map((c) => c.id)).toEqual([primera.id]);
+    expect((await porRevisar(db, gerencia)).map((c) => c.kind)).toEqual(['pago_de_mas']);
+  });
+
+  it('trae la misma cosa que porRevisar, más quién, cuándo y su nota', async () => {
+    const v = await pagada();
+    const deMas = await pagoDeMas(v);
+    await alta({ kind: 'pago_de_mas', paymentId: deMas, saleId: v.saleId });
+    const [antes] = await porRevisar(db, gerencia);
+    await db.update(user).set({ name: 'Ximena López' }).where(eq(user.id, gerencia.id));
+    await yaLoRevise(db, gerencia, { id: antes.id, nota: 'Se le devolvió en caja' }, LUEGO);
+    const [c] = await yaRevisadas(db, gerencia, { limite: 50 });
+    expect(c).toEqual({ ...antes, revision: { nota: 'Se le devolvió en caja', porNombre: 'Ximena', en: LUEGO } });
+  });
+
+  it('quién revisó: por su ficha de coach si la tiene; Soporte firma como Gerencia', async () => {
+    const v = await pagada();
+    const w = await pagada('3');
+    await alta({ kind: 'sin_entregar', saleLineId: v.saleLineId, saleId: v.saleId });
+    await pausa();
+    await alta({ kind: 'sin_entregar', saleLineId: w.saleLineId, saleId: w.saleId });
+    const [a, b] = await porRevisar(db, gerencia);
+    // Con tres palabras o más, la ficha da la primera (`coachShortName`), aunque la cuenta se llame de otro modo.
+    await db.update(teamMember).set({ name: 'Valeria de Santiago Ruiz' }).where(eq(teamMember.id, studio.coachId));
+    const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId, permissions: ['caja.reembolsar'] });
+    await yaLoRevise(db, coach, { id: a.id, nota: 'Listo' }, LUEGO);
+    await yaLoRevise(db, await soporteCon(['caja.reembolsar']), { id: b.id, nota: 'Listo' }, new Date(LUEGO.getTime() + 60_000));
+    expect((await yaRevisadas(db, gerencia, { limite: 50 })).map((c) => c.revision.porNombre)).toEqual(['Gerencia', 'Valeria']);
   });
 });
 
