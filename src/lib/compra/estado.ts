@@ -41,6 +41,11 @@ export type EntradaEstado = {
   ofertaViva: boolean;
   /** Una reserva en pie de la alumna en `venta.classId` (la calcula K1); false sin clase. */
   tieneReserva: boolean;
+  /**
+   * La clase ya no empieza a la hora que ella vio al apartar su último lugar (`payment_hold.class_starts_at`; la calcula
+   * quien llama); false sin clase o sin lugar. Fable 2 de F1: con el lugar ya vencido, mover la clase no lo suelta.
+   */
+  claseMovida: boolean;
 };
 
 /**
@@ -110,10 +115,13 @@ export function estadoDeCompra(e: EntradaEstado, now: Date): VistaCompra {
     // `usado` pide el cierre vacío): la reserva en pie de esa clase dice más que el lugar (revisión, hallazgo 6).
     if (lugar?.status === 'usado' || (venta.classId !== null && e.tieneReserva)) return vista('pagada_con_reserva');
     if (venta.classId) {
-      if (lugar && perdioATiempo(lugar, venta.paidAt)) return vista('pagada_perdio_lugar');
+      // Pagó a tiempo, el lugar venció y luego el estudio movió la clase: `reservarAlPagarTx` no reserva a la hora nueva
+      // (`clase_movida`). Se enseña como el lugar soltado por `clase_movida` (spec 3b §5.7), no «perdió el lugar» (Fable 2).
+      const movidaTrasVencer = lugar !== null && perdioATiempo(lugar, venta.paidAt) && e.claseMovida;
+      if (lugar && perdioATiempo(lugar, venta.paidAt) && !movidaTrasVencer) return vista('pagada_perdio_lugar');
       return vista('pagada_clase_pendiente', {
         claseDespues: e.ofertaViva ? 'tomar_mi_lugar' : e.claseConLugar ? 'reservar' : 'elegir_otra',
-        porQuePerdio: porQuePerdioPagada(lugar),
+        porQuePerdio: movidaTrasVencer ? 'clase_movida' : porQuePerdioPagada(lugar),
       });
     }
     return vista('pagada_sin_clase');

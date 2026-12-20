@@ -140,6 +140,8 @@ export async function compraParaAlumna(
       claseConLugar: clase ? await claseConLugar(db, clase, now) : false,
       ofertaViva: venta.classId ? await ofertaViva(db, studentId, venta.classId, now) : false,
       tieneReserva: venta.classId ? await tieneReserva(db, studentId, venta.classId) : false,
+      // La hora de la clase contra la que ella vio al apartar (Fable 2 de F1; `reservarAlPagarTx` compara lo mismo).
+      claseMovida: clase !== null && lugar !== null && clase.startsAt.getTime() !== lugar.classStartsAt.getTime(),
     },
     now,
   );

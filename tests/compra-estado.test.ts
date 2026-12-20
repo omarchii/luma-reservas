@@ -20,6 +20,7 @@ const base = (o: Partial<EntradaEstado> = {}): EntradaEstado => ({
   claseConLugar: false,
   ofertaViva: false,
   tieneReserva: false,
+  claseMovida: false,
   ...o,
 });
 const conClase = (o: Partial<EntradaEstado> = {}) => base({ venta: { status: 'abierta', classId: 'c1', paidAt: null }, ...o });
@@ -49,6 +50,11 @@ const CASOS: [string, EntradaEstado, Partial<VistaCompra>][] = [
   ['pagó tarde, pero ya tenía reserva en esa clase', pagada({ lugar: lugar('vencido', 'tiempo', min(-2)), tieneReserva: true }, min(-1)), { estado: 'pagada_con_reserva' }],
   ['pagada con la clase cancelada por el estudio (caso 20)', pagada({ lugar: lugar('soltado', 'clase_cancelada', min(-2)) }), { estado: 'pagada_clase_pendiente', claseDespues: 'elegir_otra', porQuePerdio: 'clase_cancelada' }],
   ['pagada con la clase movida por el estudio', pagada({ lugar: lugar('soltado', 'clase_movida', min(-2)), claseConLugar: true }), { estado: 'pagada_clase_pendiente', claseDespues: 'reservar', porQuePerdio: 'clase_movida' }],
+  // Fable 2 (F1): pagó a tiempo, el lugar venció y después el estudio movió la clase: lo mismo que con el lugar soltado por
+  // `clase_movida` (la fila de arriba), no «perdió el lugar».
+  ['pagó a tiempo, el lugar venció y luego la movieron (Fable 2)', pagada({ lugar: lugar('vencido', 'tiempo', min(0)), claseMovida: true, claseConLugar: true }, min(-1)), { estado: 'pagada_clase_pendiente', claseDespues: 'reservar', porQuePerdio: 'clase_movida' }],
+  ['pagó a tiempo, la movieron y ya tenía reserva a la hora nueva', pagada({ lugar: lugar('vencido', 'tiempo', min(0)), claseMovida: true, tieneReserva: true }, min(-1)), { estado: 'pagada_con_reserva' }],
+  ['pagó después de que el lugar venció y la movieron: sin razón del estudio, como antes', pagada({ lugar: lugar('vencido', 'tiempo', min(-2)), claseMovida: true }, min(-1)), { estado: 'pagada_clase_pendiente', claseDespues: 'elegir_otra', porQuePerdio: null }],
   ['pagada con el reformer fuera de uso', pagada({ lugar: lugar('soltado', 'reformer_fuera', min(-2)) }), { estado: 'pagada_clase_pendiente', porQuePerdio: 'reformer_fuera' }],
   ['pagada y el lugar lo pasó ella a otra compra: sin razón del estudio', pagada({ lugar: lugar('soltado', 'otra_compra', min(-2)) }), { estado: 'pagada_clase_pendiente', porQuePerdio: null }],
   ['pagada con clase y sin lugar, la clase con lugar', pagada({ claseConLugar: true }), { estado: 'pagada_clase_pendiente', claseDespues: 'reservar' }],

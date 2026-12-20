@@ -75,6 +75,7 @@ export async function recibosDeAlumna(db: DbOrTx, studentId: string, now: Date):
           claseConLugar: false,
           ofertaViva: false,
           tieneReserva: false,
+          claseMovida: false,
         },
         now,
       );
