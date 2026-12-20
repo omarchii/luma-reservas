@@ -146,7 +146,8 @@ export function estadoDeCompra(e: EntradaEstado, now: Date): VistaCompra {
   const cerrada = venta.status === 'vencida' || venta.status === 'cancelada';
   // R15 (DIBUJO-r): cerrada con un pago ya `pagado` y marcado de más. Gana sobre «Confirmando» (aunque otro pago siga en el
   // aire) y sobre «cerrada»: ese dinero sí se cobró y se le devuelve. La anulada (B2) y la pagada siguen arriba como siempre.
-  // Hoy solo la cancelada llega así (`cobroPagadoTx` entrega el pago tardío de una vencida); la vencida va igual por si acaso.
+  // Con `a265222b` (rama del panel) solo la cancelada llega así: `cobroPagadoTx` entrega el pago tardío de una vencida, y sin
+  // ese commit, en esta rama, también entrega el de la cancelada. La vencida va igual por si acaso.
   const deMas = e.pagadoDeMasCents ?? 0;
   if (cerrada && deMas > 0) return vista('cobrada_de_mas', { devolverCents: deMas });
   // Al volver de pagar, un `no_pagado` anotado antes no cuenta: con la pieza abierta, la consulta de cada 15 s anota
