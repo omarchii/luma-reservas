@@ -57,9 +57,18 @@ export function direccionDeCompra(saleId: string, env: Record<string, string | u
  * espera si sigue en proceso o sin respuesta; si la consulta pagada no se pudo aplicar (su fila `consulta:<pagoId>` queda
  * sin `processed_at`), espera aun fuera de ella: la vuelve a aplicar el paso `avisos`. `consultarPago` no distingue una
  * falla pasajera de otra, así que tras cualquier `sin_respuesta` ya no se pregunta en esta vuelta (`vuelta.caida`).
+ * Con `conVencidos` (el paso `lugares`, decisión 17): un pago `vencido` de la venta marcado `en_proceso` o `sin_respuesta`
+ * puede entrar todavía, así que da la gracia sin preguntar (lo consulta `seguimiento`).
  * true: en esta vuelta no se vence.
  */
-async function hayQueEsperar(db: Db, saleId: string, now: Date, enGracia: boolean, vuelta: { caida: boolean }): Promise<boolean> {
+async function hayQueEsperar(
+  db: Db,
+  saleId: string,
+  now: Date,
+  enGracia: boolean,
+  vuelta: { caida: boolean },
+  opts: { conVencidos?: boolean } = {},
+): Promise<boolean> {
   const pendientes = await db
     .select({ id: payment.id, provider: payment.provider, providerRef: payment.providerRef })
     .from(payment)
@@ -88,6 +97,14 @@ async function hayQueEsperar(db: Db, saleId: string, now: Date, enGracia: boolea
     } else if (r.tipo === 'en_proceso') {
       esperar ||= enGracia;
     }
+  }
+  if (!esperar && enGracia && opts.conVencidos) {
+    const [enElAire] = await db
+      .select({ id: payment.id })
+      .from(payment)
+      .where(and(eq(payment.saleId, saleId), eq(payment.status, 'vencido'), inArray(payment.gatewayState, ['en_proceso', 'sin_respuesta'])))
+      .limit(1);
+    if (enElAire) esperar = true;
   }
   return esperar;
 }
@@ -155,14 +172,23 @@ async function vencerVentas(db: Db, now: Date): Promise<number> {
 /**
  * `lugares` (spec 3b, §5.6): los lugares apartados cuya hora pasó. Pregunta por el pago pendiente de su venta con
  * `consultarPago`: si se pagó, ya lo aplicó y la entrega reserva; en proceso o sin respuesta, espera hasta `ESPERA_LUGAR_MS`;
- * si no, el lugar vence y se ofrece. Uno sin pago pendiente (sin referencia y ya vencido, o pagado con la reserva fallida)
- * se cierra sin preguntar. La clase se bloquea antes de cerrarlo (spec 3, §9).
+ * también con un pago `vencido` de su venta todavía en el aire (decisión 17). Si no, el lugar vence y se ofrece. Uno sin
+ * pago pendiente (sin referencia y ya vencido, o pagado con la reserva fallida) se cierra sin preguntar. La clase se
+ * bloquea antes de cerrarlo (spec 3, §9).
  */
 async function lugaresVencidos(db: Db, now: Date): Promise<number> {
   const filas = await db
     .select({ id: paymentHold.id, saleId: paymentHold.saleId, classId: paymentHold.classId, expiresAt: paymentHold.expiresAt })
     .from(paymentHold)
-    .where(and(eq(paymentHold.status, 'apartado'), lte(paymentHold.expiresAt, now)))
+    .where(
+      and(
+        eq(paymentHold.status, 'apartado'),
+        lte(paymentHold.expiresAt, now),
+        // Como en `vencer`: una consulta pagada que no se pudo aplicar la vuelve a aplicar el paso `avisos`, con sus esperas;
+        // mientras tanto su lugar ni se pregunta ni se cierra, y no ocupa el tope (la red de `apartados` lo suelta a los 2 min).
+        sql`not exists (select 1 from "payment" p join "gateway_event" g on g.event_id = 'consulta:' || p.id::text where p.sale_id = ${paymentHold.saleId} and p.status = 'pendiente' and g.processed_at is null)`,
+      ),
+    )
     .orderBy(asc(paymentHold.expiresAt), asc(paymentHold.id))
     .limit(TOPE_POR_VUELTA);
   const vuelta = { caida: false };
@@ -170,7 +196,7 @@ async function lugaresVencidos(db: Db, now: Date): Promise<number> {
   for (const h of filas) {
     try {
       const enGracia = now.getTime() < h.expiresAt.getTime() + ESPERA_LUGAR_MS;
-      if (await hayQueEsperar(db, h.saleId, now, enGracia, vuelta)) continue;
+      if (await hayQueEsperar(db, h.saleId, now, enGracia, vuelta, { conVencidos: true })) continue;
       // Si la consulta ya lo aplicó y reservó, el lugar es `usado` y cerrarLugarTx devuelve false.
       const cerrado = await inBookingTx(db, async (tx) => {
         await lockClass(tx, h.classId);
@@ -193,8 +219,9 @@ export const SEGUIR_HASTA_MS = DIA;
  * `seguimiento` (spec 3b, §6.6): todo pago `vencido` marcado `en_proceso` o `sin_respuesta` (no solo el último de su venta,
  * decisión 14), cada 10 minutos hasta 24 horas desde la hora de su venta. Se consulta con `consultarVencido` (decisión 15):
  * lo pagado lo aplica, un cobro vivo lo cancela allá y lo que la pasarela no confirma lo deja marcado. Pasadas las 24 horas
- * ya no se pregunta ni se crea nada en «Por revisar»: un pago tardío llega por su aviso (spec 3 §7). Tras una falla de la
- * pasarela, en esta vuelta los demás se anotan sin llamar (`sinPreguntar`), que les mueve `checked_at` diez minutos.
+ * ya no se pregunta ni se crea nada en «Por revisar»: un pago tardío llega por su aviso (spec 3 §7). Al primer
+ * `sin_respuesta` la vuelta corta (decisión 18, como el plan): los demás guardan su `checked_at` viejo y su marca, y van
+ * primeros en la vuelta siguiente; el que no contestó queda con la hora de ahora y pasa al final del orden.
  */
 async function seguirCobros(db: Db, now: Date): Promise<number> {
   const filas = await db
@@ -212,25 +239,20 @@ async function seguirCobros(db: Db, now: Date): Promise<number> {
     )
     .orderBy(asc(payment.checkedAt), asc(payment.id))
     .limit(TOPE_POR_VUELTA);
-  let caida = false;
   let preguntados = 0;
   for (const p of filas) {
     try {
-      if (caida) {
-        await consultarVencido(db, p.id, now, { sinPreguntar: true });
-        continue;
-      }
       const conductor = conductorDe(db, p.provider as Provider);
       if (!conductor) continue; // sin conductor no se pregunta; lo anotado se queda y la ventana de 24 h sigue corriendo
       const r = await consultarVencido(db, p.id, now, { conductor });
       if (!r) continue;
       if (r.tipo === 'sin_confirmar') {
         // `en_proceso`: contestó. `sin_respuesta`: no contestó a la consulta o a la cancelación; no se insiste en esta vuelta.
+        // También corta un vencido vivo sin referencia propia ni hallada: `consultarPago` lo deja `sin_respuesta` y
+        // `cancelarCobroDe` da false sin anotar (revisión de K2, cuarta vuelta). No hay hambre: su `checked_at` ya es el de
+        // ahora y en la vuelta siguiente va al final. Hoy casi no pasa: los dos conductores traen referencia con `pendiente`.
         const [f] = await db.select({ gatewayState: payment.gatewayState }).from(payment).where(eq(payment.id, p.id));
-        if (f?.gatewayState === 'sin_respuesta') {
-          caida = true;
-          continue;
-        }
+        if (f?.gatewayState === 'sin_respuesta') break;
       }
       preguntados++;
     } catch (e) {

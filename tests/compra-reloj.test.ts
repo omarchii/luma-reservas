@@ -1,12 +1,16 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { booking, payment, paymentHold, receipt, sale, studentPackage } from '@/db/schema';
+import { booking, payment, paymentHold, receipt, sale, studentPackage, waitlistEntry } from '@/db/schema';
+import { book } from '@/lib/booking/book';
 import { runBookingTick } from '@/lib/booking/clock';
+import { grantPackage } from '@/lib/booking/packages';
+import { joinWaitlist } from '@/lib/booking/waitlist';
+import type * as Aplicar from '@/lib/pagos/aplicar';
 import type * as Conductores from '@/lib/pagos/conductores';
 import { runPagosTick } from '@/lib/pagos/reloj';
 import { PasarelaLentaError } from '@/lib/pagos/tipos';
-import { at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
+import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { cobroEs } from './helpers/avisos';
 import { compraDePrueba, type CompraDePruebaInput } from './helpers/compra';
 import { createTestDb } from './helpers/db';
@@ -18,7 +22,7 @@ import { nuevoConductorFalso, type ConductorFalso } from './helpers/pagos-falso'
  * en el aire (`seguimiento`); el de reservas tiene su red (`apartados`). La pasarela es la falsa; `consultarPago` y
  * `consultarVencido` toman `conductorDe` del mismo módulo, así que el mock les llega.
  */
-const h = vi.hoisted(() => ({ conductor: null as unknown }));
+const h = vi.hoisted(() => ({ conductor: null as unknown, fallaAplicar: null as unknown }));
 vi.mock('@/lib/pagos/conductores', async (importOriginal) => {
   const real = await importOriginal<typeof Conductores>();
   const dar = () => {
@@ -26,6 +30,19 @@ vi.mock('@/lib/pagos/conductores', async (importOriginal) => {
     return h.conductor;
   };
   return { ...real, conductorDe: vi.fn(dar), conductorParaCobrar: vi.fn(dar) };
+});
+/* `h.fallaAplicar`: la siguiente `aplicarAvisoTx` lanza eso (una falla del programa), una sola vez: la consulta pagada no se aplica. */
+vi.mock('@/lib/pagos/aplicar', async (importOriginal) => {
+  const real = await importOriginal<typeof Aplicar>();
+  return {
+    ...real,
+    aplicarAvisoTx: vi.fn(async (...args: Parameters<typeof real.aplicarAvisoTx>) => {
+      const falla = h.fallaAplicar;
+      h.fallaAplicar = null;
+      if (falla) throw falla;
+      return real.aplicarAvisoTx(...args);
+    }),
+  };
 });
 
 const NOW = at('2026-11-23', '10:00'); // la hora del lugar
@@ -45,6 +62,7 @@ beforeEach(async () => {
   clase = await makeClass(db, studio, '2026-11-24', '08:00');
   pasarela = nuevoConductorFalso();
   h.conductor = pasarela;
+  h.fallaAplicar = null;
 });
 
 /**
@@ -57,6 +75,20 @@ const estadoLugar = async (id: string) =>
   (await db.select({ status: paymentHold.status, closeReason: paymentHold.closeReason }).from(paymentHold).where(eq(paymentHold.id, id)))[0];
 const pago = async (id: string) =>
   (await db.select({ status: payment.status, gatewayState: payment.gatewayState, checkedAt: payment.checkedAt }).from(payment).where(eq(payment.id, id)))[0];
+/** La clase llena alrededor del lugar de Ana (el reformer 2) y Cris esperando en la fila. Va después de `nueva()`. */
+async function llenaConFila(): Promise<string> {
+  for (const i of [0, 1, 3, 4]) {
+    const s = await makeStudent(db, `B${i}`);
+    await grantPackage(db, SISTEMA, { studentId: s, typeKey: '12' }, min(-9));
+    await book(db, alumna(s), { studentId: s, classId: clase, reformerId: studio.reformers[i].id }, min(-9));
+  }
+  const cris = await makeStudent(db, 'Cris');
+  await grantPackage(db, SISTEMA, { studentId: cris, typeKey: '12' }, min(-9));
+  await joinWaitlist(db, alumna(cris), { studentId: cris, classId: clase }, min(-9));
+  return cris;
+}
+const ofertas = () =>
+  db.select({ studentId: waitlistEntry.studentId, reformerId: waitlistEntry.reformerId }).from(waitlistEntry).where(eq(waitlistEntry.status, 'ofrecida'));
 
 describe('lugares (spec 3b, §5.6)', () => {
   it('antes de su hora no pregunta', async () => {
@@ -66,9 +98,12 @@ describe('lugares (spec 3b, §5.6)', () => {
   });
   it('a su hora, sin pagar: vence por tiempo, se ofrece y el pago anota «no_pagado»', async () => {
     const c = await nueva();
+    const cris = await llenaConFila();
     pasarela.consultarCobro.mockResolvedValue(cobroEs({ estado: 'pendiente', referencia: 'ch_1' }));
+    expect(await ofertas()).toEqual([]);
     expect((await runPagosTick(db, NOW)).lugares).toBe(1);
     expect(await estadoLugar(c.holdId!)).toEqual({ status: 'vencido', closeReason: 'tiempo' });
+    expect(await ofertas()).toEqual([{ studentId: cris, reformerId: studio.reformers[2].id }]);
     expect(await db.select({ gatewayState: payment.gatewayState, checkedAt: payment.checkedAt }).from(payment)).toContainEqual({ gatewayState: 'no_pagado', checkedAt: NOW });
   });
   it('a su hora, la pasarela dice pagado: se aplica y la clase queda reservada', async () => {
@@ -99,12 +134,47 @@ describe('lugares (spec 3b, §5.6)', () => {
     expect(await estadoLugar(c.holdId!)).toMatchObject({ status: 'usado' });
     expect(await db.select({ studentId: booking.studentId, classId: booking.classId }).from(booking)).toEqual([{ studentId: ana, classId: clase }]);
   });
-  it('un lugar cuyo pago ya venció (quinto rechazo) se cierra sin preguntar', async () => {
+  it('un lugar cuyo pago ya venció sin marca (quinto rechazo) se cierra sin preguntar', async () => {
     const c = await nueva();
     await db.update(payment).set({ status: 'vencido', closedAt: min(-1) }).where(eq(payment.id, c.paymentId));
     expect((await runPagosTick(db, NOW)).lugares).toBe(1);
     expect(await estadoLugar(c.holdId!)).toEqual({ status: 'vencido', closeReason: 'tiempo' });
     expect(pasarela.consultarCobro).not.toHaveBeenCalled();
+  });
+  // Decisión 17: un pago vencido marcado en su venta puede entrar todavía; `seguimiento` lo consulta, `lugares` no.
+  it.each(['en_proceso', 'sin_respuesta'] as const)('un pago vencido marcado «%s» en su venta: espera los 2 minutos sin preguntar y luego cierra', async (marca) => {
+    const c = await nueva();
+    await db.update(payment).set({ status: 'vencido', closedAt: min(-1), gatewayState: marca, checkedAt: min(-1) }).where(eq(payment.id, c.paymentId));
+    expect((await runPagosTick(db, NOW)).lugares).toBe(0);
+    expect((await runPagosTick(db, seg(119))).lugares).toBe(0);
+    expect(await estadoLugar(c.holdId!)).toMatchObject({ status: 'apartado' });
+    expect((await runPagosTick(db, min(2))).lugares).toBe(1);
+    expect(await estadoLugar(c.holdId!)).toEqual({ status: 'vencido', closeReason: 'tiempo' });
+    expect(pasarela.consultarCobro).not.toHaveBeenCalled();
+    expect(await pago(c.paymentId)).toMatchObject({ gatewayState: marca, checkedAt: min(-1) });
+  });
+  it('dice pagado pero la consulta no se pudo aplicar: espera aun pasados los 2 minutos', async () => {
+    const c = await nueva();
+    pasarela.consultarCobro.mockResolvedValue(cobroEs({ estado: 'pagado', referencia: 'ch_1', montoCents: c.totalCents, cobradoEn: min(-1) }));
+    h.fallaAplicar = new Error('se rompió');
+    expect((await runPagosTick(db, min(3))).lugares).toBe(0); // fuera de la gracia
+    expect(await estadoLugar(c.holdId!)).toMatchObject({ status: 'apartado' });
+    expect(pasarela.consultarCobro).toHaveBeenCalledTimes(1);
+  });
+  it('una consulta pagada sin aplicar no se vuelve a consultar cada minuto: la aplica `avisos` a su hora y reserva', async () => {
+    const c = await nueva();
+    pasarela.consultarCobro.mockResolvedValue(cobroEs({ estado: 'pagado', referencia: 'ch_1', montoCents: c.totalCents, cobradoEn: min(-1) }));
+    h.fallaAplicar = new Error('se rompió');
+    await runPagosTick(db, min(3));
+    // Las vueltas siguientes ni la preguntan ni cierran el lugar, y no ocupa el tope.
+    expect((await runPagosTick(db, min(4))).lugares).toBe(0);
+    expect((await runPagosTick(db, min(5))).lugares).toBe(0);
+    expect(pasarela.consultarCobro).toHaveBeenCalledTimes(1);
+    expect(await estadoLugar(c.holdId!)).toMatchObject({ status: 'apartado' });
+    // A los 5 minutos de su error, el paso `avisos` la vuelve a aplicar: el lugar seguía apartado y la entrega reserva.
+    await runPagosTick(db, min(8));
+    expect(await estadoLugar(c.holdId!)).toMatchObject({ status: 'usado' });
+    expect(await db.select({ studentId: booking.studentId }).from(booking).where(eq(booking.classId, clase))).toEqual([{ studentId: ana }]);
   });
 });
 
@@ -126,6 +196,20 @@ describe('vencer anota lo que no pudo preguntar (revisión, hallazgo 11)', () =>
     ]));
     pasarela.consultarCobro.mockResolvedValue(cobroEs({ estado: 'en_proceso', referencia: 'ch_a' }));
     expect((await runPagosTick(db, min(12))).seguimiento).toBe(2);
+  });
+
+  it('sin conductor: no pregunta y anota «sin_respuesta» con su hora en el pago con referencia; el que no tiene, no', async () => {
+    const a = await sinClase('ch_a', min(-31));
+    const b = await sinClase(null, min(-30));
+    h.conductor = null;
+    expect((await runPagosTick(db, min(2))).vencer).toBe(2);
+    expect(pasarela.consultarCobro).not.toHaveBeenCalled();
+    expect(await db.select({ id: payment.id, status: payment.status, gatewayState: payment.gatewayState, checkedAt: payment.checkedAt }).from(payment)).toEqual(
+      expect.arrayContaining([
+        { id: a.paymentId, status: 'vencido', gatewayState: 'sin_respuesta', checkedAt: min(2) },
+        { id: b.paymentId, status: 'vencido', gatewayState: null, checkedAt: null },
+      ]),
+    );
   });
 
   it('un pago sin referencia no se anota: nunca enseñó la pieza y no se pudo pagar', async () => {
@@ -206,26 +290,42 @@ describe('seguimiento (spec 3b, §6.6)', () => {
     expect(pasarela.cancelarCobro).not.toHaveBeenCalled();
     expect(await pago(c.paymentId)).toMatchObject({ gatewayState: 'no_pagado', checkedAt: min(10) });
   });
-  it('con la pasarela caída en la vuelta, los demás se anotan sin preguntar (`sinPreguntar`) y esperan 10 minutos', async () => {
-    const a = await cerrada('en_proceso');
-    const otra = await compraDePrueba(db, { studentId: ana, now: min(-10), minutos: 10, pendiente: { referencia: 'ch_2' }, lugar: null });
-    await db.update(sale).set({ status: 'cancelada', closedAt: NOW }).where(eq(sale.id, otra.saleId));
-    await db.update(payment).set({ status: 'vencido', closedAt: NOW, gatewayState: 'en_proceso', checkedAt: NOW }).where(eq(payment.id, otra.paymentId));
-    pasarela.consultarCobro.mockRejectedValue(new PasarelaLentaError(10_000));
+  // Decisión 18: al primer cobro sin respuesta la vuelta corta; los demás guardan su hora y su marca y van en la siguiente.
+  it('un cobro que nunca contesta no tapa a los demás: la vuelta corta y los de detrás se consultan en la siguiente', async () => {
+    const a = await cerrada('en_proceso'); // ch_1, el primero del orden
+    await db.update(payment).set({ checkedAt: min(-1) }).where(eq(payment.id, a.paymentId));
+    const otros: string[] = [];
+    for (const referencia of ['ch_2', 'ch_3']) {
+      const o = await compraDePrueba(db, { studentId: ana, now: min(-10), minutos: 10, pendiente: { referencia }, lugar: null });
+      await db.update(sale).set({ status: 'cancelada', closedAt: NOW }).where(eq(sale.id, o.saleId));
+      await db.update(payment).set({ status: 'vencido', closedAt: NOW, gatewayState: 'en_proceso', checkedAt: NOW }).where(eq(payment.id, o.paymentId));
+      otros.push(o.paymentId);
+    }
+    pasarela.consultarCobro.mockImplementation(async ({ referencia }) => {
+      if (referencia === 'ch_1') throw new PasarelaLentaError(10_000);
+      return cobroEs({ estado: 'en_proceso', referencia: referencia ?? null });
+    });
     expect((await runPagosTick(db, min(10))).seguimiento).toBe(0);
     expect(pasarela.consultarCobro).toHaveBeenCalledTimes(1);
-    expect(pasarela.cancelarCobro).not.toHaveBeenCalled();
-    for (const id of [a.paymentId, otra.paymentId]) expect(await pago(id)).toMatchObject({ gatewayState: 'sin_respuesta', checkedAt: min(10) });
-    expect((await runPagosTick(db, min(15))).seguimiento).toBe(0);
-    expect(pasarela.consultarCobro).toHaveBeenCalledTimes(1);
+    expect(await pago(a.paymentId)).toMatchObject({ gatewayState: 'sin_respuesta', checkedAt: min(10) });
+    // Lo que dijo la pasarela de los otros no se pisa con «sin_respuesta», y su hora vieja los deja primeros.
+    for (const id of otros) expect(await pago(id)).toMatchObject({ gatewayState: 'en_proceso', checkedAt: NOW });
+    expect((await runPagosTick(db, min(10.5))).seguimiento).toBe(2);
+    expect(pasarela.consultarCobro.mock.calls.map(([q]) => q.referencia).sort()).toEqual(['ch_1', 'ch_2', 'ch_3']);
+    for (const id of otros) expect(await pago(id)).toMatchObject({ gatewayState: 'en_proceso', checkedAt: min(10.5) });
   });
 });
 
 describe('la red del reloj de reservas (caso 24)', () => {
-  it('con el reloj de pagos parado, el lugar se suelta pasados 2 minutos de su hora', async () => {
+  it('con el reloj de pagos parado, el lugar se suelta pasados 2 minutos de su hora y se ofrece a la fila', async () => {
     const c = await nueva();
+    const cris = await llenaConFila();
     expect((await runBookingTick(db, min(2))).apartados).toBe(0);
-    expect((await runBookingTick(db, new Date(min(2).getTime() + 1))).apartados).toBe(1);
+    expect(await ofertas()).toEqual([]);
+    const vuelta = await runBookingTick(db, new Date(min(2).getTime() + 1));
+    expect(vuelta.apartados).toBe(1);
     expect(await estadoLugar(c.holdId!)).toEqual({ status: 'vencido', closeReason: 'tiempo' });
+    expect(await ofertas()).toEqual([{ studentId: cris, reformerId: studio.reformers[2].id }]);
+    expect(vuelta.lugares).toBe(0); // lo ofreció `apartados` al cerrarlo, no el paso de ofertas que corre detrás
   });
 });
