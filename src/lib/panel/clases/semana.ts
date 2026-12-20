@@ -3,6 +3,7 @@ import { laHora, MONTHS, studioInstant, timeLabel } from '@/lib/booking/time';
 import { TURNOS, turnoDe, type Turno } from '@/lib/booking/turno';
 import type { ClaseDeLaSemana, DiaDeLaSemana } from '@/lib/equipo/semana';
 import { MESES } from '@/lib/fechas-es';
+import { tomadosDeSemana } from '@/lib/panel/lugares';
 import { plural } from '@/lib/text';
 import { textoListoAbrirYa } from './abrir-ya';
 import { cierreVigente, clasesALaVista, elDia, intermediosDe, sePuedeAbrir, turnosCerrados } from './dia';
@@ -48,9 +49,11 @@ export function resumenDeSemana(dias: readonly Pick<DiaDeLaSemana, 'clases'>[], 
     const f = clases.reduce((s, c) => s + (c.faltaron ?? 0), 0);
     return `${inicio} · llegaron ${ocupados - f} de ${ocupados}${faltas(f)}`;
   }
+  // Lo que viene cuenta también los lugares apartados mientras pagan (H8), como el día.
   const cupo = clases.reduce((s, c) => s + c.cupo, 0);
-  const llenas = clases.filter((c) => c.ocupados >= c.cupo).length;
-  return `${inicio} · van ${ocupados} de ${cupo} lugares${llenas > 0 ? ` · ${plural(llenas, 'llena', 'llenas')}` : ''}`;
+  const tomados = clases.reduce((s, c) => s + tomadosDeSemana(c), 0);
+  const llenas = clases.filter((c) => tomadosDeSemana(c) >= c.cupo).length;
+  return `${inicio} · van ${tomados} de ${cupo} lugares${llenas > 0 ? ` · ${plural(llenas, 'llena', 'llenas')}` : ''}`;
 }
 
 /**
@@ -76,11 +79,11 @@ export function llegaronDeClase(c: Pick<ClaseDeLaSemana, 'ocupados' | 'faltaron'
  * `sinAbrir`: de un día que las alumnas aún no ven y no se abrió sola (crítica 1, F1; `c1-a.js:119`).
  */
 export function etiquetaDeClase(
-  c: Pick<ClaseDeLaSemana, 'time' | 'coach' | 'ocupados' | 'cupo' | 'faltaron' | 'status' | 'terminada' | 'sinMarcar'>,
+  c: Pick<ClaseDeLaSemana, 'time' | 'coach' | 'ocupados' | 'cupo' | 'faltaron' | 'status' | 'terminada' | 'sinMarcar' | 'enPago'>,
   conCoach = false,
   sinAbrir = false,
 ): string {
-  const quedan = c.cupo - c.ocupados;
+  const quedan = c.cupo - tomadosDeSemana(c);
   const como = !enPie(c)
     ? 'cancelada'
     : sinAbrir

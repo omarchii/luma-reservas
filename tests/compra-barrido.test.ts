@@ -259,9 +259,11 @@ describe('los «Deshacer» del panel con una compra en la clase (hallazgos 13 y 
 
 describe('quién lo ve', () => {
   it('el salón ve el lugar en pago; los demás lugares no traen la marca', async () => {
-    await apartar(await compradora('Ana'), R(0));
+    const ana = await compradora('Ana');
+    const h = await apartar(ana, R(0));
     const c = await claseParaEquipo(db, await makeEquipo(db, 'recepcion'), clase, NOW);
-    expect(c.lugares.find((l) => l.reformer.id === R(0))).toMatchObject({ reserva: null, apartado: false, enPago: true });
+    const hasta = (await lugarDe(h.id)).expiresAt;
+    expect(c.lugares.find((l) => l.reformer.id === R(0))).toMatchObject({ reserva: null, apartado: false, enPago: { alumna: { id: ana.studentId, nombre: 'Ana' }, hasta } });
     expect('enPago' in c.lugares.find((l) => l.reformer.id === R(1))!).toBe(false);
   });
 

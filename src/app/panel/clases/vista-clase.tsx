@@ -1,7 +1,7 @@
 'use client';
 
 import { Menu } from '@base-ui/react/menu';
-import { ArrowRightLeft, Calendar, Check, CircleX, Ellipsis, Heart, House, Pencil, Plus, Ticket, Users, type LucideIcon } from 'lucide-react';
+import { ArrowRightLeft, Calendar, Check, CircleX, Ellipsis, Heart, House, Pencil, Plus, Ticket, Timer, Users, type LucideIcon } from 'lucide-react';
 import { startTransition, useId, useMemo, useOptimistic, useRef, useState, useTransition } from 'react';
 import { toast } from 'sonner';
 import { Avatar } from '@/components/kit/avatar';
@@ -15,13 +15,13 @@ import { Pie } from '@/components/panel/hoja-d33';
 import { FOCO_HIJA } from '@/components/shell/hija-abierta';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { laHora, timeLabel } from '@/lib/booking/time';
+import { laHora, studioTime, timeLabel } from '@/lib/booking/time';
 import type { ClaseEquipo, LugarEquipo, ReservaEquipo } from '@/lib/equipo/dia';
 import { NETWORK_ERROR } from '@/lib/messages';
 import { abreLlegoSinReserva, cortarNota, cuandoEmpieza, largoDeNota, marcaDe, nombreCorto, notaCambiada, quienNoSeEntero, senasDe, textoDeSalud, vienenAlumnas } from '@/lib/panel/clases/clase';
 import { ENTRADAS_ALUMNAS } from '@/lib/panel/entradas-alumnas';
 import { hayLugarLibre } from '@/lib/panel/reservar';
-import { sinLista } from '@/lib/panel/lugares';
+import { sinLista, tomadosDe } from '@/lib/panel/lugares';
 import { inicial } from '@/lib/text';
 import { useDesktop } from '@/lib/use-desktop';
 import { cn } from '@/lib/utils';
@@ -141,7 +141,8 @@ function Cabecera({ clase: c, soloSuyas }: { clase: ClaseEquipo; soloSuyas: bool
   const { ahora } = useContextoDeClases();
   const cancelada = c.status === 'cancelada';
   const a = c.acceso;
-  const llena = !c.terminada && !hayLugarLibre(c); // como su tarjeta: lo apartado para la espera no está libre; ya terminada, no va
+  // Como su tarjeta: lo apartado para la espera o mientras pagan no está libre; ya terminada, no va.
+  const llena = !c.terminada && !hayLugarLibre(c);
   const hayMenu = !cancelada && (a.mover || a.cambiarCoach || a.cancelar);
   // Los tres puntos van arriba a la derecha, fuera del renglón: solo «cuándo» y la hora les dejan su lugar.
   const aire = hayMenu && (soloSuyas ? 'lg:pr-11' : 'pr-11');
@@ -183,7 +184,7 @@ function Cabecera({ clase: c, soloSuyas }: { clase: ClaseEquipo; soloSuyas: bool
           ) : (
             <ConPunto
               className={soloSuyas ? 'max-lg:justify-center' : undefined}
-              partes={[soloSuyas ? 'Tu clase' : `con ${c.coach.short}`, llena ? 'llena' : `${c.ocupados}\u00a0de\u00a0${c.lugares.length}\u00a0lugares`]}
+              partes={[soloSuyas ? 'Tu clase' : `con ${c.coach.short}`, llena ? 'llena' : `${tomadosDe(c)}\u00a0de\u00a0${c.lugares.length}\u00a0lugares`]}
             />
           )}
         </p>
@@ -416,6 +417,8 @@ function Lista({ clase: c, esHoy, reservar }: { clase: ClaseEquipo; esHoy: boole
   const escritorio = useDesktop() === true;
   const [vista, setVista] = useState<string | null>(null);
   const reservas = useMemo(() => c.lugares.flatMap((l) => (l.reserva ? [{ lugar: l.reformer.number, r: l.reserva }] : [])), [c.lugares]);
+  // Los apartados mientras pagan (H8), en el orden de sus reformers: van al final de la lista y no cuentan entre las que vienen.
+  const enPago = c.lugares.flatMap((l) => (l.enPago && !l.reserva ? [{ id: l.reformer.id, ...l.enPago }] : []));
   // Terminada hoy y con alguna sin marcar: solo cuentan las marcadas, como en su tarjeta.
   const falta = sinLista(c, esHoy);
   const delServidor = useMemo(() => new Map<string, Marca>(reservas.map(({ r }) => [r.id, marcaDe(r, c.terminada, falta)])), [reservas, c.terminada, falta]);
@@ -481,6 +484,9 @@ function Lista({ clase: c, esHoy, reservar }: { clase: ClaseEquipo; esHoy: boole
             alMarcar={(m) => marcar(r.id, m)}
           />
         ))}
+        {enPago.map((p) => (
+          <RenglonEnPago key={p.id} nombre={p.alumna.nombre} hasta={p.hasta} />
+        ))}
       </ul>
       <EnEspera fila={c.fila} />
       {(puedeCorregir || reservar) && (
@@ -524,8 +530,19 @@ function EnEspera({ fila }: { fila: ClaseEquipo['fila'] }) {
 const CARBON = 'bg-ink text-background';
 const BRINCO = 'motion-safe:animate-[luma-pop_.22s_var(--e-ui)]';
 
-/** Un lugar (`d-lug-c`, libre-d.css:382-385): la inicial de quien lo tiene; oscuro si ya llegó, en tierra si faltó, punteado si está libre y arena si está apartado para la espera. */
+/**
+ * Un lugar (`d-lug-c`, libre-d.css:382-385): la inicial de quien lo tiene; oscuro si ya llegó, en tierra si faltó, punteado
+ * si está libre y arena si está apartado para la espera. El apartado mientras pagan (`p16-lc`, p16.css:61-62): punteado como
+ * el libre, con el cronómetro de 16 en tierra.
+ */
 function Lugar({ lugar: l, marca, brinca }: { lugar: LugarEquipo; marca: Marca; brinca: boolean }) {
+  if (!l.reserva && l.enPago) {
+    return (
+      <i data-lugar="pago" className="grid size-9 place-items-center rounded-full border-[1.5px] border-dashed border-line-2 text-em not-italic">
+        <Timer aria-hidden className="size-4" strokeWidth={1.8} />
+      </i>
+    );
+  }
   return (
     <i
       className={cn(
@@ -544,6 +561,33 @@ function Lugar({ lugar: l, marca, brinca }: { lugar: LugarEquipo; marca: Marca; 
     >
       {l.reserva ? inicial(l.reserva.alumna.name) : undefined}
     </i>
+  );
+}
+
+/**
+ * El lugar apartado mientras una alumna paga en línea (`d-al p16-ap`, p16.css:50-60; DIBUJO-q.md §4.12): la misma tarjeta que
+ * una alumna, al final de la lista. En vez de su inicial, el círculo punteado de 40 con el cronómetro de 20 en tierra; su
+ * nombre completo y «Apartado mientras paga»; a la derecha, hasta qué hora. No se toca: no es botón ni liga. El tiempo no
+ * corre: se dice con la hora.
+ */
+function RenglonEnPago({ nombre, hasta }: { nombre: string; hasta: Date }) {
+  return (
+    <li
+      data-lugar="pago"
+      className="flex min-h-16 flex-nowrap items-center gap-3 rounded-[1.375rem] bg-surface py-2 pr-3 pl-1.5 shadow-card lg:rounded-none lg:border-t lg:border-line lg:bg-transparent lg:px-0 lg:shadow-none"
+    >
+      <span aria-hidden className="ml-1.5 grid size-10 shrink-0 place-items-center rounded-full border-[1.5px] border-dashed border-line-2 text-em lg:ml-0">
+        <Timer className="size-5" strokeWidth={1.8} />
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5 text-left leading-[1.3] wrap-anywhere">
+        <b className="text-base font-medium">{nombre}</b>
+        <em className="text-[0.875rem] text-pretty text-muted-ink not-italic">Apartado mientras paga</em>
+      </span>
+      <span className="flex shrink-0 flex-col items-end gap-px text-right leading-[1.3]">
+        <em className="text-[0.8125rem] text-muted-ink not-italic">hasta las</em>
+        <b className="text-[0.9375rem] font-medium whitespace-nowrap">{timeLabel(studioTime(hasta))}</b>
+      </span>
+    </li>
   );
 }
 
