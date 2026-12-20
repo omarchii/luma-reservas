@@ -227,7 +227,7 @@ railway run --service app -- npx -y -p node@22.23.4 -p pnpm@11.1.1 -- pnpm acuit
 
 Debe decir «Cuadra.». Si dice «No cuadra:», no abras: lee la lista y ve «Si algo sale mal».
 
-Después de «Cuadra.» o de la lista puede salir **«Dato (no es falla):»** con renglones como «Alumna ana@ejemplo.mx: recibió 1 aviso del reloj (…); no cuenta como uso de la app». Son los avisos de siempre que el sistema manda solo (paso 1): el recordatorio de la clase, «Tu paquete vence» o el de una oferta de lugar que se venció. No detienen nada.
+Después de «Cuadra.» o de la lista puede salir **«Dato (no es falla):»** con renglones como «Alumna ana@ejemplo.mx: recibió 1 aviso del reloj (…); no cuenta como uso de la app». Son los avisos de siempre que el sistema manda solo (paso 1): el recordatorio de la clase, «Tu paquete vence», el de una oferta de lugar que se venció, la meta que llega al terminar su primera clase o el lugar que se libera en una lista de espera. No detienen nada.
 
 ## Paso 11 · Mirar y la lista de recepción
 
@@ -260,7 +260,7 @@ Si vas a correr `acuity:comparar` el 30 (paso 13), lo vuelves a abrir ese día y
       - **«En el panel»**: los casos simples (cancelar una reserva que ya no está, reservar una nueva, ajustar las clases que le quedan o el vencimiento), con los pasos del panel. Cada paso dice **«Antes, el panel debe decir…»**: al ajustar, cuántas clases le quedan y cuándo vence; al reservar, el paquete y cuántas le quedan, o «Ilimitado» si es un Ilimitado. **Si el panel no dice eso, o rechaza el paso** (clase llena, ya no está reservada…), ese paso y los que siguen de esa alumna van a mano.
       - **«A mano»**: lo demás (cambio de dueña, Ilimitado, suelta movida, la misma clase cancelada y vuelta a reservar, clases del día). Lo resuelven tú y recepción con ella.
 
-      Si la dueña le cambió el nombre a un tipo de paquete en Ajustes después de importar, los pasos automáticos de ese tipo salen «A mano»: es lo seguro.
+      Si la dueña le cambió el nombre a un tipo de paquete en Ajustes después de importar, el panel sigue enseñando el nombre de antes: en los pasos de reservar de ese tipo, el «Antes, el panel debe decir…» no coincidirá y esos pasos van a mano. Los de ajustar no dependen del nombre.
    5. Ajustar pide el permiso «Ajustar clases y vigencia» (`saldo.ajustar`), que de fábrica tiene Gerencia. Cancelar o reservar desde el panel le manda correo a la alumna.
    6. Cierra el camino a producción (paso 12).
 
@@ -278,14 +278,15 @@ Si vas a correr `acuity:comparar` el 30 (paso 13), lo vuelves a abrir ese día y
      - «Alumna …: recibió N avisos en la corrida» (un aviso que no es del reloj; los del reloj salen aparte, como dato, y no cuentan);
      - «Alumna …: tiene una venta nueva» o «tiene un pago nuevo»;
      - «Alumna …: tiene N movimientos de clases después de la corrida»;
-     - «Alumna …: entró a la app después de la corrida»;
+     - «Alumna …: entró a la app después de la corrida», salvo las dos alumnas con las que entraste en el paso 11 (punto 2): esas dos se esperan y no cuentan como uso;
      - «Paquete P-1 (…): saldo X, debía Y» (un movimiento de saldo nuevo).
-     - «Reserva … (…): está cancelada, debía estar reservada».
+     - «Reserva … (…): está …, debía estar reservada» (con `cancelada`, `cancelada_tarde`, `tomada` o `falta`), «Reserva … (…): su clase no está en pie» o «Reserva … (…): es de otro paquete»;
+     - o cualquier otro renglón de la lista que no venga del error que te hizo restaurar.
 
      Si sale alguno que no venga del error que te hizo restaurar, alguien ya usó la app: **no restaures** (se perdería lo que hizo) y corrige en el panel.
   2. En Railway › Postgres › Backups, restaura el respaldo **en su lugar**: Railway pone un volumen nuevo en el mismo servicio, con las mismas variables, y deja el cambio pendiente. Toca **Deploy** y espera a que quede activo. Los botones se confirman en el ensayo.
   3. **Solo si se restauró en un servicio nuevo** (por ejemplo, `Postgres-ab12`): enciende su acceso público (Settings › Networking) si vas a volver al paso 5, y en la **app** apunta las dos variables al nuevo, `DATABASE_URL=${{Postgres-ab12.DATABASE_URL}}` y, mientras el camino esté abierto, `DATABASE_PUBLIC_URL=${{Postgres-ab12.DATABASE_PUBLIC_URL}}`. Despliega y espera a que quede activo. El viejo se queda: no lo borres todavía.
-  4. Comprueba con el seco (paso 5) que la importación ya no está: no sale «El código … ya se trajo en la corrida del …», y los conteos son los del primer seco.
+  4. Comprueba con el seco (paso 5) que la importación ya no está: no sale «El código … ya se trajo en la corrida del …», y los conteos son los del último seco antes de aplicar (paso 7).
   5. Corrige lo que falló y repite desde el paso 5.
 - **Después de abrir, no se restaura**: se perdería lo que hicieron las alumnas. Se corrige en el panel, alumna por alumna.
 
