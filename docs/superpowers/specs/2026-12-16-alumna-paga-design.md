@@ -408,7 +408,7 @@ Para el dibujo: entre Elige tu paquete y Pago hay una carga de página, así que
 | # | Dónde | Qué cambia |
 |---|---|---|
 | 1 | §3.1, §7 (reloj), §8.2, §8.7, §13 | La venta **ya no vence con su lugar**: cada uno lleva su tiempo. El reloj de pagos los cierra por separado, y una venta con el pago `en_proceso` espera 2 minutos más |
-| 2 | §6, aviso normalizado | Suma `cobro.rechazado`: un intento no pasó pero el cobro sigue vivo. No cambia el estado del pago; deja su fila en `payment_attempt` y anota `failure_code`. Sobre un pago que ya no está `pendiente` queda `ignorado`, como `cobro.fallido`. `cobro.fallido` queda para el cobro que ya no sirve |
+| 2 | §6, aviso normalizado | Suma `cobro.rechazado`: un intento no pasó pero el cobro sigue vivo. No cambia el estado del pago; deja su fila en `payment_attempt` y anota `failure_code`. Sobre un pago que ya no está `pendiente` queda `ignorado`, como `cobro.fallido`, pero si no está `pagado` deja igual su fila en `payment_attempt` cuando ese rechazo no se había contado: cada rechazo cuenta una sola vez para el tope, lo vea primero la consulta o el aviso (llave: el pago y su intento, `payment_attempt.attempt_ref`; F1 del 3b-1). `cobro.fallido` queda para el cobro que ya no sirve |
 | 3 | §6, `consultarCobro` y avisos | Suman el estado `en_proceso` y `cobradoEn`, la hora del cobro, que es la que guarda `payment.paid_at` en los pagos en línea |
 | 4 | §6, `crearCobro` | Recibe `volverA`, la dirección de la compra |
 | 5 | §6, `capacidades` | Suma `reintentoMismoCobro`, `origenes` y `modo` (prueba o real) |
