@@ -166,6 +166,16 @@ describe('casos de la spec 3b §17 que cruzan tareas', () => {
     expect(await reservasDe(ana)).toEqual([{ reformerId: R(0), status: 'reservada' }]);
   });
 
+  it('caso 26, la otra mitad: el estudio deja de vender ese paquete mientras paga; recibe lo que compró y su clase (la entrega usa la copia de la venta)', async () => {
+    const c = await compra();
+    await db.update(packageType).set({ visible: false }).where(eq(packageType.key, '12'));
+    expect(await pagarCompraDePrueba(db, c, min(2))).toMatchObject({ result: 'aplicado' });
+    expect(await paquetesDe(ana)).toEqual([expect.objectContaining({ classes: 12 })]);
+    expect((await ventaDe(c.saleId)).status).toBe('pagada');
+    expect(await reservasDe(ana)).toEqual([{ reformerId: R(0), status: 'reservada' }]);
+    expect(await lugarDe(c.holdId!)).toMatchObject({ status: 'usado' });
+  });
+
   it('caso 28 con empezarCompra real: el estudio le da un paquete mientras paga y con él reserva esa clase; al pagar, los dos paquetes y la clase una sola vez', async () => {
     const p = { ...(await pedido('12', clase)), reformerId: R(0) };
     expect(await empezarCompra(db, ana, p, NOW, { conductor: pasarela })).toEqual({ ok: true, saleId: p.ventaId, abierta: true });
@@ -180,6 +190,11 @@ describe('casos de la spec 3b §17 que cruzan tareas', () => {
     const [pg] = await pagosDe(p.ventaId);
     expect(await pagarCompraDePrueba(db, { paymentId: pg.id, referencia: pg.providerRef, totalCents: pg.amountCents }, min(2))).toMatchObject({ result: 'aplicado' });
     expect(await paquetesDe(ana)).toHaveLength(2);
+    // En fila: el de la compra en línea sigue al de 3 que le dio el estudio.
+    const delTres = (await tipoDe(db, '3')).id;
+    const fila = await db.select({ id: studentPackage.id, typeId: studentPackage.typeId, followsId: studentPackage.followsId }).from(studentPackage).where(eq(studentPackage.studentId, ana));
+    const tres = fila.find((x) => x.typeId === delTres)!;
+    expect(fila.find((x) => x.typeId === p.typeId)).toMatchObject({ followsId: tres.id });
     expect(await reservasDe(ana)).toEqual([expect.objectContaining({ status: 'reservada' })]);
     expect(await lugarDe(lugar.id)).toMatchObject({ status: 'soltado', closeReason: 'reservo_aparte' });
   });

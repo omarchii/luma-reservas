@@ -1,22 +1,28 @@
+import { randomUUID } from 'node:crypto';
 import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Tx } from '@/db';
-import { booking, classSession, payment, paymentHold, receipt, sale, student, studentPackage } from '@/db/schema';
+import { booking, classSession, packageType, payment, paymentHold, receipt, sale, saleLine, student, studentPackage, user } from '@/db/schema';
 import { book } from '@/lib/booking/book';
 import { moveClass } from '@/lib/booking/class-move';
 import { inBookingTx } from '@/lib/booking/core';
 import { grantPackage } from '@/lib/booking/packages';
 import { consultarVencido } from '@/lib/compra/consultar';
+import { empezarCompra, type PedidoCompra } from '@/lib/compra/empezar';
 import { cerrarLugarTx } from '@/lib/compra/lugar';
 import { avisarCompraTx } from '@/lib/compra/reservar';
 import type * as Reservar from '@/lib/compra/reservar';
 import { revisarCompra } from '@/lib/compra/revisar';
+import type { Equipo } from '@/lib/equipo/acceso';
+import { crearPaquete, eliminarPaquete } from '@/lib/equipo/paquetes';
+import { VENDIDO_MIENTRAS } from '@/lib/panel/ajustes/paquetes';
 import type * as Conductores from '@/lib/pagos/conductores';
 import { runPagosTick } from '@/lib/pagos/reloj';
 import type { EstadoCobro } from '@/lib/pagos/tipos';
 import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } from '../helpers/booking';
 import { cobroEs } from '../helpers/avisos';
-import { compraDePrueba, pagarCompraDePrueba, type CompraDePrueba } from '../helpers/compra';
+import { compraDePrueba, pagarCompraDePrueba, tipoDe, type CompraDePrueba } from '../helpers/compra';
+import { makeEquipo } from '../helpers/equipo';
 import { nuevoConductorFalso, type ConductorFalso } from '../helpers/pagos-falso';
 import { startRealPostgres } from './helpers';
 import { holdClass, holdStudent, overlapTools, reason } from './overlap';
@@ -303,5 +309,80 @@ describe('todo camino que cierra un lugar desde una venta bloquea la clase antes
     expect(visto).toEqual({ esperas: ['clase'], ventaLibre: true, alumnaLibre: true });
     expect(r.map(reason)).toEqual([null]);
     expect(await lugarDe(c.holdId!)).toMatchObject({ status: 'vencido', closeReason: 'tiempo' });
+  });
+});
+
+describe('«Eliminar un paquete» del panel contra una compra en línea de ese tipo (pedido por la revisión del 3a para el 3b)', () => {
+  /*
+   * Cómo bloquea cada lado. `eliminarPaquete`: candado de paquetes, la fila del tipo con `for update`, mira `student_package`
+   * y `sale_line`, borra y anota la bitácora (llave a `user`). `empezarCompra` lee el tipo sin candado y lo ata al insertar
+   * su `sale_line`: la llave foránea toma `for key share` sobre la fila del tipo, que choca con el `for update` de eliminar.
+   * Cada caso crea su paquete (nunca vendido) y su alumna.
+   */
+  let gerencia: Equipo;
+  beforeAll(async () => {
+    gerencia = await makeEquipo(ctx.db, 'duena');
+  });
+  const motivo = (r: PromiseSettledResult<unknown>) => (reason(r) as Error | null)?.message;
+  const valor = (r: PromiseSettledResult<unknown>) => (r.status === 'fulfilled' ? r.value : r.reason);
+  async function paqueteNuevo(nombre: string) {
+    const { id } = await crearPaquete(ctx.db, gerencia, { nombre, subtitulo: '', precioCents: 100_000, clases: 5, vigenciaDias: 30, recomendado: false }, NOW);
+    const [t] = await ctx.db.select({ key: packageType.key }).from(packageType).where(eq(packageType.id, id));
+    const tipo = await tipoDe(ctx.db, t.key);
+    const pedido: PedidoCompra = { ventaId: randomUUID(), typeId: id, vio: { priceCents: tipo.priceCents, classes: tipo.classes, validityDays: tipo.validityDays } };
+    return { id, pedido };
+  }
+  const existe = async (id: string) => (await ctx.db.select({ id: packageType.id }).from(packageType).where(eq(packageType.id, id))).length === 1;
+  const renglonesDe = (typeId: string) => ctx.db.select({ saleId: saleLine.saleId }).from(saleLine).where(eq(saleLine.packageTypeId, typeId));
+  const eliminar = (id: string) => () => eliminarPaquete(ctx.newDb(), gerencia, { id }, NOW);
+
+  it('la compra entra primero y aún no termina: eliminar espera su renglón y frena con «Alguien acaba de comprarlo…»; dejada, sigue contando', async () => {
+    const p = await paqueteNuevo('Carrera compra primero');
+    const ana = await makeStudent(ctx.db, 'Ana');
+    // Una compra anterior abierta, sin pago ni lugar: la nueva la cancela al final de su transacción (`bloquearVentas`),
+    // ya con su venta y su `sale_line` escritas. Esa venta tomada es el freno que la deja a medias.
+    const vieja = await compraDePrueba(ctx.db, { studentId: ana, typeKey: '3', now: min(-1), pendiente: null, lugar: null });
+    const holdVieja = (tx: Tx) => tx.select({ id: sale.id }).from(sale).where(eq(sale.id, vieja.saleId)).for('update');
+    const comprar = () => empezarCompra(ctx.newDb(), ana, p.pedido, NOW, { conductor: pasarela });
+    // `inOrder`: eliminar solo llega a esperar si la compra ya tiene el `for key share` del tipo (si no, `overlap` no arma).
+    const r = await overlap<unknown>(holdVieja, [comprar, eliminar(p.id)], { inOrder: true });
+    expect(valor(r[0])).toEqual({ ok: true, saleId: p.pedido.ventaId, abierta: true });
+    expect(motivo(r[1])).toBe(VENDIDO_MIENTRAS);
+    expect(await existe(p.id)).toBe(true);
+    expect(await renglonesDe(p.id)).toEqual([{ saleId: p.pedido.ventaId }]);
+    // El usuario, 2026-12-20: una compra en línea dejada, vencida o cancelada sigue contando; ese tipo solo se deja de vender.
+    await ctx.db.update(sale).set({ status: 'vencida', closedAt: min(31) }).where(eq(sale.id, p.pedido.ventaId));
+    await expect(eliminar(p.id)()).rejects.toThrow(VENDIDO_MIENTRAS);
+    expect(await existe(p.id)).toBe(true);
+  });
+
+  it('eliminar entra primero y termina mientras la compra espera a la alumna: la compra no nace («no_se_vende»)', async () => {
+    const p = await paqueteNuevo('Carrera eliminar primero');
+    const ana = await makeStudent(ctx.db, 'Ana');
+    const comprar = () => empezarCompra(ctx.newDb(), ana, p.pedido, NOW, { conductor: pasarela });
+    const [r] = await conCambioEnMedio<unknown>(holdStudent(ana), [comprar], eliminar(p.id), []);
+    expect(valor(r)).toEqual({ ok: false, motivo: 'no_se_vende' });
+    expect(await existe(p.id)).toBe(false);
+    expect(await ctx.db.select({ id: sale.id }).from(sale).where(eq(sale.id, p.pedido.ventaId))).toEqual([]);
+    expect(await renglonesDe(p.id)).toEqual([]);
+  });
+
+  // ERROR DEL CÓDIGO, informado en X1 (2026-12-20): `crearTx` (`src/lib/compra/empezar.ts`) lee el tipo sin candado; con el
+  // borrado a medias lo ve todavía, y su `sale_line` espera el borrado y choca con la llave (23503, «Algo salió mal») en vez
+  // de dar su clave. No queda ningún renglón huérfano (la llave lo impide). `grantPackageTx` lo resuelve leyendo el tipo con
+  // `for key share` (`src/lib/booking/packages.ts`). `it.fails` mientras tanto: cuando se arregle, esta prueba se pone en
+  // rojo y se cambia a `it`.
+  it.fails('eliminar va a medias (ya borró, falta la bitácora) cuando la compra lee el tipo: la compra espera en su `sale_line` y no nace', async () => {
+    const p = await paqueteNuevo('Carrera borrado a medias');
+    const ana = await makeStudent(ctx.db, 'Ana');
+    // La fila de quien elimina, tomada: `logAudit` (llave a `user`) espera ahí, con el tipo ya borrado y sin terminar.
+    const holdGerencia = (tx: Tx) => tx.select({ id: user.id }).from(user).where(eq(user.id, gerencia.id)).for('update');
+    const comprar = () => empezarCompra(ctx.newDb(), ana, p.pedido, NOW, { conductor: pasarela });
+    const r = await overlap<unknown>(holdGerencia, [eliminar(p.id), comprar], { inOrder: true });
+    expect(reason(r[0])).toBeNull();
+    expect(valor(r[1])).toEqual({ ok: false, motivo: 'no_se_vende' });
+    expect(await existe(p.id)).toBe(false);
+    expect(await ctx.db.select({ id: sale.id }).from(sale).where(eq(sale.id, p.pedido.ventaId))).toEqual([]);
+    expect(await renglonesDe(p.id)).toEqual([]);
   });
 });
