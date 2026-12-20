@@ -8,7 +8,7 @@ import { DUENA, visit } from './helpers';
 // escena del dibujo: Sofía Martínez apartada hasta las 9:02 AM en la clase de las 9:00 de José.
 // - Cancelar y mover la clase: del muestrario del salón (/panel/muestrario/salon-pago?hoja=…), con el lugar en pago (`libre`)
 //   y sin él (`sin`).
-// - Sacar el reformer 4: del muestrario de sacar (`pago`, `pago-mas` y `pago-caben`).
+// - Sacar el reformer 4: del muestrario de sacar (`pago`, `pago-mas`, `pago-caben` y, sin «Ver alumnas», `pago-sin-nombre`).
 // A 390 × 844 y 768 en el teléfono y a 1280 en la computadora; la hoja, sin pasar del 85 % a 390 × 844. Solo con CAPTURAS=1;
 // quedan en fidelidad/panel/<ancho>/hoja-pago-<nombre>.png.
 test.skip(!process.env.CAPTURAS, 'Solo con CAPTURAS=1');
@@ -29,6 +29,7 @@ const HOJAS: [string, string, boolean][] = [
   ['sacar', '/panel/muestrario/sacar-reformer?estado=pago', true],
   ['sacar-mas', '/panel/muestrario/sacar-reformer?estado=pago-mas', true],
   ['sacar-caben', '/panel/muestrario/sacar-reformer?estado=pago-caben', true],
+  ['sacar-sin-nombre', '/panel/muestrario/sacar-reformer?estado=pago-sin-nombre', true],
 ];
 
 function anchosDe(info: TestInfo): Ancho[] {
