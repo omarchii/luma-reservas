@@ -35,6 +35,16 @@ function formasDe(c: Capacidades): FormaEnLinea[] {
 }
 
 /**
+ * Lo que la pasarela sola deja o no deja (sin pasarela; llaves de prueba en producción). La usan `puedeEncenderCobros` al
+ * encender y `cobrarEnLineaActivo` cada vez que se pregunta: la misma revisión en los dos.
+ */
+function motivoDePasarela(conductor: Conductor | null, produccion: boolean): 'sin_pasarela' | 'llaves_de_prueba' | null {
+  if (!conductor) return 'sin_pasarela';
+  if (produccion && conductor.capacidades().modo === 'prueba') return 'llaves_de_prueba';
+  return null;
+}
+
+/**
  * Si se puede encender, null; si no, por qué, en este orden: sin pasarela, llaves de prueba en producción, sin formas (o
  * con una que la pasarela no ofrece), el lugar más largo que la compra.
  */
@@ -45,10 +55,9 @@ export function puedeEncenderCobros(input: {
   minutosApartado: number;
   minutosCobro: number;
 }): MotivoNoEnciende | null {
-  if (!input.conductor) return 'sin_pasarela';
-  const capacidades = input.conductor.capacidades();
-  if (input.produccion && capacidades.modo === 'prueba') return 'llaves_de_prueba';
-  const ofrece: readonly string[] = formasDe(capacidades);
+  const pasarela = motivoDePasarela(input.conductor, input.produccion);
+  if (pasarela || !input.conductor) return pasarela ?? 'sin_pasarela';
+  const ofrece: readonly string[] = formasDe(input.conductor.capacidades());
   if (input.formas.length === 0 || input.formas.some((f) => !ofrece.includes(f))) return 'sin_formas';
   if (input.minutosApartado > input.minutosCobro) return 'minutos';
   return null;
@@ -71,6 +80,14 @@ async function filaBloqueada(tx: Tx, key: string, arranque: unknown): Promise<un
   return row.value;
 }
 
+type EnLinea = ReglasDinero['enLinea'];
+
+/** Lo mismo guardado: las formas son un juego, el orden no cuenta (otro orden no es un cambio ni deja renglón). */
+function mismoEnLinea(a: EnLinea, b: EnLinea): boolean {
+  const juego = (fs: readonly string[]) => [...fs].sort().join(',');
+  return a.activo === b.activo && a.minutosCobro === b.minutosCobro && juego(a.formas) === juego(b.formas);
+}
+
 /** Frases de bitácora provisionales (decisión 4): las revisa Fable con su pantalla (H10). */
 function resumen(antes: boolean, despues: boolean): string {
   if (!antes && despues) return 'Encendió el cobro en línea';
@@ -79,8 +96,9 @@ function resumen(antes: boolean, despues: boolean): string {
 }
 
 /**
- * Pide `politicas.editar`. Guarda `enLinea` entero. Encender pasa por `puedeEncenderCobros`; apagar siempre se puede,
- * pero los minutos se revisan igual (el lugar nunca dura más que la compra). Bloquea primero `reglasReservas` y luego
+ * Pide `politicas.editar`. Guarda `enLinea` entero. Encender pasa por `puedeEncenderCobros`. Apagar es el interruptor de
+ * emergencia (spec 3b §10: quita los botones al momento): siempre se puede y los minutos se revisan solo si `minutosCobro`
+ * cambia (como `guardarReglasTx`), para que lo ya guardado al revés no impida apagar. Bloquea primero `reglasReservas` y luego
  * `reglasDinero`, el mismo orden que `guardarReglasTx`: dos guardados a la vez se esperan y no se cruzan. Guardar lo mismo
  * no escribe. Lanza UserFacingError con la clave como mensaje provisional (decisión 4).
  */
@@ -107,11 +125,11 @@ export async function guardarCobroEnLinea(
         minutosApartado: reservas.minutosApartado,
         minutosCobro: nuevo.minutosCobro,
       });
-      if (motivo) throw new UserFacingError(motivo);
-    } else if (reservas.minutosApartado > nuevo.minutosCobro) {
-      throw new UserFacingError('minutos');
+      if (motivo) throw new UserFacingError(motivo, motivo === 'minutos' ? 'minutosCobro' : undefined);
+    } else if (nuevo.minutosCobro !== antes.enLinea.minutosCobro && reservas.minutosApartado > nuevo.minutosCobro) {
+      throw new UserFacingError('minutos', 'minutosCobro');
     }
-    if (JSON.stringify(antes.enLinea) === JSON.stringify(nuevo)) return;
+    if (mismoEnLinea(antes.enLinea, nuevo)) return;
     const despues: ReglasDinero = { ...antes, enLinea: nuevo };
     await tx.update(setting).set({ value: despues, version: sql`${setting.version} + 1`, updatedBy: e.id, updatedAt: now }).where(eq(setting.key, REGLAS_DINERO_KEY));
     await logAudit(tx, { actorId: e.id, action: 'politicas.cobro_en_linea', entity: 'politica', entityId: 'cobroEnLinea', summary: resumen(antes.enLinea.activo, nuevo.activo) });
@@ -119,10 +137,15 @@ export async function guardarCobroEnLinea(
 }
 
 /**
- * Lo que las pantallas preguntan: encendido y con pasarela. Apagado, nada de la compra se pinta (spec 3b §2). Nunca lanza
- * por la pasarela: mal configurada, da false.
+ * Lo que las pantallas (y `empezarCompra`) preguntan: encendido y con una pasarela que hoy pasaría al encender. Apagado,
+ * nada de la compra se pinta (spec 3b §2). Se revisa la pasarela otra vez, con `motivoDePasarela`, porque las variables
+ * pueden cambiar después de encender (decisión 6 y «Dinero: nunca suponer»): si en producción quedan llaves de prueba
+ * (`CONEKTA_MODO=prueba`, o el simulado con su permiso), los cobros serían de mentira y se deja de vender. Nunca lanza por
+ * la pasarela: mal configurada, da false.
  */
 export async function cobrarEnLineaActivo(db: DbOrTx, opts: { env?: Env } = {}): Promise<boolean> {
   const { enLinea } = await getReglasDinero(db);
-  return enLinea.activo && conductorSeguro(db, opts.env ?? process.env) !== null;
+  if (!enLinea.activo) return false;
+  const env = opts.env ?? process.env;
+  return motivoDePasarela(conductorSeguro(db, env), env.NODE_ENV === 'production') === null;
 }

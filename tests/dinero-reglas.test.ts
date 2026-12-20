@@ -106,5 +106,6 @@ describe('los ajustes del dinero (spec del dinero §13)', () => {
     expect(ok({ enLinea: { activo: 'si' } })).toBe(false);
     const r = reglasDineroDe({ enLinea: { activo: 'si', formas: ['tarjeta'], minutosCobro: 45 } });
     expect(r.enLinea).toEqual({ activo: false, formas: ['tarjeta'], minutosCobro: 45 });
+    expect(reglasDineroDe({ enLinea: { formas: ['tarjeta'], minutosCobro: 45 } }).enLinea).toEqual({ activo: false, formas: ['tarjeta'], minutosCobro: 45 });
   });
 });

@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
 import { auditLog, setting } from '@/db/schema';
 import { inBookingTx } from '@/lib/booking/core';
@@ -11,6 +11,23 @@ import type { Conductor } from '@/lib/pagos/tipos';
 import { createTestDb } from './helpers/db';
 import { makeEquipo } from './helpers/equipo';
 import { CAPACIDADES_FALSAS, nuevoConductorFalso } from './helpers/pagos-falso';
+
+/*
+ * El conductor de hoy, si una prueba lo fija (`pasarela.conductor`); si no, el de verdad según `env`. Así se prueba una
+ * pasarela con llaves reales en producción, que ninguna variable de hoy puede armar (Conekta aún no tiene conductor).
+ */
+const pasarela = vi.hoisted(() => ({ conductor: undefined as unknown }));
+vi.mock('@/lib/pagos/conductores', async (original) => {
+  const real = await original<typeof import('@/lib/pagos/conductores')>();
+  return {
+    ...real,
+    conductorParaCobrar: (...args: Parameters<typeof real.conductorParaCobrar>) =>
+      pasarela.conductor !== undefined ? (pasarela.conductor as Conductor | null) : real.conductorParaCobrar(...args),
+  };
+});
+afterEach(() => {
+  pasarela.conductor = undefined;
+});
 
 /*
  * G3 del 3b (spec 3b §10): «Cobrar en línea» no se enciende sin pasarela, con llaves de prueba en producción, sin formas o
@@ -43,6 +60,14 @@ const fallaCon = async (p: Promise<unknown>) => {
     await p;
   } catch (err) {
     return err instanceof Error ? err.message : String(err);
+  }
+  return null;
+};
+const errorDe = async (p: Promise<unknown>) => {
+  try {
+    await p;
+  } catch (err) {
+    return err as { message: string; field?: string };
   }
   return null;
 };
@@ -107,6 +132,26 @@ describe('guardarCobroEnLinea', () => {
     expect(await fallaCon(guardarCobroEnLinea(db, duena, { activo: false, formas: [], minutosCobro: 15 }, NOW, { env: SIN_PASARELA }))).toBe('minutos');
   });
 
+  it('el error de los minutos dice su campo, encendido o apagado', async () => {
+    await inBookingTx(db, (tx) => guardarReglasTx(tx, null, NOW, () => ({ minutosApartado: 20 })));
+    expect(await errorDe(guardarCobroEnLinea(db, duena, { ...encender, minutosCobro: 15 }, NOW, { env: SIMULADO }))).toMatchObject({ message: 'minutos', field: 'minutosCobro' });
+    expect(await errorDe(guardarCobroEnLinea(db, duena, { activo: false, formas: [], minutosCobro: 15 }, NOW, { env: SIN_PASARELA }))).toMatchObject({ message: 'minutos', field: 'minutosCobro' });
+  });
+
+  it('apagar es el interruptor de emergencia: con lo guardado ya al revés, apagar con los mismos minutos sí guarda', async () => {
+    await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { ...DEFAULT_BOOKING_RULES, minutosApartado: 20 } });
+    await db.insert(setting).values({ key: REGLAS_DINERO_KEY, value: { enLinea: { activo: true, formas: ['tarjeta'], minutosCobro: 15 } } });
+    await guardarCobroEnLinea(db, duena, { activo: false, formas: ['tarjeta'], minutosCobro: 15 }, NOW, { env: SIN_PASARELA });
+    expect((await getReglasDinero(db)).enLinea).toEqual({ activo: false, formas: ['tarjeta'], minutosCobro: 15 });
+    expect(await bitacora()).toEqual(['Apagó el cobro en línea']);
+  });
+
+  it('las mismas formas en otro orden son lo mismo: no escribe ni deja renglón', async () => {
+    await guardarCobroEnLinea(db, duena, { ...encender, formas: ['tarjeta', 'spei'] }, NOW, { env: SIMULADO });
+    await guardarCobroEnLinea(db, duena, { ...encender, formas: ['spei', 'tarjeta'] }, NOW, { env: SIMULADO });
+    expect(await bitacora()).toEqual(['Encendió el cobro en línea']);
+  });
+
   it('lo que no pasa su esquema', async () => {
     expect(await fallaCon(guardarCobroEnLinea(db, duena, { ...encender, minutosCobro: 61 }, NOW, { env: SIMULADO }))).toBe('Revisa los datos.');
     expect(await fallaCon(guardarCobroEnLinea(db, duena, { ...encender, formas: ['tarjeta', 'tarjeta'] }, NOW, { env: SIMULADO }))).toBe('Revisa los datos.');
@@ -131,6 +176,19 @@ describe('cobrarEnLineaActivo (spec 3b §2)', () => {
   it('una pasarela mal configurada no rompe la pantalla: da no', async () => {
     await guardarCobroEnLinea(db, duena, { activo: true, formas: ['tarjeta'], minutosCobro: 30 }, NOW, { env: SIMULADO });
     expect(await cobrarEnLineaActivo(db, { env: { PAYMENTS_PROVIDER: 'simulado', NODE_ENV: 'test' } })).toBe(false);
+  });
+  it('encendido, pero en producción con llaves de prueba: no (no se vende con una pasarela que no pasaría al encender)', async () => {
+    await db.insert(setting).values({ key: REGLAS_DINERO_KEY, value: { enLinea: { activo: true, formas: ['tarjeta'], minutosCobro: 30 } } });
+    expect(await cobrarEnLineaActivo(db, { env: { ...SIMULADO, NODE_ENV: 'production', PAGOS_SIMULADO_PERMITIR: '1' } })).toBe(false);
+    pasarela.conductor = falso('prueba');
+    expect(await cobrarEnLineaActivo(db, { env: { NODE_ENV: 'production' } })).toBe(false);
+  });
+  it('encendido, en producción y con llaves reales: sí', async () => {
+    await db.insert(setting).values({ key: REGLAS_DINERO_KEY, value: { enLinea: { activo: true, formas: ['tarjeta'], minutosCobro: 30 } } });
+    pasarela.conductor = falso('real');
+    expect(await cobrarEnLineaActivo(db, { env: { NODE_ENV: 'production' } })).toBe(true);
+    pasarela.conductor = null;
+    expect(await cobrarEnLineaActivo(db, { env: { NODE_ENV: 'production' } })).toBe(false);
   });
 });
 
