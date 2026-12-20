@@ -72,9 +72,10 @@ Es la «spec 3b» de `PAQUETES-3-4-5.md` §3. Parte de la spec 3 (`2026-12-08-pa
 
 **`empezarCompra`** (acción de la alumna, con todas las guardias de `runAlumnaAction`): recibe el `ventaId` que genera la pantalla, el paquete, lo que ella vio (`vio`: precio, clases y vigencia), la clase y el reformer si los hay, y el código si lo hay.
 
-1. **Antes de bloquear nada**, mira si tiene otra compra `abierta`:
+1. **Antes de bloquear nada**, mira si tiene otra compra en curso: una `abierta`, o una ya cerrada con un pago todavía confirmándose:
    - del mismo paquete, clase, lugar y código, y con tiempo: devuelve esa misma;
    - otra: pregunta a la pasarela cómo va (`consultarCobro`). **Ninguna compra se cancela sin haber preguntado.** Si ya se pagó, la aplica como un aviso y lleva a esa compra. Si está en proceso, no empieza otra y lleva a esa («Tienes un pago confirmándose»). Si no, sigue, y la de antes pasará a `cancelada`.
+   - una ya cerrada (`vencida` o `cancelada`) con un pago `vencido` todavía confirmándose (su última respuesta fue `en_proceso` o `sin_respuesta`, o la pasarela no confirmó su cancelación) también cuenta como compra en curso mientras se siga consultando (24 horas desde la hora de esa compra, §6.6): pregunta a la pasarela por ese pago. Si ya se pagó, lo aplica como un aviso y lleva a esa compra. Si sigue sin confirmarse, no empieza otra y lleva a esa («Tienes un pago confirmándose»; caso 4). Si su cobro murió, o la pasarela confirmó su cancelación, sigue. En la transacción del paso 2 se vuelve a mirar: si apareció otro así, se repite desde el paso 1.
 2. **En una transacción**, con los candados en el orden de la spec 3 §9 (clases ordenadas por id, la nueva y la del lugar que suelta; alumna; el celular, si es la muestra, siempre justo después de la alumna; ventas; código):
    - **vuelve a leer su compra abierta**. Si no es la misma que consultó en el paso 1, o ya está pagada, deshace todo y repite desde el paso 1, una vez; a la segunda, «Algo cambió. Intenta otra vez.»;
    - revisa que «Cobrar en línea» esté encendido, que no haya pasado los topes de la sección 11, que el paquete se venda y que `vio` siga igual. Si cambió: `PAQUETE_CAMBIO`, y la pantalla enseña lo nuevo para que lo acepte;
