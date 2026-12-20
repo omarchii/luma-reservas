@@ -1,0 +1,49 @@
+import { eq } from 'drizzle-orm';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { payment, receipt, studentPackage } from '@/db/schema';
+import { revisarCompra } from '@/lib/compra/revisar';
+import { makeStudent, makeStudio } from '../helpers/booking';
+import { cobroEs } from '../helpers/avisos';
+import { compraDePrueba } from '../helpers/compra';
+import { nuevoConductorFalso } from '../helpers/pagos-falso';
+import { startRealPostgres } from './helpers';
+import { overlapTools } from './overlap';
+
+vi.mock('@/lib/compra/encender', () => ({ cobrarEnLineaActivo: async () => true }));
+
+let ctx: Awaited<ReturnType<typeof startRealPostgres>>;
+beforeAll(async () => {
+  vi.stubEnv('PAYMENTS_PROVIDER', 'simulado');
+  vi.stubEnv('PAGOS_SIMULADO_LLAVE', 'k'.repeat(32));
+  ctx = await startRealPostgres();
+  await makeStudio(ctx.db);
+});
+afterEach(async () => ctx.closeExtras());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await ctx?.stop();
+});
+
+const { overlap } = overlapTools(() => ctx);
+
+describe('revisar la misma compra desde dos pestañas a la vez (spec 3b §4: gana el primero; el otro no hace nada)', () => {
+  // Revisión, hallazgo 8: las dos esperan en el UPDATE del turno (la fila del pago la tiene otra conexión); al soltarla,
+  // una toma el turno y la otra ya no lo consigue. Una sola pregunta a la pasarela, un paquete y un recibo.
+  it('pagada: una sola consulta, un paquete y un recibo; quien tuvo el turno la ve pagada', async () => {
+    const ana = await makeStudent(ctx.db, 'Ana');
+    const now = new Date();
+    const c = await compraDePrueba(ctx.db, { studentId: ana, typeKey: '12', now: new Date(now.getTime() - 60_000), pendiente: { referencia: 'ch_ana' } });
+    const pasarela = nuevoConductorFalso();
+    pasarela.consultarCobro.mockResolvedValue(cobroEs({ estado: 'pagado', referencia: 'ch_ana', montoCents: c.totalCents, moneda: 'MXN', cobradoEn: now }));
+    const revisar = () => revisarCompra(ctx.newDb(), ana, c.saleId, now, { conductor: pasarela });
+    const r = await overlap((tx) => tx.select({ id: payment.id }).from(payment).where(eq(payment.id, c.paymentId)).for('update'), [revisar, revisar]);
+    const estados = r.map((x) => (x.status === 'fulfilled' ? x.value?.vista.estado : x.reason));
+    expect(estados).toContain('pagada_sin_clase');
+    expect(pasarela.consultarCobro).toHaveBeenCalledTimes(1);
+    expect(await ctx.db.select({ id: studentPackage.id }).from(studentPackage).where(eq(studentPackage.studentId, ana))).toHaveLength(1);
+    expect(await ctx.db.select({ id: receipt.id }).from(receipt).where(eq(receipt.saleId, c.saleId))).toHaveLength(1);
+    // La otra pestaña vio lo guardado; en su siguiente revisión la ve pagada, sin preguntar otra vez.
+    expect((await revisarCompra(ctx.db, ana, c.saleId, new Date(now.getTime() + 1000), { conductor: pasarela }))?.vista.estado).toBe('pagada_sin_clase');
+    expect(pasarela.consultarCobro).toHaveBeenCalledTimes(1);
+  });
+});

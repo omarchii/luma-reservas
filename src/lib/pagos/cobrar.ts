@@ -2,6 +2,7 @@ import { and, asc, eq, sql } from 'drizzle-orm';
 import type { Db, Tx } from '@/db';
 import { payment, sale, saleLine, student, type MotivoRechazo, type Provider } from '@/db/schema';
 import { bloquearPagos, bloquearVentas } from '@/lib/dinero/candados';
+import { normalizePhone } from '@/lib/phone';
 import { isUuid } from '@/lib/validation';
 import { conTope, conductorDe, conductorParaCobrar } from './conductores';
 import { CobroEnProcesoError, type CobroCreado, type Conductor, type PedidoCobro } from './tipos';
@@ -200,6 +201,12 @@ async function cancelarCobroDeMas(conductor: Conductor, referencia: string, paym
   }
 }
 
+/** El celular en E.164 («+529981115530»), como lo piden las pasarelas; sin celular, o uno que no se puede leer, null. */
+function telefonoE164(phone: string | null): string | null {
+  const n = phone ? normalizePhone(phone) : null;
+  return n ? `+${n.digits}` : null;
+}
+
 /** Lo que va a la pasarela, de la copia de la venta (el monto del pago, los nombres de sus renglones y su vencimiento). */
 async function armarPedido(
   db: Db,
@@ -209,12 +216,16 @@ async function armarPedido(
 ): Promise<PedidoCobro> {
   const renglones = await db.select({ name: saleLine.name }).from(saleLine).where(eq(saleLine.saleId, pago.saleId)).orderBy(asc(saleLine.position));
   const [alumna] = venta.studentId
-    ? await db.select({ id: student.id, name: student.name, lastName: student.lastName, email: student.email }).from(student).where(eq(student.id, venta.studentId))
+    ? await db
+        .select({ id: student.id, name: student.name, lastName: student.lastName, email: student.email, phone: student.phone })
+        .from(student)
+        .where(eq(student.id, venta.studentId))
     : [];
   return {
     pagoId: pago.id,
     montoCents: pago.amountCents,
-    alumna: alumna ? { id: alumna.id, nombre: `${alumna.name} ${alumna.lastName}`.trim(), correo: alumna.email } : null,
+    // El celular va siempre, con el nombre y el correo (respuesta del usuario a la pregunta 8 del plan del 3b, 2026-12-19).
+    alumna: alumna ? { id: alumna.id, nombre: `${alumna.name} ${alumna.lastName}`.trim(), correo: alumna.email, telefono: telefonoE164(alumna.phone) } : null,
     descripcion: renglones.map((r) => r.name).join(', '),
     vence: venta.expiresAt,
     forma: pago.method === 'spei' ? 'spei' : 'tarjeta',

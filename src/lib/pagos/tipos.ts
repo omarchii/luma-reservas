@@ -60,6 +60,14 @@ export type EstadoCobro = {
 export type EstadoReembolso = { estado: 'pendiente' | 'hecho' | 'fallido' | 'no_existe'; referencia: string | null; codigoFallo: string | null };
 
 /**
+ * Los dominios que carga la pieza de la pasarela, por directiva de la CSP (spec 3b §11.4): `script-src`, `frame-src`,
+ * `connect-src`, `img-src` y `form-action`. La CSP de `/compra/*` abre solo estos (N4); el resto de la app no cambia.
+ */
+export type OrigenesPasarela = { script: string[]; frame: string[]; connect: string[]; img: string[]; form: string[] };
+/** Las cinco vacías, en listas nuevas cada vez (quien las recibe puede cambiarlas sin tocar las de otro). */
+export const sinOrigenes = (): OrigenesPasarela => ({ script: [], frame: [], connect: [], img: [], form: [] });
+
+/**
  * Lo que la pasarela sabe hacer: los ajustes solo ofrecen eso (spec §6). `ventanaClaveHoras`: cuánto vale la clave que
  * impide repetir (Stripe: 24). Pasado ese tiempo, antes de pedir otra vez se busca por nuestro id (I10).
  * De la spec 3b (§15, fila 5): `reintentoMismoCobro`, si tras un rechazo se reintenta en el mismo cobro (entonces
@@ -77,7 +85,7 @@ export type Capacidades = {
   reembolsoParcial: boolean;
   ventanaClaveHoras: number;
   reintentoMismoCobro: boolean;
-  origenes: string[];
+  origenes: OrigenesPasarela;
   modo: 'prueba' | 'real';
 };
 
@@ -88,7 +96,8 @@ export type Capacidades = {
 export type PedidoCobro = {
   pagoId: string;
   montoCents: number;
-  alumna: { id: string; nombre: string; correo: string | null } | null;
+  /** `telefono`: el celular de la alumna en E.164 («+529981115530»); null si no lo tiene (pregunta 8 del plan del 3b). */
+  alumna: { id: string; nombre: string; correo: string | null; telefono: string | null } | null;
   descripcion: string;
   vence: Date;
   forma: 'tarjeta' | 'spei';
@@ -98,10 +107,18 @@ export type PedidoCobro = {
 /** La referencia del cobro y lo que necesita la pantalla: los datos de la pieza embebida o a dónde mandarla. */
 export type CobroCreado = { referencia: string; pantalla: { tipo: 'embebido'; datos: Record<string, unknown> } | { tipo: 'redirigir'; url: string } };
 
+/** Lo que necesita la pantalla para cobrar: los datos de la pieza embebida o a dónde mandarla. */
+export type PantallaCobro = CobroCreado['pantalla'];
+
 export interface Conductor {
   proveedor: Provider;
   capacidades(): Capacidades;
   crearCobro(p: PedidoCobro): Promise<CobroCreado>;
+  /**
+   * La pieza de un cobro que ya existe, por su referencia (decisión 5 del plan del 3b): la página de la compra se carga
+   * entera (por la CSP) y la pieza no se guarda en la base. `volverA`, la misma que se dio al crearlo (`direccionDeCompra`).
+   */
+  pantallaDeCobro(referencia: string, volverA: string): Promise<PantallaCobro>;
   /** Por referencia, o por nuestro id del pago (lo busca en los metadatos). */
   consultarCobro(q: { referencia?: string; pagoId?: string }): Promise<EstadoCobro>;
   /** Si se pudo (no todas las pasarelas lo permiten). */

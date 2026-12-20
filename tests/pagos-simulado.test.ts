@@ -157,7 +157,7 @@ describe('cobros del simulado', () => {
   });
 
   it('capacidades: modo prueba, sin orígenes; reintentoMismoCobro solo si se pide', () => {
-    expect(sim.capacidades()).toMatchObject({ modo: 'prueba', origenes: [], reintentoMismoCobro: false });
+    expect(sim.capacidades()).toMatchObject({ modo: 'prueba', origenes: { script: [], frame: [], connect: [], img: [], form: [] }, reintentoMismoCobro: false });
     expect(conductorSimulado(db, { llave: LLAVE, reintentoMismoCobro: true }).capacidades()).toEqual({ ...CAPACIDADES_SIMULADO, reintentoMismoCobro: true });
   });
 });
@@ -417,9 +417,26 @@ describe('conductorDe con el simulado (spec §6, I10)', () => {
       reembolsoParcial: true,
       ventanaClaveHoras: 24,
       reintentoMismoCobro: false,
-      origenes: [],
+      origenes: { script: [], frame: [], connect: [], img: [], form: [] },
       modo: 'prueba',
     });
     expect(c?.capacidades()).toEqual(CAPACIDADES_SIMULADO);
+  });
+});
+
+describe('pantallaDeCobro: la pieza otra vez, de su referencia (spec 3b, decisión 5 del plan)', () => {
+  it('el simulado da la misma dirección que al crear el cobro', async () => {
+    const sim = conductorSimulado(db, { llave: LLAVE, base: 'https://panel.prueba/' });
+    const volver = 'https://alumna.prueba/compra/11111111-1111-4111-8111-111111111111';
+    expect(await sim.pantallaDeCobro('ref_1', volver)).toEqual({
+      tipo: 'redirigir',
+      url: `https://panel.prueba/dev/pasarela/ref_1?volver=${encodeURIComponent(volver)}`,
+    });
+  });
+
+  it('cada llamada a capacidades da listas nuevas: cambiar una no cambia la siguiente', () => {
+    const sim = conductorSimulado(db, { llave: LLAVE });
+    sim.capacidades().origenes.script.push('https://otra.prueba');
+    expect(sim.capacidades().origenes).toEqual({ script: [], frame: [], connect: [], img: [], form: [] });
   });
 });

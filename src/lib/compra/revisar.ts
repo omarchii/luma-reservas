@@ -1,0 +1,84 @@
+import { and, desc, eq, inArray, isNull, lte, or } from 'drizzle-orm';
+import type { Db, DbOrTx } from '@/db';
+import { payment, sale } from '@/db/schema';
+import { inBookingTx, lockClasses, lockStudentRow } from '@/lib/booking/core';
+import type { Conductor } from '@/lib/pagos/tipos';
+import { isUuid } from '@/lib/validation';
+import { consultarPago, type ConsultaPago } from './consultar';
+import { compraParaAlumna, type CompraParaAlumna } from './leer';
+import { cerrarLugarTx, lugarDeVenta } from './lugar';
+import { ESPERA_LUGAR_MS } from './lugar-puro';
+
+/*
+ * «Revisar» (spec 3b §4): el navegador nunca dice «pagado», solo pide revisar, al terminar la pieza, al volver del
+ * banco, al recuperar la señal y cada tantos segundos mientras confirma. Aquí se pregunta a la pasarela si toca (como
+ * mucho una vez cada 10 s por compra: el turno de `tomarTurnoDeConsulta`), lo pagado se aplica por el camino de un aviso,
+ * y el lugar en cero se cierra si no se pagó (spec 3b §5.6). Gana el primero que llega, este o el aviso; el otro no hace nada.
+ */
+
+export const CONSULTA_CADA_MS = 10_000;
+
+type Pago = typeof payment.$inferSelect;
+const SIN_RESOLVER: ReadonlySet<string> = new Set(['en_proceso', 'sin_respuesta']);
+
+/** Se pregunta con un cobro abierto: si la compra espera, o si se cerró con una respuesta sin resolver. Los 10 s los cuida el turno. */
+function tocaPreguntar(ventaStatus: string, pago: Pago): boolean {
+  if (!pago.providerRef) return false;
+  if (ventaStatus === 'abierta') return pago.status === 'pendiente';
+  if (ventaStatus === 'vencida' || ventaStatus === 'cancelada') return pago.status === 'vencido' && SIN_RESOLVER.has(pago.gatewayState ?? '');
+  return false;
+}
+
+/**
+ * El turno de preguntar, en un solo UPDATE (revisión, hallazgo 8): dos revisiones a la vez (dos pestañas) ya no pasan las
+ * dos la ventana de 10 s, porque solo una consigue mover `checked_at`. Toca solo la fila del pago, sin otro candado tomado,
+ * así que no choca con el orden de la spec 3 §9. Un pago `pagado` no cambia (G1, `payment_inmutable`) y no da turno.
+ */
+export async function tomarTurnoDeConsulta(db: DbOrTx, pagoId: string, now: Date): Promise<boolean> {
+  const hace = new Date(now.getTime() - CONSULTA_CADA_MS);
+  const r = await db
+    .update(payment)
+    .set({ checkedAt: now })
+    .where(and(eq(payment.id, pagoId), inArray(payment.status, ['pendiente', 'vencido']), or(isNull(payment.checkedAt), lte(payment.checkedAt, hace))))
+    .returning({ id: payment.id });
+  return r.length > 0;
+}
+
+/**
+ * Solo su dueña (otra: null). Devuelve la compra a la vista; la pieza, solo con `conPieza` (la página al cargarse; la
+ * revisión de cada pocos segundos no la pide: revisión, hallazgo 10).
+ */
+export async function revisarCompra(
+  db: Db,
+  studentId: string,
+  saleId: string,
+  now: Date,
+  opts: { vuelveDePagar?: boolean; conductor?: Conductor; conPieza?: boolean } = {},
+): Promise<CompraParaAlumna | null> {
+  if (!isUuid(saleId)) return null;
+  const [v] = await db.select({ status: sale.status, channel: sale.channel }).from(sale).where(and(eq(sale.id, saleId), eq(sale.studentId, studentId)));
+  if (!v || v.channel !== 'en_linea') return null;
+  const [pago] = await db.select().from(payment).where(eq(payment.saleId, saleId)).orderBy(desc(payment.createdAt), desc(payment.id)).limit(1);
+  // `consulta` solo es la respuesta que pidió esta llamada en su turno; con la de otro, o con la guardada, queda null.
+  let consulta: ConsultaPago | null = null;
+  if (pago && tocaPreguntar(v.status, pago) && (await tomarTurnoDeConsulta(db, pago.id, now))) {
+    consulta = await consultarPago(db, pago.id, now, { conductor: opts.conductor });
+  }
+
+  // El lugar en cero (spec 3b §5.6): pagado → lo usa la entrega (N1); en proceso o sin respuesta → hasta 2 minutos más;
+  // no → vencido. Solo con la respuesta que pidió ella misma, ya pasado el cero (revisión, hallazgo 9): una guardada pudo
+  // pedirse antes del cero y la alumna pagar después. Sin turno no se cierra: lo cierra el reloj (N2) o la siguiente revisión.
+  const lugar = await lugarDeVenta(db, saleId);
+  if (consulta && consulta.tipo !== 'pagado' && lugar?.status === 'apartado' && lugar.expiresAt <= now) {
+    const espera = SIN_RESOLVER.has(consulta.tipo) && now.getTime() < lugar.expiresAt.getTime() + ESPERA_LUGAR_MS;
+    if (!espera) {
+      // Clase y luego alumna (spec 3 §9): ofrecerlo a la fila necesita la clase bloqueada. Si otro ya lo cerró, no hace nada.
+      await inBookingTx(db, async (tx) => {
+        await lockClasses(tx, [lugar.classId]);
+        await lockStudentRow(tx, studentId);
+        await cerrarLugarTx(tx, lugar.id, { status: 'vencido', reason: 'tiempo', ofrecer: true }, now);
+      });
+    }
+  }
+  return compraParaAlumna(db, studentId, saleId, now, opts);
+}

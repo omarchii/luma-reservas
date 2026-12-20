@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { payment, sale, simulatedCharge } from '@/db/schema';
+import { payment, sale, simulatedCharge, student } from '@/db/schema';
 import { appBaseUrl } from '@/lib/email/assets';
 import { CobroNoValeError, cancelarCobroDe, nuevoPagoPendienteTx, pedirCobro, type MotivoCobroNoVale } from '@/lib/pagos/cobrar';
 import { conductorDe } from '@/lib/pagos/conductores';
@@ -128,7 +128,9 @@ describe('pedirCobro: primero guardar, luego llamar, luego anotar (spec §7)', (
     expect(await db.select().from(simulatedCharge).where(eq(simulatedCharge.paymentId, paymentId))).toHaveLength(1);
   });
 
-  it('le manda a la pasarela lo que dice la venta (monto, alumna, descripción, vencimiento y forma) y a dónde volver', async () => {
+  it('le manda a la pasarela lo que dice la venta (monto, alumna con su celular, descripción, vencimiento y forma) y a dónde volver', async () => {
+    // Guardado como lo guarda la app («+52 …» con espacios, `src/lib/alumna/profile.ts`); a la pasarela va en E.164.
+    await db.update(student).set({ phone: '+52 55 5555 5555' }).where(eq(student.id, ana));
     const saleId = await abrir();
     const now = new Date();
     const { paymentId } = await nuevo(saleId, now, 'spei');
@@ -139,13 +141,28 @@ describe('pedirCobro: primero guardar, luego llamar, luego anotar (spec §7)', (
     expect(crear).toHaveBeenCalledWith({
       pagoId: paymentId,
       montoCents: v.totalCents,
-      alumna: { id: ana, nombre: 'Ana', correo: `${ana}@prueba.mx` },
+      alumna: { id: ana, nombre: 'Ana', correo: `${ana}@prueba.mx`, telefono: '+525555555555' },
       descripcion: '12 clases',
       vence: v.expiresAt,
       forma: 'spei',
       volverA: VOLVER,
     });
     expect(c?.referencia).toBe(`sim-spei-${paymentId}`);
+  });
+
+  it('sin celular, o con uno que no se puede leer: telefono null (Conekta no llama sin él; el simulado no lo lee)', async () => {
+    const saleId = await abrir();
+    const t1 = new Date();
+    const sim = simulado();
+    const crear = vi.spyOn(sim, 'crearCobro');
+    await pedirCobro(db, (await nuevo(saleId, t1)).paymentId, t1, { volverA: VOLVER, conductor: sim });
+    await db.update(student).set({ phone: '12' }).where(eq(student.id, ana));
+    const t2 = new Date(t1.getTime() + MIN);
+    await pedirCobro(db, (await nuevo(saleId, t2)).paymentId, t2, { volverA: VOLVER, conductor: sim });
+    expect(crear.mock.calls.map(([p]) => p.alumna)).toEqual([
+      { id: ana, nombre: 'Ana', correo: `${ana}@prueba.mx`, telefono: null },
+      { id: ana, nombre: 'Ana', correo: `${ana}@prueba.mx`, telefono: null },
+    ]);
   });
 
   it('un pago que ya no está pendiente, o de una venta que ya no espera, no se pide (M5)', async () => {

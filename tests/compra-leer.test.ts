@@ -12,6 +12,7 @@ import { compraDePrueba, pagarCompraDePrueba } from './helpers/compra';
 import { createTestDb } from './helpers/db';
 import { pagoEnLineaPagadoDePrueba, rehacerDePrueba } from './helpers/dinero';
 import { intentoDePrueba } from './helpers/dinero-filas';
+import { nuevoConductorFalso } from './helpers/pagos-falso';
 
 vi.mock('@/lib/compra/encender', () => ({ cobrarEnLineaActivo: async () => true }));
 
@@ -69,6 +70,12 @@ describe('compraParaAlumna: lo que enseña (spec 3b §4)', () => {
       lugar: null,
       pantalla: null,
     });
+  });
+
+  it('por pagar sin lugar y con conPieza: la pieza de su cobro (K3)', async () => {
+    const { saleId } = await compraDePrueba(db, { studentId: ana, typeKey: '12', now, pendiente: { referencia: 'ch_ana' } });
+    const c = await compraParaAlumna(db, ana, saleId, now, { conductor: nuevoConductorFalso(), conPieza: true });
+    expect(c?.pantalla).toEqual({ tipo: 'redirigir', url: expect.stringContaining('ch_ana') });
   });
 
   it('sin referencia de la pasarela: no se abrió el pago', async () => {

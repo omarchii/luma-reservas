@@ -5,7 +5,7 @@ import { EVENT_TYPES, MOTIVOS_RECHAZO, simulatedCharge, type EventType, type Mot
 import { appBaseUrl } from '@/lib/email/assets';
 import { isUuid } from '@/lib/validation';
 import { pagosFromEnv } from './entorno';
-import { FirmaInvalidaError, type AvisoNormalizado, type Capacidades, type Conductor, type DetallePago, type EstadoCobro, type EstadoReembolso } from './tipos';
+import { FirmaInvalidaError, sinOrigenes, type AvisoNormalizado, type Capacidades, type Conductor, type DetallePago, type EstadoCobro, type EstadoReembolso } from './tipos';
 
 /**
  * El conductor simulado (spec §6): una pasarela de mentira para local y las pruebas, que se porta como una de verdad.
@@ -38,9 +38,13 @@ export const CAPACIDADES_SIMULADO: Capacidades = {
   reembolsoParcial: true,
   ventanaClaveHoras: 24,
   reintentoMismoCobro: false,
-  origenes: [],
+  origenes: sinOrigenes(),
   modo: 'prueba',
 };
+
+/** La página de prueba del simulado (E6) para un cobro, con la dirección de la compra a donde vuelve. */
+const paginaDePrueba = (base: string, referencia: string, volverA: string) =>
+  `${base}/dev/pasarela/${encodeURIComponent(referencia)}?volver=${encodeURIComponent(volverA)}`;
 
 /** Lo que tarda `consultarCobro` en un cobro mudo (`no_contestar`): más que TOPE_PASARELA_MS, así que conTope lo corta. */
 export const ESPERA_MUDO_MS = 11_000;
@@ -181,7 +185,7 @@ export function conductorSimulado(db: DbOrTx, opts: { llave: string; base?: stri
   const base = (opts.base ?? appBaseUrl()).replace(/\/$/, '');
   return {
     proveedor: 'simulado',
-    capacidades: () => ({ ...CAPACIDADES_SIMULADO, origenes: [...CAPACIDADES_SIMULADO.origenes], reintentoMismoCobro: opts.reintentoMismoCobro ?? false }),
+    capacidades: () => ({ ...CAPACIDADES_SIMULADO, origenes: sinOrigenes(), reintentoMismoCobro: opts.reintentoMismoCobro ?? false }),
 
     async crearCobro(p) {
       const referencia = refCobro(p.forma, p.pagoId);
@@ -190,8 +194,12 @@ export function conductorSimulado(db: DbOrTx, opts: { llave: string; base?: stri
         .insert(simulatedCharge)
         .values({ ref: referencia, kind: 'cobro', paymentId: p.pagoId, refundId: null, amountCents: p.montoCents, status: 'pendiente', createdAt: ahora, updatedAt: ahora })
         .onConflictDoNothing();
-      const url = `${base}/dev/pasarela/${encodeURIComponent(referencia)}?volver=${encodeURIComponent(p.volverA)}`;
+      const url = paginaDePrueba(base, referencia, p.volverA);
       return { referencia, pantalla: { tipo: 'redirigir', url } };
+    },
+
+    async pantallaDeCobro(referencia, volverA) {
+      return { tipo: 'redirigir', url: paginaDePrueba(base, referencia, volverA) };
     },
 
     async consultarCobro(q) {

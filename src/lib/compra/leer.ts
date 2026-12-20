@@ -6,9 +6,11 @@ import { bookingWindow, ultimoDeLaFila } from '@/lib/booking/decide';
 import { diasAbiertos } from '@/lib/booking/dias-abiertos';
 import { getBookingRules } from '@/lib/booking/rules';
 import { studioDate } from '@/lib/booking/time';
-import type { CobroCreado, Conductor } from '@/lib/pagos/tipos';
+import { conTope, conductorDe } from '@/lib/pagos/conductores';
+import { direccionDeCompra } from '@/lib/pagos/reloj';
+import type { Conductor, PantallaCobro } from '@/lib/pagos/tipos';
 import { isUuid } from '@/lib/validation';
-import { estadoDeCompra, type VistaCompra } from './estado';
+import { estadoDeCompra, type EstadoCompra, type VistaCompra } from './estado';
 import { lugarDeVenta } from './lugar';
 import { rechazosUltimaHora } from './topes';
 
@@ -28,8 +30,8 @@ export type CompraParaAlumna = {
   empiezaEnFila: boolean;
   clase: { id: string; startsAt: Date; coach: string | null } | null;
   lugar: { reformerNumber: number; hasta: Date } | null;
-  /** La pieza o la dirección de la pasarela. La llena K3 (`pantallaDeCobro`); hasta entonces, null. */
-  pantalla: CobroCreado['pantalla'] | null;
+  /** La pieza o la dirección de la pasarela, solo en `por_pagar_*` y en `no_paso` si la pasarela reintenta en el mismo cobro. */
+  pantalla: PantallaCobro | null;
 };
 
 type Clase = { id: string; startsAt: Date; localDate: string; status: string; coach: string | null };
@@ -75,9 +77,27 @@ async function tieneReserva(db: DbOrTx, studentId: string, classId: string): Pro
   return !!b;
 }
 
+const CON_PIEZA: ReadonlySet<EstadoCompra> = new Set(['por_pagar_con_lugar', 'por_pagar_sin_lugar', 'no_paso']);
+
+/** La pieza otra vez (decisión 5 del plan): solo con un pago pendiente y su cobro abierto. Si la pasarela no la da: null, y la compra se enseña igual. */
+async function pantallaPara(db: Db, estado: EstadoCompra, pago: typeof payment.$inferSelect | undefined, saleId: string, conductor?: Conductor): Promise<PantallaCobro | null> {
+  if (!CON_PIEZA.has(estado) || !pago || pago.status !== 'pendiente' || !pago.providerRef || !pago.provider) return null;
+  const c = conductor ?? conductorDe(db, pago.provider);
+  if (!c) return null;
+  // «No pasó»: la pieza vieja sirve solo si la pasarela reintenta en el mismo cobro; si no, «Intentar otra vez» abre otro (K2).
+  if (estado === 'no_paso' && !c.capacidades().reintentoMismoCobro) return null;
+  try {
+    return await conTope(c.pantallaDeCobro(pago.providerRef, direccionDeCompra(saleId)));
+  } catch (e) {
+    console.error(`[compra] la pasarela no dio la pieza del pago ${pago.id}`, e);
+    return null;
+  }
+}
+
 /**
  * Solo su dueña: para otra, una venta que no es en línea o un id que no es uuid, null (la página da 404).
- * `conPieza` (la carga de la página) y `conductor` los usa K3 para pedir `pantallaDeCobro`; aquí la pieza va siempre `null`.
+ * La pieza (`pantallaDeCobro`) solo con `conPieza` (la carga de la página); sin él, `pantalla` va `null` y no se llama a
+ * la pasarela (revisión, hallazgo 10). `conductor`: el de las pruebas; sin él, el de la pasarela del pago.
  */
 export async function compraParaAlumna(
   db: Db,
@@ -129,6 +149,6 @@ export async function compraParaAlumna(
     empiezaEnFila: venta.status === 'abierta' && !linea.isTrial && ultimoDeLaFila(await loadPackages(db, studentId), studioDate(now)) !== null,
     clase: clase ? { id: clase.id, startsAt: clase.startsAt, coach: clase.coach } : null,
     lugar: lugarVista,
-    pantalla: null,
+    pantalla: opts.conPieza ? await pantallaPara(db, vista.estado, pago, venta.id, opts.conductor) : null,
   };
 }
