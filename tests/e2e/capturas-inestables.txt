@@ -34,3 +34,10 @@ panel/1440/coach-inicio.png
 alumna/computadora/2f-salud-falta.png
 alumna/computadora/2f-salud-guardando.png
 alumna/computadora/2f-salud-sin-internet.png
+
+# Salieron distintas en la Red 50067501104 (las «-abajo» y el error de soltar); sumadas con el OK del usuario el 2026-12-20, sin causa buscada aún
+alumna/celular/2e-oferta-sin-internet-abajo.png
+alumna/celular/2e-oferta-soltar-error.png
+alumna/celular/2f-salud-falta-abajo.png
+alumna/celular/2f-salud-guardando-abajo.png
+alumna/celular/2f-salud-sin-internet-abajo.png
