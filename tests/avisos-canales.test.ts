@@ -34,9 +34,11 @@ describe('por dónde sale cada aviso (spec, sección 7, y lectura 18)', () => {
     expect(channelsFor(kind, todo)).toEqual({ email, push, backup });
   });
 
-  it('por correo solo van el recordatorio y los cambios de su clase (crítica del panel, F8)', () => {
+  it('por correo solo van el recordatorio y los cambios de su clase (crítica del panel, F8), y lo pagado que salió mal (spec 3b §6.7)', () => {
     const porCorreo = (Object.keys(CHANNELS) as NoticeKind[]).filter((k) => CHANNELS[k].email !== 'no').sort();
-    expect(porCorreo).toEqual(['clase_cancelada', 'clase_movida', 'recordatorio', 'reserva_cancelada']);
+    // La spec 3b (aprobada el 2026-12-16, después de F8) manda por correo los dos de la compra en línea que dicen que lo
+    // pagado no quedó como debía: pagó y no hubo lugar, o pagó y no se entregó. `compra_lista` no: ya va el recibo.
+    expect(porCorreo).toEqual(['clase_cancelada', 'clase_movida', 'compra_sin_entregar', 'compra_sin_lugar', 'recordatorio', 'reserva_cancelada']);
     expect(CHANNELS.recordatorio.email).toBe('respaldo');
     for (const k of ['coach_cambiada', 'lugar_liberado', 'lugar_para_todas', 'lugar_cambiado', 'espera_movida', 'pausa_aceptada', 'pausa_no_aceptada', 'paquete_vence', 'pocas_clases'] as const) {
       expect(CHANNELS[k]).toMatchObject({ email: 'no', app: true });
