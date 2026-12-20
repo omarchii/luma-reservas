@@ -438,7 +438,7 @@ describe('consultarPago: lo que anota de cada respuesta', () => {
     await db.update(payment).set({ status: 'vencido', closedAt: now, gatewayState: 'sin_respuesta', checkedAt: new Date(now.getTime() - 20 * MIN) }).where(eq(payment.id, id));
     await consultaProcesada(pasarela, id);
     pasarela.consultarCobro.mockResolvedValueOnce(diceQuePagado());
-    expect(await consultarPago(db, id, now, { conductor: pasarela })).toEqual({ tipo: 'pagado', aplicado: true });
+    expect(await consultarPago(db, id, now, { conductor: pasarela })).toEqual({ tipo: 'pagado', aplicado: false });
     expect(await fila(id)).toEqual({ gatewayState: 'sin_respuesta', failureCode: null, checkedAt: now });
     expect((await db.select({ status: payment.status }).from(payment).where(eq(payment.id, id)))[0].status).toBe('vencido');
   });
@@ -449,7 +449,7 @@ describe('consultarPago: lo que anota de cada respuesta', () => {
     const antes = await fila(id);
     await consultaProcesada(pasarela, id);
     pasarela.consultarCobro.mockResolvedValueOnce(diceQuePagado());
-    expect(await consultarPago(db, id, now, { conductor: pasarela })).toEqual({ tipo: 'pagado', aplicado: true });
+    expect(await consultarPago(db, id, now, { conductor: pasarela })).toEqual({ tipo: 'pagado', aplicado: false });
     expect(await fila(id)).toEqual(antes);
   });
 });
