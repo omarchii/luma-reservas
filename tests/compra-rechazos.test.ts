@@ -97,3 +97,21 @@ describe('caso 43: rechazos que la consulta ve y su aviso llega tarde (F1, Fable
     expect(await pagoDe(c.paymentId)).toMatchObject({ status: 'vencido', failureCode: 'banco', gatewayState: 'sin_respuesta' });
   });
 });
+
+describe('spec 1: el quinto rechazo por aviso (F1)', () => {
+  it(`con ${TOPE - 1} antes, el quinto por aviso vence el pago y su cobro se cancela`, async () => {
+    const c = await compra();
+    for (let i = 0; i < TOPE - 1; i++) await intentoDePrueba(db, { paymentId: c.paymentId, studentId: ana, createdAt: NOW });
+    expect(await recibir(rechazo({ id: c.paymentId, providerRef: c.referencia }, 'cargo_5'), min(1))).toEqual({ status: 200 });
+    expect(await pagoDe(c.paymentId)).toMatchObject({ status: 'vencido', gatewayState: 'rechazado' });
+    expect(pasarela.cancelarCobro).toHaveBeenCalledWith(c.referencia);
+  });
+
+  it(`con ${TOPE - 1} en total, sigue pendiente y no se cancela nada`, async () => {
+    const c = await compra();
+    for (let i = 0; i < TOPE - 2; i++) await intentoDePrueba(db, { paymentId: c.paymentId, studentId: ana, createdAt: NOW });
+    expect(await recibir(rechazo({ id: c.paymentId, providerRef: c.referencia }, 'cargo_4'), min(1))).toEqual({ status: 200 });
+    expect(await pagoDe(c.paymentId)).toMatchObject({ status: 'pendiente', gatewayState: 'rechazado' });
+    expect(pasarela.cancelarCobro).not.toHaveBeenCalled();
+  });
+});

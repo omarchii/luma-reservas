@@ -577,6 +577,16 @@ describe('un rechazo cuenta una vez, lo vea primero la consulta o el aviso (caso
     expect(await pagos()).toMatchObject([{ status: 'fallido' }]);
   });
 
+  it(`spec 1: con ${TOPE - 1} rechazos antes, el quinto por aviso vence el pago y lo da para cancelar; con ${TOPE - 1} en total, sigue pendiente`, async () => {
+    const c = await abierta();
+    for (let i = 0; i < TOPE - 2; i++) await intentoDePrueba(db, { paymentId: c.paymentId, studentId: ana, createdAt: NOW });
+    expect(await aplicar(rechazo(c, 'cargo_4'))).toEqual({ result: 'aplicado', paymentId: c.paymentId });
+    expect(await cuantos()).toBe(TOPE - 1);
+    expect(await estadoDe(c.paymentId)).toBe('pendiente');
+    expect(await aplicar(rechazo(c, 'cargo_5'))).toEqual({ result: 'aplicado', paymentId: c.paymentId, porCancelar: [c.paymentId] });
+    expect(await pagos()).toMatchObject([{ status: 'vencido', failureCode: 'fondos', gatewayState: 'rechazado', closedAt: NOW }]);
+  });
+
   it('caso mixto: rechazos vistos por la consulta y por el aviso, cada uno repetido por el otro lado, llegan al quinto por aviso', async () => {
     let c = await abierta();
     await consulta(c, 'a1'); // 1: la consulta primero…
