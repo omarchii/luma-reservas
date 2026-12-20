@@ -8,7 +8,7 @@ import { ErrorAcuity } from '@/lib/acuity/errores';
 import { leerDatos } from '@/lib/acuity/formato';
 import { escribirInforme } from '@/lib/acuity/informe';
 import { armarPlan } from '@/lib/acuity/plan';
-import { laBase, laHoraConZona } from '../scripts/acuity-comun';
+import { laBase, laHoraConZona, renglonesDelCuadre } from '../scripts/acuity-comun';
 import { CORTE, carpetaTemporal, escribirDatos, fotoDePrueba } from './helpers/acuity';
 
 /**
@@ -188,4 +188,18 @@ describe('laHoraConZona: --ahora y --export-hora (T10)', () => {
       }
     },
   );
+});
+
+describe('renglonesDelCuadre: el cuadre suelto enseña los datos aparte, sin fallar por ellos', () => {
+  const reloj = 'Alumna ana@ejemplo.mx: recibió 1 aviso del reloj (recordatorio de clase); no cuenta como uso de la app';
+  it('sin fallas: «Cuadra.» y, después, los datos', () => {
+    expect(renglonesDelCuadre([], [reloj])).toEqual({ cuadra: true, renglones: ['Cuadra.', 'Dato (no es falla):', `- ${reloj}`] });
+  });
+  it('sin fallas ni datos: solo «Cuadra.»', () => {
+    expect(renglonesDelCuadre([], [])).toEqual({ cuadra: true, renglones: ['Cuadra.'] });
+  });
+  it('con fallas: «No cuadra:», las fallas y, después, los datos', () => {
+    const falla = 'Alumna eva@ejemplo.mx: tiene una venta nueva';
+    expect(renglonesDelCuadre([falla], [reloj])).toEqual({ cuadra: false, renglones: ['No cuadra:', `- ${falla}`, 'Dato (no es falla):', `- ${reloj}`] });
+  });
 });

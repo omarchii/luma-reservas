@@ -111,6 +111,17 @@ export function conteosEnPalabras(conteos: Record<string, number>): string[] {
   return out;
 }
 
+/**
+ * Lo que imprime el cuadre suelto: «Cuadra.» o «No cuadra:» con las fallas y, después, los datos (`cuadrar(…, { datos })`:
+ * los avisos del reloj, que se ven pero no hacen fallar el cuadre).
+ */
+export function renglonesDelCuadre(fallas: string[], datos: string[]): { cuadra: boolean; renglones: string[] } {
+  const cuadra = fallas.length === 0;
+  const renglones = cuadra ? ['Cuadra.'] : ['No cuadra:', ...fallas.map((f) => `- ${f}`)];
+  if (datos.length > 0) renglones.push('Dato (no es falla):', ...datos.map((d) => `- ${d}`));
+  return { cuadra, renglones };
+}
+
 /** Imprime el error como lo lee el usuario (un `ErrorAcuity`, renglón por renglón) y sale con 1. */
 export function salirConError(e: unknown): never {
   if (e instanceof ErrorAcuity) console.error(e.lista.join('\n'));
