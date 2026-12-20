@@ -117,9 +117,11 @@ export type CosaPorRevisar = {
     nota: string | null;
     intentos: number;
     recibido: Date;
-    /** La referencia y el monto que trae el aviso (de `raw`, como lo lee su conductor); null si ya no se puede leer. */
+    /** La referencia, el monto y la moneda que trae el aviso (de `raw`, como lo lee su conductor); null si ya no se puede leer. */
     referencia: string | null;
     montoCents: number | null;
+    /** Como la trae el aviso («MXN», «mxn», «USD»…); null si no la trae: entonces no se sabe si son pesos. */
+    moneda: string | null;
     /** Cuándo lo vuelve a intentar el reloj (`next_try_at`); null si ya no lo intenta. */
     siguienteIntento: Date | null;
   } | null;
@@ -143,15 +145,19 @@ async function traer<T>(xs: string[], q: (xs: string[]) => PromiseLike<T[]>): Pr
 }
 
 /**
- * La referencia y el monto que trae un aviso guardado: los de la consulta del reloj (`consultaGuardada`, E3) o los que
- * lee su conductor de `raw`. Sin conductor, o si ya no se puede leer: null (no lanza: es solo para que Gerencia lo busque).
+ * La referencia, el monto y la moneda que trae un aviso guardado: los de la consulta del reloj (`consultaGuardada`, E3) o
+ * los que lee su conductor de `raw`. Sin conductor, o si ya no se puede leer: null (no lanza: es solo para que Gerencia lo
+ * busque). La moneda va con el monto: «Por revisar» solo lo pinta si son pesos.
  */
-function datosDelAviso(db: DbOrTx, a: { provider: string; eventId: string; raw: unknown }): { referencia: string | null; montoCents: number | null } {
+function datosDelAviso(
+  db: DbOrTx,
+  a: { provider: string; eventId: string; raw: unknown },
+): { referencia: string | null; montoCents: number | null; moneda: string | null } {
   try {
     const aviso = consultaGuardada(a.eventId, a.raw) ?? conductorDe(db, a.provider as Provider)?.traducirAviso(a.raw);
-    return { referencia: aviso?.referencia ?? null, montoCents: aviso?.montoCents ?? null };
+    return { referencia: aviso?.referencia ?? null, montoCents: aviso?.montoCents ?? null, moneda: aviso?.moneda ?? null };
   } catch {
-    return { referencia: null, montoCents: null };
+    return { referencia: null, montoCents: null, moneda: null };
   }
 }
 

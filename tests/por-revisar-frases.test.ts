@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { CosaPorRevisar, CosaRevisada } from '@/lib/dinero/revisar';
 import { MUESTRA_YA_USADA } from '@/lib/booking/muestra';
 import { MUESTRA_UNA_VEZ } from '@/lib/booking/packages';
+import { avisoDeConekta } from '@/lib/pagos/conekta-traduce';
 import { NOTAS_AVISO } from '@/lib/pagos/notas-aviso';
 import { cuandoDe, datosDe, revisadaDe, tarjetaDe } from '@/lib/panel/por-revisar/frases';
 
@@ -35,6 +36,7 @@ const AVISO = (o: Partial<NonNullable<CosaPorRevisar['aviso']>> = {}): NonNullab
   recibido: cancun('2026-12-07T21:20'),
   referencia: 'ord_1',
   montoCents: 210000,
+  moneda: 'MXN',
   siguienteIntento: null,
   ...o,
 });
@@ -299,11 +301,29 @@ describe('un solo monto por cosa (datosDe): la tarjeta y lo ya revisado dicen lo
     expect(revisadaDe(revisar(c), NOW).montoCents).toBe(200000);
   });
 
-  it('un contracargo parcial: lo que reclamó el banco, no el pago entero', () => {
-    const c = cosa({ kind: 'aviso_no_cuadra', venta: VENTA({ alumna: { id: 'a8', nombre: 'Karla Sosa' } }), pago: PAGO({ montoCents: 145000 }), aviso: AVISO({ tipo: 'contracargo', montoCents: 50000 }) });
-    expect(datosDe(c).montoCents).toBe(50000);
-    expect(tarjetaDe(c, NOW)?.montoCents).toBe(50000);
-    expect(revisadaDe(revisar(c), NOW).montoCents).toBe(50000);
+  // Un contracargo enseña el monto del cargo o de la orden que trae el aviso (conekta-traduce.ts: `charge.chargeback`, el del
+  // cargo; `order.charged_back`, el de la orden entera). No se sabe si Conekta manda contracargos parciales: no se supone.
+  const deConekta = (type: string, object: Record<string, unknown>) => {
+    const a = avisoDeConekta({ id: `evt_${type}`, type, livemode: false, data: { object } });
+    return AVISO({ tipo: a.tipo, referencia: a.referencia, montoCents: a.montoCents, moneda: a.moneda, nota: NOTAS_AVISO.contracargo });
+  };
+  const karla = VENTA({ alumna: { id: 'a8', nombre: 'Karla Sosa' } });
+
+  it('un contracargo de un cargo (`charge.chargeback`): el monto del cargo que trae el aviso', () => {
+    const aviso = deConekta('charge.chargeback', { id: 'chr_1', order_id: 'ord_1', status: 'charged_back', amount: 145000, currency: 'mxn' });
+    expect(aviso.tipo).toBe('contracargo');
+    const c = cosa({ kind: 'aviso_no_cuadra', venta: karla, aviso });
+    expect(datosDe(c).montoCents).toBe(145000);
+    expect(tarjetaDe(c, NOW)?.montoCents).toBe(145000);
+    expect(revisadaDe(revisar(c), NOW).montoCents).toBe(145000);
+  });
+
+  it('un contracargo de una orden (`order.charged_back`): el monto de la orden que trae el aviso', () => {
+    const aviso = deConekta('order.charged_back', { id: 'ord_1', amount: 265000, currency: 'MXN', charges: { data: [], has_more: false, total: 0 } });
+    expect(aviso.tipo).toBe('contracargo');
+    const c = cosa({ kind: 'aviso_no_cuadra', venta: karla, aviso });
+    expect(tarjetaDe(c, NOW)?.montoCents).toBe(265000);
+    expect(revisadaDe(revisar(c), NOW).montoCents).toBe(265000);
   });
 
   it('un aviso en error: el del aviso', () => {
@@ -321,6 +341,28 @@ describe('un solo monto por cosa (datosDe): la tarjeta y lo ya revisado dicen lo
   it('pago de más: el del pago; reembolso: el del reembolso', () => {
     expect(datosDe(cosa({ kind: 'pago_de_mas', venta: VENTA({ totalCents: 999900 }), pago: PAGO({ montoCents: 265000 }) })).montoCents).toBe(265000);
     expect(datosDe(cosa({ kind: 'reembolso_fallido', venta: VENTA({ totalCents: 999900 }), reembolso: REEMBOLSO({ montoCents: 145000 }) })).montoCents).toBe(145000);
+  });
+
+  it('un aviso en dólares por otro monto: la frase de «otro monto», sin monto (no se pinta como pesos)', () => {
+    const c = cosa({ kind: 'aviso_no_cuadra', venta: VENTA({ totalCents: 210000 }), pago: PAGO({ montoCents: 210000 }), aviso: AVISO({ montoCents: 200000, moneda: 'USD', nota: NOTAS_AVISO.monto }) });
+    expect(tarjetaDe(c, NOW)?.que).toBe('Llegó un pago de Regina por otro monto.');
+    expect(datosDe(c).montoCents).toBeNull();
+    expect(revisadaDe(revisar(c), NOW).montoCents).toBeNull();
+  });
+
+  it('un contracargo en dólares, sin monto', () => {
+    const aviso = deConekta('charge.chargeback', { id: 'chr_2', order_id: 'ord_2', status: 'charged_back', amount: 145000, currency: 'usd' });
+    expect(tarjetaDe(cosa({ kind: 'aviso_no_cuadra', venta: karla, aviso }), NOW)?.montoCents).toBeNull();
+  });
+
+  it('sin moneda en el aviso (no se sabe si son pesos): sin monto, también la devolución desde Conekta y el aviso en error', () => {
+    expect(datosDe(cosa({ kind: 'aviso_no_cuadra', venta: VENTA(), aviso: AVISO({ moneda: null, nota: NOTAS_AVISO.monto }) })).montoCents).toBeNull();
+    expect(datosDe(cosa({ kind: 'aviso_no_cuadra', venta: VENTA(), aviso: AVISO({ tipo: 'reembolso.externo', moneda: null }) })).montoCents).toBeNull();
+    expect(datosDe(cosa({ kind: 'aviso_error', venta: VENTA(), aviso: AVISO({ result: 'error', moneda: null }) })).montoCents).toBeNull();
+  });
+
+  it('la moneda sin importar mayúsculas: «mxn» son pesos', () => {
+    expect(datosDe(cosa({ kind: 'aviso_no_cuadra', aviso: AVISO({ moneda: 'mxn' }) })).montoCents).toBe(210000);
   });
 
   it('el aviso que no se puede leer, sin monto (no se toma el del pago)', () => {

@@ -22,7 +22,7 @@ export type DatosPorRevisar = {
   id: string;
   /** null: «No sabemos de quién es», con el círculo de línea y sin ligas. */
   alumna: { id: string; nombre: string } | null;
-  /** null: no se puede saber de su dato (el aviso ya no se lee, o no es en pesos); no se adivina (`montoDe`). */
+  /** null: no se puede saber de su dato (el aviso ya no se lee, o no se sabe que sea en pesos); no se adivina (`montoDe`). */
   montoCents: number | null;
   cuando: Date;
   ventaId: string | null;
@@ -79,9 +79,11 @@ const esPagoQueLlega = (tipo: string) => tipo === 'cobro.pagado' || tipo === 'sp
 
 /**
  * Cuánto, con **una sola regla por tipo de cosa** (la tarjeta, lo ya revisado y la hoja la usan por `datosDe`):
- * - un aviso (que no cuadra o en error): lo que dice el aviso (un contracargo parcial, lo que reclamó el banco; un pago por
- *   otro monto, ese monto). Sin monto si el aviso ya no se lee o no es en pesos (`NOTAS_AVISO.moneda`): no se toma el del
- *   pago ni se pinta como pesos.
+ * - un aviso (que no cuadra o en error): el monto que trae el aviso (un pago por otro monto, ese monto; un contracargo, el
+ *   del cargo o el de la orden que trae su aviso: `charge.chargeback` o `order.charged_back`, conekta-traduce.ts; no se sabe
+ *   si Conekta manda contracargos parciales). Solo si el aviso dice que son pesos («MXN», sin importar mayúsculas): en otra
+ *   moneda, sin moneda, con la nota «No es en pesos.» o si ya no se lee, sin monto. No se toma el del pago ni se supone que
+ *   son pesos (la nota de `aplicarAvisoTx` sola no basta: revisa el monto antes que la moneda).
  * - sin entregar: el del renglón que no se entregó (`sale_line.total_cents`), no el total de la venta.
  * - pago de más: el del pago. Un reembolso: el del reembolso.
  */
@@ -89,7 +91,8 @@ function montoDe(c: CosaPorRevisar): number | null {
   switch (c.kind) {
     case 'aviso_no_cuadra':
     case 'aviso_error':
-      return c.aviso && c.aviso.nota !== NOTAS_AVISO.moneda ? c.aviso.montoCents : null;
+      // También sin monto con la nota «No es en pesos.»: la consulta a la pasarela pudo decir otra moneda aunque el aviso diga MXN.
+      return c.aviso && c.aviso.moneda?.toUpperCase() === 'MXN' && c.aviso.nota !== NOTAS_AVISO.moneda ? c.aviso.montoCents : null;
     case 'sin_entregar':
       return c.renglon?.montoCents ?? null;
     case 'pago_de_mas':

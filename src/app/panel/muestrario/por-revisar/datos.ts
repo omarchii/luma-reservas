@@ -32,7 +32,7 @@ const venta = (id: string, a: { id: string; nombre: string }, totalCents: number
   id, status: 'pagada', totalCents, alumna: a, disponibleCents: totalCents, porDevolverCents: 0, reembolsoPendiente: false, ...extra,
 });
 const aviso = (id: string, tipo: NonNullable<CosaPorRevisar['aviso']>['tipo'], montoCents: number, recibido: Date, extra: Partial<NonNullable<CosaPorRevisar['aviso']>> = {}): CosaPorRevisar['aviso'] => ({
-  id, eventoId: `evt_${id}`, tipo, result: 'no_cuadra', aplicado: false, nota: null, intentos: 1, recibido, referencia: null, montoCents, siguienteIntento: null, ...extra,
+  id, eventoId: `evt_${id}`, tipo, result: 'no_cuadra', aplicado: false, nota: null, intentos: 1, recibido, referencia: null, montoCents, moneda: 'MXN', siguienteIntento: null, ...extra,
 });
 const base = { pago: null, renglon: null, reembolso: null, aviso: null, venta: null } as const;
 

@@ -210,10 +210,10 @@ describe('porRevisar', () => {
     });
     await alta({ kind: 'aviso_error', gatewayEventId: ev });
     let [c] = await porRevisar(db, gerencia);
-    // Su `raw` de prueba no lo lee ningún conductor: referencia y monto quedan vacíos, sin lanzar.
+    // Su `raw` de prueba no lo lee ningún conductor: referencia, monto y moneda quedan vacíos, sin lanzar.
     expect(c.aviso).toEqual({
       id: ev, eventoId: expect.stringMatching(/^ev-/), tipo: 'cobro.pagado', result: 'error', aplicado: false, nota: 'Falla del programa: x', intentos: 2,
-      recibido: NOW, referencia: null, montoCents: null, siguienteIntento: LUEGO,
+      recibido: NOW, referencia: null, montoCents: null, moneda: null, siguienteIntento: LUEGO,
     });
     expect(c.venta?.id).toBe(v.saleId);
     expect(c.pago?.id).toBe(v.paymentId);
@@ -247,11 +247,11 @@ describe('porRevisar', () => {
     vi.stubEnv('PAGOS_SIMULADO_LLAVE', 'llave-de-prueba-del-simulado-0123456789');
     const ev = await avisoGuardadoDePrueba(db, {
       tipo: 'cobro.pagado', eventoId: 'ev-real', result: 'no_cuadra', processedAt: NOW, note: 'El monto no cuadra.', receivedAt: NOW,
-      raw: { id: 'ev-real', tipo: 'cobro.pagado', ref: 'ch_real', montoCents: 5000, lumaConsulta: { referencia: 'ch_9', montoCents: 100 } },
+      raw: { id: 'ev-real', tipo: 'cobro.pagado', ref: 'ch_real', montoCents: 5000, moneda: 'USD', lumaConsulta: { referencia: 'ch_9', montoCents: 100, moneda: 'MXN' } },
     });
     await alta({ kind: 'aviso_no_cuadra', gatewayEventId: ev });
     const [c] = await porRevisar(db, gerencia);
-    expect(c.aviso).toMatchObject({ id: ev, eventoId: 'ev-real', referencia: 'ch_real', montoCents: 5000 });
+    expect(c.aviso).toMatchObject({ id: ev, eventoId: 'ev-real', referencia: 'ch_real', montoCents: 5000, moneda: 'USD' });
   });
 
   it('un renglón sin entregar enseña su porqué', async () => {
