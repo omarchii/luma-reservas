@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { and, asc, eq, gte, isNull, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db, DbOrTx, Tx } from '@/db';
-import { creditMovement, packageType, student, studentPackage } from '@/db/schema';
+import { creditMovement, packageType, saleLine, student, studentPackage } from '@/db/schema';
 import { CambioMientrasError, marcaDe } from '@/lib/ajustes/marca';
 import { formatMXN } from '@/lib/alumna/precios';
 import { logAudit } from '@/lib/audit';
@@ -156,8 +156,12 @@ async function paquetesDe(db: DbOrTx, now: Date): Promise<PaqueteAjuste[]> {
     )
     .groupBy(studentPackage.typeId);
   const cuantas = new Map(tienen.map((x) => [x.typeId, Number(x.n)]));
-  // Vendido alguna vez, en cualquier estado (vencido, en fila, de cortesía): de eso depende «Eliminar».
-  const vendidos = new Set((await db.selectDistinct({ typeId: studentPackage.typeId }).from(studentPackage)).map((x) => x.typeId));
+  // Vendido alguna vez, en cualquier estado (vencido, en fila, de cortesía), o en una venta del 3a aunque su paquete no se
+  // haya entregado (una compra en línea abierta, un renglón sin entregar): de eso depende «Eliminar».
+  const vendidos = new Set([
+    ...(await db.selectDistinct({ typeId: studentPackage.typeId }).from(studentPackage)).map((x) => x.typeId),
+    ...(await db.selectDistinct({ typeId: saleLine.packageTypeId }).from(saleLine)).map((x) => x.typeId),
+  ]);
   return filas.map((t, i) => ({
     id: t.id, ...pieza(t), muestra: t.isTrial, orden: i + 1, alumnas: cuantas.get(t.id) ?? 0, seVendio: vendidos.has(t.id), marca: marcaDe(pieza(t)),
   }));
@@ -321,11 +325,12 @@ export async function ponerALaVenta(db: Db, e: Equipo, raw: z.input<typeof venta
 }
 
 /**
- * Eliminar un paquete (crítica 1, F5; spec §8): solo uno que nunca se vendió (ningún `student_package` de ese tipo, en
- * ningún estado) y que no es la clase muestra. Con el candado de paquetes y la fila tomada (`for update`): una venta que ya
- * lo leyó lo tiene con `for key share` (`grantPackageTx`) y aquí se espera a que termine; al seguir, ve lo vendido y no
- * borra (`VENDIDO_MIENTRAS`). Una venta que llega después espera al borrado y ya no lo encuentra. La FK `restrict` de
- * `student_package.type_id` es el respaldo. Si era el recomendado, ya no queda ninguno. Sin marca: no hay nada que pisar.
+ * Eliminar un paquete (crítica 1, F5; spec §8): solo uno que nunca se vendió (ningún `student_package` ni renglón de
+ * venta de ese tipo, en ningún estado) y que no es la clase muestra. Con el candado de paquetes y la fila tomada
+ * (`for update`): una venta que ya lo leyó lo tiene con `for key share` (`grantPackageTx`) y aquí se espera a que termine;
+ * al seguir, ve lo vendido y no borra (`VENDIDO_MIENTRAS`). Una venta que llega después espera al borrado y ya no lo
+ * encuentra. La FK `restrict` de `student_package.type_id` es el respaldo. Si era el recomendado, ya no queda ninguno. Sin
+ * marca: no hay nada que pisar.
  */
 export async function eliminarPaquete(db: Db, e: Equipo, raw: z.input<typeof eliminarPaqueteSchema>, now: Date): Promise<LecturaPaquetes> {
   puede(e, 'paquetes.editar');
@@ -337,6 +342,10 @@ export async function eliminarPaquete(db: Db, e: Equipo, raw: z.input<typeof eli
     if (t.isTrial) throw new UserFacingError(MUESTRA_NO_SE_ELIMINA);
     const [vendido] = await tx.select({ id: studentPackage.id }).from(studentPackage).where(eq(studentPackage.typeId, t.id)).limit(1);
     if (vendido) throw new UserFacingError(VENDIDO_MIENTRAS);
+    // Con el 3a, un renglón de venta también ata el tipo (`sale_line.package_type_id`, FK `restrict`) aunque no haya
+    // paquete: una compra en línea abierta o uno sin entregar. Mismo texto: sin esto, la FK daría «Algo salió mal».
+    const [enVenta] = await tx.select({ id: saleLine.id }).from(saleLine).where(eq(saleLine.packageTypeId, t.id)).limit(1);
+    if (enVenta) throw new UserFacingError(VENDIDO_MIENTRAS);
     await tx.delete(packageType).where(eq(packageType.id, t.id));
     await logAudit(tx, { actorId: e.id, action: 'paquete.eliminar', entity: 'paquete', entityId: t.id, summary: `Eliminó el paquete ${t.name}` });
   });
