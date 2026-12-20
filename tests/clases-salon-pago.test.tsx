@@ -1,7 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { AHORA, HOY, PERMISOS_GERENCIA, claseDeLasNueve } from '@/app/panel/muestrario/salon-pago/datos';
-import type { ClaseDeLaSemana } from '@/lib/equipo/semana';
+import { AHORA, HOY, PERMISOS_GERENCIA, a, claseDeLasNueve } from '@/app/panel/muestrario/salon-pago/datos';
+import type { ClaseEquipo } from '@/lib/equipo/dia';
+import type { ClaseDeLaSemana, DiaDeLaSemana } from '@/lib/equipo/semana';
 import { etiquetaDeLugares, quedanDeClase } from '@/lib/panel/clases/dia';
 import { etiquetaDeClase, resumenDeSemana } from '@/lib/panel/clases/semana';
 import { vozDeClase } from '@/lib/panel/inicio-cancelar';
@@ -15,6 +16,7 @@ const { VistaClase } = await import('@/app/panel/clases/vista-clase');
 const { Contexto, Hojas } = await import('@/app/panel/clases/contexto');
 const { ClasesHoy } = await import('@/app/panel/inicio/clases-hoy');
 const { FiguraLugares } = await import('@/components/panel/figura-lugares');
+const { VistaSemana } = await import('@/app/panel/clases/vista-semana');
 
 /*
  * H8 (T6): el lugar «Apartado mientras paga» en el salón (DIBUJO-q.md §4.12). Cuenta como ocupado en toda la pantalla
@@ -23,6 +25,9 @@ const { FiguraLugares } = await import('@/components/panel/figura-lugares');
  */
 
 const libre = claseDeLasNueve('libre');
+/** Dos alumnas pagando: Sofía en el 4 y Andrea en el 5, los dos últimos lugares. */
+const ANDREA = { alumna: { id: 'andrea', nombre: 'Andrea Díaz' }, hasta: a('09:01') };
+const dos: ClaseEquipo = { ...libre, lugares: libre.lugares.map((l) => (l.reformer.number === 5 ? { ...l, enPago: ANDREA } : l)) };
 const ultimo = claseDeLasNueve('ultimo');
 const sin = claseDeLasNueve('sin');
 
@@ -57,8 +62,8 @@ describe('las cuentas', () => {
     expect(vozDeClase(libre, HOY)).toBe('Hoy, miércoles 9, 9:00 AM, con José, 4 de 5');
   });
 
-  it('el lector dice «Apartado mientras paga», del dibujo', () => {
-    expect(TEXTO_LUGAR.pago).toBe('Apartado mientras paga');
+  it('el lector dice «apartado mientras paga» en minúscula, como los demás estados', () => {
+    expect(TEXTO_LUGAR.pago).toBe('apartado mientras paga');
     expect(resumenLugares(lugaresDeClase(libre))).toBe('4 de 5 lugares ocupados · 1 apartado mientras paga');
     expect(resumenLugares(lugaresDeClase(sin))).toBe('3 de 5 lugares ocupados');
   });
@@ -146,7 +151,53 @@ describe('la figura de lugares', () => {
     expect(chica).toContain('aria-label="Clase de las 9:00 AM: 4 de 5 lugares ocupados · 1 apartado mientras paga"');
     expect(chica).not.toContain('lucide-timer');
     const grande = renderToStaticMarkup(<FiguraLugares lugares={lugaresDeClase(libre)} tamano="grande" alElegir={() => {}} etiqueta="Los cinco lugares" />);
-    expect(grande).toContain('disabled="" aria-label="Lugar 4, Apartado mientras paga"');
+    expect(grande).toContain('disabled="" aria-label="Lugar 4, apartado mientras paga"');
     expect(grande).not.toContain('lucide-timer');
+  });
+});
+
+describe('dos alumnas pagando (revisión de T6)', () => {
+  it('cuentan las dos: 5 de 5, «Llena» porque eran los dos últimos, y el lector dice «2 apartados mientras pagan»', () => {
+    expect(tomadosDe(dos)).toBe(5);
+    expect(dos.ocupados).toBe(3);
+    expect(hayLugarLibre(dos)).toBe(false);
+    expect(textoLugares(dos)).toBe('Llena');
+    expect(etiquetaDeLugares(dos, 'hoy', false)).toBe('Llena');
+    expect(lugaresDeClase(dos).map((l) => l.estado)).toEqual(['ocupado', 'ocupado', 'ocupado', 'pago', 'pago']);
+    expect(resumenLugares(lugaresDeClase(dos))).toBe('5 de 5 lugares ocupados · 2 apartados mientras pagan');
+  });
+
+  it('dos renglones al final de la lista, en el orden de sus reformers; vienen 3 alumnas', () => {
+    const h = html(dos);
+    const rs = [...h.matchAll(/<li[^>]*data-lugar="pago"[^>]*>.*?<\/li>/g)].map(([r]) => texto(r));
+    expect(rs).toEqual(['Sofía MartínezApartado mientras pagahasta las9:02 AM', 'Andrea DíazApartado mientras pagahasta las9:01 AM']);
+    expect(texto(h)).toContain('Vienen 3 alumnas.');
+    expect(texto(h)).toMatch(/con José.*llena/);
+  });
+});
+
+describe('el pie del día en la semana (revisión de T6)', () => {
+  const clase = (ocupados: number, enPago: number): ClaseDeLaSemana =>
+    ({ id: `c${ocupados}${enPago}`, time: '09:00', durationMinutes: 50, coach: libre.coach, ocupados, enPago, faltaron: null, sinMarcar: 0, cupo: 5, status: 'programada', terminada: false, extra: false, ajustada: false, cancelada: null, abiertaSola: false, cerrable: false }) as ClaseDeLaSemana;
+  const dia = (fecha: string, clases: ClaseDeLaSemana[]): DiaDeLaSemana => ({ fecha, pasado: fecha < HOY, abierto: true, abreEl: null, abiertoAntes: false, clases });
+  const pies = (clases: ClaseDeLaSemana[]) => {
+    const dias = ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-12'].map((f) => dia(f, f === '2026-12-10' ? clases : []));
+    const h = renderToStaticMarkup(
+      <Contexto value={{ permisos: new Set<PermissionKey>(PERMISOS_GERENCIA), ventana, dia: HOY, titulo: 'Clases', ir: nada, abrirClase: nada, cerrarClase: nada, yendo: false, yendoA: null, yendoAClase: null, ahora: AHORA, ocupar: () => nada }}>
+        <Hojas value={{ abrir: nada, cerrar: nada }}>
+          <VistaSemana semana={{ lunes: '2026-12-07', vistaHasta: '2026-12-16', dias }} error={null} lunes="2026-12-07" dia={HOY} foto={null} />
+        </Hojas>
+      </Contexto>,
+    );
+    return [...h.matchAll(/<footer[^>]*>(.*?)<\/footer>/g)].map(([, f]) => texto(f));
+  };
+
+  it('los lugares libres no cuentan el apartado mientras pagan', () => {
+    expect(pies([clase(3, 1)])).toContain('1 lugar libre');
+    expect(pies([clase(2, 1)])).toContain('2 lugares libres');
+  });
+
+  it('si el apartado era el último, «Todo lleno»', () => {
+    expect(pies([clase(4, 1)])).toContain('Todo lleno');
   });
 });

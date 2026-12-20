@@ -26,7 +26,7 @@ export const TEXTO_LUGAR: Record<EstadoLugar, string> = {
   ocupado: 'ocupado',
   elegido: 'elegido',
   apartado: 'apartado para la lista de espera',
-  pago: 'Apartado mientras paga',
+  pago: 'apartado mientras paga',
   llego: 'llegó',
   falto: 'faltó',
 };
