@@ -2,7 +2,7 @@ import type { DbOrTx } from '@/db';
 import type { Provider } from '@/db/schema';
 import { pagosFromEnv, type ConfigPagos } from './entorno';
 import { conductorSimulado } from './simulado';
-import { PasarelaLentaError, type Conductor } from './tipos';
+import { PasarelaLentaError, type Conductor, type OrigenesPasarela } from './tipos';
 
 export { pagosFromEnv, type ConfigPagos } from './entorno';
 
@@ -31,6 +31,25 @@ export function conductorDe(db: DbOrTx, proveedor: Provider, env: Env = process.
 export function conductorParaCobrar(db: DbOrTx, env: Env = process.env): Conductor | null {
   const { paraCobrar } = pagosFromEnv(env);
   return paraCobrar ? conductorDe(db, paraCobrar, env) : null;
+}
+
+/** Una base que no se puede usar: `capacidades()` no la toca. Si la tocara, lanza, y el proxy pone la CSP cerrada. */
+const SIN_BASE = new Proxy(
+  {},
+  {
+    get() {
+      throw new Error('origenesParaCobrar no usa la base');
+    },
+  },
+) as DbOrTx;
+
+/**
+ * Los orígenes de la pasarela con que se cobra hoy, para la CSP de compra (spec 3b, §11.4; la pone src/proxy.ts en cada
+ * petición, así que las variables se leen en el servidor que corre, no al construir). Sin tocar la base. null: no se
+ * cobra en línea. Lanza si las variables de pagos están mal (el proxy pone la cerrada).
+ */
+export function origenesParaCobrar(env: Env = process.env): OrigenesPasarela | null {
+  return conductorParaCobrar(SIN_BASE, env)?.capacidades().origenes ?? null;
 }
 
 /** El tope de cada llamada a la pasarela (spec §7, «El reloj de pagos»). */

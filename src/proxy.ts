@@ -1,8 +1,10 @@
 import { getSessionCookie } from 'better-auth/cookies';
 import { NextResponse, type NextRequest } from 'next/server';
-import { ALUMNA_PATH_HEADER, isAlumnaHost, requestHost, routeFor } from '@/lib/alumna/host';
+import { ALUMNA_PATH_HEADER, isAlumnaHost, requestHost, routeFor, type Route } from '@/lib/alumna/host';
+import { origenesParaCobrar } from '@/lib/pagos/conductores';
 import { PANEL_PATH_HEADER, entrarCon } from '@/lib/panel/volver';
 import { bajoRuta } from '@/lib/rutas';
+import { RUTA_COMPRA, esRutaDeCompra, securityHeaders } from '@/lib/security-headers';
 
 /**
  * Una ruta que no existe: Next responde con «No encontramos esa página» y el código 404. Cuál de las dos (D-60) la
@@ -37,7 +39,33 @@ function desdeElPanel(request: NextRequest): boolean {
 export function proxy(request: NextRequest) {
   // La dirección original: Railway la manda en x-forwarded-host (requestHost cae a Host si no viene).
   const route = routeFor(isAlumnaHost(requestHost(request.headers)), request.nextUrl.pathname);
+  const res = responder(request, route);
+  // La CSP de la compra (spec 3b, §11.4): next.config no la pone en estas rutas, así que aquí va siempre, abierta o cerrada.
+  // Si las dos se aplicaran (una ruta que next.config no excluye y el proxy sí toma), gana esta: Next 16.4.6 guarda primero
+  // los encabezados del config y después los del proxy (server/lib/router-utils/resolve-routes.js) y los escribe con
+  // setHeader en ese orden (router-server.js), que reemplaza al anterior. Lo comprueba tests/e2e/compra-csp.spec.ts: sale
+  // una sola.
+  if (esRutaDeCompra(request.nextUrl.pathname)) res.headers.set('Content-Security-Policy', cspDeCompra(route));
+  return res;
+}
 
+/** Abierta solo si de verdad es la compra de la alumna; cualquier otra cosa (panel, 404, falla), la de siempre. */
+function cspDeCompra(route: Route): string {
+  const cerrada = securityHeaders()[0].value;
+  // Todo dentro del `try`, también decodificar (revisión, hallazgo 38): una ruta que no se deja decodificar no tumba el
+  // proxy; se lleva la cerrada. Un origen mal escrito (securityHeaders lanza) tampoco abre nada.
+  try {
+    if (route.kind !== 'rewrite' || !RUTA_COMPRA.test(decodeURIComponent(route.to))) return cerrada;
+    const pasarela = origenesParaCobrar();
+    return pasarela ? securityHeaders(process.env, { pasarela })[0].value : cerrada;
+  } catch (e) {
+    console.error('[proxy] no se pudieron leer los orígenes de la pasarela', e);
+    return cerrada;
+  }
+}
+
+/** Qué hacer con la petición según su ruta (routeFor); la CSP de la compra la suma `proxy` después. */
+function responder(request: NextRequest, route: Route): NextResponse {
   if (route.kind === 'not-found') return NextResponse.rewrite(new URL(NOT_FOUND, request.url));
 
   if (route.kind === 'rewrite') {
