@@ -18,6 +18,7 @@ import { cancelarClase } from '@/lib/equipo/clases';
 import { SON_CUATRO, guardarHorario, leerHorario } from '@/lib/equipo/horario';
 import { reservarPorAlumna } from '@/lib/equipo/reservas';
 import { memoryStorage } from '@/lib/photos/storage';
+import { compraDePrueba } from './helpers/compra';
 import { createTestDb } from './helpers/db';
 import { SISTEMA, at, makeStudent } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
@@ -227,6 +228,28 @@ describe('su «Deshacer»', () => {
     await expect(deshacer(r.deshacer)).rejects.toMatchObject({ message: YA_RESERVADA });
     expect((await lunesTarde()).marca).toBe(marca);
     expect(await aLas('2026-12-14', '21:00')).toHaveLength(1);
+  });
+
+  // 3b-1: el lugar apartado y la venta en línea llevan su llave a la clase (`restrict`). Como «Deshacer» de una extra
+  // (pregunta 6 del plan del 3b): frena con «Alguien ya la reservó…»; sin el freno, la base lanzaba 23503 sin traducir.
+  it('si alguien está pagando en línea una de esas clases (un lugar apartado), no deshace nada', async () => {
+    const r = await agregar('2026-12-14', '21:00', s.andy);
+    const ana = await makeStudent(db, 'Ana');
+    await compraDePrueba(db, { studentId: ana, now: LUNES, classId: (await claseEn(db, '2026-12-21', '21:00')).id, reformerId: s.studio.reformers[0].id });
+    const marca = (await lunesTarde()).marca;
+    await expect(deshacer(r.deshacer)).rejects.toMatchObject({ message: YA_RESERVADA });
+    expect((await lunesTarde()).marca).toBe(marca);
+    expect(await aLas('2026-12-14', '21:00')).toHaveLength(1);
+  });
+
+  it('ni si una venta en línea pidió una de esas clases, aunque ya no tenga lugar apartado', async () => {
+    const r = await agregar('2026-12-14', '21:00', s.andy);
+    const ana = await makeStudent(db, 'Ana');
+    await compraDePrueba(db, { studentId: ana, now: LUNES, classId: (await claseEn(db, '2026-12-21', '21:00')).id, status: 'vencida', pendiente: null });
+    const marca = (await lunesTarde()).marca;
+    await expect(deshacer(r.deshacer)).rejects.toMatchObject({ message: YA_RESERVADA });
+    expect((await lunesTarde()).marca).toBe(marca);
+    expect(await aLas('2026-12-21', '21:00')).toHaveLength(1);
   });
 
   it('si alguien abrió sola una de esas clases, no deshace nada: «Alguien cambió esto mientras lo veías.» (crítica 1, F1)', async () => {

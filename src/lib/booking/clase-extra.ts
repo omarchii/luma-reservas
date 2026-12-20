@@ -175,12 +175,20 @@ export async function abrirClase(
 
 /**
  * Que nadie cuente con esas clases: ninguna reserva, en ningún estado (una cancelada también deja historia en el paquete), ni
- * nadie en su lista de espera. Si no, «Alguien ya la reservó…» o «Alguien ya se anotó…». Quien llama ya las bloqueó.
+ * una compra en línea que la nombre, ni nadie en su lista de espera. Si no, «Alguien ya la reservó…» o «Alguien ya se
+ * anotó…». Quien llama ya las bloqueó.
  */
 export async function sinAlumnas(tx: Tx, classIds: string[]): Promise<void> {
   if (classIds.length === 0) return;
   const [reserva] = await tx.select({ id: booking.id }).from(booking).where(inArray(booking.classId, classIds)).limit(1);
   if (reserva) throw new UserFacingError(YA_RESERVADA);
+  // Una compra en línea que la nombra (un lugar apartado en cualquier estado, o la venta que la pidió): la clase ya tiene
+  // historia y sus llaves (`restrict`) no dejan borrarla; si el lugar sigue apartado, alguien la está pagando. Frena con
+  // el mismo texto, sin uno nuevo (respuesta del usuario, pregunta 6 del plan del 3b). Con la clase bloqueada, apartar
+  // (que la bloquea primero) ya terminó o espera, y al soltarse ya no la encuentra.
+  const [lugar] = await tx.select({ id: paymentHold.id }).from(paymentHold).where(inArray(paymentHold.classId, classIds)).limit(1);
+  const [venta] = lugar ? [] : await tx.select({ id: sale.id }).from(sale).where(inArray(sale.classId, classIds)).limit(1);
+  if (lugar || venta) throw new UserFacingError(YA_RESERVADA);
   const [espera] = await tx.select({ id: waitlistEntry.id }).from(waitlistEntry).where(inArray(waitlistEntry.classId, classIds)).limit(1);
   if (espera) throw new UserFacingError(YA_EN_ESPERA);
 }
@@ -222,13 +230,7 @@ export async function deshacerClaseExtra(
     if (!cls.extra) throw new UserFacingError(ES_DEL_HORARIO);
     if (cls.status !== 'programada') throw new UserFacingError('Esta clase ya estaba cancelada.');
     if (now.getTime() >= cls.startsAt.getTime()) throw new UserFacingError('Esta clase ya empezó.');
-    // Una compra en línea que la nombra (un lugar apartado en cualquier estado, o la venta que la pidió): la clase ya tiene
-    // historia y sus llaves (`restrict`) no dejan borrarla; si el lugar sigue apartado, alguien la está pagando. Frena con
-    // el mismo texto, sin uno nuevo (respuesta del usuario, pregunta 6 del plan del 3b). Con la clase bloqueada, apartar
-    // (que la bloquea primero) ya terminó o espera, y al soltarse ya no la encuentra.
-    const [lugar] = await tx.select({ id: paymentHold.id }).from(paymentHold).where(eq(paymentHold.classId, cls.id)).limit(1);
-    const [venta] = lugar ? [] : await tx.select({ id: sale.id }).from(sale).where(eq(sale.classId, cls.id)).limit(1);
-    if (lugar || venta) throw new UserFacingError(YA_RESERVADA);
+    // Ni reservas, ni una compra en línea que la nombre, ni lista de espera (`sinAlumnas`, que también usa «Todos los lunes»).
     await sinAlumnas(tx, [cls.id]);
     // Abierta sola mientras tanto (crítica 1, F1): las alumnas ya la ven, así que va a pasar, como en `planDelDia` y en
     // `deshacerAgregarAlHorario`. Se queda en pie, con «Alguien cambió esto mientras lo veías.» (alguien la abrió).
