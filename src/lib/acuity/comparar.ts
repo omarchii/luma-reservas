@@ -1,5 +1,6 @@
 import { coversDate, pickPackage, unlimitedUsed, type PackageView } from '@/lib/booking/decide';
 import { daysBetween, laHora, studioDate, studioInstant, studioTime, unAnoDespues } from '@/lib/booking/time';
+import { QUEDAN_MAX } from '@/lib/equipo/saldo';
 import { diaDeMes } from '@/lib/fechas-es';
 import { aplicarCorreosDecididos, juntarCuentas } from './cuentas';
 import { ErrorAcuity } from './errores';
@@ -23,16 +24,29 @@ import { ACUITY_DESCUENTA_AL_RESERVAR, planearPaquetes, type PaquetePlan, type T
  * Después, lo de a mano (sin `acciones`), con lo que cambió en Acuity y lo que hay en LÜMA tras los pasos de arriba:
  * paquetes nuevos (piden una cortesía), que cambian de dueña o de o hacia Ilimitado, el vencimiento de un Ilimitado, los
  * que ya no se traen, las sueltas movidas o canceladas, las citas movidas, las reservas que el panel tomaría de otro
- * paquete, las clases de hoy o dentro de las horas, y los paquetes de las citas que van a mano.
+ * paquete, las clases de hoy o dentro de las horas, y los paquetes de las citas que van a mano (también su vencimiento).
+ *
+ * La lista se arma con LÜMA como lo dejó la importación, pero se sigue con LÜMA ya abierto: la alumna pudo reservar,
+ * cancelar o congelar desde entonces, y «que le queden 9» es un número final (el panel no suma, `ajustarPaquete`). Por eso
+ * cada paso dice en `debeDecir` lo que el panel debe enseñar antes de hacerlo, y si no lo enseña, ese paso y los que siguen
+ * de esa alumna van a mano (el primer aviso lo dice). No se ajusta por diferencia («súmale 1»): si lo que cambió en Acuity
+ * también se hizo en LÜMA, se daría dos veces, y no sirve para reservar (el paquete que toma el panel depende de las clases
+ * de hoy); la hoja de Ajustar ya trabaja así (`vio`).
  */
 export type TipoDiferencia =
   | 'paquete_nuevo' | 'paquete_cambia_de_duena'
   | 'reserva_cancelada' | 'reserva_movida' | 'reserva_nueva' | 'reserva_revisar'
   | 'vencimiento' | 'restantes' | 'paquete_quitado';
-/** Un paso en el panel. `codigo`: el paquete de LÜMA que hoy representa ese código de Acuity. */
+/**
+ * Un paso en el panel. `codigo`: el paquete de LÜMA que hoy representa ese código de Acuity. `debeDecir`: lo que el panel
+ * enseña antes del paso, si LÜMA no cambió desde la importación. Al reservar, el buscador de la clase dice el nombre del
+ * paquete con que reservaría y cuántas le quedan (`buscarAlumnas`; null = Ilimitado); al ajustar, la hoja de Ajustar dice
+ * cuántas le quedan o cuándo vence. Si no lo dice, el paso va a mano.
+ */
 export type Accion =
-  | { hacer: 'cancelar' | 'reservar'; correo: string; fecha: string; hora: string }
-  | { hacer: 'ajustar'; correo: string; codigo: string; quedan?: number; vence?: string };
+  | { hacer: 'cancelar'; correo: string; fecha: string; hora: string }
+  | { hacer: 'reservar'; correo: string; fecha: string; hora: string; codigo: string; debeDecir: { paquete: string; quedan: number | null } }
+  | { hacer: 'ajustar'; correo: string; codigo: string; quedan?: number; vence?: string; debeDecir: { quedan?: number; vence?: string } };
 /** `acciones` vacío: se atiende a mano (el texto dice qué cambió en Acuity y qué hay en LÜMA). */
 export type Diferencia = {
   tipo: TipoDiferencia;
@@ -233,243 +247,273 @@ export function compararExports(antes: DatosAcuity, despues: DatosAcuity, corte:
   const margen = opciones.cancelarHoras * HORA_MS;
   const falta = (r: ReservaAcuity) => studioInstant(r.fecha, r.hora).getTime() - opciones.ahora.getTime();
 
-  // LÜMA tras importar el de antes (R21 = false: cada reserva sale del paquete de su código).
-  const l = new Luma(opciones.ilimitadoPorDia);
-  for (const p of A.paquetes.values()) {
-    l.paquetes.set(p.codigo, { id: p.codigo, correo: p.correo, nombre: p.nombre, classes: p.clases, balance: A.disponible(p) ?? 0, startsOn: p.startsOn, expiresOn: p.expiresOn });
-  }
-  for (const c of A.citas.values()) if (c.motivo === 'entra') l.reservas.push({ correo: c.correo, fecha: c.r.fecha, hora: c.r.hora, paqueteId: c.codigo! });
-
-  const automaticas: Diferencia[] = [];
-  /** Lo de a mano: se escribe al final, con LÜMA como queda tras lo automático. `clave` ordena dentro de cada alumna. */
-  const manuales: { correo: string; clave: string; d: () => Omit<Diferencia, 'acciones'> }[] = [];
-  const aMano = (correo: string, clave: string, d: () => Omit<Diferencia, 'acciones'>) => manuales.push({ correo, clave, d });
-  const hacer = (a: Accion) => {
-    l.aplicar(a);
-    return [a];
-  };
-  /** Cómo lo trae Acuity: «(le quedan 3 clases y tiene 1 reserva, vence el 20 de enero)». */
-  const detalle = (p: PaquetePlan) => {
-    const n = D.usadas.get(p.codigo) ?? 0;
-    const quedan = D.disponible(p);
-    return `(${quedan === null ? 'sin límite de clases' : leQuedan(quedan)}${n > 0 ? ` y tiene ${reservasTexto(n)}` : ''}, vence el ${diaDeMes(p.expiresOn)})`;
-  };
-  const deAcuity = (p: PaquetePlan) => `«${p.nombre}» ${detalle(p)}`;
-  const cuenta = (n: number | null) => (n === null ? 'ilimitado' : String(n));
-
-  // 1. Los paquetes que cambian de forma: van a mano, y las citas con su código también.
-  const paqueteAMano = new Set<string>();
-  /** Paquetes de clases que siguen con la misma dueña: lo que debe quedar (las clases y el vencimiento de Acuity). */
-  const ajustables: { codigo: string; quedan: number; vence: string }[] = [];
-  for (const p of [...D.paquetes.values()].filter((x) => !esSuelta(x.codigo))) {
-    const previo = A.paquetes.get(p.codigo);
-    const base = { correo: p.correo, codigo: p.codigo, idAcuity: null };
-    if (!previo) {
-      paqueteAMano.add(p.codigo);
-      aMano(p.correo, `0 ${p.codigo}`, () => ({
-        ...base, tipo: 'paquete_nuevo', antes: NO_ESTABA, despues: p.nombre,
-        queHacer: `${A_MANO}: en Acuity tiene un paquete nuevo ${deAcuity(p)}; en LÜMA no lo tiene. Dárselo pide una cortesía (no se revisó si el tipo «${p.tipo.name}» se sigue vendiendo)`,
-      }));
-    } else if (previo.correo !== p.correo) {
-      paqueteAMano.add(p.codigo);
-      aMano(p.correo, `0 ${p.codigo}`, () => ({
-        ...base, tipo: 'paquete_cambia_de_duena', antes: previo.correo, despues: p.correo,
-        queHacer: `${A_MANO}: en Acuity su paquete «${p.nombre}» pasó de ${previo.correo} a ${p.correo} ${detalle(p)}; en LÜMA sigue siendo de ${previo.correo}: ${l.como(l.de(p.codigo)!)}`,
-      }));
-    } else if ((previo.clases === null) !== (p.clases === null)) {
-      paqueteAMano.add(p.codigo);
-      aMano(p.correo, `0 ${p.codigo}`, () => ({
-        ...base, tipo: 'restantes', antes: cuenta(A.disponible(previo)), despues: cuenta(D.disponible(p)),
-        queHacer: `${A_MANO}: en Acuity su paquete ahora es ${deAcuity(p)}; en LÜMA sigue siendo ${l.como(l.de(p.codigo)!)}`,
-      }));
-    } else if (p.clases === null) {
-      if (previo.expiresOn === p.expiresOn) continue;
-      paqueteAMano.add(p.codigo);
-      aMano(p.correo, `0 ${p.codigo}`, () => ({
-        ...base, tipo: 'vencimiento', antes: previo.expiresOn, despues: p.expiresOn,
-        queHacer: `${A_MANO}: en Acuity su paquete «${p.nombre}» ahora vence el ${diaDeMes(p.expiresOn)}; en LÜMA vence el ${diaDeMes(l.de(p.codigo)!.expiresOn)}`,
-      }));
-    } else {
-      ajustables.push({ codigo: p.codigo, quedan: D.disponible(p)!, vence: p.expiresOn });
+  /**
+   * Sigue la lista sobre una copia de LÜMA. `forzados`: paquetes que van a mano desde el principio (un vencimiento que se
+   * cambiaría solo, y luego resultó tener una reserva a mano: el vencimiento se decide antes de reservar).
+   */
+  const armar = (forzados: Set<string>) => {
+    // LÜMA tras importar el de antes (R21 = false: cada reserva sale del paquete de su código).
+    const l = new Luma(opciones.ilimitadoPorDia);
+    for (const p of A.paquetes.values()) {
+      l.paquetes.set(p.codigo, { id: p.codigo, correo: p.correo, nombre: p.nombre, classes: p.clases, balance: A.disponible(p) ?? 0, startsOn: p.startsOn, expiresOn: p.expiresOn });
     }
-  }
-  for (const previo of A.paquetes.values()) {
-    if (D.paquetes.has(previo.codigo) || esSuelta(previo.codigo)) continue;
-    const crudo = D.crudos.get(previo.codigo);
-    // Ya no se trae porque no le queda nada (R = 0 y sin reservas): debe quedar en 0.
-    if (crudo && crudo.restantes !== 'ilimitado' && crudo.restantes <= 0 && previo.clases !== null) {
-      ajustables.push({ codigo: previo.codigo, quedan: 0, vence: previo.expiresOn });
-      continue;
-    }
-    paqueteAMano.add(previo.codigo);
-    const motivo = D.fuera.find((f) => f.codigo === previo.codigo)?.motivo;
-    const queNo = crudo ? `ya no se trae${motivo ? ` (${motivo})` : ''}` : 'ya no sale';
-    aMano(previo.correo, `0 ${previo.codigo}`, () => ({
-      correo: previo.correo, codigo: previo.codigo, idAcuity: null, tipo: 'paquete_quitado', antes: previo.nombre, despues: crudo ? 'ya no se trae' : 'ya no sale',
-      queHacer: `${A_MANO}: en Acuity su paquete «${previo.nombre}» ${queNo}; en LÜMA tiene ${l.como(l.de(previo.codigo)!)}`,
-    }));
-  }
+    for (const c of A.citas.values()) if (c.motivo === 'entra') l.reservas.push({ correo: c.correo, fecha: c.r.fecha, hora: c.r.hora, paqueteId: c.codigo! });
 
-  // 2. Las citas: qué se cancela, qué se reserva, qué se movió.
-  const igual = (x: Cita, c: Cita) => x.motivo === 'entra' && c.motivo === 'entra' && x.correo === c.correo && x.codigo === c.codigo;
-  const cancelaciones: Cita[] = [];
-  const reservas: { c: Cita; previa: Cita | undefined }[] = [];
-  const movidas: { c: Cita; previa: Cita }[] = [];
-  for (const [id, c] of D.citas) {
-    const previa = A.citas.get(id);
-    if (previa && igual(previa, c)) {
-      if (previa.r.fecha !== c.r.fecha || previa.r.hora !== c.r.hora) movidas.push({ c, previa });
-      else if (previa.r.tipo !== c.r.tipo) {
+    const automaticas: Diferencia[] = [];
+    /** Lo de a mano: se escribe al final, con LÜMA como queda tras lo automático. `clave` ordena dentro de cada alumna. */
+    const manuales: { correo: string; clave: string; d: () => Omit<Diferencia, 'acciones'> }[] = [];
+    const aMano = (correo: string, clave: string, d: () => Omit<Diferencia, 'acciones'>) => manuales.push({ correo, clave, d });
+    const hacer = (a: Accion) => {
+      l.aplicar(a);
+      return [a];
+    };
+    /** Cómo lo trae Acuity: «(le quedan 3 clases y tiene 1 reserva, vence el 20 de enero)». */
+    const detalle = (p: PaquetePlan) => {
+      const n = D.usadas.get(p.codigo) ?? 0;
+      const quedan = D.disponible(p);
+      return `(${quedan === null ? 'sin límite de clases' : leQuedan(quedan)}${n > 0 ? ` y tiene ${reservasTexto(n)}` : ''}, vence el ${diaDeMes(p.expiresOn)})`;
+    };
+    const deAcuity = (p: PaquetePlan) => `«${p.nombre}» ${detalle(p)}`;
+    const cuenta = (n: number | null) => (n === null ? 'ilimitado' : String(n));
+
+    // 1. Los paquetes que cambian de forma: van a mano, y las citas con su código también.
+    const paqueteAMano = new Set<string>();
+    /** Paquetes de clases que siguen con la misma dueña: lo que debe quedar (las clases y el vencimiento de Acuity). */
+    const ajustables: { codigo: string; quedan: number; vence: string }[] = [];
+    for (const p of [...D.paquetes.values()].filter((x) => !esSuelta(x.codigo))) {
+      const previo = A.paquetes.get(p.codigo);
+      const base = { correo: p.correo, codigo: p.codigo, idAcuity: null };
+      if (!previo) {
+        paqueteAMano.add(p.codigo);
+        aMano(p.correo, `0 ${p.codigo}`, () => ({
+          ...base, tipo: 'paquete_nuevo', antes: NO_ESTABA, despues: p.nombre,
+          queHacer: `${A_MANO}: en Acuity tiene un paquete nuevo ${deAcuity(p)}; en LÜMA no lo tiene. Dárselo pide una cortesía (no se revisó si el tipo «${p.tipo.name}» se sigue vendiendo)`,
+        }));
+      } else if (previo.correo !== p.correo) {
+        paqueteAMano.add(p.codigo);
+        aMano(p.correo, `0 ${p.codigo}`, () => ({
+          ...base, tipo: 'paquete_cambia_de_duena', antes: previo.correo, despues: p.correo,
+          queHacer: `${A_MANO}: en Acuity su paquete «${p.nombre}» pasó de ${previo.correo} a ${p.correo} ${detalle(p)}; en LÜMA sigue siendo de ${previo.correo}: ${l.como(l.de(p.codigo)!)}`,
+        }));
+      } else if ((previo.clases === null) !== (p.clases === null)) {
+        paqueteAMano.add(p.codigo);
+        aMano(p.correo, `0 ${p.codigo}`, () => ({
+          ...base, tipo: 'restantes', antes: cuenta(A.disponible(previo)), despues: cuenta(D.disponible(p)),
+          queHacer: `${A_MANO}: en Acuity su paquete ahora es ${deAcuity(p)}; en LÜMA sigue siendo ${l.como(l.de(p.codigo)!)}`,
+        }));
+      } else if (p.clases === null) {
+        if (previo.expiresOn === p.expiresOn) continue;
+        paqueteAMano.add(p.codigo);
+        aMano(p.correo, `0 ${p.codigo}`, () => ({
+          ...base, tipo: 'vencimiento', antes: previo.expiresOn, despues: p.expiresOn,
+          queHacer: `${A_MANO}: en Acuity su paquete «${p.nombre}» ahora vence el ${diaDeMes(p.expiresOn)}; en LÜMA vence el ${diaDeMes(l.de(p.codigo)!.expiresOn)}`,
+        }));
+      } else {
+        ajustables.push({ codigo: p.codigo, quedan: D.disponible(p)!, vence: p.expiresOn });
+      }
+    }
+    for (const previo of A.paquetes.values()) {
+      if (D.paquetes.has(previo.codigo) || esSuelta(previo.codigo)) continue;
+      const crudo = D.crudos.get(previo.codigo);
+      // Ya no se trae porque no le queda nada (R = 0 y sin reservas): debe quedar en 0.
+      if (crudo && crudo.restantes !== 'ilimitado' && crudo.restantes <= 0 && previo.clases !== null) {
+        ajustables.push({ codigo: previo.codigo, quedan: 0, vence: previo.expiresOn });
+        continue;
+      }
+      paqueteAMano.add(previo.codigo);
+      const motivo = D.fuera.find((f) => f.codigo === previo.codigo)?.motivo;
+      const queNo = crudo ? `ya no se trae${motivo ? ` (${motivo})` : ''}` : 'ya no sale';
+      aMano(previo.correo, `0 ${previo.codigo}`, () => ({
+        correo: previo.correo, codigo: previo.codigo, idAcuity: null, tipo: 'paquete_quitado', antes: previo.nombre, despues: crudo ? 'ya no se trae' : 'ya no sale',
+        queHacer: `${A_MANO}: en Acuity su paquete «${previo.nombre}» ${queNo}; en LÜMA tiene ${l.como(l.de(previo.codigo)!)}`,
+      }));
+    }
+
+    // 2. Las citas: qué se cancela, qué se reserva, qué se movió.
+    const igual = (x: Cita, c: Cita) => x.motivo === 'entra' && c.motivo === 'entra' && x.correo === c.correo && x.codigo === c.codigo;
+    const cancelaciones: Cita[] = [];
+    const reservas: { c: Cita; previa: Cita | undefined }[] = [];
+    const movidas: { c: Cita; previa: Cita }[] = [];
+    for (const [id, c] of D.citas) {
+      const previa = A.citas.get(id);
+      if (previa && igual(previa, c)) {
+        if (previa.r.fecha !== c.r.fecha || previa.r.hora !== c.r.hora) movidas.push({ c, previa });
+        else if (previa.r.tipo !== c.r.tipo) {
+          aMano(c.correo, `1 ${lugar(c.r)} ${id}`, () => ({
+            correo: c.correo, codigo: c.codigo, idAcuity: id, tipo: 'reserva_movida', antes: previa.r.tipo, despues: c.r.tipo,
+            queHacer: `${NADA} en el panel: en Acuity la clase del ${cuando(c.r)} pasó de «${previa.r.tipo}» a «${c.r.tipo}», y en LÜMA es la misma clase`,
+          }));
+        }
+        continue;
+      }
+      const entraba = previa?.motivo === 'entra';
+      if (entraba) cancelaciones.push(previa);
+      if (c.motivo === 'entra') {
+        reservas.push({ c, previa });
+        continue;
+      }
+      // Lo que ya estaba igual y fuera (en la lista de recepción del corte) no se repite.
+      const yaFuera = !entraba && previa && previa.motivo === c.motivo && previa.correo === c.correo && previa.codigo === c.codigo &&
+        previa.detalle === c.detalle && previa.r.fecha === c.r.fecha && previa.r.hora === c.r.hora;
+      if (!yaFuera) {
         aMano(c.correo, `1 ${lugar(c.r)} ${id}`, () => ({
-          correo: c.correo, codigo: c.codigo, idAcuity: id, tipo: 'reserva_movida', antes: previa.r.tipo, despues: c.r.tipo,
-          queHacer: `${NADA} en el panel: en Acuity la clase del ${cuando(c.r)} pasó de «${previa.r.tipo}» a «${c.r.tipo}», y en LÜMA es la misma clase`,
+          correo: c.correo, codigo: c.codigo, idAcuity: id, tipo: 'reserva_revisar', antes: previa ? cuando(previa.r) : NO_ESTABA, despues: cuando(c.r), queHacer: revisar(c),
         }));
       }
-      continue;
     }
-    const entraba = previa?.motivo === 'entra';
-    if (entraba) cancelaciones.push(previa);
-    if (c.motivo === 'entra') {
-      reservas.push({ c, previa });
-      continue;
-    }
-    // Lo que ya estaba igual y fuera (en la lista de recepción del corte) no se repite.
-    const yaFuera = !entraba && previa && previa.motivo === c.motivo && previa.correo === c.correo && previa.codigo === c.codigo &&
-      previa.detalle === c.detalle && previa.r.fecha === c.r.fecha && previa.r.hora === c.r.hora;
-    if (!yaFuera) {
-      aMano(c.correo, `1 ${lugar(c.r)} ${id}`, () => ({
-        correo: c.correo, codigo: c.codigo, idAcuity: id, tipo: 'reserva_revisar', antes: previa ? cuando(previa.r) : NO_ESTABA, despues: cuando(c.r), queHacer: revisar(c),
+    for (const [id, c] of A.citas) if (!D.citas.has(id) && c.motivo === 'entra') cancelaciones.push(c);
+    const porCita = (x: Cita, y: Cita) => texto(x.correo, y.correo) || texto(x.r.fecha, y.r.fecha) || texto(x.r.hora, y.r.hora) || texto(x.r.idAcuity, y.r.idAcuity);
+
+    // Una clase en que la lista suelta un lugar y toma otro: el panel ofrecería el que se suelta a la lista de espera.
+    const sueltan = new Set([...cancelaciones.map((c) => lugar(c.r)), ...movidas.map((m) => lugar(m.previa.r))]);
+    const toman = new Set([...reservas.map((x) => lugar(x.c.r)), ...movidas.map((m) => lugar(m.c.r))]);
+    const cambiaLugar = (r: ReservaAcuity) => sueltan.has(lugar(r)) && toman.has(lugar(r));
+    /** Paquetes con una cita que va a mano: sus clases se revisan con ella, no se ajustan solas. */
+    const conCitaAMano = new Set<string>(forzados);
+    const citaAMano = (c: Cita, tipo: TipoDiferencia, antesT: string, despuesT: string, frase: string) => {
+      if (c.codigo) conCitaAMano.add(c.codigo);
+      aMano(c.correo, `1 ${lugar(c.r)} ${c.r.idAcuity}`, () => ({
+        correo: c.correo, codigo: c.codigo, idAcuity: c.r.idAcuity, tipo, antes: antesT, despues: despuesT, queHacer: `${A_MANO}: ${frase}`,
       }));
+    };
+
+    // 3. Las cancelaciones: solo a tiempo, y no las sueltas ni las de una clase en que la lista también reserva.
+    for (const c of cancelaciones.sort(porCita)) {
+      const porque: string[] = [];
+      const f = falta(c.r);
+      if (f <= 0) porque.push('La clase ya empezó: el panel ya no la cancela');
+      else if (f <= margen) porque.push(`Faltan menos de ${horas(opciones.cancelarHoras)}: el panel la cancelaría tarde, sin devolverle la clase`);
+      if (cambiaLugar(c.r)) porque.push('En esa clase también entra otra reserva de esta lista: si se cancela primero, el panel ofrece el lugar a la lista de espera');
+      if (c.codigo && esSuelta(c.codigo)) porque.push('Era una clase suelta: revisar con ella si se le devolvió el pago o si la clase se le queda para otro día');
+      if (porque.length > 0) {
+        citaAMano(c, 'reserva_cancelada', cuando(c.r), 'cancelada', `en Acuity ya no tiene la clase del ${cuando(c.r)}; en LÜMA sigue reservada. ${porque.join('. ')}`);
+        continue;
+      }
+      const acciones = hacer({ hacer: 'cancelar', correo: c.correo, fecha: c.r.fecha, hora: c.r.hora });
+      automaticas.push({ correo: c.correo, codigo: c.codigo, idAcuity: c.r.idAcuity, tipo: 'reserva_cancelada', antes: cuando(c.r), despues: 'cancelada', queHacer: `Cancelarle en el panel la clase del ${cuando(c.r)}, sin cobrarle`, acciones });
     }
-  }
-  for (const [id, c] of A.citas) if (!D.citas.has(id) && c.motivo === 'entra') cancelaciones.push(c);
-  const porCita = (x: Cita, y: Cita) => texto(x.correo, y.correo) || texto(x.r.fecha, y.r.fecha) || texto(x.r.hora, y.r.hora) || texto(x.r.idAcuity, y.r.idAcuity);
 
-  // Una clase en que la lista suelta un lugar y toma otro: el panel ofrecería el que se suelta a la lista de espera.
-  const sueltan = new Set([...cancelaciones.map((c) => lugar(c.r)), ...movidas.map((m) => lugar(m.previa.r))]);
-  const toman = new Set([...reservas.map((x) => lugar(x.c.r)), ...movidas.map((m) => lugar(m.c.r))]);
-  const cambiaLugar = (r: ReservaAcuity) => sueltan.has(lugar(r)) && toman.has(lugar(r));
-  /** Paquetes con una cita que va a mano: sus clases se revisan con ella, no se ajustan solas. */
-  const conCitaAMano = new Set<string>();
-  const citaAMano = (c: Cita, tipo: TipoDiferencia, antesT: string, despuesT: string, frase: string) => {
-    if (c.codigo) conCitaAMano.add(c.codigo);
-    aMano(c.correo, `1 ${lugar(c.r)} ${c.r.idAcuity}`, () => ({
-      correo: c.correo, codigo: c.codigo, idAcuity: c.r.idAcuity, tipo, antes: antesT, despues: despuesT, queHacer: `${A_MANO}: ${frase}`,
-    }));
-  };
-
-  // 3. Las cancelaciones: solo a tiempo, y no las sueltas ni las de una clase en que la lista también reserva.
-  for (const c of cancelaciones.sort(porCita)) {
-    const porque: string[] = [];
-    const f = falta(c.r);
-    if (f <= 0) porque.push('La clase ya empezó: el panel ya no la cancela');
-    else if (f <= margen) porque.push(`Faltan menos de ${horas(opciones.cancelarHoras)}: el panel la cancelaría tarde, sin devolverle la clase`);
-    if (cambiaLugar(c.r)) porque.push('En esa clase también entra otra reserva de esta lista: si se cancela primero, el panel ofrece el lugar a la lista de espera');
-    if (c.codigo && esSuelta(c.codigo)) porque.push('Era una clase suelta: revisar con ella si se le devolvió el pago o si la clase se le queda para otro día');
-    if (porque.length > 0) {
-      citaAMano(c, 'reserva_cancelada', cuando(c.r), 'cancelada', `en Acuity ya no tiene la clase del ${cuando(c.r)}; en LÜMA sigue reservada. ${porque.join('. ')}`);
-      continue;
+    // Las movidas: en el panel es cancelar y reservar, siempre a mano.
+    for (const { c, previa } of movidas.sort((x, y) => porCita(x.c, y.c))) {
+      const suelta = c.codigo && esSuelta(c.codigo) ? `, con su clase suelta, que vence el ${diaDeMes(l.de(c.codigo)!.expiresOn)}` : '';
+      citaAMano(c, 'reserva_movida', cuando(previa.r), cuando(c.r),
+        `en Acuity movió su clase del ${cuando(previa.r)} al ${cuando(c.r)}; en LÜMA sigue reservada el ${cuando(previa.r)}${suelta}. ` +
+          'En el panel es cancelar una y reservar la otra: revisar que no pierda ni gane una clase');
     }
-    const acciones = hacer({ hacer: 'cancelar', correo: c.correo, fecha: c.r.fecha, hora: c.r.hora });
-    automaticas.push({ correo: c.correo, codigo: c.codigo, idAcuity: c.r.idAcuity, tipo: 'reserva_cancelada', antes: cuando(c.r), despues: 'cancelada', queHacer: `Cancelarle en el panel la clase del ${cuando(c.r)}, sin cobrarle`, acciones });
-  }
 
-  // Las movidas: en el panel es cancelar y reservar, siempre a mano.
-  for (const { c, previa } of movidas.sort((x, y) => porCita(x.c, y.c))) {
-    const suelta = c.codigo && esSuelta(c.codigo) ? `, con su clase suelta, que vence el ${diaDeMes(l.de(c.codigo)!.expiresOn)}` : '';
-    citaAMano(c, 'reserva_movida', cuando(previa.r), cuando(c.r),
-      `en Acuity movió su clase del ${cuando(previa.r)} al ${cuando(c.r)}; en LÜMA sigue reservada el ${cuando(previa.r)}${suelta}. ` +
-        'En el panel es cancelar una y reservar la otra: revisar que no pierda ni gane una clase');
-  }
+    /** Por qué el panel no puede ajustar este paquete ahora (`ajustarPaquete`), o null si puede. */
+    const noSeAjusta = (x: PaqueteL, vence: string): string | null => {
+      if (x.expiresOn < hoy) return 'En LÜMA ya venció: el panel pide darle clases y días';
+      if (x.startsOn > hoy) return 'En LÜMA todavía no empieza: el panel no lo ajusta';
+      if (vence !== x.expiresOn) {
+        if (vence < x.startsOn) return 'El panel no lo deja vencer antes de empezar';
+        if (vence > unAnoDespues(hoy)) return 'El panel no lo deja vencer a más de un año';
+        const despues = l.reservas.filter((r) => r.paqueteId === x.id && r.fecha > vence).map((r) => r.fecha).sort().at(-1);
+        if (despues) return `En LÜMA tiene una clase el ${diaDeMes(despues)} con ese paquete: el panel no lo deja vencer antes`;
+      }
+      return null;
+    };
+    const noSeAjustan = new Map<string, string>(); // código → por qué
+    /** Paquetes cuyo vencimiento cambia un paso automático (si luego tienen una cita a mano, se vuelve a armar sin él). */
+    const vencioSolo = new Set<string>();
 
-  /** Por qué el panel no puede ajustar este paquete ahora (`ajustarPaquete`), o null si puede. */
-  const noSeAjusta = (x: PaqueteL, vence: string): string | null => {
-    if (x.expiresOn < hoy) return 'En LÜMA ya venció: el panel pide darle clases y días';
-    if (x.startsOn > hoy) return 'En LÜMA todavía no empieza: el panel no lo ajusta';
-    if (vence !== x.expiresOn) {
-      if (vence < x.startsOn) return 'El panel no lo deja vencer antes de empezar';
-      if (vence > unAnoDespues(hoy)) return 'El panel no lo deja vencer a más de un año';
-      const despues = l.reservas.filter((r) => r.paqueteId === x.id && r.fecha > vence).map((r) => r.fecha).sort().at(-1);
-      if (despues) return `En LÜMA tiene una clase el ${diaDeMes(despues)} con ese paquete: el panel no lo deja vencer antes`;
+    // 4. Los vencimientos de los paquetes de clases, antes de reservar.
+    for (const a of [...ajustables].sort((x, y) => texto(l.de(x.codigo)!.correo, l.de(y.codigo)!.correo) || texto(x.codigo, y.codigo))) {
+      const x = l.de(a.codigo)!;
+      if (x.expiresOn === a.vence || conCitaAMano.has(a.codigo)) continue;
+      const por = noSeAjusta(x, a.vence);
+      if (por) {
+        noSeAjustan.set(a.codigo, por);
+        continue;
+      }
+      const de = x.expiresOn;
+      vencioSolo.add(a.codigo);
+      const acciones = hacer({ hacer: 'ajustar', correo: x.correo, codigo: a.codigo, vence: a.vence, debeDecir: { vence: de } });
+      automaticas.push({
+        correo: x.correo, codigo: a.codigo, idAcuity: null, tipo: 'vencimiento', antes: de, despues: a.vence, acciones,
+        queHacer: `Cambiarle el vencimiento a su paquete «${x.nombre}»: ${delAl(de, a.vence)}. Antes, el panel debe decir que vence el ${diaDeMes(de)}`,
+      });
     }
-    return null;
-  };
-  const noSeAjustan = new Map<string, string>(); // código → por qué
 
-  // 4. Los vencimientos de los paquetes de clases, antes de reservar.
-  for (const a of [...ajustables].sort((x, y) => texto(l.de(x.codigo)!.correo, l.de(y.codigo)!.correo) || texto(x.codigo, y.codigo))) {
-    const x = l.de(a.codigo)!;
-    if (x.expiresOn === a.vence || conCitaAMano.has(a.codigo)) continue;
-    const por = noSeAjusta(x, a.vence);
-    if (por) {
-      noSeAjustan.set(a.codigo, por);
-      continue;
-    }
-    const de = x.expiresOn;
-    const acciones = hacer({ hacer: 'ajustar', correo: x.correo, codigo: a.codigo, vence: a.vence });
-    automaticas.push({ correo: x.correo, codigo: a.codigo, idAcuity: null, tipo: 'vencimiento', antes: de, despues: a.vence, queHacer: `Cambiarle el vencimiento a su paquete «${x.nombre}»: ${delAl(de, a.vence)}`, acciones });
-  }
-
-  // 5. Las reservas: solo si el panel la toma justo del paquete de su código.
-  for (const { c, previa } of reservas.sort((x, y) => porCita(x.c, y.c))) {
-    const antesT = previa ? cuando(previa.r) : NO_ESTABA;
-    const nueva = `en Acuity reservó la clase del ${cuando(c.r)}; en LÜMA no la tiene`;
-    const porque: string[] = [];
-    const f = falta(c.r);
-    if (c.r.fecha < hoy) porque.push('La clase ya pasó');
-    else if (f <= 0) porque.push('La clase ya empezó');
-    else if (c.r.fecha === hoy) porque.push('La clase es hoy');
-    else if (f <= margen) porque.push(`Faltan menos de ${horas(opciones.cancelarHoras)} para la clase`);
-    if (cambiaLugar(c.r)) porque.push('En esa clase también se cancela otra reserva de esta lista: al cancelarla, el panel ofrece el lugar a la lista de espera');
-    if (esSuelta(c.codigo!)) porque.push('La pagó suelta: dársela pide una clase suelta de cortesía');
-    else if (paqueteAMano.has(c.codigo!)) {
-      const p = D.paquetes.get(c.codigo!)!;
-      porque.push(`La reservó con su paquete «${p.nombre}» (vence el ${diaDeMes(p.expiresOn)}), que se revisa a mano en esta lista`);
-    }
-    if (porque.length === 0) {
+    // 5. Las reservas: solo si el panel la toma justo del paquete de su código.
+    for (const { c, previa } of reservas.sort((x, y) => porCita(x.c, y.c))) {
+      const antesT = previa ? cuando(previa.r) : NO_ESTABA;
+      const nueva = `en Acuity reservó la clase del ${cuando(c.r)}; en LÜMA no la tiene`;
+      const porque: string[] = [];
+      const f = falta(c.r);
+      if (c.r.fecha < hoy) porque.push('La clase ya pasó');
+      else if (f <= 0) porque.push('La clase ya empezó');
+      else if (c.r.fecha === hoy) porque.push('La clase es hoy');
+      else if (f <= margen) porque.push(`Faltan menos de ${horas(opciones.cancelarHoras)} para la clase`);
+      if (cambiaLugar(c.r)) porque.push('En esa clase también se cancela otra reserva de esta lista: al cancelarla, el panel ofrece el lugar a la lista de espera');
+      if (esSuelta(c.codigo!)) porque.push('La pagó suelta: dársela pide una clase suelta de cortesía');
+      else if (paqueteAMano.has(c.codigo!)) {
+        const p = D.paquetes.get(c.codigo!)!;
+        porque.push(`La reservó con su paquete «${p.nombre}» (vence el ${diaDeMes(p.expiresOn)}), que se revisa a mano en esta lista`);
+      }
+      if (porque.length === 0) {
+        const suyo = l.de(c.codigo)!;
+        const { p, empatados } = l.elegir(c.correo, c.r.fecha);
+        if (!p && suyo.classes === null && coversDate({ ...suyo, pauses: [] }, c.r.fecha)) porque.push('Ya tiene su clase de ese día con su Ilimitado: el panel no deja reservarle otra');
+        else if (!p) {
+          const cubre = coversDate({ ...suyo, pauses: [] }, c.r.fecha);
+          porque.push(`El panel no tiene con qué reservarla: ${cubre ? `a su paquete ${l.desc(suyo)} no le quedan clases` : `su paquete ${l.desc(suyo)} no cubre ese día`}`);
+        } else if (empatados.length > 0) porque.push(`El panel la tomaría de uno de sus paquetes que vencen el ${diaDeMes(p.expiresOn)} (no se sabe cuál)`);
+        else if (p.id !== suyo.id) porque.push(`El panel la tomaría de su paquete ${l.desc(p)}, y en Acuity la reservó con ${l.desc(suyo)}`);
+      }
+      if (porque.length > 0) {
+        citaAMano(c, 'reserva_nueva', antesT, cuando(c.r), `${nueva}. ${porque.join('. ')}`);
+        continue;
+      }
       const suyo = l.de(c.codigo)!;
-      const { p, empatados } = l.elegir(c.correo, c.r.fecha);
-      if (!p && suyo.classes === null && coversDate({ ...suyo, pauses: [] }, c.r.fecha)) porque.push('Ya tiene su clase de ese día con su Ilimitado: el panel no deja reservarle otra');
-      else if (!p) {
-        const cubre = coversDate({ ...suyo, pauses: [] }, c.r.fecha);
-        porque.push(`El panel no tiene con qué reservarla: ${cubre ? `a su paquete ${l.desc(suyo)} no le quedan clases` : `su paquete ${l.desc(suyo)} no cubre ese día`}`);
-      } else if (empatados.length > 0) porque.push(`El panel la tomaría de uno de sus paquetes que vencen el ${diaDeMes(p.expiresOn)} (no se sabe cuál)`);
-      else if (p.id !== suyo.id) porque.push(`El panel la tomaría de su paquete ${l.desc(p)}, y en Acuity la reservó con ${l.desc(suyo)}`);
+      const debeDecir = { paquete: suyo.nombre, quedan: suyo.classes === null ? null : suyo.balance };
+      const dice = `«${suyo.nombre}»${debeDecir.quedan === null ? '' : ` y que ${leQuedan(debeDecir.quedan)}`}`;
+      const acciones = hacer({ hacer: 'reservar', correo: c.correo, fecha: c.r.fecha, hora: c.r.hora, codigo: suyo.id, debeDecir });
+      automaticas.push({
+        correo: c.correo, codigo: c.codigo, idAcuity: c.r.idAcuity, tipo: 'reserva_nueva', antes: antesT, despues: cuando(c.r), acciones,
+        queHacer: `Reservarle en el panel la clase del ${cuando(c.r)}. Antes, el panel debe decir ${dice}`,
+      });
     }
-    if (porque.length > 0) {
-      citaAMano(c, 'reserva_nueva', antesT, cuando(c.r), `${nueva}. ${porque.join('. ')}`);
-      continue;
-    }
-    const acciones = hacer({ hacer: 'reservar', correo: c.correo, fecha: c.r.fecha, hora: c.r.hora });
-    automaticas.push({ correo: c.correo, codigo: c.codigo, idAcuity: c.r.idAcuity, tipo: 'reserva_nueva', antes: antesT, despues: cuando(c.r), queHacer: `Reservarle en el panel la clase del ${cuando(c.r)}`, acciones });
-  }
 
-  // 6. Las clases que le quedan, con el número final; los paquetes que no se pueden ajustar solos van a mano.
-  const nota = (codigo: string) => {
-    const de = A.crudos.get(codigo)?.restantes;
-    const a = D.crudos.get(codigo)?.restantes;
-    if (typeof a !== 'number') return '';
-    if (typeof de !== 'number') return ` (en Acuity le quedan ${a})`;
-    return de === a ? ` (en Acuity le siguen quedando ${a})` : ` (en Acuity le quedaban ${de} y ahora ${a})`;
-  };
-  for (const a of [...ajustables].sort((x, y) => texto(l.de(x.codigo)!.correo, l.de(y.codigo)!.correo) || texto(x.codigo, y.codigo))) {
-    const x = l.de(a.codigo)!;
-    if (x.balance === a.quedan && x.expiresOn === a.vence) continue;
-    const por = conCitaAMano.has(a.codigo) ? null : noSeAjustan.get(a.codigo) ?? noSeAjusta(x, x.expiresOn);
-    if (conCitaAMano.has(a.codigo) || por) {
-      aMano(x.correo, `2 ${a.codigo}`, () => ({
-        correo: x.correo, codigo: a.codigo, idAcuity: null, tipo: x.balance === a.quedan ? 'vencimiento' : 'restantes',
-        antes: x.balance === a.quedan ? x.expiresOn : String(x.balance), despues: x.balance === a.quedan ? a.vence : String(a.quedan),
-        queHacer: `${A_MANO}${por ? '' : ', junto con sus clases de esta lista'}: en Acuity ${leQuedan(a.quedan)} en su paquete «${x.nombre}», que vence el ${diaDeMes(a.vence)}; ` +
-          `en LÜMA hoy: ${l.como(x)}${por ? `. ${por}` : ''}`,
-      }));
-      continue;
+    // 6. Las clases que le quedan, con el número final; los paquetes que no se pueden ajustar solos van a mano.
+    const nota = (codigo: string) => {
+      const de = A.crudos.get(codigo)?.restantes;
+      const a = D.crudos.get(codigo)?.restantes;
+      if (typeof a !== 'number') return '';
+      if (typeof de !== 'number') return ` (en Acuity le quedan ${a})`;
+      return de === a ? ` (en Acuity le siguen quedando ${a})` : ` (en Acuity le quedaban ${de} y ahora ${a})`;
+    };
+    for (const a of [...ajustables].sort((x, y) => texto(l.de(x.codigo)!.correo, l.de(y.codigo)!.correo) || texto(x.codigo, y.codigo))) {
+      const x = l.de(a.codigo)!;
+      if (x.balance === a.quedan && x.expiresOn === a.vence) continue;
+      const fuera = x.balance !== a.quedan && (a.quedan < 0 || a.quedan > QUEDAN_MAX) ? `El panel solo deja de 0 a ${QUEDAN_MAX} clases` : null;
+      const por = conCitaAMano.has(a.codigo) ? null : noSeAjustan.get(a.codigo) ?? noSeAjusta(x, x.expiresOn) ?? fuera;
+      if (conCitaAMano.has(a.codigo) || por) {
+        aMano(x.correo, `2 ${a.codigo}`, () => ({
+          correo: x.correo, codigo: a.codigo, idAcuity: null, tipo: x.balance === a.quedan ? 'vencimiento' : 'restantes',
+          antes: x.balance === a.quedan ? x.expiresOn : String(x.balance), despues: x.balance === a.quedan ? a.vence : String(a.quedan),
+          queHacer: `${A_MANO}${por ? '' : ', junto con sus clases de esta lista'}: en Acuity ${leQuedan(a.quedan)} en su paquete «${x.nombre}», que vence el ${diaDeMes(a.vence)}; ` +
+            `en LÜMA hoy: ${l.como(x)}${por ? `. ${por}` : ''}`,
+        }));
+        continue;
+      }
+      const de = x.balance;
+      const frase = `Ajustar en el panel su paquete ${l.desc(x)}: que le queden ${clases(a.quedan)}${nota(a.codigo)}. Antes, el panel debe decir que ${leQuedan(de)}`;
+      const acciones = hacer({ hacer: 'ajustar', correo: x.correo, codigo: a.codigo, quedan: a.quedan, debeDecir: { quedan: de } });
+      automaticas.push({ correo: x.correo, codigo: a.codigo, idAcuity: null, tipo: 'restantes', antes: String(de), despues: String(a.quedan), queHacer: frase, acciones });
     }
-    const de = x.balance;
-    const frase = `Ajustar en el panel su paquete ${l.desc(x)}: que le queden ${clases(a.quedan)}${nota(a.codigo)}`;
-    const acciones = hacer({ hacer: 'ajustar', correo: x.correo, codigo: a.codigo, quedan: a.quedan });
-    automaticas.push({ correo: x.correo, codigo: a.codigo, idAcuity: null, tipo: 'restantes', antes: String(de), despues: String(a.quedan), queHacer: frase, acciones });
+
+    return { automaticas, manuales, conCitaAMano, vencioSolo };
+  };
+  let forzados = new Set<string>();
+  let r = armar(forzados);
+  for (;;) {
+    const otros = [...r.conCitaAMano].filter((c) => r.vencioSolo.has(c));
+    if (otros.length === 0) break;
+    forzados = new Set([...forzados, ...otros]);
+    r = armar(forzados);
   }
+  const { automaticas, manuales } = r;
 
   // 7. Lo de a mano, al final: por alumna, y dentro, paquetes, citas y las clases de sus paquetes.
   const manual = manuales.sort((x, y) => texto(x.correo, y.correo) || texto(x.clave, y.clave)).map((m) => ({ ...m.d(), acciones: [] as Accion[] }));
@@ -482,7 +526,9 @@ export function compararExports(antes: DatosAcuity, despues: DatosAcuity, corte:
       todas.some((a) => a.hacer !== 'ajustar') ? 'cancelar o reservar le manda un correo a la alumna' : '',
     ].filter(Boolean);
     avisos.unshift(
-      `Antes de seguir la lista en el panel: ${partes.join(', y ')}. Vale para seguirla desde el ${diaDeMes(hoy)} a ${laHora(studioTime(opciones.ahora))}: ` +
+      `Antes de seguir la lista en el panel: ${partes.join(', y ')}. Cada paso dice lo que el panel debe decir antes de hacerlo: si no lo dice, ` +
+        'o si el panel rechaza un paso (clase llena, ya no está reservada…), ese paso y los que siguen de esa alumna van a mano. ' +
+        `Vale para seguirla desde el ${diaDeMes(hoy)} a ${laHora(studioTime(opciones.ahora))}: ` +
         `más tarde, una clase puede quedar a menos de ${horas(opciones.cancelarHoras)} y hay que volver a comparar`,
     );
   }

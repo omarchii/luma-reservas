@@ -40,7 +40,7 @@ const NADA = 'Nada que hacer';
  * `planearPaquetes` con las reservas de su dueña (R21 = false: cada reserva sale del paquete de su código). Los ids van
  * al revés del orden de los códigos, para que un empate en `pickPackage` no salga igual que en `comparar.ts` por suerte.
  */
-type PaqueteL = PackageView & { codigo: string; correo: string };
+type PaqueteL = PackageView & { codigo: string; correo: string; nombre: string };
 type ReservaL = { correo: string; fecha: string; hora: string; paqueteId: string };
 type Luma = { paquetes: PaqueteL[]; deCodigo: Map<string, string>; reservas: ReservaL[]; soltados: Set<string> };
 
@@ -56,7 +56,7 @@ function importado(d: DatosAcuity, o: OpcionesComparar = O): Luma {
     );
     for (const r of suyas) l.reservas.push({ correo: p.correo, fecha: r.fecha, hora: r.hora, paqueteId: id });
     l.paquetes.push({
-      id, codigo: p.codigo, correo: p.correo, classes: p.clases, balance: p.clases === null ? 0 : p.clases - suyas.length,
+      id, codigo: p.codigo, correo: p.correo, nombre: p.nombre, classes: p.clases, balance: p.clases === null ? 0 : p.clases - suyas.length,
       startsOn: p.startsOn, expiresOn: p.expiresOn, pauses: [], followsId: null, validityDays: p.validityDays, grantedAt: 0,
     });
     l.deCodigo.set(p.codigo, id);
@@ -74,14 +74,17 @@ const delCodigo = (l: Luma, codigo: string) => {
  * Una acción del panel, con sus reglas: cancelar a tiempo (más de `cancelarHoras` antes), reservar con `pickPackage` y que
  * salga el paquete del código de Acuity, fuera del día y de las horas, y sin una cancelación de esa clase antes en la lista
  * (el lugar se ofrece a la lista de espera), y «Ajustar» (`ajustarPaquete`) solo en paquetes de clases.
+ * Como recepción: antes de cada paso mira lo que el panel dice (`debeDecir`: al reservar, el nombre del paquete con que
+ * reservaría y cuántas le quedan, como lo enseña el buscador; al ajustar, lo que enseña la hoja de Ajustar). Si no lo dice,
+ * o el panel no deja hacerlo (ya no está reservada, no tiene con qué), no lo hace y devuelve false.
  */
-function hacer(l: Luma, a: Accion, despues: DatosAcuity, o: OpcionesComparar) {
+function hacer(l: Luma, a: Accion, despues: DatosAcuity, o: OpcionesComparar): boolean {
   const suyos = l.paquetes.filter((p) => p.correo === a.correo);
   const falta = (fecha: string, hora: string) => studioInstant(fecha, hora).getTime() - o.ahora.getTime();
   switch (a.hacer) {
     case 'cancelar': {
       const i = l.reservas.findIndex((r) => r.correo === a.correo && r.fecha === a.fecha && r.hora === a.hora);
-      expect(i, `no hay reserva de ${a.correo} el ${a.fecha} ${a.hora}`).toBeGreaterThanOrEqual(0);
+      if (i < 0) return false;
       expect(falta(a.fecha, a.hora) > o.cancelarHoras * HORA, 'cancelar tarde no le devuelve la clase').toBe(true);
       const p = l.paquetes.find((x) => x.id === l.reservas[i].paqueteId)!;
       if (p.classes !== null) p.balance += 1;
@@ -96,11 +99,13 @@ function hacer(l: Luma, a: Accion, despues: DatosAcuity, o: OpcionesComparar) {
       const usadas: Record<string, number> = {};
       for (const r of l.reservas) if (r.correo === a.correo && r.fecha === a.fecha) usadas[r.paqueteId] = (usadas[r.paqueteId] ?? 0) + 1;
       const p = pickPackage(suyos, a.fecha, usadas, { ilimitadoPorDia: o.ilimitadoPorDia }) as PaqueteL | null;
-      expect(p, `el panel no tiene con qué reservarle a ${a.correo} el ${a.fecha}`).not.toBeNull();
+      if (!p) return false;
+      if (p.nombre !== a.debeDecir.paquete || (p.classes === null ? null : p.balance) !== a.debeDecir.quedan) return false;
       const enAcuity = aplicarCorreosDecididos(despues).reservas.find((r) => !r.cancelada && r.correo === a.correo && r.fecha === a.fecha && r.hora === a.hora)!;
-      expect(p!.codigo, 'el panel la toma del paquete que usó en Acuity').toBe(enAcuity.codigo || `suelta:${enAcuity.idAcuity}`);
-      if (p!.classes !== null) p!.balance -= 1;
-      l.reservas.push({ correo: a.correo, fecha: a.fecha, hora: a.hora, paqueteId: p!.id });
+      expect(a.codigo, 'el paso es con el paquete que usó en Acuity').toBe(enAcuity.codigo || `suelta:${enAcuity.idAcuity}`);
+      expect(p.codigo, 'el panel la toma del paquete del paso').toBe(a.codigo);
+      if (p.classes !== null) p.balance -= 1;
+      l.reservas.push({ correo: a.correo, fecha: a.fecha, hora: a.hora, paqueteId: p.id });
       break;
     }
     case 'ajustar': {
@@ -108,8 +113,10 @@ function hacer(l: Luma, a: Accion, despues: DatosAcuity, o: OpcionesComparar) {
       expect(p.correo).toBe(a.correo);
       expect(p.classes, 'la lista solo ajusta paquetes de clases').not.toBeNull();
       expect(p.expiresOn >= studioDate(o.ahora), 'un vencido pide clases y días').toBe(true);
+      if (a.quedan !== undefined && p.balance !== a.debeDecir.quedan) return false;
+      if (a.vence !== undefined && p.expiresOn !== a.debeDecir.vence) return false;
       if (a.quedan !== undefined) {
-        expect(Number.isInteger(a.quedan) && a.quedan >= 0).toBe(true);
+        expect(Number.isInteger(a.quedan) && a.quedan >= 0 && a.quedan <= 200, 'el panel deja de 0 a 200').toBe(true);
         p.balance = a.quedan;
       }
       if (a.vence !== undefined) {
@@ -120,6 +127,19 @@ function hacer(l: Luma, a: Accion, despues: DatosAcuity, o: OpcionesComparar) {
       break;
     }
   }
+  return true;
+}
+
+/** Sigue la lista en el panel: si un paso no se puede (`hacer` da false), ni ese ni los siguientes de esa alumna. Las que se pararon. */
+function seguir(l: Luma, lista: Diferencia[], despues: DatosAcuity, o: OpcionesComparar): string[] {
+  const paradas = new Set<string>();
+  for (const d of lista) {
+    for (const a of d.acciones) {
+      if (paradas.has(a.correo)) continue;
+      if (!hacer(l, a, despues, o)) paradas.add(a.correo);
+    }
+  }
+  return [...paradas].sort();
 }
 
 /**
@@ -144,18 +164,27 @@ const aMano = (lista: Diferencia[]) => lista.filter((d) => d.acciones.length ===
 /**
  * Compara y hace solo las acciones automáticas, en orden, como recepción en el panel: cada paso se puede hacer y, al final,
  * todo lo que no está marcado a mano (sus paquetes y sus reservas, antes y después) queda como lo traería el export de
- * después, también el vencimiento.
+ * después, también el vencimiento. Con LÜMA como lo dejó la importación, el panel dice lo que pide cada paso. De lo de a
+ * mano se quita solo lo suyo: el paquete si la diferencia es del paquete (sin `idAcuity`), y si es de una cita, su lugar
+ * (y su clase suelta, que es de esa cita); el resto del paquete se compara.
  */
-function ciclo(antes: DatosAcuity, despues: DatosAcuity, o: OpcionesComparar = O): Diferencia[] {
-  const lista = comparar(antes, despues, o);
-  const l = importado(antes, o);
-  for (const d of lista) for (const a of d.acciones) hacer(l, a, despues, o);
+function quitados(lista: Diferencia[], antes: DatosAcuity, despues: DatosAcuity) {
   const manuales = aMano(lista);
-  const codigos = new Set(manuales.filter((d) => d.tipo !== 'reserva_revisar' && d.codigo !== null).map((d) => d.codigo!));
+  const codigos = new Set(
+    manuales.filter((d) => d.codigo !== null && (d.idAcuity === null || d.codigo.startsWith('suelta:'))).map((d) => d.codigo!),
+  );
   const ids = new Set(manuales.map((d) => d.idAcuity).filter((x) => x !== null));
   const lugares = new Set(
     [aplicarCorreosDecididos(antes), aplicarCorreosDecididos(despues)].flatMap((x) => x.reservas.filter((r) => ids.has(r.idAcuity)).map((r) => `${r.correo} ${r.fecha} ${r.hora}`)),
   );
+  return { codigos, lugares };
+}
+
+function ciclo(antes: DatosAcuity, despues: DatosAcuity, o: OpcionesComparar = O): Diferencia[] {
+  const lista = comparar(antes, despues, o);
+  const l = importado(antes, o);
+  expect(seguir(l, lista, despues, o), 'con LÜMA como lo dejó la importación, el panel dice lo que pide cada paso').toEqual([]);
+  const { codigos, lugares } = quitados(lista, antes, despues);
   const queda = estado(l, { codigos, lugares });
   const esperado = estado(importado(despues, o), { codigos, lugares });
   expect(queda.paquetes).toEqual(esperado.paquetes);
@@ -174,8 +203,11 @@ describe('compararExports: lo automático deja LÜMA como Acuity; lo demás va a
     expect(lista).toEqual([
       {
         tipo: 'reserva_nueva', correo: 'ana@ejemplo.mx', codigo: 'P-1', idAcuity: 'A-1', antes: 'no estaba',
-        despues: '4 de enero a las 8:00 AM', queHacer: 'Reservarle en el panel la clase del 4 de enero a las 8:00 AM',
-        acciones: [{ hacer: 'reservar', correo: 'ana@ejemplo.mx', fecha: '2027-01-04', hora: '08:00' }],
+        despues: '4 de enero a las 8:00 AM',
+        queHacer: 'Reservarle en el panel la clase del 4 de enero a las 8:00 AM. Antes, el panel debe decir «8 clases» y que le quedan 5 clases',
+        acciones: [
+          { hacer: 'reservar', correo: 'ana@ejemplo.mx', fecha: '2027-01-04', hora: '08:00', codigo: 'P-1', debeDecir: { paquete: '8 clases', quedan: 5 } },
+        ],
       },
     ]);
   });
@@ -192,9 +224,10 @@ describe('compararExports: lo automático deja LÜMA como Acuity; lo demás va a
     const lista = ciclo(antes, despues);
     expect(tipos(lista)).toEqual(['reserva_cancelada', 'restantes']);
     expect(lista[1].queHacer).toBe(
-      'Ajustar en el panel su paquete «8 clases» (vence el 31 de enero): que le queden 0 clases (en Acuity le siguen quedando 0)',
+      'Ajustar en el panel su paquete «8 clases» (vence el 31 de enero): que le queden 0 clases (en Acuity le siguen quedando 0). ' +
+        'Antes, el panel debe decir que le queda 1 clase',
     );
-    expect(lista[1].acciones).toEqual([{ hacer: 'ajustar', correo: 'ana@ejemplo.mx', codigo: 'P-1', quedan: 0 }]);
+    expect(lista[1].acciones).toEqual([{ hacer: 'ajustar', correo: 'ana@ejemplo.mx', codigo: 'P-1', quedan: 0, debeDecir: { quedan: 1 } }]);
   });
 
   it('(d) una cita movida va a mano: en el panel es cancelar y reservar', () => {
@@ -247,7 +280,8 @@ describe('compararExports: lo automático deja LÜMA como Acuity; lo demás va a
   it('(f) Acuity cambió R sin reservas: que le queden las de ahora', () => {
     const lista = ciclo(datos(), datos({ paquetes: [paquete({ restantes: 4 })] }));
     expect(textos(lista)).toEqual([
-      'Ajustar en el panel su paquete «8 clases» (vence el 31 de enero): que le queden 4 clases (en Acuity le quedaban 5 y ahora 4)',
+      'Ajustar en el panel su paquete «8 clases» (vence el 31 de enero): que le queden 4 clases (en Acuity le quedaban 5 y ahora 4). ' +
+        'Antes, el panel debe decir que le quedan 5 clases',
     ]);
   });
 
@@ -268,11 +302,11 @@ describe('compararExports: lo automático deja LÜMA como Acuity; lo demás va a
   it('(h) cambio de vencimiento de un paquete de clases, antes de reservar', () => {
     const lista = ciclo(datos(), datos({ paquetes: [paquete({ venceEl: '2027-02-15' })] }));
     expect(lista.map((d) => [d.tipo, d.queHacer])).toEqual([
-      ['vencimiento', 'Cambiarle el vencimiento a su paquete «8 clases»: del 31 de enero al 15 de febrero'],
+      ['vencimiento', 'Cambiarle el vencimiento a su paquete «8 clases»: del 31 de enero al 15 de febrero. Antes, el panel debe decir que vence el 31 de enero'],
     ]);
-    expect(lista[0].acciones).toEqual([{ hacer: 'ajustar', correo: 'ana@ejemplo.mx', codigo: 'P-1', vence: '2027-02-15' }]);
+    expect(lista[0].acciones).toEqual([{ hacer: 'ajustar', correo: 'ana@ejemplo.mx', codigo: 'P-1', vence: '2027-02-15', debeDecir: { vence: '2027-01-31' } }]);
     const mismoMes = comparar(datos({ paquetes: [paquete({ venceEl: '2027-01-20' })], reservas: [] }), datos({ reservas: [] }));
-    expect(mismoMes[0].queHacer).toBe('Cambiarle el vencimiento a su paquete «8 clases»: del 20 al 31 de enero');
+    expect(mismoMes[0].queHacer).toBe('Cambiarle el vencimiento a su paquete «8 clases»: del 20 al 31 de enero. Antes, el panel debe decir que vence el 20 de enero');
     // La reserva nueva cae después del vencimiento de antes: se alarga primero.
     const despues = datos({ paquetes: [paquete({ restantes: 4, venceEl: '2027-02-15' })], reservas: [reserva(), reserva({ idAcuity: 'A-2', fecha: '2027-02-10' })] });
     expect(tipos(ciclo(datos(), despues))).toEqual(['vencimiento', 'reserva_nueva']);
@@ -283,7 +317,7 @@ describe('compararExports: lo automático deja LÜMA como Acuity; lo demás va a
     const despues = datos({ paquetes: [paquete({ venceEl: '2027-01-20' })], reservas: [reserva({ fecha: '2027-01-25' })] });
     const lista = ciclo(antes, despues);
     expect(lista.map((d) => [d.tipo, d.queHacer, d.acciones.length])).toEqual([
-      ['vencimiento', 'Cambiarle el vencimiento a su paquete «8 clases»: del 31 al 25 de enero', 1],
+      ['vencimiento', 'Cambiarle el vencimiento a su paquete «8 clases»: del 31 al 25 de enero. Antes, el panel debe decir que vence el 31 de enero', 1],
     ]);
   });
 
@@ -585,11 +619,13 @@ describe('compararExports: lo automático deja LÜMA como Acuity; lo demás va a
     const reservar = compararExports(datos({ reservas: [] }), datos({ paquetes: [paquete({ restantes: 4 })] }), C, TIPOS, O);
     expect(reservar.avisos).toEqual([
       'Antes de seguir la lista en el panel: cancelar o reservar le manda un correo a la alumna. ' +
+        'Cada paso dice lo que el panel debe decir antes de hacerlo: si no lo dice, o si el panel rechaza un paso (clase llena, ya no está reservada…), ese paso y los que siguen de esa alumna van a mano. ' +
         'Vale para seguirla desde el 30 de diciembre a las 8:00 AM: más tarde, una clase puede quedar a menos de 6 horas y hay que volver a comparar',
     ]);
     const ambos = compararExports(datos(), datos({ paquetes: [paquete({ restantes: 0 })], reservas: [reserva({ cancelada: true })] }), C, TIPOS, O);
     expect(ambos.avisos[0]).toBe(
       'Antes de seguir la lista en el panel: «Ajustar» pide el permiso «Ajustar clases y vigencia» (Gerencia), y cancelar o reservar le manda un correo a la alumna. ' +
+        'Cada paso dice lo que el panel debe decir antes de hacerlo: si no lo dice, o si el panel rechaza un paso (clase llena, ya no está reservada…), ese paso y los que siguen de esa alumna van a mano. ' +
         'Vale para seguirla desde el 30 de diciembre a las 8:00 AM: más tarde, una clase puede quedar a menos de 6 horas y hay que volver a comparar',
     );
     // Solo cosas a mano: no hay nada que seguir en el panel.
@@ -725,6 +761,89 @@ describe('compararExports: lo automático deja LÜMA como Acuity; lo demás va a
       ['ana@ejemplo.mx', true],
       ['zoe@ejemplo.mx', false],
     ]);
+  });
+});
+
+describe('compararExports: comparar corre con LÜMA ya abierto', () => {
+  /** Ana reservó en LÜMA la clase del 2 de enero a las 7:00 (no está en Acuity): a su `P-1` le queda una menos. */
+  const reservoEnLuma = (l: Luma) => {
+    const p = delCodigo(l, 'P-1');
+    p.balance -= 1;
+    l.reservas.push({ correo: 'ana@ejemplo.mx', fecha: '2027-01-02', hora: '07:00', paqueteId: p.id });
+    return p;
+  };
+
+  it('«que le queden 6» dice cuántas le deben quedar antes; si en LÜMA reservó desde la importación, no se hace y no le regala una clase', () => {
+    const antes = datos();
+    const despues = datos({ paquetes: [paquete({ restantes: 6 })] }); // en Acuity le dieron una
+    const lista = comparar(antes, despues);
+    expect(lista.map((d) => d.acciones)).toEqual([[{ hacer: 'ajustar', correo: 'ana@ejemplo.mx', codigo: 'P-1', quedan: 6, debeDecir: { quedan: 5 } }]]);
+    const l = importado(antes);
+    const p = reservoEnLuma(l);
+    expect(seguir(l, lista, despues, O)).toEqual(['ana@ejemplo.mx']);
+    expect(p.balance, 'el panel dice 4 y no 5: queda a mano, sin regalarle una clase').toBe(4);
+  });
+
+  it('si el panel no dice lo del paso, ni ese paso ni los que siguen de esa alumna; los de las demás, sí', () => {
+    const deBea = paquete({ codigo: 'P-2', correo: 'bea@ejemplo.mx' });
+    const antes = datos({ paquetes: [paquete(), deBea] });
+    // Ana reservó el 6 en Acuity y le dieron una (le siguen quedando 5); a Bea le quitaron una.
+    const despues = datos({ paquetes: [paquete(), { ...deBea, restantes: 4 }], reservas: [reserva(), reserva({ idAcuity: 'A-2', fecha: '2027-01-06' })] });
+    const lista = comparar(antes, despues);
+    expect(lista.map((d) => [d.tipo, d.correo, d.acciones])).toEqual([
+      ['reserva_nueva', 'ana@ejemplo.mx', [{ hacer: 'reservar', correo: 'ana@ejemplo.mx', fecha: '2027-01-06', hora: '08:00', codigo: 'P-1', debeDecir: { paquete: '8 clases', quedan: 5 } }]],
+      ['restantes', 'ana@ejemplo.mx', [{ hacer: 'ajustar', correo: 'ana@ejemplo.mx', codigo: 'P-1', quedan: 5, debeDecir: { quedan: 4 } }]],
+      ['restantes', 'bea@ejemplo.mx', [{ hacer: 'ajustar', correo: 'bea@ejemplo.mx', codigo: 'P-2', quedan: 4, debeDecir: { quedan: 5 } }]],
+    ]);
+    const l = importado(antes);
+    const p = reservoEnLuma(l);
+    expect(seguir(l, lista, despues, O)).toEqual(['ana@ejemplo.mx']);
+    expect(p.balance).toBe(4);
+    expect(l.reservas.some((r) => r.correo === 'ana@ejemplo.mx' && r.fecha === '2027-01-06')).toBe(false);
+    expect(delCodigo(l, 'P-2').balance).toBe(4);
+  });
+
+  it('el vencimiento dice cuándo vence antes de cambiarlo', () => {
+    const antes = datos();
+    const despues = datos({ paquetes: [paquete({ venceEl: '2027-02-15' })] });
+    const lista = comparar(antes, despues);
+    const l = importado(antes);
+    delCodigo(l, 'P-1').expiresOn = '2027-02-05'; // en LÜMA se congeló y se movió su vencimiento
+    expect(seguir(l, lista, despues, O)).toEqual(['ana@ejemplo.mx']);
+    expect(delCodigo(l, 'P-1').expiresOn).toBe('2027-02-05');
+  });
+
+  it('si su paquete tiene una reserva que va a mano, el vencimiento también va a mano', () => {
+    // En Acuity le alargaron el paquete y reservó una clase de hoy (a mano: «La clase es hoy»).
+    const despues = datos({ paquetes: [paquete({ restantes: 4, venceEl: '2027-02-15' })], reservas: [reserva(), reserva({ idAcuity: 'A-2', fecha: C, hora: '18:00' })] });
+    const lista = ciclo(datos(), despues);
+    expect(lista.map((d) => [d.tipo, d.acciones.length])).toEqual([['reserva_nueva', 0], ['restantes', 0]]);
+    expect(lista[1].queHacer).toBe(
+      'Revisar a mano, junto con sus clases de esta lista: en Acuity le quedan 4 clases en su paquete «8 clases», que vence el 15 de febrero; ' +
+        'en LÜMA hoy: «8 clases» (le quedan 5 clases, vence el 31 de enero)',
+    );
+  });
+
+  it('una cita a mano no saca a su paquete de la comparación: solo su lugar', () => {
+    // Canceló tarde en Acuity (no se le devolvió): la cancelación va a mano y a su paquete le siguen quedando 5.
+    const despues = datos({ reservas: [reserva({ cancelada: true })] });
+    const o = { ...O, ahora: studioInstant('2027-01-04', '05:00') };
+    const lista = ciclo(datos(), despues, o);
+    expect(lista.map((d) => [d.tipo, d.acciones.length])).toEqual([['reserva_cancelada', 0]]);
+    expect(quitados(lista, datos(), despues)).toEqual({ codigos: new Set(), lugares: new Set(['ana@ejemplo.mx 2027-01-04 08:00']) });
+  });
+
+  it('el panel deja de 0 a 200 clases: más va a mano', () => {
+    const lista = ciclo(datos(), datos({ paquetes: [paquete({ restantes: 250 })] }));
+    expect(lista.map((d) => [d.tipo, d.antes, d.despues, d.queHacer, d.acciones])).toEqual([
+      [
+        'restantes', '5', '250',
+        'Revisar a mano: en Acuity le quedan 250 clases en su paquete «8 clases», que vence el 31 de enero; en LÜMA hoy: «8 clases» (le quedan 5 clases, vence el 31 de enero). ' +
+          'El panel solo deja de 0 a 200 clases',
+        [],
+      ],
+    ]);
+    expect(ciclo(datos(), datos({ paquetes: [paquete({ restantes: 200 })] }))[0].acciones.length).toBe(1);
   });
 });
 
