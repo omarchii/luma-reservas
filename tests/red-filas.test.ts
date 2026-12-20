@@ -145,12 +145,15 @@ describe('matrizCI', () => {
     expect(grupoResto('panel', archivos, true)).toEqual(['capturas-nueva.spec.ts']);
   });
 
-  it('el panel, en dos trabajos sin partir por ancho; el primero, el de siempre', () => {
+  it('el panel, en dos trabajos sin partir por ancho; el primero, el de siempre; las capturas nuevas, en el «resto» al final', () => {
     const matriz: Trabajo[] = matrizCI('panel', archivosE2e());
-    expect(matriz).toEqual([
+    expect(matriz.slice(0, 2)).toEqual([
       { lado: 'panel', grupo: 'f1', ancho: '', archivos: ['capturas-panel.spec.ts'] },
       { lado: 'panel', grupo: 'f2', ancho: '', archivos: ['capturas-panel-inicio.spec.ts'] },
     ]);
+    // Sin contar a mano los archivos del resto: crecen con cada rama (CLAUDE.md, pruebas y uniones, regla 10).
+    const resto = grupoResto('panel', archivosE2e(), true);
+    expect(matriz.slice(2)).toEqual(resto.length ? [{ lado: 'panel', grupo: 'f3', ancho: '', archivos: resto }] : []);
   });
   it('lo que la CI sabe de cada archivo está en la lista de piezas (los minutos de la computadora)', () => {
     const piezas = LADOS.alumna.piezas.map((p: { nombre: string }) => p.nombre);
