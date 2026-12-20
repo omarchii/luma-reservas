@@ -2,7 +2,7 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import {
   acuityImportBooking, acuityImportPackage, acuityImportRun, acuityImportStudent, booking, classSession, creditMovement,
-  payment, reformer, sale, studentNotification, studentPackage,
+  payment, reformer, sale, studentNotification, studentPackage, studentSession,
 } from '@/db/schema';
 import { invariantesReservas } from '@/lib/booking/invariantes';
 import { addDays } from '@/lib/booking/time';
@@ -23,8 +23,11 @@ import { ACUITY_DESCUENTA_AL_RESERVAR } from './paquetes';
  *    Con `false`, además, sus clases salen de lo anotado (`max(base − ya_paso, 0)`; la base es N si venció antes del
  *    corte, 1 si es suelta y R en lo demás), para no repetir el cálculo de `aplicarPlan`.
  * 5. Los invariantes de reservas de cada alumna tocada.
- * 6. Ninguna alumna importada recibió avisos desde la hora de la corrida.
+ * 6. Ninguna alumna importada recibió avisos desde la hora de la corrida. Suelto no cuentan los que el reloj manda solo
+ *    (`AVISOS_DEL_RELOJ`: el recordatorio de clase y «Tu paquete vence»): van a `o.datos`, como dato.
  * 7. Ninguna venta ni pago de esas alumnas desde la hora de la corrida.
+ * 8. Solo suelto: ninguna de ellas usó la app desde la hora de la corrida, sin depender de los avisos: ni un movimiento
+ *    de clases que no sea de la corrida (otra transacción que la de `acuity_import_run`), ni una sesión nueva.
  *
  * «Desde la hora de la corrida», para 6 y 7: dentro de la transacción (`dentroDeLaCorrida`), desde su inicio (`now()` de
  * la base, o `applied_at` si es antes), y así se ven también los avisos con `clock_timestamp()` (`horaReal`, como los de
@@ -36,7 +39,7 @@ export async function cuadrar(
   db: DbOrTx,
   runId: string,
   now?: Date,
-  o: { dentroDeLaCorrida?: boolean; clasesDelPlan?: ReadonlyMap<string, string> } = {},
+  o: { dentroDeLaCorrida?: boolean; clasesDelPlan?: ReadonlyMap<string, string>; datos?: string[] } = {},
 ): Promise<string[]> {
   const [run] = await db.select().from(acuityImportRun).where(eq(acuityImportRun.id, runId));
   if (!run) return [`No hay una corrida con el id ${runId}`];
@@ -170,13 +173,19 @@ export async function cuadrar(
     const desde = o.dentroDeLaCorrida ? sql`least(now(), ${aplicada})` : sql`least(${aplicada}, ${alta})`;
     const deLaCorrida = (tabla: typeof studentNotification | typeof sale | typeof payment) => (o.dentroDeLaCorrida ? deEstaTransaccion(tabla) : sql`true`);
 
-    // 6.
+    // 6. Dentro de la corrida cuenta todo aviso (el reloj no corre ahí); suelto, los del reloj van aparte.
+    const delReloj = o.dentroDeLaCorrida ? sql`false` : inArray(studentNotification.kind, AVISOS_DEL_RELOJ);
     const avisos = await db
-      .select({ studentId: studentNotification.studentId, n: sql<number>`count(*)::int` })
+      .select({ studentId: studentNotification.studentId, reloj: sql<boolean>`${delReloj}`, n: sql<number>`count(*)::int` })
       .from(studentNotification)
       .where(and(inArray(studentNotification.studentId, ids), sql`${studentNotification.createdAt} >= ${desde}`, deLaCorrida(studentNotification)))
-      .groupBy(studentNotification.studentId);
-    for (const x of avisos) out.push(`Alumna ${correoDe.get(x.studentId)}: recibió ${x.n} ${x.n === 1 ? 'aviso' : 'avisos'} en la corrida`);
+      .groupBy(studentNotification.studentId, sql`2`)
+      .orderBy(studentNotification.studentId);
+    for (const x of avisos) {
+      const quien = `Alumna ${correoDe.get(x.studentId)}`;
+      if (x.reloj) o.datos?.push(`${quien}: recibió ${x.n} ${x.n === 1 ? 'aviso' : 'avisos'} del reloj (recordatorio de clase o «Tu paquete vence»); no cuenta como uso de la app`);
+      else out.push(`${quien}: recibió ${x.n} ${x.n === 1 ? 'aviso' : 'avisos'} en la corrida`);
+    }
 
     // 7.
     const ventas = await db
@@ -190,10 +199,37 @@ export async function cuadrar(
       .innerJoin(sale, eq(sale.id, payment.saleId))
       .where(and(inArray(sale.studentId, ids), sql`${payment.createdAt} >= ${desde}`, deLaCorrida(payment)));
     for (const x of pagos) out.push(`Alumna ${correoDe.get(x.studentId!)}: tiene un pago nuevo`);
+
+    // 8. Solo suelto. Los movimientos de la corrida llevan el `xmin` de su fila en `acuity_import_run` (un movimiento no
+    // se edita: su `xmin` no cambia).
+    if (!o.dentroDeLaCorrida) {
+      const movimientos = await db
+        .select({ studentId: creditMovement.studentId, n: sql<number>`count(*)::int` })
+        .from(creditMovement)
+        .where(
+          and(
+            inArray(creditMovement.studentId, ids),
+            sql`${creditMovement.createdAt} >= ${desde}`,
+            sql`${creditMovement}.xmin <> (select r.xmin from ${acuityImportRun} r where r.id = ${runId})`,
+          ),
+        )
+        .groupBy(creditMovement.studentId)
+        .orderBy(creditMovement.studentId);
+      for (const x of movimientos) out.push(`Alumna ${correoDe.get(x.studentId)}: tiene ${x.n} ${x.n === 1 ? 'movimiento' : 'movimientos'} de clases después de la corrida`);
+      const sesiones = await db
+        .selectDistinct({ studentId: studentSession.userId })
+        .from(studentSession)
+        .where(and(inArray(studentSession.userId, ids), sql`${studentSession.createdAt} >= ${desde}`))
+        .orderBy(studentSession.userId);
+      for (const x of sesiones) out.push(`Alumna ${correoDe.get(x.studentId)}: entró a la app después de la corrida`);
+    }
   }
 
   return out;
 }
+
+/** Los avisos que el reloj de la app manda solo (`clock.ts`: `sendReminders` y `sendExpiryNotices`), sin que nadie use la app. */
+export const AVISOS_DEL_RELOJ = ['recordatorio', 'paquete_vence'] as const;
 
 /**
  * La fila la escribió esta transacción o uno de sus savepoints (6 y 7 de `cuadrar`, dentro de la corrida). Una fila que

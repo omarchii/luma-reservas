@@ -3,7 +3,7 @@ import { and, asc, eq, sql } from 'drizzle-orm';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
 import {
-  acuityImportBooking, acuityImportPackage, acuityImportRun, acuityImportStudent, auditLog, booking, classSession,
+  acuityImportBooking, acuityImportPackage, acuityImportRun, acuityImportStudent, auditLog, booking, classSession, creditMovement,
   payment, sale, saleLine, setting, student, studentNotification, studentPackage, studentSession, waitlistEntry,
 } from '@/db/schema';
 import { createAlumnaAuth, ALUMNA_AUTH_PATH } from '@/lib/alumna-auth';
@@ -15,12 +15,14 @@ import { fotoDeLaBase } from '@/lib/acuity/foto';
 import { ACUITY_DESCUENTA_AL_RESERVAR, type PaquetePlan } from '@/lib/acuity/paquetes';
 import { armarPlan, correosDeLosDatos, type Plan, type ReservaPlan } from '@/lib/acuity/plan';
 import { book } from '@/lib/booking/book';
+import { sendExpiryNotices, sendReminders } from '@/lib/booking/clock';
 import { loadPackages, notifyStudent } from '@/lib/booking/core';
 import { notices } from '@/lib/booking/notices';
 import { grantPackage } from '@/lib/booking/packages';
 import { invariantesReservas } from '@/lib/booking/invariantes';
 import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
 import { historialAlumna } from '@/lib/equipo/historial';
+import { addDays } from '@/lib/booking/time';
 import { readState } from '@/lib/system-state';
 import { ESCENA, EXPORTADO_EL, TIPOS_DE_PRUEBA, datosDeEscena, escenaAcuity, type Escena } from './helpers/acuity';
 import { SISTEMA, at, idDeAlumna } from './helpers/booking';
@@ -210,7 +212,8 @@ describe('aplicar el plan del seco', () => {
   });
 
   it('10: la nueva entra después con código a la misma cuenta y ve su saldo', async () => {
-    await aplicar(datosDeEscena(), await seco());
+    const r = await aplicar(datosDeEscena(), await seco());
+    expect(await cuadrar(db, r.runId)).toEqual([]);
     const nueva = await idDe('nueva@ejemplo.mx');
     const auth = createAlumnaAuth(db);
     const post = (path: string, body: unknown) =>
@@ -222,6 +225,8 @@ describe('aplicar el plan del seco', () => {
     expect(sesiones).toEqual([{ userId: nueva }]);
     expect(await db.select({ id: student.id }).from(student).where(eq(student.email, 'nueva@ejemplo.mx'))).toHaveLength(1);
     expect((await loadPackages(db, nueva))[0].balance).toBe(5);
+    // Punto 8 del cuadre suelto: entrar a la app ya es usarla.
+    expect(await cuadrar(db, r.runId)).toEqual(['Alumna nueva@ejemplo.mx: entró a la app después de la corrida']);
   });
 
   it('11: el historial de la nueva dice «El estudio le dio 7 clases» (R + N, R20), sin texto nuevo', async () => {
@@ -529,6 +534,40 @@ describe('el cuadre ve lo que pasó en la transacción (revisión de T9)', () =>
     const avisos = await db.select({ kind: studentNotification.kind }).from(studentNotification).where(eq(studentNotification.studentId, wanda));
     expect(avisos).toEqual([{ kind: 'lugar_para_todas' }]);
     expect(await db.select().from(studentNotification).where(eq(studentNotification.studentId, escena.eva))).toEqual([]);
+  });
+});
+
+describe('el cuadre suelto y el reloj de la app (revisión de la guía)', () => {
+  it('punto 6: los avisos del reloj (recordatorio y «Tu paquete vence») no son falla; salen aparte, como dato', async () => {
+    const r = await aplicar(datosDeEscena(), await seco());
+    // El reloj de verdad: el recordatorio de A-1 una hora antes, y «Tu paquete vence» dos días antes de P-1.
+    expect(await sendReminders(db, new Date(at('2027-01-04', '08:00').getTime() - 60 * 60_000))).toBeGreaterThan(0);
+    const [p1] = await db
+      .select({ expiresOn: studentPackage.expiresOn })
+      .from(acuityImportPackage)
+      .innerJoin(studentPackage, eq(studentPackage.id, acuityImportPackage.packageId))
+      .where(and(eq(acuityImportPackage.runId, r.runId), eq(acuityImportPackage.code, 'P-1')));
+    expect(await sendExpiryNotices(db, at(addDays(p1.expiresOn, -2), '12:00'))).toBeGreaterThan(0);
+
+    const datos: string[] = [];
+    expect(await cuadrar(db, r.runId, undefined, { datos })).toEqual([]);
+    expect(datos).toContain('Alumna nueva@ejemplo.mx: recibió 2 avisos del reloj (recordatorio de clase o «Tu paquete vence»); no cuenta como uso de la app');
+  });
+
+  it('punto 6: un aviso que no es del reloj sí es falla, aunque haya otros del reloj', async () => {
+    const r = await aplicar(datosDeEscena(), await seco());
+    await sendReminders(db, new Date(at('2027-01-04', '08:00').getTime() - 60 * 60_000));
+    await notifyStudent(db, await idDe('nueva@ejemplo.mx'), notices.meta(5, null));
+    expect(await cuadrar(db, r.runId)).toEqual(['Alumna nueva@ejemplo.mx: recibió 1 aviso en la corrida']);
+  });
+
+  it('punto 8: un movimiento de clases de una importada después de la corrida es falla; los de la corrida, no', async () => {
+    const r = await aplicar(datosDeEscena(), await seco());
+    expect(await cuadrar(db, r.runId)).toEqual([]);
+    const nueva = await idDe('nueva@ejemplo.mx');
+    const [p1] = await db.select({ id: acuityImportPackage.packageId }).from(acuityImportPackage).where(and(eq(acuityImportPackage.runId, r.runId), eq(acuityImportPackage.code, 'P-1')));
+    await db.insert(creditMovement).values({ packageId: p1.id, studentId: nueva, delta: 1, reason: 'ajuste', actorKind: 'sistema', note: 'prueba' });
+    expect(await cuadrar(db, r.runId)).toContain('Alumna nueva@ejemplo.mx: tiene 1 movimiento de clases después de la corrida');
   });
 });
 
