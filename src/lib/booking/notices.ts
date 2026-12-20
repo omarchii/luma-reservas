@@ -1,3 +1,4 @@
+import { AVISOS_COMPRA } from '@/lib/alumna/compra-textos';
 import { diaConNumero } from '@/lib/fechas-es';
 import { addDays, dayMonth, laHora, studioTime } from './time';
 
@@ -21,7 +22,7 @@ export type NoticeKind =
   | 'meta'
   | 'textos_cambiaron'
   | 'regla_cambia'
-  // La compra en línea (spec 3b §6.7). Sin textos: los pone el hueco H6; mientras, nadie los crea (`AVISOS_COMPRA_LISTOS`).
+  // La compra en línea (spec 3b §6.7): `notices.compraLista`, `compraSinLugar` y `compraSinEntregar` (T7b).
   | 'compra_lista'
   | 'compra_sin_lugar'
   | 'compra_sin_entregar';
@@ -53,6 +54,9 @@ const conMensaje = (body: string, mensaje?: string) => {
 
 /** La clave del aviso «Se acabó el tiempo» de una fila de espera. El 2e-espera la busca para saber que se le acabó el tiempo. */
 export const tiempoKey = (entryId: string) => `tiempo:${entryId}`;
+
+/** La clave de los avisos de una compra: una por venta (`vigencia.ts` y `canales.ts` leen la venta con `split(':')[1]`). */
+const compraKey = (saleId: string) => `compra:${saleId}`;
 
 const horasAntes = (h: number) => `${h} ${h === 1 ? 'hora' : 'horas'} antes`;
 /** «hasta 24 horas antes de tu clase», o «hasta que empiece tu clase» con 0. */
@@ -286,6 +290,39 @@ export const notices = {
     body: next ? `La que sigue: ${next}` : '',
     href: '/mis-clases/camino',
     dedupeKey: `meta:${n}`,
+  }),
+  /*
+   * Los tres avisos de la compra en línea (spec 3b §6.7; P5 del dibujo, T7b), con los textos de `AVISOS_COMPRA`. Los tres
+   * llevan a su compra (`/compra/<venta>`, spec 3b §6.7 y §3), que dice cómo quedó. Uno por venta: la clave es la venta
+   * (`compra:<venta>`), así un reintento del aviso del cobro o del reloj no deja otro, ni de otro tipo.
+   */
+  /**
+   * Se confirmó tarde o con la compra ya cerrada. «Ya tienes tus 12 clases» solo se dibujó con varias clases: con una clase
+   * o el Ilimitado el texto no tiene dibujo (`AVISOS_COMPRA`, null) y el aviso va con su título solo, como `meta` sin la que
+   * sigue.
+   */
+  compraLista: (saleId: string, clases: number | null): Notice => ({
+    kind: 'compra_lista',
+    title: AVISOS_COMPRA.compra_lista.titulo,
+    body: AVISOS_COMPRA.compra_lista.cuerpo(clases) ?? '',
+    href: `/compra/${saleId}`,
+    dedupeKey: compraKey(saleId),
+  }),
+  /** Pagó a tiempo y su lugar ya no estaba. */
+  compraSinLugar: (saleId: string): Notice => ({
+    kind: 'compra_sin_lugar',
+    title: AVISOS_COMPRA.compra_sin_lugar.titulo,
+    body: AVISOS_COMPRA.compra_sin_lugar.cuerpo,
+    href: `/compra/${saleId}`,
+    dedupeKey: compraKey(saleId),
+  }),
+  /** Pagó y su paquete quedó sin entregar (`delivery_issue`). */
+  compraSinEntregar: (saleId: string): Notice => ({
+    kind: 'compra_sin_entregar',
+    title: AVISOS_COMPRA.compra_sin_entregar.titulo,
+    body: AVISOS_COMPRA.compra_sin_entregar.cuerpo,
+    href: `/compra/${saleId}`,
+    dedupeKey: compraKey(saleId),
   }),
   /** Cambió de fondo el permiso de salud (Ajustes › Textos legales). Solo en la campana; no tiene que aceptar nada. */
   textosCambiaron: (version: string): Notice => ({

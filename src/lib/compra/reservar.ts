@@ -1,10 +1,11 @@
-import { eq } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import type { Tx } from '@/db';
-import { sale, student } from '@/db/schema';
+import { booking, classSession, reformer, sale, saleLine, student } from '@/db/schema';
 import { assertBookable, assertNotBooked, insertBooking } from '@/lib/booking/book';
-import { ClassFullError, PlaceTakenError, availablePackage, lockClass } from '@/lib/booking/core';
+import { ClassFullError, PlaceTakenError, availablePackage, classLabel, lockClass, notifyStudent } from '@/lib/booking/core';
 import { diasAbiertos } from '@/lib/booking/dias-abiertos';
 import { closeOwnEntries, expireDueOffers, offerFreePlaces, reformerForStudent, retryOffers } from '@/lib/booking/offers';
+import { notices, type Notice } from '@/lib/booking/notices';
 import { getBookingRules } from '@/lib/booking/rules';
 import { UserFacingError } from '@/lib/errors';
 import { cerrarLugarTx, lugarDeVenta, usarLugarTx } from './lugar';
@@ -42,8 +43,8 @@ function sinReservaPorGuarda(motivo: string, ids: { saleId: string; holdId: stri
  * Spec 3b, §6.2 y §6.3: reserva la clase de una venta en línea recién pagada, en la transacción de la entrega, con el
  * paquete ya entregado. Va con la clase de la venta ya bloqueada por quien la llama y luego la alumna (spec 3 §9): aquí se
  * vuelve a pedir la clase (el mismo candado, no espera), y `usarLugarTx` y `cerrarLugarTx` también. Es lo mismo que
- * `bookTx`, sin sus candados y sin contar su propio lugar como ocupado; no manda «Reservaste» (contrato N1, 13: lo decide
- * H6). Si reserva, cierra sus entradas de la lista de espera de esa clase (§6.4). Si ya tenía reserva en esa clase (la hizo
+ * `bookTx`, sin sus candados y sin contar su propio lugar como ocupado; no manda «Reservaste» (contrato N1, 13): lo
+ * manda `avisarCompraTx` junto a «Tu pago quedó» (H6, T7b). Si reserva, cierra sus entradas de la lista de espera de esa clase (§6.4). Si ya tenía reserva en esa clase (la hizo
  * recepción mientras pagaba), es `ya_tenia` aunque la clase ya no esté abierta (revisión de N1, hallazgo 2). Las guardas de
  * programa no deshacen la entrega (decisión 12): la reserva va en un punto de guardado.
  *
@@ -175,12 +176,52 @@ export function avisoDeCompra(
   return null;
 }
 
-/** Los avisos de la compra salen hasta que H6 ponga sus textos (decisión 9 del plan). */
-export const AVISOS_COMPRA_LISTOS = false as boolean;
+/** Los avisos de la compra (decisión 9 del plan del 3b): encendidos con sus textos (H6, T7b del plan de las pantallas). */
+export const AVISOS_COMPRA_LISTOS = true as boolean;
 
-/** Manda el aviso con `notifyStudent` cuando estén listos. Hoy no hace nada y devuelve false. */
-export async function avisarCompraTx(tx: Tx, a: { studentId: string; saleId: string; cual: AvisoCompra }): Promise<boolean> {
+/**
+ * Deja en su bandeja el aviso de la compra que eligió `avisoDeCompra` (spec 3b §6.7), con `notifyStudent`, en la transacción
+ * del cobro confirmado (`cobroPagadoTx`). Devuelve true si lo puso.
+ *
+ * Dinero: nunca suponer. Los tres dicen que el pago pasó: solo salen si la venta, leída aquí en la misma transacción, es de
+ * esa alumna y ya está `pagada` en la base. Uno por venta (la clave es la venta): un reintento del aviso de la pasarela o del
+ * reloj no deja otro, ni de otro tipo (`cobroPagadoTx` ya ignora el mismo cobro; esto es la segunda red).
+ *
+ * «Reserva confirmada» (`notices.reservaHecha`, el aviso de reserva que ya existe) va además de «Tu pago quedó» cuando la
+ * compra dejó su clase reservada (`bookingId`; respuesta 5 del usuario, 2026-12-20): se confirmó tarde y quizá cerró la app.
+ * Confirmada a tiempo no va ninguno: la pantalla ya lo dijo y lo que reserva ella no va a la campana (G4). La reserva al
+ * pagar no avisa por otro camino (`insertBooking`, no `bookTx`), y su clave es la de la reserva (`reserva:<id>`): no se repite.
+ */
+export async function avisarCompraTx(tx: Tx, a: { studentId: string; saleId: string; cual: AvisoCompra; bookingId?: string }): Promise<boolean> {
   if (!AVISOS_COMPRA_LISTOS) return false;
-  void tx; // H6 lo usa con `notifyStudent`
-  throw new Error(`Los avisos de compra aún no tienen textos (H6): ${a.cual}.`);
+  const [venta] = await tx.select({ status: sale.status, studentId: sale.studentId }).from(sale).where(eq(sale.id, a.saleId));
+  if (!venta || venta.studentId !== a.studentId || venta.status !== 'pagada') return false;
+  let n: Notice;
+  switch (a.cual) {
+    case 'compra_lista': {
+      const [linea] = await tx.select({ classes: saleLine.classes }).from(saleLine).where(eq(saleLine.saleId, a.saleId)).orderBy(asc(saleLine.position)).limit(1);
+      n = notices.compraLista(a.saleId, linea?.classes ?? null);
+      break;
+    }
+    case 'compra_sin_lugar':
+      n = notices.compraSinLugar(a.saleId);
+      break;
+    case 'compra_sin_entregar':
+      n = notices.compraSinEntregar(a.saleId);
+      break;
+  }
+  const puesto = await notifyStudent(tx, a.studentId, n);
+  if (puesto && a.cual === 'compra_lista' && a.bookingId) await avisarReservaTx(tx, a.studentId, a.bookingId);
+  return puesto;
+}
+
+/** «Reserva confirmada» de la reserva que hizo la compra: solo si sigue en pie y es suya. */
+async function avisarReservaTx(tx: Tx, studentId: string, bookingId: string): Promise<void> {
+  const [b] = await tx
+    .select({ localDate: classSession.localDate, startsAt: classSession.startsAt, coachId: classSession.coachId, reformerNumber: reformer.number })
+    .from(booking)
+    .innerJoin(classSession, eq(classSession.id, booking.classId))
+    .innerJoin(reformer, eq(reformer.id, booking.reformerId))
+    .where(and(eq(booking.id, bookingId), eq(booking.studentId, studentId), eq(booking.status, 'reservada')));
+  if (b) await notifyStudent(tx, studentId, notices.reservaHecha(bookingId, await classLabel(tx, b), b.reformerNumber));
 }

@@ -2,11 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { booking, classSession, payment, paymentAttempt, paymentHold, receipt, sale, saleLine, student, studentPackage, waitlistEntry } from '@/db/schema';
-import { inBookingTx, lockClass } from '@/lib/booking/core';
+import { booking, classSession, payment, paymentAttempt, paymentHold, receipt, sale, saleLine, student, studentNotification, studentPackage, waitlistEntry } from '@/db/schema';
+import { classLabel, inBookingTx, lockClass } from '@/lib/booking/core';
 import { grantPackage } from '@/lib/booking/packages';
 import { compraParaAlumna } from '@/lib/compra/leer';
-import { AVISOS_COMPRA_LISTOS, LISTA_TARDE_MS, avisoDeCompra, reservarAlPagarTx } from '@/lib/compra/reservar';
+import { AVISOS_COMPRA_LISTOS, LISTA_TARDE_MS, avisarCompraTx, avisoDeCompra, reservarAlPagarTx } from '@/lib/compra/reservar';
 import { TOPE_RECHAZOS_HORA, VENTANA_TOPES_MS } from '@/lib/compra/estado';
 import { aplicarAvisoTx } from '@/lib/pagos/aplicar';
 import type { AvisoNormalizado } from '@/lib/pagos/tipos';
@@ -405,8 +405,93 @@ describe('cuál aviso va (spec 3b, §6.7)', () => {
   ] as const)('%s', (_, entrada, now, esperado) => {
     expect(avisoDeCompra(entrada, now)).toBe(esperado);
   });
-  it('mientras H6 no ponga los textos, los avisos de compra siguen apagados', () => {
-    expect(AVISOS_COMPRA_LISTOS).toBe(false);
+  it('con sus textos puestos (T7b, P5 del dibujo), los avisos de compra salen', () => {
+    expect(AVISOS_COMPRA_LISTOS).toBe(true);
+  });
+});
+
+/*
+ * Los avisos de la compra (spec 3b §6.7; T7b): textos de `AVISOS_COMPRA` (P5 del dibujo), los tres llevan a su compra
+ * (`/compra/<venta>`: la spec, §6.7 y §3, manda sobre el plan), uno por venta. Salen en la transacción del cobro confirmado,
+ * con la venta ya `pagada` en la base. Con la clase reservada al pagar y «Tu pago quedó», también «Reserva confirmada»
+ * (respuesta 5 del usuario).
+ */
+describe('los avisos de la compra (spec 3b §6.7, T7b)', () => {
+  const avisos = () =>
+    db
+      .select({ kind: studentNotification.kind, title: studentNotification.title, body: studentNotification.body, href: studentNotification.href, dedupeKey: studentNotification.dedupeKey })
+      .from(studentNotification)
+      .where(eq(studentNotification.studentId, ana))
+      .orderBy(studentNotification.kind);
+  const tarde = (cobro: Date) => new Date(cobro.getTime() + LISTA_TARDE_MS + 60_000);
+
+  it('confirmada tarde con su clase reservada: «Tu pago quedó» y «Reserva confirmada», una vez cada uno', async () => {
+    const c = await compraDePrueba(db, { studentId: ana, classId: clase, reformerId: r3(), now: NOW });
+    expect(await pagar(c, min(3), tarde(min(3)))).toMatchObject({ result: 'aplicado' });
+    const [b] = await db.select({ id: booking.id }).from(booking).where(eq(booking.studentId, ana));
+    const [cls] = await db.select().from(classSession).where(eq(classSession.id, clase));
+    const label = await classLabel(db, cls);
+    expect(await avisos()).toEqual([
+      { kind: 'compra_lista', title: 'Tu pago quedó', body: 'Ya tienes tus 12 clases', href: `/compra/${c.saleId}`, dedupeKey: `compra:${c.saleId}` },
+      { kind: 'reserva_hecha', title: 'Reserva confirmada', body: `${label.when} con ${label.coach} · Reformer 3`, href: '/mis-clases', dedupeKey: `reserva:${b.id}` },
+    ]);
+    // El mismo cobro otra vez (el aviso repetido de la pasarela, o el reloj): ignorado, y ningún aviso de más.
+    expect(await pagar(c, min(3), tarde(min(4)))).toMatchObject({ result: 'ignorado' });
+    expect(await avisos()).toHaveLength(2);
+  });
+
+  it('confirmada a tiempo con su clase reservada: ningún aviso (lo vio en pantalla; lo que reserva ella no va a la campana)', async () => {
+    const c = await compraDePrueba(db, { studentId: ana, classId: clase, reformerId: r3(), now: NOW });
+    await pagar(c, min(3), min(4));
+    expect(await reservas()).toHaveLength(1);
+    expect(await avisos()).toEqual([]);
+  });
+
+  it('pagó a tiempo y su lugar ya no estaba: «Tu pago sí pasó · Tu lugar ya no estaba», a su compra y sin «Reserva confirmada»', async () => {
+    const c = await compraDePrueba(db, { studentId: ana, classId: clase, reformerId: r3(), now: NOW });
+    await vencerLugar(c.holdId!, min(10));
+    for (const r of studio.reformers) {
+      const otra = await makeStudent(db, `Llena ${r.number}`);
+      const pkg = await grantPackage(db, SISTEMA, { studentId: otra, typeKey: '12' }, NOW);
+      await db.insert(booking).values({ studentId: otra, classId: clase, reformerId: r.id, packageId: pkg, createdAt: min(11), updatedAt: min(11) });
+    }
+    await pagar(c, min(9), min(14));
+    expect(await avisos()).toEqual([
+      { kind: 'compra_sin_lugar', title: 'Tu pago sí pasó', body: 'Tu lugar ya no estaba. Elige otra\u00a0hora', href: `/compra/${c.saleId}`, dedupeKey: `compra:${c.saleId}` },
+    ]);
+  });
+
+  it('pagó y su paquete no se entregó: «Tu pago sí pasó · Falta un detalle…», a su compra', async () => {
+    await grantPackage(db, SISTEMA, { studentId: ana, typeKey: 'muestra' }, min(-60));
+    const c = await compraDePrueba(db, { studentId: ana, typeKey: 'muestra', classId: clase, reformerId: r3(), now: NOW });
+    await pagar(c, min(2), min(2));
+    expect(await avisos()).toEqual([
+      {
+        kind: 'compra_sin_entregar',
+        title: 'Tu pago sí pasó',
+        body: 'Falta un detalle con tu paquete. El estudio te va a escribir',
+        href: `/compra/${c.saleId}`,
+        dedupeKey: `compra:${c.saleId}`,
+      },
+    ]);
+  });
+
+  it('Ilimitado: «Tu pago quedó» sin renglón («tus N clases» solo tiene dibujo con varias clases)', async () => {
+    const c = await compraDePrueba(db, { studentId: ana, typeKey: 'ilimitado', status: 'vencida', now: NOW });
+    await pagar(c, min(40), min(40));
+    expect(await avisos()).toEqual([{ kind: 'compra_lista', title: 'Tu pago quedó', body: '', href: `/compra/${c.saleId}`, dedupeKey: `compra:${c.saleId}` }]);
+  });
+
+  it('nunca avisa de una venta que no está pagada en la base, ni de la venta de otra alumna; y uno solo por venta', async () => {
+    const c = await compraDePrueba(db, { studentId: ana, now: NOW });
+    expect(await inBookingTx(db, (tx) => avisarCompraTx(tx, { studentId: ana, saleId: c.saleId, cual: 'compra_lista' }))).toBe(false);
+    expect(await avisos()).toEqual([]);
+    await pagar(c, min(1), min(1)); // a tiempo y sin clase: ningún aviso
+    const bea = await makeStudent(db, 'Bea');
+    expect(await inBookingTx(db, (tx) => avisarCompraTx(tx, { studentId: bea, saleId: c.saleId, cual: 'compra_lista' }))).toBe(false);
+    expect(await inBookingTx(db, (tx) => avisarCompraTx(tx, { studentId: ana, saleId: c.saleId, cual: 'compra_lista' }))).toBe(true);
+    expect(await inBookingTx(db, (tx) => avisarCompraTx(tx, { studentId: ana, saleId: c.saleId, cual: 'compra_sin_entregar' }))).toBe(false);
+    expect((await avisos()).map((a) => a.kind)).toEqual(['compra_lista']);
   });
 });
 
