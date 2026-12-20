@@ -28,7 +28,8 @@ const reserva = (c: Partial<ReservaAcuity> = {}): ReservaAcuity => ({
 });
 const clienta = (correo: string, nombre: string, telefono: string) => ({ correo, nombre, apellido: 'Prueba', telefono, fila: fila++ });
 const datos = (parcial: Partial<DatosAcuity> = {}) => datosDePrueba({ mapa: MAPA, ...parcial });
-const armar = (d: DatosAcuity = datos(), f: FotoBase = fotoDePrueba()) => armarPlan(d, f, { corte: C, exportHora: EXPORTADO_EL });
+const armar = (d: DatosAcuity = datos(), f: FotoBase = fotoDePrueba(), descuentaAlReservar = true) =>
+  armarPlan(d, f, { corte: C, exportHora: EXPORTADO_EL, descuentaAlReservar });
 const de = (plan: Plan, id: string) => {
   const r = plan.reservas.find((x) => x.idAcuity === id);
   if (!r) throw new Error(`no está la reserva ${id}`);
@@ -782,6 +783,19 @@ describe('armarPlan: la importada que ya espera en LÜMA', () => {
     const plan = armar(d, f);
     expect(de(plan, 'A-1').motivo).toBe('ya_paso');
     expect(pend(plan)).toEqual([]);
+  });
+});
+
+describe('armarPlan: descuentaAlReservar ([ABIERTO-4]) llega por sus opciones', () => {
+  it('con true, clases = R + N; con false, clases = R, y la vuelta sin alias usa el mismo', () => {
+    expect(paq(armar(datos(), fotoDePrueba(), true), 'P-1')).toMatchObject({ restantes: 5, reservasDesdeCorte: 1, clases: 6 });
+    expect(paq(armar(datos(), fotoDePrueba(), false), 'P-1')).toMatchObject({ restantes: 5, reservasDesdeCorte: 1, clases: 5 });
+    // Con false, R = 0 con reservas va a fuera («revisar con ella»), también en la primera vuelta: su cuenta no queda.
+    const sinClases = datos({ paquetes: [paquete({ restantes: 0 })] });
+    expect(armar(sinClases, fotoDePrueba(), true).paquetes.map((x) => x.clases)).toEqual([1]);
+    const conFalse = armar(sinClases, fotoDePrueba(), false);
+    expect(conFalse.paquetes).toEqual([]);
+    expect(conFalse.fuera.map((x) => x.motivo)).toEqual(['Le quedan 0 y tiene 1 reserva: revisar con ella']);
   });
 });
 

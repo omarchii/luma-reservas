@@ -52,7 +52,7 @@ describe('aplicar con Postgres real', () => {
     const datos = datosDeEscena();
     const { corte, ahora } = ESCENA;
     const foto = await fotoDeLaBase(ctx.db, correosDeLosDatos(datos), corte, ultimaFecha(datos, corte), ahora);
-    const plan = armarPlan(datos, foto, { corte, exportHora: EXPORTADO_EL });
+    const plan = armarPlan(datos, foto, { corte, exportHora: EXPORTADO_EL, descuentaAlReservar: true });
 
     // Rita (de LÜMA, no está en Acuity) quiere la clase de A-3, que tiene lugar; Eva (en el plan) quiere la de A-1, que
     // se queda sin lugar con la corrida.

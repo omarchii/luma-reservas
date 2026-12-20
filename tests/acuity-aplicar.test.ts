@@ -12,7 +12,7 @@ import { cuadrar } from '@/lib/acuity/cuadre';
 import { ErrorAcuity } from '@/lib/acuity/errores';
 import type { DatosAcuity } from '@/lib/acuity/formato';
 import { fotoDeLaBase } from '@/lib/acuity/foto';
-import type { PaquetePlan } from '@/lib/acuity/paquetes';
+import { ACUITY_DESCUENTA_AL_RESERVAR, type PaquetePlan } from '@/lib/acuity/paquetes';
 import { armarPlan, correosDeLosDatos, type Plan, type ReservaPlan } from '@/lib/acuity/plan';
 import { book } from '@/lib/booking/book';
 import { loadPackages, notifyStudent } from '@/lib/booking/core';
@@ -35,28 +35,15 @@ import { makeEquipo } from './helpers/equipo';
 const emailSpy = vi.hoisted(() => vi.fn(async (msg: { to: string; subject: string; text: string }) => { void msg; }));
 vi.mock('@/lib/email', () => ({ sendEmail: emailSpy }));
 
-/*
- * [ABIERTO-4]: `armarPlan` arma los paquetes con la constante `ACUITY_DESCUENTA_AL_RESERVAR`. Para correr la escena con la
- * otra fórmula sin cambiar la constante, `planearPaquetes` recibe aquí `modo.descuenta` cuando no le pasan opciones
- * (lo que haría la constante en `false`). Por omisión, el valor de la constante: nada cambia.
- */
-const modo = vi.hoisted(() => ({ descuenta: undefined as boolean | undefined }));
-vi.mock('@/lib/acuity/paquetes', async (importOriginal) => {
-  const real = await importOriginal<typeof import('@/lib/acuity/paquetes')>();
-  return {
-    ...real,
-    planearPaquetes: (...args: Parameters<typeof real.planearPaquetes>) =>
-      real.planearPaquetes(args[0], args[1], args[2], args[3], args[4] ?? { descuentaAlReservar: modo.descuenta ?? real.ACUITY_DESCUENTA_AL_RESERVAR }),
-  };
-});
-
 const { corte, ahora } = ESCENA;
 let db: Db;
 let escena: Escena;
+/** [ABIERTO-4]: la fórmula con que el seco arma el plan; las pruebas de la otra fórmula la cambian (y la pasan a aplicar). */
+let descuenta = ACUITY_DESCUENTA_AL_RESERVAR;
 
 async function seco(datos: DatosAcuity = datosDeEscena(), now: Date = ahora): Promise<Plan> {
   const foto = await fotoDeLaBase(db, correosDeLosDatos(datos), corte, ultimaFecha(datos, corte), now);
-  return armarPlan(datos, foto, { corte, exportHora: EXPORTADO_EL });
+  return armarPlan(datos, foto, { corte, exportHora: EXPORTADO_EL, descuentaAlReservar: descuenta });
 }
 const aplicar = (datos: DatosAcuity, plan: Plan, extra: Partial<OpcionesAplicar> = {}, ganchos?: GanchosDePrueba) =>
   aplicarPlan(db, datos, { corte, exportHora: EXPORTADO_EL, planHash: plan.hash, planSeco: plan, ...extra }, ahora, ganchos);
@@ -83,7 +70,7 @@ beforeAll(() => {
 });
 
 beforeEach(async () => {
-  modo.descuenta = undefined;
+  descuenta = ACUITY_DESCUENTA_AL_RESERVAR;
   db = await createTestDb();
   escena = await escenaAcuity(db);
 });
@@ -465,7 +452,7 @@ describe('el cuadre ve lo que pasó en la transacción (revisión de T9)', () =>
 
 describe('aplicar con la otra fórmula de [ABIERTO-4] (descuentaAlReservar = false)', () => {
   beforeEach(() => {
-    modo.descuenta = false;
+    descuenta = false;
   });
 
   it('1 con false: clases = R (menos las que pasaron), saldo = clases − las que entran, y cuadra', async () => {

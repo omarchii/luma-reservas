@@ -48,7 +48,7 @@ export type OpcionesAplicar = {
   planSeco: Plan;
   /**
    * La fórmula del saldo esperado ([ABIERTO-4]); por omisión, `ACUITY_DESCUENTA_AL_RESERVAR`. Debe ser la misma con que
-   * se armaron las clases del plan (`armarPlan` usa la constante): si no, el cuadre lo detiene.
+   * se armó el plan del seco: la corrida vuelve a armar el plan con ella y, si las clases cambian, el `hash` no es el mismo.
    */
   descuentaAlReservar?: boolean;
   /** La carpeta de datos (`--datos`): si la corrida ya se aplicó, para decir dónde buscar su `aplicado-<hora>.md`. */
@@ -149,8 +149,8 @@ function comoErrorAcuity<T>(que: string, fn: () => Promise<T>): Promise<T> {
 }
 
 export async function aplicarPlan(db: Db, datos: DatosAcuity, o: OpcionesAplicar, now: Date, prueba: GanchosDePrueba = {}): Promise<ResultadoAplicar> {
-  const opciones = { corte: o.corte, exportHora: o.exportHora };
   const descuenta = o.descuentaAlReservar ?? ACUITY_DESCUENTA_AL_RESERVAR;
+  const opciones = { corte: o.corte, exportHora: o.exportHora, descuentaAlReservar: descuenta };
   const correos = correosDeLosDatos(datos);
   const hasta = ultimaFecha(datos, o.corte);
   const foto = (tx: Tx) => fotoDeLaBase(tx, correos, o.corte, hasta, now);

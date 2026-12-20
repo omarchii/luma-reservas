@@ -67,7 +67,7 @@ function escenario(): { d: DatosAcuity; f: FotoBase } {
   return { d, f };
 }
 
-const armar = (d: DatosAcuity, f: FotoBase) => armarPlan(d, f, { corte: CORTE, exportHora: EXPORTADO_EL });
+const armar = (d: DatosAcuity, f: FotoBase) => armarPlan(d, f, { corte: CORTE, exportHora: EXPORTADO_EL, descuentaAlReservar: true });
 
 let carpetas: string[] = [];
 async function nuevaCarpeta(): Promise<string> {

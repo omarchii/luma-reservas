@@ -14,6 +14,7 @@ import { ErrorAcuity } from '@/lib/acuity/errores';
 import { leerDatos } from '@/lib/acuity/formato';
 import { fotoDeLaBase } from '@/lib/acuity/foto';
 import { escribirInforme } from '@/lib/acuity/informe';
+import { ACUITY_DESCUENTA_AL_RESERVAR } from '@/lib/acuity/paquetes';
 import { armarPlan, correosDeLosDatos } from '@/lib/acuity/plan';
 import { assertFueraDelRepo } from '@/lib/acuity/rutas';
 import { conteosEnPalabras, elCorte, exigir, laBase, laHoraConZona, salirConError } from './acuity-comun';
@@ -51,7 +52,7 @@ async function main() {
     const correos = correosDeLosDatos(datos);
     const hasta = ultimaFecha(datos, corte); // el mismo `hasta` que usa aplicar
     const foto = await db.transaction((tx) => fotoDeLaBase(tx, correos, corte, hasta, ahora), { accessMode: 'read only' });
-    const plan = armarPlan(datos, foto, { corte, exportHora });
+    const plan = armarPlan(datos, foto, { corte, exportHora, descuentaAlReservar: ACUITY_DESCUENTA_AL_RESERVAR });
     const informe = await escribirInforme(carpeta, plan, { datos, ahora });
 
     console.log(`Seco listo (no se escribió nada en la base ${laBase().nombre}).`);

@@ -103,15 +103,23 @@ function revisarAntes(datos: DatosAcuity, foto: FotoBase): void {
   if (errores.length > 0) throw new ErrorAcuity(errores);
 }
 
-export function armarPlan(datos: DatosAcuity, foto: FotoBase, opciones: { corte: string; exportHora: string | null }): Plan {
-  const { corte, exportHora } = opciones;
+/**
+ * `descuentaAlReservar` ([ABIERTO-4]): la fórmula de las clases de cada paquete (`planearPaquetes`). La pasa quien llama
+ * (el seco y la corrida real, con la misma), sin leer la constante aquí.
+ */
+export function armarPlan(
+  datos: DatosAcuity,
+  foto: FotoBase,
+  opciones: { corte: string; exportHora: string | null; descuentaAlReservar: boolean },
+): Plan {
+  const { corte, exportHora, descuentaAlReservar } = opciones;
   revisarAntes(datos, foto);
 
   // Cuentas y paquetes (T4 y T5): una vuelta sin alias para saber quién trae algo, y la de verdad.
   const d = aplicarCorreosDecididos(datos);
-  const previo = planearPaquetes(d, new Map(), foto.tipos, corte);
+  const previo = planearPaquetes(d, new Map(), foto.tipos, corte, { descuentaAlReservar });
   const cuentas = juntarCuentas(d, previo.conAlgo, foto.existentes, foto.parecidas);
-  const p = planearPaquetes(d, cuentas.alias, foto.tipos, corte);
+  const p = planearPaquetes(d, cuentas.alias, foto.tipos, corte, { descuentaAlReservar });
   const ali = (c: string) => (c === '' ? '' : cuentas.alias.get(c) ?? c);
   const noTraidas = new Map(cuentas.noTraidas.map((n) => [n.correo, n]));
 

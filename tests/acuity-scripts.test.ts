@@ -50,7 +50,7 @@ let carpeta = '';
 let argsAplicar: string[] = [];
 beforeAll(async () => {
   carpeta = await escribirDatos(await carpetaTemporal());
-  const plan = armarPlan(await leerDatos(carpeta), fotoDePrueba(), { corte: CORTE, exportHora: (await leerDatos(carpeta)).exportadoEl });
+  const plan = armarPlan(await leerDatos(carpeta), fotoDePrueba(), { corte: CORTE, exportHora: (await leerDatos(carpeta)).exportadoEl, descuentaAlReservar: true });
   expect(plan.pendientes).toEqual([]);
   await escribirInforme(carpeta, plan, { datos: await leerDatos(carpeta) });
   argsAplicar = ['--datos', carpeta, '--corte', CORTE, '--plan', plan.hash];
