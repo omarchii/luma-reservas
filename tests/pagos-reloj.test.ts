@@ -458,6 +458,6 @@ describe('el paso del reloj de pagos', () => {
   it('un paso que falla queda en −1 y los demás siguen', async () => {
     await vence();
     h.conductor = new Error('PAYMENTS_PROVIDER no válido');
-    expect(await runPagosTick(db, NOW)).toEqual({ vencer: -1, sin_referencia: 0, reembolsos: 0, avisos: 0 });
+    expect(await runPagosTick(db, NOW)).toEqual({ vencer: -1, lugares: 0, sin_referencia: 0, reembolsos: 0, avisos: 0, seguimiento: 0 });
   });
 });

@@ -1,6 +1,8 @@
 import { and, eq, gt, gte, inArray, isNull, lt, lte, not, sql, type AnyColumn, type SQL } from 'drizzle-orm';
 import type { Db, DbOrTx } from '@/db';
-import { booking, classSession, freezeRequest, reformer, student, studentNotification, studentPackage, systemState, waitlistEntry } from '@/db/schema';
+import { booking, classSession, freezeRequest, paymentHold, reformer, student, studentNotification, studentPackage, systemState, waitlistEntry } from '@/db/schema';
+import { cerrarLugarTx } from '@/lib/compra/lugar';
+import { ESPERA_LUGAR_MS } from '@/lib/compra/lugar-puro';
 import { avisarExtras } from '@/lib/equipo/avisos-coach';
 import { reconstruirWebSiToca, revisarReconstruccion } from '@/lib/publish/reconstruir';
 import { readState, writeState } from '@/lib/system-state';
@@ -364,11 +366,38 @@ export async function acomodarTrasPausas(db: Db, now: Date): Promise<number> {
   return n;
 }
 
+/**
+ * `apartados` (spec 3b, §5.6): la red de seguridad. Un lugar apartado que sigue así `ESPERA_LUGAR_MS` después de su hora
+ * vence y se ofrece aunque el reloj de pagos esté caído: nadie tiene un lugar detenido más de 13 minutos. Clase por clase y
+ * con la clase bloqueada. Si después llega el pago, la entrega lo ve vencido y pagado a tiempo, e intenta reservar (§6.2).
+ */
+async function apartadosOlvidados(db: Db, now: Date): Promise<number> {
+  const limite = new Date(now.getTime() - ESPERA_LUGAR_MS);
+  const viejos = and(eq(paymentHold.status, 'apartado'), lt(paymentHold.expiresAt, limite));
+  const clases = await db.selectDistinct({ classId: paymentHold.classId }).from(paymentHold).where(viejos);
+  let cerrados = 0;
+  for (const { classId } of clases) {
+    try {
+      cerrados += await inBookingTx(db, async (tx) => {
+        await lockClass(tx, classId);
+        const ids = await tx.select({ id: paymentHold.id }).from(paymentHold).where(and(eq(paymentHold.classId, classId), viejos));
+        let n = 0;
+        for (const { id } of ids) if (await cerrarLugarTx(tx, id, { status: 'vencido', reason: 'tiempo', ofrecer: true }, now)) n++;
+        return n;
+      });
+    } catch (err) {
+      console.error('[reloj] no se pudo cerrar un lugar apartado', err);
+    }
+  }
+  return cerrados;
+}
+
 /** Un paso del reloj. Cada tarea va por su cuenta: si una falla, se anota y siguen las demás (queda en −1). */
 export async function runBookingTick(db: Db, now: Date): Promise<Record<string, number>> {
   const steps: [string, () => Promise<number>][] = [
     ['clases', () => generateSessionsIfDue(db, now)],
     ['extras', () => avisarExtras(db, now)],
+    ['apartados', () => apartadosOlvidados(db, now)],
     ['ofertas', () => expireOffers(db, now)],
     ['lugares', () => offerFreePlacesTick(db, now)],
     ['filas', () => closeWaitlists(db, now)],

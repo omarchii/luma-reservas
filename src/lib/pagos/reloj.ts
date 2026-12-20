@@ -1,17 +1,20 @@
-import { and, asc, eq, gt, isNotNull, isNull, lte, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNotNull, isNull, lte, or, sql } from 'drizzle-orm';
 import type { Db } from '@/db';
-import { gatewayEvent, moneyReview, payment, refund, sale, systemState, type Provider } from '@/db/schema';
+import { gatewayEvent, moneyReview, payment, paymentHold, refund, sale, systemState, type Provider } from '@/db/schema';
 import { alumnaOrigin } from '@/lib/alumna/host';
 import { logAudit } from '@/lib/audit';
-import { inBookingTx } from '@/lib/booking/core';
+import { inBookingTx, lockClass } from '@/lib/booking/core';
+import { consultarPago, consultarVencido } from '@/lib/compra/consultar';
+import { cerrarLugarTx } from '@/lib/compra/lugar';
+import { ESPERA_LUGAR_MS } from '@/lib/compra/lugar-puro';
 import { bloquearPagos, bloquearVentas } from '@/lib/dinero/candados';
 import { aRevisarTx } from '@/lib/dinero/revisar';
 import { formatMXN } from '@/lib/formato-dinero';
 import { quienDe, reembolsoFallidoTx, reembolsoHechoTx } from '@/lib/pagos/aplicar';
-import { aplicarConsulta, esPasajera, reaplicarAviso } from '@/lib/pagos/aviso';
+import { esPasajera, reaplicarAviso } from '@/lib/pagos/aviso';
 import { cancelarCobroDe, pedirCobro } from '@/lib/pagos/cobrar';
 import { conTope, conductorDe } from '@/lib/pagos/conductores';
-import type { Conductor, EstadoCobro, EstadoReembolso } from '@/lib/pagos/tipos';
+import type { Conductor, EstadoReembolso } from '@/lib/pagos/tipos';
 
 /*
  * El reloj de pagos (spec del dinero, §7, «Reloj de pagos»): lo que la pasarela no avisó, o se avisó y no se pudo
@@ -47,12 +50,14 @@ export function direccionDeCompra(saleId: string, env: Record<string, string | u
 }
 
 /**
- * Antes de vencer, pregunta a la pasarela por cada pago pendiente de la venta (S5): si ya se pagó, lo aplica como un
- * aviso (`aplicarConsulta`) y, si cuadra, la venta ya no vence; si sigue en proceso, o la pasarela no contesta, espera
- * hasta 2 minutos después de su hora. Si la consulta no se pudo aplicar (su fila `consulta:<pagoId>` queda sin
- * `processed_at`), espera: la vuelve a aplicar el paso `avisos`, con sus esperas, y `vencerVentas` ya no la toma
- * mientras tanto. Después de la primera falla pasajera, en esta vuelta ya no se pregunta (`vuelta.caida`): se trata
- * como «no contestó». true: en esta vuelta no se vence.
+ * ¿Hay que esperar antes de vencer esta venta (o su lugar)? Pregunta por cada pago pendiente con `consultarPago` (K2): lo
+ * pagado ya queda aplicado y cada respuesta anotada en el pago con la tabla de K2 (spec 3b §6.6; revisión, hallazgo 12).
+ * Sin conductor, o con la pasarela ya caída en esta vuelta, no pregunta: anota `sin_respuesta` sin llamar a un pago con
+ * referencia (hallazgo 11), para que `seguimiento` lo consulte después y la alumna lo vea «confirmando». En la gracia
+ * espera si sigue en proceso o sin respuesta; si la consulta pagada no se pudo aplicar (su fila `consulta:<pagoId>` queda
+ * sin `processed_at`), espera aun fuera de ella: la vuelve a aplicar el paso `avisos`. `consultarPago` no distingue una
+ * falla pasajera de otra, así que tras cualquier `sin_respuesta` ya no se pregunta en esta vuelta (`vuelta.caida`).
+ * true: en esta vuelta no se vence.
  */
 async function hayQueEsperar(db: Db, saleId: string, now: Date, enGracia: boolean, vuelta: { caida: boolean }): Promise<boolean> {
   const pendientes = await db
@@ -63,28 +68,24 @@ async function hayQueEsperar(db: Db, saleId: string, now: Date, enGracia: boolea
   for (const p of pendientes) {
     const conductor = p.provider && !vuelta.caida ? conductorDe(db, p.provider as Provider) : null;
     if (!conductor) {
+      if (p.provider && p.providerRef) await consultarPago(db, p.id, now, { sinPreguntar: true });
       esperar ||= enGracia;
       continue;
     }
-    let estado: EstadoCobro;
-    try {
-      estado = await conTope(conductor.consultarCobro({ referencia: p.providerRef ?? undefined, pagoId: p.id }));
-    } catch (e) {
-      console.error('[pagos] no se pudo preguntar por el cobro antes de vencer', e);
-      if (esPasajera(e)) vuelta.caida = true; // no se insiste con una pasarela caída: hasta 20 × 10 s por vuelta
-      esperar ||= enGracia;
-      continue;
-    }
-    if (estado.estado === 'pagado') {
+    const r = await consultarPago(db, p.id, now, { conductor });
+    if (!r) continue; // ya no estaba pendiente ni vencido
+    if (r.tipo === 'pagado') {
       // Si no cuadra, queda por revisar (E3) y la venta vence igual. Si no se pudo aplicar (500, o anotada en `error`),
-      // espera, aun fuera de la gracia.
-      await aplicarConsulta(db, { conductor, pagoId: p.id, estado }, now);
+      // espera, aun fuera de la gracia: el paso `avisos` la vuelve a aplicar.
       const [c] = await db
         .select({ processedAt: gatewayEvent.processedAt })
         .from(gatewayEvent)
         .where(and(eq(gatewayEvent.provider, conductor.proveedor), eq(gatewayEvent.eventId, `consulta:${p.id}`)));
       if (!c?.processedAt) esperar = true;
-    } else if (estado.estado === 'en_proceso') {
+    } else if (r.tipo === 'sin_respuesta') {
+      vuelta.caida = true; // no se insiste: hasta 20 × 10 s por vuelta
+      esperar ||= enGracia;
+    } else if (r.tipo === 'en_proceso') {
       esperar ||= enGracia;
     }
   }
@@ -149,6 +150,95 @@ async function vencerVentas(db: Db, now: Date): Promise<number> {
     }
   }
   return vencidas;
+}
+
+/**
+ * `lugares` (spec 3b, §5.6): los lugares apartados cuya hora pasó. Pregunta por el pago pendiente de su venta con
+ * `consultarPago`: si se pagó, ya lo aplicó y la entrega reserva; en proceso o sin respuesta, espera hasta `ESPERA_LUGAR_MS`;
+ * si no, el lugar vence y se ofrece. Uno sin pago pendiente (sin referencia y ya vencido, o pagado con la reserva fallida)
+ * se cierra sin preguntar. La clase se bloquea antes de cerrarlo (spec 3, §9).
+ */
+async function lugaresVencidos(db: Db, now: Date): Promise<number> {
+  const filas = await db
+    .select({ id: paymentHold.id, saleId: paymentHold.saleId, classId: paymentHold.classId, expiresAt: paymentHold.expiresAt })
+    .from(paymentHold)
+    .where(and(eq(paymentHold.status, 'apartado'), lte(paymentHold.expiresAt, now)))
+    .orderBy(asc(paymentHold.expiresAt), asc(paymentHold.id))
+    .limit(TOPE_POR_VUELTA);
+  const vuelta = { caida: false };
+  let cerrados = 0;
+  for (const h of filas) {
+    try {
+      const enGracia = now.getTime() < h.expiresAt.getTime() + ESPERA_LUGAR_MS;
+      if (await hayQueEsperar(db, h.saleId, now, enGracia, vuelta)) continue;
+      // Si la consulta ya lo aplicó y reservó, el lugar es `usado` y cerrarLugarTx devuelve false.
+      const cerrado = await inBookingTx(db, async (tx) => {
+        await lockClass(tx, h.classId);
+        return cerrarLugarTx(tx, h.id, { status: 'vencido', reason: 'tiempo', ofrecer: true }, now);
+      });
+      if (cerrado) cerrados++;
+    } catch (e) {
+      if (esPasajera(e)) break;
+      console.error('[pagos] no se pudo cerrar el lugar apartado', e);
+    }
+  }
+  return cerrados;
+}
+
+/** Spec 3b, §6.6: cada cuánto y hasta cuándo (desde la hora de su venta) se pregunta por un cobro que quedó en el aire. */
+export const SEGUIR_CADA_MS = 10 * MIN;
+export const SEGUIR_HASTA_MS = DIA;
+
+/**
+ * `seguimiento` (spec 3b, §6.6): todo pago `vencido` marcado `en_proceso` o `sin_respuesta` (no solo el último de su venta,
+ * decisión 14), cada 10 minutos hasta 24 horas desde la hora de su venta. Se consulta con `consultarVencido` (decisión 15):
+ * lo pagado lo aplica, un cobro vivo lo cancela allá y lo que la pasarela no confirma lo deja marcado. Pasadas las 24 horas
+ * ya no se pregunta ni se crea nada en «Por revisar»: un pago tardío llega por su aviso (spec 3 §7). Tras una falla de la
+ * pasarela, en esta vuelta los demás se anotan sin llamar (`sinPreguntar`), que les mueve `checked_at` diez minutos.
+ */
+async function seguirCobros(db: Db, now: Date): Promise<number> {
+  const filas = await db
+    .select({ id: payment.id, provider: payment.provider })
+    .from(payment)
+    .innerJoin(sale, eq(sale.id, payment.saleId))
+    .where(
+      and(
+        eq(payment.status, 'vencido'),
+        isNotNull(payment.provider),
+        inArray(payment.gatewayState, ['en_proceso', 'sin_respuesta']),
+        gt(sale.expiresAt, new Date(now.getTime() - SEGUIR_HASTA_MS)),
+        or(isNull(payment.checkedAt), lte(payment.checkedAt, new Date(now.getTime() - SEGUIR_CADA_MS))),
+      ),
+    )
+    .orderBy(asc(payment.checkedAt), asc(payment.id))
+    .limit(TOPE_POR_VUELTA);
+  let caida = false;
+  let preguntados = 0;
+  for (const p of filas) {
+    try {
+      if (caida) {
+        await consultarVencido(db, p.id, now, { sinPreguntar: true });
+        continue;
+      }
+      const conductor = conductorDe(db, p.provider as Provider);
+      if (!conductor) continue; // sin conductor no se pregunta; lo anotado se queda y la ventana de 24 h sigue corriendo
+      const r = await consultarVencido(db, p.id, now, { conductor });
+      if (!r) continue;
+      if (r.tipo === 'sin_confirmar') {
+        // `en_proceso`: contestó. `sin_respuesta`: no contestó a la consulta o a la cancelación; no se insiste en esta vuelta.
+        const [f] = await db.select({ gatewayState: payment.gatewayState }).from(payment).where(eq(payment.id, p.id));
+        if (f?.gatewayState === 'sin_respuesta') {
+          caida = true;
+          continue;
+        }
+      }
+      preguntados++;
+    } catch (e) {
+      if (esPasajera(e)) break; // la base, no la pasarela (`consultarVencido` no lanza por la pasarela)
+      console.error('[pagos] no se pudo seguir el cobro', e);
+    }
+  }
+  return preguntados;
 }
 
 /**
@@ -317,9 +407,11 @@ async function avisosPendientes(db: Db, now: Date): Promise<number> {
 export async function runPagosTick(db: Db, now: Date): Promise<Record<string, number>> {
   const steps: [string, () => Promise<number>][] = [
     ['vencer', () => vencerVentas(db, now)],
+    ['lugares', () => lugaresVencidos(db, now)],
     ['sin_referencia', () => pagosSinReferencia(db, now)],
     ['reembolsos', () => reembolsosPendientes(db, now)],
     ['avisos', () => avisosPendientes(db, now)],
+    ['seguimiento', () => seguirCobros(db, now)],
   ];
   const out: Record<string, number> = {};
   for (const [name, step] of steps) {
