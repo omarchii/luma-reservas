@@ -32,8 +32,8 @@ export type EntradaEstado = {
   venta: { status: SaleStatus; classId: string | null; paidAt: Date | null };
   /** El último pago de la venta. */
   pago: { status: PaymentStatus; providerRef: string | null; gatewayState: GatewayState | null; failureCode: MotivoRechazo | null } | null;
-  /** El último lugar de esta venta. */
-  lugar: { status: HoldStatus; closeReason: HoldCloseReason | null; expiresAt: Date } | null;
+  /** El último lugar de esta venta; `closedAt` es cuándo dejó de estar apartado (null si sigue `apartado`). */
+  lugar: { status: HoldStatus; closeReason: HoldCloseReason | null; expiresAt: Date; closedAt: Date | null } | null;
   deliveryIssue: string | null;
   rechazosUltimaHora: number;
   vuelveDePagar: boolean;
@@ -43,15 +43,22 @@ export type EntradaEstado = {
   tieneReserva: boolean;
 };
 
+/**
+ * Los motivos de perder el lugar que la pantalla enseña: los cuatro que traen texto en la spec 3b §4 y en el dibujo
+ * aprobado. `reservo_aparte`, `venta_en_caja` y `otra_compra` no tienen texto: dan `null` (revisión aparte de G2).
+ */
+export const MOTIVOS_PERDIO_VISIBLES = ['tiempo', 'clase_cancelada', 'clase_movida', 'reformer_fuera'] as const satisfies readonly HoldCloseReason[];
+export type MotivoPerdioVisible = (typeof MOTIVOS_PERDIO_VISIBLES)[number];
+
 export type VistaCompra = {
   estado: EstadoCompra;
   /** Solo en 'no_paso'. */
   motivoRechazo: MotivoRechazo | null;
   /**
-   * En 'por_pagar_sin_lugar' y 'no_paso', si tuvo lugar y lo perdió (sin 'otra_compra': lo cambió ella). En
+   * En 'por_pagar_sin_lugar' y 'no_paso', si tuvo lugar y lo perdió, solo con los cuatro de `MOTIVOS_PERDIO_VISIBLES`. En
    * 'pagada_clase_pendiente', solo si lo soltó el estudio (cancelar, mover, reformer fuera; caso 20).
    */
-  porQuePerdio: HoldCloseReason | null;
+  porQuePerdio: MotivoPerdioVisible | null;
   /** Solo con lugar apartado. */
   lugarHasta: Date | null;
   /** El tiempo en cero con el pago sin resolver: «Revisando tu lugar…» en vez del tiempo. */
@@ -64,17 +71,25 @@ const VACIA: Omit<VistaCompra, 'estado'> = { motivoRechazo: null, porQuePerdio: 
 
 type Lugar = NonNullable<EntradaEstado['lugar']>;
 
-/** Pagó a tiempo y la reserva no se pudo: su lugar se cerró por tiempo y el cobro es de antes o del mismo instante. */
+/**
+ * Pagó mientras el lugar seguía apartado y la reserva no se pudo (spec 3b §6.2, «apartado: cualquiera», y §6.3): el lugar
+ * terminó `vencido` (el CHECK de G1 le pide `tiempo` y un cierre; `soltado` nunca lleva `tiempo`) y el cobro es de antes
+ * de su cierre o del mismo instante. Un vencido cierra en o después de `expiresAt`, así que esto cubre también pagar
+ * dentro de su tiempo y en los 2 minutos de espera en cero (caso 19).
+ */
 const perdioATiempo = (lugar: Lugar, paidAt: Date | null) =>
-  (lugar.status === 'vencido' || lugar.status === 'soltado') && lugar.closeReason === 'tiempo' && paidAt !== null && paidAt.getTime() <= lugar.expiresAt.getTime();
+  lugar.status === 'vencido' && lugar.closedAt !== null && paidAt !== null && paidAt.getTime() <= lugar.closedAt.getTime();
 
-/** Por qué perdió el lugar (spec 3b §4): sale de `close_reason`, salvo si ella lo pasó a otra compra. */
-const porQuePerdio = (lugar: Lugar | null): HoldCloseReason | null =>
-  lugar && (lugar.status === 'vencido' || lugar.status === 'soltado') && lugar.closeReason && lugar.closeReason !== 'otra_compra' ? lugar.closeReason : null;
+/** Por qué perdió el lugar (spec 3b §4): sale de `close_reason`, solo si es uno de los cuatro que se enseñan. */
+const porQuePerdio = (lugar: Lugar | null): MotivoPerdioVisible | null => {
+  if (!lugar || (lugar.status !== 'vencido' && lugar.status !== 'soltado') || !lugar.closeReason) return null;
+  const r = lugar.closeReason;
+  return (MOTIVOS_PERDIO_VISIBLES as readonly HoldCloseReason[]).includes(r) ? (r as MotivoPerdioVisible) : null;
+};
 
 /** Ya pagada: solo se dice por qué perdió el lugar si fue cosa del estudio (caso 20: «la canceló el estudio»). */
-const CIERRES_DEL_ESTUDIO: readonly HoldCloseReason[] = ['clase_cancelada', 'clase_movida', 'reformer_fuera'];
-const porQuePerdioPagada = (lugar: Lugar | null): HoldCloseReason | null => {
+const CIERRES_DEL_ESTUDIO: readonly MotivoPerdioVisible[] = ['clase_cancelada', 'clase_movida', 'reformer_fuera'];
+const porQuePerdioPagada = (lugar: Lugar | null): MotivoPerdioVisible | null => {
   const r = porQuePerdio(lugar);
   return r && CIERRES_DEL_ESTUDIO.includes(r) ? r : null;
 };
@@ -105,7 +120,15 @@ export function estadoDeCompra(e: EntradaEstado, now: Date): VistaCompra {
   }
 
   const cerrada = venta.status === 'vencida' || venta.status === 'cancelada';
-  const sinRespuesta = pago !== null && pago.status === 'pendiente' && pago.providerRef !== null && (pago.gatewayState === null || pago.gatewayState === 'sin_respuesta');
+  // Al volver de pagar, un `no_pagado` anotado antes no cuenta: con la pieza abierta, la consulta de cada 15 s anota
+  // `no_pagado` (pendiente sin código) mientras ella todavía escribe la tarjeta. Si al volver se creyera, la pantalla
+  // diría «Por pagar» justo cuando acaba de pagar: se trata como `sin_respuesta` (revisión aparte de G2). Sin volver de
+  // pagar, `no_pagado` sigue siendo «por pagar».
+  const sinRespuesta =
+    pago !== null &&
+    pago.status === 'pendiente' &&
+    pago.providerRef !== null &&
+    (pago.gatewayState === null || pago.gatewayState === 'sin_respuesta' || (e.vuelveDePagar && pago.gatewayState === 'no_pagado'));
   // Abierta con la pasarela sin responder: «Confirmando» si vuelve de pagar o si la última consulta quedó `sin_respuesta`
   // (la misma que lleva a K2 a responder `confirmando` en vez de cancelarla; pregunta 7, resuelta el 2026-12-19).
   const abiertaSinRespuesta = venta.status === 'abierta' && sinRespuesta && (e.vuelveDePagar || pago?.gatewayState === 'sin_respuesta');

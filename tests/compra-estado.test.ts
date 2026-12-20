@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { HoldCloseReason, HoldStatus } from '@/db/schema';
-import { AVISO_TARDA_MS, ESTADOS_COMPRA, TOPE_COMPRAS_HORA, TOPE_RECHAZOS_HORA, VENTANA_TOPES_MS, estadoDeCompra, type EntradaEstado, type VistaCompra } from '@/lib/compra/estado';
+import { AVISO_TARDA_MS, ESTADOS_COMPRA, MOTIVOS_PERDIO_VISIBLES,TOPE_COMPRAS_HORA, TOPE_RECHAZOS_HORA, VENTANA_TOPES_MS, estadoDeCompra, type EntradaEstado, type VistaCompra } from '@/lib/compra/estado';
 
 /*
  * G2 del 3b: la tabla de la spec 3b §4, en su orden. Cada caso dice la entrada y lo que debe enseñar. Al final, que cada
@@ -25,7 +25,9 @@ const base = (o: Partial<EntradaEstado> = {}): EntradaEstado => ({
 const conClase = (o: Partial<EntradaEstado> = {}) => base({ venta: { status: 'abierta', classId: 'c1', paidAt: null }, ...o });
 const pagada = (o: Partial<EntradaEstado> = {}, paidAt = min(-1)) =>
   base({ venta: { status: 'pagada', classId: 'c1', paidAt }, pago: { status: 'pagado', providerRef: 'ref-1', gatewayState: null, failureCode: null }, ...o });
-const lugar = (status: HoldStatus, closeReason: HoldCloseReason | null = null, expiresAt = min(5)) => ({ status, closeReason, expiresAt });
+/** Como el CHECK de G1: un lugar `apartado` no tiene cierre; los demás cierran, por omisión al vencer. */
+const lugar = (status: HoldStatus, closeReason: HoldCloseReason | null = null, expiresAt = min(5), closedAt: Date | null = status === 'apartado' ? null : expiresAt) =>
+  ({ status, closeReason, expiresAt, closedAt });
 const pago = (o: Partial<NonNullable<EntradaEstado['pago']>>): NonNullable<EntradaEstado['pago']> => ({
   status: 'pendiente',
   providerRef: 'ref-1',
@@ -76,7 +78,23 @@ const CASOS: [string, EntradaEstado, Partial<VistaCompra>][] = [
   ['por pagar sin lugar: el estudio movió la clase', conClase({ lugar: lugar('soltado', 'clase_movida', min(-3)) }), { estado: 'por_pagar_sin_lugar', porQuePerdio: 'clase_movida' }],
   ['por pagar sin lugar: el reformer salió de uso', conClase({ lugar: lugar('soltado', 'reformer_fuera', min(-3)) }), { estado: 'por_pagar_sin_lugar', porQuePerdio: 'reformer_fuera' }],
   ['por pagar sin lugar: ella lo pasó a otra compra', conClase({ lugar: lugar('soltado', 'otra_compra', min(-3)) }), { estado: 'por_pagar_sin_lugar', porQuePerdio: null }],
-  ['por pagar sin clase', base(), { estado: 'por_pagar_sin_lugar', porQuePerdio: null, lugarHasta: null, revisandoLugar: false, claseDespues: null, motivoRechazo: null }],
+  // Arreglos de la revisión aparte de G2 (2026-12-20).
+  ['vuelve de pagar con un `no_pagado` anotado mientras escribía la tarjeta: confirmando', base({ vuelveDePagar: true, pago: pago({ gatewayState: 'no_pagado' }) }), { estado: 'confirmando' }],
+  ['sin volver de pagar, un `no_pagado` sigue por pagar', conClase({ pago: pago({ gatewayState: 'no_pagado' }), lugar: lugar('apartado') }), { estado: 'por_pagar_con_lugar' }],
+  ['vuelve de pagar con `no_pagado` pero sin referencia: no se abrió', base({ vuelveDePagar: true, pago: pago({ gatewayState: 'no_pagado', providerRef: null }) }), { estado: 'sin_abrir' }],
+  ['pagó antes de que venciera su tiempo, el lugar cerró después: perdió el lugar', pagada({ lugar: lugar('vencido', 'tiempo', min(-3), min(-1)) }, min(-4)), { estado: 'pagada_perdio_lugar' }],
+  ['pagó en la espera de 2 minutos en cero (caso 19): perdió el lugar', pagada({ lugar: lugar('vencido', 'tiempo', min(-3), min(-1)) }, min(-2)), { estado: 'pagada_perdio_lugar' }],
+  ['pagó en el instante en que el lugar se cerró: perdió el lugar', pagada({ lugar: lugar('vencido', 'tiempo', min(-3), min(-1)) }, min(-1)), { estado: 'pagada_perdio_lugar' }],
+  ['pagó después de que el lugar se cerró: clase pendiente', pagada({ lugar: lugar('vencido', 'tiempo', min(-3), min(-1)) }, min(0)), { estado: 'pagada_clase_pendiente', porQuePerdio: null }],
+  ['pagada con el lugar soltado por otra compra antes de pagar: clase pendiente', pagada({ lugar: lugar('soltado', 'otra_compra', min(5), min(-3)) }, min(-4)), { estado: 'pagada_clase_pendiente', porQuePerdio: null }],
+  ['por pagar sin lugar: reservó aparte, sin texto en el dibujo', conClase({ lugar: lugar('soltado', 'reservo_aparte', min(-3)) }), { estado: 'por_pagar_sin_lugar', porQuePerdio: null }],
+  ['por pagar sin lugar: se vendió en caja, sin texto en el dibujo', conClase({ lugar: lugar('soltado', 'venta_en_caja', min(-3)) }), { estado: 'por_pagar_sin_lugar', porQuePerdio: null }],
+  ['no pasó y reservó aparte: sin porqué', conClase({ pago: pago({ gatewayState: 'rechazado', failureCode: 'banco' }), lugar: lugar('soltado', 'reservo_aparte', min(-3)) }), { estado: 'no_paso', porQuePerdio: null }],
+  ['pagada con la venta en caja: sin porqué', pagada({ lugar: lugar('soltado', 'venta_en_caja', min(-3)) }), { estado: 'pagada_clase_pendiente', porQuePerdio: null }],
+  ['cinco rechazos gana a un pago sin referencia', base({ rechazosUltimaHora: 5, pago: pago({ providerRef: null }) }), { estado: 'muchos_intentos' }],
+  ['cinco rechazos gana a no hay pago', base({ rechazosUltimaHora: 5, pago: null }), { estado: 'muchos_intentos' }],
+  ['en proceso gana a cinco rechazos', base({ rechazosUltimaHora: 5, pago: pago({ gatewayState: 'en_proceso' }) }), { estado: 'confirmando' }],
+  ['por pagar sin clase', base(),{ estado: 'por_pagar_sin_lugar', porQuePerdio: null, lugarHasta: null, revisandoLugar: false, claseDespues: null, motivoRechazo: null }],
 ];
 
 describe('estadoDeCompra (spec 3b §4)', () => {
@@ -99,6 +117,10 @@ describe('estadoDeCompra (spec 3b §4)', () => {
       claseDespues: 'reservar',
     });
     expect(estadoDeCompra(conClase({ lugar: lugar('apartado') }), NOW).claseDespues).toBeNull();
+  });
+
+  it('los motivos de perder el lugar que se enseñan son los cuatro del dibujo (spec 3b §4)', () => {
+    expect([...MOTIVOS_PERDIO_VISIBLES]).toEqual(['tiempo', 'clase_cancelada', 'clase_movida', 'reformer_fuera']);
   });
 
   it('los topes, su ventana y el aviso de «está tardando» (spec 3b §4 y §11.7)', () => {
