@@ -53,7 +53,7 @@ export const acuityImportStudent = pgTable(
   (t) => [unique('acuity_import_student_run_student_unique').on(t.runId, t.studentId)],
 );
 
-/** Cada paquete traído. `code` y `package_id` únicos (R24). `remaining` (R) es nulo en Ilimitado; `bookings_from_cut` es N. */
+/** Cada paquete traído. `code` y `package_id` únicos (R24). `remaining` (R) es nulo en Ilimitado (0 en el vencido antes del corte, también si era Ilimitado);`bookings_from_cut` es N. */
 export const acuityImportPackage = pgTable(
   'acuity_import_package',
   {

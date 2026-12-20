@@ -229,6 +229,8 @@ Debe decir «Cuadra.». Si dice «No cuadra:», no abras: lee la lista y ve «Si
 
 Después de «Cuadra.» o de la lista puede salir **«Dato (no es falla):»** con renglones como «Alumna ana@ejemplo.mx: recibió 1 aviso del reloj (…); no cuenta como uso de la app». Son los avisos de siempre que el sistema manda solo (paso 1): el recordatorio de la clase, «Tu paquete vence», el de una oferta de lugar que se venció, la meta que llega al terminar su primera clase o el lugar que se libera en una lista de espera. No detienen nada.
 
+También puede salir «Reserva A-1 (ana@ejemplo.mx): su clase ya pasó y quedó tomada; no cuenta como uso de la app» (o «… y quedó como falta; …»): el reloj cerró una clase importada que ya terminó y la reserva quedó tomada o como falta. Tampoco detiene nada.
+
 ## Paso 11 · Mirar y la lista de recepción
 
 1. Abre `aplicado-<hora>.md`. Arriba, el resultado. Abajo, la **lista de recepción**: cada reserva que no entró, con correo, nombre, celular, día, hora, por qué no entró y qué hacer.
@@ -261,6 +263,8 @@ Si vas a correr `acuity:comparar` el 30 (paso 13), lo vuelves a abrir ese día y
       - **«A mano»**: lo demás (cambio de dueña, Ilimitado, suelta movida, la misma clase cancelada y vuelta a reservar, clases del día). Lo resuelven tú y recepción con ella.
 
       Si la dueña le cambió el nombre a un tipo de paquete en Ajustes después de importar, el panel sigue enseñando el nombre de antes: en los pasos de reservar de ese tipo, el «Antes, el panel debe decir…» no coincidirá y esos pasos van a mano. Los de ajustar no dependen del nombre.
+
+      Con un Ilimitado vencido cuyas citas ya habían pasado al aplicar, el nombre que pide el paso («N clases») no coincidirá con el del panel: ese paso va a mano.
    5. Ajustar pide el permiso «Ajustar clases y vigencia» (`saldo.ajustar`), que de fábrica tiene Gerencia. Cancelar o reservar desde el panel le manda correo a la alumna.
    6. Cierra el camino a producción (paso 12).
 
@@ -273,15 +277,17 @@ Si vas a correr `acuity:comparar` el 30 (paso 13), lo vuelves a abrir ese día y
 
 ## Si algo sale mal
 
-- **Antes de abrir**, si lo importado está mal, se restaura la base al respaldo del paso 8 (o a la hora anotada, si hay recuperación a una hora). **Desde que empieza el paso 13 ya no se restaura**, aunque no se haya abierto: recepción ya trabajó en el panel y se perdería.
+- **Antes de abrir**, si lo importado está mal, se restaura la base al respaldo del paso 8 (o a la hora anotada, si hay recuperación a una hora). **Desde que empieza el paso 13 ya no se restaura**, aunque no se haya abierto: recepción ya trabajó en el panel y se perdería. **Tampoco desde que empieza la primera clase del 30**, aunque el paso 13 no haya empezado: restaurar borra las marcas de asistencia de la coach.
   1. **Antes de restaurar, revisa que ninguna importada haya usado la app.** Usarla es reservar, cancelar, comprar o pagar, y también **entrar, aunque sea solo para ver**. Corre el cuadre (paso 10). Cuenta como uso cualquiera de estos renglones:
      - «Alumna …: recibió N avisos en la corrida» (un aviso que no es del reloj; los del reloj salen aparte, como dato, y no cuentan);
      - «Alumna …: tiene una venta nueva» o «tiene un pago nuevo»;
      - «Alumna …: tiene N movimientos de clases después de la corrida»;
      - «Alumna …: entró a la app después de la corrida», salvo las dos alumnas con las que entraste en el paso 11 (punto 2): esas dos se esperan y no cuentan como uso;
      - «Paquete P-1 (…): saldo X, debía Y» (un movimiento de saldo nuevo).
-     - «Reserva … (…): está …, debía estar reservada» (con `cancelada`, `cancelada_tarde`, `tomada` o `falta`), «Reserva … (…): su clase no está en pie» o «Reserva … (…): es de otro paquete»;
+     - «Reserva … (…): está …, debía estar reservada» (con `cancelada` o `cancelada_tarde`; `tomada` y `falta` de una clase ya terminada salen como dato), «Reserva … (…): su clase no está en pie» o «Reserva … (…): es de otro paquete»;
      - o cualquier otro renglón de la lista que no venga del error que te hizo restaurar.
+
+     No cuentan como uso los renglones de «Dato (no es falla):» (paso 10): los avisos del reloj y «Reserva … (…): su clase ya pasó y quedó tomada; no cuenta como uso de la app» (o «… y quedó como falta; …»).
 
      Si sale alguno que no venga del error que te hizo restaurar, alguien ya usó la app: **no restaures** (se perdería lo que hizo) y corrige en el panel.
   2. En Railway › Postgres › Backups, restaura el respaldo **en su lugar**: Railway pone un volumen nuevo en el mismo servicio, con las mismas variables, y deja el cambio pendiente. Toca **Deploy** y espera a que quede activo. Los botones se confirman en el ensayo.
@@ -301,7 +307,7 @@ Un paquete que venció en Acuity antes del corte, pero con clases que Acuity ace
 - **Las reservas de su dueña entran solas.** El paquete se trae con tantas clases como sus reservas propias desde el corte, y vence el día de su última cita propia. Si todas ya pasaron, no se trae.
 - **Las de otra persona con ese código salen en la lista de recepción**, sin darle la clase a nadie: «Usaba el paquete P-1 de ana@ejemplo.mx, que venció el 20 de diciembre en Acuity: la clase no se le da a nadie; venderle o reservarle con su propio paquete». Recepción decide si le vende o le reserva con su propio paquete.
 - **Si la dueña no reservó con él desde el corte, el vencido no se trae.**
-- **Un Ilimitado vencido se trae igual, solo con sus citas** (decidido el 2026-12-20): como un paquete de tantas clases como sus reservas propias desde el corte, sin el límite de una clase por día, que vence el día de su última cita propia. Se llama por sus clases («1 clase», «3 clases»), no «Ilimitado». Así no se le regalan días sin límite hasta esa fecha. En el informe lleva el aviso «Era Ilimitado: se trae como paquete de clases, sin el tope por día».
+- **Un Ilimitado vencido se trae igual, solo con sus citas** (decidido el 2026-12-20): como un paquete de tantas clases como sus reservas propias desde el corte, sin el tope por día del Ilimitado, que vence el día de su última cita propia. Se llama por sus clases («1 clase», «3 clases»), no «Ilimitado». Así no se le regalan días sin límite hasta esa fecha. En el informe lleva el aviso «Era Ilimitado: se trae como paquete de clases, sin el tope por día».
 
 ## Lo que hay que confirmar con el primer `acuity:sacar` real
 
