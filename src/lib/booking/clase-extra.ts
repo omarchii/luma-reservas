@@ -1,6 +1,6 @@
 import { and, eq, isNull } from 'drizzle-orm';
 import type { Db, DbOrTx, Tx } from '@/db';
-import { booking, classSession, setting, teamMember, waitlistEntry } from '@/db/schema';
+import { booking, classSession, paymentHold, sale, setting, teamMember, waitlistEntry } from '@/db/schema';
 import { loadEstudio } from '@/lib/alumna/estudio';
 import { avisarCoach, cuentaDeCoach } from '@/lib/equipo/avisos-coach';
 import { UserFacingError, isUniqueViolation } from '@/lib/errors';
@@ -164,6 +164,13 @@ export async function deshacerClaseExtra(
     if (now.getTime() >= cls.startsAt.getTime()) throw new UserFacingError('Esta clase ya empezó.');
     const [reserva] = await tx.select({ id: booking.id }).from(booking).where(eq(booking.classId, cls.id)).limit(1);
     if (reserva) throw new UserFacingError(YA_RESERVADA);
+    // Una compra en línea que la nombra (un lugar apartado en cualquier estado, o la venta que la pidió): la clase ya tiene
+    // historia y sus llaves (`restrict`) no dejan borrarla; si el lugar sigue apartado, alguien la está pagando. Frena con
+    // el mismo texto, sin uno nuevo (respuesta del usuario, pregunta 6 del plan del 3b). Con la clase bloqueada, apartar
+    // (que la bloquea primero) ya terminó o espera, y al soltarse ya no la encuentra.
+    const [lugar] = await tx.select({ id: paymentHold.id }).from(paymentHold).where(eq(paymentHold.classId, cls.id)).limit(1);
+    const [venta] = lugar ? [] : await tx.select({ id: sale.id }).from(sale).where(eq(sale.classId, cls.id)).limit(1);
+    if (lugar || venta) throw new UserFacingError(YA_RESERVADA);
     const [espera] = await tx.select({ id: waitlistEntry.id }).from(waitlistEntry).where(eq(waitlistEntry.classId, cls.id)).limit(1);
     if (espera) throw new UserFacingError(YA_EN_ESPERA);
     // Si la coach ya recibió «Te toca una clase nueva», se le dice que se quitó (con liga al día: la clase ya no existe).

@@ -4,6 +4,7 @@ import type { Db, DbOrTx } from '@/db';
 import { booking, classSession, reformer, studentNotification, teamMember, waitlistEntry } from '@/db/schema';
 import { assertBookable } from '@/lib/booking/book';
 import { NoCreditError, availablePackage, loadPackages, takenReformers, usedThatDay, type ClassRow } from '@/lib/booking/core';
+import { miLugarEnPago, type MiLugarEnPago } from '@/lib/compra/lugar';
 import { modoEspera, pickPackage, type PackageView } from '@/lib/booking/decide';
 import { diasAbiertos } from '@/lib/booking/dias-abiertos';
 import { tiempoKey } from '@/lib/booking/notices';
@@ -166,6 +167,8 @@ export type Espera = {
   tiempoOferta: string;
   /** La hora del servidor al leer, en ISO (lectura 8). */
   ahora: string;
+  /** Su lugar apartado mientras paga en línea en esta clase (como `ClassView.pagando`); solo está si hay. */
+  pagando?: MiLugarEnPago;
 };
 
 /**
@@ -184,6 +187,7 @@ export async function loadEspera(db: Db, classId: string, studentId: string, now
   const [cls] = await db.select(CLASE_PARA_ALUMNA).from(classSession).where(eq(classSession.id, classId));
   if (!cls) return null;
   const rules = await getBookingRules(db);
+  const mio = await miLugarEnPago(db, studentId);
   const base: Espera = {
     estado: 'nada',
     modo: modoEspera(cls.startsAt, now, rules),
@@ -196,6 +200,7 @@ export async function loadEspera(db: Db, classId: string, studentId: string, now
     minutosOferta: rules.esperaMinutosOferta,
     tiempoOferta: duracionTexto(rules.esperaMinutosOferta),
     ahora: now.toISOString(),
+    ...(mio?.classId === cls.id ? { pagando: mio.lugar } : {}),
   };
 
   // Su última fila en esta clase: si se anotó otra vez, la nueva.

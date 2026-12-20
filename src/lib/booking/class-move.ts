@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNotNull, isNull, ne, sql } from 'drizzle-orm';
 import type { Db, DbOrTx, Tx } from '@/db';
 import { booking, classSession, teamMember, waitlistEntry } from '@/db/schema';
+import { apartadosDeClase, cerrarLugarTx } from '@/lib/compra/lugar';
 import { avisarCoach } from '@/lib/equipo/avisos-coach';
 import { UserFacingError, isUniqueViolation } from '@/lib/errors';
 import { isUuid } from '@/lib/validation';
@@ -138,6 +139,9 @@ export async function moveClassInTx(
     .set({ startsAt: to, movedAt: now, movedFrom: origen.getTime() === to.getTime() ? null : origen, ...(opts.manual ? { ajustadaAt: now } : {}) })
     .where(eq(classSession.id, cls.id))
     .returning();
+  // Los lugares apartados mientras pagaban se sueltan, sin ofrecer: ella eligió la hora de antes y nunca queda reservada a
+  // una que no aceptó (spec 3b §5.7). Los lugares libres los ofrece el reloj, como siempre.
+  for (const h of await apartadosDeClase(tx, cls.id)) await cerrarLugarTx(tx, h.id, { status: 'soltado', reason: 'clase_movida', ofrecer: false }, now);
   // La lista ya marcada (desde `listaAbreMinutos` antes de la hora vieja) se borra: se vuelve a pasar a la hora nueva.
   await tx
     .update(booking)

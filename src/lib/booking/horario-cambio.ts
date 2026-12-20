@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import type { DbOrTx, Tx } from '@/db';
-import { booking, classSession, waitlistEntry } from '@/db/schema';
+import { booking, classSession, paymentHold, waitlistEntry } from '@/db/schema';
 import { UserFacingError } from '@/lib/errors';
 import { readState } from '@/lib/system-state';
 import { cancelClassInTx, type CancelOrigen } from './class-cancel';
@@ -265,7 +265,7 @@ const delTurno = (c: ClassRow, conAlumnas: boolean): ClaseDelTurno => ({
  */
 export const turnoDeLaClase = (c: Pick<ClassRow, 'startsAt' | 'movedFrom'>): Turno => turnoDe(studioTime(c.movedFrom ?? c.startsAt));
 
-/** De `ids`, las clases con alumnas: alguna reserva que cuenta (`CON_ALGO`) o alguien en su lista de espera. */
+/** De `ids`, las clases con alumnas: alguna reserva que cuenta (`CON_ALGO`), alguien en su lista de espera o un lugar apartado mientras paga. */
 async function clasesConAlumnas(db: DbOrTx, ids: string[]): Promise<Set<string>> {
   if (ids.length === 0) return new Set();
   const reservas = await db.selectDistinct({ id: booking.classId }).from(booking).where(and(inArray(booking.classId, ids), inArray(booking.status, CON_ALGO)));
@@ -273,7 +273,12 @@ async function clasesConAlumnas(db: DbOrTx, ids: string[]): Promise<Set<string>>
     .selectDistinct({ id: waitlistEntry.classId })
     .from(waitlistEntry)
     .where(and(inArray(waitlistEntry.classId, ids), inArray(waitlistEntry.status, EN_ESPERA)));
-  return new Set([...reservas, ...espera].map((r) => r.id));
+  // Un lugar apartado mientras paga cuenta como alumna: la clase no se quita como vacía (spec 3b §5).
+  const pagando = await db
+    .selectDistinct({ id: paymentHold.classId })
+    .from(paymentHold)
+    .where(and(inArray(paymentHold.classId, ids), eq(paymentHold.status, 'apartado')));
+  return new Set([...reservas, ...espera, ...pagando].map((r) => r.id));
 }
 
 /**

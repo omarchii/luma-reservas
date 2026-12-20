@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm';
 import type { Db, Tx } from '@/db';
 import { booking } from '@/db/schema';
+import { soltarPorReservaTx } from '@/lib/compra/lugar';
 import { UserFacingError } from '@/lib/errors';
 import { assertBookable, assertNotBooked, insertBooking, type BookResult } from './book';
 import { diasAbiertos } from './dias-abiertos';
@@ -113,6 +114,8 @@ export async function moveBooking(
       // fila; si se quedó con el mismo, no se liberó nada (para todas, no se vuelve a avisar).
       const held = await closeOwnEntries(tx, input.studentId, to.id, now);
       if (held) await (held === chosen.id ? retryOffers : offerFreePlaces)(tx, to, rules, now);
+      // Si tenía un lugar apartado mientras pagaba en la clase nueva, ya no lo necesita (spec 3b §5.8).
+      await soltarPorReservaTx(tx, input.studentId, to.id, chosen.id, now);
       // El lugar que deja en la otra clase se le ofrece a su lista de espera (regla 7), después de vencer
       // las ofertas de esa clase que ya pasaron de su hora.
       await expireDueOffers(tx, from, rules, now);

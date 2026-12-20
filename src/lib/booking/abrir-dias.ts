@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import type { Db, Tx } from '@/db';
-import { booking, classSession, diaAbierto, waitlistEntry } from '@/db/schema';
+import { booking, classSession, diaAbierto, paymentHold, waitlistEntry } from '@/db/schema';
+import { cerrarLugarTx } from '@/lib/compra/lugar';
 import { UserFacingError } from '@/lib/errors';
 import { isUuid } from '@/lib/validation';
 import { armadoHasta, aunSinClases } from './clase-extra';
@@ -171,6 +172,25 @@ export async function deshacerSemana(
     const rules = await getBookingRules(tx);
     const soloPorElLote = (f: string) => !veLaAlumna(f, today, rules, new Set());
     const cerrados = quitar.filter(soloPorElLote);
+    // Un lugar apartado mientras pagan no deja abierto su día: «Deshacer» lo trata como cancelar la clase (respuesta del
+    // usuario a la pregunta 5 del plan del 3b, 2026-12-19). En los días que las alumnas dejan de ver (`cerrados`), cada
+    // lugar apartado pasa a `soltado` con `clase_cancelada`, como en `cancelClassInTx`: ahí no se ofrece porque la clase
+    // sale del horario, y aquí esa clase tampoco tiene fila (cualquier entrada de lista de espera deja su día abierto,
+    // arriba). Un día que sale del lote pero ella sigue viendo (ya entró a su semana) no se cierra: su lugar se queda. La
+    // compra sigue abierta y su pantalla dice por qué (spec 3b §5.7). Las clases ya están bloqueadas arriba, en orden de
+    // id: apartar (que bloquea la clase primero) ya terminó o espera a que esto se guarde.
+    const cierran = new Set(cerrados);
+    const deDiasQueCierran = clases.filter((c) => cierran.has(c.localDate)).map((c) => c.id);
+    const apartados =
+      deDiasQueCierran.length === 0
+        ? []
+        : await tx
+            .select({ id: paymentHold.id })
+            .from(paymentHold)
+            .where(and(inArray(paymentHold.classId, deDiasQueCierran), eq(paymentHold.status, 'apartado')))
+            .orderBy(asc(paymentHold.id))
+            .for('no key update');
+    for (const h of apartados) await cerrarLugarTx(tx, h.id, { status: 'soltado', reason: 'clase_cancelada', ofrecer: false }, now);
     // Ya con los candados de esos días y sus clases tomados arriba (`ponerAlDia` los vuelve a pedir: no cambia nada).
     const puestaAlDia = await ponerAlDia(tx, actor, cerrados, now);
     puestaAlDia.horasQueNoEntraron.sort((a, b) => a.fecha.localeCompare(b.fecha) || a.hora.localeCompare(b.hora));

@@ -1,6 +1,7 @@
 import { and, asc, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm';
 import type { DbOrTx, Tx } from '@/db';
-import { booking, classSession, reformer, waitlistEntry } from '@/db/schema';
+import { booking, classSession, paymentHold, reformer, waitlistEntry } from '@/db/schema';
+import { cerrarLugarTx } from '@/lib/compra/lugar';
 import { SIN_MARCA, addMovement, classLabel, freeReformers, lockStudentRow, notifyStudent, packageOf, takenReformers, type StudioActor } from './core';
 import { acomodarFila } from './fila';
 import { NOTA_SIN_LUGAR } from './notas';
@@ -160,6 +161,26 @@ export async function sacarReformerEnTx(
       return d ? [`${b.classId}:${d.id}`] : [];
     }),
   );
+  // Los lugares apartados mientras pagan (spec 3b §5.7), antes que las ofertas: el del reformer que sale, o el de uno que
+  // ahora ocupa una reserva movida (el segundo destino de `planReformerFuera`, `soloReservas`: una reserva le gana a un
+  // apartado, como a una oferta; revisión del plan, hallazgo 15), pasa a otro libre; sin libre, se suelta con
+  // `reformer_fuera` y su pantalla dice por qué. Las clases ya están bloqueadas por el plan. `ReformerFuera` no los cuenta.
+  const apartados =
+    ids.length === 0
+      ? []
+      : await tx
+          .select({ id: paymentHold.id, classId: paymentHold.classId, reformerId: paymentHold.reformerId })
+          .from(paymentHold)
+          .where(and(inArray(paymentHold.classId, ids), eq(paymentHold.status, 'apartado')))
+          .orderBy(asc(paymentHold.createdAt), asc(paymentHold.id))
+          .for('no key update');
+  for (const h of apartados) {
+    if (h.reformerId !== reformerId && !cedidos.has(`${h.classId}:${h.reformerId}`)) continue;
+    // `freeReformers` cuenta este mismo lugar como ocupado y ya no ve el reformer que salió: da otro.
+    const [libre] = await freeReformers(tx, h.classId);
+    if (libre) await tx.update(paymentHold).set({ reformerId: libre.id }).where(eq(paymentHold.id, h.id));
+    else await cerrarLugarTx(tx, h.id, { status: 'soltado', reason: 'reformer_fuera', ofrecer: false }, now);
+  }
   const tomados = [...new Set([...destino.values()].flatMap((d) => (d ? [d.id] : [])))];
   const ofertas =
     ids.length === 0

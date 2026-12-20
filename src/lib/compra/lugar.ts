@@ -186,6 +186,22 @@ export async function usarLugarTx(tx: Tx, holdId: string, bookingId: string, now
   await tx.update(paymentHold).set({ status: 'usado', bookingId, closedAt: now }).where(eq(paymentHold.id, h.id));
 }
 
+/**
+ * Ella reservó esa clase por otro camino (su paquete, un cambio de reserva, el equipo por ella): su lugar apartado ahí se
+ * suelta con `reservo_aparte` (spec 3b §5.8) y su compra sigue, sin lugar. Si reservó otro reformer, el que apartaba va a
+ * la fila; si reservó el mismo, no se liberó nada. Con la clase y la alumna ya bloqueadas por quien llama (`bookTx`,
+ * `moveBooking`). No va en `insertBooking`: N1 reserva al pagar con `insertBooking` y `usarLugarTx`. false si no tenía.
+ */
+export async function soltarPorReservaTx(tx: Tx, studentId: string, classId: string, reformerId: string, now: Date): Promise<boolean> {
+  const [h] = await tx
+    .select({ id: paymentHold.id, reformerId: paymentHold.reformerId })
+    .from(paymentHold)
+    .where(and(eq(paymentHold.studentId, studentId), eq(paymentHold.classId, classId), eq(paymentHold.status, 'apartado')))
+    .limit(1);
+  if (!h) return false;
+  return cerrarLugarTx(tx, h.id, { status: 'soltado', reason: 'reservo_aparte', ofrecer: h.reformerId !== reformerId }, now);
+}
+
 /** Sin candado: el `apartado` de la alumna (uno a la vez). */
 export async function lugarApartadoDe(db: DbOrTx, studentId: string): Promise<LugarApartado | null> {
   const [h] = await db.select().from(paymentHold).where(and(eq(paymentHold.studentId, studentId), eq(paymentHold.status, 'apartado'))).limit(1);

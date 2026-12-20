@@ -1,6 +1,6 @@
 import { and, asc, countDistinct, eq, gt, inArray, isNull, or } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
-import { booking, classSession, packageAdjustment, reformer, student, studentNote, studentPackage, user, waitlistEntry } from '@/db/schema';
+import { booking, classSession, packageAdjustment, paymentHold, reformer, student, studentNote, studentPackage, user, waitlistEntry } from '@/db/schema';
 import { getHealthMany } from '@/lib/alumna/health';
 import { coachViews, type CoachView } from '@/lib/alumna/horario';
 import { clasesQuedan, saldoResumen } from '@/lib/alumna/saldo';
@@ -38,7 +38,8 @@ export type ReservaEquipo = {
   /** La nota del equipo sobre ella (D-36, 4): la ve quien ve la clase. */
   notaAlumna: string | null;
 };
-export type LugarEquipo = { reformer: { id: string; number: number; label: string }; reserva: ReservaEquipo | null; apartado: boolean };
+/** `enPago`: el lugar está apartado mientras alguien paga en línea (spec 3b §5, §9); solo está si es así (el salón lo pinta con H8). */
+export type LugarEquipo = { reformer: { id: string; number: number; label: string }; reserva: ReservaEquipo | null; apartado: boolean; enPago?: true };
 export type ClaseEquipo = {
   id: string;
   localDate: string;
@@ -140,6 +141,11 @@ async function armar(db: DbOrTx, e: Equipo, rows: ClassRow[], now: Date, detalle
     .select({ classId: waitlistEntry.classId, reformerId: waitlistEntry.reformerId })
     .from(waitlistEntry)
     .where(and(inArray(waitlistEntry.classId, ids), ofertaEnPie(now)));
+  // Los lugares apartados mientras pagan en línea: cuentan por su estado, no por su hora, como en `takenReformers`.
+  const pagando =
+    ids.length === 0
+      ? []
+      : await db.select({ classId: paymentHold.classId, reformerId: paymentHold.reformerId }).from(paymentHold).where(and(inArray(paymentHold.classId, ids), eq(paymentHold.status, 'apartado')));
   // Las que tenía cada cancelada: sus reservas canceladas a la misma hora que la clase (ver `ocupados`). Una por alumna.
   const canceladas = visibles.filter((x) => x.c.status === 'cancelada').map((x) => x.c.id);
   const teniaAlCancelar = new Map(
@@ -205,6 +211,7 @@ async function armar(db: DbOrTx, e: Equipo, rows: ClassRow[], now: Date, detalle
       return {
         reformer: { id: rf.id, number: rf.number, label: rf.label },
         apartado: ofertas.some((o) => o.classId === c.id && o.reformerId === rf.id),
+        ...(pagando.some((p) => p.classId === c.id && p.reformerId === rf.id) ? { enPago: true as const } : {}),
         reserva: r
           ? {
               id: r.b.id,

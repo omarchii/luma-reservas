@@ -1,6 +1,7 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import type { Db, Tx } from '@/db';
 import { booking } from '@/db/schema';
+import { soltarPorReservaTx } from '@/lib/compra/lugar';
 import { UserFacingError } from '@/lib/errors';
 import {
   HOLDING,
@@ -128,6 +129,9 @@ export async function bookTx(
   // si reservó el mismo, no se liberó nada (para todas, no se vuelve a avisar).
   const held = await closeOwnEntries(tx, input.studentId, cls.id, now);
   if (held) await (held === chosen.id ? retryOffers : offerFreePlaces)(tx, cls, rules, now);
+  // Si tenía un lugar apartado mientras pagaba en línea, ya no lo necesita (spec 3b §5.8). Una oferta viva y un lugar
+  // apartado no se juntan en una clase (no se aparta con oferta viva), así que solo uno de los dos ofrece.
+  await soltarPorReservaTx(tx, input.studentId, cls.id, chosen.id, now);
   return { ...result, cls };
 }
 

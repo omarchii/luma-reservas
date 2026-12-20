@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import type { Db, Tx } from '@/db';
 import { booking, classSession, packageAdjustment, waitlistEntry } from '@/db/schema';
+import { apartadosDeClase, cerrarLugarTx } from '@/lib/compra/lugar';
 import { avisarCoach } from '@/lib/equipo/avisos-coach';
 import { UserFacingError } from '@/lib/errors';
 import { candadoDelDia } from './class-move';
@@ -160,6 +161,9 @@ export async function cancelClassInTx(
     .update(waitlistEntry)
     .set({ status: 'vencida', updatedAt: now })
     .where(and(eq(waitlistEntry.classId, cls.id), inArray(waitlistEntry.status, ['esperando', 'ofrecida'])));
+  // Los lugares apartados mientras pagaban: se sueltan, sin ofrecer (la clase ya no está); la compra sigue y su pantalla
+  // dice por qué (spec 3b §5.7). `closeDay` y el horario de siempre pasan por aquí con cada clase.
+  for (const h of await apartadosDeClase(tx, cls.id)) await cerrarLugarTx(tx, h.id, { status: 'soltado', reason: 'clase_cancelada', ofrecer: false }, now);
   // A la coach de la clase, en la campana (spec del panel, parte 2, sección 7); `closeDay` pasa por aquí con cada clase.
   await avisarCoach(tx, { tipo: 'cancelada', cls }, actorId(actor));
   return { returned: rows.length + tarde.length, avisadas: avisos.map((b) => b.studentId) };

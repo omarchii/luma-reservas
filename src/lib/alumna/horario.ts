@@ -3,6 +3,7 @@ import type { DbOrTx } from '@/db';
 import { booking, classSession, reformer, teamMember, waitlistEntry } from '@/db/schema';
 import { coachFirstName, coachShortName } from '@/lib/booking/coach-name';
 import { HOLDING, takenReformers } from '@/lib/booking/core';
+import { miLugarEnPago, type MiLugarEnPago } from '@/lib/compra/lugar';
 import { reservaCerrada } from '@/lib/booking/decide';
 import { diasAbiertos } from '@/lib/booking/dias-abiertos';
 import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
@@ -40,6 +41,11 @@ export type ClassView = {
   lista: 'esperando' | 'ofrecida' | null;
   /** Lo que dice en el horario por día: «3 lugares», «Último lugar», «Tu lugar · 3», «Reservas cerradas». */
   label: string;
+  /**
+   * Su lugar apartado mientras paga en línea en esta clase (spec 3b §4, «Salir», y §5); solo está si hay. Las cuentas de
+   * lugares lo cuentan ocupado también para ella (como su oferta): con esto, la pantalla sabe que es suyo (huecos H1/H6).
+   */
+  pagando?: MiLugarEnPago;
 };
 export type DayParts = {
   date: string;
@@ -181,6 +187,7 @@ export async function loadHorario(db: DbOrTx, studentId: string | null, now: Dat
         )
     : [];
   const lista = new Map(filas.map((f) => [f.classId, f.status as 'esperando' | 'ofrecida']));
+  const mio = studentId ? await miLugarEnPago(db, studentId) : null;
 
   const days: DayView[] = [];
   for (const r of rows) {
@@ -192,6 +199,7 @@ export async function loadHorario(db: DbOrTx, studentId: string | null, now: Dat
     // Ya empezada, la fila ya no sirve aunque el reloj aún no la cierre. Con la reserva cerrada sí: una oferta en pie se toma.
     const enLista = state === 'paso' ? null : (lista.get(r.id) ?? null);
     const view: ClassView = { id: r.id, date: r.localDate, time, coachId: r.coachId, turno: turnoDe(time), free, state, myReformer: own, lista: enLista, label: stateLabel({ state, free, myReformer: own }) };
+    if (mio?.classId === r.id) view.pagando = mio.lugar;
     let day = days.at(-1);
     if (!day || day.date !== r.localDate) {
       day = { ...dayParts(r.localDate, today), classes: [], mine: false };
