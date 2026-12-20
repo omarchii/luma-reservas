@@ -4,6 +4,7 @@ import { payment, type GatewayState, type MotivoRechazo } from '@/db/schema';
 import { inBookingTx } from '@/lib/booking/core';
 import { bloquearPagos, bloquearVentas } from '@/lib/dinero/candados';
 import { aplicarConsulta } from '@/lib/pagos/aviso';
+import { cancelarCobroDe } from '@/lib/pagos/cobrar';
 import { conTope, conductorDe } from '@/lib/pagos/conductores';
 import type { Conductor, EstadoCobro } from '@/lib/pagos/tipos';
 
@@ -16,13 +17,19 @@ import type { Conductor, EstadoCobro } from '@/lib/pagos/tipos';
  *   `en_proceso` o `sin_respuesta`). La usan K2, K3 y los pasos `lugares`, `seguimiento` y `vencer` del reloj (N2): una
  *   sola forma de anotar una consulta (revisión, hallazgo 12).
  * No cierra el pago ni el lugar: eso es de su aviso, del reloj (N2) y de `revisarCompra` (K3).
+ * Un pago `vencido` no se consulta con `consultarPago` sino con `consultarVencido` (abajo): la consulta le borra la marca
+ * de «sin confirmar» y, si su cobro sigue vivo, alguien tiene que cancelarlo (revisión de K2, segunda vuelta, decisión 15).
  */
 
+/**
+ * `vivo` en «no pagado»: el cobro sigue abierto allá (`EstadoCobro.estado === 'pendiente'`, con o sin motivo de rechazo) y
+ * se podría pagar todavía; sin `vivo`, ya murió (`fallido`, `vencido` o `no_existe`) y no hay nada que cancelar.
+ */
 export type ConsultaPago =
   | { tipo: 'pagado'; aplicado: boolean }
   | { tipo: 'en_proceso' }
   | { tipo: 'sin_respuesta' }
-  | { tipo: 'no_pagado'; rechazo: MotivoRechazo | null };
+  | { tipo: 'no_pagado'; rechazo: MotivoRechazo | null; vivo: boolean };
 
 /**
  * Lo que se anota de una respuesta que no es «pagado» (la tabla del contrato, K2). `null`: no contestó (error, tope, sin
@@ -94,5 +101,39 @@ export async function consultarPago(
   if (visto === 'otro') return null;
   if (gatewayState === 'en_proceso') return { tipo: 'en_proceso' };
   if (gatewayState === 'sin_respuesta') return { tipo: 'sin_respuesta' };
-  return { tipo: 'no_pagado', rechazo };
+  return { tipo: 'no_pagado', rechazo, vivo: estado?.estado === 'pendiente' };
+}
+
+/**
+ * Lo que quedó de un pago vencido: pagado (aplicado por el camino de un aviso); `cancelado`, la pasarela confirmó la
+ * cancelación; `muerto`, su cobro ya no estaba vivo allá y no había nada que cancelar; `sin_confirmar`, no se sabe si se
+ * cobró (la pasarela no contestó, está en proceso, o no confirmó la cancelación) y el pago queda marcado
+ * (`gateway_state` `en_proceso` o `sin_respuesta`) para que `seguimiento` lo vuelva a consultar.
+ */
+export type ConsultaVencido = { tipo: 'pagado'; aplicado: boolean } | { tipo: 'cancelado' } | { tipo: 'muerto' } | { tipo: 'sin_confirmar' };
+
+/**
+ * La única forma de consultar un pago `vencido` (K2 en su paso 1, `revisarCompra` y `seguimiento` de N2; revisión de K2,
+ * segunda vuelta, decisión 15). Lo consulta con `consultarPago` y, si su cobro sigue vivo allá, lo cancela con
+ * `cancelarCobroDe`, las dos fuera de toda transacción. Uno que ya murió no se cancela: no hace falta y, con el simulado
+ * (`cancelarCobro` da false con un cobro `fallido`), lo dejaría marcado para siempre. Nunca da por cancelado lo que la
+ * pasarela no confirmó: si `cancelarCobroDe` da false, ella ya lo volvió a marcar. null: el pago no está `vencido` o no es
+ * de pasarela (no pregunta).
+ * El hueco que queda, que el proceso muera entre la consulta y la cancelación (la marca ya se borró), no se cubre aquí: la
+ * orden vence sola en su `expires_at` y un pago tardío llega por su aviso (spec 3 §7).
+ */
+export async function consultarVencido(
+  db: Db,
+  pagoId: string,
+  now: Date,
+  opts: { conductor?: Conductor; sinPreguntar?: boolean } = {},
+): Promise<ConsultaVencido | null> {
+  const [pago] = await db.select({ status: payment.status }).from(payment).where(eq(payment.id, pagoId));
+  if (pago?.status !== 'vencido') return null;
+  const c = await consultarPago(db, pagoId, now, opts);
+  if (!c) return null;
+  if (c.tipo === 'pagado') return c;
+  if (c.tipo !== 'no_pagado') return { tipo: 'sin_confirmar' };
+  if (!c.vivo) return { tipo: 'muerto' };
+  return (await cancelarCobroDe(db, pagoId, { conductor: opts.conductor })) ? { tipo: 'cancelado' } : { tipo: 'sin_confirmar' };
 }

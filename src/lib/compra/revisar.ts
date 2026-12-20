@@ -4,7 +4,7 @@ import { payment, sale } from '@/db/schema';
 import { inBookingTx, lockClasses, lockStudentRow } from '@/lib/booking/core';
 import type { Conductor } from '@/lib/pagos/tipos';
 import { isUuid } from '@/lib/validation';
-import { consultarPago, type ConsultaPago } from './consultar';
+import { consultarPago, consultarVencido, type ConsultaPago } from './consultar';
 import { compraParaAlumna, type CompraParaAlumna } from './leer';
 import { cerrarLugarTx, lugarDeVenta } from './lugar';
 import { ESPERA_LUGAR_MS } from './lugar-puro';
@@ -62,7 +62,13 @@ export async function revisarCompra(
   // `consulta` solo es la respuesta que pidió esta llamada en su turno; con la de otro, o con la guardada, queda null.
   let consulta: ConsultaPago | null = null;
   if (pago && tocaPreguntar(v.status, pago) && (await tomarTurnoDeConsulta(db, pago.id, now))) {
-    consulta = await consultarPago(db, pago.id, now, { conductor: opts.conductor });
+    if (pago.status !== 'vencido') consulta = await consultarPago(db, pago.id, now, { conductor: opts.conductor });
+    else {
+      // Un vencido, siempre por `consultarVencido` (cancela su cobro si sigue vivo; decisión 15). Para el lugar en cero:
+      // sin confirmar espera como sin respuesta; cancelado o muerto, como no pagado.
+      const c = await consultarVencido(db, pago.id, now, { conductor: opts.conductor });
+      consulta = !c ? null : c.tipo === 'pagado' ? c : c.tipo === 'sin_confirmar' ? { tipo: 'sin_respuesta' } : { tipo: 'no_pagado', rechazo: null, vivo: false };
+    }
   }
 
   // El lugar en cero (spec 3b §5.6): pagado → lo usa la entrega (N1); en proceso o sin respuesta → hasta 2 minutos más;

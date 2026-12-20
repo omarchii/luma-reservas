@@ -160,17 +160,22 @@ export async function pedirCobro(db: Db, paymentId: string, now: Date, opts: Opc
 
 /**
  * Cancela en la pasarela el cobro de un pago que ya no espera (spec §4 y §8.5: después de la transacción que lo venció).
- * Nunca uno `pagado` ni uno `pendiente`. Sin referencia o sin conductor: false. Si la pasarela no confirma, da false y deja
- * el pago vencido en `en_proceso` (`CobroEnProcesoError`) o `sin_respuesta` (otro error, el tope, o un `false` sin error:
- * el simulado lo da con el cobro ya pagado; revisión de K2, decisión 13), que `seguimiento` consulta: si aun así se paga,
- * entra como pago tardío o pago de más (spec §7).
+ * Nunca uno `pagado` ni uno `pendiente`. Sin referencia: false (nadie pudo pagar ese cobro). Si la pasarela no confirma, da
+ * false y deja el pago vencido en `en_proceso` (`CobroEnProcesoError`) o `sin_respuesta` (otro error, el tope, un `false`
+ * sin error: el simulado lo da con el cobro ya pagado, revisión de K2, decisión 13; o sin conductor para su pasarela, que
+ * tampoco canceló nada: revisión de K2, segunda vuelta), que `seguimiento` consulta: si aun así se paga, entra como pago
+ * tardío o pago de más (spec §7).
  */
 export async function cancelarCobroDe(db: Db, paymentId: string, opts: Opciones = {}): Promise<boolean> {
   if (!isUuid(paymentId)) return false;
   const [pago] = await db.select({ status: payment.status, provider: payment.provider, providerRef: payment.providerRef }).from(payment).where(eq(payment.id, paymentId));
   if (!pago || pago.status === 'pagado' || pago.status === 'pendiente' || !pago.provider || !pago.providerRef) return false;
   const conductor = opts.conductor ?? conductorDe(db, pago.provider);
-  if (!conductor) return false;
+  if (!conductor) {
+    console.error(`[pagos] sin conductor para cancelar el cobro del pago ${paymentId}`);
+    await anotarSinConfirmar(db, paymentId, 'sin_respuesta');
+    return false;
+  }
   let gatewayState: 'en_proceso' | 'sin_respuesta';
   try {
     if (await conTope(conductor.cancelarCobro(pago.providerRef), opts.topeMs)) return true;
@@ -181,15 +186,21 @@ export async function cancelarCobroDe(db: Db, paymentId: string, opts: Opciones 
     console.error(`[pagos] no se pudo cancelar el cobro del pago ${paymentId}`, err);
     gatewayState = err instanceof CobroEnProcesoError ? 'en_proceso' : 'sin_respuesta';
   }
-  // Nunca cuenta como cancelado sin que la pasarela lo confirme (pregunta 7 del plan del 3b): se anota en el pago, si sigue
-  // `vencido`, para que `seguimiento` lo consulte 24 h y un pago tardío entre por la confirmación tardía (spec §7). Un
-  // UPDATE de una sola fila, sin otro candado: no cruza el orden venta → pago (spec §9).
+  await anotarSinConfirmar(db, paymentId, gatewayState);
+  return false;
+}
+
+/**
+ * Nunca cuenta como cancelado sin que la pasarela lo confirme (pregunta 7 del plan del 3b): se anota en el pago, si sigue
+ * `vencido`, para que `seguimiento` lo consulte 24 h y un pago tardío entre por la confirmación tardía (spec §7). Un
+ * UPDATE de una sola fila, sin otro candado: no cruza el orden venta → pago (spec §9).
+ */
+async function anotarSinConfirmar(db: Db, paymentId: string, gatewayState: 'en_proceso' | 'sin_respuesta'): Promise<void> {
   await db
     .update(payment)
     .set({ gatewayState })
     .where(and(eq(payment.id, paymentId), eq(payment.status, 'vencido')))
     .catch((e: unknown) => console.error(`[pagos] no se pudo anotar ${gatewayState} en el pago ${paymentId}`, e));
-  return false;
 }
 
 /** De mejor esfuerzo: si la pasarela falla o tarda, se anota y no tapa el error de quien la llama. */

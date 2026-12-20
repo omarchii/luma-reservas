@@ -120,6 +120,38 @@ describe('revisarCompra: pregunta a la pasarela (spec 3b §4)', () => {
     expect((await revisarCompra(db, ana, c.saleId, now, { conductor: pasarela }))?.vista.estado).toBe('confirmando');
     expect(pasarela.consultarCobro).toHaveBeenCalledTimes(1);
   });
+
+  // Segunda vuelta de la revisión de K2 (decisión 15): un vencido se consulta con `consultarVencido`; si su cobro sigue
+  // vivo allá, se pide cancelar (antes la consulta borraba la marca y nadie lo volvía a cancelar).
+  async function cerradaConVencido() {
+    const c = await compraDePrueba(db, { studentId: ana, typeKey: '12', now: new Date(now.getTime() - 40 * 60 * SEG), minutos: 30, status: 'vencida', pendiente: { referencia: 'ch_ana' } });
+    await db.update(payment).set({ status: 'vencido', closedAt: new Date(now.getTime() - 10 * 60 * SEG), gatewayState: 'sin_respuesta' }).where(eq(payment.id, c.paymentId!));
+    return c;
+  }
+
+  it('compra cerrada con un vencido marcado cuyo cobro sigue vivo: pide cancelarlo, y la marca se va', async () => {
+    const c = await cerradaConVencido();
+    pasarela.consultarCobro.mockResolvedValue(cobroEs({ estado: 'pendiente', referencia: 'ch_ana' }));
+    await revisarCompra(db, ana, c.saleId, now, { conductor: pasarela });
+    expect(pasarela.cancelarCobro).toHaveBeenCalledWith('ch_ana');
+    expect(await pagoDe(c.paymentId!)).toMatchObject({ status: 'vencido', gatewayState: 'no_pagado' });
+  });
+
+  it('compra cerrada con un vencido marcado que ya murió allá: no pide cancelar', async () => {
+    const c = await cerradaConVencido();
+    pasarela.consultarCobro.mockResolvedValue(cobroEs({ estado: 'vencido', referencia: 'ch_ana' }));
+    await revisarCompra(db, ana, c.saleId, now, { conductor: pasarela });
+    expect(pasarela.cancelarCobro).not.toHaveBeenCalled();
+    expect(await pagoDe(c.paymentId!)).toMatchObject({ status: 'vencido', gatewayState: 'no_pagado' });
+  });
+
+  it('compra cerrada con un vencido vivo cuya cancelación no se confirma: queda marcado y se ve «Confirmando»', async () => {
+    const c = await cerradaConVencido();
+    pasarela.consultarCobro.mockResolvedValue(cobroEs({ estado: 'pendiente', referencia: 'ch_ana' }));
+    pasarela.cancelarCobro.mockResolvedValueOnce(false);
+    expect((await revisarCompra(db, ana, c.saleId, now, { conductor: pasarela }))?.vista.estado).toBe('confirmando');
+    expect(await pagoDe(c.paymentId!)).toMatchObject({ status: 'vencido', gatewayState: 'sin_respuesta' });
+  });
 });
 
 describe('revisarCompra: el lugar en cero (spec 3b §5.6)', () => {

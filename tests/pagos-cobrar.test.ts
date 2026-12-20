@@ -407,6 +407,27 @@ describe('cancelarCobroDe: lo que la pasarela no confirma se sigue', () => {
     expect(await pagoDe(id)).toMatchObject({ status: 'vencido', gatewayState: 'sin_respuesta' });
   });
 
+  // Segunda vuelta de la revisión de K2: el reloj (`vencer`) y el aviso la llaman sin conductor; sin él tampoco se canceló.
+  it('sin conductor para su pasarela: false, y el pago vencido queda sin_respuesta', async () => {
+    const id = await vencidoConCobro();
+    vi.stubEnv('PAYMENTS_PROVIDER', '');
+    vi.stubEnv('PAGOS_SIMULADO_LLAVE', '');
+    expect(conductorDe(db, 'simulado')).toBeNull();
+    expect(await cancelarCobroDe(db, id)).toBe(false);
+    expect(await pagoDe(id)).toMatchObject({ status: 'vencido', gatewayState: 'sin_respuesta' });
+  });
+
+  it('sin conductor y sin referencia: false, sin anotar (nadie pudo pagar ese cobro)', async () => {
+    const saleId = await abrir();
+    const t1 = new Date();
+    const a = await nuevo(saleId, t1);
+    await nuevo(saleId, new Date(t1.getTime() + MIN));
+    vi.stubEnv('PAYMENTS_PROVIDER', '');
+    vi.stubEnv('PAGOS_SIMULADO_LLAVE', '');
+    expect(await cancelarCobroDe(db, a.paymentId)).toBe(false);
+    expect(await pagoDe(a.paymentId)).toMatchObject({ status: 'vencido', gatewayState: null });
+  });
+
   it('confirmada: true, y no anota nada', async () => {
     const id = await vencidoConCobro();
     expect(await cancelarCobroDe(db, id, { conductor: simulado() })).toBe(true);
