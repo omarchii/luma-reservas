@@ -15,6 +15,7 @@ import { fotoDeLaBase } from '@/lib/acuity/foto';
 import { ACUITY_DESCUENTA_AL_RESERVAR, type PaquetePlan } from '@/lib/acuity/paquetes';
 import { armarPlan, correosDeLosDatos, type Plan, type ReservaPlan } from '@/lib/acuity/plan';
 import { book } from '@/lib/booking/book';
+import { cancelBooking } from '@/lib/booking/cancel';
 import { markAttendance } from '@/lib/booking/attendance';
 import { closeFinishedClasses, expireOffers, sendExpiryNotices, sendReminders } from '@/lib/booking/clock';
 import { loadPackages, notifyStudent } from '@/lib/booking/core';
@@ -26,7 +27,7 @@ import { historialAlumna } from '@/lib/equipo/historial';
 import { addDays } from '@/lib/booking/time';
 import { readState } from '@/lib/system-state';
 import { ESCENA, EXPORTADO_EL, TIPOS_DE_PRUEBA, datosDeEscena, escenaAcuity, type Escena } from './helpers/acuity';
-import { SISTEMA, at, idDeAlumna } from './helpers/booking';
+import { SISTEMA, alumna, at, idDeAlumna } from './helpers/booking';
 import { createTestDb } from './helpers/db';
 import { tipoId } from './helpers/dinero-filas';
 import { makeEquipo } from './helpers/equipo';
@@ -565,6 +566,33 @@ describe('el cuadre suelto y el reloj de la app (revisión de la guía)', () => 
     expect(await cuadrar(db, r.runId, at('2027-01-04', '10:00'), { datos })).toEqual([]);
     expect(datos).toEqual(['Reserva A-1 (nueva@ejemplo.mx): su clase ya pasó y quedó como falta; no cuenta como uso de la app']);
     expect(await cuadrar(db, r.runId, at('2027-01-04', '08:30'))).toContain('Reserva A-1 (nueva@ejemplo.mx): está falta, debía estar reservada');
+  });
+
+  it('una importada que la alumna cancela sigue como falla aunque el reloj cierre después su clase', async () => {
+    const r = await aplicar(datosDeEscena(), await seco());
+    const [a1] = await db.select({ bookingId: acuityImportBooking.bookingId }).from(acuityImportBooking).where(and(eq(acuityImportBooking.runId, r.runId), eq(acuityImportBooking.acuityId, 'A-1')));
+    const nora = await idDe('nueva@ejemplo.mx');
+    await cancelBooking(db, alumna(nora), { studentId: nora, bookingId: a1.bookingId! }, at('2027-01-02', '10:00'));
+    await closeFinishedClasses(db, at('2027-01-04', '10:00'));
+    const [b] = await db.select({ status: booking.status, cerrada: classSession.closedAt }).from(booking).innerJoin(classSession, eq(classSession.id, booking.classId)).where(eq(booking.id, a1.bookingId!));
+    expect(b.status).toBe('cancelada');
+    expect(b.cerrada).not.toBeNull();
+
+    const datos: string[] = [];
+    expect(await cuadrar(db, r.runId, at('2027-01-04', '10:00'), { datos })).toContain('Reserva A-1 (nueva@ejemplo.mx): está cancelada, debía estar reservada');
+    expect(datos.some((d) => d.startsWith('Reserva A-1'))).toBe(false);
+  });
+
+  it('una importada puesta a tomada a mano, en una clase que el reloj no cerró, es falla aunque su hora ya pasó', async () => {
+    const r = await aplicar(datosDeEscena(), await seco());
+    const [a1] = await db.select({ bookingId: acuityImportBooking.bookingId }).from(acuityImportBooking).where(and(eq(acuityImportBooking.runId, r.runId), eq(acuityImportBooking.acuityId, 'A-1')));
+    await db.update(booking).set({ status: 'tomada' }).where(eq(booking.id, a1.bookingId!));
+    const [b] = await db.select({ cerrada: classSession.closedAt }).from(booking).innerJoin(classSession, eq(classSession.id, booking.classId)).where(eq(booking.id, a1.bookingId!));
+    expect(b.cerrada).toBeNull();
+
+    const datos: string[] = [];
+    expect(await cuadrar(db, r.runId, at('2027-01-04', '10:00'), { datos })).toContain('Reserva A-1 (nueva@ejemplo.mx): está tomada, debía estar reservada');
+    expect(datos.some((d) => d.startsWith('Reserva A-1'))).toBe(false);
   });
 
   it('punto 6: los avisos de lugar de la lista de espera (lugar_liberado y lugar_para_todas) tampoco son falla', async () => {
