@@ -9,15 +9,29 @@ on:
     branches: ['**']
   pull_request:
     branches: [main]
+  # La de noche (hora.yml): todo el navegador a otra hora, sobre reservas-2. Sin «hora», a la fija de la Red.
+  workflow_call:
+    inputs:
+      hora:
+        description: 'Hora de Cancún a la que corre el navegador, como «2026-12-05 22:30»; vacía, RED_HORA de scripts/red.cjs'
+        type: string
+        required: false
+        default: ''
+      noche:
+        description: 'La de noche: solo el navegador y la siembra (revisar y pruebas no cambian con la hora)'
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
   actions: read # para ver si este commit ya pasó
 
 # Una subida nueva a la misma rama cancela la corrida anterior, menos en main: Railway espera a que la de main termine.
+# La de noche (hora.yml, noche) va en su propio grupo: corre en reservas-2 y ni cancela la CI de una subida ni esta la cancela a ella.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  group: ci-${{ github.ref }}${{ inputs.noche && '-noche' || '' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !inputs.noche }}
 
 jobs:
   # Al unir, reservas-2 avanza al mismo commit que ya se probó en la rama: repetirlo no dice nada nuevo y cuesta toda la
@@ -51,6 +65,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       imagen: ${{ steps.version.outputs.imagen }}
+      hora: ${{ steps.hora.outputs.hora }}
     steps:
       - uses: actions/checkout@v7
       - name: La versión del lockfile
@@ -59,6 +74,23 @@ jobs:
           version=$(grep -m1 -oE "^  '@playwright/test@[0-9]+\.[0-9]+\.[0-9]+'" pnpm-lock.yaml | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' || true)
           if [ -z "$version" ]; then echo "::error::No encontré @playwright/test en pnpm-lock.yaml."; exit 1; fi
           echo "imagen=mcr.microsoft.com/playwright:v$version-noble" >> "$GITHUB_OUTPUT"
+      # El navegador corre con el reloj de libfaketime a una hora fija, la de la Red (desde el 2026-12-19): la siembra
+      # (scripts/e2e-prepare.ts) se arma con «hoy», y a la hora real un verde caducaba de un día a otro. La de noche de hora.yml
+      # pasa otra hora. Para repetir una falla, hora.yml o pnpm test:e2e:hora a esta hora (la del resumen), no a la de la corrida.
+      - name: La hora del navegador
+        id: hora
+        env:
+          HORA: ${{ inputs.hora }}
+        run: |
+          if [ -z "$HORA" ]; then
+            HORA=$(sed -nE "s/^const RED_HORA = process\.env\.RED_HORA \?\? '([^']+)';.*$/\1/p" scripts/red.cjs)
+            if [ -z "$HORA" ]; then echo "::error::No encontré RED_HORA en scripts/red.cjs (const RED_HORA = process.env.RED_HORA ?? '…';)."; exit 1; fi
+          fi
+          if ! [[ "$HORA" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}\ [0-9]{2}:[0-9]{2}(:[0-9]{2})?$ ]]; then
+            echo "::error::La hora debe ser como «2026-12-05 22:30» (hora de Cancún); llegó «$HORA»."; exit 1
+          fi
+          echo "hora=$HORA" >> "$GITHUB_OUTPUT"
+          echo "El navegador corre a las **$HORA** de Cancún (libfaketime; el reloj sigue desde ahí)." >> "$GITHUB_STEP_SUMMARY"
 
   # GitHub gratis corre 20 trabajos a la vez y una subida pide unos 33 (CI y Red). Sin orden, los largos (navegador y la
   # Red, de 8 a 13 min) esperaban de 1 a 3 min detrás de los cortos y alargaban toda la corrida (medido el 2026-12-12).
@@ -76,7 +108,8 @@ jobs:
   revisar:
     name: revisar (${{ matrix.paso }})
     needs: [ya-probado, turno]
-    if: ${{ !cancelled() && needs.ya-probado.outputs.corrida == '' }}
+    # En la de noche no: no cambian con la hora.
+    if: ${{ !cancelled() && needs.ya-probado.outputs.corrida == '' && !inputs.noche }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -105,7 +138,8 @@ jobs:
   pruebas:
     name: pruebas (${{ matrix.parte }} de 4)
     needs: [ya-probado, turno]
-    if: ${{ !cancelled() && needs.ya-probado.outputs.corrida == '' }}
+    # En la de noche no: no cambian con la hora.
+    if: ${{ !cancelled() && needs.ya-probado.outputs.corrida == '' && !inputs.noche }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -121,6 +155,40 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm test --shard=${{ matrix.parte }}/4
+
+  # La siembra de las pruebas de navegador (scripts/e2e-prepare.ts) se arma con la fecha de hoy, y la CI corre a la hora que le
+  # toque: un martes a las 20:30 se rompía (class_session_start_idx) y nadie lo veía hasta ese día. Este trabajo corre solo la
+  # siembra, sin navegador, a 7 días × 4 horas (08:30, 13:00, 20:30 y 23:40 de Cancún) con libfaketime (scripts/siembra-barrido.cjs),
+  # una máquina por variante: normal, E2E_ABRE_DIAS=30 y E2E_SIN_DOMINGO=1. Corre en la máquina, sin contenedor: la librería
+  # se baja con scripts/e2e-hora/libfaketime.sh.
+  # Espera a «revisar» solo para entrar a la fila después de los cortos: así no les quita máquina y corre al final de la
+  # corrida, cuando sobran. Con !cancelled() corre aunque «revisar» falle. La ventana es de hoy a 6 días: un verde puede
+  # caducar (mañana entra un día nuevo), por eso también se corre a mano: node scripts/siembra-barrido.cjs (README).
+  siembra:
+    name: siembra a otras horas (${{ matrix.variante }})
+    needs: [ya-probado, revisar]
+    if: ${{ !cancelled() && needs.ya-probado.outputs.corrida == '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # En main no frena a Railway: si falla, su trabajo sale en rojo pero la corrida cuenta como buena. La coordinación lo lee
+    # antes de cada lote. En las ramas sí la pone en rojo.
+    continue-on-error: ${{ github.ref == 'refs/heads/main' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        variante: [normal, abre30, sin-domingo]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: bash scripts/e2e-hora/libfaketime.sh "$RUNNER_TEMP/faketime"
+      - run: node scripts/siembra-barrido.cjs --variante ${{ matrix.variante }}
+        env:
+          LIBFAKETIME: ${{ runner.temp }}/faketime/libfaketime.so.1
 
   # Los grupos largos arrancan primero; los cortos, en navegador-corto, esperan su turno (ver «turno»).
   navegador:
@@ -159,7 +227,7 @@ jobs:
             pruebas: '--project=telefono --grep "preparar| alumnas-[a-z0-9-]+\.spec\.ts "'
           - grupo: telefono resto
             pruebas: '--project=telefono --grep-invert "accesibilidad\.spec|publicar\.spec|publicar-coach\.spec| clases-[a-z0-9-]+\.spec\.ts | alumnas-[a-z0-9-]+\.spec\.ts | puesto\.spec\.ts |contenido\.spec\.ts (Equipo, con la dueña|Galería, con la dueña|Descartar y Deshacer|con la coach|Ficha de una coach, con la dueña|Equipo: lista y orden, con la dueña) "'
-          # Las alumnas, en cinco: en un solo grupo eran 725 pruebas y pasaban de los 20 min (corrida 48254249669). Cada
+          # Las alumnas, en siete (cinco hasta el 2026-12-20, abajo): en un solo grupo eran 725 pruebas y pasaban de los 20 min (corrida 48254249669). Cada
           # ancho por su lado (cada uno con sus cuentas) y, dentro, los archivos más pesados aparte: en computadora tardan
           # más y van en dos grupos. Repartido con lo que tardó cada archivo en cuatro corridas del 2026-12-09, para que las
           # cinco máquinas acaben casi juntas; cada grupo paga casi 2 min de entrar con las cuentas, por eso no son más.
@@ -167,14 +235,21 @@ jobs:
           # las dos listas de su ancho: la de su grupo y la de lo que «resto» deja fuera.
           - grupo: alumnas celular pesadas
             pruebas: '--project=alumna-preparar --project=alumna-telefono --grep "preparar| (casos-2f|mis-clases|espera|congelar)\.alumna\.ts "'
+          # Entrar y la contraseña, aparte desde el 2026-12-20: con el lote A1 el «resto» de celular llegó a 289 pruebas en
+          # 19,3 min y la CI de main 50600538753 se canceló por el tope de 20 (sin fallas); contrasena, casos-contrasena y
+          # entrar suman ~6,4 min en celular y ~4,7 en computadora (cuyo «resto» iba en 15,3 min).
+          - grupo: alumnas celular acceso
+            pruebas: '--project=alumna-preparar --project=alumna-telefono --grep "preparar| (contrasena|casos-contrasena|entrar)\.alumna\.ts "'
           - grupo: alumnas celular resto
-            pruebas: '--project=alumna-preparar --project=alumna-telefono --grep-invert " (casos-2f|mis-clases|espera|congelar)\.alumna\.ts "'
+            pruebas: '--project=alumna-preparar --project=alumna-telefono --grep-invert " (casos-2f|mis-clases|espera|congelar|contrasena|casos-contrasena|entrar)\.alumna\.ts "'
           - grupo: alumnas computadora pesadas 1
             pruebas: '--project=alumna-preparar --project=alumna-computadora --grep "preparar| (casos-2f|reservar)\.alumna\.ts "'
           - grupo: alumnas computadora pesadas 2
             pruebas: '--project=alumna-preparar --project=alumna-computadora --grep "preparar| (mis-clases|espera|congelar)\.alumna\.ts "'
+          - grupo: alumnas computadora acceso
+            pruebas: '--project=alumna-preparar --project=alumna-computadora --grep "preparar| (contrasena|casos-contrasena|entrar)\.alumna\.ts "'
           - grupo: alumnas computadora resto
-            pruebas: '--project=alumna-preparar --project=alumna-computadora --grep-invert " (casos-2f|mis-clases|espera|reservar|congelar)\.alumna\.ts "'
+            pruebas: '--project=alumna-preparar --project=alumna-computadora --grep-invert " (casos-2f|mis-clases|espera|reservar|congelar|contrasena|casos-contrasena|entrar)\.alumna\.ts "'
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -183,8 +258,19 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright test --no-deps --project=preparar ${{ matrix.pruebas }}
+      # A la hora del trabajo «imagen» (la de la Red), con libfaketime: la librería se baja aquí (el mismo paquete de la imagen
+      # de test:e2e:hora) y antes se revisa que las letras de Google bajen a esa hora (si no, next dev usa la de reemplazo).
+      - name: libfaketime y las letras de Google a esa hora
         env:
+          HORA: ${{ needs.imagen.outputs.hora }}
+        run: |
+          bash scripts/e2e-hora/libfaketime.sh "$GITHUB_WORKSPACE/.faketime"
+          LIBFAKETIME="$GITHUB_WORKSPACE/.faketime/libfaketime.so.1" bash scripts/e2e-hora/a-la-hora.sh "$HORA" node scripts/e2e-hora/letras-a-la-hora.cjs
+      - run: LIBFAKETIME="$GITHUB_WORKSPACE/.faketime/libfaketime.so.1" bash scripts/e2e-hora/a-la-hora.sh "$HORA" pnpm exec playwright test --no-deps --project=preparar ${{ matrix.pruebas }}
+        env:
+          HORA: ${{ needs.imagen.outputs.hora }}
+          # La de noche (hora.yml) corre el servidor y el navegador en UTC, como Railway; la de cada subida, en Cancún.
+          ZONA: ${{ inputs.noche && 'UTC' || '' }}
           # Con la variable del repo E2E_TRAZAS=1, también la traza de lo que falla (playwright.config.ts, «trace»).
           E2E_TRAZAS: ${{ vars.E2E_TRAZAS }}
       # test-results no sube en claro: con el repo público, lo que guarda Playwright lo podría bajar cualquiera. Si una prueba
@@ -281,8 +367,19 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright test --no-deps --project=preparar ${{ matrix.pruebas }}
+      # A la hora del trabajo «imagen» (la de la Red), con libfaketime: la librería se baja aquí (el mismo paquete de la imagen
+      # de test:e2e:hora) y antes se revisa que las letras de Google bajen a esa hora (si no, next dev usa la de reemplazo).
+      - name: libfaketime y las letras de Google a esa hora
         env:
+          HORA: ${{ needs.imagen.outputs.hora }}
+        run: |
+          bash scripts/e2e-hora/libfaketime.sh "$GITHUB_WORKSPACE/.faketime"
+          LIBFAKETIME="$GITHUB_WORKSPACE/.faketime/libfaketime.so.1" bash scripts/e2e-hora/a-la-hora.sh "$HORA" node scripts/e2e-hora/letras-a-la-hora.cjs
+      - run: LIBFAKETIME="$GITHUB_WORKSPACE/.faketime/libfaketime.so.1" bash scripts/e2e-hora/a-la-hora.sh "$HORA" pnpm exec playwright test --no-deps --project=preparar ${{ matrix.pruebas }}
+        env:
+          HORA: ${{ needs.imagen.outputs.hora }}
+          # La de noche (hora.yml) corre el servidor y el navegador en UTC, como Railway; la de cada subida, en Cancún.
+          ZONA: ${{ inputs.noche && 'UTC' || '' }}
           E2E_ABRE_DIAS: ${{ matrix.abre_dias }}
           E2E_SIN_DOMINGO: ${{ matrix.sin_domingo }}
           # Con la variable del repo E2E_TRAZAS=1, también la traza de lo que falla (playwright.config.ts, «trace»).

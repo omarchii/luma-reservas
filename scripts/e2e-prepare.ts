@@ -1392,7 +1392,13 @@ async function main() {
       // «Cambiarla» con su clase llena y alguien en espera (12). Su lugar solo pasa a la fila con la reserva abierta y por turnos
       // (`offerFreePlaces`): va en el último día que ve la alumna (hoy + abreDias). A las 9:00 PM, llena, con Zoila en espera;
       // a las 10:00 PM (después de que acaba la de las 9:00), 3 ocupados y 2 libres: la única de Alumnas que la alumna puede reservar (regla 2).
-      const diaX = addDays(hoy, reglasAl.abreDias);
+      // Con E2E_ABRE_DIAS=30 desde un viernes ese día es un domingo: el estudio no atiende y, como queda después de lo armado
+      // (hoy + 14), el candado de más abajo (regla 9) lo rechaza. Ahí va el último día que sí atiende (el sábado).
+      let diaX = addDays(hoy, reglasAl.abreDias);
+      if (process.env.E2E_ABRE_DIAS) {
+        const atencionX = await (await import('../src/lib/booking/clase-extra')).horarioDeAtencion(db);
+        while (atencionX[diaSemA(diaX)].length === 0) diaX = addDays(diaX, -1);
+      }
       const llenaX = await claseA(await libreA(instanteA(diaX, '21:00')));
       const ofelia = await conPaqueteA('Ofelia', 'Chi', '12', 0, 130);
       const [reservaOfelia] = await llenaA(llenaX, [ofelia]);
