@@ -13,7 +13,7 @@ import { UserFacingError } from '@/lib/errors';
 import { getLegalTexts } from '@/lib/legal/texts';
 import { CobroNoValeError, cancelarCobroDe, nuevoPagoPendienteTx, pedirCobro } from '@/lib/pagos/cobrar';
 import { conductorParaCobrar } from '@/lib/pagos/conductores';
-import { direccionDeCompra } from '@/lib/pagos/reloj';
+import { direccionDeCompra, enSeguimiento } from '@/lib/pagos/reloj';
 import type { Conductor } from '@/lib/pagos/tipos';
 import { isUuid } from '@/lib/validation';
 import { consultarPago, consultarVencido } from './consultar';
@@ -72,9 +72,10 @@ export const pedidoCompraSchema = z
 type Opciones = { conductor?: Conductor };
 /**
  * `vencidosConsultados`: sus pagos vencidos sin confirmar que el paso 1 resolvió con `consultarVencido` (su cobro, cancelado
- * con la pasarela confirmándolo, o ya muerto allá).
+ * con la pasarela confirmándolo, o ya muerto allá). `cerradasConsultadas`: lo mismo, de los pagos en seguimiento de sus
+ * compras ya cerradas (Fable 3).
  */
-type Previo = { abiertaId: string | null; pagoConsultado: string | null; vencidosConsultados: string[]; lugar: LugarApartado | null };
+type Previo = { abiertaId: string | null; pagoConsultado: string | null; vencidosConsultados: string[]; cerradasConsultadas: string[]; lugar: LugarApartado | null };
 type Creada = { tipo: 'creada'; saleId: string; porCancelar: string[] } | { tipo: 'misma'; saleId: string };
 
 /** Algo cambió entre el paso 1 y la transacción: se repite una vez desde el paso 1 (spec 3b §3). */
@@ -172,6 +173,35 @@ async function vencidosSinConfirmar(db: DbOrTx, saleId: string): Promise<string[
   return filas.map((f) => f.id);
 }
 
+/**
+ * Fable 3 (F1; respuesta del usuario del 2026-12-20; spec 3b §3, paso 1, y caso 4): los pagos de sus compras en línea ya
+ * cerradas (vencidas o canceladas) que `seguimiento` todavía sigue: vencidos y marcados `en_proceso` o `sin_respuesta`
+ * (el banco verifica o la pasarela calla), dentro de las 24 horas desde la hora de su venta (`enSeguimiento`, la misma
+ * condición del reloj). Pudieron cobrarse: mientras quede uno, no empieza otra compra.
+ */
+async function enSeguimientoDe(db: DbOrTx, studentId: string, now: Date): Promise<{ id: string; saleId: string }[]> {
+  return db
+    .select({ id: payment.id, saleId: payment.saleId })
+    .from(payment)
+    .innerJoin(sale, eq(sale.id, payment.saleId))
+    .where(and(eq(sale.studentId, studentId), eq(sale.channel, 'en_linea'), inArray(sale.status, ['vencida', 'cancelada']), enSeguimiento(now)))
+    .orderBy(payment.createdAt, payment.id);
+}
+
+/**
+ * Cada vencido sin confirmar, con `consultarVencido` (decisiones 14 y 15): pagado, la lleva a su compra (`ya_pagada`, o
+ * `confirmando` si no se pudo aplicar); en proceso, sin respuesta, la cancelación sin confirmar o sin poder preguntar, no se
+ * sabe si se cobró: `confirmando` con su compra. null: todos quedaron cancelados (confirmado) o ya muertos allá.
+ */
+async function resolverVencidos(db: Db, pagos: { id: string; saleId: string }[], now: Date, opts: Opciones): Promise<CompraEmpezada | null> {
+  for (const p of pagos) {
+    const c = await consultarVencido(db, p.id, now, opts);
+    if (c?.tipo === 'pagado') return { ok: false, motivo: c.aplicado ? 'ya_pagada' : 'confirmando', saleId: p.saleId };
+    if (c?.tipo !== 'cancelado' && c?.tipo !== 'muerto') return { ok: false, motivo: 'confirmando', saleId: p.saleId };
+  }
+  return null;
+}
+
 async function pendienteDe(db: DbOrTx, saleId: string) {
   const [p] = await db
     .select({ id: payment.id, providerRef: payment.providerRef, failureCode: payment.failureCode })
@@ -234,11 +264,8 @@ async function preguntarPorLaAnterior(
   // si aquí no se cancela, `seguimiento` lo sigue. Pagado, la lleva ahí; sin confirmar (en proceso, sin
   // respuesta, la cancelación sin confirmar, o sin poder preguntar), no se sabe si se cobró y no se cancela la compra.
   // Solo cancelado o ya muerto deja seguir.
-  for (const id of vencidos) {
-    const c = await consultarVencido(db, id, now, opts);
-    if (c?.tipo === 'pagado') return queda({ ok: false, motivo: c.aplicado ? 'ya_pagada' : 'confirmando', saleId }, null);
-    if (c?.tipo !== 'cancelado' && c?.tipo !== 'muerto') return queda({ ok: false, motivo: 'confirmando', saleId }, null);
-  }
+  const sinResolver = await resolverVencidos(db, vencidos.map((id) => ({ id, saleId })), now, opts);
+  if (sinResolver) return queda(sinResolver, null);
   if (!pago) return queda(null, null);
   const c = await consultarPago(db, pago.id, now, opts);
   if (c?.tipo === 'pagado') return queda({ ok: false, motivo: c.aplicado ? 'ya_pagada' : 'confirmando', saleId }, pago.id);
@@ -273,6 +300,13 @@ async function crearTx(tx: Tx, studentId: string, p: PedidoCompra, previo: Previ
       if (antes?.status === 'pagada') no({ ok: false, motivo: 'ya_pagada', saleId: previo.abiertaId });
     }
     throw new Repetir();
+  }
+  // Fable 3, bajo el candado de la alumna (como la decisión 14): un pago de una compra cerrada que quedó en seguimiento
+  // después del paso 1 (su `cancelarCobroDe` no se confirmó) se pregunta repitiendo; uno que el paso 1 ya resolvió y volvió
+  // a quedar marcado: no se sabe si se cobró y no empieza otra.
+  for (const x of await enSeguimientoDe(tx, studentId, now)) {
+    if (!previo.cerradasConsultadas.includes(x.id)) throw new Repetir();
+    no({ ok: false, motivo: 'confirmando', saleId: x.saleId });
   }
 
   // Antes de escribir nada.
@@ -436,6 +470,13 @@ export async function empezarCompra(db: Db, studentId: string, pedido: PedidoCom
     const abierta = await compraAbiertaDe(db, studentId);
     // La misma, abierta y con tiempo: esa, aunque su lugar ya no esté; sin preguntar, sin cancelar y sin apartar otra vez.
     if (abierta && esLaMisma(abierta, p) && abierta.expiresAt && abierta.expiresAt > now) return abrirCobro(db, abierta.id, now, opts);
+    // Fable 3 (respuesta del usuario del 2026-12-20): con un pago de una compra ya cerrada todavía confirmándose, no empieza
+    // otra; la lleva a la que se confirma (caso 4). Se pregunta antes, fuera de toda transacción: pagado, `ya_pagada`;
+    // muerto, o cancelado con la pasarela confirmándolo, ya puede empezar otra.
+    const enCurso = await enSeguimientoDe(db, studentId, now);
+    const sinResolver = await resolverVencidos(db, enCurso, now, opts);
+    if (sinResolver) return sinResolver;
+    const cerradasConsultadas = enCurso.map((x) => x.id);
     let pagoConsultado: string | null = null;
     let vencidosConsultados: string[] = [];
     if (abierta) {
@@ -443,7 +484,7 @@ export async function empezarCompra(db: Db, studentId: string, pedido: PedidoCom
       if (anterior.resultado) return anterior.resultado;
       ({ pagoConsultado, vencidosConsultados } = anterior);
     }
-    const previo: Previo = { abiertaId: abierta?.id ?? null, pagoConsultado, vencidosConsultados, lugar: await lugarApartadoDe(db, studentId) };
+    const previo: Previo = { abiertaId: abierta?.id ?? null, pagoConsultado, vencidosConsultados, cerradasConsultadas, lugar: await lugarApartadoDe(db, studentId) };
     let hecho: Creada;
     try {
       hecho = await inBookingTx(db, (tx) => crearTx(tx, studentId, p, previo, now));

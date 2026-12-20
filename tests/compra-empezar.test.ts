@@ -807,6 +807,145 @@ describe('empezarCompra: la anterior con un pago vencido sin confirmar (revisió
   });
 });
 
+// Fable 3 (F1), respuesta del usuario del 2026-12-20: con la compra anterior ya cerrada y un pago suyo `vencido` marcado
+// (el banco verifica o la pasarela calla), no empieza otra: la lleva a la que se confirma, como el caso 4. Mientras dure el
+// seguimiento de ese pago (24 h desde la hora de su venta); pagado → ya_pagada; muerto o cancelado confirmado → sigue.
+describe('empezarCompra: la anterior cerrada con un pago vencido todavía confirmándose (Fable 3, caso 4)', () => {
+  /** Una compra que venció (o se canceló) hace `haceMin` minutos desde su creación, con su pago vencido y marcado `quedo`. */
+  async function cerradaConfirmandose(quedo: 'en_proceso' | 'sin_respuesta' | 'no_pagado' | null, o: { haceMin?: number; status?: 'vencida' | 'cancelada' } = {}) {
+    const antes = new Date(now.getTime() - (o.haceMin ?? 40) * MIN);
+    const vieja = await compraDePrueba(db, { studentId: ana, typeKey: '3', now: antes, status: o.status ?? 'vencida', pendiente: { referencia: 'ch_v' } });
+    await db.update(payment).set({ status: 'vencido', closedAt: vieja.expiresAt, gatewayState: quedo }).where(eq(payment.id, vieja.paymentId));
+    return vieja;
+  }
+
+  it.each([
+    ['en_proceso', 'la pasarela sigue diciendo en proceso', async () => cobroEs({ estado: 'en_proceso', referencia: 'ch_v' })],
+    ['sin_respuesta', 'la pasarela no contesta', async () => Promise.reject(new PasarelaLentaError(10_000))],
+  ] as const)('marcado %s y %s: confirmando con la anterior, y no nace otra', async (quedo, _que, contesta) => {
+    const vieja = await cerradaConfirmandose(quedo);
+    const pasarela = nuevoConductorFalso();
+    pasarela.consultarCobro.mockImplementation(contesta);
+    const p = await pedido('12');
+    expect(await empezarCompra(db, ana, p, now, { conductor: pasarela })).toEqual({ ok: false, motivo: 'confirmando', saleId: vieja.saleId });
+    expect(pasarela.consultarCobro).toHaveBeenCalledWith({ referencia: 'ch_v', pagoId: vieja.paymentId });
+    expect(await ventaDe(p.ventaId)).toBeUndefined();
+    expect(pasarela.crearCobro).not.toHaveBeenCalled();
+    expect(pasarela.cancelarCobro).not.toHaveBeenCalled();
+    expect(await pagosDe(vieja.saleId)).toEqual([expect.objectContaining({ status: 'vencido', gatewayState: quedo })]);
+  });
+
+  it('también con la anterior cancelada (su cancelación sin confirmar al empezar la siguiente)', async () => {
+    const vieja = await cerradaConfirmandose('sin_respuesta', { status: 'cancelada', haceMin: 5 });
+    const pasarela = nuevoConductorFalso();
+    pasarela.consultarCobro.mockResolvedValue(cobroEs({ estado: 'en_proceso', referencia: 'ch_v' }));
+    const p = await pedido('12');
+    expect(await empezarCompra(db, ana, p, now, { conductor: pasarela })).toEqual({ ok: false, motivo: 'confirmando', saleId: vieja.saleId });
+    expect(await ventaDe(p.ventaId)).toBeUndefined();
+  });
+
+  it('la consulta lo da pagado: lo aplica y ya_pagada con la anterior, sin empezar otra', async () => {
+    const vieja = await cerradaConfirmandose('en_proceso');
+    const pasarela = nuevoConductorFalso();
+    pasarela.consultarCobro.mockResolvedValue(cobroEs({ estado: 'pagado', referencia: 'ch_v', montoCents: vieja.totalCents, moneda: 'MXN', cobradoEn: now }));
+    const p = await pedido('12');
+    expect(await empezarCompra(db, ana, p, now, { conductor: pasarela })).toEqual({ ok: false, motivo: 'ya_pagada', saleId: vieja.saleId });
+    expect(await pagosDe(vieja.saleId)).toEqual([expect.objectContaining({ status: 'pagado' })]);
+    expect(await ventaDe(p.ventaId)).toBeUndefined();
+  });
+
+  it('vivo y la pasarela confirma su cancelación: la marca se va y ya empieza la nueva', async () => {
+    const vieja = await cerradaConfirmandose('sin_respuesta');
+    const pasarela = nuevoConductorFalso();
+    pasarela.consultarCobro.mockResolvedValue(cobroEs({ estado: 'pendiente', referencia: 'ch_v' }));
+    const p = await pedido('12');
+    expect(await empezarCompra(db, ana, p, now, { conductor: pasarela })).toEqual({ ok: true, saleId: p.ventaId, abierta: true });
+    expect(pasarela.cancelarCobro.mock.calls.map(([ref]) => ref)).toEqual(['ch_v']);
+    expect(await pagosDe(vieja.saleId)).toEqual([expect.objectContaining({ status: 'vencido', gatewayState: 'no_pagado' })]);
+  });
+
+  it('vivo y su cancelación sin confirmar: confirmando, queda marcado y no nace otra', async () => {
+    const vieja = await cerradaConfirmandose('sin_respuesta');
+    const pasarela = nuevoConductorFalso();
+    pasarela.consultarCobro.mockResolvedValue(cobroEs({ estado: 'pendiente', referencia: 'ch_v' }));
+    pasarela.cancelarCobro.mockResolvedValue(false);
+    const p = await pedido('12');
+    expect(await empezarCompra(db, ana, p, now, { conductor: pasarela })).toEqual({ ok: false, motivo: 'confirmando', saleId: vieja.saleId });
+    expect(await pagosDe(vieja.saleId)).toEqual([expect.objectContaining({ status: 'vencido', gatewayState: 'sin_respuesta' })]);
+    expect(await ventaDe(p.ventaId)).toBeUndefined();
+  });
+
+  it('ya muerto allá: no pide cancelarlo, la marca se va y ya empieza la nueva', async () => {
+    const vieja = await cerradaConfirmandose('en_proceso');
+    const pasarela = nuevoConductorFalso();
+    pasarela.consultarCobro.mockResolvedValue(cobroEs({ estado: 'fallido', codigoFallo: 'fondos', referencia: 'ch_v' }));
+    const p = await pedido('12');
+    expect((await empezarCompra(db, ana, p, now, { conductor: pasarela })).ok).toBe(true);
+    expect(pasarela.cancelarCobro).not.toHaveBeenCalled();
+    expect(await pagosDe(vieja.saleId)).toEqual([expect.objectContaining({ status: 'vencido', gatewayState: 'rechazado' })]);
+  });
+
+  it('pasadas las 24 horas de su seguimiento ya no cuenta: no pregunta y empieza la nueva', async () => {
+    const vieja = await cerradaConfirmandose('sin_respuesta', { haceMin: 30 + 24 * 60 + 1 });
+    const pasarela = nuevoConductorFalso();
+    const p = await pedido('12');
+    expect(await empezarCompra(db, ana, p, now, { conductor: pasarela })).toEqual({ ok: true, saleId: p.ventaId, abierta: true });
+    expect(pasarela.consultarCobro).not.toHaveBeenCalled();
+    expect(await pagosDe(vieja.saleId)).toEqual([expect.objectContaining({ status: 'vencido', gatewayState: 'sin_respuesta' })]);
+  });
+
+  it('un vencido sin marca (su cancelación confirmada) no cuenta: no pregunta y empieza la nueva', async () => {
+    await cerradaConfirmandose('no_pagado');
+    const pasarela = nuevoConductorFalso();
+    const p = await pedido('12');
+    expect((await empezarCompra(db, ana, p, now, { conductor: pasarela })).ok).toBe(true);
+    expect(pasarela.consultarCobro).not.toHaveBeenCalled();
+  });
+
+  // Bajo candado (como la decisión 14): entre el paso 1 y la transacción, el pago de la vencida queda marcado (su
+  // `cancelarCobroDe` no se confirmó). La transacción lo ve, repite el paso 1, pregunta por él y no empieza otra.
+  it('queda marcado después del paso 1: se repite, pregunta por él y sale confirmando', async () => {
+    const vieja = await cerradaConfirmandose(null);
+    const abierta = await compraDePrueba(db, { studentId: ana, typeKey: 'ilimitado', now: new Date(now.getTime() - MIN), pendiente: { referencia: 'ch_a' } });
+    const pasarela = nuevoConductorFalso();
+    pasarela.consultarCobro.mockImplementation(async (q) => {
+      if (q.pagoId === vieja.paymentId) return cobroEs({ estado: 'en_proceso', referencia: 'ch_v' });
+      await db.update(payment).set({ gatewayState: 'sin_respuesta' }).where(eq(payment.id, vieja.paymentId));
+      return cobroEs({ estado: 'pendiente', referencia: 'ch_a' });
+    });
+    const p = await pedido('12');
+    expect(await empezarCompra(db, ana, p, now, { conductor: pasarela })).toEqual({ ok: false, motivo: 'confirmando', saleId: vieja.saleId });
+    expect(await ventaDe(p.ventaId)).toBeUndefined();
+    expect(await ventaDe(abierta.saleId)).toMatchObject({ status: 'abierta' });
+  });
+
+  // El paso 1 ya lo resolvió (cancelado allá) y vuelve a quedar marcado antes del candado: no se repite (ya se preguntó
+  // por él), no se sabe si se cobró y no empieza otra.
+  it('el paso 1 lo resolvió y vuelve a quedar marcado antes del candado: confirmando', async () => {
+    const vieja = await cerradaConfirmandose('sin_respuesta');
+    const abierta = await compraDePrueba(db, { studentId: ana, typeKey: 'ilimitado', now: new Date(now.getTime() - MIN), pendiente: { referencia: 'ch_a' } });
+    const pasarela = nuevoConductorFalso();
+    pasarela.consultarCobro.mockImplementation(async (q) => {
+      if (q.pagoId === vieja.paymentId) return cobroEs({ estado: 'pendiente', referencia: 'ch_v' });
+      await db.update(payment).set({ gatewayState: 'sin_respuesta' }).where(eq(payment.id, vieja.paymentId));
+      return cobroEs({ estado: 'pendiente', referencia: 'ch_a' });
+    });
+    const p = await pedido('12');
+    expect(await empezarCompra(db, ana, p, now, { conductor: pasarela })).toEqual({ ok: false, motivo: 'confirmando', saleId: vieja.saleId });
+    expect(pasarela.consultarCobro).toHaveBeenCalledTimes(2); // una vuelta: sin Repetir
+    expect(await ventaDe(p.ventaId)).toBeUndefined();
+    expect(await ventaDe(abierta.saleId)).toMatchObject({ status: 'abierta' });
+  });
+
+  it('otra compra abierta igual y con tiempo sigue siendo esa misma (no empieza otra)', async () => {
+    await cerradaConfirmandose('sin_respuesta');
+    const pasarela = nuevoConductorFalso();
+    const misma = await compraDePrueba(db, { studentId: ana, typeKey: '12', now: new Date(now.getTime() - MIN), pendiente: { referencia: 'ch_a' } });
+    expect(await empezarCompra(db, ana, await pedido('12'), now, { conductor: pasarela })).toEqual({ ok: true, saleId: misma.saleId, abierta: true });
+    expect(pasarela.consultarCobro).not.toHaveBeenCalled();
+  });
+});
+
 describe('empezarCompra: lo que sumó la revisión de K2', () => {
   it.each(['cancelada', 'vencida'] as const)('el ventaId de una compra %s: la misma, con abierta false y sin pedir cobro', async (status) => {
     const pasarela = nuevoConductorFalso();

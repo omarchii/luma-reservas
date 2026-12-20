@@ -145,3 +145,65 @@ describe('consultarPago con un pago que vence a media pregunta (decisión 16)', 
     ]);
   });
 });
+
+// Fable 3 (F1), respuesta del usuario del 2026-12-20, en Postgres real con dos aparatos a la vez: con la compra anterior
+// vencida y un pago suyo vencido todavía confirmándose, ninguna de las dos empieza otra; las dos llevan a la que se confirma.
+describe('dos aparatos a la vez con la anterior vencida y su pago confirmándose (Fable 3, caso 4)', () => {
+  /** Una compra que venció hace 10 minutos, con su pago vencido y marcado `quedo` (null: su cancelación aún sin anotar). */
+  async function vencida(ana: string, now: Date, quedo: 'en_proceso' | 'sin_respuesta' | null) {
+    const vieja = await compraDePrueba(ctx.db, { studentId: ana, typeKey: '3', now: new Date(now.getTime() - 40 * 60_000), status: 'vencida', pendiente: { referencia: `ch_fable3_${randomUUID().slice(0, 8)}` } });
+    await ctx.db.update(payment).set({ status: 'vencido', closedAt: vieja.expiresAt, gatewayState: quedo }).where(eq(payment.id, vieja.paymentId));
+    return vieja;
+  }
+  const ventasNuevas = (ana: string, viejaId: string) =>
+    ctx.db.select({ id: sale.id }).from(sale).where(eq(sale.studentId, ana)).then((xs) => xs.filter((x) => x.id !== viejaId));
+
+  it('marcado en proceso: las dos dicen confirmando con la anterior y no nace ninguna venta', async () => {
+    const ana = await makeStudent(ctx.db, 'Ana');
+    const now = new Date();
+    const vieja = await vencida(ana, now, 'en_proceso');
+    const pasarela = nuevoConductorFalso();
+    pasarela.consultarCobro.mockResolvedValue(cobroEs({ estado: 'en_proceso', referencia: vieja.referencia }));
+    const pa = await pedido('12');
+    const pb = await pedido('ilimitado');
+    // Las dos esperan el candado del pago en la consulta (`consultarPago` lo bloquea para anotar) y salen juntas.
+    const r = await overlap((tx) => tx.select({ id: payment.id }).from(payment).where(eq(payment.id, vieja.paymentId)).for('update'), [
+      () => empezarCompra(ctx.newDb(), ana, pa, now, { conductor: pasarela }),
+      () => empezarCompra(ctx.newDb(), ana, pb, now, { conductor: pasarela }),
+    ]);
+    expect(r.map(valor)).toEqual([
+      { ok: false, motivo: 'confirmando', saleId: vieja.saleId },
+      { ok: false, motivo: 'confirmando', saleId: vieja.saleId },
+    ]);
+    expect(await ventasNuevas(ana, vieja.saleId)).toEqual([]);
+    expect(pasarela.crearCobro).not.toHaveBeenCalled();
+  });
+
+  // El candado y la relectura (como la decisión 14): las dos pasan el paso 1 sin nada marcado y esperan a la alumna;
+  // mientras, el pago de la vencida queda marcado (su cancelación no se confirmó). Bajo candado lo ven, repiten el paso 1,
+  // preguntan por él y ninguna empieza otra.
+  it('queda marcado mientras las dos esperan el candado de la alumna: las dos repiten, preguntan y dicen confirmando', async () => {
+    const ana = await makeStudent(ctx.db, 'Ana');
+    const now = new Date();
+    const vieja = await vencida(ana, now, null);
+    const pasarela = nuevoConductorFalso();
+    pasarela.consultarCobro.mockResolvedValue(cobroEs({ estado: 'en_proceso', referencia: vieja.referencia }));
+    const pa = await pedido('12');
+    const pb = await pedido('ilimitado');
+    const marcaMientras = async (tx: Tx) => {
+      await holdStudent(ana)(tx);
+      await tx.update(payment).set({ gatewayState: 'sin_respuesta' }).where(eq(payment.id, vieja.paymentId));
+    };
+    const r = await overlap(marcaMientras, [
+      () => empezarCompra(ctx.newDb(), ana, pa, now, { conductor: pasarela }),
+      () => empezarCompra(ctx.newDb(), ana, pb, now, { conductor: pasarela }),
+    ]);
+    expect(r.map(valor)).toEqual([
+      { ok: false, motivo: 'confirmando', saleId: vieja.saleId },
+      { ok: false, motivo: 'confirmando', saleId: vieja.saleId },
+    ]);
+    expect(await ventasNuevas(ana, vieja.saleId)).toEqual([]);
+    expect(pasarela.consultarCobro).toHaveBeenCalledTimes(2);
+    expect(pasarela.crearCobro).not.toHaveBeenCalled();
+  });
+});

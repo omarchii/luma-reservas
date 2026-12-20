@@ -1,5 +1,5 @@
 import { and, asc, eq, gt, inArray, isNotNull, isNull, lte, or, sql } from 'drizzle-orm';
-import type { Db } from '@/db';
+import type { Db, DbOrTx } from '@/db';
 import { gatewayEvent, moneyReview, payment, paymentHold, refund, sale, systemState, type Provider } from '@/db/schema';
 import { alumnaOrigin } from '@/lib/alumna/host';
 import { logAudit } from '@/lib/audit';
@@ -98,15 +98,27 @@ async function hayQueEsperar(
       esperar ||= enGracia;
     }
   }
-  if (!esperar && enGracia && opts.conVencidos) {
-    const [enElAire] = await db
-      .select({ id: payment.id })
-      .from(payment)
-      .where(and(eq(payment.saleId, saleId), eq(payment.status, 'vencido'), inArray(payment.gatewayState, ['en_proceso', 'sin_respuesta'])))
-      .limit(1);
-    if (enElAire) esperar = true;
-  }
+  if (!esperar && enGracia && opts.conVencidos && (await tieneVencidoEnElAire(db, saleId))) esperar = true;
   return esperar;
+}
+
+/**
+ * Un pago `vencido` cuya cancelación la pasarela no confirmó (marcado `en_proceso` o `sin_respuesta`): puede entrar
+ * todavía (decisiones 14 y 17).
+ */
+export const vencidoEnElAire = () => and(eq(payment.status, 'vencido'), inArray(payment.gatewayState, ['en_proceso', 'sin_respuesta']));
+
+/**
+ * Decisión 17: ¿tiene esta venta un pago vencido en el aire? El lugar en cero le da su gracia sin preguntar (lo consulta
+ * `seguimiento`). Lo usan `lugares` (con `conVencidos`) y `revisarCompra` (Fable 5, F1).
+ */
+export async function tieneVencidoEnElAire(db: DbOrTx, saleId: string): Promise<boolean> {
+  const [enElAire] = await db
+    .select({ id: payment.id })
+    .from(payment)
+    .where(and(eq(payment.saleId, saleId), vencidoEnElAire()))
+    .limit(1);
+  return !!enElAire;
 }
 
 /** `vencer`: ventas abiertas con `expires_at` pasado (spec §7; S5: por su propia hora, nunca con un lugar). */
@@ -216,6 +228,13 @@ export const SEGUIR_CADA_MS = 10 * MIN;
 export const SEGUIR_HASTA_MS = DIA;
 
 /**
+ * Un pago que `seguimiento` todavía sigue (sin su paso de cada 10 minutos): vencido en el aire, de pasarela y dentro de
+ * las 24 horas desde la hora de su venta. Pide `sale` unida al pago. Lo usa también `empezarCompra` (Fable 3, respuesta
+ * del usuario del 2026-12-20): mientras su compra anterior tenga uno así, no empieza otra.
+ */
+export const enSeguimiento = (now: Date) => and(vencidoEnElAire(), isNotNull(payment.provider), gt(sale.expiresAt, new Date(now.getTime() - SEGUIR_HASTA_MS)));
+
+/**
  * `seguimiento` (spec 3b, §6.6): todo pago `vencido` marcado `en_proceso` o `sin_respuesta` (no solo el último de su venta,
  * decisión 14), cada 10 minutos hasta 24 horas desde la hora de su venta. Se consulta con `consultarVencido` (decisión 15):
  * lo pagado lo aplica, un cobro vivo lo cancela allá y lo que la pasarela no confirma lo deja marcado. Pasadas las 24 horas
@@ -232,10 +251,7 @@ async function seguirCobros(db: Db, now: Date): Promise<number> {
     .innerJoin(sale, eq(sale.id, payment.saleId))
     .where(
       and(
-        eq(payment.status, 'vencido'),
-        isNotNull(payment.provider),
-        inArray(payment.gatewayState, ['en_proceso', 'sin_respuesta']),
-        gt(sale.expiresAt, new Date(now.getTime() - SEGUIR_HASTA_MS)),
+        enSeguimiento(now),
         or(isNull(payment.checkedAt), lte(payment.checkedAt, new Date(now.getTime() - SEGUIR_CADA_MS))),
         // Como en `vencer` y `lugares`: una consulta pagada que no se pudo aplicar (su fila `consulta:<pagoId>` sin
         // `processed_at`) la vuelve a aplicar el paso `avisos`, con sus esperas. Su `checked_at` no avanza (`consultarPago`
