@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, gt, inArray, ne } from 'drizzle-orm';
 import type { DbOrTx, Tx } from '@/db';
-import { booking, paymentHold, reformer, waitlistEntry, type HoldCloseReason } from '@/db/schema';
+import { booking, paymentHold, reformer, sale, waitlistEntry, type HoldCloseReason } from '@/db/schema';
 import { PlaceTakenError, lockClass, takenReformers } from '@/lib/booking/core';
 import { HOLDING, bookingWindow } from '@/lib/booking/decide';
 import { diasAbiertos } from '@/lib/booking/dias-abiertos';
@@ -39,6 +39,7 @@ async function lugarBloqueado(tx: Tx, holdId: string): Promise<LugarApartado | n
  * (revisión del plan, hallazgo 7).
  */
 async function reformerLibre(tx: Tx, classId: string, reformerId: string): Promise<boolean> {
+  if (!isUuid(reformerId)) return false;
   const [r] = await tx.select({ inUse: reformer.inUse }).from(reformer).where(eq(reformer.id, reformerId));
   if (!r?.inUse) return false;
   return !(await takenReformers(tx, [classId])).get(classId)!.has(reformerId);
@@ -69,11 +70,33 @@ async function ofrecerLoQueDeja(tx: Tx, classId: string, now: Date): Promise<voi
 }
 
 /**
+ * Desde cuándo corren sus minutos en esa clase (spec 3b §5.3; decisión 10 de la sesión 1): el primero de sus lugares en
+ * esa clase creados después de su último `usado` ahí (sin `usado`, de todos). Lo que soltó antes de pagar no cuenta tras
+ * pagar; los que cerró el estudio sí cuentan (no acabaron `usado`). null si no hay ninguno: corren desde ahora.
+ */
+async function primerLugarDesde(tx: Tx, studentId: string, classId: string): Promise<Date | null> {
+  const deEllaAhi = and(eq(paymentHold.classId, classId), eq(paymentHold.studentId, studentId));
+  const [ultimoUsado] = await tx
+    .select({ createdAt: paymentHold.createdAt })
+    .from(paymentHold)
+    .where(and(deEllaAhi, eq(paymentHold.status, 'usado')))
+    .orderBy(desc(paymentHold.createdAt))
+    .limit(1);
+  const [primero] = await tx
+    .select({ createdAt: paymentHold.createdAt })
+    .from(paymentHold)
+    .where(and(deEllaAhi, ne(paymentHold.status, 'usado'), ultimoUsado ? gt(paymentHold.createdAt, ultimoUsado.createdAt) : undefined))
+    .orderBy(asc(paymentHold.createdAt))
+    .limit(1);
+  return primero?.createdAt ?? null;
+}
+
+/**
  * Aparta un lugar para la venta, con la clase y la alumna ya bloqueadas (spec 3 §9). null si no se puede: la clase no está
  * programada, ya no empieza a la hora que ella vio (`vistaA`: la movieron; spec 3b §5.7, «nunca queda reservada a una
  * hora que no aceptó») o su reserva no está abierta, ella ya tiene reserva u oferta viva en esa clase, el reformer no está
  * en uso o no está libre (con las ofertas vencidas ya vencidas, como `bookTx`), o su tiempo ya pasó (`venceLugar` con su
- * primer lugar en esa clase, sin los `usado`: casos 17 y 18). Si ella ya tiene un lugar apartado es un error de programa:
+ * primer lugar en esa clase desde su último `usado` ahí: casos 17 y 18, `primerLugarDesde`). Si ella ya tiene un lugar apartado es un error de programa:
  * se pasa con `pasarLugarTx` o se cierra antes (uno a la vez, spec 3b §5.4).
  */
 export async function apartarLugarTx(
@@ -96,14 +119,8 @@ export async function apartarLugarTx(
   await expireDueOffers(tx, cls, rules, now);
   if (await yaTieneLugar(tx, input.studentId, cls.id, now)) return null;
   if (!(await reformerLibre(tx, cls.id, input.reformerId))) return null;
-  const [primero] = await tx
-    .select({ createdAt: paymentHold.createdAt })
-    .from(paymentHold)
-    .where(and(eq(paymentHold.classId, cls.id), eq(paymentHold.studentId, input.studentId), ne(paymentHold.status, 'usado')))
-    .orderBy(asc(paymentHold.createdAt))
-    .limit(1);
   const expiresAt = venceLugar({
-    primerCreadoEn: primero?.createdAt ?? now,
+    primerCreadoEn: (await primerLugarDesde(tx, input.studentId, cls.id)) ?? now,
     minutosApartado: input.minutosApartado,
     cierreReserva: new Date(cls.startsAt.getTime() - rules.cierraMinutos * MIN),
   });
@@ -132,11 +149,14 @@ export async function cerrarLugarTx(tx: Tx, holdId: string, cierre: { status: 'v
 /**
  * El lugar pasa a la compra nueva en la misma clase (spec 3b §5.4): cierra el viejo (`soltado`, `otra_compra`, sin
  * ofrecerlo: nunca queda libre en medio) y aparta el nuevo con la misma hora de vencimiento. Si cambió de reformer, el
- * nuevo tiene que estar libre (si no, `PlaceTakenError`, que K2 traduce a `lugar_tomado`) y el que deja se ofrece.
+ * nuevo tiene que estar libre (si no, `PlaceTakenError`, que K2 traduce a `lugar_tomado`) y el que deja se ofrece. Que la
+ * venta nueva no sea de la misma alumna es un error de programa.
  */
 export async function pasarLugarTx(tx: Tx, input: { holdId: string; saleId: string; reformerId: string }, now: Date): Promise<LugarApartado> {
   const viejo = await lugarBloqueado(tx, input.holdId);
   if (!viejo || viejo.status !== 'apartado') throw new Error('El lugar que se pasa a otra compra ya no está apartado.');
+  const [venta] = isUuid(input.saleId) ? await tx.select({ studentId: sale.studentId }).from(sale).where(eq(sale.id, input.saleId)) : [];
+  if (venta?.studentId !== viejo.studentId) throw new Error('La compra a la que se pasa el lugar es de otra alumna (o no existe).');
   const cambia = input.reformerId !== viejo.reformerId;
   if (cambia) {
     // Como al apartar: las ofertas vencidas se vencen antes de contar (el mismo candado de la clase que ya tomó `lugarBloqueado`).
@@ -152,10 +172,17 @@ export async function pasarLugarTx(tx: Tx, input: { holdId: string; saleId: stri
   return nuevo;
 }
 
-/** El lugar se vuelve reserva: `usado` con su `booking_id`. Si ya no está apartado es un error de programa (N1 lo revisa antes). */
+/**
+ * El lugar se vuelve reserva: `usado` con su `booking_id`. Si ya no está apartado, o la reserva no es de ella, de esa clase
+ * y de ese reformer, es un error de programa (N1 lo revisa antes).
+ */
 export async function usarLugarTx(tx: Tx, holdId: string, bookingId: string, now: Date): Promise<void> {
   const h = await lugarBloqueado(tx, holdId);
   if (!h || h.status !== 'apartado') throw new Error('El lugar ya no está apartado: no se puede volver reserva.');
+  const [b] = isUuid(bookingId)
+    ? await tx.select({ studentId: booking.studentId, classId: booking.classId, reformerId: booking.reformerId }).from(booking).where(eq(booking.id, bookingId))
+    : [];
+  if (!b || b.studentId !== h.studentId || b.classId !== h.classId || b.reformerId !== h.reformerId) throw new Error('La reserva no es de ese lugar: otra alumna, clase o reformer.');
   await tx.update(paymentHold).set({ status: 'usado', bookingId, closedAt: now }).where(eq(paymentHold.id, h.id));
 }
 

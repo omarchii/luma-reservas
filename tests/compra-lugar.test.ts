@@ -171,6 +171,39 @@ describe('apartar un lugar (spec 3b §5.2 y §5.3)', () => {
     const otraVezA = await apartar(await compradora('', ana.studentId), R(0), mas(6));
     expect(otraVezA!.expiresAt).toEqual(mas(10));
   });
+
+  it('decisión 10: tras pagar un lugar, volver a comprar esa clase da sus minutos completos (cuentan solo los de después de su último usado)', async () => {
+    const ana = await compradora('Ana');
+    const pkg = await grantPackage(db, SISTEMA, { studentId: ana.studentId, typeKey: '12' }, NOW);
+    const h = await apartar(ana, R(0));
+    // Cambió de paquete: el lugar pasa a la compra nueva (el viejo queda soltado/otra_compra) y esa sí se paga.
+    const nueva = await compradora('', ana.studentId);
+    const p = await inBookingTx(db, (tx) => pasarLugarTx(tx, { holdId: h!.id, saleId: nueva.saleId, reformerId: R(0) }, mas(2)));
+    const bookingId = await inBookingTx(db, async (tx) => {
+      const [b] = await tx.insert(booking).values({ studentId: ana.studentId, classId: clase, reformerId: R(0), packageId: pkg, createdAt: mas(3), updatedAt: mas(3) }).returning({ id: booking.id });
+      await usarLugarTx(tx, p.id, b.id, mas(3));
+      return b.id;
+    });
+    await cancelBooking(db, alumna(ana.studentId), { studentId: ana.studentId, bookingId }, mas(20));
+    const otraVez = await apartar(await compradora('', ana.studentId), R(0), mas(30));
+    expect(otraVez!.expiresAt).toEqual(mas(40));
+    // Y después de ese, salir y volver sin pagar sigue sin dar más tiempo.
+    expect(await cerrar(otraVez!.id, mas(32), { status: 'soltado', reason: 'otra_compra', ofrecer: true })).toBe(true);
+    const terceraVez = await apartar(await compradora('', ana.studentId), R(0), mas(35));
+    expect(terceraVez!.expiresAt).toEqual(mas(40));
+  });
+
+  it('los lugares que cerró el estudio siguen contando desde la primera vez', async () => {
+    const ana = await compradora('Ana');
+    const h = await apartar(ana, R(0));
+    expect(await cerrar(h!.id, mas(3), { status: 'soltado', reason: 'reformer_fuera', ofrecer: false })).toBe(true);
+    const otraVez = await apartar(await compradora('', ana.studentId), R(1), mas(4));
+    expect(otraVez!.expiresAt).toEqual(mas(10));
+  });
+
+  it('un reformer que no es UUID no está libre (sin error de la base)', async () => {
+    expect(await apartar(await compradora('Ana'), 'no-es-uuid')).toBeNull();
+  });
 });
 
 describe('el suyo no cuenta como ocupado para ella; para las demás, sí', () => {
@@ -276,6 +309,64 @@ describe('cerrar, pasar y usar un lugar', () => {
     expect(mensajeDe(err)).toContain('Alguien acaba de tomar ese lugar.');
     expect((await lugarDe(h!.id)).status).toBe('apartado');
     expect(await lugarDeVenta(db, nueva.saleId)).toBeNull();
+  });
+
+  it('pasar a un reformer cuya oferta ya venció, sin nadie en la fila: pasa (las ofertas vencidas se vencen antes; hallazgo 7)', async () => {
+    const ana = await compradora('Ana');
+    const h = await apartar(ana, R(0));
+    const cris = await makeStudent(db, 'Cris');
+    await db.insert(waitlistEntry).values({ classId: clase, studentId: cris, status: 'ofrecida', reformerId: R(1), offeredAt: mas(-40), offerExpiresAt: mas(-10) });
+    const nueva = await compradora('', ana.studentId);
+    const p = await inBookingTx(db, (tx) => pasarLugarTx(tx, { holdId: h!.id, saleId: nueva.saleId, reformerId: R(1) }, mas(2)));
+    expect(p).toMatchObject({ status: 'apartado', reformerId: R(1), saleId: nueva.saleId });
+    const [deCris] = await db.select().from(waitlistEntry).where(eq(waitlistEntry.studentId, cris));
+    expect(deCris.status).not.toBe('ofrecida');
+  });
+
+  it('pasar a un reformer cuya oferta venció con otra esperando: «lugar tomado» y el lugar es de la fila (hallazgo 7)', async () => {
+    const ana = await compradora('Ana');
+    const h = await apartar(ana, R(0));
+    for (let i = 2; i <= 4; i++) await reservada(`B${i}`, R(i));
+    const cris = await makeStudent(db, 'Cris');
+    await db.insert(waitlistEntry).values({ classId: clase, studentId: cris, status: 'ofrecida', reformerId: R(1), offeredAt: mas(-40), offerExpiresAt: mas(-10) });
+    const dani = await makeStudent(db, 'Dani');
+    await grantPackage(db, SISTEMA, { studentId: dani, typeKey: '12' }, NOW);
+    await joinWaitlist(db, alumna(dani), { studentId: dani, classId: clase }, mas(-30));
+    const nueva = await compradora('', ana.studentId);
+    // El error deshace la transacción (K2 la responde como `lugar_tomado`): se mira dentro, antes de que se deshaga.
+    const visto = await inBookingTx(db, async (tx) => {
+      const err = await pasarLugarTx(tx, { holdId: h!.id, saleId: nueva.saleId, reformerId: R(1) }, mas(2)).catch((e: unknown) => e);
+      const [deDani] = await tx.select().from(waitlistEntry).where(eq(waitlistEntry.studentId, dani));
+      return { err, deDani };
+    });
+    expect(mensajeDe(visto.err)).toContain('Alguien acaba de tomar ese lugar.');
+    expect(visto.deDani).toMatchObject({ status: 'ofrecida', reformerId: R(1) });
+  });
+
+  it('pasar a una venta de otra alumna es un error de programa', async () => {
+    const ana = await compradora('Ana');
+    const h = await apartar(ana, R(0));
+    const deBety = await compradora('Bety');
+    await expect(inBookingTx(db, (tx) => pasarLugarTx(tx, { holdId: h!.id, saleId: deBety.saleId, reformerId: R(0) }, mas(2)))).rejects.toThrow('otra alumna');
+    expect((await lugarDe(h!.id)).status).toBe('apartado');
+  });
+
+  it('usar el lugar con una reserva que no es suya, de esa clase y de ese reformer es un error de programa', async () => {
+    const ana = await compradora('Ana');
+    const pkg = await grantPackage(db, SISTEMA, { studentId: ana.studentId, typeKey: '12' }, NOW);
+    const h = await apartar(ana, R(0));
+    const otraClase = await makeClass(db, studio, '2026-12-22', '19:00');
+    const bety = await reservada('Bety', R(1));
+    const ajena = async (values: { studentId: string; classId: string; reformerId: string; packageId: string }) =>
+      inBookingTx(db, async (tx) => {
+        const [b] = await tx.insert(booking).values({ ...values, createdAt: NOW, updatedAt: NOW }).returning({ id: booking.id });
+        await usarLugarTx(tx, h!.id, b.id, NOW);
+      });
+    await expect(inBookingTx(db, (tx) => usarLugarTx(tx, h!.id, bety.bookingId, NOW))).rejects.toThrow('no es de ese lugar');
+    await expect(ajena({ studentId: ana.studentId, classId: otraClase, reformerId: R(0), packageId: pkg })).rejects.toThrow('no es de ese lugar');
+    await expect(ajena({ studentId: ana.studentId, classId: clase, reformerId: R(2), packageId: pkg })).rejects.toThrow('no es de ese lugar');
+    await expect(inBookingTx(db, (tx) => usarLugarTx(tx, h!.id, '00000000-0000-4000-8000-000000000000', NOW))).rejects.toThrow('no es de ese lugar');
+    expect((await lugarDe(h!.id)).status).toBe('apartado');
   });
 
   it('usar el lugar: queda usado con su reserva; dos veces, no', async () => {

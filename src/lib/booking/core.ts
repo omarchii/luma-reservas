@@ -241,12 +241,13 @@ export async function availablePackage(
 }
 
 /**
- * Los reformers ocupados de cada clase: los de sus reservas en pie y los apartados por una oferta.
- * Es la única cuenta de lugares del sistema: la usan reservar (`freeReformers`), el horario y Elegir lugar (2c).
+ * Los reformers ocupados de cada clase: los de sus reservas en pie, los apartados por una oferta y los lugares apartados
+ * mientras alguien paga en línea (abajo).
+ * Es la cuenta de lugares que usan reservar (`freeReformers`), el horario y Elegir lugar (2c). El salón del panel
+ * (`equipo/dia.ts`) y los lugares al mover (`equipo/para-mover.ts`) llevan la suya.
  * Con `now`, una oferta vencida ya no aparta (para lo que solo lee y no puede vencerla); sin `now`, cuenta toda oferta
  * en pie (las operaciones vencen antes las suyas con `expireDueOffers`). Una oferta sin hora de vencimiento sigue
- * apartando también con `now`, porque `expireDueOffers` nunca la vence. El 3 suma aquí el lugar apartado mientras
- * paga (regla 14 de la spec).
+ * apartando también con `now`, porque `expireDueOffers` nunca la vence.
  * Con `soloReservas`, solo los de sus reservas en pie, sin las ofertas: sacar un reformer de uso lo usa para que una
  * reserva le gane el lugar a una oferta de la lista de espera (plan de la 2b, tarea 14; decidido por el usuario el
  * 2026-12-07). Nadie más lo pide: para reservar, una oferta sí aparta.
@@ -286,7 +287,7 @@ export async function takenReformers(
   return out;
 }
 
-/** Los reformers en uso que nadie tiene en esa clase: ni reservados ni apartados por una oferta. En orden. */
+/** Los reformers en uso que nadie tiene en esa clase: ni reservados, ni apartados por una oferta, ni apartados mientras alguien paga. En orden. */
 export async function freeReformers(db: DbOrTx, classId: string): Promise<{ id: string; number: number }[]> {
   const all = await db.select({ id: reformer.id, number: reformer.number }).from(reformer).where(eq(reformer.inUse, true)).orderBy(reformer.number);
   const taken = (await takenReformers(db, [classId])).get(classId)!;
