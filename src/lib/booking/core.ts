@@ -1,6 +1,6 @@
 import { and, eq, gt, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import type { Db, DbOrTx, Tx } from '@/db';
-import { booking, classSession, creditMovement, freezeRequest, reformer, student, studentNotification, studentPackage, teamMember, waitlistEntry } from '@/db/schema';
+import { booking, classSession, creditMovement, freezeRequest, paymentHold, reformer, student, studentNotification, studentPackage, teamMember, waitlistEntry } from '@/db/schema';
 import { kickDelivery } from '@/lib/avisos/empujon';
 import { CONCURRENT_CHANGE, UserFacingError, isConcurrencyFailure, isUniqueViolation } from '@/lib/errors';
 import { isUuid } from '@/lib/validation';
@@ -250,6 +250,9 @@ export async function availablePackage(
  * Con `soloReservas`, solo los de sus reservas en pie, sin las ofertas: sacar un reformer de uso lo usa para que una
  * reserva le gane el lugar a una oferta de la lista de espera (plan de la 2b, tarea 14; decidido por el usuario el
  * 2026-12-07). Nadie más lo pide: para reservar, una oferta sí aparta.
+ * Los lugares apartados mientras alguien paga en línea (`payment_hold`, spec 3b §5.5) cuentan por su estado, no por su
+ * hora: mientras sigan `apartado` nadie más los toma, aunque su tiempo haya pasado (puede haber un pago en camino; los
+ * cierran los relojes o `revisarCompra`). Con `soloReservas` no cuentan: una reserva les gana el lugar, como a una oferta.
  *
  * Caso pasajero, a propósito: con `now`, el horario deja de contar una oferta recién vencida y enseña ese lugar libre.
  * Pero si en esa clase hay alguien «esperando», `book` vence la oferta y le pasa el lugar a la siguiente de la fila
@@ -273,7 +276,13 @@ export async function takenReformers(
         .select({ classId: waitlistEntry.classId, reformerId: waitlistEntry.reformerId })
         .from(waitlistEntry)
         .where(and(inArray(waitlistEntry.classId, classIds), eq(waitlistEntry.status, 'ofrecida'), opts.now ? or(isNull(waitlistEntry.offerExpiresAt), gt(waitlistEntry.offerExpiresAt, opts.now)) : undefined));
-  for (const r of [...booked, ...held]) if (r.reformerId) out.get(r.classId)?.add(r.reformerId);
+  const pagando = opts.soloReservas
+    ? []
+    : await db
+        .select({ classId: paymentHold.classId, reformerId: paymentHold.reformerId })
+        .from(paymentHold)
+        .where(and(inArray(paymentHold.classId, classIds), eq(paymentHold.status, 'apartado')));
+  for (const r of [...booked, ...held, ...pagando]) if (r.reformerId) out.get(r.classId)?.add(r.reformerId);
   return out;
 }
 

@@ -1,6 +1,6 @@
 import { and, asc, eq, gt, inArray, like, lte, ne } from 'drizzle-orm';
 import type { Db, DbOrTx, Tx } from '@/db';
-import { classSession, reformer, student, studentNotification, waitlistEntry } from '@/db/schema';
+import { classSession, paymentHold, reformer, student, studentNotification, waitlistEntry } from '@/db/schema';
 import { isUuid } from '@/lib/validation';
 import { chooseReformer, classLabel, freeReformers, inBookingTx, loadPackages, lockClass, notifyStudent, usedThatDay, type ClassRow } from './core';
 import { bookingWindow, finOferta, modoEspera, pickPackageAfterHolds } from './decide';
@@ -21,6 +21,13 @@ export type EntryRow = typeof waitlistEntry.$inferSelect;
 async function couldTake(tx: Tx, studentId: string, cls: ClassRow, rules: BookingRules, now: Date): Promise<boolean> {
   const [who] = await tx.select({ active: student.active }).from(student).where(eq(student.id, studentId));
   if (!who?.active) return false;
+  // Quien tiene un lugar apartado en esta clase mientras paga ya tiene su lugar (spec 3b §5): la fila se la salta.
+  const [pagando] = await tx
+    .select({ id: paymentHold.id })
+    .from(paymentHold)
+    .where(and(eq(paymentHold.studentId, studentId), eq(paymentHold.classId, cls.id), eq(paymentHold.status, 'apartado')))
+    .limit(1);
+  if (pagando) return false;
   const holds = await tx
     .select({ localDate: classSession.localDate })
     .from(waitlistEntry)
@@ -222,7 +229,11 @@ export async function settleDueOffers(db: Db, classId: string, now: Date): Promi
   });
 }
 
-/** El reformer que se le apartó a la alumna en esa clase y que sigue en pie a `now`, o null si no tiene. */
+/**
+ * El reformer que se le apartó a la alumna en esa clase y que sigue en pie a `now`, o null si no tiene: el de su oferta de
+ * la lista de espera, o el de su lugar apartado mientras paga (spec 3b §5; cuenta por su estado, no por su hora). Las dos
+ * cosas no se juntan: no se aparta lugar a quien tiene oferta en esa clase, ni se le ofrece a quien tiene lugar apartado.
+ */
 export async function heldReformer(db: DbOrTx, studentId: string, classId: string, now: Date): Promise<{ id: string; number: number } | null> {
   const [row] = await db
     .select({ id: reformer.id, number: reformer.number })
@@ -238,7 +249,14 @@ export async function heldReformer(db: DbOrTx, studentId: string, classId: strin
       ),
     )
     .limit(1);
-  return row ?? null;
+  if (row) return row;
+  const [lugar] = await db
+    .select({ id: reformer.id, number: reformer.number })
+    .from(paymentHold)
+    .innerJoin(reformer, eq(reformer.id, paymentHold.reformerId))
+    .where(and(eq(paymentHold.classId, classId), eq(paymentHold.studentId, studentId), eq(paymentHold.status, 'apartado'), eq(reformer.inUse, true)))
+    .limit(1);
+  return lugar ?? null;
 }
 
 /**

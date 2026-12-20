@@ -1,0 +1,190 @@
+import { and, asc, desc, eq, gt, inArray, ne } from 'drizzle-orm';
+import type { DbOrTx, Tx } from '@/db';
+import { booking, paymentHold, reformer, waitlistEntry, type HoldCloseReason } from '@/db/schema';
+import { PlaceTakenError, lockClass, takenReformers } from '@/lib/booking/core';
+import { HOLDING, bookingWindow } from '@/lib/booking/decide';
+import { diasAbiertos } from '@/lib/booking/dias-abiertos';
+import { expireDueOffers, offerFreePlaces } from '@/lib/booking/offers';
+import { getBookingRules } from '@/lib/booking/rules';
+import { isUuid } from '@/lib/validation';
+import { venceLugar } from './lugar-puro';
+
+/*
+ * El lugar apartado mientras la alumna paga en línea (spec 3b §5). Candados: todo cambio a un lugar va con su clase
+ * bloqueada; apartar, además, con la alumna, en el orden de siempre (spec 3 §9: clases por id, alumna, ventas). Cerrar,
+ * pasar y usar toman ellas mismas el candado de la clase del lugar (si quien llama ya lo tiene, es el mismo). Los dos
+ * únicos parciales de `payment_hold` son la red debajo. Cuenta como ocupado por su estado (`takenReformers`), no por su hora.
+ */
+
+const MIN = 60_000;
+
+export type LugarApartado = typeof paymentHold.$inferSelect;
+/** Su lugar apartado, para enseñárselo a ella (lectores del horario, la clase y la lista de espera). `hasta`, en ISO. */
+export type MiLugarEnPago = { saleId: string; reformerId: string; reformer: number; hasta: string };
+
+/** El lugar, con su clase bloqueada antes y luego él mismo (la clase primero, spec 3 §9). null si no existe. */
+async function lugarBloqueado(tx: Tx, holdId: string): Promise<LugarApartado | null> {
+  if (!isUuid(holdId)) return null;
+  const [visto] = await tx.select({ classId: paymentHold.classId }).from(paymentHold).where(eq(paymentHold.id, holdId));
+  if (!visto) return null;
+  await lockClass(tx, visto.classId);
+  const [h] = await tx.select().from(paymentHold).where(eq(paymentHold.id, holdId)).for('no key update');
+  return h ?? null;
+}
+
+/**
+ * ¿Ese reformer está en uso y libre en esa clase? Los apartados cuentan por su estado. Quien llama ya venció las ofertas
+ * pasadas (`expireDueOffers`, como `bookTx`): por eso se cuenta **sin** `now`. Contar con `{ now }` sin vencerlas dejaría a
+ * quien compra tomar el reformer de una oferta vencida que el reloj aún no barre, saltándose a la siguiente de la fila
+ * (revisión del plan, hallazgo 7).
+ */
+async function reformerLibre(tx: Tx, classId: string, reformerId: string): Promise<boolean> {
+  const [r] = await tx.select({ inUse: reformer.inUse }).from(reformer).where(eq(reformer.id, reformerId));
+  if (!r?.inUse) return false;
+  return !(await takenReformers(tx, [classId])).get(classId)!.has(reformerId);
+}
+
+/** ¿Ya tiene lugar en esa clase: una reserva en pie o una oferta viva? Entonces no se le aparta otro (spec 3b §5.2). */
+async function yaTieneLugar(tx: Tx, studentId: string, classId: string, now: Date): Promise<boolean> {
+  const [reserva] = await tx
+    .select({ id: booking.id })
+    .from(booking)
+    .where(and(eq(booking.classId, classId), eq(booking.studentId, studentId), inArray(booking.status, HOLDING)))
+    .limit(1);
+  if (reserva) return true;
+  const [oferta] = await tx
+    .select({ id: waitlistEntry.id })
+    .from(waitlistEntry)
+    .where(and(eq(waitlistEntry.classId, classId), eq(waitlistEntry.studentId, studentId), eq(waitlistEntry.status, 'ofrecida'), gt(waitlistEntry.offerExpiresAt, now)))
+    .limit(1);
+  return !!oferta;
+}
+
+/** El reformer que soltó un lugar, a la fila, como cualquier lugar que se libera (las ofertas vencidas primero). */
+async function ofrecerLoQueDeja(tx: Tx, classId: string, now: Date): Promise<void> {
+  const rules = await getBookingRules(tx);
+  const cls = await lockClass(tx, classId);
+  await expireDueOffers(tx, cls, rules, now);
+  await offerFreePlaces(tx, cls, rules, now);
+}
+
+/**
+ * Aparta un lugar para la venta, con la clase y la alumna ya bloqueadas (spec 3 §9). null si no se puede: la clase no está
+ * programada, ya no empieza a la hora que ella vio (`vistaA`: la movieron; spec 3b §5.7, «nunca queda reservada a una
+ * hora que no aceptó») o su reserva no está abierta, ella ya tiene reserva u oferta viva en esa clase, el reformer no está
+ * en uso o no está libre (con las ofertas vencidas ya vencidas, como `bookTx`), o su tiempo ya pasó (`venceLugar` con su
+ * primer lugar en esa clase, sin los `usado`: casos 17 y 18). Si ella ya tiene un lugar apartado es un error de programa:
+ * se pasa con `pasarLugarTx` o se cierra antes (uno a la vez, spec 3b §5.4).
+ */
+export async function apartarLugarTx(
+  tx: Tx,
+  input: { saleId: string; studentId: string; classId: string; reformerId: string; minutosApartado: number; vistaA: Date },
+  now: Date,
+): Promise<LugarApartado | null> {
+  const [suyo] = await tx
+    .select({ id: paymentHold.id })
+    .from(paymentHold)
+    .where(and(eq(paymentHold.studentId, input.studentId), eq(paymentHold.status, 'apartado')))
+    .limit(1);
+  if (suyo) throw new Error('La alumna ya tiene un lugar apartado: se pasa con pasarLugarTx o se cierra antes de apartar otro.');
+  const rules = await getBookingRules(tx);
+  const cls = await lockClass(tx, input.classId);
+  if (cls.status !== 'programada') return null;
+  if (cls.startsAt.getTime() !== input.vistaA.getTime()) return null; // K2 ya lo revisó y respondió `algo_cambio`; esto es la red
+  if (bookingWindow(cls.startsAt, now, rules, await diasAbiertos(tx, cls.localDate)) !== 'abierta') return null;
+  // Las ofertas que ya pasaron de su hora se vencen antes de contar: el lugar que sueltan va primero a la fila.
+  await expireDueOffers(tx, cls, rules, now);
+  if (await yaTieneLugar(tx, input.studentId, cls.id, now)) return null;
+  if (!(await reformerLibre(tx, cls.id, input.reformerId))) return null;
+  const [primero] = await tx
+    .select({ createdAt: paymentHold.createdAt })
+    .from(paymentHold)
+    .where(and(eq(paymentHold.classId, cls.id), eq(paymentHold.studentId, input.studentId), ne(paymentHold.status, 'usado')))
+    .orderBy(asc(paymentHold.createdAt))
+    .limit(1);
+  const expiresAt = venceLugar({
+    primerCreadoEn: primero?.createdAt ?? now,
+    minutosApartado: input.minutosApartado,
+    cierreReserva: new Date(cls.startsAt.getTime() - rules.cierraMinutos * MIN),
+  });
+  if (expiresAt.getTime() <= now.getTime()) return null;
+  const [h] = await tx
+    .insert(paymentHold)
+    .values({ saleId: input.saleId, studentId: input.studentId, classId: cls.id, reformerId: input.reformerId, expiresAt, status: 'apartado', createdAt: now })
+    .returning();
+  return h;
+}
+
+/**
+ * Cierra un lugar `apartado`: `vencido` (solo por `tiempo`) o `soltado` (por cualquier otra razón). Si ya no está
+ * apartado, no hace nada y da false (el «una vez» del caso 23). Con `ofrecer`, su reformer va a la fila en la misma
+ * transacción (`offerFreePlaces`: por turnos se aparta a la primera que pueda; cerca de la clase, se avisa a todas).
+ */
+export async function cerrarLugarTx(tx: Tx, holdId: string, cierre: { status: 'vencido' | 'soltado'; reason: HoldCloseReason; ofrecer: boolean }, now: Date): Promise<boolean> {
+  if ((cierre.status === 'vencido') !== (cierre.reason === 'tiempo')) throw new Error('Un lugar vence solo por tiempo, y por tiempo solo vence.');
+  const h = await lugarBloqueado(tx, holdId);
+  if (!h || h.status !== 'apartado') return false;
+  await tx.update(paymentHold).set({ status: cierre.status, closeReason: cierre.reason, closedAt: now }).where(eq(paymentHold.id, h.id));
+  if (cierre.ofrecer) await ofrecerLoQueDeja(tx, h.classId, now);
+  return true;
+}
+
+/**
+ * El lugar pasa a la compra nueva en la misma clase (spec 3b §5.4): cierra el viejo (`soltado`, `otra_compra`, sin
+ * ofrecerlo: nunca queda libre en medio) y aparta el nuevo con la misma hora de vencimiento. Si cambió de reformer, el
+ * nuevo tiene que estar libre (si no, `PlaceTakenError`, que K2 traduce a `lugar_tomado`) y el que deja se ofrece.
+ */
+export async function pasarLugarTx(tx: Tx, input: { holdId: string; saleId: string; reformerId: string }, now: Date): Promise<LugarApartado> {
+  const viejo = await lugarBloqueado(tx, input.holdId);
+  if (!viejo || viejo.status !== 'apartado') throw new Error('El lugar que se pasa a otra compra ya no está apartado.');
+  const cambia = input.reformerId !== viejo.reformerId;
+  if (cambia) {
+    // Como al apartar: las ofertas vencidas se vencen antes de contar (el mismo candado de la clase que ya tomó `lugarBloqueado`).
+    await expireDueOffers(tx, await lockClass(tx, viejo.classId), await getBookingRules(tx), now);
+    if (!(await reformerLibre(tx, viejo.classId, input.reformerId))) throw new PlaceTakenError();
+  }
+  await tx.update(paymentHold).set({ status: 'soltado', closeReason: 'otra_compra', closedAt: now }).where(eq(paymentHold.id, viejo.id));
+  const [nuevo] = await tx
+    .insert(paymentHold)
+    .values({ saleId: input.saleId, studentId: viejo.studentId, classId: viejo.classId, reformerId: input.reformerId, expiresAt: viejo.expiresAt, status: 'apartado', createdAt: now })
+    .returning();
+  if (cambia) await ofrecerLoQueDeja(tx, viejo.classId, now);
+  return nuevo;
+}
+
+/** El lugar se vuelve reserva: `usado` con su `booking_id`. Si ya no está apartado es un error de programa (N1 lo revisa antes). */
+export async function usarLugarTx(tx: Tx, holdId: string, bookingId: string, now: Date): Promise<void> {
+  const h = await lugarBloqueado(tx, holdId);
+  if (!h || h.status !== 'apartado') throw new Error('El lugar ya no está apartado: no se puede volver reserva.');
+  await tx.update(paymentHold).set({ status: 'usado', bookingId, closedAt: now }).where(eq(paymentHold.id, h.id));
+}
+
+/** Sin candado: el `apartado` de la alumna (uno a la vez). */
+export async function lugarApartadoDe(db: DbOrTx, studentId: string): Promise<LugarApartado | null> {
+  const [h] = await db.select().from(paymentHold).where(and(eq(paymentHold.studentId, studentId), eq(paymentHold.status, 'apartado'))).limit(1);
+  return h ?? null;
+}
+
+/** Sin candado: los `apartado` de una clase, por la hora en que se apartaron (el salón, los lugares libres y la fila). */
+export async function apartadosDeClase(db: DbOrTx, classId: string): Promise<LugarApartado[]> {
+  if (!isUuid(classId)) return [];
+  return db.select().from(paymentHold).where(and(eq(paymentHold.classId, classId), eq(paymentHold.status, 'apartado'))).orderBy(asc(paymentHold.createdAt), asc(paymentHold.id));
+}
+
+/** El último lugar de una venta, en el estado que esté. */
+export async function lugarDeVenta(db: DbOrTx, saleId: string): Promise<LugarApartado | null> {
+  if (!isUuid(saleId)) return null;
+  const [h] = await db.select().from(paymentHold).where(eq(paymentHold.saleId, saleId)).orderBy(desc(paymentHold.createdAt), desc(paymentHold.id)).limit(1);
+  return h ?? null;
+}
+
+/** Su lugar apartado con el número del reformer, para los lectores de la alumna (L2). null si no tiene. */
+export async function miLugarEnPago(db: DbOrTx, studentId: string): Promise<{ classId: string; lugar: MiLugarEnPago } | null> {
+  const [r] = await db
+    .select({ classId: paymentHold.classId, saleId: paymentHold.saleId, reformerId: paymentHold.reformerId, numero: reformer.number, expiresAt: paymentHold.expiresAt })
+    .from(paymentHold)
+    .innerJoin(reformer, eq(reformer.id, paymentHold.reformerId))
+    .where(and(eq(paymentHold.studentId, studentId), eq(paymentHold.status, 'apartado')))
+    .limit(1);
+  return r ? { classId: r.classId, lugar: { saleId: r.saleId, reformerId: r.reformerId, reformer: r.numero, hasta: r.expiresAt.toISOString() } } : null;
+}
