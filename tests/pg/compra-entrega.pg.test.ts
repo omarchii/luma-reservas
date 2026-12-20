@@ -1,6 +1,6 @@
 import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { booking, paymentHold, studentPackage } from '@/db/schema';
+import { booking, paymentHold, student, studentPackage } from '@/db/schema';
 import { book, bookTx } from '@/lib/booking/book';
 import { cancelClass } from '@/lib/booking/class-cancel';
 import { ClassFullError, inBookingTx } from '@/lib/booking/core';
@@ -41,30 +41,45 @@ async function preparar(dia: string) {
 
 describe('la entrega en línea contra otras a la vez', () => {
   it('toma la clase antes que la alumna (spec 3, §9)', async () => {
-    const { clase, pagar } = await preparar('2026-11-24');
+    const { ana, clase, pagar } = await preparar('2026-11-24');
     let esperas: string[] = [];
-    await conCambioEnMedio<unknown>(
+    let alumnaLibre: unknown = 'sin probar';
+    const r = await conCambioEnMedio<unknown>(
       holdClass(clase),
       [pagar],
       async () => {
         const q = await ctx.db.execute(sql`select query from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database()`);
         esperas = (q.rows as { query: string }[]).map((x) => (x.query.includes('"class_session"') ? 'clase' : x.query.includes('"student"') ? 'alumna' : x.query));
+        // Mientras el cobro espera la clase, la alumna sigue libre: si el cobro la hubiera bloqueado antes (y esperara la
+        // clase más adelante, en la reserva), `nowait` fallaría aquí (revisión de N1, hallazgo 1).
+        alumnaLibre = await ctx
+          .newDb()
+          .transaction((tx) => tx.select({ id: student.id }).from(student).where(eq(student.id, ana)).for('update', { noWait: true }))
+          .then(
+            () => true,
+            (e: unknown) => e,
+          );
       },
       [],
     );
     expect(esperas).toEqual(['clase']);
+    expect(alumnaLibre).toBe(true);
+    expect(r.map(reason)).toEqual([null]);
   });
 
-  it('caso 13: ella paga su lugar apartado mientras otra reserva la misma clase: una sola se queda el lugar, y es ella', async () => {
-    const { ana, clase, libre, pagar } = await preparar('2026-11-25');
+  it.each([
+    ['gana el cobro', true],
+    ['gana Bea', false],
+  ] as const)('caso 13: ella paga su lugar apartado mientras otra reserva la misma clase (%s): una sola se queda el lugar, y es ella', async (_, cobroPrimero) => {
+    const { ana, clase, libre, pagar } = await preparar(cobroPrimero ? '2026-11-25' : '2026-11-28');
     const bea = await makeStudent(ctx.db, 'Bea');
     // Con paquete (revisión, hallazgo 35): sin él, Bea fallaría por crédito y la prueba no diría nada del lugar.
     await grantPackage(ctx.db, SISTEMA, { studentId: bea, typeKey: '12' }, NOW);
     const otra = () => inBookingTx(ctx.newDb(), (tx) => bookTx(tx, alumna(bea), { studentId: bea, classId: clase }, min(2)));
-    const r = await overlap<unknown>(holdClass(clase), [pagar, otra]);
+    const r = await overlap<unknown>(holdClass(clase), cobroPrimero ? [pagar, otra] : [otra, pagar], { inOrder: true });
     // Gane quien gane el candado, a Bea le dice que no hay lugar: antes, porque el lugar apartado cuenta como ocupado (L1);
     // después, porque Ana ya reservó.
-    expect(r.map(reason)).toEqual([null, expect.any(ClassFullError)]);
+    expect(r.map(reason)).toEqual(cobroPrimero ? [null, expect.any(ClassFullError)] : [expect.any(ClassFullError), null]);
     expect(await ctx.db.select({ studentId: booking.studentId, reformerId: booking.reformerId }).from(booking).where(eq(booking.classId, clase))).toContainEqual({ studentId: ana, reformerId: libre });
   });
 

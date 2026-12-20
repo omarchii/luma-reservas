@@ -2,9 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { booking, classSession, payment, paymentAttempt, paymentHold, receipt, saleLine, student, studentPackage, waitlistEntry } from '@/db/schema';
+import { booking, classSession, payment, paymentAttempt, paymentHold, receipt, sale, saleLine, student, studentPackage, waitlistEntry } from '@/db/schema';
 import { inBookingTx, lockClass } from '@/lib/booking/core';
 import { grantPackage } from '@/lib/booking/packages';
+import { compraParaAlumna } from '@/lib/compra/leer';
 import { AVISOS_COMPRA_LISTOS, LISTA_TARDE_MS, avisoDeCompra, reservarAlPagarTx } from '@/lib/compra/reservar';
 import { TOPE_RECHAZOS_HORA, VENTANA_TOPES_MS } from '@/lib/compra/estado';
 import { aplicarAvisoTx } from '@/lib/pagos/aplicar';
@@ -17,8 +18,24 @@ import { avisoGuardadoDePrueba } from './helpers/dinero';
 
 /* La reserva al pagar (spec 3b, §6): el lugar apartado se vuelve reserva en la transacción de la entrega. */
 
-/** `h.otroReformer`: la siguiente `reformerForStudent` da ese reformer (para probar la red antes de `usarLugarTx`), una vez. */
-const h = vi.hoisted(() => ({ otroReformer: null as null | { id: string; number: number } }));
+/**
+ * `h.otroReformer`: la siguiente `reformerForStudent` da ese reformer (para probar la red antes de `usarLugarTx`), una vez.
+ * `h.otraAlumna`: el siguiente `lugarDeVenta` dice que el lugar es de esa alumna (la guarda de antes de reservar), una vez;
+ * el lugar no se puede editar en la base (`payment_hold_inmutable`).
+ */
+const h = vi.hoisted(() => ({ otroReformer: null as null | { id: string; number: number }, otraAlumna: null as null | string }));
+vi.mock('@/lib/compra/lugar', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/lib/compra/lugar')>();
+  return {
+    ...real,
+    lugarDeVenta: vi.fn(async (...args: Parameters<typeof real.lugarDeVenta>) => {
+      const hold = await real.lugarDeVenta(...args);
+      const otra = h.otraAlumna;
+      h.otraAlumna = null;
+      return otra && hold ? { ...hold, studentId: otra } : hold;
+    }),
+  };
+});
 vi.mock('@/lib/booking/offers', async (importOriginal) => {
   const real = await importOriginal<typeof import('@/lib/booking/offers')>();
   return {
@@ -72,14 +89,42 @@ describe('reservar al pagar (spec 3b, §6.2)', () => {
     expect(await paquetes()).toHaveLength(1);
   });
 
-  it('si la reserva no saliera en el reformer del lugar, es un error de programa y no se usa el lugar (L1 no lo revisa)', async () => {
+  it('si la reserva no saliera en el reformer del lugar (error de programa), solo se deshace la reserva: la entrega se queda (decisión 12)', async () => {
     const c = await compraDePrueba(db, { studentId: ana, classId: clase, reformerId: r3(), now: NOW });
     h.otroReformer = { id: studio.reformers[0].id, number: studio.reformers[0].number };
-    await expect(pagar(c, min(3), min(3))).rejects.toThrow('no coincide con el lugar apartado');
-    // La transacción entera se deshace: ni reserva, ni paquete, y el lugar sigue apartado.
-    expect(await reservas()).toEqual([]);
-    expect(await paquetes()).toEqual([]);
-    expect(await lugar(c.holdId!)).toEqual([{ status: 'apartado', closeReason: null, bookingId: null }]);
+    const errores = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      expect(await pagar(c, min(3), min(3))).toMatchObject({ result: 'aplicado' });
+      // El punto de guardado deshace la reserva y nada más: paquete cargado, venta pagada, el lugar se queda al reloj.
+      expect(await reservas()).toEqual([]);
+      expect(await paquetes()).toHaveLength(1);
+      expect(await db.select({ status: sale.status }).from(sale).where(eq(sale.id, c.saleId))).toEqual([{ status: 'pagada' }]);
+      expect(await lugar(c.holdId!)).toEqual([{ status: 'apartado', closeReason: null, bookingId: null }]);
+      // Queda anotado con los ids, nunca con datos de la alumna.
+      expect(errores).toHaveBeenCalledTimes(1);
+      const anotado = JSON.stringify(errores.mock.calls[0]);
+      expect(anotado).toContain(c.saleId);
+      expect(anotado).toContain(c.holdId!);
+      expect(anotado).not.toContain('Ana');
+    } finally {
+      errores.mockRestore();
+    }
+  });
+
+  it('si el lugar no fuera de la alumna de su venta (error de programa), no reserva y la entrega se queda (decisión 12)', async () => {
+    const c = await compraDePrueba(db, { studentId: ana, classId: clase, reformerId: r3(), now: NOW });
+    h.otraAlumna = await makeStudent(db, 'Bea');
+    const errores = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      expect(await pagar(c, min(3), min(3))).toMatchObject({ result: 'aplicado' });
+      expect(await reservas()).toEqual([]);
+      expect(await paquetes()).toHaveLength(1);
+      expect(await db.select({ status: sale.status }).from(sale).where(eq(sale.id, c.saleId))).toEqual([{ status: 'pagada' }]);
+      expect(await lugar(c.holdId!)).toEqual([{ status: 'apartado', closeReason: null, bookingId: null }]);
+      expect(errores).toHaveBeenCalledTimes(1);
+    } finally {
+      errores.mockRestore();
+    }
   });
 
   it('pagó a tiempo pero se confirmó con el lugar ya vencido: reserva, de preferencia su reformer', async () => {
@@ -209,6 +254,40 @@ describe('perdió el lugar: la misma regla que `estadoDeCompra` (G2, decisión 3
     const tarde = at('2026-11-24', '08:01'); // la clase ya empezó
     expect(await reservar(c.saleId, tarde, tarde)).toEqual({ reservada: false, porque: 'clase_no_abierta', perdioLugar: true });
     expect(await lugar(c.holdId!)).toEqual([{ status: 'vencido', closeReason: 'tiempo', bookingId: null }]);
+  });
+
+  it('recepción ya la reservó mientras pagaba y la clase ya cerró su reserva: no perdió el lugar y la pantalla dice reservada', async () => {
+    const c = await compraDePrueba(db, { studentId: ana, classId: clase, reformerId: r3(), now: NOW });
+    const pkg = await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '12' }, NOW);
+    await db.insert(booking).values({ studentId: ana, classId: clase, reformerId: studio.reformers[0].id, packageId: pkg, createdAt: min(1), updatedAt: min(1) });
+    const tarde = at('2026-11-24', '08:01'); // la clase ya empezó: su reserva está cerrada
+    // Lo mismo que con la clase abierta (caso 28): ya tenía, el lugar se suelta por `reservo_aparte`.
+    expect(await reservar(c.saleId, tarde, tarde)).toEqual({ reservada: false, porque: 'ya_tenia', perdioLugar: false });
+    expect(await lugar(c.holdId!)).toEqual([{ status: 'soltado', closeReason: 'reservo_aparte', bookingId: null }]);
+  });
+
+  it('lo mismo por el aviso del cobro: una sola reserva, el lugar soltado y la compra a la vista dice «con reserva»', async () => {
+    const c = await compraDePrueba(db, { studentId: ana, classId: clase, reformerId: r3(), now: NOW });
+    const pkg = await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '12' }, NOW);
+    await db.insert(booking).values({ studentId: ana, classId: clase, reformerId: studio.reformers[0].id, packageId: pkg, createdAt: min(1), updatedAt: min(1) });
+    const tarde = at('2026-11-24', '08:01');
+    expect(await pagar(c, tarde, tarde)).toMatchObject({ result: 'aplicado' });
+    expect(await reservas()).toEqual([{ studentId: ana, reformerId: studio.reformers[0].id, status: 'reservada' }]);
+    expect(await lugar(c.holdId!)).toEqual([{ status: 'soltado', closeReason: 'reservo_aparte', bookingId: null }]);
+    expect((await compraParaAlumna(db, ana, c.saleId, tarde))?.vista.estado).toBe('pagada_con_reserva');
+  });
+
+  it('con la guarda forzada, la reserva al pagar dice sin_apartado (decisión 12)', async () => {
+    const c = await compraDePrueba(db, { studentId: ana, classId: clase, reformerId: r3(), now: NOW });
+    await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '12' }, NOW);
+    h.otroReformer = { id: studio.reformers[0].id, number: studio.reformers[0].number };
+    const errores = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      expect(await reservar(c.saleId, min(2), min(2))).toEqual({ reservada: false, porque: 'sin_apartado', perdioLugar: false });
+      expect(await reservas()).toEqual([]);
+    } finally {
+      errores.mockRestore();
+    }
   });
 
   it('lugar vencido, pagó antes del cierre y no hay lugar: lo perdió', async () => {

@@ -25,12 +25,27 @@ export type ResultadoReserva = { reservada: true; bookingId: string } | { reserv
  */
 const pagoAntesDelCierre = (paidAt: Date, closedAt: Date) => paidAt.getTime() <= closedAt.getTime();
 
+/** Una guarda de programa dentro del punto de guardado de la reserva: deshace solo la reserva, nunca la entrega. */
+class GuardaDeLaReserva extends Error {}
+
+/**
+ * Decisión 12 de la sesión (revisión de N1, hallazgo 3): si una guarda de programa falla, no se reserva y la entrega sigue
+ * como `sin_apartado`; el cobro ya está confirmado y nunca se deshace. Queda un `console.error` solo con ids, nunca datos de
+ * la alumna. No debería pasar nunca (`class_id` es fijo y hay un solo lugar apartado por alumna).
+ */
+function sinReservaPorGuarda(motivo: string, ids: { saleId: string; holdId: string }): ResultadoReserva {
+  console.error(`[compra] reserva al pagar sin hacer: ${motivo}`, ids);
+  return { reservada: false, porque: 'sin_apartado', perdioLugar: false };
+}
+
 /**
  * Spec 3b, §6.2 y §6.3: reserva la clase de una venta en línea recién pagada, en la transacción de la entrega, con el
  * paquete ya entregado. Va con la clase de la venta ya bloqueada por quien la llama y luego la alumna (spec 3 §9): aquí se
  * vuelve a pedir la clase (el mismo candado, no espera), y `usarLugarTx` y `cerrarLugarTx` también. Es lo mismo que
  * `bookTx`, sin sus candados y sin contar su propio lugar como ocupado; no manda «Reservaste» (contrato N1, 13: lo decide
- * H6). Si reserva, cierra sus entradas de la lista de espera de esa clase (§6.4).
+ * H6). Si reserva, cierra sus entradas de la lista de espera de esa clase (§6.4). Si ya tenía reserva en esa clase (la hizo
+ * recepción mientras pagaba), es `ya_tenia` aunque la clase ya no esté abierta (revisión de N1, hallazgo 2). Las guardas de
+ * programa no deshacen la entrega (decisión 12): la reserva va en un punto de guardado.
  *
  * Según el último lugar de la venta (tabla «Lugar · Cuándo se cobró»):
  * - `apartado`: se reserva en ese reformer y pasa a `usado`. Si no se puede, el lugar se cierra y su reformer va a la fila
@@ -46,8 +61,10 @@ export async function reservarAlPagarTx(tx: Tx, input: { saleId: string; student
   if (!hold || hold.status === 'soltado') return { reservada: false, porque: 'sin_apartado', perdioLugar: false };
   if (hold.status === 'usado') return { reservada: false, porque: 'ya_tenia', perdioLugar: false };
   // `usarLugarTx` no comprueba clase ni alumna (L1): el lugar es de esta venta, y tiene que ser de su clase y de ella. Si no,
-  // es un error de programa (y quien llama bloqueó otra clase: el orden de candados no se cumpliría).
-  if (hold.classId !== venta.classId || hold.studentId !== input.studentId) throw new Error('El lugar apartado no es de la clase ni de la alumna de su venta.');
+  // es un error de programa (y quien llama bloqueó otra clase: el orden de candados no se cumpliría): no se toca nada más.
+  if (hold.classId !== venta.classId || hold.studentId !== input.studentId) {
+    return sinReservaPorGuarda('el lugar apartado no es de la clase ni de la alumna de su venta', { saleId: input.saleId, holdId: hold.id });
+  }
   if (hold.status === 'vencido' && !pagoAntesDelCierre(input.paidAt, hold.closedAt!)) return { reservada: false, porque: 'pago_tarde', perdioLugar: false };
   const apartado = hold.status === 'apartado';
 
@@ -70,16 +87,19 @@ export async function reservarAlPagarTx(tx: Tx, input: { saleId: string; student
   const cls = await lockClass(tx, hold.classId); // ya la tiene quien llama: volver a pedirla no espera
   // Una oferta vencida no aparta su reformer, aunque el reloj todavía no haya pasado (como `bookTx`).
   await expireDueOffers(tx, cls, rules, now);
-  try {
-    assertBookable(cls, now, rules, await diasAbiertos(tx, cls.localDate));
-  } catch (e) {
-    if (e instanceof UserFacingError) return noSe('clase_no_abierta');
-    throw e;
-  }
+  // Primero si ya tiene reserva (la alumna ya está bloqueada): si recepción se la hizo mientras pagaba, es `ya_tenia` aunque
+  // la clase ya haya cerrado su reserva o empezado, igual que con la clase abierta (revisión de N1, hallazgo 2). Al revés,
+  // salía `clase_no_abierta` con «perdió el lugar» mientras la pantalla enseña la compra con reserva (`tieneReserva`, G2).
   try {
     await assertNotBooked(tx, input.studentId, cls.id);
   } catch (e) {
     if (e instanceof UserFacingError) return noSe('ya_tenia');
+    throw e;
+  }
+  try {
+    assertBookable(cls, now, rules, await diasAbiertos(tx, cls.localDate));
+  } catch (e) {
+    if (e instanceof UserFacingError) return noSe('clase_no_abierta');
     throw e;
   }
 
@@ -99,20 +119,29 @@ export async function reservarAlPagarTx(tx: Tx, input: { saleId: string; student
   if (!pkg) return noSe('sin_paquete');
 
   const actor = { kind: 'alumna', id: input.studentId } as const;
-  const r = await insertBooking(tx, actor, { studentId: input.studentId, cls, reformer: elegido, pkg, reason: 'reserva', rules, now, avisar: true });
-  if (apartado) {
-    // `usarLugarTx` no revisa que la reserva sea la del lugar (L1): misma alumna, misma clase y mismo reformer. Con el lugar
-    // apartado, `reformerForStudent` da su reformer o lanza; si no coincide, es un error de programa y se deshace todo.
-    if (r.reformerId !== hold.reformerId || cls.id !== hold.classId || input.studentId !== hold.studentId) {
-      throw new Error('La reserva al pagar no coincide con el lugar apartado (alumna, clase o reformer).');
-    }
-    await usarLugarTx(tx, hold.id, r.bookingId, now);
+  // Punto de guardado (decisión 12): la reserva, el lugar usado y la lista de espera; si una guarda falla, se deshace solo
+  // esto. Un error de otro tipo sigue deshaciendo toda la transacción, como antes.
+  try {
+    return await tx.transaction(async (sp) => {
+      const r = await insertBooking(sp, actor, { studentId: input.studentId, cls, reformer: elegido, pkg, reason: 'reserva', rules, now, avisar: true });
+      if (apartado) {
+        // `usarLugarTx` no revisa que la reserva sea la del lugar (L1): misma alumna, misma clase y mismo reformer. Con el
+        // lugar apartado, `reformerForStudent` da su reformer o lanza; si no coincide, es un error de programa.
+        if (r.reformerId !== hold.reformerId || cls.id !== hold.classId || input.studentId !== hold.studentId) {
+          throw new GuardaDeLaReserva('la reserva no coincide con el lugar apartado (alumna, clase o reformer)');
+        }
+        await usarLugarTx(sp, hold.id, r.bookingId, now);
+      }
+      // §6.4: `insertBooking` no la saca de la fila; igual que `bookTx`, se cierran sus entradas («esperando» u «ofrecida»)
+      // de la lista de espera de esa clase y, si tenía un lugar ofrecido que no es el que reservó, se vuelve a ofrecer.
+      const ofrecido = await closeOwnEntries(sp, input.studentId, cls.id, now);
+      if (ofrecido) await (ofrecido === elegido.id ? retryOffers : offerFreePlaces)(sp, cls, rules, now);
+      return { reservada: true, bookingId: r.bookingId } as const;
+    });
+  } catch (e) {
+    if (e instanceof GuardaDeLaReserva) return sinReservaPorGuarda(e.message, { saleId: input.saleId, holdId: hold.id });
+    throw e;
   }
-  // §6.4: `insertBooking` no la saca de la fila; igual que `bookTx`, se cierran sus entradas («esperando» u «ofrecida») de la
-  // lista de espera de esa clase y, si tenía un lugar ofrecido que no es el que reservó, se vuelve a ofrecer.
-  const ofrecido = await closeOwnEntries(tx, input.studentId, cls.id, now);
-  if (ofrecido) await (ofrecido === elegido.id ? retryOffers : offerFreePlaces)(tx, cls, rules, now);
-  return { reservada: true, bookingId: r.bookingId };
 }
 
 /**
