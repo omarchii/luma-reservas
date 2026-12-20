@@ -51,7 +51,7 @@ Los que tocan producción van además dentro de `railway run --service app --` (
    - `decisiones.csv`: los tipos de cita que son clases de grupo y el mapa de horas (paso 3);
    - el horario de enero en el panel.
 4. **La versión con el importador ya está en producción.** Sin ella, faltan sus tablas y `acuity:aplicar` falla. Debe traer también «Entra con un código» (ya está en `main`), que es como entran las alumnas importadas. En tu computadora, la carpeta `reservas` tiene la misma versión y sus dependencias instaladas («Cómo se escriben los comandos»).
-5. **La recuperación a un punto en el tiempo está encendida:** Railway › Postgres › Backups. Confírmalo con los ojos, no lo supongas. Si no lo está, el paso 8 pide un respaldo a mano antes de aplicar.
+5. **Los respaldos de Railway, revisados:** Railway › Postgres › Backups. El paso 8 hace **siempre** un respaldo a mano antes de aplicar; la recuperación a una hora exacta es un extra, si el plan la tiene. Los botones se confirman en el ensayo.
 6. **La herramienta de Railway, instalada y ligada:**
 
    ```powershell
@@ -132,7 +132,7 @@ par,ana@ejemplo.mx|ana.p@ejemplo.mx,juntar,ana@ejemplo.mx
 
 1. `railway status` debe decir el proyecto de LÜMA y el ambiente de producción.
 2. En Railway › Postgres › Settings › Networking, enciende el acceso público (**Add Public Access**) solo por esta noche.
-3. En la **app** de Railway, agrega la variable `DATABASE_PUBLIC_URL=${{Postgres.DATABASE_PUBLIC_URL}}`. Nunca en las variables de Postgres. Al guardar una variable, Railway vuelve a desplegar la app: espera a que el despliegue quede activo.
+3. En la **app** de Railway, agrega la variable `DATABASE_PUBLIC_URL=${{Postgres.DATABASE_PUBLIC_URL}}`. Nunca en las variables de Postgres. Al guardar, Railway deja el cambio pendiente: toca **Deploy** y espera a que quede activo (confírmalo en el ensayo). Si no se despliega, los comandos fallan con «Falta DATABASE_PUBLIC_URL».
 4. En la consola:
 
    ```powershell
@@ -169,13 +169,16 @@ En la carpeta `informe-<hora>`:
    - reservas que entran y las que no, con su motivo;
    - **«La clase ya pasó» arriba del resumen:** con el corte del 30 y la corrida la noche del 29, no debería haber ninguna. Si sale, detente y revisa la fecha del corte.
    - «Lo que no se trae» y los avisos.
-2. **`pendientes.csv`**: columnas `tipo`, `quien_o_que` y `que_hacer`. Cada renglón se resuelve en `decisiones.csv` o en el panel:
+2. **`pendientes.csv`**: columnas `tipo`, `quien_o_que` y `que_hacer`. Cada renglón se resuelve en `decisiones.csv`, en `mapa-paquetes.csv` o en el panel:
    - «Sin correo»: un renglón `correo`;
    - «Posible misma persona»: un renglón `par`;
    - «Paquete usado por otra persona»: un renglón `codigo`;
    - «Cuenta desactivada en LÜMA»: reactivarla en el panel o un renglón `cuenta_existente` con `no_traer`;
    - «Correo con mayúsculas en LÜMA»: corregir su correo en el panel (Corregir datos);
-   - «Producto sin equivalente en LÜMA»: completar `mapa-paquetes.csv`.
+   - «Producto sin equivalente en LÜMA»: completar `mapa-paquetes.csv`;
+   - «Espera lugar en LÜMA»: la alumna espera lugar (o tiene una oferta) en una clase del plan que la importación no le da. Desde el panel, reservarle esa clase o sacarla de la lista de espera.
+
+   Después, el seco otra vez (paso 7).
 3. Los otros archivos, si hace falta: `alumnas.csv`, `paquetes.csv` (cuántas clases le quedaban en Acuity y cuántas se le dan en LÜMA), `reservas-entran.csv`, `reservas-no-entran.csv`, `reservas-otras.csv` (privadas y demás citas que no son de grupo), `paquetes-fuera.csv`. `plan.json` no se toca.
 
 **Detente y no apliques** si los conteos no se parecen a lo que se ve en Acuity, o si hay algo que no entiendes. La importación puede esperar a mañana temprano: Acuity está congelado.
@@ -188,8 +191,8 @@ En la carpeta `informe-<hora>`:
 
 ## Paso 8 · Antes de aplicar: la hora del respaldo
 
-1. Anota la hora exacta (por ejemplo, 22:40). Si algo sale mal antes de abrir, se restaura a ese minuto (ver «Si algo sale mal»).
-2. Mira en Railway › Postgres › Backups que la recuperación a un punto en el tiempo esté **encendida**. Si no lo está, haz ahí un respaldo a mano antes de aplicar, espera a que termine y anota su hora: es al que se vuelve si algo sale mal.
+1. **Siempre**, haz un respaldo a mano en Railway › Postgres › Backups, espera a que termine y anota su hora (por ejemplo, 22:40). Si algo sale mal antes de abrir, se vuelve a él (ver «Si algo sale mal»).
+2. Si el plan tiene recuperación a una hora exacta, es un extra: anota también la hora en que empiezas a aplicar.
 
 ## Paso 9 · Aplicar
 
@@ -234,8 +237,8 @@ Debe decir «Cuadra.». Si dice «No cuadra:», no abras: lee la lista y ve «Si
 
 ## Paso 12 · Cerrar el camino a producción
 
-1. En la **app** de Railway, quita la variable `DATABASE_PUBLIC_URL`. Quitarla también vuelve a desplegar la app: espera a que el despliegue quede activo.
-2. En Railway › Postgres, apaga el acceso público.
+1. En la **app** de Railway, quita la variable `DATABASE_PUBLIC_URL`. Al guardar, Railway deja el cambio pendiente: toca **Deploy** y espera a que quede activo (confírmalo en el ensayo).
+2. En Railway › Postgres, apaga el acceso público. Si restauraste en un Postgres nuevo, apágalo en los dos.
 3. Cierra la consola (se borra `USAR_URL_PUBLICA`).
 
 Si vas a correr `acuity:comparar` el 30 (paso 13), lo vuelves a abrir ese día y lo cierras al terminar.
@@ -254,8 +257,10 @@ Si vas a correr `acuity:comparar` el 30 (paso 13), lo vuelves a abrir ese día y
 
       `--ahora` es la hora en que recepción va a seguir la lista: con ella se decide qué se puede cancelar sin que la alumna pierda la clase. Va con su zona (`-05:00`, Cancún); un día solo (`2026-12-30`) o una hora sin zona se niegan. Sin `--ahora`, usa la hora en que lo corres.
    4. Deja `diferencias-<hora>.csv` en la carpeta de después. Cada renglón dice qué pasó, qué hacer y dónde:
-      - **«En el panel»**: los casos simples (cancelar una reserva que ya no está, reservar una nueva, ajustar las clases que le quedan o el vencimiento), con los pasos del panel.
+      - **«En el panel»**: los casos simples (cancelar una reserva que ya no está, reservar una nueva, ajustar las clases que le quedan o el vencimiento), con los pasos del panel. Cada paso dice **«Antes, el panel debe decir…»**: al ajustar, cuántas clases le quedan y cuándo vence; al reservar, el paquete y cuántas le quedan, o «Ilimitado» si es un Ilimitado. **Si el panel no dice eso, o rechaza el paso** (clase llena, ya no está reservada…), ese paso y los que siguen de esa alumna van a mano.
       - **«A mano»**: lo demás (cambio de dueña, Ilimitado, suelta movida, la misma clase cancelada y vuelta a reservar, clases del día). Lo resuelven tú y recepción con ella.
+
+      Si la dueña le cambió el nombre a un tipo de paquete en Ajustes después de importar, los pasos automáticos de ese tipo salen «A mano»: es lo seguro.
    5. Ajustar el saldo pide el permiso `saldo.ajustar` (Gerencia). Cancelar o reservar desde el panel le manda correo a la alumna.
    6. Cierra el camino a producción (paso 12).
 
@@ -268,24 +273,25 @@ Si vas a correr `acuity:comparar` el 30 (paso 13), lo vuelves a abrir ese día y
 
 ## Si algo sale mal
 
-- **Antes de abrir**, si lo importado está mal, se restaura la base a la hora anotada en el paso 8:
+- **Antes de abrir**, si lo importado está mal, se restaura la base al respaldo del paso 8 (o a la hora anotada, si hay recuperación a una hora). **Desde que empieza el paso 13 ya no se restaura**, aunque no se haya abierto: recepción ya trabajó en el panel y se perdería.
   1. **Antes de restaurar, revisa que ninguna importada haya reservado, cancelado o comprado.** Corre el cuadre (paso 10): una reserva hecha por ella le manda un aviso, así que salen renglones «Alumna …: recibió N avisos en la corrida», «tiene una venta nueva», «tiene un pago nuevo», un saldo distinto o una reserva que ya no está «reservada». Si sale alguno que no venga del error que te hizo restaurar, alguien ya usó la app: **no restaures** (se perdería lo que hizo) y corrige en el panel.
-  2. En Railway › Postgres › Backups, restaura a la hora anotada (o al respaldo a mano del paso 8). **Restaurar crea un Postgres nuevo**, con otro nombre (por ejemplo, `Postgres-ab12`). El viejo se queda: no lo borres todavía.
-  3. Si vas a volver al paso 5, enciende el acceso público del Postgres **nuevo** (Settings › Networking).
-  4. En la **app**, apunta las dos variables al nuevo: `DATABASE_URL=${{Postgres-ab12.DATABASE_URL}}` y, mientras el camino esté abierto, `DATABASE_PUBLIC_URL=${{Postgres-ab12.DATABASE_PUBLIC_URL}}`. Despliega y espera a que quede activo. Sin esto, la app y los comandos siguen leyendo el Postgres viejo.
-  5. Comprueba que el seco lee el nuevo: al terminar dice «no se escribió nada en la base <host:puerto/base>», y ese host debe ser el del Postgres nuevo (su Settings › Networking lo dice).
-  6. Corrige lo que falló y repite desde el paso 5.
+  2. En Railway › Postgres › Backups, restaura el respaldo **en su lugar**: Railway pone un volumen nuevo en el mismo servicio, con las mismas variables, y deja el cambio pendiente. Toca **Deploy** y espera a que quede activo. Los botones se confirman en el ensayo.
+  3. **Solo si se restauró en un servicio nuevo** (por ejemplo, `Postgres-ab12`): enciende su acceso público (Settings › Networking) si vas a volver al paso 5, y en la **app** apunta las dos variables al nuevo, `DATABASE_URL=${{Postgres-ab12.DATABASE_URL}}` y, mientras el camino esté abierto, `DATABASE_PUBLIC_URL=${{Postgres-ab12.DATABASE_PUBLIC_URL}}`. Despliega y espera a que quede activo. El viejo se queda: no lo borres todavía.
+  4. Comprueba con el seco (paso 5) que la importación ya no está: no sale «El código … ya se trajo en la corrida del …», y los conteos son los del primer seco.
+  5. Corrige lo que falló y repite desde el paso 5.
 - **Después de abrir, no se restaura**: se perdería lo que hicieron las alumnas. Se corrige en el panel, alumna por alumna.
 
 ## La lista de espera
 
 Al aplicar, cada reserva importada entra como una reserva cualquiera: se cierran las entradas de espera de esa alumna en esa clase, y el lugar que su oferta apartaba pasa a la siguiente de la lista. Por eso, **a alumnas de la lista que no se importan les puede llegar el aviso de un lugar libre**, como cuando reserva cualquiera.
 
-## Por decidir: código vencido con reservas desde el corte
+## Código vencido con reservas desde el corte
 
-Un paquete que venció en Acuity antes del corte, pero con una clase que Acuity aceptó después, se trae: con tantas clases como esas reservas, y vence el día de su última clase (decidido el 2026-12-20).
+Un paquete que venció en Acuity antes del corte, pero con clases que Acuity aceptó después (decidido el 2026-12-20, opción A):
 
-Falta decidir qué pasa cuando **otra persona** reservó con ese código. Mientras se decide, **esas reservas salen en la lista de recepción**, para atenderlas a mano. Esta sección se completa cuando el usuario decida.
+- **Las reservas de su dueña entran solas.** El paquete se trae con tantas clases como sus reservas propias desde el corte, y vence el día de su última cita propia. Si todas ya pasaron, no se trae.
+- **Las de otra persona con ese código salen en la lista de recepción**, sin darle la clase a nadie: «Usaba el paquete P-1 de ana@ejemplo.mx, que venció el 20 de diciembre en Acuity: la clase no se le da a nadie; venderle o reservarle con su propio paquete». Recepción decide si le vende o le reserva con su propio paquete.
+- **Si la dueña no reservó con él desde el corte, el vencido no se trae.**
 
 ## Lo que hay que confirmar con el primer `acuity:sacar` real
 
