@@ -2,7 +2,7 @@ import { and, desc, eq, inArray, isNotNull, isNull, lte, or, sql } from 'drizzle
 import type { Db, DbOrTx } from '@/db';
 import { payment, sale } from '@/db/schema';
 import { inBookingTx, lockClasses, lockStudentRow } from '@/lib/booking/core';
-import { tieneVencidoEnElAire, vencidoEnElAire } from '@/lib/pagos/reloj';
+import { SEGUIR_HASTA_MS, tieneVencidoEnElAire, vencidoEnElAire } from '@/lib/pagos/reloj';
 import type { Conductor } from '@/lib/pagos/tipos';
 import { isUuid } from '@/lib/validation';
 import { consultarPago, consultarVencido, type ConsultaPago } from './consultar';
@@ -22,25 +22,41 @@ export const CONSULTA_CADA_MS = 10_000;
 type Pago = typeof payment.$inferSelect;
 const SIN_RESOLVER: ReadonlySet<string> = new Set(['en_proceso', 'sin_respuesta']);
 
-/** Se pregunta con un cobro abierto: si la compra espera, o si se cerró con una respuesta sin resolver. Los 10 s los cuida el turno. */
-function tocaPreguntar(ventaStatus: string, pago: Pago): boolean {
-  if (!pago.providerRef) return false;
-  if (ventaStatus === 'abierta') return pago.status === 'pendiente';
-  if (ventaStatus === 'vencida' || ventaStatus === 'cancelada') return pago.status === 'vencido' && SIN_RESOLVER.has(pago.gatewayState ?? '');
+/**
+ * T10 (tercera vuelta de F1, MENOR 2): ya pasaron las 24 h de `seguimiento` desde la hora de la venta (lo contrario de
+ * `enSeguimiento`, `reloj.ts`). Un vencido marcado sin referencia cuenta en `pagoEnElAire` sin tope y su cobro pudo quedar
+ * vivo; desde aquí ya solo lo consulta «revisar» (por el id del pago, pregunta 7), o diría «Confirmando» para siempre.
+ * Antes de las 24 h lo sigue `seguimiento` y «revisar» no pregunta por él. Una venta sin `expires_at` tampoco la sigue
+ * `seguimiento` (su `gt` no la toma), así que cuenta como pasada.
+ */
+function pasoElSeguimiento(ventaExpira: Date | null, now: Date): boolean {
+  return ventaExpira === null || ventaExpira.getTime() <= now.getTime() - SEGUIR_HASTA_MS;
+}
+
+/**
+ * Se pregunta con un cobro abierto: si la compra espera, o si se cerró con una respuesta sin resolver. Los 10 s los cuida el
+ * turno. Sin referencia, solo un vencido en el aire ya fuera del seguimiento (T10).
+ */
+function tocaPreguntar(ventaStatus: string, pago: Pago, sinSeguimiento: boolean): boolean {
+  if (ventaStatus === 'abierta') return !!pago.providerRef && pago.status === 'pendiente';
+  if (ventaStatus === 'vencida' || ventaStatus === 'cancelada') {
+    return pago.status === 'vencido' && SIN_RESOLVER.has(pago.gatewayState ?? '') && (!!pago.providerRef || sinSeguimiento);
+  }
   return false;
 }
 
 /**
  * El pago por el que se pregunta. Abierta: el último. Cerrada: uno suyo `vencido` en el aire con su cobro (cualquiera, no
  * solo el último; Fable 3, IMPORTANTE 2 de F1), el que lleva más sin consultarse (el nunca consultado primero, como
- * `seguimiento`); si no hay ninguno, el último, que entonces no toca preguntar. Con un solo pago, el de siempre.
+ * `seguimiento`); si no hay ninguno, el último, que entonces no toca preguntar. Con un solo pago, el de siempre. Pasado el
+ * seguimiento, también uno sin referencia (T10).
  */
-async function pagoPorRevisar(db: Db, saleId: string, ventaStatus: string): Promise<Pago | undefined> {
+async function pagoPorRevisar(db: Db, saleId: string, ventaStatus: string, sinSeguimiento: boolean): Promise<Pago | undefined> {
   if (ventaStatus === 'vencida' || ventaStatus === 'cancelada') {
     const [enElAire] = await db
       .select()
       .from(payment)
-      .where(and(eq(payment.saleId, saleId), vencidoEnElAire(), isNotNull(payment.providerRef)))
+      .where(and(eq(payment.saleId, saleId), vencidoEnElAire(), sinSeguimiento ? isNotNull(payment.provider) : isNotNull(payment.providerRef)))
       .orderBy(sql`${payment.checkedAt} asc nulls first`, desc(payment.createdAt), desc(payment.id))
       .limit(1);
     if (enElAire) return enElAire;
@@ -76,16 +92,21 @@ export async function revisarCompra(
   opts: { vuelveDePagar?: boolean; conductor?: Conductor; conPieza?: boolean } = {},
 ): Promise<CompraParaAlumna | null> {
   if (!isUuid(saleId)) return null;
-  const [v] = await db.select({ status: sale.status, channel: sale.channel }).from(sale).where(and(eq(sale.id, saleId), eq(sale.studentId, studentId)));
+  const [v] = await db
+    .select({ status: sale.status, channel: sale.channel, expiresAt: sale.expiresAt })
+    .from(sale)
+    .where(and(eq(sale.id, saleId), eq(sale.studentId, studentId)));
   if (!v || v.channel !== 'en_linea') return null;
-  const pago = await pagoPorRevisar(db, saleId, v.status);
+  const sinSeguimiento = pasoElSeguimiento(v.expiresAt, now);
+  const pago = await pagoPorRevisar(db, saleId, v.status, sinSeguimiento);
   // `consulta` solo es la respuesta que pidió esta llamada en su turno; con la de otro, o con la guardada, queda null.
   let consulta: ConsultaPago | null = null;
-  if (pago && tocaPreguntar(v.status, pago) && (await tomarTurnoDeConsulta(db, pago.id, now))) {
+  if (pago && tocaPreguntar(v.status, pago, sinSeguimiento) && (await tomarTurnoDeConsulta(db, pago.id, now))) {
     if (pago.status !== 'vencido') consulta = await consultarPago(db, pago.id, now, { conductor: opts.conductor });
     else {
-      // Un vencido, siempre por `consultarVencido` (cancela su cobro si sigue vivo; decisión 15). Para el lugar en cero:
-      // sin confirmar espera como sin respuesta; cancelado o muerto, como no pagado.
+      // Un vencido, siempre por `consultarVencido` (cancela su cobro si sigue vivo; decisión 15), también el que no tiene
+      // referencia (T10): la marca solo se va con lo que la pasarela diga. Para el lugar en cero: sin confirmar espera como
+      // sin respuesta; cancelado o muerto, como no pagado.
       const c = await consultarVencido(db, pago.id, now, { conductor: opts.conductor });
       consulta = !c ? null : c.tipo === 'pagado' ? c : c.tipo === 'sin_confirmar' ? { tipo: 'sin_respuesta' } : { tipo: 'no_pagado', rechazo: null, vivo: false };
     }
