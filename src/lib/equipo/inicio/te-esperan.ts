@@ -5,6 +5,7 @@ import { coachShortName } from '@/lib/booking/coach-name';
 import { ABRE_DIAS_MAX, getBookingRules } from '@/lib/booking/rules';
 import { addDays, studioDate, studioInstant, studioTime } from '@/lib/booking/time';
 import { errorSummary } from '@/lib/alumna/safe-log';
+import { cuantasPorRevisar } from '@/lib/dinero/revisar';
 import { UserFacingError } from '@/lib/errors';
 import { faltaLista } from '@/lib/panel/lugares';
 import type { PermissionKey } from '@/lib/permissions/catalog';
@@ -29,25 +30,31 @@ export type Tarjeta =
    * al final, solo con cambios pendientes (`cuantos` > 0). `fallo`: la última publicación terminó mal (`view.lastFailed`;
    * elección 1 del bloque 9); sin cambios pendientes la falla no sale (decisión del usuario en el J3).
    */
-  | { tipo: 'publicar'; cuantos: number; fallo?: true; createdAt: null };
+  | { tipo: 'publicar'; cuantos: number; fallo?: true; createdAt: null }
+  /**
+   * «Hay N pagos por revisar» (DIBUJO-q §4.1, aprobado el 2026-12-19): una sola tarjeta con cuántas cosas esperan en
+   * «Por revisar» (`cuantasPorRevisar`), solo con «Ver los ingresos». Va primera: es dinero.
+   */
+  | { tipo: 'pagos'; cuantas: number };
 
 const DE_CLASE = ['pasa_lista', 'no_se_entero', 'su_clase'] as const;
 const conClase = (t: Tarjeta): t is Extract<Tarjeta, { startsAt: Date }> => (DE_CLASE as readonly string[]).includes(t.tipo);
 
 /**
- * Primero las que tienen clase, por la hora de su clase (con la misma hora: pasa lista, no se ha enterado, su clase
+ * Primero los pagos por revisar (es dinero; DIBUJO-q §4.1). Luego las que tienen clase, por la hora de su clase (con la misma hora: pasa lista, no se ha enterado, su clase
  * cambió); luego pausas, cambios de perfil y cambios sin publicar, de la más vieja a la más nueva (lectura 8 de la spec).
  * «Cambios sin publicar» no guarda fecha y va al final.
  */
 export function ordenarTarjetas(t: Tarjeta[]): Tarjeta[] {
+  const pagos = t.filter((x) => x.tipo === 'pagos');
   const clase = t.filter(conClase).sort((a, b) => +a.startsAt - +b.startsAt || DE_CLASE.indexOf(a.tipo) - DE_CLASE.indexOf(b.tipo) || desempate(a, b));
-  const resto = t.filter((x) => !conClase(x)) as Exclude<Tarjeta, { startsAt: Date }>[];
+  const resto = t.filter((x) => !conClase(x) && x.tipo !== 'pagos') as Exclude<Tarjeta, { startsAt: Date } | { tipo: 'pagos' }>[];
   resto.sort((a, b) => (a.createdAt === null ? (b.createdAt === null ? 0 : 1) : b.createdAt === null ? -1 : +a.createdAt - +b.createdAt) || cmp(idDe(a), idDe(b)));
-  return [...clase, ...resto];
+  return [...pagos, ...clase, ...resto];
 }
 
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
-const idDe = (t: Exclude<Tarjeta, { startsAt: Date }>) => ('id' in t ? t.id : '');
+const idDe = (t: Exclude<Tarjeta, { startsAt: Date } | { tipo: 'pagos' }>) => ('id' in t ? t.id : '');
 
 /** A la misma hora y del mismo tipo: «no se ha enterado» por la alumna (nombre, apellido) y su aviso; las otras, por la clase. */
 function desempate(a: Extract<Tarjeta, { startsAt: Date }>, b: Extract<Tarjeta, { startsAt: Date }>) {
@@ -219,6 +226,7 @@ async function suClase(db: DbOrTx, e: Equipo, now: Date): Promise<Tarjeta[]> {
 export type Fuentes = {
   pausas: (db: DbOrTx, e: Equipo, now: Date) => Promise<Tarjeta[]>;
   perfiles: (db: DbOrTx, e: Equipo) => Promise<Tarjeta[]>;
+  pagos: (db: DbOrTx, e: Equipo) => Promise<Tarjeta[]>;
 };
 export const FUENTES: Fuentes = {
   pausas: async (db, e, now) =>
@@ -229,7 +237,22 @@ export const FUENTES: Fuentes = {
   // `Equipo` ya trae lo que pide el `Actor` de los permisos (id, nombre y permisos).
   perfiles: async (db, e) =>
     (await listPendingRequests(db, e)).map((r) => ({ tipo: 'perfil' as const, id: r.id, createdAt: r.createdAt, nombre: coachShortName(r.name), teamMemberId: r.teamMemberId, changes: r.changes })),
+  // Una tarjeta por todas, no una por cosa: el detalle está en «Por revisar».
+  pagos: async (db, e) => {
+    const cuantas = await cuantasPorRevisar(db, e);
+    return cuantas > 0 ? [{ tipo: 'pagos' as const, cuantas }] : [];
+  },
 };
+
+/** Los pagos por revisar, sin tumbar las demás tarjetas si su lectura falla: el aviso no sale y «Por revisar» sigue en su página. */
+async function pagosSinTumbar(db: Db, e: Equipo, f: Fuentes): Promise<Tarjeta[]> {
+  try {
+    return await f.pagos(db, e);
+  } catch (err) {
+    console.error('No se pudieron contar los pagos por revisar', errorSummary(err));
+    return [];
+  }
+}
 
 /**
  * «Te esperan», en orden. Cada tarjeta solo con su permiso. Las lecturas van en paralelo: por eso pide el pool (`Db`) y
@@ -242,6 +265,7 @@ export async function leerTeEsperan(db: Db, e: Equipo, now: Date, f: Fuentes = F
     suClase(db, e, now),
     e.permissions.has('pausas.contestar') ? f.pausas(db, e, now) : [],
     e.permissions.has('perfil.aprobar') ? f.perfiles(db, e) : [],
+    e.permissions.has('caja.ingresos') ? pagosSinTumbar(db, e, f) : [],
   ]);
   return ordenarTarjetas(partes.flat());
 }

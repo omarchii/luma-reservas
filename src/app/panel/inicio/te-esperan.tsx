@@ -1,6 +1,6 @@
 'use client';
 
-import { Check, Clock, Globe, Pencil, Phone, TriangleAlert, type LucideIcon } from 'lucide-react';
+import { Banknote, Check, Clock, Globe, Pencil, Phone, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { AnimatePresence, motion, PresenceContext, useReducedMotion } from 'motion/react';
 import Link from 'next/link';
 import { useEffect, useLayoutEffect, useRef, useState, useTransition } from 'react';
@@ -23,7 +23,7 @@ import { claveDe, deLaPublicacion, errorDeTarjeta, textoDeTarjeta, type FalloDeT
 import type { PropsVista } from './vistas';
 import { siRedirige } from '@/lib/panel/sin-sesion';
 
-const ICONO: Record<Tarjeta['tipo'], LucideIcon> = { pausa: Copo, perfil: Pencil, publicar: Globe, no_se_entero: Phone, pasa_lista: Check, su_clase: Clock };
+const ICONO: Record<Tarjeta['tipo'], LucideIcon> = { pagos: Banknote, pausa: Copo, perfil: Pencil, publicar: Globe, no_se_entero: Phone, pasa_lista: Check, su_clase: Clock };
 
 /** El botón de una tarjeta: de 48 y a todo el ancho en celular (`.d-pc .c-bt`, libre-d.css:116); de 44 en computadora (`.d-ch`, :102). */
 const BOTON = 'max-lg:mt-3 max-lg:w-full lg:h-11 lg:px-5 lg:text-[0.875rem]';
@@ -128,7 +128,7 @@ export function ListaTeEsperan({ datos, ahora, permisos, publicar }: PropsVista<
             </AnimatePresence>
           </ul>
         ) : (
-          <NadaTeEspera />
+          <NadaTeEspera titulo="Nada te espera" renglon="Cuando alguien pida algo, aparece aquí." />
         )}
       </Marco>
       )}
@@ -213,6 +213,8 @@ function Accion({ t, boton, nombre, idError, alFallar, alAbrir, alQuitar }: Prop
     </Link>
   );
   switch (t.tipo) {
+    case 'pagos':
+      return liga('/panel/por-revisar');
     case 'pasa_lista':
       return liga(hrefDeClase({ id: t.classId, localDate: t.localDate }));
     case 'perfil':
@@ -299,13 +301,16 @@ function Aviso({ id, error = false, quieto = false, children }: { id?: string; e
   );
 }
 
-/** Al día (`nada`, libre-d.js:165; `.d-nada` y `.d-arco`, libre-d.css:103-106): el arco de arena con su palomita. */
-function NadaTeEspera() {
+/**
+ * Al día (`nada`, libre-d.js:165; `.d-nada` y `.d-arco`, libre-d.css:103-106): el arco de arena con su palomita. «Por revisar»
+ * la usa vacía con sus textos (DIBUJO-q §4.10: «Nada por revisar»); el Inicio, con «Nada te espera».
+ */
+export function NadaTeEspera({ titulo, renglon }: { titulo: string; renglon: string }) {
   return (
     <div className="rise flex flex-col items-center gap-1 px-2 pt-4.5 pb-2.5 text-center">
       <Arco icon={<Check />} className="mb-2.5 h-19 w-15 rounded-b-[0.5rem] bg-arena text-ink shadow-none [&_svg]:size-[1.375rem] [&_svg]:stroke-[1.8]" />
-      <p className="text-[1.0625rem] font-medium">Nada te espera</p>
-      <p className="max-w-60 text-[0.875rem] text-balance text-muted-ink">Cuando alguien pida algo, aparece aquí.</p>
+      <p className="text-[1.0625rem] font-medium">{titulo}</p>
+      <p className="max-w-60 text-[0.875rem] text-balance text-muted-ink">{renglon}</p>
     </div>
   );
 }

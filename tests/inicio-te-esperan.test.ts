@@ -1,5 +1,5 @@
 import { and, eq, ne } from 'drizzle-orm';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
 import { auditLog, booking, notification, profileChangeRequest, studentNotification, teamMember } from '@/db/schema';
 import { cancelClass } from '@/lib/booking/class-cancel';
@@ -11,8 +11,10 @@ import { joinWaitlist } from '@/lib/booking/waitlist';
 import { clasesDeHoy } from '@/lib/equipo/inicio/hoy';
 import { FUENTES, leerTeEsperan, ordenarTarjetas, type Tarjeta } from '@/lib/equipo/inicio/te-esperan';
 import { faltaLista } from '@/lib/panel/lugares';
+import { aRevisarTx } from '@/lib/dinero/revisar';
 import { submitProfileChange } from '@/lib/team/requests';
 import { createTestDb } from './helpers/db';
+import { avisoGuardadoDePrueba } from './helpers/dinero';
 import { SISTEMA, alumna, at, fillClass, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
 
@@ -44,6 +46,17 @@ describe('el orden', () => {
       t({ tipo: 'no_se_entero', startsAt: at('2026-12-09', '19:00') }),
     ]);
     expect(tipos(r)).toEqual(['pasa_lista', 'no_se_entero', 'su_clase', 'perfil', 'pausa', 'publicar']);
+  });
+
+  it('los pagos por revisar van primero, antes que las de clase: es dinero (DIBUJO-q §4.1)', () => {
+    const t = (o: Partial<Tarjeta> & { tipo: Tarjeta['tipo'] }) => o as unknown as Tarjeta;
+    const r = ordenarTarjetas([
+      t({ tipo: 'pausa', createdAt: at('2026-12-08', '10:00') }),
+      t({ tipo: 'pasa_lista', startsAt: at('2026-12-09', '09:00') }),
+      t({ tipo: 'pagos', cuantas: 5 }),
+      t({ tipo: 'publicar', cuantos: 3, createdAt: null }),
+    ]);
+    expect(tipos(r)).toEqual(['pagos', 'pasa_lista', 'pausa', 'publicar']);
   });
 
   it('con la misma hora: pasa lista, no se ha enterado, su clase cambió', () => {
@@ -212,8 +225,43 @@ describe('quién ve cada tarjeta', () => {
   });
 
   it('cambios de perfil: solo con su permiso; «publicar» no sale del servidor', async () => {
-    const f = { pausas: async () => [], perfiles: async () => [{ tipo: 'perfil', id: 'r', createdAt: NOW, nombre: 'Mary Tere', teamMemberId: 't', changes: ['la foto'] }] as Tarjeta[] };
+    const f = { pausas: async () => [], pagos: async () => [], perfiles: async () => [{ tipo: 'perfil', id: 'r', createdAt: NOW, nombre: 'Mary Tere', teamMemberId: 't', changes: ['la foto'] }] as Tarjeta[] };
     expect(tipos(await leerTeEsperan(db, await makeEquipo(db, 'duena'), NOW, f))).toEqual(['perfil']);
     expect(tipos(await leerTeEsperan(db, await makeEquipo(db, 'recepcion'), NOW, f))).toEqual([]);
+  });
+
+  /** Un pago que llegó y no cuadra, en «Por revisar». El aviso se guarda antes: dentro de la transacción la base de prueba tiene una sola conexión. */
+  const abrir = async () => {
+    const gatewayEventId = await avisoGuardadoDePrueba(db, { result: 'no_cuadra', processedAt: NOW });
+    await db.transaction((tx) => aRevisarTx(tx, { kind: 'aviso_no_cuadra', gatewayEventId }));
+  };
+
+  it('pagos por revisar: una sola tarjeta con cuántas son, la primera; con «Ver los ingresos»', async () => {
+    for (let i = 0; i < 5; i++) await abrir();
+    await crearPausaEnRevision(db, NOW);
+    const duena = await makeEquipo(db, 'duena');
+    const r = await leerTeEsperan(db, duena, NOW);
+    expect(r[0]).toEqual({ tipo: 'pagos', cuantas: 5 });
+    expect(r.filter((x) => x.tipo === 'pagos')).toHaveLength(1);
+    expect(tipos(r)).toContain('pausa');
+    // Sin el permiso (la coach, o recepción sin «Ver los ingresos»), no sale.
+    expect(tipos(await leerTeEsperan(db, await makeEquipo(db, 'coach', { coachId: studio.coachId }), NOW))).not.toContain('pagos');
+    expect(tipos(await leerTeEsperan(db, await makeEquipo(db, 'recepcion', { permissions: ['pausas.contestar'] }), NOW))).not.toContain('pagos');
+  });
+
+  it('pagos por revisar: con una, cuantas 1; sin ninguna, no sale', async () => {
+    const duena = await makeEquipo(db, 'duena');
+    expect(tipos(await leerTeEsperan(db, duena, NOW))).not.toContain('pagos');
+    await abrir();
+    expect((await leerTeEsperan(db, duena, NOW))[0]).toEqual({ tipo: 'pagos', cuantas: 1 });
+  });
+
+  it('pagos por revisar: si su lectura falla, las otras tarjetas salen igual', async () => {
+    const pausa = { tipo: 'pausa', id: 'p', createdAt: NOW, alumna: { name: 'Mariana', lastName: 'Ortiz' }, desde: '2026-12-14', hasta: '2026-12-21', reason: 'viaje' } as Tarjeta;
+    const f = { pausas: async () => [pausa], perfiles: async () => [], pagos: async () => Promise.reject(new Error('sin base')) };
+    const callar = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(tipos(await leerTeEsperan(db, await makeEquipo(db, 'duena'), NOW, f))).toEqual(['pausa']);
+    expect(callar).toHaveBeenCalled();
+    callar.mockRestore();
   });
 });
