@@ -124,6 +124,7 @@ test.describe('Gerencia', () => {
 
   test('«Cancela sin perder su clase»: subir las horas pide desde cuándo; «Cambiar el número» regresa', async ({ page }) => {
     await visit(page, RUTA);
+    await abrirCancelar(page);
     await regla(page, 'Cancela sin perder su clase').click();
     const h = page.getByRole('dialog');
     await expect(h).toHaveAccessibleName('¿Hasta cuándo cancela sin perderla?');
