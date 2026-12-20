@@ -1,0 +1,107 @@
+import { describe, expect, it } from 'vitest';
+import type { HoldCloseReason, HoldStatus } from '@/db/schema';
+import { AVISO_TARDA_MS, ESTADOS_COMPRA, TOPE_COMPRAS_HORA, TOPE_RECHAZOS_HORA, VENTANA_TOPES_MS, estadoDeCompra, type EntradaEstado, type VistaCompra } from '@/lib/compra/estado';
+
+/*
+ * G2 del 3b: la tabla de la spec 3b §4, en su orden. Cada caso dice la entrada y lo que debe enseñar. Al final, que cada
+ * estado de la lista sale en al menos un caso (si sobra uno, la tabla no lo alcanza).
+ */
+
+const NOW = new Date('2026-12-21T16:00:00Z');
+const min = (n: number) => new Date(NOW.getTime() + n * 60_000);
+
+const base = (o: Partial<EntradaEstado> = {}): EntradaEstado => ({
+  venta: { status: 'abierta', classId: null, paidAt: null },
+  pago: { status: 'pendiente', providerRef: 'ref-1', gatewayState: null, failureCode: null },
+  lugar: null,
+  deliveryIssue: null,
+  rechazosUltimaHora: 0,
+  vuelveDePagar: false,
+  claseConLugar: false,
+  ofertaViva: false,
+  tieneReserva: false,
+  ...o,
+});
+const conClase = (o: Partial<EntradaEstado> = {}) => base({ venta: { status: 'abierta', classId: 'c1', paidAt: null }, ...o });
+const pagada = (o: Partial<EntradaEstado> = {}, paidAt = min(-1)) =>
+  base({ venta: { status: 'pagada', classId: 'c1', paidAt }, pago: { status: 'pagado', providerRef: 'ref-1', gatewayState: null, failureCode: null }, ...o });
+const lugar = (status: HoldStatus, closeReason: HoldCloseReason | null = null, expiresAt = min(5)) => ({ status, closeReason, expiresAt });
+const pago = (o: Partial<NonNullable<EntradaEstado['pago']>>): NonNullable<EntradaEstado['pago']> => ({
+  status: 'pendiente',
+  providerRef: 'ref-1',
+  gatewayState: null,
+  failureCode: null,
+  ...o,
+});
+const cerrada = (status: 'vencida' | 'cancelada', p: Partial<NonNullable<EntradaEstado['pago']>>) =>
+  base({ venta: { status, classId: null, paidAt: null }, pago: pago({ status: 'vencido', ...p }) });
+
+const CASOS: [string, EntradaEstado, Partial<VistaCompra>][] = [
+  ['anulada por el estudio (lleva a su recibo)', base({ venta: { status: 'anulada', classId: 'c1', paidAt: min(-60) }, deliveryIssue: 'tipo_inactivo' }), { estado: 'anulada' }],
+  ['pagada con detalle en la entrega: gana sobre la reserva', pagada({ deliveryIssue: 'tipo_inactivo', lugar: lugar('usado') }), { estado: 'pagada_sin_entregar' }],
+  ['pagada con su lugar usado', pagada({ lugar: lugar('usado') }), { estado: 'pagada_con_reserva' }],
+  ['pagó a tiempo y el lugar venció antes de reservar (caso 14)', pagada({ lugar: lugar('vencido', 'tiempo', min(0)) }, min(-1)), { estado: 'pagada_perdio_lugar' }],
+  ['pagó a tiempo con el lugar ya vencido y sí reservó (spec §6.2; hallazgo 6)', pagada({ lugar: lugar('vencido', 'tiempo', min(0)), tieneReserva: true }, min(-1)), { estado: 'pagada_con_reserva' }],
+  ['pagó en el instante exacto en que vencía', pagada({ lugar: lugar('vencido', 'tiempo', min(-1)) }, min(-1)), { estado: 'pagada_perdio_lugar' }],
+  ['pagó después de que el lugar venció', pagada({ lugar: lugar('vencido', 'tiempo', min(-2)) }, min(-1)), { estado: 'pagada_clase_pendiente', claseDespues: 'elegir_otra', porQuePerdio: null }],
+  ['pagó tarde, pero ya tenía reserva en esa clase', pagada({ lugar: lugar('vencido', 'tiempo', min(-2)), tieneReserva: true }, min(-1)), { estado: 'pagada_con_reserva' }],
+  ['pagada con la clase cancelada por el estudio (caso 20)', pagada({ lugar: lugar('soltado', 'clase_cancelada', min(-2)) }), { estado: 'pagada_clase_pendiente', claseDespues: 'elegir_otra', porQuePerdio: 'clase_cancelada' }],
+  ['pagada con la clase movida por el estudio', pagada({ lugar: lugar('soltado', 'clase_movida', min(-2)), claseConLugar: true }), { estado: 'pagada_clase_pendiente', claseDespues: 'reservar', porQuePerdio: 'clase_movida' }],
+  ['pagada con el reformer fuera de uso', pagada({ lugar: lugar('soltado', 'reformer_fuera', min(-2)) }), { estado: 'pagada_clase_pendiente', porQuePerdio: 'reformer_fuera' }],
+  ['pagada y el lugar lo pasó ella a otra compra: sin razón del estudio', pagada({ lugar: lugar('soltado', 'otra_compra', min(-2)) }), { estado: 'pagada_clase_pendiente', porQuePerdio: null }],
+  ['pagada con clase y sin lugar, la clase con lugar', pagada({ claseConLugar: true }), { estado: 'pagada_clase_pendiente', claseDespues: 'reservar' }],
+  ['pagada con clase y una oferta viva: gana tomar su lugar', pagada({ claseConLugar: true, ofertaViva: true }), { estado: 'pagada_clase_pendiente', claseDespues: 'tomar_mi_lugar' }],
+  ['pagada sin clase pedida', base({ venta: { status: 'pagada', classId: null, paidAt: min(-1) }, pago: pago({ status: 'pagado' }) }), { estado: 'pagada_sin_clase' }],
+  ['abierta con el pago en proceso', base({ pago: pago({ gatewayState: 'en_proceso' }) }), { estado: 'confirmando' }],
+  ['abierta, vuelve de pagar y no hay respuesta', base({ vuelveDePagar: true }), { estado: 'confirmando' }],
+  ['abierta, vuelve de pagar y la pasarela no contestó', base({ vuelveDePagar: true, pago: pago({ gatewayState: 'sin_respuesta' }) }), { estado: 'confirmando' }],
+  ['abierta, la última consulta quedó sin respuesta (la clave `confirmando` de K2; pregunta 7)', base({ pago: pago({ gatewayState: 'sin_respuesta' }) }), { estado: 'confirmando' }],
+  ['abierta sin respuesta pero sin referencia: nunca se abrió, no se pudo pagar', base({ pago: pago({ gatewayState: 'sin_respuesta', providerRef: null }) }), { estado: 'sin_abrir' }],
+  ['vuelve de pagar pero el último intento se rechazó', base({ vuelveDePagar: true, pago: pago({ gatewayState: 'rechazado', failureCode: 'fondos' }) }), { estado: 'no_paso', motivoRechazo: 'fondos' }],
+  ['vencida con la última respuesta en proceso', cerrada('vencida', { gatewayState: 'en_proceso' }), { estado: 'confirmando' }],
+  ['cancelada con la pasarela sin responder', cerrada('cancelada', { gatewayState: 'sin_respuesta' }), { estado: 'confirmando' }],
+  ['vencida sin respuesta pendiente', cerrada('vencida', {}), { estado: 'cerrada' }],
+  ['cancelada después de un rechazo', cerrada('cancelada', { gatewayState: 'rechazado' }), { estado: 'cerrada' }],
+  ['cinco rechazos en la última hora', base({ rechazosUltimaHora: 5, pago: pago({ gatewayState: 'rechazado', failureCode: 'banco' }) }), { estado: 'muchos_intentos' }],
+  ['cuatro rechazos: todavía no pasó', base({ rechazosUltimaHora: 4, pago: pago({ gatewayState: 'rechazado', failureCode: 'banco' }) }), { estado: 'no_paso', motivoRechazo: 'banco' }],
+  ['el pago no tiene referencia de la pasarela', base({ pago: pago({ providerRef: null }) }), { estado: 'sin_abrir' }],
+  ['no hay pago', base({ pago: null }), { estado: 'sin_abrir' }],
+  ['rechazado sin motivo: técnico', base({ pago: pago({ gatewayState: 'rechazado' }) }), { estado: 'no_paso', motivoRechazo: 'tecnico' }],
+  ['no pasó con su lugar apartado: sigue su tiempo', conClase({ pago: pago({ gatewayState: 'rechazado', failureCode: 'datos' }), lugar: lugar('apartado') }),
+    { estado: 'no_paso', motivoRechazo: 'datos', lugarHasta: min(5), revisandoLugar: false }],
+  ['no pasó y su lugar ya venció', conClase({ pago: pago({ gatewayState: 'rechazado', failureCode: 'datos' }), lugar: lugar('vencido', 'tiempo', min(-1)) }),
+    { estado: 'no_paso', porQuePerdio: 'tiempo', lugarHasta: null }],
+  ['por pagar con su lugar', conClase({ lugar: lugar('apartado') }), { estado: 'por_pagar_con_lugar', lugarHasta: min(5), revisandoLugar: false }],
+  ['por pagar con el tiempo en cero y el pago sin resolver', conClase({ lugar: lugar('apartado', null, min(0)) }), { estado: 'por_pagar_con_lugar', revisandoLugar: true }],
+  ['por pagar sin lugar: el estudio movió la clase', conClase({ lugar: lugar('soltado', 'clase_movida', min(-3)) }), { estado: 'por_pagar_sin_lugar', porQuePerdio: 'clase_movida' }],
+  ['por pagar sin lugar: el reformer salió de uso', conClase({ lugar: lugar('soltado', 'reformer_fuera', min(-3)) }), { estado: 'por_pagar_sin_lugar', porQuePerdio: 'reformer_fuera' }],
+  ['por pagar sin lugar: ella lo pasó a otra compra', conClase({ lugar: lugar('soltado', 'otra_compra', min(-3)) }), { estado: 'por_pagar_sin_lugar', porQuePerdio: null }],
+  ['por pagar sin clase', base(), { estado: 'por_pagar_sin_lugar', porQuePerdio: null, lugarHasta: null, revisandoLugar: false, claseDespues: null, motivoRechazo: null }],
+];
+
+describe('estadoDeCompra (spec 3b §4)', () => {
+  it.each(CASOS)('%s', (_que, entrada, esperado) => {
+    expect(estadoDeCompra(entrada, NOW)).toMatchObject(esperado);
+  });
+
+  it('cada estado de la lista sale en algún caso', () => {
+    const vistos = new Set(CASOS.map(([, e]) => estadoDeCompra(e, NOW).estado));
+    expect([...vistos].sort()).toEqual([...ESTADOS_COMPRA].sort());
+  });
+
+  it('lo que no aplica a un estado va vacío', () => {
+    expect(estadoDeCompra(pagada({ claseConLugar: true }), NOW)).toEqual({
+      estado: 'pagada_clase_pendiente',
+      motivoRechazo: null,
+      porQuePerdio: null,
+      lugarHasta: null,
+      revisandoLugar: false,
+      claseDespues: 'reservar',
+    });
+    expect(estadoDeCompra(conClase({ lugar: lugar('apartado') }), NOW).claseDespues).toBeNull();
+  });
+
+  it('los topes, su ventana y el aviso de «está tardando» (spec 3b §4 y §11.7)', () => {
+    expect([TOPE_RECHAZOS_HORA, TOPE_COMPRAS_HORA, VENTANA_TOPES_MS, AVISO_TARDA_MS]).toEqual([5, 20, 3_600_000, 120_000]);
+  });
+});
