@@ -108,6 +108,18 @@ const CHECKS: [string, string, (tx: Tx, m: Mundo) => Promise<unknown>][] = [
   ['payment_hold_estado_check', 'un lugar soltado por tiempo', (tx, m) =>
     tx.insert(paymentHold).values({ ...lugar(m), expiresAt: AHORA, status: 'soltado', closeReason: 'tiempo', createdAt: AHORA, closedAt: AHORA })],
   // Con cierre y razón: el `else` de `payment_hold_estado_check` (que Postgres revisa antes, por nombre) pasa.
+  // Cada rama de `payment_hold_estado_check` con su caso: el usado va sin razón, el apartado sin reserva, el soltado con razón.
+  ['payment_hold_estado_check', 'un lugar usado con razón', (tx, m) =>
+    tx.insert(paymentHold).values({ ...lugar(m), expiresAt: AHORA, status: 'usado', bookingId: reserva, closeReason: 'otra_compra', createdAt: AHORA, closedAt: AHORA })],
+  ['payment_hold_estado_check', 'un lugar apartado con reserva', (tx, m) =>
+    tx.insert(paymentHold).values({ ...lugar(m), expiresAt: AHORA, status: 'apartado', bookingId: reserva, createdAt: AHORA })],
+  // Sin el `is not null` del `else`, la razón vacía daría null (no false) y el CHECK la dejaría pasar.
+  ['payment_hold_estado_check', 'un lugar soltado sin razón', (tx, m) =>
+    tx.insert(paymentHold).values({ ...lugar(m), expiresAt: AHORA, status: 'soltado', createdAt: AHORA, closedAt: AHORA })],
+  ['receipt_email_attempts_check', 'un recibo con intentos de correo negativos', async (tx, m) => {
+    const id = await recibo(tx, m.caja);
+    await tx.update(receipt).set({ emailAttempts: -1 }).where(eq(receipt.id, id));
+  }],
   ['payment_hold_status_check', 'un lugar en un estado que no existe', (tx, m) =>
     tx.insert(paymentHold).values({ ...lugar(m), expiresAt: AHORA, status: 'ofrecido' as never, createdAt: AHORA, closedAt: AHORA, closeReason: 'otra_compra' })],
   ['payment_hold_lugar_idx', 'dos lugares apartados en el mismo reformer de la misma clase', async (tx, m) => {
@@ -141,6 +153,11 @@ const DISPARADORES: [string, (tx: Tx, m: Mundo) => Promise<unknown>, string][] =
     const id = await lugarDePrueba(tx, lugar(m, { status: 'vencido' }));
     await tx.update(paymentHold).set({ reformerId: studio.reformers[1].id }).where(eq(paymentHold.id, id));
   }, 'El lugar apartado no se edita: solo cambian su estado, su cierre y su reformer mientras sigue apartado.'],
+  // El reformer cambia solo con el lugar apartado antes y después: en el UPDATE que lo cierra, no (spec 3b §5.7).
+  ['un lugar al que se le cambia el reformer en el mismo UPDATE que lo cierra', async (tx, m) => {
+    const id = await lugarDePrueba(tx, lugar(m));
+    await tx.update(paymentHold).set({ status: 'soltado', closeReason: 'otra_compra', closedAt: AHORA, reformerId: studio.reformers[1].id }).where(eq(paymentHold.id, id));
+  }, 'El lugar apartado no se edita: solo cambian su estado, su cierre y su reformer mientras sigue apartado.'],
   ['un lugar soltado al que se le cambia la razón', async (tx, m) => {
     const id = await lugarDePrueba(tx, lugar(m, { status: 'soltado', closeReason: 'clase_movida' }));
     await tx.update(paymentHold).set({ closeReason: 'clase_cancelada' }).where(eq(paymentHold.id, id));
@@ -161,6 +178,15 @@ const DISPARADORES: [string, (tx: Tx, m: Mundo) => Promise<unknown>, string][] =
     'El estado en la pasarela y la hora de la consulta solo cambian mientras el pago no está pagado.'],
   ['la hora de la consulta de un pago ya pagado', (tx, m) => tx.update(payment).set({ checkedAt: AHORA }).where(eq(payment.id, m.pagadoEnLinea)),
     'El estado en la pasarela y la hora de la consulta solo cambian mientras el pago no está pagado.'],
+  // El `anulado` del IF: un pago de caja anulado tampoco cambia su estado en la pasarela ni su hora de consulta.
+  ['el estado en la pasarela de un pago anulado', async (tx, m) => {
+    const id = await pagoDePrueba(tx, { saleId: m.caja, amountCents: 1000, status: 'anulado' });
+    await tx.update(payment).set({ gatewayState: 'en_proceso' }).where(eq(payment.id, id));
+  }, 'El estado en la pasarela y la hora de la consulta solo cambian mientras el pago no está pagado.'],
+  ['la hora de la consulta de un pago anulado', async (tx, m) => {
+    const id = await pagoDePrueba(tx, { saleId: m.caja, amountCents: 1000, status: 'anulado' });
+    await tx.update(payment).set({ checkedAt: AHORA }).where(eq(payment.id, id));
+  }, 'El estado en la pasarela y la hora de la consulta solo cambian mientras el pago no está pagado.'],
   ['el correo de un recibo que ya se mandó', async (tx, m) => {
     const id = await recibo(tx, m.caja);
     await tx.update(receipt).set({ emailedAt: AHORA }).where(eq(receipt.id, id));
@@ -168,6 +194,15 @@ const DISPARADORES: [string, (tx: Tx, m: Mundo) => Promise<unknown>, string][] =
   }, 'El correo del recibo se anota una vez, al mandarse.'],
   ['la clase que pidió una venta', (tx, m) => tx.update(sale).set({ classId: clase }).where(eq(sale.id, m.enLinea)),
     'La venta no se edita: solo cambian su estado y sus columnas de cierre.'],
+  // Una venta con su clase y su reformer, válida: lo único que frena es el disparador.
+  ['el reformer que pidió una venta', async (tx) => {
+    const id = randomUUID();
+    await tx.insert(sale).values({
+      id, studentId: ana, channel: 'en_linea', status: 'abierta', listTotalCents: 1000, discountCents: 0, totalCents: 1000,
+      expiresAt: AHORA, createdAt: AHORA, classId: clase, reformerId: studio.reformers[0].id, termsVersion: '2026-12-01',
+    });
+    await tx.update(sale).set({ reformerId: studio.reformers[1].id }).where(eq(sale.id, id));
+  }, 'La venta no se edita: solo cambian su estado y sus columnas de cierre.'],
   ['la versión de los Términos de una venta', (tx, m) => tx.update(sale).set({ termsVersion: 'otra' }).where(eq(sale.id, m.enLinea)),
     'La venta no se edita: solo cambian su estado y sus columnas de cierre.'],
 ];

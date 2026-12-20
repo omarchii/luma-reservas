@@ -1,8 +1,8 @@
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { paymentHold } from '@/db/schema';
 import { makeClass, makeStudent, makeStudio, type Studio } from '../helpers/booking';
-import { codigoDe, lugarDePrueba, mensajeDe, tipoId, ventaDePrueba } from '../helpers/dinero-filas';
+import { codigoDe, intento, lugarDePrueba, mensajeDe, tipoId, ventaDePrueba } from '../helpers/dinero-filas';
 import { startRealPostgres } from './helpers';
 import { overlapTools, reason } from './overlap';
 
@@ -59,5 +59,19 @@ describe('los lugares apartados con dos a la vez (spec 3b §17, carrera 12)', ()
     ]);
     expect(codigoDe(reason(r[0]))).toBe('23505');
     expect(mensajeDe(reason(r[0]))).toContain('payment_hold_alumna_idx');
+  });
+});
+
+/*
+ * TRUNCATE no pasa por los disparadores de cada fila (`*_no_borrar`): las dos tablas nuevas llevan el suyo por sentencia
+ * (`payment_hold_no_vaciar`, `payment_attempt_no_vaciar`), como las del 3a en tests/pg/dinero-base.pg.test.ts. En `intento`,
+ * que siempre se deshace: si la base lo dejara, la prueba falla sin vaciar nada.
+ */
+describe('las tablas de la compra tampoco se vacían con TRUNCATE (spec 3b §13)', () => {
+  it.each(['payment_hold', 'payment_attempt'])('%s', async (tabla) => {
+    const err = await intento(ctx.db, async () => null, (tx) => tx.execute(sql.raw(`truncate "${tabla}"`)));
+    expect(err, 'Se esperaba que la base lo rechazara, y lo dejó').not.toBeNull();
+    expect(codigoDe(err)).toBe('P0001');
+    expect(mensajeDe(err)).toContain(`El dinero no se borra (${tabla}).`);
   });
 });
