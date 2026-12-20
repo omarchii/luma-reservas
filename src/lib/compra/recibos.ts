@@ -149,7 +149,24 @@ export async function recibosDeAlumna(db: DbOrTx, studentId: string, now: Date):
   return [...confirmando, ...out];
 }
 
-export type ReciboParaAlumna = { saleId: string; estado: 'vigente' | 'cancelado'; snapshot: ReciboSnapshot | null; sustituidoPor: string | null; devoluciones: ReciboSnapshot[] };
+export type ReciboParaAlumna = {
+  saleId: string;
+  estado: 'vigente' | 'cancelado';
+  snapshot: ReciboSnapshot | null;
+  sustituidoPor: string | null;
+  devoluciones: ReciboSnapshot[];
+  /** Cuándo se emitió cada comprobante de `devoluciones`, en el mismo orden (el recibo dice la hora: «5 ago 2026, 10:15 AM»). */
+  devolucionesEmitido: Date[];
+  /** Cuándo se emitió (la foto solo guarda el día; el recibo dice también la hora: «30 nov 2026, 9:12 AM»). */
+  emitido: Date;
+  /**
+   * «Vigencia · 30 días» (T5, paso 1): de la copia del paquete en el renglón de la venta (`sale_line.validity_days`, la que
+   * entrega `entregarVentaTx`), nunca con la fecha de hoy. null: la venta no tiene renglón (el recibo no dice vigencia).
+   */
+  vigenciaDias: number | null;
+  /** El folio del recibo que este reemplazó (una venta rehecha para ella misma; «Reemplaza al recibo R-…»); null si no. */
+  reemplazaA: string | null;
+};
 
 /**
  * Spec 3b, §8: un recibo suyo, con sus comprobantes de devolución. El de otra alumna, o uno que no existe: null, y la página
@@ -159,7 +176,7 @@ export async function reciboDeAlumna(db: DbOrTx, studentId: string, saleId: stri
   const [v] = await db.select({ replacedBy: sale.replacedBy }).from(sale).where(and(eq(sale.id, saleId), eq(sale.studentId, studentId)));
   if (!v) return null;
   const [r] = await db
-    .select({ status: receipt.status, snapshot: receipt.snapshot })
+    .select({ id: receipt.id, status: receipt.status, snapshot: receipt.snapshot, issuedAt: receipt.issuedAt })
     .from(receipt)
     .where(and(eq(receipt.saleId, saleId), eq(receipt.kind, 'pago')))
     .orderBy(desc(receipt.issuedAt))
@@ -167,7 +184,7 @@ export async function reciboDeAlumna(db: DbOrTx, studentId: string, saleId: stri
   if (!r) return null;
   // Solo los «D-» vigentes: uno cancelado es una devolución revertida (`reembolso.revertido`), que no se hizo.
   const devs = await db
-    .select({ snapshot: receipt.snapshot })
+    .select({ snapshot: receipt.snapshot, issuedAt: receipt.issuedAt })
     .from(receipt)
     .innerJoin(refund, eq(refund.id, receipt.refundId))
     .where(and(eq(refund.saleId, saleId), eq(receipt.kind, 'devolucion'), eq(receipt.status, 'vigente')))
@@ -179,11 +196,23 @@ export async function reciboDeAlumna(db: DbOrTx, studentId: string, saleId: stri
   }
   // Sustituido a nombre de otra alumna: «Este recibo se canceló.» y nada más (spec §8), así que sin la foto.
   const sinDatos = r.status === 'sustituido' && sustituidoPor === null;
+  const [linea] = await db.select({ dias: saleLine.validityDays }).from(saleLine).where(eq(saleLine.saleId, saleId)).orderBy(saleLine.position).limit(1);
+  // El recibo que éste reemplazó, solo si su venta también es de ella (rehecha a nombre de otra, no se dice de quién era).
+  const [viejo] = await db
+    .select({ prefix: receipt.prefix, number: receipt.number })
+    .from(receipt)
+    .innerJoin(sale, eq(sale.id, receipt.saleId))
+    .where(and(eq(receipt.replacedBy, r.id), eq(receipt.kind, 'pago'), eq(sale.studentId, studentId)))
+    .limit(1);
   return {
     saleId,
+    emitido: r.issuedAt,
+    vigenciaDias: sinDatos ? null : (linea?.dias ?? null),
+    reemplazaA: viejo ? formatoFolio(viejo.prefix, viejo.number) : null,
     estado: r.status === 'vigente' ? 'vigente' : 'cancelado',
     snapshot: sinDatos ? null : leerRecibo(r.snapshot),
     sustituidoPor,
     devoluciones: sinDatos ? [] : devs.map((d) => leerRecibo(d.snapshot)),
+    devolucionesEmitido: sinDatos ? [] : devs.map((d) => d.issuedAt),
   };
 }

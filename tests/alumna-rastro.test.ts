@@ -100,6 +100,7 @@ describe('a dónde regresa la ✕ y cómo se llama (A14)', () => {
     expect(nombreDe('/mis-clases/camino/lista')).toBe('Todas mis clases');
     expect(nombreDe('/cuenta/escribenos?tema=salud')).toBe('Escríbenos');
     expect(nombreDe('/cuenta/politicas#uso')).toBe('Términos y privacidad');
+    expect(nombreDe('/cuenta/pagos')).toBe('Pagos y recibos');
     expect(nombreDe('/mis-clases/cambiar/1')).toBeNull();
     for (const item of MAIN_NAV) expect(nombreDe(item.href)).toBe(item.label);
   });

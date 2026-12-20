@@ -1,5 +1,6 @@
-import { Bell, Calendar, FileText, Layers2, LockKeyhole, Smartphone, Ticket, User, type LucideIcon } from 'lucide-react';
+import { Bell, Calendar, FileText, Layers2, LockKeyhole, Menu, Smartphone, Ticket, User, type LucideIcon } from 'lucide-react';
 import { Whats } from '@/components/alumna/whats';
+import { RECIBOS } from '@/lib/alumna/compra-textos';
 import { bajoRuta } from '@/lib/rutas';
 
 /*
@@ -91,6 +92,26 @@ export const MENU: MenuItem[] = [
   // Tarea 14 (2f). Texto e ícono del dibujo (`cuGrupos` de mas-comp.js: «doc», «Los mismos de la web»). Sale también en el mosaico de computadora.
   { id: 'politicas', group: 'ayuda', href: '/cuenta/politicas', title: 'Términos y privacidad', detail: 'Los mismos de la web', icon: FileText, order: 30 },
 ];
+
+/**
+ * Pagos y recibos (T5, `p-cta-*`): el grupo «Tus compras», entre «Tú» y «Ayuda»; en computadora, la ficha después de
+ * Avisos. No va en `MENU` porque no sale siempre: solo con «Cobrar en línea» encendido o si ya tiene recibos en línea
+ * (D1 y «Menores» del plan; spec 3b §8). Lo agrega `menuDe`.
+ */
+export const PAGOS_ITEM: MenuItem = {
+  id: 'pagos',
+  group: 'compras',
+  href: '/cuenta/pagos',
+  title: RECIBOS.entrada.titulo,
+  detail: RECIBOS.entrada.apoyo,
+  icon: Menu,
+  order: 10,
+};
+
+/** El menú de la cuenta de esta alumna: con Pagos y recibos solo si le toca. */
+export function menuDe({ conPagos }: { conPagos: boolean }): MenuItem[] {
+  return conPagos ? [...MENU, PAGOS_ITEM] : MENU;
+}
 
 /** El id del renglón de la contraseña: no lleva a otra página, abre su hoja (`ContrasenaRenglon`). */
 export const CONTRASENA_ID = 'contrasena';
