@@ -1,0 +1,132 @@
+import { and, desc, eq, gt, inArray } from 'drizzle-orm';
+import type { Db, DbOrTx } from '@/db';
+import { booking, classSession, payment, reformer, sale, saleLine, teamMember, waitlistEntry } from '@/db/schema';
+import { freeReformers, loadPackages } from '@/lib/booking/core';
+import { bookingWindow, ultimoDeLaFila } from '@/lib/booking/decide';
+import { diasAbiertos } from '@/lib/booking/dias-abiertos';
+import { getBookingRules } from '@/lib/booking/rules';
+import { studioDate } from '@/lib/booking/time';
+import type { CobroCreado, Conductor } from '@/lib/pagos/tipos';
+import { isUuid } from '@/lib/validation';
+import { estadoDeCompra, type VistaCompra } from './estado';
+import { lugarDeVenta } from './lugar';
+import { rechazosUltimaHora } from './topes';
+
+/*
+ * La compra como la ve su dueña (spec 3b §4). Junta lo que pide `estadoDeCompra` (G2: venta, último pago, último lugar
+ * con su cierre, renglón, rechazos de la hora, si vuelve de pagar, si su clase tiene lugar, si tiene una oferta viva y si
+ * ya tiene reserva en ella) y lo que enseña la pantalla. No escribe nada ni pregunta a la pasarela: eso es `revisarCompra`
+ * (K3). Si vuelve de pagar no lo calcula aquí: lo dice quien llama (la pantalla, mientras dura su vuelta de 2 minutos).
+ */
+
+export type CompraParaAlumna = {
+  saleId: string;
+  vista: VistaCompra;
+  paquete: { name: string; classes: number | null; validityDays: number };
+  totalCents: number;
+  /** Solo lo usa Pago: si el paquete va a esperar en fila detrás del que tiene. */
+  empiezaEnFila: boolean;
+  clase: { id: string; startsAt: Date; coach: string | null } | null;
+  lugar: { reformerNumber: number; hasta: Date } | null;
+  /** La pieza o la dirección de la pasarela. La llena K3 (`pantallaDeCobro`); hasta entonces, null. */
+  pantalla: CobroCreado['pantalla'] | null;
+};
+
+type Clase = { id: string; startsAt: Date; localDate: string; status: string; coach: string | null };
+
+async function claseDe(db: DbOrTx, classId: string): Promise<Clase | null> {
+  const [c] = await db
+    .select({ id: classSession.id, startsAt: classSession.startsAt, localDate: classSession.localDate, status: classSession.status, coach: teamMember.name })
+    .from(classSession)
+    .leftJoin(teamMember, eq(teamMember.id, classSession.coachId))
+    .where(eq(classSession.id, classId));
+  return c ?? null;
+}
+
+/** Si su clase todavía tiene lugar: sigue en pie, dentro de su ventana y con algún reformer libre (los apartados cuentan, L1). */
+async function claseConLugar(db: DbOrTx, c: Clase, now: Date): Promise<boolean> {
+  if (c.status !== 'programada') return false;
+  if (bookingWindow(c.startsAt, now, await getBookingRules(db), await diasAbiertos(db, c.localDate)) !== 'abierta') return false;
+  return (await freeReformers(db, c.id)).length > 0;
+}
+
+/** Una oferta de la lista de espera que sigue en pie en esa clase (2A §5): al pagar, «Tomar mi lugar». */
+async function ofertaViva(db: DbOrTx, studentId: string, classId: string, now: Date): Promise<boolean> {
+  const [o] = await db
+    .select({ id: waitlistEntry.id })
+    .from(waitlistEntry)
+    .where(and(eq(waitlistEntry.classId, classId), eq(waitlistEntry.studentId, studentId), eq(waitlistEntry.status, 'ofrecida'), gt(waitlistEntry.offerExpiresAt, now)))
+    .limit(1);
+  return !!o;
+}
+
+/**
+ * Una reserva en pie suya (`reservada` o `tomada`) en la clase que pidió (revisión, hallazgo 6): pagó a tiempo con el lugar
+ * ya `vencido` y `reservarAlPagarTx` (N1) sí reservó, o reservó esa clase por otro camino. Gana sobre «perdió el lugar».
+ * Cuenta aunque su lugar haya vencido.
+ */
+async function tieneReserva(db: DbOrTx, studentId: string, classId: string): Promise<boolean> {
+  const [b] = await db
+    .select({ id: booking.id })
+    .from(booking)
+    .where(and(eq(booking.studentId, studentId), eq(booking.classId, classId), inArray(booking.status, ['reservada', 'tomada'])))
+    .limit(1);
+  return !!b;
+}
+
+/**
+ * Solo su dueña: para otra, una venta que no es en línea o un id que no es uuid, null (la página da 404).
+ * `conPieza` (la carga de la página) y `conductor` los usa K3 para pedir `pantallaDeCobro`; aquí la pieza va siempre `null`.
+ */
+export async function compraParaAlumna(
+  db: Db,
+  studentId: string,
+  saleId: string,
+  now: Date,
+  opts: { vuelveDePagar?: boolean; conductor?: Conductor; conPieza?: boolean } = {},
+): Promise<CompraParaAlumna | null> {
+  if (!isUuid(saleId)) return null;
+  const [fila] = await db
+    .select({ venta: sale, linea: saleLine })
+    .from(sale)
+    .innerJoin(saleLine, and(eq(saleLine.saleId, sale.id), eq(saleLine.position, 1)))
+    .where(and(eq(sale.id, saleId), eq(sale.studentId, studentId)));
+  if (!fila || fila.venta.channel !== 'en_linea') return null;
+  const { venta, linea } = fila;
+  const [pago] = await db.select().from(payment).where(eq(payment.saleId, venta.id)).orderBy(desc(payment.createdAt), desc(payment.id)).limit(1);
+  const lugar = await lugarDeVenta(db, venta.id);
+  const clase = venta.classId ? await claseDe(db, venta.classId) : null;
+
+  const vista = estadoDeCompra(
+    {
+      venta: { status: venta.status, classId: venta.classId, paidAt: venta.paidAt },
+      pago: pago ? { status: pago.status, providerRef: pago.providerRef, gatewayState: pago.gatewayState, failureCode: pago.failureCode } : null,
+      // `closedAt`: «perdió el lugar» es pagar con el lugar todavía apartado, hasta su cierre (decisión 3; spec §6.2).
+      lugar: lugar ? { status: lugar.status, closeReason: lugar.closeReason, expiresAt: lugar.expiresAt, closedAt: lugar.closedAt } : null,
+      deliveryIssue: linea.deliveryIssue,
+      rechazosUltimaHora: await rechazosUltimaHora(db, studentId, now),
+      vuelveDePagar: opts.vuelveDePagar ?? false,
+      claseConLugar: clase ? await claseConLugar(db, clase, now) : false,
+      ofertaViva: venta.classId ? await ofertaViva(db, studentId, venta.classId, now) : false,
+      tieneReserva: venta.classId ? await tieneReserva(db, studentId, venta.classId) : false,
+    },
+    now,
+  );
+
+  let lugarVista: CompraParaAlumna['lugar'] = null;
+  if (lugar?.status === 'apartado') {
+    const [r] = await db.select({ number: reformer.number }).from(reformer).where(eq(reformer.id, lugar.reformerId));
+    lugarVista = { reformerNumber: r.number, hasta: lugar.expiresAt };
+  }
+
+  return {
+    saleId: venta.id,
+    vista,
+    paquete: { name: linea.name, classes: linea.classes, validityDays: linea.validityDays },
+    totalCents: venta.totalCents,
+    empiezaEnFila: !linea.isTrial && ultimoDeLaFila(await loadPackages(db, studentId), studioDate(now)) !== null,
+    clase: clase ? { id: clase.id, startsAt: clase.startsAt, coach: clase.coach } : null,
+    lugar: lugarVista,
+    pantalla: null,
+  };
+}

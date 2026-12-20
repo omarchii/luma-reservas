@@ -1,0 +1,228 @@
+import { eq } from 'drizzle-orm';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Db } from '@/db';
+import { payment, paymentHold, waitlistEntry } from '@/db/schema';
+import { book } from '@/lib/booking/book';
+import { cancelBooking } from '@/lib/booking/cancel';
+import { grantPackage } from '@/lib/booking/packages';
+import { addDays, studioDate } from '@/lib/booking/time';
+import { compraParaAlumna } from '@/lib/compra/leer';
+import { SISTEMA, alumna, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
+import { compraDePrueba } from './helpers/compra';
+import { createTestDb } from './helpers/db';
+import { pagoEnLineaPagadoDePrueba, rehacerDePrueba } from './helpers/dinero';
+import { intentoDePrueba } from './helpers/dinero-filas';
+
+vi.mock('@/lib/compra/encender', () => ({ cobrarEnLineaActivo: async () => true }));
+
+const MIN = 60_000;
+let db: Db;
+let studio: Studio;
+let ana: string;
+let now: Date;
+beforeEach(async () => {
+  db = await createTestDb();
+  studio = await makeStudio(db);
+  ana = await makeStudent(db, 'Ana');
+  now = new Date();
+});
+
+const hace = (min: number) => new Date(now.getTime() - min * MIN);
+
+describe('compraParaAlumna: solo su dueña (spec 3b §11.2; casos 39 y 40)', () => {
+  it('la de otra alumna, un id que no es uuid o uno que no existe: null', async () => {
+    const bea = await makeStudent(db, 'Bea');
+    const { saleId } = await compraDePrueba(db, { studentId: bea, typeKey: '12', now, pendiente: { referencia: 'ch_bea' } });
+    expect(await compraParaAlumna(db, ana, saleId, now)).toBeNull();
+    expect(await compraParaAlumna(db, ana, 'no-es-uuid', now)).toBeNull();
+    expect(await compraParaAlumna(db, ana, '00000000-0000-4000-8000-000000000000', now)).toBeNull();
+  });
+
+  // Caso 40, segunda mitad (revisión, hallazgo 45): la suya, después de rehacerse, dice que se anuló y no enseña nada de la
+  // venta nueva. `leer.ts` no sigue `replaced_by`; el recibo de una rehecha para otra alumna es de su tarea («a ella le sale
+  // anulada»). En la prueba se rehace para ella misma: `sale.student_id` no cambia y `rehacerDePrueba` la deja a ella.
+  it('la suya ya rehecha: anulada, sin datos de la venta nueva; a otra alumna, null', async () => {
+    const bea = await makeStudent(db, 'Bea');
+    const c = await compraDePrueba(db, { studentId: ana, typeKey: '12', now: hace(10), pendiente: { referencia: 'ch_ana' } });
+    await pagoEnLineaPagadoDePrueba(db, { paymentId: c.paymentId, referencia: 'ch_ana', now: hace(9) });
+    const nueva = await rehacerDePrueba(db, { saleId: c.saleId, typeKey: '12', now: hace(5) });
+    const vista = await compraParaAlumna(db, ana, c.saleId, now);
+    expect(vista).toMatchObject({ vista: { estado: 'anulada' } });
+    expect(JSON.stringify(vista)).not.toContain(nueva.saleId);
+    expect(await compraParaAlumna(db, bea, c.saleId, now)).toBeNull();
+    // La venta nueva es de caja: no es una compra en línea que se vea aquí.
+    expect(await compraParaAlumna(db, ana, nueva.saleId, now)).toBeNull();
+  });
+});
+
+describe('compraParaAlumna: lo que enseña (spec 3b §4)', () => {
+  it('por pagar sin lugar: su paquete de la copia, el total de la venta, sin clase y sin pieza todavía (la pone K3)', async () => {
+    const { saleId } = await compraDePrueba(db, { studentId: ana, typeKey: '12', now, pendiente: { referencia: 'ch_ana' } });
+    const c = await compraParaAlumna(db, ana, saleId, now);
+    expect(c).toEqual({
+      saleId,
+      vista: expect.objectContaining({ estado: 'por_pagar_sin_lugar', lugarHasta: null }),
+      paquete: { name: '12 clases', classes: 12, validityDays: 30 },
+      totalCents: 210000,
+      empiezaEnFila: false,
+      clase: null,
+      lugar: null,
+      pantalla: null,
+    });
+  });
+
+  it('sin referencia de la pasarela: no se abrió el pago', async () => {
+    const { saleId } = await compraDePrueba(db, { studentId: ana, typeKey: '12', now, pendiente: {} });
+    expect((await compraParaAlumna(db, ana, saleId, now))?.vista.estado).toBe('sin_abrir');
+  });
+
+  it('con su lugar apartado: la clase con su coach, el número del reformer y hasta cuándo', async () => {
+    const cls = await makeClass(db, studio, addDays(studioDate(now), 2), '18:00');
+    const r3 = studio.reformers[2];
+    const hasta = new Date(now.getTime() + 10 * MIN);
+    // `compraDePrueba` (G1) aparta el lugar solo: con clase y reformer, uno `apartado`; aquí con su hora.
+    const { saleId } = await compraDePrueba(db, { studentId: ana, typeKey: '12', now, classId: cls, reformerId: r3.id, pendiente: { referencia: 'ch_ana' }, lugar: { expiresAt: hasta } });
+    const c = await compraParaAlumna(db, ana, saleId, now);
+    expect(c?.vista).toMatchObject({ estado: 'por_pagar_con_lugar', lugarHasta: hasta });
+    expect(c?.clase).toEqual({ id: cls, startsAt: expect.any(Date), coach: 'Gaby' });
+    expect(c?.lugar).toEqual({ reformerNumber: 3, hasta });
+  });
+
+  it('perdió el lugar por tiempo: sin lugar, con el porqué, y la clase sigue a la vista', async () => {
+    const cls = await makeClass(db, studio, addDays(studioDate(now), 2), '18:00');
+    const { saleId } = await compraDePrueba(db, {
+      studentId: ana, typeKey: '12', now: hace(12), classId: cls, reformerId: studio.reformers[2].id,
+      pendiente: { referencia: 'ch_ana' }, lugar: { status: 'vencido', expiresAt: hace(2) },
+    });
+    const c = await compraParaAlumna(db, ana, saleId, now);
+    expect(c?.vista).toMatchObject({ estado: 'por_pagar_sin_lugar', porQuePerdio: 'tiempo' });
+    expect(c?.lugar).toBeNull();
+    expect(c?.clase?.id).toBe(cls);
+  });
+
+  it('vuelve de pagar y la pasarela no ha dicho nada: confirmando', async () => {
+    const { saleId } = await compraDePrueba(db, { studentId: ana, typeKey: '12', now, pendiente: { referencia: 'ch_ana' } });
+    expect((await compraParaAlumna(db, ana, saleId, now))?.vista.estado).toBe('por_pagar_sin_lugar');
+    expect((await compraParaAlumna(db, ana, saleId, now, { vuelveDePagar: true }))?.vista.estado).toBe('confirmando');
+  });
+
+  // Decisión 2 (revisión de G2): con la pieza abierta, la consulta anota `no_pagado` mientras ella escribe la tarjeta; al
+  // volver de pagar no se cree.
+  it('vuelve de pagar con un no_pagado anotado antes: confirmando; sin volver, por pagar', async () => {
+    const { saleId, paymentId } = await compraDePrueba(db, { studentId: ana, typeKey: '12', now, pendiente: { referencia: 'ch_ana' } });
+    await db.update(payment).set({ gatewayState: 'no_pagado', checkedAt: now }).where(eq(payment.id, paymentId));
+    expect((await compraParaAlumna(db, ana, saleId, now, { vuelveDePagar: true }))?.vista.estado).toBe('confirmando');
+    expect((await compraParaAlumna(db, ana, saleId, now))?.vista.estado).toBe('por_pagar_sin_lugar');
+  });
+
+  // Pregunta 7 (resuelta el 2026-12-19): la clave `confirmando` que da K2 cuando la anterior no se pudo consultar y la
+  // pantalla dicen lo mismo.
+  it('abierta, con referencia y la última consulta sin respuesta: confirmando aunque no vuelva de pagar', async () => {
+    const { saleId, paymentId } = await compraDePrueba(db, { studentId: ana, typeKey: '12', now, pendiente: { referencia: 'ch_ana' } });
+    await db.update(payment).set({ gatewayState: 'sin_respuesta', checkedAt: now }).where(eq(payment.id, paymentId));
+    expect((await compraParaAlumna(db, ana, saleId, now))?.vista.estado).toBe('confirmando');
+  });
+
+  // Spec 3b §4: «la compra se cerró y la última respuesta fue `en_proceso` o `sin_respuesta`» (revisión de G2, hallazgo 5).
+  it('cerrada con la última consulta sin respuesta: confirmando; sin ella, cerrada', async () => {
+    const a = await compraDePrueba(db, { studentId: ana, typeKey: '12', now: hace(40), status: 'vencida', pendiente: { referencia: 'ch_a' } });
+    await db.update(payment).set({ gatewayState: 'sin_respuesta', checkedAt: hace(5) }).where(eq(payment.id, a.paymentId));
+    expect((await compraParaAlumna(db, ana, a.saleId, now))?.vista.estado).toBe('confirmando');
+    const b = await compraDePrueba(db, { studentId: ana, typeKey: '12', now: hace(40), status: 'cancelada', pendiente: { referencia: 'ch_b' } });
+    expect((await compraParaAlumna(db, ana, b.saleId, now))?.vista.estado).toBe('cerrada');
+  });
+
+  it('cinco rechazos en la última hora: muchos intentos (caso 43); cuatro, no pasó con su motivo', async () => {
+    const { saleId, paymentId } = await compraDePrueba(db, { studentId: ana, typeKey: '12', now, pendiente: { referencia: 'ch_ana' } });
+    await db.update(payment).set({ gatewayState: 'rechazado', failureCode: 'fondos', checkedAt: now }).where(eq(payment.id, paymentId));
+    for (let i = 0; i < 4; i++) await intentoDePrueba(db, { paymentId, studentId: ana, failureCode: 'fondos', createdAt: hace(i) });
+    expect((await compraParaAlumna(db, ana, saleId, now))?.vista).toMatchObject({ estado: 'no_paso', motivoRechazo: 'fondos' });
+    await intentoDePrueba(db, { paymentId, studentId: ana, failureCode: 'fondos', createdAt: hace(4) });
+    expect((await compraParaAlumna(db, ana, saleId, now))?.vista.estado).toBe('muchos_intentos');
+  });
+
+  it('pagada sin clase: cómo quedó, sin pieza (caso 44)', async () => {
+    const { saleId, paymentId } = await compraDePrueba(db, { studentId: ana, typeKey: '12', now, pendiente: { referencia: 'ch_ana' } });
+    await pagoEnLineaPagadoDePrueba(db, { paymentId, referencia: 'ch_ana', now });
+    const c = await compraParaAlumna(db, ana, saleId, now, { conPieza: true });
+    expect(c?.vista.estado).toBe('pagada_sin_clase');
+    expect(c?.pantalla).toBeNull();
+  });
+
+  it('con un paquete vigente, el nuevo espera en fila', async () => {
+    await grantPackage(db, SISTEMA, { studentId: ana, typeKey: 'ilimitado' }, now);
+    const { saleId } = await compraDePrueba(db, { studentId: ana, typeKey: '12', now, pendiente: { referencia: 'ch_ana' } });
+    expect((await compraParaAlumna(db, ana, saleId, now))?.empiezaEnFila).toBe(true);
+  });
+});
+
+/**
+ * Pagó y su lugar terminó `vencido` (no se abre el paso a `usado`). El lugar se aparta a `hace(15)`, vence a `hace(2)` y se
+ * cierra `vencido` a `cerradoA` (un solo UPDATE, como lo hace el reloj: el disparador de G1 anota el cierre una vez); la
+ * venta se paga a `pagadoA`.
+ */
+async function pagadaConLugarVencido(cls: string, o: { cerradoA: Date; pagadoA: Date }): Promise<string> {
+  const c = await compraDePrueba(db, {
+    studentId: ana, typeKey: '12', now: hace(15), classId: cls, reformerId: studio.reformers[2].id,
+    pendiente: { referencia: 'ch_ana' }, lugar: { expiresAt: hace(2) },
+  });
+  await db.update(paymentHold).set({ status: 'vencido', closeReason: 'tiempo', closedAt: o.cerradoA }).where(eq(paymentHold.id, c.holdId!));
+  await pagoEnLineaPagadoDePrueba(db, { paymentId: c.paymentId, referencia: 'ch_ana', now: o.pagadoA });
+  return c.saleId;
+}
+
+// Decisión 3 (revisión de G2; spec §6.2 y §6.3, caso 19): perdió el lugar si pagó con el lugar todavía apartado, es decir,
+// hasta su `closed_at`, no hasta su `expires_at`. Lo da `payment_hold.closed_at`.
+describe('compraParaAlumna: perdió el lugar se mide con el cierre del lugar (spec 3b §6.2)', () => {
+  it('pagó en la espera en cero (después de vencer y antes del cierre): perdió el lugar', async () => {
+    const cls = await makeClass(db, studio, addDays(studioDate(now), 2), '18:00');
+    const saleId = await pagadaConLugarVencido(cls, { cerradoA: now, pagadoA: hace(1) });
+    expect((await compraParaAlumna(db, ana, saleId, now))?.vista.estado).toBe('pagada_perdio_lugar');
+  });
+
+  it('pagó después del cierre del lugar, aunque antes de su expires_at: la clase quedó pendiente', async () => {
+    const cls = await makeClass(db, studio, addDays(studioDate(now), 2), '18:00');
+    const saleId = await pagadaConLugarVencido(cls, { cerradoA: hace(4), pagadoA: hace(3) });
+    expect((await compraParaAlumna(db, ana, saleId, now))?.vista).toMatchObject({ estado: 'pagada_clase_pendiente', claseDespues: 'reservar' });
+  });
+
+  it('la clase pendiente con una oferta viva suya: tomar mi lugar', async () => {
+    const cls = await makeClass(db, studio, addDays(studioDate(now), 2), '18:00');
+    const saleId = await pagadaConLugarVencido(cls, { cerradoA: hace(4), pagadoA: hace(3) });
+    await db.insert(waitlistEntry).values({ classId: cls, studentId: ana, status: 'ofrecida', reformerId: studio.reformers[1].id, offeredAt: hace(1), offerExpiresAt: new Date(now.getTime() + 10 * MIN) });
+    expect((await compraParaAlumna(db, ana, saleId, now))?.vista).toMatchObject({ estado: 'pagada_clase_pendiente', claseDespues: 'tomar_mi_lugar' });
+  });
+});
+
+// Revisión, hallazgo 6: pagó a tiempo, el lugar ya estaba `vencido` (no se abre el paso a `usado`) y `reservarAlPagarTx`
+// sí reservó (spec §6.2). `tieneReserva` es una reserva en pie (`reservada` o `tomada`) suya en `venta.classId`.
+describe('compraParaAlumna: tieneReserva (spec 3b §6.2)', () => {
+  it('pagó a tiempo con el lugar vencido y tiene su reserva en esa clase: con reserva, no «perdió el lugar»', async () => {
+    const cls = await makeClass(db, studio, addDays(studioDate(now), 2), '18:00');
+    const saleId = await pagadaConLugarVencido(cls, { cerradoA: hace(2), pagadoA: hace(3) });
+    expect((await compraParaAlumna(db, ana, saleId, now))?.vista.estado).toBe('pagada_perdio_lugar');
+    await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '3' }, now);
+    await book(db, alumna(ana), { studentId: ana, classId: cls, reformerId: studio.reformers[0].id }, now);
+    expect((await compraParaAlumna(db, ana, saleId, now))?.vista.estado).toBe('pagada_con_reserva');
+  });
+
+  it('una reserva en otra clase, o una ya cancelada en la suya, no cuenta', async () => {
+    const cls = await makeClass(db, studio, addDays(studioDate(now), 2), '18:00');
+    const otra = await makeClass(db, studio, addDays(studioDate(now), 3), '18:00');
+    const saleId = await pagadaConLugarVencido(cls, { cerradoA: hace(2), pagadoA: hace(3) });
+    await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '3' }, now);
+    await book(db, alumna(ana), { studentId: ana, classId: otra }, now);
+    const { bookingId } = await book(db, alumna(ana), { studentId: ana, classId: cls, reformerId: studio.reformers[0].id }, now);
+    await cancelBooking(db, alumna(ana), { studentId: ana, bookingId }, now);
+    expect((await compraParaAlumna(db, ana, saleId, now))?.vista.estado).toBe('pagada_perdio_lugar');
+  });
+
+  it('la reserva de otra alumna en esa clase no cuenta', async () => {
+    const bea = await makeStudent(db, 'Bea');
+    const cls = await makeClass(db, studio, addDays(studioDate(now), 2), '18:00');
+    const saleId = await pagadaConLugarVencido(cls, { cerradoA: hace(2), pagadoA: hace(3) });
+    await grantPackage(db, SISTEMA, { studentId: bea, typeKey: '3' }, now);
+    await book(db, alumna(bea), { studentId: bea, classId: cls }, now);
+    expect((await compraParaAlumna(db, ana, saleId, now))?.vista.estado).toBe('pagada_perdio_lugar');
+  });
+});
