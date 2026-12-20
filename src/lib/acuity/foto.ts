@@ -48,6 +48,8 @@ export type FotoBase = {
   paquetesLuma: Map<string, PackageView[]>; // R21: correo → sus paquetes en LÜMA (como loadPackages, sin anulados)
   muestras: { correos: Set<string>; celulares: Set<string> }; // R13, R18: quien ya tomó muestra (sin anulados): correo limpio y los dígitos tal cual del celular guardado
   apartadas: Map<string, Map<string, string>>; // R25: key de clase → studentId → reformerId que su oferta le aparta (las que respeta `heldReformer`)
+  /** Correo → key de clase → su lugar en pie en la lista de espera (`esperando` u `ofrecida`, venza cuando venza). Solo existentes. */
+  enEspera: Map<string, Map<string, 'esperando' | 'ofrecida'>>;
   codigosImportados: Map<string, string>; // R24: código → día (AAAA-MM-DD, Cancún) de su corrida
   idsImportados: Map<string, string>; // R24: id_acuity → día de su corrida
 };
@@ -209,6 +211,24 @@ export async function fotoDeLaBase(db: DbOrTx, correos: string[], corte: string,
     }
   }
 
+  // Lo que las existentes tienen en pie en la lista de espera de esas clases: el plan pide cerrarlo a mano donde la
+  // importación no les da la clase. Una oferta vencida sigue en pie hasta que la expira el reloj (`expireDueOffers`).
+  const enEspera = new Map<string, Map<string, 'esperando' | 'ofrecida'>>();
+  if (ids.length > 0 && claseIds.length > 0) {
+    const filas = await db
+      .select({ classId: waitlistEntry.classId, studentId: waitlistEntry.studentId, status: waitlistEntry.status })
+      .from(waitlistEntry)
+      .where(and(inArray(waitlistEntry.studentId, ids), inArray(waitlistEntry.classId, claseIds), inArray(waitlistEntry.status, ['esperando', 'ofrecida'])));
+    for (const w of filas) {
+      const k = claseKey.get(w.classId)!;
+      if (clases.get(k)?.classId !== w.classId) continue;
+      const correo = correoDe.get(w.studentId)!;
+      const m = enEspera.get(correo) ?? new Map<string, 'esperando' | 'ofrecida'>();
+      m.set(k, w.status as 'esperando' | 'ofrecida');
+      enEspera.set(correo, m);
+    }
+  }
+
   // R24: lo que ya trajo otra corrida, con el día de Cancún en que se aplicó.
   const codigos = await db
     .select({ code: acuityImportPackage.code, appliedAt: acuityImportRun.appliedAt })
@@ -232,6 +252,7 @@ export async function fotoDeLaBase(db: DbOrTx, correos: string[], corte: string,
     paquetesLuma,
     muestras,
     apartadas,
+    enEspera,
     codigosImportados: new Map(codigos.map((c) => [c.code, studioDate(c.appliedAt)])),
     idsImportados: new Map(idsAcuity.map((b) => [b.acuityId, studioDate(b.appliedAt)])),
   };

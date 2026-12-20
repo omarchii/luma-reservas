@@ -123,6 +123,19 @@ describe('leerDatos', () => {
     expect(lista).toContain('reservas.csv, renglón 2: «pagado_en_linea» debe ser un número entero de centavos (250.00)');
   });
 
+  it('un código con «:» da error en paquetes y en reservas: chocaría con las claves del importador (suelta:<id>)', async () => {
+    const lista = await errores({
+      paquetes: [paquete({ codigo: 'suelta:A-5' })],
+      reservas: [reserva({ codigo: 'suelta:A-5' })],
+    });
+    const porque = 'el importador usa «:» en sus claves (como suelta:<id> para la clase suelta); cámbialo igual en paquetes.csv, reservas.csv y decisiones.csv';
+    expect(lista).toContain(`paquetes.csv, renglón 2: «codigo» lleva «:» (suelta:A-5): ${porque}`);
+    expect(lista).toContain(`reservas.csv, renglón 2: «codigo» lleva «:» (suelta:A-5): ${porque}`);
+    // Sin «:», cualquier otro carácter pasa.
+    const d = await leer({ paquetes: [paquete({ codigo: 'P-1/ab' })], reservas: [reserva({ codigo: 'P-1/ab' })] });
+    expect(d.reservas[0].codigo).toBe('P-1/ab');
+  });
+
   it('reservada_el que no es fecha y hora ISO da error', async () => {
     const lista = await errores({ reservas: [reserva({ reservada_el: '2026-12-20 10:15' })] });
     expect(lista).toEqual([

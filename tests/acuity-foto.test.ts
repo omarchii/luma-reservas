@@ -272,6 +272,21 @@ describe('la foto de la base: casos aparte (cada uno en su base)', () => {
     expect(f.clases.get(key('2026-12-31', '08:00'))!.libres).toBe(3);
   });
 
+  it('enEspera: lo que cada existente pedida tiene en pie en la lista de espera (esperando u ofrecida, aunque venza)', async () => {
+    const [d30, d31, e1, e2] = await Promise.all(['2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02'].map((f) => idDe(f, '08:00')));
+    const [a, b] = await Promise.all(['a', 'b'].map((x) => nueva(`${x}@ejemplo.mx`)));
+    await d.insert(waitlistEntry).values([
+      { classId: d30, studentId: a, status: 'esperando' },
+      { classId: d31, studentId: a, status: 'ofrecida', reformerId: st.reformers[0].id, offeredAt: AHORA, offerExpiresAt: at('2026-12-28', '09:00') },
+      { classId: e1, studentId: a, status: 'retirada' },
+      { classId: e2, studentId: a, status: 'vencida' },
+      { classId: d30, studentId: b, status: 'esperando' }, // no se pidió su correo
+    ]);
+    const f = await leer(['A@ejemplo.mx', 'nadie@ejemplo.mx']);
+    expect(f.enEspera).toEqual(new Map([['a@ejemplo.mx', new Map<string, string>([[key('2026-12-30', '08:00'), 'esperando'], [key('2026-12-31', '08:00'), 'ofrecida']])]]));
+    expect((await leer()).enEspera).toEqual(new Map());
+  });
+
   it('después de clases_hasta: una cancelada pisa a la del horario solo si es de su misma hora del horario', async () => {
     // 2027-01-05 es martes (1); 2027-01-06, miércoles (2).
     const [mismo] = await d

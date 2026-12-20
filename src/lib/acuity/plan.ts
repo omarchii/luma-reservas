@@ -209,6 +209,26 @@ export function armarPlan(datos: DatosAcuity, foto: FotoBase, opciones: { corte:
 
   // R3: las que ya pasaron se restan de las clases de su paquete.
   for (const f of filas) if (f.motivo === 'ya_paso') f.paquete!.yaPaso += 1;
+  // El vencido antes del corte se trae solo para sus N reservas: si todas ya pasaron, sería un paquete vacío y ya vencido.
+  // No se trae; sus reservas quedan `ya_paso` sin paquete del plan.
+  const vencidoSinNada = new Set(
+    paquetes
+      .filter((x) => x.venceAcuity !== null && x.venceAcuity < corte && x.reservasDesdeCorte > 0 && x.yaPaso === x.reservasDesdeCorte)
+      .map((x) => x.codigo),
+  );
+  for (const codigo of vencidoSinNada) {
+    const x = paquetePorCodigo.get(codigo)!;
+    const deAcuity = d.paquetes.find((y) => y.codigo === codigo)!;
+    fuera.push({
+      codigo, correo: x.correo, producto: x.producto,
+      restantes: deAcuity.restantes === 'ilimitado' ? 'ilimitado' : String(deAcuity.restantes),
+      motivo: `Venció el ${diaDeMes(x.venceAcuity!)} en Acuity y sus reservas desde el corte ya pasaron`,
+    });
+    paquetes.splice(paquetes.indexOf(x), 1);
+  }
+  for (const f of filas) {
+    if (f.paquete && vencidoSinNada.has(f.paquete.codigo)) [f.paquete, f.codigo] = [null, null];
+  }
   for (const x of paquetes) {
     if (x.yaPaso === 0 || x.clases === null) continue;
     const quedan = x.clases - x.yaPaso;
@@ -320,6 +340,23 @@ export function armarPlan(datos: DatosAcuity, foto: FotoBase, opciones: { corte:
   const deCuentaQuitada = (x: Pendiente) => (x.tipo === 'cuenta_desactivada' || x.tipo === 'correo_en_mayusculas') && quitadas.has(x.clave);
   const pendientesVistos = new Map<string, Pendiente>();
   for (const x of [...cuentas.pendientes, ...p.pendientes]) if (!deCuentaQuitada(x)) pendientesVistos.set(`${x.tipo} ${x.clave}`, x);
+  // La importada que ya espera (o tiene una oferta) en LÜMA en una clase del plan donde no entra una reserva suya: T9 solo
+  // cierra su lugar en la fila donde le da la clase (R25). Las demás se cierran a mano antes de aplicar. Una clase es del
+  // plan si alguna de sus reservas cae ahí y no ya pasó.
+  const clasesDelPlan = new Set(reservas.filter((x) => x.motivo !== 'ya_paso').map((x) => x.claseKey));
+  const enEspera: Pendiente[] = [];
+  for (const a of alumnas) {
+    for (const [k, estado] of foto.enEspera.get(a.correo) ?? []) {
+      if (!clasesDelPlan.has(k) || entradas.get(a.correo)?.has(k)) continue;
+      const cl = foto.clases.get(k)!;
+      const donde = estado === 'ofrecida' ? 'tiene una oferta de la lista de espera en' : 'espera lugar en';
+      enEspera.push({
+        tipo: 'lista_de_espera', clave: `${a.correo} ${cl.fecha} ${cl.hora}`,
+        detalle: `${a.correo} ${donde} la clase del ${diaDeMes(cl.fecha)} a ${laHora(cl.hora)} y la importación no le da esa clase: reservarle o sacarla de la lista desde el panel, y volver a correr el seco`,
+      });
+    }
+  }
+  for (const x of enEspera.sort((a, b) => porTexto(a.clave, b.clave))) pendientesVistos.set(`${x.tipo} ${x.clave}`, x);
 
   const conteos: Record<string, number> = {
     alumnas_nuevas: alumnas.filter((a) => a.existente === null).length,

@@ -54,6 +54,7 @@ const NOMBRE_DEL_PENDIENTE: Record<Pendiente['tipo'], string> = {
   codigo: 'Paquete usado por otra persona',
   correo_en_mayusculas: 'Correo con mayúsculas en LÜMA',
   ya_importado: 'Ya se trajo antes',
+  lista_de_espera: 'Espera lugar en LÜMA',
 };
 
 const POR_QUE_PAR: Record<Par['por'][number], string> = { telefono: 'mismo celular', nombre: 'mismo nombre', gmail: 'mismo Gmail' };
@@ -108,6 +109,8 @@ function motivoDelPaquete(avisos: string[]): { motivo: string; resto: string[] }
 /** La suelta que nace de una cita pagada lleva el código `suelta:<id>`; en los CSV se nombra por su cita. */
 const codigoVisible = (codigo: string) => (codigo.startsWith('suelta:') ? `Clase suelta (cita ${codigo.slice('suelta:'.length)})` : codigo);
 
+const FALTA_DE_QUIEN = 'Falta decidir de quién es (ver pendientes.csv)';
+
 const MUESTRA_NO_TRAIDA = 'Ya había tomado su clase muestra, así que esta no se trajo: venderle su clase en el estudio y reservarle desde el panel';
 
 /** Lo que recepción hace con una reserva que no entra; sus otros avisos van detrás, separados por « · ». */
@@ -149,7 +152,7 @@ function porQueNoSale(
   if (p.restantes !== 'ilimitado' && p.restantes <= 0 && n === 0) return 'No le quedaban clases y no tiene reservas desde el corte';
   if (correo === '' || pendiente('sin_correo', p.codigo)) return 'No tiene correo en Acuity: falta decidirlo (ver pendientes.csv)';
   if (pendiente('producto_sin_mapa', p.producto)) return `Su producto «${p.producto}» no está en mapa-paquetes.csv (ver pendientes.csv)`;
-  if (pendiente('codigo', p.codigo)) return 'Falta decidir de quién es (ver pendientes.csv)';
+  if (pendiente('codigo', p.codigo)) return FALTA_DE_QUIEN;
   return 'No salió en el plan y no se sabe por qué: revisar antes de la corrida real';
 }
 
@@ -268,6 +271,7 @@ function resumen(plan: Plan): string {
 
 function archivosCsv(plan: Plan, datos: DatosAcuity): Record<string, string> {
   const quien = personas(plan, datos);
+  const pendienteDe = (tipo: Pendiente['tipo'], clave: string) => plan.pendientes.some((x) => x.tipo === tipo && x.clave === clave);
   const porDia = (a: ReservaPlan, b: ReservaPlan) =>
     porTexto(a.correo, b.correo) || porTexto(a.fecha, b.fecha) || porTexto(a.horaLuma, b.horaLuma) || porTexto(a.idAcuity, b.idAcuity);
   const entran = plan.reservas.filter((r) => r.entra).sort(porDia);
@@ -298,7 +302,8 @@ function archivosCsv(plan: Plan, datos: DatosAcuity): Record<string, string> {
         reservas_desde_el_corte: String(p.reservasDesdeCorte), ya_pasaron: String(p.yaPaso),
         clases_que_se_le_dan: p.clases === null ? 'Ilimitado' : String(p.clases),
         empieza: fecha(p.startsOn), vence: fecha(p.expiresOn), vence_en_acuity: p.venceAcuity ? fecha(p.venceAcuity) : 'Sin fecha',
-        avisos: p.avisos.join(SEP),
+        // El de un código que falta decidir sale con la dueña que dice Acuity: que se vea antes que nada.
+        avisos: [...(pendienteDe('codigo', p.codigo) ? [FALTA_DE_QUIEN] : []), ...p.avisos].join(SEP),
       })),
   );
 

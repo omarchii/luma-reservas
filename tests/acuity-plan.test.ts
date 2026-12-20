@@ -51,13 +51,18 @@ function errores(f: () => unknown): string[] {
 /**
  * Lo que T9 hará al aplicar (plan, Tarea 9): crea cada paquete del plan y, por cada reserva que entra, llama
  * `pickPackage([pkg], fecha, usedThatDay, reglas)` con el paquete recién creado y lo que ya lleva ese día. Si da otro o
- * null, la corrida se detiene: el plan dijo que entraba. Se recorren en el orden de `idAcuity` (T9 puede usar otro: con
- * `among = {el del código}` en el plan, cualquier orden pasa, porque solo se pide que ese paquete tenga con qué).
+ * null, la corrida se detiene: el plan dijo que entraba. Se recorren en el orden de `idAcuity` y al revés (T9 puede usar
+ * otro: con `among = {el del código}` en el plan, cualquier orden pasa, porque solo se pide que ese paquete tenga con qué).
  */
 function comoT9(plan: Plan, foto: FotoBase) {
+  const entran = plan.reservas.filter((x) => x.entra);
+  comoT9EnOrden(plan, foto, entran, 'en orden');
+  comoT9EnOrden(plan, foto, [...entran].reverse(), 'al revés');
+}
+function comoT9EnOrden(plan: Plan, foto: FotoBase, entran: Plan['reservas'], orden: string) {
   const usadas = new Map<string, number>(); // código → reservas ya creadas
   const delDia = new Map<string, number>(); // `código fecha` → reservas ya creadas ese día
-  for (const r of plan.reservas.filter((x) => x.entra)) {
+  for (const r of entran) {
     const p = paq(plan, r.codigo!);
     const id = `nuevo:${p.codigo}`;
     const pkg: PackageView = {
@@ -65,7 +70,7 @@ function comoT9(plan: Plan, foto: FotoBase) {
       balance: p.clases === null ? 0 : p.clases - (usadas.get(p.codigo) ?? 0),
     };
     const usados = { [id]: delDia.get(`${p.codigo} ${r.fecha}`) ?? 0 };
-    expect(pickPackage([pkg], r.fecha, usados, foto.reglas)?.id, `T9 con ${r.idAcuity}`).toBe(id);
+    expect(pickPackage([pkg], r.fecha, usados, foto.reglas)?.id, `T9 con ${r.idAcuity}, ${orden}`).toBe(id);
     usadas.set(p.codigo, (usadas.get(p.codigo) ?? 0) + 1);
     delDia.set(`${p.codigo} ${r.fecha}`, (delDia.get(`${p.codigo} ${r.fecha}`) ?? 0) + 1);
   }
@@ -640,6 +645,30 @@ describe('armarPlan: un código vencido con reservas desde el corte (decisión d
     comoT9(plan, f);
   });
 
+  it('con todas sus reservas ya pasadas no se trae (sería un paquete vacío y vencido): va a fuera y sus reservas quedan ya_paso sin paquete', () => {
+    const d = datos({
+      paquetes: [paquete({ codigo: 'V-1', restantes: 5, venceEl: '2026-12-15' })],
+      reservas: [
+        reserva({ idAcuity: 'A-Y', codigo: 'V-1', fecha: C, hora: '08:00' }),
+        reserva({ idAcuity: 'A-Z', codigo: 'V-1', fecha: C, hora: '09:00' }),
+      ],
+    });
+    const f = fotoDePrueba({ ahora });
+    const plan = armar(d, f);
+    expect(plan.paquetes).toEqual([]);
+    expect(plan.fuera).toEqual([
+      { codigo: 'V-1', correo: 'ana@ejemplo.mx', producto: '8 clases', restantes: '5', motivo: 'Venció el 15 de diciembre en Acuity y sus reservas desde el corte ya pasaron' },
+    ]);
+    expect(de(plan, 'A-Y')).toMatchObject({ entra: false, motivo: 'ya_paso', codigo: null });
+    expect(de(plan, 'A-Z')).toMatchObject({ entra: false, motivo: 'ya_paso', codigo: null });
+    expect(plan.conteos.clases_que_se_dan).toBe(0);
+    // Su cuenta se trae igual: T9 anota sus `ya_paso` con su cuenta (el CHECK lo pide).
+    expect(plan.alumnas.map((a) => a.correo)).toEqual(['ana@ejemplo.mx']);
+    // Con una reserva que no pasó, sí se trae.
+    const conUna = armar({ ...d, reservas: [...d.reservas, reserva({ idAcuity: 'A-1', codigo: 'V-1' })] }, f);
+    expect(paq(conUna, 'V-1')).toMatchObject({ reservasDesdeCorte: 3, yaPaso: 2, clases: 1 });
+  });
+
   it('sin reservas desde el corte no se trae, y su dueña no queda en alumnas', () => {
     const plan = armar(datos({ paquetes: [paquete({ venceEl: '2026-12-15' })], reservas: [] }));
     expect(plan.paquetes).toEqual([]);
@@ -698,6 +727,61 @@ describe('armarPlan: cabos de la revisión de 41e400b7', () => {
     expect(plan.alumnas.map((a) => a.correo)).toEqual(['ana@ejemplo.mx']);
     expect(plan.pares.map((x) => `${x.a}|${x.b}`)).toEqual(['ana2@ejemplo.mx|ana@ejemplo.mx']);
     expect(plan.pendientes.map((p) => p.tipo)).toEqual(['par']);
+  });
+});
+
+describe('armarPlan: la importada que ya espera en LÜMA', () => {
+  const K9 = key(DIA, '09:00');
+  const bea = { correo: 'bea@ejemplo.mx', nombre: 'Bea', telefono: '998 765 4321' };
+  const existentes = new Map([['ana@ejemplo.mx', { id: 's-ana', active: true }]]);
+  const pend = (plan: Plan) => plan.pendientes.filter((p) => p.tipo === 'lista_de_espera');
+
+  it('espera (o tiene oferta) en una clase del plan sin una reserva suya que entre ahí: pendiente para cerrarla a mano', () => {
+    const d = datos({
+      clientas: [...datosDePrueba().clientas, clienta(bea.correo, bea.nombre, bea.telefono)],
+      paquetes: [paquete(), paquete({ codigo: 'P-B', correo: bea.correo })],
+      reservas: [
+        reserva({ idAcuity: 'A-1', codigo: 'P-1', hora: '08:00' }),
+        reserva({ idAcuity: 'A-9', codigo: 'P-1', hora: '09:00', fecha: '2027-01-05' }), // clase llena
+        reserva({ idAcuity: 'B-9', ...bea, codigo: 'P-B', hora: '09:00' }),
+      ],
+    });
+    const K5 = key('2027-01-05', '09:00');
+    const conEspera = (estados: [string, 'esperando' | 'ofrecida'][]) =>
+      fotoDePrueba({
+        existentes, enEspera: new Map([['ana@ejemplo.mx', new Map(estados)]]),
+        clases: clasesDePrueba(claseDePrueba(DIA, '08:00'), claseDePrueba(DIA, '09:00'), claseDePrueba('2027-01-05', '09:00', { libres: 0 }), claseDePrueba('2027-01-06', '08:00')),
+      });
+
+    // En K9 entra la reserva de Bea y Ana espera ahí sin reserva suya; en K5 su reserva de Acuity no entra (llena).
+    const plan = armar(d, conEspera([[K9, 'esperando'], [K5, 'ofrecida']]));
+    expect(de(plan, 'B-9').entra).toBe(true);
+    expect(de(plan, 'A-9')).toMatchObject({ entra: false, motivo: 'llena' });
+    expect(pend(plan)).toEqual([
+      {
+        tipo: 'lista_de_espera', clave: 'ana@ejemplo.mx 2027-01-04 09:00',
+        detalle: 'ana@ejemplo.mx espera lugar en la clase del 4 de enero a las 9:00 AM y la importación no le da esa clase: reservarle o sacarla de la lista desde el panel, y volver a correr el seco',
+      },
+      {
+        tipo: 'lista_de_espera', clave: 'ana@ejemplo.mx 2027-01-05 09:00',
+        detalle: 'ana@ejemplo.mx tiene una oferta de la lista de espera en la clase del 5 de enero a las 9:00 AM y la importación no le da esa clase: reservarle o sacarla de la lista desde el panel, y volver a correr el seco',
+      },
+    ]);
+
+    // Donde su reserva entra (T9 cierra su lugar en la fila), o en una clase que el plan no toca: nada.
+    expect(pend(armar(d, conEspera([[K8, 'esperando'], [key('2027-01-06', '08:00'), 'esperando']])))).toEqual([]);
+  });
+
+  it('en una clase donde solo hay una reserva suya que ya pasó, tampoco', () => {
+    const ahora = studioInstant(DIA, '10:00').toISOString();
+    const d = datos({ reservas: [reserva({ idAcuity: 'A-1', codigo: 'P-1', hora: '08:00' }), reserva({ idAcuity: 'A-2', codigo: 'P-1', fecha: '2027-01-05' })] });
+    const f = fotoDePrueba({
+      ahora, existentes, enEspera: new Map([['ana@ejemplo.mx', new Map([[K8, 'esperando' as const]])]]),
+      clases: clasesDePrueba(claseDePrueba(DIA, '08:00'), claseDePrueba('2027-01-05', '08:00')),
+    });
+    const plan = armar(d, f);
+    expect(de(plan, 'A-1').motivo).toBe('ya_paso');
+    expect(pend(plan)).toEqual([]);
   });
 });
 

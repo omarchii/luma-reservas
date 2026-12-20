@@ -55,7 +55,7 @@ export type Decision =
   | { caso: 'tipo_grupo'; tipo: string }; // R7
 /** Lo que impide la corrida real hasta que se decida (el seco sí corre y lo lista). Lo usan T4, T5 y T7. */
 export type Pendiente = {
-  tipo: 'sin_correo' | 'par' | 'cuenta_desactivada' | 'producto_sin_mapa' | 'codigo' | 'correo_en_mayusculas' | 'ya_importado';
+  tipo: 'sin_correo' | 'par' | 'cuenta_desactivada' | 'producto_sin_mapa' | 'codigo' | 'correo_en_mayusculas' | 'ya_importado' | 'lista_de_espera';
   clave: string;
   detalle: string;
 };
@@ -94,13 +94,25 @@ const siNo = (col: string) =>
     const x = v.toLowerCase();
     return x === 'si' ? true : x === 'no' ? false : falla(ctx, `«${col}» debe ser si o no (${v})`);
   });
+/**
+ * El código de Acuity, sin «:»: el importador nombra sus propias claves con «:» (`suelta:<id>` para la clase suelta, que
+ * vive en la misma lista que los códigos), y un código real así chocaría con una de ellas.
+ */
+const codigo = (puedeIrVacio: boolean) =>
+  z.string().transform((v, ctx) =>
+    v === '' && !puedeIrVacio
+      ? falla(ctx, '«codigo» va vacío')
+      : v.includes(':')
+        ? falla(ctx, `«codigo» lleva «:» (${v}): el importador usa «:» en sus claves (como suelta:<id> para la clase suelta); cámbialo igual en paquetes.csv, reservas.csv y decisiones.csv`)
+        : v,
+  );
 const instante = (col: string) =>
   z.string().transform((v, ctx) => (esInstante(v) ? v : falla(ctx, `«${col}» debe ser fecha y hora ISO, como ${EJEMPLO_ISO} (${v})`)));
 
 const esquemaClienta = z.object({ correo: texto, nombre: texto, apellido: texto, telefono: texto });
 
 const esquemaPaquete = z.object({
-  codigo: lleno('codigo'),
+  codigo: codigo(false),
   correo: texto,
   nombre_de_quien: texto,
   producto: lleno('producto'),
@@ -125,7 +137,7 @@ const esquemaReserva = z.object({
   }),
   tipo: lleno('tipo'),
   coach: texto,
-  codigo: texto,
+  codigo: codigo(true),
   pagada: siNo('pagada'),
   pagado_en_linea: z.string().transform((v, ctx) =>
     /^\d+$/.test(v) ? Number(v) : falla(ctx, `«pagado_en_linea» debe ser un número entero de centavos (${v})`),

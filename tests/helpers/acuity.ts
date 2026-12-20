@@ -141,6 +141,7 @@ export function fotoDePrueba(parcial: Partial<FotoBase> = {}): FotoBase {
     paquetesLuma: new Map(),
     muestras: { correos: new Set(), celulares: new Set() },
     apartadas: new Map(),
+    enEspera: new Map(),
     codigosImportados: new Map(),
     idsImportados: new Map(),
     ...parcial,

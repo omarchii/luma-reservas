@@ -321,6 +321,22 @@ describe('escribirInforme: los archivos', () => {
     expect(filas[0]).toMatchObject({ le_quedaban: 'Ilimitado', clases_que_se_le_dan: 'Ilimitado', vence_en_acuity: 'Sin fecha' });
   });
 
+  it('8c · paquetes.csv: el paquete con pendiente codigo lo avisa primero', async () => {
+    const d = datosDePrueba({
+      clientas: [...base.clientas, { ...bea, fila: 3 }],
+      reservas: [base.reservas[0], reserva({ idAcuity: 'B-1', ...bea, codigo: 'P-1', hora: '09:00' })],
+    });
+    const plan = armar(d, fotoDePrueba());
+    expect(plan.pendientes.map((p) => `${p.tipo} ${p.clave}`)).toEqual(['codigo P-1']);
+    const { filas } = await csv(await informeDe(plan, d), 'paquetes.csv');
+    expect(filas.map((x) => x.codigo)).toEqual(['P-1']);
+    expect(filas[0].avisos).toBe(['Falta decidir de quién es (ver pendientes.csv)', ...plan.paquetes[0].avisos].join(' · '));
+    // Sin el pendiente, no.
+    const sinPendiente = { ...d, decisiones: [...d.decisiones, { caso: 'codigo' as const, clave: 'P-1', decision: 'de_quien_compro' as const, correo: null }] };
+    const otra = await csv(await informeDe(armar(sinPendiente, fotoDePrueba()), sinPendiente), 'paquetes.csv');
+    expect(otra.filas[0].avisos).not.toContain('Falta decidir');
+  });
+
   it('9 · paquetes-fuera.csv', async () => {
     const d = datosDePrueba({
       paquetes: [base.paquetes[0], paquete({ codigo: 'R-1', producto: 'Regalo $500', restantes: 1, nombreDeQuien: 'Ana Prueba' })],
