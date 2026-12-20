@@ -1,0 +1,96 @@
+import { eq, sql } from 'drizzle-orm';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { booking, classSession, student } from '@/db/schema';
+import { aplicarPlan, ultimaFecha } from '@/lib/acuity/aplicar';
+import { cuadrar } from '@/lib/acuity/cuadre';
+import { fotoDeLaBase } from '@/lib/acuity/foto';
+import { armarPlan, correosDeLosDatos } from '@/lib/acuity/plan';
+import { book } from '@/lib/booking/book';
+import { ClassFullError } from '@/lib/booking/core';
+import { grantPackage } from '@/lib/booking/packages';
+import { ESCENA, EXPORTADO_EL, datosDeEscena, escenaAcuity } from '../helpers/acuity';
+import { SISTEMA, alumna, at, idDeAlumna } from '../helpers/booking';
+import { startRealPostgres, type RealPostgres } from './helpers';
+
+/*
+ * La corrida real del importador con Postgres de verdad (plan, T9 paso 2; spec §10.2, paso 3): mientras `aplicarPlan`
+ * tiene sus candados (clases, luego alumnas), dos reservas de la app llegan a clases del plan. Esperan y luego entran o
+ * dan `ClassFullError`, según quede lugar, sin abrazo mortal (40P01) y con el cuadre en orden. Datos inventados.
+ */
+
+let ctx: RealPostgres;
+beforeAll(async () => {
+  ctx = await startRealPostgres();
+});
+afterEach(async () => ctx.closeExtras());
+afterAll(async () => ctx?.stop());
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const deadlocks = async () => {
+  await ctx.db.execute(sql`select pg_stat_clear_snapshot()`);
+  const r = await ctx.db.execute(sql`select deadlocks::int as n from pg_stat_database where datname = current_database()`);
+  return (r.rows[0] as { n: number }).n;
+};
+/** Espera a que haya al menos `n` conexiones detenidas por un candado. */
+async function esperanCandado(n: number) {
+  const hasta = Date.now() + 15_000;
+  for (;;) {
+    const r = await ctx.db.execute(sql`select count(*)::int as n from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database()`);
+    if ((r.rows[0] as { n: number }).n >= n) return;
+    if (Date.now() > hasta) throw new Error('Las reservas no llegaron a esperar el candado');
+    await sleep(25);
+  }
+}
+
+describe('aplicar con Postgres real', () => {
+  it('una reserva que llega a una clase del plan espera los candados y luego entra o da ClassFullError, sin abrazo mortal', async () => {
+    const escena = await escenaAcuity(ctx.db);
+    const datos = datosDeEscena();
+    const { corte, ahora } = ESCENA;
+    const foto = await fotoDeLaBase(ctx.db, correosDeLosDatos(datos), corte, ultimaFecha(datos, corte), ahora);
+    const plan = armarPlan(datos, foto, { corte, exportHora: EXPORTADO_EL });
+
+    // Rita (de LÜMA, no está en Acuity) quiere la clase de A-3, que tiene lugar; Eva (en el plan) quiere la de A-1, que
+    // se queda sin lugar con la corrida.
+    const rita = idDeAlumna();
+    await ctx.db.insert(student).values({ id: rita, name: 'Rita', email: 'rita@ejemplo.mx' });
+    await grantPackage(ctx.db, SISTEMA, { studentId: rita, typeKey: '12' }, ahora);
+    const [claseA3] = await ctx.db.select({ id: classSession.id }).from(classSession).where(eq(classSession.startsAt, at('2027-01-05', '08:00')));
+    const antes = await deadlocks();
+
+    let soltar!: () => void;
+    const puerta = new Promise<void>((r) => (soltar = r));
+    let conCandados!: () => void;
+    const yaLosTiene = new Promise<void>((r) => (conCandados = r));
+    const corrida = aplicarPlan(
+      ctx.newDb(),
+      datos,
+      {
+        corte, exportHora: EXPORTADO_EL, planHash: plan.hash, planSeco: plan,
+        _conLosCandados: async () => {
+          conCandados();
+          await puerta;
+        },
+      },
+      ahora,
+    );
+    await yaLosTiene;
+    const deRita = book(ctx.newDb(), alumna(rita), { studentId: rita, classId: claseA3.id }, ahora).then((v) => ({ ok: v }), (e: unknown) => ({ err: e }));
+    const deEva = book(ctx.newDb(), alumna(escena.eva), { studentId: escena.eva, classId: escena.claseLlenaId }, ahora).then((v) => ({ ok: v }), (e: unknown) => ({ err: e }));
+    await esperanCandado(2);
+    soltar();
+
+    const r = await corrida;
+    const [rRita, rEva] = await Promise.all([deRita, deEva]);
+    expect(rRita).toHaveProperty('ok');
+    expect(rEva).toHaveProperty('err');
+    expect((rEva as { err: unknown }).err).toBeInstanceOf(ClassFullError);
+
+    expect(await cuadrar(ctx.db, r.runId)).toEqual([]);
+    const enA3 = await ctx.db.select({ studentId: booking.studentId }).from(booking).where(eq(booking.classId, claseA3.id));
+    expect(enA3.map((b) => b.studentId).sort()).toEqual([escena.eva, rita].sort());
+    // Las estadísticas de Postgres se escriben al rato: se le da un segundo y medio.
+    await sleep(1_500);
+    expect(await deadlocks()).toBe(antes);
+  });
+});

@@ -1,0 +1,160 @@
+import { and, eq, gte, inArray, sql } from 'drizzle-orm';
+import type { DbOrTx } from '@/db';
+import {
+  acuityImportBooking, acuityImportPackage, acuityImportRun, acuityImportStudent, booking, classSession, creditMovement,
+  payment, reformer, sale, studentNotification, studentPackage,
+} from '@/db/schema';
+import { invariantesReservas } from '@/lib/booking/invariantes';
+import { addDays } from '@/lib/booking/time';
+import { ACUITY_DESCUENTA_AL_RESERVAR } from './paquetes';
+
+/**
+ * El cuadre de una corrida (spec §10.3 y §16, R3, R4 y R14). Solo lee. Lo llama `aplicarPlan` dentro de su transacción,
+ * antes de confirmar, y también se corre suelto (`acuity:cuadre`), que vale **antes de abrir**: después, lo que hagan
+ * las alumnas cambia los saldos y las reservas. Devuelve una frase por cada falla; vacío si cuadra.
+ *
+ * 1. Cada paquete traído tiene el saldo esperado (`expected_balance`); un Ilimitado, 0.
+ * 2. Cada paquete vence a su inicio más su vigencia, y no antes que en Acuity.
+ * 3. Cada reserva que entró existe, está `reservada`, es de su alumna y de su paquete, en una clase en pie y en un
+ *    reformer en uso.
+ * 4. Las cuentas: el saldo esperado de cada paquete sale de lo que se anotó de sus reservas (con la fórmula de la
+ *    corrida: `descuenta_al_reservar` en sus conteos), las sumas coinciden, y las reservas anotadas son las del plan.
+ * 5. Los invariantes de reservas de cada alumna tocada.
+ * 6. Ninguna alumna importada recibió avisos en la corrida (los de la misma transacción: la misma hora de la base que
+ *    los movimientos del alta).
+ * 7. Ninguna venta ni pago de esas alumnas desde la hora de la corrida.
+ */
+export async function cuadrar(db: DbOrTx, runId: string, now?: Date): Promise<string[]> {
+  const [run] = await db.select().from(acuityImportRun).where(eq(acuityImportRun.id, runId));
+  if (!run) return [`No hay una corrida con el id ${runId}`];
+  const out: string[] = [];
+  const descuenta = run.conteos.descuenta_al_reservar === undefined ? ACUITY_DESCUENTA_AL_RESERVAR : run.conteos.descuenta_al_reservar === 1;
+
+  const alumnas = await db.select({ studentId: acuityImportStudent.studentId, email: acuityImportStudent.email }).from(acuityImportStudent).where(eq(acuityImportStudent.runId, runId));
+  const ids = alumnas.map((a) => a.studentId);
+  const paquetes = await db
+    .select({
+      packageId: acuityImportPackage.packageId, code: acuityImportPackage.code, remaining: acuityImportPackage.remaining,
+      expected: acuityImportPackage.expectedBalance, acuityExpiresOn: acuityImportPackage.acuityExpiresOn,
+      studentId: studentPackage.studentId, classes: studentPackage.classes, startsOn: studentPackage.startsOn,
+      expiresOn: studentPackage.expiresOn, validityDays: studentPackage.validityDays, voidedAt: studentPackage.voidedAt,
+    })
+    .from(acuityImportPackage)
+    .innerJoin(studentPackage, eq(studentPackage.id, acuityImportPackage.packageId))
+    .where(eq(acuityImportPackage.runId, runId))
+    .orderBy(acuityImportPackage.code);
+  const pkgIds = paquetes.map((p) => p.packageId);
+  const saldos = new Map(
+    pkgIds.length === 0
+      ? []
+      : (
+          await db
+            .select({ packageId: creditMovement.packageId, total: sql<number>`coalesce(sum(${creditMovement.delta}), 0)::int` })
+            .from(creditMovement)
+            .where(inArray(creditMovement.packageId, pkgIds))
+            .groupBy(creditMovement.packageId)
+        ).map((s) => [s.packageId, s.total]),
+  );
+  const reservas = await db
+    .select({ acuityId: acuityImportBooking.acuityId, studentId: acuityImportBooking.studentId, packageId: acuityImportBooking.packageId, bookingId: acuityImportBooking.bookingId, outcome: acuityImportBooking.outcome, reason: acuityImportBooking.reason })
+    .from(acuityImportBooking)
+    .where(eq(acuityImportBooking.runId, runId))
+    .orderBy(acuityImportBooking.acuityId);
+  const correoDe = new Map(alumnas.map((a) => [a.studentId, a.email]));
+  const nombre = (p: (typeof paquetes)[number]) => `Paquete ${p.code} (${correoDe.get(p.studentId) ?? p.studentId})`;
+
+  // 1 y 2.
+  for (const p of paquetes) {
+    const saldo = saldos.get(p.packageId) ?? 0;
+    if (p.voidedAt) out.push(`${nombre(p)}: está anulado`);
+    if (p.classes === null) {
+      if (saldo !== 0) out.push(`${nombre(p)}: es Ilimitado y suma ${saldo}, debía 0`);
+      if (p.expected !== 0) out.push(`${nombre(p)}: es Ilimitado y su saldo esperado es ${p.expected}, debía 0`);
+    } else if (saldo !== p.expected) {
+      out.push(`${nombre(p)}: saldo ${saldo}, debía ${p.expected}`);
+    }
+    if (addDays(p.startsOn, p.validityDays) !== p.expiresOn) out.push(`${nombre(p)}: empieza el ${p.startsOn} con ${p.validityDays} días y vence el ${p.expiresOn}`);
+    if (p.acuityExpiresOn !== null && p.expiresOn < p.acuityExpiresOn) out.push(`${nombre(p)}: vence el ${p.expiresOn}, antes que en Acuity (${p.acuityExpiresOn})`);
+  }
+
+  // 3.
+  const entraron = reservas.filter((r) => r.outcome === 'entro');
+  const bookingIds = entraron.flatMap((r) => (r.bookingId ? [r.bookingId] : []));
+  const hechas = new Map(
+    bookingIds.length === 0
+      ? []
+      : (
+          await db
+            .select({ id: booking.id, status: booking.status, studentId: booking.studentId, packageId: booking.packageId, clase: classSession.status, enUso: reformer.inUse })
+            .from(booking)
+            .innerJoin(classSession, eq(classSession.id, booking.classId))
+            .innerJoin(reformer, eq(reformer.id, booking.reformerId))
+            .where(inArray(booking.id, bookingIds))
+        ).map((b) => [b.id, b]),
+  );
+  for (const r of entraron) {
+    const b = r.bookingId ? hechas.get(r.bookingId) : undefined;
+    const quien = `Reserva ${r.acuityId} (${(r.studentId && correoDe.get(r.studentId)) ?? r.studentId})`;
+    if (!b) {
+      out.push(`${quien}: no está en LÜMA`);
+      continue;
+    }
+    if (b.status !== 'reservada') out.push(`${quien}: está ${b.status}, debía estar reservada`);
+    if (b.studentId !== r.studentId) out.push(`${quien}: es de otra alumna`);
+    if (b.packageId !== r.packageId) out.push(`${quien}: es de otro paquete`);
+    if (b.clase !== 'programada') out.push(`${quien}: su clase no está en pie`);
+    if (!b.enUso) out.push(`${quien}: su reformer no está en uso`);
+  }
+
+  // 4. El saldo esperado sale de lo anotado: R + las que no entraron con su código, sin `ya_paso` (si Acuity descuenta
+  // al reservar), o sus clases menos las que entraron (si no).
+  let sumaSaldos = 0;
+  let sumaEsperada = 0;
+  for (const p of paquetes.filter((x) => x.classes !== null)) {
+    const suyas = reservas.filter((r) => r.packageId === p.packageId);
+    const deLoAnotado = descuenta
+      ? (p.remaining ?? 0) + suyas.filter((r) => r.outcome === 'no_entro' && r.reason !== 'ya_paso').length
+      : p.classes! - suyas.filter((r) => r.outcome === 'entro').length;
+    if (deLoAnotado !== p.expected) out.push(`${nombre(p)}: su saldo esperado es ${p.expected}, y de sus reservas sale ${deLoAnotado}`);
+    sumaSaldos += saldos.get(p.packageId) ?? 0;
+    sumaEsperada += deLoAnotado;
+  }
+  if (sumaSaldos !== sumaEsperada) out.push(`La suma de los saldos traídos es ${sumaSaldos}, y debía ser ${sumaEsperada}`);
+  const planEntran = run.conteos.reservas_entran ?? 0;
+  const planNoEntran = run.conteos.reservas_no_entran ?? 0;
+  if (entraron.length !== planEntran) out.push(`Entraron ${entraron.length} reservas, y el plan decía ${planEntran}`);
+  if (reservas.length !== planEntran + planNoEntran) out.push(`Se anotaron ${reservas.length} reservas de Acuity, y el plan traía ${planEntran + planNoEntran}`);
+
+  // 5.
+  const cuando = now ?? run.appliedAt;
+  for (const a of alumnas) for (const f of await invariantesReservas(db, a.studentId, cuando)) out.push(`Alumna ${a.email}: ${f}`);
+
+  if (ids.length > 0) {
+    // 6. Los avisos de la misma transacción: llevan la hora de la base (`now()`, con microsegundos) de los movimientos
+    // del alta de la corrida. Se compara en la base, no en JavaScript, que solo guarda milésimas.
+    if (pkgIds.length > 0) {
+      const horaDeLaCorrida = sql`(select min(${creditMovement.createdAt}) from ${creditMovement} where ${and(inArray(creditMovement.packageId, pkgIds), eq(creditMovement.reason, 'alta'))})`;
+      const avisos = await db
+        .select({ studentId: studentNotification.studentId, n: sql<number>`count(*)::int` })
+        .from(studentNotification)
+        .where(and(inArray(studentNotification.studentId, ids), sql`${studentNotification.createdAt} = ${horaDeLaCorrida}`))
+        .groupBy(studentNotification.studentId);
+      for (const x of avisos) out.push(`Alumna ${correoDe.get(x.studentId)}: recibió ${x.n} ${x.n === 1 ? 'aviso' : 'avisos'} en la corrida`);
+    }
+
+    // 7.
+    const ventas = await db
+      .select({ id: sale.id, studentId: sale.studentId })
+      .from(sale)
+      .where(and(inArray(sale.studentId, ids), gte(sale.createdAt, run.appliedAt)));
+    for (const v of ventas) out.push(`Alumna ${correoDe.get(v.studentId!)}: tiene una venta nueva`);
+    const pagos = await db
+      .select({ id: payment.id, studentId: sale.studentId })
+      .from(payment)
+      .innerJoin(sale, eq(sale.id, payment.saleId))
+      .where(and(inArray(sale.studentId, ids), gte(payment.createdAt, run.appliedAt)));
+    for (const x of pagos) out.push(`Alumna ${correoDe.get(x.studentId!)}: tiene un pago nuevo`);
+  }
+
+  return out;
+}

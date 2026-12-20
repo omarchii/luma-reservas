@@ -1,0 +1,347 @@
+import { asc, eq, sql } from 'drizzle-orm';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Db } from '@/db';
+import {
+  acuityImportBooking, acuityImportPackage, acuityImportRun, acuityImportStudent, auditLog, booking, classSession,
+  payment, sale, student, studentNotification, studentPackage, studentSession, waitlistEntry,
+} from '@/db/schema';
+import { createAlumnaAuth, ALUMNA_AUTH_PATH } from '@/lib/alumna-auth';
+import { aplicarPlan, saldoEsperado, ultimaFecha, type OpcionesAplicar } from '@/lib/acuity/aplicar';
+import { cuadrar } from '@/lib/acuity/cuadre';
+import { ErrorAcuity } from '@/lib/acuity/errores';
+import type { DatosAcuity } from '@/lib/acuity/formato';
+import { fotoDeLaBase } from '@/lib/acuity/foto';
+import type { PaquetePlan } from '@/lib/acuity/paquetes';
+import { armarPlan, correosDeLosDatos, type Plan, type ReservaPlan } from '@/lib/acuity/plan';
+import { book } from '@/lib/booking/book';
+import { loadPackages } from '@/lib/booking/core';
+import { grantPackage } from '@/lib/booking/packages';
+import { invariantesReservas } from '@/lib/booking/invariantes';
+import { historialAlumna } from '@/lib/equipo/historial';
+import { readState } from '@/lib/system-state';
+import { ESCENA, EXPORTADO_EL, TIPOS_DE_PRUEBA, datosDeEscena, escenaAcuity, type Escena } from './helpers/acuity';
+import { SISTEMA, at, idDeAlumna } from './helpers/booking';
+import { createTestDb } from './helpers/db';
+import { makeEquipo } from './helpers/equipo';
+
+/*
+ * La corrida real del importador de Acuity (plan, T9 paso 1, y apéndice R). Cada prueba con su base: la escena de
+ * `escenaAcuity` (cuatro alumnas de Acuity, una ya en LÜMA, y la clase de A-1 con un solo lugar). Datos inventados.
+ */
+
+const emailSpy = vi.hoisted(() => vi.fn(async (msg: { to: string; subject: string; text: string }) => { void msg; }));
+vi.mock('@/lib/email', () => ({ sendEmail: emailSpy }));
+
+const { corte, ahora } = ESCENA;
+let db: Db;
+let escena: Escena;
+
+async function seco(datos: DatosAcuity = datosDeEscena(), now: Date = ahora): Promise<Plan> {
+  const foto = await fotoDeLaBase(db, correosDeLosDatos(datos), corte, ultimaFecha(datos, corte), now);
+  return armarPlan(datos, foto, { corte, exportHora: EXPORTADO_EL });
+}
+const aplicar = (datos: DatosAcuity, plan: Plan, extra: Partial<OpcionesAplicar> = {}) =>
+  aplicarPlan(db, datos, { corte, exportHora: EXPORTADO_EL, planHash: plan.hash, planSeco: plan, ...extra }, ahora);
+
+/** Cuántas filas hay en cada tabla que la corrida podría tocar, y hasta dónde hay clases: «nada cambió» si es igual. */
+async function huella() {
+  const n = async (tabla: string) => ((await db.execute(sql.raw(`select count(*)::int as n from ${tabla}`))).rows[0] as { n: number }).n;
+  const tablas = ['student', 'student_package', 'credit_movement', 'booking', 'class_session', 'waitlist_entry', 'student_notification', 'audit_log', 'sale', 'payment', 'acuity_import_run', 'acuity_import_student', 'acuity_import_package', 'acuity_import_booking'];
+  const out: Record<string, unknown> = {};
+  for (const t of tablas) out[t] = await n(t);
+  out.clasesHasta = await readState<string>(db, 'reservas.clases_hasta');
+  return out;
+}
+
+const idDe = async (email: string) => (await db.select({ id: student.id }).from(student).where(eq(student.email, email)))[0]?.id;
+const errorDe = async (p: Promise<unknown>): Promise<ErrorAcuity> => {
+  const err = await p.then(() => null, (e: unknown) => e);
+  expect(err).toBeInstanceOf(ErrorAcuity);
+  return err as ErrorAcuity;
+};
+
+beforeAll(() => {
+  process.env.ALUMNA_HOST = 'reservas.localhost:3000';
+});
+
+beforeEach(async () => {
+  db = await createTestDb();
+  escena = await escenaAcuity(db);
+});
+
+describe('aplicar el plan del seco', () => {
+  it('1: escribe el plan, cuadra y cada alumna cumple los invariantes', async () => {
+    const plan = await seco();
+    expect(plan.pendientes).toEqual([]);
+    const r = await aplicar(datosDeEscena(), plan);
+    expect(r).toMatchObject({ creadas: 3, existentes: 1, paquetes: 4, entraron: 4, noEntraron: 1 });
+    expect(await cuadrar(db, r.runId)).toEqual([]);
+
+    const nueva = await idDe('nueva@ejemplo.mx');
+    const [p1] = await loadPackages(db, nueva);
+    expect(p1).toMatchObject({ classes: 7, balance: 5, expiresOn: '2027-01-31' });
+    const suyas = await db.select({ status: booking.status, packageId: booking.packageId }).from(booking).where(eq(booking.studentId, nueva));
+    expect(suyas).toEqual([
+      { status: 'reservada', packageId: p1.id },
+      { status: 'reservada', packageId: p1.id },
+    ]);
+
+    const [p3] = await loadPackages(db, await idDe('sinclase@ejemplo.mx'));
+    expect(p3.balance).toBe(3 + 1); // R + la de sin_clase
+    const [suelta] = await loadPackages(db, await idDe('suelta@ejemplo.mx'));
+    expect(suelta).toMatchObject({ classes: 1, balance: 0 });
+    const [ilimitado] = await loadPackages(db, escena.eva);
+    expect(ilimitado).toMatchObject({ classes: null, balance: 0 });
+
+    for (const email of ['nueva@ejemplo.mx', 'eva@ejemplo.mx', 'sinclase@ejemplo.mx', 'suelta@ejemplo.mx']) {
+      expect(await invariantesReservas(db, await idDe(email), ahora)).toEqual([]);
+    }
+    const rastro = await db.select({ acuityId: acuityImportBooking.acuityId, outcome: acuityImportBooking.outcome, reason: acuityImportBooking.reason }).from(acuityImportBooking).orderBy(asc(acuityImportBooking.acuityId));
+    expect(rastro).toEqual([
+      { acuityId: 'A-1', outcome: 'entro', reason: null },
+      { acuityId: 'A-2', outcome: 'entro', reason: null },
+      { acuityId: 'A-3', outcome: 'entro', reason: null },
+      { acuityId: 'A-4', outcome: 'no_entro', reason: 'sin_clase' },
+      { acuityId: 'A-5', outcome: 'entro', reason: null },
+    ]);
+    const esperados = await db.select({ code: acuityImportPackage.code, expectedBalance: acuityImportPackage.expectedBalance }).from(acuityImportPackage).orderBy(asc(acuityImportPackage.code));
+    expect(esperados).toEqual([
+      { code: 'P-1', expectedBalance: 5 },
+      { code: 'P-2', expectedBalance: 0 },
+      { code: 'P-3', expectedBalance: 4 },
+      { code: 'suelta:A-5', expectedBalance: 0 },
+    ]);
+  });
+
+  it('2: sin avisos, bitácora, ventas ni pagos', async () => {
+    const leer = async () => ({
+      avisos: await db.select().from(studentNotification),
+      bitacora: await db.select().from(auditLog),
+      ventas: await db.select().from(sale),
+      pagos: await db.select().from(payment),
+    });
+    const antes = await leer();
+    await aplicar(datosDeEscena(), await seco());
+    expect(await leer()).toEqual(antes);
+  });
+
+  it('3: crea las clases después de clases_hasta y lo deja en la fecha de la última reserva', async () => {
+    await aplicar(datosDeEscena(), await seco());
+    const del12 = await db.select({ id: classSession.id }).from(classSession).where(eq(classSession.localDate, '2027-01-12'));
+    expect(del12).toHaveLength(2);
+    expect(await readState<string>(db, 'reservas.clases_hasta')).toBe('2027-01-12');
+  });
+
+  it('4: el mismo plan dos veces no se aplica', async () => {
+    const plan = await seco();
+    await aplicar(datosDeEscena(), plan);
+    const antes = await huella();
+    const err = await errorDe(aplicar(datosDeEscena(), plan));
+    expect(err.lista).toEqual(['Esta corrida ya se aplicó el 29 de diciembre.']);
+    expect(await huella()).toEqual(antes);
+  });
+
+  it('5: si otra alumna toma el último lugar entre el seco y aplicar, se detiene y dice qué cambió', async () => {
+    const plan = await seco();
+    const otra = idDeAlumna();
+    await db.insert(student).values({ id: otra, name: 'Otra', email: 'otra@ejemplo.mx' });
+    await grantPackage(db, SISTEMA, { studentId: otra, typeKey: '12' }, ahora);
+    await book(db, SISTEMA, { studentId: otra, classId: escena.claseLlenaId }, ahora);
+    const antes = await huella();
+    const err = await errorDe(aplicar(datosDeEscena(), plan));
+    expect(err.lista[0]).toBe('El plan cambió desde el seco:');
+    expect(err.lista.slice(1).join('\n')).toMatch(/La reserva A-1 de nueva@ejemplo\.mx .*entraba, ahora no entra \(llena\)/);
+    expect(await huella()).toEqual(antes);
+  });
+
+  it('6: con un pendiente no se aplica', async () => {
+    const datos = datosDeEscena();
+    datos.paquetes.push({ codigo: 'P-9', correo: 'nueva@ejemplo.mx', nombreDeQuien: 'Nora Nueva', producto: 'Paquete raro', restantes: 2, venceEl: '2027-02-28', compradoEl: '2026-12-01', tipos: ['Reformer grupal'], fila: 9 });
+    const plan = await seco(datos);
+    expect(plan.pendientes).toHaveLength(1);
+    const antes = await huella();
+    const err = await errorDe(aplicar(datos, plan));
+    expect(err.lista).toEqual(['Hay 1 pendiente: resuélvelo en decisiones.csv y vuelve a correr el seco.']);
+    expect(await huella()).toEqual(antes);
+  });
+
+  it('7: un error a media corrida no deja nada escrito', async () => {
+    const plan = await seco();
+    const antes = await huella();
+    await expect(aplicar(datosDeEscena(), plan, { _fallarEn: 3 })).rejects.toThrow('Falla de prueba en la reserva 3');
+    expect(await huella()).toEqual(antes);
+  });
+
+  it('8: un cuadre que falla deshace todo', async () => {
+    const plan = await seco();
+    const antes = await huella();
+    const err = await errorDe(aplicar(datosDeEscena(), plan, { _alterarCuadre: true }));
+    expect(err.lista[0]).toBe('No cuadra:');
+    expect(err.lista).toContain('Paquete P-1 (nueva@ejemplo.mx): saldo 5, debía 6');
+    expect(await huella()).toEqual(antes);
+  });
+
+  it('9: la alumna existente conserva su nombre y su teléfono', async () => {
+    await aplicar(datosDeEscena(), await seco());
+    const [eva] = await db.select({ name: student.name, lastName: student.lastName, phone: student.phone }).from(student).where(eq(student.id, escena.eva));
+    expect(eva).toEqual({ name: 'Eva', lastName: 'Existente', phone: '+52 998 000 1111' });
+    const tocadas = await db.select({ email: acuityImportStudent.email, created: acuityImportStudent.created }).from(acuityImportStudent).orderBy(asc(acuityImportStudent.email));
+    expect(tocadas).toEqual([
+      { email: 'eva@ejemplo.mx', created: false },
+      { email: 'nueva@ejemplo.mx', created: true },
+      { email: 'sinclase@ejemplo.mx', created: true },
+      { email: 'suelta@ejemplo.mx', created: true },
+    ]);
+    const [nueva] = await db.select({ name: student.name, lastName: student.lastName, phone: student.phone, emailVerified: student.emailVerified }).from(student).where(eq(student.email, 'nueva@ejemplo.mx'));
+    expect(nueva).toEqual({ name: 'Nora', lastName: 'Nueva', phone: '+52 998 111 2222', emailVerified: false });
+  });
+
+  it('10: la nueva entra después con código a la misma cuenta y ve su saldo', async () => {
+    await aplicar(datosDeEscena(), await seco());
+    const nueva = await idDe('nueva@ejemplo.mx');
+    const auth = createAlumnaAuth(db);
+    const post = (path: string, body: unknown) =>
+      auth.handler(new Request(`http://reservas.localhost:3000${ALUMNA_AUTH_PATH}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'http://reservas.localhost:3000', 'x-real-ip': '10.9.9.9' }, body: JSON.stringify(body) }));
+    expect((await post('/email-otp/send-verification-otp', { email: 'nueva@ejemplo.mx', type: 'sign-in' })).status).toBe(200);
+    const code = emailSpy.mock.calls.at(-1)![0].text.match(/\b\d{6}\b/)![0];
+    expect((await post('/sign-in/email-otp', { email: 'nueva@ejemplo.mx', otp: code })).status).toBe(200);
+    const sesiones = await db.select({ userId: studentSession.userId }).from(studentSession);
+    expect(sesiones).toEqual([{ userId: nueva }]);
+    expect(await db.select({ id: student.id }).from(student).where(eq(student.email, 'nueva@ejemplo.mx'))).toHaveLength(1);
+    expect((await loadPackages(db, nueva))[0].balance).toBe(5);
+  });
+
+  it('11: el historial de la nueva dice «El estudio le dio 7 clases» (R + N, R20), sin texto nuevo', async () => {
+    await aplicar(datosDeEscena(), await seco());
+    const duena = await makeEquipo(db, 'duena');
+    const h = await historialAlumna(db, duena, await idDe('nueva@ejemplo.mx'), ahora);
+    const altas = h.filter((x) => x.tipo === 'paquete');
+    expect(altas.map((x) => x.titulo)).toEqual(['El estudio le dio 7 clases']);
+    expect(h.filter((x) => x.tipo !== 'paquete').every((x) => x.tipo === 'reserva')).toBe(true);
+  });
+});
+
+describe('aplicar: saldos y cuentas (apéndice R y decisiones del 2026-12-20)', () => {
+  it('un Ilimitado con una reserva que no entra cuadra en 0 (R4)', async () => {
+    const datos = datosDeEscena();
+    datos.reservas.push({ ...datos.reservas[2], idAcuity: 'A-6', hora: '18:00', reservadaEl: '2026-12-26T10:00:00-05:00' });
+    const plan = await seco(datos);
+    expect(plan.reservas.find((r) => r.idAcuity === 'A-6')).toMatchObject({ entra: false, motivo: 'regla_del_paquete', codigo: 'P-2' });
+    const r = await aplicar(datos, plan);
+    expect(await cuadrar(db, r.runId)).toEqual([]);
+    const [p2] = await db.select({ expectedBalance: acuityImportPackage.expectedBalance, packageId: acuityImportPackage.packageId }).from(acuityImportPackage).where(eq(acuityImportPackage.code, 'P-2'));
+    expect(p2.expectedBalance).toBe(0);
+    const [a6] = await db.select().from(acuityImportBooking).where(eq(acuityImportBooking.acuityId, 'A-6'));
+    expect(a6).toMatchObject({ outcome: 'no_entro', reason: 'regla_del_paquete', studentId: escena.eva, packageId: p2.packageId, bookingId: null });
+  });
+
+  it('student_id: la cuenta con no_traer lo lleva en su reserva; la sin pago y sin cuenta va sin él', async () => {
+    const datos = datosDeEscena();
+    datos.decisiones.push({ caso: 'cuenta_existente', correo: 'eva@ejemplo.mx', decision: 'no_traer' });
+    datos.clientas.push({ correo: 'sinpago@ejemplo.mx', nombre: 'Pita', apellido: 'Sinpago', telefono: '998 999 0000', fila: 9 });
+    datos.reservas.push({ ...datos.reservas[0], idAcuity: 'A-7', correo: 'sinpago@ejemplo.mx', nombre: 'Pita', codigo: '', fecha: '2027-01-05', hora: '18:00' });
+    const plan = await seco(datos);
+    expect(plan.pendientes).toEqual([]);
+    const r = await aplicar(datos, plan);
+    expect(await cuadrar(db, r.runId)).toEqual([]);
+    const filas = await db.select({ acuityId: acuityImportBooking.acuityId, studentId: acuityImportBooking.studentId, reason: acuityImportBooking.reason }).from(acuityImportBooking).orderBy(asc(acuityImportBooking.acuityId));
+    expect(filas.find((x) => x.acuityId === 'A-3')).toEqual({ acuityId: 'A-3', studentId: escena.eva, reason: 'cuenta_no_traida' });
+    expect(filas.find((x) => x.acuityId === 'A-7')).toEqual({ acuityId: 'A-7', studentId: null, reason: 'sin_pago' });
+    expect(await idDe('sinpago@ejemplo.mx')).toBeUndefined();
+    expect(await db.select().from(acuityImportStudent).where(eq(acuityImportStudent.studentId, escena.eva))).toEqual([]);
+  });
+
+  it('una cuenta que se desactiva entre el seco y aplicar da un ErrorAcuity que lo dice (R12)', async () => {
+    const plan = await seco();
+    await db.update(student).set({ active: false }).where(eq(student.id, escena.eva));
+    const antes = await huella();
+    const err = await errorDe(aplicar(datosDeEscena(), plan));
+    expect(err.lista).toHaveLength(1);
+    expect(err.lista[0]).toMatch(/^La cuenta de eva@ejemplo\.mx ya no se puede usar/);
+    expect(await huella()).toEqual(antes);
+  });
+
+  it('la lista de espera: quien tenía un lugar apartado entra en ese reformer y sale de la fila (R25)', async () => {
+    const [cl] = await db.select({ id: classSession.id }).from(classSession).where(eq(classSession.startsAt, at('2027-01-05', '08:00')));
+    const apartado = escena.studio.reformers[2].id;
+    await db.insert(waitlistEntry).values({ classId: cl.id, studentId: escena.eva, status: 'ofrecida', reformerId: apartado, offeredAt: ahora, offerExpiresAt: at('2026-12-30', '10:00') });
+    const r = await aplicar(datosDeEscena(), await seco());
+    expect(await cuadrar(db, r.runId)).toEqual([]);
+    const [suya] = await db.select({ reformerId: booking.reformerId }).from(booking).where(eq(booking.studentId, escena.eva));
+    expect(suya.reformerId).toBe(apartado);
+    const fila = await db.select({ status: waitlistEntry.status }).from(waitlistEntry).where(eq(waitlistEntry.studentId, escena.eva));
+    expect(fila).toEqual([{ status: 'aceptada' }]);
+  });
+
+  it('un código vencido antes del corte con una reserva desde el corte se trae con clases = N y vence el día de esa reserva (decisión del 2026-12-20)', async () => {
+    const datos = datosDeEscena();
+    datos.paquetes.push({ codigo: 'P-8', correo: 'nueva@ejemplo.mx', nombreDeQuien: 'Nora Nueva', producto: '8 clases', restantes: 4, venceEl: '2026-12-20', compradoEl: '2026-11-15', tipos: ['Reformer grupal'], fila: 8 });
+    datos.reservas.push({ ...datos.reservas[0], idAcuity: 'A-8', fecha: '2027-01-06', hora: '18:00', codigo: 'P-8', reservadaEl: '2026-12-18T10:00:00-05:00' });
+    const plan = await seco(datos);
+    expect(plan.paquetes.find((x) => x.codigo === 'P-8')).toMatchObject({ restantes: 0, reservasDesdeCorte: 1, clases: 1, expiresOn: '2027-01-06' });
+    expect(plan.reservas.find((r) => r.idAcuity === 'A-8')).toMatchObject({ entra: true, codigo: 'P-8' });
+    const r = await aplicar(datos, plan);
+    expect(await cuadrar(db, r.runId)).toEqual([]);
+    const [p8] = await db.select({ packageId: acuityImportPackage.packageId, remaining: acuityImportPackage.remaining, expectedBalance: acuityImportPackage.expectedBalance }).from(acuityImportPackage).where(eq(acuityImportPackage.code, 'P-8'));
+    expect(p8).toMatchObject({ remaining: 0, expectedBalance: 0 });
+    const nueva = await idDe('nueva@ejemplo.mx');
+    expect((await loadPackages(db, nueva)).find((x) => x.id === p8.packageId)).toMatchObject({ classes: 1, balance: 0, expiresOn: '2027-01-06' });
+    const [a8] = await db.select({ packageId: booking.packageId }).from(acuityImportBooking).innerJoin(booking, eq(booking.id, acuityImportBooking.bookingId)).where(eq(acuityImportBooking.acuityId, 'A-8'));
+    expect(a8.packageId).toBe(p8.packageId);
+    expect(await invariantesReservas(db, nueva, ahora)).toEqual([]);
+  });
+
+  it('la corrida anota su fórmula del saldo en los conteos', async () => {
+    const r = await aplicar(datosDeEscena(), await seco());
+    const [run] = await db.select({ conteos: acuityImportRun.conteos }).from(acuityImportRun).where(eq(acuityImportRun.id, r.runId));
+    expect(run.conteos.descuenta_al_reservar).toBe(1);
+  });
+
+  it('el cuadre suelto ve un saldo que se movió después', async () => {
+    const r = await aplicar(datosDeEscena(), await seco());
+    const [p1] = await db.select({ id: studentPackage.id, studentId: studentPackage.studentId }).from(studentPackage).where(eq(studentPackage.name, '8 clases')).orderBy(asc(studentPackage.startsOn)).limit(1);
+    await db.execute(sql`insert into credit_movement (package_id, student_id, delta, reason, actor_kind) values (${p1.id}, ${p1.studentId}, 1, 'ajuste', 'sistema')`);
+    const fallas = await cuadrar(db, r.runId);
+    expect(fallas.some((f) => /^Paquete P-1 \(nueva@ejemplo\.mx\): saldo 6, debía 5$/.test(f))).toBe(true);
+  });
+});
+
+describe('saldoEsperado: las dos fórmulas de [ABIERTO-4] (decisión del usuario del 2026-12-20)', () => {
+  const tipo8 = TIPOS_DE_PRUEBA[1];
+  const paquete = (p: Partial<PaquetePlan>): PaquetePlan => ({
+    codigo: 'P-1', correo: 'ana@ejemplo.mx', tipo: tipo8, nombre: '8 clases', restantes: 5, reservasDesdeCorte: 0, yaPaso: 0,
+    clases: 5, startsOn: '2026-12-01', expiresOn: '2027-01-31', validityDays: 61, venceAcuity: '2027-01-31', producto: '8 clases', avisos: [], ...p,
+  });
+  const reserva = (id: string, entra: boolean, motivo: ReservaPlan['motivo'] = null, codigo: string | null = 'P-1'): ReservaPlan => ({
+    idAcuity: id, correo: 'ana@ejemplo.mx', codigo, claseKey: id, fecha: '2027-01-04', hora: '08:00', horaLuma: '08:00', entra, motivo, cercanas: [], avisos: [],
+  });
+  const entran = (p: PaquetePlan, rs: ReservaPlan[]) => p.clases! - rs.filter((r) => r.codigo === p.codigo && r.entra).length;
+
+  it('con true: R + las que no entraron con su código, incluida codigo_ajeno y sin ya_paso; igual a clases − las que entran', () => {
+    const rs = [reserva('A-1', true), reserva('A-2', false, 'codigo_ajeno'), reserva('A-3', false, 'llena'), reserva('A-4', false, 'ya_paso'), reserva('A-5', false, 'sin_pago', null)];
+    const p = paquete({ restantes: 5, reservasDesdeCorte: 4, yaPaso: 1, clases: 5 + 4 - 1 });
+    expect(saldoEsperado(p, rs, true)).toBe(5 + 2);
+    expect(saldoEsperado(p, rs, true)).toBe(entran(p, rs));
+  });
+
+  it('con false: las clases del paquete menos las que entraron', () => {
+    const rs = [reserva('A-1', true), reserva('A-2', false, 'llena')];
+    const p = paquete({ restantes: 5, reservasDesdeCorte: 2, clases: 5 });
+    expect(saldoEsperado(p, rs, false)).toBe(4);
+  });
+
+  it('el Ilimitado da 0 con las dos; la suelta tiene R = 0 y N = 1', () => {
+    const ilimitado = paquete({ tipo: TIPOS_DE_PRUEBA[3], restantes: null, clases: null, reservasDesdeCorte: 2 });
+    const rs = [reserva('A-1', true), reserva('A-2', false, 'regla_del_paquete')];
+    expect(saldoEsperado(ilimitado, rs, true)).toBe(0);
+    expect(saldoEsperado(ilimitado, rs, false)).toBe(0);
+    const suelta = paquete({ codigo: 'suelta:A-1', tipo: TIPOS_DE_PRUEBA[0], restantes: 0, reservasDesdeCorte: 1, clases: 1 });
+    expect(saldoEsperado(suelta, [reserva('A-1', false, 'llena', 'suelta:A-1')], true)).toBe(1);
+    expect(saldoEsperado(suelta, [reserva('A-1', true, null, 'suelta:A-1')], true)).toBe(0);
+  });
+
+  it('en la escena, con true, cada paquete de clases da lo mismo que «clases − las que entran»', async () => {
+    const plan = await seco();
+    for (const p of plan.paquetes.filter((x) => x.clases !== null)) expect(saldoEsperado(p, plan.reservas, true)).toBe(entran(p, plan.reservas));
+  });
+});
