@@ -95,9 +95,11 @@ export async function fotoDeLaBase(db: DbOrTx, correos: string[], corte: string,
   const ids = [...correoDe.keys()];
 
   // Clases. Primero las que el reloj aún no crea (después de clases_hasta), luego encima las creadas: una programada gana
-  // a la del horario a la misma hora; una cancelada, solo si es de la misma hora del horario de esa fecha (su `slotId`): si
-  // es de otra (una extra cancelada, o de un horario anterior), `generateSessions` crearía la del horario al aplicar, y
-  // sale esa. Entre dos creadas a la misma hora (una cancelada y la que la reemplazó), la programada.
+  // a la del horario a la misma hora. La del horario sale solo si ese turno (`slotId`) no tiene ya una clase creada esa
+  // fecha, en cualquier estado y a cualquier hora (`class-move.ts` cambia `startsAt` y deja el `slotId`): con una, el
+  // reloj no crea la del horario (`class_session_slot_date_idx`). Una cancelada de otro turno (una extra, o de un horario
+  // anterior) no la pisa: `generateSessions` la crearía al aplicar. Entre dos creadas a la misma hora (una cancelada y la
+  // que la reemplazó), la programada.
   const inUse = await db.select({ id: reformer.id }).from(reformer).where(eq(reformer.inUse, true));
   const enUso = new Set(inUse.map((r) => r.id));
   const clases = new Map<string, ClaseFoto>();
@@ -124,13 +126,18 @@ export async function fotoDeLaBase(db: DbOrTx, correos: string[], corte: string,
     db,
     creadas.map((c) => c.id),
   );
+  const turnoConClase = new Set(creadas.flatMap((c) => (c.slotId ? [`${c.slotId}|${c.localDate}`] : [])));
+  for (const [k, slotId] of slotVirtual) {
+    if (turnoConClase.has(`${slotId}|${clases.get(k)!.fecha}`)) clases.delete(k);
+  }
   const claseKey = new Map<string, string>();
   for (const c of creadas) {
     const k = iso(c.startsAt);
     claseKey.set(c.id, k);
     const ya = clases.get(k);
     if (ya?.classId && ya.programada) continue;
-    if (ya && !ya.classId && c.status !== 'programada' && c.slotId !== slotVirtual.get(k)) continue;
+    // La del horario que quedó aquí es de un turno sin clase creada esa fecha: una cancelada (de otro turno) no la pisa.
+    if (ya && !ya.classId && c.status !== 'programada') continue;
     const tomados = ocupados.get(c.id)!;
     clases.set(k, {
       key: k,

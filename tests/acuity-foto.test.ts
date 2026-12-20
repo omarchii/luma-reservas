@@ -287,6 +287,26 @@ describe('la foto de la base: casos aparte (cada uno en su base)', () => {
     expect(f.clases.get(key('2027-01-07', '08:00'))).toMatchObject({ classId: extra, programada: true, libres: 5 });
   });
 
+  it('después de clases_hasta: el turno del horario que ya tiene clase creada a otra hora (movida) no sale a su hora', async () => {
+    // 2027-01-05 es martes (1); 2027-01-06, miércoles (2). `class-move.ts` cambia `startsAt` y deja el `slotId`: el reloj
+    // ya no crea la del horario (`class_session_slot_date_idx`), así que esa hora no tiene clase.
+    const [movida] = await d
+      .insert(classSession)
+      .values({ slotId: slot8.get(1)!, localDate: '2027-01-05', startsAt: at('2027-01-05', '10:00'), durationMinutes: 50, coachId: st.coachId, status: 'programada' })
+      .returning({ id: classSession.id });
+    const [movidaCancelada] = await d
+      .insert(classSession)
+      .values({ slotId: slot8.get(2)!, localDate: '2027-01-06', startsAt: at('2027-01-06', '11:00'), durationMinutes: 50, coachId: st.coachId, status: 'cancelada', cancelledAt: AHORA })
+      .returning({ id: classSession.id });
+    const f = await leer();
+    expect(f.clases.has(key('2027-01-05', '08:00'))).toBe(false);
+    expect(f.clases.get(key('2027-01-05', '10:00'))).toMatchObject({ classId: movida.id, programada: true });
+    expect(f.clases.has(key('2027-01-06', '08:00'))).toBe(false);
+    expect(f.clases.get(key('2027-01-06', '11:00'))).toMatchObject({ classId: movidaCancelada.id, programada: false });
+    // El turno de otro día sin clase creada sigue saliendo del horario.
+    expect(f.clases.get(key('2027-01-07', '08:00'))).toMatchObject({ classId: null, programada: true });
+  });
+
   it('una cancelada y su reemplazo programado a la misma hora: sale la programada', async () => {
     const cancelada = await makeClass(d, st, '2026-12-31', '10:00');
     await d.update(classSession).set({ status: 'cancelada', cancelledAt: AHORA }).where(eq(classSession.id, cancelada));
