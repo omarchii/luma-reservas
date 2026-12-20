@@ -5,11 +5,15 @@ import { alumnaOrigin } from '@/lib/alumna/host';
 import { logAudit } from '@/lib/audit';
 import { inBookingTx, lockClass } from '@/lib/booking/core';
 import { consultarPago, consultarVencido } from '@/lib/compra/consultar';
+import { mandarRecibosPendientes } from '@/lib/compra/correo-recibo';
 import { cerrarLugarTx } from '@/lib/compra/lugar';
 import { ESPERA_LUGAR_MS } from '@/lib/compra/lugar-puro';
 import { PARAM_VOLVIO } from '@/lib/compra/volver';
 import { bloquearPagos, bloquearVentas } from '@/lib/dinero/candados';
 import { aRevisarTx } from '@/lib/dinero/revisar';
+import { emailAssetsBase } from '@/lib/email/assets';
+import { loadEmailFooter } from '@/lib/email/footer';
+import { armarCorreoRecibo } from '@/lib/email/recibo';
 import { formatMXN } from '@/lib/formato-dinero';
 import { quienDe, reembolsoFallidoTx, reembolsoHechoTx } from '@/lib/pagos/aplicar';
 import { esPasajera, reaplicarAviso } from '@/lib/pagos/aviso';
@@ -462,6 +466,17 @@ async function avisosPendientes(db: Db, now: Date): Promise<number> {
   return intentados;
 }
 
+/**
+ * `recibos` (spec 3b §8, H5; T7): el correo del recibo de cada venta en línea pagada, una sola vez. El pie del estudio y la
+ * dirección de los logos se leen una vez por vuelta. Cuenta los que se intentaron (salieran o no, como `avisos`); los que
+ * fallan los reintenta `mandarRecibosPendientes` a su hora.
+ */
+async function mandarRecibos(db: Db, now: Date): Promise<number> {
+  const base = { footer: await loadEmailFooter(db), assetsBase: emailAssetsBase() };
+  const { mandados, fallidos } = await mandarRecibosPendientes(db, now, { armar: armarCorreoRecibo(base) });
+  return mandados + fallidos;
+}
+
 /** Corre los pasos del reloj de pagos. Un paso que falla queda en −1 y los demás siguen. */
 export async function runPagosTick(db: Db, now: Date): Promise<Record<string, number>> {
   const steps: [string, () => Promise<number>][] = [
@@ -471,6 +486,7 @@ export async function runPagosTick(db: Db, now: Date): Promise<Record<string, nu
     ['reembolsos', () => reembolsosPendientes(db, now)],
     ['avisos', () => avisosPendientes(db, now)],
     ['seguimiento', () => seguirCobros(db, now)],
+    ['recibos', () => mandarRecibos(db, now)],
   ];
   const out: Record<string, number> = {};
   for (const [name, step] of steps) {
