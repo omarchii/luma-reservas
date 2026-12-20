@@ -151,11 +151,19 @@ async function main() {
 
     const ahora = new Date();
     const r = await aplicarPlan(db, datos, { corte, exportHora: plan.exportHora, planHash: plan.hash, planSeco: plan }, ahora);
-    const archivo = path.join(dir, `aplicado-${marcaDeHora(ahora)}.md`);
-    await writeFile(archivo, aplicadoMd(plan, datos, r, base.nombre, ahora), 'utf8');
-
+    // Ya está confirmada en la base: de aquí en adelante, ningún error puede dar a entender que no entró.
     console.log(`Listo: se aplicó y cuadró. Corrida ${r.runId}.`);
     console.log(`${r.creadas} alumnas nuevas, ${r.existentes} con cuenta, ${r.paquetes} paquetes, ${r.entraron} reservas entraron y ${r.noEntraron} no.`);
+    const archivo = path.join(dir, `aplicado-${marcaDeHora(ahora)}.md`);
+    try {
+      await writeFile(archivo, aplicadoMd(plan, datos, r, base.nombre, ahora), 'utf8');
+    } catch (e) {
+      throw new ErrorAcuity([
+        `La corrida SÍ entró y cuadró (corrida ${r.runId}): no la vuelvas a correr.`,
+        `Lo que falló es escribir ${archivo} (${e instanceof Error ? e.message : String(e)}).`,
+        'La lista de recepción es la de reservas-no-entran.csv del mismo informe.',
+      ]);
+    }
     console.log(`Resultado y lista de recepción: ${archivo}`);
   } finally {
     await closeDb();

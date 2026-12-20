@@ -2,29 +2,56 @@
  * Lo que comparten los comandos del importador de Acuity (`acuity:seco`, `acuity:aplicar`, `acuity:cuadre` y
  * `acuity:comparar`; plan, T10). No se corre solo. Los textos son para el usuario: español llano.
  */
+import { createRequire } from 'node:module';
+import path from 'node:path';
 import { databaseUrl, isPglite } from '@/db';
 import { ACUITY_MOTIVOS } from '@/db/schema/acuity';
 import { ErrorAcuity } from '@/lib/acuity/errores';
 import { NOMBRE_DEL_MOTIVO } from '@/lib/acuity/informe';
+import { RAIZ_DEL_REPO } from '@/lib/acuity/rutas';
 import { isRealDate, studioDate, studioTime } from '@/lib/booking/time';
 
+type ConfigPg = { host?: string | null; port?: string | null; database?: string | null };
+
 /**
- * La base a la que apunta el proceso, sin conectarse. Es local solo si es PGlite o su host es `localhost` o `127.0.0.1`,
- * y sin `USAR_URL_PUBLICA=1` (con ella, `scripts/_env.ts` ya cambió `DATABASE_URL` por la pública de Railway: R15).
- * `nombre` es host, puerto y base, **sin usuario ni contraseña**.
+ * El mismo `parse` con que `pg` lee la URL: el `pg-connection-string` que carga `pg` (no es dependencia directa). En él,
+ * `?host=` y `?port=` de la query mandan sobre el host y el puerto de la URL.
+ */
+const parsePg: (url: string) => ConfigPg = (() => {
+  const desdeRaiz = createRequire(path.join(RAIZ_DEL_REPO, 'package.json'));
+  const desdePg = createRequire(desdeRaiz.resolve('pg'));
+  return (desdePg('pg-connection-string') as { parse: (url: string) => ConfigPg }).parse;
+})();
+
+const NO_SE_PUDO_LEER = { local: false, nombre: '(una dirección que no se pudo leer)' } as const;
+
+/**
+ * La base a la que apunta el proceso, sin conectarse. `nombre` es host, puerto y base, **sin usuario ni contraseña**.
+ * Es local solo si:
+ * - no se corre con `USAR_URL_PUBLICA=1` (con ella, `scripts/_env.ts` ya cambió `DATABASE_URL` por la pública de
+ *   Railway: R15);
+ * - y es PGlite, o una URL `postgres://` cuyo host, **leído como lo lee `pg`**, es `localhost` o `127.0.0.1`, sin
+ *   `host`, `hostaddr` ni `port` en la query y sin socket.
  */
 export function laBase(env: Record<string, string | undefined> = process.env): { local: boolean; nombre: string } {
   const publica = env.USAR_URL_PUBLICA === '1';
   const url = databaseUrl(env);
   if (isPglite(url)) return { local: !publica, nombre: `PGlite (${url.slice('pglite:'.length)})` };
+  let u: URL;
+  let c: ConfigPg;
   try {
-    const u = new URL(url);
-    const local = !publica && (u.hostname === 'localhost' || u.hostname === '127.0.0.1');
-    return { local, nombre: `${u.hostname}${u.port ? `:${u.port}` : ''}${u.pathname}` };
+    u = new URL(url); // solo una URL completa; un socket (`/ruta`) o algo a medias no se imprime
+    c = parsePg(url);
   } catch {
-    // No se imprime la dirección: podría traer la contraseña.
-    return { local: false, nombre: '(una dirección que no se pudo leer)' };
+    return NO_SE_PUDO_LEER; // no se imprime la dirección: podría traer la contraseña
   }
+  const host = c.host ?? '';
+  const port = c.port ?? '';
+  const conQuery = ['host', 'hostaddr', 'port'].some((k) => u.searchParams.has(k));
+  const socket = u.protocol === 'socket:' || host.startsWith('/') || /%2f/i.test(host);
+  const postgres = u.protocol === 'postgres:' || u.protocol === 'postgresql:';
+  const local = !publica && postgres && !conQuery && !socket && (host === 'localhost' || host === '127.0.0.1');
+  return { local, nombre: `${host || '(sin host)'}${port ? `:${port}` : ''}/${c.database ?? ''}` };
 }
 
 /** Lanza `ErrorAcuity` con un renglón por cada opción que falta, y el uso al final. */
