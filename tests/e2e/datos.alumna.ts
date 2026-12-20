@@ -335,6 +335,10 @@ test.describe('Mis datos, con Sofía', () => {
   test('en computadora la columna va al centro del panel', async ({ page }) => {
     test.skip(!esComputadora(page), 'Solo en computadora');
     await visit(page, '/cuenta/datos');
+    // El esqueleto (`loading.tsx`) también trae `data-mis-datos`: mientras llega la página están los dos (CI de reservas-3a
+    // 50593272391, «flaky»: el modo estricto encontró 2). Se mide la página, que es la que trae «Tus datos».
+    await expect(page.locator('section[aria-label="Tus datos"]')).toBeVisible();
+    await expect(page.locator('[data-mis-datos]')).toHaveCount(1);
     const col = await page.locator('[data-mis-datos]').boundingBox();
     const main = await page.locator('main').boundingBox();
     expect(col!.width).toBe(560);
