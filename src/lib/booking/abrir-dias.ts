@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { and, asc, count, eq, inArray, sql } from 'drizzle-orm';
 import type { Db, Tx } from '@/db';
 import { booking, classSession, diaAbierto, paymentHold, waitlistEntry } from '@/db/schema';
-import { cerrarLugarTx } from '@/lib/compra/lugar';
+import { apartadosDeClase, cerrarLugarTx } from '@/lib/compra/lugar';
 import { UserFacingError } from '@/lib/errors';
 import { isUuid } from '@/lib/validation';
 import { armadoHasta, aunSinClases } from './clase-extra';
@@ -259,8 +259,8 @@ export async function abrirClaseSola(
 
 /**
  * «¿Cerrar esta clase?»: la abierta sola vuelve a «Sin abrir» y se abre con su día. Solo si su día sigue sin abrir y nadie
- * la reservó ni espera lugar (`porQueNoSeCierra`); si alguien reservó mientras tanto, `ALGUIEN_RESERVO_NO_SE_CIERRA`. Ya
- * cerrada, `yaEstaba` sin error.
+ * la reservó ni espera lugar (`porQueNoSeCierra`); si alguien reservó mientras tanto, `ALGUIEN_RESERVO_NO_SE_CIERRA`. Un
+ * lugar apartado mientras pagan no la deja abierta: se suelta (3b-1). Ya cerrada, `yaEstaba` sin error.
  */
 export async function cerrarClaseSola(
   db: Db,
@@ -280,6 +280,11 @@ export async function cerrarClaseSola(
     const no = porQueNoSeCierra(cls, { now, diaVisible: await diaVisible(tx, cls.localDate, now), reservasEnPie, enEspera });
     if (no === 'ya_cerrada') return { yaEstaba: true };
     if (no) throw new UserFacingError(NO_SE_PUEDE[no]);
+    // Un lugar apartado mientras pagan no la deja abierta, como en «Deshacer» de los días (respuesta del usuario a la
+    // pregunta 5 del plan del 3b): las alumnas dejan de verla, así que pasa a `soltado` con `clase_cancelada` y sin
+    // ofrecerse, como en `cancelClassInTx`. La compra sigue abierta y su pantalla dice por qué (spec 3b §5.7). La clase ya
+    // está bloqueada: apartar (que la bloquea primero) ya terminó o espera a que esto se guarde.
+    for (const h of await apartadosDeClase(tx, cls.id)) await cerrarLugarTx(tx, h.id, { status: 'soltado', reason: 'clase_cancelada', ofrecer: false }, now);
     await tx.update(classSession).set({ abiertaSolaAt: null, abiertaSolaPor: null }).where(eq(classSession.id, cls.id));
     await alGuardar?.(tx, cls);
     return { yaEstaba: false };

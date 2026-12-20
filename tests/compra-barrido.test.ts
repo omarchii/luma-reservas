@@ -4,7 +4,7 @@ import { and, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import { booking, classSession, diaAbierto, paymentHold, reformer, sale, waitlistEntry } from '@/db/schema';
-import { deshacerSemana } from '@/lib/booking/abrir-dias';
+import { abrirClaseSola, cerrarClaseSola, deshacerSemana } from '@/lib/booking/abrir-dias';
 import { book } from '@/lib/booking/book';
 import { deshacerClaseExtra } from '@/lib/booking/clase-extra';
 import { cancelClass } from '@/lib/booking/class-cancel';
@@ -218,6 +218,18 @@ describe('los «Deshacer» del panel con una compra en la clase (hallazgos 13 y 
     // Como al cancelar la clase: `soltado` con `clase_cancelada`, a la hora del «Deshacer».
     expect(await lugarDe(h.id)).toMatchObject({ status: 'soltado', closeReason: 'clase_cancelada', closedAt: mas(1), bookingId: null });
     // La compra sigue abierta: puede pagar y recibir su paquete sin esa clase.
+    expect((await db.select({ status: sale.status }).from(sale).where(eq(sale.id, h.saleId)))[0].status).toBe('abierta');
+  });
+
+  it('cerrar una clase abierta sola (3a, crítica 1, F1) con un lugar apartado lo suelta como cancelar la clase, y la compra sigue (como la pregunta 5)', async () => {
+    // Un día que las alumnas aún no ven (más allá de `abreDias`, 7): solo esa clase, abierta sola.
+    const lejos = await makeClass(db, studio, '2026-12-30', '09:00');
+    expect(await abrirClaseSola(db, SISTEMA, { classId: lejos }, NOW)).toEqual({ yaEstaba: false });
+    const h = await apartar(await compradora('Ana'), R(0), lejos);
+    // El lugar apartado no la deja abierta (no es una reserva ni una espera): se cierra, y el lugar se suelta.
+    expect(await cerrarClaseSola(db, SISTEMA, { classId: lejos }, mas(1))).toEqual({ yaEstaba: false });
+    expect((await db.select({ a: classSession.abiertaSolaAt }).from(classSession).where(eq(classSession.id, lejos)))[0].a).toBeNull();
+    expect(await lugarDe(h.id)).toMatchObject({ status: 'soltado', closeReason: 'clase_cancelada', closedAt: mas(1), bookingId: null });
     expect((await db.select({ status: sale.status }).from(sale).where(eq(sale.id, h.saleId)))[0].status).toBe('abierta');
   });
 
