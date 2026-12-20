@@ -1,16 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { compararExports, type Accion, type Diferencia } from '@/lib/acuity/comparar';
+import { compararExports, type Accion, type Diferencia, type OpcionesComparar } from '@/lib/acuity/comparar';
 import { aplicarCorreosDecididos } from '@/lib/acuity/cuentas';
 import { ErrorAcuity } from '@/lib/acuity/errores';
 import type { DatosAcuity, PaqueteAcuity, ReservaAcuity } from '@/lib/acuity/formato';
 import { planearPaquetes, type TipoLuma } from '@/lib/acuity/paquetes';
-import { pickPackage, ultimoDeLaFila, type PackageView } from '@/lib/booking/decide';
-import { addDays, daysBetween } from '@/lib/booking/time';
+import { pickPackage, type PackageView } from '@/lib/booking/decide';
+import { addDays, daysBetween, studioDate, studioInstant } from '@/lib/booking/time';
 import { datosDePrueba } from './helpers/acuity';
 
 const C = '2026-12-30';
-const SIN_DESCUENTO = { descuentaAlReservar: false };
-type Opciones = { descuentaAlReservar: boolean } | undefined;
+const HORA = 3_600_000;
+/** Recepción sigue la lista el día del corte por la mañana (spec §13), con las reglas de arranque. */
+const O: OpcionesComparar = { ahora: studioInstant(C, '08:00'), cancelarHoras: 6, ilimitadoPorDia: 1 };
+const SIN_DESCUENTO: OpcionesComparar = { ...O, descuentaAlReservar: false };
 
 const tipo = (key: string, classes: number | null, validityDays: number): TipoLuma => ({
   id: `t-${key}`, key, name: classes === null ? 'Ilimitado' : key === 'suelta' ? 'Clase suelta' : `${key} clases`,
@@ -27,10 +29,11 @@ const MAPA: DatosAcuity['mapa'] = [
 const datos = (parcial: Partial<DatosAcuity> = {}) => datosDePrueba({ mapa: MAPA, ...parcial });
 const reserva = (c: Partial<ReservaAcuity> = {}): ReservaAcuity => ({ ...datosDePrueba().reservas[0], ...c });
 const paquete = (c: Partial<PaqueteAcuity> = {}): PaqueteAcuity => ({ ...datosDePrueba().paquetes[0], ...c });
-const comparar = (a: DatosAcuity, d: DatosAcuity, o?: Opciones) => compararExports(a, d, C, TIPOS, o).diferencias;
+const comparar = (a: DatosAcuity, d: DatosAcuity, o: OpcionesComparar = O) => compararExports(a, d, C, TIPOS, o).diferencias;
 const tipos = (xs: Diferencia[]) => xs.map((x) => x.tipo);
 const textos = (xs: Diferencia[]) => xs.map((x) => x.queHacer);
 const ILIMITADO = paquete({ producto: 'Ilimitado mensual', restantes: 'ilimitado' });
+const NADA = 'Nada que hacer';
 
 /*
  * LÜMA como lo deja la importación y lo que hace el panel, contado aparte de `comparar.ts`: los paquetes de
@@ -39,13 +42,13 @@ const ILIMITADO = paquete({ producto: 'Ilimitado mensual', restantes: 'ilimitado
  */
 type PaqueteL = PackageView & { codigo: string; correo: string };
 type ReservaL = { correo: string; fecha: string; hora: string; paqueteId: string };
-type Luma = { paquetes: PaqueteL[]; deCodigo: Map<string, string>; reservas: ReservaL[]; dados: number };
+type Luma = { paquetes: PaqueteL[]; deCodigo: Map<string, string>; reservas: ReservaL[]; soltados: Set<string> };
 
-function importado(d: DatosAcuity, o?: Opciones): Luma {
+function importado(d: DatosAcuity, o: OpcionesComparar = O): Luma {
   const limpios = aplicarCorreosDecididos(d);
-  const { paquetes } = planearPaquetes(limpios, new Map(), TIPOS, C, o);
+  const { paquetes } = planearPaquetes(limpios, new Map(), TIPOS, C, { descuentaAlReservar: o.descuentaAlReservar ?? true });
   const codigos = paquetes.map((p) => p.codigo).sort().reverse();
-  const l: Luma = { paquetes: [], deCodigo: new Map(), reservas: [], dados: 0 };
+  const l: Luma = { paquetes: [], deCodigo: new Map(), reservas: [], soltados: new Set() };
   for (const p of paquetes) {
     const id = `L${codigos.indexOf(p.codigo)}`;
     const suyas = limpios.reservas.filter(
@@ -67,24 +70,35 @@ const delCodigo = (l: Luma, codigo: string) => {
   return p;
 };
 
-/** Una acción del panel, con sus reglas: reservar con `pickPackage`, «Ajustar» (`ajustarPaquete`) y la cortesía con su fila. */
-function hacer(l: Luma, a: Accion) {
+/**
+ * Una acción del panel, con sus reglas: cancelar a tiempo (más de `cancelarHoras` antes), reservar con `pickPackage` y que
+ * salga el paquete del código de Acuity, fuera del día y de las horas, y sin una cancelación de esa clase antes en la lista
+ * (el lugar se ofrece a la lista de espera), y «Ajustar» (`ajustarPaquete`) solo en paquetes de clases.
+ */
+function hacer(l: Luma, a: Accion, despues: DatosAcuity, o: OpcionesComparar) {
   const suyos = l.paquetes.filter((p) => p.correo === a.correo);
+  const falta = (fecha: string, hora: string) => studioInstant(fecha, hora).getTime() - o.ahora.getTime();
   switch (a.hacer) {
     case 'cancelar': {
       const i = l.reservas.findIndex((r) => r.correo === a.correo && r.fecha === a.fecha && r.hora === a.hora);
       expect(i, `no hay reserva de ${a.correo} el ${a.fecha} ${a.hora}`).toBeGreaterThanOrEqual(0);
+      expect(falta(a.fecha, a.hora) > o.cancelarHoras * HORA, 'cancelar tarde no le devuelve la clase').toBe(true);
       const p = l.paquetes.find((x) => x.id === l.reservas[i].paqueteId)!;
       if (p.classes !== null) p.balance += 1;
       l.reservas.splice(i, 1);
+      l.soltados.add(`${a.fecha} ${a.hora}`);
       break;
     }
     case 'reservar': {
       expect(l.reservas.some((r) => r.correo === a.correo && r.fecha === a.fecha && r.hora === a.hora)).toBe(false);
+      expect(a.fecha > studioDate(o.ahora) && falta(a.fecha, a.hora) > o.cancelarHoras * HORA, 'clase del día o dentro de las horas').toBe(true);
+      expect(l.soltados.has(`${a.fecha} ${a.hora}`), 'el lugar que se soltó se ofrece a la lista de espera').toBe(false);
       const usadas: Record<string, number> = {};
       for (const r of l.reservas) if (r.correo === a.correo && r.fecha === a.fecha) usadas[r.paqueteId] = (usadas[r.paqueteId] ?? 0) + 1;
-      const p = pickPackage(suyos, a.fecha, usadas, { ilimitadoPorDia: 1 }) as PaqueteL | null;
+      const p = pickPackage(suyos, a.fecha, usadas, { ilimitadoPorDia: o.ilimitadoPorDia }) as PaqueteL | null;
       expect(p, `el panel no tiene con qué reservarle a ${a.correo} el ${a.fecha}`).not.toBeNull();
+      const enAcuity = aplicarCorreosDecididos(despues).reservas.find((r) => !r.cancelada && r.correo === a.correo && r.fecha === a.fecha && r.hora === a.hora)!;
+      expect(p!.codigo, 'el panel la toma del paquete que usó en Acuity').toBe(enAcuity.codigo || `suelta:${enAcuity.idAcuity}`);
       if (p!.classes !== null) p!.balance -= 1;
       l.reservas.push({ correo: a.correo, fecha: a.fecha, hora: a.hora, paqueteId: p!.id });
       break;
@@ -92,9 +106,9 @@ function hacer(l: Luma, a: Accion) {
     case 'ajustar': {
       const p = delCodigo(l, a.codigo);
       expect(p.correo).toBe(a.correo);
-      expect(p.followsId !== null && p.startsOn > C, 'ese paquete espera en fila: el panel no lo ajusta').toBe(false);
+      expect(p.classes, 'la lista solo ajusta paquetes de clases').not.toBeNull();
+      expect(p.expiresOn >= studioDate(o.ahora), 'un vencido pide clases y días').toBe(true);
       if (a.quedan !== undefined) {
-        expect(p.classes, 'un Ilimitado no lleva cuenta de clases').not.toBeNull();
         expect(Number.isInteger(a.quedan) && a.quedan >= 0).toBe(true);
         p.balance = a.quedan;
       }
@@ -105,54 +119,54 @@ function hacer(l: Luma, a: Accion) {
       }
       break;
     }
-    case 'cortesia': {
-      const t = TIPOS.find((x) => x.key === a.tipo)!;
-      const lider = ultimoDeLaFila(suyos, C);
-      const startsOn = lider ? addDays(lider.expiresOn, 1) : C;
-      const id = `N${++l.dados}`;
-      l.paquetes.push({
-        id, codigo: a.codigo, correo: a.correo, classes: t.classes, balance: t.classes ?? 0, startsOn,
-        expiresOn: addDays(startsOn, t.validityDays), pauses: [], followsId: lider?.id ?? null, validityDays: t.validityDays, grantedAt: l.dados,
-      });
-      l.deCodigo.set(a.codigo, id);
-      break;
-    }
   }
-}
-
-/** Lo que se compara al final: lo de cada código (dueña, cuántas le quedan y vencimiento) y sus reservas. */
-function estado(l: Luma, quitar: (codigo: string) => boolean = () => false) {
-  const paquetes = new Map<string, { correo: string; quedan: number | null; vence: string }>();
-  for (const [codigo, id] of l.deCodigo) {
-    const p = l.paquetes.find((x) => x.id === id)!;
-    if (quitar(codigo) || (p.classes !== null && p.balance === 0)) continue;
-    paquetes.set(codigo, { correo: p.correo, quedan: p.classes === null ? null : p.balance, vence: p.expiresOn });
-  }
-  return { paquetes, reservas: l.reservas.map((r) => `${r.correo} ${r.fecha} ${r.hora}`).sort() };
 }
 
 /**
- * Compara y sigue la lista en orden, como recepción en el panel: cada paso se puede hacer y, al final, cada paquete y cada
- * reserva quedan como los traería el export de después (también el vencimiento). La clase suelta que ya no sale queda a
- * criterio de recepción (si canceló tarde o se le devolvió el pago), y `reserva_revisar` sin acciones se atiende a mano.
+ * Lo que se compara al final: todos los paquetes vigentes de cada alumna (código, cuántas le quedan y vencimiento; uno de
+ * clases en 0 y sin reservas es como no tenerlo) y todas las reservas, sin lo que la lista manda revisar a mano.
  */
-function ciclo(antes: DatosAcuity, despues: DatosAcuity, o?: Opciones): Diferencia[] {
+function estado(l: Luma, fuera: { codigos: Set<string>; lugares: Set<string> }) {
+  const paquetes: Record<string, string[]> = {};
+  for (const p of l.paquetes) {
+    const conReservas = l.reservas.some((r) => r.paqueteId === p.id);
+    if (fuera.codigos.has(p.codigo) || p.expiresOn < C || (p.classes !== null && p.balance === 0 && !conReservas)) continue;
+    (paquetes[p.correo] ??= []).push(`${p.codigo} ${p.classes === null ? 'ilimitado' : p.balance} ${p.expiresOn}`);
+  }
+  for (const xs of Object.values(paquetes)) xs.sort();
+  const reservas = l.reservas.map((r) => `${r.correo} ${r.fecha} ${r.hora}`).filter((r) => !fuera.lugares.has(r)).sort();
+  return { paquetes, reservas };
+}
+
+/** Las diferencias que se atienden a mano (sin acciones): no las que solo avisan («Nada que hacer»). */
+const aMano = (lista: Diferencia[]) => lista.filter((d) => d.acciones.length === 0 && !d.queHacer.startsWith(NADA));
+
+/**
+ * Compara y hace solo las acciones automáticas, en orden, como recepción en el panel: cada paso se puede hacer y, al final,
+ * todo lo que no está marcado a mano (sus paquetes y sus reservas, antes y después) queda como lo traería el export de
+ * después, también el vencimiento.
+ */
+function ciclo(antes: DatosAcuity, despues: DatosAcuity, o: OpcionesComparar = O): Diferencia[] {
   const lista = comparar(antes, despues, o);
   const l = importado(antes, o);
-  for (const d of lista) for (const a of d.acciones) hacer(l, a);
-  const meta = importado(despues, o);
-  const aMano = new Set(lista.filter((d) => d.tipo === 'reserva_revisar' && d.acciones.length === 0).map((d) => d.idAcuity));
-  const sinTocar = despues.reservas.filter((r) => aMano.has(r.idAcuity)).map((r) => `${aplicarCorreosDecididos(despues).reservas.find((x) => x.idAcuity === r.idAcuity)!.correo} ${r.fecha} ${r.hora}`);
-  const esperado = estado(meta);
-  const queda = estado(l, (codigo) => codigo.startsWith('suelta:') && !meta.deCodigo.has(codigo));
+  for (const d of lista) for (const a of d.acciones) hacer(l, a, despues, o);
+  const manuales = aMano(lista);
+  const codigos = new Set(manuales.filter((d) => d.tipo !== 'reserva_revisar' && d.codigo !== null).map((d) => d.codigo!));
+  const ids = new Set(manuales.map((d) => d.idAcuity).filter((x) => x !== null));
+  const lugares = new Set(
+    [aplicarCorreosDecididos(antes), aplicarCorreosDecididos(despues)].flatMap((x) => x.reservas.filter((r) => ids.has(r.idAcuity)).map((r) => `${r.correo} ${r.fecha} ${r.hora}`)),
+  );
+  const queda = estado(l, { codigos, lugares });
+  const esperado = estado(importado(despues, o), { codigos, lugares });
   expect(queda.paquetes).toEqual(esperado.paquetes);
-  expect(queda.reservas).toEqual(esperado.reservas.filter((r) => !sinTocar.includes(r)));
+  expect(queda.reservas).toEqual(esperado.reservas);
   return lista;
 }
 
-describe('compararExports: siguiendo las instrucciones en el panel, todo queda como en Acuity', () => {
+describe('compararExports: lo automático deja LÜMA como Acuity; lo demás va a mano', () => {
   it('sin cambios da una lista vacía', () => {
     expect(ciclo(datos(), datos())).toEqual([]);
+    expect(compararExports(datos(), datos(), C, TIPOS, O).avisos).toEqual([]);
   });
 
   it('(a) reserva nueva: Acuity bajó R y LÜMA la reserva', () => {
@@ -172,7 +186,7 @@ describe('compararExports: siguiendo las instrucciones en el panel, todo queda c
     expect(lista[0].acciones).toEqual([{ hacer: 'cancelar', correo: 'ana@ejemplo.mx', fecha: '2027-01-04', hora: '08:00' }]);
   });
 
-  it('(c) cancelación tarde con R = 0: primero cancelar, luego que le queden 0', () => {
+  it('(c) cancelación tarde con R = 0: primero cancelar, luego que le queden 0 (el número, después de cancelar)', () => {
     const antes = datos({ paquetes: [paquete({ restantes: 0 })] });
     const despues = datos({ paquetes: [paquete({ restantes: 0 })], reservas: [reserva({ cancelada: true })] });
     const lista = ciclo(antes, despues);
@@ -180,35 +194,53 @@ describe('compararExports: siguiendo las instrucciones en el panel, todo queda c
     expect(lista[1].queHacer).toBe(
       'Ajustar en el panel su paquete «8 clases» (vence el 31 de enero): que le queden 0 clases (en Acuity le siguen quedando 0)',
     );
+    expect(lista[1].acciones).toEqual([{ hacer: 'ajustar', correo: 'ana@ejemplo.mx', codigo: 'P-1', quedan: 0 }]);
   });
 
-  it('(d) movida: cancelar y reservar en una sola instrucción', () => {
+  it('(d) una cita movida va a mano: en el panel es cancelar y reservar', () => {
     const lista = ciclo(datos(), datos({ reservas: [reserva({ fecha: '2027-01-06', hora: '18:00' })] }));
     expect(lista).toEqual([
       {
         tipo: 'reserva_movida', correo: 'ana@ejemplo.mx', codigo: 'P-1', idAcuity: 'A-1',
         antes: '4 de enero a las 8:00 AM', despues: '6 de enero a las 6:00 PM',
-        queHacer: 'Cancelarle en el panel la clase del 4 de enero a las 8:00 AM, sin cobrarle. Reservarle en el panel la clase del 6 de enero a las 6:00 PM',
-        acciones: [
-          { hacer: 'cancelar', correo: 'ana@ejemplo.mx', fecha: '2027-01-04', hora: '08:00' },
-          { hacer: 'reservar', correo: 'ana@ejemplo.mx', fecha: '2027-01-06', hora: '18:00' },
-        ],
+        queHacer: 'Revisar a mano: en Acuity movió su clase del 4 de enero a las 8:00 AM al 6 de enero a las 6:00 PM; en LÜMA sigue reservada el 4 de enero a las 8:00 AM. ' +
+          'En el panel es cancelar una y reservar la otra: revisar que no pierda ni gane una clase',
+        acciones: [],
       },
     ]);
   });
 
-  it('(e) paquete nuevo con otro vigente: el panel lo dejaría en fila, así que se baja el otro a 0 y se le regresa', () => {
+  it('(e) paquete nuevo: pide una cortesía y va a mano, con la reserva que lo usa', () => {
     const despues = datos({
       paquetes: [paquete(), paquete({ codigo: 'P-2', restantes: 3, venceEl: '2027-01-20' })],
       reservas: [reserva(), reserva({ idAcuity: 'A-2', codigo: 'P-2', fecha: '2027-01-05' })],
     });
     const lista = ciclo(datos(), despues);
-    expect(tipos(lista)).toEqual(['paquete_nuevo', 'reserva_nueva']);
-    expect(textos(lista)).toEqual([
-      'Para que el panel no lo deje en fila, ajustar en el panel su paquete «8 clases» (vence el 31 de enero): que le queden 0 clases. ' +
-        'Darle de cortesía el paquete «8 clases». Ajustarlo: que le queden 4 clases y que venza el 20 de enero. ' +
-        'Volver a ajustar su paquete «8 clases» (vence el 31 de enero): que le queden 5 clases',
-      'Reservarle en el panel la clase del 5 de enero a las 8:00 AM',
+    expect(lista.map((d) => [d.tipo, d.codigo, d.queHacer, d.acciones])).toEqual([
+      [
+        'paquete_nuevo', 'P-2',
+        'Revisar a mano: en Acuity tiene un paquete nuevo «8 clases» (le quedan 3 clases y tiene 1 reserva, vence el 20 de enero); en LÜMA no lo tiene. ' +
+          'Dárselo pide una cortesía (no se revisó si el tipo «8 clases» se sigue vendiendo)',
+        [],
+      ],
+      [
+        'reserva_nueva', 'P-2',
+        'Revisar a mano: en Acuity reservó la clase del 5 de enero a las 8:00 AM; en LÜMA no la tiene. La reservó con su paquete «8 clases» (vence el 20 de enero), que se revisa a mano en esta lista',
+        [],
+      ],
+    ]);
+  });
+
+  it('paquete nuevo Ilimitado: también a mano', () => {
+    const despues = datos({ paquetes: [paquete(), { ...ILIMITADO, codigo: 'P-3', correo: 'bea@ejemplo.mx', venceEl: '2027-02-10' }] });
+    const lista = ciclo(datos(), despues);
+    expect(lista.map((d) => [d.tipo, d.correo, d.queHacer, d.acciones])).toEqual([
+      [
+        'paquete_nuevo', 'bea@ejemplo.mx',
+        'Revisar a mano: en Acuity tiene un paquete nuevo «Ilimitado» (sin límite de clases, vence el 10 de febrero); en LÜMA no lo tiene. ' +
+          'Dárselo pide una cortesía (no se revisó si el tipo «Ilimitado» se sigue vendiendo)',
+        [],
+      ],
     ]);
   });
 
@@ -221,7 +253,7 @@ describe('compararExports: siguiendo las instrucciones en el panel, todo queda c
 
   it('(g) la cita pasa a otra con el código de ana: se cancela a ana y se revisa con la otra', () => {
     const despues = datos({ reservas: [reserva({ correo: 'bea@ejemplo.mx' })] });
-    const r = compararExports(datos(), despues, C, TIPOS);
+    const r = compararExports(datos(), despues, C, TIPOS, O);
     expect(r.diferencias.map((d) => [d.tipo, d.correo])).toEqual([
       ['reserva_cancelada', 'ana@ejemplo.mx'],
       ['reserva_revisar', 'bea@ejemplo.mx'],
@@ -230,11 +262,10 @@ describe('compararExports: siguiendo las instrucciones en el panel, todo queda c
     expect(r.diferencias[1].acciones).toEqual([]);
     // Mismo nombre y celular que ana (datos de omisión): también sale el par para decidir.
     expect(r.pendientes.map((p) => [p.tipo, p.clave])).toEqual([['codigo', 'P-1'], ['par', 'ana@ejemplo.mx|bea@ejemplo.mx']]);
-    expect(r.avisos).toEqual([]);
     ciclo(datos(), despues);
   });
 
-  it('(h) cambio de vencimiento, antes de reservar', () => {
+  it('(h) cambio de vencimiento de un paquete de clases, antes de reservar', () => {
     const lista = ciclo(datos(), datos({ paquetes: [paquete({ venceEl: '2027-02-15' })] }));
     expect(lista.map((d) => [d.tipo, d.queHacer])).toEqual([
       ['vencimiento', 'Cambiarle el vencimiento a su paquete «8 clases»: del 31 de enero al 15 de febrero'],
@@ -247,7 +278,28 @@ describe('compararExports: siguiendo las instrucciones en el panel, todo queda c
     expect(tipos(ciclo(datos(), despues))).toEqual(['vencimiento', 'reserva_nueva']);
   });
 
-  it('una cita nueva se decide como en la importación; la suelta sin paquete se da de cortesía', () => {
+  it('si Acuity acorta el vencimiento antes de una clase, la importación lo deja en esa clase y el panel lo puede ajustar', () => {
+    const antes = datos({ reservas: [reserva({ fecha: '2027-01-25' })] });
+    const despues = datos({ paquetes: [paquete({ venceEl: '2027-01-20' })], reservas: [reserva({ fecha: '2027-01-25' })] });
+    const lista = ciclo(antes, despues);
+    expect(lista.map((d) => [d.tipo, d.queHacer, d.acciones.length])).toEqual([
+      ['vencimiento', 'Cambiarle el vencimiento a su paquete «8 clases»: del 31 al 25 de enero', 1],
+    ]);
+  });
+
+  it('un paquete que en LÜMA ya venció cuando se sigue la lista no se ajusta solo: el panel pide clases y días', () => {
+    const lista = ciclo(datos({ reservas: [] }), datos({ paquetes: [paquete({ restantes: 4 })], reservas: [] }), { ...O, ahora: studioInstant('2027-02-05', '08:00') });
+    expect(lista.map((d) => [d.tipo, d.antes, d.despues, d.queHacer, d.acciones])).toEqual([
+      [
+        'restantes', '5', '4',
+        'Revisar a mano: en Acuity le quedan 4 clases en su paquete «8 clases», que vence el 31 de enero; en LÜMA hoy: «8 clases» (le quedan 5 clases, vence el 31 de enero). ' +
+          'En LÜMA ya venció: el panel pide darle clases y días',
+        [],
+      ],
+    ]);
+  });
+
+  it('una cita nueva se decide como en la importación; la suelta nueva pide una cortesía y va a mano', () => {
     const despues = datos({
       clientas: [],
       paquetes: [paquete(), paquete({ codigo: 'P-9', producto: 'Promo', correo: 'eva@ejemplo.mx' })],
@@ -264,40 +316,104 @@ describe('compararExports: siguiendo las instrucciones en el panel, todo queda c
       ],
     });
     const lista = ciclo(datos({ clientas: [] }), despues);
-    expect(lista.map((d) => [d.correo, d.tipo, d.queHacer])).toEqual([
-      ['bea@ejemplo.mx', 'reserva_nueva', 'Darle de cortesía el paquete «Clase suelta». Reservarle en el panel la clase del 5 de enero a las 8:00 AM'],
-      ['cami@ejemplo.mx', 'reserva_revisar', 'Revisar con ella la clase del 5 de enero a las 8:00 AM: no tiene con qué pagarla (venderle y reservarle en el panel)'],
-      ['dani@ejemplo.mx', 'reserva_revisar', 'Atender a mano la clase del 5 de enero a las 8:00 AM: su cuenta no se trajo'],
-      ['eva@ejemplo.mx', 'reserva_revisar', 'Revisar con ella la clase del 5 de enero a las 8:00 AM: su reserva usa un paquete que no se trajo (Promoción vieja)'],
+    expect(lista.map((d) => [d.correo, d.tipo, d.queHacer, d.acciones])).toEqual([
+      [
+        'bea@ejemplo.mx', 'reserva_nueva',
+        'Revisar a mano: en Acuity reservó la clase del 5 de enero a las 8:00 AM; en LÜMA no la tiene. La pagó suelta: dársela pide una clase suelta de cortesía',
+        [],
+      ],
+      ['cami@ejemplo.mx', 'reserva_revisar', 'Revisar con ella la clase del 5 de enero a las 8:00 AM: no tiene con qué pagarla (venderle y reservarle en el panel)', []],
+      ['dani@ejemplo.mx', 'reserva_revisar', 'Atender a mano la clase del 5 de enero a las 8:00 AM: su cuenta no se trajo', []],
+      ['eva@ejemplo.mx', 'reserva_revisar', 'Revisar con ella la clase del 5 de enero a las 8:00 AM: su reserva usa un paquete que no se trajo (Promoción vieja)', []],
     ]);
   });
 
-  it('la suelta nueva de quien ya tiene paquete: el panel la toma de ese, que se ajusta al final', () => {
+  it('la suelta nueva de quien ya tiene paquete: a mano, sin tocar su paquete', () => {
     const despues = datos({ reservas: [reserva(), reserva({ idAcuity: 'S-1', codigo: '', pagada: true, fecha: '2027-01-05' })] });
     const lista = ciclo(datos(), despues);
-    expect(lista.map((d) => [d.tipo, d.queHacer])).toEqual([
+    expect(lista.map((d) => [d.tipo, d.codigo, d.acciones])).toEqual([['reserva_nueva', 'suelta:S-1', []]]);
+  });
+
+  it('la suelta movida del 4 de enero al 10 de febrero va a mano y ya no regala una clase', () => {
+    const suelta = reserva({ idAcuity: 'S-1', codigo: '', pagada: true });
+    const antes = datos({ reservas: [suelta] });
+    const despues = datos({ reservas: [{ ...suelta, fecha: '2027-02-10' }] });
+    const lista = ciclo(antes, despues);
+    expect(lista).toEqual([
+      {
+        tipo: 'reserva_movida', correo: 'ana@ejemplo.mx', codigo: 'suelta:S-1', idAcuity: 'S-1',
+        antes: '4 de enero a las 8:00 AM', despues: '10 de febrero a las 8:00 AM',
+        queHacer: 'Revisar a mano: en Acuity movió su clase del 4 de enero a las 8:00 AM al 10 de febrero a las 8:00 AM; en LÜMA sigue reservada el 4 de enero a las 8:00 AM, ' +
+          'con su clase suelta, que vence el 29 de enero. En el panel es cancelar una y reservar la otra: revisar que no pierda ni gane una clase',
+        acciones: [],
+      },
+    ]);
+    // Nada se le da ni se le reserva: su paquete «8 clases» queda con sus 5 (ciclo lo compara).
+    expect(lista.flatMap((d) => d.acciones)).toEqual([]);
+  });
+
+  it('C: la suelta cancelada va a mano', () => {
+    const suelta = reserva({ idAcuity: 'S-1', codigo: '', pagada: true });
+    const lista = ciclo(datos({ paquetes: [], reservas: [suelta] }), datos({ paquetes: [], reservas: [{ ...suelta, cancelada: true }] }));
+    expect(lista.map((d) => [d.tipo, d.queHacer, d.acciones])).toEqual([
       [
-        'reserva_revisar',
-        'Reservarle en el panel la clase del 5 de enero a las 8:00 AM. En Acuity la pagó sin paquete; el panel la toma de su paquete «8 clases» (vence el 31 de enero), que se ajusta al final de la lista',
+        'reserva_cancelada',
+        'Revisar a mano: en Acuity ya no tiene la clase del 4 de enero a las 8:00 AM; en LÜMA sigue reservada. ' +
+          'Era una clase suelta: revisar con ella si se le devolvió el pago o si la clase se le queda para otro día',
+        [],
       ],
-      ['restantes', 'Ajustar en el panel su paquete «8 clases» (vence el 31 de enero): que le queden 5 clases (en Acuity le siguen quedando 5)'],
     ]);
   });
 
-  it('la misma cita cambia de dueña tras sus datos: cancelar a una y reservar a la otra', () => {
+  it('lista de espera: cancelar y reservar la misma clase va a mano (las dos), y otra clase sigue automática', () => {
+    const deBea = paquete({ codigo: 'P-2', correo: 'bea@ejemplo.mx' });
+    const antes = datos({ paquetes: [paquete(), deBea] });
+    const despues = datos({
+      paquetes: [paquete({ restantes: 6 }), { ...deBea, restantes: 3 }],
+      reservas: [
+        reserva({ cancelada: true }),
+        reserva({ idAcuity: 'B-1', correo: 'bea@ejemplo.mx', codigo: 'P-2' }),
+        reserva({ idAcuity: 'B-2', correo: 'bea@ejemplo.mx', codigo: 'P-2', fecha: '2027-01-06' }),
+      ],
+    });
+    const lista = ciclo(antes, despues);
+    expect(lista.map((d) => [d.tipo, d.correo, d.idAcuity, d.acciones.length])).toEqual([
+      ['reserva_nueva', 'bea@ejemplo.mx', 'B-2', 1],
+      ['reserva_cancelada', 'ana@ejemplo.mx', 'A-1', 0],
+      ['restantes', 'ana@ejemplo.mx', null, 0],
+      ['reserva_nueva', 'bea@ejemplo.mx', 'B-1', 0],
+      ['restantes', 'bea@ejemplo.mx', null, 0],
+    ]);
+    expect(lista[1].queHacer).toBe(
+      'Revisar a mano: en Acuity ya no tiene la clase del 4 de enero a las 8:00 AM; en LÜMA sigue reservada. ' +
+        'En esa clase también entra otra reserva de esta lista: si se cancela primero, el panel ofrece el lugar a la lista de espera',
+    );
+    expect(lista[2].queHacer).toBe(
+      'Revisar a mano, junto con sus clases de esta lista: en Acuity le quedan 6 clases en su paquete «8 clases», que vence el 31 de enero; ' +
+        'en LÜMA hoy: «8 clases» (le quedan 5 clases, vence el 31 de enero)',
+    );
+    expect(lista[3].queHacer).toBe(
+      'Revisar a mano: en Acuity reservó la clase del 4 de enero a las 8:00 AM; en LÜMA no la tiene. ' +
+        'En esa clase también se cancela otra reserva de esta lista: al cancelarla, el panel ofrece el lugar a la lista de espera',
+    );
+  });
+
+  it('la misma cita cambia de dueña tras sus datos: cancelar a una y reservar a la otra es la misma clase, a mano', () => {
     const antes = datos({ paquetes: [paquete(), paquete({ codigo: 'P-2', correo: 'bea@ejemplo.mx' })] });
     const despues = datos({
       paquetes: [paquete({ restantes: 6 }), paquete({ codigo: 'P-2', correo: 'bea@ejemplo.mx', restantes: 4 })],
       reservas: [reserva({ correo: 'bea@ejemplo.mx', codigo: 'P-2' })],
     });
     const lista = ciclo(antes, despues);
-    expect(lista.map((d) => [d.tipo, d.correo, d.codigo])).toEqual([
-      ['reserva_cancelada', 'ana@ejemplo.mx', 'P-1'],
-      ['reserva_nueva', 'bea@ejemplo.mx', 'P-2'],
+    expect(lista.map((d) => [d.tipo, d.correo, d.codigo, d.acciones])).toEqual([
+      ['reserva_cancelada', 'ana@ejemplo.mx', 'P-1', []],
+      ['restantes', 'ana@ejemplo.mx', 'P-1', []],
+      ['reserva_nueva', 'bea@ejemplo.mx', 'P-2', []],
+      ['restantes', 'bea@ejemplo.mx', 'P-2', []],
     ]);
   });
 
-  it('B: un paquete que pasa a quien reserva (caso=codigo): a ana que le queden 0 y a bea uno de cortesía', () => {
+  it('B: el paquete cambia de dueña (caso=codigo): a mano, con la reserva que lo usa', () => {
     const despues = datos({
       paquetes: [paquete({ restantes: 4 })],
       reservas: [reserva({ idAcuity: 'A-5', correo: 'bea@ejemplo.mx' })],
@@ -307,17 +423,22 @@ describe('compararExports: siguiendo las instrucciones en el panel, todo queda c
       ],
     });
     const lista = ciclo(datos({ reservas: [] }), despues);
-    expect(lista.map((d) => [d.tipo, d.correo, d.queHacer])).toEqual([
+    expect(lista.map((d) => [d.tipo, d.correo, d.antes, d.despues, d.queHacer, d.acciones])).toEqual([
       [
-        'paquete_cambia_de_duena', 'bea@ejemplo.mx',
-        'A ana@ejemplo.mx: ajustar en el panel su paquete «8 clases» (vence el 31 de enero): que le queden 0 clases. ' +
-          'Darle de cortesía el paquete «8 clases». Ajustarlo: que le queden 5 clases y que venza el 31 de enero',
+        'paquete_cambia_de_duena', 'bea@ejemplo.mx', 'ana@ejemplo.mx', 'bea@ejemplo.mx',
+        'Revisar a mano: en Acuity su paquete «8 clases» pasó de ana@ejemplo.mx a bea@ejemplo.mx (le quedan 4 clases y tiene 1 reserva, vence el 31 de enero); ' +
+          'en LÜMA sigue siendo de ana@ejemplo.mx: «8 clases» (le quedan 5 clases, vence el 31 de enero)',
+        [],
       ],
-      ['reserva_nueva', 'bea@ejemplo.mx', 'Reservarle en el panel la clase del 4 de enero a las 8:00 AM'],
+      [
+        'reserva_nueva', 'bea@ejemplo.mx', 'no estaba', '4 de enero a las 8:00 AM',
+        'Revisar a mano: en Acuity reservó la clase del 4 de enero a las 8:00 AM; en LÜMA no la tiene. La reservó con su paquete «8 clases» (vence el 31 de enero), que se revisa a mano en esta lista',
+        [],
+      ],
     ]);
   });
 
-  it('B: pasa a quien ya tiene su paquete: primero se cancela lo de la otra, y la cortesía no queda en fila', () => {
+  it('B: pasa a quien ya tiene su paquete: la reserva de la otra se cancela sola y lo demás va a mano', () => {
     const deBea = paquete({ codigo: 'P-2', correo: 'bea@ejemplo.mx', restantes: 2, venceEl: '2027-01-25' });
     const antes = datos({ paquetes: [paquete(), deBea] });
     const despues = datos({
@@ -329,150 +450,159 @@ describe('compararExports: siguiendo las instrucciones en el panel, todo queda c
       ],
     });
     const lista = ciclo(antes, despues);
-    expect(tipos(lista)).toEqual(['reserva_cancelada', 'paquete_cambia_de_duena', 'reserva_revisar', 'restantes', 'restantes']);
-    expect(lista[1].queHacer).toBe(
-      'A ana@ejemplo.mx: ajustar en el panel su paquete «8 clases» (vence el 31 de enero): que le queden 0 clases. ' +
-        'Para que el panel no lo deje en fila, ajustar en el panel su paquete «8 clases» (vence el 25 de enero): que le queden 0 clases. ' +
-        'Darle de cortesía el paquete «8 clases». Ajustarlo: que le queden 5 clases y que venza el 31 de enero. ' +
-        'Volver a ajustar su paquete «8 clases» (vence el 25 de enero): que le queden 2 clases',
-    );
+    expect(lista.map((d) => [d.tipo, d.correo, d.acciones.length])).toEqual([
+      ['reserva_cancelada', 'ana@ejemplo.mx', 1],
+      ['paquete_cambia_de_duena', 'bea@ejemplo.mx', 0],
+      ['reserva_nueva', 'bea@ejemplo.mx', 0],
+    ]);
+    // La cancelación automática ya le regresó la clase a ana en LÜMA.
+    expect(lista[1].queHacer).toContain('en LÜMA sigue siendo de ana@ejemplo.mx: «8 clases» (le quedan 6 clases, vence el 31 de enero)');
   });
 
-  it('B: de Ilimitado a clases y al revés: cancelar sus reservas, cerrar el de antes y darle uno de cortesía', () => {
+  it('B: de Ilimitado a clases y al revés: a mano, y su reserva se queda', () => {
     const lista = ciclo(datos({ paquetes: [ILIMITADO] }), datos({ paquetes: [paquete({ restantes: 3 })] }));
-    expect(lista.map((d) => [d.tipo, d.queHacer])).toEqual([
-      ['reserva_cancelada', 'Cancelarle en el panel la clase del 4 de enero a las 8:00 AM, sin cobrarle'],
+    expect(lista.map((d) => [d.tipo, d.antes, d.despues, d.queHacer, d.acciones])).toEqual([
       [
-        'restantes',
-        'Cambiarle el vencimiento a su paquete «Ilimitado»: del 31 de enero al 29 de diciembre. ' +
-          'Darle de cortesía el paquete «8 clases». Ajustarlo: que le queden 4 clases y que venza el 31 de enero',
+        'restantes', 'ilimitado', '3',
+        'Revisar a mano: en Acuity su paquete ahora es «8 clases» (le quedan 3 clases y tiene 1 reserva, vence el 31 de enero); ' +
+          'en LÜMA sigue siendo «Ilimitado» (sin límite de clases, vence el 31 de enero)',
+        [],
       ],
-      ['reserva_nueva', 'Reservarle en el panel la clase del 4 de enero a las 8:00 AM'],
     ]);
     const vuelta = ciclo(datos({ paquetes: [paquete({ restantes: 3 })] }), datos({ paquetes: [ILIMITADO] }));
     expect(textos(vuelta)).toEqual([
-      'Cancelarle en el panel la clase del 4 de enero a las 8:00 AM, sin cobrarle',
-      'Ajustar en el panel su paquete «8 clases» (vence el 31 de enero): que le queden 0 clases. ' +
-        'Darle de cortesía el paquete «Ilimitado». Ajustarlo: que venza el 31 de enero',
-      'Reservarle en el panel la clase del 4 de enero a las 8:00 AM',
+      'Revisar a mano: en Acuity su paquete ahora es «Ilimitado» (sin límite de clases y tiene 1 reserva, vence el 31 de enero); ' +
+        'en LÜMA sigue siendo «8 clases» (le quedan 3 clases, vence el 31 de enero)',
     ]);
   });
 
-  it('B: el Ilimitado que empezó el día del corte no se puede cerrar en el panel: se revisa a mano', () => {
-    const lista = comparar(datos({ paquetes: [{ ...ILIMITADO, compradoEl: null }] }), datos({ paquetes: [paquete({ restantes: 3 })] }));
+  it('el Ilimitado que cambia de vencimiento: a mano (la lista solo ajusta paquetes de clases)', () => {
+    const lista = ciclo(datos({ paquetes: [ILIMITADO] }), datos({ paquetes: [{ ...ILIMITADO, venceEl: '2027-02-15' }] }));
     expect(lista.map((d) => [d.tipo, d.queHacer, d.acciones])).toEqual([
-      [
-        'restantes',
-        'Revisar a mano su paquete «Ilimitado» (vence el 31 de enero): en Acuity ahora es de clases (le quedan 3), y el panel no lo puede cerrar porque empezó el día del corte',
-        [],
-      ],
+      ['vencimiento', 'Revisar a mano: en Acuity su paquete «Ilimitado» ahora vence el 15 de febrero; en LÜMA vence el 31 de enero', []],
     ]);
   });
 
-  it('paquete nuevo Ilimitado de quien no tiene otro', () => {
-    const despues = datos({ paquetes: [paquete(), { ...ILIMITADO, codigo: 'P-3', correo: 'bea@ejemplo.mx', venceEl: '2027-02-10' }] });
-    const lista = ciclo(datos(), despues);
-    expect(lista.map((d) => [d.tipo, d.correo, d.queHacer])).toEqual([
-      ['paquete_nuevo', 'bea@ejemplo.mx', 'Darle de cortesía el paquete «Ilimitado». Ajustarlo: que venza el 10 de febrero'],
-    ]);
-  });
-
-  it('paquete nuevo de quien tiene un Ilimitado vigente: el panel lo dejaría en fila y no se puede ajustar, se revisa a mano', () => {
-    const antes = datos({ paquetes: [ILIMITADO], reservas: [] });
-    const despues = datos({ paquetes: [ILIMITADO, paquete({ codigo: 'P-2', restantes: 4, venceEl: '2027-01-20' })], reservas: [] });
-    const lista = comparar(antes, despues);
-    expect(lista.map((d) => [d.tipo, d.queHacer, d.acciones])).toEqual([
-      [
-        'paquete_nuevo',
-        'Revisar a mano: darle su paquete «8 clases» (4 clases, vence el 20 de enero). Tiene vigente su paquete «Ilimitado» (vence el 31 de enero), y el panel dejaría el nuevo en fila',
-        [],
-      ],
-    ]);
-  });
-
-  it('A: el panel reserva con el que vence antes; si no es el de Acuity, se dice y se ajustan los dos al final', () => {
+  it('A: el panel la tomaría de otro paquete (el que vence antes): a mano, y su paquete se revisa con ella', () => {
     const p1 = paquete({ restantes: 3, venceEl: '2027-01-20' });
     const p2 = paquete({ codigo: 'P-2', restantes: 5 });
     const antes = datos({ paquetes: [p1, p2], reservas: [] });
     // En Acuity reservó con P-2 y además le quitaron una a mano de P-2.
     const despues = datos({ paquetes: [p1, { ...p2, restantes: 3 }], reservas: [reserva({ codigo: 'P-2' })] });
     const lista = ciclo(antes, despues);
-    expect(lista.map((d) => [d.tipo, d.codigo, d.queHacer])).toEqual([
+    expect(lista.map((d) => [d.tipo, d.codigo, d.queHacer, d.acciones])).toEqual([
       [
-        'reserva_revisar', 'P-2',
-        'Reservarle en el panel la clase del 4 de enero a las 8:00 AM. El panel la toma de su paquete «8 clases» (vence el 20 de enero), ' +
-          'y en Acuity la reservó con «8 clases» (vence el 31 de enero): los dos se ajustan al final de la lista',
+        'reserva_nueva', 'P-2',
+        'Revisar a mano: en Acuity reservó la clase del 4 de enero a las 8:00 AM; en LÜMA no la tiene. ' +
+          'El panel la tomaría de su paquete «8 clases» (vence el 20 de enero), y en Acuity la reservó con «8 clases» (vence el 31 de enero)',
+        [],
       ],
-      ['restantes', 'P-1', 'Ajustar en el panel su paquete «8 clases» (vence el 20 de enero): que le queden 3 clases (en Acuity le siguen quedando 3)'],
-      ['restantes', 'P-2', 'Ajustar en el panel su paquete «8 clases» (vence el 31 de enero): que le queden 3 clases (en Acuity le quedaban 5 y ahora 3)'],
+      [
+        'restantes', 'P-2',
+        'Revisar a mano, junto con sus clases de esta lista: en Acuity le quedan 3 clases en su paquete «8 clases», que vence el 31 de enero; ' +
+          'en LÜMA hoy: «8 clases» (le quedan 5 clases, vence el 31 de enero)',
+        [],
+      ],
     ]);
-    expect(lista[0].acciones).toEqual([{ hacer: 'reservar', correo: 'ana@ejemplo.mx', fecha: '2027-01-04', hora: '08:00' }]);
   });
 
-  it('A: movida que el panel toma de otro paquete', () => {
-    const p1 = paquete({ restantes: 3, venceEl: '2027-01-20' });
-    const p2 = paquete({ codigo: 'P-2', restantes: 5 });
-    const antes = datos({ paquetes: [p1, p2], reservas: [reserva({ codigo: 'P-2', fecha: '2027-01-25' })] });
-    const despues = datos({ paquetes: [p1, p2], reservas: [reserva({ codigo: 'P-2', fecha: '2027-01-06' })] });
-    const lista = ciclo(antes, despues);
-    expect(tipos(lista)).toEqual(['reserva_revisar', 'restantes', 'restantes']);
-    expect(lista[0].antes).toBe('25 de enero a las 8:00 AM');
-    expect(lista[0].queHacer).toBe(
-      'Cancelarle en el panel la clase del 25 de enero a las 8:00 AM, sin cobrarle. Reservarle en el panel la clase del 6 de enero a las 8:00 AM. ' +
-        'El panel la toma de su paquete «8 clases» (vence el 20 de enero), y en Acuity la reservó con «8 clases» (vence el 31 de enero): los dos se ajustan al final de la lista',
-    );
-  });
-
-  it('A: dos paquetes que el panel no distingue (vencen y empiezan el mismo día): se ajustan los dos al final', () => {
+  it('A: dos paquetes que el panel no distingue (vencen y empiezan el mismo día): no se sabe cuál toma, a mano', () => {
     const p1 = paquete({ restantes: 2 });
     const p2 = paquete({ codigo: 'P-2', restantes: 5 });
     const antes = datos({ paquetes: [p1, p2], reservas: [] });
     const despues = datos({ paquetes: [p1, { ...p2, restantes: 4 }], reservas: [reserva({ codigo: 'P-2' })] });
     const lista = ciclo(antes, despues);
-    expect(tipos(lista)).toEqual(['reserva_revisar', 'restantes']);
+    expect(tipos(lista)).toEqual(['reserva_nueva', 'restantes']);
     expect(lista[0].queHacer).toBe(
-      'Reservarle en el panel la clase del 4 de enero a las 8:00 AM. El panel la toma de uno de sus paquetes que vencen el 31 de enero (no se sabe cuál): se ajustan al final de la lista',
+      'Revisar a mano: en Acuity reservó la clase del 4 de enero a las 8:00 AM; en LÜMA no la tiene. El panel la tomaría de uno de sus paquetes que vencen el 31 de enero (no se sabe cuál)',
     );
-    expect(lista[1].queHacer).toBe(
-      'Ajustar en el panel sus 2 paquetes «8 clases» que vencen el 31 de enero (no se distinguen): que a uno le queden 2 clases y al otro 4 clases',
-    );
+    expect(lista.flatMap((d) => d.acciones)).toEqual([]);
   });
 
-  it('A: sin clases con qué reservarla en el panel, primero se le da una', () => {
+  it('A: sin clases con qué reservarla en el panel: a mano', () => {
     const antes = datos({ paquetes: [paquete({ restantes: 0 })] });
     const despues = datos({ paquetes: [paquete({ restantes: 0 })], reservas: [reserva(), reserva({ idAcuity: 'A-2', fecha: '2027-01-06' })] });
     const lista = ciclo(antes, despues);
-    expect(lista.map((d) => [d.tipo, d.queHacer])).toEqual([
+    expect(lista.map((d) => [d.tipo, d.queHacer, d.acciones])).toEqual([
       [
         'reserva_nueva',
-        'Ajustar en el panel su paquete «8 clases» (vence el 31 de enero): que le queden 1 clase. Reservarle en el panel la clase del 6 de enero a las 8:00 AM',
+        'Revisar a mano: en Acuity reservó la clase del 6 de enero a las 8:00 AM; en LÜMA no la tiene. El panel no tiene con qué reservarla: a su paquete «8 clases» (vence el 31 de enero) no le quedan clases',
+        [],
       ],
     ]);
   });
 
-  it('el Ilimitado ya usado ese día: el panel no deja reservar otra, se revisa a mano', () => {
+  it('el Ilimitado ya usado ese día: el panel no deja reservar otra, a mano; con un tope de 2 por día, sí', () => {
     const despues = datos({ paquetes: [ILIMITADO], reservas: [reserva(), reserva({ idAcuity: 'A-2', hora: '09:00' })] });
     const lista = ciclo(datos({ paquetes: [ILIMITADO] }), despues);
     expect(lista.map((d) => [d.tipo, d.queHacer, d.acciones])).toEqual([
-      ['reserva_revisar', 'Revisar con ella la clase del 4 de enero a las 9:00 AM: el panel no deja reservarle otra clase ese día con su Ilimitado', []],
+      [
+        'reserva_nueva',
+        'Revisar a mano: en Acuity reservó la clase del 4 de enero a las 9:00 AM; en LÜMA no la tiene. Ya tiene su clase de ese día con su Ilimitado: el panel no deja reservarle otra',
+        [],
+      ],
     ]);
+    const conDos = ciclo(datos({ paquetes: [ILIMITADO] }), despues, { ...O, ilimitadoPorDia: 2 });
+    expect(conDos.map((d) => [d.tipo, d.acciones.length])).toEqual([['reserva_nueva', 1]]);
   });
 
-  it('C: la suelta cancelada: si canceló tarde o se le devolvió el pago, que le queden 0', () => {
-    const suelta = reserva({ idAcuity: 'S-1', codigo: '', pagada: true });
-    const lista = ciclo(datos({ paquetes: [], reservas: [suelta] }), datos({ paquetes: [], reservas: [{ ...suelta, cancelada: true }] }));
-    expect(textos(lista)).toEqual([
-      'Cancelarle en el panel la clase del 4 de enero a las 8:00 AM, sin cobrarle; si canceló tarde o se le devolvió el pago, que le queden 0 en su clase suelta',
+  it('cancelar dentro de cancelarHoras o con la clase empezada va a mano; con más margen, automático', () => {
+    const antes = datos();
+    const despues = datos({ paquetes: [paquete({ restantes: 6 })], reservas: [reserva({ cancelada: true })] });
+    const tres = { ...O, ahora: studioInstant('2027-01-04', '05:00') };
+    const lista = ciclo(antes, despues, tres);
+    expect(lista.map((d) => [d.tipo, d.queHacer, d.acciones])).toEqual([
+      [
+        'reserva_cancelada',
+        'Revisar a mano: en Acuity ya no tiene la clase del 4 de enero a las 8:00 AM; en LÜMA sigue reservada. Faltan menos de 6 horas: el panel la cancelaría tarde, sin devolverle la clase',
+        [],
+      ],
+      [
+        'restantes',
+        'Revisar a mano, junto con sus clases de esta lista: en Acuity le quedan 6 clases en su paquete «8 clases», que vence el 31 de enero; en LÜMA hoy: «8 clases» (le quedan 5 clases, vence el 31 de enero)',
+        [],
+      ],
     ]);
+    const empezada = comparar(antes, despues, { ...O, ahora: studioInstant('2027-01-04', '08:30') });
+    expect(empezada[0].queHacer).toContain('La clase ya empezó: el panel ya no la cancela');
+    // Las horas son las del estudio: con 2, a las 5:00 todavía es a tiempo.
+    expect(ciclo(antes, despues, { ...tres, cancelarHoras: 2 }).map((d) => [d.tipo, d.acciones.length])).toEqual([['reserva_cancelada', 1]]);
+  });
+
+  it('reservar una clase del día o dentro de cancelarHoras va a mano', () => {
+    const antes = datos({ reservas: [] });
+    const despues = datos({ paquetes: [paquete({ restantes: 4 })] });
+    const hoy = comparar(antes, despues, { ...O, cancelarHoras: 0, ahora: studioInstant('2027-01-04', '06:00') });
+    expect(hoy.map((d) => [d.tipo, d.acciones.length])).toEqual([['reserva_nueva', 0], ['restantes', 0]]);
+    expect(hoy[0].queHacer).toBe('Revisar a mano: en Acuity reservó la clase del 4 de enero a las 8:00 AM; en LÜMA no la tiene. La clase es hoy');
+    const horas = ciclo(antes, despues, { ...O, cancelarHoras: 24, ahora: studioInstant('2027-01-03', '20:00') });
+    expect(horas[0].queHacer).toBe('Revisar a mano: en Acuity reservó la clase del 4 de enero a las 8:00 AM; en LÜMA no la tiene. Faltan menos de 24 horas para la clase');
+    const paso = comparar(antes, despues, { ...O, ahora: studioInstant('2027-01-05', '08:00') });
+    expect(paso[0].queHacer).toContain('La clase ya pasó');
+  });
+
+  it('arriba de la lista, el aviso del permiso de «Ajustar» y del correo a la alumna, con la hora para seguirla', () => {
+    const reservar = compararExports(datos({ reservas: [] }), datos({ paquetes: [paquete({ restantes: 4 })] }), C, TIPOS, O);
+    expect(reservar.avisos).toEqual([
+      'Antes de seguir la lista en el panel: cancelar o reservar le manda un correo a la alumna. ' +
+        'Vale para seguirla desde el 30 de diciembre a las 8:00 AM: más tarde, una clase puede quedar a menos de 6 horas y hay que volver a comparar',
+    ]);
+    const ambos = compararExports(datos(), datos({ paquetes: [paquete({ restantes: 0 })], reservas: [reserva({ cancelada: true })] }), C, TIPOS, O);
+    expect(ambos.avisos[0]).toBe(
+      'Antes de seguir la lista en el panel: «Ajustar» pide el permiso «Ajustar clases y vigencia» (Gerencia), y cancelar o reservar le manda un correo a la alumna. ' +
+        'Vale para seguirla desde el 30 de diciembre a las 8:00 AM: más tarde, una clase puede quedar a menos de 6 horas y hay que volver a comparar',
+    );
+    // Solo cosas a mano: no hay nada que seguir en el panel.
+    expect(compararExports(datos(), datos({ reservas: [reserva({ fecha: '2027-01-06' })] }), C, TIPOS, O).avisos).toEqual([]);
   });
 
   it('D: avisa si el export de después no trae todas las decisiones del de antes', () => {
     const conPar = [{ caso: 'tipo_grupo', tipo: 'Reformer grupal' }, { caso: 'cuenta_existente', correo: 'eva@ejemplo.mx', decision: 'no_traer' }] as DatosAcuity['decisiones'];
-    const r = compararExports(datos({ decisiones: conPar }), datos(), C, TIPOS);
+    const r = compararExports(datos({ decisiones: conPar }), datos(), C, TIPOS, O);
     expect(r.avisos).toEqual([
       'decisiones.csv del export de después no trae 1 decisión del de antes (cuenta_existente eva@ejemplo.mx): se comparó con las de después',
     ]);
-    expect(compararExports(datos(), datos({ decisiones: conPar }), C, TIPOS).avisos).toEqual([]);
+    expect(compararExports(datos(), datos({ decisiones: conPar }), C, TIPOS, O).avisos).toEqual([]);
   });
 
   it('el tipo de la cita cambió a la misma hora: en LÜMA es la misma clase y no hay nada que hacer', () => {
@@ -503,12 +633,12 @@ describe('compararExports: siguiendo las instrucciones en el panel, todo queda c
     expect(lista.map((d) => [d.tipo, d.queHacer])).toEqual([['reserva_cancelada', 'Cancelarle en el panel la clase del 4 de enero a las 8:00 AM, sin cobrarle']]);
   });
 
-  it('paquete_quitado: el código ya no sale; su reserva se cancela y se revisa', () => {
-    const lista = comparar(datos(), datos({ paquetes: [] }));
-    expect(lista.map((d) => [d.tipo, d.queHacer])).toEqual([
-      ['reserva_cancelada', 'Cancelarle en el panel la clase del 4 de enero a las 8:00 AM, sin cobrarle'],
-      ['reserva_revisar', 'Revisar con ella la clase del 4 de enero a las 8:00 AM: su reserva usa un paquete que no se trajo (no sale en el export)'],
-      ['paquete_quitado', 'Revisar con ella: su paquete «8 clases» (vence el 31 de enero) ya no sale en Acuity'],
+  it('paquete_quitado: el código ya no sale; su reserva se cancela y lo demás va a mano', () => {
+    const lista = ciclo(datos(), datos({ paquetes: [] }));
+    expect(lista.map((d) => [d.tipo, d.queHacer, d.acciones.length])).toEqual([
+      ['reserva_cancelada', 'Cancelarle en el panel la clase del 4 de enero a las 8:00 AM, sin cobrarle', 1],
+      ['paquete_quitado', 'Revisar a mano: en Acuity su paquete «8 clases» ya no sale; en LÜMA tiene «8 clases» (le quedan 6 clases, vence el 31 de enero)', 0],
+      ['reserva_revisar', 'Revisar con ella la clase del 4 de enero a las 8:00 AM: su reserva usa un paquete que no se trajo (no sale en el export)', 0],
     ]);
   });
 
@@ -517,8 +647,8 @@ describe('compararExports: siguiendo las instrucciones en el panel, todo queda c
     const lista = comparar(datos(), datos({ paquetes: [paquete({ producto: 'Promo' })] }));
     expect(lista.map((d) => [d.tipo, d.despues, d.queHacer])).toEqual([
       ['reserva_cancelada', 'cancelada', 'Cancelarle en el panel la clase del 4 de enero a las 8:00 AM, sin cobrarle'],
+      ['paquete_quitado', 'ya no se trae', 'Revisar a mano: en Acuity su paquete «8 clases» ya no se trae (Promoción vieja); en LÜMA tiene «8 clases» (le quedan 6 clases, vence el 31 de enero)'],
       ['reserva_revisar', '4 de enero a las 8:00 AM', 'Revisar con ella la clase del 4 de enero a las 8:00 AM: su reserva usa un paquete que no se trajo (Promoción vieja)'],
-      ['paquete_quitado', 'ya no se trae', 'Revisar con ella: su paquete «8 clases» (vence el 31 de enero) ya no se trae (Promoción vieja)'],
     ]);
   });
 
@@ -568,7 +698,7 @@ describe('compararExports: siguiendo las instrucciones en el panel, todo queda c
     expect(comparar(datos(), despues)).toEqual([]);
   });
 
-  it('el orden: cancelar, paquetes, reservas y ajustes; dentro, por correo, fecha y hora, sin depender de los renglones', () => {
+  it('el orden: cancelar, vencimientos, reservas, ajustes y al final lo de a mano; dentro, por correo, fecha y hora', () => {
     const filas = [
       reserva({ idAcuity: 'A-3', fecha: '2027-01-06' }),
       reserva({ idAcuity: 'A-2', fecha: '2027-01-04', hora: '09:00' }),
@@ -583,6 +713,18 @@ describe('compararExports: siguiendo las instrucciones en el panel, todo queda c
     const sinClases = datos({ paquetes: [paquete({ restantes: 0 })], reservas: [reserva({ fecha: '2027-01-10' })] });
     const cambio = datos({ paquetes: [paquete({ restantes: 0 })], reservas: [reserva({ fecha: '2027-01-10', cancelada: true }), reserva({ idAcuity: 'A-9', fecha: '2027-01-05' })] });
     expect(tipos(ciclo(sinClases, cambio))).toEqual(['reserva_cancelada', 'reserva_nueva']);
+    // Lo de a mano va después de todo lo automático, aunque sea de una alumna anterior.
+    const mezcla = datos({
+      clientas: [],
+      paquetes: [paquete({ restantes: 4 }), paquete({ codigo: 'P-2', correo: 'bea@ejemplo.mx', restantes: 4 })],
+      reservas: [reserva({ correo: 'zoe@ejemplo.mx', codigo: '', pagada: true, idAcuity: 'Z-1' }), reserva({ idAcuity: 'B-1', correo: 'bea@ejemplo.mx', codigo: 'P-2', fecha: '2027-01-06' })],
+    });
+    const lista = comparar(datos({ clientas: [], paquetes: [paquete(), paquete({ codigo: 'P-2', correo: 'bea@ejemplo.mx' })], reservas: [] }), mezcla);
+    expect(lista.map((d) => [d.correo, d.acciones.length > 0])).toEqual([
+      ['bea@ejemplo.mx', true],
+      ['ana@ejemplo.mx', true],
+      ['zoe@ejemplo.mx', false],
+    ]);
   });
 });
 
