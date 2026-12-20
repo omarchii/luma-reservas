@@ -1,6 +1,6 @@
 import { and, asc, eq, gt, inArray, isNotNull, ne, sql } from 'drizzle-orm';
 import type { DbOrTx, Tx } from '@/db';
-import { gatewayEvent, payment, paymentAttempt, refund, sale, saleLine, student, type Provider } from '@/db/schema';
+import { gatewayEvent, payment, paymentAttempt, refund, sale, saleLine, student, type MotivoRechazo, type Provider } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
 import { lockClasses, lockStudentRow } from '@/lib/booking/core';
 import { TOPE_RECHAZOS_HORA, VENTANA_TOPES_MS } from '@/lib/compra/estado';
@@ -234,9 +234,13 @@ async function cobroPagadoTx(tx: Tx, { proveedor, aviso, confirmado }: Entrada, 
  * `cobro.rechazado`, `cobro.fallido` y `cobro.vencido` (spec §7; plan del 3a, Ajustes S4; spec 3b §11.7): solo mueven un pago
  * `pendiente`; uno que ya no lo está no retrocede (carrera 4: `ignorado`). Un rechazo deja el pago `pendiente` para otro
  * intento y guarda su motivo; el fallido lo cierra con el suyo; el vencido lo cierra. Del 3b: el rechazo y el fallido dejan
- * su renglón en `payment_attempt` (con la fila del aviso) y `gateway_state = 'rechazado'`; al quinto rechazo de la última
- * hora el pago vence y su cobro se cancela después de la transacción (`porCancelar`): el lugar sigue. La alumna se bloquea
- * antes que la venta (spec 3 §9): dos avisos a la vez no cuentan sus rechazos a medias.
+ * su renglón en `payment_attempt` (con la fila del aviso y su intento, `anotarRechazoTx`) y `gateway_state = 'rechazado'`;
+ * al quinto rechazo de la última hora el pago vence y su cobro se cancela después de la transacción (`porCancelar`): el
+ * lugar sigue. La alumna se bloquea antes que la venta (spec 3 §9): dos avisos a la vez no cuentan sus rechazos a medias.
+ * Caso 43 (F1, Fable 1): el `cobro.rechazado` de un pago ya `vencido` (lo venció «Intentar otra vez» tras ver el rechazo
+ * en la consulta) o `fallido` (el `order.declined` de ese mismo rechazo llegó antes: duda 6) deja igual su renglón, que no
+ * se repite si la consulta o el otro aviso ya lo contaron, y sigue `ignorado`. Un `cobro.fallido` tardío no: puede ser la
+ * cancelación que pedimos nosotros (`order.canceled`), no un rechazo.
  */
 async function cobroSinPagarTx(tx: Tx, { proveedor, aviso, eventoGuardadoId }: Entrada, now: Date): Promise<ResultadoAviso> {
   const visto = await buscarPago(tx, proveedor, aviso.referencia, aviso.pagoId);
@@ -247,29 +251,30 @@ async function cobroSinPagarTx(tx: Tx, { proveedor, aviso, eventoGuardadoId }: E
   await bloquearVentas(tx, [visto.saleId]);
   const pago = (await bloquearPagos(tx, [visto.id])).get(visto.id)!;
   const ids = { paymentId: pago.id };
-  if (pago.status !== 'pendiente') return ignorado(NOTAS_AVISO.noPendiente, ids);
-  if (aviso.referencia && pago.providerRef && aviso.referencia !== pago.providerRef) return noCuadra(NOTAS_AVISO.otraReferencia, ids);
+  const otraReferencia = !!aviso.referencia && !!pago.providerRef && aviso.referencia !== pago.providerRef;
+  // 3b §11.7: cada rechazo cuenta, aun sin motivo (`payment_attempt.failure_code` no admite vacío: 'tecnico'). Sin alumna
+  // no hay a quién contárselo; el pago cambia igual.
+  const rechazo = deVenta?.studentId
+    ? { paymentId: pago.id, studentId: deVenta.studentId, failureCode: aviso.codigoFallo ?? 'tecnico', intento: aviso.intento ?? null, gatewayEventId: eventoGuardadoId ?? null }
+    : null;
+  if (pago.status !== 'pendiente') {
+    if (aviso.tipo === 'cobro.rechazado' && rechazo && !otraReferencia && (pago.status === 'vencido' || pago.status === 'fallido')) await anotarRechazoTx(tx, rechazo, now);
+    return ignorado(NOTAS_AVISO.noPendiente, ids);
+  }
+  if (otraReferencia) return noCuadra(NOTAS_AVISO.otraReferencia, ids);
   const referencia = pago.providerRef || !aviso.referencia ? {} : { providerRef: aviso.referencia };
   const motivo = aviso.codigoFallo ?? pago.failureCode; // sin motivo nuevo se queda el que tenía, como en el 3a
   if (aviso.tipo === 'cobro.vencido') {
     await tx.update(payment).set({ status: 'vencido', closedAt: now, ...referencia }).where(eq(payment.id, pago.id));
     return { result: 'aplicado', ...ids };
   }
-  // 3b §11.7: cada rechazo cuenta, aun sin motivo (`payment_attempt.failure_code` no admite vacío: 'tecnico'). Sin alumna
-  // no hay a quién contárselo; el pago cambia igual. El `onConflictDoNothing` es solo un seguro: `procesar` aplica cada
-  // aviso una vez, y uno que el reloj repite tras un `error` no dejó renglón (su transacción se deshizo).
-  if (deVenta?.studentId) {
-    await tx
-      .insert(paymentAttempt)
-      .values({ paymentId: pago.id, studentId: deVenta.studentId, failureCode: aviso.codigoFallo ?? 'tecnico', gatewayEventId: eventoGuardadoId ?? null, createdAt: now })
-      .onConflictDoNothing({ target: paymentAttempt.gatewayEventId });
-  }
+  const alTope = rechazo ? await anotarRechazoTx(tx, rechazo, now) : false;
   if (aviso.tipo === 'cobro.fallido') {
     await tx.update(payment).set({ status: 'fallido', closedAt: now, failureCode: motivo, gatewayState: 'rechazado', ...referencia }).where(eq(payment.id, pago.id));
     return { result: 'aplicado', ...ids };
   }
   // cobro.rechazado
-  if (deVenta?.studentId && (await rechazosDeLaHoraTx(tx, deVenta.studentId, now)) >= TOPE_RECHAZOS_HORA) {
+  if (alTope) {
     await tx.update(payment).set({ status: 'vencido', closedAt: now, failureCode: motivo, gatewayState: 'rechazado', ...referencia }).where(eq(payment.id, pago.id));
     return { result: 'aplicado', ...ids, porCancelar: [pago.id] };
   }
@@ -278,6 +283,31 @@ async function cobroSinPagarTx(tx: Tx, { proveedor, aviso, eventoGuardadoId }: E
     await tx.update(payment).set({ failureCode: motivo, gatewayState: 'rechazado', ...referencia }).where(eq(payment.id, pago.id));
   }
   return { result: 'aplicado', ...ids };
+}
+
+/** El intento de una consulta que no dice cuál fue (`payment_attempt.attempt_ref`): uno por pago (caso 43). */
+export const INTENTO_SIN_NOMBRE_DE_CONSULTA = 'consulta';
+
+/** Un rechazo para `anotarRechazoTx`. `intento`: el de la pasarela, o null si no lo dijo. */
+export type RechazoVisto = { paymentId: string; studentId: string; failureCode: MotivoRechazo; intento: string | null; gatewayEventId: string | null };
+
+/**
+ * Anota un rechazo **una sola vez** y dice si con él la alumna ya llegó al tope de la hora (`TOPE_RECHAZOS_HORA`). Lo usan
+ * el aviso (`cobroSinPagarTx`) y la consulta (`consultarPago`, K2), con la alumna, la venta y el pago ya bloqueados en ese
+ * orden (spec 3 §9). La llave del rechazo es su pago y su intento (`payment_attempt_ref_idx`, caso 43): el cargo de la
+ * pasarela (Conekta: el `id` del cargo; el simulado: el suyo), así que la consulta y su aviso, o el `charge.declined` y
+ * el `order.declined` del mismo cargo (duda 6, no se sabe si Conekta manda los dos), cuentan 1 en cualquier orden, y dos
+ * intentos del mismo pago (el checkout de Conekta admite reintentos: `max_failed_retries`, investigación renglón 4)
+ * cuentan 2. Sin intento: el aviso se separa por su fila de `gateway_event` (como antes) y la consulta cuenta uno por
+ * pago (`INTENTO_SIN_NOMBRE_DE_CONSULTA`). Si la pasarela da el intento en un lado y no en el otro, cuenta de más: el lado
+ * seguro del tope (frena antes, nunca deja pasar más de 5). El conteo es el de `rechazosUltimaHora` (K1): renglones.
+ */
+export async function anotarRechazoTx(tx: Tx, r: RechazoVisto, now: Date): Promise<boolean> {
+  await tx
+    .insert(paymentAttempt)
+    .values({ paymentId: r.paymentId, studentId: r.studentId, failureCode: r.failureCode, gatewayEventId: r.gatewayEventId, attemptRef: r.intento, createdAt: now })
+    .onConflictDoNothing();
+  return (await rechazosDeLaHoraTx(tx, r.studentId, now)) >= TOPE_RECHAZOS_HORA;
 }
 
 /**

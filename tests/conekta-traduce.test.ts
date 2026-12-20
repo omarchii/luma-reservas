@@ -354,3 +354,24 @@ describe('sinCargosVivos (la misma regla que hayVivo; la usa cancelarCobro de co
     expect(sinCargosVivos(null)).toBe(false);
   });
 });
+
+describe('el intento rechazado: el id del cargo (caso 43; F1, Fable 1 y duda 6)', () => {
+  const rechazado = (o: Record<string, unknown> = {}) => cargo({ id: 'chr_9', status: 'declined', paid_at: null, failure_code: 'insufficient_funds', created_at: 20, ...o });
+
+  it('charge.declined y order.declined del mismo cargo traen el mismo intento', () => {
+    expect(avisoDeConekta(evento('charge.declined', rechazado()))).toMatchObject({ tipo: 'cobro.rechazado', intento: 'chr_9' });
+    const viejo = rechazado({ id: 'chr_0', created_at: 10 });
+    expect(avisoDeConekta(evento('order.declined', orden({ payment_status: 'declined' }, [viejo, rechazado()])))).toMatchObject({ tipo: 'cobro.fallido', intento: 'chr_9' });
+  });
+
+  it('la consulta: el del último cargo rechazado, con la orden viva o muerta', () => {
+    expect(estadoDeOrden(orden({ payment_status: 'pending_payment' }, [rechazado(), rechazado({ id: 'chr_0', created_at: 10 })]))).toMatchObject({ estado: 'pendiente', intento: 'chr_9' });
+    expect(estadoDeOrden(orden({ payment_status: 'declined' }, [rechazado()]))).toMatchObject({ estado: 'fallido', intento: 'chr_9' });
+  });
+
+  it('sin cargo rechazado o sin id: no trae intento (se cuenta con el respaldo de anotarRechazoTx)', () => {
+    expect(avisoDeConekta(evento('order.canceled', orden({ payment_status: 'canceled' })))).not.toHaveProperty('intento');
+    expect(avisoDeConekta(evento('charge.declined', rechazado({ id: undefined })))).not.toHaveProperty('intento');
+    expect(estadoDeOrden(orden({ payment_status: 'pending_payment' }, [rechazado({ id: '' })]))).not.toHaveProperty('intento');
+  });
+});

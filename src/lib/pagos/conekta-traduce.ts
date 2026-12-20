@@ -119,6 +119,20 @@ const pagoIdDe = (o: Obj | null) => {
   for (const id of [texto(obj(o?.metadata)?.pago_id), texto(o?.external_reference)]) if (id && UUID.test(id)) return id;
   return null;
 };
+/**
+ * El intento rechazado que cuenta para el tope (caso 43): el `id` del cargo. Que el cargo traiga `id` no lo dice la
+ * investigación (no se sabe; Q4a lo mira en el aviso y en la consulta): sin él, nada (el rechazo se cuenta con el
+ * respaldo de `anotarRechazoTx`, del lado seguro). Solo se pone si hay uno, para no cambiar los avisos sin cargo.
+ */
+const conIntento = (cargo: Obj | null) => {
+  const id = texto(cargo?.id);
+  return id ? { intento: id } : {};
+};
+/** El último cargo, si es el rechazado (el mismo que da el motivo en `motivoDeOrden`). */
+const rechazadoDe = (cargos: Obj[]) => {
+  const ultimo = ultimoDe(cargos);
+  return ultimo && RECHAZADOS.has(String(ultimo.status)) ? ultimo : null;
+};
 function motivoDeOrden(cargos: Obj[], status: unknown): MotivoRechazo | null {
   const ultimo = ultimoDe(cargos);
   if (ultimo && RECHAZADOS.has(String(ultimo.status))) return motivoDeConekta(ultimo.failure_code);
@@ -156,11 +170,11 @@ export function estadoDeOrden(orden: unknown): EstadoCobro {
   // Sin lista completa, no se sabe si hay un cargo vivo: en proceso (nunca vencido, fallido ni pendiente; `cargosDe`).
   if (hayVivo(lista)) return { ...base, estado: 'en_proceso', detalle: detalleDe(cargos.find(cargoVivo) ?? null) };
   if (status === 'expired') return { ...base, estado: 'vencido' };
-  if (MUERTA.has(String(status))) return { ...base, estado: 'fallido', detalle: detalleDe(ultimo), codigoFallo: motivoDeOrden(cargos, status) };
+  if (MUERTA.has(String(status))) return { ...base, estado: 'fallido', detalle: detalleDe(ultimo), codigoFallo: motivoDeOrden(cargos, status), ...conIntento(rechazadoDe(cargos)) };
   // Sin cargos, solo `pending_payment` dice que nadie ha intentado pagar. Un estado desconocido o ausente no lo dice:
   // en proceso, para que se consulte y no se cierre (revisión aparte de Q1, punto 3).
   if (cargos.length === 0) return { ...base, estado: status === 'pending_payment' ? 'pendiente' : 'en_proceso' };
-  if (ultimo && RECHAZADOS.has(String(ultimo.status))) return { ...base, estado: 'pendiente', detalle: detalleDe(ultimo), codigoFallo: motivoDeConekta(ultimo.failure_code) };
+  if (ultimo && RECHAZADOS.has(String(ultimo.status))) return { ...base, estado: 'pendiente', detalle: detalleDe(ultimo), codigoFallo: motivoDeConekta(ultimo.failure_code), ...conIntento(ultimo) };
   return { ...base, estado: 'en_proceso', detalle: detalleDe(ultimo) };
 }
 
@@ -216,7 +230,9 @@ export function avisoDeConekta(evento: unknown): AvisoNormalizado {
         // completa no se sabe si hay uno: cuenta como vivo (`cargosDe`; decisión 9 de la sesión 2).
         if (hayVivo(lista)) return { ...deOrden, tipo: 'cobro.en_proceso', detalle: detalleDe(cargos.find(cargoVivo) ?? null) };
         if (tipo === 'order.expired') return { ...deOrden, tipo: 'cobro.vencido' };
-        return { ...deOrden, tipo: 'cobro.fallido', detalle: detalleDe(ultimoDe(cargos)), codigoFallo: motivoDeOrden(cargos, dato.payment_status) };
+        // Su intento es el del último cargo rechazado: el mismo que el `charge.declined` de ese cargo, si Conekta manda los
+        // dos (duda 6, no se sabe): así cuentan 1 en cualquier orden (`anotarRechazoTx`).
+        return { ...deOrden, tipo: 'cobro.fallido', detalle: detalleDe(ultimoDe(cargos)), codigoFallo: motivoDeOrden(cargos, dato.payment_status), ...conIntento(rechazadoDe(cargos)) };
       }
       case 'order.refunded':
       case 'order.partially_refunded': {
@@ -236,7 +252,7 @@ export function avisoDeConekta(evento: unknown): AvisoNormalizado {
     return SIN_DINERO.has(tipo) ? { ...deOrden, mueveDinero: false } : deOrden;
   }
   const deCargo = { ...aviso, referencia: texto(dato.order_id), pagoId: pagoIdDe(dato), montoCents: entero(dato.amount), moneda: monedaDe(dato.currency) };
-  if (tipo === 'charge.declined') return { ...deCargo, tipo: 'cobro.rechazado', detalle: detalleDe(dato), codigoFallo: motivoDeConekta(dato.failure_code) };
+  if (tipo === 'charge.declined') return { ...deCargo, tipo: 'cobro.rechazado', detalle: detalleDe(dato), codigoFallo: motivoDeConekta(dato.failure_code), ...conIntento(dato) };
   if (tipo === 'charge.chargeback') return { ...deCargo, tipo: 'contracargo' };
   // Conserva la orden de su cargo para «Por revisar», como los `order.*` sin caso propio (hallazgo 7; revisión aparte de Q1, punto 6).
   if (tipo === 'charge.fraudulent') return deCargo;

@@ -30,6 +30,12 @@ export type AvisoNormalizado = {
   cobradoEn: Date | null;
   codigoFallo: MotivoRechazo | null;
   mueveDinero: boolean;
+  /**
+   * El intento rechazado (el cargo de la pasarela) de un `cobro.rechazado` o `cobro.fallido`, si la pasarela lo dice: un
+   * rechazo cuenta una vez por pago e intento, lo vea primero el aviso o la consulta (caso 43; `payment_attempt.attempt_ref`).
+   * Sin él, el rechazo del aviso se separa solo por su fila de `gateway_event`.
+   */
+  intento?: string | null;
 };
 
 /**
@@ -55,6 +61,8 @@ export type EstadoCobro = {
   detalle: DetallePago | null;
   cobradoEn: Date | null;
   codigoFallo: MotivoRechazo | null;
+  /** El intento rechazado que trae `codigoFallo`, si la pasarela lo dice (el mismo que el de su aviso; caso 43). */
+  intento?: string | null;
 };
 
 export type EstadoReembolso = { estado: 'pendiente' | 'hecho' | 'fallido' | 'no_existe'; referencia: string | null; codigoFallo: string | null };

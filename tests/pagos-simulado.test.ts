@@ -205,6 +205,22 @@ describe('acciones sobre un cobro', () => {
     expect(await sim.consultarCobro({ referencia })).toMatchObject({ estado: 'pagado', codigoFallo: null });
   });
 
+  it('cada rechazo trae su intento, el mismo en su aviso y en su consulta, y uno nuevo en el siguiente (caso 43)', async () => {
+    const { referencia } = await sim.crearCobro(pedido());
+    const b = buzon();
+    await accionSimulada(db, { ref: referencia, accion: 'rechazar_intento', motivo: 'fondos' }, b.enviar, NOW);
+    const [primero] = b.leidos();
+    expect(primero.intento).toMatch(/^sim-intento-/);
+    expect(await sim.consultarCobro({ referencia })).toMatchObject({ estado: 'pendiente', intento: primero.intento });
+    await accionSimulada(db, { ref: referencia, accion: 'rechazar', motivo: 'banco' }, b.enviar, NOW);
+    const segundo = b.leidos()[1];
+    expect(segundo).toMatchObject({ tipo: 'cobro.fallido', intento: expect.stringMatching(/^sim-intento-/) });
+    expect(segundo.intento).not.toBe(primero.intento);
+    expect(await sim.consultarCobro({ referencia })).toMatchObject({ estado: 'fallido', intento: segundo.intento });
+    await accionSimulada(db, { ref: referencia, accion: 'pagar' }, b.enviar, NOW);
+    expect(await sim.consultarCobro({ referencia })).not.toHaveProperty('intento');
+  });
+
   it('rechazar_intento sin motivo es tecnico; también desde en proceso', async () => {
     const { referencia } = await sim.crearCobro(pedido());
     const b = buzon();
@@ -323,7 +339,7 @@ describe('acciones repetidas o a la vez', () => {
     const { referencia } = await sim.crearCobro(pedido());
     await accionSimulada(db, { ref: referencia, accion: 'rechazar_intento', motivo: 'banco' }, buzon().enviar, NOW);
     await accionSimulada(db, { ref: referencia, accion: 'no_contestar' }, buzon().enviar, NOW);
-    expect((await fila(referencia)).extra).toEqual({ motivo: 'banco', mudo: true });
+    expect((await fila(referencia)).extra).toEqual({ motivo: 'banco', intento: expect.stringMatching(/^sim-intento-/), mudo: true });
   });
 
   it('consultarCobro por el id del pago con dos cobros (tarjeta y SPEI): el más nuevo', async () => {

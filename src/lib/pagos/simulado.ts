@@ -67,6 +67,8 @@ export type CuerpoSimulado = {
   cobradoEn?: string | null;
   /** El código propio del simulado al rechazar (en el 3a, uno de los seis); lo traduce `motivoDelSimulado`. */
   motivo?: string | null;
+  /** El intento rechazado (`rechazar_intento` y `rechazar`): el mismo que dice su consulta, para contarlo una vez (caso 43). */
+  intento?: string | null;
 };
 
 /** La firma de un aviso: HMAC-SHA256 del cuerpo crudo con la llave, en hexadecimal. */
@@ -137,15 +139,20 @@ export function traducirAvisoSimulado(raw: unknown): AvisoNormalizado {
     cobradoEn: fecha(r.cobradoEn),
     codigoFallo: CON_MOTIVO.has(tipo) ? motivoDelSimulado(r.motivo) : null,
     mueveDinero: tipo !== 'otro',
+    ...(CON_MOTIVO.has(tipo) && texto(r.intento) ? { intento: texto(r.intento) } : {}),
   };
 }
 
 const SIN_COBRO: EstadoCobro = { estado: 'no_existe', referencia: null, montoCents: null, moneda: null, detalle: null, cobradoEn: null, codigoFallo: null };
 const SIN_REEMBOLSO: EstadoReembolso = { estado: 'no_existe', referencia: null, codigoFallo: null };
 
-/** El motivo solo se dice mientras cuenta: el último intento de uno vivo (`pendiente`) o el del cobro que ya no sirve. */
+/**
+ * El motivo solo se dice mientras cuenta: el último intento de uno vivo (`pendiente`) o el del cobro que ya no sirve. Con
+ * él, su intento (el mismo que mandó su aviso; caso 43).
+ */
 function estadoCobro(f: Fila): EstadoCobro {
   const estado = f.status as 'pendiente' | 'en_proceso' | 'pagado' | 'fallido' | 'vencido';
+  const conMotivo = (estado === 'pendiente' || estado === 'fallido') && f.extra.motivo !== undefined;
   return {
     estado,
     referencia: f.ref,
@@ -153,7 +160,8 @@ function estadoCobro(f: Fila): EstadoCobro {
     moneda: MONEDA,
     detalle: estado === 'pagado' && formaDe(f.ref) === 'tarjeta' ? { ...TARJETA } : null,
     cobradoEn: estado === 'pagado' ? fecha(f.extra.cobradoEn) : null,
-    codigoFallo: (estado === 'pendiente' || estado === 'fallido') && f.extra.motivo !== undefined ? motivoDelSimulado(f.extra.motivo) : null,
+    codigoFallo: conMotivo ? motivoDelSimulado(f.extra.motivo) : null,
+    ...(conMotivo && f.extra.intento ? { intento: f.extra.intento } : {}),
   };
 }
 
@@ -369,12 +377,16 @@ export async function accionSimulada(
     case 'en_proceso':
       await mover(['pendiente'], 'en_proceso');
       return mandar({ ...delCobro, tipo: 'cobro.en_proceso' });
-    case 'rechazar_intento':
-      await mover(vivo, 'pendiente', { extra: { motivo } });
-      return mandar({ ...delCobro, tipo: 'cobro.rechazado', motivo });
-    case 'rechazar':
-      await mover(vivo, 'fallido', { extra: { motivo } });
-      return mandar({ ...delCobro, tipo: 'cobro.fallido', motivo });
+    case 'rechazar_intento': {
+      const intento = `sim-intento-${randomUUID()}`;
+      await mover(vivo, 'pendiente', { extra: { motivo, intento } });
+      return mandar({ ...delCobro, tipo: 'cobro.rechazado', motivo, intento });
+    }
+    case 'rechazar': {
+      const intento = `sim-intento-${randomUUID()}`;
+      await mover(vivo, 'fallido', { extra: { motivo, intento } });
+      return mandar({ ...delCobro, tipo: 'cobro.fallido', motivo, intento });
+    }
     case 'vencer':
       await mover(['pendiente'], 'vencido');
       return mandar({ ...delCobro, tipo: 'cobro.vencido' });

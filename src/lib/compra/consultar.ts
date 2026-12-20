@@ -1,8 +1,9 @@
 import { and, eq } from 'drizzle-orm';
 import type { Db } from '@/db';
-import { gatewayEvent, payment, type GatewayState, type MotivoRechazo, type Provider } from '@/db/schema';
-import { inBookingTx } from '@/lib/booking/core';
+import { gatewayEvent, payment, sale, type GatewayState, type MotivoRechazo, type Provider } from '@/db/schema';
+import { inBookingTx, lockStudentRow } from '@/lib/booking/core';
 import { bloquearPagos, bloquearVentas } from '@/lib/dinero/candados';
+import { INTENTO_SIN_NOMBRE_DE_CONSULTA, anotarRechazoTx } from '@/lib/pagos/aplicar';
 import { aplicarConsulta } from '@/lib/pagos/aviso';
 import { cancelarCobroDe } from '@/lib/pagos/cobrar';
 import { conTope, conductorDe } from '@/lib/pagos/conductores';
@@ -23,7 +24,10 @@ import type { Conductor, EstadoCobro } from '@/lib/pagos/tipos';
  * hallada): su marca de «sin confirmar» la quita solo `consultarVencido`, tras una cancelación confirmada. Cubre al que se
  * leyó `pendiente` y venció mientras se preguntaba (el reloj, o «Intentar otra vez», lo vencen y su cancelación no se
  * confirma). Sin referencia con qué cancelarlo, queda `sin_respuesta`.
- * No cierra el pago ni el lugar: eso es de su aviso, del reloj (N2) y de `revisarCompra` (K3).
+ * No cierra el pago ni el lugar: eso es de su aviso, del reloj (N2) y de `revisarCompra` (K3). Salvo el tope (caso 43, F1,
+ * Fable 1): un rechazo que ve la consulta cuenta como el de su aviso (`anotarRechazoTx`, una sola vez con su intento,
+ * llegue primero uno u otro), y si es el quinto de la hora el pago vence aquí y su cobro se cancela después de la
+ * transacción, lo mismo que con el aviso. El `fallido` cuenta solo con el pago `pendiente`, como `cobro.fallido`.
  * Un pago que ya se leyó `vencido` no se consulta con `consultarPago` sino con `consultarVencido`: si su cobro sigue vivo,
  * alguien tiene que cancelarlo (revisión de K2, segunda vuelta, decisión 15).
  */
@@ -70,8 +74,9 @@ export async function consultarPago(
   opts: { conductor?: Conductor; sinPreguntar?: boolean } = {},
 ): Promise<ConsultaPago | null> {
   const [pago] = await db
-    .select({ id: payment.id, saleId: payment.saleId, status: payment.status, provider: payment.provider, providerRef: payment.providerRef })
+    .select({ id: payment.id, saleId: payment.saleId, status: payment.status, provider: payment.provider, providerRef: payment.providerRef, studentId: sale.studentId })
     .from(payment)
+    .innerJoin(sale, eq(sale.id, payment.saleId))
     .where(eq(payment.id, pagoId));
   if (!pago || !pago.provider || (pago.status !== 'pendiente' && pago.status !== 'vencido')) return null;
   let estado: EstadoCobro | null = null;
@@ -96,7 +101,12 @@ export async function consultarPago(
     }
   }
   const { gatewayState, rechazo } = anotacion(estado);
+  // Un rechazo que contar (caso 43): el intento que no pasó con el cobro vivo (como `cobro.rechazado`) o el cobro que murió
+  // con su motivo (como `cobro.fallido`). Sin alumna no hay a quién contárselo.
+  const deRechazo = estado?.estado === 'pendiente' && estado.codigoFallo ? ('rechazado' as const) : estado?.estado === 'fallido' ? ('fallido' as const) : null;
   const visto = await inBookingTx(db, async (tx) => {
+    // Alumna antes que la venta (spec 3 §9), como el aviso: dos rechazos a la vez no se cuentan a medias.
+    if (deRechazo && pago.studentId) await lockStudentRow(tx, pago.studentId);
     await bloquearVentas(tx, [pago.saleId]);
     const fila = (await bloquearPagos(tx, [pago.id])).get(pago.id);
     // Un aviso pudo pagarlo mientras se preguntaba: uno pagado ya no cambia (G1, `payment_inmutable`) y se dice pagado.
@@ -104,6 +114,24 @@ export async function consultarPago(
     if (!fila || (fila.status !== 'pendiente' && fila.status !== 'vencido')) return 'otro' as const;
     // Pregunta 7: sin referencia, la pasarela pudo encontrar la orden por nuestro id; se anota solo si sigue sin una.
     const hallada = fila.providerRef === null && estado?.referencia ? { providerRef: estado.referencia } : {};
+    const cuenta = deRechazo === 'rechazado' || (deRechazo === 'fallido' && fila.status === 'pendiente');
+    const alTope =
+      cuenta && pago.studentId && rechazo
+        ? await anotarRechazoTx(
+            tx,
+            { paymentId: pago.id, studentId: pago.studentId, failureCode: rechazo, intento: estado?.intento ?? INTENTO_SIN_NOMBRE_DE_CONSULTA, gatewayEventId: null },
+            now,
+          )
+        : false;
+    if (alTope && deRechazo === 'rechazado' && fila.status === 'pendiente') {
+      // El quinto rechazo de la hora (spec 3b §11.7): vence aquí, como con su aviso, y su cobro (vivo) se cancela después de
+      // la transacción. Queda marcado `sin_respuesta` hasta que la pasarela confirme la cancelación (decisión 16).
+      await tx
+        .update(payment)
+        .set({ status: 'vencido', closedAt: now, failureCode: rechazo, gatewayState: 'sin_respuesta', checkedAt: now, ...hallada })
+        .where(eq(payment.id, pago.id));
+      return 'al_tope' as const;
+    }
     if (fila.status === 'vencido' && estado?.estado === 'pendiente') {
       // Un vencido cuyo cobro sigue vivo allá (decisión 16): su marca de «sin confirmar» no se toca, aunque se haya leído
       // `pendiente` y venciera mientras se preguntaba (el reloj o «Intentar otra vez» lo vencen y su `cancelarCobroDe` no
@@ -124,6 +152,18 @@ export async function consultarPago(
   });
   if (visto === 'pagado') return { tipo: 'pagado', aplicado: true };
   if (visto === 'otro') return null;
+  if (visto === 'al_tope') {
+    // Fuera de la transacción, de mejor esfuerzo (como el `porCancelar` del aviso). Confirmada, se quita la marca; sin
+    // confirmar, `cancelarCobroDe` ya la dejó para `seguimiento`. `vivo: false`: ya no hay que cancelarlo otra vez.
+    try {
+      if (await cancelarCobroDe(db, pago.id, { conductor: opts.conductor })) {
+        await db.update(payment).set({ gatewayState: 'rechazado' }).where(and(eq(payment.id, pago.id), eq(payment.status, 'vencido')));
+      }
+    } catch (e) {
+      console.error(`[compra] no se pudo cancelar el cobro del pago ${pago.id} al llegar al tope de rechazos`, e);
+    }
+    return { tipo: 'no_pagado', rechazo, vivo: false };
+  }
   if (gatewayState === 'en_proceso') return { tipo: 'en_proceso' };
   if (gatewayState === 'sin_respuesta') return { tipo: 'sin_respuesta' };
   return { tipo: 'no_pagado', rechazo, vivo: estado?.estado === 'pendiente' };

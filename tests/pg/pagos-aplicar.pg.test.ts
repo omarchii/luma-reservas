@@ -1,13 +1,15 @@
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { Tx } from '@/db';
-import { moneyReview, packageType, payment, sale, student, studentPackage } from '@/db/schema';
+import { moneyReview, packageType, payment, paymentAttempt, sale, student, studentPackage } from '@/db/schema';
 import { inBookingTx } from '@/lib/booking/core';
 import { candadoCelularMuestra } from '@/lib/booking/muestra';
+import { consultarPago } from '@/lib/compra/consultar';
 import { aplicarAvisoTx } from '@/lib/pagos/aplicar';
 import { at, makeStudent, makeStudio } from '../helpers/booking';
 import { avisoDe, cobroEs } from '../helpers/avisos';
 import { pagoPendienteDePrueba, ventaAbiertaDePrueba } from '../helpers/dinero';
+import { nuevoConductorFalso } from '../helpers/pagos-falso';
 import { startRealPostgres } from './helpers';
 import { holdStudent, overlapTools, reason } from './overlap';
 
@@ -111,5 +113,47 @@ describe('el aviso de una muestra toma el celular antes que la venta (spec 3b §
     expect(
       await ctx.db.select({ isTrial: packageType.isTrial }).from(studentPackage).innerJoin(packageType, eq(packageType.id, studentPackage.typeId)).where(eq(studentPackage.studentId, ana)),
     ).toEqual([{ isTrial: true }]);
+  });
+});
+
+describe('caso 43: la consulta y el aviso del mismo rechazo cuentan 1, en cualquier orden (F1, Fable 1)', () => {
+  async function rechazada(nombre: string) {
+    const ana = await makeStudent(ctx.db, nombre);
+    const ref = `ch_43_${nombre}`;
+    const v = await ventaAbiertaDePrueba(ctx.db, { studentId: ana, typeKey: '12', minutos: 30, now: NOW, pendiente: { referencia: ref } });
+    const p = { id: v.paymentId!, ref };
+    const conductor = nuevoConductorFalso();
+    conductor.consultarCobro.mockResolvedValue(cobroEs({ estado: 'pendiente', referencia: ref, codigoFallo: 'fondos', intento: 'cargo_1' }));
+    const consulta = () => consultarPago(ctx.newDb(), p.id, NOW, { conductor });
+    const aviso = () =>
+      inBookingTx(ctx.newDb(), (tx) =>
+        aplicarAvisoTx(tx, { proveedor: 'simulado', aviso: avisoDe({ tipo: 'cobro.rechazado', referencia: ref, pagoId: p.id, codigoFallo: 'fondos', intento: 'cargo_1' }), confirmado: null }, NOW),
+      );
+    const cuantos = async () => (await ctx.db.select({ id: paymentAttempt.id }).from(paymentAttempt).where(eq(paymentAttempt.studentId, ana))).length;
+    return { ana, p, consulta, aviso, cuantos };
+  }
+
+  it.each(['consulta primero', 'aviso primero'] as const)('uno detrás del otro: %s', async (orden) => {
+    const r = await rechazada(orden === 'consulta primero' ? 'Cami' : 'Ross');
+    if (orden === 'consulta primero') {
+      await r.consulta();
+      await r.aviso();
+    } else {
+      await r.aviso();
+      await r.consulta();
+    }
+    expect(await r.cuantos()).toBe(1);
+    expect((await ctx.db.select({ status: payment.status, gatewayState: payment.gatewayState }).from(payment).where(eq(payment.id, r.p.id)))[0]).toEqual({ status: 'pendiente', gatewayState: 'rechazado' });
+  });
+
+  it.each([
+    ['consulta primero', true],
+    ['aviso primero', false],
+  ] as const)('a la vez, detenidas en la alumna: %s', async (_, consultaPrimero) => {
+    const r = await rechazada(consultaPrimero ? 'Andy' : 'José');
+    const ops = consultaPrimero ? [r.consulta, r.aviso] : [r.aviso, r.consulta];
+    const res = await overlap(holdStudent(r.ana), ops as (() => Promise<unknown>)[], { inOrder: true });
+    expect(res.map(reason)).toEqual([null, null]);
+    expect(await r.cuantos()).toBe(1);
   });
 });

@@ -7,13 +7,17 @@ import { inBookingTx } from '@/lib/booking/core';
 import { dineroDeVenta } from '@/lib/dinero/disponible';
 import { porRevisar } from '@/lib/dinero/revisar';
 import { MUESTRA_UNA_VEZ, grantPackage } from '@/lib/booking/packages';
+import { consultarPago } from '@/lib/compra/consultar';
+import { TOPE_RECHAZOS_HORA as TOPE } from '@/lib/compra/estado';
 import { NOTAS_AVISO, aplicarAvisoTx } from '@/lib/pagos/aplicar';
 import type { AvisoNormalizado, DetallePago, EstadoCobro } from '@/lib/pagos/tipos';
 import { SISTEMA, at, makeStudent, makeStudio } from './helpers/booking';
 import { avisoDe, cobroEs } from './helpers/avisos';
 import { createTestDb } from './helpers/db';
 import { anularDePrueba, avisoGuardadoDePrueba, pagoEnLineaPagadoDePrueba, pagoPendienteDePrueba, reembolsoPasarelaDePrueba, ventaAbiertaDePrueba } from './helpers/dinero';
+import { intentoDePrueba } from './helpers/dinero-filas';
 import { makeEquipo } from './helpers/equipo';
+import { nuevoConductorFalso } from './helpers/pagos-falso';
 
 /*
  * Aplicar un aviso de la pasarela (spec del dinero, §7): lo que cambia, lo que no cuadra (y nunca se ignora), el pago de
@@ -507,5 +511,113 @@ describe('reembolso.hecho, reembolso.fallido y reembolso.revertido', () => {
     expect(await aplicar(deReembolso(r, 'reembolso.hecho', { referencia: 'rf_2' }))).toEqual({ result: 'no_cuadra', note: NOTAS_AVISO.otraReferencia, refundId: r.refundId });
     expect(await aplicar(deReembolso(r, 'reembolso.hecho', { referencia: null }), null, NOW, 'conekta')).toEqual({ result: 'no_cuadra', note: NOTAS_AVISO.sinReembolso });
     expect(await reembolsos()).toMatchObject([{ status: 'pendiente' }]);
+  });
+});
+
+describe('un rechazo cuenta una vez, lo vea primero la consulta o el aviso (caso 43, spec 3b §11.7; F1, Fable 1 y spec 1)', () => {
+  /** Los rechazos que cuentan para el tope de Ana. */
+  const cuantos = async () => (await db.select({ id: paymentAttempt.id }).from(paymentAttempt).where(eq(paymentAttempt.studentId, ana))).length;
+  const rechazo = (c: Pick<Cobro, 'paymentId' | 'referencia'>, intento: string | null) =>
+    avisoDe({ tipo: 'cobro.rechazado', referencia: c.referencia, pagoId: c.paymentId, codigoFallo: 'fondos', ...(intento ? { intento } : {}) });
+  /** Lo que la consulta de la pasarela ve de ese pago: el intento rechazado con el cobro vivo (o lo que se le dé). */
+  async function consulta(c: Pick<Cobro, 'paymentId' | 'referencia'>, intento: string | null, extra: Partial<EstadoCobro> = {}, now = NOW) {
+    const conductor = nuevoConductorFalso();
+    conductor.consultarCobro.mockResolvedValue(cobroEs({ estado: 'pendiente', referencia: c.referencia, codigoFallo: 'fondos', ...(intento ? { intento } : {}), ...extra }));
+    const r = await consultarPago(db, c.paymentId, now, { conductor });
+    return { r, conductor };
+  }
+  /** «Intentar otra vez» sin la pasarela: el pago anterior vence y nace otro pendiente en la misma venta. */
+  async function otroPago(c: Cobro, n: number): Promise<Cobro> {
+    await db.update(payment).set({ status: 'vencido', closedAt: NOW }).where(eq(payment.id, c.paymentId));
+    const referencia = `ch_${n}_${randomUUID().slice(0, 6)}`;
+    const paymentId = await pagoPendienteDePrueba(db, { saleId: c.saleId, amountCents: c.totalCents, referencia, now: NOW });
+    return { ...c, paymentId, referencia };
+  }
+  const estadoDe = async (id: string) => (await db.select({ status: payment.status }).from(payment).where(eq(payment.id, id)))[0]?.status;
+
+  it('la consulta lo ve, «Intentar otra vez» vence el pago y luego llega su aviso: cuenta 1', async () => {
+    const c = await abierta();
+    expect((await consulta(c, 'cargo_1')).r).toEqual({ tipo: 'no_pagado', rechazo: 'fondos', vivo: true });
+    expect(await cuantos()).toBe(1);
+    await otroPago(c, 2);
+    expect(await aplicar(rechazo(c, 'cargo_1'))).toEqual({ result: 'ignorado', note: NOTAS_AVISO.noPendiente, paymentId: c.paymentId });
+    expect(await cuantos()).toBe(1);
+  });
+
+  it('el aviso llega primero y luego la consulta lo ve: cuenta 1', async () => {
+    const c = await abierta();
+    expect(await aplicar(rechazo(c, 'cargo_1'))).toEqual({ result: 'aplicado', paymentId: c.paymentId });
+    await consulta(c, 'cargo_1');
+    expect(await cuantos()).toBe(1);
+    expect(await pagos()).toMatchObject([{ status: 'pendiente', failureCode: 'fondos', gatewayState: 'rechazado' }]);
+  });
+
+  it('dos intentos distintos del mismo pago (reintento en el mismo cobro) cuentan 2', async () => {
+    const c = await abierta();
+    await aplicar(rechazo(c, 'cargo_1'));
+    await consulta(c, 'cargo_2');
+    await aplicar(rechazo(c, 'cargo_2'));
+    expect(await cuantos()).toBe(2);
+  });
+
+  it('la consulta repetida del mismo rechazo cuenta 1, también sin intento', async () => {
+    const c = await abierta();
+    await consulta(c, null);
+    await consulta(c, null);
+    expect(await cuantos()).toBe(1);
+  });
+
+  it.each([
+    ['charge.declined y luego order.declined', ['cobro.rechazado', 'cobro.fallido']],
+    ['order.declined y luego charge.declined', ['cobro.fallido', 'cobro.rechazado']],
+  ] as const)('duda 6: %s del mismo cargo cuentan 1', async (_, tipos) => {
+    const c = await abierta();
+    for (const tipo of tipos) await aplicar(avisoDe({ tipo, referencia: c.referencia, pagoId: c.paymentId, codigoFallo: 'fondos', intento: 'cargo_1' }));
+    expect(await cuantos()).toBe(1);
+    expect(await pagos()).toMatchObject([{ status: 'fallido' }]);
+  });
+
+  it('caso mixto: rechazos vistos por la consulta y por el aviso, cada uno repetido por el otro lado, llegan al quinto por aviso', async () => {
+    let c = await abierta();
+    await consulta(c, 'a1'); // 1: la consulta primero…
+    const segundo = await otroPago(c, 2);
+    await aplicar(rechazo(c, 'a1')); // …y su aviso tarde, ya vencido
+    c = segundo;
+    await aplicar(rechazo(c, 'a2')); // 2: el aviso primero…
+    await consulta(c, 'a2'); // …y la consulta después
+    c = await otroPago(c, 3);
+    await consulta(c, 'a3'); // 3
+    c = await otroPago(c, 4);
+    await aplicar(rechazo(c, 'a4')); // 4
+    expect(await cuantos()).toBe(4);
+    c = await otroPago(c, 5);
+    expect(await aplicar(rechazo(c, 'a5'))).toEqual({ result: 'aplicado', paymentId: c.paymentId, porCancelar: [c.paymentId] });
+    expect(await estadoDe(c.paymentId)).toBe('vencido');
+    expect(await cuantos()).toBe(TOPE);
+  });
+
+  it('caso mixto: el quinto lo ve la consulta: vence el pago y cancela su cobro, como el aviso', async () => {
+    let c = await abierta();
+    for (let i = 1; i < TOPE; i++) {
+      if (i % 2) await consulta(c, `b${i}`);
+      else await aplicar(rechazo(c, `b${i}`));
+      c = await otroPago(c, i + 1);
+    }
+    expect(await cuantos()).toBe(TOPE - 1);
+    const { r, conductor } = await consulta(c, `b${TOPE}`);
+    expect(r).toEqual({ tipo: 'no_pagado', rechazo: 'fondos', vivo: false });
+    expect(await pagos()).toMatchObject(expect.arrayContaining([expect.objectContaining({ id: c.paymentId, status: 'vencido', failureCode: 'fondos', gatewayState: 'rechazado' })]));
+    expect(conductor.cancelarCobro).toHaveBeenCalledWith(c.referencia);
+    expect(await cuantos()).toBe(TOPE);
+    // Su aviso tardío ya no cuenta otra vez.
+    expect(await aplicar(rechazo(c, `b${TOPE}`))).toMatchObject({ result: 'ignorado' });
+    expect(await cuantos()).toBe(TOPE);
+  });
+
+  it('un rechazo sobre un pago ya pagado no cuenta (carrera 4), aunque traiga su intento', async () => {
+    const c = await abierta();
+    await aplicar(pagado(c), confirma(c));
+    expect(await aplicar(rechazo(c, 'cargo_1'), null, LUEGO)).toMatchObject({ result: 'ignorado' });
+    expect(await cuantos()).toBe(0);
   });
 });
