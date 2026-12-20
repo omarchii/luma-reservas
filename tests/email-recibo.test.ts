@@ -37,6 +37,7 @@ const DATOS = {
   emitido: new Date('2026-11-30T14:12:00Z'),
   clases: 12,
   vigenciaDias: 30,
+  entregado: true,
 };
 const armar = armarCorreoRecibo(base);
 
@@ -175,6 +176,20 @@ describe('lo que el dibujo no trae (respuesta 1 del usuario: se quita la frase, 
     expect(m.html).not.toContain('Pagaste con');
     expect(m.text).not.toContain('Pagaste con');
     expect(m.text).not.toContain('Tarjeta terminada');
+  });
+
+  it('una hora de otro día no se escribe: con el recibo del 30 y las 00:10 del 1, solo «30 nov 2026»', () => {
+    const m = armar({ ...DATOS, emitido: new Date('2026-12-01T05:10:00Z') });
+    expect(m.text).toContain('Fecha: 30 nov 2026');
+    expect(m.text).not.toContain('12:10 AM');
+    expect(m.text).not.toContain('1 dic');
+  });
+
+  it('sin entregar (el renglón sin paquete): sin «Ya tienes tus 12 clases»', () => {
+    const m = armar({ ...DATOS, entregado: false });
+    expect(m.html).not.toContain('Gracias por tu compra');
+    expect(m.text).not.toContain('Ya tienes tus');
+    expect(m.subject).toBe('Tu recibo de LÜMA: 12 clases');
   });
 
   it('sin vigencia guardada: sin el renglón «Vigencia»', () => {

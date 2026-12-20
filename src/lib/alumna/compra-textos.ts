@@ -510,13 +510,11 @@ export const PDF_RECIBO = {
 export const CORREO_RECIBO = {
   /** Sin número (Ilimitado), null: no tiene dibujo. */
   asunto: (clases: number | null) => (clases === null ? null : `Tu recibo de LÜMA: ${clasesDe(clases)}`),
-  etiqueta: 'Tu compra',
   titulo: 'Tu recibo',
   /** Con una clase o el Ilimitado, null: no tiene dibujo. */
   gracias: (nombre: string, clases: number | null) => (varias(clases) ? `Gracias por tu compra, ${nombre}. Ya tienes tus ${clases} clases.` : null),
   renglones: { folio: 'Folio', fecha: 'Fecha', paquete: 'Paquete', vigencia: 'Vigencia', pagaste: 'Pagaste con', total: 'Total' },
   verlo: { antes: 'Lo puedes ver y descargar cuando quieras en ', liga: 'Pagos y recibos', despues: '.' },
-  pie: 'Recibes este correo porque compraste un paquete en LÜMA Pilates. Este recibo no es una factura.',
 } as const;
 
 /* ============================== P5 · Los tres avisos de la compra ============================== */

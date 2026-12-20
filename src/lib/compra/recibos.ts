@@ -196,7 +196,11 @@ export type ReciboParaAlumna = {
   devoluciones: ReciboSnapshot[];
   /** Cuándo se emitió cada comprobante de `devoluciones`, en el mismo orden (el recibo dice la hora: «5 ago 2026, 10:15 AM»). */
   devolucionesEmitido: Date[];
-  /** Cuándo se emitió (la foto solo guarda el día; el recibo dice también la hora: «30 nov 2026, 9:12 AM»). */
+  /**
+   * La hora del recibo («30 nov 2026, 9:12 AM»; la foto solo guarda el día): la del cobro (`sale.paid_at`, de donde sale el
+   * día de la foto) y, sin ella, la de emisión (`issued_at`, que por la pasarela es la del aviso y puede caer en otro día).
+   * Las piezas solo la escriben si cae en el día de la foto (`horaDelRecibo`).
+   */
   emitido: Date;
   /**
    * «Vigencia · 30 días» (T5, paso 1): de la copia del paquete en el renglón de la venta (`sale_line.validity_days`, la que
@@ -214,7 +218,7 @@ export type ReciboParaAlumna = {
  * da 404. Uno sustituido dice cuál lo reemplazó solo si la venta nueva es de la misma alumna; si no, `cancelado` y nada más.
  */
 export async function reciboDeAlumna(db: DbOrTx, studentId: string, saleId: string): Promise<ReciboParaAlumna | null> {
-  const [v] = await db.select({ replacedBy: sale.replacedBy }).from(sale).where(and(eq(sale.id, saleId), eq(sale.studentId, studentId)));
+  const [v] = await db.select({ replacedBy: sale.replacedBy, paidAt: sale.paidAt }).from(sale).where(and(eq(sale.id, saleId), eq(sale.studentId, studentId)));
   if (!v) return null;
   const [r] = await db
     .select({ id: receipt.id, status: receipt.status, snapshot: receipt.snapshot, issuedAt: receipt.issuedAt })
@@ -247,7 +251,7 @@ export async function reciboDeAlumna(db: DbOrTx, studentId: string, saleId: stri
     .limit(1);
   return {
     saleId,
-    emitido: r.issuedAt,
+    emitido: v.paidAt ?? r.issuedAt,
     vigenciaDias: sinDatos ? null : (linea?.dias ?? null),
     clases: sinDatos ? null : (linea?.clases ?? null),
     reemplazaA: viejo ? formatoFolio(viejo.prefix, viejo.number) : null,

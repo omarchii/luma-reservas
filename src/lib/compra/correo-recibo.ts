@@ -9,8 +9,8 @@ import { AlreadySentError, type EmailMessage } from '@/lib/email/drivers';
 
 /**
  * Arma el correo de un recibo. El texto es del dibujo (hueco H5): aquí solo se recibe. Lo que la foto del recibo no guarda y
- * el dibujo sí dice (T7): `nombre` (el nombre de la cuenta, para el saludo), `emitido` (la hora en que se emitió: la foto
- * solo guarda el día), y del primer renglón de la venta (`sale_line`, la copia del paquete) `clases` (null: Ilimitado) y
+ * el dibujo sí dice (T7): `nombre` (el nombre de la cuenta, para el saludo), `emitido` (la hora del cobro, `sale.paid_at`, o
+ * sin ella la de emisión: la foto solo guarda el día, y la pieza solo escribe la hora si cae en ese día), y del primer renglón de la venta (`sale_line`, la copia del paquete) `clases` (null: Ilimitado) y
  * `vigenciaDias` (null: la venta no tiene renglón). Igual que el recibo de la app (`reciboDeAlumna`).
  */
 export type ArmarCorreoRecibo = (r: {
@@ -21,6 +21,8 @@ export type ArmarCorreoRecibo = (r: {
   emitido: Date;
   clases: number | null;
   vigenciaDias: number | null;
+  /** Si el renglón de la venta se entregó (`sale_line.package_id`); sin entregar (`delivery_issue`), sin «Ya tienes tus N clases». */
+  entregado: boolean;
 }) => EmailMessage;
 /** Spec 3b, §8: después de la primera falla, tres intentos más en 24 horas (a los 30 min, a las 3 h y a las 12 h). */
 export const ESPERAS_CORREO_MIN = [30, 180, 720] as const;
@@ -113,7 +115,7 @@ export async function mandarRecibosPendientes(
       // Ya la tomó otra vuelta, ya salió o ya no le toca.
       if (!f || !f.saleId) return null;
       const [cuenta] = await tx
-        .select({ email: student.email, nombre: student.name })
+        .select({ email: student.email, nombre: student.name, pagada: sale.paidAt })
         .from(sale)
         .innerJoin(student, eq(student.id, sale.studentId))
         .where(eq(sale.id, f.saleId));
@@ -131,7 +133,7 @@ export async function mandarRecibosPendientes(
         .set({ emailAttempts: intentos, emailNextTryAt: new Date(horaDeLaVuelta(now, t0).getTime() + APARTADO_CORREO_MIN * 60_000) })
         .where(eq(receipt.id, id));
       const [linea] = await tx
-        .select({ clases: saleLine.classes, dias: saleLine.validityDays })
+        .select({ clases: saleLine.classes, dias: saleLine.validityDays, paquete: saleLine.packageId })
         .from(saleLine)
         .where(eq(saleLine.saleId, f.saleId))
         .orderBy(asc(saleLine.position))
@@ -141,9 +143,11 @@ export async function mandarRecibosPendientes(
         snapshot,
         correo: cuenta.email,
         nombre: cuenta.nombre,
-        emitido: f.emitido,
+        // La hora del cobro (de ahí sale el día de la foto); sin ella, la de emisión (la del aviso, que puede ser de otro día).
+        emitido: cuenta.pagada ?? f.emitido,
         clases: linea?.clases ?? null,
         vigenciaDias: linea?.dias ?? null,
+        entregado: !!linea?.paquete,
         intentos,
       };
     });
@@ -152,8 +156,8 @@ export async function mandarRecibosPendientes(
     // 2. Mandarlo, sin transacción abierta.
     let salio: boolean;
     try {
-      const { snapshot, correo, nombre, emitido, clases, vigenciaDias } = tomado;
-      const msg = o.armar({ snapshot, correo, nombre, emitido, clases, vigenciaDias, liga: `${origen}/cuenta/pagos/${tomado.saleId}` });
+      const { snapshot, correo, nombre, emitido, clases, vigenciaDias, entregado } = tomado;
+      const msg = o.armar({ snapshot, correo, nombre, emitido, clases, vigenciaDias, entregado, liga: `${origen}/cuenta/pagos/${tomado.saleId}` });
       await enviar({ ...msg, idempotencyKey: `recibo:${id}` });
       salio = true;
     } catch (e) {

@@ -4,7 +4,7 @@ import { ET } from '@/components/alumna/et';
 import { RECIBO } from '@/lib/alumna/compra-textos';
 import type { ReciboParaAlumna } from '@/lib/compra/recibos';
 import { cn } from '@/lib/utils';
-import { conCentavos, fechaYHora } from './formato';
+import { conCentavos, fechaDelRecibo } from './formato';
 
 /*
  * P3 · El recibo (T5). Valores de `mas-3e-p.css` (`.gp-rc` y lo suyo). Se pinta con lo que guardó el recibo ese día
@@ -64,7 +64,8 @@ export function ReciboVista({ r, factura }: { r: ReciboParaAlumna; factura: stri
         ) : null}
         <Renglones
           filas={[
-            [R.fecha, fechaYHora(r.emitido)],
+            // La hora solo si cae en el día que guardó el recibo; si no, solo el día.
+            [R.fecha, fechaDelRecibo(s.fecha, r.emitido)],
             [R.paquete, paquete],
             [R.vigencia, r.vigenciaDias === null ? null : RECIBO.vigencia(r.vigenciaDias)],
             // Cómo pagó (R17): con más de una forma, o una sin texto aprobado, el renglón no sale.
@@ -89,7 +90,7 @@ export function ReciboVista({ r, factura }: { r: ReciboParaAlumna; factura: stri
             <Renglones
               filas={[
                 [RECIBO.devolucion.folio, d.folio],
-                [RECIBO.devolucion.fecha, r.devolucionesEmitido[i] ? fechaYHora(r.devolucionesEmitido[i]) : null],
+                [RECIBO.devolucion.fecha, fechaDelRecibo(d.fecha, r.devolucionesEmitido[i])],
                 [RECIBO.devolucion.devolvimos, `${conCentavos(d.totalCents)} ${R.moneda}`],
                 [RECIBO.devolucion.regreso, RECIBO.forma(d.pagos)],
               ]}

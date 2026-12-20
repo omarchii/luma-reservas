@@ -536,6 +536,9 @@ describe('recibos (spec 3b §8; plan de la compra, T7)', () => {
     expect(recibos).toHaveLength(1);
     expect(recibos[0]).toMatchObject({ to: `${ana}@prueba.mx`, subject: 'Tu recibo de LÜMA: 12 clases' });
     expect(recibos[0].html).toContain('Gracias por tu compra, Ana. Ya tienes tus 12 clases.');
+    // La fecha (con la hora del cobro, del mismo día) y la vigencia de la copia del paquete llegan al correo.
+    expect(recibos[0].text).toContain('Fecha: 23 nov 2026, 10:00 AM');
+    expect(recibos[0].text).toContain('Vigencia: 30 días');
     expect(recibos[0].html).toContain('/correo/logo-carbon.png');
     expect(recibos[0].text).toContain(`/cuenta/pagos/${c.saleId}`);
     expect((await runPagosTick(db, min(2))).recibos).toBe(0);

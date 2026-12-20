@@ -377,14 +377,15 @@ describe('el PDF y el correo del recibo (P4)', () => {
   it('correo (sin «¿Algo no cuadra?»: respuesta 4)', () => {
     expect(CORREO_RECIBO.asunto(12)).toBe('Tu recibo de LÜMA: 12 clases');
     expect(CORREO_RECIBO.titulo).toBe('Tu recibo');
-    expect(CORREO_RECIBO.etiqueta).toBe('Tu compra');
+    // La etiqueta y el pie no los usa el correo (El boleto no los lleva; el pie traía frases de `LO_QUE_SALE`).
+    expect(CORREO_RECIBO).not.toHaveProperty('etiqueta');
+    expect(CORREO_RECIBO).not.toHaveProperty('pie');
     expect(CORREO_RECIBO.asunto(1)).toBe('Tu recibo de LÜMA: 1 clase');
     expect(CORREO_RECIBO.asunto(null)).toBeNull();
     expect(CORREO_RECIBO.gracias('Sofía', 12)).toBe('Gracias por tu compra, Sofía. Ya tienes tus 12 clases.');
     expect(CORREO_RECIBO.gracias('Sofía', 1)).toBeNull();
     expect(CORREO_RECIBO.gracias('Sofía', null)).toBeNull();
     expect(CORREO_RECIBO.verlo).toEqual({ antes: 'Lo puedes ver y descargar cuando quieras en ', liga: 'Pagos y recibos', despues: '.' });
-    expect(CORREO_RECIBO.pie).toBe('Recibes este correo porque compraste un paquete en LÜMA Pilates. Este recibo no es una factura.');
     expect(JSON.stringify(CORREO_RECIBO)).not.toContain('no cuadra');
   });
 });

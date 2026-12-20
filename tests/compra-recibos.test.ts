@@ -321,6 +321,26 @@ describe('mandarRecibosPendientes (spec 3b, §8)', () => {
     );
     expect(await mandarRecibosPendientes(db, min(2), { armar, enviar })).toEqual({ mandados: 0, fallidos: 0 });
   });
+  // Revisión de T7: el día de la foto es el del cobro (`paid_at`) y el aviso puede llegar al día siguiente: la hora que llega
+  // a la pieza es la del cobro, no la del aviso (si no, diría «1 dic, 12:10 AM» con fecha del 30 nov).
+  it('un cobro de las 23:50 avisado a las 00:10: la hora que llega es la del cobro; y dice si se entregó', async () => {
+    const c = await compraDePrueba(db, { studentId: ana, typeKey: '12', now: at('2026-11-30', '23:45') });
+    expect(await pagarCompraDePrueba(db, c, at('2026-11-30', '23:50'), at('2026-12-01', '00:10'))).toMatchObject({ result: 'aplicado' });
+    const r = await reciboDeAlumna(db, ana, c.saleId);
+    expect(r?.snapshot?.fecha).toBe('2026-11-30');
+    expect(r?.emitido).toEqual(at('2026-11-30', '23:50'));
+    const visto = vi.fn(armar);
+    expect(await mandarRecibosPendientes(db, at('2026-12-01', '00:11'), { armar: visto, enviar: vi.fn(async () => {}) })).toEqual({ mandados: 1, fallidos: 0 });
+    expect(visto).toHaveBeenCalledWith(expect.objectContaining({ emitido: at('2026-11-30', '23:50'), entregado: true, clases: 12, vigenciaDias: 30 }));
+  });
+  it('sin entregar (la muestra de quien ya tomó una): el correo llega con `entregado: false`', async () => {
+    await grantPackage(db, SISTEMA, { studentId: ana, typeKey: 'muestra' }, min(-60));
+    const c = await compraDePrueba(db, { studentId: ana, typeKey: 'muestra', now: NOW });
+    expect(await pagarCompraDePrueba(db, c, NOW)).toMatchObject({ result: 'aplicado' });
+    const visto = vi.fn(armar);
+    await mandarRecibosPendientes(db, min(1), { armar: visto, enviar: vi.fn(async () => {}) });
+    expect(visto).toHaveBeenCalledWith(expect.objectContaining({ entregado: false }));
+  });
   it('las ventas de caja no mandan correo', async () => {
     // Con su recibo: la venta de caja sí lo tiene, y aun así no sale por correo.
     await ventaDeCajaDePrueba(db, { studentId: ana, typeKey: '12', conRecibo: true, now: NOW });

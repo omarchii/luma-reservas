@@ -179,6 +179,12 @@ describe('El recibo (P3)', () => {
     expect(h).not.toContain('no es una factura');
   });
 
+  it('una hora de otro día no se escribe: con el recibo del 30 y las 00:10 del 1, solo «30 nov 2026»', () => {
+    const h = texto(rec(recibo({ emitido: new Date('2026-12-01T05:10:00Z') })));
+    expect(h).toContain('Fecha30 nov 2026');
+    expect(h).not.toContain('12:10 AM');
+  });
+
   it('razón social y RFC solo si el ajuste los tenía', () => {
     expect(rec(recibo())).not.toContain('RFC');
     const h = rec(recibo({ snapshot: snap({ estudio: { nombre: 'LÜMA Pilates', direccion: 'Av. Bonampak 77', razonSocial: 'Luma SA de CV', rfc: 'LUM010101AAA' } }) }));
@@ -199,7 +205,7 @@ describe('El recibo (P3)', () => {
   });
 
   it('con devolución: sale dentro del recibo, con su folio, fecha y hora, monto y a dónde regresó; el total no se tacha', () => {
-    const dev = snap({ tipo: 'devolucion', folio: 'D-2026-00003', fecha: '2026-11-30', pagos: [{ forma: 'pasarela', montoCents: 210_000, marca: 'visa', ultimos4: '4242', cartera: null, meses: null }], devuelveDe: 'R-2026-00128' } as Partial<ReciboSnapshot>);
+    const dev = snap({ tipo: 'devolucion', folio: 'D-2026-00003', fecha: '2026-12-02', pagos: [{ forma: 'pasarela', montoCents: 210_000, marca: 'visa', ultimos4: '4242', cartera: null, meses: null }], devuelveDe: 'R-2026-00128' } as Partial<ReciboSnapshot>);
     const h = rec(recibo({ devoluciones: [dev], devolucionesEmitido: [new Date('2026-12-02T15:15:00Z')] }));
     expect(h).toContain('Devolución');
     expect(h).toContain('D-2026-00003');
