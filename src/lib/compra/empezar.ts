@@ -228,8 +228,10 @@ async function preguntarPorLaAnterior(
   const vencidos = await vencidosSinConfirmar(db, saleId);
   const queda = (resultado: CompraEmpezada | null, pagoConsultado: string | null) => ({ resultado, pagoConsultado, vencidosConsultados: vencidos });
   // Primero los vencidos sin confirmar (revisión de K2, decisiones 14 y 15), cada uno con `consultarVencido`, que cancela
-  // su cobro si sigue vivo allá **antes** de que esta compra pueda salir por cualquier otro lado (la consulta le borra la
-  // marca: si no se cancelara aquí, nadie lo volvería a cancelar). Pagado, la lleva ahí; sin confirmar (en proceso, sin
+  // su cobro si sigue vivo allá **antes** de que esta compra pueda salir por cualquier otro lado, para que la compra nueva
+  // no conviva con un cobro viejo vivo. Su marca de «sin confirmar» se queda hasta una cancelación confirmada (decisión 16:
+  // `consultarPago` no se la quita a un vencido vivo; solo `consultarVencido`, tras un true de `cancelarCobroDe`), así que
+  // si aquí no se cancela, `seguimiento` lo sigue. Pagado, la lleva ahí; sin confirmar (en proceso, sin
   // respuesta, la cancelación sin confirmar, o sin poder preguntar), no se sabe si se cobró y no se cancela la compra.
   // Solo cancelado o ya muerto deja seguir.
   for (const id of vencidos) {
