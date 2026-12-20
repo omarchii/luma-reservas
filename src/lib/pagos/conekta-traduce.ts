@@ -75,10 +75,23 @@ const cargoEnCurso = (c: Obj) => cargoVivo(c) && !COBRADOS.has(String(c.status))
 const YA_PAGADA = new Set(['paid', 'partially_refunded', 'refunded', 'charged_back']);
 const MUERTA = new Set(['canceled', 'voided', 'declined']);
 
-function cargosDe(orden: Obj): Obj[] {
-  const data = obj(orden.charges)?.data;
-  return Array.isArray(data) ? data.map(obj).filter((c): c is Obj => c !== null) : [];
+/**
+ * Los cargos de la orden y si la lista está **completa**. Ninguna fuente dice que la orden (en `GET /orders/{id}` o en un
+ * aviso `order.*`) traiga `charges.data` completo, ni cuántos cargos trae como máximo (plan, «No se sabe»). Completa solo
+ * con `data` como lista, `has_more: false` (como el ejemplo de docs/order, 2026-11-26) y todos sus cargos legibles; sin
+ * lista, con `has_more: true` o sin él, **no se sabe** si hay un cargo vivo fuera de lo que vino, y eso cuenta como un
+ * cargo vivo: nunca «no se cobró» con una lista que no se sabe entera (decisión 9 de la sesión 2, segunda revisión de Q1).
+ * Sin fuente: Q4a mira qué trae la orden de verdad, en la consulta y en el aviso.
+ */
+function cargosDe(orden: Obj): { cargos: Obj[]; completa: boolean } {
+  const lista = obj(orden.charges);
+  const data = lista?.data;
+  if (!Array.isArray(data)) return { cargos: [], completa: false };
+  const cargos = data.map(obj).filter((c): c is Obj => c !== null);
+  return { cargos, completa: lista?.has_more === false && cargos.length === data.length };
 }
+/** Hay un cargo que cobró o puede cobrar, o no se sabe porque la lista no está completa. */
+const hayVivo = ({ cargos, completa }: { cargos: Obj[]; completa: boolean }) => !completa || cargos.some(cargoVivo);
 /**
  * El cargo más nuevo por `created_at`; sin horas, el primero de la lista. En qué orden da Conekta los cargos no se sabe
  * (no está escrito; se prueba en Q4a).
@@ -113,29 +126,32 @@ const NO_EXISTE: EstadoCobro = { estado: 'no_existe', referencia: null, montoCen
 
 /**
  * Una orden de Conekta (`GET /orders/{id}`), como la entiende el 3a. En orden, gana el primero que se cumple:
- * pagada (también devuelta o con contracargo: el cobro sí pasó) → **un cargo pagado o en curso con la orden sin pagar: en
- * proceso, aunque la orden diga vencida o cancelada** (si una orden así recibe una autorización tardía, no se sabe:
- * investigación, renglón 339; revisión «Dinero: nunca suponer», hallazgo 4) → vencida → cancelada, anulada o rechazada → sin cargos
+ * pagada (también devuelta o con contracargo: el cobro sí pasó) → **un cargo pagado o en curso con la orden sin pagar, o
+ * una lista de cargos que no se sabe entera (`cargosDe`): en proceso, aunque la orden diga vencida o cancelada** (si una
+ * orden así recibe una autorización tardía, no se sabe: investigación, renglón 339; revisión «Dinero: nunca suponer»,
+ * hallazgo 4) → vencida → cancelada, anulada o rechazada → sin cargos
  * (pendiente solo con `pending_payment`: nadie ha intentado pagar; con otro estado o sin él, en proceso) → con el último cargo rechazado (pendiente con su motivo: el checkout sigue vivo)
  * → cualquier otra cosa con cargos (en proceso: nunca se dice «no se cobró» sin saberlo).
  * **Todo depende de que `GET /orders/{id}` traiga `charges.data`** (revisión, hallazgo 22; la investigación lo cita de
  * getcharges, no de la orden). Q4a lo anota en su prueba de contrato y consulta una orden a media verificación del banco,
  * que debe dar `en_proceso`. Si los cargos no vienen dentro de la orden, Q2 suma la consulta de los cargos de esa orden
- * (getcharges) antes de traducir, con su prueba, y Q4a se repite: sin eso, una orden en verificación saldría `pendiente`,
- * el reloj no esperaría (`reloj.ts:86`) y el pago entraría tarde y sin `cobradoEn`.
+ * (getcharges) antes de traducir, con su prueba, y Q4a se repite: sin la lista, toda orden sin pagar sale `en_proceso`
+ * (del lado seguro, pero nunca vencería ni fallaría sola y se quedaría esperando la consulta).
  */
 export function estadoDeOrden(orden: unknown): EstadoCobro {
   const o = obj(orden);
   const referencia = texto(o?.id);
   if (!o || !referencia) return { ...NO_EXISTE };
-  const cargos = cargosDe(o);
+  const lista = cargosDe(o);
+  const { cargos } = lista;
   const status = o.payment_status;
   const pagado = cargos.find((c) => c.status === 'paid') ?? null;
   const ultimo = ultimoDe(cargos);
   const base = { referencia, montoCents: entero(o.amount), moneda: monedaDe(o.currency), detalle: null, cobradoEn: null, codigoFallo: null };
+  // Pagada lo dice la orden, no la lista: sin lista sale pagado sin tarjeta ni hora (no mueve dinero de más).
   if (YA_PAGADA.has(String(status))) return { ...base, estado: 'pagado', detalle: detalleDe(pagado ?? ultimo), cobradoEn: hora(pagado?.paid_at) };
-  const vivo = cargos.find(cargoVivo);
-  if (vivo) return { ...base, estado: 'en_proceso', detalle: detalleDe(vivo) };
+  // Sin lista completa, no se sabe si hay un cargo vivo: en proceso (nunca vencido, fallido ni pendiente; `cargosDe`).
+  if (hayVivo(lista)) return { ...base, estado: 'en_proceso', detalle: detalleDe(cargos.find(cargoVivo) ?? null) };
   if (status === 'expired') return { ...base, estado: 'vencido' };
   if (MUERTA.has(String(status))) return { ...base, estado: 'fallido', detalle: detalleDe(ultimo), codigoFallo: motivoDeOrden(cargos, status) };
   // Sin cargos, solo `pending_payment` dice que nadie ha intentado pagar. Un estado desconocido o ausente no lo dice:
@@ -168,31 +184,34 @@ export function avisoDeConekta(evento: unknown): AvisoNormalizado {
   if (!dato) return aviso;
 
   if (tipo.startsWith('order.')) {
-    const cargos = cargosDe(dato);
+    const lista = cargosDe(dato);
+    const { cargos } = lista;
     const deOrden = { ...aviso, referencia: texto(dato.id), pagoId: pagoIdDe(dato), montoCents: entero(dato.amount), moneda: monedaDe(dato.currency) };
     switch (tipo) {
       case 'order.paid': {
+        // Pagada lo dice la orden: sin lista, cobro.pagado sin tarjeta ni hora (la lista solo da esos detalles).
         const pagado = cargos.find((c) => c.status === 'paid') ?? ultimoDe(cargos);
         return { ...deOrden, tipo: 'cobro.pagado', detalle: detalleDe(pagado), cobradoEn: hora(pagado?.paid_at) };
       }
       case 'order.pending_payment':
         // Así nace toda orden: sin un cargo en curso, nadie ha pagado todavía y no mueve dinero (si diera «en proceso», la
-        // pantalla saldría «Confirmando» sin que ella haya pagado; plan, Cambios al contrato, 4).
+        // pantalla saldría «Confirmando» sin que ella haya pagado; plan, Cambios al contrato, 4). Sin lista completa también:
+        // no mover dinero no cierra nada, y el cargo que no vino llega por su propio aviso o por la consulta.
         return cargos.some(cargoEnCurso) ? { ...deOrden, tipo: 'cobro.en_proceso' } : { ...deOrden, mueveDinero: false };
       case 'order.under_fraud_review': {
         // docs/order (2026-11-26) lo nombra; la investigación no (hallazgo 7). Con un cargo vivo, en proceso; sin él, `otro`
-        // que mueve dinero y va a «Por revisar»: nunca se ignora en silencio (revisión aparte de Q1, punto 2).
-        const vivo = cargos.find(cargoVivo);
-        return vivo ? { ...deOrden, tipo: 'cobro.en_proceso', detalle: detalleDe(vivo) } : deOrden;
+        // que mueve dinero y va a «Por revisar»: nunca se ignora en silencio (revisión aparte de Q1, punto 2). Sin lista
+        // completa, como con un cargo vivo (`cargosDe`).
+        return hayVivo(lista) ? { ...deOrden, tipo: 'cobro.en_proceso', detalle: detalleDe(cargos.find(cargoVivo) ?? null) } : deOrden;
       }
       case 'order.declined':
       case 'order.canceled':
       case 'order.voided':
       case 'order.expired': {
         // Un cargo que cobró o puede cobrar gana a una orden que dice muerta (hallazgo 4, como `estadoDeOrden`): el 3a aplica
-        // cobro.fallido y cobro.vencido sin consultar y cerraría el pago (revisión aparte de Q1, punto 1).
-        const vivo = cargos.find(cargoVivo);
-        if (vivo) return { ...deOrden, tipo: 'cobro.en_proceso', detalle: detalleDe(vivo) };
+        // cobro.fallido y cobro.vencido sin consultar y cerraría el pago (revisión aparte de Q1, punto 1). Sin lista
+        // completa no se sabe si hay uno: cuenta como vivo (`cargosDe`; decisión 9 de la sesión 2).
+        if (hayVivo(lista)) return { ...deOrden, tipo: 'cobro.en_proceso', detalle: detalleDe(cargos.find(cargoVivo) ?? null) };
         if (tipo === 'order.expired') return { ...deOrden, tipo: 'cobro.vencido' };
         return { ...deOrden, tipo: 'cobro.fallido', detalle: detalleDe(ultimoDe(cargos)), codigoFallo: motivoDeOrden(cargos, dato.payment_status) };
       }

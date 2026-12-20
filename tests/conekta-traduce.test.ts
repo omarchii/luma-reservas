@@ -144,6 +144,36 @@ describe('estadoDeOrden (investigación, renglón 11)', () => {
     const raro = estadoDeOrden(orden({ payment_status: 'paid', amount: 12.5 }, [cargo({ payment_method: { brand: 'visa', last4: '42', name: 'Ana' }, paid_at: 'ayer' })]));
     expect(raro).toMatchObject({ montoCents: null, detalle: { marca: 'visa' }, cobradoEn: null });
   });
+
+  // Decisión 9 de la sesión 2 (segunda revisión de Q1): ninguna fuente dice que la orden traiga `charges.data` completo
+  // (plan, «No se sabe»: cuántos cargos trae como máximo). Sin lista, o con la lista cortada, no se sabe: cuenta como vivo.
+  it('sin lista de cargos o con la lista cortada no se sabe: en_proceso, aunque la orden diga vencida, cancelada o rechazada', () => {
+    const rechazado = cargo({ status: 'declined', paid_at: null, failure_code: 'card_declined' });
+    const listas: [string, unknown][] = [
+      ['sin charges', undefined],
+      ['charges null', null],
+      ['sin data', { object: 'list', has_more: false }],
+      ['data que no es lista', { object: 'list', has_more: false, data: 'x' }],
+      ['cortada', { object: 'list', has_more: true, data: [] }],
+      ['cortada con un rechazado', { object: 'list', has_more: true, data: [rechazado] }],
+      ['sin has_more', { object: 'list', data: [rechazado] }],
+      ['un cargo que no se entiende', { object: 'list', has_more: false, data: [rechazado, 'raro'] }],
+    ];
+    for (const [nombre, charges] of listas) {
+      for (const s of ['expired', 'canceled', 'voided', 'declined', 'pending_payment', undefined]) {
+        expect(estadoDeOrden(orden({ payment_status: s, charges })), `${nombre}, ${s}`).toMatchObject({ estado: 'en_proceso', codigoFallo: null });
+      }
+    }
+  });
+
+  it('pagada sin lista de cargos: pagado, porque lo dice la orden, sin tarjeta ni hora', () => {
+    expect(estadoDeOrden(orden({ payment_status: 'paid', charges: undefined }))).toMatchObject({ estado: 'pagado', detalle: null, cobradoEn: null });
+  });
+
+  it('rechazada con un cargo vivo en segundo lugar: en_proceso (no basta mirar el primero)', () => {
+    const rechazado = cargo({ id: 'chr_0', status: 'declined', paid_at: null, failure_code: 'card_declined' });
+    expect(estadoDeOrden(orden({ payment_status: 'declined' }, [rechazado, cargo({ status: 'pending_confirmation', paid_at: null })]))).toMatchObject({ estado: 'en_proceso' });
+  });
 });
 
 describe('avisoDeConekta (investigación, renglón 12)', () => {
@@ -253,6 +283,38 @@ describe('avisoDeConekta (investigación, renglón 12)', () => {
     expect(() => avisoDeConekta({ type: 'order.paid', data: { object: orden() } })).toThrow(FirmaInvalidaError);
     expect(() => avisoDeConekta('no es un objeto')).toThrow(FirmaInvalidaError);
     expect(avisoDeConekta(evento('order.paid', orden({ payment_status: 'paid', metadata: { pago_id: 'no-es-uuid' } }, [cargo()])))).toMatchObject({ pagoId: null, referencia: 'ord_1' });
+  });
+
+  // Decisión 9 de la sesión 2 (segunda revisión de Q1): ninguna fuente dice que la orden de un aviso order.* traiga
+  // `charges.data` completo. Sin lista o con la lista cortada no se sabe si hay un cargo vivo: el 3a aplica cobro.fallido
+  // y cobro.vencido sin consultar y cerraría el pago.
+  it('expired, canceled, voided o declined sin lista de cargos o con la lista cortada: cobro.en_proceso', () => {
+    const rechazado = cargo({ status: 'declined', paid_at: null, failure_code: 'card_declined' });
+    const listas: unknown[] = [undefined, { object: 'list', has_more: true, data: [] }, { object: 'list', has_more: true, data: [rechazado] }, { object: 'list', data: [] }];
+    for (const t of ['order.expired', 'order.canceled', 'order.voided', 'order.declined']) {
+      for (const charges of listas) {
+        expect(avisoDeConekta(evento(t, orden({ payment_status: t.slice('order.'.length), charges }))), `${t}, ${JSON.stringify(charges)}`).toMatchObject({
+          tipo: 'cobro.en_proceso',
+          referencia: 'ord_1',
+          pagoId: PAGO,
+          codigoFallo: null,
+          mueveDinero: true,
+        });
+      }
+    }
+  });
+
+  it('order.declined con el cargo vivo en segundo lugar: cobro.en_proceso (no basta mirar el primero)', () => {
+    const rechazado = cargo({ id: 'chr_0', status: 'declined', paid_at: null, failure_code: 'card_declined' });
+    const vivo = cargo({ status: 'pending_confirmation', paid_at: null });
+    expect(avisoDeConekta(evento('order.declined', orden({ payment_status: 'declined' }, [rechazado, vivo])))).toMatchObject({ tipo: 'cobro.en_proceso', referencia: 'ord_1' });
+  });
+
+  it('las demás ramas sin lista: fraude en proceso; pending_payment sigue sin dinero; order.paid es pagado por la orden', () => {
+    expect(avisoDeConekta(evento('order.under_fraud_review', orden({ payment_status: 'pending_payment', charges: undefined })))).toMatchObject({ tipo: 'cobro.en_proceso', referencia: 'ord_1' });
+    expect(avisoDeConekta(evento('order.under_fraud_review', orden({ payment_status: 'pending_payment', charges: { object: 'list', has_more: true, data: [] } })))).toMatchObject({ tipo: 'cobro.en_proceso' });
+    expect(avisoDeConekta(evento('order.pending_payment', orden({ payment_status: 'pending_payment', charges: undefined })))).toMatchObject({ tipo: 'otro', mueveDinero: false });
+    expect(avisoDeConekta(evento('order.paid', orden({ payment_status: 'paid', charges: undefined })))).toMatchObject({ tipo: 'cobro.pagado', pagoId: PAGO, detalle: null, cobradoEn: null });
   });
 });
 
