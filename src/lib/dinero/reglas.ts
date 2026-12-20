@@ -38,6 +38,7 @@ const RFC = /^(?:[A-ZÑ&]{3,4}\d{6}[A-Z\d]{3})?$/;
  * 3a: en el 3a nadie las lee y el 3b las fija.
  */
 export const FORMAS_EN_LINEA = ['tarjeta', 'apple_pay', 'google_pay', 'spei'] as const;
+export type FormaEnLinea = (typeof FORMAS_EN_LINEA)[number];
 
 /* Los grupos, cada uno con sus campos. Aparte, para que `reglasDineroDe` pueda leerlos campo por campo. */
 
@@ -64,6 +65,11 @@ const cajaSchema = z.object({
   nombreTerminal: texto(0, 40, ''),
 });
 const enLineaSchema = z.object({
+  /**
+   * «Cobrar en línea» (spec 3b §10): arranca apagado y no se enciende sin una pasarela con llaves reales
+   * (`puedeEncenderCobros`). Apagado, nada de la compra se pinta y las compras abiertas terminan solas.
+   */
+  activo: z.boolean().default(false),
   formas: z.array(z.enum(FORMAS_EN_LINEA)).refine(sinRepetir).default(() => []),
   /** Cuánto espera una compra en línea; perder el lugar apartado no la cierra (spec 3b §5 y §10: de 15 a 60). */
   minutosCobro: int(15, 60, 30),

@@ -144,6 +144,17 @@ function sinLoQueYaVale(reglas: BookingRules, hoy: string): BookingRules {
 }
 
 /**
+ * Los minutos que espera una compra en línea, con la fila de `reglasDinero` bloqueada para compartir (spec 3b §10: el
+ * lugar apartado nunca dura más que la compra). El orden es el de `guardarCobroEnLinea`: primero `reglasReservas`, luego
+ * `reglasDinero`. Import tardío: `@/lib/dinero/reglas` importa `deepFreeze` de este archivo.
+ */
+async function minutosCobroVigentes(tx: Tx): Promise<number> {
+  const { DEFAULT_REGLAS_DINERO, REGLAS_DINERO_KEY, reglasDineroDe } = await import('@/lib/dinero/reglas');
+  const [row] = await tx.select({ value: setting.value }).from(setting).where(eq(setting.key, REGLAS_DINERO_KEY)).for('share');
+  return (row ? reglasDineroDe(row.value) : DEFAULT_REGLAS_DINERO).enLinea.minutosCobro;
+}
+
+/**
  * El único que escribe `reglasReservas` (Políticas y «cuántos días ven» del horario). Pone la fila si no hay, la
  * bloquea hasta el fin de la transacción (cada guardado escribe el objeto entero: sin el candado, dos a la vez se
  * borrarían su cambio), le pasa a `cambiar` lo guardado y escribe lo que devuelve sobre eso, validado todo junto.
@@ -165,6 +176,11 @@ export async function guardarReglasTx(
   if (!parte) return { antes, despues: antes, cambio: false };
   const r = bookingRulesSchema.safeParse({ ...antes, ...parte });
   if (!r.success) throw new UserFacingError('Revisa los datos.');
+  // Spec 3b §10: el lugar apartado nunca dura más que la compra. Solo si cambia: otra regla no choca con lo ya guardado.
+  // La clave es provisional hasta el dibujo de los ajustes (decisión 4, huecos H9 y H10).
+  if (r.data.minutosApartado !== antes.minutosApartado && r.data.minutosApartado > (await minutosCobroVigentes(tx))) {
+    throw new UserFacingError('minutos', 'minutosApartado');
+  }
   await tx
     .update(setting)
     .set({ value: r.data, version: sql`${setting.version} + 1`, updatedBy: por, updatedAt: now })

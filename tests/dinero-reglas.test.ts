@@ -13,7 +13,7 @@ describe('los ajustes del dinero (spec del dinero §13)', () => {
       iva: { modo: 'incluido', tasa: 16 },
       recibo: { prefijoPagos: 'L-', prefijoDevoluciones: 'D-', nombre: 'LÜMA Pilates', razonSocial: '', rfc: '' },
       caja: { formas: ['efectivo', 'terminal', 'transferencia'], nombreTerminal: '' },
-      enLinea: { formas: [], minutosCobro: 30 },
+      enLinea: { activo: false, formas: [], minutosCobro: 30 },
       linkHoras: 48,
       speiApartaMinutos: null,
       regaloDiasParaActivar: null,
@@ -98,5 +98,13 @@ describe('los ajustes del dinero (spec del dinero §13)', () => {
     await db.insert(setting).values({ key: REGLAS_DINERO_KEY, value: {} });
     expect(isSettingKey(REGLAS_DINERO_KEY)).toBe(false);
     expect(Object.keys(await readAllSettings(db))).not.toContain(REGLAS_DINERO_KEY);
+  });
+
+  it('«Cobrar en línea» arranca apagado; un valor roto toma el arranque y no borra lo demás (spec 3b §10)', () => {
+    expect(DEFAULT_REGLAS_DINERO.enLinea.activo).toBe(false);
+    expect(ok({ enLinea: { activo: true } })).toBe(true);
+    expect(ok({ enLinea: { activo: 'si' } })).toBe(false);
+    const r = reglasDineroDe({ enLinea: { activo: 'si', formas: ['tarjeta'], minutosCobro: 45 } });
+    expect(r.enLinea).toEqual({ activo: false, formas: ['tarjeta'], minutosCobro: 45 });
   });
 });

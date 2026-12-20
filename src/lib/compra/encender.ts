@@ -1,0 +1,128 @@
+import { eq, sql } from 'drizzle-orm';
+import type { Db, DbOrTx, Tx } from '@/db';
+import { setting } from '@/db/schema';
+import { logAudit } from '@/lib/audit';
+import { inBookingTx } from '@/lib/booking/core';
+import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES, reglasDe } from '@/lib/booking/rules';
+import {
+  DEFAULT_REGLAS_DINERO,
+  FORMAS_EN_LINEA,
+  REGLAS_DINERO_KEY,
+  getReglasDinero,
+  reglasDineroDe,
+  reglasDineroSchema,
+  type FormaEnLinea,
+  type ReglasDinero,
+} from '@/lib/dinero/reglas';
+import { puede, type Equipo } from '@/lib/equipo/acceso';
+import { UserFacingError } from '@/lib/errors';
+import { conductorParaCobrar } from '@/lib/pagos/conductores';
+import type { Capacidades, Conductor } from '@/lib/pagos/tipos';
+
+/*
+ * «Cobrar en línea» (spec 3b §10 y §2; decisiones 4 y 6 del plan del 3b): cuándo se puede encender, guardarlo y lo que
+ * preguntan las pantallas. Los errores salen como clave (`MotivoNoEnciende`); su texto es del dibujo de los ajustes (H9 y
+ * H10). No revisa el 3d: los reembolsos del 30 van por el panel de la pasarela (decisión 2, pregunta 1).
+ */
+
+type Env = Record<string, string | undefined>;
+
+export type MotivoNoEnciende = 'sin_pasarela' | 'llaves_de_prueba' | 'sin_formas' | 'minutos';
+
+/** Las formas que ofrece la pasarela: la tarjeta siempre; las demás, si `capacidades()` las trae. */
+function formasDe(c: Capacidades): FormaEnLinea[] {
+  return FORMAS_EN_LINEA.filter((f) => f === 'tarjeta' || (f === 'apple_pay' && c.applePay) || (f === 'google_pay' && c.googlePay) || (f === 'spei' && c.spei));
+}
+
+/**
+ * Si se puede encender, null; si no, por qué, en este orden: sin pasarela, llaves de prueba en producción, sin formas (o
+ * con una que la pasarela no ofrece), el lugar más largo que la compra.
+ */
+export function puedeEncenderCobros(input: {
+  conductor: Conductor | null;
+  produccion: boolean;
+  formas: readonly string[];
+  minutosApartado: number;
+  minutosCobro: number;
+}): MotivoNoEnciende | null {
+  if (!input.conductor) return 'sin_pasarela';
+  const capacidades = input.conductor.capacidades();
+  if (input.produccion && capacidades.modo === 'prueba') return 'llaves_de_prueba';
+  const ofrece: readonly string[] = formasDe(capacidades);
+  if (input.formas.length === 0 || input.formas.some((f) => !ofrece.includes(f))) return 'sin_formas';
+  if (input.minutosApartado > input.minutosCobro) return 'minutos';
+  return null;
+}
+
+/** El conductor de cobro, o null si no hay pasarela o sus variables están mal (eso ya lo dice `checkEnv` al arrancar). */
+function conductorSeguro(db: DbOrTx, env: Env): Conductor | null {
+  try {
+    return conductorParaCobrar(db, env);
+  } catch (err) {
+    console.error('[compra] la pasarela no se pudo armar', err instanceof Error ? err.message : err);
+    return null;
+  }
+}
+
+/** Pone la fila si no hay y la bloquea hasta el fin de la transacción (cada guardado escribe el objeto entero). */
+async function filaBloqueada(tx: Tx, key: string, arranque: unknown): Promise<unknown> {
+  await tx.insert(setting).values({ key, value: arranque }).onConflictDoNothing({ target: setting.key });
+  const [row] = await tx.select({ value: setting.value }).from(setting).where(eq(setting.key, key)).for('update');
+  return row.value;
+}
+
+/** Frases de bitácora provisionales (decisión 4): las revisa Fable con su pantalla (H10). */
+function resumen(antes: boolean, despues: boolean): string {
+  if (!antes && despues) return 'Encendió el cobro en línea';
+  if (antes && !despues) return 'Apagó el cobro en línea';
+  return 'Cambió el cobro en línea';
+}
+
+/**
+ * Pide `politicas.editar`. Guarda `enLinea` entero. Encender pasa por `puedeEncenderCobros`; apagar siempre se puede,
+ * pero los minutos se revisan igual (el lugar nunca dura más que la compra). Bloquea primero `reglasReservas` y luego
+ * `reglasDinero`, el mismo orden que `guardarReglasTx`: dos guardados a la vez se esperan y no se cruzan. Guardar lo mismo
+ * no escribe. Lanza UserFacingError con la clave como mensaje provisional (decisión 4).
+ */
+export async function guardarCobroEnLinea(
+  db: Db,
+  e: Equipo,
+  input: { activo: boolean; formas: FormaEnLinea[]; minutosCobro: number },
+  now: Date,
+  opts: { env?: Env } = {},
+): Promise<void> {
+  puede(e, 'politicas.editar');
+  const parsed = reglasDineroSchema.shape.enLinea.safeParse(input);
+  if (!parsed.success || typeof input?.activo !== 'boolean') throw new UserFacingError('Revisa los datos.');
+  const nuevo = parsed.data;
+  const env = opts.env ?? process.env;
+  await inBookingTx(db, async (tx) => {
+    const reservas = reglasDe(await filaBloqueada(tx, BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES));
+    const antes = reglasDineroDe(await filaBloqueada(tx, REGLAS_DINERO_KEY, DEFAULT_REGLAS_DINERO));
+    if (nuevo.activo) {
+      const motivo = puedeEncenderCobros({
+        conductor: conductorSeguro(tx, env),
+        produccion: env.NODE_ENV === 'production',
+        formas: nuevo.formas,
+        minutosApartado: reservas.minutosApartado,
+        minutosCobro: nuevo.minutosCobro,
+      });
+      if (motivo) throw new UserFacingError(motivo);
+    } else if (reservas.minutosApartado > nuevo.minutosCobro) {
+      throw new UserFacingError('minutos');
+    }
+    if (JSON.stringify(antes.enLinea) === JSON.stringify(nuevo)) return;
+    const despues: ReglasDinero = { ...antes, enLinea: nuevo };
+    await tx.update(setting).set({ value: despues, version: sql`${setting.version} + 1`, updatedBy: e.id, updatedAt: now }).where(eq(setting.key, REGLAS_DINERO_KEY));
+    await logAudit(tx, { actorId: e.id, action: 'politicas.cobro_en_linea', entity: 'politica', entityId: 'cobroEnLinea', summary: resumen(antes.enLinea.activo, nuevo.activo) });
+  });
+}
+
+/**
+ * Lo que las pantallas preguntan: encendido y con pasarela. Apagado, nada de la compra se pinta (spec 3b §2). Nunca lanza
+ * por la pasarela: mal configurada, da false.
+ */
+export async function cobrarEnLineaActivo(db: DbOrTx, opts: { env?: Env } = {}): Promise<boolean> {
+  const { enLinea } = await getReglasDinero(db);
+  return enLinea.activo && conductorSeguro(db, opts.env ?? process.env) !== null;
+}
