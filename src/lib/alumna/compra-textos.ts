@@ -251,7 +251,30 @@ export const PAGO = {
   muchos: { fuerte: 'Van varios intentos.', resto: 'Espera una hora o escríbenos.' } satisfies Mensaje,
   confirmando: { etiqueta: 'Tu pago', titulo: { antes: `Estamos${NB}confirmando tu`, enfasis: 'pago.', unido: true } satisfies TituloCompra, tarda: 'Está tardando. Puedes cerrar: te avisamos en cuanto quede.', aria: 'Confirmando' },
   cerrada: { etiqueta: 'Tu compra', titulo: t('Esta compra se', 'cerró.'), lead: 'No se te cobró nada.' },
+  /**
+   * R1 de la parte r (DIBUJO-r, versión 1797790293-4a3b, `fuente\mas-3e-r.js`): la compra que canceló al empezar otra y cuyo
+   * pago sí se cobró (`cobrada_de_mas`). La página de «La compra se cerró» con otro título, otro renglón y otros botones. Nunca
+   * dice «no se te cobró» ni cuándo o por dónde llega la devolución (no se sabe). Su boleto va sin `vigencia` (`llevaVigencia`).
+   */
+  deMas: {
+    etiqueta: 'Tu compra',
+    titulo: { antes: 'Este pago sí se', enfasis: 'cobró.', unido: true } satisfies TituloCompra,
+    /** `devolverCents`: lo cobrado de más (`VistaCompra.devolverCents`). */
+    lead: (devolverCents: number) => `Ya tenías tu paquete con tu otra compra. Te${NB}vamos a devolver${NB}${formatMXN(devolverCents)}.`,
+    boton: 'Ver mis pagos',
+    /** Abre el WhatsApp del estudio; el mensaje ya escrito no se definió (DIBUJO-r, «Lo que falta»). */
+    liga: 'Escríbenos',
+    ligaAria: 'Escríbenos por WhatsApp',
+  },
 } as const;
+
+/**
+ * Si el boleto de Pago lleva `PAGO.vigencia` («Vigencia 30 días · no es reembolsable»): en todos los estados salvo
+ * `cobrada_de_mas` (DIBUJO-r, decisión 2, aprobado el 2026-12-20): ese paquete no se entrega y ese dinero sí regresa.
+ */
+export function llevaVigencia(estado: EstadoCompra): boolean {
+  return estado !== 'cobrada_de_mas';
+}
 
 /* ============================== O4 · El resultado ============================== */
 
@@ -293,6 +316,8 @@ export type DatosEstado = {
   claseDespues: VistaCompra['claseDespues'];
   hora: string | null;
   tarda: boolean;
+  /** Solo en 'cobrada_de_mas' (`VistaCompra.devolverCents`); sin él, su renglón de apoyo no sale (no se inventa el monto). */
+  devolverCents?: number | null;
 };
 
 /** Los textos de una pantalla de la compra: Pago (etiqueta, título, aviso y botón) o el resultado (más su recibo y la liga). */
@@ -303,10 +328,12 @@ export type TextosEstado = {
   mensaje: Mensaje | null;
   boton: string | null;
   liga: string | null;
+  /** El nombre accesible de la liga, si es distinto de su texto («Escríbenos por WhatsApp»). */
+  ligaAria: string | null;
   recibo: string | null;
 };
 
-const vacio: TextosEstado = { etiqueta: null, titulo: null, lead: null, mensaje: null, boton: null, liga: null, recibo: null };
+const vacio: TextosEstado = { etiqueta: null, titulo: null, lead: null, mensaje: null, boton: null, liga: null, ligaAria: null, recibo: null };
 
 /**
  * Los textos de cada estado (spec 3b §4 y el dibujo). `anulada` no tiene: la página lleva al recibo. `pagada_con_reserva`
@@ -330,6 +357,15 @@ export function textosDeEstado(estado: EstadoCompra, d: DatosEstado): TextosEsta
       return s({ etiqueta: PAGO.confirmando.etiqueta, titulo: PAGO.confirmando.titulo, lead: d.tarda ? PAGO.confirmando.tarda : null, boton: d.tarda ? PAGO.revisar : null });
     case 'cerrada':
       return s({ etiqueta: PAGO.cerrada.etiqueta, titulo: PAGO.cerrada.titulo, lead: PAGO.cerrada.lead, boton: PAGO.empezar });
+    case 'cobrada_de_mas':
+      return s({
+        etiqueta: PAGO.deMas.etiqueta,
+        titulo: PAGO.deMas.titulo,
+        lead: d.devolverCents ? PAGO.deMas.lead(d.devolverCents) : null,
+        boton: PAGO.deMas.boton,
+        liga: PAGO.deMas.liga,
+        ligaAria: PAGO.deMas.ligaAria,
+      });
     case 'pagada_sin_clase':
       return s({ etiqueta: PAGO_LISTO.etiqueta, titulo: PAGO_LISTO.titulo(d.clases), boton: PAGO_LISTO.sinClase, recibo: PAGO_LISTO.recibo });
     case 'pagada_clase_pendiente': {
@@ -383,17 +419,23 @@ export const RECIBOS = {
     anulado: 'Anulado',
     /** Pagó y aún no recibe su paquete. */
     pagado: 'Pagado',
+    /** La compra que canceló al empezar otra y cuyo pago sí se cobró (DIBUJO-r): en carbón, como lo vivo. */
+    cobrado_de_mas: 'Cobrado de más',
   },
   /** El renglón de más, solo donde hace falta (`sinEntregar` con ícono y letra en tierra). */
   renglon: {
     enFila: 'Empieza cuando se acabe el que tienes.',
     sinEntregar: 'Falta un detalle. El estudio te va a escribir.',
     devuelto: (cents: number) => `Te devolvimos ${formatMXN(cents)}.`,
+    /** Bajo «Cobrado de más», con ícono de información y letra en tierra (DIBUJO-r). No dice cuándo ni por dónde. */
+    teLoDevolvemos: 'Te lo devolvemos.',
   },
   /** Computadora, junto a la fecha («30 nov 2026 · en línea»). */
   canal: { en_linea: 'en línea', estudio: 'en el estudio' },
   columnas: ['Paquete', 'Fecha', 'Cómo está', 'Total'],
   filaAria: (paquete: string, fecha: string, totalCents: number, estado: string) => `${paquete}, ${fecha}, ${formatMXN(totalCents)}. ${estado}. Ver recibo`,
+  /** El renglón «Cobrado de más» (DIBUJO-r): no tiene recibo, abre su compra. */
+  filaDeMasAria: (paquete: string, fecha: string, totalCents: number) => `${paquete}, ${fecha}, ${formatMXN(totalCents)}. Cobrado de más: te lo devolvemos. Ver mi compra`,
   /** Un pago confirmándose, arriba y aparte; abre su compra. */
   confirmando: {
     titulo: 'Confirmando tu pago',

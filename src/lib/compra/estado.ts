@@ -9,7 +9,7 @@ import type { GatewayState, HoldCloseReason, HoldStatus, MotivoRechazo, PaymentS
 
 export const ESTADOS_COMPRA = [
   'pagada_sin_entregar', 'pagada_con_reserva', 'pagada_perdio_lugar', 'pagada_clase_pendiente', 'pagada_sin_clase',
-  'confirmando', 'cerrada', 'anulada', 'muchos_intentos', 'sin_abrir', 'no_paso', 'por_pagar_con_lugar', 'por_pagar_sin_lugar',
+  'cobrada_de_mas', 'confirmando', 'cerrada', 'anulada', 'muchos_intentos', 'sin_abrir', 'no_paso', 'por_pagar_con_lugar', 'por_pagar_sin_lugar',
 ] as const;
 export type EstadoCompra = (typeof ESTADOS_COMPRA)[number];
 /** Spec 3b §11.7: al quinto rechazo de la última hora, «Muchos intentos». */
@@ -53,6 +53,13 @@ export type EntradaEstado = {
    * llama; sin él, solo cuenta el último pago.
    */
   pagoEnElAire?: boolean;
+  /**
+   * La suma de los pagos de la venta `pagado` con `excess` (pago de más), en centavos; lo calcula quien llama, sin él 0. La
+   * venta cancelada al empezar otra que ya se pagó, cuyo pago sí se cobró después (R15 del plan de las pantallas; la marca la
+   * escribe `cobroPagadoTx`): con la venta cerrada da «Este pago sí se cobró» (`cobrada_de_mas`, DIBUJO-r), nunca
+   * «Confirmando» ni «No se te cobró nada». Solo se lee lo que ya quedó `pagado`: no supone ningún cobro.
+   */
+  pagadoDeMasCents?: number;
 };
 
 /**
@@ -77,9 +84,11 @@ export type VistaCompra = {
   revisandoLugar: boolean;
   /** En 'pagada_clase_pendiente'. */
   claseDespues: 'reservar' | 'tomar_mi_lugar' | 'elegir_otra' | null;
+  /** Solo en 'cobrada_de_mas': lo cobrado de más (`pagadoDeMasCents`), «Te vamos a devolver $2,100.». */
+  devolverCents: number | null;
 };
 
-const VACIA: Omit<VistaCompra, 'estado'> = { motivoRechazo: null, porQuePerdio: null, lugarHasta: null, revisandoLugar: false, claseDespues: null };
+const VACIA: Omit<VistaCompra, 'estado'> = { motivoRechazo: null, porQuePerdio: null, lugarHasta: null, revisandoLugar: false, claseDespues: null, devolverCents: null };
 
 type Lugar = NonNullable<EntradaEstado['lugar']>;
 
@@ -135,6 +144,11 @@ export function estadoDeCompra(e: EntradaEstado, now: Date): VistaCompra {
   }
 
   const cerrada = venta.status === 'vencida' || venta.status === 'cancelada';
+  // R15 (DIBUJO-r): cerrada con un pago ya `pagado` y marcado de más. Gana sobre «Confirmando» (aunque otro pago siga en el
+  // aire) y sobre «cerrada»: ese dinero sí se cobró y se le devuelve. La anulada (B2) y la pagada siguen arriba como siempre.
+  // Hoy solo la cancelada llega así (`cobroPagadoTx` entrega el pago tardío de una vencida); la vencida va igual por si acaso.
+  const deMas = e.pagadoDeMasCents ?? 0;
+  if (cerrada && deMas > 0) return vista('cobrada_de_mas', { devolverCents: deMas });
   // Al volver de pagar, un `no_pagado` anotado antes no cuenta: con la pieza abierta, la consulta de cada 15 s anota
   // `no_pagado` (pendiente sin código) mientras ella todavía escribe la tarjeta. Si al volver se creyera, la pantalla
   // diría «Por pagar» justo cuando acaba de pagar: se trata como `sin_respuesta` (revisión aparte de G2). Sin volver de

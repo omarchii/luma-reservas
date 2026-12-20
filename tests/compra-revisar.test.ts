@@ -107,6 +107,16 @@ describe('revisarCompra: pregunta a la pasarela (spec 3b §4)', () => {
     expect(pasarela.consultarCobro).toHaveBeenCalledTimes(1);
   });
 
+  // T12 (R15 del plan): la venta cancelada con su pago ya `pagado` y marcado de más (lo escribe la rama del panel): un pago
+  // pagado no da turno, así que no pregunta, y devuelve «Este pago sí se cobró».
+  it('cancelada con su pago cobrado de más: no pregunta y se ve cobrada de más', async () => {
+    const c = await compraDePrueba(db, { studentId: ana, typeKey: '12', now: new Date(now.getTime() - 40 * 60 * SEG), status: 'cancelada', pendiente: { referencia: 'ch_demas' } });
+    await pagoEnLineaPagadoDePrueba(db, { paymentId: c.paymentId, excess: true, now: new Date(now.getTime() - 20 * 60 * SEG) });
+    const r = await revisarCompra(db, ana, c.saleId, now, { conductor: pasarela });
+    expect(r?.vista).toMatchObject({ estado: 'cobrada_de_mas', devolverCents: 210_000 });
+    expect(pasarela.consultarCobro).not.toHaveBeenCalled();
+  });
+
   it('sin cobro abierto (no se abrió el pago): no pregunta', async () => {
     const c = await compraDePrueba(db, { studentId: ana, typeKey: '12', now, pendiente: {} });
     expect((await revisarCompra(db, ana, c.saleId, now, { conductor: pasarela }))?.vista.estado).toBe('sin_abrir');

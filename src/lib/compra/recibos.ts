@@ -16,14 +16,20 @@ import { estadoDeCompra } from './estado';
 
 export type ReciboEnLista = {
   saleId: string;
-  /** null: «confirmando», aún sin recibo (cambios al contrato, 8). */
+  /** null: «confirmando», aún sin recibo (cambios al contrato, 8), y «cobrado de más», que no tiene recibo (abre su compra). */
   folio: string | null;
   fecha: string;
   paquete: string;
   totalCents: number;
-  estado: 'vigente' | 'en_espera' | 'terminado' | 'vencido' | 'anulado' | 'sin_entregar' | 'confirmando';
+  /**
+   * `cobrado_de_mas` (R15, DIBUJO-r): la compra que canceló al empezar otra y cuyo pago sí se cobró (venta cerrada con un
+   * pago `pagado` y `excess`). Sin recibo: al tocarla abre su compra (`/compra/<saleId>`), como «confirmando».
+   */
+  estado: 'vigente' | 'en_espera' | 'terminado' | 'vencido' | 'anulado' | 'sin_entregar' | 'confirmando' | 'cobrado_de_mas';
   quedanClases: number | null;
   devueltoCents: number;
+  /** Lo cobrado de más en esa venta (sus pagos `pagado` con `excess`); 0 en las demás. */
+  deMasCents: number;
   /** Por dónde se compró (en computadora: «en línea» o «en el estudio»; T11). */
   canal: CanalRecibo;
 };
@@ -75,16 +81,18 @@ export async function recibosDeAlumna(db: DbOrTx, studentId: string, now: Date):
     const r = recibos.find((x) => x.saleId === v.id && x.status !== 'sustituido') ?? recibos.find((x) => x.saleId === v.id);
     const devueltoCents = devoluciones.filter((d) => d.saleId === v.id).reduce((s, d) => s + d.amountCents, 0);
     const paquete = linea?.name ?? '';
+    const deLaVenta = pagos.filter((p) => p.saleId === v.id);
+    const deMasCents = deLaVenta.filter((p) => p.status === 'pagado' && p.excess).reduce((s, p) => s + p.amountCents, 0);
     if (!r) {
-      if (now.getTime() - v.createdAt.getTime() > VENTA_CONFIRMANDO_MS) continue;
+      const cerrada = v.status === 'vencida' || v.status === 'cancelada';
+      // La cobrada de más (R15) no tiene recibo y no se va a las 25 horas: se queda en la lista, en su fecha (DIBUJO-r).
+      if (now.getTime() - v.createdAt.getTime() > VENTA_CONFIRMANDO_MS && !(cerrada && deMasCents > 0)) continue;
       // `estadoDeCompra` (G2) mira el último pago de la venta y, cerrada, también un pago anterior vencido en el aire
-      // (`pagoEnElAire`, como `leer.ts`; F1); para saber si se está confirmando no hacen falta el lugar, la fila ni los
-      // rechazos («Confirmando» va antes que ellos en la tabla de la spec §4).
-      const deLaVenta = pagos.filter((p) => p.saleId === v.id);
+      // (`pagoEnElAire`, como `leer.ts`; F1) y lo cobrado de más (`pagadoDeMasCents`, R15); para saber si se está
+      // confirmando o se cobró de más no hacen falta el lugar, la fila ni los rechazos (los dos van antes en la tabla).
       const ultimo = [...deLaVenta].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0] ?? null;
       const pagoEnElAire =
-        (v.status === 'vencida' || v.status === 'cancelada') &&
-        deLaVenta.some((p) => p.status === 'vencido' && (p.gatewayState === 'en_proceso' || p.gatewayState === 'sin_respuesta'));
+        cerrada && deLaVenta.some((p) => p.status === 'vencido' && (p.gatewayState === 'en_proceso' || p.gatewayState === 'sin_respuesta'));
       const vista = estadoDeCompra(
         {
           venta: { status: v.status, classId: v.classId, paidAt: v.paidAt },
@@ -98,12 +106,20 @@ export async function recibosDeAlumna(db: DbOrTx, studentId: string, now: Date):
           tieneReserva: false,
           claseMovida: false,
           pagoEnElAire,
+          pagadoDeMasCents: cerrada ? deMasCents : 0,
         },
         now,
       );
+      // La cobrada de más va con las demás, en su fecha: debajo de la compra que sí se pagó (se empezó después; DIBUJO-r, 5).
+      if (vista.estado === 'cobrada_de_mas') {
+        out.push({
+          saleId: v.id, folio: null, fecha: studioDate(v.createdAt), paquete, totalCents: v.totalCents, estado: 'cobrado_de_mas', quedanClases: null, devueltoCents, deMasCents, canal: canalDe(v.channel),
+        });
+        continue;
+      }
       if (vista.estado !== 'confirmando') continue;
       confirmando.push({
-        saleId: v.id, folio: null, fecha: studioDate(v.createdAt), paquete, totalCents: v.totalCents, estado: 'confirmando', quedanClases: null, devueltoCents, canal: canalDe(v.channel),
+        saleId: v.id, folio: null, fecha: studioDate(v.createdAt), paquete, totalCents: v.totalCents, estado: 'confirmando', quedanClases: null, devueltoCents, deMasCents, canal: canalDe(v.channel),
       });
       continue;
     }
@@ -126,7 +142,7 @@ export async function recibosDeAlumna(db: DbOrTx, studentId: string, now: Date):
                 : 'vigente';
     const quedanClases = pkg && pkg.classes !== null && estado !== 'anulado' ? Math.max(pkg.balance, 0) : null;
     out.push({
-      saleId: v.id, folio: formatoFolio(r.prefix, r.number), fecha: studioDate(r.issuedAt), paquete, totalCents: v.totalCents, estado, quedanClases, devueltoCents, canal: canalDe(v.channel),
+      saleId: v.id, folio: formatoFolio(r.prefix, r.number), fecha: studioDate(r.issuedAt), paquete, totalCents: v.totalCents, estado, quedanClases, devueltoCents, deMasCents, canal: canalDe(v.channel),
     });
   }
   // Spec 3b §8 (contrato N3): la que se está confirmando, hasta arriba.

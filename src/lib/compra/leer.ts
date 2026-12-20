@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, inArray } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, sql } from 'drizzle-orm';
 import type { Db, DbOrTx } from '@/db';
 import { booking, classSession, payment, reformer, sale, saleLine, teamMember, waitlistEntry } from '@/db/schema';
 import { HOLDING, freeReformers, loadPackages } from '@/lib/booking/core';
@@ -94,6 +94,18 @@ async function tieneReserva(db: DbOrTx, studentId: string, classId: string): Pro
   return !!b;
 }
 
+/**
+ * Lo cobrado de más en esta venta (R15 del plan de las pantallas): la suma de sus pagos `pagado` con `excess`. Solo lee la
+ * marca que deja `cobroPagadoTx`; no pregunta a la pasarela ni supone nada.
+ */
+async function pagadoDeMas(db: DbOrTx, saleId: string): Promise<number> {
+  const [r] = await db
+    .select({ suma: sql<number>`coalesce(sum(${payment.amountCents}), 0)::int` })
+    .from(payment)
+    .where(and(eq(payment.saleId, saleId), eq(payment.status, 'pagado'), eq(payment.excess, true)));
+  return Number(r?.suma ?? 0);
+}
+
 const CON_PIEZA: ReadonlySet<EstadoCompra> = new Set(['por_pagar_con_lugar', 'por_pagar_sin_lugar', 'no_paso']);
 
 /** La pieza otra vez (decisión 5 del plan): solo con un pago pendiente y su cobro abierto. Si la pasarela no la da: null, y la compra se enseña igual. */
@@ -152,6 +164,8 @@ export async function compraParaAlumna(
       claseMovida: clase !== null && lugar !== null && clase.startsAt.getTime() !== lugar.classStartsAt.getTime(),
       // Cualquier pago suyo en el aire, no solo el último (Fable 3, IMPORTANTE 2 de F1). Solo pesa con la venta cerrada.
       pagoEnElAire: (venta.status === 'vencida' || venta.status === 'cancelada') && (await tieneVencidoEnElAire(db, venta.id)),
+      // Lo cobrado de más (R15): solo pesa con la venta cerrada, como `pagoEnElAire`.
+      pagadoDeMasCents: venta.status === 'vencida' || venta.status === 'cancelada' ? await pagadoDeMas(db, venta.id) : 0,
     },
     now,
   );

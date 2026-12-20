@@ -161,6 +161,24 @@ describe('compraParaAlumna: lo que enseña (spec 3b §4)', () => {
     }
   });
 
+  // T12 (R15 del plan; DIBUJO-r): la marca la escribe `cobroPagadoTx` de la rama del panel; aquí se siembra la fila como
+  // queda allá (venta cancelada, su pago `pagado` con `excess`) y solo se lee.
+  it('cancelada con su pago cobrado de más: «Este pago sí se cobró», con lo cobrado de más y sin pieza', async () => {
+    const c = await compraDePrueba(db, { studentId: ana, typeKey: '12', now: hace(40), status: 'cancelada', pendiente: { referencia: 'ch_demas' } });
+    await pagoEnLineaPagadoDePrueba(db, { paymentId: c.paymentId, excess: true, now: hace(20) });
+    const vista = await compraParaAlumna(db, ana, c.saleId, now, { conductor: nuevoConductorFalso(), conPieza: true });
+    expect(vista).toMatchObject({ vista: { estado: 'cobrada_de_mas', devolverCents: 210_000 }, totalCents: 210_000, paquete: { name: '12 clases' }, pantalla: null, lugar: null });
+  });
+
+  it('cancelada con un vencido en el aire y otro pago cobrado de más: cobrada de más, no «Confirmando»', async () => {
+    const c = await cerradaConDosPagos('cancelada', 'sin_respuesta');
+    const [p2] = await db.insert(payment).values({
+      saleId: c.saleId, method: 'en_linea', amountCents: c.totalCents, status: 'pendiente', provider: 'simulado', providerRef: 'ch_p3', excess: false, createdAt: hace(30),
+    }).returning({ id: payment.id });
+    await pagoEnLineaPagadoDePrueba(db, { paymentId: p2.id, excess: true, now: hace(5) });
+    expect((await compraParaAlumna(db, ana, c.saleId, now))?.vista).toMatchObject({ estado: 'cobrada_de_mas', devolverCents: 210_000 });
+  });
+
   it('cerrada con dos pagos y ninguno en el aire: cerrada, como con uno solo', async () => {
     const c = await cerradaConDosPagos('vencida', 'no_pagado');
     expect((await compraParaAlumna(db, ana, c.saleId, now))?.vista.estado).toBe('cerrada');

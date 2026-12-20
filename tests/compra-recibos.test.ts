@@ -11,7 +11,7 @@ import { grantPackage } from '@/lib/booking/packages';
 import { SISTEMA, at, makeStudent, makeStudio } from './helpers/booking';
 import { compraDePrueba, pagarCompraDePrueba, tipoDe } from './helpers/compra';
 import { createTestDb } from './helpers/db';
-import { reembolsoPasarelaDePrueba, ventaDeCajaDePrueba } from './helpers/dinero';
+import { pagoEnLineaPagadoDePrueba, reembolsoPasarelaDePrueba, ventaDeCajaDePrueba } from './helpers/dinero';
 
 const NOW = at('2026-11-23', '10:00');
 const min = (n: number) => new Date(NOW.getTime() + n * 60_000);
@@ -144,6 +144,37 @@ describe('recibosDeAlumna y reciboDeAlumna (spec 3b, §8)', () => {
     expect((await recibosDeAlumna(db, ana, min(5))).find((r) => r.saleId === c.saleId)).toMatchObject({
       estado: 'sin_entregar', canal: 'en_linea', folio: expect.any(String), quedanClases: null,
     });
+  });
+  // T12 (R15 del plan; DIBUJO-r): la compra A se canceló al empezar la B, la B se pagó y el pago de A se cobró después. La
+  // marca la escribe `cobroPagadoTx` de la rama del panel (A sigue cancelada, su pago `pagado` con `excess`); aquí se siembra.
+  async function canceladaCobradaDeMas(cuando = NOW) {
+    const a = await compraDePrueba(db, { studentId: ana, typeKey: '12', now: cuando, status: 'cancelada', pendiente: { referencia: `ch_a_${cuando.getTime()}` } });
+    const b = await pagadaEnLinea(ana, new Date(cuando.getTime() + 60_000));
+    await pagoEnLineaPagadoDePrueba(db, { paymentId: a.paymentId, excess: true, now: new Date(cuando.getTime() + 20 * 60_000) });
+    return { a, b };
+  }
+  it('la compra cancelada cuyo pago sí se cobró: «cobrado de más», sin folio, en su fecha y debajo de la que sí se pagó', async () => {
+    const { a, b } = await canceladaCobradaDeMas();
+    const lista = await recibosDeAlumna(db, ana, min(30));
+    expect(lista.map((r) => [r.saleId, r.estado])).toEqual([[b.saleId, 'vigente'], [a.saleId, 'cobrado_de_mas']]);
+    expect(lista[1]).toEqual({
+      saleId: a.saleId, folio: null, fecha: '2026-11-23', paquete: '12 clases', totalCents: 210_000, estado: 'cobrado_de_mas', quedanClases: null, devueltoCents: 0, deMasCents: 210_000, canal: 'en_linea',
+    });
+    expect(lista[0]).toMatchObject({ deMasCents: 0 });
+  });
+  it('el renglón «cobrado de más» no se va a las 25 horas (no es un «confirmando»)', async () => {
+    const { a } = await canceladaCobradaDeMas();
+    expect((await recibosDeAlumna(db, ana, min(3 * 24 * 60))).find((r) => r.saleId === a.saleId)).toMatchObject({ estado: 'cobrado_de_mas' });
+  });
+  it('con una compra confirmándose, esa va hasta arriba y la cobrada de más en su fecha', async () => {
+    const { a, b } = await canceladaCobradaDeMas();
+    const c = await compraDePrueba(db, { studentId: ana, now: min(-60), status: 'vencida', pendiente: { referencia: 'ch_conf' } });
+    await db.update(payment).set({ status: 'vencido', gatewayState: 'en_proceso', checkedAt: min(10) }).where(eq(payment.id, c.paymentId));
+    expect((await recibosDeAlumna(db, ana, min(30))).map((r) => [r.saleId, r.estado])).toEqual([
+      [c.saleId, 'confirmando'],
+      [b.saleId, 'vigente'],
+      [a.saleId, 'cobrado_de_mas'],
+    ]);
   });
   it('una compra cerrada sin nada en el aire no sale (no tiene recibo ni se está confirmando)', async () => {
     await compraDePrueba(db, { studentId: ana, now: NOW, status: 'vencida', pendiente: { referencia: 'ch_y' } });

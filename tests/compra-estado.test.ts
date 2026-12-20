@@ -109,6 +109,24 @@ const CASOS: [string, EntradaEstado, Partial<VistaCompra>][] = [
   ['abierta con un pago anterior en el aire: sigue por pagar', base({ pagoEnElAire: true }), { estado: 'por_pagar_sin_lugar' }],
   ['pagada con un pago anterior en el aire: pagada', pagada({ pagoEnElAire: true, lugar: lugar('usado') }), { estado: 'pagada_con_reserva' }],
   ['por pagar sin clase', base(),{ estado: 'por_pagar_sin_lugar', porQuePerdio: null, lugarHasta: null, revisandoLugar: false, claseDespues: null, motivoRechazo: null }],
+  // T12 (R15 del plan; DIBUJO-r): la venta cancelada al empezar otra cuyo pago sí se cobró queda cancelada, con ese pago
+  // `pagado` y `excess` (lo escribe `aplicar.ts` de la rama del panel). Nunca «No se te cobró nada» ni «Confirmando».
+  ['cancelada con su pago cobrado de más: cobrada de más, con lo que se le devuelve', { ...cerrada('cancelada', { status: 'pagado', gatewayState: null }), pagadoDeMasCents: 210_000 }, { estado: 'cobrada_de_mas', devolverCents: 210_000 }],
+  ['cancelada con pago de más y el último sin respuesta: gana sobre confirmando', { ...cerrada('cancelada', { gatewayState: 'sin_respuesta' }), pagadoDeMasCents: 210_000 }, { estado: 'cobrada_de_mas' }],
+  ['cancelada con pago de más y el último en proceso: gana sobre confirmando', { ...cerrada('cancelada', { gatewayState: 'en_proceso' }), pagadoDeMasCents: 210_000 }, { estado: 'cobrada_de_mas' }],
+  ['cancelada con pago de más y otro vencido en el aire: gana sobre confirmando', { ...cerrada('cancelada', { gatewayState: 'no_pagado' }), pagoEnElAire: true, pagadoDeMasCents: 210_000 }, { estado: 'cobrada_de_mas' }],
+  ['cancelada con pago de más y el último rechazado: no dice que no pasó', { ...cerrada('cancelada', { gatewayState: 'rechazado', failureCode: 'fondos' }), pagadoDeMasCents: 210_000 }, { estado: 'cobrada_de_mas', motivoRechazo: null }],
+  ['cancelada con dos pagos de más: devuelve la suma', { ...cerrada('cancelada', { status: 'pagado' }), pagadoDeMasCents: 420_000 }, { estado: 'cobrada_de_mas', devolverCents: 420_000 }],
+  // Hoy `aplicar.ts` entrega el pago tardío de una vencida (no la marca de más); si alguna vez la marcara, tampoco diría «no se te cobró».
+  ['vencida con un pago de más (hoy no pasa): cobrada de más', { ...cerrada('vencida', { status: 'pagado' }), pagadoDeMasCents: 210_000 }, { estado: 'cobrada_de_mas' }],
+  ['cancelada sin pago cobrado: cerrada, como siempre', { ...cerrada('cancelada', { gatewayState: 'no_pagado' }), pagadoDeMasCents: 0 }, { estado: 'cerrada', devolverCents: null }],
+  // Anulada (B2: venta ya pagada y anulada que recibe otro pago): sigue `anulada`, que lleva a su recibo; el renglón de
+  // apoyo de la parte r («Ya tenías tu paquete con tu otra compra») no es cierto ahí.
+  ['anulada con un pago de más: anulada, como hoy', { ...base({ venta: { status: 'anulada', classId: null, paidAt: min(-60) }, pago: pago({ status: 'pagado' }) }), pagadoDeMasCents: 210_000 }, { estado: 'anulada', devolverCents: null }],
+  // Pagada que recibe un segundo pago (B2): sigue como pagada, como hoy; el pago de más lo ve el equipo en «Por revisar».
+  ['pagada con un pago de más: pagada, como hoy', pagada({ pagadoDeMasCents: 210_000, lugar: lugar('usado') }), { estado: 'pagada_con_reserva', devolverCents: null }],
+  // Abierta con un pago de más: `aplicar.ts` nunca la deja así (la abierta cubierta pasa a pagada); el dato no cambia nada.
+  ['abierta con un pago de más (no pasa): sigue por pagar', base({ pagadoDeMasCents: 210_000 }), { estado: 'por_pagar_sin_lugar', devolverCents: null }],
 ];
 
 describe('estadoDeCompra (spec 3b §4)', () => {
@@ -129,6 +147,16 @@ describe('estadoDeCompra (spec 3b §4)', () => {
       lugarHasta: null,
       revisandoLugar: false,
       claseDespues: 'reservar',
+      devolverCents: null,
+    });
+    expect(estadoDeCompra({ ...cerrada('cancelada', { status: 'pagado' }), pagadoDeMasCents: 210_000 }, NOW)).toEqual({
+      estado: 'cobrada_de_mas',
+      motivoRechazo: null,
+      porQuePerdio: null,
+      lugarHasta: null,
+      revisandoLugar: false,
+      claseDespues: null,
+      devolverCents: 210_000,
     });
     expect(estadoDeCompra(conClase({ lugar: lugar('apartado') }), NOW).claseDespues).toBeNull();
   });

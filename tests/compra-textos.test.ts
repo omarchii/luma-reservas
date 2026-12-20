@@ -16,6 +16,7 @@ import {
   RECIBOS,
   SIN_CLASES,
   claseDespuesTextos,
+  llevaVigencia,
   perdioTexto,
   rechazoTexto,
   relojApartadoTexto,
@@ -156,6 +157,31 @@ describe('cada estado de la compra (`EstadoCompra`)', () => {
     expect(textosDeEstado('pagada_sin_entregar', D)).toMatchObject({ etiqueta: 'Tu pago', titulo: { antes: 'Tu pago sí', enfasis: 'pasó.' }, lead: 'Falta un detalle con tu paquete y el estudio te va a escribir.', boton: 'Escribir al estudio' });
     expect(textosDeEstado('pagada_con_reserva', D)).toMatchObject({ recibo: 'El recibo va en camino a tu correo.' });
   });
+  // T12 (R15; DIBUJO-r, versión 1797790293-4a3b, `fuente\mas-3e-r.js`): la compra cancelada cuyo pago sí se cobró.
+  it('cobrada de más: «Este pago sí se cobró.», lo que se le devuelve, «Ver mis pagos» y «Escríbenos»', () => {
+    expect(textosDeEstado('cobrada_de_mas', { ...D, devolverCents: 210_000 })).toEqual({
+      etiqueta: 'Tu compra',
+      titulo: { antes: 'Este pago sí se', enfasis: 'cobró.', unido: true },
+      lead: `Ya tenías tu paquete con tu otra compra. Te${NB}vamos a devolver${NB}$2,100.`,
+      mensaje: null,
+      boton: 'Ver mis pagos',
+      liga: 'Escríbenos',
+      ligaAria: 'Escríbenos por WhatsApp',
+      recibo: null,
+    });
+    expect(PAGO.deMas.titulo).toEqual({ antes: 'Este pago sí se', enfasis: 'cobró.', unido: true });
+  });
+  it('cobrada de más sin el monto: no se inventa, va sin renglón de apoyo', () => {
+    expect(textosDeEstado('cobrada_de_mas', D)).toMatchObject({ lead: null, boton: 'Ver mis pagos' });
+    expect(textosDeEstado('cobrada_de_mas', { ...D, devolverCents: null })).toMatchObject({ lead: null });
+  });
+  it('cobrada de más: nunca «no se te cobró», «reembolsable», «vigencia», ni cuándo o por dónde llega la devolución', () => {
+    const todo = JSON.stringify([textosDeEstado('cobrada_de_mas', { ...D, devolverCents: 210_000 }), PAGO.deMas, RECIBOS.estado.cobrado_de_mas, RECIBOS.renglon.teLoDevolvemos, RECIBOS.filaDeMasAria('12 clases', '30 nov 2026', 210_000)]).toLowerCase();
+    for (const t of ['no se te cobr', 'reembolsable', 'vigencia', 'días', 'hábiles', 'tarjeta', 'cuenta', 'conekta', 'banco']) expect(todo).not.toContain(t);
+  });
+  it('el boleto de Pago lleva «Vigencia … · no es reembolsable» en todos los estados salvo cobrada de más (punto 3 aprobado)', () => {
+    expect(ESTADOS_COMPRA.filter((e) => !llevaVigencia(e))).toEqual(['cobrada_de_mas']);
+  });
   it('«Ya tienes tus 12 clases.» solo se dibujó con un número de clases: Ilimitado y una clase no tienen título', () => {
     expect(textosDeEstado('pagada_sin_clase', { ...D, clases: null })).toMatchObject({ titulo: null });
     expect(textosDeEstado('pagada_sin_clase', { ...D, clases: 1 })).toMatchObject({ titulo: null });
@@ -280,6 +306,10 @@ describe('Pagos y recibos (P1 a P3)', () => {
     expect(RECIBOS.confirmando.detalle('12 clases', 210_000)).toBe('12 clases · $2,100');
     expect(RECIBOS.confirmando.aria('12 clases', 210_000)).toBe('Estamos confirmando tu pago de 12 clases, $2,100. Ver mi compra');
     expect(RECIBOS.filaAria('12 clases', '30 nov 2026', 210_000, 'En espera')).toBe('12 clases, 30 nov 2026, $2,100. En espera. Ver recibo');
+    // T12 (DIBUJO-r): el renglón de la compra cancelada que sí se cobró. Sin «recibo»: abre su compra.
+    expect(RECIBOS.estado.cobrado_de_mas).toBe('Cobrado de más');
+    expect(RECIBOS.renglon.teLoDevolvemos).toBe('Te lo devolvemos.');
+    expect(RECIBOS.filaDeMasAria('12 clases', '30 nov 2026', 210_000)).toBe('12 clases, 30 nov 2026, $2,100. Cobrado de más: te lo devolvemos. Ver mi compra');
     expect(RECIBOS.vacia).toEqual({ titulo: { antes: 'Aquí van a salir tus', enfasis: 'recibos.' }, boton: 'Ver paquetes' });
   });
   it('el recibo', () => {
