@@ -71,10 +71,13 @@ test('Pago: no pasa, intenta otra vez con la pieza, sin internet, y paga', async
   await expect(page.locator('[data-aviso-pago]')).toContainText('Tu tarjeta no tiene saldo suficiente.');
   await expect(page.locator('[data-boleto-compra]:visible').getByText('no es reembolsable')).toBeVisible();
   await expect(botonPago(page)).toHaveText(/^Intentar otra vez · \$/);
+  // La marca de la vuelta se quita (y el router no la vuelve a poner): recargar después no diría «Confirmando».
+  await expect(page).not.toHaveURL(/volvio=1/);
 
   // «Intentar otra vez»: un cobro nuevo (sin la marca de «Ir a pagar»), con la pieza de prueba.
   await botonPago(page).click();
   await expect(page.locator('[data-pieza-cobro]')).toBeVisible({ timeout: 20_000 });
+  await expect(page).not.toHaveURL(/volvio=1/);
   // La página nueva ya hidratada (antes, la pantalla todavía no escucha la red).
   await ready(page);
   await expect(botonPago(page)).toHaveText(/^Pagar \$/);

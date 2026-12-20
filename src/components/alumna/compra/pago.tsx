@@ -182,7 +182,10 @@ export function Pago(p: PagoProps) {
     if (!p.vuelveDePagar) return;
     const url = new URL(window.location.href);
     url.searchParams.delete('volvio');
-    window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+    // Sin el estado de Next (`null`): así el router también se queda con la dirección sin la marca. Con su estado la tomaba
+    // como suya y no la anotaba, y al responder una acción del servidor volvía a poner `?volvio=1`: la recarga siguiente
+    // decía «Confirmando» y no traía la pieza (la corrida fallida de las fotos de T3).
+    window.history.replaceState(null, '', url.pathname + url.search + url.hash);
   }, [p.vuelveDePagar]);
 
   const v = compra.vista;
