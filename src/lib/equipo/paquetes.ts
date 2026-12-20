@@ -329,8 +329,8 @@ export async function ponerALaVenta(db: Db, e: Equipo, raw: z.input<typeof venta
  * venta de ese tipo, en ningún estado) y que no es la clase muestra. Con el candado de paquetes y la fila tomada
  * (`for update`): una venta que ya lo leyó lo tiene con `for key share` (`grantPackageTx`) y aquí se espera a que termine;
  * al seguir, ve lo vendido y no borra (`VENDIDO_MIENTRAS`). Una venta que llega después espera al borrado y ya no lo
- * encuentra. La FK `restrict` de `student_package.type_id` es el respaldo. Si era el recomendado, ya no queda ninguno. Sin
- * marca: no hay nada que pisar.
+ * encuentra. Las FK `restrict` de `student_package.type_id` y de `sale_line.package_type_id` son el respaldo. Si era el
+ * recomendado, ya no queda ninguno. Sin marca: no hay nada que pisar.
  */
 export async function eliminarPaquete(db: Db, e: Equipo, raw: z.input<typeof eliminarPaqueteSchema>, now: Date): Promise<LecturaPaquetes> {
   puede(e, 'paquetes.editar');
