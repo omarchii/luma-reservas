@@ -14,7 +14,7 @@ import { SISTEMA, alumna, fillClass, makeClass, makeStudent, makeStudio, type St
 import { cobroEs } from './helpers/avisos';
 import { compraDePrueba, tipoDe } from './helpers/compra';
 import { createTestDb } from './helpers/db';
-import { pagoEnLineaPagadoDePrueba } from './helpers/dinero';
+import { avisoGuardadoDePrueba, pagoEnLineaPagadoDePrueba } from './helpers/dinero';
 import { intentoDePrueba } from './helpers/dinero-filas';
 import { nuevoConductorFalso } from './helpers/pagos-falso';
 
@@ -422,6 +422,35 @@ describe('consultarPago: lo que anota de cada respuesta', () => {
     venceAMediaPregunta(pasarela, id, cobroEs({ estado: 'vencido', referencia: 'ch_ana' }));
     expect(await consultarPago(db, id, now, { conductor: pasarela })).toEqual({ tipo: 'no_pagado', rechazo: null, vivo: false });
     expect(await fila(id)).toEqual({ gatewayState: 'no_pagado', failureCode: null, checkedAt: now });
+  });
+
+  // Decisión 19 (K2): la pasarela lo da por pagado, pero su consulta `consulta:<pago>` ya se procesó sin pagarlo (no cuadró,
+  // se ignoró o «Ya lo revisé»): sigue vencido y marcado. Sin su hora, `seguimiento` lo volvía a pedir cada minuto.
+  const consultaProcesada = (pasarela: ReturnType<typeof nuevoConductorFalso>, id: string) =>
+    avisoGuardadoDePrueba(db, {
+      tipo: 'cobro.pagado', proveedor: pasarela.proveedor, eventoId: `consulta:${id}`, result: 'no_cuadra', processedAt: now, paymentId: id, receivedAt: now,
+    });
+  const diceQuePagado = () => cobroEs({ estado: 'pagado', referencia: 'ch_ana', montoCents: 1, cobradoEn: now });
+
+  it('un vencido marcado que la pasarela da por pagado, con su consulta ya procesada: anota la hora y la marca se queda', async () => {
+    const pasarela = nuevoConductorFalso();
+    const id = await pendiente();
+    await db.update(payment).set({ status: 'vencido', closedAt: now, gatewayState: 'sin_respuesta', checkedAt: new Date(now.getTime() - 20 * MIN) }).where(eq(payment.id, id));
+    await consultaProcesada(pasarela, id);
+    pasarela.consultarCobro.mockResolvedValueOnce(diceQuePagado());
+    expect(await consultarPago(db, id, now, { conductor: pasarela })).toEqual({ tipo: 'pagado', aplicado: true });
+    expect(await fila(id)).toEqual({ gatewayState: 'sin_respuesta', failureCode: null, checkedAt: now });
+    expect((await db.select({ status: payment.status }).from(payment).where(eq(payment.id, id)))[0].status).toBe('vencido');
+  });
+
+  it('un pendiente que la pasarela da por pagado, con su consulta ya procesada: no se anota nada', async () => {
+    const pasarela = nuevoConductorFalso();
+    const id = await pendiente();
+    const antes = await fila(id);
+    await consultaProcesada(pasarela, id);
+    pasarela.consultarCobro.mockResolvedValueOnce(diceQuePagado());
+    expect(await consultarPago(db, id, now, { conductor: pasarela })).toEqual({ tipo: 'pagado', aplicado: true });
+    expect(await fila(id)).toEqual(antes);
   });
 });
 

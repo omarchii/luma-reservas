@@ -1,6 +1,6 @@
 import { and, eq } from 'drizzle-orm';
 import type { Db } from '@/db';
-import { payment, type GatewayState, type MotivoRechazo } from '@/db/schema';
+import { gatewayEvent, payment, type GatewayState, type MotivoRechazo, type Provider } from '@/db/schema';
 import { inBookingTx } from '@/lib/booking/core';
 import { bloquearPagos, bloquearVentas } from '@/lib/dinero/candados';
 import { aplicarConsulta } from '@/lib/pagos/aviso';
@@ -11,7 +11,8 @@ import type { Conductor, EstadoCobro } from '@/lib/pagos/tipos';
 /*
  * Preguntar a la pasarela por un pago, fuera de toda transacción (spec 3 §2, regla 8), y anotar lo que dijo:
  * - pagado: se aplica por el camino de un aviso (`aplicarConsulta`, id `consulta:<pago>`): un paquete, un folio, un recibo
- *   aunque llegue a la vez que el aviso (caso 5);
+ *   aunque llegue a la vez que el aviso (caso 5); si ya se procesó y el pago sigue `vencido`, solo su `checked_at`
+ *   (decisión 19, `anotarHoraSiSigueVencido`);
  * - lo demás: `gateway_state` y `checked_at` en una transacción corta (venta, luego pago: spec 3 §9), y el motivo si se
  *   rechazó, con la tabla de «Nombres compartidos» › K2 (`anotacion`). `estadoDeCompra` lee de ahí («Confirmando» con
  *   `en_proceso` o `sin_respuesta`). La usan K2, K3 y los pasos `lugares` y `vencer` del reloj (N2) con los pendientes, y
@@ -85,6 +86,12 @@ export async function consultarPago(
     }
     if (estado?.estado === 'pagado' && conductor) {
       const r = await aplicarConsulta(db, { conductor, pagoId: pago.id, estado }, now);
+      try {
+        await anotarHoraSiSigueVencido(db, conductor.proveedor, pago.saleId, pago.id, now);
+      } catch (e) {
+        // Solo marca el paso del seguimiento: si falla, la consulta ya se aplicó igual y se dice lo que dijo la pasarela.
+        console.error(`[compra] no se pudo anotar la hora de la consulta del pago ${pago.id}`, e);
+      }
       return { tipo: 'pagado', aplicado: r.status === 200 };
     }
   }
@@ -120,6 +127,30 @@ export async function consultarPago(
   if (gatewayState === 'en_proceso') return { tipo: 'en_proceso' };
   if (gatewayState === 'sin_respuesta') return { tipo: 'sin_respuesta' };
   return { tipo: 'no_pagado', rechazo, vivo: estado?.estado === 'pendiente' };
+}
+
+/**
+ * Decisión 19 (K2): la pasarela dijo pagado y su consulta `consulta:<pago>` está procesada (`processed_at`), pero el pago
+ * sigue `vencido`: no cuadró, se ignoró o ya estaba revisada («Ya lo revisé»), y `aplicarConsulta` no lo toca. Se anota solo
+ * `checked_at`, para que `seguimiento` lo siga a su paso de 10 minutos y no cada minuto. Ni `gateway_state` ni la marca: la
+ * de un vencido solo la quita una cancelación confirmada (decisión 16), y dejarlo sin consultar perdería un cambio allá.
+ * Un pendiente no se toca (lo vence el reloj o su aviso), ni uno que ya pasó a pagado (G1, `payment_inmutable`). Si no se
+ * pudo aplicar (500, o anotada en `error`), su fila sigue sin `processed_at` y la hora no avanza: la vuelve a aplicar el
+ * paso `avisos` y `seguimiento` se la salta (revisión de N2). Mismo orden de candados que `consultarPago`: venta, luego
+ * pago (spec 3 §9); la fila del aviso se lee ya con el pago bloqueado.
+ */
+async function anotarHoraSiSigueVencido(db: Db, proveedor: Provider, saleId: string, pagoId: string, now: Date): Promise<void> {
+  await inBookingTx(db, async (tx) => {
+    await bloquearVentas(tx, [saleId]);
+    const fila = (await bloquearPagos(tx, [pagoId])).get(pagoId);
+    if (fila?.status !== 'vencido') return;
+    const [consulta] = await tx
+      .select({ processedAt: gatewayEvent.processedAt })
+      .from(gatewayEvent)
+      .where(and(eq(gatewayEvent.provider, proveedor), eq(gatewayEvent.eventId, `consulta:${pagoId}`)));
+    if (!consulta?.processedAt) return;
+    await tx.update(payment).set({ checkedAt: now }).where(eq(payment.id, pagoId));
+  });
 }
 
 /**

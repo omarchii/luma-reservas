@@ -363,6 +363,19 @@ describe('seguimiento (spec 3b, §6.6)', () => {
     expect((await runPagosTick(db, min(25))).seguimiento).toBe(0);
     expect(pasarela.consultarCobro).toHaveBeenCalledTimes(2);
   });
+  // Decisión 19 (K2): la pasarela lo da por pagado pero no cuadra; su consulta queda procesada (`no_cuadra`) y el pago
+  // sigue vencido y marcado. `consultarPago` anota su hora: se sigue cada 10 minutos, no cada minuto.
+  it('una consulta pagada que no cuadró: el pago se sigue cada 10 minutos, no cada minuto', async () => {
+    const c = await cerrada('sin_respuesta');
+    pasarela.consultarCobro.mockResolvedValue(cobroEs({ estado: 'pagado', referencia: 'ch_1', montoCents: c.totalCents - 100, cobradoEn: min(5) }));
+    expect((await runPagosTick(db, min(10))).seguimiento).toBe(1);
+    expect(await pago(c.paymentId)).toMatchObject({ status: 'vencido', gatewayState: 'sin_respuesta', checkedAt: min(10) });
+    for (const m of [11, 12, 15]) expect((await runPagosTick(db, min(m))).seguimiento).toBe(0);
+    expect(pasarela.consultarCobro).toHaveBeenCalledTimes(1);
+    expect((await runPagosTick(db, min(20))).seguimiento).toBe(1);
+    expect(pasarela.consultarCobro).toHaveBeenCalledTimes(2);
+    expect(await pago(c.paymentId)).toMatchObject({ status: 'vencido', gatewayState: 'sin_respuesta', checkedAt: min(20) });
+  });
 });
 
 describe('la red del reloj de reservas (caso 24)', () => {
