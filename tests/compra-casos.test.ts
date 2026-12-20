@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import type { Db } from '@/db';
-import { booking, classSession, gatewayEvent, packageType, payment, paymentHold, receipt, sale, studentPackage } from '@/db/schema';
+import { booking, classSession, gatewayEvent, moneyReview, packageType, payment, paymentHold, receipt, sale, studentPackage } from '@/db/schema';
 import type * as Book from '@/lib/booking/book';
 import { book } from '@/lib/booking/book';
 import { moveClass } from '@/lib/booking/class-move';
@@ -25,7 +25,7 @@ import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } 
 import { avisoDe, cobroEs } from './helpers/avisos';
 import { compraDePrueba, pagarCompraDePrueba, tipoDe, type CompraDePrueba, type CompraDePruebaInput } from './helpers/compra';
 import { createTestDb } from './helpers/db';
-import { pagoPendienteDePrueba } from './helpers/dinero';
+import { pagoPendienteDePrueba, ventaDeCajaDePrueba } from './helpers/dinero';
 import { makeEquipo } from './helpers/equipo';
 import { CAPACIDADES_FALSAS, FIRMA_MALA, nuevoConductorFalso, type ConductorFalso } from './helpers/pagos-falso';
 
@@ -543,5 +543,52 @@ describe('la clase se movió con el lugar ya vencido (Fable 2, F1)', () => {
     expect(await pagarCompraDePrueba(db, c, min(9), min(14))).toMatchObject({ result: 'aplicado' });
     expect(await reservasDe(ana)).toEqual([{ reformerId: R(0), status: 'reservada' }]);
     expect(await estadoDe(c.saleId, min(14))).toBe('pagada_con_reserva');
+  });
+});
+
+/*
+ * M5 de punta a punta (respuesta del usuario del 2026-12-20; revisión de 9ce19149, M2): el reloj de verdad vence la A
+ * (`runPagosTick`, paso `vencer`, que llena `closed_at`), ella empieza la B con `empezarCompra`, la paga, y después llega
+ * el cobro tardío de la A: pago de más, sin entregar. Una compra de caja pagada después no cuenta (la regla es solo en línea).
+ */
+describe('la compra vencida por el reloj y su pago tardío (T1, M5)', () => {
+  const pagarPago = async (saleId: string, en: Date) => {
+    const [pg] = await pagosDe(saleId);
+    return pagarCompraDePrueba(db, { paymentId: pg.id, referencia: pg.providerRef, totalCents: pg.amountCents }, en);
+  };
+  async function venceLaA() {
+    const p = await pedido('12');
+    expect(await empezarCompra(db, ana, p, NOW, { conductor: pasarela })).toEqual({ ok: true, saleId: p.ventaId, abierta: true });
+    pasarelaDice(() => undefined); // su cobro sigue vivo allá, sin pagar; la cancelación se confirma (`cancelarCobro` → true)
+    const vence = new Date((await ventaDe(p.ventaId)).expiresAt!.getTime() + 3 * 60_000); // pasada la gracia de 2 minutos
+    expect((await runPagosTick(db, vence)).vencer).toBe(1);
+    expect(await ventaDe(p.ventaId)).toMatchObject({ status: 'vencida', closedAt: vence });
+    return { a: p.ventaId, vence };
+  }
+  const revisionesDe = (saleId: string) => db.select({ kind: moneyReview.kind }).from(moneyReview).where(eq(moneyReview.saleId, saleId));
+
+  it('A vencida por el reloj → empezarCompra B → B pagada → el tardío de A: pago de más, un solo paquete', async () => {
+    const { a, vence } = await venceLaA();
+    const pb = await pedido('3');
+    const luego = new Date(vence.getTime() + 5 * 60_000);
+    expect(await empezarCompra(db, ana, pb, luego, { conductor: pasarela })).toMatchObject({ ok: true, saleId: pb.ventaId });
+    expect(await pagarPago(pb.ventaId, new Date(luego.getTime() + 60_000))).toMatchObject({ result: 'aplicado' });
+
+    expect(await pagarPago(a, new Date(luego.getTime() + 2 * 60_000))).toMatchObject({ result: 'aplicado' });
+    expect(await ventaDe(a)).toMatchObject({ status: 'vencida', paidAt: null });
+    expect((await pagosDe(a))[0]).toMatchObject({ status: 'pagado', excess: true });
+    expect(await revisionesDe(a)).toEqual([{ kind: 'pago_de_mas' }]);
+    expect(await paquetesDe(ana)).toEqual([expect.objectContaining({ classes: 3 })]);
+  });
+
+  it('A vencida por el reloj y una compra de caja pagada después: no cuenta, el tardío de A se entrega', async () => {
+    const { a, vence } = await venceLaA();
+    await ventaDeCajaDePrueba(db, { studentId: ana, typeKey: '3', now: new Date(vence.getTime() + 5 * 60_000) });
+
+    expect(await pagarPago(a, new Date(vence.getTime() + 7 * 60_000))).toMatchObject({ result: 'aplicado' });
+    expect(await ventaDe(a)).toMatchObject({ status: 'pagada' });
+    expect((await pagosDe(a))[0]).toMatchObject({ status: 'pagado', excess: false });
+    expect(await revisionesDe(a)).toEqual([]);
+    expect(await paquetesDe(ana)).toHaveLength(2);
   });
 });

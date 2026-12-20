@@ -159,8 +159,9 @@ function queDe(c: CosaPorRevisar, revisada: boolean): string | null {
     }
     case 'pago_de_mas':
       if (!alumna || !c.pago) return null;
-      // La cancelada con un pago de más es el pago tardío de T1 (aplicar.ts, `canceladaConOtraPagada`): otra compra.
-      return c.venta?.status === 'cancelada' ? `${pila(alumna.nombre)} pagó una compra que ya se había cerrado.` : `${pila(alumna.nombre)} pagó dos veces la misma compra.`;
+      // La cancelada o vencida con un pago de más es el pago tardío de T1 y M5 (aplicar.ts, `cerradaConOtraPagada`): otra
+      // compra ya pagada. Ninguna de las dos frases dice cómo se cerró.
+      return c.venta?.status === 'cancelada' || c.venta?.status === 'vencida' ? `${pila(alumna.nombre)} pagó una compra que ya se había cerrado.` : `${pila(alumna.nombre)} pagó dos veces la misma compra.`;
     case 'aviso_error': {
       const a = c.aviso;
       if (!a) return null;

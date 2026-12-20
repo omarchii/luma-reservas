@@ -207,7 +207,7 @@ Es la entrega de la spec 3 §7, en una transacción. Lo propio de la compra en l
 3. **Reservar** aquí es lo mismo que `bookTx`, sin sus candados y sin contar su propio lugar como ocupado: clase `programada`, reserva abierta, sin otra reserva suya en esa clase, cuenta activa y un paquete que cubra la fecha. **Si algo no se cumple, no deshace el cobro ni el paquete:** la compra queda «Pagada, perdió el lugar» (salvo la clase movida de la tabla, que queda «clase pendiente»).
 4. Si hace la reserva, cierra sus entradas en la lista de espera de esa clase, como al reservar.
 5. **Cuenta desactivada a media compra:** recibe su paquete y su recibo, sin reserva.
-6. **Vencer la compra:** el reloj de pagos pregunta antes. Con el pago `en_proceso` espera hasta 2 minutos después de los `minutosCobro` y entonces la vence; si luego se paga, es un pago tardío y se entrega. Una compra cerrada cuya última respuesta fue `en_proceso` o `sin_respuesta` se sigue consultando cada 10 minutos hasta por 24 horas; mientras, su pantalla no dice que no se le cobró.
+6. **Vencer la compra:** el reloj de pagos pregunta antes. Con el pago `en_proceso` espera hasta 2 minutos después de los `minutosCobro` y entonces la vence; si luego se paga, es un pago tardío y se entrega, salvo que ya se haya pagado otra compra en línea suya creada desde que venció: entonces es pago de más y sale en «Por revisar» (spec 3 §7; M5, 2026-12-20). Una compra cerrada cuya última respuesta fue `en_proceso` o `sin_respuesta` se sigue consultando cada 10 minutos hasta por 24 horas; mientras, su pantalla no dice que no se le cobró.
 7. **Después de guardar:** el recibo por correo (sección 8) y, si hace falta, un aviso:
 
 | Aviso | Cuándo | Correo | App | Interruptor |

@@ -229,15 +229,15 @@ describe('porRevisar', () => {
     expect(porPago.get(otro)).toMatchObject({ montoCents: 100000, estado: { frase: 'Sobran $1,000. No se han devuelto.' } });
   });
 
-  it('en una venta cancelada con un pago de más, todo lo disponible está por devolver (como anulada)', async () => {
-    // La compra que se cerró (otra compra, el tiempo) y cuyo pago llegó después: su venta sigue `cancelada` y el pago
-    // queda de más (respuesta del usuario A1). Armada a mano: no espera al cambio del aviso (T1).
+  it.each(['cancelada', 'vencida'] as const)('en una venta %s con un pago de más, todo lo disponible está por devolver (como anulada)', async (como) => {
+    // La compra que se cerró (otra compra, el tiempo) y cuyo pago llegó después: su venta sigue `cancelada` o `vencida` y
+    // el pago queda de más (respuestas del usuario A1 y M5). Armada a mano: no espera al cambio del aviso (T1).
     const v = await ventaAbiertaDePrueba(db, { studentId: ana, typeKey: '12', minutos: 30, now: NOW, pendiente: { referencia: `ch_${randomUUID().slice(0, 8)}` } });
-    await db.update(sale).set({ status: 'cancelada', closedAt: NOW }).where(eq(sale.id, v.saleId));
+    await db.update(sale).set({ status: como, closedAt: NOW }).where(eq(sale.id, v.saleId));
     await pagoEnLineaPagadoDePrueba(db, { paymentId: v.paymentId!, excess: true, now: LUEGO });
     await alta({ kind: 'pago_de_mas', paymentId: v.paymentId!, saleId: v.saleId });
     const [c] = await porRevisar(db, gerencia);
-    expect(c.venta).toMatchObject({ status: 'cancelada', totalCents: 210000, disponibleCents: 210000, porDevolverCents: 210000 });
+    expect(c.venta).toMatchObject({ status: como, totalCents: 210000, disponibleCents: 210000, porDevolverCents: 210000 });
     expect(c.pago).toMatchObject({ id: v.paymentId, excess: true, status: 'pagado' });
   });
 

@@ -275,9 +275,9 @@ describe('las doce frases nuevas (p16b.js, P16B; DIBUJO-s §3)', () => {
     expect(t?.estado).toEqual({ icono: 'banknote', frase: 'Cobrado. No se ha devuelto.' });
   });
 
-  it('tardio: el pago de más de una compra cancelada (el pago tardío de T1)', () => {
+  it.each(['cancelada', 'vencida'] as const)('tardio: el pago de más de una compra %s (el pago tardío de T1 y M5)', (como) => {
     const t = tarjetaDe(
-      cosa({ kind: 'pago_de_mas', venta: VENTA({ alumna: { id: 'a2', nombre: 'Mariana Ortiz' }, status: 'cancelada', totalCents: 265000, disponibleCents: 265000, porDevolverCents: 265000 }), pago: PAGO() }),
+      cosa({ kind: 'pago_de_mas', venta: VENTA({ alumna: { id: 'a2', nombre: 'Mariana Ortiz' }, status: como, totalCents: 265000, disponibleCents: 265000, porDevolverCents: 265000 }), pago: PAGO() }),
       NOW,
     );
     expect(t?.que).toBe('Mariana pagó una compra que ya se había cerrado.');
@@ -517,9 +517,9 @@ describe('lo ya revisado (P16H)', () => {
     expect(r.montoCents).toBe(15000);
   });
 
-  it('el pago tardío de una compra cerrada, también ya revisado', () => {
+  it.each(['cancelada', 'vencida'] as const)('el pago tardío de una compra cerrada (%s), también ya revisado', (como) => {
     const r = revisadaDe(
-      revisada(cosa({ kind: 'pago_de_mas', venta: VENTA({ alumna: { id: 'a2', nombre: 'Mariana Ortiz' }, status: 'cancelada' }), pago: PAGO() }), 'Nota', 'Ximena', cancun('2026-12-08T10:00')),
+      revisada(cosa({ kind: 'pago_de_mas', venta: VENTA({ alumna: { id: 'a2', nombre: 'Mariana Ortiz' }, status: como }), pago: PAGO() }), 'Nota', 'Ximena', cancun('2026-12-08T10:00')),
       NOW,
     );
     expect(r.que).toBe('Mariana pagó una compra que ya se había cerrado.');

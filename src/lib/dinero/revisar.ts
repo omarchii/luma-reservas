@@ -86,9 +86,9 @@ export type CosaPorRevisar = {
     alumna: { id: string; nombre: string } | null;
     disponibleCents: number;
     /**
-     * Anulada, o cancelada con un pago de más (el pago tardío de una compra que se cerró): todo lo disponible (B3; revisión
-     * del plan de las pantallas, 1). Un reembolso que no salió: su monto menos lo que ya lo vuelve a pedir (sus
-     * reintentos que no fallaron), sin pasar de lo disponible. Lo demás: lo que pasa de su total.
+     * Anulada, o cancelada o vencida con un pago de más (el pago tardío de una compra que se cerró, T1 y M5): todo lo
+     * disponible (B3; revisión del plan de las pantallas, 1). Un reembolso que no salió: su monto menos lo que ya lo vuelve
+     * a pedir (sus reintentos que no fallaron), sin pasar de lo disponible. Lo demás: lo que pasa de su total.
      */
     porDevolverCents: number;
     /** La venta tiene otro reembolso `pendiente` (no el de esta cosa): el dinero ya se está devolviendo. */
@@ -324,8 +324,9 @@ async function armarCosas(tx: Tx, filas: FilaRevisar[]): Promise<CosaPorRevisar[
     const v = ventas.get(f.saleId ?? p?.saleId ?? r?.saleId ?? '');
     const d = v ? dinero.get(v.id) : undefined;
     const porDevolver = (venta: NonNullable<typeof v>, dd: DineroDeVenta): number => {
-      // Anulada (B3), o cancelada con un pago de más: nada de lo que entró se entregó (revisión del plan de las pantallas, 1).
-      if (venta.status === 'anulada' || venta.status === 'cancelada') return dd.disponibleCents;
+      // Anulada (B3), o cancelada o vencida con un pago de más (T1, M5): nada de lo que entró se entregó (revisión del plan
+      // de las pantallas, 1).
+      if (venta.status === 'anulada' || venta.status === 'cancelada' || venta.status === 'vencida') return dd.disponibleCents;
       // Un reembolso que no salió se le sigue debiendo, menos lo que ya lo vuelve a pedir (revisión del dinero 2, hallazgo 2).
       if (f.kind === 'reembolso_fallido' && r) return Math.max(0, Math.min(dd.disponibleCents, r.amountCents - (yaPedido.get(r.id) ?? 0)));
       return Math.max(0, dd.disponibleCents - venta.totalCents);

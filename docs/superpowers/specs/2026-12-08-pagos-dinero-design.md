@@ -382,7 +382,7 @@ Postgres detecta un interbloqueo e `inBookingTx` reintenta (40P01), pero saldrí
 |---|---|---|---|
 | 1 | Doble toque o red caída en caja | Se devuelve la primera venta | Mismo `ventaId` (`ventaHecha` y `unaSolaVez` del 2, ahora sobre `sale`); con otros datos, `VENTA_REPETIDA` |
 | 2 | Aviso repetido | Se ignora | `event_id` único |
-| 3 | Aviso «pagado» y el reloj venciendo a la vez | El segundo ve lo que dejó el primero; si ya estaba vencido y llega «pagado», entra como pago tardío | Venta y pago bloqueados |
+| 3 | Aviso «pagado» y el reloj venciendo a la vez | El segundo ve lo que dejó el primero; si ya estaba vencido y llega «pagado», entra como pago tardío (o como pago de más si ya se pagó otra compra en línea suya creada desde que venció, sección 7) | Venta y pago bloqueados |
 | 4 | Avisos fuera de orden («fallido» después de «pagado») | Se ignora | Un pagado no retrocede |
 | 5 | Pago tardío con el lugar ya vencido | Paquete sí; clase solo si el lugar sigue libre | Sección 8, punto 8 |
 | 6 | Dos reembolsos a la vez de la misma venta | El segundo ve lo ya devuelto | Venta bloqueada y revisión diferida |
@@ -687,6 +687,7 @@ Cada una con su prueba en Postgres real.
   - las revisiones diferidas rechazando una venta que no suma, un reembolso de más, un traspaso desde una venta ajena y un reembolso a la tarjeta de otra venta (I3);
   - rehacer de $2,100 mixto a $1,500 y luego reembolsar todo; rehacer después de un reembolso parcial; rehacer a uno más caro (B1);
   - un pago tardío a una venta ya pagada y a una anulada: pago de más, en «Por revisar» (B2);
+  - un pago tardío a una venta en línea cancelada o vencida con otra compra en línea suya ya pagada, creada desde su cierre: pago de más, sin entregar, en «Por revisar»; una compra de caja no cuenta (A1, M5);
   - un reembolso a la tarjeta de una venta anulada que queda `fallido`: se anota y sale en «Por revisar» (B3); y uno `hecho` que la pasarela revierte;
   - un contracargo sobre dinero que ya pasó a otra venta al rehacer, y uno que ya no cabe;
   - un aviso en `error` que Gerencia cierra con «Ya lo revisé» y ya no se reintenta;
