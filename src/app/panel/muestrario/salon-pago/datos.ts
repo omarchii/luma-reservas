@@ -102,7 +102,7 @@ export const SOFIA: NonNullable<LugarEquipo['enPago']> = { alumna: { id: 'sofia'
  */
 export function claseDeLasNueve(estado: EstadoSalon): ClaseEquipo {
   const alumnas = estado === 'ultimo' ? [MARIANA, KARLA, LUCIA, REGINA] : estado === 'solo' ? [] : [MARIANA, KARLA, LUCIA];
-  return clase('09:00', JOSE, alumnas, { enPago: estado === 'sin' ? undefined : SOFIA, acceso: GERENCIA, nota: estado === 'solo' ? null : 'Regina viene por primera vez; llega 10 minutos antes.' });
+  return clase('09:00', JOSE, alumnas, { enPago: estado === 'sin' ? undefined : SOFIA, acceso: GERENCIA, nota: estado === 'solo' ? undefined : 'Regina viene por primera vez; llega 10 minutos antes.' });
 }
 
 /** Una alumna de relleno para las demás clases del día: solo cuentan sus lugares. */
