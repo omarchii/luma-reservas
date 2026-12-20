@@ -500,6 +500,14 @@ export async function reintentarCobro(db: Db, studentId: string, saleId: string,
   }
   if (nuevo === 'ya_abierto') return { abierta: true };
   if (!nuevo) return null;
-  if (nuevo.anterior) await cancelarCobroDe(db, nuevo.anterior.paymentId, { conductor: opts.conductor });
+  // Después del commit y de mejor esfuerzo: el pago nuevo ya está guardado y no se pierde por una falla aquí; lo que la
+  // pasarela no confirme, `cancelarCobroDe` lo anota para `seguimiento`.
+  if (nuevo.anterior) {
+    try {
+      await cancelarCobroDe(db, nuevo.anterior.paymentId, { conductor: opts.conductor });
+    } catch (e) {
+      console.error(`[compra] no se pudo cancelar el cobro del pago ${nuevo.anterior.paymentId} al intentar otra vez`, e);
+    }
+  }
   return { abierta: await pedir(db, nuevo.paymentId, saleId, now, opts) };
 }

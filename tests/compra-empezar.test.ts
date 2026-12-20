@@ -721,6 +721,17 @@ describe('reintentarCobro (spec 3b §3, paso 3; §4 «No pasó»)', () => {
     expect(pasarela.cancelarCobro).toHaveBeenCalledWith('ch_ana');
   });
 
+  it('si cancelar el cobro anterior lanza: el pago nuevo sigue guardado y abierto, y reintentarCobro no lanza', async () => {
+    const pasarela = nuevoConductorFalso();
+    const c = await compraDePrueba(db, { studentId: ana, typeKey: '12', now, pendiente: { referencia: 'ch_ana' } });
+    await db.update(payment).set({ failureCode: 'fondos' }).where(eq(payment.id, c.paymentId!));
+    await intentoDePrueba(db, { paymentId: c.paymentId!, studentId: ana, failureCode: 'fondos', createdAt: now });
+    estado.cancelarLanza = true;
+    expect(await reintentarCobro(db, ana, c.saleId, now, { conductor: pasarela })).toEqual({ abierta: true });
+    expect((await pagosDe(c.saleId)).map((x) => x.status).sort()).toEqual(['pendiente', 'vencido']);
+    expect(pasarela.crearCobro).toHaveBeenCalledTimes(1);
+  });
+
   it('con 5 rechazos en la última hora: null (caso 43)', async () => {
     const pasarela = nuevoConductorFalso();
     const c = await compraDePrueba(db, { studentId: ana, typeKey: '12', now, pendiente: { referencia: 'ch_ana' } });
