@@ -64,8 +64,8 @@ export const ACCIONES_QUE_VUELVEN: readonly AccionSimulado[] = ['pagar', 'rechaz
 
 /**
  * La dirección a la que regresa: solo la compra de la app de la alumna (`origen` + `/compra/<uuid>`, la de
- * `direccionDeCompra`, que ya trae `?volvio=1`). Regresa a esa misma dirección, con su consulta, sin agregar nada: como
- * Conekta con `success_url` (revisión de T0, I1). El ancla no viaja. Cualquier otra cosa (otro origen, otra ruta, varias,
+ * `direccionDeCompra`, que ya trae `?volvio=1`). Regresa a esa misma dirección, con su consulta, sin agregar nada (revisión de T0, I1;
+ * qué hace Conekta con la consulta de `success_url` no se sabe: ver src/lib/compra/volver.ts). El ancla no viaja. Cualquier otra cosa (otro origen, otra ruta, varias,
  * nada), null: los botones se quedan aquí.
  */
 export function volverDeLaPasarela(volver: string | string[] | undefined, origen: string): string | null {

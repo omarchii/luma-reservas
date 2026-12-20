@@ -1,10 +1,11 @@
 /*
  * «Vuelve de pagar» (spec 3b §4: la compra abierta sin respuesta de la pasarela da «Confirmando» si vuelve de pagar). La
- * pasarela regresa a la alumna a `direccionDeCompra` (src/lib/pagos/reloj.ts), que ya trae `?volvio=1`: Conekta manda a
- * `success_url`/`failure_url` tal cual se le dieron (src/lib/pagos/conekta.ts) y el simulado regresa a la misma dirección,
- * sin agregar nada (src/app/dev/pasarela/[ref]/botones.tsx). Si Conekta suma parámetros suyos a esa dirección, y cómo, no
- * está escrito (research/tecnica/conekta-seccion-12.md no lo dice; va al mensaje para Conekta y a la prueba Q4a de la
- * 3b-2): por eso la lectura de `volvio` aguanta lo que venga además, con URLSearchParams.
+ * pasarela regresa a la alumna a `direccionDeCompra` (src/lib/pagos/reloj.ts), que ya trae `?volvio=1`, dada como
+ * `success_url`/`failure_url` (src/lib/pagos/conekta.ts); el simulado regresa a la misma dirección, sin agregar nada
+ * (src/app/dev/pasarela/[ref]/botones.tsx). Qué hace Conekta con esa consulta **no se sabe** (research/tecnica/
+ * conekta-seccion-12.md solo dice que los campos existen): si acepta un `success_url` con consulta, si la borra o si suma
+ * parámetros suyos. Va al mensaje para Conekta y a la prueba Q4a de la 3b-2. Si la borra, solo se pierde «Confirmando» en
+ * pantalla (no toca dinero); si suma los suyos, la lectura de `volvio` los aguanta, con URLSearchParams.
  */
 
 /** El parámetro que marca la vuelta de la pasarela. */
