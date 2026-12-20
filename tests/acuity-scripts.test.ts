@@ -64,6 +64,12 @@ describe('comandos de Acuity (T10)', () => {
     expect(r.stdout).toMatch(/^Uso: pnpm acuity:/);
   });
 
+  it('comparar --help enseña --ahora', async () => {
+    const r = await correr('acuity-comparar.ts', ['--help']);
+    expect(r.code).toBe(0);
+    expect(r.stdout).toContain('--ahora');
+  });
+
   it('aplicar contra una base que no es local, sin --produccion, se niega sin conectarse', async () => {
     const r = await correr('acuity-aplicar.ts', argsAplicar, { DATABASE_URL: 'postgres://x:y@db.ejemplo.invalid/z' }, 'SI\n');
     expect(r.code).toBe(1);
