@@ -4,8 +4,8 @@ import { gatewayEvent, payment, sale, type GatewayState, type MotivoRechazo, typ
 import { inBookingTx, lockStudentRow } from '@/lib/booking/core';
 import { bloquearPagos, bloquearVentas } from '@/lib/dinero/candados';
 import { INTENTO_SIN_NOMBRE_DE_CONSULTA, anotarRechazosTx, type RechazoVisto } from '@/lib/pagos/aplicar';
-import { aplicarConsulta, cancelarCobroAlTope } from '@/lib/pagos/aviso';
-import { cancelarCobroDe } from '@/lib/pagos/cobrar';
+import { aplicarConsulta } from '@/lib/pagos/aviso';
+import { cancelarCobroDe, cancelarVencido } from '@/lib/pagos/cobrar';
 import { conTope, conductorDe } from '@/lib/pagos/conductores';
 import type { Conductor, EstadoCobro } from '@/lib/pagos/tipos';
 
@@ -157,10 +157,11 @@ export async function consultarPago(
   if (visto === 'pagado') return { tipo: 'pagado', aplicado: true };
   if (visto === 'otro') return null;
   if (visto === 'al_tope') {
-    // Fuera de la transacción, de mejor esfuerzo (como el `alTope` del aviso, por el mismo camino). Confirmada, se quita la
-    // marca; sin confirmar, `cancelarCobroDe` ya la dejó para `seguimiento`. `vivo: false`: ya no hay que cancelarlo otra vez.
+    // Fuera de la transacción, de mejor esfuerzo, por el mismo camino que el quinto del aviso (`cancelarVencido`, K2):
+    // confirmada, la marca vuelve a `rechazado`; sin confirmar, `cancelarCobroDe` ya la dejó para `seguimiento`.
+    // `vivo: false`: ya no hay que cancelarlo otra vez.
     try {
-      await cancelarCobroAlTope(db, pago.id, { conductor: opts.conductor });
+      await cancelarVencido(db, { id: pago.id, antes: 'rechazado' }, { conductor: opts.conductor });
     } catch (e) {
       console.error(`[compra] no se pudo cancelar el cobro del pago ${pago.id} al llegar al tope de rechazos`, e);
     }

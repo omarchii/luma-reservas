@@ -115,6 +115,25 @@ describe('spec 1: el quinto rechazo por aviso (F1)', () => {
     expect(await pagoDe(c.paymentId)).toMatchObject({ status: 'vencido', failureCode: 'fondos', gatewayState: 'sin_respuesta' });
   });
 
+  it('el quinto, por aviso o por consulta: con la cancelación confirmada, un pago que ya no está marcado no se toca (un solo camino, `desmarcarVencido`; K2)', async () => {
+    // Mientras se cancelaba, otro (la consulta de `seguimiento`) ya lo resolvió y le quitó la marca: no se le pisa.
+    const resuelto = (id: string) => async () => {
+      await db.update(payment).set({ gatewayState: 'no_pagado' }).where(eq(payment.id, id));
+      return true;
+    };
+    const c = await compra();
+    for (let i = 0; i < TOPE - 1; i++) await intentoDePrueba(db, { paymentId: c.paymentId, studentId: ana, createdAt: NOW });
+    pasarela.cancelarCobro.mockImplementationOnce(resuelto(c.paymentId));
+    expect(await recibir(rechazo({ id: c.paymentId, providerRef: c.referencia }, 'cargo_5'), min(1))).toEqual({ status: 200 });
+    expect(await pagoDe(c.paymentId)).toMatchObject({ status: 'vencido', gatewayState: 'no_pagado' });
+
+    const d = await compraDePrueba(db, { studentId: ana, classId: await makeClass(db, studio, '2026-11-25', '08:00'), reformerId: studio.reformers[0].id, now: NOW, lugar: null });
+    pasarela.consultarCobro.mockResolvedValue(cobroEs({ estado: 'pendiente', referencia: d.referencia, codigoFallo: 'banco', intento: 'cargo_6' }));
+    pasarela.cancelarCobro.mockImplementationOnce(resuelto(d.paymentId));
+    expect(await consultarPago(db, d.paymentId, min(2), { conductor: pasarela })).toEqual({ tipo: 'no_pagado', rechazo: 'banco', vivo: false });
+    expect(await pagoDe(d.paymentId)).toMatchObject({ status: 'vencido', gatewayState: 'no_pagado' });
+  });
+
   it('el quinto por aviso: si la cancelación lanza, la marca sin_respuesta se queda', async () => {
     const c = await compra();
     for (let i = 0; i < TOPE - 1; i++) await intentoDePrueba(db, { paymentId: c.paymentId, studentId: ana, createdAt: NOW });

@@ -10,6 +10,7 @@ import { candadoMuestraDeVentaTx, entregarVentaTx } from '@/lib/dinero/entrega';
 import { cancelarReciboTx, emitirReciboDevolucionTx, reciboVigente } from '@/lib/dinero/recibo';
 import { aRevisarTx } from '@/lib/dinero/revisar';
 import { formatMXN } from '@/lib/formato-dinero';
+import { marcaAlVencer, type VencidoPorCancelar } from '@/lib/pagos/cobrar';
 import type { AvisoNormalizado, DetallePago, EstadoCobro } from '@/lib/pagos/tipos';
 import { isUuid } from '@/lib/validation';
 
@@ -27,13 +28,12 @@ export type ResultadoAviso = {
   paymentId?: string;
   refundId?: string;
   note?: string;
-  /** Pagos que este aviso dejó `vencido` (el cobro nuevo de un reintento): quien llama cancela su cobro al terminar. */
-  porCancelar?: string[];
   /**
-   * El pago que este aviso venció al quinto rechazo de la hora (también va en `porCancelar`): quedó marcado
-   * `sin_respuesta` y quien llama lo cancela con `cancelarCobroAlTope`, que quita la marca solo si la pasarela confirma.
+   * Pagos que este aviso dejó `vencido` y marcados (el cobro nuevo de un reintento, o el del quinto rechazo de la hora), con
+   * lo que tenían anotado antes de vencer: quien llama cancela su cobro al terminar con `cancelarVencido`, que quita la
+   * marca solo si la pasarela confirma (K2).
    */
-  alTope?: string;
+  porCancelar?: VencidoPorCancelar[];
 };
 
 /** La nota de `gateway_event` (provisionales, decisión 4: Fable las revisa con «Por revisar» del 3b). */
@@ -205,11 +205,13 @@ async function cobroPagadoTx(tx: Tx, { proveedor, aviso, confirmado }: Entrada, 
   }
 
   await tx.update(sale).set({ status: 'pagada', paidAt: pagadoEn }).where(eq(sale.id, venta.id));
-  const porCancelar: string[] = [];
+  const porCancelar: VencidoPorCancelar[] = [];
   for (const p of bloqueados.values()) {
     if (p.id === pago.id || p.status !== 'pendiente') continue;
-    await tx.update(payment).set({ status: 'vencido', closedAt: now }).where(eq(payment.id, p.id));
-    porCancelar.push(p.id);
+    // Marcado en esta misma transacción si su cobro pudo enseñarse (K2, como el reloj y «Intentar otra vez»): la venta ya
+    // quedó pagada y ese cobro sigue vivo allá hasta que la pasarela confirme su cancelación; si se paga, es pago de más.
+    await tx.update(payment).set({ status: 'vencido', closedAt: now, ...marcaAlVencer(p) }).where(eq(payment.id, p.id));
+    porCancelar.push({ id: p.id, antes: p.gatewayState });
   }
   const entrega = await entregarVentaTx(tx, { saleId: venta.id, modo: 'pasarela', actor: SISTEMA }, now);
   // 3b §6.2: con el paquete entregado, la clase que apartó. Con la entrega con problema no se reserva: el lugar se queda al
@@ -241,7 +243,7 @@ async function cobroPagadoTx(tx: Tx, { proveedor, aviso, confirmado }: Entrada, 
  * intento y guarda su motivo; el fallido lo cierra con el suyo; el vencido lo cierra. Del 3b: el rechazo y el fallido dejan
  * su renglón en `payment_attempt` (con la fila del aviso y su intento, `anotarRechazoTx`) y `gateway_state = 'rechazado'`;
  * al quinto rechazo de la última hora el pago vence y su cobro se cancela después de la transacción (`porCancelar`): el
- * lugar sigue, y el pago queda marcado `sin_respuesta` hasta que se confirme la cancelación (`alTope`). La alumna se
+ * lugar sigue, y el pago queda marcado `sin_respuesta` hasta que se confirme la cancelación (`cancelarVencido`). La alumna se
  * bloquea antes que la venta (spec 3 §9): dos avisos a la vez no cuentan sus rechazos a medias.
  * Caso 43 (F1, Fable 1): el `cobro.rechazado` de un pago ya `vencido` (lo venció «Intentar otra vez», con o sin consulta)
  * o `fallido` (el `order.declined` de ese mismo rechazo llegó antes: duda 6) deja igual su renglón, que no se repite si la
@@ -289,9 +291,10 @@ async function cobroSinPagarTx(tx: Tx, { proveedor, aviso, eventoGuardadoId }: E
   if (alTope) {
     // El quinto de la hora: vence y queda marcado `sin_respuesta` en esta misma transacción, como el de la consulta
     // (decisión 16; F1, segunda vuelta, hallazgo 4): su cobro sigue vivo allá hasta que la pasarela confirme la
-    // cancelación, que pide E3 después (`cancelarCobroAlTope`, la misma que usa la consulta) y solo ella quita la marca.
+    // cancelación, que pide E3 después (`cancelarVencido`, la misma que usa la consulta) y solo ella quita la marca, de
+    // vuelta a `rechazado` (lo que tenía sin la marca). Sin referencia también queda marcado: su cobro sigue vivo allá.
     await tx.update(payment).set({ status: 'vencido', closedAt: now, failureCode: motivo, gatewayState: 'sin_respuesta', ...referencia }).where(eq(payment.id, pago.id));
-    return { result: 'aplicado', ...ids, porCancelar: [pago.id], alTope: pago.id };
+    return { result: 'aplicado', ...ids, porCancelar: [{ id: pago.id, antes: 'rechazado' }] };
   }
   // Sin nada nuevo que escribir no hay UPDATE (uno en vano dispara los revisores del pago).
   if (motivo !== pago.failureCode || pago.gatewayState !== 'rechazado' || 'providerRef' in referencia) {

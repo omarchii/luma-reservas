@@ -11,7 +11,7 @@ import { bloquearPagos, bloquearVentas } from '@/lib/dinero/candados';
 import { getReglasDinero } from '@/lib/dinero/reglas';
 import { UserFacingError } from '@/lib/errors';
 import { getLegalTexts } from '@/lib/legal/texts';
-import { CobroNoValeError, cancelarCobroDe, desmarcarVencido, marcaAlVencer, nuevoPagoPendienteTx, pedirCobro } from '@/lib/pagos/cobrar';
+import { CobroNoValeError, cancelarVencido, marcaAlVencer, nuevoPagoPendienteTx, pedirCobro } from '@/lib/pagos/cobrar';
 import { conductorParaCobrar } from '@/lib/pagos/conductores';
 import { direccionDeCompra, enSeguimiento } from '@/lib/pagos/reloj';
 import type { Conductor } from '@/lib/pagos/tipos';
@@ -502,7 +502,7 @@ export async function empezarCompra(db: Db, studentId: string, pedido: PedidoCom
     if (hecho.tipo === 'creada') {
       for (const { id: pagoId, antes } of hecho.porCancelar) {
         try {
-          if (await cancelarCobroDe(db, pagoId, { conductor: opts.conductor })) await desmarcarVencido(db, pagoId, antes);
+          await cancelarVencido(db, { id: pagoId, antes }, { conductor: opts.conductor });
         } catch (e) {
           console.error(`[compra] no se pudo cancelar el cobro del pago ${pagoId} de la compra anterior`, e);
         }
@@ -556,7 +556,7 @@ export async function reintentarCobro(db: Db, studentId: string, saleId: string,
   // ya quedó marcado al vencer (`nuevoPagoPendienteTx`): solo la cancelación confirmada le quita la marca.
   if (nuevo.anterior) {
     try {
-      if (await cancelarCobroDe(db, nuevo.anterior.paymentId, { conductor: opts.conductor })) await desmarcarVencido(db, nuevo.anterior.paymentId, nuevo.antes);
+      await cancelarVencido(db, { id: nuevo.anterior.paymentId, antes: nuevo.antes }, { conductor: opts.conductor });
     } catch (e) {
       console.error(`[compra] no se pudo cancelar el cobro del pago ${nuevo.anterior.paymentId} al intentar otra vez`, e);
     }

@@ -222,12 +222,29 @@ describe('cobro.pagado: tarde, con reintento y de más', () => {
     expect(await paquetes()).toHaveLength(1);
   });
 
-  it('paga el primer intento: el reintento pendiente se vence y su cobro queda por cancelar', async () => {
+  it('paga el primer intento: el reintento pendiente se vence marcado en la misma transacción y su cobro queda por cancelar (K2)', async () => {
     const c = await abierta();
     const r = await conReintento(c);
-    expect(await aplicar(pagado(c), confirma(c), LUEGO)).toEqual({ result: 'aplicado', paymentId: c.paymentId, porCancelar: [r.paymentId] });
-    expect((await db.select().from(payment).where(eq(payment.id, r.paymentId)))[0]).toMatchObject({ status: 'vencido', closedAt: LUEGO });
+    expect(await aplicar(pagado(c), confirma(c), LUEGO)).toEqual({ result: 'aplicado', paymentId: c.paymentId, porCancelar: [{ id: r.paymentId, antes: null }] });
+    // Su cobro pudo enseñarse y seguir vivo allá: marcado hasta que la pasarela confirme la cancelación (`marcaAlVencer`).
+    expect((await db.select().from(payment).where(eq(payment.id, r.paymentId)))[0]).toMatchObject({ status: 'vencido', closedAt: LUEGO, gatewayState: 'sin_respuesta' });
     expect(await paquetes()).toHaveLength(1);
+  });
+
+  it('paga el primer intento con un reintento sin referencia todavía: vence sin marca (nadie pudo pagar ese cobro) (K2)', async () => {
+    const c = await abierta();
+    await db.update(payment).set({ status: 'vencido', closedAt: NOW }).where(eq(payment.id, c.paymentId));
+    const nuevo = await pagoPendienteDePrueba(db, { saleId: c.saleId, amountCents: c.totalCents, now: NOW });
+    expect(await aplicar(pagado(c), confirma(c), LUEGO)).toEqual({ result: 'aplicado', paymentId: c.paymentId, porCancelar: [{ id: nuevo, antes: null }] });
+    expect((await db.select().from(payment).where(eq(payment.id, nuevo)))[0]).toMatchObject({ status: 'vencido', gatewayState: null });
+  });
+
+  it('paga el primer intento con el reintento ya en proceso: vence y se queda en_proceso (K2)', async () => {
+    const c = await abierta();
+    const r = await conReintento(c);
+    await db.update(payment).set({ gatewayState: 'en_proceso' }).where(eq(payment.id, r.paymentId));
+    expect(await aplicar(pagado(c), confirma(c), LUEGO)).toEqual({ result: 'aplicado', paymentId: c.paymentId, porCancelar: [{ id: r.paymentId, antes: 'en_proceso' }] });
+    expect((await db.select().from(payment).where(eq(payment.id, r.paymentId)))[0]).toMatchObject({ status: 'vencido', gatewayState: 'en_proceso' });
   });
 
   it('pago de más: el primer intento llega después de que el reintento ya pagó (B2)', async () => {
@@ -583,7 +600,7 @@ describe('un rechazo cuenta una vez, lo vea primero la consulta o el aviso (caso
     expect(await aplicar(rechazo(c, 'cargo_4'))).toEqual({ result: 'aplicado', paymentId: c.paymentId });
     expect(await cuantos()).toBe(TOPE - 1);
     expect(await estadoDe(c.paymentId)).toBe('pendiente');
-    expect(await aplicar(rechazo(c, 'cargo_5'))).toEqual({ result: 'aplicado', paymentId: c.paymentId, porCancelar: [c.paymentId], alTope: c.paymentId });
+    expect(await aplicar(rechazo(c, 'cargo_5'))).toEqual({ result: 'aplicado', paymentId: c.paymentId, porCancelar: [{ id: c.paymentId, antes: 'rechazado' }] });
     expect(await pagos()).toMatchObject([{ status: 'vencido', failureCode: 'fondos', gatewayState: 'sin_respuesta', closedAt: NOW }]);
   });
 
@@ -601,7 +618,7 @@ describe('un rechazo cuenta una vez, lo vea primero la consulta o el aviso (caso
     await aplicar(rechazo(c, 'a4')); // 4
     expect(await cuantos()).toBe(4);
     c = await otroPago(c, 5);
-    expect(await aplicar(rechazo(c, 'a5'))).toEqual({ result: 'aplicado', paymentId: c.paymentId, porCancelar: [c.paymentId], alTope: c.paymentId });
+    expect(await aplicar(rechazo(c, 'a5'))).toEqual({ result: 'aplicado', paymentId: c.paymentId, porCancelar: [{ id: c.paymentId, antes: 'rechazado' }] });
     expect(await estadoDe(c.paymentId)).toBe('vencido');
     expect(await cuantos()).toBe(TOPE);
   });
@@ -729,7 +746,7 @@ describe('un rechazo cuenta una vez, lo vea primero la consulta o el aviso (caso
   it('el quinto por aviso vence el pago marcado sin_respuesta en la misma transacción (lo quita solo la cancelación confirmada)', async () => {
     const c = await abierta();
     for (let i = 0; i < TOPE - 1; i++) await intentoDePrueba(db, { paymentId: c.paymentId, studentId: ana, createdAt: NOW });
-    expect(await aplicar(rechazo(c, 'cargo_5'))).toEqual({ result: 'aplicado', paymentId: c.paymentId, porCancelar: [c.paymentId], alTope: c.paymentId });
+    expect(await aplicar(rechazo(c, 'cargo_5'))).toEqual({ result: 'aplicado', paymentId: c.paymentId, porCancelar: [{ id: c.paymentId, antes: 'rechazado' }] });
     expect(await pagos()).toMatchObject([{ status: 'vencido', failureCode: 'fondos', gatewayState: 'sin_respuesta' }]);
   });
 });

@@ -214,7 +214,33 @@ describe('recibirAviso: guardar, confirmar y aplicar', () => {
     pasarela.consultarCobro.mockResolvedValue(confirma(c));
     expect(await recibir(pagado(c))).toEqual({ status: 200 });
     expect(pasarela.cancelarCobro).toHaveBeenCalledWith('ch_2');
-    expect((await db.select().from(payment).where(eq(payment.id, nuevo)))[0].status).toBe('vencido');
+    // Confirmada la cancelación, se le quita la marca que le dejó la transacción y vuelve a lo que tenía (K2).
+    expect((await db.select().from(payment).where(eq(payment.id, nuevo)))[0]).toMatchObject({ status: 'vencido', gatewayState: null });
+  });
+
+  it.each([
+    ['la pasarela no la confirma', () => pasarela.cancelarCobro.mockResolvedValue(false)],
+    ['la cancelación lanza', () => pasarela.cancelarCobro.mockRejectedValue(new Error('se cayó'))],
+  ])('el cobro del reintento que este aviso venció, si %s: queda marcado sin_respuesta para seguimiento (K2)', async (_, falla) => {
+    const c = await abierta();
+    await db.update(payment).set({ status: 'vencido', closedAt: NOW }).where(eq(payment.id, c.paymentId));
+    const nuevo = await pagoPendienteDePrueba(db, { saleId: c.saleId, amountCents: c.totalCents, referencia: 'ch_2', now: NOW });
+    pasarela.consultarCobro.mockResolvedValue(confirma(c));
+    falla();
+    expect(await recibir(pagado(c))).toEqual({ status: 200 });
+    expect(pasarela.cancelarCobro).toHaveBeenCalledWith('ch_2');
+    expect((await db.select().from(payment).where(eq(payment.id, nuevo)))[0]).toMatchObject({ status: 'vencido', gatewayState: 'sin_respuesta' });
+  });
+
+  it('el cobro del reintento que este aviso venció ya en proceso: con la cancelación confirmada, la marca se queda para seguimiento (K2)', async () => {
+    const c = await abierta();
+    await db.update(payment).set({ status: 'vencido', closedAt: NOW }).where(eq(payment.id, c.paymentId));
+    const nuevo = await pagoPendienteDePrueba(db, { saleId: c.saleId, amountCents: c.totalCents, referencia: 'ch_2', now: NOW });
+    await db.update(payment).set({ gatewayState: 'en_proceso' }).where(eq(payment.id, nuevo));
+    pasarela.consultarCobro.mockResolvedValue(confirma(c));
+    expect(await recibir(pagado(c))).toEqual({ status: 200 });
+    expect(pasarela.cancelarCobro).toHaveBeenCalledWith('ch_2');
+    expect((await db.select().from(payment).where(eq(payment.id, nuevo)))[0]).toMatchObject({ status: 'vencido', gatewayState: 'en_proceso' });
   });
 });
 

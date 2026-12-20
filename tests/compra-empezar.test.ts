@@ -21,6 +21,7 @@ import { nuevoConductorFalso } from './helpers/pagos-falso';
 const estado = vi.hoisted(() => ({ cobros: true, cancelarLanza: false }));
 vi.mock('@/lib/compra/encender', () => ({ cobrarEnLineaActivo: async () => estado.cobros }));
 // `cancelarLanza`: `cancelarCobroDe` lanza (una falla de la base), para probar que la compra nueva ya guardada no se pierde.
+// También por `cancelarVencido` (K2: el camino único de los pagos que se vencen marcados), que la llama por dentro.
 vi.mock('@/lib/pagos/cobrar', async (original) => {
   const real = await original<typeof import('@/lib/pagos/cobrar')>();
   return {
@@ -28,6 +29,10 @@ vi.mock('@/lib/pagos/cobrar', async (original) => {
     cancelarCobroDe: async (...a: Parameters<typeof real.cancelarCobroDe>) => {
       if (estado.cancelarLanza) throw new Error('la base no contestó');
       return real.cancelarCobroDe(...a);
+    },
+    cancelarVencido: async (...a: Parameters<typeof real.cancelarVencido>) => {
+      if (estado.cancelarLanza) throw new Error('la base no contestó');
+      return real.cancelarVencido(...a);
     },
   };
 });

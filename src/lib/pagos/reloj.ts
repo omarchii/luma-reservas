@@ -12,7 +12,7 @@ import { aRevisarTx } from '@/lib/dinero/revisar';
 import { formatMXN } from '@/lib/formato-dinero';
 import { quienDe, reembolsoFallidoTx, reembolsoHechoTx } from '@/lib/pagos/aplicar';
 import { esPasajera, reaplicarAviso } from '@/lib/pagos/aviso';
-import { cancelarCobroDe, desmarcarVencido, marcaAlVencer, pedirCobro } from '@/lib/pagos/cobrar';
+import { cancelarVencido, marcaAlVencer, pedirCobro } from '@/lib/pagos/cobrar';
 import { conTope, conductorDe } from '@/lib/pagos/conductores';
 import type { Conductor, EstadoReembolso } from '@/lib/pagos/tipos';
 
@@ -174,7 +174,7 @@ async function vencerVentas(db: Db, now: Date): Promise<number> {
     // alumna paga ese cobro, entra como pago tardío o de más (spec §7).
     for (const { id, antes } of vencidos) {
       try {
-        if (await cancelarCobroDe(db, id)) await desmarcarVencido(db, id, antes);
+        await cancelarVencido(db, { id, antes });
       } catch (e) {
         console.error('[pagos] no se pudo cancelar el cobro del pago vencido', e);
       }

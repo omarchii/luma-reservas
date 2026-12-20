@@ -1,12 +1,12 @@
 import { and, eq } from 'drizzle-orm';
 import type { Db, Tx } from '@/db';
-import { PROVIDERS, gatewayEvent, payment, type Provider } from '@/db/schema';
+import { PROVIDERS, gatewayEvent, type Provider } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
 import { inBookingTx } from '@/lib/booking/core';
 import { aRevisarTx } from '@/lib/dinero/revisar';
 import { CONCURRENT_CHANGE, UserFacingError } from '@/lib/errors';
 import { aplicarAvisoTx, buscarPago, buscarReembolso } from '@/lib/pagos/aplicar';
-import { cancelarCobroDe } from '@/lib/pagos/cobrar';
+import { cancelarVencido, type VencidoPorCancelar } from '@/lib/pagos/cobrar';
 import { conTope, conductorDe } from '@/lib/pagos/conductores';
 import { FirmaInvalidaError, PasarelaLentaError, consultaGuardada, type AvisoNormalizado, type Conductor, type EstadoCobro } from '@/lib/pagos/tipos';
 
@@ -162,8 +162,7 @@ async function procesar(db: Db, conductor: Conductor, id: string, aviso: AvisoNo
     // confirma el pago.») y va a «Por revisar»: no se pregunta para siempre.
     if ((confirmado.estado === 'en_proceso' || confirmado.estado === 'pendiente') && (await enEspera(db, id, now))) return { tipo: 'en_proceso' };
   }
-  let porCancelar: string[] = [];
-  let alTope: string | undefined;
+  let porCancelar: VencidoPorCancelar[] = [];
   try {
     await inBookingTx(db, async (tx) => {
       const [g] = await tx.select().from(gatewayEvent).where(eq(gatewayEvent.id, id)).for('no key update');
@@ -183,39 +182,25 @@ async function procesar(db: Db, conductor: Conductor, id: string, aviso: AvisoNo
         await logAudit(tx, { actorId: null, action: 'pasarela.aviso_no_cuadra', entity: 'aviso_pasarela', entityId: id, summary: `Llegó un aviso de la pasarela que no cuadra: ${r.note ?? aviso.tipo}` });
       }
       porCancelar = r.porCancelar ?? [];
-      alTope = r.alTope;
     });
   } catch (error) {
     if (esPasajera(error)) return { tipo: 'pasajera', error };
     await anotarError(db, id, error, now, { aviso });
     return { tipo: 'hecho' };
   }
-  // Después de la transacción y fuera de ella (E4): el cobro del reintento que este aviso venció. De mejor esfuerzo y sin
-  // cola: si falla, se anota y el aviso queda aplicado; si la alumna paga ese cobro, entra como pago tardío o de más (§7).
-  // El del quinto rechazo (`alTope`) quedó marcado `sin_respuesta`: se cancela por el mismo camino que la consulta, que
-  // quita la marca solo con la cancelación confirmada (F1, segunda vuelta, hallazgo 4).
-  for (const pagoId of porCancelar) {
+  // Después de la transacción y fuera de ella (E4): el cobro del reintento que este aviso venció, o el del quinto rechazo de
+  // la hora. De mejor esfuerzo y sin cola: si falla, se anota y el aviso queda aplicado; si la alumna paga ese cobro, entra
+  // como pago tardío o de más (§7). Cada uno quedó marcado en la transacción que lo venció: solo la cancelación confirmada
+  // le quita la marca, por el mismo camino que todos (`cancelarVencido`, K2); sin confirmar o si lanza, se queda para
+  // `seguimiento` (decisión 13).
+  for (const v of porCancelar) {
     try {
-      if (pagoId === alTope) await cancelarCobroAlTope(db, pagoId);
-      else await cancelarCobroDe(db, pagoId);
+      await cancelarVencido(db, v);
     } catch (e) {
-      console.error('[pagos] no se pudo cancelar el cobro del reintento', e);
+      console.error('[pagos] no se pudo cancelar el cobro del pago que venció este aviso', e);
     }
   }
   return { tipo: 'hecho' };
-}
-
-/**
- * El cobro del pago que se venció al quinto rechazo de la hora (spec 3b §11.7), fuera de toda transacción y después de la
- * que lo venció marcado `sin_respuesta` (decisión 16): con la cancelación confirmada se le quita la marca (`rechazado`);
- * sin confirmar, `cancelarCobroDe` ya la dejó para `seguimiento`, y si lanza, la marca sigue donde estaba. La usan el aviso
- * (`alTope` de `aplicarAvisoTx`) y la consulta (`consultarPago`): un solo camino. Un UPDATE de una sola fila, como
- * `anotarSinConfirmar` de `cobrar.ts`: no cruza el orden venta, pago (spec 3 §9).
- */
-export async function cancelarCobroAlTope(db: Db, pagoId: string, opts: { conductor?: Conductor } = {}): Promise<boolean> {
-  if (!(await cancelarCobroDe(db, pagoId, { conductor: opts.conductor }))) return false;
-  await db.update(payment).set({ gatewayState: 'rechazado' }).where(and(eq(payment.id, pagoId), eq(payment.status, 'vencido')));
-  return true;
 }
 
 /**

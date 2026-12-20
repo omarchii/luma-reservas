@@ -47,6 +47,24 @@ export async function desmarcarVencido(db: Db, paymentId: string, antes: Gateway
     .catch((e: unknown) => console.error(`[pagos] no se pudo quitar la marca del pago ${paymentId} con su cobro ya cancelado`, e));
 }
 
+/**
+ * Un pago que se venció marcado (`marcaAlVencer`, o `sin_respuesta` al quinto rechazo) y cuyo cobro hay que cancelar después
+ * de esa transacción; `antes`, lo que tenía anotado antes de vencer, sin la marca (al quinto rechazo, `rechazado`).
+ */
+export type VencidoPorCancelar = { id: string; antes: GatewayState | null };
+
+/**
+ * La única forma de cancelar el cobro de un pago que se venció marcado (K2: reloj, compra anterior, «Intentar otra vez»,
+ * el reintento que vence un aviso pagado y el quinto rechazo por aviso o por consulta): `cancelarCobroDe`, fuera de toda
+ * transacción, y solo con su true `desmarcarVencido`. Con false (sin confirmar), `cancelarCobroDe` ya lo dejó marcado
+ * (decisión 13); si lanza, la marca sigue donde estaba. Dice si la pasarela confirmó la cancelación.
+ */
+export async function cancelarVencido(db: Db, v: VencidoPorCancelar, opts: Opciones = {}): Promise<boolean> {
+  if (!(await cancelarCobroDe(db, v.id, opts))) return false;
+  await desmarcarVencido(db, v.id, v.antes);
+  return true;
+}
+
 export type MotivoCobroNoVale = 'no_existe' | 'no_espera' | 'sin_monto' | 'sin_pasarela' | 'forma';
 
 /** Por qué no se puede cobrar en línea. No es un texto para la pantalla: lo traduce la 3b con su dibujo. */

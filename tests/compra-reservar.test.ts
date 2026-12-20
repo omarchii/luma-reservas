@@ -432,7 +432,7 @@ describe('rechazos y «en proceso» (spec 3b, §11.7)', () => {
     const c = await compraDePrueba(db, { studentId: ana, classId: clase, reformerId: r3(), now: NOW });
     for (let i = 1; i < TOPE_RECHAZOS_HORA; i++) expect(await aplicar(rechazo(c), min(i))).not.toHaveProperty('porCancelar');
     const r = await aplicar(rechazo(c), min(TOPE_RECHAZOS_HORA));
-    expect(r).toMatchObject({ result: 'aplicado', porCancelar: [c.paymentId] });
+    expect(r).toMatchObject({ result: 'aplicado', porCancelar: [{ id: c.paymentId, antes: 'rechazado' }] });
     expect(await db.select({ status: payment.status }).from(payment)).toEqual([{ status: 'vencido' }]);
     expect(await lugar(c.holdId!)).toEqual([{ status: 'apartado', closeReason: null, bookingId: null }]);
   });
@@ -450,7 +450,7 @@ describe('rechazos y «en proceso» (spec 3b, §11.7)', () => {
     await aplicar(rechazo(c), corte); // justo en el corte: `created_at > now − VENTANA_TOPES_MS` no lo cuenta
     for (let i = 1; i <= TOPE_RECHAZOS_HORA - 2; i++) await aplicar(rechazo(c), new Date(corte.getTime() + i)); // dentro de la hora
     expect(await aplicar(rechazo(c), ahora)).not.toHaveProperty('porCancelar'); // el cuarto dentro de la hora
-    expect(await aplicar(rechazo(c), ahora)).toMatchObject({ result: 'aplicado', porCancelar: [c.paymentId] }); // el quinto
+    expect(await aplicar(rechazo(c), ahora)).toMatchObject({ result: 'aplicado', porCancelar: [{ id: c.paymentId, antes: 'rechazado' }] }); // el quinto
   });
 
   it('guarda el id del aviso en el intento', async () => {
