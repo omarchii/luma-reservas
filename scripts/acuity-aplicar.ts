@@ -150,7 +150,7 @@ async function main() {
     }
 
     const ahora = new Date();
-    const r = await aplicarPlan(db, datos, { corte, exportHora: plan.exportHora, planHash: plan.hash, planSeco: plan }, ahora);
+    const r = await aplicarPlan(db, datos, { corte, exportHora: plan.exportHora, planHash: plan.hash, planSeco: plan, carpeta }, ahora);
     // Ya está confirmada en la base: de aquí en adelante, ningún error puede dar a entender que no entró.
     console.log(`Listo: se aplicó y cuadró. Corrida ${r.runId}.`);
     console.log(`${r.creadas} alumnas nuevas, ${r.existentes} con cuenta, ${r.paquetes} paquetes, ${r.entraron} reservas entraron y ${r.noEntraron} no.`);

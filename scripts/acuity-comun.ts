@@ -67,6 +67,23 @@ export function elCorte(valor: string, opcion = 'corte'): string {
   return v;
 }
 
+/** Hora ISO con su zona: `2026-12-30T08:00:00-05:00`, `…T08:00-05:00`, `…T13:00:00Z`, con o sin milésimas. */
+const HORA_CON_ZONA = /^(\d{4}-\d{2}-\d{2})T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
+
+/**
+ * `--ahora` y `--export-hora`, revisadas (T10): solo una hora ISO con su zona. Un día suelto («2026-12-30») se leería
+ * como medianoche UTC, que en Cancún es el día anterior; y una hora sin zona, en la zona de la máquina. Devuelve el
+ * texto tal cual (sin espacios a los lados).
+ */
+export function laHoraConZona(valor: string, opcion: string, ejemplo: string): string {
+  const v = valor.trim();
+  const m = HORA_CON_ZONA.exec(v);
+  if (!m || !isRealDate(m[1]) || Number.isNaN(new Date(v).getTime())) {
+    throw new ErrorAcuity([`--${opcion} debe ser una hora con su zona, como ${ejemplo} (llegó «${v}»).`]);
+  }
+  return v;
+}
+
 /** `20261229-2230`, con la hora de Cancún: para los nombres de archivo. */
 export function marcaDeHora(ahora: Date): string {
   return `${studioDate(ahora).replaceAll('-', '')}-${studioTime(ahora).replace(':', '')}`;

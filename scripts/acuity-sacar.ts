@@ -1,6 +1,6 @@
 /**
  * pnpm acuity:sacar --carpeta <ruta> --corte <AAAA-MM-DD> [--hasta <AAAA-MM-DD>] --tipos-grupo "<tipo>|<tipo>"
- *                   [--ilimitados "<producto>|<producto>"]
+ *                   [--ilimitados "<producto>|<producto>"] [--help]
  *
  * Camino A (spec §4): saca los datos de Acuity por su API, solo lectura (GET), y escribe clientas.csv, paquetes.csv,
  * reservas.csv, avisos.txt y crudo/ (las respuestas tal cual) en una carpeta FUERA del repo. Las llaves van en la
@@ -16,6 +16,19 @@ import { crearClienteAcuity, hastaPorOmision, instanteDeCancun, sacarDelApi } fr
 import { ErrorAcuity } from '@/lib/acuity/errores';
 import { ARCHIVOS, ENCABEZADOS } from '@/lib/acuity/formato';
 import { assertFueraDelRepo } from '@/lib/acuity/rutas';
+import { isRealDate } from '@/lib/booking/time';
+
+const USO =
+  'Uso: pnpm acuity:sacar --carpeta <carpeta nueva, fuera del repo> --corte 2026-12-30 [--hasta 2027-12-30 (sin él, el corte más 365 días)] ' +
+  '--tipos-grupo "<tipo de clase de grupo>|<otro>" [--ilimitados "<producto ilimitado>|<otro>"]. ' +
+  'Las llaves van en la consola: ACUITY_USER_ID y ACUITY_API_KEY.';
+
+/** Un día real escrito AAAA-MM-DD (como `elCorte` de acuity-comun, que este comando no carga: no lee la base). */
+function elDia(valor: string, opcion: string): string {
+  const v = valor.trim();
+  if (!isRealDate(v)) throw new ErrorAcuity([`--${opcion} debe ser un día como 2026-12-30 (llegó «${v}»).`]);
+  return v;
+}
 
 const separar = (v: string | undefined) => (v ?? '').split('|').map((s) => s.trim()).filter(Boolean);
 
@@ -27,10 +40,19 @@ async function main() {
       hasta: { type: 'string' },
       'tipos-grupo': { type: 'string' },
       ilimitados: { type: 'string' },
+      help: { type: 'boolean', short: 'h' },
     },
   });
-  const faltan = (['carpeta', 'corte', 'tipos-grupo'] as const).filter((k) => !values[k]);
-  if (faltan.length > 0) throw new ErrorAcuity(faltan.map((k) => `Falta --${k}.`));
+  if (values.help) {
+    console.log(USO);
+    return;
+  }
+  const faltan = (['carpeta', 'corte', 'tipos-grupo'] as const).filter((k) => !values[k]?.trim());
+  if (faltan.length > 0) throw new ErrorAcuity([...faltan.map((k) => `Falta --${k}.`), USO]);
+  // Los días, antes de las llaves y de tocar nada (el API exige un día real; R1).
+  const corte = elDia(values.corte!, 'corte');
+  const hasta = values.hasta?.trim() ? elDia(values.hasta, 'hasta') : hastaPorOmision(corte);
+  if (hasta < corte) throw new ErrorAcuity([`--hasta (${hasta}) no puede ser antes del corte (${corte}).`]);
   const carpeta = assertFueraDelRepo(values.carpeta!);
   const userId = process.env.ACUITY_USER_ID;
   const apiKey = process.env.ACUITY_API_KEY;
@@ -40,8 +62,6 @@ async function main() {
   const yaHay = destinos.filter((f) => existsSync(path.join(carpeta, f)));
   if (yaHay.length > 0) throw new ErrorAcuity(yaHay.map((f) => `Ya existe ${f} en ${carpeta}: usa una carpeta nueva.`));
 
-  const corte = values.corte!;
-  const hasta = values.hasta ?? hastaPorOmision(corte);
   const exportadoEl = instanteDeCancun(new Date());
   const r = await sacarDelApi(crearClienteAcuity({ userId, apiKey }), corte, hasta, {
     tiposGrupo: separar(values['tipos-grupo']),

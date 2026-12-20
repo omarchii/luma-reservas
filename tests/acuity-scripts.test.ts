@@ -4,10 +4,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { rm } from 'node:fs/promises';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ErrorAcuity } from '@/lib/acuity/errores';
 import { leerDatos } from '@/lib/acuity/formato';
 import { escribirInforme } from '@/lib/acuity/informe';
 import { armarPlan } from '@/lib/acuity/plan';
-import { laBase } from '../scripts/acuity-comun';
+import { laBase, laHoraConZona } from '../scripts/acuity-comun';
 import { CORTE, carpetaTemporal, escribirDatos, fotoDePrueba } from './helpers/acuity';
 
 /**
@@ -57,7 +58,7 @@ beforeAll(async () => {
 afterAll(() => rm(carpeta, { recursive: true, force: true }));
 
 describe('comandos de Acuity (T10)', () => {
-  it.each(['acuity-seco.ts', 'acuity-aplicar.ts', 'acuity-cuadre.ts', 'acuity-comparar.ts'])('%s --help sale con 0', async (script) => {
+  it.each(['acuity-sacar.ts', 'acuity-seco.ts', 'acuity-aplicar.ts', 'acuity-cuadre.ts', 'acuity-comparar.ts'])('%s --help sale con 0', async (script) => {
     const r = await correr(script, ['--help']);
     expect(r.stderr).toBe('');
     expect(r.code).toBe(0);
@@ -98,6 +99,36 @@ describe('comandos de Acuity (T10)', () => {
     }
   });
 
+  it('sacar --help enseña --corte, --hasta, --tipos-grupo e --ilimitados', async () => {
+    const r = await correr('acuity-sacar.ts', ['--help']);
+    for (const o of ['--carpeta', '--corte', '--hasta', '--tipos-grupo', '--ilimitados']) expect(r.stdout).toContain(o);
+  });
+
+  // Sin llaves de Acuity en el entorno: si no revisara el día primero, diría «Faltan ACUITY_USER_ID…» (y nunca llama al API).
+  it.each([
+    [['--corte', '2026-13-40'], '--corte debe ser un día como 2026-12-30 (llegó «2026-13-40»).'],
+    [['--corte', '30/12/2026'], '--corte debe ser un día como 2026-12-30 (llegó «30/12/2026»).'],
+    [['--corte', '2026-12-30', '--hasta', '2027-02-30'], '--hasta debe ser un día como 2026-12-30 (llegó «2027-02-30»).'],
+    [['--corte', '2026-12-30', '--hasta', '2026-12-29'], '--hasta (2026-12-29) no puede ser antes del corte (2026-12-30).'],
+  ])('sacar %j se niega antes de pedir las llaves', async (args, mensaje) => {
+    const r = await correr('acuity-sacar.ts', ['--carpeta', datos, '--tipos-grupo', 'Reformer', ...args], { ACUITY_USER_ID: '', ACUITY_API_KEY: '' });
+    expect(r.code).toBe(1);
+    expect(r.stderr.trim()).toBe(mensaje);
+  });
+
+  // T10: «2026-12-30» sin hora ni zona se leía como medianoche UTC, que en Cancún es el día anterior.
+  it('comparar --ahora sin hora y zona se niega, antes de leer datos o la base', async () => {
+    const r = await correr('acuity-comparar.ts', ['--antes', datos, '--despues', datos, '--corte', '2026-12-30', '--ahora', '2026-12-30'], { DATABASE_URL: 'postgres://x:y@db.ejemplo.invalid/z' });
+    expect(r.code).toBe(1);
+    expect(r.stderr.trim()).toBe('--ahora debe ser una hora con su zona, como 2026-12-30T08:00:00-05:00 (llegó «2026-12-30»).');
+  });
+
+  it('seco --export-hora sin zona se niega, antes de leer los datos', async () => {
+    const r = await correr('acuity-seco.ts', ['--datos', datos, '--corte', '2026-12-30', '--export-hora', '2026-12-29T22:00:00'], { DATABASE_URL: 'postgres://x:y@db.ejemplo.invalid/z' });
+    expect(r.code).toBe(1);
+    expect(r.stderr.trim()).toBe('--export-hora debe ser una hora con su zona, como 2026-12-29T22:00:00-05:00 (llegó «2026-12-29T22:00:00»).');
+  });
+
   it('aplicar sin --plan se niega antes de mirar la base', async () => {
     const r = await correr('acuity-aplicar.ts', ['--datos', datos, '--corte', '2026-12-30'], { DATABASE_URL: 'postgres://x:y@db.ejemplo.invalid/z' });
     expect(r.code).toBe(1);
@@ -136,4 +167,25 @@ describe('laBase: qué base es, sin conectarse', () => {
   it('una dirección que no se puede leer no es local y no se imprime', () => {
     expect(laBase({ DATABASE_URL: 'esto no es una url :secreto@' })).toEqual({ local: false, nombre: '(una dirección que no se pudo leer)' });
   });
+});
+
+describe('laHoraConZona: --ahora y --export-hora (T10)', () => {
+  const EJ = '2026-12-30T08:00:00-05:00';
+  it('acepta una hora ISO con zona (-05:00, +00:00 o Z), con o sin segundos', () => {
+    expect(laHoraConZona(' 2026-12-30T08:00:00-05:00 ', 'ahora', EJ)).toBe('2026-12-30T08:00:00-05:00');
+    expect(new Date(laHoraConZona('2026-12-30T08:00-05:00', 'ahora', EJ)).toISOString()).toBe('2026-12-30T13:00:00.000Z');
+    expect(new Date(laHoraConZona('2026-12-30T13:00:00Z', 'ahora', EJ)).toISOString()).toBe('2026-12-30T13:00:00.000Z');
+    expect(new Date(laHoraConZona('2026-12-30T13:00:00.5+00:00', 'ahora', EJ)).toISOString()).toBe('2026-12-30T13:00:00.500Z');
+  });
+  it.each(['2026-12-30', '2026-12-30T08:00:00', '2026-12-30 08:00:00-05:00', '30/12/2026 08:00', '2026-02-30T08:00:00-05:00', '2026-12-30T25:00:00-05:00', 'mañana'])(
+    'rechaza «%s» con el ejemplo',
+    (v) => {
+      expect(() => laHoraConZona(v, 'ahora', EJ)).toThrow(ErrorAcuity);
+      try {
+        laHoraConZona(v, 'ahora', EJ);
+      } catch (e) {
+        expect((e as ErrorAcuity).lista).toEqual([`--ahora debe ser una hora con su zona, como ${EJ} (llegó «${v}»).`]);
+      }
+    },
+  );
 });

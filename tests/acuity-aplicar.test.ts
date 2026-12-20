@@ -151,13 +151,19 @@ describe('aplicar el plan del seco', () => {
     expect(await readState<string>(db, 'reservas.clases_hasta')).toBe('2027-01-12');
   });
 
-  it('4: el mismo plan dos veces no se aplica', async () => {
+  it('4: el mismo plan dos veces no se aplica, y dice la corrida (para el cuadre) y dónde quedó su resultado', async () => {
     const plan = await seco();
-    await aplicar(datosDeEscena(), plan);
+    const { runId } = await aplicar(datosDeEscena(), plan);
     const antes = await huella();
-    const err = await errorDe(aplicar(datosDeEscena(), plan));
-    expect(err.lista).toEqual(['Esta corrida ya se aplicó el 29 de diciembre.']);
+    const err = await errorDe(aplicar(datosDeEscena(), plan, { carpeta: 'D:\\acuity\\corte' }));
+    expect(err.lista).toEqual([
+      `Esta corrida ya se aplicó el 29 de diciembre a las 10:00 PM (hora de Cancún): corrida ${runId}.`,
+      'Su resultado es aplicado-20261229-2200.md, dentro del informe-… con que se aplicó, en D:\\acuity\\corte.',
+      `Para cuadrarla: pnpm acuity:cuadre --corrida ${runId}. No la vuelvas a correr.`,
+    ]);
     expect(await huella()).toEqual(antes);
+    // Sin carpeta (otra forma de llamarla), el renglón del resultado no dice dónde.
+    expect((await errorDe(aplicar(datosDeEscena(), plan))).lista[1]).toBe('Su resultado es aplicado-20261229-2200.md, dentro del informe-… con que se aplicó.');
   });
 
   it('5: si otra alumna toma el último lugar entre el seco y aplicar, se detiene y dice qué cambió', async () => {

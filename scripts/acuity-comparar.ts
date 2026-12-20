@@ -15,7 +15,6 @@ import { closeDb, db } from '@/db';
 import { packageType } from '@/db/schema';
 import { compararExports, type TipoDiferencia } from '@/lib/acuity/comparar';
 import { escribirCsv } from '@/lib/acuity/csv';
-import { ErrorAcuity } from '@/lib/acuity/errores';
 import { leerDatos } from '@/lib/acuity/formato';
 import { ACUITY_DESCUENTA_AL_RESERVAR, type TipoLuma } from '@/lib/acuity/paquetes';
 import { assertFueraDelRepo } from '@/lib/acuity/rutas';
@@ -23,7 +22,7 @@ import { cancelarHorasEn } from '@/lib/booking/decide';
 import { getBookingRules } from '@/lib/booking/rules';
 import { laHora, studioDate, studioTime } from '@/lib/booking/time';
 import { diaDeMes } from '@/lib/fechas-es';
-import { elCorte, exigir, marcaDeHora, salirConError } from './acuity-comun';
+import { elCorte, exigir, laHoraConZona, marcaDeHora, salirConError } from './acuity-comun';
 
 const USO =
   'Uso: pnpm acuity:comparar --antes <carpeta del export del corte> --despues <carpeta del export nuevo> --corte 2026-12-30 ' +
@@ -59,9 +58,7 @@ async function main() {
   try {
     exigir(values, ['antes', 'despues', 'corte'], USO);
     const corte = elCorte(values.corte!);
-    const ahoraDada = values.ahora?.trim();
-    const ahora = ahoraDada ? new Date(ahoraDada) : new Date();
-    if (Number.isNaN(ahora.getTime())) throw new ErrorAcuity([`--ahora no es una hora válida (${ahoraDada}); escríbela como 2026-12-30T08:00:00-05:00.`]);
+    const ahora = values.ahora?.trim() ? new Date(laHoraConZona(values.ahora, 'ahora', '2026-12-30T08:00:00-05:00')) : new Date();
     const antesDir = assertFueraDelRepo(values.antes!.trim());
     const despuesDir = assertFueraDelRepo(values.despues!.trim());
     const [antes, despues] = await Promise.all([leerDatos(antesDir), leerDatos(despuesDir)]);

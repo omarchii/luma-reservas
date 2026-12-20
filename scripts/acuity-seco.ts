@@ -16,7 +16,7 @@ import { fotoDeLaBase } from '@/lib/acuity/foto';
 import { escribirInforme } from '@/lib/acuity/informe';
 import { armarPlan, correosDeLosDatos } from '@/lib/acuity/plan';
 import { assertFueraDelRepo } from '@/lib/acuity/rutas';
-import { conteosEnPalabras, elCorte, exigir, laBase, salirConError } from './acuity-comun';
+import { conteosEnPalabras, elCorte, exigir, laBase, laHoraConZona, salirConError } from './acuity-comun';
 
 const USO = 'Uso: pnpm acuity:seco --datos <carpeta> --corte 2026-12-30 [--export-hora 2026-12-29T22:00:00-05:00]';
 
@@ -37,12 +37,11 @@ async function main() {
   try {
     exigir(values, ['datos', 'corte'], USO);
     const corte = elCorte(values.corte!);
+    // La hora del export viene en los archivos (R1); --export-hora solo la pone si no viene, y no puede contradecirla.
+    const dada = values['export-hora']?.trim() ? laHoraConZona(values['export-hora'], 'export-hora', '2026-12-29T22:00:00-05:00') : null;
     const carpeta = assertFueraDelRepo(values.datos!.trim());
     const datos = await leerDatos(carpeta);
 
-    // La hora del export viene en los archivos (R1); --export-hora solo la pone si no viene, y no puede contradecirla.
-    const dada = values['export-hora']?.trim() || null;
-    if (dada && Number.isNaN(new Date(dada).getTime())) throw new ErrorAcuity([`--export-hora no es una hora válida (${dada}); escríbela como 2026-12-29T22:00:00-05:00.`]);
     if (dada && datos.exportadoEl && dada !== datos.exportadoEl) {
       throw new ErrorAcuity([`Los archivos dicen que el export es del ${datos.exportadoEl} y --export-hora dice ${dada}: quita --export-hora.`]);
     }

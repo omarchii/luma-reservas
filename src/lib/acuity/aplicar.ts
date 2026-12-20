@@ -7,7 +7,7 @@ import { inBookingTx, loadPackages, lockClasses, lockStudent, usedThatDay, type 
 import { pickPackage } from '@/lib/booking/decide';
 import { closeOwnEntries, offerFreePlaces, reformerForStudent, retryOffers } from '@/lib/booking/offers';
 import { darPaqueteTx } from '@/lib/booking/packages';
-import { studioDate } from '@/lib/booking/time';
+import { studioDate, studioTime, timeLabel } from '@/lib/booking/time';
 import { nuevoIdAlumna } from '@/lib/equipo/alumna-datos';
 import { UserFacingError, isUniqueViolation } from '@/lib/errors';
 import { diaDeMes } from '@/lib/fechas-es';
@@ -51,6 +51,8 @@ export type OpcionesAplicar = {
    * se armaron las clases del plan (`armarPlan` usa la constante): si no, el cuadre lo detiene.
    */
   descuentaAlReservar?: boolean;
+  /** La carpeta de datos (`--datos`): si la corrida ya se aplicó, para decir dónde buscar su `aplicado-<hora>.md`. */
+  carpeta?: string;
 };
 
 /** Solo pruebas: lo que la corrida de producción nunca recibe. */
@@ -156,8 +158,17 @@ export async function aplicarPlan(db: Db, datos: DatosAcuity, o: OpcionesAplicar
   return inBookingTx(db, async (tx) => {
     // 1. El candado del horario y, ya con él, la corrida repetida (R17). Luego las clases que faltan (§7.5).
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('luma:horario'))`);
-    const [ya] = await tx.select({ appliedAt: acuityImportRun.appliedAt }).from(acuityImportRun).where(eq(acuityImportRun.planHash, o.planHash));
-    if (ya) throw new ErrorAcuity([`Esta corrida ya se aplicó el ${diaDeMes(studioDate(ya.appliedAt))}.`]);
+    const [ya] = await tx.select({ id: acuityImportRun.id, appliedAt: acuityImportRun.appliedAt }).from(acuityImportRun).where(eq(acuityImportRun.planHash, o.planHash));
+    if (ya) {
+      // `aplicado-<hora>.md` lleva la hora de `appliedAt` (el mismo `now` con que el comando nombra el archivo).
+      const dia = studioDate(ya.appliedAt);
+      const hora = studioTime(ya.appliedAt);
+      throw new ErrorAcuity([
+        `Esta corrida ya se aplicó el ${diaDeMes(dia)} a las ${timeLabel(hora)} (hora de Cancún): corrida ${ya.id}.`,
+        `Su resultado es aplicado-${dia.replaceAll('-', '')}-${hora.replace(':', '')}.md, dentro del informe-… con que se aplicó${o.carpeta ? `, en ${o.carpeta}` : ''}.`,
+        `Para cuadrarla: pnpm acuity:cuadre --corrida ${ya.id}. No la vuelvas a correr.`,
+      ]);
+    }
     const previa = armarPlan(datos, await foto(tx), opciones);
     if (previa.clasesQueFaltan) {
       await generateSessions(tx, now, previa.clasesQueFaltan);
