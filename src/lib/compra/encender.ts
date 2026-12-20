@@ -30,7 +30,7 @@ type Env = Record<string, string | undefined>;
 export type MotivoNoEnciende = 'sin_pasarela' | 'llaves_de_prueba' | 'sin_formas' | 'minutos';
 
 /** Las formas que ofrece la pasarela: la tarjeta siempre; las demás, si `capacidades()` las trae. */
-function formasDe(c: Capacidades): FormaEnLinea[] {
+export function formasDe(c: Capacidades): FormaEnLinea[] {
   return FORMAS_EN_LINEA.filter((f) => f === 'tarjeta' || (f === 'apple_pay' && c.applePay) || (f === 'google_pay' && c.googlePay) || (f === 'spei' && c.spei));
 }
 
@@ -64,7 +64,7 @@ export function puedeEncenderCobros(input: {
 }
 
 /** El conductor de cobro, o null si no hay pasarela o sus variables están mal (eso ya lo dice `checkEnv` al arrancar). */
-function conductorSeguro(db: DbOrTx, env: Env): Conductor | null {
+export function conductorSeguro(db: DbOrTx, env: Env): Conductor | null {
   try {
     return conductorParaCobrar(db, env);
   } catch (err) {
