@@ -10,7 +10,7 @@ import {
 import { ErrorAcuity } from './errores';
 import type { DatosAcuity, Pendiente, ReservaAcuity } from './formato';
 import type { ClaseFoto, FotoBase } from './foto';
-import { planearPaquetes, type PaqueteFuera, type PaquetePlan } from './paquetes';
+import { esIlimitadoVencido, nombreDeClases, planearPaquetes, type PaqueteFuera, type PaquetePlan } from './paquetes';
 
 /**
  * El plan de la importación (spec §7.4, §10.1 y la §16): qué alumnas se traen, con qué paquetes y cuántas clases, y qué
@@ -250,6 +250,8 @@ export function armarPlan(
     const quedan = x.clases - x.yaPaso;
     if (quedan < 0) x.avisos.push(`Tiene ${x.yaPaso} clases que ya pasaron y solo ${x.clases} por dar: se le dan 0, revisar`);
     x.clases = Math.max(quedan, 0);
+    // El Ilimitado vencido se llama por sus clases: con las que ya pasaron fuera, para que nombre y clases digan lo mismo.
+    if (esIlimitadoVencido(x)) x.nombre = nombreDeClases(x.clases);
   }
 
   // Segunda vuelta, en el orden de `reservada_el`: la clase, su lugar, el cupo y el paquete.

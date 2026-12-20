@@ -923,6 +923,37 @@ describe('compararExports: comparar corre con LÜMA ya abierto', () => {
     ]);
   });
 
+  it('Ilimitado vencido (solo sus citas): comparar lo sigue como el vencido de clases, con su nombre «N clases»', () => {
+    const deClases = paquete({ venceEl: '2026-12-20' });
+    const ilimitado = paquete({ producto: 'Ilimitado mensual', restantes: 'ilimitado', venceEl: '2026-12-20' });
+    const otra = reserva({ idAcuity: 'A-2', fecha: '2027-01-06' });
+    const deBea = reserva({ idAcuity: 'B-1', correo: 'bea@ejemplo.mx', fecha: '2027-01-05' });
+    const sinNombre = (xs: Diferencia[]) =>
+      xs.map((x) => [x.tipo, x.correo, x.queHacer.replace(/«[^»]*»/g, '«…»'), x.acciones.map((a) => (a.hacer === 'reservar' ? { ...a, debeDecir: { ...a.debeDecir, paquete: '…' } } : a))]);
+    const casos: [string, ReservaAcuity[], ReservaAcuity[]][] = [
+      ['cancela una de dos', [reserva(), otra], [reserva({ cancelada: true }), otra]],
+      ['cancela la única', [reserva()], [reserva({ cancelada: true })]],
+      ['reserva otra', [reserva()], [reserva(), otra]],
+      ['mueve su reserva', [reserva()], [reserva({ fecha: '2027-01-06' })]],
+      ['la de otra con su código', [reserva()], [reserva(), deBea]],
+    ];
+    for (const [caso, antes, despues] of casos) {
+      const conIlimitado = ciclo(datos({ paquetes: [ilimitado], reservas: antes }), datos({ paquetes: [ilimitado], reservas: despues }));
+      const conClases = ciclo(datos({ paquetes: [deClases], reservas: antes }), datos({ paquetes: [deClases], reservas: despues }));
+      expect(sinNombre(conIlimitado), caso).toEqual(sinNombre(conClases));
+    }
+    // Cancela su única reserva: se cancela y queda en 0, como el de clases (antes de la decisión iba a mano).
+    const unica = ciclo(datos({ paquetes: [ilimitado], reservas: [reserva()] }), datos({ paquetes: [ilimitado], reservas: [reserva({ cancelada: true })] }));
+    expect(unica.map((d) => [d.tipo, d.queHacer])).toEqual([
+      ['reserva_cancelada', 'Cancelarle en el panel la clase del 4 de enero a las 8:00 AM, sin cobrarle'],
+      [
+        'restantes',
+        'Ajustar en el panel su paquete «1 clase» (vence el 4 de enero): que le queden 0 clases (en Acuity venció el 20 de diciembre). ' +
+          'Antes, el panel debe decir que le queda 1 clase y que vence el 4 de enero',
+      ],
+    ]);
+  });
+
   it('el panel deja de 0 a 200 clases: más va a mano', () => {
     const lista = ciclo(datos(), datos({ paquetes: [paquete({ restantes: 250 })] }));
     expect(lista.map((d) => [d.tipo, d.antes, d.despues, d.queHacer, d.acciones])).toEqual([

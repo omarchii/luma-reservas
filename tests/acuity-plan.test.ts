@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { saldoEsperado } from '@/lib/acuity/aplicar';
 import { ErrorAcuity } from '@/lib/acuity/errores';
 import type { DatosAcuity, Decision, PaqueteAcuity, ReservaAcuity } from '@/lib/acuity/formato';
 import type { FotoBase } from '@/lib/acuity/foto';
@@ -610,7 +611,7 @@ describe('armarPlan: un código vencido con reservas desde el corte (decisión d
     comoT9(plan, f);
   });
 
-  it('Ilimitado: sus reservas con el tope del día de siempre', () => {
+  it('Ilimitado: solo sus citas (decisión del usuario del 2026-12-20): un paquete de N clases, sin el tope del día del Ilimitado', () => {
     const d = datos({
       paquetes: [paquete({ codigo: 'V-I', producto: 'Ilimitado mensual', restantes: 'ilimitado', venceEl: '2026-12-15' })],
       reservas: [
@@ -619,11 +620,68 @@ describe('armarPlan: un código vencido con reservas desde el corte (decisión d
       ],
     });
     const plan = armar(d);
-    expect(paq(plan, 'V-I')).toMatchObject({ restantes: null, clases: null, reservasDesdeCorte: 2, expiresOn: DIA });
-    expect(de(plan, 'A-1').entra).toBe(true);
-    expect(de(plan, 'A-2')).toMatchObject({ entra: false, motivo: 'regla_del_paquete', codigo: 'V-I' });
+    // Acuity aceptó las dos del mismo día: son sus dos clases, y entran las dos.
+    expect(paq(plan, 'V-I')).toMatchObject({ restantes: 0, clases: 2, nombre: '2 clases', reservasDesdeCorte: 2, expiresOn: DIA });
+    expect(de(plan, 'A-1')).toMatchObject({ entra: true, codigo: 'V-I' });
+    expect(de(plan, 'A-2')).toMatchObject({ entra: true, codigo: 'V-I' });
+    expect(plan.conteos.clases_que_se_dan).toBe(2);
     cuadra(plan);
     comoT9(plan, fotoDePrueba());
+    for (const descuenta of [true, false]) expect(saldoEsperado(paq(plan, 'V-I'), plan.reservas, descuenta)).toBe(0);
+  });
+
+  it('Ilimitado vencido: una ya pasó, una entra y otra llena vuelve a su saldo; el nombre dice las clases que se le dan', () => {
+    const d = datos({
+      paquetes: [paquete({ codigo: 'V-I', producto: 'Ilimitado mensual', restantes: 'ilimitado', venceEl: '2026-12-15' })],
+      reservas: [
+        reserva({ idAcuity: 'A-Y', codigo: 'V-I', fecha: C, hora: '08:00' }),
+        reserva({ idAcuity: 'A-1', codigo: 'V-I', hora: '08:00' }),
+        reserva({ idAcuity: 'A-L', codigo: 'V-I', hora: '09:00', fecha: '2027-01-05' }),
+      ],
+    });
+    const f = fotoDePrueba({ ahora, clases: clasesDePrueba(claseDePrueba(DIA, '08:00'), claseDePrueba('2027-01-05', '09:00', { libres: 0 })) });
+    const plan = armar(d, f);
+    // N = 3 − 1 que ya pasó = 2: «2 clases», no «3 clases» (con 2, la alumna vería «de 2 · Paquete 3 clases»).
+    expect(paq(plan, 'V-I')).toMatchObject({ restantes: 0, reservasDesdeCorte: 3, yaPaso: 1, clases: 2, nombre: '2 clases', expiresOn: '2027-01-05' });
+    expect(de(plan, 'A-Y')).toMatchObject({ motivo: 'ya_paso', codigo: 'V-I' });
+    expect(de(plan, 'A-1')).toMatchObject({ entra: true, codigo: 'V-I' });
+    expect(de(plan, 'A-L')).toMatchObject({ entra: false, motivo: 'llena', codigo: 'V-I' });
+    cuadra(plan);
+    comoT9(plan, f);
+    // La llena vuelve a su saldo hasta el vencimiento, con las dos fórmulas.
+    for (const descuenta of [true, false]) expect(saldoEsperado(paq(plan, 'V-I'), plan.reservas, descuenta), `descuenta ${descuenta}`).toBe(1);
+  });
+
+  it('Ilimitado vencido: las de otras con su código van sin paquete, y si todas las suyas ya pasaron no se trae', () => {
+    const d = datos({
+      clientas: [...datosDePrueba().clientas, clienta(bea.correo, bea.nombre, bea.telefono)],
+      paquetes: [paquete({ codigo: 'V-I', producto: 'Ilimitado mensual', restantes: 'ilimitado', venceEl: '2026-12-15' })],
+      reservas: [
+        reserva({ idAcuity: 'A-1', codigo: 'V-I' }),
+        reserva({ idAcuity: 'A-B', ...bea, codigo: 'V-I', hora: '09:00', fecha: '2027-01-05' }),
+      ],
+      decisiones: [GRUPO_D, { caso: 'codigo', clave: 'V-I', decision: 'de_quien_compro', correo: null }],
+    });
+    const f = fotoDePrueba({ clases: clasesDePrueba(claseDePrueba(DIA, '08:00'), claseDePrueba('2027-01-05', '09:00')) });
+    const plan = armar(d, f);
+    expect(paq(plan, 'V-I')).toMatchObject({ correo: 'ana@ejemplo.mx', reservasDesdeCorte: 1, clases: 1, nombre: '1 clase', expiresOn: DIA });
+    expect(de(plan, 'A-B')).toMatchObject({
+      entra: false, motivo: 'codigo_ajeno', codigo: null, correo: bea.correo,
+      avisos: ['Usaba el paquete V-I de ana@ejemplo.mx, que venció el 15 de diciembre en Acuity: la clase no se le da a nadie'],
+    });
+    cuadra(plan);
+    comoT9(plan, f);
+    expect(saldoEsperado(paq(plan, 'V-I'), plan.reservas, true)).toBe(0);
+
+    const pasadas = armar(datos({
+      paquetes: [paquete({ codigo: 'V-I', producto: 'Ilimitado mensual', restantes: 'ilimitado', venceEl: '2026-12-15' })],
+      reservas: [reserva({ idAcuity: 'A-Y', codigo: 'V-I', fecha: C, hora: '08:00' })],
+    }), fotoDePrueba({ ahora }));
+    expect(pasadas.paquetes).toEqual([]);
+    expect(pasadas.fuera).toEqual([
+      { codigo: 'V-I', correo: 'ana@ejemplo.mx', producto: 'Ilimitado mensual', restantes: 'ilimitado', motivo: 'Venció el 15 de diciembre en Acuity y sus reservas desde el corte ya pasaron' },
+    ]);
+    expect(de(pasadas, 'A-Y')).toMatchObject({ motivo: 'ya_paso', codigo: null });
   });
 
   it('decisión A: la reserva de otra con un código vencido va a la lista sin darle la clase a nadie (ni a la dueña)', () => {

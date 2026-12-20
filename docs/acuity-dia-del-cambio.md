@@ -301,6 +301,7 @@ Un paquete que venció en Acuity antes del corte, pero con clases que Acuity ace
 - **Las reservas de su dueña entran solas.** El paquete se trae con tantas clases como sus reservas propias desde el corte, y vence el día de su última cita propia. Si todas ya pasaron, no se trae.
 - **Las de otra persona con ese código salen en la lista de recepción**, sin darle la clase a nadie: «Usaba el paquete P-1 de ana@ejemplo.mx, que venció el 20 de diciembre en Acuity: la clase no se le da a nadie; venderle o reservarle con su propio paquete». Recepción decide si le vende o le reserva con su propio paquete.
 - **Si la dueña no reservó con él desde el corte, el vencido no se trae.**
+- **Un Ilimitado vencido se trae igual, solo con sus citas** (decidido el 2026-12-20): como un paquete de tantas clases como sus reservas propias desde el corte, sin el límite de una clase por día, que vence el día de su última cita propia. Se llama por sus clases («1 clase», «3 clases»), no «Ilimitado». Así no se le regalan días sin límite hasta esa fecha. En el informe lleva el aviso «Era Ilimitado: se trae como paquete de clases, sin el tope por día».
 
 ## Lo que hay que confirmar con el primer `acuity:sacar` real
 

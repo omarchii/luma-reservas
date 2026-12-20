@@ -358,7 +358,7 @@ Para el usuario y las dueñas, juntas en `research/revisiones/acuity-estado.md`:
 **Qué entra y con qué motivo:**
 
 - **R5 · Motivos que faltaban.** `MotivoFuera` suma dos, con su texto para recepción:
-  - `codigo_no_traido`: su producto es `no_se_trae`, no está en la hoja de saldos, o el código venció antes del corte y no se trae (ver «Decisiones del usuario (2026-12-20)», abajo: un vencido con reservas propias de su dueña sí se trae). Texto: «Su reserva usaba un paquete que no se trajo (<motivo>): revisar con ella».
+  - `codigo_no_traido`: su producto es `no_se_trae`, no está en la hoja de saldos, o el código venció antes del corte y no se trae (ver «Decisiones del usuario (2026-12-20)», abajo: un vencido con reservas propias de su dueña sí se trae, también el Ilimitado, como paquete de clases con solo sus citas). Texto: «Su reserva usaba un paquete que no se trajo (<motivo>): revisar con ella».
   - `cuenta_no_traida`: su cuenta quedó con `no_traer`. Texto: «Su cuenta no se trajo: atenderla a mano».
 
   Van también en el CHECK de `acuity_import_booking` y en el punto 4 del cuadre, para que Σ entro + Σ no_entro = Σ del export siempre.
@@ -407,6 +407,7 @@ Para el usuario y las dueñas, juntas en `research/revisiones/acuity-estado.md`:
   - **Las reservas de otras personas con ese código** no cuentan en N ni en el saldo de la dueña: van a la lista de recepción sin darle la clase a nadie. Salen `codigo_ajeno` (o `ya_paso`, o `cuenta_no_traida`) **sin paquete**, con el aviso «Usaba el paquete <código> de <dueña>, que venció el <día> en Acuity: la clase no se le da a nadie». Recepción lee «…; venderle o reservarle con su propio paquete».
   - **Si su dueña no reserva con él desde el corte**, no se trae: va a `paquetes-fuera` («…su dueña no reserva con él desde el corte; las reservas de otras con él van a la lista de recepción»), y las de otras salen `codigo_no_traido`.
   - **Si todas sus reservas propias ya pasaron**, tampoco se trae (sería un paquete vacío y ya vencido): va a `paquetes-fuera` y sus reservas quedan `ya_paso` sin paquete. Su cuenta se trae igual, para anotar esas `ya_paso` (el CHECK pide `student_id`).
+  - **Un Ilimitado vencido, igual: solo sus citas** (decisión del usuario del 2026-12-20, para no regalarle días sin límite hasta su última cita). Se trae como paquete de clases: R = 0 y `classes` = N (menos las que ya pasaron), sin el tope por día del Ilimitado, y vence el día de su última cita propia. Su tipo sigue siendo el Ilimitado, pero se llama como cualquier paquete de clases, con las clases que se le dan: «1 clase», «3 clases» (`nombre_en_luma` no manda: diría «Ilimitado» con clases). En el cuadre cuenta como paquete de clases, no con la R4. Lleva el aviso «Era Ilimitado: se trae como paquete de clases, sin el tope por día». Las de otras con su código, la decisión A de arriba.
 - **R21 = `false`.** La reserva sale del paquete que usó en Acuity: `pickPackage` con `among` = {el del código} solo pide que ese paquete le alcance ese día. El tope del Ilimitado sigue contando todos sus paquetes, los de LÜMA y los del plan.
 - **[ABIERTO-4]** lo contesta la prueba de las dueñas en su Acuity. Mientras tanto, `armarPlan` recibe `descuentaAlReservar` (el seco pasa `ACUITY_DESCUENTA_AL_RESERVAR`; la corrida real, la misma con que cuadra).
 

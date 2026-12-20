@@ -338,7 +338,7 @@ export function compararExports(antes: DatosAcuity, despues: DatosAcuity, corte:
       if (D.paquetes.has(previo.codigo) || esSuelta(previo.codigo)) continue;
       const crudo = D.crudos.get(previo.codigo);
       // Ya no se trae porque no le queda nada (R = 0 y sin reservas, o vencido antes del corte y sin reservas de su dueña: del
-      // vencido, el R de Acuity no cuenta): debe quedar en 0. El Ilimitado vencido va a mano.
+      // vencido, el R de Acuity no cuenta): debe quedar en 0. El Ilimitado vencido también: se trae como paquete de clases.
       const vencioAntes = crudo !== undefined && crudo.venceEl !== null && crudo.venceEl < corte;
       if (crudo && previo.clases !== null && (vencioAntes || (crudo.restantes !== 'ilimitado' && crudo.restantes <= 0))) {
         ajustables.push({ codigo: previo.codigo, quedan: 0, vence: previo.expiresOn });

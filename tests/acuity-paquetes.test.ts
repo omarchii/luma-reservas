@@ -475,12 +475,34 @@ describe('planearPaquetes: un código vencido con reservas desde el corte (decis
     expect(uno(r).avisos).toEqual(['Venció el 20 de diciembre en Acuity; se trae solo para su reserva desde el corte']);
   });
 
-  it('Ilimitado: clases y restantes nulos, vence el día de su última reserva', () => {
+  it('Ilimitado: solo sus citas (decisión del usuario del 2026-12-20): un paquete de N clases llamado «N clases», que vence en su última reserva', () => {
+    const ilimitado = paquete({ producto: 'Ilimitado mensual', restantes: 'ilimitado', venceEl: '2026-12-28' });
+    const r = plan(datos({ paquetes: [ilimitado], reservas: DOS_RESERVAS }));
+    expect(uno(r)).toMatchObject({ restantes: 0, clases: 2, reservasDesdeCorte: 2, expiresOn: '2027-01-10', nombre: '2 clases', venceAcuity: '2026-12-28' });
+    expect(uno(r).tipo.key).toBe('ilimitado');
+    expect(uno(r).avisos).toEqual([
+      'Venció el 28 de diciembre en Acuity; se trae solo para sus 2 reservas desde el corte',
+      'Era Ilimitado: se trae como paquete de clases, sin el tope por día',
+    ]);
+    // Con una reserva, en singular; y el nombre del mapa no manda (diría «Ilimitado» con clases).
+    const mapa = datos().mapa.map((m) => (m.tipoLuma === 'ilimitado' ? { ...m, nombreEnLuma: 'Ilimitado mensual' } : m));
+    const una = plan(datos({ mapa, paquetes: [ilimitado], reservas: [reserva({ fecha: '2027-01-04' })] }));
+    expect(uno(una)).toMatchObject({ clases: 1, nombre: '1 clase', expiresOn: '2027-01-04' });
+    // Lo mismo si Acuity descuenta al tomar la clase: sigue siendo N.
+    expect(uno(plan(datos({ paquetes: [ilimitado], reservas: DOS_RESERVAS }), undefined, { descuentaAlReservar: false }))).toMatchObject({ clases: 2, nombre: '2 clases' });
+    // El Ilimitado vigente no cambia.
+    const vigente = plan(datos({ paquetes: [{ ...ilimitado, venceEl: '2027-01-15' }], reservas: DOS_RESERVAS }));
+    expect(uno(vigente)).toMatchObject({ restantes: null, clases: null, nombre: 'Ilimitado' });
+  });
+
+  it('Ilimitado vencido: N y el vencimiento solo con las reservas de su dueña (decisión A)', () => {
+    const decisiones: Decision[] = [{ caso: 'tipo_grupo', tipo: GRUPO }, { caso: 'codigo', clave: 'P-1', decision: 'de_quien_compro', correo: null }];
     const r = plan(datos({
-      paquetes: [paquete({ producto: 'Ilimitado mensual', restantes: 'ilimitado', venceEl: '2026-12-28' })],
-      reservas: DOS_RESERVAS,
+      paquetes: [paquete({ producto: 'Ilimitado mensual', restantes: 'ilimitado', venceEl: '2026-12-28' })], decisiones,
+      reservas: [reserva({ fecha: '2027-01-04' }), reserva({ fecha: '2027-01-12', correo: 'bea@ejemplo.mx' })],
     }));
-    expect(uno(r)).toMatchObject({ restantes: null, clases: null, reservasDesdeCorte: 2, expiresOn: '2027-01-10' });
+    expect(uno(r)).toMatchObject({ correo: 'ana@ejemplo.mx', clases: 1, nombre: '1 clase', reservasDesdeCorte: 1, expiresOn: '2027-01-04' });
+    expect(r.pendientes).toEqual([]);
   });
 
   it('también si Acuity descuenta al tomar la clase (sigue siendo N), y con R = 0', () => {

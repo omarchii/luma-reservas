@@ -1,5 +1,6 @@
 import { addDays, daysBetween } from '@/lib/booking/time';
 import { diaDeMes } from '@/lib/fechas-es';
+import { plural } from '@/lib/text';
 import { ErrorAcuity } from './errores';
 import type { DatosAcuity, Decision, MapaPaquete, PaqueteAcuity, Pendiente, ReservaAcuity } from './formato';
 
@@ -17,10 +18,10 @@ export const ACUITY_DESCUENTA_AL_RESERVAR = true;
 export type TipoLuma = { id: string; key: string; name: string; classes: number | null; validityDays: number; isTrial: boolean };
 export type PaquetePlan = {
   codigo: string; correo: string; tipo: TipoLuma; nombre: string;
-  restantes: number | null; // R; null = Ilimitado; 0 si venció antes del corte (su R de Acuity no cuenta)
+  restantes: number | null; // R; null = Ilimitado; 0 si venció antes del corte (su R de Acuity no cuenta), también el Ilimitado
   reservasDesdeCorte: number; // N
   yaPaso: number; // R3: las que ya pasaron al aplicar; T5 lo deja en 0 y T7 lo resta de `clases`
-  clases: number | null; // R + N − yaPaso (o R), null en Ilimitado
+  clases: number | null; // R + N − yaPaso (o R), null en Ilimitado (salvo el vencido: `esIlimitadoVencido`)
   startsOn: string; expiresOn: string; validityDays: number;
   venceAcuity: string | null; producto: string; avisos: string[];
 };
@@ -31,6 +32,17 @@ export function vencimientoDeSuelta(fechaReserva: string, corte: string, tipo: T
   const conVigencia = addDays(corte, tipo.validityDays);
   return fechaReserva > conVigencia ? fechaReserva : conVigencia;
 }
+
+/**
+ * El Ilimitado que venció antes del corte se trae como paquete de clases (solo sus citas): su tipo es Ilimitado y sus clases
+ * no son nulas. Ningún otro paquete del plan queda así (un tipo Ilimitado pide «ilimitado» en Acuity).
+ */
+export const esIlimitadoVencido = (p: Pick<PaquetePlan, 'tipo' | 'clases'>) => p.tipo.classes === null && p.clases !== null;
+/**
+ * Su nombre, como el de cualquier paquete de clases: «1 clase», «3 clases» (el nombre del tipo diría «Ilimitado» con clases).
+ * Va con las clases que se le dan: `armarPlan` lo vuelve a poner al restar las que ya pasaron.
+ */
+export const nombreDeClases = (n: number) => plural(n, 'clase', 'clases');
 
 const porTexto = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 const enLista = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} y ${xs.at(-1)}`);
@@ -180,9 +192,10 @@ export function planearPaquetes(
 
     // La cuenta (§7.2). R = sus restantes; N = sus citas de grupo desde C con ese código, de quien sea. Del vencido, el R
     // de Acuity no cuenta (ya había vencido): R = 0 y clases = N, con Acuity descontando al reservar o al tomar la clase, y N
-    // solo con las de su dueña (decisión A).
+    // solo con las de su dueña (decisión A). También del Ilimitado vencido: solo sus citas, como un paquete de N clases y sin
+    // el tope por día (decisión del usuario del 2026-12-20), para no regalarle días sin límite hasta su última cita.
     const n = vencido ? propias.length : suyas.length;
-    const restantes = p.restantes === 'ilimitado' ? null : vencido ? 0 : p.restantes;
+    const restantes = vencido ? 0 : p.restantes === 'ilimitado' ? null : p.restantes;
     if (restantes === 0 && !vencido && !opciones.descuentaAlReservar) {
       // Si Acuity descuenta al tomar la clase, R = 0 con reservas no le daría nada: se revisa con ella.
       fueraPorque(correo, `Le quedan 0 y tiene ${n} ${n === 1 ? 'reserva' : 'reservas'}: revisar con ella`);
@@ -203,6 +216,7 @@ export function planearPaquetes(
     if (vencido) {
       expiresOn = ultima;
       avisos.push(`Venció el ${diaDeMes(p.venceEl!)} en Acuity; se trae solo para ${n === 1 ? 'su reserva' : `sus ${n} reservas`} desde el corte`);
+      if (tipo.classes === null) avisos.push('Era Ilimitado: se trae como paquete de clases, sin el tope por día');
     } else if (ultima > expiresOn) {
       expiresOn = ultima;
       avisos.push(`Se recorrió su vencimiento hasta su reserva del ${diaDeMes(ultima)}`);
@@ -212,7 +226,7 @@ export function planearPaquetes(
     }
 
     paquetes.push({
-      codigo: p.codigo, correo, tipo, nombre: mapa.nombreEnLuma || tipo.name,
+      codigo: p.codigo, correo, tipo, nombre: esIlimitadoVencido({ tipo, clases }) ? nombreDeClases(clases!) : mapa.nombreEnLuma || tipo.name,
       restantes, reservasDesdeCorte: n, yaPaso: 0, clases,
       startsOn, expiresOn, validityDays: daysBetween(startsOn, expiresOn),
       venceAcuity: p.venceEl, producto: p.producto, avisos,
