@@ -73,9 +73,17 @@ type Opciones = { conductor?: Conductor };
 /**
  * `vencidosConsultados`: sus pagos vencidos sin confirmar que el paso 1 resolvió con `consultarVencido` (su cobro, cancelado
  * con la pasarela confirmándolo, o ya muerto allá). `cerradasConsultadas`: lo mismo, de los pagos en seguimiento de sus
- * compras ya cerradas (Fable 3).
+ * compras ya cerradas (Fable 3). `refConsultada`: la referencia que tenía el pendiente consultado al leerlo en el paso 1,
+ * antes de preguntar (hallazgo de Fable, F1, dos aparatos).
  */
-type Previo = { abiertaId: string | null; pagoConsultado: string | null; vencidosConsultados: string[]; cerradasConsultadas: string[]; lugar: LugarApartado | null };
+type Previo = {
+  abiertaId: string | null;
+  pagoConsultado: string | null;
+  refConsultada: string | null;
+  vencidosConsultados: string[];
+  cerradasConsultadas: string[];
+  lugar: LugarApartado | null;
+};
 /** `porCancelar`: los pagos de la anterior que se vencieron marcados, con lo que tenían anotado antes (`desmarcarVencido`). */
 type Creada = { tipo: 'creada'; saleId: string; porCancelar: { id: string; antes: GatewayState | null }[] } | { tipo: 'misma'; saleId: string };
 
@@ -254,10 +262,15 @@ async function preguntarPorLaAnterior(
   saleId: string,
   now: Date,
   opts: Opciones,
-): Promise<{ resultado: CompraEmpezada | null; pagoConsultado: string | null; vencidosConsultados: string[] }> {
+): Promise<{ resultado: CompraEmpezada | null; pagoConsultado: string | null; refConsultada: string | null; vencidosConsultados: string[] }> {
   const pago = await pendienteDe(db, saleId);
   const vencidos = await vencidosSinConfirmar(db, saleId);
-  const queda = (resultado: CompraEmpezada | null, pagoConsultado: string | null) => ({ resultado, pagoConsultado, vencidosConsultados: vencidos });
+  const queda = (resultado: CompraEmpezada | null, pagoConsultado: string | null) => ({
+    resultado,
+    pagoConsultado,
+    refConsultada: pagoConsultado ? (pago?.providerRef ?? null) : null,
+    vencidosConsultados: vencidos,
+  });
   // Primero los vencidos sin confirmar (revisión de K2, decisiones 14 y 15), cada uno con `consultarVencido`, que cancela
   // su cobro si sigue vivo allá **antes** de que esta compra pueda salir por cualquier otro lado, para que la compra nueva
   // no conviva con un cobro viejo vivo. Su marca de «sin confirmar» se queda hasta una cancelación confirmada (decisión 16:
@@ -445,6 +458,15 @@ async function crearTx(tx: Tx, studentId: string, p: PedidoCompra, previo: Previ
     if (pagos.some((x) => x.status === 'pagado')) no({ ok: false, motivo: 'ya_pagada', saleId: abierta.id });
     const pendientes = pagos.filter((x) => x.status === 'pendiente');
     if (pendientes.some((x) => x.id !== previo.pagoConsultado)) throw new Repetir();
+    // El que se consultó, como está ahora (hallazgo de Fable, F1, dos aparatos; spec 3b §3, paso 1, y caso 4): entre el paso
+    // 1 y este candado, el otro aparato pudo dejarlo en proceso (su `cobro.en_proceso`, o su «revisar») o anotarle la
+    // referencia y enseñar la pieza (`pedirCobro`). En proceso, o sin respuesta con referencia, es lo que el paso 1 no deja
+    // cancelar: confirmando con ella. Con otra referencia que la que tenía al consultarlo, lo que contestó la pasarela no
+    // era de ese cobro: se repite el paso 1 y se pregunta por él (si ya era la segunda vuelta, `algo_cambio`).
+    for (const x of pendientes) {
+      if (x.gatewayState === 'en_proceso' || (x.gatewayState === 'sin_respuesta' && x.providerRef !== null)) no({ ok: false, motivo: 'confirmando', saleId: abierta.id });
+      if (x.providerRef !== previo.refConsultada) throw new Repetir();
+    }
     // Un vencido sin confirmar que el paso 1 no preguntó (otro `cancelarCobroDe` lo anotó después): se repite y se pregunta.
     // Uno que el paso 1 ya resolvió y volvió a quedar sin confirmar: no se sabe si se cobró (revisión de K2, decisión 14).
     const dudosos = pagos.filter(sinConfirmar);
@@ -481,13 +503,14 @@ export async function empezarCompra(db: Db, studentId: string, pedido: PedidoCom
     if (sinResolver) return sinResolver;
     const cerradasConsultadas = enCurso.map((x) => x.id);
     let pagoConsultado: string | null = null;
+    let refConsultada: string | null = null;
     let vencidosConsultados: string[] = [];
     if (abierta) {
       const anterior = await preguntarPorLaAnterior(db, abierta.id, now, opts);
       if (anterior.resultado) return anterior.resultado;
-      ({ pagoConsultado, vencidosConsultados } = anterior);
+      ({ pagoConsultado, refConsultada, vencidosConsultados } = anterior);
     }
-    const previo: Previo = { abiertaId: abierta?.id ?? null, pagoConsultado, vencidosConsultados, cerradasConsultadas, lugar: await lugarApartadoDe(db, studentId) };
+    const previo: Previo = { abiertaId: abierta?.id ?? null, pagoConsultado, refConsultada, vencidosConsultados, cerradasConsultadas, lugar: await lugarApartadoDe(db, studentId) };
     let hecho: Creada;
     try {
       hecho = await inBookingTx(db, (tx) => crearTx(tx, studentId, p, previo, now));

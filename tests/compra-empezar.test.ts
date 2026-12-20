@@ -18,8 +18,21 @@ import { avisoGuardadoDePrueba, pagoEnLineaPagadoDePrueba } from './helpers/dine
 import { intentoDePrueba } from './helpers/dinero-filas';
 import { nuevoConductorFalso } from './helpers/pagos-falso';
 
-const estado = vi.hoisted(() => ({ cobros: true, cancelarLanza: false }));
+const estado = vi.hoisted(() => ({ cobros: true, cancelarLanza: false, entrePasos: null as null | ((d: unknown) => Promise<void>) }));
 vi.mock('@/lib/compra/encender', () => ({ cobrarEnLineaActivo: async () => estado.cobros }));
+// `entrePasos`: un cambio que llega después del paso 1 y antes de la transacción (como el `cobro.en_proceso` de otro
+// aparato; hallazgo de Fable, F1): `empezarCompra` lee el lugar apartado con `db`, fuera de la transacción, justo antes de
+// abrirla (dentro, con su `tx`, se desharía con ella).
+vi.mock('@/lib/compra/lugar', async (original) => {
+  const real = await original<typeof import('@/lib/compra/lugar')>();
+  return {
+    ...real,
+    lugarApartadoDe: async (...a: Parameters<typeof real.lugarApartadoDe>) => {
+      await estado.entrePasos?.(a[0]);
+      return real.lugarApartadoDe(...a);
+    },
+  };
+});
 // `cancelarLanza`: `cancelarCobroDe` lanza (una falla de la base), para probar que la compra nueva ya guardada no se pierde.
 // También por `cancelarVencido` (K2: el camino único de los pagos que se vencen marcados), que la llama por dentro.
 vi.mock('@/lib/pagos/cobrar', async (original) => {
@@ -49,6 +62,7 @@ beforeEach(async () => {
   vi.stubEnv('PAGOS_SIMULADO_LLAVE', 'k'.repeat(32));
   estado.cobros = true;
   estado.cancelarLanza = false;
+  estado.entrePasos = null;
   db = await createTestDb();
   studio = await makeStudio(db);
   ana = await makeStudent(db, 'Ana');
@@ -299,6 +313,65 @@ describe('empezarCompra: otra compra abierta, preguntando antes (spec 3b §3, pa
     expect(await empezarCompra(db, ana, await pedido('12'), now, { conductor: pasarela })).toEqual({ ok: false, motivo: 'confirmando', saleId: vieja.saleId });
     expect(await ventaDe(vieja.saleId)).toMatchObject({ status: 'abierta' });
     expect(await cobroDe(vieja.saleId)).toMatchObject({ status: 'pendiente', gatewayState: 'sin_respuesta' });
+  });
+
+  // Hallazgo de Fable (F1, dos aparatos): el paso 1 vio la anterior pendiente y, antes de que esta tome el candado, el otro
+  // aparato la deja en proceso (su `cobro.en_proceso`). Bajo candado ya no se cancela: confirmando con la anterior (caso 4).
+  it('la anterior pasa a en proceso entre el paso 1 y el candado: confirmando, sin cancelarla ni crear otra (caso 4)', async () => {
+    const pasarela = nuevoConductorFalso();
+    const vieja = await compraDePrueba(db, { studentId: ana, typeKey: '3', now: new Date(now.getTime() - MIN), pendiente: { referencia: 'ch_vieja' } });
+    pasarela.consultarCobro.mockResolvedValue(cobroEs({ estado: 'pendiente', referencia: 'ch_vieja' }));
+    estado.entrePasos = async (d) => {
+      if (d !== db) return;
+      await db.update(payment).set({ gatewayState: 'en_proceso' }).where(eq(payment.id, vieja.paymentId));
+    };
+    const p = await pedido('12');
+    expect(await empezarCompra(db, ana, p, now, { conductor: pasarela })).toEqual({ ok: false, motivo: 'confirmando', saleId: vieja.saleId });
+    expect(await ventaDe(vieja.saleId)).toMatchObject({ status: 'abierta' });
+    expect(await cobroDe(vieja.saleId)).toMatchObject({ status: 'pendiente', gatewayState: 'en_proceso' });
+    expect(await ventaDe(p.ventaId)).toBeUndefined();
+    expect(pasarela.cancelarCobro).not.toHaveBeenCalled();
+  });
+
+  // Variante (b): se leyó sin referencia y la pasarela no contestó (se podía cancelar); mientras, `pedirCobro` del otro
+  // aparato anota la referencia y enseña la pieza. Bajo candado: pendiente, con referencia y sin respuesta → confirmando.
+  it('la anterior sin referencia y sin respuesta recibe su referencia antes del candado: confirmando, sin cancelarla', async () => {
+    const pasarela = nuevoConductorFalso();
+    const vieja = await compraDePrueba(db, { studentId: ana, typeKey: '3', now: new Date(now.getTime() - MIN), pendiente: {} });
+    pasarela.consultarCobro.mockRejectedValue(new PasarelaLentaError(10_000));
+    estado.entrePasos = async (d) => {
+      if (d !== db) return;
+      await db.update(payment).set({ providerRef: 'ch_otro_aparato' }).where(eq(payment.id, vieja.paymentId));
+    };
+    const p = await pedido('12');
+    expect(await empezarCompra(db, ana, p, now, { conductor: pasarela })).toEqual({ ok: false, motivo: 'confirmando', saleId: vieja.saleId });
+    expect(await ventaDe(vieja.saleId)).toMatchObject({ status: 'abierta' });
+    expect(await cobroDe(vieja.saleId)).toMatchObject({ status: 'pendiente', providerRef: 'ch_otro_aparato', gatewayState: 'sin_respuesta' });
+    expect(await ventaDe(p.ventaId)).toBeUndefined();
+    expect(pasarela.cancelarCobro).not.toHaveBeenCalled();
+  });
+
+  // La referencia cambió y la pasarela sí contestó (no existía todavía): no se cancela con lo que se preguntó por otra cosa;
+  // se repite el paso 1 y se pregunta por el cobro con su referencia nueva.
+  it('la referencia de la anterior cambia entre el paso 1 y el candado: repite y pregunta por el cobro nuevo', async () => {
+    const pasarela = nuevoConductorFalso();
+    const vieja = await compraDePrueba(db, { studentId: ana, typeKey: '3', now: new Date(now.getTime() - MIN), pendiente: {} });
+    pasarela.consultarCobro
+      .mockResolvedValueOnce(cobroEs({ estado: 'no_existe' }))
+      .mockResolvedValueOnce(cobroEs({ estado: 'en_proceso', referencia: 'ch_otro_aparato' }));
+    let una = false;
+    estado.entrePasos = async (d) => {
+      if (d !== db || una) return;
+      una = true;
+      await db.update(payment).set({ providerRef: 'ch_otro_aparato' }).where(eq(payment.id, vieja.paymentId));
+    };
+    const p = await pedido('12');
+    expect(await empezarCompra(db, ana, p, now, { conductor: pasarela })).toEqual({ ok: false, motivo: 'confirmando', saleId: vieja.saleId });
+    expect(pasarela.consultarCobro).toHaveBeenCalledTimes(2);
+    expect(pasarela.consultarCobro.mock.calls[1][0]).toMatchObject({ referencia: 'ch_otro_aparato' });
+    expect(await ventaDe(vieja.saleId)).toMatchObject({ status: 'abierta' });
+    expect(await ventaDe(p.ventaId)).toBeUndefined();
+    expect(pasarela.cancelarCobro).not.toHaveBeenCalled();
   });
 
   // Pregunta 7 (resuelta el 2026-12-19, investigación parte 4): sin referencia, la búsqueda por nuestro id no contestó; el

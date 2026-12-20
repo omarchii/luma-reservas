@@ -30,7 +30,7 @@ afterAll(async () => {
   await ctx?.stop();
 });
 
-const { overlap } = overlapTools(() => ctx);
+const { conCambioEnMedio, overlap } = overlapTools(() => ctx);
 const valor = (x: PromiseSettledResult<unknown>) => (x.status === 'fulfilled' ? x.value : x.reason);
 async function pedido(key: string, extra: Partial<PedidoCompra> = {}): Promise<PedidoCompra> {
   const t = await tipoDe(ctx.db, key);
@@ -120,6 +120,58 @@ describe('empezar una compra con dos a la vez (spec 3b §17)', () => {
     const r = await overlap(pagaMientras, [() => empezarCompra(ctx.newDb(), ana, p, now, { conductor: pasarela })]);
     expect(r.map(valor)).toEqual([{ ok: false, motivo: 'ya_pagada', saleId: vieja.saleId }]);
     expect((await ctx.db.select({ status: sale.status }).from(sale).where(eq(sale.id, vieja.saleId)))[0].status).toBe('pagada');
+    expect(await ctx.db.select({ id: sale.id }).from(sale).where(eq(sale.id, p.ventaId))).toEqual([]);
+    expect(pasarela.cancelarCobro).not.toHaveBeenCalled();
+  });
+
+  // Hallazgo de Fable (F1, dos aparatos): la gemela del caso 10 con «en proceso» en vez de «pagado». El paso 1 consulta la
+  // anterior y la pasarela dice pendiente; ya formada detrás del candado de la alumna, llega el `cobro.en_proceso` del otro
+  // aparato. Bajo candado no se cancela ni se crea otra: confirmando con la anterior (spec 3b §3, paso 1, y caso 4).
+  it('caso 10 con en proceso: la anterior pasa a en proceso antes del candado y sale confirmando, sin cancelar ni crear', async () => {
+    const ana = await makeStudent(ctx.db, 'Ana');
+    const now = new Date();
+    const ref = `ch_k2_${randomUUID().slice(0, 8)}`; // la base se comparte entre las pruebas del archivo
+    const vieja = await compraDePrueba(ctx.db, { studentId: ana, typeKey: '3', now: new Date(now.getTime() - 60_000), pendiente: { referencia: ref } });
+    const pasarela = nuevoConductorFalso();
+    pasarela.consultarCobro.mockResolvedValue(cobroEs({ estado: 'pendiente', referencia: ref }));
+    const p = await pedido('12');
+    const r = await conCambioEnMedio(
+      holdStudent(ana),
+      [() => empezarCompra(ctx.newDb(), ana, p, now, { conductor: pasarela })],
+      () => ctx.db.update(payment).set({ gatewayState: 'en_proceso' }).where(eq(payment.id, vieja.paymentId)),
+      [],
+    );
+    expect(r.map(valor)).toEqual([{ ok: false, motivo: 'confirmando', saleId: vieja.saleId }]);
+    expect(pasarela.consultarCobro).toHaveBeenCalledTimes(1);
+    expect((await ctx.db.select({ status: sale.status }).from(sale).where(eq(sale.id, vieja.saleId)))[0].status).toBe('abierta');
+    expect(await ctx.db.select({ status: payment.status, gatewayState: payment.gatewayState }).from(payment).where(eq(payment.id, vieja.paymentId))).toEqual([
+      { status: 'pendiente', gatewayState: 'en_proceso' },
+    ]);
+    expect(await ctx.db.select({ id: sale.id }).from(sale).where(eq(sale.id, p.ventaId))).toEqual([]);
+    expect(pasarela.cancelarCobro).not.toHaveBeenCalled();
+  });
+
+  // Variante (b): se leyó sin referencia y la pasarela no contestó (sin pieza enseñada, el paso 1 deja cancelarla); ya
+  // formada detrás del candado, el `pedirCobro` del otro aparato le anota la referencia y le enseña la pieza.
+  it('variante (b): la anterior sin referencia y sin respuesta recibe su referencia antes del candado: confirmando', async () => {
+    const ana = await makeStudent(ctx.db, 'Ana');
+    const now = new Date();
+    const vieja = await compraDePrueba(ctx.db, { studentId: ana, typeKey: '3', now: new Date(now.getTime() - 60_000), pendiente: {} });
+    const ref = `ch_k2_${randomUUID().slice(0, 8)}`;
+    const pasarela = nuevoConductorFalso();
+    pasarela.consultarCobro.mockRejectedValue(new PasarelaLentaError(10_000));
+    const p = await pedido('12');
+    const r = await conCambioEnMedio(
+      holdStudent(ana),
+      [() => empezarCompra(ctx.newDb(), ana, p, now, { conductor: pasarela })],
+      () => ctx.db.update(payment).set({ providerRef: ref }).where(eq(payment.id, vieja.paymentId)),
+      [],
+    );
+    expect(r.map(valor)).toEqual([{ ok: false, motivo: 'confirmando', saleId: vieja.saleId }]);
+    expect((await ctx.db.select({ status: sale.status }).from(sale).where(eq(sale.id, vieja.saleId)))[0].status).toBe('abierta');
+    expect(await ctx.db.select({ status: payment.status, providerRef: payment.providerRef, gatewayState: payment.gatewayState }).from(payment).where(eq(payment.id, vieja.paymentId))).toEqual([
+      { status: 'pendiente', providerRef: ref, gatewayState: 'sin_respuesta' },
+    ]);
     expect(await ctx.db.select({ id: sale.id }).from(sale).where(eq(sale.id, p.ventaId))).toEqual([]);
     expect(pasarela.cancelarCobro).not.toHaveBeenCalled();
   });
