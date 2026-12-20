@@ -49,7 +49,12 @@ export function proxy(request: NextRequest) {
   return res;
 }
 
-/** Abierta solo si de verdad es la compra de la alumna; cualquier otra cosa (panel, 404, falla), la de siempre. */
+/**
+ * Abierta en toda ruta `/compra/*` de la alumna, también si esa compra no existe (o con `/compra/..%2fcuenta`, que Next
+ * no lleva a `/cuenta`): se abre lo que la pieza necesite y nada fuera de `/compra/*` (pregunta 4 del plan). Cualquier otra
+ * cosa (panel, el 404 de `routeFor`, una ruta que no se deja decodificar, sin pasarela que cobrar, una falla al leer los
+ * orígenes), la de siempre.
+ */
 function cspDeCompra(route: Route): string {
   const cerrada = securityHeaders()[0].value;
   // Todo dentro del `try`, también decodificar (revisión, hallazgo 38): una ruta que no se deja decodificar no tumba el
