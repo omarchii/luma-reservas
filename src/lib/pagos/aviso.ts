@@ -46,9 +46,27 @@ export function esPasajera(err: unknown): boolean {
 const CONFIRMA: ReadonlySet<AvisoNormalizado['tipo']> = new Set(['cobro.pagado', 'spei.recibido']);
 const esProveedor = (p: string): p is Provider => (PROVIDERS as readonly string[]).includes(p);
 /** El cuerpo como llegó, para `raw`: en JSON si lo es (el conductor ya lo leyó con firma válida). */
+/** Lo que de una tarjeta no se guarda en `raw` (spec 3 §2: de la pasarela solo la referencia, la marca y los últimos 4). */
+const FUERA_DE_TARJETA = new Set(['name', 'exp_month', 'exp_year', 'bin']);
+
+/**
+ * (Q3) Una copia del aviso sin el nombre, el vencimiento ni el bin de ningún `payment_method`, a cualquier profundidad
+ * (Conekta los manda en cada cargo; getcharges). No cambia lo que recibe.
+ */
+export function sinDatosDeTarjeta(v: unknown, enTarjeta = false): unknown {
+  if (Array.isArray(v)) return v.map((x) => sinDatosDeTarjeta(x));
+  if (v === null || typeof v !== 'object') return v;
+  const copia: Record<string, unknown> = {};
+  for (const [k, x] of Object.entries(v)) {
+    if (enTarjeta && FUERA_DE_TARJETA.has(k)) continue;
+    copia[k] = sinDatosDeTarjeta(x, k === 'payment_method');
+  }
+  return copia;
+}
+
 function crudo(cuerpo: string): unknown {
   try {
-    return JSON.parse(cuerpo);
+    return sinDatosDeTarjeta(JSON.parse(cuerpo));
   } catch {
     return { cuerpo };
   }

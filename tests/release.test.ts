@@ -63,6 +63,11 @@ describe('release (lo que Railway corre antes de cada despliegue)', () => {
     expect(runMigrations).not.toHaveBeenCalled();
   });
 
+  it('con Conekta a medias en producción, falla sin tocar la base', async () => {
+    await expect(release({ ...prod, PAYMENTS_PROVIDER: 'conekta', CONEKTA_LLAVE_PRIVADA: 'key_privada_de_mentira' })).rejects.toThrow('Faltan variables de Conekta');
+    expect(runMigrations).not.toHaveBeenCalled();
+  });
+
   it('con todo puesto, sí migra', async () => {
     await expect(release(prod)).rejects.toThrow('migró');
     expect(runMigrations).toHaveBeenCalledTimes(1);

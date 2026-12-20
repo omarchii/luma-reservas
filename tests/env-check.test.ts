@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { checkEnv } from '@/lib/env-check';
+import { entornoConekta, llavesAvisoDePrueba } from './helpers/conekta-falso';
 
 const prod = {
   NODE_ENV: 'production',
@@ -129,10 +130,11 @@ describe('checkEnv (al arrancar)', () => {
     expect(() => checkEnv({ ...prod, PAYMENTS_PROVIDER: 'simulado', PAGOS_SIMULADO_LLAVE: llave, PAGOS_SIMULADO_PERMITIR: '1' })).not.toThrow();
   });
 
-  it('el cobro simulado pide su llave también en local; conekta, stripe o un valor mal escrito no arrancan', () => {
+  it('el cobro simulado pide su llave también en local; conekta pide sus variables; stripe o un valor mal escrito no arrancan', () => {
     expect(() => checkEnv({ NODE_ENV: 'development', PAYMENTS_PROVIDER: 'simulado' })).toThrow('PAYMENTS_PROVIDER=simulado necesita PAGOS_SIMULADO_LLAVE');
     expect(() => checkEnv({ NODE_ENV: 'development', PAYMENTS_PROVIDER: 'simulado', PAGOS_SIMULADO_LLAVE: 'k'.repeat(32) })).not.toThrow();
-    expect(() => checkEnv({ ...prod, PAYMENTS_PROVIDER: 'conekta' })).toThrow('PAYMENTS_PROVIDER=conekta todavía no tiene conductor');
+    expect(() => checkEnv({ ...prod, PAYMENTS_PROVIDER: 'conekta' })).toThrow('PAYMENTS_PROVIDER=conekta necesita CONEKTA_LLAVE_PRIVADA');
+    expect(() => checkEnv({ ...prod, PAYMENTS_PROVIDER: 'conekta', ...entornoConekta(llavesAvisoDePrueba().publica) })).not.toThrow();
     expect(() => checkEnv({ NODE_ENV: 'development', PAYMENTS_PROVIDER: 'Simulado' })).toThrow('PAYMENTS_PROVIDER no válido: "Simulado"');
   });
 });

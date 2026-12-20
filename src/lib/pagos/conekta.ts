@@ -1,3 +1,4 @@
+import { verify } from 'node:crypto';
 import { TOPE_RECHAZOS_HORA } from '@/lib/compra/estado';
 import { ORIGENES_CONEKTA, avisoDeConekta, estadoDeOrden, sinCargosVivos } from './conekta-traduce';
 import { CobroEnProcesoError, FirmaInvalidaError, PasarelaLentaError, sinOrigenes, type Capacidades, type CobroCreado, type Conductor, type EstadoCobro, type OrigenesPasarela, type PantallaCobro, type PedidoCobro } from './tipos';
@@ -75,6 +76,23 @@ const copiaOrigenes = (o: OrigenesPasarela): OrigenesPasarela => ({ script: [...
  * anulada o vencida (hallazgo 4).
  */
 const cobroVivo = (o: Obj) => estadoDeOrden(o).estado === 'pagado' || !sinCargosVivos(o);
+
+const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
+
+/**
+ * La firma del aviso: Conekta firma con su llave privada el SHA-256 del cuerpo tal como llega y manda la firma en base64 en
+ * el encabezado DIGEST; se revisa con la llave pública (SHA256withRSA; docs/autenticación-webhooks, 2026-08-05). La firma
+ * es la única guardia del aviso (decisión del plan 10: no se filtra por IP). Nunca lanza: cualquier cosa rara es false.
+ */
+export function verificarFirmaConekta(cuerpo: string, digest: string | null, llavePem: string): boolean {
+  const firma = digest?.trim();
+  if (!firma || !BASE64.test(firma)) return false;
+  try {
+    return verify('sha256', Buffer.from(cuerpo, 'utf8'), llavePem, Buffer.from(firma, 'base64'));
+  } catch {
+    return false;
+  }
+}
 
 export function conductorConekta(cfg: ConfigConekta, opts: { fetch?: typeof fetch; base?: string; ahora?: () => Date } = {}): Conductor {
   const base = opts.base ?? BASE_CONEKTA;
@@ -255,9 +273,20 @@ export function conductorConekta(cfg: ConfigConekta, opts: { fetch?: typeof fetc
       throw new Error(SIN_REEMBOLSOS);
     },
 
-    leerAviso() {
-      // Q3 escribe `verificarFirmaConekta`; hasta entonces ningún aviso pasa (Cambios al contrato, 9).
-      throw new FirmaInvalidaError('Sin revisar la firma de Conekta no se acepta ningún aviso');
+    /**
+     * Firma buena, JSON y del modo de CONEKTA_MODO; si no, FirmaInvalidaError (la ruta da 400 y no guarda nada, 3a E3).
+     * Sin `livemode` tampoco pasa: no se sabe de qué modo es (como las órdenes, Cambios al contrato Q1 a F2, 7).
+     */
+    leerAviso(cuerpo: string, encabezados: Headers) {
+      if (!verificarFirmaConekta(cuerpo, encabezados.get('digest'), cfg.llaveAviso)) throw new FirmaInvalidaError();
+      let raw: unknown;
+      try {
+        raw = JSON.parse(cuerpo);
+      } catch {
+        throw new FirmaInvalidaError('El aviso de Conekta no es JSON');
+      }
+      if (obj(raw)?.livemode !== (cfg.modo === 'real')) throw new FirmaInvalidaError('El aviso no es del modo que dice CONEKTA_MODO');
+      return avisoDeConekta(raw);
     },
     traducirAviso: (raw: unknown) => avisoDeConekta(raw),
   };

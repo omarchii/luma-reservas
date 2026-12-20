@@ -1,6 +1,7 @@
 import type { DbOrTx } from '@/db';
 import type { Provider } from '@/db/schema';
 import { pagosFromEnv, type ConfigPagos } from './entorno';
+import { conductorConekta } from './conekta';
 import { conductorSimulado } from './simulado';
 import { PasarelaLentaError, type Conductor, type OrigenesPasarela } from './tipos';
 
@@ -10,11 +11,11 @@ type Env = Record<string, string | undefined>;
 
 /**
  * Cómo se arma el conductor de cada pasarela. Es un Record: si PROVIDERS suma una pasarela, tsc pide su renglón.
- * Conekta y Stripe aún no tienen conductor (pagosFromEnv no deja arrancar con ellas), así que no tienen pagos.
+ * Stripe aún no tiene conductor (pagosFromEnv no deja arrancar con ella).
  */
 const FABRICAS: Record<Provider, (db: DbOrTx, cfg: ConfigPagos) => Conductor | null> = {
   simulado: (db, cfg) => (cfg.llaveSimulado ? conductorSimulado(db, { llave: cfg.llaveSimulado }) : null),
-  conekta: () => null,
+  conekta: (_db, cfg) => (cfg.conekta ? conductorConekta(cfg.conekta) : null),
   stripe: () => null,
 };
 

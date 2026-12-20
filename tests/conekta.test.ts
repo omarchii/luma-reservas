@@ -251,7 +251,7 @@ describe('lo demás', () => {
     expect(llamadas).toHaveLength(0);
   });
 
-  it('sin revisar la firma no acepta ningún aviso (Q3 la escribe); traducirAviso sí traduce', () => {
+  it('un aviso sin firma buena no pasa; traducirAviso traduce', () => {
     const cuerpo = JSON.stringify({ id: 'evt_1', type: 'order.paid', data: { object: ordenCreada({ payment_status: 'paid' }) } });
     expect(() => conductorConekta(CFG).leerAviso(cuerpo, new Headers({ digest: 'x' }))).toThrow(FirmaInvalidaError);
     expect(conductorConekta(CFG).traducirAviso(JSON.parse(cuerpo))).toMatchObject({ tipo: 'cobro.pagado', referencia: ORD, pagoId: PAGO });
