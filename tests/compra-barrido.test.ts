@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { and, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { Db } from '@/db';
+import type { Db, Tx } from '@/db';
 import { booking, classSession, diaAbierto, paymentHold, reformer, sale, waitlistEntry } from '@/db/schema';
 import { abrirClaseSola, cerrarClaseSola, deshacerSemana } from '@/lib/booking/abrir-dias';
 import { book } from '@/lib/booking/book';
@@ -19,7 +19,8 @@ import { joinWaitlist } from '@/lib/booking/waitlist';
 import { loadClase } from '@/lib/alumna/clase';
 import { loadEspera } from '@/lib/alumna/espera';
 import { loadHorario } from '@/lib/alumna/horario';
-import { apartarLugarTx } from '@/lib/compra/lugar';
+import { compraParaAlumna } from '@/lib/compra/leer';
+import { apartarLugarTx, cerrarLugarTx, pasarLugarTx } from '@/lib/compra/lugar';
 import { claseParaEquipo } from '@/lib/equipo/dia';
 import { entregaDeAvisos } from '@/lib/equipo/entrega';
 import { paraMover } from '@/lib/equipo/para-mover';
@@ -176,6 +177,93 @@ describe('el estudio cambia la clase (spec 3b §5.7)', () => {
     const tipoDe = (id: string) => plan.cambios.find((c) => 'classId' in c && c.classId === id)?.tipo;
     expect(tipoDe(clase)).not.toBe(tipoDe(vacia));
     expect(tipoDe(conLugar)).toBe(tipoDe(clase));
+  });
+});
+
+describe('el reformer de antes y por qué cambió (T13: O2 «Tu lugar cambió: el Reformer 3 salió de uso.»)', () => {
+  const cambio = async (c: Compradora, now = mas(1)) => (await compraParaAlumna(db, c.studentId, c.saleId, now))?.reformerCambio;
+  const sacar = (reformerId: string, now = mas(1), revisar?: (tx: Tx) => Promise<void>) =>
+    inBookingTx(db, (tx) => sacarReformerEnTx(tx, SISTEMA, reformerId, now, revisar ? { revisar: () => revisar(tx) } : {}));
+  const otraVenta = async (c: Compradora) => (await db.transaction((tx) => ventaDePrueba(tx, { studentId: c.studentId, typeId: tipo, status: 'abierta' }))).saleId;
+
+  it('sin cambio: las dos columnas vacías y la compra sin aviso', async () => {
+    const ana = await compradora('Ana');
+    const h = await apartar(ana, R(0));
+    expect(await lugarDe(h.id)).toMatchObject({ reformerAntesId: null, reformerCambio: null });
+    expect(await cambio(ana)).toBeNull();
+  });
+
+  it('salió su reformer: guarda el de antes con «fuera» y la compra dice su número', async () => {
+    const ana = await compradora('Ana');
+    const h = await apartar(ana, R(0));
+    await sacar(R(0));
+    expect(await lugarDe(h.id)).toMatchObject({ status: 'apartado', reformerId: R(1), reformerAntesId: R(0), reformerCambio: 'fuera' });
+    expect(await cambio(ana)).toEqual({ antes: studio.reformers[0].number });
+  });
+
+  it('se mueve dos veces: guarda el último cambio (el 2 salió de uso, no el 1)', async () => {
+    const ana = await compradora('Ana');
+    const h = await apartar(ana, R(0));
+    await sacar(R(0), mas(1));
+    await sacar(R(1), mas(2));
+    expect(await lugarDe(h.id)).toMatchObject({ status: 'apartado', reformerId: R(2), reformerAntesId: R(1), reformerCambio: 'fuera' });
+    expect(await cambio(ana, mas(2))).toEqual({ antes: studio.reformers[1].number });
+  });
+
+  it('una reserva movida le toma el suyo (cedido): guarda «cedido» y la compra no dice nada (sin texto dibujado)', async () => {
+    // Bety en R1 y R3 a R5 ocupados: su único destino es R2, el que aparta Ana (`soloReservas`). Con el plan ya hecho, un
+    // sexto reformer entra (`revisar` corre después del plan y antes de escribir): es el libre al que pasa Ana. Sin esa
+    // ventana el planeador nunca deja un libre a un lugar cedido (lo habría tomado la reserva).
+    const bety = await reservada('Bety', R(0));
+    for (let i = 2; i <= 4; i++) await reservada(`B${i}`, R(i));
+    const ana = await compradora('Ana');
+    const h = await apartar(ana, R(1));
+    let seis = '';
+    await sacar(R(0), mas(1), async (tx) => {
+      seis = (await tx.insert(reformer).values({ number: 6 }).returning({ id: reformer.id }))[0].id;
+    });
+    const [b] = await db.select().from(booking).where(eq(booking.id, bety.bookingId));
+    expect(b.reformerId).toBe(R(1));
+    expect(await lugarDe(h.id)).toMatchObject({ status: 'apartado', reformerId: seis, reformerAntesId: R(1), reformerCambio: 'cedido' });
+    expect(await cambio(ana)).toBeNull();
+  });
+
+  it('sin otro libre se suelta: no escribe el de antes', async () => {
+    const ana = await compradora('Ana');
+    const h = await apartar(ana, R(0));
+    for (let i = 1; i <= 4; i++) await reservada(`B${i}`, R(i));
+    await sacar(R(0));
+    expect(await lugarDe(h.id)).toMatchObject({ status: 'soltado', closeReason: 'reformer_fuera', reformerId: R(0), reformerAntesId: null, reformerCambio: null });
+    expect(await cambio(ana)).toBeNull();
+  });
+
+  it('con el lugar ya cerrado, la compra no dice nada aunque las columnas sigan', async () => {
+    const ana = await compradora('Ana');
+    const h = await apartar(ana, R(0));
+    await sacar(R(0));
+    await inBookingTx(db, (tx) => cerrarLugarTx(tx, h.id, { status: 'vencido', reason: 'tiempo', ofrecer: false }, mas(2)));
+    expect(await lugarDe(h.id)).toMatchObject({ status: 'vencido', reformerAntesId: R(0), reformerCambio: 'fuera' });
+    expect(await cambio(ana, mas(2))).toBeNull();
+  });
+
+  it('ella elige otro reformer después: el lugar nuevo va sin aviso', async () => {
+    const ana = await compradora('Ana');
+    const h = await apartar(ana, R(0));
+    await sacar(R(0));
+    const saleId = await otraVenta(ana);
+    const nuevo = await inBookingTx(db, (tx) => pasarLugarTx(tx, { holdId: h.id, saleId, reformerId: R(2) }, mas(2)));
+    expect(nuevo).toMatchObject({ reformerId: R(2), reformerAntesId: null, reformerCambio: null });
+    expect(await cambio({ studentId: ana.studentId, saleId }, mas(2))).toBeNull();
+  });
+
+  it('pasa a otra compra con el mismo reformer (otro paquete): el aviso la sigue, porque el lugar no lo eligió ella', async () => {
+    const ana = await compradora('Ana');
+    const h = await apartar(ana, R(0));
+    await sacar(R(0));
+    const saleId = await otraVenta(ana);
+    const nuevo = await inBookingTx(db, (tx) => pasarLugarTx(tx, { holdId: h.id, saleId, reformerId: R(1) }, mas(2)));
+    expect(nuevo).toMatchObject({ reformerId: R(1), reformerAntesId: R(0), reformerCambio: 'fuera' });
+    expect(await cambio({ studentId: ana.studentId, saleId }, mas(2))).toEqual({ antes: studio.reformers[0].number });
   });
 });
 

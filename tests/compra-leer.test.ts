@@ -70,6 +70,7 @@ describe('compraParaAlumna: lo que enseña (spec 3b §4)', () => {
       lugar: null,
       pantalla: null,
       ofertaHasta: null,
+      reformerCambio: null,
       vence: expiresAt,
     });
   });

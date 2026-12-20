@@ -38,6 +38,7 @@ const compra = (x: Partial<CompraParaAlumna> = {}, v: Partial<VistaCompra> = {})
   lugar: { reformerNumber: 3, hasta: HASTA },
   pantalla: { tipo: 'embebido', datos: { ref: 'sim_1' } },
   ofertaHasta: null,
+  reformerCambio: null,
   vence: new Date('2026-12-09T16:40:00.000Z'),
   ...x,
 });

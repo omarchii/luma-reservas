@@ -37,6 +37,12 @@ export type CompraParaAlumna = {
    * las 9:20 AM» en Pago y en `tomar_mi_lugar` (T11). null sin oferta viva o sin clase.
    */
   ofertaHasta: Date | null;
+  /**
+   * El número del reformer que tenía su lugar antes de que el estudio se lo cambiara porque salió de uso (T13): O2 «Tu lugar
+   * cambió: el Reformer 3 salió de uso.». Solo con el lugar todavía apartado y el motivo `fuera` (el último cambio, si se
+   * movió dos veces); con `cedido` (su reformer lo tomó una reserva movida) va null: ese caso no tiene texto dibujado.
+   */
+  reformerCambio: { antes: number } | null;
   /** La hora en que vence la compra (`sale.expires_at`): Pago vuelve a revisar al llegar (R4 del plan de las pantallas). */
   vence: Date;
 };
@@ -171,9 +177,14 @@ export async function compraParaAlumna(
   );
 
   let lugarVista: CompraParaAlumna['lugar'] = null;
+  let reformerCambio: CompraParaAlumna['reformerCambio'] = null;
   if (lugar?.status === 'apartado') {
     const [r] = await db.select({ number: reformer.number }).from(reformer).where(eq(reformer.id, lugar.reformerId));
     lugarVista = { reformerNumber: r.number, hasta: lugar.expiresAt };
+    if (lugar.reformerCambio === 'fuera' && lugar.reformerAntesId) {
+      const [antes] = await db.select({ number: reformer.number }).from(reformer).where(eq(reformer.id, lugar.reformerAntesId));
+      reformerCambio = { antes: antes.number };
+    }
   }
 
   return {
@@ -187,6 +198,7 @@ export async function compraParaAlumna(
     lugar: lugarVista,
     pantalla: opts.conPieza ? await pantallaPara(db, vista.estado, pago, venta.id, opts.conductor) : null,
     ofertaHasta,
+    reformerCambio,
     // Una venta en línea siempre lo tiene (`sale_expires_check`: solo la de caja va sin él).
     vence: venta.expiresAt!,
   };

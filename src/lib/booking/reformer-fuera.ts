@@ -177,10 +177,14 @@ export async function sacarReformerEnTx(
           .orderBy(asc(paymentHold.createdAt), asc(paymentHold.id))
           .for('no key update');
   for (const h of apartados) {
-    if (h.reformerId !== reformerId && !cedidos.has(`${h.classId}:${h.reformerId}`)) continue;
-    // `freeReformers` cuenta este mismo lugar como ocupado y ya no ve el reformer que salió: da otro.
+    // `fuera`: su reformer es el que sale; `cedido`: sigue en uso, pero lo tomó una reserva movida (T13).
+    const cambio = h.reformerId === reformerId ? 'fuera' : cedidos.has(`${h.classId}:${h.reformerId}`) ? 'cedido' : null;
+    if (!cambio) continue;
+    // `freeReformers` cuenta este mismo lugar como ocupado y ya no ve el reformer que salió: da otro. Con el que tenía y por
+    // qué cambió (el último cambio, si ya se había movido): Pago le dice «Tu lugar cambió: el Reformer 3 salió de uso.».
+    // Sin libre se suelta y esas dos no se tocan: su pantalla ya dice por qué (`reformer_fuera`).
     const [libre] = await freeReformers(tx, h.classId);
-    if (libre) await tx.update(paymentHold).set({ reformerId: libre.id }).where(eq(paymentHold.id, h.id));
+    if (libre) await tx.update(paymentHold).set({ reformerId: libre.id, reformerAntesId: h.reformerId, reformerCambio: cambio }).where(eq(paymentHold.id, h.id));
     else await cerrarLugarTx(tx, h.id, { status: 'soltado', reason: 'reformer_fuera', ofrecer: false }, now);
   }
   const tomados = [...new Set([...destino.values()].flatMap((d) => (d ? [d.id] : [])))];

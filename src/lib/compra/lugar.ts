@@ -166,7 +166,9 @@ export async function cerrarLugarTx(tx: Tx, holdId: string, cierre: { status: 'v
  * El lugar pasa a la compra nueva en la misma clase (spec 3b §5.4): cierra el viejo (`soltado`, `otra_compra`, sin
  * ofrecerlo: nunca queda libre en medio) y aparta el nuevo con la misma hora de vencimiento. Si cambió de reformer, el
  * nuevo tiene que estar libre (si no, `PlaceTakenError`, que K2 traduce a `lugar_tomado`) y el que deja se ofrece. Que la
- * venta nueva no sea de la misma alumna es un error de programa.
+ * venta nueva no sea de la misma alumna es un error de programa. El reformer de antes y por qué cambió (T13): si ella eligió
+ * otro reformer, el nuevo va sin ellos (ya no hay nada que avisarle); con el mismo (otro paquete), los copia: el lugar sigue
+ * siendo el que le cambió el estudio y Pago se lo sigue diciendo.
  */
 export async function pasarLugarTx(tx: Tx, input: { holdId: string; saleId: string; reformerId: string }, now: Date): Promise<LugarApartado> {
   const viejo = await lugarBloqueado(tx, input.holdId);
@@ -182,7 +184,18 @@ export async function pasarLugarTx(tx: Tx, input: { holdId: string; saleId: stri
   await tx.update(paymentHold).set({ status: 'soltado', closeReason: 'otra_compra', closedAt: now }).where(eq(paymentHold.id, viejo.id));
   const [nuevo] = await tx
     .insert(paymentHold)
-    .values({ saleId: input.saleId, studentId: viejo.studentId, classId: viejo.classId, reformerId: input.reformerId, expiresAt: viejo.expiresAt, classStartsAt: viejo.classStartsAt, status: 'apartado', createdAt: now })
+    .values({
+      saleId: input.saleId,
+      studentId: viejo.studentId,
+      classId: viejo.classId,
+      reformerId: input.reformerId,
+      expiresAt: viejo.expiresAt,
+      classStartsAt: viejo.classStartsAt,
+      status: 'apartado',
+      createdAt: now,
+      reformerAntesId: cambia ? null : viejo.reformerAntesId,
+      reformerCambio: cambia ? null : viejo.reformerCambio,
+    })
     .returning();
   if (cambia) await ofrecerLoQueDeja(tx, viejo.classId, now);
   return nuevo;

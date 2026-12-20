@@ -80,5 +80,7 @@ describe('el estudio cambia la clase mientras alguien aparta (spec 3b §17)', ()
     const vivos = await apartados(clase);
     expect(vivos.every((h) => h.reformerId !== R(4))).toBe(true);
     expect(new Set(vivos.map((h) => h.reformerId)).size).toBe(vivos.length);
+    // Si apartó antes, el lugar pasó a otro con el que tenía y por qué (T13); si llegó después, no apartó.
+    for (const h of vivos) expect(h).toMatchObject({ reformerAntesId: R(4), reformerCambio: 'fuera' });
   });
 });
