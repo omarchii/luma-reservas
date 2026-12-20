@@ -119,15 +119,6 @@ async function pagadoSinExceso(tx: Tx, saleId: string): Promise<number> {
 }
 
 /**
- * `cobro.pagado` y `spei.recibido` (spec §7): el pago `pendiente`, `fallido` o `vencido` pasa a `pagado` con la hora del
- * cobro (3b §6.2). Si su venta estaba `abierta`, `vencida` o `cancelada` y queda cubierta: venta `pagada`, el otro pago
- * pendiente (un reintento) `vencido` y en `porCancelar`, y entrega (D3, modo `pasarela`). Si ya estaba `pagada` o
- * `anulada`: pago de más (B2), con `excess`, a «Por revisar», sin entregar otra vez. Lo que no cuadra no cambia nada;
- * tampoco el pago de un aviso en `error` que Gerencia ya cerró con «Ya lo revisé» (spec §7, paso 5).
- * Del 3b (N1): si la venta pidió una clase, esa clase se bloquea antes que la alumna y, entregado el paquete sin problema,
- * se reserva (`reservarAlPagarTx`, spec 3b §6.2); luego el aviso que toque (§6.7), apagado hasta H6.
- */
-/**
  * Otra compra en línea de la alumna ya `pagada`, creada desde que se canceló esta (`crearTx` cancela la anterior y crea la
  * nueva con el mismo `now`): así entra la cadena (la 1 la canceló la 2, la 2 la 3, se pagó la 3) y no una compra vieja.
  * Sin candado propio: quien la llama ya tiene el de la alumna (`lockStudentRow`), y una venta en línea solo pasa a `pagada`
@@ -142,6 +133,16 @@ async function hayOtraCompraPagada(tx: Tx, o: { studentId: string; ventaId: stri
   return !!otra;
 }
 
+/**
+ * `cobro.pagado` y `spei.recibido` (spec §7): el pago `pendiente`, `fallido` o `vencido` pasa a `pagado` con la hora del
+ * cobro (3b §6.2). Si su venta estaba `abierta`, `vencida` o `cancelada` y queda cubierta: venta `pagada`, el otro pago
+ * pendiente (un reintento) `vencido` y en `porCancelar`, y entrega (D3, modo `pasarela`), salvo la cancelada con otra
+ * compra en línea pagada (T1): pago de más. Si ya estaba `pagada` o `anulada`: pago de más (B2), con `excess`, a «Por
+ * revisar», sin entregar otra vez. Lo que no cuadra no cambia nada; tampoco el pago de un aviso en `error` que Gerencia
+ * ya cerró con «Ya lo revisé» (spec §7, paso 5).
+ * Del 3b (N1): si la venta pidió una clase, esa clase se bloquea antes que la alumna y, entregado el paquete sin problema,
+ * se reserva (`reservarAlPagarTx`, spec 3b §6.2); luego el aviso que toque (§6.7), apagado hasta H6.
+ */
 async function cobroPagadoTx(tx: Tx, { proveedor, aviso, confirmado }: Entrada, now: Date, spei: boolean): Promise<ResultadoAviso> {
   if (!confirmado) throw new Error(`aplicarAvisoTx: un ${aviso.tipo} llegó sin confirmar con la pasarela.`);
   // Leer primero (sin candado)…
