@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
 import { booking, classSession, payment, paymentAttempt, paymentHold, receipt, sale, saleLine, student, studentNotification, studentPackage, waitlistEntry } from '@/db/schema';
+import { listInbox } from '@/lib/avisos/bandeja';
 import { classLabel, inBookingTx, lockClass } from '@/lib/booking/core';
 import { grantPackage } from '@/lib/booking/packages';
 import { compraParaAlumna } from '@/lib/compra/leer';
@@ -438,6 +439,17 @@ describe('los avisos de la compra (spec 3b §6.7, T7b)', () => {
     // El mismo cobro otra vez (el aviso repetido de la pasarela, o el reloj): ignorado, y ningún aviso de más.
     expect(await pagar(c, min(3), tarde(min(4)))).toMatchObject({ result: 'ignorado' });
     expect(await avisos()).toHaveLength(2);
+  });
+
+  it('en la bandeja, «Tu pago quedó» sale arriba de «Reserva confirmada» (no depende del id)', async () => {
+    const c = await compraDePrueba(db, { studentId: ana, classId: clase, reformerId: r3(), now: NOW });
+    await pagar(c, min(3), tarde(min(3)));
+    const bandeja = await listInbox(db, ana);
+    const lista = bandeja.find((x) => x.kind === 'compra_lista')!;
+    const reserva = bandeja.find((x) => x.kind === 'reserva_hecha')!;
+    // La hora manda, no el id (aleatorio): «Tu pago quedó» es estrictamente posterior, así que siempre sale arriba.
+    expect(lista.createdAt.getTime()).toBeGreaterThan(reserva.createdAt.getTime());
+    expect(bandeja.map((x) => x.kind)).toEqual(['compra_lista', 'reserva_hecha']);
   });
 
   it('confirmada a tiempo con su clase reservada: ningún aviso (lo vio en pantalla; lo que reserva ella no va a la campana)', async () => {

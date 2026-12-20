@@ -210,7 +210,10 @@ export async function avisarCompraTx(tx: Tx, a: { studentId: string; saleId: str
       n = notices.compraSinEntregar(a.saleId);
       break;
   }
-  const puesto = await notifyStudent(tx, a.studentId, n);
+  // Con la reserva, «Tu pago quedó» lleva la hora real de la base (`clock_timestamp()`) y «Reserva confirmada», la del inicio
+  // de la transacción: la primera es siempre posterior, y la bandeja (`createdAt desc, id desc`) la pone arriba sin
+  // depender del id, que es aleatorio.
+  const puesto = await notifyStudent(tx, a.studentId, n, { horaReal: a.cual === 'compra_lista' && !!a.bookingId });
   if (puesto && a.cual === 'compra_lista' && a.bookingId) await avisarReservaTx(tx, a.studentId, a.bookingId);
   return puesto;
 }

@@ -55,7 +55,7 @@ const conMensaje = (body: string, mensaje?: string) => {
 /** La clave del aviso «Se acabó el tiempo» de una fila de espera. El 2e-espera la busca para saber que se le acabó el tiempo. */
 export const tiempoKey = (entryId: string) => `tiempo:${entryId}`;
 
-/** La clave de los avisos de una compra: una por venta (`vigencia.ts` y `canales.ts` leen la venta con `split(':')[1]`). */
+/** La clave de los avisos de una compra: una por venta (`compra:<venta>`); la pasarela o el reloj que repiten el aviso no mandan otro. La vigencia es la de siempre (24 h). */
 const compraKey = (saleId: string) => `compra:${saleId}`;
 
 const horasAntes = (h: number) => `${h} ${h === 1 ? 'hora' : 'horas'} antes`;
