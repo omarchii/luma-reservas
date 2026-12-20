@@ -11,7 +11,8 @@ import { MOTIVOS_RECHAZO } from '@/db/schema';
 import { formatMXN } from '@/lib/formato-dinero';
 import { conductorDe } from '@/lib/pagos/conductores';
 import { ACCIONES_SIMULADO } from '@/lib/pagos/simulado';
-import { Botones, volverDeLaPasarela } from './botones';
+import { Botones } from './botones';
+import { volverDeLaPasarela } from './volver-a';
 import { cargoSimulado } from './leer';
 
 export const dynamic = 'force-dynamic';

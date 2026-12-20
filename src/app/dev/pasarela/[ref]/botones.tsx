@@ -7,9 +7,7 @@
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import type { MotivoRechazo } from '@/db/schema';
-import { safeUrl } from '@/lib/email/layout';
 import type { AccionSimulado } from '@/lib/pagos/simulado';
-import { isUuid } from '@/lib/validation';
 
 /** Lo que dice cada botón: las de la spec del dinero (§6) con su nombre; las demás, lo que simulan (spec 3b, S6). */
 export const ETIQUETAS: Record<AccionSimulado, string> = {
@@ -62,27 +60,9 @@ export async function mandarAccion(refCargo: string, accion: AccionSimulado, dat
  */
 export const ACCIONES_QUE_VUELVEN: readonly AccionSimulado[] = ['pagar', 'rechazar_intento', 'vencer'];
 
-/**
- * La dirección a la que regresa: solo la compra de la app de la alumna (`origen` + `/compra/<uuid>`, la de
- * `direccionDeCompra`, que ya trae `?volvio=1`). Regresa a esa misma dirección, con su consulta, sin agregar nada (revisión de T0, I1;
- * qué hace Conekta con la consulta de `success_url` no se sabe: ver src/lib/compra/volver.ts). El ancla no viaja. Cualquier otra cosa (otro origen, otra ruta, varias,
- * nada), null: los botones se quedan aquí.
- */
-export function volverDeLaPasarela(volver: string | string[] | undefined, origen: string): string | null {
-  if (typeof volver !== 'string' || safeUrl(volver) === '#') return null;
-  let url: URL;
-  let deLaAlumna: URL;
-  try {
-    url = new URL(volver);
-    deLaAlumna = new URL(origen);
-  } catch {
-    return null;
-  }
-  if (url.origin !== deLaAlumna.origin) return null;
-  const m = /^\/compra\/([^/]+)$/.exec(url.pathname);
-  if (!m || !isUuid(m[1])) return null;
-  return `${url.origin}/compra/${m[1]}${url.search}`;
-}
+// `volverDeLaPasarela` vive en ./volver-a.ts: la llama la página, que es del servidor (un archivo 'use client' no se
+// puede llamar desde el servidor). Se reexporta para quien ya la importaba de aquí.
+export { volverDeLaPasarela } from './volver-a';
 
 /** A dónde va la página tras una acción: a la compra si la acción es de las que regresan y se hizo (2xx); si no, null. */
 export function adondeVolver(accion: AccionSimulado, status: number, volverA: string | null): string | null {

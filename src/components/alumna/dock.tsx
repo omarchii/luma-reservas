@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { enCompra } from '@/components/alumna/compra/ir-a-compra';
 import { usePathname } from 'next/navigation';
 import { PUNTO_LLEGA, PuntoMisClases } from '@/components/alumna/espera/punto';
 import { MAIN_NAV, conBarra, isCurrent } from '@/lib/alumna/menu';
@@ -24,7 +25,8 @@ import { cn } from '@/lib/utils';
 export function Dock() {
   const pathname = usePathname();
   const escondida = useEsconderAlBajar({ regresaCon: PUNTO_LLEGA, regresaAlFondo: true });
-  if (!conBarra(pathname)) return null;
+  // La compra (`/compra/*`) lleva su botón pegado abajo y su propia salida, como el dibujo (`o-pago-390`): sin barra.
+  if (!conBarra(pathname) || enCompra(pathname)) return null;
   return (
     <nav
       data-alumna-dock

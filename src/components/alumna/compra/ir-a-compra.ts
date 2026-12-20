@@ -1,6 +1,7 @@
 import type { ActionResult } from '@/lib/action-result';
 import type { CompraEmpezada } from '@/lib/compra/empezar';
 import type { OpcionCompra } from '@/lib/compra/opciones';
+import { bajoRuta } from '@/lib/rutas';
 
 /*
  * La ida a la compra y la salida (T1). A `/compra/*` se entra y se sale siempre con carga completa (spec 3b §3 y §11.4, caso
@@ -12,6 +13,11 @@ import type { OpcionCompra } from '@/lib/compra/opciones';
 export function irACompra(saleId: string): void {
   // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- la carga completa es a propósito (spec 3b §3, R2)
   window.location.assign(`/compra/${encodeURIComponent(saleId)}`);
+}
+
+/** Si la pantalla es la de una compra (`/compra/<id>`): ahí el menú y la barra salen con carga completa (R2). */
+export function enCompra(pathname: string): boolean {
+  return bajoRuta(pathname, '/compra');
 }
 
 /** Sale de la compra: «Regresar», la ✕, el menú y el riel, «Elegir mi clase», «Elegir otra hora», «Escribir al estudio»… */

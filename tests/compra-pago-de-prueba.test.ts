@@ -1,0 +1,56 @@
+import { describe, expect, it, vi } from 'vitest';
+import { leerPedidoDePrueba, pagoDePrueba, type DepsDePrueba } from '@/lib/compra/pago-de-prueba';
+
+/*
+ * La pieza de prueba del simulado dentro de Pago (T3 paso 5, respuesta 2 del usuario): falla cerrada y nunca dice cómo
+ * quedó la compra (eso lo pregunta la pantalla al servidor).
+ */
+
+const deps = (x: Partial<DepsDePrueba> = {}): DepsDePrueba => ({
+  produccion: false,
+  simuladoPrendido: true,
+  refDe: vi.fn(async () => 'sim_1'),
+  mover: vi.fn(async () => ({ avisos: [200] })),
+  ...x,
+});
+
+describe('leerPedidoDePrueba', () => {
+  it('solo pagar, no pasa (con motivo) y que venza', () => {
+    expect(leerPedidoDePrueba({ accion: 'pagar' })).toEqual({ accion: 'pagar' });
+    expect(leerPedidoDePrueba({ accion: 'vencer' })).toEqual({ accion: 'vencer' });
+    expect(leerPedidoDePrueba({ accion: 'rechazar_intento', motivo: 'fondos' })).toEqual({ accion: 'rechazar_intento', motivo: 'fondos' });
+    expect(leerPedidoDePrueba({ accion: 'reembolso_hecho' })).toBeNull();
+    expect(leerPedidoDePrueba({ accion: 'pagar', motivo: 'fondos' })).toBeNull();
+    expect(leerPedidoDePrueba({ accion: 'rechazar_intento', motivo: 'inventado' })).toBeNull();
+    expect(leerPedidoDePrueba('pagar')).toBeNull();
+  });
+});
+
+describe('pagoDePrueba', () => {
+  it('mueve el simulado del pago de su compra', async () => {
+    const d = deps();
+    expect(await pagoDePrueba(d, { accion: 'rechazar_intento', motivo: 'fondos' })).toBe(true);
+    expect(d.mover).toHaveBeenCalledWith('sim_1', { accion: 'rechazar_intento', motivo: 'fondos' });
+  });
+  it('en producción no hace nada, ni pregunta por la compra', async () => {
+    const d = deps({ produccion: true });
+    expect(await pagoDePrueba(d, { accion: 'pagar' })).toBe(false);
+    expect(d.refDe).not.toHaveBeenCalled();
+    expect(d.mover).not.toHaveBeenCalled();
+  });
+  it('sin el simulado prendido, nada', async () => {
+    const d = deps({ simuladoPrendido: false });
+    expect(await pagoDePrueba(d, { accion: 'pagar' })).toBe(false);
+    expect(d.mover).not.toHaveBeenCalled();
+  });
+  it('con una compra ajena o sin pago pendiente, nada', async () => {
+    const d = deps({ refDe: async () => null });
+    expect(await pagoDePrueba(d, { accion: 'pagar' })).toBe(false);
+    expect(d.mover).not.toHaveBeenCalled();
+  });
+  it('si el simulado falla, false (sin tirar la página)', async () => {
+    const d = deps({ mover: async () => Promise.reject(new Error('409')) });
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    expect(await pagoDePrueba(d, { accion: 'pagar' })).toBe(false);
+  });
+});

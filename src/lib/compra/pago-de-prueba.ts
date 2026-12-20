@@ -1,0 +1,48 @@
+import { MOTIVOS_RECHAZO, type MotivoRechazo } from '@/db/schema';
+
+/*
+ * La pieza de prueba del simulado dentro de Pago (respuesta 2 del usuario, 2026-12-20; T3 paso 5). La app de la alumna no
+ * puede llamar a /api/pagos/simulado (el proxy le niega /api/*, `host.ts`, y la CSP de /compra/* con el simulado es
+ * `connect-src 'self'`): lo hace una acción de servidor suya. Falla cerrada: en producción, sin el simulado prendido, con
+ * otra acción o con una compra que no es suya, no hace nada. Solo mueve el simulado: lo que quede de la compra lo dice
+ * después el servidor (`revisarCompra`), nunca esta pieza.
+ */
+
+/** Lo que la pieza de prueba puede hacer: pagar, que no pase (con su motivo) y que venza. */
+export const ACCIONES_DE_PRUEBA = ['pagar', 'rechazar_intento', 'vencer'] as const;
+export type AccionDePrueba = (typeof ACCIONES_DE_PRUEBA)[number];
+export type PedidoDePrueba = { accion: AccionDePrueba; motivo?: MotivoRechazo };
+
+/** El pedido del navegador, revisado: una de las tres acciones, y el motivo solo con «no pasa». Si no, null. */
+export function leerPedidoDePrueba(raw: unknown): PedidoDePrueba | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const { accion, motivo } = raw as Record<string, unknown>;
+  if (typeof accion !== 'string' || !(ACCIONES_DE_PRUEBA as readonly string[]).includes(accion)) return null;
+  if (motivo === undefined) return { accion: accion as AccionDePrueba };
+  if (accion !== 'rechazar_intento' || !(MOTIVOS_RECHAZO as readonly unknown[]).includes(motivo)) return null;
+  return { accion, motivo: motivo as MotivoRechazo };
+}
+
+export type DepsDePrueba = {
+  produccion: boolean;
+  simuladoPrendido: boolean;
+  /** La referencia del último pago pendiente del simulado de esa venta, solo si la venta es de esta alumna. */
+  refDe: () => Promise<string | null>;
+  mover: (ref: string, pedido: PedidoDePrueba) => Promise<unknown>;
+};
+
+/** true si movió el simulado. Cualquier otra cosa (producción, apagado, pedido raro, venta ajena, error del simulado): false. */
+export async function pagoDePrueba(deps: DepsDePrueba, raw: unknown): Promise<boolean> {
+  if (deps.produccion || !deps.simuladoPrendido) return false;
+  const pedido = leerPedidoDePrueba(raw);
+  if (!pedido) return false;
+  const ref = await deps.refDe();
+  if (!ref) return false;
+  try {
+    await deps.mover(ref, pedido);
+    return true;
+  } catch (err) {
+    console.error('[compra] la pieza de prueba no pudo mover el simulado', err);
+    return false;
+  }
+}
