@@ -583,8 +583,8 @@ describe('un rechazo cuenta una vez, lo vea primero la consulta o el aviso (caso
     expect(await aplicar(rechazo(c, 'cargo_4'))).toEqual({ result: 'aplicado', paymentId: c.paymentId });
     expect(await cuantos()).toBe(TOPE - 1);
     expect(await estadoDe(c.paymentId)).toBe('pendiente');
-    expect(await aplicar(rechazo(c, 'cargo_5'))).toEqual({ result: 'aplicado', paymentId: c.paymentId, porCancelar: [c.paymentId] });
-    expect(await pagos()).toMatchObject([{ status: 'vencido', failureCode: 'fondos', gatewayState: 'rechazado', closedAt: NOW }]);
+    expect(await aplicar(rechazo(c, 'cargo_5'))).toEqual({ result: 'aplicado', paymentId: c.paymentId, porCancelar: [c.paymentId], alTope: c.paymentId });
+    expect(await pagos()).toMatchObject([{ status: 'vencido', failureCode: 'fondos', gatewayState: 'sin_respuesta', closedAt: NOW }]);
   });
 
   it('caso mixto: rechazos vistos por la consulta y por el aviso, cada uno repetido por el otro lado, llegan al quinto por aviso', async () => {
@@ -601,7 +601,7 @@ describe('un rechazo cuenta una vez, lo vea primero la consulta o el aviso (caso
     await aplicar(rechazo(c, 'a4')); // 4
     expect(await cuantos()).toBe(4);
     c = await otroPago(c, 5);
-    expect(await aplicar(rechazo(c, 'a5'))).toEqual({ result: 'aplicado', paymentId: c.paymentId, porCancelar: [c.paymentId] });
+    expect(await aplicar(rechazo(c, 'a5'))).toEqual({ result: 'aplicado', paymentId: c.paymentId, porCancelar: [c.paymentId], alTope: c.paymentId });
     expect(await estadoDe(c.paymentId)).toBe('vencido');
     expect(await cuantos()).toBe(TOPE);
   });
@@ -629,6 +629,108 @@ describe('un rechazo cuenta una vez, lo vea primero la consulta o el aviso (caso
     await aplicar(pagado(c), confirma(c));
     expect(await aplicar(rechazo(c, 'cargo_1'), null, LUEGO)).toMatchObject({ result: 'ignorado' });
     expect(await cuantos()).toBe(0);
+  });
+
+  // F1, segunda vuelta: la rama que anota un rechazo nuevo sobre un pago que ya no está pendiente, con pruebas que muerden.
+  const fallido = (c: Pick<Cobro, 'paymentId' | 'referencia'>, intento: string | null, extra: Partial<AvisoNormalizado> = {}) =>
+    avisoDe({ tipo: 'cobro.fallido', referencia: c.referencia, pagoId: c.paymentId, codigoFallo: 'banco', ...(intento ? { intento } : {}), ...extra });
+
+  it('vencido por «Intentar otra vez» sin consulta y luego su rechazo con un intento nuevo: ignorado y cuenta 1', async () => {
+    const c = await abierta();
+    await otroPago(c, 2);
+    expect(await aplicar(rechazo(c, 'cargo_1'))).toEqual({ result: 'ignorado', note: NOTAS_AVISO.noPendiente, paymentId: c.paymentId });
+    expect(await cuantos()).toBe(1);
+  });
+
+  it('pago fallido y luego el charge.declined de otro cargo: cuenta 2', async () => {
+    const c = await abierta();
+    expect(await aplicar(fallido(c, 'cargo_1'))).toEqual({ result: 'aplicado', paymentId: c.paymentId });
+    expect(await estadoDe(c.paymentId)).toBe('fallido');
+    expect(await aplicar(rechazo(c, 'cargo_2'))).toEqual({ result: 'ignorado', note: NOTAS_AVISO.noPendiente, paymentId: c.paymentId });
+    expect(await cuantos()).toBe(2);
+  });
+
+  it('cuenta cero no: el order.declined (con intento) de un pago que ya venció cuenta 1, y su charge.declined después no lo repite', async () => {
+    const c = await abierta();
+    await otroPago(c, 2);
+    expect(await aplicar(fallido(c, 'cargo_1'))).toEqual({ result: 'ignorado', note: NOTAS_AVISO.noPendiente, paymentId: c.paymentId });
+    expect(await cuantos()).toBe(1);
+    await aplicar(rechazo(c, 'cargo_1'));
+    expect(await cuantos()).toBe(1);
+  });
+
+  it('sin intento, un cobro.fallido tardío no cuenta: puede ser la cancelación que pedimos nosotros', async () => {
+    const c = await abierta();
+    await otroPago(c, 2);
+    expect(await aplicar(fallido(c, null))).toMatchObject({ result: 'ignorado' });
+    expect(await cuantos()).toBe(0);
+  });
+
+  it('la consulta ve fallido con intento sobre un pago vencido: cuenta 1; sin intento no cuenta', async () => {
+    const c = await abierta();
+    await otroPago(c, 2);
+    await consulta(c, 'cargo_1', { estado: 'fallido' });
+    expect(await cuantos()).toBe(1);
+    const d = await abierta('3');
+    await otroPago(d, 3);
+    await consulta(d, null, { estado: 'fallido' });
+    expect(await cuantos()).toBe(1);
+  });
+
+  it('una consulta fallido sobre un pendiente deja su renglón (sin intento, uno por pago)', async () => {
+    const c = await abierta();
+    await consulta(c, null, { estado: 'fallido' });
+    await consulta(c, null, { estado: 'fallido' });
+    expect(await cuantos()).toBe(1);
+    expect(await pagos()).toMatchObject([{ status: 'pendiente', failureCode: 'fondos', gatewayState: 'rechazado' }]);
+  });
+
+  it('dos cargos rechazados en la misma orden y la consulta llega después del segundo, sin avisos: cuenta 2; sus avisos tardíos no suman', async () => {
+    const c = await abierta();
+    const rechazos = [
+      { intento: 'cargo_1', codigoFallo: 'banco' as const },
+      { intento: 'cargo_2', codigoFallo: 'fondos' as const },
+    ];
+    await consulta(c, 'cargo_2', { rechazos });
+    expect(await cuantos()).toBe(2);
+    expect(await db.select({ attemptRef: paymentAttempt.attemptRef, failureCode: paymentAttempt.failureCode }).from(paymentAttempt)).toEqual(
+      expect.arrayContaining([
+        { attemptRef: 'cargo_1', failureCode: 'banco' },
+        { attemptRef: 'cargo_2', failureCode: 'fondos' },
+      ]),
+    );
+    await aplicar(rechazo(c, 'cargo_1'));
+    await aplicar(rechazo(c, 'cargo_2'));
+    expect(await cuantos()).toBe(2);
+  });
+
+  it('la orden muerta con dos cargos rechazados, consultada con el pago ya vencido: cuenta 2', async () => {
+    const c = await abierta();
+    await otroPago(c, 2);
+    await consulta(c, 'cargo_2', { estado: 'fallido', rechazos: [{ intento: 'cargo_1', codigoFallo: 'banco' }, { intento: 'cargo_2', codigoFallo: 'fondos' }] });
+    expect(await cuantos()).toBe(2);
+  });
+
+  it('sin la lista entera de cargos (no se sabe si hubo otros): la consulta cuenta solo el último, como antes', async () => {
+    const c = await abierta();
+    await consulta(c, 'cargo_2');
+    expect(await cuantos()).toBe(1);
+  });
+
+  it('el order.declined con dos cargos rechazados cuenta 2, y los charge.declined de cada uno no suman', async () => {
+    const c = await abierta();
+    await aplicar(fallido(c, 'cargo_2', { rechazos: [{ intento: 'cargo_1', codigoFallo: 'banco' }, { intento: 'cargo_2', codigoFallo: 'banco' }] }));
+    expect(await cuantos()).toBe(2);
+    await aplicar(rechazo(c, 'cargo_1'));
+    await aplicar(rechazo(c, 'cargo_2'));
+    expect(await cuantos()).toBe(2);
+  });
+
+  it('el quinto por aviso vence el pago marcado sin_respuesta en la misma transacción (lo quita solo la cancelación confirmada)', async () => {
+    const c = await abierta();
+    for (let i = 0; i < TOPE - 1; i++) await intentoDePrueba(db, { paymentId: c.paymentId, studentId: ana, createdAt: NOW });
+    expect(await aplicar(rechazo(c, 'cargo_5'))).toEqual({ result: 'aplicado', paymentId: c.paymentId, porCancelar: [c.paymentId], alTope: c.paymentId });
+    expect(await pagos()).toMatchObject([{ status: 'vencido', failureCode: 'fondos', gatewayState: 'sin_respuesta' }]);
   });
 });
 

@@ -3,8 +3,8 @@ import type { Db } from '@/db';
 import { gatewayEvent, payment, sale, type GatewayState, type MotivoRechazo, type Provider } from '@/db/schema';
 import { inBookingTx, lockStudentRow } from '@/lib/booking/core';
 import { bloquearPagos, bloquearVentas } from '@/lib/dinero/candados';
-import { INTENTO_SIN_NOMBRE_DE_CONSULTA, anotarRechazoTx } from '@/lib/pagos/aplicar';
-import { aplicarConsulta } from '@/lib/pagos/aviso';
+import { INTENTO_SIN_NOMBRE_DE_CONSULTA, anotarRechazosTx, type RechazoVisto } from '@/lib/pagos/aplicar';
+import { aplicarConsulta, cancelarCobroAlTope } from '@/lib/pagos/aviso';
 import { cancelarCobroDe } from '@/lib/pagos/cobrar';
 import { conTope, conductorDe } from '@/lib/pagos/conductores';
 import type { Conductor, EstadoCobro } from '@/lib/pagos/tipos';
@@ -27,7 +27,9 @@ import type { Conductor, EstadoCobro } from '@/lib/pagos/tipos';
  * No cierra el pago ni el lugar: eso es de su aviso, del reloj (N2) y de `revisarCompra` (K3). Salvo el tope (caso 43, F1,
  * Fable 1): un rechazo que ve la consulta cuenta como el de su aviso (`anotarRechazoTx`, una sola vez con su intento,
  * llegue primero uno u otro), y si es el quinto de la hora el pago vence aquí y su cobro se cancela después de la
- * transacción, lo mismo que con el aviso. El `fallido` cuenta solo con el pago `pendiente`, como `cobro.fallido`.
+ * transacción, lo mismo que con el aviso. El `fallido` cuenta con el pago `pendiente` y, sobre uno `vencido`, solo con su
+ * intento, como `cobro.fallido` (F1, segunda vuelta, hallazgo 2). Con la lista entera de cargos rechazados
+ * (`estado.rechazos`, hallazgo 3) se anota uno por cada uno; sin ella, solo el último (no se sabe si hubo otros).
  * Un pago que ya se leyó `vencido` no se consulta con `consultarPago` sino con `consultarVencido`: si su cobro sigue vivo,
  * alguien tiene que cancelarlo (revisión de K2, segunda vuelta, decisión 15).
  */
@@ -117,15 +119,14 @@ export async function consultarPago(
     if (!fila || (fila.status !== 'pendiente' && fila.status !== 'vencido')) return 'otro' as const;
     // Pregunta 7: sin referencia, la pasarela pudo encontrar la orden por nuestro id; se anota solo si sigue sin una.
     const hallada = fila.providerRef === null && estado?.referencia ? { providerRef: estado.referencia } : {};
-    const cuenta = deRechazo === 'rechazado' || (deRechazo === 'fallido' && fila.status === 'pendiente');
-    const alTope =
-      cuenta && pago.studentId && rechazo
-        ? await anotarRechazoTx(
-            tx,
-            { paymentId: pago.id, studentId: pago.studentId, failureCode: rechazo, intento: estado?.intento ?? INTENTO_SIN_NOMBRE_DE_CONSULTA, gatewayEventId: null },
-            now,
-          )
-        : false;
+    // Sobre un `vencido`, el `fallido` sin ningún intento con nombre no cuenta: puede ser la cancelación que pedimos
+    // nosotros, no un rechazo (hallazgo 2). Con su intento (o la lista), sí: la llave quita el que ya contó su aviso.
+    const sinNombre = !estado?.intento && !estado?.rechazos?.length;
+    const cuentan =
+      deRechazo && pago.studentId && rechazo && estado && (deRechazo === 'rechazado' || fila.status === 'pendiente' || !sinNombre)
+        ? rechazosDeConsulta(estado, rechazo, pago.id, pago.studentId)
+        : [];
+    const alTope = cuentan.length ? await anotarRechazosTx(tx, cuentan, now) : false;
     if (alTope && deRechazo === 'rechazado' && fila.status === 'pendiente') {
       // El quinto rechazo de la hora (spec 3b §11.7): vence aquí, como con su aviso, y su cobro (vivo) se cancela después de
       // la transacción. Queda marcado `sin_respuesta` hasta que la pasarela confirme la cancelación (decisión 16).
@@ -156,12 +157,10 @@ export async function consultarPago(
   if (visto === 'pagado') return { tipo: 'pagado', aplicado: true };
   if (visto === 'otro') return null;
   if (visto === 'al_tope') {
-    // Fuera de la transacción, de mejor esfuerzo (como el `porCancelar` del aviso). Confirmada, se quita la marca; sin
-    // confirmar, `cancelarCobroDe` ya la dejó para `seguimiento`. `vivo: false`: ya no hay que cancelarlo otra vez.
+    // Fuera de la transacción, de mejor esfuerzo (como el `alTope` del aviso, por el mismo camino). Confirmada, se quita la
+    // marca; sin confirmar, `cancelarCobroDe` ya la dejó para `seguimiento`. `vivo: false`: ya no hay que cancelarlo otra vez.
     try {
-      if (await cancelarCobroDe(db, pago.id, { conductor: opts.conductor })) {
-        await db.update(payment).set({ gatewayState: 'rechazado' }).where(and(eq(payment.id, pago.id), eq(payment.status, 'vencido')));
-      }
+      await cancelarCobroAlTope(db, pago.id, { conductor: opts.conductor });
     } catch (e) {
       console.error(`[compra] no se pudo cancelar el cobro del pago ${pago.id} al llegar al tope de rechazos`, e);
     }
@@ -170,6 +169,22 @@ export async function consultarPago(
   if (gatewayState === 'en_proceso') return { tipo: 'en_proceso' };
   if (gatewayState === 'sin_respuesta') return { tipo: 'sin_respuesta' };
   return { tipo: 'no_pagado', rechazo, vivo: estado?.estado === 'pendiente' };
+}
+
+/**
+ * Los rechazos que deja una consulta (caso 43): con la lista entera de cargos rechazados (`estado.rechazos`, F1, segunda
+ * vuelta, hallazgo 3), uno por cada uno con su id (sin repetir llaves, y el último aunque la lista no lo traiga); sin ella,
+ * solo el último, con su intento o, si no lo dice, `INTENTO_SIN_NOMBRE_DE_CONSULTA` (uno por pago). Sin la lista no se sabe
+ * si hubo otros: un rechazo anterior sin aviso no se ve aquí (Q4a, con dos tarjetas rechazadas en la misma orden).
+ */
+function rechazosDeConsulta(estado: EstadoCobro, rechazo: MotivoRechazo, paymentId: string, studentId: string): RechazoVisto[] {
+  const uno = (intento: string, failureCode: MotivoRechazo): RechazoVisto => ({ paymentId, studentId, failureCode, intento, gatewayEventId: null });
+  const lista = estado.rechazos ?? [];
+  if (lista.length === 0) return [uno(estado.intento ?? INTENTO_SIN_NOMBRE_DE_CONSULTA, rechazo)];
+  const out = new Map<string, RechazoVisto>();
+  for (const r of lista) if (!out.has(r.intento)) out.set(r.intento, uno(r.intento, r.codigoFallo));
+  if (estado.intento && !out.has(estado.intento)) out.set(estado.intento, uno(estado.intento, rechazo));
+  return [...out.values()];
 }
 
 /**

@@ -29,6 +29,11 @@ export type ResultadoAviso = {
   note?: string;
   /** Pagos que este aviso dejó `vencido` (el cobro nuevo de un reintento): quien llama cancela su cobro al terminar. */
   porCancelar?: string[];
+  /**
+   * El pago que este aviso venció al quinto rechazo de la hora (también va en `porCancelar`): quedó marcado
+   * `sin_respuesta` y quien llama lo cancela con `cancelarCobroAlTope`, que quita la marca solo si la pasarela confirma.
+   */
+  alTope?: string;
 };
 
 /** La nota de `gateway_event` (provisionales, decisión 4: Fable las revisa con «Por revisar» del 3b). */
@@ -236,11 +241,13 @@ async function cobroPagadoTx(tx: Tx, { proveedor, aviso, confirmado }: Entrada, 
  * intento y guarda su motivo; el fallido lo cierra con el suyo; el vencido lo cierra. Del 3b: el rechazo y el fallido dejan
  * su renglón en `payment_attempt` (con la fila del aviso y su intento, `anotarRechazoTx`) y `gateway_state = 'rechazado'`;
  * al quinto rechazo de la última hora el pago vence y su cobro se cancela después de la transacción (`porCancelar`): el
- * lugar sigue. La alumna se bloquea antes que la venta (spec 3 §9): dos avisos a la vez no cuentan sus rechazos a medias.
- * Caso 43 (F1, Fable 1): el `cobro.rechazado` de un pago ya `vencido` (lo venció «Intentar otra vez» tras ver el rechazo
- * en la consulta) o `fallido` (el `order.declined` de ese mismo rechazo llegó antes: duda 6) deja igual su renglón, que no
- * se repite si la consulta o el otro aviso ya lo contaron, y sigue `ignorado`. Un `cobro.fallido` tardío no: puede ser la
- * cancelación que pedimos nosotros (`order.canceled`), no un rechazo.
+ * lugar sigue, y el pago queda marcado `sin_respuesta` hasta que se confirme la cancelación (`alTope`). La alumna se
+ * bloquea antes que la venta (spec 3 §9): dos avisos a la vez no cuentan sus rechazos a medias.
+ * Caso 43 (F1, Fable 1): el `cobro.rechazado` de un pago ya `vencido` (lo venció «Intentar otra vez», con o sin consulta)
+ * o `fallido` (el `order.declined` de ese mismo rechazo llegó antes: duda 6) deja igual su renglón, que no se repite si la
+ * consulta o el otro aviso ya lo contaron, y sigue `ignorado`. Un `cobro.fallido` tardío, solo con su intento (F1,
+ * segunda vuelta, hallazgo 2): sin él puede ser la cancelación que pedimos nosotros (`order.canceled`), no un rechazo.
+ * Con la lista entera de cargos rechazados (`aviso.rechazos`, hallazgo 3) se anota uno por cada uno.
  */
 async function cobroSinPagarTx(tx: Tx, { proveedor, aviso, eventoGuardadoId }: Entrada, now: Date): Promise<ResultadoAviso> {
   const visto = await buscarPago(tx, proveedor, aviso.referencia, aviso.pagoId);
@@ -254,11 +261,16 @@ async function cobroSinPagarTx(tx: Tx, { proveedor, aviso, eventoGuardadoId }: E
   const otraReferencia = !!aviso.referencia && !!pago.providerRef && aviso.referencia !== pago.providerRef;
   // 3b §11.7: cada rechazo cuenta, aun sin motivo (`payment_attempt.failure_code` no admite vacío: 'tecnico'). Sin alumna
   // no hay a quién contárselo; el pago cambia igual.
-  const rechazo = deVenta?.studentId
-    ? { paymentId: pago.id, studentId: deVenta.studentId, failureCode: aviso.codigoFallo ?? 'tecnico', intento: aviso.intento ?? null, gatewayEventId: eventoGuardadoId ?? null }
-    : null;
+  const rechazos = deVenta?.studentId && aviso.tipo !== 'cobro.vencido' ? rechazosDelAviso(aviso, pago.id, deVenta.studentId, eventoGuardadoId ?? null) : [];
   if (pago.status !== 'pendiente') {
-    if (aviso.tipo === 'cobro.rechazado' && rechazo && !otraReferencia && (pago.status === 'vencido' || pago.status === 'fallido')) await anotarRechazoTx(tx, rechazo, now);
+    // Sobre un pago que ya no está pendiente (salvo `pagado`: carrera 4, nunca cuenta) se anota igual el rechazo nuevo y la
+    // llave quita el que ya contaron la consulta u otro aviso. El `cobro.rechazado`, siempre: es un intento que no pasó.
+    // El `cobro.fallido`, solo con su intento (F1, segunda vuelta, hallazgo 2): `conekta-traduce` se lo pone solo si el
+    // último cargo fue rechazado, o sea un rechazo de verdad (si Conekta manda solo `order.declined` y el pago venció antes
+    // de que alguien viera el rechazo, sin esto contaría 0). Sin intento, un `cobro.fallido` tardío no cuenta: puede ser la
+    // cancelación que pedimos nosotros (`order.canceled` de un pago que vencimos), no un rechazo.
+    const cuentan = aviso.tipo === 'cobro.rechazado' ? rechazos : aviso.tipo === 'cobro.fallido' ? rechazos.filter((r) => r.intento !== null) : [];
+    if (cuentan.length && !otraReferencia && pago.status !== 'pagado') await anotarRechazosTx(tx, cuentan, now);
     return ignorado(NOTAS_AVISO.noPendiente, ids);
   }
   if (otraReferencia) return noCuadra(NOTAS_AVISO.otraReferencia, ids);
@@ -268,15 +280,18 @@ async function cobroSinPagarTx(tx: Tx, { proveedor, aviso, eventoGuardadoId }: E
     await tx.update(payment).set({ status: 'vencido', closedAt: now, ...referencia }).where(eq(payment.id, pago.id));
     return { result: 'aplicado', ...ids };
   }
-  const alTope = rechazo ? await anotarRechazoTx(tx, rechazo, now) : false;
+  const alTope = rechazos.length ? await anotarRechazosTx(tx, rechazos, now) : false;
   if (aviso.tipo === 'cobro.fallido') {
     await tx.update(payment).set({ status: 'fallido', closedAt: now, failureCode: motivo, gatewayState: 'rechazado', ...referencia }).where(eq(payment.id, pago.id));
     return { result: 'aplicado', ...ids };
   }
   // cobro.rechazado
   if (alTope) {
-    await tx.update(payment).set({ status: 'vencido', closedAt: now, failureCode: motivo, gatewayState: 'rechazado', ...referencia }).where(eq(payment.id, pago.id));
-    return { result: 'aplicado', ...ids, porCancelar: [pago.id] };
+    // El quinto de la hora: vence y queda marcado `sin_respuesta` en esta misma transacción, como el de la consulta
+    // (decisión 16; F1, segunda vuelta, hallazgo 4): su cobro sigue vivo allá hasta que la pasarela confirme la
+    // cancelación, que pide E3 después (`cancelarCobroAlTope`, la misma que usa la consulta) y solo ella quita la marca.
+    await tx.update(payment).set({ status: 'vencido', closedAt: now, failureCode: motivo, gatewayState: 'sin_respuesta', ...referencia }).where(eq(payment.id, pago.id));
+    return { result: 'aplicado', ...ids, porCancelar: [pago.id], alTope: pago.id };
   }
   // Sin nada nuevo que escribir no hay UPDATE (uno en vano dispara los revisores del pago).
   if (motivo !== pago.failureCode || pago.gatewayState !== 'rechazado' || 'providerRef' in referencia) {
@@ -300,14 +315,52 @@ export type RechazoVisto = { paymentId: string; studentId: string; failureCode: 
  * intentos del mismo pago (el checkout de Conekta admite reintentos: `max_failed_retries`, investigación renglón 4)
  * cuentan 2. Sin intento: el aviso se separa por su fila de `gateway_event` (como antes) y la consulta cuenta uno por
  * pago (`INTENTO_SIN_NOMBRE_DE_CONSULTA`). Si la pasarela da el intento en un lado y no en el otro, cuenta de más: el lado
- * seguro del tope (frena antes, nunca deja pasar más de 5). El conteo es el de `rechazosUltimaHora` (K1): renglones.
+ * seguro del tope (frena antes, nunca deja pasar más de 5). Lo mismo **sin intento en ningún lado** (F1, segunda vuelta,
+ * hallazgo 5): el mismo rechazo deja dos renglones, el del aviso (`attempt_ref` NULL, con su `gateway_event`) y el de la
+ * consulta (`'consulta'`); y `order.declined` + `charge.declined` del mismo cargo sin intento cuentan 2. Frena antes,
+ * nunca deja pasar de 5; que Conekta dé el `id` del cargo en los dos avisos y en la consulta no está escrito y lo mira
+ * Q4a. El conteo es el de `rechazosUltimaHora` (K1): renglones.
  */
 export async function anotarRechazoTx(tx: Tx, r: RechazoVisto, now: Date): Promise<boolean> {
+  return anotarRechazosTx(tx, [r], now);
+}
+
+/**
+ * Varios rechazos de la misma alumna a la vez (la lista entera de cargos rechazados de una orden, caso 43; F1, segunda
+ * vuelta, hallazgo 3), cada uno con su llave, como `anotarRechazoTx`; dice si con ellos llegó al tope. Solo uno lleva la
+ * fila del aviso (`gateway_event_id` es único): quien arma la lista se la deja al suyo.
+ */
+export async function anotarRechazosTx(tx: Tx, rs: RechazoVisto[], now: Date): Promise<boolean> {
+  if (rs.length === 0) throw new Error('anotarRechazosTx: sin rechazos que anotar.');
+  const studentId = rs[0].studentId;
+  if (rs.some((r) => r.studentId !== studentId)) throw new Error('anotarRechazosTx: rechazos de alumnas distintas.');
   await tx
     .insert(paymentAttempt)
-    .values({ paymentId: r.paymentId, studentId: r.studentId, failureCode: r.failureCode, gatewayEventId: r.gatewayEventId, attemptRef: r.intento, createdAt: now })
+    .values(rs.map((r) => ({ paymentId: r.paymentId, studentId: r.studentId, failureCode: r.failureCode, gatewayEventId: r.gatewayEventId, attemptRef: r.intento, createdAt: now })))
     .onConflictDoNothing();
-  return (await rechazosDeLaHoraTx(tx, r.studentId, now)) >= TOPE_RECHAZOS_HORA;
+  return (await rechazosDeLaHoraTx(tx, studentId, now)) >= TOPE_RECHAZOS_HORA;
+}
+
+/**
+ * Los rechazos que deja un aviso: con la lista entera (`aviso.rechazos`), uno por cargo rechazado con su id (sin repetir
+ * llaves), y el suyo lleva la fila del aviso; sin lista, solo el suyo, con o sin intento (como antes). Con la lista y sin
+ * intento propio (el último cargo no fue un rechazo: la orden se canceló o venció después), no se suma un renglón sin
+ * llave: la lista ya dice cuáles fueron los rechazos.
+ */
+function rechazosDelAviso(aviso: AvisoNormalizado, paymentId: string, studentId: string, gatewayEventId: string | null): RechazoVisto[] {
+  const propio: RechazoVisto = { paymentId, studentId, failureCode: aviso.codigoFallo ?? 'tecnico', intento: aviso.intento ?? null, gatewayEventId };
+  const lista = aviso.rechazos ?? [];
+  if (lista.length === 0) return [propio];
+  const vistos = new Set<string>();
+  const out: RechazoVisto[] = [];
+  for (const r of lista) {
+    if (vistos.has(r.intento)) continue;
+    vistos.add(r.intento);
+    const esElPropio = r.intento === aviso.intento;
+    out.push({ paymentId, studentId, failureCode: esElPropio ? propio.failureCode : r.codigoFallo, intento: r.intento, gatewayEventId: esElPropio ? gatewayEventId : null });
+  }
+  if (propio.intento && !vistos.has(propio.intento)) out.push(propio);
+  return out;
 }
 
 /**

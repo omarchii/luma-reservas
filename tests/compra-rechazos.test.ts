@@ -107,6 +107,22 @@ describe('spec 1: el quinto rechazo por aviso (F1)', () => {
     expect(pasarela.cancelarCobro).toHaveBeenCalledWith(c.referencia);
   });
 
+  it('el quinto por aviso sin confirmar la cancelación: vencido y marcado sin_respuesta para seguimiento, como el de la consulta', async () => {
+    const c = await compra();
+    for (let i = 0; i < TOPE - 1; i++) await intentoDePrueba(db, { paymentId: c.paymentId, studentId: ana, createdAt: NOW });
+    pasarela.cancelarCobro.mockResolvedValue(false);
+    expect(await recibir(rechazo({ id: c.paymentId, providerRef: c.referencia }, 'cargo_5'), min(1))).toEqual({ status: 200 });
+    expect(await pagoDe(c.paymentId)).toMatchObject({ status: 'vencido', failureCode: 'fondos', gatewayState: 'sin_respuesta' });
+  });
+
+  it('el quinto por aviso: si la cancelación lanza, la marca sin_respuesta se queda', async () => {
+    const c = await compra();
+    for (let i = 0; i < TOPE - 1; i++) await intentoDePrueba(db, { paymentId: c.paymentId, studentId: ana, createdAt: NOW });
+    pasarela.cancelarCobro.mockRejectedValue(new Error('se cayó'));
+    expect(await recibir(rechazo({ id: c.paymentId, providerRef: c.referencia }, 'cargo_5'), min(1))).toEqual({ status: 200 });
+    expect(await pagoDe(c.paymentId)).toMatchObject({ status: 'vencido', gatewayState: 'sin_respuesta' });
+  });
+
   it(`con ${TOPE - 1} en total, sigue pendiente y no se cancela nada`, async () => {
     const c = await compra();
     for (let i = 0; i < TOPE - 2; i++) await intentoDePrueba(db, { paymentId: c.paymentId, studentId: ana, createdAt: NOW });

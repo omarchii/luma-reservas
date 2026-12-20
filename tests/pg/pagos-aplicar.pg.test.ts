@@ -157,3 +157,29 @@ describe('caso 43: la consulta y el aviso del mismo rechazo cuentan 1, en cualqu
     expect(await r.cuantos()).toBe(1);
   });
 });
+
+describe('caso 43: la consulta con dos cargos rechazados y el aviso del segundo, a la vez, cuentan 2 (F1, segunda vuelta, hallazgo 3)', () => {
+  it.each([
+    ['consulta primero', true],
+    ['aviso primero', false],
+  ] as const)('detenidas en la alumna: %s', async (_, consultaPrimero) => {
+    const ana = await makeStudent(ctx.db, consultaPrimero ? 'Paula' : 'Sofía');
+    const ref = `ch_43b_${consultaPrimero ? 'c' : 'a'}`;
+    const v = await ventaAbiertaDePrueba(ctx.db, { studentId: ana, typeKey: '12', minutos: 30, now: NOW, pendiente: { referencia: ref } });
+    const pagoId = v.paymentId!;
+    const conductor = nuevoConductorFalso();
+    conductor.consultarCobro.mockResolvedValue(
+      cobroEs({ estado: 'pendiente', referencia: ref, codigoFallo: 'fondos', intento: 'cargo_2', rechazos: [{ intento: 'cargo_1', codigoFallo: 'banco' }, { intento: 'cargo_2', codigoFallo: 'fondos' }] }),
+    );
+    const consulta = () => consultarPago(ctx.newDb(), pagoId, NOW, { conductor });
+    const avisoDelSegundo = () =>
+      inBookingTx(ctx.newDb(), (tx) =>
+        aplicarAvisoTx(tx, { proveedor: 'simulado', aviso: avisoDe({ tipo: 'cobro.rechazado', referencia: ref, pagoId, codigoFallo: 'fondos', intento: 'cargo_2' }), confirmado: null }, NOW),
+      );
+    const ops = consultaPrimero ? [consulta, avisoDelSegundo] : [avisoDelSegundo, consulta];
+    const res = await overlap(holdStudent(ana), ops as (() => Promise<unknown>)[], { inOrder: true });
+    expect(res.map(reason)).toEqual([null, null]);
+    const filas = await ctx.db.select({ attemptRef: paymentAttempt.attemptRef }).from(paymentAttempt).where(eq(paymentAttempt.studentId, ana));
+    expect(filas.map((f) => f.attemptRef).sort()).toEqual(['cargo_1', 'cargo_2']);
+  });
+});
