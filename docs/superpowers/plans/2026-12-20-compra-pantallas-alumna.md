@@ -342,3 +342,9 @@ En fila siempre: el navegador del mismo worktree (las fotos `zz` de una tanda en
 6. `muchas_compras` con el texto de «muchos intentos» y «Escribir al estudio»; `algo_cambio` recarga sin texto; `paquete_cambio` pone el precio nuevo en tarjeta y botón, sin hoja.
 7. Lugar tomado: el texto de la app, «Alguien tomó ese lugar. Elige otro.».
 8. Volver del banco sin sesión: lo de hoy (Entrar la regresa a Pago), sin pantalla nueva.
+
+## Cambios del 2026-12-20, en la ejecución (sesión 2) · mandan sobre lo de arriba
+
+**R14 · Pago centrado en tableta y computadora** (decisión del usuario, `ELECCIONES-COMPRA.md`, «Respuesta a lo abierto (2026-12-20)»): de 600 a 1440, todos los estados de Pago con el criterio de «Pago listo» (etiqueta, título, renglón de apoyo, boleto, botones y ligas al centro de lado a lado; en computadora, al centro del área entre el menú y el riel «Tu compra»); celular igual. Con dibujo centrado: `r-pago-*` (versión `1797790293-4a3b`, `DIB\fuente\mas-3e-r.css`). Los demás, con el mismo criterio, y Fable los compara.
+
+**R15 · El estado «Este pago sí se cobró» lo agrega esta rama** (el usuario lo confirmó en la sesión 2; cambia R13 solo en esto). Venta cancelada al empezar otra, con su pago cobrado y marcado de más (`excess`). Tarea **T12** (servidor y textos, dinero): el valor nuevo en `estado.ts`, su texto (parte r) y el estado «Cobrado de más» / «Te lo devolvemos.» de su renglón en Pagos y recibos. La marca `excess` de ese pago la escribe la rama del panel (`reservas-compra-panel` `a265222b`, sin subir); aquí solo se lee y se prueba con filas sembradas. T3 pinta `r-pago-*` y T5 el renglón.
