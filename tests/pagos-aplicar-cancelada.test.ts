@@ -42,6 +42,16 @@ async function cancelada(studentId: string, creada: Date, canceladaEn: Date): Pr
   await db.update(sale).set({ status: 'cancelada', closedAt: canceladaEn }).where(eq(sale.id, c.saleId));
   return c;
 }
+/**
+ * La compra que el reloj de pagos venció a la hora `vencidaEn` (`reloj.ts`): venta `vencida` con `closed_at = vencidaEn`
+ * (el CHECK `sale_closed_check` lo exige) y su pago `vencido` sin confirmar.
+ */
+async function vencida(studentId: string, creada: Date, vencidaEn: Date): Promise<Compra> {
+  const c = await compraDePrueba(db, { studentId, now: creada });
+  await db.update(payment).set({ status: 'vencido', closedAt: vencidaEn, gatewayState: 'sin_respuesta' }).where(eq(payment.id, c.paymentId));
+  await db.update(sale).set({ status: 'vencida', closedAt: vencidaEn }).where(eq(sale.id, c.saleId));
+  return c;
+}
 /** La compra nueva que la canceló, creada con el mismo `now` (`crearTx`). */
 const abierta = (studentId: string, creada: Date): Promise<Compra> => compraDePrueba(db, { studentId, now: creada });
 const pagar = (c: Compra, en: Date) => pagarCompraDePrueba(db, c, en, en);
@@ -54,9 +64,9 @@ const entregadoDe = async (c: Compra) => (await db.select({ packageId: saleLine.
 const revisiones = () => db.select().from(moneyReview).where(eq(moneyReview.kind, 'pago_de_mas'));
 const bitacora = (saleId: string) => db.select({ action: auditLog.action }).from(auditLog).where(and(eq(auditLog.entity, 'venta'), eq(auditLog.entityId, saleId)));
 
-async function esPagoDeMas(a: Compra) {
+async function esPagoDeMas(a: Compra, como: 'cancelada' | 'vencida' = 'cancelada') {
   expect(await pagoDe(a.paymentId)).toMatchObject({ status: 'pagado', excess: true });
-  expect(await ventaDe(a.saleId)).toMatchObject({ status: 'cancelada', paidAt: null });
+  expect(await ventaDe(a.saleId)).toMatchObject({ status: como, paidAt: null });
   const rs = await revisiones();
   expect(rs).toHaveLength(1);
   expect(rs[0]).toMatchObject({ paymentId: a.paymentId, saleId: a.saleId, causeId: a.paymentId });
@@ -138,5 +148,60 @@ describe('cobro.pagado de una compra cancelada (T1)', () => {
 
     expect(await pagar(a, min(10))).toMatchObject({ result: 'ignorado', paymentId: a.paymentId });
     await esPagoDeMas(a);
+  });
+});
+
+/*
+ * M5 (respuesta del usuario del 2026-12-20): la compra que se dejó vencer, con otra en línea suya ya pagada y creada desde
+ * que venció (`created_at >= closed_at`, el `closed_at` que pone el reloj al vencerla), va igual que la cancelada.
+ */
+describe('cobro.pagado de una compra vencida (T1, M5)', () => {
+  it('7 · A vencida, luego la B pagada: el tardío de A es pago de más, nada se entrega', async () => {
+    const a = await vencida(ana, T0, min(30));
+    const b = await abierta(ana, min(40));
+    await pagar(b, min(42));
+    vi.mocked(avisarCompraTx).mockClear();
+
+    expect(await pagar(a, min(45))).toMatchObject({ result: 'aplicado', paymentId: a.paymentId });
+    await esPagoDeMas(a, 'vencida');
+    expect(await paquetesDe(ana)).toEqual([{ id: await entregadoDe(b) }]);
+  });
+
+  it('8 · A vencida y la B creada en el mismo minuto en que venció: cuenta (`>=`)', async () => {
+    const a = await vencida(ana, T0, min(30));
+    const b = await abierta(ana, min(30));
+    await pagar(b, min(32));
+
+    expect(await pagar(a, min(35))).toMatchObject({ result: 'aplicado' });
+    await esPagoDeMas(a, 'vencida');
+  });
+
+  it.each(['sin otra compra', 'con la B abierta sin pagar'] as const)('9 · A vencida, %s: se entrega como hoy', async (como) => {
+    const a = await vencida(ana, T0, min(30));
+    if (como !== 'sin otra compra') await abierta(ana, min(40));
+
+    expect(await pagar(a, min(45))).toMatchObject({ result: 'aplicado' });
+    await seEntrego(a);
+    expect(await ventaDe(a.saleId)).toMatchObject({ status: 'pagada' });
+  });
+
+  it('10 · una compra suya pagada de antes de que venciera A no cuenta: se entrega (dos paquetes)', async () => {
+    const vieja = await abierta(ana, min(-10));
+    await pagar(vieja, min(-8));
+    const a = await vencida(ana, T0, min(30));
+
+    expect(await pagar(a, min(45))).toMatchObject({ result: 'aplicado' });
+    await seEntrego(a);
+    expect(await paquetesDe(ana)).toHaveLength(2);
+  });
+
+  it('11 · la compra pagada de otra alumna no cuenta: se entrega', async () => {
+    const bea = await makeStudent(db, 'Bea');
+    const a = await vencida(ana, T0, min(30));
+    const deBea = await abierta(bea, min(40));
+    await pagar(deBea, min(42));
+
+    expect(await pagar(a, min(45))).toMatchObject({ result: 'aplicado' });
+    await seEntrego(a);
   });
 });

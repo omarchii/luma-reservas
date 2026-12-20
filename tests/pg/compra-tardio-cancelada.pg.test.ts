@@ -25,12 +25,13 @@ const { overlap } = overlapTools(() => ctx);
 const T0 = at('2026-11-23', '10:00');
 const min = (n: number) => new Date(T0.getTime() + n * 60_000);
 
-async function preparar(nombre: string) {
+async function preparar(nombre: string, como: 'cancelada' | 'vencida' = 'cancelada') {
   const ana = await makeStudent(ctx.db, nombre);
-  // A: la que `crearTx` canceló al empezar la B, con el mismo `now` (min 5); su pago vencido sin confirmar.
+  // A: la que `crearTx` canceló al empezar la B, con el mismo `now` (min 5), o la que el reloj venció a esa hora (M5,
+  // `closed_at` también); su pago vencido sin confirmar.
   const a = await compraDePrueba(ctx.db, { studentId: ana, now: T0 });
   await ctx.db.update(payment).set({ status: 'vencido', closedAt: min(5), gatewayState: 'sin_respuesta' }).where(eq(payment.id, a.paymentId));
-  await ctx.db.update(sale).set({ status: 'cancelada', closedAt: min(5) }).where(eq(sale.id, a.saleId));
+  await ctx.db.update(sale).set({ status: como, closedAt: min(5) }).where(eq(sale.id, a.saleId));
   // B: la nueva, abierta con su pago pendiente.
   const b = await compraDePrueba(ctx.db, { studentId: ana, now: min(5) });
   return {
@@ -93,5 +94,21 @@ describe('el aviso tardío de la compra cancelada contra el de la que la cancel�
       expect(n).toBe(2);
       expect(revisiones).toEqual([]);
     }
+  });
+});
+
+describe('el aviso tardío de la compra vencida contra el de la compra nueva (T1, M5)', () => {
+  it('la nueva pasa el candado de la alumna primero: la vencida es pago de más, un solo paquete', async () => {
+    const { ana, a, b, pagarA, pagarB } = await preparar('Dana', 'vencida');
+    const r = await overlap(holdStudent(ana), [pagarB, pagarA], { inOrder: true });
+    expect(r.map((x) => (x.status === 'fulfilled' ? x.value.result : x.reason))).toEqual(['aplicado', 'aplicado']);
+
+    expect(await ventaDe(b.saleId)).toEqual({ status: 'pagada' });
+    expect(await ventaDe(a.saleId)).toEqual({ status: 'vencida' });
+    expect(await pagoDe(a.paymentId)).toEqual({ status: 'pagado', excess: true });
+    expect(await entregado(a.saleLineId)).toBeNull();
+    expect(await paquetes(ana)).toBe(1);
+    expect(await revisionDe(a.saleId)).toEqual([{ kind: 'pago_de_mas', paymentId: a.paymentId }]);
+    expect(await revisionDe(b.saleId)).toEqual([]);
   });
 });
