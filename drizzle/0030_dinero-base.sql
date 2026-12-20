@@ -997,4 +997,15 @@ END;
 $$;--> statement-breakpoint
 -- 10. Las revisiones vuelven a esperar al final de la transacción, para lo que siga en el mismo lote.
 SET CONSTRAINTS "sale_revisada", "sale_line_revisada", "payment_revisado", "refund_revisado" DEFERRED;--> statement-breakpoint
-DROP FUNCTION dinero_direccion_de_estudio();
+DROP FUNCTION dinero_direccion_de_estudio();--> statement-breakpoint
+-- A4 · cortesia_vista queda ligada a sale: las ventas del 2 ya se copiaron con su mismo id (A3) y las nuevas solo van a
+-- sale (D4). Es el ADD CONSTRAINT que generó drizzle-kit y A1 apartó; la revisión vuelve a mirar solo sale.
+ALTER TABLE "cortesia_vista" ADD CONSTRAINT "cortesia_vista_sale_id_sale_id_fk" FOREIGN KEY ("sale_id") REFERENCES "public"."sale"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+CREATE OR REPLACE FUNCTION cortesia_vista_de_su_venta() RETURNS trigger AS $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM "sale" s WHERE s."id" = NEW.sale_id AND s."student_id" = NEW.student_id AND s."cortesia") THEN
+    RAISE EXCEPTION 'Solo se marca vista una cortesía, con su misma alumna';
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
