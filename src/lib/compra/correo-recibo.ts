@@ -23,14 +23,31 @@ function leerSinLanzar(snapshot: unknown): ReciboSnapshot | null {
 }
 
 /**
+ * Cuánto queda apartado un recibo mientras se manda su correo. Si la vuelta muere a medio envío, a esa hora vuelve solo a la
+ * fila (y la clave `recibo:<id>` evita que salga dos veces). Mucho más que lo que se espera a Resend (`RESEND_TIMEOUT_MS`,
+ * 15 s) por recibo, también con una vuelta de `tope` recibos.
+ */
+export const APARTADO_CORREO_MIN = 10;
+
+/** El código HTTP de un error de Resend (`resendDriver` lanza «Resend respondió <código>: <cuerpo>»), sin el cuerpo. */
+function codigoHttp(e: unknown): number | null {
+  const m = e instanceof Error ? /^Resend respondió (\d{3})\b/.exec(e.message) : null;
+  return m ? Number(m[1]) : null;
+}
+
+/**
  * Spec 3b, §8: el recibo de cada venta en línea pagada se manda una sola vez, al correo de la cuenta. No es un aviso, así
- * que no lo apagan los interruptores. Solo lo llama el reloj de pagos (paso `recibos`, H5). Cada recibo va en su
- * transacción y con su fila tomada (`FOR NO KEY UPDATE SKIP LOCKED`, cambios al contrato 9): dos vueltas a la vez no
- * mandan el mismo.
+ * que no lo apagan los interruptores. Solo lo llama el reloj de pagos (paso `recibos`, H5).
  *
- * El correo sale con la transacción abierta y la fila tomada. Si el proceso muere después de mandar y antes de guardar, la
- * clave `recibo:<id>` hace que el proveedor conteste «ya se mandó» (`AlreadySentError`) en el reintento, y cuenta como
- * mandado.
+ * El correo sale **fuera de toda transacción** (decisión 8 de la sesión; el plan lo mandaba dentro): así, cuando el 3c o el
+ * 3d anulen o rehagan una venta en línea, no esperan a Resend con la fila del recibo tomada. Por cada recibo:
+ * 1. una transacción corta toma su fila (`FOR NO KEY UPDATE SKIP LOCKED`, cambios al contrato 9) y la aparta: suma el
+ *    intento y pone su siguiente hora `APARTADO_CORREO_MIN` adelante. Otra vuelta ya no la toma (ni a la vez ni después)
+ *    hasta esa hora; si el proceso muere, vuelve sola entonces;
+ * 2. se manda, con la transacción ya cerrada;
+ * 3. un UPDATE (su propia transacción) anota `emailed_at` o, si falló, la espera que toque (`ESPERAS_CORREO_MIN`).
+ * El apartado ya cuenta como intento. Si muere después de mandar y antes de anotar, la clave `recibo:<id>` hace que Resend
+ * conteste «ya se mandó» (`AlreadySentError`) en el reintento, y cuenta como mandado.
  */
 export async function mandarRecibosPendientes(
   db: Db,
@@ -59,7 +76,8 @@ export async function mandarRecibosPendientes(
   let mandados = 0;
   let fallidos = 0;
   for (const { id } of candidatos) {
-    const r = await db.transaction(async (tx) => {
+    // 1. Tomarlo y apartarlo, en una transacción corta.
+    const tomado = await db.transaction(async (tx) => {
       const [f] = await tx
         .select({ saleId: receipt.saleId, snapshot: receipt.snapshot, intentos: receipt.emailAttempts })
         .from(receipt)
@@ -76,26 +94,44 @@ export async function mandarRecibosPendientes(
         console.error(`[recibos] el recibo ${id} no tiene a quién mandarse o no se pudo leer: no se manda`);
         return null;
       }
-      const msg = o.armar({ snapshot, liga: `${origen}/cuenta/pagos/${f.saleId}`, correo: cuenta.email });
-      try {
-        await enviar({ ...msg, idempotencyKey: `recibo:${id}` });
-      } catch (e) {
-        if (!(e instanceof AlreadySentError)) {
-          const espera = ESPERAS_CORREO_MIN[f.intentos];
-          await tx
-            .update(receipt)
-            .set({ emailAttempts: f.intentos + 1, emailNextTryAt: espera !== undefined ? new Date(now.getTime() + espera * 60_000) : null })
-            .where(eq(receipt.id, id));
-          // Sin datos de la alumna en el registro: solo el recibo.
-          console.error(`[recibos] no se pudo mandar el correo del recibo ${id}`, e instanceof Error ? e.name : 'error');
-          return 'fallo' as const;
-        }
-      }
-      await tx.update(receipt).set({ emailedAt: now, emailAttempts: f.intentos + 1, emailNextTryAt: null }).where(eq(receipt.id, id));
-      return 'mandado' as const;
+      const intentos = f.intentos + 1;
+      await tx
+        .update(receipt)
+        .set({ emailAttempts: intentos, emailNextTryAt: new Date(now.getTime() + APARTADO_CORREO_MIN * 60_000) })
+        .where(eq(receipt.id, id));
+      return { saleId: f.saleId, snapshot, correo: cuenta.email, intentos };
     });
-    if (r === 'mandado') mandados++;
-    if (r === 'fallo') fallidos++;
+    if (!tomado) continue;
+
+    // 2. Mandarlo, sin transacción abierta.
+    let salio: boolean;
+    try {
+      const msg = o.armar({ snapshot: tomado.snapshot, liga: `${origen}/cuenta/pagos/${tomado.saleId}`, correo: tomado.correo });
+      await enviar({ ...msg, idempotencyKey: `recibo:${id}` });
+      salio = true;
+    } catch (e) {
+      salio = e instanceof AlreadySentError;
+      if (!salio) {
+        // Sin datos de la alumna ni el cuerpo de la respuesta en el registro: el recibo, el tipo de error y el código HTTP.
+        const codigo = codigoHttp(e);
+        console.error(`[recibos] no se pudo mandar el correo del recibo ${id} (${e instanceof Error ? e.name : 'error'}${codigo ? `, HTTP ${codigo}` : ''})`);
+      }
+    }
+
+    // 3. Anotar lo que pasó. `emailed_at` vacío: el correo se anota una vez (`receipt_inmutable`) y una falla tardía no
+    // pisa un envío ya anotado.
+    if (salio) {
+      await db.update(receipt).set({ emailedAt: now, emailNextTryAt: null }).where(and(eq(receipt.id, id), isNull(receipt.emailedAt)));
+      mandados++;
+    } else {
+      // Spec 3b §8: tras el intento n, la espera n (30 min, 3 h, 12 h); tras el último, ya no.
+      const espera = ESPERAS_CORREO_MIN[tomado.intentos - 1];
+      await db
+        .update(receipt)
+        .set({ emailNextTryAt: espera !== undefined ? new Date(now.getTime() + espera * 60_000) : null })
+        .where(and(eq(receipt.id, id), isNull(receipt.emailedAt)));
+      fallidos++;
+    }
   }
   return { mandados, fallidos };
 }

@@ -1,14 +1,16 @@
-import { eq } from 'drizzle-orm';
+import { randomUUID } from 'node:crypto';
+import { and, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { payment } from '@/db/schema';
-import { mandarRecibosPendientes, ESPERAS_CORREO_MIN, type ArmarCorreoRecibo } from '@/lib/compra/correo-recibo';
+import { payment, receipt, refund, sale, saleLine } from '@/db/schema';
+import { APARTADO_CORREO_MIN, mandarRecibosPendientes, ESPERAS_CORREO_MIN, type ArmarCorreoRecibo } from '@/lib/compra/correo-recibo';
 import { recibosDeAlumna, reciboDeAlumna } from '@/lib/compra/recibos';
-import { AlreadySentError } from '@/lib/email/drivers';
+import { cancelarReciboTx, emitirReciboDevolucionTx, reciboVigente } from '@/lib/dinero/recibo';
+import { AlreadySentError, type EmailMessage } from '@/lib/email/drivers';
 import { at, makeStudent, makeStudio } from './helpers/booking';
-import { compraDePrueba, pagarCompraDePrueba } from './helpers/compra';
+import { compraDePrueba, pagarCompraDePrueba, tipoDe } from './helpers/compra';
 import { createTestDb } from './helpers/db';
-import { ventaDeCajaDePrueba } from './helpers/dinero';
+import { reembolsoPasarelaDePrueba, ventaDeCajaDePrueba } from './helpers/dinero';
 
 const NOW = at('2026-11-23', '10:00');
 const min = (n: number) => new Date(NOW.getTime() + n * 60_000);
@@ -27,6 +29,76 @@ async function pagadaEnLinea(studentId: string, cuando = NOW, base: Db = db) {
   const c = await compraDePrueba(base, { studentId, typeKey: '12', now: cuando });
   expect(await pagarCompraDePrueba(base, c, cuando)).toMatchObject({ result: 'aplicado' });
   return c;
+}
+/** Rehace la venta en línea `vieja` como lo deja Rehacer (3c): una venta de caja nueva para `studentId`, la vieja `rehecha` y su recibo `sustituido`. */
+async function rehacerPara(vieja: string, studentId: string) {
+  const nueva = await ventaDeCajaDePrueba(db, { studentId, typeKey: '12', conRecibo: true, now: min(10) });
+  await db.transaction(async (tx) => {
+    await tx
+      .update(sale)
+      .set({ status: 'anulada', voidedAt: min(10), voidedBy: 'gerencia', voidKind: 'rehecha', voidNote: 'Prueba', replacedBy: nueva.saleId })
+      .where(eq(sale.id, vieja));
+    await tx
+      .update(receipt)
+      .set({ status: 'sustituido', replacedBy: nueva.recibo!.receiptId })
+      .where(and(eq(receipt.saleId, vieja), eq(receipt.kind, 'pago')));
+  });
+  return nueva;
+}
+
+/** Un reembolso a la tarjeta ya `hecho`, con su «D-». */
+async function devolucionHecha(c: { saleId: string; paymentId: string }, montoCents: number, referencia: string) {
+  const id = await reembolsoPasarelaDePrueba(db, { saleId: c.saleId, paymentId: c.paymentId, montoCents, referencia, now: min(5) });
+  await db.transaction(async (tx) => {
+    await tx.update(refund).set({ status: 'hecho', doneAt: min(6) }).where(eq(refund.id, id));
+    await emitirReciboDevolucionTx(tx, id, min(6));
+  });
+  return id;
+}
+
+/**
+ * Una venta en línea `pagada` en $0 (todo de descuento) con un recibo de pago, puesto a mano: el 3a ya no emite recibo de
+ * una venta de $0; esto prueba el respaldo por si eso cambia. La foto se copia de un recibo de verdad (`copiaDe`).
+ */
+async function enLineaEnCero(studentId: string, copiaDe: string) {
+  const t = await tipoDe(db, '12');
+  const [{ snapshot }] = await db.select({ snapshot: receipt.snapshot }).from(receipt).where(eq(receipt.id, copiaDe));
+  const saleId = randomUUID();
+  await db.transaction(async (tx) => {
+    await tx.insert(sale).values({
+      id: saleId,
+      studentId,
+      buyerName: null,
+      channel: 'en_linea',
+      status: 'pagada',
+      listTotalCents: t.priceCents,
+      discountCents: t.priceCents,
+      totalCents: 0,
+      cortesia: false,
+      expiresAt: min(30),
+      createdBy: null,
+      createdAt: NOW,
+      paidAt: NOW,
+      migrated: false,
+      termsVersion: 'prueba',
+    });
+    await tx.insert(saleLine).values({
+      saleId,
+      position: 1,
+      kind: 'paquete',
+      packageTypeId: t.id,
+      name: t.name,
+      classes: t.classes,
+      validityDays: t.validityDays,
+      isTrial: false,
+      listPriceCents: t.priceCents,
+      discountCents: t.priceCents,
+      totalCents: 0,
+      cortesia: false,
+    });
+    await tx.insert(receipt).values({ kind: 'pago', prefix: 'L-', number: 9_000, saleId, refundId: null, issuedAt: NOW, snapshot, status: 'vigente', replacedBy: null });
+  });
+  return saleId;
 }
 const armar: ArmarCorreoRecibo = ({ snapshot, liga, correo }) => ({ to: correo, subject: snapshot.folio, text: liga, html: liga });
 
@@ -61,6 +133,50 @@ describe('recibosDeAlumna y reciboDeAlumna (spec 3b, §8)', () => {
       devoluciones: [],
     });
   });
+  it('solo las devoluciones con su «D-» vigente: una revertida no sale como hecha', async () => {
+    const v = await pagadaEnLinea(ana);
+    await devolucionHecha(v, 1_000, 're_hecha');
+    const revertida = await devolucionHecha(v, 2_000, 're_revertida');
+    // Como lo deja `reembolso.revertido` (aplicar.ts): el reembolso `fallido` y su «D-» cancelado.
+    await db.transaction(async (tx) => {
+      await tx.update(refund).set({ status: 'fallido' }).where(eq(refund.id, revertida));
+      await cancelarReciboTx(tx, (await reciboVigente(tx, { refundId: revertida }))!.receiptId);
+    });
+    const r = await reciboDeAlumna(db, ana, v.saleId);
+    expect(r?.devoluciones.map((d) => [d.tipo, d.totalCents])).toEqual([['devolucion', 1_000]]);
+    expect((await recibosDeAlumna(db, ana, min(10)))[0]).toMatchObject({ saleId: v.saleId, devueltoCents: 1_000 });
+  });
+  it('rehecho para ella misma: el viejo dice cuál lo reemplazó y en la lista solo sale la nueva', async () => {
+    const v = await pagadaEnLinea(ana);
+    const nueva = await rehacerPara(v.saleId, ana);
+    expect(await reciboDeAlumna(db, ana, v.saleId)).toMatchObject({
+      estado: 'cancelado',
+      sustituidoPor: nueva.saleId,
+      snapshot: expect.objectContaining({ folio: expect.any(String) }),
+    });
+    expect((await recibosDeAlumna(db, ana, min(20))).map((r) => r.saleId)).toEqual([nueva.saleId]);
+  });
+  it('rehecho para otra alumna: a ella el viejo le sale cancelado y sin datos, y en la lista anulado', async () => {
+    const v = await pagadaEnLinea(ana);
+    const nueva = await rehacerPara(v.saleId, bea);
+    expect(await reciboDeAlumna(db, ana, v.saleId)).toEqual({ saleId: v.saleId, estado: 'cancelado', snapshot: null, sustituidoPor: null, devoluciones: [] });
+    expect((await recibosDeAlumna(db, ana, min(20))).map((r) => [r.saleId, r.estado, r.quedanClases])).toEqual([[v.saleId, 'anulado', null]]);
+    // La venta nueva es de la otra alumna: a ella le sale y a la primera no.
+    expect(await reciboDeAlumna(db, ana, nueva.saleId)).toBeNull();
+    expect((await recibosDeAlumna(db, bea, min(20))).map((r) => r.saleId)).toEqual([nueva.saleId]);
+  });
+  it('las cortesías y las ventas de $0 no salen en la lista ni mandan correo', async () => {
+    const deBea = await pagadaEnLinea(bea);
+    const [r] = await db.select({ id: receipt.id }).from(receipt).where(eq(receipt.saleId, deBea.saleId));
+    // El de Bea ya salió: aquí solo cuenta el de $0.
+    await db.update(receipt).set({ emailedAt: NOW, emailAttempts: 1 }).where(eq(receipt.id, r.id));
+    await ventaDeCajaDePrueba(db, { studentId: ana, typeKey: '12', cortesia: true, now: NOW });
+    await enLineaEnCero(ana, r.id);
+    expect(await recibosDeAlumna(db, ana, min(5))).toEqual([]);
+    const enviar = vi.fn(async () => {});
+    expect(await mandarRecibosPendientes(db, min(1), { armar, enviar })).toEqual({ mandados: 0, fallidos: 0 });
+    expect(enviar).not.toHaveBeenCalled();
+  });
 });
 
 describe('mandarRecibosPendientes (spec 3b, §8)', () => {
@@ -93,6 +209,34 @@ describe('mandarRecibosPendientes (spec 3b, §8)', () => {
     }
     expect(await mandarRecibosPendientes(db, new Date(t.getTime() + 86_400_000), { armar, enviar })).toEqual({ mandados: 0, fallidos: 0 });
     expect(enviar).toHaveBeenCalledTimes(4);
+    callar.mockRestore();
+  });
+  it('el correo sale con la transacción cerrada; si la vuelta muere a medio envío, el recibo vuelve solo al acabar su apartado', async () => {
+    await pagadaEnLinea(ana);
+    const colgado = vi.fn<(m: EmailMessage) => Promise<void>>(() => new Promise(() => {}));
+    void mandarRecibosPendientes(db, min(1), { armar, enviar: colgado });
+    await vi.waitFor(() => expect(colgado).toHaveBeenCalledTimes(1));
+    // Con PGlite, una transacción abierta trabaría estas consultas: la base sigue libre mientras se manda.
+    const [r] = await db.select({ intentos: receipt.emailAttempts, siguiente: receipt.emailNextTryAt, mandado: receipt.emailedAt }).from(receipt);
+    expect(r).toEqual({ intentos: 1, siguiente: min(1 + APARTADO_CORREO_MIN), mandado: null });
+    const enviar = vi.fn(async () => {});
+    // Apartado: otra vuelta no lo toma antes de tiempo.
+    expect(await mandarRecibosPendientes(db, min(APARTADO_CORREO_MIN), { armar, enviar })).toEqual({ mandados: 0, fallidos: 0 });
+    expect(await mandarRecibosPendientes(db, min(1 + APARTADO_CORREO_MIN), { armar, enviar })).toEqual({ mandados: 1, fallidos: 0 });
+    // La misma clave: si el primero sí salió, Resend no lo repite.
+    expect(enviar).toHaveBeenCalledWith(expect.objectContaining({ idempotencyKey: colgado.mock.calls[0][0].idempotencyKey }));
+  });
+  it('al fallar, el registro lleva el código HTTP de Resend, sin el cuerpo ni el correo de la alumna', async () => {
+    await pagadaEnLinea(ana);
+    const callar = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const enviar = vi.fn(async () => {
+      throw new Error(`Resend respondió 422: {"message":"${ana}@prueba.mx no es válido"}`);
+    });
+    expect(await mandarRecibosPendientes(db, min(1), { armar, enviar })).toEqual({ mandados: 0, fallidos: 1 });
+    const registro = callar.mock.calls.map((a) => a.join(' ')).join('\n');
+    expect(registro).toContain('HTTP 422');
+    expect(registro).not.toContain('prueba.mx');
+    expect(registro).not.toContain('válido');
     callar.mockRestore();
   });
   it('«ya se mandó» del proveedor cuenta como mandado', async () => {

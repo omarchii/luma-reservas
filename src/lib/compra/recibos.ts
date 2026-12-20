@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, inArray, ne } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { payment, receipt, refund, sale, saleLine } from '@/db/schema';
 import { loadPackages } from '@/lib/booking/core';
@@ -122,11 +122,12 @@ export async function reciboDeAlumna(db: DbOrTx, studentId: string, saleId: stri
     .orderBy(desc(receipt.issuedAt))
     .limit(1);
   if (!r) return null;
+  // Solo los «D-» vigentes: uno cancelado es una devolución revertida (`reembolso.revertido`), que no se hizo.
   const devs = await db
     .select({ snapshot: receipt.snapshot })
     .from(receipt)
     .innerJoin(refund, eq(refund.id, receipt.refundId))
-    .where(and(eq(refund.saleId, saleId), eq(receipt.kind, 'devolucion'), ne(receipt.status, 'sustituido')))
+    .where(and(eq(refund.saleId, saleId), eq(receipt.kind, 'devolucion'), eq(receipt.status, 'vigente')))
     .orderBy(receipt.issuedAt);
   let sustituidoPor: string | null = null;
   if (r.status === 'sustituido' && v.replacedBy) {
