@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { ESPERA_COMPU, OFERTA_CEL, OFERTA_COMPU, OFERTA_SIN, OFERTA_VENCE, casos, esComputadora, visit } from './alumna-helpers';
-import { fotoFijaDe } from './capturas-comun';
+import { avisoSuelto, fotoFijaDe } from './capturas-comun';
 
 // Capturas de los tres puntos del 2e-espera (D-31; ELECCIONES-2E §11), para compararlas con el dibujo
 // (AWx3xLFNJmwsWKrAfEQ6W7 v1, `2e-tres-puntos.html`). Solo con TRES_PUNTOS=1; quedan en fidelidad/tres-puntos/ (no va a
@@ -30,13 +30,20 @@ async function foto(l: Locator, nombre: string) {
   await fotoFijaDe(l, `fidelidad/tres-puntos/${nombre}.png`);
 }
 
-/** Cierra los avisos «Se liberó tu lugar» que salen al abrir la app (Olga trae dos). */
+/**
+ * Cierra los avisos «Se liberó tu lugar» que salen al abrir la app (Olga trae dos). Al cerrarlos sale el aviso que flota
+ * (D-63), que en computadora tapa los botones de «Ver la semana» y «Ver el día»: con las cuentas quietas de las capturas no
+ * se iría, así que se suelta su cuenta y se espera a que se vaya (sus 8 s), antes de seguir.
+ */
 async function cierraAvisos(page: Page) {
   const ventana = page.getByRole('dialog', { name: /Se liberó tu/ });
-  for (let i = 0; i < 2; i++) {
-    if (!(await ventana.count())) return;
-    await ventana.getByRole('button', { name: 'Cerrar y decidir después' }).click();
-  }
+  let cerradas = 0;
+  for (let i = 0; i < 2 && (await ventana.count()); i++, cerradas++) await ventana.getByRole('button', { name: 'Cerrar y decidir después' }).click();
+  if (!cerradas) return;
+  const flota = page.locator('[data-aviso-oferta]');
+  await expect(flota).toBeVisible();
+  await avisoSuelto(page);
+  await expect(flota).toHaveCount(0, { timeout: 15_000 });
 }
 
 async function conLaSemana(page: Page, fn: (semana: Locator) => Promise<void>) {

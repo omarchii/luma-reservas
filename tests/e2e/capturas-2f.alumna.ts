@@ -115,7 +115,8 @@ test('Mis datos de una alumna nueva: sin Tu salud, el aviso, sin internet, el co
   await expect(page.getByText(esComputadora(page) ? `Listo. Desde ahora entras con ${largo}.` : 'Listo: cambiamos tu correo.')).toBeVisible();
   await avisoQuieto(page);
   await foto(page, 'correo-listo');
-  await avisoSuelto(page);
+  // El aviso del correo sigue quieto en la foto de «Cerrando…», como salía dentro de sus 6 s (soltarlo hacía que esa foto
+  // dependiera de cuánto tardaba la corrida).
 
   // «Cerrando…»: la petición se queda colgada (no llega al servidor) y la página se cierra al final.
   await page.route(/revoke-sessions/, () => undefined);
