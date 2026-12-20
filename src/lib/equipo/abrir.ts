@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import type { Db } from '@/db';
 import { teamMember } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
-import { abrirDia, abrirSemana, deshacerSemana } from '@/lib/booking/abrir-dias';
+import { abrirClaseSola, abrirDia, abrirSemana, cerrarClaseSola, deshacerSemana } from '@/lib/booking/abrir-dias';
 import type { PuestaAlDia, ResumenCambio } from '@/lib/booking/horario-cambio';
 import { abrirClase, deshacerClaseExtra } from '@/lib/booking/clase-extra';
 import { coachShortName } from '@/lib/booking/coach-name';
@@ -42,6 +42,25 @@ export async function deshacerClaseExtraEquipo(db: Db, e: Equipo, input: { class
   return deshacerClaseExtra(db, actor, input, now, (tx, cls) =>
     logAudit(tx, { actorId: e.id, action: 'clase.abrir_deshacer', entity: 'clase', entityId: cls.id, summary: `Deshizo la clase extra del ${cuando(cls)}` }),
   );
+}
+
+/**
+ * «¿Abrir solo esta clase?» (crítica 1, F1): las alumnas la ven y la reservan aunque su día siga sin abrir. Pide lo mismo que
+ * abrir un día (`puedeAbrir`). Un doble toque contesta `yaEstaba` y no deja otro renglón en la bitácora.
+ */
+export async function abrirClaseSolaEquipo(db: Db, e: Equipo, input: { classId: string }, now: Date) {
+  const actor = puedeAbrir(e);
+  return abrirClaseSola(db, actor, input, now, async (tx, cls) => {
+    await logAudit(tx, { actorId: e.id, action: 'clase.abrir_sola', entity: 'clase', entityId: cls.id, summary: `Abrió antes la clase del ${cuando(cls)}` });
+  });
+}
+
+/** «¿Cerrar esta clase?»: la abierta sola, sin reservas en pie ni espera activa, vuelve a «Sin abrir». */
+export async function cerrarClaseSolaEquipo(db: Db, e: Equipo, input: { classId: string }, now: Date) {
+  const actor = puedeAbrir(e);
+  return cerrarClaseSola(db, actor, input, now, async (tx, cls) => {
+    await logAudit(tx, { actorId: e.id, action: 'clase.cerrar_sola', entity: 'clase', entityId: cls.id, summary: `Cerró otra vez la clase del ${cuando(cls)}` });
+  });
 }
 
 const nDias = (n: number) => `${n} ${n === 1 ? 'día' : 'días'}`;

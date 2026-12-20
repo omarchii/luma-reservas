@@ -38,7 +38,9 @@ describe('la página que no existe', () => {
   it('por la dirección de la alumna, la raíz pinta la de la alumna, con su marco (letra de 17 y 560 al centro)', async () => {
     state.host = alumnaHost();
     const html = await raiz();
-    expect(html).toMatch(/<div data-alumna="true" class="[^"]*text-\[17px\][^"]*max-lg:max-w-\[560px\]/);
+    // La letra de 17 es --a-l-txt (C7: baja un paso bajo 430); `data-a-marco` lleva el zoom del monitor grande (PC3).
+    expect(html).toMatch(/<div data-alumna="true" data-a-marco="true" class="[^"]*text-\(length:--a-l-txt\)[^"]*max-lg:max-w-\[560px\]/);
+    expect(html).toContain('min-h-(--a-alto,100dvh)');
     expect(html).toMatch(/<a[^>]*href="\/"[^>]*>Ir al horario<\/a>/);
     expect(html).toMatch(/<a[^>]*href="\/escribenos"[^>]*><span>Escríbenos<\/span><\/a>/);
     expect(html).not.toContain('Ir al inicio');

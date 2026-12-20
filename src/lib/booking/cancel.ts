@@ -1,12 +1,14 @@
 import { eq } from 'drizzle-orm';
 import type { Db, Tx } from '@/db';
 import { booking } from '@/db/schema';
+import { VERSION_DATOS } from '@/lib/avisos/datos';
 import { UserFacingError } from '@/lib/errors';
 import {
   PlaceTakenError,
   SIN_MARCA,
   addMovement,
   assertActsFor,
+  claseDelAviso,
   classLabel,
   classOfBooking,
   freeReformers,
@@ -123,7 +125,9 @@ export async function cancelBookingTx(
   if (actor.kind === 'equipo') {
     // Con `regresa`, la clase vuelve a su paquete en esta misma transacción: el texto es el de «a tiempo».
     const como = opts.regresa ? 'a_tiempo' : kind;
-    await notifyStudent(tx, input.studentId, notices.reservaCancelada(b.id, await classLabel(tx, cls), como, pkg.classes === null, rules.ilimitadoTardeGastaDia));
+    const ilimitado = pkg.classes === null;
+    const datos = { v: VERSION_DATOS, tipo: 'reserva_cancelada', clase: await claseDelAviso(tx, cls), version: 'equipo', tarde: como === 'tarde', ilimitado, tardeGasta: rules.ilimitadoTardeGastaDia } as const;
+    await notifyStudent(tx, input.studentId, notices.reservaCancelada(b.id, await classLabel(tx, cls), como, ilimitado, rules.ilimitadoTardeGastaDia), { datos });
   }
   return { cls, bookingId: b.id, kind };
 }
@@ -148,7 +152,8 @@ export async function changeReformer(db: Db, actor: BookingActor, input: { stude
       const chosen = (await freeReformers(tx, cls.id)).find((r) => r.id === input.reformerId);
       if (!chosen) throw new PlaceTakenError();
       await tx.update(booking).set({ reformerId: chosen.id, updatedAt: now }).where(eq(booking.id, b.id));
-      await notifyStudent(tx, input.studentId, notices.reservaCambiada(b.id, await classLabel(tx, cls), chosen.number, now));
+      // Cambiarse de reformer ella ya está en Mis clases (G4): solo si lo cambia el estudio.
+      if (actor.kind !== 'alumna') await notifyStudent(tx, input.studentId, notices.reservaCambiada(b.id, await classLabel(tx, cls), chosen.number, now));
       // Cambiarse de reformer no libera ningún lugar: por turnos se reintenta, como en el 2a; para todas no se vuelve a avisar.
       await retryOffers(tx, cls, rules, now);
       return { reformerNumber: chosen.number };

@@ -26,7 +26,7 @@ export function CambioEncabezado({ ahora, coach }: { ahora: string; coach: strin
       <div className="flex items-center justify-between gap-3">
         <span className="flex min-w-0 flex-col gap-0.5">
           <span className={ET}>Cambia tu clase</span>
-          <b className="text-[17px] leading-normal font-medium">Elige tu nueva clase</b>
+          <b className="text-(length:--a-l-txt) leading-normal font-medium">Elige tu nueva clase</b>
         </span>
         {/* `.btn.sec.xs`: de contorno, 44 px de alto y 16 px a los lados. */}
         <Link href="/mis-clases" className={cn(aButton({ variant: 'outline', size: 'sm' }), 'shrink-0 px-4')}>
@@ -53,7 +53,7 @@ export function CambioRail({ desde }: { desde: Desde }) {
           <span>No cambiar</span>
         </Link>
       </div>
-      <h2 className="font-heading text-xl leading-6 tracking-normal">Elige tu nueva clase</h2>
+      <h2 className="font-heading text-(length:--a-l-h3) leading-6 tracking-normal">Elige tu nueva clase</h2>
       <div className="flex items-center gap-4">
         <CoachAvatar coach={desde.coach} size="l" />
         <span className="flex min-w-0 flex-col gap-[3px]">

@@ -15,6 +15,9 @@ test.setTimeout(120_000);
 async function foto(page: Page, nombre: string) {
   // A que terminen las entradas (la hoja que sube, la ventana).
   await page.waitForTimeout(1200);
+  // El ratón queda donde tocó la liga de «Entra con un código» (pedirCodigo): encima de un campo o de una liga pinta su
+  // :hover en la foto. Se lleva a la esquina antes de cada una.
+  await page.mouse.move(0, 0);
   await fotoFija(page, `fidelidad/alumna/${esComputadora(page) ? 'computadora' : 'celular'}/${nombre}.png`);
   // ¿La hoja o ventana pide bajar para verla completa? Lo revisa Fable en celular (PENDIENTES-FABLE.md).
   // Sin hoja en pantalla, evaluate esperaría hasta el límite de la prueba: primero se cuenta.
@@ -46,7 +49,7 @@ test('la primera vez', async ({ page }) => {
   await hoja.getByLabel('Apellido').fill('Martínez');
   await hoja.getByLabel('Celular', { exact: true }).fill('9981115530');
   await hoja.getByLabel('Día').fill('14');
-  await hoja.getByLabel('Mes').selectOption('03');
+  await hoja.getByLabel('Mes', { exact: true }).fill('3');
   await hoja.getByLabel('Año').fill('1994');
   await foto(page, '4-tus-datos');
   await marcarTerminos(hoja);

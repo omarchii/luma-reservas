@@ -1,3 +1,4 @@
+import { AnchoPagina } from '@/components/kit/ancho-pagina';
 import { PageHead } from '@/components/kit/page-head';
 import { NoAccess } from '@/components/shell/no-access';
 import { permisosParaLeer } from '@/lib/equipo/sesion';
@@ -23,9 +24,9 @@ export default async function TextosLegalesPage({ searchParams }: Props) {
   const r = pruebas && sp.fallar === 'textos' ? null : await textosAction();
   return (
     // 16 entre piezas en celular y 24 en computadora (libre-d.css:30, 51).
-    <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-4 lg:gap-6">
+    <AnchoPagina className="flex flex-col gap-4 lg:gap-6">
       <PageHead eyebrow="Ajustes" eyebrowPhoneOnly title="Textos legales" className="rise" />
       {r?.ok ? <ListaTextos documentos={r.data.documentos} /> : <NoSeCargo />}
-    </div>
+    </AnchoPagina>
   );
 }

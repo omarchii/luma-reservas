@@ -14,6 +14,7 @@ import { sinClasesNiAlumnas } from '@/lib/panel/inicio-puesto';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { cn } from '@/lib/utils';
 import type { Circulo, ClaveCirculo } from './circulos';
+import { HojaCancelar } from './hoja-cancelar';
 import { Marco } from './marco';
 
 const ICONO: Record<ClaveCirculo, LucideIcon> = {
@@ -61,12 +62,20 @@ const DIBUJO =
 /** «Hacer algo» (spec 5.3): lo que más se usa, a un toque. Qué sale lo decide `circulosDe` (circulos.ts). */
 export function HacerAlgo({ circulos, hoy, dias, permisos }: { circulos: Circulo[]; hoy: string; /** Los días en que se puede reservar por una alumna. */ dias: string[]; permisos: PermissionKey[] }) {
   const router = useRouter();
-  const [hoja, setHoja] = useState<'reservar' | 'nueva' | null>(null);
+  const [hoja, setHoja] = useState<'reservar' | 'nueva' | 'cancelar' | null>(null);
+  // Cada vez que se abre «Cancelar», su hoja nace de nuevo (hoy y el paso 1).
+  const [vez, setVez] = useState(0);
   const cerrar = (abierta: boolean) => void (abierta || setHoja(null));
   const { AlumnaNueva, suFicha } = ENTRADAS_ALUMNAS;
   const perms = new Set(permisos);
   const tiene = (clave: ClaveCirculo) => circulos.some((c) => c.clave === clave);
-  const abrir = (clave: ClaveCirculo) => setHoja(clave === 'nueva' ? 'nueva' : 'reservar');
+  const abrir = (clave: ClaveCirculo) => {
+    if (clave === 'cancelar') {
+      setVez((v) => v + 1);
+      return setHoja('cancelar');
+    }
+    setHoja(clave === 'nueva' ? 'nueva' : 'reservar');
+  };
   return (
     <Marco id="hacer-algo" titulo="Hacer algo">
       {sinClasesNiAlumnas(perms) ? (
@@ -138,6 +147,7 @@ export function HacerAlgo({ circulos, hoy, dias, permisos }: { circulos: Circulo
       </ul>
       )}
       {tiene('reservar') && <HojaReservar open={hoja === 'reservar'} onOpenChange={cerrar} dia={hoy} dias={dias} permisos={perms} sinIcono />}
+      {tiene('cancelar') && <HojaCancelar key={vez} open={hoja === 'cancelar'} onOpenChange={cerrar} hoy={hoy} dias={dias} permisos={perms} />}
       {tiene('nueva') && AlumnaNueva && (
         <HojaD33 open={hoja === 'nueva'} onOpenChange={cerrar} icono={<UserPlus />} titulo="Alumna nueva" botones={null}>
           <AlumnaNueva

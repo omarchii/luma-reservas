@@ -2,6 +2,8 @@ import { eq, sql } from 'drizzle-orm';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import { auditLog, classSession, notification, setting, teamMember, waitlistEntry } from '@/db/schema';
+import { MIENTRAS_LO_VEIAS } from '@/lib/ajustes/marca';
+import { abrirClaseSola, cerrarClaseSola } from '@/lib/booking/abrir-dias';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
 import { closeDay } from '@/lib/booking/class-cancel';
@@ -335,6 +337,17 @@ describe('deshacer una clase extra', () => {
       'Alguien ya se anotó en su lista de espera: ya no se puede deshacer. Si hace falta, cancélala.',
     );
     expect(await clase(id)).toBeDefined();
+  });
+
+  it('abierta sola mientras tanto (crítica 1, F1), no se borra: las alumnas ya la ven; cerrada otra vez, sí', async () => {
+    const id = await abrirExtra('2026-12-04', '08:00');
+    await abrirClaseSola(db, SISTEMA, { classId: id }, NOW);
+    await expect(deshacerClaseExtraEquipo(db, gerencia, { classId: id }, NOW)).rejects.toThrow(MIENTRAS_LO_VEIAS);
+    expect(await clase(id)).toMatchObject({ status: 'programada', abiertaSolaAt: NOW });
+    expect(await bitacora('clase.abrir_deshacer')).toEqual([]);
+    await cerrarClaseSola(db, SISTEMA, { classId: id }, NOW);
+    await deshacerClaseExtraEquipo(db, gerencia, { classId: id }, NOW);
+    expect(await clase(id)).toBeUndefined();
   });
 
   it('cerrar el día mientras se deshace una extra del mismo día: se salta la que ya no está y cierra las demás', async () => {

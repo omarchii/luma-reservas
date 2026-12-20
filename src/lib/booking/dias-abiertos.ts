@@ -1,6 +1,6 @@
-import { gte } from 'drizzle-orm';
+import { and, eq, gte, isNotNull } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
-import { diaAbierto } from '@/db/schema';
+import { classSession, diaAbierto } from '@/db/schema';
 import type { BookingRules } from './rules';
 import { addDays } from './time';
 
@@ -21,4 +21,18 @@ export function diasQueVe(today: string, rules: Pick<BookingRules, 'abreDias'>, 
   const ventana = Array.from({ length: rules.abreDias + 1 }, (_, i) => addDays(today, i));
   const hasta = ventana.at(-1)!;
   return [...ventana, ...[...abiertos].filter((d) => d > hasta).sort()];
+}
+
+/**
+ * Los días que la alumna ve antes de su día, de `desde` en adelante: los que abrió el equipo (`diasAbiertos`) y los que traen
+ * una clase abierta sola en pie (F1, `abierta_sola_at`). Solo para listar días de la alumna (cambiar de clase, Mis clases):
+ * nunca para decidir si una clase se reserva, que es de cada clase (`claseVisible`). De un día con una clase sola, solo se
+ * ve esa clase.
+ */
+export async function diasQueVeAntes(db: DbOrTx, desde: string): Promise<Set<string>> {
+  const solas = await db
+    .selectDistinct({ fecha: classSession.localDate })
+    .from(classSession)
+    .where(and(gte(classSession.localDate, desde), isNotNull(classSession.abiertaSolaAt), eq(classSession.status, 'programada')));
+  return new Set([...(await diasAbiertos(db, desde)), ...solas.map((r) => r.fecha)]);
 }

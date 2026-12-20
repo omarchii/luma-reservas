@@ -46,7 +46,8 @@ type FieldProps = Omit<React.ComponentProps<'input'>, 'id'> & { id: string; labe
 /** Etiqueta, campo y, si lo hay, su error debajo (lo anuncia el lector de pantalla). */
 export function AField({ id, label, icon, error, ...input }: FieldProps) {
   return (
-    <div className="flex min-w-0 flex-col gap-2">
+    // `data-campo`: Tus datos le cambia el aire entre rótulo, campo y aviso cuando hay avisos (`.gl-err .campo`).
+    <div data-campo="" className="flex min-w-0 flex-col gap-2">
       <ALabel htmlFor={id} icon={icon}>
         {label}
       </ALabel>

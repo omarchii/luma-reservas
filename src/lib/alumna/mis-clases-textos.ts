@@ -194,6 +194,22 @@ function rangoCorto(from: string, to: string): string {
 /** Las fechas de una pausa aceptada que todavía no empieza: «Del 14 al 18 de diciembre.» (Mis clases). */
 const pausaFechas = (from: string, to: string) => `${capitalizar(rangoCorto(from, to))}.`;
 
+/** Del 21 al 25 dic, el 21 dic, o del 30 dic al 3 ene: las fechas cortas del renglón de la pausa (crítica 1, C9). */
+function rangoDiaMes(from: string, to: string): string {
+  if (from === to) return `el ${dayMonth(from)}`;
+  return from.slice(0, 7) === to.slice(0, 7) ? `del ${Number(from.slice(8))} al ${dayMonth(to)}` : `del ${dayMonth(from)} al ${dayMonth(to)}`;
+}
+
+/**
+ * La pausa aceptada en un solo renglón de celular y tableta (crítica 1, C9; `.gm-pz` de mas-3e-m.css). `fechas` va en
+ * negritas. Todavía no empieza: «Pausa del 21 al 25 dic»; ya corre: «En pausa. Sigue el 19 dic». Un solo día y el cruce
+ * de mes, sin dibujo, con el mismo estilo (aprobado por texto el 2026-12-15).
+ */
+export function pausaRenglon(p: { from: string; to: string; sigue: string }, today: string): { antes: string; fechas: string } {
+  if (p.from > today) return { antes: 'Pausa ', fechas: rangoDiaMes(p.from, p.to) };
+  return { antes: 'En pausa. ', fechas: `Sigue el ${dayMonth(p.sigue)}` };
+}
+
 /**
  * Una pausa aceptada que todavía no empieza (decidido por el usuario el 2026-12-04, revisión C3): hoy sus días sí corren
  * y sí puede reservar, así que no se dice «En pausa». En Congelar, en el boleto de Paquetes y en Mis clases van solo las
@@ -237,19 +253,18 @@ export function usadaTexto(p: { from: string; to: string; quitada: boolean }): s
 
 /**
  * La ventana de «Quitar la pausa» (H6). `venceSiQuita` lo da el servidor antes de confirmar. En todos los anchos (4c,
- * quinta página, grupos 16 a 18), la pausa haya empezado o no: la fecha nueva en la etiqueta y abajo, con su copo, solo
- * lo que no se deshace, en un renglón.
+ * quinta página, grupos 16 a 18): la fecha nueva en la etiqueta y abajo, con su copo, solo lo que no se deshace, en un
+ * renglón. Si todavía no empieza (`empieza`, su primer día; crítica 1, aprobado el 2026-12-15), la etiqueta dice cuándo
+ * se pausa y una tarjeta dice cuándo vencerá («Tu paquete vencerá el…», pedido por el usuario el 2026-12-15), sin
+ * renglón de apoyo. Las dos con «No, dejarla» (crítica 1, respuesta al choque 4).
  */
-export function quitarTextos(venceSiQuita: string) {
-  return {
-    eyebrow: `Vencerá el ${diaMesLargo(venceSiQuita)}`,
-    title: '¿Quitamos la pausa?',
-    nota: 'Ya no podrás congelarlo otra vez.',
-    confirm: 'Quitar la pausa',
-    ocupado: 'Quitando la pausa…',
-    keep: 'Dejarla como está',
-    error: 'No pudimos quitar la pausa. Inténtalo de nuevo.',
-  };
+export function quitarTextos(venceSiQuita: string, empieza: string | null = null) {
+  const comun = { title: '¿Quitamos la pausa?', confirm: 'Quitar la pausa', ocupado: 'Quitando la pausa…', keep: 'No, dejarla', error: 'No pudimos quitar la pausa. Inténtalo de nuevo.' };
+  // Crítica 1 (`m-pau-q`): la pausa todavía no empieza. Sin renglón de apoyo; lo que pasa va en su tarjeta.
+  if (empieza) {
+    return { eyebrow: `Se pausa el ${dayMonth(empieza)}`, ...comun, nota: null, tarjeta: { antes: 'Tu paquete vencerá el ', fecha: diaMesLargo(venceSiQuita) } };
+  }
+  return { eyebrow: `Vencerá el ${diaMesLargo(venceSiQuita)}`, ...comun, nota: 'Ya no podrás congelarlo otra vez.', tarjeta: null };
 }
 
 /**

@@ -2,13 +2,14 @@ import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { asc, eq } from 'drizzle-orm';
 import type { Db } from '@/db';
-import { auditLog, creditMovement, packageType, sale, setting, student, studentPackage } from '@/db/schema';
+import { auditLog, creditMovement, packageType, sale, saleLine, setting, student, studentPackage } from '@/db/schema';
 import { MIENTRAS_LO_VEIAS } from '@/lib/ajustes/marca';
 import { loadPlans, trialPrice } from '@/lib/alumna/precios';
 import { SEED_PACKAGE_TYPES } from '@/lib/booking/seed-data';
 import { SIN_PERMISO, type Equipo } from '@/lib/equipo/acceso';
 import * as paquetes from '@/lib/equipo/paquetes';
-import { MUESTRA_NO_RECOMENDADA, MUESTRA_UNA_CLASE, NOMBRE_REPETIDO, NOMBRE_REPETIDO_FUERA, NO_PAQUETE, SIN_PRECIO, type LecturaPaquetes, type PaqueteAjuste } from '@/lib/equipo/paquetes';
+import { MUESTRA_NO_RECOMENDADA, MUESTRA_NO_SE_ELIMINA, MUESTRA_UNA_CLASE, NOMBRE_REPETIDO, NOMBRE_REPETIDO_FUERA, NO_PAQUETE, SIN_PRECIO, type LecturaPaquetes, type PaqueteAjuste } from '@/lib/equipo/paquetes';
+import { VENDIDO_MIENTRAS } from '@/lib/panel/ajustes/paquetes';
 import { PAQUETE_CAMBIO, PRECIO_CAMBIO, paqueteSchema, venderPaquete, type PaqueteAVender } from '@/lib/equipo/ventas';
 import { DEFAULT_LEGAL_TEXTS, LEGAL_TEXTS_KEY } from '@/lib/legal/texts';
 import { at, makeStudent, makeStudio } from './helpers/booking';
@@ -35,6 +36,7 @@ const leerPaquetes = red(paquetes.leerPaquetes);
 const crearPaquete = red(paquetes.crearPaquete);
 const cambiarPaquete = red(paquetes.cambiarPaquete);
 const ponerALaVenta = red(paquetes.ponerALaVenta);
+const eliminarPaquete = red(paquetes.eliminarPaquete);
 afterEach(() => {
   for (const m of mensajes.splice(0)) expect(m).not.toMatch(A_LA_ALUMNA);
 });
@@ -359,5 +361,110 @@ describe('la vigencia en los Términos', () => {
     expect((await cambiarPaquete(db, g, { ...hoja(doce), vigenciaDias: 45 }, NOW)).enTextos).toEqual([]);
     const otra = de(await leerPaquetes(db, g, NOW), '12 clases');
     expect((await cambiarPaquete(db, g, { ...hoja(otra), vigenciaDias: 60 }, NOW)).enTextos).toEqual([{ documento: 'terminos', seccion: 'Paquetes', dice: 'de 45 días' }]);
+  });
+});
+
+describe('se vendió alguna vez (crítica 1, F5): de eso depende «Eliminar»', () => {
+  it('el nuevo no; el vendido sí, también cuando ya venció y nadie lo tiene', async () => {
+    const { id } = await crearPaquete(db, g, NUEVO, NOW);
+    expect((await leerPaquetes(db, g, NOW)).paquetes.find((p) => p.id === id)).toMatchObject({ seVendio: false, alumnas: 0 });
+    const ana = await makeStudent(db, 'Ana');
+    await vender(r, ana, '3', 60000);
+    expect(de(await leerPaquetes(db, g, NOW), '3 clases')).toMatchObject({ seVendio: true, alumnas: 1 });
+    await db.update(studentPackage).set({ startsOn: '2025-12-02', expiresOn: '2026-01-01' }).where(eq(studentPackage.studentId, ana));
+    expect(de(await leerPaquetes(db, g, NOW), '3 clases')).toMatchObject({ seVendio: true, alumnas: 0 });
+    expect(de(await leerPaquetes(db, g, NOW), '12 clases').seVendio).toBe(false);
+  });
+});
+
+describe('eliminar un paquete (crítica 1, F5)', () => {
+  it('uno que nunca se vendió se borra, con su renglón en la bitácora; si era el recomendado, ya no queda ninguno', async () => {
+    const { id } = await crearPaquete(db, g, { ...NUEVO, recomendado: true }, NOW);
+    const l = await eliminarPaquete(db, g, { id }, NOW);
+    expect(l.paquetes.map((p) => p.nombre)).not.toContain('Promo');
+    expect(l.paquetes.some((p) => p.recomendado)).toBe(false);
+    expect(await db.select().from(packageType).where(eq(packageType.id, id))).toEqual([]);
+    expect(await bitacora('paquete.eliminar')).toEqual(['Eliminó el paquete Promo']);
+    for (const s of await todaLaBitacora()) expect(s).not.toMatch(A_LA_ALUMNA);
+  });
+
+  it('uno que ya se vendió no se borra, aunque ya no se venda', async () => {
+    const ana = await makeStudent(db, 'Ana');
+    await vender(r, ana, '3', 60000);
+    const tres = de(await leerPaquetes(db, g, NOW), '3 clases');
+    await ponerALaVenta(db, g, { id: tres.id, aLaVenta: false, marca: tres.marca }, NOW);
+    await expect(eliminarPaquete(db, g, { id: tres.id }, NOW)).rejects.toThrow(VENDIDO_MIENTRAS);
+    expect(await db.select().from(packageType).where(eq(packageType.id, tres.id))).toHaveLength(1);
+    expect(await bitacora('paquete.eliminar')).toEqual([]);
+  });
+
+  it('uno que está en una venta sin paquete entregado (una compra en línea abierta) tampoco: el texto de hoy, no el error de la base (3a)', async () => {
+    const { id } = await crearPaquete(db, g, NUEVO, NOW);
+    const [t] = await db.select().from(packageType).where(eq(packageType.id, id));
+    const ana = await makeStudent(db, 'Ana');
+    const ventaId = randomUUID();
+    await db.transaction(async (tx) => {
+      await tx.insert(sale).values({
+        id: ventaId, studentId: ana, channel: 'en_linea', status: 'abierta', listTotalCents: t.priceCents, discountCents: 0, totalCents: t.priceCents,
+        cortesia: false, expiresAt: new Date(NOW.getTime() + 30 * 60_000), createdAt: NOW,
+      });
+      await tx.insert(saleLine).values({
+        saleId: ventaId, position: 1, kind: 'paquete', packageTypeId: t.id, name: t.name, classes: t.classes, validityDays: t.validityDays,
+        isTrial: t.isTrial, listPriceCents: t.priceCents, discountCents: 0, totalCents: t.priceCents, cortesia: false,
+      });
+    });
+    // La hoja ya no ofrece «Eliminar» (`puedeEliminar`), y el servidor tampoco borra.
+    expect(de(await leerPaquetes(db, g, NOW), 'Promo').seVendio).toBe(true);
+    await expect(eliminarPaquete(db, g, { id }, NOW)).rejects.toThrow(VENDIDO_MIENTRAS);
+    expect(await db.select().from(packageType).where(eq(packageType.id, id))).toHaveLength(1);
+    expect(await bitacora('paquete.eliminar')).toEqual([]);
+  });
+
+  it('la clase muestra nunca, aunque nadie la haya tomado; Recepción no elimina; uno que ya no existe, su texto', async () => {
+    const muestra = (await leerPaquetes(db, g, NOW)).paquetes.find((p) => p.muestra)!;
+    expect(muestra.seVendio).toBe(false);
+    await expect(eliminarPaquete(db, g, { id: muestra.id }, NOW)).rejects.toThrow(MUESTRA_NO_SE_ELIMINA);
+    const { id } = await crearPaquete(db, g, NUEVO, NOW);
+    await expect(eliminarPaquete(db, r, { id }, NOW)).rejects.toThrow(SIN_PERMISO);
+    await eliminarPaquete(db, g, { id }, NOW);
+    await expect(eliminarPaquete(db, g, { id }, NOW)).rejects.toThrow(NO_PAQUETE);
+    await expect(eliminarPaquete(db, g, { id: 'no-es-un-id' }, NOW)).rejects.toThrow(NO_PAQUETE);
+    expect(await db.select().from(packageType)).toHaveLength(4);
+  });
+});
+
+describe('volver a vender desde la hoja: guarda lo cambiado y lo pone a la venta en un solo paso (crítica 1, F5)', () => {
+  const fuera = async () => {
+    const p = de(await leerPaquetes(db, g, NOW), '3 clases');
+    return de(await ponerALaVenta(db, g, { id: p.id, aLaVenta: false, marca: p.marca }, NOW), '3 clases');
+  };
+
+  it('con otro precio: a la venta y con ese precio; la bitácora dice las dos cosas', async () => {
+    const p = await fuera();
+    const l = await cambiarPaquete(db, g, { ...hoja(p), precioCents: 65000, aLaVenta: true }, NOW);
+    expect(de(l, '3 clases')).toMatchObject({ aLaVenta: true, precioCents: 65000 });
+    expect(await bitacora('paquete.a_la_venta')).toEqual(['Volvió a vender 3 clases']);
+    expect(await bitacora('paquete.cambiar')).toHaveLength(1);
+    expect((await bitacora('paquete.cambiar'))[0]).toMatch(/^Cambió 3 clases: el precio de /);
+  });
+
+  it('sin nada distinto, solo vuelve a venderse', async () => {
+    const p = await fuera();
+    const l = await cambiarPaquete(db, g, { ...hoja(p), aLaVenta: true }, NOW);
+    expect(de(l, '3 clases').aLaVenta).toBe(true);
+    expect(await bitacora('paquete.cambiar')).toEqual([]);
+    expect(await bitacora('paquete.a_la_venta')).toEqual(['Volvió a vender 3 clases']);
+  });
+
+  it('con la marca de antes choca y no pone nada a la venta', async () => {
+    const p = await fuera();
+    await expect(cambiarPaquete(db, g, { ...hoja(p), marca: 'vieja', aLaVenta: true }, NOW)).rejects.toMatchObject({ code: 'conflict' });
+    expect(de(await leerPaquetes(db, g, NOW), '3 clases').aLaVenta).toBe(false);
+  });
+
+  it('a uno que ya se vende no le hace nada de más', async () => {
+    const p = de(await leerPaquetes(db, g, NOW), '3 clases');
+    await cambiarPaquete(db, g, { ...hoja(p), aLaVenta: true }, NOW);
+    expect(await bitacora('paquete.a_la_venta')).toEqual([]);
   });
 });

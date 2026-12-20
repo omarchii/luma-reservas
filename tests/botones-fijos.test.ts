@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { medirBotones, vigilarHoja, type Medidas } from '@/lib/panel/botones-fijos';
-import { pxDelTeclado } from '@/lib/panel/teclado';
+import { pxDelTeclado } from '@/lib/teclado';
 
 const ABAJO = 28;
 /** Sin fijar: los 28 de abajo los pone la hoja. */

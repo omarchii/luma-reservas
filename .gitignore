@@ -63,3 +63,6 @@ next-env.d.ts
 
 # Prueba de fidelidad de la vista previa (pnpm fidelidad): la web armada y las capturas
 /fidelidad/
+
+# libfaketime que baja la CI (scripts/e2e-hora/libfaketime.sh)
+/.faketime/

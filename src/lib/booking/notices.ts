@@ -35,12 +35,15 @@ export type ClassLabel = { when: string; time: string; coach: string };
 const diaYHora = (date: string, time: string) => `${diaConNumero(date)} a ${laHora(time)}`;
 
 /**
- * Lo que el equipo escribió en «Qué les decimos» al cancelar una clase o cerrar un día, al final del aviso y en un solo
- * renglón: los saltos de línea y demás caracteres de control quedan en un espacio, para que se lea igual en la campana, en
- * el push y en el correo (que lo escapa, `email/layout.ts`). Sin mensaje, el aviso queda como siempre.
+ * Lo que el equipo escribió en «Qué les decimos» al cancelar una clase o cerrar un día, en un solo renglón: los saltos de
+ * línea y demás caracteres de control quedan en un espacio, para que se lea igual en la campana, en el push y en el correo
+ * (que lo escapa). null si no escribió nada. Lo usan el aviso y sus datos para el correo (`class-cancel.ts`).
  */
+export const mensajeDelEstudio = (mensaje?: string): string | null => mensaje?.replace(/[\s\p{Cc}]+/gu, ' ').trim() || null;
+
+/** Al final del aviso: «… Mensaje del estudio: …». Sin mensaje, el aviso queda como siempre. */
 const conMensaje = (body: string, mensaje?: string) => {
-  const m = mensaje?.replace(/[\s\p{Cc}]+/gu, ' ').trim();
+  const m = mensajeDelEstudio(mensaje);
   return m ? `${body} Mensaje del estudio: ${m}` : body;
 };
 
@@ -75,6 +78,10 @@ export function avisoReglaDe(key: string): AvisoRegla | null {
 }
 
 export const notices = {
+  /**
+   * Solo cuando reserva el estudio por ella (panel, llegada con aviso): lo que reserva ella ya está en Mis clases y no
+   * va a la campana (G4 de la crítica 1, aprobado el 2026-12-15).
+   */
   reservaHecha: (bookingId: string, c: ClassLabel, reformerNumber: number): Notice => ({
     kind: 'reserva_hecha',
     title: 'Reserva confirmada',
@@ -82,10 +89,13 @@ export const notices = {
     href: '/mis-clases',
     dedupeKey: `reserva:${bookingId}`,
   }),
-  /** Con `porElEstudio`, la cambió el equipo desde el panel («Reservar por una alumna»; casos de Fable del panel, 2). */
-  reservaCambiada: (bookingId: string, c: ClassLabel, reformerNumber: number, now: Date, porElEstudio = false): Notice => ({
+  /**
+   * Cuando el estudio le cambia la reserva (otra clase u otro reformer). «Cambiaste tu reserva», lo que cambiaba ella, ya no
+   * existe (G4): ya está en Mis clases. La `0028` borra los viejos.
+   */
+  reservaCambiada: (bookingId: string, c: ClassLabel, reformerNumber: number, now: Date): Notice => ({
     kind: 'reserva_cambiada',
-    title: porElEstudio ? 'El estudio cambió tu reserva' : 'Cambiaste tu reserva',
+    title: 'El estudio cambió tu reserva',
     body: `${c.when} con ${c.coach} · Reformer ${reformerNumber}`,
     href: '/mis-clases',
     dedupeKey: `cambio:${bookingId}:${now.getTime()}`,

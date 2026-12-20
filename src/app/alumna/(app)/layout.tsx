@@ -1,30 +1,38 @@
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { PonerseAlDia } from '@/components/alumna/al-dia';
-import { AvisoTrasTextos } from '@/components/alumna/aviso-tras-textos';
+import { AvisoAlLlegar, AvisoTrasTextos } from '@/components/alumna/aviso-tras-textos';
+import { AvisosAlAbrir } from '@/components/alumna/avisos/avisos-al-abrir';
 import { AvisosProvider } from '@/components/alumna/avisos/avisos-contexto';
 import { PushSync } from '@/components/alumna/avisos/push-sync';
 import { MetaLograda } from '@/components/alumna/camino/meta-lograda';
 import { OfertaAviso } from '@/components/alumna/espera/oferta-aviso';
 import { PuntoOfertas } from '@/components/alumna/espera/punto';
 import { RastroAlumna } from '@/components/alumna/rastro';
+import { TeRegalamos } from '@/components/alumna/regalo/te-regalamos';
 import { GestoRegresar } from '@/components/alumna/regresar-gesto';
+import { HojaYaEntraste } from '@/components/alumna/hoja-ya-entraste';
 import { RefreshAlumnaSession } from '@/components/alumna/refresh-session';
 import { SaldoCard } from '@/components/alumna/saldo-card';
 import { AlumnaShell } from '@/components/alumna/shell';
 import { db } from '@/db';
 import { metaEspera } from '@/lib/alumna/espera-textos';
+import { cortesiasSinVer } from '@/lib/alumna/cortesia';
 import { coachViews } from '@/lib/alumna/horario';
 import { ALUMNA_PATH_HEADER } from '@/lib/alumna/host';
+import { hojaYaEntraste } from '@/lib/alumna/contrasena-base';
+import { AVISO_CONTRASENA } from '@/lib/alumna/contrasena-textos';
 import { TERMS_URL } from '@/lib/alumna/legal';
 import { pendingGoal } from '@/lib/alumna/metas';
+import type { Regalo } from '@/lib/alumna/regalo-texto';
 import { errorSummary } from '@/lib/alumna/safe-log';
 import { safeReturn } from '@/lib/alumna/safe-return';
 import { loadSaldoCardHoy } from '@/lib/alumna/saldo-hoy';
-import { getAlumna } from '@/lib/alumna/session';
+import { getAlumna, getAlumnaYSesion } from '@/lib/alumna/session';
 import { rutaATextos } from '@/lib/alumna/textos-ruta';
 import { unreadCount } from '@/lib/avisos/bandeja';
 import { pushPublicKey } from '@/lib/avisos/vapid';
+import { studioDate } from '@/lib/booking/time';
 import { ofertasDeLaCarga } from './ofertas-de-la-carga';
 
 /**
@@ -42,6 +50,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         {children}
         {/* El horario sin cuenta también dice «Hoy»: se pone al día al volver y a la medianoche (5a, F12). */}
         <PonerseAlDia />
+        {/* La misma pieza que con sesión (misma `key`): si la sesión se cerró en otro aparato con la hoja abierta, la hoja
+            se queda y dice «No pudimos guardarla…» en vez de irse con el armazón. */}
+        <HojaYaEntraste key="ya-entraste" modo={null} email="" />
       </>
     );
   if (alumna.firstTime) {
@@ -57,6 +68,16 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     redirect(rutaATextos((await headers()).get(ALUMNA_PATH_HEADER)));
   }
   const now = new Date();
+  // «Ya entraste» (plan del fondo, opción A, 2026-12-16): entró con código y le toca la hoja de la contraseña; sube aquí,
+  // en la página a la que iba, mientras dure su pase. Va antes que todo: con ella, «Se liberó tu lugar», la meta (y el
+  // regalo) esperan a que la cierre. La sesión ya se leyó (getAlumna, la misma lectura). Si la lectura falla, sin hoja.
+  const sessionId = (await getAlumnaYSesion())?.sessionId;
+  const leyendoYaEntraste = sessionId
+    ? hojaYaEntraste(db, { sessionId, alumnaId: alumna.id }).catch((err: unknown) => {
+        console.error('[alumna] no se pudo leer la hoja de «Ya entraste»:', errorSummary(err));
+        return null;
+      })
+    : null;
   const [saldo, unread, ofertas] = await Promise.all([
     loadSaldoCardHoy(alumna.id),
     unreadCount(db, alumna.id),
@@ -65,12 +86,23 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   ]);
   // La meta por celebrar (H12). Corre en todas las pantallas: si falla, la página sale sin la ventana. Con un lugar
   // liberado en pie, espera (primero el lugar, después la meta): ni se lee ni se anota como vista.
-  const meta = metaEspera(ofertas, now.getTime())
+  const yaEntraste = await leyendoYaEntraste;
+  const oferta = metaEspera(ofertas, now.getTime());
+  const meta = yaEntraste || oferta
     ? null
     : await pendingGoal(db, alumna.id).catch((err: unknown) => {
         console.error('[alumna] no se pudo leer la meta por celebrar:', errorSummary(err));
         return null;
       });
+  // El regalo del estudio (G1): después de «Ya entraste», del lugar liberado y de la meta. Si sale una de esas, espera a otra
+  // apertura: ni se lee ni se anota como visto. Si la lectura falla, la página sale sin la hoja.
+  const regalos: Regalo[] =
+    yaEntraste || oferta || meta
+      ? []
+      : await cortesiasSinVer(db, alumna.id, studioDate(now)).catch((err: unknown) => {
+          console.error('[alumna] no se pudo leer el regalo:', errorSummary(err));
+          return [];
+        });
   const metaCoach = meta?.clase ? ((await coachViews(db, [meta.clase.coachId]).catch(() => []))[0] ?? null) : null;
   return (
     <>
@@ -89,13 +121,22 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             {children}
             {/* «Gracias, Sofía. Ya puedes seguir.» al volver de aceptar los textos (textos6, estado `listo`). */}
             <AvisoTrasTextos />
-            <OfertaAviso ofertas={ofertas} ahora={now.toISOString()} />
+            {/* «Listo: ya tienes contraseña.» o «Listo: contraseña cambiada.» al guardar en la hoja de «Ya entraste». */}
+            <AvisoAlLlegar clave={AVISO_CONTRASENA} marca="contrasena" />
+            <OfertaAviso ofertas={yaEntraste ? [] : ofertas} ahora={now.toISOString()} />
             {/* Sus lugares en pie, para el punto de «Mis clases» (4c). */}
             <PuntoOfertas ofertas={ofertas} ahora={now.toISOString()} />
             {meta ? <MetaLograda key={meta.n} meta={meta} coach={metaCoach} /> : null}
+            {/* «Te regalamos clases» (G1), una vez por regalo. */}
+            {regalos.length > 0 ? <TeRegalamos key={regalos.map((r) => r.saleId).join()} regalos={regalos} /> : null}
+            {/* «¿Te recordamos tus clases?» la primera vez que la abre desde su inicio (C10). Si sale otra hoja (el lugar
+                liberado, la meta o el regalo: primero el regalo, `DIBUJO-l` §4), otro día. */}
+            <AvisosAlAbrir otraHoja={oferta || !!meta || regalos.length > 0 || !!yaEntraste} />
           </AlumnaShell>
         </GestoRegresar>
       </AvisosProvider>
+      {/* Siempre puesta y fuera del armazón: se queda abierta aunque el armazón deje de mandarla o se vaya (sesión cerrada). */}
+      <HojaYaEntraste key="ya-entraste" modo={yaEntraste} email={alumna.email} />
     </>
   );
 }

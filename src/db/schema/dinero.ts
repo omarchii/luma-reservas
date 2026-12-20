@@ -520,3 +520,20 @@ export const simulatedCharge = pgTable(
     check('simulated_charge_amount_check', sql`${t.amountCents} > 0`),
   ],
 );
+
+/**
+ * Las cortesías que la alumna ya vio (0028; la hoja «Te regalamos clases», primera crítica de la alumna, G1). Desde el 3a
+ * se ligan a `sale`: las ventas del 2 se copian con su mismo id (A3). La llave nueva la escribe A4 al final de la
+ * migración; mientras tanto la revisa `cortesia_vista_de_su_venta()`. Es solo de agregar (sus disparadores de la 0028);
+ * marcarla otra vez choca con la llave (se agrega con «on conflict do nothing»). `seen_at` sin default: lo pone el
+ * servicio con su `now`. Sin cascada.
+ */
+export const cortesiaVista = pgTable('cortesia_vista', {
+  saleId: uuid('sale_id')
+    .primaryKey()
+    .references(() => sale.id, { onDelete: 'restrict' }),
+  studentId: text('student_id')
+    .notNull()
+    .references(() => student.id, { onDelete: 'restrict' }),
+  seenAt: ts('seen_at').notNull(),
+});

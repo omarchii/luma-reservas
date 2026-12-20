@@ -6,13 +6,14 @@ import { Fragment, useLayoutEffect, useRef, useState, type CSSProperties, type R
 import { CoachAvatar } from '@/components/alumna/coach-avatar';
 import { vozLlena } from '@/lib/alumna/espera-textos';
 import type { ClassView, CoachView } from '@/lib/alumna/horario';
-import { DIAS } from '@/lib/alumna/fechas';
+import { DIAS, abreDiaTexto } from '@/lib/alumna/fechas';
 import { timeLabel, weekdayOf } from '@/lib/booking/time';
 import { cn } from '@/lib/utils';
+import { zoomDe } from '@/lib/zoom';
 import type { Semana, SemanaCol } from './semanas';
 
 /** La primera columna es de las horas: 30 px en celular y 64 en computadora; luego un día por columna. */
-const COLS = 'grid items-center gap-1.5 [grid-template-columns:30px_repeat(var(--n),minmax(0,1fr))] lg:gap-2 lg:[grid-template-columns:64px_repeat(var(--n),minmax(0,1fr))]';
+const COLS = 'grid items-center gap-1.5 [grid-template-columns:30px_repeat(var(--n),minmax(0,1fr))] lg:gap-x-[calc(8px*var(--ge,1))] lg:gap-y-[calc(8px*var(--gh,1))] lg:[grid-template-columns:calc(64px*var(--ge,1))_repeat(var(--n),minmax(0,1fr))]';
 /*
  * D-31 (ELECCIONES-2E §11, `mas-e5.css` `.pcw-c.e5-k`): la celda tiene dos formas. La del celular (número en Young Serif de
  * 16 px, punto del último debajo, raya de la llena y solo el ícono en tus clases) va en celular y, en computadora, cuando la
@@ -20,7 +21,7 @@ const COLS = 'grid items-center gap-1.5 [grid-template-columns:30px_repeat(var(-
  * son las palabras (variante de globals.css, por el ancho del cuadro). Lo que no cambia con el ancho (el contorno de la
  * elegida, el carbón al pasar el cursor) sigue en `lg:`.
  */
-const CELDA = '@container group/celda flex h-11 flex-col items-center justify-center gap-[3px] rounded-[12px] font-heading text-base leading-none lg:sem-pal:flex-row lg:sem-pal:gap-1.5 lg:sem-pal:font-sans lg:sem-pal:text-[13px] lg:sem-pal:whitespace-nowrap';
+const CELDA = '@container group/celda flex h-11 flex-col lg:h-[calc(44px*var(--gh,1))] items-center justify-center gap-[3px] rounded-[12px] font-heading text-base leading-none lg:sem-pal:flex-row lg:sem-pal:gap-1.5 lg:sem-pal:font-sans lg:sem-pal:text-[13px] lg:sem-pal:whitespace-nowrap';
 /** Lo que solo lleva la forma del celular: el número, la raya y el punto gris. */
 const NUM = 'lg:sem-pal:hidden';
 /** Las palabras de computadora. */
@@ -102,8 +103,10 @@ function useIconosQueCaben(semana: RefObject<HTMLElement | null>) {
       if (getComputedStyle(palabra).display === 'none') return celda.removeAttribute('data-apretada');
       const estilo = getComputedStyle(celda);
       const contorno = estilo.boxShadow.includes('inset') ? 1.5 : 0;
-      // El ancho del ícono es el que tiene en su estilo, también escondido (14 px; 5 el punto de «Último»).
-      const necesita = palabra.getBoundingClientRect().width + (parseFloat(estilo.columnGap) || 0) + parseFloat(getComputedStyle(icono).width) + 2 * (contorno + AIRE);
+      // El ancho del ícono es el que tiene en su estilo, también escondido (14 px; 5 el punto de «Último»). Lo de
+      // `getComputedStyle` y las constantes van sin el zoom del monitor grande: se multiplican por él (crítica 1, PC3).
+      const z = zoomDe(celda);
+      const necesita = palabra.getBoundingClientRect().width + ((parseFloat(estilo.columnGap) || 0) + parseFloat(getComputedStyle(icono).width) + 2 * (contorno + AIRE)) * z;
       celda.toggleAttribute('data-apretada', celda.getBoundingClientRect().width < necesita - 0.05);
     };
     celdas.forEach(mide);
@@ -146,7 +149,7 @@ function CoachCelda({ coaches, dimmed }: { coaches: CoachView[]; dimmed: boolean
     <span ref={celda} className={cn('flex min-w-0 flex-col items-center gap-0.5', dimmed && 'opacity-[.26]')}>
       <span className="flex">
         {coaches.slice(0, 2).map((c, i) => (
-          <CoachAvatar key={c.id} coach={c} size="s" className={cn(i > 0 && '-ml-3 shadow-[0_0_0_2px_var(--a-card)]')} />
+          <CoachAvatar key={c.id} coach={c} size="s" className={cn(i > 0 && '-ml-3 shadow-[0_0_0_2px_var(--a-card)]', 'lg:h-[calc(40px*var(--gh,1))] lg:w-[calc(30px*var(--gh,1))]')} />
         ))}
       </span>
       <small className="relative max-w-full truncate text-center text-[10px] leading-[1.2] text-(--a-txt2) lg:text-xs lg:leading-normal">
@@ -193,7 +196,7 @@ function Celda({
   verbo: string;
   lista: boolean;
 }) {
-  if (!c || !col.dia) return <span aria-hidden className="h-11" />;
+  if (!c || !col.dia) return <span aria-hidden className="h-11 lg:h-[calc(44px*var(--gh,1))]" />;
   const nombre = `${col.dia.title}, ${timeLabel(c.time)}${quien ? ` con ${quien.short}` : ''}`;
   if (coach !== null && c.coachId !== coach && c.state !== 'mia') {
     return (
@@ -307,6 +310,48 @@ function Celda({
   );
 }
 
+/**
+ * «Abre…» en la columna de un día que todavía no abre (crítica 1, 2b; `.gm-ab` de mas-3e-m.css): una sola vez, del alto del
+ * primer turno (la fila de la coach y sus horas), al centro y en dos renglones; la tarde queda vacía. 11 px en celular y 13
+ * en computadora, el día en carbón y 500. «mañana» solo si la columna mide 42 o más (a 360 mide 38 y «mañana», 41): si no,
+ * el día. El nombre del día solo si la columna mide 38 o más (el más ancho, «dom 20», mide 37,4 en Outfit 500 de 11 px; a
+ * 360 y a 390 con 7 días la columna mide unos 32 y 36): si no, solo el número («Abre 20»; crítica 1, aprobado el
+ * 2026-12-15). Tiene su lugar fijo en la rejilla: las celdas de los demás días se acomodan solas alrededor.
+ */
+function AbreCelda({ col, columna, filas, abreDias, today }: { col: SemanaCol; columna: number; filas: number; abreDias: number; today: string }) {
+  const t = abreDiaTexto(col.date, abreDias, today);
+  const DIA = 'font-medium text-ink';
+  // El lector oye siempre el día completo («jue 17»), aunque a lo angosto se vea solo el número.
+  const dia = (
+    <>
+      <span aria-hidden>
+        <span className="@max-[38px]:hidden">{t.nombre} </span>
+        {t.num}
+      </span>
+      <span className="sr-only">{t.dia}</span>
+    </>
+  );
+  return (
+    <span
+      className="@container flex min-w-0 flex-col items-center justify-center gap-[3px] self-center text-[11px] leading-[1.15] whitespace-nowrap text-(--a-txt2) lg:text-[13px]"
+      style={{ gridColumn: columna, gridRow: `1 / span ${filas}` }}
+    >
+      <span>Abre</span>
+      {t.manana ? (
+        <>
+          <b className={cn(DIA, '@max-[42px]:hidden')}>mañana</b>
+          <b className={cn(DIA, 'hidden @max-[42px]:inline')}>{dia}</b>
+        </>
+      ) : (
+        <b className={DIA}>
+          <span className="lg:hidden">{dia}</span>
+          <span className="hidden lg:inline">{t.diaPc}</span>
+        </b>
+      )}
+    </span>
+  );
+}
+
 type Props = {
   semana: Semana;
   coaches: CoachView[];
@@ -316,12 +361,14 @@ type Props = {
   /** Lo que dice cada clase que se puede tocar: «Reservar», o «Elegir» al cambiar de clase (2026-12-05). */
   verbo?: string;
   abreDias: number;
+  /** Hoy en Cancún: para decir «Abre mañana». */
+  today: string;
   /** La clase llena se toca y abre su lista de espera, con las marcas de su lista (2e-espera). */
   lista: boolean;
 };
 
 /** Una semana del cuadro (`cuadroCel` y `cuadroPc` de mas-2c.js): días arriba, la coach de cada turno y las horas a un lado. */
-export function WeekGrid({ semana, coaches, coach, href, selectedId, verbo = 'Reservar', abreDias, lista }: Props) {
+export function WeekGrid({ semana, coaches, coach, href, selectedId, verbo = 'Reservar', abreDias, today, lista }: Props) {
   const { cols } = semana;
   const cuadro = useRef<HTMLElement>(null);
   useIconosQueCaben(cuadro);
@@ -331,27 +378,16 @@ export function WeekGrid({ semana, coaches, coach, href, selectedId, verbo = 'Re
   const turnos = (['manana', 'tarde'] as const)
     .map((t) => ({ t, horas: [...new Set(todas.filter((c) => c.turno === t).map((c) => c.time))].sort() }))
     .filter((x) => x.horas.length > 0);
-  const gris = todas.some((x) => x.state === 'paso' || x.state === 'cerrada');
-  const falta = semana.falta ? `Los días que faltan se abren ${abreDias} ${abreDias === 1 ? 'día' : 'días'} antes de cada clase.` : '';
-  // 2e-espera: la frase de la lista y la leyenda de sus clases (`notaSem` y `.e2-ley` de mas-2e.js). Con una ofrecida y
-  // otra donde espera en la misma semana, los dos renglones: primero el de su lugar.
-  const suya = lista ? todas.filter((c) => c.state === 'llena' && c.lista) : [];
-  const ley = [
-    ...(suya.some((c) => c.lista === 'ofrecida') ? [{ Icon: Ticket, texto: 'Tu lugar te espera' }] : []),
-    ...(suya.some((c) => c.lista === 'esperando') ? [{ Icon: Users, texto: 'Estás en la lista de espera' }] : []),
-  ];
-  const notaListaCel = lista ? 'La raya es una clase llena: tócala para anotarte en la lista de espera. ' : '';
-  const notaListaPc = lista ? 'Toca una clase llena para anotarte en su lista de espera. ' : '';
-  // La explicación de los números: la del celular; en computadora con la forma del celular, sin su primera frase (`NOTA_NUM`).
-  const notaNum = `El número dice cuántos lugares quedan; con punto, es el último. ${notaListaCel}${gris ? 'Con un punto gris, ya pasó o ya cerró. ' : ''}${falta}`.trim();
-  const notaPc = `${notaListaPc}${falta}`.trim();
+  // C4 (crítica 1): sin textos abajo; cada celda se entiende sola y su nombre lo oye el lector. 2b: cuándo abre cada día va
+  // en su columna, en el primer turno; ahí sus celdas no se pintan.
+  const abre = (ti: number, d: SemanaCol) => ti === 0 && d.fuera;
   return (
     // D-31: el cuadro es el contenedor `sem` y lleva su número de días: con eso globals.css decide si van números o palabras.
     <section
       ref={cuadro}
       aria-label="Las clases de la semana"
       data-dias={cols.length}
-      className="@container/sem flex flex-col gap-2.5 rounded-[24px] border border-transparent bg-(--a-card) p-3 shadow-(--a-card-shadow) lg:gap-3 lg:px-4 lg:py-5"
+      className="@container/sem flex flex-col gap-2.5 rounded-[24px] border border-transparent bg-(--a-card) p-3 shadow-(--a-card-shadow) lg:gap-[calc(12px*var(--gh,1))] lg:px-[calc(16px*var(--ge,1))] lg:py-[calc(20px*var(--gh,1))]"
     >
       <div className={COLS} style={style}>
         <span />
@@ -371,7 +407,9 @@ export function WeekGrid({ semana, coaches, coach, href, selectedId, verbo = 'Re
           {ti > 0 ? <div aria-hidden className="h-px bg-(--a-hair)" /> : null}
           <div className={COLS} style={style}>
             <span />
+            {cols.map((d, i) => (abre(ti, d) ? <AbreCelda key={`abre-${d.date}`} col={d} columna={i + 2} filas={horas.length + 1} abreDias={abreDias} today={today} /> : null))}
             {cols.map((d) => {
+              if (abre(ti, d)) return null;
               const ids = [...new Set((d.dia?.classes ?? []).filter((c) => c.turno === t).map((c) => c.coachId))];
               const quienes = ids.map((id) => byId.get(id)).filter((c): c is CoachView => !!c);
               return <CoachCelda key={d.date} coaches={quienes} dimmed={coach !== null && !ids.includes(coach)} />;
@@ -380,6 +418,7 @@ export function WeekGrid({ semana, coaches, coach, href, selectedId, verbo = 'Re
               <Fragment key={time}>
                 <HoraCelda time={time} />
                 {cols.map((d) => {
+                  if (abre(ti, d)) return null;
                   const c = d.dia?.classes.find((x) => x.time === time);
                   return <Celda key={d.date} col={d} c={c} quien={c ? byId.get(c.coachId) : undefined} coach={coach} href={href} selected={!!c && c.id === selectedId} verbo={verbo} lista={lista} />;
                 })}
@@ -388,23 +427,6 @@ export function WeekGrid({ semana, coaches, coach, href, selectedId, verbo = 'Re
           </div>
         </Fragment>
       ))}
-      {/* La raya de abajo: siempre con la forma del celular; con palabras, solo si hay nota. */}
-      <div aria-hidden className={cn('h-px bg-(--a-hair)', !notaPc && 'lg:sem-pal:hidden')} />
-      {ley.length > 0 ? (
-        // `.e2-ley`: letra de 12 px en carbón, ícono de 14 con trazo 2 y 6 px después de cada renglón. En computadora con la
-        // forma del celular (`.e5-ley`): letra de 14, 6 px entre renglones y sin margen al final.
-        <div className="mb-1.5 flex flex-col gap-1.5 lg:mb-0 lg:sem-pal:hidden">
-          {ley.map(({ Icon, texto }) => (
-            <p key={texto} className="flex items-center gap-1.5 text-xs leading-[1.4] text-ink lg:text-sm">
-              <Icon aria-hidden className="size-3.5 shrink-0" strokeWidth={2} />
-              {texto}
-            </p>
-          ))}
-        </div>
-      ) : null}
-      <p className="text-xs leading-[1.4] text-(--a-txt2) lg:hidden">{`Toca una clase para apartar tu lugar. ${notaNum}`}</p>
-      <p className="hidden text-sm text-(--a-txt2) lg:sem-num:block">{notaNum}</p>
-      {notaPc ? <p className="hidden text-sm text-(--a-txt2) lg:sem-pal:block">{notaPc}</p> : null}
     </section>
   );
 }

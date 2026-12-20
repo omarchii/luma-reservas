@@ -4,8 +4,10 @@ import { ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { createContext, use, useLayoutEffect, useState } from 'react';
+import { ANCHO_PAGINA } from '@/components/kit/ancho-pagina';
 import { estaEnSuCuenta, migasDe } from '@/lib/panel/donde-estas';
 import type { PermissionKey } from '@/lib/permissions/catalog';
+import { cn } from '@/lib/utils';
 import { alTocarMiga, migasEnPantalla, useHijaEnPantalla } from './hija-abierta';
 
 /**
@@ -52,8 +54,10 @@ export function Breadcrumbs({ permissions }: { permissions: ReadonlySet<Permissi
   if (migas.length === 0 || !estaEnSuCuenta(pathname, permissions)) return null;
   // El renglón mide 18 (12 × 1.5) y queda a 4 del título, como el dibujo (bloque 11, punto 10; `.k-mig-pro .mig`). La liga
   // conserva su área de 24 con un ::before que sobresale 3 arriba y 3 abajo, sin empujar el renglón.
+  // Con el tope de la página (`ANCHO_PAGINA`, crítica 1, F4): en el dibujo va dentro de `.d-pg` (libre-d.js:76), así que pasado
+  // el tope se centra con el título; antes de él no cambia nada.
   return (
-    <nav aria-label="Dónde estás" className="mb-1 hidden text-xs leading-normal font-semibold tracking-[.2em] text-muted-ink uppercase lg:block">
+    <nav aria-label="Dónde estás" className={cn(ANCHO_PAGINA, 'mb-1 hidden text-xs leading-normal font-semibold tracking-[.2em] text-muted-ink uppercase lg:block')}>
       <ol className="flex flex-wrap items-center gap-1.5">
         {migas.map((m, i) =>
           m.href ? (

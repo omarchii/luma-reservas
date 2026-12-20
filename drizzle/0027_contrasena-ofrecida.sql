@@ -1,0 +1,1 @@
+ALTER TABLE "student" ADD COLUMN "password_offered_at" timestamp with time zone;

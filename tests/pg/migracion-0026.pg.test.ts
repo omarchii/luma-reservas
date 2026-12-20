@@ -1,11 +1,12 @@
 // tests/pg/migracion-0026.pg.test.ts
-import { rmSync } from 'node:fs';
+import { readFileSync, rmSync } from 'node:fs';
+import path from 'node:path';
 import { sql } from 'drizzle-orm';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { closeDb, createDb, type Db } from '@/db';
 import { pistaSiQuedanSinPuesto } from '@/lib/puestos/sin-puesto';
-import { CARPETA_MIGRACIONES, carpetaAntesDe, migracionesDelDiario } from '../helpers/migraciones';
+import { CARPETA_MIGRACIONES, carpetaAntesDe } from '../helpers/migraciones';
 import { startRealPostgres } from './helpers';
 
 /*
@@ -21,6 +22,9 @@ import { startRealPostgres } from './helpers';
  * migración aparte (o una versión nueva del paquete lo cambiara), quedarían la tabla `puesto`, la anotación de la 0024,
  * los puestos cambiados y diez migraciones más anotadas, y ese caso fallaría.
  */
+
+/** Cuántas migraciones hay en la carpeta de verdad: migrar hasta el final corre también las que vinieron después de la 0026. */
+const TODAS = (JSON.parse(readFileSync(path.join(CARPETA_MIGRACIONES, 'meta', '_journal.json'), 'utf-8')) as { entries: unknown[] }).entries.length;
 
 let ctx: Awaited<ReturnType<typeof startRealPostgres>>;
 let hasta0025: string;
@@ -148,7 +152,7 @@ describe('aplicar la 0026 sobre una base hasta la 0025', () => {
     await db.execute(sql`update "user" set role = 'coach' where id = 'zoe'`);
     await migrate(db, { migrationsFolder: CARPETA_MIGRACIONES });
     expect(await tieneLaRegla(db)).toBe(true);
-    expect(await migracionesAplicadas(db)).toBe(migracionesDelDiario());
+    expect(await migracionesAplicadas(db)).toBe(TODAS);
   });
 
   it('sin cuentas sin puesto entra (Soporte sin puesto no cuenta) y desde ahí la regla frena', async () => {
@@ -187,7 +191,7 @@ describe('el despliegue de verdad: de la 0015 (producción) a la 0026 de un tir�
     expect(await migracionesAplicadas(db)).toBe(16);
   });
 
-  it('con los tres puestos de antes (y Soporte con cualquiera) entran las once y la regla queda puesta', async () => {
+  it('con los tres puestos de antes (y Soporte con cualquiera) entran todas y la regla queda puesta', async () => {
     const db = await baseHasta0015('prod_todas_con_puesto');
     await cuenta(db, { id: 'gaby', role: 'duena' });
     await cuenta(db, { id: 'cami', role: 'coach' });
@@ -198,7 +202,7 @@ describe('el despliegue de verdad: de la 0015 (producción) a la 0026 de un tir�
 
     expect(await tieneLaRegla(db)).toBe(true);
     expect(await existeLaTabla(db, 'puesto')).toBe(true);
-    expect(await migracionesAplicadas(db)).toBe(migracionesDelDiario());
+    expect(await migracionesAplicadas(db)).toBe(TODAS);
     // La 0024 pone duena a Soporte y no le quita el puesto a nadie más.
     expect(await cuentas(db)).toEqual([
       { id: 'cami', role: 'coach', support: false },

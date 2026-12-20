@@ -37,7 +37,7 @@ describe('Paquetes mientras carga (bloque 14, E1; `p14eForma`, p14-e.js:16-30)',
 
 describe('El lápiz de la tabla (bloque 14, E2; p14-e.css:12)', () => {
   const p: PaqueteAjuste = {
-    id: 'b', nombre: '8 clases', subtitulo: '', precioCents: 100000, clases: 8, vigenciaDias: 30, recomendado: false, muestra: false, aLaVenta: true, orden: 1, alumnas: 0, marca: 'm',
+    id: 'b', nombre: '8 clases', subtitulo: '', precioCents: 100000, clases: 8, vigenciaDias: 30, recomendado: false, muestra: false, aLaVenta: true, orden: 1, alumnas: 0, seVendio: false, marca: 'm',
   };
   it('de 16 con trazo 1.8, dentro del botón de 40', () => {
     const html = renderToStaticMarkup(<PaquetesVista lectura={{ paquetes: [p], puedeCambiar: true }} conTerminos={false} />);

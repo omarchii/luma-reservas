@@ -9,6 +9,11 @@ import { makeStudent } from '../helpers/booking';
 import { startRealPostgres } from './helpers';
 
 vi.mock('server-only', () => ({}));
+// Estas pruebas miden que dos vueltas a la vez no repitan un correo, no la vigencia: aquí todo aviso sirve una hora más.
+vi.mock('@/lib/avisos/vigencia', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/avisos/vigencia')>()),
+  deliverableUntil: async (_db: unknown, _n: unknown, now: Date) => new Date(now.getTime() + 3_600_000),
+}));
 const { BATCH, deliverPending } = await import('@/lib/avisos/entrega');
 
 let ctx: Awaited<ReturnType<typeof startRealPostgres>>;
@@ -35,12 +40,15 @@ function slowEmail() {
   return { sent, deps };
 }
 
-/** `n` alumnas nuevas, cada una con su «No se pudo pausar» en la bandeja. Devuelve sus ids. */
+/**
+ * `n` alumnas nuevas, cada una con «El estudio canceló tu clase» en la bandeja (sale siempre por correo; desde la crítica
+ * del panel, F8, la pausa ya no). Devuelve sus ids.
+ */
 async function pendingNotices(n: number, label: string): Promise<string[]> {
   const ids: string[] = [];
   for (let i = 0; i < n; i++) {
     const s = await makeStudent(ctx.db, `${label} ${i}`);
-    await notifyStudent(ctx.db, s, notices.pausaNoAceptada(randomUUID()));
+    await notifyStudent(ctx.db, s, notices.claseCancelada(randomUUID(), { when: 'Mié 25 nov · 6:00 PM', time: '6:00 PM', coach: 'Gaby' }));
     ids.push(s);
   }
   return ids;

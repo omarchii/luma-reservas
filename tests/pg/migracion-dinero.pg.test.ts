@@ -674,4 +674,32 @@ describe('B6: las ventas del 2 se congelan antes de copiarse (A4)', () => {
     expect(await cuenta(db, 'sale')).toBe(2);
     expect((await db.execute<{ n: number }>(sql`select count(*)::int as n from sale where student_id = 'nueva'`)).rows[0].n).toBe(1);
   });
+
+  it('cortesia_vista queda ligada a sale: la vista del 2 se queda y una cortesía nueva de sale se marca', async () => {
+    const db = await baseCon('cortesia_sale', antes);
+    const muestra = await tipoDel2(db, 'muestra', 'Clase muestra', 15000, 1, true);
+    await alumnaDel2(db, 'bea', 'Bea', 'Ruiz');
+    const p = randomUUID();
+    const v = randomUUID();
+    await paqueteDel2(db, { id: p, alumna: 'bea', tipo: muestra, nombre: 'Clase muestra', clases: 1, desde: '2026-11-22', hasta: '2026-12-21' });
+    await ventaDel2(db, { id: v, paquete: p, alumna: 'bea', total: 0, lista: 15000, cortesia: true, vendio: 'gaby', hora: '2026-11-22T16:00:00Z', pagos: [] });
+    await db.execute(sql`insert into cortesia_vista (sale_id, student_id, seen_at) values (${v}, 'bea', now())`);
+    await migrate(db, { migrationsFolder: CARPETA_MIGRACIONES });
+    const llave = await db.execute<{ t: string }>(sql`select confrelid::regclass::text as t from pg_constraint where conname = 'cortesia_vista_sale_id_sale_id_fk'`);
+    expect(llave.rows).toEqual([{ t: 'sale' }]);
+    const funcion = await db.execute<{ src: string }>(sql`select prosrc as src from pg_proc where proname = 'cortesia_vista_de_su_venta'`);
+    expect(funcion.rows[0].src).not.toContain('package_sale');
+    expect(await cuenta(db, 'cortesia_vista')).toBe(1);
+    const nueva = randomUUID();
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`
+        insert into sale (id, student_id, channel, status, list_total_cents, discount_cents, total_cents, cortesia, created_at, paid_at)
+        values (${nueva}, 'bea', 'caja', 'pagada', 15000, 15000, 0, true, now(), now())`);
+      await tx.execute(sql`
+        insert into sale_line (sale_id, position, kind, package_type_id, name, classes, validity_days, is_trial, list_price_cents, discount_cents, total_cents, cortesia)
+        values (${nueva}, 1, 'paquete', ${muestra}, 'Clase muestra', 1, 30, true, 15000, 15000, 0, true)`);
+    });
+    await db.execute(sql`insert into cortesia_vista (sale_id, student_id, seen_at) values (${nueva}, 'bea', now())`);
+    expect(await cuenta(db, 'cortesia_vista')).toBe(2);
+  });
 });

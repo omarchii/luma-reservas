@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { ET } from '@/components/alumna/et';
 import { prefersReducedMotion } from '@/lib/breakpoints';
 import { cn } from '@/lib/utils';
+import { zoomDe } from '@/lib/zoom';
 
 /** La sección cuyo título ya pasó esta altura (px desde arriba) es la que se está leyendo. */
 const LINEA = 120;
@@ -26,7 +27,11 @@ export function IndicePoliticas({ secciones, className }: { secciones: { id: str
       cuadro = 0;
       if (fijado.current) return setActual(fijado.current);
       let id = lista[0];
-      for (const x of lista) if ((document.getElementById(x)?.getBoundingClientRect().top ?? Infinity) <= LINEA) id = x;
+      // LINEA va en px del marco: en monitor grande se multiplica por su zoom (crítica 1, PC3).
+      for (const x of lista) {
+        const e = document.getElementById(x);
+        if ((e?.getBoundingClientRect().top ?? Infinity) <= LINEA * (e ? zoomDe(e) : 1)) id = x;
+      }
       const alFinal = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
       setActual(alFinal ? lista[lista.length - 1] : id);
     };

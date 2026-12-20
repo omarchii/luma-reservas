@@ -16,7 +16,7 @@ type Props = {
  */
 export function AlumnaShell({ alumna, pass, children }: Props) {
   return (
-    <div data-alumna-shell className="min-h-dvh bg-background lg:grid lg:max-[1200px]:grid-cols-[76px_minmax(0,1fr)] min-[1200px]:grid-cols-[232px_minmax(0,1fr)]">
+    <div data-alumna-shell className="min-h-(--a-alto) bg-background lg:grid lg:max-[1200px]:grid-cols-[76px_minmax(0,1fr)] min-[1200px]:grid-cols-[232px_minmax(0,1fr)]">
       <SideMenu alumna={alumna} pass={pass} />
       <div className="relative min-w-0">
         <main className="pb-(--a-bottom)">{children}</main>
@@ -28,17 +28,17 @@ export function AlumnaShell({ alumna, pass, children }: Props) {
 
 /** La columna derecha en computadora: su ancho (en la rejilla) y su aire (a los lados y entre piezas). */
 const RAIL = {
-  normal: { rejilla: 'lg:grid-cols-[minmax(0,1fr)_372px]', aire: 'lg:px-8' },
-  siempre: { rejilla: 'lg:grid-cols-[minmax(0,1fr)_280px]', aire: 'lg:gap-5 lg:px-6' },
+  normal: { rejilla: 'lg:grid-cols-[minmax(0,1fr)_calc(372px*var(--ge,1))]', aire: 'lg:px-[calc(32px*var(--ge,1))]' },
+  siempre: { rejilla: 'lg:grid-cols-[minmax(0,1fr)_calc(280px*var(--ge,1))]', aire: 'lg:gap-5 lg:px-[calc(24px*var(--ge,1))]' },
   'menu-angosto': {
-    rejilla: 'lg:max-[1200px]:grid-cols-[minmax(0,1fr)_280px] min-[1200px]:grid-cols-[minmax(0,1fr)_372px]',
-    aire: 'lg:max-[1200px]:gap-5 lg:max-[1200px]:px-6 min-[1200px]:px-8',
+    rejilla: 'lg:max-[1200px]:grid-cols-[minmax(0,1fr)_280px] min-[1200px]:grid-cols-[minmax(0,1fr)_calc(372px*var(--ge,1))]',
+    aire: 'lg:max-[1200px]:gap-5 lg:max-[1200px]:px-6 min-[1200px]:px-[calc(32px*var(--ge,1))]',
   },
 } as const;
 
 /**
  * El contenido de una pantalla con cuenta (`.pc-hoja` del diseño): al centro y, si la hay, la columna derecha de
- * 372 px (280 si es compacta) con una línea fina a su izquierda. En celular, uno abajo del otro. Nada crece con el monitor: tope de 1208, lo que queda a 1440 junto al menú de 232 (el dibujo a 1440 llega a la orilla).
+ * 372 px (280 si es compacta) con una línea fina a su izquierda. En celular, uno abajo del otro. Tope de 1208 hasta 2079 px; en monitor grande se ensancha con --ge (crítica 1, PC3, alumna.css). 1208 es lo que queda a 1440 junto al menú de 232 (el dibujo a 1440 llega a la orilla).
  * La columna del centro va `relative`: el aviso de «Listo» (`AvisoListo`) toma de ella su centro. `data-aviso-columna` la
  * señala para el aviso que pone el armazón («Gracias, Sofía…», `AvisoTrasTextos`).
  */
@@ -68,8 +68,8 @@ export function AppColumns({
   const Rail = soloRailEnCelular ? 'section' : 'aside';
   const r = RAIL[railCompacto ?? 'normal'];
   return (
-    <div className={cn('mx-auto w-full max-w-[1208px] lg:grid lg:min-h-dvh', rail ? r.rejilla : null)}>
-      <div data-aviso-columna className={cn('relative min-w-0 flex-col gap-6 px-5 pt-[calc(env(safe-area-inset-top)+20px)] pb-8 lg:flex lg:px-10 lg:pt-11 lg:pb-16', soloRailEnCelular ? 'hidden' : 'flex')}>{children}</div>
+    <div className={cn('mx-auto w-full max-w-[calc(1208px*var(--ge,1))] lg:grid lg:min-h-(--a-alto)', rail ? r.rejilla : null)}>
+      <div data-aviso-columna className={cn('relative min-w-0 flex-col gap-6 px-5 pt-[calc(env(safe-area-inset-top)+20px)] pb-8 lg:flex lg:gap-[calc(24px*var(--gh,1))] lg:px-[calc(40px*var(--ge,1))] lg:pt-11 lg:pb-16', soloRailEnCelular ? 'hidden' : 'flex')}>{children}</div>
       {rail ? (
         <Rail
           aria-label={railLabel}

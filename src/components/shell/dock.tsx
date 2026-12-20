@@ -36,12 +36,11 @@ export function Dock({ permissions, person }: { permissions: ReadonlySet<Permiss
 
   return (
     <>
-      {/* Se esconde en .36 s (libre-d.css:258-261): lo que se va entero dura lo del dibujo, excepción escrita en
-          DESIGN_RULES §6, «Movimiento» (respuesta 1 de las dudas de la 3d). Con el foco adentro vuelve (:260). */}
+      {/* Se esconde en .42 s con la curva pareja (--e-barra; crítica 1 de la alumna, C3: «la del panel lleva lo mismo»). Con el foco adentro vuelve. */}
       <nav
         aria-label="Secciones"
         className={cn(
-          'fixed inset-x-3 bottom-(--dock-b) z-30 flex h-[4.25rem] rounded-full bg-white/86 p-1.5 shadow-[0_0_0_1px_var(--line),0_12px_30px_-14px_rgba(70,48,24,.3)] backdrop-blur-[14px] focus-within:translate-y-0 motion-safe:transition-[translate,opacity] motion-safe:duration-[360ms] motion-safe:ease-(--e-ui) lg:hidden',
+          'fixed inset-x-3 bottom-(--dock-b) z-30 flex h-[4.25rem] rounded-full bg-white/86 p-1.5 shadow-[0_0_0_1px_var(--line),0_12px_30px_-14px_rgba(70,48,24,.3)] backdrop-blur-[14px] focus-within:translate-y-0 motion-safe:transition-[translate,opacity] motion-safe:duration-[420ms] motion-safe:ease-(--e-barra) lg:hidden',
           escondida && 'translate-y-[calc(100%+1.75rem)]',
         )}
       >

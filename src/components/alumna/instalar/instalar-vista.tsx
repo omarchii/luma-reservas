@@ -8,10 +8,10 @@ import { AButtonError } from '@/components/alumna/button-error';
 import { ADesplegable } from '@/components/alumna/desplegable';
 import { ET } from '@/components/alumna/et';
 import { ANotice } from '@/components/alumna/notice';
-import { AYUDA_ABIERTA, NoAparece, PasosLista, pasosDe, type Paso } from '@/components/alumna/reservar/pon-luma';
+import { AYUDA_ABIERTA, NoAparece, PasosIphone, PasosLista, pasosDeAndroid, type Paso } from '@/components/alumna/reservar/pon-luma';
 import { aTextLink } from '@/components/alumna/text-link';
 import { INSTALADA_MQ, estaInstalada } from '@/lib/alumna/instalada';
-import { EVENTO_INSTALABLE, installLead, instalarCaso, type InstalarCaso, type InstallDevice } from '@/lib/alumna/instalar';
+import { EVENTO_INSTALABLE, installLead, instalarCaso, type InstalarCaso, type IphoneDevice } from '@/lib/alumna/instalar';
 import { cn } from '@/lib/utils';
 
 /** Lo que guarda `CAPTURA_INSTALAR` (src/lib/alumna/instalar.ts). */
@@ -29,11 +29,14 @@ function suscribir(cambio: () => void) {
   };
 }
 
-/** El caso, afinado en el navegador: ya instalada si se abrió desde el inicio o si acaba de instalarla. */
+/**
+ * El caso, afinado en el navegador: ya instalada si se abrió desde el inicio o si acaba de instalarla, y el iPad, que el
+ * servidor no distingue de una Mac (aquí sí: su pantalla se toca).
+ */
 function useCaso(inicial: InstalarCaso): InstalarCaso {
   return useSyncExternalStore(
     suscribir,
-    () => instalarCaso(navigator.userAgent, estaInstalada() || w().__lumaInstalada === true),
+    () => instalarCaso(navigator.userAgent, estaInstalada() || w().__lumaInstalada === true, navigator.maxTouchPoints),
     () => inicial,
   );
 }
@@ -124,10 +127,10 @@ async function instalar() {
   }
 }
 
-function EnIPhone({ device, liga }: { device: InstallDevice; liga: string }) {
+function EnIPhone({ device, liga }: { device: IphoneDevice; liga: string }) {
   return (
     <div className="flex flex-col gap-4">
-      <PasosLista pasos={pasosDe(device)} />
+      <PasosIphone device={device} />
       <ANotice>{FIN}</ANotice>
       <NoAparece />
       {/* Ayuda a la vista: no se puede saber con certeza desde qué app la abrió. */}
@@ -169,7 +172,7 @@ function AndroidConBoton() {
 function AndroidPasos() {
   return (
     <div className="flex flex-col gap-4">
-      <PasosLista pasos={pasosDe('android')} />
+      <PasosLista pasos={pasosDeAndroid()} />
       <ANotice>{FIN}</ANotice>
     </div>
   );
@@ -229,11 +232,13 @@ export function InstalarVista({ inicial, liga, host, qr }: { inicial: InstalarCa
 
   const lead = caso === 'ya' ? null : caso === 'otra-app' ? 'Primero ábrela en Safari' : caso === 'android' && boton ? 'En Android · 1 toque' : installLead(caso);
   return (
-    // Con ancho máximo: también la abren una tableta Android acostada o la app instalada en computadora (caso `ya`).
-    <main className="mx-auto flex w-full max-w-[560px] flex-col gap-4 px-5 pt-2 pb-10">
+    // Con ancho máximo: también la abren una tableta Android acostada o la app instalada en computadora (caso `ya`). El iPad
+    // (`data-ipad`, solo por aparato: la tableta Android sigue como estaba) lleva el contenido de 512 a 128 de la orilla
+    // (`l-ipa-768`); `page.tsx` alinea la marca con él.
+    <main data-ipad={caso === 'ipad' ? '' : undefined} className="mx-auto flex w-full max-w-[560px] flex-col gap-4 px-5 pt-2 pb-10 min-[600px]:max-lg:data-ipad:max-w-[512px] min-[600px]:max-lg:data-ipad:px-0">
       <div className="flex flex-col gap-1.5">
         {lead ? <p className={ET}>{lead}</p> : null}
-        <h1 className="font-heading text-[30px] leading-[1.1] tracking-[-0.025em]">Pon LÜMA en tu inicio.</h1>
+        <h1 className="font-heading text-(length:--a-l-h1) leading-[1.1] tracking-[-0.025em]">Pon LÜMA en tu inicio.</h1>
       </div>
       {caso === 'ya' ? <YaInstalada /> : caso === 'otra-app' ? <EnOtraApp liga={liga} /> : caso === 'android' ? boton ? <AndroidConBoton /> : <AndroidPasos /> : <EnIPhone device={caso} liga={liga} />}
     </main>

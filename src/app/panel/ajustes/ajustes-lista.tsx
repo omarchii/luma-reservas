@@ -1,6 +1,7 @@
 'use client';
 
 import { Globe } from 'lucide-react';
+import { AnchoPagina } from '@/components/kit/ancho-pagina';
 import { RenglonLiga } from '@/components/kit/renglon-liga';
 import { usePublish } from '@/components/publish/publish-provider';
 import { NAV_ICONS } from '@/components/shell/nav-icons';
@@ -28,7 +29,7 @@ export function AjustesLista({ grupos, porRevisar }: { grupos: GrupoVisible[]; p
   const { view } = usePublish();
   const cuentas = { porRevisar, porPublicar: view.count };
   return (
-    <div className="mx-auto w-full max-w-[1280px]">
+    <AnchoPagina>
       {/* libre-d.css:30-33,55-57: 16 de aire en celular (.d-cu), h1 con -.025em, alto de renglón 1.1 y 4 arriba. */}
       <header className={cn('mb-4 lg:mb-6', ENTRA)}>
         <p className={ETIQUETA}>El estudio</p>
@@ -74,7 +75,7 @@ export function AjustesLista({ grupos, porRevisar }: { grupos: GrupoVisible[]; p
           </section>
         ))}
       </div>
-    </div>
+    </AnchoPagina>
   );
 }
 

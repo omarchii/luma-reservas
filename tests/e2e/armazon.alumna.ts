@@ -43,6 +43,9 @@ test.describe('El armazón', () => {
       await expect(barra).toHaveCSS('border-radius', /^(\d{3,}|[\d.]+e\+\d+)px$/);
       await expect(barra).toHaveCSS('background-color', /^(rgba\(255, 255, 255, 0\.86\)|oklab\(0\.999\d* [-\d.e]+ [-\d.e]+ \/ 0\.86\))$/);
       await expect(barra).toHaveCSS('backdrop-filter', 'blur(14px)');
+      // C3 (crítica 1): pareja, 0.42 s.
+      await expect(barra).toHaveCSS('transition-duration', '0.42s');
+      await expect(barra).toHaveCSS('transition-timing-function', 'cubic-bezier(0.4, 0, 0.2, 1)');
       // Los botones: 56 de alto (68 − 6 − 6), el de la página en arena.
       const activa = barra.getByRole('link', { name: 'Cuenta' });
       expect((await activa.boundingBox())!.height).toBe(56);

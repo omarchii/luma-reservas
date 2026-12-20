@@ -1,6 +1,7 @@
 'use client';
 
 import type { CSSProperties } from 'react';
+import { AnchoPagina } from '@/components/kit/ancho-pagina';
 import { PageHead } from '@/components/kit/page-head';
 import { studioInstant } from '@/lib/booking/time';
 import { longDate } from '@/lib/dates';
@@ -25,7 +26,7 @@ export function PermisoSalud({ inicial }: { inicial: Salud }) {
   const texto = g.texto;
   const dia = /^\d{4}-\d{2}-\d{2}/.exec(texto.version)?.[0];
   return (
-    <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-4 lg:gap-6">
+    <AnchoPagina className="flex flex-col gap-4 lg:gap-6">
       <div className="rise flex flex-col gap-4">
         <PageHead eyebrow="Textos legales" eyebrowPhoneOnly title={texto.titulo} />
         {dia ? <p className="-mt-2 text-sm text-muted-ink lg:hidden">Última actualización: {longDate(studioInstant(dia, '12:00'))}</p> : null}
@@ -45,6 +46,6 @@ export function PermisoSalud({ inicial }: { inicial: Salud }) {
         />
       </div>
       <HojaQueTanto open={g.hoja} onOpenChange={g.setHoja} documento="permisoSalud" bajoTitulo={texto.titulo} tipo={g.tipo} onTipo={g.setTipo} onGuardar={g.guardar} />
-    </div>
+    </AnchoPagina>
   );
 }

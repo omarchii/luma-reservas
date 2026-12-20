@@ -52,7 +52,7 @@ export function AvisosPagina({ vista, elegir, cabeceraElegir }: { vista: 'bandej
             <p className={cn(ET, 'hidden lg:block')}>
               <CuentaMigas et="Avisos" regresa={{ href: '/cuenta', nombre: 'Cuenta' }} />
             </p>
-            <h1 className="font-heading text-[30px] leading-[1.1] tracking-[-0.025em] lg:text-[40px]">Tus avisos</h1>
+            <h1 className="font-heading text-(length:--a-l-h1) leading-[1.1] tracking-[-0.025em] lg:text-[40px]">Tus avisos</h1>
           </div>
           <CampanaPc pagina={lista} />
         </header>

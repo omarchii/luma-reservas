@@ -13,7 +13,6 @@ const prod = {
   PUBLISH_PROVIDER: 'github',
   GITHUB_TOKEN_PUBLICAR: 'tok',
   GITHUB_REPO: 'dueno/luma-web',
-  CORREO_DESARROLLADOR: 'x@y.mx',
   PHOTO_STORAGE: 'r2',
   R2_ACCOUNT_ID: '0123456789abcdef0123456789abcdef',
   R2_ACCESS_KEY_ID: 'b',
@@ -74,11 +73,6 @@ describe('checkEnv (al arrancar)', () => {
     expect(() => checkEnv({ ...prod, PUBLISH_PROVIDER: 'simulado' })).toThrow('PUBLISH_PROVIDER=simulado no se permite en producción');
   });
 
-  it('en producción pide el correo para avisos técnicos', () => {
-    const { CORREO_DESARROLLADOR: _, ...sin } = prod;
-    expect(() => checkEnv(sin)).toThrow('Falta CORREO_DESARROLLADOR');
-  });
-
   it('en producción con R2, R2_ACCOUNT_ID debe ser el Account ID de Cloudflare y no el Token value', () => {
     const tokenValue = 'Zx9_Qw3-Lm7p'.repeat(4) + 'Rt2Vb'; // 53 caracteres, con letras fuera de a-f
     expect(tokenValue).toHaveLength(53);
@@ -95,6 +89,8 @@ describe('checkEnv (al arrancar)', () => {
 
   it('en producción no arranca con el código fijo de las pruebas', () => {
     expect(() => checkEnv({ ...prod, ALUMNA_CODIGO_FIJO: '482917' })).toThrow('ALUMNA_CODIGO_FIJO es solo para pruebas');
+    expect(() => checkEnv({ ...prod, ALUMNA_FILTRADAS_LOCAL: '1' })).toThrow('ALUMNA_FILTRADAS_LOCAL es solo para pruebas');
+    expect(() => checkEnv({ ...prod, E2E: '1' })).toThrow('E2E es solo para pruebas');
   });
 
   it('Google lleva sus dos variables o ninguna', () => {

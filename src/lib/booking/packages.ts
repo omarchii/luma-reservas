@@ -77,9 +77,8 @@ export async function grantPackageTx(
 ): Promise<{ id: string; name: string; classes: number | null; validityDays: number; priceCents: number; isTrial: boolean; visible: boolean }> {
   assertStudio(actor, 'Ese paquete no existe.');
   await lockStudent(tx, input.studentId);
-  // `for key share`: el mismo candado que la FK de `student_package.type_id` toma al insertar, tomado antes. Hoy no cambia
-  // nada; queda para cuando exista borrar tipos de paquete (crítica 1, F5): entonces se esperaría al borrado y daría «Ese
-  // paquete no existe.» en vez de chocar con la FK.
+  // Con `for key share` (el mismo candado que la FK toma al insertar, pero desde aquí): si el paquete se está eliminando, se
+  // espera y luego ya no está («Ese paquete no existe.»), en vez de chocar con la FK al insertar (crítica 1, F5).
   const [type] = await tx.select().from(packageType).where(eq(packageType.key, input.typeKey)).for('key share');
   if (!type) throw new UserFacingError('Ese paquete no existe.');
   const copia: CopiaPaquete = { typeId: type.id, name: type.name, classes: type.classes, validityDays: type.validityDays, isTrial: type.isTrial };

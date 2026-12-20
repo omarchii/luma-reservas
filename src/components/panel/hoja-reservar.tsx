@@ -628,10 +628,17 @@ function ElegirDia({ dias, valor, hoy, alCambiar }: { dias: string[]; valor: str
   // «Hoy» o «Jue 10» (p2-linea.js:341).
   const corto = (d: string) => (d === hoy ? 'Hoy' : dayLabelShort(d).replace(/ \S+$/, ''));
   if (dias.length <= 5) return <Pista label="¿Qué día?" options={dias.map((d) => ({ value: d, label: corto(d) }))} value={valor} onChange={alCambiar} />;
+  return <DiaConFlechas dias={dias} valor={valor} hoy={hoy} alCambiar={alCambiar} />;
+}
+
+/**
+ * El día con sus flechas (lo de `ElegirDia` con más de cinco días; también «Cancelar» del Inicio, crítica 1, F9). En la
+ * orilla la flecha se apaga sin soltar el foco. `className`, para quien lo pone con otra letra (el Inicio, 16).
+ */
+export function DiaConFlechas({ dias, valor, hoy, alCambiar, className }: { dias: string[]; valor: string; hoy: string; alCambiar: (d: string) => void; className?: string }) {
   const i = Math.max(0, dias.indexOf(valor));
-  // En la orilla la flecha se apaga sin soltar el foco.
   return (
-    <div className="flex items-center justify-between gap-2">
+    <div className={cn('flex items-center justify-between gap-2', className)}>
       <Button variant="icono" size="icon" aria-label="El día anterior" disabled={i === 0} focusableWhenDisabled onClick={() => alCambiar(dias[i - 1])}>
         <ChevronLeft aria-hidden />
       </Button>

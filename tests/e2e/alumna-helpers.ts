@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, type Browser, type Locator, type Page, type TestInfo } from '@playwright/test';
 
-import { visit } from './helpers';
+import { visit, type SinContraste } from './helpers';
 
 export { ready, revisarAccesibilidad, visit } from './helpers';
 
@@ -19,22 +19,75 @@ export const CARLA = 'carla@prueba.mx';
 /** ¿Esta prueba corre al ancho de computadora (1024 px o más)? */
 export const esComputadora = (page: Page) => (page.viewportSize()?.width ?? 0) >= 1024;
 
+/**
+ * Para `revisarAccesibilidad(page, undefined, vecinasDelCarrusel(page))`: en celular (menos de 600) las tarjetas de los
+ * lados del carrusel de paquetes van atenuadas a propósito (`a-plan-centro`, alumna.css; usuario, 2026-12-16). Devuelve
+ * la función que `revisarAccesibilidad` llama en cada intento, con las entradas ya terminadas: marca con `data-e2e-atenuada`
+ * las `.a-plan` de opacidad menor que 0.95. Si hay tarjetas pero ninguna al centro (opacidad de 0.95 o más), falla en vez de excluirlas todas.
+ * Desde 600 no se atenúan y no se excluye nada.
+ */
+export const vecinasDelCarrusel = (page: Page): SinContraste =>
+  (page.viewportSize()?.width ?? 0) >= 600
+    ? []
+    : async (pg) => {
+        const { total, atenuadas } = await pg.evaluate(() => {
+          const tarjetas = [...document.querySelectorAll<HTMLElement>('.a-plan')];
+          let n = 0;
+          for (const el of tarjetas) {
+            // Umbral 0.95 y no 1: la del centro llega a 1 solo si queda centrada exacta (el carrusel centra con un scrollLeft fraccional); las vecinas asentadas quedan cerca de 0.78.
+            if (Number(getComputedStyle(el).opacity) < 0.95) {
+              el.setAttribute('data-e2e-atenuada', '');
+              n++;
+            } else el.removeAttribute('data-e2e-atenuada');
+          }
+          return { total: tarjetas.length, atenuadas: n };
+        });
+        if (total > 0 && atenuadas === total) throw new Error('Carrusel de paquetes: ninguna tarjeta al centro (todas con opacidad menor que 0.95); no se excluyen todas del contraste');
+        return ['[data-e2e-atenuada]'];
+      };
+
 /** Un correo distinto por proyecto: las dos corridas (celular y computadora) comparten la base. */
 export const correoDe = (page: Page, nombre: string) => `${nombre}-${esComputadora(page) ? 'compu' : 'cel'}@prueba.mx`;
 
 /**
- * En Entrar: escribe el correo y pide el código. `timeout` es para la primera vez de la corrida (alumna.setup.ts):
+ * En Entrar: escribe el correo y pide el código con la liga «¿Sin contraseña? Entra con un código». `timeout` es para la primera vez de la corrida (alumna.setup.ts):
  * `next dev` compila ahí la acción de mandar el código, y en una máquina de la CI de 2 núcleos tarda más de 5 s.
  */
 export async function pedirCodigo(page: Page, correo: string, timeout?: number) {
   await page.getByLabel('Tu correo').fill(correo);
-  await page.getByRole('button', { name: 'Enviarme un código' }).click();
+  await page.getByRole('button', { name: /Entra con un código$/ }).click();
   await expect(page.getByRole('heading', { name: 'Escribe tu código.' })).toBeVisible({ timeout });
+}
+
+/**
+ * Simula el teclado del celular: achica `visualViewport` y avisa con `resize`, que es lo que escucha `useTeclado`
+ * (Decidido en el plan 14). 336 a 390 × 844 y 291 a 360 × 740, como los dibujos. `pxDelTeclado` solo lee `innerHeight`,
+ * `height` y `scale` (que se queda en 1).
+ */
+export async function conTeclado(page: Page, px: number) {
+  await page.evaluate((alto) => {
+    const v = window.visualViewport;
+    if (!v) throw new Error('Sin visualViewport');
+    const h = window.innerHeight - alto;
+    Object.defineProperty(v, 'height', { configurable: true, get: () => h });
+    v.dispatchEvent(new Event('resize'));
+  }, px);
 }
 
 /** En «Escribe tu código»: al sexto número, entra sola. */
 export async function escribirCodigo(page: Page, codigo = CODIGO) {
   await page.getByLabel('Tu código de 6 números').fill(codigo);
+}
+
+/**
+ * Una cuenta creada en la corrida que vuelve a entrar con código: la primera vez sale «Crea tu contraseña.» (spec §14).
+ * Espera la hoja (nunca «si sale») y la cierra con la ✕; después va a donde iba.
+ */
+export async function cerrarCreaTuContrasena(page: Page) {
+  const hoja = page.getByRole('dialog', { name: 'Crea tu contraseña.' });
+  await expect(hoja).toBeVisible({ timeout: 45_000 });
+  await hoja.getByRole('button', { name: 'Cerrar' }).click();
+  await expect(hoja).toBeHidden();
 }
 
 /** Pide algo con el fetch del navegador (Node no resuelve reservas.localhost en Windows). Antes hay que estar en una página. */
@@ -312,6 +365,17 @@ export const palabrasPartidas = (pieza: Locator) =>
   });
 
 /**
+ * Aire del error de la liga del código (`j-lcod-*`): del borde de abajo de la liga «Entra con un código» al error, y del
+ * error al borde de arriba de «Entrar». El error empieza donde acaba el área de toque de la liga (0) y deja 12 hasta «Entrar».
+ */
+export async function aireDelErrorDeLaLiga(hoja: Locator, error: Locator): Promise<{ liga: number; entrar: number }> {
+  const e = await error.boundingBox();
+  const l = await hoja.getByRole('button', { name: /Entra con un código$/ }).boundingBox();
+  const en = await hoja.getByRole('button', { name: 'Entrar', exact: true }).boundingBox();
+  return { liga: Math.round(e!.y - (l!.y + l!.height)), entrar: Math.round(en!.y - (e!.y + e!.height)) };
+}
+
+/**
  * H15: el aire entre el aviso de un botón que falló y los botones de junto (como `mide-errores.cjs` del diseño).
  * `arriba`: del botón de antes al aviso; `abajo`: del aviso al botón de después. null si junto no hay botón.
  */
@@ -398,7 +462,7 @@ export async function llenarDatos(hoja: Locator) {
   await hoja.getByLabel('Apellido').fill('Solís');
   await hoja.getByLabel('Celular', { exact: true }).fill('9981115530');
   await hoja.getByLabel('Día').fill('14');
-  await hoja.getByLabel('Mes').selectOption('03');
+  await hoja.getByLabel('Mes', { exact: true }).fill('3');
   await hoja.getByLabel('Año').fill('1995');
   await marcarTerminos(hoja);
   await hoja.getByRole('button', { name: 'Continuar' }).click();
@@ -406,21 +470,18 @@ export async function llenarDatos(hoja: Locator) {
 }
 
 /**
- * Termina Conócete con lo mínimo: lo de salud no se salta (lesión y embarazo se contestan y la casilla es obligatoria), así
- * que «No», «No», la casilla y «Continuar»; el contacto de emergencia sí puede ir vacío: «Ahora no» en «Tu contacto».
+ * Termina Conócete con lo mínimo: «No», «No», la casilla y «Guardar» (lo de salud no se salta; el contacto vive en Mis datos).
  */
 export async function terminarConocete(hoja: Locator) {
   await hoja.getByRole('group', { name: '¿Tienes alguna lesión o molestia?' }).getByRole('button', { name: 'No' }).click();
   await hoja.getByRole('group', { name: '¿Estás embarazada?' }).getByRole('button', { name: 'No' }).click();
   await hoja.getByText(/Acepto que LÜMA guarde estos datos para cuidarme/).click({ position: { x: 4, y: 4 } });
-  await hoja.getByRole('button', { name: 'Continuar' }).click();
-  await expect(hoja.getByRole('heading', { name: 'Tu contacto de emergencia.' })).toBeVisible();
-  await hoja.getByRole('button', { name: 'Ahora no', exact: true }).click();
+  await hoja.getByRole('button', { name: /^Guardar/ }).click();
   await expect(hoja.page().getByRole('dialog')).toHaveCount(0);
 }
 
 /**
- * Una alumna nueva con sus datos y Conócete («No», «No», su permiso y sin contacto), ya en la app: en Mis datos, Tu salud
+ * Una alumna nueva con sus datos y Conócete («No», «No» y su permiso), ya en la app: en Mis datos, Tu salud
  * dice «Actualizar». Para las pruebas que cambian sus datos (no tocan a Sofía).
  */
 export async function alumnaLista(page: Page, nombre: string): Promise<string> {

@@ -26,7 +26,7 @@ describe('tokens LÜMA de la P3', () => {
     expect(css).not.toMatch(/#1b4a3e|#f0b54a|data-color=libre/i);
   });
   it('tiene sus curvas (las del panel, la de la alumna y la común) y las cinco duraciones', () => {
-    for (const t of ['e-out', 'e-in', 'e-spring', 'e-glide', 'e-ui', 't-press', 't-fast', 't-base', 't-sheet', 't-slow']) expect(token(t)).toBeTruthy();
+    for (const t of ['e-out', 'e-in', 'e-spring', 'e-glide', 'e-ui', 'e-barra', 't-press', 't-fast', 't-base', 't-sheet', 't-slow']) expect(token(t)).toBeTruthy();
   });
   it('escala la letra por persona', () => {
     expect(css).toMatch(/\[data-letra="grande"\]/);
@@ -93,6 +93,8 @@ describe('capas: lo de la alumna vive en globals.css', () => {
   });
   it('las dos curvas siguen, cada una con su valor', () => {
     expect(token('e-out')).toBe('cubic-bezier(0.22, 1, 0.36, 1)');
+    // La barra de abajo (crítica 1 de la alumna, C3): pareja, para que se alcance a ver irse. Alumna y panel.
+    expect(token('e-barra')).toBe('cubic-bezier(0.4, 0, 0.2, 1)');
     expect(css).toMatch(/--ease-glide:\s*var\(--e-glide\)/);
   });
   it('una sola curva con nombre común: la de la alumna, también en el panel (paso 3)', () => {

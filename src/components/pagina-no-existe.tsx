@@ -12,7 +12,9 @@ import { cn } from '@/lib/utils';
  */
 export function PaginaNoExiste({ ir, tableta = false, children }: { ir: string; tableta?: boolean; children?: ReactNode }) {
   return (
-    <div className="flex min-h-dvh flex-col">
+    // Dentro del marco de la alumna (su 404), el alto de la pantalla sin el zoom del monitor grande (--a-alto, crítica 1,
+    // PC3); en el panel no existe y vale 100dvh.
+    <div className="flex min-h-(--a-alto,100dvh) flex-col">
       {/* `.cab` del dibujo: 72 de alto en celular y 80 en computadora, con la marca en la columna de 1120. */}
       <header className="flex min-h-[calc(env(safe-area-inset-top)+72px)] items-center px-5 pt-[env(safe-area-inset-top)] lg:min-h-20 lg:px-[max(40px,calc((100%-1120px)/2))]">
         <Marca />

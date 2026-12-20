@@ -19,7 +19,8 @@ import { memoryStorage } from '@/lib/photos/storage';
 import { createTestDb } from './helpers/db';
 import { SISTEMA, alumna, at, makeStudent } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
-import { LUNES, claseEn, semanaDePrueba, type Semana } from './helpers/horario';
+import { LUNES, claseEn, de, semanaDePrueba, type Semana } from './helpers/horario';
+import { SON_CUATRO } from '@/lib/equipo/horario';
 import { invariantesReservas } from './helpers/invariantes-reservas';
 
 // Solo para ver qué fechas bloquea el guardado (revisión de calidad de la tarea 12, I2): hace lo mismo que siempre.
@@ -74,10 +75,10 @@ beforeEach(async () => {
 });
 
 const H = (time: string, coachId: string, durationMinutes = 50) => ({ time, coachId, durationMinutes });
-const lunesTarde = (desde: string, coachId: string | null, horas: string[]) => ({ weekday: 0, turno: 'tarde' as const, desde, coachId, horas });
+const lunesTarde = (desde: string, coachId: string | null, horas: string[]) => ({ weekday: 0, turno: 'tarde' as const, desde, horas: coachId ? de(coachId, horas) : [] });
 /** La marca del lunes en la tarde, como la leería la pantalla a esa hora. */
 const marca = async (now = LUNES) => (await horario.leerHorario(db, gerencia, now, { storage })).turnos.find((t) => t.weekday === 0 && t.turno === 'tarde')!.marca;
-const guardar = async (input: ReturnType<typeof lunesTarde> & { durationMinutes?: number }, now = LUNES) =>
+const guardar = async (input: horario.EntradaHorario, now = LUNES) =>
   guardarHorario(db, gerencia, { ...input, marca: await marca(now) }, now);
 /** Las clases de la tarde de esa fecha, en orden («18:00 José», «18:00 cancelada horario»). */
 async function tarde(fecha: string) {
@@ -323,7 +324,7 @@ describe('guardar el horario de un turno', () => {
     // las 6 PM la canceló el equipo. El horario nuevo del miércoles en la tarde es solo 8 PM.
     await cancelarClase(db, gerencia, { classId: (await claseEn(db, '2026-12-16', '18:00')).id }, LUNES);
     const m = (await horario.leerHorario(db, gerencia, LUNES, { storage })).turnos.find((t) => t.weekday === 2 && t.turno === 'tarde')!.marca;
-    const r = await guardarHorario(db, gerencia, { weekday: 2, turno: 'tarde', desde: '2026-12-16', coachId: s.jose, horas: ['20:00'], marca: m }, LUNES);
+    const r = await guardarHorario(db, gerencia, { weekday: 2, turno: 'tarde', desde: '2026-12-16', horas: de(s.jose, ['20:00']), marca: m }, LUNES);
     // El 16: la de las 7 pasa a las 8; la cancelada a mano se queda como está. El miércoles 9 ya lo ven: sigue igual.
     expect(r.cambios).toEqual({ mover: 1, coach: 0, cancelar: 0, crear: 0 });
     expect(await tarde('2026-12-16')).toEqual(['18:00 cancelada clase', '20:00 José']);
@@ -502,6 +503,29 @@ describe('guardar el horario de un turno', () => {
     const r = await guardar(lunesTarde('2026-12-21', s.ross, ['18:00', '19:00']));
     expect(r.cambios).toEqual({ mover: 0, coach: 0, cancelar: 0, crear: 2 });
     expect(await tarde('2026-12-21')).toEqual(['18:00 cancelada horario', '18:00 Ross', '19:00 cancelada horario', '19:00 Ross', '20:00 cancelada horario']);
+  });
+
+  it('varias coaches en un turno (F3): cada hora con la suya, y la bitácora dice quién da cuáles', async () => {
+    const r = await guardar({ weekday: 0, turno: 'tarde', desde: '2026-12-21', horas: [...de(s.jose, ['18:00']), ...de(s.andy, ['19:00', '20:00'])] });
+    expect(r.turno.cambios).toEqual([{ desde: '2026-12-21', horas: [H('18:00', s.jose), H('19:00', s.andy), H('20:00', s.andy)] }]);
+    expect(await tarde('2026-12-21')).toEqual(['18:00 José', '19:00 Andy', '20:00 Andy']);
+    const [bitacora] = await db.select().from(auditLog).where(eq(auditLog.action, 'horario.guardar'));
+    expect(bitacora.summary).toBe('Cambió el lunes en la tarde desde el lun 21 dic: José, 6:00 PM; Andy, 7:00 PM y 8:00 PM');
+  });
+
+  it('hasta cuatro coaches por turno; con cinco, «Son cuatro, lo más que caben en un turno.»', async () => {
+    const [vero] = await db.insert(teamMember).values({ name: 'Vero', role: 'Instructora', kind: 'instructora', sortOrder: 7 }).returning({ id: teamMember.id });
+    const cuatro = [...de(s.jose, ['17:00']), ...de(s.andy, ['18:00']), ...de(s.ross, ['19:00']), ...de(s.studio.coachId, ['20:00'])];
+    await expect(guardar({ weekday: 0, turno: 'tarde', desde: '2026-12-21', horas: [...cuatro, ...de(vero.id, ['21:00'])] })).rejects.toMatchObject({ message: SON_CUATRO, field: 'horas' });
+    const r = await guardar({ weekday: 0, turno: 'tarde', desde: '2026-12-21', horas: cuatro });
+    expect(new Set(r.turno.cambios[0].horas.map((h) => h.coachId)).size).toBe(4);
+  });
+
+  it('una hora repetida, aunque la den dos coaches: «Hay una hora repetida.»', async () => {
+    await expect(guardar({ weekday: 0, turno: 'tarde', desde: '2026-12-21', horas: [...de(s.jose, ['18:00']), ...de(s.andy, ['18:00'])] })).rejects.toMatchObject({
+      message: 'Hay una hora repetida.',
+      field: 'horas',
+    });
   });
 });
 

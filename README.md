@@ -62,7 +62,6 @@ Se leen de `.env.local` (ver `.env.example`).
 | `PUBLISH_PROVIDER` | `simulado` (termina solo a los pocos segundos) o `github` | opcional (sin ella, simulado) | obligatoria |
 | `PUBLISH_SIMULATED_SECONDS`, `PUBLISH_SIMULATED_FILE` | Cuánto tarda el simulador (3 s por defecto) y el archivo que lo hace fallar (por defecto `.publicar-simulado`; si dice `falla` o `no-dispara`, falla a propósito) | opcional | no |
 | `GITHUB_TOKEN_PUBLICAR`, `GITHUB_REPO`, `GITHUB_WORKFLOW`, `GITHUB_BRANCH` | Token (solo Actions de `luma-web`), repo (`dueño/luma-web`), workflow (`pages-deploy.yml`) y rama (`main`) | no | token y repo con `github`; workflow y rama tienen valor por defecto |
-| `CORREO_DESARROLLADOR` | A dónde llegan los avisos técnicos (vencimiento del token) | opcional | obligatoria |
 | `DATABASE_SSL`, `DATABASE_PUBLIC_URL`, `USAR_URL_PUBLICA` | Solo para la carga inicial desde la computadora (ver Producción) | no | temporales |
 | `LIMPIEZA` | `1` corre la limpieza diaria también en local | opcional | no |
 | `RELOJ` | `1` corre el reloj de reservas también en local (cada minuto), y con él los envíos de avisos | opcional | no |
@@ -109,6 +108,7 @@ pnpm test:e2e:hora "2026-12-05 22:30" tests/e2e/horario.alumna.ts   # hora de Ca
 - La primera vez baja la imagen (unos 2 GB). Los temporizadores siguen el reloj de verdad (`FAKETIME_DONT_FAKE_MONOTONIC=1`); sin `FAKETIME_FORCE_MONOTONIC_FIX=0` Chromium gira sin parar, y sin `NO_FAKE_STAT=1` el servidor de desarrollo recompila de más.
 - Una corrida a la vez por carpeta (si ya hay una, se niega). Ctrl+C la corta. La imagen usa la versión de Playwright del proyecto y es para x86_64.
 - Que la hora no se aleje mucho de hoy (semanas, no meses ni el pasado lejano): con el reloj corrido, la descarga de las fuentes de Google que hace `next dev` valida el certificado con esa fecha y, fuera de su vigencia, sale con la letra de reemplazo y las pruebas que miden texto pueden fallar solo aquí.
+- **Barrido de la siembra** (`scripts/siembra-barrido.cjs`): corre solo `scripts/e2e-prepare.ts`, sin navegador, a 7 días × 4 horas (08:30, 13:00, 20:30 y 23:40) × 3 variantes (normal, `E2E_ABRE_DIAS=30` y `E2E_SIN_DOMINGO=1`) y dice cuáles combinaciones se rompen. En la CI es el trabajo «siembra a otras horas» (una máquina por variante, libfaketime bajado con `scripts/e2e-hora/libfaketime.sh`). Aquí se corre en el contenedor, con la imagen `luma-e2e-hora:<versión de Playwright>` y el código de solo lectura copiado a `/app` como hace `correr.sh`: `docker run --rm --init --entrypoint bash -v "<worktree>:/src:ro" -v luma-e2e-hora-pnpm:/pnpm-store -v luma-e2e-hora-nm-<carpeta>:/app/node_modules luma-e2e-hora:1.65.1 -c '…copia a /app, pnpm install … && node scripts/siembra-barrido.cjs --desde 2026-12-22 --dias 1 --horas 08:30,20:30 --variante normal'`. Opciones: `--variante` (repetible), `--desde`, `--dias`, `--horas`, `--a-la-vez` y `--zona` (por omisión UTC, como Railway; las horas siempre son de Cancún); sale con 1 si alguna falla. En `main` no frena a Railway (`continue-on-error`): si falla, su trabajo sale en rojo y la coordinación lo lee antes de cada lote; en las ramas sí pone la CI en rojo.
 - Las pruebas no deben suponer la hora: si algo cambia con ella, que lo lean de lo que preparó `e2e-prepare.ts` (por ejemplo `tests/e2e/fixtures/horario.json`, los días con clase) y se corran también a la hora difícil con este comando.
 
 **La red de capturas** (`pnpm red panel|alumna`) usa este contenedor a la hora fija `RED_HORA` (2026-12-09 11:00) y compara punto por punto con `fidelidad/base/<lado>`:
@@ -131,6 +131,7 @@ pnpm red alumna --repartir         # sugiere minutos y repartos con los tiempos 
 
 - Las de lógica copian una base ya preparada (`tests/helpers/global-setup.ts` la migra una vez por corrida) y `createTestDb` la cierra al terminar cada prueba; en un `beforeAll` va `createTestDb({ compartida: true })`.
 - **CI** (`.github/workflows/ci.yml`): Railway espera a que termine. Tarda unos 3 minutos y medio: cada máquina tarda casi 2 en prepararse, así que cada una lleva cerca de un minuto de pruebas. Corren a la vez estilo, tipos con Postgres real y build (tres máquinas); las de lógica en cuatro partes; y las de navegador en doce grupos, cada uno con su servidor y su base. Un archivo o un bloque (`test.describe`) e2e nuevo cae solo en el grupo "resto" de su tamaño; un *proyecto* nuevo de Playwright hay que agregarlo. Si un grupo crece de más, se parte en `ci.yml`. En la CI cada prueba de navegador se intenta una vez más: si pasa a la segunda queda como `flaky` en el registro, y conviene arreglarla.
+- **El navegador de la CI, a hora fija** (desde el 2026-12-19): corre con libfaketime a la hora de la Red (`RED_HORA` de `scripts/red.cjs`, 2026-12-09 11:00 de Cancún; el reloj sigue desde ahí), así que un verde no caduca de un día a otro. La librería se baja en cada máquina (`scripts/e2e-hora/libfaketime.sh`, el mismo paquete que la imagen de `test:e2e:hora`) y el comando va dentro de `scripts/e2e-hora/a-la-hora.sh`. Antes, cada grupo revisa que el certificado de Google Fonts valga a esa hora (`scripts/e2e-hora/letras-a-la-hora.cjs`): cuando Google lo cambie, la CI se para con ese aviso y hay que mover `RED_HORA` y rehacer la base de la Red. **Para repetir una falla de la CI**, `hora.yml` o `pnpm test:e2e:hora` a la hora del resumen de la corrida (la de la Red), no a la hora en que corrió. Lo que solo falla otro día u otra hora lo buscan el barrido de la siembra (trabajo «siembra») y **la de noche**: `hora.yml` despacha cada noche (02:30 de Cancún) todo el navegador de la CI sobre `reservas-2` a una hora que rota (hoy y una de 08:30, 13:00, 20:30 o 23:40), con el servidor y el navegador en UTC, como Railway. Si falla, abre un issue con el nombre de las pruebas y el enlace a la corrida (nada del registro: el repo es público). El `schedule` solo corre cuando `hora.yml` está en `main`; a mano: `gh workflow run hora.yml -R omarchii/luma-reservas --ref <rama> -f noche=true [-f hora="2026-12-22 20:30"]`.
 
 Revisión completa antes de subir: `pnpm lint`, `pnpm exec tsc --noEmit`, `pnpm test`, `pnpm test:e2e`, `pnpm build`.
 
@@ -251,7 +252,7 @@ Node y pnpm salen de `.node-version` (22.23.4) y de `packageManager` (pnpm 11.1.
 
 ### Variables
 
-`DATABASE_URL=${{Postgres.DATABASE_URL}}` (la URL interna), `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL=https://app.lumapilates.mx`, `EMAIL_PROVIDER=resend`, `EMAIL_FROM=LÜMA Pilates <hola@lumapilates.mx>`, `RESEND_API_KEY`, `PHOTO_STORAGE=r2`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET=luma-fotos`, `R2_PUBLIC_URL=https://fotos.lumapilates.mx`, `PUBLISH_PROVIDER=github`, `GITHUB_TOKEN_PUBLICAR`, `GITHUB_REPO=omarchii/luma-web`, `NEXT_PUBLIC_WEB_URL=https://lumapilates.mx`, `CORREO_DESARROLLADOR`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`.
+`DATABASE_URL=${{Postgres.DATABASE_URL}}` (la URL interna), `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL=https://app.lumapilates.mx`, `EMAIL_PROVIDER=resend`, `EMAIL_FROM=LÜMA Pilates <hola@lumapilates.mx>`, `RESEND_API_KEY`, `PHOTO_STORAGE=r2`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET=luma-fotos`, `R2_PUBLIC_URL=https://fotos.lumapilates.mx`, `PUBLISH_PROVIDER=github`, `GITHUB_TOKEN_PUBLICAR`, `GITHUB_REPO=omarchii/luma-web`, `NEXT_PUBLIC_WEB_URL=https://lumapilates.mx`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`.
 
 `R2_PUBLIC_URL` y `NEXT_PUBLIC_WEB_URL` se leen al construir: si cambian, hay que volver a desplegar.
 
@@ -280,7 +281,7 @@ Node y pnpm salen de `.node-version` (22.23.4) y de `packageManager` (pnpm 11.1.
 
 - De grano fino, dueño `omarchii`, solo el repo `luma-web`, permiso **Actions: lectura y escritura**, 1 año.
 - **Vence el: 18 de noviembre de 2027** (creado el 18 de noviembre de 2026, nombre `luma-reservas-publicar`).
-- 30 días antes, el sistema manda un correo a `CORREO_DESARROLLADOR`. Para cambiarlo: crear uno nuevo igual, pegarlo en `GITHUB_TOKEN_PUBLICAR` en Railway y anotar la fecha nueva aquí.
+- El sistema ya no manda correo cuando está por vencer (crítica del panel, F8): hay que acordarse de esta fecha. Para cambiarlo: crear uno nuevo igual, pegarlo en `GITHUB_TOKEN_PUBLICAR` en Railway y anotar la fecha nueva aquí.
 
 ### Carga inicial (una vez, desde la computadora)
 

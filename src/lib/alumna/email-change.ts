@@ -1,16 +1,21 @@
 import { isAPIError } from 'better-auth/api';
+import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db } from '@/db';
-import { ALUMNA_AUTH_ERRORS, codesPerIp, type AlumnaAuth } from '@/lib/alumna-auth';
+import { studentVerification } from '@/db/schema';
+import { ALUMNA_AUTH_ERRORS, CODE_MINUTES, codesPerIp, type AlumnaAuth } from '@/lib/alumna-auth';
 import { EMAIL_TAKEN, SAME_EMAIL, authMessage } from '@/lib/alumna/auth-messages';
 import { CODE_WINDOW_MS, createCodeLimiter } from '@/lib/alumna/code-limit';
+import type { ContrasenaDeps } from '@/lib/alumna/contrasena';
+import { faltaCodigo, quitarSinCodigo } from '@/lib/alumna/contrasena-base';
 import { errorSummary } from '@/lib/alumna/safe-log';
 import { clientIpFrom } from '@/lib/client-ip';
 import { sendEmail } from '@/lib/email';
 import { emailAssetsBase } from '@/lib/email/assets';
 import { loadEmailFooter } from '@/lib/email/footer';
-import { emailChangedEmail } from '@/lib/email/templates';
+import { codigoCorreoDeHoyEmail, emailChangedEmail } from '@/lib/email/templates';
 import { UserFacingError, isUniqueViolation } from '@/lib/errors';
+import { GENERIC_ERROR, SERVER_ERROR } from '@/lib/messages';
 import { createRateLimiter } from '@/lib/rate-limit';
 import { parseInput } from '@/lib/validation';
 
@@ -18,6 +23,10 @@ import { parseInput } from '@/lib/validation';
  * Mis datos › Cambiar correo. Se manda un código al correo nuevo y, con él, la cuenta cambia de correo; hasta
  * confirmarlo sigue entrando con el de antes (spec, sección 2). Usa el plugin de códigos de Better Auth desde el
  * servidor: sus rutas siguen apagadas por fuera (src/lib/alumna-auth.ts, lectura 4 del plan del 2f-cuenta).
+ *
+ * Caso 15 (ELECCIONES-ACCESO, 2026-12-16): si la sesión entró con contraseña y aún no probó un código, antes va un código
+ * al correo de hoy (`pedirCodigoDeHoy` y `confirmarCodigoDeHoy`). Sin él, pedir y confirmar el cambio no hacen nada y dicen
+ * el error genérico: no basta con que la pantalla esconda el paso.
  */
 
 const BAD_EMAIL = 'Revisa el correo, parece que le falta algo.';
@@ -53,7 +62,25 @@ export function createEmailChangeLimiter(opts: { perIp?: number } = {}): EmailCh
 export const emailChangeLimiter: EmailChangeLimiter = createEmailChangeLimiter({ perIp: codesPerIp() });
 
 type Who = { id: string; email: string; name: string };
-type Input = { who: Who; raw: unknown; headers: Headers };
+/** `sessionId`: la sesión de esta petición (la de `headers`), para saber si ya probó un código (caso 15). */
+type Input = { who: Who; sessionId: string; raw: unknown; headers: Headers };
+
+/**
+ * Falta el código al correo de hoy (caso 15). El texto es el genérico de siempre; el código (`falta_codigo`) es para la hoja:
+ * una pestaña abierta antes de entrar con contraseña en otra cree que no hace falta y, con él, va a «Primero, tu código.».
+ */
+export const FALTA_CODIGO = 'falta_codigo' as const;
+export class FaltaCodigoError extends UserFacingError {
+  readonly code = FALTA_CODIGO;
+  constructor(campo: 'newEmail' | 'otp') {
+    super(GENERIC_ERROR, campo);
+  }
+}
+
+/** La sesión entró con contraseña y no ha probado un código: no se cambia el correo (caso 15). */
+async function exigirCodigoDeHoy(db: Db, input: Input, campo: 'newEmail' | 'otp') {
+  if (await faltaCodigo(db, input.sessionId, input.who.id)) throw new FaltaCodigoError(campo);
+}
 
 /** Un error de Better Auth en palabras para la alumna, junto al campo que toca. Lo que no conoce, sigue su camino. */
 function toUserError(err: unknown): never {
@@ -74,9 +101,11 @@ function toUserError(err: unknown): never {
  * Manda el código al correo nuevo. Si ese correo ya tiene cuenta, Better Auth no lo manda y responde igual
  * (no revela que existe).
  */
-export async function requestEmailChange(auth: AlumnaAuth, limiter: EmailChangeLimiter, input: Input): Promise<void> {
+export async function requestEmailChange(auth: AlumnaAuth, db: Db, limiter: EmailChangeLimiter, input: Input): Promise<void> {
   const { newEmail: to } = parseInput(requestSchema, input.raw);
   if (to === input.who.email.toLowerCase()) throw new UserFacingError(SAME_EMAIL, 'newEmail');
+  // Antes del límite: sin el código de hoy no gasta el cupo de la alumna ni el del correo nuevo.
+  await exigirCodigoDeHoy(db, input, 'newEmail');
   if (!limiter.allow(input.who.id, to, clientIpFrom(input.headers))) throw new UserFacingError(authMessage({ code: ALUMNA_AUTH_ERRORS.tooManyCodes }), 'newEmail');
   try {
     await auth.api.requestEmailChangeEmailOTP({ body: { newEmail: to }, headers: input.headers });
@@ -88,6 +117,7 @@ export async function requestEmailChange(auth: AlumnaAuth, limiter: EmailChangeL
 /** Con el código, la cuenta cambia de correo (y su cookie se renueva con él). Después se le avisa al de antes. */
 export async function confirmEmailChange(auth: AlumnaAuth, db: Db, input: Input): Promise<{ email: string }> {
   const { newEmail: to, otp } = parseInput(confirmSchema, input.raw);
+  await exigirCodigoDeHoy(db, input, 'otp');
   try {
     await auth.api.changeEmailEmailOTP({ body: { newEmail: to, otp }, headers: input.headers });
   } catch (err) {
@@ -105,4 +135,57 @@ async function tellOldEmail(db: Db, who: Who): Promise<void> {
   } catch (err) {
     console.error('[correo] no salió el aviso de correo cambiado de una alumna', errorSummary(err));
   }
+}
+
+/* ───────────── Caso 15: el código al correo de hoy, cuando la sesión entró con contraseña ───────────── */
+
+type DepsDeHoy = Pick<ContrasenaDeps, 'auth' | 'db' | 'limites' | 'codigos'>;
+type QuienDeHoy = { id: string; email: string };
+/** El código es del tipo `email-verification` del plugin (ninguna otra cosa de la app lo usa; su ruta está cerrada por HTTP). */
+const deHoyId = (email: string) => `email-verification-otp-${email}`;
+const codigoSchema = z.object({ otp: z.string().regex(/^\d{6}$/) });
+const muchosCodigos = () => new UserFacingError(authMessage({ code: ALUMNA_AUTH_ERRORS.tooManyCodes }));
+
+/**
+ * Mis datos › «Cambiar» el correo con la sesión que entró con contraseña: el código va al correo de hoy («Confirma que eres
+ * tú»). Cuenta en los mismos topes que el código de Tu cuenta: 5 por alumna y los de `createCodeLimiter` (5 por correo, 20
+ * por IP). Si el correo no sale, lo dice (la hoja abre con «Algo falló de nuestro lado…», `j-cod`).
+ * Regresa `false` sin mandar nada ni gastar los topes si a esta sesión ya no le falta el código (lo probó en otra pestaña):
+ * la hoja va directo a «Tu correo nuevo».
+ */
+export async function pedirCodigoDeHoy(deps: DepsDeHoy, input: { alumna: QuienDeHoy; sessionId: string; headers: Headers }): Promise<boolean> {
+  if (!(await faltaCodigo(deps.db, input.sessionId, input.alumna.id))) return false;
+  if (!deps.limites.pedirCodigo(input.alumna.id)) throw muchosCodigos();
+  if (!deps.codigos.allow(input.alumna.email, clientIpFrom(input.headers))) throw muchosCodigos();
+  const email = input.alumna.email.toLowerCase();
+  // Uno a la vez: el que se pidió antes deja de servir (y sus intentos no pasan al nuevo).
+  await deps.db.delete(studentVerification).where(eq(studentVerification.identifier, deHoyId(email)));
+  const code = await deps.auth.api.createVerificationOTP({ body: { email, type: 'email-verification' } });
+  try {
+    const footer = await loadEmailFooter(deps.db);
+    await sendEmail({ to: input.alumna.email, ...codigoCorreoDeHoyEmail({ code, minutes: CODE_MINUTES, footer, assetsBase: emailAssetsBase() }) });
+  } catch (err) {
+    // Solo el tipo de error: su mensaje puede traer el correo.
+    console.error('[correo] no salió el código al correo de hoy de una alumna', errorSummary(err));
+    throw new UserFacingError(SERVER_ERROR);
+  }
+  return true;
+}
+
+/** El código bien: desde ahora, en esta sesión, el correo se cambia como hoy. 3 intentos por código y 10 por alumna. */
+export async function confirmarCodigoDeHoy(deps: DepsDeHoy, input: { alumna: QuienDeHoy; sessionId: string; raw: unknown }): Promise<void> {
+  if (!deps.limites.confirmar(input.alumna.id)) throw new UserFacingError(authMessage({ code: 'TOO_MANY_ATTEMPTS' }), 'otp');
+  const r = codigoSchema.safeParse(input.raw);
+  if (!r.success) throw new UserFacingError(authMessage({ code: 'INVALID_OTP' }), 'otp');
+  const email = input.alumna.email.toLowerCase();
+  try {
+    await deps.auth.api.checkVerificationOTP({ body: { email, type: 'email-verification', otp: r.data.otp } });
+  } catch (err) {
+    const code = isAPIError(err) ? err.body?.code : undefined;
+    if (code === 'INVALID_OTP' || code === 'OTP_EXPIRED' || code === 'TOO_MANY_ATTEMPTS') throw new UserFacingError(authMessage({ code }), 'otp');
+    throw err;
+  }
+  // checkVerificationOTP deja el código vivo («restore»): se borra aquí, ya usado.
+  await deps.db.delete(studentVerification).where(eq(studentVerification.identifier, deHoyId(email)));
+  await quitarSinCodigo(deps.db, input.sessionId);
 }

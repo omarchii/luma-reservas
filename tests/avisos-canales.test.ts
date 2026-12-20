@@ -11,21 +11,33 @@ describe('por dónde sale cada aviso (spec, sección 7, y lectura 18)', () => {
     ['reserva_hecha', 'no_aplica', 'no_aplica', false],
     ['reserva_cambiada', 'no_aplica', 'no_aplica', false],
     ['recordatorio', 'enviar', 'enviar', true],
-    ['lugar_liberado', 'enviar', 'enviar', true],
-    ['lugar_para_todas', 'enviar', 'enviar', true],
+    ['lugar_liberado', 'no_aplica', 'enviar', false],
+    ['lugar_para_todas', 'no_aplica', 'enviar', false],
     ['tiempo_acabado', 'no_aplica', 'enviar', false],
     ['clase_cancelada', 'enviar', 'enviar', false],
     ['reserva_cancelada', 'enviar', 'enviar', false],
-    ['lugar_cambiado', 'enviar', 'enviar', true],
-    ['pausa_aceptada', 'enviar', 'enviar', false],
-    ['pausa_no_aceptada', 'enviar', 'enviar', false],
-    ['paquete_vence', 'enviar', 'enviar', true],
-    ['pocas_clases', 'enviar', 'enviar', true],
+    ['clase_movida', 'enviar', 'enviar', false],
+    ['coach_cambiada', 'no_aplica', 'enviar', false],
+    ['lugar_cambiado', 'no_aplica', 'enviar', false],
+    ['espera_movida', 'no_aplica', 'enviar', false],
+    ['pausa_aceptada', 'no_aplica', 'enviar', false],
+    ['pausa_no_aceptada', 'no_aplica', 'enviar', false],
+    ['paquete_vence', 'no_aplica', 'enviar', false],
+    ['pocas_clases', 'no_aplica', 'enviar', false],
     ['meta', 'no_aplica', 'no_aplica', false],
     ['textos_cambiaron', 'no_aplica', 'no_aplica', false],
     ['regla_cambia', 'no_aplica', 'no_aplica', false],
   ])('%s: correo %s, app %s, correo solo de respaldo %s', (kind, email, push, backup) => {
     expect(channelsFor(kind, todo)).toEqual({ email, push, backup });
+  });
+
+  it('por correo solo van el recordatorio y los cambios de su clase (crítica del panel, F8)', () => {
+    const porCorreo = (Object.keys(CHANNELS) as NoticeKind[]).filter((k) => CHANNELS[k].email !== 'no').sort();
+    expect(porCorreo).toEqual(['clase_cancelada', 'clase_movida', 'recordatorio', 'reserva_cancelada']);
+    expect(CHANNELS.recordatorio.email).toBe('respaldo');
+    for (const k of ['coach_cambiada', 'lugar_liberado', 'lugar_para_todas', 'lugar_cambiado', 'espera_movida', 'pausa_aceptada', 'pausa_no_aceptada', 'paquete_vence', 'pocas_clases'] as const) {
+      expect(CHANNELS[k]).toMatchObject({ email: 'no', app: true });
+    }
   });
 
   it('la tabla trae todos los tipos de aviso', () => {
@@ -44,13 +56,13 @@ describe('por dónde sale cada aviso (spec, sección 7, y lectura 18)', () => {
 
   it('cada tipo apaga los suyos en los dos canales', () => {
     expect(channelsFor('recordatorio', { ...todo, recordatorio: false })).toMatchObject({ email: 'apagado', push: 'apagado' });
-    expect(channelsFor('lugar_liberado', { ...todo, lugar: false })).toMatchObject({ email: 'apagado', push: 'apagado' });
-    expect(channelsFor('lugar_para_todas', { ...todo, lugar: false })).toMatchObject({ email: 'apagado', push: 'apagado' });
+    expect(channelsFor('lugar_liberado', { ...todo, lugar: false })).toMatchObject({ email: 'no_aplica', push: 'apagado' });
+    expect(channelsFor('lugar_para_todas', { ...todo, lugar: false })).toMatchObject({ email: 'no_aplica', push: 'apagado' });
     expect(channelsFor('tiempo_acabado', { ...todo, lugar: false })).toMatchObject({ email: 'no_aplica', push: 'apagado' });
-    expect(channelsFor('paquete_vence', { ...todo, paquete: false })).toMatchObject({ email: 'apagado', push: 'apagado' });
-    expect(channelsFor('pocas_clases', { ...todo, paquete: false })).toMatchObject({ email: 'apagado', push: 'apagado' });
+    expect(channelsFor('paquete_vence', { ...todo, paquete: false })).toMatchObject({ email: 'no_aplica', push: 'apagado' });
+    expect(channelsFor('pocas_clases', { ...todo, paquete: false })).toMatchObject({ email: 'no_aplica', push: 'apagado' });
     // Sin interruptor de tipo: solo los de canal.
-    expect(channelsFor('pausa_aceptada', { ...todo, recordatorio: false, lugar: false, paquete: false })).toMatchObject({ email: 'enviar', push: 'enviar' });
+    expect(channelsFor('clase_movida', { ...todo, recordatorio: false, lugar: false, paquete: false })).toMatchObject({ email: 'enviar', push: 'enviar' });
   });
 
   it('un tipo que no conoce no sale por ningún lado', () => {

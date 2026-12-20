@@ -16,3 +16,11 @@ export function turnoDe(time: string): Turno {
  * `seedBooking`: vale «desde siempre».
  */
 export const DESDE_SIEMPRE = '2000-01-01';
+
+/**
+ * Cuántas coaches distintas caben en un turno (crítica 1, F3; spec 2026-12-15 §6): cada hora con su coach, hasta cuatro.
+ * Aquí y no en `equipo/horario.ts` porque la hoja del turno (cliente) también lo usa y ese archivo lee la base.
+ */
+export const MAX_COACHES_TURNO = 4;
+/** Lo que dice la hoja al llegar al tope y el error del servidor si llega una quinta (dibujo F3·2). */
+export const SON_CUATRO = 'Son cuatro, lo más que caben en un turno.';

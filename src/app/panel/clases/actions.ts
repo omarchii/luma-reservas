@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { db } from '@/db';
 import type { ActionResult } from '@/lib/action-result';
 import { isRealDate } from '@/lib/booking/time';
-import { abrirClaseEquipo, abrirDiaEquipo, abrirSemanaEquipo, deshacerClaseExtraEquipo, deshacerSemanaEquipo } from '@/lib/equipo/abrir';
+import { abrirClaseEquipo, abrirClaseSolaEquipo, abrirDiaEquipo, abrirSemanaEquipo, cerrarClaseSolaEquipo, deshacerClaseExtraEquipo, deshacerSemanaEquipo } from '@/lib/equipo/abrir';
 import { alumnaDeLaClase } from '@/lib/equipo/alumna-clase';
 import { cambiarCoach, cancelarClase, cerrarDia, moverClase, reabrirDia } from '@/lib/equipo/clases';
 import { coachesParaClase } from '@/lib/equipo/coaches-clase';
@@ -18,9 +18,15 @@ import { guardarNota } from '@/lib/equipo/nota';
 import { paraMover } from '@/lib/equipo/para-mover';
 import { buscarAlumnas, cambiarPorAlumna, cancelarPorAlumna, cancelarTardeYRegresar, quedanAlumnas, reservarPorAlumna } from '@/lib/equipo/reservas';
 import { DIAS_VENCIDO, MOTIVOS_DEVOLVER } from '@/lib/equipo/saldo';
-import { semanaParaEquipo } from '@/lib/equipo/semana';
+import { diasCerradosDeLaSemana, semanaParaEquipo } from '@/lib/equipo/semana';
 import { entrada, id, idAlumna, motivo, runEquipoAction, runEquipoRead, texto } from '@/lib/equipo/sesion';
 import { ventanaDeDias } from '@/lib/panel/clases/ventana';
+// «Todos los lunes» (crítica 1, F2): imports en renglones propios, para no tocar los de arriba.
+import type { DeshacerAgregar } from '@/lib/booking/horario-agregar';
+import { agregarAlHorarioEquipo, choquesAgregarAlHorarioEquipo, deshacerAgregarAlHorarioEquipo } from '@/lib/equipo/agregar-horario';
+import { marca } from '@/lib/equipo/sesion';
+import { conLaWeb } from '@/lib/publish/con-la-web';
+import { horarioSaleEnLaWeb } from '@/lib/publish/reconstruir';
 
 /*
  * Acciones del panel para las clases (sin páginas todavía). Solo traducen: sesión → `Equipo` → servicio → ActionResult.
@@ -36,7 +42,8 @@ const entregaSchema = z.object({ classId: id, tipo: z.enum(TIPOS_AVISO_CLASE) })
 const listaSchema = z.object({ bookingId: id, mark: z.enum(['llego', 'falta', 'sin_marcar']) });
 // La nota mide su largo en el servicio (después de recortar); aquí solo se frena lo que no es texto o es enorme.
 const notaSchema = z.object({ classId: id, text: texto.max(4000).optional().default('') });
-const cancelarSchema = z.object({ classId: id, reason: motivo });
+// `soloSinEmpezar`: lo manda «Cancelar toda la clase» del Inicio (F9); Clases no (`cancelClass`).
+const cancelarSchema = z.object({ classId: id, reason: motivo, soloSinEmpezar: z.literal(true).optional() });
 // Qué se cierra o se vuelve a abrir (decisiones 8 y 9 del plan de la 2b): el día entero, la mañana o la tarde.
 const parte = z.enum(['dia', 'manana', 'tarde']);
 // Hasta 50 clases elegidas: un día del estudio tiene unas cuantas. `parte` dice qué se cerró (sin ella, el día). `todas`: las
@@ -72,6 +79,10 @@ const refrescar = <T>(r: ActionResult<T>) => {
 
 export async function diaAction(date: string) {
   return runEquipoRead(async (e) => diaParaEquipo(db, e, entrada(fecha, date), new Date()), 'diaAction');
+}
+/** Junto con el día, en Clases: qué días de su semana están cerrados enteros (crítica 1, decisión 1: los siete días no les dicen «Sin abrir»). */
+export async function diasCerradosAction(date: string) {
+  return runEquipoRead(async (e) => diasCerradosDeLaSemana(db, e, entrada(fecha, date), new Date()), 'diasCerradosAction');
 }
 export async function claseAction(classId: string) {
   return runEquipoRead(async (e) => {
@@ -125,7 +136,7 @@ export async function pasarListaAction(input: { bookingId: string; mark: 'llego'
 export async function guardarNotaAction(input: { classId: string; text: string }) {
   return refrescar(await runEquipoAction(async (e) => guardarNota(db, e, entrada(notaSchema, input), new Date()), 'guardarNotaAction'));
 }
-export async function cancelarClaseAction(input: { classId: string; reason?: string }) {
+export async function cancelarClaseAction(input: { classId: string; reason?: string; soloSinEmpezar?: true }) {
   return refrescar(await runEquipoAction(async (e) => cancelarClase(db, e, entrada(cancelarSchema, input), new Date()), 'cancelarClaseAction'));
 }
 export async function cerrarDiaAction(input: { date: string; classIds?: string[]; todas?: boolean; reason?: string; parte?: 'dia' | 'manana' | 'tarde' }) {
@@ -155,6 +166,14 @@ export async function abrirClaseAction(input: { date: string; time: string; coac
 export async function deshacerClaseExtraAction(input: { classId: string }) {
   return refrescar(await runEquipoAction(async (e) => deshacerClaseExtraEquipo(db, e, entrada(claseIdSchema, input), new Date()), 'deshacerClaseExtraAction'));
 }
+/** «¿Abrir solo esta clase?» (crítica 1, F1). Ya abierta, `{ yaEstaba: true }` sin error. */
+export async function abrirClaseSolaAction(input: { classId: string }) {
+  return refrescar(await runEquipoAction(async (e) => abrirClaseSolaEquipo(db, e, entrada(claseIdSchema, input), new Date()), 'abrirClaseSolaAction'));
+}
+/** «¿Cerrar esta clase?»: solo sin reservas en pie ni espera activa. Ya cerrada, `{ yaEstaba: true }` sin error. */
+export async function cerrarClaseSolaAction(input: { classId: string }) {
+  return refrescar(await runEquipoAction(async (e) => cerrarClaseSolaEquipo(db, e, entrada(claseIdSchema, input), new Date()), 'cerrarClaseSolaAction'));
+}
 /** «Abrir ya» un día que las alumnas aún no ven; con `conIntermedios`, también los de en medio. */
 export async function abrirDiaAction(input: { fecha: string; conIntermedios: boolean }) {
   return refrescar(await runEquipoAction(async (e) => abrirDiaEquipo(db, e, entrada(abrirDiaSchema, input), new Date()), 'abrirDiaAction'));
@@ -177,4 +196,38 @@ export async function reabrirAction(input: { date: string; parte: 'dia' | 'manan
  */
 export async function cancelarTardeYRegresarAction(input: { studentId: string; bookingId: string; motivo: (typeof MOTIVOS_DEVOLVER)[number]; dias?: number }) {
   return refrescar(await runEquipoAction(async (e) => cancelarTardeYRegresar(db, e, entrada(cancelarTardeYRegresarSchema, input), new Date()), 'cancelarTardeYRegresarAction'));
+}
+
+// «Todos los lunes» (crítica 1, F2): lo de agregar una clase, sin duración (la del turno), y el vale de su «Deshacer».
+const agregarAlHorarioSchema = z.object({ date: fecha, time: z.string().min(1).max(5), coachId: id });
+const deshacerAgregarSchema = z.object({
+  weekday: z.number().int().min(0).max(6),
+  turno: z.enum(['manana', 'tarde']),
+  time: z.string().min(1).max(5),
+  desde: fecha,
+  version: id.nullable(),
+  slots: z.array(id).min(1).max(60),
+  extra: id.nullable(),
+  marca,
+});
+/**
+ * «Todos los lunes»: la hora entra al horario de siempre (pide además `horario.editar`). Si empieza dentro de los próximos 7
+ * días (lo que enseña la web), pide reconstruirla después de responder, como guardar el horario en Ajustes.
+ */
+export async function agregarAlHorarioAction(input: { date: string; time: string; coachId: string }) {
+  return conLaWeb(
+    refrescar(await runEquipoAction(async (e) => agregarAlHorarioEquipo(db, e, entrada(agregarAlHorarioSchema, input), new Date()), 'agregarAlHorarioAction')),
+    (d) => horarioSaleEnLaWeb(d.desde, new Date()),
+  );
+}
+/** Lo que la hoja dice antes de guardar «Todos los lunes»: las fechas que se quedan como están y lo que no deja guardar. */
+export async function choquesAgregarAlHorarioAction(input: { date: string; time: string; coachId: string }) {
+  return runEquipoRead(async (e) => choquesAgregarAlHorarioEquipo(db, e, entrada(agregarAlHorarioSchema, input), new Date()), 'choquesAgregarAlHorarioAction');
+}
+/** «Deshacer» de «Todos los lunes», con el vale que devolvió. */
+export async function deshacerAgregarAlHorarioAction(input: DeshacerAgregar) {
+  return conLaWeb(
+    refrescar(await runEquipoAction(async (e) => deshacerAgregarAlHorarioEquipo(db, e, entrada(deshacerAgregarSchema, input), new Date()), 'deshacerAgregarAlHorarioAction')),
+    (d) => horarioSaleEnLaWeb(d.desde, new Date()),
+  );
 }

@@ -13,6 +13,7 @@ import { SALUD_TEXTOS, type SaludVista } from '@/lib/alumna/mis-datos';
 import { isDesktop, prefersReducedMotion } from '@/lib/breakpoints';
 import { GENERIC_ERROR } from '@/lib/messages';
 import { cn } from '@/lib/utils';
+import { zoomDe } from '@/lib/zoom';
 
 type Props = {
   salud: SaludVista;
@@ -29,7 +30,7 @@ type Props = {
   /** El aire del formulario en la ventana (`.f2-sv .f2-sf`). */
   cuerpoClassName?: string;
   /**
-   * La tarjeta blanca de la página de celular y tableta (`.f2-sft`): lleva la fecha, las preguntas y el contacto; la casilla
+   * La tarjeta blanca de la página de celular y tableta (`.f2-sft`): lleva la fecha y las preguntas; la casilla
    * y su aviso van fuera, debajo, a 16 como los demás bloques de la página (usuario, 2026-12-12).
    */
   tarjetaClassName?: string;
@@ -57,8 +58,8 @@ const VENTANA = {
   /** `padding:0 36px 28px`, rueda sin barra a la vista y sin pasarle el rodar a la página. */
   medio: cn(
     'lg:relative lg:min-h-0 lg:flex-[1_1_auto] lg:overflow-y-auto lg:overscroll-contain lg:px-9 lg:pb-7 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
-    // Las preguntas y «Tu contacto de emergencia» (17) y los letreros de los campos (renglón de 1.5).
-    'lg:[&_#tu-salud-embarazo]:text-[1.0625rem] lg:[&_#tu-salud-lesion]:text-[1.0625rem] lg:[&_label]:leading-normal lg:[&_legend]:text-[1.0625rem]',
+    // Las preguntas (17) y los letreros de los campos (renglón de 1.5).
+    'lg:[&_#tu-salud-embarazo]:text-[1.0625rem] lg:[&_#tu-salud-lesion]:text-[1.0625rem] lg:[&_label]:leading-normal',
   ),
   /**
    * `padding:12px 36px 28px`, 12 px encima de lo que rueda, que se desvanece al llegar a «Guardar». Si la pantalla se angosta
@@ -177,12 +178,16 @@ export function TuSaludForm({ salud, enVentana = false, cabeza, lead, cuerpoClas
     ventana.style.maxHeight = 'none';
     const natural = ventana.offsetHeight;
     ventana.style.maxHeight = '';
-    const alto = window.innerHeight;
+    // Todo en px de la ventana, sin su zoom (monitor grande, crítica 1, PC3): `offsetHeight`, `scrollTop` y el `maxHeight` que
+    // se escribe van sin él; el alto de la pantalla y lo de `getBoundingClientRect` se dividen entre él.
+    const z = zoomDe(ventana);
+    const alto = window.innerHeight / z;
     const h90 = Math.floor(alto * 0.9);
     if (natural <= h90) return;
     // Hasta dónde llega lo último que debe verse, contado desde arriba de la ventana como si nada hubiera rodado: el aviso de
     // la casilla si lo hay; si no, los renglones del texto de la casilla (con su liga), como lo midió la 4c.
-    const desde = ventana.getBoundingClientRect().top - (medio.current?.scrollTop ?? 0);
+    const arriba = ventana.getBoundingClientRect().top;
+    const rodado = medio.current?.scrollTop ?? 0;
     const aviso = document.getElementById(AVISO_CASILLA);
     const texto = document.getElementById('tu-salud-permiso')?.parentElement?.querySelector('label:not([aria-hidden])');
     let fondo: number;
@@ -194,7 +199,7 @@ export function TuSaludForm({ salud, enVentana = false, cabeza, lead, cuerpoClas
     } else return;
     // El aviso, 2 px arriba del pie (`p14fAlto`); sin aviso, el texto de la casilla al ras del pie, con medio píxel, como lo
     // aprobó la 4c (el alto «no cambia», sección F).
-    const falta = fondo - desde + (aviso ? 2 : 0.5) + pie.current.offsetHeight;
+    const falta = (fondo - arriba) / z + rodado + (aviso ? 2 : 0.5) + pie.current.offsetHeight;
     ventana.style.maxHeight = `${Math.min(alto - 2 * ORILLA_MIN, Math.max(h90, Math.min(natural, falta)))}px`;
   };
 
@@ -244,11 +249,13 @@ export function TuSaludForm({ salud, enVentana = false, cabeza, lead, cuerpoClas
       }
       // C1 (comparación del 2f), con varios avisos o el de un campo del servidor: lo de en medio baja hasta que el último se
       // ve entero sobre el pie, con 16 px de aire, mientras el primero no se salga por arriba.
-      const arriba = enMedio.getBoundingClientRect().top + 16;
-      const abajo = pie.current.getBoundingClientRect().top - 16;
+      // Se mide en px de pantalla (los 16 de aire, con el zoom del monitor grande) y se rueda en px sin él (crítica 1, PC3).
+      const z = zoomDe(enMedio);
+      const arriba = enMedio.getBoundingClientRect().top + 16 * z;
+      const abajo = pie.current.getBoundingClientRect().top - 16 * z;
       const falta = avisos[avisos.length - 1].getBoundingClientRect().bottom - abajo;
       const cabe = aviso.getBoundingClientRect().top - arriba;
-      const baja = Math.min(falta, cabe);
+      const baja = Math.min(falta, cabe) / z;
       if (baja > 0) enMedio.scrollBy({ top: baja, behavior: quieto ? 'auto' : 'smooth' });
       return;
     }
@@ -340,7 +347,7 @@ export function TuSaludForm({ salud, enVentana = false, cabeza, lead, cuerpoClas
       <>
         <div className={cn(VENTANA.cabeza, rodada && 'lg:after:opacity-100')}>{cabeza}</div>
         <div ref={medio} className={VENTANA.medio} onScroll={(e) => setRodada(e.currentTarget.scrollTop > 0)}>
-          {lead ? <Dialog.Description className="text-[17px] leading-normal text-(--a-txt2) lg:text-[1.0625rem]">{lead}</Dialog.Description> : null}
+          {lead ? <Dialog.Description className="text-(length:--a-l-txt) leading-normal text-(--a-txt2) lg:text-[1.0625rem]">{lead}</Dialog.Description> : null}
           {/* `.f2-sf`: 18 px entre piezas (también entre las preguntas de Conócete); 16 bajo el renglón de apoyo. */}
           <div ref={cuerpo} className={cn('flex flex-col gap-[18px]', lead && 'mt-4', cuerpoClassName)}>
             {fecha}

@@ -1,9 +1,10 @@
 /**
  * Lo que la pantalla necesita saber, además del texto: `conflict`, otra persona guardó antes; `ya_es_tarde`, al cancelar
  * se hizo tarde mientras se preguntaba y hay que volver a preguntar con el texto de tarde; `correo_existe`, el correo ya es
- * de otra alumna (alta o datos desde el panel) y la pantalla ofrece abrir su ficha.
+ * de otra alumna (alta o datos desde el panel) y la pantalla ofrece abrir su ficha; `falta_codigo`, Mis datos de la alumna
+ * pide antes el código al correo de hoy (caso 15 del acceso, email-change.ts).
  */
-export type ErrorCode = 'conflict' | 'ya_es_tarde' | 'correo_existe';
+export type ErrorCode = 'conflict' | 'ya_es_tarde' | 'correo_existe' | 'falta_codigo';
 
 /** Error cuyo mensaje se puede mostrar tal cual en pantalla (español simple). */
 export class UserFacingError extends Error {

@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import { auditLog, user } from '@/db/schema';
-import { getAccountExtras, markPasswordChanged, setEmailOnRequests, setMyName } from '@/lib/accounts/self';
+import { getAccountExtras, markPasswordChanged, setMyName } from '@/lib/accounts/self';
 import { longDateShort, sessionStartLabel } from '@/lib/dates';
 import { UserFacingError } from '@/lib/errors';
 import { syncCatalog } from '@/lib/permissions/service';
@@ -54,9 +54,9 @@ describe('setMyName', () => {
 });
 
 describe('fecha de la contraseña', () => {
-  it('una cuenta nueva no tiene fecha y tiene los avisos por correo encendidos', async () => {
+  it('una cuenta nueva no tiene fecha', async () => {
     const me = await makeMember(db);
-    expect(await getAccountExtras(db, me.id)).toEqual({ passwordChangedAt: null, emailOnRequests: true });
+    expect(await getAccountExtras(db, me.id)).toEqual({ passwordChangedAt: null });
   });
 
   it('markPasswordChanged llena la fecha', async () => {
@@ -86,30 +86,5 @@ describe('cuándo entró', () => {
     const tarde = new Date('2026-11-20T20:00:00Z'); // 3:00 p. m. en Cancún
     expect(sessionStartLabel(new Date('2026-11-20T18:05:00Z'), tarde)).toBe('hoy a la 1:05 p. m.');
     expect(sessionStartLabel(new Date('2026-11-20T06:20:00Z'), tarde)).toBe('hoy a la 1:20 a. m.');
-  });
-});
-
-describe('setEmailOnRequests', () => {
-  it('apaga y enciende el correo de las propuestas', async () => {
-    const me = await makeMember(db, { name: 'Ximena' });
-    expect(await setEmailOnRequests(db, me, false)).toBe(false);
-    expect((await getAccountExtras(db, me.id)).emailOnRequests).toBe(false);
-    expect(await setEmailOnRequests(db, me, true)).toBe(true);
-    expect((await getAccountExtras(db, me.id)).emailOnRequests).toBe(true);
-    const rows = await db.select().from(auditLog).where(eq(auditLog.actorId, me.id));
-    expect(rows.map((r) => [r.action, r.summary])).toEqual(
-      expect.arrayContaining([
-        ['cuenta.avisos', 'Apagó el correo de las propuestas'],
-        ['cuenta.avisos', 'Encendió el correo de las propuestas'],
-      ]),
-    );
-    expect(rows).toHaveLength(2);
-  });
-
-  it('sin permiso de revisar solicitudes da error y no cambia nada', async () => {
-    const coach = await makeMember(db, { name: 'Gaby', role: 'coach' });
-    await expect(setEmailOnRequests(db, coach, false)).rejects.toThrow('No tienes permiso');
-    expect((await getAccountExtras(db, coach.id)).emailOnRequests).toBe(true);
-    expect(await db.select().from(auditLog)).toHaveLength(0);
   });
 });

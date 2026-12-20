@@ -21,12 +21,12 @@ const { duena, recepcion, coach } = DEFAULT_ROLE_TEMPLATES;
 
 describe('qué círculos salen: por permiso (spec 5.3)', () => {
   it('Gerencia: reservar, alumna nueva y cancelar; sin «Cobrar»', () => {
-    expect(nombres(duena)).toEqual(['Reservar', 'Nueva alumna', 'Cancelar clase']);
+    expect(nombres(duena)).toEqual(['Reservar', 'Nueva alumna', 'Cancelar']);
   });
-  it('Recepción no cancela clases: en su lugar, «Vender paquete», también con solo cortesía', () => {
-    expect(nombres(recepcion)).toEqual(['Reservar', 'Nueva alumna', 'Vender paquete']);
+  it('Recepción: cancela las reservas desde «Cancelar» (sin cancelar clases) y vende, también con solo cortesía', () => {
+    expect(nombres(recepcion)).toEqual(['Reservar', 'Nueva alumna', 'Cancelar', 'Vender paquete']);
     expect(nombres(['alumnas.ver', 'paquetes.cortesia'])).toEqual(['Vender paquete']);
-    expect(nombres(['alumnas.ver', 'clases.ver_todas', 'paquetes.vender', 'clases.cancelar'])).toEqual(['Cancelar clase']);
+    expect(nombres(['alumnas.ver', 'clases.ver_todas', 'paquetes.vender', 'clases.cancelar'])).toEqual(['Cancelar']);
   });
   it('la coach: pasar lista (si hoy da clase), su semana y su perfil', () => {
     expect(nombres(coach, { conFicha: true, sigue: CLASE })).toEqual(['Pasar lista', 'Mi semana', 'Mi perfil']);
@@ -45,7 +45,7 @@ describe('qué círculos salen: por permiso (spec 5.3)', () => {
   });
   it('a dónde llevan: la clase, el día, su semana; los que abren una hoja, sin dirección', () => {
     const href = (cs: ReturnType<typeof de>) => Object.fromEntries(cs.map((c) => [c.clave, c.href]));
-    expect(href(de(duena))).toEqual({ reservar: null, nueva: null, cancelar: '/panel/clases?dia=2026-12-09' });
+    expect(href(de(duena))).toEqual({ reservar: null, nueva: null, cancelar: null });
     expect(href(de(recepcion))).toMatchObject({ vender: '/panel/alumnas' });
     expect(href(de(coach, { conFicha: true, sigue: CLASE }))).toEqual({ lista: '/panel/clases?dia=2026-12-09&clase=c1', semana: '/panel/clases?vista=semana', perfil: '/panel/mi-perfil' });
   });
@@ -68,9 +68,22 @@ describe('un puesto sin clases ni alumnas: Galería, Equipo y Estudio (spec 5.3,
     expect(nombres(['perfil.proponer', 'galeria.editar', 'equipo.editar', 'estudio.ver'], { conFicha: true })).toEqual(['Galería', 'Equipo', 'Estudio', 'Mi perfil']);
   });
   it('solo en este Inicio: Gerencia, Recepción y Coach no cambian', () => {
-    expect(nombres(duena)).toEqual(['Reservar', 'Nueva alumna', 'Cancelar clase']);
+    expect(nombres(duena)).toEqual(['Reservar', 'Nueva alumna', 'Cancelar']);
     expect(nombres(['alumnas.ver', 'galeria.editar', 'equipo.editar', 'estudio.ver'])).toEqual([]);
     expect(nombres(['clases.ver_propias', 'galeria.editar'])).not.toContain('Galería');
+  });
+  it('«Cancelar» (crítica 1, F9): con `clases.cancelar` o con `reservas.alumnas`, viendo clases; abre su hoja aquí mismo', () => {
+    expect(nombres(['clases.ver_todas', 'clases.cancelar'])).toEqual(['Cancelar']);
+    expect(nombres(['clases.ver_todas', 'reservas.alumnas'])).toEqual(['Reservar', 'Cancelar']);
+    expect(nombres(['clases.ver_propias', 'reservas.alumnas'])).toContain('Cancelar');
+    // Sin ver clases no hay qué cancelar; la coach no lo tiene.
+    expect(nombres(['clases.cancelar'])).toEqual([]);
+    expect(nombres(['reservas.alumnas'])).toEqual([]);
+    expect(nombres(coach, { conFicha: true })).not.toContain('Cancelar');
+    expect(de(['clases.ver_todas', 'clases.cancelar'])[0].href).toBeNull();
+  });
+  it('«Cancelar» pide Clases en el menú: sin ella, no sale', () => {
+    expect(nombres(['clases.ver_todas', 'clases.cancelar', 'reservas.alumnas'], { destinos: NADA })).toEqual(['Reservar']);
   });
 });
 
@@ -91,7 +104,7 @@ describe('un círculo sin destino no sale', () => {
     expect(nombres(coach, { destinos: NADA, conFicha: true, sigue: CLASE })).toEqual(['Mi perfil']);
   });
   it('cada uno se prende con lo suyo', () => {
-    expect(nombres(duena, { destinos: { ...NADA, clases: true } })).toEqual(['Reservar', 'Cancelar clase']);
+    expect(nombres(duena, { destinos: { ...NADA, clases: true } })).toEqual(['Reservar', 'Cancelar']);
     expect(nombres(recepcion, { destinos: { ...NADA, alumnas: true } })).toEqual(['Reservar', 'Vender paquete']);
     expect(nombres(recepcion, { destinos: { ...NADA, alta: true } })).toEqual(['Reservar', 'Nueva alumna']);
   });

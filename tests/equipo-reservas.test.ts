@@ -13,6 +13,7 @@ import { SIN_PERMISO } from '@/lib/equipo/acceso';
 import * as reservas from '@/lib/equipo/reservas';
 import { buscarAlumnas, paraEquipo } from '@/lib/equipo/reservas';
 import { YA_CANCELADA } from '@/lib/panel/reservar';
+import { ponContacto } from './helpers/contacto';
 import { createTestDb } from './helpers/db';
 import { SISTEMA, alumna, at, idDeAlumna, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
@@ -370,19 +371,20 @@ describe('lo que el equipo hace por una alumna deja rastro y le avisa (casos de 
     });
   });
 
-  it('lo que hace la alumna sola sigue igual: sin aviso de cancelación, «Cambiaste tu reserva» y nada en la bitácora', async () => {
+  it('lo que hace la alumna sola no deja aviso: ni de cancelación ni de cambio, y nada en la bitácora', async () => {
     const r = await book(db, alumna(ana), { studentId: ana, classId: cls }, NOW);
     const otra = await makeClass(db, studio, '2026-11-26', '18:00');
     const c = await moveBooking(db, alumna(ana), { studentId: ana, bookingId: r.bookingId, toClassId: otra }, NOW);
     await cancelBooking(db, alumna(ana), { studentId: ana, bookingId: c.bookingId }, NOW);
     const avisos = await avisosDe(ana);
     expect(avisos.filter((n) => n.kind === 'reserva_cancelada')).toEqual([]);
-    expect(avisos.find((n) => n.kind === 'reserva_cambiada')?.title).toBe('Cambiaste tu reserva');
+    expect(avisos.filter((n) => n.kind === 'reserva_cambiada' || n.kind === 'reserva_hecha')).toEqual([]);
     expect(await bitacora()).toEqual([]);
   });
 
   it('nada de salud en la bitácora ni en los avisos', async () => {
-    await db.insert(studentHealth).values({ studentId: ana, hasInjury: true, injury: 'Rodilla operada', pregnant: true, emergencyName: 'Luis', emergencyPhone: '998 000 0000', consentAt: NOW, consentVersion: '1' });
+    await db.insert(studentHealth).values({ studentId: ana, hasInjury: true, injury: 'Rodilla operada', pregnant: true, consentAt: NOW, consentVersion: '1' });
+    await ponContacto(db, ana, 'Luis', '998 000 0000');
     const recepcion = await makeEquipo(db, 'recepcion');
     const r = await reservarPorAlumna(db, recepcion, { studentId: ana, classId: cls }, NOW);
     const otra = await makeClass(db, studio, '2026-11-26', '18:00');

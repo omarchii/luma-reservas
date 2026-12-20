@@ -16,8 +16,6 @@ export async function register() {
         db,
         storage: getPhotoStorage(),
         publisher: getPublisher(),
-        developerEmail: process.env.CORREO_DESARROLLADOR,
-        repo: process.env.GITHUB_REPO,
       }));
     } catch (err) {
       console.error('[limpieza] no se pudo arrancar la limpieza diaria', err);

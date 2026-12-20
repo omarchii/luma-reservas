@@ -50,6 +50,8 @@ export function claseDeHoy(hora: string, n: number, ahora: Date, { faltaron = 0,
     cancelada: mas.status === 'cancelada' ? { origen: 'clase', por: null } : null,
     ofreceLugar: false,
     siSeCancela: null,
+    abiertaSola: false,
+    cerrable: false,
     ...mas,
   };
 }

@@ -3,6 +3,7 @@
 import { CircleAlert, CircleCheck, Clock, Eye, Globe } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { AnchoPagina } from '@/components/kit/ancho-pagina';
 import { ConLado } from '@/components/kit/con-lado';
 import { BotonGuardar, enfocarElError, PreguntaAlSalir } from '@/components/kit/guardar';
 import { PageHead } from '@/components/kit/page-head';
@@ -279,135 +280,137 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
         712 con el menú abierto y 848 con el menú cerrado, los dos bajo 56rem (896), así que ahí la columna no sale y la
         tarjeta queda a un toque en «Ver mi tarjeta» y en «Ver mi página» de abajo, que siguen la misma regla.
       */}
-      <ConLado
-        enAngosto="no"
-        ladoLabel="Tu tarjeta"
-        lado={
-          <>
-            <CardPreview profile={profile} values={values} show={show} onShow={setShow} headingId="perfil-tarjeta-title" />
-            <div className="flex justify-center">
-              <VerMiPagina />
-            </div>
-          </>
-        }
-      >
-        <PageHead
-          id="mi-perfil-title"
-          eyebrow="Mi perfil"
-          title="Así te ven en LÜMA"
-          className="rise"
-          actions={
-            <Button type="button" variant="outline" className="@min-[56rem]:hidden" onClick={() => setSheetOpen(true)}>
-              <Eye aria-hidden />
-              Ver mi tarjeta
-            </Button>
+      <AnchoPagina>
+        <ConLado
+          enAngosto="no"
+          ladoLabel="Tu tarjeta"
+          lado={
+            <>
+              <CardPreview profile={profile} values={values} show={show} onShow={setShow} headingId="perfil-tarjeta-title" />
+              <div className="flex justify-center">
+                <VerMiPagina />
+              </div>
+            </>
           }
-        />
-        <section aria-label="Tu propuesta" className="rise flex max-w-3xl flex-col gap-4" style={{ '--i': 1 } as React.CSSProperties}>
-          <ProposalSteps stage={stage} />
-          <span role="status" className="sr-only">
-            {statusText}
-          </span>
-          {/* La nota de lo que va en camino, en tarjeta blanca (`d-tj b3-tj b5-av1`), sin caja de color. */}
-          {estado && <Card className="gap-0 px-5 py-2 lg:px-6 lg:py-2.5">{estado}</Card>}
-        </section>
-
-        <form ref={formRef} onSubmit={(e) => void onSubmit(e)} noValidate className="flex max-w-3xl min-w-0 flex-col gap-4">
-          <Card className="rise gap-2 p-5 lg:p-6" style={{ '--i': 2 } as React.CSSProperties}>
-            <div id="perfil-photo">
-              <PhotoPicker
-                purpose="equipo"
-                aspect={3 / 4}
-                label="Tu foto"
-                labelHidden
-                hint={
-                  errorFoto ? (
-                    <div key={fotoError?.vez} role="alert">
-                      <p id="perfil-photoId" tabIndex={-1} aria-invalid="true" className="mece flex items-start gap-2 leading-[1.35] font-medium text-em outline-none">
-                        <CircleAlert aria-hidden className="size-5 shrink-0" />
-                        <span>{errorFoto}</span>
-                      </p>
-                    </div>
-                  ) : (
-                    'De pie o de medio cuerpo, con buena luz.'
-                  )
-                }
-                onError={onFotoError}
-                currentUrl={values.photoUrl}
-                disabled={busy !== null}
-                onUploaded={(p) => setPhoto(p.id, p.url)}
-              />
-            </div>
-            {values.photoId !== null && (
-              <button
-                type="button"
-                className={cn(LIGA, 'self-start')}
-                disabled={busy !== null}
-                onClick={() => {
-                  setPhoto(null, member.photoUrl);
-                  setFocusRequest({ id: 'perfil-photo' });
-                }}
-              >
-                Dejar mi foto actual
-              </button>
-            )}
-          </Card>
-
-          <Card className="rise gap-3 p-5 lg:p-6" style={{ '--i': 3 } as React.CSSProperties}>
-            <h2 id="perfil-texto-title" className={cn(TITULO_TARJETA, 'pt-0')}>
-              Lo que dice tu tarjeta
-            </h2>
-            <p className="text-sm leading-[1.4] text-muted-ink">
-              Sales como{' '}
-              <b className="font-semibold text-ink">
-                {member.name}, {member.role}
-              </b>
-              . Tu nombre y lo que eres en LÜMA los cambia Gerencia.
-            </p>
-            <LimitedField
-              id="perfil-certification"
-              label="Certificación"
-              max={TEXT_LIMITS.certification}
-              value={values.certification}
-              error={errors.certification}
-              busy={busy === 'enviar'}
-              onChange={(v) => set('certification', v)}
-            />
-            <LimitedField
-              id="perfil-bio"
-              label="Tu presentación"
-              multiline
-              max={TEXT_LIMITS.bio}
-              value={values.bio}
-              error={errors.bio}
-              busy={busy === 'enviar'}
-              onChange={(v) => set('bio', v)}
-              overMessage="No cabe en la tarjeta. Quítale unas palabras para poder mandarla."
-            />
-          </Card>
-
-          {/* Lo que antes decía la barra cuando falla sin campo (sin internet, por ejemplo). Con error en un campo, va solo
-              ese (D-54). */}
-          {formError && Object.keys(errors).length === 0 && (
-            <p role="alert" className="text-center font-medium text-em">
-              {formError}
-            </p>
-          )}
-          {/* Al final, al centro (duda 6; `p5-linea.js:236`): apagado con «Cambia algo primero» sin cambios. */}
-          <BotonGuardar
-            cambios={dirty}
-            guardando={busy === 'enviar'}
-            apagado={busy === 'retirar'}
-            texto={open ? 'Mandar corrección' : 'Mandar a revisión'}
-            textoGuardando="Mandando…"
+        >
+          <PageHead
+            id="mi-perfil-title"
+            eyebrow="Mi perfil"
+            title="Así te ven en LÜMA"
+            className="rise"
+            actions={
+              <Button type="button" variant="outline" className="@min-[56rem]:hidden" onClick={() => setSheetOpen(true)}>
+                <Eye aria-hidden />
+                Ver mi tarjeta
+              </Button>
+            }
           />
-        </form>
-        <PreguntaAlSalir cambios={dirty} form={formRef} />
+          <section aria-label="Tu propuesta" className="rise flex max-w-3xl flex-col gap-4" style={{ '--i': 1 } as React.CSSProperties}>
+            <ProposalSteps stage={stage} />
+            <span role="status" className="sr-only">
+              {statusText}
+            </span>
+            {/* La nota de lo que va en camino, en tarjeta blanca (`d-tj b3-tj b5-av1`), sin caja de color. */}
+            {estado && <Card className="gap-0 px-5 py-2 lg:px-6 lg:py-2.5">{estado}</Card>}
+          </section>
 
-        <div className="flex justify-center @min-[56rem]:hidden">
-          <VerMiPagina />
-        </div>
-      </ConLado>
+          <form ref={formRef} onSubmit={(e) => void onSubmit(e)} noValidate className="flex max-w-3xl min-w-0 flex-col gap-4">
+            <Card className="rise gap-2 p-5 lg:p-6" style={{ '--i': 2 } as React.CSSProperties}>
+              <div id="perfil-photo">
+                <PhotoPicker
+                  purpose="equipo"
+                  aspect={3 / 4}
+                  label="Tu foto"
+                  labelHidden
+                  hint={
+                    errorFoto ? (
+                      <div key={fotoError?.vez} role="alert">
+                        <p id="perfil-photoId" tabIndex={-1} aria-invalid="true" className="mece flex items-start gap-2 leading-[1.35] font-medium text-em outline-none">
+                          <CircleAlert aria-hidden className="size-5 shrink-0" />
+                          <span>{errorFoto}</span>
+                        </p>
+                      </div>
+                    ) : (
+                      'De pie o de medio cuerpo, con buena luz.'
+                    )
+                  }
+                  onError={onFotoError}
+                  currentUrl={values.photoUrl}
+                  disabled={busy !== null}
+                  onUploaded={(p) => setPhoto(p.id, p.url)}
+                />
+              </div>
+              {values.photoId !== null && (
+                <button
+                  type="button"
+                  className={cn(LIGA, 'self-start')}
+                  disabled={busy !== null}
+                  onClick={() => {
+                    setPhoto(null, member.photoUrl);
+                    setFocusRequest({ id: 'perfil-photo' });
+                  }}
+                >
+                  Dejar mi foto actual
+                </button>
+              )}
+            </Card>
+
+            <Card className="rise gap-3 p-5 lg:p-6" style={{ '--i': 3 } as React.CSSProperties}>
+              <h2 id="perfil-texto-title" className={cn(TITULO_TARJETA, 'pt-0')}>
+                Lo que dice tu tarjeta
+              </h2>
+              <p className="text-sm leading-[1.4] text-muted-ink">
+                Sales como{' '}
+                <b className="font-semibold text-ink">
+                  {member.name}, {member.role}
+                </b>
+                . Tu nombre y lo que eres en LÜMA los cambia Gerencia.
+              </p>
+              <LimitedField
+                id="perfil-certification"
+                label="Certificación"
+                max={TEXT_LIMITS.certification}
+                value={values.certification}
+                error={errors.certification}
+                busy={busy === 'enviar'}
+                onChange={(v) => set('certification', v)}
+              />
+              <LimitedField
+                id="perfil-bio"
+                label="Tu presentación"
+                multiline
+                max={TEXT_LIMITS.bio}
+                value={values.bio}
+                error={errors.bio}
+                busy={busy === 'enviar'}
+                onChange={(v) => set('bio', v)}
+                overMessage="No cabe en la tarjeta. Quítale unas palabras para poder mandarla."
+              />
+            </Card>
+
+            {/* Lo que antes decía la barra cuando falla sin campo (sin internet, por ejemplo). Con error en un campo, va solo
+                ese (D-54). */}
+            {formError && Object.keys(errors).length === 0 && (
+              <p role="alert" className="text-center font-medium text-em">
+                {formError}
+              </p>
+            )}
+            {/* Al final, al centro (duda 6; `p5-linea.js:236`): apagado con «Cambia algo primero» sin cambios. */}
+            <BotonGuardar
+              cambios={dirty}
+              guardando={busy === 'enviar'}
+              apagado={busy === 'retirar'}
+              texto={open ? 'Mandar corrección' : 'Mandar a revisión'}
+              textoGuardando="Mandando…"
+            />
+          </form>
+          <PreguntaAlSalir cambios={dirty} form={formRef} />
+
+          <div className="flex justify-center @min-[56rem]:hidden">
+            <VerMiPagina />
+          </div>
+        </ConLado>
+      </AnchoPagina>
 
       <Sheet open={sheetOpen} onOpenChange={setSheetOpen} title="Tu tarjeta" sinSalida>
         <CardPreview profile={profile} values={values} show={show} onShow={setShow} />

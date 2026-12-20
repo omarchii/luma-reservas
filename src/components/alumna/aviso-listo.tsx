@@ -1,6 +1,6 @@
 'use client';
 
-import { Check } from 'lucide-react';
+import { Check, type LucideIcon } from 'lucide-react';
 import { Fragment, useState } from 'react';
 import { conCorreos } from '@/components/alumna/correo-entero';
 import { useCuentaPausable } from '@/components/alumna/use-cuenta-pausable';
@@ -11,7 +11,13 @@ import { cn } from '@/lib/utils';
  * `n` cambia con cada aviso: si sale el mismo texto dos veces, se vuelve a animar. `celular`: otro texto, más corto, para
  * celular y tableta (menos de 1024), cuando el dibujo lo trae (los de cancelar una clase, `cancelToastCelular`; 4c, grupo 5).
  */
-export type Aviso = { texto: string; n: number; celular?: string };
+export type Aviso = {
+  texto: string;
+  n: number;
+  celular?: string;
+  /** El ícono, si no es la palomita (la campana de «Sin avisos…», `l-avs-*-no`). */
+  icono?: LucideIcon;
+};
 
 /** Cuánto se queda el aviso a la vista si el cursor no está encima (caso 26 de Fable, 2026-12-05). */
 export const AVISO_DURA_MS = 6000;
@@ -68,6 +74,7 @@ function Frases({ texto, centrado }: { texto: string; centrado: boolean }) {
  * en tierra a media altura y la sombra del dibujo. El glifo es el mismo `check` de la 4c.
  */
 function Tarjeta({ aviso, onClose, centrado }: { aviso: Aviso; onClose: () => void; centrado: boolean }) {
+  const Icono = aviso.icono ?? Check;
   const [encima, setEncima] = useState(false);
   const [saliendo, setSaliendo] = useState(false);
   // Con el puntero encima, la cuenta se pausa y sigue al salir; ya saliendo, no cuenta.
@@ -95,7 +102,7 @@ function Tarjeta({ aviso, onClose, centrado }: { aviso: Aviso; onClose: () => vo
       )}
     >
       {/* `.gd-a>.ic`: 20 px con el trazo de 2 de `.ln .ic` (el de Lucide), arriba junto al primer renglón. */}
-      <Check aria-hidden className={cn('mt-0.5 size-5 shrink-0 self-start lg:mt-0', centrado && 'mt-0 self-center text-em')} />
+      <Icono aria-hidden className={cn('mt-0.5 size-5 shrink-0 self-start lg:mt-0', centrado && 'mt-0 self-center text-em')} />
       <span className="min-w-0 [overflow-wrap:anywhere]">
         {aviso.celular ? (
           <>

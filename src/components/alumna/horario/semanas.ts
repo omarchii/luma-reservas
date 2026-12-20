@@ -3,7 +3,7 @@ import { DOW, rangeLabel, weekTitle } from '@/lib/alumna/fechas';
 import { addDays, weekdayOf } from '@/lib/booking/time';
 
 export type SemanaCol = { date: string; tag: string; day: number; hoy: boolean; /** Un día que todavía no ve (después de `hasta` y sin abrir antes): sin clases abiertas y apagado. */ fuera: boolean; dia: DayView | null };
-export type Semana = { nombre: string; eyebrow: string; titulo: string; rango: string; cols: SemanaCol[]; /** Hay días que todavía no se abren. */ falta: boolean };
+export type Semana = { nombre: string; eyebrow: string; titulo: string; rango: string; cols: SemanaCol[] };
 
 const NOMBRES = ['Estos 7 días', 'Los 7 que siguen'];
 
@@ -32,7 +32,7 @@ export function semanas(h: Pick<Horario, 'today' | 'hasta' | 'days'> & Partial<P
     const { eyebrow: mes, title } = weekTitle(first, last);
     // Una página de un solo mes lleva el año («Diciembre 2026»), como el dibujo; la que cruza de mes queda «Noviembre y diciembre».
     const eyebrow = first.slice(5, 7) === last.slice(5, 7) ? `${mes} ${first.slice(0, 4)}` : mes;
-    out.push({ nombre: NOMBRES[out.length] ?? 'Más adelante', eyebrow, titulo: title, rango: rangeLabel(first, last), cols, falta: cols.some((c) => c.fuera) });
+    out.push({ nombre: NOMBRES[out.length] ?? 'Más adelante', eyebrow, titulo: title, rango: rangeLabel(first, last), cols });
   }
   return out;
 }
