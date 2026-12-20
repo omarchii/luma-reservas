@@ -53,6 +53,7 @@ const recibo = (x: Partial<ReciboParaAlumna> = {}): ReciboParaAlumna => ({
   devolucionesEmitido: [],
   emitido: new Date('2026-11-30T14:12:00Z'),
   vigenciaDias: 30,
+  clases: 12,
   reemplazaA: null,
   ...x,
 });

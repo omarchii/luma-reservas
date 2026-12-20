@@ -1,6 +1,7 @@
+import 'server-only';
 import path from 'node:path';
 import { Document, Font, Page, StyleSheet, Text, View, renderToBuffer } from '@react-pdf/renderer';
-import { conCentavos } from '@/components/alumna/recibos/formato';
+import { conCentavos, horaDelRecibo } from '@/components/alumna/recibos/formato';
 import { PDF_RECIBO, RECIBO } from '@/lib/alumna/compra-textos';
 import type { ReciboSnapshot } from '@/lib/dinero/recibo-esquema';
 import { diaDeMes } from '@/lib/fechas-es';
@@ -77,7 +78,8 @@ const s = StyleSheet.create({
   total: { fontFamily: 'Young Serif', fontWeight: 400, ...letra(24, 1.5, YOUNG, 18, 14) },
   colConcepto: { width: px(230) },
   colVigencia: { flexGrow: 1, flexBasis: 0 },
-  colImporte: { width: px(220), textAlign: 'right' },
+  // Los importes con números de ancho fijo (`tabular-nums` del navegador: la función `tnum` de Outfit).
+  colImporte: { width: px(220), textAlign: 'right', fontFeatureSettings: ['tnum'] },
   // `.gp-pd-p`: «Forma de pago» encima, 15.
   pago: letra(15, 1.5),
   // `.gp-pd-pie`: abajo del todo, tras una línea; 12.5 con 1.6 en gris, 12 entre párrafos.
@@ -86,20 +88,29 @@ const s = StyleSheet.create({
   pieNombre: { ...letra(12.5, 1.6), color: CARBON, fontWeight: 600 },
 });
 
-/** "2026-11-30" → «30 de noviembre de 2026». El recibo guarda solo el día (Cancún). */
+/** "2026-11-30" → «30 de noviembre de 2026» (día de Cancún). */
 const fechaLargaConAno = (fecha: string) => `${diaDeMes(fecha)} de ${fecha.slice(0, 4)}`;
 
-/** «Tarjeta terminada en 4242» si el recibo guardó sus últimos 4 (nunca el número). Otras formas no tienen texto en el dibujo. */
-function formaDePago(snapshot: ReciboSnapshot): string | null {
-  const tarjeta = snapshot.pagos.find((p) => p.ultimos4);
-  return tarjeta?.ultimos4 ? RECIBO.tarjeta(tarjeta.ultimos4) : null;
-}
+/** Lo que el recibo no guarda y el dibujo sí dice (R16): la hora, cuántas clases y el contacto del estudio del pie. */
+type Extras = {
+  /** La hora del cobro (o, sin ella, la de emisión): «, 9:12 AM» tras el día, solo si cae en el día del recibo. */
+  emitido?: Date | null;
+  /** Las clases del primer renglón de la venta (`sale_line.classes`): «Paquete de 12 clases»; con una o null, el nombre guardado. */
+  clases?: number | null;
+  /** El pie: «WhatsApp +52 998 123 4567 · lumapilates.mx». Sin ninguno, no sale. */
+  contacto?: { whatsapp: string | null; web: string | null };
+};
 
-function ReciboPdf({ snapshot, vigenciaDias }: { snapshot: ReciboSnapshot; vigenciaDias: number | null }) {
+function ReciboPdf({ snapshot, vigenciaDias, emitido, clases, contacto }: { snapshot: ReciboSnapshot; vigenciaDias: number | null } & Extras) {
   const [cConcepto, cVigencia, cImporte] = PDF_RECIBO.columnas;
-  const pago = formaDePago(snapshot);
+  // Cómo pagó, con la misma función que la pantalla y el correo (R17): con más de una forma, no sale.
+  const pago = RECIBO.forma(snapshot.pagos);
   const { estudio } = snapshot;
   const fiscal = [estudio.razonSocial, estudio.rfc].filter(Boolean).join(' · ');
+  // La hora va solo si cae en el día que guardó el recibo (una hora de otro día no se escribe: solo el día).
+  const hora = horaDelRecibo(snapshot.fecha, emitido);
+  const concepto = PDF_RECIBO.concepto(clases ?? null);
+  const pieContacto = [contacto?.whatsapp ? PDF_RECIBO.whatsapp(contacto.whatsapp) : null, contacto?.web || null].filter(Boolean).join(' · ');
   return (
     <Document title={`${PDF_RECIBO.recibo} ${snapshot.folio}`} author={estudio.nombre} language="es-MX">
       <Page size="LETTER" style={s.hoja}>
@@ -111,7 +122,7 @@ function ReciboPdf({ snapshot, vigenciaDias }: { snapshot: ReciboSnapshot; vigen
           <View style={s.folioCaja}>
             <Text style={s.etiqueta}>{PDF_RECIBO.recibo}</Text>
             <Text style={s.folio}>{snapshot.folio}</Text>
-            <Text style={s.gris}>{fechaLargaConAno(snapshot.fecha)}</Text>
+            <Text style={s.gris}>{hora ? `${fechaLargaConAno(snapshot.fecha)}, ${hora}` : fechaLargaConAno(snapshot.fecha)}</Text>
           </View>
         </View>
 
@@ -128,7 +139,8 @@ function ReciboPdf({ snapshot, vigenciaDias }: { snapshot: ReciboSnapshot; vigen
           </View>
           {snapshot.renglones.map((r, i) => (
             <View key={i} style={s.fila} wrap={false}>
-              <Text style={[s.td, s.colConcepto]}>{r.nombre}</Text>
+              {/* «Paquete de 12 clases» en el primer renglón (las clases son las de su `sale_line`); si no, el nombre guardado. */}
+              <Text style={[s.td, s.colConcepto]}>{i === 0 && concepto ? concepto : r.nombre}</Text>
               {/* La vigencia guardada es la del primer renglón de la venta (`sale_line` por posición). */}
               <Text style={[s.td, s.colVigencia]}>{i === 0 && vigenciaDias !== null ? RECIBO.vigencia(vigenciaDias) : ''}</Text>
               <Text style={[s.td, s.colImporte]}>{conCentavos(r.totalCents)}</Text>
@@ -153,6 +165,7 @@ function ReciboPdf({ snapshot, vigenciaDias }: { snapshot: ReciboSnapshot; vigen
             <Text style={s.pieNombre}>{estudio.nombre}</Text>
             {fiscal ? <Text style={s.pieTexto}>{fiscal}</Text> : null}
             {estudio.direccion ? <Text style={s.pieTexto}>{estudio.direccion}</Text> : null}
+            {pieContacto ? <Text style={s.pieTexto}>{pieContacto}</Text> : null}
           </View>
           <Text style={s.pieTexto}>{PDF_RECIBO.noEsFactura}</Text>
         </View>
@@ -163,9 +176,13 @@ function ReciboPdf({ snapshot, vigenciaDias }: { snapshot: ReciboSnapshot; vigen
 
 /**
  * El PDF de un recibo de pago, para «Descargar» (alumna) y para el panel (R13: esta firma no cambia sin avisar a la sesión
- * «Compra del panel»). `devoluciones` y `reemplazaA` llegan para que la firma sea la acordada, pero el dibujo `p-pdf` no
- * tiene lugar para ellas: no se pintan hasta que lo haya.
+ * «Compra del panel»; R16 le sumó `emitido`, `clases` y `contacto`, opcionales: quien llama sin ellos sigue igual, con solo
+ * el día, el nombre guardado y sin el contacto del pie). `devoluciones` y `reemplazaA` llegan para que la firma sea la
+ * acordada, pero el dibujo `p-pdf` no tiene lugar para ellas: no se pintan hasta que lo haya. El correo de la alumna nunca
+ * sale: el recibo no lo guarda (spec 3b §8).
  */
-export async function armarReciboPdf(d: { snapshot: ReciboSnapshot; vigenciaDias: number | null; devoluciones: ReciboSnapshot[]; reemplazaA: string | null }): Promise<Buffer> {
-  return renderToBuffer(<ReciboPdf snapshot={d.snapshot} vigenciaDias={d.vigenciaDias} />);
+export async function armarReciboPdf(
+  d: { snapshot: ReciboSnapshot; vigenciaDias: number | null; devoluciones: ReciboSnapshot[]; reemplazaA: string | null } & Extras,
+): Promise<Buffer> {
+  return renderToBuffer(<ReciboPdf snapshot={d.snapshot} vigenciaDias={d.vigenciaDias} emitido={d.emitido} clases={d.clases} contacto={d.contacto} />);
 }

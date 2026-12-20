@@ -203,6 +203,8 @@ export type ReciboParaAlumna = {
    * entrega `entregarVentaTx`), nunca con la fecha de hoy. null: la venta no tiene renglón (el recibo no dice vigencia).
    */
   vigenciaDias: number | null;
+  /** Las clases del mismo renglón (`sale_line.classes`; null: Ilimitado o sin renglón): «Paquete de 12 clases» del PDF (R16). */
+  clases: number | null;
   /** El folio del recibo que este reemplazó (una venta rehecha para ella misma; «Reemplaza al recibo R-…»); null si no. */
   reemplazaA: string | null;
 };
@@ -235,7 +237,7 @@ export async function reciboDeAlumna(db: DbOrTx, studentId: string, saleId: stri
   }
   // Sustituido a nombre de otra alumna: «Este recibo se canceló.» y nada más (spec §8), así que sin la foto.
   const sinDatos = r.status === 'sustituido' && sustituidoPor === null;
-  const [linea] = await db.select({ dias: saleLine.validityDays }).from(saleLine).where(eq(saleLine.saleId, saleId)).orderBy(saleLine.position).limit(1);
+  const [linea] = await db.select({ dias: saleLine.validityDays, clases: saleLine.classes }).from(saleLine).where(eq(saleLine.saleId, saleId)).orderBy(saleLine.position).limit(1);
   // El recibo que éste reemplazó, solo si su venta también es de ella (rehecha a nombre de otra, no se dice de quién era).
   const [viejo] = await db
     .select({ prefix: receipt.prefix, number: receipt.number })
@@ -247,6 +249,7 @@ export async function reciboDeAlumna(db: DbOrTx, studentId: string, saleId: stri
     saleId,
     emitido: r.issuedAt,
     vigenciaDias: sinDatos ? null : (linea?.dias ?? null),
+    clases: sinDatos ? null : (linea?.clases ?? null),
     reemplazaA: viejo ? formatoFolio(viejo.prefix, viejo.number) : null,
     estado: r.status === 'vigente' ? 'vigente' : 'cancelado',
     snapshot: sinDatos ? null : leerRecibo(r.snapshot),

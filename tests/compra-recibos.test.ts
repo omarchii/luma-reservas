@@ -230,7 +230,7 @@ describe('recibosDeAlumna y reciboDeAlumna (spec 3b, §8)', () => {
     const [rec] = await db.select({ issuedAt: receipt.issuedAt }).from(receipt).where(and(eq(receipt.saleId, v.saleId), eq(receipt.kind, 'pago')));
     // El catálogo cambia después: el recibo sigue diciendo lo que se vendió.
     await db.update(packageType).set({ validityDays: linea.dias + 7 }).where(eq(packageType.id, linea.tipo));
-    expect(await reciboDeAlumna(db, ana, v.saleId)).toMatchObject({ vigenciaDias: linea.dias, emitido: rec.issuedAt, reemplazaA: null });
+    expect(await reciboDeAlumna(db, ana, v.saleId)).toMatchObject({ vigenciaDias: linea.dias, clases: 12, emitido: rec.issuedAt, reemplazaA: null });
   });
   it('el recibo nuevo de una venta rehecha para ella misma dice a cuál reemplaza; el viejo no', async () => {
     const v = await pagadaEnLinea(ana);
@@ -242,7 +242,7 @@ describe('recibosDeAlumna y reciboDeAlumna (spec 3b, §8)', () => {
   it('rehecho para otra alumna: a ella el viejo le sale cancelado y sin datos, y en la lista anulado', async () => {
     const v = await pagadaEnLinea(ana);
     const nueva = await rehacerPara(v.saleId, bea);
-    expect(await reciboDeAlumna(db, ana, v.saleId)).toEqual({ saleId: v.saleId, estado: 'cancelado', snapshot: null, sustituidoPor: null, devoluciones: [], devolucionesEmitido: [], emitido: expect.any(Date), vigenciaDias: null, reemplazaA: null });
+    expect(await reciboDeAlumna(db, ana, v.saleId)).toEqual({ saleId: v.saleId, estado: 'cancelado', snapshot: null, sustituidoPor: null, devoluciones: [], devolucionesEmitido: [], emitido: expect.any(Date), vigenciaDias: null, clases: null, reemplazaA: null });
     expect((await recibosDeAlumna(db, ana, min(20))).map((r) => [r.saleId, r.estado, r.quedanClases])).toEqual([[v.saleId, 'anulado', null]]);
     // La venta nueva es de la otra alumna: a ella le sale y a la primera no.
     expect(await reciboDeAlumna(db, ana, nueva.saleId)).toBeNull();

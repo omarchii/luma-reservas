@@ -369,7 +369,9 @@ describe('el PDF y el correo del recibo (P4)', () => {
   it('PDF', () => {
     expect(PDF_RECIBO).toMatchObject({ recibimos: 'Recibimos de', formaDePago: 'Forma de pago', columnas: ['Concepto', 'Vigencia', 'Importe'], noEsFactura: 'Este recibo no es una factura. Si la necesitas, pídela por WhatsApp con este folio.' });
     expect(PDF_RECIBO.concepto(12)).toBe('Paquete de 12 clases');
-    expect(PDF_RECIBO.concepto(1)).toBe('Paquete de 1 clase');
+    // Como `varias()` del correo: con una clase no hay dibujo de «Paquete de 1 clase»; el PDF pone el nombre guardado.
+    expect(PDF_RECIBO.concepto(1)).toBeNull();
+    expect(PDF_RECIBO.whatsapp('+52 998 123 4567')).toBe('WhatsApp +52 998 123 4567');
     expect(PDF_RECIBO.concepto(null)).toBeNull();
   });
   it('correo (sin «¿Algo no cuadra?»: respuesta 4)', () => {

@@ -498,8 +498,8 @@ export const PDF_RECIBO = {
   recibo: 'Recibo',
   recibimos: 'Recibimos de',
   columnas: ['Concepto', 'Vigencia', 'Importe'],
-  /** Sin número (Ilimitado), null: no tiene dibujo. */
-  concepto: (clases: number | null) => (clases === null ? null : `Paquete de ${clasesDe(clases)}`),
+  /** «Paquete de 12 clases» solo con varias clases; con una o el Ilimitado (null), null: no tiene dibujo (va el nombre guardado). */
+  concepto: (clases: number | null) => (varias(clases) ? `Paquete de ${clases} clases` : null),
   total: 'Total',
   formaDePago: 'Forma de pago',
   whatsapp: (numero: string) => `WhatsApp ${numero}`,
