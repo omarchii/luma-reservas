@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { eq, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { auditLog, moneyReview, payment, receipt, refund, sale, saleLine, student, studentPackage } from '@/db/schema';
+import { auditLog, moneyReview, payment, paymentAttempt, receipt, refund, sale, saleLine, student, studentPackage } from '@/db/schema';
 import { inBookingTx } from '@/lib/booking/core';
 import { dineroDeVenta } from '@/lib/dinero/disponible';
 import { porRevisar } from '@/lib/dinero/revisar';
@@ -57,10 +57,10 @@ describe('lo que no mueve dinero o solo va a «Por revisar»', () => {
     expect(await aplicar(avisoDe({ tipo: 'otro' }))).toEqual({ result: 'no_cuadra', note: NOTAS_AVISO.desconocido });
   });
 
-  it('cobro.en_proceso no cambia nada en el 3a (plan del 3a, Ajustes S4)', async () => {
+  it('cobro.en_proceso lo anota en el pago (3b)', async () => {
     const c = await abierta();
-    expect(await aplicar(avisoDe({ tipo: 'cobro.en_proceso', referencia: c.referencia, pagoId: c.paymentId }))).toEqual({ result: 'ignorado', note: NOTAS_AVISO.enProceso });
-    expect(await pagos()).toMatchObject([{ status: 'pendiente', failureCode: null }]);
+    expect(await aplicar(avisoDe({ tipo: 'cobro.en_proceso', referencia: c.referencia, pagoId: c.paymentId }))).toEqual({ result: 'aplicado', paymentId: c.paymentId });
+    expect(await pagos()).toMatchObject([{ status: 'pendiente', failureCode: null, gatewayState: 'en_proceso' }]);
   });
 
   it.each([
@@ -324,13 +324,25 @@ describe('cobro.rechazado, cobro.fallido y cobro.vencido', () => {
     expect(await ventas()).toMatchObject([{ status: 'abierta' }]);
   });
 
-  it('rechazado sin motivo y sin referencia nueva: aplicado, sin escribir el pago', async () => {
+  it('rechazado sin motivo y sin referencia nueva: la primera vez anota `rechazado` y deja su intento con «tecnico» (3b)', async () => {
     const c = await abierta();
     const xmin = async () => (await db.execute(sql`select xmin::text as x from payment where id = ${c.paymentId}`)).rows[0];
     const antes = await xmin();
     expect(await aplicar(sinPagar(c, 'cobro.rechazado'))).toEqual({ result: 'aplicado', paymentId: c.paymentId });
+    expect(await xmin()).not.toEqual(antes);
+    expect(await pagos()).toMatchObject([{ status: 'pendiente', failureCode: null, gatewayState: 'rechazado' }]);
+    expect(await db.select({ failureCode: paymentAttempt.failureCode }).from(paymentAttempt)).toEqual([{ failureCode: 'tecnico' }]);
+  });
+
+  it('un segundo rechazo igual ya no escribe el pago, y sí deja su intento', async () => {
+    const c = await abierta();
+    await aplicar(sinPagar(c, 'cobro.rechazado'));
+    const xmin = async () => (await db.execute(sql`select xmin::text as x from payment where id = ${c.paymentId}`)).rows[0];
+    const antes = await xmin();
+    expect(await aplicar(sinPagar(c, 'cobro.rechazado'))).toEqual({ result: 'aplicado', paymentId: c.paymentId });
     expect(await xmin()).toEqual(antes);
-    expect(await pagos()).toMatchObject([{ status: 'pendiente', failureCode: null }]);
+    expect(await pagos()).toMatchObject([{ status: 'pendiente', failureCode: null, gatewayState: 'rechazado' }]);
+    expect(await db.select({ failureCode: paymentAttempt.failureCode }).from(paymentAttempt)).toEqual([{ failureCode: 'tecnico' }, { failureCode: 'tecnico' }]);
   });
 
   it('fallido: el pago queda fallido con su motivo y la venta sigue abierta', async () => {
@@ -357,6 +369,7 @@ describe('cobro.rechazado, cobro.fallido y cobro.vencido', () => {
     await aplicar(pagado(c), confirma(c));
     expect(await aplicar(sinPagar(c, tipo, { codigoFallo: 'tecnico' }), null, LUEGO)).toEqual({ result: 'ignorado', note: NOTAS_AVISO.noPendiente, paymentId: c.paymentId });
     expect(await pagos()).toMatchObject([{ status: 'pagado', failureCode: null }]);
+    expect(await db.select().from(paymentAttempt)).toEqual([]);
   });
 
   it('no encuentra el pago u otra referencia: no cuadra', async () => {

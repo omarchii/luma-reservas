@@ -147,7 +147,7 @@ async function procesar(db: Db, conductor: Conductor, id: string, aviso: AvisoNo
       if (!g || g.processedAt) return;
       // Sin `cobradoEn` de la pasarela, `paid_at` es la hora del aviso (spec 3b §6.2): la de cuando llegó, no la de este
       // intento (un reintento del reloj o de la pasarela). E2 la toma de `aviso.cobradoEn` antes que de `now`.
-      const r = await aplicarAvisoTx(tx, { proveedor: g.provider as Provider, aviso: { ...aviso, cobradoEn: aviso.cobradoEn ?? g.receivedAt }, confirmado }, now);
+      const r = await aplicarAvisoTx(tx, { proveedor: g.provider as Provider, aviso: { ...aviso, cobradoEn: aviso.cobradoEn ?? g.receivedAt }, confirmado, eventoGuardadoId: g.id }, now);
       // `result` solo pasa de `error` a `aplicado` o `no_cuadra` (spec §3.8): lo que otro aviso ya aplicó queda `aplicado`.
       // El pago y el reembolso se anotan una vez (A2): los que ya anotó `anotarError` se quedan.
       const result = g.result === 'error' && r.result === 'ignorado' ? 'aplicado' : r.result;

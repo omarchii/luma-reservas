@@ -24,13 +24,16 @@ describe('por dónde sale cada aviso (spec, sección 7, y lectura 18)', () => {
     ['meta', 'no_aplica', 'no_aplica', false],
     ['textos_cambiaron', 'no_aplica', 'no_aplica', false],
     ['regla_cambia', 'no_aplica', 'no_aplica', false],
+    ['compra_lista', 'no_aplica', 'enviar', false],
+    ['compra_sin_lugar', 'enviar', 'enviar', false],
+    ['compra_sin_entregar', 'enviar', 'enviar', false],
   ])('%s: correo %s, app %s, correo solo de respaldo %s', (kind, email, push, backup) => {
     expect(channelsFor(kind, todo)).toEqual({ email, push, backup });
   });
 
   it('la tabla trae todos los tipos de aviso', () => {
     expect(Object.keys(CHANNELS).sort()).toEqual(
-      ['clase_cancelada', 'clase_movida', 'coach_cambiada', 'espera_movida', 'lugar_cambiado', 'lugar_liberado', 'lugar_para_todas', 'meta', 'paquete_vence', 'pausa_aceptada', 'pausa_no_aceptada', 'pocas_clases', 'recordatorio', 'reserva_cambiada', 'reserva_cancelada', 'regla_cambia', 'reserva_hecha', 'textos_cambiaron', 'tiempo_acabado'].sort(),
+      ['clase_cancelada', 'clase_movida', 'coach_cambiada', 'espera_movida', 'lugar_cambiado', 'lugar_liberado', 'lugar_para_todas', 'meta', 'paquete_vence', 'pausa_aceptada', 'pausa_no_aceptada', 'pocas_clases', 'recordatorio', 'reserva_cambiada', 'reserva_cancelada', 'regla_cambia', 'reserva_hecha', 'textos_cambiaron', 'tiempo_acabado', 'compra_lista', 'compra_sin_lugar', 'compra_sin_entregar'].sort(),
     );
   });
 

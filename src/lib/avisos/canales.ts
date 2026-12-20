@@ -42,6 +42,10 @@ export const CHANNELS: Readonly<Record<NoticeKind, ChannelRow>> = Object.freeze(
   textos_cambiaron: { email: 'no', app: false, type: null },
   // Solo la campana, si Gerencia lo pide al cambiar la regla: entra ya entregado (src/lib/equipo/politicas.ts).
   regla_cambia: { email: 'no', app: false, type: null },
+  // La compra en línea (spec 3b §6.7), «solo los de canal». `compra_lista` no va por correo: ya va el recibo.
+  compra_lista: { email: 'no', app: true, type: null },
+  compra_sin_lugar: { email: 'siempre', app: true, type: null },
+  compra_sin_entregar: { email: 'siempre', app: true, type: null },
 });
 
 /** Qué toca en un canal: mandarlo, está apagado (canal o tipo) o ese aviso no va por ahí. */

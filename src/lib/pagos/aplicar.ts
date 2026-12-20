@@ -1,8 +1,10 @@
-import { and, asc, eq, inArray, isNotNull, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNotNull, ne, sql } from 'drizzle-orm';
 import type { DbOrTx, Tx } from '@/db';
-import { gatewayEvent, payment, refund, sale, saleLine, student, type Provider } from '@/db/schema';
+import { gatewayEvent, payment, paymentAttempt, refund, sale, saleLine, student, type Provider } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
-import { lockStudentRow } from '@/lib/booking/core';
+import { lockClasses, lockStudentRow } from '@/lib/booking/core';
+import { TOPE_RECHAZOS_HORA, VENTANA_TOPES_MS } from '@/lib/compra/estado';
+import { avisarCompraTx, avisoDeCompra, reservarAlPagarTx } from '@/lib/compra/reservar';
 import { bloquearPagos, bloquearReembolsos, bloquearVentas, type PaymentRow, type RefundRow } from '@/lib/dinero/candados';
 import { candadoMuestraDeVentaTx, entregarVentaTx } from '@/lib/dinero/entrega';
 import { cancelarReciboTx, emitirReciboDevolucionTx, reciboVigente } from '@/lib/dinero/recibo';
@@ -13,9 +15,9 @@ import { isUuid } from '@/lib/validation';
 
 /*
  * Aplicar un aviso de la pasarela (spec del dinero, §7). Lo llama E3 en la transacción que empieza bloqueando la fila de
- * `gateway_event`; aquí, los candados de la §9 en su orden (alumna, el celular si la venta trae muestra —spec 3b §7—,
- * ventas, pagos, reembolsos; el folio, al final, en el recibo), siempre leyendo primero sin candado lo que toca y
- * decidiendo con lo que se volvió a leer bajo candado.
+ * `gateway_event`; aquí, los candados de la §9 en su orden (la clase de la compra en línea —3b, N1—, alumna, el celular si
+ * la venta trae muestra —spec 3b §7—, ventas, pagos, reembolsos; el folio, al final, en el recibo), siempre leyendo primero
+ * sin candado lo que toca y decidiendo con lo que se volvió a leer bajo candado. Nada habla con la pasarela aquí.
  * «Lo que no cuadra nunca se ignora» (I8): `ignorado` es solo para lo ya aplicado, `otro` sin dinero, o un cobro que ya no
  * está pendiente (carrera 4).
  */
@@ -52,7 +54,8 @@ export const NOTAS_AVISO = {
   resueltoAMano: 'Gerencia ya lo resolvió a mano.',
 } as const;
 
-type Entrada = { proveedor: Provider; aviso: AvisoNormalizado; confirmado: EstadoCobro | null };
+/** `eventoGuardadoId`: la fila de `gateway_event` del aviso (E3, `procesar`), para el renglón de `payment_attempt` (3b). */
+type Entrada = { proveedor: Provider; aviso: AvisoNormalizado; confirmado: EstadoCobro | null; eventoGuardadoId?: string };
 type Ids = { paymentId?: string; refundId?: string };
 const noCuadra = (note: string, ids: Ids = {}): ResultadoAviso => ({ result: 'no_cuadra', note, ...ids });
 const ignorado = (note: string, ids: Ids = {}): ResultadoAviso => ({ result: 'ignorado', note, ...ids });
@@ -116,6 +119,8 @@ async function pagadoSinExceso(tx: Tx, saleId: string): Promise<number> {
  * pendiente (un reintento) `vencido` y en `porCancelar`, y entrega (D3, modo `pasarela`). Si ya estaba `pagada` o
  * `anulada`: pago de más (B2), con `excess`, a «Por revisar», sin entregar otra vez. Lo que no cuadra no cambia nada;
  * tampoco el pago de un aviso en `error` que Gerencia ya cerró con «Ya lo revisé» (spec §7, paso 5).
+ * Del 3b (N1): si la venta pidió una clase, esa clase se bloquea antes que la alumna y, entregado el paquete sin problema,
+ * se reserva (`reservarAlPagarTx`, spec 3b §6.2); luego el aviso que toque (§6.7), apagado hasta H6.
  */
 async function cobroPagadoTx(tx: Tx, { proveedor, aviso, confirmado }: Entrada, now: Date, spei: boolean): Promise<ResultadoAviso> {
   if (!confirmado) throw new Error(`aplicarAvisoTx: un ${aviso.tipo} llegó sin confirmar con la pasarela.`);
@@ -123,9 +128,11 @@ async function cobroPagadoTx(tx: Tx, { proveedor, aviso, confirmado }: Entrada, 
   const visto = await buscarPago(tx, proveedor, aviso.referencia ?? confirmado.referencia, aviso.pagoId);
   if (!visto) return noCuadra(spei ? NOTAS_AVISO.speiSinPago : NOTAS_AVISO.sinPago);
   if (spei && visto.method !== 'spei') return noCuadra(NOTAS_AVISO.speiSinPago, { paymentId: visto.id });
-  const [deVenta] = await tx.select({ studentId: sale.studentId }).from(sale).where(eq(sale.id, visto.saleId));
-  // …bloquear después, en el orden de la §9 y de la spec 3b §7 (alumna, celular si trae muestra, ventas, pagos), y decidir
-  // con lo que se volvió a leer.
+  const [deVenta] = await tx.select({ studentId: sale.studentId, classId: sale.classId }).from(sale).where(eq(sale.id, visto.saleId));
+  // …bloquear después, en el orden de la §9 y de la spec 3b §7 (la clase de la compra —3b, nuevo—, alumna, celular si trae
+  // muestra, ventas, pagos), y decidir con lo que se volvió a leer. `class_id` es fijo desde que nace la venta (G1): no hay
+  // que volver a leerla.
+  if (deVenta?.classId) await lockClasses(tx, [deVenta.classId]);
   if (deVenta?.studentId) {
     await lockStudentRow(tx, deVenta.studentId); // sin exigir cuenta activa: el paquete es suyo igual
     await candadoMuestraDeVentaTx(tx, visto.saleId, deVenta.studentId); // D3; revisión del dinero, 5
@@ -200,6 +207,18 @@ async function cobroPagadoTx(tx: Tx, { proveedor, aviso, confirmado }: Entrada, 
     porCancelar.push(p.id);
   }
   const entrega = await entregarVentaTx(tx, { saleId: venta.id, modo: 'pasarela', actor: SISTEMA }, now);
+  // 3b §6.2: con el paquete entregado, la clase que apartó. Con la entrega con problema no se reserva: el lugar se queda al
+  // reloj. Nunca deshace el cobro ni el paquete.
+  const ventaCerrada = venta.status === 'vencida' || venta.status === 'cancelada'; // como estaba al bloquearla
+  const reserva =
+    entrega.sinEntregar === 0 && deVenta?.classId && venta.studentId
+      ? await reservarAlPagarTx(tx, { saleId: venta.id, studentId: venta.studentId, paidAt: pagadoEn }, now)
+      : null;
+  if (venta.studentId && venta.channel === 'en_linea') {
+    const [cuenta] = await tx.select({ active: student.active }).from(student).where(eq(student.id, venta.studentId));
+    const cual = avisoDeCompra({ sinEntregar: entrega.sinEntregar, reserva, ventaCerrada, pagadoEn, cuentaActiva: !!cuenta?.active }, now);
+    if (cual) await avisarCompraTx(tx, { studentId: venta.studentId, saleId: venta.id, cual });
+  }
   const nombres = (await tx.select({ name: saleLine.name }).from(saleLine).where(eq(saleLine.saleId, venta.id)).orderBy(asc(saleLine.position))).map((l) => l.name);
   await logAudit(tx, {
     actorId: null,
@@ -212,26 +231,89 @@ async function cobroPagadoTx(tx: Tx, { proveedor, aviso, confirmado }: Entrada, 
 }
 
 /**
- * `cobro.rechazado`, `cobro.fallido` y `cobro.vencido` (spec §7; plan del 3a, Ajustes S4): solo mueven un pago `pendiente`;
- * uno que ya no lo está no retrocede (carrera 4: `ignorado`). Un rechazo deja el pago `pendiente` para otro intento y guarda
- * su motivo; el fallido lo cierra con el suyo; el vencido lo cierra.
+ * `cobro.rechazado`, `cobro.fallido` y `cobro.vencido` (spec §7; plan del 3a, Ajustes S4; spec 3b §11.7): solo mueven un pago
+ * `pendiente`; uno que ya no lo está no retrocede (carrera 4: `ignorado`). Un rechazo deja el pago `pendiente` para otro
+ * intento y guarda su motivo; el fallido lo cierra con el suyo; el vencido lo cierra. Del 3b: el rechazo y el fallido dejan
+ * su renglón en `payment_attempt` (con la fila del aviso) y `gateway_state = 'rechazado'`; al quinto rechazo de la última
+ * hora el pago vence y su cobro se cancela después de la transacción (`porCancelar`): el lugar sigue. La alumna se bloquea
+ * antes que la venta (spec 3 §9): dos avisos a la vez no cuentan sus rechazos a medias.
  */
-async function cobroSinPagarTx(tx: Tx, { proveedor, aviso }: Entrada, now: Date): Promise<ResultadoAviso> {
+async function cobroSinPagarTx(tx: Tx, { proveedor, aviso, eventoGuardadoId }: Entrada, now: Date): Promise<ResultadoAviso> {
   const visto = await buscarPago(tx, proveedor, aviso.referencia, aviso.pagoId);
   if (!visto) return noCuadra(NOTAS_AVISO.sinPago);
+  // Leer primero (sin candado), bloquear después: alumna, ventas, pagos (spec 3 §9).
+  const [deVenta] = await tx.select({ studentId: sale.studentId }).from(sale).where(eq(sale.id, visto.saleId));
+  if (deVenta?.studentId) await lockStudentRow(tx, deVenta.studentId); // sin exigir cuenta activa, como cobroPagadoTx
   await bloquearVentas(tx, [visto.saleId]);
   const pago = (await bloquearPagos(tx, [visto.id])).get(visto.id)!;
   const ids = { paymentId: pago.id };
   if (pago.status !== 'pendiente') return ignorado(NOTAS_AVISO.noPendiente, ids);
   if (aviso.referencia && pago.providerRef && aviso.referencia !== pago.providerRef) return noCuadra(NOTAS_AVISO.otraReferencia, ids);
   const referencia = pago.providerRef || !aviso.referencia ? {} : { providerRef: aviso.referencia };
-  const motivo = aviso.codigoFallo ?? pago.failureCode;
-  if (aviso.tipo === 'cobro.rechazado') {
-    // Sin motivo nuevo ni referencia nueva no hay nada que escribir (y un UPDATE en vano dispara los revisores del pago).
-    if (motivo !== pago.failureCode || 'providerRef' in referencia) await tx.update(payment).set({ failureCode: motivo, ...referencia }).where(eq(payment.id, pago.id));
+  const motivo = aviso.codigoFallo ?? pago.failureCode; // sin motivo nuevo se queda el que tenía, como en el 3a
+  if (aviso.tipo === 'cobro.vencido') {
+    await tx.update(payment).set({ status: 'vencido', closedAt: now, ...referencia }).where(eq(payment.id, pago.id));
+    return { result: 'aplicado', ...ids };
   }
-  else if (aviso.tipo === 'cobro.fallido') await tx.update(payment).set({ status: 'fallido', closedAt: now, failureCode: motivo, ...referencia }).where(eq(payment.id, pago.id));
-  else await tx.update(payment).set({ status: 'vencido', closedAt: now, ...referencia }).where(eq(payment.id, pago.id));
+  // 3b §11.7: cada rechazo cuenta, aun sin motivo (`payment_attempt.failure_code` no admite vacío: 'tecnico'). Sin alumna
+  // no hay a quién contárselo; el pago cambia igual. El `onConflictDoNothing` es solo un seguro: `procesar` aplica cada
+  // aviso una vez, y uno que el reloj repite tras un `error` no dejó renglón (su transacción se deshizo).
+  if (deVenta?.studentId) {
+    await tx
+      .insert(paymentAttempt)
+      .values({ paymentId: pago.id, studentId: deVenta.studentId, failureCode: aviso.codigoFallo ?? 'tecnico', gatewayEventId: eventoGuardadoId ?? null, createdAt: now })
+      .onConflictDoNothing({ target: paymentAttempt.gatewayEventId });
+  }
+  if (aviso.tipo === 'cobro.fallido') {
+    await tx.update(payment).set({ status: 'fallido', closedAt: now, failureCode: motivo, gatewayState: 'rechazado', ...referencia }).where(eq(payment.id, pago.id));
+    return { result: 'aplicado', ...ids };
+  }
+  // cobro.rechazado
+  if (deVenta?.studentId && (await rechazosDeLaHoraTx(tx, deVenta.studentId, now)) >= TOPE_RECHAZOS_HORA) {
+    await tx.update(payment).set({ status: 'vencido', closedAt: now, failureCode: motivo, gatewayState: 'rechazado', ...referencia }).where(eq(payment.id, pago.id));
+    return { result: 'aplicado', ...ids, porCancelar: [pago.id] };
+  }
+  // Sin nada nuevo que escribir no hay UPDATE (uno en vano dispara los revisores del pago).
+  if (motivo !== pago.failureCode || pago.gatewayState !== 'rechazado' || 'providerRef' in referencia) {
+    await tx.update(payment).set({ failureCode: motivo, gatewayState: 'rechazado', ...referencia }).where(eq(payment.id, pago.id));
+  }
+  return { result: 'aplicado', ...ids };
+}
+
+/**
+ * 3b §11.7: los rechazos de la alumna en la última hora, con el mismo corte que `rechazosUltimaHora` (K1):
+ * `created_at > now − VENTANA_TOPES_MS`, estricto. Aquí y no importado de K1 porque N1 y K1 van en la misma tanda; la prueba
+ * del borde está en las dos. Se cuenta con la alumna bloqueada.
+ */
+async function rechazosDeLaHoraTx(tx: Tx, studentId: string, now: Date): Promise<number> {
+  const [r] = await tx
+    .select({ n: sql<number>`count(*)::int` })
+    .from(paymentAttempt)
+    .where(and(eq(paymentAttempt.studentId, studentId), gt(paymentAttempt.createdAt, new Date(now.getTime() - VENTANA_TOPES_MS))));
+  return Number(r?.n ?? 0);
+}
+
+/**
+ * `cobro.en_proceso` (3b §5.6 y §6.6): el banco sigue revisando. Solo se anota en el pago (`gateway_state = 'en_proceso'`),
+ * también en uno ya `vencido` (la venta venció mientras su banco revisaba: así el seguimiento, N2, lo sigue consultando). Uno
+ * pagado se ignora (`yaPagado`); uno `fallido` o `anulado` ya no está en proceso (`noPendiente`). Con las mismas revisiones
+ * que `cobroSinPagarTx`: la referencia, su anotación y los candados en orden.
+ */
+async function cobroEnProcesoTx(tx: Tx, { proveedor, aviso }: Entrada): Promise<ResultadoAviso> {
+  const visto = await buscarPago(tx, proveedor, aviso.referencia, aviso.pagoId);
+  if (!visto) return noCuadra(NOTAS_AVISO.sinPago);
+  const [deVenta] = await tx.select({ studentId: sale.studentId }).from(sale).where(eq(sale.id, visto.saleId));
+  if (deVenta?.studentId) await lockStudentRow(tx, deVenta.studentId);
+  await bloquearVentas(tx, [visto.saleId]);
+  const pago = (await bloquearPagos(tx, [visto.id])).get(visto.id)!;
+  const ids = { paymentId: pago.id };
+  if (pago.status === 'pagado') return ignorado(NOTAS_AVISO.yaPagado, ids);
+  if (pago.status !== 'pendiente' && pago.status !== 'vencido') return ignorado(NOTAS_AVISO.noPendiente, ids);
+  if (aviso.referencia && pago.providerRef && aviso.referencia !== pago.providerRef) return noCuadra(NOTAS_AVISO.otraReferencia, ids);
+  const referencia = pago.providerRef || !aviso.referencia ? {} : { providerRef: aviso.referencia };
+  if (pago.gatewayState !== 'en_proceso' || 'providerRef' in referencia) {
+    await tx.update(payment).set({ gatewayState: 'en_proceso', ...referencia }).where(eq(payment.id, pago.id));
+  }
   return { result: 'aplicado', ...ids };
 }
 
@@ -338,7 +420,7 @@ export async function aplicarAvisoTx(tx: Tx, input: Entrada, now: Date): Promise
     case 'cobro.vencido':
       return cobroSinPagarTx(tx, input, now);
     case 'cobro.en_proceso':
-      return ignorado(NOTAS_AVISO.enProceso); // en el 3a no cambia nada (plan del 3a, Ajustes S4); el seguimiento es del 3b-1
+      return cobroEnProcesoTx(tx, input);
     case 'reembolso.hecho':
     case 'reembolso.fallido':
     case 'reembolso.revertido':

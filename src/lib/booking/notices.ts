@@ -20,7 +20,11 @@ export type NoticeKind =
   | 'pocas_clases'
   | 'meta'
   | 'textos_cambiaron'
-  | 'regla_cambia';
+  | 'regla_cambia'
+  // La compra en línea (spec 3b §6.7). Sin textos: los pone el hueco H6; mientras, nadie los crea (`AVISOS_COMPRA_LISTOS`).
+  | 'compra_lista'
+  | 'compra_sin_lugar'
+  | 'compra_sin_entregar';
 
 /** Un aviso listo para la bandeja. `dedupeKey` impide que el mismo aviso entre dos veces. */
 export type Notice = { kind: NoticeKind; title: string; body: string; href: string; dedupeKey: string };
