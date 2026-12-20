@@ -21,9 +21,9 @@ vi.mock('@/components/panel/hoja-d33', async (original) => {
   const d33 = await original<typeof import('@/components/panel/hoja-d33')>();
   return {
     ...d33,
-    HojaD33: ({ open, titulo, sinSalida, ...cuerpo }: Parameters<typeof d33.HojaD33>[0]) =>
+    HojaD33: ({ open, titulo, sinSalida, initialFocus, ...cuerpo }: Parameters<typeof d33.HojaD33>[0]) =>
       open ? (
-        <section data-hoja="">
+        <section data-hoja="" data-foco-propio={initialFocus ? '' : undefined}>
           <h2 data-sin-salida={sinSalida || undefined}>{titulo}</h2>
           <d33.CuerpoHojaD33 {...cuerpo} />
         </section>
@@ -106,6 +106,8 @@ describe('la lista de «Por revisar»', () => {
     expect(texto(h)).toContain('Llegó un pago que no reconocemos. No sabemos de quién es $2,100 Lunes 7, 9:20 PM Está en Conekta, sin venta. Ya lo revisé');
     expect(h).not.toContain('Ver su ficha');
     expect(h).not.toContain('/panel/alumnas/');
+    // `.p16-n` (p16.css:25): 16 sin interlineado propio, el 1.4 de la página (`.pn`, libre-linea.css:6): 22 entre renglones.
+    expect(h).toMatch(/<b class="[^"]*leading-\[1\.4\][^"]*">No sabemos de quién/);
   });
 
   it('una cosa sin frases del dibujo se pinta con quién, cuánto y cuándo, sin frases, y se cuenta', () => {
@@ -123,6 +125,8 @@ describe('la lista de «Por revisar»', () => {
     expect(tarjetas(h)).toBe(0);
     expect(texto(h)).toContain('Por revisar Ya revisado');
     expect(texto(h)).toContain('Nada por revisar Si un pago no cuadra, aparece aquí.');
+    // `.p16-vc{padding:8px 16px}`, salvo en computadora, donde manda `.pn.pc .d-tj{padding:24px}` (libre-d.css:63).
+    expect(h).toMatch(/<div class="[^"]*px-4 py-2 lg:p-6[^"]*"><div class="rise[^"]*"/);
   });
 
   it('lo que salió de la lista ya no se pinta ni se cuenta', () => {
@@ -164,6 +168,9 @@ describe('la hoja «Ya lo revisé»', () => {
     expect(t).toContain('0 de 280');
     expect(t).toContain('Sale de la lista y queda en «Ya revisado».');
     expect(guardar(h)).toMatch(/ disabled=""/);
+    // Sin foco en «Qué se hizo» al abrir (decidido el 2026-12-20; el dibujo va sin aro y en celular no abre el teclado): el
+    // foco va al título, como toda hoja.
+    expect(h).not.toContain('data-foco-propio');
     expect(h).toMatch(/<h2 data-sin-salida="true">Ya lo revisé<\/h2>/);
     expect(t).not.toMatch(/\bNo[ ,]/);
   });
@@ -188,7 +195,7 @@ describe('la hoja «Ya lo revisé»', () => {
     const t = texto(h);
     expect(guardar(h)).toMatch(/ disabled=""/);
     expect(t).toContain('281 de 280');
-    expect(t).toContain('Te pasaste por 1 letras. Acórtala para guardar.');
+    expect(t).toContain('Te pasaste por 1 letra. Acórtala para guardar.');
     expect(t).not.toContain('Sale de la lista');
     expect(texto(hoja('a'.repeat(310)))).toContain('Te pasaste por 30 letras. Acórtala para guardar.');
   });
@@ -281,6 +288,9 @@ describe('«Guardar» en la hoja: llama a la acción y sigue con su respuesta (l
 describe('el mensaje bajo el campo', () => {
   it('pasada del tope: cuánto sobra', () => {
     expect(mensajeDeNota(notaDe('a'.repeat(310)))).toBe('Te pasaste por 30 letras. Acórtala para guardar.');
+  });
+  it('por una sola: «letra», en singular (como `notaNoCabe` del Inicio)', () => {
+    expect(mensajeDeNota(notaDe('a'.repeat(281)))).toBe('Te pasaste por 1 letra. Acórtala para guardar.');
   });
   it('cabe (aunque el servidor la haya rechazado por larga): sin mensaje, no se inventa la cuenta; «Guardar» se apaga aparte', () => {
     expect(mensajeDeNota(notaDe('Se le devolvió.'))).toBeNull();

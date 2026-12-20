@@ -108,8 +108,9 @@ export function VistaPorRevisar({ cosas, revisadas, ver, puedeRevisar, rutaDeVen
           ))}
         </Rejilla>
       ) : n === 0 ? (
-        // Vacía: la pieza de «Nada te espera» del Inicio, en su tarjeta (`.p16-vc{padding:8px 16px}`, p16.css:41).
-        <div className={cn(TARJETA, 'px-4 py-2')}>
+        // Vacía: la pieza de «Nada te espera» del Inicio, en su tarjeta (`.p16-vc{padding:8px 16px}`, p16.css:40); en
+        // computadora manda `.pn.pc .d-tj{padding:24px}` (libre-d.css:63, más específica).
+        <div className={cn(TARJETA, 'px-4 py-2 lg:p-6')}>
           <NadaTeEspera titulo="Nada por revisar" renglon="Si un pago no cuadra, aparece aquí." />
         </div>
       ) : (
@@ -222,7 +223,8 @@ function Datos({ c }: { c: Comun }) {
           <CircleHelp className="size-5" strokeWidth={1.8} />
         </span>
       )}
-      <b className="self-end text-base font-medium wrap-anywhere">{c.alumna ? c.alumna.nombre : 'No sabemos de quién\u00a0es'}</b>
+      {/* `.p16-n` (p16.css:25): 16 sin interlineado propio, con el 1.4 de la página (`.pn`, libre-linea.css:6). */}
+      <b className="self-end text-base leading-[1.4] font-medium wrap-anywhere">{c.alumna ? c.alumna.nombre : 'No sabemos de quién\u00a0es'}</b>
       {c.montoCents !== null ? <b className="col-start-3 row-span-2 row-start-1 font-heading text-2xl leading-none font-normal whitespace-nowrap">{formatMXN(c.montoCents)}</b> : null}
       <em className="col-start-2 self-start text-[0.875rem] text-muted-ink not-italic">{c.cuando}</em>
     </div>

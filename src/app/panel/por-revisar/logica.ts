@@ -19,7 +19,7 @@ export function notaDe(texto: string): Nota {
 }
 
 /** Bajo el campo, pasada del tope (el texto del dibujo, p16.js: «Te pasaste por 30 letras…»). */
-export const noCabe = (sobra: number) => `Te pasaste por ${sobra} letras. Acórtala para guardar.`;
+export const noCabe = (sobra: number) => `Te pasaste por ${sobra} ${sobra === 1 ? 'letra' : 'letras'}. Acórtala para guardar.`;
 
 export type TrasGuardar =
   | { tipo: 'listo' }

@@ -20,6 +20,9 @@ const SALIDA = process.env.CAP_SALIDA ?? 'fidelidad/panel';
 const ALTO: Record<number, number> = { 390: 844, 600: 960, 768: 1024, 1023: 768, 1024: 768, 1280: 800, 1440: 900 };
 /** El muestrario a 390 × 844, 768 y 1280, como el dibujo; la página de verdad, además, en las orillas de cada ancho. */
 const muestrarioDe = (info: TestInfo): number[] => (info.project.name === 'telefono' ? [390, 768] : info.project.name === 'computadora' ? [1280] : []);
+/** Las vistas principales (la lista, «Ya revisado» y vacía, sin las hojas) también a 1024 y 1440, las orillas de computadora. */
+const orillasDe = (info: TestInfo): number[] => (info.project.name === 'computadora' ? [1024, 1440] : []);
+const PRINCIPALES = new Set(['porrevisar', 'revisado', 'vacia']);
 const paginaDe = (info: TestInfo): number[] => (info.project.name === 'telefono' ? [390, 600, 768, 1023] : info.project.name === 'computadora' ? [1024, 1280, 1440] : []);
 
 /** La página entera, con la ventana tan alta como ella (lo que entra suave bajo la ventana saldría sin pintar). */
@@ -46,8 +49,8 @@ const ESTADOS = [
 ] as const;
 
 test('«Por revisar» del muestrario, con la escena del dibujo', async ({ page }, info) => {
-  for (const ancho of muestrarioDe(info)) {
-    for (const [nombre, q] of ESTADOS) {
+  for (const ancho of [...muestrarioDe(info), ...orillasDe(info)]) {
+    for (const [nombre, q] of ESTADOS.filter(([n]) => muestrarioDe(info).includes(ancho) || PRINCIPALES.has(n))) {
       await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
       await visit(page, `/panel/muestrario/por-revisar?${q}`);
       await expect(page.getByRole('heading', { level: 1, name: 'Por revisar' })).toBeVisible();

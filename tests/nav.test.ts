@@ -93,6 +93,8 @@ describe('dónde está cada ruta', () => {
     expect(parteDe('/panel/cuenta')).toBe('cuenta');
     expect(parteDe('/panel/mi-perfil')).toBe('mi-perfil');
     expect(parteDe('/panel/avisos')).toBeNull();
+    // «Por revisar» es hija del Inicio (DIBUJO-q §4.11): el menú marca «Inicio», como el dibujo.
+    expect(parteDe('/panel/por-revisar')).toBe('inicio');
   });
   it('las del menú son las madres; lo demás es hija', () => {
     for (const r of ['/panel', '/panel/ajustes', '/panel/cuenta', '/panel/mi-perfil', '/panel/clases', '/panel/alumnas']) expect(esDelMenu(r), r).toBe(true);

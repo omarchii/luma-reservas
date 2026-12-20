@@ -52,7 +52,6 @@ export function HojaYaLoRevise({ abierta, cosa, vez, inicial, accion = yaLoRevis
     setDeVez(vez);
     setS(estadoDe(inicial));
   }
-  const campo = useRef<HTMLTextAreaElement>(null);
   const ocupada = useRef(false);
   const n = notaDe(s.nota);
   const rechazada = s.rechazada !== null && s.rechazada === s.nota;
@@ -84,7 +83,8 @@ export function HojaYaLoRevise({ abierta, cosa, vez, inicial, accion = yaLoRevis
       centrado
       titulo="Ya lo revisé"
       sinSalida={!s.guardando}
-      initialFocus={campo}
+      // Sin foco en «Qué se hizo» al abrir: el dibujo va sin aro y en celular no abre el teclado (decidido el 2026-12-20).
+      // El foco va al título, como toda hoja (`Sheet`).
       error={s.error}
       idError={ERROR}
       botones={
@@ -108,7 +108,6 @@ export function HojaYaLoRevise({ abierta, cosa, vez, inicial, accion = yaLoRevis
             </label>
             <div className="relative">
               <Textarea
-                ref={campo}
                 id={CAMPO}
                 value={s.nota}
                 required
