@@ -237,6 +237,10 @@ async function seguirCobros(db: Db, now: Date): Promise<number> {
         inArray(payment.gatewayState, ['en_proceso', 'sin_respuesta']),
         gt(sale.expiresAt, new Date(now.getTime() - SEGUIR_HASTA_MS)),
         or(isNull(payment.checkedAt), lte(payment.checkedAt, new Date(now.getTime() - SEGUIR_CADA_MS))),
+        // Como en `vencer` y `lugares`: una consulta pagada que no se pudo aplicar (su fila `consulta:<pagoId>` sin
+        // `processed_at`) la vuelve a aplicar el paso `avisos`, con sus esperas. Su `checked_at` no avanza (`consultarPago`
+        // no lo anota cuando dice pagado): sin esto se pediría y se aplicaría cada minuto (revisión de N2).
+        sql`not exists (select 1 from "gateway_event" g where g.event_id = 'consulta:' || ${payment.id}::text and g.processed_at is null)`,
       ),
     )
     .orderBy(sql`${payment.checkedAt} asc nulls first`, asc(payment.id))

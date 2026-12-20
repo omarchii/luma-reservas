@@ -345,6 +345,24 @@ describe('seguimiento (spec 3b, §6.6)', () => {
     expect(consultados().filter((r) => r === 'ch_nulo')).toHaveLength(1);
     expect(new Set(consultados()).size).toBe(11);
   });
+  // Revisión de N2: una consulta pagada que no se pudo aplicar no avanza el `checked_at` del pago; sin el filtro de `vencer`
+  // y `lugares`, `seguimiento` la volvía a pedir (y a aplicar, sin las esperas de `avisos`) cada minuto.
+  it('una consulta pagada que no se pudo aplicar no se vuelve a pedir: la aplica `avisos` a su hora y ya no se sigue', async () => {
+    const c = await cerrada('sin_respuesta');
+    pasarela.consultarCobro.mockResolvedValue(cobroEs({ estado: 'pagado', referencia: 'ch_1', montoCents: c.totalCents, cobradoEn: min(5) }));
+    h.fallaAplicar = new Error('se rompió');
+    expect((await runPagosTick(db, min(10))).seguimiento).toBe(1);
+    expect(await pago(c.paymentId)).toMatchObject({ status: 'vencido', gatewayState: 'sin_respuesta', checkedAt: NOW }); // no avanzó
+    for (const m of [11, 12, 14]) expect((await runPagosTick(db, min(m))).seguimiento).toBe(0);
+    expect(pasarela.consultarCobro).toHaveBeenCalledTimes(1);
+    // A los 5 minutos de su error, `avisos` la vuelve a aplicar (y la confirma con la pasarela): queda pagado y ya no se sigue.
+    await runPagosTick(db, min(15));
+    expect(pasarela.consultarCobro).toHaveBeenCalledTimes(2);
+    expect(await pago(c.paymentId)).toMatchObject({ status: 'pagado' });
+    expect(await db.select({ id: studentPackage.id }).from(studentPackage)).toHaveLength(1);
+    expect((await runPagosTick(db, min(25))).seguimiento).toBe(0);
+    expect(pasarela.consultarCobro).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe('la red del reloj de reservas (caso 24)', () => {
