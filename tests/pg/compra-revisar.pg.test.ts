@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { payment, receipt, studentPackage } from '@/db/schema';
+import { payment, receipt, sale, studentPackage } from '@/db/schema';
 import { revisarCompra } from '@/lib/compra/revisar';
 import { makeStudent, makeStudio } from '../helpers/booking';
 import { cobroEs } from '../helpers/avisos';
@@ -45,5 +45,28 @@ describe('revisar la misma compra desde dos pestañas a la vez (spec 3b §4: gan
     // La otra pestaña vio lo guardado; en su siguiente revisión la ve pagada, sin preguntar otra vez.
     expect((await revisarCompra(ctx.db, ana, c.saleId, new Date(now.getTime() + 1000), { conductor: pasarela }))?.vista.estado).toBe('pagada_sin_clase');
     expect(pasarela.consultarCobro).toHaveBeenCalledTimes(1);
+  });
+
+  // Fable 3, IMPORTANTE 2 de F1: cerrada, con P1 vencido en el aire y P2 (el último) cancelado. Las dos pestañas preguntan
+  // por P1 y su turno las ordena igual: una sola consulta, un paquete y un recibo.
+  it('cerrada con un pago anterior en el aire que dice pagado: una sola consulta por P1, un paquete y un recibo', async () => {
+    const ana = await makeStudent(ctx.db, 'Ana');
+    const now = new Date();
+    const hace = (min: number) => new Date(now.getTime() - min * 60_000);
+    const c = await compraDePrueba(ctx.db, { studentId: ana, typeKey: '12', now: hace(40), minutos: 30, status: 'vencida', pendiente: { referencia: 'ch_ana_p1' } });
+    await ctx.db.update(payment).set({ status: 'vencido', closedAt: hace(35), gatewayState: 'sin_respuesta', checkedAt: hace(20) }).where(eq(payment.id, c.paymentId));
+    await ctx.db.insert(payment).values({
+      saleId: c.saleId, method: 'en_linea', amountCents: c.totalCents, status: 'vencido', provider: 'simulado', providerRef: 'ch_ana_p2', excess: false,
+      gatewayState: 'no_pagado', createdAt: hace(35), closedAt: hace(10),
+    });
+    const pasarela = nuevoConductorFalso();
+    pasarela.consultarCobro.mockResolvedValue(cobroEs({ estado: 'pagado', referencia: 'ch_ana_p1', montoCents: c.totalCents, moneda: 'MXN', cobradoEn: hace(30) }));
+    const revisar = () => revisarCompra(ctx.newDb(), ana, c.saleId, now, { conductor: pasarela });
+    await overlap((tx) => tx.select({ id: payment.id }).from(payment).where(eq(payment.id, c.paymentId)).for('update'), [revisar, revisar]);
+    expect(pasarela.consultarCobro).toHaveBeenCalledTimes(1);
+    expect(pasarela.consultarCobro).toHaveBeenCalledWith({ referencia: 'ch_ana_p1', pagoId: c.paymentId });
+    expect((await ctx.db.select({ status: sale.status }).from(sale).where(eq(sale.id, c.saleId)))[0].status).toBe('pagada');
+    expect(await ctx.db.select({ id: studentPackage.id }).from(studentPackage).where(eq(studentPackage.studentId, ana))).toHaveLength(1);
+    expect(await ctx.db.select({ id: receipt.id }).from(receipt).where(eq(receipt.saleId, c.saleId))).toHaveLength(1);
   });
 });

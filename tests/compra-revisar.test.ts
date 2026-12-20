@@ -154,6 +154,69 @@ describe('revisarCompra: pregunta a la pasarela (spec 3b §4)', () => {
   });
 });
 
+// Fable 3, IMPORTANTE 2 de la revisión de F1 (MENOR 5 de la segunda vuelta): la pantalla y «revisar» miraban solo el último
+// pago. P1 se rechazó, «Intentar otra vez» lo venció sin confirmar su cancelación (marcado) y abrió P2; la venta venció y
+// la cancelación de P2 sí se confirmó. «Revisar» pregunta por P1, con su turno de 10 s, y lo aplica o lo cierra como siempre.
+describe('revisarCompra: compra cerrada con un pago anterior en el aire', () => {
+  async function cerradaConP1EnElAire(status: 'vencida' | 'cancelada' = 'vencida') {
+    const c = await compraDePrueba(db, { studentId: ana, typeKey: '12', now: new Date(now.getTime() - 40 * 60 * SEG), minutos: 30, status, pendiente: { referencia: 'ch_p1' } });
+    await db.update(payment).set({ status: 'vencido', closedAt: new Date(now.getTime() - 35 * 60 * SEG), gatewayState: 'sin_respuesta', checkedAt: new Date(now.getTime() - 20 * 60 * SEG) }).where(eq(payment.id, c.paymentId));
+    const [p2] = await db
+      .insert(payment)
+      .values({
+        saleId: c.saleId, method: 'en_linea', amountCents: c.totalCents, status: 'vencido', provider: 'simulado', providerRef: 'ch_p2', excess: false,
+        gatewayState: 'no_pagado', createdAt: new Date(now.getTime() - 35 * 60 * SEG), closedAt: new Date(now.getTime() - 10 * 60 * SEG),
+      })
+      .returning({ id: payment.id });
+    return { ...c, p2: p2.id };
+  }
+  const responde = (porRef: Record<string, Parameters<typeof cobroEs>[0]>) =>
+    pasarela.consultarCobro.mockImplementation(async ({ referencia }) => cobroEs(porRef[referencia ?? ''] ?? { estado: 'no_existe' }));
+
+  it('pregunta por P1 (no por el último) y, si dice pagado, lo aplica como siempre', async () => {
+    const c = await cerradaConP1EnElAire();
+    responde({ ch_p1: { estado: 'pagado', referencia: 'ch_p1', montoCents: c.totalCents, moneda: 'MXN', cobradoEn: new Date(now.getTime() - 30 * 60 * SEG) } });
+    const vista = await revisarCompra(db, ana, c.saleId, now, { conductor: pasarela });
+    expect(pasarela.consultarCobro).toHaveBeenCalledTimes(1);
+    expect(pasarela.consultarCobro).toHaveBeenCalledWith({ referencia: 'ch_p1', pagoId: c.paymentId });
+    expect((await pagoDe(c.paymentId)).status).toBe('pagado');
+    expect((await db.select().from(sale).where(eq(sale.id, c.saleId)))[0].status).toBe('pagada');
+    expect(vista?.vista.estado).toBe('pagada_sin_clase');
+  });
+
+  it('P1 ya murió allá: la marca se va y la pantalla pasa a cerrada', async () => {
+    const c = await cerradaConP1EnElAire('cancelada');
+    responde({ ch_p1: { estado: 'vencido', referencia: 'ch_p1' } });
+    const vista = await revisarCompra(db, ana, c.saleId, now, { conductor: pasarela });
+    expect(pasarela.consultarCobro).toHaveBeenCalledWith({ referencia: 'ch_p1', pagoId: c.paymentId });
+    expect(pasarela.cancelarCobro).not.toHaveBeenCalled();
+    expect(await pagoDe(c.paymentId)).toMatchObject({ status: 'vencido', gatewayState: 'no_pagado' });
+    expect(vista?.vista.estado).toBe('cerrada');
+  });
+
+  it('P1 sigue vivo y su cancelación se confirma: cerrada; si no se confirma, sigue «Confirmando»', async () => {
+    const c = await cerradaConP1EnElAire();
+    responde({ ch_p1: { estado: 'pendiente', referencia: 'ch_p1' } });
+    pasarela.cancelarCobro.mockResolvedValueOnce(false);
+    expect((await revisarCompra(db, ana, c.saleId, now, { conductor: pasarela }))?.vista.estado).toBe('confirmando');
+    expect(pasarela.cancelarCobro).toHaveBeenCalledWith('ch_p1');
+    expect(await pagoDe(c.paymentId)).toMatchObject({ status: 'vencido', gatewayState: 'sin_respuesta' });
+    const luego = new Date(now.getTime() + CONSULTA_CADA_MS);
+    expect((await revisarCompra(db, ana, c.saleId, luego, { conductor: pasarela }))?.vista.estado).toBe('cerrada');
+    expect(pasarela.cancelarCobro).toHaveBeenCalledTimes(2);
+    expect(await pagoDe(c.paymentId)).toMatchObject({ status: 'vencido', gatewayState: 'no_pagado' });
+  });
+
+  it('una vez cada 10 s: dentro del turno no vuelve a preguntar y sigue «Confirmando»', async () => {
+    const c = await cerradaConP1EnElAire();
+    responde({ ch_p1: { estado: 'en_proceso', referencia: 'ch_p1' } });
+    expect((await revisarCompra(db, ana, c.saleId, now, { conductor: pasarela }))?.vista.estado).toBe('confirmando');
+    expect((await revisarCompra(db, ana, c.saleId, new Date(now.getTime() + CONSULTA_CADA_MS - SEG), { conductor: pasarela }))?.vista.estado).toBe('confirmando');
+    expect(pasarela.consultarCobro).toHaveBeenCalledTimes(1);
+    expect(await pagoDe(c.p2)).toMatchObject({ status: 'vencido', gatewayState: 'no_pagado' });
+  });
+});
+
 describe('revisarCompra: el lugar en cero (spec 3b §5.6)', () => {
   it('sin pagar: el lugar pasa a vencido por tiempo, la compra sigue abierta y dice por qué lo perdió', async () => {
     const c = await porPagar(new Date(now.getTime() - SEG));

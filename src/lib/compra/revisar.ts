@@ -1,8 +1,8 @@
-import { and, desc, eq, inArray, isNull, lte, or } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, isNull, lte, or, sql } from 'drizzle-orm';
 import type { Db, DbOrTx } from '@/db';
 import { payment, sale } from '@/db/schema';
 import { inBookingTx, lockClasses, lockStudentRow } from '@/lib/booking/core';
-import { tieneVencidoEnElAire } from '@/lib/pagos/reloj';
+import { tieneVencidoEnElAire, vencidoEnElAire } from '@/lib/pagos/reloj';
 import type { Conductor } from '@/lib/pagos/tipos';
 import { isUuid } from '@/lib/validation';
 import { consultarPago, consultarVencido, type ConsultaPago } from './consultar';
@@ -28,6 +28,25 @@ function tocaPreguntar(ventaStatus: string, pago: Pago): boolean {
   if (ventaStatus === 'abierta') return pago.status === 'pendiente';
   if (ventaStatus === 'vencida' || ventaStatus === 'cancelada') return pago.status === 'vencido' && SIN_RESOLVER.has(pago.gatewayState ?? '');
   return false;
+}
+
+/**
+ * El pago por el que se pregunta. Abierta: el último. Cerrada: uno suyo `vencido` en el aire con su cobro (cualquiera, no
+ * solo el último; Fable 3, IMPORTANTE 2 de F1), el que lleva más sin consultarse (el nunca consultado primero, como
+ * `seguimiento`); si no hay ninguno, el último, que entonces no toca preguntar. Con un solo pago, el de siempre.
+ */
+async function pagoPorRevisar(db: Db, saleId: string, ventaStatus: string): Promise<Pago | undefined> {
+  if (ventaStatus === 'vencida' || ventaStatus === 'cancelada') {
+    const [enElAire] = await db
+      .select()
+      .from(payment)
+      .where(and(eq(payment.saleId, saleId), vencidoEnElAire(), isNotNull(payment.providerRef)))
+      .orderBy(sql`${payment.checkedAt} asc nulls first`, desc(payment.createdAt), desc(payment.id))
+      .limit(1);
+    if (enElAire) return enElAire;
+  }
+  const [ultimo] = await db.select().from(payment).where(eq(payment.saleId, saleId)).orderBy(desc(payment.createdAt), desc(payment.id)).limit(1);
+  return ultimo;
 }
 
 /**
@@ -59,7 +78,7 @@ export async function revisarCompra(
   if (!isUuid(saleId)) return null;
   const [v] = await db.select({ status: sale.status, channel: sale.channel }).from(sale).where(and(eq(sale.id, saleId), eq(sale.studentId, studentId)));
   if (!v || v.channel !== 'en_linea') return null;
-  const [pago] = await db.select().from(payment).where(eq(payment.saleId, saleId)).orderBy(desc(payment.createdAt), desc(payment.id)).limit(1);
+  const pago = await pagoPorRevisar(db, saleId, v.status);
   // `consulta` solo es la respuesta que pidió esta llamada en su turno; con la de otro, o con la guardada, queda null.
   let consulta: ConsultaPago | null = null;
   if (pago && tocaPreguntar(v.status, pago) && (await tomarTurnoDeConsulta(db, pago.id, now))) {
