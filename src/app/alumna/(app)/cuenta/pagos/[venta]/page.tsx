@@ -1,18 +1,18 @@
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { TituloE } from '@/components/alumna/espera/piezas';
-import { RecibosCabeza } from '@/components/alumna/recibos/cabeza';
+import { CuentaCabeza } from '@/components/alumna/cuenta/cabeza';
 import { ReciboVista } from '@/components/alumna/recibos/recibo';
 import { AppColumns } from '@/components/alumna/shell';
 import { db } from '@/db';
-import { RECIBO } from '@/lib/alumna/compra-textos';
+import { RECIBO, RECIBOS } from '@/lib/alumna/compra-textos';
 import { loadStudioContact, whatsappLink } from '@/lib/alumna/contacto';
 import { requireAlumna } from '@/lib/alumna/session';
 import { reciboDeAlumna } from '@/lib/compra/recibos';
 
 export const metadata: Metadata = { title: 'Tu recibo' };
 
-const PAGOS = { href: '/cuenta/pagos', nombre: 'Pagos y recibos' };
+const PAGOS = { href: '/cuenta/pagos', nombre: RECIBOS.entrada.titulo };
 
 /**
  * El recibo de una compra (T5, P3; spec 3b §8). El de otra alumna, o uno que no existe: 404. Uno rehecho para ella misma
@@ -25,13 +25,15 @@ export default async function ReciboPage({ params }: { params: Promise<{ venta: 
   const r = await reciboDeAlumna(db, alumna.id, venta);
   if (!r) notFound();
   if (r.estado === 'cancelado' && r.sustituidoPor) redirect(`/cuenta/pagos/${r.sustituidoPor}`);
-  // «Pedir factura»: el WhatsApp de Datos del estudio (el de Escríbenos, D5) con el folio ya escrito.
+  // «Pedir factura»: el WhatsApp de Datos del estudio (el de Escríbenos, D5) con el mensaje ya escrito, su nombre y el folio
+  // (como `cuenta/datos/cargar.ts`; ELECCIONES-COMPRA, renglón 152).
   const { whatsapp } = await loadStudioContact(db);
-  const factura = whatsapp && r.snapshot ? whatsappLink(whatsapp.digits, r.snapshot.folio) : null;
+  const nombre = [alumna.name, alumna.lastName].filter(Boolean).join(' ');
+  const factura = whatsapp && r.snapshot ? whatsappLink(whatsapp.digits, RECIBO.facturaMensaje(nombre, r.snapshot.folio)) : null;
   return (
     <AppColumns>
       <div data-recibo className="flex w-full flex-col gap-4 lg:mx-auto lg:max-w-[560px] lg:gap-6">
-        <RecibosCabeza et={RECIBO.etiqueta} titulo={<TituloE t={RECIBO.titulo} />} regresa={PAGOS} migaMedia={PAGOS} />
+        <CuentaCabeza et={RECIBO.etiqueta} titulo={<TituloE t={RECIBO.titulo} />} regresa={PAGOS} migaMedia={PAGOS} />
         <ReciboVista r={r} factura={factura} />
       </div>
     </AppColumns>

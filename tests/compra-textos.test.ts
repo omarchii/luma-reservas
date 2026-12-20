@@ -293,10 +293,17 @@ describe('El lugar apartado fuera de Pago (N5)', () => {
 
 describe('Pagos y recibos (P1 a P3)', () => {
   it('la entrada y la lista', () => {
-    expect(RECIBOS.entrada).toEqual({ grupo: 'Tus compras', titulo: 'Pagos y recibos', apoyo: 'Lo que has comprado, con su recibo' });
+    // El grupo «Tus compras» de Tu cuenta es del armazón (`menu.ts`, GROUPS): aquí solo el renglón.
+    expect(RECIBOS.entrada).toEqual({ titulo: 'Pagos y recibos', apoyo: 'Lo que has comprado, con su recibo' });
+    // Las migas y la ✕ salen de `CuentaCabeza` y del rastro (`nombreDe`): sin copias aquí.
+    expect(RECIBOS).not.toHaveProperty('migas');
+    expect(RECIBOS).not.toHaveProperty('regresarAria');
+    expect(RECIBO).not.toHaveProperty('regresarAria');
     expect(RECIBOS.titulo).toEqual({ antes: 'Pagos y', enfasis: 'recibos' });
     expect(RECIBOS.estado).toMatchObject({ en_espera: 'En espera', terminado: 'Terminado', vencido: 'Vencido', anulado: 'Anulado', pagado: 'Pagado' });
     expect(RECIBOS.estado.vigente(6)).toBe('Te quedan 6');
+    // El Ilimitado, con la palabra de Tu paquete (patrón aprobado, ELECCIONES-COMPRA renglón 152, (3)).
+    expect(RECIBOS.estado.ilimitado).toBe('Sin límite');
     expect(RECIBOS.renglon.enFila).toBe('Empieza cuando se acabe el que tienes.');
     expect(RECIBOS.renglon.sinEntregar).toBe('Falta un detalle. El estudio te va a escribir.');
     expect(RECIBOS.renglon.devuelto(265_000)).toBe('Te devolvimos $2,650.');
@@ -321,6 +328,40 @@ describe('Pagos y recibos (P1 a P3)', () => {
     expect(RECIBO.botones).toEqual({ descargar: 'Descargar', factura: 'Pedir factura' });
     expect(RECIBO.renglones).toEqual({ fecha: 'Fecha', paquete: 'Paquete', vigencia: 'Vigencia', pagaste: 'Pagaste con', total: 'Total', moneda: 'MXN', recibo: 'Recibo' });
     expect(RECIBO.devolucion).toEqual({ titulo: 'Devolución', folio: 'Folio', fecha: 'Fecha', devolvimos: 'Te devolvimos', regreso: 'Regresó a' });
+  });
+  // «Pedir factura» (patrón de Escríbenos y Mis datos: «Hola, soy …»; ELECCIONES-COMPRA renglón 152, (1)).
+  it('el mensaje de «Pedir factura», con su nombre y el folio; sin nombre, solo «Hola.»', () => {
+    expect(RECIBO.facturaMensaje('Sofía Martínez', 'R-2026-00128')).toBe('Hola, soy Sofía Martínez. Quiero pedir la factura de mi recibo R-2026-00128.');
+    expect(RECIBO.facturaMensaje('  ', 'R-2026-00128')).toBe('Hola. Quiero pedir la factura de mi recibo R-2026-00128.');
+    expect(RECIBO.facturaMensaje(' Sofía ', 'R-2026-00128')).toBe('Hola, soy Sofía. Quiero pedir la factura de mi recibo R-2026-00128.');
+  });
+});
+
+describe('cómo pagó (R17): una sola forma de pago, con el patrón de «Tarjeta terminada en 4242»', () => {
+  type Pago = Parameters<typeof RECIBO.forma>[0][number];
+  const p = (forma: Pago['forma'], ultimos4: string | null = null): Pago => ({ forma, ultimos4 });
+  it.each([
+    ['efectivo', null, 'Efectivo'],
+    ['efectivo', '4242', 'Efectivo'],
+    ['terminal', '4242', 'Tarjeta terminada en 4242'],
+    ['terminal', null, 'Tarjeta'],
+    ['transferencia', null, 'Transferencia'],
+    ['en_linea', '4242', 'Tarjeta terminada en 4242'],
+    ['en_linea', null, null],
+    ['pasarela', '4242', 'Tarjeta terminada en 4242'],
+    ['pasarela', null, null],
+    ['spei', null, null],
+    ['spei', '4242', null],
+    ['traspaso', null, null],
+  ] as const)('%s con últimos 4 %s: %s', (forma, ultimos4, esperado) => {
+    expect(RECIBO.forma([p(forma, ultimos4)])).toBe(esperado);
+  });
+  it('con más de una forma, el renglón no sale (null), aunque las dos sean iguales', () => {
+    expect(RECIBO.forma([p('efectivo'), p('terminal', '4242')])).toBeNull();
+    expect(RECIBO.forma([p('efectivo'), p('efectivo')])).toBeNull();
+  });
+  it('sin pagos, null', () => {
+    expect(RECIBO.forma([])).toBeNull();
   });
 });
 

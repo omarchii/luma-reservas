@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { TituloE } from '@/components/alumna/espera/piezas';
-import { RecibosCabeza } from '@/components/alumna/recibos/cabeza';
+import { CuentaCabeza } from '@/components/alumna/cuenta/cabeza';
 import { RecibosLista } from '@/components/alumna/recibos/lista';
 import { AppColumns } from '@/components/alumna/shell';
 import { db } from '@/db';
@@ -20,7 +20,7 @@ export default async function PagosPage() {
   return (
     <AppColumns>
       <div data-pagos className="flex w-full flex-col gap-4 lg:mx-auto lg:max-w-[820px] lg:gap-6">
-        <RecibosCabeza et={RECIBOS.etiqueta} titulo={<TituloE t={RECIBOS.titulo} />} regresa={{ href: '/cuenta', nombre: 'Cuenta' }} />
+        <CuentaCabeza et={RECIBOS.etiqueta} titulo={<TituloE t={RECIBOS.titulo} />} regresa={{ href: '/cuenta', nombre: 'Cuenta' }} />
         <RecibosLista recibos={recibos} />
       </div>
     </AppColumns>

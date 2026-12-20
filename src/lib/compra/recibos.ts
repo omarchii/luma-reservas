@@ -1,4 +1,5 @@
-import { and, desc, eq, gt, inArray } from 'drizzle-orm';
+import { and, desc, eq, exists, gt, inArray, ne, not, or, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import type { DbOrTx } from '@/db';
 import { payment, receipt, refund, sale, saleLine, type SaleChannel } from '@/db/schema';
 import { loadPackages } from '@/lib/booking/core';
@@ -147,6 +148,44 @@ export async function recibosDeAlumna(db: DbOrTx, studentId: string, now: Date):
   }
   // Spec 3b §8 (contrato N3): la que se está confirmando, hasta arriba.
   return [...confirmando, ...out];
+}
+
+/**
+ * ¿Le sale algún renglón «en línea» en Pagos y recibos? Lo mismo que `recibosDeAlumna(…).some((r) => r.canal === 'en_linea')`
+ * (Tu cuenta enseña la entrada con «Cobrar en línea» apagado si lo hay; D1), sin armar la lista entera:
+ * 1. Una venta suya en línea (no cortesía, de más de $0) con recibo de pago siempre sale, salvo la rehecha para ella misma
+ *    (ahí sale la nueva, de caja). Basta una consulta `exists`.
+ * 2. Las que no tienen recibo solo salen como «confirmando» (hasta 25 horas) o «cobrado de más» (cerrada, con un pago `pagado`
+ *    de más). Esas las decide `estadoDeCompra`: solo si hay alguna que pueda serlo se arma la lista para saberlo.
+ */
+export async function tieneRecibosEnLinea(db: DbOrTx, studentId: string, now: Date): Promise<boolean> {
+  const suyaEnLinea = and(eq(sale.studentId, studentId), eq(sale.cortesia, false), gt(sale.totalCents, 0), ne(sale.channel, 'caja'));
+  const nueva = alias(sale, 'venta_nueva');
+  const conRecibo = db
+    .select({ x: sql`1` })
+    .from(receipt)
+    .where(and(eq(receipt.saleId, sale.id), eq(receipt.kind, 'pago')));
+  const rehechaParaElla = db
+    .select({ x: sql`1` })
+    .from(nueva)
+    .where(and(eq(nueva.id, sale.replacedBy), eq(nueva.studentId, studentId)));
+  const reciboQueSale = db
+    .select({ x: sql`1` })
+    .from(receipt)
+    .where(and(eq(receipt.saleId, sale.id), eq(receipt.kind, 'pago'), not(and(eq(receipt.status, 'sustituido'), exists(rehechaParaElla))!)));
+  const [conRenglon] = await db.select({ id: sale.id }).from(sale).where(and(suyaEnLinea, exists(reciboQueSale))).limit(1);
+  if (conRenglon) return true;
+  const deMas = db
+    .select({ x: sql`1` })
+    .from(payment)
+    .where(and(eq(payment.saleId, sale.id), eq(payment.status, 'pagado'), eq(payment.excess, true)));
+  const [quizas] = await db
+    .select({ id: sale.id })
+    .from(sale)
+    .where(and(suyaEnLinea, not(exists(conRecibo)), or(gt(sale.createdAt, new Date(now.getTime() - VENTA_CONFIRMANDO_MS)), exists(deMas))))
+    .limit(1);
+  if (!quizas) return false;
+  return (await recibosDeAlumna(db, studentId, now)).some((r) => r.canal === 'en_linea');
 }
 
 export type ReciboParaAlumna = {

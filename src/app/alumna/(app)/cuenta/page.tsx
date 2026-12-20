@@ -12,13 +12,14 @@ import { ProximaClase } from '@/components/alumna/proxima-clase';
 import { AppColumns } from '@/components/alumna/shell';
 import { SignOutButton } from '@/components/alumna/sign-out-button';
 import { db } from '@/db';
-import { CONTRASENA_ID, datosItem, menuDe, menuGroups } from '@/lib/alumna/menu';
+import { CONTRASENA_ID, datosItem, menuGroups } from '@/lib/alumna/menu';
+import { menuDe } from '@/lib/alumna/menu-pagos';
 import { tieneContrasena } from '@/lib/alumna/contrasena-base';
 import { loadProxima } from '@/lib/alumna/rail';
 import { loadSaldoHoy } from '@/lib/alumna/saldo-hoy';
 import { requireAlumna } from '@/lib/alumna/session';
 import { cobrarEnLineaActivo } from '@/lib/compra/encender';
-import { recibosDeAlumna } from '@/lib/compra/recibos';
+import { tieneRecibosEnLinea } from '@/lib/compra/recibos';
 import { phoneWithCode } from '@/lib/phone';
 import { cn } from '@/lib/utils';
 
@@ -44,7 +45,7 @@ const FILA =
  */
 async function conPagosYRecibos(studentId: string, now: Date): Promise<boolean> {
   if (await cobrarEnLineaActivo(db)) return true;
-  return (await recibosDeAlumna(db, studentId, now)).some((r) => r.canal === 'en_linea');
+  return tieneRecibosEnLinea(db, studentId, now);
 }
 
 export default async function CuentaPage() {

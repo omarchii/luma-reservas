@@ -4,6 +4,7 @@ import { TITULO_TIEMPO, relojTexto, type Titulo } from '@/lib/alumna/espera-text
 import { laHora } from '@/lib/booking/time';
 import type { MotivoNoEmpieza } from '@/lib/compra/empezar';
 import type { EstadoCompra, MotivoPerdioVisible, VistaCompra } from '@/lib/compra/estado';
+import type { FormaRecibo } from '@/lib/dinero/recibo-esquema';
 import { MESES } from '@/lib/fechas-es';
 import { formatMXN } from '@/lib/formato-dinero';
 
@@ -404,16 +405,16 @@ export function textoNoEmpieza(m: MotivoNoEmpieza | 'paquete_cambio'): TextoNoEm
 /* ============================== P1 a P3 · Pagos y recibos ============================== */
 
 export const RECIBOS = {
-  /** Tu cuenta: el grupo y su renglón (en computadora, la ficha). */
-  entrada: { grupo: 'Tus compras', titulo: 'Pagos y recibos', apoyo: 'Lo que has comprado, con su recibo' },
+  /** Tu cuenta: su renglón (en computadora, la ficha). El grupo «Tus compras» es del armazón (`menu.ts`). */
+  entrada: { titulo: 'Pagos y recibos', apoyo: 'Lo que has comprado, con su recibo' },
   etiqueta: 'Tus compras',
   titulo: t('Pagos y', 'recibos'),
-  migas: { cuenta: 'Cuenta', aqui: 'Tus compras' },
-  regresarAria: 'Regresar a Tu cuenta',
   /** Cómo está, en dos palabras: viva en carbón (`en_espera`, `vigente`), pasada en gris. */
   estado: {
     en_espera: 'En espera',
     vigente: (quedan: number) => `Te quedan ${quedan}`,
+    /** El Ilimitado vigente: la palabra de Tu paquete («sin límite», `tu-paquete.ts`), en carbón como `vigente` (ELECCIONES-COMPRA, renglón 152). */
+    ilimitado: 'Sin límite',
     terminado: 'Terminado',
     vencido: 'Vencido',
     anulado: 'Anulado',
@@ -445,17 +446,49 @@ export const RECIBOS = {
   vacia: { titulo: t('Aquí van a salir tus', 'recibos.'), boton: 'Ver paquetes' },
 } as const;
 
+/** Lo que `RECIBO.forma` necesita de cada pago del recibo (`ReciboSnapshot['pagos']`): de la tarjeta, solo los últimos 4. */
+export type PagoDelRecibo = { forma: FormaRecibo; ultimos4: string | null };
+
+const RECIBO_TARJETA = (ultimos4: string) => `Tarjeta terminada en ${ultimos4}`;
+
+/**
+ * Cómo pagó (R17, 2026-12-20): una sola función para la pantalla («Pagaste con», «Regresó a»), el PDF («Forma de pago») y el
+ * correo. Con exactamente una forma: «Efectivo», «Tarjeta terminada en 4242» (terminal sin últimos 4: «Tarjeta»),
+ * «Transferencia»; en línea (o la devolución a la tarjeta, `pasarela`) solo con sus últimos 4. SPEI, traspaso y en línea sin
+ * últimos 4 no tienen texto aprobado: null. Con más de una forma, null hasta que haya dibujo (el renglón no sale).
+ */
+function formaDelRecibo(pagos: readonly PagoDelRecibo[]): string | null {
+  if (pagos.length !== 1) return null;
+  const [{ forma, ultimos4 }] = pagos;
+  switch (forma) {
+    case 'efectivo':
+      return 'Efectivo';
+    case 'terminal':
+      return ultimos4 ? RECIBO_TARJETA(ultimos4) : 'Tarjeta';
+    case 'transferencia':
+      return 'Transferencia';
+    case 'en_linea':
+    case 'pasarela':
+      return ultimos4 ? RECIBO_TARJETA(ultimos4) : null;
+    case 'spei':
+    case 'traspaso':
+      return null;
+  }
+}
+
 export const RECIBO = {
   titulo: t('Tu', 'recibo'),
   etiqueta: 'Pagos y recibos',
-  regresarAria: 'Regresar a Pagos y recibos',
   renglones: { fecha: 'Fecha', paquete: 'Paquete', vigencia: 'Vigencia', pagaste: 'Pagaste con', total: 'Total', moneda: 'MXN', recibo: 'Recibo' },
   vigencia: (dias: number) => `${dias} ${dias === 1 ? 'día' : 'días'}`,
-  tarjeta: (ultimos4: string) => `Tarjeta terminada en ${ultimos4}`,
+  tarjeta: RECIBO_TARJETA,
+  forma: formaDelRecibo,
   reemplaza: (folio: string) => `Reemplaza al recibo ${folio}.`,
   devolucion: { titulo: 'Devolución', folio: 'Folio', fecha: 'Fecha', devolvimos: 'Te devolvimos', regreso: 'Regresó a' },
   cancelado: 'Este recibo se canceló.',
   botones: { descargar: 'Descargar', factura: 'Pedir factura' },
+  /** El mensaje de «Pedir factura», como los de Escríbenos y Mis datos («Hola, soy …»); sin nombre, «Hola.». */
+  facturaMensaje: (nombre: string, folio: string) => `${nombre.trim() ? `Hola, soy ${nombre.trim()}.` : 'Hola.'} Quiero pedir la factura de mi recibo ${folio}.`,
 } as const;
 
 /* ============================== P4 · El PDF y el correo del recibo ============================== */

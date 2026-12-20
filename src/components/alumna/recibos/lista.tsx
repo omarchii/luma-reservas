@@ -26,13 +26,16 @@ const CHEV = 'size-4 text-(--a-txt2) transition-transform duration-200 group-hov
 const TOCA = 'group outline-none transition-opacity duration-150 active:opacity-70 focus-visible:ring-2 focus-visible:ring-ink motion-reduce:transition-none';
 /**
  * `.gp-r` y, en computadora, `.ln.gp-pc .gp-r`. Celular: 36 | 1fr | auto | 16, 12 entre columnas y 6 entre renglones, 14
- * arriba y abajo. Computadora: 36 | 1fr | 1.4fr | 2.4fr | 76 | 16, 16 entre columnas, 16 arriba y abajo; lo que no es «Cómo
- * está» ocupa los dos renglones (así queda al centro aunque «Cómo está» lleve su renglón de más).
+ * arriba y abajo. Computadora: 36 | 1fr | 1.4fr | 2.4fr | 76 | 16, 16 entre columnas, 16 arriba y abajo. Con renglón de
+ * más, lo que no es «Cómo está» ocupa los dos renglones y «Cómo está» con su renglón quedan juntos al centro (`.gp-c3`);
+ * sin él, todo va en uno (`DOS`): si ocupara dos, el vacío se llevaría la mitad del alto y «Cómo está» quedaría arriba.
  */
 const COLS_PC = 'lg:grid-cols-[36px_minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,2.4fr)_76px_16px] lg:gap-x-4';
 const FILA = cn('grid w-full grid-cols-[36px_minmax(0,1fr)_auto_16px] items-center gap-x-3 gap-y-1.5 py-3.5 text-left lg:gap-y-0 lg:py-4', COLS_PC, TOCA);
 /** `.cf-i` del renglón: 36, redondo, marfil. */
-const ICONO = 'col-start-1 row-start-1 grid size-9 place-items-center rounded-full bg-background lg:row-span-2';
+const ICONO = 'col-start-1 row-start-1 grid size-9 place-items-center rounded-full bg-background';
+/** Computadora, con renglón de más: la pieza ocupa los dos renglones. */
+const DOS = 'lg:row-span-2';
 /** `.fu`: el paquete y lo que se lee primero. */
 const FU = 'text-(length:--a-l-txt) leading-normal font-medium';
 /** `.ch.p`: lo de abajo, 14 en gris. */
@@ -47,8 +50,8 @@ function estadoDe(r: ReciboEnLista): Estado {
     case 'en_espera':
       return { texto: RECIBOS.estado.en_espera, vivo: true, extra: devuelto ?? { texto: RECIBOS.renglon.enFila, aviso: false } };
     case 'vigente':
-      // Sin número de clases (Ilimitado) no hay dibujo de «Te quedan»: no se escribe nada.
-      return { texto: r.quedanClases === null ? null : RECIBOS.estado.vigente(r.quedanClases), vivo: true, extra: devuelto };
+      // Sin número de clases (Ilimitado): «Sin límite», la palabra de Tu paquete (ELECCIONES-COMPRA, renglón 152).
+      return { texto: r.quedanClases === null ? RECIBOS.estado.ilimitado : RECIBOS.estado.vigente(r.quedanClases), vivo: true, extra: devuelto };
     case 'terminado':
       return { texto: RECIBOS.estado.terminado, vivo: false, extra: devuelto };
     case 'vencido':
@@ -69,29 +72,30 @@ function Fila({ r }: { r: ReciboEnLista }) {
   const e = estadoDe(r);
   const fecha = fechaCorta(r.fecha);
   const total = formatMXN(r.totalCents);
+  const dos = e.extra !== null && DOS;
   const contenido: ReactNode = (
     <>
-      <span aria-hidden className={ICONO}>
+      <span aria-hidden className={cn(ICONO, dos)}>
         <Layers2 className="size-4" strokeWidth={1.8} />
       </span>
       {/* `.gp-t`: en computadora se deshace y el paquete y la fecha van cada uno en su columna. */}
       <span className="col-start-2 row-start-1 flex min-w-0 flex-col gap-0.5 lg:contents">
-        <b className={cn(FU, 'lg:col-start-2 lg:row-span-2 lg:row-start-1')}>{r.paquete}</b>
-        <span className={cn(CH, 'lg:col-start-3 lg:row-span-2 lg:row-start-1')}>
+        <b className={cn(FU, 'lg:col-start-2 lg:row-start-1', dos)}>{r.paquete}</b>
+        <span className={cn(CH, 'lg:col-start-3 lg:row-start-1', dos)}>
           {fecha}
           <span className="hidden lg:inline"> · {RECIBOS.canal[r.canal]}</span>
         </span>
       </span>
       {/* `.gp-n`: el total y, debajo, cómo está; en computadora, cómo está va en su columna y el total a la derecha. */}
       <span className="col-start-3 row-start-1 flex flex-col items-end gap-0.5 text-right lg:contents">
-        <b className="font-heading text-[20px] leading-[1.1] font-normal whitespace-nowrap lg:col-start-5 lg:row-span-2 lg:row-start-1 lg:text-right">{total}</b>
+        <b className={cn('font-heading text-[20px] leading-[1.1] font-normal whitespace-nowrap lg:col-start-5 lg:row-start-1 lg:text-right', dos)}>{total}</b>
         {e.texto ? (
           <span data-vivo={e.vivo ? 'si' : 'no'} className={cn(CH, 'whitespace-nowrap lg:col-start-4 lg:row-start-1 lg:text-left', e.vivo && 'font-medium text-ink')}>
             {e.texto}
           </span>
         ) : null}
       </span>
-      <ChevronRight aria-hidden className={cn(CHEV, 'col-start-4 row-start-1 lg:col-start-6 lg:row-span-2')} strokeWidth={1.8} />
+      <ChevronRight aria-hidden className={cn(CHEV, 'col-start-4 row-start-1 lg:col-start-6', dos)} strokeWidth={1.8} />
       {e.extra ? (
         // `.gp-x`: bajo todo menos el ícono; en computadora, bajo «Cómo está» (`.gp-c3`, 2 entre los dos). El aviso, con ícono
         // y letra en tierra, sin caja (`.gp-av`).

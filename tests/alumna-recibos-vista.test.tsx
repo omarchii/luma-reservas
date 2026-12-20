@@ -76,6 +76,8 @@ describe('Pagos y recibos (P2)', () => {
     expect(h).toContain('12 clases · $2,100');
     expect(h).toContain('aria-label="Estamos confirmando tu pago de 12 clases, $2,100. Ver mi compra"');
     expect(h).not.toContain('href="/cuenta/pagos/conf"');
+    // A la compra, con carga completa (R2): una liga normal, no un botón ni `<Link>`.
+    expect(h).toMatch(/<a href="\/compra\/conf" aria-label="Estamos confirmando/);
   });
 
   it('cobrado de más (DIBUJO-r): renglón de la lista, en carbón y «Te lo devolvemos.» en tierra; no dice «recibo» y abre su compra', () => {
@@ -85,6 +87,8 @@ describe('Pagos y recibos (P2)', () => {
     expect(h.match(/data-aviso="tierra"/g)).toHaveLength(1);
     expect(h).toContain('aria-label="12 clases, 30 nov 2026, $2,100. Cobrado de más: te lo devolvemos. Ver mi compra"');
     expect(h).not.toContain('href="/cuenta/pagos/mas"');
+    expect(h).toMatch(/<a href="\/compra\/mas" aria-label="12 clases, 30 nov 2026, \$2,100\. Cobrado de más/);
+    expect(h).not.toContain('<button');
     expect(h.indexOf('/cuenta/pagos/b')).toBeLessThan(h.indexOf('Cobrado de más'));
   });
 
@@ -100,6 +104,25 @@ describe('Pagos y recibos (P2)', () => {
     expect(h).toContain('href="/paquetes"');
     expect(h).toContain('Ver paquetes');
     expect(h).not.toContain('<ul');
+  });
+
+  it('el Ilimitado vigente dice «Sin límite», en carbón como lo vivo (la palabra de Tu paquete)', () => {
+    const h = html([fila({ estado: 'vigente', quedanClases: null })]);
+    expect(vivo(h, 'Sin límite', 'si')).toBe(true);
+    expect(h).toContain('aria-label="12 clases, 30 nov 2026, $2,100. Sin límite. Ver recibo"');
+  });
+
+  /*
+   * Computadora: «Cómo está» al centro de su renglón. Sin renglón de más, todo va en un solo renglón de la cuadrícula (si
+   * las piezas ocuparan dos, el renglón vacío se lleva la mitad del alto y «Cómo está» queda arriba del centro). Con
+   * renglón de más, las demás piezas ocupan los dos y «Cómo está» con su renglón quedan juntos al centro (`.gp-c3`).
+   */
+  it('en computadora, las piezas ocupan dos renglones solo si hay renglón de más', () => {
+    const sin = html([fila({ estado: 'vigente', quedanClases: 6 })]);
+    expect(sin).not.toContain('lg:row-span-2');
+    const con = html([fila({ estado: 'en_espera' })]);
+    // El ícono, el paquete, la fecha, el total y la flecha.
+    expect(con.match(/lg:row-span-2/g)).toHaveLength(5);
   });
 
   it('en computadora, las columnas y dónde se compró: «en línea» o «en el estudio»', () => {
@@ -185,8 +208,45 @@ describe('El recibo (P3)', () => {
     expect(h).not.toContain('line-through');
   });
 
+  it('cómo pagó, con el patrón de la tarjeta: «Efectivo», «Tarjeta», «Transferencia»; SPEI no tiene texto', () => {
+    const con = (forma: ReciboSnapshot['pagos'][number]['forma'], ultimos4: string | null = null) =>
+      texto(rec(recibo({ snapshot: snap({ pagos: [{ forma, montoCents: 210_000, marca: null, ultimos4, cartera: null, meses: null }] }) })));
+    expect(con('efectivo')).toContain('Pagaste conEfectivo');
+    expect(con('terminal')).toContain('Pagaste conTarjeta');
+    expect(con('terminal', '1881')).toContain('Pagaste conTarjeta terminada en 1881');
+    expect(con('transferencia')).toContain('Pagaste conTransferencia');
+    expect(con('spei')).not.toContain('Pagaste con');
+    expect(con('en_linea')).not.toContain('Pagaste con');
+  });
+
+  it('con más de una forma de pago, «Pagaste con» no sale (R17)', () => {
+    const h = rec(
+      recibo({
+        snapshot: snap({
+          pagos: [
+            { forma: 'efectivo', montoCents: 100_000, marca: null, ultimos4: null, cartera: null, meses: null },
+            { forma: 'terminal', montoCents: 110_000, marca: 'visa', ultimos4: '4242', cartera: null, meses: null },
+          ],
+        }),
+      }),
+    );
+    expect(h).not.toContain('Pagaste con');
+    expect(h).not.toContain('Tarjeta terminada');
+    expect(h).not.toContain('Efectivo');
+  });
+
+  it('una devolución en efectivo dice «Regresó a» «Efectivo»', () => {
+    const dev = snap({ tipo: 'devolucion', folio: 'D-2026-00004', pagos: [{ forma: 'efectivo', montoCents: 50_000, marca: null, ultimos4: null, cartera: null, meses: null }], totalCents: 50_000, devuelveDe: 'R-2026-00128' } as Partial<ReciboSnapshot>);
+    expect(texto(rec(recibo({ devoluciones: [dev], devolucionesEmitido: [new Date('2026-12-02T15:15:00Z')] })))).toContain('Regresó aEfectivo');
+  });
+
   it('sustituido: el recibo nuevo dice a cuál reemplaza', () => {
     expect(rec(recibo({ reemplazaA: 'R-2026-00099' }))).toContain('Reemplaza al recibo R-2026-00099.');
+  });
+
+  it('cancelado de verdad (venta anulada, el recibo guardado sigue ahí): solo «Este recibo se canceló.»', () => {
+    const h = rec(recibo({ estado: 'cancelado' }));
+    expect(texto(h)).toBe('Este recibo se canceló.');
   });
 
   it('cancelado: «Este recibo se canceló.» y nada más (ni tarjeta ni botones)', () => {

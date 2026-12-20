@@ -3,7 +3,6 @@ import { aButton } from '@/components/alumna/button';
 import { ET } from '@/components/alumna/et';
 import { RECIBO } from '@/lib/alumna/compra-textos';
 import type { ReciboParaAlumna } from '@/lib/compra/recibos';
-import type { ReciboSnapshot } from '@/lib/dinero/recibo-esquema';
 import { cn } from '@/lib/utils';
 import { conCentavos, fechaYHora } from './formato';
 
@@ -17,12 +16,6 @@ import { conCentavos, fechaYHora } from './formato';
 const FU = 'text-(length:--a-l-txt) leading-normal font-medium';
 /** `.ch.p`: 14 en gris. */
 const CH = 'text-sm leading-[1.45] text-(--a-txt2)';
-
-/** «Tarjeta terminada en 4242», si el recibo guardó sus últimos 4. Otras formas no tienen texto en el dibujo: no se escriben. */
-function comoPago(s: ReciboSnapshot): string | null {
-  const tarjeta = s.pagos.find((p) => p.ultimos4);
-  return tarjeta?.ultimos4 ? RECIBO.tarjeta(tarjeta.ultimos4) : null;
-}
 
 /** `.gp-dl`: renglones con su línea arriba, 9 arriba y abajo; la etiqueta en gris a la izquierda y el dato a la derecha. */
 function Renglones({ filas }: { filas: [string, string | null][] }) {
@@ -74,7 +67,8 @@ export function ReciboVista({ r, factura }: { r: ReciboParaAlumna; factura: stri
             [R.fecha, fechaYHora(r.emitido)],
             [R.paquete, paquete],
             [R.vigencia, r.vigenciaDias === null ? null : RECIBO.vigencia(r.vigenciaDias)],
-            [R.pagaste, comoPago(s)],
+            // Cómo pagó (R17): con más de una forma, o una sin texto aprobado, el renglón no sale.
+            [R.pagaste, RECIBO.forma(s.pagos)],
           ]}
         />
         {/* `.gp-tot`: sobre una línea de carbón, 14 arriba; el total de 30 con «MXN» chico a 6. */}
@@ -97,7 +91,7 @@ export function ReciboVista({ r, factura }: { r: ReciboParaAlumna; factura: stri
                 [RECIBO.devolucion.folio, d.folio],
                 [RECIBO.devolucion.fecha, r.devolucionesEmitido[i] ? fechaYHora(r.devolucionesEmitido[i]) : null],
                 [RECIBO.devolucion.devolvimos, `${conCentavos(d.totalCents)} ${R.moneda}`],
-                [RECIBO.devolucion.regreso, comoPago(d)],
+                [RECIBO.devolucion.regreso, RECIBO.forma(d.pagos)],
               ]}
             />
           </div>

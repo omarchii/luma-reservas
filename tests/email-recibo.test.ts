@@ -166,6 +166,17 @@ describe('lo que el dibujo no trae (respuesta 1 del usuario: se quita la frase, 
     expect(visible(m.html)).toContain('$2,100.00 MXN');
   });
 
+  it('con más de una forma de pago (R17): sin el renglón «Pagaste con»', () => {
+    const dos = [
+      { ...SNAPSHOT.pagos[0], montoCents: 100000 },
+      { forma: 'efectivo' as const, montoCents: 110000, marca: null, ultimos4: null, cartera: null, meses: null },
+    ];
+    const m = armar({ ...DATOS, snapshot: { ...SNAPSHOT, pagos: dos } });
+    expect(m.html).not.toContain('Pagaste con');
+    expect(m.text).not.toContain('Pagaste con');
+    expect(m.text).not.toContain('Tarjeta terminada');
+  });
+
   it('sin vigencia guardada: sin el renglón «Vigencia»', () => {
     const m = armar({ ...DATOS, vigenciaDias: null });
     expect(m.html).not.toContain('Vigencia');
