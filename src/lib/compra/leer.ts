@@ -7,7 +7,7 @@ import { diasAbiertos } from '@/lib/booking/dias-abiertos';
 import { getBookingRules } from '@/lib/booking/rules';
 import { studioDate } from '@/lib/booking/time';
 import { conTope, conductorDe } from '@/lib/pagos/conductores';
-import { direccionDeCompra } from '@/lib/pagos/reloj';
+import { direccionDeCompra, tieneVencidoEnElAire } from '@/lib/pagos/reloj';
 import type { Conductor, PantallaCobro } from '@/lib/pagos/tipos';
 import { isUuid } from '@/lib/validation';
 import { estadoDeCompra, type EstadoCompra, type VistaCompra } from './estado';
@@ -142,6 +142,8 @@ export async function compraParaAlumna(
       tieneReserva: venta.classId ? await tieneReserva(db, studentId, venta.classId) : false,
       // La hora de la clase contra la que ella vio al apartar (Fable 2 de F1; `reservarAlPagarTx` compara lo mismo).
       claseMovida: clase !== null && lugar !== null && clase.startsAt.getTime() !== lugar.classStartsAt.getTime(),
+      // Cualquier pago suyo en el aire, no solo el último (Fable 3, IMPORTANTE 2 de F1). Solo pesa con la venta cerrada.
+      pagoEnElAire: (venta.status === 'vencida' || venta.status === 'cancelada') && (await tieneVencidoEnElAire(db, venta.id)),
     },
     now,
   );

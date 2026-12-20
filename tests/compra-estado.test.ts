@@ -100,6 +100,14 @@ const CASOS: [string, EntradaEstado, Partial<VistaCompra>][] = [
   ['cinco rechazos gana a un pago sin referencia', base({ rechazosUltimaHora: 5, pago: pago({ providerRef: null }) }), { estado: 'muchos_intentos' }],
   ['cinco rechazos gana a no hay pago', base({ rechazosUltimaHora: 5, pago: null }), { estado: 'muchos_intentos' }],
   ['en proceso gana a cinco rechazos', base({ rechazosUltimaHora: 5, pago: pago({ gatewayState: 'en_proceso' }) }), { estado: 'confirmando' }],
+  // Fable 3, IMPORTANTE 2 de la revisión de F1: cerrada con un pago suyo vencido en el aire que no es el último (P1 rechazado,
+  // «Intentar otra vez», P1 vencido sin confirmar su cancelación y P2 cancelado sí): el mismo «Confirmando» que con el último.
+  ['vencida con un pago anterior en el aire y el último cancelado confirmado', { ...cerrada('vencida', { gatewayState: 'no_pagado' }), pagoEnElAire: true }, { estado: 'confirmando' }],
+  ['cancelada con un pago anterior en el aire y el último rechazado', { ...cerrada('cancelada', { gatewayState: 'rechazado', failureCode: 'fondos' }), pagoEnElAire: true }, { estado: 'confirmando' }],
+  ['vencida sin ningún pago en el aire: cerrada', { ...cerrada('vencida', { gatewayState: 'no_pagado' }), pagoEnElAire: false }, { estado: 'cerrada' }],
+  // Abierta: su pago de ahora se puede pagar y el lugar ya espera por el anterior (decisión 17); la spec 3b §6.6 habla de la cerrada.
+  ['abierta con un pago anterior en el aire: sigue por pagar', base({ pagoEnElAire: true }), { estado: 'por_pagar_sin_lugar' }],
+  ['pagada con un pago anterior en el aire: pagada', pagada({ pagoEnElAire: true, lugar: lugar('usado') }), { estado: 'pagada_con_reserva' }],
   ['por pagar sin clase', base(),{ estado: 'por_pagar_sin_lugar', porQuePerdio: null, lugarHasta: null, revisandoLugar: false, claseDespues: null, motivoRechazo: null }],
 ];
 

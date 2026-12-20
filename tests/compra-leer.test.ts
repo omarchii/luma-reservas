@@ -139,6 +139,40 @@ describe('compraParaAlumna: lo que enseña (spec 3b §4)', () => {
     expect((await compraParaAlumna(db, ana, b.saleId, now))?.vista.estado).toBe('cerrada');
   });
 
+  // Fable 3, IMPORTANTE 2 de la revisión de F1 (MENOR 5 de la segunda vuelta): P1 se rechazó, «Intentar otra vez» lo venció
+  // sin confirmar su cancelación (marcado) y abrió P2; la venta venció y la cancelación de P2 sí se confirmó. P1 puede
+  // entrar todavía: la pantalla no dice que no se le cobró (spec 3b §6.6), aunque el último pago esté cancelado.
+  async function cerradaConDosPagos(status: 'vencida' | 'cancelada', p1: 'en_proceso' | 'sin_respuesta' | 'no_pagado') {
+    const c = await compraDePrueba(db, { studentId: ana, typeKey: '12', now: hace(40), status, pendiente: { referencia: `ch_p1_${p1}` } });
+    await db.update(payment).set({ status: 'vencido', closedAt: hace(35), gatewayState: p1, checkedAt: hace(20) }).where(eq(payment.id, c.paymentId));
+    await db.insert(payment).values({
+      saleId: c.saleId, method: 'en_linea', amountCents: c.totalCents, status: 'vencido', provider: 'simulado', providerRef: `ch_p2_${p1}`, excess: false,
+      gatewayState: 'no_pagado', createdAt: hace(35), closedAt: hace(10),
+    });
+    return c;
+  }
+
+  it.each(['vencida', 'cancelada'] as const)('%s con un pago anterior en el aire y el último cancelado: confirmando', async (status) => {
+    for (const p1 of ['en_proceso', 'sin_respuesta'] as const) {
+      const c = await cerradaConDosPagos(status, p1);
+      expect((await compraParaAlumna(db, ana, c.saleId, now))?.vista.estado).toBe('confirmando');
+    }
+  });
+
+  it('cerrada con dos pagos y ninguno en el aire: cerrada, como con uno solo', async () => {
+    const c = await cerradaConDosPagos('vencida', 'no_pagado');
+    expect((await compraParaAlumna(db, ana, c.saleId, now))?.vista.estado).toBe('cerrada');
+  });
+
+  it('abierta con un pago anterior en el aire: sigue por pagar con la pieza de su pago de ahora', async () => {
+    const c = await compraDePrueba(db, { studentId: ana, typeKey: '12', now: hace(10), pendiente: { referencia: 'ch_p1' } });
+    await db.update(payment).set({ status: 'vencido', closedAt: hace(5), gatewayState: 'sin_respuesta' }).where(eq(payment.id, c.paymentId));
+    await db.insert(payment).values({ saleId: c.saleId, method: 'en_linea', amountCents: c.totalCents, status: 'pendiente', provider: 'simulado', providerRef: 'ch_p2', excess: false, createdAt: hace(5) });
+    const v = await compraParaAlumna(db, ana, c.saleId, now, { conductor: nuevoConductorFalso(), conPieza: true });
+    expect(v?.vista.estado).toBe('por_pagar_sin_lugar');
+    expect(v?.pantalla).toEqual({ tipo: 'redirigir', url: expect.stringContaining('ch_p2') });
+  });
+
   it('cinco rechazos en la última hora: muchos intentos (caso 43); cuatro, no pasó con su motivo', async () => {
     const { saleId, paymentId } = await compraDePrueba(db, { studentId: ana, typeKey: '12', now, pendiente: { referencia: 'ch_ana' } });
     await db.update(payment).set({ gatewayState: 'rechazado', failureCode: 'fondos', checkedAt: now }).where(eq(payment.id, paymentId));
