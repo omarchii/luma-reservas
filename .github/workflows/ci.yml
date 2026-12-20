@@ -170,6 +170,9 @@ jobs:
     if: ${{ !cancelled() && needs.ya-probado.outputs.corrida == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # En main no frena a Railway: si falla, su trabajo sale en rojo pero la corrida cuenta como buena. La coordinación lo lee
+    # antes de cada lote. En las ramas sí la pone en rojo.
+    continue-on-error: ${{ github.ref == 'refs/heads/main' }}
     strategy:
       fail-fast: false
       matrix:
@@ -259,6 +262,8 @@ jobs:
       - run: LIBFAKETIME="$GITHUB_WORKSPACE/.faketime/libfaketime.so.1" bash scripts/e2e-hora/a-la-hora.sh "$HORA" pnpm exec playwright test --no-deps --project=preparar ${{ matrix.pruebas }}
         env:
           HORA: ${{ needs.imagen.outputs.hora }}
+          # La de noche (hora.yml) corre el servidor y el navegador en UTC, como Railway; la de cada subida, en Cancún.
+          ZONA: ${{ inputs.noche && 'UTC' || '' }}
           # Con la variable del repo E2E_TRAZAS=1, también la traza de lo que falla (playwright.config.ts, «trace»).
           E2E_TRAZAS: ${{ vars.E2E_TRAZAS }}
       # test-results no sube en claro: con el repo público, lo que guarda Playwright lo podría bajar cualquiera. Si una prueba
@@ -366,6 +371,8 @@ jobs:
       - run: LIBFAKETIME="$GITHUB_WORKSPACE/.faketime/libfaketime.so.1" bash scripts/e2e-hora/a-la-hora.sh "$HORA" pnpm exec playwright test --no-deps --project=preparar ${{ matrix.pruebas }}
         env:
           HORA: ${{ needs.imagen.outputs.hora }}
+          # La de noche (hora.yml) corre el servidor y el navegador en UTC, como Railway; la de cada subida, en Cancún.
+          ZONA: ${{ inputs.noche && 'UTC' || '' }}
           E2E_ABRE_DIAS: ${{ matrix.abre_dias }}
           E2E_SIN_DOMINGO: ${{ matrix.sin_domingo }}
           # Con la variable del repo E2E_TRAZAS=1, también la traza de lo que falla (playwright.config.ts, «trace»).
