@@ -4,10 +4,10 @@ import { ACUITY_MOTIVOS } from '@/db/schema/acuity';
 import { dayLabelShort, dayMonth, laHora, studioDate, studioTime, timeLabel } from '@/lib/booking/time';
 import { diaDeMes } from '@/lib/fechas-es';
 import { escribirCsv } from './csv';
-import { limpiarCorreo, type AlumnaPlan, type Par } from './cuentas';
+import { aplicarCorreosDecididos, limpiarCorreo, type AlumnaPlan, type Par } from './cuentas';
 import { ErrorAcuity } from './errores';
 import type { DatosAcuity, Pendiente } from './formato';
-import { hashDelPlan, type MotivoFuera, type Plan, type ReservaPlan } from './plan';
+import { hashDelPlan, MUESTRA_TOMADA, type MotivoFuera, type Plan, type ReservaPlan } from './plan';
 import { assertFueraDelRepo } from './rutas';
 
 /**
@@ -64,6 +64,12 @@ export const ARCHIVOS_DEL_INFORME = [
 ] as const;
 
 const SEP = ' · ';
+/** Excel toma por fórmula la celda que empieza con estos (un celular «+52…», o un nombre escrito por la clienta). */
+const FORMULA = /^[=+\-@\t\r]/;
+const neutra = (v: string) => (FORMULA.test(v) ? `'${v}` : v);
+/** Los CSV del informe: con BOM, para que Excel en Windows los abra en UTF-8, y sin celdas que parezcan fórmula. */
+const csvParaExcel = (encabezado: string[], filas: Record<string, string>[]) =>
+  `\uFEFF${escribirCsv(encabezado, filas.map((f) => Object.fromEntries(Object.entries(f).map(([k, v]) => [k, neutra(v)]))))}`;
 const porTexto = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
 /** «Lun 4 ene 2027»: el día con el año, porque el informe cruza de diciembre a enero. */
@@ -75,15 +81,34 @@ const soloHora = (texto: string) => texto.replace(/^las? /, '');
 const clavePar = (p: Par) => `${p.a}|${p.b}`;
 const claveConY = (clave: string) => clave.split('|').join(' y ');
 
-/** El motivo corto de un paquete que no se trajo, del aviso que deja `armarPlan` en la reserva. */
-function motivoDelPaquete(avisos: string[]): { motivo: string; resto: string[] } {
-  const [primero = '', ...resto] = avisos;
-  const noSeTrajo = /^El paquete (\S+) no se trajo: (.+)$/.exec(primero);
-  if (noSeTrajo) return { motivo: `${noSeTrajo[1]}: ${noSeTrajo[2]}`, resto };
-  const noEsta = /^El paquete (\S+) no está en la hoja de saldos$/.exec(primero);
-  if (noEsta) return { motivo: `${noEsta[1]}: no está en la hoja de saldos`, resto };
-  return { motivo: primero, resto };
+const NO_SE_TRAJO = /^El paquete (\S+) no se trajo: (.+)$/;
+const NO_ESTA = /^El paquete (\S+) no está en la hoja de saldos$/;
+const SIN_CORREO_SUELTA = /^Pagó su clase sin código/;
+
+/** Saca de los avisos el primero que cumple `es`; los demás siguen en `resto`. */
+function sacar(avisos: string[], es: (a: string) => boolean): { aviso: string | null; resto: string[] } {
+  const i = avisos.findIndex(es);
+  return i < 0 ? { aviso: null, resto: avisos } : { aviso: avisos[i], resto: [...avisos.slice(0, i), ...avisos.slice(i + 1)] };
 }
+
+/**
+ * El motivo corto de un paquete que no se trajo, del aviso que deja `armarPlan` en la reserva. No es siempre el primero:
+ * el del mapa de horas va antes.
+ */
+function motivoDelPaquete(avisos: string[]): { motivo: string; resto: string[] } {
+  const { aviso, resto } = sacar(avisos, (a) => NO_SE_TRAJO.test(a) || NO_ESTA.test(a) || SIN_CORREO_SUELTA.test(a));
+  if (aviso === null) return { motivo: 'ver pendientes.csv', resto };
+  const noSeTrajo = NO_SE_TRAJO.exec(aviso);
+  if (noSeTrajo) return { motivo: `${codigoVisible(noSeTrajo[1])}: ${noSeTrajo[2]}`, resto };
+  const noEsta = NO_ESTA.exec(aviso);
+  if (noEsta) return { motivo: `${codigoVisible(noEsta[1])}: no está en la hoja de saldos`, resto };
+  return { motivo: aviso, resto };
+}
+
+/** La suelta que nace de una cita pagada lleva el código `suelta:<id>`; en los CSV se nombra por su cita. */
+const codigoVisible = (codigo: string) => (codigo.startsWith('suelta:') ? `Clase suelta (cita ${codigo.slice('suelta:'.length)})` : codigo);
+
+const MUESTRA_NO_TRAIDA = 'Ya había tomado su clase muestra, así que esta no se trajo: venderle su clase en el estudio y reservarle desde el panel';
 
 /** Lo que recepción hace con una reserva que no entra; sus otros avisos van detrás, separados por « · ». */
 export function queHacer(r: ReservaPlan, plan: Plan): string {
@@ -91,8 +116,41 @@ export function queHacer(r: ReservaPlan, plan: Plan): string {
   let avisos = r.avisos;
   let motivo = '';
   if (r.motivo === 'codigo_no_traido') ({ motivo, resto: avisos } = motivoDelPaquete(r.avisos));
-  const dueña = plan.paquetes.find((p) => p.codigo === r.codigo)?.correo ?? '';
-  return [QUE_HACER[r.motivo]({ dueña, motivo }), ...avisos].join(SEP);
+  const paquete = plan.paquetes.find((p) => p.codigo === r.codigo);
+  let texto = QUE_HACER[r.motivo]({ dueña: paquete?.correo ?? '', motivo });
+
+  if (r.motivo === 'regla_del_paquete') {
+    // La muestra que no se trajo porque ya la tomó (R13): no es que el paquete no le alcance.
+    const muestra = sacar(avisos, (a) => a.endsWith(`: ${MUESTRA_TOMADA}`));
+    if (muestra.aviso !== null) [texto, avisos] = [MUESTRA_NO_TRAIDA, muestra.resto];
+  }
+  if ((r.motivo === 'sin_clase' || r.motivo === 'llena') && paquete) {
+    // El vencido antes del corte vence el día de su última cita: el panel no deja reservar después.
+    const vencido = paquete.venceAcuity !== null && paquete.venceAcuity < plan.corte;
+    if (paquete.expiresOn === r.fecha) texto += '; su paquete vence ese día: solo otra clase de ese mismo día';
+    else if (vencido) texto += `; su paquete vence el ${diaDeMes(paquete.expiresOn)}: otra clase hasta ese día`;
+  }
+  return [texto, ...avisos].join(SEP);
+}
+
+/**
+ * Por qué un código de la hoja no sale ni en `paquetes` ni en `fuera` del plan: `planearPaquetes` lo salta sin
+ * nombrarlo (vencido o sin clases y sin reservas) o lo deja pendiente.
+ */
+function porQueNoSale(
+  p: DatosAcuity['paquetes'][number],
+  plan: Plan,
+  reservasDesdeCorte: (codigo: string) => number,
+  correo: string,
+): string {
+  const n = reservasDesdeCorte(p.codigo);
+  const pendiente = (tipo: string, clave: string) => plan.pendientes.some((x) => x.tipo === tipo && x.clave === clave);
+  if (p.venceEl !== null && p.venceEl < plan.corte && n === 0) return `Venció el ${diaDeMes(p.venceEl)} en Acuity y no tiene reservas desde el corte`;
+  if (p.restantes !== 'ilimitado' && p.restantes <= 0 && n === 0) return 'No le quedaban clases y no tiene reservas desde el corte';
+  if (correo === '' || pendiente('sin_correo', p.codigo)) return 'No tiene correo en Acuity: falta decidirlo (ver pendientes.csv)';
+  if (pendiente('producto_sin_mapa', p.producto)) return `Su producto «${p.producto}» no está en mapa-paquetes.csv (ver pendientes.csv)`;
+  if (pendiente('codigo', p.codigo)) return 'Falta decidir de quién es (ver pendientes.csv)';
+  return 'No salió en el plan y no se sabe por qué: revisar antes de la corrida real';
 }
 
 type Persona = { nombre: string; telefono: string };
@@ -215,19 +273,19 @@ function archivosCsv(plan: Plan, datos: DatosAcuity): Record<string, string> {
   const entran = plan.reservas.filter((r) => r.entra).sort(porDia);
   const noEntran = plan.reservas.filter((r) => !r.entra).sort(porDia);
 
-  const alumnas = escribirCsv(
+  const alumnas = csvParaExcel(
     ['correo', 'nombre', 'apellido', 'telefono', 'cuenta', 'paquetes', 'reservas_entran', 'reservas_no_entran', 'avisos'],
     plan.alumnas.map((a) => ({
       correo: a.correo, nombre: a.nombre, apellido: a.apellido, telefono: a.telefono ?? '',
-      cuenta: a.existente ? 'Ya estaba en LÜMA' : 'Nueva',
-      paquetes: plan.paquetes.filter((p) => p.correo === a.correo).map((p) => p.codigo).sort(porTexto).join(', '),
+      cuenta: a.existente ? 'Ya estaba en LÜMA (se queda su nombre y celular de LÜMA)' : 'Nueva',
+      paquetes: plan.paquetes.filter((p) => p.correo === a.correo).map((p) => p.codigo).sort(porTexto).map(codigoVisible).join(', '),
       reservas_entran: String(entran.filter((r) => r.correo === a.correo).length),
       reservas_no_entran: String(noEntran.filter((r) => r.correo === a.correo).length),
       avisos: a.avisos.join(SEP),
     })),
   );
 
-  const paquetes = escribirCsv(
+  const paquetes = csvParaExcel(
     [
       'correo', 'nombre', 'codigo', 'producto_en_acuity', 'paquete_en_luma', 'le_quedaban', 'reservas_desde_el_corte',
       'ya_pasaron', 'clases_que_se_le_dan', 'empieza', 'vence', 'vence_en_acuity', 'avisos',
@@ -235,7 +293,7 @@ function archivosCsv(plan: Plan, datos: DatosAcuity): Record<string, string> {
     [...plan.paquetes]
       .sort((a, b) => porTexto(a.correo, b.correo) || porTexto(a.codigo, b.codigo))
       .map((p) => ({
-        correo: p.correo, nombre: quien.dePaquete(p.correo, p.codigo).nombre, codigo: p.codigo, producto_en_acuity: p.producto,
+        correo: p.correo, nombre: quien.dePaquete(p.correo, p.codigo).nombre, codigo: codigoVisible(p.codigo), producto_en_acuity: p.producto,
         paquete_en_luma: p.nombre, le_quedaban: p.restantes === null ? 'Ilimitado' : String(p.restantes),
         reservas_desde_el_corte: String(p.reservasDesdeCorte), ya_pasaron: String(p.yaPaso),
         clases_que_se_le_dan: p.clases === null ? 'Ilimitado' : String(p.clases),
@@ -244,47 +302,66 @@ function archivosCsv(plan: Plan, datos: DatosAcuity): Record<string, string> {
       })),
   );
 
-  const reservasEntran = escribirCsv(
-    ['correo', 'nombre', 'telefono', 'dia', 'hora_acuity', 'hora_luma', 'paquete', 'avisos'],
+  const reservasEntran = csvParaExcel(
+    ['correo', 'nombre', 'telefono', 'dia', 'hora_acuity', 'hora_luma', 'paquete', 'avisos', 'id_acuity'],
     entran.map((r) => {
       const q = quien.deReserva(r.correo, r.idAcuity);
       return {
         correo: r.correo, nombre: q.nombre, telefono: q.telefono, dia: dia(r.fecha), hora_acuity: timeLabel(r.hora),
-        hora_luma: timeLabel(r.horaLuma), paquete: r.codigo ?? '', avisos: r.avisos.join(SEP),
+        hora_luma: timeLabel(r.horaLuma), paquete: r.codigo === null ? '' : codigoVisible(r.codigo), avisos: r.avisos.join(SEP),
+        id_acuity: r.idAcuity,
       };
     }),
   );
 
-  const reservasNoEntran = escribirCsv(
-    ['correo', 'nombre', 'telefono', 'dia', 'hora_acuity', 'motivo', 'que_hacer', 'cercana_1', 'cercana_2'],
+  const reservasNoEntran = csvParaExcel(
+    ['correo', 'nombre', 'telefono', 'dia', 'hora_acuity', 'motivo', 'que_hacer', 'cercana_1', 'cercana_2', 'id_acuity'],
     noEntran.map((r) => {
       const q = quien.deReserva(r.correo, r.idAcuity);
       return {
         correo: r.correo, nombre: q.nombre, telefono: q.telefono, dia: dia(r.fecha), hora_acuity: timeLabel(r.hora),
         motivo: r.motivo ? NOMBRE_DEL_MOTIVO[r.motivo] : '', que_hacer: queHacer(r, plan),
-        cercana_1: soloHora(r.cercanas[0] ?? ''), cercana_2: soloHora(r.cercanas[1] ?? ''),
+        cercana_1: soloHora(r.cercanas[0] ?? ''), cercana_2: soloHora(r.cercanas[1] ?? ''), id_acuity: r.idAcuity,
       };
     }),
   );
 
-  const reservasOtras = escribirCsv(
-    ['correo', 'nombre', 'telefono', 'dia', 'hora', 'tipo_de_cita', 'coach', 'codigo', 'pagada', 'que_hacer'],
+  const reservasOtras = csvParaExcel(
+    ['correo', 'nombre', 'telefono', 'dia', 'hora', 'tipo_de_cita', 'coach', 'codigo', 'pagada', 'que_hacer', 'id_acuity'],
     plan.otras.map((r) => ({
       correo: limpiarCorreo(r.correo), nombre: `${r.nombre} ${r.apellido}`.trim(), telefono: r.telefono.trim(), dia: dia(r.fecha),
       hora: timeLabel(r.hora), tipo_de_cita: r.tipo, coach: r.coach, codigo: r.codigo,
       pagada: r.pagada || r.pagadoEnLineaCents > 0 ? 'Sí' : 'No', que_hacer: 'No es clase de grupo: no se trae, atenderla a mano',
+      id_acuity: r.idAcuity,
     })),
   );
 
-  const paquetesFuera = escribirCsv(
+  // Todo código de la hoja sale en paquetes.csv o aquí: también los que el plan salta sin nombrar o deja pendientes.
+  const enElPlan = new Set([...plan.paquetes.map((p) => p.codigo), ...plan.fuera.map((p) => p.codigo)]);
+  const grupo = new Set(datos.decisiones.flatMap((x) => (x.caso === 'tipo_grupo' ? [x.tipo] : [])));
+  const reservasDesdeCorte = (codigo: string) =>
+    datos.reservas.filter((r) => r.codigo === codigo && !r.cancelada && r.fecha >= plan.corte && grupo.has(r.tipo)).length;
+  const correoDecidido = new Map(aplicarCorreosDecididos(datos).paquetes.map((p) => [p.codigo, p.correo]));
+  const sinNombrar = datos.paquetes
+    .filter((p) => !enElPlan.has(p.codigo))
+    .map((p) => {
+      const correo = correoDecidido.get(p.codigo) ?? limpiarCorreo(p.correo);
+      return {
+        codigo: p.codigo, correo, producto: p.producto, restantes: p.restantes === 'ilimitado' ? 'ilimitado' : String(p.restantes),
+        motivo: porQueNoSale(p, plan, reservasDesdeCorte, correo),
+      };
+    });
+  const paquetesFuera = csvParaExcel(
     ['correo', 'nombre', 'codigo', 'producto_en_acuity', 'le_quedaban', 'por_que_no_se_trae'],
-    plan.fuera.map((p) => ({
-      correo: p.correo, nombre: quien.dePaquete(p.correo, p.codigo).nombre, codigo: p.codigo, producto_en_acuity: p.producto,
-      le_quedaban: p.restantes === 'ilimitado' ? 'Ilimitado' : p.restantes, por_que_no_se_trae: p.motivo,
-    })),
+    [...plan.fuera, ...sinNombrar]
+      .sort((a, b) => porTexto(a.correo, b.correo) || porTexto(a.codigo, b.codigo))
+      .map((p) => ({
+        correo: p.correo, nombre: quien.dePaquete(p.correo, p.codigo).nombre, codigo: codigoVisible(p.codigo), producto_en_acuity: p.producto,
+        le_quedaban: p.restantes === 'ilimitado' ? 'Ilimitado' : p.restantes, por_que_no_se_trae: p.motivo,
+      })),
   );
 
-  const pendientes = escribirCsv(
+  const pendientes = csvParaExcel(
     ['tipo', 'quien_o_que', 'que_hacer'],
     plan.pendientes.map((p) => ({ tipo: NOMBRE_DEL_PENDIENTE[p.tipo], quien_o_que: claveConY(p.clave), que_hacer: p.detalle })),
   );
@@ -334,13 +411,16 @@ export async function escribirInforme(
     'plan.json': `${JSON.stringify(plan, null, 2)}\n`,
   };
   const dir = await carpetaNueva(fuera, nombreDeCarpeta(opciones.ahora ?? new Date()));
+  assertFueraDelRepo(dir); // ya creada: si llegó por un enlace al repo, se ve ahora
   for (const nombre of ARCHIVOS_DEL_INFORME) await writeFile(path.join(dir, nombre), archivos[nombre], 'utf8');
   return dir;
 }
 
 /**
- * Lee `plan.json` de un informe (la carpeta o el archivo) para `acuity:aplicar`. Lanza `ErrorAcuity` si no está, si no
- * se puede leer o si su `hash` no es el de su contenido (alguien lo cambió a mano después del seco).
+ * Lee `plan.json` de un informe (la carpeta o el archivo) para `acuity:aplicar`, que lo usa para decir qué cambió si su
+ * plan ya no es el del seco. Lanza `ErrorAcuity` si no está, si no se puede leer, si no tiene la forma de un plan o si
+ * su `hash` no es el de lo que cubre (`hashDelPlan`: alumnas, paquetes y reservas, sin avisos ni cercanas). El `hash`
+ * no cubre todo el archivo: lo que manda es que `aplicar` vuelve a armar el plan con la base y compara ese `hash`.
  */
 export async function leerPlan(ruta: string): Promise<Plan> {
   const resuelta = assertFueraDelRepo(ruta);
@@ -351,8 +431,14 @@ export async function leerPlan(ruta: string): Promise<Plan> {
   } catch {
     throw new ErrorAcuity([`No se pudo leer ${archivo}: vuelve a correr el seco.`]);
   }
-  const { hash, ...resto } = plan;
-  if (typeof hash !== 'string' || hashDelPlan(resto) !== hash) {
+  let cuadra = false;
+  try {
+    const { hash, ...resto } = plan;
+    cuadra = typeof hash === 'string' && hashDelPlan(resto) === hash;
+  } catch {
+    cuadra = false; // otra forma (una lista que no es lista): no es un plan del seco
+  }
+  if (!cuadra) {
     throw new ErrorAcuity([`${archivo} no es el que escribió el seco (su código no cuadra con su contenido): vuelve a correr el seco.`]);
   }
   return plan;

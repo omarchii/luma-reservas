@@ -141,6 +141,8 @@ describe('escribirInforme: los archivos', () => {
     await writeFile(archivo, JSON.stringify(json), 'utf8');
     await expect(leerPlan(dir)).rejects.toThrow(ErrorAcuity);
     await expect(leerPlan(dir)).rejects.toThrow(/plan\.json/);
+    await writeFile(archivo, JSON.stringify({ hash: json.hash, alumnas: 3 }), 'utf8');
+    await expect(leerPlan(dir)).rejects.toThrow(ErrorAcuity);
   });
 
   it('3 · resumen.md empieza con el texto exacto', async () => {
@@ -199,7 +201,7 @@ describe('escribirInforme: los archivos', () => {
     }));
     const dir = await informeDe({ ...plan, reservas }, d);
     const { encabezado, filas } = await csv(dir, 'reservas-no-entran.csv');
-    expect(encabezado).toEqual(['correo', 'nombre', 'telefono', 'dia', 'hora_acuity', 'motivo', 'que_hacer', 'cercana_1', 'cercana_2']);
+    expect(encabezado).toEqual(['correo', 'nombre', 'telefono', 'dia', 'hora_acuity', 'motivo', 'que_hacer', 'cercana_1', 'cercana_2', 'id_acuity']);
     // Cada motivo va en su día (10 a 18 de enero): la fila se encuentra por su día.
     const queHacer = Object.fromEntries(ACUITY_MOTIVOS.map((m, i) => [m, filas.find((x) => x.dia.includes(` 1${i} ene`))?.que_hacer]));
     expect(queHacer).toEqual({
@@ -214,6 +216,16 @@ describe('escribirInforme: los archivos', () => {
       cuenta_no_traida: 'Su cuenta no se trajo: atenderla a mano',
     });
     expect(Object.keys(QUE_HACER).sort()).toEqual([...ACUITY_MOTIVOS].sort());
+
+    // El aviso del mapa de horas va antes que el del paquete: el motivo sale del aviso del paquete y el otro va detrás.
+    const conHora: ReservaPlan = {
+      ...reservas[ACUITY_MOTIVOS.indexOf('codigo_no_traido')],
+      avisos: ['Se pasó de las 7:00 AM a las 8:00 AM por el mapa de horas', 'El paquete P-9 no se trajo: Es un regalo por monto: se cobra en caja'],
+    };
+    const fila = (await csv(await informeDe({ ...plan, reservas: [conHora] }, d), 'reservas-no-entran.csv')).filas[0];
+    expect(fila.que_hacer).toBe(
+      'Su reserva usaba un paquete que no se trajo (P-9: Es un regalo por monto: se cobra en caja): revisar con ella · Se pasó de las 7:00 AM a las 8:00 AM por el mapa de horas',
+    );
   });
 
   it('4b · reservas-no-entran.csv: sus datos, la hora como en la app y las cercanas', async () => {
@@ -222,12 +234,12 @@ describe('escribirInforme: los archivos', () => {
     const { filas } = await csv(dir, 'reservas-no-entran.csv');
     expect(filas).toEqual([
       {
-        correo: ana.correo, nombre: 'Ana Nueva', telefono: '+52 998 123 4567', dia: 'Lun 4 ene 2027', hora_acuity: '10:00 AM',
-        motivo: 'No hay clase a esa hora en LÜMA', que_hacer: 'Ofrecerle otra clase; la clase quedó en su saldo', cercana_1: '', cercana_2: '',
+        correo: ana.correo, nombre: 'Ana Nueva', telefono: "'+52 998 123 4567", dia: 'Lun 4 ene 2027', hora_acuity: '10:00 AM',
+        motivo: 'No hay clase a esa hora en LÜMA', que_hacer: 'Ofrecerle otra clase; la clase quedó en su saldo', cercana_1: '', cercana_2: '', id_acuity: 'A-3',
       },
       {
-        correo: cris.correo, nombre: 'Cris Par', telefono: '+52 998 444 5555', dia: 'Mar 5 ene 2027', hora_acuity: '9:00 AM',
-        motivo: 'La clase está llena', que_hacer: 'Ofrecerle otra clase; la clase quedó en su saldo', cercana_1: '8:00 AM', cercana_2: '',
+        correo: cris.correo, nombre: 'Cris Par', telefono: "'+52 998 444 5555", dia: 'Mar 5 ene 2027', hora_acuity: '9:00 AM',
+        motivo: 'La clase está llena', que_hacer: 'Ofrecerle otra clase; la clase quedó en su saldo', cercana_1: '8:00 AM', cercana_2: '', id_acuity: 'C-2',
       },
     ]);
   });
@@ -243,7 +255,7 @@ describe('escribirInforme: los archivos', () => {
     const conAviso = { ...plan, reservas: [{ ...plan.reservas[0], avisos: ['Se pasó de las 7:00 AM a las 8:00 AM por el mapa de horas'] }] };
     const { filas } = await csv(await informeDe(conAviso, d), 'reservas-no-entran.csv');
     expect(filas[0]).toMatchObject({
-      correo: 'sol@ejemplo.mx', nombre: 'Sol Sinpago', telefono: '998 999 0000',
+      correo: 'sol@ejemplo.mx', nombre: 'Sol Sinpago', telefono: '998 999 0000', id_acuity: 'S-1',
       que_hacer: 'Venderle su clase en el estudio y reservarle desde el panel · Se pasó de las 7:00 AM a las 8:00 AM por el mapa de horas',
     });
   });
@@ -258,7 +270,7 @@ describe('escribirInforme: los archivos', () => {
   it('6 · reservas-entran.csv', async () => {
     const { d, f } = escenario();
     const { encabezado, filas } = await csv(await informeDe(armar(d, f), d), 'reservas-entran.csv');
-    expect(encabezado).toEqual(['correo', 'nombre', 'telefono', 'dia', 'hora_acuity', 'hora_luma', 'paquete', 'avisos']);
+    expect(encabezado).toEqual(['correo', 'nombre', 'telefono', 'dia', 'hora_acuity', 'hora_luma', 'paquete', 'avisos', 'id_acuity']);
     expect(filas.map((x) => `${x.correo} ${x.dia} ${x.hora_luma} ${x.paquete}`)).toEqual([
       'ana@ejemplo.mx Lun 4 ene 2027 8:00 AM P-1',
       'ana@ejemplo.mx Lun 4 ene 2027 9:00 AM P-1',
@@ -274,7 +286,7 @@ describe('escribirInforme: los archivos', () => {
     expect(encabezado).toEqual(['correo', 'nombre', 'apellido', 'telefono', 'cuenta', 'paquetes', 'reservas_entran', 'reservas_no_entran', 'avisos']);
     expect(filas.map((x) => [x.correo, x.cuenta, x.paquetes, x.reservas_entran, x.reservas_no_entran])).toEqual([
       ['ana@ejemplo.mx', 'Nueva', 'P-1', '2', '1'],
-      ['bea@ejemplo.mx', 'Ya estaba en LÜMA', 'P-2', '2', '0'],
+      ['bea@ejemplo.mx', 'Ya estaba en LÜMA (se queda su nombre y celular de LÜMA)', 'P-2', '2', '0'],
       ['cris@ejemplo.mx', 'Nueva', 'P-3', '1', '1'],
     ]);
   });
@@ -321,6 +333,31 @@ describe('escribirInforme: los archivos', () => {
     ]);
   });
 
+  it('9b · paquetes + paquetes-fuera = todos los códigos de la hoja, cada uno con su porqué', async () => {
+    const d = datosDePrueba({
+      paquetes: [
+        base.paquetes[0],
+        paquete({ codigo: 'V-1', venceEl: '2026-12-15' }), // vencido sin reservas
+        paquete({ codigo: 'Z-1', restantes: 0 }), // sin clases y sin reservas
+        paquete({ codigo: 'S-1', correo: '', nombreDeQuien: 'Sin Correo' }), // sin correo: pendiente
+        paquete({ codigo: 'X-1', producto: 'Paquete raro' }), // producto sin mapa: pendiente
+      ],
+      reservas: [base.reservas[0]],
+    });
+    const plan = armar(d, fotoDePrueba());
+    const dir = await informeDe(plan, d);
+    const paquetes = (await csv(dir, 'paquetes.csv')).filas.map((x) => x.codigo);
+    const fuera = (await csv(dir, 'paquetes-fuera.csv')).filas;
+    expect([...paquetes, ...fuera.map((x) => x.codigo)].sort()).toEqual(d.paquetes.map((p) => p.codigo).sort());
+    const porque = Object.fromEntries(fuera.map((x) => [x.codigo, x.por_que_no_se_trae]));
+    expect(porque).toEqual({
+      'V-1': 'Venció el 15 de diciembre en Acuity y no tiene reservas desde el corte',
+      'Z-1': 'No le quedaban clases y no tiene reservas desde el corte',
+      'S-1': 'No tiene correo en Acuity: falta decidirlo (ver pendientes.csv)',
+      'X-1': 'Su producto «Paquete raro» no está en mapa-paquetes.csv (ver pendientes.csv)',
+    });
+  });
+
   it('10 · pendientes.csv', async () => {
     const { d, f } = escenario();
     const plan = armar(d, f);
@@ -338,11 +375,11 @@ describe('escribirInforme: los archivos', () => {
     const plan = armar(d, fotoDePrueba());
     expect(plan.otras).toHaveLength(1);
     const { encabezado, filas } = await csv(await informeDe(plan, d), 'reservas-otras.csv');
-    expect(encabezado).toEqual(['correo', 'nombre', 'telefono', 'dia', 'hora', 'tipo_de_cita', 'coach', 'codigo', 'pagada', 'que_hacer']);
+    expect(encabezado).toEqual(['correo', 'nombre', 'telefono', 'dia', 'hora', 'tipo_de_cita', 'coach', 'codigo', 'pagada', 'que_hacer', 'id_acuity']);
     expect(filas).toEqual([
       {
         correo: 'ana@ejemplo.mx', nombre: 'Ana Prueba', telefono: '998 123 4567', dia: 'Lun 4 ene 2027', hora: '12:00 PM',
-        tipo_de_cita: 'Privada', coach: 'Coach Dos', codigo: '', pagada: 'Sí', que_hacer: 'No es clase de grupo: no se trae, atenderla a mano',
+        tipo_de_cita: 'Privada', coach: 'Coach Dos', codigo: '', pagada: 'Sí', que_hacer: 'No es clase de grupo: no se trae, atenderla a mano', id_acuity: 'P-9',
       },
     ]);
   });
@@ -356,5 +393,76 @@ describe('escribirInforme: los archivos', () => {
     expect(resumen).toContain('- ana@ejemplo.mx: no se trae nada suyo');
     const { filas } = await csv(dir, 'reservas-no-entran.csv');
     expect(filas[0].que_hacer).toBe('Su cuenta no se trajo: atenderla a mano');
+  });
+
+  it('13 · los CSV llevan BOM para Excel (plan.json no) y neutralizan lo que Excel tomaría por fórmula', async () => {
+    const d = datosDePrueba({
+      clientas: [{ ...base.clientas[0], nombre: '=HYPERLINK("x")', apellido: '@Prueba' }],
+      reservas: [reserva({ idAcuity: 'A-1', nombre: '=HYPERLINK("x")', apellido: '@Prueba' })],
+    });
+    const dir = await informeDe(armar(d, fotoDePrueba()), d);
+    for (const archivo of ['alumnas.csv', 'paquetes.csv', 'reservas-entran.csv', 'reservas-no-entran.csv', 'reservas-otras.csv', 'paquetes-fuera.csv', 'pendientes.csv']) {
+      expect((await readFile(path.join(dir, archivo), 'utf8')).startsWith('\uFEFF'), archivo).toBe(true);
+    }
+    expect((await readFile(path.join(dir, 'plan.json'), 'utf8')).startsWith('{')).toBe(true);
+    const alumna = (await csv(dir, 'alumnas.csv')).filas[0];
+    expect(alumna).toMatchObject({ nombre: `'=HYPERLINK("x")`, apellido: "'@Prueba", telefono: "'+52 998 123 4567" });
+    expect((await csv(dir, 'reservas-entran.csv')).filas[0].nombre).toBe(`'=HYPERLINK("x") @Prueba`);
+  });
+
+  it('14 · entran + no entran + otras = las citas desde el corte, sin canceladas', async () => {
+    const d = datosDePrueba({
+      reservas: [
+        base.reservas[0],
+        reserva({ idAcuity: 'A-2', hora: '10:00' }), // sin clase
+        reserva({ idAcuity: 'A-3', tipo: 'Privada', hora: '12:00' }), // otras
+        reserva({ idAcuity: 'A-4', cancelada: true }), // cancelada: no cuenta
+        reserva({ idAcuity: 'A-5', fecha: '2026-12-28' }), // antes del corte: no cuenta
+      ],
+    });
+    const dir = await informeDe(armar(d, fotoDePrueba()), d);
+    const ids = (
+      await Promise.all(['reservas-entran.csv', 'reservas-no-entran.csv', 'reservas-otras.csv'].map(async (a) => (await csv(dir, a)).filas.map((x) => x.id_acuity)))
+    ).flat();
+    expect(ids.sort()).toEqual(['A-1', 'A-2', 'A-3']);
+  });
+
+  it('15 · la suelta se nombra por su cita en los CSV, y en plan.json se queda su código', async () => {
+    const d = datosDePrueba({
+      paquetes: [],
+      mapa: [],
+      reservas: [reserva({ idAcuity: 'A-5', codigo: '', pagada: true })],
+    });
+    const plan = armar(d, fotoDePrueba());
+    expect(plan.paquetes.map((p) => p.codigo)).toEqual(['suelta:A-5']);
+    const dir = await informeDe(plan, d);
+    expect((await csv(dir, 'paquetes.csv')).filas[0].codigo).toBe('Clase suelta (cita A-5)');
+    expect((await csv(dir, 'alumnas.csv')).filas[0].paquetes).toBe('Clase suelta (cita A-5)');
+    expect((await csv(dir, 'reservas-entran.csv')).filas[0].paquete).toBe('Clase suelta (cita A-5)');
+    expect((await leerPlan(dir)).paquetes[0].codigo).toBe('suelta:A-5');
+  });
+
+  it('16 · paquete vencido antes del corte: si su reserva no entra, solo otra clase de ese mismo día', async () => {
+    const d = datosDePrueba({
+      paquetes: [paquete({ codigo: 'P-1', restantes: 4, venceEl: '2026-12-20' })],
+      reservas: [reserva({ idAcuity: 'A-1', codigo: 'P-1', fecha: DIA, hora: '10:00' })],
+    });
+    const plan = armar(d, fotoDePrueba());
+    expect(plan.reservas[0].motivo).toBe('sin_clase');
+    expect(plan.paquetes[0].expiresOn).toBe(DIA);
+    const fila = (await csv(await informeDe(plan, d), 'reservas-no-entran.csv')).filas[0];
+    expect(fila.que_hacer).toBe('Ofrecerle otra clase; la clase quedó en su saldo; su paquete vence ese día: solo otra clase de ese mismo día');
+  });
+
+  it('17 · la muestra que no se trae lleva su propio texto', async () => {
+    const d = datosDePrueba({
+      paquetes: [paquete({ codigo: 'M-1', producto: 'Clase muestra', restantes: 1 })],
+      reservas: [reserva({ idAcuity: 'A-M', codigo: 'M-1' })],
+      mapa: [{ producto: 'Clase muestra', tipoLuma: 'muestra', nombreEnLuma: '', motivo: '' }],
+    });
+    const plan = armar(d, fotoDePrueba({ muestras: { correos: new Set(['ana@ejemplo.mx']), celulares: new Set() } }));
+    expect(plan.reservas[0].motivo).toBe('regla_del_paquete');
+    const fila = (await csv(await informeDe(plan, d), 'reservas-no-entran.csv')).filas[0];
+    expect(fila.que_hacer).toBe('Ya había tomado su clase muestra, así que esta no se trajo: venderle su clase en el estudio y reservarle desde el panel');
   });
 });
