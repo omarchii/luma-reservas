@@ -314,7 +314,7 @@ async function main() {
     // Con fecha de arranque fija: sin ella la segunda esperaría en fila detrás de la primera. Al tocar «¡Gracias!» quedan
     // vistas: para volver a verla, se corre otra vez la siembra.
     {
-      const { packageSale, studentPackage } = await import('../src/db/schema');
+      const { packageType, sale, saleLine, studentPackage } = await import('../src/db/schema');
       const regalo = async (correo: string, paquetes: [string, number][]) => {
         // Sofía Prueba, no Martínez: las pruebas del panel que buscan «mart» toman la primera Sofía Martínez (por id).
         const a = otra(correo, 'Sofía');
@@ -322,7 +322,21 @@ async function main() {
         for (const [i, [typeKey, dias]] of paquetes.entries()) {
           const packageId = await grantPackage(db, sistema, { studentId: a.id, typeKey, startsOn: hoy }, ahora);
           await db.update(studentPackage).set({ expiresOn: addDays(hoy, dias) }).where(eq(studentPackage.id, packageId));
-          await db.insert(packageSale).values({ id: randomUUID(), packageId, studentId: a.id, totalCents: 0, listPriceCents: 0, cortesia: true, soldBy: null, createdAt: new Date(ahora.getTime() + i) });
+          // Desde el 3a la cortesía es una venta de `sale` con su renglón (la hoja la lee de ahí).
+          const [p] = await db
+            .select({ typeId: studentPackage.typeId, name: studentPackage.name, classes: studentPackage.classes, validityDays: studentPackage.validityDays, isTrial: packageType.isTrial, lista: packageType.priceCents })
+            .from(studentPackage)
+            .innerJoin(packageType, eq(packageType.id, studentPackage.typeId))
+            .where(eq(studentPackage.id, packageId));
+          const id = randomUUID();
+          const cuando = new Date(ahora.getTime() + i);
+          await db.transaction(async (tx) => {
+            await tx.insert(sale).values({ id, studentId: a.id, channel: 'caja', status: 'pagada', listTotalCents: p.lista, discountCents: p.lista, totalCents: 0, cortesia: true, createdBy: null, createdAt: cuando, paidAt: cuando });
+            await tx.insert(saleLine).values({
+              saleId: id, position: 1, kind: 'paquete', packageTypeId: p.typeId, name: p.name, classes: p.classes, validityDays: p.validityDays, isTrial: p.isTrial,
+              listPriceCents: p.lista, discountCents: p.lista, totalCents: 0, cortesia: true, packageId,
+            });
+          });
         }
       };
       for (const ancho of ['cel', 'compu'] as const) {
