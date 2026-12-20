@@ -6,7 +6,7 @@ import { payment, receipt, refund, sale, saleLine } from '@/db/schema';
 import { APARTADO_CORREO_MIN, mandarRecibosPendientes, ESPERAS_CORREO_MIN, type ArmarCorreoRecibo } from '@/lib/compra/correo-recibo';
 import { recibosDeAlumna, reciboDeAlumna } from '@/lib/compra/recibos';
 import { cancelarReciboTx, emitirReciboDevolucionTx, reciboVigente } from '@/lib/dinero/recibo';
-import { AlreadySentError, type EmailMessage } from '@/lib/email/drivers';
+import { AlreadySentError, resendDriver, type EmailMessage } from '@/lib/email/drivers';
 import { at, makeStudent, makeStudio } from './helpers/booking';
 import { compraDePrueba, pagarCompraDePrueba, tipoDe } from './helpers/compra';
 import { createTestDb } from './helpers/db';
@@ -229,15 +229,43 @@ describe('mandarRecibosPendientes (spec 3b, §8)', () => {
   it('al fallar, el registro lleva el código HTTP de Resend, sin el cuerpo ni el correo de la alumna', async () => {
     await pagadaEnLinea(ana);
     const callar = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const enviar = vi.fn(async () => {
-      throw new Error(`Resend respondió 422: {"message":"${ana}@prueba.mx no es válido"}`);
-    });
-    expect(await mandarRecibosPendientes(db, min(1), { armar, enviar })).toEqual({ mandados: 0, fallidos: 1 });
+    // Con el driver de verdad y un `fetch` falso: si cambia el texto del error de `resendDriver`, esta prueba falla.
+    const fetchFalso = vi.fn(async () => new Response(JSON.stringify({ statusCode: 422, name: 'validation_error', message: `${ana}@prueba.mx no es válido` }), { status: 422 }));
+    const driver = resendDriver('re_prueba', 'LUMA <recibos@ejemplo.test>', fetchFalso as unknown as typeof fetch);
+    expect(await mandarRecibosPendientes(db, min(1), { armar, enviar: (m) => driver.send(m) })).toEqual({ mandados: 0, fallidos: 1 });
+    expect(fetchFalso).toHaveBeenCalledTimes(1);
     const registro = callar.mock.calls.map((a) => a.join(' ')).join('\n');
     expect(registro).toContain('HTTP 422');
     expect(registro).not.toContain('prueba.mx');
     expect(registro).not.toContain('válido');
     callar.mockRestore();
+  });
+  it('el apartado y las horas que se anotan van con la hora de la vuelta: un envío que tarda no deja atrás al recibo siguiente', async () => {
+    const a = await pagadaEnLinea(ana, NOW);
+    const b = await pagadaEnLinea(bea, min(1));
+    const filaDe = async (saleId: string) =>
+      (await db.select({ siguiente: receipt.emailNextTryAt, mandado: receipt.emailedAt }).from(receipt).where(and(eq(receipt.saleId, saleId), eq(receipt.kind, 'pago'))))[0];
+    const callar = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      let apartadoDeB: Date | null = null;
+      const enviar = vi.fn(async (m: EmailMessage) => {
+        if (m.to === `${ana}@prueba.mx`) {
+          vi.setSystemTime(Date.now() + 4 * 60_000 + 30_000); // el primero tarda 4 min y medio
+          return;
+        }
+        apartadoDeB = (await filaDe(b.saleId)).siguiente;
+        throw new Error('caído');
+      });
+      expect(await mandarRecibosPendientes(db, min(2), { armar, enviar })).toEqual({ mandados: 1, fallidos: 1 });
+      // Minutos enteros: 4 min y medio cuentan 4.
+      expect(await filaDe(a.saleId)).toEqual({ siguiente: null, mandado: min(6) });
+      expect(apartadoDeB).toEqual(min(6 + APARTADO_CORREO_MIN));
+      expect(await filaDe(b.saleId)).toEqual({ siguiente: min(6 + ESPERAS_CORREO_MIN[0]), mandado: null });
+    } finally {
+      vi.useRealTimers();
+      callar.mockRestore();
+    }
   });
   it('«ya se mandó» del proveedor cuenta como mandado', async () => {
     await pagadaEnLinea(ana);

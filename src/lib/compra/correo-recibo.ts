@@ -24,10 +24,23 @@ function leerSinLanzar(snapshot: unknown): ReciboSnapshot | null {
 
 /**
  * Cuánto queda apartado un recibo mientras se manda su correo. Si la vuelta muere a medio envío, a esa hora vuelve solo a la
- * fila (y la clave `recibo:<id>` evita que salga dos veces). Mucho más que lo que se espera a Resend (`RESEND_TIMEOUT_MS`,
- * 15 s) por recibo, también con una vuelta de `tope` recibos.
+ * fila (y la clave `recibo:<id>` evita que salga dos veces). Se cuenta desde la hora de la vuelta en ese recibo (`now` más lo
+ * que lleva, en minutos enteros: `horaDeLaVuelta`), así que cubre su propio envío (lo más que se espera a Resend,
+ * `RESEND_TIMEOUT_MS`, 15 s, más menos de un minuto del redondeo) con cualquier `tope`: los recibos de antes en la vuelta ya
+ * no se le restan. Con el `now` fijo de antes solo alcanzaba hasta `tope` 40 (40 × 15 s = 10 min; hoy el tope es 20). Lo que
+ * no cubre es un `now` que ya llegue atrasado: quien llama pasa la hora de ahora, no la del principio de una vuelta larga.
  */
 export const APARTADO_CORREO_MIN = 10;
+
+/**
+ * La hora de la vuelta: el `now` que se recibió más lo que lleva la vuelta, en minutos enteros hacia abajo. Sin redondear,
+ * una prueba con `now` fijo ya no daría horas exactas (la vuelta tarda unos milisegundos); con minutos enteros solo cambia si
+ * la vuelta lleva un minuto o más, que es cuando el apartado y la hora del envío sí se quedarían atrás.
+ */
+function horaDeLaVuelta(now: Date, t0: number): Date {
+  const minutos = Math.floor((Date.now() - t0) / 60_000);
+  return new Date(now.getTime() + minutos * 60_000);
+}
 
 /** El código HTTP de un error de Resend (`resendDriver` lanza «Resend respondió <código>: <cuerpo>»), sin el cuerpo. */
 function codigoHttp(e: unknown): number | null {
@@ -42,7 +55,7 @@ function codigoHttp(e: unknown): number | null {
  * El correo sale **fuera de toda transacción** (decisión 8 de la sesión; el plan lo mandaba dentro): así, cuando el 3c o el
  * 3d anulen o rehagan una venta en línea, no esperan a Resend con la fila del recibo tomada. Por cada recibo:
  * 1. una transacción corta toma su fila (`FOR NO KEY UPDATE SKIP LOCKED`, cambios al contrato 9) y la aparta: suma el
- *    intento y pone su siguiente hora `APARTADO_CORREO_MIN` adelante. Otra vuelta ya no la toma (ni a la vez ni después)
+ *    intento y pone su siguiente hora `APARTADO_CORREO_MIN` adelante de la hora de la vuelta (`horaDeLaVuelta`). Otra vuelta ya no la toma (ni a la vez ni después)
  *    hasta esa hora; si el proceso muere, vuelve sola entonces;
  * 2. se manda, con la transacción ya cerrada;
  * 3. un UPDATE (su propia transacción) anota `emailed_at` o, si falló, la espera que toque (`ESPERAS_CORREO_MIN`).
@@ -54,6 +67,7 @@ export async function mandarRecibosPendientes(
   now: Date,
   o: { armar: ArmarCorreoRecibo; enviar?: (m: EmailMessage) => Promise<unknown>; tope?: number },
 ): Promise<{ mandados: number; fallidos: number }> {
+  const t0 = Date.now();
   const enviar = o.enviar ?? sendEmail;
   const toca = and(
     eq(receipt.kind, 'pago'),
@@ -97,7 +111,7 @@ export async function mandarRecibosPendientes(
       const intentos = f.intentos + 1;
       await tx
         .update(receipt)
-        .set({ emailAttempts: intentos, emailNextTryAt: new Date(now.getTime() + APARTADO_CORREO_MIN * 60_000) })
+        .set({ emailAttempts: intentos, emailNextTryAt: new Date(horaDeLaVuelta(now, t0).getTime() + APARTADO_CORREO_MIN * 60_000) })
         .where(eq(receipt.id, id));
       return { saleId: f.saleId, snapshot, correo: cuenta.email, intentos };
     });
@@ -119,16 +133,17 @@ export async function mandarRecibosPendientes(
     }
 
     // 3. Anotar lo que pasó. `emailed_at` vacío: el correo se anota una vez (`receipt_inmutable`) y una falla tardía no
-    // pisa un envío ya anotado.
+    // pisa un envío ya anotado. Con la hora de la vuelta después del envío, no la del principio.
+    const despues = horaDeLaVuelta(now, t0);
     if (salio) {
-      await db.update(receipt).set({ emailedAt: now, emailNextTryAt: null }).where(and(eq(receipt.id, id), isNull(receipt.emailedAt)));
+      await db.update(receipt).set({ emailedAt: despues, emailNextTryAt: null }).where(and(eq(receipt.id, id), isNull(receipt.emailedAt)));
       mandados++;
     } else {
       // Spec 3b §8: tras el intento n, la espera n (30 min, 3 h, 12 h); tras el último, ya no.
       const espera = ESPERAS_CORREO_MIN[tomado.intentos - 1];
       await db
         .update(receipt)
-        .set({ emailNextTryAt: espera !== undefined ? new Date(now.getTime() + espera * 60_000) : null })
+        .set({ emailNextTryAt: espera !== undefined ? new Date(despues.getTime() + espera * 60_000) : null })
         .where(and(eq(receipt.id, id), isNull(receipt.emailedAt)));
       fallidos++;
     }
