@@ -24,22 +24,24 @@ vi.mock('@/lib/pagos/conductores', async (original) => {
   };
 });
 /*
- * Lo que pasa «entre» la lectura y el guardado: la primera vez que alguien lee los ajustes del dinero después de fijarlo, corre
- * `espia.despues` (otra pestaña que guarda). Si `cambiarCobroEnLinea` leyera fuera del candado, guardaría lo viejo encima.
+ * La otra pestaña, dentro de la ventana: la próxima transacción de reservas que se abra después de fijar `espia.despues`
+ * corre antes eso (otra pestaña que guarda y confirma) y luego sigue. Es lo más tarde que se puede meter sin un gancho en
+ * producción: justo antes de que `cambiarCobroEnLinea` tome el candado de la fila. Si la mezcla se hiciera con lo leído
+ * antes de ese punto (como antes de la revisión de H9), guardaría lo viejo encima. Con PGlite no hay dos conexiones: dos
+ * transacciones reales a la vez no se pueden.
  */
-const espia = vi.hoisted(() => ({ despues: null as null | (() => Promise<void>) }));
-vi.mock('@/lib/dinero/reglas', async (original) => {
-  const real = await original<typeof import('@/lib/dinero/reglas')>();
+const espia = vi.hoisted(() => ({ despues: null as null | (() => Promise<unknown>) }));
+vi.mock('@/lib/booking/core', async (original) => {
+  const real = await original<typeof import('@/lib/booking/core')>();
   return {
     ...real,
-    getReglasDinero: async (...args: Parameters<typeof real.getReglasDinero>) => {
-      const r = await real.getReglasDinero(...args);
+    inBookingTx: async (...args: Parameters<typeof real.inBookingTx>) => {
       const f = espia.despues;
       if (f) {
         espia.despues = null;
         await f();
       }
-      return r;
+      return real.inBookingTx(...args);
     },
   };
 });
@@ -159,11 +161,14 @@ describe('cambiarCobroEnLinea: un campo a la vez, sobre lo guardado', () => {
     await cambiarCobroEnLinea(db, duena, { formas: ['tarjeta'] }, NOW, { env: ENV });
     await cambiarCobroEnLinea(db, duena, { activo: true }, NOW, { env: ENV });
     const desde = (await bitacora()).length;
-    // Otra pestaña apaga entre la lectura y el guardado de esta, que solo cambia las formas.
-    espia.despues = () => guardarCobroEnLinea(db, duena, { activo: false, formas: ['tarjeta', 'apple_pay'], minutosCobro: 30 }, NOW, { env: ENV });
-    await cambiarCobroEnLinea(db, duena, { formas: ['tarjeta', 'apple_pay'] }, NOW, { env: ENV });
+    // Otra pestaña apaga (y deja solo la tarjeta) justo antes de que esta, que pide sumar Apple Pay, tome el candado.
+    espia.despues = () => guardarCobroEnLinea(db, duena, { activo: false, formas: ['tarjeta'], minutosCobro: 30 }, NOW, { env: ENV });
+    const r = await cambiarCobroEnLinea(db, duena, { formas: ['tarjeta', 'apple_pay'] }, NOW, { env: ENV });
+    expect(espia.despues).toBeNull(); // la otra pestaña sí entró en la ventana
+    // Las formas se aplican sobre lo bloqueado (apagado), y el cobro no se vuelve a encender.
+    expect(r.antes).toEqual({ activo: false, formas: ['tarjeta'], minutosCobro: 30 });
     expect((await getReglasDinero(db)).enLinea).toEqual({ activo: false, formas: ['tarjeta', 'apple_pay'], minutosCobro: 30 });
-    expect((await bitacora()).slice(desde)).not.toContain('Encendió el cobro en línea');
+    expect((await bitacora()).slice(desde)).toEqual(['Apagó el cobro en línea', 'Cambió el cobro en línea']);
   });
   it('en producción con llaves de prueba no se enciende: el campo dice el motivo y sigue apagado', async () => {
     pasarela.conductor = falso('prueba');
