@@ -4,13 +4,15 @@ import path from 'node:path';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { classSession, moneyReview, payment, receipt, refund, sale, teamMember } from '@/db/schema';
+import { classSession, moneyReview, payment, receipt, refund, sale, studentNotification, teamMember } from '@/db/schema';
+import { hasTakenClass } from '@/lib/alumna/precios';
 import { armarHorizonte } from '@/lib/booking/clock';
 import { freeReformers, loadPackages } from '@/lib/booking/core';
 import { reservaCerrada } from '@/lib/booking/decide';
 import { getBookingRules } from '@/lib/booking/rules';
 import { seedBooking } from '@/lib/booking/seed';
 import { addDays, studioDate, studioTime } from '@/lib/booking/time';
+import { reciboSnapshotSchema } from '@/lib/dinero/recibo-esquema';
 import { compraParaAlumna } from '@/lib/compra/leer';
 import { reciboDeAlumna, recibosDeAlumna } from '@/lib/compra/recibos';
 import { seedContent } from '@/lib/content/seed';
@@ -129,6 +131,78 @@ describe('la escena de la compra', () => {
     expect(cambios?.sustituidoPor).toBeTruthy();
     const deCambios = await db.select({ status: receipt.status }).from(receipt).innerJoin(sale, eq(sale.id, receipt.saleId)).where(eq(sale.studentId, datos.cuentas.recibosCambios.studentId));
     expect(deCambios.map((x) => x.status).sort()).toEqual(['cancelado', 'sustituido', 'vigente']);
+  });
+
+  it('«varias» de la parte p: en espera, te quedan 6, terminado, vencido y anulado con lo devuelto; las viejas, en el estudio', async () => {
+    const c = datos.cuentas.recibos;
+    const lista = await recibosDeAlumna(db, c.studentId, LEER);
+    expect(lista.map((r) => [r.paquete, r.fecha, r.totalCents, r.canal, r.quedanClases])).toEqual([
+      ['12 clases', addDays(studioDate(AHORA), -9), 210_000, 'en_linea', 12],
+      ['8 clases', addDays(studioDate(AHORA), -24), 145_000, 'estudio', 6],
+      ['8 clases', '2026-10-01', 145_000, 'estudio', 0],
+      ['Clase suelta', '2026-09-12', 20_000, 'estudio', 1],
+      ['16 clases', '2026-08-03', 265_000, 'estudio', null],
+    ]);
+    expect(lista.map((r) => r.estado)).toEqual(['en_espera', 'vigente', expect.any(String), 'vencido', 'anulado']);
+    expect(lista[4]).toMatchObject({ saleId: c.saleId, devueltoCents: 265_000 });
+    expect(lista[0].saleId).toBe(c.pagadaId);
+    // El recibo de la de 12: a las 9:12 AM, con tarjeta 4242, y la razón social y el RFC del estudio (solo en esta escena).
+    const [r12] = await db.select().from(receipt).where(eq(receipt.saleId, c.pagadaId!));
+    expect(studioTime(r12.issuedAt)).toBe('09:12');
+    const s = reciboSnapshotSchema.parse(r12.snapshot);
+    expect(s.pagos.map((x) => x.ultimos4)).toEqual(['4242']);
+    expect(s.estudio).toMatchObject({ razonSocial: 'Razón social del estudio', rfc: 'XAXX010101000' });
+    // La de 16: pagada en la terminal con 4242 a las 6:40 PM; devuelta el 5 ago a las 10:15 AM.
+    const [p16] = await db.select().from(payment).where(eq(payment.saleId, c.saleId!));
+    expect(p16).toMatchObject({ method: 'terminal', detail: { ultimos4: '4242' } });
+    const recibos16 = await db.select().from(receipt).where(eq(receipt.saleId, c.saleId!));
+    expect(recibos16.map((x) => [x.kind, studioTime(x.issuedAt)]).sort()).toEqual([['devolucion', '10:15'], ['pago', '18:40']]);
+  });
+
+  // `recibosDeAlumna` pone «Vencido» antes que «Terminado» (src/lib/compra/recibos.ts, el orden de `estado`): la de 8 clases
+  // del 1 oct, 8 de 8 y vencida, sale «Vencido» y el dibujo dice «Terminado». Lo arregla quien lleva los recibos; entonces
+  // esta prueba falla y se le quita el `.fails`.
+  it.fails('«varias»: la de 8 clases del 1 oct, 8 de 8, dice «Terminado» aunque ya venció (como el dibujo)', async () => {
+    const lista = await recibosDeAlumna(db, datos.cuentas.recibos.studentId, LEER);
+    expect(lista[2]).toMatchObject({ paquete: '8 clases', estado: 'terminado', quedanClases: 0 });
+  });
+
+  it('«ya vino» en todas menos `nunca` (sin «¿Es tu primera vez?»), con reservas tomadas en el pasado', async () => {
+    for (const [clave, c] of Object.entries(datos.cuentas)) expect(await hasTakenClass(db, c.studentId), clave).toBe(!clave.startsWith('nunca-'));
+  });
+
+  it('las e2e propias: la clase de «Continuar» fuera de las fotos y la de los recibos con su compra', async () => {
+    const c = datos.clases.claseE2e;
+    expect(c).not.toBeNull();
+    expect(studioTime(new Date(c!.startsAt))).not.toBe('10:00');
+    expect((await freeReformers(db, c!.id)).length).toBeGreaterThanOrEqual(2);
+    const fotos = ['clase', 'clase2', 'llena', 'llena2', 'claseVence', 'cerro'] as const;
+    expect(fotos.map((k) => datos.clases[k]?.id)).not.toContain(c!.id);
+    for (const p of ['telefono', 'computadora'] as const) {
+      expect(await recibosDeAlumna(db, datos.cuentas[`e2eRecibos-${p}`].studentId, LEER), p).toHaveLength(1);
+      expect(await recibosDeAlumna(db, datos.cuentas[`e2eContinuar-${p}`].studentId, LEER), p).toHaveLength(0);
+    }
+  });
+
+  it('los avisos de la compra (p-avi): uno por cuenta, nuevo y a la hora del dibujo, con el resto de la bandeja', async () => {
+    const casos = [
+      ['avisosLista', 'compra_lista', 5],
+      ['avisosSinLugar', 'compra_sin_lugar', 1],
+      ['avisosSinEnt', 'compra_sin_entregar', 1],
+    ] as const;
+    for (const p of ['telefono', 'computadora'] as const) {
+      for (const [k, kind, min] of casos) {
+        const c = datos.cuentas[`${k}-${p}`];
+        const avisos = await db.select().from(studentNotification).where(eq(studentNotification.studentId, c.studentId));
+        const deCompra = avisos.filter((a) => a.kind.startsWith('compra_'));
+        expect(deCompra.map((a) => [a.kind, a.href, a.readAt]), k).toEqual([[kind, `/compra/${c.saleId}`, null]]);
+        expect(deCompra[0].createdAt.getTime(), k).toBe(AHORA.getTime() - min * 60_000);
+        expect(avisos.filter((a) => !a.deliveredAt), k).toEqual([]);
+        expect(avisos.filter((a) => !a.readAt).map((a) => a.title).sort(), k).toEqual([deCompra[0].title, 'El estudio cambió tu reserva'].sort());
+        expect(avisos.filter((a) => a.readAt).map((a) => a.title).sort(), k).toEqual(['El estudio canceló tu clase', 'Tu clase es hoy']);
+      }
+    }
+    expect((await vista('avisosSinEnt-telefono')).estado).toBe('pagada_sin_entregar');
   });
 
   it('«Este pago sí se cobró»: la A cancelada con su pago de más, en su renglón, y la B que le dio el paquete (DIBUJO-r)', async () => {

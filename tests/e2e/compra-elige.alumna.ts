@@ -7,7 +7,8 @@ import { entrarComo, visit } from './alumna-helpers';
  * Elige tu paquete (N2, T2 del plan de las pantallas de la compra). Con la escena de la compra (E2E_ESCENA_COMPRA=1) y su
  * cuenta e2e de la clase llena (`compra-e2e-llena-<proyecto>`): las cuentas de las fotos no se tocan (R11). El orden
  * importa (workers: 1): primero lo que no crea nada (sin red, la clase llena, la que ya cerró) y al final «Continuar», que
- * sí empieza una compra (sin clase: no aparta ningún lugar de la escena).
+ * sí empieza una compra (sin clase: no aparta ningún lugar de la escena). «Continuar» con clase va con su propia cuenta
+ * (`compra-e2e-continuar-<proyecto>`) y su propia clase (`claseE2e`, ninguna de las fotos).
  */
 test.skip(process.env.E2E_ESCENA_COMPRA !== '1', 'Solo con la escena de la compra.');
 
@@ -85,10 +86,12 @@ test.describe('Elige tu paquete', () => {
     await expect(hoja).toBeHidden();
     await expect(v.getByRole('radio', { name: /12 clases/ })).toHaveAttribute('aria-checked', 'true');
 
+    // La que ya cerró al abrir la página va como sin clase (no sale en «Tu clase»); «Ya no se puede reservar.» queda para la
+    // que cierra mientras la página está abierta (la contesta el servidor al tocar «Continuar», `clase_cerrada`).
     if (e.clases.cerro) {
       await visit(page, `/comprar?clase=${e.clases.cerro.id}`);
-      await continuarCon12(v);
-      await expect(page.getByRole('dialog').getByRole('heading')).toHaveText('Ya no se puede reservar.');
+      await expect(v.getByRole('radio', { name: /12 clases/ })).toBeVisible();
+      await expect(page.getByRole('region', { name: 'Tu clase' }).filter({ visible: true })).toHaveCount(0);
     }
     await page.close();
   });
@@ -154,6 +157,21 @@ test.describe('Elige tu paquete', () => {
     await page.waitForURL(/\/compra\/[0-9a-f-]{36}$/);
     await page.waitForLoadState('load');
     expect(await page.evaluate(() => (window as typeof window & { __sinCarga?: boolean }).__sinCarga ?? null)).toBeNull();
+    await page.close();
+  });
+
+  test('con clase: «Continuar» aparta su lugar en la clase y llega a Pago', async ({ browser }, info) => {
+    const clase = escena().clases.claseE2e;
+    test.skip(!clase, 'La escena no encontró la clase de las e2e (ver `sinSembrar`).');
+    const page = await entrar(browser, info, `compra-e2e-continuar-${compu(info) ? 'computadora' : 'telefono'}@prueba.mx`);
+    // Lo que abre Elegir lugar sin paquete con su clase («Elegir paquete», N1, que pinta T8): Elige tu paquete con la clase.
+    await visit(page, `/comprar?clase=${clase!.id}`);
+    const v = vista(page, info);
+    await expect(page.getByRole('region', { name: 'Tu clase' }).filter({ visible: true })).toHaveCount(1);
+    await continuarCon12(v);
+    await page.waitForURL(/\/compra\/[0-9a-f-]{36}$/);
+    await page.waitForLoadState('load');
+    await expect(page.getByRole('timer', { name: /^Tu lugar está apartado./ }).filter({ visible: true })).toHaveCount(1);
     await page.close();
   });
 });
