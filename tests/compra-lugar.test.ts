@@ -138,6 +138,12 @@ describe('apartar un lugar (spec 3b §5.2 y §5.3)', () => {
     expect(await apartar(await compradora('Bety'), R(0), NOW, lejos)).toBeNull();
   });
 
+  it('aparta en una clase abierta sola aunque su día todavía no abra (crítica 1, F1; como `assertBookable`)', async () => {
+    const lejos = await makeClass(db, studio, '2026-12-31', '09:00');
+    await db.update(classSession).set({ abiertaSolaAt: NOW }).where(eq(classSession.id, lejos));
+    expect(await apartar(await compradora('Ana'), R(0), NOW, lejos)).toMatchObject({ classId: lejos, reformerId: R(0), status: 'apartado' });
+  });
+
   it('caso 19: en una clase que empieza en 4 minutos, vence al empezar', async () => {
     const pronto = await makeClass(db, studio, '2026-12-21', '10:04');
     const h = await apartar(await compradora('Ana'), R(0), NOW, pronto);

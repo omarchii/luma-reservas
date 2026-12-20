@@ -34,21 +34,31 @@ export type CompraParaAlumna = {
   pantalla: PantallaCobro | null;
 };
 
-type Clase = { id: string; startsAt: Date; localDate: string; status: string; coach: string | null };
+type Clase = { id: string; startsAt: Date; localDate: string; status: string; abiertaSolaAt: Date | null; coach: string | null };
 
 async function claseDe(db: DbOrTx, classId: string): Promise<Clase | null> {
   const [c] = await db
-    .select({ id: classSession.id, startsAt: classSession.startsAt, localDate: classSession.localDate, status: classSession.status, coach: teamMember.name })
+    .select({
+      id: classSession.id,
+      startsAt: classSession.startsAt,
+      localDate: classSession.localDate,
+      status: classSession.status,
+      abiertaSolaAt: classSession.abiertaSolaAt,
+      coach: teamMember.name,
+    })
     .from(classSession)
     .leftJoin(teamMember, eq(teamMember.id, classSession.coachId))
     .where(eq(classSession.id, classId));
   return c ?? null;
 }
 
-/** Si su clase todavía tiene lugar: sigue en pie, dentro de su ventana y con algún reformer libre (los apartados cuentan, L1). */
+/**
+ * Si su clase todavía tiene lugar: sigue en pie, dentro de su ventana (su día o la clase abierta sola, crítica 1, F1) y con
+ * algún reformer libre (los apartados cuentan, L1).
+ */
 async function claseConLugar(db: DbOrTx, c: Clase, now: Date): Promise<boolean> {
   if (c.status !== 'programada') return false;
-  if (bookingWindow(c.startsAt, now, await getBookingRules(db), await diasAbiertos(db, c.localDate)) !== 'abierta') return false;
+  if (bookingWindow(c.startsAt, now, await getBookingRules(db), await diasAbiertos(db, c.localDate), c.abiertaSolaAt !== null) !== 'abierta') return false;
   return (await freeReformers(db, c.id)).length > 0;
 }
 

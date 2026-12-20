@@ -304,7 +304,8 @@ async function crearTx(tx: Tx, studentId: string, p: PedidoCompra, previo: Previ
   let pide: { classId: string | null; reformerId: string | null } = { classId: p.classId ?? null, reformerId: p.reformerId ?? null };
   if (classId) {
     const cls = clases.get(classId);
-    const abre = !!cls && cls.status === 'programada' && bookingWindow(cls.startsAt, now, rules, await diasAbiertos(tx, cls.localDate)) === 'abierta';
+    // Su día, o la clase abierta sola (crítica 1, F1), como `assertBookable`.
+    const abre = !!cls && cls.status === 'programada' && bookingWindow(cls.startsAt, now, rules, await diasAbiertos(tx, cls.localDate), cls.abiertaSolaAt !== null) === 'abierta';
     if (!abre && p.classId) no({ ok: false, motivo: 'clase_cerrada' });
     if (abre) {
       // Como `bookTx` y `apartarLugarTx`: una oferta que ya pasó de su hora no aparta su reformer, aunque el reloj aún no

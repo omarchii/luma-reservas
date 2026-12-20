@@ -180,6 +180,15 @@ describe('empezarCompra: el lugar ya no está (spec 3b §3; caso 12 en Postgres 
     expect(await ventasDe(ana)).toEqual([]);
   });
 
+  it('una clase abierta sola de un día que todavía no ve se compra con su lugar, como su día abierto (crítica 1, F1)', async () => {
+    const lejos = await makeClass(db, studio, addDays(studioDate(now), 30), '18:00');
+    expect(await empezarCompra(db, ana, await pedido('12', { classId: lejos, reformerId: r(1) }), now)).toEqual({ ok: false, motivo: 'clase_cerrada' });
+    await db.update(classSession).set({ abiertaSolaAt: now }).where(eq(classSession.id, lejos));
+    const p = await pedido('12', { classId: lejos, reformerId: r(1) });
+    expect((await empezarCompra(db, ana, p, now)).ok).toBe(true);
+    expect(await lugaresDe(ana)).toEqual([expect.objectContaining({ saleId: p.ventaId, classId: lejos, reformerId: r(1), status: 'apartado' })]);
+  });
+
   // Spec 3b §2 y §5.2: si el paquete no la cubre, se compra igual, con la clase pedida y sin apartar.
   it('el paquete no cubre la clase: la compra nace sin lugar y con la clase pedida', async () => {
     await grantPackage(db, SISTEMA, { studentId: ana, typeKey: 'ilimitado' }, now);

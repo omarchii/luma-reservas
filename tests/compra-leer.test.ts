@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { booking, payment, paymentHold, waitlistEntry } from '@/db/schema';
+import { booking, classSession, payment, paymentHold, waitlistEntry } from '@/db/schema';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
 import { grantPackage } from '@/lib/booking/packages';
@@ -213,6 +213,14 @@ describe('compraParaAlumna: perdió el lugar se mide con el cierre del lugar (sp
   it('pagó después del cierre del lugar, aunque antes de su expires_at: la clase quedó pendiente', async () => {
     const cls = await makeClass(db, studio, addDays(studioDate(now), 2), '18:00');
     const saleId = await pagadaConLugarVencido(cls, { cerradoA: hace(4), pagadoA: hace(3) });
+    expect((await compraParaAlumna(db, ana, saleId, now))?.vista).toMatchObject({ estado: 'pagada_clase_pendiente', claseDespues: 'reservar' });
+  });
+
+  it('la clase pendiente abierta sola de un día que todavía no ve: reservar, como con su día abierto (crítica 1, F1)', async () => {
+    const cls = await makeClass(db, studio, addDays(studioDate(now), 30), '18:00');
+    const saleId = await pagadaConLugarVencido(cls, { cerradoA: hace(4), pagadoA: hace(3) });
+    expect((await compraParaAlumna(db, ana, saleId, now))?.vista).toMatchObject({ estado: 'pagada_clase_pendiente', claseDespues: 'elegir_otra' });
+    await db.update(classSession).set({ abiertaSolaAt: now }).where(eq(classSession.id, cls));
     expect((await compraParaAlumna(db, ana, saleId, now))?.vista).toMatchObject({ estado: 'pagada_clase_pendiente', claseDespues: 'reservar' });
   });
 

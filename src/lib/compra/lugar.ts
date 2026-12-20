@@ -114,7 +114,7 @@ export async function apartarLugarTx(
   const cls = await lockClass(tx, input.classId);
   if (cls.status !== 'programada') return null;
   if (cls.startsAt.getTime() !== input.vistaA.getTime()) return null; // K2 ya lo revisó y respondió `algo_cambio`; esto es la red
-  if (bookingWindow(cls.startsAt, now, rules, await diasAbiertos(tx, cls.localDate)) !== 'abierta') return null;
+  if (bookingWindow(cls.startsAt, now, rules, await diasAbiertos(tx, cls.localDate), cls.abiertaSolaAt !== null) !== 'abierta') return null;
   // Las ofertas que ya pasaron de su hora se vencen antes de contar: el lugar que sueltan va primero a la fila.
   await expireDueOffers(tx, cls, rules, now);
   if (await yaTieneLugar(tx, input.studentId, cls.id, now)) return null;
