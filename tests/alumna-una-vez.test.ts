@@ -30,7 +30,7 @@ vi.mock('react', async (original) => ({
 }));
 
 import { useTituloConFoco } from '@/components/alumna/use-titulo-con-foco';
-import { cuentaPausable, useCuentaPausable } from '@/components/alumna/use-cuenta-pausable';
+import { CUENTAS_QUIETAS, cuentaPausable, cuentasQuietas, useCuentaPausable } from '@/components/alumna/use-cuenta-pausable';
 import { VELO } from '@/components/alumna/velo';
 
 function montar(pinta: () => void) {
@@ -225,6 +225,58 @@ describe('la cuenta con pausa de los avisos de la alumna (useCuentaPausable)', (
     expect(acabar).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
     expect(acabar).toHaveBeenCalledOnce();
+  });
+  describe('el interruptor de las fotos (solo con NEXT_PUBLIC_E2E=1)', () => {
+    type Ventana = EventTarget & { __cuentasQuietas?: boolean };
+    let ventana: Ventana;
+    const mover = (quietas: boolean) => {
+      ventana.__cuentasQuietas = quietas;
+      ventana.dispatchEvent(new Event(CUENTAS_QUIETAS));
+    };
+    beforeEach(() => {
+      ventana = new EventTarget();
+      vi.stubGlobal('window', ventana);
+      vi.stubEnv('NEXT_PUBLIC_E2E', '1');
+    });
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    });
+
+    it('prendido desde antes de montar, no cuenta; al apagarlo, cuenta todo lo que tenía', () => {
+      ventana.__cuentasQuietas = true;
+      const acabar = vi.fn();
+      montar(() => Escena({ ms: 6000, parado: false, alAcabar: acabar }));
+      expect(vi.getTimerCount()).toBe(0);
+      vi.advanceTimersByTime(60_000);
+      mover(false);
+      vi.advanceTimersByTime(5999);
+      expect(acabar).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(acabar).toHaveBeenCalledOnce();
+    });
+    it('prenderlo a media cuenta la pausa con lo que le quedaba', () => {
+      const acabar = vi.fn();
+      montar(() => Escena({ ms: 6000, parado: false, alAcabar: acabar }));
+      vi.advanceTimersByTime(2000);
+      mover(true);
+      expect(vi.getTimerCount()).toBe(0);
+      vi.advanceTimersByTime(60_000);
+      mover(false);
+      vi.advanceTimersByTime(3999);
+      expect(acabar).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(acabar).toHaveBeenCalledOnce();
+    });
+    it('sin NEXT_PUBLIC_E2E no lo mira: cuenta aunque esté prendido', () => {
+      vi.stubEnv('NEXT_PUBLIC_E2E', '');
+      ventana.__cuentasQuietas = true;
+      expect(cuentasQuietas()).toBe(false);
+      const acabar = vi.fn();
+      montar(() => Escena({ ms: 6000, parado: false, alAcabar: acabar }));
+      vi.advanceTimersByTime(6000);
+      expect(acabar).toHaveBeenCalledOnce();
+    });
   });
   it('parada desde el principio, no pone temporizador', () => {
     const acabar = vi.fn();

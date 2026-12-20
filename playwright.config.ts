@@ -73,6 +73,9 @@ export default defineConfig({
       E2E_PORT: PUERTO,
       // El muestrario de las piezas solo existe aquí (src/lib/panel/muestrario.ts).
       E2E: '1',
+      // Lo mismo, para el navegador (Next lo escribe en el código del cliente): el interruptor de las cuentas de los avisos
+      // de la alumna en las capturas (src/components/alumna/use-cuenta-pausable.ts).
+      NEXT_PUBLIC_E2E: '1',
       ALUMNA_HOST: `reservas.localhost:${PUERTO}`,
       // El código para entrar es siempre este (solo fuera de producción; ver fixedCode en src/lib/alumna-auth.ts).
       ALUMNA_CODIGO_FIJO: '482917',

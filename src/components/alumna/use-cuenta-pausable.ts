@@ -21,13 +21,43 @@ export function cuentaPausable(quedan: { current: number }, alAcabar: () => void
  * avisos de la alumna (`aviso-listo.tsx`, con el puntero encima o ya saliendo) y la del aviso de la oferta que flota
  * (`espera/oferta-aviso.tsx`, tapado, con el puntero o el foco encima, o ya saliendo). Al acabar llama a `alAcabar`, siempre
  * al último que se le dio: cambiarlo no reinicia la cuenta. `ms` se lee solo al montar: un aviso nuevo es otro montaje
- * (su `key`).
+ * (su `key`). En las pruebas de navegador, además, la pausa el interruptor de las fotos (`cuentasQuietas`).
  */
 export function useCuentaPausable(ms: number, parado: boolean, alAcabar: () => void) {
   const quedan = useRef(ms);
   const acabar = useEffectEvent(alAcabar);
   useEffect(() => {
     if (parado) return;
-    return cuentaPausable(quedan, () => acabar());
+    const correr = () => cuentaPausable(quedan, () => acabar());
+    return process.env.NEXT_PUBLIC_E2E === '1' ? conInterruptor(correr) : correr();
   }, [parado]);
+}
+
+/** El evento con que las pruebas mueven el interruptor (`cuentasQuietas` de tests/e2e/capturas-comun.ts). */
+export const CUENTAS_QUIETAS = 'luma:cuentas-quietas';
+
+/**
+ * Solo en las pruebas de navegador (`NEXT_PUBLIC_E2E=1`, lo pone playwright.config.ts; en producción no existe y lo revisa
+ * env-check): con `window.__cuentasQuietas`, las cuentas no corren, como con el puntero encima. Lo prenden las capturas
+ * (CAPTURAS=1) en cada página, para que la foto no corra contra los 6 u 8 s del aviso, y lo apagan para dejarlo irse.
+ */
+export function cuentasQuietas(): boolean {
+  return process.env.NEXT_PUBLIC_E2E === '1' && typeof window !== 'undefined' && (window as Window & { __cuentasQuietas?: boolean }).__cuentasQuietas === true;
+}
+
+/** Corre la cuenta mientras el interruptor esté apagado y la para (con lo que le queda) mientras esté prendido. */
+function conInterruptor(correr: () => () => void): () => void {
+  let parar: (() => void) | null = null;
+  const mirar = () => {
+    if (cuentasQuietas()) {
+      parar?.();
+      parar = null;
+    } else parar ??= correr();
+  };
+  mirar();
+  window.addEventListener(CUENTAS_QUIETAS, mirar);
+  return () => {
+    window.removeEventListener(CUENTAS_QUIETAS, mirar);
+    parar?.();
+  };
 }

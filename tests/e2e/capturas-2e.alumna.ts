@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { ANCHOS, casos, ESPERA_CEL, ESPERA_COMPU, OFERTA_CEL, OFERTA_COMPU, OFERTA_SIN, OFERTA_VENCE, escribirCodigo, esComputadora, pedirCodigo, visit } from './alumna-helpers';
-import { fotoFija, fotoFijaDe } from './capturas-comun';
+import { avisoSuelto, fotoFija, fotoFijaDe } from './capturas-comun';
 
 // Capturas de las pantallas del 2e-espera, para compararlas con el dibujo (Ph2sLS… v4, `node herramientas\ver.cjs e1`).
 // Solo con CAPTURAS=1. Quedan en fidelidad/alumna/ (no va a git). En computadora, a 1280 de ancho, como el dibujo.
@@ -264,8 +264,8 @@ for (const [proyecto, ancho] of ANCHOS) {
       // Se queda mientras el cursor está encima: se avisa sin mover el de verdad, para que el botón no salga «al pasar».
       await aviso.dispatchEvent('pointerover');
       await foto(page, 'oferta-flota-dos');
-      // Se va antes de las fotos que siguen, que son del horario.
-      await aviso.dispatchEvent('pointerout');
+      // Se va antes de las fotos que siguen, que son del horario: se suelta su cuenta (y el puntero de arriba).
+      await avisoSuelto(page);
       await expect(aviso).toHaveCount(0, { timeout: 15_000 });
 
       await irAlDiaDe(page, c.oferta);

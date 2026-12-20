@@ -20,10 +20,20 @@ import { expect, type Locator, type Page } from '@playwright/test';
  * cuadro, vacía (54 y 56 %): repetirla antes de la foto (`sinAnimacionesTerminadas`) le daba otra vez capa, y con la
  * máquina cargada el compositor se quedaba en el primer cuadro aunque la página la diera por terminada. Las de
  * `luma-entra` que no van con `.rise` (Ajustes, Políticas, Textos) siguen como estaban.
+ *
+ * Y la entrada de los avisos de la alumna (el de «Listo», `a-aviso-entra`, y el del lugar liberado que flota,
+ * `a-oferta-entra`: bajan unos px y aparecen; su último cuadro es su estilo de siempre), por lo mismo que `.rise`: en la Red
+ * 50461853395 `4c-horario-flota-dos-1024` salió sin el aviso (7 %) aunque seguía puesto, sin irse y con su punto esperando
+ * (a 1280 y 1440, en la misma prueba, salió bien: al cambiar el ancho se volvió a pintar). No era su cuenta de 8 s: ido, no
+ * vuelve. Su salida (`data-saliendo`) sí corre: la necesitan las pruebas que lo dejan irse (`avisoSuelto`).
  */
-export const RUEDA_QUIETA = '.animate-spin,.rise{animation:none!important}';
+export const RUEDA_QUIETA = '.animate-spin,.rise,[data-aviso]:not([data-saliendo]),[data-aviso-oferta]:not([data-saliendo]){animation:none!important}';
 const conRuedaQuieta = new WeakSet<Page>();
 
+/**
+ * Lo mismo en cada página que abre `visit` con CAPTURAS=1: además de la rueda quieta, las cuentas de los avisos de la
+ * alumna en pausa desde el principio (`cuentasQuietas`, abajo).
+ */
 export async function ruedaQuieta(page: Page) {
   if (conRuedaQuieta.has(page)) return;
   conRuedaQuieta.add(page);
@@ -31,7 +41,22 @@ export async function ruedaQuieta(page: Page) {
     const hoja = new CSSStyleSheet();
     hoja.replaceSync(css);
     document.adoptedStyleSheets = [...document.adoptedStyleSheets, hoja];
+    (window as typeof window & { __cuentasQuietas?: boolean }).__cuentasQuietas = true;
   }, RUEDA_QUIETA);
+}
+
+/**
+ * El interruptor de las cuentas de los avisos de la alumna (`use-cuenta-pausable.ts`; solo existe con NEXT_PUBLIC_E2E=1,
+ * lo pone playwright.config.ts): con `true`, el aviso de «Listo» (6 s) y el del lugar liberado que flota (8 s) no se van
+ * solos, como con el puntero encima; con `false`, siguen con lo que les quedaba. En las capturas empieza en `true` en cada
+ * página (`ruedaQuieta`): la foto ya no corre contra la cuenta (antes, con la máquina cargada, pasaban los 6 u 8 s y la foto
+ * salía sin el aviso). Sin cambiar nada a la vista: no es el puntero, así que nada sale «al pasar».
+ */
+export async function cuentasQuietas(page: Page, quietas: boolean) {
+  await page.evaluate((quietas) => {
+    (window as typeof window & { __cuentasQuietas?: boolean }).__cuentasQuietas = quietas;
+    window.dispatchEvent(new Event('luma:cuentas-quietas'));
+  }, quietas);
 }
 
 /** Espera a que carguen las fotos y a que la página deje de moverse. */
@@ -321,24 +346,48 @@ export async function ratonAfuera(page: Page) {
 /**
  * El aviso de «Listo» de la alumna (`aviso-listo.tsx`) ya a la vista y con su cuenta en pausa: se va solo a los 6 s
  * (`AVISO_DURA_MS`), y entre que sale y la foto pasan la ventana que se va, la espera del `foto` de cada archivo y la de
- * `fotoFija`; con la máquina cargada pasaban de 6 s y la foto salía sin el aviso (4c-cancelar-hecho-768, 6 %). Se pausa
- * como con el puntero encima (`onPointerEnter`, WCAG 2.2.1), con el evento y no con el ratón: el `foto` lleva el ratón a
- * la orilla y eso lo soltaría. El aviso no cambia a la vista.
+ * `fotoFija`; con la máquina cargada pasaban de 6 s y la foto salía sin el aviso (4c-cancelar-hecho-768, 6 %). Con
+ * CAPTURAS=1 la cuenta ya viene en pausa (`cuentasQuietas`); aquí se asegura también si la página no la abrió `visit`, o
+ * si un `avisoSuelto` la soltó. El aviso no cambia a la vista.
  */
 export async function avisoQuieto(page: Page) {
   const aviso = page.locator('[data-aviso]:not([data-saliendo])');
   await expect(aviso).toBeVisible();
-  await aviso.evaluate((e) => e.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' })));
+  await cuentasQuietas(page, true);
 }
 
 /**
- * Suelta la pausa de `avisoQuieto` después de la foto: el aviso sigue su cuenta y se va solo. React saca `onPointerLeave`
- * de `pointerout` (con `relatedTarget` nulo, o sea, el puntero salió de la ventana), no del `pointerleave` del navegador.
+ * Después de la foto, suelta las cuentas: los avisos siguen con lo que les quedaba y se van solos (hasta la página que
+ * sigue, que las trae en pausa otra vez). También quita el puntero que algunas pruebas avisaban a mano
+ * (`dispatchEvent('pointerover')` en el aviso que flota): React saca `onPointerLeave` de `pointerout` (con
+ * `relatedTarget` nulo, o sea, el puntero salió de la ventana), no del `pointerleave` del navegador.
  */
 export async function avisoSuelto(page: Page) {
-  await page.locator('[data-aviso]').evaluateAll((es) =>
+  await page.locator('[data-aviso], [data-aviso-oferta]').evaluateAll((es) =>
     es.forEach((e) => e.dispatchEvent(new PointerEvent('pointerout', { bubbles: true, pointerType: 'mouse', relatedTarget: null }))),
   );
+  await cuentasQuietas(page, false);
+}
+
+/**
+ * Antes de disparar, que los avisos de la alumna que haya estén quietos y enteros: con su cuenta en pausa, sin irse
+ * (`data-saliendo`), sin animación corriendo y con opacidad 1. Si no, la foto sale distinta según cuánto tardó la corrida, y
+ * mejor que la prueba lo diga claro que una «distinta» en la Red. Con la cuenta suelta (`avisoSuelto`), la prueba espera a
+ * que se vaya antes de la foto siguiente.
+ */
+async function avisosEnSuLugar(page: Page, path: string) {
+  const mal = await page.evaluate(() => {
+    const quietas = (window as typeof window & { __cuentasQuietas?: boolean }).__cuentasQuietas === true;
+    return [...document.querySelectorAll<HTMLElement>('[data-aviso], [data-aviso-oferta]')].flatMap((e) => {
+      const cual = e.hasAttribute('data-aviso') ? 'el aviso de «Listo»' : 'el aviso del lugar liberado';
+      if (!quietas) return [`${cual} tiene su cuenta corriendo (falta avisoQuieto, o vino después de un avisoSuelto)`];
+      if (e.hasAttribute('data-saliendo')) return [`${cual} se está yendo`];
+      if (e.getAnimations().some((a) => a.playState === 'running')) return [`${cual} sigue animándose`];
+      if (getComputedStyle(e).opacity !== '1') return [`${cual} tiene opacidad ${getComputedStyle(e).opacity}`];
+      return [];
+    });
+  });
+  if (mal.length) throw new Error(`La foto ${path} no se toma: ${mal.join('; ')}.`);
 }
 
 /** La captura de siempre, sin reloj y sin animaciones: lo que la red compara. `fullPage` como la pida cada prueba. */
@@ -379,6 +428,7 @@ async function fotoFijaAlAncho(page: Page, path: string, opciones: { fullPage?: 
   await sinReloj(page, { vigilar: true });
   try {
     await asentada(page);
+    await avisosEnSuLugar(page, path);
     const soltar = opciones.fullPage ? await sinPerderLoRecorrido(page) : null;
     try {
       await page.screenshot({ path, fullPage: opciones.fullPage ?? false, animations: 'disabled', caret: 'hide' });
@@ -399,6 +449,7 @@ export async function fotoFijaDe(pedazo: Locator, path: string) {
   await sinReloj(page, { vigilar: true });
   try {
     await asentada(page);
+    await avisosEnSuLugar(page, path);
     await pedazo.screenshot({ path, animations: 'disabled', caret: 'hide' });
   } finally {
     // Si la página ya se cerró o se fue, no hay nada que soltar: que no tape el error de la foto.
