@@ -168,7 +168,8 @@ export function armarPlan(
   const ahora = Date.parse(foto.ahora);
 
   // Primera vuelta: los motivos que no dependen del cupo ni del orden. Su orden:
-  // cuenta_no_traida → sin_pago → (muestra no traída: regla_del_paquete) → codigo_no_traido → ya_paso → codigo_ajeno.
+  // (de otra con un código vencido) → cuenta_no_traida → sin_pago → (muestra no traída: regla_del_paquete) →
+  // codigo_no_traido → ya_paso → codigo_ajeno.
   type Fila = ReservaPlan & { r: ReservaAcuity; paquete: PaquetePlan | null };
   const filas: Fila[] = deGrupo.map((r) => {
     const quien = ali(r.correo);
@@ -182,7 +183,13 @@ export function armarPlan(
 
     let motivo: MotivoFuera | null = null;
     const noTraida = noTraidas.get(quien);
-    if (noTraida && paquete && yaEmpezo && noTraida.existente !== null) {
+    // Decisión A (2026-12-20): la reserva de otra con un código vencido antes del corte no cuenta en el paquete de su dueña
+    // (ni en su N ni en su saldo): va a la lista de recepción sin darle la clase a nadie, con el motivo que le toque.
+    const ajenaDeVencido = paquete !== null && paquete.venceAcuity !== null && paquete.venceAcuity < corte && paquete.correo !== quien;
+    if (ajenaDeVencido) {
+      motivo = noTraida ? 'cuenta_no_traida' : yaEmpezo ? 'ya_paso' : 'codigo_ajeno';
+      avisos.push(`Usaba el paquete ${paquete.codigo} de ${paquete.correo}, que venció el ${diaDeMes(paquete.venceAcuity!)} en Acuity: la clase no se le da a nadie`);
+    } else if (noTraida && paquete && yaEmpezo && noTraida.existente !== null) {
       // R3 también aquí: usó el paquete de otra en una clase que ya pasó; se resta de ese paquete y T9 la anota con su
       // cuenta (`noTraidas[].existente`), que el CHECK pide para `ya_paso`.
       motivo = 'ya_paso';
@@ -208,15 +215,16 @@ export function armarPlan(
     } else if (paquete.correo !== quien) {
       motivo = 'codigo_ajeno';
     }
+    const suPaquete = ajenaDeVencido ? null : paquete;
     return {
-      r, paquete, idAcuity: r.idAcuity, correo: quien, codigo: paquete?.codigo ?? null,
+      r, paquete: suPaquete, idAcuity: r.idAcuity, correo: quien, codigo: suPaquete?.codigo ?? null,
       claseKey: claveDeClase(r.fecha, horaLuma), fecha: r.fecha, hora: r.hora, horaLuma,
       entra: false, motivo, cercanas: [], avisos,
     };
   });
 
-  // R3: las que ya pasaron se restan de las clases de su paquete.
-  for (const f of filas) if (f.motivo === 'ya_paso') f.paquete!.yaPaso += 1;
+  // R3: las que ya pasaron se restan de las clases de su paquete (la de otra con un código vencido no tiene).
+  for (const f of filas) if (f.motivo === 'ya_paso' && f.paquete) f.paquete.yaPaso += 1;
   // El vencido antes del corte se trae solo para sus N reservas: si todas ya pasaron, sería un paquete vacío y ya vencido.
   // No se trae; sus reservas quedan `ya_paso` sin paquete del plan.
   const vencidoSinNada = new Set(

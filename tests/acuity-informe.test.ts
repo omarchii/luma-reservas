@@ -470,6 +470,23 @@ describe('escribirInforme: los archivos', () => {
     expect(fila.que_hacer).toBe('Ofrecerle otra clase; la clase quedó en su saldo; su paquete vence ese día: solo otra clase de ese mismo día');
   });
 
+  it('16b · decisión A: la reserva de otra con un código vencido dice que la clase no se le da a nadie', async () => {
+    const d = datosDePrueba({
+      clientas: [...base.clientas, { ...bea, fila: 3 }],
+      paquetes: [paquete({ codigo: 'P-1', restantes: 4, venceEl: '2026-12-20' })],
+      reservas: [reserva({ idAcuity: 'A-1', codigo: 'P-1', fecha: DIA, hora: '08:00' }), reserva({ idAcuity: 'B-1', ...bea, codigo: 'P-1', fecha: DIA, hora: '09:00' })],
+      decisiones: [...base.decisiones, { caso: 'codigo', clave: 'P-1', decision: 'de_quien_compro', correo: null }],
+    });
+    const plan = armar(d, fotoDePrueba());
+    const fila = (await csv(await informeDe(plan, d), 'reservas-no-entran.csv')).filas.find((x) => x.id_acuity === 'B-1')!;
+    expect(fila).toMatchObject({
+      motivo: 'Usaba el paquete de otra persona',
+      que_hacer: 'Usaba el paquete P-1 de ana@ejemplo.mx, que venció el 20 de diciembre en Acuity: la clase no se le da a nadie; venderle o reservarle con su propio paquete',
+    });
+    // En paquetes.csv, la de Ana con su sola reserva.
+    expect((await csv(await informeDe(plan, d), 'paquetes.csv')).filas[0]).toMatchObject({ reservas_desde_el_corte: '1', clases_que_se_le_dan: '1' });
+  });
+
   it('17 · la muestra que no se trae lleva su propio texto', async () => {
     const d = datosDePrueba({
       paquetes: [paquete({ codigo: 'M-1', producto: 'Clase muestra', restantes: 1 })],

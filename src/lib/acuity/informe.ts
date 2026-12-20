@@ -85,6 +85,7 @@ const claveConY = (clave: string) => clave.split('|').join(' y ');
 const NO_SE_TRAJO = /^El paquete (\S+) no se trajo: (.+)$/;
 const NO_ESTA = /^El paquete (\S+) no está en la hoja de saldos$/;
 const SIN_CORREO_SUELTA = /^Pagó su clase sin código/;
+const VENCIDO_DE_OTRA = /^Usaba el paquete \S+ de \S+, que venció el .+ en Acuity: la clase no se le da a nadie$/;
 
 /** Saca de los avisos el primero que cumple `es`; los demás siguen en `resto`. */
 function sacar(avisos: string[], es: (a: string) => boolean): { aviso: string | null; resto: string[] } {
@@ -122,6 +123,11 @@ export function queHacer(r: ReservaPlan, plan: Plan): string {
   const paquete = plan.paquetes.find((p) => p.codigo === r.codigo);
   let texto = QUE_HACER[r.motivo]({ dueña: paquete?.correo ?? '', motivo });
 
+  if (r.motivo === 'codigo_ajeno' && !paquete) {
+    // Decisión A: con un código vencido de otra, la clase no vuelve a ningún paquete; el aviso del plan dice de quién era.
+    const vencido = sacar(avisos, (a) => VENCIDO_DE_OTRA.test(a));
+    if (vencido.aviso !== null) [texto, avisos] = [`${vencido.aviso}; venderle o reservarle con su propio paquete`, vencido.resto];
+  }
   if (r.motivo === 'regla_del_paquete') {
     // La muestra que no se trajo porque ya la tomó (R13): no es que el paquete no le alcance.
     const muestra = sacar(avisos, (a) => a.endsWith(`: ${MUESTRA_TOMADA}`));

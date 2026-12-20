@@ -303,6 +303,29 @@ describe('aplicar: saldos y cuentas (apéndice R y decisiones del 2026-12-20)', 
     expect(await invariantesReservas(db, nueva, ahora)).toEqual([]);
   });
 
+  it('decisión A: la reserva de otra con el código vencido se anota codigo_ajeno sin paquete, no cuenta en el de la dueña y cuadra', async () => {
+    const datos = datosDeEscena();
+    datos.paquetes.push({ codigo: 'P-8', correo: 'nueva@ejemplo.mx', nombreDeQuien: 'Nora Nueva', producto: '8 clases', restantes: 4, venceEl: '2026-12-20', compradoEl: '2026-11-15', tipos: ['Reformer grupal'], fila: 8 });
+    datos.reservas.push({ ...datos.reservas[0], idAcuity: 'A-8', fecha: '2027-01-06', hora: '18:00', codigo: 'P-8', reservadaEl: '2026-12-18T10:00:00-05:00' });
+    const sara = datos.clientas.find((c) => c.correo === 'sinclase@ejemplo.mx')!;
+    datos.reservas.push({
+      ...datos.reservas[0], idAcuity: 'A-9', correo: sara.correo, nombre: sara.nombre, apellido: sara.apellido, telefono: sara.telefono,
+      fecha: '2027-01-07', hora: '18:00', codigo: 'P-8', reservadaEl: '2026-12-18T11:00:00-05:00',
+    });
+    datos.decisiones.push({ caso: 'codigo', clave: 'P-8', decision: 'de_quien_compro', correo: null });
+    const plan = await seco(datos);
+    expect(plan.pendientes).toEqual([]);
+    expect(plan.paquetes.find((x) => x.codigo === 'P-8')).toMatchObject({ reservasDesdeCorte: 1, clases: 1, expiresOn: '2027-01-06' });
+    expect(plan.reservas.find((r) => r.idAcuity === 'A-9')).toMatchObject({ entra: false, motivo: 'codigo_ajeno', codigo: null });
+    const r = await aplicar(datos, plan);
+    expect(await cuadrar(db, r.runId)).toEqual([]);
+    const [a9] = await db.select().from(acuityImportBooking).where(eq(acuityImportBooking.acuityId, 'A-9'));
+    expect(a9).toMatchObject({ outcome: 'no_entro', reason: 'codigo_ajeno', packageId: null, bookingId: null, studentId: await idDe(sara.correo) });
+    const [p8] = await db.select({ packageId: acuityImportPackage.packageId, expectedBalance: acuityImportPackage.expectedBalance }).from(acuityImportPackage).where(eq(acuityImportPackage.code, 'P-8'));
+    expect(p8.expectedBalance).toBe(0);
+    expect((await loadPackages(db, await idDe('nueva@ejemplo.mx'))).find((x) => x.id === p8.packageId)).toMatchObject({ classes: 1, balance: 0 });
+  });
+
   it('la corrida anota su fórmula del saldo en los conteos', async () => {
     const r = await aplicar(datosDeEscena(), await seco());
     const [run] = await db.select({ conteos: acuityImportRun.conteos }).from(acuityImportRun).where(eq(acuityImportRun.id, r.runId));

@@ -358,7 +358,7 @@ Para el usuario y las dueñas, juntas en `research/revisiones/acuity-estado.md`:
 **Qué entra y con qué motivo:**
 
 - **R5 · Motivos que faltaban.** `MotivoFuera` suma dos, con su texto para recepción:
-  - `codigo_no_traido`: el código venció, su producto es `no_se_trae`, o no está en la hoja de saldos. Texto: «Su reserva usaba un paquete que no se trajo (<motivo>): revisar con ella».
+  - `codigo_no_traido`: su producto es `no_se_trae`, no está en la hoja de saldos, o el código venció antes del corte y no se trae (ver «Decisiones del usuario (2026-12-20)», abajo: un vencido con reservas propias de su dueña sí se trae). Texto: «Su reserva usaba un paquete que no se trajo (<motivo>): revisar con ella».
   - `cuenta_no_traida`: su cuenta quedó con `no_traer`. Texto: «Su cuenta no se trajo: atenderla a mano».
 
   Van también en el CHECK de `acuity_import_booking` y en el punto 4 del cuadre, para que Σ entro + Σ no_entro = Σ del export siempre.
@@ -391,7 +391,7 @@ Para el usuario y las dueñas, juntas en `research/revisiones/acuity-estado.md`:
 - **R18:** la foto lee la muestra con su propia consulta (sin anulados), porque `muestraTomadaTx` pide `Tx`.
 - **R19:** sin nota en el movimiento (corregido en 7.2).
 - **R20:** el historial dice «El estudio le dio» con `R + N` clases. Que el nombre del paquete diga otro número que el total traído es **[PREGUNTA-9]**. Cambiar lo que se ve pide un dibujo; por omisión se queda así.
-- **R21:** el tope del Ilimitado por día cuenta todas sus clases de ese día, en LÜMA y en el plan, no solo las del paquete importado.
+- **R21:** el tope del Ilimitado por día cuenta todas sus clases de ese día, en LÜMA y en el plan, no solo las del paquete importado. La reserva sale del paquete que usó en Acuity (decisión del 2026-12-20, abajo).
 - **R22:** la prueba de falla a media corrida usa un gancho de prueba (`_fallarEn`), no `vi.spyOn` sobre una exportación.
 
 **Respuestas del usuario (2026-12-19):**
@@ -399,3 +399,19 @@ Para el usuario y las dueñas, juntas en `research/revisiones/acuity-estado.md`:
 - **PREGUNTA-7:** se dejan los avisos del reloj, y el estudio manda su mensaje en T0.
 - **PREGUNTA-8:** la corrida usa `USAR_URL_PUBLICA=1` con `DATABASE_PUBLIC_URL`.
 - **PREGUNTA-9:** el nombre y el total se quedan así.
+
+**Decisiones del usuario (2026-12-20)** (mandan sobre R5 y R21 donde no coincidan):
+
+- **Código vencido antes del corte, con citas desde el corte que Acuity aceptó.** Se trae con R = 0 y clases = N, y vence el día de la última de esas citas (§7.2: «Acuity la aceptó, el estudio la respeta»). Deja de ser `codigo_no_traido`. Una reserva suya que no entra (llena, sin clase) vuelve a su saldo hasta ese día.
+  - **N cuenta solo las reservas de su dueña** (quien se queda el paquete, R2), y solo ellas recorren el vencimiento (decisión A).
+  - **Las reservas de otras personas con ese código** no cuentan en N ni en el saldo de la dueña: van a la lista de recepción sin darle la clase a nadie. Salen `codigo_ajeno` (o `ya_paso`, o `cuenta_no_traida`) **sin paquete**, con el aviso «Usaba el paquete <código> de <dueña>, que venció el <día> en Acuity: la clase no se le da a nadie». Recepción lee «…; venderle o reservarle con su propio paquete».
+  - **Si su dueña no reserva con él desde el corte**, no se trae: va a `paquetes-fuera` («…su dueña no reserva con él desde el corte; las reservas de otras con él van a la lista de recepción»), y las de otras salen `codigo_no_traido`.
+  - **Si todas sus reservas propias ya pasaron**, tampoco se trae (sería un paquete vacío y ya vencido): va a `paquetes-fuera` y sus reservas quedan `ya_paso` sin paquete. Su cuenta se trae igual, para anotar esas `ya_paso` (el CHECK pide `student_id`).
+- **R21 = `false`.** La reserva sale del paquete que usó en Acuity: `pickPackage` con `among` = {el del código} solo pide que ese paquete le alcance ese día. El tope del Ilimitado sigue contando todos sus paquetes, los de LÜMA y los del plan.
+- **[ABIERTO-4]** lo contesta la prueba de las dueñas en su Acuity. Mientras tanto, `armarPlan` recibe `descuentaAlReservar` (el seco pasa `ACUITY_DESCUENTA_AL_RESERVAR`; la corrida real, la misma con que cuadra).
+
+**Arreglos de la revisión del plan (2026-12-20):**
+
+- **Pendiente `lista_de_espera`.** Una importada que ya espera en LÜMA, o tiene una oferta, en una clase del plan (una donde cae alguna reserva del plan que no ya pasó) sin una reserva suya que entre ahí, es pendiente: se cierra a mano en el panel (reservarle o sacarla de la lista) y se vuelve a correr el seco. R25 solo cierra su lugar donde la importación le da la clase. La foto lee `enEspera` (`esperando` u `ofrecida`, venza cuando venza).
+- **Códigos con «:».** El lector los rechaza en `paquetes.csv` y `reservas.csv`: el importador nombra la clase suelta `suelta:<id>`, y un código real así chocaría.
+- **`paquetes.csv`** avisa «Falta decidir de quién es (ver pendientes.csv)» en el paquete con pendiente `codigo`.

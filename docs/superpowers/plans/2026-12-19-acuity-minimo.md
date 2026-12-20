@@ -810,7 +810,7 @@ Manda sobre las tareas de arriba. Los números R1 a R25 son los de la spec §16.
   - Motivos `codigo_no_traido` y `cuenta_no_traida` (R5).
   - `ya_paso` resta de `clases` del paquete (R3).
   - La muestra entre filas del export (R13).
-  - El tope del Ilimitado con todas sus clases del día (R21): `usados` suma todas sus reservas en pie de ese día en LÜMA y las ya entradas del plan, y `pickPackage` recibe todos sus paquetes. Se exige que el elegido sea el del código; si no, `regla_del_paquete`.
+  - El tope del Ilimitado con todas sus clases del día (R21): `usados` suma todas sus reservas en pie de ese día en LÜMA y las ya entradas del plan, y `pickPackage` recibe todos sus paquetes. ~~Se exige que el elegido sea el del código~~: desde el 2026-12-20 (R21 = `false`), `pickPackage` va con `among` = {el del código} y solo se pide que ese paquete le alcance ese día; si no, `regla_del_paquete`.
   - Error del seco si un código o `id_acuity` ya está importado (R24).
   - Sin ningún `tipo_grupo`, el seco se niega (R7).
 - **T8:** `que_hacer` de los motivos nuevos y de `ya_paso` («La clase ya pasó: verificar si vino»). Archivo `reservas-otras.csv`. Si el seco ve alguna `ya_paso`, el aviso va arriba del resumen.
@@ -826,3 +826,11 @@ Manda sobre las tareas de arriba. Los números R1 a R25 son los de la spec §16.
   - Producción por `USAR_URL_PUBLICA=1` y `DATABASE_PUBLIC_URL` (`scripts/_env.ts`), según la respuesta a [PREGUNTA-8] (R15). `acuity:aplicar` reconoce que la base no es local por esa variable o por el host.
   - La guía dice que `acuity:cuadre` suelto vale antes de abrir (R24), que la hoja de saldos se llena después de T0 (R16) y lo de los avisos del reloj según [PREGUNTA-7] (R8).
 - **T11a:** `--hasta` por omisión C + 365 días (R1).
+
+**Decisiones del usuario del 2026-12-20** (spec §16, «Decisiones del usuario (2026-12-20)» y «Arreglos de la revisión del plan»):
+
+- **T5 y T7, el código vencido antes del corte:** se trae con R = 0 y clases = N, vence el día de la última reserva **de su dueña** (decisión A: N y el vencimiento solo con las suyas). Las de otras con ese código: `codigo_ajeno`, `ya_paso` o `cuenta_no_traida` **sin paquete** (`codigo = null`), con su aviso; no cuentan en N ni en el saldo. Sin reservas propias desde el corte, o con todas ya pasadas, no se trae: a `fuera` con su motivo.
+- **T7, R21 = `false`:** `EXIGIR_QUE_SE_ELIJA_EL_DEL_CODIGO = false`; `pickPackage` con `among` = {el del código}.
+- **Contrato:** `armarPlan(datos, foto, { corte, exportHora, descuentaAlReservar })`; `Pendiente.tipo` suma `lista_de_espera`; `FotoBase` suma `enEspera: Map<correo, Map<claseKey, 'esperando' | 'ofrecida'>>`.
+- **T1:** el lector rechaza un `codigo` con «:».
+- **T8:** `paquetes.csv` avisa «Falta decidir de quién es (ver pendientes.csv)» con un pendiente `codigo`; la reserva de otra con un código vencido dice «…: la clase no se le da a nadie; venderle o reservarle con su propio paquete».

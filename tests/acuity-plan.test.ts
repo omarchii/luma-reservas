@@ -626,7 +626,7 @@ describe('armarPlan: un código vencido con reservas desde el corte (decisión d
     comoT9(plan, fotoDePrueba());
   });
 
-  it('con una reserva ajena (decidido de quien compró): codigo_ajeno y su clase en el saldo de la dueña', () => {
+  it('decisión A: la reserva de otra con un código vencido va a la lista sin darle la clase a nadie (ni a la dueña)', () => {
     const d = datos({
       clientas: [...datosDePrueba().clientas, clienta(bea.correo, bea.nombre, bea.telefono)],
       paquetes: [paquete({ codigo: 'V-1', restantes: 3, venceEl: '2026-12-15' })],
@@ -638,12 +638,57 @@ describe('armarPlan: un código vencido con reservas desde el corte (decisión d
     });
     const f = fotoDePrueba({ clases: clasesDePrueba(claseDePrueba(DIA, '08:00'), claseDePrueba('2027-01-05', '09:00')) });
     const plan = armar(d, f);
-    expect(paq(plan, 'V-1')).toMatchObject({ correo: 'ana@ejemplo.mx', reservasDesdeCorte: 2, clases: 2, expiresOn: '2027-01-05' });
+    // N = 1 (solo la de Ana) y vence el día de su reserva, no el de la de Bea.
+    expect(paq(plan, 'V-1')).toMatchObject({ correo: 'ana@ejemplo.mx', reservasDesdeCorte: 1, clases: 1, expiresOn: DIA });
     expect(de(plan, 'A-1').entra).toBe(true);
-    expect(de(plan, 'A-B')).toMatchObject({ entra: false, motivo: 'codigo_ajeno', codigo: 'V-1', correo: bea.correo });
+    expect(de(plan, 'A-B')).toMatchObject({
+      entra: false, motivo: 'codigo_ajeno', codigo: null, correo: bea.correo,
+      avisos: ['Usaba el paquete V-1 de ana@ejemplo.mx, que venció el 15 de diciembre en Acuity: la clase no se le da a nadie'],
+    });
+    expect(plan.alumnas.map((a) => a.correo)).toEqual(['ana@ejemplo.mx', bea.correo]);
     expect(plan.pendientes).toEqual([]);
     cuadra(plan);
     comoT9(plan, f);
+  });
+
+  it('decisión A: la de otra que ya pasó o cuya cuenta no se trae tampoco cuenta en el paquete de la dueña', () => {
+    const cris = { correo: 'cris@ejemplo.mx', nombre: 'Cris', telefono: '998 111 2222' };
+    const d = datos({
+      clientas: [...datosDePrueba().clientas, clienta(bea.correo, bea.nombre, bea.telefono), clienta(cris.correo, cris.nombre, cris.telefono)],
+      paquetes: [paquete({ codigo: 'V-1', restantes: 3, venceEl: '2026-12-15' })],
+      reservas: [
+        reserva({ idAcuity: 'A-1', codigo: 'V-1' }),
+        reserva({ idAcuity: 'B-Y', ...bea, codigo: 'V-1', fecha: C, hora: '08:00' }), // ya pasó
+        reserva({ idAcuity: 'C-1', ...cris, codigo: 'V-1', hora: '09:00' }), // su cuenta, no_traer
+      ],
+      decisiones: [
+        GRUPO_D, { caso: 'codigo', clave: 'V-1', decision: 'de_quien_compro', correo: null },
+        { caso: 'cuenta_existente', correo: cris.correo, decision: 'no_traer' },
+      ],
+    });
+    const f = fotoDePrueba({ ahora, existentes: new Map([[cris.correo, { id: 's-cris', active: true }]]) });
+    const plan = armar(d, f);
+    expect(paq(plan, 'V-1')).toMatchObject({ reservasDesdeCorte: 1, yaPaso: 0, clases: 1, expiresOn: DIA });
+    const aviso = 'Usaba el paquete V-1 de ana@ejemplo.mx, que venció el 15 de diciembre en Acuity: la clase no se le da a nadie';
+    expect(de(plan, 'B-Y')).toMatchObject({ motivo: 'ya_paso', codigo: null, avisos: [aviso] });
+    expect(de(plan, 'C-1')).toMatchObject({ motivo: 'cuenta_no_traida', codigo: null, avisos: [aviso] });
+    cuadra(plan);
+    comoT9(plan, f);
+  });
+
+  it('decisión A: si su dueña no reserva con él, no se trae y las de otras van a la lista (Su paquete no se trajo)', () => {
+    const d = datos({
+      clientas: [...datosDePrueba().clientas, clienta(bea.correo, bea.nombre, bea.telefono)],
+      paquetes: [paquete({ codigo: 'V-1', restantes: 3, venceEl: '2026-12-15' })],
+      reservas: [reserva({ idAcuity: 'A-B', ...bea, codigo: 'V-1' })],
+      decisiones: [GRUPO_D, { caso: 'codigo', clave: 'V-1', decision: 'de_quien_compro', correo: null }],
+    });
+    const plan = armar(d);
+    expect(plan.paquetes).toEqual([]);
+    const motivo = 'Venció el 15 de diciembre en Acuity y su dueña no reserva con él desde el corte; las reservas de otras con él van a la lista de recepción';
+    expect(plan.fuera).toEqual([{ codigo: 'V-1', correo: 'ana@ejemplo.mx', producto: '8 clases', restantes: '3', motivo }]);
+    expect(de(plan, 'A-B')).toMatchObject({ entra: false, motivo: 'codigo_no_traido', codigo: null, avisos: [`El paquete V-1 no se trajo: ${motivo}`] });
+    expect(plan.alumnas.map((a) => a.correo)).toEqual([bea.correo]);
   });
 
   it('con todas sus reservas ya pasadas no se trae (sería un paquete vacío y vencido): va a fuera y sus reservas quedan ya_paso sin paquete', () => {

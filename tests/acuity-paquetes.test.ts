@@ -304,12 +304,22 @@ describe('planearPaquetes: las reglas de la §16', () => {
     expect(r.pendientes).toEqual([]);
   });
 
-  it('un código vencido que usa otra desde el corte se trae como cualquiera: pendiente codigo, ninguna a fuera', () => {
+  it('un código vencido que solo usa otra desde el corte: pendiente codigo; mientras sea de quien compró, va a fuera (decisión A)', () => {
     const r = plan(datos({ paquetes: [paquete({ venceEl: '2026-12-20' })], reservas: [reserva({ correo: 'bea@ejemplo.mx' })] }));
-    expect(uno(r)).toMatchObject({ correo: 'ana@ejemplo.mx', clases: 1, restantes: 0, reservasDesdeCorte: 1 });
-    expect(correos(r)).toEqual(['ana@ejemplo.mx', 'bea@ejemplo.mx']);
-    expect(r.fuera).toEqual([]);
+    expect(r.paquetes).toEqual([]);
+    expect(r.fuera).toEqual([
+      {
+        codigo: 'P-1', correo: 'ana@ejemplo.mx', producto: '8 clases', restantes: '5',
+        motivo: 'Venció el 20 de diciembre en Acuity y su dueña no reserva con él desde el corte; las reservas de otras con él van a la lista de recepción',
+      },
+    ]);
+    expect(correos(r)).toEqual(['bea@ejemplo.mx']);
     expect(r.pendientes.map((p) => p.tipo)).toEqual(['codigo']);
+    // Pasado a quien reserva, es suyo: se trae para su reserva.
+    const decisiones: Decision[] = [{ caso: 'tipo_grupo', tipo: GRUPO }, { caso: 'codigo', clave: 'P-1', decision: 'de_quien_reserva', correo: null }];
+    const deBea = plan(datos({ paquetes: [paquete({ venceEl: '2026-12-20' })], reservas: [reserva({ correo: 'bea@ejemplo.mx' })], decisiones }));
+    expect(uno(deBea)).toMatchObject({ correo: 'bea@ejemplo.mx', clases: 1, restantes: 0, reservasDesdeCorte: 1 });
+    expect(deBea.fuera).toEqual([]);
   });
 
   it('R5: un código que no está en la hoja: quien reserva con él entra a conAlgo', () => {
@@ -478,14 +488,16 @@ describe('planearPaquetes: un código vencido con reservas desde el corte (decis
     expect(uno(plan(datos({ paquetes: [paquete({ restantes: 0, venceEl: '2026-12-20' })], reservas: DOS_RESERVAS }))).clases).toBe(2);
   });
 
-  it('vence el día de la última reserva con ese código, aunque sea de otra (cuenta en N)', () => {
+  it('N y el vencimiento solo con las reservas de su dueña: las de otras con ese código no cuentan (decisión A)', () => {
     const decisiones: Decision[] = [{ caso: 'tipo_grupo', tipo: GRUPO }, { caso: 'codigo', clave: 'P-1', decision: 'de_quien_compro', correo: null }];
     const r = plan(datos({
       paquetes: [VENCIDO], decisiones,
       reservas: [reserva({ fecha: '2027-01-04' }), reserva({ fecha: '2027-01-12', correo: 'bea@ejemplo.mx' })],
     }));
-    expect(uno(r)).toMatchObject({ correo: 'ana@ejemplo.mx', clases: 2, reservasDesdeCorte: 2, expiresOn: '2027-01-12' });
+    expect(uno(r)).toMatchObject({ correo: 'ana@ejemplo.mx', clases: 1, reservasDesdeCorte: 1, expiresOn: '2027-01-04' });
+    expect(uno(r).avisos).toEqual(['Venció el 20 de diciembre en Acuity; se trae solo para su reserva desde el corte']);
     expect(r.pendientes).toEqual([]);
+    expect(correos(r)).toEqual(['ana@ejemplo.mx', 'bea@ejemplo.mx']);
   });
 
   it('sin reservas desde el corte (o solo canceladas, de antes del corte o de otro tipo) no se trae', () => {
