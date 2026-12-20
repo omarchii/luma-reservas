@@ -40,13 +40,14 @@ export type TipoDiferencia =
 /**
  * Un paso en el panel. `codigo`: el paquete de LÜMA que hoy representa ese código de Acuity. `debeDecir`: lo que el panel
  * enseña antes del paso, si LÜMA no cambió desde la importación. Al reservar, el buscador de la clase dice el nombre del
- * paquete con que reservaría y cuántas le quedan (`buscarAlumnas`; null = Ilimitado); al ajustar, la hoja de Ajustar dice
- * cuántas le quedan o cuándo vence. Si no lo dice, el paso va a mano.
+ * paquete con que reservaría y cuántas le quedan (`buscarAlumnas`, `textoQuedan`), o solo «Ilimitado» (quedan null); al
+ * ajustar, la hoja de Ajustar dice cuántas le quedan y cuándo vence, sin el nombre: abre un solo paquete, el que usa
+ * (`Luma.ajustaElPanel`), y la lista solo ajusta ese. Si no lo dice, el paso va a mano.
  */
 export type Accion =
   | { hacer: 'cancelar'; correo: string; fecha: string; hora: string }
   | { hacer: 'reservar'; correo: string; fecha: string; hora: string; codigo: string; debeDecir: { paquete: string; quedan: number | null } }
-  | { hacer: 'ajustar'; correo: string; codigo: string; quedan?: number; vence?: string; debeDecir: { quedan?: number; vence?: string } };
+  | { hacer: 'ajustar'; correo: string; codigo: string; quedan?: number; vence?: string; debeDecir: { quedan: number; vence: string } };
 /** `acciones` vacío: se atiende a mano (el texto dice qué cambió en Acuity y qué hay en LÜMA). */
 export type Diferencia = {
   tipo: TipoDiferencia;
@@ -170,6 +171,20 @@ class Luma {
       (x) => x.id !== v.id && sirve(x) && x.classes !== null && x.expiresOn === v.expiresOn && x.startsOn === v.startsOn,
     );
     return { p: this.paquetes.get(v.id)!, empatados: empatados.map((x) => this.paquetes.get(x.id)!) };
+  }
+  /**
+   * El único paquete que abre «Ajustar» en la ficha (`accionesDeFicha`): el que usa (`fichaAlumna`: empezado, vigente, con
+   * algo que tomar, el que vence primero) o, si no hay, el último que empezó, o el primero por empezar. null si no se sabe
+   * cuál: dos que vencen (o empiezan) el mismo día, o lo decidiría `grantedAt`, que comparar no conoce.
+   */
+  ajustaElPanel(correo: string, hoy: string): PaqueteL | null {
+    const suyos = this.suyos(correo);
+    const empezados = suyos.filter((p) => p.startsOn <= hoy);
+    const usa = empezados.filter((p) => p.expiresOn >= hoy && (p.classes === null || p.balance > 0)).sort((a, b) => texto(a.expiresOn, b.expiresOn));
+    if (usa.length > 0) return usa.length > 1 && usa[1].expiresOn === usa[0].expiresOn ? null : usa[0];
+    if (empezados.length > 0) return empezados.length === 1 ? empezados[0] : null;
+    const porEmpezar = suyos.sort((a, b) => texto(a.startsOn, b.startsOn));
+    return porEmpezar.length > 1 && porEmpezar[1].startsOn === porEmpezar[0].startsOn ? null : porEmpezar[0] ?? null;
   }
   /** «8 clases» (vence el 31 de enero), y cuántas le quedan si tiene otro igual con otra cuenta. */
   desc(p: PaqueteL) {
@@ -405,6 +420,9 @@ export function compararExports(antes: DatosAcuity, despues: DatosAcuity, corte:
     const noSeAjusta = (x: PaqueteL, vence: string): string | null => {
       if (x.expiresOn < hoy) return 'En LÜMA ya venció: el panel pide darle clases y días';
       if (x.startsOn > hoy) return 'En LÜMA todavía no empieza: el panel no lo ajusta';
+      const abre = l.ajustaElPanel(x.correo, hoy);
+      if (!abre) return 'No se sabe cuál de sus paquetes abre el panel al ajustar';
+      if (abre.id !== x.id) return `El panel solo ajusta el paquete que usa: ${l.desc(abre)}`;
       if (vence !== x.expiresOn) {
         if (vence < x.startsOn) return 'El panel no lo deja vencer antes de empezar';
         if (vence > unAnoDespues(hoy)) return 'El panel no lo deja vencer a más de un año';
@@ -428,10 +446,10 @@ export function compararExports(antes: DatosAcuity, despues: DatosAcuity, corte:
       }
       const de = x.expiresOn;
       vencioSolo.add(a.codigo);
-      const acciones = hacer({ hacer: 'ajustar', correo: x.correo, codigo: a.codigo, vence: a.vence, debeDecir: { vence: de } });
+      const acciones = hacer({ hacer: 'ajustar', correo: x.correo, codigo: a.codigo, vence: a.vence, debeDecir: { quedan: x.balance, vence: de } });
       automaticas.push({
         correo: x.correo, codigo: a.codigo, idAcuity: null, tipo: 'vencimiento', antes: de, despues: a.vence, acciones,
-        queHacer: `Cambiarle el vencimiento a su paquete «${x.nombre}»: ${delAl(de, a.vence)}. Antes, el panel debe decir que vence el ${diaDeMes(de)}`,
+        queHacer: `Cambiarle el vencimiento a su paquete «${x.nombre}»: ${delAl(de, a.vence)}. Antes, el panel debe decir que ${leQuedan(x.balance)} y que vence el ${diaDeMes(de)}`,
       });
     }
 
@@ -466,8 +484,9 @@ export function compararExports(antes: DatosAcuity, despues: DatosAcuity, corte:
         continue;
       }
       const suyo = l.de(c.codigo)!;
-      const debeDecir = { paquete: suyo.nombre, quedan: suyo.classes === null ? null : suyo.balance };
-      const dice = `«${suyo.nombre}»${debeDecir.quedan === null ? '' : ` y que ${leQuedan(debeDecir.quedan)}`}`;
+      // El buscador dice «8 clases · le quedan 5», o solo «Ilimitado» (`textoQuedan`).
+      const debeDecir = suyo.classes === null ? { paquete: 'Ilimitado', quedan: null } : { paquete: suyo.nombre, quedan: suyo.balance };
+      const dice = `«${debeDecir.paquete}»${debeDecir.quedan === null ? '' : ` y que ${leQuedan(debeDecir.quedan)}`}`;
       const acciones = hacer({ hacer: 'reservar', correo: c.correo, fecha: c.r.fecha, hora: c.r.hora, codigo: suyo.id, debeDecir });
       automaticas.push({
         correo: c.correo, codigo: c.codigo, idAcuity: c.r.idAcuity, tipo: 'reserva_nueva', antes: antesT, despues: cuando(c.r), acciones,
@@ -498,8 +517,8 @@ export function compararExports(antes: DatosAcuity, despues: DatosAcuity, corte:
         continue;
       }
       const de = x.balance;
-      const frase = `Ajustar en el panel su paquete ${l.desc(x)}: que le queden ${clases(a.quedan)}${nota(a.codigo)}. Antes, el panel debe decir que ${leQuedan(de)}`;
-      const acciones = hacer({ hacer: 'ajustar', correo: x.correo, codigo: a.codigo, quedan: a.quedan, debeDecir: { quedan: de } });
+      const frase = `Ajustar en el panel su paquete ${l.desc(x)}: que le queden ${clases(a.quedan)}${nota(a.codigo)}. Antes, el panel debe decir que ${leQuedan(de)} y que vence el ${diaDeMes(x.expiresOn)}`;
+      const acciones = hacer({ hacer: 'ajustar', correo: x.correo, codigo: a.codigo, quedan: a.quedan, debeDecir: { quedan: de, vence: x.expiresOn } });
       automaticas.push({ correo: x.correo, codigo: a.codigo, idAcuity: null, tipo: 'restantes', antes: String(de), despues: String(a.quedan), queHacer: frase, acciones });
     }
 
