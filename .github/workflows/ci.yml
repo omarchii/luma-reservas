@@ -227,7 +227,7 @@ jobs:
             pruebas: '--project=telefono --grep "preparar| alumnas-[a-z0-9-]+\.spec\.ts "'
           - grupo: telefono resto
             pruebas: '--project=telefono --grep-invert "accesibilidad\.spec|publicar\.spec|publicar-coach\.spec| clases-[a-z0-9-]+\.spec\.ts | alumnas-[a-z0-9-]+\.spec\.ts | puesto\.spec\.ts |contenido\.spec\.ts (Equipo, con la dueña|Galería, con la dueña|Descartar y Deshacer|con la coach|Ficha de una coach, con la dueña|Equipo: lista y orden, con la dueña) "'
-          # Las alumnas, en cinco: en un solo grupo eran 725 pruebas y pasaban de los 20 min (corrida 48254249669). Cada
+          # Las alumnas, en siete (cinco hasta el 2026-12-20, abajo): en un solo grupo eran 725 pruebas y pasaban de los 20 min (corrida 48254249669). Cada
           # ancho por su lado (cada uno con sus cuentas) y, dentro, los archivos más pesados aparte: en computadora tardan
           # más y van en dos grupos. Repartido con lo que tardó cada archivo en cuatro corridas del 2026-12-09, para que las
           # cinco máquinas acaben casi juntas; cada grupo paga casi 2 min de entrar con las cuentas, por eso no son más.
@@ -235,14 +235,21 @@ jobs:
           # las dos listas de su ancho: la de su grupo y la de lo que «resto» deja fuera.
           - grupo: alumnas celular pesadas
             pruebas: '--project=alumna-preparar --project=alumna-telefono --grep "preparar| (casos-2f|mis-clases|espera|congelar)\.alumna\.ts "'
+          # Entrar y la contraseña, aparte desde el 2026-12-20: con el lote A1 el «resto» de celular llegó a 289 pruebas en
+          # 19,3 min y la CI de main 50600538753 se canceló por el tope de 20 (sin fallas); contrasena, casos-contrasena y
+          # entrar suman ~6,4 min en celular y ~4,7 en computadora (cuyo «resto» iba en 15,3 min).
+          - grupo: alumnas celular acceso
+            pruebas: '--project=alumna-preparar --project=alumna-telefono --grep "preparar| (contrasena|casos-contrasena|entrar)\.alumna\.ts "'
           - grupo: alumnas celular resto
-            pruebas: '--project=alumna-preparar --project=alumna-telefono --grep-invert " (casos-2f|mis-clases|espera|congelar)\.alumna\.ts "'
+            pruebas: '--project=alumna-preparar --project=alumna-telefono --grep-invert " (casos-2f|mis-clases|espera|congelar|contrasena|casos-contrasena|entrar)\.alumna\.ts "'
           - grupo: alumnas computadora pesadas 1
             pruebas: '--project=alumna-preparar --project=alumna-computadora --grep "preparar| (casos-2f|reservar)\.alumna\.ts "'
           - grupo: alumnas computadora pesadas 2
             pruebas: '--project=alumna-preparar --project=alumna-computadora --grep "preparar| (mis-clases|espera|congelar)\.alumna\.ts "'
+          - grupo: alumnas computadora acceso
+            pruebas: '--project=alumna-preparar --project=alumna-computadora --grep "preparar| (contrasena|casos-contrasena|entrar)\.alumna\.ts "'
           - grupo: alumnas computadora resto
-            pruebas: '--project=alumna-preparar --project=alumna-computadora --grep-invert " (casos-2f|mis-clases|espera|reservar|congelar)\.alumna\.ts "'
+            pruebas: '--project=alumna-preparar --project=alumna-computadora --grep-invert " (casos-2f|mis-clases|espera|reservar|congelar|contrasena|casos-contrasena|entrar)\.alumna\.ts "'
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
