@@ -323,3 +323,19 @@ describe('lo que no se sabe, del lado seguro (decisiones 5 a 9 de la sesión 2; 
     await expect(conductor([{ status: 200, json: ordenCreada({ checkout: { type: 'Integration' } }) }]).c.pantallaDeCobro(ORD, 'x')).rejects.toThrow('La orden de Conekta no trae su checkout');
   });
 });
+
+describe('el 200 de cancelar se cree solo sin cargos vivos (revisión aparte de Q2, IMPORTANTE 1; investigación, renglón 373)', () => {
+  const limpia = () => ({ status: 200, json: ordenCreada() });
+  it('un 200 voided con un cargo en curso, o canceled con la lista sin has_more, es en proceso', async () => {
+    const enCurso = { ...cargoPagado, status: 'pending_confirmation', paid_at: null };
+    await expect(conductor([limpia(), { status: 200, json: ordenCreada({ payment_status: 'voided', charges: { object: 'list', has_more: false, data: [enCurso] } }) }]).c.cancelarCobro(ORD)).rejects.toBeInstanceOf(CobroEnProcesoError);
+    await expect(conductor([limpia(), { status: 200, json: ordenCreada({ payment_status: 'canceled', charges: { object: 'list', data: [] } }) }]).c.cancelarCobro(ORD)).rejects.toBeInstanceOf(CobroEnProcesoError);
+    await expect(conductor([limpia(), { status: 200, json: ordenCreada({ payment_status: 'canceled', charges: undefined }) }]).c.cancelarCobro(ORD)).rejects.toBeInstanceOf(CobroEnProcesoError);
+    await expect(conductor([limpia(), { status: 200, json: ordenCreada({ payment_status: 'canceled', charges: { object: 'list', has_more: false, data: [cargoPagado] } }) }]).c.cancelarCobro(ORD)).rejects.toBeInstanceOf(CobroEnProcesoError);
+  });
+  it('sin cargos y con estado desconocido se intenta cancelar (no se queda atorada)', async () => {
+    const a = conductor([{ status: 200, json: ordenCreada({ payment_status: 'algo_nuevo' }) }, { status: 200, json: ordenCreada({ payment_status: 'voided' }) }]);
+    expect(await a.c.cancelarCobro(ORD)).toBe(true);
+    expect(a.llamadas.map((l) => l.init.method)).toEqual(['GET', 'POST']);
+  });
+});

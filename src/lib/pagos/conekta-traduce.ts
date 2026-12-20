@@ -87,6 +87,15 @@ function cargosDe(orden: Obj): { cargos: Obj[]; completa: boolean } {
 /** Hay un cargo que cobró o puede cobrar, o no se sabe porque la lista no está completa. */
 const hayVivo = ({ cargos, completa }: { cargos: Obj[]; completa: boolean }) => !completa || cargos.some(cargoVivo);
 /**
+ * Ningún cargo que cobró o puede cobrar, con la lista completa (`!hayVivo(cargosDe(orden))`). Lo usa `cancelarCobro` de
+ * `conekta.ts` antes de cancelar y en el 200 de la cancelación: una sola lista de estados, la de aquí, que Q4a ajusta.
+ * Sin cargos y con un `payment_status` desconocido da true: se intenta cancelar, y solo el 200 cancelado cuenta.
+ */
+export function sinCargosVivos(orden: unknown): boolean {
+  const o = obj(orden);
+  return o !== null && !hayVivo(cargosDe(o));
+}
+/**
  * El cargo más nuevo por `created_at`; sin horas, el primero de la lista. En qué orden da Conekta los cargos no se sabe
  * (no está escrito; se prueba en Q4a).
  */

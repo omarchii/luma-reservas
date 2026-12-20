@@ -1,5 +1,5 @@
 import { TOPE_RECHAZOS_HORA } from '@/lib/compra/estado';
-import { ORIGENES_CONEKTA, avisoDeConekta, estadoDeOrden } from './conekta-traduce';
+import { ORIGENES_CONEKTA, avisoDeConekta, estadoDeOrden, sinCargosVivos } from './conekta-traduce';
 import { CobroEnProcesoError, FirmaInvalidaError, PasarelaLentaError, sinOrigenes, type Capacidades, type CobroCreado, type Conductor, type EstadoCobro, type OrigenesPasarela, type PantallaCobro, type PedidoCobro } from './tipos';
 
 /**
@@ -52,12 +52,6 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const NO_EXISTE: EstadoCobro = { estado: 'no_existe', referencia: null, montoCents: null, moneda: null, detalle: null, cobradoEn: null, codigoFallo: null };
 /** Órdenes que ya no se pueden pagar, si además no traen ningún cargo vivo (docs/order, 2026-11-26). */
 const ORDEN_MUERTA = new Set(['canceled', 'voided', 'expired']);
-/**
- * La misma regla que `NO_COBRARON` y `hayVivo` de `conekta-traduce.ts` (decisión 9 de la sesión 2): un cargo es vivo (cobró
- * o puede cobrar) salvo con uno de estos estados, y una lista que no se sabe entera cuenta como con un cargo vivo. Si una
- * cambia, cambia la otra (las pruebas de los dos archivos lo cubren).
- */
-const CARGO_NO_COBRO = new Set(['declined', 'unsuccessfully_paid', 'canceled', 'expired', 'voided']);
 
 /** Conekta contestó con un error. El mensaje lleva el estado y el tipo, nunca la llave ni datos de la alumna. */
 export class ConektaError extends Error {
@@ -75,16 +69,12 @@ const obj = (v: unknown): Obj | null => (v !== null && typeof v === 'object' && 
 const texto = (v: unknown): string | null => (typeof v === 'string' && v.length > 0 ? v : null);
 const copiaOrigenes = (o: OrigenesPasarela): OrigenesPasarela => ({ script: [...o.script], frame: [...o.frame], connect: [...o.connect], img: [...o.img], form: [...o.form] });
 
-/** Sin ningún cargo que cobró o puede cobrar, con la lista completa (`has_more: false` y todos legibles). */
-function sinCargosVivos(orden: Obj): boolean {
-  const lista = obj(orden.charges);
-  const data = lista?.data;
-  if (!Array.isArray(data) || lista?.has_more !== false) return false;
-  return data.every((c) => {
-    const cargo = obj(c);
-    return cargo !== null && CARGO_NO_COBRO.has(String(cargo.status));
-  });
-}
+/**
+ * Pagada, con un cargo que cobró o puede cobrar, o con la lista de cargos desconocida o cortada (`sinCargosVivos` de
+ * `conekta-traduce.ts`, decisiones 5 a 9 de la sesión 2): no se da por cancelada. Gana aunque la orden diga cancelada,
+ * anulada o vencida (hallazgo 4).
+ */
+const cobroVivo = (o: Obj) => estadoDeOrden(o).estado === 'pagado' || !sinCargosVivos(o);
 
 export function conductorConekta(cfg: ConfigConekta, opts: { fetch?: typeof fetch; base?: string; ahora?: () => Date } = {}): Conductor {
   const base = opts.base ?? BASE_CONEKTA;
@@ -233,9 +223,7 @@ export function conductorConekta(cfg: ConfigConekta, opts: { fetch?: typeof fetc
       if (!ORDEN_ID.test(referencia)) return false; // no es de Conekta
       // Nunca se cancela sin consultar antes (pregunta 7; `CLAUDE.md`, «Dinero: nunca suponer»). Un error aquí lanza: no cancela.
       const antes = await orden(referencia);
-      // Pagada, o con un cargo que cobró o puede cobrar, o con la lista de cargos desconocida o cortada: en proceso, no se
-      // cancela (decisiones 5 a 9 de la sesión 2). Gana aunque la orden diga cancelada o vencida (hallazgo 4).
-      if (estadoDeOrden(antes).estado === 'pagado' || !sinCargosVivos(antes)) throw new CobroEnProcesoError(referencia);
+      if (cobroVivo(antes)) throw new CobroEnProcesoError(referencia);
       if (ORDEN_MUERTA.has(String(antes.payment_status))) return true; // ya no se puede pagar: nada que cancelar
       const r = await llamar('POST', `/orders/${referencia}/cancel`);
       // 428: «already a charge which is pending payment» (cancelorder, 2026-12-15): en curso, no se canceló.
@@ -245,6 +233,10 @@ export function conductorConekta(cfg: ConfigConekta, opts: { fetch?: typeof fetc
       // seguimiento (revisión «Dinero: nunca suponer», hallazgo 2).
       const o = revisarOrden(exigirOk(r), referencia);
       if (!['canceled', 'voided'].includes(String(o.payment_status))) throw new ConektaError(r.status, 'cancelacion_sin_confirmar');
+      // Y la misma revisión que antes de cancelar: si el banco autorizó entre la consulta y la cancelación, o si un 3D Secure
+      // no da el 428, no se sabe qué contesta Conekta (investigación, renglón 373). Con un cargo vivo o la lista que no se sabe
+      // entera, en proceso: nunca «cancelada» sin verlo (revisión aparte de Q2, IMPORTANTE 1).
+      if (cobroVivo(o)) throw new CobroEnProcesoError(referencia);
       return true;
     },
 

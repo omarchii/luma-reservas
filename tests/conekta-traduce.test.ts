@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MOTIVOS_RECHAZO } from '@/db/schema';
-import { MOTIVOS_CONEKTA, ORIGENES_CONEKTA, avisoDeConekta, estadoDeOrden, motivoDeConekta } from '@/lib/pagos/conekta-traduce';
+import { MOTIVOS_CONEKTA, ORIGENES_CONEKTA, avisoDeConekta, estadoDeOrden, motivoDeConekta, sinCargosVivos } from '@/lib/pagos/conekta-traduce';
 import { FirmaInvalidaError } from '@/lib/pagos/tipos';
 
 // Formas de Conekta: orden y cargos de developers.conekta.com/docs/order (2026-11-26) y reference/getcharges;
@@ -333,5 +333,24 @@ describe('ORIGENES_CONEKTA (investigación, renglón 10, [C])', () => {
   it('Google Pay no va el 30 (spec 3b §11.3): pay.google.com no se abre en ninguna directiva', () => {
     expect(Object.values(ORIGENES_CONEKTA).flat()).not.toContain('https://pay.google.com');
     expect(Object.values(ORIGENES_CONEKTA).flat().every((o) => o.startsWith('https://'))).toBe(true);
+  });
+});
+
+describe('sinCargosVivos (la misma regla que hayVivo; la usa cancelarCobro de conekta.ts)', () => {
+  const lista = (data: unknown[], has_more: unknown = false) => ({ object: 'list', has_more, data });
+  it('true solo con la lista completa y ningún cargo que cobró o puede cobrar', () => {
+    expect(sinCargosVivos({ id: 'ord_1', charges: lista([]) })).toBe(true);
+    // Sin cargos y con estado desconocido o ausente: sin cargos vivos (se puede intentar cancelar; solo el 200 cancelado cuenta).
+    expect(sinCargosVivos({ id: 'ord_1', payment_status: 'algo_nuevo', charges: lista([]) })).toBe(true);
+    for (const status of ['declined', 'unsuccessfully_paid', 'canceled', 'expired', 'voided']) expect(sinCargosVivos({ charges: lista([{ status }]) })).toBe(true);
+  });
+  it('false con un cargo vivo, desconocido o ilegible, o con la lista desconocida o cortada', () => {
+    for (const status of ['paid', 'pending_confirmation', 'refunded', 'algo_nuevo', undefined]) expect(sinCargosVivos({ charges: lista([{ status }]) })).toBe(false);
+    expect(sinCargosVivos({ charges: lista([null]) })).toBe(false);
+    expect(sinCargosVivos({ charges: lista([], true) })).toBe(false);
+    expect(sinCargosVivos({ charges: { object: 'list', data: [] } })).toBe(false); // sin has_more
+    expect(sinCargosVivos({ charges: { object: 'list', has_more: false } })).toBe(false);
+    expect(sinCargosVivos({ id: 'ord_1' })).toBe(false);
+    expect(sinCargosVivos(null)).toBe(false);
   });
 });
