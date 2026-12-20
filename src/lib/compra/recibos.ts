@@ -61,9 +61,14 @@ export async function recibosDeAlumna(db: DbOrTx, studentId: string, now: Date):
     const paquete = linea?.name ?? '';
     if (!r) {
       if (now.getTime() - v.createdAt.getTime() > VENTA_CONFIRMANDO_MS) continue;
-      // `estadoDeCompra` (G2) mira el último pago de la venta; para saber si se está confirmando no hacen falta el lugar,
-      // la fila ni los rechazos («Confirmando» va antes que ellos en la tabla de la spec §4).
-      const ultimo = pagos.filter((p) => p.saleId === v.id).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0] ?? null;
+      // `estadoDeCompra` (G2) mira el último pago de la venta y, cerrada, también un pago anterior vencido en el aire
+      // (`pagoEnElAire`, como `leer.ts`; F1); para saber si se está confirmando no hacen falta el lugar, la fila ni los
+      // rechazos («Confirmando» va antes que ellos en la tabla de la spec §4).
+      const deLaVenta = pagos.filter((p) => p.saleId === v.id);
+      const ultimo = [...deLaVenta].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0] ?? null;
+      const pagoEnElAire =
+        (v.status === 'vencida' || v.status === 'cancelada') &&
+        deLaVenta.some((p) => p.status === 'vencido' && (p.gatewayState === 'en_proceso' || p.gatewayState === 'sin_respuesta'));
       const vista = estadoDeCompra(
         {
           venta: { status: v.status, classId: v.classId, paidAt: v.paidAt },
@@ -76,6 +81,7 @@ export async function recibosDeAlumna(db: DbOrTx, studentId: string, now: Date):
           ofertaViva: false,
           tieneReserva: false,
           claseMovida: false,
+          pagoEnElAire,
         },
         now,
       );

@@ -119,6 +119,14 @@ describe('recibosDeAlumna y reciboDeAlumna (spec 3b, §8)', () => {
       [nueva.saleId, 'vigente', expect.any(String)],
     ]);
   });
+  it('una compra cerrada con un pago anterior en el aire y el último ya cancelado sale «confirmando», como su pantalla (Fable, F1)', async () => {
+    const c = await compraDePrueba(db, { studentId: ana, now: NOW, status: 'vencida', pendiente: { referencia: 'ch_p1' } });
+    await db.update(payment).set({ status: 'vencido', gatewayState: 'sin_respuesta', checkedAt: min(10) }).where(eq(payment.id, c.paymentId));
+    const [p1] = await db.select().from(payment).where(eq(payment.id, c.paymentId));
+    const { id: _id, ...resto } = p1;
+    await db.insert(payment).values({ ...resto, providerRef: 'ch_p2', gatewayState: null, createdAt: min(1), closedAt: min(2) });
+    expect((await recibosDeAlumna(db, ana, min(30))).map((r) => [r.saleId, r.estado])).toEqual([[c.saleId, 'confirmando']]);
+  });
   it('una compra cerrada sin nada en el aire no sale (no tiene recibo ni se está confirmando)', async () => {
     await compraDePrueba(db, { studentId: ana, now: NOW, status: 'vencida', pendiente: { referencia: 'ch_y' } });
     expect(await recibosDeAlumna(db, ana, min(30))).toEqual([]);
