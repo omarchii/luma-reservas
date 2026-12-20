@@ -159,8 +159,8 @@ jobs:
   # La siembra de las pruebas de navegador (scripts/e2e-prepare.ts) se arma con la fecha de hoy, y la CI corre a la hora que le
   # toque: un martes a las 20:30 se rompía (class_session_start_idx) y nadie lo veía hasta ese día. Este trabajo corre solo la
   # siembra, sin navegador, a 7 días × 4 horas (08:30, 13:00, 20:30 y 23:40 de Cancún) con libfaketime (scripts/siembra-barrido.cjs),
-  # una máquina por variante: normal, E2E_ABRE_DIAS=30 y E2E_SIN_DOMINGO=1. Corre en la máquina, sin contenedor: la librería
-  # se baja con scripts/e2e-hora/libfaketime.sh.
+  # una máquina por variante: normal, E2E_ABRE_DIAS=30, E2E_SIN_DOMINGO=1 y la escena de la compra (E2E_ESCENA_COMPRA=1,
+  # desde el 2026-12-20). Corre en la máquina, sin contenedor: la librería se baja con scripts/e2e-hora/libfaketime.sh.
   # Espera a «revisar» solo para entrar a la fila después de los cortos: así no les quita máquina y corre al final de la
   # corrida, cuando sobran. Con !cancelled() corre aunque «revisar» falle. La ventana es de hoy a 6 días: un verde puede
   # caducar (mañana entra un día nuevo), por eso también se corre a mano: node scripts/siembra-barrido.cjs (README).
@@ -176,7 +176,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variante: [normal, abre30, sin-domingo]
+        variante: [normal, abre30, sin-domingo, compra]
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -242,10 +242,11 @@ jobs:
             pruebas: '--project=alumna-preparar --project=alumna-telefono --grep "preparar| (contrasena|casos-contrasena|entrar)\.alumna\.ts "'
           # La compra de la alumna (plan de las pantallas de la compra, T0 y R9), aparte desde el 2026-12-20: sus pruebas
           # (compra.alumna.ts y compra-*.alumna.ts) piden la escena del dibujo y el simulado (E2E_ESCENA_COMPRA=1, que el paso
-          # exporta), y esa base no sirve a las demás. Mientras no haya ninguno corre solo la preparación (y --pass-with-no-tests
-          # por si acaso). Los dos «resto» dejan fuera esos archivos y capturas-compra.alumna.ts (esa la corre la Red).
+          # exporta), y esa base no sirve a las demás. Mientras no haya ninguno corre solo la preparación (que siempre entra en el
+          # --grep, así que nunca sale «No tests found»). Los dos «resto» dejan fuera esos archivos y capturas-compra.alumna.ts
+          # (esa la corre la Red).
           - grupo: alumnas celular compra
-            pruebas: '--project=alumna-preparar --project=alumna-telefono --grep "preparar| compra(-[a-z0-9-]+)?\.alumna\.ts " --pass-with-no-tests'
+            pruebas: '--project=alumna-preparar --project=alumna-telefono --grep "preparar| compra(-[a-z0-9-]+)?\.alumna\.ts "'
             escena_compra: '1'
           - grupo: alumnas celular resto
             pruebas: '--project=alumna-preparar --project=alumna-telefono --grep-invert " (casos-2f|mis-clases|espera|congelar|contrasena|casos-contrasena|entrar|compra(-[a-z0-9-]+)?|capturas-compra)\.alumna\.ts "'
@@ -256,7 +257,7 @@ jobs:
           - grupo: alumnas computadora acceso
             pruebas: '--project=alumna-preparar --project=alumna-computadora --grep "preparar| (contrasena|casos-contrasena|entrar)\.alumna\.ts "'
           - grupo: alumnas computadora compra
-            pruebas: '--project=alumna-preparar --project=alumna-computadora --grep "preparar| compra(-[a-z0-9-]+)?\.alumna\.ts " --pass-with-no-tests'
+            pruebas: '--project=alumna-preparar --project=alumna-computadora --grep "preparar| compra(-[a-z0-9-]+)?\.alumna\.ts "'
             escena_compra: '1'
           - grupo: alumnas computadora resto
             pruebas: '--project=alumna-preparar --project=alumna-computadora --grep-invert " (casos-2f|mis-clases|espera|reservar|congelar|contrasena|casos-contrasena|entrar|compra(-[a-z0-9-]+)?|capturas-compra)\.alumna\.ts "'

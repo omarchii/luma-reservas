@@ -16,6 +16,7 @@ vi.mock('@/app/dev/pasarela/[ref]/leer', () => ({ cargoSimulado: async () => car
 
 import { ACCIONES_QUE_VUELVEN, adondeVolver, volverDeLaPasarela } from '@/app/dev/pasarela/[ref]/botones';
 import Page from '@/app/dev/pasarela/[ref]/page';
+import { direccionDeCompra } from '@/lib/pagos/reloj';
 import { ACCIONES_SIMULADO } from '@/lib/pagos/simulado';
 
 const ALUMNA = 'http://reservas.localhost:3184';
@@ -40,11 +41,16 @@ const abrir = (volver?: string | string[]) =>
 
 // T0, paso 4: la pasarela de prueba regresa a la compra de la alumna, como la de verdad (`volverA`), y a ninguna otra parte.
 describe('a dónde regresa la pasarela de prueba', () => {
-  it('a la compra de la app de la alumna, con «volvió de pagar»', () => {
-    expect(volverDeLaPasarela(COMPRA, ALUMNA)).toBe(`${COMPRA}?volvio=1`);
-    // Lo que traiga además (otra consulta, un ancla) no viaja: solo la compra.
-    expect(volverDeLaPasarela(`${COMPRA}?x=1#y`, ALUMNA)).toBe(`${COMPRA}?volvio=1`);
-    expect(volverDeLaPasarela(`${ALUMNA}/compra/${VENTA.toUpperCase()}`, ALUMNA)).toBe(`${ALUMNA}/compra/${VENTA.toUpperCase()}?volvio=1`);
+  it('a la misma dirección de la compra, sin agregar nada (como Conekta con `success_url`)', () => {
+    // La que da `direccionDeCompra`, que ya trae «volvió de pagar».
+    const deLaCompra = direccionDeCompra(VENTA, { ALUMNA_HOST: 'reservas.localhost:3184' });
+    expect(deLaCompra).toBe(`${COMPRA}?volvio=1`);
+    expect(volverDeLaPasarela(deLaCompra, ALUMNA)).toBe(deLaCompra);
+    // Sin consulta, sin consulta: la pasarela de prueba no inventa el «volvió».
+    expect(volverDeLaPasarela(COMPRA, ALUMNA)).toBe(COMPRA);
+    // La consulta viaja tal cual; el ancla no.
+    expect(volverDeLaPasarela(`${COMPRA}?volvio=1&x=1#y`, ALUMNA)).toBe(`${COMPRA}?volvio=1&x=1`);
+    expect(volverDeLaPasarela(`${ALUMNA}/compra/${VENTA.toUpperCase()}`, ALUMNA)).toBe(`${ALUMNA}/compra/${VENTA.toUpperCase()}`);
   });
 
   it('nada que no sea la compra de la alumna', () => {
@@ -89,7 +95,7 @@ describe('/dev/pasarela/[ref]?volver=', () => {
   afterEach(() => vi.unstubAllEnvs());
 
   it('le da a los botones la compra de la alumna', async () => {
-    const html = renderToStaticMarkup(await abrir(COMPRA));
+    const html = renderToStaticMarkup(await abrir(`${COMPRA}?volvio=1`));
     expect(html).toContain(`data-volver="${COMPRA}?volvio=1"`);
   });
 

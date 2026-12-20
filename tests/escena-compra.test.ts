@@ -1,10 +1,16 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { payment, receipt, refund, sale } from '@/db/schema';
+import { classSession, moneyReview, payment, receipt, refund, sale, teamMember } from '@/db/schema';
 import { armarHorizonte } from '@/lib/booking/clock';
+import { freeReformers, loadPackages } from '@/lib/booking/core';
+import { reservaCerrada } from '@/lib/booking/decide';
+import { getBookingRules } from '@/lib/booking/rules';
 import { seedBooking } from '@/lib/booking/seed';
-import { studioTime } from '@/lib/booking/time';
+import { addDays, studioDate, studioTime } from '@/lib/booking/time';
 import { compraParaAlumna } from '@/lib/compra/leer';
 import { reciboDeAlumna, recibosDeAlumna } from '@/lib/compra/recibos';
 import { seedContent } from '@/lib/content/seed';
@@ -22,8 +28,11 @@ const AHORA = at('2026-12-09', '11:00');
 const LEER = new Date(AHORA.getTime() + 60_000);
 let db: Db;
 let datos: DatosEscenaCompra;
+// La foto de Mary Tere se guarda como en e2e-prepare (`foto: true`), en una carpeta de paso.
+const fotos = mkdtempSync(path.join(tmpdir(), 'escena-compra-'));
 
 beforeAll(async () => {
+  vi.stubEnv('PHOTO_DIR', fotos);
   vi.stubEnv('PAYMENTS_PROVIDER', 'simulado');
   vi.stubEnv('PAGOS_SIMULADO_LLAVE', 'e'.repeat(48));
   vi.stubEnv('PAGOS_SIMULADO_PANTALLA', 'embebido');
@@ -31,9 +40,12 @@ beforeAll(async () => {
   await seedContent(db);
   await seedBooking(db);
   await armarHorizonte(db, AHORA);
-  datos = await prepararEscenaCompra(db, AHORA);
+  datos = await prepararEscenaCompra(db, AHORA, { foto: true });
 }, 120_000);
-afterAll(() => vi.unstubAllEnvs());
+afterAll(() => {
+  vi.unstubAllEnvs();
+  rmSync(fotos, { recursive: true, force: true });
+});
 
 const vista = async (clave: string) => {
   const c = datos.cuentas[clave];
@@ -61,6 +73,7 @@ describe('la escena de la compra', () => {
     ['pagadaTomarMiLugar', 'pagada_clase_pendiente'],
     ['pagadaElegirOtra', 'pagada_clase_pendiente'],
     ['sinEntregar', 'pagada_sin_entregar'],
+    ['cobradaDeMas', 'cobrada_de_mas'],
   ] as const)('%s da %s', async (clave, estado) => {
     expect((await vista(clave)).estado).toBe(estado);
   });
@@ -116,6 +129,51 @@ describe('la escena de la compra', () => {
     expect(cambios?.sustituidoPor).toBeTruthy();
     const deCambios = await db.select({ status: receipt.status }).from(receipt).innerJoin(sale, eq(sale.id, receipt.saleId)).where(eq(sale.studentId, datos.cuentas.recibosCambios.studentId));
     expect(deCambios.map((x) => x.status).sort()).toEqual(['cancelado', 'sustituido', 'vigente']);
+  });
+
+  it('«Este pago sí se cobró»: la A cancelada con su pago de más, en su renglón, y la B que le dio el paquete (DIBUJO-r)', async () => {
+    const c = datos.cuentas.cobradaDeMas;
+    expect(await vista('cobradaDeMas')).toMatchObject({ estado: 'cobrada_de_mas', devolverCents: 210_000 });
+    const lista = await recibosDeAlumna(db, c.studentId, LEER);
+    expect(lista.map((r) => [r.paquete, r.estado])).toEqual([
+      ['12 clases', 'vigente'],
+      ['12 clases', 'cobrado_de_mas'],
+      ['8 clases', 'terminado'],
+      ['Clase suelta', 'vencido'],
+    ]);
+    expect(lista[0]).toMatchObject({ saleId: c.pagadaId, quedanClases: 12 });
+    expect(lista[1]).toMatchObject({ saleId: c.saleId, folio: null, totalCents: 210_000, deMasCents: 210_000, fecha: addDays(studioDate(AHORA), -9) });
+    // Como lo deja `cobroPagadoTx` de la rama del panel: la venta sigue cancelada y el pago de más va a «Por revisar».
+    const [a] = await db.select({ status: sale.status }).from(sale).where(eq(sale.id, c.saleId!));
+    expect(a.status).toBe('cancelada');
+    const [p] = await db.select().from(payment).where(eq(payment.saleId, c.saleId!));
+    expect(p).toMatchObject({ status: 'pagado', excess: true });
+    expect(await db.select({ kind: moneyReview.kind }).from(moneyReview).where(eq(moneyReview.paymentId, p.id))).toEqual([{ kind: 'pago_de_mas' }]);
+  });
+
+  it('las clases de la escena: `llena` sin lugar, `cerro` ya cerrada (hoy a las 10:00) y Mary Tere con su foto en `clase`', async () => {
+    expect(await freeReformers(db, datos.clases.llena.id)).toEqual([]);
+    const reglas = await getBookingRules(db);
+    expect(datos.clases.cerro).not.toBeNull();
+    expect(reservaCerrada(new Date(datos.clases.cerro!.startsAt), AHORA, reglas)).toBe(true);
+    expect(datos.clases.cerro!.startsAt).toBe(at('2026-12-09', '10:00').toISOString());
+    for (const cual of ['clase', 'cerro'] as const) {
+      const [c] = await db
+        .select({ coach: teamMember.name, foto: teamMember.photoId })
+        .from(classSession)
+        .innerJoin(teamMember, eq(teamMember.id, classSession.coachId))
+        .where(eq(classSession.id, datos.clases[cual]!.id));
+      expect(c, cual).toMatchObject({ coach: 'Mary Tere', foto: expect.any(String) });
+    }
+  });
+
+  it('los paquetes de Tu cuenta: `vence` el día antes de `claseVence` y `vigente` en 10 de 12', async () => {
+    for (const p of ['telefono', 'computadora'] as const) {
+      const [vence] = await loadPackages(db, datos.cuentas[`vence-${p}`].studentId);
+      expect(vence, p).toMatchObject({ classes: 8, balance: 3, expiresOn: addDays(studioDate(new Date(datos.clases.claseVence.startsAt)), -1) });
+      const [vigente] = await loadPackages(db, datos.cuentas[`vigente-${p}`].studentId);
+      expect(vigente, p).toMatchObject({ classes: 12, balance: 10, expiresOn: addDays(studioDate(AHORA), 15) });
+    }
   });
 
   it('cada cuenta de la tabla quedó sembrada, y las de foto no son de e2e', () => {

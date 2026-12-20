@@ -7,6 +7,7 @@ import { inBookingTx, lockClass } from '@/lib/booking/core';
 import { consultarPago, consultarVencido } from '@/lib/compra/consultar';
 import { cerrarLugarTx } from '@/lib/compra/lugar';
 import { ESPERA_LUGAR_MS } from '@/lib/compra/lugar-puro';
+import { PARAM_VOLVIO } from '@/lib/compra/volver';
 import { bloquearPagos, bloquearVentas } from '@/lib/dinero/candados';
 import { aRevisarTx } from '@/lib/dinero/revisar';
 import { formatMXN } from '@/lib/formato-dinero';
@@ -43,10 +44,11 @@ const AVISO_NUEVO_MIN = 5;
 
 /**
  * La dirección de la compra en la app de la alumna (3b: `/compra/[id]`), el `volverA` de `pedirCobro` (E4). La 3b debe
- * dar la misma: con la misma clave, la pasarela devuelve el cobro de la primera llamada.
+ * dar la misma: con la misma clave, la pasarela devuelve el cobro de la primera llamada. Trae `?volvio=1`: la pasarela
+ * regresa ahí y la página sabe que vuelve de pagar (`vuelveDePagar`, src/lib/compra/volver.ts; revisión de T0, I1).
  */
 export function direccionDeCompra(saleId: string, env: Record<string, string | undefined> = process.env): string {
-  return `${alumnaOrigin(env)}/compra/${saleId}`;
+  return `${alumnaOrigin(env)}/compra/${saleId}?${PARAM_VOLVIO}=1`;
 }
 
 /**

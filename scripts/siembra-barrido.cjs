@@ -2,9 +2,10 @@
 // El barrido de la siembra: corre scripts/e2e-prepare.ts (los datos de las pruebas de navegador) a muchas horas y días
 // distintos, sin navegador, y dice cuáles combinaciones se rompen. La siembra se arma con la fecha de hoy y la CI corre a
 // la hora que le toque: así se ve antes lo que falla un martes a las 20:30 o con la agenda abierta a 30 días.
-// Uso: node scripts/siembra-barrido.cjs [--variante normal|abre30|sin-domingo]... [--desde AAAA-MM-DD] [--dias 7]
+// Uso: node scripts/siembra-barrido.cjs [--variante normal|abre30|sin-domingo|compra]... [--desde AAAA-MM-DD] [--dias 7]
 //        [--horas 08:30,13:00,20:30,23:40] [--a-la-vez N] [--zona UTC]
-// Sin --variante corre las tres (normal; abre30 = E2E_ABRE_DIAS=30; sin-domingo = E2E_SIN_DOMINGO=1). --desde es hoy en
+// Sin --variante corre las cuatro (normal; abre30 = E2E_ABRE_DIAS=30; sin-domingo = E2E_SIN_DOMINGO=1; compra = la escena
+// de la compra, E2E_ESCENA_COMPRA=1 con el simulado, como la ponen playwright.config.ts y los grupos «compra» de la CI). --desde es hoy en
 // Cancún. --zona es la zona del proceso (por omisión UTC, como Railway; las horas siempre son de Cancún). Solo en Linux (libfaketime): en Windows se corre en el contenedor de scripts/e2e-hora (README, «Pruebas a otra
 // hora»). Cada corrida es la siembra dentro de scripts/e2e-hora/a-la-hora.sh, en su propia copia del repo. Sale con 1 si
 // alguna falla. En la CI: .github/workflows/ci.yml, trabajo «siembra».
@@ -15,12 +16,16 @@ const path = require('node:path');
 
 const raiz = path.resolve(__dirname, '..');
 const USO =
-  'Uso: node scripts/siembra-barrido.cjs [--variante normal|abre30|sin-domingo]... [--desde AAAA-MM-DD] [--dias 7] [--horas 08:30,13:00,20:30,23:40] [--a-la-vez N] [--zona UTC]';
+  'Uso: node scripts/siembra-barrido.cjs [--variante normal|abre30|sin-domingo|compra]... [--desde AAAA-MM-DD] [--dias 7] [--horas 08:30,13:00,20:30,23:40] [--a-la-vez N] [--zona UTC]';
 const VARIANTES = {
   normal: {},
   abre30: { E2E_ABRE_DIAS: '30' },
   'sin-domingo': { E2E_SIN_DOMINGO: '1' },
+  // La llave del simulado, inventada en cada barrido (como playwright.config.ts en cada corrida).
+  compra: { E2E_ESCENA_COMPRA: '1', PAYMENTS_PROVIDER: 'simulado', PAGOS_SIMULADO_LLAVE: require('node:crypto').randomBytes(24).toString('hex'), PAGOS_SIMULADO_PANTALLA: 'embebido' },
 };
+// Las variables de las variantes: se quitan del entorno de cada corrida antes de poner las de la suya.
+const DE_VARIANTES = new Set(Object.values(VARIANTES).flatMap((v) => Object.keys(v)));
 const DIAS_SEMANA = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 // Una siembra tarda de 10 a 25 s; con 90 s, aun si todas se colgaran, el trabajo de la CI (tope de 15 min) alcanza a dar la tabla.
 const TOPE_MS = 90_000;
@@ -62,7 +67,7 @@ for (let i = 0; i < args.length; i++) {
   };
   if (a === '--variante') {
     const v = valor();
-    if (!(v in VARIANTES)) salirCon(`Variante «${v}» desconocida (normal, abre30 o sin-domingo).\n${USO}`);
+    if (!(v in VARIANTES)) salirCon(`Variante «${v}» desconocida (normal, abre30, sin-domingo o compra).\n${USO}`);
     if (!op.variantes.includes(v)) op.variantes.push(v);
   } else if (a === '--desde') {
     op.desde = valor();
@@ -138,12 +143,12 @@ const tsx = path.join(raiz, 'node_modules', '.bin', 'tsx');
 const corrida = (carpeta, c, indice) =>
   new Promise((resolve) => {
     const env = { ...process.env };
-    for (const clave of Object.keys(env)) if (clave === 'E2E_ABRE_DIAS' || clave === 'E2E_SIN_DOMINGO' || clave.startsWith('CAPTURAS')) delete env[clave];
+    for (const clave of Object.keys(env)) if (DE_VARIANTES.has(clave) || clave.startsWith('CAPTURAS')) delete env[clave];
     Object.assign(env, ENTORNO_E2E, VARIANTES[c.variante], { ZONA: op.zona });
     const registro = path.join(base, `registro-${indice}.log`);
     const fd = fs.openSync(registro, 'w');
     const inicio = Date.now();
-    const vars = Object.entries(VARIANTES[c.variante]).map(([k, v]) => `${k}=${v}`).join(' ') || '(sin variables)';
+    const vars = Object.entries(VARIANTES[c.variante]).map(([k, v]) => `${k}=${k === 'PAGOS_SIMULADO_LLAVE' ? '…' : v}`).join(' ') || '(sin variables)';
     fs.writeSync(fd, `› ${c.variante} · ${c.fecha} ${c.hora} · ${vars}\n`);
     // En su propio grupo de procesos: si pasa del tope, se mata el árbol entero (bash, tsx y el servidor de la base).
     const hijo = spawn('bash', [aLaHora, `${c.fecha} ${c.hora}`, tsx, 'scripts/e2e-prepare.ts'], {

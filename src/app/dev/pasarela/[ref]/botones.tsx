@@ -64,8 +64,9 @@ export const ACCIONES_QUE_VUELVEN: readonly AccionSimulado[] = ['pagar', 'rechaz
 
 /**
  * La dirección a la que regresa: solo la compra de la app de la alumna (`origen` + `/compra/<uuid>`, la de
- * `direccionDeCompra`), con `volvio=1` («vuelve de pagar», lo que lee la página de la compra). Cualquier otra cosa (otro
- * origen, otra ruta, varias, nada), null: los botones se quedan aquí. Lo demás que traiga (consulta, ancla) no viaja.
+ * `direccionDeCompra`, que ya trae `?volvio=1`). Regresa a esa misma dirección, con su consulta, sin agregar nada: como
+ * Conekta con `success_url` (revisión de T0, I1). El ancla no viaja. Cualquier otra cosa (otro origen, otra ruta, varias,
+ * nada), null: los botones se quedan aquí.
  */
 export function volverDeLaPasarela(volver: string | string[] | undefined, origen: string): string | null {
   if (typeof volver !== 'string' || safeUrl(volver) === '#') return null;
@@ -80,7 +81,7 @@ export function volverDeLaPasarela(volver: string | string[] | undefined, origen
   if (url.origin !== deLaAlumna.origin) return null;
   const m = /^\/compra\/([^/]+)$/.exec(url.pathname);
   if (!m || !isUuid(m[1])) return null;
-  return `${url.origin}/compra/${m[1]}?volvio=1`;
+  return `${url.origin}/compra/${m[1]}${url.search}`;
 }
 
 /** A dónde va la página tras una acción: a la compra si la acción es de las que regresan y se hizo (2xx); si no, null. */

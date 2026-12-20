@@ -10,6 +10,7 @@ import { NOTAS_AVISO } from '@/lib/pagos/aplicar';
 import { recibirAviso } from '@/lib/pagos/aviso';
 import type * as Conductores from '@/lib/pagos/conductores';
 import { conductorDe } from '@/lib/pagos/conductores';
+import { vuelveDePagar } from '@/lib/compra/volver';
 import { TOPE_POR_VUELTA, claimPagosTick, direccionDeCompra, runPagosTick, startPagosClock, stopPagosClock } from '@/lib/pagos/reloj';
 import { PasarelaLentaError } from '@/lib/pagos/tipos';
 import { at, makeStudent, makeStudio } from './helpers/booking';
@@ -286,9 +287,10 @@ describe('sin_referencia (spec §7, «Pagos sin referencia»)', () => {
     expect(await db.select({ providerRef: payment.providerRef }).from(payment)).toEqual([{ providerRef: `ch_${v.paymentId.slice(0, 8)}` }]);
   });
 
-  it('la dirección de la compra es la de la app de la alumna (3b: /compra/[id])', () => {
-    expect(direccionDeCompra('abc', { ALUMNA_HOST: 'reservas.lumapilates.mx' })).toBe('https://reservas.lumapilates.mx/compra/abc');
-    expect(direccionDeCompra('abc', { NODE_ENV: 'test' })).toBe('http://reservas.localhost:3000/compra/abc');
+  it('la dirección de la compra es la de la app de la alumna (3b: /compra/[id]), con «vuelve de pagar»', () => {
+    expect(direccionDeCompra('abc', { ALUMNA_HOST: 'reservas.lumapilates.mx' })).toBe('https://reservas.lumapilates.mx/compra/abc?volvio=1');
+    expect(direccionDeCompra('abc', { NODE_ENV: 'test' })).toBe('http://reservas.localhost:3000/compra/abc?volvio=1');
+    expect(vuelveDePagar(new URL(direccionDeCompra('abc')).searchParams)).toBe(true);
   });
 
   it('una venta que ya no espera no se cobra', async () => {

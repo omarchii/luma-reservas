@@ -27,14 +27,18 @@ import { TERMS_VERSION } from '../src/lib/alumna/legal';
 import { book } from '../src/lib/booking/book';
 import { cancelBooking } from '../src/lib/booking/cancel';
 import { freeReformers, inBookingTx } from '../src/lib/booking/core';
+import { reservaCerrada } from '../src/lib/booking/decide';
 import { grantPackage, grantPackageTx } from '../src/lib/booking/packages';
 import { addDays, studioDate, studioInstant, studioTime } from '../src/lib/booking/time';
-import { guardarReglasTx } from '../src/lib/booking/rules';
+import { getBookingRules, guardarReglasTx } from '../src/lib/booking/rules';
 import { joinWaitlist } from '../src/lib/booking/waitlist';
 import { empezarCompra } from '../src/lib/compra/empezar';
 import { revisarCompra } from '../src/lib/compra/revisar';
+import { logAudit } from '../src/lib/audit';
 import { cancelarReciboTx, emitirReciboPagoTx } from '../src/lib/dinero/recibo';
 import { getReglasDinero, REGLAS_DINERO_KEY } from '../src/lib/dinero/reglas';
+import { aRevisarTx } from '../src/lib/dinero/revisar';
+import { formatMXN } from '../src/lib/formato-dinero';
 import { getLegalTexts } from '../src/lib/legal/texts';
 import { recibirAviso } from '../src/lib/pagos/aviso';
 import { nuevoPagoPendienteTx, pedirCobro } from '../src/lib/pagos/cobrar';
@@ -123,6 +127,9 @@ export const ESCENA_COMPRA = {
   recibos: foto('recibos', 'recibos', 'los cinco del dibujo: 12 clases 30 nov, 8 clases 15 nov y 1 oct, suelta 12 sep, 16 clases 3 ago con devolución'),
   reciboRecepcion: foto('recibo-recepcion', 'recibos', 'una sola compra, de recepción (efectivo)'),
   recibosCambios: foto('recibos-cambios', 'recibos', 'un recibo sustituido (venta rehecha) y uno cancelado (venta anulada), de recepción'),
+  // «Este pago sí se cobró» (R15, DIBUJO-r): la compra A (12 clases, 30 nov) se canceló al empezar la B (también de 12), la B
+  // se pagó y el pago de A llegó después. Sus recibos: la B, la A y dos viejas (8 clases terminado, suelta vencida).
+  cobradaDeMas: foto('cobrada-de-mas', 'cobrada_de_mas', 'la A cancelada con su pago cobrado de más ($2,100); la B pagada le dio el paquete (12 de 12)'),
   // Las e2e, una por proyecto y una compra cada una.
   e2ePagar: (p: Proyecto) => e2e('pagar', p, 'paga con la pieza y llega a su resultado'),
   e2eRechazo: (p: Proyecto) => e2e('rechazo', p, 'su pago no pasa'),
@@ -141,7 +148,8 @@ function e2e(caso: string, p: Proyecto, que: string): Cuenta {
 /** Lo que deja la escena para las pruebas (tests/e2e/fixtures/escena-compra.json). */
 export type DatosEscenaCompra = {
   clases: Record<'clase' | 'clase2' | 'llena' | 'llena2' | 'claseVence', { id: string; startsAt: string }> & { cerro: { id: string; startsAt: string } | null };
-  cuentas: Record<string, { email: string; studentId: string; saleId: string | null; reformer: number | null; classId: string | null }>;
+  /** `pagadaId`: solo en `cobradaDeMas`, la compra B (la que sí le dio el paquete). */
+  cuentas: Record<string, { email: string; studentId: string; saleId: string | null; reformer: number | null; classId: string | null; pagadaId?: string }>;
   /** Lo que la escena no pudo sembrar, con su porqué. */
   sinSembrar: string[];
 };
@@ -219,11 +227,12 @@ export async function prepararEscenaCompra(db: Db, ahora: Date, opts: Opciones =
   const numero = (id: string) => reformers.find((r) => r.id === id)?.number ?? null;
 
   // 4. Las clases: las de las 10:00 que vienen, en orden (R11: la de la escena es la primera con el reformer 3 libre).
+  const reglasReserva = await getBookingRules(db);
   const deLas10 = (await db
     .select({ id: classSession.id, startsAt: classSession.startsAt })
     .from(classSession)
     .where(and(gt(classSession.startsAt, m(5)), eq(classSession.status, 'programada')))
-    .orderBy(asc(classSession.startsAt))).filter((c) => studioTime(c.startsAt) === '10:00' && c.startsAt.getTime() < R + 6 * 86_400_000);
+    .orderBy(asc(classSession.startsAt))).filter((c) => studioTime(c.startsAt) === '10:00' && c.startsAt.getTime() < R + 6 * 86_400_000 && !reservaCerrada(c.startsAt, ahora, reglasReserva));
   const libres = async (c: Clase) => freeReformers(db, c.id);
   const usadas = new Set<string>();
   const elegir = async (que: string, cumple: (l: { id: string; number: number }[]) => boolean): Promise<Clase> => {
@@ -251,13 +260,29 @@ export async function prepararEscenaCompra(db: Db, ahora: Date, opts: Opciones =
     await db.update(classSession).set({ coachId: mary.id }).where(eq(classSession.id, c.id));
     break;
   }
-  const [cerro] = await db
+  // La que ya cerró (caso `cerro`): cerrada para reservar con la regla de verdad (`reservaCerrada`), de preferencia la de las
+  // 10:00 de hoy, con Mary Tere como las demás. El horizonte solo arma clases que no han empezado: si la de las 10:00 de hoy
+  // ya cerró y no está, se crea como las clases pasadas de e2e-prepare (sin horario, cerrada por el reloj si ya terminó). Si
+  // aún no cierra (la siembra corre antes de las 10:00), la más reciente que ya cerró, de hoy o de antes.
+  const cerradas = (await db
     .select({ id: classSession.id, startsAt: classSession.startsAt })
     .from(classSession)
-    .where(and(lte(classSession.startsAt, ahora), eq(classSession.status, 'programada')))
+    .where(and(lte(classSession.startsAt, new Date(R + reglasReserva.cierraMinutos * MIN)), eq(classSession.status, 'programada')))
     .orderBy(desc(classSession.startsAt))
-    .limit(1);
-  if (!cerro) sinSembrar.push('`cerro`: no hay ninguna clase que ya empezó en la base (el horizonte arranca hoy).');
+    .limit(20)).filter((c) => reservaCerrada(c.startsAt, ahora, reglasReserva));
+  const hoyALas10 = studioInstant(hoy, '10:00');
+  let cerro: Clase | null = cerradas.find((c) => c.startsAt.getTime() === hoyALas10.getTime()) ?? null;
+  if (!cerro && reservaCerrada(hoyALas10, ahora, reglasReserva)) {
+    const termino = hoyALas10.getTime() + 50 * MIN <= R;
+    const [row] = await db
+      .insert(classSession)
+      .values({ localDate: hoy, startsAt: hoyALas10, durationMinutes: 50, coachId: mary.id, closedAt: termino ? ahora : null })
+      .returning({ id: classSession.id, startsAt: classSession.startsAt });
+    cerro = row;
+  }
+  cerro ??= cerradas[0] ?? null;
+  if (cerro) await db.update(classSession).set({ coachId: mary.id }).where(eq(classSession.id, cerro.id));
+  else sinSembrar.push('`cerro`: no hay ninguna clase que ya cerró en la base y la de las 10:00 de hoy todavía no cierra.');
 
   // 5. Las cuentas.
   const consentVersion = (await getLegalTexts(db)).permisoSalud.version;
@@ -374,6 +399,38 @@ export async function prepararEscenaCompra(db: Db, ahora: Date, opts: Opciones =
       }
     }
     cuentas.recibos.saleId = primera;
+  }
+  {
+    // «Este pago sí se cobró» (R15, DIBUJO-r). La marca la escribe `cobroPagadoTx` en la rama del panel (a265222b): el pago
+    // tardío de una compra cancelada, con otra suya ya pagada después de cancelarla, queda `pagado` con `excess`, la venta
+    // sigue `cancelada` y va a «Por revisar» (`pago_de_mas`). Aquí esa última parte se siembra con las mismas filas; lo de
+    // antes (A abierta, B la cancela, B pagada) pasa por el camino de verdad.
+    const sid = await alumna('cobradaDeMas', ESCENA_COMPRA.cobradaDeMas);
+    const suelta = await comprar('cobradaDeMas', sid, 'suelta', enDia('2026-09-12'));
+    await accion(suelta, 'pagar', enDia('2026-09-12', '12:02'));
+    const ocho = await comprar('cobradaDeMas', sid, '8', enDia('2026-11-15'));
+    await accion(ocho, 'pagar', enDia('2026-11-15', '12:02'));
+    const [paqOcho] = await db.select({ id: saleLine.packageId }).from(saleLine).where(eq(saleLine.saleId, ocho));
+    if (!paqOcho?.id) throw new Error('Escena de la compra: la de 8 clases de «cobradaDeMas» no dio paquete.');
+    await db.insert(creditMovement).values({ packageId: paqOcho.id, studentId: sid, delta: -8, reason: 'ajuste', actorKind: 'sistema', note: 'Escena de la compra: 8 de 8 tomadas', createdAt: enDia('2026-11-29') });
+    // La B es también de 12 (DIBUJO-r, nota 9): con la A abierta y con tiempo, «empezar» la daría otra vez (la misma); por
+    // eso la B empieza pasado el tiempo de la A (`minutosCobro`, 60), con la A todavía abierta: la cancela al empezar.
+    const a = await comprar('cobradaDeMas', sid, '12', enDia('2026-11-30', '11:00'));
+    const b = await comprar('cobradaDeMas', sid, '12', enDia('2026-11-30', '12:05'));
+    await accion(b, 'pagar', enDia('2026-11-30', '12:07'));
+    const [deA] = await db.select().from(payment).where(eq(payment.saleId, a));
+    const [ventaA] = await db.select({ status: sale.status }).from(sale).where(eq(sale.id, a));
+    if (ventaA?.status !== 'cancelada' || deA?.status !== 'vencido' || !deA.providerRef) {
+      throw new Error(`Escena de la compra: la compra A de «cobradaDeMas» no quedó cancelada con su pago vencido (${ventaA?.status}, ${deA?.status}).`);
+    }
+    const llego = enDia('2026-11-30', '12:20');
+    await db.transaction(async (tx) => {
+      await tx.update(payment).set({ status: 'pagado', paidAt: llego, excess: true }).where(eq(payment.id, deA.id));
+      await aRevisarTx(tx, { kind: 'pago_de_mas', paymentId: deA.id, saleId: a });
+      await logAudit(tx, { actorId: null, action: 'venta.pago_de_mas', entity: 'venta', entityId: a, summary: `Llegó un pago de más de ${formatMXN(deA.amountCents)} de la escena de la compra` });
+    });
+    cuentas.cobradaDeMas.saleId = a;
+    cuentas.cobradaDeMas.pagadaId = b;
   }
 
   // Las de recepción: una sola de recepción; y un recibo sustituido (venta rehecha) y uno cancelado (venta anulada).
