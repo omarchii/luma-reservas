@@ -113,6 +113,8 @@ const fVenta = (o: Partial<typeof sale.$inferInsert> = {}): typeof sale.$inferIn
   totalCents: 210000,
   createdAt: AHORA,
   paidAt: AHORA,
+  // Una venta en línea lleva la versión de los Términos (3b, G1); en caja queda vacía y la regla no aplica.
+  termsVersion: o.channel === 'en_linea' ? 'prueba' : null,
   ...o,
 });
 const fRenglon = (saleId: string, o: Partial<typeof saleLine.$inferInsert> = {}): typeof saleLine.$inferInsert => ({

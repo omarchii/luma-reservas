@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { type AnyPgColumn, boolean, check, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
-import { packageType, student, studentPackage } from './booking';
+import { booking, classSession, packageType, reformer, student, studentPackage } from './booking';
 
 const ts = (name: string) => timestamp(name, { withTimezone: true });
 
@@ -69,6 +69,15 @@ export const EVENT_RESULTS = ['aplicado', 'ignorado', 'no_cuadra', 'error'] as c
 export type EventResult = (typeof EVENT_RESULTS)[number];
 export const REVIEW_KINDS = ['aviso_no_cuadra', 'aviso_error', 'pago_de_mas', 'sin_entregar', 'reembolso_fallido', 'reembolso_sin_respuesta'] as const;
 export type ReviewKind = (typeof REVIEW_KINDS)[number];
+/** El lugar apartado mientras se paga (spec 3b §5): cuenta como ocupado mientras siga `apartado`, por su estado y no por su hora. */
+export const HOLD_STATUSES = ['apartado', 'usado', 'vencido', 'soltado'] as const;
+export type HoldStatus = (typeof HOLD_STATUSES)[number];
+/** Por qué se cerró un lugar (spec 3b §5). `venta_en_caja` es de la muestra en línea: está en la lista aunque el 30 nadie la escribe. */
+export const HOLD_CLOSE_REASONS = ['tiempo', 'clase_cancelada', 'clase_movida', 'reformer_fuera', 'reservo_aparte', 'otra_compra', 'venta_en_caja'] as const;
+export type HoldCloseReason = (typeof HOLD_CLOSE_REASONS)[number];
+/** Lo último que dijo la pasarela de un pago sin pagar (spec 3b §13); vacío si todavía no dice nada. */
+export const GATEWAY_STATES = ['en_proceso', 'rechazado', 'no_pagado', 'sin_respuesta'] as const;
+export type GatewayState = (typeof GATEWAY_STATES)[number];
 export const SIMULATED_KINDS = ['cobro', 'reembolso'] as const;
 export type SimulatedKind = (typeof SIMULATED_KINDS)[number];
 /** Cobro: pendiente, en_proceso, pagado, fallido, vencido. Reembolso: pendiente, hecho, fallido (CHECK por tipo). */
@@ -111,6 +120,14 @@ export const sale = pgTable(
     replacedBy: uuid('replaced_by').references((): AnyPgColumn => sale.id, { onDelete: 'restrict' }),
     /** `true` en las copiadas del 2 (A3). */
     migrated: boolean('migrated').notNull().default(false),
+    /**
+     * Lo que pidió al comprar en línea (spec 3b §13): la clase y el reformer, vacíos si no llevaba clase. Se llenan al nacer y
+     * no cambian: no van en `libres` de `sale_inmutable()`, así que quedan fijos solos.
+     */
+    classId: uuid('class_id').references(() => classSession.id, { onDelete: 'restrict' }),
+    reformerId: uuid('reformer_id').references(() => reformer.id, { onDelete: 'restrict' }),
+    /** La versión de los Términos que aceptó al comprar en línea (la de `getLegalTexts` ese día). Fija, como las dos de arriba. */
+    termsVersion: text('terms_version'),
   },
   (t) => [
     index('sale_student_idx').on(t.studentId, t.createdAt),
@@ -135,6 +152,8 @@ export const sale = pgTable(
     check('sale_void_kind_check', sql`${t.voidKind} in ('anulada', 'rehecha')`),
     check('sale_void_note_check', sql`char_length(${t.voidNote}) between 1 and 280`),
     check('sale_replaced_check', sql`${t.replacedBy} is null or (${t.voidKind} = 'rehecha' and ${t.replacedBy} <> ${t.id})`),
+    check('sale_pedido_check', sql`${t.reformerId} is null or ${t.classId} is not null`),
+    check('sale_terms_check', sql`${t.channel} <> 'en_linea' or ${t.termsVersion} is not null`),
   ],
 );
 
@@ -202,6 +221,14 @@ export const payment = pgTable(
     detail: jsonb('detail').$type<PaymentDetail>(),
     /** Uno de los seis motivos; cambia mientras el pago no esté pagado (spec 3b §13). */
     failureCode: text('failure_code', { enum: MOTIVOS_RECHAZO }),
+    /**
+     * Lo último que dijo la pasarela de este pago mientras no está pagado (spec 3b §4 y §13): `en_proceso` (lo verifica su
+     * banco), `rechazado` (el último intento no pasó y el cobro sigue vivo), `no_pagado`, `sin_respuesta`. Lo cuida el `IF`
+     * de `payment_inmutable()`: con el pago pagado ya no cambia.
+     */
+    gatewayState: text('gateway_state', { enum: GATEWAY_STATES }),
+    /** La última vez que se le preguntó a la pasarela (como mucho una vez cada 10 s por compra, spec 3b §4). */
+    checkedAt: ts('checked_at'),
     /** Pago de más (B2): se anota una vez, en el UPDATE que lo pasa a `pagado`. */
     excess: boolean('excess').notNull().default(false),
     fromPaymentId: uuid('from_payment_id').references((): AnyPgColumn => payment.id, { onDelete: 'restrict' }),
@@ -222,6 +249,7 @@ export const payment = pgTable(
     check('payment_status_check', sql`${t.status} in ('pendiente', 'pagado', 'fallido', 'vencido', 'anulado')`),
     check('payment_provider_name_check', sql`${t.provider} in ('simulado', 'conekta', 'stripe')`),
     check('payment_failure_code_check', sql`${t.failureCode} in ('fondos', 'datos', 'vencida', 'verificacion', 'banco', 'tecnico')`),
+    check('payment_gateway_state_check', sql`${t.gatewayState} in ('en_proceso', 'rechazado', 'no_pagado', 'sin_respuesta')`),
     check('payment_amount_check', sql`${t.amountCents} > 0`),
     check(
       'payment_provider_check',
@@ -382,6 +410,10 @@ export const receipt = pgTable(
     snapshot: jsonb('snapshot').$type<unknown>().notNull(),
     status: text('status', { enum: RECEIPT_STATUSES }).notNull().default('vigente'),
     replacedBy: uuid('replaced_by').references((): AnyPgColumn => receipt.id, { onDelete: 'restrict' }),
+    /** El correo del recibo (spec 3b §8): cuándo se mandó (de vacío a lleno, una vez), cuántas veces falló y cuándo se reintenta. */
+    emailedAt: ts('emailed_at'),
+    emailAttempts: integer('email_attempts').notNull().default(0),
+    emailNextTryAt: ts('email_next_try_at'),
   },
   (t) => [
     uniqueIndex('receipt_kind_number_idx').on(t.kind, t.number),
@@ -398,6 +430,7 @@ export const receipt = pgTable(
       'receipt_replaced_check',
       sql`(${t.status} = 'sustituido') = (${t.replacedBy} is not null) and (${t.replacedBy} is null or ${t.replacedBy} <> ${t.id})`,
     ),
+    check('receipt_email_attempts_check', sql`${t.emailAttempts} between 0 and 4`),
   ],
 );
 
@@ -518,5 +551,80 @@ export const simulatedCharge = pgTable(
       sql`case when ${t.kind} = 'cobro' then ${t.status} in ('pendiente', 'en_proceso', 'pagado', 'fallido', 'vencido') else ${t.status} in ('pendiente', 'hecho', 'fallido') end`,
     ),
     check('simulated_charge_amount_check', sql`${t.amountCents} > 0`),
+  ],
+);
+
+/**
+ * El lugar apartado mientras la alumna paga (spec 3b §5). Uno por alumna y uno por reformer de cada clase mientras siga
+ * `apartado` (los dos únicos parciales). Todo cambio va con su clase bloqueada (`src/lib/compra/lugar.ts`). Lo cuida
+ * `payment_hold_inmutable()`: el estado solo sale de `apartado`, su cierre se anota una vez y el reformer solo cambia
+ * mientras sigue apartado (un reformer que sale de uso, spec 3b §5.7). No se borra.
+ */
+export const paymentHold = pgTable(
+  'payment_hold',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    classId: uuid('class_id')
+      .notNull()
+      .references(() => classSession.id, { onDelete: 'restrict' }),
+    reformerId: uuid('reformer_id')
+      .notNull()
+      .references(() => reformer.id, { onDelete: 'restrict' }),
+    studentId: text('student_id')
+      .notNull()
+      .references(() => student.id, { onDelete: 'restrict' }),
+    saleId: uuid('sale_id')
+      .notNull()
+      .references(() => sale.id, { onDelete: 'restrict' }),
+    /** El menor entre su primera vez en esa clase + `minutosApartado` y el cierre de la reserva (`venceLugar`, spec 3b §5.3). */
+    expiresAt: ts('expires_at').notNull(),
+    status: text('status', { enum: HOLD_STATUSES }).notNull(),
+    /** Vacío mientras esté `apartado` y si quedó `usado`. */
+    closeReason: text('close_reason', { enum: HOLD_CLOSE_REASONS }),
+    /** La reserva en que se volvió, solo si quedó `usado`. */
+    bookingId: uuid('booking_id').references(() => booking.id, { onDelete: 'restrict' }),
+    createdAt: ts('created_at').notNull(),
+    closedAt: ts('closed_at'),
+  },
+  (t) => [
+    uniqueIndex('payment_hold_lugar_idx').on(t.classId, t.reformerId).where(sql`${t.status} = 'apartado'`),
+    uniqueIndex('payment_hold_alumna_idx').on(t.studentId).where(sql`${t.status} = 'apartado'`),
+    index('payment_hold_sale_idx').on(t.saleId),
+    index('payment_hold_class_idx').on(t.classId, t.status),
+    index('payment_hold_vence_idx').on(t.expiresAt).where(sql`${t.status} = 'apartado'`),
+    check('payment_hold_status_check', sql`${t.status} in ('apartado', 'usado', 'vencido', 'soltado')`),
+    check(
+      'payment_hold_close_reason_check',
+      sql`${t.closeReason} in ('tiempo', 'clase_cancelada', 'clase_movida', 'reformer_fuera', 'reservo_aparte', 'otra_compra', 'venta_en_caja')`,
+    ),
+    check(
+      'payment_hold_estado_check',
+      sql`case ${t.status} when 'apartado' then ${t.closedAt} is null and ${t.closeReason} is null and ${t.bookingId} is null when 'usado' then ${t.closedAt} is not null and ${t.bookingId} is not null and ${t.closeReason} is null when 'vencido' then ${t.closedAt} is not null and ${t.closeReason} = 'tiempo' and ${t.bookingId} is null else ${t.closedAt} is not null and ${t.closeReason} is not null and ${t.closeReason} <> 'tiempo' and ${t.bookingId} is null end`,
+    ),
+  ],
+);
+
+/**
+ * Cada rechazo de un pago en línea (spec 3b §11.7): cuenta para el tope de 5 por hora (`TOPE_RECHAZOS_HORA`). Solo de
+ * agregar: no se edita ni se borra. `gateway_event_id`, el aviso de donde salió (único); vacío si salió de una consulta.
+ */
+export const paymentAttempt = pgTable(
+  'payment_attempt',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    paymentId: uuid('payment_id')
+      .notNull()
+      .references(() => payment.id, { onDelete: 'restrict' }),
+    studentId: text('student_id')
+      .notNull()
+      .references(() => student.id, { onDelete: 'restrict' }),
+    failureCode: text('failure_code', { enum: MOTIVOS_RECHAZO }).notNull(),
+    gatewayEventId: uuid('gateway_event_id').references(() => gatewayEvent.id, { onDelete: 'restrict' }),
+    createdAt: ts('created_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('payment_attempt_gateway_event_idx').on(t.gatewayEventId),
+    index('payment_attempt_student_created_idx').on(t.studentId, t.createdAt),
+    check('payment_attempt_failure_code_check', sql`${t.failureCode} in ('fondos', 'datos', 'vencida', 'verificacion', 'banco', 'tecnico')`),
   ],
 );

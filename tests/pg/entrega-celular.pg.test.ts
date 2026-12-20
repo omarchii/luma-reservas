@@ -33,7 +33,7 @@ async function ventaDeMuestra(nombre: string, phone: string): Promise<{ ana: str
   await ctx.db.transaction(async (tx) => {
     await tx.insert(sale).values({
       id: saleId, studentId: ana, channel: 'en_linea', status: 'pagada', listTotalCents: t.priceCents, discountCents: 0, totalCents: t.priceCents,
-      cortesia: false, expiresAt: new Date(NOW.getTime() + 30 * 60_000), createdAt: NOW, paidAt: NOW,
+      cortesia: false, expiresAt: new Date(NOW.getTime() + 30 * 60_000), createdAt: NOW, paidAt: NOW, termsVersion: 'prueba',
     });
     await tx.insert(saleLine).values({
       saleId, position: 1, kind: 'paquete', packageTypeId: t.id, name: t.name, classes: t.classes, validityDays: t.validityDays, isTrial: true,

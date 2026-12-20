@@ -4,9 +4,14 @@ import type { Db, DbOrTx, Tx } from '@/db';
 import {
   packageType,
   payment,
+  paymentAttempt,
+  paymentHold,
   refund,
   sale,
   saleLine,
+  type HoldCloseReason,
+  type HoldStatus,
+  type MotivoRechazo,
   type PaymentMethod,
   type PaymentStatus,
   type Provider,
@@ -125,6 +130,8 @@ export async function ventaDePrueba(tx: DbOrTx, v: VentaDePrueba): Promise<{ sal
     closedAt: status === 'vencida' || status === 'cancelada' ? AHORA : null,
     voidedAt: status === 'anulada' ? AHORA : null,
     voidKind: status === 'anulada' ? 'anulada' : null,
+    // `sale_terms_check` (3b, G1): toda venta en línea lleva la versión de los Términos.
+    termsVersion: channel === 'en_linea' ? 'prueba' : null,
   });
   const [l] = await tx
     .insert(saleLine)
@@ -215,5 +222,56 @@ export async function reembolsoDePrueba(tx: DbOrTx, r: ReembolsoDePrueba): Promi
       doneAt: status === 'hecho' ? AHORA : null,
     })
     .returning({ id: refund.id });
+  return row.id;
+}
+
+export type LugarDePrueba = {
+  saleId: string;
+  studentId: string;
+  classId: string;
+  reformerId: string;
+  expiresAt?: Date;
+  status?: HoldStatus;
+  closeReason?: HoldCloseReason;
+  bookingId?: string;
+  /** Cuándo se apartó (y, si nace cerrado, cuándo se cerró); `AHORA` por omisión. `compraDePrueba` pasa su `now`. */
+  createdAt?: Date;
+};
+
+/**
+ * Un lugar apartado (3b, G1) en el estado que se pida, con las columnas que ese estado pide (`payment_hold_estado_check`):
+ * cerrado a su `createdAt`, por `tiempo` si venció y por `otra_compra` si se soltó, salvo que se diga otra razón. Sin pasar
+ * por `src/lib/compra/lugar.ts` ni bloquear la clase: es para las pruebas de la base.
+ */
+export async function lugarDePrueba(tx: DbOrTx, l: LugarDePrueba): Promise<string> {
+  const status = l.status ?? 'apartado';
+  const creado = l.createdAt ?? AHORA;
+  const [row] = await tx
+    .insert(paymentHold)
+    .values({
+      saleId: l.saleId,
+      studentId: l.studentId,
+      classId: l.classId,
+      reformerId: l.reformerId,
+      expiresAt: l.expiresAt ?? new Date(creado.getTime() + 10 * 60_000),
+      status,
+      closeReason: l.closeReason ?? (status === 'vencido' ? 'tiempo' : status === 'soltado' ? 'otra_compra' : null),
+      bookingId: l.bookingId ?? null,
+      createdAt: creado,
+      closedAt: status === 'apartado' ? null : creado,
+    })
+    .returning({ id: paymentHold.id });
+  return row.id;
+}
+
+/** Un rechazo (3b, G1), por omisión `fondos` a `AHORA`. */
+export async function intentoDePrueba(
+  tx: DbOrTx,
+  i: { paymentId: string; studentId: string; failureCode?: MotivoRechazo; createdAt?: Date; gatewayEventId?: string },
+): Promise<string> {
+  const [row] = await tx
+    .insert(paymentAttempt)
+    .values({ paymentId: i.paymentId, studentId: i.studentId, failureCode: i.failureCode ?? 'fondos', gatewayEventId: i.gatewayEventId ?? null, createdAt: i.createdAt ?? AHORA })
+    .returning({ id: paymentAttempt.id });
   return row.id;
 }

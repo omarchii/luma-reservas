@@ -40,6 +40,8 @@ async function venta(o: Opciones): Promise<{ saleId: string; lineaId: string }> 
     await tx.insert(sale).values({
       id: saleId, studentId: ana, channel: o.canal, status: pagada ? 'pagada' : 'abierta', listTotalCents: t.priceCents, discountCents: t.priceCents - total,
       totalCents: total, cortesia: !!o.cortesia, expiresAt: o.canal === 'caja' ? null : new Date(NOW.getTime() + 30 * 60_000), createdAt: NOW, paidAt: pagada ? pagadaEn : null,
+      // `sale_terms_check` (3b, G1): toda venta en línea lleva la versión de los Términos.
+      termsVersion: o.canal === 'en_linea' ? 'prueba' : null,
     });
     const [l] = await tx
       .insert(saleLine)
@@ -138,7 +140,7 @@ describe('entregarVentaTx', () => {
     await db.transaction(async (tx) => {
       await tx.insert(sale).values({
         id: saleId, studentId: ana, channel: 'en_linea', status: 'pagada', listTotalCents: total, discountCents: 0, totalCents: total, cortesia: false,
-        expiresAt: new Date(NOW.getTime() + 30 * 60_000), createdAt: NOW, paidAt: NOW,
+        expiresAt: new Date(NOW.getTime() + 30 * 60_000), createdAt: NOW, paidAt: NOW, termsVersion: 'prueba',
       });
       await tx.insert(saleLine).values(
         tipos.map((t, i) => ({

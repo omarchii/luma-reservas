@@ -80,7 +80,7 @@ async function ventaAbierta(typeKey: string): Promise<string> {
   await db.transaction(async (tx) => {
     await tx.insert(sale).values({
       id, studentId: sofia, channel: 'en_linea', status: 'abierta', listTotalCents: t.priceCents, discountCents: 0, totalCents: t.priceCents,
-      cortesia: false, expiresAt: new Date(NOW.getTime() + 30 * 60_000), createdAt: NOW,
+      cortesia: false, expiresAt: new Date(NOW.getTime() + 30 * 60_000), createdAt: NOW, termsVersion: 'prueba',
     });
     await tx.insert(saleLine).values({
       saleId: id, position: 1, kind: 'paquete', packageTypeId: t.id, name: t.name, classes: t.classes, validityDays: t.validityDays,

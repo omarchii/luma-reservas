@@ -84,6 +84,8 @@ export async function ventaAbiertaDePrueba(
       createdBy: null,
       createdAt: now,
       migrated: false,
+      // `sale_terms_check` (3b, G1): toda venta en línea lleva la versión de los Términos.
+      termsVersion: 'prueba',
     });
     const [l] = await tx
       .insert(saleLine)
