@@ -45,7 +45,7 @@ const sinent: CosaPorRevisar = {
 const demas: CosaPorRevisar = {
   ...base, id: '00000000-0000-4000-8000-000000000a02', kind: 'pago_de_mas', createdAt: new Date('2026-12-09T00:42:00Z'),
   venta: venta('v-mariana', alumna('al-mariana', 'Mariana Ortiz'), 265000, { disponibleCents: 530000, porDevolverCents: 265000 }),
-  pago: { id: 'p-mariana', montoCents: 265000, method: 'en_linea', status: 'pagado', referencia: null, excess: true },
+  pago: { id: 'p-mariana', montoCents: 265000, method: 'en_linea', status: 'pagado', referencia: null, excess: true, devolucionOContracargo: false },
 };
 /** «El banco de Karla reclamó un pago.» · $1,450 · Ayer, 4:05 PM · en el 3b-1 sin anotar en su venta (`contra2`, p16b.js). */
 const contra: CosaPorRevisar = {
@@ -64,7 +64,7 @@ const error: CosaPorRevisar = {
   aviso: aviso('a-sofia', 'cobro.pagado', 210000, new Date('2026-12-09T13:31:00Z'), { result: 'error', siguienteIntento: new Date('2026-12-09T14:30:00Z') }),
 };
 
-const pagoEnLinea = (id: string, montoCents: number, excess = false): CosaPorRevisar['pago'] => ({ id, montoCents, method: 'en_linea', status: 'pagado', referencia: null, excess });
+const pagoEnLinea = (id: string, montoCents: number, excess = false): CosaPorRevisar['pago'] => ({ id, montoCents, method: 'en_linea', status: 'pagado', referencia: null, excess, devolucionOContracargo: false });
 const conAviso = (n: string, kind: 'aviso_no_cuadra' | 'aviso_error', recibido: string, extra: Partial<CosaPorRevisar>): CosaPorRevisar => ({
   ...base, id: `00000000-0000-4000-8000-000000000c${n}`, kind, createdAt: new Date(recibido), ...extra,
 });
@@ -131,7 +131,7 @@ export const REVISADAS: CosaRevisada[] = [
   revisada(
     {
       ...base, id: '00000000-0000-4000-8000-000000000b01', kind: 'pago_de_mas', createdAt: new Date('2026-12-02T23:15:00Z'),
-      venta: venta('v-paola', alumna('al-paola', 'Paola Rivero'), 145000), pago: { id: 'p-paola', montoCents: 145000, method: 'en_linea', status: 'pagado', referencia: null, excess: true },
+      venta: venta('v-paola', alumna('al-paola', 'Paola Rivero'), 145000), pago: { id: 'p-paola', montoCents: 145000, method: 'en_linea', status: 'pagado', referencia: null, excess: true, devolucionOContracargo: false },
     },
     'Se le devolvió desde Conekta el mismo día y le avisé por WhatsApp.',
     '2026-12-03T15:15:00Z',

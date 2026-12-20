@@ -82,8 +82,9 @@ const esPagoQueLlega = (tipo: string) => tipo === 'cobro.pagado' || tipo === 'sp
  * - un aviso (que no cuadra o en error): el monto que trae el aviso (un pago por otro monto, ese monto; un contracargo, el
  *   del cargo o el de la orden que trae su aviso: `charge.chargeback` o `order.charged_back`, conekta-traduce.ts; no se sabe
  *   si Conekta manda contracargos parciales). Solo si el aviso dice que son pesos («MXN», sin importar mayúsculas): en otra
- *   moneda, sin moneda, con la nota «No es en pesos.» o si ya no se lee, sin monto. No se toma el del pago ni se supone que
- *   son pesos (la nota de `aplicarAvisoTx` sola no basta: revisa el monto antes que la moneda).
+ *   moneda, sin moneda, con la nota «No es en pesos.», «por otro monto» con el mismo monto que su pago o si ya no se lee,
+ *   sin monto. No se toma el del pago ni se supone que son pesos (la nota de `aplicarAvisoTx` sola no basta: revisa el
+ *   monto antes que la moneda).
  * - sin entregar: el del renglón que no se entregó (`sale_line.total_cents`), no el total de la venta.
  * - pago de más: el del pago. Un reembolso: el del reembolso.
  */
@@ -91,8 +92,13 @@ function montoDe(c: CosaPorRevisar): number | null {
   switch (c.kind) {
     case 'aviso_no_cuadra':
     case 'aviso_error':
+      if (!c.aviso || c.aviso.moneda?.toUpperCase() !== 'MXN') return null;
       // También sin monto con la nota «No es en pesos.»: la consulta a la pasarela pudo decir otra moneda aunque el aviso diga MXN.
-      return c.aviso && c.aviso.moneda?.toUpperCase() === 'MXN' && c.aviso.nota !== NOTAS_AVISO.moneda ? c.aviso.montoCents : null;
+      if (c.aviso.nota === NOTAS_AVISO.moneda) return null;
+      // «Por otro monto» con el mismo monto que su pago: el que difería era el de la consulta (aplicar.ts), y no se sabe cuál
+      // se cobró. No se enseña uno (revisión de Fable de T1 y T2, 3).
+      if (c.aviso.nota === NOTAS_AVISO.monto && c.pago && c.aviso.montoCents === c.pago.montoCents) return null;
+      return c.aviso.montoCents;
     case 'sin_entregar':
       return c.renglon?.montoCents ?? null;
     case 'pago_de_mas':
@@ -194,7 +200,10 @@ function estadoDe(c: CosaPorRevisar, now: Date): TarjetaPorRevisar['estado'] | n
     case 'sin_entregar':
       return { icono: 'banknote', frase: 'Cobrado. No se ha devuelto.' };
     case 'pago_de_mas': {
-      const sobran = c.venta?.porDevolverCents ?? 0;
+      // Ya llegó una devolución desde Conekta o un contracargo de este pago: «No se han devuelto» no se sabe. Sin frase.
+      if (!c.pago || c.pago.devolucionOContracargo) return null;
+      // Lo de la venta, topado por este pago: dos pagos tardíos de la misma venta no dicen cada uno que sobra todo.
+      const sobran = Math.min(c.venta?.porDevolverCents ?? 0, c.pago.montoCents);
       // Sin nada por devolver, «Sobran $0» sería falso, y ningún dibujo trae otra.
       return sobran > 0 ? { icono: 'banknote', frase: `Sobran ${formatMXN(sobran)}. No se han devuelto.` } : null;
     }

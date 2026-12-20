@@ -94,7 +94,19 @@ export type CosaPorRevisar = {
     /** La venta tiene otro reembolso `pendiente` (no el de esta cosa): el dinero ya se está devolviendo. */
     reembolsoPendiente: boolean;
   } | null;
-  pago: { id: string; montoCents: number; method: PaymentMethod; status: PaymentStatus; referencia: string | null; excess: boolean } | null;
+  pago: {
+    id: string;
+    montoCents: number;
+    method: PaymentMethod;
+    status: PaymentStatus;
+    referencia: string | null;
+    excess: boolean;
+    /**
+     * Ya llegó un aviso `reembolso.externo` o `contracargo` de este pago (`gateway_event.payment_id`, aplicar.ts): parte del
+     * dinero ya salió o lo retuvo el banco, y «No se han devuelto» ya no se puede decir (revisión de Fable de T1 y T2, 1).
+     */
+    devolucionOContracargo: boolean;
+  } | null;
   /** El renglón que no se entregó (`sin_entregar`): su monto (`total_cents`) y si es la clase muestra (`is_trial`). */
   renglon: { id: string; nombre: string; problema: string | null; montoCents: number; muestra: boolean } | null;
   /** Con el reembolso que lo vuelve a pedir (`retry_of`), el más nuevo, y cuándo se pidió (`created_at`: «Pedida el…»). */
@@ -253,6 +265,17 @@ async function armarCosas(tx: Tx, filas: FilaRevisar[]): Promise<CosaPorRevisar[
       tx.select().from(payment).where(inArray(payment.id, x)),
     ),
   );
+  // Los pagos con una devolución desde Conekta o un contracargo ya avisados (el aviso se guarda con su pago aunque no cuadre).
+  const conDevolucion = new Set(
+    (
+      await traer([...pagos.keys()], (x) =>
+        tx
+          .select({ paymentId: gatewayEvent.paymentId })
+          .from(gatewayEvent)
+          .where(and(inArray(gatewayEvent.paymentId, x), inArray(gatewayEvent.type, ['reembolso.externo', 'contracargo']))),
+      )
+    ).map((g) => g.paymentId),
+  );
   const reembolsos = porId(
     await traer(ids([...filas.map((f) => f.refundId), ...[...avisos.values()].map((a) => a.refundId)]), (x) =>
       tx.select().from(refund).where(inArray(refund.id, x)),
@@ -323,7 +346,9 @@ async function armarCosas(tx: Tx, filas: FilaRevisar[]): Promise<CosaPorRevisar[
               reembolsoPendiente: (pendientesDe.get(v.id) ?? []).some((id) => id !== r?.id),
             }
           : null,
-      pago: p ? { id: p.id, montoCents: p.amountCents, method: p.method, status: p.status, referencia: p.providerRef, excess: p.excess } : null,
+      pago: p
+        ? { id: p.id, montoCents: p.amountCents, method: p.method, status: p.status, referencia: p.providerRef, excess: p.excess, devolucionOContracargo: conDevolucion.has(p.id) }
+        : null,
       renglon: l ? { id: l.id, nombre: l.name, problema: l.deliveryIssue, montoCents: l.totalCents, muestra: l.isTrial } : null,
       reembolso: r
         ? { id: r.id, montoCents: r.amountCents, status: r.status, referencia: r.providerRef, reintento: reintentos.get(r.id) ?? null, pedidoEn: r.createdAt }

@@ -5,6 +5,7 @@ import type { Db } from '@/db';
 import { auditLog, gatewayEvent, moneyReview, sale, saleLine, teamMember, user } from '@/db/schema';
 import { NOTA_LARGA, NOTA_VACIA, aRevisarTx, cuantasPorRevisar, porRevisar, yaLoRevise, yaRevisadas, type Causa } from '@/lib/dinero/revisar';
 import { SIN_PERMISO, comoEquipo, type Equipo } from '@/lib/equipo/acceso';
+import { tarjetaDe } from '@/lib/panel/por-revisar/frases';
 import { at, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { createTestDb, makeMember } from './helpers/db';
 import { avisoGuardadoDePrueba, pagoEnLineaPagadoDePrueba, pagoPendienteDePrueba, reembolsoPasarelaDePrueba, ventaAbiertaDePrueba } from './helpers/dinero';
@@ -143,7 +144,7 @@ describe('porRevisar', () => {
         id: v.saleId, status: 'pagada', totalCents: 210000, alumna: { id: ana, nombre: 'Ana' },
         disponibleCents: 420000, porDevolverCents: 210000, reembolsoPendiente: false,
       },
-      pago: { id: deMas, montoCents: 210000, method: 'en_linea', status: 'pagado', referencia: expect.any(String), excess: true },
+      pago: { id: deMas, montoCents: 210000, method: 'en_linea', status: 'pagado', referencia: expect.any(String), excess: true, devolucionOContracargo: false },
       renglon: null,
       reembolso: null,
       aviso: null,
@@ -189,6 +190,43 @@ describe('porRevisar', () => {
     await alta({ kind: 'reembolso_fallido', refundId: fallido, saleId: v.saleId });
     const [c] = await porRevisar(db, gerencia);
     expect(c.venta).toMatchObject({ status: 'anulada', disponibleCents: 210000, porDevolverCents: 210000 });
+  });
+
+  it('un pago de más marca si ya llegó una devolución desde Conekta o un contracargo de ese pago (revisión de Fable de T1 y T2, 1)', async () => {
+    // Tres pagos de más, cada uno en su venta: uno con una devolución desde Conekta, otro con un contracargo y otro con un
+    // aviso que no es ninguno de los dos (no cuenta).
+    const conAviso = new Map<string, 'reembolso.externo' | 'contracargo' | 'cobro.pagado'>();
+    for (const tipo of ['reembolso.externo', 'contracargo', 'cobro.pagado'] as const) {
+      const v = await pagada();
+      const deMas = await pagoDeMas(v);
+      await alta({ kind: 'pago_de_mas', paymentId: deMas, saleId: v.saleId });
+      await avisoGuardadoDePrueba(db, { tipo, result: tipo === 'cobro.pagado' ? 'ignorado' : 'no_cuadra', processedAt: NOW, paymentId: deMas });
+      conAviso.set(deMas, tipo);
+    }
+    const cosas = await porRevisar(db, gerencia);
+    expect(cosas).toHaveLength(3);
+    for (const c of cosas) {
+      const tipo = conAviso.get(c.pago!.id);
+      expect(c.pago?.devolucionOContracargo).toBe(tipo !== 'cobro.pagado');
+      // «Sobran… No se han devuelto.» ya no sería cierto: la tarjeta queda con quién, cuánto y cuándo.
+      if (tipo === 'cobro.pagado') expect(tarjetaDe(c, LUEGO)?.estado.frase).toMatch(/^Sobran /);
+      else expect(tarjetaDe(c, LUEGO)).toBeNull();
+    }
+  });
+
+  it('dos pagos tardíos de la misma venta cancelada: cada tarjeta dice que sobra a lo más su pago (revisión de Fable de T1 y T2, 2)', async () => {
+    const v = await ventaAbiertaDePrueba(db, { studentId: ana, typeKey: '12', minutos: 30, now: NOW, pendiente: { referencia: `ch_${randomUUID().slice(0, 8)}` } });
+    await db.update(sale).set({ status: 'cancelada', closedAt: NOW }).where(eq(sale.id, v.saleId));
+    await pagoEnLineaPagadoDePrueba(db, { paymentId: v.paymentId!, excess: true, now: LUEGO });
+    const otro = await pagoPendienteDePrueba(db, { saleId: v.saleId, amountCents: 100000, referencia: `ch_${randomUUID().slice(0, 8)}`, now: NOW });
+    await pagoEnLineaPagadoDePrueba(db, { paymentId: otro, excess: true, now: LUEGO });
+    await alta({ kind: 'pago_de_mas', paymentId: v.paymentId!, saleId: v.saleId });
+    await alta({ kind: 'pago_de_mas', paymentId: otro, saleId: v.saleId });
+    const cosas = await porRevisar(db, gerencia);
+    expect(cosas.map((c) => c.venta?.porDevolverCents)).toEqual([310000, 310000]);
+    const porPago = new Map(cosas.map((c) => [c.pago?.id, tarjetaDe(c, LUEGO)]));
+    expect(porPago.get(v.paymentId!)).toMatchObject({ montoCents: 210000, estado: { frase: 'Sobran $2,100. No se han devuelto.' } });
+    expect(porPago.get(otro)).toMatchObject({ montoCents: 100000, estado: { frase: 'Sobran $1,000. No se han devuelto.' } });
   });
 
   it('en una venta cancelada con un pago de más, todo lo disponible está por devolver (como anulada)', async () => {

@@ -48,6 +48,7 @@ const PAGO = (o: Partial<NonNullable<CosaPorRevisar['pago']>> = {}): NonNullable
   status: 'pagado',
   referencia: 'ord_2',
   excess: true,
+  devolucionOContracargo: false,
   ...o,
 });
 
@@ -341,6 +342,22 @@ describe('un solo monto por cosa (datosDe): la tarjeta y lo ya revisado dicen lo
   it('pago de más: el del pago; reembolso: el del reembolso', () => {
     expect(datosDe(cosa({ kind: 'pago_de_mas', venta: VENTA({ totalCents: 999900 }), pago: PAGO({ montoCents: 265000 }) })).montoCents).toBe(265000);
     expect(datosDe(cosa({ kind: 'reembolso_fallido', venta: VENTA({ totalCents: 999900 }), reembolso: REEMBOLSO({ montoCents: 145000 }) })).montoCents).toBe(145000);
+  });
+
+  it('«por otro monto» con el mismo monto que su pago (el que difería era el de la consulta): sin monto', () => {
+    const c = cosa({ kind: 'aviso_no_cuadra', venta: VENTA({ totalCents: 210000 }), pago: PAGO({ montoCents: 210000 }), aviso: AVISO({ montoCents: 210000, nota: NOTAS_AVISO.monto }) });
+    expect(tarjetaDe(c, NOW)?.que).toBe('Llegó un pago de Regina por otro monto.');
+    expect(datosDe(c).montoCents).toBeNull();
+    expect(revisadaDe(revisar(c), NOW).montoCents).toBeNull();
+    // Sin su pago no se puede comparar: el del aviso.
+    expect(datosDe(cosa({ kind: 'aviso_no_cuadra', venta: VENTA(), aviso: AVISO({ montoCents: 210000, nota: NOTAS_AVISO.monto }) })).montoCents).toBe(210000);
+  });
+
+  it('pago de más: «Sobran» a lo más el monto de su pago; con una devolución o un contracargo ya llegados, sin frase', () => {
+    const venta = VENTA({ status: 'cancelada', totalCents: 210000, disponibleCents: 310000, porDevolverCents: 310000 });
+    expect(tarjetaDe(cosa({ kind: 'pago_de_mas', venta, pago: PAGO({ montoCents: 100000 }) }), NOW)?.estado.frase).toBe('Sobran $1,000. No se han devuelto.');
+    expect(tarjetaDe(cosa({ kind: 'pago_de_mas', venta: VENTA({ porDevolverCents: 50000 }), pago: PAGO({ montoCents: 265000 }) }), NOW)?.estado.frase).toBe('Sobran $500. No se han devuelto.');
+    expect(tarjetaDe(cosa({ kind: 'pago_de_mas', venta, pago: PAGO({ devolucionOContracargo: true }) }), NOW)).toBeNull();
   });
 
   it('un aviso en dólares por otro monto: la frase de «otro monto», sin monto (no se pinta como pesos)', () => {
