@@ -4,12 +4,12 @@ import { notFound, redirect } from 'next/navigation';
 import { Pago, type EleccionDeCompra } from '@/components/alumna/compra/pago';
 import { Resultado } from '@/components/alumna/compra/resultado';
 import { db } from '@/db';
-import { MOTIVOS_RECHAZO, classSession, paymentHold, reformer, saleLine } from '@/db/schema';
+import { MOTIVOS_RECHAZO, payment } from '@/db/schema';
 import { loadEscribenos } from '@/lib/alumna/escribenos';
-import { coachViews } from '@/lib/alumna/horario';
 import { requireAlumna } from '@/lib/alumna/session';
 import { dayLabelShort, studioDate, studioTime } from '@/lib/booking/time';
 import { compraParaAlumna } from '@/lib/compra/leer';
+import { muestraPiezaDePrueba } from '@/lib/compra/pago-de-prueba';
 import { vuelveDePagar } from '@/lib/compra/volver';
 import { timeLabel } from '@/lib/dates';
 import { conductorDe } from '@/lib/pagos/conductores';
@@ -19,28 +19,19 @@ export const metadata: Metadata = { title: 'Pago' };
 /*
  * La compra de la alumna (`/compra/<id>`, spec 3b §3 y §4; T3 del plan de las pantallas de la compra). Se entra y se sale
  * con carga completa (R2): la CSP abierta a la pasarela solo vive aquí. Lo que enseña lo dice `compraParaAlumna`; la
- * página solo junta lo que la pantalla pinta además (la coach, el número del reformer, el WhatsApp del estudio).
+ * página solo junta lo que la pantalla pinta además (el WhatsApp del estudio y si va la pieza de prueba).
  * `anulada` lleva al recibo (R6); los pagados pintan el resultado (T4); lo demás, Pago.
  */
 
-/**
- * Lo que eligió para esta compra, leído de la venta (ya se sabe que es suya): el paquete y lo que vio de él, la clase y el
- * reformer de su último lugar. Lo usan «Regresar» (Elige tu paquete con lo mismo) y «Empezar otra vez» (R6).
- * Pendiente para la sesión: `CompraParaAlumna` no trae el paquete ni el reformer (R12: lo suma la sesión entre tandas).
- */
-async function eleccionDe(saleId: string) {
-  const [linea] = await db
-    .select({ typeId: saleLine.packageTypeId, priceCents: saleLine.listPriceCents, classes: saleLine.classes, validityDays: saleLine.validityDays })
-    .from(saleLine)
-    .where(and(eq(saleLine.saleId, saleId), eq(saleLine.position, 1)));
-  const [lugar] = await db
-    .select({ reformerId: paymentHold.reformerId, numero: reformer.number })
-    .from(paymentHold)
-    .innerJoin(reformer, eq(reformer.id, paymentHold.reformerId))
-    .where(eq(paymentHold.saleId, saleId))
-    .orderBy(desc(paymentHold.createdAt), desc(paymentHold.id))
+/** El proveedor del último pago pendiente de la venta (M4): la pieza de prueba solo mueve uno del simulado. */
+async function proveedorPendiente(saleId: string): Promise<string | null> {
+  const [pago] = await db
+    .select({ provider: payment.provider })
+    .from(payment)
+    .where(and(eq(payment.saleId, saleId), eq(payment.status, 'pendiente')))
+    .orderBy(desc(payment.createdAt), desc(payment.id))
     .limit(1);
-  return { linea: linea ?? null, lugar: lugar ?? null };
+  return pago?.provider ?? null;
 }
 
 export default async function CompraPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -57,26 +48,27 @@ export default async function CompraPage({ params, searchParams }: { params: Pro
   const escribirUrl = escribenos.topics.find((t) => t.id === 'paquete')?.whatsappUrl ?? null;
   if (estado.startsWith('pagada_')) return <Resultado compra={compra} ahora={now.toISOString()} escribirUrl={escribirUrl} />;
 
-  const { linea, lugar } = await eleccionDe(compra.saleId);
-  if (!linea?.typeId) notFound();
+  // Lo que eligió y la coach vienen en la misma lectura de la compra (M5, R12).
+  const { typeId, precioVistoCents, reformerId, reformerNumber, claseVista } = compra.eleccion;
+  if (!typeId) notFound();
   let clase = null;
   if (compra.clase) {
-    const [c] = await db.select({ coachId: classSession.coachId, localDate: classSession.localDate }).from(classSession).where(eq(classSession.id, compra.clase.id));
-    const coach = c?.coachId ? ((await coachViews(db, [c.coachId]))[0] ?? null) : null;
-    const hora = timeLabel(studioTime(compra.clase.startsAt));
-    const fecha = c?.localDate ?? studioDate(compra.clase.startsAt);
+    // La hora de la clase que vio al apartar (la que compara `claseMovida`); sin lugar, la de la clase.
+    const vio = claseVista ?? compra.clase.startsAt;
+    const hora = timeLabel(studioTime(vio));
+    const fecha = studioDate(vio);
     clase = {
       cuando: fecha === studioDate(now) ? `Hoy, ${hora}` : `${dayLabelShort(fecha)}, ${hora}`,
-      coach,
-      coachNombre: coach?.short ?? compra.clase.coach,
-      reformer: lugar?.numero ?? null,
+      coach: compra.coach,
+      coachNombre: compra.coach?.short ?? compra.clase.coach,
+      reformer: reformerNumber,
     };
   }
   const eleccion: EleccionDeCompra = {
-    typeId: linea.typeId,
-    vio: { priceCents: linea.priceCents, classes: linea.classes, validityDays: linea.validityDays, ...(compra.clase && { startsAt: compra.clase.startsAt.toISOString() }) },
+    typeId,
+    vio: { priceCents: precioVistoCents, classes: compra.paquete.classes, validityDays: compra.paquete.validityDays, ...(compra.clase && { startsAt: (claseVista ?? compra.clase.startsAt).toISOString() }) },
     ...(compra.clase && { classId: compra.clase.id }),
-    ...(compra.clase && lugar && { reformerId: lugar.reformerId }),
+    ...(compra.clase && reformerId && { reformerId }),
   };
   const q = new URLSearchParams();
   if (eleccion.classId) q.set('clase', eleccion.classId);
@@ -89,12 +81,11 @@ export default async function CompraPage({ params, searchParams }: { params: Pro
       ahora={now.toISOString()}
       vuelveDePagar={volvio}
       clase={clase}
-      ofertaHora={compra.ofertaHasta ? studioTime(compra.ofertaHasta) : null}
       escribirUrl={escribirUrl}
       eleccion={eleccion}
       regresarHref={`/comprar?${q.toString()}`}
       cerrarHref={compra.clase ? '/' : '/paquetes'}
-      piezaDePrueba={process.env.NODE_ENV !== 'production' && conductorDe(db, 'simulado') !== null}
+      piezaDePrueba={muestraPiezaDePrueba({ produccion: process.env.NODE_ENV === 'production', simuladoPrendido: conductorDe(db, 'simulado') !== null, proveedorPendiente: await proveedorPendiente(compra.saleId) })}
       motivos={MOTIVOS_RECHAZO}
     />
   );

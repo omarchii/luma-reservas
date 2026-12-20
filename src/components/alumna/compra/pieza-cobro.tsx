@@ -27,7 +27,7 @@ type Props = {
   /** La pieza de prueba del simulado (solo fuera de producción). Sin ella, el lugar vacío que llenará la 3b-2. */
   prueba: boolean;
   motivos: readonly MotivoRechazo[];
-  /** Mientras paga: la pieza baja a 45 % y no se toca. */
+  /** Mientras paga: su contenido baja a 45 % y no se toca. */
   quieta: boolean;
 };
 
@@ -50,9 +50,10 @@ export const PiezaCobro = forwardRef<PiezaCobroRef, Props>(function PiezaCobro({
   );
 
   return (
-    <section aria-label="Pieza de pago" data-pieza-cobro className={cn(PIEZA, 'transition-opacity duration-200 motion-reduce:transition-none', quieta && 'pointer-events-none opacity-45')}>
+    // Mientras paga se atenúa solo el contenido de la pieza, sin transición (`.go-ck-q .go-ck-c{opacity:.45}`, M8).
+    <section aria-label="Pieza de pago" data-pieza-cobro className={cn(PIEZA, quieta && 'pointer-events-none')}>
       {prueba ? (
-        <fieldset className="flex h-full flex-col gap-3 font-sans text-sm leading-5 text-ink" disabled={quieta}>
+        <fieldset className={cn('flex h-full flex-col gap-3 font-sans text-sm leading-5 text-ink', quieta && 'opacity-45')} disabled={quieta}>
           <legend className="mb-2 text-xs font-semibold tracking-[.08em] uppercase">Pago de prueba</legend>
           {(['pagar', 'rechazar_intento', 'vencer'] as const).map((a) => (
             <label key={a} className="flex items-center gap-2">

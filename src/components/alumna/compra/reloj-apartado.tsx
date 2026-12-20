@@ -9,7 +9,8 @@ import { useHoraServidor } from '../espera/reloj';
 /** Con menos de esto, todo el renglón pasa a tierra (respuesta 2 del usuario: «con menos de 2 minutos, en tierra»). */
 export const POCO_APARTADO = 120;
 
-const CAMBIO = 'transition-colors duration-200 motion-reduce:transition-none';
+/** `.go-rj{transition:color .2s ease}`: la curva `ease` del dibujo (M9); con menos movimiento, sin transición. */
+const CAMBIO = 'transition-colors duration-200 ease-[ease] motion-reduce:transition-none';
 
 /**
  * El tiempo de su lugar apartado mientras paga: «Apartado · te quedan 8:47»; con `corto` (computadora, junto a «Verlo» y al

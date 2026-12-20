@@ -6,6 +6,7 @@ import { bookingWindow, ultimoDeLaFila } from '@/lib/booking/decide';
 import { diasAbiertos } from '@/lib/booking/dias-abiertos';
 import { getBookingRules } from '@/lib/booking/rules';
 import { studioDate } from '@/lib/booking/time';
+import { coachViews, type CoachView } from '@/lib/alumna/horario';
 import { conTope, conductorDe } from '@/lib/pagos/conductores';
 import { direccionDeCompra, tieneVencidoEnElAire } from '@/lib/pagos/reloj';
 import type { Conductor, PantallaCobro } from '@/lib/pagos/tipos';
@@ -45,9 +46,17 @@ export type CompraParaAlumna = {
   reformerCambio: { antes: number } | null;
   /** La hora en que vence la compra (`sale.expires_at`): Pago vuelve a revisar al llegar (R4 del plan de las pantallas). */
   vence: Date;
+  /**
+   * Lo que eligió para esta compra (M5 y R12 del plan de las pantallas), para «Regresar» y «Empezar otra vez»: el tipo de
+   * paquete y el precio que vio (`sale_line`), y de su último lugar (`payment_hold`, en cualquier estado) el reformer y la
+   * hora de la clase que vio al apartar (`class_starts_at`, la misma que compara `claseMovida`). Sin lugar, null.
+   */
+  eleccion: { typeId: string | null; precioVistoCents: number; reformerId: string | null; reformerNumber: number | null; claseVista: Date | null };
+  /** La coach de su clase con su foto, para el boleto. null sin clase o sin coach. */
+  coach: Pick<CoachView, 'short' | 'photo'> | null;
 };
 
-type Clase = { id: string; startsAt: Date; localDate: string; status: string; abiertaSolaAt: Date | null; coach: string | null };
+type Clase = { id: string; startsAt: Date; localDate: string; status: string; abiertaSolaAt: Date | null; coach: string | null; coachId: string | null };
 
 async function claseDe(db: DbOrTx, classId: string): Promise<Clase | null> {
   const [c] = await db
@@ -58,6 +67,7 @@ async function claseDe(db: DbOrTx, classId: string): Promise<Clase | null> {
       status: classSession.status,
       abiertaSolaAt: classSession.abiertaSolaAt,
       coach: teamMember.name,
+      coachId: classSession.coachId,
     })
     .from(classSession)
     .leftJoin(teamMember, eq(teamMember.id, classSession.coachId))
@@ -176,11 +186,13 @@ export async function compraParaAlumna(
     now,
   );
 
+  const coach = clase?.coachId ? ((await coachViews(db, [clase.coachId]))[0] ?? null) : null;
+  const [ultimo] = lugar ? await db.select({ number: reformer.number }).from(reformer).where(eq(reformer.id, lugar.reformerId)) : [];
+
   let lugarVista: CompraParaAlumna['lugar'] = null;
   let reformerCambio: CompraParaAlumna['reformerCambio'] = null;
   if (lugar?.status === 'apartado') {
-    const [r] = await db.select({ number: reformer.number }).from(reformer).where(eq(reformer.id, lugar.reformerId));
-    lugarVista = { reformerNumber: r.number, hasta: lugar.expiresAt };
+    lugarVista = { reformerNumber: ultimo.number, hasta: lugar.expiresAt };
     if (lugar.reformerCambio === 'fuera' && lugar.reformerAntesId) {
       const [antes] = await db.select({ number: reformer.number }).from(reformer).where(eq(reformer.id, lugar.reformerAntesId));
       reformerCambio = { antes: antes.number };
@@ -201,5 +213,13 @@ export async function compraParaAlumna(
     reformerCambio,
     // Una venta en línea siempre lo tiene (`sale_expires_check`: solo la de caja va sin él).
     vence: venta.expiresAt!,
+    eleccion: {
+      typeId: linea.packageTypeId,
+      precioVistoCents: linea.listPriceCents,
+      reformerId: lugar?.reformerId ?? null,
+      reformerNumber: ultimo?.number ?? null,
+      claseVista: lugar?.classStartsAt ?? null,
+    },
+    coach: coach ? { short: coach.short, photo: coach.photo } : null,
   };
 }

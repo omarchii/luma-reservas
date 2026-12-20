@@ -99,8 +99,11 @@ export function enfocarTitulo({ en }: { en?: string } = {}) {
 /** La ventana que se queda aunque la página llegue sin su oferta: con su final, o con «Ya tomaste este lugar» (G24). */
 type Fija = { como: 'final'; o: OfertaVista; final: FinalOferta } | { como: 'ya_tomado'; o: OfertaVista };
 
-/** Donde el aviso no sale (lectura 26): las páginas de una clase y Mis clases, que ya enseña su tarjeta (G14). */
-const sinAviso = (pathname: string) => pathname.startsWith('/clase/') || bajoRuta(pathname, '/mis-clases');
+/**
+ * Donde el aviso no sale (lectura 26): las páginas de una clase y Mis clases, que ya enseña su tarjeta (G14). Tampoco en la
+ * compra (`/compra/*`, I3 de la revisión aparte de T3): su botón es un `<Link>` y esa página se deja con carga completa (R2).
+ */
+const sinAviso = (pathname: string) => pathname.startsWith('/clase/') || bajoRuta(pathname, '/mis-clases') || bajoRuta(pathname, '/compra');
 
 /**
  * «Se liberó tu lugar» al abrir la app, sobre lo que esté viendo (lectura 13). Primero la que vence antes (G10).

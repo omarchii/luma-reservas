@@ -3,9 +3,9 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/app/alumna/_acciones/compra', () => ({ revisarCompraAccion: vi.fn(), reintentarCobroAccion: vi.fn(), empezarCompraAccion: vi.fn() }));
 vi.mock('@/app/alumna/_acciones/compra-prueba', () => ({ pagoDePruebaAccion: vi.fn() }));
-vi.mock('next/navigation', () => ({ usePathname: () => '/compra/x' }));
+vi.mock('next/navigation', () => ({ usePathname: () => '/compra/x', useRouter: () => ({}) }));
 
-import { Pago, type PagoProps } from '@/components/alumna/compra/pago';
+import { CabezaPago, Pago, type PagoProps } from '@/components/alumna/compra/pago';
 import type { MotivoRechazo } from '@/db/schema';
 import type { VistaCompra } from '@/lib/compra/estado';
 import type { CompraParaAlumna } from '@/lib/compra/leer';
@@ -40,6 +40,8 @@ const compra = (x: Partial<CompraParaAlumna> = {}, v: Partial<VistaCompra> = {})
   ofertaHasta: null,
   reformerCambio: null,
   vence: new Date('2026-12-09T16:40:00.000Z'),
+  eleccion: { typeId: '33333333-3333-4333-8333-333333333333', precioVistoCents: 210_000, reformerId: '44444444-4444-4444-8444-444444444444', reformerNumber: 3, claseVista: new Date('2026-12-09T16:00:00.000Z') },
+  coach: { short: 'Mary Tere', photo: null },
   ...x,
 });
 const props = (c: CompraParaAlumna, x: Partial<PagoProps> = {}): PagoProps => ({
@@ -47,7 +49,6 @@ const props = (c: CompraParaAlumna, x: Partial<PagoProps> = {}): PagoProps => ({
   ahora: AHORA,
   vuelveDePagar: false,
   clase: { cuando: 'Hoy, 10:00 AM', coach: { short: 'Mary Tere', photo: null }, coachNombre: 'Mary Tere', reformer: 3 },
-  ofertaHora: null,
   escribirUrl: 'https://wa.me/5219981234567?text=hola',
   eleccion: { typeId: '33333333-3333-4333-8333-333333333333', vio: { priceCents: 210_000, classes: 12, validityDays: 30 } },
   regresarHref: '/comprar?paquete=33333333-3333-4333-8333-333333333333',
@@ -131,7 +132,8 @@ describe('Pago: el tiempo del lugar (O2)', () => {
     expect(t).toContain('no es reembolsable');
   });
   it('con oferta viva: «Te lo guardamos hasta las 9:20 AM», sin cuenta regresiva', () => {
-    const h = pinta(compra({ ofertaHasta: new Date('2026-12-09T15:20:00.000Z') }), { ofertaHora: '09:20' });
+    // 14:20 UTC son las 9:20 de Cancún: la hora la saca la pantalla de `ofertaHasta` (M6).
+    const h = pinta(compra({ ofertaHasta: new Date('2026-12-09T14:20:00.000Z') }));
     expect(texto(h)).toContain('Te lo guardamos hasta las 9:20 AM');
     expect(h).not.toContain('role="timer"');
   });
@@ -221,5 +223,44 @@ describe('Pago: los estados (O3)', () => {
   it('«no es reembolsable» en todos los estados de Pago salvo el pago de más', () => {
     for (const estado of ['por_pagar_con_lugar', 'por_pagar_sin_lugar', 'no_paso', 'sin_abrir', 'muchos_intentos', 'confirmando', 'cerrada'] as const)
       expect(texto(pinta(compra({}, { estado })))).toContain('no es reembolsable');
+  });
+});
+
+describe('Pago: el reformer cambió (O2, «el lugar salió de uso»)', () => {
+  it('con `reformerCambio`, el renglón bajo la clase y antes del reloj; el boleto con el número nuevo', () => {
+    const h = pinta(compra({ reformerCambio: { antes: 3 }, lugar: { reformerNumber: 5, hasta: HASTA } }));
+    const t = texto(h);
+    expect(t).toContain('con Mary Tere · Reformer 5');
+    expect(t).toContain('Tu lugar cambió: el Reformer 3 salió de uso.');
+    expect(t.indexOf('Reformer 5')).toBeLessThan(t.indexOf('Tu lugar cambió'));
+    expect(t.indexOf('Tu lugar cambió')).toBeLessThan(t.indexOf('Apartado · te quedan'));
+    expect(h).toMatch(/<p role="status"[^>]*data-reformer-cambio/);
+  });
+  it('sin él, no sale', () => {
+    expect(texto(pinta(compra()))).not.toContain('Tu lugar cambió');
+  });
+});
+
+describe('Pago: «Pagando…» (la cabeza)', () => {
+  const cab = (pagando: boolean, soloEquis = false) =>
+    renderToStaticMarkup(<CabezaPago pagando={pagando} soloEquis={soloEquis} regresarHref="/comprar?paquete=x" cerrarHref="/" />);
+  it('mientras paga, «Regresar» y la ✕ se esconden guardando su lugar (invisibles, fuera del lector y del tabulador)', () => {
+    const h = cab(true);
+    const ligas = (h.match(/<a [^>]*>/g) ?? []).filter((a) => /aria-label="(Cerrar|Regresar a Elige tu paquete)"/.test(a));
+    // Las dos cabezas (celular y tableta; computadora): «Regresar» y la ✕ en cada una.
+    expect(ligas.length).toBe(4);
+    for (const a of ligas) {
+      expect(a).toContain('invisible');
+      expect(a).toContain('aria-hidden="true"');
+      expect(a).toContain('tabindex="-1"');
+    }
+  });
+  it('sin pagar, a la vista', () => {
+    for (const a of (cab(false).match(/<a [^>]*>/g) ?? []).filter((x) => x.includes('aria-label="Cerrar"') || x.includes('Regresar'))) expect(a).not.toMatch(/invisible|aria-hidden|tabindex/);
+  });
+  it('solo con la ✕: sin «Regresar», con su lugar en computadora', () => {
+    const h = cab(true, true);
+    expect(h).not.toContain('Regresar');
+    expect(h.match(/aria-label="Cerrar"/g)?.length).toBe(2);
   });
 });

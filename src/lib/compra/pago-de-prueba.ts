@@ -46,3 +46,11 @@ export async function pagoDePrueba(deps: DepsDePrueba, raw: unknown): Promise<bo
     return false;
   }
 }
+
+/**
+ * Si Pago enseña la pieza de prueba (M4 de la revisión aparte de T3): fuera de producción, con el simulado prendido y solo si
+ * el pago pendiente de la compra es del simulado. Con un pago de otra pasarela, nunca: la pieza de prueba no lo movería.
+ */
+export function muestraPiezaDePrueba(d: { produccion: boolean; simuladoPrendido: boolean; proveedorPendiente: string | null }): boolean {
+  return !d.produccion && d.simuladoPrendido && d.proveedorPendiente === 'simulado';
+}

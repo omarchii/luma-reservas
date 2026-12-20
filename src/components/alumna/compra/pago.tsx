@@ -8,10 +8,12 @@ import { AButton, aButton } from '@/components/alumna/button';
 import { CIRCULO_CAMPANA } from '@/components/alumna/cerrar-hija';
 import { ET } from '@/components/alumna/et';
 import { Marca } from '@/components/alumna/marca';
+import { useSalidaDelGesto } from '@/components/alumna/regresar-gesto';
 import { AppColumns } from '@/components/alumna/shell';
 import { Spinner } from '@/components/publish/spinner';
 import type { MotivoRechazo } from '@/db/schema';
 import type { CoachView } from '@/lib/alumna/horario';
+import { studioTime } from '@/lib/booking/time';
 import { PAGO, llevaVigencia, textosDeEstado, type Mensaje, type TituloCompra } from '@/lib/alumna/compra-textos';
 import type { EstadoCompra } from '@/lib/compra/estado';
 import type { CompraParaAlumna } from '@/lib/compra/leer';
@@ -19,8 +21,8 @@ import { cn } from '@/lib/utils';
 import { BoletoCompra, type BajaBoleto } from './boleto-compra';
 import { irACompra, queHacer, salirDeCompra, sinRedEsNull } from './ir-a-compra';
 import { PiezaCobro, type PiezaCobroRef } from './pieza-cobro';
-import { nuevoUuid } from './use-venta-id';
-import { useRevisarCompra } from './use-revisar-compra';
+import { useVentaId } from './use-venta-id';
+import { enviarYRevisar, useRevisarCompra } from './use-revisar-compra';
 
 /*
  * Pago (O1 a O3 y R1 de la parte r; T3 del plan de las pantallas de la compra), con las medidas de `mas-3e-o.css` y
@@ -47,8 +49,6 @@ export type PagoProps = {
   vuelveDePagar: boolean;
   /** Su clase: «Hoy, 10:00 AM», la coach (foto y nombre corto) y el número de su reformer. */
   clase: { cuando: string; coach: Pick<CoachView, 'short' | 'photo'> | null; coachNombre: string | null; reformer: number | null } | null;
-  /** «09:20»: hasta cuándo le guardan su oferta de la lista de espera, en hora del estudio. */
-  ofertaHora: string | null;
   /** El WhatsApp del estudio con el mensaje de «Un pago o mi paquete» (D5), o null si no hay. */
   escribirUrl: string | null;
   eleccion: EleccionDeCompra;
@@ -102,27 +102,73 @@ function Aviso({ m, icono, error }: { m: Mensaje; icono: ReactNode; error: boole
   );
 }
 
+/**
+ * La cabeza de Pago: en celular y tableta «Regresar», LÜMA y la ✕; en computadora «Regresar» con su palabra y la ✕. Con
+ * `soloEquis`, sin «Regresar» (en computadora queda su lugar). Mientras paga, las dos se esconden guardando su lugar.
+ */
+export function CabezaPago({ pagando, soloEquis, regresarHref, cerrarHref }: { pagando: boolean; soloEquis: boolean; regresarHref: string; cerrarHref: string }) {
+  const esconde = pagando ? 'invisible' : null;
+  const equis = (
+    <a href={cerrarHref} aria-label={PAGO.cabeza.cerrar} aria-hidden={pagando || undefined} tabIndex={pagando ? -1 : undefined} onClick={(ev) => (ev.preventDefault(), salirDeCompra(cerrarHref))} className={cn(CIRCULO_CAMPANA, 'hover:bg-(--a-sand)', esconde)}>
+      <X aria-hidden className="size-5" strokeWidth={2} />
+    </a>
+  );
+  const regresar = (pc: boolean) =>
+    soloEquis ? (
+      pc ? <span /> : null
+    ) : (
+      <a
+        href={regresarHref}
+        aria-label={PAGO.cabeza.regresarAria}
+        aria-hidden={pagando || undefined}
+        tabIndex={pagando ? -1 : undefined}
+        onClick={(ev) => (ev.preventDefault(), salirDeCompra(regresarHref))}
+        className={pc ? cn('inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-ink no-underline', esconde) : cn(CIRCULO_CAMPANA, 'hover:bg-(--a-sand)', esconde)}
+      >
+        <ChevronLeft aria-hidden className={pc ? 'size-[18px]' : 'size-5'} strokeWidth={2} />
+        {pc ? <span>{PAGO.cabeza.regresar}</span> : null}
+      </a>
+    );
+  return (
+    <>
+      {/* Celular y tableta: «Regresar», LÜMA y la ✕. */}
+      <header className="-mt-1 flex min-h-11 items-center gap-2 lg:hidden">
+        {regresar(false)}
+        <Marca className="mr-auto ml-1" />
+        {equis}
+      </header>
+      {/* Computadora: «Regresar» con su palabra y la ✕. */}
+      <header className="mb-5 hidden min-h-11 items-center justify-between lg:flex">
+        {regresar(true)}
+        {equis}
+      </header>
+    </>
+  );
+}
+
 export function Pago(p: PagoProps) {
   // La pieza, por su `ref` en estado (no se lee un `ref` al pintar).
   const [pieza, setPieza] = useState<PiezaCobroRef | null>(null);
   const [fase, setFase] = useState<'lista' | 'pagando' | 'ocupada'>('lista');
   const estadoInicial = p.compra.vista.estado;
   const conPieza = p.compra.pantalla?.tipo === 'embebido' && PARA_PAGAR.has(estadoInicial);
-  const { compra, sinRed, setSinRed, tarda, revisar, pagoEnviado } = useRevisarCompra({ inicial: p.compra, vuelveDePagar: p.vuelveDePagar, piezaAbierta: conPieza });
+  const { compra, sinRed, setSinRed, tarda, revisar, pagoEnviado } = useRevisarCompra({ inicial: p.compra, ahora: p.ahora, vuelveDePagar: p.vuelveDePagar, piezaAbierta: conPieza });
+  // «Empezar otra vez»: el mismo id mientras la elección sea la misma (R5), no uno nuevo por toque (M10).
+  const ventaId = useVentaId(p.eleccion);
+  const pagando = fase === 'pagando';
+  const soloEquis = SOLO_EQUIS.has(compra.vista.estado);
+  // Deslizar para regresar hace lo que «Regresar» (o la ✕ cuando solo hay ✕), con carga completa (R2); nada mientras paga (M7).
+  useSalidaDelGesto(() => {
+    if (!pagando) salirDeCompra(soloEquis ? p.cerrarHref : p.regresarHref);
+  });
 
-  // «Pagar»: la pieza manda el pago; luego se le pregunta al servidor cómo quedó (nunca se da por pagado aquí).
+  // «Pagar»: la pieza manda el pago; luego se le pregunta al servidor cómo quedó (nunca se da por pagado aquí). «Pagando…»
+  // hasta la respuesta de una consulta que salió después de mandarlo (I2).
   const pagar = useCallback(async () => {
     const pz = pieza;
     if (!pz) return;
     setFase('pagando');
-    const r = await pz.enviar();
-    if (r === 'sin_red') {
-      setSinRed(true);
-      setFase('lista');
-      return;
-    }
-    pagoEnviado();
-    await revisar();
+    await enviarYRevisar(() => pz.enviar(), { pagoEnviado, revisar, sinRed: () => setSinRed(true) });
     setFase('lista');
   }, [pieza, pagoEnviado, revisar, setSinRed]);
 
@@ -156,7 +202,8 @@ export function Pago(p: PagoProps) {
   const pantalla = PARA_PAGAR.has(e) ? compra.pantalla : null;
   const hayPieza = pantalla?.tipo === 'embebido';
   const redirigir = pantalla?.tipo === 'redirigir' ? pantalla.url : null;
-  const pagando = fase === 'pagando';
+  // «Te lo guardamos hasta las 9:20 AM»: con la hora que trae el sondeo (M6).
+  const ofertaHora = compra.ofertaHasta ? studioTime(new Date(compra.ofertaHasta)) : null;
 
   // La parte de abajo del boleto.
   let baja: BajaBoleto = { tipo: 'nada' };
@@ -169,11 +216,12 @@ export function Pago(p: PagoProps) {
         coach: p.clase.coach,
         coachNombre: p.clase.coachNombre,
         reformer: compra.lugar?.reformerNumber ?? p.clase.reformer,
+        reformerAntes: compra.reformerCambio?.antes ?? null,
         tiempo:
           e === 'confirmando'
             ? null
-            : p.ofertaHora && compra.ofertaHasta
-              ? { tipo: 'oferta', hora: p.ofertaHora }
+            : ofertaHora
+              ? { tipo: 'oferta', hora: ofertaHora }
               : v.revisandoLugar
                 ? { tipo: 'revisando' }
                 : compra.lugar
@@ -217,7 +265,7 @@ export function Pago(p: PagoProps) {
   };
   const empezarOtraVez = async () => {
     setFase('ocupada');
-    const r = await sinRedEsNull(empezarCompraAccion({ ventaId: nuevoUuid(), ...p.eleccion }));
+    const r = await sinRedEsNull(empezarCompraAccion({ ventaId: ventaId(), ...p.eleccion }));
     const q = queHacer(r);
     if ('ir' in q) return irACompra(q.ir);
     if ('error' in q && q.error === 'red') {
@@ -239,6 +287,7 @@ export function Pago(p: PagoProps) {
   );
   if (PARA_PAGAR.has(e)) {
     if (redirigir) boton = B(PAGO.redirigido.boton(compra.totalCents), () => window.location.assign(redirigir), { apagado: sinRed });
+    // En `no_paso` con pieza (la pasarela reintenta en el mismo cobro), «Intentar otra vez» paga por la pieza: desviación justificada de R6 (M3).
     else if (hayPieza) boton = B(textos.boton!, () => void pagar(), { apagado: sinRed });
     else boton = B(textos.boton!, () => void reintentar(), { apagado: sinRed });
   } else if (e === 'sin_abrir') boton = B(textos.boton!, () => void reintentar(), { apagado: sinRed });
@@ -265,30 +314,6 @@ export function Pago(p: PagoProps) {
     </>
   ) : null;
 
-  const soloEquis = SOLO_EQUIS.has(e);
-  const esconde = pagando ? 'invisible' : null;
-  const equis = (
-    <a href={p.cerrarHref} aria-label={PAGO.cabeza.cerrar} aria-hidden={pagando || undefined} tabIndex={pagando ? -1 : undefined} onClick={(ev) => (ev.preventDefault(), salirDeCompra(p.cerrarHref))} className={cn(CIRCULO_CAMPANA, 'hover:bg-(--a-sand)', esconde)}>
-      <X aria-hidden className="size-5" strokeWidth={2} />
-    </a>
-  );
-  const regresar = (pc: boolean) =>
-    soloEquis ? (
-      pc ? <span /> : null
-    ) : (
-      <a
-        href={p.regresarHref}
-        aria-label={PAGO.cabeza.regresarAria}
-        aria-hidden={pagando || undefined}
-        tabIndex={pagando ? -1 : undefined}
-        onClick={(ev) => (ev.preventDefault(), salirDeCompra(p.regresarHref))}
-        className={pc ? cn('inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-ink no-underline', esconde) : cn(CIRCULO_CAMPANA, 'hover:bg-(--a-sand)', esconde)}
-      >
-        <ChevronLeft aria-hidden className={pc ? 'size-[18px]' : 'size-5'} strokeWidth={2} />
-        {pc ? <span>{PAGO.cabeza.regresar}</span> : null}
-      </a>
-    );
-
   const boleto = (fondo?: string) => (
     <BoletoCompra nombre={compra.paquete.name} totalCents={compra.totalCents} vigenciaDias={llevaVigencia(e) ? compra.paquete.validityDays : null} enFila={compra.empiezaEnFila} baja={baja} fondo={fondo} />
   );
@@ -306,17 +331,7 @@ export function Pago(p: PagoProps) {
       }
     >
       <div data-pago={e} className={cn('flex flex-col gap-4 max-lg:px-1 min-[600px]:gap-5 min-[600px]:pt-2 lg:pt-0', pie && 'max-[599px]:pb-[104px]', pie && liga && 'max-[599px]:pb-[152px]')}>
-        {/* Celular y tableta: «Regresar», LÜMA y la ✕. */}
-        <header className="-mt-1 flex min-h-11 items-center gap-2 lg:hidden">
-          {regresar(false)}
-          <Marca className="mr-auto ml-1" />
-          {equis}
-        </header>
-        {/* Computadora: «Regresar» con su palabra y la ✕. */}
-        <header className="mb-5 hidden min-h-11 items-center justify-between lg:flex">
-          {regresar(true)}
-          {equis}
-        </header>
+        <CabezaPago pagando={pagando} soloEquis={soloEquis} regresarHref={p.regresarHref} cerrarHref={p.cerrarHref} />
         <div className="flex flex-col gap-4 min-[600px]:gap-5 lg:mx-auto lg:w-full lg:max-w-[550px]">
           <div className={cn('flex flex-col min-[600px]:items-center min-[600px]:text-center', marca ? 'gap-3' : null)}>
             {marca}

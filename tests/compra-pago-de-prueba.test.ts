@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { leerPedidoDePrueba, pagoDePrueba, type DepsDePrueba } from '@/lib/compra/pago-de-prueba';
+import { leerPedidoDePrueba, muestraPiezaDePrueba, pagoDePrueba, type DepsDePrueba } from '@/lib/compra/pago-de-prueba';
 
 /*
  * La pieza de prueba del simulado dentro de Pago (T3 paso 5, respuesta 2 del usuario): falla cerrada y nunca dice cómo
@@ -52,5 +52,15 @@ describe('pagoDePrueba', () => {
     const d = deps({ mover: async () => Promise.reject(new Error('409')) });
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     expect(await pagoDePrueba(d, { accion: 'pagar' })).toBe(false);
+  });
+});
+
+describe('muestraPiezaDePrueba (M4)', () => {
+  it('solo fuera de producción, con el simulado prendido y con el pago pendiente del simulado', () => {
+    expect(muestraPiezaDePrueba({ produccion: false, simuladoPrendido: true, proveedorPendiente: 'simulado' })).toBe(true);
+    expect(muestraPiezaDePrueba({ produccion: true, simuladoPrendido: true, proveedorPendiente: 'simulado' })).toBe(false);
+    expect(muestraPiezaDePrueba({ produccion: false, simuladoPrendido: false, proveedorPendiente: 'simulado' })).toBe(false);
+    expect(muestraPiezaDePrueba({ produccion: false, simuladoPrendido: true, proveedorPendiente: 'conekta' })).toBe(false);
+    expect(muestraPiezaDePrueba({ produccion: false, simuladoPrendido: true, proveedorPendiente: null })).toBe(false);
   });
 });

@@ -72,6 +72,8 @@ describe('compraParaAlumna: lo que enseña (spec 3b §4)', () => {
       ofertaHasta: null,
       reformerCambio: null,
       vence: expiresAt,
+      eleccion: { typeId: expect.any(String), precioVistoCents: 210000, reformerId: null, reformerNumber: null, claseVista: null },
+      coach: null,
     });
   });
 
@@ -96,6 +98,24 @@ describe('compraParaAlumna: lo que enseña (spec 3b §4)', () => {
     expect(c?.vista).toMatchObject({ estado: 'por_pagar_con_lugar', lugarHasta: hasta });
     expect(c?.clase).toEqual({ id: cls, startsAt: expect.any(Date), coach: 'Gaby' });
     expect(c?.lugar).toEqual({ reformerNumber: 3, hasta });
+  });
+
+  it('lo que eligió y la coach, en la misma lectura (M5, R12): paquete, precio visto, reformer y la hora de la clase que vio', async () => {
+    const cls = await makeClass(db, studio, addDays(studioDate(now), 2), '18:00');
+    const r3 = studio.reformers[2];
+    const { saleId } = await compraDePrueba(db, { studentId: ana, typeKey: '12', now, classId: cls, reformerId: r3.id, pendiente: { referencia: 'ch_ana' }, lugar: { expiresAt: new Date(now.getTime() + 10 * MIN) } });
+    const [h] = await db.select({ vio: paymentHold.classStartsAt }).from(paymentHold).where(eq(paymentHold.saleId, saleId));
+    const c = await compraParaAlumna(db, ana, saleId, now);
+    expect(c?.eleccion).toEqual({ typeId: expect.any(String), precioVistoCents: 210000, reformerId: r3.id, reformerNumber: 3, claseVista: h.vio });
+    expect(c?.coach).toEqual({ short: expect.stringContaining('Gaby'), photo: null });
+  });
+
+  it('la hora que vio es la del lugar, no la de la clase movida después (M5)', async () => {
+    const cls = await makeClass(db, studio, addDays(studioDate(now), 2), '18:00');
+    const { saleId } = await compraDePrueba(db, { studentId: ana, typeKey: '12', now, classId: cls, reformerId: studio.reformers[1].id, pendiente: { referencia: 'ch_ana' }, lugar: { expiresAt: new Date(now.getTime() + 10 * MIN) } });
+    const [h] = await db.select({ vio: paymentHold.classStartsAt }).from(paymentHold).where(eq(paymentHold.saleId, saleId));
+    await db.update(classSession).set({ startsAt: new Date(h.vio.getTime() + 60 * MIN) }).where(eq(classSession.id, cls));
+    expect((await compraParaAlumna(db, ana, saleId, now))?.eleccion.claseVista).toEqual(h.vio);
   });
 
   it('perdió el lugar por tiempo: sin lugar, con el porqué, y la clase sigue a la vista', async () => {

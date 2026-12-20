@@ -2,7 +2,18 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/app/alumna/_acciones/compra', () => ({ revisarCompraAccion: vi.fn() }));
 
-import { debeSondear, pideRecarga, siguienteEspera, type DatosEspera } from '@/components/alumna/compra/use-revisar-compra';
+import {
+  ESPERA_TRAS_FALLA_MS,
+  conPiezaDeCarga,
+  debeSondear,
+  enviarYRevisar,
+  esperaTrasFalla,
+  pideRecarga,
+  siguienteEspera,
+  unaALaVez,
+  type DatosEspera,
+} from '@/components/alumna/compra/use-revisar-compra';
+import type { CompraParaAlumna } from '@/lib/compra/leer';
 import { ESTADOS_COMPRA } from '@/lib/compra/estado';
 
 /*
@@ -75,5 +86,98 @@ describe('siguienteEspera: por pagar', () => {
 describe('pideRecarga', () => {
   it('los pagados y la anulada piden la página entera; los demás no', () => {
     for (const e of ESTADOS_COMPRA) expect(pideRecarga(e)).toBe(e.startsWith('pagada_') || e === 'anulada');
+  });
+});
+
+const compraDe = (estado: CompraParaAlumna['vista']['estado'], pantalla: CompraParaAlumna['pantalla']) =>
+  ({ saleId: 's', vista: { estado }, pantalla }) as unknown as CompraParaAlumna;
+
+describe('conPiezaDeCarga (B1): la respuesta del sondeo no trae la pieza', () => {
+  const carga = compraDe('por_pagar_con_lugar', { tipo: 'embebido', datos: { ref: 'sim_1' } });
+  it('mismo estado que la carga y `pantalla: null`: la pieza sigue', () => {
+    const r = conPiezaDeCarga(carga, compraDe('por_pagar_con_lugar', null), false);
+    expect(r.compra.pantalla).toEqual(carga.pantalla);
+    expect(r.cambio).toBe(false);
+  });
+  it('si el estado cambia, null (y queda «Intentar otra vez», como hoy)', () => {
+    const r = conPiezaDeCarga(carga, compraDe('no_paso', null), false);
+    expect(r.compra.pantalla).toBeNull();
+    expect(r.cambio).toBe(true);
+  });
+  it('una vez que cambió, aunque regrese al estado de la carga, ya no la vuelve a poner', () => {
+    expect(conPiezaDeCarga(carga, compraDe('por_pagar_con_lugar', null), true).compra.pantalla).toBeNull();
+  });
+});
+
+describe('unaALaVez (I2): una sola consulta en vuelo', () => {
+  it('quien pide durante una espera a la que sigue, que corre una sola vez', async () => {
+    const fin: Array<() => void> = [];
+    const correr = vi.fn(() => new Promise<void>((r) => fin.push(r)));
+    const pedir = unaALaVez(correr);
+    const listo: string[] = [];
+    void pedir().then(() => listo.push('primera'));
+    const b = pedir().then(() => listo.push('b'));
+    const c = pedir().then(() => listo.push('c'));
+    expect(correr).toHaveBeenCalledTimes(1);
+    fin[0]();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(listo).toEqual(['primera']);
+    expect(correr).toHaveBeenCalledTimes(2);
+    fin[1]();
+    await Promise.all([b, c]);
+    expect(listo).toEqual(['primera', 'b', 'c']);
+    expect(correr).toHaveBeenCalledTimes(2);
+  });
+  it('si una consulta falla, la siguiente corre igual', async () => {
+    let n = 0;
+    const pedir = unaALaVez(async () => {
+      if (++n === 1) throw new Error('x');
+    });
+    const a = pedir().catch(() => 'fallo');
+    await pedir();
+    expect(await a).toBe('fallo');
+    expect(n).toBe(2);
+  });
+});
+
+describe('esperaTrasFalla (M1)', () => {
+  it('tras una falla, al menos 5 s; sin falla, la de siempre; sin espera, nada', () => {
+    expect(esperaTrasFalla(2_000, true)).toBe(ESPERA_TRAS_FALLA_MS);
+    expect(ESPERA_TRAS_FALLA_MS).toBe(5_000);
+    expect(esperaTrasFalla(15_000, true)).toBe(15_000);
+    expect(esperaTrasFalla(2_000, false)).toBe(2_000);
+    expect(esperaTrasFalla(null, true)).toBeNull();
+  });
+});
+
+describe('enviarYRevisar: «Pagar» (I1, I2)', () => {
+  const deps = () => ({ pagoEnviado: vi.fn(), revisar: vi.fn(async () => undefined), sinRed: vi.fn() });
+  it('enviado: marca que lo mandó y espera la respuesta de la consulta', async () => {
+    const d = deps();
+    let responde!: () => void;
+    d.revisar.mockImplementation(() => new Promise<undefined>((r) => (responde = () => r(undefined))));
+    let termino = false;
+    const p = enviarYRevisar(async () => 'enviado', d).then(() => (termino = true));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(d.pagoEnviado).toHaveBeenCalledTimes(1);
+    expect(d.revisar).toHaveBeenCalledTimes(1);
+    expect(termino).toBe(false);
+    responde();
+    await p;
+    expect(termino).toBe(true);
+  });
+  it('fallo: no dice que lo mandó (el servidor no diría «Confirmando» de un pago que no salió) y pregunta igual', async () => {
+    const d = deps();
+    await enviarYRevisar(async () => 'fallo', d);
+    expect(d.pagoEnviado).not.toHaveBeenCalled();
+    expect(d.revisar).toHaveBeenCalledTimes(1);
+    expect(d.sinRed).not.toHaveBeenCalled();
+  });
+  it('sin red: «Sin internet.» y no pregunta', async () => {
+    const d = deps();
+    await enviarYRevisar(async () => 'sin_red', d);
+    expect(d.sinRed).toHaveBeenCalledTimes(1);
+    expect(d.pagoEnviado).not.toHaveBeenCalled();
+    expect(d.revisar).not.toHaveBeenCalled();
   });
 });

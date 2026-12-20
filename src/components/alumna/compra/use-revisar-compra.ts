@@ -22,6 +22,8 @@ export const ESPERA_PIEZA_MS = 15_000;
 export const ESPERA_GRACIA_MS = 10_000;
 /** Un poco después de la hora exacta: que el servidor ya la vea pasada. */
 export const MARGEN_MS = 500;
+/** Tras una consulta que falló, la siguiente no antes de esto (M1 de la revisión aparte de T3). */
+export const ESPERA_TRAS_FALLA_MS = 5_000;
 
 const SONDEA: ReadonlySet<EstadoCompra> = new Set(['confirmando', 'por_pagar_con_lugar', 'por_pagar_sin_lugar', 'no_paso', 'sin_abrir']);
 
@@ -71,8 +73,66 @@ export function pideRecarga(estado: EstadoCompra): boolean {
   return estado.startsWith('pagada_') || estado === 'anulada';
 }
 
+/** Tras una falla, la siguiente pregunta espera al menos `ESPERA_TRAS_FALLA_MS` (M1); sin espera, nada. */
+export function esperaTrasFalla(espera: number | null, fallo: boolean): number | null {
+  return fallo && espera !== null ? Math.max(espera, ESPERA_TRAS_FALLA_MS) : espera;
+}
+
+/**
+ * La respuesta del sondeo no trae la pieza (`pantalla: null`, para no llamar a la pasarela cada vez): se conserva la de la
+ * carga mientras el estado siga siendo el de la carga (B1). Si cambió una vez, ya no se vuelve a poner aunque regrese: esa
+ * pieza ya no se da por buena sin una carga nueva (queda «Intentar otra vez», que recarga con la suya).
+ */
+export function conPiezaDeCarga(carga: CompraParaAlumna, nueva: CompraParaAlumna, yaCambio: boolean): { compra: CompraParaAlumna; cambio: boolean } {
+  const cambio = yaCambio || nueva.vista.estado !== carga.vista.estado;
+  if (cambio || nueva.pantalla !== null || carga.pantalla === null) return { compra: nueva, cambio };
+  return { compra: { ...nueva, pantalla: carga.pantalla }, cambio };
+}
+
+/**
+ * Una sola consulta en vuelo (I2). Quien pide mientras corre una recibe la promesa de la que sigue (una sola para todos los
+ * que pidieron), que empieza al terminar la de vuelo: así «Pagar» espera una respuesta que salió después de mandar el pago.
+ */
+export function unaALaVez(correr: () => Promise<void>): () => Promise<void> {
+  let enVuelo: Promise<void> | null = null;
+  let siguiente: Promise<void> | null = null;
+  const pedir = (): Promise<void> => {
+    if (!enVuelo) {
+      enVuelo = correr().finally(() => {
+        enVuelo = null;
+      });
+      return enVuelo;
+    }
+    siguiente ??= enVuelo
+      .catch(() => undefined)
+      .then(() => {
+        siguiente = null;
+        return pedir();
+      });
+    return siguiente;
+  };
+  return pedir;
+}
+
+/** Lo que devuelve la pieza al mandar el pago (`pieza-cobro.tsx`). */
+type Envio = 'enviado' | 'sin_red' | 'fallo';
+
+/**
+ * «Pagar»: la pieza manda el pago y luego se le pregunta al servidor cómo quedó (nunca se da por pagado aquí). Termina con la
+ * respuesta de esa consulta (I2): mientras, «Pagando…». Con `fallo` (el pago no salió) no se marca como enviado, para que el
+ * servidor no diga «Confirmando» de un pago que no salió (I1); se pregunta igual, sin «vuelve de pagar».
+ */
+export async function enviarYRevisar(enviar: () => Promise<Envio>, d: { pagoEnviado: () => void; revisar: () => Promise<void>; sinRed: () => void }): Promise<void> {
+  const r = await enviar();
+  if (r === 'sin_red') return d.sinRed();
+  if (r === 'enviado') d.pagoEnviado();
+  await d.revisar();
+}
+
 type Opciones = {
   inicial: CompraParaAlumna;
+  /** La hora del servidor al pintar (ISO): las horas del lugar y del vencimiento se comparan con ella, no con el reloj del aparato (M2). */
+  ahora: string;
   /** Vino de la pasarela (`?volvio=1`): «vuelve de pagar» los primeros 2 minutos de la página. */
   vuelveDePagar: boolean;
   piezaAbierta: boolean;
@@ -81,20 +141,26 @@ type Opciones = {
 };
 
 /**
- * La compra viva de Pago. `revisar()` pregunta ya (botones, la pieza al terminar, al volver a la pestaña o a la red);
- * `pagoEnviado()` marca que acaba de mandar su pago: los 2 minutos siguientes pregunta como «vuelve de pagar».
+ * La compra viva de Pago. `revisar()` pregunta ya (botones, la pieza al terminar, al volver a la pestaña o a la red) y
+ * devuelve la promesa de esa respuesta; `pagoEnviado()` marca que acaba de mandar su pago: los 2 minutos siguientes
+ * pregunta como «vuelve de pagar».
  */
-export function useRevisarCompra({ inicial, vuelveDePagar, piezaAbierta, recargar = () => window.location.reload() }: Opciones) {
+export function useRevisarCompra({ inicial, ahora, vuelveDePagar, piezaAbierta, recargar = () => window.location.reload() }: Opciones) {
   const [compra, setCompra] = useState(inicial);
   const [sinRed, setSinRed] = useState(false);
   const [revisando, setRevisando] = useState(false);
   const [tarda, setTarda] = useState(false);
+  // Cada respuesta (buena o no) mueve el sondeo: si una falla, el siguiente turno se agenda igual (M1).
+  const [vueltas, setVueltas] = useState(0);
+  const [fallo, setFallo] = useState(false);
+  // El desfase del reloj del aparato con el del servidor, al montar (M2).
+  const [desfase] = useState(() => Date.parse(ahora) - Date.now());
   // Desde cuándo está en «Confirmando» (en esta página): cambia solo con la respuesta del servidor.
   const [confirmandoDesde, setConfirmandoDesde] = useState<number | null>(() => (inicial.vista.estado === 'confirmando' ? Date.now() : null));
-  const enCurso = useRef(false);
-  const otraVez = useRef(false);
   const vueltaDesde = useRef<number | null>(null);
   const lugarHasta = useRef<number | null>(inicial.lugar ? new Date(inicial.lugar.hasta).getTime() : null);
+  const cargaCambio = useRef(false);
+  const cargaRef = useRef(inicial);
   const recargarRef = useRef(recargar);
   useEffect(() => {
     recargarRef.current = recargar;
@@ -104,42 +170,40 @@ export function useRevisarCompra({ inicial, vuelveDePagar, piezaAbierta, recarga
     if (vuelveDePagar) vueltaDesde.current = Date.now();
   }, [vuelveDePagar]);
 
-  const revisar = useCallback(async (): Promise<void> => {
-    if (enCurso.current) {
-      otraVez.current = true;
-      return;
-    }
-    enCurso.current = true;
-    setRevisando(true);
-    try {
-      const vuelve = vueltaDesde.current !== null && Date.now() - vueltaDesde.current < AVISO_TARDA_MS;
-      const r = await revisarCompraAccion(inicial.saleId, vuelve).catch(() => null);
-      if (r === null) {
-        setSinRed(true);
-        return;
+  const saleId = inicial.saleId;
+  const [revisar] = useState(() =>
+    unaALaVez(async () => {
+      setRevisando(true);
+      let ok = false;
+      try {
+        const vuelve = vueltaDesde.current !== null && Date.now() - vueltaDesde.current < AVISO_TARDA_MS;
+        const r = await revisarCompraAccion(saleId, vuelve).catch(() => null);
+        if (r === null) {
+          setSinRed(true);
+          return;
+        }
+        setSinRed(false);
+        if (!r.ok) return;
+        ok = true;
+        // Ya no es suya o no existe: la página dice cómo quedó (404).
+        if (r.data === null || pideRecarga(r.data.vista.estado)) {
+          recargarRef.current();
+          return;
+        }
+        if (r.data.lugar) lugarHasta.current = new Date(r.data.lugar.hasta).getTime();
+        const confirma = r.data.vista.estado === 'confirmando';
+        setConfirmandoDesde((antes) => (confirma ? (antes ?? Date.now()) : null));
+        if (!confirma) setTarda(false);
+        const sigue = conPiezaDeCarga(cargaRef.current, r.data, cargaCambio.current);
+        cargaCambio.current = sigue.cambio;
+        setCompra(sigue.compra);
+      } finally {
+        setRevisando(false);
+        setFallo(!ok);
+        setVueltas((n) => n + 1);
       }
-      setSinRed(false);
-      if (!r.ok) return;
-      // Ya no es suya o no existe: la página dice cómo quedó (404).
-      if (r.data === null || pideRecarga(r.data.vista.estado)) {
-        otraVez.current = false;
-        recargarRef.current();
-        return;
-      }
-      if (r.data.lugar) lugarHasta.current = new Date(r.data.lugar.hasta).getTime();
-      const confirma = r.data.vista.estado === 'confirmando';
-      setConfirmandoDesde((antes) => (confirma ? (antes ?? Date.now()) : null));
-      if (!confirma) setTarda(false);
-      setCompra(r.data);
-    } finally {
-      enCurso.current = false;
-      setRevisando(false);
-      if (otraVez.current) {
-        otraVez.current = false;
-        void revisar();
-      }
-    }
-  }, [inicial.saleId]);
+    }),
+  );
 
   const estado = compra.vista.estado;
 
@@ -150,20 +214,23 @@ export function useRevisarCompra({ inicial, vuelveDePagar, piezaAbierta, recarga
     return () => window.clearTimeout(t);
   }, [confirmandoDesde]);
 
-  // La siguiente pregunta, según el estado.
+  // La siguiente pregunta, según el estado (y tras cada respuesta, aunque haya fallado).
   useEffect(() => {
-    const espera = siguienteEspera({
-      estado,
-      confirmandoDesdeMs: confirmandoDesde,
-      piezaAbierta,
-      ahoraMs: Date.now(),
-      lugarHastaMs: lugarHasta.current,
-      venceMs: new Date(compra.vence).getTime(),
-    });
+    const espera = esperaTrasFalla(
+      siguienteEspera({
+        estado,
+        confirmandoDesdeMs: confirmandoDesde === null ? null : confirmandoDesde + desfase,
+        piezaAbierta,
+        ahoraMs: Date.now() + desfase,
+        lugarHastaMs: lugarHasta.current,
+        venceMs: new Date(compra.vence).getTime(),
+      }),
+      fallo,
+    );
     if (espera === null) return;
     const t = window.setTimeout(() => void revisar(), espera);
     return () => window.clearTimeout(t);
-  }, [compra, estado, confirmandoDesde, piezaAbierta, revisar]);
+  }, [compra, estado, confirmandoDesde, piezaAbierta, revisar, vueltas, fallo, desfase]);
 
   // Al regresar a la pestaña y al recuperar la red.
   useEffect(() => {

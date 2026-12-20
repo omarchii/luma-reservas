@@ -1,6 +1,6 @@
 'use client';
 
-import { Info, Ticket } from 'lucide-react';
+import { ArrowLeftRight, Info, Ticket } from 'lucide-react';
 import { CoachAvatar } from '@/components/alumna/coach-avatar';
 import { Spinner } from '@/components/publish/spinner';
 import { PAGO, perdioTexto } from '@/lib/alumna/compra-textos';
@@ -26,6 +26,8 @@ export type BajaBoleto =
       coach: Pick<CoachView, 'short' | 'photo'> | null;
       coachNombre: string | null;
       reformer: number | null;
+      /** El número del reformer que tenía antes, si el estudio se lo cambió porque salió de uso (`reformerCambio`), o null. */
+      reformerAntes?: number | null;
       /** El renglón del tiempo, o ninguno (en «Confirmando»). */
       tiempo: { tipo: 'reloj'; hasta: Date | string; ahora: string } | { tipo: 'revisando' } | { tipo: 'oferta'; hora: string } | null;
     };
@@ -75,6 +77,13 @@ export function BoletoCompra({
                   {baja.coachNombre && baja.reformer !== null ? <span className="text-sm leading-[1.45] text-(--a-txt2)">{PAGO.conCoach(baja.coachNombre, baja.reformer)}</span> : null}
                 </span>
               </div>
+              {/* `.go-ln` de `mas-3e-o.css` (DIBUJO-o, decisión 6): bajo la clase y antes del tiempo. */}
+              {baja.reformerAntes != null ? (
+                <p role="status" data-reformer-cambio className={RENGLON}>
+                  <ArrowLeftRight aria-hidden className="mt-0.5 size-4 shrink-0" strokeWidth={1.8} />
+                  <span className="[text-wrap:balance]">{PAGO.reformerCambio(baja.reformerAntes)}</span>
+                </p>
+              ) : null}
               {baja.tiempo?.tipo === 'reloj' ? <RelojApartado variante="boleto" hasta={baja.tiempo.hasta} ahora={baja.tiempo.ahora} /> : null}
               {baja.tiempo?.tipo === 'revisando' ? (
                 <p role="status" className={cn(RENGLON, 'items-center')}>
