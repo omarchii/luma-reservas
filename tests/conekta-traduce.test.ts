@@ -1,0 +1,236 @@
+import { describe, expect, it } from 'vitest';
+import { MOTIVOS_RECHAZO } from '@/db/schema';
+import { MOTIVOS_CONEKTA, ORIGENES_CONEKTA, avisoDeConekta, estadoDeOrden, motivoDeConekta } from '@/lib/pagos/conekta-traduce';
+import { FirmaInvalidaError } from '@/lib/pagos/tipos';
+
+// Formas de Conekta: orden y cargos de developers.conekta.com/docs/order (2026-11-26) y reference/getcharges;
+// evento del aviso de docs/autenticación-webhooks (2026-08-05). Horas en segundos Unix (getcharges).
+const PAGO = '6f1c1d0e-8a4b-4c1e-9d2a-1b2c3d4e5f60';
+const PAGADO_EN = 1797778800; // 2026-12-20T15:00:00Z
+const PAGADO = new Date('2026-12-20T15:00:00Z');
+
+const cargo = (o: Record<string, unknown> = {}) => ({
+  id: 'chr_1',
+  object: 'charge',
+  status: 'paid',
+  amount: 210000,
+  currency: 'MXN',
+  paid_at: PAGADO_EN,
+  failure_code: null,
+  order_id: 'ord_1',
+  payment_method: { object: 'card_payment', type: 'credit', brand: 'VISA', last4: '4242', name: 'Ana López', exp_month: '12', exp_year: '30' },
+  ...o,
+});
+const orden = (o: Record<string, unknown> = {}, cargos: unknown[] = []) => ({
+  id: 'ord_1',
+  object: 'order',
+  livemode: false,
+  amount: 210000,
+  currency: 'mxn',
+  metadata: { pago_id: PAGO },
+  charges: { object: 'list', has_more: false, data: cargos },
+  ...o,
+});
+const evento = (type: string, object: unknown, previo: Record<string, unknown> = {}) => ({
+  id: 'evt_1',
+  object: 'event',
+  type,
+  livemode: false,
+  created_at: PAGADO_EN,
+  data: { object, previous_attributes: previo },
+});
+const TARJETA = { marca: 'visa', ultimos4: '4242' };
+
+describe('motivoDeConekta (spec 3b §4; investigación, renglón 9)', () => {
+  it('la tabla del renglón 9, y cada valor es uno de los seis', () => {
+    expect(MOTIVOS_CONEKTA).toEqual({
+      insufficient_funds: 'fondos',
+      card_over_limit: 'fondos',
+      invalid_cvc: 'datos',
+      invalid_expiry_month: 'datos',
+      invalid_expiry_year: 'datos',
+      invalid_expiration_date: 'datos',
+      expired_card: 'vencida',
+      card_declined: 'banco',
+      call_issuer: 'banco',
+      stolen_card: 'banco',
+      suspicious_behaviour: 'banco',
+      suspected_fraud: 'banco',
+      blocked_payment_source: 'banco',
+      attempts_over_limit: 'banco',
+      amount_over_limit: 'banco',
+      processing_error: 'tecnico',
+    });
+    for (const m of Object.values(MOTIVOS_CONEKTA)) expect(MOTIVOS_RECHAZO).toContain(m);
+  });
+
+  it('el fraude se ve como banco (§11.10); lo desconocido, vacío o que no es texto, tecnico', () => {
+    expect(motivoDeConekta('stolen_card')).toBe('banco');
+    expect(motivoDeConekta('suspected_fraud')).toBe('banco');
+    expect(motivoDeConekta('codigo_nuevo')).toBe('tecnico');
+    expect(motivoDeConekta(undefined)).toBe('tecnico');
+    expect(motivoDeConekta(402)).toBe('tecnico');
+    expect(motivoDeConekta('toString')).toBe('tecnico'); // no se cuela lo que hereda un objeto
+  });
+
+  it('verificacion aún no tiene código de Conekta: lo saca Q4a con la tarjeta 4000000000002925', () => {
+    expect(Object.values(MOTIVOS_CONEKTA)).not.toContain('verificacion');
+  });
+});
+
+describe('estadoDeOrden (investigación, renglón 11)', () => {
+  it('pagada: monto, moneda en mayúsculas, la tarjeta sin el nombre y la hora del cargo', () => {
+    expect(estadoDeOrden(orden({ payment_status: 'paid' }, [cargo()]))).toEqual({
+      estado: 'pagado',
+      referencia: 'ord_1',
+      montoCents: 210000,
+      moneda: 'MXN',
+      detalle: TARJETA,
+      cobradoEn: PAGADO,
+      codigoFallo: null,
+    });
+  });
+
+  it('devuelta o con contracargo: el cobro sí pasó', () => {
+    for (const s of ['refunded', 'partially_refunded', 'charged_back']) {
+      expect(estadoDeOrden(orden({ payment_status: s }, [cargo()]))).toMatchObject({ estado: 'pagado', cobradoEn: PAGADO });
+    }
+  });
+
+  it('sin cargos es pendiente, diga lo que diga payment_status, salvo vencida o cancelada', () => {
+    expect(estadoDeOrden(orden({ payment_status: 'pending_payment' }))).toMatchObject({ estado: 'pendiente', codigoFallo: null, detalle: null });
+    expect(estadoDeOrden(orden())).toMatchObject({ estado: 'pendiente' });
+    expect(estadoDeOrden(orden({ payment_status: 'expired' }))).toMatchObject({ estado: 'vencido', codigoFallo: null });
+    expect(estadoDeOrden(orden({ payment_status: 'canceled' }))).toMatchObject({ estado: 'fallido', codigoFallo: null });
+    expect(estadoDeOrden(orden({ payment_status: 'voided' }))).toMatchObject({ estado: 'fallido', codigoFallo: null });
+  });
+
+  it('en proceso con un cargo pendiente; con el último rechazado, pendiente con su motivo (el checkout sigue vivo)', () => {
+    expect(estadoDeOrden(orden({ payment_status: 'pending_payment' }, [cargo({ status: 'pending_payment', paid_at: null })]))).toMatchObject({ estado: 'en_proceso', cobradoEn: null });
+    const rechazado = cargo({ id: 'chr_2', status: 'declined', paid_at: null, failure_code: 'insufficient_funds', created_at: 20 });
+    const viejo = cargo({ id: 'chr_0', status: 'declined', paid_at: null, failure_code: 'invalid_cvc', created_at: 10 });
+    expect(estadoDeOrden(orden({ payment_status: 'pending_payment' }, [rechazado, viejo]))).toMatchObject({ estado: 'pendiente', codigoFallo: 'fondos' });
+  });
+
+  it('rechazada: fallido con el motivo del último cargo (tecnico si no trae)', () => {
+    expect(estadoDeOrden(orden({ payment_status: 'declined' }, [cargo({ status: 'declined', paid_at: null, failure_code: 'stolen_card' })]))).toMatchObject({ estado: 'fallido', codigoFallo: 'banco' });
+    expect(estadoDeOrden(orden({ payment_status: 'declined' }, [cargo({ status: 'declined', paid_at: null, failure_code: null })]))).toMatchObject({ estado: 'fallido', codigoFallo: 'tecnico' });
+  });
+
+  it('un estado que no conoce, con cargos, es en_proceso: nunca «no se cobró» sin saberlo (3b §17, caso 11)', () => {
+    expect(estadoDeOrden(orden({ payment_status: 'algo_nuevo' }, [cargo({ status: 'algo_nuevo', paid_at: null })]))).toMatchObject({ estado: 'en_proceso' });
+  });
+
+  // Revisión «Dinero: nunca suponer» del 2026-12-19, hallazgos 3 y 4: Conekta no publica la lista de estados.
+  it('un cargo pagado o en curso con la orden sin pagar es en_proceso, aunque la orden diga vencida o cancelada', () => {
+    const enCurso = cargo({ status: 'pending_confirmation', paid_at: null }); // el ejemplo de docs/order para order.pending_payment
+    expect(estadoDeOrden(orden({ payment_status: 'pending_payment' }, [enCurso]))).toMatchObject({ estado: 'en_proceso' });
+    expect(estadoDeOrden(orden({ payment_status: 'expired' }, [enCurso]))).toMatchObject({ estado: 'en_proceso' });
+    expect(estadoDeOrden(orden({ payment_status: 'canceled' }, [cargo()]))).toMatchObject({ estado: 'en_proceso' }); // `cargo()` viene pagado
+    const rechazado = cargo({ id: 'chr_2', status: 'declined', paid_at: null, failure_code: 'insufficient_funds', created_at: 20 });
+    expect(estadoDeOrden(orden({ payment_status: 'pending_payment' }, [rechazado, cargo({ id: 'chr_1', status: 'pending_confirmation', paid_at: null, created_at: 10 })]))).toMatchObject({ estado: 'en_proceso' });
+  });
+
+  it('sin orden o sin id: no_existe; datos raros no se copian', () => {
+    const nada = { estado: 'no_existe', referencia: null, montoCents: null, moneda: null, detalle: null, cobradoEn: null, codigoFallo: null };
+    expect(estadoDeOrden(null)).toEqual(nada);
+    expect(estadoDeOrden({ object: 'order' })).toEqual(nada);
+    const raro = estadoDeOrden(orden({ payment_status: 'paid', amount: 12.5 }, [cargo({ payment_method: { brand: 'visa', last4: '42', name: 'Ana' }, paid_at: 'ayer' })]));
+    expect(raro).toMatchObject({ montoCents: null, detalle: { marca: 'visa' }, cobradoEn: null });
+  });
+});
+
+describe('avisoDeConekta (investigación, renglón 12)', () => {
+  it('order.paid: cobro.pagado con todo lo del 3a', () => {
+    expect(avisoDeConekta(evento('order.paid', orden({ payment_status: 'paid' }, [cargo()])))).toEqual({
+      eventoId: 'evt_1',
+      tipo: 'cobro.pagado',
+      referencia: 'ord_1',
+      pagoId: PAGO,
+      reembolsoId: null,
+      montoCents: 210000,
+      moneda: 'MXN',
+      detalle: TARJETA,
+      cobradoEn: PAGADO,
+      codigoFallo: null,
+      mueveDinero: true,
+    });
+  });
+
+  it('charge.declined: cobro.rechazado con la orden del cargo y su motivo', () => {
+    expect(avisoDeConekta(evento('charge.declined', cargo({ status: 'declined', paid_at: null, failure_code: 'card_declined' })))).toMatchObject({
+      tipo: 'cobro.rechazado',
+      referencia: 'ord_1',
+      pagoId: null,
+      montoCents: 210000,
+      codigoFallo: 'banco',
+      cobradoEn: null,
+      mueveDinero: true,
+    });
+  });
+
+  it('declinada, cancelada o anulada: cobro.fallido; vencida: cobro.vencido', () => {
+    const declinada = orden({ payment_status: 'declined' }, [cargo({ status: 'declined', paid_at: null, failure_code: 'insufficient_funds' })]);
+    expect(avisoDeConekta(evento('order.declined', declinada))).toMatchObject({ tipo: 'cobro.fallido', pagoId: PAGO, codigoFallo: 'fondos' });
+    expect(avisoDeConekta(evento('order.canceled', orden({ payment_status: 'canceled' })))).toMatchObject({ tipo: 'cobro.fallido', codigoFallo: null });
+    expect(avisoDeConekta(evento('order.voided', orden({ payment_status: 'voided' })))).toMatchObject({ tipo: 'cobro.fallido' });
+    expect(avisoDeConekta(evento('order.expired', orden({ payment_status: 'expired' })))).toMatchObject({ tipo: 'cobro.vencido', referencia: 'ord_1', pagoId: PAGO });
+  });
+
+  it('order.pending_payment: en proceso solo con un cargo pendiente; sin él, no mueve dinero', () => {
+    expect(avisoDeConekta(evento('order.pending_payment', orden({ payment_status: 'pending_payment' }, [cargo({ status: 'pending_payment', paid_at: null })])))).toMatchObject({ tipo: 'cobro.en_proceso', pagoId: PAGO });
+    expect(avisoDeConekta(evento('order.pending_payment', orden({ payment_status: 'pending_payment' })))).toMatchObject({ tipo: 'otro', mueveDinero: false });
+  });
+
+  // Revisión «Dinero: nunca suponer» del 2026-12-19, hallazgos 3 y 7, y pregunta 7.
+  it('en curso con pending_confirmation; los order.* sin caso propio conservan su referencia; pagoId también de external_reference', () => {
+    const enCurso = orden({ payment_status: 'pending_payment' }, [cargo({ status: 'pending_confirmation', paid_at: null })]);
+    expect(avisoDeConekta(evento('order.pending_payment', enCurso))).toMatchObject({ tipo: 'cobro.en_proceso', referencia: 'ord_1' });
+    expect(avisoDeConekta(evento('order.under_fraud_review', enCurso))).toMatchObject({ tipo: 'cobro.en_proceso', referencia: 'ord_1' });
+    expect(avisoDeConekta(evento('order.fraudulent', orden({ payment_status: 'declined' })))).toMatchObject({ tipo: 'otro', mueveDinero: true, referencia: 'ord_1' });
+    expect(avisoDeConekta(evento('order.paid', orden({ payment_status: 'paid', metadata: {}, external_reference: PAGO }, [cargo()])))).toMatchObject({ tipo: 'cobro.pagado', pagoId: PAGO });
+  });
+
+  it('devoluciones desde su panel: reembolso.externo por lo devuelto en ese aviso (decisión 2)', () => {
+    expect(avisoDeConekta(evento('order.refunded', orden({ payment_status: 'refunded', amount_refunded: 210000 }, [cargo()]), { amount_refunded: 0 }))).toMatchObject({ tipo: 'reembolso.externo', referencia: 'ord_1', pagoId: PAGO, montoCents: 210000, reembolsoId: null });
+    expect(avisoDeConekta(evento('order.partially_refunded', orden({ payment_status: 'partially_refunded', amount_refunded: 150000 }, [cargo()]), { amount_refunded: 100000 }))).toMatchObject({ tipo: 'reembolso.externo', montoCents: 50000 });
+    expect(avisoDeConekta(evento('order.partially_refunded', orden({ payment_status: 'partially_refunded', amount_refunded: 50000 }, [cargo()])))).toMatchObject({ montoCents: 50000 });
+  });
+
+  it('contracargos, de la orden o del cargo', () => {
+    expect(avisoDeConekta(evento('order.charged_back', orden({ payment_status: 'charged_back' }, [cargo()])))).toMatchObject({ tipo: 'contracargo', referencia: 'ord_1', montoCents: 210000 });
+    expect(avisoDeConekta(evento('charge.chargeback', cargo({ status: 'charged_back' })))).toMatchObject({ tipo: 'contracargo', referencia: 'ord_1' });
+  });
+
+  it('los que repiten otro aviso no mueven dinero; uno desconocido sí, para que alguien lo revise', () => {
+    for (const t of ['order.created', 'order.updated', 'charge.created', 'charge.paid', 'charge.pending', 'charge.refunded', 'charge.expired', 'charge.canceled']) {
+      expect(avisoDeConekta(evento(t, cargo()))).toMatchObject({ tipo: 'otro', mueveDinero: false });
+    }
+    expect(avisoDeConekta(evento('charge.fraudulent', cargo()))).toMatchObject({ tipo: 'otro', mueveDinero: true });
+    expect(avisoDeConekta(evento('algo.nuevo', {}))).toMatchObject({ tipo: 'otro', mueveDinero: true, referencia: null });
+  });
+
+  it('sin id no se puede guardar; un pago_id que no es uuid no se usa', () => {
+    expect(() => avisoDeConekta({ type: 'order.paid', data: { object: orden() } })).toThrow(FirmaInvalidaError);
+    expect(() => avisoDeConekta('no es un objeto')).toThrow(FirmaInvalidaError);
+    expect(avisoDeConekta(evento('order.paid', orden({ payment_status: 'paid', metadata: { pago_id: 'no-es-uuid' } }, [cargo()])))).toMatchObject({ pagoId: null, referencia: 'ord_1' });
+  });
+});
+
+describe('ORIGENES_CONEKTA (investigación, renglón 10, [C])', () => {
+  it('cinco directivas, solo https, sin terceros que no son la pasarela; img y form vacíos', () => {
+    expect(ORIGENES_CONEKTA).toEqual({
+      // Cardinal es el 3D Secure de la pieza de Conekta: [C], se confirma en Q4a (consola sin bloqueos con la tarjeta 3DS).
+      script: ['https://pay.conekta.com', 'https://assets.conekta.com', 'https://songbird.cardinalcommerce.com'],
+      frame: ['https://pay.conekta.com', 'https://3ds-pay.conekta.com'],
+      connect: ['https://api.conekta.io', 'https://dc.conekta.com', 'https://map.conekta.com'],
+      img: [],
+      form: [],
+    });
+  });
+
+  it('Google Pay no va el 30 (spec 3b §11.3): pay.google.com no se abre en ninguna directiva', () => {
+    expect(Object.values(ORIGENES_CONEKTA).flat()).not.toContain('https://pay.google.com');
+    expect(Object.values(ORIGENES_CONEKTA).flat().every((o) => o.startsWith('https://'))).toBe(true);
+  });
+});

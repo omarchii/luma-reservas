@@ -1,0 +1,215 @@
+import type { MotivoRechazo } from '@/db/schema';
+import { FirmaInvalidaError, type AvisoNormalizado, type DetallePago, type EstadoCobro } from './tipos';
+
+/**
+ * Lo que dice Conekta, traducido a lo que entiende el 3a. Puro: sin red ni base.
+ * Fuentes: research/tecnica/conekta-seccion-12.md, renglones 9 a 12 (developers.conekta.com, consultada 2026-12-17):
+ * - motivos: developers.conekta.com/docs/pruebas-tarjetas (2026-08-03) y /reference/errores (2026-07-27);
+ * - orden, cargos y sus estados: /docs/order (2026-11-26) y /reference/getcharges (horas en segundos Unix);
+ *   `unsuccessfully_paid`: estado del cargo en el componente (investigación, renglón 4, [O]);
+ * - avisos: /docs/order, /docs/charge y /docs/autenticación-webhooks (2026-08-05);
+ * - dominios: no están publicados; salen del código del script oficial [C] (investigación, renglón 10).
+ * Lo que Conekta no escribe se trata del lado seguro (nunca «no se cobró» sin saberlo) y lo confirma Q4a.
+ */
+
+/**
+ * Misma forma que `OrigenesPasarela` de `tipos.ts`, que todavía no existe (la agrega K3). Q2 cambia esta declaración por
+ * el import (plan, «Cambios al contrato (Q1 a F2)», 16).
+ */
+type OrigenesPasarela = { script: string[]; frame: string[]; connect: string[]; img: string[]; form: string[] };
+
+type Obj = Record<string, unknown>;
+const obj = (v: unknown): Obj | null => (v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : null);
+const texto = (v: unknown): string | null => (typeof v === 'string' && v.length > 0 ? v : null);
+const entero = (v: unknown): number | null => (typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : null);
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Conekta da las horas en segundos Unix (getcharges). */
+const hora = (v: unknown): Date | null => {
+  const s = entero(v);
+  return s === null || s === 0 ? null : new Date(s * 1000);
+};
+
+/**
+ * Investigación, renglón 9 (docs/pruebas-tarjetas, 2026-08-03; reference/errores, 2026-07-27). `verificacion` no tiene
+ * código todavía: no se sabe qué da un 3D Secure fallido (lo saca Q4a con 4000000000002925). Lo que no está aquí es `tecnico`.
+ */
+export const MOTIVOS_CONEKTA: Readonly<Record<string, MotivoRechazo>> = Object.freeze({
+  insufficient_funds: 'fondos',
+  card_over_limit: 'fondos',
+  invalid_cvc: 'datos',
+  invalid_expiry_month: 'datos',
+  invalid_expiry_year: 'datos',
+  invalid_expiration_date: 'datos',
+  expired_card: 'vencida',
+  card_declined: 'banco',
+  call_issuer: 'banco',
+  stolen_card: 'banco', // la guía de Conekta pide no decirle a la clienta que es por eso: se ve como `banco` (spec 3b §11.10)
+  suspicious_behaviour: 'banco',
+  suspected_fraud: 'banco',
+  blocked_payment_source: 'banco',
+  attempts_over_limit: 'banco',
+  amount_over_limit: 'banco',
+  processing_error: 'tecnico',
+});
+
+export function motivoDeConekta(codigo: unknown): MotivoRechazo {
+  return typeof codigo === 'string' && Object.hasOwn(MOTIVOS_CONEKTA, codigo) ? MOTIVOS_CONEKTA[codigo] : 'tecnico';
+}
+
+const RECHAZADOS = new Set(['declined', 'unsuccessfully_paid']);
+/**
+ * Estados del cargo que ya no van a cobrar ni a cambiar. Conekta no publica la lista: `docs/order` (2026-11-26) solo trae
+ * ejemplos, y el de `order.pending_payment` dice `pending_confirmation`, no `pending_payment`. Cualquier otro estado, conocido
+ * o no, cuenta como en curso: nunca se dice «no se cobró» sin saberlo (revisión «Dinero: nunca suponer» del 2026-12-19,
+ * hallazgo 3). Q4a, punto 2, anota los estados reales, y la lista oficial va al mensaje para Conekta.
+ */
+const CARGO_FINAL = new Set(['paid', 'declined', 'unsuccessfully_paid', 'canceled', 'expired', 'voided', 'refunded', 'partially_refunded', 'charged_back', 'chargeback']);
+const cargoVivo = (c: Obj) => c.status === 'paid' || !CARGO_FINAL.has(String(c.status));
+const cargoEnCurso = (c: Obj) => !CARGO_FINAL.has(String(c.status));
+const YA_PAGADA = new Set(['paid', 'partially_refunded', 'refunded', 'charged_back']);
+const MUERTA = new Set(['canceled', 'voided', 'declined']);
+
+function cargosDe(orden: Obj): Obj[] {
+  const data = obj(orden.charges)?.data;
+  return Array.isArray(data) ? data.map(obj).filter((c): c is Obj => c !== null) : [];
+}
+/** El cargo más nuevo por `created_at`; sin horas, el primero de la lista (Conekta los da del más nuevo al más viejo). */
+function ultimoDe(cargos: Obj[]): Obj | null {
+  return cargos.reduce<Obj | null>((a, c) => (a === null || (entero(c.created_at) ?? 0) > (entero(a.created_at) ?? 0) ? c : a), null);
+}
+/** La marca y los últimos 4. Nunca el nombre ni la fecha de la tarjeta (spec 3 §2; Conekta no da el número). */
+function detalleDe(cargo: Obj | null): DetallePago | null {
+  const pm = obj(cargo?.payment_method);
+  if (!pm) return null;
+  const d: DetallePago = {};
+  const marca = texto(pm.brand);
+  if (marca) d.marca = marca.toLowerCase();
+  const ultimos = texto(pm.last4);
+  if (ultimos && /^\d{4}$/.test(ultimos)) d.ultimos4 = ultimos;
+  return Object.keys(d).length ? d : null;
+}
+const monedaDe = (v: unknown) => texto(v)?.toUpperCase() ?? null;
+/** Nuestro id del pago: `metadata.pago_id` y, si falta, `external_reference`, que también lleva el id del pago (pregunta 7). */
+const pagoIdDe = (o: Obj | null) => {
+  for (const id of [texto(obj(o?.metadata)?.pago_id), texto(o?.external_reference)]) if (id && UUID.test(id)) return id;
+  return null;
+};
+function motivoDeOrden(cargos: Obj[], status: unknown): MotivoRechazo | null {
+  const ultimo = ultimoDe(cargos);
+  if (ultimo && RECHAZADOS.has(String(ultimo.status))) return motivoDeConekta(ultimo.failure_code);
+  return status === 'declined' ? 'tecnico' : null;
+}
+
+const NO_EXISTE: EstadoCobro = { estado: 'no_existe', referencia: null, montoCents: null, moneda: null, detalle: null, cobradoEn: null, codigoFallo: null };
+
+/**
+ * Una orden de Conekta (`GET /orders/{id}`), como la entiende el 3a. En orden, gana el primero que se cumple:
+ * pagada (también devuelta o con contracargo: el cobro sí pasó) → **un cargo pagado o en curso con la orden sin pagar: en
+ * proceso, aunque la orden diga vencida o cancelada** (si una orden así recibe una autorización tardía, no se sabe:
+ * investigación, renglón 339; revisión «Dinero: nunca suponer», hallazgo 4) → vencida → cancelada, anulada o rechazada → sin cargos
+ * (pendiente: nadie ha intentado pagar) → con el último cargo rechazado (pendiente con su motivo: el checkout sigue vivo)
+ * → cualquier otra cosa con cargos (en proceso: nunca se dice «no se cobró» sin saberlo).
+ * **Todo depende de que `GET /orders/{id}` traiga `charges.data`** (revisión, hallazgo 22; la investigación lo cita de
+ * getcharges, no de la orden). Q4a lo anota en su prueba de contrato y consulta una orden a media verificación del banco,
+ * que debe dar `en_proceso`. Si los cargos no vienen dentro de la orden, Q2 suma la consulta de los cargos de esa orden
+ * (getcharges) antes de traducir, con su prueba, y Q4a se repite: sin eso, una orden en verificación saldría `pendiente`,
+ * el reloj no esperaría (`reloj.ts:86`) y el pago entraría tarde y sin `cobradoEn`.
+ */
+export function estadoDeOrden(orden: unknown): EstadoCobro {
+  const o = obj(orden);
+  const referencia = texto(o?.id);
+  if (!o || !referencia) return { ...NO_EXISTE };
+  const cargos = cargosDe(o);
+  const status = o.payment_status;
+  const pagado = cargos.find((c) => c.status === 'paid') ?? null;
+  const ultimo = ultimoDe(cargos);
+  const base = { referencia, montoCents: entero(o.amount), moneda: monedaDe(o.currency), detalle: null, cobradoEn: null, codigoFallo: null };
+  if (YA_PAGADA.has(String(status))) return { ...base, estado: 'pagado', detalle: detalleDe(pagado ?? ultimo), cobradoEn: hora(pagado?.paid_at) };
+  const vivo = cargos.find(cargoVivo);
+  if (vivo) return { ...base, estado: 'en_proceso', detalle: detalleDe(vivo) };
+  if (status === 'expired') return { ...base, estado: 'vencido' };
+  if (MUERTA.has(String(status))) return { ...base, estado: 'fallido', detalle: detalleDe(ultimo), codigoFallo: motivoDeOrden(cargos, status) };
+  if (cargos.length === 0) return { ...base, estado: 'pendiente' };
+  if (ultimo && RECHAZADOS.has(String(ultimo.status))) return { ...base, estado: 'pendiente', detalle: detalleDe(ultimo), codigoFallo: motivoDeConekta(ultimo.failure_code) };
+  return { ...base, estado: 'en_proceso', detalle: detalleDe(ultimo) };
+}
+
+/**
+ * Avisos que repiten lo que ya dice otro (el de la orden) y no mueven dinero por sí mismos. Los nombres de los eventos
+ * salen de docs/order y docs/charge (investigación, renglón 12); su orden de llegada no está escrito, así que cada uno
+ * se traduce solo, sin depender de otro.
+ */
+const SIN_DINERO = new Set(['order.created', 'order.updated', 'charge.created', 'charge.paid', 'charge.pending', 'charge.refunded', 'charge.expired', 'charge.canceled']);
+
+/**
+ * Un evento del aviso de Conekta (`{ id, type, livemode, data: { object, previous_attributes } }`), como un aviso del 3a.
+ * Sin `id` no se puede guardar ni reconocer repetido: FirmaInvalidaError (400), como el simulado.
+ */
+export function avisoDeConekta(evento: unknown): AvisoNormalizado {
+  const e = obj(evento);
+  const eventoId = texto(e?.id);
+  if (!e || !eventoId) throw new FirmaInvalidaError('El aviso de Conekta no trae id');
+  const tipo = texto(e.type) ?? '';
+  const data = obj(e.data);
+  const dato = obj(data?.object);
+  const previo = obj(data?.previous_attributes);
+  const aviso: AvisoNormalizado = { eventoId, tipo: 'otro', referencia: null, pagoId: null, reembolsoId: null, montoCents: null, moneda: null, detalle: null, cobradoEn: null, codigoFallo: null, mueveDinero: true };
+  if (!dato) return aviso;
+
+  if (tipo.startsWith('order.')) {
+    const cargos = cargosDe(dato);
+    const deOrden = { ...aviso, referencia: texto(dato.id), pagoId: pagoIdDe(dato), montoCents: entero(dato.amount), moneda: monedaDe(dato.currency) };
+    switch (tipo) {
+      case 'order.paid': {
+        const pagado = cargos.find((c) => c.status === 'paid') ?? ultimoDe(cargos);
+        return { ...deOrden, tipo: 'cobro.pagado', detalle: detalleDe(pagado), cobradoEn: hora(pagado?.paid_at) };
+      }
+      case 'order.pending_payment':
+      case 'order.under_fraud_review': // docs/order (2026-11-26) lo nombra; la investigación no (hallazgo 7)
+        return cargos.some(cargoEnCurso) ? { ...deOrden, tipo: 'cobro.en_proceso' } : { ...deOrden, mueveDinero: false };
+      case 'order.declined':
+      case 'order.canceled':
+      case 'order.voided':
+        return { ...deOrden, tipo: 'cobro.fallido', detalle: detalleDe(ultimoDe(cargos)), codigoFallo: motivoDeOrden(cargos, dato.payment_status) };
+      case 'order.expired':
+        return { ...deOrden, tipo: 'cobro.vencido' };
+      case 'order.refunded':
+      case 'order.partially_refunded': {
+        // Lo devuelto en ESTE aviso = el total devuelto menos el de antes. `previous_attributes.amount_refunded` no lo
+        // menciona la investigación (revisión, hallazgo 46): Q4a lo mira con dos devoluciones parciales (punto 10). Si no
+        // viene, cada aviso cuenta el total y queda «no cuadra» en «Por revisar» (`aplicar.ts:81-84`): daño bajo, nada
+        // se mueve solo.
+        const total = entero(dato.amount_refunded);
+        const antes = entero(previo?.amount_refunded) ?? 0;
+        return { ...deOrden, tipo: 'reembolso.externo', montoCents: total === null || total < antes ? null : total - antes };
+      }
+      case 'order.charged_back':
+        return { ...deOrden, tipo: 'contracargo' };
+    }
+    // Todo otro `order.*` (`order.fraudulent`, `order.pre_authorized` u otro nuevo) conserva su referencia: «Por revisar» sabe
+    // de qué orden es (hallazgo 7). Los que solo repiten otro aviso no mueven dinero.
+    return SIN_DINERO.has(tipo) ? { ...deOrden, mueveDinero: false } : deOrden;
+  }
+  const deCargo = { ...aviso, referencia: texto(dato.order_id), pagoId: pagoIdDe(dato), montoCents: entero(dato.amount), moneda: monedaDe(dato.currency) };
+  if (tipo === 'charge.declined') return { ...deCargo, tipo: 'cobro.rechazado', detalle: detalleDe(dato), codigoFallo: motivoDeConekta(dato.failure_code) };
+  if (tipo === 'charge.chargeback') return { ...deCargo, tipo: 'contracargo' };
+  if (SIN_DINERO.has(tipo)) return { ...aviso, mueveDinero: false };
+  return aviso;
+}
+
+/**
+ * Los dominios que carga la pieza embebida, por directiva (spec 3b §11.4). Salen del código del script oficial
+ * (investigación, renglón 10, [C]): no hay lista publicada. Q4a los ajusta con la consola del navegador. Los terceros que
+ * el script también llama (Datadog, Statsig, openfpcdn, fonts.gstatic.com) se suman aquí, cada uno en su directiva, si la
+ * pieza los necesita para cobrar: respuesta del usuario a la pregunta 4 (2026-12-19); Q4a y Q4b anotan cuáles. Solo
+ * valen en `/compra/*`: N4 abre la CSP solo ahí. Tampoco `pay.google.com`: Google
+ * Pay no va el 30 (revisión, hallazgo 21). `songbird.cardinalcommerce.com` es el 3D Secure de la pieza: [C], Q4a lo
+ * confirma con la tarjeta de 3D Secure.
+ */
+export const ORIGENES_CONEKTA: OrigenesPasarela = {
+  script: ['https://pay.conekta.com', 'https://assets.conekta.com', 'https://songbird.cardinalcommerce.com'],
+  frame: ['https://pay.conekta.com', 'https://3ds-pay.conekta.com'],
+  connect: ['https://api.conekta.io', 'https://dc.conekta.com', 'https://map.conekta.com'],
+  img: [],
+  form: [],
+};
