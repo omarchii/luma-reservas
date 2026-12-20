@@ -133,7 +133,11 @@ export async function datosDelInicio(
 
   const natalia = await alumna('natalia', 'Natalia', '8');
   const conTiempo = (hora: string) => studioInstant(hoy, hora).getTime() - ahora.getTime() > 90 * 60_000;
-  const deNoche = ['19:30', '21:30', '22:30'].find(conTiempo);
+  // Otras partes de la preparación ya pusieron clases a 2 horas de «ahora» (a las 20:30, justo a las 22:30): se toma la primera hora libre.
+  let deNoche: string | undefined;
+  for (const hora of ['19:30', '21:30', '22:30']) {
+    if (conTiempo(hora) && (await libre(hoy, hora))) { deNoche = hora; break; }
+  }
   const cancelada = { dia: deNoche ? hoy : manana, hora: deNoche ?? '19:30' };
   const canceladaId = await clase(cancelada.dia, cancelada.hora, andrea);
   await book(db, { kind: 'alumna', id: natalia.id }, { studentId: natalia.id, classId: canceladaId }, ahora);
