@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { Forma } from '@/components/panel/forma';
 import { BotonesHoja, CambiaEncabezado, CuerpoHojaD33, HojaD33, Pie, useHojaAbierta } from '@/components/panel/hoja-d33';
 import { avisarListo } from '@/components/panel/listo';
+import { RenglonEnPago } from '@/components/panel/renglon-en-pago';
 import { NoSeLeyo } from '@/components/panel/no-se-leyo';
 import { useLectura } from '@/components/panel/use-lectura';
 import { Button } from '@/components/ui/button';
@@ -14,7 +15,8 @@ import type { ActionResult } from '@/lib/action-result';
 import { laHora, timeLabel } from '@/lib/booking/time';
 import { CURVA_UI } from '@/lib/curva';
 import type { CoachesDeLaClase } from '@/lib/equipo/coaches-clase';
-import type { ClaseEquipo } from '@/lib/equipo/dia';
+import type { ClaseEquipo, LugarEnPago } from '@/lib/equipo/dia';
+import type { ParaMover } from '@/lib/equipo/para-mover';
 import { textoDa } from '@/lib/panel/clases/agregar';
 import { APOYO_MOVER, apoyoCoach, noTieneCuenta } from '@/lib/panel/clases/apoyo';
 import { alumnasConLugar } from '@/lib/panel/clases/cancelar-clase';
@@ -88,10 +90,14 @@ function useAtras(open: boolean, vieja: boolean) {
   return atras;
 }
 
-function HojaHora({ hoja, open, onOpenChange }: Hoja) {
+/**
+ * «Mover la clase». `leer`: lo que pide al abrir (`paraMoverAction`); el muestrario pone uno de prueba, con la escena del
+ * dibujo y sin servidor.
+ */
+export function HojaHora({ hoja, open, onOpenChange, leer = paraMoverAction }: Hoja & { leer?: (classId: string) => Promise<ActionResult<ParaMover>> }) {
   const [intento, setIntento] = useState(0);
   // Sin `open` en la clave: cada apertura nace de nuevo (`key={vez}`, `hojas.tsx`) y, al cerrar, baja con lo que tenía.
-  const lectura = useLectura(`${hoja.clase.id}|${intento}`, () => paraMoverAction(hoja.clase.id));
+  const lectura = useLectura(`${hoja.clase.id}|${intento}`, () => leer(hoja.clase.id));
   const cerrar = () => onOpenChange(false);
   const leida = lectura?.tipo === 'lista' ? lectura.datos.delDia.find((x) => x.id === hoja.clase.id) : undefined;
   const c = leida ?? hoja.clase;
@@ -127,6 +133,7 @@ function HojaHora({ hoja, open, onOpenChange }: Hoja) {
           sinCuenta={lectura.datos.sinCuenta}
           cierraMinutos={lectura.datos.cierraMinutos}
           avisan={lectura.datos.avisara.alumnas + lectura.datos.avisara.enEspera}
+          enPago={lectura.datos.lugaresEnPago}
           atras={atras}
           cerrar={cerrar}
         />
@@ -222,8 +229,11 @@ function useGuardar(atras: LoDeAtras, cerrar: () => void) {
   return { error, guardando, guardar, alElegir };
 }
 
-/** `avisan`: a cuántas les llega el aviso si se mueve (las que tienen lugar y la fila, `paraMover`). */
-type ParaElegir = { delDia: ClaseEquipo[]; sinCuenta: boolean; cierraMinutos: number; avisan: number; atras: LoDeAtras; cerrar: () => void };
+/**
+ * `avisan`: a cuántas les llega el aviso si se mueve (las que tienen lugar y la fila, `paraMover`). `enPago`: los lugares
+ * apartados mientras pagan, que se sueltan al mover (`ParaMover.lugaresEnPago`).
+ */
+type ParaElegir = { delDia: ClaseEquipo[]; sinCuenta: boolean; cierraMinutos: number; avisan: number; enPago?: LugarEnPago[]; atras: LoDeAtras; cerrar: () => void };
 
 function Mover({ clase, bajoTitulo, ...resto }: ParaElegir & { clase: ClaseEquipo | undefined; bajoTitulo: string }) {
   const { atras, cerrar } = resto;
@@ -249,7 +259,7 @@ function Mover({ clase, bajoTitulo, ...resto }: ParaElegir & { clase: ClaseEquip
  * pasaron o ya cerraron su reserva y las que tienen clase. Un solo renglón de apoyo: el error va en su lugar; si no, que la
  * coach no tiene cuenta (no le llega el aviso); si no, el de siempre. Exportada para sus pruebas.
  */
-export function ElegirHora({ clase: c, delDia, sinCuenta, cierraMinutos, avisan, ahora, atras, cerrar }: ParaElegir & { clase: ClaseEquipo; ahora: Date }) {
+export function ElegirHora({ clase: c, delDia, sinCuenta, cierraMinutos, avisan, enPago = [], ahora, atras, cerrar }: ParaElegir & { clase: ClaseEquipo; ahora: Date }) {
   const { ventana } = useContextoDeClases();
   const quieta = useReducedMotion();
   const [tomadas, setTomadas] = useState<ReadonlySet<string>>(() => new Set());
@@ -376,6 +386,15 @@ export function ElegirHora({ clase: c, delDia, sinCuenta, cierraMinutos, avisan,
       </div>
       <Etiqueta>Hora nueva</Etiqueta>
       <TiraDeHoras horas={horas} elegida={hora} alElegir={elegir} etiqueta="Hora nueva" centro={c.time} quieta={guardando} />
+      {/* Entre lo afectado, antes de a quiénes les llega el aviso: un renglón por cada lugar apartado mientras pagan, con la
+          forma del salón (respuesta 3 del usuario, ELECCIONES-COMPRA.md; T7), en tarjeta como la de la hora. */}
+      {enPago.length > 0 ? (
+        <ul className="flex flex-col gap-2.5">
+          {enPago.map((p) => (
+            <RenglonEnPago key={p.alumna.id} nombre={p.alumna.nombre} hasta={p.hasta} forma="tarjeta" />
+          ))}
+        </ul>
+      ) : null}
     </CuerpoHojaD33>
     </>
   );

@@ -267,11 +267,12 @@ describe('quién lo ve', () => {
     expect('enPago' in c.lugares.find((l) => l.reformer.id === R(1))!).toBe(false);
   });
 
-  it('mover la clase cuenta los lugares en pago; sin ellos, el campo no está', async () => {
+  it('mover la clase da los lugares en pago con nombre y hora (T7); sin ellos, el campo no está', async () => {
     const e = await makeEquipo(db, 'duena');
     expect('lugaresEnPago' in (await paraMover(db, e, clase, NOW))).toBe(false);
-    await apartar(await compradora('Ana'), R(0));
-    expect((await paraMover(db, e, clase, NOW)).lugaresEnPago).toBe(1);
+    const ana = await compradora('Ana');
+    const h = await apartar(ana, R(0));
+    expect((await paraMover(db, e, clase, NOW)).lugaresEnPago).toEqual([{ alumna: { id: ana.studentId, nombre: 'Ana' }, hasta: (await lugarDe(h.id)).expiresAt }]);
   });
 
   it('ella ve su lugar en pago en el horario, en su clase y en la lista de espera', async () => {

@@ -8,12 +8,13 @@ import { BoletoClase } from '@/components/panel/boleto-clase';
 import { FiguraLugares } from '@/components/panel/figura-lugares';
 import { BotonesHoja, CambiaEncabezado, CuerpoHojaD33, HojaD33, NumeroGrande, NumerosGrandes, Pie, useHojaAbierta } from '@/components/panel/hoja-d33';
 import { avisarListo } from '@/components/panel/listo';
+import { RenglonEnPago } from '@/components/panel/renglon-en-pago';
 import { Button } from '@/components/ui/button';
 import { laHora } from '@/lib/booking/time';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
 import { alumnasConLugar, errorAlCancelarClase, noSeCancelo, textoAvisamos, textoListoCancelarClase, yaEstabaCancelada } from '@/lib/panel/clases/cancelar-clase';
 import { dejaVieja, intentar } from '@/lib/panel/clases/textos';
-import { lugaresDeClase } from '@/lib/panel/lugares';
+import { lugaresDeClase, tomadosDe } from '@/lib/panel/lugares';
 import { diaDeLaClase } from '@/lib/panel/reservar';
 import { cancelarClaseAction } from './actions';
 import { useContextoDeClases, type PropsDeHoja } from './contexto';
@@ -35,7 +36,10 @@ export function HojaCancelarClase({ hoja, open, onOpenChange }: PropsDeHoja<'can
   );
 }
 
-/** El boleto de la clase en las preguntas de cancelar (la clase y, desde el Inicio, la reserva): día, hora, coach y lugares. */
+/**
+ * El boleto de la clase en las preguntas de cancelar (la clase y, desde el Inicio, la reserva): día, hora, coach y lugares.
+ * Los apartados mientras pagan cuentan como tomados, como en toda la pantalla (`tomadosDe`, H8).
+ */
 export function BoletoDeCancelar({ clase: c, hoy }: { clase: ClaseEquipo; hoy: string }) {
   return (
     <BoletoClase
@@ -45,7 +49,7 @@ export function BoletoDeCancelar({ clase: c, hoy }: { clase: ClaseEquipo; hoy: s
       detalle={
         <>
           <FiguraLugares lugares={lugaresDeClase(c, null, c.localDate === hoy)} etiqueta={`Clase de ${laHora(c.time)}`} />
-          con {c.coach.short} · {c.ocupados} de {c.lugares.length}
+          con {c.coach.short} · {tomadosDe(c)} de {c.lugares.length}
         </>
       }
     />
@@ -81,6 +85,8 @@ export function CancelarClase({
   const n = alumnasConLugar(c);
   const { avisadas, regresan } = c.siSeCancela ?? { avisadas: [], regresan: 0 };
   const avisamos = textoAvisamos(n, avisadas.length);
+  // Los lugares apartados mientras pagan (H8), en el orden de sus reformers: se sueltan al cancelar (`clase_cancelada`).
+  const enPago = c.lugares.flatMap((l) => (l.enPago && !l.reserva ? [{ id: l.reformer.id, ...l.enPago }] : []));
   const [escribir, setEscribir] = useState(false);
   const [mensaje, setMensaje] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -187,6 +193,15 @@ export function CancelarClase({
                 dice quién es (duda 37, contestada por el usuario). */}
             {regresan > 0 ? <NumeroGrande valor={regresan} etiqueta={regresan === 1 ? 'reserva se le regresa' : 'reservas se les regresan'} icono={<RefreshCw />} /> : null}
           </NumerosGrandes>
+        ) : null}
+        {/* Bajo los números, un renglón por cada lugar apartado mientras pagan, con la forma del salón (respuesta 3 del usuario,
+            ELECCIONES-COMPRA.md; T7): en tarjeta, como los números. Los números siguen contando reservas. */}
+        {enPago.length > 0 ? (
+          <ul className="flex flex-col gap-2.5">
+            {enPago.map((p) => (
+              <RenglonEnPago key={p.id} nombre={p.alumna.nombre} hasta={p.hasta} forma="tarjeta" />
+            ))}
+          </ul>
         ) : null}
       </CuerpoHojaD33>
     </>

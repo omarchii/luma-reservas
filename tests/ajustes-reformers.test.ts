@@ -38,6 +38,7 @@ const lista = (pasan: number, noCaben: FilaNoCabe[], o: { lugares?: number; ilim
   ilimitadas: o.ilimitadas ?? 0,
   lugares: o.lugares ?? 4,
   noCaben,
+  apartadosFuera: [],
   visto: 'v',
 });
 const fila = (i: number): FilaNoCabe => ({ bookingId: `x${i}`, cuando: 'Sáb 12 dic · 9:00 AM', alumna: null });
@@ -75,6 +76,7 @@ describe('los reformers (C3)', () => {
         { icono: 'users', valor: 4, etiqueta: 'lugares por clase' },
       ],
       filas: [],
+      apartados: [],
       apoyo: { icono: 'chat', texto: 'Las pasamos a otro reformer y les avisamos.' },
       boton: 'Sí, sacarlo de uso',
     });
@@ -108,6 +110,7 @@ describe('los reformers (C3)', () => {
         { icono: 'cancela', valor: 1, etiqueta: 'se cancela' },
       ],
       filas: [HOY],
+      apartados: [],
       apoyo: { icono: 'chat', texto: 'Le avisamos y se le regresa la clase.' },
       boton: 'Sí, sacarlo y cancelar 1',
     });
@@ -126,6 +129,14 @@ describe('los reformers (C3)', () => {
     // Los dos números se ven siempre, aunque uno sea 0.
     const cero = estadoHojaSacar(4, lista(0, [HOY]));
     expect(cero.tipo === 'lista' && cero.numeros.map((n) => `${n.valor} ${n.etiqueta}`)).toEqual(['0 pasan a otro reformer', '1 se cancela']);
+  });
+
+  it('la hoja: los apartados mientras pagan que no caben van al final de la lista; ni los números ni el botón los cuentan (T7)', () => {
+    const apartado = { id: 'h1', alumna: 'Sofía Martínez', cuando: 'Hoy · 9:00 AM', hasta: new Date('2026-12-09T15:02:00Z') };
+    const sin = estadoHojaSacar(4, lista(2, [HOY]));
+    const con = estadoHojaSacar(4, { ...lista(2, [HOY]), apartadosFuera: [apartado] });
+    expect(con.tipo === 'lista' && con.apartados).toEqual([apartado]);
+    expect(con.tipo === 'lista' && sin.tipo === 'lista' && [con.numeros, con.apoyo, con.boton, con.filas]).toEqual([sin.numeros, sin.apoyo, sin.boton, sin.filas]);
   });
 
   it('la hoja: las que se cancelan tienen Ilimitado (no se les regresa clase)', () => {

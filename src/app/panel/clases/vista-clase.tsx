@@ -11,11 +11,12 @@ import { Pista } from '@/components/kit/pista';
 import { Sheet } from '@/components/kit/sheet';
 import { Forma } from '@/components/panel/forma';
 import { FotoDeCoach } from '@/components/panel/foto-coach';
+import { RenglonEnPago } from '@/components/panel/renglon-en-pago';
 import { Pie } from '@/components/panel/hoja-d33';
 import { FOCO_HIJA } from '@/components/shell/hija-abierta';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { laHora, studioTime, timeLabel } from '@/lib/booking/time';
+import { laHora, timeLabel } from '@/lib/booking/time';
 import type { ClaseEquipo, LugarEquipo, ReservaEquipo } from '@/lib/equipo/dia';
 import { NETWORK_ERROR } from '@/lib/messages';
 import { abreLlegoSinReserva, cortarNota, cuandoEmpieza, largoDeNota, marcaDe, nombreCorto, notaCambiada, quienNoSeEntero, senasDe, textoDeSalud, vienenAlumnas } from '@/lib/panel/clases/clase';
@@ -561,33 +562,6 @@ function Lugar({ lugar: l, marca, brinca }: { lugar: LugarEquipo; marca: Marca; 
     >
       {l.reserva ? inicial(l.reserva.alumna.name) : undefined}
     </i>
-  );
-}
-
-/**
- * El lugar apartado mientras una alumna paga en línea (`d-al p16-ap`, p16.css:50-60; DIBUJO-q.md §4.12): la misma tarjeta que
- * una alumna, al final de la lista. En vez de su inicial, el círculo punteado de 40 con el cronómetro de 20 en tierra; su
- * nombre completo y «Apartado mientras paga»; a la derecha, hasta qué hora. No se toca: no es botón ni liga. El tiempo no
- * corre: se dice con la hora.
- */
-function RenglonEnPago({ nombre, hasta }: { nombre: string; hasta: Date }) {
-  return (
-    <li
-      data-lugar="pago"
-      className="flex min-h-16 flex-nowrap items-center gap-3 rounded-[1.375rem] bg-surface py-2 pr-3 pl-1.5 shadow-card lg:rounded-none lg:border-t lg:border-line lg:bg-transparent lg:px-0 lg:shadow-none"
-    >
-      <span aria-hidden className="ml-1.5 grid size-10 shrink-0 place-items-center rounded-full border-[1.5px] border-dashed border-line-2 text-em lg:ml-0">
-        <Timer className="size-5" strokeWidth={1.8} />
-      </span>
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5 text-left leading-[1.3] wrap-anywhere">
-        <b className="text-base font-medium">{nombre}</b>
-        <em className="text-[0.875rem] text-pretty text-muted-ink not-italic">Apartado mientras paga</em>
-      </span>
-      <span className="flex shrink-0 flex-col items-end gap-px text-right leading-[1.3]">
-        <em className="text-[0.8125rem] text-muted-ink not-italic">hasta las</em>
-        <b className="text-[0.9375rem] font-medium whitespace-nowrap">{timeLabel(studioTime(hasta))}</b>
-      </span>
-    </li>
   );
 }
 
