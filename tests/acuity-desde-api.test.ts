@@ -266,12 +266,53 @@ describe('lo que la revisión pidió exigir', () => {
 
   it('un pedido que no existe da aviso y comprado_el vacío', async () => {
     const r = await con({
-      ordenes: () => {
-        throw new NoEncontradoAcuity('/orders/9001');
+      certificados: [...CERTIFICADOS, { ...CERTIFICADOS[0], certificate: 'P-2', orderID: 9002 }],
+      ordenes: (id) => {
+        if (id === '9002') throw new NoEncontradoAcuity('/orders/9002');
+        return ORDENES[id];
       },
     });
-    expect(r.paquetes[0].comprado_el).toBe('');
-    expect(r.avisos.join('\n')).toMatch(/P-1/);
+    expect(r.paquetes[0].comprado_el).toBe('2026-12-01');
+    expect(r.paquetes[2].comprado_el).toBe('');
+    expect(r.avisos.join('\n')).toContain('El pedido 9002 no existe en Acuity (código P-2)');
+  });
+
+  it('si todos los pedidos dan 404, la ruta no existe: se detiene', async () => {
+    const p = con({
+      ordenes: (id) => {
+        throw new NoEncontradoAcuity(`/orders/${id}`);
+      },
+    });
+    await expect(p).rejects.toThrow(/no existe o no responde/);
+  });
+
+  it('un 500 en un pedido o un 404 en /certificates detienen todo', async () => {
+    const quinientos = con({
+      ordenes: () => {
+        throw new ErrorAcuity(['Acuity contestó 500 en /orders/9001.']);
+      },
+    });
+    await expect(quinientos).rejects.toThrow(/500/);
+    const base = cliente();
+    const sinCodigos: ClienteAcuity = {
+      async get(p, q) {
+        if (p === '/certificates') throw new NoEncontradoAcuity('/certificates');
+        return base.get(p, q);
+      },
+    };
+    await expect(sacar(sinCodigos)).rejects.toBeInstanceOf(NoEncontradoAcuity);
+  });
+
+  it('remainingCounts vacío es como null; un arreglo con datos se detiene', async () => {
+    for (const vacio of [{}, []]) {
+      const r = await con({ certificados: cert({ remainingCounts: vacio }) });
+      expect(r.paquetes[0].restantes).toBe('0');
+      expect(r.avisos.join('\n')).toContain('El código P-1 no trae clases contadas');
+    }
+    const ilim = await con({ certificados: [{ ...CERTIFICADOS[1], remainingCounts: {} }] });
+    expect(ilim.paquetes[0].restantes).toBe('ilimitado');
+    expect(ilim.avisos.join('\n')).not.toContain('no trae clases contadas');
+    await expect(con({ certificados: cert({ remainingCounts: [5] }) })).rejects.toThrow(/P-1/);
   });
 
   it('sin datetimeCreated usa el día de dateCreated y avisa', async () => {
@@ -310,5 +351,15 @@ describe('lo que la revisión pidió exigir', () => {
     };
     const r = await sacar(doble, '2027-01-20');
     expect(r.reservas).toHaveLength(1);
+  });
+});
+
+describe('el cliente con un 404', () => {
+  it('lo convierte en NoEncontradoAcuity', async () => {
+    const cliente = crearClienteAcuity({
+      userId: 'u1', apiKey: 'k1', esperar: async () => {},
+      fetch: async () => new Response('{}', { status: 404 }),
+    });
+    await expect(cliente.get('/orders/1', {})).rejects.toBeInstanceOf(NoEncontradoAcuity);
   });
 });

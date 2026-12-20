@@ -139,19 +139,34 @@ export async function sacarDelApi(cliente: ClienteAcuity, corte: string, hasta: 
   // comprado_el: la hora del pedido de cada código. La referencia de /orders solo documenta `max`, así que se pide
   // cada pedido por su id.
   const ordenes: Record<string, unknown> = {};
-  for (const id of new Set(certificados.map((c) => c.orderID).filter((id): id is number => id != null))) {
+  const idsPedidos = [...new Set(certificados.map((c) => c.orderID).filter((id): id is number => id != null))];
+  const perdidos: number[] = [];
+  for (const id of idsPedidos) {
     try {
       ordenes[id] = await cliente.get(`/orders/${id}`, {});
     } catch (e) {
       if (!(e instanceof NoEncontradoAcuity)) throw e;
-      avisos.push(`El pedido ${id} no existe en Acuity: su código va sin fecha de compra.`);
+      perdidos.push(id);
     }
+  }
+  if (perdidos.length > 0 && perdidos.length === idsPedidos.length) {
+    throw new ErrorAcuity([`Ningún pedido se encontró (${perdidos.length}): la ruta /orders/{id} no existe o no responde.`]);
+  }
+  for (const id of perdidos) {
+    const codigos = certificados.filter((c) => c.orderID === id).map((c) => c.certificate);
+    avisos.push(`El pedido ${id} no existe en Acuity (${codigos.length === 1 ? 'código' : 'códigos'} ${codigos.join(', ')}): va sin fecha de compra.`);
   }
 
   const paquetes: FilaPaquete[] = certificados.map((c) => {
     const producto = (c.productID != null && nombreProducto.get(c.productID)) || '';
     if (!producto) avisos.push(`El código ${c.certificate} no trae un producto conocido (productID ${c.productID ?? 'vacío'}).`);
-    const conteos = Object.entries(c.remainingCounts ?? {});
+    const rc: unknown = c.remainingCounts;
+    const esObjeto = typeof rc === 'object' && rc !== null && !Array.isArray(rc);
+    const vacio = rc == null || (Array.isArray(rc) && rc.length === 0) || (esObjeto && Object.keys(rc).length === 0);
+    if (!vacio && !esObjeto) {
+      errores.push(`El código ${c.certificate} trae los saldos en una forma que no se entiende: «${JSON.stringify(rc)}»`);
+    }
+    const conteos = esObjeto ? Object.entries(rc as Record<string, number>) : [];
     const ids = new Set([...(c.appointmentTypeIDs ?? []).map(String), ...conteos.map(([id]) => id)]);
     const grupo = [...ids].map((id) => nombreTipo.get(id) ?? `tipo ${id}`).filter((n) => deGrupo.has(n));
     let suma = 0;
@@ -168,7 +183,7 @@ export async function sacarDelApi(cliente: ClienteAcuity, corte: string, hasta: 
       }
       else if (n > 0) avisos.push(`El código ${c.certificate} tiene ${n} en «${nombre}», que no es de grupo: no se sumó.`);
     }
-    if (c.type === 'minutes' || (c.remainingCounts == null && !ilimitados.has(producto))) {
+    if (c.type === 'minutes' || (vacio && !ilimitados.has(producto))) {
       avisos.push(`El código ${c.certificate} no trae clases contadas (tipo ${c.type ?? 'vacío'}): revisar su saldo a mano.`);
     }
     if (tiposConSaldo > 1) {
