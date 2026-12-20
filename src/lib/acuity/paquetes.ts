@@ -5,9 +5,10 @@ import type { DatosAcuity, Decision, MapaPaquete, PaqueteAcuity, Pendiente, Rese
 
 /**
  * Qué paquete de Acuity se trae, a quién, con cuántas clases y con qué fechas (spec §7.1 a §7.3, con la §16: R2 a
- * R7, R9, R12 y R23). Función pura: no lee la base ni depende del orden de los renglones. Recibe los correos ya
- * limpios (T4, `aplicarCorreosDecididos`) y `alias` (correo de Acuity → correo que queda, de `juntarCuentas`); la
- * llama `armarPlan` dos veces: con `alias` vacío, solo para sacar `conAlgo`, y luego con el de verdad.
+ * R7, R9, R12 y R23; el vencido con reservas desde el corte, con la decisión del usuario del 2026-12-20). Función
+ * pura: no lee la base ni depende del orden de los renglones. Recibe los correos ya limpios (T4,
+ * `aplicarCorreosDecididos`) y `alias` (correo de Acuity → correo que queda, de `juntarCuentas`); la llama `armarPlan`
+ * dos veces: con `alias` vacío, solo para sacar `conAlgo`, y luego con el de verdad.
  */
 
 /** [ABIERTO-4]: Acuity descuenta la clase al reservar (lo que dice su ayuda). Con `false`, se le dan solo `R`. */
@@ -16,7 +17,7 @@ export const ACUITY_DESCUENTA_AL_RESERVAR = true;
 export type TipoLuma = { id: string; key: string; name: string; classes: number | null; validityDays: number; isTrial: boolean };
 export type PaquetePlan = {
   codigo: string; correo: string; tipo: TipoLuma; nombre: string;
-  restantes: number | null; // R; null = Ilimitado
+  restantes: number | null; // R; null = Ilimitado; 0 si venció antes del corte (su R de Acuity no cuenta)
   reservasDesdeCorte: number; // N
   yaPaso: number; // R3: las que ya pasaron al aplicar; T5 lo deja en 0 y T7 lo resta de `clases`
   clases: number | null; // R + N − yaPaso (o R), null en Ilimitado
@@ -100,11 +101,10 @@ export function planearPaquetes(
     const fueraPorque = (correo: string, motivo: string) =>
       fuera.push({ codigo: p.codigo, correo, producto: p.producto, restantes: restantesTexto(p.restantes), motivo });
 
-    if (p.venceEl !== null && p.venceEl < corte) {
-      // Vencido: no se trae. Si alguien reserva con él desde C, el informe dice por qué (su reserva: codigo_no_traido).
-      if (n > 0) fueraPorque(comprador, `Venció el ${diaDeMes(p.venceEl)}, antes del corte`);
-      continue;
-    }
+    // Vencido antes del corte (decisión del usuario del 2026-12-20, en lugar de R5): sin reservas desde C no se trae; con
+    // ellas, Acuity las aceptó y el estudio las respeta (§7.2): se trae solo para esas N, como cualquier paquete.
+    const vencido = p.venceEl !== null && p.venceEl < corte;
+    if (vencido && n === 0) continue;
     if (p.restantes !== 'ilimitado' && p.restantes <= 0 && n === 0) continue; // nada que traer
 
     const mapa = mapaPorProducto.get(p.producto);
@@ -173,14 +173,15 @@ export function planearPaquetes(
       continue;
     }
 
-    // La cuenta (§7.2). R = sus restantes; N = sus citas de grupo desde C con ese código, de quien sea.
-    const restantes = p.restantes === 'ilimitado' ? null : p.restantes;
-    if (restantes === 0 && !opciones.descuentaAlReservar) {
+    // La cuenta (§7.2). R = sus restantes; N = sus citas de grupo desde C con ese código, de quien sea. Del vencido, el R
+    // de Acuity no cuenta (ya había vencido): R = 0 y clases = N, con Acuity descontando al reservar o al tomar la clase.
+    const restantes = p.restantes === 'ilimitado' ? null : vencido ? 0 : p.restantes;
+    if (restantes === 0 && !vencido && !opciones.descuentaAlReservar) {
       // Si Acuity descuenta al tomar la clase, R = 0 con reservas no le daría nada: se revisa con ella.
       fueraPorque(correo, `Le quedan 0 y tiene ${n} ${n === 1 ? 'reserva' : 'reservas'}: revisar con ella`);
       continue;
     }
-    const clases = restantes === null ? null : opciones.descuentaAlReservar ? restantes + n : restantes;
+    const clases = restantes === null ? null : vencido || opciones.descuentaAlReservar ? restantes + n : restantes;
 
     let startsOn = p.compradoEl ?? corte;
     if (startsOn > corte) {
@@ -189,9 +190,13 @@ export function planearPaquetes(
     }
     let expiresOn = p.venceEl ?? addDays(corte, tipo.validityDays);
     if (p.venceEl === null) avisos.push('Sin vencimiento en Acuity: se le dio la vigencia de su tipo desde el corte');
-    // Solo con las citas de quien se queda el paquete: las de otras acabarán `codigo_ajeno` y no lo usan.
-    const ultima = suyas.filter((r) => r.quien === correo).reduce((max, r) => (r.fecha > max ? r.fecha : max), '');
-    if (ultima > expiresOn) {
+    // Solo con las citas de quien se queda el paquete: las de otras acabarán `codigo_ajeno` y no lo usan. El vencido, en
+    // cambio, vence el día de su última reserva con ese código, de quien sea: las mismas N que le dan sus clases.
+    const ultima = suyas.filter((r) => vencido || r.quien === correo).reduce((max, r) => (r.fecha > max ? r.fecha : max), '');
+    if (vencido) {
+      expiresOn = ultima;
+      avisos.push(`Venció el ${diaDeMes(p.venceEl!)} en Acuity; se trae solo para ${n === 1 ? 'su reserva' : `sus ${n} reservas`} desde el corte`);
+    } else if (ultima > expiresOn) {
       expiresOn = ultima;
       avisos.push(`Se recorrió su vencimiento hasta su reserva del ${diaDeMes(ultima)}`);
     }

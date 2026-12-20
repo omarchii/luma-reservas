@@ -50,11 +50,11 @@ export type Plan = {
 };
 
 /**
- * R21 pide que, con todos sus paquetes, `pickPackage` elija el del código; quien coordina lo extendió a los paquetes de
- * clases. Con `false`, solo se pide que el del código le alcance ese día (`pickPackage` con `among`), y el tope del
- * Ilimitado sigue contando todos sus paquetes. Ver la pregunta del informe de T7.
+ * R21: con `true`, `pickPackage` con todos sus paquetes debía elegir el del código. Con `false` (decisión del usuario del
+ * 2026-12-20), la reserva sale del paquete que usó en Acuity: solo se pide que ese le alcance ese día (`pickPackage` con
+ * `among` = {el del código}), y el tope del Ilimitado sigue contando todos sus paquetes, los de LÜMA y los del plan.
  */
-export const EXIGIR_QUE_SE_ELIJA_EL_DEL_CODIGO = true;
+export const EXIGIR_QUE_SE_ELIJA_EL_DEL_CODIGO: boolean = false;
 
 export const MUESTRA_TOMADA = 'ya tomó su clase muestra';
 
@@ -313,8 +313,13 @@ export function armarPlan(datos: DatosAcuity, foto: FotoBase, opciones: { corte:
   // se queda vacía cuando su muestra va a `fuera` sin reservas o cuando un pendiente de la primera pasada se resolvió.
   const conAlgo = new Set([...paquetes.map((x) => x.correo), ...reservas.filter((x) => x.motivo !== 'sin_pago').map((x) => x.correo)]);
   const alumnas = [...cuentas.alumnas.values()].filter((a) => conAlgo.has(a.correo)).sort((a, b) => porTexto(a.correo, b.correo));
+  // Con la cuenta quitada se van sus pendientes de cuenta (`cuenta_desactivada`, `correo_en_mayusculas`: su clave es ese
+  // correo y la corrida no la toca). Los `par` se quedan aunque los dos lados estén vacíos: juntarla mueve su alias y
+  // puede cambiar lo que se trae (su muestra se revisaría con el correo y el celular de la otra).
+  const quitadas = new Set([...cuentas.alumnas.keys()].filter((c) => !conAlgo.has(c)));
+  const deCuentaQuitada = (x: Pendiente) => (x.tipo === 'cuenta_desactivada' || x.tipo === 'correo_en_mayusculas') && quitadas.has(x.clave);
   const pendientesVistos = new Map<string, Pendiente>();
-  for (const x of [...cuentas.pendientes, ...p.pendientes]) pendientesVistos.set(`${x.tipo} ${x.clave}`, x);
+  for (const x of [...cuentas.pendientes, ...p.pendientes]) if (!deCuentaQuitada(x)) pendientesVistos.set(`${x.tipo} ${x.clave}`, x);
 
   const conteos: Record<string, number> = {
     alumnas_nuevas: alumnas.filter((a) => a.existente === null).length,
