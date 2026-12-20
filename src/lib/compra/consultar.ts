@@ -97,7 +97,10 @@ export async function consultarPago(
         // Solo marca el paso del seguimiento: si falla, la consulta ya se aplicó igual y se dice lo que dijo la pasarela.
         console.error(`[compra] no se pudo anotar la hora de la consulta del pago ${pago.id}`, e);
       }
-      return { tipo: 'pagado', aplicado: r.status === 200 };
+      // «Aplicado» solo si el pago quedó pagado (F1, Fable 4): un 200 también es la consulta que no cuadró o se ignoró, y
+      // ese dinero está en «Por revisar», no en la compra.
+      const [ahora] = await db.select({ status: payment.status }).from(payment).where(eq(payment.id, pago.id));
+      return { tipo: 'pagado', aplicado: r.status === 200 && ahora?.status === 'pagado' };
     }
   }
   const { gatewayState, rechazo } = anotacion(estado);

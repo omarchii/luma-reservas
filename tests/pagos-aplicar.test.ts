@@ -631,3 +631,26 @@ describe('un rechazo cuenta una vez, lo vea primero la consulta o el aviso (caso
     expect(await cuantos()).toBe(0);
   });
 });
+
+describe('consultarPago: «aplicado» solo si la consulta pagó el pago (F1, Fable 4)', () => {
+  const consultaPagada = async (c: Cobro, extra: Partial<EstadoCobro> = {}) => {
+    const conductor = nuevoConductorFalso();
+    conductor.consultarCobro.mockResolvedValue(confirma(c, extra));
+    return consultarPago(db, c.paymentId, NOW, { conductor });
+  };
+
+  it('pagado y aplicado: true', async () => {
+    const c = await abierta();
+    expect(await consultaPagada(c)).toEqual({ tipo: 'pagado', aplicado: true });
+    expect(await pagos()).toMatchObject([{ status: 'pagado' }]);
+  });
+
+  it('pagado pero no cuadra (otro monto): false, el pago sigue pendiente y va a «Por revisar»', async () => {
+    const c = await abierta();
+    expect(await consultaPagada(c, { montoCents: c.totalCents + 100 })).toEqual({ tipo: 'pagado', aplicado: false });
+    expect(await pagos()).toMatchObject([{ status: 'pendiente' }]);
+    expect(await db.select({ kind: moneyReview.kind }).from(moneyReview)).toEqual([{ kind: 'aviso_no_cuadra' }]);
+    // La segunda consulta encuentra la suya ya procesada: sigue sin aplicarse.
+    expect(await consultaPagada(c, { montoCents: c.totalCents + 100 })).toEqual({ tipo: 'pagado', aplicado: false });
+  });
+});
