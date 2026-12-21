@@ -370,7 +370,7 @@ export function armarPlan(
       const donde = estado === 'ofrecida' ? 'tiene una oferta de la lista de espera en' : 'espera lugar en';
       enEspera.push({
         tipo: 'lista_de_espera', clave: `${a.correo} ${cl.fecha} ${cl.hora}`,
-        detalle: `${a.correo} ${donde} la clase del ${diaDeMes(cl.fecha)} a ${laHora(cl.hora)} y la importación no le da esa clase: reservarle o sacarla de la lista desde el panel, y volver a correr el seco`,
+        detalle: `${a.correo} ${donde} la clase del ${diaDeMes(cl.fecha)} a ${laHora(cl.hora)} y la importación no le da esa clase: reservarle desde el panel si hay lugar, o que ella salga de la lista desde su app, y volver a correr el seco`,
       });
     }
   }

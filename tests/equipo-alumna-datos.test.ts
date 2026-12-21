@@ -100,6 +100,15 @@ describe('corregir sus datos', () => {
     const [a] = await db.select().from(auditLog);
     expect(a).toMatchObject({ action: 'alumna.datos', summary: 'Corrigió los datos de Ana Ruiz: apellido y correo' });
   });
+  it('quitarle las mayúsculas a su correo lo guarda y no le avisa: es el mismo buzón', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    const ana = await makeStudent(db, 'Ana');
+    await db.update(student).set({ email: 'Ana.Prueba@correo.mx' }).where(eq(student.id, ana));
+    await corregirDatos(db, recepcion, { studentId: ana, email: 'ana.prueba@correo.mx' }, NOW);
+    const [s] = await db.select().from(student).where(eq(student.id, ana));
+    expect(s.email).toBe('ana.prueba@correo.mx');
+    expect(vi.mocked(sendEmail)).not.toHaveBeenCalled();
+  });
   it('sin cambios no escribe; correo de otra: «Ese correo ya es de otra alumna.»; alumna que no existe', async () => {
     const recepcion = await makeEquipo(db, 'recepcion');
     const ana = await makeStudent(db, 'Ana');

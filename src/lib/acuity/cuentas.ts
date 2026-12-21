@@ -399,14 +399,14 @@ export function juntarCuentas(
       pendientes.push({
         tipo: 'correo_en_mayusculas',
         clave: r,
-        detalle: `Su cuenta en LÜMA tiene el correo escrito ${mal.map((p) => `«${p.email}»`).join(', ')}: así no puede entrar con su código. Corregirlo en el panel con «Corregir datos» (lo guarda en minúsculas) antes de la corrida.`,
+        detalle: `Su cuenta en LÜMA tiene el correo escrito ${mal.map((p) => `«${p.email}»`).join(', ')}: así no puede entrar con su código. Corregirlo en el panel con «Corregir sus datos» (lo guarda en minúsculas) antes de la corrida.`,
       });
     }
     if (existente && !existente.active) {
       pendientes.push({
         tipo: 'cuenta_desactivada',
         clave: r,
-        detalle: 'Su cuenta en LÜMA está desactivada: reactivarla en el panel antes de la corrida, o escribir no_traer en decisiones.csv (caso=cuenta_existente).',
+        detalle: 'Su cuenta en LÜMA está desactivada y el panel no la puede reactivar: escribir no_traer en decisiones.csv (caso=cuenta_existente) y atenderla a mano, o reactivarla en la base antes de la corrida.',
       });
     }
   }

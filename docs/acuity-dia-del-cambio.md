@@ -120,7 +120,7 @@ Copia a la misma carpeta los dos archivos de las dueñas: `mapa-paquetes.csv` y 
 | `correo` | un código o un `id_acuity` | (vacío) | `ana@ejemplo.mx` | El correo de una clienta que no lo trae. |
 | `par` | los dos correos (ver abajo) | `juntar` o `separadas` | con `juntar`, el correo que se queda | Dos cuentas que pueden ser la misma persona. |
 | `codigo` | el código del paquete | `de_quien_reserva` o `de_quien_compro` | con `de_quien_reserva`, el correo de quien se queda el paquete (si lo usan dos) | Un paquete que usó otra persona. |
-| `cuenta_existente` | el correo de la cuenta | `no_traer` | (vacío) | Una cuenta desactivada en LÜMA que no se trae. Para traerla, se reactiva antes en el panel. |
+| `cuenta_existente` | el correo de la cuenta | `no_traer` | (vacío) | Una cuenta desactivada en LÜMA que no se trae. El panel no reactiva alumnas: para traerla, se reactiva antes en la base. |
 
 En `par`, la clave son los dos correos separados por una barra vertical, sin espacios ni barra invertida. Un renglón así:
 
@@ -168,15 +168,18 @@ En la carpeta `informe-<hora>`:
    - paquetes y clases que se dan;
    - reservas que entran y las que no, con su motivo;
    - **«La clase ya pasó» arriba del resumen:** con el corte del 30 y la corrida la noche del 29, no debería haber ninguna. Si sale, detente y revisa la fecha del corte.
-   - «Lo que no se trae» y los avisos.
-2. **`pendientes.csv`**: columnas `tipo`, `quien_o_que` y `que_hacer`. Cada renglón se resuelve en `decisiones.csv`, en `mapa-paquetes.csv` o en el panel:
+   - «Lo que no se trae» y los avisos. «Cuenta en dos tipos de cita: revisar que no se duplique» sale en **todos** los paquetes que en Acuity valen para dos tipos, aunque estén bien: los que hay que cuadrar son los de `avisos.txt` (paso 2). Lee con calma los demás avisos («Se recorrió su vencimiento», «Era Ilimitado», «Dos filas con este correo»);
+   - **las clases, contra Acuity:** toma tres alumnas con reservas desde el corte y busca su paquete en `paquetes.csv` del informe. Las clases que se le dan son las que le quedan de verdad: las que ya apartó más las libres. Si salen de más, es la fórmula de ABIERTO-4 (ver «Lo que hay que confirmar») y **ni el seco ni el cuadre lo avisan**.
+2. **`pendientes.csv`**: columnas `tipo`, `quien_o_que` y `que_hacer`. Cada renglón se resuelve en `decisiones.csv`, en `mapa-paquetes.csv` o en el panel (dos casos raros, en la base o en la app de la alumna):
    - «Sin correo»: un renglón `correo`;
    - «Posible misma persona»: un renglón `par`;
    - «Paquete usado por otra persona»: un renglón `codigo`;
-   - «Cuenta desactivada en LÜMA»: reactivarla en el panel o un renglón `cuenta_existente` con `no_traer`;
-   - «Correo con mayúsculas en LÜMA»: corregir su correo en el panel (Corregir datos);
+   - «Cuenta desactivada en LÜMA»: un renglón `cuenta_existente` con `no_traer`, y se atiende a mano. El panel no tiene botón para reactivar a una alumna (tampoco para desactivarla, así que no debería salir): si hay que traerla, se reactiva en la base antes del seco;
+   - «Correo con mayúsculas en LÜMA»: en el panel, Alumnas › ella › Sus datos › «Corregir sus datos», escribir el mismo correo en minúsculas y guardar (no le llega aviso). Si el renglón dice que hay **dos cuentas con el mismo correo**, el panel contesta «Ese correo ya es de otra alumna.»: detente y revísalo en la base antes de seguir;
    - «Producto sin equivalente en LÜMA»: completar `mapa-paquetes.csv`;
-   - «Espera lugar en LÜMA»: la alumna espera lugar (o tiene una oferta) en una clase del plan que la importación no le da. Desde el panel, reservarle esa clase o sacarla de la lista de espera.
+   - «Espera lugar en LÜMA»: la alumna espera lugar (o tiene una oferta) en una clase del plan que la importación no le da. Si hay lugar, se le reserva desde el panel (con un paquete que ya tenga en LÜMA). Si la clase está llena, ella sale de la lista desde su app (Mis clases › «Salir»; si ya le ofrecieron el lugar, «No lo quiero»): el panel no saca a nadie de la lista.
+
+   **Decide primero los pares.** Al juntar dos correos se va solo el «Paquete usado por otra persona» de esas dos cuentas.
 
    Después, el seco otra vez (paso 7).
 3. Los otros archivos, si hace falta: `alumnas.csv`, `paquetes.csv` (cuántas clases le quedaban en Acuity y cuántas se le dan en LÜMA), `reservas-entran.csv`, `reservas-no-entran.csv`, `reservas-otras.csv` (privadas y demás citas que no son de grupo), `paquetes-fuera.csv`. `plan.json` no se toca.
@@ -202,7 +205,7 @@ railway run --service app -- npx -y -p node@22.23.4 -p pnpm@11.1.1 -- pnpm acuit
 
 1. Sin `--produccion`, se niega: «La base no es local: agrega --produccion si de verdad es la de producción.». Con él, antes de escribir, enseña el plan, el informe, los conteos y la base. Revisa que la base sea la de producción y que los conteos sean los del último seco.
 2. Escribe `SI` (en mayúsculas, sin acento). Cualquier otra cosa: «No se aplicó nada.».
-3. Espera de 10 a 15 minutos. **No cierres la consola.**
+3. Espera de 10 a 15 minutos. **No cierres la consola.** (En el ensayo del 2026-12-21, con 385 reservas y 143 paquetes, hizo unas 10,700 consultas: 18 segundos en la misma computadora. Contra Railway, cada consulta espera la ida y vuelta por internet: a 60 ms son unos 11 minutos; a 100 ms, unos 18.)
 4. Al terminar dice: «Listo: se aplicó y cuadró. Corrida <id>.», los conteos, y «Resultado y lista de recepción: …», con la ruta de `aplicado-<hora>.md` (junto al `plan.json` del informe).
 5. **Copia el id de la corrida.** Lo pide el cuadre.
 
@@ -234,7 +237,7 @@ También puede salir «Reserva A-1 (ana@ejemplo.mx): su clase ya pasó y quedó 
 ## Paso 11 · Mirar y la lista de recepción
 
 1. Abre `aplicado-<hora>.md`. Arriba, el resultado. Abajo, la **lista de recepción**: cada reserva que no entró, con correo, nombre, celular, día, hora, por qué no entró y qué hacer.
-2. Entra a la app con «Entra con un código», como dos alumnas importadas cuyo correo puedan abrir tú o las dueñas. Mira su saldo, sus paquetes y sus reservas contra Acuity. Si no hay ninguna así, revisa dos alumnas en el panel.
+2. Revisa **en el panel** tres alumnas importadas: su saldo, sus paquetes y sus reservas contra Acuity. Para verlo en la app, entra con «Entra con un código» **solo con cuentas importadas tuyas o de las dueñas**: la primera vez, la app pide «Tus datos» (nombre, celular, fecha de nacimiento y aceptar los Términos) y su salud antes de enseñar nada, y eso lo contesta y lo acepta cada quien. No entres con la cuenta de una alumna.
 3. Deja la lista de recepción a mano para el 30 por la mañana.
 
 ## Paso 12 · Cerrar el camino a producción
@@ -249,7 +252,7 @@ Si vas a correr `acuity:comparar` el 30 (paso 13), lo vuelves a abrir ese día y
 
 1. **Recepción llama** a las alumnas de la lista de recepción y hace lo que dice cada renglón.
 2. **Si pasaron días entre el export y el corte, o si algo cambió en Acuity después de T0**, compara un export nuevo con el del corte:
-   1. Saca un export nuevo en **otra carpeta** (paso 2), por ejemplo `…\respaldos\acuity\2026-12-30`, y copia ahí `mapa-paquetes.csv` y `decisiones.csv`.
+   1. Saca un export nuevo en **otra carpeta** (paso 2), por ejemplo `…\respaldos\acuity\2026-12-30`, y copia ahí `mapa-paquetes.csv` y `decisiones.csv`. **Repite en su `paquetes.csv` las mismas correcciones a mano de las bolsas compartidas** (paso 2, punto 6): si no, salen como diferencias que no son.
    2. Abre el camino a producción (paso 4): el comando lee de la base los tipos de paquete y las reglas del estudio.
    3. Corre:
 
@@ -272,7 +275,7 @@ Si vas a correr `acuity:comparar` el 30 (paso 13), lo vuelves a abrir ese día y
 
 **Abrir** es el momento en que se manda el mensaje de abajo (punto 1). Pero una importada puede entrar desde que termina `acuity:aplicar`: su cuenta ya existe, y el mensaje de T0 ya le dijo que desde mañana reserva en la app. Por eso, «antes de abrir» se comprueba, no se supone (ver «Si algo sale mal»).
 
-1. Mensaje a todas las alumnas: **«entra con tu correo y toca Entra con un código»**.
+1. Mensaje a todas las alumnas: **«entra con tu correo y toca Entra con un código»**. La primera vez, la app les pide sus datos, también el celular aunque estuviera en Acuity.
 2. La web apunta a reservas.
 
 ## Si algo sale mal
@@ -282,7 +285,7 @@ Si vas a correr `acuity:comparar` el 30 (paso 13), lo vuelves a abrir ese día y
      - «Alumna …: recibió N avisos en la corrida» (un aviso que no es del reloj; los del reloj salen aparte, como dato, y no cuentan);
      - «Alumna …: tiene una venta nueva» o «tiene un pago nuevo»;
      - «Alumna …: tiene N movimientos de clases después de la corrida»;
-     - «Alumna …: entró a la app después de la corrida», salvo las dos alumnas con las que entraste en el paso 11 (punto 2): esas dos se esperan y no cuentan como uso;
+     - «Alumna …: entró a la app después de la corrida», salvo las cuentas tuyas o de las dueñas con las que entraste en el paso 11 (punto 2): esas se esperan y no cuentan como uso;
      - «Paquete P-1 (…): saldo X, debía Y» (un movimiento de saldo nuevo).
      - «Reserva … (…): está …, debía estar reservada» (con `cancelada` o `cancelada_tarde`; `tomada` y `falta` de una clase ya terminada salen como dato), «Reserva … (…): su clase no está en pie» o «Reserva … (…): es de otro paquete»;
      - o cualquier otro renglón de la lista que no venga del error que te hizo restaurar.
@@ -292,7 +295,7 @@ Si vas a correr `acuity:comparar` el 30 (paso 13), lo vuelves a abrir ese día y
      Si sale alguno que no venga del error que te hizo restaurar, alguien ya usó la app: **no restaures** (se perdería lo que hizo) y corrige en el panel.
   2. En Railway › Postgres › Backups, restaura el respaldo **en su lugar**: Railway pone un volumen nuevo en el mismo servicio, con las mismas variables, y deja el cambio pendiente. Toca **Deploy** y espera a que quede activo. Los botones se confirman en el ensayo.
   3. **Solo si se restauró en un servicio nuevo** (por ejemplo, `Postgres-ab12`): enciende su acceso público (Settings › Networking) si vas a volver al paso 5, y en la **app** apunta las dos variables al nuevo, `DATABASE_URL=${{Postgres-ab12.DATABASE_URL}}` y, mientras el camino esté abierto, `DATABASE_PUBLIC_URL=${{Postgres-ab12.DATABASE_PUBLIC_URL}}`. Despliega y espera a que quede activo. El viejo se queda: no lo borres todavía.
-  4. Comprueba con el seco (paso 5) que la importación ya no está: no sale «El código … ya se trajo en la corrida del …», y los conteos son los del último seco antes de aplicar (paso 7).
+  4. Comprueba con el seco (paso 5) que la importación ya no está: no sale «El código … ya se trajo en la corrida del …», y los conteos y el **código del plan** son los del último seco antes de aplicar (paso 7).
   5. Corrige lo que falló y repite desde el paso 5.
 - **Después de abrir, no se restaura**: se perdería lo que hicieron las alumnas. Se corrige en el panel, alumna por alumna.
 
@@ -317,4 +320,4 @@ Se mira en la carpeta `crudo` y en la pantalla de Acuity, y se anota aquí:
 2. **Si las citas traen `datetimeCreated` y `canceled`**, y en qué forma viene `expiration` en los paquetes.
 3. **Si existe `/orders/{id}`** (de ahí sale la fecha de compra).
 4. **Si las claves de `remainingCounts` son ids de tipo de cita.**
-5. **ABIERTO-4: si Acuity descuenta la clase al reservar.** Lo responde la prueba de las dueñas en su Acuity: ver los restantes de un paquete antes de reservar, después de reservar y después de cancelar. Si la respuesta es «no», se cambia `ACUITY_DESCUENTA_AL_RESERVAR` en el código antes del ensayo.
+5. **ABIERTO-4: si Acuity descuenta la clase al reservar.** Lo responde la prueba de las dueñas en su Acuity: ver los restantes de un paquete antes de reservar, después de reservar y después de cancelar. Si la respuesta es «no», se cambia `ACUITY_DESCUENTA_AL_RESERVAR` (`src/lib/acuity/paquetes.ts`) en el código antes del ensayo con los datos reales, y esa versión se publica antes del 29. **Nada más lo detecta:** con la fórmula equivocada, el seco sale sin pendientes y el cuadre dice «Cuadra.», pero cada alumna recibe de más (o de menos) una clase por cada reserva que ya tenía. En el ensayo del 2026-12-21 fueron 1,012 clases en lugar de 652. Al revés (el código dice que no descuenta y Acuity sí), hay una seña: en «Lo que no se trae» salen paquetes con «Le quedan 0 y tiene N reservas».
