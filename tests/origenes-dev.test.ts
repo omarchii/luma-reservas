@@ -26,11 +26,12 @@ describe('allowedDevOrigins, solo en desarrollo (Q4a, pregunta 11)', () => {
     vi.resetModules();
     const { default: config } = await import('../next.config');
     expect('allowedDevOrigins' in config).toBe(false);
+    const conVariable = await config.headers!(); // con TUNELES_DEV todavía puesta
     vi.unstubAllEnvs();
     vi.stubEnv('NODE_ENV', 'production');
     vi.resetModules();
     const { default: sinVariable } = await import('../next.config');
-    expect(await config.headers!()).toEqual(await sinVariable.headers!());
+    expect(conVariable).toEqual(await sinVariable.headers!());
   });
 
   it('en desarrollo, con la variable, la configuración sí la trae', async () => {
