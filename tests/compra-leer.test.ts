@@ -214,13 +214,13 @@ describe('compraParaAlumna: lo que enseña (spec 3b §4)', () => {
     expect((await compraParaAlumna(db, ana, c.saleId, now))?.vista.estado).toBe('cerrada');
   });
 
-  it('abierta con un pago anterior en el aire: sigue por pagar con la pieza de su pago de ahora', async () => {
+  it('abierta con un pago anterior en el aire: confirmando, sin la pieza de su pago de ahora (R35)', async () => {
     const c = await compraDePrueba(db, { studentId: ana, typeKey: '12', now: hace(10), pendiente: { referencia: 'ch_p1' } });
     await db.update(payment).set({ status: 'vencido', closedAt: hace(5), gatewayState: 'sin_respuesta' }).where(eq(payment.id, c.paymentId));
     await db.insert(payment).values({ saleId: c.saleId, method: 'en_linea', amountCents: c.totalCents, status: 'pendiente', provider: 'simulado', providerRef: 'ch_p2', excess: false, createdAt: hace(5) });
     const v = await compraParaAlumna(db, ana, c.saleId, now, { conductor: nuevoConductorFalso(), conPieza: true });
-    expect(v?.vista.estado).toBe('por_pagar_sin_lugar');
-    expect(v?.pantalla).toEqual({ tipo: 'redirigir', url: expect.stringContaining('ch_p2') });
+    expect(v?.vista.estado).toBe('confirmando');
+    expect(v?.pantalla).toBeNull();
   });
 
   it('cinco rechazos en la última hora: muchos intentos (caso 43); cuatro, no pasó con su motivo', async () => {

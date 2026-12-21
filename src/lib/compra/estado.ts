@@ -48,9 +48,10 @@ export type EntradaEstado = {
   claseMovida: boolean;
   /**
    * Algún pago de la venta, no solo el último, `vencido` y marcado `en_proceso` o `sin_respuesta` (`vencidoEnElAire` de
-   * `reloj.ts`): puede entrar todavía. Con la venta cerrada da «Confirmando», como cuando el marcado es el último (spec 3b
-   * §6.6: «mientras, su pantalla no dice que no se le cobró»; Fable 3, IMPORTANTE 2 de la revisión de F1). Lo calcula quien
-   * llama; sin él, solo cuenta el último pago.
+   * `reloj.ts`): puede entrar todavía. Da «Confirmando», como cuando el marcado es el último (spec 3b §6.6: «mientras, su
+   * pantalla no dice que no se le cobró»; Fable 3, IMPORTANTE 2 de la revisión de F1), con la venta cerrada y también abierta
+   * (R35: nunca «No se te cobró nada.» ni «Pagar» con un pago anterior sin respuesta). Lo calcula quien llama; sin él, solo
+   * cuenta el último pago.
    */
   pagoEnElAire?: boolean;
   /**
@@ -162,8 +163,8 @@ export function estadoDeCompra(e: EntradaEstado, now: Date): VistaCompra {
   // Abierta con la pasarela sin responder: «Confirmando» si vuelve de pagar o si la última consulta quedó `sin_respuesta`
   // (la misma que lleva a K2 a responder `confirmando` en vez de cancelarla; pregunta 7, resuelta el 2026-12-19).
   const abiertaSinRespuesta = venta.status === 'abierta' && sinRespuesta && (e.vuelveDePagar || pago?.gatewayState === 'sin_respuesta');
-  // Cerrada con un pago anterior en el aire (P1 vencido sin confirmar su cancelación, P2 cancelado sí): lo mismo.
-  if (pago?.gatewayState === 'en_proceso' || abiertaSinRespuesta || (cerrada && (pago?.gatewayState === 'sin_respuesta' || e.pagoEnElAire === true))) {
+  // Con un pago anterior en el aire (P1 vencido sin confirmar su cancelación), abierta (R35) o cerrada: lo mismo.
+  if (pago?.gatewayState === 'en_proceso' || abiertaSinRespuesta || e.pagoEnElAire === true || (cerrada && pago?.gatewayState === 'sin_respuesta')) {
     return vista('confirmando');
   }
   if (cerrada) return vista('cerrada');

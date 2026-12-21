@@ -183,9 +183,9 @@ export async function compraParaAlumna(
       tieneReserva: venta.classId ? await tieneReserva(db, studentId, venta.classId) : false,
       // La hora de la clase contra la que ella vio al apartar (Fable 2 de F1; `reservarAlPagarTx` compara lo mismo).
       claseMovida: clase !== null && lugar !== null && clase.startsAt.getTime() !== lugar.classStartsAt.getTime(),
-      // Cualquier pago suyo en el aire, no solo el último (Fable 3, IMPORTANTE 2 de F1). Solo pesa con la venta cerrada.
-      pagoEnElAire: (venta.status === 'vencida' || venta.status === 'cancelada') && (await tieneVencidoEnElAire(db, venta.id)),
-      // Lo cobrado de más (R15): solo pesa con la venta cerrada, como `pagoEnElAire`.
+      // Cualquier pago suyo en el aire, no solo el último (Fable 3, IMPORTANTE 2 de F1), con la venta cerrada o abierta (R35).
+      pagoEnElAire: ['abierta', 'vencida', 'cancelada'].includes(venta.status) && (await tieneVencidoEnElAire(db, venta.id)),
+      // Lo cobrado de más (R15): solo pesa con la venta cerrada.
       pagadoDeMasCents: venta.status === 'vencida' || venta.status === 'cancelada' ? await pagadoDeMas(db, venta.id) : 0,
     },
     now,

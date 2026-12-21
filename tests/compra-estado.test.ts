@@ -106,7 +106,7 @@ const CASOS: [string, EntradaEstado, Partial<VistaCompra>][] = [
   ['cancelada con un pago anterior en el aire y el último rechazado', { ...cerrada('cancelada', { gatewayState: 'rechazado', failureCode: 'fondos' }), pagoEnElAire: true }, { estado: 'confirmando' }],
   ['vencida sin ningún pago en el aire: cerrada', { ...cerrada('vencida', { gatewayState: 'no_pagado' }), pagoEnElAire: false }, { estado: 'cerrada' }],
   // Abierta: su pago de ahora se puede pagar y el lugar ya espera por el anterior (decisión 17); la spec 3b §6.6 habla de la cerrada.
-  ['abierta con un pago anterior en el aire: sigue por pagar', base({ pagoEnElAire: true }), { estado: 'por_pagar_sin_lugar' }],
+  ['abierta con un pago anterior en el aire: confirmando, sin «Pagar» (R35)', base({ pagoEnElAire: true }), { estado: 'confirmando' }],
   ['pagada con un pago anterior en el aire: pagada', pagada({ pagoEnElAire: true, lugar: lugar('usado') }), { estado: 'pagada_con_reserva' }],
   ['por pagar sin clase', base(),{ estado: 'por_pagar_sin_lugar', porQuePerdio: null, lugarHasta: null, revisandoLugar: false, claseDespues: null, motivoRechazo: null }],
   // T12 (R15 del plan; DIBUJO-r): la venta cancelada al empezar otra cuyo pago sí se cobró queda cancelada, con ese pago
