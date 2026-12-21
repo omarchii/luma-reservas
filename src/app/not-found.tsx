@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
+import { GuardaCompra } from '@/components/alumna/compra/guarda-compra';
 import { MarcoAlumna } from '@/components/alumna/marco';
 import { NoExisteAlumna } from '@/components/alumna/no-existe';
 import { PaginaNoExiste } from '@/components/pagina-no-existe';
@@ -15,11 +16,14 @@ export const metadata: Metadata = { title: 'No encontramos esa página · LÜMA 
  * ruta coincide; por eso aquí, y no en la carpeta de la alumna, se decide cuál según la dirección de la petición. Leer
  * la cabecera vuelve dinámicas las pocas páginas que no lo eran. La de una página de la alumna que llama a notFound()
  * está en src/app/alumna/not-found.tsx.
+ * `/compra` y `/compra/a/b` caen aquí con la CSP abierta a la pasarela (`esRutaDeCompra`) y fuera del layout de la alumna:
+ * lleva su guarda, para que «Ir al horario» cargue la página entera y esa CSP no siga (R2 del plan de las pantallas).
  */
 export default async function NotFound() {
   if (isAlumnaHost(requestHost(await headers()))) {
     return (
       <MarcoAlumna>
+        <GuardaCompra />
         <NoExisteAlumna />
       </MarcoAlumna>
     );
