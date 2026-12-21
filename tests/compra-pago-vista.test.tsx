@@ -211,6 +211,14 @@ describe('Pago: los estados (O3)', () => {
     expect(i.aviso).toBeLessThan(i.pieza);
     expect(boton(h)).toBe('Intentar otra vez · $2,100');
   });
+  it('el error, desde 600 px, va al centro como un grupo: ícono y texto juntos, la letra a la izquierda dentro (decisión del usuario, 2026-12-21)', () => {
+    for (const v of [{ estado: 'no_paso', motivoRechazo: 'banco' }, { estado: 'sin_abrir' }, { estado: 'muchos_intentos' }] as const) {
+      const aviso = pinta(compra({ pantalla: null }, v)).match(/<p[^>]*data-aviso-pago[^>]*>/)![0];
+      const clases = aviso.match(/class="([^"]*)"/)![1].split(' ');
+      expect(clases).toEqual(expect.arrayContaining(['min-[600px]:mx-auto', 'min-[600px]:w-fit']));
+      expect(clases.filter((c) => /text-center|justify-center/.test(c))).toEqual([]);
+    }
+  });
   it('no pasó y la pasarela no reintenta en el mismo cobro: sin pieza, el mismo botón', () => {
     const h = pinta(compra({ pantalla: null }, { estado: 'no_paso', motivoRechazo: 'fondos' }));
     expect(sinPieza(h)).toBe(true);

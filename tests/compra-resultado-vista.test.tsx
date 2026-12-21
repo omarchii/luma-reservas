@@ -155,6 +155,25 @@ describe('Pago listo (O4)', () => {
     expect(boton(perdio)).toBe('Elegir otra hora');
   });
 
+  /** Las clases de la etiqueta que lleva la marca. */
+  const claseDe = (h: string, marca: string) => h.match(new RegExp(`<a[^>]*${marca}[^>]*>`))?.[0].match(/class="([^"]*)"/)?.[1];
+
+  it('«Elegir otra clase» como única salida es botón carbón, igual que «Elegir otra hora»; con un botón arriba, sigue de liga (decisión del usuario, 2026-12-21)', () => {
+    const otraHora = claseDe(pinta(compra({ estado: 'pagada_perdio_lugar' })), 'data-boton-resultado');
+    expect(otraHora).toContain('bg-ink');
+    for (const x of [{}, conCambio('cancelada')]) {
+      const h = pinta(compra({ estado: 'pagada_clase_pendiente', claseDespues: 'elegir_otra' }), x);
+      expect(claseDe(h, 'data-liga-resultado')).toBe(otraHora);
+      expect(liga(h)).toBe('Elegir otra clase');
+      expect(hrefDe(h, 'data-liga-resultado')).toBe('/?dia=2026-11-30');
+    }
+    for (const claseDespues of ['reservar', 'tomar_mi_lugar'] as const) {
+      const h = pinta(compra({ estado: 'pagada_clase_pendiente', claseDespues }));
+      expect(boton(h)).not.toBe('');
+      expect(claseDe(h, 'data-liga-resultado')).not.toContain('bg-ink');
+    }
+  });
+
   it('el estudio movió su clase: «Esa clase cambió de hora.», con su clase a la hora nueva si todavía hay lugar (R26)', () => {
     const h = pinta(compra({ estado: 'pagada_clase_pendiente', claseDespues: 'reservar' }), conCambio('movida'));
     expect(apoyo(h)).toBe('Esa clase cambió de hora.');

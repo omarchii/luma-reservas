@@ -83,7 +83,11 @@ function TituloDe({ t, chico }: { t: TituloCompra; chico: boolean }) {
   );
 }
 
-/** El aviso, solo: ícono y letra, sin caja (`.go-msg`). Entra entero en 200 ms subiendo 4 px; con menos movimiento, sin viaje. */
+/**
+ * El aviso, solo: ícono y letra, sin caja (`.go-msg`). Desde 600 px el grupo va al centro con la letra a la izquierda dentro,
+ * para que el ícono no quede lejos del texto (decisión del usuario del 2026-12-21). Entra entero en 200 ms subiendo 4 px;
+ * con menos movimiento, sin viaje.
+ */
 function Aviso({ m, icono, error }: { m: Mensaje; icono: ReactNode; error: boolean }) {
   const quieto = useReducedMotion();
   return (
@@ -94,7 +98,7 @@ function Aviso({ m, icono, error }: { m: Mensaje; icono: ReactNode; error: boole
       transition={{ duration: 0.2, ease: 'easeOut' }}
       role={error ? 'alert' : 'status'}
       data-aviso-pago
-      className="flex items-start gap-2 text-(length:--a-l-txt) leading-[1.4] min-[600px]:justify-center min-[600px]:text-center"
+      className="flex items-start gap-2 text-(length:--a-l-txt) leading-[1.4] min-[600px]:mx-auto min-[600px]:w-fit"
     >
       <span className={cn('mt-0.5 shrink-0 [&_svg]:size-[18px]', error && 'text-em-photo')}>{icono}</span>
       <span className="[text-wrap:balance] text-(--a-txt2)">

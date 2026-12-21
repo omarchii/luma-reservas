@@ -131,7 +131,7 @@ test('Pago: no pasa, intenta otra vez con la pieza, sin internet, y paga', async
 
   // Sin internet: el aviso y el botón apagado; con la señal de vuelta, se va.
   await page.context().setOffline(true);
-  await expect(page.getByRole('status').filter({ hasText: 'Sin internet.' })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'Sin internet.' })).toBeVisible();
   await expect(botonPago(page)).toHaveAttribute('aria-disabled', 'true');
   await page.context().setOffline(false);
   await expect(page.getByText('Sin internet.')).toHaveCount(0, { timeout: 15_000 });

@@ -4,7 +4,7 @@ import { Ticket } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState } from 'react';
 import { reservarDeCompraAccion, tomarLugarDeCompraAccion } from '@/app/alumna/_acciones/compra-resultado';
-import { AButton } from '@/components/alumna/button';
+import { AButton, aButton } from '@/components/alumna/button';
 import { AButtonError } from '@/components/alumna/button-error';
 import { CoachAvatar } from '@/components/alumna/coach-avatar';
 import { ET } from '@/components/alumna/et';
@@ -144,9 +144,12 @@ export function AccionClase({ despues, clase, ofertaId }: { despues: VistaCompra
           {falla}
         </AButtonError>
       ) : null}
-      {/* Carga completa (R2): liga normal, nunca `<Link>`. */}
-      <a ref={liga} href={clase ? horarioHref(clase.date, null) : '/'} className={cn(aTextLink, 'self-center')} data-liga-resultado>
-        <span>{t.liga}</span>
+      {/*
+        Carga completa (R2): liga normal, nunca `<Link>`. Si es la única salida, va de botón carbón, como «Elegir otra hora»
+        (decisión del usuario del 2026-12-21).
+      */}
+      <a ref={liga} href={clase ? horarioHref(clase.date, null) : '/'} className={boton ? cn(aTextLink, 'self-center') : aButton({ block: true })} data-liga-resultado>
+        {boton ? <span>{t.liga}</span> : t.liga}
       </a>
     </>
   );
