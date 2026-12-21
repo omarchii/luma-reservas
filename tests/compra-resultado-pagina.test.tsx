@@ -285,6 +285,17 @@ describe('Una compra vieja: su paquete ya se acabó o ya venció (R25)', () => {
       await alRecibo(saleId);
     });
 
+    it('reservada al pagar, y su clase empezó antes de que abriera la página: a su clase, no al recibo; ya cerrada la lista, a su recibo', async () => {
+      const classId = await makeClass(db, studio, manana, '10:00');
+      const { saleId } = await compraPagada({ typeKey: 'suelta', classId, reformerId: studio.reformers[0].id });
+      const empezo = new Date(now.getTime() - 5 * MIN);
+      await db.update(classSession).set({ startsAt: empezo, localDate: studioDate(empezo) }).where(eq(classSession.id, classId));
+      expect((await suReserva(classId)).status).toBe('reservada');
+      await expect(abre(saleId)).rejects.toThrow(new Error(`a /clase/${classId}`));
+      await db.update(booking).set({ status: 'falta' }).where(eq(booking.classId, classId));
+      await alRecibo(saleId);
+    });
+
     it('la reserva desde esta misma pantalla: al volver a abrirla, su Reserva hecha', async () => {
       const classId = await makeClass(db, studio, manana, '10:00');
       const { saleId } = await compraPagada({ typeKey: 'suelta', classId });

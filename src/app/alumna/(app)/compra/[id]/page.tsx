@@ -44,14 +44,17 @@ async function proveedorPendiente(saleId: string): Promise<string | null> {
 }
 
 /**
- * Pagó y su clase quedó reservada: la Reserva hecha de `/clase/<id>/hecha`, con su recibo (`o-hecha-*`). Un aviso viejo, con la
- * reserva ya cancelada o la clase ya empezada, lleva a la clase, que dice cómo está y no manda a ningún otro lado; o a su
- * recibo, si además su paquete ya se acabó o venció (R25). Con la reserva en pie nunca: con una sola clase, ya le quedan 0.
+ * Pagó y su clase quedó reservada: la Reserva hecha de `/clase/<id>/hecha`, con su recibo (`o-hecha-*`). Con la clase ya
+ * empezada o la reserva ya cancelada, tomada o en falta, lleva a la clase, que dice cómo está y no manda a ningún otro lado.
+ * A su recibo solo va una compra vieja (R25) cuya reserva ya no está `reservada`: quien compró una sola clase y la reservó al
+ * pagar tiene 0 desde ese momento, y si abre esto con la clase recién empezada todavía no es una compra vieja.
  */
 async function Reservada({ compra, alumna, now }: { compra: CompraParaAlumna; alumna: { id: string; name: string }; now: Date }) {
   if (!compra.clase) notFound();
-  const hecha = compra.clase.startsAt > now ? await loadHecha(db, compra.clase.id, alumna.id, now) : null;
-  if (!hecha) redirect((await esCompraVieja(db, alumna.id, compra.saleId, now)) ? `/cuenta/pagos/${compra.saleId}` : `/clase/${compra.clase.id}`);
+  // Solo existe con la reserva todavía `reservada`, aunque la clase ya haya empezado.
+  const hecha = await loadHecha(db, compra.clase.id, alumna.id, now);
+  if (!hecha && (await esCompraVieja(db, alumna.id, compra.saleId, now))) redirect(`/cuenta/pagos/${compra.saleId}`);
+  if (!hecha || compra.clase.startsAt <= now) redirect(`/clase/${compra.clase.id}`);
   const [icono, saldo] = await Promise.all([iconoParaServir(db), loadSaldo(db, alumna.id, now)]);
   return (
     <div data-resultado-compra={compra.vista.estado} className="contents">
