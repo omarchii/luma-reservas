@@ -1,9 +1,14 @@
 import type { NextConfig } from "next";
+import { origenesDeDesarrollo } from "./src/lib/origenes-dev";
 import { securityHeaders } from "./src/lib/security-headers";
+
+// Solo en desarrollo y solo con TUNELES_DEV en el .env local (Q4a, pregunta 11): en producción la llave ni aparece.
+const tuneles = origenesDeDesarrollo(process.env);
 
 const nextConfig: NextConfig = {
   // Sin el botón de Next en desarrollo: abajo tapaba la foto del menú o el botón "Más" (los errores siguen saliendo).
   devIndicators: false,
+  ...(tuneles ? { allowedDevOrigins: tuneles } : {}),
   serverExternalPackages: ["@electric-sql/pglite", "web-push"],
   async headers() {
     const [csp, ...resto] = securityHeaders();
