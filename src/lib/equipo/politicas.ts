@@ -4,6 +4,7 @@ import type { Db, DbOrTx } from '@/db';
 import { auditLog, booking, classSession, setting, student, studentNotification } from '@/db/schema';
 import { CambioMientrasError, marcaDe } from '@/lib/ajustes/marca';
 import { logAudit } from '@/lib/audit';
+import { kickDelivery } from '@/lib/avisos/empujon';
 import { inBookingTx } from '@/lib/booking/core';
 import { HOUR } from '@/lib/booking/decide';
 import { avisoReglaDe, notices, type AvisoRegla, type Notice } from '@/lib/booking/notices';
@@ -508,8 +509,8 @@ const avisoReglaSchema = z.object({
 });
 
 /**
- * «Avisar a las alumnas» después de cambiar una regla con fecha (decisión 12): `regla_cambia`, solo en la campana y ya
- * entregado, a las que usan la app (`usanLaApp`), una vez por versión de las reglas. La marca es la que devolvió el
+ * «Avisar a las alumnas» después de cambiar una regla con fecha (decisión 12): `regla_cambia`, en la campana y como aviso
+ * emergente (R23; entra sin entregar y lo manda la vuelta de envíos), a las que usan la app (`usanLaApp`), una vez por versión de las reglas. La marca es la que devolvió el
  * cambio: se avisa de lo que Gerencia vio, con la fila bloqueada como al guardar. Devuelve a cuántas les llegó (0 si ya
  * lo tenían o si ya se avisó de lo último que se guardó). Qué aviso y a quiénes lo decide `avisoQueToca`, lo mismo que
  * le ofreció la hoja: si no hay nada que avisar (ningún cambio guardado, o un «Quitar el cambio» del que no sabían), se
@@ -533,14 +534,15 @@ export async function avisarCambioRegla(db: Db, e: Equipo, raw: { clave: string;
     const { n, quienes } = t;
     const hora = now.toISOString();
     const r = await tx.execute(sql`
-      insert into student_notification (student_id, kind, title, body, href, dedupe_key, created_at, delivered_at, email_result, push_result)
-      select ${student.id}, ${n.kind}::text, ${n.title}::text, ${n.body}::text, ${n.href}::text, ${n.dedupeKey}::text, ${hora}::timestamptz, ${hora}::timestamptz, 'no_aplica', 'no_aplica'
+      insert into student_notification (student_id, kind, title, body, href, dedupe_key, created_at)
+      select ${student.id}, ${n.kind}::text, ${n.title}::text, ${n.body}::text, ${n.href}::text, ${n.dedupeKey}::text, ${hora}::timestamptz
       from ${student}
       where ${quienes}
       on conflict (student_id, dedupe_key) do nothing
       returning student_id`);
     const avisadas = r.rows.length;
     if (avisadas > 0) {
+      kickDelivery();
       await logAudit(tx, {
         actorId: e.id, action: 'politica.avisar', entity: 'politica', entityId: d.clave,
         horaReal: true,

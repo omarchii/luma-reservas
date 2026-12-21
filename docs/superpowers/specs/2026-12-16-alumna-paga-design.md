@@ -218,6 +218,8 @@ Es la entrega de la spec 3 §7, en una transacción. Lo propio de la compra en l
 
    Con el correo apagado no salen por correo, como los demás avisos. Los tres llevan a su compra.
 
+   **R21 y R23 (2026-12-20):** si la compra reservó la clase, «Reserva confirmada» (`reserva_hecha`) sale siempre: sola si se confirmó a tiempo y, si fue tarde, además de `compra_lista`, que queda arriba. Todos estos avisos salen también como aviso emergente en el celular o la computadora (los de la campana de la alumna, sin correo salvo donde dice la tabla).
+
 ## 7. La clase muestra y los códigos
 
 ### Quién puede comprar la muestra en línea

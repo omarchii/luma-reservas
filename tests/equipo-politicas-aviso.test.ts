@@ -73,15 +73,14 @@ describe('avisar a las alumnas', () => {
     await alumnaCon('Dani', null); // aún no acepta los términos
   });
 
-  it('a las que usan la app, solo en la campana y ya entregado; una vez por versión; queda en la bitácora', async () => {
+  it('a las que usan la app, en la campana y sin entregar (la vuelta de envíos lo manda al celular, R23); una vez por versión; queda en la bitácora', async () => {
     const r = await cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 24, marca: (await leer()).marca, desde: DIA }, NOW);
     expect(r.aviso).toEqual({ tipo: 'cambia', alumnas: 2 });
     expect(await avisarCambioRegla(db, g, { clave: 'cancelarHoras', marca: r.regla.marca }, NOW)).toEqual({ avisadas: 2 });
     const llegaron = await db.select().from(studentNotification).where(eq(studentNotification.kind, 'regla_cambia'));
     expect(llegaron.map((a) => a.studentId).sort()).toEqual([...usan].sort());
     for (const a of llegaron) {
-      expect(a).toMatchObject({ title: 'Cambia cuándo puedes cancelar sin costo', href: '/mis-clases', emailResult: 'no_aplica', pushResult: 'no_aplica' });
-      expect(a.deliveredAt).not.toBeNull();
+      expect(a).toMatchObject({ title: 'Cambia cuándo puedes cancelar sin costo', href: '/mis-clases', emailResult: null, pushResult: null, deliveredAt: null });
     }
     // Otra vez, sin cambiar nada: ya lo tienen.
     expect(await avisarCambioRegla(db, g, { clave: 'cancelarHoras', marca: r.regla.marca }, NOW)).toEqual({ avisadas: 0 });
@@ -112,8 +111,7 @@ describe('avisar a las alumnas', () => {
     expect(yaNo.map((a) => a.studentId).sort()).toEqual([...usan].sort());
     expect(yaNo.map((a) => a.studentId)).not.toContain(eli);
     for (const a of yaNo) {
-      expect(a).toMatchObject({ body: 'Sigues cancelando sin costo hasta 6 horas antes de tu clase.', href: '/mis-clases', emailResult: 'no_aplica', pushResult: 'no_aplica' });
-      expect(a.deliveredAt).not.toBeNull();
+      expect(a).toMatchObject({ body: 'Sigues cancelando sin costo hasta 6 horas antes de tu clase.', href: '/mis-clases', emailResult: null, pushResult: null, deliveredAt: null });
     }
     // Otra vez: ya lo tienen, y a Eli tampoco le llega ni éste ni otro.
     expect(await avisarCambioRegla(db, g, { clave: 'cancelarHoras', marca: q.regla.marca }, LUEGO)).toEqual({ avisadas: 0 });

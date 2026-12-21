@@ -568,7 +568,7 @@ El código para entrar no es un aviso: lo pide ella en ese momento y sin él no 
 | Aviso | Correo | App | Interruptor |
 |---|---|---|---|
 | Código para entrar | siempre (no es un aviso) | no | ninguno |
-| Reserva hecha o cambiada | no (solo campana) | no | ninguno |
+| Reserva hecha o cambiada (por el estudio o por su compra; R21 y R23, 2026-12-20) | no | sí (aviso emergente) | ninguno |
 | Recordatorio 3 h antes | solo si no le llegó a la app | sí | Recordatorio de tu clase |
 | Se liberó tu lugar | solo si no le llegó a la app | sí | Se liberó un lugar |
 | Se liberó un lugar (para todas, regla 7) | solo si no le llegó a la app | sí | Se liberó un lugar |
@@ -577,10 +577,11 @@ El código para entrar no es un aviso: lo pide ella en ese momento y sin él no 
 | Cambiamos tu lugar (un reformer salió de uso; 2026-12-07) | solo si no le llegó a la app | sí | solo los de canal |
 | Pausa aceptada o no | sí | sí | solo los de canal |
 | Vence en 5 días · te quedan 2 clases | solo si no le llegó a la app | sí | Tu paquete está por vencer |
-| Lograste una meta | no | no (solo campana) | ninguno |
-| Cambió el permiso de salud (cambio de fondo) | no | no (solo campana) | ninguno |
-| Cambió cuándo cancelar sin costo, o ya no cambia (solo si Gerencia lo pide al guardar) | no | no (solo campana) | ninguno |
+| Lograste una meta | no | sí (aviso emergente, R23) | ninguno |
+| Cambió el permiso de salud (cambio de fondo) | no | sí (aviso emergente, R23) | ninguno |
+| Cambió cuándo cancelar sin costo, o ya no cambia (solo si Gerencia lo pide al guardar) | no | sí (aviso emergente, R23) | ninguno |
 
+- **Todo aviso de la campana sale también como aviso emergente** en el celular o la computadora (R23, decidido por el usuario el 2026-12-20): los que antes eran «solo campana» (reserva hecha o cambiada, meta, cambió el permiso de salud, cambió la regla de cancelar) ya van por la app, sin correo. Valen sus interruptores y el permiso del aparato; los de la campana del panel del equipo no entran.
 - Un aviso sale por un canal si la tabla lo marca, el canal está encendido y su tipo está encendido.
 - **Términos y Privacidad no tienen aviso** (bloque 6, 2026-12-08): un cambio de fondo se acepta en una pantalla al entrar (sección 3). El del permiso de salud va a quien lo dio y no lo retiró.
 - **Cuándo cancelar sin costo** (`regla_cambia`, sección 4): «Cambia…» o «Cambió…» va a las alumnas activas que aceptaron los términos, una vez por cambio; «Ya no cambia…», solo a las que tenían el aviso del cambio que se quitó.
@@ -765,7 +766,7 @@ Decididos por el usuario al cerrar el servidor del panel (2026-12-06); se cambia
 - **Clase que no se dio:** Gerencia puede cancelarla hasta que acabe ese día aunque ya haya terminado; la clase regresa a todas y se les avisa.
 - **Suplente:** la coach se puede cambiar hasta que termine la clase; si ya empezó, no se avisa a las alumnas.
 - **Pausas:** el texto libre del motivo solo se ve mientras la solicitud está en revisión.
-- **Lo que el equipo hace por una alumna:** reservar o cambiar le llega solo a la campana; cancelar le llega también por correo. Todo queda en la bitácora con su nombre.
+- **Lo que el equipo hace por una alumna:** reservar o cambiar le llega a la campana y como aviso emergente (R23); cancelar le llega también por correo. Todo queda en la bitácora con su nombre.
 
 Salieron del bloque 2 del panel (Alumnas, 2026-12-06) y de su servidor (2026-12-07); lo dibujado o decidido va entre paréntesis y se cambia si las dueñas dicen otra cosa:
 
@@ -803,7 +804,7 @@ Salieron de Ajustes de venta del panel (paquetes, políticas, textos, ícono y l
 - **La clase muestra con otra cuenta:** no se da si otra cuenta con el mismo celular ya la tomó. Dos personas que comparten celular (mamá e hija) no pueden tomarla las dos, salvo que se le cambie el celular a una en su ficha. ¿Así? (hoy: sí; decidido por el usuario el 2026-12-08). **Riesgo aceptado:** una alumna que pone en Mi cuenta el celular de otra persona y abre Paquetes sabe, por si le sale o no «¿Primera vez?», si ese número ya tomó una clase en LÜMA (un sí o un no, sin nombre; revisión de la tarea 2.1, M-5).
 - **Términos y Privacidad en la web:** salen del panel, en texto llano; lo de antes de los dos puntos de un punto va en negritas, como en la app. ¿Así? (hoy: sí; antes algunas palabras iban en negritas a mano).
 - **Cambio de fondo en Términos o Privacidad:** la alumna lo acepta al entrar; mientras no, solo ve esa pantalla (bloque 6, decidido por el usuario el 2026-12-08). ¿Les avisamos también por correo cuando cambien? (hoy: no).
-- **Avisar un cambio de reglas:** hoy, solo en la campana y solo si Gerencia lo pide al guardar. ¿También por correo?
+- **Avisar un cambio de reglas:** hoy, en la campana y como aviso emergente (R23), y solo si Gerencia lo pide al guardar. ¿También por correo?
 - **El ícono para quien ya instaló la app:** en iPhone no cambia hasta que la vuelva a agregar. ¿Se le avisa de alguna forma? (hoy: no).
 - **La pestaña del navegador:** con cualquier ícono elegido, la pestaña de la app abierta en el navegador sigue con la Ü en tierra (la comparten la app y el panel). ¿Así? (hoy: sí; revisión P3-M8).
 

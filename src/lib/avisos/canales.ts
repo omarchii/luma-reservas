@@ -19,11 +19,12 @@ type ChannelRow = { email: EmailMode; app: boolean; type: NoticeType | null };
  * por correo, y el correo es de respaldo salvo en lo importante y raro. El código para entrar no está: no es un aviso.
  * Desde la primera crítica del panel (F8, aprobado el 2026-12-15), por correo solo van el recordatorio y lo que le pasa a
  * su clase (cambió de hora, la cancelamos, cancelamos su reserva). Los demás siguen en la app y en el celular, sin correo,
- * tampoco de respaldo.
+ * tampoco de respaldo. Desde R23 todos los avisos de la campana salen también como aviso emergente (`app: true`).
  */
 export const CHANNELS: Readonly<Record<NoticeKind, ChannelRow>> = Object.freeze({
-  reserva_hecha: { email: 'no', app: false, type: null },
-  reserva_cambiada: { email: 'no', app: false, type: null },
+  // R23 (2026-12-20): todo aviso de la campana de la alumna sale también como aviso emergente, sin correo.
+  reserva_hecha: { email: 'no', app: true, type: null },
+  reserva_cambiada: { email: 'no', app: true, type: null },
   recordatorio: { email: 'respaldo', app: true, type: 'recordatorio' },
   lugar_liberado: { email: 'no', app: true, type: 'lugar' },
   lugar_para_todas: { email: 'no', app: true, type: 'lugar' },
@@ -40,11 +41,11 @@ export const CHANNELS: Readonly<Record<NoticeKind, ChannelRow>> = Object.freeze(
   pausa_no_aceptada: { email: 'no', app: true, type: null },
   paquete_vence: { email: 'no', app: true, type: 'paquete' },
   pocas_clases: { email: 'no', app: true, type: 'paquete' },
-  meta: { email: 'no', app: false, type: null },
-  // Solo la campana: entra ya entregado (src/lib/equipo/textos.ts).
-  textos_cambiaron: { email: 'no', app: false, type: null },
-  // Solo la campana, si Gerencia lo pide al cambiar la regla: entra ya entregado (src/lib/equipo/politicas.ts).
-  regla_cambia: { email: 'no', app: false, type: null },
+  meta: { email: 'no', app: true, type: null },
+  // Campana y aviso emergente (R23): entra sin entregar y lo manda la vuelta de envíos (src/lib/equipo/textos.ts).
+  textos_cambiaron: { email: 'no', app: true, type: null },
+  // Campana y aviso emergente, si Gerencia lo pide al cambiar la regla (R23): entra sin entregar (src/lib/equipo/politicas.ts).
+  regla_cambia: { email: 'no', app: true, type: null },
   // La compra en línea (spec 3b §6.7), «solo los de canal». `compra_lista` no va por correo: ya va el recibo.
   compra_lista: { email: 'no', app: true, type: null },
   compra_sin_lugar: { email: 'siempre', app: true, type: null },

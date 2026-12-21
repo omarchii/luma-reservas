@@ -87,8 +87,9 @@ export function avisoReglaDe(key: string): AvisoRegla | null {
 
 export const notices = {
   /**
-   * Solo cuando reserva el estudio por ella (panel, llegada con aviso): lo que reserva ella ya está en Mis clases y no
-   * va a la campana (G4 de la crítica 1, aprobado el 2026-12-15).
+   * Cuando reserva el estudio por ella (panel, llegada con aviso) y cuando la compra que pagó reserva su clase (R21,
+   * 2026-12-20; también si se confirmó a tiempo). Lo que reserva ella misma ya está en Mis clases y no va a la campana (G4 de
+   * la crítica 1, aprobado el 2026-12-15). Sale también como aviso emergente, sin correo (R23).
    */
   reservaHecha: (bookingId: string, c: ClassLabel, reformerNumber: number): Notice => ({
     kind: 'reserva_hecha',
@@ -99,7 +100,7 @@ export const notices = {
   }),
   /**
    * Cuando el estudio le cambia la reserva (otra clase u otro reformer). «Cambiaste tu reserva», lo que cambiaba ella, ya no
-   * existe (G4): ya está en Mis clases. La `0028` borra los viejos.
+   * existe (G4): ya está en Mis clases. La `0028` borra los viejos. Sale también como aviso emergente, sin correo (R23).
    */
   reservaCambiada: (bookingId: string, c: ClassLabel, reformerNumber: number, now: Date): Notice => ({
     kind: 'reserva_cambiada',
