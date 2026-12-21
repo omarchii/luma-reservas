@@ -196,7 +196,9 @@ export function Pago(p: PagoProps) {
   // La parte de abajo del boleto.
   let baja: BajaBoleto = { tipo: 'nada' };
   if (e !== 'cerrada' && e !== 'cobrada_de_mas' && compra.clase && p.clase) {
-    if (v.porQuePerdio) baja = { tipo: 'perdio', motivo: v.porQuePerdio };
+    // Una oferta viva de la lista de espera en esa clase manda sobre cómo perdió antes el lugar apartado (G1): el renglón
+    // de «lo perdió» es solo cuando no hay nada vivo.
+    if (v.porQuePerdio && !ofertaHora) baja = { tipo: 'perdio', motivo: v.porQuePerdio };
     else
       baja = {
         tipo: 'clase',

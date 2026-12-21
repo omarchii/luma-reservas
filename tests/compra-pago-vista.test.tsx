@@ -145,6 +145,21 @@ describe('Pago: el tiempo del lugar (O2)', () => {
     expect(texto(h)).toContain('Te lo guardamos hasta las 9:20 AM');
     expect(h).not.toContain('role="timer"');
   });
+  // G1: la oferta viva manda sobre cómo perdió el lugar apartado antes; el renglón de «lo perdió» es solo sin nada vivo.
+  it.each(['tiempo', 'clase_cancelada', 'clase_movida', 'reformer_fuera', 'clase_llena'] as const)(
+    'perdió el lugar (%s) y ahora tiene una oferta viva: su clase con «Te lo guardamos hasta las 9:20 AM», no el renglón de perderlo',
+    (motivo) => {
+      const h = pinta(compra({ lugar: null, ofertaHasta: new Date('2026-12-09T14:20:00.000Z') }, { estado: 'por_pagar_sin_lugar', porQuePerdio: motivo, lugarHasta: null }));
+      const t = texto(h);
+      expect(t).toContain('Hoy, 10:00 AM');
+      expect(t).toContain('Te lo guardamos hasta las 9:20 AM');
+      expect(t).not.toContain('Se acabó el tiempo');
+      expect(t).not.toContain('El estudio');
+      expect(t).not.toContain('se llenó');
+      expect(h).not.toContain('role="timer"');
+      expect(h).toContain('data-pieza-cobro');
+    },
+  );
 });
 
 describe('Pago: los estados (O3)', () => {
