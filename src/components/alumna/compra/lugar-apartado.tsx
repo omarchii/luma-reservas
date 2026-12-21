@@ -171,6 +171,15 @@ export function LugarApartadoRail({ clase, mio, ahora, escribirUrl }: LugarApart
 }
 
 /**
+ * La ventana de computadora como su dibujo (`.ur-win.ur-fin` con `.circ.s.ur-x`, `n-a-apa-1280-acabo`): la ✕ de 36 en la
+ * esquina, a 14 de arriba y de la derecha. La ventana lleva 32 arriba y 36 a los lados (`ofertaFin`) y la ✕ va en el renglón
+ * de la cabeza: sube 18 y sale 22. Ese renglón ya no deja aire para la ✕ (`ACABO_CABEZA`): el reloj queda a 36 de arriba
+ * (32 y los 4 del ícono). En celular y tableta, la de siempre.
+ */
+export const ACABO_VENTANA = 'lg:[&_[data-cerrar]]:-top-[18px] lg:[&_[data-cerrar]]:-right-[22px] lg:[&_[data-cerrar]]:size-9';
+export const ACABO_CABEZA = 'lg:pt-0';
+
+/**
  * Lo que va encima en la página de la clase: si el tiempo de su lugar se acaba con ella abierta (lo dice el servidor), la
  * hoja «Se acabó el *tiempo.*» de la lista de espera toma su lugar, con ✕ y «Seguir con mi compra» (perder el lugar no
  * cierra la compra). Va en todas las ramas de la página, para que siga puesta cuando la página se relee ya sin su lugar.
@@ -185,10 +194,11 @@ export function ApartadoEnClase({ pagando, ahora, date, children }: { pagando: M
   if (!acabo) return <>{children}</>;
   const t = LUGAR_APARTADO.hojaAcabo;
   return (
-    <ASheet open onClose={() => router.push(horarioHref(date, coach))} size="ofertaFin">
+    <ASheet open onClose={() => router.push(horarioHref(date, coach))} size="ofertaFin" className={ACABO_VENTANA}>
       <ASheetHeader
         compact
         center
+        className={ACABO_CABEZA}
         icon={
           <span aria-hidden className="mt-1 grid size-14 shrink-0 place-items-center rounded-full shadow-[inset_0_0_0_1px_rgb(44_44_44/0.3)]">
             <Clock className="size-6" strokeWidth={1.6} />

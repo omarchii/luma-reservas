@@ -4,7 +4,7 @@
 import { Check, ChevronRight, Mail } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { cn } from '@/lib/utils';
 import { AButton, aButton } from '@/components/alumna/button';
 import { salirDeCompra } from '@/components/alumna/compra/ir-a-compra';
@@ -146,8 +146,11 @@ function HechaCelular({ hecha, name, icono, device, onInstalar, recibo }: { hech
  */
 function HechaVentana({ hecha, name, open, onLeave, frase }: { hecha: Hecha; name: string; open: boolean; onLeave: (to: string) => void; frase: string }) {
   const inclina = useInclina();
+  // El foco al abrir va al título (como «¿Te recordamos tu clase?»), no a «Ver mis clases»: sin aro al entrar (`o-hecha-1280`).
+  // Sigue dentro de la ventana: con Tab pasa a los botones. La misma ventana de `/clase/<id>/hecha` y de la compra.
+  const titulo = useRef<HTMLHeadingElement>(null);
   return (
-    <AModal open={open} onClose={() => onLeave(`/?dia=${hecha.date}`)} closeButton={false} className="lg:w-[760px] lg:shadow-(--a-win)">
+    <AModal open={open} onClose={() => onLeave(`/?dia=${hecha.date}`)} closeButton={false} initialFocus={titulo} className="lg:w-[760px] lg:shadow-(--a-win)">
       <div className="flex flex-col gap-[18px] px-9 pt-8 pb-7">
         <div className="a-inclina a-inclina-pc relative grid grid-cols-[minmax(0,1fr)_184px] items-stretch" {...inclina}>
           <div className="relative flex flex-col gap-[18px] overflow-hidden rounded-l-[24px] border border-transparent bg-(--a-card) px-7 py-[26px] shadow-(--a-card-shadow)">
@@ -159,7 +162,9 @@ function HechaVentana({ hecha, name, open, onLeave, frase }: { hecha: Hecha; nam
               <Sello />
               <div className="flex min-w-0 flex-col gap-1.5">
                 <p className={ET}>Reserva confirmada</p>
-                <AModalTitle className="font-heading text-[32px] leading-[1.1] tracking-[-0.025em]">Te esperamos, {name}.</AModalTitle>
+                <AModalTitle ref={titulo} tabIndex={-1} className="font-heading text-[32px] leading-[1.1] tracking-[-0.025em] outline-none">
+                  Te esperamos, {name}.
+                </AModalTitle>
               </div>
             </div>
             <div className="flex items-center gap-4">

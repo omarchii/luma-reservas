@@ -2,7 +2,7 @@
 
 import { Info } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { empezarCompraAccion } from '@/app/alumna/_acciones/compra';
 import { markNoClassesNoticeAction } from '@/app/alumna/_acciones/horario';
 import { AButton, aButton } from '@/components/alumna/button';
@@ -31,17 +31,23 @@ import { useVentaId } from './use-venta-id';
  * cobro apagado sale la de siempre (`SinClasesAviso`).
  */
 
-/** El error toma el lugar del renglón de apoyo (`.gn-c-err`): al centro, cada frase entera en su renglón. */
+/**
+ * El error toma el lugar del renglón de apoyo (`.campo-m.gn-c-err`, `c-mas.css:15-16`): el ícono y el texto juntos al centro de
+ * la hoja, el texto a la izquierda, pegado al ícono (6 px), en 500 e interlínea 1.4. Las frases van seguidas y cada una sin
+ * partirse: a 768 caben en un renglón; si no caben, la segunda baja entera. Una frase más larga que el renglón se parte en
+ * vez de salirse.
+ */
 function Fallo({ falla }: { falla: Falla }) {
   const lineas = falla.tipo === 'red' ? SIN_CLASES.sinInternet : falla.tipo === 'muchos' ? [PAGO.muchos.fuerte, PAGO.muchos.resto] : falla.mensaje.split(/(?<=\.) /);
   return (
-    <span role="alert" className="inline-flex max-w-full items-start justify-center gap-1.5 text-sm leading-[1.45] text-em">
+    <span role="alert" className="flex max-w-full items-start justify-center gap-1.5 text-left text-sm leading-[1.4] font-medium text-em">
       <Info aria-hidden className="mt-px size-4 shrink-0" strokeWidth={1.8} />
       <span>
-        {lineas.map((l) => (
-          <span key={l} className="block text-balance">
-            {l}{' '}
-          </span>
+        {lineas.map((l, i) => (
+          <Fragment key={l}>
+            {i > 0 ? ' ' : null}
+            <i className="inline-block not-italic text-balance">{l}</i>
+          </Fragment>
         ))}
       </span>
     </span>
@@ -49,11 +55,13 @@ function Fallo({ falla }: { falla: Falla }) {
 }
 
 /**
- * Las medidas de su dibujo donde no son las de siempre de `ASheet` (`.gn-c-h` y `.gn-c-m` de c-mas.css): en tableta, 36 de
- * aire arriba y la ✕ a 16 de las orillas; en computadora, a 12 y de 36 (`.modal-x`, `.circ.s`). En celular, la de siempre.
+ * Las medidas de su dibujo donde no son las de siempre de `ASheet` (`.gn-c-h` y `.gn-c-m` de c-mas.css): en celular, la ✕ a
+ * 16 de arriba (`.gn-c-x{top:16px}`; la de siempre va a 20) y la cabeza encima de la franja de la manija, que si no le
+ * tapaba sus 4 px de arriba (la raya, de 12 a 16, queda fuera de la cabeza); en tableta, 36 de aire arriba y la ✕ a 16 de
+ * las orillas; en computadora, a 12 y de 36 (`.modal-x`, `.circ.s`).
  */
 const HOJA =
-  'min-[600px]:max-lg:pt-9 min-[600px]:max-lg:[&_[data-cerrar]]:-top-5 min-[600px]:max-lg:[&_[data-cerrar]]:-right-5 lg:pt-9 lg:pb-6 lg:[&_[data-cerrar]]:-top-6 lg:[&_[data-cerrar]]:-right-6 lg:[&_[data-cerrar]]:size-9';
+  'max-[600px]:[&_[data-cerrar]]:-top-4 max-[600px]:[&_[data-cabeza]]:z-30 min-[600px]:max-lg:pt-9 min-[600px]:max-lg:[&_[data-cerrar]]:-top-5 min-[600px]:max-lg:[&_[data-cerrar]]:-right-5 lg:pt-9 lg:pb-6 lg:[&_[data-cerrar]]:-top-6 lg:[&_[data-cerrar]]:-right-6 lg:[&_[data-cerrar]]:size-9';
 
 type HojaProps = {
   v: VistaSinClases;

@@ -126,4 +126,24 @@ describe('La hoja', () => {
     expect(h).not.toContain('terminó');
     expect(h).toContain('Comprar otro igual · $1,450');
   });
+  it('sin internet, como el dibujo: a la izquierda y pegado al ícono, 500 e interlínea 1.4, cada frase sin partirse (`c-mas.css:15-16`)', () => {
+    for (const desktop of [false, true]) {
+      const h = pinta({}, { desktop, falla: { tipo: 'red' } });
+      const alerta = h.match(/<span role="alert" class="([^"]*)"/)![1].split(' ');
+      expect(alerta).toEqual(expect.arrayContaining(['flex', 'items-start', 'justify-center', 'gap-1.5', 'text-left', 'text-sm', 'leading-[1.4]', 'font-medium', 'text-em']));
+      expect(alerta).not.toContain('leading-[1.45]');
+      // Una frase por pieza, seguidas: a 768 caben las dos en un renglón; si no caben, baja la segunda entera.
+      const frases = [...h.matchAll(/<i class="([^"]*)">([^<]*)<\/i>/g)].map((m) => [m[1], m[2]]);
+      expect(frases).toEqual([
+        ['inline-block not-italic text-balance', 'Parece que no hay internet.'],
+        ['inline-block not-italic text-balance', 'Revisa tu conexión y vuelve a intentar.'],
+      ]);
+    }
+  });
+  it('celular: la ✕ a 16 de arriba (`.gn-c-x{top:16px}`), encima de la franja de la manija', () => {
+    const hoja = pinta({}).match(/<div class="(group\/hoja[^"]*)"/)![1].replace(/&amp;/g, '&').split(' ');
+    expect(hoja).toEqual(expect.arrayContaining(['max-[600px]:[&_[data-cerrar]]:-top-4', 'max-[600px]:[&_[data-cabeza]]:z-30']));
+    // En tableta y computadora, como estaba.
+    expect(hoja).toEqual(expect.arrayContaining(['min-[600px]:max-lg:[&_[data-cerrar]]:-top-5', 'lg:[&_[data-cerrar]]:-top-6']));
+  });
 });

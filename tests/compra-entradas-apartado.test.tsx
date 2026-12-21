@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -16,9 +17,11 @@ vi.mock('next/navigation', () => {
 });
 vi.mock('@/app/alumna/_acciones/compra', () => ({ empezarCompraAccion: m.empezar, revisarCompraAccion: m.revisar }));
 vi.mock('@/app/alumna/_acciones/horario', () => ({ reservarAction: vi.fn(), markNoClassesNoticeAction: vi.fn() }));
+vi.mock('@/app/alumna/_acciones/espera', () => ({ tomarLugarAction: vi.fn(), soltarLugarAction: vi.fn(), salirDeListaAction: vi.fn(), anotarmeAction: vi.fn() }));
 vi.mock('@/components/alumna/compra/ir-a-compra', async (o) => ({ ...(await o<typeof import('@/components/alumna/compra/ir-a-compra')>()), irACompra: m.irACompra }));
 
-import { LugarApartadoCuerpo, useLugarApartado } from '@/components/alumna/compra/lugar-apartado';
+import { ApartadoAcabo } from '@/components/alumna/compra/apartado-horario';
+import { ACABO_CABEZA, ACABO_VENTANA, LugarApartadoCuerpo, useLugarApartado } from '@/components/alumna/compra/lugar-apartado';
 import { conTopeDeAccion, enVueloDe } from '@/components/alumna/compra/tope-accion';
 import { useApartadoAcabo } from '@/components/alumna/compra/use-apartado';
 import { DayList } from '@/components/alumna/horario/day-list';
@@ -94,6 +97,15 @@ describe('Su clase en la lista del día', () => {
       expect(html).toContain('>Verlo<');
       expect(html).not.toMatch(/3 lugares|Llena|Reservar/);
     }
+  });
+  it('computadora: «Tu lugar apartado · 6:12» en un solo renglón a 1024 y 1280 (R31; `a-mas.css:9-10`, fila con 6 px)', () => {
+    const html = lista(cls({}));
+    // El renglón de la clase mide 34 rem a 1024 y 1280 (546 y 554 px): con 37 rem bajaba el tiempo a otro renglón. Con la
+    // letra al 150 % no llega a 33 rem y el tiempo baja, sin encimarse con «Verlo».
+    expect(html).toContain('lg:@min-[33rem]:flex-row');
+    expect(html).toContain('lg:@min-[33rem]:gap-1.5');
+    expect(html).toMatch(/class="hidden [^"]*lg:@min-\[33rem\]:inline"[^>]*>·</);
+    expect(html).not.toContain('37rem');
   });
   it('elegida en Elegir lugar dice «Elegida»', () => expect(lista(cls({}), { selectedId: 'c1' })).toContain('>Elegida<'));
   it('sin que el servidor lo diga, o en una clase cerrada, como siempre', () => {
@@ -381,5 +393,21 @@ describe('El tiempo que se acaba', () => {
     expect(m.revisar.mock.calls.length).toBeGreaterThan(3);
     expect(m.revisar.mock.calls.length).toBeLessThanOrEqual(20);
     v.quitar();
+  });
+});
+
+describe('En computadora, lo que se ve con «Se acabó el tiempo»', () => {
+  it('el aviso del horario va marcado, y con él se apagan «Hoy» y las caritas del renglón del título (`n-a-hor-1280-acabo`)', () => {
+    expect(renderToStaticMarkup(<ApartadoAcabo pagando={MIO} ahora={AHORA} />)).toMatch(/^<div data-aviso-acabo="" class="contents"><div role="status"/);
+    const css = readFileSync('src/app/alumna/alumna.css', 'utf8').replace(/\s+/g, ' ');
+    // Solo en computadora y con el título en un renglón; la fecha, «Horario», la vista y la campana se quedan.
+    expect(css).toContain(
+      "@media (width >= 64rem) { :root:has([data-aviso-acabo] [data-aviso]:not([data-saliendo])) [data-titulo-horario]:not([data-dos-renglones]) :is([data-caritas], [data-apaga-con-aviso~='hoy-tira']) { opacity: 0; visibility: hidden; } }",
+    );
+  });
+  it('la ventana de su clase: la ✕ de 36 a 14 de arriba y de la derecha, y el reloj a 36 de arriba (`n-a-apa-1280-acabo`)', () => {
+    // La ventana lleva 32 arriba y 36 a los lados (`ofertaFin`): la ✕ sube 18 y sale 22 del renglón, que ya no deja aire.
+    expect(ACABO_VENTANA.split(' ')).toEqual(['lg:[&_[data-cerrar]]:-top-[18px]', 'lg:[&_[data-cerrar]]:-right-[22px]', 'lg:[&_[data-cerrar]]:size-9']);
+    expect(ACABO_CABEZA).toBe('lg:pt-0');
   });
 });

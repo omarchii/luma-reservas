@@ -90,13 +90,16 @@ function Estado({ c, apagada, lista }: { c: ClassView; apagada: boolean; lista: 
 /**
  * Su lugar apartado mientras paga (N5 de la compra; `apartadaA` y `.gn-a-cl` de la pieza a): «Tu lugar apartado» en carbón y
  * su reloj, sin repetir «apartado» (R31). En celular «Te quedan 6:12», uno sobre otro a la derecha; si el reloj no cabe en un
- * renglón, cede su ícono y baja (como los demás estados, C8). En computadora solo «6:12», en el mismo renglón tras un «·» si cabe; si no, debajo.
+ * renglón, cede su ícono y baja (como los demás estados, C8). En computadora solo «6:12», en el mismo renglón tras un «·»
+ * (`a-mas.css:9-10`: fila con 6 px). El renglón de la clase mide unos 34 rem a 1024 y 1280 (546 y 554 px): desde 33 rem
+ * (528) le quedan 210 px junto a «Verlo» y la frase mide unos 180. Con menos (la letra al 150 %) el tiempo baja debajo, sin
+ * encimarse ni cortarse.
  */
 function EstadoApartado({ lugar, ahora }: { lugar: MiLugarEnPago; ahora: string }) {
   return (
-    <span className="flex flex-col items-end gap-2 lg:items-start lg:gap-0.5 lg:@min-[37rem]:flex-row lg:@min-[37rem]:items-center lg:@min-[37rem]:gap-1.5">
+    <span className="flex flex-col items-end gap-2 lg:items-start lg:gap-0.5 lg:@min-[33rem]:flex-row lg:@min-[33rem]:items-center lg:@min-[33rem]:gap-1.5">
       <span className={cn('inline-flex items-center text-sm leading-5 font-medium whitespace-nowrap text-ink', CEDE_TEXTO)}>{LUGAR_APARTADO.enClase}</span>
-      <span aria-hidden className="hidden text-sm text-(--a-txt2) lg:@min-[37rem]:inline">
+      <span aria-hidden className="hidden text-sm text-(--a-txt2) lg:@min-[33rem]:inline">
         ·
       </span>
       <RelojApartado hasta={lugar.hasta} ahora={ahora} forma="te-quedan" className={cn('leading-5 lg:hidden @max-[315px]:[&>svg]:hidden', CEDE_TEXTO)} />

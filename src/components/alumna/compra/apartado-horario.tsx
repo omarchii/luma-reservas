@@ -71,10 +71,16 @@ export function ApartadoFlota({ pagando, ahora }: { pagando: MiLugarEnPago | nul
  * «Se acabó el tiempo. Tu lugar quedó libre.» (`avisoA`: el aviso que flota tras una acción, con el reloj en lugar de la
  * palomita), una vez y solo si lo dice el servidor. Siempre puesto con el cobro encendido: así sigue ahí cuando la página
  * se relee ya sin su lugar. Por lo mismo es quien carga de nuevo el horario si ella vuelve con «Atrás» desde su compra.
+ * Va marcado (`data-aviso-acabo`): en computadora, mientras está, se apagan «Hoy» y las caritas del renglón del título, que
+ * quedarían a medio tapar (`n-a-hor-1280-acabo`; alumna.css). Los demás «Listo» del horario no las apagan.
  */
 export function ApartadoAcabo({ pagando, ahora }: { pagando: MiLugarEnPago | null; ahora: string }) {
   const [aviso, setAviso] = useState<Aviso | null>(null);
   useRecargarAlVolver();
   useApartadoAcabo(pagando, ahora, () => setAviso((a) => ({ texto: LUGAR_APARTADO.acabo.join(' '), icono: Clock, n: (a?.n ?? 0) + 1 })));
-  return <AvisoListo aviso={aviso} onClose={() => setAviso(null)} />;
+  return (
+    <div data-aviso-acabo="" className="contents">
+      <AvisoListo aviso={aviso} onClose={() => setAviso(null)} />
+    </div>
+  );
 }
