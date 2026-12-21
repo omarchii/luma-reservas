@@ -6675,6 +6675,10 @@
           "name": "payment_hold_reformer_antes_check",
           "value": "(\"payment_hold\".\"reformer_antes_id\" is null) = (\"payment_hold\".\"reformer_cambio\" is null)"
         },
+        "payment_hold_reformer_distinto_check": {
+          "name": "payment_hold_reformer_distinto_check",
+          "value": "\"payment_hold\".\"reformer_antes_id\" <> \"payment_hold\".\"reformer_id\""
+        },
         "payment_hold_estado_check": {
           "name": "payment_hold_estado_check",
           "value": "case \"payment_hold\".\"status\" when 'apartado' then \"payment_hold\".\"closed_at\" is null and \"payment_hold\".\"close_reason\" is null and \"payment_hold\".\"booking_id\" is null when 'usado' then \"payment_hold\".\"closed_at\" is not null and \"payment_hold\".\"booking_id\" is not null and \"payment_hold\".\"close_reason\" is null when 'vencido' then \"payment_hold\".\"closed_at\" is not null and \"payment_hold\".\"close_reason\" = 'tiempo' and \"payment_hold\".\"booking_id\" is null else \"payment_hold\".\"closed_at\" is not null and \"payment_hold\".\"close_reason\" is not null and \"payment_hold\".\"close_reason\" <> 'tiempo' and \"payment_hold\".\"booking_id\" is null end"

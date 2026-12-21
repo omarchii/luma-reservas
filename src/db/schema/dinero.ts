@@ -601,7 +601,8 @@ export const paymentHold = pgTable(
      * El último cambio de reformer que ella no pidió (T13; O2 «Tu lugar cambió: el Reformer 3 salió de uso.»): el que tenía
      * antes y por qué. Los escribe solo `sacarReformerEnTx` al pasar el lugar a otro libre; si se mueve dos veces, guarda el
      * último. Vacíos al apartar y cuando ella elige otro reformer (`pasarLugarTx` con otro, lugar nuevo); con el mismo, el
-     * lugar nuevo los copia. Van juntos (`payment_hold_reformer_antes_check`).
+     * lugar nuevo los copia. Van juntos (`payment_hold_reformer_antes_check`), el de antes nunca es el que tiene
+     * (`payment_hold_reformer_distinto_check`) y ningún UPDATE cambia el reformer sin anotarlos (`payment_hold_inmutable()`).
      */
     reformerAntesId: uuid('reformer_antes_id').references(() => reformer.id, { onDelete: 'restrict' }),
     reformerCambio: text('reformer_cambio', { enum: HOLD_REFORMER_CAMBIOS }),
@@ -619,6 +620,7 @@ export const paymentHold = pgTable(
     ),
     check('payment_hold_reformer_cambio_check', sql`${t.reformerCambio} in ('fuera', 'cedido')`),
     check('payment_hold_reformer_antes_check', sql`(${t.reformerAntesId} is null) = (${t.reformerCambio} is null)`),
+    check('payment_hold_reformer_distinto_check', sql`${t.reformerAntesId} <> ${t.reformerId}`),
     check(
       'payment_hold_estado_check',
       sql`case ${t.status} when 'apartado' then ${t.closedAt} is null and ${t.closeReason} is null and ${t.bookingId} is null when 'usado' then ${t.closedAt} is not null and ${t.bookingId} is not null and ${t.closeReason} is null when 'vencido' then ${t.closedAt} is not null and ${t.closeReason} = 'tiempo' and ${t.bookingId} is null else ${t.closedAt} is not null and ${t.closeReason} is not null and ${t.closeReason} <> 'tiempo' and ${t.bookingId} is null end`,

@@ -138,6 +138,8 @@ const CHECKS: [string, string, (tx: Tx, m: Mundo) => Promise<unknown>][] = [
     tx.insert(paymentHold).values({ ...lugar(m), expiresAt: AHORA, status: 'apartado', createdAt: AHORA, reformerAntesId: studio.reformers[1].id })],
   ['payment_hold_reformer_cambio_check', 'un lugar con un motivo de cambio que no existe', (tx, m) =>
     tx.insert(paymentHold).values({ ...lugar(m), expiresAt: AHORA, status: 'apartado', createdAt: AHORA, reformerAntesId: studio.reformers[1].id, reformerCambio: 'pidio' as never })],
+  ['payment_hold_reformer_distinto_check', 'un lugar cuyo reformer de antes es el mismo que tiene', (tx, m) =>
+    tx.insert(paymentHold).values({ ...lugar(m), expiresAt: AHORA, status: 'apartado', createdAt: AHORA, reformerAntesId: studio.reformers[0].id, reformerCambio: 'fuera' })],
   ['payment_attempt_gateway_event_idx', 'dos intentos del mismo aviso', async (tx, m) => {
     const ev = await aviso(tx, 'ev-1');
     await intentoDePrueba(tx, { paymentId: m.pendiente, studentId: ana, gatewayEventId: ev });
@@ -189,6 +191,16 @@ const DISPARADORES: [string, (tx: Tx, m: Mundo) => Promise<unknown>, string][] =
     await tx.update(paymentHold).set({ reformerId: studio.reformers[1].id, reformerAntesId: studio.reformers[0].id, reformerCambio: 'fuera' }).where(eq(paymentHold.id, id));
     await tx.update(paymentHold).set({ reformerAntesId: null, reformerCambio: null }).where(eq(paymentHold.id, id));
   }, 'El reformer de antes es el que tenía el lugar, y se anota solo al cambiarle el reformer.'],
+  // Quien le cambie el reformer sin decir cuál tenía (una unión mal resuelta) truena aquí, en vez de dejar sin aviso o con uno viejo.
+  ['un lugar al que se le cambia el reformer sin anotar el que tenía', async (tx, m) => {
+    const id = await lugarDePrueba(tx, lugar(m));
+    await tx.update(paymentHold).set({ reformerId: studio.reformers[1].id }).where(eq(paymentHold.id, id));
+  }, 'Al cambiarle el reformer a un lugar apartado se anota el que tenía (reformer_antes_id) y por qué cambió.'],
+  ['un lugar al que se le cambia el reformer otra vez y se queda con el aviso viejo', async (tx, m) => {
+    const id = await lugarDePrueba(tx, lugar(m));
+    await tx.update(paymentHold).set({ reformerId: studio.reformers[1].id, reformerAntesId: studio.reformers[0].id, reformerCambio: 'fuera' }).where(eq(paymentHold.id, id));
+    await tx.update(paymentHold).set({ reformerId: studio.reformers[2].id }).where(eq(paymentHold.id, id));
+  }, 'Al cambiarle el reformer a un lugar apartado se anota el que tenía (reformer_antes_id) y por qué cambió.'],
   ['un lugar soltado al que se le cambia la razón', async (tx, m) => {
     const id = await lugarDePrueba(tx, lugar(m, { status: 'soltado', closeReason: 'clase_movida' }));
     await tx.update(paymentHold).set({ closeReason: 'clase_cancelada' }).where(eq(paymentHold.id, id));
@@ -240,15 +252,19 @@ const DISPARADORES: [string, (tx: Tx, m: Mundo) => Promise<unknown>, string][] =
 
 /** Lo que sí se deja (si no, los disparadores frenarían de más). */
 const PERMITIDOS: [string, (tx: Tx, m: Mundo) => Promise<unknown>][] = [
-  ['el reformer de un lugar que sigue apartado (spec 3b §5.7)', async (tx, m) => {
-    const id = await lugarDePrueba(tx, lugar(m));
-    await tx.update(paymentHold).set({ reformerId: studio.reformers[1].id }).where(eq(paymentHold.id, id));
-  }],
   // T13: con el reformer, el que tenía y por qué cambió; y otra vez, con el último cambio.
-  ['el reformer de un lugar apartado con el de antes y por qué cambió, dos veces', async (tx, m) => {
+  ['el reformer de un lugar que sigue apartado (spec 3b §5.7), con el de antes y por qué cambió, dos veces', async (tx, m) => {
     const id = await lugarDePrueba(tx, lugar(m));
     await tx.update(paymentHold).set({ reformerId: studio.reformers[1].id, reformerAntesId: studio.reformers[0].id, reformerCambio: 'fuera' }).where(eq(paymentHold.id, id));
     await tx.update(paymentHold).set({ reformerId: studio.reformers[2].id, reformerAntesId: studio.reformers[1].id, reformerCambio: 'cedido' }).where(eq(paymentHold.id, id));
+  }],
+  ['el reformer de un lugar apartado que se mueve y regresa al primero (el de antes es el segundo)', async (tx, m) => {
+    const [tres, cinco] = [studio.reformers[2].id, studio.reformers[4].id];
+    const id = await lugarDePrueba(tx, lugar(m, { reformerId: tres }));
+    await tx.update(paymentHold).set({ reformerId: cinco, reformerAntesId: tres, reformerCambio: 'fuera' }).where(eq(paymentHold.id, id));
+    await tx.update(paymentHold).set({ reformerId: tres, reformerAntesId: cinco, reformerCambio: 'fuera' }).where(eq(paymentHold.id, id));
+    const [h] = await tx.select().from(paymentHold).where(eq(paymentHold.id, id));
+    expect(h).toMatchObject({ reformerId: tres, reformerAntesId: cinco, reformerCambio: 'fuera' });
   }],
   ['cerrar un lugar con el reformer de antes anotado (las dos columnas se quedan)', async (tx, m) => {
     const id = await lugarDePrueba(tx, lugar(m));
