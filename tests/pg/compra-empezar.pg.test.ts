@@ -70,6 +70,27 @@ describe('empezar una compra con dos a la vez (spec 3b §17)', () => {
     expect(pasarela.crearCobro).toHaveBeenCalledTimes(1);
   });
 
+  // R34: la pasarela dijo «sin pagar» y, ya formado detrás del candado, llega el `cobro.en_proceso` del otro aparato.
+  it('«Intentar otra vez» y el pago pasa a en proceso antes del candado: no lo vence ni abre otro cobro', async () => {
+    const ana = await makeStudent(ctx.db, 'Ana');
+    const now = new Date();
+    const ref = `ch_r34_${randomUUID().slice(0, 8)}`;
+    const c = await compraDePrueba(ctx.db, { studentId: ana, typeKey: '12', now, pendiente: { referencia: ref } });
+    await ctx.db.update(payment).set({ failureCode: 'fondos', gatewayState: 'rechazado' }).where(eq(payment.id, c.paymentId));
+    const pasarela = nuevoConductorFalso();
+    pasarela.consultarCobro.mockResolvedValue(cobroEs({ estado: 'pendiente', referencia: ref }));
+    const r = await conCambioEnMedio(
+      holdStudent(ana),
+      [() => reintentarCobro(ctx.newDb(), ana, c.saleId, now, { conductor: pasarela })],
+      () => ctx.newDb().update(payment).set({ gatewayState: 'en_proceso' }).where(eq(payment.id, c.paymentId)),
+      [],
+    );
+    expect(r.map(valor)).toEqual([{ abierta: false }]);
+    expect(pasarela.crearCobro).not.toHaveBeenCalled();
+    expect(pasarela.cancelarCobro).not.toHaveBeenCalled();
+    expect(await ctx.db.select({ status: payment.status, gatewayState: payment.gatewayState }).from(payment).where(eq(payment.saleId, c.saleId))).toEqual([{ status: 'pendiente', gatewayState: 'en_proceso' }]);
+  });
+
   it('caso 1: dos toques a «Continuar» a la vez: una compra, un pago, un cobro', async () => {
     const ana = await makeStudent(ctx.db, 'Ana');
     const now = new Date();

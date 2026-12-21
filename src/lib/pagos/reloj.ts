@@ -160,6 +160,8 @@ async function vencerVentas(db: Db, now: Date): Promise<number> {
         const out: { id: string; antes: GatewayState | null }[] = [];
         for (const p of (await bloquearPagos(tx, pendientes.map((x) => x.id))).values()) {
           if (p.status !== 'pendiente') continue;
+          // Pasó a en proceso después de la consulta (R34): dentro de la gracia se espera, como si la consulta lo hubiera dicho.
+          if (enGracia && p.gatewayState === 'en_proceso') return null;
           // Marcado en esta misma transacción si su cobro pudo enseñarse (hallazgo de Fable, F1): la marca se va solo con
           // la cancelación confirmada, abajo; si el proceso muere antes, `seguimiento` lo consulta.
           await tx.update(payment).set({ status: 'vencido', closedAt: now, ...marcaAlVencer(p) }).where(eq(payment.id, p.id));
@@ -307,7 +309,8 @@ async function seguirCobros(db: Db, now: Date): Promise<number> {
 /**
  * `sin_referencia`: pagos pendientes sin `provider_ref` (spec §7): la transacción que la anota se cayó, o la pasarela no
  * contestó. Se vuelve a pedir con la misma clave (el id del pago) y la misma dirección; pasada la ventana de la clave,
- * `pedirCobro` primero busca el cobro (E4).
+ * `pedirCobro` primero busca el cobro (E4). No mientras su alumna tenga un pago vencido sin confirmar en otra compra en línea
+ * sin pagar o en esta misma (R34): puede cobrarse todavía, y no se abre otro cobro hasta que se aclare.
  */
 async function pagosSinReferencia(db: Db, now: Date): Promise<number> {
   const pagos = await db
@@ -322,6 +325,7 @@ async function pagosSinReferencia(db: Db, now: Date): Promise<number> {
         lte(payment.createdAt, new Date(now.getTime() - SIN_REFERENCIA_MIN * MIN)),
         eq(sale.status, 'abierta'),
         gt(sale.expiresAt, now),
+        sql`not exists (select 1 from "payment" p2 join "sale" s2 on s2.id = p2.sale_id where (s2.id = ${sale.id} or (s2.student_id = ${sale.studentId} and s2.channel = 'en_linea' and s2.status in ('abierta', 'vencida', 'cancelada'))) and p2.status = 'vencido' and p2.gateway_state in ('en_proceso', 'sin_respuesta') and p2.provider is not null and s2.expires_at > ${limiteDeSeguimiento(now).toISOString()}::timestamptz)`,
       ),
     )
     .orderBy(asc(payment.createdAt), asc(payment.id))
