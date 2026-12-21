@@ -139,16 +139,18 @@ export const SIN_CLASES = {
     /** En los tres anchos, sin aro. */
     vencio: t('Tu paquete', 'venció.'),
   },
-  /** El renglón de apoyo de celular y tableta. Solo se dibujó con un paquete de varias clases: con una o el Ilimitado, null. */
+  /** El renglón de apoyo de celular y tableta. Solo con un paquete de varias clases: con una ya tomada, sin renglón (R32). */
   termino: (clases: number | null) => (varias(clases) ? `Tu paquete de ${clases} clases se${NB}terminó.` : null),
-  /** `venceOn`: el día que venció («2026-11-28»): «28 de noviembre», con espacios duros como el dibujo. */
+  /**
+   * `venceOn`: el día que venció («2026-11-28»): «28 de noviembre», con espacios duros como el dibujo. El Ilimitado (`null`) y
+   * la clase suelta, sin número de clases (R32, el usuario, 2026-12-21).
+   */
   vencio: (clases: number | null, venceOn: string) =>
-    varias(clases) ? `Tu paquete de ${clases} clases venció el ${Number(venceOn.slice(8, 10))}${NB}de${NB}${MESES[Number(venceOn.slice(5, 7)) - 1]}.` : null,
+    `${clases === null ? 'Tu plan ilimitado' : varias(clases) ? `Tu paquete de ${clases} clases` : 'Tu clase'} venció el ${Number(venceOn.slice(8, 10))}${NB}de${NB}${MESES[Number(venceOn.slice(5, 7)) - 1]}.`,
   otroIgual: (precioCents: number) => `Comprar otro igual · ${formatMXN(precioCents)}`,
   verPaquetes: 'Ver paquetes',
   /** En lugar del renglón de apoyo, una frase por renglón. */
   sinInternet: ALUMNA_NETWORK_ERROR.split(/(?<=\.) /),
-  aria: { termino: 'Se acabaron tus clases', vencio: 'Tu paquete venció' },
   cerrar: 'Cerrar',
 } as const;
 

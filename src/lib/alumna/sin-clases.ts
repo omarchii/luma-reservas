@@ -45,7 +45,7 @@ export function palomitas(last: LastPackage | null): { total: number; tomadas: n
 
 /** Lo que enseña el aviso con «Cobrar en línea» encendido (N3 de la compra). */
 export type VistaSinClases = {
-  /** Las clases de su paquete, para el renglón de apoyo; null si es Ilimitado o no hay. */
+  /** Las clases de su paquete, para el renglón de apoyo; null si es Ilimitado (con `vencioEl`) o no hay. */
   clases: number | null;
   /** El día en que venció con clases sin usar («2026-11-28»); null si se le acabaron. */
   vencioEl: string | null;
