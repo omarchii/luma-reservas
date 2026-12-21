@@ -16,7 +16,7 @@ vi.mock('next/navigation', () => {
 });
 vi.mock('@/app/alumna/_acciones/compra', () => ({ empezarCompraAccion: m.empezar, revisarCompraAccion: vi.fn(), reintentarCobroAccion: vi.fn() }));
 vi.mock('@/app/alumna/_acciones/compra-prueba', () => ({ pagoDePruebaAccion: vi.fn() }));
-vi.mock('@/app/alumna/_acciones/horario', () => ({ reservarAction: vi.fn(), markNoClassesNoticeAction: vi.fn(async () => undefined) }));
+vi.mock('@/app/alumna/_acciones/horario', () => ({ reservarAction: vi.fn(), markNoClassesNoticeAction: vi.fn(async () => ({ ok: true, data: undefined })) }));
 vi.mock('@/components/alumna/regresar-gesto', () => ({ useSalidaDelGesto: () => undefined }));
 vi.mock('@base-ui/react/dialog', () => {
   const Parte = (Tag: 'div' | 'h2' | 'p' | 'button') =>

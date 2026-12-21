@@ -81,6 +81,33 @@ describe('La hoja', () => {
       expect(h).not.toContain('viewBox="0 0 92 92"');
     }
   });
+  it('venció el Ilimitado o una clase suelta: su renglón, sin número de clases, en los tres anchos (R32)', () => {
+    for (const desktop of [false, true]) {
+      const plan = pinta(vistaSinClases(last({ name: 'Ilimitado', classes: null, used: 0, expired: true, expiresOn: '2026-11-28' }), igual({ classes: null, priceCents: 340000 })), { desktop });
+      expect(plan).toContain('Tu plan ilimitado venció el 28\u00a0de\u00a0noviembre.');
+      expect(plan).toContain('Comprar otro igual · $3,400');
+      expect(plan).not.toMatch(/\d+ clases|clases tomadas/);
+      const suelta = pinta(vistaSinClases(last({ classes: 1, used: 0, expired: true, expiresOn: '2026-11-28' }), null), { desktop });
+      expect(suelta).toContain('Tu clase venció el 28\u00a0de\u00a0noviembre.');
+      expect(suelta).not.toMatch(/\d+ clases|clases tomadas/);
+    }
+  });
+  it('ya tomó su clase suelta: sin renglón', () => {
+    for (const desktop of [false, true]) expect(pinta(vistaSinClases(last({ classes: 1, used: 1 }), null), { desktop })).not.toMatch(/<p[ >]/);
+  });
+  it('las medidas de su dibujo, y mientras carga no se mueve nada', () => {
+    // El aire de arriba lo pone la hoja y no la ✕: con el aro, 4 px (`.gn-c-h>.aro`); sin él, 12 (`.gn-c-sola`); en computadora, nada.
+    const cabeza = (h: string) => h.match(/<div class="([^"]*relative justify-center[^"]*)"/)![1].split(' ').filter((c) => /(^|:)pt-/.test(c));
+    for (const ocupado of [false, true]) {
+      expect(cabeza(pinta({}, { ocupado }))).toEqual(['pt-1', 'lg:pt-0']);
+      expect(cabeza(pinta({ vencioEl: '2026-11-28', palomitas: null }, { ocupado }))).toEqual(['pt-3', 'lg:pt-0']);
+    }
+    const h = pinta({});
+    // Tableta: 36 de aire (`.tel.tab .ln .hoja.gn-c-h`), sin el 32 de las demás; título a renglón, 6 de la cabeza y 2 más: 8.
+    expect(h).toMatch(/class="[^"]*min-\[600px\]:max-lg:pt-9[ "]/);
+    expect(h).not.toContain('min-[600px]:max-lg:pt-8');
+    expect(h).toMatch(/<p class="[^"]*\bmt-0\.5\b/);
+  });
   it('sin otro igual: solo «Ver paquetes», en carbón', () => {
     const h = pinta({ igual: null });
     expect(h).not.toContain('Comprar otr');

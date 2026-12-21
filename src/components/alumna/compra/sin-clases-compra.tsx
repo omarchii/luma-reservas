@@ -48,6 +48,13 @@ function Fallo({ falla }: { falla: Falla }) {
   );
 }
 
+/**
+ * Las medidas de su dibujo donde no son las de siempre de `ASheet` (`.gn-c-h` y `.gn-c-m` de c-mas.css): en tableta, 36 de
+ * aire arriba y la ✕ a 16 de las orillas; en computadora, a 12 y de 36 (`.modal-x`, `.circ.s`). En celular, la de siempre.
+ */
+const HOJA =
+  'min-[600px]:max-lg:pt-9 min-[600px]:max-lg:[&_[data-cerrar]]:-top-5 min-[600px]:max-lg:[&_[data-cerrar]]:-right-5 lg:pt-9 lg:pb-6 lg:[&_[data-cerrar]]:-top-6 lg:[&_[data-cerrar]]:-right-6 lg:[&_[data-cerrar]]:size-9';
+
 type HojaProps = {
   v: VistaSinClases;
   /** Computadora: las palomitas en lugar del aro y «¿Vamos por otra ronda?». */
@@ -70,9 +77,20 @@ export function SinClasesHoja({ v, desktop, paquetesHref, ocupado, falla, escrib
   const arriba = v.vencioEl ? null : desktop && v.palomitas ? <Palomitas {...v.palomitas} className="flex" /> : <Aro />;
   return (
     // Mientras carga Pago la ✕ se esconde: la compra ya está naciendo.
-    <ASheet open onClose={ocupado ? undefined : onClose} size="ofertaFin" className="lg:pt-9 lg:pb-6">
-      <ASheetHeader center compact icon={arriba} title={<TituloE t={titulo} />} lead={falla ? <Fallo falla={falla} /> : apoyo} closeLabel={T.cerrar} />
-      <div className="flex w-full flex-col items-center gap-2">
+    <ASheet open onClose={ocupado ? undefined : onClose} size="ofertaFin" className={HOJA}>
+      <ASheetHeader
+        center
+        compact
+        icon={arriba}
+        title={<TituloE t={titulo} />}
+        lead={falla ? <Fallo falla={falla} /> : apoyo}
+        // Del título al renglón, 8 (6 de la cabeza y 2).
+        leadClassName="mt-0.5"
+        closeLabel={T.cerrar}
+        // Su aire de arriba va siempre, con o sin la ✕: al esconderla mientras carga, nada brinca.
+        className={cn(arriba ? 'pt-1' : 'pt-3', 'lg:pt-0')}
+      />
+      <div className="flex w-full flex-col items-center gap-2 lg:mt-1">
         {escribir ? (
           <EscribirEstudio href={escribir} />
         ) : v.igual ? (
@@ -104,15 +122,20 @@ export function SinClasesCompra({ v, clase, dia, escribirUrl }: { v: VistaSinCla
   const [ocupado, setOcupado] = useState(false);
   const [falla, setFalla] = useState<Falla | null>(null);
   const [hoja, setHoja] = useState<'clase_llena' | 'clase_cerrada' | null>(null);
-  /** El precio nuevo de `paquete_cambio`: el botón lo enseña antes de cobrar. */
+  /** El de `paquete_cambio` si solo cambió su precio: el botón lo enseña antes de cobrar. */
   const [nuevo, setNuevo] = useState<OpcionCompra | null>(null);
   const candado = useRef(false);
+  /** Si el aviso quedó anotado como visto; si no, vuelve a salir al leer la página. */
+  const visto = useRef<Promise<boolean> | null>(null);
   const conTope = useTopeDeAccion();
   const igual = v.igual && nuevo ? nuevo : v.igual;
   const ventaId = useVentaId({ typeId: igual?.typeId ?? '', classId: clase.id, reformerId: clase.reformerId ?? undefined });
   useRecargarAlVolver();
   useEffect(() => {
-    void markNoClassesNoticeAction().catch(() => undefined);
+    visto.current = markNoClassesNoticeAction().then(
+      (r) => r.ok,
+      () => false,
+    );
     // La pestaña dice lo que se ve, como la de siempre.
     document.title = 'Sin clases · LÜMA Pilates';
   }, []);
@@ -120,6 +143,10 @@ export function SinClasesCompra({ v, clase, dia, escribirUrl }: { v: VistaSinCla
     setAbierta(false);
     // replace, no push: «Atrás» no debe volver a enseñar el aviso.
     router.replace(horarioHref(dia, coach));
+  };
+  const suelta = () => {
+    candado.current = false;
+    setOcupado(false);
   };
   const comprar = () => {
     // Con el precio nuevo a la vista no se relee la página: el aviso ya se anotó como visto y se iría.
@@ -130,7 +157,13 @@ export function SinClasesCompra({ v, clase, dia, escribirUrl }: { v: VistaSinCla
         pedir: empezarCompraAccion,
         conTope,
         irACompra,
-        replace: (href) => router.replace(href),
+        // Al salón (`lugar_tomado`): sigue ocupado mientras llega, salvo que el aviso no se haya anotado y salga otra vez.
+        replace: (href) => {
+          router.replace(href);
+          void visto.current?.then((ok) => {
+            if (!ok) suelta();
+          });
+        },
         refresh: () => {
           if (!cambio) router.refresh();
         },
@@ -138,10 +171,14 @@ export function SinClasesCompra({ v, clase, dia, escribirUrl }: { v: VistaSinCla
           if (c.ocupado !== undefined) setOcupado(c.ocupado);
           if ('falla' in c) setFalla(c.falla ?? null);
           if (c.hoja) setHoja(c.hoja);
-          if (c.precioNuevo) {
-            cambio = true;
-            setNuevo(c.precioNuevo);
-          }
+          const n = c.precioNuevo;
+          if (!n || !igual) return;
+          cambio = true;
+          if (n.classes === igual.classes && n.validityDays === igual.validityDays && n.sirveParaClase !== false) return setNuevo(n);
+          // Ya no es otro igual: Elige tu paquete lo enseña con ese marcado, antes de cobrar (como en Paquetes). Sigue ocupado.
+          candado.current = true;
+          setOcupado(true);
+          router.replace(`/comprar?clase=${clase.id}&paquete=${encodeURIComponent(n.typeId)}`);
         },
       },
     );
