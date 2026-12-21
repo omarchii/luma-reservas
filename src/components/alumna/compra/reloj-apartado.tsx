@@ -1,7 +1,7 @@
 'use client';
 
 import { Clock } from 'lucide-react';
-import { relojApartadoTexto, relojApartadoVoz } from '@/lib/alumna/compra-textos';
+import { relojApartadoTexto, relojApartadoVoz, type FormaReloj } from '@/lib/alumna/compra-textos';
 import { segundosRestantes } from '@/lib/alumna/espera-textos';
 import { cn } from '@/lib/utils';
 import { useHoraServidor } from '../espera/reloj';
@@ -13,10 +13,10 @@ export const POCO_APARTADO = 120;
 const CAMBIO = 'transition-colors duration-200 ease-[ease] motion-reduce:transition-none';
 
 /**
- * El tiempo de su lugar apartado mientras paga: «Apartado · te quedan 8:47»; con `corto` (computadora, junto a «Verlo» y al
- * título «Horario»), «Apartado · 6:12». Corre con la hora del servidor (`ahora`, ISO). El lector oye la frase entera
- * (`relojApartadoVoz`), también en el corto. Sin caja. Con menos de 2 minutos, todo en tierra; el color cambia en 200 ms
- * (sin transición con menos movimiento).
+ * El tiempo de su lugar apartado mientras paga: «Apartado · te quedan 8:47»; en el horario, junto a un título que ya dice
+ * «apartado», «Te quedan 6:12» o solo «6:12» (`forma`, R31). Corre con la hora del servidor (`ahora`, ISO). El lector oye la
+ * frase entera (`relojApartadoVoz`) en todas. Sin caja. Con menos de 2 minutos, todo en tierra; el color cambia en 200 ms (sin
+ * transición con menos movimiento).
  *
  * - `chico` (por omisión): el reloj chico de la lista de espera (`.gn-a-rj` y `.gn-b-rj` de las piezas a y b): 14 px, gris
  *   de apoyo y 500, ícono de 14, el número en carbón, 600 y de ancho fijo; con poco tiempo en tierra (`--l-tierra-o`, `em`).
@@ -27,20 +27,20 @@ const CAMBIO = 'transition-colors duration-200 ease-[ease] motion-reduce:transit
 export function RelojApartado({
   hasta,
   ahora,
-  corto = false,
+  forma = 'completo',
   variante = 'chico',
   className,
 }: {
   hasta: string | Date;
   ahora: string;
-  corto?: boolean;
+  forma?: FormaReloj;
   variante?: 'chico' | 'boleto';
   className?: string;
 }) {
   const servidor = useHoraServidor(ahora);
   const seg = segundosRestantes(typeof hasta === 'string' ? hasta : hasta.toISOString(), servidor);
   const poco = seg < POCO_APARTADO;
-  const { antes, numero } = relojApartadoTexto(seg, corto);
+  const { antes, numero } = relojApartadoTexto(seg, forma);
   if (variante === 'boleto') {
     return (
       <span role="timer" aria-label={relojApartadoVoz(seg)} className={cn('flex w-full items-center gap-2 text-sm leading-[1.45]', CAMBIO, poco ? 'text-em-photo' : 'text-ink', className)}>

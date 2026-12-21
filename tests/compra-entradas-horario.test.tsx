@@ -21,6 +21,7 @@ vi.mock('@/components/alumna/espera/oferta-aviso', async (o) => {
 
 import { ApartadoAcabo, ApartadoFlota } from '@/components/alumna/compra/apartado-horario';
 import { EsperaRail } from '@/components/alumna/espera/clase-espera';
+import { RelojApartado } from '@/components/alumna/compra/reloj-apartado';
 import { Flota } from '@/components/alumna/espera/oferta-aviso';
 import { useReservar } from '@/components/alumna/reservar/lugar-panel';
 import type { Clase } from '@/lib/alumna/clase';
@@ -67,6 +68,23 @@ describe('«Atrás» desde la compra devuelve la página tal cual (bfcache)', ()
     const apagado = montar(() => useReservar(CLASE));
     expect(oyentes.has('pageshow')).toBe(false);
     apagado.quitar();
+  });
+});
+
+describe('El reloj del aviso chico (R31)', () => {
+  it('en computadora solo el tiempo, junto a «Tu lugar está apartado»; en celular y tableta, completo', async () => {
+    const c = montar(() => ApartadoFlota({ pagando: { ...MIO, saleId: 'v3' }, ahora: AHORA }));
+    ((c.arbol as Elemento).props.ref as { current: unknown }).current = { checkVisibility: () => true };
+    await vi.advanceTimersByTimeAsync(600);
+    const flota = buscar(c.arbol, (e) => e.type === Flota)!;
+    expect((flota.props.aviso as { titulo: string }).titulo).toBe('Tu lugar está apartado');
+    const relojes: (string | undefined)[] = [];
+    buscar((flota.props.aviso as { cuando: unknown }).cuando, (e) => {
+      if (e.type === RelojApartado) relojes.push(`${String(e.props.className).includes('max-lg:hidden') ? 'compu' : 'celular'}: ${e.props.forma ?? 'completo'}`);
+      return false;
+    });
+    expect(relojes).toEqual(['celular: completo', 'compu: numero']);
+    c.quitar();
   });
 });
 

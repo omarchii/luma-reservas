@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { RelojApartado } from '@/components/alumna/compra/reloj-apartado';
+import type { FormaReloj } from '@/lib/alumna/compra-textos';
 
 /*
  * El reloj del lugar apartado (T1): «Apartado · te quedan m:ss» en gris de apoyo con el número en carbón; con menos de 2
@@ -9,7 +10,7 @@ import { RelojApartado } from '@/components/alumna/compra/reloj-apartado';
 
 const AHORA = '2026-11-30T15:00:00.000Z';
 const en = (seg: number) => new Date(Date.parse(AHORA) + seg * 1000).toISOString();
-const pinta = (seg: number, corto?: boolean) => renderToStaticMarkup(<RelojApartado hasta={en(seg)} ahora={AHORA} corto={corto} />);
+const pinta = (seg: number, forma?: FormaReloj) => renderToStaticMarkup(<RelojApartado hasta={en(seg)} ahora={AHORA} forma={forma} />);
 const texto = (h: string) => h.replace(/<[^>]+>/g, '');
 
 describe('RelojApartado', () => {
@@ -39,9 +40,12 @@ describe('RelojApartado', () => {
     expect(pinta(120)).not.toContain('text-em');
     expect(pinta(119)).toContain('text-em');
   });
-  it('corto: «Apartado · 6:12», con la voz completa', () => {
-    const h = pinta(372, true);
-    expect(texto(h)).toBe('Apartado · 6:12');
+  it.each([
+    ['te-quedan', 'Te quedan 6:12'],
+    ['numero', '6:12'],
+  ] as const)('en el horario (R31), %s: «%s», con la voz completa', (forma, dice) => {
+    const h = pinta(372, forma);
+    expect(texto(h)).toBe(dice);
     expect(h).toContain('aria-label="Tu lugar está apartado. Te quedan 6 minutos 12 segundos"');
   });
   it('el color cambia en 200 ms, sin transición con menos movimiento', () => {

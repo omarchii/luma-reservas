@@ -80,8 +80,12 @@ describe('Su clase en la lista del día', () => {
     for (const c of [cls({}), cls({ state: 'llena', label: 'Llena' })]) {
       const html = lista(c);
       expect(html).toContain('Tu lugar apartado');
-      expect(html).toMatch(/Apartado · te quedan <b[^>]*>6:12<\/b>/);
-      expect(html).toMatch(/Apartado · <b[^>]*>6:12<\/b>/);
+      // R31: junto a «Tu lugar apartado», el celular dice «Te quedan 6:12» y la computadora solo «6:12»; el lector, todo.
+      expect(html).not.toContain('Apartado ·');
+      const relojes = html.split('role="timer"').slice(1);
+      // El renglón va dos veces en la fila (celular y computadora).
+      expect([...new Set(relojes.map((r) => r.slice(r.indexOf('</svg>')).replace(/<\/b>[\s\S]*/, '').replace(/<[^>]+>/g, '')))]).toEqual(['Te quedan 6:12', '6:12']);
+      for (const r of relojes) expect(r).toContain('aria-label="Tu lugar está apartado. Te quedan 6 minutos 12 segundos"');
       expect(html).toContain('aria-label="10:00 AM con Mary Tere, tu lugar está apartado"');
       expect(html).toContain('href="/clase/c1"');
       expect(html).toContain('>Verlo<');

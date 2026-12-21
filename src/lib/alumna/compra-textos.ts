@@ -53,17 +53,21 @@ const varias = (n: number | null): n is number => n !== null && n > 1;
 
 /* ============================== El tiempo del lugar apartado (todas las pantallas) ============================== */
 
+/** Cómo se lee el reloj: junto a un título del horario que ya dice «apartado» no se repite la palabra (R31). */
+export type FormaReloj = 'completo' | 'te-quedan' | 'numero';
+const ANTES_DEL_RELOJ: Record<FormaReloj, string> = { completo: 'Apartado · te quedan ', 'te-quedan': 'Te quedan ', numero: '' };
+
 /**
- * «Apartado · te quedan 8:47»; con `corto` («solo en computadora, junto a «Verlo» y al título «Horario»), «Apartado · 6:12».
- * Igual en todos lados (respuesta 2 del usuario, 2026-12-19): donde el dibujo decía «Te quedan 6:12» o «Tu lugar, apartado
- * 9:41», manda este. `numero` va en carbón y con números de ancho fijo.
+ * «Apartado · te quedan 8:47», igual en todos lados (respuesta 2 del usuario, 2026-12-19), salvo en el horario junto a «Tu
+ * lugar apartado» o «Tu lugar está apartado» (R31, 2026-12-21): en computadora solo «6:12» (`numero`) y, en celular, en su
+ * clase, «Te quedan 6:12» (`te-quedan`). `numero` va en carbón y con números de ancho fijo.
  */
-export function relojApartadoTexto(seg: number, corto = false): { antes: string; numero: string } {
-  return { antes: corto ? 'Apartado · ' : 'Apartado · te quedan ', numero: relojTexto(seg) };
+export function relojApartadoTexto(seg: number, forma: FormaReloj = 'completo'): { antes: string; numero: string } {
+  return { antes: ANTES_DEL_RELOJ[forma], numero: relojTexto(seg) };
 }
 
 /**
- * Lo que oye el lector de pantalla, completo también en el corto: el `aria-label` de `relojB` de la pieza b, literal («Tu
+ * Lo que oye el lector de pantalla, completo en todas las formas: el `aria-label` de `relojB` de la pieza b, literal («Tu
  * lugar está apartado. Te quedan 8 minutos 47 segundos»). Sin minutos, solo los segundos; sin segundos, solo los minutos
  * (el dibujo no trae esos casos); «Te queda» solo si todo es uno («1 minuto», «1 segundo»).
  */

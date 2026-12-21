@@ -45,9 +45,10 @@ const NB = '\u00a0';
 const D: DatosEstado = { precioCents: 210_000, clases: 12, motivoRechazo: null, claseDespues: null, hora: '10:00', tarda: false };
 
 describe('el tiempo del lugar apartado (respuesta 2 del usuario: igual en todos lados)', () => {
-  it('«Apartado · te quedan 8:47»; corto, «Apartado · 6:12»', () => {
+  it('«Apartado · te quedan 8:47»; en el horario, junto a «Tu lugar apartado», «Te quedan 6:12» o solo «6:12» (R31)', () => {
     expect(relojApartadoTexto(527)).toEqual({ antes: 'Apartado · te quedan ', numero: '8:47' });
-    expect(relojApartadoTexto(372, true)).toEqual({ antes: 'Apartado · ', numero: '6:12' });
+    expect(relojApartadoTexto(372, 'te-quedan')).toEqual({ antes: 'Te quedan ', numero: '6:12' });
+    expect(relojApartadoTexto(372, 'numero')).toEqual({ antes: '', numero: '6:12' });
     expect(relojApartadoTexto(0)).toEqual({ antes: 'Apartado · te quedan ', numero: '0:00' });
   });
   it('la voz es literal del aria del dibujo de Elige tu paquete (minutos y segundos)', () => {

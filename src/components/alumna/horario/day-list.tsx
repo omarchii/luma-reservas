@@ -89,8 +89,8 @@ function Estado({ c, apagada, lista }: { c: ClassView; apagada: boolean; lista: 
 
 /**
  * Su lugar apartado mientras paga (N5 de la compra; `apartadaA` y `.gn-a-cl` de la pieza a): «Tu lugar apartado» en carbón y
- * su reloj. En celular, uno sobre otro a la derecha; si el reloj no cabe en un renglón, cede su ícono y baja (como los demás
- * estados, C8). En computadora el reloj corto, en el mismo renglón tras un «·» si cabe; si no, debajo.
+ * su reloj, sin repetir «apartado» (R31). En celular «Te quedan 6:12», uno sobre otro a la derecha; si el reloj no cabe en un
+ * renglón, cede su ícono y baja (como los demás estados, C8). En computadora solo «6:12», en el mismo renglón tras un «·» si cabe; si no, debajo.
  */
 function EstadoApartado({ lugar, ahora }: { lugar: MiLugarEnPago; ahora: string }) {
   return (
@@ -99,8 +99,8 @@ function EstadoApartado({ lugar, ahora }: { lugar: MiLugarEnPago; ahora: string 
       <span aria-hidden className="hidden text-sm text-(--a-txt2) lg:@min-[37rem]:inline">
         ·
       </span>
-      <RelojApartado hasta={lugar.hasta} ahora={ahora} className={cn('leading-5 lg:hidden @max-[315px]:[&>svg]:hidden', CEDE_TEXTO)} />
-      <RelojApartado hasta={lugar.hasta} ahora={ahora} corto className="leading-5 max-lg:hidden" />
+      <RelojApartado hasta={lugar.hasta} ahora={ahora} forma="te-quedan" className={cn('leading-5 lg:hidden @max-[315px]:[&>svg]:hidden', CEDE_TEXTO)} />
+      <RelojApartado hasta={lugar.hasta} ahora={ahora} forma="numero" className="leading-5 max-lg:hidden" />
     </span>
   );
 }
