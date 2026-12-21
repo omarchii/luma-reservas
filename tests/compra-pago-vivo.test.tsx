@@ -10,7 +10,7 @@ vi.mock('@/components/alumna/regresar-gesto', () => ({ useSalidaDelGesto: (f: ()
 import { empezarCompraAccion, reintentarCobroAccion, revisarCompraAccion } from '@/app/alumna/_acciones/compra';
 import { CabezaPago, Pago, type PagoProps } from '@/components/alumna/compra/pago';
 import { PiezaCobro, type EnvioPieza } from '@/components/alumna/compra/pieza-cobro';
-import { CONSULTA_TOPE_MS } from '@/components/alumna/compra/use-revisar-compra';
+import { CONSULTA_TOPE_MS } from '@/components/alumna/compra/tope-accion';
 import type { EstadoCompra, VistaCompra } from '@/lib/compra/estado';
 import type { CompraParaAlumna } from '@/lib/compra/leer';
 import { buscar, montar } from './helpers/ganchos';

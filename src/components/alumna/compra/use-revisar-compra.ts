@@ -10,7 +10,7 @@ import type { CompraRevisada } from '@/lib/compra/revisar';
 import type { Volvio } from '@/lib/compra/volver';
 import { marcarDireccion } from './marca-direccion';
 import type { EnvioPieza } from './pieza-cobro';
-import { conTopeDeAccion, oTope, type ConTope } from './tope-accion';
+import { conTopeDeAccion, CONSULTA_TOPE_MS, oTope, puedeRecargar, type ConTope } from './tope-accion';
 
 /*
  * El sondeo de Pago (plan de las pantallas de la compra, T3 paso 2 y R4). Solo pregunta al servidor y pinta lo que
@@ -40,13 +40,6 @@ export const MARGEN_MS = 500;
 export const ESPERA_TRAS_FALLA_MS = 5_000;
 /** «Pagando…» sin respuesta: a los 30 s vuelven «Regresar», la ✕ y el gesto. «Pagar» sigue sin activarse. */
 export const ATORADO_MS = 30_000;
-/**
- * Una consulta que no contesta en esto cuenta como `sin_respuesta`, para que no detenga a las demás. Más que lo que el servidor
- * puede tardar de verdad: `consultarVencido` pregunta y cancela, dos llamadas de hasta 10 s cada una (`conTope`).
- */
-export const CONSULTA_TOPE_MS = 25_000;
-/** Tras el tope, la página se recarga sola a lo más una vez en este tiempo. */
-export const RECARGA_CADA_MS = 120_000;
 /** Cuánto se cuenta con que «Ir a pagar» va saliendo. Si a los 25 s sigue aquí, no salió: la página vuelve a cuidarse sola. */
 export const SALIDA_MS = 25_000;
 
@@ -439,22 +432,6 @@ export function crearMotor(o: OpcionesMotor, d: DepsMotor) {
     conSenal,
     alVolver,
   };
-}
-
-/**
- * Si la página puede recargarse sola tras una consulta colgada: a lo más una vez cada `RECARGA_CADA_MS` por compra. Se apunta en
- * `sessionStorage`, que sobrevive a la recarga; sin él, no: no sabría parar.
- */
-function puedeRecargar(saleId: string): boolean {
-  const clave = `luma-compra-recarga-${saleId}`;
-  try {
-    const antes = Number(sessionStorage.getItem(clave));
-    if (antes && Math.abs(Date.now() - antes) < RECARGA_CADA_MS) return false;
-    sessionStorage.setItem(clave, String(Date.now()));
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 /** La compra viva de Pago: el motor (`crearMotor`) con la red, la pestaña y la dirección de esta página. */

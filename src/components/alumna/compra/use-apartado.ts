@@ -5,6 +5,7 @@ import { segundosRestantes } from '@/lib/alumna/espera-textos';
 import type { MiLugarEnPago } from '@/lib/compra/lugar';
 import { useHoraServidor } from '../espera/reloj';
 import { sinRedEsNull } from './ir-a-compra';
+import { CONSULTA_TOPE_MS, hayAccionEnCurso, oTope, puedeRecargar } from './tope-accion';
 
 /** Con el reloj en cero el servidor todavía puede esperar un pago (`ESPERA_LUGAR_MS`, 2 min): se pregunta cada 10 s (R4). */
 const CADA_MS = 10_000;
@@ -51,10 +52,16 @@ export function useApartadoAcabo(pagando: MiLugarEnPago | null, ahora: string, a
       clearTimeout(timer);
       veces += 1;
       enVuelo = true;
-      const r = await sinRedEsNull(revisarCompraAccion(saleId, false));
+      const r = await oTope(sinRedEsNull(revisarCompraAccion(saleId, false)), CONSULTA_TOPE_MS);
       enVuelo = false;
       if (!vivo) return;
-      const compra = r?.ok ? r.data : null;
+      // Next pone en fila las acciones de servidor: mientras la colgada siga, ninguna otra sale. Solo recargar la suelta (como
+      // en Pago): con señal, sin una compra empezando y no otra vez seguida.
+      if (r === 'tope' && navigator.onLine !== false && !hayAccionEnCurso() && puedeRecargar(saleId)) {
+        vivo = false;
+        return window.location.reload();
+      }
+      const compra = r !== 'tope' && r?.ok ? r.data : null;
       // Ya no está apartado, o lo está con más tiempo del que dice esta página (cambió en otro lado). Con la misma hora, el
       // servidor todavía espera un pago o el reloj de este aparato va adelantado: se vuelve a preguntar.
       if (compra && (!compra.lugar || new Date(compra.lugar.hasta).getTime() > Date.parse(hasta))) {

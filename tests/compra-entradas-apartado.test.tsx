@@ -19,6 +19,7 @@ vi.mock('@/app/alumna/_acciones/horario', () => ({ reservarAction: vi.fn(), mark
 vi.mock('@/components/alumna/compra/ir-a-compra', async (o) => ({ ...(await o<typeof import('@/components/alumna/compra/ir-a-compra')>()), irACompra: m.irACompra }));
 
 import { LugarApartadoCuerpo, useLugarApartado } from '@/components/alumna/compra/lugar-apartado';
+import { conTopeDeAccion } from '@/components/alumna/compra/tope-accion';
 import { useApartadoAcabo } from '@/components/alumna/compra/use-apartado';
 import { DayList } from '@/components/alumna/horario/day-list';
 import { claseConApartado, sinApartados, suApartado } from '@/lib/alumna/apartado';
@@ -47,6 +48,8 @@ beforeEach(() => {
   const oye = { addEventListener: (n: string, f: () => void) => void oyentes.set(n, f), removeEventListener: (n: string, f: () => void) => void (oyentes.get(n) === f && oyentes.delete(n)) };
   vi.stubGlobal('window', { ...oye, location: { reload: vi.fn() } });
   vi.stubGlobal('document', { ...oye, visibilityState: 'visible' });
+  const guardado = new Map<string, string>();
+  vi.stubGlobal('sessionStorage', { getItem: (k: string) => guardado.get(k) ?? null, setItem: (k: string, v: string) => void guardado.set(k, v) });
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -265,6 +268,64 @@ describe('El tiempo que se acaba', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(v.alAcabar).toHaveBeenCalledTimes(1);
     v.quitar();
+  });
+  describe('si la consulta se cuelga (Next forma las demás acciones detrás de ella)', () => {
+    const nunca = () => new Promise(() => {});
+    const recarga = () => (window as unknown as { location: { reload: ReturnType<typeof vi.fn> } }).location.reload;
+    it('a los 25 s recarga la página, una sola vez, y ya no pregunta', async () => {
+      m.revisar.mockImplementation(nunca);
+      const v = vigila({ ...MIO, hasta: en(1) });
+      await vi.advanceTimersByTimeAsync(25_000);
+      expect(recarga()).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(recarga()).toHaveBeenCalledTimes(1);
+      oyentes.get('online')?.();
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+      expect(recarga()).toHaveBeenCalledTimes(1);
+      expect(m.revisar).toHaveBeenCalledTimes(1);
+      expect(v.alAcabar).not.toHaveBeenCalled();
+      v.quitar();
+      // Recargada y otra vez colgada: no se recarga seguido.
+      const w = vigila({ ...MIO, hasta: en(1) });
+      vi.setSystemTime(Date.parse(AHORA) + 60_000);
+      await vi.advanceTimersByTimeAsync(40_000);
+      expect(recarga()).toHaveBeenCalledTimes(1);
+      w.quitar();
+    });
+    it('sin señal no recarga: sigue preguntando y, al volver, si se cuelga otra vez, recarga', async () => {
+      m.revisar.mockImplementation(nunca);
+      vi.stubGlobal('navigator', { onLine: false });
+      const v = vigila({ ...MIO, hasta: en(1) });
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(recarga()).not.toHaveBeenCalled();
+      vi.stubGlobal('navigator', { onLine: true });
+      oyentes.get('online')!();
+      expect(m.revisar).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(25_000);
+      expect(recarga()).toHaveBeenCalledTimes(1);
+      v.quitar();
+    });
+    it('con su compra empezando (la consulta espera detrás de ella), no la corta', async () => {
+      m.revisar.mockImplementation(nunca);
+      let contesta!: (x: unknown) => void;
+      const compra = conTopeDeAccion(new Promise((r) => (contesta = r)), vi.fn());
+      const v = vigila({ ...MIO, hasta: en(1) });
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(recarga()).not.toHaveBeenCalled();
+      contesta(null);
+      await compra;
+      await vi.advanceTimersByTimeAsync(36_000);
+      expect(recarga()).toHaveBeenCalledTimes(1);
+      v.quitar();
+    });
+    it('ya en otra página, no la recarga', async () => {
+      m.revisar.mockImplementation(nunca);
+      const v = vigila({ ...MIO, hasta: en(1) });
+      await vi.advanceTimersByTimeAsync(3_000);
+      v.quitar();
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(recarga()).not.toHaveBeenCalled();
+    });
   });
   it('dos avisos seguidos (señal y vista) no preguntan dos veces a la vez', async () => {
     let contesta!: (x: unknown) => void;
