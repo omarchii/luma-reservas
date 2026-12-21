@@ -9,12 +9,14 @@ import { entrarComo, visit } from './alumna-helpers';
  * importa (workers: 1): primero lo que no crea nada (sin red, la clase llena, la que ya cerró) y al final «Continuar», que
  * sí empieza una compra (sin clase: no aparta ningún lugar de la escena). «Continuar» con clase va con su propia cuenta
  * (`compra-e2e-continuar-<proyecto>`) y su propia clase (`claseE2e`, ninguna de las fotos).
+ * Lo que solo mira o cambia sin comprar (la clase que cierra, «Atrás», las flechas) entra con `compra-e2e-elige-<proyecto>`:
+ * con una sola cuenta para todo se pasaba del tope de códigos por correo.
  */
 test.skip(process.env.E2E_ESCENA_COMPRA !== '1', 'Solo con la escena de la compra.');
 
 const escena = () => JSON.parse(readFileSync('tests/e2e/fixtures/escena-compra.json', 'utf8')) as DatosEscenaCompra;
 const compu = (info: TestInfo) => info.project.name === 'alumna-computadora';
-const correo = (info: TestInfo) => `compra-e2e-llena-${compu(info) ? 'computadora' : 'telefono'}@prueba.mx`;
+const correo = (info: TestInfo, caso: 'llena' | 'elige' = 'llena') => `compra-e2e-${caso}-${compu(info) ? 'computadora' : 'telefono'}@prueba.mx`;
 /** La vista que se ve en este proyecto: celular (`cel`) o computadora (`pc`). */
 const vista = (page: Page, info: TestInfo) => page.locator(`[data-vista="${compu(info) ? 'pc' : 'cel'}"]`);
 
@@ -93,6 +95,58 @@ test.describe('Elige tu paquete', () => {
       await expect(v.getByRole('radio', { name: /12 clases/ })).toBeVisible();
       await expect(page.getByRole('region', { name: 'Tu clase' }).filter({ visible: true })).toHaveCount(0);
     }
+    await page.close();
+  });
+
+  test('la clase cierra con la página abierta: «Ya no se puede reservar.», dicho por el servidor', async ({ browser }, info) => {
+    const { cerro, claseE2e } = escena().clases;
+    test.skip(!cerro || !claseE2e, 'La escena no encontró la clase que ya cerró o la de las e2e (ver `sinSembrar`).');
+    const page = await entrar(browser, info, correo(info, 'elige'));
+    await visit(page, `/comprar?clase=${claseE2e!.id}`);
+    const v = vista(page, info);
+    await expect(page.getByRole('region', { name: 'Tu clase' }).filter({ visible: true })).toHaveCount(1);
+    // Al tocar «Continuar» se pide la que ya cerró, con su hora: el servidor contesta como si cerrara con la página abierta.
+    let cambiada = false;
+    await page.route('**/comprar**', async (route) => {
+      const r = route.request();
+      const cuerpo = r.postData();
+      if (r.method() !== 'POST' || !r.headers()['next-action'] || !cuerpo?.includes(claseE2e!.id)) return route.continue();
+      cambiada = cuerpo.includes(claseE2e!.startsAt);
+      await route.continue({ postData: cuerpo.replaceAll(claseE2e!.id, cerro!.id).replaceAll(claseE2e!.startsAt, cerro!.startsAt) });
+    });
+    await continuarCon12(v);
+    const hoja = page.getByRole('dialog');
+    await expect(hoja.getByRole('heading')).toHaveText('Ya no se puede reservar.');
+    await expect(hoja.getByText('Las reservas ya cerraron.')).toBeVisible();
+    await expect(hoja.getByRole('button', { name: 'Comprar solo el paquete' })).toBeVisible();
+    expect(cambiada, 'el pedido llevaba la clase y su hora').toBe(true);
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await page.close();
+  });
+
+  test('«Atrás» desde Pago con la página guardada: se carga de nuevo, no queda ocupada', async ({ browser }, info) => {
+    const page = await entrar(browser, info, correo(info, 'elige'));
+    await visit(page, '/comprar');
+    await page.evaluate(() => {
+      (window as typeof window & { __sinCarga?: boolean }).__sinCarga = true;
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    });
+    // Mientras recarga, la página vieja ya no contesta: sigue preguntando.
+    await expect.poll(() => page.evaluate(() => (window as typeof window & { __sinCarga?: boolean }).__sinCarga ?? null).catch(() => true), { timeout: 20_000 }).toBeNull();
+    await expect(vista(page, info).getByRole('radio', { name: /12 clases/ })).toBeVisible();
+    await page.close();
+  });
+
+  test('las flechas en las tarjetas de celular: mueven el foco y marcan', async ({ browser }, info) => {
+    test.skip(compu(info), 'Las tarjetas de celular.');
+    const page = await entrar(browser, info, correo(info, 'elige'));
+    await visit(page, '/comprar');
+    const tarjetas = vista(page, info).getByRole('radio');
+    await tarjetas.first().focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(tarjetas.nth(1)).toHaveAttribute('aria-checked', 'true');
+    await expect(tarjetas.nth(1)).toBeFocused();
+    await expect(tarjetas.first()).toHaveAttribute('aria-checked', 'false');
     await page.close();
   });
 

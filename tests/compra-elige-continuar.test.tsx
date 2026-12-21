@@ -91,7 +91,7 @@ function pantalla(responde: (n: number) => Promise<Respuesta>) {
     );
   const ventaIds = () => e.pedir.mock.calls.map((c) => (c[0] as { ventaId: string }).ventaId);
   const juntos = () => Object.assign({}, ...cambios) as CambioContinuar;
-  return { e, tocar, cambios, ventaIds, juntos };
+  return { e, tocar, cambios, candado, ventaIds, juntos };
 }
 
 describe('«Continuar» (continuarCompra)', () => {
@@ -152,6 +152,15 @@ describe('«Continuar» (continuarCompra)', () => {
     const p = pantalla(async () => noEmpezo('clase_llena'));
     await p.tocar(DOCE_OP, CLASE);
     expect(p.juntos().hoja).toBe('clase_llena');
+  });
+
+  it('`clase_cerrada` (cerró con la página abierta): su hoja, sin ir a Pago, y se puede volver a tocar', async () => {
+    const p = pantalla(async () => noEmpezo('clase_cerrada'));
+    await p.tocar(DOCE_OP, CLASE);
+    expect(p.juntos()).toMatchObject({ hoja: 'clase_cerrada', ocupado: false });
+    expect(p.cambios.some((c) => c.falla)).toBe(false);
+    expect(p.e.irACompra).not.toHaveBeenCalled();
+    expect(p.candado.current).toBe(false);
   });
 
   it('sin paquete marcado no pide nada', async () => {
