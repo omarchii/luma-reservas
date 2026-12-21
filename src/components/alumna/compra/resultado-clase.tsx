@@ -19,7 +19,7 @@ import { ERROR_TOMAR, FUERA_DE_USO, TITULO_TIEMPO } from '@/lib/alumna/espera-te
 import type { ReservarResult } from '@/lib/alumna/reservar';
 import type { VistaCompra } from '@/lib/compra/estado';
 import type { ClaseDelResultado } from '@/lib/compra/resultado';
-import { ACEPTA_LOS_TEXTOS, COMPLETA_TUS_DATOS, SESSION_CLOSED } from '@/lib/messages';
+import { LLEVAN_A_OTRA } from '@/lib/messages';
 import { cn } from '@/lib/utils';
 import { salirDeCompra, sinRedEsNull } from './ir-a-compra';
 import { useRecargarAlVolver } from './use-recargar-al-volver';
@@ -58,7 +58,6 @@ export function TarjetaClase({ clase, guardadaHasta }: { clase: ClaseDelResultad
  */
 export type Sigue = { ir?: string; recargar?: true; error?: string; cerro?: string; definitivo?: true; releer?: boolean };
 
-const LLEVAN_A_OTRA: readonly string[] = [SESSION_CLOSED, COMPLETA_TUS_DATOS, ACEPTA_LOS_TEXTOS];
 const falloLaAccion = (mensaje: string): Sigue => (LLEVAN_A_OTRA.includes(mensaje) ? { recargar: true } : { error: mensaje, releer: true });
 
 export function trasReservar(r: ActionResult<ReservarResult> | null): Sigue {

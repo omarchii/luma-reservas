@@ -569,13 +569,17 @@ describe('Una consulta que nunca contesta no detiene todo (tercera vuelta, 2)', 
     await pasa(2 * CONSULTA_TOPE_MS + 5_000);
     expect(recargar).toHaveBeenCalledTimes(1);
   });
-  it('por pagar, sin pago mandado: no recarga ni dice «Sin internet.», y «Revisar» vuelve a preguntar', async () => {
-    revisa.mockImplementationOnce(nunca).mockResolvedValue(bien(compra('pagada_sin_clase')));
+  it('por pagar, sin pago mandado: no recarga ni dice «Sin internet.», no forma otra detrás y, cuando la colgada contesta, vuelve a preguntar', async () => {
+    let contesta!: (v: unknown) => void;
+    revisa.mockImplementationOnce(() => new Promise((r) => (contesta = r as (v: unknown) => void)) as never).mockResolvedValue(bien(compra('pagada_sin_clase')));
     const p = abre(conPieza());
     await pasa(15_000 + CONSULTA_TOPE_MS);
     expect(recargar).not.toHaveBeenCalled();
     expect(p.sinInternet()).toBe(false);
     expect(p.pieza()).not.toBeNull();
+    await pasa(60_000);
+    expect(revisa).toHaveBeenCalledTimes(1);
+    contesta(bien(conPieza()));
     await pasa(15_000);
     expect(revisa).toHaveBeenCalledTimes(2);
     expect(recargar).toHaveBeenCalledTimes(1);

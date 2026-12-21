@@ -8,6 +8,7 @@ import type { CompraParaAlumna } from '@/lib/compra/leer';
 import { ESPERA_LUGAR_MS } from '@/lib/compra/lugar-puro';
 import type { CompraRevisada } from '@/lib/compra/revisar';
 import type { Volvio } from '@/lib/compra/volver';
+import { LLEVAN_A_OTRA } from '@/lib/messages';
 import { marcarDireccion } from './marca-direccion';
 import type { EnvioPieza } from './pieza-cobro';
 import { conTopeDeAccion, CONSULTA_TOPE_MS, oTope, puedeRecargar, type ConTope } from './tope-accion';
@@ -222,6 +223,18 @@ export function crearMotor(o: OpcionesMotor, d: DepsMotor) {
   let relojAtorado: Reloj;
   let relojSalida: Reloj;
 
+  // La consulta que no contestó en su tope y sigue en vuelo: Next pone en fila las acciones de servidor, así que otra solo se
+  // formaría detrás. Mientras siga, no se manda ninguna más.
+  let colgada = false;
+  /** Un pago sin resolver (mandado, por confirmar): solo entonces la página se recarga sola; con la tarjeta a medio escribir, no. */
+  const sinResolver = () => s.compra.vista.estado === 'confirmando' || s.envio === 'por_saber' || s.envio === 'revisando';
+  /** La página entera, si se puede: con señal, sin ir saliendo a la pasarela y no otra vez seguida. Nunca mientras se manda el pago. */
+  const recargarPorPago = (): boolean => {
+    if (!sinResolver() || s.envio === 'mandando' || saliendo || !d.haySenal() || !d.puedeRecargar()) return false;
+    recargar();
+    return true;
+  };
+
   /**
    * La siguiente pregunta, según el estado. Sin red o con un pago por saber, cada 5 s en cualquier estado, hasta una respuesta
    * buena. Mientras sale a la pasarela, a los 15 s: que no vea «Confirmando» antes de irse.
@@ -280,10 +293,19 @@ export function crearMotor(o: OpcionesMotor, d: DepsMotor) {
     const antes = s.envio;
     const resuelve = antes === 'por_saber' || antes === 'revisando';
     const vuelve = vuelta !== null && hora() < vuelveHasta;
-    const r = await oTope(
-      d.pedir(vuelve).catch(() => null),
-      CONSULTA_TOPE_MS,
-    );
+    let r: ActionResult<CompraRevisada | null> | null | 'tope' = 'tope';
+    if (!colgada) {
+      let contesto = false;
+      const pedida = d
+        .pedir(vuelve)
+        .catch(() => null)
+        .finally(() => {
+          contesto = true;
+          colgada = false;
+        });
+      r = await oTope(pedida, CONSULTA_TOPE_MS);
+      if (r === 'tope' && !contesto) colgada = true;
+    }
     // Ya en otra página: no se recarga ni se marca esa. O la recarga ya viene.
     if (!montado) return 'sin_respuesta';
     if (s.recargando) return 'recarga';
@@ -291,17 +313,16 @@ export function crearMotor(o: OpcionesMotor, d: DepsMotor) {
       fallo = true;
       // Next pone en fila las acciones de servidor: mientras la colgada siga, ninguna otra sale. Con un pago sin resolver, la
       // página entera (con la marca ya en la dirección) es la única que pregunta. Si va saliendo a la pasarela, no se le estorba.
-      const sinResolver = s.compra.vista.estado === 'confirmando' || s.envio === 'por_saber' || s.envio === 'revisando';
-      if (sinResolver && !saliendo && d.haySenal() && d.puedeRecargar()) {
-        recargar();
-        return 'recarga';
-      }
+      if (recargarPorPago()) return 'recarga';
       agenda();
       return 'sin_respuesta';
     }
     if (r === null || !r.ok) {
       fallo = true;
       if (r === null) pon({ sinRed: true });
+      // Se cerró su sesión o le falta un paso (sus datos, los textos) a medio pago: preguntar otra vez dirá lo mismo. La página
+      // entera la lleva a donde toca, con la marca ya en la dirección (como `resultado-clase.tsx`).
+      else if (LLEVAN_A_OTRA.includes(r.message) && recargarPorPago()) return 'recarga';
       agenda();
       return 'sin_respuesta';
     }
