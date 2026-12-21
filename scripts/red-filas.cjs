@@ -25,9 +25,7 @@ const LADOS = {
       { nombre: 'capturas-acceso.alumna.ts', minutos: 2, env: { CAPTURAS_ESCENA_ACCESO: '1', CAPTURAS_ESCENA_C15: '1' } },
       // La compra con la escena del dibujo (scripts/e2e-datos-escena-compra.ts): enciende el cobro en línea, siembra sus
       // compras y cambia la coach y la foto de las clases de las 10:00. Va sola, como la del acceso. Minutos por medir.
-      // `pendiente`: el archivo lo escribe T9 de la compra; hasta entonces no saca grupo. T9 quita la marca al escribirlo
-      // (tests/red-filas.test.ts exige que lo marcado no exista y que lo no marcado sí).
-      { nombre: 'capturas-compra.alumna.ts', minutos: 3, env: { E2E_ESCENA_COMPRA: '1' }, pendiente: true },
+      { nombre: 'capturas-compra.alumna.ts', minutos: 3, env: { E2E_ESCENA_COMPRA: '1' } },
     ],
     // El reparto de la CI. Minutos medidos en la CI (computadora / teléfono): 2d 5,8 / 6,2; 2e 3,0 / 2,0;
     // 2e-avisos 1,6 / 1,5; 2f 1,4 / 1,5; 2c 1,1 / 1,3; tres-puntos 1,0 / 0,1; páginas 0,4 / 0,4; capturas 0,4 / 0,4.
@@ -46,7 +44,7 @@ const LADOS = {
       { archivos: ['capturas-2f.alumna.ts', 'capturas-paginas.alumna.ts', 'capturas-tres-puntos.alumna.ts', 'capturas.alumna.ts'] },
       { archivos: ['capturas-4c.alumna.ts'] },
       { archivos: ['capturas-acceso.alumna.ts'] }, // con la escena del dibujo (env en `piezas`); sola, para no mover otras fotos
-      { archivos: ['capturas-compra.alumna.ts'], pendiente: true }, // la escena de la compra (env en `piezas`); sola, igual; `pendiente`, como en `piezas`
+      { archivos: ['capturas-compra.alumna.ts'] }, // la escena de la compra (env en `piezas`); sola, igual
     ],
   },
   panel: {
