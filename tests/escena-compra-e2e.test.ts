@@ -1,7 +1,7 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { booking, classSession, paymentHold, reformer, studentPackage } from '@/db/schema';
+import { booking, classSession, payment, paymentHold, reformer, simulatedCharge, studentPackage } from '@/db/schema';
 import { armarHorizonte } from '@/lib/booking/clock';
 import { freeReformers } from '@/lib/booking/core';
 import { seedBooking } from '@/lib/booking/seed';
@@ -142,6 +142,21 @@ describe.each(HORAS)('la compra con lugar de las e2e: %s', (_nombre, ahora) => {
       expect(c.vista).toMatchObject({ estado: 'por_pagar_con_lugar', revisandoLugar: false });
       expect(c.pantalla?.tipo).toBe('embebido');
       expect(c.vence > min(50)).toBe(true);
+    }
+  });
+
+  it('`e2eVuelta`, `e2eSalidas` y `e2eMudo`: por pagar sin clase; la primera con «Ir a pagar» y la última con un cobro que no contesta', async () => {
+    for (const p of P) {
+      for (const [k, tipo] of [['e2eVuelta', 'redirigir'], ['e2eSalidas', 'embebido'], ['e2eMudo', 'embebido']] as const) {
+        const c = await vista(`${k}-${p}`, min(1));
+        expect(c.vista.estado, k).toBe('por_pagar_sin_lugar');
+        expect(c.pantalla?.tipo, k).toBe(tipo);
+      }
+      // Al volver de pagar se queda en «Confirmando»: el servidor no sabe cómo quedó.
+      const mudo = cuenta(`e2eMudo-${p}`);
+      expect((await compraParaAlumna(db, mudo.studentId, mudo.saleId!, min(1), { vuelveDePagar: true }))!.vista.estado).toBe('confirmando');
+      const [cobro] = await db.select({ extra: simulatedCharge.extra }).from(simulatedCharge).innerJoin(payment, eq(payment.id, simulatedCharge.paymentId)).where(eq(payment.saleId, mudo.saleId!));
+      expect(cobro.extra.mudo).toBe(true);
     }
   });
 

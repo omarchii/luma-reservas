@@ -94,7 +94,7 @@ const foto = (clave: string, caso: string, que: string): Cuenta => ({ email: `co
  *
  * Las dos formas de Pago en el mismo servidor (paso 5): el servidor corre con PAGOS_SIMULADO_PANTALLA=embebido, así que
  * toda compra nueva enseña la pieza de prueba dentro de la app. Las compras marcadas aquí con `marcarSimuladoRedirigido`
- * (`irAPagar` y `e2eRedirigido`) enseñan «Ir a pagar», que lleva a /dev/pasarela/<ref>?volver=… y regresa a la compra
+ * (`irAPagar`, `e2eRedirigido` y `e2eVuelta`) enseñan «Ir a pagar», que lleva a /dev/pasarela/<ref>?volver=… y regresa a la compra
  * con `?volvio=1` tras pagar, rechazar o vencer.
  */
 export const ESCENA_COMPRA = {
@@ -139,6 +139,9 @@ export const ESCENA_COMPRA = {
   cobradaDeMas: foto('cobrada-de-mas', 'cobrada_de_mas', 'la A cancelada con su pago cobrado de más ($2,100); la B pagada le dio el paquete (12 de 12)'),
   // Las e2e, una por proyecto y una compra cada una.
   e2ePagar: (p: Proyecto) => e2e('pagar', p, 'compra por pagar con lugar en `claseE2ePago`, recién empezada: paga con la pieza y llega a su resultado'),
+  e2eSalidas: (p: Proyecto) => e2e('salidas', p, 'compra por pagar sin clase: solo abre Pago y sale (no paga)'),
+  e2eMudo: (p: Proyecto) => e2e('mudo', p, 'compra por pagar sin clase cuyo cobro no contesta («No contestar»): con `?volvio=1` se queda en «Confirmando»'),
+  e2eVuelta: (p: Proyecto) => e2e('vuelta', p, 'como `e2eRedirigido`: «Ir a pagar», paga a la primera y regresa a su resultado'),
   e2eRechazo: (p: Proyecto) => e2e('rechazo', p, 'su pago no pasa'),
   e2eVencer: (p: Proyecto) => e2e('vencer', p, 'compra por pagar con lugar en `claseE2ePago`, empezada hace 61 min: su lugar y su compra ya pasaron de su hora y nadie los ha cerrado'),
   e2eCerrada: (p: Proyecto) => e2e('cerrada', p, 'su venta venció sin pago, como `cerrada`'),
@@ -326,12 +329,14 @@ export async function prepararEscenaCompra(db: Db, ahora: Date, opts: Opciones =
   // Las de las que ya pagaron y su clase quedó pendiente (`e2eReservar` y `e2eTomar`, una por proyecto).
   let claseE2eReservar: Clase | null = null;
   let claseE2eTomar: Clase | null = null;
+  // Ninguna con lista de espera de otra prueba (e2e-prepare): un lugar que se suelta aquí le llegaría a esa alumna.
+  const conLista = new Set((await db.select({ classId: waitlistEntry.classId }).from(waitlistEntry).where(inArray(waitlistEntry.status, ['esperando', 'ofrecida']))).map((w) => w.classId));
   for (const c of await db
     .select({ id: classSession.id, startsAt: classSession.startsAt })
     .from(classSession)
     .where(and(gt(classSession.startsAt, m(24 * 60)), eq(classSession.status, 'programada')))
     .orderBy(asc(classSession.startsAt))) {
-    if (studioTime(c.startsAt) === '10:00' || reservaCerrada(c.startsAt, ahora, reglasReserva)) continue;
+    if (conLista.has(c.id) || studioTime(c.startsAt) === '10:00' || reservaCerrada(c.startsAt, ahora, reglasReserva)) continue;
     const lugares = (await libres(c)).length;
     if (!claseE2e && lugares >= 2) claseE2e = c;
     else if (!claseE2ePago && lugares >= 4) claseE2ePago = c;
@@ -809,8 +814,8 @@ export async function prepararEscenaCompra(db: Db, ahora: Date, opts: Opciones =
     await muestraSinEntregar('recibosSinEnt', sid, m(-2));
   }
 
-  // 10. Las e2e: cuentas limpias (una compra cada una), salvo las que ya traen la suya abierta: la de «Ir a pagar» y las dos
-  // con lugar. `e2ePagar`, recién empezada (su lugar aguanta `MINUTOS_LUGAR`). `e2eVencer`, de hace un minuto más que
+  // 10. Las e2e: cuentas limpias (una compra cada una), salvo las que ya traen la suya abierta: las dos de «Ir a pagar», la
+  // que solo sale, la que no contesta y las dos con lugar. `e2ePagar`, recién empezada (su lugar aguanta `MINUTOS_LUGAR`). `e2eVencer`, de hace un minuto más que
   // `minutosCobro`: su lugar y su compra ya pasaron de su hora en el servidor, a cualquier hora que corra la prueba, y siguen
   // abiertos porque los relojes no corren en las pruebas (así quedan entre su cero y la vuelta del reloj).
   for (const p of PROYECTOS) {
@@ -824,9 +829,11 @@ export async function prepararEscenaCompra(db: Db, ahora: Date, opts: Opciones =
       const v = await comprar(`e2eRecibos-${p}`, sid, '12', m(-6));
       await accion(v, 'pagar', m(-5));
     }
-    const sid = await alumna(`e2eRedirigido-${p}`, ESCENA_COMPRA.e2eRedirigido(p));
-    const v = await comprar(`e2eRedirigido-${p}`, sid, '12', ahora);
-    await marcarSimuladoRedirigido(db, (await ultimoPago(v)).providerRef!);
+    for (const k of ['e2eRedirigido', 'e2eVuelta', 'e2eSalidas', 'e2eMudo'] as const) {
+      const v = await comprar(`${k}-${p}`, await alumna(`${k}-${p}`, ESCENA_COMPRA[k](p)), '12', ahora);
+      if (k === 'e2eRedirigido' || k === 'e2eVuelta') await marcarSimuladoRedirigido(db, (await ultimoPago(v)).providerRef!);
+      if (k === 'e2eMudo') await accion(v, 'no_contestar', ahora);
+    }
   }
 
   // 11. Los avisos de la compra (p-avi): uno por foto, nuevo y ya enviado, a la hora del dibujo (`AV` de mas-3e-p.js), con
