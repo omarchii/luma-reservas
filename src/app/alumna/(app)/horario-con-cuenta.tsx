@@ -1,12 +1,15 @@
 import type { ReactNode } from 'react';
 import { CabeceraCel } from '@/components/alumna/cabecera-cel';
+import { ApartadoAcabo, ApartadoFlota } from '@/components/alumna/compra/apartado-horario';
 import { OfertaFlota } from '@/components/alumna/espera/oferta-aviso';
 import { CoachButton } from '@/components/alumna/horario/coach-filter';
 import { HorarioView } from '@/components/alumna/horario/horario-view';
 import { AppColumns } from '@/components/alumna/shell';
 import { db } from '@/db';
+import { sinApartados, suApartado } from '@/lib/alumna/apartado';
 import { loadHorario } from '@/lib/alumna/horario';
 import { readPreferences } from '@/lib/alumna/preferencias';
+import { cobrarEnLineaActivo } from '@/lib/compra/encender';
 import { ofertasDeLaCarga } from './ofertas-de-la-carga';
 import { RailInicio } from './rail-inicio';
 
@@ -42,11 +45,18 @@ type Props = {
  */
 export async function HorarioConCuenta({ alumna, rail, railLabel = 'Tu día', overlay, dia, selectedId, listaDeEspera, claseHref, inicio = false, comoInicio = false, encabezado }: Props) {
   const now = new Date();
-  const [horario, prefs, ofertas] = await Promise.all([
+  const [leido, prefs, ofertas, cobro] = await Promise.all([
     loadHorario(db, alumna.id, now),
     readPreferences(db, alumna.id),
     ofertasDeLaCarga(alumna.id),
+    cobrarEnLineaActivo(db),
   ]);
+  // Su lugar apartado mientras paga (N5 de la compra): solo con «Cobrar en línea» encendido, y no al cambiar de clase. Sin
+  // eso, el horario va como antes de la compra (D1).
+  const conApartado = cobro && !claseHref;
+  const horario = conApartado ? leido : sinApartados(leido);
+  const suyo = conApartado ? suApartado(horario) : null;
+  const ahora = now.toISOString();
   return (
     <AppColumns
       rail={rail ?? <RailInicio alumna={alumna} now={now} compacta={inicio || comoInicio} />}
@@ -55,6 +65,8 @@ export async function HorarioConCuenta({ alumna, rail, railLabel = 'Tu día', ov
       railCompacto={inicio || comoInicio ? 'menu-angosto' : undefined}
     >
       {encabezado ?? <CabeceraCel>{horario.days.length > 0 ? <CoachButton coaches={horario.coaches} days={horario.days} /> : null}</CabeceraCel>}
+      {/* La página de su clase dice ella misma que se acabó el tiempo (`ApartadoEnClase`). */}
+      {conApartado ? <ApartadoAcabo pagando={suyo && suyo.classId !== selectedId ? suyo.lugar : null} ahora={ahora} /> : null}
       <HorarioView
         horario={horario}
         cuenta
@@ -66,7 +78,15 @@ export async function HorarioConCuenta({ alumna, rail, railLabel = 'Tu día', ov
         claseHref={claseHref}
         // El aviso chico del lugar liberado (D-63), en el renglón del título (4c, 5 a 7); en una clase, sin el de la clase
         // abierta y sin renglones fijos con reloj (4c, `e-lib-*`). En «cambiar de clase» no va: «Verlo» la sacaría del cambio.
-        aviso={claseHref ? null : <OfertaFlota ofertas={ofertas} ahora={now.toISOString()} excluir={selectedId} enClase={!inicio && !comoInicio} />}
+        aviso={
+          claseHref ? null : (
+            <>
+              <OfertaFlota ofertas={ofertas} ahora={ahora} excluir={selectedId} enClase={!inicio && !comoInicio} />
+              {conApartado && inicio ? <ApartadoFlota pagando={suyo?.lugar ?? null} ahora={ahora} /> : null}
+            </>
+          )
+        }
+        ahora={ahora}
       />
       {overlay}
     </AppColumns>

@@ -1,0 +1,76 @@
+'use client';
+
+import { Clock } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { AvisoListo, type Aviso } from '@/components/alumna/aviso-listo';
+import { Flota, useAvisoLibre } from '@/components/alumna/espera/oferta-aviso';
+import { fueAvisada, recordarAvisada } from '@/components/alumna/espera/punto';
+import { LUGAR_APARTADO } from '@/lib/alumna/compra-textos';
+import type { MiLugarEnPago } from '@/lib/compra/lugar';
+import { RelojApartado } from './reloj-apartado';
+import { useApartadoAcabo } from './use-apartado';
+
+/*
+ * Su lugar apartado en el horario (N5 de la compra, T8; `gnahor` de la pieza a): el aviso chico que flota al llegar, una vez
+ * por compra, y el aviso de cuando el tiempo se acaba. La clase de la lista lo dice en `day-list.tsx`.
+ */
+
+/** Lo que espera para salir, como el aviso del lugar liberado (`FLOTA_ESPERA_MS`). */
+const ESPERA_MS = 400;
+
+/** «Tu lugar está apartado», el reloj y «Pagar» (a su compra, con carga completa: `<a>`). La misma pieza que la oferta. */
+export function ApartadoFlota({ pagando, ahora }: { pagando: MiLugarEnPago | null; ahora: string }) {
+  const caja = useRef<HTMLDivElement>(null);
+  const clave = pagando ? `compra:${pagando.saleId}` : null;
+  const libre = useAvisoLibre(clave !== null);
+  const [vez, setVez] = useState<string | null>(null);
+  // Cambió de compra o ya no está apartado: este aviso ya no vale.
+  if (vez && vez !== clave) setVez(null);
+  useEffect(() => {
+    if (!libre || !clave || fueAvisada(clave)) return;
+    const timer = setTimeout(() => {
+      if (!caja.current?.checkVisibility()) return;
+      recordarAvisada(clave);
+      setVez(clave);
+    }, ESPERA_MS);
+    return () => clearTimeout(timer);
+  }, [libre, clave]);
+  const t = LUGAR_APARTADO.aviso;
+  return (
+    <div ref={caja} role="status" className="pointer-events-none absolute inset-0">
+      {pagando && vez === clave ? (
+        <Flota
+          key={vez}
+          enClase={false}
+          alPunto={false}
+          onFin={() => setVez(null)}
+          aviso={{
+            titulo: t.titulo,
+            // Junto al título «Horario» no cabe completo: el corto (respuesta 2 del usuario).
+            cuando: (
+              <>
+                <RelojApartado hasta={pagando.hasta} ahora={ahora} className="whitespace-normal lg:hidden" />
+                <RelojApartado hasta={pagando.hasta} ahora={ahora} corto className="max-lg:hidden" />
+              </>
+            ),
+            accion: t.boton,
+            voz: t.botonAria,
+            href: `/compra/${encodeURIComponent(pagando.saleId)}`,
+            cargaCompleta: true,
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * «Se acabó el tiempo. Tu lugar quedó libre.» (`avisoA`: el aviso que flota tras una acción, con el reloj en lugar de la
+ * palomita), una vez y solo si lo dice el servidor. Siempre puesto con el cobro encendido: así sigue ahí cuando la página
+ * se relee ya sin su lugar.
+ */
+export function ApartadoAcabo({ pagando, ahora }: { pagando: MiLugarEnPago | null; ahora: string }) {
+  const [aviso, setAviso] = useState<Aviso | null>(null);
+  useApartadoAcabo(pagando, ahora, () => setAviso((a) => ({ texto: LUGAR_APARTADO.acabo.join(' '), icono: Clock, n: (a?.n ?? 0) + 1 })));
+  return <AvisoListo aviso={aviso} onClose={() => setAviso(null)} />;
+}

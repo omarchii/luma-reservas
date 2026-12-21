@@ -216,20 +216,11 @@ export function LugarCuerpo({ clase, r, columna = false }: { clase: Clase; r: Re
   );
 }
 
-/** Computadora: la columna derecha se vuelve «Tu reserva» (`railReservaPc`). */
-export function LugarRail({ clase }: { clase: Clase }) {
-  const r = useReservar(clase);
+/** Lo de arriba de la columna «Tu reserva»: «Cerrar», la coach, el día y la hora (también con su lugar apartado, N5 de la compra). */
+export function RailCabeza({ clase }: { clase: Clase }) {
   const [coach] = useHorarioParam('coach');
-  // En computadora, al abrir, el foco va al título: no hay que recorrer todo el horario para llegar al salón. Si la clase
-  // cambia mientras la ve (reservar falló y se volvió a leer), el botón que tenía el foco desaparece o se apaga: el foco
-  // pasa al título de lo que se ve ahora («Esta clase ya empezó.», «Elige tu lugar»).
-  const titulo = useRef<HTMLHeadingElement>(null);
-  const vista = clase.razon ?? clase.credit.kind;
-  useEffect(() => titulo.current?.focus(), [vista]);
-  const t = clase.razon ? noPuedeTexto(clase) : null;
   return (
-    // Con el botón apagado la columna se aprieta (`.pc-rail:has(.ap-r)`): 16 px entre piezas; los 28 px de arriba y abajo los pone el aside (`shell.tsx`).
-    <div className="flex flex-col gap-6 has-[.ap-r]:gap-4">
+    <>
       <div className="flex min-h-11 items-center justify-between gap-3">
         <p className={ET}>
           Tu reserva
@@ -249,6 +240,30 @@ export function LugarRail({ clase }: { clase: Clase }) {
           </span>
         </span>
       </div>
+    </>
+  );
+}
+
+/** Computadora: la columna derecha se vuelve «Tu reserva» (`railReservaPc`). */
+export function LugarRail({ clase }: { clase: Clase }) {
+  const r = useReservar(clase);
+  const [coach] = useHorarioParam('coach');
+  // En computadora, al abrir, el foco va al título: no hay que recorrer todo el horario para llegar al salón. Si la clase
+  // cambia mientras la ve (reservar falló y se volvió a leer), el botón que tenía el foco desaparece o se apaga: el foco
+  // pasa al título de lo que se ve ahora («Esta clase ya empezó.», «Elige tu lugar»).
+  const titulo = useRef<HTMLHeadingElement>(null);
+  const vista = clase.razon ?? clase.credit.kind;
+  const conCobro = !!clase.comprar;
+  useEffect(() => {
+    // Con «Se acabó el tiempo.» encima (N5 de la compra) la columna cambia debajo: el foco se queda en la ventana.
+    if (conCobro && document.querySelector('[role="dialog"]')) return;
+    titulo.current?.focus();
+  }, [vista, conCobro]);
+  const t = clase.razon ? noPuedeTexto(clase) : null;
+  return (
+    // Con el botón apagado la columna se aprieta (`.pc-rail:has(.ap-r)`): 16 px entre piezas; los 28 px de arriba y abajo los pone el aside (`shell.tsx`).
+    <div className="flex flex-col gap-6 has-[.ap-r]:gap-4">
+      <RailCabeza clase={clase} />
       {t ? (
         <>
           <div className="mt-1 flex flex-col items-center gap-2.5 py-2 text-center">

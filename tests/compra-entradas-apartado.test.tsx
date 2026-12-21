@@ -1,0 +1,228 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('react', async (o) => {
+  const real = await o<typeof import('react')>();
+  const { ganchos, enMontaje } = await import('./helpers/ganchos');
+  // Dentro de `montar`, los ganchos de prueba; al pintar con `renderToStaticMarkup`, los de React.
+  const doble = Object.fromEntries(Object.entries(ganchos).map(([k, f]) => [k, (...a: unknown[]) => ((enMontaje() ? f : (real as unknown as Record<string, unknown>)[k]) as (...x: unknown[]) => unknown)(...a)]));
+  return { ...real, ...doble };
+});
+const m = vi.hoisted(() => ({ refresh: vi.fn(), push: vi.fn(), revisar: vi.fn(), empezar: vi.fn(), irACompra: vi.fn() }));
+vi.mock('next/navigation', () => {
+  // El mismo objeto siempre, como el router de Next.
+  const router = { refresh: m.refresh, push: m.push };
+  return { useRouter: () => router, usePathname: () => '/', useSearchParams: () => new URLSearchParams() };
+});
+vi.mock('@/app/alumna/_acciones/compra', () => ({ empezarCompraAccion: m.empezar, revisarCompraAccion: m.revisar }));
+vi.mock('@/app/alumna/_acciones/horario', () => ({ reservarAction: vi.fn(), markNoClassesNoticeAction: vi.fn() }));
+vi.mock('@/components/alumna/compra/ir-a-compra', async (o) => ({ ...(await o<typeof import('@/components/alumna/compra/ir-a-compra')>()), irACompra: m.irACompra }));
+
+import { LugarApartadoCuerpo, useLugarApartado } from '@/components/alumna/compra/lugar-apartado';
+import { useApartadoAcabo } from '@/components/alumna/compra/use-apartado';
+import { DayList } from '@/components/alumna/horario/day-list';
+import { claseConApartado, sinApartados, suApartado } from '@/lib/alumna/apartado';
+import type { Clase } from '@/lib/alumna/clase';
+import type { ClassView, CoachView, DayView, Horario } from '@/lib/alumna/horario';
+import type { MiLugarEnPago } from '@/lib/compra/lugar';
+import { montar } from './helpers/ganchos';
+
+/* N5 de la compra (T8): su lugar apartado, visto desde fuera de Pago (`n-a-hor-*` y `n-a-apa-*`, pieza a). */
+
+const AHORA = '2026-11-30T14:00:00.000Z';
+const en = (seg: number) => new Date(Date.parse(AHORA) + seg * 1000).toISOString();
+const MIO: MiLugarEnPago = { saleId: 'v1', reformerId: 'r3', reformer: 3, hasta: en(372), typeId: 't12', priceCents: 210000, classes: 12, validityDays: 30 };
+const seats = [1, 2, 3, 4, 5].map((n) => ({ id: `r${n}`, number: n, free: n === 2 || n === 4 }));
+const CLASE = { id: 'c1', date: '2026-11-30', time: '10:00', duration: 50, day: { short: 'Hoy 30' }, seats, suggestedId: 'r2', razon: null, credit: { kind: 'sin', reason: 'terminado' }, notaLineas: ['Llega 10 minutos antes.', 'Cancela sin costo.'], comprar: { activo: true }, pagando: MIO } as unknown as Clase;
+const coach = { id: 'k1', name: 'Mary Tere', short: 'Mary Tere', photo: null } as unknown as CoachView;
+const cls = (o: Partial<ClassView>) => ({ id: 'c1', date: '2026-11-30', time: '10:00', turno: 'manana', coachId: 'k1', state: 'libre', label: '3 lugares', lista: null, pagando: MIO, ...o }) as unknown as ClassView;
+const dia = (c: ClassView) => ({ date: '2026-11-30', classes: [c] }) as unknown as DayView;
+const lista = (c: ClassView, o: { selectedId?: string; coach?: string } = {}) => renderToStaticMarkup(<DayList day={dia(c)} coaches={[coach]} coach={o.coach ?? null} href={(id) => `/clase/${id}`} selectedId={o.selectedId} onVerTodas={() => {}} lista ahora={AHORA} />);
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.useFakeTimers({ now: Date.parse(AHORA) });
+  vi.stubGlobal('window', { addEventListener: vi.fn(), removeEventListener: vi.fn(), location: { reload: vi.fn() } });
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe('Lo que dice el servidor', () => {
+  const h = (c: ClassView) => ({ days: [dia(c)] }) as unknown as Horario;
+  it('su apartado sale de la clase que lo trae; en una cerrada, pasada o suya, ninguno', () => {
+    expect(suApartado(h(cls({})))).toEqual({ classId: 'c1', lugar: MIO });
+    expect(suApartado(h(cls({ state: 'llena', label: 'Llena' })))).toEqual({ classId: 'c1', lugar: MIO });
+    for (const state of ['cerrada', 'paso', 'mia'] as const) expect(suApartado(h(cls({ state })))).toBeNull();
+    expect(suApartado(h(cls({ pagando: undefined })))).toBeNull();
+    // Con una oferta de la lista de espera en esa clase manda la oferta, como en su página.
+    expect(suApartado(h(cls({ state: 'llena', lista: 'ofrecida' })))).toBeNull();
+  });
+  it('sin el cobro, el horario va sin ningún apartado', () => {
+    expect(sinApartados(h(cls({}))).days[0].classes[0]).not.toHaveProperty('pagando');
+  });
+  it('Elegir lugar: solo con el cobro encendido y si la clase se puede tomar (la llena por el suyo, también)', () => {
+    expect(claseConApartado(CLASE)).toEqual(MIO);
+    expect(claseConApartado({ ...CLASE, razon: 'llena' })).toEqual(MIO);
+    expect(claseConApartado({ ...CLASE, comprar: undefined })).toBeNull();
+    expect(claseConApartado({ ...CLASE, pagando: undefined })).toBeNull();
+    for (const razon of ['cerro', 'empezo', 'quito', 'abre', 'mia'] as const) expect(claseConApartado({ ...CLASE, razon })).toBeNull();
+  });
+});
+
+describe('Su clase en la lista del día', () => {
+  it('«Tu lugar apartado» y el reloj; se toca entera, con «Verlo» en computadora', () => {
+    for (const c of [cls({}), cls({ state: 'llena', label: 'Llena' })]) {
+      const html = lista(c);
+      expect(html).toContain('Tu lugar apartado');
+      expect(html).toMatch(/Apartado · te quedan <b[^>]*>6:12<\/b>/);
+      expect(html).toMatch(/Apartado · <b[^>]*>6:12<\/b>/);
+      expect(html).toContain('aria-label="10:00 AM con Mary Tere, tu lugar está apartado"');
+      expect(html).toContain('href="/clase/c1"');
+      expect(html).toContain('>Verlo<');
+      expect(html).not.toMatch(/3 lugares|Llena|Reservar/);
+    }
+  });
+  it('elegida en Elegir lugar dice «Elegida»', () => expect(lista(cls({}), { selectedId: 'c1' })).toContain('>Elegida<'));
+  it('sin que el servidor lo diga, o en una clase cerrada, como siempre', () => {
+    expect(lista(cls({ pagando: undefined }))).not.toContain('partado');
+    expect(lista(cls({ state: 'cerrada', label: 'Reservas cerradas' }))).not.toContain('partado');
+  });
+});
+
+describe('Elegir lugar de su clase', () => {
+  const montado = (clase = CLASE) => montar(() => useLugarApartado(clase, MIO));
+  const de = (c: ReturnType<typeof montado>) => c.arbol as ReturnType<typeof useLugarApartado>;
+  const html = (l: Partial<ReturnType<typeof useLugarApartado>>, columna = false) =>
+    renderToStaticMarkup(<LugarApartadoCuerpo clase={CLASE} l={{ seats, mio: MIO, chosen: 'r3', choose: () => {}, otro: null, ocupado: false, falla: null, tomado: false, seguir: () => {}, ...l } as ReturnType<typeof useLugarApartado>} columna={columna} />);
+  const vuelta = async () => {
+    for (let i = 0; i < 12; i++) await Promise.resolve();
+  };
+
+  it('el suyo «Tuyo», «Apartaste el reformer 3» y «Seguir con mi compra», que solo va a su compra', async () => {
+    const h = html({});
+    expect(h).toContain('Reformer 3, el tuyo');
+    expect(h).toMatch(/Apartaste el <b[^>]*>reformer 3<\/b>/);
+    expect(h).toContain('Seguir con mi compra');
+    const c = montado();
+    de(c).seguir();
+    await vuelta();
+    expect(m.irACompra).toHaveBeenCalledWith('v1');
+    expect(m.empezar).not.toHaveBeenCalled();
+  });
+
+  it('marca otro: «Nuevo», el suyo sigue «Tuyo», «Cambias al reformer 4» y «Seguir con el lugar 4»', () => {
+    const h = html({ chosen: 'r4', otro: 4 });
+    expect(h).toContain('>Nuevo<');
+    expect(h).toContain('>Tuyo<');
+    expect(h).not.toContain('El de ahora');
+    expect(h).toMatch(/Cambias al <b[^>]*>reformer 4<\/b>/);
+    expect(h).toContain('Seguir con el lugar 4');
+  });
+
+  it('cambiar pide la compra con el mismo paquete y clase, lo que vio y el reformer nuevo; el doble toque, una sola', async () => {
+    m.empezar.mockResolvedValue({ ok: true, data: { ok: true, saleId: 'v2', abierta: true } });
+    const c = montado();
+    de(c).choose('r4');
+    await vuelta();
+    de(c).seguir();
+    de(c).seguir();
+    await vuelta();
+    expect(m.empezar).toHaveBeenCalledTimes(1);
+    expect(m.empezar.mock.calls[0][0]).toMatchObject({ typeId: 't12', classId: 'c1', reformerId: 'r4', vio: { priceCents: 210000, classes: 12, validityDays: 30, startsAt: '2026-11-30T15:00:00.000Z' } });
+    expect(m.irACompra).toHaveBeenCalledWith('v2');
+    expect(de(c).ocupado).toBe(true);
+  });
+
+  it('sin internet: el error junto al botón y el mismo pedido al intentar otra vez', async () => {
+    m.empezar.mockRejectedValue(new Error('red'));
+    const c = montado();
+    de(c).choose('r4');
+    await vuelta();
+    de(c).seguir();
+    await vuelta();
+    expect(de(c)).toMatchObject({ falla: { tipo: 'red' }, ocupado: false });
+    de(c).seguir();
+    await vuelta();
+    expect(m.empezar.mock.calls[1][0].ventaId).toBe(m.empezar.mock.calls[0][0].ventaId);
+    expect(html({ falla: { tipo: 'red' }, chosen: 'r4', otro: 4 })).toContain('Parece que no hay internet.');
+  });
+
+  it('el precio cambió: a Elige tu paquete con ese paquete marcado, nunca directo a cobrar', async () => {
+    m.empezar.mockResolvedValue({ ok: true, data: { ok: false, motivo: 'paquete_cambio', nuevo: { typeId: 't12' } } });
+    const c = montado();
+    de(c).choose('r4');
+    await vuelta();
+    de(c).seguir();
+    await vuelta();
+    expect(m.push).toHaveBeenCalledWith('/comprar?clase=c1&lugar=r4&paquete=t12');
+    expect(m.irACompra).not.toHaveBeenCalled();
+  });
+
+  it('le ganaron el lugar nuevo: el aviso de siempre, el suyo marcado otra vez y se relee la clase', async () => {
+    m.empezar.mockResolvedValue({ ok: true, data: { ok: false, motivo: 'lugar_tomado' } });
+    const c = montado();
+    de(c).choose('r4');
+    await vuelta();
+    de(c).seguir();
+    await vuelta();
+    expect(de(c)).toMatchObject({ tomado: true, chosen: 'r3', ocupado: false });
+    expect(m.refresh).toHaveBeenCalled();
+    expect(html({ tomado: true })).toContain('Alguien tomó ese lugar. Elige otro.');
+  });
+});
+
+describe('El tiempo que se acaba', () => {
+  const vigila = (inicial: MiLugarEnPago | null, alAcabar = vi.fn()) => {
+    let p = inicial;
+    const c = montar(() => useApartadoAcabo(p, AHORA, alAcabar));
+    return { alAcabar, pon: (x: MiLugarEnPago | null) => void (p = x), quitar: () => c.quitar() };
+  };
+  const vista = (v: Record<string, unknown>) => ({ ok: true, data: { vista: { lugarHasta: null, porQuePerdio: null, ...v } } });
+
+  it('antes del cero no pregunta; en cero lo dice solo si el servidor confirma que se perdió por tiempo, una vez', async () => {
+    m.revisar.mockResolvedValue(vista({ porQuePerdio: 'tiempo' }));
+    const v = vigila({ ...MIO, hasta: en(5) });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(m.revisar).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(m.revisar).toHaveBeenCalledWith('v1', false);
+    expect(v.alAcabar).toHaveBeenCalledTimes(1);
+    expect(v.alAcabar).toHaveBeenCalledWith('v1');
+    expect(m.refresh).toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(v.alAcabar).toHaveBeenCalledTimes(1);
+    v.quitar();
+  });
+
+  it('en cero y todavía apartado (la espera del servidor): no dice nada y vuelve a preguntar a los 10 s', async () => {
+    m.revisar.mockResolvedValueOnce(vista({ lugarHasta: new Date(en(5)), revisandoLugar: true })).mockResolvedValue(vista({ porQuePerdio: 'tiempo' }));
+    const v = vigila({ ...MIO, hasta: en(5) });
+    await vi.advanceTimersByTimeAsync(7000);
+    expect(v.alAcabar).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(m.revisar).toHaveBeenCalledTimes(2);
+    expect(v.alAcabar).toHaveBeenCalledTimes(1);
+    v.quitar();
+  });
+
+  it('si ya no está apartado por otra cosa (pagó, lo soltó): solo se relee la página', async () => {
+    m.revisar.mockResolvedValue(vista({}));
+    const v = vigila({ ...MIO, hasta: en(1) });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(v.alAcabar).not.toHaveBeenCalled();
+    expect(m.refresh).toHaveBeenCalled();
+    v.quitar();
+  });
+
+  it('sin respuesta no supone nada: pregunta otra vez, con tope', async () => {
+    m.revisar.mockRejectedValue(new Error('red'));
+    const v = vigila({ ...MIO, hasta: en(1) });
+    await vi.advanceTimersByTimeAsync(20 * 60_000);
+    expect(v.alAcabar).not.toHaveBeenCalled();
+    expect(m.revisar.mock.calls.length).toBeGreaterThan(3);
+    expect(m.revisar.mock.calls.length).toBeLessThanOrEqual(18);
+    v.quitar();
+  });
+});

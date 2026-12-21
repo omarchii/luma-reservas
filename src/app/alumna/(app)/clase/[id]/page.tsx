@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
+import { ApartadoEnClase, LugarApartadoRail, LugarApartadoSheet } from '@/components/alumna/compra/lugar-apartado';
 import { EsperaHoja, EsperaRail } from '@/components/alumna/espera/clase-espera';
 import { EsperaMarco } from '@/components/alumna/espera/marco';
 import { ClaseNoEstaHoja, ClaseNoEstaRail } from '@/components/alumna/reservar/clase-no-esta';
@@ -8,6 +9,7 @@ import { LugarRail } from '@/components/alumna/reservar/lugar-panel';
 import { LugarSheet } from '@/components/alumna/reservar/lugar-sheet';
 import { SinClasesAviso } from '@/components/alumna/reservar/sin-clases';
 import { db } from '@/db';
+import { claseConApartado } from '@/lib/alumna/apartado';
 import { loadClase, type Clase } from '@/lib/alumna/clase';
 import { loadEspera, type Espera, type OfertaVista } from '@/lib/alumna/espera';
 import { AVISO_LUGAR, momentoLista, pantallaEspera } from '@/lib/alumna/espera-textos';
@@ -58,13 +60,22 @@ export default async function ClasePage({ params, searchParams }: { params: Prom
   }
   // La lista de espera (lectura 20): su oferta, «Estás en la lista», «Se acabó el tiempo» o «Esta clase está llena».
   const pantalla = espera ? pantallaEspera(espera.estado, { mine: clase.mine !== null, razon: clase.razon, hayLugar: clase.seats.some((s) => s.free) }) : null;
+  // Su lugar apartado mientras paga (N5 de la compra), solo con «Cobrar en línea» encendido. Con una oferta en pie en esta
+  // clase manda la oferta; si el suyo la llenó, no es «Esta clase está llena».
+  const suyo = pantalla === 'ofrecida' ? null : claseConApartado(clase);
   // El marco va en el hueco `overlay` de todas las ramas de abajo (lectura 22).
   const vista = espera && pantalla === 'ofrecida' ? ofertaDeLaClase(espera, clase) : null;
   const marco = (children: ReactNode) => (
     <EsperaMarco vista={vista} ahora={now.toISOString()} date={clase.date}>
-      {children}
+      <ApartadoEnClase pagando={suyo} ahora={now.toISOString()} date={clase.date}>
+        {children}
+      </ApartadoEnClase>
     </EsperaMarco>
   );
+  if (suyo) {
+    const p = { clase, mio: suyo, ahora: now.toISOString() };
+    return <HorarioConCuenta alumna={alumna} dia={clase.date} selectedId={clase.id} rail={<LugarApartadoRail {...p} />} railLabel="Tu reserva" overlay={marco(<LugarApartadoSheet {...p} />)} />;
+  }
   if (espera && pantalla) {
     const momento = momentoLista({ anotada: uno(q.anotada), aviso });
     return (

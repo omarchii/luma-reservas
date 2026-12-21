@@ -74,6 +74,9 @@ function externo<T>(suscribir: (aviso: () => void) => () => void, leer: () => T)
 
 export const ganchos = { useState: estado, useRef: referencia, useMemo: memoria, useCallback: funcion, useEffect: efecto, useLayoutEffect: efecto, useSyncExternalStore: externo };
 
+/** ¿Se está pintando dentro de `montar`? Para una prueba que además pinta con `renderToStaticMarkup`, con los ganchos de React. */
+export const enMontaje = (): boolean => actual !== null;
+
 /** Monta un componente (una función que lo llama con sus props) y da su árbol de ahora. */
 export function montar(pinta: () => unknown) {
   const c: Componente = { pinta, casillas: [], i: 0, efectos: [], pendiente: false, vivo: true, arbol: null };
