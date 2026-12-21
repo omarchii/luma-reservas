@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
 import { classSession, studentPackage, waitlistEntry } from '@/db/schema';
 import { dayParts } from '@/lib/alumna/horario';
+import { book } from '@/lib/booking/book';
 import { cancelClass } from '@/lib/booking/class-cancel';
 import { moveClass } from '@/lib/booking/class-move';
 import { loadPackages } from '@/lib/booking/core';
@@ -155,6 +156,19 @@ describe('Por qué no quedó reservada, si fue el estudio (R26)', () => {
     expect(await lee(c.saleId)).toMatchObject({ despues: 'elegir_otra', cambio: 'cancelada' });
     await db.update(classSession).set({ abiertaSolaAt: now }).where(eq(classSession.id, lejana));
     expect(await lee(c.saleId)).toMatchObject({ despues: 'reservar', cambio: null });
+  });
+
+  it('el estudio ocultó su día, lo volvió a abrir y la clase se llenó: está en pie, no se dice que la canceló', async () => {
+    const lejana = await makeClass(db, studio, addDays(studioDate(now), 60), '10:00');
+    const c = await compra({ classId: lejana, lugar: { status: 'soltado', closeReason: 'clase_cancelada' } });
+    await pagarCompraDePrueba(db, c, now);
+    await db.update(classSession).set({ abiertaSolaAt: now }).where(eq(classSession.id, lejana));
+    for (const r of studio.reformers) {
+      const otra = await makeStudent(db, `Otra ${r.number}`);
+      await grantPackage(db, SISTEMA, { studentId: otra, typeKey: 'ilimitado', startsOn: addDays(studioDate(now), 50) }, now);
+      await book(db, SISTEMA, { studentId: otra, classId: lejana, reformerId: r.id }, now);
+    }
+    expect(await lee(c.saleId)).toMatchObject({ despues: 'elegir_otra', cambio: null });
   });
 
   it('sin nada del estudio (pagó tarde, o su compra no guardó un lugar): nada', async () => {
