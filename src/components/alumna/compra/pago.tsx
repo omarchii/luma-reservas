@@ -51,7 +51,7 @@ export type PagoProps = {
   /** La marca de la dirección (`volvioDe`): cuándo mandó su pago y si todavía «vuelve de pagar». */
   volvio: Volvio | null;
   /** Su clase: «Hoy, 10:00 AM», la coach (foto y nombre corto) y el número de su reformer. */
-  clase: { cuando: string; coach: Pick<CoachView, 'short' | 'photo'> | null; coachNombre: string | null; reformer: number | null } | null;
+  clase: { cuando: string; coach: Pick<CoachView, 'short' | 'photo'> | null; coachNombre: string | null } | null;
   /** El WhatsApp del estudio con el mensaje de «Un pago o mi paquete» (D5), o null si no hay. */
   escribirUrl: string | null;
   eleccion: EleccionDeCompra;
@@ -202,7 +202,7 @@ export function Pago(p: PagoProps) {
         cuando: p.clase.cuando,
         coach: p.clase.coach,
         coachNombre: p.clase.coachNombre,
-        reformer: compra.lugar?.reformerNumber ?? p.clase.reformer,
+        reformer: compra.lugar?.reformerNumber ?? null,
         reformerAntes: compra.reformerCambio?.antes ?? null,
         tiempo:
           e === 'confirmando'

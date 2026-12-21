@@ -108,7 +108,7 @@ export default async function CompraPage({ params, searchParams }: Props) {
   if (estado.startsWith('pagada_')) return <Resultado compra={compra} escribirUrl={escribirUrl} datos={await datosDelResultado(db, alumna.id, compra, now)} />;
 
   // Lo que eligió y la coach vienen en la misma lectura de la compra (M5, R12).
-  const { typeId, precioVistoCents, reformerId, reformerNumber, claseVista } = compra.eleccion;
+  const { typeId, precioVistoCents, reformerId, claseVista } = compra.eleccion;
   if (!typeId) notFound();
   let clase = null;
   if (compra.clase) {
@@ -121,7 +121,6 @@ export default async function CompraPage({ params, searchParams }: Props) {
       cuando: fecha === studioDate(now) ? `Hoy, ${hora}` : `${dayLabelShort(fecha)}, ${hora}`,
       coach: compra.coach,
       coachNombre: compra.coach?.short ?? compra.clase.coach,
-      reformer: reformerNumber,
     };
   }
   const eleccion: EleccionDeCompra = {
