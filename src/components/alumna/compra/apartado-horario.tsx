@@ -9,6 +9,7 @@ import { LUGAR_APARTADO } from '@/lib/alumna/compra-textos';
 import type { MiLugarEnPago } from '@/lib/compra/lugar';
 import { RelojApartado } from './reloj-apartado';
 import { useApartadoAcabo } from './use-apartado';
+import { useRecargarAlVolver } from './use-recargar-al-volver';
 
 /*
  * Su lugar apartado en el horario (N5 de la compra, T8; `gnahor` de la pieza a): el aviso chico que flota al llegar, una vez
@@ -67,10 +68,11 @@ export function ApartadoFlota({ pagando, ahora }: { pagando: MiLugarEnPago | nul
 /**
  * «Se acabó el tiempo. Tu lugar quedó libre.» (`avisoA`: el aviso que flota tras una acción, con el reloj en lugar de la
  * palomita), una vez y solo si lo dice el servidor. Siempre puesto con el cobro encendido: así sigue ahí cuando la página
- * se relee ya sin su lugar.
+ * se relee ya sin su lugar. Por lo mismo es quien carga de nuevo el horario si ella vuelve con «Atrás» desde su compra.
  */
 export function ApartadoAcabo({ pagando, ahora }: { pagando: MiLugarEnPago | null; ahora: string }) {
   const [aviso, setAviso] = useState<Aviso | null>(null);
+  useRecargarAlVolver();
   useApartadoAcabo(pagando, ahora, () => setAviso((a) => ({ texto: LUGAR_APARTADO.acabo.join(' '), icono: Clock, n: (a?.n ?? 0) + 1 })));
   return <AvisoListo aviso={aviso} onClose={() => setAviso(null)} />;
 }

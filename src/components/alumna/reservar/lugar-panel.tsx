@@ -7,6 +7,7 @@ import { useEffect, useId, useRef, useState, useTransition } from 'react';
 import { reservarAction } from '@/app/alumna/_acciones/horario';
 import { AButton, aButton } from '@/components/alumna/button';
 import { ASinInternet } from '@/components/alumna/button-error';
+import { useRecargarAlVolver } from '@/components/alumna/compra/use-recargar-al-volver';
 import { ET } from '@/components/alumna/et';
 import { CoachAvatar } from '@/components/alumna/coach-avatar';
 import { Hora } from '@/components/alumna/hora';
@@ -25,6 +26,8 @@ import { Salon, SalonAviso } from './salon';
 /** Elegir y reservar: lo mismo en la hoja (celular) y en la columna derecha (computadora). */
 export function useReservar(clase: Clase) {
   const router = useRouter();
+  // Volver con «Atrás» desde Elige tu paquete o Pago: el salón, su lugar y su saldo pudieron cambiar.
+  useRecargarAlVolver(!!clase.comprar);
   const [seats, setSeats] = useState(clase.seats);
   const [chosen, setChosen] = useState<string | null>(clase.suggestedId);
   // R10 del plan de la compra: Elige tu paquete regresa aquí con `?tomado=1` si al empezar la compra le ganaron el lugar
