@@ -3,7 +3,7 @@
 import { Clock } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { AvisoListo, type Aviso } from '@/components/alumna/aviso-listo';
-import { Flota, useAvisoLibre } from '@/components/alumna/espera/oferta-aviso';
+import { Flota, useAvisoLibre, useOfertaALaVista } from '@/components/alumna/espera/oferta-aviso';
 import { fueAvisada, recordarAvisada } from '@/components/alumna/espera/punto';
 import { LUGAR_APARTADO } from '@/lib/alumna/compra-textos';
 import type { MiLugarEnPago } from '@/lib/compra/lugar';
@@ -16,8 +16,8 @@ import { useRecargarAlVolver } from './use-recargar-al-volver';
  * por compra, y el aviso de cuando el tiempo se acaba. La clase de la lista lo dice en `day-list.tsx`.
  */
 
-/** Lo que espera para salir, como el aviso del lugar liberado (`FLOTA_ESPERA_MS`). */
-const ESPERA_MS = 400;
+/** Lo que espera para salir: un poco más que el aviso del lugar liberado (`FLOTA_ESPERA_MS`, 400), que va primero en el mismo sitio. */
+const ESPERA_MS = 600;
 
 /** «Tu lugar está apartado», el reloj y «Pagar» (a su compra, con carga completa: `<a>`). La misma pieza que la oferta. */
 export function ApartadoFlota({ pagando, ahora }: { pagando: MiLugarEnPago | null; ahora: string }) {
@@ -25,8 +25,9 @@ export function ApartadoFlota({ pagando, ahora }: { pagando: MiLugarEnPago | nul
   const clave = pagando ? `compra:${pagando.saleId}` : null;
   const libre = useAvisoLibre(clave !== null);
   const [vez, setVez] = useState<string | null>(null);
-  // Cambió de compra o ya no está apartado: este aviso ya no vale.
-  if (vez && vez !== clave) setVez(null);
+  const oferta = useOfertaALaVista(vez !== null);
+  // Cambió de compra, ya no está apartado o salió el del lugar liberado (nunca los dos encimados): este aviso se quita.
+  if (vez && (vez !== clave || oferta)) setVez(null);
   useEffect(() => {
     if (!libre || !clave || fueAvisada(clave)) return;
     const timer = setTimeout(() => {

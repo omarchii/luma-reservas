@@ -230,6 +230,15 @@ function useTapado(activo: boolean): boolean {
 /** ¿Está a la vista el aviso de un lugar liberado? El del lugar apartado (N5 de la compra) espera a que se vaya: van en el mismo sitio. */
 const conAvisoDeOferta = () => document.querySelector('[data-aviso-oferta]:not([data-apartado])') !== null;
 
+/** Se entera en cuanto sale o se va. Solo mira con `activo`. */
+export function useOfertaALaVista(activo: boolean): boolean {
+  return useSyncExternalStore(
+    activo ? suscribirTapado : sinSuscribir,
+    () => activo && conAvisoDeOferta(),
+    () => false,
+  );
+}
+
 /** ¿Puede salir otro aviso que flota? Sin la ventana de la oferta, sin nada que lo tape y sin el aviso del lugar liberado. */
 export function useAvisoLibre(activo: boolean): boolean {
   const encima = useSyncExternalStore(
@@ -238,11 +247,7 @@ export function useAvisoLibre(activo: boolean): boolean {
     () => undefined,
   );
   const oculto = useTapado(activo);
-  const oferta = useSyncExternalStore(
-    activo ? suscribirTapado : sinSuscribir,
-    () => activo && conAvisoDeOferta(),
-    () => false,
-  );
+  const oferta = useOfertaALaVista(activo);
   return activo && encima === null && !oculto && !oferta;
 }
 
