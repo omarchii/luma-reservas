@@ -105,7 +105,7 @@ export const notices = {
   reservaCambiada: (bookingId: string, c: ClassLabel, reformerNumber: number, now: Date): Notice => ({
     kind: 'reserva_cambiada',
     title: 'El estudio cambió tu reserva',
-    body: `Ahora es el ${c.when} con ${c.coach}, en el reformer ${reformerNumber}.`,
+    body: `Ahora es el ${c.when.charAt(0).toLowerCase()}${c.when.slice(1)} con ${c.coach}, en el reformer ${reformerNumber}.`,
     href: '/mis-clases',
     dedupeKey: `cambio:${bookingId}:${now.getTime()}`,
   }),

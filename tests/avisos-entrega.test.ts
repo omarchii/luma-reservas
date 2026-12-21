@@ -246,6 +246,18 @@ describe('por correo y por la app, según la tabla (lectura 18)', () => {
     expect((await db.select().from(studentNotification).where(isNull(studentNotification.deliveredAt))).length).toBe(0);
   });
 
+  it('con los dos a la vez para la misma alumna, el urgente sale primero aunque el masivo sea más viejo', async () => {
+    await withDevice(sofia);
+    const cls = await makeClass(db, studio, '2026-11-23', '18:00');
+    const [fila] = await db.insert(waitlistEntry).values({ studentId: sofia, classId: cls, status: 'ofrecida', offeredAt: at('2026-11-23', '11:59'), offerExpiresAt: at('2026-11-23', '13:00') }).returning({ id: waitlistEntry.id });
+    await db.insert(studentNotification).values([
+      { studentId: sofia, ...notices.cancelarCambia(2, 24, null), createdAt: at('2026-11-23', '10:00') },
+      { studentId: sofia, kind: 'lugar_liberado', title: 'Se liberó tu lugar', href: '/clase/x', dedupeKey: `liberado:${fila.id}`, createdAt: at('2026-11-23', '11:59') },
+    ]);
+    await deliverPending(db, NOON, deps());
+    expect(pushes.map((p) => p.payload.title)).toEqual(['Se liberó tu lugar', 'Cambió cuándo puedes cancelar sin costo']);
+  });
+
   it('dos cambios de la regla seguidos: el primero queda vencido y sale el segundo', async () => {
     await withDevice(sofia);
     await db.insert(studentNotification).values([

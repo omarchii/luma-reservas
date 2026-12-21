@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, lt, or } from 'drizzle-orm';
 import type { Db } from '@/db';
 import { student, studentNotification } from '@/db/schema';
 import { errorSummary } from '@/lib/alumna/safe-log';
@@ -77,17 +77,17 @@ export function appLink(origin: string, href: string): { path: string; url: stri
 }
 
 /**
- * Toma los avisos pendientes para esta vuelta, en una sola sentencia: `FOR UPDATE SKIP LOCKED` hace que dos vueltas
- * a la vez (dos procesos, o el ciclo y el empujón) nunca tomen el mismo. Sin horas de silencio (lectura 3).
- */
-/**
  * Los avisos que van a todas las alumnas de golpe (R23: el permiso de salud y el cambio de la regla): se toman después de
  * los demás, para que un envío grande no se forme delante de «Se liberó tu lugar» o del recordatorio. Dentro de cada grupo,
  * por hora de creación (lo mismo en la consulta y en el orden de la tanda).
  */
 const MASIVOS: readonly string[] = ['textos_cambiaron', 'regla_cambia'];
-const esMasivo = sql<boolean>`(${studentNotification.kind} in ('textos_cambiaron', 'regla_cambia'))`;
+const esMasivo = inArray(studentNotification.kind, [...MASIVOS]);
 
+/**
+ * Toma los avisos pendientes para esta vuelta, en una sola sentencia: `FOR UPDATE SKIP LOCKED` hace que dos vueltas
+ * a la vez (dos procesos, o el ciclo y el empujón) nunca tomen el mismo. Sin horas de silencio (lectura 3).
+ */
 async function claim(db: Db, now: Date): Promise<NoticeRow[]> {
   const n = studentNotification;
   const pick = db
