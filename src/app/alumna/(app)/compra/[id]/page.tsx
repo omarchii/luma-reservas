@@ -19,7 +19,7 @@ import { getAlumna, requireAlumna } from '@/lib/alumna/session';
 import { dayLabelShort, studioDate, studioTime } from '@/lib/booking/time';
 import { compraParaAlumna, type CompraParaAlumna } from '@/lib/compra/leer';
 import { muestraPiezaDePrueba } from '@/lib/compra/pago-de-prueba';
-import { datosDelResultado } from '@/lib/compra/resultado';
+import { datosDelResultado, esCompraVieja } from '@/lib/compra/resultado';
 import { PARAM_VOLVIO, volvioDe } from '@/lib/compra/volver';
 import { timeLabel } from '@/lib/dates';
 import { conductorDe } from '@/lib/pagos/conductores';
@@ -29,7 +29,7 @@ import { HorarioConCuenta } from '../../horario-con-cuenta';
  * La compra de la alumna (`/compra/<id>`, spec 3b §3 y §4; T3 del plan de las pantallas de la compra). Se entra y se sale
  * con carga completa (R2): la CSP abierta a la pasarela solo vive aquí. Lo que enseña lo dice `compraParaAlumna`; la
  * página solo junta lo que la pantalla pinta además (el WhatsApp del estudio y si va la pieza de prueba).
- * `anulada` lleva al recibo (R6); los pagados pintan el resultado (T4); lo demás, Pago.
+ * `anulada` lleva al recibo (R6), y también una compra vieja, con su paquete ya acabado o vencido (R25); los pagados pintan el resultado (T4); lo demás, Pago.
  */
 
 /** El proveedor del último pago pendiente de la venta (M4): la pieza de prueba solo mueve uno del simulado. */
@@ -45,12 +45,13 @@ async function proveedorPendiente(saleId: string): Promise<string | null> {
 
 /**
  * Pagó y su clase quedó reservada: la Reserva hecha de `/clase/<id>/hecha`, con su recibo (`o-hecha-*`). Un aviso viejo, con la
- * reserva ya cancelada o la clase ya empezada, lleva a la clase, que dice cómo está y no manda a ningún otro lado.
+ * reserva ya cancelada o la clase ya empezada, lleva a la clase, que dice cómo está y no manda a ningún otro lado; o a su
+ * recibo, si además su paquete ya se acabó o venció (R25). Con la reserva en pie nunca: con una sola clase, ya le quedan 0.
  */
 async function Reservada({ compra, alumna, now }: { compra: CompraParaAlumna; alumna: { id: string; name: string }; now: Date }) {
   if (!compra.clase) notFound();
   const hecha = compra.clase.startsAt > now ? await loadHecha(db, compra.clase.id, alumna.id, now) : null;
-  if (!hecha) redirect(`/clase/${compra.clase.id}`);
+  if (!hecha) redirect((await esCompraVieja(db, alumna.id, compra.saleId, now)) ? `/cuenta/pagos/${compra.saleId}` : `/clase/${compra.clase.id}`);
   const [icono, saldo] = await Promise.all([iconoParaServir(db), loadSaldo(db, alumna.id, now)]);
   return (
     <div data-resultado-compra={compra.vista.estado} className="contents">
@@ -96,6 +97,8 @@ export default async function CompraPage({ params, searchParams }: Props) {
   if (estado === 'anulada') redirect(`/cuenta/pagos/${compra.saleId}`);
 
   if (estado === 'pagada_con_reserva') return Reservada({ compra, alumna, now });
+  // Sin entregar no hay paquete: nunca va al recibo sin decirle qué pasó (R25).
+  if (estado.startsWith('pagada_') && (await esCompraVieja(db, alumna.id, compra.saleId, now))) redirect(`/cuenta/pagos/${compra.saleId}`);
 
   const escribenos = await loadEscribenos(db, alumna, now);
   const escribirUrl = escribirDePago(escribenos);

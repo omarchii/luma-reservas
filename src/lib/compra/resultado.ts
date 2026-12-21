@@ -47,11 +47,28 @@ function saldoDe(p: PackageView, today: string): Saldo {
   return p.balance > 0 ? { kind: 'clases', quedan: p.balance, de: p.classes, vence: p.expiresOn } : { kind: 'terminado' };
 }
 
-/** El boleto cargado: el paquete que dejó esta compra, no toda su cuenta (puede tener otro vigente). */
-async function boletoDe(db: DbOrTx, studentId: string, saleId: string, today: string): Promise<BoletoCargado | null> {
+/** El paquete que dejó esta compra, no toda su cuenta (puede tener otro vigente). null sin entregar o si el estudio lo anuló. */
+async function paqueteDe(db: DbOrTx, studentId: string, saleId: string): Promise<PackageView | null> {
   const [linea] = await db.select({ packageId: saleLine.packageId }).from(saleLine).where(and(eq(saleLine.saleId, saleId), eq(saleLine.position, 1)));
   if (!linea?.packageId) return null;
-  const suyo = (await loadPackages(db, studentId)).find((p) => p.id === linea.packageId);
+  return (await loadPackages(db, studentId)).find((p) => p.id === linea.packageId) ?? null;
+}
+
+/**
+ * Una compra vieja (R25, 2026-12-21): el paquete que dejó ya se acabó (le quedan 0) o ya venció, por sus movimientos y su
+ * vigencia con el día del estudio; los mismos dos casos de «Terminado» y «Vencido» en Pagos y recibos. La página lleva a su
+ * recibo, salvo que su clase siga reservada y por venir (`pagada_con_reserva` con su Reserva hecha): quien compró una sola
+ * clase y ya la reservó también tiene 0, y eso no es una compra vieja; esa pregunta va antes que esta.
+ * Nunca lo es sin un paquete en pie (sin entregar, anulado): ahí la pantalla dice qué pasó. En fila tampoco: tiene sus clases.
+ */
+export async function esCompraVieja(db: DbOrTx, studentId: string, saleId: string, now: Date): Promise<boolean> {
+  const suyo = await paqueteDe(db, studentId, saleId);
+  return suyo !== null && saldoDe(suyo, studioDate(now)).kind === 'terminado';
+}
+
+/** El boleto cargado de su paquete. */
+async function boletoDe(db: DbOrTx, studentId: string, saleId: string, today: string): Promise<BoletoCargado | null> {
+  const suyo = await paqueteDe(db, studentId, saleId);
   if (!suyo) return null;
   const t = saldoTexto(saldoDe(suyo, today));
   if (t.big === '∞') return { numero: null, unidad: 'sin límite', titulo: t.title, sub: t.sub };
