@@ -219,8 +219,13 @@ jobs:
           # 20 min (corrida 49158006936: 352 pruebas en 18,6 min y aún seguía); alumnas-* suman ~6,5 min.
           - grupo: computadora alumnas del panel
             pruebas: '--project=computadora --grep "preparar| alumnas-[a-z0-9-]+\.spec\.ts "'
+          # El Inicio (inicio.spec.ts), aparte desde el 2026-12-21: el «resto» tardaba de 13,5 a 19 min con tope de 20 y se
+          # canceló en la corrida 50889544974 (iba en la prueba 640 de 654, sin fallas; la máquina, ~47 % más lenta en
+          # todas las pruebas); el Inicio es ~25 % del grupo (170 a 270 s).
+          - grupo: computadora inicio
+            pruebas: '--project=computadora --grep "preparar| inicio\.spec\.ts "'
           - grupo: computadora resto
-            pruebas: '--project=computadora --grep-invert "publicar\.spec|accesibilidad\.spec|usuarios\.spec| clases-[a-z0-9-]+\.spec\.ts | alumnas-[a-z0-9-]+\.spec\.ts | puesto\.spec\.ts |contenido\.spec\.ts (Datos del estudio, con la dueña|Equipo, con la dueña|Equipo: lista y orden, con la dueña|Galería, con la dueña|Acomodar la foto, con la dueña|Ver como, con la dueña|Descartar y Deshacer|con la coach|Usuarios, con la dueña|Ficha de una coach, con la dueña|Buscador, con la dueña|Barra de guardar, con la dueña) "'
+            pruebas: '--project=computadora --grep-invert "publicar\.spec|accesibilidad\.spec|usuarios\.spec| inicio\.spec\.ts | clases-[a-z0-9-]+\.spec\.ts | alumnas-[a-z0-9-]+\.spec\.ts | puesto\.spec\.ts |contenido\.spec\.ts (Datos del estudio, con la dueña|Equipo, con la dueña|Equipo: lista y orden, con la dueña|Galería, con la dueña|Acomodar la foto, con la dueña|Ver como, con la dueña|Descartar y Deshacer|con la coach|Usuarios, con la dueña|Ficha de una coach, con la dueña|Buscador, con la dueña|Barra de guardar, con la dueña) "'
           # En teléfono, igual desde el 2026-12-14: el «resto» tardaba de 1060 a 1179 s con tope de 1200 y se canceló en la
           # corrida 49431890695 (iba en la prueba 770, sin fallas); alumnas-* suman ~208 s en teléfono (74 pruebas).
           - grupo: telefono alumnas del panel
