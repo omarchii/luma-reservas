@@ -27,8 +27,8 @@ export function armarCorreoRecibo(base: BaseDelCorreo): ArmarCorreoRecibo {
     // Con una clase o el Ilimitado el saludo no tiene dibujo (T1: null): se quita, no se escribe otro. Sin entregar (el
     // renglón sin paquete), «Ya tienes tus N clases» no sería cierto: tampoco sale.
     const saludo = entregado ? CORREO_RECIBO.gracias(nombre.trim(), clases) : null;
-    // El Ilimitado no tiene asunto dibujado: va el título del correo, «Tu recibo».
-    const asunto = CORREO_RECIBO.asunto(clases) ?? CORREO_RECIBO.titulo;
+    // El Ilimitado: «Tu recibo de LÜMA» (R20).
+    const asunto = CORREO_RECIBO.asunto(clases);
     const listo = plantillaRecibo(
       {
         asunto,

@@ -521,8 +521,8 @@ export const PDF_RECIBO = {
 
 /** El correo del recibo, con la plantilla vigente «El boleto» y sin «¿Algo no cuadra?» (respuesta 4). */
 export const CORREO_RECIBO = {
-  /** Sin número (Ilimitado), null: no tiene dibujo. */
-  asunto: (clases: number | null) => (clases === null ? null : `Tu recibo de LÜMA: ${clasesDe(clases)}`),
+  /** Con el Ilimitado (sin número), «Tu recibo de LÜMA» (R20). «Este recibo no es una factura» no va en el correo. */
+  asunto: (clases: number | null): string => (clases === null ? 'Tu recibo de LÜMA' : `Tu recibo de LÜMA: ${clasesDe(clases)}`),
   titulo: 'Tu recibo',
   /** Con una clase o el Ilimitado, null: no tiene dibujo. */
   gracias: (nombre: string, clases: number | null) => (varias(clases) ? `Gracias por tu compra, ${nombre}. Ya tienes tus ${clases} clases.` : null),

@@ -397,7 +397,7 @@ describe('el PDF y el correo del recibo (P4)', () => {
     expect(CORREO_RECIBO).not.toHaveProperty('etiqueta');
     expect(CORREO_RECIBO).not.toHaveProperty('pie');
     expect(CORREO_RECIBO.asunto(1)).toBe('Tu recibo de LÜMA: 1 clase');
-    expect(CORREO_RECIBO.asunto(null)).toBeNull();
+    expect(CORREO_RECIBO.asunto(null)).toBe('Tu recibo de LÜMA'); // Ilimitado (R20)
     expect(CORREO_RECIBO.gracias('Sofía', 12)).toBe('Gracias por tu compra, Sofía. Ya tienes tus 12 clases.');
     expect(CORREO_RECIBO.gracias('Sofía', 1)).toBeNull();
     expect(CORREO_RECIBO.gracias('Sofía', null)).toBeNull();

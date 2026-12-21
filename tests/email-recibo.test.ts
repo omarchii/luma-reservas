@@ -154,9 +154,9 @@ describe('lo que el dibujo no trae (respuesta 1 del usuario: se quita la frase, 
     expect(visible(m.html)).toContain('Clase suelta');
   });
 
-  it('con el Ilimitado: sin asunto propio (va el título, «Tu recibo») y sin el saludo', () => {
+  it('con el Ilimitado: asunto «Tu recibo de LÜMA» (R20) y sin el saludo', () => {
     const m = armar({ ...DATOS, clases: null });
-    expect(m.subject).toBe('Tu recibo');
+    expect(m.subject).toBe('Tu recibo de LÜMA');
     expect(m.html).not.toContain('Gracias por tu compra');
   });
 
