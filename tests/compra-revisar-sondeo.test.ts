@@ -77,8 +77,13 @@ describe('siguienteEspera: por pagar', () => {
     expect(siguienteEspera(base({ estado: 'no_paso', lugarHastaMs: T0 - 1_000 }))).toBe(10_000);
     expect(siguienteEspera(base({ estado: 'sin_abrir', lugarHastaMs: T0 - 115_000 }))).toBe(5_500);
   });
-  it('pasada la gracia y vencida la compra, para', () => {
-    expect(siguienteEspera(base({ lugarHastaMs: T0 - 200_000, venceMs: T0 - 1 }))).toBeNull();
+  it('vencida la compra, cada 10 s durante 3.5 min: el reloj del servidor la cierra en su vuelta de cada minuto, o tras sus 2 min de gracia (R4)', () => {
+    for (const estado of ['por_pagar_sin_lugar', 'no_paso', 'sin_abrir'] as const) expect(siguienteEspera(base({ estado, venceMs: T0 - 500 })), estado).toBe(10_000);
+    expect(siguienteEspera(base({ venceMs: T0 - 180_000 }))).toBe(10_000);
+    expect(siguienteEspera(base({ venceMs: T0 - 205_000 }))).toBe(5_500);
+  });
+  it('pasada la gracia del lugar y la de la compra, para', () => {
+    expect(siguienteEspera(base({ lugarHastaMs: T0 - 200_000, venceMs: T0 - 210_000 }))).toBeNull();
   });
 });
 

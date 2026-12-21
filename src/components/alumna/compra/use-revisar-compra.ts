@@ -26,8 +26,13 @@ export const ESPERA_RAPIDA_MS = 2_000;
 export const TRAMO_RAPIDO_MS = 20_000;
 export const ESPERA_LENTA_MS = 5_000;
 export const ESPERA_PIEZA_MS = 15_000;
-/** Durante la gracia del lugar en cero (`ESPERA_LUGAR_MS`), cada 10 s. */
+/** Durante la gracia del lugar en cero (`ESPERA_LUGAR_MS`) y la de la compra vencida (`GRACIA_CIERRE_MS`), cada 10 s. */
 export const ESPERA_GRACIA_MS = 10_000;
+/**
+ * Tras `vence`, cuánto se sigue preguntando. La compra la cierra el reloj del servidor (`vencerVentas`, `pagos/reloj.ts`): en su
+ * vuelta de cada minuto o, si la pasarela no contesta, en la que siga a sus 2 minutos de gracia (hasta 3 min, y lo que tarde).
+ */
+export const GRACIA_CIERRE_MS = 210_000;
 /** Un poco después de la hora exacta: que el servidor ya la vea pasada. */
 export const MARGEN_MS = 500;
 /** Tras una consulta que falló, la siguiente no antes de esto (M1 de la revisión aparte de T3) ni después de `ESPERA_PIEZA_MS`. */
@@ -69,7 +74,8 @@ export type DatosEspera = {
  * Cuánto esperar para volver a preguntar, o null si ya no se pregunta sola (queda «Revisar otra vez» o el estado es final).
  * - «Confirmando»: cada 2 s los primeros 20 s, luego cada 5 s, hasta los 2 min (`AVISO_TARDA_MS`).
  * - Por pagar, no pasó, no se abrió: con la pieza abierta cada 15 s; además al llegar el lugar a cero, cada 10 s durante su
- *   gracia y al vencer la compra, para que «Revisando tu lugar…», el cierre del lugar y «Esta compra se cerró» lleguen solos.
+ *   gracia, y al vencer la compra y cada 10 s durante la suya, para que «Revisando tu lugar…», el cierre del lugar y «Esta
+ *   compra se cerró» lleguen solos.
  */
 export function siguienteEspera(d: DatosEspera): number | null {
   if (!debeSondear(d.estado)) return null;
@@ -80,12 +86,14 @@ export function siguienteEspera(d: DatosEspera): number | null {
   }
   const opciones: number[] = [];
   if (d.piezaAbierta) opciones.push(ESPERA_PIEZA_MS);
-  if (d.lugarHastaMs !== null) {
-    const falta = d.lugarHastaMs - d.ahoraMs;
+  /** Al llegar esa hora y, después, cada 10 s mientras dure su gracia. */
+  const alLlegar = (horaMs: number, graciaMs: number) => {
+    const falta = horaMs - d.ahoraMs;
     if (falta > 0) opciones.push(falta + MARGEN_MS);
-    else if (-falta < ESPERA_LUGAR_MS) opciones.push(Math.min(ESPERA_GRACIA_MS, ESPERA_LUGAR_MS + falta + MARGEN_MS));
-  }
-  if (d.venceMs > d.ahoraMs) opciones.push(d.venceMs - d.ahoraMs + MARGEN_MS);
+    else if (-falta < graciaMs) opciones.push(Math.min(ESPERA_GRACIA_MS, graciaMs + falta + MARGEN_MS));
+  };
+  if (d.lugarHastaMs !== null) alLlegar(d.lugarHastaMs, ESPERA_LUGAR_MS);
+  alLlegar(d.venceMs, GRACIA_CIERRE_MS);
   return opciones.length ? Math.min(...opciones) : null;
 }
 

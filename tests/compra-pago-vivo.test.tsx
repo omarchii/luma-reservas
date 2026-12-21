@@ -727,3 +727,34 @@ describe('«Intentar otra vez» y «Empezar otra vez» que no contestan (cuarta 
     expect(ir).not.toHaveBeenCalled();
   });
 });
+
+describe('«Esta compra se cerró.» llega sola (R4)', () => {
+  const vence = new Date(T0 + 60_000);
+  const casos = ['sin_abrir', 'no_paso', 'por_pagar_sin_lugar'] as const;
+  it.each(casos)('%s, sin pieza ni «Ir a pagar»: sigue preguntando tras vencer hasta que el servidor la cierra, y para', async (estado) => {
+    revisa.mockResolvedValue(bien(compra(estado, { vence })));
+    const p = abre(compra(estado, { vence }));
+    await pasa(60_000);
+    expect(revisa).not.toHaveBeenCalled();
+    // El servidor todavía la da por abierta: la pantalla no la cierra por su cuenta.
+    await pasa(50_500);
+    expect(revisa).toHaveBeenCalledTimes(6);
+    expect(p.dice()).not.toBe('Empezar otra vez');
+    revisa.mockResolvedValue(bien(compra('cerrada', { vence })));
+    await pasa(10_000);
+    expect(p.dice()).toBe('Empezar otra vez');
+    await pasa(10 * 60_000);
+    expect(revisa).toHaveBeenCalledTimes(7);
+  });
+  it('si el servidor nunca la cierra, deja de preguntar a los 3.5 min y no la da por cerrada', async () => {
+    revisa.mockResolvedValue(bien(compra('sin_abrir', { vence })));
+    const p = abre(compra('sin_abrir', { vence }));
+    await pasa(60_000 + 211_000);
+    const veces = revisa.mock.calls.length;
+    expect(veces).toBeGreaterThanOrEqual(21);
+    expect(veces).toBeLessThanOrEqual(23);
+    await pasa(30 * 60_000);
+    expect(revisa).toHaveBeenCalledTimes(veces);
+    expect(p.dice()).toBe('Intentar otra vez');
+  });
+});
