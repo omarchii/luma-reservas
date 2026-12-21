@@ -149,7 +149,7 @@ export const ESCENA_COMPRA = {
   porPagarLugarEnCero: foto('por-pagar-lugar-en-cero', 'por_pagar_con_lugar', 'su lugar en `clasePorPagar` ya pasó de su hora y nadie lo ha cerrado («Revisando tu lugar…»)'),
   porPagarClaseCancelada: foto('por-pagar-clase-cancelada', 'por_pagar_sin_lugar', 'el estudio canceló su clase mientras pagaba (porQuePerdio «clase_cancelada»)'),
   porPagarClaseMovida: foto('por-pagar-clase-movida', 'por_pagar_sin_lugar', 'el estudio movió su clase de hora mientras pagaba (porQuePerdio «clase_movida»)'),
-  porPagarReformerFuera: foto('por-pagar-reformer-fuera', 'por_pagar_sin_lugar', 'su lugar se soltó con el motivo «reformer_fuera» (el cierre que escribe el servidor al sacar un reformer; el reformer sigue en uso: sacarlo cambiaría las reservas de todas; por eso Pago dice «La clase se llenó.», R36)'),
+  porPagarReformerFuera: foto('por-pagar-reformer-fuera', 'por_pagar_sin_lugar', 'su lugar se soltó con el motivo «reformer_fuera» (el cierre que escribe el servidor al sacar un reformer; el reformer sigue en uso: sacarlo cambiaría las reservas de todas; por eso Pago dice «La clase se llenó. Puedes comprar tu paquete y elegir otra.», R38)'),
   porPagarOtroReformer: foto('por-pagar-otro-reformer', 'por_pagar_con_lugar', 'lugar vivo cambiado del reformer 3 al 5 («Tu lugar cambió: el Reformer 3 salió de uso.»; mismo caso: el reformer sigue en uso)'),
   porPagarConOferta: foto('por-pagar-con-oferta', 'por_pagar_sin_lugar', 'perdió su lugar por tiempo, está en la lista de espera y tiene una oferta viva en su clase'),
   // N3, con el aviso de «se acabaron tus clases» sin ver (las fechas del dibujo valen a la hora de la Red; a otra, relativas).

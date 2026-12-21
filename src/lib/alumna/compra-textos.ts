@@ -216,8 +216,8 @@ const PERDIO: Record<MotivoPerdioVisible, string> = {
   clase_cancelada: 'El estudio canceló esa clase. Tu paquete sí lo puedes comprar.',
   clase_movida: 'El estudio cambió la hora de esa clase.',
   reformer_fuera: 'Ese lugar salió de uso y la clase se llenó.',
-  // Su reformer sigue en uso (R36): solo lo que sí pasó, con el título ya aprobado de `HOJA_CLASE.clase_llena`.
-  clase_llena: `${HOJA_CLASE.clase_llena.titulo.antes} ${HOJA_CLASE.clase_llena.titulo.enfasis}`,
+  // El estudio cedió su lugar y no quedó otro: su reformer sigue en uso (R38).
+  clase_llena: 'La clase se llenó. Puedes comprar tu paquete y elegir otra.',
 };
 
 /** El renglón que toma el lugar de la clase en el boleto cuando perdió el lugar (`p.gopagt.tiempo`). */
@@ -272,6 +272,8 @@ export const PAGO = {
     titulo: { antes: 'Este pago sí se', enfasis: 'cobró.', unido: true } satisfies TituloCompra,
     /** `devolverCents`: lo cobrado de más (`VistaCompra.devolverCents`). */
     lead: (devolverCents: number) => `Ya tenías tu paquete con tu otra compra. Te${NB}vamos a devolver${NB}${formatMXN(devolverCents)}.`,
+    /** Ya devuelto todo (R38). La lista de recibos dice solo «Te devolvimos $2,100.». */
+    leadDevuelto: (devueltoCents: number) => `Ya tenías tu paquete con tu otra compra. Te${NB}devolvimos${NB}${formatMXN(devueltoCents)}.`,
     boton: 'Ver mis pagos',
     /** Abre el WhatsApp del estudio; el mensaje ya escrito no se definió (DIBUJO-r, «Lo que falta»). */
     liga: 'Escríbenos',
@@ -332,7 +334,7 @@ export type DatosEstado = {
   tarda: boolean;
   /** Solo en 'cobrada_de_mas' (`VistaCompra.devolverCents`); sin él, su renglón de apoyo no sale (no se inventa el monto). */
   devolverCents?: number | null;
-  /** Ya devuelto todo (`VistaCompra.devueltoCents`): «Te devolvimos $2,100.», el renglón de Pagos y recibos. */
+  /** Ya devuelto todo (`VistaCompra.devueltoCents`): «… Te devolvimos $2,100.» (R38). */
   devueltoCents?: number | null;
 };
 
@@ -377,7 +379,7 @@ export function textosDeEstado(estado: EstadoCompra, d: DatosEstado): TextosEsta
       return s({
         etiqueta: PAGO.deMas.etiqueta,
         titulo: PAGO.deMas.titulo,
-        lead: d.devolverCents ? PAGO.deMas.lead(d.devolverCents) : d.devueltoCents ? RECIBOS.renglon.devuelto(d.devueltoCents) : null,
+        lead: d.devolverCents ? PAGO.deMas.lead(d.devolverCents) : d.devueltoCents ? PAGO.deMas.leadDevuelto(d.devueltoCents) : null,
         boton: PAGO.deMas.boton,
         liga: PAGO.deMas.liga,
         ligaAria: PAGO.deMas.ligaAria,

@@ -109,7 +109,7 @@ describe('por qué perdió el lugar (`MotivoPerdioVisible`)', () => {
       'Ese lugar salió de uso y la clase se llenó.',
     ]);
   });
-  it('su reformer sigue en uso y la clase se llenó: no dice que salió de uso (R36)', () => expect(perdioTexto('clase_llena')).toBe('La clase se llenó.'));
+  it('su reformer sigue en uso y la clase se llenó: no dice que salió de uso (R38)', () => expect(perdioTexto('clase_llena')).toBe('La clase se llenó. Puedes comprar tu paquete y elegir otra.'));
   it('el reformer cambió', () => {
     expect(PAGO.reformerCambio(3)).toBe('Tu lugar cambió: el Reformer 3 salió de uso.');
     expect(PAGO.reformerCedido(5)).toBe('Tu lugar cambió: ahora es el Reformer 5.');
@@ -176,8 +176,8 @@ describe('cada estado de la compra (`EstadoCompra`)', () => {
     });
     expect(PAGO.deMas.titulo).toEqual({ antes: 'Este pago sí se', enfasis: 'cobró.', unido: true });
   });
-  it('cobrada de más ya devuelta (F1): «Te devolvimos $2,100.», el renglón de los recibos', () => {
-    expect(textosDeEstado('cobrada_de_mas', { ...D, devolverCents: null, devueltoCents: 210_000 })).toMatchObject({ lead: 'Te devolvimos $2,100.', boton: 'Ver mis pagos' });
+  it('cobrada de más ya devuelta (R38): «Ya tenías tu paquete con tu otra compra. Te devolvimos $2,100.»', () => {
+    expect(textosDeEstado('cobrada_de_mas', { ...D, devolverCents: null, devueltoCents: 210_000 })).toMatchObject({ lead: `Ya tenías tu paquete con tu otra compra. Te${NB}devolvimos${NB}$2,100.`, boton: 'Ver mis pagos' });
   });
   it('cobrada de más sin el monto: no se inventa, va sin renglón de apoyo', () => {
     expect(textosDeEstado('cobrada_de_mas', D)).toMatchObject({ lead: null, boton: 'Ver mis pagos' });

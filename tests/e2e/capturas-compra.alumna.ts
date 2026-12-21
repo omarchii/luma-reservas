@@ -379,7 +379,7 @@ test.describe('Pago', () => {
   });
   estado('Pago: el estudio canceló su clase (o-tiempo, pcancelo)', 'porPagarClaseCancelada', 'pago-perdio-cancelada', 'por_pagar_sin_lugar', DOS);
   estado('Pago: el estudio cambió la hora (o-tiempo, pmovio)', 'porPagarClaseMovida', 'pago-perdio-movida', 'por_pagar_sin_lugar', DOS);
-  estado('Pago: su lugar se cedió y la clase se llenó (o-tiempo, pfuera con «La clase se llenó.», R36)', 'porPagarReformerFuera', 'pago-perdio-reformer', 'por_pagar_sin_lugar', DOS);
+  estado('Pago: su lugar se cedió y la clase se llenó (o-tiempo, pfuera con «La clase se llenó…», R38)', 'porPagarReformerFuera', 'pago-perdio-reformer', 'por_pagar_sin_lugar', DOS);
   estado('Pago: su reformer cambió por otro (o-tiempo, otro)', 'porPagarOtroReformer', 'pago-otro-reformer', 'por_pagar_con_lugar', [360, 390, 1280], { reloj: 527, ve: (page) => page.getByText(/^Tu lugar cambió/) });
   estado('Pago: con una oferta viva (o-tiempo, oferta)', 'porPagarConOferta', 'pago-con-oferta', 'por_pagar_sin_lugar', DOS, { ve: (page) => page.getByText(/^Te lo guardamos hasta las?/) });
 });
