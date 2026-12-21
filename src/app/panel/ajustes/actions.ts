@@ -158,7 +158,7 @@ export async function vistaPreviaReglaAction(input: unknown) {
   return runEquipoRead(async (e) => vistaPreviaRegla(db, e, entrada(vistaPreviaSchema, input), new Date()), 'vistaPreviaReglaAction');
 }
 /**
- * «Avisar a las alumnas», después de cambiar la regla: solo en la campana. No cambia nada del panel: no refresca. Se niega
+ * «Avisar a las alumnas», después de cambiar la regla: en la campana y como aviso emergente (R23). No cambia nada del panel: no refresca. Se niega
  * con `NADA_QUE_AVISAR` («No hay nada que avisar.») si lo último que se guardó no tiene aviso (la hoja solo ofrece el
  * botón con `aviso`), y da `{ avisadas: 0 }` si ya se avisó.
  */
@@ -175,7 +175,7 @@ export async function textosAction() {
 }
 /**
  * `tipo`: «Solo corregí algo» (`correccion`) o «Es un cambio de fondo» (`fondo`). Uno de fondo de Términos o Privacidad
- * lo aceptan las alumnas al entrar (`avisadas` en 0); el del permiso de salud avisa en la campana. Si cambió Términos o
+ * lo aceptan las alumnas al entrar (`avisadas` en 0); el del permiso de salud avisa en la campana y como aviso emergente (R23). Si cambió Términos o
  * Privacidad (de las dos formas), la web se reconstruye; el permiso de salud no sale en ella.
  */
 export async function guardarTextoAction(input: unknown) {

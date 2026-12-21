@@ -325,7 +325,7 @@ export const notices = {
     href: `/compra/${saleId}`,
     dedupeKey: compraKey(saleId),
   }),
-  /** Cambió de fondo el permiso de salud (Ajustes › Textos legales). Solo en la campana; no tiene que aceptar nada. */
+  /** Cambió de fondo el permiso de salud (Ajustes › Textos legales). En la campana y como aviso emergente (R23), sin correo; no tiene que aceptar nada. */
   textosCambiaron: (version: string): Notice => ({
     kind: 'textos_cambiaron',
     title: 'Actualizamos el permiso de tus datos de salud',
@@ -334,7 +334,7 @@ export const notices = {
     dedupeKey: `textos:permisoSalud:${version}`,
   }),
   /**
-   * Cambió «Cancela sin perder su clase» (Ajustes › Políticas; tarea 2b de venta). Solo en la campana, si Gerencia lo
+   * Cambió «Cancela sin perder su clase» (Ajustes › Políticas; tarea 2b de venta). En la campana y como aviso emergente (R23), sin correo, si Gerencia lo
    * pide al guardar. Con un cambio que viene, desde cuándo y lo de antes; si ya vale, lo de ahora. Uno por versión de
    * las reglas.
    */

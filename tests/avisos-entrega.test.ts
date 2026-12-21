@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq, isNull } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
 import { booking, classSession, pushSubscription, student, studentNotification, studentSession, waitlistEntry } from '@/db/schema';
@@ -121,7 +121,7 @@ describe('por correo y por la app, según la tabla (lectura 18)', () => {
     expect(emails.map((e) => e.subject)).not.toContain('Reserva confirmada');
   });
 
-  it('un aviso de reserva ya guardado como «no aplica» (de antes de R23) no vuelve a salir', async () => {
+  it('una meta ya guardada como «no aplica» (de antes de R23) no vuelve a salir', async () => {
     await withDevice(sofia);
     await db.insert(studentNotification).values({
       studentId: sofia, kind: 'meta', title: 'Llegaste a 10 clases', href: '/mis-clases', dedupeKey: 'meta:10', createdAt: at('2026-11-23', '11:59'),
@@ -224,6 +224,37 @@ describe('por correo y por la app, según la tabla (lectura 18)', () => {
     await deliverPending(db, NOON, deps());
     const filas = await db.select().from(studentNotification).where(eq(studentNotification.kind, 'textos_cambiaron'));
     expect(Object.fromEntries(filas.map((f) => [f.dedupeKey, f.pushResult]))).toEqual({ 'textos:permisoSalud:2026-12-01': 'vencido', 'textos:permisoSalud:2026-12-08': 'enviado' });
+  });
+
+  it('un envío a todas no se forma delante de los urgentes: «Se liberó tu lugar» sale en la primera vuelta, antes que los 60 cambios de regla, y los masivos terminan de salir', async () => {
+    await withDevice(sofia);
+    const cls = await makeClass(db, studio, '2026-11-23', '18:00');
+    const [fila] = await db.insert(waitlistEntry).values({ studentId: sofia, classId: cls, status: 'ofrecida', offeredAt: at('2026-11-23', '11:59'), offerExpiresAt: at('2026-11-23', '13:00') }).returning({ id: waitlistEntry.id });
+    for (let i = 0; i < 60; i++) {
+      const otra = await makeStudent(db, `Masiva ${i}`);
+      await db.insert(studentNotification).values({ studentId: otra, ...notices.cancelarCambia(2, 24, null), createdAt: at('2026-11-23', '11:00') });
+    }
+    await db.insert(studentNotification).values({
+      studentId: sofia, kind: 'lugar_liberado', title: 'Se liberó tu lugar', href: '/clase/x', dedupeKey: `liberado:${fila.id}`, createdAt: at('2026-11-23', '11:59'),
+    });
+    expect(await deliverPending(db, NOON, deps())).toBe(50);
+    const salio = await db.select().from(studentNotification).where(eq(studentNotification.kind, 'lugar_liberado'));
+    expect(salio[0].deliveredAt).not.toBeNull();
+    expect(pushes.map((p) => p.payload.title)).toEqual(['Se liberó tu lugar']);
+    expect((await db.select().from(studentNotification).where(isNull(studentNotification.deliveredAt))).length).toBe(11);
+    expect(await deliverPending(db, NOON, deps())).toBe(11);
+    expect((await db.select().from(studentNotification).where(isNull(studentNotification.deliveredAt))).length).toBe(0);
+  });
+
+  it('dos cambios de la regla seguidos: el primero queda vencido y sale el segundo', async () => {
+    await withDevice(sofia);
+    await db.insert(studentNotification).values([
+      { studentId: sofia, ...notices.cancelarCambia(2, 24, null), createdAt: at('2026-11-23', '10:00') },
+      { studentId: sofia, ...notices.cancelarCambia(3, 12, null), createdAt: at('2026-11-23', '11:00') },
+    ]);
+    await deliverPending(db, NOON, deps());
+    const filas = await db.select().from(studentNotification).where(eq(studentNotification.kind, 'regla_cambia'));
+    expect(filas.map((f) => [f.dedupeKey, f.pushResult]).sort()).toEqual([['regla:cancelarHoras:2', 'vencido'], ['regla:cancelarHoras:3', 'enviado']]);
   });
 
   it('los interruptores de la alumna siguen valiendo: con «En la app» apagado, la meta queda apagada', async () => {
