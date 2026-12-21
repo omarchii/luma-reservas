@@ -448,28 +448,38 @@ export const RECIBOS = {
   vacia: { titulo: t('Aquí van a salir tus', 'recibos.'), boton: 'Ver paquetes' },
 } as const;
 
-/** Lo que `RECIBO.forma` necesita de cada pago del recibo (`ReciboSnapshot['pagos']`): de la tarjeta, solo los últimos 4. */
-export type PagoDelRecibo = { forma: FormaRecibo; ultimos4: string | null };
+/** Lo que `RECIBO.forma` necesita de cada pago del recibo (`ReciboSnapshot['pagos']`): de la tarjeta, los últimos 4 y la marca. */
+export type PagoDelRecibo = { forma: FormaRecibo; ultimos4: string | null; marca?: string | null };
 
 const RECIBO_TARJETA = (ultimos4: string) => `Tarjeta terminada en ${ultimos4}`;
+
+/** Con qué se pagó, a grandes rasgos: las tres tarjetas (terminal, en línea y devolución a la tarjeta) son una sola clase. */
+const claseDePago = (forma: FormaRecibo) => (forma === 'efectivo' ? 'efectivo' : forma === 'transferencia' ? 'transferencia' : 'tarjeta');
+/** Dónde se cobró la tarjeta: en la terminal del estudio o en línea (incluida la devolución a la tarjeta). */
+const origenDeTarjeta = (forma: FormaRecibo) => (forma === 'terminal' ? 'terminal' : 'en_linea');
 
 /**
  * Cómo pagó (R17 y R22, 2026-12-20): una sola función para la pantalla («Pagaste con», «Regresó a»), el PDF («Forma de pago»)
  * y el correo. Con una forma, o con varios pagos de la misma: «Efectivo», «Transferencia» o la tarjeta («Tarjeta terminada
- * en 4242»; terminal sin últimos 4: «Tarjeta»; en línea o devolución a la tarjeta, `pasarela`, solo con sus últimos 4). Con
- * varios pagos con tarjeta, «terminada en» solo si todos son de la misma fuente (terminal, o en línea y pasarela) y de los
- * mismos últimos 4; si no, «Tarjeta»: terminal y en línea con los mismos últimos 4 no prueban que sea la misma tarjeta. SPEI,
- * traspaso y en línea sin últimos 4 no tienen texto aprobado: null, y con varios pagos basta uno así para que sea null. Con
- * formas distintas, o sin pagos, null (el renglón no sale).
+ * en 4242»; terminal sin últimos 4: «Tarjeta»; en línea o devolución a la tarjeta, `pasarela`, solo con sus últimos 4).
+ * SPEI, traspaso y en línea sin últimos 4 no tienen texto aprobado: null, y con varios pagos basta uno así para que sea null.
+ * Con formas distintas, o sin pagos, null (el renglón no sale).
+ *
+ * Varios pagos con tarjeta dicen «terminada en» solo si el dato prueba que es la misma: todos con los mismos últimos 4, de
+ * un mismo origen (terminal, o en línea) y sin dos marcas conocidas distintas. Si no, «Tarjeta»: terminal y en línea con los
+ * mismos últimos 4 no prueban que sea la misma tarjeta.
  */
 function formaDelRecibo(pagos: readonly PagoDelRecibo[]): string | null {
   if (pagos.length === 0) return null;
-  const textos = pagos.map((p) => formaDeUnPago(p));
-  if (textos.some((x) => x === null)) return null;
-  const clases = new Set(pagos.map((p) => (p.forma === 'efectivo' ? 'efectivo' : p.forma === 'transferencia' ? 'transferencia' : 'tarjeta')));
-  if (clases.size !== 1) return null;
-  if (new Set(textos).size === 1 && (!clases.has('tarjeta') || new Set(pagos.map((p) => (p.forma === 'terminal' ? 'terminal' : 'linea'))).size === 1)) return textos[0];
-  return 'Tarjeta';
+  const textos = pagos.map(formaDeUnPago);
+  if (textos.includes(null)) return null;
+  const clases = new Set(pagos.map((p) => claseDePago(p.forma)));
+  if (clases.size > 1) return null;
+  if (!clases.has('tarjeta')) return textos[0];
+  const mismosUltimos4 = new Set(textos).size === 1;
+  const mismoOrigen = new Set(pagos.map((p) => origenDeTarjeta(p.forma))).size === 1;
+  const marcas = new Set(pagos.flatMap((p) => (p.marca ? [p.marca.trim().toLowerCase()] : [])));
+  return mismosUltimos4 && mismoOrigen && marcas.size <= 1 ? textos[0] : 'Tarjeta';
 }
 
 /** Cómo pagó un solo pago, o null si no hay texto aprobado para esa forma. */

@@ -365,6 +365,10 @@ describe('cómo pagó (R17): una sola forma de pago, con el patrón de «Tarjeta
     expect(RECIBO.forma([p('terminal', '4242'), p('terminal', '1881')])).toBe('Tarjeta');
     expect(RECIBO.forma([p('terminal', '4242'), p('terminal', null)])).toBe('Tarjeta');
     expect(RECIBO.forma([p('terminal'), p('terminal')])).toBe('Tarjeta');
+    // Dos marcas conocidas distintas con los mismos últimos 4 no son la misma tarjeta.
+    expect(RECIBO.forma([{ ...p('en_linea', '4242'), marca: 'visa' }, { ...p('en_linea', '4242'), marca: 'mastercard' }])).toBe('Tarjeta');
+    expect(RECIBO.forma([{ ...p('en_linea', '4242'), marca: 'visa' }, { ...p('en_linea', '4242'), marca: 'Visa' }])).toBe('Tarjeta terminada en 4242');
+    expect(RECIBO.forma([{ ...p('en_linea', '4242'), marca: 'visa' }, p('en_linea', '4242')])).toBe('Tarjeta terminada en 4242');
     // Terminal y en línea con los mismos últimos 4: el dato no prueba que sea la misma tarjeta (dos orígenes distintos).
     expect(RECIBO.forma([p('terminal', '4242'), p('en_linea', '4242')])).toBe('Tarjeta');
   });
