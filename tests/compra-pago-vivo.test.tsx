@@ -730,6 +730,26 @@ describe('«Intentar otra vez» y «Empezar otra vez» que no contestan (cuarta 
     await pasa(0);
     expect(recargar).toHaveBeenCalledTimes(1);
   });
+  it('si la página ya se está recargando (se pagó en otro lado), ni el tope la recarga otra vez ni la respuesta hace nada', async () => {
+    let contesta!: (v: unknown) => void;
+    vi.mocked(reintentarCobroAccion).mockImplementation(() => new Promise((r) => (contesta = r as (v: unknown) => void)));
+    revisa.mockResolvedValue(bien(compra('pagada_sin_clase')));
+    const p = abre(compra('sin_abrir'));
+    p.toca();
+    evento('visibilitychange');
+    await pasa(0);
+    expect(recargar).toHaveBeenCalledTimes(1);
+    contesta({ ok: true, data: { abierta: true } });
+    await pasa(0);
+    expect(reemplazar).not.toHaveBeenCalled();
+    abierta!.quitar();
+    vi.mocked(reintentarCobroAccion).mockImplementation(nunca);
+    const q = abre(compra('sin_abrir'));
+    q.toca();
+    evento('visibilitychange');
+    await pasa(60_000);
+    expect(recargar).toHaveBeenCalledTimes(2);
+  });
   it('desmontada, el tope no recarga la otra página', async () => {
     vi.mocked(reintentarCobroAccion).mockImplementation(nunca);
     const p = abre(compra('sin_abrir'));

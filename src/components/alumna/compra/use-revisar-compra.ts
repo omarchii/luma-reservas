@@ -265,12 +265,18 @@ export function crearMotor(o: OpcionesMotor, d: DepsMotor) {
     d.recargar();
   };
 
-  /** «Intentar otra vez» y «Empezar otra vez» con su tope; sin señal, la página se recarga cuando vuelve (`conSenal`). */
-  const conTope: ConTope = (accion) =>
-    conTopeDeAccion(accion, () => {
+  /**
+   * «Intentar otra vez» y «Empezar otra vez» con su tope; sin señal, la página se recarga cuando vuelve (`conSenal`). Si la página
+   * entera ya viene por otra cosa, `recarga`: ni otra recarga ni lo que diga la respuesta.
+   */
+  const conTope: ConTope = async (accion) => {
+    const r = await conTopeDeAccion(accion, () => {
+      if (s.recargando) return;
       if (montado && d.haySenal()) recargar();
       else recargarConSenal = true;
     });
+    return s.recargando ? 'recarga' : r;
+  };
 
   /** Pregunta ya (los botones, la pieza al terminar, al volver a la pestaña o a la red); da cómo terminó esa consulta. */
   const revisar = unaALaVez(async (): Promise<Respuesta> => {
