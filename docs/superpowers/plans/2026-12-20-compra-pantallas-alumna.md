@@ -372,3 +372,10 @@ En fila siempre: el navegador del mismo worktree (las fotos `zz` de una tanda en
 **R31 · El reloj del lugar apartado junto a un título que ya dice «apartado»** (excepción a la respuesta 2 de ELECCIONES-COMPRA, solo en el horario): en computadora, en el aviso y en el renglón de la clase, solo el tiempo («Tu lugar está apartado · 6:12», «Tu lugar apartado · 6:12»); en celular, en la clase del horario, «Te quedan 6:12». El lector de pantalla lo sigue leyendo completo. En Elige tu paquete, Elegir lugar y Pago, «Apartado · te quedan 8:47».
 **R32 · Renglón de N3 sin número de clases:** Ilimitado vencido «Tu plan ilimitado venció el 28 de noviembre.»; clase suelta vencida «Tu clase venció el 28 de noviembre.»; clase suelta ya tomada, sin renglón.
 **R33 · Paquetes en computadora para quien nunca ha venido** abre con «Muestra» marcada (`n-c-paq-1280-nueva`), solo con el cobro en línea encendido.
+
+## Decisiones del usuario tras la revisión de Fable (2026-12-21) · mandan sobre lo de arriba
+
+**R34 · Los dos bloqueantes de dinero se arreglan en esta rama** (`empezar.ts`, `estado.ts`, `leer.ts`, del 3b-1): nunca se abre un segundo cobro ni se vence un pago que puede estar en el banco sin consultarlo antes.
+**R35 · Mientras un pago anterior de la compra no tenga respuesta de la pasarela, «Confirmando»** (pantalla aprobada, sin «Pagar»), también con la venta abierta. Nunca «No se te cobró nada.» sin una consulta que lo diga.
+**R36 · Dos textos:** `no_se_vende` al cambiar de reformer con su lugar apartado: «Este paquete ya no está a la venta. Elige otro.», donde van los otros errores; lugar «cedido» (el estudio lo movió para acomodar a otra alumna): «Tu lugar cambió: ahora es el Reformer 5.», en el renglón de «Tu lugar cambió». El de reformer fuera de uso no cambia.
+**R37 · Aviso chico del horario en celular y tableta:** «Te quedan 6:12», como la clase (amplía R31).
