@@ -33,7 +33,7 @@ export async function reintentarCobroAccion(saleId: unknown): Promise<ActionResu
 /**
  * «Revisar»: al terminar la pieza, al volver del banco, al recuperar la señal y mientras confirma (spec 3b §4). Sin
  * `conPieza`: la pieza ya está en la página y no se le vuelve a pedir a la pasarela cada pocos segundos (revisión,
- * hallazgo 10). La pide solo la página al cargarse (`revisarCompra(…, { conPieza: true })`).
+ * hallazgo 10). La pide solo la página al cargarse (`compraParaAlumna(…, { conPieza: true })`).
  */
 export async function revisarCompraAccion(saleId: unknown, vuelveDePagar: unknown): Promise<ActionResult<CompraRevisada | null>> {
   return runAlumnaAction((alumna) => revisarCompra(db, alumna.id, texto(saleId), new Date(), { vuelveDePagar: vuelveDePagar === true }));

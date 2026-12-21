@@ -261,6 +261,53 @@ describe('empezarCompra: doble toque y la misma compra (casos 1 y 6)', () => {
     expect(cae.crearCobro.mock.calls.map(([q]) => q.pagoId)).toEqual([pago.id, pago.id]);
     expect(await pagosDe(p.ventaId)).toEqual([expect.objectContaining({ id: pago.id, status: 'pendiente', providerRef: expect.any(String) })]);
   });
+
+  // Cuarta vuelta de Pago, 2: a los 60 s sin respuesta la página se recarga, y con ella nace otro `ventaId`.
+  it('la primera se quedó colgada pidiendo el cobro y, tras recargar, empieza otra vez con otro ventaId: una compra, un pago y la misma clave', async () => {
+    const lenta = nuevoConductorFalso();
+    const crear = lenta.crearCobro.getMockImplementation()!;
+    let suelta!: () => void;
+    const puerta = new Promise<void>((s) => (suelta = s));
+    lenta.crearCobro.mockImplementationOnce(async (q) => {
+      await puerta;
+      return crear(q);
+    });
+    const p = await pedido('12', { classId: cls, reformerId: r(0) });
+    const colgada = empezarCompra(db, ana, p, now, { conductor: lenta });
+    await vi.waitFor(() => expect(lenta.crearCobro).toHaveBeenCalledTimes(1));
+    const otra = await pedido('12', { classId: cls, reformerId: r(0) });
+    expect(await empezarCompra(db, ana, otra, new Date(now.getTime() + MIN), { conductor: lenta })).toEqual({ ok: true, saleId: p.ventaId, abierta: true });
+    suelta();
+    expect(await colgada).toEqual({ ok: true, saleId: p.ventaId, abierta: true });
+    expect(await ventasDe(ana)).toHaveLength(1);
+    const [pago, ...mas] = await pagosDe(p.ventaId);
+    expect(mas).toEqual([]);
+    expect(lenta.crearCobro.mock.calls.map(([q]) => q.pagoId)).toEqual([pago.id, pago.id]);
+    expect(lenta.cancelarCobro).not.toHaveBeenCalled();
+  });
+
+  it('«Intentar otra vez» colgada tras un rechazo y repetida al recargar: un solo pago nuevo, con la misma clave', async () => {
+    const lenta = nuevoConductorFalso();
+    const crear = lenta.crearCobro.getMockImplementation()!;
+    let suelta!: () => void;
+    const puerta = new Promise<void>((s) => (suelta = s));
+    lenta.crearCobro.mockImplementationOnce(async (q) => {
+      await puerta;
+      return crear(q);
+    });
+    const c = await compraDePrueba(db, { studentId: ana, typeKey: '12', now, pendiente: { referencia: 'ch_ana' } });
+    await db.update(payment).set({ failureCode: 'fondos' }).where(eq(payment.id, c.paymentId!));
+    await intentoDePrueba(db, { paymentId: c.paymentId!, studentId: ana, failureCode: 'fondos', createdAt: now });
+    const colgada = reintentarCobro(db, ana, c.saleId, now, { conductor: lenta });
+    await vi.waitFor(() => expect(lenta.crearCobro).toHaveBeenCalledTimes(1));
+    expect(await reintentarCobro(db, ana, c.saleId, new Date(now.getTime() + MIN), { conductor: lenta })).toEqual({ abierta: true });
+    suelta();
+    expect(await colgada).toEqual({ abierta: true });
+    const pagos = await pagosDe(c.saleId);
+    expect(pagos.map((x) => x.status).sort()).toEqual(['pendiente', 'vencido']);
+    const nuevo = pagos.find((x) => x.status === 'pendiente')!;
+    expect(lenta.crearCobro.mock.calls.map(([q]) => q.pagoId)).toEqual([nuevo.id, nuevo.id]);
+  });
 });
 
 describe('empezarCompra: otra compra abierta, preguntando antes (spec 3b §3, paso 1; casos 4 y 10)', () => {

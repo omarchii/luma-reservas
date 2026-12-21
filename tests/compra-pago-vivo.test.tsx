@@ -465,12 +465,33 @@ describe('«Ir a pagar» deja la marca antes de salir (tercera vuelta, 1; caso 3
     p.toca();
     expect(ir).toHaveBeenCalledTimes(1);
   });
-  it('mientras sale, el tope de la consulta no recarga encima', async () => {
+  it('mientras sale, la primera pregunta va a los 15 s: no ve «Confirmando» antes de irse', async () => {
+    revisa.mockResolvedValue(bien(compra('confirmando')));
+    const p = abre(conIr());
+    p.toca();
+    await pasa(14_999);
+    expect(revisa).not.toHaveBeenCalled();
+    await pasa(1);
+    expect(revisa).toHaveBeenCalledTimes(1);
+  });
+  it('mientras sale, el tope de una consulta de antes no recarga encima', async () => {
+    revisa.mockImplementation(nunca);
+    const p = abre(conIr());
+    await pasa(20_000);
+    p.toca();
+    // Su tope cae a los 40 s, con la salida (de los 20 a los 45) todavía en camino.
+    await pasa(24_000);
+    expect(recargar).not.toHaveBeenCalled();
+  });
+  it('si no salió y la consulta se cuelga, vuelve a recargar sola (cuarta vuelta, 1)', async () => {
     revisa.mockImplementation(nunca);
     const p = abre(conIr());
     p.toca();
-    await pasa(120_000);
+    await pasa(15_000 + CONSULTA_TOPE_MS - 1);
     expect(recargar).not.toHaveBeenCalled();
+    await pasa(1);
+    expect(recargar).toHaveBeenCalledTimes(1);
+    expect(marca()).toBe(String(T0));
   });
   it('sin lugar apartado también se pregunta cada 15 s, y si ya se pagó se entera', async () => {
     revisa.mockResolvedValue(bien(compra('pagada_sin_clase')));
@@ -649,5 +670,60 @@ describe('Mientras llega la página, al regresar con «Atrás» y ya desmontada 
     await pasa(0);
     expect(donde.href).toBe('https://luma.test/otra');
     expect(revisa).not.toHaveBeenCalled();
+  });
+});
+
+describe('«Intentar otra vez» y «Empezar otra vez» que no contestan (cuarta vuelta, 2)', () => {
+  const casos = [
+    ['«Intentar otra vez»', 'sin_abrir', () => vi.mocked(reintentarCobroAccion)],
+    ['«Empezar otra vez»', 'cerrada', () => vi.mocked(empezarCompraAccion)],
+  ] as const;
+  it.each(casos)('%s: a los 60 s recarga una vez y el botón no vuelve', async (_n, estado, accion) => {
+    accion().mockImplementation(nunca);
+    revisa.mockResolvedValue(bien(compra(estado)));
+    const p = abre(compra(estado));
+    p.toca();
+    await pasa(59_999);
+    expect(recargar).not.toHaveBeenCalled();
+    expect(p.activo()).toBe(false);
+    await pasa(1);
+    expect(recargar).toHaveBeenCalledTimes(1);
+    await pasa(120_000);
+    expect(recargar).toHaveBeenCalledTimes(1);
+    expect(p.activo()).toBe(false);
+    expect(accion()).toHaveBeenCalledTimes(1);
+  });
+  it.each(casos)('%s: sin señal al llegar al tope, recarga cuando vuelve', async (_n, estado, accion) => {
+    accion().mockImplementation(nunca);
+    revisa.mockImplementation(nunca);
+    const p = abre(compra(estado));
+    p.toca();
+    vi.stubGlobal('navigator', { onLine: false });
+    evento('offline');
+    await pasa(60_000);
+    expect(recargar).not.toHaveBeenCalled();
+    expect(p.activo()).toBe(false);
+    vi.stubGlobal('navigator', { onLine: true });
+    evento('online');
+    await pasa(0);
+    expect(recargar).toHaveBeenCalledTimes(1);
+  });
+  it('desmontada, el tope no recarga la otra página', async () => {
+    vi.mocked(reintentarCobroAccion).mockImplementation(nunca);
+    const p = abre(compra('sin_abrir'));
+    p.toca();
+    abierta!.quitar();
+    await pasa(60_000);
+    expect(recargar).not.toHaveBeenCalled();
+  });
+  it('la respuesta que llega pasado el tope ya no lleva a ningún lado', async () => {
+    let contesta!: (v: unknown) => void;
+    vi.mocked(empezarCompraAccion).mockImplementation(() => new Promise((r) => (contesta = r as (v: unknown) => void)));
+    const p = abre(compra('cerrada'));
+    p.toca();
+    await pasa(60_000);
+    contesta({ ok: true, data: { ok: true, saleId: 'otra', abierta: true } });
+    await pasa(0);
+    expect(ir).not.toHaveBeenCalled();
   });
 });

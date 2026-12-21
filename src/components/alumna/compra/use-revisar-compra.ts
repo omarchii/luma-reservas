@@ -41,6 +41,10 @@ export const ATORADO_MS = 30_000;
 export const CONSULTA_TOPE_MS = 25_000;
 /** Tras el tope, la página se recarga sola a lo más una vez en este tiempo. */
 export const RECARGA_CADA_MS = 120_000;
+/** Cuánto se cuenta con que «Ir a pagar» va saliendo. Si a los 25 s sigue aquí, no salió: la página vuelve a cuidarse sola. */
+export const SALIDA_MS = 25_000;
+/** «Intentar otra vez» y «Empezar otra vez»: en el servidor encadenan varias llamadas a la pasarela de hasta 10 s cada una. */
+export const ACCION_TOPE_MS = 60_000;
 
 const SONDEA: ReadonlySet<EstadoCompra> = new Set(['confirmando', 'por_pagar_con_lugar', 'por_pagar_sin_lugar', 'no_paso', 'sin_abrir']);
 
@@ -142,6 +146,15 @@ export function unaALaVez<T>(correr: () => Promise<T>): () => Promise<T> {
  */
 export type Respuesta = 'ok' | 'recarga' | 'sin_respuesta';
 
+/** Lo que conteste, o `tope` si no contestó en `ms` (si contesta después, ya no cuenta). */
+function oTope<T>(p: Promise<T>, ms: number): Promise<T | 'tope'> {
+  let reloj: ReturnType<typeof setTimeout> | undefined;
+  const tope = new Promise<'tope'>((r) => {
+    reloj = setTimeout(() => r('tope'), ms);
+  });
+  return Promise.race([p, tope]).finally(() => clearTimeout(reloj));
+}
+
 /**
  * El pago mandado desde esta página:
  * - `libre`: ninguno sin resolver; se puede pagar.
@@ -177,7 +190,9 @@ type OpcionesMotor = {
 type DepsMotor = {
   pedir: (vuelveDePagar: boolean) => Promise<ActionResult<CompraRevisada | null>>;
   recargar: () => void;
-  /** Tras una consulta que no contestó: si ahora se puede recargar sola (con señal, y no otra vez seguida). */
+  /** Con señal: sin ella, recargar trae la página de error del navegador. */
+  haySenal: () => boolean;
+  /** Tras una consulta que no contestó: si ahora puede recargarse sola (no otra vez seguida). */
   puedeRecargar: () => boolean;
   /** Deja la marca de la dirección en esa hora del servidor, o la quita. */
   marcar: (desde: number | null) => void;
@@ -208,17 +223,24 @@ export function crearMotor(o: OpcionesMotor, d: DepsMotor) {
   let montado = false;
   // Tocó «Ir a pagar» y la página de la pasarela ya viene.
   let saliendo = false;
+  // Hay que recargar, pero no había señal: al volver.
+  let recargarConSenal = false;
   type Reloj = ReturnType<typeof setTimeout> | undefined;
   let sonda: Reloj;
   let relojTarda: Reloj;
   let relojAtorado: Reloj;
+  let relojSalida: Reloj;
 
-  /** La siguiente pregunta, según el estado. Sin red o con un pago por saber, cada 5 s en cualquier estado, hasta una respuesta buena. */
+  /**
+   * La siguiente pregunta, según el estado. Sin red o con un pago por saber, cada 5 s en cualquier estado, hasta una respuesta
+   * buena. Mientras sale a la pasarela, a los 15 s: que no vea «Confirmando» antes de irse.
+   */
   const agenda = () => {
     clearTimeout(sonda);
     if (!montado || s.recargando) return;
-    const espera =
-      s.sinRed || s.envio === 'por_saber' || s.envio === 'revisando'
+    const espera = saliendo
+      ? ESPERA_PIEZA_MS
+      : s.sinRed || s.envio === 'por_saber' || s.envio === 'revisando'
         ? ESPERA_TRAS_FALLA_MS
         : esperaTrasFalla(
             siguienteEspera({
@@ -245,14 +267,17 @@ export function crearMotor(o: OpcionesMotor, d: DepsMotor) {
     d.recargar();
   };
 
-  /** Una consulta con tope: `tope` si no contestó a tiempo (si contesta después, ya no cuenta); null si falló. */
-  const consultar = async () => {
-    let reloj: Reloj;
-    const tope = new Promise<'tope'>((r) => {
-      reloj = setTimeout(() => r('tope'), CONSULTA_TOPE_MS);
-    });
-    const vuelve = vuelta !== null && hora() < vuelveHasta;
-    return Promise.race([d.pedir(vuelve).catch(() => null), tope]).finally(() => clearTimeout(reloj));
+  /**
+   * Lo que contestó «Intentar otra vez» o «Empezar otra vez», o `recarga` si no contestó en `ACCION_TOPE_MS`: la página entera
+   * dice cómo quedó. El botón no vuelve: otro toque se quedaría formado detrás de la colgada. Repetirla tras recargar no abre
+   * otra compra ni otro cobro (`empezar.ts`: la misma compra abierta, con el mismo pago como clave).
+   */
+  const conTopeDeAccion = async <T>(accion: Promise<T>): Promise<T | 'recarga'> => {
+    const r = await oTope(accion, ACCION_TOPE_MS);
+    if (r !== 'tope') return r;
+    if (montado && d.haySenal()) recargar();
+    else recargarConSenal = true;
+    return 'recarga';
   };
 
   /** Pregunta ya (los botones, la pieza al terminar, al volver a la pestaña o a la red); da cómo terminó esa consulta. */
@@ -263,7 +288,11 @@ export function crearMotor(o: OpcionesMotor, d: DepsMotor) {
     // Solo una consulta que sale después de mandar el pago dice cómo quedó.
     const antes = s.envio;
     const resuelve = antes === 'por_saber' || antes === 'revisando';
-    const r = await consultar();
+    const vuelve = vuelta !== null && hora() < vuelveHasta;
+    const r = await oTope(
+      d.pedir(vuelve).catch(() => null),
+      CONSULTA_TOPE_MS,
+    );
     // Ya en otra página: no se recarga ni se marca esa. O la recarga ya viene.
     if (!montado) return 'sin_respuesta';
     if (s.recargando) return 'recarga';
@@ -272,7 +301,7 @@ export function crearMotor(o: OpcionesMotor, d: DepsMotor) {
       // Next pone en fila las acciones de servidor: mientras la colgada siga, ninguna otra sale. Con un pago sin resolver, la
       // página entera (con la marca ya en la dirección) es la única que pregunta. Si va saliendo a la pasarela, no se le estorba.
       const sinResolver = s.compra.vista.estado === 'confirmando' || s.envio === 'por_saber' || s.envio === 'revisando';
-      if (sinResolver && !saliendo && d.puedeRecargar()) {
+      if (sinResolver && !saliendo && d.haySenal() && d.puedeRecargar()) {
         recargar();
         return 'recarga';
       }
@@ -333,6 +362,10 @@ export function crearMotor(o: OpcionesMotor, d: DepsMotor) {
   const irAPagar = (salir: () => void) => {
     if (s.envio !== 'libre' || s.recargando) return;
     saliendo = true;
+    clearTimeout(relojSalida);
+    relojSalida = setTimeout(() => {
+      saliendo = false;
+    }, SALIDA_MS);
     marcarVuelta();
     pon({ envio: 'revisando' });
     agenda();
@@ -366,6 +399,7 @@ export function crearMotor(o: OpcionesMotor, d: DepsMotor) {
   };
   /** Volvió la señal: se pregunta ya, en cualquier estado. «Sin internet.» lo quita la respuesta. */
   const conSenal = () => {
+    if (recargarConSenal) return recargar();
     if (s.sinRed || debeSondear(s.compra.vista.estado)) void revisar();
   };
   const alVolver = () => {
@@ -387,7 +421,7 @@ export function crearMotor(o: OpcionesMotor, d: DepsMotor) {
     agendaTarda();
     return () => {
       montado = false;
-      for (const t of [marca, sonda, relojTarda, relojAtorado]) clearTimeout(t);
+      for (const t of [marca, sonda, relojTarda, relojAtorado, relojSalida]) clearTimeout(t);
     };
   };
 
@@ -401,6 +435,7 @@ export function crearMotor(o: OpcionesMotor, d: DepsMotor) {
     revisar,
     pagar,
     irAPagar,
+    conTopeDeAccion,
     recargar,
     sinSenal,
     conSenal,
@@ -409,12 +444,10 @@ export function crearMotor(o: OpcionesMotor, d: DepsMotor) {
 }
 
 /**
- * Si la página puede recargarse sola tras una consulta colgada: con señal (sin ella saldría la página de error del navegador) y
- * a lo más una vez cada `RECARGA_CADA_MS` por compra. Se apunta en `sessionStorage`, que sobrevive a la recarga; sin él, no: no
- * sabría parar.
+ * Si la página puede recargarse sola tras una consulta colgada: a lo más una vez cada `RECARGA_CADA_MS` por compra. Se apunta en
+ * `sessionStorage`, que sobrevive a la recarga; sin él, no: no sabría parar.
  */
 function puedeRecargar(saleId: string): boolean {
-  if (navigator.onLine === false) return false;
   const clave = `luma-compra-recarga-${saleId}`;
   try {
     const antes = Number(sessionStorage.getItem(clave));
@@ -432,6 +465,7 @@ export function useRevisarCompra(o: OpcionesMotor) {
     crearMotor(o, {
       pedir: (vuelve) => revisarCompraAccion(o.inicial.saleId, vuelve),
       recargar: () => window.location.reload(),
+      haySenal: () => navigator.onLine !== false,
       puedeRecargar: () => puedeRecargar(o.inicial.saleId),
       marcar: marcarDireccion,
     }),
@@ -462,5 +496,5 @@ export function useRevisarCompra(o: OpcionesMotor) {
     };
   }, [motor]);
 
-  return { ...estado, revisar: motor.revisar, pagar: motor.pagar, irAPagar: motor.irAPagar, sinSenal: motor.sinSenal };
+  return { ...estado, revisar: motor.revisar, pagar: motor.pagar, irAPagar: motor.irAPagar, conTopeDeAccion: motor.conTopeDeAccion, sinSenal: motor.sinSenal };
 }
