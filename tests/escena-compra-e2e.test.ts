@@ -175,6 +175,8 @@ describe.each(HORAS)('la compra con lugar de las e2e: %s', (_nombre, ahora) => {
     expect((await freeReformers(db, claseE2eEntradas.id)).length).toBeGreaterThanOrEqual(4);
     for (const p of P) {
       expect(cuenta(`e2eEntradas-${p}`).saleId).toBeNull();
+      // `e2eAjeno` ya vio el aviso de «sin clases»: Elegir lugar sale sin la hoja encima.
+      expect(await noClassesNoticeDue(db, cuenta(`e2eAjeno-${p}`).studentId), p).toBe(false);
       // Solo su clase suelta vieja (como casi todas): ningún paquete de varias clases con que reservar.
       expect((await loadPackages(db, cuenta(`e2eEntradas-${p}`).studentId)).filter((x) => x.classes !== 1 || x.balance > 0)).toEqual([]);
     }

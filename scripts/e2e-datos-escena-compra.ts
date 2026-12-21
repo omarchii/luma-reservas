@@ -890,8 +890,9 @@ export async function prepararEscenaCompra(db: Db, ahora: Date, opts: Opciones =
   for (const p of PROYECTOS) {
     for (const k of ['e2eRechazo', 'e2eElige', 'e2eLlena', 'e2eAjeno', 'e2eContinuar', 'e2eEntradas'] as const) await alumna(`${k}-${p}`, ESCENA_COMPRA[k](p));
     // `e2eAjeno` mira Elegir lugar desde `compra-entradas` sin la hoja de «se acabaron tus clases» encima: ya la vio (como quien
-    // ya sabe que no tiene clases). Su clase suelta vieja sigue ahí y no cambia nada más.
-    await db.update(student).set({ noClassesNoticeAt: ahora }).where(eq(student.id, cuentas[`e2eAjeno-${p}`].studentId));
+    // ya sabe que no tiene clases). El aviso se compara con la hora en que la base escribió su paquete (la de verdad, no la de la
+    // siembra), así que se anota una hora adelante. Su clase suelta vieja sigue ahí y no cambia nada más.
+    await db.update(student).set({ noClassesNoticeAt: new Date(Math.max(Date.now(), R) + 60 * MIN) }).where(eq(student.id, cuentas[`e2eAjeno-${p}`].studentId));
     for (const [k, now] of [['e2eVencer', m(-(MINUTOS_COBRO + 1))], ['e2ePagar', ahora]] as const) {
       const sid = await alumna(`${k}-${p}`, ESCENA_COMPRA[k](p));
       await comprar(`${k}-${p}`, sid, '12', now, { clase: claseE2ePago, reformerId: await libreEn(claseE2ePago, null) });
