@@ -17,6 +17,7 @@ import { aTextLink } from '@/components/alumna/text-link';
 import { cn } from '@/lib/utils';
 import type { Clase } from '@/lib/alumna/clase';
 import { ALUMNA_NETWORK_ERROR } from '@/lib/alumna/auth-messages';
+import { ELEGIR_LUGAR } from '@/lib/alumna/compra-textos';
 import { fijaN } from '@/lib/alumna/fechas';
 import { NoPuedeBoton, NoPuedeIcono, NoPuedeLead, noPuedeTexto } from './no-puede';
 import { Salon, SalonAviso } from './salon';
@@ -95,6 +96,28 @@ export function useReservar(clase: Clase) {
 }
 
 /**
+ * «Elegir paquete» (N1 de la compra, `N1_A` de la pieza a) con «Cobrar en línea» encendido: el renglón bajo el botón si un
+ * paquete nuevo le sirve (nunca tuvo, se le acabó o vence antes de la clase); null si no (el Ilimitado de ese día, la pausa,
+ * el que empieza después: comprar otro no lo arregla) o con el cobro apagado, y entonces todo queda como siempre.
+ */
+export function motivoElegirPaquete(clase: Pick<Clase, 'credit' | 'comprar'>): string | null {
+  if (!clase.comprar || clase.credit.kind === 'ok') return null;
+  switch (clase.credit.reason) {
+    case 'terminado':
+      return ELEGIR_LUGAR.terminado;
+    case 'nunca':
+      return ELEGIR_LUGAR.nunca;
+    case 'vence_antes':
+      return clase.comprar.vence ? ELEGIR_LUGAR.vence(clase.comprar.vence) : clase.credit.text;
+    default:
+      return null;
+  }
+}
+
+/** A Elige tu paquete con su clase y el reformer que marcó. */
+export const elegirPaqueteHref = (classId: string, reformerId: string | null) => `/comprar?clase=${classId}${reformerId ? `&lugar=${reformerId}` : ''}`;
+
+/**
  * El salón, la nota y el botón (`lugar()` y `railReservaPc` de pantallas.js). `columna`: la columna de computadora. Como
  * la 4c (`f-lug`): en la hoja (celular y tableta) va sin la nota de llegar y cancelar, que sale en «Reserva hecha», y la
  * frase del botón apagado es la corta; en la columna caben la nota y la frase larga. Con un error (le ganaron el lugar,
@@ -119,6 +142,7 @@ export function LugarCuerpo({ clase, r, columna = false }: { clase: Clase; r: Re
   }, [r.llena]);
   const number = r.seats.find((s) => s.id === r.chosen)?.number;
   const falla = r.tomado || r.llena || r.offline || !!r.error;
+  const motivo = motivoElegirPaquete(clase);
   // Le ganaron ese lugar: el aviso en un renglón, donde iba el rótulo. Se llenó: lo dice el título («Se llenó la clase.»).
   const aviso = r.tomado && !r.llena ? <SalonAviso lineas={['Alguien tomó ese lugar. Elige otro.']} /> : undefined;
   return (
@@ -156,6 +180,18 @@ export function LugarCuerpo({ clase, r, columna = false }: { clase: Clase; r: Re
             </AButton>
             {r.offline ? <ASinInternet id={fallaId} /> : null}
             {falla ? null : <small className="text-sm leading-[21px] text-(--a-txt2)">{clase.credit.line}</small>}
+          </>
+        ) : motivo ? (
+          <>
+            {/* Con carga completa (plan de la compra, T8): `<a>`, no `<Link>`. */}
+            <a href={elegirPaqueteHref(clase.id, r.chosen)} aria-describedby={falla ? undefined : porqueId} className={aButton({ block: true })}>
+              {ELEGIR_LUGAR.boton}
+            </a>
+            {falla ? null : (
+              <small id={porqueId} className="text-sm leading-[21px] text-(--a-txt2)">
+                {fijaN(motivo)}
+              </small>
+            )}
           </>
         ) : (
           <>
