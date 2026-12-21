@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { and, desc, eq } from 'drizzle-orm';
 import { notFound, redirect } from 'next/navigation';
+import { cache } from 'react';
 import { QuitaMarca } from '@/components/alumna/compra/marca-direccion';
 import { MarcaReservar } from '@/components/alumna/compra/menu-reservar';
 import { Pago, type EleccionDeCompra } from '@/components/alumna/compra/pago';
@@ -13,17 +14,15 @@ import { PAGO_LISTO } from '@/lib/alumna/compra-textos';
 import { loadEscribenos } from '@/lib/alumna/escribenos';
 import { loadHecha, quedanDe } from '@/lib/alumna/hecha';
 import { loadSaldo } from '@/lib/alumna/saldo';
-import { requireAlumna } from '@/lib/alumna/session';
+import { getAlumna, requireAlumna } from '@/lib/alumna/session';
 import { dayLabelShort, studioDate, studioTime } from '@/lib/booking/time';
 import { compraParaAlumna, type CompraParaAlumna } from '@/lib/compra/leer';
 import { muestraPiezaDePrueba } from '@/lib/compra/pago-de-prueba';
 import { datosDelResultado } from '@/lib/compra/resultado';
-import { volvioDe } from '@/lib/compra/volver';
+import { PARAM_VOLVIO, volvioDe } from '@/lib/compra/volver';
 import { timeLabel } from '@/lib/dates';
 import { conductorDe } from '@/lib/pagos/conductores';
 import { HorarioConCuenta } from '../../horario-con-cuenta';
-
-export const metadata: Metadata = { title: 'Pago' };
 
 /*
  * La compra de la alumna (`/compra/<id>`, spec 3b §3 y §4; T3 del plan de las pantallas de la compra). Se entra y se sale
@@ -64,12 +63,29 @@ async function Reservada({ compra, alumna, now }: { compra: CompraParaAlumna; al
   );
 }
 
-export default async function CompraPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+/** La compra, leída una vez por carga: la usan el título de la pestaña y la página. `marca`: su `?volvio=`, tal como llegó. */
+const leeCompra = cache(async (alumnaId: string, id: string, marca: string) => {
+  const now = new Date();
+  const volvio = volvioDe(marca, now.getTime());
+  return { now, volvio, compra: await compraParaAlumna(db, alumnaId, id, now, { vuelveDePagar: volvio?.vigente === true, conPieza: true }) };
+});
+const marcaDe = (busqueda: Record<string, string | string[] | undefined>) => new URLSearchParams([busqueda[PARAM_VOLVIO] ?? []].flat().map((v) => [PARAM_VOLVIO, v])).toString();
+
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
+
+/** El título de la pestaña: «Pago», y ya pagada, la etiqueta de su pantalla. */
+export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
+  const alumna = await getAlumna();
+  const estado = alumna ? (await leeCompra(alumna.id, (await params).id, marcaDe(await searchParams))).compra?.vista.estado : undefined;
+  if (estado === 'pagada_con_reserva') return { title: 'Reserva confirmada' };
+  if (estado === 'pagada_sin_entregar') return { title: PAGO_LISTO.entrega.etiqueta };
+  return { title: estado?.startsWith('pagada_') ? PAGO_LISTO.etiqueta : 'Pago' };
+}
+
+export default async function CompraPage({ params, searchParams }: Props) {
   const alumna = await requireAlumna();
   const [{ id }, busqueda] = await Promise.all([params, searchParams]);
-  const now = new Date();
-  const volvio = volvioDe(busqueda, now.getTime());
-  const compra = await compraParaAlumna(db, alumna.id, id, now, { vuelveDePagar: volvio?.vigente === true, conPieza: true });
+  const { now, volvio, compra } = await leeCompra(alumna.id, id, marcaDe(busqueda));
   if (!compra) notFound();
   const estado = compra.vista.estado;
   if (estado === 'anulada') redirect(`/cuenta/pagos/${compra.saleId}`);

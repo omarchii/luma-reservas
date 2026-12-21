@@ -33,7 +33,7 @@ export type ResultadoProps = {
   compra: CompraParaAlumna;
   /** El WhatsApp del estudio con el mensaje de «Un pago o mi paquete» (D5), o null si no hay. */
   escribirUrl: string | null;
-  /** Su saldo, su clase en palabras y la fila de su oferta (`datosDelResultado`). */
+  /** El boleto de su paquete, su clase en palabras y la fila de su oferta (`datosDelResultado`). */
   datos: DatosResultado;
 };
 
@@ -81,14 +81,16 @@ export function Resultado({ compra, escribirUrl, datos }: ResultadoProps) {
   if (!PINTA.has(e)) return null;
 
   const clase = datos.clase;
-  const t = textosDeEstado(e, { precioCents: compra.totalCents, clases: compra.paquete.classes, motivoRechazo: null, claseDespues: v.claseDespues, hora: clase?.time ?? null, tarda: false })!;
+  // Con oferta viva pero sin su fila no hay qué tomar: como si su clase ya no tuviera lugar, sin prometerle uno.
+  const despues = v.claseDespues === 'tomar_mi_lugar' && !datos.ofertaId ? 'elegir_otra' : v.claseDespues;
+  const t = textosDeEstado(e, { precioCents: compra.totalCents, clases: compra.paquete.classes, motivoRechazo: null, claseDespues: despues, hora: clase?.time ?? null, tarda: false })!;
   // «Ya tienes tus 12 clases.» solo se dibujó con varias clases: con una o con el Ilimitado, el otro título de esta pantalla.
   const titulo = t.titulo ?? PAGO_LISTO.pasoTitulo;
   const sinEntregar = e === 'pagada_sin_entregar';
   const pendiente = e === 'pagada_clase_pendiente';
   // Su clase, solo si todavía la puede tomar (spec 3b §4).
-  const conClase = pendiente && v.claseDespues !== 'elegir_otra' && clase;
-  const guardadaHasta = v.claseDespues === 'tomar_mi_lugar' && compra.ofertaHasta ? studioTime(new Date(compra.ofertaHasta)) : null;
+  const conClase = pendiente && despues !== 'elegir_otra' && clase;
+  const guardadaHasta = despues === 'tomar_mi_lugar' && compra.ofertaHasta ? studioTime(new Date(compra.ofertaHasta)) : null;
 
   const boleto = <BoletoCompra nombre={compra.paquete.name} totalCents={compra.totalCents} vigenciaDias={compra.paquete.validityDays} enFila={false} baja={{ tipo: 'recibo' }} />;
   // Con WhatsApp, «Escribir al estudio»; lo demás lleva al horario, en el día de su clase si la pidió.
@@ -121,7 +123,7 @@ export function Resultado({ compra, escribirUrl, datos }: ResultadoProps) {
               {t.lead ? <p className="mt-6 text-[length:clamp(16px,16px_+_(100vw_-_400px)_*_2_/_30,18px)] leading-[1.625] text-(--a-txt2) [text-wrap:balance]">{t.lead}</p> : null}
             </div>
           </div>
-          {!sinEntregar ? <Cargado b={datos.boleto} /> : null}
+          {!sinEntregar && datos.boleto ? <Cargado b={datos.boleto} /> : null}
           {conClase ? <TarjetaClase clase={conClase} guardadaHasta={guardadaHasta} /> : null}
           {/* El recibo: en celular y tableta aquí (sin entregar, dentro de lo que pagó); en computadora, en el riel. */}
           {sinEntregar ? (
@@ -134,7 +136,7 @@ export function Resultado({ compra, escribirUrl, datos }: ResultadoProps) {
           )}
           <div data-pie-resultado className="flex flex-col items-center gap-1 min-[600px]:mt-1 lg:mt-0">
             {pendiente ? (
-              <AccionClase despues={v.claseDespues} clase={clase} ofertaId={datos.ofertaId} />
+              <AccionClase despues={despues} clase={clase} ofertaId={datos.ofertaId} />
             ) : href ? (
               <a href={href} className={aButton({ block: true })} data-boton-resultado>
                 {sinEntregar ? <MessageCircle aria-hidden strokeWidth={1.8} className="size-[18px]!" /> : null}

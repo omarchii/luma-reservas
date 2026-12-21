@@ -3,8 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('react', async (o) => ({ ...(await o<typeof import('react')>()), ...(await import('./helpers/ganchos')).ganchos }));
 vi.mock('@/app/alumna/_acciones/compra', () => ({ revisarCompraAccion: vi.fn(), reintentarCobroAccion: vi.fn(), empezarCompraAccion: vi.fn() }));
 vi.mock('@/app/alumna/_acciones/compra-prueba', () => ({ pagoDePruebaAccion: vi.fn() }));
-vi.mock('@/app/alumna/_acciones/horario', () => ({ reservarAction: vi.fn() }));
-vi.mock('@/app/alumna/_acciones/espera', () => ({ tomarLugarAction: vi.fn() }));
+vi.mock('@/app/alumna/_acciones/compra-resultado', () => ({ reservarDeCompraAccion: vi.fn(), tomarLugarDeCompraAccion: vi.fn() }));
 vi.mock('next/navigation', () => ({ usePathname: () => '/compra/x', useRouter: () => ({}) }));
 vi.mock('@/components/alumna/regresar-gesto', () => ({ useSalidaDelGesto: () => undefined }));
 

@@ -34,11 +34,12 @@ vi.mock('@/app/alumna/(app)/horario-con-cuenta', () => ({ HorarioConCuenta: ({ d
 vi.mock('@/app/alumna/_acciones/compra', () => ({ revisarCompraAccion: vi.fn(), reintentarCobroAccion: vi.fn(), empezarCompraAccion: vi.fn() }));
 vi.mock('@/app/alumna/_acciones/compra-prueba', () => ({ pagoDePruebaAccion: vi.fn() }));
 vi.mock('@/app/alumna/_acciones/avisos', () => ({ pushKeyAction: vi.fn(), removeDeviceAction: vi.fn(), saveDeviceAction: vi.fn() }));
+vi.mock('@/app/alumna/_acciones/compra-resultado', () => ({ reservarDeCompraAccion: vi.fn(), tomarLugarDeCompraAccion: vi.fn() }));
 vi.mock('@/app/alumna/_acciones/horario', () => ({ reservarAction: vi.fn() }));
 vi.mock('@/app/alumna/_acciones/espera', () => ({ tomarLugarAction: vi.fn(), soltarLugarAction: vi.fn(), salirDeListaAction: vi.fn(), anotarmeAction: vi.fn() }));
 
 import ClasePage from '@/app/alumna/(app)/clase/[id]/page';
-import CompraPage from '@/app/alumna/(app)/compra/[id]/page';
+import CompraPage, { generateMetadata } from '@/app/alumna/(app)/compra/[id]/page';
 import { QuitaMarca } from '@/components/alumna/compra/marca-direccion';
 import { PAGO_LISTO } from '@/lib/alumna/compra-textos';
 import { cancelBooking } from '@/lib/booking/cancel';
@@ -125,6 +126,24 @@ describe('La compra pagada', () => {
     const { saleId } = await conReserva();
     const arbol = await CompraPage({ params: Promise.resolve({ id: saleId }), searchParams: Promise.resolve({ volvio: '1' }) });
     expect(buscar(arbol, (e) => e.type === QuitaMarca)).not.toBeNull();
+  });
+});
+
+describe('El título de la pestaña', () => {
+  const titulo = async (saleId: string) => (await generateMetadata({ params: Promise.resolve({ id: saleId }), searchParams: Promise.resolve({}) })).title;
+  it('«Pago» sin pagar o si no es suya; «Pago listo» y «Reserva confirmada», pagada', async () => {
+    expect(await titulo((await compraDePrueba(db, { studentId: await makeStudent(db, 'Bea'), now })).saleId)).toBe('Pago');
+    const c = await compraDePrueba(db, { studentId: puente.ana, now });
+    expect(await titulo(c.saleId)).toBe('Pago');
+    await pagarCompraDePrueba(db, c, now);
+    expect(await titulo(c.saleId)).toBe('Pago listo');
+    expect(await titulo((await conReserva()).saleId)).toBe('Reserva confirmada');
+  });
+  it('sin entregar: la etiqueta de su pantalla', async () => {
+    await grantPackage(db, SISTEMA, { studentId: puente.ana, typeKey: 'muestra' }, now);
+    const c = await compraDePrueba(db, { studentId: puente.ana, typeKey: 'muestra', now });
+    await pagarCompraDePrueba(db, c, now);
+    expect(await titulo(c.saleId)).toBe('Tu pago');
   });
 });
 

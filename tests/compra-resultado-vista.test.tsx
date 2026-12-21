@@ -4,8 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('@/app/alumna/_acciones/compra', () => ({ revisarCompraAccion: vi.fn(), reintentarCobroAccion: vi.fn(), empezarCompraAccion: vi.fn() }));
 vi.mock('@/app/alumna/_acciones/compra-prueba', () => ({ pagoDePruebaAccion: vi.fn() }));
 vi.mock('@/app/alumna/_acciones/avisos', () => ({ pushKeyAction: vi.fn(), removeDeviceAction: vi.fn(), saveDeviceAction: vi.fn() }));
-vi.mock('@/app/alumna/_acciones/horario', () => ({ reservarAction: vi.fn() }));
-vi.mock('@/app/alumna/_acciones/espera', () => ({ tomarLugarAction: vi.fn() }));
+vi.mock('@/app/alumna/_acciones/compra-resultado', () => ({ reservarDeCompraAccion: vi.fn(), tomarLugarDeCompraAccion: vi.fn() }));
 vi.mock('next/navigation', () => ({ usePathname: () => '/compra/x', useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
 // La liga del router, marcada: de la compra se sale siempre con carga completa (R2).
 vi.mock('next/link', () => ({ default: ({ href, children, ...x }: { href: string; children: React.ReactNode }) => <a data-router="" href={href} {...x}>{children}</a> }));
@@ -26,6 +25,7 @@ import type { Hecha } from '@/lib/alumna/hecha';
 import type { VistaCompra } from '@/lib/compra/estado';
 import type { CompraParaAlumna } from '@/lib/compra/leer';
 import type { DatosResultado } from '@/lib/compra/resultado';
+import { SESSION_CLOSED } from '@/lib/messages';
 
 /*
  * La vista del resultado (T4): los valores de `p.golisto.est` y la Reserva hecha con su recibo (`o-listo-*`, `o-hecha-*`).
@@ -121,8 +121,10 @@ describe('Pago listo (O4)', () => {
     deTodos(h);
   });
 
-  it('pendiente con oferta, pero sin la fila de la lista: sin botón (no hay qué tomar) y sigue «Elegir otra clase»', () => {
+  it('pendiente con oferta, pero sin la fila de la lista: como sin lugar, sin tarjeta que prometa uno', () => {
     const h = pinta(compra({ estado: 'pagada_clase_pendiente', claseDespues: 'tomar_mi_lugar' }), { datos: { ...DATOS, ofertaId: null } });
+    expect(h).not.toContain('data-clase-resultado');
+    expect(texto(h)).not.toContain('Te lo guardamos');
     expect(boton(h)).toBe('');
     expect(liga(h)).toBe('Elegir otra clase');
   });
@@ -133,6 +135,17 @@ describe('Pago listo (O4)', () => {
     expect(h).not.toContain('data-clase-resultado');
     expect(boton(h)).toBe('');
     expect(liga(h)).toBe('Elegir otra clase');
+  });
+
+  it('la tarjeta de su clase, con las medidas del dibujo: borde transparente de 1 y «AM» a 4 px y .06em (`.tj`, `.go-cl .hora small`)', () => {
+    const h = pinta(compra({ estado: 'pagada_clase_pendiente', claseDespues: 'reservar' }));
+    const tarjeta = h.match(/<section[^>]*data-clase-resultado[^>]*>/)![0];
+    expect(tarjeta).toMatch(/\bborder border-transparent\b/);
+    expect(h).toContain('[&amp;_small]:ml-1 [&amp;_small]:tracking-[.06em]');
+  });
+
+  it('sin el paquete de esta compra: sin boleto cargado', () => {
+    expect(conCargado(pinta(compra({}), { datos: { ...DATOS, boleto: null } }))).toBe(false);
   });
 
   it('perdió el lugar: «Tu pago sí pasó.», «Tu lugar ya no estaba.» y «Elegir otra hora» en su día', () => {
@@ -191,11 +204,15 @@ describe('lo que sigue tras reservar o tomar su lugar', () => {
     expect(trasReservar(null)).toEqual({ error: ALUMNA_NETWORK_ERROR, releer: false });
     expect(trasReservar({ ok: true, data: { kind: 'tomado', seats: [], suggestedId: null, llena: true } })).toEqual({ cerro: 'Alguien tomó el último lugar.' });
   });
-  it('tomar: hecha; el tiempo se acabó (la acción ya volvió a pintar); sin clase y fuera de uso; error y sin internet', () => {
+  it('la sesión cerrada: recarga la página entera (R2), sin releer con el router', () => {
+    expect(trasReservar({ ok: false, message: SESSION_CLOSED })).toEqual({ recargar: true });
+    expect(trasTomar({ ok: false, message: SESSION_CLOSED })).toEqual({ recargar: true });
+  });
+  it('tomar: hecha; el tiempo se acabó, sin clase y fuera de uso lo dicen y releen (la acción ya no pinta); error y sin internet', () => {
     expect(trasTomar({ ok: true, data: { kind: 'hecha', classId: CLASE, reformerNumber: 3 } })).toEqual({ ir: `/clase/${CLASE}/hecha` });
-    expect(trasTomar({ ok: true, data: { kind: 'tiempo' } })).toEqual({});
-    expect(trasTomar({ ok: true, data: { kind: 'sin_clase', text: SIN_CLASE_AL_TOMAR } })).toEqual({ cerro: SIN_CLASE_AL_TOMAR });
-    expect(trasTomar({ ok: true, data: { kind: 'fuera_de_uso' } })).toEqual({ cerro: FUERA_DE_USO });
+    expect(trasTomar({ ok: true, data: { kind: 'tiempo' } })).toEqual({ cerro: 'Se acabó el tiempo.', releer: true });
+    expect(trasTomar({ ok: true, data: { kind: 'sin_clase', text: SIN_CLASE_AL_TOMAR } })).toEqual({ cerro: SIN_CLASE_AL_TOMAR, releer: true });
+    expect(trasTomar({ ok: true, data: { kind: 'fuera_de_uso' } })).toEqual({ cerro: FUERA_DE_USO, releer: true });
     expect(trasTomar({ ok: false, message: 'Ya no estás en esa lista.' })).toEqual({ error: 'Ya no estás en esa lista.', releer: true });
     expect(trasTomar(null)).toEqual({ error: ERROR_TOMAR, releer: false });
   });
