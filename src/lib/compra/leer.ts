@@ -44,6 +44,11 @@ export type CompraParaAlumna = {
    */
   ofertaHasta: Date | null;
   /**
+   * El número del reformer que se le guarda con esa oferta (`waitlist_entry.reformer_id`): Pago dice «con Mary Tere ·
+   * Reformer 4» con él (Fable, sesión 6, punto 2). null sin oferta viva, o si la oferta no trae reformer (no se inventa).
+   */
+  ofertaReformer: number | null;
+  /**
    * El número del reformer que tenía su lugar antes de que el estudio se lo cambiara porque salió de uso (T13): O2 «Tu lugar
    * cambió: el Reformer 3 salió de uso.». Solo con el lugar todavía apartado (el último cambio, si se movió dos veces). Con
    * `cedido` (su reformer sigue en uso y lo tomó una reserva movida), el que tiene ahora: «Tu lugar cambió: ahora es el
@@ -91,14 +96,18 @@ async function claseConLugar(db: DbOrTx, c: Clase, now: Date): Promise<boolean> 
   return (await freeReformers(db, c.id)).length > 0;
 }
 
-/** Una oferta de la lista de espera que sigue en pie en esa clase (2A §5): al pagar, «Tomar mi lugar». Su hora de vencimiento, o null. */
-async function ofertaViva(db: DbOrTx, studentId: string, classId: string, now: Date): Promise<Date | null> {
+/**
+ * Una oferta de la lista de espera que sigue en pie en esa clase (2A §5): al pagar, «Tomar mi lugar». Su hora de vencimiento
+ * y el número del reformer que se le guarda (null si la oferta no trae uno), o null sin oferta.
+ */
+async function ofertaViva(db: DbOrTx, studentId: string, classId: string, now: Date): Promise<{ hasta: Date; reformer: number | null } | null> {
   const [o] = await db
-    .select({ hasta: waitlistEntry.offerExpiresAt })
+    .select({ hasta: waitlistEntry.offerExpiresAt, reformer: reformer.number })
     .from(waitlistEntry)
+    .leftJoin(reformer, eq(reformer.id, waitlistEntry.reformerId))
     .where(and(eq(waitlistEntry.classId, classId), eq(waitlistEntry.studentId, studentId), eq(waitlistEntry.status, 'ofrecida'), gt(waitlistEntry.offerExpiresAt, now)))
     .limit(1);
-  return o?.hasta ?? null;
+  return o?.hasta ? { hasta: o.hasta, reformer: o.reformer ?? null } : null;
 }
 
 /**
@@ -180,7 +189,7 @@ export async function compraParaAlumna(
   const [pago] = await db.select().from(payment).where(eq(payment.saleId, venta.id)).orderBy(desc(payment.createdAt), desc(payment.id)).limit(1);
   const lugar = await lugarDeVenta(db, venta.id);
   const clase = venta.classId ? await claseDe(db, venta.classId) : null;
-  const ofertaHasta = venta.classId ? await ofertaViva(db, studentId, venta.classId, now) : null;
+  const oferta = venta.classId ? await ofertaViva(db, studentId, venta.classId, now) : null;
 
   const [ultimo] = lugar ? await db.select({ number: reformer.number, enUso: reformer.inUse }).from(reformer).where(eq(reformer.id, lugar.reformerId)) : [];
 
@@ -194,7 +203,7 @@ export async function compraParaAlumna(
       rechazosUltimaHora: await rechazosUltimaHora(db, studentId, now),
       vuelveDePagar: opts.vuelveDePagar ?? false,
       claseConLugar: clase ? await claseConLugar(db, clase, now) : false,
-      ofertaViva: ofertaHasta !== null,
+      ofertaViva: oferta !== null,
       tieneReserva: venta.classId ? await tieneReserva(db, studentId, venta.classId) : false,
       // La hora de la clase contra la que ella vio al apartar (Fable 2 de F1; `reservarAlPagarTx` compara lo mismo).
       claseMovida: clase !== null && lugar !== null && clase.startsAt.getTime() !== lugar.classStartsAt.getTime(),
@@ -230,7 +239,8 @@ export async function compraParaAlumna(
     lugar: lugarVista,
     pantalla: opts.conPieza ? await pantallaPara(db, vista.estado, pago, venta.id, opts.conductor) : null,
     pagoId: pago?.status === 'pendiente' ? pago.id : null,
-    ofertaHasta,
+    ofertaHasta: oferta?.hasta ?? null,
+    ofertaReformer: oferta?.reformer ?? null,
     reformerCambio,
     // Una venta en línea siempre lo tiene (`sale_expires_check`: solo la de caja va sin él).
     vence: venta.expiresAt!,

@@ -35,6 +35,7 @@ const compra = (estado: EstadoCompra, x: Partial<CompraParaAlumna> = {}, v: Part
   pantalla: null,
   pagoId: PAGO_1,
   ofertaHasta: null,
+  ofertaReformer: null,
   reformerCambio: null,
   vence: new Date(T0 + 50 * 60_000),
   eleccion: { typeId: '33333333-3333-4333-8333-333333333333', precioVistoCents: 210_000, reformerId: null, reformerNumber: null, claseVista: null },
@@ -437,6 +438,15 @@ describe('«Sin internet.» y lo escrito (R28)', () => {
     evento('offline');
     await pasa(0);
     expect(p.aviso()).toEqual({ fuerte: 'Sin internet.', resto: 'Lo que escribiste sigue aquí.' });
+  });
+  // Fable, sesión 6, punto 4 (`mas-3e-o.js:108`, `msgO('wifi', …, 1)`): es un error, con su ícono en tierra y `role="alert"`.
+  it('es aviso de error (ícono en tierra)', async () => {
+    const p = abre(conPieza());
+    evento('offline');
+    await pasa(0);
+    expect(p.sinInternet()).toBe(true);
+    // `abierta`: lo montado por `abre`.
+    expect(buscar(abierta!.arbol, (e) => (e.props.m as { fuerte?: string } | undefined)?.fuerte === 'Sin internet.')?.props.error).toBe(true);
   });
 });
 

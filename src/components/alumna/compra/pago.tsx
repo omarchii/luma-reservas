@@ -174,6 +174,8 @@ export function Pago(p: PagoProps) {
 
   const v = compra.vista;
   const e = v.estado;
+  // «Te lo guardamos hasta las 9:20 AM»: con la hora que trae el sondeo (M6).
+  const ofertaHora = compra.ofertaHasta ? studioTime(new Date(compra.ofertaHasta)) : null;
   const textos = textosDeEstado(e, {
     precioCents: compra.totalCents,
     clases: compra.paquete.classes,
@@ -183,6 +185,7 @@ export function Pago(p: PagoProps) {
     tarda,
     devolverCents: v.devolverCents,
     devueltoCents: v.devueltoCents,
+    oferta: ofertaHora !== null,
   });
   // `anulada` y los pagados no llegan aquí (la página): si llegaran, nada que pintar.
   if (!textos) return null;
@@ -190,8 +193,6 @@ export function Pago(p: PagoProps) {
   const pantalla = PARA_PAGAR.has(e) ? compra.pantalla : null;
   const hayPieza = pantalla?.tipo === 'embebido';
   const redirigir = pantalla?.tipo === 'redirigir' ? pantalla.url : null;
-  // «Te lo guardamos hasta las 9:20 AM»: con la hora que trae el sondeo (M6).
-  const ofertaHora = compra.ofertaHasta ? studioTime(new Date(compra.ofertaHasta)) : null;
 
   // La parte de abajo del boleto.
   let baja: BajaBoleto = { tipo: 'nada' };
@@ -205,7 +206,8 @@ export function Pago(p: PagoProps) {
         cuando: p.clase.cuando,
         coach: p.clase.coach,
         coachNombre: p.clase.coachNombre,
-        reformer: compra.lugar?.reformerNumber ?? null,
+        // Con la oferta viva, el reformer que se le guarda (Fable, sesión 6, punto 2); sin él, ninguno: no se inventa.
+        reformer: ofertaHora ? compra.ofertaReformer : (compra.lugar?.reformerNumber ?? null),
         reformerCambio: compra.reformerCambio,
         tiempo:
           e === 'confirmando'
@@ -224,13 +226,15 @@ export function Pago(p: PagoProps) {
 
   // El aviso: sin internet gana (es lo último que pasó); si no, el del estado.
   const aviso = sinRed ? (
-    // «Lo que escribiste sigue aquí.» solo con la pieza de la tarjeta a la vista (R28).
-    <Aviso m={hayPieza ? PAGO.sinInternet : { ...PAGO.sinInternet, resto: null }} icono={<WifiOff aria-hidden strokeWidth={1.8} />} error={false} />
+    // «Lo que escribiste sigue aquí.» solo con la pieza de la tarjeta a la vista (R28). Es error: ícono en tierra (`mas-3e-o.js:108`).
+    <Aviso m={hayPieza ? PAGO.sinInternet : { ...PAGO.sinInternet, resto: null }} icono={<WifiOff aria-hidden strokeWidth={1.8} />} error />
   ) : muchos || textos.mensaje ? (
     <Aviso m={muchos ? PAGO.muchos : textos.mensaje!} icono={<CircleAlert aria-hidden strokeWidth={1.8} />} error />
   ) : null;
-  // La etiqueta es lo secundario: solo con su clase, sin aviso, y se quita a 360.
-  const etiqueta = textos.etiqueta && (e !== 'por_pagar_con_lugar' || (conClase && !aviso)) ? textos.etiqueta : null;
+  // «Para reservar tu clase» es lo secundario: solo con su clase (también la de una oferta viva), sin aviso, y se quita a
+  // 360. Las otras etiquetas («Tu compra», «Tu pago») se quedan a 360 (`r-pago-360`).
+  const porPagar = e === 'por_pagar_con_lugar' || e === 'por_pagar_sin_lugar';
+  const etiqueta = textos.etiqueta && (!porPagar || (conClase && !aviso)) ? textos.etiqueta : null;
   const marca =
     e === 'confirmando' ? (
       <span role="status" aria-label={PAGO.confirmando.aria} className="grid size-12 shrink-0 place-items-center rounded-full bg-sage text-ink">
@@ -284,7 +288,8 @@ export function Pago(p: PagoProps) {
   const apagado = sinRed || recargando;
   const sinPagar = apagado || envio !== 'libre';
   const B = (texto: string, onClick: () => void, x: { apagado?: boolean; icono?: ReactNode } = {}) => (
-    <AButton block loading={pagando || ocupada} apagado={x.apagado} onClick={onClick} data-boton-pago>
+    // Ocupado en carbón pleno, solo en Pago (`.ln.go-pg .btn.ocup{opacity:1}`); el resto de la app sigue en .82.
+    <AButton block loading={pagando || ocupada} apagado={x.apagado} onClick={onClick} className="not-disabled:aria-busy:opacity-100" data-boton-pago>
       {x.icono}
       {pagando ? PAGO.pagando : texto}
     </AButton>
@@ -316,7 +321,9 @@ export function Pago(p: PagoProps) {
   const boleto = (fondo?: string) => (
     <BoletoCompra nombre={compra.paquete.name} totalCents={compra.totalCents} vigenciaDias={llevaVigencia(e) ? compra.paquete.validityDays : null} enFila={compra.empiezaEnFila} baja={baja} fondo={fondo} />
   );
-  const apoyo = redirigir && !aviso && !pagando ? <p className="text-sm leading-[1.45] text-(--a-txt2) [text-wrap:balance] min-[600px]:text-center">{PAGO.redirigido.apoyo}</p> : null;
+  // En celular toma 12 px del margen derecho: la letra de Linux mide 3 a 4 % más que la del dibujo (335 de 342 a 390) y así
+  // cabe en un renglón; a 360 no cabe de verdad y parte como siempre.
+  const apoyo = redirigir && !aviso && !pagando ? <p className="text-sm leading-[1.45] text-(--a-txt2) [text-wrap:balance] max-[599px]:-mr-3 min-[600px]:text-center">{PAGO.redirigido.apoyo}</p> : null;
 
   return (
     <AppColumns
@@ -336,9 +343,11 @@ export function Pago(p: PagoProps) {
           <div className={cn('flex flex-col min-[600px]:items-center min-[600px]:text-center', marca ? 'gap-3' : null)}>
             {marca}
             <div className="flex min-w-0 flex-col">
-              {etiqueta ? <p className={cn(ET, 'mb-[18px] max-[374px]:hidden')}>{etiqueta}</p> : null}
+              {etiqueta ? <p className={cn(ET, 'mb-[18px]', etiqueta === PAGO.etiqueta && 'max-[374px]:hidden')}>{etiqueta}</p> : null}
               <TituloDe t={textos.titulo!} chico={PARA_PAGAR.has(e) || e === 'sin_abrir' || e === 'muchos_intentos'} />
-              {textos.lead ? <p className="mt-6 text-[length:clamp(16px,16px_+_(100vw_-_400px)_*_2_/_30,18px)] leading-[1.625] text-(--a-txt2) [text-wrap:balance]">{textos.lead}</p> : null}
+              {/* En computadora, 20 de cada lado sobre la columna de 550: con la letra de Linux (3 a 4 % más ancha) «Ya tenías tu
+                  paquete…» sigue en un renglón (548 de 550 en el dibujo). A 1024 (496) no cabe y parte como siempre. */}
+              {textos.lead ? <p className="mt-6 text-[length:clamp(16px,16px_+_(100vw_-_400px)_*_2_/_30,18px)] leading-[1.625] text-(--a-txt2) [text-wrap:balance] lg:-mx-5">{textos.lead}</p> : null}
             </div>
           </div>
           <div className="lg:hidden">{boleto()}</div>

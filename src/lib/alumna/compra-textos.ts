@@ -336,6 +336,11 @@ export type DatosEstado = {
   devolverCents?: number | null;
   /** Ya devuelto todo (`VistaCompra.devueltoCents`): «… Te devolvimos $2,100.» (R38). */
   devueltoCents?: number | null;
+  /**
+   * Con una oferta viva de la lista de espera en su clase (`CompraParaAlumna.ofertaHasta`): en 'por_pagar_sin_lugar' su
+   * clase va en el boleto con «Te lo guardamos hasta…» y lleva «Para reservar tu clase» (Fable, sesión 6, punto 2).
+   */
+  oferta?: boolean;
 };
 
 /** Los textos de una pantalla de la compra: Pago (etiqueta, título, aviso y botón) o el resultado (más su recibo y la liga). */
@@ -364,7 +369,7 @@ export function textosDeEstado(estado: EstadoCompra, d: DatosEstado): TextosEsta
     case 'por_pagar_con_lugar':
       return s({ etiqueta: PAGO.etiqueta, titulo: PAGO.titulo, boton: PAGO.pagar(d.precioCents) });
     case 'por_pagar_sin_lugar':
-      return s({ titulo: PAGO.titulo, boton: PAGO.pagar(d.precioCents) });
+      return s({ etiqueta: d.oferta ? PAGO.etiqueta : null, titulo: PAGO.titulo, boton: PAGO.pagar(d.precioCents) });
     case 'no_paso':
       return s({ titulo: PAGO.titulo, mensaje: rechazoTexto(d.motivoRechazo), boton: PAGO.intentarConPrecio(d.precioCents) });
     case 'sin_abrir':

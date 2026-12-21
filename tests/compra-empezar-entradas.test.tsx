@@ -184,6 +184,7 @@ describe('Pago: «Empezar otra vez» en la compra cerrada', () => {
         pantalla: null,
         pagoId: 'p1',
         ofertaHasta: null,
+        ofertaReformer: null,
         reformerCambio: null,
         vence: new Date(T0 - 60_000),
         eleccion: { typeId: 'd', precioVistoCents: 210_000, reformerId: null, reformerNumber: null, claseVista: null },

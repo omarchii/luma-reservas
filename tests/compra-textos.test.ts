@@ -140,6 +140,8 @@ describe('cada estado de la compra (`EstadoCompra`)', () => {
   it('por pagar: «Paga tu paquete.», la etiqueta solo con lugar y «Pagar $2,100»', () => {
     expect(textosDeEstado('por_pagar_con_lugar', D)).toMatchObject({ etiqueta: 'Para reservar tu clase', titulo: { antes: 'Paga tu', enfasis: 'paquete.' }, mensaje: null, boton: 'Pagar $2,100' });
     expect(textosDeEstado('por_pagar_sin_lugar', D)).toMatchObject({ etiqueta: null, titulo: { antes: 'Paga tu', enfasis: 'paquete.' }, boton: 'Pagar $2,100' });
+    // Fable, sesión 6, punto 2: sin lugar apartado pero con su oferta viva, su clase va en el boleto y lleva la etiqueta.
+    expect(textosDeEstado('por_pagar_sin_lugar', { ...D, oferta: true })).toMatchObject({ etiqueta: 'Para reservar tu clase' });
   });
   it('no pasó: el motivo y «Intentar otra vez · $2,100»', () => {
     expect(textosDeEstado('no_paso', { ...D, motivoRechazo: 'banco' })).toMatchObject({ etiqueta: null, mensaje: rechazoTexto('banco'), boton: 'Intentar otra vez · $2,100' });

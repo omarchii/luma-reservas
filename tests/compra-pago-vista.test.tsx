@@ -40,6 +40,7 @@ const compra = (x: Partial<CompraParaAlumna> = {}, v: Partial<VistaCompra> = {})
   pantalla: { tipo: 'embebido', datos: { ref: 'sim_1' } },
   pagoId: '55555555-5555-4555-8555-555555555555',
   ofertaHasta: null,
+  ofertaReformer: null,
   reformerCambio: null,
   vence: new Date('2026-12-09T16:40:00.000Z'),
   eleccion: { typeId: '33333333-3333-4333-8333-333333333333', precioVistoCents: 210_000, reformerId: '44444444-4444-4444-8444-444444444444', reformerNumber: 3, claseVista: new Date('2026-12-09T16:00:00.000Z') },
@@ -160,6 +161,32 @@ describe('Pago: el tiempo del lugar (O2)', () => {
       expect(h).toContain('data-pieza-cobro');
     },
   );
+  // Fable, sesión 6, punto 2 (dibujo `o-tiempo-390-oferta`, `mas-3e-o.js:67` y `:97`): con la oferta viva y sin lugar
+  // apartado, la etiqueta y «con Mary Tere · Reformer N» con el reformer de la oferta.
+  it('sin lugar apartado y con oferta viva: «Para reservar tu clase» y «con Mary Tere · Reformer 4», el de la oferta', () => {
+    const h = pinta(compra({ lugar: null, ofertaHasta: new Date('2026-12-09T14:20:00.000Z'), ofertaReformer: 4 }, { estado: 'por_pagar_sin_lugar', lugarHasta: null }));
+    const t = texto(h);
+    expect(t).toContain('Para reservar tu clase');
+    expect(t).toContain('con Mary Tere · Reformer 4');
+    expect(t).toContain('Te lo guardamos hasta las 9:20 AM');
+  });
+  it('la oferta manda sobre el lugar apartado también en el número del reformer', () => {
+    const t = texto(pinta(compra({ ofertaHasta: new Date('2026-12-09T14:20:00.000Z'), ofertaReformer: 4 })));
+    expect(t).toContain('con Mary Tere · Reformer 4');
+  });
+  it('una oferta sin reformer: la clase sin el renglón de la coach (no se inventa el número)', () => {
+    const t = texto(pinta(compra({ lugar: null, ofertaHasta: new Date('2026-12-09T14:20:00.000Z'), ofertaReformer: null }, { estado: 'por_pagar_sin_lugar', lugarHasta: null })));
+    expect(t).toContain('Hoy, 10:00 AM');
+    expect(t).not.toContain('Reformer');
+  });
+  it('sin lugar apartado y sin oferta: sin etiqueta', () => {
+    const t = texto(pinta(compra({ lugar: null }, { estado: 'por_pagar_sin_lugar', lugarHasta: null, porQuePerdio: null })));
+    expect(t).not.toContain('Para reservar tu clase');
+  });
+  it('con oferta y un error: sin etiqueta (lo secundario se va)', () => {
+    const t = texto(pinta(compra({ lugar: null, ofertaHasta: new Date('2026-12-09T14:20:00.000Z'), ofertaReformer: 4 }, { estado: 'no_paso', motivoRechazo: 'fondos', lugarHasta: null })));
+    expect(t).not.toContain('Para reservar tu clase');
+  });
 });
 
 describe('Pago: los estados (O3)', () => {
@@ -301,5 +328,31 @@ describe('Pago: el título, su etiqueta y su apoyo (`.ln .tit{gap:16px}` más lo
     const apoyo = h.match(/<\/h1><p class="([^"]*)"/)?.[1];
     expect(apoyo).toMatch(/(^| )mt-6( |$)/);
     expect(apoyo).toContain('leading-[1.625]');
+  });
+  // Fable, sesión 6, punto 6 (`r-pago-360`, `o-pago-360`): a 360 solo se quita «Para reservar tu clase».
+  it('a 360 las otras etiquetas se quedan («Tu compra», «Tu pago»)', () => {
+    const deMas = pinta(compra({ pantalla: null }, { estado: 'cobrada_de_mas', devolverCents: 210_000 }));
+    expect(deMas.match(/<p class="([^"]*)">Tu compra<\/p><h1/)?.[1]).not.toContain('max-[374px]:hidden');
+    const cerrada = pinta(compra({ pantalla: null, lugar: null }, { estado: 'cerrada', lugarHasta: null }));
+    expect(cerrada.match(/<p class="([^"]*)">Tu compra<\/p><h1/)?.[1]).not.toContain('max-[374px]:hidden');
+    const conf = pinta(compra({ pantalla: null }, { estado: 'confirmando' }));
+    expect(conf.match(/<p class="([^"]*)">Tu pago<\/p><h1/)?.[1]).not.toContain('max-[374px]:hidden');
+  });
+  // Puntos 7 y 8: la letra de Linux mide 3 a 4 % más que la del dibujo; esos renglones toman el aire que necesitan.
+  it('el apoyo de computadora toma 20 px de cada lado de la columna (`lg:-mx-5`) para quedar en un renglón', () => {
+    const h = pinta(compra({ pantalla: null }, { estado: 'cobrada_de_mas', devolverCents: 210_000 }));
+    expect(h.match(/<\/h1><p class="([^"]*)"/)?.[1]).toContain('lg:-mx-5');
+  });
+  it('«Pagas en la página segura…» en celular toma 12 px del margen derecho (`max-[599px]:-mr-3`)', () => {
+    const h = pinta(compra({ pantalla: { tipo: 'redirigir', url: 'http://x/dev/pasarela/sim_1' } }));
+    expect(h).toMatch(/<p class="[^"]*max-\[599px\]:-mr-3[^"]*">Pagas en la página segura de Conekta y regresas aquí\.<\/p>/);
+  });
+});
+
+// Punto 3 (`mas-3e-o.css:23`, `.ln.go-pg .btn.ocup{opacity:1}`): en Pago el botón ocupado va en carbón pleno; el resto de la app, igual.
+describe('Pago: «Pagando…» en carbón pleno', () => {
+  it('el botón de Pago trae su excepción a la opacidad de ocupado', () => {
+    expect(pinta(compra())).toMatch(/<button[^>]*class="[^"]*not-disabled:aria-busy:opacity-100[^"]*"[^>]*data-boton-pago/);
+    expect(pinta(compra())).not.toMatch(/<button[^>]*class="[^"]*opacity-\[\.82\][^"]*"[^>]*data-boton-pago/);
   });
 });

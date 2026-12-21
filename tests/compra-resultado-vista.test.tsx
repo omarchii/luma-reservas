@@ -44,6 +44,7 @@ const compra = (v: Partial<VistaCompra>, x: Partial<CompraParaAlumna> = {}): Com
   lugar: null,
   pantalla: null,
   ofertaHasta: null,
+  ofertaReformer: null,
   reformerCambio: null,
   vence: new Date('2026-11-30T14:40:00.000Z'),
   eleccion: { typeId: null, precioVistoCents: 210_000, reformerId: null, reformerNumber: null, claseVista: null },
