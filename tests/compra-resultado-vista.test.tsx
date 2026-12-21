@@ -56,7 +56,7 @@ const DATOS: DatosResultado = {
   ofertaId: '55555555-5555-4555-8555-555555555555',
 };
 const pinta = (c: CompraParaAlumna, x: Partial<ResultadoProps> = {}) =>
-  renderToStaticMarkup(<Resultado compra={c} ahora="2026-11-30T13:00:00.000Z" escribirUrl="https://wa.me/5219981234567?text=hola" datos={DATOS} {...x} />);
+  renderToStaticMarkup(<Resultado compra={c} escribirUrl="https://wa.me/5219981234567?text=hola" datos={DATOS} {...x} />);
 const texto = (h: string) => h.replace(/<[^>]+>/g, ' ').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ');
 const boton = (h: string) => texto(h.match(/<(button|a)[^>]*data-boton-resultado[^>]*>[\s\S]*?<\/\1>/)?.[0] ?? '').trim();
 const liga = (h: string) => texto(h.match(/<a[^>]*data-liga-resultado[^>]*>[\s\S]*?<\/a>/)?.[0] ?? '').trim();

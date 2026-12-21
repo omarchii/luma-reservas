@@ -30,12 +30,10 @@ import { AccionClase, TarjetaClase } from './resultado-clase';
 
 export type ResultadoProps = {
   compra: CompraParaAlumna;
-  /** La hora del servidor al pintar (ISO). */
-  ahora: string;
   /** El WhatsApp del estudio con el mensaje de «Un pago o mi paquete» (D5), o null si no hay. */
   escribirUrl: string | null;
-  /** Su saldo, su clase en palabras y la fila de su oferta (`datosDelResultado`). Sin ellos no salen su boleto ni su clase. */
-  datos?: DatosResultado;
+  /** Su saldo, su clase en palabras y la fila de su oferta (`datosDelResultado`). */
+  datos: DatosResultado;
 };
 
 const PINTA: ReadonlySet<EstadoCompra> = new Set(['pagada_sin_clase', 'pagada_clase_pendiente', 'pagada_perdio_lugar', 'pagada_sin_entregar']);
@@ -79,11 +77,9 @@ export function Resultado({ compra, escribirUrl, datos }: ResultadoProps) {
   useSalidaDelGesto(() => salirDeCompra(SALIDA));
   const v = compra.vista;
   const e = v.estado;
-  // La Reserva hecha la pinta la página; hasta que se conecte, solo su marca.
-  if (e === 'pagada_con_reserva') return <div data-resultado-compra={e} />;
   if (!PINTA.has(e)) return null;
 
-  const clase = datos?.clase ?? null;
+  const clase = datos.clase;
   const t = textosDeEstado(e, { precioCents: compra.totalCents, clases: compra.paquete.classes, motivoRechazo: null, claseDespues: v.claseDespues, hora: clase?.time ?? null, tarda: false })!;
   // «Ya tienes tus 12 clases.» solo se dibujó con varias clases: con una o con el Ilimitado, el otro título de esta pantalla.
   const titulo = t.titulo ?? PAGO_LISTO.pasoTitulo;
@@ -123,7 +119,7 @@ export function Resultado({ compra, escribirUrl, datos }: ResultadoProps) {
               {t.lead ? <p className="mt-6 text-[length:clamp(16px,16px_+_(100vw_-_400px)_*_2_/_30,18px)] leading-[1.625] text-(--a-txt2) [text-wrap:balance]">{t.lead}</p> : null}
             </div>
           </div>
-          {!sinEntregar && datos ? <Cargado b={datos.boleto} /> : null}
+          {!sinEntregar ? <Cargado b={datos.boleto} /> : null}
           {conClase ? <TarjetaClase clase={conClase} guardadaHasta={guardadaHasta} /> : null}
           {/* El recibo: en celular y tableta aquí (sin entregar, dentro de lo que pagó); en computadora, en el riel. */}
           {sinEntregar ? (
@@ -136,7 +132,7 @@ export function Resultado({ compra, escribirUrl, datos }: ResultadoProps) {
           )}
           <div data-pie-resultado className="flex flex-col items-center gap-1 min-[600px]:mt-1 lg:mt-0">
             {pendiente ? (
-              <AccionClase despues={v.claseDespues} clase={clase} ofertaId={datos?.ofertaId ?? null} />
+              <AccionClase despues={v.claseDespues} clase={clase} ofertaId={datos.ofertaId} />
             ) : href ? (
               <a href={href} className={aButton({ block: true })} data-boton-resultado>
                 {sinEntregar ? <MessageCircle aria-hidden strokeWidth={1.8} className="size-[18px]!" /> : null}

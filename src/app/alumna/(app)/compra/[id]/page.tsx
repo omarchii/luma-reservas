@@ -1,18 +1,26 @@
 import type { Metadata } from 'next';
 import { and, desc, eq } from 'drizzle-orm';
 import { notFound, redirect } from 'next/navigation';
+import { MarcaReservar } from '@/components/alumna/compra/menu-reservar';
 import { Pago, type EleccionDeCompra } from '@/components/alumna/compra/pago';
 import { Resultado } from '@/components/alumna/compra/resultado';
+import { ReservaHecha } from '@/components/alumna/reservar/hecha';
 import { db } from '@/db';
 import { MOTIVOS_RECHAZO, payment } from '@/db/schema';
+import { archivosIcono, iconoParaServir } from '@/lib/ajustes/icono';
+import { PAGO_LISTO } from '@/lib/alumna/compra-textos';
 import { loadEscribenos } from '@/lib/alumna/escribenos';
+import { loadHecha, quedanDe } from '@/lib/alumna/hecha';
+import { loadSaldo } from '@/lib/alumna/saldo';
 import { requireAlumna } from '@/lib/alumna/session';
 import { dayLabelShort, studioDate, studioTime } from '@/lib/booking/time';
-import { compraParaAlumna } from '@/lib/compra/leer';
+import { compraParaAlumna, type CompraParaAlumna } from '@/lib/compra/leer';
 import { muestraPiezaDePrueba } from '@/lib/compra/pago-de-prueba';
+import { datosDelResultado } from '@/lib/compra/resultado';
 import { volvioDe } from '@/lib/compra/volver';
 import { timeLabel } from '@/lib/dates';
 import { conductorDe } from '@/lib/pagos/conductores';
+import { HorarioConCuenta } from '../../horario-con-cuenta';
 
 export const metadata: Metadata = { title: 'Pago' };
 
@@ -34,6 +42,26 @@ async function proveedorPendiente(saleId: string): Promise<string | null> {
   return pago?.provider ?? null;
 }
 
+/**
+ * Pagó y su clase quedó reservada: la Reserva hecha de `/clase/<id>/hecha`, con su recibo (`o-hecha-*`). Un aviso viejo, con la
+ * reserva ya cancelada o la clase ya empezada, lleva a la clase, que dice cómo está y no manda a ningún otro lado.
+ */
+async function Reservada({ compra, alumna, now }: { compra: CompraParaAlumna; alumna: { id: string; name: string }; now: Date }) {
+  if (!compra.clase) notFound();
+  const hecha = compra.clase.startsAt > now ? await loadHecha(db, compra.clase.id, alumna.id, now) : null;
+  if (!hecha) redirect(`/clase/${compra.clase.id}`);
+  const [icono, saldo] = await Promise.all([iconoParaServir(db), loadSaldo(db, alumna.id, now)]);
+  return (
+    <div data-resultado-compra={compra.vista.estado} className="contents">
+      <MarcaReservar />
+      <div className="hidden lg:contents">
+        <HorarioConCuenta alumna={alumna} dia={hecha.date} comoInicio />
+      </div>
+      <ReservaHecha hecha={hecha} name={alumna.name} icono={archivosIcono(icono).apple} recibo={{ renglon: PAGO_LISTO.recibo, frase: PAGO_LISTO.confirmacionYRecibo(quedanDe(saldo).frase) }} />
+    </div>
+  );
+}
+
 export default async function CompraPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const alumna = await requireAlumna();
   const [{ id }, busqueda] = await Promise.all([params, searchParams]);
@@ -44,9 +72,11 @@ export default async function CompraPage({ params, searchParams }: { params: Pro
   const estado = compra.vista.estado;
   if (estado === 'anulada') redirect(`/cuenta/pagos/${compra.saleId}`);
 
+  if (estado === 'pagada_con_reserva') return Reservada({ compra, alumna, now });
+
   const escribenos = await loadEscribenos(db, alumna, now);
   const escribirUrl = escribenos.topics.find((t) => t.id === 'paquete')?.whatsappUrl ?? null;
-  if (estado.startsWith('pagada_')) return <Resultado compra={compra} ahora={now.toISOString()} escribirUrl={escribirUrl} />;
+  if (estado.startsWith('pagada_')) return <Resultado compra={compra} escribirUrl={escribirUrl} datos={await datosDelResultado(db, alumna.id, compra, now)} />;
 
   // Lo que eligió y la coach vienen en la misma lectura de la compra (M5, R12).
   const { typeId, precioVistoCents, reformerId, reformerNumber, claseVista } = compra.eleccion;
