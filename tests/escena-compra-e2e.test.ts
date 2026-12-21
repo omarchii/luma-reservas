@@ -1,0 +1,92 @@
+import { and, eq, inArray } from 'drizzle-orm';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { Db } from '@/db';
+import { paymentHold, reformer } from '@/db/schema';
+import { armarHorizonte } from '@/lib/booking/clock';
+import { seedBooking } from '@/lib/booking/seed';
+import { studioTime } from '@/lib/booking/time';
+import { compraParaAlumna } from '@/lib/compra/leer';
+import { revisarCompra } from '@/lib/compra/revisar';
+import { seedContent } from '@/lib/content/seed';
+import { runPagosTick } from '@/lib/pagos/reloj';
+import { prepararEscenaCompra, type DatosEscenaCompra } from '../scripts/e2e-datos-escena-compra';
+import { at } from './helpers/booking';
+import { createTestDb } from './helpers/db';
+
+/*
+ * Las cuentas de e2e que ya traen su compra con lugar (`e2ePagar`, `e2eVencer`; M11 de la revisión de T3), a varias horas y
+ * días (R11): la de la Red, casi medianoche, de madrugada, un domingo y con el estudio abierto en la tarde.
+ */
+const HORAS = [
+  ['la de la Red (mié 9 dic, 11:00)', at('2026-12-09', '11:00')],
+  ['sábado casi a medianoche', at('2026-12-12', '23:55')],
+  ['domingo de madrugada', at('2026-12-13', '00:05')],
+  ['viernes en la tarde', at('2026-12-18', '18:30')],
+] as const;
+const P = ['telefono', 'computadora'] as const;
+
+beforeAll(() => {
+  vi.stubEnv('PAYMENTS_PROVIDER', 'simulado');
+  vi.stubEnv('PAGOS_SIMULADO_LLAVE', 'e'.repeat(48));
+  vi.stubEnv('PAGOS_SIMULADO_PANTALLA', 'embebido');
+});
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
+
+describe.each(HORAS)('la compra con lugar de las e2e: %s', (_nombre, ahora) => {
+  const min = (n: number) => new Date(ahora.getTime() + n * 60_000);
+  let db: Db;
+  let datos: DatosEscenaCompra;
+  const cuenta = (clave: string) => datos.cuentas[clave];
+  const vista = async (clave: string, now: Date) => (await compraParaAlumna(db, cuenta(clave).studentId, cuenta(clave).saleId!, now, { conPieza: true }))!;
+
+  beforeAll(async () => {
+    db = await createTestDb({ compartida: true });
+    await seedContent(db);
+    await seedBooking(db);
+    await armarHorizonte(db, ahora);
+    datos = await prepararEscenaCompra(db, ahora);
+  }, 120_000);
+
+  it('su clase no es de las fotos ni la de «Continuar», y sus cuatro lugares son distintos', async () => {
+    const { claseE2ePago, ...otras } = datos.clases;
+    expect(studioTime(new Date(claseE2ePago.startsAt))).not.toBe('10:00');
+    expect(Object.values(otras).map((c) => c?.id)).not.toContain(claseE2ePago.id);
+    const lugares = await db.select().from(paymentHold).where(and(eq(paymentHold.classId, claseE2ePago.id), eq(paymentHold.status, 'apartado')));
+    expect(new Set(lugares.map((h) => h.reformerId)).size).toBe(4);
+    expect(lugares.map((h) => h.saleId).sort()).toEqual(P.flatMap((p) => [cuenta(`e2ePagar-${p}`).saleId!, cuenta(`e2eVencer-${p}`).saleId!]).sort());
+    const numeros = await db.select({ number: reformer.number }).from(reformer).where(inArray(reformer.id, lugares.map((h) => h.reformerId)));
+    expect(numeros.map((r) => r.number).sort()).toEqual(P.flatMap((p) => [cuenta(`e2ePagar-${p}`).reformer!, cuenta(`e2eVencer-${p}`).reformer!]).sort());
+  });
+
+  it('`e2ePagar`: por pagar con su lugar vigente y la pieza de prueba', async () => {
+    for (const p of P) {
+      const c = await vista(`e2ePagar-${p}`, min(1));
+      expect(c.vista).toMatchObject({ estado: 'por_pagar_con_lugar', revisandoLugar: false });
+      expect(c.pantalla?.tipo).toBe('embebido');
+      expect(c.vence > min(50)).toBe(true);
+    }
+  });
+
+  it('`e2eVencer`: su lugar y su compra ya pasaron de su hora y siguen abiertos, igual al minuto que a la hora', async () => {
+    for (const p of P) {
+      for (const now of [min(1), min(60)]) {
+        const c = await vista(`e2eVencer-${p}`, now);
+        expect(c.vista).toMatchObject({ estado: 'por_pagar_con_lugar', revisandoLugar: true });
+        expect(c.pantalla?.tipo).toBe('embebido');
+        expect(c.vence < now).toBe(true);
+      }
+    }
+  });
+
+  it('`e2eVencer`: «revisar» le cierra el lugar por tiempo, y el reloj de pagos cierra la compra', async () => {
+    const c = cuenta('e2eVencer-telefono');
+    const r = await revisarCompra(db, c.studentId, c.saleId!, min(2));
+    expect(r!.vista).toMatchObject({ estado: 'por_pagar_sin_lugar', porQuePerdio: 'tiempo' });
+    await runPagosTick(db, min(3));
+    expect((await vista('e2eVencer-telefono', min(3))).vista.estado).toBe('cerrada');
+    // La de `e2ePagar` sigue: su hora no ha llegado.
+    expect((await vista('e2ePagar-telefono', min(3))).vista.estado).toBe('por_pagar_con_lugar');
+  });
+});

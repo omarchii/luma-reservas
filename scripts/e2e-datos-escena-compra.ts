@@ -133,9 +133,9 @@ export const ESCENA_COMPRA = {
   // se pagó y el pago de A llegó después. Sus recibos: la B, la A y dos viejas (8 clases terminado, suelta vencida).
   cobradaDeMas: foto('cobrada-de-mas', 'cobrada_de_mas', 'la A cancelada con su pago cobrado de más ($2,100); la B pagada le dio el paquete (12 de 12)'),
   // Las e2e, una por proyecto y una compra cada una.
-  e2ePagar: (p: Proyecto) => e2e('pagar', p, 'paga con la pieza y llega a su resultado'),
+  e2ePagar: (p: Proyecto) => e2e('pagar', p, 'compra por pagar con lugar en `claseE2ePago`, recién empezada: paga con la pieza y llega a su resultado'),
   e2eRechazo: (p: Proyecto) => e2e('rechazo', p, 'su pago no pasa'),
-  e2eVencer: (p: Proyecto) => e2e('vencer', p, 'su compra vence'),
+  e2eVencer: (p: Proyecto) => e2e('vencer', p, 'compra por pagar con lugar en `claseE2ePago`, empezada hace 61 min: su lugar y su compra ya pasaron de su hora y nadie los ha cerrado'),
   e2eLlena: (p: Proyecto) => e2e('llena', p, 'intenta comprar con `llena` (sin lugar) y con `cerro`'),
   e2eReservar: (p: Proyecto) => e2e('reservar', p, 'reserva desde el resultado'),
   e2eAjeno: (p: Proyecto) => e2e('ajeno', p, 'abre el recibo y el PDF de `e2eRecibos` (no son suyos): 404'),
@@ -160,6 +160,8 @@ export type DatosEscenaCompra = {
     cerro: { id: string; startsAt: string } | null;
     /** La de las e2e que apartan lugar (`e2eContinuar`): ninguna de las 10:00 de las fotos. */
     claseE2e: { id: string; startsAt: string } | null;
+    /** La de las e2e que ya traen su lugar apartado (`e2ePagar`, `e2eVencer`): otra, ninguna de las de arriba. */
+    claseE2ePago: { id: string; startsAt: string };
   };
   /** `pagadaId`: solo en `cobradaDeMas`, la compra B (la que sí le dio el paquete). */
   cuentas: Record<string, { email: string; studentId: string; saleId: string | null; reformer: number | null; classId: string | null; pagadaId?: string }>;
@@ -306,15 +308,20 @@ export async function prepararEscenaCompra(db: Db, ahora: Date, opts: Opciones =
   // La de las e2e que apartan lugar: la primera de mañana en adelante que no sea de las 10:00 (las de las fotos), con dos
   // lugares (una por proyecto).
   let claseE2e: Clase | null = null;
+  // Y la de las que ya traen su lugar (`e2ePagar` y `e2eVencer`, una por proyecto): otra, con cuatro lugares.
+  let claseE2ePago: Clase | null = null;
   for (const c of await db
     .select({ id: classSession.id, startsAt: classSession.startsAt })
     .from(classSession)
     .where(and(gt(classSession.startsAt, m(24 * 60)), eq(classSession.status, 'programada')))
     .orderBy(asc(classSession.startsAt))) {
-    if (studioTime(c.startsAt) === '10:00' || reservaCerrada(c.startsAt, ahora, reglasReserva) || (await libres(c)).length < 2) continue;
-    claseE2e = c;
-    break;
+    if (studioTime(c.startsAt) === '10:00' || reservaCerrada(c.startsAt, ahora, reglasReserva)) continue;
+    const lugares = (await libres(c)).length;
+    if (!claseE2e && lugares >= 2) claseE2e = c;
+    else if (!claseE2ePago && lugares >= 4) claseE2ePago = c;
+    if (claseE2e && claseE2ePago) break;
   }
+  if (!claseE2ePago) throw new Error('Escena de la compra: no hay una clase de mañana en adelante (fuera de las 10:00) con cuatro lugares para `e2ePagar` y `e2eVencer`.');
   if (!claseE2e) sinSembrar.push('`claseE2e`: no hay una clase de mañana en adelante (fuera de las 10:00) con dos lugares.');
 
   // 5. Las cuentas.
@@ -712,9 +719,16 @@ export async function prepararEscenaCompra(db: Db, ahora: Date, opts: Opciones =
     await muestraSinEntregar('sinEntregar', sid, m(-2));
   }
 
-  // 10. Las e2e: cuentas limpias (una compra cada una), salvo la de «Ir a pagar», que ya trae su compra abierta.
+  // 10. Las e2e: cuentas limpias (una compra cada una), salvo las que ya traen la suya abierta: la de «Ir a pagar» y las dos
+  // con lugar. `e2ePagar`, recién empezada (su lugar aguanta `MINUTOS_LUGAR`). `e2eVencer`, de hace un minuto más que
+  // `minutosCobro`: su lugar y su compra ya pasaron de su hora en el servidor, a cualquier hora que corra la prueba, y siguen
+  // abiertos porque los relojes no corren en las pruebas (así quedan entre su cero y la vuelta del reloj).
   for (const p of PROYECTOS) {
-    for (const k of ['e2ePagar', 'e2eRechazo', 'e2eVencer', 'e2eLlena', 'e2eReservar', 'e2eAjeno', 'e2eContinuar'] as const) await alumna(`${k}-${p}`, ESCENA_COMPRA[k](p));
+    for (const k of ['e2eRechazo', 'e2eLlena', 'e2eReservar', 'e2eAjeno', 'e2eContinuar'] as const) await alumna(`${k}-${p}`, ESCENA_COMPRA[k](p));
+    for (const [k, now] of [['e2eVencer', m(-(MINUTOS_COBRO + 1))], ['e2ePagar', ahora]] as const) {
+      const sid = await alumna(`${k}-${p}`, ESCENA_COMPRA[k](p));
+      await comprar(`${k}-${p}`, sid, '12', now, { clase: claseE2ePago, reformerId: await libreEn(claseE2ePago, null) });
+    }
     {
       const sid = await alumna(`e2eRecibos-${p}`, ESCENA_COMPRA.e2eRecibos(p));
       const v = await comprar(`e2eRecibos-${p}`, sid, '12', m(-6));
@@ -769,7 +783,7 @@ export async function prepararEscenaCompra(db: Db, ahora: Date, opts: Opciones =
 
   const iso = (c: Clase) => ({ id: c.id, startsAt: c.startsAt.toISOString() });
   return {
-    clases: { clase: iso(clase), clase2: iso(clase2), llena: iso(llena), llena2: iso(llena2), claseVence: iso(claseVence), cerro: cerro ? iso(cerro) : null, claseE2e: claseE2e ? iso(claseE2e) : null },
+    clases: { clase: iso(clase), clase2: iso(clase2), llena: iso(llena), llena2: iso(llena2), claseVence: iso(claseVence), cerro: cerro ? iso(cerro) : null, claseE2e: claseE2e ? iso(claseE2e) : null, claseE2ePago: iso(claseE2ePago) },
     cuentas,
     sinSembrar,
   };
