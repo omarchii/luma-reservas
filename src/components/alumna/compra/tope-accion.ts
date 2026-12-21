@@ -24,10 +24,24 @@ export function oTope<T>(p: Promise<T>, ms: number): Promise<T | 'tope'> {
   return Promise.race([p, tope]).finally(() => clearTimeout(reloj));
 }
 
-/** Cuántas de esas acciones están esperando respuesta. */
+/** Cuántas de esas acciones, y las de `enVueloDe`, están esperando respuesta. */
 let enCurso = 0;
 /** Con una en curso, una consulta que no contesta quizá solo está formada detrás: la página no se recarga por ella. */
 export const hayAccionEnCurso = (): boolean => enCurso > 0;
+
+/**
+ * Cuenta una acción del horario que no es de la compra (reservar, anotarse, tomar o cambiar su lugar) mientras espera respuesta:
+ * la página no se recarga encima de ella. Pasado `ACCION_TOPE_MS` ya no cuenta: si las dos se colgaron, solo recargar las suelta.
+ */
+export function enVueloDe<T>(accion: Promise<T>): Promise<T> {
+  enCurso += 1;
+  void oTope(accion, ACCION_TOPE_MS)
+    .catch(() => undefined)
+    .finally(() => {
+      enCurso -= 1;
+    });
+  return accion;
+}
 
 /**
  * Si la página puede recargarse sola tras una consulta colgada: a lo más una vez cada `RECARGA_CADA_MS` por compra. Se apunta en

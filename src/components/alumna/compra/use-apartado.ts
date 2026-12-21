@@ -56,7 +56,7 @@ export function useApartadoAcabo(pagando: MiLugarEnPago | null, ahora: string, a
       enVuelo = false;
       if (!vivo) return;
       // Next pone en fila las acciones de servidor: mientras la colgada siga, ninguna otra sale. Solo recargar la suelta (como
-      // en Pago): con señal, sin una compra empezando y no otra vez seguida.
+      // en Pago): con señal, sin una compra empezando ni un «Reservar» en vuelo, y no otra vez seguida.
       if (r === 'tope' && navigator.onLine !== false && !hayAccionEnCurso() && puedeRecargar(saleId)) {
         vivo = false;
         return window.location.reload();

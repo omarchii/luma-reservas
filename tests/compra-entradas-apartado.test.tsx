@@ -19,7 +19,7 @@ vi.mock('@/app/alumna/_acciones/horario', () => ({ reservarAction: vi.fn(), mark
 vi.mock('@/components/alumna/compra/ir-a-compra', async (o) => ({ ...(await o<typeof import('@/components/alumna/compra/ir-a-compra')>()), irACompra: m.irACompra }));
 
 import { LugarApartadoCuerpo, useLugarApartado } from '@/components/alumna/compra/lugar-apartado';
-import { conTopeDeAccion } from '@/components/alumna/compra/tope-accion';
+import { conTopeDeAccion, enVueloDe } from '@/components/alumna/compra/tope-accion';
 import { useApartadoAcabo } from '@/components/alumna/compra/use-apartado';
 import { DayList } from '@/components/alumna/horario/day-list';
 import { claseConApartado, sinApartados, suApartado } from '@/lib/alumna/apartado';
@@ -171,6 +171,19 @@ describe('Elegir lugar de su clase', () => {
     expect(m.irACompra).not.toHaveBeenCalled();
   });
 
+  it('su paquete ya no se vende: se dice bajo el botón, su compra de antes sigue y se relee la clase (R36)', async () => {
+    m.empezar.mockResolvedValue({ ok: true, data: { ok: false, motivo: 'no_se_vende' } });
+    const c = montado();
+    de(c).choose('r4');
+    await vuelta();
+    de(c).seguir();
+    await vuelta();
+    expect(de(c)).toMatchObject({ falla: { tipo: 'otro', mensaje: 'Este paquete ya no está a la venta. Elige otro.' }, ocupado: false });
+    expect(m.push).not.toHaveBeenCalled();
+    expect(m.refresh).toHaveBeenCalled();
+    expect(html({ falla: de(c).falla, chosen: 'r4', otro: 4 })).toContain('Este paquete ya no está a la venta. Elige otro.');
+  });
+
   it('le ganaron el lugar nuevo: el aviso de siempre, el suyo marcado otra vez y se relee la clase', async () => {
     m.empezar.mockResolvedValue({ ok: true, data: { ok: false, motivo: 'lugar_tomado' } });
     const c = montado();
@@ -291,6 +304,16 @@ describe('El tiempo que se acaba', () => {
       await vi.advanceTimersByTimeAsync(40_000);
       expect(recarga()).toHaveBeenCalledTimes(1);
       w.quitar();
+    });
+    it('con un «Reservar» en vuelo no recarga encima de él; si tampoco contesta en 60 s, ya sí (F1)', async () => {
+      m.revisar.mockImplementation(nunca);
+      const v = vigila({ ...MIO, hasta: en(1) });
+      void enVueloDe(nunca());
+      await vi.advanceTimersByTimeAsync(55_000);
+      expect(recarga()).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(recarga()).toHaveBeenCalledTimes(1);
+      v.quitar();
     });
     it('sin señal no recarga: sigue preguntando y, al volver, si se cuelga otra vez, recarga', async () => {
       m.revisar.mockImplementation(nunca);
