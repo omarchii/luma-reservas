@@ -834,7 +834,13 @@ async function main() {
     const conReserva = new Set((await db.selectDistinct({ id: booking.classId }).from(booking)).map((r) => r.id));
     const candidatas: string[] = [];
     for (const fecha of fechas.slice(0, 6)) {
-      const delDia = (await db.select({ id: classSession.id }).from(classSession).where(eq(classSession.localDate, fecha)).orderBy(asc(classSession.startsAt))).map((r) => r.id);
+      // Con la escena de la compra (E2E_ESCENA_COMPRA=1) las clases de las 10:00 son de sus fotos: ella las busca después y
+      // necesita una con el reformer 3 libre y sin reservas (`scripts/e2e-datos-escena-compra.ts`, paso 4). Sin la escena,
+      // la siembra no cambia (las fotos de la Red dependen de ella).
+      const sinLas10 = process.env.E2E_ESCENA_COMPRA === '1' ? (await import('../src/lib/booking/time')).studioTime : null;
+      const delDia = (await db.select({ id: classSession.id, startsAt: classSession.startsAt }).from(classSession).where(eq(classSession.localDate, fecha)).orderBy(asc(classSession.startsAt)))
+        .filter((r) => !sinLas10 || sinLas10(r.startsAt) !== '10:00')
+        .map((r) => r.id);
       candidatas.push(...delDia.slice(1).filter((id) => id !== ultima.id && !ultimoLugar2c.includes(id) && !conReserva.has(id)));
     }
     if (candidatas.length < 12) throw new Error(`Las pruebas de la lista de espera necesitan 12 clases y hay ${candidatas.length}.`);
