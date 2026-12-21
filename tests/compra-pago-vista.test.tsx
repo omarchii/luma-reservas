@@ -26,6 +26,7 @@ const vista = (x: Partial<VistaCompra>): VistaCompra => ({
   revisandoLugar: false,
   claseDespues: null,
   devolverCents: null,
+  devueltoCents: null,
   ...x,
 });
 const compra = (x: Partial<CompraParaAlumna> = {}, v: Partial<VistaCompra> = {}): CompraParaAlumna => ({
@@ -49,7 +50,7 @@ const props = (c: CompraParaAlumna, x: Partial<PagoProps> = {}): PagoProps => ({
   compra: c,
   ahora: AHORA,
   volvio: null,
-  clase: { cuando: 'Hoy, 10:00 AM', coach: { short: 'Mary Tere', photo: null }, coachNombre: 'Mary Tere', reformer: 3 },
+  clase: { cuando: 'Hoy, 10:00 AM', coach: { short: 'Mary Tere', photo: null }, coachNombre: 'Mary Tere' },
   escribirUrl: 'https://wa.me/5219981234567?text=hola',
   eleccion: { typeId: '33333333-3333-4333-8333-333333333333', vio: { priceCents: 210_000, classes: 12, validityDays: 30 } },
   regresarHref: '/comprar?paquete=33333333-3333-4333-8333-333333333333',
@@ -105,6 +106,12 @@ describe('Pago: el tiempo del lugar (O2)', () => {
     const h = pinta(compra(), { ahora: new Date(HASTA.getTime() - 108_000).toISOString() });
     expect(texto(h)).toContain('Apartado · te quedan 1:48');
     expect(h).toMatch(/role="timer"[^>]*class="[^"]*text-em-photo/);
+  });
+  // F1: el reformer es el de su lugar de ahora; sin lugar (reservó por otro camino, lo tomó otra compra) no se enseña el que ya soltó.
+  it('sin lugar apartado y sin motivo que decir: la clase, sin el reformer que ya no tiene', () => {
+    const t = texto(pinta(compra({ lugar: null }, { estado: 'por_pagar_sin_lugar', lugarHasta: null, porQuePerdio: null })));
+    expect(t).toContain('Hoy, 10:00 AM');
+    expect(t).not.toContain('Reformer');
   });
   it('en cero: «Revisando tu lugar…»', () => {
     const h = pinta(compra({ lugar: null }, { revisandoLugar: true, lugarHasta: null }));
@@ -235,6 +242,12 @@ describe('Pago: el reformer cambió (O2, «el lugar salió de uso»)', () => {
     expect(t).toContain('Tu lugar cambió: el Reformer 3 salió de uso.');
     expect(t.indexOf('Reformer 5')).toBeLessThan(t.indexOf('Tu lugar cambió'));
     expect(t.indexOf('Tu lugar cambió')).toBeLessThan(t.indexOf('Apartado · te quedan'));
+    expect(h).toMatch(/<p role="status"[^>]*data-reformer-cambio/);
+  });
+  it('si se lo cedió a otra alumna, el que tiene ahora, en el mismo renglón (R36)', () => {
+    const h = pinta(compra({ reformerCambio: { ahora: 5 }, lugar: { reformerNumber: 5, hasta: HASTA } }));
+    expect(texto(h)).toContain('Tu lugar cambió: ahora es el Reformer 5.');
+    expect(texto(h)).not.toContain('salió de uso');
     expect(h).toMatch(/<p role="status"[^>]*data-reformer-cambio/);
   });
   it('sin él, no sale', () => {

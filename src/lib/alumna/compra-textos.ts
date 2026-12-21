@@ -60,7 +60,7 @@ const ANTES_DEL_RELOJ: Record<FormaReloj, string> = { completo: 'Apartado · te 
 /**
  * «Apartado · te quedan 8:47», igual en todos lados (respuesta 2 del usuario, 2026-12-19), salvo en el horario junto a «Tu
  * lugar apartado» o «Tu lugar está apartado» (R31, 2026-12-21): en computadora solo «6:12» (`numero`) y, en celular, en su
- * clase, «Te quedan 6:12» (`te-quedan`). `numero` va en carbón y con números de ancho fijo.
+ * clase y en el aviso chico, «Te quedan 6:12» (`te-quedan`; R37). `numero` va en carbón y con números de ancho fijo.
  */
 export function relojApartadoTexto(seg: number, forma: FormaReloj = 'completo'): { antes: string; numero: string } {
   return { antes: ANTES_DEL_RELOJ[forma], numero: relojTexto(seg) };
@@ -174,6 +174,8 @@ export const LUGAR_APARTADO = {
   /** Su clase en la lista del día, con el reloj. */
   enClase: 'Tu lugar apartado',
   verlo: 'Verlo',
+  /** Cambió de reformer y su paquete ya no se vende (R36), bajo el botón, donde van los otros errores. */
+  noSeVende: 'Este paquete ya no está a la venta. Elige otro.',
   /** Celular: la tarjeta entera se toca; a su nombre de siempre se le suma esto. */
   claseAria: (nombre: string) => `${nombre}, tu lugar está apartado`,
   /** Elegir lugar de esa clase: celular y tableta (con punto) y computadora (sin él, como «Elige tu lugar»). */
@@ -214,6 +216,8 @@ const PERDIO: Record<MotivoPerdioVisible, string> = {
   clase_cancelada: 'El estudio canceló esa clase. Tu paquete sí lo puedes comprar.',
   clase_movida: 'El estudio cambió la hora de esa clase.',
   reformer_fuera: 'Ese lugar salió de uso y la clase se llenó.',
+  // El estudio cedió su lugar y no quedó otro: su reformer sigue en uso (R38).
+  clase_llena: 'La clase se llenó. Puedes comprar tu paquete y elegir otra.',
 };
 
 /** El renglón que toma el lugar de la clase en el boleto cuando perdió el lugar (`p.gopagt.tiempo`). */
@@ -241,6 +245,8 @@ export const PAGO = {
   /** Con una oferta viva de la lista de espera, sin cuenta regresiva. `hora`: «09:20». */
   guardamos: (hora: string) => `Te lo guardamos hasta ${laHora(hora)}`,
   reformerCambio: (antes: number) => `Tu lugar cambió: el Reformer ${antes} salió de uso.`,
+  /** El estudio se lo cambió para acomodar a otra alumna: su reformer sigue en uso (R36). */
+  reformerCedido: (ahora: number) => `Tu lugar cambió: ahora es el Reformer ${ahora}.`,
   pagar: (precioCents: number) => `Pagar ${formatMXN(precioCents)}`,
   pagando: 'Pagando…',
   verificando: 'Verificando con tu banco…',
@@ -266,6 +272,8 @@ export const PAGO = {
     titulo: { antes: 'Este pago sí se', enfasis: 'cobró.', unido: true } satisfies TituloCompra,
     /** `devolverCents`: lo cobrado de más (`VistaCompra.devolverCents`). */
     lead: (devolverCents: number) => `Ya tenías tu paquete con tu otra compra. Te${NB}vamos a devolver${NB}${formatMXN(devolverCents)}.`,
+    /** Ya devuelto todo (R38). La lista de recibos dice solo «Te devolvimos $2,100.». */
+    leadDevuelto: (devueltoCents: number) => `Ya tenías tu paquete con tu otra compra. Te${NB}devolvimos${NB}${formatMXN(devueltoCents)}.`,
     boton: 'Ver mis pagos',
     /** Abre el WhatsApp del estudio; el mensaje ya escrito no se definió (DIBUJO-r, «Lo que falta»). */
     liga: 'Escríbenos',
@@ -326,6 +334,8 @@ export type DatosEstado = {
   tarda: boolean;
   /** Solo en 'cobrada_de_mas' (`VistaCompra.devolverCents`); sin él, su renglón de apoyo no sale (no se inventa el monto). */
   devolverCents?: number | null;
+  /** Ya devuelto todo (`VistaCompra.devueltoCents`): «… Te devolvimos $2,100.» (R38). */
+  devueltoCents?: number | null;
 };
 
 /** Los textos de una pantalla de la compra: Pago (etiqueta, título, aviso y botón) o el resultado (más su recibo y la liga). */
@@ -369,7 +379,7 @@ export function textosDeEstado(estado: EstadoCompra, d: DatosEstado): TextosEsta
       return s({
         etiqueta: PAGO.deMas.etiqueta,
         titulo: PAGO.deMas.titulo,
-        lead: d.devolverCents ? PAGO.deMas.lead(d.devolverCents) : null,
+        lead: d.devolverCents ? PAGO.deMas.lead(d.devolverCents) : d.devueltoCents ? PAGO.deMas.leadDevuelto(d.devueltoCents) : null,
         boton: PAGO.deMas.boton,
         liga: PAGO.deMas.liga,
         ligaAria: PAGO.deMas.ligaAria,
@@ -443,7 +453,8 @@ export const RECIBOS = {
   columnas: ['Paquete', 'Fecha', 'Cómo está', 'Total'],
   filaAria: (paquete: string, fecha: string, totalCents: number, estado: string) => `${paquete}, ${fecha}, ${formatMXN(totalCents)}. ${estado}. Ver recibo`,
   /** El renglón «Cobrado de más» (DIBUJO-r): no tiene recibo, abre su compra. */
-  filaDeMasAria: (paquete: string, fecha: string, totalCents: number) => `${paquete}, ${fecha}, ${formatMXN(totalCents)}. Cobrado de más: te lo devolvemos. Ver mi compra`,
+  /** `devueltoCents`: solo si ya se devolvió todo; entonces dice «te devolvimos $2,100». */
+  filaDeMasAria: (paquete: string, fecha: string, totalCents: number, devueltoCents: number | null = null) => `${paquete}, ${fecha}, ${formatMXN(totalCents)}. Cobrado de más: ${devueltoCents ? `te devolvimos ${formatMXN(devueltoCents)}` : 'te lo devolvemos'}. Ver mi compra`,
   /** Un pago confirmándose, arriba y aparte; abre su compra. */
   confirmando: {
     titulo: 'Confirmando tu pago',

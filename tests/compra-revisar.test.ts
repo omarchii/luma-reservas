@@ -396,7 +396,11 @@ describe('revisarCompra: el lugar en cero (spec 3b §5.6)', () => {
     await revisarCompra(db, ana, c.saleId, now, { conductor: pasarela });
     expect(pasarela.consultarCobro).toHaveBeenCalledWith({ referencia: 'ch_ana_2', pagoId: expect.any(String) });
     expect((await lugarDe(c.holdId!)).status).toBe('apartado');
+    // Pasada la gracia, uno por turno (R35): primero el anterior, y con la respuesta del de ahora se cierra.
     await revisarCompra(db, ana, c.saleId, new Date(now.getTime() + 2 * 60 * SEG), { conductor: pasarela });
+    expect(pasarela.consultarCobro).toHaveBeenLastCalledWith({ referencia: 'ch_ana', pagoId: c.paymentId });
+    expect((await lugarDe(c.holdId!)).status).toBe('apartado');
+    await revisarCompra(db, ana, c.saleId, new Date(now.getTime() + 2 * 60 * SEG + 1000), { conductor: pasarela });
     expect(await lugarDe(c.holdId!)).toMatchObject({ status: 'vencido', closeReason: 'tiempo' });
   });
 

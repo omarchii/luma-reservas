@@ -181,8 +181,9 @@ export async function sacarReformerEnTx(
     const cambio = h.reformerId === reformerId ? 'fuera' : cedidos.has(`${h.classId}:${h.reformerId}`) ? 'cedido' : null;
     if (!cambio) continue;
     // `freeReformers` cuenta este mismo lugar como ocupado y ya no ve el reformer que salió: da otro. Con el que tenía y por
-    // qué cambió (el último cambio, si ya se había movido): Pago le dice «Tu lugar cambió: el Reformer 3 salió de uso.».
-    // Sin libre se suelta y esas dos no se tocan: su pantalla ya dice por qué (`reformer_fuera`).
+    // qué cambió (el último cambio, si ya se había movido): Pago le dice «Tu lugar cambió: el Reformer 3 salió de uso.» o, si lo
+    // cedió, «Tu lugar cambió: ahora es el Reformer 5.» (R36). Sin libre se suelta y esas dos no se tocan: `reformer_fuera`, y
+    // `estadoDeCompra` ve si su reformer sigue en uso para no decir que salió.
     const [libre] = await freeReformers(tx, h.classId);
     if (libre) await tx.update(paymentHold).set({ reformerId: libre.id, reformerAntesId: h.reformerId, reformerCambio: cambio }).where(eq(paymentHold.id, h.id));
     else await cerrarLugarTx(tx, h.id, { status: 'soltado', reason: 'reformer_fuera', ofrecer: false }, now);

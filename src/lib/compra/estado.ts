@@ -33,7 +33,7 @@ export type EntradaEstado = {
   /** El último pago de la venta. */
   pago: { status: PaymentStatus; providerRef: string | null; gatewayState: GatewayState | null; failureCode: MotivoRechazo | null } | null;
   /** El último lugar de esta venta; `closedAt` es cuándo dejó de estar apartado (null si sigue `apartado`). */
-  lugar: { status: HoldStatus; closeReason: HoldCloseReason | null; expiresAt: Date; closedAt: Date | null } | null;
+  lugar: { status: HoldStatus; closeReason: HoldCloseReason | null; expiresAt: Date; closedAt: Date | null; /** Su reformer sigue en uso (con `reformer_fuera`: se lo cedió a una reserva movida). */ enUso?: boolean } | null;
   deliveryIssue: string | null;
   rechazosUltimaHora: number;
   vuelveDePagar: boolean;
@@ -48,9 +48,10 @@ export type EntradaEstado = {
   claseMovida: boolean;
   /**
    * Algún pago de la venta, no solo el último, `vencido` y marcado `en_proceso` o `sin_respuesta` (`vencidoEnElAire` de
-   * `reloj.ts`): puede entrar todavía. Con la venta cerrada da «Confirmando», como cuando el marcado es el último (spec 3b
-   * §6.6: «mientras, su pantalla no dice que no se le cobró»; Fable 3, IMPORTANTE 2 de la revisión de F1). Lo calcula quien
-   * llama; sin él, solo cuenta el último pago.
+   * `reloj.ts`): puede entrar todavía. Da «Confirmando», como cuando el marcado es el último (spec 3b §6.6: «mientras, su
+   * pantalla no dice que no se le cobró»; Fable 3, IMPORTANTE 2 de la revisión de F1), con la venta cerrada y también abierta
+   * (R35: nunca «No se te cobró nada.» ni «Pagar» con un pago anterior sin respuesta). Lo calcula quien llama; sin él, solo
+   * cuenta el último pago.
    */
   pagoEnElAire?: boolean;
   /**
@@ -60,6 +61,8 @@ export type EntradaEstado = {
    * «Confirmando» ni «No se te cobró nada». Solo se lee lo que ya quedó `pagado`: no supone ningún cobro.
    */
   pagadoDeMasCents?: number;
+  /** De eso, lo que ya se le devolvió (devoluciones `hecho` de esos pagos), en centavos; sin él 0. */
+  devueltoDeMasCents?: number;
 };
 
 /**
@@ -67,7 +70,11 @@ export type EntradaEstado = {
  * aprobado. `reservo_aparte`, `venta_en_caja` y `otra_compra` no tienen texto: dan `null` (revisión aparte de G2).
  */
 export const MOTIVOS_PERDIO_VISIBLES = ['tiempo', 'clase_cancelada', 'clase_movida', 'reformer_fuera'] as const satisfies readonly HoldCloseReason[];
-export type MotivoPerdioVisible = (typeof MOTIVOS_PERDIO_VISIBLES)[number];
+/**
+ * Y `clase_llena`: `reformer_fuera` con su reformer todavía en uso. No salió de uso: lo tomó la reserva de otra alumna que sí
+ * perdió el suyo, y no quedó otro libre (R36; el «cedido» de `reformer-fuera.ts`).
+ */
+export type MotivoPerdioVisible = (typeof MOTIVOS_PERDIO_VISIBLES)[number] | 'clase_llena';
 
 export type VistaCompra = {
   estado: EstadoCompra;
@@ -84,11 +91,13 @@ export type VistaCompra = {
   revisandoLugar: boolean;
   /** En 'pagada_clase_pendiente'. */
   claseDespues: 'reservar' | 'tomar_mi_lugar' | 'elegir_otra' | null;
-  /** Solo en 'cobrada_de_mas': lo cobrado de más (`pagadoDeMasCents`), «Te vamos a devolver $2,100.». */
+  /** Solo en 'cobrada_de_mas': lo que falta por devolver de lo cobrado de más, «Te vamos a devolver $2,100.»; null si nada. */
   devolverCents: number | null;
+  /** Solo en 'cobrada_de_mas' y ya devuelto todo: «Te devolvimos $2,100.». */
+  devueltoCents: number | null;
 };
 
-const VACIA: Omit<VistaCompra, 'estado'> = { motivoRechazo: null, porQuePerdio: null, lugarHasta: null, revisandoLugar: false, claseDespues: null, devolverCents: null };
+const VACIA: Omit<VistaCompra, 'estado'> = { motivoRechazo: null, porQuePerdio: null, lugarHasta: null, revisandoLugar: false, claseDespues: null, devolverCents: null, devueltoCents: null };
 
 type Lugar = NonNullable<EntradaEstado['lugar']>;
 
@@ -105,11 +114,12 @@ const perdioATiempo = (lugar: Lugar, paidAt: Date | null) =>
 const porQuePerdio = (lugar: Lugar | null): MotivoPerdioVisible | null => {
   if (!lugar || (lugar.status !== 'vencido' && lugar.status !== 'soltado') || !lugar.closeReason) return null;
   const r = lugar.closeReason;
+  if (r === 'reformer_fuera' && lugar.enUso) return 'clase_llena';
   return (MOTIVOS_PERDIO_VISIBLES as readonly HoldCloseReason[]).includes(r) ? (r as MotivoPerdioVisible) : null;
 };
 
 /** Ya pagada: solo se dice por qué perdió el lugar si fue cosa del estudio (caso 20: «la canceló el estudio»). */
-const CIERRES_DEL_ESTUDIO: readonly MotivoPerdioVisible[] = ['clase_cancelada', 'clase_movida', 'reformer_fuera'];
+const CIERRES_DEL_ESTUDIO: readonly MotivoPerdioVisible[] = ['clase_cancelada', 'clase_movida', 'reformer_fuera', 'clase_llena'];
 const porQuePerdioPagada = (lugar: Lugar | null): MotivoPerdioVisible | null => {
   const r = porQuePerdio(lugar);
   return r && CIERRES_DEL_ESTUDIO.includes(r) ? r : null;
@@ -149,7 +159,10 @@ export function estadoDeCompra(e: EntradaEstado, now: Date): VistaCompra {
   // Llega así la cancelada (`a265222b`, rama del panel) y también la vencida cuando su pago tardío entra con otra compra en
   // línea ya pagada después (decisión M5 del usuario; la programa la rama del panel): ese pago se marca de más, no se entrega.
   const deMas = e.pagadoDeMasCents ?? 0;
-  if (cerrada && deMas > 0) return vista('cobrada_de_mas', { devolverCents: deMas });
+  if (cerrada && deMas > 0) {
+    const devuelto = e.devueltoDeMasCents ?? 0;
+    return vista('cobrada_de_mas', deMas > devuelto ? { devolverCents: deMas - devuelto } : { devueltoCents: devuelto });
+  }
   // Al volver de pagar, un `no_pagado` anotado antes no cuenta: con la pieza abierta, la consulta de cada 15 s anota
   // `no_pagado` (pendiente sin código) mientras ella todavía escribe la tarjeta. Si al volver se creyera, la pantalla
   // diría «Por pagar» justo cuando acaba de pagar: se trata como `sin_respuesta` (revisión aparte de G2). Sin volver de
@@ -162,8 +175,8 @@ export function estadoDeCompra(e: EntradaEstado, now: Date): VistaCompra {
   // Abierta con la pasarela sin responder: «Confirmando» si vuelve de pagar o si la última consulta quedó `sin_respuesta`
   // (la misma que lleva a K2 a responder `confirmando` en vez de cancelarla; pregunta 7, resuelta el 2026-12-19).
   const abiertaSinRespuesta = venta.status === 'abierta' && sinRespuesta && (e.vuelveDePagar || pago?.gatewayState === 'sin_respuesta');
-  // Cerrada con un pago anterior en el aire (P1 vencido sin confirmar su cancelación, P2 cancelado sí): lo mismo.
-  if (pago?.gatewayState === 'en_proceso' || abiertaSinRespuesta || (cerrada && (pago?.gatewayState === 'sin_respuesta' || e.pagoEnElAire === true))) {
+  // Con un pago anterior en el aire (P1 vencido sin confirmar su cancelación), abierta (R35) o cerrada: lo mismo.
+  if (pago?.gatewayState === 'en_proceso' || abiertaSinRespuesta || e.pagoEnElAire === true || (cerrada && pago?.gatewayState === 'sin_respuesta')) {
     return vista('confirmando');
   }
   if (cerrada) return vista('cerrada');

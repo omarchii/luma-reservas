@@ -225,7 +225,7 @@ describe.each(HORAS)('la compra con lugar de las e2e: %s', (_nombre, ahora) => {
     expect((await e('porPagarLugarEnCero')).vista).toMatchObject({ estado: 'por_pagar_con_lugar', revisandoLugar: true });
     expect((await e('porPagarClaseCancelada')).vista).toMatchObject({ estado: 'por_pagar_sin_lugar', porQuePerdio: 'clase_cancelada' });
     expect((await e('porPagarClaseMovida')).vista).toMatchObject({ estado: 'por_pagar_sin_lugar', porQuePerdio: 'clase_movida' });
-    expect((await e('porPagarReformerFuera')).vista).toMatchObject({ estado: 'por_pagar_sin_lugar', porQuePerdio: 'reformer_fuera' });
+    expect((await e('porPagarReformerFuera')).vista).toMatchObject({ estado: 'por_pagar_sin_lugar', porQuePerdio: 'clase_llena' }); // su reformer sigue en uso (R36)
     const otro = await e('porPagarOtroReformer');
     expect(otro.vista.estado).toBe('por_pagar_con_lugar');
     expect(otro.reformerCambio).toEqual({ antes: 3 });

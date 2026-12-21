@@ -323,12 +323,14 @@ describe('empezarCompra: otra compra abierta, preguntando antes (spec 3b §3, pa
     expect(pasarela.consultarCobro.mock.invocationCallOrder[0]).toBeLessThan(pasarela.cancelarCobro.mock.invocationCallOrder[0]);
   });
 
-  it('si cancelar el cobro de la anterior lanza después del commit: la compra nueva sigue y empezarCompra no lanza', async () => {
+  // R34: sin saber si la anterior se canceló, la nueva queda guardada pero no abre su cobro; la lleva a la que se confirma.
+  it('si cancelar el cobro de la anterior lanza después del commit: la compra nueva sigue, sin abrir su cobro, y empezarCompra no lanza', async () => {
     const pasarela = sinPagar();
     const vieja = await compraDePrueba(db, { studentId: ana, typeKey: '3', now: new Date(now.getTime() - MIN), pendiente: { referencia: 'ch_vieja' } });
     estado.cancelarLanza = true;
     const p = await pedido('12');
-    expect(await empezarCompra(db, ana, p, now, { conductor: pasarela })).toEqual({ ok: true, saleId: p.ventaId, abierta: true });
+    expect(await empezarCompra(db, ana, p, now, { conductor: pasarela })).toEqual({ ok: false, motivo: 'confirmando', saleId: vieja.saleId });
+    expect(pasarela.crearCobro).not.toHaveBeenCalled();
     expect(await ventaDe(vieja.saleId)).toMatchObject({ status: 'cancelada' });
     expect(await ventaDe(p.ventaId)).toMatchObject({ status: 'abierta' });
   });
@@ -805,7 +807,11 @@ describe('consultarVencido: consultar un vencido y cancelar su cobro si sigue vi
 });
 
 describe('empezarCompra: la anterior con un pago vencido sin confirmar (revisión de K2)', () => {
-  /** Un rechazo y «Intentar otra vez»: el pago 1 vence y su cancelación falla con `error` (null: se confirma). */
+  /**
+   * Un rechazo y «Intentar otra vez»: el pago 1 vence y su cancelación falla con `error` (null: se confirma). Con `error`, el
+   * pago 2 ya no se abre (R34); aquí se le pone su cobro a mano, como el de una compra de antes de ese arreglo: las defensas
+   * con los dos cobros vivos siguen probándose.
+   */
   async function rechazadaYReintentada(error: Error | null) {
     const pasarela = nuevoConductorFalso();
     const antes = new Date(now.getTime() - 2 * MIN);
@@ -814,7 +820,11 @@ describe('empezarCompra: la anterior con un pago vencido sin confirmar (revisió
     await db.update(payment).set({ failureCode: 'fondos' }).where(eq(payment.id, p1));
     await intentoDePrueba(db, { paymentId: p1, studentId: ana, failureCode: 'fondos', createdAt: antes });
     if (error) pasarela.cancelarCobro.mockRejectedValueOnce(error);
-    expect(await reintentarCobro(db, ana, vieja.saleId, new Date(now.getTime() - MIN), { conductor: pasarela })).toEqual({ abierta: true });
+    pasarela.consultarCobro.mockResolvedValueOnce(cobroEs({ estado: 'pendiente', referencia: 'ch_1', codigoFallo: 'fondos' }));
+    expect(await reintentarCobro(db, ana, vieja.saleId, new Date(now.getTime() - MIN), { conductor: pasarela })).toEqual({ abierta: error === null });
+    expect(pasarela.crearCobro).toHaveBeenCalledTimes(error ? 0 : 1);
+    if (error) await db.update(payment).set({ providerRef: 'ch_2' }).where(and(eq(payment.saleId, vieja.saleId), eq(payment.status, 'pendiente')));
+    pasarela.consultarCobro.mockClear();
     const p2 = (await pagosDe(vieja.saleId)).find((x) => x.status === 'pendiente')!;
     return { pasarela, vieja, p1, p2 };
   }
@@ -938,7 +948,7 @@ describe('empezarCompra: la anterior con un pago vencido sin confirmar (revisió
   // «Intentar otra vez» a la vez). La transacción lo ve, repite el paso 1, pregunta por él y no cancela.
   it('el pago vencido pasa a sin confirmar después del paso 1: se repite, se pregunta por él y sale confirmando', async () => {
     const { pasarela, vieja, p1 } = await rechazadaYReintentada(null);
-    expect((await pagosDe(vieja.saleId)).find((x) => x.id === p1)).toMatchObject({ status: 'vencido', gatewayState: null });
+    expect((await pagosDe(vieja.saleId)).find((x) => x.id === p1)).toMatchObject({ status: 'vencido', gatewayState: 'rechazado' });
     pasarela.consultarCobro.mockImplementation(async (q) => {
       if (q.pagoId === p1) return cobroEs({ estado: 'en_proceso', referencia: 'ch_1' });
       await db.update(payment).set({ gatewayState: 'sin_respuesta' }).where(eq(payment.id, p1));
@@ -1136,7 +1146,7 @@ describe('empezarCompra: el pago que vence queda marcado hasta que su cancelaci�
     const s1 = await compraDePrueba(db, { studentId: ana, typeKey: '3', now: new Date(now.getTime() - MIN), pendiente: { referencia: 'ch_s1' } });
     estado.cancelarLanza = true; // `cancelarCobroDe` no llega a la pasarela ni anota nada
     const s2 = await pedido('12');
-    expect((await empezarCompra(db, ana, s2, now, { conductor: sinPagar() })).ok).toBe(true);
+    expect(await empezarCompra(db, ana, s2, now, { conductor: sinPagar() })).toEqual({ ok: false, motivo: 'confirmando', saleId: s1.saleId });
     expect(await pagosDe(s1.saleId)).toEqual([expect.objectContaining({ status: 'vencido', gatewayState: 'sin_respuesta' })]);
     estado.cancelarLanza = false;
     expect(await empezarCompra(db, ana, await pedido('ilimitado'), now, { conductor: mudo() })).toEqual({ ok: false, motivo: 'confirmando', saleId: s1.saleId });
@@ -1160,6 +1170,7 @@ describe('empezarCompra: el pago que vence queda marcado hasta que su cancelaci�
     const c = await compraDePrueba(db, { studentId: ana, typeKey: '12', now, pendiente: { referencia: 'ch_ana' } });
     await db.update(payment).set({ failureCode: 'fondos' }).where(eq(payment.id, c.paymentId!));
     await intentoDePrueba(db, { paymentId: c.paymentId!, studentId: ana, failureCode: 'fondos', createdAt: now });
+    pasarela.consultarCobro.mockResolvedValue(cobroEs({ estado: 'pendiente', referencia: 'ch_ana', codigoFallo: 'fondos' }));
     let marcaDurante: string | null | undefined;
     pasarela.cancelarCobro.mockImplementationOnce(async () => {
       marcaDurante = (await db.select().from(payment).where(eq(payment.id, c.paymentId!)))[0].gatewayState;
@@ -1167,7 +1178,7 @@ describe('empezarCompra: el pago que vence queda marcado hasta que su cancelaci�
     });
     expect(await reintentarCobro(db, ana, c.saleId, now, { conductor: pasarela })).toEqual({ abierta: true });
     expect(marcaDurante).toBe('sin_respuesta');
-    expect((await db.select().from(payment).where(eq(payment.id, c.paymentId!)))[0]).toMatchObject({ status: 'vencido', gatewayState: null });
+    expect((await db.select().from(payment).where(eq(payment.id, c.paymentId!)))[0]).toMatchObject({ status: 'vencido', gatewayState: 'rechazado' });
   });
 
   it('«Intentar otra vez» y la cancelación no vuelve (el proceso muere): el anterior queda marcado y otra compra dice confirmando', async () => {
@@ -1175,8 +1186,10 @@ describe('empezarCompra: el pago que vence queda marcado hasta que su cancelaci�
     const c = await compraDePrueba(db, { studentId: ana, typeKey: '12', now, pendiente: { referencia: 'ch_ana' } });
     await db.update(payment).set({ failureCode: 'fondos' }).where(eq(payment.id, c.paymentId!));
     await intentoDePrueba(db, { paymentId: c.paymentId!, studentId: ana, failureCode: 'fondos', createdAt: now });
+    pasarela.consultarCobro.mockResolvedValue(cobroEs({ estado: 'pendiente', referencia: 'ch_ana', codigoFallo: 'fondos' }));
     estado.cancelarLanza = true;
-    expect(await reintentarCobro(db, ana, c.saleId, now, { conductor: pasarela })).toEqual({ abierta: true });
+    expect(await reintentarCobro(db, ana, c.saleId, now, { conductor: pasarela })).toEqual({ abierta: false });
+    expect(pasarela.crearCobro).not.toHaveBeenCalled();
     estado.cancelarLanza = false;
     expect((await db.select().from(payment).where(eq(payment.id, c.paymentId!)))[0]).toMatchObject({ status: 'vencido', gatewayState: 'sin_respuesta' });
     expect(await empezarCompra(db, ana, await pedido('ilimitado'), now, { conductor: mudo() })).toEqual({ ok: false, motivo: 'confirmando', saleId: c.saleId });
@@ -1241,6 +1254,7 @@ describe('reintentarCobro (spec 3b §3, paso 3; §4 «No pasó»)', () => {
 
   it('rechazado con una pasarela que no reintenta en el mismo cobro: pago nuevo, y el cobro anterior se cancela', async () => {
     const pasarela = nuevoConductorFalso();
+    pasarela.consultarCobro.mockResolvedValue(cobroEs({ estado: 'pendiente', referencia: 'ch_ana', codigoFallo: 'fondos' }));
     const c = await compraDePrueba(db, { studentId: ana, typeKey: '12', now, pendiente: { referencia: 'ch_ana' } });
     await db.update(payment).set({ failureCode: 'fondos' }).where(eq(payment.id, c.paymentId!));
     await intentoDePrueba(db, { paymentId: c.paymentId!, studentId: ana, failureCode: 'fondos', createdAt: now });
@@ -1249,15 +1263,17 @@ describe('reintentarCobro (spec 3b §3, paso 3; §4 «No pasó»)', () => {
     expect(pasarela.cancelarCobro).toHaveBeenCalledWith('ch_ana');
   });
 
-  it('si cancelar el cobro anterior lanza: el pago nuevo sigue guardado y abierto, y reintentarCobro no lanza', async () => {
+  // R34: el pago nuevo queda guardado, pero su cobro no se pide mientras no se sepa del anterior.
+  it('si cancelar el cobro anterior lanza: el pago nuevo sigue guardado, sin abrir, y reintentarCobro no lanza', async () => {
     const pasarela = nuevoConductorFalso();
+    pasarela.consultarCobro.mockResolvedValue(cobroEs({ estado: 'pendiente', referencia: 'ch_ana', codigoFallo: 'fondos' }));
     const c = await compraDePrueba(db, { studentId: ana, typeKey: '12', now, pendiente: { referencia: 'ch_ana' } });
     await db.update(payment).set({ failureCode: 'fondos' }).where(eq(payment.id, c.paymentId!));
     await intentoDePrueba(db, { paymentId: c.paymentId!, studentId: ana, failureCode: 'fondos', createdAt: now });
     estado.cancelarLanza = true;
-    expect(await reintentarCobro(db, ana, c.saleId, now, { conductor: pasarela })).toEqual({ abierta: true });
+    expect(await reintentarCobro(db, ana, c.saleId, now, { conductor: pasarela })).toEqual({ abierta: false });
     expect((await pagosDe(c.saleId)).map((x) => x.status).sort()).toEqual(['pendiente', 'vencido']);
-    expect(pasarela.crearCobro).toHaveBeenCalledTimes(1);
+    expect(pasarela.crearCobro).not.toHaveBeenCalled();
   });
 
   it('con 5 rechazos en la última hora: null (caso 43)', async () => {

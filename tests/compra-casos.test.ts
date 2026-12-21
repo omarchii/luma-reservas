@@ -291,12 +291,16 @@ describe('una falla que no es guarda deshace toda la entrega (revisión de N1, s
 });
 
 describe('cadenas de K2 (revisiones de K2)', () => {
-  /** Ana rechazada y con «Intentar otra vez» cuya cancelación la pasarela no confirmó: el pago 1 vencido y marcado, el 2 pendiente. */
+  /** Ana rechazada y con «Intentar otra vez» cuya cancelación la pasarela no confirmó: el pago 1 vencido y marcado, el 2 pendiente.
+   *  El 2 ya no se abre solo (R34): su cobro se pone a mano, como el de una compra de antes de ese arreglo. */
   async function rechazadaYReintentada() {
     const c = await compra();
     expect(await recibir(avisoDe({ tipo: 'cobro.rechazado', referencia: c.referencia, pagoId: c.paymentId, codigoFallo: 'fondos' }), { now: min(1) })).toEqual({ status: 200 });
     pasarela.cancelarCobro.mockResolvedValueOnce(false);
-    expect(await reintentarCobro(db, ana, c.saleId, min(1), { conductor: pasarela })).toEqual({ abierta: true });
+    pasarela.consultarCobro.mockResolvedValueOnce(cobroEs({ estado: 'pendiente', referencia: c.referencia, codigoFallo: 'fondos' }));
+    expect(await reintentarCobro(db, ana, c.saleId, min(1), { conductor: pasarela })).toEqual({ abierta: false });
+    expect(pasarela.crearCobro).not.toHaveBeenCalled();
+    await db.update(payment).set({ providerRef: 'ch_segundo' }).where(and(eq(payment.saleId, c.saleId), eq(payment.status, 'pendiente')));
     expect(await pagoDe(c.paymentId)).toMatchObject({ status: 'vencido', gatewayState: 'sin_respuesta' });
     const segundo = (await pagosDe(c.saleId)).find((x) => x.id !== c.paymentId)!;
     expect(segundo).toMatchObject({ status: 'pendiente', providerRef: expect.any(String) });
@@ -447,9 +451,11 @@ describe('lo que pidió la revisión de Q2', () => {
     async function anteriorCancelada() {
       const a = await compraDePrueba(db, { studentId: ana, now: NOW, pendiente: { referencia: 'ch_a' } });
       pasarelaDice(() => undefined);
-      pasarela.cancelarCobro.mockRejectedValueOnce(new CobroEnProcesoError('ch_a'));
+      pasarela.cancelarCobro.mockRejectedValue(new CobroEnProcesoError('ch_a'));
       const p = await pedido('3');
-      expect(await empezarCompra(db, ana, p, min(1), { conductor: pasarela })).toMatchObject({ ok: true, saleId: p.ventaId });
+      // R34: la nueva queda guardada sin abrir su cobro; la lleva a la que se confirma.
+      expect(await empezarCompra(db, ana, p, min(1), { conductor: pasarela })).toEqual({ ok: false, motivo: 'confirmando', saleId: a.saleId });
+      expect(pasarela.crearCobro).not.toHaveBeenCalled();
       expect(await ventaDe(a.saleId)).toMatchObject({ status: 'cancelada' });
       // El pago no se da por cancelado: queda marcado para `seguimiento`, y la compra se ve «confirmando».
       expect(await pagoDe(a.paymentId)).toMatchObject({ status: 'vencido', gatewayState: 'en_proceso' });

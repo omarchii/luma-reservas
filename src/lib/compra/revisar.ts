@@ -27,7 +27,8 @@ const SIN_RESOLVER: ReadonlySet<string> = new Set(['en_proceso', 'sin_respuesta'
  * turno. Sin referencia, solo un vencido en el aire ya fuera del seguimiento (T10).
  */
 function tocaPreguntar(ventaStatus: string, pago: Pago, sinSeguimiento: boolean): boolean {
-  if (ventaStatus === 'abierta') return !!pago.providerRef && pago.status === 'pendiente';
+  // Abierta: el pendiente con su cobro, o uno anterior sin confirmar (R35), también sin referencia (se busca por su id).
+  if (ventaStatus === 'abierta') return pago.status === 'pendiente' ? !!pago.providerRef : pago.status === 'vencido' && SIN_RESOLVER.has(pago.gatewayState ?? '');
   if (ventaStatus === 'vencida' || ventaStatus === 'cancelada') {
     return pago.status === 'vencido' && SIN_RESOLVER.has(pago.gatewayState ?? '') && (!!pago.providerRef || sinSeguimiento);
   }
@@ -35,12 +36,22 @@ function tocaPreguntar(ventaStatus: string, pago: Pago, sinSeguimiento: boolean)
 }
 
 /**
- * El pago por el que se pregunta. Abierta: el último. Cerrada: uno suyo `vencido` en el aire con su cobro (cualquiera, no
+ * El pago por el que se pregunta. Abierta: el que lleva más sin consultarse entre el pendiente con su cobro y los vencidos en
+ * el aire (R35: con uno dice «Confirmando», y sin preguntar por él se quedaría así); sin ninguno, el último. Cerrada: uno suyo `vencido` en el aire con su cobro (cualquiera, no
  * solo el último; Fable 3, IMPORTANTE 2 de F1), el que lleva más sin consultarse (el nunca consultado primero, como
  * `seguimiento`); si no hay ninguno, el último, que entonces no toca preguntar. Con un solo pago, el de siempre. Pasado el
  * seguimiento, también uno sin referencia (T10).
  */
 async function pagoPorRevisar(db: Db, saleId: string, ventaStatus: string, sinSeguimiento: boolean): Promise<Pago | undefined> {
+  if (ventaStatus === 'abierta') {
+    const [toca] = await db
+      .select()
+      .from(payment)
+      .where(and(eq(payment.saleId, saleId), isNotNull(payment.provider), or(vencidoEnElAire(), and(eq(payment.status, 'pendiente'), isNotNull(payment.providerRef)))))
+      .orderBy(sql`${payment.checkedAt} asc nulls first`, sql`(${payment.status} = 'pendiente') desc`, desc(payment.createdAt), desc(payment.id))
+      .limit(1);
+    if (toca) return toca;
+  }
   if (ventaStatus === 'vencida' || ventaStatus === 'cancelada') {
     const [enElAire] = await db
       .select()
@@ -52,6 +63,15 @@ async function pagoPorRevisar(db: Db, saleId: string, ventaStatus: string, sinSe
   }
   const [ultimo] = await db.select().from(payment).where(eq(payment.saleId, saleId)).orderBy(desc(payment.createdAt), desc(payment.id)).limit(1);
   return ultimo;
+}
+
+async function pendienteConCobro(db: Db, saleId: string): Promise<boolean> {
+  const [p] = await db
+    .select({ id: payment.id })
+    .from(payment)
+    .where(and(eq(payment.saleId, saleId), eq(payment.status, 'pendiente'), isNotNull(payment.providerRef)))
+    .limit(1);
+  return !!p;
 }
 
 /**
@@ -117,10 +137,11 @@ export async function revisarCompra(
   // pedirse antes del cero y la alumna pagar después. Sin turno no se cierra: lo cierra el reloj (N2) o la siguiente revisión.
   // Como `lugares` (decisión 17; Fable 5, F1): un pago anterior de esta venta `vencido` y marcado en proceso o sin respuesta
   // puede entrar todavía, así que con él también espera los 2 minutos, aunque el último diga no pagado.
+  // Si se preguntó por un vencido y el pendiente también tiene su cobro (R35), falta su respuesta: no se cierra en esta vuelta.
   const lugar = await lugarDeVenta(db, saleId);
   if (consulta && consulta.tipo !== 'pagado' && lugar?.status === 'apartado' && lugar.expiresAt <= now) {
     const enGracia = now.getTime() < lugar.expiresAt.getTime() + ESPERA_LUGAR_MS;
-    const espera = enGracia && (SIN_RESOLVER.has(consulta.tipo) || (await tieneVencidoEnElAire(db, saleId)));
+    const espera = (enGracia && (SIN_RESOLVER.has(consulta.tipo) || (await tieneVencidoEnElAire(db, saleId)))) || (pago?.status === 'vencido' && (await pendienteConCobro(db, saleId)));
     if (!espera) {
       // Clase y luego alumna (spec 3 §9): ofrecerlo a la fila necesita la clase bloqueada. Si otro ya lo cerró, no hace nada.
       await inBookingTx(db, async (tx) => {

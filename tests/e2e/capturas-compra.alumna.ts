@@ -416,7 +416,7 @@ test.describe('Pago', () => {
   });
   estado('Pago: el estudio canceló su clase (o-tiempo, pcancelo)', 'porPagarClaseCancelada', 'pago-perdio-cancelada', 'por_pagar_sin_lugar', DOS);
   estado('Pago: el estudio cambió la hora (o-tiempo, pmovio)', 'porPagarClaseMovida', 'pago-perdio-movida', 'por_pagar_sin_lugar', DOS);
-  estado('Pago: su lugar salió de uso (o-tiempo, pfuera)', 'porPagarReformerFuera', 'pago-perdio-reformer', 'por_pagar_sin_lugar', DOS);
+  estado('Pago: su lugar se cedió y la clase se llenó (o-tiempo, pfuera con «La clase se llenó…», R38)', 'porPagarReformerFuera', 'pago-perdio-reformer', 'por_pagar_sin_lugar', DOS);
   estado('Pago: con una oferta viva (o-tiempo, oferta)', 'porPagarConOferta', 'pago-con-oferta', 'por_pagar_sin_lugar', DOS, {
     // Como en el dibujo: con su oferta viva empieza la compra de esa clase. La de la siembra es de antes y dice que perdió su
     // lugar, y con el mismo paquete «Continuar» la devuelve; por eso pasa por otro paquete, que la cancela, y regresa al de 12.

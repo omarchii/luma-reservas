@@ -43,6 +43,9 @@ const CH = 'text-sm leading-[1.45] text-(--a-txt2)';
 
 type Estado = { texto: string | null; vivo: boolean; extra: { texto: string; aviso: boolean } | null };
 
+/** Lo cobrado de más ya se le devolvió entero: ya no se le promete (F1). */
+const todoDevuelto = (r: ReciboEnLista) => r.devueltoCents > 0 && r.devueltoCents >= r.deMasCents;
+
 /** Cómo está, en dos palabras, y su renglón de más (DIBUJO-p, puntos 1 a 3; DIBUJO-r, puntos 5 y 6). */
 function estadoDe(r: ReciboEnLista): Estado {
   const devuelto = r.devueltoCents > 0 ? { texto: RECIBOS.renglon.devuelto(r.devueltoCents), aviso: false } : null;
@@ -61,7 +64,7 @@ function estadoDe(r: ReciboEnLista): Estado {
     case 'sin_entregar':
       return { texto: RECIBOS.estado.pagado, vivo: false, extra: { texto: RECIBOS.renglon.sinEntregar, aviso: true } };
     case 'cobrado_de_mas':
-      return { texto: RECIBOS.estado.cobrado_de_mas, vivo: true, extra: { texto: RECIBOS.renglon.teLoDevolvemos, aviso: true } };
+      return { texto: RECIBOS.estado.cobrado_de_mas, vivo: true, extra: todoDevuelto(r) ? devuelto : { texto: RECIBOS.renglon.teLoDevolvemos, aviso: true } };
     case 'confirmando':
       return { texto: null, vivo: false, extra: null };
   }
@@ -111,7 +114,7 @@ function Fila({ r }: { r: ReciboEnLista }) {
   );
   if (r.estado === 'cobrado_de_mas') {
     return (
-      <FilaACompra saleId={r.saleId} aria={RECIBOS.filaDeMasAria(r.paquete, fecha, r.totalCents)} className={FILA}>
+      <FilaACompra saleId={r.saleId} aria={RECIBOS.filaDeMasAria(r.paquete, fecha, r.totalCents, todoDevuelto(r) ? r.devueltoCents : null)} className={FILA}>
         {contenido}
       </FilaACompra>
     );

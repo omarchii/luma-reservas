@@ -88,12 +88,12 @@ export async function recibosDeAlumna(db: DbOrTx, studentId: string, now: Date):
       const cerrada = v.status === 'vencida' || v.status === 'cancelada';
       // La cobrada de más (R15) no tiene recibo y no se va a las 25 horas: se queda en la lista, en su fecha (DIBUJO-r).
       if (now.getTime() - v.createdAt.getTime() > VENTA_CONFIRMANDO_MS && !(cerrada && deMasCents > 0)) continue;
-      // `estadoDeCompra` (G2) mira el último pago de la venta y, cerrada, también un pago anterior vencido en el aire
-      // (`pagoEnElAire`, como `leer.ts`; F1) y lo cobrado de más (`pagadoDeMasCents`, R15); para saber si se está
+      // `estadoDeCompra` (G2) mira el último pago de la venta y también un pago anterior vencido en el aire
+      // (`pagoEnElAire`, abierta o cerrada, como `leer.ts`; F1 y R35) y lo cobrado de más (`pagadoDeMasCents`, R15); para saber si se está
       // confirmando o se cobró de más no hacen falta el lugar, la fila ni los rechazos (los dos van antes en la tabla).
       const ultimo = [...deLaVenta].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0] ?? null;
       const pagoEnElAire =
-        cerrada && deLaVenta.some((p) => p.status === 'vencido' && (p.gatewayState === 'en_proceso' || p.gatewayState === 'sin_respuesta'));
+        (cerrada || v.status === 'abierta') && deLaVenta.some((p) => p.status === 'vencido' && (p.gatewayState === 'en_proceso' || p.gatewayState === 'sin_respuesta'));
       const vista = estadoDeCompra(
         {
           venta: { status: v.status, classId: v.classId, paidAt: v.paidAt },

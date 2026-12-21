@@ -72,7 +72,7 @@ describe('«Atrás» desde la compra devuelve la página tal cual (bfcache)', ()
 });
 
 describe('El reloj del aviso chico (R31)', () => {
-  it('en computadora solo el tiempo, junto a «Tu lugar está apartado»; en celular y tableta, completo', async () => {
+  it('junto a «Tu lugar está apartado», en computadora solo el tiempo; en celular y tableta, «Te quedan 6:12» (R37)', async () => {
     const c = montar(() => ApartadoFlota({ pagando: { ...MIO, saleId: 'v3' }, ahora: AHORA }));
     ((c.arbol as Elemento).props.ref as { current: unknown }).current = { checkVisibility: () => true };
     await vi.advanceTimersByTimeAsync(600);
@@ -83,7 +83,7 @@ describe('El reloj del aviso chico (R31)', () => {
       if (e.type === RelojApartado) relojes.push(`${String(e.props.className).includes('max-lg:hidden') ? 'compu' : 'celular'}: ${e.props.forma ?? 'completo'}`);
       return false;
     });
-    expect(relojes).toEqual(['celular: completo', 'compu: numero']);
+    expect(relojes).toEqual(['celular: te-quedan', 'compu: numero']);
     c.quitar();
   });
 });

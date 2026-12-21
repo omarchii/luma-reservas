@@ -175,7 +175,7 @@ describe('Pago: «Empezar otra vez» en la compra cerrada', () => {
     ({
       compra: {
         saleId: 'v1',
-        vista: { estado: 'cerrada', motivoRechazo: null, porQuePerdio: null, lugarHasta: null, revisandoLugar: false, claseDespues: null, devolverCents: null },
+        vista: { estado: 'cerrada', motivoRechazo: null, porQuePerdio: null, lugarHasta: null, revisandoLugar: false, claseDespues: null, devolverCents: null, devueltoCents: null },
         paquete: { name: '12 clases', classes: 12, validityDays: 30 },
         totalCents: 210_000,
         empiezaEnFila: false,

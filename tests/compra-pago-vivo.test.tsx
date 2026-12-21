@@ -26,7 +26,7 @@ const PAGO_1 = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const PAGO_2 = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const compra = (estado: EstadoCompra, x: Partial<CompraParaAlumna> = {}, v: Partial<VistaCompra> = {}): CompraParaAlumna => ({
   saleId: '11111111-1111-4111-8111-111111111111',
-  vista: { estado, motivoRechazo: estado === 'no_paso' ? 'fondos' : null, porQuePerdio: null, lugarHasta: null, revisandoLugar: false, claseDespues: null, devolverCents: null, ...v },
+  vista: { estado, motivoRechazo: estado === 'no_paso' ? 'fondos' : null, porQuePerdio: null, lugarHasta: null, revisandoLugar: false, claseDespues: null, devolverCents: null, devueltoCents: null, ...v },
   paquete: { name: '12 clases', classes: 12, validityDays: 30 },
   totalCents: 210_000,
   empiezaEnFila: false,
@@ -569,13 +569,17 @@ describe('Una consulta que nunca contesta no detiene todo (tercera vuelta, 2)', 
     await pasa(2 * CONSULTA_TOPE_MS + 5_000);
     expect(recargar).toHaveBeenCalledTimes(1);
   });
-  it('por pagar, sin pago mandado: no recarga ni dice «Sin internet.», y «Revisar» vuelve a preguntar', async () => {
-    revisa.mockImplementationOnce(nunca).mockResolvedValue(bien(compra('pagada_sin_clase')));
+  it('por pagar, sin pago mandado: no recarga ni dice «Sin internet.», no forma otra detrás y, cuando la colgada contesta, vuelve a preguntar', async () => {
+    let contesta!: (v: unknown) => void;
+    revisa.mockImplementationOnce(() => new Promise((r) => (contesta = r as (v: unknown) => void)) as never).mockResolvedValue(bien(compra('pagada_sin_clase')));
     const p = abre(conPieza());
     await pasa(15_000 + CONSULTA_TOPE_MS);
     expect(recargar).not.toHaveBeenCalled();
     expect(p.sinInternet()).toBe(false);
     expect(p.pieza()).not.toBeNull();
+    await pasa(60_000);
+    expect(revisa).toHaveBeenCalledTimes(1);
+    contesta(bien(conPieza()));
     await pasa(15_000);
     expect(revisa).toHaveBeenCalledTimes(2);
     expect(recargar).toHaveBeenCalledTimes(1);

@@ -7,6 +7,7 @@ import { useEffect, useId, useRef, useState, useTransition } from 'react';
 import { reservarAction } from '@/app/alumna/_acciones/horario';
 import { AButton, aButton } from '@/components/alumna/button';
 import { ASinInternet } from '@/components/alumna/button-error';
+import { enVueloDe } from '@/components/alumna/compra/tope-accion';
 import { useRecargarAlVolver } from '@/components/alumna/compra/use-recargar-al-volver';
 import { ET } from '@/components/alumna/et';
 import { CoachAvatar } from '@/components/alumna/coach-avatar';
@@ -61,7 +62,7 @@ export function useReservar(clase: Clase) {
     setOffline(false);
     setTomado(false);
     startTransition(async () => {
-      const r = await reservarAction({ classId: clase.id, reformerId: chosen }).catch(() => ({ ok: false as const, message: ALUMNA_NETWORK_ERROR, offline: true }));
+      const r = await enVueloDe(reservarAction({ classId: clase.id, reformerId: chosen })).catch(() => ({ ok: false as const, message: ALUMNA_NETWORK_ERROR, offline: true }));
       if (!r.ok) {
         if ('offline' in r) setOffline(true);
         else {

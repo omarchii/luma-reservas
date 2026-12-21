@@ -48,10 +48,11 @@ export function ApartadoFlota({ pagando, ahora }: { pagando: MiLugarEnPago | nul
           onFin={() => setVez(null)}
           aviso={{
             titulo: t.titulo,
-            // En computadora va junto a «Tu lugar está apartado»: solo el tiempo (R31).
+            // Va junto a «Tu lugar está apartado» y no repite la palabra: «Te quedan 6:12» (R37); en computadora, solo el
+            // tiempo (R31).
             cuando: (
               <>
-                <RelojApartado hasta={pagando.hasta} ahora={ahora} className="whitespace-normal lg:hidden" />
+                <RelojApartado hasta={pagando.hasta} ahora={ahora} forma="te-quedan" className="whitespace-normal lg:hidden" />
                 <RelojApartado hasta={pagando.hasta} ahora={ahora} forma="numero" className="max-lg:hidden" />
               </>
             ),

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState, useTransition, type ReactNode } from 'react';
 import { anotarmeAction, salirDeListaAction } from '@/app/alumna/_acciones/espera';
+import { enVueloDe } from '@/components/alumna/compra/tope-accion';
 import { AButton, aButton } from '@/components/alumna/button';
 import { AButtonError } from '@/components/alumna/button-error';
 import { CoachAvatar } from '@/components/alumna/coach-avatar';
@@ -57,7 +58,7 @@ function useLista(espera: Espera, clase: Clase, coach: string | null) {
     setAccion('anotar');
     start(async () => {
       // Sin internet la acción no llega: el texto del dibujo (lectura 30). Si el servidor contestó un error, el suyo.
-      const r = await anotarmeAction({ classId: clase.id }).catch(() => null);
+      const r = await enVueloDe(anotarmeAction({ classId: clase.id })).catch(() => null);
       if (!r) return setError({ en: 'anotar', texto: ERROR_ANOTAR });
       if (!r.ok) return setError({ en: 'anotar', texto: r.message });
       // Con lugar libre, Elegir lugar (lectura 25); si no, «Ya estás en la lista.» (lectura 21). Con su filtro (lectura 33).
@@ -71,7 +72,7 @@ function useLista(espera: Espera, clase: Clase, coach: string | null) {
     setError(null);
     setAccion('salir');
     start(async () => {
-      const r = await salirDeListaAction({ entryId }).catch(() => null);
+      const r = await enVueloDe(salirDeListaAction({ entryId })).catch(() => null);
       if (!r) return setError({ en: 'salir', texto: ERROR_SALIR });
       if (!r.ok) return setError({ en: 'salir', texto: r.message });
       if (r.data.kind === 'ya_tomado') return setError({ en: 'salir', texto: YA_TOMADO_LISTA });

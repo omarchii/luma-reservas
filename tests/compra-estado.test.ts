@@ -106,7 +106,7 @@ const CASOS: [string, EntradaEstado, Partial<VistaCompra>][] = [
   ['cancelada con un pago anterior en el aire y el último rechazado', { ...cerrada('cancelada', { gatewayState: 'rechazado', failureCode: 'fondos' }), pagoEnElAire: true }, { estado: 'confirmando' }],
   ['vencida sin ningún pago en el aire: cerrada', { ...cerrada('vencida', { gatewayState: 'no_pagado' }), pagoEnElAire: false }, { estado: 'cerrada' }],
   // Abierta: su pago de ahora se puede pagar y el lugar ya espera por el anterior (decisión 17); la spec 3b §6.6 habla de la cerrada.
-  ['abierta con un pago anterior en el aire: sigue por pagar', base({ pagoEnElAire: true }), { estado: 'por_pagar_sin_lugar' }],
+  ['abierta con un pago anterior en el aire: confirmando, sin «Pagar» (R35)', base({ pagoEnElAire: true }), { estado: 'confirmando' }],
   ['pagada con un pago anterior en el aire: pagada', pagada({ pagoEnElAire: true, lugar: lugar('usado') }), { estado: 'pagada_con_reserva' }],
   ['por pagar sin clase', base(),{ estado: 'por_pagar_sin_lugar', porQuePerdio: null, lugarHasta: null, revisandoLugar: false, claseDespues: null, motivoRechazo: null }],
   // T12 (R15 del plan; DIBUJO-r): la venta cancelada al empezar otra cuyo pago sí se cobró queda cancelada, con ese pago
@@ -119,6 +119,8 @@ const CASOS: [string, EntradaEstado, Partial<VistaCompra>][] = [
   ['cancelada con dos pagos de más: devuelve la suma', { ...cerrada('cancelada', { status: 'pagado' }), pagadoDeMasCents: 420_000 }, { estado: 'cobrada_de_mas', devolverCents: 420_000 }],
   // Hoy `aplicar.ts` entrega el pago tardío de una vencida (no la marca de más); si alguna vez la marcara, tampoco diría «no se te cobró».
   ['vencida con un pago de más (hoy no pasa): cobrada de más', { ...cerrada('vencida', { status: 'pagado' }), pagadoDeMasCents: 210_000 }, { estado: 'cobrada_de_mas' }],
+  ['cancelada de más con una parte devuelta: lo que falta', { ...cerrada('cancelada', { status: 'pagado' }), pagadoDeMasCents: 210_000, devueltoDeMasCents: 60_000 }, { estado: 'cobrada_de_mas', devolverCents: 150_000, devueltoCents: null }],
+  ['cancelada de más y ya devuelta: no promete devolver', { ...cerrada('cancelada', { status: 'pagado' }), pagadoDeMasCents: 210_000, devueltoDeMasCents: 210_000 }, { estado: 'cobrada_de_mas', devolverCents: null, devueltoCents: 210_000 }],
   ['cancelada sin pago cobrado: cerrada, como siempre', { ...cerrada('cancelada', { gatewayState: 'no_pagado' }), pagadoDeMasCents: 0 }, { estado: 'cerrada', devolverCents: null }],
   // Anulada (B2: venta ya pagada y anulada que recibe otro pago): sigue `anulada`, que lleva a su recibo; el renglón de
   // apoyo de la parte r («Ya tenías tu paquete con tu otra compra») no es cierto ahí.
@@ -148,6 +150,7 @@ describe('estadoDeCompra (spec 3b §4)', () => {
       revisandoLugar: false,
       claseDespues: 'reservar',
       devolverCents: null,
+      devueltoCents: null,
     });
     expect(estadoDeCompra({ ...cerrada('cancelada', { status: 'pagado' }), pagadoDeMasCents: 210_000 }, NOW)).toEqual({
       estado: 'cobrada_de_mas',
@@ -157,6 +160,7 @@ describe('estadoDeCompra (spec 3b §4)', () => {
       revisandoLugar: false,
       claseDespues: null,
       devolverCents: 210_000,
+      devueltoCents: null,
     });
     expect(estadoDeCompra(conClase({ lugar: lugar('apartado') }), NOW).claseDespues).toBeNull();
   });
