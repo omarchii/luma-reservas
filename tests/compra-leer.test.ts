@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { booking, classSession, payment, paymentHold, waitlistEntry } from '@/db/schema';
+import { booking, classSession, payment, paymentHold, refund, waitlistEntry } from '@/db/schema';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
 import { grantPackage } from '@/lib/booking/packages';
@@ -10,7 +10,7 @@ import { compraParaAlumna } from '@/lib/compra/leer';
 import { SISTEMA, alumna, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { compraDePrueba, pagarCompraDePrueba } from './helpers/compra';
 import { createTestDb } from './helpers/db';
-import { pagoEnLineaPagadoDePrueba, rehacerDePrueba } from './helpers/dinero';
+import { pagoEnLineaPagadoDePrueba, reembolsoPasarelaDePrueba, rehacerDePrueba } from './helpers/dinero';
 import { intentoDePrueba } from './helpers/dinero-filas';
 import { nuevoConductorFalso } from './helpers/pagos-falso';
 
@@ -198,6 +198,16 @@ describe('compraParaAlumna: lo que enseña (spec 3b §4)', () => {
     await pagoEnLineaPagadoDePrueba(db, { paymentId: c.paymentId, excess: true, now: hace(20) });
     const vista = await compraParaAlumna(db, ana, c.saleId, now, { conductor: nuevoConductorFalso(), conPieza: true });
     expect(vista).toMatchObject({ vista: { estado: 'cobrada_de_mas', devolverCents: 210_000 }, totalCents: 210_000, paquete: { name: '12 clases' }, pantalla: null, lugar: null });
+  });
+
+  it('cobrada de más: la devolución pedida todavía no resta; hecha, ya no promete devolver (F1)', async () => {
+    const c = await compraDePrueba(db, { studentId: ana, typeKey: '12', now: hace(40), status: 'cancelada', pendiente: { referencia: 'ch_demas' } });
+    await pagoEnLineaPagadoDePrueba(db, { paymentId: c.paymentId, excess: true, now: hace(20) });
+    const vista = async () => (await compraParaAlumna(db, ana, c.saleId, now))?.vista;
+    const id = await reembolsoPasarelaDePrueba(db, { saleId: c.saleId, paymentId: c.paymentId, montoCents: c.totalCents, referencia: 're_1', now: hace(10) });
+    expect(await vista()).toMatchObject({ devolverCents: 210_000, devueltoCents: null });
+    await db.update(refund).set({ status: 'hecho', doneAt: hace(5) }).where(eq(refund.id, id));
+    expect(await vista()).toMatchObject({ estado: 'cobrada_de_mas', devolverCents: null, devueltoCents: 210_000 });
   });
 
   it('cancelada con un vencido en el aire y otro pago cobrado de más: cobrada de más, no «Confirmando»', async () => {

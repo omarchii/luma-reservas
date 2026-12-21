@@ -182,6 +182,7 @@ export function Pago(p: PagoProps) {
     hora: null,
     tarda,
     devolverCents: v.devolverCents,
+    devueltoCents: v.devueltoCents,
   });
   // `anulada` y los pagados no llegan aquí (la página): si llegaran, nada que pintar.
   if (!textos) return null;

@@ -80,6 +80,16 @@ describe('Pagos y recibos (P2)', () => {
     expect(h).toMatch(/<a href="\/compra\/conf" aria-label="Estamos confirmando/);
   });
 
+  it('cobrado de más: con una parte devuelta sigue «Te lo devolvemos.»; devuelto entero, «Te devolvimos $2,100.», sin aviso (F1)', () => {
+    const de = (devueltoCents: number) => html([fila({ saleId: 'mas', folio: null, estado: 'cobrado_de_mas', quedanClases: null, deMasCents: 210_000, devueltoCents })]);
+    expect(de(60_000)).toContain('Te lo devolvemos.');
+    const h = de(210_000);
+    expect(h).toContain('Te devolvimos $2,100.');
+    expect(h).not.toMatch(/te lo devolvemos/i);
+    expect(h).not.toContain('data-aviso="tierra"');
+    expect(h).toContain('Cobrado de más: te devolvimos $2,100. Ver mi compra');
+  });
+
   it('cobrado de más (DIBUJO-r): renglón de la lista, en carbón y «Te lo devolvemos.» en tierra; no dice «recibo» y abre su compra', () => {
     const h = html([fila({ saleId: 'b' }), fila({ saleId: 'mas', folio: null, estado: 'cobrado_de_mas', quedanClases: null, deMasCents: 210_000 })]);
     expect(vivo(h, 'Cobrado de más', 'si')).toBe(true);

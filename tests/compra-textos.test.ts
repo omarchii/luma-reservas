@@ -172,6 +172,9 @@ describe('cada estado de la compra (`EstadoCompra`)', () => {
     });
     expect(PAGO.deMas.titulo).toEqual({ antes: 'Este pago sí se', enfasis: 'cobró.', unido: true });
   });
+  it('cobrada de más ya devuelta (F1): «Te devolvimos $2,100.», el renglón de los recibos', () => {
+    expect(textosDeEstado('cobrada_de_mas', { ...D, devolverCents: null, devueltoCents: 210_000 })).toMatchObject({ lead: 'Te devolvimos $2,100.', boton: 'Ver mis pagos' });
+  });
   it('cobrada de más sin el monto: no se inventa, va sin renglón de apoyo', () => {
     expect(textosDeEstado('cobrada_de_mas', D)).toMatchObject({ lead: null, boton: 'Ver mis pagos' });
     expect(textosDeEstado('cobrada_de_mas', { ...D, devolverCents: null })).toMatchObject({ lead: null });

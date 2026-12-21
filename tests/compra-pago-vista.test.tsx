@@ -26,6 +26,7 @@ const vista = (x: Partial<VistaCompra>): VistaCompra => ({
   revisandoLugar: false,
   claseDespues: null,
   devolverCents: null,
+  devueltoCents: null,
   ...x,
 });
 const compra = (x: Partial<CompraParaAlumna> = {}, v: Partial<VistaCompra> = {}): CompraParaAlumna => ({

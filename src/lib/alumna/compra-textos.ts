@@ -326,6 +326,8 @@ export type DatosEstado = {
   tarda: boolean;
   /** Solo en 'cobrada_de_mas' (`VistaCompra.devolverCents`); sin él, su renglón de apoyo no sale (no se inventa el monto). */
   devolverCents?: number | null;
+  /** Ya devuelto todo (`VistaCompra.devueltoCents`): «Te devolvimos $2,100.», el renglón de Pagos y recibos. */
+  devueltoCents?: number | null;
 };
 
 /** Los textos de una pantalla de la compra: Pago (etiqueta, título, aviso y botón) o el resultado (más su recibo y la liga). */
@@ -369,7 +371,7 @@ export function textosDeEstado(estado: EstadoCompra, d: DatosEstado): TextosEsta
       return s({
         etiqueta: PAGO.deMas.etiqueta,
         titulo: PAGO.deMas.titulo,
-        lead: d.devolverCents ? PAGO.deMas.lead(d.devolverCents) : null,
+        lead: d.devolverCents ? PAGO.deMas.lead(d.devolverCents) : d.devueltoCents ? RECIBOS.renglon.devuelto(d.devueltoCents) : null,
         boton: PAGO.deMas.boton,
         liga: PAGO.deMas.liga,
         ligaAria: PAGO.deMas.ligaAria,
@@ -443,7 +445,8 @@ export const RECIBOS = {
   columnas: ['Paquete', 'Fecha', 'Cómo está', 'Total'],
   filaAria: (paquete: string, fecha: string, totalCents: number, estado: string) => `${paquete}, ${fecha}, ${formatMXN(totalCents)}. ${estado}. Ver recibo`,
   /** El renglón «Cobrado de más» (DIBUJO-r): no tiene recibo, abre su compra. */
-  filaDeMasAria: (paquete: string, fecha: string, totalCents: number) => `${paquete}, ${fecha}, ${formatMXN(totalCents)}. Cobrado de más: te lo devolvemos. Ver mi compra`,
+  /** `devueltoCents`: solo si ya se devolvió todo; entonces dice «te devolvimos $2,100». */
+  filaDeMasAria: (paquete: string, fecha: string, totalCents: number, devueltoCents: number | null = null) => `${paquete}, ${fecha}, ${formatMXN(totalCents)}. Cobrado de más: ${devueltoCents ? `te devolvimos ${formatMXN(devueltoCents)}` : 'te lo devolvemos'}. Ver mi compra`,
   /** Un pago confirmándose, arriba y aparte; abre su compra. */
   confirmando: {
     titulo: 'Confirmando tu pago',

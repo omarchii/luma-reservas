@@ -36,7 +36,7 @@ const CLASE = '22222222-2222-4222-8222-222222222222';
 const compra = (v: Partial<VistaCompra>, x: Partial<CompraParaAlumna> = {}): CompraParaAlumna => ({
   saleId: '11111111-1111-4111-8111-111111111111',
   pagoId: null,
-  vista: { estado: 'pagada_sin_clase', motivoRechazo: null, porQuePerdio: null, lugarHasta: null, revisandoLugar: false, claseDespues: null, devolverCents: null, ...v },
+  vista: { estado: 'pagada_sin_clase', motivoRechazo: null, porQuePerdio: null, lugarHasta: null, revisandoLugar: false, claseDespues: null, devolverCents: null, devueltoCents: null, ...v },
   paquete: { name: '12 clases', classes: 12, validityDays: 30 },
   totalCents: 210_000,
   empiezaEnFila: false,

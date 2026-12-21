@@ -1,6 +1,6 @@
 import { and, desc, eq, gt, inArray, sql } from 'drizzle-orm';
 import type { Db, DbOrTx } from '@/db';
-import { booking, classSession, payment, reformer, sale, saleLine, teamMember, waitlistEntry } from '@/db/schema';
+import { booking, classSession, payment, reformer, refund, sale, saleLine, teamMember, waitlistEntry } from '@/db/schema';
 import { HOLDING, freeReformers, loadPackages } from '@/lib/booking/core';
 import { bookingWindow, ultimoDeLaFila } from '@/lib/booking/decide';
 import { diasAbiertos } from '@/lib/booking/dias-abiertos';
@@ -127,6 +127,18 @@ async function pagadoDeMas(db: DbOrTx, saleId: string): Promise<number> {
   return Number(r?.suma ?? 0);
 }
 
+/**
+ * De lo cobrado de más, lo ya devuelto: las devoluciones `hecho` de la venta, como la lista de recibos. Solo se usa con la
+ * venta cerrada, donde todo lo pagado es de más. Una pedida o fallida todavía no cuenta.
+ */
+async function devueltoDeMas(db: DbOrTx, saleId: string): Promise<number> {
+  const [r] = await db
+    .select({ suma: sql<number>`coalesce(sum(${refund.amountCents}), 0)::int` })
+    .from(refund)
+    .where(and(eq(refund.saleId, saleId), eq(refund.status, 'hecho')));
+  return Number(r?.suma ?? 0);
+}
+
 const CON_PIEZA: ReadonlySet<EstadoCompra> = new Set(['por_pagar_con_lugar', 'por_pagar_sin_lugar', 'no_paso']);
 
 /** La pieza otra vez (decisión 5 del plan): solo con un pago pendiente y su cobro abierto. Si la pasarela no la da: null, y la compra se enseña igual. */
@@ -187,6 +199,7 @@ export async function compraParaAlumna(
       pagoEnElAire: ['abierta', 'vencida', 'cancelada'].includes(venta.status) && (await tieneVencidoEnElAire(db, venta.id)),
       // Lo cobrado de más (R15): solo pesa con la venta cerrada.
       pagadoDeMasCents: venta.status === 'vencida' || venta.status === 'cancelada' ? await pagadoDeMas(db, venta.id) : 0,
+      devueltoDeMasCents: venta.status === 'vencida' || venta.status === 'cancelada' ? await devueltoDeMas(db, venta.id) : 0,
     },
     now,
   );

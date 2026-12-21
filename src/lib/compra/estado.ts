@@ -61,6 +61,8 @@ export type EntradaEstado = {
    * «Confirmando» ni «No se te cobró nada». Solo se lee lo que ya quedó `pagado`: no supone ningún cobro.
    */
   pagadoDeMasCents?: number;
+  /** De eso, lo que ya se le devolvió (devoluciones `hecho` de esos pagos), en centavos; sin él 0. */
+  devueltoDeMasCents?: number;
 };
 
 /**
@@ -85,11 +87,13 @@ export type VistaCompra = {
   revisandoLugar: boolean;
   /** En 'pagada_clase_pendiente'. */
   claseDespues: 'reservar' | 'tomar_mi_lugar' | 'elegir_otra' | null;
-  /** Solo en 'cobrada_de_mas': lo cobrado de más (`pagadoDeMasCents`), «Te vamos a devolver $2,100.». */
+  /** Solo en 'cobrada_de_mas': lo que falta por devolver de lo cobrado de más, «Te vamos a devolver $2,100.»; null si nada. */
   devolverCents: number | null;
+  /** Solo en 'cobrada_de_mas' y ya devuelto todo: «Te devolvimos $2,100.». */
+  devueltoCents: number | null;
 };
 
-const VACIA: Omit<VistaCompra, 'estado'> = { motivoRechazo: null, porQuePerdio: null, lugarHasta: null, revisandoLugar: false, claseDespues: null, devolverCents: null };
+const VACIA: Omit<VistaCompra, 'estado'> = { motivoRechazo: null, porQuePerdio: null, lugarHasta: null, revisandoLugar: false, claseDespues: null, devolverCents: null, devueltoCents: null };
 
 type Lugar = NonNullable<EntradaEstado['lugar']>;
 
@@ -150,7 +154,10 @@ export function estadoDeCompra(e: EntradaEstado, now: Date): VistaCompra {
   // Llega así la cancelada (`a265222b`, rama del panel) y también la vencida cuando su pago tardío entra con otra compra en
   // línea ya pagada después (decisión M5 del usuario; la programa la rama del panel): ese pago se marca de más, no se entrega.
   const deMas = e.pagadoDeMasCents ?? 0;
-  if (cerrada && deMas > 0) return vista('cobrada_de_mas', { devolverCents: deMas });
+  if (cerrada && deMas > 0) {
+    const devuelto = e.devueltoDeMasCents ?? 0;
+    return vista('cobrada_de_mas', deMas > devuelto ? { devolverCents: deMas - devuelto } : { devueltoCents: devuelto });
+  }
   // Al volver de pagar, un `no_pagado` anotado antes no cuenta: con la pieza abierta, la consulta de cada 15 s anota
   // `no_pagado` (pendiente sin código) mientras ella todavía escribe la tarjeta. Si al volver se creyera, la pantalla
   // diría «Por pagar» justo cuando acaba de pagar: se trata como `sin_respuesta` (revisión aparte de G2). Sin volver de

@@ -119,6 +119,8 @@ const CASOS: [string, EntradaEstado, Partial<VistaCompra>][] = [
   ['cancelada con dos pagos de más: devuelve la suma', { ...cerrada('cancelada', { status: 'pagado' }), pagadoDeMasCents: 420_000 }, { estado: 'cobrada_de_mas', devolverCents: 420_000 }],
   // Hoy `aplicar.ts` entrega el pago tardío de una vencida (no la marca de más); si alguna vez la marcara, tampoco diría «no se te cobró».
   ['vencida con un pago de más (hoy no pasa): cobrada de más', { ...cerrada('vencida', { status: 'pagado' }), pagadoDeMasCents: 210_000 }, { estado: 'cobrada_de_mas' }],
+  ['cancelada de más con una parte devuelta: lo que falta', { ...cerrada('cancelada', { status: 'pagado' }), pagadoDeMasCents: 210_000, devueltoDeMasCents: 60_000 }, { estado: 'cobrada_de_mas', devolverCents: 150_000, devueltoCents: null }],
+  ['cancelada de más y ya devuelta: no promete devolver', { ...cerrada('cancelada', { status: 'pagado' }), pagadoDeMasCents: 210_000, devueltoDeMasCents: 210_000 }, { estado: 'cobrada_de_mas', devolverCents: null, devueltoCents: 210_000 }],
   ['cancelada sin pago cobrado: cerrada, como siempre', { ...cerrada('cancelada', { gatewayState: 'no_pagado' }), pagadoDeMasCents: 0 }, { estado: 'cerrada', devolverCents: null }],
   // Anulada (B2: venta ya pagada y anulada que recibe otro pago): sigue `anulada`, que lleva a su recibo; el renglón de
   // apoyo de la parte r («Ya tenías tu paquete con tu otra compra») no es cierto ahí.
@@ -148,6 +150,7 @@ describe('estadoDeCompra (spec 3b §4)', () => {
       revisandoLugar: false,
       claseDespues: 'reservar',
       devolverCents: null,
+      devueltoCents: null,
     });
     expect(estadoDeCompra({ ...cerrada('cancelada', { status: 'pagado' }), pagadoDeMasCents: 210_000 }, NOW)).toEqual({
       estado: 'cobrada_de_mas',
@@ -157,6 +160,7 @@ describe('estadoDeCompra (spec 3b §4)', () => {
       revisandoLugar: false,
       claseDespues: null,
       devolverCents: 210_000,
+      devueltoCents: null,
     });
     expect(estadoDeCompra(conClase({ lugar: lugar('apartado') }), NOW).claseDespues).toBeNull();
   });
