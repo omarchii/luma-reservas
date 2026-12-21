@@ -4,6 +4,7 @@ import { forwardRef, useId, useImperativeHandle, useState } from 'react';
 import { pagoDePruebaAccion } from '@/app/alumna/_acciones/compra-prueba';
 import { ETIQUETAS } from '@/app/dev/pasarela/[ref]/botones';
 import type { MotivoRechazo } from '@/db/schema';
+import type { ActionResult } from '@/lib/action-result';
 import { PAGO } from '@/lib/alumna/compra-textos';
 import type { AccionDePrueba } from '@/lib/compra/pago-de-prueba';
 import { cn } from '@/lib/utils';
@@ -28,6 +29,15 @@ import { cn } from '@/lib/utils';
 export type EnvioPieza = 'enviado' | 'sin_red' | 'fallo';
 export type PiezaCobroRef = { enviar(): Promise<EnvioPieza> };
 
+/**
+ * Lo que contestó `pagoDePruebaAccion`: sin respuesta (null), `sin_red`; `ok: false` es un error que no dice si se movió, así que
+ * va como `enviado`; solo `false`, seguro que no movió nada, es `fallo`.
+ */
+export function envioDe(r: ActionResult<boolean> | null): EnvioPieza {
+  if (r === null) return 'sin_red';
+  return r.ok && !r.data ? 'fallo' : 'enviado';
+}
+
 export const PIEZA = 'block w-full max-w-[550px] h-[342px] rounded-[6px] bg-[#FDFEFF] p-4 shadow-[0_4px_6px_-1px_rgba(0,0,0,.1),0_2px_4px_-1px_rgba(0,0,0,.06)] min-[600px]:h-[374px] min-[600px]:p-6';
 
 type Props = {
@@ -49,10 +59,7 @@ export const PiezaCobro = forwardRef<PiezaCobroRef, Props>(function PiezaCobro({
     () => ({
       async enviar() {
         if (!prueba) return 'fallo';
-        const r = await pagoDePruebaAccion(saleId, accion === 'rechazar_intento' ? { accion, motivo } : { accion }).catch(() => null);
-        if (r === null) return 'sin_red';
-        // `ok: false` es un error que no dice si se movió: va como enviado. `false`: seguro que no movió nada.
-        return r.ok && !r.data ? 'fallo' : 'enviado';
+        return envioDe(await pagoDePruebaAccion(saleId, accion === 'rechazar_intento' ? { accion, motivo } : { accion }).catch(() => null));
       },
     }),
     [prueba, saleId, accion, motivo],

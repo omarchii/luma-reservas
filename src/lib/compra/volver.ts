@@ -45,8 +45,8 @@ export function vuelveDePagar(busqueda: Busqueda): boolean {
 export type Volvio = { desde: number; vigente: boolean };
 
 /**
- * Lee la marca: «1» (la pasarela) cuenta desde ahora; una hora, desde ella (de varias, la más reciente). Una hora futura o
- * cualquier otra cosa no cuenta: null.
+ * Lee la marca: «1» (la pasarela) cuenta desde ahora; una hora, desde ella (de varias, la más reciente que ya pasó). Una hora
+ * futura (un reloj que se movió) no es vigente, pero pudo ser un pago: se pregunta antes de dejar pagar. Otra cosa no cuenta: null.
  */
 export function volvioDe(busqueda: Busqueda, ahoraMs: number): Volvio | null {
   if (vuelveDePagar(busqueda)) return { desde: ahoraMs, vigente: true };
@@ -54,10 +54,11 @@ export function volvioDe(busqueda: Busqueda, ahoraMs: number): Volvio | null {
     .getAll(PARAM_VOLVIO)
     .map((v) => v.split('?')[0])
     .filter((v) => /^\d{13}$/.test(v))
-    .map(Number)
-    .filter((ms) => ms <= ahoraMs);
+    .map(Number);
   if (horas.length === 0) return null;
-  const desde = Math.max(...horas);
+  const pasadas = horas.filter((ms) => ms <= ahoraMs);
+  if (pasadas.length === 0) return { desde: ahoraMs, vigente: false };
+  const desde = Math.max(...pasadas);
   return { desde, vigente: ahoraMs - desde < AVISO_TARDA_MS };
 }
 

@@ -154,8 +154,9 @@ export function Pago(p: PagoProps) {
   // Mientras contesta «Intentar otra vez» o «Empezar otra vez».
   const [ocupada, setOcupada] = useState(false);
   const estadoInicial = p.compra.vista.estado;
-  const conPieza = p.compra.pantalla?.tipo === 'embebido' && PARA_PAGAR.has(estadoInicial);
-  const { compra, sinRed, tarda, envio, atorado, recargando, revisar, pagar, sinSenal } = useRevisarCompra({ inicial: p.compra, ahora: p.ahora, volvio: p.volvio, piezaAbierta: conPieza });
+  // Con la pieza o con «Ir a pagar» puede estar pagando: se pregunta cada 15 s.
+  const piezaAbierta = p.compra.pantalla !== null && PARA_PAGAR.has(estadoInicial);
+  const { compra, sinRed, tarda, envio, atorado, recargando, revisar, pagar, irAPagar, sinSenal } = useRevisarCompra({ inicial: p.compra, ahora: p.ahora, volvio: p.volvio, piezaAbierta });
   // «Empezar otra vez»: el mismo id mientras la elección sea la misma (R5), no uno nuevo por toque (M10).
   const ventaId = useVentaId(p.eleccion);
   // «Pagando…» desde que se manda hasta saber cómo quedó; sin internet se dice eso, con el botón apagado (DIBUJO-o, 11).
@@ -272,7 +273,7 @@ export function Pago(p: PagoProps) {
     </AButton>
   );
   if (PARA_PAGAR.has(e)) {
-    if (redirigir) boton = B(PAGO.redirigido.boton(compra.totalCents), () => window.location.assign(redirigir), { apagado: sinPagar });
+    if (redirigir) boton = B(PAGO.redirigido.boton(compra.totalCents), () => irAPagar(() => window.location.assign(redirigir)), { apagado: sinPagar });
     // En `no_paso` con pieza (la pasarela reintenta en el mismo cobro), «Intentar otra vez» paga por la pieza: desviación justificada de R6 (M3).
     else if (hayPieza) boton = B(textos.boton!, () => pieza && void pagar(() => pieza.enviar()), { apagado: sinPagar });
     else boton = B(textos.boton!, () => void reintentar(), { apagado: sinPagar });
@@ -319,12 +320,13 @@ export function Pago(p: PagoProps) {
       <div data-pago={e} className={cn('flex flex-col gap-4 max-lg:px-1 min-[600px]:gap-5 min-[600px]:pt-2 lg:pt-0', pie && 'max-[599px]:pb-[104px]', pie && liga && 'max-[599px]:pb-[152px]')}>
         <CabezaPago pagando={sinSalida} soloEquis={soloEquis} regresarHref={p.regresarHref} cerrarHref={p.cerrarHref} />
         <div className="flex flex-col gap-4 min-[600px]:gap-5 lg:mx-auto lg:w-full lg:max-w-[550px]">
+          {/* `.ln .tit` separa 16 sus renglones, y `.go-tit` suma 2 a la etiqueta y 8 al apoyo: 18 y 24 del título. */}
           <div className={cn('flex flex-col min-[600px]:items-center min-[600px]:text-center', marca ? 'gap-3' : null)}>
             {marca}
             <div className="flex min-w-0 flex-col">
-              {etiqueta ? <p className={cn(ET, 'mb-0.5 max-[374px]:hidden')}>{etiqueta}</p> : null}
+              {etiqueta ? <p className={cn(ET, 'mb-[18px] max-[374px]:hidden')}>{etiqueta}</p> : null}
               <TituloDe t={textos.titulo!} chico={PARA_PAGAR.has(e) || e === 'sin_abrir' || e === 'muchos_intentos'} />
-              {textos.lead ? <p className="mt-2 text-(length:--a-l-txt) leading-[1.5] text-(--a-txt2) [text-wrap:balance]">{textos.lead}</p> : null}
+              {textos.lead ? <p className="mt-6 text-[length:clamp(16px,16px_+_(100vw_-_400px)_*_2_/_30,18px)] leading-[1.625] text-(--a-txt2) [text-wrap:balance]">{textos.lead}</p> : null}
             </div>
           </div>
           <div className="lg:hidden">{boleto()}</div>

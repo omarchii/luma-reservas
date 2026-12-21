@@ -69,10 +69,10 @@ describe('La marca de la vuelta (hallazgo 3)', () => {
     expect(vuelve()).toBe(false);
     expect(p.volvio).toEqual({ desde: hace, vigente: false });
   });
-  it('una hora futura no cuenta', async () => {
+  it('una hora futura no es vigente, y la página lo sabe para preguntar antes de dejar pagar', async () => {
     const p = await abre(compra({}), { volvio: String(Date.now() + 3_600_000) });
     expect(vuelve()).toBe(false);
-    expect(p.volvio).toBeNull();
+    expect(p.volvio?.vigente).toBe(false);
   });
   it('`?volvio=1`, la de la pasarela, sigue valiendo', async () => {
     const p = await abre(compra({}), { volvio: '1' });

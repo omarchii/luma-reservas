@@ -71,6 +71,20 @@ describe('revisarCompra: pregunta a la pasarela (spec 3b §4)', () => {
     expect(pasarela.consultarCobro).toHaveBeenCalledTimes(2);
   });
 
+  // Tercera vuelta de Pago, 3: lo guardado puede ser de antes de mandar el pago; la pantalla no libera «Pagar» con eso.
+  it('dice `sinTurno` cuando tocaba preguntar y otra llamada tenía el turno; con su turno, o si no había qué preguntar, no', async () => {
+    const c = await porPagar();
+    pasarela.consultarCobro.mockResolvedValue(cobroEs({ estado: 'pendiente', referencia: 'ch_ana' }));
+    expect(await revisarCompra(db, ana, c.saleId, now, { conductor: pasarela })).not.toHaveProperty('sinTurno');
+    const casi = await revisarCompra(db, ana, c.saleId, new Date(now.getTime() + SEG), { conductor: pasarela });
+    expect(casi?.sinTurno).toBe(true);
+    expect(casi?.vista.estado).toBe('por_pagar_sin_lugar');
+    expect(await revisarCompra(db, ana, c.saleId, new Date(now.getTime() + CONSULTA_CADA_MS), { conductor: pasarela })).not.toHaveProperty('sinTurno');
+    const bea = await makeStudent(db, 'Bea');
+    const sinCobro = await compraDePrueba(db, { studentId: bea, typeKey: '12', now, pendiente: {} });
+    expect(await revisarCompra(db, bea, sinCobro.saleId, now, { conductor: pasarela })).not.toHaveProperty('sinTurno');
+  });
+
   // Revisión, hallazgo 8: el turno se toma en un solo UPDATE; el segundo dentro de los 10 s no lo consigue.
   it('tomarTurnoDeConsulta: uno solo cada 10 segundos, y nunca con el pago ya pagado', async () => {
     const c = await porPagar();

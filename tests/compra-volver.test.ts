@@ -39,8 +39,13 @@ describe('volvioDe: la marca con su hora (segunda revisión de T3, hallazgo 3)',
     expect(volvioDe({ volvio: String(T - 120_000) }, T)).toEqual({ desde: T - 120_000, vigente: false });
     expect(volvioDe({ volvio: [String(T - 300_000), String(T - 5_000)] }, T)).toEqual({ desde: T - 5_000, vigente: true });
   });
-  it('una hora futura o rara no cuenta', () => {
-    for (const v of [String(T + 1), '9999999999999', '0', '-1', '1e12', '17968314730001', 'si', '']) expect(volvioDe({ volvio: v }, T), v).toBeNull();
+  it('una hora futura no es vigente, pero cuenta: se pregunta antes de dejar pagar (tercera vuelta, 6)', () => {
+    for (const v of [String(T + 1), '9999999999999']) expect(volvioDe({ volvio: v }, T), v).toEqual({ desde: T, vigente: false });
+    // Con otra que ya pasó, manda esa.
+    expect(volvioDe({ volvio: ['9999999999999', String(T - 5_000)] }, T)).toEqual({ desde: T - 5_000, vigente: true });
+  });
+  it('una rara no cuenta', () => {
+    for (const v of ['0', '-1', '1e12', '17968314730001', 'si', '']) expect(volvioDe({ volvio: v }, T), v).toBeNull();
     expect(volvioDe({}, T)).toBeNull();
   });
   it('conMarca: la cambia o la quita sin tocar lo demás', () => {

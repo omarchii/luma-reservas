@@ -15,6 +15,7 @@ import type { CompraParaAlumna } from '@/lib/compra/leer';
 import type { BoletoCargado, DatosResultado } from '@/lib/compra/resultado';
 import { BoletoCompra } from './boleto-compra';
 import { salirDeCompra } from './ir-a-compra';
+import { QuitaMarca } from './marca-direccion';
 import { CabezaPago } from './pago';
 import { AccionClase, TarjetaClase } from './resultado-clase';
 
@@ -105,6 +106,7 @@ export function Resultado({ compra, escribirUrl, datos }: ResultadoProps) {
       }
     >
       <div data-resultado-compra={e} className="flex flex-col max-lg:px-1">
+        <QuitaMarca />
         <CabezaPago pagando={false} soloEquis regresarHref={SALIDA} cerrarHref={SALIDA} />
         <div data-resultado-columna className="mt-6 flex flex-col gap-[18px] min-[600px]:mt-16 min-[600px]:gap-5 lg:mx-auto lg:mt-12 lg:w-full lg:max-w-[480px] lg:gap-[22px]">
           <div className="flex flex-col items-center gap-3 text-center">

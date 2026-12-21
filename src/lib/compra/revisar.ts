@@ -70,6 +70,12 @@ export async function tomarTurnoDeConsulta(db: DbOrTx, pagoId: string, now: Date
 }
 
 /**
+ * `sinTurno`: tocaba preguntarle a la pasarela y el turno era de otra llamada, así que esto es lo guardado, que puede ser de
+ * antes de que ella mandara su pago. No va si se preguntó o si no había nada que preguntar.
+ */
+export type CompraRevisada = CompraParaAlumna & { sinTurno?: true };
+
+/**
  * Solo su dueña (otra: null). Devuelve la compra a la vista; la pieza, solo con `conPieza` (la página al cargarse; la
  * revisión de cada pocos segundos no la pide: revisión, hallazgo 10).
  */
@@ -79,7 +85,7 @@ export async function revisarCompra(
   saleId: string,
   now: Date,
   opts: { vuelveDePagar?: boolean; conductor?: Conductor; conPieza?: boolean } = {},
-): Promise<CompraParaAlumna | null> {
+): Promise<CompraRevisada | null> {
   if (!isUuid(saleId)) return null;
   const [v] = await db
     .select({ status: sale.status, channel: sale.channel, expiresAt: sale.expiresAt })
@@ -93,7 +99,9 @@ export async function revisarCompra(
   const pago = await pagoPorRevisar(db, saleId, v.status, sinSeguimiento);
   // `consulta` solo es la respuesta que pidió esta llamada en su turno; con la de otro, o con la guardada, queda null.
   let consulta: ConsultaPago | null = null;
-  if (pago && tocaPreguntar(v.status, pago, sinSeguimiento) && (await tomarTurnoDeConsulta(db, pago.id, now))) {
+  const toca = !!pago && tocaPreguntar(v.status, pago, sinSeguimiento);
+  const conTurno = toca && (await tomarTurnoDeConsulta(db, pago.id, now));
+  if (pago && conTurno) {
     if (pago.status !== 'vencido') consulta = await consultarPago(db, pago.id, now, { conductor: opts.conductor });
     else {
       // Un vencido, siempre por `consultarVencido` (cancela su cobro si sigue vivo; decisión 15), también el que no tiene
@@ -122,5 +130,6 @@ export async function revisarCompra(
       });
     }
   }
-  return compraParaAlumna(db, studentId, saleId, now, opts);
+  const compra = await compraParaAlumna(db, studentId, saleId, now, opts);
+  return compra && toca && !conTurno ? { ...compra, sinTurno: true } : compra;
 }

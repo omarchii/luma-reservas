@@ -39,6 +39,7 @@ vi.mock('@/app/alumna/_acciones/espera', () => ({ tomarLugarAction: vi.fn(), sol
 
 import ClasePage from '@/app/alumna/(app)/clase/[id]/page';
 import CompraPage from '@/app/alumna/(app)/compra/[id]/page';
+import { QuitaMarca } from '@/components/alumna/compra/marca-direccion';
 import { PAGO_LISTO } from '@/lib/alumna/compra-textos';
 import { cancelBooking } from '@/lib/booking/cancel';
 import { grantPackage } from '@/lib/booking/packages';
@@ -46,6 +47,7 @@ import { addDays, studioDate } from '@/lib/booking/time';
 import { SISTEMA, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { compraDePrueba, pagarCompraDePrueba } from './helpers/compra';
 import { createTestDb } from './helpers/db';
+import { buscar } from './helpers/ganchos';
 
 const MIN = 60_000;
 let db: Db;
@@ -118,6 +120,11 @@ describe('La compra pagada', () => {
   it('la marca de la vuelta no cambia lo que dice el servidor: con `?volvio=1` sigue pagada', async () => {
     const { saleId } = await conReserva();
     expect(estado(await abre(saleId, { volvio: '1' }))).toBe('pagada_con_reserva');
+  });
+  it('la Reserva hecha quita la marca de la dirección (tercera vuelta de T3, 9)', async () => {
+    const { saleId } = await conReserva();
+    const arbol = await CompraPage({ params: Promise.resolve({ id: saleId }), searchParams: Promise.resolve({ volvio: '1' }) });
+    expect(buscar(arbol, (e) => e.type === QuitaMarca)).not.toBeNull();
   });
 });
 

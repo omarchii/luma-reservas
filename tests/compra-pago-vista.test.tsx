@@ -265,3 +265,13 @@ describe('Pago: «Pagando…» (la cabeza)', () => {
     expect(h.match(/aria-label="Cerrar"/g)?.length).toBe(2);
   });
 });
+
+describe('Pago: el título, su etiqueta y su apoyo (`.ln .tit{gap:16px}` más lo de `.go-tit`, tercera vuelta, 10)', () => {
+  it('la etiqueta a 18 px y el apoyo a 24, a cualquier ancho', () => {
+    const h = pinta(compra({ pantalla: null }, { estado: 'cobrada_de_mas', devolverCents: 210_000 }));
+    expect(h.match(/<p class="([^"]*)">Tu compra<\/p><h1/)?.[1]).toContain('mb-[18px]');
+    const apoyo = h.match(/<\/h1><p class="([^"]*)"/)?.[1];
+    expect(apoyo).toMatch(/(^| )mt-6( |$)/);
+    expect(apoyo).toContain('leading-[1.625]');
+  });
+});

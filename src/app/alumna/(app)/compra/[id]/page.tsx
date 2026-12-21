@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { and, desc, eq } from 'drizzle-orm';
 import { notFound, redirect } from 'next/navigation';
+import { QuitaMarca } from '@/components/alumna/compra/marca-direccion';
 import { MarcaReservar } from '@/components/alumna/compra/menu-reservar';
 import { Pago, type EleccionDeCompra } from '@/components/alumna/compra/pago';
 import { Resultado } from '@/components/alumna/compra/resultado';
@@ -54,6 +55,7 @@ async function Reservada({ compra, alumna, now }: { compra: CompraParaAlumna; al
   return (
     <div data-resultado-compra={compra.vista.estado} className="contents">
       <MarcaReservar />
+      <QuitaMarca />
       <div className="hidden lg:contents">
         <HorarioConCuenta alumna={alumna} dia={hecha.date} comoInicio />
       </div>

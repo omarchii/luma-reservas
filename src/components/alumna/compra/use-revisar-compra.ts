@@ -6,7 +6,9 @@ import type { ActionResult } from '@/lib/action-result';
 import { AVISO_TARDA_MS, type EstadoCompra } from '@/lib/compra/estado';
 import type { CompraParaAlumna } from '@/lib/compra/leer';
 import { ESPERA_LUGAR_MS } from '@/lib/compra/lugar-puro';
-import { conMarca, type Volvio } from '@/lib/compra/volver';
+import type { CompraRevisada } from '@/lib/compra/revisar';
+import type { Volvio } from '@/lib/compra/volver';
+import { marcarDireccion } from './marca-direccion';
 import type { EnvioPieza } from './pieza-cobro';
 
 /*
@@ -32,6 +34,13 @@ export const MARGEN_MS = 500;
 export const ESPERA_TRAS_FALLA_MS = 5_000;
 /** «Pagando…» sin respuesta: a los 30 s vuelven «Regresar», la ✕ y el gesto. «Pagar» sigue sin activarse. */
 export const ATORADO_MS = 30_000;
+/**
+ * Una consulta que no contesta en esto cuenta como `sin_respuesta`, para que no detenga a las demás. Más que lo que el servidor
+ * puede tardar de verdad: `consultarVencido` pregunta y cancela, dos llamadas de hasta 10 s cada una (`conTope`).
+ */
+export const CONSULTA_TOPE_MS = 25_000;
+/** Tras el tope, la página se recarga sola a lo más una vez en este tiempo. */
+export const RECARGA_CADA_MS = 120_000;
 
 const SONDEA: ReadonlySet<EstadoCompra> = new Set(['confirmando', 'por_pagar_con_lugar', 'por_pagar_sin_lugar', 'no_paso', 'sin_abrir']);
 
@@ -138,7 +147,8 @@ export type Respuesta = 'ok' | 'recarga' | 'sin_respuesta';
  * - `libre`: ninguno sin resolver; se puede pagar.
  * - `mandando`: la pieza lo está mandando.
  * - `por_saber`: ya se mandó y falta una respuesta buena que haya salido después.
- * - `revisando`: la dirección dice que mandó uno hace más de 2 minutos; antes de dejar pagar se pregunta una vez.
+ * - `revisando`: la dirección dice que mandó uno (hace más de 2 minutos, o con una hora rara), o acaba de salir a pagar a la
+ *   pasarela; antes de dejar pagar se pregunta.
  */
 export type EnvioEnCurso = 'libre' | 'mandando' | 'por_saber' | 'revisando';
 
@@ -161,11 +171,14 @@ type OpcionesMotor = {
   ahora: string;
   /** Lo que decía la dirección al cargar (`volvioDe`). */
   volvio: Volvio | null;
+  /** Se puede pagar desde aquí: con la pieza o con «Ir a pagar». */
   piezaAbierta: boolean;
 };
 type DepsMotor = {
-  pedir: (vuelveDePagar: boolean) => Promise<ActionResult<CompraParaAlumna | null>>;
+  pedir: (vuelveDePagar: boolean) => Promise<ActionResult<CompraRevisada | null>>;
   recargar: () => void;
+  /** Tras una consulta que no contestó: si ahora se puede recargar sola (con señal, y no otra vez seguida). */
+  puedeRecargar: () => boolean;
   /** Deja la marca de la dirección en esa hora del servidor, o la quita. */
   marcar: (desde: number | null) => void;
 };
@@ -186,11 +199,15 @@ export function crearMotor(o: OpcionesMotor, d: DepsMotor) {
   // Desde cuándo «vuelve de pagar» (hora del servidor): 2 minutos desde que lo mandó, no desde cada recarga. Si el servidor,
   // sabiendo que vuelve, no dice «Confirmando», ya se sabe cómo quedó y la marca no hace falta.
   let vuelta = o.volvio && (!o.volvio.vigente || o.inicial.vista.estado === 'confirmando') ? o.volvio.desde : null;
+  // Con la marca ya no vigente se pregunta sin decir que vuelve: manda lo que diga la pasarela.
+  let vuelveHasta = o.volvio?.vigente ? o.volvio.desde + AVISO_TARDA_MS : 0;
   let confirmandoDesde = o.inicial.vista.estado === 'confirmando' ? hora() : null;
   let lugarHasta = o.inicial.lugar ? new Date(o.inicial.lugar.hasta).getTime() : null;
   let cargaCambio = false;
   let fallo = false;
   let montado = false;
+  // Tocó «Ir a pagar» y la página de la pasarela ya viene.
+  let saliendo = false;
   type Reloj = ReturnType<typeof setTimeout> | undefined;
   let sonda: Reloj;
   let relojTarda: Reloj;
@@ -221,14 +238,47 @@ export function crearMotor(o: OpcionesMotor, d: DepsMotor) {
     if (montado && confirmandoDesde !== null) relojTarda = setTimeout(() => pon({ tarda: true }), Math.max(0, AVISO_TARDA_MS - (hora() - confirmandoDesde)));
   };
 
+  /** La página entera. Mientras llega, nada se activa ni se vuelve a preguntar (otra recarga empezaría la carga de nuevo). */
+  const recargar = () => {
+    clearTimeout(sonda);
+    pon({ recargando: true });
+    d.recargar();
+  };
+
+  /** Una consulta con tope: `tope` si no contestó a tiempo (si contesta después, ya no cuenta); null si falló. */
+  const consultar = async () => {
+    let reloj: Reloj;
+    const tope = new Promise<'tope'>((r) => {
+      reloj = setTimeout(() => r('tope'), CONSULTA_TOPE_MS);
+    });
+    const vuelve = vuelta !== null && hora() < vuelveHasta;
+    return Promise.race([d.pedir(vuelve).catch(() => null), tope]).finally(() => clearTimeout(reloj));
+  };
+
   /** Pregunta ya (los botones, la pieza al terminar, al volver a la pestaña o a la red); da cómo terminó esa consulta. */
   const revisar = unaALaVez(async (): Promise<Respuesta> => {
+    if (s.recargando) return 'recarga';
+    if (!montado) return 'sin_respuesta';
     clearTimeout(sonda);
     // Solo una consulta que sale después de mandar el pago dice cómo quedó.
     const antes = s.envio;
     const resuelve = antes === 'por_saber' || antes === 'revisando';
-    const vuelve = vuelta !== null && hora() - vuelta < AVISO_TARDA_MS;
-    const r = await d.pedir(vuelve).catch(() => null);
+    const r = await consultar();
+    // Ya en otra página: no se recarga ni se marca esa. O la recarga ya viene.
+    if (!montado) return 'sin_respuesta';
+    if (s.recargando) return 'recarga';
+    if (r === 'tope') {
+      fallo = true;
+      // Next pone en fila las acciones de servidor: mientras la colgada siga, ninguna otra sale. Con un pago sin resolver, la
+      // página entera (con la marca ya en la dirección) es la única que pregunta. Si va saliendo a la pasarela, no se le estorba.
+      const sinResolver = s.compra.vista.estado === 'confirmando' || s.envio === 'por_saber' || s.envio === 'revisando';
+      if (sinResolver && !saliendo && d.puedeRecargar()) {
+        recargar();
+        return 'recarga';
+      }
+      agenda();
+      return 'sin_respuesta';
+    }
     if (r === null || !r.ok) {
       fallo = true;
       if (r === null) pon({ sinRed: true });
@@ -236,20 +286,28 @@ export function crearMotor(o: OpcionesMotor, d: DepsMotor) {
       return 'sin_respuesta';
     }
     fallo = false;
-    // Pagada, anulada, o ya no es suya: lo dice la página. Mientras llega, nada se activa ni se vuelve a preguntar (otra
-    // recarga empezaría la carga de nuevo).
+    // Pagada, anulada, o ya no es suya: lo dice la página.
     if (r.data === null || pideRecarga(r.data.vista.estado)) {
-      pon({ sinRed: false, recargando: true });
-      d.recargar();
+      pon({ sinRed: false });
+      recargar();
       return 'recarga';
     }
+    // Contestó con lo guardado, que puede ser de antes de mandar el pago: no dice cómo quedó. Se enseña solo «Confirmando», el
+    // pago sigue sin resolver y se vuelve a preguntar a los 5 s.
+    const sinSaber = resuelve && r.data.sinTurno === true;
+    if (sinSaber && r.data.vista.estado !== 'confirmando') {
+      pon({ sinRed: false });
+      agenda();
+      return 'sin_respuesta';
+    }
+    const resuelto = resuelve && !sinSaber;
     if (r.data.lugar) lugarHasta = new Date(r.data.lugar.hasta).getTime();
     const confirma = r.data.vista.estado === 'confirmando';
     confirmandoDesde = confirma ? (confirmandoDesde ?? hora()) : null;
     const sigue = conPiezaDeCarga(o.inicial, r.data, cargaCambio);
     cargaCambio = sigue.cambio;
-    if (resuelve) clearTimeout(relojAtorado);
-    pon({ compra: sigue.compra, sinRed: false, ...(!confirma && { tarda: false }), ...(resuelve && { envio: 'libre', atorado: false }) });
+    if (resuelto) clearTimeout(relojAtorado);
+    pon({ compra: sigue.compra, sinRed: false, ...(!confirma && { tarda: false }), ...(resuelto && { envio: 'libre', atorado: false }) });
     // Ya se sabe cómo quedó: la marca se va (no, si la consulta es de antes de un pago que va en camino).
     if (!confirma && vuelta !== null && antes !== 'mandando' && s.envio === 'libre') olvidarVuelta();
     agendaTarda();
@@ -260,6 +318,25 @@ export function crearMotor(o: OpcionesMotor, d: DepsMotor) {
   const olvidarVuelta = () => {
     vuelta = null;
     d.marcar(null);
+  };
+  /** Vuelve de pagar desde ahora: la marca a la dirección. */
+  const marcarVuelta = () => {
+    vuelta = hora();
+    vuelveHasta = vuelta + AVISO_TARDA_MS;
+    d.marcar(vuelta);
+  };
+
+  /**
+   * «Ir a pagar»: la marca va en la dirección **antes** de salir, para que «Atrás» desde la pasarela no traiga el botón sin
+   * preguntar (spec 3b §17, caso 3). Mientras la otra página carga, el botón queda apagado y una consulta de antes no la borra.
+   */
+  const irAPagar = (salir: () => void) => {
+    if (s.envio !== 'libre' || s.recargando) return;
+    saliendo = true;
+    marcarVuelta();
+    pon({ envio: 'revisando' });
+    agenda();
+    salir();
   };
 
   /**
@@ -274,11 +351,10 @@ export function crearMotor(o: OpcionesMotor, d: DepsMotor) {
     relojAtorado = setTimeout(() => pon({ atorado: true }), ATORADO_MS);
     d.marcar(hora());
     const r = await enviar().catch((): EnvioPieza => 'sin_red');
+    // Ya en otra página: la marca que se puso antes de mandarlo se queda en la dirección de esta.
+    if (!montado) return;
     if (r === 'fallo') olvidarVuelta();
-    else {
-      vuelta = hora();
-      d.marcar(vuelta);
-    }
+    else marcarVuelta();
     pon({ envio: 'por_saber', ...(r === 'sin_red' && { sinRed: true }) });
     await revisar();
   };
@@ -302,7 +378,10 @@ export function crearMotor(o: OpcionesMotor, d: DepsMotor) {
     // La marca de la dirección, ya con su hora (o fuera, si era rara o ya no hace falta). En otro turno a propósito: Next cambia
     // `history.replaceState` por el suyo en un efecto del Router, que por ser el padre corre después de los de esta página.
     // Antes de eso el router no se entera, y cualquier `router.refresh()` volvía a poner `?volvio=1`.
-    const marca = setTimeout(() => d.marcar(vuelta), 0);
+    // Una que ya no es vigente se queda como está hasta saber: reescribirla podría volverla vigente.
+    const marca = setTimeout(() => {
+      if (s.envio !== 'revisando') d.marcar(vuelta);
+    }, 0);
     if (s.envio === 'revisando') void revisar();
     else agenda();
     agendaTarda();
@@ -321,6 +400,8 @@ export function crearMotor(o: OpcionesMotor, d: DepsMotor) {
     montar,
     revisar,
     pagar,
+    irAPagar,
+    recargar,
     sinSenal,
     conSenal,
     alVolver,
@@ -328,13 +409,21 @@ export function crearMotor(o: OpcionesMotor, d: DepsMotor) {
 }
 
 /**
- * Sin el estado de Next (`null`): así su `replaceState` se entera de la dirección y no la vuelve a poner como estaba. Si ya
- * está así, nada.
+ * Si la página puede recargarse sola tras una consulta colgada: con señal (sin ella saldría la página de error del navegador) y
+ * a lo más una vez cada `RECARGA_CADA_MS` por compra. Se apunta en `sessionStorage`, que sobrevive a la recarga; sin él, no: no
+ * sabría parar.
  */
-function marcarDireccion(desde: number | null) {
-  const url = new URL(window.location.href);
-  const nueva = conMarca(url.href, desde);
-  if (nueva !== url.pathname + url.search + url.hash) window.history.replaceState(null, '', nueva);
+function puedeRecargar(saleId: string): boolean {
+  if (navigator.onLine === false) return false;
+  const clave = `luma-compra-recarga-${saleId}`;
+  try {
+    const antes = Number(sessionStorage.getItem(clave));
+    if (antes && Math.abs(Date.now() - antes) < RECARGA_CADA_MS) return false;
+    sessionStorage.setItem(clave, String(Date.now()));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** La compra viva de Pago: el motor (`crearMotor`) con la red, la pestaña y la dirección de esta página. */
@@ -343,6 +432,7 @@ export function useRevisarCompra(o: OpcionesMotor) {
     crearMotor(o, {
       pedir: (vuelve) => revisarCompraAccion(o.inicial.saleId, vuelve),
       recargar: () => window.location.reload(),
+      puedeRecargar: () => puedeRecargar(o.inicial.saleId),
       marcar: marcarDireccion,
     }),
   );
@@ -352,19 +442,25 @@ export function useRevisarCompra(o: OpcionesMotor) {
     const alVolver = () => {
       if (document.visibilityState === 'visible') motor.alVolver();
     };
+    // «Atrás» y el navegador devuelve esta página tal cual (bfcache): se carga de nuevo (como `elige-paquete.tsx`).
+    const alMostrar = (e: PageTransitionEvent) => {
+      if (e.persisted) motor.recargar();
+    };
     const parar = motor.montar();
     // Sin señal desde que abrió.
     if (navigator.onLine === false) motor.sinSenal();
     document.addEventListener('visibilitychange', alVolver);
     window.addEventListener('offline', motor.sinSenal);
     window.addEventListener('online', motor.conSenal);
+    window.addEventListener('pageshow', alMostrar);
     return () => {
       parar();
       document.removeEventListener('visibilitychange', alVolver);
       window.removeEventListener('offline', motor.sinSenal);
       window.removeEventListener('online', motor.conSenal);
+      window.removeEventListener('pageshow', alMostrar);
     };
   }, [motor]);
 
-  return { ...estado, revisar: motor.revisar, pagar: motor.pagar, sinSenal: motor.sinSenal };
+  return { ...estado, revisar: motor.revisar, pagar: motor.pagar, irAPagar: motor.irAPagar, sinSenal: motor.sinSenal };
 }
