@@ -4,6 +4,7 @@ import { forwardRef, useId, useImperativeHandle, useState } from 'react';
 import { pagoDePruebaAccion } from '@/app/alumna/_acciones/compra-prueba';
 import { ETIQUETAS } from '@/app/dev/pasarela/[ref]/botones';
 import type { MotivoRechazo } from '@/db/schema';
+import { PAGO } from '@/lib/alumna/compra-textos';
 import type { AccionDePrueba } from '@/lib/compra/pago-de-prueba';
 import { cn } from '@/lib/utils';
 
@@ -51,7 +52,7 @@ export const PiezaCobro = forwardRef<PiezaCobroRef, Props>(function PiezaCobro({
 
   return (
     // Mientras paga se atenúa solo el contenido de la pieza, sin transición (`.go-ck-q .go-ck-c{opacity:.45}`, M8).
-    <section aria-label="Pieza de pago" data-pieza-cobro className={cn(PIEZA, quieta && 'pointer-events-none')}>
+    <section aria-label={PAGO.piezaAria} data-pieza-cobro className={cn(PIEZA, quieta && 'pointer-events-none')}>
       {prueba ? (
         <fieldset className={cn('flex h-full flex-col gap-3 font-sans text-sm leading-5 text-ink', quieta && 'opacity-45')} disabled={quieta}>
           <legend className="mb-2 text-xs font-semibold tracking-[.08em] uppercase">Pago de prueba</legend>

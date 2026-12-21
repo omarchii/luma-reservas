@@ -74,8 +74,8 @@ describe('por qué no empezó la compra (`MotivoNoEmpieza` y `paquete_cambio`)',
   });
   it('clase llena y cerrada: la hoja del dibujo', () => {
     expect(textoNoEmpieza('clase_llena')).toEqual({ tipo: 'hoja', ...HOJA_CLASE.clase_llena });
-    expect(HOJA_CLASE.clase_llena).toEqual({ titulo: { antes: 'La clase se', enfasis: 'llenó.' }, apoyo: 'Alguien tomó el último lugar.', aria: 'La clase se llenó' });
-    expect(HOJA_CLASE.clase_cerrada).toEqual({ titulo: { antes: 'Ya no se puede', enfasis: 'reservar.' }, apoyo: 'Las reservas ya cerraron.', aria: 'Ya no se puede reservar' });
+    expect(HOJA_CLASE.clase_llena).toEqual({ titulo: { antes: 'La clase se', enfasis: 'llenó.' }, apoyo: 'Alguien tomó el último lugar.' });
+    expect(HOJA_CLASE.clase_cerrada).toEqual({ titulo: { antes: 'Ya no se puede', enfasis: 'reservar.' }, apoyo: 'Las reservas ya cerraron.' });
     expect(HOJA_CLASE.botones).toEqual({ paquete: 'Comprar solo el paquete', horario: 'Ver el horario', cerrar: 'Cerrar' });
   });
   it('muchas compras: el mismo texto de muchos intentos, con «Escribir al estudio» (respuesta 6)', () => {
@@ -322,7 +322,6 @@ describe('Pagos y recibos (P1 a P3)', () => {
   it('el recibo', () => {
     expect(RECIBO.titulo).toEqual({ antes: 'Tu', enfasis: 'recibo' });
     expect(RECIBO.vigencia(30)).toBe('30 días');
-    expect(RECIBO.tarjeta('4242')).toBe('Tarjeta terminada en 4242');
     expect(RECIBO.reemplaza('R-2026-00128')).toBe('Reemplaza al recibo R-2026-00128.');
     expect(RECIBO.cancelado).toBe('Este recibo se canceló.');
     expect(RECIBO.botones).toEqual({ descargar: 'Descargar', factura: 'Pedir factura' });
@@ -356,9 +355,26 @@ describe('cómo pagó (R17): una sola forma de pago, con el patrón de «Tarjeta
   ] as const)('%s con últimos 4 %s: %s', (forma, ultimos4, esperado) => {
     expect(RECIBO.forma([p(forma, ultimos4)])).toBe(esperado);
   });
-  it('con más de una forma, el renglón no sale (null), aunque las dos sean iguales', () => {
+  it('varios pagos de la misma forma: esa forma (R22)', () => {
+    expect(RECIBO.forma([p('efectivo'), p('efectivo')])).toBe('Efectivo');
+    expect(RECIBO.forma([p('transferencia'), p('transferencia')])).toBe('Transferencia');
+  });
+  it('varios pagos con tarjeta: «terminada en» solo si todos son de los mismos últimos 4 y de la misma fuente; si no, «Tarjeta»', () => {
+    expect(RECIBO.forma([p('terminal', '4242'), p('terminal', '4242')])).toBe('Tarjeta terminada en 4242');
+    expect(RECIBO.forma([p('en_linea', '4242'), p('en_linea', '4242')])).toBe('Tarjeta terminada en 4242');
+    expect(RECIBO.forma([p('terminal', '4242'), p('terminal', '1881')])).toBe('Tarjeta');
+    expect(RECIBO.forma([p('terminal', '4242'), p('terminal', null)])).toBe('Tarjeta');
+    expect(RECIBO.forma([p('terminal'), p('terminal')])).toBe('Tarjeta');
+    // Terminal y en línea con los mismos últimos 4: el dato no prueba que sea la misma tarjeta (dos orígenes distintos).
+    expect(RECIBO.forma([p('terminal', '4242'), p('en_linea', '4242')])).toBe('Tarjeta');
+  });
+  it('formas distintas, o alguno que no puede decirse: el renglón no sale (null)', () => {
     expect(RECIBO.forma([p('efectivo'), p('terminal', '4242')])).toBeNull();
-    expect(RECIBO.forma([p('efectivo'), p('efectivo')])).toBeNull();
+    expect(RECIBO.forma([p('efectivo'), p('transferencia')])).toBeNull();
+    expect(RECIBO.forma([p('spei'), p('spei')])).toBeNull();
+    expect(RECIBO.forma([p('efectivo'), p('traspaso')])).toBeNull();
+    expect(RECIBO.forma([p('en_linea', '4242'), p('en_linea', null)])).toBeNull();
+    expect(RECIBO.forma([p('pasarela'), p('pasarela')])).toBeNull();
   });
   it('sin pagos, null', () => {
     expect(RECIBO.forma([])).toBeNull();

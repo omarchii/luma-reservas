@@ -119,8 +119,8 @@ export const ELIGE_PAQUETE = {
 
 /** La hoja de N2 al tocar «Continuar» con la clase llena o cerrada (pieza b, `HOJA_B`). Con ✕, sin negación (D-69). */
 export const HOJA_CLASE = {
-  clase_llena: { titulo: t('La clase se', 'llenó.'), apoyo: 'Alguien tomó el último lugar.', aria: 'La clase se llenó' },
-  clase_cerrada: { titulo: t('Ya no se puede', 'reservar.'), apoyo: 'Las reservas ya cerraron.', aria: 'Ya no se puede reservar' },
+  clase_llena: { titulo: t('La clase se', 'llenó.'), apoyo: 'Alguien tomó el último lugar.' },
+  clase_cerrada: { titulo: t('Ya no se puede', 'reservar.'), apoyo: 'Las reservas ya cerraron.' },
   botones: { paquete: 'Comprar solo el paquete', horario: 'Ver el horario', cerrar: 'Cerrar' },
 } as const;
 
@@ -227,6 +227,8 @@ export const PAGO = {
   /** Computadora: el riel; y el nombre del boleto para el lector. */
   riel: 'Tu compra',
   boletoAria: 'Tu compra',
+  /** El nombre de la pieza de pago para el lector. */
+  piezaAria: 'Pieza de pago',
   vigencia: (dias: number) => `Vigencia ${dias} ${dias === 1 ? 'día' : 'días'} · no es reembolsable`,
   /** Ya tiene un paquete: el nuevo espera en fila. */
   enFila: 'Empieza cuando se acabe el que tienes.',
@@ -387,7 +389,7 @@ export function textosDeEstado(estado: EstadoCompra, d: DatosEstado): TextosEsta
 /* ============================== Por qué no empezó la compra ============================== */
 
 export type TextoNoEmpieza =
-  | { tipo: 'hoja'; titulo: Titulo; apoyo: string; aria: string }
+  | { tipo: 'hoja'; titulo: Titulo; apoyo: string }
   | { tipo: 'muchos'; mensaje: Mensaje; boton: string };
 
 /**
@@ -452,14 +454,26 @@ export type PagoDelRecibo = { forma: FormaRecibo; ultimos4: string | null };
 const RECIBO_TARJETA = (ultimos4: string) => `Tarjeta terminada en ${ultimos4}`;
 
 /**
- * Cómo pagó (R17, 2026-12-20): una sola función para la pantalla («Pagaste con», «Regresó a»), el PDF («Forma de pago») y el
- * correo. Con exactamente una forma: «Efectivo», «Tarjeta terminada en 4242» (terminal sin últimos 4: «Tarjeta»),
- * «Transferencia»; en línea (o la devolución a la tarjeta, `pasarela`) solo con sus últimos 4. SPEI, traspaso y en línea sin
- * últimos 4 no tienen texto aprobado: null. Con más de una forma, null hasta que haya dibujo (el renglón no sale).
+ * Cómo pagó (R17 y R22, 2026-12-20): una sola función para la pantalla («Pagaste con», «Regresó a»), el PDF («Forma de pago»)
+ * y el correo. Con una forma, o con varios pagos de la misma: «Efectivo», «Transferencia» o la tarjeta («Tarjeta terminada
+ * en 4242»; terminal sin últimos 4: «Tarjeta»; en línea o devolución a la tarjeta, `pasarela`, solo con sus últimos 4). Con
+ * varios pagos con tarjeta, «terminada en» solo si todos son de la misma fuente (terminal, o en línea y pasarela) y de los
+ * mismos últimos 4; si no, «Tarjeta»: terminal y en línea con los mismos últimos 4 no prueban que sea la misma tarjeta. SPEI,
+ * traspaso y en línea sin últimos 4 no tienen texto aprobado: null, y con varios pagos basta uno así para que sea null. Con
+ * formas distintas, o sin pagos, null (el renglón no sale).
  */
 function formaDelRecibo(pagos: readonly PagoDelRecibo[]): string | null {
-  if (pagos.length !== 1) return null;
-  const [{ forma, ultimos4 }] = pagos;
+  if (pagos.length === 0) return null;
+  const textos = pagos.map((p) => formaDeUnPago(p));
+  if (textos.some((x) => x === null)) return null;
+  const clases = new Set(pagos.map((p) => (p.forma === 'efectivo' ? 'efectivo' : p.forma === 'transferencia' ? 'transferencia' : 'tarjeta')));
+  if (clases.size !== 1) return null;
+  if (new Set(textos).size === 1 && (!clases.has('tarjeta') || new Set(pagos.map((p) => (p.forma === 'terminal' ? 'terminal' : 'linea'))).size === 1)) return textos[0];
+  return 'Tarjeta';
+}
+
+/** Cómo pagó un solo pago, o null si no hay texto aprobado para esa forma. */
+function formaDeUnPago({ forma, ultimos4 }: PagoDelRecibo): string | null {
   switch (forma) {
     case 'efectivo':
       return 'Efectivo';
@@ -481,7 +495,6 @@ export const RECIBO = {
   etiqueta: 'Pagos y recibos',
   renglones: { fecha: 'Fecha', paquete: 'Paquete', vigencia: 'Vigencia', pagaste: 'Pagaste con', total: 'Total', moneda: 'MXN', recibo: 'Recibo' },
   vigencia: (dias: number) => `${dias} ${dias === 1 ? 'día' : 'días'}`,
-  tarjeta: RECIBO_TARJETA,
   forma: formaDelRecibo,
   reemplaza: (folio: string) => `Reemplaza al recibo ${folio}.`,
   devolucion: { titulo: 'Devolución', folio: 'Folio', fecha: 'Fecha', devolvimos: 'Te devolvimos', regreso: 'Regresó a' },
