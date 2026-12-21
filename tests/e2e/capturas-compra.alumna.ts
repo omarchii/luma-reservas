@@ -113,7 +113,7 @@ async function todoQuieto(page: Page) {
  * `fotoFija` escribe fijo lo que cambia con la corrida (`sinReloj`): los relojes en «30:00» y «Hoy, 10:00 AM» en «12:00 PM».
  * En la compra eso es justo lo que se compara, y aquí ya no cambia: el reloj va con la hora de la página fija y la hora es la
  * de su clase. Para que no los toque, sin que nada cambie a la vista: el reloj deja de decir `role="timer"` y el texto de
- * «día, hora» se parte en dos pedazos. Lo único que sí cambia con la corrida es «Te lo guardamos hasta las …» (la oferta
+ * «día, hora» se parte en dos pedazos (y «Hace 5 min», para que no pase a «Hace 1 min»). Lo único que sí cambia con la corrida es «Te lo guardamos hasta las …» (la oferta
  * se cuenta desde la siembra): va con la hora del dibujo, 9:20 AM.
  */
 async function conSusHoras(page: Page) {
@@ -125,6 +125,9 @@ async function conSusHoras(page: Page) {
     for (const n of nodos) {
       const m = /(?:\b(?:[Hh]oy|[Aa]yer|(?:Lun|Mar|Mié|Jue|Vie|Sáb|Dom) \d{1,2} [a-z]{3}), |\b(?:[Hh]oy|[Aa]yer) a las? )(?=\d{1,2}:\d{2})/.exec(n.data);
       if (m) n.splitText(m.index + m[0].length);
+      // «Hace 5 min» y «Hace 2 h» de los avisos: la hora de la página es la de la siembra, así que dicen lo que trae cada aviso.
+      const h = /\b[Hh]ace (?=\d+ (?:min|h)\b)/.exec(n.data);
+      if (h) n.splitText(h.index + h[0].length);
     }
     for (const e of document.querySelectorAll('span, p')) {
       if (!e.childElementCount && /^Te lo guardamos hasta las? \d/.test(e.textContent ?? '')) e.textContent = 'Te lo guardamos hasta las 9:20 AM';
@@ -135,18 +138,16 @@ async function conSusHoras(page: Page) {
 type Opciones = {
   /** El cursor se queda donde está («al pasar el cursor»). */
   cursor?: boolean;
-  /** Como las fotos de siempre: «hace 5 min» sale «hace 1 min». */
-  deSiempre?: boolean;
 };
 
-async function foto(page: Page, nombre: string, { cursor, deSiempre }: Opciones = {}) {
+async function foto(page: Page, nombre: string, { cursor }: Opciones = {}) {
   if (!cursor) {
     await page.mouse.move(0, 0);
     // Un toque pudo bajar la página: el dibujo la enseña desde arriba.
     await page.evaluate(() => window.scrollTo(0, 0));
   }
   await todoQuieto(page);
-  if (!deSiempre) await conSusHoras(page);
+  await conSusHoras(page);
   const lado = esComputadora(page) ? 'computadora' : 'celular';
   await fotoFija(page, `fidelidad/alumna/${lado}/compra-${nombre}-${page.viewportSize()!.width}.png`);
 }
@@ -405,7 +406,7 @@ test.describe('Pago', () => {
   });
 
   /* Las de aquí abajo piden una cuenta de foto que la escena puede no traer todavía: se saltan con su nombre (`FALTA`). */
-  estado('Pago: ya tiene un paquete (o-pago, tiene)', 'porPagarEnFila', 'pago-en-fila', 'por_pagar_sin_lugar', DOS, { ve: (page) => page.getByText('Empieza cuando se acabe el que tienes.') });
+  estado('Pago: ya tiene un paquete (o-pago, tiene)', 'porPagarEnFila', 'pago-en-fila', 'por_pagar_con_lugar', DOS, { reloj: 581, ve: (page) => page.getByText('Empieza cuando se acabe el que tienes.') });
   // Dura hasta la consulta que cierra el lugar: sin consultas, se queda y la cuenta no cambia.
   estado('Pago: «Revisando tu lugar…» (o-tiempo, cero)', 'porPagarLugarEnCero', 'pago-revisando-lugar', 'por_pagar_con_lugar', DOS, {
     va: async (page) => {
@@ -418,8 +419,8 @@ test.describe('Pago', () => {
   estado('Pago: el estudio cambió la hora (o-tiempo, pmovio)', 'porPagarClaseMovida', 'pago-perdio-movida', 'por_pagar_sin_lugar', DOS);
   estado('Pago: su lugar se cedió y la clase se llenó (o-tiempo, pfuera con «La clase se llenó…», R38)', 'porPagarReformerFuera', 'pago-perdio-reformer', 'por_pagar_sin_lugar', DOS);
   estado('Pago: con una oferta viva (o-tiempo, oferta)', 'porPagarConOferta', 'pago-con-oferta', 'por_pagar_sin_lugar', DOS, {
-    // Como en el dibujo: con su oferta viva empieza la compra de esa clase. La de la siembra es de antes y dice que perdió su
-    // lugar, y con el mismo paquete «Continuar» la devuelve; por eso pasa por otro paquete, que la cancela, y regresa al de 12.
+    // Como en el dibujo: con su oferta viva empieza la compra de esa clase. Desde el commit 465311a0, con la oferta viva la compra
+    // de la siembra ya enseña la oferta; la vuelta por otro paquete (que la cancela) y de regreso al de 12 se deja como estaba.
     // Ninguna otra foto usa esta cuenta.
     va: async (page) => {
       const e = escena();
@@ -770,6 +771,8 @@ test.describe('Los avisos de la compra', () => {
         nombre,
         va: async (page) => {
           await sinMarcarVistos(page);
+          // La hora de la página, en la de la siembra: «Hace 5 min», «Hace 2 h» y «Hace 1 min» salen como los trae cada aviso.
+          await page.clock.setFixedTime(new Date(e.ahora).getTime());
           await visit(page, lado === 'telefono' ? '/avisos' : suDia(e));
         },
         hace: async (page) => {
@@ -777,6 +780,5 @@ test.describe('Los avisos de la compra', () => {
         },
         ve: (page) => (lado === 'telefono' ? page.getByRole('main') : page.getByRole('dialog', { name: 'Tus avisos' })).getByRole('region', { name: 'Nuevos' }).getByText(texto),
         anchos: [ancho],
-        opciones: { deSiempre: true },
       }));
 });

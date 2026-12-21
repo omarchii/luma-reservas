@@ -1,10 +1,11 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { classSession, moneyReview, payment, receipt, refund, sale, studentNotification, teamMember } from '@/db/schema';
+import { booking, classSession, moneyReview, payment, receipt, refund, sale, saleLine, studentNotification, teamMember } from '@/db/schema';
+import { RECIBO } from '@/lib/alumna/compra-textos';
 import { hasTakenClass } from '@/lib/alumna/precios';
 import { armarHorizonte } from '@/lib/booking/clock';
 import { freeReformers, loadPackages } from '@/lib/booking/core';
@@ -222,6 +223,38 @@ describe('la escena de la compra', () => {
     expect(await db.select({ kind: moneyReview.kind }).from(moneyReview).where(eq(moneyReview.paymentId, p.id))).toEqual([{ kind: 'pago_de_mas' }]);
   });
 
+  it('la foto arma los datos del dibujo: sin entregar y sustituido en 12 clases · $2,100, cobrado de más con dos del estudio', async () => {
+    // «Pagó y falta entregar»: 12 clases · $2,100 (la clase muestra no se vende en línea), el 30 nov en la lista de recibos.
+    const sinent = await recibosDeAlumna(db, datos.cuentas.recibosSinEnt.studentId, LEER);
+    expect(sinent[0]).toMatchObject({ paquete: '12 clases', totalCents: 210_000, estado: 'sin_entregar', canal: 'en_linea', fecha: addDays(studioDate(AHORA), -9) });
+    const [renglon] = await db.select({ name: saleLine.name, total: saleLine.totalCents }).from(saleLine).where(eq(saleLine.saleId, datos.cuentas.sinEntregar.saleId!));
+    expect(renglon).toEqual({ name: '12 clases', total: 210_000 });
+    // Sustituido: el recibo nuevo (30 nov, 9:12 AM) lleva 12 clases, $2,100 y la tarjeta 4242 del dibujo.
+    const c = datos.cuentas.recibosCambios;
+    const viejo = await reciboDeAlumna(db, c.studentId, c.saleId!);
+    const nuevo = await reciboDeAlumna(db, c.studentId, viejo!.sustituidoPor!);
+    expect(nuevo).toMatchObject({ estado: 'vigente', clases: 12, snapshot: { totalCents: 210_000 } });
+    expect(nuevo!.snapshot!.pagos.map((x) => [x.forma, x.ultimos4])).toEqual([['terminal', '4242']]);
+    expect(RECIBO.forma(nuevo!.snapshot!.pagos)).toBe('Tarjeta terminada en 4242');
+    expect(studioTime(nuevo!.emitido)).toBe('09:12');
+    // Cobrado de más: las dos viejas son del estudio.
+    const lista = await recibosDeAlumna(db, datos.cuentas.cobradaDeMas.studentId, LEER);
+    expect(lista.map((r) => [r.paquete, r.fecha, r.canal])).toEqual([
+      ['12 clases', addDays(studioDate(AHORA), -9), 'en_linea'],
+      ['12 clases', addDays(studioDate(AHORA), -9), 'en_linea'],
+      ['8 clases', '2026-10-01', 'estudio'],
+      ['Clase suelta', '2026-09-12', 'estudio'],
+    ]);
+  });
+
+  it('el Horario de atrás trae la cara de cada coach, y en `clase` quedan libres el 2 y el 4 (con el 3 apartado)', async () => {
+    const coaches = await db.select({ name: teamMember.name, foto: teamMember.photoId }).from(teamMember).where(inArray(teamMember.name, ['Mary Tere', 'Gaby', 'Vero', 'Valeria de Santiago Ruiz', 'Andrea Silva Tappan']));
+    expect(coaches).toHaveLength(5);
+    for (const x of coaches) expect(x.foto, x.name).toEqual(expect.any(String));
+    const libres = await freeReformers(db, datos.clases.clase.id);
+    expect(libres.map((r) => r.number).sort()).toEqual([2, 4]);
+  });
+
   it('las clases de la escena: `llena` sin lugar, `cerro` ya cerrada (hoy a las 10:00) y Mary Tere con su foto en `clase`', async () => {
     expect(await freeReformers(db, datos.clases.llena.id)).toEqual([]);
     const reglas = await getBookingRules(db);
@@ -242,8 +275,11 @@ describe('la escena de la compra', () => {
     for (const p of ['telefono', 'computadora'] as const) {
       const [vence] = await loadPackages(db, datos.cuentas[`vence-${p}`].studentId);
       expect(vence, p).toMatchObject({ classes: 8, balance: 3, expiresOn: addDays(studioDate(new Date(datos.clases.claseVence.startsAt)), -1) });
-      const [vigente] = await loadPackages(db, datos.cuentas[`vigente-${p}`].studentId);
+      // Tiene también un paquete de 16 ya acabado y vencido, con el que tomó nueve de sus diez clases («Tu camino · 10 clases»).
+      const vigente = (await loadPackages(db, datos.cuentas[`vigente-${p}`].studentId)).find((x) => x.classes === 12);
       expect(vigente, p).toMatchObject({ classes: 12, balance: 10, expiresOn: addDays(studioDate(AHORA), 15) });
+      const tomadas = await db.select({ id: booking.id }).from(booking).where(and(eq(booking.studentId, datos.cuentas[`vigente-${p}`].studentId), eq(booking.status, 'tomada')));
+      expect(tomadas, p).toHaveLength(10);
     }
   });
 

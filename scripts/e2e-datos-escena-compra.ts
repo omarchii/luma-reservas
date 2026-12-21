@@ -105,7 +105,7 @@ export const ESCENA_COMPRA = {
   terminado: (p: Proyecto) => ({ email: `compra-terminado-${p}@prueba.mx`, caso: 'terminado', uso: 'foto' as Uso, que: 'paquete de 8 clases del 15 nov, 8 de 8 tomadas' }),
   nunca: (p: Proyecto) => ({ email: `compra-nunca-${p}@prueba.mx`, caso: 'nunca', uso: 'foto' as Uso, que: 'sin paquete y sin clase tomada; su lista de recibos, vacía' }),
   vence: (p: Proyecto) => ({ email: `compra-vence-${p}@prueba.mx`, caso: 'vence', uso: 'foto' as Uso, que: 'paquete de 8 clases que vence el día antes de `claseVence`' }),
-  vigente: (p: Proyecto) => ({ email: `compra-vigente-${p}@prueba.mx`, caso: 'vigente', uso: 'foto' as Uso, que: '12 clases, 10 de 12, vence en 15 días («empieza cuando se acabe el que tienes»)' }),
+  vigente: (p: Proyecto) => ({ email: `compra-vigente-${p}@prueba.mx`, caso: 'vigente', uso: 'foto' as Uso, que: '12 clases, 10 de 12, vence en 15 días («empieza cuando se acabe el que tienes»); 10 clases tomadas en Tu camino (9 con un paquete de 16 ya vencido)' }),
   // Una por estado de la compra (VistaCompra), para los dos anchos.
   porPagarConLugar: foto('por-pagar-con-lugar', 'por_pagar_con_lugar', 'lugar apartado en `clase` (la primera de las 10:00 con Mary Tere), reformer 3'),
   porPagarSinLugar: foto('por-pagar-sin-lugar', 'por_pagar_sin_lugar', 'sin clase'),
@@ -133,11 +133,11 @@ export const ESCENA_COMPRA = {
   pagadaElegirOtra: foto('pagada-elegir-otra', 'pagada_clase_pendiente', 'claseDespues «elegir_otra»: pagó tarde y `llena` está llena'),
   pagadaIlimitado: foto('pagada-ilimitado', 'pagada_sin_clase', 'Ilimitado, sin clase elegida'),
   pagadaSuelta: foto('pagada-suelta', 'pagada_sin_clase', 'Clase suelta (una sola clase), sin clase elegida'),
-  sinEntregar: foto('sin-entregar', 'pagada_sin_entregar', 'la clase muestra pagada en línea cuando ya la había tomado ($150)'),
+  sinEntregar: foto('sin-entregar', 'pagada_sin_entregar', '12 clases · $2,100 pagadas en línea y sin entregar (el renglón lleva la marca de muestra y ella ya tomó la suya; la muestra no se vende en línea)'),
   // Pagos y recibos.
   recibos: foto('recibos', 'recibos', 'los cinco de «varias» (parte p): 12 clases 30 nov 9:12 AM en línea (en espera), y en el estudio con tarjeta 4242: 8 clases 15 nov (te quedan 6), 8 clases 1 oct (8 de 8: terminado), suelta 12 sep (vencido) y 16 clases 3 ago 6:40 PM devuelta el 5 ago 10:15 AM (anulado)'),
   recibosConf: foto('recibos-conf', 'recibos', '«conf» (parte p): un pago de 12 clases confirmándose y, abajo, las cuatro compras viejas de «varias» en el estudio'),
-  recibosSinEnt: foto('recibos-sinent', 'recibos', '«sinent» (parte p): arriba una compra en línea pagada sin entregar (la muestra de $150; el dibujo pinta 12 clases de $2,100, que el servidor siempre entrega) y, abajo, las cuatro viejas de «varias»'),
+  recibosSinEnt: foto('recibos-sinent', 'recibos', '«sinent» (parte p): arriba una compra en línea de 12 clases · $2,100 (30 nov) pagada sin entregar y, abajo, las cuatro viejas de «varias»'),
   reciboRecepcion: foto('recibo-recepcion', 'recibos', 'una sola compra, de recepción (efectivo)'),
   recibosCambios: foto('recibos-cambios', 'recibos', 'un recibo sustituido (venta rehecha) y uno cancelado (venta anulada), de recepción'),
   // «Este pago sí se cobró» (R15, DIBUJO-r): la compra A (12 clases, 30 nov) se canceló al empezar la B (también de 12), la B
@@ -145,7 +145,7 @@ export const ESCENA_COMPRA = {
   cobradaDeMas: foto('cobrada-de-mas', 'cobrada_de_mas', 'la A cancelada con su pago cobrado de más ($2,100); la B pagada le dio el paquete (12 de 12)'),
   // Las fotos que pedía capturas-compra.alumna.ts (tabla de research\revisiones\compra-fotos-tabla.md). Todas con clase propia (a
   // las 12:05, 12:35, 2:05 y 2:35 PM, de hoy + 2 a hoy + 5), de nadie más: así hay lugar para cada una.
-  porPagarEnFila: foto('por-pagar-en-fila', 'por_pagar_sin_lugar', 'sin clase y con un paquete vigente de 12 (10 de 12): la compra queda «en fila»'),
+  porPagarEnFila: foto('por-pagar-en-fila', 'por_pagar_con_lugar', 'con lugar apartado en `claseVence` (reformer 3 si está libre) y con un paquete vigente de 12 (10 de 12): la compra queda «en fila»'),
   porPagarLugarEnCero: foto('por-pagar-lugar-en-cero', 'por_pagar_con_lugar', 'su lugar en `clasePorPagar` ya pasó de su hora y nadie lo ha cerrado («Revisando tu lugar…»)'),
   porPagarClaseCancelada: foto('por-pagar-clase-cancelada', 'por_pagar_sin_lugar', 'el estudio canceló su clase mientras pagaba (porQuePerdio «clase_cancelada»)'),
   porPagarClaseMovida: foto('por-pagar-clase-movida', 'por_pagar_sin_lugar', 'el estudio movió su clase de hora mientras pagaba (porQuePerdio «clase_movida»)'),
@@ -187,7 +187,7 @@ export const ESCENA_COMPRA = {
   // la bandeja los deja vistos.
   avisosLista: (p: Proyecto) => ({ email: `compra-avisos-lista-${p}@prueba.mx`, caso: 'avisos', uso: 'foto' as Uso, que: '«Tu pago quedó» (12 clases) hace 5 min, nuevo' }),
   avisosSinLugar: (p: Proyecto) => ({ email: `compra-avisos-sinlugar-${p}@prueba.mx`, caso: 'avisos', uso: 'foto' as Uso, que: '«Tu pago sí pasó», su lugar ya no estaba, hace 1 min, nuevo' }),
-  avisosSinEnt: (p: Proyecto) => ({ email: `compra-avisos-sinent-${p}@prueba.mx`, caso: 'avisos', uso: 'foto' as Uso, que: '«Tu pago sí pasó», falta un detalle con su paquete (la muestra), hace 1 min, nuevo' }),
+  avisosSinEnt: (p: Proyecto) => ({ email: `compra-avisos-sinent-${p}@prueba.mx`, caso: 'avisos', uso: 'foto' as Uso, que: '«Tu pago sí pasó», falta un detalle con su paquete (12 clases sin entregar), hace 1 min, nuevo' }),
   e2eRedirigido: (p: Proyecto) => e2e('redirigido', p, 'compra abierta sin clase, marcada para «Ir a pagar»: paga en /dev/pasarela y vuelve'),
 } as const;
 export type Proyecto = 'telefono' | 'computadora';
@@ -215,6 +215,8 @@ export type DatosEscenaCompra = {
   };
   /** `pagadaId`: solo en `cobradaDeMas`, la compra B (la que sí le dio el paquete). */
   cuentas: Record<string, { email: string; studentId: string; saleId: string | null; reformer: number | null; classId: string | null; pagadaId?: string }>;
+  /** La hora de la siembra (ISO): las fotos de los avisos fijan el reloj de la página aquí para que «Hace 5 min» diga 5. */
+  ahora: string;
   /** Lo que la escena no pudo sembrar, con su porqué. */
   sinSembrar: string[];
 };
@@ -290,9 +292,21 @@ export async function prepararEscenaCompra(db: Db, ahora: Date, opts: Opciones =
     const { diskStorage } = await import('../src/lib/photos/storage');
     const { storePhoto } = await import('../src/lib/photos/service');
     const { refreshStartupPublication } = await import('../src/lib/publish/startup');
-    const retrato = await sharp(readFileSync('docs/diseno/p3/_fuente/.cache/p-mt.webp')).resize(1000, 1500).jpeg({ quality: 92 }).toBuffer();
-    const f = await storePhoto(db, diskStorage(), retrato, 'equipo', 'center', null);
-    await db.update(teamMember).set({ photoId: f.id }).where(eq(teamMember.id, mary.id));
+    // Las coaches que salen en el Horario de atrás (el dibujo les pone cara a todas, también a las de la tarde): la foto del
+    // dibujo de cada una (la de `docs/diseno/p3/_fuente/.cache`: retrato `p-` donde lo hay, si no el avatar `a-`).
+    const RETRATOS: [string, string][] = [
+      ['Mary Tere', 'p-mt'],
+      ['Gaby', 'p-ga'],
+      ['Andrea Silva Tappan', 'p-at'],
+      ['Valeria de Santiago Ruiz', 'a-vs'],
+      ['Vero', 'a-ve'],
+    ];
+    for (const [nombre, archivo] of RETRATOS) {
+      const retrato = await sharp(readFileSync(`docs/diseno/p3/_fuente/.cache/${archivo}.webp`)).resize(1000, 1500, { fit: 'cover', position: 'top' }).jpeg({ quality: 92 }).toBuffer();
+      const f = await storePhoto(db, diskStorage(), retrato, 'equipo', 'center', null);
+      const hechas = await db.update(teamMember).set({ photoId: f.id }).where(eq(teamMember.name, nombre)).returning({ id: teamMember.id });
+      if (hechas.length === 0) throw new Error(`Escena de la compra: no está la ficha de «${nombre}».`);
+    }
     await refreshStartupPublication(db);
   }
   const equipo = { kind: 'equipo', id: mary.id } as const;
@@ -518,20 +532,36 @@ export async function prepararEscenaCompra(db: Db, ahora: Date, opts: Opciones =
 
   // 7. Los recibos del dibujo (parte p): después, con la venta de caja (abajo).
   const enDia = (fecha: string, hora = '12:00') => studioInstant(delDibujo(hoy, fecha), hora);
+  // Las de recepción: una sola de recepción; y un recibo sustituido (venta rehecha) y uno cancelado (venta anulada).
+  /** `forma`: efectivo, o con tarjeta en la terminal (con los últimos 4 del dibujo, 4242, para «Pagaste con»). */
+  const ventaDeCaja = async (studentId: string, typeKey: string, now: Date, opciones: { conPaquete?: boolean; forma?: 'efectivo' | 'terminal' } = {}) =>
+    inBookingTx(db, async (tx) => {
+      const t = tipo(typeKey);
+      const pkg = opciones.conPaquete === false ? null : await grantPackageTx(tx, sistema, { studentId, typeKey }, now);
+      const saleId = randomUUID();
+      await tx.insert(sale).values({ id: saleId, studentId, buyerName: null, channel: 'caja', status: 'pagada', listTotalCents: t.priceCents, discountCents: 0, totalCents: t.priceCents, cortesia: false, expiresAt: null, createdBy: null, createdAt: now, paidAt: now, migrated: false });
+      await tx.insert(saleLine).values({ saleId, position: 1, kind: 'paquete', packageTypeId: t.id, name: t.name, classes: t.classes, validityDays: t.validityDays, isTrial: t.isTrial, listPriceCents: t.priceCents, discountCents: 0, totalCents: t.priceCents, cortesia: false, packageId: pkg?.id ?? null });
+      const forma = opciones.forma ?? 'efectivo';
+      const detail = forma === 'terminal' ? { marca: 'visa', ultimos4: '4242' } : null;
+      const [p] = await tx.insert(payment).values({ saleId, method: forma, amountCents: t.priceCents, status: 'pagado', provider: null, providerRef: null, detail, excess: false, registeredBy: null, createdAt: now, paidAt: now }).returning({ id: payment.id });
+      await tx.insert(cashMovement).values({ kind: 'cobro', method: forma, amountCents: t.priceCents, paymentId: p.id, refundId: null, saleId, note: null, cutId: null, createdBy: null, createdAt: now });
+      const recibo = await emitirReciboPagoTx(tx, saleId, now);
+      return { saleId, packageId: pkg?.id ?? null, paymentId: p.id, receiptId: recibo!.receiptId };
+    });
   {
     // «Este pago sí se cobró» (R15, DIBUJO-r). La marca la escribe `cobroPagadoTx` en la rama del panel (a265222b): el pago
     // tardío de una compra cancelada, con otra suya ya pagada después de cancelarla, queda `pagado` con `excess`, la venta
     // sigue `cancelada` y va a «Por revisar» (`pago_de_mas`). Aquí esa última parte se siembra con las mismas filas; lo de
     // antes (A abierta, B la cancela, B pagada) pasa por el camino de verdad.
     const sid = await alumna('cobradaDeMas', ESCENA_COMPRA.cobradaDeMas, 'propio');
-    const suelta = await comprar('cobradaDeMas', sid, 'suelta', enDia('2026-09-12'));
-    await accion(suelta, 'pagar', enDia('2026-09-12', '12:02'));
-    const ocho = await comprar('cobradaDeMas', sid, '8', enDia('2026-11-15'));
-    await accion(ocho, 'pagar', enDia('2026-11-15', '12:02'));
-    const [paqOcho] = await db.select({ id: saleLine.packageId }).from(saleLine).where(eq(saleLine.saleId, ocho));
-    if (!paqOcho?.id) throw new Error('Escena de la compra: la de 8 clases de «cobradaDeMas» no dio paquete.');
-    await vinoCon(sid, paqOcho.id, delDibujo(hoy, '2026-11-17'));
-    await db.insert(creditMovement).values({ packageId: paqOcho.id, studentId: sid, delta: -7, reason: 'ajuste', actorKind: 'sistema', note: 'Escena de la compra: 8 de 8 tomadas', createdAt: enDia('2026-11-29') });
+    // Las dos viejas, como en el dibujo (r-pag): de recepción, «1 oct · en el estudio» (8 clases, 8 de 8) y «12 sep · en el
+    // estudio» (suelta, vencida). Después, en línea, la A y la B.
+    await ventaDeCaja(sid, 'suelta', enDia('2026-09-12', '10:30'), { forma: 'terminal' });
+    const v8 = await ventaDeCaja(sid, '8', enDia('2026-10-01', '18:15'), { forma: 'terminal' });
+    // Un paquete entra en fila detrás del anterior: su clase cae el día que le toca empezar, no antes.
+    const [empieza8] = await db.select({ startsOn: studentPackage.startsOn }).from(studentPackage).where(eq(studentPackage.id, v8.packageId!));
+    await vinoCon(sid, v8.packageId!, addDays(empieza8.startsOn!, 2));
+    await db.insert(creditMovement).values({ packageId: v8.packageId!, studentId: sid, delta: -7, reason: 'ajuste', actorKind: 'sistema', note: 'Escena de la compra: 8 de 8 tomadas', createdAt: enDia('2026-10-25') });
     // La B es también de 12 (DIBUJO-r, nota 9): con la A abierta y con tiempo, «empezar» la daría otra vez (la misma); por
     // eso la B empieza pasado el tiempo de la A (`minutosCobro`, 60), con la A todavía abierta: la cancela al empezar.
     const a = await comprar('cobradaDeMas', sid, '12', enDia('2026-11-30', '11:00'));
@@ -552,22 +582,6 @@ export async function prepararEscenaCompra(db: Db, ahora: Date, opts: Opciones =
     cuentas.cobradaDeMas.pagadaId = b;
   }
 
-  // Las de recepción: una sola de recepción; y un recibo sustituido (venta rehecha) y uno cancelado (venta anulada).
-  /** `forma`: efectivo, o con tarjeta en la terminal (con los últimos 4 del dibujo, 4242, para «Pagaste con»). */
-  const ventaDeCaja = async (studentId: string, typeKey: string, now: Date, opciones: { conPaquete?: boolean; forma?: 'efectivo' | 'terminal' } = {}) =>
-    inBookingTx(db, async (tx) => {
-      const t = tipo(typeKey);
-      const pkg = opciones.conPaquete === false ? null : await grantPackageTx(tx, sistema, { studentId, typeKey }, now);
-      const saleId = randomUUID();
-      await tx.insert(sale).values({ id: saleId, studentId, buyerName: null, channel: 'caja', status: 'pagada', listTotalCents: t.priceCents, discountCents: 0, totalCents: t.priceCents, cortesia: false, expiresAt: null, createdBy: null, createdAt: now, paidAt: now, migrated: false });
-      await tx.insert(saleLine).values({ saleId, position: 1, kind: 'paquete', packageTypeId: t.id, name: t.name, classes: t.classes, validityDays: t.validityDays, isTrial: t.isTrial, listPriceCents: t.priceCents, discountCents: 0, totalCents: t.priceCents, cortesia: false, packageId: pkg?.id ?? null });
-      const forma = opciones.forma ?? 'efectivo';
-      const detail = forma === 'terminal' ? { marca: 'visa', ultimos4: '4242' } : null;
-      const [p] = await tx.insert(payment).values({ saleId, method: forma, amountCents: t.priceCents, status: 'pagado', provider: null, providerRef: null, detail, excess: false, registeredBy: null, createdAt: now, paidAt: now }).returning({ id: payment.id });
-      await tx.insert(cashMovement).values({ kind: 'cobro', method: forma, amountCents: t.priceCents, paymentId: p.id, refundId: null, saleId, note: null, cutId: null, createdBy: null, createdAt: now });
-      const recibo = await emitirReciboPagoTx(tx, saleId, now);
-      return { saleId, packageId: pkg?.id ?? null, paymentId: p.id, receiptId: recibo!.receiptId };
-    });
   {
     // «Te quedan 6», como `recep` del dibujo: una tomada y otra de ajuste.
     const sid = await alumna('reciboRecepcion', ESCENA_COMPRA.reciboRecepcion, 'propio');
@@ -614,17 +628,19 @@ export async function prepararEscenaCompra(db: Db, ahora: Date, opts: Opciones =
   }
   {
     const sid = await alumna('recibosCambios', ESCENA_COMPRA.recibosCambios);
-    // Sustituido: una venta de 8 clases rehecha (Rehacer, 3c) en otra de 8 clases; el recibo viejo apunta al nuevo. El
-    // paquete va con la venta nueva (un paquete es de un solo renglón).
-    const vieja = await ventaDeCaja(sid, '8', enDia('2026-10-01', '09:30'), { conPaquete: false });
-    const cuandoRehace = enDia('2026-10-01', '09:45');
+    // Sustituido (p-rec, sust): una venta de 12 clases · $2,100 rehecha (Rehacer, 3c) en otra de 12 clases, del 30 nov a las
+    // 9:12 AM, con «Tarjeta terminada en 4242»; el recibo viejo apunta al nuevo. El paquete va con la venta nueva (un paquete es
+    // de un solo renglón). El pago de la nueva es de terminal con los últimos 4 del dibujo: un traspaso (`traspaso`) no tiene
+    // texto aprobado para «Pagaste con» (`RECIBO.forma`), y el dibujo sí lo enseña; qué dirá una venta rehecha de verdad es del 3c.
+    const vieja = await ventaDeCaja(sid, '12', enDia('2026-11-30', '09:00'), { conPaquete: false, forma: 'terminal' });
+    const cuandoRehace = enDia('2026-11-30', '09:12');
     await inBookingTx(db, async (tx) => {
-      const t = tipo('8');
-      const pkg = await grantPackageTx(tx, sistema, { studentId: sid, typeKey: '8' }, cuandoRehace);
+      const t = tipo('12');
+      const pkg = await grantPackageTx(tx, sistema, { studentId: sid, typeKey: '12' }, cuandoRehace);
       const nueva = randomUUID();
       await tx.insert(sale).values({ id: nueva, studentId: sid, buyerName: null, channel: 'caja', status: 'pagada', listTotalCents: t.priceCents, discountCents: 0, totalCents: t.priceCents, cortesia: false, expiresAt: null, createdBy: null, createdAt: cuandoRehace, paidAt: cuandoRehace, migrated: false });
       await tx.insert(saleLine).values({ saleId: nueva, position: 1, kind: 'paquete', packageTypeId: t.id, name: t.name, classes: t.classes, validityDays: t.validityDays, isTrial: false, listPriceCents: t.priceCents, discountCents: 0, totalCents: t.priceCents, cortesia: false, packageId: pkg.id });
-      await tx.insert(payment).values({ saleId: nueva, method: 'traspaso', amountCents: t.priceCents, status: 'pagado', provider: null, providerRef: null, excess: false, fromPaymentId: vieja.paymentId, originPaymentId: vieja.paymentId, registeredBy: null, createdAt: cuandoRehace, paidAt: cuandoRehace });
+      await tx.insert(payment).values({ saleId: nueva, method: 'terminal', amountCents: t.priceCents, status: 'pagado', provider: null, providerRef: null, detail: { marca: 'visa', ultimos4: '4242' }, excess: false, registeredBy: null, createdAt: cuandoRehace, paidAt: cuandoRehace });
       await tx.update(sale).set({ status: 'anulada', voidedAt: cuandoRehace, voidedBy: 'gerencia', voidKind: 'rehecha', voidNote: 'Cambió la fecha de inicio', replacedBy: nueva }).where(eq(sale.id, vieja.saleId));
       const recibo = await emitirReciboPagoTx(tx, nueva, cuandoRehace);
       await tx.update(receipt).set({ status: 'sustituido', replacedBy: recibo!.receiptId }).where(eq(receipt.id, vieja.receiptId));
@@ -669,6 +685,11 @@ export async function prepararEscenaCompra(db: Db, ahora: Date, opts: Opciones =
       await db.update(studentPackage).set({ expiresOn: addDays(hoy, 15) }).where(eq(studentPackage.id, pkg));
       await vinoCon(sid, pkg, addDays(hoy, -14));
       await db.insert(creditMovement).values({ packageId: pkg, studentId: sid, delta: -1, reason: 'ajuste', actorKind: 'sistema', note: 'Escena de la compra: clases ya tomadas', createdAt: m(-60 * 24) });
+      // «Tu camino · 10 clases» (n-c-hor): diez tomadas en total, las otras nueve con un paquete de 16 anterior (ya vencido).
+      const antes = addDays(hoy, -80);
+      const viejo = await grantPackage(db, sistema, { studentId: sid, typeKey: '16', startsOn: antes }, studioInstant(antes, '12:00'));
+      for (let i = 1; i <= 9; i++) await vinoCon(sid, viejo, addDays(antes, i));
+      await db.insert(creditMovement).values({ packageId: viejo, studentId: sid, delta: -7, reason: 'ajuste', actorKind: 'sistema', note: 'Escena de la compra: 16 de 16 tomadas', createdAt: m(-60 * 24 * 30) });
     }
   }
 
@@ -852,14 +873,17 @@ export async function prepararEscenaCompra(db: Db, ahora: Date, opts: Opciones =
     });
   }
   /**
-   * La clase muestra pagada en línea cuando ya la había tomado (sin entregar). `empezarCompra` no deja empezar la muestra
-   * (`muestra_en_estudio`): la venta se escribe como la dejaría, y el pago va por el camino de verdad (pago pendiente, cobro
-   * del simulado, su aviso firmado, la entrega que anota el detalle y deja «Tu pago sí pasó»).
+   * «Pagó y falta entregar» con lo que dibuja el dibujo: 12 clases · $2,100 (la clase muestra no se vende en línea). El único
+   * renglón que la pasarela deja sin entregar es el de muestra (`entregarVentaTx`: la alumna ya la tomó), así que la venta se
+   * escribe como la dejaría `empezarCompra` (que no deja empezar la muestra, `muestra_en_estudio`) y su renglón lleva la copia
+   * del paquete de 12 con la marca de muestra: lo que se ve es «12 clases · $2,100», y la entrega lo trata como muestra ya
+   * tomada. El pago va por el camino de verdad (pago pendiente, cobro del simulado, su aviso firmado, la entrega que anota
+   * el detalle y deja «Tu pago sí pasó»).
    */
   const muestraSinEntregar = async (clave: string, sid: string, now: Date) => {
     const t0 = new Date(now.getTime() - MIN);
     await grantPackage(db, sistema, { studentId: sid, typeKey: 'muestra', startsOn: addDays(hoy, -40) }, m(-60 * 24 * 40));
-    const t = tipo('muestra');
+    const t = tipo('12');
     const saleId = randomUUID();
     // La venta y su renglón en una transacción: la base revisa al confirmar que la venta tenga renglones.
     await db.transaction(async (tx) => {
@@ -873,15 +897,15 @@ export async function prepararEscenaCompra(db: Db, ahora: Date, opts: Opciones =
     return saleId;
   };
   {
-    // Ya la había tomado: la muestra es su clase (sin la suelta de `viejo`).
+    // Ya había tomado su clase muestra (sin la suelta de `viejo`): lo que la pasarela deja sin entregar.
     const sid = await alumna('sinEntregar', ESCENA_COMPRA.sinEntregar, 'propio');
     await muestraSinEntregar('sinEntregar', sid, m(-2));
   }
   {
-    // «Pagado sin entregar» arriba de sus compras viejas. Solo la muestra se queda sin entregar (`entregarVentaTx`).
+    // «Pagado sin entregar» arriba de sus compras viejas, con la fecha del dibujo (30 nov, 9:12 AM).
     const sid = await alumna('recibosSinEnt', ESCENA_COMPRA.recibosSinEnt, 'propio');
     await comprasViejas(sid);
-    await muestraSinEntregar('recibosSinEnt', sid, m(-2));
+    await muestraSinEntregar('recibosSinEnt', sid, enDia('2026-11-30', '09:12'));
   }
 
   // 10. Las e2e: cuentas limpias (una compra cada una), salvo las que ya traen la suya abierta: las dos de «Ir a pagar», la
@@ -983,7 +1007,8 @@ export async function prepararEscenaCompra(db: Db, ahora: Date, opts: Opciones =
     const pkgFila = await grantPackage(db, sistema, { studentId: sFila, typeKey: '12', startsOn: addDays(hoy, -15) }, m(-60 * 24 * 15));
     await vinoCon(sFila, pkgFila, addDays(hoy, -14));
     await db.insert(creditMovement).values({ packageId: pkgFila, studentId: sFila, delta: -1, reason: 'ajuste', actorKind: 'sistema', note: 'Escena de la compra: clases ya tomadas', createdAt: m(-60 * 24) });
-    await comprar('porPagarEnFila', sFila, '12', ahora);
+    // Con su lugar apartado en una de las 10:00 (el reformer 3 si está libre) y su reloj, como `o-pago-390-tiene`.
+    await comprar('porPagarEnFila', sFila, '12', ahora, { clase: claseVence, reformerId: await libreEn(claseVence, 3) });
     // Fuera del día de `clase`: ese es el que enseñan las fotos del Horario, y el dibujo no trae clases a estas horas.
     const diaCero = [2, 3].map((n) => addDays(hoy, n)).find((d) => d !== studioDate(clase.startsAt))!;
     const cCero = await crearPropia(diaCero, '12:05');
@@ -1052,7 +1077,10 @@ export async function prepararEscenaCompra(db: Db, ahora: Date, opts: Opciones =
         continue;
       }
       const sid = await alumna(`${k}-${p}`, ESCENA_COMPRA[k](p));
-      await comprar(`${k}-${p}`, sid, '12', m(-(MINUTOS_COBRO + 1)), { clase: suya, reformerId: await libreEn(suya, null) });
+      // En `clase` quedan libres el 2 y el 4 (con el 3 de `porPagarConLugar`): como en el dibujo de Elegir lugar (2, 3 y 4
+      // libres, y «otro reformer» marca el 4). Estas dos ocupan el 5 y el 1.
+      const suyoEn = k === 'acaboHorario' ? (p === 'telefono' ? 5 : 1) : null;
+      await comprar(`${k}-${p}`, sid, '12', m(-(MINUTOS_COBRO + 1)), { clase: suya, reformerId: await libreEn(suya, suyoEn) });
     }
   }
   // N3 sin haber visto el aviso: vencidos «el 28 nov» (relativo a hoy a otra hora), terminados de un paquete que ya no se vende,
@@ -1083,6 +1111,7 @@ export async function prepararEscenaCompra(db: Db, ahora: Date, opts: Opciones =
   return {
     clases: { clase: iso(clase), clase2: iso(clase2), llena: iso(llena), llena2: iso(llena2), claseVence: iso(claseVence), cerro: cerro ? iso(cerro) : null, claseE2e: claseE2e ? iso(claseE2e) : null, claseE2ePago: iso(claseE2ePago), claseE2eReservar: iso(claseE2eReservar), claseE2eTomar: iso(claseE2eTomar), claseE2eEntradas: iso(claseE2eEntradas), clasePagadaCancelada: iso(pendientesPropias!.clasePagadaCancelada), clasePagadaMovida: iso(pendientesPropias!.clasePagadaMovida) },
     cuentas,
+    ahora: ahora.toISOString(),
     sinSembrar,
   };
 }

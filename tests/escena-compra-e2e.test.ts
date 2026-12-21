@@ -221,7 +221,7 @@ describe.each(HORAS)('la compra con lugar de las e2e: %s', (_nombre, ahora) => {
 
   it('las fotos de Pago con clase (tabla de fotos): cada una en el estado que pide, con su clase', async () => {
     const e = (clave: string, now = min(1)) => vista(clave, now);
-    expect((await e('porPagarEnFila')).vista.estado).toBe('por_pagar_sin_lugar');
+    expect((await e('porPagarEnFila')).vista.estado).toBe('por_pagar_con_lugar');
     expect((await e('porPagarLugarEnCero')).vista).toMatchObject({ estado: 'por_pagar_con_lugar', revisandoLugar: true });
     expect((await e('porPagarClaseCancelada')).vista).toMatchObject({ estado: 'por_pagar_sin_lugar', porQuePerdio: 'clase_cancelada' });
     expect((await e('porPagarClaseMovida')).vista).toMatchObject({ estado: 'por_pagar_sin_lugar', porQuePerdio: 'clase_movida' });
