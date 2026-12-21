@@ -361,7 +361,8 @@ test.describe('Lo que caduca primero: su lugar apartado', () => {
     nombre: 'apartado-lugar-otro',
     va: `/clase/${e.clases.clase.id}`,
     reloj: 372,
-    hace: (page) => reformersLibres(page).first().click(),
+    // El dibujo marca el 4 (con el 3 apartado y el 1 y el 5 ocupados quedan libres el 2 y el 4).
+    hace: (page) => page.getByRole('group', { name: 'Elige tu reformer' }).filter({ visible: true }).getByRole('button', { name: 'Reformer 4, libre', exact: true }).click(),
     ve: (page) => page.getByRole('button', { name: /^Seguir con el lugar \d+$/ }),
     anchos: DOS,
   }));
@@ -545,8 +546,8 @@ test.describe('Elige tu paquete', () => {
 test.describe('Elegir lugar con «Elegir paquete»', () => {
   const ELEGIR = (page: Page) => page.getByRole('link', { name: 'Elegir paquete' });
   for (const [nombre, cuenta, clase, renglon] of [
-    ['terminado', 'terminado-computadora', 'clase', 'Ya no te quedan clases.'],
-    ['nunca', 'nunca-telefono', 'clase', 'Todavía no tienes paquete.'],
+    ['terminado', 'terminado-computadora', 'claseVence', 'Ya no te quedan clases.'],
+    ['nunca', 'nunca-telefono', 'claseVence', 'Todavía no tienes paquete.'],
     ['vence', 'vence-telefono', 'claseVence', /^Tu paquete vence/],
   ] as const)
     fotos(`Elegir lugar, ${nombre} (n-a-lug)`, cuenta, (e) => ({
@@ -760,7 +761,7 @@ test.describe('Pagos y recibos', () => {
 
 test.describe('Los avisos de la compra', () => {
   // Abrirlos los deja vistos: aquí se abren sin marcarlos (`sinMarcarVistos`), para que un reintento los halle igual. En celular, Tus avisos; en computadora, la
-  // bandeja de la campana. Como en las demás fotos de avisos, «hace 5 min» sale «hace 1 min».
+  // bandeja de la campana. La hora de la página es la de la siembra, así que cada aviso dice su «Hace N».
   for (const [clave, nombre, texto] of [
     ['avisosLista', 'aviso-listo', 'Tu pago quedó'],
     ['avisosSinLugar', 'aviso-sin-lugar', /^Tu lugar ya no estaba/],

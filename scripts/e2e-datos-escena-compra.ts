@@ -145,7 +145,7 @@ export const ESCENA_COMPRA = {
   cobradaDeMas: foto('cobrada-de-mas', 'cobrada_de_mas', 'la A cancelada con su pago cobrado de más ($2,100); la B pagada le dio el paquete (12 de 12)'),
   // Las fotos que pedía capturas-compra.alumna.ts (tabla de research\revisiones\compra-fotos-tabla.md). Todas con clase propia (a
   // las 12:05, 12:35, 2:05 y 2:35 PM, de hoy + 2 a hoy + 5), de nadie más: así hay lugar para cada una.
-  porPagarEnFila: foto('por-pagar-en-fila', 'por_pagar_con_lugar', 'con lugar apartado en `claseVence` (reformer 3 si está libre) y con un paquete vigente de 12 (10 de 12): la compra queda «en fila»'),
+  porPagarEnFila: foto('por-pagar-en-fila', 'por_pagar_con_lugar', 'con lugar apartado (reformer 3) en una clase propia de las 10:00 de un día sin clase a esa hora y con un paquete vigente de 12 (10 de 12): la compra queda «en fila»'),
   porPagarLugarEnCero: foto('por-pagar-lugar-en-cero', 'por_pagar_con_lugar', 'su lugar en `clasePorPagar` ya pasó de su hora y nadie lo ha cerrado («Revisando tu lugar…»)'),
   porPagarClaseCancelada: foto('por-pagar-clase-cancelada', 'por_pagar_sin_lugar', 'el estudio canceló su clase mientras pagaba (porQuePerdio «clase_cancelada»)'),
   porPagarClaseMovida: foto('por-pagar-clase-movida', 'por_pagar_sin_lugar', 'el estudio movió su clase de hora mientras pagaba (porQuePerdio «clase_movida»)'),
@@ -335,6 +335,12 @@ export async function prepararEscenaCompra(db: Db, ahora: Date, opts: Opciones =
     }
     throw new Error(`Escena de la compra: no hay una clase de las 10:00 para «${que}» en los próximos 6 días.`);
   };
+  const crearPropia = async (fecha: string, hora: string): Promise<Clase> => {
+    let inicio = studioInstant(fecha, hora);
+    while ((await db.select({ id: classSession.id }).from(classSession).where(eq(classSession.startsAt, inicio)).limit(1)).length > 0) inicio = new Date(inicio.getTime() + MIN);
+    const [c] = await db.insert(classSession).values({ localDate: fecha, startsAt: inicio, durationMinutes: 50, coachId: mary.id }).returning({ id: classSession.id, startsAt: classSession.startsAt });
+    return c;
+  };
   const conTres = (l: { number: number }[]) => l.some((r) => r.number === 3);
   const clase = await elegir('clase', (l) => conTres(l) && l.length >= 2);
   // Las demás, la siguiente con lugar (el reformer 3, si está libre: «pagada con reserva» lo prefiere).
@@ -348,6 +354,13 @@ export async function prepararEscenaCompra(db: Db, ahora: Date, opts: Opciones =
     claseVence = c;
     await db.update(classSession).set({ coachId: mary.id }).where(eq(classSession.id, c.id));
     break;
+  }
+  // Sin otra de las 10:00 que sirva (a la hora de la Red solo hay cuatro), `claseVence` es propia: de las 10:00 de un día sin clase a
+  // esa hora, de nadie más. Las fotos de Elegir lugar de `vence`, `terminado` y `nunca` la usan: el 3 libre y el 1 y el 5 ocupados
+  // (abajo), como el dibujo; ya no es `clase2`, donde `pagadaConReserva` aparta el 3.
+  if (claseVence === clase2) {
+    const dia = [2, 3, 4, 5].map((n) => addDays(hoy, n)).find((d) => !deLas10.some((c) => studioDate(c.startsAt) === d)) ?? addDays(hoy, 4);
+    claseVence = await crearPropia(dia, '10:00');
   }
   // La que ya cerró (caso `cerro`): cerrada para reservar con la regla de verdad (`reservaCerrada`), de preferencia la de las
   // 10:00 de hoy, con Mary Tere como las demás. El horizonte solo arma clases que no han empezado: si la de las 10:00 de hoy
@@ -529,6 +542,12 @@ export async function prepararEscenaCompra(db: Db, ahora: Date, opts: Opciones =
     }
     return reservas;
   };
+  // Ocupa esos reformers de `claseVence` con alumnas de relleno: quedan libres el 2 y el 4 y el 3 es de quien lo aparte.
+  for (const n of [1, 5]) {
+    const r = reformers.find((x) => x.number === n);
+    if (!r || !(await libres(claseVence)).some((x) => x.id === r.id)) continue;
+    await book(db, equipo, { studentId: await relleno(++rellenos), classId: claseVence.id, reformerId: r.id }, m(-65));
+  }
 
   // 7. Los recibos del dibujo (parte p): después, con la venta de caja (abajo).
   const enDia = (fecha: string, hora = '12:00') => studioInstant(delDibujo(hoy, fecha), hora);
@@ -629,9 +648,10 @@ export async function prepararEscenaCompra(db: Db, ahora: Date, opts: Opciones =
   {
     const sid = await alumna('recibosCambios', ESCENA_COMPRA.recibosCambios);
     // Sustituido (p-rec, sust): una venta de 12 clases · $2,100 rehecha (Rehacer, 3c) en otra de 12 clases, del 30 nov a las
-    // 9:12 AM, con «Tarjeta terminada en 4242»; el recibo viejo apunta al nuevo. El paquete va con la venta nueva (un paquete es
-    // de un solo renglón). El pago de la nueva es de terminal con los últimos 4 del dibujo: un traspaso (`traspaso`) no tiene
-    // texto aprobado para «Pagaste con» (`RECIBO.forma`), y el dibujo sí lo enseña; qué dirá una venta rehecha de verdad es del 3c.
+    // 9:12 AM; el recibo viejo apunta al nuevo. El paquete va con la venta nueva (un paquete es de un solo renglón). El dinero
+    // pasa con un traspaso, como lo hace Rehacer (spec 3, §11): el recibo nuevo no tiene texto aprobado para «Pagaste con»
+    // (`RECIBO.forma`), así que la foto sale sin ese renglón y el dibujo lo trae con «Tarjeta terminada en 4242». Esa diferencia
+    // no se tapa aquí: se le enseña al usuario (decide el 3c qué dirá un recibo rehecho).
     const vieja = await ventaDeCaja(sid, '12', enDia('2026-11-30', '09:00'), { conPaquete: false, forma: 'terminal' });
     const cuandoRehace = enDia('2026-11-30', '09:12');
     await inBookingTx(db, async (tx) => {
@@ -640,7 +660,7 @@ export async function prepararEscenaCompra(db: Db, ahora: Date, opts: Opciones =
       const nueva = randomUUID();
       await tx.insert(sale).values({ id: nueva, studentId: sid, buyerName: null, channel: 'caja', status: 'pagada', listTotalCents: t.priceCents, discountCents: 0, totalCents: t.priceCents, cortesia: false, expiresAt: null, createdBy: null, createdAt: cuandoRehace, paidAt: cuandoRehace, migrated: false });
       await tx.insert(saleLine).values({ saleId: nueva, position: 1, kind: 'paquete', packageTypeId: t.id, name: t.name, classes: t.classes, validityDays: t.validityDays, isTrial: false, listPriceCents: t.priceCents, discountCents: 0, totalCents: t.priceCents, cortesia: false, packageId: pkg.id });
-      await tx.insert(payment).values({ saleId: nueva, method: 'terminal', amountCents: t.priceCents, status: 'pagado', provider: null, providerRef: null, detail: { marca: 'visa', ultimos4: '4242' }, excess: false, registeredBy: null, createdAt: cuandoRehace, paidAt: cuandoRehace });
+      await tx.insert(payment).values({ saleId: nueva, method: 'traspaso', amountCents: t.priceCents, status: 'pagado', provider: null, providerRef: null, excess: false, fromPaymentId: vieja.paymentId, originPaymentId: vieja.paymentId, registeredBy: null, createdAt: cuandoRehace, paidAt: cuandoRehace });
       await tx.update(sale).set({ status: 'anulada', voidedAt: cuandoRehace, voidedBy: 'gerencia', voidKind: 'rehecha', voidNote: 'Cambió la fecha de inicio', replacedBy: nueva }).where(eq(sale.id, vieja.saleId));
       const recibo = await emitirReciboPagoTx(tx, nueva, cuandoRehace);
       await tx.update(receipt).set({ status: 'sustituido', replacedBy: recibo!.receiptId }).where(eq(receipt.id, vieja.receiptId));
@@ -801,12 +821,6 @@ export async function prepararEscenaCompra(db: Db, ahora: Date, opts: Opciones =
     await comprar('porPagarConLugar', sid, '12', ahora, { clase, reformerId: tres.id });
   }
   // Las de la tabla de fotos que el dibujo trae con clase: dos clases propias de cinco lugares (2:05 y 2:35 PM de hoy + 5).
-  const crearPropia = async (fecha: string, hora: string): Promise<Clase> => {
-    let inicio = studioInstant(fecha, hora);
-    while ((await db.select({ id: classSession.id }).from(classSession).where(eq(classSession.startsAt, inicio)).limit(1)).length > 0) inicio = new Date(inicio.getTime() + MIN);
-    const [c] = await db.insert(classSession).values({ localDate: fecha, startsAt: inicio, durationMinutes: 50, coachId: mary.id }).returning({ id: classSession.id, startsAt: classSession.startsAt });
-    return c;
-  };
   const cFotoA = await crearPropia(addDays(hoy, 5), '14:05');
   const cFotoB = await crearPropia(addDays(hoy, 5), '14:35');
   const conLugar = async (c: Clase) => ({ clase: c, reformerId: await libreEn(c, null) });
@@ -1007,8 +1021,12 @@ export async function prepararEscenaCompra(db: Db, ahora: Date, opts: Opciones =
     const pkgFila = await grantPackage(db, sistema, { studentId: sFila, typeKey: '12', startsOn: addDays(hoy, -15) }, m(-60 * 24 * 15));
     await vinoCon(sFila, pkgFila, addDays(hoy, -14));
     await db.insert(creditMovement).values({ packageId: pkgFila, studentId: sFila, delta: -1, reason: 'ajuste', actorKind: 'sistema', note: 'Escena de la compra: clases ya tomadas', createdAt: m(-60 * 24) });
-    // Con su lugar apartado en una de las 10:00 (el reformer 3 si está libre) y su reloj, como `o-pago-390-tiene`.
-    await comprar('porPagarEnFila', sFila, '12', ahora, { clase: claseVence, reformerId: await libreEn(claseVence, 3) });
+    // Con su lugar apartado y su reloj, como `o-pago-390-tiene` (Reformer 3), en una clase propia a las 10:00 de un día sin clase
+    // a esa hora (la que no sale en ninguna foto de Elegir lugar: ahí el 3 debe quedar libre). Si no hay día así, la siguiente
+    // hora libre. Las clases de las 10:00 de la escena ya tienen cada una su 3 apartado o su foto.
+    const diaSin10 = [1, 2, 3, 4, 5].map((n) => addDays(hoy, n)).find((d) => d !== studioDate(clase.startsAt) && !deLas10.some((c) => studioDate(c.startsAt) === d)) ?? addDays(hoy, 4);
+    const cFila = await crearPropia(diaSin10, '10:00');
+    await comprar('porPagarEnFila', sFila, '12', ahora, { clase: cFila, reformerId: await libreEn(cFila, 3) });
     // Fuera del día de `clase`: ese es el que enseñan las fotos del Horario, y el dibujo no trae clases a estas horas.
     const diaCero = [2, 3].map((n) => addDays(hoy, n)).find((d) => d !== studioDate(clase.startsAt))!;
     const cCero = await crearPropia(diaCero, '12:05');

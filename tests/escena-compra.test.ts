@@ -229,13 +229,13 @@ describe('la escena de la compra', () => {
     expect(sinent[0]).toMatchObject({ paquete: '12 clases', totalCents: 210_000, estado: 'sin_entregar', canal: 'en_linea', fecha: addDays(studioDate(AHORA), -9) });
     const [renglon] = await db.select({ name: saleLine.name, total: saleLine.totalCents }).from(saleLine).where(eq(saleLine.saleId, datos.cuentas.sinEntregar.saleId!));
     expect(renglon).toEqual({ name: '12 clases', total: 210_000 });
-    // Sustituido: el recibo nuevo (30 nov, 9:12 AM) lleva 12 clases, $2,100 y la tarjeta 4242 del dibujo.
+    // Sustituido: el recibo nuevo (30 nov, 9:12 AM) lleva 12 clases y $2,100; su dinero es un traspaso, sin «Pagaste con».
     const c = datos.cuentas.recibosCambios;
     const viejo = await reciboDeAlumna(db, c.studentId, c.saleId!);
     const nuevo = await reciboDeAlumna(db, c.studentId, viejo!.sustituidoPor!);
     expect(nuevo).toMatchObject({ estado: 'vigente', clases: 12, snapshot: { totalCents: 210_000 } });
-    expect(nuevo!.snapshot!.pagos.map((x) => [x.forma, x.ultimos4])).toEqual([['terminal', '4242']]);
-    expect(RECIBO.forma(nuevo!.snapshot!.pagos)).toBe('Tarjeta terminada en 4242');
+    expect(nuevo!.snapshot!.pagos.map((x) => [x.forma, x.ultimos4])).toEqual([['traspaso', null]]);
+    expect(RECIBO.forma(nuevo!.snapshot!.pagos)).toBeNull();
     expect(studioTime(nuevo!.emitido)).toBe('09:12');
     // Cobrado de más: las dos viejas son del estudio.
     const lista = await recibosDeAlumna(db, datos.cuentas.cobradaDeMas.studentId, LEER);
@@ -253,6 +253,14 @@ describe('la escena de la compra', () => {
     for (const x of coaches) expect(x.foto, x.name).toEqual(expect.any(String));
     const libres = await freeReformers(db, datos.clases.clase.id);
     expect(libres.map((r) => r.number).sort()).toEqual([2, 4]);
+    // `porPagarEnFila` aparta el 3 en una clase propia de las 10:00, no en ninguna de las de las fotos de Elegir lugar.
+    const fila = datos.cuentas.porPagarEnFila;
+    expect(fila.reformer).toBe(3);
+    expect(Object.values(datos.clases).map((c) => c?.id)).not.toContain(fila.classId);
+    const [cf] = await db.select({ startsAt: classSession.startsAt }).from(classSession).where(eq(classSession.id, fila.classId!));
+    expect(studioTime(cf.startsAt).slice(0, 2)).toBe('10');
+    expect(datos.clases.claseVence.id).not.toBe(datos.clases.clase2.id);
+    expect((await freeReformers(db, datos.clases.claseVence.id)).map((r) => r.number).sort()).toEqual([2, 3, 4]);
   });
 
   it('las clases de la escena: `llena` sin lugar, `cerro` ya cerrada (hoy a las 10:00) y Mary Tere con su foto en `clase`', async () => {
