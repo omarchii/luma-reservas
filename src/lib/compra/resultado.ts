@@ -35,6 +35,8 @@ export type ClaseDelResultado = {
   dia: string;
   duracion: number;
   coach: Pick<CoachView, 'short' | 'photo'> | null;
+  /** Si el estudio la canceló o la movió de la hora que ella vio al apartar (R26, `cambioDe`); null si no. */
+  cambio: 'cancelada' | 'movida' | null;
 };
 
 /** `boleto`: null si la compra no dejó un paquete que enseñar (sin entregar, o su paquete ya no aparece). */
@@ -75,16 +77,30 @@ async function boletoDe(db: DbOrTx, studentId: string, saleId: string, today: st
   return { numero: t.big, unidad: t.big === 1 ? 'clase' : 'clases', titulo: t.title, sub: t.sub };
 }
 
+/**
+ * R26 (2026-12-21): si el estudio canceló su clase o la movió de hora, según cómo está hoy.
+ * - `cancelada`: la clase está cancelada, o su lugar se soltó por eso y ella ya no la puede tomar (el estudio dejó de enseñar
+ *   su día: `clase_cancelada` con la clase en pie, `abrir-dias.ts`). Si se volvió a abrir y tiene lugar, no se dice.
+ * - `movida`: ya no empieza a la hora que ella vio al apartar (`payment_hold.class_starts_at`, la que compara `reservarAlPagarTx`).
+ *   Sin lugar guardado no se sabe qué hora vio: null.
+ */
+function cambioDe(compra: CompraParaAlumna, status: string): ClaseDelResultado['cambio'] {
+  const { porQuePerdio, claseDespues } = compra.vista;
+  if (status === 'cancelada' || (porQuePerdio === 'clase_cancelada' && claseDespues === 'elegir_otra')) return 'cancelada';
+  const vio = compra.eleccion.claseVista;
+  return vio && compra.clase && vio.getTime() !== compra.clase.startsAt.getTime() ? 'movida' : null;
+}
+
 export async function datosDelResultado(db: DbOrTx, studentId: string, compra: CompraParaAlumna, now: Date): Promise<DatosResultado> {
   const { estado, claseDespues } = compra.vista;
   const boleto = estado === 'pagada_sin_entregar' ? null : await boletoDe(db, studentId, compra.saleId, studioDate(now));
   if (!compra.clase) return { boleto, clase: null, ofertaId: null };
   const { id, startsAt } = compra.clase;
-  const [c] = await db.select({ localDate: classSession.localDate, duracion: classSession.durationMinutes }).from(classSession).where(eq(classSession.id, id));
+  const [c] = await db.select({ localDate: classSession.localDate, duracion: classSession.durationMinutes, status: classSession.status }).from(classSession).where(eq(classSession.id, id));
   const oferta = claseDespues === 'tomar_mi_lugar' ? (await loadFilas(db, studentId, now, { soloOfertas: true })).find((f) => f.classId === id) : undefined;
   return {
     boleto,
-    clase: { id, date: c.localDate, time: studioTime(startsAt), dia: dayParts(c.localDate, studioDate(now)).title, duracion: c.duracion, coach: compra.coach },
+    clase: { id, date: c.localDate, time: studioTime(startsAt), dia: dayParts(c.localDate, studioDate(now)).title, duracion: c.duracion, coach: compra.coach, cambio: cambioDe(compra, c.status) },
     ofertaId: oferta?.entryId ?? null,
   };
 }

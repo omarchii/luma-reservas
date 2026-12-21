@@ -88,6 +88,8 @@ export function Resultado({ compra, escribirUrl, datos }: ResultadoProps) {
   const titulo = (datos.boleto ? t.titulo : null) ?? PAGO_LISTO.pasoTitulo;
   const sinEntregar = e === 'pagada_sin_entregar';
   const pendiente = e === 'pagada_clase_pendiente';
+  // Si el estudio canceló o movió su clase, eso va en el lugar del renglón de apoyo (R26); sin entregar, el suyo.
+  const lead = clase?.cambio && !sinEntregar ? PAGO_LISTO.cambio[clase.cambio] : t.lead;
   // Su clase, solo si todavía la puede tomar (spec 3b §4).
   const conClase = pendiente && despues !== 'elegir_otra' && clase;
   const guardadaHasta = despues === 'tomar_mi_lugar' && compra.ofertaHasta ? studioTime(new Date(compra.ofertaHasta)) : null;
@@ -120,7 +122,7 @@ export function Resultado({ compra, escribirUrl, datos }: ResultadoProps) {
               <h1 className="font-heading text-(length:--a-l-h1) leading-[1.1] tracking-[-0.025em] text-ink [text-wrap:balance] lg:text-[40px]">
                 {titulo.antes} <em className="not-italic">{titulo.enfasis}</em>
               </h1>
-              {t.lead ? <p className="mt-6 text-[length:clamp(16px,16px_+_(100vw_-_400px)_*_2_/_30,18px)] leading-[1.625] text-(--a-txt2) [text-wrap:balance]">{t.lead}</p> : null}
+              {lead ? <p className="mt-6 text-[length:clamp(16px,16px_+_(100vw_-_400px)_*_2_/_30,18px)] leading-[1.625] text-(--a-txt2) [text-wrap:balance]">{lead}</p> : null}
             </div>
           </div>
           {!sinEntregar && datos.boleto ? <Cargado b={datos.boleto} /> : null}

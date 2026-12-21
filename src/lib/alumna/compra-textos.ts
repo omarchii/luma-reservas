@@ -289,6 +289,8 @@ export const PAGO_LISTO = {
   pasoTitulo: t('Tu pago sí', 'pasó.'),
   perdio: { etiqueta: 'Pago listo', lead: 'Tu lugar ya no estaba.', boton: 'Elegir otra hora' },
   entrega: { etiqueta: 'Tu pago', lead: 'Falta un detalle con tu paquete y el estudio te va a escribir.', boton: 'Escribir al estudio' },
+  /** En el lugar del renglón de apoyo, si su clase no quedó reservada por el estudio (R26, 2026-12-21). */
+  cambio: { cancelada: 'El estudio canceló esa clase.', movida: 'Esa clase cambió de hora.' },
   sinClase: 'Elegir mi clase',
   recibo: 'El recibo va en camino a tu correo.',
   /** La reserva hecha en computadora: en lugar de su primera frase, con lo que le queda (`quedanDe(…).frase`). */

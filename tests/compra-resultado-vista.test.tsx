@@ -52,7 +52,7 @@ const compra = (v: Partial<VistaCompra>, x: Partial<CompraParaAlumna> = {}): Com
 });
 const DATOS: DatosResultado = {
   boleto: { numero: 12, unidad: 'clases', titulo: 'clases te quedan', sub: 'de 12 · vence 30 dic' },
-  clase: { id: CLASE, date: '2026-11-30', time: '10:00', dia: 'Hoy, lunes 30', duracion: 50, coach: { short: 'Mary Tere', photo: null } },
+  clase: { id: CLASE, date: '2026-11-30', time: '10:00', dia: 'Hoy, lunes 30', duracion: 50, coach: { short: 'Mary Tere', photo: null }, cambio: null },
   ofertaId: '55555555-5555-4555-8555-555555555555',
 };
 const pinta = (c: CompraParaAlumna, x: Partial<ResultadoProps> = {}) =>
@@ -135,6 +135,34 @@ describe('Pago listo (O4)', () => {
     expect(h).not.toContain('data-clase-resultado');
     expect(boton(h)).toBe('');
     expect(liga(h)).toBe('Elegir otra clase');
+  });
+
+  /** El renglón de apoyo, bajo el título. */
+  const apoyo = (h: string) => texto(h.match(/<\/h1><p[^>]*>([\s\S]*?)<\/p>/)?.[1] ?? '').trim();
+  const conCambio = (cambio: 'cancelada' | 'movida') => ({ datos: { ...DATOS, clase: { ...DATOS.clase!, cambio } } });
+
+  it('el estudio canceló su clase: «El estudio canceló esa clase.» en el lugar del renglón de apoyo (R26)', () => {
+    const pendiente = pinta(compra({ estado: 'pagada_clase_pendiente', claseDespues: 'elegir_otra' }), conCambio('cancelada'));
+    deTodos(pendiente);
+    expect(texto(pendiente)).toContain('Ya tienes tus 12 clases.');
+    expect(apoyo(pendiente)).toBe('El estudio canceló esa clase.');
+    expect(liga(pendiente)).toBe('Elegir otra clase');
+    // Pagó a tiempo y, cuando llegó el pago, la clase ya estaba cancelada: eso, y no «Tu lugar ya no estaba.».
+    const perdio = pinta(compra({ estado: 'pagada_perdio_lugar' }), conCambio('cancelada'));
+    expect(apoyo(perdio)).toBe('El estudio canceló esa clase.');
+    expect(texto(perdio)).not.toContain('Tu lugar ya no estaba.');
+    expect(boton(perdio)).toBe('Elegir otra hora');
+  });
+
+  it('el estudio movió su clase: «Esa clase cambió de hora.», con su clase a la hora nueva si todavía hay lugar (R26)', () => {
+    const h = pinta(compra({ estado: 'pagada_clase_pendiente', claseDespues: 'reservar' }), conCambio('movida'));
+    expect(apoyo(h)).toBe('Esa clase cambió de hora.');
+    expect(boton(h)).toBe('Reservar la de las 10:00 AM');
+  });
+
+  it('sin cambio del estudio no sale ningún renglón; sin entregar, siempre el suyo (R26)', () => {
+    expect(apoyo(pinta(compra({ estado: 'pagada_clase_pendiente', claseDespues: 'elegir_otra' })))).toBe('');
+    expect(apoyo(pinta(compra({ estado: 'pagada_sin_entregar' }), conCambio('cancelada')))).toBe('Falta un detalle con tu paquete y el estudio te va a escribir.');
   });
 
   it('la tarjeta de su clase, con las medidas del dibujo: borde transparente de 1 y «AM» a 4 px y .06em (`.tj`, `.go-cl .hora small`)', () => {

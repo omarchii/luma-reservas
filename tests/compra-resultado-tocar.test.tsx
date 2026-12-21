@@ -21,7 +21,7 @@ import { buscar, montar } from './helpers/ganchos';
 
 /* Lo que hace el botón de su clase al tocarlo (T4b): la espera, la sesión cerrada, «Atrás» y a dónde va el foco. */
 
-const CLASE: ClaseDelResultado = { id: 'c1', date: '2026-11-30', time: '10:00', dia: 'Hoy, lunes 30', duracion: 50, coach: null };
+const CLASE: ClaseDelResultado = { id: 'c1', date: '2026-11-30', time: '10:00', dia: 'Hoy, lunes 30', duracion: 50, coach: null, cambio: null };
 const cuerpo = {};
 const doc = { body: cuerpo, activeElement: cuerpo as unknown };
 const escuchas = new Map<string, (e: unknown) => void>();
