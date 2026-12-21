@@ -101,9 +101,10 @@ function Fila({ r }: { r: ReciboEnLista }) {
       <ChevronRight aria-hidden className={cn(CHEV, 'col-start-4 row-start-1 lg:col-start-6', dos)} strokeWidth={1.8} />
       {e.extra ? (
         // `.gp-x`: bajo todo menos el ícono; en computadora, bajo «Cómo está» (`.gp-c3`, 2 entre los dos). El aviso, con ícono
-        // y letra en tierra, sin caja (`.gp-av`).
+        // y letra en tierra, sin caja (`.gp-av`). `data-aviso-fila`, no `data-aviso`: ése es el del «Listo» y con él
+        // `alumna.css` apagaría «LÜMA» arriba en celular y tableta.
         <span
-          data-aviso={e.extra.aviso ? 'tierra' : undefined}
+          data-aviso-fila={e.extra.aviso ? 'tierra' : undefined}
           className={cn(CH, 'col-span-3 col-start-2 row-start-2 flex items-start gap-1.5 [text-wrap:balance] lg:col-span-1 lg:col-start-4 lg:mt-0.5 lg:text-left', e.extra.aviso && 'text-em')}
         >
           {e.extra.aviso ? <Info aria-hidden className="mt-px size-4 shrink-0" strokeWidth={1.8} /> : null}

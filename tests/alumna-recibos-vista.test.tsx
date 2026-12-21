@@ -61,7 +61,9 @@ describe('Pagos y recibos (P2)', () => {
     expect(h).toContain('Empieza cuando se acabe el que tienes.');
     expect(h).toContain('Te devolvimos $2,650.');
     expect(h).toContain('Falta un detalle. El estudio te va a escribir.');
-    expect(h.match(/data-aviso="tierra"/g)).toHaveLength(1);
+    expect(h.match(/data-aviso-fila="tierra"/g)).toHaveLength(1);
+    // No es el `data-aviso` del «Listo»: con él, `alumna.css` apagaba «LÜMA» arriba en celular y tableta (T9, G1).
+    expect(h).not.toMatch(/\sdata-aviso[\s=>]/);
   });
 
   it('cada compra con recibo abre su recibo; el nombre accesible termina en «Ver recibo»', () => {
@@ -86,7 +88,7 @@ describe('Pagos y recibos (P2)', () => {
     const h = de(210_000);
     expect(h).toContain('Te devolvimos $2,100.');
     expect(h).not.toMatch(/te lo devolvemos/i);
-    expect(h).not.toContain('data-aviso="tierra"');
+    expect(h).not.toContain('data-aviso-fila="tierra"');
     expect(h).toContain('Cobrado de más: te devolvimos $2,100. Ver mi compra');
   });
 
@@ -94,7 +96,7 @@ describe('Pagos y recibos (P2)', () => {
     const h = html([fila({ saleId: 'b' }), fila({ saleId: 'mas', folio: null, estado: 'cobrado_de_mas', quedanClases: null, deMasCents: 210_000 })]);
     expect(vivo(h, 'Cobrado de más', 'si')).toBe(true);
     expect(h).toContain('Te lo devolvemos.');
-    expect(h.match(/data-aviso="tierra"/g)).toHaveLength(1);
+    expect(h.match(/data-aviso-fila="tierra"/g)).toHaveLength(1);
     expect(h).toContain('aria-label="12 clases, 30 nov 2026, $2,100. Cobrado de más: te lo devolvemos. Ver mi compra"');
     expect(h).not.toContain('href="/cuenta/pagos/mas"');
     expect(h).toMatch(/<a href="\/compra\/mas" aria-label="12 clases, 30 nov 2026, \$2,100\. Cobrado de más/);
