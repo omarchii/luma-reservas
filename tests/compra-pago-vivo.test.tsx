@@ -132,6 +132,7 @@ function abre(c: CompraParaAlumna, x: Partial<PagoProps> = {}) {
     },
     dice: () => [boton()?.props.children].flat().filter(Boolean).join(''),
     sinInternet: () => !!buscar(p.arbol, (e) => (e.props.m as { fuerte?: string } | undefined)?.fuerte === 'Sin internet.'),
+    aviso: () => buscar(p.arbol, (e) => !!(e.props.m as { fuerte?: string } | undefined)?.fuerte)?.props.m,
     salidas: () => !buscar(p.arbol, (e) => e.type === CabezaPago)!.props.pagando,
     toca: () => (boton()!.props.onClick as () => void)(),
     /** Monta la pieza con lo que contesta al mandar el pago. */
@@ -415,6 +416,27 @@ describe('«Sin internet.» no deja el botón apagado sin salida (hallazgo 5)', 
     evento('online');
     await pasa(0);
     expect(p.activo()).toBe(true);
+  });
+});
+
+describe('«Sin internet.» y lo escrito (R28)', () => {
+  const SOLO = { fuerte: 'Sin internet.', resto: null };
+  it.each([
+    ['no se abrió', compra('sin_abrir')],
+    ['la compra cerrada', compra('cerrada')],
+    ['confirmando', compra('confirmando')],
+    ['«Ir a pagar»', compra('por_pagar_sin_lugar', { pantalla: { tipo: 'redirigir', url: 'https://pasarela.test/x' } })],
+  ])('%s: sin nada escrito, a secas', async (_n, c) => {
+    const p = abre(c);
+    evento('offline');
+    await pasa(0);
+    expect(p.aviso()).toEqual(SOLO);
+  });
+  it('con la pieza de la tarjeta a la vista, «Lo que escribiste sigue aquí.»', async () => {
+    const p = abre(conPieza());
+    evento('offline');
+    await pasa(0);
+    expect(p.aviso()).toEqual({ fuerte: 'Sin internet.', resto: 'Lo que escribiste sigue aquí.' });
   });
 });
 

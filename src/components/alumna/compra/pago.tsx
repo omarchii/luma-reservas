@@ -221,7 +221,8 @@ export function Pago(p: PagoProps) {
 
   // El aviso: sin internet gana (es lo último que pasó); si no, el del estado.
   const aviso = sinRed ? (
-    <Aviso m={PAGO.sinInternet} icono={<WifiOff aria-hidden strokeWidth={1.8} />} error={false} />
+    // «Lo que escribiste sigue aquí.» solo con la pieza de la tarjeta a la vista (R28).
+    <Aviso m={hayPieza ? PAGO.sinInternet : { ...PAGO.sinInternet, resto: null }} icono={<WifiOff aria-hidden strokeWidth={1.8} />} error={false} />
   ) : muchos || textos.mensaje ? (
     <Aviso m={muchos ? PAGO.muchos : textos.mensaje!} icono={<CircleAlert aria-hidden strokeWidth={1.8} />} error />
   ) : null;
