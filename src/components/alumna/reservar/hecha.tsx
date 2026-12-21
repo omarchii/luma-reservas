@@ -1,12 +1,13 @@
 'use client';
 
 /* eslint-disable @next/next/no-img-element -- la foto ya sale recortada y comprimida en public/reservas (scripts/fotos-alumna.ts) */
-import { Check, ChevronRight } from 'lucide-react';
+import { Check, ChevronRight, Mail } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type CSSProperties } from 'react';
 import { cn } from '@/lib/utils';
 import { AButton, aButton } from '@/components/alumna/button';
+import { salirDeCompra } from '@/components/alumna/compra/ir-a-compra';
 import { ET } from '@/components/alumna/et';
 import { CoachAvatar } from '@/components/alumna/coach-avatar';
 import { Hora } from '@/components/alumna/hora';
@@ -22,6 +23,13 @@ import { TeRecordamos } from './te-recordamos';
 import { marcarVisto, visto } from './visto';
 
 const FOTO = { src: '/reservas/fundadoras.webp', alt: 'Dos amigas brindando en el estudio' };
+
+/**
+ * Pagó en línea y su clase quedó reservada (T4 de la compra, `o-hecha-*`): `renglon`, bajo el boleto en celular y tableta;
+ * `frase`, la de abajo del boleto en computadora. Con él la pantalla vive en `/compra/<id>`, de donde se sale siempre con
+ * carga completa (spec 3b §3).
+ */
+export type ReciboEnCamino = { renglon: string; frase: string };
 
 /** La palomita de «Reserva confirmada». Ya está puesta al entrar: el efecto es del boleto (D-23, punto 6). */
 function Sello() {
@@ -80,7 +88,8 @@ function Boleto({ hecha }: { hecha: Hecha }) {
   );
 }
 
-function HechaCelular({ hecha, name, icono, device, onInstalar }: { hecha: Hecha; name: string; icono: string; device: InstallDevice | null; onInstalar: () => void }) {
+function HechaCelular({ hecha, name, icono, device, onInstalar, recibo }: { hecha: Hecha; name: string; icono: string; device: InstallDevice | null; onInstalar: () => void; recibo?: ReciboEnCamino }) {
+  const Liga = recibo ? 'a' : Link;
   return (
     // Desde 600 (D-58, lo pidió el usuario) empieza a 72 de arriba: la barra de un iPhone más los 24 del dibujo.
     <div className="flex flex-col gap-4 px-5 pt-[calc(env(safe-area-inset-top)+24px)] pb-8 min-[600px]:pt-[calc(env(safe-area-inset-top)+72px)] lg:hidden">
@@ -92,9 +101,15 @@ function HechaCelular({ hecha, name, icono, device, onInstalar }: { hecha: Hecha
         </div>
       </div>
       <Boleto hecha={hecha} />
-      <Link href="/mis-clases" className={cn(aButton({ block: true }), 'a-sube')} style={{ '--i': 2 } as CSSProperties}>
+      {recibo ? (
+        <p className="a-sube -mt-1 flex items-start gap-2 text-sm leading-[1.45] text-(--a-txt2)" style={{ '--i': 2 } as CSSProperties}>
+          <Mail aria-hidden className="mt-0.5 size-4 shrink-0" strokeWidth={1.8} />
+          <span className="[text-wrap:balance]">{recibo.renglon}</span>
+        </p>
+      ) : null}
+      <Liga href="/mis-clases" className={cn(aButton({ block: true }), 'a-sube')} style={{ '--i': 2 } as CSSProperties}>
         Ver mis clases
-      </Link>
+      </Liga>
       {device ? (
         <button type="button" onClick={onInstalar} className="a-sube flex items-center gap-3 rounded-[24px] border border-transparent bg-(--a-card) p-4 text-left shadow-(--a-card-shadow) outline-none focus-visible:ring-2 focus-visible:ring-ink" style={{ '--i': 3 } as CSSProperties}>
           {/* El ícono que va a quedar en su teléfono (Ajustes › Ícono). */}
@@ -128,7 +143,7 @@ function HechaCelular({ hecha, name, icono, device, onInstalar }: { hecha: Hecha
  * Computadora: la ventana con el talón suelto en carbón (`hecha3pc` con «inclinarompe»): al entrar el boleto se mece y la
  * luz pasa, luego se corta el talón; después se inclina con el cursor y la luz lo sigue. Sin papelitos (D-23, punto 6).
  */
-function HechaVentana({ hecha, name, open, onLeave }: { hecha: Hecha; name: string; open: boolean; onLeave: (to: string) => void }) {
+function HechaVentana({ hecha, name, open, onLeave, frase }: { hecha: Hecha; name: string; open: boolean; onLeave: (to: string) => void; frase: string }) {
   const inclina = useInclina();
   return (
     <AModal open={open} onClose={() => onLeave(`/?dia=${hecha.date}`)} closeButton={false} className="lg:w-[760px] lg:shadow-(--a-win)">
@@ -164,7 +179,7 @@ function HechaVentana({ hecha, name, open, onLeave }: { hecha: Hecha; name: stri
             <p aria-hidden className="text-xs leading-[18px] font-semibold tracking-[.2em] text-background/80 uppercase">Tu reformer</p>
           </div>
         </div>
-        <p className="text-sm text-(--a-txt2)">{hecha.frase}</p>
+        <p className="text-sm text-(--a-txt2)">{frase}</p>
         <div className="grid grid-cols-2 gap-3">
           <AButton onClick={() => onLeave('/mis-clases')}>Ver mis clases</AButton>
           <AButton variant="outline" onClick={() => onLeave(`/?dia=${hecha.date}`)}>
@@ -180,9 +195,10 @@ function HechaVentana({ hecha, name, open, onLeave }: { hecha: Hecha; name: stri
 /**
  * Reserva hecha y, tras la primera reserva, «¿Te recordamos tu clase?» y «Pon LÜMA en tu inicio» (lecturas 12 a 14).
  * `icono`: la dirección del ícono elegido en Ajustes.
+ * `recibo`: solo tras pagar en línea; sin él, nada cambia.
  * Celular: lo que sigue sale solo cuando termina la entrada. Computadora: al dejar la ventana, y luego sigue a donde iba.
  */
-export function ReservaHecha({ hecha, name, icono }: { hecha: Hecha; name: string; icono: string }) {
+export function ReservaHecha({ hecha, name, icono, recibo }: { hecha: Hecha; name: string; icono: string; recibo?: ReciboEnCamino }) {
   const desktop = useDesktop();
   const router = useRouter();
   const device = useInstallDevice();
@@ -199,13 +215,15 @@ export function ReservaHecha({ hecha, name, icono }: { hecha: Hecha; name: strin
     return () => clearTimeout(t);
   }, [desktop, hecha.first, device]);
 
+  const ir = (to: string) => (recibo ? salirDeCompra(to) : router.push(to));
+
   function leave(to: string) {
     setVentana(false);
     if (hecha.first && puedePreguntarAvisos() && !visto('recordatorio')) {
       setDestino(to);
       setPaso('avisos');
     } else {
-      router.push(to);
+      ir(to);
     }
   }
 
@@ -213,7 +231,7 @@ export function ReservaHecha({ hecha, name, icono }: { hecha: Hecha; name: strin
     marcarVisto('recordatorio');
     if (desktop) {
       setPaso('nada');
-      router.push(destino ?? `/?dia=${hecha.date}`);
+      ir(destino ?? `/?dia=${hecha.date}`);
       return;
     }
     setPaso(device !== null && !visto('instalar') ? 'instalar' : 'nada');
@@ -226,9 +244,9 @@ export function ReservaHecha({ hecha, name, icono }: { hecha: Hecha; name: strin
 
   return (
     <>
-      <HechaCelular hecha={hecha} name={name} icono={icono} device={device} onInstalar={() => setPaso('instalar')} />
+      <HechaCelular hecha={hecha} name={name} icono={icono} device={device} onInstalar={() => setPaso('instalar')} recibo={recibo} />
       {desktop ? (
-        <HechaVentana hecha={hecha} name={name} open={ventana} onLeave={leave} />
+        <HechaVentana hecha={hecha} name={name} open={ventana} onLeave={leave} frase={recibo?.frase ?? hecha.frase} />
       ) : null}
       <TeRecordamos open={paso === 'avisos'} desktop={desktop === true} hecha={hecha} icono={icono} onDone={avisosListos} />
       {device ? <PonLumaSheet open={paso === 'instalar'} device={device} onClose={instalarListo} /> : null}

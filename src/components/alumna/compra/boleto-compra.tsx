@@ -1,9 +1,9 @@
 'use client';
 
-import { ArrowLeftRight, Info, Ticket } from 'lucide-react';
+import { ArrowLeftRight, Info, Mail, Ticket } from 'lucide-react';
 import { CoachAvatar } from '@/components/alumna/coach-avatar';
 import { Spinner } from '@/components/publish/spinner';
-import { PAGO, perdioTexto } from '@/lib/alumna/compra-textos';
+import { PAGO, PAGO_LISTO, perdioTexto } from '@/lib/alumna/compra-textos';
 import type { MotivoPerdioVisible } from '@/lib/compra/estado';
 import { formatMXN } from '@/lib/formato-dinero';
 import type { CoachView } from '@/lib/alumna/horario';
@@ -20,6 +20,8 @@ import { RelojApartado } from './reloj-apartado';
 export type BajaBoleto =
   | { tipo: 'nada' }
   | { tipo: 'perdio'; motivo: MotivoPerdioVisible }
+  /** Ya pagada (O4): «El recibo va en camino a tu correo.», al centro. */
+  | { tipo: 'recibo' }
   | {
       tipo: 'clase';
       cuando: string;
@@ -63,7 +65,12 @@ export function BoletoCompra({
         <div className="relative flex flex-col gap-2 border-t-[1.5px] border-dashed border-[rgba(44,44,44,.2)] px-[18px] py-3">
           <i aria-hidden className={cn('absolute -top-2 -left-2 size-3.5 rounded-full', fondo)} />
           <i aria-hidden className={cn('absolute -top-2 -right-2 size-3.5 rounded-full', fondo)} />
-          {baja.tipo === 'perdio' ? (
+          {baja.tipo === 'recibo' ? (
+            <p className={cn(RENGLON, 'justify-center text-center text-(--a-txt2)')}>
+              <Mail aria-hidden className="mt-0.5 size-4 shrink-0" strokeWidth={1.8} />
+              <span className="[text-wrap:balance]">{PAGO_LISTO.recibo}</span>
+            </p>
+          ) : baja.tipo === 'perdio' ? (
             <p role="status" className={RENGLON}>
               <Info aria-hidden className="mt-0.5 size-4 shrink-0 text-em-photo" strokeWidth={1.8} />
               <span className="[text-wrap:balance]">{perdioTexto(baja.motivo)}</span>
