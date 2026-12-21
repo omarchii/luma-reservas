@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('react', async (o) => ({ ...(await o<typeof import('react')>()), ...(await import('./helpers/ganchos')).ganchos, useId: () => 'id', useTransition: () => [false, (f: () => void) => f()] }));
-const m = vi.hoisted(() => ({ ofertaALaVista: (_si: boolean) => {} }));
+const m = vi.hoisted(() => ({ ofertaALaVista: (() => {}) as (si: boolean) => void }));
 vi.mock('next/navigation', () => {
   const router = { refresh: vi.fn(), push: vi.fn() };
   return { useRouter: () => router, usePathname: () => '/', useSearchParams: () => new URLSearchParams() };
