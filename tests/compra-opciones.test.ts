@@ -3,10 +3,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
 import { packageType } from '@/db/schema';
 import { book } from '@/lib/booking/book';
+import { igualParaClase } from '@/lib/alumna/sin-clases';
 import { grantPackage } from '@/lib/booking/packages';
 import { addDays, studioDate } from '@/lib/booking/time';
 import { VENTANA_TOPES_MS } from '@/lib/compra/estado';
-import { opcionParaTipo, paquetesParaComprar, ultimoParaRepetir } from '@/lib/compra/opciones';
+import { desdeDe, opcionParaTipo, paquetesParaComprar, precioDesde, ultimoParaRepetir } from '@/lib/compra/opciones';
 import { comprasUltimaHora, rechazosUltimaHora } from '@/lib/compra/topes';
 import { SISTEMA, alumna, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { compraDePrueba, tipoDe } from './helpers/compra';
@@ -127,6 +128,47 @@ describe('ultimoParaRepetir: «Comprar otro igual» (spec 3b §2, regla 15)', ()
     await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '3' }, new Date(now.getTime() - 10 * MIN));
     await grantPackage(db, SISTEMA, { studentId: bea, typeKey: '12' }, now);
     expect(await ultimoParaRepetir(db, ana, now)).toMatchObject({ name: '3 clases' });
+  });
+});
+
+describe('igualParaClase: el de «Comprar otro igual», medido contra la clase que tocó (N3)', () => {
+  it('el último que recibió, con el precio de hoy y si le sirve para esa clase', async () => {
+    const cls = await makeClass(db, studio, dia, '18:00');
+    await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '3' }, now);
+    await db.update(packageType).set({ priceCents: 65000 }).where(eq(packageType.key, '3'));
+    expect(await igualParaClase(db, ana, cls, now)).toMatchObject({ typeId: (await tipoDe(db, '3')).id, classes: 3, priceCents: 65000, sirveParaClase: true });
+  });
+  it('con su Ilimitado ya usado ese día, otro igual no le sirve para esa clase', async () => {
+    await grantPackage(db, SISTEMA, { studentId: ana, typeKey: 'ilimitado' }, now);
+    await book(db, alumna(ana), { studentId: ana, classId: await makeClass(db, studio, dia, '08:00') }, now);
+    expect(await igualParaClase(db, ana, await makeClass(db, studio, dia, '18:00'), now)).toMatchObject({ classes: null, sirveParaClase: false });
+  });
+  it('sin paquetes, si ya no se vende o con «Cobrar en línea» apagado: null', async () => {
+    const cls = await makeClass(db, studio, dia, '18:00');
+    expect(await igualParaClase(db, ana, cls, now)).toBeNull();
+    await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '3' }, now);
+    estado.cobros = false;
+    expect(await igualParaClase(db, ana, cls, now)).toBeNull();
+    estado.cobros = true;
+    await ocultar('3');
+    expect(await igualParaClase(db, ana, cls, now)).toBeNull();
+  });
+});
+
+describe('precioDesde: «Desde $1,450» de la tarjeta del horario (N4)', () => {
+  it('el mismo que da lo que puede comprar, sin leer nada de la alumna: una sola consulta', async () => {
+    const consultas = vi.spyOn(db, 'select');
+    const r = await precioDesde(db);
+    expect(consultas).toHaveBeenCalledTimes(1);
+    consultas.mockRestore();
+    expect(r).toBe(desdeDe(await paquetesParaComprar(db, ana, {}, now)));
+    expect(r).toBe((await tipoDe(db, '3')).priceCents);
+  });
+  it('ni los ocultos ni la clase suelta cuentan; sin paquetes que vender, null', async () => {
+    await db.update(packageType).set({ classes: 1 }).where(eq(packageType.key, '3'));
+    expect(await precioDesde(db)).toBe((await tipoDe(db, '12')).priceCents);
+    for (const k of ['12', 'ilimitado']) await ocultar(k);
+    expect(await precioDesde(db)).toBeNull();
   });
 });
 

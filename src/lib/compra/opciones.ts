@@ -83,6 +83,11 @@ export function desdeDe(opciones: Pick<OpcionCompra, 'classes' | 'priceCents'>[]
   return precios.length > 0 ? Math.min(...precios) : null;
 }
 
+/** El «Desde» de lo que se vende hoy, sin leer nada de la alumna (la tarjeta del horario). No mira «Cobrar en línea». */
+export async function precioDesde(db: DbOrTx): Promise<number | null> {
+  return desdeDe(await db.select({ classes: packageType.classes, priceCents: packageType.priceCents }).from(packageType).where(SE_VENDE));
+}
+
 /**
  * «Comprar otro igual» (regla 15): el último paquete que recibió, de cualquier origen (caja, en línea, cortesía, la carga),
  * menos la muestra y menos uno anulado. Null si ese tipo ya no se vende o con «Cobrar en línea» apagado.

@@ -10,7 +10,7 @@ import { sinApartados, suApartado } from '@/lib/alumna/apartado';
 import { loadHorario } from '@/lib/alumna/horario';
 import { readPreferences } from '@/lib/alumna/preferencias';
 import { cobrarEnLineaActivo } from '@/lib/compra/encender';
-import { desdeDe, paquetesParaComprar } from '@/lib/compra/opciones';
+import { precioDesde } from '@/lib/compra/opciones';
 import { ofertasDeLaCarga } from './ofertas-de-la-carga';
 import { RailInicio } from './rail-inicio';
 
@@ -58,9 +58,10 @@ export async function HorarioConCuenta({ alumna, rail, railLabel = 'Tu día', ov
   const horario = conApartado ? leido : sinApartados(leido);
   const suyo = conApartado ? suApartado(horario) : null;
   const ahora = now.toISOString();
-  // «Comprar paquete» (N4): solo en la columna de inicio. Con un lugar apartado no sale (sin dibujo, apartado por el usuario).
+  // «Comprar paquete» (N4): solo en la columna de inicio. El servidor no sabe si es celular, donde no se ve: por eso lee solo
+  // los precios, en una consulta. Con un lugar apartado no sale (sin dibujo, apartado por el usuario).
   const sinTarjeta = !conApartado || !!rail || leido.days.some((d) => d.classes.some((c) => c.pagando));
-  const comprarDesde = sinTarjeta ? null : desdeDe(await paquetesParaComprar(db, alumna.id, {}, now));
+  const comprarDesde = sinTarjeta ? null : await precioDesde(db);
   return (
     <AppColumns
       rail={rail ?? <RailInicio alumna={alumna} now={now} compacta={inicio || comoInicio} comprarDesde={comprarDesde} />}
