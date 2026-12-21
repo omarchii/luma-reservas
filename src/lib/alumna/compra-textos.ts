@@ -60,7 +60,7 @@ const ANTES_DEL_RELOJ: Record<FormaReloj, string> = { completo: 'Apartado · te 
 /**
  * «Apartado · te quedan 8:47», igual en todos lados (respuesta 2 del usuario, 2026-12-19), salvo en el horario junto a «Tu
  * lugar apartado» o «Tu lugar está apartado» (R31, 2026-12-21): en computadora solo «6:12» (`numero`) y, en celular, en su
- * clase, «Te quedan 6:12» (`te-quedan`). `numero` va en carbón y con números de ancho fijo.
+ * clase y en el aviso chico, «Te quedan 6:12» (`te-quedan`; R37). `numero` va en carbón y con números de ancho fijo.
  */
 export function relojApartadoTexto(seg: number, forma: FormaReloj = 'completo'): { antes: string; numero: string } {
   return { antes: ANTES_DEL_RELOJ[forma], numero: relojTexto(seg) };
@@ -174,6 +174,8 @@ export const LUGAR_APARTADO = {
   /** Su clase en la lista del día, con el reloj. */
   enClase: 'Tu lugar apartado',
   verlo: 'Verlo',
+  /** Cambió de reformer y su paquete ya no se vende (R36), bajo el botón, donde van los otros errores. */
+  noSeVende: 'Este paquete ya no está a la venta. Elige otro.',
   /** Celular: la tarjeta entera se toca; a su nombre de siempre se le suma esto. */
   claseAria: (nombre: string) => `${nombre}, tu lugar está apartado`,
   /** Elegir lugar de esa clase: celular y tableta (con punto) y computadora (sin él, como «Elige tu lugar»). */
@@ -214,6 +216,8 @@ const PERDIO: Record<MotivoPerdioVisible, string> = {
   clase_cancelada: 'El estudio canceló esa clase. Tu paquete sí lo puedes comprar.',
   clase_movida: 'El estudio cambió la hora de esa clase.',
   reformer_fuera: 'Ese lugar salió de uso y la clase se llenó.',
+  // Su reformer sigue en uso (R36): solo lo que sí pasó, con el título ya aprobado de `HOJA_CLASE.clase_llena`.
+  clase_llena: `${HOJA_CLASE.clase_llena.titulo.antes} ${HOJA_CLASE.clase_llena.titulo.enfasis}`,
 };
 
 /** El renglón que toma el lugar de la clase en el boleto cuando perdió el lugar (`p.gopagt.tiempo`). */
@@ -241,6 +245,8 @@ export const PAGO = {
   /** Con una oferta viva de la lista de espera, sin cuenta regresiva. `hora`: «09:20». */
   guardamos: (hora: string) => `Te lo guardamos hasta ${laHora(hora)}`,
   reformerCambio: (antes: number) => `Tu lugar cambió: el Reformer ${antes} salió de uso.`,
+  /** El estudio se lo cambió para acomodar a otra alumna: su reformer sigue en uso (R36). */
+  reformerCedido: (ahora: number) => `Tu lugar cambió: ahora es el Reformer ${ahora}.`,
   pagar: (precioCents: number) => `Pagar ${formatMXN(precioCents)}`,
   pagando: 'Pagando…',
   verificando: 'Verificando con tu banco…',

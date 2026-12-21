@@ -109,7 +109,11 @@ describe('por qué perdió el lugar (`MotivoPerdioVisible`)', () => {
       'Ese lugar salió de uso y la clase se llenó.',
     ]);
   });
-  it('el reformer cambió', () => expect(PAGO.reformerCambio(3)).toBe('Tu lugar cambió: el Reformer 3 salió de uso.'));
+  it('su reformer sigue en uso y la clase se llenó: no dice que salió de uso (R36)', () => expect(perdioTexto('clase_llena')).toBe('La clase se llenó.'));
+  it('el reformer cambió', () => {
+    expect(PAGO.reformerCambio(3)).toBe('Tu lugar cambió: el Reformer 3 salió de uso.');
+    expect(PAGO.reformerCedido(5)).toBe('Tu lugar cambió: ahora es el Reformer 5.');
+  });
 });
 
 describe('qué sigue con la clase pendiente (`claseDespues`)', () => {

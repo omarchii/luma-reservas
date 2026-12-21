@@ -224,7 +224,7 @@ describe('el reformer de antes y por qué cambió (T13: O2 «Tu lugar cambió: e
     expect(await cambio(ana, mas(2))).toEqual({ antes: studio.reformers[4].number });
   });
 
-  it('una reserva movida le toma el suyo (cedido): guarda «cedido» y la compra no dice nada (sin texto dibujado)', async () => {
+  it('una reserva movida le toma el suyo (cedido): guarda «cedido» y la compra dice el que tiene ahora (R36)', async () => {
     // Bety en R1 y R3 a R5 ocupados: su único destino es R2, el que aparta Ana (`soloReservas`). Con el plan ya hecho, un
     // sexto reformer entra (`revisar` corre después del plan y antes de escribir): es el libre al que pasa Ana. Sin esa
     // ventana el planeador nunca deja un libre a un lugar cedido (lo habría tomado la reserva).
@@ -239,7 +239,7 @@ describe('el reformer de antes y por qué cambió (T13: O2 «Tu lugar cambió: e
     const [b] = await db.select().from(booking).where(eq(booking.id, bety.bookingId));
     expect(b.reformerId).toBe(R(1));
     expect(await lugarDe(h.id)).toMatchObject({ status: 'apartado', reformerId: seis, reformerAntesId: R(1), reformerCambio: 'cedido' });
-    expect(await cambio(ana)).toBeNull();
+    expect(await cambio(ana)).toEqual({ ahora: 6 });
   });
 
   it('sin otro libre se suelta: no escribe el de antes', async () => {

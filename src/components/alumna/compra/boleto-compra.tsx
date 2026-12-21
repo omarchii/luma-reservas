@@ -28,8 +28,8 @@ export type BajaBoleto =
       coach: Pick<CoachView, 'short' | 'photo'> | null;
       coachNombre: string | null;
       reformer: number | null;
-      /** El número del reformer que tenía antes, si el estudio se lo cambió porque salió de uso (`reformerCambio`), o null. */
-      reformerAntes?: number | null;
+      /** Si el estudio le cambió el reformer: el que tenía (salió de uso) o el que tiene ahora (se lo cedió a otra, R36). */
+      reformerCambio?: { antes: number } | { ahora: number } | null;
       /** El renglón del tiempo, o ninguno (en «Confirmando»). */
       tiempo: { tipo: 'reloj'; hasta: Date | string; ahora: string } | { tipo: 'revisando' } | { tipo: 'oferta'; hora: string } | null;
     };
@@ -85,10 +85,10 @@ export function BoletoCompra({
                 </span>
               </div>
               {/* `.go-ln` de `mas-3e-o.css` (DIBUJO-o, decisión 6): bajo la clase y antes del tiempo. */}
-              {baja.reformerAntes != null ? (
+              {baja.reformerCambio ? (
                 <p role="status" data-reformer-cambio className={RENGLON}>
                   <ArrowLeftRight aria-hidden className="mt-0.5 size-4 shrink-0" strokeWidth={1.8} />
-                  <span className="[text-wrap:balance]">{PAGO.reformerCambio(baja.reformerAntes)}</span>
+                  <span className="[text-wrap:balance]">{'antes' in baja.reformerCambio ? PAGO.reformerCambio(baja.reformerCambio.antes) : PAGO.reformerCedido(baja.reformerCambio.ahora)}</span>
                 </p>
               ) : null}
               {baja.tiempo?.tipo === 'reloj' ? <RelojApartado variante="boleto" hasta={baja.tiempo.hasta} ahora={baja.tiempo.ahora} /> : null}

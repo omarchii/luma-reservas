@@ -33,7 +33,7 @@ export type EntradaEstado = {
   /** El último pago de la venta. */
   pago: { status: PaymentStatus; providerRef: string | null; gatewayState: GatewayState | null; failureCode: MotivoRechazo | null } | null;
   /** El último lugar de esta venta; `closedAt` es cuándo dejó de estar apartado (null si sigue `apartado`). */
-  lugar: { status: HoldStatus; closeReason: HoldCloseReason | null; expiresAt: Date; closedAt: Date | null } | null;
+  lugar: { status: HoldStatus; closeReason: HoldCloseReason | null; expiresAt: Date; closedAt: Date | null; /** Su reformer sigue en uso (con `reformer_fuera`: se lo cedió a una reserva movida). */ enUso?: boolean } | null;
   deliveryIssue: string | null;
   rechazosUltimaHora: number;
   vuelveDePagar: boolean;
@@ -70,7 +70,11 @@ export type EntradaEstado = {
  * aprobado. `reservo_aparte`, `venta_en_caja` y `otra_compra` no tienen texto: dan `null` (revisión aparte de G2).
  */
 export const MOTIVOS_PERDIO_VISIBLES = ['tiempo', 'clase_cancelada', 'clase_movida', 'reformer_fuera'] as const satisfies readonly HoldCloseReason[];
-export type MotivoPerdioVisible = (typeof MOTIVOS_PERDIO_VISIBLES)[number];
+/**
+ * Y `clase_llena`: `reformer_fuera` con su reformer todavía en uso. No salió de uso: lo tomó la reserva de otra alumna que sí
+ * perdió el suyo, y no quedó otro libre (R36; el «cedido» de `reformer-fuera.ts`).
+ */
+export type MotivoPerdioVisible = (typeof MOTIVOS_PERDIO_VISIBLES)[number] | 'clase_llena';
 
 export type VistaCompra = {
   estado: EstadoCompra;
@@ -110,11 +114,12 @@ const perdioATiempo = (lugar: Lugar, paidAt: Date | null) =>
 const porQuePerdio = (lugar: Lugar | null): MotivoPerdioVisible | null => {
   if (!lugar || (lugar.status !== 'vencido' && lugar.status !== 'soltado') || !lugar.closeReason) return null;
   const r = lugar.closeReason;
+  if (r === 'reformer_fuera' && lugar.enUso) return 'clase_llena';
   return (MOTIVOS_PERDIO_VISIBLES as readonly HoldCloseReason[]).includes(r) ? (r as MotivoPerdioVisible) : null;
 };
 
 /** Ya pagada: solo se dice por qué perdió el lugar si fue cosa del estudio (caso 20: «la canceló el estudio»). */
-const CIERRES_DEL_ESTUDIO: readonly MotivoPerdioVisible[] = ['clase_cancelada', 'clase_movida', 'reformer_fuera'];
+const CIERRES_DEL_ESTUDIO: readonly MotivoPerdioVisible[] = ['clase_cancelada', 'clase_movida', 'reformer_fuera', 'clase_llena'];
 const porQuePerdioPagada = (lugar: Lugar | null): MotivoPerdioVisible | null => {
   const r = porQuePerdio(lugar);
   return r && CIERRES_DEL_ESTUDIO.includes(r) ? r : null;

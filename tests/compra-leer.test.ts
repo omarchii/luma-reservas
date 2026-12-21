@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { booking, classSession, payment, paymentHold, refund, waitlistEntry } from '@/db/schema';
+import { booking, classSession, payment, paymentHold, reformer, refund, waitlistEntry } from '@/db/schema';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
 import { grantPackage } from '@/lib/booking/packages';
@@ -137,6 +137,20 @@ describe('compraParaAlumna: lo que enseña (spec 3b §4)', () => {
     expect(c?.vista).toMatchObject({ estado: 'por_pagar_sin_lugar', porQuePerdio: 'tiempo' });
     expect(c?.lugar).toBeNull();
     expect(c?.clase?.id).toBe(cls);
+  });
+
+  // R36: `reformer_fuera` también cierra el lugar que se cedió a la reserva de otra alumna, sin otro libre; ese no salió de uso.
+  it('su lugar se soltó por un reformer: solo dice que salió de uso si de verdad salió', async () => {
+    const cls = await makeClass(db, studio, addDays(studioDate(now), 2), '18:00');
+    const r3 = studio.reformers[2].id;
+    const { saleId } = await compraDePrueba(db, {
+      studentId: ana, typeKey: '12', now: hace(5), classId: cls, reformerId: r3,
+      pendiente: { referencia: 'ch_ana' }, lugar: { status: 'soltado', closeReason: 'reformer_fuera' },
+    });
+    const motivo = async () => (await compraParaAlumna(db, ana, saleId, now))?.vista;
+    expect(await motivo()).toMatchObject({ estado: 'por_pagar_sin_lugar', porQuePerdio: 'clase_llena' });
+    await db.update(reformer).set({ inUse: false }).where(eq(reformer.id, r3));
+    expect(await motivo()).toMatchObject({ estado: 'por_pagar_sin_lugar', porQuePerdio: 'reformer_fuera' });
   });
 
   it('vuelve de pagar y la pasarela no ha dicho nada: confirmando', async () => {

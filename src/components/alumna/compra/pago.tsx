@@ -204,7 +204,7 @@ export function Pago(p: PagoProps) {
         coach: p.clase.coach,
         coachNombre: p.clase.coachNombre,
         reformer: compra.lugar?.reformerNumber ?? null,
-        reformerAntes: compra.reformerCambio?.antes ?? null,
+        reformerCambio: compra.reformerCambio,
         tiempo:
           e === 'confirmando'
             ? null

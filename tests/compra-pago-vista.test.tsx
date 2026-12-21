@@ -244,6 +244,12 @@ describe('Pago: el reformer cambió (O2, «el lugar salió de uso»)', () => {
     expect(t.indexOf('Tu lugar cambió')).toBeLessThan(t.indexOf('Apartado · te quedan'));
     expect(h).toMatch(/<p role="status"[^>]*data-reformer-cambio/);
   });
+  it('si se lo cedió a otra alumna, el que tiene ahora, en el mismo renglón (R36)', () => {
+    const h = pinta(compra({ reformerCambio: { ahora: 5 }, lugar: { reformerNumber: 5, hasta: HASTA } }));
+    expect(texto(h)).toContain('Tu lugar cambió: ahora es el Reformer 5.');
+    expect(texto(h)).not.toContain('salió de uso');
+    expect(h).toMatch(/<p role="status"[^>]*data-reformer-cambio/);
+  });
   it('sin él, no sale', () => {
     expect(texto(pinta(compra()))).not.toContain('Tu lugar cambió');
   });
