@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
 import { booking, classSession, paymentHold, reformer, studentPackage } from '@/db/schema';
 import { armarHorizonte } from '@/lib/booking/clock';
+import { freeReformers } from '@/lib/booking/core';
 import { seedBooking } from '@/lib/booking/seed';
 import { studioTime } from '@/lib/booking/time';
 import { compraParaAlumna } from '@/lib/compra/leer';
@@ -89,6 +90,50 @@ describe.each(HORAS)('la compra con lugar de las e2e: %s', (_nombre, ahora) => {
     expect(sinent.slice(1)).toEqual(varias.slice(1));
     expect(sinent[0].estado).toBe('sin_entregar');
     expect((await vista('recibosSinEnt', min(1))).vista.estado).toBe('pagada_sin_entregar');
+  });
+
+  it('`e2eReservar` y `e2eTomar`: ya pagaron y su clase quedó pendiente, cada una en su clase', async () => {
+    const { claseE2eReservar, claseE2eTomar, ...otras } = datos.clases;
+    const ids = Object.values(otras).map((c) => c?.id);
+    for (const c of [claseE2eReservar, claseE2eTomar]) {
+      expect(studioTime(new Date(c.startsAt))).not.toBe('10:00');
+      expect(ids).not.toContain(c.id);
+    }
+    expect(claseE2eReservar.id).not.toBe(claseE2eTomar.id);
+    // Con lugar para las dos, y para que cada una escoja otro.
+    expect((await freeReformers(db, claseE2eReservar.id)).length).toBeGreaterThanOrEqual(4);
+    for (const p of P) {
+      for (const now of [min(1), min(60)]) {
+        const r = await vista(`e2eReservar-${p}`, now);
+        expect(r.vista).toMatchObject({ estado: 'pagada_clase_pendiente', claseDespues: 'reservar' });
+        expect(r.clase!.id).toBe(claseE2eReservar.id);
+        const t = await vista(`e2eTomar-${p}`, now);
+        expect(t.vista).toMatchObject({ estado: 'pagada_clase_pendiente', claseDespues: 'tomar_mi_lugar' });
+        expect(t.clase!.id).toBe(claseE2eTomar.id);
+        expect(t.ofertaHasta! > now).toBe(true);
+      }
+    }
+  });
+
+  it('`e2eHechaCancelada` y `e2eHechaPasada`: pagadas con su reserva, y la clase ya cancelada o ya dada', async () => {
+    const clase = async (clave: string) => (await db.select().from(classSession).where(eq(classSession.id, cuenta(clave).classId!)))[0];
+    for (const p of P) {
+      expect((await vista(`e2eHechaCancelada-${p}`, min(1))).vista.estado).toBe('pagada_con_reserva');
+      const cancelada = await clase(`e2eHechaCancelada-${p}`);
+      expect(cancelada.status).toBe('cancelada');
+      expect(cancelada.startsAt > min(24 * 60)).toBe(true);
+      expect((await vista(`e2eHechaPasada-${p}`, min(1))).vista.estado).toBe('pagada_con_reserva');
+      const pasada = await clase(`e2eHechaPasada-${p}`);
+      expect(pasada.status).toBe('programada');
+      expect(pasada.startsAt < min(-60)).toBe(true);
+      const [b] = await db.select().from(booking).where(and(eq(booking.classId, pasada.id), eq(booking.studentId, cuenta(`e2eHechaPasada-${p}`).studentId)));
+      expect(b.status).toBe('tomada');
+    }
+  });
+
+  it('las dos fotos nuevas: Ilimitado y una sola clase, pagadas y sin clase elegida', async () => {
+    expect(await vista('pagadaIlimitado', min(1))).toMatchObject({ vista: { estado: 'pagada_sin_clase' }, paquete: { classes: null }, clase: null });
+    expect(await vista('pagadaSuelta', min(1))).toMatchObject({ vista: { estado: 'pagada_sin_clase' }, paquete: { classes: 1 }, clase: null });
   });
 
   it('`e2ePagar`: por pagar con su lugar vigente y la pieza de prueba', async () => {
