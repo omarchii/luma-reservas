@@ -176,6 +176,7 @@ export const ESCENA_COMPRA = {
   e2eHechaPasada: (p: Proyecto) => e2e('hecha-pasada', p, 'pagada con reserva hace dos días, en una clase propia (ayer, 1:05 PM) que ya se dio'),
   e2eAjeno: (p: Proyecto) => e2e('ajeno', p, 'abre el recibo y el PDF de `e2eRecibos` (no son suyos): 404'),
   e2eEntradas: (p: Proyecto) => e2e('entradas', p, 'sin paquete: aparta su lugar en `claseE2eEntradas` y compra desde Paquetes (las entradas a la compra, `compra-entradas.alumna.ts`; aparte de `e2eContinuar`)'),
+  e2ePrimera: (p: Proyecto) => e2e('primera', p, 'nunca ha venido ni ha tenido paquete: Paquetes con la clase muestra (`compra-entradas.alumna.ts`)'),
   e2eVieja: (p: Proyecto) => e2e('vieja', p, '12 clases pagadas en línea hace 20 días y las 12 tomadas: abrir su compra lleva a su recibo (R25)'),
   e2eContinuar: (p: Proyecto) => e2e('continuar', p, 'sin paquete: «Continuar» con `claseE2e` (aparta un lugar en ella, no en las clases de las fotos)'),
   e2eRecibos: (p: Proyecto) => e2e('recibos', p, 'una compra de 12 clases pagada en línea: la lista, su recibo y «Descargar»'),
@@ -892,6 +893,7 @@ export async function prepararEscenaCompra(db: Db, ahora: Date, opts: Opciones =
     // `e2eAjeno` mira Elegir lugar desde `compra-entradas` sin la hoja de «se acabaron tus clases» encima: ya la vio (como quien
     // ya sabe que no tiene clases). El aviso se compara con la hora en que la base escribió su paquete (la de verdad, no la de la
     // siembra), así que se anota una hora adelante. Su clase suelta vieja sigue ahí y no cambia nada más.
+    await alumna(`e2ePrimera-${p}`, ESCENA_COMPRA.e2ePrimera(p), 'nunca');
     await db.update(student).set({ noClassesNoticeAt: new Date(Math.max(Date.now(), R) + 60 * MIN) }).where(eq(student.id, cuentas[`e2eAjeno-${p}`].studentId));
     for (const [k, now] of [['e2eVencer', m(-(MINUTOS_COBRO + 1))], ['e2ePagar', ahora]] as const) {
       const sid = await alumna(`${k}-${p}`, ESCENA_COMPRA[k](p));

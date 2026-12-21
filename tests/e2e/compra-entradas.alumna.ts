@@ -66,7 +66,12 @@ test.describe('Con «Cobrar en línea» encendido', () => {
     const tarjeta = page.getByRole('link', { name: /^Comprar paquete/ }).filter({ visible: true });
     await expect(tarjeta).toHaveCount(esComputadora(page) ? 1 : 0);
     if (esComputadora(page)) await expect(tarjeta).toContainText(/Desde \$[\d,]+/);
+    await page.close();
+  });
 
+  test('quien nunca ha venido: Paquetes con la clase muestra (se paga en el estudio) y sin internet', async ({ browser }, info) => {
+    // La clase muestra solo se ofrece a quien nunca ha tenido clase: cuenta propia (`e2ePrimera`), no la de quien ya vino.
+    const page = await entrar(browser, info, `compra-e2e-primera-${proyecto(info)}@prueba.mx`);
     // N4: Paquetes. La clase muestra se paga en el estudio; sin internet, la frase y se puede tocar otra vez.
     await visit(page, '/paquetes');
     if (esComputadora(page)) await page.getByRole('radio', { name: 'Clase muestra' }).click();

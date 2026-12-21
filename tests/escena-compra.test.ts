@@ -165,7 +165,7 @@ describe('la escena de la compra', () => {
   });
 
   it('«ya vino» en todas menos `nunca` (sin «¿Es tu primera vez?»), con reservas tomadas en el pasado', async () => {
-    for (const [clave, c] of Object.entries(datos.cuentas)) expect(await hasTakenClass(db, c.studentId), clave).toBe(!clave.startsWith('nunca-'));
+    for (const [clave, c] of Object.entries(datos.cuentas)) expect(await hasTakenClass(db, c.studentId), clave).toBe(!clave.startsWith('nunca-') && !clave.startsWith('e2ePrimera-'));
   });
 
   it('las e2e propias: la clase de «Continuar» fuera de las fotos y la de los recibos con su compra', async () => {
