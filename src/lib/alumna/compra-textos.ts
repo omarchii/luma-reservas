@@ -47,7 +47,7 @@ const t = (antes: string, enfasis: string): Titulo => ({ antes, enfasis });
 const clasesDe = (n: number) => `${n} ${n === 1 ? 'clase' : 'clases'}`;
 /**
  * Las frases «tus N clases» y «de N clases» solo se dibujaron con varias clases: con una clase o con el Ilimitado (`null`)
- * no tienen dibujo y dan null (apartadas para el usuario, revisión de T1).
+ * no tienen dibujo y dan null (apartadas para el usuario, revisión de T1), salvo el título de Pago listo (R24).
  */
 const varias = (n: number | null): n is number => n !== null && n > 1;
 
@@ -283,8 +283,9 @@ export function llevaVigencia(estado: EstadoCompra): boolean {
 
 export const PAGO_LISTO = {
   etiqueta: 'Pago listo',
-  /** «Ya tienes tus 12 clases.»: solo se dibujó con un número de clases (no para el Ilimitado ni para una clase). */
-  titulo: (clases: number | null): Titulo | null => (varias(clases) ? t('Ya tienes tus', `${clases} clases.`) : null),
+  /** «Ya tienes tus 12 clases.», y con la misma forma, el Ilimitado (`null`) y una sola clase (R24, 2026-12-21). */
+  titulo: (clases: number | null): Titulo => (varias(clases) ? t('Ya tienes tus', `${clases} clases.`) : t('Ya tienes tu', clases === null ? 'plan ilimitado.' : 'clase.')),
+  /** Perdió su lugar o no se entregó; y en vez de `titulo`, si ya no hay paquete en pie que nombrar (R24). */
   pasoTitulo: t('Tu pago sí', 'pasó.'),
   perdio: { etiqueta: 'Pago listo', lead: 'Tu lugar ya no estaba.', boton: 'Elegir otra hora' },
   entrega: { etiqueta: 'Tu pago', lead: 'Falta un detalle con tu paquete y el estudio te va a escribir.', boton: 'Escribir al estudio' },

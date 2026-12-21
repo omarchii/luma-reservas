@@ -144,12 +144,14 @@ describe('Pago listo (O4)', () => {
     expect(h).toContain('[&amp;_small]:ml-1 [&amp;_small]:tracking-[.06em]');
   });
 
-  it('su paquete se anuló y la venta sigue en pie: sin boleto cargado y sin decir que tiene sus clases', () => {
+  it('su paquete se anuló y la venta sigue en pie: sin boleto cargado y sin decir que lo tiene, sea cual sea', () => {
     for (const v of [{}, { estado: 'pagada_clase_pendiente', claseDespues: 'elegir_otra' }] as const) {
-      const h = pinta(compra(v), { datos: { ...DATOS, boleto: null } });
-      expect(conCargado(h)).toBe(false);
-      expect(texto(h)).toContain('Tu pago sí pasó.');
-      expect(texto(h)).not.toContain('Ya tienes tus');
+      for (const classes of [12, 1, null]) {
+        const h = pinta(compra(v, { paquete: { name: 'X', classes, validityDays: 30 } }), { datos: { ...DATOS, boleto: null } });
+        expect(conCargado(h)).toBe(false);
+        expect(texto(h)).toContain('Tu pago sí pasó.');
+        expect(texto(h)).not.toContain('Ya tienes');
+      }
     }
   });
 
@@ -186,13 +188,22 @@ describe('Pago listo (O4)', () => {
     expect(boton(pinta(compra({ estado: 'pagada_sin_entregar' }), { escribirUrl: null }))).toBe('');
   });
 
-  it('con el Ilimitado (sin título dibujado): el título aprobado de la pantalla y el ∞ de Tu paquete, sin inventar un número', () => {
+  it('con una sola clase: «Ya tienes tu clase.» y su boleto en singular (R24)', () => {
+    const h = pinta(compra({}, { paquete: { name: 'Clase suelta', classes: 1, validityDays: 30 } }), {
+      datos: { ...DATOS, boleto: { numero: 1, unidad: 'clase', titulo: 'clase te queda', sub: 'de 1 · vence 30 dic' } },
+    });
+    expect(h).toContain('Ya tienes tu <em class="not-italic">clase.</em>');
+    expect(texto(h)).toContain('1 clase te queda');
+    expect(texto(h)).not.toContain('Tu pago sí');
+  });
+
+  it('con el Ilimitado: «Ya tienes tu plan ilimitado.» y el ∞ de Tu paquete, sin inventar un número (R24)', () => {
     const h = pinta(compra({}, { paquete: { name: 'Ilimitado', classes: null, validityDays: 30 } }), {
       datos: { ...DATOS, boleto: { numero: null, unidad: 'sin límite', titulo: 'Ilimitado', sub: 'vence 30 dic' } },
     });
     const t = texto(h);
-    expect(t).toContain('Tu pago sí pasó.');
-    expect(t).not.toContain('Ya tienes tus');
+    expect(h).toContain('Ya tienes tu <em class="not-italic">plan ilimitado.</em>');
+    expect(t).not.toContain('Tu pago sí');
     expect(t).toContain('sin límite');
     expect(h).not.toContain('a-cuenta');
   });

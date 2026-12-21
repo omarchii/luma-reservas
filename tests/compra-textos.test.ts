@@ -182,9 +182,11 @@ describe('cada estado de la compra (`EstadoCompra`)', () => {
   it('el boleto de Pago lleva «Vigencia … · no es reembolsable» en todos los estados salvo cobrada de más (punto 3 aprobado)', () => {
     expect(ESTADOS_COMPRA.filter((e) => !llevaVigencia(e))).toEqual(['cobrada_de_mas']);
   });
-  it('«Ya tienes tus 12 clases.» solo se dibujó con un número de clases: Ilimitado y una clase no tienen título', () => {
-    expect(textosDeEstado('pagada_sin_clase', { ...D, clases: null })).toMatchObject({ titulo: null });
-    expect(textosDeEstado('pagada_sin_clase', { ...D, clases: 1 })).toMatchObject({ titulo: null });
+  it('el título nombra lo que compró, con la forma de «Ya tienes tus 12 clases.»: el Ilimitado y una sola clase (R24)', () => {
+    for (const e of ['pagada_sin_clase', 'pagada_clase_pendiente'] as const) {
+      expect(textosDeEstado(e, { ...D, clases: null })!.titulo).toEqual({ antes: 'Ya tienes tu', enfasis: 'plan ilimitado.' });
+      expect(textosDeEstado(e, { ...D, clases: 1 })!.titulo).toEqual({ antes: 'Ya tienes tu', enfasis: 'clase.' });
+    }
   });
 });
 

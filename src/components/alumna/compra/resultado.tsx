@@ -84,8 +84,7 @@ export function Resultado({ compra, escribirUrl, datos }: ResultadoProps) {
   // Con oferta viva pero sin su fila no hay qué tomar: como si su clase ya no tuviera lugar, sin prometerle uno.
   const despues = v.claseDespues === 'tomar_mi_lugar' && !datos.ofertaId ? 'elegir_otra' : v.claseDespues;
   const t = textosDeEstado(e, { precioCents: compra.totalCents, clases: compra.paquete.classes, motivoRechazo: null, claseDespues: despues, hora: clase?.time ?? null, tarda: false })!;
-  // «Ya tienes tus 12 clases.» solo se dibujó con varias clases: con una o con el Ilimitado, el otro título de esta pantalla.
-  // También sin su paquete (lo anuló el estudio con la venta en pie): esas clases ya no las tiene.
+  // Sin su paquete (lo anuló el estudio con la venta en pie) no hay qué nombrar: el otro título de esta pantalla (R24).
   const titulo = (datos.boleto ? t.titulo : null) ?? PAGO_LISTO.pasoTitulo;
   const sinEntregar = e === 'pagada_sin_entregar';
   const pendiente = e === 'pagada_clase_pendiente';
