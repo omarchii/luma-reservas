@@ -11,10 +11,13 @@ import { entrarComo, ready, visit } from './alumna-helpers';
  * - «Ir a pagar» → la página de prueba → no pasa (sin saldo) → regresa con ?volvio=1 → el error con su motivo →
  *   «Intentar otra vez» → la pieza de prueba → sin internet («Sin internet.», el botón apagado) → paga → el resultado.
  * - La compra cerrada: «Esta compra se cerró.» y «Empezar otra vez».
+ * - Con la página abierta y la compra pasada de su hora (`e2eVencer`): su lugar se cierra y «Esta compra se cerró.» llega
+ *   solo. En las pruebas no corre el reloj de pagos, que es quien la vence en producción: aquí la cierra el servidor porque
+ *   ella empieza otra en otra ventana. Que el reloj la vence lo prueba tests/escena-compra-e2e.test.ts con la misma compra.
  * - Caso 9 de la spec 3b (§11.4): desde Pago, cada salida es una carga completa con la CSP de siempre (una sola, sin la de
  *   la compra).
  *
- * Las cuentas de foto solo se leen; cada proyecto usa su cuenta `e2eRedirigido` (una sola compra).
+ * Ninguna usa las cuentas de las fotos (R11): cada proyecto tiene las suyas (`e2e…`), con una sola compra.
  */
 
 test.skip(process.env.E2E_ESCENA_COMPRA !== '1', 'Solo con la escena de la compra (E2E_ESCENA_COMPRA=1).');
@@ -36,6 +39,8 @@ async function entrar(browser: Browser, info: TestInfo, correo: string): Promise
 const escena = () => JSON.parse(readFileSync('tests/e2e/fixtures/escena-compra.json', 'utf8')) as DatosEscenaCompra;
 const proyecto = (n: string) => (n === 'alumna-computadora' ? 'computadora' : 'telefono');
 const cuenta = (e: DatosEscenaCompra, email: string) => Object.values(e.cuentas).find((c) => c.email === email)!;
+/** Lo que dice el boleto si su lugar venció (`PERDIO.tiempo` de compra-textos.ts). */
+const PERDIO_POR_TIEMPO = 'Se acabó el tiempo de tu lugar.';
 const botonPago = (page: Page) => page.locator('[data-boton-pago]:visible');
 
 /** Abre una página y devuelve su respuesta (para mirar sus encabezados). */
@@ -97,9 +102,9 @@ test('Pago: no pasa, intenta otra vez con la pieza, sin internet, y paga', async
 });
 
 test('Pago: la compra cerrada', async ({ browser }, info) => {
-  const e = escena();
-  const page = await entrar(browser, info, e.cuentas.cerrada.email);
-  await visit(page, `/compra/${e.cuentas.cerrada.saleId}`);
+  const c = cuenta(escena(), `compra-e2e-cerrada-${proyecto(info.project.name)}@prueba.mx`);
+  const page = await entrar(browser, info, c.email);
+  await visit(page, `/compra/${c.saleId}`);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Esta compra se cerró.');
   await expect(page.getByText('No se te cobró nada.')).toBeVisible();
   await expect(botonPago(page)).toHaveText('Empezar otra vez');
@@ -107,9 +112,43 @@ test('Pago: la compra cerrada', async ({ browser }, info) => {
   await page.close();
 });
 
+test('Pago: con la página abierta, su lugar vence y la compra se cierra, sin tocar nada', async ({ browser }, info) => {
+  const c = cuenta(escena(), `compra-e2e-vencer-${proyecto(info.project.name)}@prueba.mx`);
+  const page = await entrar(browser, info, c.email);
+  await visit(page, `/compra/${c.saleId}`);
+  const pago = page.locator('[data-pago]');
+  const boleto = page.locator('[data-boleto-compra]:visible');
+
+  // Su lugar llegó a cero y nadie lo ha cerrado.
+  await expect(pago).toHaveAttribute('data-pago', 'por_pagar_con_lugar');
+  await expect(boleto).toContainText('Revisando tu lugar…');
+  // El sondeo le pregunta al servidor (cada 15 s con la pieza abierta), que lo cierra por tiempo.
+  await expect(pago).toHaveAttribute('data-pago', 'por_pagar_sin_lugar', { timeout: 30_000 });
+  await expect(boleto).toContainText(PERDIO_POR_TIEMPO);
+  await expect(boleto).not.toContainText('Revisando tu lugar…');
+
+  // En otra ventana empieza otra compra: el servidor cierra esta. La primera, sin tocarla, lo dice.
+  const { viewport, userAgent, baseURL, isMobile, hasTouch } = info.project.use;
+  const otra = await browser.newPage({ viewport, userAgent, baseURL, isMobile, hasTouch, storageState: await page.context().storageState() });
+  await visit(otra, '/comprar');
+  const v = otra.locator(`[data-vista="${info.project.name === 'alumna-computadora' ? 'pc' : 'cel'}"]`);
+  await v.getByRole('radio', { name: /12 clases/ }).click();
+  await expect(v.getByRole('radio', { name: /12 clases/ })).toHaveAttribute('aria-checked', 'true');
+  await v.locator('[data-continuar]').click();
+  await otra.waitForURL(/\/compra\/[0-9a-f-]{36}$/);
+  expect(otra.url()).not.toContain(c.saleId!);
+  await expect(pago).toHaveAttribute('data-pago', 'cerrada', { timeout: 30_000 });
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Esta compra se cerró.');
+  await expect(page.getByText('No se te cobró nada.')).toBeVisible();
+  await expect(botonPago(page)).toHaveText('Empezar otra vez');
+  await expect(page.locator('[data-pieza-cobro]')).toHaveCount(0);
+  await otra.close();
+  await page.close();
+});
+
 test('Pago: cada salida es una carga completa con la CSP de siempre (caso 9)', async ({ browser }, info) => {
-  const e = escena();
-  const c = e.cuentas.porPagarConLugar;
+  // Solo abre su compra por pagar y sale: no paga ni la cierra.
+  const c = cuenta(escena(), `compra-e2e-pagar-${proyecto(info.project.name)}@prueba.mx`);
   const page = await entrar(browser, info, c.email);
   const base = csp(await abrir(page, '/cuenta'));
   expect(base).toHaveLength(1);
