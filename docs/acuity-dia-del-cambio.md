@@ -275,7 +275,7 @@ Si vas a correr `acuity:comparar` el 30 (paso 13), lo vuelves a abrir ese día y
 
 **Abrir** es el momento en que se manda el mensaje de abajo (punto 1). Pero una importada puede entrar desde que termina `acuity:aplicar`: su cuenta ya existe, y el mensaje de T0 ya le dijo que desde mañana reserva en la app. Por eso, «antes de abrir» se comprueba, no se supone (ver «Si algo sale mal»).
 
-1. Mensaje a todas las alumnas: **«entra con tu correo y toca Entra con un código»**. La primera vez, la app les pide sus datos, también el celular aunque estuviera en Acuity.
+1. Mensaje a todas las alumnas: **«entra con tu correo y toca Entra con un código»**. La primera vez, la app les pide sus datos: el celular que tenían en Acuity ya sale puesto, y lo pueden cambiar. Si Acuity no lo tenía o no se pudo leer («No se pudo leer su celular», en `alumnas.csv`), sale vacío y lo escriben.
 2. La web apunta a reservas.
 
 ## Si algo sale mal
@@ -299,6 +299,26 @@ Si vas a correr `acuity:comparar` el 30 (paso 13), lo vuelves a abrir ese día y
   5. Corrige lo que falló y repite desde el paso 5.
 - **Después de abrir, no se restaura**: se perdería lo que hicieron las alumnas. Se corrige en el panel, alumna por alumna.
 
+## Saber quién vino de Acuity
+
+Queda guardado en la tabla `acuity_import_student`: un renglón por cada alumna que tocó la importación. No se edita ni se borra (la base no lo deja). Ninguna pantalla lo enseña; se ve con esta consulta, que solo lee:
+
+```sql
+select s.name || ' ' || s.last_name as nombre,
+       i.email as correo_de_acuity,
+       s.email as correo_de_hoy,
+       i.created as cuenta_creada_en_la_importacion,
+       r.applied_at at time zone 'America/Cancun' as fecha_de_la_corrida
+from acuity_import_student i
+join acuity_import_run r on r.id = i.run_id
+join student s on s.id = i.student_id
+order by r.applied_at, nombre;
+```
+
+- `cuenta_creada_en_la_importacion`: `true` si la cuenta nació en la importación; `false` si ya estaba en LÜMA: recibió lo suyo de Acuity, sin cambiarle el nombre ni el celular.
+- `correo_de_acuity` es con el que se importó; si en `decisiones.csv` se corrigió o se unió con otro, es el que se decidió.
+- **El celular de Acuity queda en `alumnas.csv`** (columna `telefono`, en la carpeta del informe con que se aplicó), aunque ella lo cambie después en la app. Si esa carpeta se borra, ese dato se pierde.
+
 ## La lista de espera
 
 Al aplicar, cada reserva importada entra como una reserva cualquiera: se cierran las entradas de espera de esa alumna en esa clase, y el lugar que su oferta apartaba pasa a la siguiente de la lista. Por eso, **a alumnas de la lista que no se importan les puede llegar el aviso de un lugar libre**, como cuando reserva cualquiera.
@@ -321,3 +341,4 @@ Se mira en la carpeta `crudo` y en la pantalla de Acuity, y se anota aquí:
 3. **Si existe `/orders/{id}`** (de ahí sale la fecha de compra).
 4. **Si las claves de `remainingCounts` son ids de tipo de cita.**
 5. **ABIERTO-4: si Acuity descuenta la clase al reservar.** Lo responde la prueba de las dueñas en su Acuity: ver los restantes de un paquete antes de reservar, después de reservar y después de cancelar. Si la respuesta es «no», se cambia `ACUITY_DESCUENTA_AL_RESERVAR` (`src/lib/acuity/paquetes.ts`) en el código antes del ensayo con los datos reales, y esa versión se publica antes del 29. **Nada más lo detecta:** con la fórmula equivocada, el seco sale sin pendientes y el cuadre dice «Cuadra.», pero cada alumna recibe de más (o de menos) una clase por cada reserva que ya tenía. En el ensayo del 2026-12-21 fueron 1,012 clases en lugar de 652. Al revés (el código dice que no descuenta y Acuity sí), hay una seña: en «Lo que no se trae» salen paquetes con «Le quedan 0 y tiene N reservas».
+6. **Cómo escribe Acuity los celulares.** Los del formato viejo de México («+52 1 998…» o «521998…») no se leen: esas alumnas se importan sin celular, con aviso en `alumnas.csv`, y lo escriben ellas en «Tus datos». Hay que contar cuántas son.

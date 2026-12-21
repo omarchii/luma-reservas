@@ -24,6 +24,8 @@ export type Account = {
   email: string;
   name: string;
   lastName: string;
+  /** El celular que ya tiene su cuenta (el que trajo la importación de Acuity, por ejemplo): Tus datos sale con él puesto. */
+  phone: string | null;
   /** Ya aceptó Términos y Privacidad: Tus datos no le enseña la casilla. */
   terminosAceptados: boolean;
 };
@@ -95,7 +97,7 @@ export function EntrarFlow({ next, google, inApp, googleError: googleErrorAtLoad
   // Dentro de Instagram o Facebook, primero «Ábrela en tu navegador»; si prefiere seguir aquí, pasa al correo.
   const [stayHere, setStayHere] = useState(false);
   const [email, setEmail] = useState(start?.account.email ?? '');
-  const [account, setAccount] = useState<Account>(start?.account ?? { email: '', name: '', lastName: '', terminosAceptados: false });
+  const [account, setAccount] = useState<Account>(start?.account ?? { email: '', name: '', lastName: '', phone: null, terminosAceptados: false });
   // La contraseña del paso 2 de «Crea tu cuenta» (Decidido en el plan 19): en la memoria, no en lo que se pinta, hasta que
   // se guarda tras el código o ella la deja (la ✕ de la hoja de la contraseña, «Cambiar» o regresar a Entrar).
   const pendiente = useRef<string | null>(null);
@@ -135,7 +137,7 @@ export function EntrarFlow({ next, google, inApp, googleError: googleErrorAtLoad
     const state = await entryStateAction().catch(() => null);
     if (!state) return go(entrar);
     if (!state.step) return go(next);
-    setAccount({ email: state.email, name: state.name, lastName: state.lastName, terminosAceptados: state.terminosAceptados });
+    setAccount({ email: state.email, name: state.name, lastName: state.lastName, phone: state.phone, terminosAceptados: state.terminosAceptados });
     setView({ kind: 'paso', step: state.step });
   }
 

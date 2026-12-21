@@ -20,7 +20,7 @@ import { FECHA_VACIA, fechaIso, type PartesFecha } from '@/lib/alumna/fecha-naci
 import { PRIVACY_URL, TERMS_URL } from '@/lib/alumna/legal';
 import { primeroQueFalta, revisarTusDatos, todoVacio, type ErroresTusDatos } from '@/lib/alumna/tus-datos';
 import { studioDate } from '@/lib/booking/time';
-import { type CountryCode } from '@/lib/phone';
+import { splitPhone, type CountryCode } from '@/lib/phone';
 import { cn } from '@/lib/utils';
 import { saveProfileAction } from '../_acciones/perfil';
 import type { StepScreenProps } from './entrar-flow';
@@ -41,8 +41,9 @@ import type { StepScreenProps } from './entrar-flow';
 export function ProfileStep({ step, account, termsVersion, onDone, onLeave }: StepScreenProps) {
   const [name, setName] = useState(account.name);
   const [lastName, setLastName] = useState(account.lastName);
-  const [phone, setPhone] = useState('');
-  const [prefer, setPrefer] = useState<CountryCode>('MX');
+  // El que ya tiene su cuenta, con su país (como en Mis datos); sin él, vacío y con México.
+  const [phone, setPhone] = useState(account.phone ?? '');
+  const [prefer, setPrefer] = useState<CountryCode>(() => splitPhone(account.phone ?? '').country);
   const [fecha, setFecha] = useState<PartesFecha>(FECHA_VACIA);
   // Hoy en Cancún: el año no pasa de aquí. Solo lo usan los campos al teclear (no se pinta).
   const [hoy] = useState(() => studioDate(new Date()));
