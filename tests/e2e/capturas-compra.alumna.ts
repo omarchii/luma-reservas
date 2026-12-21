@@ -14,8 +14,8 @@ import { fotoFija } from './capturas-comun';
  *   para otra: lo que mandaría algo al servidor («Continuar», «Pagar», «Comprar») se corta o se queda colgado antes de salir,
  *   menos «La clase se llenó.» y «Ya no se puede reservar.», que el servidor rechaza sin crear nada. Las únicas que dejan
  *   rastro, en cuentas que ninguna otra foto necesita igual: Elegir lugar «terminado» anota como visto el aviso de sin clases
- *   de `terminado-computadora` (ese aviso se fotografía con `terminado-telefono`, sin anotarlo); abrir los avisos los deja
- *   vistos, y «Se acabó el tiempo.» cierra el lugar.
+ *   de `terminado-computadora` (ese aviso se fotografía con `terminado-telefono`, sin anotarlo), y
+ *   «Se acabó el tiempo.» cierra el lugar. Los avisos se abren sin dejarlos vistos (`sinMarcarVistos`).
  * - **Lo que caduca va primero.** El lugar de `porPagarConLugar` dura 20 minutos desde la siembra y las compras abiertas, unos
  *   50, y el proyecto de computadora corre después del de teléfono. Por eso todo lo que depende de ese tiempo sale del proyecto
  *   de teléfono, en todos sus anchos (los de computadora, con una ventana de computadora), y al principio.
@@ -58,7 +58,11 @@ async function ventana(browser: Browser, info: TestInfo, ancho: number, storageS
     hasTouch: !compu,
     deviceScaleFactor: 1,
     storageState,
+    // Con el service worker, lo que él pide no pasa por `page.route` (la foto que deja una página sin contestar no se podría armar).
+    serviceWorkers: 'block',
   });
+  // Lo que no aparece falla pronto, no a los cuatro minutos de la prueba.
+  page.setDefaultTimeout(30_000);
   // Las invitaciones de la primera reserva («Pon LÜMA en tu inicio» y el recordatorio) no son de la compra.
   await page.addInitScript(() => {
     localStorage.setItem('luma-alumna-recordatorio', '1');
@@ -71,6 +75,11 @@ async function adentro(browser: Browser, info: TestInfo, ancho: number, email: s
   let sesion = sesiones.get(email);
   if (!sesion) {
     const page = await ventana(browser, info, ancho);
+    // Al entrar llega al Horario, que pregunta por su lugar apartado y cierra el que ya pasó de su hora: esa pregunta no llega
+    // (entrar sí), para que la foto halle la cuenta como la dejó la siembra.
+    await page.route('**/*', async (route) => {
+      if (!esAccion(route) || new URL(page.url()).pathname.startsWith('/entrar')) await route.fallback();
+    });
     await visit(page, '/entrar');
     await page.getByLabel('Tu correo').fill(email);
     await page.getByLabel('Tu contraseña', { exact: true }).fill(CLAVE);
@@ -79,6 +88,7 @@ async function adentro(browser: Browser, info: TestInfo, ancho: number, email: s
     await ready(page);
     sesion = await page.context().storageState();
     sesiones.set(email, sesion);
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
     await page.close();
   }
   return ventana(browser, info, ancho, sesion);
@@ -207,14 +217,20 @@ const mmss = (seg: number) => `${Math.floor(seg / 60)}:${String(seg % 60).padSta
 
 /**
  * Lleva la hora de la página adonde al lugar le faltan `seg` segundos, y espera a que el reloj de la app lo diga. La cuenta
- * sale de lo que enseña, que es la del servidor (`useHoraServidor`).
+ * sale de lo que enseña, que es la del servidor (`useHoraServidor`). Cada reloj de la página toma esa hora por su cuenta, con
+ * milésimas de diferencia: si caen a los lados de un segundo dicen uno 1:48 y otro 1:49, y medio segundo los junta.
  */
 async function ponReloj(page: Page, t0: number, seg: number) {
   const relojes = page.getByRole('timer').filter({ visible: true });
   await expect(relojes.first()).toHaveText(/\d+:\d{2}/);
   const [, min, s] = /(\d+):(\d{2})/.exec((await relojes.first().textContent())!)!;
-  await page.clock.setFixedTime(t0 + (Number(min) * 60 + Number(s) - seg) * 1000);
-  for (const r of await relojes.all()) await expect(r).toContainText(mmss(seg));
+  const hora = t0 + (Number(min) * 60 + Number(s) - seg) * 1000;
+  const ajustes = [0, 500, -500];
+  let vuelta = 0;
+  await expect(async () => {
+    await page.clock.setFixedTime(hora + ajustes[vuelta++ % ajustes.length]);
+    for (const r of await relojes.all()) await expect(r).toContainText(mmss(seg), { timeout: 3_000 });
+  }).toPass({ timeout: 25_000 });
 }
 
 /* ---------- Lo que se corta antes de llegar al servidor ---------- */
@@ -230,10 +246,28 @@ async function acciones(page: Page, modo: 'cortar' | 'colgar') {
   });
 }
 
+/**
+ * Abrir los avisos los deja vistos, y un reintento de la CI ya no los hallaría en «Nuevos». La petición sale pidiendo la misma
+ * lista sin marcarla (`marcar: false`): se ve igual y la cuenta queda como estaba.
+ */
+async function sinMarcarVistos(page: Page) {
+  await page.route('**/*', async (route) => {
+    const cuerpo = esAccion(route) ? route.request().postData() : null;
+    if (!cuerpo?.includes('"marcar":true')) return route.fallback();
+    await route.continue({ postData: cuerpo.replace('"marcar":true', '"marcar":false') });
+  });
+}
+
 const compra = (e: DatosEscenaCompra, clave: string) => `/compra/${e.cuentas[clave].saleId}`;
 /** El horario en el día de la clase de la escena (a las 10:00 con Mary Tere): no siempre es hoy. */
 const suDia = (e: DatosEscenaCompra) => `/?dia=${new Date(Date.parse(e.clases.clase.startsAt) - 5 * 3_600_000).toISOString().slice(0, 10)}`;
 const reformersLibres = (page: Page) => page.getByRole('group', { name: 'Elige tu reformer' }).filter({ visible: true }).getByRole('button', { name: /, libre$/ });
+/** Marca un reformer. Si a la clase solo le queda uno, la app ya lo trae marcado y no hay nada que tocar. */
+async function marcaUno(page: Page) {
+  const grupo = page.getByRole('group', { name: 'Elige tu reformer' }).filter({ visible: true });
+  await expect(grupo.getByRole('button', { name: /, (libre|el tuyo)$/ }).first()).toBeVisible();
+  if (!(await grupo.getByRole('button', { name: /, el tuyo$/ }).count())) await reformersLibres(page).first().click();
+}
 /** Un aviso que se va solo, en pausa como con el cursor encima (WCAG 2.2.1), con el evento y no con el ratón (como `avisoQuieto`). */
 const enPausa = (aviso: Locator) => aviso.evaluate((a) => a.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' })));
 
@@ -337,18 +371,21 @@ test.describe('Pago', () => {
   const estado = (titulo: string, cuenta: string, nombre: string, e: string, anchos: number[], mas: Partial<Pedido> = {}) =>
     fotos(titulo, cuenta, (x) => ({ nombre, va: compra(x, cuenta), ve: enPago(e), anchos, caduca: true, ...mas }));
 
+  // Primero las que traen su lugar vivo (20 minutos desde la siembra), con el reloj del dibujo como «con lugar».
+  estado('Pago: no pasó, sin saldo (o-pasa)', 'noPasoFondos', 'pago-no-paso-fondos', 'no_paso', [360, 390, 768, 1024, 1280, 1440], { reloj: 527 });
+  // Los demás motivos solo cambian su renglón.
+  estado('Pago: no pasó, datos mal escritos (o-pasa, datos)', 'noPasoDatos', 'pago-no-paso-datos', 'no_paso', DOS, { reloj: 527 });
+  estado('Pago: no pasó, tarjeta vencida (o-pasa, vencida)', 'noPasoVencida', 'pago-no-paso-vencida', 'no_paso', DOS, { reloj: 527 });
+  estado('Pago: no pasó, verificación (o-pasa, verif)', 'noPasoVerificacion', 'pago-no-paso-verificacion', 'no_paso', DOS, { reloj: 527 });
+  estado('Pago: no pasó, su banco (o-pasa, mbanco)', 'noPasoBanco', 'pago-no-paso-banco', 'no_paso', DOS, { reloj: 527 });
+  estado('Pago: «No pudimos cobrar.» (o-pasa, tecnico)', 'noPasoTecnico', 'pago-no-paso-tecnico', 'no_paso', DOS, { reloj: 527 });
+  estado('Pago: «No pudimos abrir el pago.» (o-pasa, abrir)', 'sinAbrir', 'pago-sin-abrir', 'sin_abrir', TRES, { reloj: 527 });
+  estado('Pago: «Ir a pagar» (o-pago, fuera)', 'irAPagar', 'pago-ir-a-pagar', 'por_pagar_sin_lugar', DOS, { reloj: 527, ve: (page) => botonPago(page, /^Ir a pagar/) });
+  estado('Pago: «Van varios intentos.» (o-pasa, muchos)', 'muchosIntentos', 'pago-muchos', 'muchos_intentos', TRES, { reloj: 527 });
+  estado('Pago: su reformer cambió por otro (o-tiempo, otro)', 'porPagarOtroReformer', 'pago-otro-reformer', 'por_pagar_con_lugar', [360, 390, 1280], { reloj: 527, ve: (page) => page.getByText(/^Tu lugar cambió/) });
+  // Las que ya no tienen lugar.
   estado('Pago sin lugar desde el principio (o-tiempo, sinlugar)', 'porPagarSinLugar', 'pago-sin-lugar', 'por_pagar_sin_lugar', TRES);
   estado('Pago: se acabó el tiempo de su lugar (o-tiempo, ptiempo)', 'porPagarPerdioTiempo', 'pago-perdio-tiempo', 'por_pagar_sin_lugar', TRES, { ve: (page) => page.getByText('Se acabó el tiempo de tu lugar.') });
-  estado('Pago: «Ir a pagar» (o-pago, fuera)', 'irAPagar', 'pago-ir-a-pagar', 'por_pagar_sin_lugar', DOS, { ve: (page) => botonPago(page, /^Ir a pagar/) });
-  estado('Pago: «No pudimos abrir el pago.» (o-pasa, abrir)', 'sinAbrir', 'pago-sin-abrir', 'sin_abrir', TRES);
-  estado('Pago: no pasó, sin saldo (o-pasa)', 'noPasoFondos', 'pago-no-paso-fondos', 'no_paso', [360, 390, 768, 1024, 1280, 1440]);
-  // Los demás motivos solo cambian su renglón.
-  estado('Pago: no pasó, datos mal escritos (o-pasa, datos)', 'noPasoDatos', 'pago-no-paso-datos', 'no_paso', DOS);
-  estado('Pago: no pasó, tarjeta vencida (o-pasa, vencida)', 'noPasoVencida', 'pago-no-paso-vencida', 'no_paso', DOS);
-  estado('Pago: no pasó, verificación (o-pasa, verif)', 'noPasoVerificacion', 'pago-no-paso-verificacion', 'no_paso', DOS);
-  estado('Pago: no pasó, su banco (o-pasa, mbanco)', 'noPasoBanco', 'pago-no-paso-banco', 'no_paso', DOS);
-  estado('Pago: «No pudimos cobrar.» (o-pasa, tecnico)', 'noPasoTecnico', 'pago-no-paso-tecnico', 'no_paso', DOS);
-  estado('Pago: «Van varios intentos.» (o-pasa, muchos)', 'muchosIntentos', 'pago-muchos', 'muchos_intentos', TRES);
   estado('Pago: «Estamos confirmando tu pago.» (r-pago, hoy-conf)', 'confirmando', 'pago-confirmando', 'confirmando', CENTRADOS);
   estado('Pago: «Esta compra se cerró.» (r-pago, hoy-cerrada)', 'cerrada', 'pago-cerrada', 'cerrada', CENTRADOS);
   estado('«Este pago sí se cobró.» (r-pago)', 'cobradaDeMas', 'pago-cobrada-de-mas', 'cobrada_de_mas', [360, 390, 600, 768, 1024, 1280, 1440]);
@@ -380,8 +417,26 @@ test.describe('Pago', () => {
   estado('Pago: el estudio canceló su clase (o-tiempo, pcancelo)', 'porPagarClaseCancelada', 'pago-perdio-cancelada', 'por_pagar_sin_lugar', DOS);
   estado('Pago: el estudio cambió la hora (o-tiempo, pmovio)', 'porPagarClaseMovida', 'pago-perdio-movida', 'por_pagar_sin_lugar', DOS);
   estado('Pago: su lugar salió de uso (o-tiempo, pfuera)', 'porPagarReformerFuera', 'pago-perdio-reformer', 'por_pagar_sin_lugar', DOS);
-  estado('Pago: su reformer cambió por otro (o-tiempo, otro)', 'porPagarOtroReformer', 'pago-otro-reformer', 'por_pagar_con_lugar', [360, 390, 1280], { reloj: 527, ve: (page) => page.getByText(/^Tu lugar cambió/) });
-  estado('Pago: con una oferta viva (o-tiempo, oferta)', 'porPagarConOferta', 'pago-con-oferta', 'por_pagar_sin_lugar', DOS, { ve: (page) => page.getByText(/^Te lo guardamos hasta las?/) });
+  estado('Pago: con una oferta viva (o-tiempo, oferta)', 'porPagarConOferta', 'pago-con-oferta', 'por_pagar_sin_lugar', DOS, {
+    // Como en el dibujo: con su oferta viva empieza la compra de esa clase. La de la siembra es de antes y dice que perdió su
+    // lugar, y con el mismo paquete «Continuar» la devuelve; por eso pasa por otro paquete, que la cancela, y regresa al de 12.
+    // Ninguna otra foto usa esta cuenta.
+    va: async (page) => {
+      const e = escena();
+      // La hoja «Se liberó tu lugar.» sale sola encima, cuando quiere: se cierra para decidir después.
+      const despues = page.getByRole('button', { name: 'Cerrar y decidir después' });
+      await page.addLocatorHandler(despues, () => despues.click());
+      const vista = page.locator(`[data-vista="${esComputadora(page) ? 'pc' : 'cel'}"]`);
+      for (const paquete of [/^8 clases/, /^(Recomendado )?12 clases/]) {
+        await visit(page, `/comprar?clase=${e.cuentas.porPagarConOferta.classId}`);
+        await vista.getByRole('radio', { name: paquete }).click();
+        await vista.locator('[data-continuar]').click();
+        await page.waitForURL(/\/compra\/[0-9a-f-]+$/);
+        await ready(page);
+      }
+    },
+    ve: (page) => page.getByText(/^Te lo guardamos hasta las?/),
+  });
 });
 
 /* ============================== N2 · Elige tu paquete ============================== */
@@ -389,7 +444,7 @@ test.describe('Pago', () => {
 /** «Elegir paquete» con el reformer que marcó en Elegir lugar: la dirección que lleva su clase y su lugar. */
 async function conSuLugar(page: Page, classId: string): Promise<string> {
   await visit(page, `/clase/${classId}`);
-  await reformersLibres(page).first().click();
+  await marcaUno(page);
   const liga = page.getByRole('link', { name: 'Elegir paquete' }).filter({ visible: true });
   await expect(liga).toHaveAttribute('href', new RegExp(`^/comprar\\?clase=${classId}&lugar=`));
   return (await liga.getAttribute('href'))!;
@@ -569,7 +624,7 @@ test.describe('Se acabó el tiempo', () => {
     }));
     fotos(`Elegir lugar: «Se acabó el tiempo.», ${lado} (n-a-apa, acabo)`, `acaboClase-${lado}`, (e) => ({
       nombre: 'acabo-lugar',
-      va: `/clase/${e.clases.clase.id}`,
+      va: `/clase/${e.cuentas[`acaboClase-${lado}`].classId}`,
       ve: (page) => page.getByRole('dialog').getByRole('heading', { name: 'Se acabó el tiempo.' }),
       anchos: [...anchos],
     }));
@@ -580,7 +635,7 @@ test.describe('Se acabó el tiempo', () => {
 
 test.describe('Comprar desde Paquetes y desde el horario', () => {
   // En celular se toca la tarjeta; en computadora, «Comprar» del paquete marcado (abre en el recomendado).
-  const doce = (page: Page) => (esComputadora(page) ? page.getByRole('button', { name: 'Comprar', exact: true }) : page.getByRole('button', { name: /^12 clases/ })).filter({ visible: true });
+  const doce = (page: Page) => (esComputadora(page) ? page.getByRole('button', { name: 'Comprar', exact: true }) : page.getByRole('button', { name: /^(Recomendado )?12 clases/ })).filter({ visible: true });
   fotos('Paquetes con un paquete vigente (n-c-paq)', 'vigente-telefono', () => ({ nombre: 'paquetes', va: '/paquetes', ve: doce, anchos: DOS }));
   fotos('Paquetes, sin clases (n-c-paq, sin)', 'terminado-telefono', () => ({ nombre: 'paquetes-sin', va: '/paquetes', ve: doce, anchos: DOS }));
   fotos('Paquetes, nunca ha venido (n-c-paq, nueva)', 'nunca-telefono', () => ({ nombre: 'paquetes-nueva', va: '/paquetes', ve: (page) => page.getByText('Se paga en el estudio'), anchos: DOS }));
@@ -596,20 +651,24 @@ test.describe('Comprar desde Paquetes y desde el horario', () => {
   }));
   fotos('Paquetes: el cursor en «Comprar» (n-c-paq, toca)', 'vigente-telefono', () => ({ nombre: 'paquetes-encima', va: '/paquetes', hace: (page) => doce(page).hover(), ve: doce, anchos: [1280], opciones: { cursor: true } }));
 
-  // Solo en computadora: la columna derecha sale desde 1024.
+  // Solo en computadora: la columna derecha sale desde 1024. En el día de `clase`: el de hoy trae las clases que la siembra pone
+  // unas horas después de empezar para otras pruebas, que el dibujo no trae y cuya hora cambia con la corrida.
   const tarjeta = (page: Page) => page.getByRole('link', { name: /^Comprar paquete/ }).filter({ visible: true });
-  fotos('Horario: «Comprar paquete» (n-c-hor)', 'vigente-computadora', () => ({ nombre: 'tarjeta', va: '/', ve: tarjeta, anchos: [1024, 1280, 1440] }));
-  fotos('Horario: «Comprar paquete», sin clases (n-c-hor, sin)', 'terminado-computadora', () => ({ nombre: 'tarjeta-sin', va: '/', ve: tarjeta, anchos: [1280] }));
-  fotos('Horario: el cursor en «Comprar paquete» (n-c-hor, toca)', 'vigente-computadora', () => ({ nombre: 'tarjeta-encima', va: '/', hace: (page) => tarjeta(page).hover(), ve: tarjeta, anchos: [1280], opciones: { cursor: true } }));
-  fotos('Horario: «Comprar paquete» cargando (n-c-hor, carga)', 'vigente-computadora', () => ({
+  fotos('Horario: «Comprar paquete» (n-c-hor)', 'vigente-computadora', (e) => ({ nombre: 'tarjeta', va: suDia(e), ve: tarjeta, anchos: [1024, 1280, 1440] }));
+  fotos('Horario: «Comprar paquete», sin clases (n-c-hor, sin)', 'terminado-computadora', (e) => ({ nombre: 'tarjeta-sin', va: suDia(e), ve: tarjeta, anchos: [1280] }));
+  fotos('Horario: el cursor en «Comprar paquete» (n-c-hor, toca)', 'vigente-computadora', (e) => ({ nombre: 'tarjeta-encima', va: suDia(e), hace: (page) => tarjeta(page).hover(), ve: tarjeta, anchos: [1280], opciones: { cursor: true } }));
+  fotos('Horario: «Comprar paquete» cargando (n-c-hor, carga)', 'vigente-computadora', (e) => ({
     nombre: 'tarjeta-cargando',
-    va: '/',
-    hace: async (page) => {
-      // Elige tu paquete no contesta: el horario se queda a la vista, con el aro.
+    va: async (page) => {
+      // La liga abre la página completa. Contesta «sin contenido» y el navegador se queda en el horario, con el aro; si solo se
+      // dejara sin contestar, con una página a medio abrir Playwright ya no puede leer la de atrás y la prueba se traba.
       await page.route(
         (u) => u.pathname === '/comprar',
-        () => undefined,
+        (route) => route.fulfill({ status: 204 }),
       );
+      await visit(page, suDia(e));
+    },
+    hace: async (page) => {
       await tarjeta(page).click({ noWaitAfter: true });
     },
     ve: (page) => page.locator('a[href="/comprar"][aria-busy="true"]'),
@@ -649,7 +708,7 @@ test.describe('El resultado', () => {
   fotos('Reserva hecha, con su recibo (o-hecha)', 'pagadaConReserva', (e) => ({
     nombre: 'reserva-hecha',
     va: compra(e, 'pagadaConReserva'),
-    ve: (page) => page.locator('[data-resultado-compra="pagada_con_reserva"]').getByText(/en camino a tu correo/),
+    ve: (page) => page.getByText(/van? en camino a tu correo/),
     anchos: [360, 390, 768, 1280],
   }));
 });
@@ -699,7 +758,7 @@ test.describe('Pagos y recibos', () => {
 /* ============================== P5 · Los avisos de la compra ============================== */
 
 test.describe('Los avisos de la compra', () => {
-  // Abrirlos los deja vistos: una cuenta por foto y por proyecto, y una sola carga. En celular, Tus avisos; en computadora, la
+  // Abrirlos los deja vistos: aquí se abren sin marcarlos (`sinMarcarVistos`), para que un reintento los halle igual. En celular, Tus avisos; en computadora, la
   // bandeja de la campana. Como en las demás fotos de avisos, «hace 5 min» sale «hace 1 min».
   for (const [clave, nombre, texto] of [
     ['avisosLista', 'aviso-listo', 'Tu pago quedó'],
@@ -707,9 +766,12 @@ test.describe('Los avisos de la compra', () => {
     ['avisosSinEnt', 'aviso-sin-entregar', /^Falta un detalle con tu paquete/],
   ] as const)
     for (const [lado, ancho] of [['telefono', 390], ['computadora', 1280]] as const)
-      fotos(`${nombre}, ${lado} (p-avi)`, `${clave}-${lado}`, () => ({
+      fotos(`${nombre}, ${lado} (p-avi)`, `${clave}-${lado}`, (e) => ({
         nombre,
-        va: lado === 'telefono' ? '/avisos' : '/',
+        va: async (page) => {
+          await sinMarcarVistos(page);
+          await visit(page, lado === 'telefono' ? '/avisos' : suDia(e));
+        },
         hace: async (page) => {
           if (lado === 'computadora') await page.getByRole('button', { name: /^Tus avisos/ }).click();
         },

@@ -144,7 +144,7 @@ export const ESCENA_COMPRA = {
   // se pagó y el pago de A llegó después. Sus recibos: la B, la A y dos viejas (8 clases terminado, suelta vencida).
   cobradaDeMas: foto('cobrada-de-mas', 'cobrada_de_mas', 'la A cancelada con su pago cobrado de más ($2,100); la B pagada le dio el paquete (12 de 12)'),
   // Las fotos que pedía capturas-compra.alumna.ts (tabla de research\revisiones\compra-fotos-tabla.md). Todas con clase propia (a
-  // las 2:05 PM y 2:35 PM, de hoy + 2 a hoy + 5), de nadie más: así hay lugar para cada una.
+  // las 12:05, 12:35, 2:05 y 2:35 PM, de hoy + 2 a hoy + 5), de nadie más: así hay lugar para cada una.
   porPagarEnFila: foto('por-pagar-en-fila', 'por_pagar_sin_lugar', 'sin clase y con un paquete vigente de 12 (10 de 12): la compra queda «en fila»'),
   porPagarLugarEnCero: foto('por-pagar-lugar-en-cero', 'por_pagar_con_lugar', 'su lugar en `clasePorPagar` ya pasó de su hora y nadie lo ha cerrado («Revisando tu lugar…»)'),
   porPagarClaseCancelada: foto('por-pagar-clase-cancelada', 'por_pagar_sin_lugar', 'el estudio canceló su clase mientras pagaba (porQuePerdio «clase_cancelada»)'),
@@ -159,7 +159,7 @@ export const ESCENA_COMPRA = {
   sinClasesSuelta: foto('sin-clases-suelta', 'sin_clases', 'clase suelta vencida el 28 nov, sin tomar'),
   sinClasesSueltaTomada: foto('sin-clases-suelta-tomada', 'sin_clases', 'clase suelta ya tomada'),
   acaboHorario: (p: Proyecto) => ({ email: `compra-acabo-horario-${p}@prueba.mx`, caso: 'acabo', uso: 'foto' as Uso, que: 'por pagar con lugar en `clase` ya pasado de hora y sin cerrar: «Se acabó el tiempo.» en el Horario' }),
-  acaboClase: (p: Proyecto) => ({ email: `compra-acabo-clase-${p}@prueba.mx`, caso: 'acabo', uso: 'foto' as Uso, que: 'por pagar con lugar en `clase` ya pasado de hora y sin cerrar: «Se acabó el tiempo.» en la clase' }),
+  acaboClase: (p: Proyecto) => ({ email: `compra-acabo-clase-${p}@prueba.mx`, caso: 'acabo', uso: 'foto' as Uso, que: 'por pagar con lugar ya pasado de hora y sin cerrar: «Se acabó el tiempo.» en la clase; en otra de la siembra que nadie más usa: su `classId`' }),
   // Las e2e, una por proyecto y una compra cada una.
   e2ePagar: (p: Proyecto) => e2e('pagar', p, 'compra por pagar con lugar en `claseE2ePago`, recién empezada: paga con la pieza y llega a su resultado'),
   e2eSalidas: (p: Proyecto) => e2e('salidas', p, 'compra por pagar sin clase: solo abre Pago y sale (no paga)'),
@@ -984,8 +984,10 @@ export async function prepararEscenaCompra(db: Db, ahora: Date, opts: Opciones =
     await vinoCon(sFila, pkgFila, addDays(hoy, -14));
     await db.insert(creditMovement).values({ packageId: pkgFila, studentId: sFila, delta: -1, reason: 'ajuste', actorKind: 'sistema', note: 'Escena de la compra: clases ya tomadas', createdAt: m(-60 * 24) });
     await comprar('porPagarEnFila', sFila, '12', ahora);
-    const cCero = await crearPropia(addDays(hoy, 2), '14:05');
-    const cCan = await crearPropia(addDays(hoy, 2), '14:35');
+    // Fuera del día de `clase`: ese es el que enseñan las fotos del Horario, y el dibujo no trae clases a estas horas.
+    const diaCero = [2, 3].map((n) => addDays(hoy, n)).find((d) => d !== studioDate(clase.startsAt))!;
+    const cCero = await crearPropia(diaCero, '12:05');
+    const cCan = await crearPropia(diaCero, '12:35');
     const cMov = await crearPropia(addDays(hoy, 3), '14:05');
     const cFue = await crearPropia(addDays(hoy, 3), '14:35');
     const cOtro = await crearPropia(addDays(hoy, 4), '14:05');
@@ -1022,16 +1024,35 @@ export async function prepararEscenaCompra(db: Db, ahora: Date, opts: Opciones =
     await cancelBooking(db, equipo, { studentId: rellenasOfe[0].studentId, bookingId: rellenasOfe[0].bookingId }, m(-3));
   }
   // «Se acabó el tiempo» en el Horario y en la clase: lugar en `clase` pasado de hora y sin cerrar (una por ancho).
+  // Las de la clase no caben en `clase` con las capturas (CAPTURAS=1 le reserva lugares, y Elegir lugar necesita uno libre para
+  // marcarlo). Detrás de su aviso se ve
+  // el Horario de ese día, así que no va en una clase inventada: va en una de la siembra que nadie más de la escena usa, la más
+  // lejana que ya se puede reservar, de la mañana si la hay y con lugar de sobra.
+  const deLaEscena = new Set([...usadas, ...[claseVence, claseE2e, claseE2ePago, claseE2eReservar, claseE2eTomar, claseE2eEntradas].map((c) => c?.id)]);
+  let cAcabo: Clase | null = null;
+  for (const soloManana of [true, false]) {
+    for (const c of await db
+      .select({ id: classSession.id, startsAt: classSession.startsAt })
+      .from(classSession)
+      .where(and(gt(classSession.startsAt, m(24 * 60)), lte(classSession.startsAt, m(6 * 24 * 60)), eq(classSession.status, 'programada')))
+      .orderBy(desc(classSession.startsAt))) {
+      const hora = studioTime(c.startsAt);
+      if (cAcabo || deLaEscena.has(c.id) || conLista.has(c.id) || !hora.endsWith(':00') || (soloManana && hora >= '12:00')) continue;
+      if ((await libres(c)).length >= 4) cAcabo = c;
+    }
+  }
+  if (!cAcabo) throw new Error('Escena de la compra: no hay una clase con cuatro lugares para `acaboClase`.');
   for (const p of PROYECTOS) {
     for (const k of ['acaboHorario', 'acaboClase'] as const) {
       // `clase` tiene cinco lugares y con las capturas (CAPTURAS=1) la siembra le reserva algunos: se toman los que quedan, en
       // el orden de la tabla, y lo que no cabe se anota (esa foto se salta con su nombre).
-      if ((await libres(clase)).length === 0) {
+      const suya = k === 'acaboClase' ? cAcabo : clase;
+      if ((await libres(suya)).length === 0) {
         sinSembrar.push(`\`${k}-${p}\`: \`clase\` ya no tiene lugar libre (la foto de «Se acabó el tiempo» de este ancho se salta).`);
         continue;
       }
       const sid = await alumna(`${k}-${p}`, ESCENA_COMPRA[k](p));
-      await comprar(`${k}-${p}`, sid, '12', m(-(MINUTOS_COBRO + 1)), { clase, reformerId: await libreEn(clase, null) });
+      await comprar(`${k}-${p}`, sid, '12', m(-(MINUTOS_COBRO + 1)), { clase: suya, reformerId: await libreEn(suya, null) });
     }
   }
   // N3 sin haber visto el aviso: vencidos «el 28 nov» (relativo a hoy a otra hora), terminados de un paquete que ya no se vende,

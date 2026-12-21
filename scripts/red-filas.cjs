@@ -24,8 +24,9 @@ const LADOS = {
       // de equipo): va sola, en su contenedor y con su base. Minutos por medir en la primera corrida.
       { nombre: 'capturas-acceso.alumna.ts', minutos: 2, env: { CAPTURAS_ESCENA_ACCESO: '1', CAPTURAS_ESCENA_C15: '1' } },
       // La compra con la escena del dibujo (scripts/e2e-datos-escena-compra.ts): enciende el cobro en línea, siembra sus
-      // compras y cambia la coach y la foto de las clases de las 10:00. Va sola, como la del acceso. Minutos por medir.
-      { nombre: 'capturas-compra.alumna.ts', minutos: 3, env: { E2E_ESCENA_COMPRA: '1' } },
+      // compras y cambia la coach y la foto de las clases de las 10:00. Va sola, como la del acceso. Medido el
+      // 2026-12-21 en el contenedor, sin contar la preparación (1,4): teléfono 8,2 y computadora 3,5.
+      { nombre: 'capturas-compra.alumna.ts', minutos: 12, env: { E2E_ESCENA_COMPRA: '1' } },
     ],
     // El reparto de la CI. Minutos medidos en la CI (computadora / teléfono): 2d 5,8 / 6,2; 2e 3,0 / 2,0;
     // 2e-avisos 1,6 / 1,5; 2f 1,4 / 1,5; 2c 1,1 / 1,3; tres-puntos 1,0 / 0,1; páginas 0,4 / 0,4; capturas 0,4 / 0,4.

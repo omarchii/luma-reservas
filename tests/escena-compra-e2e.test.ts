@@ -241,6 +241,16 @@ describe.each(HORAS)('la compra con lugar de las e2e: %s', (_nombre, ahora) => {
     for (const p of P) for (const k of ['acaboHorario', 'acaboClase']) expect((await e(`${k}-${p}`)).vista, `${k}-${p}`).toMatchObject({ estado: 'por_pagar_con_lugar', revisandoLugar: true });
   });
 
+  it('`acaboClase`: en una clase de la siembra que nadie más de la escena usa, con lugar de sobra', async () => {
+    const suya = cuenta('acaboClase-computadora').classId!;
+    expect(cuenta('acaboClase-telefono').classId).toBe(suya);
+    expect(Object.values(datos.clases).map((c) => c?.id)).not.toContain(suya);
+    const [c] = await db.select().from(classSession).where(eq(classSession.id, suya));
+    expect(studioTime(c.startsAt)).toMatch(/:00$/);
+    expect((await db.select({ id: paymentHold.id }).from(paymentHold).where(eq(paymentHold.classId, suya))).length).toBe(2);
+    expect((await freeReformers(db, suya)).length).toBeGreaterThanOrEqual(2);
+  });
+
   it('las fotos de N3 sin ver el aviso: vencido, no se vende, Ilimitado, suelta y suelta tomada', async () => {
     const clase = datos.clases.claseE2eReservar;
     const caso = async (k: string) => {
