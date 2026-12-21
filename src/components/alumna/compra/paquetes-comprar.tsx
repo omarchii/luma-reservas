@@ -121,6 +121,8 @@ export function PaquetesComprarPc({ plans, opciones, escribirUrl }: PaquetesComp
   return (
     <PaquetesElige
       plans={plans}
+      // La muestra solo viene en la lista de quien nunca ha venido (`loadPlans`): abre marcada (R33, `n-c-paq-1280-nueva`).
+      abre={plans.find((p) => p.trial)?.id}
       comprar={(p) => {
         if (p.trial)
           return (

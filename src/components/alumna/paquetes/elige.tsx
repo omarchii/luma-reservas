@@ -19,13 +19,17 @@ export type EleccionFichas = { sel: string; onSel: (typeId: string) => void; ocu
 
 /**
  * Computadora: «¿Cuántas clases quieres?» con una ficha por paquete (el número y su nombre sin el número), el elegido en
- * grande con «Para venir N veces por semana» y «Lo que te sale cada clase». Abre con el recomendado. `comprar`: lo que
- * va bajo el precio del marcado («Comprar», con «Cobrar en línea» encendido, N4); sin él, nada.
+ * grande con «Para venir N veces por semana» y «Lo que te sale cada clase». Abre con el recomendado, o con
+ * `abre` (la muestra de quien nunca ha venido, R33). `comprar`: lo que va bajo el precio del marcado («Comprar», con «Cobrar
+ * en línea» encendido, N4); sin él, nada.
  */
-export function PaquetesElige({ plans, eleccion, comprar }: { plans: Plan[]; eleccion?: EleccionFichas; comprar?: (p: Plan) => ReactNode }) {
+export function PaquetesElige({ plans, eleccion, abre, comprar }: { plans: Plan[]; eleccion?: EleccionFichas; abre?: string; comprar?: (p: Plan) => ReactNode }) {
   const inicial = Math.max(0, plans.findIndex((p) => p.recommended));
   const id = useId();
-  const [propio, setPropio] = useState(inicial);
+  const [propio, setPropio] = useState(() => {
+    const i = plans.findIndex((p) => p.id === abre);
+    return i >= 0 ? i : inicial;
+  });
   const fichas = useRef<(HTMLButtonElement | null)[]>([]);
   if (plans.length === 0) return <SinPaquetes />;
   // Con `eleccion` manda quien la da (Elige tu paquete); sin ella, como siempre en Paquetes.
