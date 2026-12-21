@@ -62,7 +62,10 @@ export async function conTopeDeAccion<T>(accion: Promise<T>, alTope: () => void)
 
 export type ConTope = <T>(accion: Promise<T>) => Promise<T | 'recarga'>;
 
-/** `conTopeDeAccion` para una entrada a la compra (en Pago, el motor): sin señal, recarga cuando vuelve; ya en otra página, no. */
+/**
+ * `conTopeDeAccion` para una entrada a la compra (en Pago, el motor): sin señal, recarga cuando vuelve. Si ella ya salió a otra
+ * página, da `recarga` sin recargar: la respuesta tardía no la saca de ahí. Si la compra nació, sigue abierta en su cuenta.
+ */
 export function useTopeDeAccion(): ConTope {
   const puesta = useRef(false);
   const alVolver = useRef<(() => void) | null>(null);
@@ -74,14 +77,16 @@ export function useTopeDeAccion(): ConTope {
     };
   }, []);
   return useCallback(
-    (accion) =>
-      conTopeDeAccion(accion, () => {
+    async (accion) => {
+      const r = await conTopeDeAccion(accion, () => {
         if (!puesta.current) return;
         // Sin señal, recargar trae la página de error del navegador.
         if (navigator.onLine !== false) return window.location.reload();
         alVolver.current = () => window.location.reload();
         window.addEventListener('online', alVolver.current);
-      }),
+      });
+      return puesta.current ? r : 'recarga';
+    },
     [],
   );
 }

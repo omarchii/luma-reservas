@@ -283,6 +283,21 @@ describe('Empezar la compra que no contesta (como «Empezar otra vez» en Pago)'
     oyentes.get('online')!();
     expect(ventana.location.reload).toHaveBeenCalledTimes(1);
   });
+  it.each(casos)('%s: si salió por el menú antes de la respuesta, nada la lleva a la compra ni al salón', async (_n, abre) => {
+    for (const data of [{ ok: true, saleId: 'v9', abierta: true }, { ok: false, motivo: 'lugar_tomado' }, { ok: false, motivo: 'algo_cambio' }]) {
+      const p = abre();
+      await pasa();
+      p.toca();
+      await avanza(1_000);
+      p.quitar();
+      contesta({ ok: true, data });
+      await avanza(0);
+    }
+    expect(m.empezar).toHaveBeenCalledTimes(3);
+    expect(ventana.location.assign).not.toHaveBeenCalled();
+    expect(ventana.location.reload).not.toHaveBeenCalled();
+    for (const f of [m.push, m.replace, m.refresh]) expect(f).not.toHaveBeenCalled();
+  });
   it.each(casos)('%s: ya en otra página, no recarga esa, ni al volver la señal', async (_n, abre) => {
     const p = abre();
     await pasa();
