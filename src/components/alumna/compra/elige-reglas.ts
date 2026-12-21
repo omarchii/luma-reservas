@@ -5,6 +5,7 @@ import type { CompraEmpezada, PedidoCompra } from '@/lib/compra/empezar';
 import type { OpcionCompra } from '@/lib/compra/opciones';
 import type { ClaseElige, DatosElige, Falla } from './elige-paquete';
 import { queHacer, sinRedEsNull } from './ir-a-compra';
+import type { ConTope } from './tope-accion';
 
 /*
  * Las reglas puras de Elige tu paquete (N2, T2): sin React ni base, para el servidor (`claseSirve`), la pantalla y sus pruebas.
@@ -25,6 +26,7 @@ export type CambioContinuar = Partial<{ ocupado: boolean; falla: Falla | null; h
 
 export type EfectosContinuar = {
   pedir: (p: PedidoCompra) => Promise<ActionResult<CompraEmpezada>>;
+  conTope: ConTope;
   irACompra: (saleId: string) => void;
   replace: (href: string) => void;
   refresh: () => void;
@@ -33,8 +35,8 @@ export type EfectosContinuar = {
 
 /**
  * «Continuar» (plan, T2 paso 3, con las respuestas 6 y 7): empieza la compra con el `ventaId` de su elección (el mismo en el
- * doble toque, R5) y hace lo que diga `queHacer`. `candado` cierra el segundo toque mientras espera; con `ir` y con el salón
- * se queda cerrado (la página se va). Nada da algo por pagado: solo empieza la compra.
+ * doble toque, R5) y hace lo que diga `queHacer`. `candado` cierra el segundo toque mientras espera; con `ir`, con el
+ * salón y si no contestó (la página se recarga) se queda cerrado. Nada da algo por pagado: solo empieza la compra.
  */
 export async function continuarCompra(
   a: { o: OpcionCompra | null; ventaId: () => string; clase: ClaseDelPedido | null; candado: { current: boolean } },
@@ -44,7 +46,9 @@ export async function continuarCompra(
   if (!o || candado.current) return;
   candado.current = true;
   e.poner({ falla: null, ocupado: true, ultimo: o.typeId });
-  const q = queHacer(await sinRedEsNull(e.pedir(pedidoDe(a.ventaId(), o, clase))));
+  const r = await e.conTope(sinRedEsNull(e.pedir(pedidoDe(a.ventaId(), o, clase))));
+  if (r === 'recarga') return;
+  const q = queHacer(r);
   // A Pago con carga completa (R2); mientras carga, todo sigue ocupado.
   if ('ir' in q) return e.irACompra(q.ir);
   if ('salon' in q && clase) return e.replace(`/clase/${clase.id}?tomado=1`);

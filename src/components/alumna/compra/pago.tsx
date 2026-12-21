@@ -159,7 +159,7 @@ export function Pago(p: PagoProps) {
   const estadoInicial = p.compra.vista.estado;
   // Con la pieza o con «Ir a pagar» puede estar pagando: se pregunta cada 15 s.
   const piezaAbierta = p.compra.pantalla !== null && PARA_PAGAR.has(estadoInicial);
-  const { compra, sinRed, tarda, envio, atorado, recargando, revisar, pagar, irAPagar, conTopeDeAccion, sinSenal } = useRevisarCompra({ inicial: p.compra, ahora: p.ahora, volvio: p.volvio, piezaAbierta });
+  const { compra, sinRed, tarda, envio, atorado, recargando, revisar, pagar, irAPagar, conTope, sinSenal } = useRevisarCompra({ inicial: p.compra, ahora: p.ahora, volvio: p.volvio, piezaAbierta });
   // «Empezar otra vez»: el mismo id mientras la elección sea la misma (R5), no uno nuevo por toque (M10).
   const ventaId = useVentaId(p.eleccion);
   // «Pagando…» desde que se manda hasta saber cómo quedó; sin internet se dice eso, con el botón apagado (DIBUJO-o, 11).
@@ -236,7 +236,7 @@ export function Pago(p: PagoProps) {
 
   const reintentar = async () => {
     setOcupada(true);
-    const r = await conTopeDeAccion(sinRedEsNull(reintentarCobroAccion(compra.saleId)));
+    const r = await conTope(sinRedEsNull(reintentarCobroAccion(compra.saleId)));
     // No contestó y la página entera ya viene: el botón sigue ocupado.
     if (r === 'recarga') return;
     // `{ abierta: false }`: no se abrió; la página lo dice. Todo lo demás, la página entera dice cómo quedó.
@@ -256,7 +256,7 @@ export function Pago(p: PagoProps) {
   const empezarOtraVez = async () => {
     setOcupada(true);
     setMuchas(false);
-    const r = await conTopeDeAccion(sinRedEsNull(empezarCompraAccion({ ventaId: ventaId(), ...p.eleccion })));
+    const r = await conTope(sinRedEsNull(empezarCompraAccion({ ventaId: ventaId(), ...p.eleccion })));
     if (r === 'recarga') return;
     const q = queHacer(r);
     if ('ir' in q) return irACompra(q.ir);

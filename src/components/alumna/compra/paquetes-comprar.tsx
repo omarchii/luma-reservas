@@ -18,6 +18,7 @@ import { pedidoDe } from './elige-reglas';
 import { EscribirEstudio, escribirPor } from './escribir-estudio';
 import { FallaBoton } from './falla-boton';
 import { irACompra, queHacer, sinRedEsNull } from './ir-a-compra';
+import { useTopeDeAccion, type ConTope } from './tope-accion';
 import { useRecargarAlVolver } from './use-recargar-al-volver';
 import { siguienteVentaId, type VentaId } from './use-venta-id';
 
@@ -31,6 +32,7 @@ type Cambio = { cargando: string | null; falla: Falla | null };
 
 type Efectos = {
   pedir: (p: PedidoCompra) => Promise<ActionResult<CompraEmpezada>>;
+  conTope: ConTope;
   irACompra: (saleId: string) => void;
   push: (href: string) => void;
   refresh: () => void;
@@ -42,7 +44,10 @@ export async function comprarDesdePaquetes(a: { o: OpcionCompra; ventaId: () => 
   if (a.candado.current) return;
   a.candado.current = true;
   e.poner({ cargando: a.o.typeId, falla: null });
-  const q = queHacer(await sinRedEsNull(e.pedir(pedidoDe(a.ventaId(), a.o, null))));
+  const r = await e.conTope(sinRedEsNull(e.pedir(pedidoDe(a.ventaId(), a.o, null))));
+  // No contestó y la página entera ya viene: sigue ocupado.
+  if (r === 'recarga') return;
+  const q = queHacer(r);
   if ('ir' in q) return e.irACompra(q.ir);
   // Cambió el precio: Elige tu paquete lo enseña con ese paquete marcado, antes de cobrar (menores del plan).
   if ('precioNuevo' in q) return e.push(`/comprar?paquete=${encodeURIComponent(q.precioNuevo.typeId)}`);
@@ -60,6 +65,7 @@ function useComprar(opciones: OpcionCompra[]) {
   const [estado, setEstado] = useState<Cambio & { ultimo: string | null }>({ cargando: null, falla: null, ultimo: null });
   const candado = useRef(false);
   const venta = useRef<VentaId | null>(null);
+  const conTope = useTopeDeAccion();
   useRecargarAlVolver();
   const opcion = (typeId: string) => opciones.find((o) => o.typeId === typeId);
   const comprar = (typeId: string) => {
@@ -71,7 +77,7 @@ function useComprar(opciones: OpcionCompra[]) {
     };
     void comprarDesdePaquetes(
       { o, ventaId, candado },
-      { pedir: empezarCompraAccion, irACompra, push: (h) => router.push(h), refresh: () => router.refresh(), poner: (c) => setEstado({ ...c, ultimo: typeId }) },
+      { pedir: empezarCompraAccion, conTope, irACompra, push: (h) => router.push(h), refresh: () => router.refresh(), poner: (c) => setEstado({ ...c, ultimo: typeId }) },
     );
   };
   return { ...estado, comprar, seVende: (typeId: string) => !!opcion(typeId) };

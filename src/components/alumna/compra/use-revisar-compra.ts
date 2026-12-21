@@ -10,6 +10,7 @@ import type { CompraRevisada } from '@/lib/compra/revisar';
 import type { Volvio } from '@/lib/compra/volver';
 import { marcarDireccion } from './marca-direccion';
 import type { EnvioPieza } from './pieza-cobro';
+import { conTopeDeAccion, oTope, type ConTope } from './tope-accion';
 
 /*
  * El sondeo de Pago (plan de las pantallas de la compra, T3 paso 2 y R4). Solo pregunta al servidor y pinta lo que
@@ -48,8 +49,6 @@ export const CONSULTA_TOPE_MS = 25_000;
 export const RECARGA_CADA_MS = 120_000;
 /** Cuánto se cuenta con que «Ir a pagar» va saliendo. Si a los 25 s sigue aquí, no salió: la página vuelve a cuidarse sola. */
 export const SALIDA_MS = 25_000;
-/** «Intentar otra vez» y «Empezar otra vez»: en el servidor encadenan varias llamadas a la pasarela de hasta 10 s cada una. */
-export const ACCION_TOPE_MS = 60_000;
 
 const SONDEA: ReadonlySet<EstadoCompra> = new Set(['confirmando', 'por_pagar_con_lugar', 'por_pagar_sin_lugar', 'no_paso', 'sin_abrir']);
 
@@ -153,15 +152,6 @@ export function unaALaVez<T>(correr: () => Promise<T>): () => Promise<T> {
  * ya viene (nada se vuelve a activar); `sin_respuesta`, no contestó o contestó `ok: false`: no se sabe.
  */
 export type Respuesta = 'ok' | 'recarga' | 'sin_respuesta';
-
-/** Lo que conteste, o `tope` si no contestó en `ms` (si contesta después, ya no cuenta). */
-function oTope<T>(p: Promise<T>, ms: number): Promise<T | 'tope'> {
-  let reloj: ReturnType<typeof setTimeout> | undefined;
-  const tope = new Promise<'tope'>((r) => {
-    reloj = setTimeout(() => r('tope'), ms);
-  });
-  return Promise.race([p, tope]).finally(() => clearTimeout(reloj));
-}
 
 /**
  * El pago mandado desde esta página:
@@ -275,18 +265,12 @@ export function crearMotor(o: OpcionesMotor, d: DepsMotor) {
     d.recargar();
   };
 
-  /**
-   * Lo que contestó «Intentar otra vez» o «Empezar otra vez», o `recarga` si no contestó en `ACCION_TOPE_MS`: la página entera
-   * dice cómo quedó. El botón no vuelve: otro toque se quedaría formado detrás de la colgada. Repetirla tras recargar no abre
-   * otra compra ni otro cobro (`empezar.ts`: la misma compra abierta, con el mismo pago como clave).
-   */
-  const conTopeDeAccion = async <T>(accion: Promise<T>): Promise<T | 'recarga'> => {
-    const r = await oTope(accion, ACCION_TOPE_MS);
-    if (r !== 'tope') return r;
-    if (montado && d.haySenal()) recargar();
-    else recargarConSenal = true;
-    return 'recarga';
-  };
+  /** «Intentar otra vez» y «Empezar otra vez» con su tope; sin señal, la página se recarga cuando vuelve (`conSenal`). */
+  const conTope: ConTope = (accion) =>
+    conTopeDeAccion(accion, () => {
+      if (montado && d.haySenal()) recargar();
+      else recargarConSenal = true;
+    });
 
   /** Pregunta ya (los botones, la pieza al terminar, al volver a la pestaña o a la red); da cómo terminó esa consulta. */
   const revisar = unaALaVez(async (): Promise<Respuesta> => {
@@ -443,7 +427,7 @@ export function crearMotor(o: OpcionesMotor, d: DepsMotor) {
     revisar,
     pagar,
     irAPagar,
-    conTopeDeAccion,
+    conTope,
     recargar,
     sinSenal,
     conSenal,
@@ -504,5 +488,5 @@ export function useRevisarCompra(o: OpcionesMotor) {
     };
   }, [motor]);
 
-  return { ...estado, revisar: motor.revisar, pagar: motor.pagar, irAPagar: motor.irAPagar, conTopeDeAccion: motor.conTopeDeAccion, sinSenal: motor.sinSenal };
+  return { ...estado, revisar: motor.revisar, pagar: motor.pagar, irAPagar: motor.irAPagar, conTope: motor.conTope, sinSenal: motor.sinSenal };
 }

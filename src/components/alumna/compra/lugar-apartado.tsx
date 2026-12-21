@@ -23,6 +23,7 @@ import { EscribirEstudio, escribirPor } from './escribir-estudio';
 import { FallaBoton } from './falla-boton';
 import { irACompra, queHacer, sinRedEsNull } from './ir-a-compra';
 import { RelojApartado } from './reloj-apartado';
+import { useTopeDeAccion } from './tope-accion';
 import { useApartadoAcabo } from './use-apartado';
 import { useRecargarAlVolver } from './use-recargar-al-volver';
 import { useVentaId } from './use-venta-id';
@@ -42,6 +43,7 @@ export function useLugarApartado(clase: Clase, mio: MiLugarEnPago) {
   const [falla, setFalla] = useState<Falla | null>(null);
   const [tomado, setTomado] = useState(false);
   const candado = useRef(false);
+  const conTope = useTopeDeAccion();
   useRecargarAlVolver();
   // El marcado, si sigue libre (la clase se pudo releer); si no, el suyo.
   const otroSeat = marcado !== mio.reformerId ? clase.seats.find((s) => s.id === marcado && s.free) : undefined;
@@ -63,7 +65,10 @@ export function useLugarApartado(clase: Clase, mio: MiLugarEnPago) {
     setOcupado(true);
     if (otro === null) return irACompra(mio.saleId);
     const vio = { priceCents: mio.priceCents, classes: mio.classes, validityDays: mio.validityDays, startsAt: studioInstant(clase.date, clase.time).toISOString() };
-    const q = queHacer(await sinRedEsNull(empezarCompraAccion({ ventaId: ventaId(), typeId: mio.typeId, vio, classId: clase.id, reformerId: chosen })));
+    const r = await conTope(sinRedEsNull(empezarCompraAccion({ ventaId: ventaId(), typeId: mio.typeId, vio, classId: clase.id, reformerId: chosen })));
+    // No contestó y la página entera ya viene: sigue ocupado.
+    if (r === 'recarga') return;
+    const q = queHacer(r);
     // A Pago con carga completa (R2): mientras carga, sigue ocupado.
     if ('ir' in q) return irACompra(q.ir);
     // Cambió el precio (menores del plan): Elige tu paquete lo enseña con ese paquete marcado, antes de cobrar.

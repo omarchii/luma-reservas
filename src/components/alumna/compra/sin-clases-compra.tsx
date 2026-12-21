@@ -21,6 +21,7 @@ import { continuarCompra } from './elige-reglas';
 import { EscribirEstudio, escribirPor } from './escribir-estudio';
 import { HojaClaseNoEsta } from './hoja-clase-no-esta';
 import { irACompra } from './ir-a-compra';
+import { useTopeDeAccion } from './tope-accion';
 import { useRecargarAlVolver } from './use-recargar-al-volver';
 import { useVentaId } from './use-venta-id';
 
@@ -106,6 +107,7 @@ export function SinClasesCompra({ v, clase, dia, escribirUrl }: { v: VistaSinCla
   /** El precio nuevo de `paquete_cambio`: el botón lo enseña antes de cobrar. */
   const [nuevo, setNuevo] = useState<OpcionCompra | null>(null);
   const candado = useRef(false);
+  const conTope = useTopeDeAccion();
   const igual = v.igual && nuevo ? nuevo : v.igual;
   const ventaId = useVentaId({ typeId: igual?.typeId ?? '', classId: clase.id, reformerId: clase.reformerId ?? undefined });
   useRecargarAlVolver();
@@ -126,6 +128,7 @@ export function SinClasesCompra({ v, clase, dia, escribirUrl }: { v: VistaSinCla
       { o: igual, ventaId, clase, candado },
       {
         pedir: empezarCompraAccion,
+        conTope,
         irACompra,
         replace: (href) => router.replace(href),
         refresh: () => {

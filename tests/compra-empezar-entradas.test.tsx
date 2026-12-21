@@ -43,6 +43,8 @@ import type { OpcionCompra } from '@/lib/compra/opciones';
 import { buscar, montar, type Elemento } from './helpers/ganchos';
 
 /*
+ * Las entradas que empiezan una compra, montadas de verdad con la acción simulada: `muchas_compras` y la que no contesta.
+ *
  * `muchas_compras` (respuesta 6 del usuario): en cada lugar que empieza una compra, el texto de «muchos intentos» y «Escribir
  * al estudio», que toma el lugar del botón que se tocó como en Pago (DIBUJO-o, 12). Sin WhatsApp en Datos del estudio, el botón
  * de siempre.
@@ -56,10 +58,12 @@ const DATOS: DatosElige = { plans: [PLAN], opciones: [OPCION], clase: null, what
 const MIO: MiLugarEnPago = { saleId: 'v1', reformerId: 'r3', reformer: 3, hasta: new Date(T0 + 372_000).toISOString(), typeId: 'd', priceCents: 210000, classes: 12, validityDays: 30 };
 const CLASE = { id: 'c1', date: '2026-11-30', time: '10:00', seats: [2, 3, 4].map((n) => ({ id: `r${n}`, number: n, free: n !== 3 })), notaLineas: [] } as unknown as Clase;
 
-const ventana = { addEventListener: vi.fn(), removeEventListener: vi.fn(), location: { reload: vi.fn(), assign: vi.fn(), replace: vi.fn(), pathname: '/compra/x', href: 'https://luma.test/compra/x' }, matchMedia: () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }), history: { state: null, replaceState: vi.fn() } };
+const oyentes = new Map<string, () => void>();
+const ventana = { addEventListener: (n: string, f: () => void) => void oyentes.set(n, f), removeEventListener: (n: string, f: () => void) => void (oyentes.get(n) === f && oyentes.delete(n)), location: { reload: vi.fn(), assign: vi.fn(), replace: vi.fn(), pathname: '/compra/x', href: 'https://luma.test/compra/x' }, matchMedia: () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }), history: { state: null, replaceState: vi.fn() } };
 beforeEach(() => {
   vi.useFakeTimers({ now: T0 });
   vi.clearAllMocks();
+  oyentes.clear();
   m.empezar.mockResolvedValue({ ok: true, data: { ok: false, motivo: 'muchas_compras' } });
   vi.stubGlobal('window', ventana);
   vi.stubGlobal('document', { title: '', visibilityState: 'visible', addEventListener: vi.fn(), removeEventListener: vi.fn() });
@@ -211,5 +215,87 @@ describe('Pago: «Empezar otra vez» en la compra cerrada', () => {
     expect(sin.dice()).toBe(true);
     expect(pinta(sin.boton())).toContain('Empezar otra vez');
     expect(sin.boton().props.loading).toBe(false);
+  });
+});
+
+describe('Empezar la compra que no contesta (como «Empezar otra vez» en Pago)', () => {
+  type Entrada = { quitar: () => void; toca: () => void; ocupado: () => boolean };
+  const elige = (): Entrada => {
+    const c = montar(() => EligeProveedor({ datos: DATOS, inicial: { cel: 'd', pc: 'd' }, children: null }));
+    const v = () => (c.arbol as Elemento).props.value as { estado: EstadoElige; acciones: AccionesElige };
+    return { quitar: c.quitar, toca: () => v().acciones.continuar('cel'), ocupado: () => v().estado.ocupado };
+  };
+  const paquetes = (): Entrada => {
+    const c = montar(() => PaquetesComprarCel({ plans: [PLAN], opciones: [OPCION], escribirUrl: WA }));
+    const compra = () => (c.arbol as Elemento).props.compra as { onComprar: (id: string) => void; cargando: string | null };
+    return { quitar: c.quitar, toca: () => compra().onComprar('d'), ocupado: () => compra().cargando === 'd' };
+  };
+  const apartado = (): Entrada => {
+    const c = montar(() => useLugarApartado(CLASE, MIO));
+    const l = () => c.arbol as ReturnType<typeof useLugarApartado>;
+    l().choose('r4');
+    return { quitar: c.quitar, toca: () => l().seguir(), ocupado: () => l().ocupado };
+  };
+  const otroIgual = (): Entrada => {
+    const c = montar(() => SinClasesCompra({ v: { clases: 12, vencioEl: null, palomitas: null, igual: OPCION }, clase: { id: 'c1', startsAt: DATOS.ahora, reformerId: null }, dia: '2026-11-30', escribirUrl: WA }));
+    const h = () => (c.arbol as Elemento).props;
+    return { quitar: c.quitar, toca: () => (h().onIgual as () => void)(), ocupado: () => h().ocupado as boolean };
+  };
+  const casos = [
+    ['Elige tu paquete', elige],
+    ['Paquetes', paquetes],
+    ['su lugar apartado', apartado],
+    ['«Comprar otro igual»', otroIgual],
+  ] as const;
+  const avanza = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+  let contesta!: (v: unknown) => void;
+  // Con llaves: lo que devuelve un `beforeEach` se llama al terminar.
+  beforeEach(() => {
+    m.empezar.mockImplementation(() => new Promise((r) => (contesta = r)));
+  });
+
+  it.each(casos)('%s: a los 60 s recarga una vez, el botón no vuelve y lo que conteste después ya no cuenta', async (_n, abre) => {
+    const p = abre();
+    await pasa();
+    p.toca();
+    await avanza(59_999);
+    expect(ventana.location.reload).not.toHaveBeenCalled();
+    expect(p.ocupado()).toBe(true);
+    await avanza(1);
+    expect(ventana.location.reload).toHaveBeenCalledTimes(1);
+    contesta({ ok: true, data: { ok: true, saleId: 'otra', abierta: true } });
+    await avanza(120_000);
+    expect(ventana.location.assign).not.toHaveBeenCalled();
+    p.toca();
+    await avanza(0);
+    expect(p.ocupado()).toBe(true);
+    expect(m.empezar).toHaveBeenCalledTimes(1);
+    expect(ventana.location.reload).toHaveBeenCalledTimes(1);
+  });
+  it.each(casos)('%s: sin señal al llegar al tope, recarga cuando vuelve', async (_n, abre) => {
+    const p = abre();
+    await pasa();
+    p.toca();
+    vi.stubGlobal('navigator', { onLine: false });
+    await avanza(60_000);
+    expect(ventana.location.reload).not.toHaveBeenCalled();
+    expect(p.ocupado()).toBe(true);
+    oyentes.get('online')!();
+    expect(ventana.location.reload).toHaveBeenCalledTimes(1);
+  });
+  it.each(casos)('%s: ya en otra página, no recarga esa, ni al volver la señal', async (_n, abre) => {
+    const p = abre();
+    await pasa();
+    p.toca();
+    p.quitar();
+    await avanza(60_000);
+    expect(ventana.location.reload).not.toHaveBeenCalled();
+    const q = abre();
+    await pasa();
+    q.toca();
+    vi.stubGlobal('navigator', { onLine: false });
+    await avanza(60_000);
+    q.quitar();
+    expect(oyentes.has('online')).toBe(false);
   });
 });

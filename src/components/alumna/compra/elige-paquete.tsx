@@ -12,6 +12,7 @@ import { EligeCompu, TuClaseRail } from './elige-paquete-compu';
 import { HojaClaseNoEsta } from './hoja-clase-no-esta';
 import { conCambios, continuarCompra, selPcVivo, type CambioContinuar } from './elige-reglas';
 import { irACompra } from './ir-a-compra';
+import { useTopeDeAccion } from './tope-accion';
 import { useVentaId } from './use-venta-id';
 
 /*
@@ -127,6 +128,7 @@ export function EligeProveedor({ datos, inicial, children }: { datos: DatosElige
   const [ultimo, setUltimo] = useState<string | null>(null);
   const [cambios, setCambios] = useState<Cambios | null>(null);
   const candado = useRef(false);
+  const conTope = useTopeDeAccion();
   // Con la página ya leída otra vez (`router.refresh`), mandan sus opciones.
   const vivos = cambios && cambios.base === datos.opciones ? cambios.nuevos : {};
   const d = conCambios(datos, vivos);
@@ -162,7 +164,7 @@ export function EligeProveedor({ datos, inicial, children }: { datos: DatosElige
   const continuar = (desde: 'cel' | 'pc') =>
     continuarCompra(
       { o: opcionDe(d, desde === 'cel' ? selCel : selPc), ventaId: venta[desde], clase, candado },
-      { pedir: empezarCompraAccion, irACompra, replace: (href) => router.replace(href), refresh: () => router.refresh(), poner },
+      { pedir: empezarCompraAccion, conTope, irACompra, replace: (href) => router.replace(href), refresh: () => router.refresh(), poner },
     );
 
   const acciones: AccionesElige = {

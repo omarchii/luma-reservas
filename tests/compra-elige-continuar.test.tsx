@@ -71,6 +71,7 @@ function pantalla(responde: (n: number) => Promise<Respuesta>) {
   const cambios: CambioContinuar[] = [];
   const e = {
     pedir: vi.fn<(p: unknown) => Promise<Respuesta>>(() => responde(++n)),
+    conTope: <T,>(p: Promise<T>) => p,
     irACompra: vi.fn(),
     replace: vi.fn(),
     refresh: vi.fn(),

@@ -54,7 +54,7 @@ describe('Computadora: «Comprar» bajo el precio', () => {
 });
 
 describe('Al tocar', () => {
-  const e = () => ({ pedir: m.empezar, irACompra: vi.fn(), push: vi.fn(), refresh: vi.fn(), poner: vi.fn() });
+  const e = () => ({ pedir: m.empezar, conTope: <T,>(p: Promise<T>) => p, irACompra: vi.fn(), push: vi.fn(), refresh: vi.fn(), poner: vi.fn() });
   const a = () => ({ o: OPCIONES[2], ventaId: () => 'u1', candado: { current: false } });
   it('pide la compra sin clase, con lo que vio, una sola vez con doble toque, y va a Pago', async () => {
     m.empezar.mockResolvedValue({ ok: true, data: { ok: true, saleId: 'v1', abierta: true } });
