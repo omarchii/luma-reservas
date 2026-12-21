@@ -141,8 +141,15 @@ describe('La hoja', () => {
     }
   });
   it('celular: la ✕ a 16 de arriba (`.gn-c-x{top:16px}`), encima de la franja de la manija', () => {
-    const hoja = pinta({}).match(/<div class="(group\/hoja[^"]*)"/)![1].replace(/&amp;/g, '&').split(' ');
+    const hoja = pinta({}).match(/<div class="(group\/hoja[^"]*)"/)![1].replace(/&amp;/g, '&').replace(/&gt;/g, '>').split(' ');
     expect(hoja).toEqual(expect.arrayContaining(['max-[600px]:[&_[data-cerrar]]:-top-4', 'max-[600px]:[&_[data-cabeza]]:z-30']));
+    // La cabeza encima no le quita la franja a la manija: su relleno deja pasar el toque y solo su renglón (título y ✕) lo recibe.
+    expect(hoja).toEqual(expect.arrayContaining(['max-[600px]:[&_[data-cabeza]]:pointer-events-none', 'max-[600px]:[&_[data-cabeza]>*]:pointer-events-auto']));
+    const h = pinta({});
+    const cabeza = h.slice(h.search(/data-cabeza="[^"]*"/));
+    // Un solo hijo, el renglón, que guarda el título y la ✕ (la ✕ no pone su propio `pointer-events`).
+    expect(cabeza).toMatch(/^data-cabeza="true" class="[^"]*"><div class="[^"]*relative justify-center[^"]*">/);
+    expect(h.match(/<button class="([^"]*)" aria-label="Cerrar"/)![1]).not.toContain('pointer-events');
     // En tableta y computadora, como estaba.
     expect(hoja).toEqual(expect.arrayContaining(['min-[600px]:max-lg:[&_[data-cerrar]]:-top-5', 'lg:[&_[data-cerrar]]:-top-6']));
   });

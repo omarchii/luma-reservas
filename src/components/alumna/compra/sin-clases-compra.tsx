@@ -57,11 +57,12 @@ function Fallo({ falla }: { falla: Falla }) {
 /**
  * Las medidas de su dibujo donde no son las de siempre de `ASheet` (`.gn-c-h` y `.gn-c-m` de c-mas.css): en celular, la ✕ a
  * 16 de arriba (`.gn-c-x{top:16px}`; la de siempre va a 20) y la cabeza encima de la franja de la manija, que si no le
- * tapaba sus 4 px de arriba (la raya, de 12 a 16, queda fuera de la cabeza); en tableta, 36 de aire arriba y la ✕ a 16 de
+ * tapaba sus 4 px de arriba (la raya, de 12 a 16, queda fuera de la cabeza). El relleno de la cabeza deja pasar el toque
+ * (solo su renglón lo recibe): la franja sigue arrastrando la hoja en sus 20 px, salvo bajo la ✕; en tableta, 36 de aire arriba y la ✕ a 16 de
  * las orillas; en computadora, a 12 y de 36 (`.modal-x`, `.circ.s`).
  */
 const HOJA =
-  'max-[600px]:[&_[data-cerrar]]:-top-4 max-[600px]:[&_[data-cabeza]]:z-30 min-[600px]:max-lg:pt-9 min-[600px]:max-lg:[&_[data-cerrar]]:-top-5 min-[600px]:max-lg:[&_[data-cerrar]]:-right-5 lg:pt-9 lg:pb-6 lg:[&_[data-cerrar]]:-top-6 lg:[&_[data-cerrar]]:-right-6 lg:[&_[data-cerrar]]:size-9';
+  'max-[600px]:[&_[data-cerrar]]:-top-4 max-[600px]:[&_[data-cabeza]]:z-30 max-[600px]:[&_[data-cabeza]]:pointer-events-none max-[600px]:[&_[data-cabeza]>*]:pointer-events-auto min-[600px]:max-lg:pt-9 min-[600px]:max-lg:[&_[data-cerrar]]:-top-5 min-[600px]:max-lg:[&_[data-cerrar]]:-right-5 lg:pt-9 lg:pb-6 lg:[&_[data-cerrar]]:-top-6 lg:[&_[data-cerrar]]:-right-6 lg:[&_[data-cerrar]]:size-9';
 
 type HojaProps = {
   v: VistaSinClases;
