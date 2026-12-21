@@ -13,7 +13,7 @@ import { UserFacingError } from '@/lib/errors';
 import { getLegalTexts } from '@/lib/legal/texts';
 import { CobroNoValeError, cancelarVencido, marcaAlVencer, nuevoPagoPendienteTx, pedirCobro } from '@/lib/pagos/cobrar';
 import { conductorParaCobrar } from '@/lib/pagos/conductores';
-import { direccionDeCompra, enSeguimiento } from '@/lib/pagos/reloj';
+import { direccionDeCompra, enElBanco } from '@/lib/pagos/reloj';
 import type { Conductor } from '@/lib/pagos/tipos';
 import { isUuid } from '@/lib/validation';
 import { consultarPago, consultarVencido } from './consultar';
@@ -196,15 +196,15 @@ async function vencidosSinConfirmar(db: DbOrTx, saleId: string): Promise<string[
 /**
  * Fable 3 (F1; respuesta del usuario del 2026-12-20; spec 3b §3, paso 1, y caso 4): los pagos de sus compras en línea ya
  * cerradas (vencidas o canceladas) que `seguimiento` todavía sigue: vencidos y marcados `en_proceso` o `sin_respuesta`
- * (el banco verifica o la pasarela calla), dentro de las 24 horas desde la hora de su venta (`enSeguimiento`, la misma
- * condición del reloj). Pudieron cobrarse: mientras quede uno, no empieza otra compra.
+ * (el banco verifica o la pasarela calla), dentro de las 24 horas desde la hora de su venta (`enElBanco`: los del
+ * reloj, sin los que nunca se le enseñaron). Pudieron cobrarse: mientras quede uno, no empieza otra compra.
  */
 async function enSeguimientoDe(db: DbOrTx, studentId: string, now: Date): Promise<{ id: string; saleId: string }[]> {
   return db
     .select({ id: payment.id, saleId: payment.saleId })
     .from(payment)
     .innerJoin(sale, eq(sale.id, payment.saleId))
-    .where(and(eq(sale.studentId, studentId), eq(sale.channel, 'en_linea'), inArray(sale.status, ['vencida', 'cancelada']), enSeguimiento(now)))
+    .where(and(eq(sale.studentId, studentId), eq(sale.channel, 'en_linea'), inArray(sale.status, ['vencida', 'cancelada']), enElBanco(now)))
     .orderBy(payment.createdAt, payment.id);
 }
 
@@ -238,7 +238,7 @@ async function sinAclarar(db: Db, studentId: string, now: Date, opts: Opciones):
     .select({ id: payment.id, saleId: payment.saleId })
     .from(payment)
     .innerJoin(sale, eq(sale.id, payment.saleId))
-    .where(and(eq(sale.studentId, studentId), eq(sale.channel, 'en_linea'), inArray(sale.status, ['abierta', 'vencida', 'cancelada']), enSeguimiento(now)))
+    .where(and(eq(sale.studentId, studentId), eq(sale.channel, 'en_linea'), inArray(sale.status, ['abierta', 'vencida', 'cancelada']), enElBanco(now)))
     .orderBy(payment.createdAt, payment.id);
   return resolverVencidos(db, pagos, now, opts);
 }

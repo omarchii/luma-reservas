@@ -242,3 +242,50 @@ describe('cambiar de paquete (R34)', () => {
     expect(await db.select({ id: sale.id }).from(sale).where(eq(sale.status, 'abierta'))).toHaveLength(1);
   });
 });
+
+describe('la compra anterior nunca abrió su cobro: sin referencia, nunca se le enseñó y no pudo pagarse (F1b)', () => {
+  /** A sin referencia con la pasarela caída, y «Continuar» con el paquete B. */
+  async function conCaida() {
+    const a = await compraDePrueba(db, { studentId: ana, typeKey: '12', now, pendiente: {} });
+    const pasarela = nuevoConductorFalso();
+    const cae = () => Promise.reject(new PasarelaLentaError(10_000));
+    pasarela.consultarCobro.mockImplementation(cae);
+    pasarela.crearCobro.mockImplementation(cae);
+    reloj.conductor = pasarela;
+    const p = await pedido('3');
+    const r = await empezarCompra(db, ana, p, en(1000), { conductor: pasarela });
+    return { a, b: p.ventaId, r, pasarela };
+  }
+
+  it('la lleva a B, y el reloj abre B a los 3 minutos sin esperar a A', async () => {
+    const { a, b, r, pasarela } = await conCaida();
+    expect(r).toEqual({ ok: true, saleId: b, abierta: false });
+    expect(await estadoDe(b, 2000)).toBe('sin_abrir');
+    expect(await pagosDe(a.saleId)).toEqual([['vencido', 'sin_respuesta']]);
+    pasarela.crearCobro.mockResolvedValue({ referencia: 'ch_b', pantalla: null } as never);
+    await runPagosTick(db, en(4 * MIN));
+    expect((await db.select().from(payment).where(eq(payment.saleId, b))).map((x) => [x.status, x.providerRef])).toEqual([['pendiente', 'ch_b']]);
+  });
+  it('tampoco la detiene al empezar otra más', async () => {
+    const { pasarela } = await conCaida();
+    const c = await pedido('ilimitado');
+    expect(await empezarCompra(db, ana, c, en(60_000), { conductor: pasarela })).toEqual({ ok: true, saleId: c.ventaId, abierta: false });
+  });
+  it('pero no se da por muerta: sigue marcada, el reloj pregunta por ella y, si la pasarela dice pagada, se aplica', async () => {
+    const { a, pasarela } = await conCaida();
+    await runPagosTick(db, en(12 * MIN));
+    expect(await pagosDe(a.saleId)).toEqual([['vencido', 'sin_respuesta']]);
+    const total = (await db.select({ t: payment.amountCents }).from(payment).where(eq(payment.id, a.paymentId)))[0].t;
+    pasarela.consultarCobro.mockImplementation((async (q: { pagoId: string }) => (q.pagoId === a.paymentId ? cobroEs({ estado: 'pagado', referencia: 'ch_a', montoCents: total }) : cobroEs({ estado: 'no_existe' }))) as never);
+    await runPagosTick(db, en(24 * MIN));
+    expect((await pagosDe(a.saleId))[0][0]).toBe('pagado');
+  });
+  it('si la pasarela halla su cobro y está en proceso, sí se espera: confirmando con A', async () => {
+    const { a, pasarela } = await conCaida();
+    pasarela.consultarCobro.mockResolvedValue(cobroEs({ estado: 'en_proceso', referencia: undefined }));
+    await runPagosTick(db, en(12 * MIN));
+    pasarela.crearCobro.mockClear();
+    expect(await empezarCompra(db, ana, await pedido('ilimitado'), en(13 * MIN), { conductor: pasarela })).toEqual({ ok: false, motivo: 'confirmando', saleId: a.saleId });
+    expect(pasarela.crearCobro).not.toHaveBeenCalled();
+  });
+});

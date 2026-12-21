@@ -239,10 +239,17 @@ export const SEGUIR_HASTA_MS = DIA;
 
 /**
  * Un pago que `seguimiento` todavía sigue (sin su paso de cada 10 minutos): vencido en el aire, de pasarela y dentro de
- * las 24 horas desde la hora de su venta. Pide `sale` unida al pago. Lo usa también `empezarCompra` (Fable 3, respuesta
- * del usuario del 2026-12-20): mientras su compra anterior tenga uno así, no empieza otra.
+ * las 24 horas desde la hora de su venta. Pide `sale` unida al pago. De ellos, `empezarCompra` solo
+ * espera a los de `enElBanco` (Fable 3, respuesta del usuario del 2026-12-20): con uno así, no empieza otra.
  */
 export const enSeguimiento = (now: Date) => and(vencidoEnElAire(), isNotNull(payment.provider), gt(sale.expiresAt, limiteDeSeguimiento(now)));
+
+/**
+ * De los que `seguimiento` sigue, los que además pudieron pagarse: con su cobro (`provider_ref`), que se le enseñó, o en
+ * proceso, que lo dijo la pasarela. Solo estos detienen otro cobro (R34). Uno `sin_respuesta` y sin referencia nunca se le
+ * enseñó a nadie (pregunta 7): no detiene, pero tampoco se da por muerto; `seguimiento` y «revisar» (T10) siguen por él.
+ */
+export const enElBanco = (now: Date) => and(enSeguimiento(now), or(isNotNull(payment.providerRef), eq(payment.gatewayState, 'en_proceso')));
 
 /** La hora de venta más vieja que `seguimiento` todavía sigue: el límite de `enSeguimiento` y de `fueraDeSeguimiento`. */
 const limiteDeSeguimiento = (now: Date) => new Date(now.getTime() - SEGUIR_HASTA_MS);
@@ -310,7 +317,7 @@ async function seguirCobros(db: Db, now: Date): Promise<number> {
  * `sin_referencia`: pagos pendientes sin `provider_ref` (spec §7): la transacción que la anota se cayó, o la pasarela no
  * contestó. Se vuelve a pedir con la misma clave (el id del pago) y la misma dirección; pasada la ventana de la clave,
  * `pedirCobro` primero busca el cobro (E4). No mientras su alumna tenga un pago vencido sin confirmar en otra compra en línea
- * sin pagar o en esta misma (R34): puede cobrarse todavía, y no se abre otro cobro hasta que se aclare.
+ * sin pagar o en esta misma, si pudo pagarse (`enElBanco`, R34): no se abre otro cobro hasta que se aclare.
  */
 async function pagosSinReferencia(db: Db, now: Date): Promise<number> {
   const pagos = await db
@@ -325,7 +332,7 @@ async function pagosSinReferencia(db: Db, now: Date): Promise<number> {
         lte(payment.createdAt, new Date(now.getTime() - SIN_REFERENCIA_MIN * MIN)),
         eq(sale.status, 'abierta'),
         gt(sale.expiresAt, now),
-        sql`not exists (select 1 from "payment" p2 join "sale" s2 on s2.id = p2.sale_id where (s2.id = ${sale.id} or (s2.student_id = ${sale.studentId} and s2.channel = 'en_linea' and s2.status in ('abierta', 'vencida', 'cancelada'))) and p2.status = 'vencido' and p2.gateway_state in ('en_proceso', 'sin_respuesta') and p2.provider is not null and s2.expires_at > ${limiteDeSeguimiento(now).toISOString()}::timestamptz)`,
+        sql`not exists (select 1 from "payment" p2 join "sale" s2 on s2.id = p2.sale_id where (s2.id = ${sale.id} or (s2.student_id = ${sale.studentId} and s2.channel = 'en_linea' and s2.status in ('abierta', 'vencida', 'cancelada'))) and p2.status = 'vencido' and p2.gateway_state in ('en_proceso', 'sin_respuesta') and (p2.provider_ref is not null or p2.gateway_state = 'en_proceso') and p2.provider is not null and s2.expires_at > ${limiteDeSeguimiento(now).toISOString()}::timestamptz)`,
       ),
     )
     .orderBy(asc(payment.createdAt), asc(payment.id))
