@@ -1,7 +1,7 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { booking, classSession, payment, paymentHold, reformer, simulatedCharge, studentPackage } from '@/db/schema';
+import { booking, classSession, payment, paymentHold, reformer, simulatedCharge, studentNotification, studentPackage } from '@/db/schema';
 import { armarHorizonte } from '@/lib/booking/clock';
 import { igualParaClase, lastPackage, vistaSinClases } from '@/lib/alumna/sin-clases';
 import { noClassesNoticeDue } from '@/lib/alumna/preferencias';
@@ -166,6 +166,55 @@ describe.each(HORAS)('la compra con lugar de las e2e: %s', (_nombre, ahora) => {
         }
       }
     }
+  });
+
+  it('`e2eEntradas`: su clase es solo suya, con cuatro lugares, y sin compra ni paquete con clases', async () => {
+    const { claseE2eEntradas, ...otras } = datos.clases;
+    expect(studioTime(new Date(claseE2eEntradas.startsAt))).not.toBe('10:00');
+    expect(Object.values(otras).map((c) => c?.id)).not.toContain(claseE2eEntradas.id);
+    expect((await freeReformers(db, claseE2eEntradas.id)).length).toBeGreaterThanOrEqual(4);
+    for (const p of P) {
+      expect(cuenta(`e2eEntradas-${p}`).saleId).toBeNull();
+      // Solo su clase suelta vieja (como casi todas): ningún paquete de varias clases con que reservar.
+      expect((await loadPackages(db, cuenta(`e2eEntradas-${p}`).studentId)).filter((x) => x.classes !== 1 || x.balance > 0)).toEqual([]);
+    }
+  });
+
+  it('`e2eVieja`: 12 clases pagadas en línea, las 12 tomadas, sin vencer, sin clase elegida', async () => {
+    for (const p of P) {
+      const c = cuenta(`e2eVieja-${p}`);
+      expect((await vista(`e2eVieja-${p}`, min(1))).vista.estado).toBe('pagada_sin_clase');
+      const [paquete] = await loadPackages(db, c.studentId);
+      expect(paquete, p).toMatchObject({ classes: 12, balance: 0 });
+      expect(paquete.expiresOn >= studioDate(ahora), p).toBe(true);
+      const tomadas = await db.select().from(booking).where(and(eq(booking.studentId, c.studentId), eq(booking.status, 'tomada')));
+      expect(tomadas, p).toHaveLength(12);
+      expect(tomadas.every((b) => b.packageId === paquete.id), p).toBe(true);
+    }
+  });
+
+  it('`pagadaCancelada` y `pagadaMovida` (R26): pagó y el estudio canceló o movió su clase, cada una en su clase propia', async () => {
+    const { clasePagadaCancelada: cc, clasePagadaMovida: cm } = datos.clases;
+    const ids = Object.entries(datos.clases).filter(([k]) => !k.startsWith('clasePagada')).map(([, c]) => c?.id);
+    expect(ids).not.toContain(cc.id);
+    expect(ids).not.toContain(cm.id);
+    expect(cc.id).not.toBe(cm.id);
+    for (const now of [min(1), min(60)]) {
+      const a = await vista('pagadaCancelada', now);
+      expect(a.vista).toMatchObject({ estado: 'pagada_clase_pendiente', claseDespues: 'elegir_otra', porQuePerdio: 'clase_cancelada' });
+      const b = await vista('pagadaMovida', now);
+      expect(b.vista).toMatchObject({ estado: 'pagada_clase_pendiente', claseDespues: 'reservar', porQuePerdio: 'clase_movida' });
+    }
+    const [cancelada] = await db.select().from(classSession).where(eq(classSession.id, cc.id));
+    expect(cancelada.status).toBe('cancelada');
+    const [movida] = await db.select().from(classSession).where(eq(classSession.id, cm.id));
+    expect(movida.status).toBe('programada');
+    expect(studioTime(movida.startsAt)).toBe('15:05');
+  });
+
+  it('el aviso «El estudio cambió tu reserva» de la bandeja lleva el texto que genera el servidor (R30)', async () => {
+    const [a] = await db.select().from(studentNotification).where(and(eq(studentNotification.studentId, cuenta('avisosLista-telefono').studentId), eq(studentNotification.kind, 'reserva_cambiada')));
+    expect(a.body).toBe('Ahora es el jue 17 dic · 7:00 PM con Andrea, en el reformer 4.');
   });
 
   it('`e2ePagar`: por pagar con su lugar vigente y la pieza de prueba', async () => {
