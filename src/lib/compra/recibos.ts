@@ -1,4 +1,4 @@
-import { and, desc, eq, exists, gt, inArray, ne, not, or, sql } from 'drizzle-orm';
+import { and, desc, eq, exists, gt, gte, inArray, ne, not, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { DbOrTx } from '@/db';
 import { payment, receipt, refund, sale, saleLine, type SaleChannel } from '@/db/schema';
@@ -182,7 +182,7 @@ export async function tieneRecibosEnLinea(db: DbOrTx, studentId: string, now: Da
   const [quizas] = await db
     .select({ id: sale.id })
     .from(sale)
-    .where(and(suyaEnLinea, not(exists(conRecibo)), or(gt(sale.createdAt, new Date(now.getTime() - VENTA_CONFIRMANDO_MS)), exists(deMas))))
+    .where(and(suyaEnLinea, not(exists(conRecibo)), or(gte(sale.createdAt, new Date(now.getTime() - VENTA_CONFIRMANDO_MS)), exists(deMas))))
     .limit(1);
   if (!quizas) return false;
   return (await recibosDeAlumna(db, studentId, now)).some((r) => r.canal === 'en_linea');

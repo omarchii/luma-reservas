@@ -297,6 +297,8 @@ describe('tieneRecibosEnLinea (la misma regla que la lista)', () => {
     const c = await compraDePrueba(db, { studentId: ana, now: NOW, status: 'vencida', pendiente: { referencia: 'ch_t' } });
     await db.update(payment).set({ status: 'vencido', gatewayState: 'en_proceso', checkedAt: min(10) }).where(eq(payment.id, c.paymentId));
     expect(await tiene(ana, min(30))).toBe(true);
+    expect(await tiene(ana, min(25 * 60))).toBe(true); // el borde exacto: la lista lo incluye (`>` estricto), así que esto también
+    expect(await tiene(ana, min(25 * 60 + 1))).toBe(false);
     expect(await tiene(ana, min(26 * 60))).toBe(false);
   });
   it('cerrada sin nada en el aire: no', async () => {
