@@ -844,6 +844,11 @@ Salieron de la spec 3, el dinero (`2026-12-08-pagos-dinero-design.md`, sección 
 - **Datos del recibo:** razón social, RFC y dirección que debe llevar. (No frena: ajuste.)
 - **Si va el café** (y su RFC): hueco marcado en la sección 19 de la spec 3. (Solo el 5.)
 
+Salieron al aprobar el dibujo del 3d, el corte y devolver dinero (2026-12-20). Mientras no respondan, el código hace lo que dice cada punto:
+
+- **Devoluciones y los Términos de la web:** hoy dicen «Las clases no utilizadas no son reembolsables ni transferibles». El sistema va a poder devolver dinero, como excepción y solo para quien tenga ese permiso (las dueñas; contestado por el usuario el 2026-12-20, completa «Reembolsos», arriba). ¿El texto se queda igual, o dice que hay excepciones y quién las autoriza? Mientras, el texto se queda como está. (No frena el 3d.)
+- **A qué hora se hace el corte de caja:** con esa hora se puede poner un recordatorio en el Inicio, que todavía no tiene dibujo. Mientras, el corte lo hace una persona cuando quiera y nada se lo recuerda. (No frena el 3d; completa «Corte», arriba.)
+
 Salió al hacer obligatoria la salud en Conócete (2026-12-11). Mientras no respondan, el código hace lo que dice el punto:
 
 - **Aviso de privacidad y el permiso de salud:** sin la casilla del permiso no se termina la primera vez, así que el permiso de salud es necesario para tomar clases. Que su Aviso de privacidad lo diga (los textos legales se editan en Ajustes › Textos), y que cubra el contacto de emergencia, que es opcional. Mientras, el texto del permiso y el Aviso se quedan como están.

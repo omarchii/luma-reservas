@@ -500,7 +500,7 @@ Las ventas copiadas del 2 se corrigen igual. **Con esto se cierra el hueco conoc
 **Reembolsar** (`caja.reembolsar`):
 - Monto (parcial o total, hasta el dinero disponible), forma y nota.
 - Qué pasa con las clases (I16), aplicado una sola vez, al crear el reembolso:
-  - **quitar el paquete** (anulado): solo si no tiene reservas en pie a futuro; si las tiene, primero se cancelan desde Clases. Si otro paquete lo espera en fila, sigue «La fila» de la sección 11.2;
+  - **quitar el paquete** (anulado): sus clases reservadas a futuro **se cancelan ahí mismo**, en la misma operación, y **se le avisa a la alumna**; ya no se pide cancelarlas antes desde Clases (cambio del 2026-12-20: lo decidió el usuario al aprobar el dibujo del 3d, `ELECCIONES-P17.md`, versión `1797790680-42f1`, D-70, igual que al anular una venta desde el 2026-12-17). Solo se cancela lo que salió de ese paquete: una clase que usó otro paquete se queda. Si otro paquete lo espera en fila, sigue «La fila» de la sección 11.2;
   - **quitar N clases** (movimiento `anulacion`): no más que las clases libres (saldo sin reservas en pie);
   - **dejarlo**.
 - En efectivo, terminal (devuelto en la terminal del banco) o transferencia: nace `hecho`, entra `devolucion` a caja en la línea de su forma y sale comprobante «D-».
