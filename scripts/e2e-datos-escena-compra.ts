@@ -127,6 +127,8 @@ export const ESCENA_COMPRA = {
   sinEntregar: foto('sin-entregar', 'pagada_sin_entregar', 'la clase muestra pagada en línea cuando ya la había tomado ($150)'),
   // Pagos y recibos.
   recibos: foto('recibos', 'recibos', 'los cinco de «varias» (parte p): 12 clases 30 nov 9:12 AM en línea (en espera), y en el estudio con tarjeta 4242: 8 clases 15 nov (te quedan 6), 8 clases 1 oct (8 de 8: terminado), suelta 12 sep (vencido) y 16 clases 3 ago 6:40 PM devuelta el 5 ago 10:15 AM (anulado)'),
+  recibosConf: foto('recibos-conf', 'recibos', '«conf» (parte p): un pago de 12 clases confirmándose y, abajo, las cuatro compras viejas de «varias» en el estudio'),
+  recibosSinEnt: foto('recibos-sinent', 'recibos', '«sinent» (parte p): arriba una compra en línea pagada sin entregar (la muestra de $150; el dibujo pinta 12 clases de $2,100, que el servidor siempre entrega) y, abajo, las cuatro viejas de «varias»'),
   reciboRecepcion: foto('recibo-recepcion', 'recibos', 'una sola compra, de recepción (efectivo)'),
   recibosCambios: foto('recibos-cambios', 'recibos', 'un recibo sustituido (venta rehecha) y uno cancelado (venta anulada), de recepción'),
   // «Este pago sí se cobró» (R15, DIBUJO-r): la compra A (12 clases, 30 nov) se canceló al empezar la B (también de 12), la B
@@ -136,6 +138,7 @@ export const ESCENA_COMPRA = {
   e2ePagar: (p: Proyecto) => e2e('pagar', p, 'compra por pagar con lugar en `claseE2ePago`, recién empezada: paga con la pieza y llega a su resultado'),
   e2eRechazo: (p: Proyecto) => e2e('rechazo', p, 'su pago no pasa'),
   e2eVencer: (p: Proyecto) => e2e('vencer', p, 'compra por pagar con lugar en `claseE2ePago`, empezada hace 61 min: su lugar y su compra ya pasaron de su hora y nadie los ha cerrado'),
+  e2eCerrada: (p: Proyecto) => e2e('cerrada', p, 'su venta venció sin pago, como `cerrada`'),
   e2eLlena: (p: Proyecto) => e2e('llena', p, 'intenta comprar con `llena` (sin lugar) y con `cerro`'),
   e2eReservar: (p: Proyecto) => e2e('reservar', p, 'reserva desde el resultado'),
   e2eAjeno: (p: Proyecto) => e2e('ajeno', p, 'abre el recibo y el PDF de `e2eRecibos` (no son suyos): 404'),
@@ -379,7 +382,9 @@ export async function prepararEscenaCompra(db: Db, ahora: Date, opts: Opciones =
     }
     cuentas[clave] = { email: c.email, studentId: id, saleId: null, reformer: null, classId: null };
     if (vino === 'viejo') {
-      const inicio = addDays(hoy, -92);
+      // Con margen: caben 5 alumnas por día, así que sus clases van de hoy −90 para atrás. El paquete (30 días, hasta hoy −81)
+      // empieza antes que todas.
+      const inicio = addDays(hoy, -110);
       const pkg = await grantPackage(db, sistema, { studentId: id, typeKey: 'suelta', startsOn: inicio }, studioInstant(inicio, '12:00'));
       await vinoCon(id, pkg, addDays(hoy, -90));
     }
@@ -505,13 +510,15 @@ export async function prepararEscenaCompra(db: Db, ahora: Date, opts: Opciones =
     await db.insert(creditMovement).values({ packageId: v.packageId!, studentId: sid, delta: -1, reason: 'ajuste', actorKind: 'sistema', note: 'Escena de la compra: clases ya tomadas', createdAt: enDia('2026-11-20') });
     cuentas.reciboRecepcion.saleId = v.saleId;
   }
-  {
-    // «varias» (parte p), lo más viejo primero. En el estudio con tarjeta (4242): 16 clases del 3 ago, 6:40 PM, devuelta
+  /**
+   * Las cuatro compras viejas de «varias» (parte p), lo más viejo primero; también van abajo en «conf» y «sinent». Devuelve la
+   * de 16 clases.
+   */
+  const comprasViejas = async (sid: string) => {
+    // En el estudio con tarjeta (4242): 16 clases del 3 ago, 6:40 PM, devuelta
     // entera a la tarjeta el 5 ago, 10:15 AM, con su paquete quitado (Anulado, «Te devolvimos $2,650.»); suelta del 12 sep
-    // (Vencido); 8 clases del 1 oct, 8 de 8 (Terminado); 8 clases del 15 nov, 2 tomadas (Te quedan 6). En línea: 12 clases del
-    // 30 nov, pagada a las 9:12 AM (En espera, detrás de la de 8). Los folios los da la base (su forma es la del ajuste, no la
-    // del ejemplo del dibujo).
-    const sid = await alumna('recibos', ESCENA_COMPRA.recibos, 'propio');
+    // (Vencido); 8 clases del 1 oct, 8 de 8 (Terminado); 8 clases del 15 nov, 2 tomadas (Te quedan 6). Los folios los da la
+    // base (su forma es la del ajuste, no la del ejemplo del dibujo).
     const v16 = await ventaDeCaja(sid, '16', enDia('2026-08-03', '18:40'), { forma: 'terminal' });
     const devuelta = enDia('2026-08-05', '10:15');
     await inBookingTx(db, async (tx) => {
@@ -529,6 +536,12 @@ export async function prepararEscenaCompra(db: Db, ahora: Date, opts: Opciones =
     const v8 = await ventaDeCaja(sid, '8', enDia('2026-11-15', '19:05'), { forma: 'terminal' });
     await vinoCon(sid, v8.packageId!, delDibujo(hoy, '2026-11-17'));
     await db.insert(creditMovement).values({ packageId: v8.packageId!, studentId: sid, delta: -1, reason: 'ajuste', actorKind: 'sistema', note: 'Escena de la compra: clases ya tomadas', createdAt: enDia('2026-11-20') });
+    return v16;
+  };
+  {
+    // «varias»: las cuatro y, en línea, 12 clases del 30 nov, pagada a las 9:12 AM (En espera, detrás de la de 8).
+    const sid = await alumna('recibos', ESCENA_COMPRA.recibos, 'propio');
+    const v16 = await comprasViejas(sid);
     const v12 = await comprar('recibos', sid, '12', enDia('2026-11-30', '09:10'));
     await accion(v12, 'pagar', enDia('2026-11-30', '09:12'));
     cuentas.recibos = { ...cuentas.recibos, saleId: v16.saleId, classId: null, reformer: null, pagadaId: v12 };
@@ -599,6 +612,7 @@ export async function prepararEscenaCompra(db: Db, ahora: Date, opts: Opciones =
   {
     const sid = await alumna('cerrada', ESCENA_COMPRA.cerrada);
     await comprar('cerrada', sid, '12', m(-100));
+    for (const p of PROYECTOS) await comprar(`e2eCerrada-${p}`, await alumna(`e2eCerrada-${p}`, ESCENA_COMPRA.e2eCerrada(p)), '12', m(-100));
     await runPagosTick(db, m(-37));
   }
   // R−60: tres lugares que vencen por tiempo a las R−40 y se cierran a las R−37 (pasada la gracia de 2 minutos).
@@ -648,6 +662,12 @@ export async function prepararEscenaCompra(db: Db, ahora: Date, opts: Opciones =
   {
     const sid = await alumna('confirmando', ESCENA_COMPRA.confirmando);
     const v = await comprar('confirmando', sid, '12', m(-2));
+    await accion(v, 'en_proceso', m(-1));
+  }
+  {
+    const sid = await alumna('recibosConf', ESCENA_COMPRA.recibosConf, 'propio');
+    await comprasViejas(sid);
+    const v = await comprar('recibosConf', sid, '12', m(-2));
     await accion(v, 'en_proceso', m(-1));
   }
   {
@@ -717,6 +737,12 @@ export async function prepararEscenaCompra(db: Db, ahora: Date, opts: Opciones =
     // Ya la había tomado: la muestra es su clase (sin la suelta de `viejo`).
     const sid = await alumna('sinEntregar', ESCENA_COMPRA.sinEntregar, 'propio');
     await muestraSinEntregar('sinEntregar', sid, m(-2));
+  }
+  {
+    // «Pagado sin entregar» arriba de sus compras viejas. Solo la muestra se queda sin entregar (`entregarVentaTx`).
+    const sid = await alumna('recibosSinEnt', ESCENA_COMPRA.recibosSinEnt, 'propio');
+    await comprasViejas(sid);
+    await muestraSinEntregar('recibosSinEnt', sid, m(-2));
   }
 
   // 10. Las e2e: cuentas limpias (una compra cada una), salvo las que ya traen la suya abierta: la de «Ir a pagar» y las dos

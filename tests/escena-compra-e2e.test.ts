@@ -1,11 +1,12 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { paymentHold, reformer } from '@/db/schema';
+import { booking, classSession, paymentHold, reformer, studentPackage } from '@/db/schema';
 import { armarHorizonte } from '@/lib/booking/clock';
 import { seedBooking } from '@/lib/booking/seed';
 import { studioTime } from '@/lib/booking/time';
 import { compraParaAlumna } from '@/lib/compra/leer';
+import { recibosDeAlumna } from '@/lib/compra/recibos';
 import { revisarCompra } from '@/lib/compra/revisar';
 import { seedContent } from '@/lib/content/seed';
 import { runPagosTick } from '@/lib/pagos/reloj';
@@ -58,6 +59,36 @@ describe.each(HORAS)('la compra con lugar de las e2e: %s', (_nombre, ahora) => {
     expect(lugares.map((h) => h.saleId).sort()).toEqual(P.flatMap((p) => [cuenta(`e2ePagar-${p}`).saleId!, cuenta(`e2eVencer-${p}`).saleId!]).sort());
     const numeros = await db.select({ number: reformer.number }).from(reformer).where(inArray(reformer.id, lugares.map((h) => h.reformerId)));
     expect(numeros.map((r) => r.number).sort()).toEqual(P.flatMap((p) => [cuenta(`e2ePagar-${p}`).reformer!, cuenta(`e2eVencer-${p}`).reformer!]).sort());
+  });
+
+  it('ninguna clase tomada cae fuera de su paquete', async () => {
+    const tomadas = await db
+      .select({ fecha: classSession.localDate, empieza: studentPackage.startsOn, vence: studentPackage.expiresOn })
+      .from(booking)
+      .innerJoin(classSession, eq(classSession.id, booking.classId))
+      .innerJoin(studentPackage, eq(studentPackage.id, booking.packageId))
+      .where(eq(booking.status, 'tomada'));
+    expect(tomadas.length).toBeGreaterThan(40);
+    expect(tomadas.filter((t) => t.fecha < t.empieza! || t.fecha > t.vence!)).toEqual([]);
+  });
+
+  it('`e2eCerrada`: su venta venció, una por proyecto', async () => {
+    for (const p of P) expect((await vista(`e2eCerrada-${p}`, min(1))).vista.estado).toBe('cerrada');
+  });
+
+  it('«conf» y «sinent» de Pagos y recibos: las cuatro compras viejas abajo, como en el dibujo', async () => {
+    const viejas = ['8 clases', '8 clases', 'Clase suelta', '16 clases'];
+    const lista = async (clave: string) => (await recibosDeAlumna(db, cuenta(clave).studentId, min(1))).map((r) => ({ paquete: r.paquete, estado: r.estado }));
+    const varias = await lista('recibos');
+    expect(varias.slice(1).map((r) => r.paquete)).toEqual(viejas);
+    const conf = await lista('recibosConf');
+    expect(conf[0].estado).toBe('confirmando');
+    expect(conf.slice(1)).toEqual(varias.slice(1));
+    expect((await vista('recibosConf', min(1))).vista.estado).toBe('confirmando');
+    const sinent = await lista('recibosSinEnt');
+    expect(sinent.slice(1)).toEqual(varias.slice(1));
+    expect(sinent[0].estado).toBe('sin_entregar');
+    expect((await vista('recibosSinEnt', min(1))).vista.estado).toBe('pagada_sin_entregar');
   });
 
   it('`e2ePagar`: por pagar con su lugar vigente y la pieza de prueba', async () => {
