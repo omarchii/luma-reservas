@@ -1,6 +1,6 @@
 # Spec 3 · El dinero: base de pagos y caja (3a, 3c, 3d, 3e y 3f)
 
-**Fecha:** 2026-12-08. **Rama:** `reservas-spec-3` (worktree `r-spec-3`), sin unir. **Escrita con:** Opus, xhigh. **Estado:** escrita con las decisiones del usuario y corregida con su revisión aparte (6 bloqueantes, 17 importantes y 11 menores, todos aplicados). **Aprobada por el usuario el 2026-12-08.**
+**Fecha:** 2026-12-08. **Rama:** `reservas-spec-3` (worktree `r-spec-3`), sin unir. **Escrita con:** Opus, xhigh. **Estado:** escrita con las decisiones del usuario y corregida con su revisión aparte (6 bloqueantes, 17 importantes y 11 menores, todos aplicados). **Aprobada por el usuario el 2026-12-08.** Corregida el 2026-12-21 con lo que decidió el usuario al planear el 3c (decisiones 11 y 13 a 15).
 
 Es la «spec 3 · dinero» de `PAQUETES-3-4-5.md` §3. Se adelanta mientras se termina el 2 y **no cambia nada del 2**: dice qué hará el 3 cuando se programe (el código del 3a va después de la ola 4, porque trae migración).
 
@@ -31,8 +31,16 @@ Es la «spec 3 · dinero» de `PAQUETES-3-4-5.md` §3. Se adelanta mientras se t
 Al corregir con la revisión (2026-12-08):
 
 10. **«Por revisar»:** una lista de Gerencia donde queda el dinero que no se pudo anotar como una venta normal (sección 7). El 3a deja lista la lectura; **Fable la dibuja con las pantallas del 3b y se construye con el 3b**, porque todo lo que cae ahí viene de la pasarela.
-11. **Devolver espera al 3d:** hasta el 3d, Anular solo ofrece «no se cobró» y Rehacer solo a un paquete del mismo precio o más caro (sección 11.2).
+11. **Devolver espera al 3d, salvo anular regresando todo** (cambio del 2026-12-21). El 3c anula una venta de caja **regresando todo el dinero**, en efectivo, terminal o transferencia, con su devolución registrada y su comprobante «D-» (sección 11.2). Esperan al 3d: el corte, el reporte por forma de pago, devolver una parte, devolver a la tarjeta en línea y rehacer a un paquete más barato o a una cortesía. Antes decía: hasta el 3d, Anular solo ofrece «no se cobró» y Rehacer solo a un paquete del mismo precio o más caro; lo de Rehacer sigue igual.
 12. **Arranque al estrenar el 3d:** su migración hace un segundo corte de arranque, y el primer corte de verdad pregunta con cuánto arranca la caja (secciones 11.3 y 16).
+
+Decidido por el usuario el 2026-12-21, al planear el 3c (con lo que hacen otros puntos de venta: `luma-docs`, `research\tecnica\anular-ventas-pos-2026-12-21.md`):
+
+13. **Anulada otro día:** el total del día en que se vendió no cambia; se resta el día en que se anula (sección 11.2, «El día del dinero en Caja»).
+14. **Una venta que viene de un cambio sí se puede anular**, regresando todo lo que se pagó en las dos (sección 11.2).
+15. **En qué forma se regresa:** sale recomendada la misma forma con que se pagó. Solo Gerencia puede elegir otra, con motivo escrito (sección 11.2).
+
+Lo que el dibujo aprobado de Caja cambia de las secciones 11.2, 13 y 14 (anular con clases reservadas, corregir solo el mismo día, ver las ventas de hoy, el cuadre) está en el plan del 3c, «Dónde el dibujo cambia la spec», y se corrige aquí cuando el usuario apruebe ese plan.
 
 ---
 
@@ -44,8 +52,8 @@ Al corregir con la revisión (2026-12-08):
 |---|---|
 | 3a · Base del dinero | Tablas, estados, invariantes, capa de pagos con conductor simulado, aviso de la pasarela, entrega de lo comprado, folios y recibos, permisos, ajustes, bitácora, la lectura de «Por revisar», la migración con la copia de las ventas del 2 |
 | 3b · La alumna paga | Solo lo de servidor que usa: el lugar apartado (datos, reglas y carreras), el pago tardío, la venta en línea y su vencimiento. Construye además la pantalla de «Por revisar» (decisión 10). **Sus pantallas y estados son de la spec 3b (Fable).** |
-| 3c · Caja | Cobrar y dar, recibo e historial, corregir formas, rehacer y anular (también las ventas del 2), sin devolver dinero hasta el 3d (decisión 11) |
-| 3d · Corte y reembolsos | El corte con su segundo arranque, fondo, entradas y retiros, reporte por forma de pago, reembolsos (también los de Anular y Rehacer) |
+| 3c · Caja | Cobrar y dar, recibo e historial, corregir formas, rehacer y anular (también las ventas del 2). Anular puede regresar todo el dinero en caja; lo demás de devolver espera al 3d (decisión 11) |
+| 3d · Corte y reembolsos | El corte con su segundo arranque, fondo, entradas y retiros, reporte por forma de pago, reembolsos (una parte, a la tarjeta en línea y los de Rehacer; el de Anular regresando todo ya llegó con el 3c, decisión 11) |
 | 3e · Regalo y códigos | La tarjeta de regalo (compra, código, activación) y los códigos de descuento |
 | 3f · SPEI, link y sin identificar | CLABE por alumna, link de pago, cola de pagos sin identificar |
 
@@ -124,7 +132,7 @@ CHECK: un renglón `regalo` no tiene `package_id`. CHECK: `delivery_issue` lleno
 
 Los pagos de caja nacen `pagado`. Uno en línea nace `pendiente`. **Una venta tiene a lo más un pago `pendiente`** (único parcial `sale_id` donde `status = 'pendiente'`, B2): al reintentar, el anterior pasa a `vencido` y se llama `cancelarCobro`; si aun así se paga, entra como pago de más.
 
-### 3.4 `refund` · el reembolso (3a la tabla, 3d la operación)
+### 3.4 `refund` · el reembolso (3a la tabla; 3c el de anular regresando todo en caja; 3d lo demás)
 
 | Columna | Qué es |
 |---|---|
@@ -137,7 +145,7 @@ Los pagos de caja nacen `pagado`. Uno en línea nace `pendiente`. **Una venta ti
 | `provider`, `provider_ref`, `failure_code` | El `provider` es el del pago: con él se elige el conductor (sección 6) |
 | `classes_effect`, `classes_removed` | `quitar_paquete` · `quitar_clases` (con cuántas) · `dejar`. Se aplica **una sola vez**, al crear el reembolso |
 | `retry_of` → `refund`, puede ir vacío | El reembolso `fallido` que este vuelve a pedir. CHECK: con `retry_of`, `classes_effect = dejar` (las clases ya se quitaron la primera vez, I16) |
-| `note` (1 a 280, obligatoria), `created_by` (texto, sin llave), `created_at`, `done_at` | |
+| `note` (1 a 280, obligatoria), `created_by` (texto, sin llave), `created_at`, `done_at` | Al anular regresando el dinero en otra forma, `note` lleva el motivo de esa forma; en la misma forma, la nota de la anulación (que siempre va en `sale.void_note`) |
 
 ### 3.5 `cash_movement` · lo que suma el corte (3a)
 
@@ -464,10 +472,16 @@ Los nombres de funciones son de guía; los fija cada plan. Todas: permiso primer
 - La venta queda `anulada`, su paquete anulado, la fila se reacomoda (abajo) y el recibo queda `cancelado`.
 - Con el dinero:
   - **«no se cobró»**: el dinero nunca entró, así que sus pagos de caja quedan `anulado` y entra `cobro_anulado` al corte abierto, con nota obligatoria. Solo con pagos de caja de la misma venta (no con traspasos) y solo si la venta no tiene reembolsos (M9);
-  - **devolverlo**, con un reembolso de la sección 11.3 con `classes_effect = dejar`, porque el paquete ya se anuló (pide además `caja.reembolsar`). **Llega con el 3d** (decisión 11): hasta entonces Anular solo ofrece «no se cobró», y una venta con traspasos espera al 3d;
-  - una venta con traspasos y pagos de caja a la vez marca «no se cobró» en la parte de caja y devuelve el resto (M9).
+  - **regresarlo todo** (adelantado al 3c el 2026-12-21, decisión 11): pide además `caja.reembolsar`. Se regresa **todo** el dinero disponible de la venta, en efectivo, terminal o transferencia. Los pagos se quedan `pagado` y nace **un reembolso `hecho` por forma** (`classes_effect = dejar`, porque el paquete ya se anuló con `anulacion`), con su `devolucion` en el corte abierto y su comprobante «D-». Un comprobante lleva una sola forma (sección 10): una venta pagada con dos formas y regresada igual da dos «D-»;
+  - regresar **una parte** al anular no existe: o no se cobró, o se regresa todo. Devolver una parte sin anular es del 3d.
+- **En qué forma** (decisión 15): sale recomendada la misma con que se pagó, forma por forma; en un `traspaso`, la forma de su pago de origen (`origin_payment_id`). Si lo que se regresa por forma no es lo que se pagó por forma, se pide `caja.reembolsar` y un motivo escrito, que queda en `refund.note`. Visa pide devolver a la misma tarjeta siempre que se pueda y limita el efectivo; Mastercard, American Express y el contrato de la terminal **no se saben** (`research\tecnica\anular-ventas-pos-2026-12-21.md`, parte C). El sistema anota la devolución: no la hace en la terminal ni en el banco.
+- **Una venta que viene de un cambio** (decisión 14; reemplaza a M9 en Anular): se anula **solo regresando todo**, lo que se cobró en ella y lo que le llegó por `traspaso`. «No se cobró» no se le ofrece: un `traspaso` no se puede marcar `anulado` (CHECK de la 0030). La venta vieja se queda `anulada` (`rehecha`) y no se reabre.
+- **Una venta con dinero de la pasarela** (canal `en_linea` o `link`, un pago `en_linea` o `spei`, o un `traspaso` que viene de uno) no se corrige, no se rehace ni se anula en el 3c: su dinero se devuelve a la tarjeta con el 3d y, hasta entonces, desde el panel de Conekta (`RUTA-EJECUCION-3.md`).
+- **Una venta con un reembolso** que no quedó `fallido` ya no se corrige, no se rehace ni se anula (decidido por el usuario el 2026-12-20 con el dibujo del 3d, D-70).
 - Al terminar, la venta queda con disponible cero (lo cuida la operación, sección 5.2).
 - Un regalo ya activado no se anula: es el paquete de otra persona. Va a las dudas de reembolsos.
+
+**El día del dinero en Caja** (decisión 13): el total de un día es la suma de `cash_movement` (`cobro`, `cobro_anulado` y `devolucion`) por el día de Cancún de su `created_at`; `entrada` y `retiro` no cuentan. Así, lo que se anula, se corrige o se regresa otro día se resta (o cambia de forma) el día en que se hace, y el día en que se vendió no cambia; es la misma cuenta del corte y del reporte (sección 11.3). Un `traspaso` no suma: no tiene movimiento de caja.
 
 **La fila** (I17): al anular un paquete que otro espera en fila, el que esperaba pasa a esperar al de adelante del anulado (`follows_id` = el `follows_id` del anulado, o vacío) y `acomodarFila` lo recalcula; si ya no espera a nadie, empieza hoy. `ultimoDeLaFila`, `filaFechas`, `enFila` y `paquetesAlSoltar` dejan fuera los anulados. «Con la función del 2» no basta: esas funciones no saben de anulados, y el de atrás seguiría esperando a que venza uno que ya no existe.
 
@@ -497,8 +511,8 @@ Las ventas copiadas del 2 se corrigen igual. **Con esto se cierra el hueco conoc
 - **Un `traspaso` nunca suma como cobrado:** ese dinero ya se contó cuando entró. Lo mismo vale para los ingresos del 4b.
 - Por forma: cobrado, corregido o «no se cobró», devuelto y neto.
 
-**Reembolsar** (`caja.reembolsar`):
-- Monto (parcial o total, hasta el dinero disponible), forma y nota.
+**Reembolsar** (`caja.reembolsar`; anular regresando todo en caja ya llegó con el 3c, sección 11.2):
+- Monto (parcial o total, hasta el dinero disponible), forma y nota. La forma, como al anular: sale recomendada la misma con que se pagó; otra pide motivo escrito (decisión 15).
 - Qué pasa con las clases (I16), aplicado una sola vez, al crear el reembolso:
   - **quitar el paquete** (anulado): sus clases reservadas a futuro **se cancelan ahí mismo**, en la misma operación, y **se le avisa a la alumna**; ya no se pide cancelarlas antes desde Clases (cambio del 2026-12-20: lo decidió el usuario al aprobar el dibujo del 3d, `ELECCIONES-P17.md`, versión `1797790680-42f1`, D-70, igual que al anular una venta desde el 2026-12-17). Solo se cancela lo que salió de ese paquete: una clase que usó otro paquete se queda. Si otro paquete lo espera en fila, sigue «La fila» de la sección 11.2;
   - **quitar N clases** (movimiento `anulacion`): no más que las clases libres (saldo sin reservas en pie);
@@ -508,7 +522,7 @@ Las ventas copiadas del 2 se corrigen igual. **Con esto se cierra el hueco conoc
 - **Si queda `fallido`:** sale en «Por revisar» y se puede pedir de nuevo (un reembolso nuevo con `retry_of`, que no vuelve a tocar las clases) o devolver en caja, también con `retry_of`, para que la lista enseñe que ya se devolvió. Si era de una venta anulada, esa venta queda con dinero por devolver hasta entonces (B3).
 - No hay crédito ligado: dar clases es Devolver o Ajustar del 2.
 
-**Lo que el 3d le suma a la caja** (decisión 11): Anular puede devolver el dinero, y Rehacer puede ir a un paquete más barato o a una cortesía, devolviendo la diferencia en la venta vieja (sección 11.2).
+**Lo que el 3d le suma a la caja** (decisión 11): Rehacer puede ir a un paquete más barato o a una cortesía, devolviendo la diferencia en la venta vieja (sección 11.2), y las ventas con dinero de la pasarela ya se pueden rehacer y anular, devolviendo a la tarjeta. Anular regresando todo en caja llegó con el 3c.
 
 ### 11.4 3e · Regalo y códigos
 
@@ -604,9 +618,9 @@ Aprobados por el usuario el 2026-12-08. Grupo nuevo **«Caja»**:
 - **`paquetes.vender`** (Gerencia y Recepción) pasa a llamarse «Cobrar y dar un paquete», sin cambiar su clave. También cubre el link de pago, el regalo en caja y vender con código.
 - **`paquetes.cortesia`** (Gerencia) no cambia.
 - Recepción ve las compras de cada alumna en su ficha con `alumnas.ver`.
-- **Rehacer** pide, además de `caja.anular`, `paquetes.vender` si cobra una diferencia, `caja.reembolsar` si devuelve y `paquetes.cortesia` si la nueva es cortesía; Anular con devolución pide `caja.reembolsar` (M9). Con permisos por persona, alguien con solo `caja.anular` no debe poder devolver dinero.
+- **Rehacer** pide, además de `caja.anular`, `paquetes.vender` si cobra una diferencia, `caja.reembolsar` si devuelve y `paquetes.cortesia` si la nueva es cortesía; Anular regresando el dinero pide `caja.reembolsar` (M9), también para regresarlo en otra forma (decisión 15). Con permisos por persona, alguien con solo `caja.anular` no debe poder devolver dinero.
 - **«Por revisar»** (sección 7) se ve con `caja.ingresos`; devolver y «Ya lo revisé» piden `caja.reembolsar`. No hace falta un permiso nuevo.
-- `caja.reembolsar` se usa desde el 3d (decisión 11); se crea con los demás en el 3a.
+- `caja.reembolsar` se usa desde el 3c, para anular regresando todo (decisión 11, 2026-12-21); lo demás de devolver, desde el 3d. Se creó con los demás en el 3a y ya está repartido a Gerencia.
 - **Reparto:** plantillas por puesto (los puestos ya son datos, spec del panel, parte 1) y, una vez, a las cuentas que ya existen, con un lote en `scripts/release.ts`, como `LOTE_ALUMNAS`.
 - Al programarlos se anotan en la memoria `luma-permisos`.
 
@@ -685,6 +699,7 @@ Cada una con su prueba en Postgres real.
   - una alta en `package_sale` rechazada después de migrar, y una venta del servidor viejo **a media migración** que espera y luego se rechaza (B6);
   - la migración del 3a seguida, en el mismo lote, de otra con un `ALTER TABLE` sobre `sale` (I6), y una venta del 2 que no suma, rechazada con su id;
   - las revisiones diferidas rechazando una venta que no suma, un reembolso de más, un traspaso desde una venta ajena y un reembolso a la tarjeta de otra venta (I3);
+  - anular regresando todo (3c): en la misma forma, repartida, en otra forma con su motivo, una venta que viene de un cambio, una de otro día (el total de aquel día no cambia) y dos a la vez sobre la misma venta;
   - rehacer de $2,100 mixto a $1,500 y luego reembolsar todo; rehacer después de un reembolso parcial; rehacer a uno más caro (B1);
   - un pago tardío a una venta ya pagada y a una anulada: pago de más, en «Por revisar» (B2);
   - un reembolso a la tarjeta de una venta anulada que queda `fallido`: se anota y sale en «Por revisar» (B3); y uno `hecho` que la pasarela revierte;
@@ -735,8 +750,8 @@ Cada una con su prueba en Postgres real.
 
 - **Orden:**
   - el 3a primero (Opus xhigh el plan, Opus high el código), después de la ola 4 (migración);
-  - el 3c con el panel del 2 construido, **sin devolver dinero** (decisión 11): Anular solo con «no se cobró» y Rehacer solo a un paquete del mismo precio o más caro;
-  - el 3d con caja: trae el reembolso (en caja y, cuando haya 3b, a la tarjeta), lo suma a Anular y Rehacer, y su migración hace el segundo arranque (decisión 12);
+  - el 3c con el panel del 2 construido (decisión 11, cambiada el 2026-12-21): Anular con «no se cobró» o regresando todo en efectivo, terminal o transferencia, con su comprobante «D-»; Rehacer solo a un paquete del mismo precio o más caro;
+  - el 3d con caja: el corte, el reporte por forma de pago, devolver una parte, devolver a la tarjeta en línea (con el 3b) y rehacer a un paquete más barato o a una cortesía; reusa el reembolso en caja del 3c y su migración hace el segundo arranque (decisión 12);
   - el 3e vendido en caja sin pasarela;
   - el 3b y el 3f con la pasarela; el 3b construye además la pantalla de «Por revisar» y su aviso en el Inicio (decisión 10).
 
