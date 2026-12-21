@@ -8,6 +8,7 @@ import { useEffect, useState, type CSSProperties } from 'react';
 import { cn } from '@/lib/utils';
 import { AButton, aButton } from '@/components/alumna/button';
 import { salirDeCompra } from '@/components/alumna/compra/ir-a-compra';
+import { useRecargarAlVolver } from '@/components/alumna/compra/use-recargar-al-volver';
 import { ET } from '@/components/alumna/et';
 import { CoachAvatar } from '@/components/alumna/coach-avatar';
 import { Hora } from '@/components/alumna/hora';
@@ -205,6 +206,8 @@ export function ReservaHecha({ hecha, name, icono, recibo }: { hecha: Hecha; nam
   const [ventana, setVentana] = useState(true);
   const [paso, setPaso] = useState<'nada' | 'avisos' | 'instalar'>('nada');
   const [destino, setDestino] = useState<string | null>(null);
+  // De la compra se sale con carga completa: con «Atrás» volvería con la ventana ya cerrada y el horario suelto detrás.
+  useRecargarAlVolver(recibo !== undefined);
 
   useEffect(() => {
     if (desktop !== false || !hecha.first) return;

@@ -8,7 +8,7 @@ import { booking, classSession } from '@/db/schema';
  * La página `/compra/<id>` con la compra ya pagada (T4), con una base de prueba: qué pantalla pinta lo dice el servidor. Solo
  * son de mentira la sesión, el horario de atrás y las acciones. `redirect` corta la página, como el de Next.
  */
-const puente = vi.hoisted(() => ({ db: undefined as unknown, ana: '' }));
+const puente = vi.hoisted(() => ({ db: undefined as unknown, ana: '', falta: {} as object }));
 vi.mock('@/db', () => ({
   get db() {
     return puente.db;
@@ -26,7 +26,7 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
   useSearchParams: () => new URLSearchParams(),
 }));
-const alumna = () => ({ id: puente.ana, name: 'Ana', lastName: 'Ruiz' });
+const alumna = () => ({ id: puente.ana, name: 'Ana', lastName: 'Ruiz', ...puente.falta });
 vi.mock('@/lib/alumna/session', () => ({ requireAlumna: async () => alumna(), getAlumna: async () => alumna() }));
 vi.mock('@/lib/alumna/escribenos', () => ({ loadEscribenos: async () => ({ topics: [{ id: 'paquete', whatsappUrl: 'https://wa.me/5219981234567' }] }) }));
 vi.mock('@/lib/compra/encender', () => ({ cobrarEnLineaActivo: async () => true }));
@@ -58,6 +58,7 @@ let manana: string;
 beforeEach(async () => {
   db = await createTestDb();
   puente.db = db;
+  puente.falta = {};
   studio = await makeStudio(db);
   puente.ana = await makeStudent(db, 'Ana');
   now = new Date();
@@ -138,6 +139,16 @@ describe('El título de la pestaña', () => {
     await pagarCompraDePrueba(db, c, now);
     expect(await titulo(c.saleId)).toBe('Pago listo');
     expect(await titulo((await conReserva()).saleId)).toBe('Reserva confirmada');
+  });
+  it('le falta un paso de la primera vez o aceptar los textos: «Pago», sin leer la compra (la página la va a mandar a otro lado)', async () => {
+    const c = await compraDePrueba(db, { studentId: puente.ana, now });
+    await pagarCompraDePrueba(db, c, now);
+    for (const falta of [{ firstTime: { key: 'conocete' } }, { textosPendientes: true }]) {
+      puente.falta = falta;
+      expect(await titulo(c.saleId)).toBe('Pago');
+    }
+    puente.falta = {};
+    expect(await titulo(c.saleId)).toBe('Pago listo');
   });
   it('sin entregar: la etiqueta de su pantalla', async () => {
     await grantPackage(db, SISTEMA, { studentId: puente.ana, typeKey: 'muestra' }, now);

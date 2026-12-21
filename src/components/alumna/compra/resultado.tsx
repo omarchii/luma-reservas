@@ -85,7 +85,8 @@ export function Resultado({ compra, escribirUrl, datos }: ResultadoProps) {
   const despues = v.claseDespues === 'tomar_mi_lugar' && !datos.ofertaId ? 'elegir_otra' : v.claseDespues;
   const t = textosDeEstado(e, { precioCents: compra.totalCents, clases: compra.paquete.classes, motivoRechazo: null, claseDespues: despues, hora: clase?.time ?? null, tarda: false })!;
   // «Ya tienes tus 12 clases.» solo se dibujó con varias clases: con una o con el Ilimitado, el otro título de esta pantalla.
-  const titulo = t.titulo ?? PAGO_LISTO.pasoTitulo;
+  // También sin su paquete (lo anuló el estudio con la venta en pie): esas clases ya no las tiene.
+  const titulo = (datos.boleto ? t.titulo : null) ?? PAGO_LISTO.pasoTitulo;
   const sinEntregar = e === 'pagada_sin_entregar';
   const pendiente = e === 'pagada_clase_pendiente';
   // Su clase, solo si todavía la puede tomar (spec 3b §4).

@@ -5,10 +5,18 @@ const m = vi.hoisted(() => ({ refresh: vi.fn(), reservar: vi.fn(), tomar: vi.fn(
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: m.refresh }) }));
 vi.mock('@/app/alumna/_acciones/compra-resultado', () => ({ reservarDeCompraAccion: m.reservar, tomarLugarDeCompraAccion: m.tomar }));
 
+vi.mock('@/app/alumna/_acciones/avisos', () => ({ pushKeyAction: vi.fn(), removeDeviceAction: vi.fn(), saveDeviceAction: vi.fn() }));
+vi.mock('@/lib/use-desktop', () => ({ useDesktop: () => true }));
+vi.mock('@/components/alumna/reservar/pon-luma', () => ({ useInstallDevice: () => null, PonLumaSheet: () => null }));
+vi.mock('@/components/alumna/reservar/te-recordamos', () => ({ TeRecordamos: () => null }));
+
 import { AccionClase } from '@/components/alumna/compra/resultado-clase';
+import { ReservaHecha } from '@/components/alumna/reservar/hecha';
+import { SIN_CLASE_AL_TOMAR } from '@/lib/alumna/espera-textos';
+import type { Hecha } from '@/lib/alumna/hecha';
 import type { VistaCompra } from '@/lib/compra/estado';
 import type { ClaseDelResultado } from '@/lib/compra/resultado';
-import { SESSION_CLOSED } from '@/lib/messages';
+import { ACEPTA_LOS_TEXTOS, COMPLETA_TUS_DATOS, SESSION_CLOSED } from '@/lib/messages';
 import { buscar, montar } from './helpers/ganchos';
 
 /* Lo que hace el botón de su clase al tocarlo (T4b): la espera, la sesión cerrada, «Atrás» y a dónde va el foco. */
@@ -113,16 +121,41 @@ describe('Tocar el botón de su clase', () => {
     p.quitar();
   });
 
-  it('se acabó el tiempo, pero al releer su clase tiene lugar: se puede reservar', async () => {
+  it('se acabó el tiempo, pero al releer su clase tiene lugar: el botón de reservar, sin el aviso que lo contradice', async () => {
     const p = tomar();
     m.tomar.mockImplementation(async () => {
       p.pon({ despues: 'reservar', ofertaId: null });
       return { ok: true, data: { kind: 'tiempo' } };
     });
     await p.tocar();
-    expect(p.aviso()).toBe('Se acabó el tiempo.');
+    expect(p.aviso()).toBeNull();
     expect(String(p.boton()!.props.children).replace(/\u00a0/g, ' ')).toBe('Reservar la de las 10:00 AM');
     p.quitar();
+  });
+
+  it('ya no tenía clase disponible: el aviso se queda y el botón no vuelve, aunque su clase tenga lugar (volvería a fallar)', async () => {
+    const p = tomar();
+    m.tomar.mockImplementation(async () => {
+      p.pon({ despues: 'reservar', ofertaId: null });
+      return { ok: true, data: { kind: 'sin_clase', text: SIN_CLASE_AL_TOMAR } };
+    });
+    await p.tocar();
+    expect(p.aviso()).toBe(SIN_CLASE_AL_TOMAR);
+    expect(p.boton()).toBeNull();
+    expect(p.foco).toHaveBeenCalledTimes(1);
+    p.quitar();
+  });
+
+  it('le faltan sus datos o aceptar los textos: también recarga la página entera', async () => {
+    for (const message of [COMPLETA_TUS_DATOS, ACEPTA_LOS_TEXTOS]) {
+      ventana.location.reload.mockClear();
+      m.reservar.mockResolvedValue({ ok: false, message });
+      const p = reservar();
+      await p.tocar();
+      expect(ventana.location.reload, message).toHaveBeenCalledTimes(1);
+      expect(m.refresh).not.toHaveBeenCalled();
+      p.quitar();
+    }
   });
 
   it('el servidor quita el botón al releer (ya no hay lugar): el foco también pasa a la liga', async () => {
@@ -158,5 +191,21 @@ describe('Tocar el botón de su clase', () => {
     expect(ventana.location.reload).toHaveBeenCalledTimes(1);
     p.quitar();
     expect(escuchas.has('pageshow')).toBe(false);
+  });
+});
+
+describe('«Atrás» hacia la Reserva hecha', () => {
+  const hecha = { classId: 'c1', date: '2026-11-30', first: false, frase: '' } as unknown as Hecha;
+  const abre = (recibo?: { renglon: string; frase: string }) => montar(() => ReservaHecha({ hecha, name: 'Ana', icono: '/i.png', recibo }));
+  it('en la compra (con su recibo) se carga de nuevo: la ventana ya se había cerrado y quedaría el horario suelto', () => {
+    const p = abre({ renglon: 'r', frase: 'f' });
+    escuchas.get('pageshow')!({ persisted: true });
+    expect(ventana.location.reload).toHaveBeenCalledTimes(1);
+    p.quitar();
+  });
+  it('en `/clase/<id>/hecha`, como siempre', () => {
+    const p = abre();
+    expect(escuchas.has('pageshow')).toBe(false);
+    p.quitar();
   });
 });

@@ -3,8 +3,7 @@
 import { Ticket } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState } from 'react';
-import { tomarLugarDeCompraAccion } from '@/app/alumna/_acciones/compra-resultado';
-import { reservarDeCompraAccion } from '@/app/alumna/_acciones/compra-resultado';
+import { reservarDeCompraAccion, tomarLugarDeCompraAccion } from '@/app/alumna/_acciones/compra-resultado';
 import { AButton } from '@/components/alumna/button';
 import { AButtonError } from '@/components/alumna/button-error';
 import { CoachAvatar } from '@/components/alumna/coach-avatar';
@@ -20,9 +19,10 @@ import { ERROR_TOMAR, FUERA_DE_USO, TITULO_TIEMPO } from '@/lib/alumna/espera-te
 import type { ReservarResult } from '@/lib/alumna/reservar';
 import type { VistaCompra } from '@/lib/compra/estado';
 import type { ClaseDelResultado } from '@/lib/compra/resultado';
-import { SESSION_CLOSED } from '@/lib/messages';
+import { ACEPTA_LOS_TEXTOS, COMPLETA_TUS_DATOS, SESSION_CLOSED } from '@/lib/messages';
 import { cn } from '@/lib/utils';
 import { salirDeCompra, sinRedEsNull } from './ir-a-compra';
+import { useRecargarAlVolver } from './use-recargar-al-volver';
 
 /*
  * La clase que quedó pendiente al pagar (O4: «Su clase quedó pendiente»): su tarjeta (`.go-cl`) y lo que puede hacer con
@@ -51,13 +51,15 @@ export function TarjetaClase({ clase, guardadaHasta }: { clase: ClaseDelResultad
 }
 
 /**
- * Lo que sigue tras la acción. `ir`: a su Reserva hecha. `recargar`: se cerró la sesión; se carga la página entera, que lleva a
- * Entrar (con el router se iría con la CSP de la compra, R2). `error`: bajo el botón, que sigue ahí. `cerro`: ya no hay lugar
- * que tomar; el renglón toma el lugar del botón y queda «Elegir otra clase». `releer`: algo cambió y la página se vuelve a leer.
+ * Lo que sigue tras la acción. `ir`: a su Reserva hecha. `recargar`: se cerró la sesión, o le falta un paso (sus datos, los
+ * textos); se carga la página entera, que la lleva a donde toca (con el router se iría con la CSP de la compra, R2). `error`: bajo el botón, que sigue ahí. `cerro`: ya no hay lugar
+ * que tomar; el renglón toma el lugar del botón y queda «Elegir otra clase»; `definitivo`,
+ * aunque al releer su clase tenga lugar (no tiene clase disponible para ese día: volvería a fallar). `releer`: algo cambió y la página se vuelve a leer.
  */
-export type Sigue = { ir?: string; recargar?: true; error?: string; cerro?: string; releer?: boolean };
+export type Sigue = { ir?: string; recargar?: true; error?: string; cerro?: string; definitivo?: true; releer?: boolean };
 
-const falloLaAccion = (mensaje: string): Sigue => (mensaje === SESSION_CLOSED ? { recargar: true } : { error: mensaje, releer: true });
+const LLEVAN_A_OTRA: readonly string[] = [SESSION_CLOSED, COMPLETA_TUS_DATOS, ACEPTA_LOS_TEXTOS];
+const falloLaAccion = (mensaje: string): Sigue => (LLEVAN_A_OTRA.includes(mensaje) ? { recargar: true } : { error: mensaje, releer: true });
 
 export function trasReservar(r: ActionResult<ReservarResult> | null): Sigue {
   if (r === null) return { error: ALUMNA_NETWORK_ERROR, releer: false };
@@ -74,7 +76,7 @@ export function trasTomar(r: ActionResult<TomarResult> | null): Sigue {
     case 'hecha':
       return { ir: `/clase/${r.data.classId}/hecha` };
     case 'sin_clase':
-      return { cerro: r.data.text, releer: true };
+      return { cerro: r.data.text, definitivo: true, releer: true };
     case 'fuera_de_uso':
       return { cerro: FUERA_DE_USO, releer: true };
     case 'tiempo':
@@ -90,8 +92,9 @@ export function AccionClase({ despues, clase, ofertaId }: { despues: VistaCompra
   const liga = useRef<HTMLAnchorElement>(null);
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // `en`: lo que ofrecía el botón que ya no sirve. Si al releer el servidor ofrece otra cosa, el suyo sí sale.
-  const [cerro, setCerro] = useState<{ texto: string; en: VistaCompra['claseDespues'] } | null>(null);
+  // `en`: lo que ofrecía el botón que ya no sirve. Si al releer el servidor ofrece otra cosa, sale su botón y el aviso se va
+  // (se contradirían), salvo que sea `definitivo`.
+  const [cerro, setCerro] = useState<{ texto: string; definitivo: boolean; en: VistaCompra['claseDespues'] } | null>(null);
   const t = despues ? claseDespuesTextos(despues, clase?.time ?? null) : null;
   const pide =
     despues === 'reservar' && clase
@@ -99,7 +102,7 @@ export function AccionClase({ despues, clase, ofertaId }: { despues: VistaCompra
       : despues === 'tomar_mi_lugar' && ofertaId
         ? async () => trasTomar(await sinRedEsNull(tomarLugarDeCompraAccion({ entryId: ofertaId })))
         : null;
-  const boton = pide && !(cerro && cerro.en === despues) ? (t?.boton ?? null) : null;
+  const boton = pide && !(cerro && (cerro.definitivo || cerro.en === despues)) ? (t?.boton ?? null) : null;
 
   // Si el botón se va (se cerró aquí o lo quitó el servidor al releer) y con él el foco, pasa a «Elegir otra clase».
   const habia = useRef(false);
@@ -108,15 +111,8 @@ export function AccionClase({ despues, clase, ofertaId }: { despues: VistaCompra
     if (habia.current && !hay && (document.activeElement === null || document.activeElement === document.body)) liga.current?.focus();
     habia.current = hay;
   }, [hay]);
-  // Al salir se queda ocupado: si con «Atrás» el navegador devuelve esta página tal cual (bfcache), se carga de nuevo (como
-  // `elige-paquete.tsx`).
-  useEffect(() => {
-    const alVolver = (e: PageTransitionEvent) => {
-      if (e.persisted) window.location.reload();
-    };
-    window.addEventListener('pageshow', alVolver);
-    return () => window.removeEventListener('pageshow', alVolver);
-  }, []);
+  // Al salir se queda ocupado: con «Atrás» se carga de nuevo.
+  useRecargarAlVolver();
   if (!t) return null;
 
   async function tocar() {
@@ -129,12 +125,12 @@ export function AccionClase({ despues, clase, ofertaId }: { despues: VistaCompra
     if (s.ir) return salirDeCompra(s.ir);
     if (s.recargar) return window.location.reload();
     setOcupado(false);
-    setCerro(s.cerro ? { texto: s.cerro, en: despues } : null);
+    setCerro(s.cerro ? { texto: s.cerro, definitivo: s.definitivo === true, en: despues } : null);
     setError(s.error ?? null);
     if (s.releer) router.refresh();
   }
 
-  const falla = cerro?.texto ?? error;
+  const falla = (boton ? null : cerro?.texto) ?? error;
   return (
     <>
       {boton ? (

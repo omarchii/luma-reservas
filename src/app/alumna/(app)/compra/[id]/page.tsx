@@ -73,10 +73,14 @@ const marcaDe = (busqueda: Record<string, string | string[] | undefined>) => new
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 
-/** El título de la pestaña: «Pago», y ya pagada, la etiqueta de su pantalla. */
+/**
+ * El título de la pestaña: «Pago», y ya pagada, la etiqueta de su pantalla. Si `requireAlumna` la va a mandar a otro lado, no
+ * lee la compra: pediría la pieza a la pasarela para nada.
+ */
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const alumna = await getAlumna();
-  const estado = alumna ? (await leeCompra(alumna.id, (await params).id, marcaDe(await searchParams))).compra?.vista.estado : undefined;
+  const sigue = alumna && !alumna.firstTime && !alumna.textosPendientes;
+  const estado = sigue ? (await leeCompra(alumna.id, (await params).id, marcaDe(await searchParams))).compra?.vista.estado : undefined;
   if (estado === 'pagada_con_reserva') return { title: 'Reserva confirmada' };
   if (estado === 'pagada_sin_entregar') return { title: PAGO_LISTO.entrega.etiqueta };
   return { title: estado?.startsWith('pagada_') ? PAGO_LISTO.etiqueta : 'Pago' };

@@ -144,8 +144,13 @@ describe('Pago listo (O4)', () => {
     expect(h).toContain('[&amp;_small]:ml-1 [&amp;_small]:tracking-[.06em]');
   });
 
-  it('sin el paquete de esta compra: sin boleto cargado', () => {
-    expect(conCargado(pinta(compra({}), { datos: { ...DATOS, boleto: null } }))).toBe(false);
+  it('su paquete se anuló y la venta sigue en pie: sin boleto cargado y sin decir que tiene sus clases', () => {
+    for (const v of [{}, { estado: 'pagada_clase_pendiente', claseDespues: 'elegir_otra' }] as const) {
+      const h = pinta(compra(v), { datos: { ...DATOS, boleto: null } });
+      expect(conCargado(h)).toBe(false);
+      expect(texto(h)).toContain('Tu pago sí pasó.');
+      expect(texto(h)).not.toContain('Ya tienes tus');
+    }
   });
 
   it('perdió el lugar: «Tu pago sí pasó.», «Tu lugar ya no estaba.» y «Elegir otra hora» en su día', () => {
@@ -211,7 +216,7 @@ describe('lo que sigue tras reservar o tomar su lugar', () => {
   it('tomar: hecha; el tiempo se acabó, sin clase y fuera de uso lo dicen y releen (la acción ya no pinta); error y sin internet', () => {
     expect(trasTomar({ ok: true, data: { kind: 'hecha', classId: CLASE, reformerNumber: 3 } })).toEqual({ ir: `/clase/${CLASE}/hecha` });
     expect(trasTomar({ ok: true, data: { kind: 'tiempo' } })).toEqual({ cerro: 'Se acabó el tiempo.', releer: true });
-    expect(trasTomar({ ok: true, data: { kind: 'sin_clase', text: SIN_CLASE_AL_TOMAR } })).toEqual({ cerro: SIN_CLASE_AL_TOMAR, releer: true });
+    expect(trasTomar({ ok: true, data: { kind: 'sin_clase', text: SIN_CLASE_AL_TOMAR } })).toEqual({ cerro: SIN_CLASE_AL_TOMAR, definitivo: true, releer: true });
     expect(trasTomar({ ok: true, data: { kind: 'fuera_de_uso' } })).toEqual({ cerro: FUERA_DE_USO, releer: true });
     expect(trasTomar({ ok: false, message: 'Ya no estás en esa lista.' })).toEqual({ error: 'Ya no estás en esa lista.', releer: true });
     expect(trasTomar(null)).toEqual({ error: ERROR_TOMAR, releer: false });
