@@ -159,10 +159,7 @@ describe('la escena de la compra', () => {
     expect(recibos16.map((x) => [x.kind, studioTime(x.issuedAt)]).sort()).toEqual([['devolucion', '10:15'], ['pago', '18:40']]);
   });
 
-  // `recibosDeAlumna` pone «Vencido» antes que «Terminado» (src/lib/compra/recibos.ts, el orden de `estado`): la de 8 clases
-  // del 1 oct, 8 de 8 y vencida, sale «Vencido» y el dibujo dice «Terminado». Lo arregla quien lleva los recibos; entonces
-  // esta prueba falla y se le quita el `.fails`.
-  it.fails('«varias»: la de 8 clases del 1 oct, 8 de 8, dice «Terminado» aunque ya venció (como el dibujo)', async () => {
+  it('«varias»: la de 8 clases del 1 oct, 8 de 8, dice «Terminado» aunque ya venció (como el dibujo)', async () => {
     const lista = await recibosDeAlumna(db, datos.cuentas.recibos.studentId, LEER);
     expect(lista[2]).toMatchObject({ paquete: '8 clases', estado: 'terminado', quedanClases: 0 });
   });

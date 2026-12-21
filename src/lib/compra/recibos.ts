@@ -134,10 +134,10 @@ export async function recibosDeAlumna(db: DbOrTx, studentId: string, now: Date):
           ? linea?.deliveryIssue
             ? 'sin_entregar'
             : 'anulado'
-          : pkg.expiresOn < hoy
-            ? 'vencido'
-            : pkg.classes !== null && pkg.balance <= 0
-              ? 'terminado'
+          : pkg.classes !== null && pkg.balance <= 0
+            ? 'terminado' // «Terminado» gana a «Vencido»: sin clases por usar, ya no importa que haya vencido
+            : pkg.expiresOn < hoy
+              ? 'vencido'
               : enFila(pkg, hoy)
                 ? 'en_espera'
                 : 'vigente';
