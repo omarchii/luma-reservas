@@ -362,7 +362,7 @@ En fila siempre: el navegador del mismo worktree (las fotos `zz` de una tanda en
 
 ## Decisiones del usuario en la sesión 5 (2026-12-21) · mandan sobre lo de arriba
 
-**R24 · Título de «Pago listo» con Ilimitado o una clase:** «Ya tienes tu plan ilimitado.» y «Ya tienes tu clase.», con la misma forma del título aprobado. «Tu pago sí pasó.» queda solo donde no hay paquete en pie que nombrar.
+**R24 · Título de «Pago listo» con Ilimitado o una clase:** «Ya tienes tu plan ilimitado.» y «Ya tienes tu clase.», con la misma forma del título aprobado. «Tu pago sí pasó.» queda donde el dibujo lo trae (perdió el lugar) y donde no hay paquete en pie que nombrar.
 **R25 · Compra vieja abierta desde un aviso:** si el paquete de esa compra ya se acabó o venció, la página lleva a su recibo (`/cuenta/pagos/<saleId>`), sin pantalla nueva.
 **R26 · Pagó y el estudio canceló o movió su clase:** en «Pago listo», en el lugar del renglón de apoyo, «El estudio canceló esa clase.» o «Esa clase cambió de hora.».
 **R27 · Salida en «Pagando…»:** a los 30 s vuelven «Regresar» y la ✕ (cambia la decisión 9 de DIBUJO-o en esto).
