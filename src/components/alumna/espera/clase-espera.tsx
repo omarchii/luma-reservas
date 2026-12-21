@@ -199,7 +199,12 @@ export function EsperaRail(props: Props) {
   const p = usePartes(props, coach, true, '-mt-1');
   // Como Elegir lugar: al abrir (o al pasar de una pantalla a otra), el foco va al título.
   const titulo = useRef<HTMLHeadingElement>(null);
-  useEffect(() => titulo.current?.focus(), [props.pantalla, props.momento]);
+  const conCobro = !!clase.comprar;
+  useEffect(() => {
+    // Con «Se acabó el tiempo.» encima (N5 de la compra) la columna cambia debajo: el foco se queda en la ventana.
+    if (conCobro && document.querySelector('[role="dialog"]')) return;
+    titulo.current?.focus();
+  }, [props.pantalla, props.momento, conCobro]);
   return (
     // Con el botón apagado la columna se aprieta (`.pc-rail:has(.ap-r)`): 16 px entre piezas, como Elegir lugar.
     <div className="flex flex-col gap-6 has-[.ap-r]:gap-4">

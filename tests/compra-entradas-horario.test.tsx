@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('react', async (o) => ({ ...(await o<typeof import('react')>()), ...(await import('./helpers/ganchos')).ganchos, useTransition: () => [false, (f: () => void) => f()] }));
+vi.mock('react', async (o) => ({ ...(await o<typeof import('react')>()), ...(await import('./helpers/ganchos')).ganchos, useId: () => 'id', useTransition: () => [false, (f: () => void) => f()] }));
 const m = vi.hoisted(() => ({ ofertaALaVista: (_si: boolean) => {} }));
 vi.mock('next/navigation', () => {
   const router = { refresh: vi.fn(), push: vi.fn() };
@@ -20,11 +20,13 @@ vi.mock('@/components/alumna/espera/oferta-aviso', async (o) => {
 });
 
 import { ApartadoAcabo, ApartadoFlota } from '@/components/alumna/compra/apartado-horario';
+import { EsperaRail } from '@/components/alumna/espera/clase-espera';
 import { Flota } from '@/components/alumna/espera/oferta-aviso';
 import { useReservar } from '@/components/alumna/reservar/lugar-panel';
 import type { Clase } from '@/lib/alumna/clase';
+import type { Espera } from '@/lib/alumna/espera';
 import type { MiLugarEnPago } from '@/lib/compra/lugar';
-import { buscar, montar, type Elemento } from './helpers/ganchos';
+import { buscar, ganchos, montar, type Elemento } from './helpers/ganchos';
 
 /* N5 de la compra (T8c), en el horario: volver con «Atrás» desde la compra y el aviso chico junto al de la oferta. */
 
@@ -92,5 +94,31 @@ describe('El aviso de su lugar apartado y el de la oferta van en el mismo sitio'
     await vi.advanceTimersByTimeAsync(0);
     expect(p.sale()).toBe(false);
     p.quitar();
+  });
+});
+
+describe('«Se acabó el tiempo.» encima de la columna de la lista de espera', () => {
+  /** La clase se llenó: la columna pasa a la lista de espera debajo de la ventana. */
+  const cambia = async (comprar: boolean, conVentana: boolean) => {
+    const clase = { ...CLASE, date: '2026-11-30', time: '10:00', duration: 50, coach: { short: 'Cami' }, day: { eyebrowDia: 'HOY · LUNES 30', tag: 'HOY' }, ...(comprar && { comprar: { activo: true } }) } as unknown as Clase;
+    const focus = vi.fn();
+    vi.stubGlobal('document', { querySelector: (q: string) => (conVentana && q.includes('dialog') ? {} : null), getElementById: () => null, addEventListener: vi.fn(), removeEventListener: vi.fn() });
+    let ponMomento!: (x: string) => void;
+    const c = montar(() => {
+      const [momento, pon] = ganchos.useState<string>('nada');
+      ponMomento = pon;
+      return EsperaRail({ espera: { entryId: null, otras: [], esperando: 0 } as unknown as Espera, clase, pantalla: 'llena', momento: momento as never });
+    });
+    const titulo = buscar(c.arbol, (e) => e.type === 'h2')!;
+    (titulo.props.ref as { current: unknown }).current = { focus };
+    ponMomento('otro');
+    await vi.advanceTimersByTimeAsync(0);
+    c.quitar();
+    return focus.mock.calls.length;
+  };
+  it('el foco se queda en la ventana; sin ella, va al título; con el cobro apagado, como siempre', async () => {
+    expect(await cambia(true, true)).toBe(0);
+    expect(await cambia(true, false)).toBe(1);
+    expect(await cambia(false, true)).toBe(1);
   });
 });
