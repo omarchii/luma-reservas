@@ -1,9 +1,10 @@
 import { eq, inArray, sql } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { gatewayEvent, studentPackage } from '@/db/schema';
+import { gatewayEvent, studentNotification, studentPackage } from '@/db/schema';
 import type * as Conductores from '@/lib/pagos/conductores';
 import { aplicarConsulta, recibirAviso } from '@/lib/pagos/aviso';
-import { at, makeStudent, makeStudio } from '../helpers/booking';
+import { at, makeClass, makeStudent, makeStudio, type Studio } from '../helpers/booking';
+import { compraDePrueba, pagarCompraDePrueba } from '../helpers/compra';
 import { avisoDe, cobroEs } from '../helpers/avisos';
 import { ventaAbiertaDePrueba } from '../helpers/dinero';
 import { nuevoConductorFalso } from '../helpers/pagos-falso';
@@ -15,9 +16,10 @@ const h = vi.hoisted(() => ({ conductor: null as unknown }));
 vi.mock('@/lib/pagos/conductores', async (importOriginal) => ({ ...(await importOriginal<typeof Conductores>()), conductorDe: vi.fn(() => h.conductor) }));
 
 let ctx: Awaited<ReturnType<typeof startRealPostgres>>;
+let studio: Studio;
 beforeAll(async () => {
   ctx = await startRealPostgres();
-  await makeStudio(ctx.db);
+  studio = await makeStudio(ctx.db);
 });
 afterEach(async () => ctx.closeExtras());
 afterAll(async () => ctx?.stop());
@@ -71,5 +73,19 @@ describe('la consulta del reloj y el aviso del mismo pago a la vez', () => {
     const res = await ctx.db.select({ result: gatewayEvent.result }).from(gatewayEvent).where(inArray(gatewayEvent.eventId, ['ev-c3', `consulta:${v.paymentId}`]));
     expect(res.map((g) => g.result).sort()).toEqual(['aplicado', 'ignorado']);
     expect(await ctx.db.select().from(studentPackage).where(eq(studentPackage.studentId, ana))).toHaveLength(1);
+  });
+});
+
+describe('dos avisos del mismo cobro a la vez, con la clase reservada (R21)', () => {
+  it('queda un solo «Reserva confirmada» y una sola reserva', async () => {
+    const ana = await makeStudent(ctx.db, 'Ana');
+    const clase = await makeClass(ctx.db, studio, '2026-11-24', '08:00');
+    const c = await compraDePrueba(ctx.db, { studentId: ana, classId: clase, reformerId: studio.reformers[2].id, now: NOW });
+    const pagar = () => pagarCompraDePrueba(ctx.newDb(), c, at('2026-11-23', '10:01'), at('2026-11-23', '10:01'));
+    const r = await overlap(holdStudent(ana), [pagar, pagar]);
+    expect(r.map(reason)).toEqual([null, null]);
+    expect(r.map((x) => (x.status === 'fulfilled' ? x.value.result : 'error')).sort()).toEqual(['aplicado', 'ignorado']);
+    const avisos = await ctx.db.select({ kind: studentNotification.kind }).from(studentNotification).where(eq(studentNotification.studentId, ana));
+    expect(avisos).toEqual([{ kind: 'reserva_hecha' }]);
   });
 });

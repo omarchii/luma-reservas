@@ -44,7 +44,8 @@ function sinReservaPorGuarda(motivo: string, ids: { saleId: string; holdId: stri
  * paquete ya entregado. Va con la clase de la venta ya bloqueada por quien la llama y luego la alumna (spec 3 §9): aquí se
  * vuelve a pedir la clase (el mismo candado, no espera), y `usarLugarTx` y `cerrarLugarTx` también. Es lo mismo que
  * `bookTx`, sin sus candados y sin contar su propio lugar como ocupado; no manda «Reservaste» (contrato N1, 13): lo
- * manda `avisarCompraTx` junto a «Tu pago quedó» (H6, T7b). Si reserva, cierra sus entradas de la lista de espera de esa clase (§6.4). Si ya tenía reserva en esa clase (la hizo
+ * manda `avisarCompraTx`: «Reserva confirmada» siempre que reserva (sola si se confirmó a tiempo, con «Tu pago quedó» si fue
+ * tarde; R21 y R23, T7b). Si reserva, cierra sus entradas de la lista de espera de esa clase (§6.4). Si ya tenía reserva en esa clase (la hizo
  * recepción mientras pagaba), es `ya_tenia` aunque la clase ya no esté abierta (revisión de N1, hallazgo 2). Las guardas de
  * programa no deshacen la entrega (decisión 12): la reserva va en un punto de guardado.
  *
@@ -215,7 +216,7 @@ export async function avisarCompraTx(tx: Tx, a: { studentId: string; saleId: str
     case 'reserva_hecha':
       return a.bookingId ? avisarReservaTx(tx, a.studentId, a.bookingId) : false;
   }
-  // Con la reserva, «Tu pago quedó» lleva la hora real de la base (`clock_timestamp()`) y «Reserva confirmada», la del inicio
+  // Si salen los dos (confirmada tarde), «Tu pago quedó» lleva la hora real de la base (`clock_timestamp()`) y «Reserva confirmada», la del inicio
   // de la transacción: la primera es siempre posterior, y la bandeja (`createdAt desc, id desc`) la pone arriba sin
   // depender del id, que es aleatorio.
   const puesto = await notifyStudent(tx, a.studentId, n, { horaReal: a.cual === 'compra_lista' && !!a.bookingId });

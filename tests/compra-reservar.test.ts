@@ -397,6 +397,8 @@ describe('cuál aviso va (spec 3b, §6.7)', () => {
   const ok = { reservada: true, bookingId: 'b' } as const;
   it.each([
     ['entregada y reservada a tiempo: solo «Reserva confirmada»', { ...base, reserva: ok }, min(1), 'reserva_hecha'],
+    ['confirmada justo a los 2 minutos (el límite no cuenta como tarde)', { ...base, reserva: ok }, new Date(NOW.getTime() + LISTA_TARDE_MS), 'reserva_hecha'],
+    ['ya tenía su reserva (la hizo recepción), a tiempo: sin aviso propio', { ...base, reserva: { reservada: false, porque: 'ya_tenia', perdioLugar: false } }, min(1), null],
     ['confirmada más de 2 minutos después', { ...base, reserva: ok }, new Date(NOW.getTime() + LISTA_TARDE_MS + 1), 'compra_lista'],
     ['con la venta ya cerrada', { ...base, ventaCerrada: true, reserva: ok }, min(1), 'compra_lista'],
     ['perdió el lugar', { ...base, reserva: { reservada: false, porque: 'sin_lugar', perdioLugar: true } }, min(1), 'compra_sin_lugar'],
@@ -460,6 +462,28 @@ describe('los avisos de la compra (spec 3b §6.7, T7b)', () => {
     expect(await avisos()).toMatchObject([{ kind: 'reserva_hecha', title: 'Reserva confirmada', dedupeKey: `reserva:${b.id}` }]);
     expect(await pagar(c, min(3), min(5))).toMatchObject({ result: 'ignorado' });
     expect(await avisos()).toHaveLength(1);
+  });
+
+  it('«Reserva confirmada» sola (`reserva_hecha`): no avisa sin su reserva, con la reserva cancelada ni con la de otra alumna; y una sola vez', async () => {
+    const c = await compraDePrueba(db, { studentId: ana, classId: clase, reformerId: r3(), now: NOW });
+    await pagar(c, min(3), min(4));
+    const [b] = await db.select({ id: booking.id }).from(booking).where(eq(booking.studentId, ana));
+    await db.delete(studentNotification); // solo para probar `avisarCompraTx` limpio
+    const avisar = (studentId: string, bookingId?: string) =>
+      inBookingTx(db, (tx) => avisarCompraTx(tx, { studentId, saleId: c.saleId, cual: 'reserva_hecha', ...(bookingId ? { bookingId } : {}) }));
+    expect(await avisar(ana)).toBe(false); // sin su reserva
+    await db.update(booking).set({ status: 'cancelada' }).where(eq(booking.id, b.id));
+    expect(await avisar(ana, b.id)).toBe(false); // la reserva se canceló
+    await db.update(booking).set({ status: 'reservada' }).where(eq(booking.id, b.id));
+    const bea = await makeStudent(db, 'Bea');
+    const pkg = await grantPackage(db, SISTEMA, { studentId: bea, typeKey: '12' }, NOW);
+    const [deBea] = await db.insert(booking).values({ studentId: bea, classId: clase, reformerId: studio.reformers[3].id, packageId: pkg, createdAt: min(11), updatedAt: min(11) }).returning({ id: booking.id });
+    expect(await avisar(ana, deBea.id)).toBe(false); // la reserva es de otra alumna
+    expect(await avisar(bea, b.id)).toBe(false); // la venta es de otra alumna
+    expect(await avisos()).toEqual([]);
+    expect(await avisar(ana, b.id)).toBe(true);
+    expect(await avisar(ana, b.id)).toBe(false);
+    expect((await avisos()).map((a) => a.kind)).toEqual(['reserva_hecha']);
   });
 
   it('pagó a tiempo y su lugar ya no estaba: «Tu pago sí pasó · Tu lugar ya no estaba», a su compra y sin «Reserva confirmada»', async () => {
