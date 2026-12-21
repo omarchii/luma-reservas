@@ -46,7 +46,8 @@ async function entrar(browser: Browser, info: TestInfo, correo: string): Promise
 }
 
 const resultado = (page: Page, estado: string) => page.locator(`[data-resultado-compra="${estado}"]`);
-const teEsperamos = (page: Page) => page.getByRole('heading', { level: 1, name: /^Te esperamos, / }).filter({ visible: true });
+// En celular es el título de la página (h1); en computadora, el de su ventana (h2): lo mismo, «Te esperamos, Sofía.».
+const teEsperamos = (page: Page) => page.getByRole('heading', { name: /^Te esperamos, / }).filter({ visible: true });
 
 /** Toca algo que debe cambiar de página con carga completa: la página nueva llega como documento, no por el router. */
 async function conCargaCompleta(page: Page, ruta: string, toca: () => Promise<void>) {
