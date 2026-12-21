@@ -168,25 +168,21 @@ export const LUGAR_APARTADO = {
   /** Su clase en la lista del día, con el reloj. */
   enClase: 'Tu lugar apartado',
   verlo: 'Verlo',
-  /** `hora`: «10:00». */
-  verloAria: (hora: string) => `Ver tu lugar apartado de ${laHora(hora)}`,
   /** Celular: la tarjeta entera se toca; a su nombre de siempre se le suma esto. */
   claseAria: (nombre: string) => `${nombre}, tu lugar está apartado`,
   /** Elegir lugar de esa clase: celular y tableta (con punto) y computadora (sin él, como «Elige tu lugar»). */
   titulo: t('Tu lugar está', 'apartado.'),
   tituloPc: t('Tu lugar está', 'apartado'),
-  aria: 'Tu lugar está apartado',
   apartaste: (n: number): ConFuerte => ({ antes: 'Apartaste el ', fuerte: `reformer ${n}` }),
   cambias: (n: number): ConFuerte => ({ antes: 'Cambias al ', fuerte: `reformer ${n}` }),
   seguir: 'Seguir con mi compra',
   seguirConLugar: (n: number) => `Seguir con el lugar ${n}`,
-  /** En el salón: el suyo y, si marca otro, ese. */
+  /** En el salón, el suyo. */
   tuyo: 'Tuyo',
-  nuevo: 'Nuevo',
   /** El aviso que flota al acabarse el tiempo, una frase por renglón. */
   acabo: ['Se acabó el tiempo.', 'Tu lugar quedó libre.'],
   /** Con Elegir lugar abierta: la hoja de la lista de espera, con ✕ y «Seguir con mi compra». */
-  hojaAcabo: { titulo: TITULO_TIEMPO, apoyo: 'Tu lugar quedó libre.', aria: 'Se acabó el tiempo' },
+  hojaAcabo: { titulo: TITULO_TIEMPO, apoyo: 'Tu lugar quedó libre.' },
 } as const;
 
 /* ============================== O1 a O3 · Pago ============================== */

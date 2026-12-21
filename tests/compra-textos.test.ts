@@ -254,15 +254,14 @@ describe('Sin clases (N3)', () => {
     expect(SIN_CLASES.titulo.vencio).toEqual({ antes: 'Tu paquete', enfasis: 'venció.' });
     expect(SIN_CLASES.termino(8)).toBe(`Tu paquete de 8 clases se${NB}terminó.`);
     expect(SIN_CLASES.vencio(8, '2026-11-28')).toBe(`Tu paquete de 8 clases venció el 28${NB}de${NB}noviembre.`);
-    for (const n of [1, null]) {
-      expect(SIN_CLASES.termino(n)).toBeNull();
-      expect(SIN_CLASES.vencio(n, '2026-11-28')).toBeNull();
-    }
+    // Sin número de clases (R32): el Ilimitado y la clase suelta vencidos; la suelta ya tomada, sin renglón.
+    expect(SIN_CLASES.vencio(null, '2026-11-28')).toBe(`Tu plan ilimitado venció el 28${NB}de${NB}noviembre.`);
+    expect(SIN_CLASES.vencio(1, '2026-11-28')).toBe(`Tu clase venció el 28${NB}de${NB}noviembre.`);
+    for (const n of [1, null]) expect(SIN_CLASES.termino(n)).toBeNull();
     expect(SIN_CLASES.otroIgual(145_000)).toBe('Comprar otro igual · $1,450');
     expect(SIN_CLASES.otroIgual(1_290_000)).toBe('Comprar otro igual · $12,900');
     expect(SIN_CLASES.verPaquetes).toBe('Ver paquetes');
     expect(SIN_CLASES.sinInternet).toEqual(['Parece que no hay internet.', 'Revisa tu conexión y vuelve a intentar.']);
-    expect(SIN_CLASES.aria).toEqual({ termino: 'Se acabaron tus clases', vencio: 'Tu paquete venció' });
   });
 });
 
@@ -278,7 +277,6 @@ describe('El lugar apartado fuera de Pago (N5)', () => {
     expect(LUGAR_APARTADO.aviso).toEqual({ titulo: 'Tu lugar está apartado', boton: 'Pagar', botonAria: 'Pagar: seguir con tu compra' });
     expect(LUGAR_APARTADO.enClase).toBe('Tu lugar apartado');
     expect(LUGAR_APARTADO.verlo).toBe('Verlo');
-    expect(LUGAR_APARTADO.verloAria('10:00')).toBe('Ver tu lugar apartado de las 10:00 AM');
     expect(LUGAR_APARTADO.claseAria('10:00 AM, con Mary Tere')).toBe('10:00 AM, con Mary Tere, tu lugar está apartado');
     expect(LUGAR_APARTADO.titulo).toEqual({ antes: 'Tu lugar está', enfasis: 'apartado.' });
     expect(LUGAR_APARTADO.tituloPc).toEqual({ antes: 'Tu lugar está', enfasis: 'apartado' });
@@ -287,9 +285,8 @@ describe('El lugar apartado fuera de Pago (N5)', () => {
     expect(LUGAR_APARTADO.seguir).toBe('Seguir con mi compra');
     expect(LUGAR_APARTADO.seguirConLugar(4)).toBe('Seguir con el lugar 4');
     expect(LUGAR_APARTADO.tuyo).toBe('Tuyo');
-    expect(LUGAR_APARTADO.nuevo).toBe('Nuevo');
     expect(LUGAR_APARTADO.acabo).toEqual(['Se acabó el tiempo.', 'Tu lugar quedó libre.']);
-    expect(LUGAR_APARTADO.hojaAcabo).toEqual({ titulo: { antes: 'Se acabó el', enfasis: 'tiempo.' }, apoyo: 'Tu lugar quedó libre.', aria: 'Se acabó el tiempo' });
+    expect(LUGAR_APARTADO.hojaAcabo).toEqual({ titulo: { antes: 'Se acabó el', enfasis: 'tiempo.' }, apoyo: 'Tu lugar quedó libre.' });
   });
 });
 

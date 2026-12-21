@@ -77,7 +77,8 @@ export function useLugarApartado(clase: Clase, mio: MiLugarEnPago) {
     setOcupado(false);
     if ('error' in q) return setFalla(q.error === 'generico' ? { tipo: 'otro', mensaje: q.mensaje } : q.error === 'red' ? { tipo: 'red' } : { tipo: 'muchos' });
     if ('salon' in q) setTomado(true);
-    // La clase se llenó o cerró, o algo cambió: la página se relee y dice lo suyo.
+    // La página se relee. Si la clase se llenó o cerró, lo dice ella; si su paquete ya no se vende, no hay texto aprobado y se
+    // queda sin decirlo.
     setMarcado(null);
     router.refresh();
   };

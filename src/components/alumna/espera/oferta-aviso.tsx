@@ -306,6 +306,12 @@ export function OfertaFlota({ ofertas, ahora, excluir, enClase = false }: { ofer
 }
 
 /**
+ * Lo que dice el aviso: el de la oferta, o el del lugar apartado mientras paga (N5 de la compra), que lleva su reloj en
+ * `cuando` y va a su compra con `cargaCompleta` (`<a>`: a `/compra/*` nunca con el router).
+ */
+type AvisoFlota = Omit<AvisoOferta, 'cuando'> & { cuando: ReactNode; cargaCompleta?: true };
+
+/**
  * El aviso (`.gc-al` de mas-3e-c.css). Celular: fijo a la pantalla, a 80 de arriba, de margen a margen; tableta, 520 al
  * centro. Mientras está, el renglón del título se apaga (4c, 7; alumna.css). Computadora (4c, 5 y 6, `.gg-ren` de
  * mas-3e-g.css): parte del renglón del título, al centro del grupo de la derecha y a 16 px de la campana (la suya: 44, 66
@@ -317,14 +323,8 @@ export function OfertaFlota({ ofertas, ahora, excluir, enClase = false }: { ofer
  * bajó y no se ve. Va debajo del velo de las hojas. Al irse solo, se encoge hacia el punto de «Mis clases» (si se ve; si
  * no, sube y se desvanece; si quedó fuera de la pantalla, solo nace el punto). Con «reducir movimiento», entra y se va sin
  * animarse, y el punto aparece sin viaje.
+ * `alPunto` en false: al irse solo sube y se desvanece (el punto de «Mis clases» es de las ofertas).
  */
-/**
- * Lo que dice el aviso: el de la oferta, o el del lugar apartado mientras paga (N5 de la compra), que lleva su reloj en
- * `cuando` y va a su compra con `cargaCompleta` (`<a>`: a `/compra/*` nunca con el router).
- */
-type AvisoFlota = Omit<AvisoOferta, 'cuando'> & { cuando: ReactNode; cargaCompleta?: true };
-
-/** `alPunto` en false: al irse solo sube y se desvanece (el punto de «Mis clases» es de las ofertas). */
 export function Flota({ aviso, enClase, onFin, alPunto = true }: { aviso: AvisoFlota; enClase: boolean; onFin: () => void; alPunto?: boolean }) {
   const [encima, setEncima] = useState(false);
   const [foco, setFoco] = useState(false);
