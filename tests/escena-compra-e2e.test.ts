@@ -217,6 +217,43 @@ describe.each(HORAS)('la compra con lugar de las e2e: %s', (_nombre, ahora) => {
     expect(a.body).toBe('Ahora es el jue 17 dic · 7:00 PM con Andrea, en el reformer 4.');
   });
 
+  it('las fotos de Pago con clase (tabla de fotos): cada una en el estado que pide, con su clase', async () => {
+    const e = (clave: string, now = min(1)) => vista(clave, now);
+    expect((await e('porPagarEnFila')).vista.estado).toBe('por_pagar_sin_lugar');
+    expect((await e('porPagarLugarEnCero')).vista).toMatchObject({ estado: 'por_pagar_con_lugar', revisandoLugar: true });
+    expect((await e('porPagarClaseCancelada')).vista).toMatchObject({ estado: 'por_pagar_sin_lugar', porQuePerdio: 'clase_cancelada' });
+    expect((await e('porPagarClaseMovida')).vista).toMatchObject({ estado: 'por_pagar_sin_lugar', porQuePerdio: 'clase_movida' });
+    expect((await e('porPagarReformerFuera')).vista).toMatchObject({ estado: 'por_pagar_sin_lugar', porQuePerdio: 'reformer_fuera' });
+    const otro = await e('porPagarOtroReformer');
+    expect(otro.vista.estado).toBe('por_pagar_con_lugar');
+    expect(otro.reformerCambio).toEqual({ antes: 3 });
+    const ofe = await e('porPagarConOferta');
+    expect(ofe.vista.estado).toBe('por_pagar_sin_lugar');
+    expect(ofe.ofertaHasta! > min(1)).toBe(true);
+    // Las que no traían clase la traen, y las que dicen «no pasó» o «muchos intentos» con su lugar vivo.
+    for (const k of ['confirmando', 'sinAbrir', 'irAPagar', 'muchosIntentos', 'noPasoFondos', 'noPasoDatos', 'noPasoVencida', 'noPasoVerificacion', 'noPasoBanco', 'noPasoTecnico']) {
+      expect(cuenta(k).classId, k).toBeTruthy();
+    }
+    for (const k of ['noPasoFondos', 'noPasoTecnico']) expect((await e(k)).vista.lugarHasta, k).not.toBeNull();
+    expect((await e('confirmando')).vista.estado).toBe('confirmando');
+    for (const p of P) for (const k of ['acaboHorario', 'acaboClase']) expect((await e(`${k}-${p}`)).vista, `${k}-${p}`).toMatchObject({ estado: 'por_pagar_con_lugar', revisandoLugar: true });
+  });
+
+  it('las fotos de N3 sin ver el aviso: vencido, no se vende, Ilimitado, suelta y suelta tomada', async () => {
+    const clase = datos.clases.claseE2eReservar;
+    const caso = async (k: string) => {
+      const { studentId } = cuenta(k);
+      expect(await noClassesNoticeDue(db, studentId), k).toBe(true);
+      return vistaSinClases(await lastPackage(db, studentId, ahora), await igualParaClase(db, studentId, clase.id, ahora));
+    };
+    const vencio = addDays(studioDate(ahora), Math.round((Date.parse('2026-11-28T12:00:00Z') - Date.parse('2026-12-09T12:00:00Z')) / 86_400_000));
+    expect(await caso('sinClasesVencido')).toMatchObject({ clases: 8, vencioEl: vencio });
+    expect(await caso('sinClasesIlimitado')).toMatchObject({ clases: null, vencioEl: vencio });
+    expect(await caso('sinClasesSuelta')).toMatchObject({ clases: 1, vencioEl: vencio, igual: null });
+    expect(await caso('sinClasesSueltaTomada')).toMatchObject({ clases: 1, vencioEl: null, igual: null });
+    expect(await caso('sinClasesNoSeVende')).toMatchObject({ clases: 8, vencioEl: null, igual: null, palomitas: { total: 8, tomadas: 8 } });
+  });
+
   it('`e2ePagar`: por pagar con su lugar vigente y la pieza de prueba', async () => {
     for (const p of P) {
       const c = await vista(`e2ePagar-${p}`, min(1));

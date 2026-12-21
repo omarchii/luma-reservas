@@ -62,7 +62,7 @@ describe('la escena de la compra', () => {
     ['porPagarConLugar', 'por_pagar_con_lugar'],
     ['porPagarSinLugar', 'por_pagar_sin_lugar'],
     ['porPagarPerdioTiempo', 'por_pagar_sin_lugar'],
-    ['irAPagar', 'por_pagar_sin_lugar'],
+    ['irAPagar', 'por_pagar_con_lugar'],
     ['sinAbrir', 'sin_abrir'],
     ['confirmando', 'confirmando'],
     ['muchosIntentos', 'muchos_intentos'],
