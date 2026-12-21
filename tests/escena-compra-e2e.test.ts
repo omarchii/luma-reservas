@@ -3,9 +3,11 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
 import { booking, classSession, payment, paymentHold, reformer, simulatedCharge, studentPackage } from '@/db/schema';
 import { armarHorizonte } from '@/lib/booking/clock';
-import { freeReformers } from '@/lib/booking/core';
+import { igualParaClase, lastPackage, vistaSinClases } from '@/lib/alumna/sin-clases';
+import { noClassesNoticeDue } from '@/lib/alumna/preferencias';
+import { freeReformers, loadPackages } from '@/lib/booking/core';
 import { seedBooking } from '@/lib/booking/seed';
-import { studioTime } from '@/lib/booking/time';
+import { addDays, studioDate, studioTime } from '@/lib/booking/time';
 import { compraParaAlumna } from '@/lib/compra/leer';
 import { recibosDeAlumna } from '@/lib/compra/recibos';
 import { revisarCompra } from '@/lib/compra/revisar';
@@ -134,6 +136,36 @@ describe.each(HORAS)('la compra con lugar de las e2e: %s', (_nombre, ahora) => {
   it('las dos fotos nuevas: Ilimitado y una sola clase, pagadas y sin clase elegida', async () => {
     expect(await vista('pagadaIlimitado', min(1))).toMatchObject({ vista: { estado: 'pagada_sin_clase' }, paquete: { classes: null }, clase: null });
     expect(await vista('pagadaSuelta', min(1))).toMatchObject({ vista: { estado: 'pagada_sin_clase' }, paquete: { classes: 1 }, clase: null });
+  });
+
+  it('`e2eSinClases` y `e2eVencido`: su aviso de «sin clases» sin ver y «Comprar otro igual» de 8 clases a $1,450', async () => {
+    const hoy = studioDate(ahora);
+    const clase = datos.clases.claseE2eReservar;
+    for (const p of P) {
+      for (const k of ['e2eSinClases', 'e2eVencido'] as const) {
+        const { studentId } = cuenta(`${k}-${p}`);
+        const [paquete] = await loadPackages(db, studentId);
+        expect(await loadPackages(db, studentId), `${k}-${p}`).toHaveLength(1);
+        expect(paquete, `${k}-${p}`).toMatchObject({ classes: 8 });
+        // El aviso sin ver: la hoja sale al abrir la clase.
+        expect(await noClassesNoticeDue(db, studentId), `${k}-${p}`).toBe(true);
+        const vista = vistaSinClases(await lastPackage(db, studentId, ahora), await igualParaClase(db, studentId, clase.id, ahora));
+        expect(vista.clases, `${k}-${p}`).toBe(8);
+        expect(vista.igual, `${k}-${p}`).toMatchObject({ classes: 8, priceCents: 145000 });
+        if (k === 'e2eSinClases') {
+          // Terminado: las 8 tomadas y todavía vigente (no es que venciera).
+          expect(paquete.balance).toBe(0);
+          expect(paquete.expiresOn >= hoy).toBe(true);
+          expect(vista).toMatchObject({ vencioEl: null, palomitas: { total: 8, tomadas: 8 } });
+        } else {
+          // Vencido con clases sin usar.
+          expect(paquete.balance).toBe(7);
+          expect(paquete.expiresOn < hoy).toBe(true);
+          expect(vista).toMatchObject({ vencioEl: paquete.expiresOn, palomitas: null });
+          expect(paquete.expiresOn).toBe(addDays(hoy, p === 'telefono' ? -10 : -11));
+        }
+      }
+    }
   });
 
   it('`e2ePagar`: por pagar con su lugar vigente y la pieza de prueba', async () => {

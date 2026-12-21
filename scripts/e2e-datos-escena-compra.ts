@@ -154,6 +154,9 @@ export const ESCENA_COMPRA = {
   e2eAjeno: (p: Proyecto) => e2e('ajeno', p, 'abre el recibo y el PDF de `e2eRecibos` (no son suyos): 404'),
   e2eContinuar: (p: Proyecto) => e2e('continuar', p, 'sin paquete: «Continuar» con `claseE2e` (aparta un lugar en ella, no en las clases de las fotos)'),
   e2eRecibos: (p: Proyecto) => e2e('recibos', p, 'una compra de 12 clases pagada en línea: la lista, su recibo y «Descargar»'),
+  // N3 (`compra-entradas.alumna.ts`): el aviso de «sin clases» con el cobro encendido, sin haberlo visto (`noClassesNoticeAt` vacío).
+  e2eSinClases: (p: Proyecto) => e2e('sin-clases', p, 'paquete de 8 clases (el tipo que se vende a $1,450), las 8 tomadas y el aviso de que se acabaron aún sin ver: «Comprar otro igual»'),
+  e2eVencido: (p: Proyecto) => e2e('vencido', p, 'paquete de 8 clases que ya venció con 7 sin usar y el aviso aún sin ver: «Comprar otro igual»'),
   // Los avisos de la compra (p-avi, P5): uno por foto, con el resto de la bandeja del dibujo (crítica 1). Por proyecto: abrir
   // la bandeja los deja vistos.
   avisosLista: (p: Proyecto) => ({ email: `compra-avisos-lista-${p}@prueba.mx`, caso: 'avisos', uso: 'foto' as Uso, que: '«Tu pago quedó» (12 clases) hace 5 min, nuevo' }),
@@ -828,6 +831,22 @@ export async function prepararEscenaCompra(db: Db, ahora: Date, opts: Opciones =
       const sid = await alumna(`e2eRecibos-${p}`, ESCENA_COMPRA.e2eRecibos(p));
       const v = await comprar(`e2eRecibos-${p}`, sid, '12', m(-6));
       await accion(v, 'pagar', m(-5));
+    }
+    // N3: sus paquetes cuentan desde `hoy` (aguantan cualquier hora y día): el terminado empezó hace 12 días (13 la de computadora,
+    // para no compartir clase pasada) y el vencido hace 40 (30 días de vigencia: venció hace 10), cada uno con su primera clase
+    // tomada de verdad (`vinoCon`). Ninguna ha visto el aviso (`noClassesNoticeAt` nulo), así que la hoja sale al abrir la clase.
+    {
+      const desde = addDays(hoy, p === 'telefono' ? -12 : -13);
+      const sid = await alumna(`e2eSinClases-${p}`, ESCENA_COMPRA.e2eSinClases(p), 'propio');
+      const pkg = await grantPackage(db, sistema, { studentId: sid, typeKey: '8', startsOn: desde }, studioInstant(desde, '12:00'));
+      await vinoCon(sid, pkg, addDays(desde, 1));
+      await db.insert(creditMovement).values({ packageId: pkg, studentId: sid, delta: -7, reason: 'ajuste', actorKind: 'sistema', note: 'Escena de la compra: 8 de 8 tomadas', createdAt: m(-60 * 24) });
+    }
+    {
+      const desde = addDays(hoy, p === 'telefono' ? -40 : -41);
+      const sid = await alumna(`e2eVencido-${p}`, ESCENA_COMPRA.e2eVencido(p), 'propio');
+      const pkg = await grantPackage(db, sistema, { studentId: sid, typeKey: '8', startsOn: desde }, studioInstant(desde, '12:00'));
+      await vinoCon(sid, pkg, addDays(desde, 1));
     }
     for (const k of ['e2eRedirigido', 'e2eVuelta', 'e2eSalidas', 'e2eMudo'] as const) {
       const v = await comprar(`${k}-${p}`, await alumna(`${k}-${p}`, ESCENA_COMPRA[k](p)), '12', ahora);

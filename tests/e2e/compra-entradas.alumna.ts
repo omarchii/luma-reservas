@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Browser, type Page, type TestInfo } from '@playwright/test';
 import type { DatosEscenaCompra } from '../../scripts/e2e-datos-escena-compra';
-import { NUNCA, entrarComo, esComputadora, visit } from './alumna-helpers';
+import { entrarComo, esComputadora, visit } from './alumna-helpers';
 
 /*
  * Las entradas a la compra (N1, N3, N4 y N5; T8 del plan de las pantallas de la compra). Con la escena de la compra y sus
@@ -9,8 +9,8 @@ import { NUNCA, entrarComo, esComputadora, visit } from './alumna-helpers';
  * - `compra-e2e-ajeno-<proyecto>` (sin paquete): lo que solo se mira y sin internet; no llega a comprar.
  * - `compra-e2e-continuar-<proyecto>` (la de «Continuar» con clase de compra-elige): aparta su lugar en `claseE2e`, lo ve en
  *   el horario, cambia de reformer y al final compra desde Paquetes.
- * - N3 pide dos cuentas que la escena aún no trae (`e2eSinClases` y `e2eVencido`): mientras no estén, se saltan y lo dicen.
- * Con el cobro apagado (sin la escena), lo de siempre.
+ * - N3: `e2eSinClases` (8 de 8 tomadas) y `e2eVencido` (vencido con clases sin usar), cada una con su aviso aún sin ver.
+ * Con el cobro apagado (sin la escena) no hay nada aquí: esa prueba vive en paquetes.alumna.ts, que corre en la CI sin la escena.
  */
 const CON_ESCENA = process.env.E2E_ESCENA_COMPRA === '1';
 const PAGO = /\/compra\/[0-9a-f-]{36}$/;
@@ -129,7 +129,7 @@ test.describe('Con «Cobrar en línea» encendido', () => {
     test(`N3, ${clave}: «Comprar otro igual» lleva a Pago con su lugar`, async ({ browser }, info) => {
       const e = escena();
       const cuenta = e.cuentas[`${clave}-${proyecto(info)}`];
-      test.skip(!cuenta, `La escena aún no trae la cuenta ${clave} (paquete de 8 clases ${clave === 'e2eVencido' ? 'vencido con clases sin usar' : 'terminado'}).`);
+      expect(cuenta, `La escena no trae la cuenta ${clave}`).toBeTruthy();
       const page = await entrar(browser, info, cuenta.email);
       await visit(page, `/clase/${e.clases.claseE2eReservar.id}`);
       const hoja = page.getByRole('dialog');
@@ -140,18 +140,4 @@ test.describe('Con «Cobrar en línea» encendido', () => {
       await expect(page.getByRole('timer', { name: /^Tu lugar está apartado\./ }).filter({ visible: true })).toHaveCount(1);
       await page.close();
     });
-});
-
-test.describe('Con «Cobrar en línea» apagado', () => {
-  test.skip(CON_ESCENA, 'La escena de la compra enciende el cobro: esta va en la corrida normal.');
-  test.use({ storageState: NUNCA });
-
-  test('Paquetes y el horario, como antes de la compra: nada se compra', async ({ page }) => {
-    await visit(page, '/paquetes');
-    await expect(page.getByRole('main').getByRole('button', { name: /clases|Comprar/ }).filter({ visible: true })).toHaveCount(0);
-    await expect(page.getByText('Se paga en el estudio')).toHaveCount(0);
-    await visit(page, '/');
-    await expect(page.getByRole('link', { name: /^Comprar paquete/ })).toHaveCount(0);
-    await expect(page.locator('a[href^="/comprar"]')).toHaveCount(0);
-  });
 });
