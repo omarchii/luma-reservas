@@ -81,7 +81,7 @@ describe('la bandeja', () => {
     });
     const rows = await db.select().from(studentNotification);
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ kind: 'meta', title: 'Llegaste a 10 clases', body: 'La que sigue: 25', href: '/mis-clases/camino', dedupeKey: 'meta:10' });
+    expect(rows[0]).toMatchObject({ kind: 'meta', title: 'Llegaste a 10 clases', body: 'Tu siguiente meta: 25 clases.', href: '/mis-clases/camino', dedupeKey: 'meta:10' });
   });
 
   it('la primera clase se dice distinto', () => {

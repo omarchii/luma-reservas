@@ -161,13 +161,13 @@ test.describe('Gerencia', () => {
     await expect(h).toHaveAccessibleName('Ya quedó guardado');
     await page.unroute(`**${RUTA}*`);
     await expect(h.getByText('alumnas usan la app')).toBeVisible();
-    await expect(h.getByText('Les llega en la campana de su app.')).toBeVisible();
+    await expect(h.getByText('Les llega un aviso en su app.')).toBeVisible();
     await revisarAccesibilidad(page, '[role="dialog"]');
     // Sin internet: «No se pudo avisar» (y así no les llega a las alumnas de las pruebas).
     await context.setOffline(true);
     await h.getByRole('button', { name: 'Avisar a las 12 alumnas' }).click();
     await expect(h.getByRole('alert')).toHaveText('No se pudo avisar. Revisa tu internet y vuelve a intentar.');
-    await expect(h.getByText('Les llega en la campana de su app.')).toHaveCount(0); // el error va solo
+    await expect(h.getByText('Les llega un aviso en su app.')).toHaveCount(0); // el error va solo
     await context.setOffline(false);
     await h.getByRole('button', { name: 'No avisar' }).click();
     // Después, los Términos (ya existe Textos legales).

@@ -105,7 +105,7 @@ export const notices = {
   reservaCambiada: (bookingId: string, c: ClassLabel, reformerNumber: number, now: Date): Notice => ({
     kind: 'reserva_cambiada',
     title: 'El estudio cambió tu reserva',
-    body: `${c.when} con ${c.coach} · Reformer ${reformerNumber}`,
+    body: `Ahora es el ${c.when} con ${c.coach}, en el reformer ${reformerNumber}.`,
     href: '/mis-clases',
     dedupeKey: `cambio:${bookingId}:${now.getTime()}`,
   }),
@@ -288,7 +288,7 @@ export const notices = {
   meta: (n: number, next: number | null): Notice => ({
     kind: 'meta',
     title: n === 1 ? 'Tomaste tu primera clase' : `Llegaste a ${n} clases`,
-    body: next ? `La que sigue: ${next}` : '',
+    body: next ? `Tu siguiente meta: ${next} clases.` : '',
     href: '/mis-clases/camino',
     dedupeKey: `meta:${n}`,
   }),
@@ -329,7 +329,7 @@ export const notices = {
   textosCambiaron: (version: string): Notice => ({
     kind: 'textos_cambiaron',
     title: 'Actualizamos el permiso de tus datos de salud',
-    body: 'Léelo en Tu salud cuando quieras. No tienes que hacer nada.',
+    body: 'Léelo en tu cuenta, en Tu salud. No tienes que hacer nada.',
     href: '/cuenta/salud',
     dedupeKey: `textos:permisoSalud:${version}`,
   }),
@@ -342,7 +342,7 @@ export const notices = {
     kind: 'regla_cambia',
     title: programado ? 'Cambia cuándo puedes cancelar sin costo' : 'Cambió cuándo puedes cancelar sin costo',
     body: programado
-      ? `Desde el ${dayMonth(programado.desde)}, cancelas sin costo ${hastaTuClase(horas)}. Antes de esa fecha, sigue siendo ${hastaAntes(programado.antes)}.`
+      ? `Desde el ${dayMonth(programado.desde)}, ${hastaTuClase(horas)}. Mientras, ${hastaAntes(programado.antes)}.`
       : `Ahora cancelas sin costo ${hastaTuClase(horas)}.`,
     href: '/mis-clases',
     dedupeKey: reglaKey(version, programado),
@@ -351,10 +351,10 @@ export const notices = {
    * Gerencia quitó el cambio que venía («Quitar el cambio») y a ellas se les había avisado: todo sigue como estaba.
    * Solo a las que tenían ese aviso (decisión del usuario, 2026-12-08).
    */
-  cancelarYaNoCambia: (version: number, horas: number): Notice => ({
+  cancelarYaNoCambia: (version: number): Notice => ({
     kind: 'regla_cambia',
     title: 'Ya no cambia cuándo puedes cancelar sin costo',
-    body: `Sigues cancelando sin costo ${hastaTuClase(horas)}.`,
+    body: 'Cancelar sin costo sigue igual.',
     href: '/mis-clases',
     dedupeKey: reglaKey(version, null),
   }),

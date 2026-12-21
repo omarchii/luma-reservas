@@ -442,7 +442,7 @@ async function avisoQueToca(tx: DbOrTx, clave: string, s: Estado, hoy: string, v
     return {
       toca: 'aviso',
       tipo: 'yaNoCambia',
-      n: notices.cancelarYaNoCambia(version, s.valor),
+      n: notices.cancelarYaNoCambia(version),
       quienes: sql`${usanLaApp} and exists (select 1 from student_notification x where x.student_id = ${student.id} and x.dedupe_key = ${loSabian})`,
     };
   }

@@ -20,7 +20,7 @@ describe('el aviso de cuándo cancelar sin costo', () => {
     expect(notices.cancelarCambia(5, 24, { desde: DIA, antes: 6 })).toEqual({
       kind: 'regla_cambia',
       title: 'Cambia cuándo puedes cancelar sin costo',
-      body: 'Desde el 12 dic, cancelas sin costo hasta 24 horas antes de tu clase. Antes de esa fecha, sigue siendo hasta 6 horas antes.',
+      body: 'Desde el 12 dic, hasta 24 horas antes de tu clase. Mientras, hasta 6 horas antes.',
       href: '/mis-clases',
       dedupeKey: 'regla:cancelarHoras:5:2026-12-12:6',
     });
@@ -30,24 +30,24 @@ describe('el aviso de cuándo cancelar sin costo', () => {
       dedupeKey: 'regla:cancelarHoras:6',
     });
     expect(notices.cancelarCambia(7, 0, null).body).toBe('Ahora cancelas sin costo hasta que empiece tu clase.');
-    expect(notices.cancelarCambia(8, 2, { desde: DIA, antes: 0 }).body).toBe('Desde el 12 dic, cancelas sin costo hasta 2 horas antes de tu clase. Antes de esa fecha, sigue siendo hasta que empiece.');
+    expect(notices.cancelarCambia(8, 2, { desde: DIA, antes: 0 }).body).toBe('Desde el 12 dic, hasta 2 horas antes de tu clase. Mientras, hasta que empiece.');
   });
 
   it('si el cambio ya no llega: sigue lo de antes', () => {
-    expect(notices.cancelarYaNoCambia(9, 6)).toEqual({
+    expect(notices.cancelarYaNoCambia(9)).toEqual({
       kind: 'regla_cambia',
       title: 'Ya no cambia cuándo puedes cancelar sin costo',
-      body: 'Sigues cancelando sin costo hasta 6 horas antes de tu clase.',
+      body: 'Cancelar sin costo sigue igual.',
       href: '/mis-clases',
       dedupeKey: 'regla:cancelarHoras:9',
     });
-    expect(notices.cancelarYaNoCambia(9, 0).body).toBe('Sigues cancelando sin costo hasta que empiece tu clase.');
+    expect(notices.cancelarYaNoCambia(9).body).toBe('Cancelar sin costo sigue igual.');
   });
 
   it('la clave dice la versión y, si anunció un cambio que viene, desde cuándo y lo de antes', () => {
     expect(avisoReglaDe(notices.cancelarCambia(5, 24, { desde: DIA, antes: 6 }).dedupeKey)).toEqual({ version: 5, programado: { desde: DIA, antes: 6 } });
     expect(avisoReglaDe(notices.cancelarCambia(6, 24, null).dedupeKey)).toEqual({ version: 6, programado: null });
-    expect(avisoReglaDe(notices.cancelarYaNoCambia(7, 6).dedupeKey)).toEqual({ version: 7, programado: null });
+    expect(avisoReglaDe(notices.cancelarYaNoCambia(7).dedupeKey)).toEqual({ version: 7, programado: null });
     expect(avisoReglaDe('textos:permisoSalud:2026-12-08')).toBeNull();
   });
 });
@@ -111,7 +111,7 @@ describe('avisar a las alumnas', () => {
     expect(yaNo.map((a) => a.studentId).sort()).toEqual([...usan].sort());
     expect(yaNo.map((a) => a.studentId)).not.toContain(eli);
     for (const a of yaNo) {
-      expect(a).toMatchObject({ body: 'Sigues cancelando sin costo hasta 6 horas antes de tu clase.', href: '/mis-clases', emailResult: null, pushResult: null, deliveredAt: null });
+      expect(a).toMatchObject({ body: 'Cancelar sin costo sigue igual.', href: '/mis-clases', emailResult: null, pushResult: null, deliveredAt: null });
     }
     // Otra vez: ya lo tienen, y a Eli tampoco le llega ni éste ni otro.
     expect(await avisarCambioRegla(db, g, { clave: 'cancelarHoras', marca: q.regla.marca }, LUEGO)).toEqual({ avisadas: 0 });
