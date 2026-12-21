@@ -16,12 +16,15 @@ test('salir de /compra con el router acaba en una carga completa, con la CSP de 
   });
   const compra = '/compra/00000000-0000-4000-8000-000000000000';
   await visit(page, compra);
+  // Lo que sigue se espera en el documento nuevo: esta marca se va con el viejo, que alcanza a pintar el horario.
+  await page.evaluate(() => void Object.assign(window, { documentoViejo: true }));
   const [horario] = await Promise.all([
     page.waitForResponse((r) => r.request().isNavigationRequest() && r.request().resourceType() === 'document' && new URL(r.url()).pathname === '/', { timeout: 30_000 }),
     page.getByRole('link', { name: 'Ir al horario' }).click(),
   ]);
   const csp = (await horario.headersArray()).filter((h) => h.name.toLowerCase() === 'content-security-policy');
   expect(csp).toHaveLength(1);
+  await page.waitForFunction(() => !('documentoViejo' in window));
   await expect(page.getByRole('group', { name: 'Días' })).toBeVisible();
   expect(documentos).toEqual([compra, '/']);
 

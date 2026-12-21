@@ -10,7 +10,8 @@ import { montar } from './helpers/ganchos';
 
 /*
  * La guarda de la CSP de la compra (T4e, R2): si el router sacó a la alumna de `/compra/*` (un `redirect` del servidor al
- * releer, una liga del router), la página se carga entera una vez, para no seguir con la CSP abierta a la pasarela.
+ * releer, una liga del router), la página se carga entera una vez, para no seguir con la CSP abierta a la pasarela. Y si la metió,
+ * también: sin esa CSP, la pieza de la tarjeta no abriría.
  */
 const recargar = vi.fn();
 beforeEach(() => {
@@ -74,8 +75,17 @@ describe('La guarda de la compra', () => {
     expect(recargar).not.toHaveBeenCalled();
   });
 
-  it('entre las demás pantallas y al entrar a la compra, tampoco («/comprar» no es la compra)', async () => {
-    await recorre('/', '/comprar', '/paquetes', '/compra/v1', '/cuenta');
+  it('entre las demás pantallas, tampoco («/comprar» no es la compra)', async () => {
+    await recorre('/', '/comprar', '/paquetes', '/cuenta');
+    expect(recargar).not.toHaveBeenCalled();
+  });
+
+  it('si el router la metió a la compra, se carga entera una vez, y ya cargada ahí no hace bucle', async () => {
+    await recorre('/clase/c1', '/compra/v1', '/compra/v2');
+    expect(recargar).toHaveBeenCalledTimes(1);
+    recargar.mockReset();
+    vi.resetModules();
+    await recorre('/compra/v1', '/compra/v1');
     expect(recargar).not.toHaveBeenCalled();
   });
 
