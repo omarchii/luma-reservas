@@ -396,7 +396,7 @@ describe('cuál aviso va (spec 3b, §6.7)', () => {
   const base = { sinEntregar: 0, ventaCerrada: false, pagadoEn: NOW, cuentaActiva: true } as const;
   const ok = { reservada: true, bookingId: 'b' } as const;
   it.each([
-    ['entregada y reservada a tiempo', { ...base, reserva: ok }, min(1), null],
+    ['entregada y reservada a tiempo: solo «Reserva confirmada»', { ...base, reserva: ok }, min(1), 'reserva_hecha'],
     ['confirmada más de 2 minutos después', { ...base, reserva: ok }, new Date(NOW.getTime() + LISTA_TARDE_MS + 1), 'compra_lista'],
     ['con la venta ya cerrada', { ...base, ventaCerrada: true, reserva: ok }, min(1), 'compra_lista'],
     ['perdió el lugar', { ...base, reserva: { reservada: false, porque: 'sin_lugar', perdioLugar: true } }, min(1), 'compra_sin_lugar'],
@@ -452,11 +452,14 @@ describe('los avisos de la compra (spec 3b §6.7, T7b)', () => {
     expect(bandeja.map((x) => x.kind)).toEqual(['compra_lista', 'reserva_hecha']);
   });
 
-  it('confirmada a tiempo con su clase reservada: ningún aviso (lo vio en pantalla; lo que reserva ella no va a la campana)', async () => {
+  it('confirmada a tiempo con su clase reservada: «Reserva confirmada» sola (R21), y no se repite si el cobro llega otra vez', async () => {
     const c = await compraDePrueba(db, { studentId: ana, classId: clase, reformerId: r3(), now: NOW });
     await pagar(c, min(3), min(4));
     expect(await reservas()).toHaveLength(1);
-    expect(await avisos()).toEqual([]);
+    const [b] = await db.select({ id: booking.id }).from(booking).where(eq(booking.studentId, ana));
+    expect(await avisos()).toMatchObject([{ kind: 'reserva_hecha', title: 'Reserva confirmada', dedupeKey: `reserva:${b.id}` }]);
+    expect(await pagar(c, min(3), min(5))).toMatchObject({ result: 'ignorado' });
+    expect(await avisos()).toHaveLength(1);
   });
 
   it('pagó a tiempo y su lugar ya no estaba: «Tu pago sí pasó · Tu lugar ya no estaba», a su compra y sin «Reserva confirmada»', async () => {

@@ -224,7 +224,7 @@ async function cobroPagadoTx(tx: Tx, { proveedor, aviso, confirmado }: Entrada, 
   if (venta.studentId && venta.channel === 'en_linea') {
     const [cuenta] = await tx.select({ active: student.active }).from(student).where(eq(student.id, venta.studentId));
     const cual = avisoDeCompra({ sinEntregar: entrega.sinEntregar, reserva, ventaCerrada, pagadoEn, cuentaActiva: !!cuenta?.active }, now);
-    // Con la clase reservada, su reserva: «Tu pago quedó» lleva además «Reserva confirmada» (T7b, respuesta 5 del usuario).
+    // Con la clase reservada, «Reserva confirmada» siempre (R21): sola si fue a tiempo, además de «Tu pago quedó» si fue tarde.
     if (cual) await avisarCompraTx(tx, { studentId: venta.studentId, saleId: venta.id, cual, ...(reserva?.reservada ? { bookingId: reserva.bookingId } : {}) });
   }
   const nombres = (await tx.select({ name: saleLine.name }).from(saleLine).where(eq(saleLine.saleId, venta.id)).orderBy(asc(saleLine.position))).map((l) => l.name);

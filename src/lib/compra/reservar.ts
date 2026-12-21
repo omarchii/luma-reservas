@@ -162,7 +162,8 @@ export async function reservarAlPagarTx(tx: Tx, input: { saleId: string; student
  * la pantalla), aunque hoy valgan lo mismo: si una cambia, la otra no.
  */
 export const LISTA_TARDE_MS = 120_000;
-export type AvisoCompra = 'compra_lista' | 'compra_sin_lugar' | 'compra_sin_entregar';
+/** `reserva_hecha`: confirmada a tiempo con la clase reservada; solo «Reserva confirmada» (R21). */
+export type AvisoCompra = 'compra_lista' | 'compra_sin_lugar' | 'compra_sin_entregar' | 'reserva_hecha';
 
 /** Spec 3b, §6.7: cuál de los tres avisos le toca, o ninguno. Con la cuenta desactivada, ninguno (§6.5). */
 export function avisoDeCompra(
@@ -173,6 +174,8 @@ export function avisoDeCompra(
   if (e.sinEntregar > 0) return 'compra_sin_entregar';
   if (e.reserva && !e.reserva.reservada && e.reserva.perdioLugar) return 'compra_sin_lugar';
   if (e.ventaCerrada || now.getTime() - e.pagadoEn.getTime() > LISTA_TARDE_MS) return 'compra_lista';
+  // R21: a tiempo y con la clase reservada, «Reserva confirmada» sola (si cerró la app, sabe que su clase quedó).
+  if (e.reserva?.reservada) return 'reserva_hecha';
   return null;
 }
 
@@ -187,10 +190,10 @@ export const AVISOS_COMPRA_LISTOS = true as boolean;
  * esa alumna y ya está `pagada` en la base. Uno por venta (la clave es la venta): un reintento del aviso de la pasarela o del
  * reloj no deja otro, ni de otro tipo (`cobroPagadoTx` ya ignora el mismo cobro; esto es la segunda red).
  *
- * «Reserva confirmada» (`notices.reservaHecha`, el aviso de reserva que ya existe) va además de «Tu pago quedó» cuando la
- * compra dejó su clase reservada (`bookingId`; respuesta 5 del usuario, 2026-12-20): se confirmó tarde y quizá cerró la app.
- * Confirmada a tiempo no va ninguno: la pantalla ya lo dijo y lo que reserva ella no va a la campana (G4). La reserva al
- * pagar no avisa por otro camino (`insertBooking`, no `bookTx`), y su clave es la de la reserva (`reserva:<id>`): no se repite.
+ * «Reserva confirmada» (`notices.reservaHecha`, el aviso de reserva que ya existe) sale siempre que la compra dejó su clase
+ * reservada (`bookingId`; R21, 2026-12-20): sola si se confirmó a tiempo (`reserva_hecha`) y, si se confirmó tarde, además de
+ * «Tu pago quedó», que queda arriba en la bandeja (hora real). La reserva al pagar no avisa por otro camino (`insertBooking`,
+ * no `bookTx`), y su clave es la de la reserva (`reserva:<id>`): no se repite aunque el aviso del cobro se procese dos veces.
  */
 export async function avisarCompraTx(tx: Tx, a: { studentId: string; saleId: string; cual: AvisoCompra; bookingId?: string }): Promise<boolean> {
   if (!AVISOS_COMPRA_LISTOS) return false;
@@ -209,6 +212,8 @@ export async function avisarCompraTx(tx: Tx, a: { studentId: string; saleId: str
     case 'compra_sin_entregar':
       n = notices.compraSinEntregar(a.saleId);
       break;
+    case 'reserva_hecha':
+      return a.bookingId ? avisarReservaTx(tx, a.studentId, a.bookingId) : false;
   }
   // Con la reserva, «Tu pago quedó» lleva la hora real de la base (`clock_timestamp()`) y «Reserva confirmada», la del inicio
   // de la transacción: la primera es siempre posterior, y la bandeja (`createdAt desc, id desc`) la pone arriba sin
@@ -219,12 +224,12 @@ export async function avisarCompraTx(tx: Tx, a: { studentId: string; saleId: str
 }
 
 /** «Reserva confirmada» de la reserva que hizo la compra: solo si sigue en pie y es suya. */
-async function avisarReservaTx(tx: Tx, studentId: string, bookingId: string): Promise<void> {
+async function avisarReservaTx(tx: Tx, studentId: string, bookingId: string): Promise<boolean> {
   const [b] = await tx
     .select({ localDate: classSession.localDate, startsAt: classSession.startsAt, coachId: classSession.coachId, reformerNumber: reformer.number })
     .from(booking)
     .innerJoin(classSession, eq(classSession.id, booking.classId))
     .innerJoin(reformer, eq(reformer.id, booking.reformerId))
     .where(and(eq(booking.id, bookingId), eq(booking.studentId, studentId), eq(booking.status, 'reservada')));
-  if (b) await notifyStudent(tx, studentId, notices.reservaHecha(bookingId, await classLabel(tx, b), b.reformerNumber));
+  return b ? notifyStudent(tx, studentId, notices.reservaHecha(bookingId, await classLabel(tx, b), b.reformerNumber)) : false;
 }
