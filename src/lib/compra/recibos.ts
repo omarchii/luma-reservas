@@ -194,7 +194,10 @@ export type ReciboParaAlumna = {
   snapshot: ReciboSnapshot | null;
   sustituidoPor: string | null;
   devoluciones: ReciboSnapshot[];
-  /** Cuándo se emitió cada comprobante de `devoluciones`, en el mismo orden (el recibo dice la hora: «5 ago 2026, 10:15 AM»). */
+  /**
+   * La hora de cada devolución de `devoluciones`, en el mismo orden («5 ago 2026, 10:15 AM»): `refund.done_at`, de donde sale
+   * el día de su foto; sin ella, la de emisión del comprobante. Las piezas solo la escriben si cae en el día de la foto.
+   */
   devolucionesEmitido: Date[];
   /**
    * La hora del recibo («30 nov 2026, 9:12 AM»; la foto solo guarda el día): la del cobro (`sale.paid_at`, de donde sale el
@@ -229,7 +232,7 @@ export async function reciboDeAlumna(db: DbOrTx, studentId: string, saleId: stri
   if (!r) return null;
   // Solo los «D-» vigentes: uno cancelado es una devolución revertida (`reembolso.revertido`), que no se hizo.
   const devs = await db
-    .select({ snapshot: receipt.snapshot, issuedAt: receipt.issuedAt })
+    .select({ snapshot: receipt.snapshot, issuedAt: receipt.issuedAt, doneAt: refund.doneAt })
     .from(receipt)
     .innerJoin(refund, eq(refund.id, receipt.refundId))
     .where(and(eq(refund.saleId, saleId), eq(receipt.kind, 'devolucion'), eq(receipt.status, 'vigente')))
@@ -259,6 +262,6 @@ export async function reciboDeAlumna(db: DbOrTx, studentId: string, saleId: stri
     snapshot: sinDatos ? null : leerRecibo(r.snapshot),
     sustituidoPor,
     devoluciones: sinDatos ? [] : devs.map((d) => leerRecibo(d.snapshot)),
-    devolucionesEmitido: sinDatos ? [] : devs.map((d) => d.issuedAt),
+    devolucionesEmitido: sinDatos ? [] : devs.map((d) => d.doneAt ?? d.issuedAt),
   };
 }

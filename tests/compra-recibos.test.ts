@@ -203,6 +203,17 @@ describe('recibosDeAlumna y reciboDeAlumna (spec 3b, §8)', () => {
     expect(r?.devoluciones.map((d) => [d.tipo, d.totalCents])).toEqual([['devolucion', 1_000]]);
     expect((await recibosDeAlumna(db, ana, min(10)))[0]).toMatchObject({ saleId: v.saleId, devueltoCents: 1_000 });
   });
+  it('la hora de cada devolución es la de `refund.done_at` (de donde sale el día de su foto), no la de emisión del comprobante', async () => {
+    const v = await pagadaEnLinea(ana);
+    const id = await reembolsoPasarelaDePrueba(db, { saleId: v.saleId, paymentId: v.paymentId, montoCents: 1_000, referencia: 're_hora', now: min(5) });
+    const hecha = min(6);
+    await db.transaction(async (tx) => {
+      await tx.update(refund).set({ status: 'hecho', doneAt: hecha }).where(eq(refund.id, id));
+      await emitirReciboDevolucionTx(tx, id, min(9)); // el comprobante se emite después: su hora no es la de la devolución
+    });
+    const r = await reciboDeAlumna(db, ana, v.saleId);
+    expect(r?.devolucionesEmitido).toEqual([hecha]);
+  });
   it('una venta anulada con su recibo cancelado: `cancelado`, con la foto guardada (la pantalla solo dice «Este recibo se canceló.»)', async () => {
     const v = await pagadaEnLinea(ana);
     await db.transaction(async (tx) => {
