@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { packageType, payment, receipt, refund, sale, saleLine } from '@/db/schema';
+import { packageType, payment, receipt, refund, sale, saleLine, studentPackage } from '@/db/schema';
 import { APARTADO_CORREO_MIN, mandarRecibosPendientes, ESPERAS_CORREO_MIN, type ArmarCorreoRecibo } from '@/lib/compra/correo-recibo';
 import { recibosDeAlumna, reciboDeAlumna, tieneRecibosEnLinea } from '@/lib/compra/recibos';
 import { cancelarReciboTx, emitirReciboDevolucionTx, reciboVigente } from '@/lib/dinero/recibo';
@@ -202,6 +202,28 @@ describe('recibosDeAlumna y reciboDeAlumna (spec 3b, §8)', () => {
     const r = await reciboDeAlumna(db, ana, v.saleId);
     expect(r?.devoluciones.map((d) => [d.tipo, d.totalCents])).toEqual([['devolucion', 1_000]]);
     expect((await recibosDeAlumna(db, ana, min(10)))[0]).toMatchObject({ saleId: v.saleId, devueltoCents: 1_000 });
+  });
+  describe('el estado del paquete: anulado, terminado y vencido', () => {
+    const LEJOS = min(60 * 24 * 90); // pasados los 30 días de vigencia: ya venció
+    async function conPaquete(typeKey: string, cambios: Partial<typeof studentPackage.$inferInsert>) {
+      const c = await compraDePrueba(db, { studentId: ana, typeKey, now: NOW });
+      expect(await pagarCompraDePrueba(db, c, NOW)).toMatchObject({ result: 'aplicado' });
+      const [l] = await db.select({ packageId: saleLine.packageId }).from(saleLine).where(eq(saleLine.saleId, c.saleId));
+      await db.update(studentPackage).set(cambios).where(eq(studentPackage.id, l.packageId!));
+      return c;
+    }
+    it('vencido con clases sin usar: «vencido», con las que le quedaban', async () => {
+      await conPaquete('12', { expiresOn: '2026-11-24' });
+      expect((await recibosDeAlumna(db, ana, LEJOS))[0]).toMatchObject({ estado: 'vencido', quedanClases: 12 });
+    });
+    it('el Ilimitado vencido: «vencido», sin clases que contar', async () => {
+      await conPaquete('ilimitado', { expiresOn: '2026-11-24' });
+      expect((await recibosDeAlumna(db, ana, LEJOS))[0]).toMatchObject({ estado: 'vencido', quedanClases: null });
+    });
+    it('anulado con 0 clases y vencido: «anulado» gana a «terminado» y a «vencido»', async () => {
+      await conPaquete('12', { expiresOn: '2026-11-24', classes: 0, voidedAt: NOW, voidedBy: 'gerencia', voidReason: 'Prueba' });
+      expect((await recibosDeAlumna(db, ana, LEJOS))[0]).toMatchObject({ estado: 'anulado', quedanClases: null });
+    });
   });
   it('la hora de cada devolución es la de `refund.done_at` (de donde sale el día de su foto), no la de emisión del comprobante', async () => {
     const v = await pagadaEnLinea(ana);

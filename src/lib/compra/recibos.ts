@@ -195,10 +195,11 @@ export type ReciboParaAlumna = {
   sustituidoPor: string | null;
   devoluciones: ReciboSnapshot[];
   /**
-   * La hora de cada devolución de `devoluciones`, en el mismo orden («5 ago 2026, 10:15 AM»): `refund.done_at`, de donde sale
-   * el día de su foto; sin ella, la de emisión del comprobante. Las piezas solo la escriben si cae en el día de la foto.
+   * La hora en que dimos por hecha cada devolución de `devoluciones`, en el mismo orden («5 ago 2026, 10:15 AM»):
+   * `refund.done_at` (de donde sale el día de su foto), no la hora que dé la pasarela. Sin ella (null) no se inventa otra:
+   * el recibo dice solo el día. Las piezas solo la escriben si cae en el día de la foto.
    */
-  devolucionesEmitido: Date[];
+  devolucionesEmitido: (Date | null)[];
   /**
    * La hora del recibo («30 nov 2026, 9:12 AM»; la foto solo guarda el día): la del cobro (`sale.paid_at`, de donde sale el
    * día de la foto) y, sin ella, la de emisión (`issued_at`, que por la pasarela es la del aviso y puede caer en otro día).
@@ -262,6 +263,6 @@ export async function reciboDeAlumna(db: DbOrTx, studentId: string, saleId: stri
     snapshot: sinDatos ? null : leerRecibo(r.snapshot),
     sustituidoPor,
     devoluciones: sinDatos ? [] : devs.map((d) => leerRecibo(d.snapshot)),
-    devolucionesEmitido: sinDatos ? [] : devs.map((d) => d.doneAt ?? d.issuedAt),
+    devolucionesEmitido: sinDatos ? [] : devs.map((d) => d.doneAt),
   };
 }

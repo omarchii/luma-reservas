@@ -215,6 +215,15 @@ describe('El recibo (P3)', () => {
     expect(h).not.toContain('line-through');
   });
 
+  it('una devolución con la hora de otro día, o sin hora: sale solo el día', () => {
+    const dev = snap({ tipo: 'devolucion', folio: 'D-2026-00003', fecha: '2026-12-02', pagos: [{ forma: 'pasarela', montoCents: 210_000, marca: 'visa', ultimos4: '4242', cartera: null, meses: null }], devuelveDe: 'R-2026-00128' } as Partial<ReciboSnapshot>);
+    for (const hora of [new Date('2026-12-04T15:15:00Z'), null]) {
+      const h = rec(recibo({ devoluciones: [dev], devolucionesEmitido: [hora] }));
+      expect(h).toContain('2 dic 2026');
+      expect(h).not.toContain('2 dic 2026, ');
+    }
+  });
+
   it('cómo pagó, con el patrón de la tarjeta: «Efectivo», «Tarjeta», «Transferencia»; SPEI no tiene texto', () => {
     const con = (forma: ReciboSnapshot['pagos'][number]['forma'], ultimos4: string | null = null) =>
       texto(rec(recibo({ snapshot: snap({ pagos: [{ forma, montoCents: 210_000, marca: null, ultimos4, cartera: null, meses: null }] }) })));
