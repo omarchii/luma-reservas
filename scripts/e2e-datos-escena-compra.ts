@@ -347,15 +347,15 @@ export async function prepararEscenaCompra(db: Db, ahora: Date, opts: Opciones =
   const clase2 = await elegir('clase2', (l) => l.length >= 1);
   const llena = await elegir('llena', (l) => l.length >= 1);
   const llena2 = await elegir('llena2', (l) => l.length >= 1);
-  // La de «vence»: de pasado mañana en adelante, con lugar y fuera de las que se llenan (si no hay, la de `clase2`).
+  // La de «vence»: de pasado mañana en adelante, con lugar y fuera de las que se llenan y de `clase2` (donde `pagadaConReserva` aparta el 3) (si no hay, la de `clase2`).
   let claseVence: Clase = clase2;
   for (const c of deLas10) {
-    if (studioDate(c.startsAt) < addDays(hoy, 2) || c.id === llena.id || c.id === llena2.id || (await libres(c)).length < 2) continue;
+    if (studioDate(c.startsAt) < addDays(hoy, 2) || c.id === clase2.id || c.id === llena.id || c.id === llena2.id || (await libres(c)).length < 2) continue;
     claseVence = c;
     await db.update(classSession).set({ coachId: mary.id }).where(eq(classSession.id, c.id));
     break;
   }
-  // Sin otra de las 10:00 que sirva (a la hora de la Red solo hay cuatro), `claseVence` es propia: de las 10:00 de un día sin clase a
+  // Sin otra de las 10:00 que sirva (si las de las 10:00 no alcanzan), `claseVence` es propia: de las 10:00 de un día sin clase a
   // esa hora, de nadie más. Las fotos de Elegir lugar de `vence`, `terminado` y `nunca` la usan: el 3 libre y el 1 y el 5 ocupados
   // (abajo), como el dibujo; ya no es `clase2`, donde `pagadaConReserva` aparta el 3.
   if (claseVence === clase2) {
@@ -1024,7 +1024,15 @@ export async function prepararEscenaCompra(db: Db, ahora: Date, opts: Opciones =
     // Con su lugar apartado y su reloj, como `o-pago-390-tiene` (Reformer 3), en una clase propia a las 10:00 de un día sin clase
     // a esa hora (la que no sale en ninguna foto de Elegir lugar: ahí el 3 debe quedar libre). Si no hay día así, la siguiente
     // hora libre. Las clases de las 10:00 de la escena ya tienen cada una su 3 apartado o su foto.
-    const diaSin10 = [1, 2, 3, 4, 5].map((n) => addDays(hoy, n)).find((d) => d !== studioDate(clase.startsAt) && !deLas10.some((c) => studioDate(c.startsAt) === d)) ?? addDays(hoy, 4);
+    // Otro día que `clase`, que `claseVence` y que cualquier clase de las 10:00 (la página pinta el día de la clase: ahí no deben
+    // salir dos clases de Mary Tere seguidas); si no queda ninguno, hoy + 6 (sigue en la semana de 7 días).
+    let diaSin10 = addDays(hoy, 6);
+    for (const d of [1, 2, 3, 4, 5, 6].map((n) => addDays(hoy, n))) {
+      if (d === studioDate(clase.startsAt) || d === studioDate(claseVence.startsAt)) continue;
+      if ((await db.select({ id: classSession.id }).from(classSession).where(eq(classSession.startsAt, studioInstant(d, '10:00'))).limit(1)).length > 0) continue;
+      diaSin10 = d;
+      break;
+    }
     const cFila = await crearPropia(diaSin10, '10:00');
     await comprar('porPagarEnFila', sFila, '12', ahora, { clase: cFila, reformerId: await libreEn(cFila, 3) });
     // Fuera del día de `clase`: ese es el que enseñan las fotos del Horario, y el dibujo no trae clases a estas horas.

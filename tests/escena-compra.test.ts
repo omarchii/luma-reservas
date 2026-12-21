@@ -258,7 +258,8 @@ describe('la escena de la compra', () => {
     expect(fila.reformer).toBe(3);
     expect(Object.values(datos.clases).map((c) => c?.id)).not.toContain(fila.classId);
     const [cf] = await db.select({ startsAt: classSession.startsAt }).from(classSession).where(eq(classSession.id, fila.classId!));
-    expect(studioTime(cf.startsAt).slice(0, 2)).toBe('10');
+    expect(studioTime(cf.startsAt)).toBe('10:00');
+    expect(studioDate(cf.startsAt)).not.toBe(studioDate(new Date(datos.clases.claseVence.startsAt)));
     expect(datos.clases.claseVence.id).not.toBe(datos.clases.clase2.id);
     expect((await freeReformers(db, datos.clases.claseVence.id)).map((r) => r.number).sort()).toEqual([2, 3, 4]);
   });
