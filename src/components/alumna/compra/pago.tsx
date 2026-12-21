@@ -1,10 +1,10 @@
 'use client';
 
-import { ChevronLeft, CircleAlert, MessageCircle, WifiOff, X } from 'lucide-react';
+import { ChevronLeft, CircleAlert, WifiOff, X } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { useState, type ReactNode } from 'react';
 import { empezarCompraAccion, reintentarCobroAccion } from '@/app/alumna/_acciones/compra';
-import { AButton, aButton } from '@/components/alumna/button';
+import { AButton } from '@/components/alumna/button';
 import { CIRCULO_CAMPANA } from '@/components/alumna/cerrar-hija';
 import { ET } from '@/components/alumna/et';
 import { Marca } from '@/components/alumna/marca';
@@ -20,6 +20,7 @@ import type { CompraParaAlumna } from '@/lib/compra/leer';
 import type { Volvio } from '@/lib/compra/volver';
 import { cn } from '@/lib/utils';
 import { BoletoCompra, type BajaBoleto } from './boleto-compra';
+import { EscribirEstudio } from './escribir-estudio';
 import { irACompra, queHacer, salirDeCompra, sinRedEsNull } from './ir-a-compra';
 import { PiezaCobro, type PiezaCobroRef } from './pieza-cobro';
 import { useVentaId } from './use-venta-id';
@@ -153,6 +154,8 @@ export function Pago(p: PagoProps) {
   const [pieza, setPieza] = useState<PiezaCobroRef | null>(null);
   // Mientras contesta «Intentar otra vez» o «Empezar otra vez».
   const [ocupada, setOcupada] = useState(false);
+  // «Empezar otra vez» contestó `muchas_compras`: lo dice aquí (respuesta 6).
+  const [muchas, setMuchas] = useState(false);
   const estadoInicial = p.compra.vista.estado;
   // Con la pieza o con «Ir a pagar» puede estar pagando: se pregunta cada 15 s.
   const piezaAbierta = p.compra.pantalla !== null && PARA_PAGAR.has(estadoInicial);
@@ -214,12 +217,13 @@ export function Pago(p: PagoProps) {
       };
   }
   const conClase = baja.tipo === 'clase';
+  const muchos = e === 'cerrada' && muchas;
 
   // El aviso: sin internet gana (es lo último que pasó); si no, el del estado.
   const aviso = sinRed ? (
     <Aviso m={PAGO.sinInternet} icono={<WifiOff aria-hidden strokeWidth={1.8} />} error={false} />
-  ) : textos.mensaje ? (
-    <Aviso m={textos.mensaje} icono={<CircleAlert aria-hidden strokeWidth={1.8} />} error />
+  ) : muchos || textos.mensaje ? (
+    <Aviso m={muchos ? PAGO.muchos : textos.mensaje!} icono={<CircleAlert aria-hidden strokeWidth={1.8} />} error />
   ) : null;
   // La etiqueta es lo secundario: solo con su clase, sin aviso, y se quita a 360.
   const etiqueta = textos.etiqueta && (e !== 'por_pagar_con_lugar' || (conClase && !aviso)) ? textos.etiqueta : null;
@@ -251,12 +255,18 @@ export function Pago(p: PagoProps) {
   // Repetirla es seguro: con el mismo `ventaId` el servidor devuelve la misma compra (`porVentaId` de `empezar.ts`).
   const empezarOtraVez = async () => {
     setOcupada(true);
+    setMuchas(false);
     const r = await conTopeDeAccion(sinRedEsNull(empezarCompraAccion({ ventaId: ventaId(), ...p.eleccion })));
     if (r === 'recarga') return;
     const q = queHacer(r);
     if ('ir' in q) return irACompra(q.ir);
     if ('error' in q && q.error === 'red') {
       sinSenal();
+      setOcupada(false);
+      return;
+    }
+    if ('error' in q && q.error === 'muchas_compras') {
+      setMuchas(true);
       setOcupada(false);
       return;
     }
@@ -281,13 +291,8 @@ export function Pago(p: PagoProps) {
     else if (hayPieza) boton = B(textos.boton!, () => pieza && void pagar(() => pieza.enviar()), { apagado: sinPagar });
     else boton = B(textos.boton!, () => void reintentar(), { apagado: sinPagar });
   } else if (e === 'sin_abrir') boton = B(textos.boton!, () => void reintentar(), { apagado: sinPagar });
-  else if (e === 'muchos_intentos')
-    boton = p.escribirUrl ? (
-      <a href={p.escribirUrl} className={aButton({ block: true })} data-boton-pago>
-        <MessageCircle aria-hidden strokeWidth={1.8} className="size-[18px]!" />
-        {textos.boton}
-      </a>
-    ) : null;
+  else if (e === 'muchos_intentos') boton = p.escribirUrl ? <EscribirEstudio href={p.escribirUrl} data-boton-pago /> : null;
+  else if (muchos && p.escribirUrl) boton = <EscribirEstudio href={p.escribirUrl} data-boton-pago />;
   else if (e === 'confirmando' && textos.boton) boton = B(textos.boton, () => void revisar());
   else if (e === 'cerrada') boton = B(textos.boton!, () => void empezarOtraVez(), { apagado });
   else if (e === 'cobrada_de_mas') boton = B(textos.boton!, () => salirDeCompra('/cuenta/pagos'));

@@ -15,6 +15,7 @@ import type { OpcionCompra } from '@/lib/compra/opciones';
 import { CONTORNO_CARBON } from './contorno';
 import type { Falla } from './elige-paquete';
 import { pedidoDe } from './elige-reglas';
+import { EscribirEstudio, escribirPor } from './escribir-estudio';
 import { FallaBoton } from './falla-boton';
 import { irACompra, queHacer, sinRedEsNull } from './ir-a-compra';
 import { useRecargarAlVolver } from './use-recargar-al-volver';
@@ -51,6 +52,9 @@ export async function comprarDesdePaquetes(a: { o: OpcionCompra; ventaId: () => 
   if (!falla) e.refresh();
 }
 
+/** `escribirUrl`: «Escribir al estudio» tras muchos intentos (`escribirDePago`). */
+type PaquetesComprarProps = { plans: Plan[]; opciones: OpcionCompra[]; escribirUrl: string | null };
+
 function useComprar(opciones: OpcionCompra[]) {
   const router = useRouter();
   const [estado, setEstado] = useState<Cambio & { ultimo: string | null }>({ cargando: null, falla: null, ultimo: null });
@@ -73,10 +77,11 @@ function useComprar(opciones: OpcionCompra[]) {
   return { ...estado, comprar, seVende: (typeId: string) => !!opcion(typeId) };
 }
 
-/** Celular y tableta. El error, bajo la tarjeta que tocó. */
-export function PaquetesComprarCel({ plans, opciones }: { plans: Plan[]; opciones: OpcionCompra[] }) {
+/** Celular y tableta. El error, bajo la tarjeta que tocó; tras muchos intentos, con «Escribir al estudio» debajo. */
+export function PaquetesComprarCel({ plans, opciones, escribirUrl }: PaquetesComprarProps) {
   const c = useComprar(opciones);
   const fallaId = useId();
+  const escribir = escribirPor(c.falla, escribirUrl);
   return (
     <PlanesLista
       plans={plans}
@@ -85,14 +90,26 @@ export function PaquetesComprarCel({ plans, opciones }: { plans: Plan[]; opcione
         onComprar: c.comprar,
         cargando: c.cargando,
         enEstudio: T.enEstudio,
-        falla: c.falla && c.ultimo ? { typeId: c.ultimo, id: fallaId, aviso: <FallaBoton falla={c.falla} id={fallaId} /> } : undefined,
+        falla:
+          c.falla && c.ultimo
+            ? {
+                typeId: c.ultimo,
+                id: fallaId,
+                aviso: (
+                  <>
+                    <FallaBoton falla={c.falla} id={fallaId} />
+                    {escribir ? <EscribirEstudio href={escribir} /> : null}
+                  </>
+                ),
+              }
+            : undefined,
       }}
     />
   );
 }
 
 /** Computadora: «Comprar» de contorno bajo el precio (`btn('sec xs w')`). El error, bajo el botón del paquete que tocó. */
-export function PaquetesComprarPc({ plans, opciones }: { plans: Plan[]; opciones: OpcionCompra[] }) {
+export function PaquetesComprarPc({ plans, opciones, escribirUrl }: PaquetesComprarProps) {
   const c = useComprar(opciones);
   const fallaId = useId();
   return (
@@ -108,11 +125,16 @@ export function PaquetesComprarPc({ plans, opciones }: { plans: Plan[]; opciones
           );
         if (!c.seVende(p.id)) return null;
         const falla = c.ultimo === p.id ? c.falla : null;
+        const escribir = escribirPor(falla, escribirUrl);
         return (
           <>
-            <AButton variant="outline" size="sm" block loading={c.cargando === p.id} onClick={() => c.comprar(p.id)} failed={!!falla} aria-describedby={falla ? fallaId : undefined} className={CONTORNO_CARBON}>
-              {T.comprar}
-            </AButton>
+            {escribir ? (
+              <EscribirEstudio href={escribir} contorno aria-describedby={fallaId} className={CONTORNO_CARBON} />
+            ) : (
+              <AButton variant="outline" size="sm" block loading={c.cargando === p.id} onClick={() => c.comprar(p.id)} failed={!!falla} aria-describedby={falla ? fallaId : undefined} className={CONTORNO_CARBON}>
+                {T.comprar}
+              </AButton>
+            )}
             {falla ? <FallaBoton falla={falla} id={fallaId} /> : null}
           </>
         );

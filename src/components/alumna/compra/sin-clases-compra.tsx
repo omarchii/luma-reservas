@@ -18,6 +18,7 @@ import { cn } from '@/lib/utils';
 import { CONTORNO_CARBON } from './contorno';
 import type { ClaseElige, Falla } from './elige-paquete';
 import { continuarCompra } from './elige-reglas';
+import { EscribirEstudio, escribirPor } from './escribir-estudio';
 import { HojaClaseNoEsta } from './hoja-clase-no-esta';
 import { irACompra } from './ir-a-compra';
 import { useRecargarAlVolver } from './use-recargar-al-volver';
@@ -53,12 +54,15 @@ type HojaProps = {
   paquetesHref: string;
   ocupado: boolean;
   falla: Falla | null;
+  /** «Escribir al estudio» tras muchos intentos (`escribirDePago`). */
+  escribirUrl: string | null;
   onIgual: () => void;
   onClose: () => void;
 };
 
 /** Lo que se ve. */
-export function SinClasesHoja({ v, desktop, paquetesHref, ocupado, falla, onIgual, onClose }: HojaProps) {
+export function SinClasesHoja({ v, desktop, paquetesHref, ocupado, falla, escribirUrl, onIgual, onClose }: HojaProps) {
+  const escribir = escribirPor(falla, escribirUrl);
   const T = SIN_CLASES;
   const titulo = v.vencioEl ? T.titulo.vencio : desktop ? T.titulo.terminoPc : T.titulo.terminoCel;
   const apoyo = v.vencioEl ? T.vencio(v.clases, v.vencioEl) : desktop ? null : T.termino(v.clases);
@@ -68,7 +72,9 @@ export function SinClasesHoja({ v, desktop, paquetesHref, ocupado, falla, onIgua
     <ASheet open onClose={ocupado ? undefined : onClose} size="ofertaFin" className="lg:pt-9 lg:pb-6">
       <ASheetHeader center compact icon={arriba} title={<TituloE t={titulo} />} lead={falla ? <Fallo falla={falla} /> : apoyo} closeLabel={T.cerrar} />
       <div className="flex w-full flex-col items-center gap-2">
-        {v.igual ? (
+        {escribir ? (
+          <EscribirEstudio href={escribir} />
+        ) : v.igual ? (
           <AButton block loading={ocupado} onClick={onIgual}>
             {T.otroIgual(v.igual.priceCents)}
           </AButton>
@@ -89,7 +95,7 @@ export function SinClasesHoja({ v, desktop, paquetesHref, ocupado, falla, onIgua
 }
 
 /** Sale una vez cada vez que se le acaban, al tocar una clase. `clase`: la que tocó, con el reformer que Elegir lugar abre elegido. */
-export function SinClasesCompra({ v, clase, dia }: { v: VistaSinClases; clase: Pick<ClaseElige, 'id' | 'startsAt' | 'reformerId'>; dia: string }) {
+export function SinClasesCompra({ v, clase, dia, escribirUrl }: { v: VistaSinClases; clase: Pick<ClaseElige, 'id' | 'startsAt' | 'reformerId'>; dia: string; escribirUrl: string | null }) {
   const router = useRouter();
   const [coach] = useHorarioParam('coach');
   const desktop = useDesktop();
@@ -142,5 +148,5 @@ export function SinClasesCompra({ v, clase, dia }: { v: VistaSinClases; clase: P
     const paquete = igual ? `/comprar?paquete=${encodeURIComponent(igual.typeId)}` : '/comprar';
     return <HojaClaseNoEsta motivo={hoja} onClose={alHorario} onSoloPaquete={() => router.replace(paquete)} dia={dia} />;
   }
-  return <SinClasesHoja v={{ ...v, igual }} desktop={desktop === true} paquetesHref={`/comprar?clase=${clase.id}`} ocupado={ocupado} falla={falla} onIgual={() => void comprar()} onClose={alHorario} />;
+  return <SinClasesHoja v={{ ...v, igual }} desktop={desktop === true} paquetesHref={`/comprar?clase=${clase.id}`} ocupado={ocupado} falla={falla} escribirUrl={escribirUrl} onIgual={() => void comprar()} onClose={alHorario} />;
 }

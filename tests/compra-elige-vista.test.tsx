@@ -74,6 +74,7 @@ function datos(cambia: Partial<DatosElige> = {}, sirve: (id: string) => boolean 
     opciones: TIPOS.map((t) => opcion(t, sirve(t.id))),
     clase: CLASE,
     whatsappMuestra: null,
+    escribirUrl: null,
     madre: { href: `/clase/${CLASE.id}`, nombre: 'Elige tu lugar' },
     ahora: AHORA,
     reglas: { llegaMinutosAntes: 10, cancelarHoras: 6 },

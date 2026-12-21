@@ -51,6 +51,7 @@ const datos = (cambia: Partial<DatosElige> = {}): DatosElige => ({
   opciones: TIPOS.map(opcion),
   clase: null,
   whatsappMuestra: null,
+  escribirUrl: null,
   madre: { href: '/paquetes', nombre: 'Paquetes' },
   ahora: '2026-11-30T14:00:00.000Z',
   reglas: { llegaMinutosAntes: 10, cancelarHoras: 6 },

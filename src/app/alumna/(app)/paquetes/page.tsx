@@ -12,6 +12,8 @@ import { VerMovimientos } from '@/components/alumna/paquetes/movimientos';
 import { PlanesLista } from '@/components/alumna/paquetes/planes-lista';
 import { AppColumns } from '@/components/alumna/shell';
 import { db } from '@/db';
+import { loadEscribenos } from '@/lib/alumna/escribenos';
+import { escribirDePago } from '@/lib/alumna/escribir-pago';
 import { PAQUETES_DESDE_MIS, vieneDeMisClases } from '@/lib/alumna/mis-clases-vista';
 import { loadMovimientos } from '@/lib/alumna/movimientos';
 import { hasTakenClass, loadPlans } from '@/lib/alumna/precios';
@@ -34,6 +36,8 @@ export default async function PaquetesPage({ searchParams }: { searchParams: Pro
   const rules = tu.rules;
   // Vacío con «Cobrar en línea» apagado: la página queda como antes de la compra (D1).
   const [plans, opciones] = await Promise.all([loadPlans(db, { trial: !taken }), paquetesParaComprar(db, alumna.id, {}, now)]);
+  // Solo si se compra desde aquí.
+  const escribirUrl = opciones.length > 0 ? escribirDePago(await loadEscribenos(db, alumna, now)) : null;
   const nada = tu.t.kind === 'sin';
   const { ver, de } = await searchParams;
   // B9 (3e): llegó desde Mis clases. En celular la cabecera lleva la flecha que regresa; «Ver movimientos» y su cierre
@@ -84,7 +88,7 @@ export default async function PaquetesPage({ searchParams }: { searchParams: Pro
             {nada ? 'Elige tu paquete' : 'Más clases'}
           </h2>
         </div>
-        {opciones.length > 0 ? <PaquetesComprarCel plans={plans} opciones={opciones} /> : <PlanesLista plans={plans} />}
+        {opciones.length > 0 ? <PaquetesComprarCel plans={plans} opciones={opciones} escribirUrl={escribirUrl} /> : <PlanesLista plans={plans} />}
       </section>
       {/* El 3 pone aquí «Para alguien más · Regala clases» (`regalaT`). */}
       <section aria-labelledby="saber" className="flex flex-col gap-3 lg:hidden">
@@ -94,7 +98,7 @@ export default async function PaquetesPage({ searchParams }: { searchParams: Pro
         <BuenoSaber rules={rules} />
       </section>
       <div className="hidden lg:block">
-        {opciones.length > 0 ? <PaquetesComprarPc plans={plans} opciones={opciones} /> : <PaquetesElige plans={plans} />}
+        {opciones.length > 0 ? <PaquetesComprarPc plans={plans} opciones={opciones} escribirUrl={escribirUrl} /> : <PaquetesElige plans={plans} />}
       </div>
       {movimientos ? <VerMovimientos resumen={tu.vista.resumen} grupos={movimientos.grupos} volver={desdeMis ? PAQUETES_DESDE_MIS : '/paquetes'} /> : null}
     </AppColumns>

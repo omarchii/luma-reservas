@@ -9,6 +9,7 @@ import { classSession } from '@/db/schema';
 import { loadClase, type Clase } from '@/lib/alumna/clase';
 import { ELIGE_PAQUETE } from '@/lib/alumna/compra-textos';
 import { loadEscribenos } from '@/lib/alumna/escribenos';
+import { escribirDePago } from '@/lib/alumna/escribir-pago';
 import { hasTakenClass, loadPlans, type Plan } from '@/lib/alumna/precios';
 import { requireAlumna } from '@/lib/alumna/session';
 import { getBookingRules } from '@/lib/booking/rules';
@@ -39,18 +40,19 @@ export default async function ComprarPage({ searchParams }: { searchParams: Prom
   // clase, salvo con su lugar apartado (volvió de Pago).
   const clase = leida && claseSirve(leida) ? leida : null;
   const [inicio] = clase ? await db.select({ startsAt: classSession.startsAt }).from(classSession).where(eq(classSession.id, clase.id)) : [];
-  const [todas, planes, taken, reglas] = await Promise.all([
+  const [todas, planes, taken, reglas, escribenos] = await Promise.all([
     paquetesParaComprar(db, alumna.id, clase ? { classId: clase.id } : {}, now),
     loadPlans(db, { trial: false }),
     hasTakenClass(db, alumna.id),
     getBookingRules(db),
+    loadEscribenos(db, alumna, now),
   ]);
   // Las tarjetas de Paquetes, en el orden de lo que se vende en línea (las dos leen los tipos visibles y sin la muestra).
   const porId = new Map(planes.map((p) => [p.id, p]));
   const opciones = todas.filter((o) => porId.has(o.typeId));
   const plans = opciones.map((o) => porId.get(o.typeId)).filter((p): p is Plan => !!p);
   // D5: el WhatsApp del estudio, el de Escríbenos. Solo para quien nunca ha venido; sin WhatsApp, sin renglón.
-  const whatsappMuestra = taken ? null : ((await loadEscribenos(db, alumna, now)).whatsapp?.url ?? null);
+  const whatsappMuestra = taken ? null : (escribenos.whatsapp?.url ?? null);
 
   const existe = (id: string | null | undefined) => (id && opciones.some((o) => o.typeId === id) ? id : null);
   const volvio = existe(clase?.pagando?.typeId);
@@ -64,6 +66,7 @@ export default async function ComprarPage({ searchParams }: { searchParams: Prom
     opciones,
     clase: clase && inicio ? claseElige(clase, inicio.startsAt, uno(q.lugar)) : null,
     whatsappMuestra,
+    escribirUrl: escribirDePago(escribenos),
     madre: clase ? { href: `/clase/${clase.id}`, nombre: 'Elige tu lugar' } : { href: '/paquetes', nombre: 'Paquetes' },
     ahora: now.toISOString(),
     // Al navegador, solo lo que usa «Bueno saber».

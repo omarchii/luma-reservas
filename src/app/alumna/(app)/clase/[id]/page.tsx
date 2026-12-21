@@ -12,6 +12,8 @@ import { SinClasesAviso } from '@/components/alumna/reservar/sin-clases';
 import { db } from '@/db';
 import { claseConApartado } from '@/lib/alumna/apartado';
 import { loadClase, type Clase } from '@/lib/alumna/clase';
+import { loadEscribenos } from '@/lib/alumna/escribenos';
+import { escribirDePago } from '@/lib/alumna/escribir-pago';
 import { loadEspera, type Espera, type OfertaVista } from '@/lib/alumna/espera';
 import { AVISO_LUGAR, momentoLista, pantallaEspera } from '@/lib/alumna/espera-textos';
 import { noClassesNoticeDue } from '@/lib/alumna/preferencias';
@@ -75,7 +77,7 @@ export default async function ClasePage({ params, searchParams }: { params: Prom
     </EsperaMarco>
   );
   if (suyo) {
-    const p = { clase, mio: suyo, ahora: now.toISOString() };
+    const p = { clase, mio: suyo, ahora: now.toISOString(), escribirUrl: escribirDePago(await loadEscribenos(db, alumna, now)) };
     return <HorarioConCuenta alumna={alumna} dia={clase.date} selectedId={clase.id} rail={<LugarApartadoRail {...p} />} railLabel="Tu reserva" overlay={marco(<LugarApartadoSheet {...p} />)} />;
   }
   if (espera && pantalla) {
@@ -98,9 +100,10 @@ export default async function ClasePage({ params, searchParams }: { params: Prom
     const last = await lastPackage(db, alumna.id, new Date());
     // Con «Cobrar en línea» encendido, con «Comprar otro igual» (N3 de la compra); apagado, el de siempre.
     if (clase.comprar) {
+      const escribirUrl = escribirDePago(await loadEscribenos(db, alumna, now));
       const v = vistaSinClases(last, await igualParaClase(db, alumna.id, clase.id, now));
       const suClase = { id: clase.id, startsAt: studioInstant(clase.date, clase.time).toISOString(), reformerId: clase.suggestedId };
-      return <HorarioConCuenta alumna={alumna} dia={clase.date} overlay={marco(<SinClasesCompra v={v} clase={suClase} dia={clase.date} />)} />;
+      return <HorarioConCuenta alumna={alumna} dia={clase.date} overlay={marco(<SinClasesCompra v={v} clase={suClase} dia={clase.date} escribirUrl={escribirUrl} />)} />;
     }
     const vencio = vencioTexto(last);
     return <HorarioConCuenta alumna={alumna} dia={clase.date} overlay={marco(<SinClasesAviso lead={noClassesLead(last)} palomitas={vencio ? null : palomitas(last)} vencio={vencio} dia={clase.date} />)} />;

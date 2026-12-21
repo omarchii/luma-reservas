@@ -19,6 +19,7 @@ import { studioInstant, timeLabel } from '@/lib/booking/time';
 import type { MiLugarEnPago } from '@/lib/compra/lugar';
 import { useDesktop } from '@/lib/use-desktop';
 import type { Falla } from './elige-paquete';
+import { EscribirEstudio, escribirPor } from './escribir-estudio';
 import { FallaBoton } from './falla-boton';
 import { irACompra, queHacer, sinRedEsNull } from './ir-a-compra';
 import { RelojApartado } from './reloj-apartado';
@@ -88,8 +89,9 @@ const Fuerte = ({ t }: { t: ConFuerte }) => (
 );
 
 /** El salón, la nota (solo en la columna, como hoy) y el botón. Con un error, el error va solo. */
-export function LugarApartadoCuerpo({ clase, l, columna = false }: { clase: Clase; l: Estado; columna?: boolean }) {
+export function LugarApartadoCuerpo({ clase, l, escribirUrl, columna = false }: { clase: Clase; l: Estado; /** «Escribir al estudio» tras muchos intentos (`escribirDePago`). */ escribirUrl: string | null; columna?: boolean }) {
   const fallaId = useId();
+  const escribir = escribirPor(l.falla, escribirUrl);
   const aviso = l.tomado ? <SalonAviso lineas={['Alguien tomó ese lugar. Elige otro.']} /> : <Fuerte t={l.otro === null ? LUGAR_APARTADO.apartaste(l.mio.reformer) : LUGAR_APARTADO.cambias(l.otro)} />;
   return (
     <>
@@ -104,17 +106,23 @@ export function LugarApartadoCuerpo({ clase, l, columna = false }: { clase: Clas
         </ANotice>
       ) : null}
       <div className="flex flex-col items-center gap-2 pt-3 lg:pt-0">
-        <AButton block loading={l.ocupado} onClick={l.seguir} failed={!!l.falla} aria-describedby={l.falla ? fallaId : undefined}>
-          {l.otro === null ? LUGAR_APARTADO.seguir : LUGAR_APARTADO.seguirConLugar(l.otro)}
-        </AButton>
+        {escribir ? (
+          <EscribirEstudio href={escribir} aria-describedby={fallaId} />
+        ) : (
+          <AButton block loading={l.ocupado} onClick={l.seguir} failed={!!l.falla} aria-describedby={l.falla ? fallaId : undefined}>
+            {l.otro === null ? LUGAR_APARTADO.seguir : LUGAR_APARTADO.seguirConLugar(l.otro)}
+          </AButton>
+        )}
         {l.falla ? <FallaBoton falla={l.falla} id={fallaId} /> : null}
       </div>
     </>
   );
 }
 
+type LugarApartadoProps = { clase: Clase; mio: MiLugarEnPago; ahora: string; escribirUrl: string | null };
+
 /** Celular y tableta: la hoja «Tu lugar está apartado.», con el reloj como único renglón de apoyo. */
-export function LugarApartadoSheet({ clase, mio, ahora }: { clase: Clase; mio: MiLugarEnPago; ahora: string }) {
+export function LugarApartadoSheet({ clase, mio, ahora, escribirUrl }: LugarApartadoProps) {
   const desktop = useDesktop();
   const router = useRouter();
   const [coach] = useHorarioParam('coach');
@@ -131,13 +139,13 @@ export function LugarApartadoSheet({ clase, mio, ahora }: { clase: Clase; mio: M
       <div className="flex flex-wrap gap-3">
         <Datos clase={clase} />
       </div>
-      <LugarApartadoCuerpo clase={clase} l={l} />
+      <LugarApartadoCuerpo clase={clase} l={l} escribirUrl={escribirUrl} />
     </ASheet>
   );
 }
 
 /** Computadora: la columna «Tu reserva», con el reloj pegado a su título (`.gn-a-tit`, 6 px). */
-export function LugarApartadoRail({ clase, mio, ahora }: { clase: Clase; mio: MiLugarEnPago; ahora: string }) {
+export function LugarApartadoRail({ clase, mio, ahora, escribirUrl }: LugarApartadoProps) {
   const l = useLugarApartado(clase, mio);
   const titulo = useRef<HTMLHeadingElement>(null);
   useEffect(() => titulo.current?.focus(), []);
@@ -150,7 +158,7 @@ export function LugarApartadoRail({ clase, mio, ahora }: { clase: Clase; mio: Mi
         </h2>
         <RelojApartado hasta={mio.hasta} ahora={ahora} />
       </div>
-      <LugarApartadoCuerpo clase={clase} l={l} columna />
+      <LugarApartadoCuerpo clase={clase} l={l} escribirUrl={escribirUrl} columna />
     </div>
   );
 }

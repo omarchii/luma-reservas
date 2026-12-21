@@ -24,7 +24,7 @@ beforeEach(() => vi.clearAllMocks());
 
 describe('Celular: cada tarjeta se toca', () => {
   it('un botón por paquete, con su flecha; la muestra no se toca y se paga en el estudio', () => {
-    const h = renderToStaticMarkup(<PaquetesComprarCel plans={[MUESTRA, ...PLANES]} opciones={OPCIONES} />);
+    const h = renderToStaticMarkup(<PaquetesComprarCel plans={[MUESTRA, ...PLANES]} opciones={OPCIONES} escribirUrl={null} />);
     expect(h.match(/<button/g)).toHaveLength(3);
     expect(h.match(/lucide-chevron-right/g)).toHaveLength(3);
     expect(h).toContain('Se paga en el estudio');
@@ -38,15 +38,15 @@ describe('Celular: cada tarjeta se toca', () => {
     expect(h.match(/animate-spin/g)).toHaveLength(1);
   });
   it('un paquete que no se vende en línea va como hoy, sin flecha', () => {
-    const h = renderToStaticMarkup(<PaquetesComprarCel plans={PLANES} opciones={OPCIONES.slice(1)} />);
+    const h = renderToStaticMarkup(<PaquetesComprarCel plans={PLANES} opciones={OPCIONES.slice(1)} escribirUrl={null} />);
     expect(h.match(/<button/g)).toHaveLength(2);
   });
 });
 
 describe('Computadora: «Comprar» bajo el precio', () => {
   it('de contorno en el marcado; con la muestra, «Se paga en el estudio»', () => {
-    expect(renderToStaticMarkup(<PaquetesComprarPc plans={PLANES} opciones={OPCIONES} />)).toMatch(/<button[^>]*border-ink[^>]*>Comprar<\/button>/);
-    const h = renderToStaticMarkup(<PaquetesComprarPc plans={[{ ...MUESTRA, recommended: true }]} opciones={OPCIONES} />);
+    expect(renderToStaticMarkup(<PaquetesComprarPc plans={PLANES} opciones={OPCIONES} escribirUrl={null} />)).toMatch(/<button[^>]*border-ink[^>]*>Comprar<\/button>/);
+    const h = renderToStaticMarkup(<PaquetesComprarPc plans={[{ ...MUESTRA, recommended: true }]} opciones={OPCIONES} escribirUrl={null} />);
     expect(h).not.toContain('>Comprar<');
     expect(h).toContain('Se paga en el estudio');
     expect(h).toContain('lucide-map-pin');

@@ -51,6 +51,8 @@ export type DatosElige = {
   clase: ClaseElige | null;
   /** Quien nunca ha venido: la liga de WhatsApp del estudio (D5, `loadEscribenos`); null si no va el renglón. */
   whatsappMuestra: string | null;
+  /** «Escribir al estudio» tras muchos intentos (`escribirDePago`); null sin WhatsApp. */
+  escribirUrl: string | null;
   /** A dónde regresa la ✕ si no hay pantalla anterior (D-32). */
   madre: { href: string; nombre: string };
   /** La hora del servidor (ISO), para el reloj del lugar apartado. */

@@ -13,6 +13,7 @@ import { cn } from '@/lib/utils';
 import type { AccionesElige, DatosElige, EstadoElige } from './elige-paquete';
 import { noAlcanzaEn } from './elige-paquete';
 import { CerrarElige, NotaPie, PrimeraVez } from './elige-paquete-celular';
+import { EscribirEstudio, escribirPor } from './escribir-estudio';
 import { RelojApartado } from './reloj-apartado';
 
 const T = ELIGE_PAQUETE;
@@ -24,6 +25,7 @@ const T = ELIGE_PAQUETE;
  */
 export function EligeCompu({ datos, estado, acciones }: { datos: DatosElige; estado: EstadoElige; acciones: AccionesElige }) {
   const sel = estado.selPc;
+  const escribir = escribirPor(estado.falla, datos.escribirUrl);
   return (
     <div data-vista="pc" className="hidden lg:flex lg:flex-col lg:gap-6">
       <header className="flex items-end justify-between gap-4">
@@ -45,7 +47,9 @@ export function EligeCompu({ datos, estado, acciones }: { datos: DatosElige; est
           ocupado: estado.ocupado,
           noAlcanza: noAlcanzaEn(datos),
           noAlcanzaTexto: T.noAlcanza,
-          accion: (
+          accion: escribir ? (
+            <EscribirEstudio href={escribir} />
+          ) : (
             <AButton block data-continuar loading={estado.ocupado} onClick={() => acciones.continuar('pc')}>
               {T.continuar()}
             </AButton>

@@ -14,6 +14,7 @@ import { ELIGE_PAQUETE, PAGO } from '@/lib/alumna/compra-textos';
 import { cn } from '@/lib/utils';
 import type { AccionesElige, DatosElige, EstadoElige, Falla } from './elige-paquete';
 import { noAlcanzaEn, opcionDe } from './elige-paquete';
+import { EscribirEstudio, escribirPor } from './escribir-estudio';
 import { RelojApartado } from './reloj-apartado';
 
 const T = ELIGE_PAQUETE;
@@ -104,6 +105,7 @@ export function EligeCelular({ datos, estado, acciones }: { datos: DatosElige; e
   const sel = estado.selCel;
   const o = opcionDe(datos, sel);
   const fuera = !!sel && noAlcanzaEn(datos)(sel);
+  const escribir = escribirPor(estado.falla, datos.escribirUrl);
   return (
     <>
       <div className={CABECERA_CEL}>
@@ -136,7 +138,9 @@ export function EligeCelular({ datos, estado, acciones }: { datos: DatosElige; e
         {/* `.gn-b-pie`: pegado abajo sobre un degradado del fondo, 16 arriba y 20 abajo, 12 entre la nota y el botón. */}
         <div className="sticky bottom-0 z-[4] -mx-5 mt-auto flex flex-col gap-3 bg-[linear-gradient(180deg,transparent,var(--background)_16px)] px-5 pt-4 pb-[calc(20px+env(safe-area-inset-bottom))] min-[600px]:mt-1">
           <NotaPie datos={datos} estado={estado} sel={sel} className="self-center text-left" />
-          {o ? (
+          {escribir ? (
+            <EscribirEstudio href={escribir} />
+          ) : o ? (
             <AButton block data-continuar loading={estado.ocupado} onClick={() => acciones.continuar('cel')}>
               {T.continuar(o.priceCents)}
             </AButton>

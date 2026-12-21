@@ -12,6 +12,7 @@ import { MOTIVOS_RECHAZO, payment } from '@/db/schema';
 import { archivosIcono, iconoParaServir } from '@/lib/ajustes/icono';
 import { PAGO_LISTO } from '@/lib/alumna/compra-textos';
 import { loadEscribenos } from '@/lib/alumna/escribenos';
+import { escribirDePago } from '@/lib/alumna/escribir-pago';
 import { loadHecha, quedanDe } from '@/lib/alumna/hecha';
 import { loadSaldo } from '@/lib/alumna/saldo';
 import { getAlumna, requireAlumna } from '@/lib/alumna/session';
@@ -97,7 +98,7 @@ export default async function CompraPage({ params, searchParams }: Props) {
   if (estado === 'pagada_con_reserva') return Reservada({ compra, alumna, now });
 
   const escribenos = await loadEscribenos(db, alumna, now);
-  const escribirUrl = escribenos.topics.find((t) => t.id === 'paquete')?.whatsappUrl ?? null;
+  const escribirUrl = escribirDePago(escribenos);
   if (estado.startsWith('pagada_')) return <Resultado compra={compra} escribirUrl={escribirUrl} datos={await datosDelResultado(db, alumna.id, compra, now)} />;
 
   // Lo que eligió y la coach vienen en la misma lectura de la compra (M5, R12).

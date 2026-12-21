@@ -95,7 +95,7 @@ describe('Elegir lugar de su clase', () => {
   const montado = (clase = CLASE) => montar(() => useLugarApartado(clase, MIO));
   const de = (c: ReturnType<typeof montado>) => c.arbol as ReturnType<typeof useLugarApartado>;
   const html = (l: Partial<ReturnType<typeof useLugarApartado>>, columna = false) =>
-    renderToStaticMarkup(<LugarApartadoCuerpo clase={CLASE} l={{ seats, mio: MIO, chosen: 'r3', choose: () => {}, otro: null, ocupado: false, falla: null, tomado: false, seguir: () => {}, ...l } as ReturnType<typeof useLugarApartado>} columna={columna} />);
+    renderToStaticMarkup(<LugarApartadoCuerpo clase={CLASE} l={{ seats, mio: MIO, chosen: 'r3', choose: () => {}, otro: null, ocupado: false, falla: null, tomado: false, seguir: () => {}, ...l } as ReturnType<typeof useLugarApartado>} escribirUrl={null} columna={columna} />);
   const vuelta = async () => {
     for (let i = 0; i < 12; i++) await Promise.resolve();
   };

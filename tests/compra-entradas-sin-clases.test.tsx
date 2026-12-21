@@ -50,6 +50,7 @@ const pinta = (v: Partial<VistaSinClases>, o: { desktop?: boolean; ocupado?: boo
       paquetesHref="/comprar?clase=c1"
       ocupado={o.ocupado ?? false}
       falla={o.falla ?? null}
+      escribirUrl={null}
       onIgual={() => {}}
       onClose={() => {}}
     />,
