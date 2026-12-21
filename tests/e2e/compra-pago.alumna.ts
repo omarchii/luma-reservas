@@ -38,8 +38,8 @@ async function entrar(browser: Browser, info: TestInfo, correo: string): Promise
   return page;
 }
 
-/** Lo mismo, pero entra directo a su compra (la liga de un aviso), sin pasar por el Horario. */
-async function entrarASuCompra(browser: Browser, info: TestInfo, c: { email: string; saleId: string | null }): Promise<Page> {
+/** Lo mismo, pero entra directo a su compra (la liga de un aviso), sin pasar por el Horario. `alLlegar` corre al llegar, antes de cerrar la hoja de la contraseña. */
+async function entrarASuCompra(browser: Browser, info: TestInfo, c: { email: string; saleId: string | null }, alLlegar?: (page: Page) => Promise<void>): Promise<Page> {
   const page = await otraVentana(browser, info);
   await visit(page, `/compra/${c.saleId}`);
   await page.waitForURL((u) => u.pathname.startsWith('/entrar'));
@@ -47,6 +47,8 @@ async function entrarASuCompra(browser: Browser, info: TestInfo, c: { email: str
   await pedirCodigo(page, c.email);
   await escribirCodigo(page);
   await page.waitForURL((u) => u.pathname === `/compra/${c.saleId}`);
+  // Lo que dura poco (como «Revisando tu lugar…», 15 s) se mira antes de esperar y cerrar la hoja de la contraseña.
+  await alLlegar?.(page);
   await cerrarYaEntraste(page);
   return page;
 }
@@ -170,6 +172,9 @@ test('Pago: la vuelta completa: paga en la página de la pasarela y regresa a su
   await page.close();
 });
 
+// `e2ePagar` (y `e2eVencer`) caducan `MINUTOS_LUGAR` (20) minutos después de la siembra, que es lo más que dejan los ajustes
+// (`minutosApartado`): esta prueba y las de `e2ePagar` deben correr dentro de ese tiempo, una sola vez por siembra. Pasado
+// ese tiempo hay que sembrar otra vez.
 test('Pago: recarga con el pago enviado: «Confirmando» sin la pieza, y luego el resultado', async ({ browser }, info) => {
   const c = cuenta(escena(), `compra-e2e-pagar-${proyecto(info.project.name)}@prueba.mx`);
   const page = await entrar(browser, info, c.email);
@@ -256,13 +261,14 @@ test('Pago: la compra cerrada', async ({ browser }, info) => {
 test('Pago: con la página abierta, su lugar vence sin tocar la pieza, y la compra se cierra sola', async ({ browser }, info) => {
   const c = cuenta(escena(), `compra-e2e-vencer-${proyecto(info.project.name)}@prueba.mx`);
   // Sin pasar por el Horario: ahí, un lugar que ya llegó a cero se cierra solo.
-  const page = await entrarASuCompra(browser, info, c);
+  // «Revisando tu lugar…» vive 15 s (hasta el primer sondeo): se comprueba apenas llega, con la hoja de la contraseña todavía abierta.
+  const page = await entrarASuCompra(browser, info, c, async (p) => {
+    await expect(p.locator('[data-pago]')).toHaveAttribute('data-pago', 'por_pagar_con_lugar');
+    await expect(p.locator('[data-boleto-compra]:visible')).toContainText('Revisando tu lugar…');
+  });
   const pago = page.locator('[data-pago]');
   const boleto = page.locator('[data-boleto-compra]:visible');
-
-  // Su lugar llegó a cero y nadie lo ha cerrado.
   await expect(pago).toHaveAttribute('data-pago', 'por_pagar_con_lugar');
-  await expect(boleto).toContainText('Revisando tu lugar…');
   // Ya iba a pagar: lo que eligió en la pieza (en la de verdad, su tarjeta) no se le puede ir.
   await page.getByLabel('Rechazar el intento (el cobro sigue)').check();
   await page.getByRole('combobox', { name: 'Motivo' }).selectOption('vencida');

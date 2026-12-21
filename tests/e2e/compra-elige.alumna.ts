@@ -10,7 +10,7 @@ import { entrarComo, visit } from './alumna-helpers';
  * sí empieza una compra (sin clase: no aparta ningún lugar de la escena). «Continuar» con clase va con su propia cuenta
  * (`compra-e2e-continuar-<proyecto>`) y su propia clase (`claseE2e`, ninguna de las fotos).
  * Lo que solo mira o cambia sin comprar (la clase que cierra, «Atrás», las flechas) entra con `compra-e2e-elige-<proyecto>`:
- * con una sola cuenta para todo se pasaba del tope de códigos por correo.
+ * con una sola cuenta para todo se pasaba del tope de códigos por correo (5 cada 15 min: cada cuenta usa 4 como máximo; las «medidas» van con `elige`).
  */
 test.skip(process.env.E2E_ESCENA_COMPRA !== '1', 'Solo con la escena de la compra.');
 
@@ -100,7 +100,9 @@ test.describe('Elige tu paquete', () => {
 
   test('la clase cierra con la página abierta: «Ya no se puede reservar.», dicho por el servidor', async ({ browser }, info) => {
     const { cerro, claseE2e } = escena().clases;
-    test.skip(!cerro || !claseE2e, 'La escena no encontró la clase que ya cerró o la de las e2e (ver `sinSembrar`).');
+    // La siembra completa deja las dos en todas las horas y días del barrido: si falta una, la escena está mal, no se salta.
+    expect(cerro, 'La escena no trae `cerro` (ver `sinSembrar`)').toBeTruthy();
+    expect(claseE2e, 'La escena no trae `claseE2e` (ver `sinSembrar`)').toBeTruthy();
     const page = await entrar(browser, info, correo(info, 'elige'));
     await visit(page, `/comprar?clase=${claseE2e!.id}`);
     const v = vista(page, info);
@@ -153,7 +155,7 @@ test.describe('Elige tu paquete', () => {
   test('medidas del dibujo: la tarjeta marcada, la columna de tableta y el botón pegado', async ({ browser }, info) => {
     test.skip(compu(info), 'Celular y tableta.');
     const e = escena();
-    const page = await entrar(browser, info, correo(info));
+    const page = await entrar(browser, info, correo(info, 'elige'));
     await visit(page, `/comprar?clase=${e.clases.llena.id}`);
     const v = vista(page, info);
     // Abre sin marcar: el botón apagado dice «Elige un paquete».

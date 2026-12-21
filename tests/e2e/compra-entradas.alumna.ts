@@ -7,7 +7,7 @@ import { entrarComo, esComputadora, visit } from './alumna-helpers';
  * Las entradas a la compra (N1, N3, N4 y N5; T8 del plan de las pantallas de la compra). Con la escena de la compra y sus
  * cuentas e2e (las de las fotos no se tocan, R11), una entrada por cuenta:
  * - `compra-e2e-ajeno-<proyecto>` (sin paquete): lo que solo se mira y sin internet; no llega a comprar.
- * - `compra-e2e-continuar-<proyecto>` (la de «Continuar» con clase de compra-elige): aparta su lugar en `claseE2e`, lo ve en
+ * - `compra-e2e-entradas-<proyecto>` (la suya, con `claseE2eEntradas`; ya no comparte la de `compra-elige`): aparta su lugar, lo ve en
  *   el horario, cambia de reformer y al final compra desde Paquetes.
  * - N3: `e2eSinClases` (8 de 8 tomadas) y `e2eVencido` (vencido con clases sin usar), cada una con su aviso aún sin ver.
  * Con el cobro apagado (sin la escena) no hay nada aquí: esa prueba vive en paquetes.alumna.ts, que corre en la CI sin la escena.
@@ -34,6 +34,12 @@ const marcar = (page: Page) => page.evaluate(() => void ((window as typeof windo
 const conCarga = async (page: Page) => {
   await page.waitForLoadState('load');
   expect(await page.evaluate(() => (window as typeof window & { __sinCarga?: boolean }).__sinCarga ?? null), 'carga completa').toBeNull();
+};
+/** Lo que se compró, en el boleto de Pago (el nombre y el precio): no solo que llegó a Pago. */
+const boleto = (page: Page) => page.locator('[data-boleto-compra]:visible');
+const compra = async (page: Page, nombre: string, precio: string) => {
+  await expect(boleto(page)).toContainText(nombre);
+  await expect(boleto(page)).toContainText(precio);
 };
 const reformers = (page: Page) => page.getByRole('group', { name: 'Elige tu reformer' }).filter({ visible: true });
 
@@ -82,15 +88,17 @@ test.describe('Con «Cobrar en línea» encendido', () => {
   });
 
   test('con su lugar apartado: el aviso y su clase, cambia de reformer, y compra otro desde Paquetes', async ({ browser }, info) => {
-    const clase = escena().clases.claseE2e;
-    test.skip(!clase, 'La escena no encontró la clase de las e2e (ver `sinSembrar`).');
-    const page = await entrar(browser, info, `compra-e2e-continuar-${proyecto(info)}@prueba.mx`);
-    // Aparta (o vuelve a apartar) su lugar, a cualquier hora que corra.
-    await visit(page, `/comprar?clase=${clase!.id}`);
+    // Cuenta y clase propias (`e2eEntradas`, `claseE2eEntradas`: cuatro lugares, uno por proyecto): ninguna otra e2e las toca.
+    const clase = escena().clases.claseE2eEntradas;
+    const page = await entrar(browser, info, `compra-e2e-entradas-${proyecto(info)}@prueba.mx`);
+    // Aparta su lugar (su compra dura lo que el lugar, `MINUTOS_LUGAR`: pasado ese tiempo la cuenta ya no vuelve a apartar, la
+    // compra abierta se devuelve tal cual, `empezar.ts`): la prueba corre en esos minutos y una sola vez por siembra.
+    await visit(page, `/comprar?clase=${clase.id}`);
     const v = page.locator(`[data-vista="${esComputadora(page) ? 'pc' : 'cel'}"]`);
     await v.getByRole('radio', { name: /12 clases/ }).click();
     await v.locator('[data-continuar]').click();
     await page.waitForURL(PAGO);
+    await compra(page, '12 clases', '$2,100');
 
     // N5: el aviso que flota, con el reloj del servidor; la tarjeta «Comprar paquete» no sale.
     await visit(page, '/');
@@ -98,7 +106,7 @@ test.describe('Con «Cobrar en línea» encendido', () => {
     await expect(page.getByRole('link', { name: /^Comprar paquete/ }).filter({ visible: true })).toHaveCount(0);
 
     // Elegir lugar de esa clase: cambia de reformer y sigue con su compra.
-    await visit(page, `/clase/${clase!.id}`);
+    await visit(page, `/clase/${clase.id}`);
     await expect(page.getByRole('heading', { name: /^Tu lugar está apartado/ }).filter({ visible: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Seguir con mi compra' }).filter({ visible: true })).toBeVisible();
     const otro = reformers(page).getByRole('button', { name: /, libre$/ }).first();
@@ -107,7 +115,7 @@ test.describe('Con «Cobrar en línea» encendido', () => {
     await page.getByRole('button', { name: `Seguir con el lugar ${n}` }).filter({ visible: true }).click();
     await page.waitForURL(PAGO);
     await expect(page.getByRole('timer', { name: /^Tu lugar está apartado\./ }).filter({ visible: true })).toHaveCount(1);
-    await visit(page, `/clase/${clase!.id}`);
+    await visit(page, `/clase/${clase.id}`);
     await expect(page.getByText(`reformer ${n}`, { exact: true }).filter({ visible: true }).first()).toBeVisible();
 
     // N4: comprar desde Paquetes llega a Pago con carga completa.
@@ -119,6 +127,7 @@ test.describe('Con «Cobrar en línea» encendido', () => {
     } else await page.getByRole('button', { name: /^8 clases/ }).click();
     await page.waitForURL(PAGO);
     await conCarga(page);
+    await compra(page, '8 clases', '$1,450');
     await page.close();
   });
 
@@ -137,6 +146,7 @@ test.describe('Con «Cobrar en línea» encendido', () => {
       await expect(hoja.getByRole('link', { name: 'Ver paquetes' })).toHaveAttribute('href', `/comprar?clase=${e.clases.claseE2eReservar.id}`);
       await hoja.getByRole('button', { name: 'Comprar otro igual · $1,450' }).click();
       await page.waitForURL(PAGO);
+      await compra(page, '8 clases', '$1,450');
       await expect(page.getByRole('timer', { name: /^Tu lugar está apartado\./ }).filter({ visible: true })).toHaveCount(1);
       await page.close();
     });

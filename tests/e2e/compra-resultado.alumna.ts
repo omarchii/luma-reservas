@@ -9,6 +9,7 @@ import { entrarComo, visit } from './alumna-helpers';
  *   compra, al volver a abrirla, es la Reserva hecha con su recibo, también de salida con carga completa.
  * - Con una oferta viva: «Tomar mi lugar», igual.
  * - El aviso viejo: la clase que el estudio canceló y la que ya pasó llevan a la clase, y ahí se quedan.
+ * - La compra vieja (R25): con su paquete acabado, abrirla termina en su recibo (`e2eVieja`).
  *
  * Cada proyecto y cada caso con su propia cuenta (R11): `e2eReservar`, `e2eTomar`, `e2eHechaCancelada` y `e2eHechaPasada`.
  * Ninguna es de las fotos. Reservar y tomar cambian datos: no se repiten sin sembrar otra vez.
@@ -131,3 +132,17 @@ for (const [caso, titulo] of [
     await page.close();
   });
 }
+
+// R25: la compra vieja (12 clases pagadas y las 12 tomadas) abierta desde un aviso o una liga no enseña «Ya tienes tus 12
+// clases.»: termina en su recibo. Cuenta propia por proyecto (`e2eVieja`); solo mira, no cambia nada.
+test('Una compra vieja, con su paquete ya acabado: abrir /compra/<id> termina en su recibo', async ({ browser }, info) => {
+  const e = JSON.parse(readFileSync('tests/e2e/fixtures/escena-compra.json', 'utf8')) as DatosEscenaCompra;
+  const email = `compra-e2e-vieja-${compu(info) ? 'computadora' : 'telefono'}@prueba.mx`;
+  const c = Object.values(e.cuentas).find((x) => x.email === email);
+  if (!c?.saleId) throw new Error(`La escena de la compra no trae la compra vieja de ${email}.`);
+  const page = await entrar(browser, info, email);
+  await visit(page, `/compra/${c.saleId}`);
+  await expect(page).toHaveURL((u) => u.pathname === `/cuenta/pagos/${c.saleId}`);
+  await expect(page.locator('[data-resultado-compra]')).toHaveCount(0);
+  await page.close();
+});
