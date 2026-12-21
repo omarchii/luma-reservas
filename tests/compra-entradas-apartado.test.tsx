@@ -39,10 +39,14 @@ const cls = (o: Partial<ClassView>) => ({ id: 'c1', date: '2026-11-30', time: '1
 const dia = (c: ClassView) => ({ date: '2026-11-30', classes: [c] }) as unknown as DayView;
 const lista = (c: ClassView, o: { selectedId?: string; coach?: string } = {}) => renderToStaticMarkup(<DayList day={dia(c)} coaches={[coach]} coach={o.coach ?? null} href={(id) => `/clase/${id}`} selectedId={o.selectedId} onVerTodas={() => {}} lista ahora={AHORA} />);
 
+const oyentes = new Map<string, () => void>();
 beforeEach(() => {
   vi.clearAllMocks();
   vi.useFakeTimers({ now: Date.parse(AHORA) });
-  vi.stubGlobal('window', { addEventListener: vi.fn(), removeEventListener: vi.fn(), location: { reload: vi.fn() } });
+  oyentes.clear();
+  const oye = { addEventListener: (n: string, f: () => void) => void oyentes.set(n, f), removeEventListener: (n: string, f: () => void) => void (oyentes.get(n) === f && oyentes.delete(n)) };
+  vi.stubGlobal('window', { ...oye, location: { reload: vi.fn() } });
+  vi.stubGlobal('document', { ...oye, visibilityState: 'visible' });
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -179,7 +183,7 @@ describe('El tiempo que se acaba', () => {
     const c = montar(() => useApartadoAcabo(p, AHORA, alAcabar));
     return { alAcabar, pon: (x: MiLugarEnPago | null) => void (p = x), quitar: () => c.quitar() };
   };
-  const vista = (v: Record<string, unknown>) => ({ ok: true, data: { vista: { lugarHasta: null, porQuePerdio: null, ...v } } });
+  const vista = (v: Record<string, unknown>, hasta: string | null = null) => ({ ok: true, data: { vista: { lugarHasta: null, porQuePerdio: null, ...v }, lugar: hasta && { reformerNumber: 3, hasta: new Date(hasta) } } });
 
   it('antes del cero no pregunta; en cero lo dice solo si el servidor confirma que se perdió por tiempo, una vez', async () => {
     m.revisar.mockResolvedValue(vista({ porQuePerdio: 'tiempo' }));
@@ -197,13 +201,78 @@ describe('El tiempo que se acaba', () => {
   });
 
   it('en cero y todavía apartado (la espera del servidor): no dice nada y vuelve a preguntar a los 10 s', async () => {
-    m.revisar.mockResolvedValueOnce(vista({ lugarHasta: new Date(en(5)), revisandoLugar: true })).mockResolvedValue(vista({ porQuePerdio: 'tiempo' }));
+    m.revisar.mockResolvedValueOnce(vista({ lugarHasta: new Date(en(5)), revisandoLugar: true }, en(5))).mockResolvedValue(vista({ porQuePerdio: 'tiempo' }));
     const v = vigila({ ...MIO, hasta: en(5) });
     await vi.advanceTimersByTimeAsync(7000);
     expect(v.alAcabar).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(10_000);
     expect(m.revisar).toHaveBeenCalledTimes(2);
     expect(v.alAcabar).toHaveBeenCalledTimes(1);
+    v.quitar();
+  });
+
+  // `lugarHasta` de la vista solo va en «por pagar» y «no pasó»: en los demás estados es nulo aunque siga apartado.
+  it.each(['confirmando', 'sin_abrir', 'muchos_intentos'])('en cero y «%s», con su lugar todavía apartado: sigue preguntando hasta que se resuelve', async (estado) => {
+    m.revisar.mockResolvedValue(vista({ estado }, en(5)));
+    const v = vigila({ ...MIO, hasta: en(5) });
+    await vi.advanceTimersByTimeAsync(7000);
+    // La página se relee y trae el mismo lugar.
+    v.pon({ ...MIO, hasta: en(5) });
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(m.revisar).toHaveBeenCalledTimes(4);
+    expect(v.alAcabar).not.toHaveBeenCalled();
+    m.revisar.mockResolvedValue(vista({ estado: 'por_pagar_sin_lugar', porQuePerdio: 'tiempo' }));
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(v.alAcabar).toHaveBeenCalledTimes(1);
+    v.quitar();
+  });
+  it('el reloj del aparato va adelantado (misma hora y todavía no la revisa): vuelve a preguntar, sin releer', async () => {
+    m.revisar.mockResolvedValue(vista({ lugarHasta: new Date(en(5)), revisandoLugar: false }, en(5)));
+    const v = vigila({ ...MIO, hasta: en(5) });
+    await vi.advanceTimersByTimeAsync(17_000);
+    expect(m.revisar).toHaveBeenCalledTimes(2);
+    expect(m.refresh).not.toHaveBeenCalled();
+    v.quitar();
+  });
+  it('con una hora posterior (lo pasó a otro reformer en otro lado): se relee la página y ya no pregunta', async () => {
+    m.revisar.mockResolvedValue(vista({ lugarHasta: new Date(en(300)), revisandoLugar: false }, en(300)));
+    const v = vigila({ ...MIO, hasta: en(5) });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(m.revisar).toHaveBeenCalledTimes(1);
+    expect(m.refresh).toHaveBeenCalledTimes(1);
+    expect(v.alAcabar).not.toHaveBeenCalled();
+    v.quitar();
+  });
+  it('gastadas sus vueltas, al volver la señal o a la vista pregunta otra vez, y la cuenta empieza de cero', async () => {
+    m.revisar.mockRejectedValue(new Error('red'));
+    const v = vigila({ ...MIO, hasta: en(1) });
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(m.revisar).toHaveBeenCalledTimes(20);
+    oyentes.get('online')!();
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(m.revisar).toHaveBeenCalledTimes(40);
+    m.revisar.mockResolvedValue(vista({ porQuePerdio: 'tiempo' }));
+    vi.stubGlobal('document', { visibilityState: 'hidden' });
+    oyentes.get('visibilitychange')!();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(m.revisar).toHaveBeenCalledTimes(40);
+    vi.stubGlobal('document', { visibilityState: 'visible', removeEventListener: vi.fn() });
+    oyentes.get('visibilitychange')!();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(v.alAcabar).toHaveBeenCalledTimes(1);
+    v.quitar();
+  });
+  it('dos avisos seguidos (señal y vista) no preguntan dos veces a la vez', async () => {
+    let contesta!: (x: unknown) => void;
+    m.revisar.mockImplementation(() => new Promise((r) => (contesta = r)));
+    const v = vigila({ ...MIO, hasta: en(1) });
+    await vi.advanceTimersByTimeAsync(3000);
+    oyentes.get('online')!();
+    oyentes.get('visibilitychange')!();
+    expect(m.revisar).toHaveBeenCalledTimes(1);
+    contesta(vista({ estado: 'confirmando' }, en(1)));
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(m.revisar).toHaveBeenCalledTimes(2);
     v.quitar();
   });
 
@@ -222,7 +291,7 @@ describe('El tiempo que se acaba', () => {
     await vi.advanceTimersByTimeAsync(20 * 60_000);
     expect(v.alAcabar).not.toHaveBeenCalled();
     expect(m.revisar.mock.calls.length).toBeGreaterThan(3);
-    expect(m.revisar.mock.calls.length).toBeLessThanOrEqual(18);
+    expect(m.revisar.mock.calls.length).toBeLessThanOrEqual(20);
     v.quitar();
   });
 });
