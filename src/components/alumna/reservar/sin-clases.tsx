@@ -12,7 +12,7 @@ import { useDesktop } from '@/lib/use-desktop';
 import { cn } from '@/lib/utils';
 
 /** El aro del saldo en cero (`.aro` de linea.css). */
-function Aro({ className }: { className?: string }) {
+export function Aro({ className }: { className?: string }) {
   return (
     <span aria-hidden className={cn('relative grid size-[92px] place-items-center', className)}>
       <svg viewBox="0 0 92 92" className="absolute inset-0 -rotate-90">
@@ -24,7 +24,7 @@ function Aro({ className }: { className?: string }) {
 }
 
 /** Las palomitas de su último paquete, que se llenan una por una (`.sc-tiras.fx-llena`). */
-function Palomitas({ total, tomadas, className }: { total: number; tomadas: number; className?: string }) {
+export function Palomitas({ total, tomadas, className }: { total: number; tomadas: number; className?: string }) {
   return (
     <div className={cn('flex-col items-center gap-2.5', className)}>
       <div aria-hidden className="grid gap-1.5 [grid-template-columns:repeat(var(--n),28px)]" style={{ '--n': Math.min(total, 8) } as CSSProperties}>

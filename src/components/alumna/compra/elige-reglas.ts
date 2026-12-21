@@ -10,8 +10,11 @@ import { queHacer, sinRedEsNull } from './ir-a-compra';
  * Las reglas puras de Elige tu paquete (N2, T2): sin React ni base, para el servidor (`claseSirve`), la pantalla y sus pruebas.
  */
 
+/** Lo de la clase que va en el pedido. */
+type ClaseDelPedido = Pick<ClaseElige, 'id' | 'startsAt' | 'reformerId'>;
+
 /** El pedido de «Continuar» con lo que vio: el precio, las clases y la vigencia de su opción y, con clase, su hora. */
-export function pedidoDe(ventaId: string, o: OpcionCompra, clase: ClaseElige | null): PedidoCompra {
+export function pedidoDe(ventaId: string, o: OpcionCompra, clase: ClaseDelPedido | null): PedidoCompra {
   const vio = { priceCents: o.priceCents, classes: o.classes, validityDays: o.validityDays };
   if (!clase) return { ventaId, typeId: o.typeId, vio };
   return { ventaId, typeId: o.typeId, vio: { ...vio, startsAt: clase.startsAt }, classId: clase.id, ...(clase.reformerId ? { reformerId: clase.reformerId } : {}) };
@@ -34,7 +37,7 @@ export type EfectosContinuar = {
  * se queda cerrado (la página se va). Nada da algo por pagado: solo empieza la compra.
  */
 export async function continuarCompra(
-  a: { o: OpcionCompra | null; ventaId: () => string; clase: ClaseElige | null; candado: { current: boolean } },
+  a: { o: OpcionCompra | null; ventaId: () => string; clase: ClaseDelPedido | null; candado: { current: boolean } },
   e: EfectosContinuar,
 ): Promise<void> {
   const { o, clase, candado } = a;

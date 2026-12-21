@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { ApartadoEnClase, LugarApartadoRail, LugarApartadoSheet } from '@/components/alumna/compra/lugar-apartado';
+import { SinClasesCompra } from '@/components/alumna/compra/sin-clases-compra';
 import { EsperaHoja, EsperaRail } from '@/components/alumna/espera/clase-espera';
 import { EsperaMarco } from '@/components/alumna/espera/marco';
 import { ClaseNoEstaHoja, ClaseNoEstaRail } from '@/components/alumna/reservar/clase-no-esta';
@@ -15,7 +16,8 @@ import { loadEspera, type Espera, type OfertaVista } from '@/lib/alumna/espera';
 import { AVISO_LUGAR, momentoLista, pantallaEspera } from '@/lib/alumna/espera-textos';
 import { noClassesNoticeDue } from '@/lib/alumna/preferencias';
 import { getAlumna } from '@/lib/alumna/session';
-import { lastPackage, noClassesLead, palomitas, vencioTexto } from '@/lib/alumna/sin-clases';
+import { igualParaClase, lastPackage, noClassesLead, palomitas, vencioTexto, vistaSinClases } from '@/lib/alumna/sin-clases';
+import { studioInstant } from '@/lib/booking/time';
 import { isUuid } from '@/lib/validation';
 import { HorarioConCuenta } from '../../horario-con-cuenta';
 
@@ -94,6 +96,12 @@ export default async function ClasePage({ params, searchParams }: { params: Prom
   // veces, el botón apagado. Quien nunca ha tenido paquete no lo ve (corrección 3, aprobada por el usuario).
   if (!clase.closed && clase.credit.kind === 'sin' && clase.credit.reason === 'terminado' && (await noClassesNoticeDue(db, alumna.id))) {
     const last = await lastPackage(db, alumna.id, new Date());
+    // Con «Cobrar en línea» encendido, con «Comprar otro igual» (N3 de la compra); apagado, el de siempre.
+    if (clase.comprar) {
+      const v = vistaSinClases(last, await igualParaClase(db, alumna.id, clase.id, now));
+      const suClase = { id: clase.id, startsAt: studioInstant(clase.date, clase.time).toISOString(), reformerId: clase.suggestedId };
+      return <HorarioConCuenta alumna={alumna} dia={clase.date} overlay={marco(<SinClasesCompra v={v} clase={suClase} dia={clase.date} />)} />;
+    }
     const vencio = vencioTexto(last);
     return <HorarioConCuenta alumna={alumna} dia={clase.date} overlay={marco(<SinClasesAviso lead={noClassesLead(last)} palomitas={vencio ? null : palomitas(last)} vencio={vencio} dia={clase.date} />)} />;
   }
