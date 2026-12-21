@@ -6,7 +6,6 @@ import {
   ESPERA_TRAS_FALLA_MS,
   conPiezaDeCarga,
   debeSondear,
-  enviarYRevisar,
   esperaTrasFalla,
   pideRecarga,
   siguienteEspera,
@@ -89,8 +88,8 @@ describe('pideRecarga', () => {
   });
 });
 
-const compraDe = (estado: CompraParaAlumna['vista']['estado'], pantalla: CompraParaAlumna['pantalla']) =>
-  ({ saleId: 's', vista: { estado }, pantalla }) as unknown as CompraParaAlumna;
+const compraDe = (estado: CompraParaAlumna['vista']['estado'], pantalla: CompraParaAlumna['pantalla'], pagoId = 'p1') =>
+  ({ saleId: 's', vista: { estado }, pantalla, pagoId }) as unknown as CompraParaAlumna;
 
 describe('conPiezaDeCarga (B1): la respuesta del sondeo no trae la pieza', () => {
   const carga = compraDe('por_pagar_con_lugar', { tipo: 'embebido', datos: { ref: 'sim_1' } });
@@ -103,6 +102,18 @@ describe('conPiezaDeCarga (B1): la respuesta del sondeo no trae la pieza', () =>
     const r = conPiezaDeCarga(carga, compraDe('no_paso', null), false);
     expect(r.compra.pantalla).toBeNull();
     expect(r.cambio).toBe(true);
+  });
+  it('entre los dos «por pagar», con el mismo pago, sigue (caso 16: lo escrito no se pierde al acabarse el tiempo)', () => {
+    expect(conPiezaDeCarga(carga, compraDe('por_pagar_sin_lugar', null), false)).toMatchObject({ compra: { pantalla: carga.pantalla }, cambio: false });
+  });
+  it('con otro pago, o sin pago que espere, no', () => {
+    for (const estado of ['por_pagar_con_lugar', 'por_pagar_sin_lugar'] as const) {
+      expect(conPiezaDeCarga(carga, compraDe(estado, null, 'p2'), false)).toMatchObject({ compra: { pantalla: null }, cambio: true });
+    }
+    expect(conPiezaDeCarga(carga, { ...compraDe('por_pagar_con_lugar', null), pagoId: null }, false).compra.pantalla).toBeNull();
+  });
+  it('a cualquier otro estado, se suelta', () => {
+    for (const estado of ESTADOS_COMPRA.filter((e) => !e.startsWith('por_pagar_'))) expect(conPiezaDeCarga(carga, compraDe(estado, null), false).compra.pantalla, estado).toBeNull();
   });
   it('una vez que cambió, aunque regrese al estado de la carga, ya no la vuelve a poner', () => {
     expect(conPiezaDeCarga(carga, compraDe('por_pagar_con_lugar', null), true).compra.pantalla).toBeNull();
@@ -141,43 +152,12 @@ describe('unaALaVez (I2): una sola consulta en vuelo', () => {
 });
 
 describe('esperaTrasFalla (M1)', () => {
-  it('tras una falla, al menos 5 s; sin falla, la de siempre; sin espera, nada', () => {
+  it('tras una falla, entre 5 y 15 s; sin falla, la de siempre; sin espera, nada', () => {
+    expect(esperaTrasFalla(45 * 60_000, true)).toBe(15_000);
     expect(esperaTrasFalla(2_000, true)).toBe(ESPERA_TRAS_FALLA_MS);
     expect(ESPERA_TRAS_FALLA_MS).toBe(5_000);
     expect(esperaTrasFalla(15_000, true)).toBe(15_000);
     expect(esperaTrasFalla(2_000, false)).toBe(2_000);
     expect(esperaTrasFalla(null, true)).toBeNull();
-  });
-});
-
-describe('enviarYRevisar: «Pagar» (I1, I2)', () => {
-  const deps = () => ({ pagoEnviado: vi.fn(), revisar: vi.fn(async () => undefined), sinRed: vi.fn() });
-  it('enviado: marca que lo mandó y espera la respuesta de la consulta', async () => {
-    const d = deps();
-    let responde!: () => void;
-    d.revisar.mockImplementation(() => new Promise<undefined>((r) => (responde = () => r(undefined))));
-    let termino = false;
-    const p = enviarYRevisar(async () => 'enviado', d).then(() => (termino = true));
-    await new Promise((r) => setTimeout(r, 0));
-    expect(d.pagoEnviado).toHaveBeenCalledTimes(1);
-    expect(d.revisar).toHaveBeenCalledTimes(1);
-    expect(termino).toBe(false);
-    responde();
-    await p;
-    expect(termino).toBe(true);
-  });
-  it('fallo: no dice que lo mandó (el servidor no diría «Confirmando» de un pago que no salió) y pregunta igual', async () => {
-    const d = deps();
-    await enviarYRevisar(async () => 'fallo', d);
-    expect(d.pagoEnviado).not.toHaveBeenCalled();
-    expect(d.revisar).toHaveBeenCalledTimes(1);
-    expect(d.sinRed).not.toHaveBeenCalled();
-  });
-  it('sin red: «Sin internet.» y no pregunta', async () => {
-    const d = deps();
-    await enviarYRevisar(async () => 'sin_red', d);
-    expect(d.sinRed).toHaveBeenCalledTimes(1);
-    expect(d.pagoEnviado).not.toHaveBeenCalled();
-    expect(d.revisar).not.toHaveBeenCalled();
   });
 });

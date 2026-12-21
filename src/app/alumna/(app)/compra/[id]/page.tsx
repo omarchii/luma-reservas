@@ -10,7 +10,7 @@ import { requireAlumna } from '@/lib/alumna/session';
 import { dayLabelShort, studioDate, studioTime } from '@/lib/booking/time';
 import { compraParaAlumna } from '@/lib/compra/leer';
 import { muestraPiezaDePrueba } from '@/lib/compra/pago-de-prueba';
-import { vuelveDePagar } from '@/lib/compra/volver';
+import { volvioDe } from '@/lib/compra/volver';
 import { timeLabel } from '@/lib/dates';
 import { conductorDe } from '@/lib/pagos/conductores';
 
@@ -38,8 +38,8 @@ export default async function CompraPage({ params, searchParams }: { params: Pro
   const alumna = await requireAlumna();
   const [{ id }, busqueda] = await Promise.all([params, searchParams]);
   const now = new Date();
-  const volvio = vuelveDePagar(busqueda);
-  const compra = await compraParaAlumna(db, alumna.id, id, now, { vuelveDePagar: volvio, conPieza: true });
+  const volvio = volvioDe(busqueda, now.getTime());
+  const compra = await compraParaAlumna(db, alumna.id, id, now, { vuelveDePagar: volvio?.vigente === true, conPieza: true });
   if (!compra) notFound();
   const estado = compra.vista.estado;
   if (estado === 'anulada') redirect(`/cuenta/pagos/${compra.saleId}`);
@@ -53,10 +53,11 @@ export default async function CompraPage({ params, searchParams }: { params: Pro
   if (!typeId) notFound();
   let clase = null;
   if (compra.clase) {
-    // La hora de la clase que vio al apartar (la que compara `claseMovida`); sin lugar, la de la clase.
-    const vio = claseVista ?? compra.clase.startsAt;
-    const hora = timeLabel(studioTime(vio));
-    const fecha = studioDate(vio);
+    // Con su lugar apartado, la hora que vio al apartar (la que compara `claseMovida`); con el lugar ya cerrado, la de la
+    // clase: si el estudio la movió después, la que vio ya no es.
+    const empieza = (compra.lugar ? claseVista : null) ?? compra.clase.startsAt;
+    const hora = timeLabel(studioTime(empieza));
+    const fecha = studioDate(empieza);
     clase = {
       cuando: fecha === studioDate(now) ? `Hoy, ${hora}` : `${dayLabelShort(fecha)}, ${hora}`,
       coach: compra.coach,
@@ -79,7 +80,7 @@ export default async function CompraPage({ params, searchParams }: { params: Pro
     <Pago
       compra={compra}
       ahora={now.toISOString()}
-      vuelveDePagar={volvio}
+      volvio={volvio}
       clase={clase}
       escribirUrl={escribirUrl}
       eleccion={eleccion}

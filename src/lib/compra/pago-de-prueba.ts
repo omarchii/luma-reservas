@@ -31,7 +31,11 @@ export type DepsDePrueba = {
   mover: (ref: string, pedido: PedidoDePrueba) => Promise<unknown>;
 };
 
-/** true si movió el simulado. Cualquier otra cosa (producción, apagado, pedido raro, venta ajena, error del simulado): false. */
+/**
+ * true si movió el simulado; false si es seguro que no (producción, apagado, pedido raro, venta ajena, o el simulado no la dejó:
+ * `AccionSimuladaError`, que lanza antes de mover). Otro error pudo venir después de moverlo: se lanza, y la pieza lo trata
+ * como enviado.
+ */
 export async function pagoDePrueba(deps: DepsDePrueba, raw: unknown): Promise<boolean> {
   if (deps.produccion || !deps.simuladoPrendido) return false;
   const pedido = leerPedidoDePrueba(raw);
@@ -42,6 +46,7 @@ export async function pagoDePrueba(deps: DepsDePrueba, raw: unknown): Promise<bo
     await deps.mover(ref, pedido);
     return true;
   } catch (err) {
+    if (!(err instanceof Error) || err.name !== 'AccionSimuladaError') throw err;
     console.error('[compra] la pieza de prueba no pudo mover el simulado', err);
     return false;
   }

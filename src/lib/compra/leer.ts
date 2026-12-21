@@ -34,6 +34,11 @@ export type CompraParaAlumna = {
   /** La pieza o la dirección de la pasarela, solo en `por_pagar_*` y en `no_paso` si la pasarela reintenta en el mismo cobro. */
   pantalla: PantallaCobro | null;
   /**
+   * El pago que espera (`pendiente`), o null. La pieza que ya está en la página es de un pago: Pago la conserva entre dos
+   * respuestas solo si este id es el mismo (spec 3b §4 y caso 16).
+   */
+  pagoId: string | null;
+  /**
    * Hasta cuándo se le guarda su oferta viva de la lista de espera en esa clase (`offer_expires_at`): «Te lo guardamos hasta
    * las 9:20 AM» en Pago y en `tomar_mi_lugar` (T11). null sin oferta viva o sin clase.
    */
@@ -209,6 +214,7 @@ export async function compraParaAlumna(
     clase: clase ? { id: clase.id, startsAt: clase.startsAt, coach: clase.coach } : null,
     lugar: lugarVista,
     pantalla: opts.conPieza ? await pantallaPara(db, vista.estado, pago, venta.id, opts.conductor) : null,
+    pagoId: pago?.status === 'pendiente' ? pago.id : null,
     ofertaHasta,
     reformerCambio,
     // Una venta en línea siempre lo tiene (`sale_expires_check`: solo la de caja va sin él).

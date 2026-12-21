@@ -17,7 +17,14 @@ import { cn } from '@/lib/utils';
  * nuestro botón «Pagar» se lo manda (`enviar`). Herramienta de pruebas, como /dev/pasarela: HTML simple.
  */
 
-/** Lo que nuestro botón le pide a la pieza. `sin_red`: no se pudo hablar con el servidor. */
+/**
+ * Cómo le fue a la pieza al mandar el pago. Es dinero, así que manda la duda (spec 3b §17, caso 3):
+ * - `fallo`: **solo** con la certeza de que el pago no salió (la pieza lo sabe: no llegó a mandar nada, o se lo dijeron).
+ * - `enviado`: salió.
+ * - `sin_red`: no llegó respuesta. Pudo salir y perderse la respuesta: se trata como `enviado`.
+ * Todo lo que no sea seguro (se acabó el tiempo, un error que no dice si cobró, una promesa que se rechaza) es `sin_red` o
+ * `enviado`, nunca `fallo`. Ninguno dice que se cobró: eso lo dice el servidor.
+ */
 export type EnvioPieza = 'enviado' | 'sin_red' | 'fallo';
 export type PiezaCobroRef = { enviar(): Promise<EnvioPieza> };
 
@@ -44,7 +51,8 @@ export const PiezaCobro = forwardRef<PiezaCobroRef, Props>(function PiezaCobro({
         if (!prueba) return 'fallo';
         const r = await pagoDePruebaAccion(saleId, accion === 'rechazar_intento' ? { accion, motivo } : { accion }).catch(() => null);
         if (r === null) return 'sin_red';
-        return r.ok && r.data ? 'enviado' : 'fallo';
+        // `ok: false` es un error que no dice si se movió: va como enviado. `false`: seguro que no movió nada.
+        return r.ok && !r.data ? 'fallo' : 'enviado';
       },
     }),
     [prueba, saleId, accion, motivo],

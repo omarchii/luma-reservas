@@ -2,7 +2,7 @@
 
 import { ChevronLeft, CircleAlert, MessageCircle, WifiOff, X } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { empezarCompraAccion, reintentarCobroAccion } from '@/app/alumna/_acciones/compra';
 import { AButton, aButton } from '@/components/alumna/button';
 import { CIRCULO_CAMPANA } from '@/components/alumna/cerrar-hija';
@@ -17,12 +17,13 @@ import { studioTime } from '@/lib/booking/time';
 import { PAGO, llevaVigencia, textosDeEstado, type Mensaje, type TituloCompra } from '@/lib/alumna/compra-textos';
 import type { EstadoCompra } from '@/lib/compra/estado';
 import type { CompraParaAlumna } from '@/lib/compra/leer';
+import type { Volvio } from '@/lib/compra/volver';
 import { cn } from '@/lib/utils';
 import { BoletoCompra, type BajaBoleto } from './boleto-compra';
 import { irACompra, queHacer, salirDeCompra, sinRedEsNull } from './ir-a-compra';
 import { PiezaCobro, type PiezaCobroRef } from './pieza-cobro';
 import { useVentaId } from './use-venta-id';
-import { enviarYRevisar, useRevisarCompra } from './use-revisar-compra';
+import { useRevisarCompra } from './use-revisar-compra';
 
 /*
  * Pago (O1 a O3 y R1 de la parte r; T3 del plan de las pantallas de la compra), con las medidas de `mas-3e-o.css` y
@@ -46,7 +47,8 @@ export type PagoProps = {
   compra: CompraParaAlumna;
   /** La hora del servidor al pintar (ISO): el reloj del lugar corre con ella. */
   ahora: string;
-  vuelveDePagar: boolean;
+  /** La marca de la dirección (`volvioDe`): cuándo mandó su pago y si todavía «vuelve de pagar». */
+  volvio: Volvio | null;
   /** Su clase: «Hoy, 10:00 AM», la coach (foto y nombre corto) y el número de su reformer. */
   clase: { cuando: string; coach: Pick<CoachView, 'short' | 'photo'> | null; coachNombre: string | null; reformer: number | null } | null;
   /** El WhatsApp del estudio con el mensaje de «Un pago o mi paquete» (D5), o null si no hay. */
@@ -149,44 +151,22 @@ export function CabezaPago({ pagando, soloEquis, regresarHref, cerrarHref }: { p
 export function Pago(p: PagoProps) {
   // La pieza, por su `ref` en estado (no se lee un `ref` al pintar).
   const [pieza, setPieza] = useState<PiezaCobroRef | null>(null);
-  const [fase, setFase] = useState<'lista' | 'pagando' | 'ocupada'>('lista');
+  // Mientras contesta «Intentar otra vez» o «Empezar otra vez».
+  const [ocupada, setOcupada] = useState(false);
   const estadoInicial = p.compra.vista.estado;
   const conPieza = p.compra.pantalla?.tipo === 'embebido' && PARA_PAGAR.has(estadoInicial);
-  const { compra, sinRed, setSinRed, tarda, revisar, pagoEnviado } = useRevisarCompra({ inicial: p.compra, ahora: p.ahora, vuelveDePagar: p.vuelveDePagar, piezaAbierta: conPieza });
+  const { compra, sinRed, tarda, envio, atorado, recargando, revisar, pagar, sinSenal } = useRevisarCompra({ inicial: p.compra, ahora: p.ahora, volvio: p.volvio, piezaAbierta: conPieza });
   // «Empezar otra vez»: el mismo id mientras la elección sea la misma (R5), no uno nuevo por toque (M10).
   const ventaId = useVentaId(p.eleccion);
-  const pagando = fase === 'pagando';
+  // «Pagando…» desde que se manda hasta saber cómo quedó; sin internet se dice eso, con el botón apagado (DIBUJO-o, 11).
+  const pagando = (envio === 'mandando' || envio === 'por_saber') && !sinRed && PARA_PAGAR.has(compra.vista.estado);
+  // Mientras paga no hay salida (DIBUJO-o, 9), salvo que lleve 30 s sin respuesta: su pago sigue y se le avisa.
+  const sinSalida = pagando && !atorado;
   const soloEquis = SOLO_EQUIS.has(compra.vista.estado);
   // Deslizar para regresar hace lo que «Regresar» (o la ✕ cuando solo hay ✕), con carga completa (R2); nada mientras paga (M7).
   useSalidaDelGesto(() => {
-    if (!pagando) salirDeCompra(soloEquis ? p.cerrarHref : p.regresarHref);
+    if (!sinSalida) salirDeCompra(soloEquis ? p.cerrarHref : p.regresarHref);
   });
-
-  // «Pagar»: la pieza manda el pago; luego se le pregunta al servidor cómo quedó (nunca se da por pagado aquí). «Pagando…»
-  // hasta la respuesta de una consulta que salió después de mandarlo (I2).
-  const pagar = useCallback(async () => {
-    const pz = pieza;
-    if (!pz) return;
-    setFase('pagando');
-    await enviarYRevisar(() => pz.enviar(), { pagoEnviado, revisar, sinRed: () => setSinRed(true) });
-    setFase('lista');
-  }, [pieza, pagoEnviado, revisar, setSinRed]);
-
-  // Sin señal desde que abrió.
-  useEffect(() => {
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) setSinRed(true);
-  }, [setSinRed]);
-  // «Vuelve de pagar» dura 2 minutos en esta página (lo lleva el sondeo); la marca de la dirección se quita para que
-  // recargar más tarde no diga «Confirmando» de un pago que ya no está en camino.
-  useEffect(() => {
-    if (!p.vuelveDePagar) return;
-    const url = new URL(window.location.href);
-    url.searchParams.delete('volvio');
-    // Sin el estado de Next (`null`): así el router también se queda con la dirección sin la marca. Con su estado la tomaba
-    // como suya y no la anotaba, y al responder una acción del servidor volvía a poner `?volvio=1`: la recarga siguiente
-    // decía «Confirmando» y no traía la pieza (la corrida fallida de las fotos de T3).
-    window.history.replaceState(null, '', url.pathname + url.search + url.hash);
-  }, [p.vuelveDePagar]);
 
   const v = compra.vista;
   const e = v.estado;
@@ -250,30 +230,30 @@ export function Pago(p: PagoProps) {
     ) : null;
 
   const reintentar = async () => {
-    setFase('ocupada');
+    setOcupada(true);
     const r = await sinRedEsNull(reintentarCobroAccion(compra.saleId));
     // `{ abierta: false }`: no se abrió; la página lo dice. Todo lo demás, la página entera dice cómo quedó.
     if (r?.ok && r.data && !r.data.abierta) {
-      await revisar();
-      setFase('lista');
+      if ((await revisar()) !== 'recarga') setOcupada(false);
       return;
     }
     if (r === null) {
-      setSinRed(true);
-      setFase('lista');
+      sinSenal();
+      setOcupada(false);
       return;
     }
     // La página entera, sin «vuelve de pagar»: el cobro nuevo todavía no se intenta.
     window.location.replace(window.location.pathname);
   };
+  // Repetirla es seguro: con el mismo `ventaId` el servidor devuelve la misma compra (`porVentaId` de `empezar.ts`).
   const empezarOtraVez = async () => {
-    setFase('ocupada');
+    setOcupada(true);
     const r = await sinRedEsNull(empezarCompraAccion({ ventaId: ventaId(), ...p.eleccion }));
     const q = queHacer(r);
     if ('ir' in q) return irACompra(q.ir);
     if ('error' in q && q.error === 'red') {
-      setSinRed(true);
-      setFase('lista');
+      sinSenal();
+      setOcupada(false);
       return;
     }
     // Lo demás (el precio cambió, la clase se llenó, el lugar se tomó…) lo dice Elige tu paquete.
@@ -282,18 +262,21 @@ export function Pago(p: PagoProps) {
 
   // El botón de cada estado.
   let boton: ReactNode = null;
+  // Apagado sin internet, mientras llega la página entera y mientras no se sepa cómo quedó un pago (spec 3b §17, caso 3).
+  const apagado = sinRed || recargando;
+  const sinPagar = apagado || envio !== 'libre';
   const B = (texto: string, onClick: () => void, x: { apagado?: boolean; icono?: ReactNode } = {}) => (
-    <AButton block loading={pagando || fase === 'ocupada'} apagado={x.apagado} onClick={onClick} data-boton-pago>
+    <AButton block loading={pagando || ocupada} apagado={x.apagado} onClick={onClick} data-boton-pago>
       {x.icono}
       {pagando ? PAGO.pagando : texto}
     </AButton>
   );
   if (PARA_PAGAR.has(e)) {
-    if (redirigir) boton = B(PAGO.redirigido.boton(compra.totalCents), () => window.location.assign(redirigir), { apagado: sinRed });
+    if (redirigir) boton = B(PAGO.redirigido.boton(compra.totalCents), () => window.location.assign(redirigir), { apagado: sinPagar });
     // En `no_paso` con pieza (la pasarela reintenta en el mismo cobro), «Intentar otra vez» paga por la pieza: desviación justificada de R6 (M3).
-    else if (hayPieza) boton = B(textos.boton!, () => void pagar(), { apagado: sinRed });
-    else boton = B(textos.boton!, () => void reintentar(), { apagado: sinRed });
-  } else if (e === 'sin_abrir') boton = B(textos.boton!, () => void reintentar(), { apagado: sinRed });
+    else if (hayPieza) boton = B(textos.boton!, () => pieza && void pagar(() => pieza.enviar()), { apagado: sinPagar });
+    else boton = B(textos.boton!, () => void reintentar(), { apagado: sinPagar });
+  } else if (e === 'sin_abrir') boton = B(textos.boton!, () => void reintentar(), { apagado: sinPagar });
   else if (e === 'muchos_intentos')
     boton = p.escribirUrl ? (
       <a href={p.escribirUrl} className={aButton({ block: true })} data-boton-pago>
@@ -302,7 +285,7 @@ export function Pago(p: PagoProps) {
       </a>
     ) : null;
   else if (e === 'confirmando' && textos.boton) boton = B(textos.boton, () => void revisar());
-  else if (e === 'cerrada') boton = B(textos.boton!, () => void empezarOtraVez(), { apagado: sinRed });
+  else if (e === 'cerrada') boton = B(textos.boton!, () => void empezarOtraVez(), { apagado });
   else if (e === 'cobrada_de_mas') boton = B(textos.boton!, () => salirDeCompra('/cuenta/pagos'));
   const liga =
     e === 'cobrada_de_mas' && p.escribirUrl && textos.liga ? (
@@ -334,7 +317,7 @@ export function Pago(p: PagoProps) {
       }
     >
       <div data-pago={e} className={cn('flex flex-col gap-4 max-lg:px-1 min-[600px]:gap-5 min-[600px]:pt-2 lg:pt-0', pie && 'max-[599px]:pb-[104px]', pie && liga && 'max-[599px]:pb-[152px]')}>
-        <CabezaPago pagando={pagando} soloEquis={soloEquis} regresarHref={p.regresarHref} cerrarHref={p.cerrarHref} />
+        <CabezaPago pagando={sinSalida} soloEquis={soloEquis} regresarHref={p.regresarHref} cerrarHref={p.cerrarHref} />
         <div className="flex flex-col gap-4 min-[600px]:gap-5 lg:mx-auto lg:w-full lg:max-w-[550px]">
           <div className={cn('flex flex-col min-[600px]:items-center min-[600px]:text-center', marca ? 'gap-3' : null)}>
             {marca}

@@ -1,0 +1,418 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('react', async (o) => ({ ...(await o<typeof import('react')>()), ...(await import('./helpers/ganchos')).ganchos }));
+vi.mock('@/app/alumna/_acciones/compra', () => ({ revisarCompraAccion: vi.fn(), reintentarCobroAccion: vi.fn(), empezarCompraAccion: vi.fn() }));
+vi.mock('@/app/alumna/_acciones/compra-prueba', () => ({ pagoDePruebaAccion: vi.fn() }));
+vi.mock('next/navigation', () => ({ usePathname: () => '/compra/x', useRouter: () => ({}) }));
+const gesto = vi.hoisted(() => ({ salir: null as (() => void) | null }));
+vi.mock('@/components/alumna/regresar-gesto', () => ({ useSalidaDelGesto: (f: () => void) => (gesto.salir = f) }));
+
+import { empezarCompraAccion, reintentarCobroAccion, revisarCompraAccion } from '@/app/alumna/_acciones/compra';
+import { CabezaPago, Pago, type PagoProps } from '@/components/alumna/compra/pago';
+import { PiezaCobro, type EnvioPieza } from '@/components/alumna/compra/pieza-cobro';
+import type { EstadoCompra, VistaCompra } from '@/lib/compra/estado';
+import type { CompraParaAlumna } from '@/lib/compra/leer';
+import { buscar, montar } from './helpers/ganchos';
+
+/*
+ * Pago con el tiempo corriendo (segunda revisión de T3): qué hace el botón mientras no se sabe cómo quedó el pago. Regla
+ * (spec 3b §17, caso 3): «Nunca el formulario otra vez mientras no se sepa». Sin DOM: el componente se llama con los
+ * ganchos en chico de `helpers/ganchos` y se mira el botón que devuelve.
+ */
+
+const T0 = Date.parse('2026-12-09T15:51:13.000Z');
+const PAGO_1 = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const PAGO_2 = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+const compra = (estado: EstadoCompra, x: Partial<CompraParaAlumna> = {}, v: Partial<VistaCompra> = {}): CompraParaAlumna => ({
+  saleId: '11111111-1111-4111-8111-111111111111',
+  vista: { estado, motivoRechazo: estado === 'no_paso' ? 'fondos' : null, porQuePerdio: null, lugarHasta: null, revisandoLugar: false, claseDespues: null, devolverCents: null, ...v },
+  paquete: { name: '12 clases', classes: 12, validityDays: 30 },
+  totalCents: 210_000,
+  empiezaEnFila: false,
+  clase: null,
+  lugar: null,
+  pantalla: null,
+  pagoId: PAGO_1,
+  ofertaHasta: null,
+  reformerCambio: null,
+  vence: new Date(T0 + 50 * 60_000),
+  eleccion: { typeId: '33333333-3333-4333-8333-333333333333', precioVistoCents: 210_000, reformerId: null, reformerNumber: null, claseVista: null },
+  coach: null,
+  ...x,
+});
+const EMBEBIDO = { tipo: 'embebido' as const, datos: { ref: 'sim_1' } };
+const conPieza = (estado: EstadoCompra = 'por_pagar_sin_lugar', x: Partial<CompraParaAlumna> = {}) => compra(estado, { pantalla: EMBEBIDO, ...x });
+
+const revisa = vi.mocked(revisarCompraAccion);
+const bien = (c: CompraParaAlumna | null) => ({ ok: true as const, data: c });
+const mal = { ok: false as const, message: 'Algo salió mal. Intenta otra vez.' };
+const nunca = () => new Promise<never>(() => undefined);
+
+const oyentes = new Map<string, Set<() => void>>();
+const evento = (n: string) => oyentes.get(n)?.forEach((f) => f());
+const donde = { href: '' };
+const recargar = vi.fn();
+const reemplazar = vi.fn();
+const ir = vi.fn();
+const oye = {
+  addEventListener: (n: string, f: () => void) => {
+    if (!oyentes.has(n)) oyentes.set(n, new Set());
+    oyentes.get(n)!.add(f);
+  },
+  removeEventListener: (n: string, f: () => void) => {
+    oyentes.get(n)?.delete(f);
+  },
+};
+const alReemplazar = (_estado: unknown, _titulo: string, url: string) => {
+  donde.href = new URL(url, donde.href).href;
+};
+const historia = { state: null, replaceState: vi.fn(alReemplazar) };
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: T0 });
+  vi.resetAllMocks();
+  historia.replaceState = vi.fn(alReemplazar);
+  oyentes.clear();
+  donde.href = 'https://luma.test/compra/x';
+  const location = {
+    get href() {
+      return donde.href;
+    },
+    get pathname() {
+      return new URL(donde.href).pathname;
+    },
+    reload: recargar,
+    replace: reemplazar,
+    assign: ir,
+  };
+  vi.stubGlobal('window', { ...oye, location, history: historia, setTimeout: (f: () => void, ms: number) => setTimeout(f, ms), clearTimeout: (t: number) => clearTimeout(t) });
+  vi.stubGlobal('document', { ...oye, visibilityState: 'visible' });
+  vi.stubGlobal('navigator', { onLine: true });
+});
+let abierta: ReturnType<typeof montar> | null = null;
+afterEach(() => {
+  abierta?.quitar();
+  abierta = null;
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+const pasa = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+const marca = () => new URL(donde.href).searchParams.get('volvio');
+
+function abre(c: CompraParaAlumna, x: Partial<PagoProps> = {}) {
+  const props: PagoProps = {
+    compra: c,
+    ahora: new Date(T0).toISOString(),
+    volvio: null,
+    clase: null,
+    escribirUrl: null,
+    eleccion: { typeId: c.eleccion.typeId!, vio: { priceCents: 210_000, classes: 12, validityDays: 30 } },
+    regresarHref: '/comprar?paquete=x',
+    cerrarHref: '/',
+    piezaDePrueba: true,
+    motivos: ['fondos'],
+    ...x,
+  };
+  const p = montar(() => Pago(props));
+  abierta = p;
+  const boton = () => buscar(p.arbol, (e) => 'data-boton-pago' in e.props);
+  const pieza = () => buscar(p.arbol, (e) => e.type === PiezaCobro);
+  return {
+    boton,
+    pieza,
+    activo: () => {
+      const b = boton();
+      return !!b && !b.props.loading && !b.props.apagado;
+    },
+    dice: () => [boton()?.props.children].flat().filter(Boolean).join(''),
+    sinInternet: () => !!buscar(p.arbol, (e) => (e.props.m as { fuerte?: string } | undefined)?.fuerte === 'Sin internet.'),
+    salidas: () => !buscar(p.arbol, (e) => e.type === CabezaPago)!.props.pagando,
+    toca: () => (boton()!.props.onClick as () => void)(),
+    /** Monta la pieza con lo que contesta al mandar el pago. */
+    async monta(enviar: () => Promise<EnvioPieza>) {
+      (pieza()!.props.ref as (r: unknown) => void)({ enviar });
+      await pasa(0);
+    },
+  };
+}
+
+describe('«Pagar» no se vuelve a activar sin saber cómo quedó el pago (hallazgo 1)', () => {
+  it('a) pagada: sigue «Pagando…» hasta que llega la página, y la recarga se pide una sola vez', async () => {
+    revisa.mockResolvedValue(bien(compra('pagada_sin_clase')));
+    const p = abre(conPieza());
+    await p.monta(async () => 'enviado');
+    p.toca();
+    await pasa(0);
+    expect(recargar).toHaveBeenCalledTimes(1);
+    expect(p.activo()).toBe(false);
+    expect(p.dice()).toBe('Pagando…');
+    await pasa(60_000);
+    expect(p.activo()).toBe(false);
+    expect(recargar).toHaveBeenCalledTimes(1);
+  });
+  it('a) pagada en otro aparato (sin tocar «Pagar» aquí): el botón se apaga mientras llega la página', async () => {
+    revisa.mockResolvedValue(bien(compra('pagada_sin_clase')));
+    const p = abre(conPieza());
+    await pasa(15_000);
+    expect(recargar).toHaveBeenCalledTimes(1);
+    expect(p.activo()).toBe(false);
+  });
+  it('b) la acción contesta `ok: false`: el botón sigue apagado y se vuelve a preguntar hasta una respuesta buena', async () => {
+    revisa.mockResolvedValue(mal);
+    const p = abre(conPieza());
+    await p.monta(async () => 'enviado');
+    p.toca();
+    await pasa(0);
+    expect(p.activo()).toBe(false);
+    await pasa(5_000);
+    expect(revisa).toHaveBeenCalledTimes(2);
+    expect(p.activo()).toBe(false);
+    revisa.mockResolvedValue(bien(conPieza('no_paso')));
+    await pasa(5_000);
+    expect(p.dice()).toContain('Intentar otra vez');
+    expect(p.activo()).toBe(true);
+  });
+  it('sin respuesta tras el envío: «Sin internet.» con el botón apagado, y se reintenta', async () => {
+    revisa.mockRejectedValue(new Error('red'));
+    const p = abre(conPieza());
+    await p.monta(async () => 'enviado');
+    p.toca();
+    await pasa(0);
+    expect(p.sinInternet()).toBe(true);
+    expect(p.activo()).toBe(false);
+    await pasa(20_000);
+    expect(revisa.mock.calls.length).toBeGreaterThanOrEqual(4);
+    expect(revisa.mock.calls.every(([, vuelve]) => vuelve === true)).toBe(true);
+    revisa.mockResolvedValue(bien(compra('confirmando')));
+    await pasa(5_000);
+    expect(p.sinInternet()).toBe(false);
+    expect(p.boton()).toBeNull();
+  });
+  it('c) vuelve la señal: el botón sigue apagado hasta que el servidor contesta', async () => {
+    let contesta!: (v: unknown) => void;
+    const p = abre(conPieza());
+    await p.monta(async () => 'enviado');
+    evento('offline');
+    await pasa(0);
+    expect(p.activo()).toBe(false);
+    revisa.mockImplementation(() => new Promise((r) => (contesta = r as (v: unknown) => void)));
+    evento('online');
+    await pasa(0);
+    expect(revisa).toHaveBeenCalled();
+    expect(p.activo()).toBe(false);
+    expect(p.sinInternet()).toBe(true);
+    contesta(bien(compra('por_pagar_sin_lugar')));
+    await pasa(0);
+    expect(p.sinInternet()).toBe(false);
+    expect(p.activo()).toBe(true);
+  });
+  it.each([
+    ['sin_red', async (): Promise<EnvioPieza> => 'sin_red'],
+    ['la pieza lanza', async (): Promise<EnvioPieza> => Promise.reject(new Error('x'))],
+  ])('d) %s: pudo salir; se marca como enviado y se pregunta como «vuelve de pagar»', async (_n, enviar) => {
+    revisa.mockResolvedValue(bien(compra('confirmando')));
+    const p = abre(conPieza());
+    await p.monta(enviar);
+    p.toca();
+    await pasa(0);
+    expect(revisa).toHaveBeenCalledWith(expect.any(String), true);
+    expect(marca()).toMatch(/^\d{13}$/);
+    expect(p.boton()).toBeNull();
+  });
+  it('`fallo` (seguro que no salió): se pregunta sin «vuelve de pagar» y el botón regresa con la respuesta', async () => {
+    revisa.mockResolvedValue(bien(compra('por_pagar_sin_lugar')));
+    const p = abre(conPieza());
+    await p.monta(async () => 'fallo');
+    p.toca();
+    await pasa(0);
+    expect(revisa).toHaveBeenCalledWith(expect.any(String), false);
+    expect(marca()).toBeNull();
+    expect(p.activo()).toBe(true);
+  });
+  it('una consulta que salió antes de mandar el pago no libera el botón', async () => {
+    const espera: ((v: unknown) => void)[] = [];
+    revisa.mockImplementation(() => new Promise((r) => espera.push(r as (v: unknown) => void)));
+    const p = abre(conPieza());
+    await p.monta(async () => 'enviado');
+    await pasa(15_000);
+    expect(espera).toHaveLength(1);
+    p.toca();
+    await pasa(0);
+    espera[0](bien(compra('por_pagar_sin_lugar')));
+    await pasa(0);
+    expect(p.activo()).toBe(false);
+    expect(espera).toHaveLength(2);
+    espera[1](bien(compra('confirmando')));
+    await pasa(0);
+    expect(p.boton()).toBeNull();
+  });
+});
+
+describe('La pieza (y lo que escribió) al acabarse el tiempo del lugar (hallazgo 2; caso 16)', () => {
+  it.each([
+    ['la pieza', EMBEBIDO, 'Pagar $2,100'],
+    ['«Ir a pagar»', { tipo: 'redirigir' as const, url: 'https://pasarela.test/x' }, 'Ir a pagar · $2,100'],
+  ])('con lugar → sin lugar, el mismo pago: %s sigue', async (_n, pantalla, dice) => {
+    revisa.mockResolvedValue(bien(compra('por_pagar_sin_lugar', {}, { porQuePerdio: 'tiempo' })));
+    const p = abre(compra('por_pagar_con_lugar', { pantalla, lugar: { reformerNumber: 3, hasta: new Date(T0 + 3_000) } }));
+    await pasa(3_500);
+    expect(revisa).toHaveBeenCalledTimes(1);
+    expect(!!p.pieza()).toBe(pantalla.tipo === 'embebido');
+    expect(p.dice()).toBe(dice);
+  });
+  it('con otro pago, no: esa pieza ya no es la suya', async () => {
+    revisa.mockResolvedValue(bien(compra('por_pagar_sin_lugar', { pagoId: PAGO_2 })));
+    const p = abre(conPieza('por_pagar_con_lugar', { lugar: { reformerNumber: 3, hasta: new Date(T0 + 3_000) } }));
+    await pasa(3_500);
+    expect(p.pieza()).toBeNull();
+  });
+});
+
+describe('La marca de la dirección (hallazgos 3 y 4)', () => {
+  it('se escribe al mandar el pago, antes de saber: recargar a media respuesta no trae el formulario', async () => {
+    const p = abre(conPieza());
+    await p.monta(nunca);
+    await pasa(1_000);
+    p.toca();
+    await pasa(0);
+    expect(marca()).toBe(String(T0 + 1_000));
+  });
+  it('va con la hora del servidor, no con la del aparato', async () => {
+    const p = abre(conPieza(), { ahora: new Date(T0 - 3_600_000).toISOString() });
+    await p.monta(nunca);
+    p.toca();
+    await pasa(0);
+    expect(marca()).toBe(String(T0 - 3_600_000));
+  });
+  it('`?volvio=1` se cambia por la hora, después de que Next parchó `history` (el efecto del Router, el padre, corre al final)', async () => {
+    donde.href = 'https://luma.test/compra/x?volvio=1&checkout_id=z';
+    revisa.mockResolvedValue(bien(compra('confirmando')));
+    abre(compra('confirmando'), { volvio: { desde: T0, vigente: true } });
+    // Aquí, tras el efecto de `Pago`, el Router cambia `replaceState` por el suyo: solo con ese se entera de la dirección.
+    const delRouter = vi.fn(alReemplazar);
+    historia.replaceState = delRouter;
+    await pasa(0);
+    expect(delRouter).toHaveBeenCalledTimes(1);
+    expect(delRouter.mock.calls[0][0]).toBeNull();
+    expect(marca()).toBe(String(T0));
+    expect(new URL(donde.href).searchParams.get('checkout_id')).toBe('z');
+  });
+  it('los 2 minutos cuentan desde la marca, no desde la recarga', async () => {
+    revisa.mockResolvedValue(bien(compra('confirmando')));
+    abre(compra('confirmando'), { volvio: { desde: T0 - 110_000, vigente: true } });
+    await pasa(2_000);
+    expect(revisa).toHaveBeenLastCalledWith(expect.any(String), true);
+    await pasa(10_000);
+    expect(revisa).toHaveBeenLastCalledWith(expect.any(String), false);
+  });
+  it('con la marca ya vencida, el botón espera la primera respuesta (nadie ha preguntado desde que pagó)', async () => {
+    donde.href = `https://luma.test/compra/x?volvio=${T0 - 180_000}`;
+    let contesta!: (v: unknown) => void;
+    revisa.mockImplementation(() => new Promise((r) => (contesta = r as (v: unknown) => void)));
+    const p = abre(conPieza(), { volvio: { desde: T0 - 180_000, vigente: false } });
+    await pasa(0);
+    expect(revisa).toHaveBeenCalledWith(expect.any(String), false);
+    expect(p.activo()).toBe(false);
+    expect(p.dice()).toBe('Pagar $2,100');
+    contesta(bien(compra('por_pagar_sin_lugar')));
+    await pasa(0);
+    expect(p.activo()).toBe(true);
+    expect(marca()).toBeNull();
+  });
+  it('una marca rara se borra', async () => {
+    donde.href = 'https://luma.test/compra/x?volvio=9999999999999';
+    abre(conPieza());
+    await pasa(0);
+    expect(marca()).toBeNull();
+  });
+  it('regresa y el servidor ya sabe cómo quedó (no pasó): la marca se quita', async () => {
+    donde.href = 'https://luma.test/compra/x?volvio=1';
+    abre(conPieza('no_paso'), { volvio: { desde: T0, vigente: true } });
+    await pasa(0);
+    expect(marca()).toBeNull();
+  });
+  it('paga, «Confirmando», y no pasó: la marca se va con esa respuesta, no antes', async () => {
+    revisa.mockResolvedValue(bien(compra('confirmando')));
+    const p = abre(conPieza());
+    await p.monta(async () => 'enviado');
+    p.toca();
+    await pasa(4_000);
+    expect(marca()).toBe(String(T0));
+    revisa.mockResolvedValue(bien(compra('no_paso')));
+    await pasa(2_000);
+    expect(p.activo()).toBe(true);
+    expect(marca()).toBeNull();
+  });
+  it('«Intentar otra vez» sigue sin la marca', async () => {
+    donde.href = `https://luma.test/compra/x?volvio=${T0 - 20_000}`;
+    vi.mocked(reintentarCobroAccion).mockResolvedValue({ ok: true, data: { abierta: false } });
+    revisa.mockResolvedValue(bien(compra('sin_abrir')));
+    const p = abre(compra('no_paso'), { volvio: { desde: T0 - 20_000, vigente: true } });
+    await pasa(0);
+    p.toca();
+    await pasa(0);
+    expect(marca()).toBeNull();
+    expect(revisa).toHaveBeenLastCalledWith(expect.any(String), false);
+    expect(p.activo()).toBe(true);
+  });
+});
+
+describe('«Sin internet.» no deja el botón apagado sin salida (hallazgo 5)', () => {
+  it('sin pieza y sin que el navegador avise: se vuelve a preguntar a los 5 s', async () => {
+    vi.mocked(reintentarCobroAccion).mockRejectedValue(new Error('red'));
+    revisa.mockResolvedValue(bien(compra('sin_abrir')));
+    const p = abre(compra('sin_abrir'));
+    p.toca();
+    await pasa(0);
+    expect(p.sinInternet()).toBe(true);
+    expect(p.activo()).toBe(false);
+    await pasa(5_000);
+    expect(p.sinInternet()).toBe(false);
+    expect(p.activo()).toBe(true);
+  });
+  it('en la compra cerrada: si falla «Empezar otra vez», pregunta sola y el botón vuelve, con el mismo `ventaId`', async () => {
+    vi.mocked(empezarCompraAccion).mockRejectedValue(new Error('red'));
+    revisa.mockResolvedValue(bien(compra('cerrada')));
+    const p = abre(compra('cerrada'));
+    p.toca();
+    await pasa(0);
+    expect(p.sinInternet()).toBe(true);
+    await pasa(5_000);
+    expect(p.sinInternet()).toBe(false);
+    expect(p.activo()).toBe(true);
+    p.toca();
+    await pasa(0);
+    const [a, b] = vi.mocked(empezarCompraAccion).mock.calls.map(([x]) => (x as { ventaId: string }).ventaId);
+    expect(a).toBe(b);
+  });
+  it('en la compra cerrada, tras perder y recuperar la señal', async () => {
+    revisa.mockResolvedValue(bien(compra('cerrada')));
+    const p = abre(compra('cerrada'));
+    evento('offline');
+    await pasa(0);
+    expect(p.activo()).toBe(false);
+    evento('online');
+    await pasa(0);
+    expect(p.activo()).toBe(true);
+  });
+});
+
+describe('«Pagando…» no se queda sin salida (hallazgo 6)', () => {
+  it('a los 30 s vuelven «Regresar», la ✕ y el gesto; «Pagar» sigue sin activarse', async () => {
+    revisa.mockResolvedValue(bien(compra('por_pagar_sin_lugar')));
+    const p = abre(conPieza());
+    await p.monta(nunca);
+    p.toca();
+    await pasa(29_000);
+    expect(p.salidas()).toBe(false);
+    gesto.salir!();
+    expect(ir).not.toHaveBeenCalled();
+    await pasa(1_000);
+    expect(p.salidas()).toBe(true);
+    expect(p.dice()).toBe('Pagando…');
+    expect(p.activo()).toBe(false);
+    gesto.salir!();
+    expect(ir).toHaveBeenCalledWith('/comprar?paquete=x');
+  });
+});

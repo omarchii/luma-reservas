@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PARAM_VOLVIO, vuelveDePagar } from '@/lib/compra/volver';
+import { PARAM_VOLVIO, conMarca, volvioDe, vuelveDePagar } from '@/lib/compra/volver';
 import { direccionDeCompra } from '@/lib/pagos/reloj';
 
 /*
@@ -28,5 +28,23 @@ describe('vuelveDePagar', () => {
     for (const b of ['', '?', '?checkout_id=x', '?volvio=0', '?volvio=', '?volvio=11', '?volvio=si', '?Volvio=1']) expect(vuelveDePagar(b), b).toBe(false);
     expect(vuelveDePagar({})).toBe(false);
     expect(vuelveDePagar({ volvio: undefined })).toBe(false);
+  });
+});
+
+describe('volvioDe: la marca con su hora (segunda revisión de T3, hallazgo 3)', () => {
+  const T = 1_796_831_473_000;
+  it('«1» cuenta desde ahora; una hora, desde ella, 2 minutos', () => {
+    expect(volvioDe('?volvio=1&checkout_id=x', T)).toEqual({ desde: T, vigente: true });
+    expect(volvioDe({ volvio: String(T - 119_999) }, T)).toEqual({ desde: T - 119_999, vigente: true });
+    expect(volvioDe({ volvio: String(T - 120_000) }, T)).toEqual({ desde: T - 120_000, vigente: false });
+    expect(volvioDe({ volvio: [String(T - 300_000), String(T - 5_000)] }, T)).toEqual({ desde: T - 5_000, vigente: true });
+  });
+  it('una hora futura o rara no cuenta', () => {
+    for (const v of [String(T + 1), '9999999999999', '0', '-1', '1e12', '17968314730001', 'si', '']) expect(volvioDe({ volvio: v }, T), v).toBeNull();
+    expect(volvioDe({}, T)).toBeNull();
+  });
+  it('conMarca: la cambia o la quita sin tocar lo demás', () => {
+    expect(conMarca('https://luma.test/compra/x?volvio=1&checkout_id=z#a', T)).toBe(`/compra/x?volvio=${T}&checkout_id=z#a`);
+    expect(conMarca(`https://luma.test/compra/x?volvio=${T}`, null)).toBe('/compra/x');
   });
 });

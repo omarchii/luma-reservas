@@ -37,6 +37,7 @@ const compra = (x: Partial<CompraParaAlumna> = {}, v: Partial<VistaCompra> = {})
   clase: { id: '22222222-2222-4222-8222-222222222222', startsAt: new Date('2026-12-09T16:00:00.000Z'), coach: 'Mary Tere' },
   lugar: { reformerNumber: 3, hasta: HASTA },
   pantalla: { tipo: 'embebido', datos: { ref: 'sim_1' } },
+  pagoId: '55555555-5555-4555-8555-555555555555',
   ofertaHasta: null,
   reformerCambio: null,
   vence: new Date('2026-12-09T16:40:00.000Z'),
@@ -47,7 +48,7 @@ const compra = (x: Partial<CompraParaAlumna> = {}, v: Partial<VistaCompra> = {})
 const props = (c: CompraParaAlumna, x: Partial<PagoProps> = {}): PagoProps => ({
   compra: c,
   ahora: AHORA,
-  vuelveDePagar: false,
+  volvio: null,
   clase: { cuando: 'Hoy, 10:00 AM', coach: { short: 'Mary Tere', photo: null }, coachNombre: 'Mary Tere', reformer: 3 },
   escribirUrl: 'https://wa.me/5219981234567?text=hola',
   eleccion: { typeId: '33333333-3333-4333-8333-333333333333', vio: { priceCents: 210_000, classes: 12, validityDays: 30 } },

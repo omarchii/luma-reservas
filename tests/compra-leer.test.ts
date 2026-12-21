@@ -69,6 +69,7 @@ describe('compraParaAlumna: lo que enseña (spec 3b §4)', () => {
       clase: null,
       lugar: null,
       pantalla: null,
+      pagoId: expect.any(String),
       ofertaHasta: null,
       reformerCambio: null,
       vence: expiresAt,
@@ -81,6 +82,14 @@ describe('compraParaAlumna: lo que enseña (spec 3b §4)', () => {
     const { saleId } = await compraDePrueba(db, { studentId: ana, typeKey: '12', now, pendiente: { referencia: 'ch_ana' } });
     const c = await compraParaAlumna(db, ana, saleId, now, { conductor: nuevoConductorFalso(), conPieza: true });
     expect(c?.pantalla).toEqual({ tipo: 'redirigir', url: expect.stringContaining('ch_ana') });
+  });
+
+  it('`pagoId`: el pago que espera; ninguno si ya se venció', async () => {
+    const { saleId } = await compraDePrueba(db, { studentId: ana, typeKey: '12', now, pendiente: { referencia: 'ch_ana' } });
+    const [pago] = await db.select({ id: payment.id }).from(payment).where(eq(payment.saleId, saleId));
+    expect((await compraParaAlumna(db, ana, saleId, now))?.pagoId).toBe(pago.id);
+    await db.update(payment).set({ status: 'vencido', closedAt: now }).where(eq(payment.id, pago.id));
+    expect((await compraParaAlumna(db, ana, saleId, now))?.pagoId).toBeNull();
   });
 
   it('sin referencia de la pasarela: no se abrió el pago', async () => {

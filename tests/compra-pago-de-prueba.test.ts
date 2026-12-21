@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { leerPedidoDePrueba, muestraPiezaDePrueba, pagoDePrueba, type DepsDePrueba } from '@/lib/compra/pago-de-prueba';
+import { AccionSimuladaError } from '@/lib/pagos/simulado';
 
 /*
  * La pieza de prueba del simulado dentro de Pago (T3 paso 5, respuesta 2 del usuario): falla cerrada y nunca dice cómo
@@ -48,10 +49,14 @@ describe('pagoDePrueba', () => {
     expect(await pagoDePrueba(d, { accion: 'pagar' })).toBe(false);
     expect(d.mover).not.toHaveBeenCalled();
   });
-  it('si el simulado falla, false (sin tirar la página)', async () => {
-    const d = deps({ mover: async () => Promise.reject(new Error('409')) });
+  it('si el simulado no la deja (antes de mover nada), false', async () => {
+    const d = deps({ mover: async () => Promise.reject(new AccionSimuladaError('no va', 409)) });
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     expect(await pagoDePrueba(d, { accion: 'pagar' })).toBe(false);
+  });
+  it('otro error pudo venir después de moverlo: se lanza, no dice que no salió', async () => {
+    const d = deps({ mover: async () => Promise.reject(new Error('se cayó al mandar el aviso')) });
+    await expect(pagoDePrueba(d, { accion: 'pagar' })).rejects.toThrow('se cayó');
   });
 });
 
