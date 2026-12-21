@@ -19,10 +19,10 @@ export type EleccionFichas = { sel: string; onSel: (typeId: string) => void; ocu
 
 /**
  * Computadora: «¿Cuántas clases quieres?» con una ficha por paquete (el número y su nombre sin el número), el elegido en
- * grande con «Para venir N veces por semana» y «Lo que te sale cada clase». Abre con el recomendado. Sin comprar: el 3
- * pone «Comprar» en la tarjeta grande.
+ * grande con «Para venir N veces por semana» y «Lo que te sale cada clase». Abre con el recomendado. `comprar`: lo que
+ * va bajo el precio del marcado («Comprar», con «Cobrar en línea» encendido, N4); sin él, nada.
  */
-export function PaquetesElige({ plans, eleccion }: { plans: Plan[]; eleccion?: EleccionFichas }) {
+export function PaquetesElige({ plans, eleccion, comprar }: { plans: Plan[]; eleccion?: EleccionFichas; comprar?: (p: Plan) => ReactNode }) {
   const inicial = Math.max(0, plans.findIndex((p) => p.recommended));
   const id = useId();
   const [propio, setPropio] = useState(inicial);
@@ -35,6 +35,7 @@ export function PaquetesElige({ plans, eleccion }: { plans: Plan[]; eleccion?: E
   const setSel = (i: number) => (eleccion ? eleccion.onSel(plans[i].id) : setPropio(i));
   const ocupado = !!eleccion?.ocupado;
   const p = plans[Math.min(sel, plans.length - 1)];
+  const suComprar = comprar?.(p) ?? null;
   const tope = Math.max(...plans.map((x) => x.perClassCents ?? 0));
   const columnas = plans.length > 6 ? Math.ceil(plans.length / 2) : plans.length;
   // Las flechas dan la vuelta; Inicio y Fin van a la primera y a la última (como la pista del panel).
@@ -103,8 +104,8 @@ export function PaquetesElige({ plans, eleccion }: { plans: Plan[]; eleccion?: E
         <div className="flex flex-col items-end gap-1.5 text-right">
           <b className="font-heading text-5xl leading-none font-normal tabular-nums">{p.price}</b>
           <span className="text-sm text-(--a-txt2)">{p.por}</span>
-          {/* El 3 pone aquí «Comprar» (`btn('sec xs w', 'Comprar')` en pgPaq2c); Elige tu paquete, «Continuar». */}
-          {eleccion ? <div className="mt-3 w-full">{eleccion.accion}</div> : null}
+          {/* Paquetes, «Comprar» (`btn('sec xs w', 'Comprar')` en pgPaq2c); Elige tu paquete, «Continuar». */}
+          {eleccion ? <div className="mt-3 w-full">{eleccion.accion}</div> : suComprar ? <div className="mt-3 w-full">{suComprar}</div> : null}
         </div>
       </section>
       {eleccion?.debajo}

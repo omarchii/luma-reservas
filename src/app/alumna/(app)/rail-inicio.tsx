@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { ComprarPaqueteTarjeta } from '@/components/alumna/compra/comprar-paquete-tarjeta';
 import { ET } from '@/components/alumna/et';
 import { ProximaClase } from '@/components/alumna/proxima-clase';
 import { aTextLink } from '@/components/alumna/text-link';
@@ -13,8 +14,9 @@ import { cn } from '@/lib/utils';
 /**
  * La columna derecha del horario con cuenta, en computadora (`railPc`; lectura 16). Con `compacta` y el menú angosto (menos de 1200) mide
  * 280 y lo de adentro se achica (D-63): el saludo a 22, en un renglón si el nombre cabe; la próxima clase y Tu camino.
+ * `comprarDesde`: el precio de «Comprar paquete» (N4 de la compra); null con «Cobrar en línea» apagado o con su lugar apartado.
  */
-export async function RailInicio({ alumna, now, compacta = false }: { alumna: { id: string; name: string }; now: Date; compacta?: boolean }) {
+export async function RailInicio({ alumna, now, compacta = false, comprarDesde = null }: { alumna: { id: string; name: string }; now: Date; compacta?: boolean; comprarDesde?: number | null }) {
   const rail = await loadRail(db, alumna.id, now);
   const today = studioDate(now);
   const p = rail.proxima;
@@ -74,7 +76,7 @@ export async function RailInicio({ alumna, now, compacta = false }: { alumna: { 
         </ol>
         <p className={cn('text-sm text-(--a-txt2)', rail.metas.includes(rail.tomadas) && 'font-medium text-ink')}>{caminoTexto(rail.tomadas, rail.metas)}</p>
       </section>
-      {/* El 3 pone aquí «Comprar paquete» y «Regalar clases» (renglones 9 y 10 de computadora: `railPc`, abajo «los dos»). */}
+      {comprarDesde !== null ? <ComprarPaqueteTarjeta desdeCents={comprarDesde} /> : null}
     </>
   );
 }

@@ -1,5 +1,6 @@
-import { Info, Layers2 } from 'lucide-react';
-import type { KeyboardEvent } from 'react';
+import { ChevronRight, Info, Layers2 } from 'lucide-react';
+import type { KeyboardEvent, ReactNode } from 'react';
+import { Spinner } from '@/components/publish/spinner';
 import type { Plan } from '@/lib/alumna/precios';
 import { moverEn } from '@/lib/teclas';
 import { cn } from '@/lib/utils';
@@ -99,10 +100,83 @@ function ListaParaElegir({ plans, eleccion }: { plans: Plan[]; eleccion: Eleccio
   );
 }
 
-/** Celular: un renglón por paquete, en tarjeta. Con `eleccion`, las tarjetas son opciones (Elige tu paquete). */
-export function PlanesLista({ plans, eleccion }: { plans: Plan[]; eleccion?: EleccionLista }) {
+/**
+ * Comprar tocando la tarjeta (Paquetes con «Cobrar en línea» encendido, N4; `gncpaq` de la pieza c, `c-mas.css`). `seVende`:
+ * los que se venden en línea; `cargando`: el que tocó, con el aro en lugar de su flecha; `enEstudio`: lo que dice la clase
+ * muestra, que no se toca; `falla`: el aviso bajo la tarjeta que tocó.
+ */
+export type CompraLista = { seVende: (typeId: string) => boolean; onComprar: (typeId: string) => void; cargando: string | null; enEstudio: string; falla?: { typeId: string; id: string; aviso: ReactNode } };
+
+const TARJETA = 'relative flex w-full items-center gap-3 rounded-[24px] p-4 text-left';
+const BLANCA = 'bg-(--a-card) shadow-(--a-card-shadow)';
+
+function ListaParaComprar({ plans, compra }: { plans: Plan[]; compra: CompraLista }) {
+  const { seVende, onComprar, cargando, enEstudio, falla } = compra;
+  return (
+    <ul className="flex flex-col gap-2.5">
+      {plans.map((p) => {
+        const dentro = (
+          <>
+            {p.recommended ? <Sello className="left-4" /> : null}
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <b className="font-heading text-(length:--a-l-h3) leading-6 font-normal">{p.name}</b>
+              <span className="text-sm text-(--a-txt2)">{p.trial ? enEstudio : p.detalle}</span>
+            </span>
+            <span className="flex shrink-0 flex-col items-end gap-0.5">
+              <b className="font-heading text-(length:--a-l-precio) leading-[1.1] font-normal tabular-nums">{p.price}</b>
+              <span className="text-sm text-(--a-txt2)">{p.por}</span>
+            </span>
+          </>
+        );
+        const ocupada = cargando === p.id;
+        const suFalla = falla?.typeId === p.id ? falla : null;
+        return (
+          <li key={p.id} className={cn(p.recommended && 'mt-3')}>
+            {p.trial ? (
+              // `.gn-c-est`: sin tarjeta blanca, solo línea fina; el hueco (18) deja su precio en línea con los demás.
+              <div data-muestra className={cn(TARJETA, 'border border-ink/12 px-[15px]')}>
+                {dentro}
+                <span aria-hidden className="w-[18px] shrink-0" />
+              </div>
+            ) : seVende(p.id) ? (
+              <button
+                type="button"
+                data-paquete={p.id}
+                aria-busy={ocupada || undefined}
+                aria-describedby={suFalla?.id}
+                onClick={() => onComprar(p.id)}
+                className={cn(
+                  TARJETA,
+                  BLANCA,
+                  // `.gn-c-toca`: al tocar se hunde y pierde la sombra, 150 ms; con menos movimiento, sin hundirse.
+                  'group outline-none transition-[scale,box-shadow] duration-150 focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none',
+                  ocupada ? 'cursor-progress' : 'cursor-pointer active:scale-[.98] active:shadow-none motion-reduce:active:scale-100',
+                )}
+              >
+                {dentro}
+                {ocupada ? (
+                  // `.gn-c-aro`: 18, trazo 1.6, gris de texto; una vuelta en 0.8 s (2.4 con menos movimiento).
+                  <Spinner className="size-[18px] border-[1.6px] border-current border-r-transparent text-(--a-txt2) [animation-duration:.8s] motion-reduce:[animation-duration:2.4s]!" />
+                ) : (
+                  <ChevronRight aria-hidden className="size-[18px] shrink-0 text-(--a-txt2) group-active:text-ink" strokeWidth={1.6} />
+                )}
+              </button>
+            ) : (
+              <div className={cn(TARJETA, BLANCA)}>{dentro}</div>
+            )}
+            {suFalla?.aviso}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** Celular: un renglón por paquete, en tarjeta. Con `eleccion`, las tarjetas son opciones (Elige tu paquete); con `compra`, se tocan para comprar (Paquetes). */
+export function PlanesLista({ plans, eleccion, compra }: { plans: Plan[]; eleccion?: EleccionLista; compra?: CompraLista }) {
   if (plans.length === 0) return <SinPaquetes />;
   if (eleccion) return <ListaParaElegir plans={plans} eleccion={eleccion} />;
+  if (compra) return <ListaParaComprar plans={plans} compra={compra} />;
   return (
     <ul className="flex flex-col gap-2.5">
       {plans.map((p) => (
