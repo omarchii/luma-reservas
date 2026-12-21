@@ -133,6 +133,22 @@ describe('Tocar el botón de su clase', () => {
     p.quitar();
   });
 
+  it('«Tomar mi lugar» falló y al releer el botón es otro: sin el error del que ya no está; si no queda botón, el error dice por qué', async () => {
+    const MSG = 'Ya no estás en esa lista.';
+    for (const [despues, aviso] of [['reservar', null], ['elegir_otra', MSG]] as const) {
+      const p = tomar();
+      m.tomar.mockImplementation(async () => {
+        p.pon({ despues, ofertaId: null });
+        return { ok: false, message: MSG };
+      });
+      await p.tocar();
+      expect(p.aviso(), despues).toBe(aviso);
+      if (despues === 'reservar') expect(p.boton()!.props).toMatchObject({ failed: false, 'aria-describedby': undefined });
+      else expect(p.boton()).toBeNull();
+      p.quitar();
+    }
+  });
+
   it('ya no tenía clase disponible: el aviso se queda y el botón no vuelve, aunque su clase tenga lugar (volvería a fallar)', async () => {
     const p = tomar();
     m.tomar.mockImplementation(async () => {

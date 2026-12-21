@@ -91,7 +91,8 @@ export function AccionClase({ despues, clase, ofertaId }: { despues: VistaCompra
   const errorId = useId();
   const liga = useRef<HTMLAnchorElement>(null);
   const [ocupado, setOcupado] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // `en`: el botón que falló. Si al releer sale otro, el error viejo no es suyo; sin ningún botón, sí se queda (dice por qué).
+  const [fallo, setFallo] = useState<{ texto: string; en: VistaCompra['claseDespues'] } | null>(null);
   // `en`: lo que ofrecía el botón que ya no sirve. Si al releer el servidor ofrece otra cosa, sale su botón y el aviso se va
   // (se contradirían), salvo que sea `definitivo`.
   const [cerro, setCerro] = useState<{ texto: string; definitivo: boolean; en: VistaCompra['claseDespues'] } | null>(null);
@@ -103,6 +104,7 @@ export function AccionClase({ despues, clase, ofertaId }: { despues: VistaCompra
         ? async () => trasTomar(await sinRedEsNull(tomarLugarDeCompraAccion({ entryId: ofertaId })))
         : null;
   const boton = pide && !(cerro && (cerro.definitivo || cerro.en === despues)) ? (t?.boton ?? null) : null;
+  const error = fallo && !(boton && fallo.en !== despues) ? fallo.texto : null;
 
   // Si el botón se va (se cerró aquí o lo quitó el servidor al releer) y con él el foco, pasa a «Elegir otra clase».
   const habia = useRef(false);
@@ -117,7 +119,7 @@ export function AccionClase({ despues, clase, ofertaId }: { despues: VistaCompra
 
   async function tocar() {
     if (!pide) return;
-    setError(null);
+    setFallo(null);
     setCerro(null);
     setOcupado(true);
     const s = await pide();
@@ -126,7 +128,7 @@ export function AccionClase({ despues, clase, ofertaId }: { despues: VistaCompra
     if (s.recargar) return window.location.reload();
     setOcupado(false);
     setCerro(s.cerro ? { texto: s.cerro, definitivo: s.definitivo === true, en: despues } : null);
-    setError(s.error ?? null);
+    setFallo(s.error ? { texto: s.error, en: despues } : null);
     if (s.releer) router.refresh();
   }
 
