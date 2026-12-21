@@ -139,6 +139,7 @@ export const ESCENA_COMPRA = {
   e2eRechazo: (p: Proyecto) => e2e('rechazo', p, 'su pago no pasa'),
   e2eVencer: (p: Proyecto) => e2e('vencer', p, 'compra por pagar con lugar en `claseE2ePago`, empezada hace 61 min: su lugar y su compra ya pasaron de su hora y nadie los ha cerrado'),
   e2eCerrada: (p: Proyecto) => e2e('cerrada', p, 'su venta venció sin pago, como `cerrada`'),
+  e2eElige: (p: Proyecto) => e2e('elige', p, 'Elige tu paquete sin comprar: la clase que cierra, «Atrás» y las flechas (aparte de `e2eLlena`: a un correo se le mandan pocos códigos seguidos)'),
   e2eLlena: (p: Proyecto) => e2e('llena', p, 'intenta comprar con `llena` (sin lugar) y con `cerro`'),
   e2eReservar: (p: Proyecto) => e2e('reservar', p, 'reserva desde el resultado'),
   e2eAjeno: (p: Proyecto) => e2e('ajeno', p, 'abre el recibo y el PDF de `e2eRecibos` (no son suyos): 404'),
@@ -750,7 +751,7 @@ export async function prepararEscenaCompra(db: Db, ahora: Date, opts: Opciones =
   // `minutosCobro`: su lugar y su compra ya pasaron de su hora en el servidor, a cualquier hora que corra la prueba, y siguen
   // abiertos porque los relojes no corren en las pruebas (así quedan entre su cero y la vuelta del reloj).
   for (const p of PROYECTOS) {
-    for (const k of ['e2eRechazo', 'e2eLlena', 'e2eReservar', 'e2eAjeno', 'e2eContinuar'] as const) await alumna(`${k}-${p}`, ESCENA_COMPRA[k](p));
+    for (const k of ['e2eRechazo', 'e2eElige', 'e2eLlena', 'e2eReservar', 'e2eAjeno', 'e2eContinuar'] as const) await alumna(`${k}-${p}`, ESCENA_COMPRA[k](p));
     for (const [k, now] of [['e2eVencer', m(-(MINUTOS_COBRO + 1))], ['e2ePagar', ahora]] as const) {
       const sid = await alumna(`${k}-${p}`, ESCENA_COMPRA[k](p));
       await comprar(`${k}-${p}`, sid, '12', now, { clase: claseE2ePago, reformerId: await libreEn(claseE2ePago, null) });
