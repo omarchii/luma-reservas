@@ -118,7 +118,7 @@ describe('cobro.pagado de una compra cancelada (T1)', () => {
     expect(await ventaDe(b.saleId)).toMatchObject({ status: como });
   });
 
-  it('4 · una compra suya pagada de antes de que se cancelara A no cuenta: se entrega', async () => {
+  it('4 · una compra suya pagada, creada antes que las dos horas de A (su creación y su cierre), no cuenta: se entrega', async () => {
     const vieja = await abierta(ana, min(-60 * 24 * 30));
     await pagar(vieja, min(-60 * 24 * 30 + 2));
     const a = await cancelada(ana, T0, min(5));

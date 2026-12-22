@@ -546,16 +546,19 @@ describe('la clase se movió con el lugar ya vencido (Fable 2, F1)', () => {
   });
 });
 
+/** Paga el pago de esa compra como un aviso confirmado, a esa hora. */
+const pagarPago = async (saleId: string, en: Date) => {
+  const [pg] = await pagosDe(saleId);
+  return pagarCompraDePrueba(db, { paymentId: pg.id, referencia: pg.providerRef, totalCents: pg.amountCents }, en);
+};
+const revisionesDe = (saleId: string) => db.select({ kind: moneyReview.kind }).from(moneyReview).where(eq(moneyReview.saleId, saleId));
+
 /*
  * M5 de punta a punta (respuesta del usuario del 2026-12-20; revisión de 9ce19149, M2): el reloj de verdad vence la A
  * (`runPagosTick`, paso `vencer`, que llena `closed_at`), ella empieza la B con `empezarCompra`, la paga, y después llega
  * el cobro tardío de la A: pago de más, sin entregar. Una compra de caja pagada después no cuenta (la regla es solo en línea).
  */
 describe('la compra vencida por el reloj y su pago tardío (T1, M5)', () => {
-  const pagarPago = async (saleId: string, en: Date) => {
-    const [pg] = await pagosDe(saleId);
-    return pagarCompraDePrueba(db, { paymentId: pg.id, referencia: pg.providerRef, totalCents: pg.amountCents }, en);
-  };
   async function venceLaA() {
     const p = await pedido('12');
     expect(await empezarCompra(db, ana, p, NOW, { conductor: pasarela })).toEqual({ ok: true, saleId: p.ventaId, abierta: true });
@@ -565,7 +568,6 @@ describe('la compra vencida por el reloj y su pago tardío (T1, M5)', () => {
     expect(await ventaDe(p.ventaId)).toMatchObject({ status: 'vencida', closedAt: vence });
     return { a: p.ventaId, vence };
   }
-  const revisionesDe = (saleId: string) => db.select({ kind: moneyReview.kind }).from(moneyReview).where(eq(moneyReview.saleId, saleId));
 
   it('A vencida por el reloj → empezarCompra B → B pagada → el tardío de A: pago de más, un solo paquete', async () => {
     const { a, vence } = await venceLaA();
@@ -590,5 +592,61 @@ describe('la compra vencida por el reloj y su pago tardío (T1, M5)', () => {
     expect((await pagosDe(a))[0]).toMatchObject({ status: 'pagado', excess: false });
     expect(await revisionesDe(a)).toEqual([]);
     expect(await paquetesDe(ana)).toHaveLength(2);
+  });
+});
+
+/*
+ * La carrera de la cancelada (respuesta del usuario del 2026-12-21): dos aparatos a la vez, y la petición que empezó antes
+ * termina después, porque espera a la pasarela. `empezarCompra` guarda la hora en que empezó su petición, así que la compra
+ * que gana puede llevar una hora anterior al cierre de la que se canceló, o a su creación. Se compara contra la más temprana
+ * de las dos.
+ */
+describe('la compra cancelada con dos aparatos a la vez y su pago tardío (T1)', () => {
+  const empezar = async (p: PedidoCompra, now: Date) => expect(await empezarCompra(db, ana, p, now, { conductor: pasarela })).toMatchObject({ ok: true, saleId: p.ventaId });
+  /** Mientras la siguiente consulta a la pasarela no contesta, pasa `f` (el otro aparato). */
+  const mientrasPregunta = (f: () => Promise<void>) =>
+    pasarela.consultarCobro.mockImplementationOnce(async ({ referencia }) => {
+      await f();
+      return cobroEs({ estado: 'pendiente', referencia: referencia ?? null });
+    });
+  beforeEach(() => {
+    pasarelaDice(() => undefined); // los cobros siguen vivos allá, sin pagar; cada cancelación se confirma
+  });
+
+  async function esPagoDeMas(saleId: string) {
+    expect(await ventaDe(saleId)).toMatchObject({ status: 'cancelada', paidAt: null });
+    expect(await pagosDe(saleId)).toEqual([expect.objectContaining({ status: 'pagado', excess: true })]);
+    expect(await revisionesDe(saleId)).toEqual([{ kind: 'pago_de_mas' }]);
+  }
+
+  it('la C empezó antes que la B que canceló a la A, esperó, canceló a la B y se pagó: el tardío de A es pago de más, un solo paquete', async () => {
+    const [a, b, c] = [await pedido('12'), await pedido('3'), await pedido('ilimitado')];
+    await empezar(a, NOW);
+    mientrasPregunta(() => empezar(b, seg(103)));
+    await empezar(c, seg(100));
+    // La C nació con una hora anterior al cierre de la A.
+    expect(await ventaDe(a.ventaId)).toMatchObject({ status: 'cancelada', createdAt: NOW, closedAt: seg(103) });
+    expect(await ventaDe(b.ventaId)).toMatchObject({ status: 'cancelada', closedAt: seg(100) });
+    expect(await ventaDe(c.ventaId)).toMatchObject({ status: 'abierta', createdAt: seg(100) });
+    expect(await pagarPago(c.ventaId, seg(160))).toMatchObject({ result: 'aplicado' });
+
+    expect(await pagarPago(a.ventaId, seg(200))).toMatchObject({ result: 'aplicado' });
+    await esPagoDeMas(a.ventaId);
+    expect(await paquetesDe(ana)).toEqual([expect.objectContaining({ classes: null })]);
+  });
+
+  it('la B empezó antes que la A, se guardó después y la canceló, y se pagó: el tardío de A es pago de más, un solo paquete', async () => {
+    const [previa, a, b] = [await pedido('12'), await pedido('3'), await pedido('ilimitado')];
+    await empezar(previa, NOW); // la que hace que la B pregunte a la pasarela y espere
+    mientrasPregunta(() => empezar(a, seg(103)));
+    await empezar(b, seg(100));
+    // La A quedó cerrada con una hora anterior a su propia creación.
+    expect(await ventaDe(a.ventaId)).toMatchObject({ status: 'cancelada', createdAt: seg(103), closedAt: seg(100) });
+    expect(await ventaDe(b.ventaId)).toMatchObject({ status: 'abierta', createdAt: seg(100) });
+    expect(await pagarPago(b.ventaId, seg(160))).toMatchObject({ result: 'aplicado' });
+
+    expect(await pagarPago(a.ventaId, seg(200))).toMatchObject({ result: 'aplicado' });
+    await esPagoDeMas(a.ventaId);
+    expect(await paquetesDe(ana)).toEqual([expect.objectContaining({ classes: null })]);
   });
 });
