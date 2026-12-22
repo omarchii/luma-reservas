@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import type { Db } from '@/db';
 import { student, studentNote } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
@@ -13,6 +13,7 @@ export const NOTA_ALUMNA_MAX = 280;
 /**
  * La nota del equipo sobre una alumna (D-36, 4): la escriben quienes tienen «Escribir la nota de una alumna» (Gerencia y
  * Recepción). Una sola: quien guarda al último la reemplaza; vacía, se borra. La bitácora dice que cambió, nunca el texto.
+ * Solo con la cuenta activa: con la ficha abierta de una que ya se borró, no se le vuelve a escribir nada.
  */
 export async function guardarNotaAlumna(db: Db, e: Equipo, input: { studentId: string; text: string }, now: Date) {
   puede(e, 'alumnas.nota');
@@ -21,7 +22,7 @@ export async function guardarNotaAlumna(db: Db, e: Equipo, input: { studentId: s
   const text = sinTextoVisible(input.text) ? '' : input.text.trim();
   if ([...text].length > NOTA_ALUMNA_MAX) throw new UserFacingError(`Es muy larga. Usa hasta ${NOTA_ALUMNA_MAX} letras.`, 'text');
   return db.transaction(async (tx) => {
-    const [s] = await tx.select({ name: student.name, lastName: student.lastName }).from(student).where(eq(student.id, input.studentId)).for('no key update');
+    const [s] = await tx.select({ name: student.name, lastName: student.lastName }).from(student).where(and(eq(student.id, input.studentId), eq(student.active, true))).for('no key update');
     if (!s) throw new UserFacingError(NO_ALUMNA);
     if (text) {
       await tx

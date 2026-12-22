@@ -240,3 +240,10 @@ describe('las fechas de Tu salud (I13)', () => {
     expect(await getHealth(db, id)).toBeNull();
   });
 });
+
+it('con la cuenta sin activar (se borró con la pantalla abierta) no guarda nada de su salud', async () => {
+  await db.update(student).set({ active: false }).where(eq(student.id, id));
+  await expect(saveHealth(db, id, SALUD, NOW)).rejects.toThrow('No encontramos tu cuenta.');
+  expect(await row()).toBeUndefined();
+  expect(await asked()).toBeNull();
+});

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { limpiaBitacora, limpiaTexto, quienEra, sinDatosEnAviso } from '@/lib/apertura/borrar-textos';
+import { limpiaBitacora, limpiaSuyo, limpiaTexto, quienEra, sinDatosEnAviso } from '@/lib/apertura/borrar-textos';
 import { avisoDeConekta } from '@/lib/pagos/conekta-traduce';
 
 /* Quitar el nombre, el correo y el celular de los textos: la parte que no toca la base. */
@@ -25,6 +25,44 @@ describe('limpiaTexto', () => {
   it('respeta el tope de letras de la columna', () => {
     const s = quienEra({ name: 'Ana', lastName: '', email: 'a@ejemplo.mx', phone: null });
     expect([...limpiaTexto(`Ana ${'x'.repeat(136)}`, s, 140)]).toHaveLength(140);
+  });
+});
+
+describe('un nombre guardado en minúsculas', () => {
+  const s = quienEra({ name: 'maría', lastName: 'del mar de la paz', email: 'm@ejemplo.mx', phone: null });
+  it.each([
+    ['Reservó a Alumna borrada en la clase del mar 22 dic · 8:00 AM', 'Reservó a Alumna borrada en la clase del mar 22 dic · 8:00 AM'],
+    ['Pagó en paz', 'Pagó en paz'],
+    ['Pagó maría del mar de la paz en la puerta', 'Pagó Alumna borrada en la puerta'],
+    ['Pagó maria del mar de la paz', 'Pagó Alumna borrada'],
+    ['Pagó María del Mar', 'Pagó Alumna borrada'],
+    ['PAZ pidió su dinero', 'Alumna borrada pidió su dinero'],
+  ])('en lo que puede ser de otra persona, sus palabras sueltas no borran las de todos: %s', (antes, despues) => expect(limpiaTexto(antes, s)).toBe(despues));
+  it('con una sola palabra en minúsculas tampoco', () => {
+    expect(limpiaTexto('Hace sol y Sol llegó', quienEra({ name: 'sol', lastName: '', email: 'sol@ejemplo.mx', phone: null }))).toBe('Hace sol y Alumna borrada llegó');
+  });
+});
+
+describe('limpiaSuyo: en un texto que es solo suyo, sin mirar mayúsculas ni acentos', () => {
+  const de = (name: string, lastName: string) => quienEra({ name, lastName, email: 'x@ejemplo.mx', phone: '9981115530' });
+  it.each([
+    ['ya le avisé a xiomara que no salió', de('Xiomara', 'Zarzuela'), 'ya le avisé a Alumna borrada que no salió'],
+    ['Sofía pasó por su efectivo', de('Sofia', 'Zarzuela'), 'Alumna borrada pasó por su efectivo'],
+    ['Sofi\u0301a pasó', de('Sofia', 'Zarzuela'), 'Alumna borrada pasó'],
+    ['habló sofia   zarzuela, por fin', de('Sofía', 'Zarzuela'), 'habló Alumna borrada, por fin'],
+    ['La Sra. De la O pidió su devolución', de('Marisol', 'De la O'), 'La Sra. Alumna borrada pidió su devolución'],
+    ['marisol de la o, por teléfono', de('Marisol', 'De la O'), 'Alumna borrada, por teléfono'],
+    ['nunez al 998 111 5530', de('Ana', 'Núñez'), 'Alumna borrada al [borrado]'],
+    ['ÁNGELA y su prima', de('Angela', 'Ruiz'), 'Alumna borrada y su prima'],
+  ])('%s', (antes, q, despues) => expect(limpiaSuyo(antes, q)).toBe(despues));
+
+  it.each(['anabel y mariana', 'de la otra semana', 'folio L-0042 · $2,100', ''])('no toca «%s»', (t) => expect(limpiaSuyo(t, de('Ana', 'De la O'))).toBe(t));
+
+  it('respeta el tope de la columna', () => expect([...limpiaSuyo(`ana ${'x'.repeat(136)}`, de('Ana', 'Ruiz'), 140)]).toHaveLength(140));
+  it('la nota de «Ya lo revisé» copiada en la bitácora también es solo suya', () => {
+    const q = de('Xiomara', 'Zarzuela');
+    expect(limpiaBitacora('por_revisar.revisado', 'Revisó una devolución de $600 a Xiomara Zarzuela que no salió: ya le avisé a xiomara', q)).toBe('Revisó una devolución de $600 a Alumna borrada que no salió: ya le avisé a Alumna borrada');
+    expect(limpiaBitacora('por_revisar.revisado', 'Revisó el aviso de la pasarela: era de xiomara', q)).toBe('Revisó el aviso de la pasarela: era de Alumna borrada');
   });
 });
 
@@ -83,5 +121,12 @@ describe('sinDatosEnAviso', () => {
     expect(texto).toContain('cus_1');
     expect(avisoDeConekta(limpio)).toEqual(avisoDeConekta(raw));
     expect(sinDatosEnAviso(limpio, Q)).toEqual(limpio);
+  });
+  it('un aviso de un `customer`: también los que tenía antes, aunque hoy sean otros', () => {
+    const de = { id: 'evt_2', type: 'customer.updated', data: { object: { id: 'cus_1', object: 'customer', name: 'Anita Pérez', email: 'vieja@ejemplo.mx', phone: '+529980000000', created_at: 1 }, previous_attributes: { name: 'Anita P.', phone: '9980000001' } } };
+    expect(sinDatosEnAviso(de, Q)).toEqual({
+      id: 'evt_2', type: 'customer.updated',
+      data: { object: { id: 'cus_1', object: 'customer', name: '[borrado]', email: '[borrado]', phone: '[borrado]', created_at: 1 }, previous_attributes: { name: '[borrado]', phone: '[borrado]' } },
+    });
   });
 });

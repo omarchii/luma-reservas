@@ -2,13 +2,14 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import {
-  acuityImportStudent, auditLog, booking, cashMovement, classSession, creditMovement, freezeRequest, gatewayEvent, moneyReview, payment, pushSubscription, receipt, refund, sale, student, studentNotification,
+  acuityImportStudent, auditLog, booking, cashMovement, classSession, creditMovement, freezeRequest, gatewayEvent, moneyReview, payment, pushSubscription, receipt, refund, sale, student, studentAccount, studentNote, studentNotification,
   studentPackage, studentSession, studentVerification, user, waitlistEntry,
 } from '@/db/schema';
 import { aplicarPlan, ultimaFecha } from '@/lib/acuity/aplicar';
 import { fotoDeLaBase } from '@/lib/acuity/foto';
 import { armarPlan, correosDeLosDatos } from '@/lib/acuity/plan';
-import { borrarAlumna, buscarRestos, DOMINIO_BORRADA, planBorrarAlumna } from '@/lib/apertura/borrar-alumna';
+import { saveHealth } from '@/lib/alumna/health';
+import { borrarAlumna, buscarRestos, DOMINIO_BORRADA, loQueQuedo, planBorrarAlumna } from '@/lib/apertura/borrar-alumna';
 import { crearAlumnaEnTx } from '@/lib/equipo/alumna-datos';
 import { runBookingTick } from '@/lib/booking/clock';
 import { book } from '@/lib/booking/book';
@@ -21,7 +22,7 @@ import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } 
 import { AHORA, cuentaCompleta, ELLA, escenaCompleta, llenarY, rastros } from './helpers/borrar-alumna';
 import { compraDePrueba, pagarCompraDePrueba } from './helpers/compra';
 import { createTestDb } from './helpers/db';
-import { avisoGuardadoDePrueba, reembolsoPasarelaDePrueba } from './helpers/dinero';
+import { anularDePrueba, avisoGuardadoDePrueba, reembolsoPasarelaDePrueba, ventaDeCajaDePrueba } from './helpers/dinero';
 import { makeEquipo } from './helpers/equipo';
 
 let db: Db;
@@ -207,6 +208,96 @@ describe('borrar', () => {
     expect(correos).toEqual([]);
     expect(await db.select().from(receipt).where(sql`${receipt.emailedAt} is not null`)).toEqual([]);
     expect(await rastros(db)).toEqual(['receipt: quiroz', 'receipt: xiomara', 'receipt: zarzuela']);
+  });
+});
+
+describe('lo escrito a mano, para leerlo', () => {
+  /** Con sus candados quitados: lo escribe la prueba, no la app. */
+  const aMano = (que: ReturnType<typeof sql>) =>
+    db.transaction(async (tx) => {
+      await tx.execute(sql`set local session_replication_role = replica`);
+      await tx.execute(que);
+    });
+
+  it('el seco y el final dicen dónde (qué, cuándo y su folio), nunca el texto, y el texto se queda', async () => {
+    const e = await escenaCompleta(db, studio);
+    await aMano(sql`update refund set note = 'Se embarazó y ya no puede venir'`);
+    await aMano(sql`update cash_movement set note = 'Lo pagó su mamá, está operada'`);
+    await db.update(classSession).set({ staffNote: 'Xio embarazada, cuidar' }).where(eq(classSession.id, e.pasada));
+    const folios = await db.select({ saleId: receipt.saleId, prefix: receipt.prefix, number: receipt.number }).from(receipt);
+    const folio = (saleId: string) => folios.filter((r) => r.saleId === saleId).map((r) => `${r.prefix}${String(r.number).padStart(4, '0')}`)[0];
+    const p = await plan(true);
+    expect(p.porLeer).toEqual([
+      { que: 'La nota de una devolución', cuando: 'Dom 20 dic', folio: folio(e.compra.saleId) },
+      { que: 'La nota de un movimiento de caja', cuando: 'Jue 10 dic', folio: folio(e.caja.saleId) },
+      { que: 'La nota de «Ya lo revisé» (también está en la bitácora)', cuando: 'Dom 20 dic', folio: folio(e.compra.saleId) },
+      { que: 'La nota de una clase', cuando: 'Mar 15 dic · 8:00 AM', folio: null },
+      { que: 'La nota de una clase', cuando: 'Mar 22 dic · 8:00 AM', folio: null },
+    ]);
+    expect(folio(e.compra.saleId)).toBeTruthy();
+    const r = await borrar();
+    expect(r!.porLeer).toEqual(p.porLeer);
+    expect(JSON.stringify([p, r])).not.toMatch(/embaraz|operada|liga para|Hablé/i);
+    expect((await db.select().from(refund))[0].note).toBe('Se embarazó y ya no puede venir');
+    expect((await db.select().from(classSession).where(eq(classSession.id, e.pasada)))[0].staffNote).toBe('Xio embarazada, cuidar');
+  });
+
+  it('por qué se anuló su venta y por qué se canceló su clase, también; sin nada escrito, vacío', async () => {
+    const id = await makeStudent(db, 'Ana');
+    await db.update(student).set(ELLA).where(eq(student.id, id));
+    expect((await plan(true)).porLeer).toEqual([]);
+    const v = await ventaDeCajaDePrueba(db, { studentId: id, typeKey: '3', conRecibo: true, now: at('2026-12-11', '09:00') });
+    await anularDePrueba(db, { saleId: v.saleId, now: at('2026-12-11', '09:30') });
+    await aMano(sql`update sale set void_note = 'Está enferma'`);
+    await grantPackage(db, SISTEMA, { studentId: id, typeKey: '12' }, AHORA);
+    const classId = await makeClass(db, studio, '2026-12-23', '08:00');
+    await book(db, alumna(id), { studentId: id, classId }, AHORA);
+    await db.update(classSession).set({ cancelReason: 'Solo venía ella' }).where(eq(classSession.id, classId));
+    expect((await plan(true)).porLeer.map((x) => [x.que, x.cuando, x.folio !== null])).toEqual([
+      ['Por qué se anuló una venta', 'Vie 11 dic', true],
+      ['Por qué se canceló una clase', 'Mié 23 dic · 8:00 AM', false],
+    ]);
+  });
+
+  it('una nota escrita después del seco cambia el código: se vuelve a leer la lista', async () => {
+    const e = await escenaCompleta(db, studio);
+    const { codigo } = await plan(true);
+    await db.update(classSession).set({ staffNote: 'algo' }).where(eq(classSession.id, e.hoy));
+    await expect(borrarAlumna(db, { correo: ELLA.email, codigo, renuncia: true }, AHORA)).rejects.toThrow('Algo cambió');
+  });
+
+  it('en una clase con otra que se llama igual, escrita de otra manera, no se toca su nota', async () => {
+    const e = await escenaCompleta(db, studio);
+    const otra = await makeStudent(db, 'xiómara');
+    await grantPackage(db, SISTEMA, { studentId: otra, typeKey: '12' }, AHORA);
+    await book(db, alumna(otra), { studentId: otra, classId: e.lunes }, AHORA);
+    expect((await borrar())!.notasPorRevisar).toEqual(['Mar 22 dic · 8:00 AM']);
+    expect((await db.select().from(classSession).where(eq(classSession.id, e.lunes)))[0].staffNote).toBe('Traer liga para Xiomara');
+  });
+});
+
+describe('loQueQuedo: la comprobación de después, por su id', () => {
+  it('limpia no dice nada; cada cosa que vuelva, la dice sin decir qué trae', async () => {
+    const e = await escenaCompleta(db, studio);
+    expect(await loQueQuedo(db, e.id)).not.toEqual([]);
+    await borrar();
+    expect(await loQueQuedo(db, e.id)).toEqual([]);
+
+    // Como quedaría si algo se guardara a la vez: la fila activa un momento, para poder escribir su salud.
+    await db.update(student).set({ active: true }).where(eq(student.id, e.id));
+    await saveHealth(db, e.id, { hasInjury: true, injury: 'SECRETOLESION', pregnant: false, consent: true }, AHORA);
+    await db.insert(studentNote).values({ studentId: e.id, text: 'SECRETONOTA' });
+    await db.insert(studentAccount).values({ id: 'c', accountId: 'c', providerId: 'google', userId: e.id });
+    await db.insert(studentSession).values({ id: 's', token: 't', userId: e.id, expiresAt: at('2027-01-20', '10:00') });
+    await db.insert(pushSubscription).values({ studentId: e.id, sessionId: 's', endpoint: 'https://push.ejemplo/x', p256dh: 'k', auth: 'a' });
+    await db.insert(studentNotification).values({ studentId: e.id, kind: 'clase_cancelada', title: 'Hola', href: '/', dedupeKey: 'x' });
+    await db.update(student).set({ name: 'Xiomara', phone: ELLA.phone, emergencyName: 'Tránsito' }).where(eq(student.id, e.id));
+    const quedo = await loQueQuedo(db, e.id);
+    expect(quedo).toEqual([
+      'Lo de su salud.', 'La nota del equipo.', '1 sesión abierta.', '1 forma de entrar (contraseña o Google).', '1 aparato con avisos.', '1 aviso.',
+      'En su fila: su nombre, su celular, su contacto de emergencia, la cuenta activa y si ya llenó su salud.',
+    ]);
+    expect(quedo.join(' ')).not.toMatch(/SECRETO|Xiomara|998/);
   });
 });
 

@@ -6,7 +6,8 @@
 export const NOMBRE_BORRADA = 'Alumna borrada';
 export const BORRADO = '[borrado]';
 
-export type QuienEra = { nombre: RegExp | null; correo: RegExp; celular: RegExp | null };
+/** `nombre`: con mayúscula, para lo que puede ser de otra persona. `suyo`: sobre el texto plegado (`plegar`), para lo que es solo suyo. */
+export type QuienEra = { nombre: RegExp | null; suyo: RegExp | null; correo: RegExp; celular: RegExp | null };
 
 const escapar = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const sinAcentos = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '');
@@ -18,33 +19,82 @@ export function diezDigitos(phone: string | null): string | null {
   return d.length >= 10 ? d.slice(-10) : null;
 }
 
-/** Cada palabra de su nombre como puede venir escrita: tal cual, con mayúscula, toda en mayúsculas, con y sin acentos. */
+/**
+ * Cada palabra de su nombre como puede venir escrita: con mayúscula, toda en mayúsculas y tal cual, con y sin acentos. Tal
+ * cual no, si la guardaron en minúsculas: «mar» y «paz» son también palabras de todos.
+ */
 function escrituras(palabra: string): string[] {
-  const formas = [palabra, palabra[0].toUpperCase() + palabra.slice(1), palabra.toUpperCase()];
+  const conMayuscula = palabra[0].toUpperCase() + palabra.slice(1);
+  const formas = [...(palabra[0] === palabra[0].toLowerCase() ? [] : [palabra]), conMayuscula, palabra.toUpperCase()];
   return [...new Set([...formas, ...formas.map(sinAcentos)])];
+}
+
+/** El texto letra por letra, sin acentos ni mayúsculas, y de qué lugar del original salió cada una. */
+function plegar(texto: string): { plano: string; lugar: number[] } {
+  let plano = '';
+  const lugar: number[] = [];
+  let i = 0;
+  for (const letra of texto) {
+    const base = sinAcentos(letra).toLowerCase();
+    for (let n = 0; n < base.length; n++) lugar.push(i);
+    plano += base;
+    i += letra.length;
+  }
+  return { plano, lugar };
+}
+
+const ENTRE = `\\s+(?:(?:${[...PARTICULAS].join('|')})\\s+)*`;
+/** Cualquiera de esas formas, o varias seguidas, como palabras enteras. Las más largas primero. null si no hay ninguna. */
+function comoPalabras(formas: string[]): RegExp | null {
+  if (formas.length === 0) return null;
+  const una = [...new Set(formas)].sort((a, b) => b.length - a.length).map((f) => f.split(/\s+/).map(escapar).join('\\s+')).join('|');
+  return new RegExp(`(?<![\\p{L}\\p{N}])(?:${una})(?:${ENTRE}(?:${una}))*(?![\\p{L}\\p{N}])`, 'gu');
 }
 
 /**
  * Qué buscar de ella. Del nombre, cualquier palabra suya (o varias seguidas) como palabra entera y con mayúscula: «sol» no
- * es Sol, ni «Mariana» es Ana.
+ * es Sol, ni «Mariana» es Ana. En lo que es solo suyo (`suyo`), sin mirar mayúsculas ni acentos, y también su apellido
+ * completo, que puede ser de puras partículas («De la O»).
  */
 export function quienEra(s: { name: string; lastName: string; email: string; phone: string | null }): QuienEra {
   const palabras = `${s.name} ${s.lastName}`.normalize('NFC').split(/\s+/).filter((p) => [...p].length >= 2 && !PARTICULAS.has(p.toLowerCase()));
-  const una = [...new Set(palabras.flatMap(escrituras))].sort((a, b) => b.length - a.length).map(escapar).join('|');
+  const seguido = (x: string) => x.normalize('NFC').trim().split(/\s+/).join(' ');
+  const completo = seguido(`${s.name} ${s.lastName}`);
+  const deVarias = (x: string) => (x.includes(' ') ? [x] : []);
   const diez = diezDigitos(s.phone);
   return {
-    nombre: una ? new RegExp(`(?<![\\p{L}\\p{N}])(?:${una})(?:\\s+(?:(?:${[...PARTICULAS].join('|')})\\s+)*(?:${una}))*(?![\\p{L}\\p{N}])`, 'gu') : null,
+    nombre: comoPalabras([...deVarias(completo), ...deVarias(sinAcentos(completo)), ...palabras.flatMap(escrituras)]),
+    suyo: comoPalabras([...deVarias(completo), ...deVarias(seguido(s.lastName)), ...palabras].map((x) => plegar(x).plano)),
     correo: new RegExp(`(?<![\\p{L}\\p{N}._%+-])${escapar(s.email)}(?![\\p{L}\\p{N}-])`, 'giu'),
     celular: diez ? new RegExp(`(?<!\\d)(?:\\+?52[ ().-]*(?:1[ ().-]*)?)?\\(?${[...diez].join('[ ().-]*')}(?!\\d)`, 'g') : null,
   };
 }
 
-/** El texto sin su nombre, su correo ni su celular, cortado al tope de la columna (en letras, como `char_length`). */
+const sinContacto = (texto: string, q: QuienEra) => {
+  const t = texto.replace(q.correo, BORRADO);
+  return q.celular ? t.replace(q.celular, BORRADO) : t;
+};
+/** Cortado al tope de la columna (en letras, como `char_length`), solo si cambió. */
+const alTope = (t: string, antes: string, tope?: number) => (t !== antes && tope !== undefined ? [...t].slice(0, tope).join('') : t);
+
+/** El texto sin su nombre, su correo ni su celular. Para lo que también puede hablar de otra persona: el nombre, con mayúscula. */
 export function limpiaTexto(texto: string, q: QuienEra, tope?: number): string {
-  let t = texto.replace(q.correo, BORRADO);
-  if (q.celular) t = t.replace(q.celular, BORRADO);
-  if (q.nombre) t = t.replace(q.nombre, NOMBRE_BORRADA);
-  return t !== texto && tope !== undefined ? [...t].slice(0, tope).join('') : t;
+  const t = sinContacto(texto, q);
+  return alTope(q.nombre ? t.replace(q.nombre, NOMBRE_BORRADA) : t, texto, tope);
+}
+
+/** Lo mismo en un texto que es solo suyo (las notas de su dinero y de sus paquetes): su nombre, sin mirar mayúsculas ni acentos. */
+export function limpiaSuyo(texto: string, q: QuienEra, tope?: number): string {
+  const t = sinContacto(texto, q);
+  if (!q.suyo) return alTope(t, texto, tope);
+  const { plano, lugar } = plegar(t);
+  let limpio = '';
+  let desde = 0;
+  for (const m of plano.matchAll(q.suyo)) {
+    limpio += t.slice(desde, lugar[m.index]) + NOMBRE_BORRADA;
+    desde = lugar[m.index + m[0].length] ?? t.length;
+  }
+  return alTope(limpio + t.slice(desde), texto, tope);
 }
 
 const DIA = '(?:lun|mar|mié|jue|vie|sáb|dom) \\d';
@@ -86,7 +136,8 @@ export function limpiaBitacora(accion: string, frase: string, q: QuienEra): stri
   const conNombre = FRASES[accion];
   const plantilla = (conNombre ?? (accion === 'por_revisar.revisado' ? REVISADO : [])).find((r) => r.test(frase));
   const t = plantilla ? frase.replace(plantilla, (_, antes: string, despues: string) => `${antes}${NOMBRE_BORRADA}${despues}`) : frase;
-  const limpia = limpiaTexto(t, q).replace(MOTIVO_DE_SALUD, ' · Otro');
+  // «Ya lo revisé» trae la nota que se escribió a mano sobre su dinero: es la misma de `money_review`, solo suya.
+  const limpia = (accion === 'por_revisar.revisado' ? limpiaSuyo : limpiaTexto)(t, q).replace(MOTIVO_DE_SALUD, ' · Otro');
   return conNombre && !plantilla ? NOMBRE_BORRADA : limpia;
 }
 
@@ -96,16 +147,21 @@ const DIRECCIONES = new Set(['shipping_contact', 'fiscal_entity']);
 
 /**
  * El aviso de la pasarela sin sus datos personales. Se quedan los ids, montos, fechas, estados y la tarjeta (marca y
- * últimos 4): lo que lee `traducirAviso`. Los de `customer_info` se quitan por su llave, porque pudieron ser otros ese día.
+ * últimos 4): lo que lee `traducirAviso`. Los de `customer_info`, y los de un aviso de un `customer` con los que tenía antes,
+ * se quitan por su llave, porque pudieron ser otros ese día. Los avisos nuevos ya se guardan sin ellos (`sinDatosDeClienta`,
+ * pagos/aviso.ts). Lo demás es de la máquina, no escrito a mano: el nombre se busca con mayúscula, para no tocar un id.
  */
 export function sinDatosEnAviso(v: unknown, q: QuienEra, dentroDe?: 'clienta' | 'direccion'): unknown {
   if (typeof v === 'string') return dentroDe === 'direccion' ? BORRADO : limpiaTexto(v, q);
   if (Array.isArray(v)) return v.map((x) => sinDatosEnAviso(x, q, dentroDe));
   if (v === null || typeof v !== 'object') return v;
+  const esClienta = (x: unknown) => x !== null && typeof x === 'object' && (x as Record<string, unknown>).object === 'customer';
+  const aqui = dentroDe ?? (esClienta(v) ? 'clienta' : undefined);
+  const eraClienta = esClienta((v as Record<string, unknown>).object);
   return Object.fromEntries(
     Object.entries(v).map(([k, x]) => {
-      if (dentroDe === 'clienta' && DE_LA_CLIENTA.has(k) && x !== null) return [k, BORRADO];
-      const dentro = k === 'customer_info' ? 'clienta' : DIRECCIONES.has(k) ? 'direccion' : dentroDe;
+      if (aqui === 'clienta' && DE_LA_CLIENTA.has(k) && x !== null) return [k, BORRADO];
+      const dentro = k === 'customer_info' || (k === 'previous_attributes' && eraClienta) ? 'clienta' : DIRECCIONES.has(k) ? 'direccion' : aqui;
       return [k, sinDatosEnAviso(x, q, dentro)];
     }),
   );

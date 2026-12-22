@@ -2,17 +2,22 @@ import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { booking, classSession, gatewayEvent, sale, student, studentNotification, waitlistEntry } from '@/db/schema';
+import { booking, classSession, gatewayEvent, sale, student, studentNote, studentNotification, waitlistEntry } from '@/db/schema';
+import { saveProfile } from '@/lib/alumna/profile';
 import { borrarAlumna, planBorrarAlumna } from '@/lib/apertura/borrar-alumna';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
 import { runBookingTick } from '@/lib/booking/clock';
 import { grantPackage } from '@/lib/booking/packages';
+import { dayLabelShort, studioDate } from '@/lib/booking/time';
 import { joinWaitlist } from '@/lib/booking/waitlist';
+import { guardarNotaAlumna } from '@/lib/equipo/nota-alumna';
+import { DEFAULT_LEGAL_TEXTS } from '@/lib/legal/texts';
 import { SISTEMA, alumna, makeClass, makeStudent, makeStudio, type Studio } from '../helpers/booking';
 import { AHORA, cuentaCompleta, ELLA, escenaCompleta, llenarY, rastros } from '../helpers/borrar-alumna';
 import { compraDePrueba } from '../helpers/compra';
 import { mensajeDe } from '../helpers/dinero-filas';
+import { makeEquipo } from '../helpers/equipo';
 import { muestraTomada } from '@/lib/booking/muestra';
 import { readState } from '@/lib/system-state';
 import { startRealPostgres, type RealPostgres } from './helpers';
@@ -184,6 +189,37 @@ describe('borrar a una alumna con Postgres real', () => {
     }
   });
 
+  it.each(['la nota del equipo', 'Tus datos'] as const)('si a la vez se guarda %s, espera y después no se escribe nada', async (que) => {
+    const e = await escenaCompleta(ctx.db, studio);
+    const recepcion = await makeEquipo(ctx.db, 'recepcion');
+    const c = await codigo();
+    // El borrado ya tiene su fila y espera sus devoluciones, que un tercero detiene.
+    let soltar!: () => void;
+    const puerta = new Promise<void>((r) => (soltar = r));
+    let listo!: () => void;
+    const tomadas = new Promise<void>((r) => (listo = r));
+    const tercero = ctx.newDb().transaction(async (tx) => {
+      await tx.execute(sql`select id from refund for update`);
+      listo();
+      await puerta;
+    });
+    await tomadas;
+    const borrada = borrar(c);
+    await esperanCandado(1);
+    const guardar = pronto(
+      que === 'Tus datos'
+        ? saveProfile(ctx.newDb(), e.id, { ...ELLA, birthDate: '1994-05-06', aceptaTerminos: true, versionVista: DEFAULT_LEGAL_TEXTS.version }, AHORA)
+        : guardarNotaAlumna(ctx.newDb(), recepcion, { studentId: e.id, text: 'SECRETONOTA' }, AHORA),
+    );
+    await esperanCandado(2);
+    soltar();
+    await tercero;
+    expect(await borrada).toHaveProperty('ok');
+    expect(mensajeDe(((await guardar) as { err: unknown }).err)).toMatch(/No encontramos/);
+    expect(await ctx.db.select().from(studentNote)).toEqual([]);
+    expect(await rastros(ctx.db)).toEqual(['receipt: quiroz', 'receipt: xiomara', 'receipt: zarzuela']);
+  });
+
   it('si no consigue un candado, se rinde en 10 segundos y no borra nada', async () => {
     const e = await escenaCompleta(ctx.db, studio);
     const c = await codigo();
@@ -237,8 +273,67 @@ describe('pnpm alumna:borrar de principio a fin', () => {
     const r = await correr(aplicar, 'SI\n');
     expect(r).toMatchObject({ code: 0, err: '' });
     expect(r.out).toContain('no quedó nada más de ella');
+    expect(r.out).toMatch(/borrarla en Acuity mismo[\s\S]*un archivo nuevo la traería otra vez/);
+    expect(seco.out + r.out).not.toContain('escrito a mano');
     expect(await rastros(ctx.db)).toEqual([]);
     expect(await readState(ctx.db, 'muestra.borradas')).not.toBeNull();
     expect(await correr(aplicar, 'SI\n')).toMatchObject({ code: 0, out: expect.stringContaining('No hay ninguna alumna con ese correo') as string });
+  });
+
+  /** El seco y su código, y el borrado con ese código. */
+  async function secoYAplicar(entreMedio: () => Promise<unknown> = async () => undefined) {
+    const con = ['--correo', ELLA.email, '--renuncia-a-clases'];
+    const seco = await correr(con, '');
+    expect(seco).toMatchObject({ code: 0, err: '' });
+    await entreMedio();
+    return { seco, r: await correr([...con, '--aplicar', '--codigo', /Código: (\w+)/.exec(seco.out)![1]], 'SI\n') };
+  }
+  /** Un disparador de prueba en `student`, que se quita al terminar. */
+  async function conDisparador(cuerpo: string, cuando: string, hacer: () => Promise<void>) {
+    await ctx.db.execute(sql.raw(`create function de_prueba() returns trigger language plpgsql as $$ begin ${cuerpo} return null; end $$`));
+    await ctx.db.execute(sql.raw(`create constraint trigger de_prueba after update on student ${cuando} for each row when (new.name = 'Alumna borrada') execute function de_prueba()`));
+    try {
+      await hacer();
+    } finally {
+      await ctx.db.execute(sql`drop function de_prueba cascade`);
+    }
+  }
+
+  it('con algo escrito a mano, dice dónde leerlo y no que no quedó nada; nunca enseña el texto', async () => {
+    const id = await makeStudent(ctx.db, ELLA.name);
+    await cuentaCompleta(ctx.db, id);
+    const hoy = new Date();
+    const dia = studioDate(new Date(hoy.getTime() + 3 * 86_400_000));
+    await grantPackage(ctx.db, SISTEMA, { studentId: id, typeKey: '12' }, hoy);
+    const classId = await makeClass(ctx.db, studio, dia, '08:00');
+    await book(ctx.db, alumna(id), { studentId: id, classId }, hoy);
+    await ctx.db.update(classSession).set({ staffNote: 'xiomara embarazada, cuidar' }).where(eq(classSession.id, classId));
+    const { seco, r } = await secoYAplicar();
+    for (const x of [seco, r]) expect(x.out).toContain(`- La nota de una clase · ${dayLabelShort(dia)} · 8:00 AM`);
+    expect(r).toMatchObject({ code: 0, err: '' });
+    expect(r.out).toContain('Listo: se borró.');
+    expect(r.out).not.toMatch(/no quedó nada/);
+    expect(seco.out + r.out).not.toMatch(/embarazada/);
+  });
+
+  it('si la conexión se corta justo al confirmar, no asegura que no se borró', async () => {
+    await cuentaCompleta(ctx.db, await makeStudent(ctx.db, ELLA.name));
+    await conDisparador('perform pg_terminate_backend(pg_backend_pid());', 'deferrable initially deferred', async () => {
+      const { r } = await secoYAplicar();
+      expect(r.code).toBe(1);
+      expect(r.err).toContain('No se sabe si se borró: corre otra vez sin --aplicar para verlo');
+      expect(r.err + r.out).not.toMatch(/no se borró nada|Listo/i);
+    });
+  });
+
+  it('si después de confirmar algo suyo sigue ahí, lo dice y sale con error, sin decir que quedó limpio', async () => {
+    await cuentaCompleta(ctx.db, await makeStudent(ctx.db, ELLA.name));
+    await conDisparador("insert into student_note (student_id, text) values (new.id, 'SECRETONOTA');", '', async () => {
+      const { r } = await secoYAplicar();
+      expect(r.code).toBe(1);
+      expect(r.out + r.err).toContain('Sí se borró, pero no quedó limpio');
+      expect(r.out + r.err).toContain('- La nota del equipo.');
+      expect(r.out + r.err).not.toMatch(/no quedó nada|SECRETONOTA|Listo/);
+    });
   });
 });
