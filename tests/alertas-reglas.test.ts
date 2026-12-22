@@ -20,10 +20,16 @@ describe('qué avisa', () => {
     ['[dinero] ajustes guardados que no pasan su esquema', 'dinero'],
     ['[reservas] reglas guardadas que no pasan su esquema', 'reservas'],
     ['Error en una acción', 'acciones del panel'],
+    ['Error en una acción de venta', 'ventas del panel'],
     ['No se pudo mandar la invitación', 'correo'],
     ['No se pudo subir una foto', 'fotos'],
   ])('%s', (texto, esperado) => {
     expect(modulo(texto, new Error('x'))).toBe(esperado);
+  });
+
+  it('una venta que falla en el panel es importante; lo demás del panel, no', () => {
+    expect(clasificar(['Error en una acción de venta', { error: 'Error' }])).toMatchObject({ modulo: 'ventas del panel', importante: true });
+    expect(clasificar(['Error en una acción', { error: 'Error' }])).toMatchObject({ modulo: 'acciones del panel', importante: false });
   });
 
   it('un prefijo que nadie apuntó también avisa, sin repetir su texto', () => {

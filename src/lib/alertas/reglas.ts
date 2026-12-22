@@ -27,8 +27,8 @@ export type Clase = {
   tras?: { clave: string; veces: number; en: number };
 };
 type Regla = { texto: RegExp; modulo: string; si?: (args: readonly unknown[]) => boolean };
-/** El cobro, entrar, los relojes, la base y lo que nadie atrapó: un día de ruido de lo demás no los calla. */
-const IMPORTANTES = new Set(['pagos', 'compra', 'recibos', 'conekta', 'correo', 'alumna-auth', 'reloj', 'db', 'servidor']);
+/** El cobro, las ventas del panel, entrar, los relojes, la base y lo que nadie atrapó: un día de ruido de lo demás no los calla. */
+const IMPORTANTES = new Set(['pagos', 'compra', 'recibos', 'conekta', 'ventas del panel', 'correo', 'alumna-auth', 'reloj', 'db', 'servidor']);
 const clase = (modulo: string): Clase => ({ modulo, importante: IMPORTANTES.has(modulo) });
 export const DEL_SERVIDOR: Clase = clase('servidor');
 /**
@@ -76,6 +76,7 @@ const CALLADOS: Regla[] = [
 
 /** Avisan aunque no lleven corchetes. */
 const SUELTOS: Regla[] = [
+  { texto: /^Error en una acción de venta/, modulo: 'ventas del panel' },
   { texto: /^Error en una acción/, modulo: 'acciones del panel' },
   { texto: /^No se pudo (subir|acomodar) una foto/, modulo: 'fotos' },
   { texto: /^No se pudo (mandar la invitación|borrar un enlace que no salió)/, modulo: 'correo' },
