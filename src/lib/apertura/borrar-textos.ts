@@ -1,3 +1,4 @@
+import { MESES } from '@/lib/fechas-es';
 /*
  * Quitar a una alumna de los textos ya guardados (borrar-alumna.ts): la bitácora, las notas del dinero y los avisos de la
  * pasarela. Sin base. Solo se le pasan renglones que ya se sabe que son suyos (por su id, su venta o su reserva).
@@ -12,7 +13,7 @@ export type QuienEra = { nombre: RegExp | null; suyo: RegExp | null; correo: Reg
 const escapar = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export const sinAcentos = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '');
 /** Nombres que también son un mes: «el 3 de abril» no es Abril. */
-const MESES = new Set(['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']);
+const LOS_MESES: ReadonlySet<string> = new Set(MESES);
 const PARTICULAS = new Set(['de', 'del', 'la', 'las', 'los', 'el', 'y', 'e']);
 
 /** Los últimos 10 dígitos de un celular; null si no los tiene. */
@@ -97,7 +98,7 @@ export function limpiaSuyo(texto: string, q: QuienEra, tope?: number): string {
   let desde = 0;
   for (const m of plano.matchAll(q.suyo)) {
     const fin = lugar[m.index + m[0].length] ?? t.length;
-    const comun = MESES.has(m[0]) || m[0].length <= 2;
+    const comun = LOS_MESES.has(m[0]) || m[0].length <= 2;
     const escrito = t.slice(lugar[m.index], fin);
     if (comun && escrito === escrito.toLowerCase()) continue;
     limpio += t.slice(desde, lugar[m.index]) + NOMBRE_BORRADA;
