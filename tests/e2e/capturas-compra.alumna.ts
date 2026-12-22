@@ -280,7 +280,6 @@ const compra = (e: DatosEscenaCompra, clave: string) => `/compra/${e.cuentas[cla
 /** El horario en el día de la clase de la escena (a las 10:00 con Mary Tere): no siempre es hoy. */
 const suDia = (e: DatosEscenaCompra) => `/?dia=${new Date(Date.parse(e.clases.clase.startsAt) - 5 * 3_600_000).toISOString().slice(0, 10)}`;
 const reformersLibres = (page: Page) => page.getByRole('group', { name: 'Elige tu reformer' }).filter({ visible: true }).getByRole('button', { name: /, libre$/ });
-/** Marca un reformer. Si a la clase solo le queda uno, la app ya lo trae marcado y no hay nada que tocar. */
 /**
  * Espera a que no quede ninguna acción del servidor en camino y a que pase un segundo sin que salga otra. En Tus avisos la
  * bandeja se pide, llega el número de nuevos y se vuelve a pedir: la foto va después de la última. Se llama antes de ir a la
@@ -306,6 +305,7 @@ function accionesQuietas(page: Page): () => Promise<void> {
   };
 }
 
+/** Marca un reformer. Si a la clase solo le queda uno, la app ya lo trae marcado y no hay nada que tocar. */
 async function marcaUno(page: Page) {
   const grupo = page.getByRole('group', { name: 'Elige tu reformer' }).filter({ visible: true });
   await expect(grupo.getByRole('button', { name: /, (libre|el tuyo)$/ }).first()).toBeVisible();
