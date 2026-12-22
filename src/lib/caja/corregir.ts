@@ -18,13 +18,14 @@ const DATOS = 'Revisa los datos.';
 
 /** Una línea por forma, en centavos enteros y de más de cero. */
 export const lineasSchema = z
-  .array(z.object({ method: z.enum(CAJA_METHODS, { error: DATOS }), amountCents: z.number().int(PAGOS_NO_SUMAN).positive(PAGOS_NO_SUMAN).max(10_000_000, PAGOS_NO_SUMAN) }), { error: PAGOS_NO_SUMAN })
+  .array(z.object({ method: z.enum(CAJA_METHODS, { error: DATOS }), amountCents: z.number({ error: PAGOS_NO_SUMAN }).int(PAGOS_NO_SUMAN).positive(PAGOS_NO_SUMAN).max(10_000_000, PAGOS_NO_SUMAN) }, { error: DATOS }), { error: PAGOS_NO_SUMAN })
   .max(CAJA_METHODS.length, PAGOS_NO_SUMAN)
   .refine((ls) => new Set(ls.map((l) => l.method)).size === ls.length, PAGOS_NO_SUMAN);
 /** En minúsculas, como los guarda Postgres: se comparan con los de la base. */
 const id = z.guid({ error: DATOS }).transform((v) => v.toLowerCase());
-export const vioSchema = z.object({ pagos: z.array(id).max(50, DATOS), reservas: z.array(id).max(200, DATOS), esperas: z.array(id).max(200, DATOS) });
-export const correccionSchema = z.object({ saleId: id, correctionId: id, pagos: lineasSchema, vio: vioSchema });
+const ids = (tope: number) => z.array(id, { error: DATOS }).max(tope, DATOS);
+export const vioSchema = z.object({ pagos: ids(50), reservas: ids(200), esperas: ids(200) }, { error: DATOS });
+export const correccionSchema = z.object({ saleId: id, correctionId: id, pagos: lineasSchema, vio: vioSchema }, { error: DATOS });
 export type Correccion = z.output<typeof correccionSchema>;
 
 export const sumaDe = (ls: readonly LineaCaja[]) => ls.reduce((s, l) => s + l.amountCents, 0);
@@ -68,7 +69,11 @@ export async function yaCorregida(db: DbOrTx, e: Equipo, input: Pick<Correccion,
   return !!d && enPie.length > 0 && enPie.every((p) => p.correctionId === input.correctionId && p.registeredBy === e.id) && mismasLineas(formasDeCaja(d), input.pagos);
 }
 
-/** Un id de corrección que ya se usó en otra cosa: de otra venta, datos malos; de esta, ya no está como ese envío la dejó. */
+/**
+ * Un id de corrección que ya se usó en otra cosa: de otra venta, datos malos; de esta, ya no está como ese envío la dejó. Con la
+ * venta bloqueada no se repite en ella. El mismo id en dos ventas a la vez sí puede pasar en las dos, porque cada una bloquea la
+ * suya: el dinero de cada una queda bien, porque los pagos siempre se leen por su venta y nunca solo por este id.
+ */
 async function revisarCorrectionId(tx: Tx, input: Correccion): Promise<void> {
   const suyos = await tx.select({ saleId: payment.saleId }).from(payment).where(eq(payment.correctionId, input.correctionId));
   if (suyos.some((p) => p.saleId !== input.saleId)) throw new UserFacingError(DATOS);

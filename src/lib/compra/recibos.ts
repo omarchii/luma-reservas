@@ -65,7 +65,8 @@ export async function recibosDeAlumna(db: DbOrTx, studentId: string, now: Date):
     .orderBy(desc(sale.createdAt), desc(sale.id));
   if (ventas.length === 0) return [];
   const ids = ventas.map((v) => v.id);
-  const recibos = await db.select().from(receipt).where(and(inArray(receipt.saleId, ids), eq(receipt.kind, 'pago')));
+  // El folio más nuevo primero: una venta corregida en caja (3c) tiene varios, y sin uno vigente vale el último.
+  const recibos = await db.select().from(receipt).where(and(inArray(receipt.saleId, ids), eq(receipt.kind, 'pago'))).orderBy(desc(receipt.number));
   const lineas = await db.select().from(saleLine).where(inArray(saleLine.saleId, ids));
   const devoluciones = await db.select().from(refund).where(and(inArray(refund.saleId, ids), eq(refund.status, 'hecho')));
   const pagos = await db.select().from(payment).where(inArray(payment.saleId, ids));
@@ -142,8 +143,9 @@ export async function recibosDeAlumna(db: DbOrTx, studentId: string, now: Date):
                 ? 'en_espera'
                 : 'vigente';
     const quedanClases = pkg && pkg.classes !== null && estado !== 'anulado' ? Math.max(pkg.balance, 0) : null;
+    // El día de la venta, como lo dice su recibo (`emitirReciboPagoTx`): el de una corrección se emite otro día (3c).
     out.push({
-      saleId: v.id, folio: formatoFolio(r.prefix, r.number), fecha: studioDate(r.issuedAt), paquete, totalCents: v.totalCents, estado, quedanClases, devueltoCents, deMasCents, canal: canalDe(v.channel),
+      saleId: v.id, folio: formatoFolio(r.prefix, r.number), fecha: studioDate(v.paidAt ?? r.issuedAt), paquete, totalCents: v.totalCents, estado, quedanClases, devueltoCents, deMasCents, canal: canalDe(v.channel),
     });
   }
   // Spec 3b §8 (contrato N3): la que se está confirmando, hasta arriba.
@@ -249,7 +251,7 @@ async function leerReciboDe(db: DbOrTx, v: VentaDelRecibo, opts: { soloVigente?:
     .select({ id: receipt.id, status: receipt.status, snapshot: receipt.snapshot, issuedAt: receipt.issuedAt })
     .from(receipt)
     .where(and(eq(receipt.saleId, saleId), eq(receipt.kind, 'pago'), opts.soloVigente ? eq(receipt.status, 'vigente') : undefined))
-    .orderBy(desc(receipt.issuedAt))
+    .orderBy(desc(receipt.issuedAt), desc(receipt.number))
     .limit(1);
   if (!r) return null;
   // Solo los «D-» vigentes: uno cancelado es una devolución revertida (`reembolso.revertido`), que no se hizo.

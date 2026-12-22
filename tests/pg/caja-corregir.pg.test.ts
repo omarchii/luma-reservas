@@ -115,6 +115,24 @@ describe('las piezas: el dinero que sale y el que entra, y el recibo que sustitu
     }
     expect(lineasSchema.safeParse([{ method: 'en_linea', amountCents: 100 }]).success).toBe(false);
   });
+
+  it('una entrada mal formada siempre contesta en español', () => {
+    const bien = { saleId: randomUUID(), correctionId: randomUUID(), pagos: lineas(['terminal', 210000]), vio: { pagos: [randomUUID()], reservas: [], esperas: [] } };
+    expect(correccionSchema.safeParse(bien).success).toBe(true);
+    const pago = (amountCents: unknown) => ({ ...bien, pagos: [{ method: 'terminal', amountCents }] });
+    const montos = [pago(NaN), pago('210000'), pago(undefined), pago(null), pago(Infinity), pago(0.5), pago(-1), pago(10_000_001)];
+    const otras = [
+      undefined, null, 'x', [], {},
+      { ...bien, saleId: undefined }, { ...bien, correctionId: 'x' },
+      { ...bien, pagos: [null] }, { ...bien, pagos: ['x'] }, { ...bien, pagos: [{ amountCents: 100 }] }, { ...bien, pagos: undefined }, { ...bien, pagos: 'x' },
+      { ...bien, vio: undefined }, { ...bien, vio: null }, { ...bien, vio: {} }, { ...bien, vio: { ...bien.vio, pagos: 'x' } }, { ...bien, vio: { ...bien.vio, pagos: [null] } },
+      { ...bien, vio: { ...bien.vio, reservas: undefined } }, { ...bien, vio: { ...bien.vio, esperas: Array(201).fill(randomUUID()) } },
+    ];
+    for (const x of [...montos, ...otras]) {
+      const r = correccionSchema.safeParse(x);
+      for (const m of r.success ? ['pasó'] : r.error.issues.map((i) => i.message)) expect([PAGOS_NO_SUMAN, 'Revisa los datos.'], JSON.stringify(x)).toContain(m);
+    }
+  });
 });
 
 describe('la corrección por dentro (`corregirEnTx`, D13 a D15)', () => {
