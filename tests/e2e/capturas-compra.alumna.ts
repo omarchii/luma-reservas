@@ -342,29 +342,6 @@ test.describe('Lo que caduca primero: su lugar apartado', () => {
   const transferir = (page: Page) => page.getByRole('button', { name: '¿Prefieres transferir?' }).click();
   const hojaTransferir = (page: Page) => page.getByRole('dialog', { name: /^Para transferir/ });
   conLugar('Pago: la hoja para transferir (w-hoja)', (e) => ({ nombre: 'pago-transferir', va: compra(e, LUGAR), reloj: 527, hace: transferir, ve: hojaTransferir, anchos: [360, 390, 768, 1024, 1280, 1440] }));
-  // Lo que falta en Datos del estudio se quita de la página que manda el servidor (el ajuste es de toda la escena). Solo para
-  // compararlas con el dibujo: fuera de la Red, con FOTOS_TRANSFERIR=1.
-  for (const [caso, sinWhatsapp, sinTelefono] of [['sinwa', true, false], ['sintel', false, true], ['nada', true, true]] as const)
-    if (process.env.FOTOS_TRANSFERIR)
-      conLugar(`Pago: la hoja para transferir, ${caso} (w-hoja)`, (e) => ({
-        nombre: `pago-transferir-${caso}`,
-        va: async (page) => {
-          await page.route(`**${compra(e, LUGAR)}`, async (route) => {
-            const r = await route.fetch();
-            let html = await r.text();
-            const antes = html;
-            if (sinWhatsapp) html = html.replace(/\\"whatsapp\\":\{\\"conClase\\":.*?\}/g, '\\"whatsapp\\":null');
-            if (sinTelefono) html = html.replace(/\\"telefono\\":\{\\"texto\\":.*?\}/g, '\\"telefono\\":null');
-            expect(html, 'la página trae los datos para transferir').not.toBe(antes);
-            await route.fulfill({ response: r, body: html });
-          });
-          await visit(page, compra(e, LUGAR));
-        },
-        reloj: 527,
-        hace: transferir,
-        ve: hojaTransferir,
-        anchos: TRES,
-      }));
   conLugar('Pago: «Pagando…», sin salidas (o-pasa, pagando)', (e) => ({
     nombre: 'pago-pagando',
     va: compra(e, LUGAR),

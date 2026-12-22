@@ -1,7 +1,7 @@
 'use client';
 
 import { MessageCircle, Phone } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState, type RefObject } from 'react';
 import { aButton } from '@/components/alumna/button';
 import { APARTE } from '@/components/alumna/se-abre';
 import { ASheet, ASheetHeader } from '@/components/alumna/sheet';
@@ -22,16 +22,16 @@ import type { DatosTransferir } from '@/lib/alumna/escribenos';
  * lado: así su primer renglón nunca llega a la ✕.
  */
 const HOJA =
-  '[--a-hueco:20px] [&_h2]:px-7 [&_h2]:[text-wrap:balance] max-[600px]:[&_[data-cerrar]]:-top-5 max-[600px]:[&_[data-cerrar]]:size-10 max-[600px]:[&_[data-cerrar]]:after:absolute max-[600px]:[&_[data-cerrar]]:after:-inset-0.5 max-[600px]:[&_[data-cabeza]]:z-30 max-[600px]:[&_[data-cabeza]]:pointer-events-none max-[600px]:[&_[data-cabeza]>*]:pointer-events-auto min-[600px]:max-lg:w-[440px] min-[600px]:pt-9 lg:pt-9 min-[600px]:[&_[data-cerrar]]:-top-5 min-[600px]:[&_[data-cerrar]]:-right-5 min-[600px]:[&_[data-cerrar]]:size-9';
+  '[--a-hueco:20px] [&_h2]:px-7 [&_h2]:[text-wrap:balance] max-[600px]:[&_[data-cerrar]]:-top-5 max-[600px]:[&_[data-cerrar]]:size-10 max-[600px]:[&_[data-cerrar]]:after:absolute max-[600px]:[&_[data-cerrar]]:after:-inset-0.5 max-[600px]:[&_[data-cabeza]]:z-30 max-[600px]:[&_[data-cabeza]]:pointer-events-none max-[600px]:[&_[data-cabeza]>*]:pointer-events-auto min-[600px]:max-lg:w-[440px] min-[600px]:max-lg:pt-9 lg:pt-9 min-[600px]:[&_[data-cerrar]]:-top-5 min-[600px]:[&_[data-cerrar]]:-right-5 min-[600px]:[&_[data-cerrar]]:size-9';
 
 const ICONO = 'size-[18px]!';
 
 /** Lo que se ve. `conClase`: el boleto enseña su clase; solo entonces va el renglón del lugar y el mensaje la nombra. */
-export function HojaTransferir({ open, datos, conClase, onClose }: { open: boolean; datos: DatosTransferir; conClase: boolean; onClose: () => void }) {
+export function HojaTransferir({ open, datos, conClase, onClose, regresa }: { open: boolean; datos: DatosTransferir; conClase: boolean; onClose: () => void; /** A dónde regresa el foco al cerrarla. */ regresa?: RefObject<HTMLElement | null> }) {
   const T = TRANSFERIR;
   const whatsapp = datos.whatsapp && (conClase ? datos.whatsapp.conClase : datos.whatsapp.sinClase);
   return (
-    <ASheet open={open} onClose={onClose} size="ofertaFin" className={HOJA}>
+    <ASheet open={open} onClose={onClose} size="ofertaFin" finalFocus={regresa} className={HOJA}>
       <ASheetHeader
         center
         compact
@@ -79,17 +79,18 @@ export function HojaTransferir({ open, datos, conClase, onClose }: { open: boole
  */
 export function Transferir({ datos, conClase, sale }: { datos: DatosTransferir; conClase: boolean; sale: boolean }) {
   const [abierta, setAbierta] = useState(false);
+  const liga = useRef<HTMLButtonElement>(null);
   if (abierta && !sale) setAbierta(false);
   return (
     <>
       {sale ? (
         <div className="-my-2.5 flex min-[600px]:-my-3 min-[600px]:justify-center">
-          <ATextLink data-liga-transferir aria-haspopup="dialog" aria-expanded={abierta} onClick={() => setAbierta(true)} className="whitespace-nowrap">
+          <ATextLink ref={liga} data-liga-transferir aria-haspopup="dialog" aria-expanded={abierta} onClick={() => setAbierta(true)} className="whitespace-nowrap">
             {TRANSFERIR.liga}
           </ATextLink>
         </div>
       ) : null}
-      <HojaTransferir open={abierta && sale} datos={datos} conClase={conClase} onClose={() => setAbierta(false)} />
+      <HojaTransferir open={abierta && sale} datos={datos} conClase={conClase} onClose={() => setAbierta(false)} regresa={liga} />
     </>
   );
 }

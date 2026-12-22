@@ -138,7 +138,8 @@ const VUELTAS = 3;
 
 /**
  * Los avisos que pueden dejar vieja lo que la pasarela dijo de sus devoluciones: los de devoluciones y contracargos, y los que
- * no se entienden (el conductor de Conekta no traduce ninguna reversión: llegaría como `otro`). Los de cobros, no.
+ * no se entienden (el conductor de Conekta no traduce ninguna reversión: llegaría como `otro`). Los de una compra normal de
+ * Conekta también caen en `otro`: solo hacen preguntar otra vez.
  */
 const LA_DEJAN_VIEJA: EventType[] = ['reembolso.hecho', 'reembolso.fallido', 'reembolso.externo', 'reembolso.revertido', 'contracargo', 'otro'];
 /**
@@ -168,7 +169,7 @@ export async function anotarDevueltoFuera(db: Db, e: Equipo, input: { id: string
     const listo = (await siYaRevisada(db, vista, actor.id)) ?? freno(vista);
     if (listo) return listo;
     const { pago } = vista;
-    // Antes de preguntar: lo que ya había llegado, la respuesta ya lo cuenta.
+    // Antes de preguntar: se cuenta con que la respuesta ya trae lo que había llegado (falta verlo con Conekta, Q4a §E).
     const avisosVistos = await avisosQueLaDejanVieja(db, pago.provider!);
 
     let estado: EstadoCobro;

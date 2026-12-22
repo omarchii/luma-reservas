@@ -223,6 +223,8 @@ describe('un aviso que entra mientras la pasarela contesta', () => {
     ['una reversión', { tipo: 'reembolso.revertido' }],
     ['una reversión guardada y todavía sin aplicar', { tipo: 'reembolso.revertido', sinAplicar: true }],
     ['un «falló» de una que ya estaba hecha', { tipo: 'reembolso.fallido' }],
+    ['otra devolución, avisada como hecha', { tipo: 'reembolso.hecho' }],
+    ['otra devolución, hecha fuera del sistema', { tipo: 'reembolso.externo' }],
     ['un contracargo que no se supo de qué pago es', { tipo: 'contracargo' }],
     ['uno que el sistema no entiende (así llegaría una reversión de Conekta)', { tipo: 'otro' }],
   ])('vuelve a preguntar y anota con la respuesta nueva: %s', async (_caso, entra) => {
