@@ -6,7 +6,11 @@ import { PERMISSION_CATALOG, type PermissionKey } from './catalog';
 import { esPuestoDeSiempre } from '@/lib/puestos/nombres';
 import { getAllRoleTemplates } from './service';
 
-export type Lote = { key: StateKey; keys: readonly PermissionKey[] };
+/**
+ * `siTiene`: ese permiso del lote solo le llega a la cuenta que hoy tenga alguno de esos, además de traerlo la plantilla de su
+ * puesto. A Soporte no se le pide.
+ */
+export type Lote = { key: StateKey; keys: readonly PermissionKey[]; siTiene?: Partial<Record<PermissionKey, readonly PermissionKey[]>> };
 
 /**
  * Lo de salud no va a Soporte (decisión del 2026-12-06): el permiso que firma la alumna dice que lo ven su coach y
@@ -74,15 +78,23 @@ export const LOTE_CAJA: Lote = {
   keys: ['caja.corregir', 'caja.anular', 'caja.reembolsar', 'caja.corte', 'caja.ingresos', 'codigos.editar', 'codigos.dar', 'pagos.asignar'],
 };
 
-/** Los permisos que suma el 3c (dibujo J4, 2026-12-17). Van en su propio lote: el de Caja (3a) ya se repartió en producción. */
+/**
+ * Los permisos que suma el 3c (dibujo J4, 2026-12-17). Van en su propio lote: el de Caja (3a) ya se repartió en producción.
+ * Nadie gana lo que le quitaron (usuario, 2026-12-22): corregir otros días, solo a quien hoy corrige el mismo día; ver las de
+ * hoy, no a quien le quitaron todo lo de Caja. «Todo lo de Caja» son los ocho del grupo «Caja» de antes del 3c, los de
+ * `LOTE_CAJA`, con los códigos y los pagos sin identificar: con uno que conserve, le llega. Cobrar un paquete es del grupo
+ * «Alumnas» y no cuenta. Corre después de `LOTE_CAJA`: en una base donde los dos son nuevos, mira lo que aquel acaba de dar.
+ */
 export const LOTE_CAJA_3C: Lote = {
   key: 'permisos.reparto.caja-3c',
   keys: ['caja.hoy', 'caja.corregir.otros', 'cobros.editar'],
+  siTiene: { 'caja.hoy': LOTE_CAJA.keys, 'caja.corregir.otros': ['caja.corregir'] },
 };
 
 /**
  * Una sola vez por lote: a cada cuenta del equipo que ya existía le da los permisos del lote que trae la plantilla
- * guardada de su puesto; a Soporte, los de `permisosDeSoporte` (todos menos los de salud). No cambia ninguna plantilla ni
+ * guardada de su puesto (y, si el lote lo pide, solo a quien ya tenga otro: `siTiene`); a Soporte, los de
+ * `permisosDeSoporte` (todos menos los de salud). No cambia ninguna plantilla ni
  * toca permisos de antes. Las cuentas que se crean después reciben su plantilla al crearse. Correr después de
  * `syncCatalog` (que ya sumó los nuevos a las plantillas). Lo llaman `scripts/release.ts` (Railway, antes de cada
  * despliegue) y `scripts/seed.ts` (local).
@@ -95,13 +107,18 @@ export async function repartirPermisosNuevos(db: DbOrTx, lote: Lote): Promise<nu
     const plantillas = await getAllRoleTemplates(tx);
     const soporte = permisosDeSoporte();
     const cuentas = await tx.select({ id: user.id, role: user.role, support: user.support }).from(user);
+    // Lo que cada cuenta tiene hoy de lo que el lote pide (`siTiene`); si no pide nada, no se lee.
+    const pedidos = [...new Set(Object.values(lote.siTiene ?? {}).flat())];
+    const tienen = pedidos.length === 0 ? [] : await tx.select({ id: userPermission.userId, k: userPermission.permissionKey }).from(userPermission).where(inArray(userPermission.permissionKey, pedidos));
+    const tiene = new Set(tienen.map((x) => `${x.id} ${x.k}`));
+    const cumple = (id: string, k: PermissionKey) => lote.siTiene?.[k]?.some((p) => tiene.has(`${id} ${p}`)) ?? true;
     let dados = 0;
     for (const c of cuentas) {
       // Solo los tres de siempre, por su clave y a propósito (spec del panel, «Permisos de versiones futuras»): a un puesto
       // agregado y a sus cuentas no les llegan solos; Gerencia los prende. Una cuenta sin puesto no recibe nada.
       // En una constante: el tipo angosto de `c.role` no llega dentro de la función de `filter`.
       const role = esPuestoDeSiempre(c.role) ? c.role : null;
-      const keys = c.support ? lote.keys.filter((k) => soporte.includes(k)) : role ? lote.keys.filter((k) => (plantillas[role] ?? []).includes(k)) : [];
+      const keys = c.support ? lote.keys.filter((k) => soporte.includes(k)) : role ? lote.keys.filter((k) => (plantillas[role] ?? []).includes(k) && cumple(c.id, k)) : [];
       if (keys.length === 0) continue;
       const rows = await tx
         .insert(userPermission)

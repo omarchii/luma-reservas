@@ -6,7 +6,7 @@ import { permission, roleTemplate, systemState, user, userPermission } from '@/d
 import { DEFAULT_ROLE_TEMPLATES, PERMISSION_CATALOG, type PermissionKey } from '@/lib/permissions/catalog';
 import { describePermissions, permissionPhrase, shortPermissions } from '@/lib/permissions/describe';
 import { PERMISSION_GROUPS } from '@/lib/permissions/groups';
-import { LOTE_CAJA, LOTE_CAJA_3C, permisosDeSoporte, repartirPermisosNuevos } from '@/lib/permissions/reparto';
+import { LOTE_AJUSTES, LOTE_ALUMNAS, LOTE_CAJA, LOTE_CAJA_3C, LOTE_RESERVAS, permisosDeSoporte, repartirPermisosNuevos } from '@/lib/permissions/reparto';
 import { getRoleTemplate, syncCatalog } from '@/lib/permissions/service';
 import { createTestDb, makeMember, makePuesto } from './helpers/db';
 
@@ -174,20 +174,60 @@ describe('permisos de Caja (spec del dinero §14)', () => {
     expect(LOTE_CAJA.key).toBe('permisos.reparto.caja');
   });
 
-  it('LOTE_CAJA_3C reparte los tres nuevos una vez: Gerencia los tres, Recepción ver las de hoy, Coach nada, Soporte los tres', async () => {
+  /** Lo de antes del 3c, según el usuario (2026-12-22): lo que cada quien tenga de Caja decide qué le llega. */
+  it.each<[string, { role: 'duena' | 'recepcion' | 'coach'; permissions: PermissionKey[]; support?: boolean }, PermissionKey[]]>([
+    ['Gerencia con todo lo de Caja: los tres', { role: 'duena', permissions: DEL_3A }, DEL_3C],
+    ['Gerencia sin «Corregir cómo pagó, el mismo día»: no le llega el de otros días', { role: 'duena', permissions: DEL_3A.filter((k) => k !== 'caja.corregir') }, ['caja.hoy', 'cobros.editar']],
+    ['Gerencia solo con «Corregir cómo pagó, el mismo día»: los tres', { role: 'duena', permissions: ['caja.corregir'] }, DEL_3C],
+    ['Gerencia sin nada de Caja: solo los cobros y recibos, que son de Ajustes', { role: 'duena', permissions: ['paquetes.vender'] }, ['cobros.editar']],
+    ['Recepción con lo suyo: ver las de hoy', { role: 'recepcion', permissions: RECEPCION_3A }, ['caja.hoy']],
+    ['Recepción solo con el corte: ver las de hoy', { role: 'recepcion', permissions: ['caja.corte'] }, ['caja.hoy']],
+    ['Recepción solo con los códigos de muestra, que son del grupo «Caja»: ver las de hoy', { role: 'recepcion', permissions: ['codigos.dar'] }, ['caja.hoy']],
+    ['Recepción sin nada de Caja, aunque cobre paquetes: nada', { role: 'recepcion', permissions: ['paquetes.vender', 'alumnas.ver'] }, []],
+    ['Coach, aunque le hayan dado algo de Caja: nada', { role: 'coach', permissions: ['caja.corregir', 'caja.corte'] }, []],
+    ['Soporte, tenga lo que tenga: los tres', { role: 'duena', permissions: [], support: true }, DEL_3C],
+  ])('LOTE_CAJA_3C · %s', async (_, cuenta, llegan) => {
+    const db = await createTestDb();
+    await syncCatalog(db);
+    const c = await makeMember(db, cuenta);
+    expect(await repartirPermisosNuevos(db, LOTE_CAJA_3C)).toBe(llegan.length);
+    expect(await de(db, c.id)).toEqual([...cuenta.permissions, ...llegan].sort());
+    // Otra vez: nada, aunque después le den lo que le faltaba, o le quiten lo que le llegó.
+    await db.delete(userPermission).where(and(eq(userPermission.userId, c.id), inArray(userPermission.permissionKey, DEL_3C)));
+    await db.insert(userPermission).values({ userId: c.id, permissionKey: 'caja.corregir' }).onConflictDoNothing();
+    expect(await repartirPermisosNuevos(db, LOTE_CAJA_3C)).toBe(0);
+    expect(await de(db, c.id)).toEqual([...new Set([...cuenta.permissions, 'caja.corregir'])].sort());
+  });
+
+  it('LOTE_CAJA_3C · a un puesto agregado no le llega nada, aunque tenga todo lo de Caja y su plantilla traiga los nuevos', async () => {
+    const db = await createTestDb();
+    await syncCatalog(db);
+    const role = await makePuesto(db, { nombre: 'Redes' });
+    await db.insert(roleTemplate).values(DEL_3C.map((permissionKey) => ({ role, permissionKey })));
+    const c = await makeMember(db, { role, permissions: DEL_3A });
+    expect(await repartirPermisosNuevos(db, LOTE_CAJA_3C)).toBe(0);
+    expect(await de(db, c.id)).toEqual([...DEL_3A].sort());
+  });
+
+  it('una base donde los dos lotes corren en el mismo despliegue: el de Caja va primero y el del 3c ya ve lo que dio', async () => {
     const db = await createTestDb();
     const [g, r, c] = [await makeMember(db, { role: 'duena', permissions: [] }), await makeMember(db, { role: 'recepcion', permissions: [] }), await makeMember(db, { role: 'coach', permissions: [] })];
     const s = await makeMember(db, { role: 'duena', permissions: [], support: true });
     await syncCatalog(db);
+    expect(await repartirPermisosNuevos(db, LOTE_CAJA)).toBe(8 + 3 + 0 + 8);
     expect(await repartirPermisosNuevos(db, LOTE_CAJA_3C)).toBe(3 + 1 + 0 + 3);
-    expect(await de(db, g.id)).toEqual(['caja.corregir.otros', 'caja.hoy', 'cobros.editar']);
-    expect(await de(db, r.id)).toEqual(['caja.hoy']);
+    expect(await de(db, g.id)).toEqual([...DEL_3A, ...DEL_3C].sort());
+    expect(await de(db, r.id)).toEqual([...RECEPCION_3A, 'caja.hoy'].sort());
     expect(await de(db, c.id)).toEqual([]);
-    expect(await de(db, s.id)).toEqual(['caja.corregir.otros', 'caja.hoy', 'cobros.editar']);
-    // Quien ya los perdió a mano no los vuelve a tener al siguiente despliegue.
-    await db.delete(userPermission).where(eq(userPermission.userId, r.id));
-    expect(await repartirPermisosNuevos(db, LOTE_CAJA_3C)).toBe(0);
-    expect(await de(db, r.id)).toEqual([]);
+    expect(await de(db, s.id)).toEqual([...DEL_3A, ...DEL_3C].sort());
+  });
+
+  it('«todo lo de Caja» es el grupo «Caja» como estaba antes del 3c; los demás lotes no piden nada', () => {
+    const grupo = PERMISSION_GROUPS.find((g) => g.id === 'caja')!.items.map((i) => i.key);
+    expect([...LOTE_CAJA_3C.siTiene!['caja.hoy']!].sort()).toEqual(grupo.filter((k) => !DEL_3C.includes(k)).sort());
+    expect(LOTE_CAJA_3C.siTiene!['caja.corregir.otros']).toEqual(['caja.corregir']);
+    expect(Object.keys(LOTE_CAJA_3C.siTiene!)).toHaveLength(2);
+    for (const l of [LOTE_RESERVAS, LOTE_ALUMNAS, LOTE_AJUSTES, LOTE_CAJA]) expect(l.siTiene, l.key).toBeUndefined();
   });
 
   it('el 3c como en producción, con Caja ya repartida: el despliegue da solo los tres nuevos, no regresa uno quitado antes ni después, y el segundo no da nada', async () => {
