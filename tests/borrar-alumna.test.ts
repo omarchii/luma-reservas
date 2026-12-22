@@ -2,14 +2,14 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import {
-  acuityImportStudent, auditLog, booking, cashMovement, classSession, creditMovement, freezeRequest, gatewayEvent, moneyReview, payment, pushSubscription, receipt, refund, sale, student, studentAccount, studentNote, studentNotification,
+  acuityImportStudent, auditLog, booking, cashMovement, classSession, creditMovement, freezeRequest, gatewayEvent, moneyReview, packageAdjustment, payment, pushSubscription, receipt, refund, sale, student, studentAccount, studentNote, studentNotification,
   studentPackage, studentSession, studentVerification, user, waitlistEntry,
 } from '@/db/schema';
 import { aplicarPlan, ultimaFecha } from '@/lib/acuity/aplicar';
 import { fotoDeLaBase } from '@/lib/acuity/foto';
 import { armarPlan, correosDeLosDatos } from '@/lib/acuity/plan';
 import { saveHealth } from '@/lib/alumna/health';
-import { borrarAlumna, buscarRestos, DOMINIO_BORRADA, loQueQuedo, planBorrarAlumna } from '@/lib/apertura/borrar-alumna';
+import { borrarAlumna, buscarRestos, DOMINIO_BORRADA, loQueQuedo, planBorrarAlumna, queSeBusca } from '@/lib/apertura/borrar-alumna';
 import { crearAlumnaEnTx } from '@/lib/equipo/alumna-datos';
 import { runBookingTick } from '@/lib/booking/clock';
 import { book } from '@/lib/booking/book';
@@ -24,6 +24,7 @@ import { compraDePrueba, pagarCompraDePrueba } from './helpers/compra';
 import { createTestDb } from './helpers/db';
 import { anularDePrueba, avisoGuardadoDePrueba, reembolsoPasarelaDePrueba, ventaDeCajaDePrueba } from './helpers/dinero';
 import { makeEquipo } from './helpers/equipo';
+import { ajustarPaquete, deshacerCambio } from '@/lib/equipo/saldo';
 
 let db: Db;
 let studio: Studio;
@@ -274,6 +275,76 @@ describe('lo escrito a mano, para leerlo', () => {
     expect((await borrar())!.notasPorRevisar).toEqual(['Mar 22 dic · 8:00 AM']);
     expect((await db.select().from(classSession).where(eq(classSession.id, e.lunes)))[0].staffNote).toBe('Traer liga para Xiomara');
   });
+});
+
+describe('avisos de dinero sin pago ligado', () => {
+  const recibido = at('2026-12-19', '18:30');
+  const suelto = (o: Partial<Parameters<typeof avisoGuardadoDePrueba>[1]> = {}) =>
+    avisoGuardadoDePrueba(db, { tipo: 'cobro.pagado', proveedor: 'conekta', eventoId: 'evt_ajeno1', raw: { id: 'evt_ajeno1', type: 'order.paid', data: { object: { id: 'ord_ajena' } } }, receivedAt: recibido, ...o });
+  beforeEach(async () => {
+    const id = await makeStudent(db, 'Ana');
+    await db.update(student).set(ELLA).where(eq(student.id, id));
+  });
+
+  it('se listan con su id de Conekta, su tipo y su hora; no detienen, y uno nuevo cambia el código', async () => {
+    const antes = await plan();
+    expect(antes.avisosSueltos).toEqual([]);
+    await suelto();
+    const p = await plan();
+    expect(p.avisosSueltos).toEqual([{ id: 'evt_ajeno1', tipo: 'order.paid', cuando: 'Sáb 19 dic · 6:30 PM' }]);
+    expect(p.detiene).toEqual([]);
+    await expect(borrarAlumna(db, { correo: ELLA.email, codigo: antes.codigo }, AHORA)).rejects.toThrow('Algo cambió');
+    expect(await borrar(false)).not.toBeNull();
+  });
+
+  it('también el que ya se procesó y sigue en «Por revisar»; revisado, ya no', async () => {
+    const gatewayEventId = await suelto({ processedAt: AHORA, result: 'no_cuadra' });
+    expect((await plan()).avisosSueltos).toEqual([]);
+    const [m] = await db.insert(moneyReview).values({ kind: 'aviso_no_cuadra', causeId: gatewayEventId, gatewayEventId }).returning();
+    expect((await plan()).avisosSueltos).toHaveLength(1);
+    await db.update(moneyReview).set({ reviewedBy: 'alguien', reviewedAt: AHORA, reviewNote: 'listo' }).where(eq(moneyReview.id, m.id));
+    expect((await plan()).avisosSueltos).toEqual([]);
+  });
+
+  it('ni la prueba del webhook, ni el simulado, ni el que ya se sabe que es suyo (ese sí la detiene)', async () => {
+    await suelto({ eventoId: 'a', tipo: 'otro', raw: { type: 'webhook_ping' } });
+    await suelto({ eventoId: 'b', proveedor: 'simulado' });
+    expect((await plan()).avisosSueltos).toEqual([]);
+    await suelto({ eventoId: 'c', raw: { type: 'order.paid', de: ELLA.email } });
+    const p = await plan();
+    expect(p.avisosSueltos).toEqual([]);
+    expect(p.detiene.join()).toMatch(/1 aviso de la pasarela/);
+  });
+
+  it('un id o un tipo que no tienen la forma de Conekta no se imprimen: podrían traer algo de alguien', async () => {
+    const id = await suelto({ eventoId: 'Xiomara Zarzuela', raw: { type: 'de xiomara@ejemplo.com' } });
+    expect((await plan()).avisosSueltos).toEqual([{ id, tipo: 'cobro.pagado', cuando: 'Sáb 19 dic · 6:30 PM' }]);
+  });
+});
+
+describe('buscarRestos sin mirar acentos ni mayúsculas', () => {
+  it.each(['Prima de Sofía Pérez', 'prima de SOFIA  PÉREZ', 'Prima de Sofi\u0301a Pe\u0301rez'])('encuentra su nombre en «%s»', async (text) => {
+    const otra = await makeStudent(db, 'Renata');
+    await db.insert(studentNote).values({ studentId: otra, text });
+    for (const nombre of ['Sofia Perez', 'Sofía Pérez']) {
+      expect(await buscarRestos(db, { correo: 'sofia@ejemplo.mx', telefono: null, nombre })).toEqual([{ tabla: 'student_note', columna: 'text', que: 'nombre', n: 1 }]);
+    }
+  });
+  it('dice qué se buscó: sin celular o sin apellido, eso no', () => {
+    expect(queSeBusca({ telefono: ELLA.phone, nombre: 'Ana López' })).toEqual(['correo', 'celular', 'nombre']);
+    expect(queSeBusca({ telefono: null, nombre: 'Ana' })).toEqual(['correo']);
+  });
+});
+
+it('lo que escribe la app en sus movimientos no cambia, aunque una palabra suya se parezca', async () => {
+  const e = await escenaCompleta(db, studio);
+  await db.update(student).set({ name: 'Deshizo' }).where(eq(student.id, e.id));
+  const duena = await makeEquipo(db, 'duena');
+  await ajustarPaquete(db, duena, { studentId: e.id, packageId: e.caja.packageId, quedan: 8, motivo: 'otro' }, AHORA);
+  const [a] = await db.select().from(packageAdjustment).where(eq(packageAdjustment.studentId, e.id));
+  await deshacerCambio(db, duena, { studentId: e.id, adjustmentId: a.id }, AHORA);
+  await borrar();
+  expect((await db.select().from(creditMovement)).map((m) => m.note)).toContain('Se deshizo');
 });
 
 describe('loQueQuedo: la comprobación de después, por su id', () => {

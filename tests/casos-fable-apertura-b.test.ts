@@ -313,7 +313,7 @@ describe('su nombre de pila en la nota de una clase suya', () => {
     const p = await plan();
     const r = await borrar();
     const [c] = await db.select().from(classSession).where(eq(classSession.id, e.pasada));
-    const avisado = (r?.porLeer ?? []).some((x) => x.que === 'La nota de una clase') || (await buscarRestos(db, p)).some((x) => x.tabla === 'class_session');
+    const avisado = (r?.porLeer ?? []).some((x) => x.que === 'La nota de una clase' && x.cuando === 'Mar 15 dic · 8:00 AM') || (await buscarRestos(db, p)).some((x) => x.tabla === 'class_session');
     expect(/xiomara/i.test(c.staffNote ?? '') && !avisado, `quedó «${c.staffNote}» y el comando dice que no quedó nada de ella`).toBe(false);
   });
 });

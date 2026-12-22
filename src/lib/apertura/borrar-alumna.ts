@@ -20,7 +20,7 @@ import { bloquearPagos, bloquearReembolsos, bloquearVentas } from '@/lib/dinero/
 import { formatoFolio } from '@/lib/dinero/folio';
 import { UserFacingError, isPgCode } from '@/lib/errors';
 import { formatMXN } from '@/lib/formato-dinero';
-import { diezDigitos, limpiaBitacora, limpiaSuyo, limpiaTexto, NOMBRE_BORRADA, quienEra, sinDatosEnAviso, type QuienEra } from './borrar-textos';
+import { diezDigitos, limpiaBitacora, limpiaSuyo, limpiaTexto, NOMBRE_BORRADA, quienEra, sinAcentos, sinDatosEnAviso, type QuienEra } from './borrar-textos';
 import { sinCandados, type Candado } from './candados';
 
 /*
@@ -41,6 +41,8 @@ export type ReservaFutura = { id: string; classId: string; cuando: string; regre
  * el panel. Nunca el texto.
  */
 export type PorLeer = { que: string; cuando: string; folio: string | null };
+/** Un aviso de dinero que no se sabe de quién es: su id de Conekta, su tipo y cuándo llegó. */
+export type AvisoSuelto = { id: string; tipo: string; cuando: string };
 export type PlanBorrar = {
   studentId: string;
   nombre: string;
@@ -63,6 +65,8 @@ export type PlanBorrar = {
   marcasConOtraClave: boolean;
   /** Lo escrito a mano que se queda, sin su nombre, y hay que leer. */
   porLeer: PorLeer[];
+  /** Avisos de dinero sin pago ligado y sin resolver. No detienen: pueden ser de cualquiera. */
+  avisosSueltos: AvisoSuelto[];
   /** Por qué no se puede borrar todavía. Vacío: se puede. */
   detiene: string[];
   /** El código que pide `--aplicar`: cambia si cambia algo de lo que se enseñó. */
@@ -192,6 +196,37 @@ async function clasesConNota(db: DbOrTx, studentId: string) {
 }
 
 /**
+ * Los avisos reales de dinero sin pago ni devolución ligados y sin resolver (sin aplicar, o todavía en «Por revisar»), como
+ * los de una orden hecha en el panel de Conekta. Ya no se guarda de quién son (`sinDatosDeClienta`, pagos/aviso.ts): se
+ * listan para buscarlos allá. `suyos` ya detienen por su cuenta. No va la prueba del webhook ni lo que la app ignoró. Un id
+ * o un tipo sin la forma de los de Conekta no se enseña: va el de aquí.
+ */
+async function losAvisosSueltos(db: DbOrTx, suyos: string[]): Promise<AvisoSuelto[]> {
+  const g = gatewayEvent;
+  const filas = await db
+    .select({ id: g.id, eventId: g.eventId, type: g.type, crudo: sql<string | null>`${g.raw}->>'type'`, receivedAt: g.receivedAt })
+    .from(g)
+    .where(
+      and(
+        sql`${g.provider} <> 'simulado'`,
+        isNull(g.paymentId),
+        isNull(g.refundId),
+        sql`(${g.type} <> 'otro' or ${g.result} is distinct from 'ignorado')`,
+        sql`not (${g.type} = 'otro' and coalesce(${g.raw}->>'type', '') in ('webhook_ping', 'webhook.ping'))`,
+        or(isNull(g.processedAt), sql`exists (select 1 from ${moneyReview} where ${moneyReview.gatewayEventId} = ${g.id} and ${moneyReview.reviewedAt} is null)`),
+      ),
+    )
+    .orderBy(asc(g.receivedAt), asc(g.id));
+  return filas
+    .filter((a) => !suyos.includes(a.id))
+    .map((a) => ({
+      id: /^[\w-]{1,64}$/.test(a.eventId) ? a.eventId : a.id,
+      tipo: a.crudo && /^[a-z_]+(\.[a-z_]+)*$/.test(a.crudo) ? a.crudo : a.type,
+      cuando: `${dayLabelShort(studioDate(a.receivedAt))} · ${timeLabel(studioTime(a.receivedAt))}`,
+    }));
+}
+
+/**
  * Dónde hay algo escrito a mano: las notas de su dinero y de sus paquetes, y todas las de sus clases. De ellas solo se quita
  * su nombre; lo demás puede hablar de su salud, y eso lo lee una persona. Lo que escribe la app (por qué no se entregó un
  * paquete, los motivos de lista, la nota de un aviso) no va.
@@ -271,6 +306,7 @@ async function planDe(db: DbOrTx, s: typeof student.$inferSelect, now: Date, ren
 
   const muestra = await tomoLaMuestra(db, s);
   const porLeer = await loQueHayPorLeer(db, s.id, dinero);
+  const avisosSueltos = await losAvisosSueltos(db, dinero.avisos.map((a) => a.id));
   const detiene = dineroPendiente(dinero, apartados);
   if (muestra && !hayClave()) detiene.push(SIN_CLAVE);
   for (const r of reservas) if (r.b.attendance === 'llego') detiene.push(`Ya la marcaron como que llegó a su clase del ${cuando(r.c)}: espera a que termine.`);
@@ -292,6 +328,7 @@ async function planDe(db: DbOrTx, s: typeof student.$inferSelect, now: Date, ren
     apartados,
     muestra,
     porLeer: porLeer.map((x) => [x.que, x.cuando, x.folio]),
+    avisosSueltos: avisosSueltos.map((a) => a.id),
     renuncia: renuncia && sinUsar.length > 0,
   };
   const plan: PlanBorrar = {
@@ -318,6 +355,7 @@ async function planDe(db: DbOrTx, s: typeof student.$inferSelect, now: Date, ren
     muestra,
     marcasConOtraClave: await hayMarcasConOtraClave(db),
     porLeer,
+    avisosSueltos,
     detiene,
     codigo: createHash('sha256').update(JSON.stringify(huella)).digest('hex').slice(0, 12),
   };
@@ -352,31 +390,34 @@ const CANDADO_DE: Readonly<Record<string, string>> = {
 const NOTAS_DE_SALUD: ReadonlySet<string> = new Set(['Se enfermó', 'Salud o viaje']);
 
 /**
- * Qué cambia en las tablas con candado: solo los renglones suyos que de verdad traen algo de ella. Son textos solo suyos: su
- * nombre se busca sin mirar mayúsculas ni acentos. El resto de lo escrito a mano se queda y se manda leer (`porLeer`).
+ * Qué cambia en las tablas con candado: solo los renglones suyos que de verdad traen algo de ella. En lo que escribió una
+ * persona sobre su dinero, su nombre se busca sin mirar mayúsculas ni acentos; el resto de esas notas se queda y se manda
+ * leer (`porLeer`). En lo que escribe la app (`deLaApp`), solo con mayúscula: hay frases que el sistema compara enteras.
  */
 async function cambiosConCandado(tx: Tx, studentId: string, d: SuDinero, q: QuienEra): Promise<Cambio[]> {
   const out: Cambio[] = [];
-  const texto = (tabla: string, columna: string, id: string, antes: string | null, tope?: number) => {
+  const con = (limpia: typeof limpiaSuyo) => (tabla: string, columna: string, id: string, antes: string | null, tope?: number) => {
     if (antes === null) return;
-    const valor = limpiaSuyo(antes, q, tope);
+    const valor = limpia(antes, q, tope);
     if (valor !== antes) out.push({ tabla, columna, id, valor });
   };
+  const texto = con(limpiaSuyo);
+  const deLaApp = con(limpiaTexto);
   for (const v of d.ventas) {
     texto('sale', 'buyer_name', v.id, v.buyerName, 80);
     texto('sale', 'void_note', v.id, v.voidNote, 280);
   }
-  for (const r of d.renglones) texto('sale_line', 'delivery_issue', r.id, r.deliveryIssue, 140);
+  for (const r of d.renglones) deLaApp('sale_line', 'delivery_issue', r.id, r.deliveryIssue, 140);
   for (const r of d.reembolsos) texto('refund', 'note', r.id, r.note, 280);
   for (const m of await tx.select().from(cashMovement).where(inArray(cashMovement.saleId, d.ventaIds))) texto('cash_movement', 'note', m.id, m.note, 280);
   for (const r of d.revisiones) texto('money_review', 'review_note', r.id, r.reviewNote, 280);
   for (const p of await tx.select().from(studentPackage).where(eq(studentPackage.studentId, studentId))) texto('student_package', 'void_reason', p.id, p.voidReason, 140);
   for (const m of await tx.select().from(creditMovement).where(and(eq(creditMovement.studentId, studentId), isNotNull(creditMovement.note)))) {
     if (NOTAS_DE_SALUD.has(m.note!)) out.push({ tabla: 'credit_movement', columna: 'note', id: m.id, valor: 'Otro' });
-    else texto('credit_movement', 'note', m.id, m.note);
+    else deLaApp('credit_movement', 'note', m.id, m.note);
   }
   for (const a of d.avisos) {
-    texto('gateway_event', 'note', a.id, a.note);
+    deLaApp('gateway_event', 'note', a.id, a.note);
     const limpio = sinDatosEnAviso(a.raw, q);
     if (JSON.stringify(limpio) !== JSON.stringify(a.raw)) out.push({ tabla: 'gateway_event', columna: 'raw', id: a.id, valor: limpio, json: true });
   }
@@ -588,9 +629,16 @@ export async function loQueQuedo(db: DbOrTx, studentId: string): Promise<string[
 
 export type Resto = { tabla: string; columna: string; que: 'correo' | 'celular' | 'nombre'; n: number };
 
+/** Qué se puede buscar de ella en toda la base: sin celular o sin apellido, eso no (un nombre solo es de muchas). */
+export function queSeBusca(de: { telefono: string | null; nombre: string }): Resto['que'][] {
+  return ['correo', ...(diezDigitos(de.telefono) ? (['celular'] as const) : []), ...(/\s/.test(de.nombre) ? (['nombre'] as const) : [])];
+}
+/** Las tildes sueltas que deja `normalize(…, NFD)`: quitándolas, el texto queda sin acentos, como en `sinAcentos`. */
+const TILDES = Array.from({ length: 0x70 }, (_, i) => String.fromCodePoint(0x300 + i)).join('');
+
 /**
- * Busca en todas las columnas de texto y JSON de la base si quedó su correo, su celular o su nombre completo. Una sola
- * consulta. El nombre completo puede ser de otra persona que se llama igual; sin apellido no se busca.
+ * Busca en todas las columnas de texto y JSON de la base si quedó su correo, su celular o su nombre completo (`queSeBusca`),
+ * sin mirar mayúsculas ni acentos. Una sola consulta. El nombre completo puede ser de otra persona que se llama igual.
  */
 export async function buscarRestos(db: DbOrTx, de: { correo: string; telefono: string | null; nombre: string }): Promise<Resto[]> {
   const { rows } = await db.execute(sql`
@@ -598,13 +646,13 @@ export async function buscarRestos(db: DbOrTx, de: { correo: string; telefono: s
     join information_schema.tables t on t.table_schema = c.table_schema and t.table_name = c.table_name and t.table_type = 'BASE TABLE'
     where c.table_schema = 'public' and c.data_type in ('text', 'character varying', 'json', 'jsonb', 'ARRAY')
     order by 1, 2`);
-  const escapar = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const diez = diezDigitos(de.telefono);
+  const escapar = (x: string) => sinAcentos(x).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const seBusca = queSeBusca(de);
   const señas: [Resto['que'], string][] = [['correo', `(^|[^a-z0-9._%+])${escapar(de.correo)}($|[^a-z0-9-])`]];
-  if (diez) señas.push(['celular', `(^|[^0-9])(52[ ().-]*(1[ ().-]*)?)?[(]?${[...diez].join('[ ().-]*')}($|[^0-9])`]);
-  if (/\s/.test(de.nombre)) señas.push(['nombre', `(^|[^[:alpha:]])${de.nombre.split(/\s+/).map(escapar).join('\\s+')}($|[^[:alpha:]])`]);
+  if (seBusca.includes('celular')) señas.push(['celular', `(^|[^0-9])(52[ ().-]*(1[ ().-]*)?)?[(]?${[...diezDigitos(de.telefono)!].join('[ ().-]*')}($|[^0-9])`]);
+  if (seBusca.includes('nombre')) señas.push(['nombre', `(^|[^[:alpha:]])${de.nombre.split(/\s+/).map(escapar).join('\\s+')}($|[^[:alpha:]])`]);
   const partes = (rows as { tabla: string; columna: string }[]).flatMap(({ tabla, columna }) =>
-    señas.map(([que, patron]) => sql`select ${tabla}::text as tabla, ${columna}::text as columna, ${que}::text as que, count(*)::int as n from ${sql.identifier(tabla)} where ${sql.identifier(columna)}::text ~* ${patron}`),
+    señas.map(([que, patron]) => sql`select ${tabla}::text as tabla, ${columna}::text as columna, ${que}::text as que, count(*)::int as n from ${sql.identifier(tabla)} where translate(normalize(${sql.identifier(columna)}::text, NFD), ${TILDES}, '') ~* ${patron}`),
   );
   const r = await db.execute(sql`select * from (${sql.join(partes, sql` union all `)}) x where n > 0 order by tabla, columna, que`);
   return r.rows as Resto[];

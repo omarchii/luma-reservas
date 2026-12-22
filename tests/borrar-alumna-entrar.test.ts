@@ -18,6 +18,9 @@ vi.mock('@/lib/email', () => ({ sendEmail: emailSpy }));
 let db: Db;
 let auth: AlumnaAuth;
 let vieja: string;
+/** Qué respondió entrar con su contraseña antes de borrarse: 200, sí servía. */
+let conSuContrasena: number;
+const SU_CONTRASENA = 'Reformer2026';
 beforeEach(async () => {
   vi.stubEnv('ALUMNA_HOST', 'reservas.localhost:3000');
   vi.stubEnv('GOOGLE_CLIENT_ID', 'id-de-prueba');
@@ -27,6 +30,8 @@ beforeEach(async () => {
   auth = createAlumnaAuth(db);
   vieja = (await escenaCompleta(db, await makeStudio(db))).id;
   await db.insert(studentAccount).values({ id: 'su-google', accountId: 'g-ella', providerId: 'google', userId: vieja });
+  await db.update(studentAccount).set({ password: await (await auth.$context).password.hash(SU_CONTRASENA) }).where(eq(studentAccount.providerId, 'credential'));
+  conSuContrasena = (await post('/sign-in/email', { email: ELLA.email, password: SU_CONTRASENA })).status;
   const p = await planBorrarAlumna(db, ELLA.email, AHORA, { renuncia: true });
   await borrarAlumna(db, { correo: ELLA.email, codigo: p!.codigo, renuncia: true }, AHORA);
 });
@@ -72,7 +77,8 @@ describe('volver a entrar después de borrarse', () => {
   });
 
   it('su contraseña de antes ya no entra', async () => {
-    expect((await post('/sign-in/email', { email: ELLA.email, password: 'la-de-antes-123' })).ok).toBe(false);
+    expect(conSuContrasena).toBe(200);
+    expect((await post('/sign-in/email', { email: ELLA.email, password: SU_CONTRASENA })).status).toBe(401);
     expect(await db.select().from(studentSession)).toEqual([]);
   });
 });

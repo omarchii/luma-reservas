@@ -19,11 +19,19 @@ $env:USAR_URL_PUBLICA = '1'
 railway run --service app -- npx -y -p node@22.23.4 -p pnpm@11.1.1 -- pnpm alumna:borrar --correo <correo> --produccion
 ```
 
-Es el seco: no borra nada. Lee el nombre, lo que se borra, las reservas que se cancelan, lo que lo detiene y la lista de textos escritos a mano (abajo, «Lo escrito a mano»). Si está bien, repite lo mismo con `--aplicar --codigo <código>` y escribe `SI`. Si le quedan clases y ya renunció, agrega `--renuncia-a-clases` las dos veces.
+Es el seco: no borra nada. Lee el nombre, lo que se borra, las reservas que se cancelan, lo que lo detiene, la lista de textos escritos a mano (abajo, «Lo escrito a mano») y los avisos de dinero sin pago ligado. **Guarda lo que imprime:** después de borrarla ya no se puede volver a sacar.
+
+Esos avisos (de una orden hecha en el panel de Conekta, por ejemplo) no la detienen, porque aquí no se sabe de quién son. Búscalos en Conekta por su id antes de borrarla: si alguno es suyo, se resuelve primero. Si está bien, repite lo mismo con `--aplicar --codigo <código>` y escribe `SI`. Si le quedan clases y ya renunció, agrega `--renuncia-a-clases` las dos veces.
 
 Si dice que algo lo detiene (un pago pendiente, una devolución en curso, algo en «Por revisar»), se resuelve en el panel y se empieza otra vez por el seco. Si dice «No se sabe si se borró» (se cortó la conexión), corre el seco: si ya no la encuentra, sí se borró; si la encuentra, se empieza otra vez.
 
-Al terminar, el comando comprueba por su cuenta que no quedó nada de su salud, la nota del equipo, sus sesiones, sus formas de entrar, sus aparatos ni sus avisos, y que su fila quedó vacía. Si dice «Sí se borró, pero no quedó limpio», enseña qué quedó: hay que quitarlo antes de contestarle. Ya no se puede volver a correr con su correo.
+Al terminar, el comando comprueba por su cuenta que no quedó nada de su salud, la nota del equipo, sus sesiones, sus formas de entrar, sus aparatos ni sus avisos, y que su fila quedó vacía. Si dice «Sí se borró, pero no quedó limpio», enseña qué quedó y el id de su fila: hay que quitarlo antes de contestarle.
+
+Si lo que quedó es «su correo», lo cambió en ese mismo momento y su fila tiene el nuevo. Se limpia así, con el id que imprimió:
+
+```sql
+update student set email = gen_random_uuid()::text || '@alumna-borrada.invalid', email_verified = false where id = '<id>';
+```
 
 ## Lo escrito a mano
 
@@ -32,7 +40,7 @@ De las notas que escribió el equipo solo se quitan su nombre, su correo y su ce
 - las notas de su dinero y de sus paquetes: por qué se anuló una venta o un paquete, una devolución, un movimiento de caja y «Ya lo revisé» (que también está en la bitácora);
 - la nota de cada clase suya, y por qué se canceló.
 
-En las de su dinero, su nombre se quita también en minúsculas o con otros acentos. En las de sus clases, que pueden hablar de otra, solo si va con mayúscula; y si en la clase hay otra persona que se llama igual, no se toca. Un apodo no lo encuentra.
+En las de su dinero, su nombre se quita también en minúsculas o con otros acentos (menos un mes o una palabra de dos letras: «el 3 de abril» no es Abril). Si su nombre es también una palabra común, como Luz, esa palabra se quita de esas notas. En las de sus clases, que pueden hablar de otra, solo si va con mayúscula; y si en la clase hay otra persona que se llama igual, no se toca. Un apodo no lo encuentra.
 
 ## Después, a mano
 
@@ -47,6 +55,6 @@ En las de su dinero, su nombre se quita también en minúsculas o con otros acen
 
 - Ventas, pagos y asistencias, como «Alumna borrada». Los recibos conservan su nombre.
 - Una marca sin su nombre, para que no repita la clase muestra. Solo reconoce su último correo y su último celular; con otros, no.
-- Un aviso de Conekta que llegue después ya no trae de vuelta su nombre, su correo ni su celular: desde esta versión se quitan al guardar cualquier aviso. En los que ya estaban, los quita el comando.
+- De un aviso de Conekta que llegue después ya no se guardan el nombre, el correo ni el celular de quien pagó. Si Conekta los manda en otra parte del aviso (tarjetas guardadas, envío, facturación), ahí sí se quedarían: la app no le manda nada de eso, y no se sabe si Conekta lo agrega. Se revisa el día de las llaves.
 - **Un pago que llega tarde.** Si dejó vencer una compra en línea, se borró, y días después Conekta confirma que ese cobro sí se pagó, el paquete se le entrega a «Alumna borrada», no sale nada en «Por revisar» y la app intenta mandar el recibo a un correo que no existe. Está por decidirse; mientras tanto, si tuvo una compra vencida hace poco, míralo en el panel de Conekta antes y unos días después de borrarla.
 - Puede volver a registrarse con el mismo correo: es una cuenta nueva, sin nada de lo anterior.

@@ -10,7 +10,9 @@ export const BORRADO = '[borrado]';
 export type QuienEra = { nombre: RegExp | null; suyo: RegExp | null; correo: RegExp; celular: RegExp | null };
 
 const escapar = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const sinAcentos = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '');
+export const sinAcentos = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '');
+/** Nombres que también son un mes: «el 3 de abril» no es Abril. */
+const MESES = new Set(['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']);
 const PARTICULAS = new Set(['de', 'del', 'la', 'las', 'los', 'el', 'y', 'e']);
 
 /** Los últimos 10 dígitos de un celular; null si no los tiene. */
@@ -83,7 +85,10 @@ export function limpiaTexto(texto: string, q: QuienEra, tope?: number): string {
   return alTope(q.nombre ? t.replace(q.nombre, NOMBRE_BORRADA) : t, texto, tope);
 }
 
-/** Lo mismo en un texto que es solo suyo (las notas de su dinero y de sus paquetes): su nombre, sin mirar mayúsculas ni acentos. */
+/**
+ * Lo mismo en una nota que es solo suya (las de su dinero y de sus paquetes): su nombre, sin mirar mayúsculas ni acentos.
+ * Sola y en minúsculas, un mes o una palabra de dos letras («su») se queda: casi siempre no es ella, y lo quitado no regresa.
+ */
 export function limpiaSuyo(texto: string, q: QuienEra, tope?: number): string {
   const t = sinContacto(texto, q);
   if (!q.suyo) return alTope(t, texto, tope);
@@ -91,8 +96,12 @@ export function limpiaSuyo(texto: string, q: QuienEra, tope?: number): string {
   let limpio = '';
   let desde = 0;
   for (const m of plano.matchAll(q.suyo)) {
+    const fin = lugar[m.index + m[0].length] ?? t.length;
+    const comun = MESES.has(m[0]) || m[0].length <= 2;
+    const escrito = t.slice(lugar[m.index], fin);
+    if (comun && escrito === escrito.toLowerCase()) continue;
     limpio += t.slice(desde, lugar[m.index]) + NOMBRE_BORRADA;
-    desde = lugar[m.index + m[0].length] ?? t.length;
+    desde = fin;
   }
   return alTope(limpio + t.slice(desde), texto, tope);
 }

@@ -65,7 +65,10 @@ export function sinDatosDeTarjeta(v: unknown, enTarjeta = false): unknown {
   return copia;
 }
 
-/** Quién pagó: no se guarda en `raw`. La app no lo lee: sabe de quién es por el pago (`metadata.pago_id` y la referencia). */
+/**
+ * Quién pagó: no se guarda en `raw`. Para aplicar un aviso no hace falta: se sabe de quién es por el pago (`metadata.pago_id` y
+ * la referencia). De uno sin pago ligado ya no se sabe aquí: `alumna:borrar` los lista para buscarlos en Conekta.
+ */
 const FUERA_DE_CLIENTA = new Set(['name', 'email', 'phone']);
 const esClienta = (v: unknown) => v !== null && typeof v === 'object' && (v as Record<string, unknown>).object === 'customer';
 

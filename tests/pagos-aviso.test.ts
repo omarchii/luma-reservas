@@ -539,8 +539,11 @@ describe('lo que se guarda no dice quién pagó (borrar una alumna, caso 1)', ()
     expect(sinDatosDeClienta(raw)).toEqual({ id: 'evt_2', type: 'customer.updated', data: { object: { id: 'cus_2x', object: 'customer', created_at: 1797800000 }, previous_attributes: {} } });
   });
 
-  /** Un pago de Conekta de principio a fin en una base nueva, con quien pagó dentro del aviso o sin ella. */
-  async function aplicado(conDatos: boolean) {
+  /**
+   * Un pago de Conekta de principio a fin en una base nueva, con quien pagó dentro del aviso o sin ella. `desdeRaw`: al llegar,
+   * Conekta no contesta y el aviso queda sin aplicar; lo aplica después el reloj desde lo guardado.
+   */
+  async function aplicado(conDatos: boolean, desdeRaw = false) {
     db = await createTestDb();
     await makeStudio(db);
     ana = await makeStudent(db, 'Ana');
@@ -554,11 +557,21 @@ describe('lo que se guarda no dice quién pagó (borrar una alumna, caso 1)', ()
       ...(conDatos ? { customer_info: clienta } : {}),
     };
     const cfg: ConfigConekta = { llavePrivada: 'key_privada_de_mentira', llavePublica: 'key_publica_de_mentira', llaveAviso: llaves.publica, modo: 'prueba', pantalla: 'embebido' };
-    const consulta = (async () => new Response(JSON.stringify(objeto), { status: 200, headers: { 'Content-Type': 'application/json' } })) as unknown as typeof fetch;
+    let caida = desdeRaw;
+    const consulta = (async () => {
+      if (caida) throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+      return new Response(JSON.stringify(objeto), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }) as unknown as typeof fetch;
     h.conekta = conductorConekta(cfg, { fetch: consulta, ahora: () => NOW });
     const cuerpo = JSON.stringify({ id: 'evt_1', object: 'event', type: 'order.paid', livemode: false, data: { object: objeto, previous_attributes: {} } });
     // La firma va sobre el cuerpo como llegó, con sus datos dentro.
     const respuesta = await recibirAviso(db, { proveedor: 'conekta', cuerpo, encabezados: new Headers({ digest: firmarComoConekta(cuerpo, llaves.privada) }) }, NOW);
+    if (desdeRaw) {
+      caida = false;
+      const [guardado] = await avisos();
+      expect([respuesta.status, guardado.processedAt]).toEqual([500, null]);
+      await reaplicarAviso(db, guardado.id, NOW);
+    }
     const [g] = await avisos();
     const [p] = await db.select().from(payment);
     const [s] = await ventas();
@@ -582,5 +595,11 @@ describe('lo que se guarda no dice quién pagó (borrar una alumna, caso 1)', ()
     expect(con.lo).toMatchObject({ respuesta: { status: 200 }, aviso: { result: 'aplicado' }, pago: { status: 'pagado' }, venta: { status: 'pagada' } });
     for (const d of DE_ELLA) expect(con.raw).not.toContain(d);
     for (const d of ['cus_2x', 'ord_1aplica', 'pago_id', '4242']) expect(con.raw).toContain(d);
+  });
+
+  it('y se aplica igual si llegó con Conekta caída y el reloj lo toma después de lo guardado', async () => {
+    const { lo, raw } = await aplicado(true, true);
+    expect({ ...lo, respuesta: { status: 200 } }).toEqual((await aplicado(true)).lo);
+    for (const d of DE_ELLA) expect(raw).not.toContain(d);
   });
 });

@@ -6,7 +6,8 @@
  * borra, qué se queda sin nombre, qué reservas se cancelan, qué lo detiene y el código para aplicarlo. Nunca imprime nada
  * de salud ni la nota del equipo, ni lo que diga un texto escrito a mano: solo dónde está, para leerlo en el panel.
  *
- * Ya confirmado, comprueba por su id que no quedó nada de lo que se tenía que ir; si quedó algo, lo dice y sale con error.
+ * Ya confirmado, imprime primero lo que falta a mano (no se puede volver a correr con su correo) y después comprueba por su
+ * id que no quedó nada de lo que se tenía que ir; si quedó algo, lo dice y sale con error.
  *
  * Si la base no es local (por su host, o porque se corre con `USAR_URL_PUBLICA=1`), se niega sin `--produccion` antes de
  * abrir cualquier conexión. Aplicar pide escribir SI.
@@ -15,7 +16,7 @@ import './_env';
 import { parseArgs } from 'node:util';
 import { closeDb, db } from '@/db';
 import { errorSummary } from '@/lib/alumna/safe-log';
-import { borrarAlumna, buscarRestos, loQueQuedo, NO_ESTA, planBorrarAlumna, type PlanBorrar, type PorLeer, type Resto } from '@/lib/apertura/borrar-alumna';
+import { borrarAlumna, buscarRestos, loQueQuedo, NO_ESTA, planBorrarAlumna, queSeBusca, type PlanBorrar, type PorLeer, type Resto } from '@/lib/apertura/borrar-alumna';
 import { dayLabelShort } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
 import { laBase } from './acuity-comun';
@@ -34,6 +35,12 @@ const NO_ES_LOCAL = 'La base no es local: agrega --produccion si de verdad es la
 const n = (cuantos: number, uno: string, varios: string) => `${cuantos} ${cuantos === 1 ? uno : varios}`;
 
 const dondeLeer = (x: PorLeer) => `- ${x.que} · ${x.cuando}${x.folio ? ` · ${x.folio}` : ''}`;
+
+/** Los avisos de dinero que no se sabe de quién son, o nada. */
+const losSueltos = (p: PlanBorrar): string[] =>
+  p.avisosSueltos.length === 0
+    ? []
+    : ['Avisos de dinero de Conekta sin pago ligado y sin resolver. Aquí no se sabe de quién son, así que no detienen el borrado: búscalos en Conekta por su id, por si alguno es suyo.', ...p.avisosSueltos.map((a) => `- ${a.id} · ${a.tipo} · ${a.cuando}`)];
 
 function elSeco(p: PlanBorrar): string[] {
   const l = [
@@ -59,18 +66,23 @@ function elSeco(p: PlanBorrar): string[] {
   if (p.sinUsar.length > 0) {
     l.push('', 'Clases sin usar que pierde:', ...p.sinUsar.map((x) => `- ${x.nombre}: ${x.quedan === null ? 'sin límite' : n(x.quedan, 'clase', 'clases')}, vence el ${dayLabelShort(x.vence)}`));
   }
-  if (p.porLeer.length > 0) l.push('', 'Textos escritos a mano que pueden hablar de ella o de su salud. Se les quita su nombre, pero lo demás se queda: léelos en el panel.', ...p.porLeer.map(dondeLeer));
+  if (p.porLeer.length > 0) l.push('', 'Textos escritos a mano que pueden hablar de ella o de su salud. Se les quita su nombre cuando se reconoce; lo demás se queda: léelos en el panel.', ...p.porLeer.map(dondeLeer));
+  if (p.avisosSueltos.length > 0) l.push('', ...losSueltos(p));
   return l;
 }
 
 const DONDE: Record<Resto['que'], string> = { correo: 'su correo', celular: 'su celular', nombre: 'su nombre completo' };
 
-/** Lo que quedó después de borrar, en palabras. El recibo se dice aparte: así se decidió. `limpio`: no hay nada por leer ni quedó nada suyo. */
-function losRestos(restos: Resto[], limpio: boolean): string[] {
+/** «su correo, su celular ni su nombre completo»: solo lo que de verdad se buscó. */
+const loBuscado = (que: Resto['que'][]) => (que.length === 1 ? DONDE[que[0]] : `${que.slice(0, -1).map((q) => DONDE[q]).join(', ')} ni ${DONDE[que.at(-1)!]}`);
+
+/** Lo que quedó después de borrar, en palabras. El recibo se dice aparte: así se decidió. */
+function losRestos(restos: Resto[], buscado: Resto['que'][]): string[] {
   const esRecibo = (r: Resto) => r.tabla === 'receipt' && r.columna === 'snapshot' && r.que === 'nombre';
   const otros = restos.filter((r) => !esRecibo(r));
   const l = restos.filter(esRecibo).map((r) => `Su nombre se queda en ${n(r.n, 'recibo', 'recibos')}, como se decidió.`);
-  if (otros.length === 0) return limpio ? [...l, 'Se buscó en toda la base y no quedó nada más de ella.'] : [...l, 'Su correo, su celular y su nombre completo ya no están en ninguna otra parte de la base.'];
+  if (!buscado.includes('nombre')) l.push('Su nombre no se buscó en toda la base, porque no tiene apellido y sería el de muchas.');
+  if (otros.length === 0) return [...l, `Se buscó en ${restos.length > 0 ? 'el resto de' : 'toda'} la base y no quedó ${loBuscado(buscado)}.`];
   return [
     ...l,
     'Se buscó en toda la base y esto no se tocó, porque no se sabe si es suyo (puede ser otra persona con el mismo nombre, o una cuenta del equipo). Revísalo:',
@@ -144,24 +156,28 @@ async function main() {
     }
     // Ya está confirmado: de aquí en adelante, ningún error puede dar a entender que no se borró.
     fase = 'borrada';
-    const canceladas = `${n(r.reservasCanceladas, 'reserva cancelada', 'reservas canceladas')}.`;
-    try {
-      const quedo = await loQueQuedo(db, r.studentId);
-      const restos = losRestos(await buscarRestos(db, plan), quedo.length === 0 && r.porLeer.length === 0);
-      if (quedo.length > 0) {
-        console.log(`Sí se borró, pero no quedó limpio. ${canceladas} Esto sigue en la base (alguien lo guardó a la vez), y hay que quitarlo antes de contestarle:`);
-        console.log(quedo.map((x) => `- ${x}`).join('\n'));
-      } else console.log(`Listo: se borró. ${canceladas}`);
-      console.log(restos.join('\n'));
-      if (quedo.length === 0) process.exitCode = 0;
-    } catch (e) {
-      console.log(`Sí se borró. ${canceladas} Lo que falló fue comprobar si quedó algo de ella en la base (${errorSummary(e)}): no se sabe si quedó limpio.`);
-    }
+    console.log(`Sí se borró. ${n(r.reservasCanceladas, 'reserva cancelada', 'reservas canceladas')}.`);
+    // Lo que falta a mano va antes de comprobar: si ahí se corta la conexión, ya se imprimió.
     if (r.porLeer.length > 0) {
       console.log('Falta leer en el panel lo que se escribió a mano: puede hablar de ella o de su salud.');
       console.log(r.porLeer.map((x) => `${dondeLeer(x)}${r.notasPorRevisar.includes(x.cuando) ? ' (su nombre sigue ahí: en esa clase hay otra persona que se llama igual)' : ''}`).join('\n'));
     }
+    if (plan.avisosSueltos.length > 0) console.log(losSueltos(plan).join('\n'));
     console.log(A_MANO.join('\n'));
+    console.log('');
+    try {
+      const quedo = await loQueQuedo(db, r.studentId);
+      const restos = losRestos(await buscarRestos(db, plan), queSeBusca(plan));
+      if (quedo.length > 0) {
+        console.log('Sí se borró, pero no quedó limpio. Esto sigue en la base (alguien lo guardó a la vez), y hay que quitarlo antes de contestarle:');
+        console.log(quedo.map((x) => `- ${x}`).join('\n'));
+        console.log(`Su fila en \`student\`: ${r.studentId}`);
+      } else console.log(`Listo: su fila quedó vacía, sin salud, nota del equipo, sesiones, formas de entrar, aparatos ni avisos.${r.porLeer.length > 0 ? ' Falta leer lo de arriba.' : ''}`);
+      console.log(restos.join('\n'));
+      if (quedo.length === 0) process.exitCode = 0;
+    } catch (e) {
+      console.log(`Sí se borró. Lo que falló fue comprobar si quedó algo de ella en la base (${errorSummary(e)}): no se sabe si quedó limpio.`);
+    }
   } finally {
     await closeDb();
   }

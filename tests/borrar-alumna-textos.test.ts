@@ -58,6 +58,14 @@ describe('limpiaSuyo: en un texto que es solo suyo, sin mirar mayúsculas ni ace
 
   it.each(['anabel y mariana', 'de la otra semana', 'folio L-0042 · $2,100', ''])('no toca «%s»', (t) => expect(limpiaSuyo(t, de('Ana', 'De la O'))).toBe(t));
 
+  it.each([
+    ['pagó el 3 de abril', de('Abril', 'Ruiz'), 'pagó el 3 de abril'],
+    ['Abril pagó el 3 de abril', de('Abril', 'Ruiz'), 'Alumna borrada pagó el 3 de abril'],
+    ['abril ruiz pagó', de('Abril', 'Ruiz'), 'Alumna borrada pagó'],
+    ['recogió su dinero', de('Ana', 'Su'), 'recogió su dinero'],
+    ['la Sra. Su recogió', de('Ana', 'Su'), 'la Sra. Alumna borrada recogió'],
+  ])('en minúsculas y solo, un mes o una palabra de dos letras se queda: %s', (antes, q, despues) => expect(limpiaSuyo(antes, q)).toBe(despues));
+
   it('respeta el tope de la columna', () => expect([...limpiaSuyo(`ana ${'x'.repeat(136)}`, de('Ana', 'Ruiz'), 140)]).toHaveLength(140));
   it('la nota de «Ya lo revisé» copiada en la bitácora también es solo suya', () => {
     const q = de('Xiomara', 'Zarzuela');

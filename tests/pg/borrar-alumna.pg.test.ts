@@ -13,9 +13,10 @@ import { dayLabelShort, studioDate } from '@/lib/booking/time';
 import { joinWaitlist } from '@/lib/booking/waitlist';
 import { guardarNotaAlumna } from '@/lib/equipo/nota-alumna';
 import { DEFAULT_LEGAL_TEXTS } from '@/lib/legal/texts';
-import { SISTEMA, alumna, makeClass, makeStudent, makeStudio, type Studio } from '../helpers/booking';
+import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } from '../helpers/booking';
 import { AHORA, cuentaCompleta, ELLA, escenaCompleta, llenarY, rastros } from '../helpers/borrar-alumna';
 import { compraDePrueba } from '../helpers/compra';
+import { avisoGuardadoDePrueba } from '../helpers/dinero';
 import { mensajeDe } from '../helpers/dinero-filas';
 import { makeEquipo } from '../helpers/equipo';
 import { muestraTomada } from '@/lib/booking/muestra';
@@ -272,7 +273,8 @@ describe('pnpm alumna:borrar de principio a fin', () => {
 
     const r = await correr(aplicar, 'SI\n');
     expect(r).toMatchObject({ code: 0, err: '' });
-    expect(r.out).toContain('no quedó nada más de ella');
+    expect(r.out).toContain('Se buscó en toda la base y no quedó su correo, su celular ni su nombre completo.');
+    expect(seco.out + r.out).not.toContain('Avisos de dinero');
     expect(r.out).toMatch(/borrarla en Acuity mismo[\s\S]*un archivo nuevo la traería otra vez/);
     expect(seco.out + r.out).not.toContain('escrito a mano');
     expect(await rastros(ctx.db)).toEqual([]);
@@ -308,10 +310,18 @@ describe('pnpm alumna:borrar de principio a fin', () => {
     const classId = await makeClass(ctx.db, studio, dia, '08:00');
     await book(ctx.db, alumna(id), { studentId: id, classId }, hoy);
     await ctx.db.update(classSession).set({ staffNote: 'xiomara embarazada, cuidar' }).where(eq(classSession.id, classId));
+    await avisoGuardadoDePrueba(ctx.db, { tipo: 'cobro.pagado', proveedor: 'conekta', eventoId: 'evt_ajeno1', raw: { type: 'order.paid' }, receivedAt: at('2026-12-19', '18:30') });
     const { seco, r } = await secoYAplicar();
+    for (const x of [seco, r]) {
+      expect(x.out).toContain('no se sabe de quién son');
+      expect(x.out).toContain('- evt_ajeno1 · order.paid · Sáb 19 dic · 6:30 PM');
+    }
+    // Lo que hay que hacer a mano sale antes de comprobar: si ahí se corta la conexión, ya se imprimió.
+    const orden = ['Sí se borró.', '- La nota de una clase', 'evt_ajeno1', 'Falta a mano', 'Listo:'].map((x) => r.out.lastIndexOf(x));
+    expect(orden).toEqual([...orden].sort((a, b) => a - b));
     for (const x of [seco, r]) expect(x.out).toContain(`- La nota de una clase · ${dayLabelShort(dia)} · 8:00 AM`);
     expect(r).toMatchObject({ code: 0, err: '' });
-    expect(r.out).toContain('Listo: se borró.');
+    expect(r.out).toMatch(/Listo: .*Falta leer/);
     expect(r.out).not.toMatch(/no quedó nada/);
     expect(seco.out + r.out).not.toMatch(/embarazada/);
   });
@@ -333,6 +343,7 @@ describe('pnpm alumna:borrar de principio a fin', () => {
       expect(r.code).toBe(1);
       expect(r.out + r.err).toContain('Sí se borró, pero no quedó limpio');
       expect(r.out + r.err).toContain('- La nota del equipo.');
+      expect(r.out).toMatch(/Su fila en `student`: \w+/);
       expect(r.out + r.err).not.toMatch(/no quedó nada|SECRETONOTA|Listo/);
     });
   });
