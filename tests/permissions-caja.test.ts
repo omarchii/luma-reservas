@@ -222,9 +222,8 @@ describe('permisos de Caja (spec del dinero §14)', () => {
     expect(await de(db, s.id)).toEqual([...DEL_3A, ...DEL_3C].sort());
   });
 
-  it('«todo lo de Caja» es el grupo «Caja» como estaba antes del 3c; los demás lotes no piden nada', () => {
-    const grupo = PERMISSION_GROUPS.find((g) => g.id === 'caja')!.items.map((i) => i.key);
-    expect([...LOTE_CAJA_3C.siTiene!['caja.hoy']!].sort()).toEqual(grupo.filter((k) => !DEL_3C.includes(k)).sort());
+  it('«todo lo de Caja» son los ocho del 3a, fijos aunque el grupo crezca; los demás lotes no piden nada', () => {
+    expect([...LOTE_CAJA_3C.siTiene!['caja.hoy']!].sort()).toEqual([...DEL_3A].sort());
     expect(LOTE_CAJA_3C.siTiene!['caja.corregir.otros']).toEqual(['caja.corregir']);
     expect(Object.keys(LOTE_CAJA_3C.siTiene!)).toHaveLength(2);
     for (const l of [LOTE_RESERVAS, LOTE_ALUMNAS, LOTE_AJUSTES, LOTE_CAJA]) expect(l.siTiene, l.key).toBeUndefined();
