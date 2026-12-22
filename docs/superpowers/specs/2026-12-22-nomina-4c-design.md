@@ -85,8 +85,8 @@ Todo en centavos enteros. No hay divisiones ni porcentajes, así que nada se red
 - Cada coach tiene **tarifa por clase, sueldo fijo o los dos**.
 - **La tarifa** lleva «desde qué día». Cada clase usa la que valía en su `local_date`.
 - **El sueldo** lleva desde qué periodo y si es por semana o por quincena. Tiene que ser igual al periodo de la coach. Si cambia el periodo, el sueldo viejo no se convierte: Gerencia escribe el nuevo.
-- **La tarifa no puede cambiar un día ya cerrado para esa coach** (4.2). Sí puede empezar en uno si ese día no tenía tarifa ni sueldo: así se le paga una clase que se le anotó después. En los días abiertos empieza cuando sea, aunque ya pasaron, y la pantalla dice cuántas clases ya dadas cambian.
-- **El sueldo** solo empieza en un periodo abierto. Se termina con «Sin sueldo desde…», también al empezar un periodo.
+- **La tarifa no puede cambiar un día ya cerrado para esa coach** (4.2). Sí se puede escribir una para días cerrados en los que no tenía tarifa ni sueldo: así se le paga una clase que se le anotó después. **Esa termina con el último de esos días** y no sigue sola a los abiertos. En los días abiertos empieza cuando sea, aunque ya pasaron, y la pantalla dice cuántas clases ya dadas cambian.
+- **El sueldo** solo empieza en un periodo abierto. Se termina con «Sin sueldo desde…», también al empezar un periodo. La tarifa, con «Sin tarifa desde…», cualquier día abierto.
 - **No se edita: se agrega otra** con su fecha. Una que todavía no entra en ningún cierre se puede quitar.
 - **Con sueldo y sin tarifa,** sus clases salen en la lista sin monto. Sí ganan bonos.
 - **Sin ninguno de los dos,** sale «Sin tarifa» y el periodo no se cierra. El $0 nunca se pone solo: si una coach no cobra por clase, Gerencia escribe $0.
@@ -132,7 +132,7 @@ La clase cuenta en su `local_date` y para quien esté en `coach_id`. Antes de qu
 - **«No vino nadie»** es una clase `programada`, con `closed_at` y sin ninguna reserva `tomada`. Da igual si nadie reservó o si todas faltaron, y no depende del ajuste de contar faltas.
 - **La decisión de Gerencia** sobre una clase vacía o cancelada es pagar o no pagar la tarifa, con su motivo. Pagar una vacía la deja como el segundo renglón; no pagarla, como el tercero. Otra cantidad se da con un bono a mano. Con sueldo y sin tarifa, en una vacía se decide si cuenta o no, porque de eso dependen sus bonos; en una cancelada no hay nada que decidir.
 - **Se decide cuando ya pasó la hora de la clase,** no antes: una clase por venir todavía puede cambiar con el horario.
-- **Una decisión vale para la clase como estaba.** Si después cambia de coach, se vuelve a abrir o llega alguien al corregir la lista, la decisión se anula y la clase se calcula de nuevo. Lo mismo la seña de suplencia quitada, si cambia de coach. Una decisión anulada no revive aunque la clase vuelva a quedar igual: hay que decidir otra vez.
+- **Una decisión vale para la clase como estaba.** Si después cambia de coach, se vuelve a abrir o llega alguien al corregir la lista, la decisión se anula y la clase se calcula de nuevo. Lo mismo la seña de suplencia quitada, si cambia de coach. Una decisión anulada no revive aunque la clase vuelva a quedar igual: hay que decidir otra vez. La anula la base en el mismo cambio (disparador), sin tomar el candado del pago. **En un periodo cerrado manda la foto:** mientras la clase esté como en ella, vale la decisión de la foto.
 - **Las listas sin pasar** se dicen en la clase: «3 sin marcar». Cuentan como que vinieron, igual que en Reportes.
 
 ## 5. Bonos
@@ -237,12 +237,12 @@ En un periodo cerrado, Gerencia marca a una coach o a todas con la fecha (hoy po
 
 Sale por corregir una lista o corregir quién dio la clase.
 
-- **Cómo se encuentra:** se vuelve a calcular el periodo cerrado con las listas y las coaches de hoy, y con las tarifas, los lugares, las reglas, las decisiones y los dos ajustes de la foto. **Lo que falta por decidir** = lo recalculado − (lo de la foto + las diferencias que ya se pasaron). **Se compara el contenido, no la hora en que cambió:** una corrección que se guardó mientras alguien cerraba también aparece.
+- **Cómo se encuentra:** se vuelve a calcular el periodo cerrado con las listas y las coaches de hoy, y con las tarifas, los lugares, las reglas, las decisiones y los dos ajustes de la foto. **Se cuenta aparte cada clase y cada bono de periodo:** lo que falta = lo recalculado − (lo de la foto + lo que ya se pasó). **Se compara el contenido, no la hora en que cambió:** una corrección que se guardó mientras alguien cerraba también aparece.
 - **Una clase que no estaba en la foto de esa coach** (la suplente que nadie anotó) usa su tarifa de ese día. Si no tiene tarifa ni sueldo, la diferencia sale «Sin tarifa» y no se pasa hasta escribirla. Antes de pasarla se puede quitar la seña de suplencia y, si no vino nadie, decidir si se paga.
 - **Solo cuenta en el periodo que a ella le tocaba ese día.** Si ese periodo sigue abierto, no hay diferencia: la clase entra ahí y ya.
 - **Se enseña** por coach y periodo: cuánto, y qué clases o bonos lo causan. Si el dinero no cambia, no sale nada.
 - **Gerencia escoge:** «Pasar al periodo abierto» crea un ajuste en el periodo abierto más antiguo de esa coach, aunque ya no esté en el equipo, y puede ser negativo; «Dejarlo así» lo esconde. Queda anotado quién y cuándo.
-- **Lo dejado así no cambia la cuenta,** solo tapa esa cantidad. Si después falta otra, sale completa; si la clase se corrige de regreso, no sale nada. Ejemplo: Cami tiene $250 en la foto, la clase pasa a José y se deja así (−$250). Si vuelve a ser de Cami, no se le debe nada: ya tiene sus $250.
+- **Lo dejado así solo tapa esa clase o ese bono, hasta esa cantidad.** Si la diferencia crece, sale lo que se pasa; si cambia de signo, sale completa; si la clase se corrige de regreso, no sale nada. Ejemplo: Cami tiene $250 en la foto, la clase pasa a José y se deja así (−$250). Si vuelve a ser de Cami, no se le debe nada: ya tiene sus $250. Y si en otra clase suya se corrige la lista, esos +$50 salen solos.
 - **Si ya se había pasado,** al corregir de regreso sale al revés, porque ese ajuste sí movió dinero.
 - **Al pasarla se vuelve a calcular con el candado puesto,** y si ya no es la que se veía, no se pasa. Así dos personas no pasan la misma dos veces.
 - **Un ajuste se puede regresar** a «Por decidir» mientras el periodo que lo recibió siga abierto.
@@ -255,7 +255,7 @@ Para lo que el sistema no puede ver: una tarifa, un sueldo o una regla mal escri
 
 - **Se escoge** la coach y el periodo cerrado, cuánto se suma o se resta, y el motivo (1 a 140 letras). Entra al periodo abierto como «Corrección del 1 al 15 de enero».
 - **La coach la ve,** con su motivo, y sale en el Excel.
-- Si ese periodo tiene una diferencia por decidir, la pantalla la enseña antes, para no arreglar lo mismo dos veces.
+- **Con una diferencia en el mismo periodo, cada una enseña la otra antes de guardar,** para no arreglar lo mismo dos veces. La diferencia usa la tarifa de la foto, también si estaba mal: con $2,700 en vez de $270 ya corregidos, quitarle una clase saldría en −$2,700 y no en −$270. Por eso, si el periodo tiene una corrección, «Pasar» lo avisa y ofrece dejarla así y escribir la corrección correcta.
 - Se puede quitar mientras el periodo que la recibió siga abierto. Un doble toque guarda una sola.
 - Nada se resta solo: siempre lo escribe una persona.
 
@@ -346,12 +346,12 @@ Usa lo que arma el 4b (`write-excel-file`, la lista única de columnas, `POST`, 
 4. **Clase vacía:** sin reservas y con todas faltando, con el ajuste en los dos lados y con una decisión que deja de valer. Con «contar faltas» prendido sigue siendo vacía.
 5. **Cancelada:** sola, por día, ya terminada, por horario nuevo, pagada por decisión, y vuelta a abrir y a cancelar: la decisión no revive.
 6. **Suplencia:** cambio desde Clases, por horario nuevo, de regreso a su coach, clase extra, corregida después, con la seña quitada y de antes de la migración.
-7. **Tarifa a media quincena:** el día de antes, el mismo día y el siguiente, a la hora de Cancún. En un día cerrado se rechaza.
+7. **Tarifa a media quincena:** el día de antes, el mismo día y el siguiente, a la hora de Cancún. En un día cerrado que ya tenía tarifa o sueldo se rechaza; una para días cerrados sin nada no sigue al periodo abierto. «Sin tarifa desde…».
 8. **Periodos:** meses de 28, 29, 30 y 31 días, semana que cruza de mes y de año, los dos cambios de frecuencia con su periodo corto, coaches con frecuencias distintas, cambiar el arranque sin cierres, y que nunca haya un hueco, un día repetido ni una clase en dos periodos.
 9. **Sueldo:** los cuatro casos de 4.3, un aumento a medio periodo, «Sin sueldo desde…», salir y volver, y sueldo de otra frecuencia.
 10. **Cerrar:** cada motivo que lo frena, dos a la vez, un total que cambió, una lista corregida mientras se cierra, y **un bono guardado mientras el cierre espera el candado**: el cierre lo ve o se rechaza. También una quincena con una clase cancelada, y un periodo anterior en $0.
 11. **La foto no cambia:** editar o borrar falla en la base; cambiar una tarifa, una regla, un ajuste o el nombre de la coach no la mueve.
-12. **Diferencias:** a favor, en contra, dos coaches por una clase, una que no estaba en la foto, con y sin tarifa, un reformer sacado después, sin cambio de dinero, corregida de regreso después de dejarla así y después de pasarla, dejada así y vuelta a cambiar, regresada a «Por decidir», y dos personas que la pasan a la vez. Ninguna combinación paga una clase dos veces.
+12. **Diferencias:** a favor, en contra, dos coaches por una clase, una que no estaba en la foto, con y sin tarifa, un reformer sacado después, sin cambio de dinero, corregida de regreso después de dejarla así y después de pasarla, dejada así y vuelta a cambiar, regresada a «Por decidir», y dos personas que la pasan a la vez. Con dos clases a la vez, una dejada así y otra por decidir. Con una corrección a mano en el mismo periodo. Una lista cambiada y regresada en una clase vacía ya decidida: no sale nada. Ninguna combinación paga una clase dos veces.
 13. **Permisos:** cada ruta y cada acción sin su permiso; una coach que pide lo de otra; «Ver como» con y sin `nomina.ver`.
 14. **No estorba:** pasar lista mientras alguien cierra no espera.
 
@@ -368,8 +368,8 @@ En los anchos de `DESIGN_RULES.md` §11, con las coaches y el horario reales y c
 5. **Sueldo de un periodo:** el incompleto que hay que escribir, y cambiar el de uno completo.
 6. **Cerrar:** qué lo frena, qué avisa, confirmar, listo, y «cambió mientras lo veías».
 7. **Cerrados:** la lista, uno abierto, marcar pagada una y todas, y quitar la seña.
-8. **Después de cerrar:** la diferencia y su porqué, pasarla, dejarla así, regresarla y «Sin tarifa»; y la corrección a mano, a favor y en contra.
-9. **Tarifas y sueldos:** lo de hoy, agregar uno con su fecha, cuántas clases ya dadas cambian, lo que valía antes, quitar uno y «Sin sueldo desde…».
+8. **Después de cerrar:** la diferencia y su porqué, pasarla, dejarla así, regresarla, «Sin tarifa» y cuando el periodo ya tiene una corrección; y la corrección a mano, a favor y en contra.
+9. **Tarifas y sueldos:** lo de hoy, agregar uno con su fecha, cuántas clases ya dadas cambian, lo que valía antes, quitar uno, y «Sin tarifa desde…» y «Sin sueldo desde…».
 10. **Reglas:** la lista, las seis condiciones, para quién, desde cuándo, el ejemplo con las que ya existen, terminar una y borrar una.
 11. **Ajustes y la primera vez:** periodo, excepción de una coach, contar faltas, pagar vacías, desde qué día empieza, el aviso de que los ajustes valen para todo lo no cerrado, y el cambio de semana a quincena con lo que deja de contar.
 12. **Bajar a Excel.**
